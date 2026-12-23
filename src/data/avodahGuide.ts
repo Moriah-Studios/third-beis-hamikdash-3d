@@ -12,6 +12,7 @@ import { FESTIVAL_SITES } from './events';
 import type { FestivalEventId, FestivalStage } from './events';
 import { getEraRitePlaceAmos } from './sequences';
 import type { RitePlace, SequenceId, SequenceStage } from './sequences';
+import { isFestivalStagedInEra } from './sequencesMeta';
 import type { ShittahOptions } from './shittos';
 
 export type GuideId = SequenceId | FestivalEventId;
@@ -1558,9 +1559,27 @@ export function getAvodahStageGuide(
   guideId: GuideId,
   stageId: string,
   stage: SequenceStage | FestivalStage,
-  _era: TempleEraId,
+  era: TempleEraId,
   _shittah?: Readonly<ShittahOptions>,
 ): AvodahStageGuide {
+  if (guideId === 'sukkos' && !isFestivalStagedInEra(guideId, era)) {
+    const enSteps = splitSteps(stage.en.narration, 'View this ceremony in the Jerusalem Temple eras.');
+    const heSteps = splitSteps(stage.he.narration, 'ניתן לצפות במעמד זה בתקופות בית המקדש בירושלים.');
+    const count = Math.max(2, Math.min(enSteps.length, heSteps.length));
+    return {
+      headline: bi(firstSentence(stage.en.narration, stage.en.subtitle), firstSentence(stage.he.narration, stage.he.subtitle)),
+      facts: {
+        who: bi('Not staged in this era (Jerusalem Temple rite)', 'אינו מוצג בתקופה זו (מעמד בבית המקדש בירושלים)'),
+        where: bi('Beis HaMikdash in Jerusalem (not Mishkan / Shiloh)', 'בית המקדש בירושלים (ולא במשכן ובשילה)'),
+        rule: bi('Simchas Beis HaSho’evah belongs to the four Jerusalem Temple eras; Aravah and Nisuch HaMayim are Halachah LeMoshe MiSinai (Sukkah 44a).', 'שמחת בית השואבה שייכת לתקופות בית המקדש בירושלים; ערבה וניסוך המים הם הלכה למשה מסיני (סוכה מד ע״א).'),
+      },
+      steps: Array.from({ length: count }, (_, i) => bi(enSteps[i] ?? enSteps[0]!, heSteps[i] ?? heSteps[0]!)),
+      callouts: [
+        aim(`${stage.id}_main`, stage.en.title, stage.he.title, 'water'),
+        off(`${stage.id}_ctx`, 2.2, 1.3, 0.8, stage.en.subtitle, stage.he.subtitle, 'linen'),
+      ],
+    };
+  }
   const direct = STAGE_GUIDES[stageId];
   if (direct) return direct;
   const korbanKind = 'sceneState' in stage ? stage.sceneState.korbanStage : undefined;

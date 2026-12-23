@@ -21,6 +21,7 @@ import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, SECOND_TEMPLE_GALLERY, secondTempleUlamTopAt } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { inspectionOnShabbos } from '../data/sequences';
+import { isFestivalStagedInEra } from '../data/sequencesMeta';
 import { FESTIVAL_SITES, getEventForEra, SHENI_WATCH } from '../data/events';
 import { sheniWatchPost } from '../data/harHabayisLife';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
@@ -2562,6 +2563,7 @@ function drawLadle(m: Model): void {
 }
 
 function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
+  if (!isFestivalStagedInEra('sukkos', era)) return [];
   const { lampstands, gathering, altar, eastGate } = site;
   const tent = isTent(era);
   const pieces: Piece[] = [];
@@ -10948,29 +10950,30 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   return {
     group,
     setStage(eventId, stageId, era) {
-      const holyDay = eventId === 'shabbos_lechem' || eventId === 'rosh_hashanah' || eventId === 'shavuos'
-        || eventId === 'shalosh_regalim' || eventId === 'shemini_atzeres'
-        || eventId === 'pesach' || eventId === 'sukkos' || eventId === 'yovel'
-        || (eventId === 'rosh_chodesh' && inspectionOnShabbos());
+      const stagedEventId = eventId && isFestivalStagedInEra(eventId, era) ? eventId : null;
+      const holyDay = stagedEventId === 'shabbos_lechem' || stagedEventId === 'rosh_hashanah' || stagedEventId === 'shavuos'
+        || stagedEventId === 'shalosh_regalim' || stagedEventId === 'shemini_atzeres'
+        || stagedEventId === 'pesach' || stagedEventId === 'sukkos' || stagedEventId === 'yovel'
+        || (stagedEventId === 'rosh_chodesh' && inspectionOnShabbos());
       if (temples) setKohenGadolTefillinVisible(temples, !holyDay, 'festival');
-      lastEventId = eventId;
-      lastStageId = stageId;
+      lastEventId = stagedEventId;
+      lastStageId = stagedEventId ? stageId : null;
       lastEra = era;
-      const set = eventId ? setFor(eventId, era) : null;
+      const set = stagedEventId ? setFor(stagedEventId, era) : null;
       if (active && !set) {
         active.group.visible = false;
         leave();
       }
       active = set;
       shown = [];
-      if (set && eventId) {
+      if (set && stagedEventId) {
         set.group.visible = true;
-        const stage = getEventForEra(eventId, era).stages.find(({ id }) => id === stageId);
+        const stage = getEventForEra(stagedEventId, era).stages.find(({ id }) => id === stageId);
         const has = (key: EventStagingKey): boolean => !stage || stage.stagingProps.includes(key);
         for (const part of set.pieces) part.group.visible = part.keys.some(has) && !part.unless?.some(has);
         shown = set.pieces.filter((part) => part.group.visible);
       }
-      const next = `${eventId}:${stageId}:${era}`;
+      const next = `${stagedEventId}:${lastStageId}:${era}`;
       if (next !== scene) {
         scene = next;
         began = null;

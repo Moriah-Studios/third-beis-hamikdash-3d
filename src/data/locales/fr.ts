@@ -440,6 +440,8 @@ export const LOCALE_FR: LocalePack = {
     liveHours: 'De {0} à {1}',
     startEvent: 'Lancer la cérémonie',
     exitEvent: 'Quitter la cérémonie',
+    viewEventInEra: 'Voir dans : {0}',
+    eventNotInEra: 'Cette cérémonie appartient aux époques du Temple à Jérusalem et n’est pas présentée ici.',
     eventStages: 'Présentation et {0} étapes',
     eventFailed: 'Impossible de charger la cérémonie. Vérifiez la connexion et réessayez.',
     startSequence: 'Démarrer la séquence',

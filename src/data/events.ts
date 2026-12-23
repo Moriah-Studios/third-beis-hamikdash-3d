@@ -17,6 +17,13 @@ import { ERA_LAYOUT, type TempleEraId } from './eras'
 import type { SequenceSceneState, SequenceStage } from './sequences'
 import type { TorahCitation } from './sources'
 
+export {
+  FESTIVAL_STAGED_ERAS,
+  FESTIVAL_PREFERRED_ERA,
+  isFestivalStagedInEra,
+  preferredEraForFestival,
+} from './sequencesMeta'
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -852,13 +859,15 @@ const SUKKOS: EventDraft = {
     'מנורות של זהב מאירות את כל העיר, הלויים מנגנים על המעלות והחסידים מרקדים באבוקות. בבוקר מנסכים על המזבח מים מן השילוח לצד היין, וענפי ערבה גבוהים כפופים על גביו.',
   ],
   notes: {
-    mishkan: note('commanded', [
-      'No source describes this celebration in the Mishkan. The willow and the libation of water are laws that Moshe received at Sinai. The lamps are drawn small here, to compare this court with the later ones.',
-      'אין בידינו מקור המתאר את השמחה הזאת במשכן. הערבה וניסוך המים הם הלכה למשה מסיני. המנורות מוצגות כאן בקטן, כדי להשוות את החצר הזאת לחצרות שאחריה.',
-    ], sinaiWillow),
-    shiloh: note('commanded', [
-      'Shoftim speaks of a yearly festival of Hashem at Shiloh, when the young women went out to dance. It does not name the festival and does not mention lamps. The lamps are drawn small here, for comparison.',
-      'בספר שופטים נזכר חג ה׳ בשילה מימים ימימה, ובנות שילה יוצאות לחול במחולות. הכתוב אינו מפרש איזה חג הוא ואינו מזכיר מנורות. המנורות מוצגות כאן בקטן, לשם השוואה.',
+    mishkan: note('not_practised', [
+      'Simchas Beis HaSho’evah — the golden lampstands of Ezras Nashim, the torch dance, and drawing water from Jerusalem’s Shiloach — belongs to the Beis HaMikdash in Jerusalem, not the wilderness Mishkan. While the willow and water libation are laws given to Moshe at Sinai (and libations in the wilderness are debated in Kiddushin 37b), no source describes this celebration in the Mishkan. View this ceremony in the Jerusalem Temple eras.',
+      'שמחת בית השואבה — מנורות הזהב בעזרת הנשים, ריקוד האבוקות ושאיבת המים מן השילוח שבירושלים — שייכת לבית המקדש בירושלים ולא למשכן שבמדבר. אף שערבה וניסוך המים הם הלכה למשה מסיני (ובקידושין לז ע״ב נחלקו התנאים אם נסכים נהגו במדבר), אין מקור המתאר שמחה זו במשכן. ניתן לצפות במעמד זה בתקופות בית המקדש בירושלים.',
+    ],
+    sinaiWillow,
+    src('bKiddushin', '37b', 'לז ע״ב', 'Tannaitic debate whether libations applied in the wilderness or only upon entering Eretz Yisrael.', 'מחלוקת תנאים אם נסכים נהגו במדבר או רק משבאו לארץ.')),
+    shiloh: note('not_practised', [
+      'Simchas Beis HaSho’evah — the golden lampstands of Ezras Nashim, the torch dance, and drawing water from Jerusalem’s Shiloach — belongs to the Beis HaMikdash in Jerusalem, not Mishkan Shiloh. Shoftim speaks of a yearly festival of Hashem at Shiloh when the young women went out to dance, without naming Sukkos or describing these rites. View this ceremony in the Jerusalem Temple eras.',
+      'שמחת בית השואבה — מנורות הזהב בעזרת הנשים, ריקוד האבוקות ושאיבת המים מן השילוח שבירושלים — שייכת לבית המקדש בירושלים ולא למשכן שילה. בספר שופטים נזכר חג ה׳ בשילה מימים ימימה, ובנות שילה יוצאות לחול במחולות, אך הכתוב אינו מפרש איזה חג הוא ואינו מתאר מעמדות אלו. ניתן לצפות במעמד זה בתקופות בית המקדש בירושלים.',
     ], src('shoftim', '21:19–21', 'כא, יט–כא', 'The yearly festival at Shiloh and the dancing.', 'חג ה׳ בשילה והמחולות.'), sinaiWillow),
     bayis_rishon: note('recorded', [
       'The Yerushalmi says that the prophet Yonah ben Amitai came up for the festival and entered Simchas Beis HaSho’evah, and the holy spirit rested on him. The height of the lamps in this era is not known. The model makes them 30 amos high, like the House.',
@@ -906,10 +915,10 @@ const SUKKOS: EventDraft = {
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
-          subtitle: ['Drawn small, for comparison', 'מוצגות בקטן, לשם השוואה'],
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            `In the Second Temple the people prepared Ezras Nashim after the first day of the festival. Young Kohanim climbed ladders and poured oil into four golden bowls at the top of each lampstand. No source places such lamps ${here}. They are drawn small here, for comparison.`,
-            `בבית השני התקינו בעזרת נשים תיקון גדול במוצאי יום טוב הראשון של חג. פרחי כהונה עלו בסולמות ויצקו שמן לארבעת ספלי הזהב שבראש כל מנורה. אין מקור למנורות כאלה ${hereHe}, והן מוצגות כאן בקטן לשם השוואה.`,
+            `The golden lampstands of Ezras Nashim belong to Simchas Beis HaSho’evah in the Beis HaMikdash in Jerusalem. No source describes them ${here}, so this scene is not staged here.`,
+            `מנורות הזהב שבעזרת הנשים שייכות לשמחת בית השואבה בבית המקדש בירושלים. אין מקור המתאר אותן ${hereHe}, ולכן מעמד זה אינו מוצג כאן.`,
           ],
         })),
         bayis_rishon: {
@@ -947,15 +956,17 @@ const SUKKOS: EventDraft = {
       ],
       eras: {
         mishkan: {
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            'In the Second Temple pious men and men of good deeds danced with burning torches in their hands, and the Levi’im played harps, lyres, cymbals and trumpets on the fifteen steps. No source describes such a night in the Mishkan. The scene is shown here for comparison.',
-            'בבית השני רקדו חסידים ואנשי מעשה באבוקות של אור שבידיהם, והלויים ניגנו בכינורות, בנבלים, במצלתיים ובחצוצרות על חמש עשרה המעלות. אין מקור המתאר לילה כזה במשכן, והמעמד מוצג כאן לשם השוואה.',
+            'The torch dance and the Levi’im playing on the fifteen steps belong to Simchas Beis HaSho’evah in the Beis HaMikdash in Jerusalem. No source describes this celebration in the Mishkan, so it is not staged here.',
+            'ריקוד האבוקות ונגינת הלויים על חמש עשרה המעלות שייכים לשמחת בית השואבה בבית המקדש בירושלים. אין מקור המתאר שמחה זו במשכן, ולכן היא אינה מוצגת כאן.',
           ],
         },
         shiloh: {
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            'Shoftim tells that the young women of Shiloh danced at the yearly festival. The torch dance is known from the Second Temple, where pious men and men of good deeds danced with burning torches and the Levi’im played harps, lyres and cymbals. It is shown here for comparison.',
-            'בספר שופטים מסופר שבנות שילה יצאו לחול במחולות בחג ה׳. ריקוד האבוקות ידוע מן הבית השני, שבו רקדו חסידים ואנשי מעשה באבוקות של אור והלויים ניגנו בכינורות, בנבלים ובמצלתיים. הוא מוצג כאן לשם השוואה.',
+            'Shoftim tells that the young women of Shiloh danced at the yearly festival, without naming Sukkos or describing a torch dance. The torch dance of Simchas Beis HaSho’evah belongs to the Beis HaMikdash in Jerusalem and is not staged at Shiloh.',
+            'בספר שופטים מסופר שבנות שילה יצאו לחול במחולות בחג ה׳, בלא לציין את חג הסוכות או ריקוד אבוקות. ריקוד האבוקות של שמחת בית השואבה שייך לבית המקדש בירושלים ואינו מוצג בשילה.',
           ],
         },
         bayis_rishon: {
@@ -990,11 +1001,11 @@ const SUKKOS: EventDraft = {
         src('yechezkel', '8:16', 'ח, טז', 'The sin that the words recall.', 'החטא שהדברים מזכירים.'),
       ],
       eras: {
-        ...tents(() => ({
-          subtitle: ['At the gate of the court', 'בשער החצר'],
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            'In the Second Temple two Kohanim sounded their trumpets at cock-crow and walked to the east gate. There they turned west and said: “Our eyes are to Hashem.” The scene is shown here at the gate of the court. Moshe was commanded in the wilderness to make the two silver trumpets.',
-            'בבית השני תקעו שני כהנים בחצוצרות בקריאת הגבר והלכו עד שער המזרח. שם הפכו פניהם למערב ואמרו: ״לה׳ עינינו״. המעמד מוצג כאן בשער החצר. את שתי חצוצרות הכסף נצטווה משה לעשות במדבר.',
+            `The procession of two Kohanim sounding trumpets at cock-crow and turning west at the east gate belongs to Simchas Beis HaSho’evah in the Beis HaMikdash in Jerusalem. It is not staged ${here}. Moshe was commanded in the wilderness to make the two silver trumpets.`,
+            `יציאת שני הכהנים התוקעים בחצוצרות בקריאת הגבר ופנייתם מערבה בשער המזרח שייכות לשמחת בית השואבה בבית המקדש בירושלים, ואינן מוצגות ${hereHe}. את שתי חצוצרות הכסף נצטווה משה לעשות במדבר.`,
           ],
           sources: [
             src('mSukkah', '5:4', 'ה, ד', 'The trumpets and the words at the east gate.', 'התקיעות והדברים שנאמרו בשער המזרח.'),
@@ -1034,10 +1045,10 @@ const SUKKOS: EventDraft = {
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
-          subtitle: ['Shown near the court, for comparison', 'מוצגת סמוך לחצר, לשם השוואה'],
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            `The libation of water is a law that Moshe received at Sinai. In the Second Temple a Kohen filled a golden flask with three log of water from the pool of the Shiloach, and the people went up with him to the sound of trumpets. Where the water was drawn ${here} is not recorded. A pool is shown near the court, for comparison.`,
-            `ניסוך המים הוא הלכה למשה מסיני. בבית השני מילא כהן צלוחית של זהב בשלושה לוגים מן השילוח, והעם עלה עמו לקול החצוצרות. מהיכן שאבו את המים ${hereHe} לא נתפרש. ברכה מוצגת כאן סמוך לחצר, לשם השוואה.`,
+            `The libation of water is a law that Moshe received at Sinai. Drawing water in a golden flask from the Shiloach pool in Jerusalem and marching up to the Water Gate belong to the Beis HaMikdash in Jerusalem. Where water would be drawn ${here} is not recorded, so this scene is not staged here.`,
+            `ניסוך המים הוא הלכה למשה מסיני. שאיבת המים בצלוחית של זהב מברכת השילוח בירושלים והעלייה לשער המים שייכות לבית המקדש בירושלים. מהיכן שאבו מים ${hereHe} לא נתפרש, ולכן מעמד זה אינו מוצג כאן.`,
           ],
           more: [sinaiWillow],
         })),
@@ -1082,9 +1093,10 @@ const SUKKOS: EventDraft = {
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            `The libation of water is a law that Moshe received at Sinai. The Mishnah describes it in the Second Temple: three log of water from the Shiloach in a golden flask, poured at the south-west corner into a silver bowl, beside the wine. How it was done ${here} is not recorded.`,
-            `ניסוך המים הוא הלכה למשה מסיני. במשנה הוא מתואר בבית השני: שלושה לוגים מן השילוח בצלוחית של זהב, והם ניצוקים בקרן דרומית מערבית לספל של כסף, לצד היין. כיצד נעשה הדבר ${hereHe} לא נתפרש.`,
+            `The libation of water is a law that Moshe received at Sinai. The pouring from a three-log golden flask into silver bowls beside the southwest horn belongs to the Mishnah’s account of the Beis HaMikdash in Jerusalem. How it was done ${here} is not recorded, so this scene is not staged here.`,
+            `ניסוך המים הוא הלכה למשה מסיני. היציקה מצלוחית זהב בת שלושה לוגים לספלי הכסף בקרן הדרומית־מערבית שייכת לתיאור המשנה בבית המקדש בירושלים. כיצד נעשה הדבר ${hereHe} לא נתפרש, ולכן מעמד זה אינו מוצג כאן.`,
           ],
           more: [sinaiWillow],
         })),
@@ -1125,11 +1137,11 @@ const SUKKOS: EventDraft = {
         src('bamidbar', '29:12–34', 'כט, יב–לד', 'The seventy Musaf bulls of Sukkos.', 'שבעים פרי המוסף של חג הסוכות.'),
         src('lulav', '7:20–23', 'ז, כ–כג', 'The circuit is made with the lulav in hand.', 'מקיפים את המזבח ולולביהם בידיהם.'),
       ],
-      eras: tents(() => ({
-        subtitle: ['A law given at Sinai', 'הלכה למשה מסיני'],
+      eras: tents(([here, hereHe]) => ({
+        subtitle: ['A law given at Sinai — not staged here', 'הלכה למשה מסיני — אינו מוצג כאן'],
         narration: [
-          'The willow is a law that Moshe received at Sinai. In the Second Temple tall branches stood at the sides of the altar with their tops bent over it. The Kohanim circled it once each day, and seven times on the seventh day. This altar is only three amos high, so the branches are shorter here.',
-          'מצוות הערבה היא הלכה למשה מסיני. בבית השני זקפו מורביות גבוהות בצדי המזבח וראשיהן כפופים על גביו, והכהנים הקיפו אותו פעם אחת בכל יום ושבע פעמים ביום השביעי. גובה המזבח שלפנינו שלוש אמות בלבד, ולכן הענפים כאן קצרים יותר.',
+          `The willow is a law that Moshe received at Sinai. The Mishnah’s account of eleven-amah Motza willow branches and altar circuits belongs to the Beis HaMikdash in Jerusalem, and is not staged ${here}.`,
+          `מצוות הערבה היא הלכה למשה מסיני. תיאור המשנה של מורביות ערבה מהמוצא בגובה אחת עשרה אמה והקפות המזבח שייך לבית המקדש בירושלים, ואינו מוצג ${hereHe}.`,
         ],
         more: [sinaiWillow],
       })),
@@ -1154,10 +1166,10 @@ const SUKKOS: EventDraft = {
       ],
       eras: {
         ...tents(([here, hereHe]) => ({
-          subtitle: ['Shown for comparison', 'מוצג לשם השוואה'],
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            `The libation of water is a law that Moshe received at Sinai. The Mishnah describes Shabbos in the Second Temple: a golden barrel that was not sanctified is filled on Friday and kept in a chamber, and on Shabbos morning the golden flask is filled from it. How it was done ${here} is not recorded. The barrel stands on a stone beside the ramp, for comparison.`,
-            `ניסוך המים הוא הלכה למשה מסיני. במשנה מתוארת השבת בבית השני: חבית של זהב שאינה מקודשת מתמלאת מערב שבת ומונחת בלשכה, ובשבת בבוקר ממלאים ממנה את הצלוחית של זהב. כיצד נעשה הדבר ${hereHe} לא נתפרש. החבית מוצגת כאן על אבן שליד הכבש, לשם השוואה.`,
+            `The libation of water is a law that Moshe received at Sinai. The unsanctified golden barrel filled from the Shiloach on Friday belongs to the Mishnah’s account of the Beis HaMikdash in Jerusalem. How it was done ${here} is not recorded, so this scene is not staged here.`,
+            `ניסוך המים הוא הלכה למשה מסיני. חבית הזהב שאינה מקודשת שמולאה מן השילוח מערב שבת שייכת לתיאור המשנה בבית המקדש בירושלים. כיצד נעשה הדבר ${hereHe} לא נתפרש, ולכן מעמד זה אינו מוצג כאן.`,
           ],
           more: [sinaiWillow],
         })),
@@ -1196,11 +1208,11 @@ const SUKKOS: EventDraft = {
         src('yeshayahu', '12:3', 'יב, ג', '“You shall draw water with joy from the springs of salvation.”', '״ושאבתם מים בששון ממעיני הישועה״.'),
       ],
       eras: {
-        ...tents(() => ({
-          subtitle: ['Trumpets at the gate of the court', 'חצוצרות בשער החצר'],
+        ...tents(([here, hereHe]) => ({
+          subtitle: ['Jerusalem Temple rite — not staged here', 'מעמד בבית המקדש בירושלים — אינו מוצג כאן'],
           narration: [
-            'In the Second Temple, Kohanim greeted the golden flask at the Water Gate with tekiah, teruah and tekiah. Shown here at the gate of the court for comparison.',
-            'בבית השני קיבלו הכהנים את צלוחית הזהב בשער המים בתקיעה, תרועה ותקיעה. המעמד מוצג כאן בשער החצר לשם השוואה.',
+            `Greeting the golden water flask at the Water Gate with tekiah, teruah and tekiah belongs to the Beis HaMikdash in Jerusalem. This scene is not staged ${here}.`,
+            `קבלת צלוחית המים בשער המים בתקיעה, תרועה ותקיעה שייכת לבית המקדש בירושלים, ואינה מוצגת ${hereHe}.`,
           ],
         })),
         bayis_rishon: {

@@ -560,6 +560,8 @@ const messages: Record<string, readonly [string, string]> = {
   liveShir: ['Shir Shel Yom, {0}: Tehillim {1} · {2}', 'שיר של יום, {0}: תהלים {1} · {2}'],
   liveHours: ['From {0} to {1}', 'מן השעה {0} עד {1}'],
   startEvent: ['Start event', 'הצגת המעמד'], exitEvent: ['Exit Event', 'יציאה מן המעמד'],
+  viewEventInEra: ['View in {0}', 'הצגה ב{0}'],
+  eventNotInEra: ['This ceremony belongs to the Jerusalem Temple eras and is not staged here.', 'מעמד זה שייך לתקופות בית המקדש בירושלים ואינו מוצג בתקופה זו.'],
   eventStages: ['Overview and {0} stages', 'סקירה ו־{0} שלבים'],
   eventFailed: ['The event could not load. Check the connection and try again.', 'טעינת המעמד נכשלה. בדקו את החיבור ונסו שוב.'],
 

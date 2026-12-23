@@ -629,7 +629,7 @@ const practiceBadge = (event: FestivalEventSpec, events: EventLibrary, lang: Lan
 const eraNote = (event: FestivalEventSpec, lang: Lang): string => {
   const eff = baseLang(lang);
   const { eraNote: note, citations } = event[eff];
-  const locNote = getLocaleEvents(lang)?.[event.id]?.eraNote;
+  const locNote = event.era === 'bayis_shlishi' ? getLocaleEvents(lang)?.[event.id]?.eraNote : undefined;
   const sources = citations.map(({ work, ref }) => `${work} ${ref}`).join(' · ');
   return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[event.era]))}</b> ${escapeHtml(locNote ?? note)}${
     sources ? ` <cite>${escapeHtml(sources)}</cite>` : ''}</p>`;

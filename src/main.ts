@@ -136,7 +136,7 @@ import type { FeaturedStoryPromo, LiveMikdashMoment, LiveTimeZone } from './data
 import { ambientSupersededStations, avodahWindowForHour, dailyAvodahSlotForHour, hourForTimeOfDay, normalizeSolarHour, timeOfDayForHour } from './data/avodahSchedule';
 import type { AmbientAvodahSlotId } from './data/avodahSchedule';
 import type { LivingCast, LivingView } from './builders/livingAvodah';
-import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, SEQUENCE_IDS } from './data/sequencesMeta';
+import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, SEQUENCE_IDS, isFestivalStagedInEra, preferredEraForFestival } from './data/sequencesMeta';
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequencesMeta';
 import type { SequenceStage } from './data/sequences';
 import { ensureCertainty } from './data/certaintyLevels';
@@ -1530,7 +1530,11 @@ async function boot(): Promise<Temple> {
   if (deterministic) await loadInterface();
   else void loadInterface().catch(() => {});
   const askedEra = TEMPLE_ERA_IDS.find((id) => id === params.get('era'));
-  const startEra = askedEra ?? (startSource ? (await loadInterface()).SOURCE_INDEX_MAP[startSource]?.era : undefined) ?? 'bayis_shlishi';
+  const rawStartEra = askedEra ?? (startSource ? (await loadInterface()).SOURCE_INDEX_MAP[startSource]?.era : undefined) ?? 'bayis_shlishi';
+  const rawEventParam = !startLive && !params.get('seq') ? FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null : null;
+  const startEra = rawEventParam && !isFestivalStagedInEra(rawEventParam, rawStartEra)
+    ? preferredEraForFestival(rawEventParam, rawStartEra)
+    : rawStartEra;
   /**
    * An address that opens on an earlier era does not show the Third House, so its masonry waits until something needs it: see
    * `ensureArchitectureBuilt`. Exact capture builds everything before its first frame.
@@ -1924,13 +1928,15 @@ async function boot(): Promise<Temple> {
   const [startEvent, startMoment] = deterministic
     ? await Promise.all([eventTask, momentTask, sequenceTask])
     : await Promise.all([eventTask, Promise.resolve(null as LiveMikdashMoment | null), sequenceTask]);
-  const asking: GuideId | null = startMoment ? guideOf(startMoment) : startId ?? startEvent;
+  const liveAllowedInStartEra = !startMoment || startMoment.kind !== 'event' || isFestivalStagedInEra(startMoment.eventId, startEra);
+  const effectiveStartMoment = liveAllowedInStartEra ? startMoment : null;
+  const asking: GuideId | null = effectiveStartMoment ? guideOf(effectiveStartMoment) : startId ?? startEvent;
   // Without the stages the app opens as if the address had named no sequence.
-  const startGuide: GuideId | null = asking && (isFestival(asking) || sequenceLib || (fastBoot && startMoment !== null)) ? asking : null;
+  const startGuide: GuideId | null = asking && (isFestival(asking) || sequenceLib || (fastBoot && effectiveStartMoment !== null)) ? asking : null;
   const startStage = startGuide && (isFestival(startGuide) ? library : sequenceLib)
-    ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra)
+    ? stageIndex(startGuide, effectiveStartMoment?.stageId ?? params.get('stage') ?? 0, startEra)
     : 0;
-  const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
+  const firstLight = effectiveStartMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
     : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour)
       // The film of every era opens in the morning. Only a later moment of it needs the film itself here.
       : startTime > 0 ? (await loadInterface()).lightingAt(startTime, startEra) : 'tamid_morning'));
@@ -3351,6 +3357,11 @@ async function boot(): Promise<Temple> {
     const prevFov = film.heldFov ?? engine.camera.fov;
     const prevCamAmos: Vec3 = templeAmos(prevView.position);
     const prevTargetAmos: Vec3 = templeAmos(prevView.target);
+    let exitedIncompatibleFestival = false;
+    if (changed && sequence && isFestival(sequence.id) && !isFestivalStagedInEra(sequence.id, next)) {
+      leaveSequence();
+      exitedIncompatibleFestival = true;
+    }
     if (changed) {
       era = next;
       subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
@@ -3436,7 +3447,7 @@ async function boot(): Promise<Temple> {
       playSequence(false);
       // Preserve the user's exact relative camera distance, angle, zoom & focal landmark across eras
       // (e.g., switching eras while inspecting the Mizbeiach keeps the same framing on the next era's Mizbeiach).
-      const { pos, target, fov } = changed && started
+      const { pos, target, fov } = changed && started && !exitedIncompatibleFestival
         ? remapCameraAcrossEras(prevEra, next, prevCamAmos, prevTargetAmos, prevFov)
         : TEMPLE_ERA_MAP[next].overviewCameraAmos;
       const runFly = (): void => {
@@ -3445,6 +3456,10 @@ async function boot(): Promise<Temple> {
       };
       if (eraLoad && started && !deterministic) void eraLoad.then(runFly);
       else runFly();
+    }
+    if (exitedIncompatibleFestival) {
+      hud.sync();
+      if (started && fly) hud.notify('eventNotInEra');
     }
     if (changed && started) syncViewerMinimap();
     if (started && changed && fly) signupNudge?.milestone();
@@ -3708,16 +3723,38 @@ async function boot(): Promise<Temple> {
     const asked = ++request;
     // A festival is shown in its own era: no present-day dome or "Today only" view may stay over it.
     if (isFestival(id) && today !== 'off') setPresentDay('off');
-    if ((isFestival(id) ? !library : !sequenceLib) || !avodahGuideLib) {
+    let eraTask: Promise<void> | undefined;
+    if (isFestival(id) && !isFestivalStagedInEra(id, era)) {
+      const targetEra = preferredEraForFestival(id, era);
+      if (targetEra !== era) {
+        const wasFollowing = following;
+        if (sequence) exitSequence();
+        following = wasFollowing;
+        eraTask = setEra(targetEra, false);
+        if (!isFestivalStagedInEra(id, era)) {
+          following = false;
+          return;
+        }
+      }
+    }
+    const needLib = (isFestival(id) ? !library : !sequenceLib) || !avodahGuideLib;
+    if (needLib || eraTask) {
       film.pause();
       const task: Promise<void> = Promise.all([
-        isFestival(id) ? loadEvents() : loadSequences(),
-        loadAvodahGuide().catch(() => null),
+        eraTask ?? Promise.resolve(),
+        needLib ? (isFestival(id) ? loadEvents() : loadSequences()) : Promise.resolve(),
+        needLib ? loadAvodahGuide().catch(() => null) : Promise.resolve(),
       ]).then(() => {
         // Delete before re-entering so draw(true) is not skipped by pending.size.
         pending.delete(task);
         // In the era that is in view by now. Whoever started the film in the meantime wants to see that.
-        if (asked === request && !film.playing) startSequence(id, index, playing, given, fromStory, preserveTime);
+        if (asked === request && !film.playing) {
+          startSequence(id, index, playing, given, fromStory, preserveTime);
+          if (following) {
+            liveHourOn = true;
+            tickLiveHour();
+          }
+        }
         if (deterministic && !pending.size) draw(true);
       }, (error: unknown) => {
         console.error(error);
@@ -5013,10 +5050,10 @@ async function boot(): Promise<Temple> {
   };
 
   /** Show what happens at this hour. */
-  const goLive = (): void => {
+  const goLive = (autoBoot = false): void => {
     if (!schedule) {
       const task: Promise<void> = loadSchedule().then(() => {
-        if (schedule) goLive();
+        if (schedule) goLive(autoBoot);
       }).catch((error: unknown) => {
         console.error(error);
         hud.notify('eventFailed');
@@ -5025,6 +5062,12 @@ async function boot(): Promise<Temple> {
       return;
     }
     moment = schedule.getLiveMikdashMoment(liveNow(), { timeZone: liveTimeZone });
+    if (autoBoot && moment.kind === 'event' && !isFestivalStagedInEra(moment.eventId, era)) {
+      following = false;
+      openExplore();
+      hud.sync();
+      return;
+    }
     timelapseOn = false;
     following = true;
     startSequence(guideOf(moment), moment.stageId, false);
@@ -7541,15 +7584,15 @@ async function boot(): Promise<Temple> {
   if (initialToday === 'overlay' || initialToday === 'present_only') {
     setPresentDay(initialToday, Number(params.get('todayOpacity') || todayOpacity));
   }
-  following = startMoment !== null;
+  following = effectiveStartMoment !== null;
   liveHourOn = following;
   if (startGuide) {
-    if (!fastBoot) startSequence(startGuide, startStage, false, startMoment ? 'auto' : startLighting ?? 'auto');
+    if (!fastBoot) startSequence(startGuide, startStage, false, effectiveStartMoment ? 'auto' : startLighting ?? 'auto');
   } else if (!fastBoot) {
     syncLife(lifeAllowed());
   }
-  if (startMoment) tickLiveHour();
-  if (startHour !== null && !startLighting && !startMoment) film.setSolarHour(startHour);
+  if (effectiveStartMoment) tickLiveHour();
+  if (startHour !== null && !startLighting && !effectiveStartMoment) film.setSolarHour(startHour);
   if (params.get('weather')?.toLowerCase() === 'rain') engine.setWeather('rain', false);
   await waitForScene();
   film.land();
@@ -7635,7 +7678,8 @@ async function boot(): Promise<Temple> {
       void momentTask.then((live) => {
         if (!live || deferredLiveCancelled || document.body.classList.contains('is-failed')) return;
         moment = live;
-        if (!sequence && !film.playing && !storyTheater?.active && !keilimUi?.active && !timelapseOn) {
+        const canAutoStartLive = live.kind !== 'event' || isFestivalStagedInEra(live.eventId, era);
+        if (canAutoStartLive && !sequence && !film.playing && !storyTheater?.active && !keilimUi?.active && !timelapseOn) {
           following = true;
           liveHourOn = true;
           if (!fastBoot || document.body.classList.contains('is-ready')) {
@@ -7804,10 +7848,10 @@ async function boot(): Promise<Temple> {
     openUi();
     flushWebgpuFallbackToast();
     if (choice === 'default') {
-      if (startLive) goLive();
+      if (startLive) goLive(true);
       else openExplore();
     } else if (choice === 'live') {
-      goLive();
+      goLive(false);
     } else if (choice === 'featured_story') {
       if (loaderFeaturedPromo) startStory(loaderFeaturedPromo.storyId);
       else openExplore();
@@ -7851,11 +7895,11 @@ async function boot(): Promise<Temple> {
           }));
         }
         if (startGuide && !deferredLiveCancelled && !sequence && !film.playing && !storyTheater?.active && !keilimUi?.active) {
-          const wantLiveGuide = startMoment !== null;
+          const wantLiveGuide = effectiveStartMoment !== null;
           stage2Tasks.push(
             (isFestival(startGuide) ? loadEvents() : loadSequences()).then(() => {
               if (!deferredLiveCancelled && !sequence && !film.playing && !storyTheater?.active && !keilimUi?.active) {
-                startSequence(startGuide, startMoment?.stageId ?? startStage, false, wantLiveGuide ? 'auto' : startLighting ?? 'auto');
+                startSequence(startGuide, effectiveStartMoment?.stageId ?? startStage, false, wantLiveGuide ? 'auto' : startLighting ?? 'auto');
                 if (!document.body.classList.contains('is-ready')) film.land();
               } else if (!sequence) {
                 syncLife(lifeAllowed());

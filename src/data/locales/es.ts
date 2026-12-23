@@ -432,6 +432,8 @@ export const LOCALE_ES = {
     liveHours: 'De {0} a {1}',
     startEvent: 'Iniciar evento',
     exitEvent: 'Salir del evento',
+    viewEventInEra: 'Ver en {0}',
+    eventNotInEra: 'Esta ceremonia pertenece a las épocas del Templo en Jerusalén y no se presenta aquí.',
     eventStages: 'Panorama general y {0} etapas',
     eventFailed: 'No se pudo cargar el evento. Verifique la conexión e inténtelo de nuevo.',
     startSequence: 'Iniciar secuencia',

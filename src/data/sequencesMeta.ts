@@ -199,3 +199,26 @@ export function getEraKohenGadolSpotAmos(
   if (!dx) return base
   return { ...base, pos: [base.pos[0] + dx, base.pos[1], base.pos[2]] }
 }
+
+/**
+ * Festivals whose 3D staging & narration belong strictly to specific Sanctuary eras.
+ * Simchas Beis HaSho'evah (Ezras Nashim lampstands, torch dance, 15 steps, Shiloach water drawing)
+ * belongs strictly to the four Jerusalem Temple eras, never the wilderness Mishkan or Shiloh.
+ */
+export const FESTIVAL_STAGED_ERAS: Readonly<Partial<Record<string, readonly TempleEraId[]>>> = {
+  sukkos: ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+}
+
+export const FESTIVAL_PREFERRED_ERA: Readonly<Partial<Record<string, TempleEraId>>> = {
+  sukkos: 'bayis_sheni',
+}
+
+export const isFestivalStagedInEra = (id: string, era: TempleEraId): boolean => {
+  const allowed = FESTIVAL_STAGED_ERAS[id]
+  return !allowed || allowed.includes(era)
+}
+
+export const preferredEraForFestival = (id: string, currentEra: TempleEraId): TempleEraId => {
+  if (isFestivalStagedInEra(id, currentEra)) return currentEra
+  return FESTIVAL_PREFERRED_ERA[id] ?? FESTIVAL_STAGED_ERAS[id]?.[0] ?? 'bayis_sheni'
+}

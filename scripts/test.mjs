@@ -15246,6 +15246,7 @@ async function main() {
     await checkWalkKeys(vite);
     await checkDeferredStartup(vite);
     await checkLazyHudDrawers(vite);
+    await checkSukkosEraGating(vite);
     await checkListenIn(vite);
     await checkCoplanarAudit();
     await checkOfflineManifestIntegrity(vite);
@@ -24879,7 +24880,7 @@ async function checkUxAuditWave2(vite) {
   // 2. Loader localization, contrast, Enter behavior, Walkthrough & Shittos default (UX-008, UX-010, UX-011, UX-039)
   const mainSrc = read('src/main.ts');
   const baseCss = read('src/styles/base.css');
-  assert.ok(mainSrc.includes("t(lang, 'privacyPolicy')") && mainSrc.includes("t(lang, 'gplLicenseShort')") && mainSrc.includes('skipLabels') && mainSrc.includes('if (startLive) goLive();')
+  assert.ok(mainSrc.includes("t(lang, 'privacyPolicy')") && mainSrc.includes("t(lang, 'gplLicenseShort')") && mainSrc.includes('skipLabels') && /if\s*\(startLive\)\s*goLive\((?:true)?\);/.test(mainSrc)
     && mainSrc.includes('WEBGPU_FALLBACK_MSG') && mainSrc.includes('WEBGL_HW_HINT') && mainSrc.includes('setContextLostHandler'),
     'main.ts must localize loader/skip-link, honor startLive on Enter, and wire WebGPU/WebGL resilience');
   assert.ok(baseCss.includes('body.is-ready .loader-lang') && /position:\s*fixed/.test(baseCss),
@@ -29111,6 +29112,78 @@ async function checkLazyHudDrawers(vite) {
 
   console.log('  PASS  UE 5.9 Engine Pack invariants: color, drag/turn, stairs, GLB textures, matte altar, Fire Lion, crowd & timeline labels verified');
 }
+}
+
+async function checkSukkosEraGating(vite) {
+  console.log('\nRegression: Simchas Beis HaSho’evah gated out of Mishkan & Shiloh');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { isFestivalStagedInEra, preferredEraForFestival } = await vite.ssrLoadModule('/src/data/sequencesMeta.ts');
+  const { getEventForEra } = await vite.ssrLoadModule('/src/data/events.ts');
+  const { getAvodahStageGuide } = await vite.ssrLoadModule('/src/data/avodahGuide.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { UI_STRINGS } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  const { LOCALE_YI } = await vite.ssrLoadModule('/src/data/locales/yi.ts');
+  const { LOCALE_FR } = await vite.ssrLoadModule('/src/data/locales/fr.ts');
+  const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
+  const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
+
+  for (const era of ['mishkan', 'shiloh']) {
+    assert.equal(isFestivalStagedInEra('sukkos', era), false, `sukkos must not be staged in ${era}`);
+    assert.equal(preferredEraForFestival('sukkos', era), 'bayis_sheni', `preferredEraForFestival('sukkos', '${era}') must be bayis_sheni`);
+    const ev = getEventForEra('sukkos', era);
+    assert.equal(ev.practice, 'not_practised', `sukkos.practice in ${era} must be not_practised`);
+    assert.equal(ev.stages.length, 8, `sukkos stage count in ${era} must remain 8`);
+    assertPureHebrewValue(ev.he, `events.sukkos.${era}.he`);
+    const forbiddenEn = /drawn small here|shown here for comparison|shown near the court|stands on a stone beside the ramp, for comparison/i;
+    assert.doesNotMatch(ev.en.eraNote, forbiddenEn, `sukkos ${era} eraNote must not claim comparison staging`);
+    for (const stage of ev.stages) {
+      assert.doesNotMatch(`${stage.en.subtitle} ${stage.en.narration}`, forbiddenEn, `sukkos/${stage.id} in ${era} must not claim comparison staging`);
+    }
+    const nisuch = ev.stages.find((s) => s.id === 'sukkos_nisuch_hamayim');
+    assert.ok(nisuch, `missing sukkos_nisuch_hamayim in ${era}`);
+    const guide = getAvodahStageGuide('sukkos', nisuch.id, nisuch, era, DEFAULT_SHITTAH);
+    assert.doesNotMatch(`${guide.facts.where.en} ${guide.headline.en}`, /\b(?:Shiloach|Tzeduki|Ezras Nashim)\b/i,
+      `avodahGuide sukkos_nisuch_hamayim in ${era} must not leak Jerusalem-only staging`);
+    assertPureHebrewValue(guide.headline.he, `avodahGuide.sukkos.${era}.headline.he`);
+    assertPureHebrewValue(guide.facts.who.he, `avodahGuide.sukkos.${era}.who.he`);
+    assertPureHebrewValue(guide.facts.where.he, `avodahGuide.sukkos.${era}.where.he`);
+    assertPureHebrewValue(guide.facts.rule.he, `avodahGuide.sukkos.${era}.rule.he`);
+  }
+  for (const era of ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+    assert.equal(isFestivalStagedInEra('sukkos', era), true, `sukkos must remain staged in ${era}`);
+    assert.equal(preferredEraForFestival('sukkos', era), era);
+  }
+
+  for (const key of ['viewEventInEra', 'eventNotInEra']) {
+    assert.ok(UI_STRINGS.en[key]?.trim(), `UI_STRINGS.en missing ${key}`);
+    assertPureHebrewValue(UI_STRINGS.he[key], `UI_STRINGS.he.${key}`);
+    for (const [name, loc] of [['yi', LOCALE_YI], ['fr', LOCALE_FR], ['es', LOCALE_ES], ['ru', LOCALE_RU]]) {
+      assert.ok(loc.messages[key]?.trim(), `${name}.messages missing ${key}`);
+      if (name === 'yi') assert.ok(!/[A-Za-z]/.test(loc.messages[key]), `yi.messages.${key} must contain zero Latin chars`);
+    }
+    if (key === 'viewEventInEra') {
+      assert.ok(UI_STRINGS.en[key].includes('{0}') && UI_STRINGS.he[key].includes('{0}'), 'viewEventInEra must include {0}');
+    }
+  }
+
+  const festSrc = read('src/builders/festivalStaging.ts');
+  assert.ok(festSrc.includes("if (!isFestivalStagedInEra('sukkos', era)) return [];"), 'buildSukkos must return [] when not staged in era');
+  assert.ok(festSrc.includes('const stagedEventId = eventId && isFestivalStagedInEra(eventId, era) ? eventId : null;'),
+    'festivalStaging setStage must gate non-staged events');
+  const mainSrc = read('src/main.ts');
+  assert.ok(mainSrc.includes('isFestivalStagedInEra(sequence.id, next)'), 'setEra must exit festivals not staged in next era');
+  assert.ok(mainSrc.includes('isFestivalStagedInEra(id, era)'), 'startSequence must redirect festivals not staged in current era');
+  assert.ok(mainSrc.includes('isFestivalStagedInEra(startMoment.eventId, startEra)'), 'deterministic live boot must skip non-staged festivals');
+  assert.ok(mainSrc.includes('isFestivalStagedInEra(live.eventId, era)'), 'async live boot must skip non-staged festivals');
+  const drawersSrc = read('src/ui/hudDrawers.ts');
+  const hudSrc = read('src/ui/hud.ts');
+  assert.ok(drawersSrc.includes('viewEventInEra'), 'hudDrawers must use viewEventInEra for non-staged festivals');
+  assert.ok(drawersSrc.includes("event.era === 'bayis_shlishi' ? getLocaleEvents(lang)?.[event.id]?.eraNote : undefined"),
+    'hudDrawers eraNote must scope localized bayis_shlishi note');
+  assert.ok(hudSrc.includes("event.era === 'bayis_shlishi' ? getLocaleEvents(lang)?.[event.id]?.eraNote : undefined"),
+    'hud eraNote must scope localized bayis_shlishi note');
+
+  console.log('  PASS  Simchas Beis HaSho’evah gated out of Mishkan & Shiloh across metadata, data, guide, 3D, main, UI & 6 locales');
 }
 
 main().catch((err) => {

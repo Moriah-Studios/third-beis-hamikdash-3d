@@ -45,7 +45,7 @@ import { avodahWindowForHour, formatSolarHour } from '../data/avodahSchedule';
 import { saveOrShareFile } from '../platform';
 import { scrollIntoLocalScrollParent } from './scrollGuard';
 import type { FestivalEventId, FestivalEventSpec } from '../data/events';
-import { AVODAH_REALISM_MODES, INDIVIDUAL_KORBAN_SEQUENCE_IDS } from '../data/sequencesMeta';
+import { AVODAH_REALISM_MODES, INDIVIDUAL_KORBAN_SEQUENCE_IDS, isFestivalStagedInEra, preferredEraForFestival } from '../data/sequencesMeta';
 import type { AvodahRealismMode, SequenceLibrary } from '../data/sequencesMeta';
 import type { AvodahSequence } from '../data/sequences';
 import type { ComparisonRow } from '../data/erasProse';
@@ -105,7 +105,7 @@ const practiceBadge = (event: FestivalEventSpec, events: EventLibrary, lang: Lan
 const eraNote = (event: FestivalEventSpec, lang: Lang): string => {
   const eff = baseLang(lang);
   const { eraNote: note, citations } = event[eff];
-  const locNote = getLocaleEvents(lang)?.[event.id]?.eraNote;
+  const locNote = event.era === 'bayis_shlishi' ? getLocaleEvents(lang)?.[event.id]?.eraNote : undefined;
   const sources = citations.map(({ work, ref }) => `${work} ${ref}`).join(' · ');
   return `<p class="event-note" data-practice="${event.practice}"><b>${escapeHtml(localizeEraName(lang, TEMPLE_ERA_MAP[event.era]))}</b> ${escapeHtml(locNote ?? note)}${
     sources ? ` <cite>${escapeHtml(sources)}</cite>` : ''}</p>`;
@@ -276,13 +276,17 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
     const displaySub = locEv?.subtitle ?? locSeq?.subtitle ?? text.subtitle;
     const displayBadge = 'practice' in guide ? (locEv?.badge ?? guide[eff].badge) : '';
     const displayOver = locEv?.overview ?? locSeq?.overview ?? text.overview;
+    const stagedHere = !isFestival(id) || isFestivalStagedInEra(id, era);
+    const actionLabel = stagedHere
+      ? t(lang, 'startEvent')
+      : t(lang, 'viewEventInEra', t(lang, `shittosEra_${preferredEraForFestival(id, era)}`));
     return `
   <section class="sequence">
     <h4>${escapeHtml(displayTitle)}</h4>
     <p class="sequence-sub">${escapeHtml(displaySub)}</p>
     ${'practice' in guide ? `<p class="event-facts">${practiceBadge(guide, events!, lang)} <span>${escapeHtml(displayBadge)}</span></p>
     ${eraNote(guide, lang)}` : ''}
-    <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="${id}">${escapeHtml(t(lang, 'startEvent'))}</button>
+    <button type="button" class="hud-button hud-button-gold src-fly" data-sequence="${id}">${escapeHtml(actionLabel)}</button>
     <details data-festival="${id}">
       <summary>${escapeHtml(t(lang, 'eventStages', guide.stages.length))}</summary>
       <p class="src-summary">${escapeHtml(displayOver)}</p>${stageList(guide, lang)}
