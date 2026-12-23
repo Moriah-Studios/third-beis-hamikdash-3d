@@ -29087,10 +29087,13 @@ async function checkLazyHudDrawers(vite) {
   );
   assert.ok(
     ueLoaderH.includes('FTempleLayerAssets') && ueLoaderH.includes('NeutralWhiteLinearTex')
+      && ueLoaderH.includes('NeutralWhiteSrgbTex')
       && ueLoaderCpp.includes('bImportTextures = true') && ueLoaderCpp.includes('IImageWrapperModule')
       && ueLoaderCpp.includes('NeutralFlatNormalTex') && ueLoaderCpp.includes('GetAllTextureParameterInfo')
-      && ueLoaderCpp.includes('LayerAssets.Remove(Path)') && ueLoaderCpp.includes('LayerAssets.Reset()'),
-    'TemplePackLoader must enable Interchange texture import and hydrate missing Shipping GLB textures cleanly',
+      && ueLoaderCpp.includes('LayerAssets.Remove(Path)') && ueLoaderCpp.includes('LayerAssets.Reset()')
+      && ueLoaderCpp.includes('olive_foliage') && ueLoaderCpp.includes('cypress_foliage')
+      && ueLoaderCpp.includes('PM.BaseColorTex, Self->NeutralWhiteSrgbTex'),
+    'TemplePackLoader must enable Interchange texture import, neutral base-color fallback, olive foliage tuning, and hydrate missing Shipping GLB textures cleanly',
   );
 
   // 4. Translucent HDR Fire Lion (ari-ravutz) + animated living crowd & standalone Kohanim/Levi'im figures.

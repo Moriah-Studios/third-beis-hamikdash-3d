@@ -359,12 +359,22 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
             LowerMat.Contains(TEXT("wet_stone")) || LowerMat.Contains(TEXT("ari-ravutz")))
             continue;
 
-        enum class EArchMat : uint8 { None, ParochesWool, Gold, BronzeSilver, HonedMarble, AshlarStone, MattePlaster, CedarWood };
+        enum class EArchMat : uint8 { None, ParochesWool, Gold, BronzeSilver, HonedMarble, AshlarStone, MattePlaster, CedarWood, OliveFoliage, CypressFoliage, MaquisFoliage, TussockGrass, TreeBark };
         EArchMat Kind = EArchMat::None;
 
         // Paroches & Yerios must stay strictly matte four-yarn wool with zero metallic sheen (CONSTITUTION Art. II).
         if (LowerMat.Contains(TEXT("paroches")) || LowerMat.Contains(TEXT("yerios")) || LowerMat.Contains(TEXT("tapestry")))
             Kind = EArchMat::ParochesWool;
+        else if (LowerMat.Contains(TEXT("olive_foliage")) || LowerMat.Contains(TEXT("era-olive-leaves")))
+            Kind = EArchMat::OliveFoliage;
+        else if (LowerMat.Contains(TEXT("cypress_foliage")))
+            Kind = EArchMat::CypressFoliage;
+        else if (LowerMat.Contains(TEXT("maquis_foliage")))
+            Kind = EArchMat::MaquisFoliage;
+        else if (LowerMat.Contains(TEXT("tussock_grass")))
+            Kind = EArchMat::TussockGrass;
+        else if (LowerMat.Contains(TEXT("olive_bark")) || LowerMat.Contains(TEXT("cypress_bark")))
+            Kind = EArchMat::TreeBark;
         else if (LowerMat.Contains(TEXT("gold")) || LowerMat.Contains(TEXT("zahav")) ||
                  LowerMat.Contains(TEXT("heichal-wall")) || LowerMat.Contains(TEXT("devir-wall")) ||
                  LowerMat.Contains(TEXT("heichal-cornice")) || LowerMat.Contains(TEXT("devir-cornice")) ||
@@ -458,6 +468,33 @@ void TuneTempleArchitectureMaterials(UStaticMeshComponent *MeshComp, const FStri
             MID->SetScalarParameterValue(TEXT("Specular"), 0.26f);
             MID->SetScalarParameterValue(TEXT("OcclusionStrength"), 1.0f);
             break;
+        case EArchMat::OliveFoliage:
+        case EArchMat::CypressFoliage:
+        case EArchMat::MaquisFoliage:
+        case EArchMat::TussockGrass:
+        case EArchMat::TreeBark:
+        {
+            const bool bBark = (Kind == EArchMat::TreeBark);
+            SetPbr(0.0f, bBark ? 0.92f : 0.88f);
+            MID->SetScalarParameterValue(TEXT("Specular"), bBark ? 0.20f : 0.24f);
+            UTexture *BoundBase = nullptr;
+            const bool bHasUserBase = MID->GetTextureParameterValue(FMaterialParameterInfo(TEXT("BaseColorTexture")), BoundBase)
+                && BoundBase
+                && !BoundBase->GetPathName().StartsWith(TEXT("/InterchangeAssets/"))
+                && !BoundBase->GetPathName().StartsWith(TEXT("/Engine/"));
+            if (!bHasUserBase)
+            {
+                const FLinearColor Tint =
+                    (Kind == EArchMat::OliveFoliage) ? FLinearColor(0.18f, 0.27f, 0.12f, 1.f)
+                    : (Kind == EArchMat::CypressFoliage) ? FLinearColor(0.08f, 0.17f, 0.08f, 1.f)
+                    : (Kind == EArchMat::MaquisFoliage) ? FLinearColor(0.22f, 0.25f, 0.13f, 1.f)
+                    : (Kind == EArchMat::TussockGrass) ? FLinearColor(0.42f, 0.34f, 0.18f, 1.f)
+                    : FLinearColor(0.19f, 0.15f, 0.11f, 1.f);
+                MID->SetVectorParameterValue(TEXT("BaseColorFactor"), Tint);
+                MID->SetVectorParameterValue(TEXT("BaseColor"), Tint);
+            }
+            break;
+        }
         default:
             break;
         }
@@ -1052,6 +1089,8 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
         };
         if (!Self->NeutralWhiteLinearTex)
             Self->NeutralWhiteLinearTex = MakeSolidTex(Self, 255, 255, 255, 255, false, TC_Masks);
+        if (!Self->NeutralWhiteSrgbTex)
+            Self->NeutralWhiteSrgbTex = MakeSolidTex(Self, 255, 255, 255, 255, true, TC_Default);
         if (!Self->NeutralFlatNormalTex)
             Self->NeutralFlatNormalTex = MakeSolidTex(Self, 255, 128, 128, 255, false, TC_Normalmap);
 
@@ -1422,6 +1461,8 @@ void ATemplePackLoader::Import(FString Path, USceneComponent *Layer, TSharedPtr<
                         const FGlTfParamMap &PM = GetParamMap(ParentMat);
                         if (UTexture2D *BaseTex = DecodeGlbTexture(GM.BaseColorImage, 0, GM.BaseClampS, GM.BaseClampT))
                             MID->SetTextureParameterValue(PM.BaseColorTex, BaseTex);
+                        else if (Self->NeutralWhiteSrgbTex)
+                            MID->SetTextureParameterValue(PM.BaseColorTex, Self->NeutralWhiteSrgbTex);
                         if (UTexture2D *NormTex = DecodeGlbTexture(GM.NormalImage, 2, GM.NormalClampS, GM.NormalClampT))
                             MID->SetTextureParameterValue(PM.NormalTex, NormTex);
                         else if (Self->NeutralFlatNormalTex)
