@@ -33,7 +33,7 @@ Do **not** skip gates. If a gate is not applicable (e.g., Gate 7 when zero expor
    - Check era-specific *kedushah* rules: no bare wood in the *Kodesh* or *Devir* (*Melachim I* 6:22; *Beis HaBechirah* 1:12); no trees inside *Har HaBayis* (*Devarim* 16:21); *Yisrael* enters *Ezras Kohanim* only for *semichah*, *shechitah*, or *tenufah*; *shurah* blood-passing only on Pesach; *Tamid* blood directly by a single *Kohen*; barefoot civilians on *Har HaBayis* (*Berachos* 9:5) in period-appropriate dress.
    - For stories, follow the **Mandatory Story Accuracy & Pre-Ship Review Protocol** below (chronology, Hasmonean `bayis_sheni_ezra` era, person-by-person `kedushahZoneAt()` table, sitting ban, *Bamidbar* 10:8 trumpets, *Sukkah* 37b handedness).
 6. **Register `sourceId` & certainty tier:**
-   - Add every new citation key to `SOURCE_ENTRIES` in `src/data/sources.ts` (and Hebrew parity in `src/data/sourcesHe.ts`).
+   - Add every new citation key to `SOURCE_ENTRIES` in `src/data/sources.ts` (and Hebrew parity in `src/data/sourcesHe.ts`), and its id to `src/data/sourcesIndex.ts` and `src/data/sourceIds.ts`.
    - Assign its certainty metadata in `src/data/certainty.ts` using the repo's `CertaintyLevel` union:
      - `'explicit'` — directly stated in the cited primary text
      - `'derived'` — mathematically calculated from cited measures (inferred from geometry)

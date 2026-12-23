@@ -49,7 +49,7 @@ if (typeof window !== 'undefined') {
 import { chizkiyahuTunnelInfo, clampChannelCamera, hasChizkiyahuTunnel } from './data/chizkiyahuTunnel';
 import * as THREE from 'three';
 import { scrollIntoContainer } from './ui/scrollGuard';
-import { setVolumePlumeQuality, setVolumePlumeVr } from './materials/volumePlume';
+import { setVolumePlumeQuality, setVolumePlumeVr } from './materials/plumeSettings';
 import type { ShittahCompareOverlay } from './builders/shittahCompareOverlay';
 import type { ShittahCompareBarController } from './ui/shittahCompareBar';
 import type { ShittahController } from './builders/shittahVisuals';
@@ -85,46 +85,24 @@ import type { ContextPinsController } from './builders/contextPinsAndHorizon';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
 import type { AccountModalController, AccountModalTab, AccountAuthMode } from './ui/accountModal';
 import type { SignupNudgeController } from './ui/signupNudge';
-import {
-  completeNativeAuthCallback,
-  deleteMyTour,
-  getAccountSnapshot,
-  getMyTour,
-  getSharedTour,
-  initAccountSession,
-  lastAccountError,
-  saveBookmark,
-  saveMyTour,
-  saveShittahPreset,
-  setRemotePrefsHandler,
-  shareMyTour,
-  subscribeAccount,
-  verifyEmailToken,
-  type UserBookmark,
-  type UserShittahPreset,
-} from './data/accountClient';
+import type { UserBookmark, UserShittahPreset } from './data/accountClient';
 import {
   apiFetch, getPublicHref, getPublicOrigin, getPublicPageUrl, isNativeApp, registerAppUrlOpenHandler, registerBackButtonHandler, saveOrShareFile,
   startPlatform, triggerHaptic,
 } from './platform';
 import { closeTopLayer } from './platform/closeTopLayer';
 import type { KedushahController } from './builders/kedushahOverlay';
-import {
-  PASSPORT_KEILIM_IDS, recordEraVisited, recordKeliInspected, recordShiurCompleted,
-  recordShittahExplored, recordStoryWatched,
-} from './data/progressStore';
 import type { BuiltVessels } from './builders/sacredVessels';
-import { buildTempleArchitectureAsync, prefetchArchitectureGeometry } from './builders/templeArchitecture';
-import { CinematicFlythrough, filmDuration, lightingAt, resetStuckOrbitControls, topDialog } from './cinematic/flythrough';
+import { buildLentArchitecture, buildTempleArchitectureAsync, prefetchArchitectureGeometry, type BuiltModule } from './builders/templeArchitecture';
 import type { LightingChoice, UndergroundBounds, WalkerState } from './cinematic/flythrough';
 import { AMAH, HEICHAL, amah, meters } from './data/dimensions';
 import type { Vec3 } from './data/dimensions';
 import {
   AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_METERS, templeAmosToWorldMeters, worldMetersToTempleAmos, type AmahStandardId,
 } from './data/units';
-import { TEMPLE_ERAS, TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone, remapCameraAcrossEras, walkSpotForEraZone } from './data/eras';
+import { ERA_FILM_SECONDS, TEMPLE_ERA_IDS } from './data/eraLayout';
 import type { EraCamera, TempleEraId } from './data/eras';
-import { AWE_MOMENTS, STORY_MENU } from './data/grandeur';
+import { STORY_COUNT } from './data/openingCounts';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
 import {
@@ -164,11 +142,11 @@ import type { SequenceStage } from './data/sequences';
 import { ensureCertainty } from './data/certaintyLevels';
 import { DEFAULT_SHITTAH, SHITTAH_KEYS, changedShittahKeys, ensureShittos, getLoadedShittos } from './data/shittahDefaults';
 import type { ShittahOptions, ShittahPresetId } from './data/shittahDefaults';
-import { SOURCE_INDEX_MAP, ensureFullSources, getLoadedSources, type SourceCategory } from './data/sourcesIndex';
+import { SOURCE_IDS } from './data/sourceIds';
+import type { SourceCategory } from './data/sourcesIndex';
 import {
   QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms, inHillClearing, nearGroundCoverFor, nearWaterPath, toMaterialQuality,
 } from './engine/scene';
-import { SourcePicker } from './engine/sourcePicker';
 import type { TempleAudio } from './engine/templeAudio';
 import type { AudioBusName, AudioEngine, AudioMixerState, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
 import type { GpuAdapterReport } from './engine/gpuBackend';
@@ -184,18 +162,15 @@ import {
 import type { VRController, VRSourceCard } from './engine/vrController';
 import { onlyFullDetail } from './engine/visibility';
 import type { QualityPreset, TimeOfDay } from './engine/scene';
+import { rememberOpeningFinish } from './materials/openingFinish';
 import { prepareMarbles } from './materials/textures';
 import MarbleWorker from './materials/textures?worker';
 import { loadPhotorealisticTextures, prefetchStage1ExteriorTextures, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
-import { HUD_MODES, TempleHUD } from './ui/hud';
 import { holdFocus } from './ui/heldFocus';
-import { encodeShittah } from './ui/shareLink';
-import { getKedushahZone, setMinimapAmahScale, setMinimapTempleHidden } from './ui/minimap';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
-import { WALKTHROUGH_KEY, Walkthrough, offersWalkthrough } from './ui/onboarding';
-import { SceneInspector } from './ui/sceneInspector';
-import { readingHome, readingShownIn, t } from './ui/sourcesView';
+import type { Walkthrough } from './ui/onboarding';
+import { t } from './ui/words';
 
 interface ExportOptions { maxTextureSize?: number }
 
@@ -324,11 +299,20 @@ declare global {
   }
 }
 
+type Interface = typeof import('./ui/interface');
+let interfaceLib: Interface | null = null;
+let interfaceTask: Promise<Interface> | null = null;
+/**
+ * The HUD, the film, the sources and the rest of what surrounds the scene. The opening screen and the start of the build do
+ * without them, so index.html does not list them. `boot` asks for them first and waits for them when the scene is built.
+ */
+const loadInterface = (): Promise<Interface> => (interfaceTask ??= import('./ui/interface').then((mod) => (interfaceLib = mod)));
+
 const params = new URLSearchParams(window.location.search);
 /** `?source=menorah`: open this source card and go to the thing itself. An id that no source has is dropped from the address. */
 const startSource = ((): string | null => {
   const asked = params.get('source');
-  if (asked === null || Object.hasOwn(SOURCE_INDEX_MAP, asked)) return asked;
+  if (asked === null || SOURCE_IDS.has(asked)) return asked;
   params.delete('source');
   const here = new URL(window.location.href);
   here.searchParams.delete('source');
@@ -352,7 +336,7 @@ const startLighting = TIMES_OF_DAY.find((name) => name === params.get('lighting'
 /** `?hour=15.5`: any hour of the solar clock. A canonical preset hour is written as `?lighting=` instead. */
 const startHour = params.has('hour') && params.get('hour') !== '' && Number.isFinite(Number(params.get('hour')))
   ? normalizeSolarHour(Number(params.get('hour'))) : null;
-const startHud: HudMode = HUD_MODES.find((mode) => mode === params.get('hud')) ?? 'full';
+const startHud: HudMode = (['full', 'cinema', 'hidden'] as const).find((mode) => mode === params.get('hud')) ?? 'full';
 
 /** The app opens the present hour, unless the address asks for a view of its own. */
 const startLive = params.get('live') === '1' || (params.get('live') !== '0' && !deterministic && autoplay && !filmRequested && !startClassroom && !startShiur
@@ -446,7 +430,9 @@ let lang: Lang = resolveInitialLang();
 
 /** The name of the Beis HaMikdash in view. */
 const templeName = (era: TempleEraId, presentOnly = false): string =>
-  (presentOnly ? t(lang, 'presentOnlyTitle') : era === 'bayis_shlishi' ? t(lang, 'title') : localizeEraName(lang, TEMPLE_ERA_MAP[era]));
+  (presentOnly ? t(lang, 'presentOnlyTitle')
+    // The names of the earlier eras come with the interface, and until then no earlier era is in view.
+    : era === 'bayis_shlishi' || !interfaceLib ? t(lang, 'title') : localizeEraName(lang, interfaceLib.TEMPLE_ERA_MAP[era]));
 
 /** The parts of index.html that show or speak words. */
 function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): void {
@@ -523,7 +509,7 @@ function readShittah(text: string): Partial<ShittahOptions> {
 
 /** Remember the user's chosen Shittos in browser storage and keep any `?shittah=` query param in sync. */
 function persistShittah(options: ShittahOptions): void {
-  const encoded = encodeShittah(options);
+  const encoded = interfaceLib!.encodeShittah(options);
   try {
     if (encoded) window.localStorage.setItem(SHITTAH_KEY, encoded);
     else window.localStorage.removeItem(SHITTAH_KEY);
@@ -747,20 +733,20 @@ const LOADER_MENUS: Readonly<Record<LoaderMenuId, LoaderMenu>> = {
 const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
   [
     {
-      en: `${TEMPLE_ERAS.length} Eras`,
-      he: `${TEMPLE_ERAS.length} תקופות`,
-      yi: `${TEMPLE_ERAS.length} תקופות`,
-      fr: `${TEMPLE_ERAS.length} époques`,
-      ru: `${TEMPLE_ERAS.length} эпох`,
-      es: `${TEMPLE_ERAS.length} épocas`,
+      en: `${TEMPLE_ERA_IDS.length} Eras`,
+      he: `${TEMPLE_ERA_IDS.length} תקופות`,
+      yi: `${TEMPLE_ERA_IDS.length} תקופות`,
+      fr: `${TEMPLE_ERA_IDS.length} époques`,
+      ru: `${TEMPLE_ERA_IDS.length} эпох`,
+      es: `${TEMPLE_ERA_IDS.length} épocas`,
     },
     {
-      en: `${STORY_MENU.length} Animated Stories`,
-      he: `${STORY_MENU.length} סיפורים מונפשים`,
-      yi: `${STORY_MENU.length} אַנימירטע סיפורים`,
-      fr: `${STORY_MENU.length} récits animés`,
-      ru: `${STORY_MENU.length} анимированных историй`,
-      es: `${STORY_MENU.length} relatos animados`,
+      en: `${STORY_COUNT} Animated Stories`,
+      he: `${STORY_COUNT} סיפורים מונפשים`,
+      yi: `${STORY_COUNT} אַנימירטע סיפורים`,
+      fr: `${STORY_COUNT} récits animés`,
+      ru: `${STORY_COUNT} анимированных историй`,
+      es: `${STORY_COUNT} relatos animados`,
     },
     {
       en: 'Live Avodah',
@@ -1155,7 +1141,7 @@ let showSignInResult: ((error: string | null) => void) | null = null;
 
 /** A link that opened the app: the end of a Google sign-in, or a page of the site. */
 async function openAppLink(link: string): Promise<void> {
-  const signIn = await completeNativeAuthCallback(link);
+  const signIn = await (await loadInterface()).completeNativeAuthCallback(link);
   if (signIn) {
     triggerHaptic(signIn.ok ? 'success' : 'error');
     await ready;
@@ -1540,7 +1526,17 @@ let hudStyles: Promise<unknown> | null = null;
 const loadHudStyles = (): Promise<unknown> => (hudStyles ??= import('./styles/main.css'));
 
 async function boot(): Promise<Temple> {
-  if (!deterministic) void prefetchArchitectureGeometry();
+  // Exact capture runs the modules in one fixed order. Any other start goes on while these load.
+  if (deterministic) await loadInterface();
+  else void loadInterface().catch(() => {});
+  const askedEra = TEMPLE_ERA_IDS.find((id) => id === params.get('era'));
+  const startEra = askedEra ?? (startSource ? (await loadInterface()).SOURCE_INDEX_MAP[startSource]?.era : undefined) ?? 'bayis_shlishi';
+  /**
+   * An address that opens on an earlier era does not show the Third House, so its masonry waits until something needs it: see
+   * `ensureArchitectureBuilt`. Exact capture builds everything before its first frame.
+   */
+  const deferArchitecture = !deterministic && startEra !== 'bayis_shlishi';
+  if (!deterministic && !deferArchitecture) void prefetchArchitectureGeometry();
   let started = false;
   document.body.classList.toggle('deterministic', deterministic);
   if (!isLocalePackLoaded(lang)) {
@@ -1646,8 +1642,6 @@ async function boot(): Promise<Temple> {
   const guideOf = (live: LiveMikdashMoment): GuideId => (live.kind === 'event' ? live.eventId : live.sequenceId);
   const asked = startLive ? '' : params.get('seq') ?? '';
   const startId = (SEQUENCE_IDS as readonly string[]).includes(asked) ? asked as SequenceId : null;
-  const askedEra = TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id;
-  const startEra = askedEra ?? (startSource ? SOURCE_INDEX_MAP[startSource]?.era : undefined) ?? 'bayis_shlishi';
 
   /** The viewer chose something else, so the present hour no longer takes over. Declared here because `?story=` sets it during the start. */
   let deferredLiveCancelled = false;
@@ -1937,13 +1931,27 @@ async function boot(): Promise<Temple> {
     ? stageIndex(startGuide, startMoment?.stageId ?? params.get('stage') ?? 0, startEra)
     : 0;
   const firstLight = startMoment?.lighting ?? (startGuide ? stagesIn(startGuide, startEra)[startStage]!.sceneState.lighting
-    : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour) : lightingAt(startTime, startEra)));
+    : startLighting ?? (startHour !== null ? timeOfDayForHour(startHour)
+      // The film of every era opens in the morning. Only a later moment of it needs the film itself here.
+      : startTime > 0 ? (await loadInterface()).lightingAt(startTime, startEra) : 'tamid_morning'));
   engine.setTimeOfDay(firstLight);
 
   // Build the architecture, and the vessels if the first frame needs them, while Stage 1 exterior photos & kohanim chunk download!
   status(t(lang, 'loadingHouse'), 54);
   await yieldPaint();
-  const architecture = await buildTempleArchitectureAsync(materials, { cache: !deterministic });
+  /**
+   * The Third House, and before it the parts that the earlier Temples copy when the address opens on one of those. Those parts
+   * stay in the list after the House is built, because an era that was built from them shares their materials.
+   */
+  const houses: BuiltModule[] = [deferArchitecture ? buildLentArchitecture(materials) : await buildTempleArchitectureAsync(materials, { cache: !deterministic })];
+  const architecture: BuiltModule = {
+    get group() { return houses[0]!.group; },
+    update(elapsed) { houses[0]!.update(elapsed); },
+    syncMaterials() { for (const house of houses) house.syncMaterials(); },
+    setOrnamentQuality: (quality) => houses[0]!.setOrnamentQuality?.(quality) ?? Promise.resolve(),
+  };
+  let houseStands = !deferArchitecture;
+  const wearOpeningFinish = deferArchitecture ? rememberOpeningFinish(materials) : null;
   status(t(lang, 'loadingVessels'), 70);
   await yieldPaint();
   let vessels: BuiltVessels | null = null;
@@ -2132,8 +2140,10 @@ async function boot(): Promise<Temple> {
     }
   };
   for (const module of modules) {
-    temples.add(module.group);
     engine.addAnimated(module);
+    // What is only lent to the earlier Temples is never drawn, so it stays out of the scene.
+    if (module === architecture && !houseStands) continue;
+    temples.add(module.group);
     engine.visibility.add(module.group);
   }
   if (!vessels) temples.add(vesselsSlot);
@@ -2142,9 +2152,10 @@ async function boot(): Promise<Temple> {
     engine.visibility.add(kohanimSlot);
   }
   // Keep every shittah-controlled area, effect and figure live.
-  freezeStaticTransforms(architecture.group, new Set([
+  const freezeArchitecture = (): void => freezeStaticTransforms(architecture.group, new Set([
     'Gizrah and Binyan Achorai', 'the House', 'Kodesh HaKodashim', 'spring',
   ]));
+  if (houseStands) freezeArchitecture();
   /** Only the workshop's solid vessels are fixed, its flames are siblings of the solids. The fires follow the light of the hour. */
   const settleVessels = (built: BuiltVessels): void => {
     const solids = built.group.getObjectByName('Sacred vessels');
@@ -2155,14 +2166,14 @@ async function boot(): Promise<Temple> {
     engine.onAtmosphere((state) => built.setAtmosphere?.(state));
   };
   if (vessels) settleVessels(vessels);
-  const beams = addHeichalBeams(engine, architecture.group);
+  const beams = houseStands ? addHeichalBeams(engine, architecture.group) : new THREE.Group();
   temples.add(beams);
 
   // Readings, guided sequences and earlier Temples. At their defaults nothing differs from the plain model.
   const vesselsRoot = vessels?.group ?? vesselsSlot;
   const bases = { architecture: architecture.group, vessels: vesselsRoot, kohanim: kohanim.group };
   const thirdTemple = [architecture.group, vesselsRoot, kohanimLoaded ? kohanim.group : kohanimSlot, beams];
-  const modelRoots: THREE.Object3D[] = [...thirdTemple, surveyed];
+  const modelRoots: THREE.Object3D[] = [...(houseStands ? thirdTemple : thirdTemple.slice(1)), surveyed];
   const pickRoots = [temples, surveyed, ...(engine.terrain ? [engine.terrain.group] : [])];
   const priorityPickRoots: THREE.Object3D[] = [];
   /** Put the vessels that followed the first frame into their slot, in step with the readings, the light and the scale of the moment. */
@@ -2195,6 +2206,63 @@ async function boot(): Promise<Temple> {
         throw error;
       }));
   };
+  /** Put the Third House that was asked for later into the scene, in step with the readings, the light and the scale of the moment. */
+  const installArchitecture = (built: BuiltModule): void => {
+    const lent = architecture.group;
+    houses.unshift(built);
+    houseStands = true;
+    bases.architecture = built.group;
+    // An era that is built from now on copies from the House itself.
+    thirdTemple[thirdTemple.indexOf(lent)] = built.group;
+    modelRoots.unshift(built.group);
+    wearOpeningFinish?.(built);
+    for (const beam of [...addHeichalBeams(engine, built.group).children]) beams.add(beam);
+    temples.add(built.group);
+    // The culling sorts a part by the rooms of the House that is in force, so that is this one while it takes the part in.
+    const viewed = engine.visibility.getEra();
+    engine.visibility.setEra('bayis_shlishi');
+    engine.visibility.add(built.group);
+    engine.visibility.setEra(viewed);
+    freezeArchitecture();
+    // The era in view goes on until `syncEra` changes it. Without an earlier Temple in the scene there is none to wait for.
+    const third = era === 'bayis_shlishi' && (!earlier || earlier.getEra() === 'bayis_shlishi');
+    if (third) for (const root of thirdTemple) root.visible = true;
+    else built.group.visible = false;
+    syncMountMode();
+    void built.setOrnamentQuality?.(engine.quality)?.then(() => { if (started) draw(false); });
+    engine.visibility.invalidateShadows();
+    invalidateInteriorReflection();
+    performance.mark('third-house-built');
+  };
+  let architectureTask: Promise<void> | null = null;
+  /**
+   * The Third House, built once. It is there from the start unless the address opened on an earlier era. Then the first change
+   * to it, or the first thing that is made of its parts, awaits it here. A failed build is tried again at the next call.
+   */
+  const ensureArchitectureBuilt = (): Promise<void> => {
+    if (houseStands) return Promise.resolve();
+    if (architectureTask) return architectureTask;
+    // A reading can ask for the House from an earlier era. The veil then names the era in view.
+    const veil = showEraVeil(era, true);
+    return (architectureTask = (async () => {
+      void prefetchArchitectureGeometry();
+      // The build holds the page, so what says that it is loading is painted first.
+      await yieldPaint();
+      installArchitecture(await buildTempleArchitectureAsync(materials));
+    })().catch((error: unknown) => {
+      architectureTask = null;
+      throw error;
+    }).finally(() => { window.requestAnimationFrame(() => hideEraVeil(veil)); }));
+  };
+  const {
+    AWE_MOMENTS, CinematicFlythrough, PASSPORT_KEILIM_IDS, SOURCE_INDEX_MAP, STORY_MENU, SceneInspector, SourcePicker,
+    TEMPLE_ERA_MAP, TempleHUD, WALKTHROUGH_KEY, Walkthrough, cameraForEraZone, classifyEraZone, deleteMyTour, encodeShittah,
+    ensureFullSources, getAccountSnapshot, getKedushahZone, getLoadedSources, getMyTour, getSharedTour, initAccountSession,
+    lastAccountError, offersWalkthrough, readingHome, readingShownIn, recordEraVisited, recordKeliInspected, recordShiurCompleted,
+    recordShittahExplored, recordStoryWatched, remapCameraAcrossEras, resetStuckOrbitControls, saveBookmark, saveMyTour,
+    saveShittahPreset, setMinimapAmahScale, setMinimapTempleHidden, setRemotePrefsHandler, shareMyTour, subscribeAccount, topDialog,
+    verifyEmailToken, walkSpotForEraZone,
+  } = await loadInterface();
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   let audio: TempleAudio | undefined;
   let audioEngine: AudioEngine | undefined;
@@ -2466,7 +2534,7 @@ async function boot(): Promise<Temple> {
     modelRoots.push(extra.group);
     if (third) {
       thirdTemple.push(extra.group);
-      extra.group.visible = era === 'bayis_shlishi';
+      extra.group.visible = era === 'bayis_shlishi' && houseStands;
       // Rites and optional courts may be added after the controller is attached.
       engine.visibility.watchChildren(extra.group, { earlier: false });
     }
@@ -2518,7 +2586,29 @@ async function boot(): Promise<Temple> {
   let pendingVrPrevEra: TempleEraId | null = null;
   let syncHudAfterEra: (() => void) | undefined;
   let earlier: TempleErasController | undefined;
-  const syncEra = onDemand(
+  /** Whether the era that was chosen can be shown now, or is still loading. */
+  const eraStands = (): boolean => (inEarlierEra() ? Boolean(earlier) : houseStands);
+  /** The era that was chosen stands. The ground, the film, the words and the maps that waited for it follow. */
+  const settleEra = (): void => {
+    if (builtEra !== era) recordEraVisited(era);
+    builtEra = era;
+    if (!deferredEraUi) return;
+    deferredEraUi = false;
+    const prevVrEra = pendingVrPrevEra ?? builtEra;
+    pendingVrPrevEra = null;
+    engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
+    film.setEra(era);
+    regroundVrForEra(prevVrEra, era);
+    labelPage(era, today === 'present_only');
+    syncMountMode();
+    life?.setEra(era);
+    syncHudAfterEra?.();
+  };
+  const eraFailed = (): void => {
+    if (era !== builtEra) setEra(builtEra, true);
+    hud.notify('studyFailed');
+  };
+  const syncEarlierEras = onDemand(
     async () => {
       const [maps] = await Promise.all([ensureSkinMaps(), ensureVesselsBuilt()]);
       void maps.loadCharacterPhotos();
@@ -2532,6 +2622,8 @@ async function boot(): Promise<Temple> {
     (controller) => {
       clearFestival();
       earlier = controller;
+      // The viewer went on to the Third House before this was ready. `syncThirdHouse` comes back here once it stands.
+      if (!eraStands()) return;
       atBaseScale(() => {
         controller.applyShittah(shittah);
         controller.setSequenceActive(openAvodah() !== null || storyHoldingGadol || solitaryHeichal);
@@ -2553,20 +2645,7 @@ async function boot(): Promise<Temple> {
         }
         readEra();
       });
-      if (builtEra !== era) recordEraVisited(era);
-      builtEra = era;
-      if (deferredEraUi) {
-        deferredEraUi = false;
-        const prevVrEra = pendingVrPrevEra ?? builtEra;
-        pendingVrPrevEra = null;
-        engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
-        film.setEra(era);
-        regroundVrForEra(prevVrEra, era);
-        labelPage(era, today === 'present_only');
-        syncMountMode();
-        life?.setEra(era);
-        syncHudAfterEra?.();
-      }
+      settleEra();
       if (storyTheater?.active && storyTheater.currentSceneId && storyStage) {
         const stage = storyStage;
         overlayAtBase(stage.group, () => stage.setScene(storyTheater!.currentSceneId!, standAt));
@@ -2581,11 +2660,23 @@ async function boot(): Promise<Temple> {
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
       if (openFestival()) syncFestival(false);
     },
-    () => {
-      if (era !== builtEra) setEra(builtEra, true);
-      hud.notify('studyFailed');
-    },
+    eraFailed,
   );
+  const syncThirdHouse = onDemand(
+    () => ensureArchitectureBuilt().then(() => true),
+    () => {
+      // The viewer may have chosen another era in the meantime.
+      if (era !== 'bayis_shlishi') return;
+      if (earlier) syncEarlierEras(false);
+      else settleEra();
+      if (certaintyOn && certaintyLens) certaintyLens.refresh(certaintyRootsForLenses());
+      subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
+    },
+    eraFailed,
+  );
+  /** Show the era that was chosen. The one before it stays in view while this loads. */
+  const syncEra = (needed: boolean): Promise<void> | undefined =>
+    (era === 'bayis_shlishi' && !houseStands ? syncThirdHouse(true) : syncEarlierEras(needed));
   let life: HarHabayisLifeController | undefined;
   const liveSunsetHour = (): number | undefined => {
     if (!schedule) return undefined;
@@ -2647,8 +2738,10 @@ async function boot(): Promise<Temple> {
   let variants: ShittahController | undefined;
   const syncShittah = onDemand(
     async () => {
-      // It moves the figures and the vessels, so it needs both. The lowest quality leaves the figures out until then.
-      const [{ buildShittahVisuals }] = await Promise.all([import('./builders/shittahVisuals'), ensurePeople(), ensureVesselsBuilt()]);
+      // It changes the Third House and moves the figures and the vessels, so it needs them all. The lowest quality leaves the figures out until then.
+      const [{ buildShittahVisuals }] = await Promise.all([
+        import('./builders/shittahVisuals'), ensurePeople(), ensureVesselsBuilt(), ensureArchitectureBuilt(),
+      ]);
       const controller = buildShittahVisuals(materials, bases);
       controller.onMoved = remeasure;
       return attach(controller, true);
@@ -3270,7 +3363,7 @@ async function boot(): Promise<Temple> {
       personCardCtrl?.close();
       personCardCtrl?.updateCallouts([], lang);
       ruler?.clear();
-      const waitingForEra = inEarlierEra() && !earlier;
+      const waitingForEra = !eraStands();
       if (waitingForEra && started) {
         veilToken = showEraVeil(next, true);
       }
@@ -3292,7 +3385,7 @@ async function boot(): Promise<Temple> {
       } else if (eraLoad && veilToken === undefined && started) {
         veilToken = showEraVeil(next, false);
       }
-      if (waitingForEra && !earlier) {
+      if (waitingForEra && !eraStands()) {
         deferredEraUi = true;
         pendingVrPrevEra = prevEra;
       } else {
@@ -4097,7 +4190,7 @@ async function boot(): Promise<Temple> {
         ? undefined
         : (era !== targetScene.era
           ? setEra(targetScene.era, false)
-          : (inEarlierEra() && !earlier ? syncEra(true) : undefined));
+          : (eraStands() ? undefined : syncEra(true)));
       if (eraTask) await eraTask;
       if (token !== storyToken || !storyTheater) return;
       if (eraTask && !exporting) {
@@ -5852,7 +5945,7 @@ async function boot(): Promise<Temple> {
   const ensureEraReadyAndFlush = (targetEra: TempleEraId, flush = true): Promise<void> | undefined => {
     const eraTask = era !== targetEra
       ? setEra(targetEra, false)
-      : (inEarlierEra() && !earlier ? syncEra(true) : undefined);
+      : (eraStands() ? undefined : syncEra(true));
     if (!eraTask) {
       if (flush) flushEraFrame();
       return undefined;
@@ -6853,7 +6946,7 @@ async function boot(): Promise<Temple> {
       }).finally(() => { loadingPalette = false; });
     },
     state: {
-      get era() { return inEarlierEra() && !earlier ? builtEra : era; },
+      get era() { return eraStands() ? era : builtEra; },
       get today() { return today; },
       get todayOpacity() { return todayOpacity; },
       get shittah() { return shittah; },
@@ -7266,7 +7359,7 @@ async function boot(): Promise<Temple> {
   let walkthrough: Walkthrough | undefined;
   const openWalkthrough = (): Walkthrough => (walkthrough ??= new Walkthrough({
     lang,
-    counts: { eras: TEMPLE_ERAS.length, shittos: SHITTAH_KEYS.length, stories: STORY_MENU.length },
+    counts: { eras: TEMPLE_ERA_IDS.length, shittos: SHITTAH_KEYS.length, stories: STORY_MENU.length },
     root: ui,
     mount: (node) => hud.attach(node),
     clear: sceneFree,
@@ -8455,7 +8548,7 @@ if (isVerificationBot) {
 window.__TEMPLE_APP__ = {
   ready,
   // Before the scene is ready, the length of the film that the address opens.
-  get duration() { return temple?.duration ?? filmDuration(TEMPLE_ERAS.find(({ id }) => id === params.get('era'))?.id); },
+  get duration() { return temple?.duration ?? ERA_FILM_SECONDS[TEMPLE_ERA_IDS.find((id) => id === params.get('era')) ?? 'bayis_shlishi']; },
   seek: (seconds) => built().seek(seconds),
   setCamera: (pos, target, fov) => built().setCamera(pos, target, fov),
   setLighting: (preset) => built().setLighting(preset),

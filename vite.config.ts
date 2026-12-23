@@ -164,13 +164,11 @@ function offlineManifest(): Plugin {
 }
 
 /**
- * Startup modules that only validate Torah source IDs (`Object.hasOwn(SOURCE_MAP, id)` or
- * `SOURCE_LIBRARY.map(({ id }) => id)`) are redirected to the slim `sourcesIndex.ts` catalog at build time
- * so the ~346 KB English prose module (`sources.ts`) stays off the initial startup bundle and loads on demand.
+ * Modules that only validate Torah source IDs (`Object.hasOwn(SOURCE_MAP, id)`) are redirected to the slim `sourcesIndex.ts`
+ * catalog at build time so the ~346 KB English prose module (`sources.ts`) loads on demand. The modules of the start use
+ * `sourceIds.ts`, which has the ids alone.
  */
 const ID_ONLY_SOURCE_IMPORTERS = [
-  '/src/engine/sourceTags.ts',
-  '/src/builders/specCompiler.ts',
   '/src/engine/assetLibrary.ts',
   '/src/builders/harHabayisLife.ts',
 ] as const;
@@ -773,9 +771,12 @@ export default defineConfig(({ command, mode }): UserConfig => ({
             { name: 'asset-library', test: /\/src\/engine\/assetLibrary\.ts$/ },
             // Needed at the start. Left alone, these two joined a chunk named after a lazy module.
             { name: 'canvas-textures', test: /\/src\/materials\/textures\.ts$/ },
-            { name: 'spec-compiler', test: /\/src\/(specs\/shittos|builders\/specCompiler)\.ts$/ },
-            // Small tables that the start needs. One request in place of six.
-            { name: 'boot-data', test: /\/src\/data\/(shittahDefaults|certaintyLevels|firstTempleChannel|units|herodianMount|sequencesMeta)\.ts$/ },
+            // The words of the start. The ids of the sources stand with them, because i18n.ts checks against these: with the ids
+            // in `boot-data`, which imports i18n.ts, the two chunks would wait for each other.
+            { name: 'i18n', test: /\/src\/(data\/(i18n|sourceIds)|ui\/words)\.ts$/ },
+            // Small modules that the start needs. One request in place of twelve. Only list a module that `main.ts` reaches without
+            // import(): any other one would be downloaded before the first frame.
+            { name: 'boot-data', test: /\/src\/(data\/(shittahDefaults|certaintyLevels|units|herodianMount|sequencesMeta|eraLayout|openingCounts)|engine\/sourceTags|materials\/plumeSettings|ui\/(heldFocus|scrollGuard|dateLocales))\.ts$/ },
             { name: 'sources-en', test: /\/src\/data\/sources\.ts$/ },
             { name: 'sources-he', test: /\/src\/data\/sourcesHe\.ts$/ },
             { name: 'kohanim', test: /\/src\/builders\/kohanim\.ts$/ },

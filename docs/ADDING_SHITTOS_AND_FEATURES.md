@@ -30,7 +30,7 @@ Currently `src/data/shittos.ts` holds **43 `SHITTAH_CONTROLS`** and **15 `SHITTA
 
 | File | What to Update |
 | --- | --- |
-| `src/data/sources.ts` & `src/data/sourcesHe.ts` | Add primary citation entries to `SOURCE_ENTRIES` (EN + pure HE). |
+| `src/data/sources.ts` & `src/data/sourcesHe.ts` | Add primary citation entries to `SOURCE_ENTRIES` (EN + pure HE). Add the same id, in the same order, to `sourcesIndex.ts` and `sourceIds.ts`. |
 | `src/data/certainty.ts` | Set `CertaintyLevel` (`'explicit' \| 'derived' \| 'locked' \| 'reconstruction'`). |
 | `src/data/shittos.ts` | Extend `ShittahOptions`, `DEFAULT_SHITTAH`, `SHITTAH_CONTROLS` (with `focusAmos`, `en`, `he`, and `zone: ShittahZoneId` under the hierarchical drawer contract), optional `SHITTAH_VALUE_ALIASES`, and `SHITTAH_PRESETS` if applicable. |
 | `src/builders/shittahVisuals.ts` | Build parametric 3D geometry for every branch; define `TB_NO_POINT_LIGHTS: ''`; batch/instance repeated parts; dispose replaced groups cleanly. |
@@ -45,7 +45,7 @@ Currently `src/data/shittos.ts` holds **43 `SHITTAH_CONTROLS`** and **15 `SHITTA
 | File | What to Update |
 | --- | --- |
 | `src/data/dimensions.ts` | Add canonical amah constants (`AMAH = 0.48`), update `BUDGET_EW` / `BUDGET_NS`, and add checks inside `validateBlueprint()`. |
-| `src/data/eras.ts` & `src/data/erasProse.ts` | Keep era layout coordinates (especially `floor = U + 0.08` for gilded interiors) and bilingual prose synced. |
+| `src/data/eraLayout.ts`, `src/data/eras.ts` & `src/data/erasProse.ts` | Keep era layout coordinates (`ERA_LAYOUT` is in `eraLayout.ts`, and `eras.ts` re-exports it) (especially `floor = U + 0.08` for gilded interiors) and bilingual prose synced. |
 | `src/specs/schema.ts` & `src/builders/specCompiler.ts` | Model structural walls, slabs, apertures, and vaulted cutouts declaratively where applicable. |
 | `src/builders/templeArchitecture.ts` / `templeEras.ts` / `huldahInteriors.ts` | Construct `FrontSide` merged geometry with chamfers, contact AO, `TB_NO_POINT_LIGHTS: ''`, and hollow tunnels (thin deck slab + `esplanadeHoles` + `noFloor: true` side-wall colliders). |
 | `src/cinematic/flythrough.ts` | Update `WalkGround` floor/wall solids and tunnel-aware `cameraFloor()` / `clampCameraAboveGround()`. |

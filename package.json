@@ -9,6 +9,7 @@
     "dev": "vite",
     "test": "node scripts/test.mjs",
     "test:visual": "node scripts/test-visual.mjs",
+    "test:boot": "node scripts/test-boot.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "build:native": "tsc --noEmit && vite build --mode native && node scripts/check-dist-native.mjs",

@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import type { QualityPreset } from '../engine/scene';
+import { onPlumeSettings, plumeSettings, setVolumePlumeQuality, setVolumePlumeVr } from './plumeSettings';
 import { getSharedNoise3D, SHARED_PARTICLE_DEPTH } from './shaders';
 import type { AtmosphereState } from './shaders';
 
@@ -354,11 +355,9 @@ const LOOKS: Readonly<Record<VolumePlumeMode, Look>> = {
 const VR_MAX_STEPS = 10;
 const live = new Set<{ uniforms: Record<string, THREE.IUniform>; steps: THREE.IUniform<number> }>();
 let sharedDepth: ParticleDepthUniforms | null = SHARED_PARTICLE_DEPTH;
-let sharedQuality: QualityPreset = 'medium';
-let vrActive = false;
 
 const stepsFor = (quality: QualityPreset): number =>
-  vrActive ? Math.min(VOLUME_PLUME_STEPS[quality], VR_MAX_STEPS) : VOLUME_PLUME_STEPS[quality];
+  plumeSettings.vr ? Math.min(VOLUME_PLUME_STEPS[quality], VR_MAX_STEPS) : VOLUME_PLUME_STEPS[quality];
 
 /**
  * Let every plume, now and later, end its rays at solid things. The uniform objects are shared, so the engine goes on
@@ -369,20 +368,11 @@ export function attachParticleDepth(depth: ParticleDepthUniforms): void {
   for (const { uniforms } of live) Object.assign(uniforms, pickDepth(depth));
 }
 
-/** Set the samples along each ray for every plume, now and later. */
-export function setVolumePlumeQuality(quality: QualityPreset): void {
-  sharedQuality = quality;
-  const next = stepsFor(quality);
+export { setVolumePlumeQuality, setVolumePlumeVr };
+onPlumeSettings(() => {
+  const next = stepsFor(plumeSettings.quality);
   for (const { steps } of live) steps.value = next;
-}
-
-/** Cap ray-march samples during stereo WebXR sessions to protect mobile headset fragment bandwidth. */
-export function setVolumePlumeVr(active: boolean): void {
-  if (vrActive === active) return;
-  vrActive = active;
-  const next = stepsFor(sharedQuality);
-  for (const { steps } of live) steps.value = next;
-}
+});
 
 const pickDepth = ({ uDepthTex, uDepthInvSize, uCameraNearFar, uDepthReady }: ParticleDepthUniforms): ParticleDepthUniforms =>
   ({ uDepthTex, uDepthInvSize, uCameraNearFar, uDepthReady });
@@ -407,7 +397,7 @@ export function createVolumePlume(options: VolumePlumeOptions): VolumePlume {
   const uColorA = { value: new THREE.Color(options.colorA ?? look.colorA) };
   const uColorB = { value: new THREE.Color(options.colorB ?? look.colorB) };
   const uGlow = { value: new THREE.Color(options.glow ?? look.glow) };
-  const uSteps = { value: stepsFor(options.quality ?? sharedQuality) };
+  const uSteps = { value: stepsFor(options.quality ?? plumeSettings.quality) };
   const own = {
     uTime, uIntensity, uSunDirection, uSunColor, uAmbient, uColorA, uColorB, uGlow, uCurve, uSteps,
     uCurveZ: { value: curveBend[1] },

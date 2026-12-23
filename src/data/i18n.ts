@@ -15,7 +15,7 @@ import type {
 } from './locales/types'
 import type { BilingualText } from './playthroughs'
 import type { BystanderDirection, JourneyBystander } from './playthroughWorldData'
-import { SOURCE_INDEX_MAP, getLoadedSources } from './sourcesIndex'
+import { SOURCE_IDS, loadedSources } from './sourceIds'
 import type { SourceCategory, TorahCitation } from './sourcesIndex'
 
 export type Lang = 'en' | 'he' | 'yi' | 'fr' | 'ru' | 'es'
@@ -1062,8 +1062,8 @@ export function ensureHebrewSources(): Promise<void> {
 
 export function isSourceSummaryEnglishFallback(id: string, lang: Lang): boolean {
   if (lang === 'en' || lang === 'he' || lang === 'yi') return false;
-  if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) return false;
-  const entry = getLoadedSources()?.SOURCE_MAP[id];
+  if (!SOURCE_IDS.has(id)) return false;
+  const entry = loadedSources.full?.SOURCE_MAP[id];
   if (!entry) return false;
   const loc = getLocaleSources(lang)?.[id];
   return !loc || loc.summary.trim() === entry.summary.trim();
@@ -1090,7 +1090,7 @@ function overlaySource(loc: LocaleSourceEntry, base: Omit<LocalizedSourceEntry, 
 }
 
 export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry {
-  if (!Object.hasOwn(SOURCE_INDEX_MAP, id)) throw new RangeError('Unknown source ' + id)
+  if (!SOURCE_IDS.has(id)) throw new RangeError('Unknown source ' + id)
   const effective = baseLang(lang)
   const loc = getLocaleSources(lang)?.[id]
   const locTitle = getLocaleSourceTitle(lang, id)
@@ -1100,7 +1100,7 @@ export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry
     if (locTitle) return { ...heEntry, title: locTitle }
     return heEntry
   }
-  const entry = getLoadedSources()?.SOURCE_MAP[id]
+  const entry = loadedSources.full?.SOURCE_MAP[id]
   if (entry) {
     const base = (effective === 'he' && entry.hebrew) || entry
     // The pack comes before the inline Hebrew. Otherwise Yiddish would show Hebrew.
@@ -1111,7 +1111,8 @@ export function getLocalizedSource(id: string, lang: Lang): LocalizedSourceEntry
       dimension, summary, citations, subDetails, reconciliation,
     }
   }
-  const meta = SOURCE_INDEX_MAP[id]!
+  // Whoever shows a source has the index, which came with the interface.
+  const meta = loadedSources.index![id]!
   return {
     title: locTitle ?? (effective === 'he' ? meta.titleHe : meta.titleEn),
     summary: '',

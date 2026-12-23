@@ -6,11 +6,11 @@
  * entry (the Choshen) inside a larger one (the Kohen Gadol).
  */
 import type * as THREE from 'three';
-import { SOURCE_MAP } from '../data/sourcesIndex';
+import { SOURCE_IDS } from '../data/sourceIds';
 
-/** Tag an object. An id that is not in SOURCE_MAP stops the build of the scene, so no broken link can ship. */
+/** Tag an object. An id that is not in SOURCE_IDS stops the build of the scene, so no broken link can ship. */
 export function tagSource<T extends THREE.Object3D>(object: T, id: string): T {
-  if (!Object.hasOwn(SOURCE_MAP, id)) throw new Error(`Unknown Torah source id "${id}" on "${object.name}"`);
+  if (!SOURCE_IDS.has(id)) throw new Error(`Unknown Torah source id "${id}" on "${object.name}"`);
   object.userData.sourceId = id;
   return object;
 }
@@ -19,7 +19,7 @@ export function tagSource<T extends THREE.Object3D>(object: T, id: string): T {
 export function sourceIdOf(object: THREE.Object3D | null): string | null {
   for (let at = object; at; at = at.parent) {
     const id: unknown = at.userData.sourceId;
-    if (typeof id === 'string' && Object.hasOwn(SOURCE_MAP, id)) return id;
+    if (typeof id === 'string' && SOURCE_IDS.has(id)) return id;
   }
   return null;
 }

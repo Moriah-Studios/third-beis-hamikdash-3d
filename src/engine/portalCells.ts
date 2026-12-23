@@ -37,7 +37,7 @@ import {
   ULAM,
   type Bounds,
 } from '../data/dimensions';
-import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
+import { ERA_LAYOUT, type TempleEraId } from '../data/eraLayout';
 import { huldahCeiling, huldahLayout } from '../builders/huldahInteriors';
 import { EZRAS_NASHIM_THIRD } from '../specs/shittos';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';

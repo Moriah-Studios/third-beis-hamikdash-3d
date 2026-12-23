@@ -1,5 +1,6 @@
 import type { CertaintyLevel } from './certainty'
 import type { TempleEraId } from './eras'
+import { loadedSources } from './sourceIds'
 
 /**
  * Slim synchronous index of all Torah, Chazal, and Archaeological Context entries.
@@ -454,8 +455,9 @@ export const SOURCE_INDEX: readonly SourceIndexEntry[] = RAW_INDEX.map((row) => 
 
 export const SOURCE_INDEX_MAP: Readonly<Record<string, SourceIndexEntry>> =
   Object.fromEntries(SOURCE_INDEX.map((entry) => [entry.id, entry]))
+loadedSources.index = SOURCE_INDEX_MAP
 
-// Aliases used by build-time ID-only redirects (sourceTags.ts, specCompiler.ts, assetLibrary.ts, harHabayisLife.ts).
+// Aliases used by build-time ID-only redirects (assetLibrary.ts, harHabayisLife.ts).
 export { SOURCE_INDEX as SOURCE_LIBRARY, SOURCE_INDEX_MAP as SOURCE_MAP }
 
 // Keys mirror FLYTHROUGH_CHAPTERS. Keep lower thirds shorter than the Inspector notes.
@@ -478,19 +480,18 @@ export const CHAPTER_SOURCES: Readonly<Record<string, string>> = {
   skyline: "Yechezkel 43:10–12, 45:2 · Middos 4:6–7 · Sukkah 51b",
 }
 
-let fullSources: LoadedSourcesModule | null = null
 let fullSourcesPromise: Promise<LoadedSourcesModule> | null = null
 
 export function registerFullSources(mod: LoadedSourcesModule): void {
-  fullSources = mod
+  loadedSources.full = mod
 }
 
-export const areFullSourcesLoaded = (): boolean => fullSources !== null
+export const areFullSourcesLoaded = (): boolean => loadedSources.full !== null
 
-export const getLoadedSources = (): LoadedSourcesModule | null => fullSources
+export const getLoadedSources = (): LoadedSourcesModule | null => loadedSources.full
 
 export function ensureFullSources(): Promise<LoadedSourcesModule> {
-  if (fullSources) return Promise.resolve(fullSources)
+  if (loadedSources.full) return Promise.resolve(loadedSources.full)
   return (fullSourcesPromise ??= import('./sources')
     .then((mod) => {
       const loaded: LoadedSourcesModule = {
@@ -498,7 +499,7 @@ export function ensureFullSources(): Promise<LoadedSourcesModule> {
         SOURCE_MAP: mod.SOURCE_MAP,
         SOURCE_ADDENDA: mod.SOURCE_ADDENDA,
       }
-      fullSources = loaded
+      loadedSources.full = loaded
       return loaded
     })
     .catch((err: unknown) => {

@@ -11,7 +11,7 @@
  * 1-to-1 across the model and today's site.
  */
 import { AMAH } from './dimensions';
-import { ERA_LAYOUT } from './eras';
+import { ERA_LAYOUT } from './eraLayout';
 
 export type Point2 = readonly [x: number, z: number];
 

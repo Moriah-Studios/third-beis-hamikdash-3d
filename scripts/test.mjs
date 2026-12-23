@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createMiniDom, MiniEvent } from './lib/miniDom.mjs';
 import { assertChelParity } from './lib/shittahParity.mjs';
@@ -4813,7 +4815,7 @@ async function checkPass38(vite) {
   assert.equal(counts.torah + counts.archaeology, counts.total, 'torah + archaeology must sum to total');
   assert.ok(counts.torah > 0 && counts.archaeology > 0, 'Expected non-zero torah and archaeology source counts');
   const hudSrc = read('src/ui/hud.ts');
-  const svSrc = read('src/ui/sourcesView.ts');
+  const svSrc = `${read('src/ui/sourcesView.ts')}\n${read('src/ui/words.ts')}`;
   assert.ok(svSrc.includes('export function sourceLibraryCounts()')
     && svSrc.includes('sourcesTabHint:')
     && svSrc.includes('const familyTotal = category === \'archaeology\' ? counts.archaeology : counts.torah;'),
@@ -7216,7 +7218,7 @@ async function checkPass56(vite) {
 
   // 7. hud.ts, sourcesView.ts & main.css: single noResults, backToAllTorah, revealActivePill, .src-pills-cue, @container hud-study, stacked .src-row
   const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
-  const svSrc = read('src/ui/sourcesView.ts');
+  const svSrc = `${read('src/ui/sourcesView.ts')}\n${read('src/ui/words.ts')}`;
   const cssSrc = read('src/styles/main.css');
   const noResultsCount = (hudSrc.match(/'noResults'/g) ?? []).length;
   assert.equal(noResultsCount, 1, `hud.ts must reference 'noResults' exactly once (found ${noResultsCount})`);
@@ -9077,7 +9079,7 @@ async function checkPass63(vite) {
   assert.ok(ulamEnCi.includes('src-detail-scale-note') && ulamEnCi.includes('3.46 m'), 'EN ulam_steps chazon_ish must render .src-detail-scale-note and 3.46 m');
   assert.ok(ulamHeCi.includes('src-detail-scale-note') && ulamHeCi.includes('3.46 מ׳'), 'HE ulam_steps chazon_ish must render .src-detail-scale-note and 3.46 מ׳');
   assert.ok(!archEnCi.includes('src-detail-scale-note'), 'Archaeology source detail must not render .src-detail-scale-note');
-  const svSrc = read('src/ui/sourcesView.ts');
+  const svSrc = `${read('src/ui/sourcesView.ts')}\n${read('src/ui/words.ts')}`;
   for (const key of ['exitWalk', 'chazonIshBadge']) {
     const m = svSrc.match(new RegExp(`${key}:\\s*\\['[^']*',\\s*'([^']*)'\\]`));
     assert.ok(m, `Missing ${key} in sourcesView.ts MORE_WORDS`);
@@ -13487,7 +13489,7 @@ async function checkShareLinks(vite) {
 
   // 6. `?source=` on load.
   const mainSrc = read('src/main.ts');
-  assert.ok(mainSrc.includes('Object.hasOwn(SOURCE_INDEX_MAP, asked)') && mainSrc.includes("here.searchParams.delete('source')"),
+  assert.ok(mainSrc.includes('SOURCE_IDS.has(asked)') && mainSrc.includes("here.searchParams.delete('source')"),
     'an unknown ?source= must be dropped from the address');
   assert.ok(
     !mainSrc.includes('buildKohanim(materials, skinMaps)')
@@ -17646,7 +17648,7 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
     checkYi(`messages.${k}`, LOCALE_YI.messages[k]);
     assert.equal(ph(LOCALE_YI.messages[k]), ph(enVal), `LOCALE_YI placeholder mismatch for ${k}`);
   }
-  const svSrc = read('src/ui/sourcesView.ts');
+  const svSrc = `${read('src/ui/sourcesView.ts')}\n${read('src/ui/words.ts')}`;
   const moreBlock = svSrc.match(/const MORE_WORDS[\s\S]*?\n\};/)[0];
   for (const [, k, enVal] of moreBlock.matchAll(/^\s*([a-zA-Z0-9_]+):\s*\['([^']*)',/gm)) {
     if (k in i18nMod.UI_STRINGS.en) continue;
@@ -18228,7 +18230,7 @@ async function checkPass125SpokenChabadYiddishFullCoverage(vite) {
   const changelogMod = await vite.ssrLoadModule('/src/data/changelog.ts');
 
   // 1. Zero static imports of locales/yi* outside dynamic import() in src/data/i18n.ts
-  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
+  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/ui/sourcesView.ts', 'src/ui/words.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
     const src = read(rel);
     assert.doesNotMatch(src, /^\s*import\s+(?!type\b)[\s\S]*?from\s+['"][^'"]*locales\/yi/m, `${rel} must not statically import locales/yi*`);
   }
@@ -19068,7 +19070,7 @@ async function checkPass126FullFrEsRuTranslationCoverage(vite) {
   const yiPar = await vite.ssrLoadModule('/src/data/locales/yiParsha.ts');
 
   // 1. Zero static value imports of locales/{fr,es,ru,yi}* across core runtime modules
-  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/ui/sourcesView.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
+  for (const rel of ['src/main.ts', 'src/data/i18n.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/ui/sourcesView.ts', 'src/ui/words.ts', 'src/ui/playthroughOverlay.ts', 'src/builders/sanctuaryCutaway.ts']) {
     const src = read(rel);
     assert.doesNotMatch(
       src,
@@ -24810,6 +24812,7 @@ async function checkHalachicAccuracyWave2(vite) {
   try {
     const third = new THREE_MOD.Group();
     const [architecture, vessels] = [buildTempleArchitecture(lib), buildSacredVessels(lib)];
+    await checkLentArchitecture(load, lib, architecture, vessels);
     third.add(architecture.group, vessels.group);
     // Empty groups stand for the Kohanim that the controls move.
     const people = new THREE_MOD.Group();
@@ -26722,7 +26725,27 @@ const DEFERRED_MODULES = [
   'src/engine/assetLibrary.ts',
   'src/styles/main.css',
   'src/ui/hudDrawers.ts',
+  // What surrounds the scene. main.ts loads all of it with one import() of interface.ts while the scene is built.
+  'src/ui/interface.ts',
+  'src/ui/hud.ts',
+  'src/ui/sourcesView.ts',
+  'src/ui/minimap.ts',
+  'src/ui/onboarding.ts',
+  'src/ui/shareLink.ts',
+  'src/cinematic/flythrough.ts',
+  'src/builders/specCompiler.ts',
+  'src/data/eras.ts',
+  'src/data/grandeur.ts',
+  'src/data/sourcesIndex.ts',
+  'src/data/progressStore.ts',
+  'src/data/accountClient.ts',
+  // Only with the people of Har HaBayis, and with the first plume of smoke.
+  'src/data/harHabayisLife.ts',
+  'src/materials/volumePlume.ts',
 ];
+
+/** The scripts of the start had 830,263 bytes with gzip in 32 files before the interface left them, and 622,211 in 17 files after. */
+const START_SCRIPT_BUDGET = { gzip: 665_000, files: 20 };
 
 async function checkDeferredStartup(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -26731,8 +26754,8 @@ async function checkDeferredStartup(vite) {
   const startup = startupModules();
   assert.ok(startup.has('src/engine/scene.ts') && startup.has('src/data/shittahDefaults.ts') && startup.size > 30,
     'The walk over the imports of src/main.ts must reach the modules of the start');
-  // vite.config.ts sends the imports of sources.ts that only check ids to sourcesIndex.ts.
-  const heavy = DEFERRED_MODULES.filter((file) => startup.has(file) && file !== 'src/data/sources.ts');
+  for (const file of DEFERRED_MODULES) assert.ok(fs.existsSync(path.join(ROOT, file)), `${file} does not exist, so the check of the start would pass without it`);
+  const heavy = DEFERRED_MODULES.filter((file) => startup.has(file));
   assert.deepEqual(heavy, [], 'src/main.ts must reach these modules only through import()');
 
   // 2. Each has a chunk of its own, so that the bundler cannot merge it into a chunk that index.html preloads.
@@ -26745,6 +26768,12 @@ async function checkDeferredStartup(vite) {
     assert.ok(name, `vite.config.ts must give ${file} a chunk of its own`);
     for (const other of startup) assert.notEqual(chunkOf(other), name, `${other} is needed at the start, so it must not share the chunk "${name}" with ${file}`);
   }
+  // A group that holds a module of the start is downloaded with the page, so nothing else may be in it.
+  const startGroups = new Set([...startup].map(chunkOf).filter(Boolean));
+  assert.ok(startGroups.has('boot-data') && startGroups.has('i18n'));
+  const stowaways = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).map((file) => `src/${file.split(path.sep).join('/')}`)
+    .filter((file) => file.endsWith('.ts') && !startup.has(file) && startGroups.has(chunkOf(file)));
+  assert.deepEqual(stowaways, [], 'vite.config.ts must not put a module that loads later into a chunk of the start');
 
   // 3. The built page, if there is a build of this source.
   const page = path.join(ROOT, 'dist/index.html');
@@ -26755,14 +26784,20 @@ async function checkDeferredStartup(vite) {
       .filter((tag) => tag.startsWith('<script') || /rel="(?:modulepreload|stylesheet)"/.test(tag))
       .map((tag) => /(?:src|href)="\.?\/?([^"]+)"/.exec(tag)?.[1]).filter(Boolean);
     assert.ok(critical.length > 5, 'dist/index.html must list the files of the start');
-    const late = critical.filter((file) => /\/(?:shittos|sacred-?vessels|certainty|asset-?library|firstTempleArchaeology|hudDrawers)-[\w-]+\.js$/i.test(file));
-    assert.deepEqual(late, [], 'dist/index.html must not preload the words of the readings, the vessels, the models, or the closed HUD drawers');
+    const deferredChunk = /\/(?:shittos|sacred-?vessels|certainty|asset-?library|firstTempleArchaeology|hudDrawers|interface|hud|flythrough|minimap|onboarding|shareLink|eras|grandeur|sources\w*|spec-?compiler|harHabayis\w*|volumePlume|progressStore|accountClient)-[\w-]+\.js$/i;
+    const late = critical.filter((file) => deferredChunk.test(file));
+    assert.deepEqual(late, [], 'dist/index.html must not preload the interface, closed HUD drawers, words of the readings, vessels or models');
+    const scripts = critical.filter((file) => file.endsWith('.js'));
+    const scriptBytes = scripts.reduce((sum, file) => sum + gzipSync(fs.readFileSync(path.join(ROOT, 'dist', file)), { level: 9 }).length, 0);
+    assert.ok(scripts.length <= START_SCRIPT_BUDGET.files && scriptBytes <= START_SCRIPT_BUDGET.gzip,
+      `The start may load ${START_SCRIPT_BUDGET.gzip} bytes of script (gzip) in ${START_SCRIPT_BUDGET.files} files, not ${scriptBytes} in ${scripts.length}. See src/ui/interface.ts.`);
+    console.log(`  NOTE  dist/index.html loads ${scripts.length} scripts at the start, ${(scriptBytes / 1000).toFixed(1)} KB with gzip`);
     const styles = critical.filter((file) => file.endsWith('.css'));
     const styleBytes = styles.reduce((sum, file) => sum + fs.statSync(path.join(ROOT, 'dist', file)).size, 0);
     assert.ok(styles.length === 1 && styleBytes < 40_000, `Only base.css may block the first paint, not ${styleBytes} bytes in ${styles.length} files`);
     // A page that is offline still needs them all.
     const offline = JSON.parse(read('dist/offline-manifest.json')).assets;
-    for (const part of [/\/shittos-[\w-]+\.js$/, /\/sacred-vessels-/, /\/certainty-/, /\/asset-library-/]) {
+    for (const part of [/\/shittos-[\w-]+\.js$/, /\/sacred-vessels-/, /\/certainty-/, /\/asset-library-/, /\/interface-/, /\/eras-/, /\/grandeur-/, /\/sourcesIndex-/, /\/minimap-/, /\/flythrough-/, /\/volumePlume-/]) {
       assert.ok(offline.some((file) => part.test(file)), `dist/offline-manifest.json must list ${part}`);
     }
     const hudStyles = offline.filter((file) => file.endsWith('.css') && !critical.includes(file)
@@ -26790,6 +26825,7 @@ async function checkDeferredStartup(vite) {
   assert.equal(certainty.CERTAINTY_META, levels.CERTAINTY_META);
   await levels.ensureCertainty();
   assert.equal(typeof levels.getLoadedCertainty(), 'function', 'certainty.ts must register itself when it loads');
+  await checkStartTables(vite);
 
   // 5. The styles of the opening screen are all in base.css, because main.css arrives after the first paint.
   const mainSrc = read('src/main.ts');
@@ -26826,7 +26862,7 @@ async function checkDeferredStartup(vite) {
     const end = rest.slice(1).search(/\n  (?:const|let|async function|function) \w/);
     return end < 0 ? rest : rest.slice(0, end + 1);
   };
-  for (const name of ['syncEra', 'syncShittah', 'syncSequence', 'syncFestival', 'syncCutaway', 'syncSubterranean', 'syncCertainty', 'startStory',
+  for (const name of ['syncEarlierEras', 'syncShittah', 'syncSequence', 'syncFestival', 'syncCutaway', 'syncSubterranean', 'syncCertainty', 'startStory',
     'startPlaythrough', 'openKeilimStudio', 'enterVR', 'ensureGuidedTour', 'loadShiur', 'settleScene', 'exportGLB']) {
     assert.ok(partOf(name).includes('ensureVesselsBuilt()'), `${name} must await the vessels`);
   }
@@ -26841,7 +26877,159 @@ async function checkDeferredStartup(vite) {
     assert.ok(vesselsSrc.includes(`export function ${setter}(`), `sacredVessels.ts must export ${setter}`);
     assert.ok(replay.includes(`${setter}(vessels.group, shittah.${key})`), `applyVesselShittah must replay ${key}`);
   }
-  console.log('  PASS  The start leaves out the readings, certainty, vessels, models and main.css, and late vessels match the scene');
+
+  // 7. The interface: main.ts asks for it first, and exact capture waits for it before it does anything else.
+  const bootAt = mainSrc.indexOf('async function boot()');
+  const asksAt = mainSrc.indexOf('void loadInterface().catch(() => {});', bootAt);
+  assert.ok(asksAt > bootAt && asksAt - bootAt < 400, 'boot must ask for the interface at once, so that it loads beside the build of the scene');
+  assert.match(mainSrc.slice(bootAt, asksAt), /if \(deterministic\) await loadInterface\(\);/, 'Exact capture must load the interface before the scene');
+  const takesAt = mainSrc.indexOf('} = await loadInterface();');
+  assert.ok(takesAt > mainSrc.indexOf('buildTempleArchitectureAsync(materials,') && takesAt < mainSrc.indexOf('new CinematicFlythrough('),
+    'The build of the House must not wait for the interface, and the film must');
+
+  // 8. The Third House when the address opens on an earlier era: not built until something needs it, and then in step with the scene.
+  assert.ok(mainSrc.includes("const deferArchitecture = !deterministic && startEra !== 'bayis_shlishi';"), 'Exact capture and the Third House must build the House at once');
+  assert.ok(mainSrc.includes('deferArchitecture ? buildLentArchitecture(materials) : await buildTempleArchitectureAsync('), 'An earlier era must start from the lent parts alone');
+  assert.match(mainSrc, /visibility\.setEra\('bayis_shlishi'\);\s*engine\.visibility\.add\(built\.group\);\s*engine\.visibility\.setEra\(viewed\);/, 'The culling must sort the parts of a later House by its own rooms');
+  for (const name of ['syncThirdHouse', 'syncShittah']) assert.ok(partOf(name).includes('ensureArchitectureBuilt()'), `${name} must await the Third House`);
+  assert.match(partOf('syncEra'), /era === 'bayis_shlishi' && !houseStands \? syncThirdHouse\(true\)/, 'A change to Bayis Shlishi must build the Third House first');
+  assert.match(partOf('eraStands'), /inEarlierEra\(\) \? Boolean\(earlier\) : houseStands/);
+  const raise = partOf('installArchitecture');
+  for (const step of ['bases.architecture = built.group', 'thirdTemple[thirdTemple.indexOf(lent)] = built.group', 'modelRoots.unshift(built.group)', 'wearOpeningFinish?.(built)',
+    'addHeichalBeams(', 'temples.add(built.group)', 'engine.visibility.add(built.group)', 'freezeArchitecture()', 'syncMountMode()',
+    'setOrnamentQuality?.(engine.quality)', 'invalidateShadows()', 'invalidateInteriorReflection()']) {
+    assert.ok(raise.includes(step), `installArchitecture must call ${step} so that a late House matches the scene`);
+  }
+  console.log('  PASS  The start leaves out the interface, readings, certainty, vessels, models and main.css, and a late House and late vessels match the scene');
+}
+
+/** The small tables that the start has in place of the long ones must say the same. */
+async function checkStartTables(vite) {
+  const load = (file) => vite.ssrLoadModule(file);
+  const layout = await load('/src/data/eraLayout.ts');
+  const eras = await load('/src/data/eras.ts');
+  assert.deepEqual([...layout.TEMPLE_ERA_IDS], eras.TEMPLE_ERAS.map(({ id }) => id), 'TEMPLE_ERA_IDS must name the eras of eras.ts in order');
+  assert.equal(eras.ERA_LAYOUT, layout.ERA_LAYOUT, 'eras.ts must re-export ERA_LAYOUT, not copy it');
+  const { filmDuration, lightingAt } = await load('/src/cinematic/flythrough.ts');
+  for (const id of layout.TEMPLE_ERA_IDS) {
+    assert.equal(layout.ERA_FILM_SECONDS[id], filmDuration(id), `ERA_FILM_SECONDS.${id}`);
+    // main.ts lights the first frame before the film has loaded.
+    assert.equal(lightingAt(0, id), 'tamid_morning', `The film of ${id} must open in the light that main.ts gives the first frame`);
+  }
+
+  const { SOURCE_IDS, loadedSources } = await load('/src/data/sourceIds.ts');
+  const { SOURCE_INDEX, SOURCE_INDEX_MAP } = await load('/src/data/sourcesIndex.ts');
+  const { SOURCE_LIBRARY, SOURCE_MAP } = await load('/src/data/sources.ts');
+  assert.deepEqual([...SOURCE_IDS], SOURCE_LIBRARY.map(({ id }) => id), 'sourceIds.ts must list the ids of sources.ts');
+  assert.deepEqual([...SOURCE_IDS], SOURCE_INDEX.map(({ id }) => id), 'sourceIds.ts must list the ids of sourcesIndex.ts');
+  assert.equal(loadedSources.index, SOURCE_INDEX_MAP, 'sourcesIndex.ts must register itself when it loads');
+  assert.equal(loadedSources.full.SOURCE_MAP, SOURCE_MAP, 'sources.ts must register itself when it loads');
+  const { getLocalizedSource } = await load('/src/data/i18n.ts');
+  assert.throws(() => getLocalizedSource('no_such_source', 'en'), /Unknown source/);
+  const { full } = loadedSources;
+  try {
+    // Until sources.ts has loaded, a source has its title and no text.
+    loadedSources.full = null;
+    assert.deepEqual(getLocalizedSource('menorah', 'en'), { title: SOURCE_INDEX_MAP.menorah.titleEn, summary: '', citations: [] });
+  } finally {
+    loadedSources.full = full;
+  }
+
+  const { STORY_COUNT } = await load('/src/data/openingCounts.ts');
+  const { STORY_MENU } = await load('/src/data/grandeur.ts');
+  assert.equal(STORY_COUNT, STORY_MENU.length, 'openingCounts.ts must give the number of stories in STORY_MENU');
+
+  const views = await load('/src/data/harHabayisViews.ts');
+  assert.equal((await load('/src/data/harHabayisLife.ts')).HAR_HABAYIS_VIEWS, views.HAR_HABAYIS_VIEWS);
+  const words = await load('/src/ui/words.ts');
+  assert.equal((await load('/src/ui/sourcesView.ts')).t, words.t, 'sourcesView.ts must re-export the words of words.ts');
+
+  // The quality can change before anything has made smoke. The first plume then starts with it.
+  const settings = await load('/src/materials/plumeSettings.ts');
+  settings.setVolumePlumeQuality('low');
+  const plumes = await load('/src/materials/volumePlume.ts');
+  assert.equal(plumes.setVolumePlumeQuality, settings.setVolumePlumeQuality, 'volumePlume.ts must not have settings of its own');
+  const plume = plumes.createVolumePlume({ mode: 'fire_column', size: [1, 1, 1] });
+  try {
+    const steps = () => plume.mesh.material.uniforms.uSteps.value;
+    assert.equal(steps(), plumes.VOLUME_PLUME_STEPS.low);
+    settings.setVolumePlumeQuality('ultra');
+    assert.equal(steps(), plumes.VOLUME_PLUME_STEPS.ultra, 'A change of quality must reach the plumes that exist');
+  } finally {
+    settings.setVolumePlumeQuality('medium');
+    plume.dispose();
+  }
+}
+
+/**
+ * An address that opens on an earlier era builds only what those eras copy from the Third House. Each era must come out the
+ * same from these parts as from the whole House: the same objects, with the same shapes, materials and places.
+ */
+async function checkLentArchitecture(load, lib, whole, vessels) {
+  const { Group } = await import('three');
+  const { buildLentArchitecture } = await load('/src/builders/templeArchitecture.ts');
+  const { buildTempleEras } = await load('/src/builders/templeEras.ts');
+  const digest = ({ buffer, byteOffset, byteLength }) => createHash('sha1').update(Buffer.from(buffer, byteOffset, byteLength)).digest('hex').slice(0, 12);
+  const look = (material) => [material].flat().map((m) => `${m.name}/${m.type}/${m.roughness}/${m.envMapIntensity}/${m.color?.getHexString()}/${JSON.stringify(m.defines)}`).join('+');
+  const describe = (root) => {
+    const lines = [];
+    root.traverse((o) => {
+      const { attributes = {}, index } = o.geometry ?? {};
+      lines.push([o.type, o.name, o.visible, o.castShadow, o.receiveShadow, o.userData.sourceId, o.matrix.elements.map((e) => e.toFixed(5)),
+        Object.entries(attributes).map(([name, { array }]) => name + (array ? digest(array) : '')), index ? digest(index.array) : '',
+        o.material ? look(o.material) : '', o.isInstancedMesh ? o.count + digest(o.instanceMatrix.array) : ''].join(' | '));
+    });
+    return lines;
+  };
+  const lent = buildLentArchitecture(lib);
+  const size = (root) => { let bytes = 0; root.traverse((o) => { for (const { array } of Object.values(o.geometry?.attributes ?? {})) bytes += array?.byteLength ?? 0; }); return bytes; };
+  assert.equal(lent.group.visible, false, 'The lent parts must never be drawn');
+  assert.ok(size(lent.group) * 20 < size(whole.group), 'The lent parts must be a small piece of the House');
+  const controllers = [whole, lent].map(({ group }) => {
+    // As main.ts gives them: the House, or its lent parts, and the vessels.
+    const third = new Group();
+    third.add(group, vessels.group);
+    const eras = buildTempleEras(lib, [third], { persistentGeometryCache: false });
+    return { eras, third };
+  });
+  for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni']) {
+    const [fromWhole, fromLent] = controllers.map(({ eras, third }) => {
+      third.add(vessels.group);
+      eras.setEra(era);
+      return describe(eras.group.children.find((child) => child.visible));
+    });
+    assert.ok(fromWhole.length > 300, `${era} must be built`);
+    assert.deepEqual(fromLent, fromWhole, `${era} must look the same whether or not the Third House stands`);
+  }
+  for (const { eras } of controllers) eras.setEra('bayis_shlishi');
+  console.log('  PASS  All five earlier eras come out the same from the lent parts as from the whole Third House');
+
+  // A House that is built after the photographs of the stone looks like the one that stood before them.
+  const { createMaterialLibrary, MATERIAL_NAMES } = await load('/src/materials/textures.ts');
+  const { rememberOpeningFinish } = await load('/src/materials/openingFinish.ts');
+  const own = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+  const finishes = ({ group }) => {
+    const found = [];
+    group.traverse(({ material }) => { for (const m of [material ?? []].flat()) found.push([m.name, m.roughness, m.metalness, m.color?.getHexString(), m.map?.uuid]); });
+    return found;
+  };
+  const first = buildLentArchitecture(own);
+  const wearOpeningFinish = rememberOpeningFinish(own);
+  // As `upgrade` in photoTextures.ts does it.
+  for (const name of MATERIAL_NAMES) {
+    Object.assign(own[name], { map: own[name].map.clone(), roughness: 0.3, metalness: 0.1 });
+    own[name].color.set('#f0ede7');
+  }
+  own.syncLinked();
+  first.syncMaterials();
+  const later = buildLentArchitecture(own);
+  assert.ok(finishes(first).length > 10);
+  assert.notDeepEqual(finishes(later), finishes(first), 'This check needs photographs that change the finish');
+  wearOpeningFinish(later);
+  assert.deepEqual(finishes(later), finishes(first), 'A House that is built after the photographs must have the finish of the one that stands from the start');
+  for (const name of MATERIAL_NAMES) assert.deepEqual([own[name].roughness, own[name].metalness], [0.3, 0.1], `${name} must keep the finish of its photograph`);
+  own.dispose();
+  console.log('  PASS  A Third House that is built later has the same finish of stone and gold');
 }
 
 const LISTEN_IN_MODULES = ['src/data/audioScriptsEn.ts', 'src/engine/spatialSoundscape.ts', 'src/ui/listenInPanel.ts', 'src/styles/listenIn.css'];

@@ -1,5 +1,5 @@
 import { EVEN_HASHTIYAH_WEST_DX, KOHANIM_STATIONS, MIZBEACH_HAOLAH, type Vec3 } from './dimensions'
-import { ERA_LAYOUT, type TempleEraId } from './eras'
+import { ERA_LAYOUT, type TempleEraId } from './eraLayout'
 import type { KorbanStageKind } from './korbanos'
 import type { ShittahOptions } from './shittos'
 

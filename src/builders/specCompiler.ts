@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SOURCE_LIBRARY } from '../data/sources';
+import { SOURCE_IDS } from '../data/sourceIds';
 import { BASE_AMAH_METERS, toCanonicalAmos } from '../data/units';
 import type { Measure } from '../data/units';
 import type { MaterialLibrary } from '../materials/textures';
@@ -31,7 +31,6 @@ export type CompiledSolid = Box & { noFloor?: true } & (Footprint | { shape?: un
 type Piece = Box & (Footprint | { shape?: undefined });
 type Resolve = (measure: Measure) => number;
 
-const sourceIds = new Set(SOURCE_LIBRARY.map(({ id }) => id));
 const resolveFor = (spec: ArchitecturalSpec): Resolve =>
   (value) => toCanonicalAmos(value, BASE_AMAH_METERS, spec.defaultUnit);
 const matches = (when: SpecState | undefined, state: SpecState): boolean =>
@@ -286,7 +285,7 @@ export function validateSpec(spec: ArchitecturalSpec): string[] {
     const { id, sourceId } = primitive;
     if (!id || ids.has(id)) issues.push(`Missing or duplicate primitive id "${id}"`);
     ids.add(id);
-    if (!sourceIds.has(sourceId)) issues.push(`${id}: unknown sourceId "${sourceId}"`);
+    if (!SOURCE_IDS.has(sourceId)) issues.push(`${id}: unknown sourceId "${sourceId}"`);
     if (!primitive.material) issues.push(`${id}: missing material alias`);
     if ('bounds' in primitive && !validBox(box(primitive.bounds, resolve))) issues.push(`${id}: invalid bounds`);
     if (primitive.kind === 'slab') {
@@ -788,7 +787,7 @@ function validateEarlyEra(spec: EarlyEraArchitecturalSpec): string[] {
   }
   for (const element of [spec.courtyard, spec.courtyard.posts, spec.kodesh, spec.devir, spec.paroches,
     spec.paroches.pillars, spec.altar, spec.kiyor, ...Object.values(spec.vessels)]) {
-    if (!sourceIds.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
+    if (!SOURCE_IDS.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
   }
   return issues;
 }
@@ -1179,7 +1178,7 @@ function validateHouseEra(spec: HouseEraArchitecturalSpec): string[] {
     if (!built(`Place ${name}`, place.primitiveIds).length) issues.push(`Place ${name} has no primitives`);
   }
   for (const element of sourced) {
-    if (!sourceIds.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
+    if (!SOURCE_IDS.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
   }
   return issues;
 }
@@ -1432,7 +1431,7 @@ function validateThirdEra(spec: ThirdEraArchitecturalSpec): string[] {
     if (!built(`Place ${label}`, place.primitiveIds).length) issues.push(`Place ${label} has no primitives`);
   }
   for (const element of sourced) {
-    if (!sourceIds.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
+    if (!SOURCE_IDS.has(element.sourceId)) issues.push(`Unknown era sourceId "${element.sourceId}"`);
   }
   return issues;
 }

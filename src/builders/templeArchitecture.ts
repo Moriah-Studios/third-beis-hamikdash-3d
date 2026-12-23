@@ -6588,3 +6588,61 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     },
   };
 }
+
+/** Builds only what the earlier Temples copy (`LENT`), and passes over everything around it. */
+class LentKit extends Kit {
+  override add(...args: Parameters<Kit['add']>): void {
+    if (LENT.has(this['source'])) super.add(...args);
+  }
+
+  override put(...args: Parameters<Kit['put']>): void {
+    if (LENT.has(this['source'])) super.put(...args);
+  }
+
+  override castOutline(): void { /* The House around these parts is not here, so there is no shadow to stand in for. */ }
+}
+
+/**
+ * The parts and materials that the earlier Temples take from the Third House, without the House itself: the doors of the
+ * Heichal, the golden vine, the Even HaShtiyah, the materials of the rooms, and the kit behind `buildArea`. A visitor who opens
+ * on an earlier era then does not wait for masonry that is not shown. Nothing here is ever drawn. `templeEras.ts` finds each
+ * part by the name that it has in `buildTempleArchitecture`, and the copies come out the same.
+ */
+export function buildLentArchitecture(materials: MaterialLibrary): BuiltModule {
+  const group = new THREE.Group();
+  group.name = 'temple-architecture';
+  group.visible = false;
+  const palette = createPalette(materials);
+  const ornaments = createOrnaments();
+  const finish = (kit: Kit, build: (kit: Kit) => void): THREE.Group => {
+    build(kit);
+    return kit.finish();
+  };
+  const make: AreaBuilder = (name, source, build, distant = false) =>
+    finish(new Kit(name, source, palette, ornaments, distant), build);
+  areaBuilders.set(group, make);
+  group.add(
+    finish(new LentKit('Ulam', 'ulam', palette, ornaments), buildUlam),
+    finish(new LentKit('Kodesh HaKodashim', 'kodesh_hakodashim', palette, ornaments), buildDevir),
+  );
+  // The rooms of the earlier Temples find their materials by name. As in the Third House, the floor that they take is the
+  // copy that mirrors the Devir.
+  const floor = palette.get('inFloor') as THREE.MeshStandardMaterial;
+  const devirFloor = floor.clone();
+  devirFloor.name = floor.name;
+  devirFloor.onBeforeCompile = floor.onBeforeCompile;
+  devirFloor.customProgramCacheKey = floor.customProgramCacheKey;
+  devirFloor.defines = { ...floor.defines };
+  palette.linkClone(floor, devirFloor);
+  registerInteriorEnvMaterial(devirFloor, 'devir');
+  const swatches = new THREE.Mesh(new THREE.BufferGeometry(), [
+    ...(['inGold', 'inRelief', 'inCedar'] as const).map((mat) => palette.get(mat)), floor, devirFloor,
+  ]);
+  swatches.name = 'room materials';
+  group.add(swatches);
+  return {
+    group,
+    update() { palette.sync(); },
+    syncMaterials() { palette.sync(); },
+  };
+}
