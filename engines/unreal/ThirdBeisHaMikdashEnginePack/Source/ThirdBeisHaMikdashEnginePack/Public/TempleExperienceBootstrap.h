@@ -6,6 +6,9 @@
 class UNiagaraSystem;
 class ATemplePackLoader;
 class STemplePackOverlay;
+class UTempleAccountClient;
+struct FTempleCloudBookmark;
+struct FTempleCloudPreset;
 
 USTRUCT(BlueprintType)
 struct THIRDBEISHAMIKDASHENGINEPACK_API FTempleVfxBinding
@@ -33,6 +36,8 @@ public:
     FString PackDirectory;
     UPROPERTY(Config, EditAnywhere, Category="Temple")
     FString ReleaseTag = TEXT("v1.4.0");
+    UPROPERTY(Config, EditAnywhere, Category="Temple|Account")
+    FString ApiBaseUrl;
     UPROPERTY(EditAnywhere, Category="Temple")
     bool bShowBuiltInSlateHud = true;
     UPROPERTY(EditAnywhere, Category="Temple")
@@ -48,12 +53,20 @@ public:
     int32 GraphicsQuality = -1;
     UPROPERTY(Transient)
     TObjectPtr<ATemplePackLoader> Loader;
+    UPROPERTY(Transient, BlueprintReadOnly, Category="Temple|Account")
+    TObjectPtr<UTempleAccountClient> Account;
     UFUNCTION(BlueprintCallable, Category="Temple")
     void SetSolarHour(float Hour);
     UFUNCTION(BlueprintCallable, Category="Temple")
     void SetTimelapse(bool bEnabled);
     UFUNCTION(BlueprintCallable, Category="Temple")
     void SetGraphicsQuality(int32 Level);
+    UFUNCTION(BlueprintCallable, Category="Temple|Account")
+    void SaveCurrentViewToCloud(FString Title);
+    UFUNCTION(BlueprintCallable, Category="Temple|Account")
+    void SaveCurrentShittosToCloud(FString Name);
+    void ApplyCloudBookmark(const FTempleCloudBookmark &Bookmark);
+    void ApplyCloudPreset(const FTempleCloudPreset &Preset);
     FString AvodahLabel(bool Hebrew) const;
     bool bFailed = false;
 
@@ -89,6 +102,8 @@ private:
     void Failed(FString Reason);
     UFUNCTION()
     void Refresh();
+    UFUNCTION()
+    void OnAccountUpdated();
     void RebindEffects();
     void ClearEffects();
 };

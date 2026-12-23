@@ -1,8 +1,10 @@
 #include "TempleExperienceBootstrap.h"
+#include "TempleAccountClient.h"
 #include "TempleExplorerPawn.h"
 #include "TemplePackDownloader.h"
 #include "TemplePackLoader.h"
 #include "TemplePackSlateOverlay.h"
+#include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -47,6 +49,7 @@ constexpr FService Services[] = {
 ATempleExperienceBootstrap::ATempleExperienceBootstrap()
 {
     PrimaryActorTick.bCanEverTick = true;
+    ApiBaseUrl = TEXT("https://mikdash.app");
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Rig")));
     Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
     Moon = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Moon"));
@@ -162,6 +165,9 @@ void ATempleExperienceBootstrap::BeginPlay()
     Loader->bEnableNaniteOnImportedMeshes = bEnableNaniteOnImportedMeshes;
     Loader->OnLayersChanged.AddDynamic(this, &ATempleExperienceBootstrap::Refresh);
     Loader->OnError.AddDynamic(this, &ATempleExperienceBootstrap::Failed);
+    Account = NewObject<UTempleAccountClient>(this);
+    Account->OnAccountChanged.AddDynamic(this, &ATempleExperienceBootstrap::OnAccountUpdated);
+    Account->Initialize(ApiBaseUrl);
     SetGraphicsQuality(GraphicsQuality);
     SetSolarHour(SolarHour);
     const FVector Start = Loader->GetActorLocation() + FVector(12500, 0, 4200);
@@ -359,6 +365,115 @@ void ATempleExperienceBootstrap::Refresh()
     RebindEffects();
 }
 
+void ATempleExperienceBootstrap::OnAccountUpdated()
+{
+    if (IsValid(Account) && Account->bHasFreshRemotePrefs)
+    {
+        Account->bHasFreshRemotePrefs = false;
+        if (IsValid(Loader))
+        {
+            if (!Account->RemoteAmahStandard.IsEmpty())
+                Loader->ApplyAmahStandard(Account->RemoteAmahStandard);
+            if (!Account->RemoteRealismMode.IsEmpty())
+                Loader->bRealistic = Account->RemoteRealismMode == TEXT("realistic");
+        }
+        if (Overlay && !Account->RemoteLang.IsEmpty())
+            Overlay->ApplyRemoteLanguage(Account->RemoteLang);
+    }
+    if (Overlay)
+        Overlay->Rebuild();
+}
+
+void ATempleExperienceBootstrap::SaveCurrentViewToCloud(FString Title)
+{
+    if (!IsValid(Account) || !Account->bSignedIn || !IsValid(Loader))
+        return;
+    auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
+    FVector EyeWorld = Pawn ? Pawn->GetActorLocation() + FVector(0, 0, 77) : FVector::ZeroVector;
+    FVector ForwardWorld = FVector::ForwardVector;
+    float Fov = 55.f;
+    if (Pawn)
+    {
+        if (auto Cam = Pawn->FindComponentByClass<UCameraComponent>())
+        {
+            EyeWorld = Cam->GetComponentLocation();
+            ForwardWorld = Cam->GetForwardVector();
+            Fov = Cam->FieldOfView;
+        }
+    }
+    const FVector PosAmos = Loader->WorldToAmos(EyeWorld);
+    const FVector TargetAmos = Loader->WorldToAmos(EyeWorld + ForwardWorld * 2400.);
+    Account->SaveViewBookmark(Title, Loader->ActiveEra, PosAmos, TargetAmos, Fov, SolarHour, Loader->bCutaway, Loader->Options);
+}
+
+void ATempleExperienceBootstrap::SaveCurrentShittosToCloud(FString Name)
+{
+    if (!IsValid(Account) || !Account->bSignedIn || !IsValid(Loader))
+        return;
+    Account->SaveShittahPreset(Name, Loader->Options);
+}
+
+void ATempleExperienceBootstrap::ApplyCloudBookmark(const FTempleCloudBookmark &Bookmark)
+{
+    if (!IsValid(Loader))
+        return;
+    if (!Bookmark.EraId.IsEmpty() && Bookmark.EraId != Loader->ActiveEra)
+        Loader->LoadEra(Bookmark.EraId);
+    if (Bookmark.bHasSolarHour)
+    {
+        if (bSolarTimelapse)
+            SetTimelapse(false);
+        SetSolarHour(Bookmark.SolarHour);
+    }
+    if (Bookmark.bCutaway != Loader->bCutaway)
+        Loader->ToggleCutaway();
+    FString LastKey, LastVal;
+    for (const auto &Opt : Bookmark.ShittahOptions)
+    {
+        if (Opt.Key == TEXT("amahStandard"))
+        {
+            Loader->ApplyAmahStandard(Opt.Value);
+            continue;
+        }
+        if (Loader->Options.Contains(Opt.Key))
+        {
+            Loader->Options.Add(Opt.Key, Opt.Value);
+            LastKey = Opt.Key;
+            LastVal = Opt.Value;
+        }
+    }
+    if (!LastKey.IsEmpty())
+        Loader->ApplyShittah(LastKey, LastVal);
+    if (Bookmark.bHasCamera)
+    {
+        if (auto Pawn = Cast<ATempleExplorerPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
+            Pawn->FlyTo(Loader->WorldAmos(Bookmark.PosAmos), Loader->WorldAmos(Bookmark.TargetAmos), Bookmark.Fov, 1.25);
+    }
+}
+
+void ATempleExperienceBootstrap::ApplyCloudPreset(const FTempleCloudPreset &Preset)
+{
+    if (!IsValid(Loader))
+        return;
+    FString LastKey, LastVal;
+    for (const auto &Opt : Preset.Options)
+    {
+        if (Opt.Key == TEXT("amahStandard"))
+        {
+            Loader->ApplyAmahStandard(Opt.Value);
+            continue;
+        }
+        if (Loader->Options.Contains(Opt.Key))
+        {
+            Loader->Options.Add(Opt.Key, Opt.Value);
+            LastKey = Opt.Key;
+            LastVal = Opt.Value;
+        }
+    }
+    if (!LastKey.IsEmpty())
+        Loader->ApplyShittah(LastKey, LastVal);
+}
+
 void ATempleExperienceBootstrap::RebindEffects()
 {
     ClearEffects();
@@ -433,6 +548,11 @@ void ATempleExperienceBootstrap::EndPlay(const EEndPlayReason::Type Reason)
 {
     if (Downloader)
         Downloader->Cancel();
+    if (Account)
+    {
+        Account->OnAccountChanged.RemoveAll(this);
+        Account->CancelPending();
+    }
     ClearEffects();
     if (auto PC = GetWorld()->GetFirstPlayerController())
     {

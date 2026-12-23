@@ -1009,6 +1009,13 @@ FVector ATemplePackLoader::WorldAmos(FVector Amos) const
     return TempleRoot->GetComponentTransform().TransformPosition(GltfMetersToUnrealCm(Amos * Pack.Assembly.BaseAmahMeters));
 }
 
+FVector ATemplePackLoader::WorldToAmos(FVector WorldPoint) const
+{
+    const FVector LocalCm = TempleRoot->GetComponentTransform().InverseTransformPosition(WorldPoint);
+    const double Scale = 100. * FMath::Max(Pack.Assembly.BaseAmahMeters, 0.01);
+    return FVector(LocalCm.X / Scale, LocalCm.Z / Scale, LocalCm.Y / Scale);
+}
+
 FTempleText ATemplePackLoader::ZoneAt(FVector WorldPoint) const
 {
     if (ActiveEra.IsEmpty())

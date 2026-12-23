@@ -12,6 +12,7 @@
 #include "Components/InputComponent.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "GameFramework/PlayerController.h"
+#include "Framework/Application/SlateApplication.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "InputCoreTypes.h"
 #include "MotionControllerComponent.h"
@@ -100,6 +101,23 @@ void ATempleExplorerPawn::Tick(float Dt)
     if (!PC || !PC->IsLocalController())
         return;
     const bool VR = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
+    bool bTypingInUi = false;
+    if (!VR && FSlateApplication::IsInitialized())
+    {
+        if (TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetKeyboardFocusedWidget())
+        {
+            const FName WidgetType = Focused->GetType();
+            bTypingInUi = WidgetType == TEXT("SEditableText") ||
+                          WidgetType == TEXT("SEditableTextBox") ||
+                          WidgetType == TEXT("SMultiLineEditableText") ||
+                          WidgetType == TEXT("SMultiLineEditableTextBox");
+        }
+    }
+    if (bTypingInUi)
+    {
+        Movement->StopMovementImmediately();
+        return;
+    }
     const bool Drag = !VR && PC->IsInputKeyDown(EKeys::RightMouseButton);
     if (!VR && (!bInputReady || bDragging != Drag))
     {

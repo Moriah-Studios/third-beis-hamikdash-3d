@@ -1,4 +1,5 @@
 #include "TemplePackSlateOverlay.h"
+#include "TempleAccountClient.h"
 #include "TempleExperienceBootstrap.h"
 #include "TemplePackData.h"
 #include "TemplePackLoader.h"
@@ -10,6 +11,7 @@
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -153,6 +155,23 @@ TSharedRef<SWidget> Caption(const FString &Text, bool Hebrew, bool Accent = fals
         .ColorAndOpacity(Accent ? Gold : Muted ? Dim : Ivory)
         .Justification(Hebrew ? ETextJustify::Right : ETextJustify::Left);
 }
+
+FString LocalizedAccountError(const FString &Code, bool bHe)
+{
+    if (Code.IsEmpty())
+        return FString();
+    if (Code == TEXT("invalid_credentials") || Code == TEXT("http_401"))
+        return bHe ? TEXT("דוא״ל או סיסמה שגויים") : TEXT("Invalid email or password");
+    if (Code == TEXT("missing_credentials"))
+        return bHe ? TEXT("נא למלא דוא״ל וסיסמה") : TEXT("Enter your email and password");
+    if (Code == TEXT("password_too_short"))
+        return bHe ? TEXT("הסיסמה חייבת להכיל לפחות 8 תווים") : TEXT("Password must be at least 8 characters");
+    if (Code == TEXT("email_in_use") || Code == TEXT("http_409"))
+        return bHe ? TEXT("כתובת הדוא״ל כבר רשומה") : TEXT("That email is already registered");
+    if (Code == TEXT("network_error"))
+        return bHe ? TEXT("לא ניתן להתחבר לשרת · בדוק את החיבור") : TEXT("Could not reach server · check connection");
+    return bHe ? TEXT("שגיאת חשבון · נסה שוב") : (TEXT("Account error: ") + Code);
+}
 } // namespace
 
 FString STemplePackOverlay::Local(const FTempleText &Value) const
@@ -266,6 +285,16 @@ void STemplePackOverlay::Construct(const FArguments &Args)
     Rebuild();
 }
 
+void STemplePackOverlay::ApplyRemoteLanguage(const FString &LangCode)
+{
+    const bool bWantHe = LangCode == TEXT("he") || LangCode == TEXT("yi");
+    if (bHebrew != bWantHe)
+    {
+        bHebrew = bWantHe;
+        Revision = INDEX_NONE;
+    }
+}
+
 void STemplePackOverlay::Tick(const FGeometry &Geometry, const double Time, const float Delta)
 {
     SCompoundWidget::Tick(Geometry, Time, Delta);
@@ -295,7 +324,12 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
     }
     else if (Group == "action")
     {
-        if (Id == "language") bHebrew = !bHebrew;
+        if (Id == "language")
+        {
+            bHebrew = !bHebrew;
+            if (IsValid(Host->Account) && Host->Account->bSignedIn)
+                Host->Account->SyncStateNow(bHebrew ? TEXT("he") : TEXT("en"));
+        }
         if (Id == "timelapse") Host->SetTimelapse(!Host->bSolarTimelapse);
         if (Id == "otherEraShittos") bShowOtherEraShittos = !bShowOtherEraShittos;
         if (Id == "compact") bCompact = !bCompact;
@@ -308,6 +342,49 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
         if (Id == "next") L->Advance(1);
         if (Id == "prev") L->Advance(-1);
         if (Id == "close") L->StopProgram();
+        if (Id == "authModeLogin") bRegisterMode = false;
+        if (Id == "authModeRegister") bRegisterMode = true;
+        if (Id == "authSubmit" && IsValid(Host->Account))
+        {
+            if (bRegisterMode)
+                Host->Account->Register(InputEmail, InputPassword, InputDisplayName, false);
+            else
+                Host->Account->Login(InputEmail, InputPassword);
+            InputPassword.Reset();
+        }
+        if (Id == "authSync" && IsValid(Host->Account))
+            Host->Account->SyncStateNow(bHebrew ? TEXT("he") : TEXT("en"), L->Options.FindRef(TEXT("amahStandard")),
+                                        L->bRealistic ? TEXT("realistic") : TEXT("classroom"));
+        if (Id == "authLogout" && IsValid(Host->Account))
+            Host->Account->Logout(false);
+        if (Id == "saveView")
+        {
+            Host->SaveCurrentViewToCloud(InputBookmarkTitle);
+            InputBookmarkTitle.Reset();
+        }
+        if (Id == "savePreset")
+        {
+            Host->SaveCurrentShittosToCloud(InputPresetName);
+            InputPresetName.Reset();
+        }
+    }
+    else if (Group == "cloudView" && IsValid(Host->Account))
+    {
+        if (const auto *Bm = Host->Account->Bookmarks.FindByPredicate([&](const FTempleCloudBookmark &B) { return B.Id == Id; }))
+            Host->ApplyCloudBookmark(*Bm);
+    }
+    else if (Group == "delView" && IsValid(Host->Account))
+    {
+        Host->Account->DeleteBookmark(Id);
+    }
+    else if (Group == "cloudPreset" && IsValid(Host->Account))
+    {
+        if (const auto *Preset = Host->Account->Presets.FindByPredicate([&](const FTempleCloudPreset &P) { return P.Id == Id; }))
+            Host->ApplyCloudPreset(*Preset);
+    }
+    else if (Group == "delPreset" && IsValid(Host->Account))
+    {
+        Host->Account->DeleteShittahPreset(Id);
     }
     else if (Group == "study")
     {
@@ -315,18 +392,35 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
         else Study = Id;
         Detail.Reset();
     }
-    else if (Group == "detail") Detail = Detail == Id ? FString() : Id;
+    else if (Group == "detail")
+    {
+        Detail = Detail == Id ? FString() : Id;
+        if (!Detail.IsEmpty() && IsValid(Host->Account))
+            Host->Account->RecordProgress(TEXT("source"), Detail);
+    }
     else if (Group == "quality")
     {
         Host->SetGraphicsQuality(FCString::Atoi(*Id));
     }
-    else if (Group == "era") L->LoadEra(Id);
-    else if (Group == "kli") L->InspectKli(Id);
+    else if (Group == "era")
+    {
+        L->LoadEra(Id);
+        if (IsValid(Host->Account))
+            Host->Account->RecordProgress(TEXT("era"), Id);
+    }
+    else if (Group == "kli")
+    {
+        L->InspectKli(Id);
+        if (!Id.IsEmpty() && IsValid(Host->Account))
+            Host->Account->RecordProgress(TEXT("kli"), Id);
+    }
     else if (Group == "answer") L->Answer(FCString::Atoi(*Id));
     else if (Group == "story" || Group == "sequence" || Group == "play" || Group == "festival")
     {
         bCompact = false;
         L->StartProgram(Group, Id);
+        if (IsValid(Host->Account) && (Group == "story" || Group == "play"))
+            Host->Account->RecordProgress(Group, Id);
     }
     else if (Group == "preset")
     {
@@ -356,7 +450,16 @@ void STemplePackOverlay::Choose(FString Group, FString Id)
                 L->ApplyShittah(LastKey, LastVal);
         }
     }
-    else L->ApplyShittah(Group, Id);
+    else
+    {
+        L->ApplyShittah(Group, Id);
+        if (IsValid(Host->Account))
+        {
+            Host->Account->RecordProgress(TEXT("shittah"), Group);
+            if (Group == TEXT("amahStandard") && Host->Account->bSignedIn)
+                Host->Account->SyncStateNow(FString(), Id);
+        }
+    }
     Revision = INDEX_NONE;
 }
 
@@ -441,13 +544,21 @@ void STemplePackOverlay::Rebuild()
     Action(bHebrew ? TEXT("חתך") : TEXT("Cutaway"), TEXT("cut"), L->bCutaway);
     Action(bHebrew ? TEXT("סרגל") : TEXT("Ruler"), TEXT("ruler"), L->bRuler);
     Action(bHebrew ? TEXT("EN") : TEXT("עב"), TEXT("language"));
+    const bool bSignedIn = IsValid(Host->Account) && Host->Account->bSignedIn;
+    const FString AccountBtnLabel = bSignedIn
+        ? Host->Account->UserInitials()
+        : (bHebrew ? TEXT("התחברות") : TEXT("Sign in"));
+    Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
+        [Button(AccountBtnLabel, TEXT("nav"), TEXT("account"), bSignedIn || (L->bPanelOpen && Tab == TEXT("account")))];
     Action(bHebrew ? TEXT("הסתר") : TEXT("Hide"), TEXT("hideHud"));
 
     // 2. Main Stage + Optional Slide-Out Documentary Drawer (.hud-drawer)
     auto Body = SNew(SHorizontalBox).Visibility(EVisibility::SelfHitTestInvisible);
     if (L->bPanelOpen)
     {
-        FString DrawerTitle = bHebrew ? TEXT("תפריט") : TEXT("Menu");
+        FString DrawerTitle = Tab == TEXT("account")
+            ? (bHebrew ? TEXT("חשבון וסנכרון ענן") : TEXT("Account & Cloud Sync"))
+            : (bHebrew ? TEXT("תפריט") : TEXT("Menu"));
         for (const auto &P : NavTabs)
             if (Tab == P.Id)
                 DrawerTitle = bHebrew ? P.He : P.En;
@@ -550,6 +661,11 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
             Group == "detail" ? Detail == Id : Group == "study" ? Study == Id : Loader->Options.FindRef(Group) == Id;
         Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 2)[DrawerItem(Label, Group, Id, Active)];
     };
+    if (Tab == "account")
+    {
+        BuildAccountPanel(Loader);
+        return;
+    }
     if (Tab == "settings")
     {
         Heading(bHebrew ? TEXT("שעון מקומי") : TEXT("Local time"), true);
@@ -639,7 +755,12 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
         for (const auto &Pair : Pack.Assembly.AmahStandards)
             Item(TEXT("amahStandard"), Pair.Key, Local(Pair.Value.Label) + TEXT(" · ") +
                 FString::SanitizeFloat(Pair.Value.Meters * 100., 0) + (bHebrew ? TEXT(" ס״מ") : TEXT(" cm")));
-        if (Tab == "settings")
+        if (Tab == "account")
+    {
+        BuildAccountPanel(Loader);
+        return;
+    }
+    if (Tab == "settings")
             return;
 
         auto AddControl = [&](const FTempleChoice &Control, bool bShowEras) {
@@ -751,6 +872,158 @@ void STemplePackOverlay::BuildRail(ATemplePackLoader *Loader)
                      Local(Source.Reconciliation) + (Cites.IsEmpty() ? TEXT("") : TEXT("\n") + FString::Join(Cites, TEXT(" · "))));
         }
     }
+}
+
+void STemplePackOverlay::BuildAccountPanel(ATemplePackLoader *Loader)
+{
+    UTempleAccountClient *Acc = Host.IsValid() ? Host->Account.Get() : nullptr;
+    if (!IsValid(Acc))
+        return;
+
+    auto Heading = [&](const FString &Text) {
+        Menu->AddSlot().AutoHeight().Padding(4, 10, 6, 4)[Caption(Text, bHebrew, true, false, 11)];
+    };
+    auto InputField = [&](const FString &Hint, const FString &Initial, bool bPassword, TFunction<void(const FText &)> OnChange) {
+        return SNew(SBox).Padding(FMargin(0, 2, 0, 5))
+        [
+            SNew(SEditableTextBox)
+                .Text(FText::FromString(Initial))
+                .HintText(FText::FromString(Hint))
+                .IsPassword(bPassword)
+                .BackgroundColor(Surface)
+                .ForegroundColor(Ivory)
+                .Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+                .OnTextChanged_Lambda([OnChange = MoveTemp(OnChange)](const FText &Val) { OnChange(Val); })
+        ];
+    };
+
+    if (!Acc->LastError.IsEmpty())
+    {
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)
+            [InsetBox(Caption(LocalizedAccountError(Acc->LastError, bHebrew), bHebrew, true, false, 10))];
+    }
+
+    if (!Acc->bSignedIn)
+    {
+        auto ModeRow = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("התחברות") : TEXT("Sign in"), TEXT("action"), TEXT("authModeLogin"), !bRegisterMode)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("חשבון חדש") : TEXT("Create account"), TEXT("action"), TEXT("authModeRegister"), bRegisterMode)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[ModeRow];
+
+        auto Form = SNew(SVerticalBox);
+        if (bRegisterMode)
+        {
+            Form->AddSlot().AutoHeight()
+                [InputField(bHebrew ? TEXT("שם מלא") : TEXT("Display name"), InputDisplayName, false,
+                            [this](const FText &V) { InputDisplayName = V.ToString(); })];
+        }
+        Form->AddSlot().AutoHeight()
+            [InputField(bHebrew ? TEXT("כתובת דוא״ל") : TEXT("Email"), InputEmail, false,
+                        [this](const FText &V) { InputEmail = V.ToString(); })];
+        Form->AddSlot().AutoHeight()
+            [InputField(bHebrew ? TEXT("סיסמה") : TEXT("Password"), InputPassword, true,
+                        [this](const FText &V) { InputPassword = V.ToString(); })];
+        const FString SubmitText = Acc->bBusy
+            ? (bHebrew ? TEXT("מתחבר…") : TEXT("Connecting…"))
+            : (bRegisterMode ? (bHebrew ? TEXT("צור חשבון") : TEXT("Create account"))
+                             : (bHebrew ? TEXT("התחבר") : TEXT("Sign in")));
+        Form->AddSlot().AutoHeight().Padding(0, 4, 0, 0)
+            [Button(SubmitText, TEXT("action"), TEXT("authSubmit"), true)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(Form, FMargin(10, 10))];
+
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 6)
+            [InsetBox(Caption(
+                bHebrew ? TEXT("התחבר עם חשבון האתר כדי לסנכרן דרכוני לימוד, מראות שמורים, ומערכות שיטות בין המחשב לאתר.")
+                        : TEXT("Sign in with your mikdash.app account to sync your Learning Passport, saved 3D views, and Shittah presets across web and Unreal."),
+                bHebrew, false, true, 9))];
+        return;
+    }
+
+    // Signed-in Profile & Sync status card
+    auto ProfileBox = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)
+          [Caption(Acc->User.Name.IsEmpty() ? Acc->User.Email : Acc->User.Name, bHebrew, true, false, 11)]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+          [Caption(Acc->User.Email, bHebrew, false, true, 9)]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+          [Caption(Acc->bSyncing ? (bHebrew ? TEXT("מסנכרן עם הענן…") : TEXT("Syncing with cloud…"))
+                                 : (bHebrew ? TEXT("מסונכרן עם הענן") : TEXT("Synced with cloud")),
+                   bHebrew, false, true, 9)]
+        + SVerticalBox::Slot().AutoHeight()
+        [
+            SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("סנכרן עכשיו") : TEXT("Sync now"), TEXT("action"), TEXT("authSync"), true)]
+            + SHorizontalBox::Slot().FillWidth(1).Padding(1)
+              [Button(bHebrew ? TEXT("התנתק") : TEXT("Sign out"), TEXT("action"), TEXT("authLogout"), false)]
+        ];
+    Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(ProfileBox, FMargin(10, 9))];
+
+    // Learning Passport Summary
+    Heading(bHebrew ? TEXT("דרכון הלימוד") : TEXT("Learning Passport"));
+    const auto &Pass = Acc->Passport;
+    const FString PassSummary = bHebrew
+        ? FString(TEXT("תקופות: ")) + FString::FromInt(Pass.ErasVisited.Num())
+          + TEXT(" · כלים: ") + FString::FromInt(Pass.KeilimInspected.Num())
+          + TEXT(" · סיפורים: ") + FString::FromInt(Pass.StoriesWatched.Num())
+          + TEXT(" · שיטות: ") + FString::FromInt(Pass.ShittosExplored.Num())
+          + TEXT(" · מקורות: ") + FString::FromInt(Pass.SourcesRead.Num())
+        : FString::Printf(TEXT("Eras: %d · Keilim: %d · Stories: %d · Shittos: %d · Sources: %d"),
+                          Pass.ErasVisited.Num(), Pass.KeilimInspected.Num(), Pass.StoriesWatched.Num(),
+                          Pass.ShittosExplored.Num(), Pass.SourcesRead.Num());
+    Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 8)[InsetBox(Caption(PassSummary, bHebrew, false, false, 10))];
+
+    // Cloud-Saved 3D Views (Bookmarks)
+    Heading(bHebrew ? TEXT("מראות שמורים") : TEXT("Saved 3D views"));
+    auto SaveViewBox = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight()
+          [InputField(bHebrew ? TEXT("שם למראה הנוכחי…") : TEXT("Name this view…"), InputBookmarkTitle, false,
+                      [this](const FText &V) { InputBookmarkTitle = V.ToString(); })]
+        + SVerticalBox::Slot().AutoHeight()
+          [Button(bHebrew ? TEXT("שמור מראה נוכחי בענן") : TEXT("Save current view to cloud"), TEXT("action"), TEXT("saveView"), true)];
+    Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 6)[InsetBox(SaveViewBox, FMargin(8, 7))];
+
+    int32 ViewCount = 0;
+    for (const auto &Bm : Acc->Bookmarks)
+    {
+        if (Bm.Kind != TEXT("view"))
+            continue;
+        ++ViewCount;
+        auto Row = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)
+              [DrawerItem(Bm.Title.IsEmpty() ? Bm.EraId : Bm.Title, TEXT("cloudView"), Bm.Id, false)]
+            + SHorizontalBox::Slot().AutoWidth()
+              [Button(TEXT("×"), TEXT("delView"), Bm.Id, false)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 2)[Row];
+    }
+    if (ViewCount == 0)
+        Menu->AddSlot().AutoHeight().Padding(6, 2, 6, 6)
+            [Caption(bHebrew ? TEXT("אין עדיין מראות שמורים") : TEXT("No saved 3D views yet"), bHebrew, false, true, 9)];
+
+    // Cloud-Saved Custom Shittah Presets
+    Heading(bHebrew ? TEXT("מערכות שיטות שמורות") : TEXT("Cloud Shittah presets"));
+    auto SavePresetBox = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight()
+          [InputField(bHebrew ? TEXT("שם למערכת השיטות…") : TEXT("Preset name…"), InputPresetName, false,
+                      [this](const FText &V) { InputPresetName = V.ToString(); })]
+        + SVerticalBox::Slot().AutoHeight()
+          [Button(bHebrew ? TEXT("שמור שיטות נוכחיות בענן") : TEXT("Save current Shittos to cloud"), TEXT("action"), TEXT("savePreset"), true)];
+    Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 6)[InsetBox(SavePresetBox, FMargin(8, 7))];
+
+    for (const auto &Preset : Acc->Presets)
+    {
+        auto Row = SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 4, 0)
+              [DrawerItem(Preset.Name, TEXT("cloudPreset"), Preset.Id, false)]
+            + SHorizontalBox::Slot().AutoWidth()
+              [Button(TEXT("×"), TEXT("delPreset"), Preset.Id, false)];
+        Menu->AddSlot().AutoHeight().Padding(2, 2, 6, 2)[Row];
+    }
+    if (Acc->Presets.IsEmpty())
+        Menu->AddSlot().AutoHeight().Padding(6, 2, 6, 6)
+            [Caption(bHebrew ? TEXT("אין עדיין מערכות שמורות") : TEXT("No custom presets saved yet"), bHebrew, false, true, 9)];
 }
 
 TSharedRef<SWidget> STemplePackOverlay::Cinema(ATemplePackLoader *Loader)

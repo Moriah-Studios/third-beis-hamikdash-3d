@@ -16,6 +16,7 @@ public:
     SLATE_END_ARGS()
     void Construct(const FArguments& Args);
     void Rebuild();
+    void ApplyRemoteLanguage(const FString& LangCode);
     virtual void Tick(const FGeometry& Geometry, const double Time, const float Delta) override;
 private:
     TWeakObjectPtr<ATempleExperienceBootstrap> Host;
@@ -35,12 +36,19 @@ private:
     TSharedRef<SWidget> Cinema(ATemplePackLoader *Loader);
     TSharedRef<SWidget> BottomTimeline(ATemplePackLoader *Loader);
     void BuildRail(ATemplePackLoader *Loader);
+    void BuildAccountPanel(ATemplePackLoader *Loader);
     FText ZoneLabel() const;
     FText StatusLabel() const;
     FText ClockShortLabel() const;
     bool bHebrew = false;
     bool bAllEras = false;
     bool bShowOtherEraShittos = false;
+    bool bRegisterMode = false;
+    FString InputEmail;
+    FString InputPassword;
+    FString InputDisplayName;
+    FString InputBookmarkTitle;
+    FString InputPresetName;
     FString Study;
     FString Detail;
     FText ClockLabel() const;

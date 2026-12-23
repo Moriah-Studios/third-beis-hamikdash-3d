@@ -100,6 +100,7 @@ class THIRDBEISHAMIKDASHENGINEPACK_API ATemplePackLoader : public AActor
     const FTempleProgram *Program() const;
     const FTempleSequenceStage *Step() const;
     FVector WorldAmos(FVector Amos) const;
+    FVector WorldToAmos(FVector WorldPoint) const;
     int32 UiRevision = 0;
     UPROPERTY(BlueprintAssignable, Category = "Temple")
     FTempleFailure OnError;
