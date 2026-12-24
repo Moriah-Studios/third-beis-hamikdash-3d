@@ -30511,6 +30511,15 @@ async function checkPass150BloodWasm(vite) {
   console.log('  PASS  Six languages, Hebrew and Yiddish without Latin letters, and no kernel in the start or in the apps');
 
   // 8. The real kernel, wherever it was built. It has its own tests in experimental/blood, so these look only at the seam.
+  const bloodDimFile = path.join(ROOT, 'experimental/blood/dimensions.blood');
+  if (fs.existsSync(bloodDimFile)) {
+    const { renderBloodDimensions } = await import('./sync-blood-specs.mjs');
+    assert.equal(
+      fs.readFileSync(bloodDimFile, 'utf8'),
+      renderBloodDimensions(),
+      'experimental/blood/dimensions.blood drifted from src/data/dimensions.ts — run `npm run sync:blood`',
+    );
+  }
   const file = process.env.BLOOD_WASM ?? path.join(ROOT, 'public/wasm/mikdash-blood.wasm');
   if (!fs.existsSync(file)) {
     console.log('  NOTE  No public/wasm/mikdash-blood.wasm, so only the stand-in was tested.');
