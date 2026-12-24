@@ -1153,7 +1153,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   givon_and_nov_mishkan_stations: 'Guivón (el-Yib) y sitio no confirmado de Nov · Contexto arqueológico',
   khirbet_qeiyafa_shrine_and_ostracon: 'Jirbet Qeiyafa · maqueta de santuario en piedra caliza y óstracon · Contexto arqueológico',
   shiloh_ceramic_pomegranate: 'Tel Shiló · colgante cerámico de granada (2018) y hallazgo de loza (2024) · Contexto arqueológico',
-  shiloh_collared_rim_pithoi: 'Tel Shiló · pithoi de borde acanalado, grano carbonizado y destrucción de 1050–1000 a. e. c. · Contexto arqueológico',
+  shiloh_collared_rim_pithoi: 'Tel Shiló · pithoi de borde con collar, grano carbonizado y destrucción de 1050–1000 a. e. c. · Contexto arqueológico',
   shiloh_altar_horns_context: 'Tel Shiló · cuernos de altar en piedra caliza (hallazgos preliminares de 2019) · Contexto arqueológico',
   shiloh_sacrificial_bones_favissa: 'Tel Shiló · depósitos de huesos sacrificiales y favissa (revisión por pares frente a preliminar) · Contexto arqueológico',
   shiloh_northern_plateau_area_h1: 'Tel Shiló · meseta norte, edificio del área H1 e informe de puerta (2025) · Contexto arqueológico',
