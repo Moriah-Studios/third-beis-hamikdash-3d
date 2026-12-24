@@ -466,6 +466,277 @@ vec3 tbHorizon(vec3 d) {
 }
 `;
 
+/**
+ * The part of the twelve-band sky that each pixel of the bake works out: the phase function of dust, and how the colours
+ * of `GLSL_SPECTRAL_AIR` go into the graded sky. See there for the origin and the licence.
+ */
+export const GLSL_SKY_GRADE = /* glsl */ `
+const float tbPI = 3.14159265;
+float tbLuma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+float tbHg(float nu, float g) {
+  return (1.0 - g * g) / (4.0 * tbPI * pow(max(1.0 + g * g - 2.0 * g * nu, 1e-4), 1.5));
+}
+// Henyey-Greenstein and Draine lobes for dust (Jendersie & d'Eon, SIGGRAPH 2023): a sharp aureole in a smooth, wide glow.
+float tbDustPhase(float nu) {
+  const float g = 0.55;
+  float draine = tbHg(nu, g) * (1.0 + nu * nu) / (1.0 + (1.0 + 2.0 * g * g) / 3.0);
+  return 0.65 * tbHg(nu, 0.82) + 0.35 * draine;
+}
+// Give the graded sky the colours of real air (see tbAirTints). The luminance of the grade stays as it is, because
+// exposure, bloom and the light on the stone are tuned to it.
+//  - By day the colour leans towards the spectrum: at noon the two agree.
+//  - After sunset sunlight crosses the ozone sideways. Ozone takes out orange, so the grade gets that tint alone: indigo
+//    overhead, not purple and not grey.
+//  - The horizon keeps the colour of the grade, which the far city and the mist also use.
+// keep is the share of the colour that stays in light for the stone, as for the other colours of that bake.
+vec3 tbGradeSky(vec3 base, vec3 d, vec3 day, vec3 ozone, float stars, float afterglow, float keep) {
+  float y = tbLuma(base);
+  float rise = smoothstep(0.02, 0.22, d.y);
+  if (rise <= 0.0 || y <= 1e-7) return base;
+  float dusk = clamp(stars, 0.0, 1.0);
+  vec3 own = base / y;
+  vec3 night = own * mix(vec3(1.0), ozone, keep);
+  night /= max(tbLuma(night), 1e-6);
+  float toDay = 0.45 * rise * (1.0 - dusk);
+  float toNight = 0.6 * smoothstep(0.08, 0.5, d.y) * dusk * mix(0.45, 1.0, afterglow);
+  return y * (own + (mix(vec3(1.0), day, keep) - own) * toDay + (night - own) * toNight);
+}
+`;
+
+/**
+ * The air over Har HaMoriah in twelve bands of light, 380–740 nm: the GLSL of `SPECTRAL_AIR_WGSL` in tslShaders.ts, with
+ * the same names, tables and steps, so both back ends show one sky. scripts/test-webgl2-mote-parity.mjs compares them.
+ * Lengths are kilometres and heights are above the sea. It needs `GLSL_SKY_GRADE` before it.
+ *
+ * Adapted from mote.gs (src/shaders/air.wgsl and air-tables.wgsl, https://github.com/3merillon/mote; the twelve bands
+ * are the work of @HYowshi there). MIT License, Copyright (c) 2026 3merillon: the text is in tslShaders.ts, above
+ * `SPECTRAL_AIR_WGSL`, together with what differs from mote.
+ *
+ * Only the vertex shader of the sky bake runs it, a few thousand times for each bake and never for a pixel. Every index
+ * into a table is a constant and the three groups of four bands are written out, because a D3D11 driver unrolls a loop
+ * that writes to an indexed array.
+ */
+export const GLSL_SPECTRAL_AIR = /* glsl */ `
+const float tbSEA = 6371.0;
+const float tbAIR = 100.0;
+const float tbHOME = 0.75;
+const float tbVEIL = 0.025;
+const vec4 tbSIG_R[3] = vec4[3](
+  vec4(0.041804, 0.032081, 0.025507, 0.020002),
+  vec4(0.015108, 0.012052, 0.009735, 0.007971),
+  vec4(0.006615, 0.005533, 0.004653, 0.003931));
+const vec4 tbVAR_R[3] = vec4[3](
+  vec4(0.000009, 0.000005, 0.000004, 0.000002),
+  vec4(0.000001, 0.000001, 0.000000, 0.000000),
+  vec4(0.000000, 0.000000, 0.000000, 0.000000));
+const vec4 tbSIG_O[3] = vec4[3](
+  vec4(0.000000, 0.000000, 0.000000, 0.000018),
+  vec4(0.000196, 0.000547, 0.001520, 0.001578),
+  vec4(0.000767, 0.000131, 0.000006, 0.000000));
+const vec4 tbSIG_M[3] = vec4[3](
+  vec4(0.005215, 0.004935, 0.004705, 0.004473),
+  vec4(0.004219, 0.004025, 0.003850, 0.003693),
+  vec4(0.003553, 0.003423, 0.003302, 0.003188));
+const vec4 tbW_R[3] = vec4[3](
+  vec4(0.001356, 0.037214, 0.021088, -0.097683),
+  vec4(-0.214583, -0.086107, 0.326493, 0.579428),
+  vec4(0.348024, 0.078167, 0.006466, 0.000138));
+const vec4 tbW_G[3] = vec4[3](
+  vec4(-0.001558, -0.038949, -0.040666, 0.087028),
+  vec4(0.318816, 0.428226, 0.256499, 0.028269),
+  vec4(-0.031757, -0.006598, 0.000519, 0.000170));
+const vec4 tbW_B[3] = vec4[3](
+  vec4(0.015630, 0.314802, 0.555150, 0.222592),
+  vec4(0.007239, -0.049626, -0.042109, -0.018067),
+  vec4(-0.004316, -0.001041, -0.000229, -0.000026));
+
+// Ren & MacKenzie (2007): exact at z = 0 and as z grows without end.
+float tbErfcx(float z) {
+  const float a = 2.911;
+  return a / ((a - 1.0) * 1.77245385 * z + sqrt(tbPI * z * z + a * a));
+}
+// Chapman column of air that thins out by e every scaleH, from height h up to the top of the air.
+float tbChapmanUp(float h, float mu, float scaleH) {
+  float r = tbSEA + h;
+  float x = r / scaleH;
+  float endless = scaleH * exp(-h / scaleH) * sqrt(0.5 * tbPI * x) * tbErfcx(sqrt(0.5 * x) * mu);
+  float sine = sqrt(max(0.0, 1.0 - mu * mu));
+  float leave = r * sine / (tbSEA + tbAIR);
+  float muTop = sqrt(max(0.0, 1.0 - leave * leave));
+  float xTop = (tbSEA + tbAIR) / scaleH;
+  float above = scaleH * exp(-tbAIR / scaleH) * sqrt(0.5 * tbPI * xTop) * tbErfcx(sqrt(0.5 * xTop) * muTop);
+  return max(0.0, endless - above);
+}
+// The same below the level, down past the lowest point and up again. A ray that meets the ground gets a wall of air.
+float tbChapman(float h, float mu, float scaleH) {
+  if (mu >= 0.0) return tbChapmanUp(h, mu, scaleH);
+  float low = (tbSEA + h) * sqrt(max(0.0, 1.0 - mu * mu)) - tbSEA;
+  if (low < 0.0) return 1e6;
+  return max(0.0, 2.0 * tbChapmanUp(low, 0.0, scaleH) - tbChapmanUp(h, -mu, scaleH));
+}
+// Differences of squares of 6371 km are written out, or 32 bits would lose the metres.
+float tbHeightAfter(float h, float mu, float t) {
+  float more = t * t + 2.0 * (tbSEA + h) * t * mu + h * (2.0 * tbSEA + h);
+  return more / (sqrt(max(more + tbSEA * tbSEA, 0.0)) + tbSEA);
+}
+// Ozone lies between 10 and 40 km, thickest at 25. Four Gauss-Legendre points measure the way through it.
+float tbOzoneUp(float h, float mu) {
+  if (h >= 40.0) return 0.0;
+  float b = (tbSEA + h) * mu;
+  float far = sqrt(max(b * b + (40.0 - h) * (2.0 * tbSEA + 40.0 + h), 0.0)) - b;
+  float near = h < 10.0 ? max(0.0, sqrt(max(b * b + (10.0 - h) * (2.0 * tbSEA + 10.0 + h), 0.0)) - b) : 0.0;
+  float mid = 0.5 * (near + far);
+  float wide = 0.5 * (far - near);
+  vec4 shell = vec4(
+    tbHeightAfter(h, mu, mid - 0.86113631 * wide), tbHeightAfter(h, mu, mid - 0.33998104 * wide),
+    tbHeightAfter(h, mu, mid + 0.33998104 * wide), tbHeightAfter(h, mu, mid + 0.86113631 * wide));
+  return dot(vec4(0.34785485, 0.65214515, 0.65214515, 0.34785485), max(vec4(0.0), 1.0 - abs(shell - 25.0) / 15.0)) * wide;
+}
+float tbOzone(float h, float mu) {
+  if (mu >= 0.0) return tbOzoneUp(h, mu);
+  float low = (tbSEA + h) * sqrt(max(0.0, 1.0 - mu * mu)) - tbSEA;
+  if (low < 0.0 || low >= 40.0) return 0.0;
+  return max(0.0, 2.0 * tbOzoneUp(low, 0.0) - tbOzoneUp(h, -mu));
+}
+// Columns of gas, dust and ozone towards one direction. The dust has a thin veil high up, which lights up after sunset.
+vec3 tbColumns(float h, float mu) {
+  return vec3(tbChapman(h, mu, 8.0), tbChapman(h, mu, 1.2) + tbVEIL * tbChapman(h, mu, 14.0), tbOzone(h, mu));
+}
+// What gas and dust leave of four bands. The second-order cumulant makes up for how much Rayleigh scattering varies
+// inside a band.
+vec4 tbBandTrans(vec3 columns, vec4 sigR, vec4 varR, vec4 sigM) {
+  vec4 gas = columns.x * sigR;
+  vec4 spread = min(0.5 * columns.x * columns.x * varR, 0.25 * gas);
+  return exp(spread - gas - columns.y * 1.11 * sigM);
+}
+// Deep reds and blues that no screen can show move towards grey of the same luminance.
+vec3 tbGamutFix(vec3 rgb) {
+  float least = min(rgb.r, min(rgb.g, rgb.b));
+  if (least >= 0.0) return rgb;
+  float y = max(tbLuma(rgb), 0.0);
+  return max(vec3(0.0), vec3(y) + y / max(y - least, 1e-20) * (rgb - vec3(y)));
+}
+vec3 tbBandsToRgb(vec4 a, vec4 b, vec4 c) {
+  return tbGamutFix(vec3(
+    dot(a, tbW_R[0]) + dot(b, tbW_R[1]) + dot(c, tbW_R[2]),
+    dot(a, tbW_G[0]) + dot(b, tbW_G[1]) + dot(c, tbW_G[2]),
+    dot(a, tbW_B[0]) + dot(b, tbW_B[1]) + dot(c, tbW_B[2])));
+}
+// Sunlight that reaches the mount, as a colour. 1 is the light above the air.
+vec3 tbSunThroughAir(float mu) {
+  vec3 columns = tbColumns(tbHOME, max(mu, 0.0));
+  return tbBandsToRgb(
+    tbBandTrans(columns, tbSIG_R[0], tbVAR_R[0], tbSIG_M[0]) * exp(-columns.z * tbSIG_O[0]),
+    tbBandTrans(columns, tbSIG_R[1], tbVAR_R[1], tbSIG_M[1]) * exp(-columns.z * tbSIG_O[1]),
+    tbBandTrans(columns, tbSIG_R[2], tbVAR_R[2], tbSIG_M[2]) * exp(-columns.z * tbSIG_O[2]));
+}
+// Light that one step scatters into the view in four bands, before the ozone. phases: gas and dust. thin: how much of them.
+vec4 tbStepLight(vec4 sigR, vec4 varR, vec4 sigM, vec3 columns, vec2 thin, vec2 phases, float dt) {
+  vec4 again = min(vec4(1.0), sigR * 12.8) / (4.0 * tbPI);
+  return (thin.x * sigR * (phases.x + again) + thin.y * sigM * (phases.y + again)) * dt * tbBandTrans(columns, sigR, varR, sigM);
+}
+struct tbSkyLight { vec3 full; vec3 bare; };
+// Light that the air sends down the view ray, with ozone in the air (full) and without it (bare).
+tbSkyLight tbSkyLightAlong(vec3 d, vec3 sun) {
+  float r = tbSEA + tbHOME;
+  float mu = max(d.y, 0.0);
+  float nu = clamp(dot(d, sun), -1.0, 1.0);
+  float b = r * mu;
+  float end = sqrt(b * b + (tbAIR - tbHOME) * (2.0 * tbSEA + tbAIR + tbHOME)) - b;
+  // With the sun under the horizon the first part of the ray lies in the shadow of the Earth, a cylinder behind it.
+  float start = 0.0;
+  if (sun.y < 0.0) {
+    float qa = max(1.0 - nu * nu, 1e-5);
+    float qb = r * (mu - sun.y * nu);
+    float qc = min(tbHOME * (2.0 * tbSEA + tbHOME) - r * r * sun.y * sun.y, 0.0);
+    float root = sqrt(max(qb * qb - qa * qc, 0.0));
+    start = min(end, qb > 0.0 ? -qc / max(qb + root, 1e-6) : (root - qb) / qa);
+  }
+  vec3 eye = tbColumns(tbHOME, mu);
+  vec2 phases = vec2(3.0 / (16.0 * tbPI) * (1.0 + nu * nu), tbDustPhase(nu));
+  vec4 full0 = vec4(0.0), full1 = vec4(0.0), full2 = vec4(0.0);
+  vec4 bare0 = vec4(0.0), bare1 = vec4(0.0), bare2 = vec4(0.0);
+  for (int i = 0; i < 10; ++i) {
+    // Steps grow with the square of their number, so most of them lie in the thick air near the start.
+    float s = float(i) * 0.1;
+    float t = start + (end - start) * (s + 0.05) * (s + 0.05);
+    float dt = (end - start) * 0.1 * (2.0 * s + 0.1);
+    float h = max(tbHeightAfter(tbHOME, mu, t), 0.0);
+    vec2 thin = vec2(exp(-h / 8.0), exp(-h / 1.2) + tbVEIL * exp(-h / 14.0));
+    vec3 columns = max(vec3(0.0), eye - tbColumns(h, (b + t) / (tbSEA + h))) + tbColumns(h, (r * sun.y + t * nu) / (tbSEA + h));
+    vec4 light0 = tbStepLight(tbSIG_R[0], tbVAR_R[0], tbSIG_M[0], columns, thin, phases, dt);
+    vec4 light1 = tbStepLight(tbSIG_R[1], tbVAR_R[1], tbSIG_M[1], columns, thin, phases, dt);
+    vec4 light2 = tbStepLight(tbSIG_R[2], tbVAR_R[2], tbSIG_M[2], columns, thin, phases, dt);
+    bare0 += light0;
+    bare1 += light1;
+    bare2 += light2;
+    full0 += light0 * exp(-columns.z * tbSIG_O[0]);
+    full1 += light1 * exp(-columns.z * tbSIG_O[1]);
+    full2 += light2 * exp(-columns.z * tbSIG_O[2]);
+  }
+  return tbSkyLight(tbBandsToRgb(full0, full1, full2), tbBandsToRgb(bare0, bare1, bare2));
+}
+// The colour of the air towards d in both of its parts. day: the spectrum, raised to the power that the grade of the sky
+// uses, at a luminance of 1. ozone: what the ozone takes out of it. Smooth over the sky, so the bake interpolates it.
+void tbAirTints(vec3 d, vec3 glowDir, float stars, out vec3 day, out vec3 ozone) {
+  // The preset holds the afterglow at the horizon all night. The sun that lights the high air is up to 4.5 degrees lower.
+  float sunY = glowDir.y - 0.096 * clamp(stars, 0.0, 1.0);
+  float level = sqrt(max(1.0 - sunY * sunY, 0.0) / max(dot(glowDir.xz, glowDir.xz), 1e-6));
+  tbSkyLight sky = tbSkyLightAlong(d, vec3(glowDir.x * level, sunY, glowDir.z * level));
+  vec3 strong = pow(max(sky.full / max(tbLuma(sky.full), 1e-12), vec3(1e-4)), vec3(1.6));
+  day = strong / tbLuma(strong);
+  ozone = clamp(sky.full / max(sky.bare, vec3(1e-12)), vec3(0.7), vec3(1.35));
+}
+`;
+
+/**
+ * Light that sunlit paving throws up under arches, lintels and ceilings, as linear radiance on pale stone right above it.
+ * `tint` is the stone colour #e2c694 at a luminance of 1. The same values as `STONE_BOUNCE` in webgpuRuntime.ts, which
+ * loads TSL and so cannot be read from here.
+ * The idea of coloured light from the ground is from mote.gs (https://github.com/3merillon/mote, MIT License,
+ * Copyright (c) 2026 3merillon; the coloured bounce there is the work of @HYowshi).
+ */
+export const STONE_BOUNCE = { tint: [1.296, 0.962, 0.504], most: 0.1 } as const;
+/** Sharpness of the finished picture, 0..1, as in webgpuRuntime.ts. */
+export const SHARPNESS = 0.32;
+/** The scale of the sharpening lobe, 0..1, for a sharpness of 0..1. 0 leaves the picture as it is. */
+export const sharpenPeak = (sharpness: number): number => (sharpness > 0 ? 2 ** (-2 * (1 - sharpness)) : 0);
+
+/**
+ * Robust contrast-adaptive sharpening of the finished picture (0..1, after the tone curve), and the grain of the screen.
+ * `e` is the pixel and `b`, `d`, `f`, `h` are the four around it. The lobe is never stronger than the contrast of those four
+ * allows, and the result stays between the darkest and the brightest of the five, so no edge gets a white halo or a dark
+ * ring.
+ *
+ * Derived from AMD FidelityFX Super Resolution 1 (ffx_fsr1.h), Copyright (c) 2021-2023 Advanced Micro Devices, Inc. All
+ * rights reserved, by way of @pmndrs/upscaler, Copyright (c) 2026 Dennis Smolek, and of sharpen.wgsl in mote.gs,
+ * Copyright (c) 2026 3merillon (https://github.com/3merillon/mote). MIT License: the text is in tslShaders.ts.
+ */
+export const GLSL_SHARPEN = /* glsl */ `
+vec3 tbSharpen(vec3 e, vec3 b, vec3 d, vec3 f, vec3 h, float peak) {
+  // Twice the luma, as in FSR. The factor cancels in the ratio.
+  const vec3 luma2 = vec3(0.5, 1.0, 0.5);
+  vec3 least = min(min(b, d), min(f, h));
+  vec3 most = max(max(b, d), max(f, h));
+  // The three divisions are guarded. A black neighbourhood is 0 / 0 and a white one is 1 / 0.
+  float dimmest = min(min(dot(b, luma2), dot(d, luma2)), min(dot(f, luma2), dot(h, luma2)));
+  float lower = clamp(dot(e, luma2) / max(dimmest, 1e-6), 0.0, 1.0);
+  vec3 toLeast = least / (max(most, vec3(1e-6)) * 4.0) * lower;
+  vec3 toMost = (1.0 - most) / min(least * 4.0 - 4.0, vec3(-1e-4));
+  vec3 lobes = max(-toLeast, toMost);
+  float lobe = max(-0.1875, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * peak;
+  vec3 sharp = ((b + d + f + h) * lobe + e) / (lobe * 4.0 + 1.0);
+  return clamp(sharp, min(least, e), max(most, e));
+}
+// Noise of one step of an 8-bit screen, fixed to the pixel, so the slow gradients of a night sky show no bands.
+// The hash is the one of three's TSL (PCG, pcg-random.org), so both back ends show the same grain.
+float tbScreenGrain() {
+  uint state = (uint(gl_FragCoord.x) + uint(gl_FragCoord.y) * 16384u) * 747796405u + 2891336453u;
+  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (float((word >> 22u) ^ word) / 4294967296.0 - 0.5) / 255.0;
+}
+`;
+
 export const SHARED_NEAR_SHADOW: {
   uMap: { value: THREE.Texture };
   uMatrix: { value: THREE.Matrix4 };

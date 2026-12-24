@@ -22,8 +22,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  ACES_SHOULDER, AGX_LOOK_GLSL, CLOUD_LAYER, CONTACT_REACH, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SUN_BOUNCE, animationVisible,
-  createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
+  ACES_SHOULDER, AGX_LOOK_GLSL, CLOUD_LAYER, CONTACT_REACH, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
+  createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { disposeSharedDetailMaps } from '../materials/photoTextures';
@@ -710,15 +710,49 @@ export function getSharedHorizonUniforms(): HorizonUniforms {
 export const SHARED_NIGHT_WARM = { value: new THREE.Vector3(0, 0, 0) };
 export const SHARED_NIGHT_MOON = { value: new THREE.Vector3(0, 0, 0) };
 
-/** Equirectangular bake shader: Jerusalem (~750 m ASL) Kasten-Young Rayleigh + two-lobe Mie + Chappuis Ozone scattering + 2-deck clouds, baked once per lighting update. */
+/** Cells of the sky bake around the horizon and from the lowest point to the zenith: 2.8° each. The horizon is a line of it. */
+export const SKY_BAKE_GRID = [128, 64] as const;
+/**
+ * The twelve-band air of the sky bake. Its colour changes slowly over the sky, so it is worked out at the corners of
+ * `SKY_BAKE_GRID` and not for each of up to two million texels: the live sky bakes again every six seconds, and in every
+ * frame while the hour moves. The WebGPU back end works it out for each texel. The two differ by less than one step of an
+ * 8-bit screen (scripts/test-webgl2-mote-parity.mjs).
+ */
+export const SKY_BAKE_VERTEX = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vAirDay, vAirOzone, vSunTrans;
+uniform vec3 uGlowDirection;
+uniform float uStars;
+${GLSL_SKY_GRADE}
+${GLSL_SPECTRAL_AIR}
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+  float phi = (uv.x - 0.5) * 6.28318530718;
+  float theta = (uv.y - 0.5) * 3.14159265359;
+  vec3 day = vec3(1.0), ozone = vec3(1.0);
+  // Below the horizon the sky keeps its own colour.
+  if (uv.y > 0.499) tbAirTints(vec3(cos(phi) * cos(theta), sin(theta), sin(phi) * cos(theta)), uGlowDirection, uStars, day, ozone);
+  vAirDay = day;
+  vAirOzone = ozone;
+  vSunTrans = tbSunThroughAir(uGlowDirection.y);
+}
+`;
+
+/**
+ * Equirectangular bake shader: Jerusalem (~750 m ASL) Kasten-Young Rayleigh, twelve-band air with Chappuis ozone, two-lobe
+ * and dust Mie, and 2-deck clouds, baked once per lighting update.
+ */
 export const SKY_BAKE_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
-uniform float uTime, uSkyEncode;
+varying vec3 vAirDay, vAirOzone, vSunTrans;
+uniform float uTime, uSkyEncode, uSkyKeep;
 uniform vec3 uZenith, uMiddle, uGlow, uCloudLit, uCloudShade;
 uniform float uClouds, uStars;
 ${GLSL_SAMPLE_NOISE_2D}
 ${GLSL_CLOUD_FIELD}
 ${GLSL_HORIZON}
+${GLSL_SKY_GRADE}
 uniform vec3 uSunDirection;
 
 // Parabolic approximation of the spherical shell, in units of the height of the cloud base.
@@ -770,7 +804,6 @@ void main() {
   vec3 betaExt = BETA_R * JERUSALEM_AIR_DENSITY + BETA_O3;
   float dayW = 1.0 - clamp(uStars, 0.0, 1.0);
   float amView = min(kyAirmass(e), 24.0);
-  float amSun = min(kyAirmass(max(sunY, 0.0)), 22.0);
 
   float rayDepthMid = 1.0 - exp(-e * (7.5 + 5.5 * uStars));
   float rayDepthZen = 1.0 - exp(-e * e * 4.2 - e * 0.75);
@@ -785,16 +818,20 @@ void main() {
   float rayLift = mix(1.0, 0.88 + 0.16 * rayPhase, rayMod * smoothstep(0.25, 0.85, e));
   col *= mix(vec3(1.0), viewTrans, rayMod * 0.48) * mix(vec3(1.0), cobaltGain, rayMod * rayDepthZen * 0.55) * rayLift;
 
-  // Two-lobe Henyey-Greenstein Mie: tight crisp solar aureole (0.84) + warm desert-dust halo (0.36)
-  vec3 sunTrans = exp(-betaExt * max(amSun - 1.0, 0.0) * 0.18);
-  vec3 mieTint = mix(vec3(1.0), sunTrans / max(sunTrans.r, 0.001), 0.32 * dayW);
+  // Twelve-band Rayleigh, dust and ozone chroma at the luminance of the grade
+  float hSunLuma = dot(uHorizonSun, vec3(0.2126, 0.7152, 0.0722));
+  col = tbGradeSky(col, d, vAirDay, vAirOzone, uStars, smoothstep(0.04, 0.18, hSunLuma), uSkyKeep);
+
+  // Two-lobe Henyey-Greenstein Mie: tight crisp solar aureole (0.84) + warm desert-dust halo (0.36). Two thirds of it
+  // now take the measured shape of dust, with the same light in all (the two lobes add up to 1.6).
+  vec3 mieTint = mix(vec3(1.0), vSunTrans / max(vSunTrans.r, 0.001), 0.32 * dayW);
   float mieNorm = mix(1.0, 0.65, clamp(uStars, 0.0, 1.0));
-  float mie = (hg(cosGlow, 0.84) * 0.82 + hg(cosGlow, 0.36) * 0.78) * mieNorm;
+  float twoLobe = hg(cosGlow, 0.84) * 0.82 + hg(cosGlow, 0.36) * 0.78;
+  float mie = mix(twoLobe, tbDustPhase(cosGlow) * 1.6, 0.65) * mieNorm;
   float mieDecay = exp(-e * (1.35 + 0.35 * uStars)) * (1.0 - 0.12 * clamp(sunY, 0.0, 1.0)) * smoothstep(0.0, 0.09, e);
   col += uGlow * mieTint * mie * mieDecay;
 
   // Chappuis Ozone Belt of Venus: anti-solar rose-violet twilight arch opposite low sun
-  float hSunLuma = dot(uHorizonSun, vec3(0.2126, 0.7152, 0.0722));
   float beltWin = smoothstep(-0.08, 0.14, sunY) * (1.0 - smoothstep(0.26, 0.55, sunY)) * smoothstep(0.04, 0.18, hSunLuma);
   float antiBase = max(-cosGlow, 0.0);
   float antiW = antiBase * pow(max(antiBase, 1e-4), 0.6);
@@ -917,7 +954,8 @@ interface SkyBaker {
   readonly target: THREE.WebGLRenderTarget;
   readonly decode: number;
   resize(width: number, height: number): void;
-  bake(renderer: THREE.WebGLRenderer, uniforms: SkyUniforms): void;
+  /** `keep`: the share of the colour of the air that stays, 1 in the visible sky and less in light for the stone. */
+  bake(renderer: THREE.WebGLRenderer, uniforms: SkyUniforms, keep?: number): void;
   dispose(): void;
 }
 
@@ -938,6 +976,7 @@ function createSkyBaker(type: THREE.TextureDataType, width: number, height: numb
   const bakeUniforms: Record<string, THREE.IUniform> = {
     uTime: { value: 0 },
     uSkyEncode: { value: encode },
+    uSkyKeep: { value: 1 },
     uNoise2D: { value: getSharedNoise2D() },
     uSunDirection: { value: new THREE.Vector3(1, 0, 0) },
     uGlowDirection: { value: new THREE.Vector3(1, 0, 0) },
@@ -957,19 +996,20 @@ function createSkyBaker(type: THREE.TextureDataType, width: number, height: numb
     depthWrite: false,
     fog: false,
     uniforms: bakeUniforms,
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    vertexShader: SKY_BAKE_VERTEX,
     fragmentShader: SKY_BAKE_FRAGMENT,
   });
-  const quad = new FullScreenQuad(mat);
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, ...SKY_BAKE_GRID).deleteAttribute('normal'), mat);
+  grid.frustumCulled = false;
+  const lens = new THREE.OrthographicCamera();
   return {
     target,
     decode,
     resize(w: number, h: number) {
       if (target.width !== w || target.height !== h) target.setSize(w, h);
     },
-    bake(renderer: THREE.WebGLRenderer, u: SkyUniforms) {
+    bake(renderer: THREE.WebGLRenderer, u: SkyUniforms, keep = 1) {
+      bakeUniforms.uSkyKeep!.value = keep;
       bakeUniforms.uTime!.value = u.uTime.value;
       (bakeUniforms.uSunDirection!.value as THREE.Vector3).copy(u.uSunDirection.value);
       (bakeUniforms.uGlowDirection!.value as THREE.Vector3).copy(u.uGlowDirection.value);
@@ -988,13 +1028,13 @@ function createSkyBaker(type: THREE.TextureDataType, width: number, height: numb
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.needsUpdate = false;
       renderer.setRenderTarget(target);
-      quad.render(renderer);
+      renderer.render(grid, lens);
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = prevShadow;
       renderer.shadowMap.needsUpdate = prevNeeds;
     },
     dispose() {
-      quad.dispose();
+      grid.geometry.dispose();
       mat.dispose();
       target.dispose();
     },
@@ -1138,7 +1178,7 @@ function bakeEnvironment(
   u.uTime.value = 0;
   u.uSkyMap.value = envSkyBaker.target.texture;
   u.uSkyDecode.value = envSkyBaker.decode;
-  envSkyBaker.bake(renderer, u);
+  envSkyBaker.bake(renderer, u, skylightChroma(sky.uStars.value));
   return pmrem.fromScene(rig.scene, 0.015, 0.1, 1000, { size });
 }
 
@@ -3232,6 +3272,16 @@ const USE_AGX = typeof location === 'undefined' || new URLSearchParams(location.
 /** The look darkens the middle tones, so AgX asks for a little more light than ACES. */
 const AGX_EXPOSURE_SCALE = 1.16;
 
+/**
+ * A share from the address, for comparisons, as in webgpuRuntime.ts: `?rcas=0..1` sets the sharpness and `?bounce=0..1`
+ * scales the light from the paving.
+ */
+function shareParam(name: string, fallback: number): number {
+  const raw = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(name);
+  const value = raw ? Number(raw) : NaN;
+  return Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 1) : fallback;
+}
+
 /** How a quality tier turns light into a picture. */
 export interface ToneProfile {
   mapping: THREE.ToneMapping;
@@ -3851,11 +3901,42 @@ class ChainBloomPass extends Pass implements BloomControl {
 /** The line of three's OutputShader that reads the picture. FilmicGradePass puts its own steps in its place. */
 const OUTPUT_READ = 'gl_FragColor = texture2D( tDiffuse, vUv );';
 
+/** The start of the last step of three's FXAAShader, and the read of the smoothed pixel that ends it. */
+const FXAA_APPLY = 'vec4 ApplyFXAA( sampler2D tex2D, vec2 texSize, vec2 uv ) {';
+const FXAA_READ = 'return Sample( tex2D, uv );';
+
 /**
- * The last draw of the chain, in one full-size pass where there were four (bloom blend, filmic grade, output,
- * and the read of FXAA from a half-float target): add the glow, grade (micro-contrast pivot around middle grey 0.18,
- * cool shade, optical vignette), then three's own exposure, tone mapping (AgX by default, ACES with ?tm=aces) and
- * sRGB encoding from OutputPass. It writes 8-bit sRGB, which is all FXAA needs, and FXAA then draws to the canvas.
+ * FXAA that also sharpens the smoothed picture and adds the grain of the screen, in the same draw. On WebGPU the
+ * sharpening reads a target that holds the smoothed picture. Here there is none: FXAA smooths a pixel by moving its read
+ * a part of a texel over the edge, so the four reads around it move by as much. Those four are not smoothed themselves and
+ * have too much contrast, so the sharpening weakens by the distance of the move. On pictures of the Mikdash its strength is
+ * then within 4 % of a pass of its own.
+ */
+export function finishFragment(fxaa: string): string {
+  if (fxaa.split(FXAA_APPLY).length !== 2 || fxaa.split(FXAA_READ).length !== 2) {
+    throw new Error('FilmicGradePass: the FXAAShader of this three.js version has changed');
+  }
+  return fxaa.replace(FXAA_APPLY, /* glsl */ `uniform float uSharpenPeak;
+		${GLSL_SHARPEN}
+		vec4 tbFinish( sampler2D picture, vec2 texel, vec2 at ) {
+			vec3 e = Sample( picture, at ).rgb;
+			if ( uSharpenPeak > 0.0 ) {
+				vec3 b = Sample( picture, at - vec2( 0.0, texel.y ) ).rgb;
+				vec3 d = Sample( picture, at - vec2( texel.x, 0.0 ) ).rgb;
+				vec3 f = Sample( picture, at + vec2( texel.x, 0.0 ) ).rgb;
+				vec3 h = Sample( picture, at + vec2( 0.0, texel.y ) ).rgb;
+				e = tbSharpen( e, b, d, f, h, uSharpenPeak * max( 1.0 - length( ( at - vUv ) / texel ), 0.0 ) );
+			}
+			return vec4( e + tbScreenGrain(), 1.0 );
+		}
+		${FXAA_APPLY}`).replace(FXAA_READ, 'return tbFinish( tex2D, texSize, uv );');
+}
+
+/**
+ * The last two draws of the chain, where there were five (bloom blend, filmic grade, output, FXAA from a half-float
+ * target, sharpening). The first adds the glow, grades (micro-contrast pivot around middle grey 0.18, cool shade, optical
+ * vignette), then runs three's own exposure, tone mapping (AgX by default, ACES with ?tm=aces) and sRGB encoding from
+ * OutputPass. The second is FXAA with the sharpening and the grain (see `finishFragment`), and draws to the canvas.
  * Disabled with the composer on low/ultra_low and in VR.
  */
 class FilmicGradePass extends OutputPass {
@@ -3863,9 +3944,17 @@ class FilmicGradePass extends OutputPass {
   private readonly bloomPass: ChainBloomPass;
   /** Stands in for the read buffer of OutputPass, which reads only its texture. */
   private readonly source = { texture: null as THREE.Texture | null };
-  /** The graded, tone-mapped sRGB picture, for FXAA. */
-  private readonly ldrTarget = new THREE.WebGLRenderTarget(16, 16, { type: THREE.UnsignedByteType, depthBuffer: false });
+  /**
+   * The graded, tone-mapped sRGB picture, for FXAA. Ten bits per colour in the same four bytes per pixel: eight bits would
+   * cut the slow gradients of the sky into steps before the grain can hide them, and the sharpening would raise the steps.
+   * WebGL2 draws to and filters RGB10_A2 on every device. Three.js has no number for this type, so it takes the name.
+   */
+  private readonly ldrTarget = new THREE.WebGLRenderTarget(16, 16, {
+    internalFormat: 'RGB10_A2', type: 'UNSIGNED_INT_2_10_10_10_REV' as unknown as THREE.TextureDataType, depthBuffer: false,
+  });
   readonly fxaa = new FXAAPass();
+  /** Sharpness of the finished picture, 0..1. As on WebGPU, a hot device without bloom gets the grain only. */
+  sharpness: number = SHARPNESS;
 
   /** `lowRange`: the chain is 8-bit, so clamp where its targets clamped, to keep the picture of that path. */
   constructor(chain: PostChain, bloom: ChainBloomPass, lowRange: boolean) {
@@ -3906,6 +3995,9 @@ class FilmicGradePass extends OutputPass {
 			tbCol *= 1.0 - uVignette * smoothstep( 0.45, 1.48, dot( tbEdge, tbEdge ) );
 			if ( uLowRange > 0.5 ) tbCol = min( tbCol, vec3( 1.0 ) );
 			gl_FragColor = vec4( tbCol, tbBase.a );`);
+    this.fxaa.uniforms.uSharpenPeak = { value: 0 };
+    this.fxaa.material.name = 'fxaa-finish';
+    this.fxaa.material.fragmentShader = finishFragment(this.fxaa.material.fragmentShader);
   }
 
   override setSize(width: number, height: number): void {
@@ -3930,6 +4022,7 @@ class FilmicGradePass extends OutputPass {
       this.renderToScreen = toScreen;
     }
     // Filter contrast after tone mapping.
+    this.fxaa.uniforms.uSharpenPeak!.value = bloomOn ? sharpenPeak(this.sharpness) : 0;
     this.fxaa.renderToScreen = toScreen;
     this.fxaa.render(renderer, writeBuffer, this.ldrTarget, deltaTime, maskActive);
   }
@@ -3973,6 +4066,7 @@ class ContactShadePass extends Pass {
       uAoDepthScale: { value: 256.0 },
       uCamPos: { value: new THREE.Vector3() },
       uAirLightGain: { value: 0.0 },
+      uBounceGain: { value: 0.0 },
       uFirePos: SHARED_FIRE_LIGHTS.uPos,
       uFireCol: SHARED_FIRE_LIGHTS.uCol,
     },
@@ -3982,7 +4076,7 @@ class ContactShadePass extends Pass {
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tDiffuse, tAo, tDepth, tShafts;
-      uniform float uAmount, uSamples, uFar, uContactShadow, uDaylight, uShaftOn, uAoDepthScale, uAirLightGain;
+      uniform float uAmount, uSamples, uFar, uContactShadow, uDaylight, uShaftOn, uAoDepthScale, uAirLightGain, uBounceGain;
       uniform vec3 uSunViewDir, uClipMin, uClipMax, uShaftColor, uCamPos;
       uniform vec3 uFirePos[3], uFireCol[3];
       uniform mat4 uProj, uInvProj, uCamWorld;
@@ -4018,11 +4112,12 @@ class ContactShadePass extends Pass {
         ivec2 at = min(ivec2(vUv * vec2(depthSize)), depthSize - 1);
         float cDepth = texelFetch(tDepth, at, 0).r;
         if (cDepth >= 0.9999) {
-          gl_FragColor = vec4(1.0, 0.0, uAoDepthScale > 1.5 ? 1.0 : 6e4, 1.0);
+          gl_FragColor = vec4(1.0, 0.0, uAoDepthScale > 1.5 ? 1.0 : 6e4, 0.0);
           return;
         }
         float ao = 1.0;
         float contactHit = 0.0;
+        float bounce = 0.0;
         vec3 pHere = tbViewPos((vec2(at) + 0.5) * invSize, cDepth);
         float dist = -pHere.z;
         vec3 viewN = tbTexelNormal(at, pHere, invSize);
@@ -4092,7 +4187,13 @@ class ContactShadePass extends Pass {
           float distFade = 1.0 - smoothstep(uFar * 0.6, uFar, dist);
           float sunFacing = smoothstep(0.10, 0.55, dot(viewN, uSunViewDir));
           float sunRelief = 1.0 - 0.38 * uDaylight * sunFacing;
-          ao = clamp(mix(1.0, pow(vis, 1.15), distFade * sunRelief), 0.20, 1.0);
+          float crevice = pow(vis, 1.15);
+          ao = clamp(mix(1.0, crevice, distFade * sunRelief), 0.20, 1.0);
+          // Undersides see the paving, floors do not. Faces in the sun need no fill, and crevices see less of the paving.
+          float rise = dot(vec3(uCamWorld[0].y, uCamWorld[1].y, uCamWorld[2].y), viewN);
+          vec3 inside = min(wHere - uClipMin, uClipMax - wHere);
+          bounce = clamp(0.35 - 0.65 * rise, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.65, dot(viewN, uSunViewDir)))
+            * mix(1.0, crevice, distFade) * distFade * smoothstep(0.0, ${CONTACT_REACH.near.toFixed(1)}, min(inside.x, min(inside.y, inside.z)));
         }
         // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
         if (uContactShadow > 0.01 && uDaylight > 0.01) {
@@ -4120,30 +4221,30 @@ class ContactShadePass extends Pass {
           }
         }
         float outZ = uAoDepthScale > 1.5 ? min(dist / uAoDepthScale, 1.0) : dist;
-        gl_FragColor = vec4(ao, contactHit, outZ, 1.0);
+        gl_FragColor = vec4(ao, contactHit, outZ, bounce);
       }
       #else
       void main() {
         vec4 c = texture2D(tDiffuse, vUv);
         float light = dot(max(c.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
         float cDepth = texture2D(tDepth, vUv).r;
-        vec2 aoCs = vec2(1.0, 0.0);
+        vec3 aoCs = vec3(1.0, 0.0, 0.0);
         if (cDepth < 0.9999 && light < 5.0) {
           float zHere = -tbViewPos(vUv, cDepth).z;
           vec2 aoSize = 1.0 / uTexel;
           vec2 hp = vUv * aoSize - 0.5;
           vec2 b = floor(hp);
           vec2 f = hp - b;
-          vec2 aoSum = vec2(0.0);
+          vec3 aoSum = vec3(0.0);
           float wSum = 0.0;
           for (int k = 0; k < 4; k++) {
             vec2 o2 = vec2(float(k & 1), float(k >> 1));
             vec2 tc = (clamp(b + o2, vec2(0.0), aoSize - 1.0) + 0.5) * uTexel;
-            vec3 s = texture2D(tAo, tc).rgb;
+            vec4 s = texture2D(tAo, tc);
             float zk = s.b * uAoDepthScale;
             float w = mix(1.0 - f.x, f.x, o2.x) * mix(1.0 - f.y, f.y, o2.y)
               / (1.0 + 35.0 * abs(zk - zHere) / max(zHere, 0.25));
-            aoSum += s.rg * w;
+            aoSum += s.rga * w;
             wSum += w;
           }
           aoCs = aoSum / max(wSum, 1e-5);
@@ -4161,6 +4262,13 @@ class ContactShadePass extends Pass {
         float sunFade = 1.0 - smoothstep(2.0, 4.2, light);
         shade *= mix(1.0, 0.44, contactHit * uContactShadow * uDaylight * sunFade);
         vec3 col = c.rgb * shade;
+        // Light from the sunlit paving. The picture has no albedo, so the light on the surface stands in for it: dark iron and
+        // wood take little, and stone that is already bright takes none. Half of the tint is the colour of the surface itself.
+        if (uBounceGain > 0.0) {
+          float pale = smoothstep(0.012, 0.16, light) * (1.0 - smoothstep(0.42, 1.1, light));
+          vec3 own = mix(vec3(1.0), clamp(c.rgb / max(light, 1e-4), 0.0, 2.0), 0.5);
+          col += vec3(${STONE_BOUNCE.tint.join(', ')}) * own * (aoCs.z * pale * uBounceGain);
+        }
         // The sun shafts, added after the shade as the separate GodraysPass did. A uniform gate, so no read when off.
         if (uShaftOn > 0.5) col += uShaftColor * (texture2D(tShafts, vUv).r * ${SHAFT_MAX.toFixed(2)});
         // Analytic 3-light volumetric fire air-light (closed-form equiangular atan integral, zero raymarch).
@@ -4206,6 +4314,19 @@ class ContactShadePass extends Pass {
 
   setAirLight(gain: number): void {
     this.shade.uniforms.uAirLightGain!.value = gain;
+  }
+
+  /** Share of the light from the paving, 0..1. */
+  bounceShare = 1;
+
+  /**
+   * Only sunlit paving throws light up: none by night, less in rain, and none inside the House, where the baked radiosity
+   * and the room probes do this work. `interior` changes with every step of the camera, so this runs in every frame.
+   */
+  setBounce(interior: number): void {
+    const { smoothstep } = THREE.MathUtils;
+    this.shade.uniforms.uBounceGain!.value = STONE_BOUNCE.most * this.bounceShare * (this.shade.uniforms.uDaylight!.value as number)
+      * smoothstep(this.sunDirWorld.y, 0.04, 0.30) * (1 - smoothstep(interior, 0.15, 0.85)) * (1 - 0.55 * SHARED_WEATHER.uRain.value);
   }
 
   setSunDirection(dir: THREE.Vector3, moon = 0): void {
@@ -6766,6 +6887,7 @@ export class TempleEngine {
       const outdoors = this.visibility.exteriorVisible;
       const post = this.activePostProfile();
       this.contactPass!.setAirLight(this.computeAirLightGain());
+      this.contactPass!.setBounce(this.interior);
       this.godrays?.prepare(this.contactPass!.enabled && post.godraysEnabled && outdoors && this.interior < 0.25 && this.light.moon < 0.5);
       this.particlePass!.outdoors = outdoors;
       this.composer!.render(0);
@@ -6851,6 +6973,11 @@ export class TempleEngine {
     // On 'low' quality or while paused we keep composer render targets dormant (16x16) to save VRAM.
     if (this.composer) {
       if (!isFastPreset(this.qualityPreset) && !this.gpuPaused) {
+        if (!this.composerActive) {
+          // As on WebGPU, the passes read the address each time that they come into use.
+          this.contactPass!.bounceShare = shareParam('bounce', 1);
+          this.filmicGrade!.sharpness = shareParam('rcas', SHARPNESS);
+        }
         this.composer.setPixelRatio(ratio);
         this.composer.setSize(w, h);
         this.composerActive = true;
