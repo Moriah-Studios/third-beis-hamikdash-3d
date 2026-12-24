@@ -14,7 +14,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
-import { AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS } from '../materials/shaders';
+import { ACES_SHOULDER, AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS } from '../materials/shaders';
 import { HouseLampNode, HouseSunNode, createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
@@ -131,7 +131,8 @@ const agxLookToneMapping = Fn(([color, exposure]: [Node<'vec3'>, Node<'float'>])
   const deep = pow(max(curve, vec3(0)), vec3(AGX_LOOK.power)).toVar();
   const luma = dot(deep, vec3(0.2126, 0.7152, 0.0722));
   const rich = max(mix(vec3(luma), deep, float(AGX_LOOK.saturation)), vec3(0));
-  const display = pow(max(outset.mul(rich) as Node<'vec3'>, vec3(0)), vec3(2.2));
+  const shoulder = float(1).sub(smoothstep(0.92, 1, luma).mul(AGX_LOOK.shoulder));
+  const display = pow(max(outset.mul(rich.mul(shoulder)) as Node<'vec3'>, vec3(0)), vec3(2.2));
   return clamp(toSrgb.mul(display) as Node<'vec3'>, vec3(0), vec3(1));
 });
 
@@ -256,7 +257,7 @@ function createContactShade(
   })();
   // Sized from the drawing buffer each frame, like the GTAO. Half float keeps the shade, hit, and linear depth smooth.
   const terms = rtt(contactTerms, null, null, { type: THREE.HalfFloatType, depthBuffer: false, resolutionScale: 0.5 });
-  terms.name = 'contact-shade-terms';
+  terms.name = 'contactShadeTerms';
 
   const shaded = Fn(() => {
     const at = uv();
@@ -270,7 +271,9 @@ function createContactShade(
     amount.mulAssign(float(1).sub(smoothstep(0, CONTACT_RADIUS, outsideBounds(here))));
     // Depth-aware 2x2 bilateral upsample matching WebGL2 ContactShadePass. Read unconditionally before branches
     // so explicit-LOD sampling stays safe under WGSL uniform control flow rules.
-    const aoSize = convert(textureSize(texture(terms.value), int(0)), 'vec2') as Node<'vec2'>;
+    // Build the RTT node itself so Three schedules the half-size pass. Reading its texture alone
+    // loses that dependency, leaving zeroes in the shade buffer and turning occluded surfaces black.
+    const aoSize = convert(textureSize(terms, int(0)), 'vec2') as Node<'vec2'>;
     const termsTexel = vec2(1).div(aoSize).toVar();
     const hp = at.mul(aoSize).sub(0.5);
     const b = floor(hp);
@@ -499,10 +502,10 @@ export function createPostProcessing(
     const lifted = pow(max(preGrade.div(0.18), vec3(1e-5)), vec3(1.04)).mul(0.18);
     const graded0 = mix(preGrade, lifted, float(0.45));
     const lumaG = dot(graded0, vec3(0.2126, 0.7152, 0.0722));
-    const shadowW = float(1.0).sub(smoothstep(0.02, 0.25, lumaG));
+    const shadowW = float(1.0).sub(smoothstep(0.02, 0.42, lumaG));
     const edge = uv().sub(0.5).mul(2.0);
     const vig = float(1.0).sub(smoothstep(0.45, 1.48, dot(edge, edge)).mul(0.11));
-    const picture = graded0.mul(mix(vec3(1.0), vec3(1.02, 0.99, 0.96), shadowW.mul(0.35))).mul(vig);
+    const picture = graded0.mul(mix(vec3(1.0), vec3(0.76, 0.98, 1.30), shadowW.mul(0.75))).mul(vig);
     // Display-space anti-aliasing: 4x MSAA + FXAA by default (zero temporal ghosting on walkers); optional TRAANode via `?traa=1`.
     const display = renderOutput(vec4(picture, 1), renderer.toneMapping, renderer.outputColorSpace);
     const aa = enableTraa
@@ -537,7 +540,8 @@ export function createPostProcessing(
        */
       park() {
         const sized: (Resizable | null | undefined)[] = [
-          scenePass, contact?.occlusion, contact?.terms, drawn && withBloom ? glow : null, ssgiNode as unknown as Resizable | null, ssgiDenoiseNode as Resizable | null, ssrNode, godraysNode,
+          scenePass, contact?.occlusion, contact?.terms, drawn && withBloom ? glow : null, ssgiNode as unknown as Resizable | null,
+          ssgiNode?.beautyNode as unknown as Resizable | undefined, ssgiDenoiseNode as Resizable | null, ssrNode, godraysNode,
           aa as unknown as Resizable,
           'textureNode' in aa ? aa.textureNode as unknown as Resizable : null,
         ];
@@ -552,6 +556,8 @@ export function createPostProcessing(
         godraysNode?.dispose();
         ssrNode?.dispose();
         ssgiDenoiseNode?.dispose();
+        // ssgi(safeColor, …) wraps the expression in a private RTTNode. r188 only frees the GI output.
+        ssgiNode?.beautyNode.dispose();
         ssgiNode?.dispose();
         contact?.terms.dispose();
         contact?.occlusion.dispose();
@@ -787,6 +793,13 @@ export async function initWebGpuRuntime(options: {
     // `addToneMapping` refuses a second function for the same constant, so set it in the map itself.
     renderer.library.toneMappingNodes.set(
       THREE.AgXToneMapping, agxLookToneMapping as unknown as (color: Node, exposure: Node) => Node);
+    const aces = renderer.library.getToneMappingFunction(THREE.ACESFilmicToneMapping)!;
+    renderer.library.toneMappingNodes.set(THREE.ACESFilmicToneMapping, (color, exposure) => {
+      const rgb = color as Node<'vec3'>;
+      const peak = max(rgb.r, max(rgb.g, rgb.b)).mul(exposure as Node<'float'>);
+      const excess = max(peak.sub(ACES_SHOULDER.knee), 0);
+      return aces(rgb.div(excess.div(ACES_SHOULDER.range).add(1)), exposure);
+    });
     // The light chunk of scene.ts changes how lamps and the sun light a surface. These nodes do the same in TSL.
     THREE.PointLight.registerNode(HouseLampNode);
     THREE.DirectionalLight.registerNode(HouseSunNode);

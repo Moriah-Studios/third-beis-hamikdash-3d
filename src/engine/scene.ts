@@ -22,7 +22,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  AGX_LOOK_GLSL, CONTACT_REACH, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SUN_BOUNCE, animationVisible,
+  ACES_SHOULDER, AGX_LOOK_GLSL, CLOUD_LAYER, CONTACT_REACH, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SUN_BOUNCE, animationVisible,
   createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
@@ -211,6 +211,14 @@ patchChunk('lights_pars_begin',
   `light.color *= getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );
     light.color /= 1.0 + max( light.color.r, max( light.color.g, light.color.b ) ) / ${LAMP_LIGHT.nearest.toFixed(1)};`);
 
+// Only the directional sun on outdoor masonry and terrain. Keep bounce, lamps and ambient light intact,
+// including on tiers without shadow maps. The indoor define also protects carved surfaces in the House.
+patchChunk('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );',
+  `getDirectionalLightInfo( directionalLight, directLight );
+    #if defined( TB_CLOUD_WORLD ) && !defined( TB_INDOOR_SURFACE ) && ( UNROLLED_LOOP_INDEX == 0 )
+      directLight.color *= tbCloudShadow(TB_CLOUD_WORLD, (vec4(directLight.direction, 0.0) * viewMatrix).xyz, uTbCloudCover, uTbCloudTime);
+    #endif`);
+
 /**
  * The fill lights of the rooms. As points they would show in polished gold as one hot spot on a dark ground. So most
  * of their light counts as indirect light, with no hard highlight, and the shade in hollows applies to it. It is
@@ -397,6 +405,11 @@ patchChunk('lights_physical_fragment', 'material.roughness = max( roughnessFacto
 patchChunk('color_fragment', 'diffuseColor *= vColor;', 'diffuseColor *= clamp( vColor, 0.0, 8.0 );');
 /** Give AgX its look (contrast and colour depth). The WebGPU renderer gets the same step in `webgpuRuntime.ts`. */
 patchChunk('tonemapping_pars_fragment', 'color = AgXOutsetMatrix * color;', AGX_LOOK_GLSL);
+// Fast tiers use ACES without a post pass. Roll off the brightest gilding before it goes white.
+patchChunk('tonemapping_pars_fragment', 'color *= toneMappingExposure / 0.6;',
+  `float tbPeak = max( color.r, max( color.g, color.b ) ) * toneMappingExposure;
+  float tbExcess = max( tbPeak - ${ACES_SHOULDER.knee}, 0.0 );
+  color *= (toneMappingExposure / 0.6) / (1.0 + tbExcess / ${ACES_SHOULDER.range.toFixed(1)});`);
 // Safe finite clamp compatible with 16-bit half-float GPUs (max 65504) — avoids 1e6 overflow turning pixels black.
 THREE.ShaderChunk.opaque_fragment = `
 outgoingLight = vec3(
@@ -458,46 +471,43 @@ interface Preset {
 }
 
 const PRESETS: Record<TimeOfDay, Preset> = {
-  // Low sun above Har HaZeisim, almost on the axis of the eastern gates. At 14°
-  // it clears the inner gate and reaches through the Heichal doorway. The shade
-  // takes its light from the blue sky overhead. This sun meets the marble and gold of the façade head on, so it stays
-  // weaker than the afternoon sun, and only true glints of gold bloom.
+  // Low over Har HaZeisim. A little south of east so the gate piers and Ulam cast shadows across the stone.
   tamid_morning: {
-    bearing: 92, elevation: 14, sunColor: [1.0, 0.74, 0.44], sunIntensity: 5.1,
-    glowBearing: 92, glowElevation: 8,
-    zenith: [0.065, 0.175, 0.47], middle: [0.22, 0.38, 0.62],
-    horizonSun: [1.28, 0.80, 0.42], horizonAnti: [0.47, 0.50, 0.59],
+    bearing: 110, elevation: 18, sunColor: [1.0, 0.73, 0.44], sunIntensity: 7.65,
+    glowBearing: 110, glowElevation: 14,
+    zenith: [0.032, 0.126, 0.39], middle: [0.155, 0.32, 0.62],
+    horizonSun: [1.4, 0.84, 0.48], horizonAnti: [0.42, 0.51, 0.66],
     glow: [1.30, 0.72, 0.29], discRadiance: 34, discSize: 0.0135, moon: 0, stars: 0,
-    clouds: 0.75, cloudLit: [1.50, 0.98, 0.60], cloudShade: [0.40, 0.45, 0.56],
-    fogDensity: 0.00042, mist: 0.0074, mistColor: [1.14, 0.80, 0.52], hemisphere: 0.16, environment: 0.64,
+    clouds: 0.75, cloudLit: [1.82, 1.36, 0.88], cloudShade: [0.23, 0.32, 0.49],
+    fogDensity: 0.00042, mist: 0.0074, mistColor: [1.14, 0.80, 0.52], hemisphere: 0.135, environment: 0.55,
     exposure: 0.73, exposureIndoors: 0.74,
-    bloom: 0.18, bloomThreshold: 3.0, beams: 1.0, lampGlow: 0.18, rooms: 1,
+    bloom: 0.18, bloomThreshold: 3.0, beams: 1.0, lampGlow: 0.26, rooms: 1,
   },
   // White marble in full sun has to stay below white, so that its joints and veins still show. The sun is warm and the sky deep,
   // so that the limestone keeps its honey tone in the light and the joints stay cool in the shade.
   midday: {
-    bearing: 172, elevation: 62, sunColor: [1.0, 0.91, 0.755], sunIntensity: 4.9,
+    bearing: 172, elevation: 62, sunColor: [1.0, 0.91, 0.755], sunIntensity: 5.85,
     glowBearing: 172, glowElevation: 62,
-    zenith: [0.031, 0.125, 0.45], middle: [0.115, 0.305, 0.68],
+    zenith: [0.024, 0.112, 0.40], middle: [0.106, 0.29, 0.65],
     horizonSun: [0.66, 0.76, 0.87], horizonAnti: [0.58, 0.70, 0.84],
     glow: [0.55, 0.52, 0.44], discRadiance: 40, discSize: 0.0105, moon: 0, stars: 0,
-    clouds: 0.55, cloudLit: [1.35, 1.35, 1.35], cloudShade: [0.60, 0.67, 0.78],
-    fogDensity: 0.00032, mist: 0.0004, mistColor: [0.74, 0.78, 0.80], hemisphere: 0.14, environment: 0.58,
+    clouds: 0.55, cloudLit: [1.78, 1.71, 1.58], cloudShade: [0.32, 0.42, 0.56],
+    fogDensity: 0.00032, mist: 0.0004, mistColor: [0.74, 0.78, 0.80], hemisphere: 0.125, environment: 0.53,
     exposure: 0.64, exposureIndoors: 0.72,
     bloom: 0.16, bloomThreshold: 2.8, beams: 0.3, lampGlow: 0.12, rooms: 1,
   },
   // The ninth hour of a winter day, between the slaughter of the afternoon Tamid and its offering. From here
   // the sun clears the House, so it still reaches the altar, and the shadows run long to the north-east.
   tamid_afternoon: {
-    bearing: 218, elevation: 24, sunColor: [1.0, 0.66, 0.33], sunIntensity: 6.1,
+    bearing: 218, elevation: 24, sunColor: [1.0, 0.66, 0.33], sunIntensity: 7.8,
     glowBearing: 224, glowElevation: 16,
-    zenith: [0.052, 0.14, 0.39], middle: [0.25, 0.35, 0.53],
-    horizonSun: [1.34, 0.76, 0.33], horizonAnti: [0.49, 0.47, 0.53],
+    zenith: [0.027, 0.098, 0.315], middle: [0.175, 0.295, 0.53],
+    horizonSun: [1.44, 0.78, 0.39], horizonAnti: [0.41, 0.48, 0.61],
     glow: [1.30, 0.64, 0.22], discRadiance: 32, discSize: 0.0135, moon: 0, stars: 0,
-    clouds: 0.9, cloudLit: [1.62, 0.95, 0.50], cloudShade: [0.39, 0.39, 0.48],
-    fogDensity: 0.00045, mist: 0.0030, mistColor: [1.12, 0.72, 0.42], hemisphere: 0.15, environment: 0.62,
+    clouds: 0.9, cloudLit: [1.88, 1.24, 0.72], cloudShade: [0.24, 0.30, 0.46],
+    fogDensity: 0.00045, mist: 0.0030, mistColor: [1.12, 0.72, 0.42], hemisphere: 0.13, environment: 0.54,
     exposure: 0.74, exposureIndoors: 0.74,
-    bloom: 0.28, bloomThreshold: 2.3, beams: 0.85, lampGlow: 0.24, rooms: 1,
+    bloom: 0.28, bloomThreshold: 2.3, beams: 0.85, lampGlow: 0.33, rooms: 1,
   },
   // Full moon rising in the east, last light low in the west. The moon has to stay weak enough
   // for the fires and the doorway of the Heichal to be the brightest things in the court.
@@ -536,15 +546,15 @@ const DEEP_NIGHT: Preset = {
  * so ~17:30 reads as low amber late-afternoon sun rather than cool slate-blue moonlight dusk.
  */
 const GOLDEN_HOUR: Preset = {
-  bearing: 256, elevation: 10, sunColor: [1.0, 0.60, 0.27], sunIntensity: 6.4,
+  bearing: 256, elevation: 10, sunColor: [1.0, 0.60, 0.27], sunIntensity: 7.15,
   glowBearing: 262, glowElevation: 6,
-  zenith: [0.042, 0.11, 0.31], middle: [0.24, 0.27, 0.42],
-  horizonSun: [1.45, 0.68, 0.24], horizonAnti: [0.46, 0.39, 0.46],
+  zenith: [0.025, 0.081, 0.26], middle: [0.17, 0.235, 0.42],
+  horizonSun: [1.56, 0.71, 0.31], horizonAnti: [0.42, 0.39, 0.49],
   glow: [1.55, 0.64, 0.18], discRadiance: 26, discSize: 0.0145, moon: 0, stars: 0,
-  clouds: 0.78, cloudLit: [1.72, 0.88, 0.40], cloudShade: [0.34, 0.30, 0.40],
-  fogDensity: 0.00046, mist: 0.0038, mistColor: [1.22, 0.66, 0.34], hemisphere: 0.13, environment: 0.58,
+  clouds: 0.78, cloudLit: [1.88, 1.02, 0.52], cloudShade: [0.23, 0.245, 0.39],
+  fogDensity: 0.00046, mist: 0.0038, mistColor: [1.22, 0.66, 0.34], hemisphere: 0.115, environment: 0.51,
   exposure: 0.76, exposureIndoors: 0.74,
-  bloom: 0.29, bloomThreshold: 2.2, beams: 0.65, lampGlow: 0.45, rooms: 0.9,
+  bloom: 0.29, bloomThreshold: 2.2, beams: 0.65, lampGlow: 0.54, rooms: 0.9,
 };
 
 /**
@@ -553,7 +563,7 @@ const GOLDEN_HOUR: Preset = {
  * sees: both adapt, and shade reads as a cool grey. By day the light keeps `SKYLIGHT_CHROMA_DAY` of its colour and
  * all of its strength (luma does not change). Moonlight may stay bluer.
  */
-const SKYLIGHT_CHROMA_DAY = 0.48;
+const SKYLIGHT_CHROMA_DAY = 0.52;
 const SKYLIGHT_CHROMA_NIGHT = 0.66;
 const skylightChroma = (stars: number): number =>
   lerp(SKYLIGHT_CHROMA_DAY, SKYLIGHT_CHROMA_NIGHT, THREE.MathUtils.clamp(stars, 0, 1));
@@ -570,6 +580,13 @@ function adaptSkylight(sky: SkyUniforms, stars: number): void {
   keepChroma(sky.uMiddle.value, keep);
   keepChroma(sky.uCloudShade.value, keep);
   keepChroma(sky.uHorizonAnti.value, lerp(keep, 1, 0.5));
+  // The direct sun is already in the lighting rig. Keep the bright cloud tops and solar aureole
+  // from casting a second amber wash over every shadow when convolved into diffuse skylight.
+  const day = 1 - THREE.MathUtils.clamp(stars, 0, 1);
+  sky.uCloudLit.value.lerp(sky.uMiddle.value, 0.55 * day);
+  sky.uHorizonSun.value.lerp(sky.uHorizonAnti.value, 0.46 * day);
+  sky.uGlow.value.multiplyScalar(1 - 0.42 * day);
+  sky.uSunRadiance.value.multiplyScalar(1 - 0.18 * day);
 }
 
 type SolarKey = TimeOfDay | 'golden_hour' | 'deep_night';
@@ -693,13 +710,40 @@ export const SHARED_NIGHT_WARM = { value: new THREE.Vector3(0, 0, 0) };
 export const SHARED_NIGHT_MOON = { value: new THREE.Vector3(0, 0, 0) };
 
 /** Equirectangular bake shader: Jerusalem (~750 m ASL) Kasten-Young Rayleigh + two-lobe Mie + Chappuis Ozone scattering + 2-deck clouds, baked once per lighting update. */
-const SKY_BAKE_FRAGMENT = /* glsl */ `
+export const SKY_BAKE_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform float uTime, uSkyEncode;
 uniform vec3 uZenith, uMiddle, uGlow, uCloudLit, uCloudShade;
 uniform float uClouds, uStars;
-${GLSL_NOISE}
+${GLSL_SAMPLE_NOISE_2D}
+${GLSL_CLOUD_FIELD}
 ${GLSL_HORIZON}
+uniform vec3 uSunDirection;
+
+// Parabolic approximation of the spherical shell, in units of the height of the cloud base.
+// Solve h = t*d.y + curvature*t²*|d.xz|² without subtracting near-equal roots at the zenith.
+float tbCloudDistance(vec3 d, float h) {
+  return 2.0 * h / (d.y + sqrt(d.y*d.y + 4.0 * ${CLOUD_LAYER.curvature} * dot(d.xz, d.xz) * h));
+}
+float tbCloudHeight(vec3 p) {
+  return (p.y + ${CLOUD_LAYER.curvature} * dot(p.xz, p.xz) - 1.0) / (${CLOUD_LAYER.top} - 1.0);
+}
+// Two independent trilinear fields in RG/BA. Fold the second into billowy ridges, then erode
+// with progressively finer octaves. Sun rays only need the low-frequency mass.
+float tbCloudDensity(vec3 p, float h, vec2 wind, float bias, bool detail) {
+  vec2 xz = p.xz + wind;
+  float field = tbCloudField(xz);
+  vec3 q = vec3(xz, p.y) * vec3(3.8, 3.8, 3.6) + 9.7;
+  vec2 n = tbTexNoise3Pair(q);
+  float ridge = 1.0 - abs(n.y * 2.0 - 1.0);
+  float mass = field * 0.595 + n.x * 0.285 + ridge * 0.12 - bias - h*h * 0.23;
+  if (detail) {
+    vec2 fine = tbTexNoise3Pair(q * 2.18 + 4.2);
+    mass += (fine.x - 0.5) * 0.15 + (0.28 - abs(fine.y * 2.0 - 1.0)) * 0.10;
+    mass += (tbTexNoise3(q * 5.24 + 11.3) - 0.5) * 0.08;
+  }
+  return smoothstep(0.51, 0.64, mass) * smoothstep(0.0, 0.085, h) * (1.0 - smoothstep(0.80, 1.0, h));
+}
 float hg(float c, float g) {
   return (1.0 - g * g) / (12.5663706 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5));
 }
@@ -759,43 +803,50 @@ void main() {
   col += venusTint * beltWin * antiW * beltBand * mix(0.65, 1.0, dayW);
 
   if (uClouds > 0.0 && d.y > 0.012) {
-    vec2 sunward = normalize(uGlowDirection.xz + vec2(1e-4)) / (0.35 + abs(uGlowDirection.y) * 2.0);
     float back = 0.5 + 0.5 * cosGlow;
-    float silver = pow(max(cosGlow, 0.0), 10.0);
     float reached = mix(1.0, pow(back, 5.0), uStars);
+    vec2 wind = tbCloudWind(uTime);
+    vec2 p = tbTexRot * (d.xz / (d.y + 0.16) + wind * 0.55);
+    float warp = tbTexFbm2(p * 0.9 + 3.0);
+    float wisps = tbTexFbm2(vec2(p.x * 0.85, p.y * 3.3) + warp * 1.9);
+    float hair = tbTexFbm2(vec2(p.x * 2.1 + p.y * 1.3, p.y * 13.0) + warp * 3.4);
+    float patches = smoothstep(0.36, 0.68, tbTexFbm2(p * 0.55 + 21.0));
+    float cirrus = smoothstep(0.42, 0.84, wisps * 0.80 + hair * 0.24) * patches * uClouds;
+    col = mix(col, mix(uCloudShade, uCloudLit, (0.42 + 0.54 * back * back) * reached),
+      cirrus * smoothstep(0.012, 0.20, d.y) * 0.34);
 
-    mat2 wind = mat2(0.92, 0.39, -0.39, 0.92);
-    vec2 p = wind * (d.xz / (d.y + 0.16)) + vec2(uTime * 0.0016, uTime * 0.0005);
-    float warp = tbFbm2(p * 0.9 + 3.0);
-    float wisps = tbFbm2(vec2(p.x * 0.85, p.y * 3.3) + warp * 1.9);
-    float hair = tbFbm2(vec2(p.x * 2.1 + p.y * 1.3, p.y * 13.0) + warp * 3.4);
-    float patches = smoothstep(0.36, 0.68, tbFbm2(p * 0.55 + 21.0));
-    float density = smoothstep(0.42, 0.84, wisps * 0.80 + hair * 0.24) * patches * uClouds;
-    density *= smoothstep(0.012, 0.20, d.y);
-    float lit = clamp((0.46 + 0.54 * back * back) * (1.2 - density * 0.45) + (hair - 0.5) * 0.35, 0.0, 1.0) * reached;
-    col = mix(col, mix(uCloudShade, uCloudLit, lit) * (1.0 + silver * 0.7), clamp(density * 0.9, 0.0, 0.82));
-
-    // Phase 6.5: 5-step volumetric cumulus optical-depth march with Beer-Lambert transmittance & powder-sugar multi-scatter.
-    vec2 q = wind * (d.xz / (d.y + 0.07)) * 0.62 + vec2(uTime * 0.0030, uTime * 0.0011);
-    float field = smoothstep(0.44, 0.66, tbFbm2(q * 0.34 + 57.0));
-    if (field > 0.0) {
-      float baseNoise = tbFbm2(q * 1.55 + warp * 0.35);
-      float heap = smoothstep(0.48, 0.72, baseNoise) * field * min(uClouds * 1.15, 1.0);
-      heap *= smoothstep(0.02, 0.10, d.y) * (1.0 - smoothstep(0.34, 0.62, d.y));
-      float tau = 0.0;
-      for (int cs = 1; cs <= 5; cs++) {
-        float stepT = float(cs) * 0.048;
-        float sN = tbFbm2((q + sunward * stepT) * 1.55 + warp * 0.35);
-        tau += max(0.0, sN - 0.45) * 0.68;
+    float start = tbCloudDistance(d, 1.0);
+    float stride = (tbCloudDistance(d, ${CLOUD_LAYER.top}) - start) / ${CLOUD_LAYER.steps.toFixed(1)};
+    // Stratify grazing rays in direction space. A fixed midpoint produces horizontal slices through distant puffs.
+    float jitter = fract(52.9829189 * fract(dot(floor(d * 940.0), vec3(0.06711056, 0.00583715, 0.043))));
+    float offset = mix(jitter, 0.5, smoothstep(0.16, 0.72, d.y));
+    float bias = 0.11 * (1.0 - uClouds) + 0.045 * smoothstep(0.7, 1.0, d.y) + 0.014;
+    float mu = clamp(dot(d, uSunDirection), -1.0, 1.0);
+    float phase = hg(mu, 0.78) * 0.65 + hg(mu, -0.22) * 0.35;
+    vec3 light = vec3(0.0);
+    float trans = 1.0;
+    for (int i = 0; i < ${CLOUD_LAYER.steps}; ++i) {
+      if (trans < 0.01) break;
+      vec3 at = d * (start + (float(i) + offset) * stride);
+      float h = tbCloudHeight(at);
+      float rho = tbCloudDensity(at, h, wind, bias, true);
+      if (rho > 0.001) {
+        // Phase 6.5: 5-step volumetric cumulus sun march, now at each occupied view sample.
+        float tau = 0.0;
+        for (int j = 0; j < ${CLOUD_LAYER.sunSteps}; ++j) {
+          vec3 sunAt = at + uSunDirection * ((float(j) + 0.5) * 0.085);
+          tau += tbCloudDensity(sunAt, tbCloudHeight(sunAt), wind, bias, false) * 1.36;
+        }
+        float powder = 1.0 - exp(-tau * 2.0);
+        float scatter = exp(-tau) * (0.81 + 0.55 * powder + 1.1 * phase);
+        vec3 body = uCloudShade * (0.68 + 0.48 * h)
+          + uCloudLit * ((scatter + 0.15 * h * powder) * reached);
+        float opacity = 1.0 - exp(-rho * stride * 18.0 * uClouds);
+        light += body * (trans * opacity);
+        trans *= 1.0 - opacity;
       }
-      float trans = exp(-tau * 1.45);
-      float powder = 1.0 - exp(-tau * 2.2);
-      float phase = hg(cosGlow, 0.78) * 0.65 + hg(cosGlow, -0.22) * 0.35;
-      float scatter = clamp(trans * (0.48 + 0.52 * powder) + back * 0.28 + phase * 0.22, 0.0, 1.35) * reached;
-      vec3 body = mix(uCloudShade * 1.04, uCloudLit, clamp(scatter, 0.0, 1.0)) * (1.0 + silver * (1.0 - heap) * 1.15 + max(0.0, scatter - 1.0) * 0.35);
-      col = mix(col, body, clamp(heap * 0.88, 0.0, 0.88));
     }
-    col = mix(col, horizon, (1.0 - smoothstep(0.012, 0.16, d.y)) * 0.45);
+    col = mix(col, col * trans + light, smoothstep(0.018, 0.245, d.y));
   }
   col = mix(horizon, col, smoothstep(-0.01, 0.05, d.y));
   gl_FragColor = vec4(col * uSkyEncode, 1.0);
@@ -886,6 +937,8 @@ function createSkyBaker(type: THREE.TextureDataType, width: number, height: numb
   const bakeUniforms: Record<string, THREE.IUniform> = {
     uTime: { value: 0 },
     uSkyEncode: { value: encode },
+    uNoise2D: { value: getSharedNoise2D() },
+    uSunDirection: { value: new THREE.Vector3(1, 0, 0) },
     uGlowDirection: { value: new THREE.Vector3(1, 0, 0) },
     uZenith: { value: new THREE.Color() },
     uMiddle: { value: new THREE.Color() },
@@ -917,6 +970,7 @@ function createSkyBaker(type: THREE.TextureDataType, width: number, height: numb
     },
     bake(renderer: THREE.WebGLRenderer, u: SkyUniforms) {
       bakeUniforms.uTime!.value = u.uTime.value;
+      (bakeUniforms.uSunDirection!.value as THREE.Vector3).copy(u.uSunDirection.value);
       (bakeUniforms.uGlowDirection!.value as THREE.Vector3).copy(u.uGlowDirection.value);
       (bakeUniforms.uZenith!.value as THREE.Color).copy(u.uZenith.value);
       (bakeUniforms.uMiddle!.value as THREE.Color).copy(u.uMiddle.value);
@@ -1483,7 +1537,7 @@ const MIST_DEPTH = 24;
  * with mist that lies in the valleys. The mist thins with height, so the mount
  * stands clear of it. Only the hills use this: the courts stay sharp.
  */
-function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: SkyUniforms): void {
+function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: SkyUniforms, ground = false): void {
   shader.uniforms.uGlow = sky.uGlow;
   shader.uniforms.uGlowDirection = sky.uGlowDirection;
   shader.uniforms.uHorizonSun = sky.uHorizonSun;
@@ -1501,6 +1555,14 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
       float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist * mix(0.68, 1.0, tbAlt));
       vec3 tbMie = uGlow * pow(max(dot(tbDir, uGlowDirection), 0.0), 6.0) * 0.18;
       vec3 tbAir = tbHorizon(tbDir) + tbMie;
+      ${ground ? `
+      // Cool suspended dust gathers below the ridges, then gives way to the common horizon colour.
+      float tbValley = 1.0 - smoothstep(-95.0, 65.0, vTbWorld.y);
+      float tbDepthBlue = (1.0 - uAerialBlend) * smoothstep(240.0, 1050.0, tbDist)
+        * (1.0 - smoothstep(1250.0, 3350.0, tbDist)) * (0.10 + 0.22 * tbValley);
+      vec3 tbBlueAir = mix(uHorizonAnti, uMiddle, 0.62);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbBlueAir, tbDepthBlue);
+      ` : ''}
       if (uMist.w > 0.0005) {
         // Exact amount of an exponential layer between the eye and the ground.
         float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
@@ -1547,6 +1609,8 @@ function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): T
   material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNoise2D = { value: getSharedNoise2D() };
+    shader.uniforms.uTbCloudCover = SHARED_WEATHER.uCloudCover;
+    shader.uniforms.uTbCloudTime = SHARED_WEATHER.uTime;
     shader.uniforms.uAerialNear = aerial.uAerialNear;
     shader.uniforms.uAerialWide = aerial.uAerialWide;
     shader.uniforms.uAerialBlend = aerial.uAerialBlend;
@@ -1566,6 +1630,7 @@ function createGroundMaterial(sky: SkyUniforms, aerial: GroundAerialUniforms): T
         vTbWorld = tbWorld4.xyz;\nvTbNormal = normal;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vTbWorld;\nvarying vec3 vTbNormal;
+uniform vec3 uMiddle;
 uniform sampler2D uAerialNear;
 uniform sampler2D uAerialWide;
 uniform float uAerialBlend;
@@ -1575,7 +1640,10 @@ uniform sampler2D uJudeanRock;
 uniform float uDetailReady;
 uniform float uTbGroundDetail;
 uniform sampler2D uTerrainErosion;
-uniform vec4 uTerrainErosionRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
+uniform vec4 uTerrainErosionRect;
+#define TB_CLOUD_WORLD vTbWorld
+${GLSL_SAMPLE_NOISE_2D}
+${GLSL_CLOUD_SHADOW}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
           for (int i = 0; i < 3; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
@@ -1629,6 +1697,24 @@ uniform vec4 uTerrainErosionRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${G
         tbTerraced *= smoothstep(0.34, 0.50, tbFbm2Fast(tbP * 0.0042 + 12.0)) * (1.0 - smoothstep(0.35, 0.9, tbAA));
         float tbStones = 0.62 + 0.55 * tbTexNoise2(vec2(dot(tbP, vec2(0.8, 0.6)) * 1.7, vTbWorld.y * 3.6));
         float tbWall = tbWallBand * tbTerraced;
+        // Parcel ends drift with the hillside. Contour rows divide them into stepped plots.
+        // Preserve bare cliffs, wadis and the entire mount at both scales, including the Herodian extent.
+        if (uAerialBlend < 1.0) {
+          float tbFarm = (1.0 - uAerialBlend) * smoothstep(300.0, 420.0, length(tbP))
+            * (1.0 - smoothstep(0.05, 0.2, tbSlope)) * (1.0 - tbBare * 0.85)
+            * (1.0 - tbEro.r * tbEroMask) * (1.0 - smoothstep(5.0, 18.0, tbPixel));
+          vec2 tbLand = tbTexRot * tbP;
+          float tbLane = tbLand.x * 0.009 + 0.6 * tbBroad + 0.2 * sin(tbLand.y * 0.019);
+          vec2 tbRows = vec2(tbLane, tbLand.y * 0.014 + tbLevel * 0.24);
+          vec2 tbParcel = tbTexNoise2Pair(floor(tbRows) + 32.0);
+          vec3 tbCrop = mix(vec3(0.21, 0.235, 0.09), vec3(0.66, 0.48, 0.225), tbParcel.x);
+          float tbOlives = smoothstep(0.46, 0.82, tbParcel.y) * smoothstep(0.32, 0.67, tbMid);
+          tbCrop = mix(tbCrop, vec3(0.065, 0.108, 0.048), tbOlives);
+          float tbTrack = 1.0 - smoothstep(0.006, 0.019 + tbPixel * 0.006, abs(fract(tbLane) - 0.5));
+          tbTrack *= (1.0 - smoothstep(1.0, 5.0, tbPixel)) * smoothstep(0.25, 0.50, tbBroad);
+          tbCol = mix(tbCol, tbCrop, tbFarm * (0.40 + 0.23 * tbTerraced));
+          tbCol = mix(tbCol, vec3(0.70, 0.49, 0.25), tbFarm * tbTrack * 0.70);
+        }
         tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.65);
         tbCol *= 1.0 - 0.26 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
         // Dry earth and scrub throw back a fifth to a third of the light, much less than dressed stone does.
@@ -1749,7 +1835,8 @@ uniform vec4 uTerrainErosionRect;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_HORIZON}\n${G
           directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
         #endif`,
       ));
-    useAerialHaze(shader, sky);
+    shader.uniforms.uMiddle = sky.uMiddle;
+    useAerialHaze(shader, sky, true);
   };
   material.customProgramCacheKey = () => 'tb-ground';
   return material;
@@ -3735,7 +3822,7 @@ const OUTPUT_READ = 'gl_FragColor = texture2D( tDiffuse, vUv );';
 /**
  * The last draw of the chain, in one full-size pass where there were four (bloom blend, filmic grade, output,
  * and the read of FXAA from a half-float target): add the glow, grade (micro-contrast pivot around middle grey 0.18,
- * warm shadows, optical vignette), then three's own exposure, tone mapping (AgX by default, ACES with ?tm=aces) and
+ * cool shade, optical vignette), then three's own exposure, tone mapping (AgX by default, ACES with ?tm=aces) and
  * sRGB encoding from OutputPass. It writes 8-bit sRGB, which is all FXAA needs, and FXAA then draws to the canvas.
  * Disabled with the composer on low/ultra_low and in VR.
  */
@@ -3776,13 +3863,13 @@ class FilmicGradePass extends OutputPass {
 				tbCol += texture2D( tBloom, vUv ).rgb;
 				if ( uLowRange > 0.5 ) tbCol = min( tbCol, vec3( 1.0 ) );
 			}
-			// Gentle filmic micro-contrast pivot around middle grey (0.18) with subtle warm shadow depth.
+			// Gentle filmic micro-contrast pivot around middle grey (0.18) with a cool toe in the shade.
 			tbCol = max( tbCol, vec3( 0.0 ) );
 			vec3 tbLifted = pow( max( tbCol / 0.18, vec3( 1e-5 ) ), vec3( uContrast ) ) * 0.18;
 			tbCol = mix( tbCol, tbLifted, 0.45 );
 			float tbLuma = dot( tbCol, vec3( 0.2126, 0.7152, 0.0722 ) );
-			float tbShadowW = 1.0 - smoothstep( 0.02, 0.25, tbLuma );
-			tbCol *= mix( vec3( 1.0 ), vec3( 1.02, 0.99, 0.96 ), tbShadowW * 0.35 );
+			float tbShadowW = 1.0 - smoothstep( 0.02, 0.42, tbLuma );
+			tbCol *= mix( vec3( 1.0 ), vec3( 0.76, 0.98, 1.30 ), tbShadowW * 0.75 );
 			vec2 tbEdge = ( vUv - 0.5 ) * 2.0;
 			tbCol *= 1.0 - uVignette * smoothstep( 0.45, 1.48, dot( tbEdge, tbEdge ) );
 			if ( uLowRange > 0.5 ) tbCol = min( tbCol, vec3( 1.0 ) );
@@ -4671,6 +4758,7 @@ export class TempleEngine {
     this.sun.intensity = p.sunIntensity * (1 - 0.46 * rain);
     if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = p.fogDensity * (1 + rain * 0.65);
     this.skyUniforms.uClouds.value = lerp(p.clouds, 1, rain);
+    SHARED_WEATHER.uCloudCover.value = this.skyUniforms.uClouds.value * (1 - p.moon);
     this.skyUniforms.uCloudLit.value.setRGB(...p.cloudLit).multiplyScalar(1 - rain * 0.34);
     // Reuse the cached sky between coarse transition steps.
     if (rain === this.weatherTarget || Math.abs(rain - this.lastCloudRain) >= 0.2) {
@@ -5626,6 +5714,7 @@ export class TempleEngine {
     if (prevKey !== key) this.interiorProbeDirty = true;
     const u = this.skyUniforms;
     this.setSky(u, p);
+    SHARED_WEATHER.uCloudCover.value = p.clouds * (1 - p.moon);
     const nightFactor = THREE.MathUtils.clamp(p.stars, 0, 1);
     SHARED_NIGHT_WARM.value.set(0.46 * nightFactor, 0.27 * nightFactor, 0.11 * nightFactor);
     SHARED_NIGHT_MOON.value.set(0.16 * nightFactor, 0.20 * nightFactor, 0.28 * nightFactor);
@@ -5708,8 +5797,12 @@ export class TempleEngine {
           setInteriorReflectionEnvMap(null);
           setDevirReflectionEnvMap(null);
           clearRoomProbes();
-          // The surfaces that draw here are the TSL ones. Without this they would still mirror the last bake, and
-          // each new bake would add the red of the gold once more.
+          // Refresh the sky and neutral room together so probes never accumulate red reflections.
+          if (this.skyDirty) {
+            this.tslBridge?.invalidateSky(...skyDimensions(this.qualityPreset));
+            this.lastSkyBakeTime = this.skyUniforms.uTime.value;
+            this.skyDirty = false;
+          }
           this.tslBridge?.syncFrame();
           // One walk for both cubes: nothing moves between them on this path.
           const baked = this.withWorldMatrices(
@@ -6570,6 +6663,7 @@ export class TempleEngine {
     if (!this.webgpu) this.renderer.shadowMap.needsUpdate = shadowsNeeded;
     else if (shadowsNeeded) this.sun.shadow.needsUpdate = true;
     if (this.skyDirty) {
+      this.tslBridge?.invalidateSky(...skyDimensions(this.qualityPreset));
       this.skyBaker?.bake(this.renderer, this.skyUniforms);
       this.lastSkyBakeTime = this.skyUniforms.uTime.value;
       this.skyDirty = false;

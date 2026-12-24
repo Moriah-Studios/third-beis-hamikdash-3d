@@ -23,7 +23,7 @@ import {
   PMREMNode,
 } from 'three/webgpu';
 import {
-  Discard, Fn, If, Loop, cameraNear, cameraFar, linearDepth, viewportDepthTexture,
+  Break, Discard, Fn, If, Loop, rtt, cameraNear, cameraFar, linearDepth, viewportDepthTexture,
   wgsl,
   wgslFn,
   context,
@@ -103,7 +103,7 @@ import {
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
 import {
-  GOLD_REFLECTANCE, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
+  CLOUD_LAYER, GOLD_REFLECTANCE, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
   getSharedCrackleTexture, getSharedNoise2D,
 } from './shaders';
 import { STONE_TONES, STREAK_DEPTH, stoneLatticeOf, stonePlainShareOf } from './textures';
@@ -153,6 +153,8 @@ export interface TslSceneBridge {
   upgradeObject(root: THREE.Object3D): void;
   /** Sync dynamic uniforms and lazily arrived PBR textures before rendering a frame. */
   syncFrame(): void;
+  /** Mark the live panorama for a single refresh before the next draw that sees it. */
+  invalidateSky(width: number, height: number): void;
   /** Create a TSL sky dome material for environment baking (PMREM) or the main dome. */
   createSkyDomeMaterial(sky: SkyUniformRefs, includeDiscAndStars?: boolean): MeshBasicNodeMaterial;
   /** Create a TSL sunlit limestone court material for WebGPU PMREM environment baking. */
@@ -902,7 +904,7 @@ class RoomProbeNode extends PMREMNode {
 
 /** What a light may add to while a surface is set up, next to the direct light that it returns. */
 type LightingState = {
-  material: THREE.Material & { tbLamps?: string };
+  material: THREE.Material & { tbLamps?: string; tbCloudShadow?: Node<'float'> };
   context: { irradiance: Node<'vec3'>; radiance: Node<'vec3'> };
 };
 const upInView = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
@@ -945,7 +947,7 @@ export class HouseSunNode extends DirectionalLightNode {
   static get type() { return 'HouseSunNode'; }
 
   setupDirect(builder: NodeBuilder) {
-    const { context: light } = builder as unknown as LightingState;
+    const { material, context: light } = builder as unknown as LightingState;
     const direct = super.setupDirect(builder);
     if (!direct) return undefined;
     // The colour before the shadow: stone in the shade is lit by the sunny ground in front of it.
@@ -955,6 +957,9 @@ export class HouseSunNode extends DirectionalLightNode {
     const facing = max(dot(normalWorld, from).mul(0.5).add(0.5), 0).mul(float(1).sub(abs(normalWorld.y).mul(0.32)));
     const strength = min(dot(own.baseColorNode ?? own.colorNode, vec3(0.2126, 0.7152, 0.0722)), SUN_BOUNCE.most);
     light.irradiance.addAssign(vec3(...SUN_BOUNCE.color).mul(facing.mul(strength).mul(SUN_BOUNCE.share)));
+    if (material.tbCloudShadow) {
+      return { ...direct, lightColor: (direct.lightColor as Node<'vec3'>).mul(material.tbCloudShadow) };
+    }
     return direct;
   }
 }
@@ -1106,6 +1111,27 @@ export function createTslSceneBridge(options: {
 
   const mainSkyNodes = makeSkyNodes(options.skyUniforms);
 
+  const cloudWind = (time: Node<'float'>) => vec2(...CLOUD_LAYER.wind).mul(time);
+  const rotateNoise = (q: Node<'vec2'>) => vec2(q.x.mul(0.8).sub(q.y.mul(0.6)), q.x.mul(0.6).add(q.y.mul(0.8)));
+  const cloudField = (p: Node<'vec2'>) => {
+    const q = p.mul(1.55).add(vec2(13.4, 27.8));
+    return sampleNoise2(q).mul(0.68).add(sampleNoise2(rotateNoise(q).mul(2.43).add(7.1)).mul(0.32));
+  };
+  // HouseSunNode reads this only on exterior macro and terrain materials. Ambient and point light are unchanged.
+  const cloudShadow = Fn(() => {
+    const sun = mainSkyNodes.uSunDir;
+    const strength = saturate(mainSkyNodes.uClouds.mul(float(1).sub(mainSkyNodes.uDisc.z)))
+      .mul(smoothstep(0.05, 0.22, sun.y));
+    const factor = float(1).toVar();
+    If(strength.greaterThan(0), () => {
+      const p = positionWorld.div(CLOUD_LAYER.metres);
+      const atBase = p.xz.add(sun.xz.mul(float(1).sub(p.y).div(max(0.05, sun.y))));
+      const field = cloudField(atBase.add(cloudWind(mainSkyNodes.uTime)));
+      factor.subAssign(strength.mul(CLOUD_LAYER.shadow).mul(smoothstep(0.38, 0.72, field)));
+    });
+    return factor;
+  })();
+
   const horizonCosine = (dir: Node<'vec3'>, skyNodes: ReturnType<typeof makeSkyNodes>) => {
     // Scale horizontal alignment by cos(pitch) (|dir.xz| / |dir|) to prevent a nadir/zenith singularity cone.
     const dirLen = max(length(dir), float(1e-6));
@@ -1120,6 +1146,7 @@ export function createTslSceneBridge(options: {
   // -------------------------------------------------------------------------
   // 1. Sky Dome (TSL procedural Rayleigh/Mie + clouds + sun/moon + stars)
   // -------------------------------------------------------------------------
+  const skyMaps = new Set<ReturnType<typeof rtt>>();
   const createSkyDomeMaterial = (
     sky: SkyUniformRefs,
     includeDiscAndStars = true,
@@ -1149,8 +1176,25 @@ export function createTslSceneBridge(options: {
       return float(1.0).div(max(elev.add(float(0.15).mul(pow(max(deg.add(3.885), float(0.5)), float(-1.253)))), float(0.027)));
     };
 
-    mat.colorNode = Fn(() => {
-      const d = normalize(positionLocal);
+    const cloudDistance = (d: Node<'vec3'>, h: number) =>
+      float(2 * h).div(d.y.add(sqrt(d.y.mul(d.y).add(dot(d.xz, d.xz).mul(4 * CLOUD_LAYER.curvature * h)))));
+    const cloudHeight = (p: Node<'vec3'>) =>
+      p.y.add(dot(p.xz, p.xz).mul(CLOUD_LAYER.curvature)).sub(1).div(CLOUD_LAYER.top - 1);
+    const cloudDensity = (p: Node<'vec3'>, h: Node<'float'>, wind: Node<'vec2'>, bias: Node<'float'>, detail: boolean) => {
+      const xz = p.xz.add(wind);
+      const q = vec3(xz, p.y).mul(vec3(3.8, 3.8, 3.6)).add(9.7);
+      const n = sampleNoise3Pair(q);
+      const ridge = float(1).sub(abs(n.y.mul(2).sub(1)));
+      let mass = cloudField(xz).mul(0.595).add(n.x.mul(0.285)).add(ridge.mul(0.12)).sub(bias).sub(h.mul(h).mul(0.23));
+      if (detail) {
+        const fine = sampleNoise3Pair(q.mul(2.18).add(4.2));
+        mass = mass.add(fine.x.sub(0.5).mul(0.15)).add(float(0.28).sub(abs(fine.y.mul(2).sub(1))).mul(0.10))
+          .add(sampleNoise3(q.mul(5.24).add(11.3)).sub(0.5).mul(0.08));
+      }
+      return smoothstep(0.51, 0.64, mass).mul(smoothstep(0, 0.085, h)).mul(float(1).sub(smoothstep(0.80, 1, h)));
+    };
+
+    const bakeSky = (d: Node<'vec3'>) => {
       const e = max(d.y, float(0.0));
       const sunY = sn.uGlowDir.y;
       const cosGlow = clamp(dot(d, sn.uGlowDir), float(-1.0), float(1.0));
@@ -1205,65 +1249,70 @@ export function createTslSceneBridge(options: {
       const venusTint = mix(vec3(0.11, 0.055, 0.135), vec3(0.22, 0.10, 0.17), venusLow);
       col = col.add(venusTint.mul(beltWin).mul(antiW).mul(beltBand).mul(mix(float(0.65), float(1.0), dayW)));
 
-      // Procedural dual-deck drifting clouds above the horizon
-      const dySafe = max(d.y, float(0.015));
-      const pRaw = d.xz.div(dySafe.add(0.16));
-      const pWind = vec2(
-        pRaw.x.mul(0.92).add(pRaw.y.mul(0.39)),
-        pRaw.x.mul(-0.39).add(pRaw.y.mul(0.92)),
-      ).add(vec2(sn.uTime.mul(0.0016), sn.uTime.mul(0.0005)));
+      const skyColor = col.toVar();
+      If(sn.uClouds.greaterThan(0).and(d.y.greaterThan(0.012)), () => {
+        const back = cosGlow.mul(0.5).add(0.5);
+        const reached = mix(float(1), pow(back, 5), sn.uStars);
+        const wind = cloudWind(sn.uTime);
+        const p = rotateNoise(d.xz.div(d.y.add(0.16)).add(wind.mul(0.55)));
+        const warp = fbm2Fast(p.mul(0.9).add(3), true);
+        const wisps = fbm2Fast(vec2(p.x.mul(0.85), p.y.mul(3.3)).add(warp.mul(1.9)), true);
+        const hair = fbm2Fast(vec2(p.x.mul(2.1).add(p.y.mul(1.3)), p.y.mul(13)).add(warp.mul(3.4)), true);
+        const patches = smoothstep(0.36, 0.68, fbm2Fast(p.mul(0.55).add(21), true));
+        const cirrus = smoothstep(0.42, 0.84, wisps.mul(0.80).add(hair.mul(0.24))).mul(patches).mul(sn.uClouds);
+        skyColor.assign(mix(skyColor, mix(sn.uCloudShade, sn.uCloudLit, back.mul(back).mul(0.54).add(0.42).mul(reached)),
+          cirrus.mul(smoothstep(0.012, 0.2, d.y)).mul(0.34)));
 
-      const warp = fbm2Fast(pWind.mul(0.9).add(3.0));
-      const wisps = fbm2Fast(vec2(pWind.x.mul(0.85), pWind.y.mul(3.3)).add(warp.mul(1.9)));
-      const hair = fbm2Fast(vec2(pWind.x.mul(2.1).add(pWind.y.mul(1.3)), pWind.y.mul(13.0)).add(warp.mul(3.4)));
-      const patches = smoothstep(float(0.36), float(0.68), fbm2Fast(pWind.mul(0.55).add(21.0)));
-      const cloudMask = smoothstep(float(0.012), float(0.20), d.y);
-      const density = smoothstep(float(0.42), float(0.84), wisps.mul(0.80).add(hair.mul(0.24))).mul(patches).mul(sn.uClouds).mul(cloudMask);
+        const start = cloudDistance(d, 1).toVar();
+        const stride = cloudDistance(d, CLOUD_LAYER.top).sub(start).div(CLOUD_LAYER.steps).toVar();
+        const jitter = fract(fract(dot(floor(d.mul(940)), vec3(0.06711056, 0.00583715, 0.043))).mul(52.9829189));
+        const offset = mix(jitter, float(0.5), smoothstep(0.16, 0.72, d.y)).toVar();
+        const bias = float(1).sub(sn.uClouds).mul(0.11).add(smoothstep(0.7, 1, d.y).mul(0.045)).add(0.014).toVar();
+        const mu = clamp(dot(d, sn.uSunDir), -1, 1);
+        const phase = hg(mu, 0.78).mul(0.65).add(hg(mu, -0.22).mul(0.35)).toVar();
+        const light = vec3(0).toVar();
+        const trans = float(1).toVar();
+        Loop(CLOUD_LAYER.steps, ({ i }) => {
+          If(trans.lessThan(0.01), () => { Break(); });
+          const at = d.mul(start.add(float(i).add(offset).mul(stride))).toVar();
+          const h = cloudHeight(at).toVar();
+          const rho = cloudDensity(at, h, wind, bias, true).toVar();
+          If(rho.greaterThan(0.001), () => {
+            // Phase 6.5: 5-step volumetric cumulus sun march, now at each occupied view sample.
+            const tau = float(0).toVar();
+            Loop(CLOUD_LAYER.sunSteps, ({ i: j }) => {
+              const sunAt = at.add(sn.uSunDir.mul(float(j).add(0.5).mul(0.085))).toVar();
+              tau.addAssign(cloudDensity(sunAt, cloudHeight(sunAt), wind, bias, false).mul(1.36));
+            });
+            const powder = float(1).sub(exp(tau.mul(-2)));
+            const scatter = exp(tau.negate()).mul(powder.mul(0.55).add(0.81).add(phase.mul(1.1)));
+            const body = sn.uCloudShade.mul(h.mul(0.48).add(0.68))
+              .add(sn.uCloudLit.mul(scatter.add(h.mul(0.15).mul(powder)).mul(reached)));
+            const opacity = float(1).sub(exp(rho.mul(stride).mul(-18).mul(sn.uClouds)));
+            light.addAssign(body.mul(trans.mul(opacity)));
+            trans.mulAssign(float(1).sub(opacity));
+          });
+        });
+        skyColor.assign(mix(skyColor, skyColor.mul(trans).add(light), smoothstep(0.018, 0.245, d.y)));
+      });
+      return mix(horizon, skyColor, smoothstep(float(-0.01), float(0.05), d.y));
+    };
 
-      const back = cosGlow.mul(0.5).add(0.5);
-      const silver = pow(max(cosGlow, float(0.0)), float(10.0));
-      const reached = mix(float(1.0), pow(max(back, float(0.0)), float(5.0)), sn.uStars);
-      const lit = clamp(
-        float(0.46).add(back.mul(back).mul(0.54)).mul(float(1.2).sub(density.mul(0.45))).add(hair.sub(0.5).mul(0.35)),
-        float(0.0),
-        float(1.0),
-      ).mul(reached);
-      const cloudCol = mix(sn.uCloudShade, sn.uCloudLit, lit).mul(float(1.0).add(silver.mul(0.7)));
-      col = mix(col, cloudCol, clamp(density.mul(0.9), float(0.0), float(0.82)));
-
-      // Phase 6.5: 5-step volumetric cumulus optical-depth march with Beer-Lambert transmittance & powder-sugar multi-scatter.
-      const sunward = normalize(sn.uGlowDir.xz.add(vec2(1e-4, 0))).div(float(0.35).add(abs(sn.uGlowDir.y).mul(2.0)));
-      const pRawQ = d.xz.div(dySafe.add(0.07));
-      const qWind = vec2(
-        pRawQ.x.mul(0.92).add(pRawQ.y.mul(0.39)),
-        pRawQ.x.mul(-0.39).add(pRawQ.y.mul(0.92)),
-      ).mul(0.62).add(vec2(sn.uTime.mul(0.0030), sn.uTime.mul(0.0011)));
-      const field = smoothstep(float(0.44), float(0.66), fbm2Fast(qWind.mul(0.34).add(57.0)));
-      const baseNoise = fbm2Fast(qWind.mul(1.55).add(warp.mul(0.35)));
-      const heap = smoothstep(float(0.48), float(0.72), baseNoise)
-        .mul(field)
-        .mul(min(sn.uClouds.mul(1.15), float(1.0)))
-        .mul(smoothstep(float(0.02), float(0.10), d.y))
-        .mul(float(1.0).sub(smoothstep(float(0.34), float(0.62), d.y)));
-      let tau: Node<'float'> = float(0.0);
-      for (let cs = 1; cs <= 5; cs++) {
-        const sN = fbm2Fast(qWind.add(sunward.mul(cs * 0.048)).mul(1.55).add(warp.mul(0.35)));
-        tau = tau.add(max(float(0.0), sN.sub(0.45)).mul(0.68));
-      }
-      const trans = exp(tau.mul(-1.45));
-      const powder = float(1.0).sub(exp(tau.mul(-2.2)));
-      const hgF = float(1 - 0.78 * 0.78).div(float(12.5663706).mul(pow(max(float(1 + 0.78 * 0.78).sub(cosGlow.mul(1.56)), float(1e-4)), float(1.5))));
-      const hgB = float(1 - 0.22 * 0.22).div(float(12.5663706).mul(pow(max(float(1 + 0.22 * 0.22).add(cosGlow.mul(0.44)), float(1e-4)), float(1.5))));
-      const phase = hgF.mul(0.65).add(hgB.mul(0.35));
-      const scatter = clamp(trans.mul(float(0.48).add(powder.mul(0.52))).add(back.mul(0.28)).add(phase.mul(0.22)), float(0.0), float(1.35)).mul(reached);
-      const body = mix(sn.uCloudShade.mul(1.04), sn.uCloudLit, clamp(scatter, float(0.0), float(1.0)))
-        .mul(float(1.0).add(silver.mul(float(1.0).sub(heap)).mul(1.15)).add(max(float(0.0), scatter.sub(1.0)).mul(0.35)));
-      col = mix(col, body, clamp(heap.mul(0.88), float(0.0), float(0.88)));
-      col = mix(col, horizon, float(1.0).sub(smoothstep(float(0.012), float(0.16), d.y)).mul(0.45).mul(smoothstep(float(0.0), float(0.01), sn.uClouds)));
-
-      // Soft horizon blend below ~3 deg for seamless tbHorizon fog seam
-      col = mix(horizon, col, smoothstep(float(-0.01), float(0.05), d.y));
-
+    // Only PMREM evaluates the sky directly, during its own bake. Keep the live dome to one filtered
+    // read, with the same resolution and dirty flag as the WebGL2 panorama.
+    const d = normalize(positionLocal);
+    const map = includeDiscAndStars ? rtt(Fn(() => {
+      const phi = uv().x.sub(0.5).mul(2 * Math.PI);
+      const theta = uv().y.sub(0.5).mul(Math.PI);
+      return vec4(bakeSky(vec3(cos(phi).mul(cos(theta)), sin(theta), sin(phi).mul(cos(theta)))), 1);
+    })(), 512, 256, { autoUpdate: false, depthBuffer: false, wrapS: THREE.RepeatWrapping }) : null;
+    if (map) {
+      map.uvNode = vec2(atan(d.z, d.x).div(2 * Math.PI).add(0.5), asin(clamp(d.y, -1, 1)).div(Math.PI).add(0.5));
+      skyMaps.add(map);
+      mat.addEventListener('dispose', () => { skyMaps.delete(map); map.dispose(); });
+    }
+    mat.colorNode = Fn(() => {
+      let col = map ? map.rgb : bakeSky(d);
       if (includeDiscAndStars) {
         // 2-layer 3D hash-cell starfield (matches WebGL2 SKY_FRAGMENT in scene.ts, no polar pinching)
         col = col.add(
@@ -1308,7 +1357,7 @@ export function createTslSceneBridge(options: {
       const n = mix(nRaw, nRaw.negate(), smoothstep(float(0.0), float(0.01), dot(nRaw, p)));
       const blockVar = sampleNoise3(floor(p.mul(0.7)));
       const albedo = vec3(0.74, 0.62, 0.45).mul(float(0.82).add(blockVar.mul(0.36)));
-      const ambient = mix(sn.uMiddle, sn.uHorizonSun.add(sn.uHorizonAnti).mul(0.5), float(0.5)).mul(0.75);
+      const ambient = mix(sn.uMiddle, sn.uHorizonSun.add(sn.uHorizonAnti).mul(0.5), float(0.5)).mul(mix(float(0.78), float(0.28), saturate(sn.uStars)));
       const direct = sn.uSunRad.mul(max(dot(n, sn.uSunDir), float(0.0))).mul(0.3183);
       return albedo.mul(direct.add(ambient));
     })();
@@ -1461,6 +1510,7 @@ export function createTslSceneBridge(options: {
     }
     const invMetres = 1 / Math.max(0.1, metres);
     const indoor = Boolean(src.defines && 'TB_INDOOR_SURFACE' in src.defines);
+    if (!isGold && !indoor) Object.assign(mat, { tbCloudShadow: select(sheltered(positionWorld), float(1), cloudShadow) });
     const receivesRain = !isGold && !indoor && src.name !== 'lebanonCedar';
     const microTex = isGold ? beatenGoldTex : stoneMicroTex;
     const microScale = isGold ? 3.2 : 4.2;
@@ -1470,7 +1520,8 @@ export function createTslSceneBridge(options: {
       const pair = sampleNoise2Pair(mp);
       const m1 = pair.x.mul(0.67).add(sampleNoise2(mp.mul(2.03).add(17.3)).mul(0.33)).sub(0.5);
       const m2 = pair.y.sub(0.5);
-      const stoch = sampleNoise2(positionWorld.xz.mul(0.085).add(vec2(11.4, -7.2))).sub(0.5);
+      const patch = sampleNoise2Pair(positionWorld.xz.mul(0.085).add(vec2(11.4, -7.2))).sub(0.5);
+      const stoch = patch.x;
       const lumMod = float(1.0).add(m1.mul(2.0).add(stoch.mul(0.45)).mul(amount));
       const warmMod = vec3(1.0, 1.0, 1.0).add(vec3(0.5, 0.0, -0.8).mul(m2.add(stoch.mul(0.25)).mul(amount)));
       const col = surfaceColor.mul(vec4(warmMod.mul(lumMod), 1));
@@ -1503,7 +1554,15 @@ export function createTslSceneBridge(options: {
       const dustNoise = clamp(pair.x.mul(1.15).sub(0.15), 0.0, 1.0);
       rgb = mix(rgb, vec3(0.68, 0.58, 0.40), up.mul(dustNoise).mul(0.055 * weathering));
       const baseDark = float(1.0).sub(smoothstep(-16.0, -1.5, positionWorld.y)).mul(float(0.7).add(pair.y.mul(0.3)));
-      rgb = rgb.mul(float(1.0).sub(baseDark.mul(0.14 * weathering)));
+      rgb = rgb.mul(float(1.0).sub(baseDark.mul(0.18 * weathering)));
+      if (!isGold && !indoor) {
+        const bed = patch.y.add(m2.mul(0.65)).mul(amount);
+        rgb = rgb.mul(vec3(1).add(vec3(0.82, 0.32, -1.04).mul(bed)));
+        const deck = select(max(abs(positionWorld.x), abs(positionWorld.z)).lessThan(24.1), float(1.92), float(0));
+        const foot = float(1).sub(smoothstep(0, 0.44, abs(positionWorld.y.sub(deck))));
+        const contact = foot.mul(float(1).sub(smoothstep(0.1, 0.48, abs(normalWorldGeometry.y))));
+        rgb = rgb.mul(float(1).sub(contact.mul(patch.y.mul(0.08).add(0.22)).mul(weathering)));
+      }
       // Phase 6/6.5: wet stone margins + splash runoff + worn steps/thresholds + Mizbeach hearth grounding & Tapuach ash halo.
       const wet = evalWetFactor(positionWorld, up, stoch, weathering);
       const wear = evalWearFactor(positionWorld, up, weathering);
@@ -1614,7 +1673,7 @@ export function createTslSceneBridge(options: {
   // Replace ordinary exponential fog after lighting, keeping the scene's live density.
   const density = uniform(0).onRenderUpdate(({ scene }) =>
     scene?.fog instanceof THREE.FogExp2 ? scene.fog.density : 0);
-  const useAerialHaze = (mat: MeshStandardNodeMaterial) => {
+  const useAerialHaze = (mat: MeshStandardNodeMaterial, aerialBlend?: Node<'float'>) => {
     mat.setupFog = (builder, color) => {
       if (!('fogNode' in builder && builder.fogNode)) return color;
       const rgba = color as Node<'vec4'>;
@@ -1635,7 +1694,14 @@ export function createTslSceneBridge(options: {
       const mist = float(1).sub(exp(uMist.w.negate().mul(max(depth, 0)).mul(bank)));
       const glow = pow(max(horizonCosine(dir, mainSkyNodes), 0), 3);
       const gold = mix(uMist.rgb.mul(glow.mul(0.55).add(0.62)), air, smoothstep(900, 3600, dist));
-      const valley = mix(rgba.rgb, gold, select(uMist.w.greaterThan(0.0005), min(mist, mix(float(0.8), float(0.48), night)), float(0)));
+      let land = rgba.rgb;
+      if (aerialBlend) {
+        const valleyDepth = float(1).sub(smoothstep(-95, 65, positionWorld.y));
+        const blueDepth = float(1).sub(aerialBlend).mul(smoothstep(240, 1050, dist))
+          .mul(float(1).sub(smoothstep(1250, 3350, dist))).mul(valleyDepth.mul(0.22).add(0.10));
+        land = mix(land, mix(mainSkyNodes.uHorizonAnti, mainSkyNodes.uMiddle, 0.62), blueDepth);
+      }
+      const valley = mix(land, gold, select(uMist.w.greaterThan(0.0005), min(mist, mix(float(0.8), float(0.48), night)), float(0)));
       const altFade = exp(max(positionWorld.y.add(30), 0).mul(-0.0045));
       const opticalDepth = density.mul(dist);
       return vec4(mix(air, valley, exp(opticalDepth.mul(opticalDepth).mul(mix(float(0.68), float(1), altFade)).negate())), rgba.a);
@@ -1647,6 +1713,7 @@ export function createTslSceneBridge(options: {
     copyStandardProps(src, mat);
     mat.defines = { ...(mat.defines ?? {}), TB_NO_POINT_LIGHTS: '' };
 
+    Object.assign(mat, { tbCloudShadow: cloudShadow });
     const aerial = options.groundAerialUniforms;
     // Both slots start with the same white placeholder. Keep their GPU bindings independent.
     const nearMap = aerial && uniformTexture(aerial.uAerialNear.value);
@@ -1758,7 +1825,7 @@ export function createTslSceneBridge(options: {
     const relief = normalize(mix(rough, downhill, wall.mul(0.48)));
     const reliefKeep = max(float(1.0).sub(uAerialBlend.mul(0.82)), closeEnv.mul(0.52).mul(float(0.45).add(steep.mul(0.55))));
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(mix(n, relief, reliefKeep), 0)).xyz);
-    useAerialHaze(mat);
+    useAerialHaze(mat, uAerialBlend);
 
     mat.colorNode = Fn(() => {
       const soil = mix(vec3(0.385, 0.299, 0.183), vec3(0.526, 0.434, 0.292), mid);
@@ -1783,6 +1850,24 @@ export function createTslSceneBridge(options: {
       col = mix(col, vec3(0.60, 0.52, 0.40), ero.b.mul(eroMask).mul(0.52));
       col = col.mul(mix(float(1.0), clamp(float(1.0).add(ero.a.sub(128.0 / 255.0).mul(0.28)), float(0.86), float(1.10)), eroMask));
 
+      const plots = col.toVar();
+      If(uAerialBlend.lessThan(1), () => {
+        const farm = float(1).sub(uAerialBlend).mul(smoothstep(300, 420, length(p)))
+          .mul(float(1).sub(smoothstep(0.05, 0.2, slope))).mul(float(1).sub(bare.mul(0.85)))
+          .mul(float(1).sub(ero.r.mul(eroMask))).mul(float(1).sub(smoothstep(5, 18, pixel)));
+        const land = rotateNoise(p);
+        const lane = land.x.mul(0.009).add(broad.mul(0.6)).add(sin(land.y.mul(0.019)).mul(0.2));
+        const rows = vec2(lane, land.y.mul(0.014).add(level.mul(0.24)));
+        const parcel = sampleNoise2Pair(floor(rows).add(32));
+        const crop = mix(vec3(0.21, 0.235, 0.09), vec3(0.66, 0.48, 0.225), parcel.x);
+        const olives = smoothstep(0.46, 0.82, parcel.y).mul(smoothstep(0.32, 0.67, mid));
+        const grove = mix(crop, vec3(0.065, 0.108, 0.048), olives);
+        const track = float(1).sub(smoothstep(0.006, pixel.mul(0.006).add(0.019), abs(fract(lane).sub(0.5))))
+          .mul(float(1).sub(smoothstep(1, 5, pixel))).mul(smoothstep(0.25, 0.50, broad));
+        plots.assign(mix(plots, grove, farm.mul(terraced.mul(0.23).add(0.40))));
+        plots.assign(mix(plots, vec3(0.70, 0.49, 0.25), farm.mul(track).mul(0.70)));
+      });
+      col = plots;
       const stones = float(0.62).add(sampleNoise2(vec2(dot(p, vec2(0.8, 0.6)).mul(1.7), positionWorld.y.mul(3.6))).mul(0.55));
       col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wall.mul(0.65));
       col = col.mul(float(1.0).sub(terraced.mul(smoothstep(float(0.82), float(1.0), stepVal)).mul(0.26)));
@@ -4758,6 +4843,9 @@ export function createTslSceneBridge(options: {
   return {
     upgradeObject,
     syncFrame,
+    invalidateSky(width, height) {
+      for (const map of skyMaps) map.setSize(width, height);
+    },
     createSkyDomeMaterial,
     createEnvironmentStoneMaterial,
     get upgradedCount() {

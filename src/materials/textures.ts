@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
+import { GLSL_CLOUD_SHADOW, GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -306,7 +306,7 @@ export const stonePlainShareOf = (map: THREE.Texture | null | undefined): number
   STONE_LATTICES[map?.userData.tbStoneLattice as StoneLattice]?.plain ?? 0;
 
 /** Tones of cut stone from one quarry, darkest to lightest and rose to honey: how far each stone strays. */
-export const STONE_TONES = { light: 0.17, warm: 0.075, blue: 0.15 } as const;
+export const STONE_TONES = { light: 0.195, warm: 0.09, blue: 0.175 } as const;
 /** How much light the darkest rain streak takes from a wall. */
 export const STREAK_DEPTH = 0.2;
 
@@ -372,6 +372,7 @@ export function addMacroVariation(
     Object.assign(shader.uniforms, {
       uTbWeatherRain: SHARED_WEATHER.uRain, uTbWeatherWet: material.name === 'lebanonCedar' ? { value: 0 } : SHARED_WEATHER.uWetness,
       uTbWeatherTime: SHARED_WEATHER.uTime,
+      uTbCloudTime: SHARED_WEATHER.uTime, uTbCloudCover: SHARED_WEATHER.uCloudCover,
     });
     shader.uniforms.uTbMacro = { value: new THREE.Vector2(amount, 1 / metres) };
     shader.uniforms.uTbMacroOpt = { value: new THREE.Vector2(roughAmount, weathering) };
@@ -410,7 +411,9 @@ export function addMacroVariation(
 
     let frag = shader.fragmentShader
       .replace('#include <common>',
-        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbPomScale;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}\n${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE_LATTICE : ''}`);
+        `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbPomScale;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}
+${isGold ? '' : '#define TB_CLOUD_WORLD vTbMacro\n#define TB_CLOUD_MASONRY\n' + GLSL_CLOUD_SHADOW}
+${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE_LATTICE : ''}`);
 
     // Read a map at the moved place. Next to a joint the move jumps, so the mip level must come from the plain
     // coordinate, or every stone would get a blurred rim.
@@ -483,7 +486,8 @@ export function addMacroVariation(
         vec2 tbPair = tbTexNoise2Pair(tbMp);
         float tbM = (tbPair.x * 0.67 + tbTexNoise2(tbMp * 2.03 + 17.3) * 0.33) - 0.5;
         float tbM2 = tbPair.y - 0.5;
-        float tbStoch = tbTexNoise2(vTbMacro.xz * 0.085 + vec2(11.4, -7.2)) - 0.5;
+        vec2 tbPatch = tbTexNoise2Pair(vTbMacro.xz * 0.085 + vec2(11.4, -7.2)) - 0.5;
+        float tbStoch = tbPatch.x;
         diffuseColor.rgb *= 1.0 + (tbM * 2.0 + tbStoch * 0.45) * uTbMacro.x;
         diffuseColor.rgb *= 1.0 + vec3(0.5, 0.0, -0.8) * (tbM2 + tbStoch * 0.25) * uTbMacro.x;
         ${stones ? `
@@ -518,7 +522,19 @@ export function addMacroVariation(
         float tbDustNoise = clamp(tbPair.x * 1.15 - 0.15, 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.58, 0.40), tbUp * tbDustNoise * 0.055 * uTbMacroOpt.y);
         float tbBaseDark = (1.0 - smoothstep(-16.0, -1.5, vTbMacro.y)) * (0.7 + 0.3 * tbPair.y);
-        diffuseColor.rgb *= 1.0 - tbBaseDark * 0.14 * uTbMacroOpt.y;
+        diffuseColor.rgb *= 1.0 - tbBaseDark * 0.18 * uTbMacroOpt.y;
+        #ifdef TB_CLOUD_MASONRY
+        #ifndef TB_INDOOR_SURFACE
+          // The second channel is independent of the pavement wear. Warm ochre gives way to pale cool beds.
+          float tbBed = (tbPatch.y + tbM2 * 0.65) * uTbMacro.x;
+          diffuseColor.rgb *= 1.0 + vec3(0.82, 0.32, -1.04) * tbBed;
+          // Tight contact on vertical faces at the court decks, softening into dusty ledges.
+          float tbDeck = max(abs(vTbMacro.x), abs(vTbMacro.z)) < 24.1 ? 1.92 : 0.0;
+          float tbFoot = 1.0 - smoothstep(0.0, 0.44, abs(vTbMacro.y - tbDeck));
+          float tbContact = tbFoot * (1.0 - smoothstep(0.1, 0.48, abs(tbWorldN.y)));
+          diffuseColor.rgb *= 1.0 - tbContact * (0.22 + 0.08 * tbPatch.y) * uTbMacroOpt.y;
+        #endif
+        #endif
         // Phase 6: Wet stone margins around the Kiyor & prophetic water stream + damp splash runoff + Ulam/gate wear + Tapuach ash halo & pyre soot.
         float tbWet = 0.0;
         float tbWear = 0.0;
@@ -577,7 +593,7 @@ export function addMacroVariation(
         #ifndef TB_INDOOR_SURFACE
         if (uTbWeatherWet > 0.001) {
           // Keep the covered Sanctuary axis and underground passages dry.
-          bool sheltered = vTbMacro.y < 0.0 || (vTbMacro.x < -25.0 && vTbMacro.x > -66.0 && abs(vTbMacro.z) < 5.0 && vTbMacro.y < 24.0);
+          bool sheltered = tbSheltered(vTbMacro);
           float wetAmt = sheltered ? 0.0 : uTbWeatherWet * smoothstep(0.65, 0.92, tbWorldN.y);
           diffuseColor.rgb *= mix(1.0, 0.64, wetAmt);
           vec2 p = vTbMacro.xz;

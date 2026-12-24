@@ -15038,6 +15038,7 @@ async function main() {
       console.log('  PASS  ' + kind + ' Chel height at east gate = ' + top);
     }
 
+    await checkCinematicSky(vite);
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();
@@ -29672,6 +29673,155 @@ async function checkPass147UeHudBridgeAndBundle(vite) {
   }
 
   console.log('  PASS  Pass #147: UE5 HUD bridge round-trips, H3 schema/XSS, H4 loopback doc, M4 unprefixed no-blur, zero-Three.js & dist-ue-hud bundle verified');
+}
+
+async function checkCinematicSky(vite) {
+  console.log('\nPass #148: cached volumetric sky, outdoor direct sunlight and Ultra pass ownership');
+  const load = (name) => vite.ssrLoadModule('/src/' + name + '.ts');
+  const T = await import('three/webgpu');
+  const { vec4 } = await import('three/tsl');
+  const { SKY_BAKE_FRAGMENT } = await load('engine/scene');
+  const { CLOUD_LAYER, GLSL_CLOUD_FIELD, SHARED_WEATHER } = await load('materials/shaders');
+  const { addMacroVariation } = await load('materials/textures');
+  const { createTslSceneBridge } = await load('materials/tslShaders');
+  const { auditSceneWebGpuReadiness } = await load('engine/gpuBackend');
+  const { createPostProcessing } = await load('engine/webgpuRuntime');
+
+  // Build real WGSL without a device. r188 only needs the bind group cache to emit shader text.
+  const renderer = new T.WebGPURenderer({ canvas: { width: 32, height: 16 } });
+  renderer._bindings = { getSharedBindGroup: (group) => group };
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(), plane = new T.PlaneGeometry();
+  function build(material) {
+    const builder = renderer.backend.createNodeBuilder(new T.Mesh(plane, material), renderer);
+    builder.scene = scene;
+    builder.camera = camera;
+    builder.build();
+    return builder;
+  }
+  const skyUniforms = { uTime: { value: 0 }, uClouds: { value: 0 }, uDisc: { value: new T.Vector3(1, 0.01, 0) } };
+  const bridge = createTslSceneBridge({ skyUniforms });
+  const source = (material) => {
+    const mesh = new T.Mesh(plane, material);
+    scene.add(mesh);
+    return mesh;
+  };
+  const sky = source(new T.ShaderMaterial({ name: 'sky-dome' }));
+  const ground = source(new T.MeshStandardMaterial({ name: 'jerusalem-ground' }));
+  ground.material.customProgramCacheKey = () => 'tb-ground';
+  ground.material.onBeforeCompile = () => {};
+  const macro = (stones, indoor = false) => {
+    const mat = new T.MeshStandardMaterial();
+    if (indoor) mat.defines.TB_INDOOR_SURFACE = '';
+    addMacroVariation(mat, 0.12, 11, { stones });
+    return source(mat);
+  };
+  const court = macro(false), wall = macro(true), indoor = macro(true, true);
+  const originals = scene.children.map((o) => o.material);
+  const quad = new T.NodeMaterial();
+  try {
+    const { ShaderLib } = await import('three');
+    for (const mesh of [court, wall]) {
+      const program = { ...ShaderLib.standard, uniforms: {} };
+      mesh.material.onBeforeCompile(program);
+      assert.equal(program.uniforms.uTbCloudTime, SHARED_WEATHER.uTime, 'use the absolute film time, including seeks');
+      assert.equal(program.uniforms.uTbCloudCover, SHARED_WEATHER.uCloudCover);
+      assert.ok(program.fragmentShader.includes(GLSL_CLOUD_FIELD));
+      assert.match(program.fragmentShader, /!defined\(\s*TB_INDOOR_SURFACE\s*\)[^\n]*\n\s*directLight\.color\s*\*=\s*tbCloudShadow/);
+      assert.match(program.fragmentShader, /if\s*\(strength\s*<=\s*0\.0\)\s*return\s+1\.0/);
+      assert.match(program.fragmentShader, /if\s*\(tbSheltered\(worldPos\)\)\s*return\s+1\.0/);
+    }
+    bridge.upgradeObject(scene);
+    const audit = auditSceneWebGpuReadiness(scene);
+    assert.equal(audit.tslNodeMaterials, 5);
+    assert.equal(audit.tslFallbackMaterials, 0);
+    assert.equal(indoor.material.tbCloudShadow, undefined, 'indoor light must bypass cloud attenuation');
+    for (const mesh of [court, wall, ground]) {
+      const shadow = mesh.material.tbCloudShadow;
+      assert.ok(shadow?.isNode);
+      quad.fragmentNode = vec4(shadow);
+      const compiled = build(quad);
+      const wgsl = compiled.fragmentShader;
+      const sampleUniforms = (time, clouds) => {
+        skyUniforms.uTime.value = time;
+        skyUniforms.uClouds.value = clouds;
+        for (const node of compiled.updateNodes) if (node.isUniformNode && typeof node.value === 'number') node.update({ camera });
+        return compiled.updateNodes.filter((node) => typeof node.value === 'number').map((node) => node.value);
+      };
+      const initial = sampleUniforms(7.75, 0.83);
+      assert.ok(initial.includes(7.75) && initial.includes(0.83), 'the shader must read the live sun cover and absolute time');
+      assert.ok(!sampleUniforms(60, 0).includes(0.83), 'clearing clouds must not retain old cover');
+      assert.deepEqual(sampleUniforms(7.75, 0.83), initial, 'seeking back must restore identical shadow inputs');
+      assert.equal(wgsl.match(/textureSampleLevel\s*\(/g)?.length, 2, 'only two weather taps on the live sun');
+      assert.match(wgsl, /smoothstep\(\s*0\.05,\s*0\.22,/);
+      assert.doesNotMatch(wgsl, /frameId|timestamp|deltaTime/);
+    }
+    assert.equal(CLOUD_LAYER.shadow, 0.24);
+    assert.ok(SKY_BAKE_FRAGMENT.includes(GLSL_CLOUD_FIELD));
+    const dome = build(sky.material);
+    const map = dome.updateBeforeNodes.find((node) => node.isRTTNode);
+    assert.ok(map && !map.autoUpdate && !map.renderTarget.depthBuffer, 'the dome must use a cached, depthless sky');
+    assert.doesNotMatch(dome.fragmentShader, /for\s*\([^;]+;\s*\w+\s*<\s*16\b/);
+    map.textureNeedsUpdate = false;
+    map.updateBefore({}); // No renderer supplied. A clean map must return without drawing.
+    bridge.invalidateSky(1024, 512);
+    assert.deepEqual([map.textureNeedsUpdate, map.renderTarget.width, map.renderTarget.height], [true, 1024, 512]);
+    quad.fragmentNode = map.node;
+    const baked = build(quad).fragmentShader;
+    for (const code of [SKY_BAKE_FRAGMENT, baked]) {
+      const loops = [...code.matchAll(/for\s*\([^;]+;\s*\w+\s*<\s*(\d+)\b/g)].map((m) => +m[1]);
+      assert.deepEqual(loops.slice(-2), [16, 5], 'view and optical depth marches must agree');
+      assert.match(code, /\bbreak\s*;/, 'stop at opacity');
+      assert.match(code, /\bexp\s*\(/);
+    }
+  } finally {
+    bridge.dispose();
+    for (const mat of originals) mat.dispose();
+    quad.dispose();
+    plane.dispose();
+  }
+
+  // Watch the actual targets freed by r188, including the extra RTT created by convertToTexture(safeColor).
+  const { default: SSGINode } = await import('three/addons/tsl/display/SSGINode.js');
+  const freed = new Set(), beauty = [];
+  const disposeTarget = T.RenderTarget.prototype.dispose, disposeGI = SSGINode.prototype.dispose;
+  const renderPipeline = T.RenderPipeline.prototype.render;
+  const post = createPostProcessing(renderer, new T.Scene(), camera, new T.Box3());
+  const mode = (enabled, ultra = enabled) => post.setEffects({
+    bloom: { enabled, strength: 1, radius: 1, threshold: 1 },
+    contactShade: { enabled, samples: 4, resolutionScale: 0.5 }, ssgi: { enabled: ultra },
+  });
+  try {
+    // Compile the actual FXAA input so the half-size contact pass cannot be lost by sampling a raw texture.
+    T.RenderPipeline.prototype.render = function () {
+      const input = new T.NodeMaterial();
+      try {
+        input.fragmentNode = this.outputNode.textureNode.node;
+        const composite = build(input);
+        assert.ok(composite.updateBeforeNodes.some((n) => n.isRTTNode && n.getResolutionScale() === 0.5),
+          'the composite must schedule the half-resolution contact terms');
+        assert.doesNotMatch(composite.fragmentShader, /\bvar\s+\w+-\w+/, 'invalid WGSL resource identifier');
+      } finally {
+        input.dispose();
+      }
+    };
+    mode(true, false);
+    post.render();
+    mode(false);
+    T.RenderTarget.prototype.dispose = function () { freed.add(this); disposeTarget.call(this); };
+    SSGINode.prototype.dispose = function () { beauty.push(this.beautyNode.renderTarget); disposeGI.call(this); };
+    for (let i = 0; i < 4; i++) { mode(true); mode(false); }
+    mode(true);
+    post.dispose();
+    assert.equal(new Set(beauty).size, 5);
+    for (const target of beauty) assert.ok(target && freed.has(target), 'SSGI still owns its nested beauty target');
+  } finally {
+    T.RenderPipeline.prototype.render = renderPipeline;
+    T.RenderTarget.prototype.dispose = disposeTarget;
+    SSGINode.prototype.dispose = disposeGI;
+    post.dispose();
+    await renderer.dispose();
+  }
+  console.log('  PASS  GLSL and emitted WGSL march 16 × 5, 2 shadow taps, 0 TSL fallbacks, 4 Ultra → Low cycles and teardown');
 }
 
 main().catch((err) => {

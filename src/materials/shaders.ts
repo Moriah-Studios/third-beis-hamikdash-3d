@@ -261,10 +261,16 @@ const NEUTRAL_TERRAIN_EROSION: THREE.DataTexture = (() => {
  * space, where it cannot shift a hue or clip a highlight). One source for both back ends: `AGX_LOOK_GLSL` goes into
  * three's own AgX chunk, and `agxLookToneMapping` in `webgpuRuntime.ts` reads the same numbers.
  */
-export const AGX_LOOK = { power: 1.24, saturation: 1.2 } as const;
+export const AGX_LOOK = { power: 1.28, saturation: 1.22, shoulder: 0.018 } as const;
 export const AGX_LOOK_GLSL = /* glsl */ `color = pow( max( color, vec3( 0.0 ) ), vec3( ${AGX_LOOK.power.toFixed(3)} ) );
-	color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, ${AGX_LOOK.saturation.toFixed(3)} ), vec3( 0.0 ) );
+	float tbAgxLuma = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+	color = max( mix( vec3( tbAgxLuma ), color, ${AGX_LOOK.saturation.toFixed(3)} ), vec3( 0.0 ) );
+	// Preserve headroom at the tips of the brightest gold reflections.
+	color *= 1.0 - ${AGX_LOOK.shoulder} * smoothstep( 0.92, 1.0, tbAgxLuma );
 	color = AgXOutsetMatrix * color;`;
+
+/** Compress only brilliant reflections before the ACES fit clamps them, retaining their colour ratios. */
+export const ACES_SHOULDER = { knee: 1.2, range: 6 } as const;
 
 /**
  * Polished gold throws back all of the red light, 77% of the green and 34% of the blue (measured, linear). The
@@ -325,7 +331,7 @@ export const LAMP_LIGHT = {
   direct: 0.6,
 } as const;
 /** Warm light from sunlit limestone on whatever faces away from the sun, as a share of the sun (`most` at the most). */
-export const SUN_BOUNCE = { color: [1, 0.84, 0.62], share: 0.072, most: 5.5 } as const;
+export const SUN_BOUNCE = { color: [1, 0.84, 0.62], share: 0.052, most: 5.5 } as const;
 
 /** Shared Nano Banana PBR detail & VFX textures, populated in-place once `loadPhotorealisticTextures()` decodes them. */
 export const SHARED_DETAIL_MAPS: {
@@ -389,7 +395,7 @@ export function resetSharedDetailMaps(): void {
 }
 
 export const SHARED_WEATHER = {
-  uRain: { value: 0 }, uWetness: { value: 0 },
+  uRain: { value: 0 }, uWetness: { value: 0 }, uCloudCover: { value: 0 },
   uWind: { value: new THREE.Vector2(0.35, 0.12) }, uTime: { value: 0 },
 };
 
@@ -761,6 +767,42 @@ float tbTexFbm3(vec3 p) {
   float a = 0.5, s = 0.0;
   for (int i = 0; i < 3; i++) { s += a * tbTexNoise3(p); p.xy = tbTexRot * p.xy; p = p * 2.02 + 11.7; a *= 0.5; }
   return s / 0.875;
+}
+`;
+
+/** Coordinates in cloud-base heights. Both back ends advect the same noise atlas in world XZ. */
+export const CLOUD_LAYER = {
+  metres: 420, wind: [0.0021, 0.00077], curvature: 0.006, top: 1.52,
+  steps: 16, sunSteps: 5, shadow: 0.24,
+} as const;
+
+/** A two-tap projection of the weather field used in the sky bake. The smaller billows only affect the sky. */
+export const GLSL_CLOUD_FIELD = /* glsl */ `
+vec2 tbCloudWind(float t) { return vec2(${CLOUD_LAYER.wind.join(', ')}) * t; }
+float tbCloudField(vec2 p) {
+  vec2 q = p * 1.55 + vec2(13.4, 27.8);
+  return tbTexNoise2(q) * 0.68 + tbTexNoise2(tbTexRot * q * 2.43 + 7.1) * 0.32;
+}
+`;
+
+export const GLSL_CLOUD_SHADOW = /* glsl */ `
+${GLSL_CLOUD_FIELD}
+uniform float uTbCloudCover, uTbCloudTime;
+#ifdef TB_CLOUD_MASONRY
+bool tbSheltered(vec3 p) {
+  return p.y < 0.0 || (p.x < -25.0 && p.x > -66.0 && abs(p.z) < 5.0 && p.y < 24.0);
+}
+#endif
+float tbCloudShadow(vec3 worldPos, vec3 sunDir, float clouds, float time) {
+  #ifdef TB_CLOUD_MASONRY
+    if (tbSheltered(worldPos)) return 1.0;
+  #endif
+  float strength = clamp(clouds, 0.0, 1.0) * smoothstep(0.05, 0.22, sunDir.y);
+  if (strength <= 0.0) return 1.0;
+  vec3 p = worldPos / ${CLOUD_LAYER.metres.toFixed(1)};
+  vec2 atBase = p.xz + sunDir.xz * ((1.0 - p.y) / max(0.05, sunDir.y));
+  float field = tbCloudField(atBase + tbCloudWind(time));
+  return 1.0 - ${CLOUD_LAYER.shadow} * strength * smoothstep(0.38, 0.72, field);
 }
 `;
 
