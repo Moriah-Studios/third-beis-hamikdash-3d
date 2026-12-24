@@ -1,0 +1,5 @@
+namespace mikdash
+
+pub fn main() -> u8 {
+    blood_verify_blueprint().to_u8()
+}

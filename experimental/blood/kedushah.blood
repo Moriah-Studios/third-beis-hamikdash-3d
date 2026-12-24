@@ -1,0 +1,74 @@
+namespace mikdash
+
+// Keilim 1:6–9. Inclusive paving-plan rectangles in reverse precedence,
+// as in kedushahZones.ts. The Jerusalem outline is only for orientation.
+priv fn crosses(x: f64, z: f64, a: f64, b: f64, c: f64, d: f64) -> bool {
+    (b > z) != (d > z) && x < a + (z - b) * (c - a) / (d - b)
+}
+
+priv fn city(x: f64, z: f64) -> bool {
+    let inside = crosses(x, z, -88.0, 725.0, -210.0, 520.0)
+    inside = inside != crosses(x, z, -210.0, 520.0, -490.0, 440.0)
+    inside = inside != crosses(x, z, -490.0, 440.0, -680.0, 140.0)
+    inside = inside != crosses(x, z, -680.0, 140.0, -620.0, -210.0)
+    inside = inside != crosses(x, z, -620.0, -210.0, -340.0, -430.0)
+    inside = inside != crosses(x, z, -340.0, -430.0, 115.0, -490.0)
+    inside = inside != crosses(x, z, 115.0, -490.0, 134.0, 245.0)
+    inside = inside != crosses(x, z, 134.0, 245.0, 138.0, 305.0)
+    inside = inside != crosses(x, z, 138.0, 305.0, 126.0, 480.0)
+    inside = inside != crosses(x, z, 126.0, 480.0, 82.0, 680.0)
+    inside != crosses(x, z, 82.0, 680.0, -88.0, 725.0)
+}
+
+priv fn within(x: f64, left: f64, right: f64, az: f64, half: f64) -> bool {
+    x >= left && x <= right && az <= half
+}
+
+@export("blood_kedushah_level")
+pub fn blood_kedushah_level(era: u32, x: f64, z: f64, flags: u32) -> u32 {
+    let az = if z < 0.0 { -z } else { z }
+    if era > 5 { return 0 }
+    if era >= 4 {
+        if within(x, -129.0, -119.0, az, 5.0) { return 10 }
+        if within(x, -119.0, -99.0, az, 5.0) || (era == 4 && within(x, -99.0, -97.0, az, 2.7)) { return 9 }
+        if within(x, -139.0, -39.0, az, 25.0) { return 7 }
+        if era == 4 && within(x, (-42.7-38.0)/0.48, (-42.7+38.0)/0.48, az, 26.0/0.48) { return 3 }
+        if era == 5 && within(x, -278.0, 76.0, az, 172.0) && z >= -166.0 { return 3 }
+        return 2
+    }
+    if within(x, -134.0, -114.0, az, 10.0) { return 10 }
+    if era == 0 {
+        if within(x, -114.0, -72.0, az, 10.0) { return 9 }
+        if within(x, -72.0, -50.0, az, 10.0) || within(x, -50.0, -16.0, az, 50.0) { return 8 }
+        if within(x, -150.0, 39.0, az, 50.0) { return 7 }
+        if flags & EAST_RAMP != 0 && within(x, 14.0 + 2.0/6.0 + 0.04, 46.0 + 2.0/6.0 + 0.04, az, 5.8) { return 7 }
+        if within(x, 39.0, 50.0, az, 50.0) { return 6 }
+        let included = flags & NASHIM != 0
+        if included && within(x, 100.0, 186.0, az, 67.5) { return 5 }
+        if flags & SOREG != 0 {
+            if flags & OPEN_YARD == 0 && within(x, -202.0, -170.0, az, 51.5) { return 3 }
+            if within(x, -202.0, if included { 197.0 } else { 121.0 }, az, 121.0) { return 4 }
+        }
+        if flags & KANIM != 0 && within(x, -1500.0, 1500.0, az, 1500.0) { return 3 }
+    } else if era == 3 {
+        if within(x, -114.0, -74.0, az, 10.0) { return 9 }
+        if within(x, -74.0, -58.0, az, 10.0) || within(x, -58.0, -27.0, az, 16.0) { return 8 }
+        if within(x, -162.0, 14.0, az, 67.5) { return 7 }
+        if within(x, 14.0, 25.0, az, 67.5) { return 6 }
+    } else {
+        let ezra = era == 2
+        if within(x, -114.0, -73.0, az, 10.0) { return 9 }
+        if within(x, -73.0, -56.0, az, if ezra { 22.0 } else { 45.0 }) ||
+            within(x, -56.0, -51.0, az, if ezra { 7.0 } else { 10.0 }) ||
+            within(x, -51.0, -29.0, az, if ezra { 30.0 } else { 50.0 }) { return 8 }
+        if within(x, -162.0, 14.0, az, 67.5) { return 7 }
+        if within(x, 25.0, 28.0, az, 5.0) { return 5 }
+        if within(x, 14.0, 25.0, az, 67.5) { return 6 }
+        if within(x, 28.0, 163.0, az, 67.5) { return 5 }
+        if within(x, 25.0, 28.0, az, 67.5) { return 6 }
+        if ezra && within(x, -174.0, 180.0, az, 79.5) { return 4 }
+        if !ezra && within(x, -175.0, 176.0, az, 80.5) { return 4 }
+    }
+    if within(x, -250.0, 250.0, az, 250.0) { return 3 }
+    if city(x * 0.48, z * 0.48) { 2 } else { 0 }
+}

@@ -1,0 +1,84 @@
+namespace mikdash
+
+// A smooth, low-frequency study of the Jerusalem relief, in world metres.
+// The detailed surveyed surface and tunnel floors stay authoritative for walking.
+priv fn hill(x: f64, z: f64, width: f64, depth: f64) -> f64 {
+    let a = x / width
+    let b = z / depth
+    std.f64.exp(-(a * a + b * b))
+}
+
+@export("blood_terrain_height")
+pub fn blood_terrain_height(x: f64, z: f64) -> f64 {
+    let edge = std.num.max(std.f64.abs(x), std.f64.abs(z))
+    if edge <= 120.0 { return 0.0 }
+    let t = std.num.min(1.0, (edge - 120.0) / 85.0)
+    let kidron = hill(x - 265.0 + z * 0.09, z - 260.0, 126.0, 860.0)
+    let hinnom = hill(x + 660.0, z - 400.0, 115.0, 570.0) +
+        hill(x + 260.0, z - 905.0, 510.0, 145.0)
+    let tyropoeon = hill(x + 190.0 - z * 0.13, z - 475.0, 95.0, 565.0)
+    let olives = hill(x - 810.0, z, 340.0, 830.0)
+    let spur = hill(x - 45.0, z - 415.0, 100.0, 325.0)
+    let slope = hill(x, z - 785.0, 490.0, 410.0)
+    t * t * (3.0 - 2.0 * t) * (83.0 * olives + 21.0 * spur - 62.0 * kidron -
+        52.0 * hinnom - 25.0 * tyropoeon - 57.0 * slope - 6.0)
+}
+
+@export("blood_terrain_normal")
+pub fn blood_terrain_normal(x: f64, z: f64, mut n: [f64]) -> u32 {
+    if n.len() < 3 { return 0 }
+    let dx = blood_terrain_height(x - 0.5, z) - blood_terrain_height(x + 0.5, z)
+    let dz = blood_terrain_height(x, z - 0.5) - blood_terrain_height(x, z + 0.5)
+    let length = std.f64.sqrt(dx * dx + dz * dz + 1.0)
+    n[0] = dx / length
+    n[1] = 1.0 / length
+    n[2] = dz / length
+    1
+}
+
+priv fn blocked(x: f64, y: f64, z: f64, r: f64, walls: [f64]) -> bool {
+    for i in 0..(walls.len() / 6) {
+        let k = i * 6
+        if y < walls[k+4] || y >= walls[k+5] { continue }
+        let a = x - std.num.clamp(x, walls[k], walls[k+2])
+        let b = z - std.num.clamp(z, walls[k+1], walls[k+3])
+        if a * a + b * b < r * r { return true }
+    }
+    false
+}
+
+// Keep even the shortest radius wider than one increment. Slide by testing
+// the axes separately after rejecting a diagonal move, even against thin walls.
+@export("blood_walk_step")
+pub fn blood_walk_step(x: f64, y: f64, z: f64, dx: f64, dz: f64, radius: f64,
+    walls: [f64], mut out_pos: [f64]) -> u32 {
+    if out_pos.len() < 3 { return 0 }
+    out_pos[0] = x
+    out_pos[1] = y
+    out_pos[2] = z
+    if radius <= 0.0 { return 0 }
+    let travel = std.f64.sqrt(dx * dx + dz * dz) / std.num.min(radius, 0.30)
+    if !std.f64.is_finite(travel) || travel > 1000000.0 { return 0 }
+    let n = travel.to_u64() + 1
+    let sx = dx / n.to_f64()
+    let sz = dz / n.to_f64()
+    let hits: u32 = 0
+    let a = x
+    let b = z
+    for _ in 0..n {
+        if !blocked(a + sx, y, b + sz, radius, walls) {
+            a += sx
+            b += sz
+        } else {
+            hits += 1
+            if sx != 0.0 && !blocked(a + sx, y, b, radius, walls) {
+                a += sx
+            } else if sz != 0.0 && !blocked(a, y, b + sz, radius, walls) {
+                b += sz
+            } else { break }
+        }
+    }
+    out_pos[0] = a
+    out_pos[2] = b
+    hits
+}

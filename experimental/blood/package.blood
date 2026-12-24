@@ -1,0 +1,6 @@
+Package {
+    name: "mikdash"
+    version: "0.1.0"
+    entry: "mikdash.main"
+    ffi: Ffi { symbols: ["blood_*"] }
+}
