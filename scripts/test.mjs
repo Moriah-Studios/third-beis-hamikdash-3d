@@ -19270,10 +19270,15 @@ async function checkPass126FullFrEsRuTranslationCoverage(vite) {
     // 3. Deep content parity against yi* schema templates & live catalogs
     // `starterShiurim` is optional: only Russian has it, and Yiddish shows the Hebrew of the lessons.
     assertSchema(`${lang}.CONTENT`, lc, yiContent.LOCALE_CONTENT, new Set(['starterShiurim']));
-    // Yiddish also covers the bilingual entries of sources.ts. `untranslatedSourceSummaries` in ratchet.json counts those that fr, ru and es still lack.
-    assertSchema(`${lang}.SOURCES`, ls, Object.fromEntries(
-      Object.entries(yiSources.LOCALE_SOURCES).filter(([id]) => Object.hasOwn(ls, id) || sourcesMod.SOURCE_ENTRIES.some((e) => e.id === id)),
-    ));
+    // Yiddish also covers the bilingual entries of sources.ts; fr, ru and es may also cover full SOURCE_LIBRARY entries ahead of yi.
+    assertSchema(
+      `${lang}.SOURCES`,
+      ls,
+      Object.fromEntries(
+        Object.entries(yiSources.LOCALE_SOURCES).filter(([id]) => Object.hasOwn(ls, id) || sourcesMod.SOURCE_ENTRIES.some((e) => e.id === id)),
+      ),
+      new Set(sourcesMod.SOURCE_LIBRARY.map((e) => e.id).filter((id) => !Object.hasOwn(yiSources.LOCALE_SOURCES, id))),
+    );
     assertSchema(`${lang}.TOURS`, lt, yiTours.LOCALE_TOURS);
     assertSchema(`${lang}.PLAYTHROUGHS`, lp, yiPt.LOCALE_PLAYTHROUGHS, new Set(['pressEToPrefix']));
     assertSchema(`${lang}.AVODAH`, la, yiAv.LOCALE_AVODAH);
