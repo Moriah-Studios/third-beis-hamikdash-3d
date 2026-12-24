@@ -30448,13 +30448,15 @@ async function checkPass150BloodWasm(vite) {
     assert.equal(live.lent.size, 0, 'Off gives the memory of the kernel back');
 
     // The kernel is missing.
-    const lone = blood.createBloodController(host, () => Promise.reject(new Error('404')));
+    assert.equal(control.lastError, null, 'Healthy controller starts with null lastError');
+    const lone = blood.createBloodController(host, () => Promise.reject(new Error('Blood WASM: the kernel answered 404')));
     const { warn } = console;
     console.warn = () => {};
     try {
       dom.window.localStorage.setItem(BLOOD_STORAGE_KEY, 'full');
       await lone.setMode();
       assert.deepEqual([toasts.length, lone.mode, chip().length], [0, 'off', 0], 'A saved choice that cannot start says nothing');
+      assert.match(lone.lastError ?? '', /HTTP fetch failed.*404/, 'lastError diagnoses HTTP fetch failure');
       await lone.setMode('full');
       assert.deepEqual(toasts, [BLOOD_TEXT.en.failed], 'A choice of now that cannot start says so');
       shown.length = 0;
@@ -30463,11 +30465,18 @@ async function checkPass150BloodWasm(vite) {
       await null;
       assert.equal(shown.at(-1), 'off', 'Settings must be drawn again after a failure');
       expectStandard('without the kernel');
+      // Diagnose WASM trap and WebAssembly-disabled failures distinctly.
+      const trapped = blood.createBloodController(host, () => Promise.reject(new WebAssembly.RuntimeError('unreachable')));
+      await trapped.setMode('full');
+      assert.match(trapped.lastError ?? '', /WASM trap/, 'lastError diagnoses WASM runtime traps');
+      const disabled = blood.createBloodController(host, () => Promise.reject(new Error('WebAssembly is disabled by policy')));
+      await disabled.setMode('full');
+      assert.match(disabled.lastError ?? '', /WebAssembly disabled/, 'lastError diagnoses disabled WebAssembly');
       // The builder breaks while the mode runs.
       const broken = blood.createBloodController(host, () => loadBloodRuntime(mockBloodKernel({ spoil: true })));
       await broken.setMode('full');
       expectStandard('a broken builder');
-      assert.deepEqual([broken.mode, stepper, toasts.length], ['off', null, 3]);
+      assert.deepEqual([broken.mode, stepper, toasts.length], ['off', null, 5]);
     } finally {
       console.warn = warn;
     }
@@ -30551,9 +30560,132 @@ async function checkPass150BloodWasm(vite) {
     checkMasonry(real.buildBayisShlishi(library, { ezrasNashimThird, amahMeters: 0.48 }), library);
     checkMasonry(real.buildBayisShlishi(library, { ezrasNashimThird, detailedMasonry: true, amahMeters: 0.48 }), library);
   }
+
+  // 8b. Full MaterialLibrary Sanctuary + Ulam carved split: sanctuaryRelief, sanctuaryFloor, sanctuaryGold, pureGold, ulamWaveWall.
+  const { SHARED_DETAIL_MAPS } = await vite.ssrLoadModule('/src/materials/shaders.ts');
+  const goldPatch = () => {};
+  const goldCacheKey = () => 'tb-macro-gold';
+  const reliefMat = new T.MeshStandardMaterial({ name: 'goldCheruvimRelief' });
+  reliefMat.onBeforeCompile = goldPatch;
+  reliefMat.customProgramCacheKey = goldCacheKey;
+  reliefMat.userData.tileMeters = [2.88, 2.88];
+  const waveMat = new T.MeshStandardMaterial({ name: 'marbleWaveWall' });
+  waveMat.userData.tileMeters = [12.0, 5.76];
+  const fullGold = new T.MeshStandardMaterial({ name: 'pureGold' });
+  fullGold.onBeforeCompile = goldPatch;
+  fullGold.customProgramCacheKey = goldCacheKey;
+  fullGold.userData.tileMeters = [0.6, 0.6];
+  let linkedCount = 0;
+  let unlinkedCount = 0;
+  const fullLibrary = {
+    ...library,
+    pureGold: fullGold,
+    goldCheruvimRelief: reliefMat,
+    marbleWaveWall: waveMat,
+    linkClone: () => {
+      linkedCount++;
+      return () => { unlinkedCount++; };
+    },
+  };
+  const sharedDisposed = new Set();
+  for (const [k, m] of Object.entries(fullLibrary)) {
+    if (m && typeof m.addEventListener === 'function') m.addEventListener('dispose', () => sharedDisposed.add(k));
+  }
+  const amahMeters = 0.48;
+  const fullBuilt = real.buildBayisShlishi(fullLibrary, { ezrasNashimThird: true, soregChel: true, detailedMasonry: true, amahMeters });
+  const byName = new Map(fullBuilt.group.children.map((mesh) => [mesh.name, mesh]));
+  for (const required of ['blood: sanctuaryRelief', 'blood: sanctuaryFloor', 'blood: sanctuaryGold', 'blood: pureGold', 'blood: ulamWaveWall']) {
+    assert.ok(byName.has(required), `Full-library Blood build must emit ${required}`);
+  }
+  const floorMesh = byName.get('blood: sanctuaryFloor');
+  const reliefMesh = byName.get('blood: sanctuaryRelief');
+  const inGoldMesh = byName.get('blood: sanctuaryGold');
+  const extGoldMesh = byName.get('blood: pureGold');
+  const waveMesh = byName.get('blood: ulamWaveWall');
+
+  // Verify Sanctuary interior material finishes, defines, reflection probe & TSL WebGPU compatibility.
+  assert.ok('TB_INDOOR_SURFACE' in floorMesh.material.defines && 'TB_NO_SHEET_WAVE' in floorMesh.material.defines, 'sanctuaryFloor defines');
+  assert.equal(floorMesh.material.normalMap, SHARED_DETAIL_MAPS.beatenGoldNormal.value, 'sanctuaryFloor uses beatenGoldNormal');
+  assert.equal(floorMesh.material.map, null, 'sanctuaryFloor decouples pureGold repeating patina map');
+  assert.equal(floorMesh.material.roughness, 0.32);
+  assert.equal(floorMesh.material.metalness, 0.96);
+  assert.equal(floorMesh.material.envMapIntensity, 1.18);
+  assert.ok(floorMesh.material.envMap !== null, 'sanctuaryFloor must bind warm interior reflection probe');
+  assert.equal(floorMesh.material.onBeforeCompile, T.Material.prototype.onBeforeCompile, 'sanctuaryFloor uses clean TSL generic indoor floor path');
+
+  assert.ok('TB_INDOOR_SURFACE' in reliefMesh.material.defines, 'sanctuaryRelief defines');
+  assert.equal(reliefMesh.material.roughness, 0.4);
+  assert.equal(reliefMesh.material.envMapIntensity, 1.04);
+  assert.equal(reliefMesh.material.onBeforeCompile, goldPatch, 'sanctuaryRelief preserves macro gold shader hook');
+  assert.equal(reliefMesh.material.customProgramCacheKey, goldCacheKey);
+  assert.ok(reliefMesh.material.envMap !== null, 'sanctuaryRelief binds warm interior reflection probe');
+
+  assert.ok('TB_INDOOR_SURFACE' in inGoldMesh.material.defines, 'sanctuaryGold defines');
+  assert.equal(inGoldMesh.material.roughness, 0.46);
+  assert.ok(Math.abs(inGoldMesh.material.normalScale.x - 0.28) < 1e-6);
+  assert.equal(inGoldMesh.material.envMapIntensity, 0.9);
+  assert.equal(inGoldMesh.material.onBeforeCompile, goldPatch);
+  assert.ok(inGoldMesh.material.envMap !== null, 'sanctuaryGold binds warm interior reflection probe');
+
+  assert.equal(extGoldMesh.material, fullGold, 'exterior pureGold uses shared library material');
+  assert.equal(waveMesh.material, waveMat, 'ulamWaveWall uses shared marbleWaveWall material');
+
+  // Verify 12 * amahMeters RELIEF_TILE vertical UV scaling on sanctuaryRelief.
+  const rPos = reliefMesh.geometry.attributes.position;
+  const rUv = reliefMesh.geometry.attributes.uv;
+  const rIdx = reliefMesh.geometry.index;
+  let checkedReliefSpan = 0;
+  for (let i = 0; i < rIdx.count; i += 3) {
+    const a = rIdx.getX(i), b = rIdx.getX(i + 1), c = rIdx.getX(i + 2);
+    for (const [u0, u1] of [[a, b], [b, c], [c, a]]) {
+      const dy = Math.abs(rPos.getY(u1) - rPos.getY(u0));
+      if (dy > 1.0) {
+        const dv = Math.abs(rUv.getY(u1) - rUv.getY(u0));
+        assert.ok(Math.abs(dv / dy - 1 / (12 * amahMeters)) < 1e-4, `sanctuaryRelief UV scale expected 1/${12 * amahMeters}, got ${dv / dy}`);
+        checkedReliefSpan++;
+      }
+    }
+  }
+  assert.ok(checkedReliefSpan > 20, `expected vertical relief UV spans, checked ${checkedReliefSpan}`);
+
+  // Verify CCW outward winding, exact buffer ownership, and total triangle conservation across all split meshes.
+  const triV = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+  const triCross = new T.Vector3();
+  let fullTris = 0;
+  for (const mesh of fullBuilt.group.children) {
+    const { position, normal, uv } = mesh.geometry.attributes;
+    for (const attr of [position, normal, uv, mesh.geometry.index]) {
+      assert.equal(attr.array.buffer.byteLength, attr.array.byteLength, `${mesh.name} must own exact-size backing buffer`);
+    }
+    for (let i = 0; i < mesh.geometry.index.count; i += 3) {
+      const c0 = mesh.geometry.index.getX(i), c1 = mesh.geometry.index.getX(i + 1), c2 = mesh.geometry.index.getX(i + 2);
+      triV[0].fromBufferAttribute(position, c0);
+      triV[1].fromBufferAttribute(position, c1);
+      triV[2].fromBufferAttribute(position, c2);
+      triCross.subVectors(triV[1], triV[0]).cross(triV[2].sub(triV[0]));
+      assert.ok(triCross.dot(triV[2].fromBufferAttribute(normal, c0)) >= 0, `${mesh.name} triangle ${i / 3} winding`);
+      fullTris++;
+    }
+  }
+  assert.equal(fullTris, fullBuilt.stats.triangles, 'Split meshes must conserve every triangle');
+
+  // Verify dispose() disposes every cloned material, every geometry, and unlinks every linkClone (0 leaks, 0 shared disposal).
+  const clonedDisposed = new Set();
+  for (const m of [floorMesh.material, reliefMesh.material, inGoldMesh.material]) {
+    m.addEventListener('dispose', () => clonedDisposed.add(m.name));
+  }
+  let fullGeosFreed = 0;
+  for (const mesh of fullBuilt.group.children) mesh.geometry.addEventListener('dispose', () => { fullGeosFreed++; });
+  fullBuilt.dispose();
+  assert.equal(fullGeosFreed, fullBuilt.stats.meshes, 'dispose() frees every split geometry');
+  assert.equal(clonedDisposed.size, 3, 'dispose() frees all 3 cloned Sanctuary materials');
+  assert.equal(sharedDisposed.size, 0, 'dispose() must never dispose shared library materials');
+  assert.equal(unlinkedCount, linkedCount, 'dispose() must unlink every linkClone subscription');
+  assert.equal(linkedCount, 3);
+
   real.dispose();
-  for (const material of Object.values(library)) material.dispose();
-  console.log(`  PASS  The real kernel: ${places} places with the level of kedushahZones.ts, ${steps} steps, two sets of masonry`);
+  for (const material of [fullGold, reliefMat, waveMat, ...Object.values(library)]) material.dispose();
+  console.log(`  PASS  The real kernel: ${places} places with the level of kedushahZones.ts, ${steps} steps, two sets of masonry + full Sanctuary carved split (${fullTris} tris)`);
 
   // 9. Loading-screen experimental renderer & Blood WASM shortcut (6 languages, 0 Latin in HE/YI, remembered choices, touch & blur guardrails).
   const indexHtml = read('index.html');

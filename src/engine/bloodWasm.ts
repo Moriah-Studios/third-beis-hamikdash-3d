@@ -16,7 +16,10 @@ import type { ShittahOptions } from '../data/shittahDefaults';
 import type { TempleEraId } from '../data/eras';
 import { kedushahZoneAt } from '../data/kedushahZones';
 import { BASE_AMAH_METERS } from '../data/units';
+import { LEVELS } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
+import { SHARED_DETAIL_MAPS } from '../materials/shaders';
+import { registerInteriorEnvMaterial } from '../builders/templeArchitecture';
 
 export type BloodMode = 'off' | 'kernel' | 'full';
 
@@ -110,7 +113,15 @@ export const BLOOD_BUCKETS = [
   { name: 'bronze', material: 'corinthianBronze' },
   { name: 'cedar', material: 'lebanonCedar' },
 ] as const satisfies readonly { readonly name: string; readonly material: keyof MaterialLibrary }[];
-type BloodMaterials = Readonly<Record<(typeof BLOOD_BUCKETS)[number]['material'], THREE.Material>>;
+type BloodMaterials = Readonly<Record<(typeof BLOOD_BUCKETS)[number]['material'], THREE.Material>> & {
+  readonly goldCheruvimRelief?: THREE.Material;
+  readonly marbleWaveWall?: THREE.Material;
+  readonly linkClone?: MaterialLibrary['linkClone'];
+};
+
+const SANCTUARY_LEVEL = LEVELS.sanctuary;
+const RELIEF_TILE_AMOS = 12;
+const FLOOR_MICRO_TILE_METERS = 0.6;
 
 export const BLOOD_GROUP_NAME = 'blood-bayis-shlishi-arch';
 
@@ -130,8 +141,10 @@ export interface BloodBuildStats {
 export interface BloodBuildResult {
   readonly group: THREE.Group;
   readonly stats: BloodBuildStats;
-  /** Take the masonry out of the scene and free its geometries. The materials belong to the library. */
+  /** Take the masonry out of the scene and free its geometries and any cloned Sanctuary materials. */
   dispose(): void;
+  /** Keep cloned interior materials synced when deferred detail maps finish loading. */
+  syncMaterials?(): void;
 }
 
 export interface BloodWalkResult {
@@ -166,6 +179,9 @@ const fail = (reason: string): never => { throw new Error(`Blood WASM: ${reason}
 const kernelUrl = (): string => new URL('wasm/mikdash-blood.wasm', document.baseURI).href;
 
 async function instantiate(source: string | URL | BufferSource): Promise<BloodWasmExports> {
+  if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') {
+    fail('WebAssembly is disabled or unsupported in this browser');
+  }
   let bytes: BufferSource;
   if (typeof source === 'string' || source instanceof URL) {
     const response = await fetch(source);
@@ -175,6 +191,230 @@ async function instantiate(source: string | URL | BufferSource): Promise<BloodWa
   // From bytes, so a server that names another type for the file does no harm. A page of HTML in its place fails here.
   const { instance } = await WebAssembly.instantiate(bytes, {});
   return instance.exports as unknown as BloodWasmExports;
+}
+
+function diagnoseBloodError(error: unknown): string {
+  if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') {
+    return 'WebAssembly is disabled or unsupported in this browser';
+  }
+  const raw = error instanceof Error ? error.message : String(error);
+  if (/WebAssembly.*(?:disabled|disallowed|unsupported|not supported|blocked|undefined)/i.test(raw)) {
+    return `WebAssembly disabled: ${raw}`;
+  }
+  if (/answered \d{3}|Failed to fetch|NetworkError|fetch/i.test(raw)) {
+    return `HTTP fetch failed: ${raw}`;
+  }
+  if ((typeof WebAssembly.RuntimeError === 'function' && error instanceof WebAssembly.RuntimeError)
+    || /unreachable|out of bounds|memory access|trap|divide by zero/i.test(raw)) {
+    return `WASM trap: ${raw}`;
+  }
+  if (typeof WebAssembly.CompileError === 'function' && error instanceof WebAssembly.CompileError) {
+    return `WASM compile failed: ${raw}`;
+  }
+  if (typeof WebAssembly.LinkError === 'function' && error instanceof WebAssembly.LinkError) {
+    return `WASM link failed: ${raw}`;
+  }
+  return raw || 'Unknown Blood WASM error';
+}
+
+interface SubBucketSpec {
+  readonly name: string;
+  readonly material: THREE.Material;
+  readonly uvMode: 'tile' | 'relief' | 'floor' | 'wave';
+  readonly tileMeters: readonly [number, number];
+}
+
+function makeSanctuaryFloorMaterial(
+  source: THREE.MeshStandardMaterial,
+  linkClone: MaterialLibrary['linkClone'] | undefined,
+  cleanups: (() => void)[],
+): THREE.MeshStandardMaterial {
+  const copy = source.clone();
+  copy.name = 'blood: sanctuaryFloor';
+  copy.vertexColors = false;
+  copy.normalMap = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
+  copy.map = null;
+  if (copy.normalScale) copy.normalScale.set(0.05, 0.05);
+  copy.aoMap = null;
+  copy.roughnessMap = null;
+  copy.metalnessMap = null;
+  copy.roughness = 0.32;
+  copy.metalness = 0.96;
+  copy.color.set('#e2b150').multiplyScalar(0.92).multiply(new THREE.Color(1, 0.95, 0.84));
+  copy.envMapIntensity = 1.18;
+  copy.defines = { ...copy.defines, TB_INDOOR_SURFACE: '', TB_NO_SHEET_WAVE: '' };
+  copy.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+  copy.customProgramCacheKey = THREE.Material.prototype.customProgramCacheKey;
+  if (copy.userData && 'tsl' in copy.userData) delete copy.userData.tsl;
+  registerInteriorEnvMaterial(copy, 'heichal');
+  if (typeof linkClone === 'function') {
+    cleanups.push(linkClone('pureGold', copy, {
+      skipMaps: true,
+      preserveColor: true,
+      preserveRoughness: true,
+      preserveMetalness: true,
+      preserveNormalScale: true,
+      onSync: (c) => {
+        if (c.normalMap !== SHARED_DETAIL_MAPS.beatenGoldNormal.value) {
+          c.normalMap = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
+          c.needsUpdate = true;
+        }
+      },
+    }));
+  }
+  copy.needsUpdate = true;
+  return copy;
+}
+
+function makeSanctuaryReliefMaterial(
+  source: THREE.MeshStandardMaterial,
+  linkClone: MaterialLibrary['linkClone'] | undefined,
+  cleanups: (() => void)[],
+): THREE.MeshStandardMaterial {
+  const copy = source.clone();
+  copy.name = 'blood: sanctuaryRelief';
+  copy.vertexColors = false;
+  copy.roughness = 0.4;
+  copy.envMapIntensity = 1.04;
+  copy.defines = { ...copy.defines, TB_INDOOR_SURFACE: '' };
+  copy.onBeforeCompile = source.onBeforeCompile;
+  copy.customProgramCacheKey = source.customProgramCacheKey;
+  registerInteriorEnvMaterial(copy, 'heichal');
+  if (typeof linkClone === 'function') {
+    cleanups.push(linkClone('goldCheruvimRelief', copy, { preserveRoughness: true }));
+  }
+  copy.needsUpdate = true;
+  return copy;
+}
+
+function makeSanctuaryGoldMaterial(
+  source: THREE.MeshStandardMaterial,
+  linkClone: MaterialLibrary['linkClone'] | undefined,
+  cleanups: (() => void)[],
+): THREE.MeshStandardMaterial {
+  const copy = source.clone();
+  copy.name = 'blood: sanctuaryGold';
+  copy.vertexColors = false;
+  copy.roughness = 0.46;
+  if (copy.normalScale) copy.normalScale.set(0.28, 0.28);
+  copy.envMapIntensity = 0.90;
+  copy.defines = { ...copy.defines, TB_INDOOR_SURFACE: '' };
+  copy.onBeforeCompile = source.onBeforeCompile;
+  copy.customProgramCacheKey = source.customProgramCacheKey;
+  registerInteriorEnvMaterial(copy, 'heichal');
+  if (typeof linkClone === 'function') {
+    cleanups.push(linkClone('pureGold', copy, { preserveRoughness: true, preserveNormalScale: true }));
+  }
+  copy.needsUpdate = true;
+  return copy;
+}
+
+function emitSplitMeshes(
+  bucketName: string,
+  vertexCount: number,
+  position: Float32Array,
+  normal: Float32Array,
+  uv: Float32Array,
+  index: Uint32Array,
+  specs: readonly SubBucketSpec[],
+  classify: (cx: number, cy: number, cz: number, nx: number, ny: number, nz: number) => number,
+  amahMeters: number,
+  geometries: THREE.BufferGeometry[],
+  group: THREE.Group,
+): void {
+  const triCount = index.length / 3;
+  const assign = new Uint8Array(triCount);
+  const triCounts = new Uint32Array(specs.length);
+  for (let t = 0; t < triCount; t++) {
+    const i0 = index[t * 3]!;
+    const i1 = index[t * 3 + 1]!;
+    const i2 = index[t * 3 + 2]!;
+    const cx = (position[i0 * 3]! + position[i1 * 3]! + position[i2 * 3]!) / 3;
+    const cy = (position[i0 * 3 + 1]! + position[i1 * 3 + 1]! + position[i2 * 3 + 1]!) / 3;
+    const cz = (position[i0 * 3 + 2]! + position[i1 * 3 + 2]! + position[i2 * 3 + 2]!) / 3;
+    const nx = normal[i0 * 3]!;
+    const ny = normal[i0 * 3 + 1]!;
+    const nz = normal[i0 * 3 + 2]!;
+    const s = classify(cx, cy, cz, nx, ny, nz);
+    assign[t] = s;
+    triCounts[s] = triCounts[s]! + 1;
+  }
+
+  const floorMeters = (SANCTUARY_LEVEL + 0.08) * amahMeters;
+  const ulamFloorMeters = SANCTUARY_LEVEL * amahMeters;
+  const reliefTile = RELIEF_TILE_AMOS * amahMeters;
+
+  for (let s = 0; s < specs.length; s++) {
+    const count = triCounts[s]!;
+    if (!count) continue;
+    const spec = specs[s]!;
+    const remap = new Int32Array(vertexCount).fill(-1);
+    let unique = 0;
+    for (let t = 0; t < triCount; t++) {
+      if (assign[t] !== s) continue;
+      for (let k = 0; k < 3; k++) {
+        const v = index[t * 3 + k]!;
+        if (remap[v] === -1) remap[v] = unique++;
+      }
+    }
+    const subPos = new Float32Array(unique * 3);
+    const subNorm = new Float32Array(unique * 3);
+    const subUv = new Float32Array(unique * 2);
+    const subIdx = new Uint32Array(count * 3);
+    const [tileU, tileV] = spec.tileMeters;
+    const written = new Uint8Array(unique);
+    let outI = 0;
+    for (let t = 0; t < triCount; t++) {
+      if (assign[t] !== s) continue;
+      for (let k = 0; k < 3; k++) {
+        const srcV = index[t * 3 + k]!;
+        const dstV = remap[srcV]!;
+        subIdx[outI++] = dstV;
+        if (written[dstV]) continue;
+        written[dstV] = 1;
+        const px = position[srcV * 3]!;
+        const py = position[srcV * 3 + 1]!;
+        const pz = position[srcV * 3 + 2]!;
+        const nx = normal[srcV * 3]!;
+        const ny = normal[srcV * 3 + 1]!;
+        const nz = normal[srcV * 3 + 2]!;
+        subPos[dstV * 3] = px;
+        subPos[dstV * 3 + 1] = py;
+        subPos[dstV * 3 + 2] = pz;
+        subNorm[dstV * 3] = nx;
+        subNorm[dstV * 3 + 1] = ny;
+        subNorm[dstV * 3 + 2] = nz;
+        if (spec.uvMode === 'relief') {
+          subUv[dstV * 2] = Math.abs(nx) >= Math.abs(nz)
+            ? (-pz * Math.sign(nx || 1)) / reliefTile
+            : (px * Math.sign(nz || 1)) / reliefTile;
+          subUv[dstV * 2 + 1] = (py - floorMeters) / reliefTile;
+        } else if (spec.uvMode === 'floor') {
+          subUv[dstV * 2] = px / FLOOR_MICRO_TILE_METERS;
+          subUv[dstV * 2 + 1] = -pz / FLOOR_MICRO_TILE_METERS;
+        } else if (spec.uvMode === 'wave') {
+          subUv[dstV * 2] = -pz / tileU;
+          subUv[dstV * 2 + 1] = (py - ulamFloorMeters) / tileV;
+        } else {
+          subUv[dstV * 2] = uv[srcV * 2]! / tileU;
+          subUv[dstV * 2 + 1] = uv[srcV * 2 + 1]! / tileV;
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometries.push(geometry);
+    geometry.setAttribute('position', new THREE.BufferAttribute(subPos, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(subNorm, 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(subUv, 2));
+    geometry.setIndex(new THREE.BufferAttribute(subIdx, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    if (!Number.isFinite(geometry.boundingSphere!.radius)) fail(`${bucketName}/${spec.name} has no size`);
+    const mesh = new THREE.Mesh(geometry, spec.material);
+    mesh.name = spec.name;
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
 }
 
 const isExports = (source: BloodSource): source is BloodWasmExports => 'blood_alloc' in (source as object);
@@ -285,12 +525,38 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
       const group = new THREE.Group();
       group.name = BLOOD_GROUP_NAME;
       const geometries: THREE.BufferGeometry[] = [];
+      const ownedMaterials: THREE.Material[] = [];
+      const cleanups: (() => void)[] = [];
+      let sanctuaryFloorMat: THREE.MeshStandardMaterial | undefined;
       const dispose = (): void => {
         group.removeFromParent();
+        for (const cleanup of cleanups) cleanup();
+        cleanups.length = 0;
         for (const geometry of geometries) geometry.dispose();
         geometries.length = 0;
+        for (const owned of ownedMaterials) owned.dispose();
+        ownedMaterials.length = 0;
+        sanctuaryFloorMat = undefined;
+      };
+      const syncMaterials = (): void => {
+        if (sanctuaryFloorMat && sanctuaryFloorMat.normalMap !== SHARED_DETAIL_MAPS.beatenGoldNormal.value) {
+          sanctuaryFloorMat.normalMap = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
+          sanctuaryFloorMat.needsUpdate = true;
+        }
       };
       try {
+        const a = amahMeters;
+        const canSplitGold = library.goldCheruvimRelief instanceof THREE.MeshStandardMaterial
+          && library.pureGold instanceof THREE.MeshStandardMaterial;
+        const canSplitWave = library.marbleWaveWall instanceof THREE.MeshStandardMaterial;
+        const minSanctX = -134.5 * a;
+        const maxSanctX = -65.5 * a;
+        const maxSanctZ = 10.5 * a;
+        const maxClerestoryZ = 14.1 * a;
+        const minSanctY = (SANCTUARY_LEVEL - 0.1) * a;
+        const maxSanctY = (SANCTUARY_LEVEL + 40.5) * a;
+        const floorMaxY = (SANCTUARY_LEVEL + 0.35) * a;
+
         for (const { bucket, firstVertex, vertexCount, position, normal, uv, index } of parts) {
           if (!index.length) continue;
           // The kernel counts vertices over all buckets. A geometry counts its own.
@@ -298,6 +564,72 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
             const local = index[i]! - firstVertex;
             if (local < 0 || local >= vertexCount) fail(`${bucket.name} uses a vertex of another bucket`);
             index[i] = local;
+          }
+          if (bucket.name === 'pureGold' && canSplitGold) {
+            const pureGold = library.pureGold as THREE.MeshStandardMaterial;
+            const reliefSrc = library.goldCheruvimRelief as THREE.MeshStandardMaterial;
+            const floorMat = makeSanctuaryFloorMaterial(pureGold, library.linkClone, cleanups);
+            const reliefMat = makeSanctuaryReliefMaterial(reliefSrc, library.linkClone, cleanups);
+            const inGoldMat = makeSanctuaryGoldMaterial(pureGold, library.linkClone, cleanups);
+            ownedMaterials.push(floorMat, reliefMat, inGoldMat);
+            sanctuaryFloorMat = floorMat;
+            const goldTile = (pureGold.userData.tileMeters as readonly [number, number] | undefined) ?? [1, 1];
+            const specs: readonly SubBucketSpec[] = [
+              { name: 'blood: sanctuaryFloor', material: floorMat, uvMode: 'floor', tileMeters: [FLOOR_MICRO_TILE_METERS, FLOOR_MICRO_TILE_METERS] },
+              { name: 'blood: sanctuaryRelief', material: reliefMat, uvMode: 'relief', tileMeters: [RELIEF_TILE_AMOS * a, RELIEF_TILE_AMOS * a] },
+              { name: 'blood: sanctuaryGold', material: inGoldMat, uvMode: 'tile', tileMeters: goldTile },
+              { name: 'blood: pureGold', material: pureGold, uvMode: 'tile', tileMeters: goldTile },
+            ];
+            emitSplitMeshes(
+              bucket.name, vertexCount, position, normal, uv, index, specs,
+              (cx, cy, cz, nx, ny, nz) => {
+                const absZ = Math.abs(cz);
+                const inClerestory = cy >= (SANCTUARY_LEVEL + 20.8) * a && absZ <= maxClerestoryZ;
+                const inSanctuary = cx >= minSanctX && cx <= maxSanctX
+                  && cy >= minSanctY && cy <= maxSanctY
+                  && (absZ <= maxSanctZ || inClerestory);
+                if (!inSanctuary) return 3;
+                if (ny > 0.85 && cy <= floorMaxY && absZ <= maxSanctZ) return 0;
+                if (Math.abs(ny) < 0.25 && absZ <= maxSanctZ) {
+                  const onNsWall = Math.abs(nz) > 0.85 && absZ >= 9.90 * a && cx >= -134.25 * a && cx <= -71.90 * a;
+                  const onEwWall = Math.abs(nx) > 0.85 && absZ <= 10.25 * a && (
+                    cx <= -133.90 * a
+                    || Math.abs(cx + 114 * a) <= 0.12 * a
+                    || Math.abs(cx + 112 * a) <= 0.12 * a
+                    || Math.abs(cx + 72 * a) <= 0.12 * a
+                    || Math.abs(cx + 66 * a) <= 0.12 * a
+                  );
+                  if (onNsWall || onEwWall) return 1;
+                }
+                return 2;
+              },
+              a, geometries, group,
+            );
+            continue;
+          }
+          if (bucket.name === 'jerusalemMarble' && canSplitWave) {
+            const shish = library.avneiShish;
+            const wave = library.marbleWaveWall as THREE.MeshStandardMaterial;
+            const shishTile = (shish.userData.tileMeters as readonly [number, number] | undefined) ?? [1, 1];
+            const waveTile = (wave.userData.tileMeters as readonly [number, number] | undefined) ?? [12.0, 5.76];
+            const specs: readonly SubBucketSpec[] = [
+              { name: 'blood: jerusalemMarble', material: shish, uvMode: 'tile', tileMeters: shishTile },
+              { name: 'blood: ulamWaveWall', material: wave, uvMode: 'wave', tileMeters: waveTile },
+            ];
+            const waveMinY = (SANCTUARY_LEVEL + 5) * a;
+            const waveMaxY = (SANCTUARY_LEVEL + 50) * a;
+            emitSplitMeshes(
+              bucket.name, vertexCount, position, normal, uv, index, specs,
+              (cx, cy, _cz, nx) => {
+                if (nx > 0.85 && cx >= -51 * a && cx <= -48.5 * a && Math.abs(cx + 50 * a) <= 0.12 * a
+                  && cy >= waveMinY && cy <= waveMaxY) {
+                  return 1;
+                }
+                return 0;
+              },
+              a, geometries, group,
+            );
+            continue;
           }
           // The kernel lays the pattern out in metres. One unit of the materials is one tile.
           const material = library[bucket.material];
@@ -325,7 +657,7 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
         throw error;
       }
       const stats = { vertices, triangles: indices / 3, meshes: geometries.length, buildMs: performance.now() - started, flags };
-      return { group, stats, dispose };
+      return { group, stats, dispose, syncMaterials };
     },
     dispose() {
       freeWalls();
@@ -495,6 +827,8 @@ export interface BloodHost {
 export interface BloodController {
   /** The mode that was asked for. It is `off` again when the kernel fails. */
   readonly mode: BloodMode;
+  /** Diagnostic description of the most recent kernel load or runtime failure, or null when healthy. */
+  readonly lastError: string | null;
   /** Without a mode: what the address or the saved choice says. Settles when the scene shows it, and never rejects. */
   setMode(mode?: BloodMode): Promise<void>;
   /** Bring the scene in step with the era, the readings and the amah. The engine calls it before every frame. */
@@ -513,6 +847,7 @@ export interface BloodController {
 export function createBloodController(host: BloodHost, load: () => Promise<BloodRuntime> = loadBloodRuntime): BloodController {
   let mode: BloodMode = 'off';
   let wanted: BloodMode = 'off';
+  let lastError: string | null = null;
   let ticket = 0;
   let onHold = false;
   let runtime: BloodRuntime | undefined;
@@ -566,6 +901,7 @@ export function createBloodController(host: BloodHost, load: () => Promise<Blood
   /** Back to the standard model, and forget a kernel that failed. */
   const stop = (error: unknown, tell: boolean): void => {
     console.warn('Experimental Blood mode is off:', error);
+    lastError = diagnoseBloodError(error);
     ticket++;
     mode = wanted = 'off';
     runtime = runtimeTask = undefined;
@@ -600,6 +936,7 @@ export function createBloodController(host: BloodHost, load: () => Promise<Blood
         if (hiding) giveBack();
         if (mirrored) host.engine.invalidateInteriorReflection?.();
       }
+      built?.result.syncMaterials?.();
       if (!hiding) hideStandard(plan!);
     } else {
       if (hiding) giveBack();
@@ -714,6 +1051,7 @@ export function createBloodController(host: BloodHost, load: () => Promise<Blood
     const next = asked ?? parseBloodMode(window.location.search, storage);
     const mine = ++ticket;
     wanted = next;
+    lastError = null;
     if (next !== 'off' && !runtime) {
       renderChip();
       try {
@@ -742,6 +1080,7 @@ export function createBloodController(host: BloodHost, load: () => Promise<Blood
   host.engine.addAnimated({ updateForCamera: sync, update: sync } as { update(elapsed: number): void });
   return {
     get mode() { return wanted; },
+    get lastError() { return lastError; },
     setMode,
     sync,
     lend(run) {
