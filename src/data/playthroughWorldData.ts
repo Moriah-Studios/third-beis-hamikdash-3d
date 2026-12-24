@@ -959,6 +959,12 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
   },
 };
 
+/** The last two steps of the Parah Adumah on the summit of Givon. */
+const GIVON_PARAH: readonly StepWorldLayout[] = [
+  lay([20, 0], [46, 0], [[46, 0]], 12, { pos: [34, 8.4, 7], target: [54, 2.8, -1], fov: 58 }),
+  lay([46, 0], [58, 6], [[58, 6]], 12, { pos: [48, 7.8, -7], target: [64, 2.2, 1], fov: 58 }),
+];
+
 export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: TempleEraId): StepWorldLayout {
   // --- 1. OLEH REGEL ON EREV PESACH (5 steps) ---
   if (id === 'oleh_regel_pesach') {
@@ -1253,7 +1259,9 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
   if (id === 'levi_duchan_watch' || id === 'shabbos_watch_lechem' || id === 'parah_adumah_kohen') {
     const group: NewJourneyEraGroup = era === 'mishkan' || era === 'shiloh' || era === 'givon' ? 'tent' : era;
     const steps = NEW_JOURNEY_LAYOUTS[id][group];
-    return steps[stepIdx] ?? steps[0]!;
+    const step = steps[stepIdx] ?? steps[0]!;
+    // At Givon the pyre stands on the summit, 64 amos nearer to the court than in the open plain.
+    return id === 'parah_adumah_kohen' && era === 'givon' && stepIdx >= 2 ? GIVON_PARAH[stepIdx - 2] ?? step : step;
   }
 
   // --- 6. SUKKOS: WATER DRAWING & TORCH DANCE (4 steps) ---

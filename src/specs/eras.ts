@@ -101,7 +101,7 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
   // Both altars are cased in bronze. The Mishkan’s is filled with earth, and Shiloh’s with whole stones, as Rabbi Nasan holds (Zevachim 61b).
   const altarMaterial = 'bronze';
   const primitives: SpecPrimitive[] = [
-    { ...slab('mount', courtSource, courtMaterial, id === 'givon' ? [-217, 67] : [-250, 250], id === 'givon' ? [-37, 37] : [-250, 250], [LEVELS.approach, floor], 'walkable'), collisionOnly: true },
+    { ...slab('mount', courtSource, courtMaterial, id === 'givon' ? [-146, -10] : [-250, 250], id === 'givon' ? [-31, 31] : [-250, 250], [LEVELS.approach, floor], 'walkable'), collisionOnly: true },
     slab('court-floor', courtSource, stone ? 'fieldstone' : 'earth', courtBounds.x, courtBounds.z, [0, floor], 'none'),
     ...enclosure('court', courtSource, courtMaterial, c, stone ? 1.5 : -0.2, stone ? 5.35 : 4.8, eastOpening),
   ];

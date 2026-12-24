@@ -15044,6 +15044,7 @@ async function main() {
 
     await checkPass151ArchitecturalReadings(vite);
     await checkEraTransitionVeil(vite);
+    await checkMeasuredHills(vite);
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();
@@ -27354,6 +27355,9 @@ const DEFERRED_MODULES = [
   // Only with the people of Har HaBayis, and with the first plume of smoke.
   'src/data/harHabayisLife.ts',
   'src/materials/volumePlume.ts',
+  // The measured hills of Givon, Shiloh and Sinai come with those eras.
+  'src/data/earlyErasDem.ts',
+  'src/data/givonGround.ts',
 ];
 
 /** The scripts of the start had 830,263 bytes with gzip in 32 files before the interface left them, and 622,211 in 17 files after. */
@@ -27574,12 +27578,61 @@ async function checkStartTables(vite) {
 }
 
 /** Exercise the real era, including the source ranges retained when its geometry is merged. */
+/** The paths of Givon lead from the court to the pool and through the town, without a wall across them or a drop beside them. */
+function checkGivonTownOnFoot(givon, walk, scale, AMAH) {
+  const { GIVON_HOUSES, GIVON_PATHS, GIVON_POOL: p, givonGround, givonHillside, insideGivonHouse } = givon;
+  const place = (x, z) => [walk.amosX(x * AMAH), z * scale];
+  GIVON_PATHS.forEach((path, n) => {
+    // The first path is walked from its second point, in front of the screen of the gate. The screen moves with the size of the amah.
+    const stops = path.slice(n ? 1 : 2);
+    let [x, z] = path[n ? 0 : 1];
+    if (n === 0) x = Math.max(x, walk.worldX(-27) / AMAH);
+    let at = [place(x, z)[0], givonGround(x, z) * scale, place(x, z)[1]];
+    for (const [ex, ez] of stops) {
+      const steps = Math.ceil(Math.hypot(ex - x, ez - z) / 1.5);
+      for (let i = 1; i <= steps; i++) {
+        const [tx, tz] = place(x + (ex - x) * i / steps, z + (ez - z) * i / steps);
+        const next = walk.step(at, tx - at[0], tz - at[2]);
+        assert.ok(Math.hypot(next[0] - tx, next[2] - tz) < 0.05, `Path ${n} of Givon is blocked at ${tx.toFixed(0)}, ${tz.toFixed(0)}`);
+        assert.ok(Math.abs(next[1] - at[1]) < 1.5 * scale, `Path ${n} of Givon has a drop at ${tx.toFixed(0)}, ${tz.toFixed(0)}`);
+        at = next;
+      }
+      [x, z] = [ex, ez];
+    }
+  });
+  for (const house of GIVON_HOUSES) {
+    // Someone who runs at a house from any side stays outside of it.
+    for (let turn = 0; turn < 8; turn++) {
+      const [ux, uz] = [Math.cos(turn * Math.PI / 4), Math.sin(turn * Math.PI / 4)];
+      const from = [house.x + ux * 14, house.z + uz * 14];
+      if (insideGivonHouse(...from, 1) || Math.hypot(from[0] - p.x, from[1] - p.z) < p.radius + 1) continue;
+      const [sx, sz] = place(...from);
+      const end = walk.step([sx, givonGround(...from) * scale, sz], -ux * 14 * scale, -uz * 14 * scale);
+      const [ex, ez] = [walk.worldX(end[0]) / AMAH, end[2] / scale];
+      assert.ok(!insideGivonHouse(ex, ez), `A walker entered the wall of the house at ${house.x}, ${house.z}`);
+    }
+    const floor = givonHillside(house.x, house.z);
+    for (let i = 0; i < 16; i++) {
+      const [x, z] = [house.x + 7.5 * house.size * Math.cos(i * Math.PI / 8), house.z + 7.5 * house.size * Math.sin(i * Math.PI / 8)];
+      assert.ok(Math.abs(givonHillside(x, z) - floor) < 0.35, `The house at ${house.x}, ${house.z} must stand on level ground`);
+    }
+    assert.ok(Math.hypot(house.x - p.x, house.z - p.z) > p.radius + 14, 'No house may stand at the pool');
+  }
+  // The cellars, the vats and the head of the pool share one level shelf of rock, and no house or terrace stands on it.
+  for (let dx = -43; dx <= 13; dx += 2) for (let dz = -8; dz <= 20; dz += 2) {
+    if (Math.hypot(dx, dz) < p.radius) continue;
+    assert.equal(givonGround(p.x + dx, p.z + dz), p.rim, `The rock terrace is not level at ${dx}, ${dz}`);
+    assert.ok(!insideGivonHouse(p.x + dx, p.z + dz, 1));
+  }
+}
+
 async function checkGivonEraPass(load, { eras, kohanimGroup }) {
   const root = eras.group.children.find(child => child.visible);
   const { TEMPLE_ERA_IDS, ERA_LAYOUT } = await load('/src/data/eraLayout.ts');
   const { TEMPLE_ERAS, TEMPLE_ERA_MAP } = await load('/src/data/eras.ts');
   const { ERA_SPECS } = await load('/src/specs/eras.ts');
-  const { GIVON_POOL: p } = await load('/src/data/givonGround.ts');
+  const givon = await load('/src/data/givonGround.ts');
+  const p = givon.GIVON_POOL;
   const { WalkGround } = await load('/src/cinematic/flythrough.ts');
   const { AMAH } = await load('/src/data/dimensions.ts');
   const { SOURCE_MAP } = await load('/src/data/sources.ts');
@@ -27660,6 +27713,16 @@ async function checkGivonEraPass(load, { eras, kohanimGroup }) {
     assert.ok(tags.has(tag), 'Missing Givon geometry for ' + tag);
   }
   for (const tag of tags) assert.doesNotMatch(tag, /aron_habris|kapores|keruvim|cheruvim|luchos/);
+  // Devarim 16:21: no tree may stand in the court, at any size of the amah, nor lean over its hangings.
+  const { x0, x1, z1 } = ERA_LAYOUT.givon.courtyard;
+  const sizes = [0.48, 0.54, 0.576].map((meters) => {
+    const ground = new WalkGround();
+    ground.setEra('givon');
+    ground.setAmahMeters(meters);
+    return (x, z) => [ground.amosX(x * AMAH), z * AMAH / meters];
+  });
+  const fromCourt = (x, z) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(Math.abs(z) - z1, 0));
+  const crown = 4;
   let trees = 0;
   survey.traverse(flock => {
     if (flock.name !== 'olive trees' || !flock.isLOD) return;
@@ -27667,13 +27730,18 @@ async function checkGivonEraPass(load, { eras, kohanimGroup }) {
     for (let i = 0; i < trunks.count; i++) {
       const matrix = new T.Matrix4();
       trunks.getMatrixAt(i, matrix);
-      const z = Math.abs(matrix.elements[14]);
-      for (const scale of [1, 1.2]) assert.ok(z > 25 * scale, 'Tree inside sacred court');
+      for (const inCourt of sizes) {
+        const away = fromCourt(...inCourt(matrix.elements[12], matrix.elements[14]));
+        assert.ok(away > crown, `Tree ${away.toFixed(1)} amos from the sacred court`);
+      }
       trees++;
     }
   });
   assert.ok(trees > 30);
-  assert.ok(p.z - p.radius > 25 * 1.2, 'The pool must remain outside the court');
+  for (const inCourt of sizes) {
+    const scale = inCourt(0, 1)[1];
+    assert.ok(fromCourt(...inCourt(p.x, p.z)) / scale - p.radius >= 75, 'The pool belongs to the lower town, at least 75 amos from the court');
+  }
   let cuts = 0;
   survey.traverse(mesh => {
     if (!mesh.isMesh || !tagged(mesh).includes(pool)) return;
@@ -27719,6 +27787,7 @@ async function checkGivonEraPass(load, { eras, kohanimGroup }) {
     assert.ok(Math.abs(pos[1] - p.rim * scale) < 1e-5, 'No exit from pool');
     const across = walk.step(pos, -2 * p.radius * scale, 0);
     assert.ok(across[1] >= (p.rim - 1) * scale, 'A fast step may not fall into the shaft');
+    checkGivonTownOnFoot(givon, walk, scale, AMAH);
   }
   const { createTslSceneBridge } = await load('/src/materials/tslShaders.ts');
   const { auditSceneWebGpuReadiness } = await load('/src/engine/gpuBackend.ts');
@@ -27727,7 +27796,7 @@ async function checkGivonEraPass(load, { eras, kohanimGroup }) {
     bridge.upgradeObject(root);
     assert.equal(auditSceneWebGpuReadiness(root).tslFallbackMaterials, 0);
   } finally { bridge.dispose(); }
-  console.log('  PASS  Givon: portable Ohel, empty Devir, bronze altar, 79 pool treads both ways at 3 scales, story, 6 languages and zero TSL fallbacks');
+  console.log('  PASS  Givon: portable Ohel, empty Devir, bronze altar, 79 pool treads both ways, paths and houses of the lower town at 3 scales, story, 6 languages and zero TSL fallbacks');
 }
 
 /**
@@ -31548,6 +31617,134 @@ async function checkEraTransitionVeil(vite) {
     'src/main.ts must lazy-import eraTransitionVeil, check hasBuilt(), yield paint before unbuilt sync builds, and guard with monotonic eraTransitionToken',
   );
   console.log('  PASS  7-Era Transition Screen (hasBuilt, 7-node timeline, 6 langs / 0 Latin HE+YI, H1 error dismissal, H2 non-blocking boot, M3 instant cancel, M4 FOV preservation, M5 atomic locale, M6 inert HUD/focus & L7 reduced motion)');
+}
+
+/** The real ground of the four places: read from tables that ship with the app, and never where the model is built to a survey of its own. */
+async function checkMeasuredHills(vite) {
+  console.log('\nMeasured hills of Yerushalayim, Givon, Shiloh and Sinai');
+  const load = (file) => vite.ssrLoadModule(file);
+  const { PLACES, encode } = await import('./fetch-real-dem.mjs');
+  const { demGrid } = await load('/src/data/demGrid.ts');
+  const tables = { ...(await load('/src/data/jerusalemDem.ts')), ...(await load('/src/data/earlyErasDem.ts')) };
+  const { AMAH } = await load('/src/data/dimensions.ts');
+
+  // 1. A table comes back as it was written, passes through its points, has no jump between them, and ends level at its edge.
+  const sample = Int16Array.from({ length: 81 }, (_, i) => Math.round(4000 * Math.sin(i * 1.7)) + (i % 9) * 300);
+  const small = demGrid(400, 9, encode(sample, 9));
+  assert.deepEqual([...small.decimetres], [...sample]);
+  for (let i = 0; i < 81; i++) assert.ok(Math.abs(small.heightAt((i % 9) * 100 - 400, Math.floor(i / 9) * 100 - 400) - sample[i] / 10) < 1e-9);
+  assert.ok(Math.abs(small.heightAt(99.999, 37) - small.heightAt(100.001, 37)) < 0.1);
+  assert.equal(small.heightAt(9000, 130), small.heightAt(400, 130));
+  assert.throws(() => demGrid(400, 8, encode(sample, 9)).decimetres);
+
+  // 2. All four places: the size the script states, finite heights, real relief, and 0 where the model stands.
+  const reliefs = [];
+  for (const { id, half, size, name, datumAt = [0, 0] } of PLACES) {
+    const table = tables[`${id}_DEM`];
+    assert.deepEqual([table.half, table.size, table.decimetres.length], [half, size, size * size], name);
+    const [low, high] = [Math.min(...table.decimetres) / 10, Math.max(...table.decimetres) / 10];
+    assert.ok(Number.isFinite(low) && Number.isFinite(high) && low < -100 && high > 80, `${name} must have hills and valleys, got ${low} to ${high} m`);
+    assert.ok(Math.abs(table.heightAt(...datumAt)) < 12, `${name}: the model must stand near height 0, got ${table.heightAt(...datumAt)}`);
+    reliefs.push(`${id} ${low}…${high} m`);
+  }
+  assert.deepEqual([PLACES.find(({ id }) => id === 'SINAI').datumAt, tables.SINAI_DATUM_AT].map((at) => [...at]), [[-250, -1000], [-250, -1000]]);
+  assert.ok(fs.statSync(path.join(ROOT, 'src/data/jerusalemDem.ts')).size < 8000, 'The table of Yerushalayim comes with the start and must stay small');
+  for (const file of ['src/data/demGrid.ts', 'src/data/jerusalemDem.ts', 'src/data/earlyErasDem.ts']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, file), 'utf8'), /https?:|fetch\(|XMLHttpRequest/, `${file} may not load anything`);
+  }
+
+  // 3. The mountains stand where they are. Nabi Samwil looks down on el-Jib, and the granite of Sinai on its plain.
+  const { GIVON_DEM, SINAI_DEM, JERUSALEM_DEM } = tables;
+  const highest = (table, x, z, reach) => {
+    let top = -Infinity;
+    for (let dx = -reach; dx <= reach; dx += 25) for (let dz = -reach; dz <= reach; dz += 25) top = Math.max(top, table.heightAt(x + dx, z + dz));
+    return top;
+  };
+  assert.ok(highest(GIVON_DEM, -525, 1800, 150) > highest(GIVON_DEM, 0, 0, 200) + 70, 'Nabi Samwil must stand above the summit of el-Jib');
+  assert.ok(highest(SINAI_DEM, 0, 0, 4400) > highest(SINAI_DEM, -250, -1000, 250) + 600, 'The mountains must stand high above the plain of er-Raha');
+  assert.ok(JERUSALEM_DEM.heightAt(5000, 0) < -250 && JERUSALEM_DEM.heightAt(-4500, 0) > 0, 'East of Yerushalayim the land falls to the desert, and in the west it is high');
+
+  // 4. Yerushalayim: round Har HaBayis the ground of the model, to which walls, gates and tunnels are built, has not moved.
+  const { HERODIAN_WORLD_METERS } = await load('/src/data/herodianMount.ts');
+  const { drawnTerrainHeightAt, measuredTerrainShare, terrainHeightAt } = await load('/src/engine/scene.ts');
+  const surveyed = [
+    ['the Kotel plaza', -110, 20, -10.188], ['the Chuldah Gates', -20, 175, -26.687], ['Wilson’s Arch', -105, -30, -9.881],
+    ['Robinson’s Arch', -105, 120, -16.91], ['the Tadi Gate', 0, -330, -0.635], ['the Gichon', 95, 330, -54.794],
+    ['Chizkiyahu’s tunnel', 10, 560, -69.054], ['the Shiloach pool', -85.1, 841.5, -96.5], ['the lower dam', -60, 890, -95.92],
+    ['the Western Hill castellum', -510, 99, 25.523], ['the aqueduct on the ridge', -535, 134, 28.159], ['Har HaZeisim', 560, 60, 23.199],
+    ['the beacon of Har HaMishchah', 755.5, -199.2, 70.974],
+  ];
+  for (const [name, x, z, height] of surveyed) {
+    assert.equal(measuredTerrainShare(x, z), 0, name);
+    assert.ok(Math.abs(terrainHeightAt(x, z) - height) < 0.002, `The ground at ${name} moved from ${height} to ${terrainHeightAt(x, z)}`);
+  }
+  for (const [name, at] of Object.entries(HERODIAN_WORLD_METERS)) {
+    if (Array.isArray(at) && typeof at[0] === 'number') assert.equal(measuredTerrainShare(at[0], at[1]), 0, name);
+  }
+  for (let x = -660; x <= 660; x += 20) for (let z = -660; z <= 660; z += 20) if (Math.hypot(x, z) <= 660) assert.equal(measuredTerrainShare(x, z), 0);
+  // Farther out it follows the measured hills, and it gets there without a cliff.
+  let off = 0, count = 0;
+  for (let k = 0; k < 72; k++) {
+    const [ux, uz] = [Math.cos(k * Math.PI / 36), Math.sin(k * Math.PI / 36)];
+    for (let r = 660; r < 1400; r += 10) {
+      const [share, next] = [measuredTerrainShare(ux * r, uz * r), measuredTerrainShare(ux * (r + 10), uz * (r + 10))];
+      assert.ok(share >= 0 && share <= 1 && Math.abs(next - share) < 0.05, 'The surveyed ground must pass gently into the measured hills');
+    }
+    for (let r = 1400; r <= 4500; r += 310) {
+      assert.equal(measuredTerrainShare(ux * r, uz * r), 1);
+      const gap = Math.abs(terrainHeightAt(ux * r, uz * r) - JERUSALEM_DEM.heightAt(ux * r, uz * r));
+      assert.ok(gap < 30, `The hill at ${(ux * r).toFixed(0)}, ${(uz * r).toFixed(0)} is ${gap.toFixed(0)} m off`);
+      off += gap;
+      count++;
+    }
+  }
+  assert.ok(off / count < 8, `The outer hills must follow the measured ones, got ${(off / count).toFixed(1)} m on average`);
+
+  // 5. Shiloh keeps its excavated summit, and beyond it the ground is the measured one. The camps in the wilderness stand on an open plain.
+  const { SHILOH_LAND, WILDERNESS_LAND, drawnGround } = await load('/src/builders/templeEras.ts');
+  const tell = [[0, 0, 0.019], [20, 30, 0.019], [-59.52, 0, 0.019], [-110, 0, -0.019], [0, -60, -0.248], [60, 60, -8.489], [80, -60, -12.016], [0, 110, -22.968]];
+  for (const [x, z, height] of tell) {
+    assert.ok(Math.abs(SHILOH_LAND.height(x, z) - height) < 0.01, `Tel Shiloh moved from ${height} to ${SHILOH_LAND.height(x, z)} at ${x}, ${z}`);
+  }
+  let shiloh = 0;
+  for (let k = 0; k < 60; k++) {
+    const [x, z] = [Math.cos(k * 2.4) * (300 + k * 28), Math.sin(k * 2.4) * (300 + k * 28)];
+    shiloh = Math.max(shiloh, Math.abs(SHILOH_LAND.height(x, z) - tables.SHILOH_DEM.heightAt(x, z)));
+  }
+  assert.ok(shiloh < 25, `The hills round Shiloh must follow the measured ones, got ${shiloh.toFixed(1)} m`);
+  for (let k = 0; k < 90; k++) {
+    const r = 1490 * Math.sqrt((k + 0.5) / 90);
+    const y = WILDERNESS_LAND.height(Math.cos(k * 2.4) * r, Math.sin(k * 2.4) * r);
+    assert.ok(y >= 0 && y < 0.1 + Math.max(0, r - 176) * 0.04, `The camps must stand on a level or gently rising plain, got ${y.toFixed(1)} m at ${r.toFixed(0)} m`);
+  }
+  let peak = 0;
+  for (let k = 0; k < 720; k++) peak = Math.max(peak, WILDERNESS_LAND.height(Math.cos(k * 2.4) * (2000 + k), Math.sin(k * 2.4) * (2000 + k)));
+  assert.ok(peak > 350, `Mountains must stand round the plain, got ${peak.toFixed(0)} m`);
+
+  // 6. The fires "from mountain to mountain" burn on the ground that is drawn.
+  const { BEACON_HILLS } = await load('/src/builders/festivalStaging.ts');
+  const { givonGround } = await load('/src/data/givonGround.ts');
+  const [wilderness, hill] = [drawnGround(WILDERNESS_LAND), drawnGround(SHILOH_LAND)];
+  const ground = {
+    mishkan: (x, z) => wilderness(x * AMAH, z * AMAH) / AMAH, shiloh: (x, z) => hill(x * AMAH, z * AMAH) / AMAH,
+    givon: givonGround, land: (x, z) => drawnTerrainHeightAt(x * AMAH, z * AMAH, false) / AMAH,
+  };
+  for (const [place, fires] of Object.entries(BEACON_HILLS)) for (const [x, y, z] of fires) {
+    assert.ok(Math.abs(ground[place](x, z) - y) < 6, `The beacon at ${x}, ${z} (${place}) stands at ${y}, and the ground is ${ground[place](x, z).toFixed(1)}`);
+  }
+  // What the festivals and the journeys show at Givon stands on its level summit, and nothing hangs over the slope.
+  const { FESTIVAL_SITES } = await load('/src/data/events.ts');
+  const { PLAYTHROUGH_META, resolveStepLayout } = await load('/src/data/playthroughWorldData.ts');
+  const { PLAYTHROUGHS } = await load('/src/data/playthroughs.ts');
+  for (const [name, at] of Object.entries(FESTIVAL_SITES.givon)) {
+    if (Array.isArray(at) && at.length === 3 && at[1] === 0.04) assert.ok(Math.abs(givonGround(at[0], at[2]) - 0.04) < 0.1, `Givon: ${name} hangs over the slope`);
+  }
+  for (const [id, { availableEras }] of Object.entries(PLAYTHROUGH_META)) if (availableEras.includes('givon')) PLAYTHROUGHS[id].steps.forEach((_, k) => {
+    const { spawnAmos, stationAmos, autoWalkVia } = resolveStepLayout(id, k, 'givon');
+    for (const [x, z] of [spawnAmos, stationAmos, ...autoWalkVia]) assert.ok(Math.abs(givonGround(x, z) - 0.04) < 0.1, `Givon: step ${k} of ${id} leaves the summit at ${x}, ${z}`);
+  });
+  console.log(`  PASS  ${reliefs.join(', ')}`);
+  console.log(`  PASS  surveyed ground of Yerushalayim unmoved at ${surveyed.length} places, outer hills ${(off / count).toFixed(1)} m from the measured ones on average, Shiloh, the camps and 16 beacons on their ground`);
 }
 
 main().catch((err) => {

@@ -396,7 +396,7 @@ const GIVON: TempleEraSpec = {
       he: { label: 'מדוע קודש הקודשים ריק?', detail: 'דוד העלה את הארון לירושלים. במת הציבור נותרה בגבעון בימי היתר הבמות.', citation: 'דברי הימים ב׳ א׳, ד׳ · משנה זבחים י״ד, ז׳' },
     },
     {
-      id: 'givon-pool', cameraAmos: { pos: [-42, 18, 67], target: [-55, -7, 55], fov: 56 },
+      id: 'givon-pool', cameraAmos: { pos: [-94, 20, 146], target: [-120, -11, 119], fov: 60 },
       en: { label: 'Great Pool · Archaeological Context', detail: 'A spiral stair descends through the limestone at el-Jib. Its position relative to the Mishkan is illustrative.', citation: 'J. Pritchard · 1956–1962' },
       he: { label: 'הבריכה הגדולה · הקשר ארכאולוגי', detail: 'גרם מדרגות לולייני יורד בסלע הגיר באל־ג׳יב. מיקומו ביחס למשכן הוא להמחשה.', citation: 'ג׳ פריצ׳רד · 1956–1962' },
     },

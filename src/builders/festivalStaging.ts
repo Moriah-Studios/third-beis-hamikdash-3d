@@ -23,6 +23,7 @@ import type { TempleEraId } from '../data/eras';
 import { inspectionOnShabbos } from '../data/sequences';
 import { isFestivalStagedInEra } from '../data/sequencesMeta';
 import { FESTIVAL_SITES, getEventForEra, SHENI_WATCH } from '../data/events';
+import { givonGround } from '../data/givonGround';
 import { sheniWatchPost } from '../data/harHabayisLife';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
 import { WalkGround, setHakhelPlatformActive } from '../cinematic/flythrough';
@@ -6510,7 +6511,7 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   }
   const slopes = scatter(43, tent ? 72 : 163, [x - 31, x + 26, z - 33, z + 33], 1.85,
     (_, pz) => Math.abs(pz - z) < (tent ? 10 : 18))
-    .map(([px, pz]): Vec3 => [px, tent ? y : groundAt(px, pz), pz]);
+    .map(([px, pz]): Vec3 => [px, era === 'givon' ? givonGround(px, pz) : tent ? y : groundAt(px, pz), pz]);
   pieces.push(piece(['parah_procession', 'parah_pyre', 'parah_ashes'],
     multitude(kit, 'har_habayis', [...escort, ...slopes], site.pyre, 'men', 28, 'those watching the Parah', undefined, ['parah_procession', 'parah_pyre', 'parah_ashes'])));
 
@@ -7142,13 +7143,16 @@ function drawMoonTablet(m: Model): void {
   });
 }
 
-/** Where the fires burn on the mountains, with the height of each place in amos, and the size of the flame. */
-const BEACON_HILLS: Record<'mishkan' | 'shiloh' | 'givon' | 'land', readonly (readonly [x: number, y: number, z: number, size: number])[]> = {
-  mishkan: [[1149, 320, -410, 27], [2069, 283, -1434, 42], [1683, 341, -1662, 40], [939, 403, -1311, 30]],
-  givon: [[1149, 320, -410, 27], [2069, 283, -1434, 42], [1683, 341, -1662, 40], [939, 403, -1311, 30]],
-  shiloh: [[705, 143, -616, 18], [537, 129, -737, 18], [1243, 193, -445, 25], [1301, 168, -226, 25]],
+/**
+ * Where the fires burn on the mountains, with the height of each place in amos, and the size of the flame. Each stands on a height of
+ * the measured ground that can be seen from the camera of "From mountain to mountain".
+ */
+export const BEACON_HILLS: Record<'mishkan' | 'shiloh' | 'givon' | 'land', readonly (readonly [x: number, y: number, z: number, size: number])[]> = {
+  mishkan: [[4619, 878, -198, 98], [5142, 559, -1346, 108], [2843, 565, -2946, 88], [2269, 660, -3491, 92]],
+  givon: [[1972, 13, 101, 46], [2451, -38, -127, 54], [782, -53, -1906, 48], [2417, -100, -1037, 56]],
+  shiloh: [[1572, 187, 106, 38], [809, 173, -1713, 45], [2921, 153, -1952, 76], [2657, 139, -2875, 84]],
   // Sartava, Grofina, Chavran and Beis Biltin. They stand on hills of the model, not at their true places.
-  land: [[3416, 68, -2523, 58], [5577, 112, -3305, 84], [6647, 143, -1753, 92], [8311, 151, -1217, 112]],
+  land: [[2716, 148, -2001, 43], [3227, 75, -1725, 46], [6451, -222, -2805, 98], [9119, -361, -3176, 134]],
 };
 
 function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
@@ -7332,7 +7336,7 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     })));
     const moving = fires.length;
     // "He sees the whole exile before him like one great fire": a torch on every roof.
-    if (!tent) scatter(77, 84, [8500, 9350, -1650, 900], 46).forEach(([px, pz], i) => {
+    if (!tent) scatter(77, 84, [7500, 8700, -3900, -2300], 46).forEach(([px, pz], i) => {
       const size = 20 + ((i * 0.618) % 1) * 16;
       fires.push({ at: v3(px, groundAt(px, pz) + 12 + size, pz), size, broad: 1.5, glow: 0.3 });
     });

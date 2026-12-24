@@ -28,6 +28,12 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - Whenever an elevation changes in `templeEras.ts`, sync the matching coordinates in `src/data/eras.ts` (`secondTemplePlan`), `src/data/sequences.ts` (`secondTemplePlaces`), `src/data/playthroughs.ts`, and `docs/TORAH_SPEC.md`.
 - **Stepped terrain & cheek walls (`existingPlatform.ts`, `templeEras.ts`):**
   - Flanking cheek walls alongside descending stairs (like the Southern Steps) must step down with each tread (`sy + 1.05`). Using a single full-height rectangular box creates a floating "stairway to nowhere" cliff face.
+- **Measured hills (`jerusalemDem.ts`, `earlyErasDem.ts`, `demGrid.ts`):**
+  - `scripts/fetch-real-dem.mjs` bakes the SRTM heights. Run it with `--check` to compare the files with the source. `earlyErasDem.ts` must stay out of the start of the app: only `givonGround.ts` and `templeEras.ts` import it.
+  - In Jerusalem, `measuredTerrainShare` in `scene.ts` is exactly 0 within 660 m of the Even HaShtiyah and in two boxes beyond it (the lower City of David, and the top of Har HaMishchah). Add a box there before you build on ground farther out.
+  - After any change to the Jerusalem ground, run `scripts/build-terrain-erosion-map.mjs` again, because the mask is baked from the same heights. Then raise the cache version in `public/sw.js`, because textures are cached by version.
+  - Things that stand on far ground at a fixed height must move with it: `BEACON_HILLS` in `festivalStaging.ts`, `FESTIVAL_SITES` in `events.ts`, pins and cameras.
+  - Draw far ground with rings round the middle of the scene. A square grid with stretched outer cells gives long streaks of light and shade.
 - **Aerial Modern City vs. Stylized Ancient Blocks (`jerusalemCity.ts`):**
   - When real Bing aerial Modern Jerusalem imagery is active in `bayis_shlishi`, hide conflicting stylized ancient Ir David / Ophel / Pilgrimage Road / HaMillo placeholder blocks so they never float over or z-fight with the real aerial terrain.
 

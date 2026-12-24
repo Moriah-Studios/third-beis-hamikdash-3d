@@ -194,7 +194,7 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
   ],
   givon: [{
     id: 'givon-pool', sourceId: 'givon_and_nov_mishkan_stations',
-    posM: [-26.4, 0.5, 26.4], camPosM: [-20, 10, 31], fov: 54,
+    posM: [-55.2, -2.2, 56.6], camPosM: [-45.1, 9.6, 70.1], fov: 58,
     title: { en: 'Great Pool · Archaeological Context', he: 'הבריכה הגדולה · הקשר ארכאולוגי' },
     note: { en: 'The exact site of the Mishkan remains unknown.', he: 'מקומו המדויק של המשכן אינו ידוע.' },
   }],

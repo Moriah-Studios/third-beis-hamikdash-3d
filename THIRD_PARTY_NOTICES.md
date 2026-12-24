@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-This repository incorporates shader algorithms and constants adapted from the following MIT-licensed open-source projects:
+This repository incorporates shader algorithms and constants adapted from the following MIT-licensed open-source projects, and one public-domain elevation dataset:
 
 ---
 
@@ -64,3 +64,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+---
+
+## NASA SRTM elevation data (through Mapzen Terrain Tiles)
+
+The ground heights in `src/data/jerusalemDem.ts` and `src/data/earlyErasDem.ts` (Yerushalayim, Givon, Tel Shiloh and the plain of er-Raha in Sinai) are resampled from this dataset by `scripts/fetch-real-dem.mjs`. The app ships the small tables and does not contact any elevation service.
+
+- Elevation data: Shuttle Radar Topography Mission (SRTM), 1 arc-second (about 30 m). NASA and the National Geospatial-Intelligence Agency, distributed by the U.S. Geological Survey. Public domain.
+- Tiles: Mapzen Terrain Tiles in the Terrarium format, from the AWS Open Data registry: <https://registry.opendata.aws/terrain-tiles/>
+- Attribution of the tiles: <https://github.com/tilezen/joerd/blob/master/docs/attribution.md>
+- Changes made: resampled to grids of 49 × 49 or 65 × 65 points, measured from a local zero height, and rounded to 10 cm.

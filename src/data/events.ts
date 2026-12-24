@@ -522,7 +522,8 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
 export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
   mishkan: tentCourt(),
   shiloh: tentCourt(),
-  givon: tentCourt(),
+  // The hill of Givon falls away east of its summit, so the pyre stands nearer to the court.
+  givon: { ...tentCourt(), pyre: [66, 0.04, 0] },
   bayis_rishon: (() => {
     const [ax, , az] = R.altar
     const inner = 0.06
@@ -2876,7 +2877,7 @@ const KIDDUSH_HACHODESH: EventDraft = {
     {
       id: 'kh_beacon_chain', durationSec: 18, lighting: 'twilight', audioCue: 'wind',
       props: ['beacon_man', 'beacon_chain'],
-      look: atBeacon, fixed: true, shot: [[-88, 42, 66], [609, -30, -375], 45],
+      look: atBeacon, fixed: true, shot: [[-150, 84, 112], [609, -60, -375], 45],
       shots: { tent: [[-230, 108, 170], [609, -2, -375], 45] },
       title: ['From mountain to mountain', 'מהר להר'],
       subtitle: ['Har HaMishchah, Sartava, Grofina, Chavran, Beis Biltin', 'הר המשחה, סרטבא, גרופינא, חוורן, בית בלתין'],

@@ -39,7 +39,7 @@ import {
 } from '../data/herodianMount';
 import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
-import { GIVON_POOL, givonGround } from '../data/givonGround';
+import { GIVON_POOL, givonGround, insideGivonHouse } from '../data/givonGround';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
 import { drawerCoversScene } from '../ui/drawerDock';
@@ -2702,7 +2702,9 @@ export class WalkGround {
     }
     if (this.era === 'givon') {
       const p = GIVON_POOL;
-      const r = Math.hypot(this.worldX(x) / AMAH - p.x, z * this.amahMeters / AMAH - p.z);
+      const [hillX, hillZ] = [this.worldX(x) / AMAH, z * this.amahMeters / AMAH];
+      if (insideGivonHouse(hillX, hillZ, 0.5)) return true;
+      const r = Math.hypot(hillX - p.x, hillZ - p.z);
       // The shaft stays open to view. Keep shoulders off the inner drop and out of the cut rock.
       if (r < p.radius - p.width + 0.45 || (r < p.radius && feet * this.amahMeters < (p.rim - 1) * AMAH && r > p.radius - 0.42)) return true;
     }

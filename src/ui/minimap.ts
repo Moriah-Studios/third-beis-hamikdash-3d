@@ -203,11 +203,13 @@ const mountFrame: Frame = { x: 0, z: 0, scale: (size - 32) / HAR_HABAYIS.size }
 const herodianFrame: Frame = { x: -36, z: 10, scale: (size - 28) / 1080 }
 /** The courts of the Mishkan and of Shiloh are only 100 × 50 amos, so their map shows them alone. */
 const courtFrame: Frame = { x: -86, z: 0, scale: (size - 32) / 124 }
+/** At Givon the map also reaches down to the Great Pool and the lower town. */
+const givonFrame: Frame = { x: -86, z: 45, scale: (size - 32) / 176 }
 /** From the western wall of the Azarah to the steps of Nikanor, for the Jerusalem eras: two and a half times as large. */
 const closeFrame: Frame = { x: -61, z: 0, scale: (size - 32) / 210 }
 const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh' || era === 'givon'
 const frameOf = (era: TempleEraId, close: boolean, presentOnly = false): Frame =>
-  presentOnly ? herodianFrame : isTent(era) ? courtFrame : close ? closeFrame : era === 'bayis_sheni' ? herodianFrame : mountFrame
+  presentOnly ? herodianFrame : era === 'givon' ? givonFrame : isTent(era) ? courtFrame : close ? closeFrame : era === 'bayis_sheni' ? herodianFrame : mountFrame
 
 /**
  * A place with a name on the map, in amos. A gate has an opening of `width` amos, which one passes along `along`.
@@ -288,7 +290,7 @@ export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
     gate('Gate of the courtyard', 'שער החצר', 'x', mishkan.courtyard.x1, 0, 20),
     gate('Entrance of the Ohel Moed', 'פתח אוהל מועד', 'x', mishkan.tent.x1, 0),
     ...vessels('givon'),
-    place('Great Pool', 'הבריכה הגדולה', -55, 55),
+    place('Great Pool', 'הבריכה הגדולה', -115, 118),
   ],
   shiloh: [
     gate('Gate of the courtyard', 'שער החצר', 'x', shiloh.courtyard.x1, 0),

@@ -424,7 +424,7 @@ async function main() {
   await mkdir(QA_DIR, { recursive: true });
   const candidate = resolve(QA_DIR, 'jerusalem-erosion-mask.webp');
   await sharp(rgba, { raw: { width: SIZE, height: SIZE, channels: 4 } })
-    .webp({ quality: 88, alphaQuality: 92, smartSubsample: false, effort: 6 })
+    .webp({ quality: 85, alphaQuality: 92, smartSubsample: false, effort: 6 })
     .toFile(candidate);
 
   const original = await readFile(candidate);

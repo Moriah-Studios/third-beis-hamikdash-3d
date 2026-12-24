@@ -16,7 +16,8 @@
  * Every mesh leads to its entry in `data/sources.ts`, see `Kit.about` and `engine/sourceTags.ts`.
  */
 import { buildDetailedHuman, HumanAssetBank } from './humanFigures';
-import { GIVON_POOL, givonGround } from '../data/givonGround';
+import { SHILOH_DEM, SINAI_DATUM_AT, SINAI_DEM } from '../data/earlyErasDem';
+import { GIVON_HOUSES, GIVON_POOL, GIVON_TERRACE_STEP, givonGround, givonHillside, givonPathDistance, givonRock, givonSummit, givonTerraceWall, insideGivonHouse } from '../data/givonGround';
 import { ironPlates } from './kolehOrev';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -191,6 +192,8 @@ interface Mats {
   /** For the ground of `land`, which brings its own colours. */
   sand: THREE.MeshStandardMaterial;
   cliff: THREE.MeshStandardMaterial;
+  /** The living rock of the hills, where it lies bare. */
+  bedrock: THREE.MeshStandardMaterial;
   goat: THREE.Material;
   ram: THREE.Material;
   tachash: THREE.Material;
@@ -534,6 +537,25 @@ function cliffs(): THREE.MeshStandardMaterial {
   // Share sand's macro/horizon-fog shader path so the r = 1640 m desert-to-mountain seam vanishes.
   addMacroVariation(cliff, 0.18, 420);
   return cliff;
+}
+
+/** The pale limestone of the hills where it lies bare: narrow clefts with a little earth in them, shallow pans that the rain has made, and grey lichen. */
+function bareLimestone(): THREE.MeshStandardMaterial {
+  const [mass, fine, grain, cleft] = [tileClouds(81, 4, 5), tileClouds(82, 13, 4), tileNoise(83, 230), tilePatches(84, 7, 5, 0.95, 0.7)];
+  const rock = painted('era-bedrock', 30, (u, v, o) => {
+    const [m, f] = [mass(u, v), fine(u, v)];
+    const { edge, id } = cleft(u, v);
+    const crack = 0.8 * (1 - smoothstep(edge, 0.006, 0.02 + 0.07 * smoothstep(f, 0.45, 0.7))) * smoothstep(m, 0.4, 0.52);
+    const pan = smoothstep(f, 0.41, 0.33);
+    const lichen = 0.55 * smoothstep(mass(v + 0.31, u + 0.17), 0.5, 0.66);
+    const tone = 0.93 + 0.3 * (m - 0.5) + 0.26 * (f - 0.5) + 0.07 * (grain(u, v) - 0.5) + 0.05 * (id - 0.5);
+    o.r = lerp(lerp(0.9, 0.72, lichen), 0.6, crack) * tone;
+    o.g = lerp(lerp(0.85, 0.7, lichen), 0.5, crack) * tone;
+    o.b = lerp(lerp(0.74, 0.63, lichen), 0.37, crack) * tone;
+    o.h = 0.9 * m + 0.42 * f - 0.3 * crack - 0.12 * pan + 0.02 * grain(u, v);
+  });
+  addMacroVariation(rock, 0.16, 31);
+  return rock;
 }
 
 /** Beaten earth of the colour `tint`, with chips of limestone. It varies over many tiles and hardly within one, or the eye would find the pattern. */
@@ -893,8 +915,8 @@ function makeMats(lib: MaterialLibrary): Mats {
   ];
   const paintedMats: THREE.MeshStandardMaterial[] = [];
   // These are painted when the first era that has them is built.
-  const [earth, sand, cliff, goat, ram, tachash, fieldstone, drystone, soil, leaves, tiles, coffer, warning, lime] = [
-    () => beatenEarth('era-earth', [0.69, 0.575, 0.43]), desertSand, cliffs, goatHair, ramSkins, tachashSkins, fieldStones, dryStones,
+  const [earth, sand, cliff, bedrock, goat, ram, tachash, fieldstone, drystone, soil, leaves, tiles, coffer, warning, lime] = [
+    () => beatenEarth('era-earth', [0.69, 0.575, 0.43]), desertSand, cliffs, bareLimestone, goatHair, ramSkins, tachashSkins, fieldStones, dryStones,
     () => beatenEarth('era-soil', [0.72, 0.68, 0.58], { vertexColors: true }), oliveLeaves, roofTiles, coffers, warningStone, limePlaster,
   ].map((paint) => once(() => {
     const material = paint();
@@ -921,6 +943,7 @@ function makeMats(lib: MaterialLibrary): Mats {
     get earth() { return earth!(); },
     get sand() { return sand!(); },
     get cliff() { return cliff!(); },
+    get bedrock() { return bedrock!(); },
     get goat() { return goat!(); },
     get ram() { return ram!(); },
     get tachash() { return tachash!(); },
@@ -5624,31 +5647,37 @@ export function drawnGround({ rings, around, height }: DrawnLand): (x: number, z
   };
 }
 
-const WILDERNESS_RINGS = [0, 60, 120, 180, 240, 320, 420, 540, 680, 820, 960, 1100, 1240, 1380, 1520, 1640] as const;
+const WILDERNESS_RINGS = [0, 60, 120, 180, 240, 320, 420, 540, 680, 820, 960, 1100, 1240, 1380, 1450, 1510, 1575, 1640] as const;
 const WILDERNESS_AROUND = 240;
-interface WildernessGround { peaks: (x: number, z: number) => number; crags: (x: number, z: number) => number; shape: (x: number, z: number, r: number) => number }
+/** From the last tents of the tribes to the first measured rock, in metres. The camps reach 1,493 m, which is 2,000 amos and a camp beyond them. */
+const WILDERNESS_PLAIN = 1500;
+const WILDERNESS_ROCK = 2050;
+interface WildernessGround { crags: (x: number, z: number) => number; shape: (x: number, z: number, r: number) => number }
 let wildernessGroundFn: WildernessGround | undefined;
 
-/** Height of the wilderness in metres, shared by `wilderness` and the camps of `cityErasEarly.ts`. */
+/**
+ * Height of the wilderness in metres, shared by `wilderness` and the camps of `cityErasEarly.ts`.
+ *
+ * The mountains are the real ones round the plain of er-Raha, under Jebel Musa and Ras Safsafa. This is an ILLUSTRATIVE Sinai setting:
+ * no Torah source fixes which mountain is Har Sinai, and the Mishkan also stood at many other places of the wilderness. The true plain is
+ * narrower than the camps of the twelve tribes, 2,000 amos away, so the ground under them stays the open sand of the model.
+ */
 function wildernessGround(): WildernessGround {
   if (wildernessGroundFn) return wildernessGroundFn;
-  const [peaks, crags, swell] = [ridges(7, 430), ridges(19, 130, 4), ridges(29, 190, 2)];
+  const [crags, swell] = [ridges(19, 130, 4), ridges(29, 190, 2)];
   const level = 0.04 * AMAH;
-  // Nothing of the land below may show: its olives and cypresses are up to 18 m high.
-  const cover = (x: number, z: number): number => {
-    let most = -Infinity;
-    for (const [dx, dz] of [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]] as const) most = Math.max(most, terrainHeightAt(x * (1 + dx) + z * dz, z * (1 + dx) - x * dz));
-    return most + 21;
-  };
+  const [east, south] = SINAI_DATUM_AT;
   const shape = (x: number, z: number, r: number): number => {
     if (r <= 176) return level;
-    if (r > 3280) return -90;
-    const rock = smoothstep(r, 1520, 1950);
     const plain = level + smoothstep(r, 180, 420) * (2 + 6 * swell(x, z)) + Math.max(0, r - 300) * 0.008;
-    const high = 32 + (175 + 95 * smoothstep(r, 1950, 2850)) * peaks(x, z) ** 1.35 + 75 * crags(x, z) ** 1.3;
-    return Math.max(lerp(plain, high, rock ** 1.35), r > 205 ? cover(x, z) : level);
+    const rock = smoothstep(r, WILDERNESS_PLAIN, WILDERNESS_ROCK);
+    if (rock === 0) return plain;
+    // The survey has a point every 140 m. Clefts and spurs between them are added where the ground is high.
+    const real = SINAI_DEM.heightAt(x + east, z + south);
+    const high = real + smoothstep(real, 15, 170) * (84 * crags(x, z) ** 1.3 - 22);
+    return lerp(plain, high, rock) - 900 * smoothstep(r, 3180, 3420);
   };
-  return (wildernessGroundFn = { peaks, crags, shape });
+  return (wildernessGroundFn = { crags, shape });
 }
 
 /** The sand of the wilderness as it is drawn. */
@@ -5657,7 +5686,7 @@ export const WILDERNESS_LAND: DrawnLand = {
   height: (x, z) => wildernessGround().shape(x, z, Math.hypot(x, z)),
 };
 
-/** The wilderness of Sinai: broad desert basin holding the inner Levite camp and four outer tribal Degalim at 2,000 amos, ringed by red granite mountains. */
+/** The wilderness of Sinai: a broad plain with the inner camp of the Levi'im and the four outer Degalim at 2,000 amos, among the measured granite mountains (`wildernessGround`). */
 function wilderness(w: Workshop): (xAmos: number, zAmos: number) => number {
   const { m } = w;
   const { crags, shape } = wildernessGround();
@@ -5669,16 +5698,20 @@ function wilderness(w: Workshop): (xAmos: number, zAmos: number) => number {
     o.g = lerp(0.99, 0.92, rim);
     o.b = lerp(0.96, 0.80, rim);
   });
-  const rings = [1640, 1740, 1860, 2000, 2160, 2340, 2540, 2760, 3000, 3220, 3360];
+  const rings = [...range(29).map((i) => 1640 + 55 * i), 3230, 3290, 3350, 3420];
   land(w, 'mountains of the wilderness', m.cliff, rings, around, (x, z, r, o) => {
     o.y = shape(x, z, r);
     // Match inner sand colour in linear space to sand-of-the-wilderness outer rim (zero ring seam).
     const steep = Math.hypot(shape(x * 1.02, z * 1.02, r * 1.02) - o.y, shape(x + z * 0.02, z - x * 0.02, r) - o.y) / (0.02 * r);
-    const stone = smoothstep(r, 1680, 2120) * smoothstep(steep + 0.55 * smoothstep(r, 1820, 2320), 0.14, 0.5);
+    // Sand lies on the floors of the wadis, and ochre and red granite stands above them.
+    const stone = smoothstep(r, 1660, 1900) * Math.max(smoothstep(steep, 0.12, 0.42), smoothstep(o.y, 40, 170));
     const shade = 0.82 + 0.42 * crags(x, z);
-    o.r = lerp(0.97, 0.72 * shade, stone);
-    o.g = lerp(0.645, 0.385 * shade, stone);
-    o.b = lerp(0.30, 0.265 * shade, stone);
+    const red = smoothstep(o.y, 60, 420);
+    // Dust in the air makes the far ranges paler.
+    const haze = 0.42 * smoothstep(r, 1900, 3200);
+    o.r = lerp(lerp(0.97, lerp(0.84, 0.7, red) * shade, stone), 0.84, haze);
+    o.g = lerp(lerp(0.645, lerp(0.5, 0.36, red) * shade, stone), 0.62, haze);
+    o.b = lerp(lerp(0.30, lerp(0.31, 0.25, red) * shade, stone), 0.5, haze);
   });
   // The tents stand on the sand as it is drawn, which leaves the true shape by up to 9 m at the camps of the tribes.
   const drawn = drawnGround(WILDERNESS_LAND);
@@ -6500,36 +6533,133 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
   }, [0, 0, 0]);
 }
 
-/** El-Jib. All distances on this layer stay in base amos, independently of the Sanctuary scale. */
+/**
+ * El-Jib on the ground that NASA measured (`data/givonGround.ts`): the summit of the court, the fields and groves below it, and the
+ * lower town with the Great Pool. All distances on this layer stay in base amos, independently of the Sanctuary scale.
+ */
 function givonHill(w: Workshop): void {
   const { kit: k, m } = w;
   const limestone = w.noPointLights(m.judean);
-  const rock = w.noPointLights(m.fieldstone);
+  const soil = w.noPointLights(m.soil);
+  const drystone = w.noPointLights(m.drystone);
+  const bedrock = w.noPointLights(m.bedrock);
   const p = GIVON_POOL;
   const rand = seededRandom(1642);
-  // The summit and two orchard terraces. Six exposed courses descend to each terrace.
-  k.slab(limestone, -217, 67, -4, 0.04, -37, 37);
-  for (const side of signs) {
-    for (let i = 0; i < 6; i++) {
-      const z = (37.5 + i) * side;
-      k.slab(rock, -217, 67, -4, givonGround(-80, z), z - 0.5, z + 0.5);
+  const [field, tuft, worn] = [tileNoise(191, 34), tileNoise(192, 90), tileNoise(193, 23)];
+  /** Dry earth, chalk and low olive scrub, in amos. */
+  const sown = (x: number, z: number, o: Tint): void => {
+    const [u, v] = [x / 2700 + 0.5, z / 2700 + 0.5];
+    const kind = field(u + 0.004 * tuft(v, u), v + 0.004 * tuft(u, v));
+    const green = 0.86 * smoothstep(kind + 0.14 * (tuft(v * 1.3, u * 1.3) - 0.5), 0.3, 0.62);
+    const steep = Math.hypot(givonHillside(x + 4, z) - givonHillside(x - 4, z), givonHillside(x, z + 4) - givonHillside(x, z - 4)) / 8;
+    const chalk = Math.max(0.75 * smoothstep(worn(v, u), 0.6, 0.84), 0.6 * smoothstep(steep, 0.3, 0.62));
+    const tone = 0.88 + 0.24 * tuft(u * 1.7, v * 1.7);
+    o.r = tone * lerp(lerp(0.98, 0.5, green), 1.12, chalk);
+    o.g = tone * lerp(lerp(0.84, 0.62, green), 1.06, chalk);
+    o.b = tone * lerp(lerp(0.58, 0.32, green), 0.94, chalk);
+  };
+  /** The same with what feet have worn: the summit round the court, the paths, and the rim of the rock terrace. */
+  const ground = (x: number, z: number, o: Tint): void => {
+    sown(x, z, o);
+    const summit = 0.85 * (1 - smoothstep(givonSummit(x, z) + 0.16 * (tuft(x / 700 + 0.5, z / 700 + 0.5) - 0.5), 0.8, 1.08));
+    const way = Math.max(summit, 1 - smoothstep(givonPathDistance(x, z), 2, 6.5));
+    const rock = 1 - smoothstep(givonRock(x, z), 1, 1.4);
+    o.r = lerp(lerp(o.r, 1.1, way), 1.2, rock);
+    o.g = lerp(lerp(o.g, 0.98, way), 1.14, rock);
+    o.b = lerp(lerp(o.b, 0.78, way), 1.02, rock);
+  };
+  const tile = (soil.userData.tileMeters as readonly [number, number])[0];
+  const o: Tint = { r: 1, g: 1, b: 1 };
+  /** One sheet of ground. `place` gives x, z and how far the sheet lies under the true ground. */
+  const sheet = (name: string, wide: number, deep: number, place: (i: number, j: number) => V3, kept: (i: number, j: number) => boolean): void => {
+    const count = wide * deep;
+    const [at, colors, uv, index] = [new Float32Array(count * 3), new Float32Array(count * 3), new Float32Array(count * 2), [] as number[]];
+    for (let j = 0, n = 0; j < deep; j++) for (let i = 0; i < wide; i++, n++) {
+      const [x, z, under] = place(i, j);
+      const far = Math.hypot(x + 69, z) * AMAH;
+      // Past the last ridges the ground falls away, so that no edge shows against the sky.
+      at.set([x * AMAH, (givonHillside(x, z) - under) * AMAH - 190 * smoothstep(far, 2080, 2400), z * AMAH], n * 3);
+      uv.set([(x * AMAH) / tile, (-z * AMAH) / tile], n * 2);
+      ground(x, z, o);
+      // Far ridges lie in the warm haze of the hills, and the farthest in blue.
+      const gold = 0.5 * smoothstep(far, 240, 800);
+      const blue = 0.62 * smoothstep(far, 620, 2100);
+      colors.set([lerp(lerp(o.r, 0.9, gold), 0.62, blue), lerp(lerp(o.g, 0.85, gold), 0.74, blue), lerp(lerp(o.b, 0.62, gold), 0.92, blue)], n * 3);
+      if (i && j && kept(i, j)) index.push(n - wide - 1, n - 1, n - wide, n - wide, n - 1, n);
     }
-    const trees: THREE.Matrix4[] = [], tones: number[] = [];
-    for (let row = 0; row < 3; row++) for (let i = 0; i < 22; i++) {
-      const x = -207 + 12 * i + rand() * 4, z = side * (46 + 15 * row + rand() * 5);
-      // Keep olive trees clear of the Great Pool shaft, the southern road, and the excavated el-Jib wine-cellar terrace.
-      if (Math.hypot(x - p.x, z - p.z) < 22 || (side > 0 && Math.abs(x + 38) < 9) || (side > 0 && x >= -100 && x <= -68 && z >= 45 && z <= 79)) continue;
-      const size = 0.66 + 0.49 * rand();
-      trees.push(mx([x, p.rim - 0.14, z], [0, TAU * rand(), 0], [size, size, size]));
-      tones.push(0.72 + 0.34 * rand(), 0.84 + 0.24 * rand(), 0.67 + 0.31 * rand());
-    }
-    oliveTrees(w, trees, tones);
+    const geometry = new THREE.BufferGeometry();
+    for (const [key, values, size] of [['position', at, 3], ['color', colors, 3], ['uv', uv, 2]] as const) geometry.setAttribute(key, new THREE.BufferAttribute(values, size));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, soil);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    w.group.add(mesh);
+  };
+  // The hill top on squares of 5 amos, laid out from the middle of the pool. The square of 30 round the shaft is left out, and the bare
+  // rock with its round opening closes it. Under the rest of the rock the earth lies lower.
+  const [west, north, wide, deep] = [p.x - 150, p.z - 250, 87, 81];
+  sheet('hill of Givon', wide, deep, (i, j) => {
+    const [x, z] = [west + 5 * i, north + 5 * j];
+    return [x, z, 0.6 * (1 - smoothstep(givonRock(x, z), 0.86, 0.96))];
+  }, (i, j) => Math.abs(west + 5 * i - 2.5 - p.x) > 15 || Math.abs(north + 5 * j - 2.5 - p.z) > 15);
+  // Then rings that grow with the distance, up to the edge of the survey. They begin under the hill top.
+  const [midX, midZ, around] = [-50, 68, 192];
+  sheet('hills of Givon', around + 1, 84, (i, j) => {
+    const [a, r] = [(-i / around) * TAU, Math.min(5000, 185 * 1.041 ** j)];
+    const [x, z] = [midX + Math.cos(a) * r, midZ + Math.sin(a) * r];
+    const inside = Math.min(x - west, west + 5 * (wide - 1) - x, z - north, north + 5 * (deep - 1) - z);
+    return [x, z, 1.1 * smoothstep(inside, -6, 5)];
+  }, () => true);
+
+  // Dry-stone walls follow the hill at equal heights and hold the earth of the fields.
+  const rise = (x: number, z: number): number => givonHillside(x / AMAH, z / AMAH) * AMAH;
+  const feet = contours(rise, range(61).map((i) => 4 * i), 192, GIVON_TERRACE_STEP * AMAH, (x, z) => givonTerraceWall(x / AMAH, z / AMAH) * AMAH)
+    .filter(([a, b]) => Math.max(a.high, b.high) > 0.12);
+  terraces(w, feet, 0, rise, (x, z, tint) => sown(x / AMAH, z / AMAH, tint), drystone, soil);
+
+  // Old olives in loose groves on the slopes. None stands on the summit with the court (Devarim 16:21), on a path, on the rock or by a door.
+  const grove = tileNoise(194, 40);
+  const [trees, tones]: [THREE.Matrix4[], number[]] = [[], []];
+  for (let n = 0; n < 5200 && trees.length < 420; n++) {
+    const [angle, out] = [rand() * TAU, 60 + 560 * rand() ** 1.35];
+    const [x, z] = [-80 + Math.cos(angle) * out * 1.15, 30 + Math.sin(angle) * out];
+    const [keep, size, tone] = [rand(), 0.62 + 0.62 * rand() ** 1.4, 0.76 + 0.4 * rand()];
+    if (keep > 0.1 + 1.1 * smoothstep(grove(x / 1400 + 0.5, z / 1400 + 0.5), 0.42, 0.7)) continue;
+    if (givonSummit(x, z) < 1.14 || givonRock(x, z) < 1.35 || givonPathDistance(x, z) < 7 || insideGivonHouse(x, z, 5)) continue;
+    if (trees.some(({ elements: e }) => Math.hypot(e[12]! - x, e[14]! - z) < 9)) continue;
+    trees.push(mx([x, givonGround(x, z) - 0.14, z], [0, TAU * rand(), 0], [size, size * (0.82 + 0.34 * rand()), size]));
+    tones.push(tone * (0.9 + 0.2 * rand()), tone * (0.94 + 0.12 * rand()), tone * (0.76 + 0.3 * rand()));
   }
-  // A real hole in the lower shelf, with inward-facing rock, wedge treads and a solid landing.
-  k.slab(limestone, -217, 67, -4, p.rim, -85, -43);
+  // Farther groves show how large the hills are.
+  for (let n = 0; n < 6000 && trees.length < 860; n++) {
+    const [angle, out] = [rand() * TAU, 600 + 1500 * rand()];
+    const [x, z] = [-69 + Math.cos(angle) * out, Math.sin(angle) * out];
+    const [keep, size, tone] = [rand(), 0.8 + 0.6 * rand(), 0.72 + 0.3 * rand()];
+    if (keep > 1.4 * smoothstep(grove(x / 5200 + 0.5, z / 5200 + 0.5), 0.52, 0.8)) continue;
+    trees.push(mx([x, givonHillside(x, z) - 0.5, z], [0, TAU * rand(), 0], [size, size, size]));
+    tones.push(tone, tone, tone * 0.9);
+  }
+  oliveTrees(w, trees, tones);
+  const open = (x: number, z: number): boolean => givonSummit(x, z) > 1.02 && givonRock(x, z) > 1.05 && givonPathDistance(x, z) > 4 && !insideGivonHouse(x, z, 1.5);
+  strewn(w, m.ashlar, 420, 400, 1643, [0.35, 1.7], open, givonGround);
+  // Knobs of the rock come through the thin earth where the hill is steep or worn.
+  strewn(w, m.ashlar, 130, 430, 1644, [1.8, 5.2], (x, z) => open(x, z) && givonSummit(x, z) > 1.2 && worn(z / 2700 + 0.5, x / 2700 + 0.5) > 0.5, (x, z) => givonGround(x, z) - 0.9);
+  wildPlants(w, 330, 42000, 195, (x, z) => {
+    if (givonSummit(x, z) < 0.98 || givonRock(x, z) < 1.02 || insideGivonHouse(x, z, 0.5)) return 0;
+    return smoothstep(givonPathDistance(x, z), 2.6, 5) * (0.35 + 0.65 * smoothstep(field(x / 2700 + 0.5, z / 2700 + 0.5), 0.25, 0.55));
+  }, sown, givonGround);
+
   w.about('givon_and_nov_mishkan_stations', () => {
+    // The bare rock round the pool and the cellars, with an uneven edge and a real opening for the shaft.
     const shelf = new THREE.Shape();
-    shelf.moveTo(-217, -43); shelf.lineTo(67, -43); shelf.lineTo(67, -85); shelf.lineTo(-217, -85);
+    for (let i = 0; i < 144; i++) {
+      const a = (i / 144) * TAU;
+      const reach = (0.985 + 0.035 * Math.sin(a * 5 + 0.6) + 0.016 * Math.sin(a * 13) + 0.05 * (tuft(Math.cos(a) * 0.31, Math.sin(a) * 0.31) - 0.5)) / (Math.cos(a) ** 4 + Math.sin(a) ** 4) ** 0.25;
+      const [x, z] = [p.x - 14 + 37 * reach * Math.cos(a), p.z + 4 + 25 * reach * Math.sin(a)];
+      if (i) shelf.lineTo(x, -z);
+      else shelf.moveTo(x, -z);
+    }
     const hole = new THREE.Path();
     const point = (i: number, r: number): [number, number] => {
       const a = i * TAU / p.steps;
@@ -6538,7 +6668,7 @@ function givonHill(w: Workshop): void {
     hole.moveTo(...point(0, p.radius));
     for (let i = 1; i <= p.steps; i++) hole.lineTo(...point(i, p.radius));
     shelf.holes.push(hole);
-    k.add(limestone, new THREE.ShapeGeometry(shelf).rotateX(-Math.PI / 2).translate(0, p.rim, 0));
+    k.add(bedrock, new THREE.ShapeGeometry(shelf).rotateX(-Math.PI / 2).translate(0, p.rim, 0));
     const inner = p.radius - p.width;
     for (let i = 0; i < p.steps; i++) {
       const top = p.rim - (i + 1) * p.depth / p.steps;
@@ -6548,14 +6678,14 @@ function givonHill(w: Workshop): void {
       tread.lineTo(...point(i + 1, p.radius + 0.02));
       tread.lineTo(...point(i + 1, inner));
       const depth = top - (p.rim - p.depth) + 0.25;
-      k.add(i % 4 === 0 ? rock : limestone, new THREE.ExtrudeGeometry(tread, { depth, bevelEnabled: false })
+      k.add(i % 4 === 0 ? limestone : bedrock, new THREE.ExtrudeGeometry(tread, { depth, bevelEnabled: false })
         .rotateX(-Math.PI / 2).translate(0, top - depth, 0));
     }
     // Build the shaft as closed rock outside the cut, leaving the surface normals facing the visitor.
     const annulus = new THREE.Shape();
     annulus.absarc(p.x, -p.z, p.radius + 1.6, 0, TAU, true);
     annulus.holes.push(hole);
-    k.add(rock, new THREE.ExtrudeGeometry(annulus, { depth: p.depth, bevelEnabled: false })
+    k.add(bedrock, new THREE.ExtrudeGeometry(annulus, { depth: p.depth, bevelEnabled: false })
       .rotateX(-Math.PI / 2).translate(0, p.rim - p.depth - 0.01, 0));
     k.cyl(w.noPointLights(m.dark), p.x, p.rim - p.depth - 0.35, p.z, inner + 0.1, 0.35, p.steps);
     // Halachic low stone cistern rim curb (Chulya / Ma'akeh, ~10 tefachim = 1.7 amos; Bava Kamma 50b, Rotzeiach 11:4),
@@ -6576,22 +6706,24 @@ function givonHill(w: Workshop): void {
       curbShape.lineTo(p.x + (p.radius + 0.14) * Math.cos(a), -p.z - (p.radius + 0.14) * Math.sin(a));
     }
     curbShape.closePath();
-    k.add(rock, new THREE.ExtrudeGeometry(curbShape, { depth: 1.7, bevelEnabled: false })
+    k.add(limestone, new THREE.ExtrudeGeometry(curbShape, { depth: 1.7, bevelEnabled: false })
       .rotateX(-Math.PI / 2).translate(0, p.rim, 0));
 
     // Archaeological Context (Pritchard, Gibeon / el-Jib 1956–1962): rock-cut Iron II industrial wine cellars
-    // (bell-shaped underground vats with circular limestone stopper lids) and rock-cut pressing basins on the shelf west of the Great Pool.
+    // (bell-shaped underground vats with circular limestone stopper lids) and rock-cut pressing basins on the rock west of the Great Pool.
     const cellarDark = w.noPointLights(m.dark);
     const terracotta = w.noPointLights(m.earth);
+    /** East and south of the middle of the pool, and whether its stopper is on. */
     const cellarSpots: readonly (readonly [number, number, boolean])[] = [
-      [-93.5, 51.0, true], [-88.5, 50.2, false], [-83.0, 51.5, true], [-77.5, 50.8, true], [-72.5, 52.0, false],
-      [-94.2, 57.5, false], [-88.0, 56.8, true], [-82.4, 58.2, true], [-76.8, 57.2, false], [-71.8, 58.8, true],
-      [-92.5, 64.5, true], [-86.8, 63.8, false], [-81.0, 65.0, true], [-75.5, 64.2, true],
-      [-90.8, 71.2, true], [-84.5, 70.6, false], [-78.8, 71.8, true], [-73.5, 70.2, true],
+      [-38.5, -4.0, true], [-33.5, -4.8, false], [-28.0, -3.5, true], [-22.5, -4.2, true], [-17.5, -3.0, false],
+      [-39.2, 2.5, false], [-33.0, 1.8, true], [-27.4, 3.2, true], [-21.8, 2.2, false], [-16.8, 3.8, true],
+      [-37.5, 9.5, true], [-31.8, 8.8, false], [-26.0, 10.0, true], [-20.5, 9.2, true],
+      [-35.8, 16.2, true], [-29.5, 15.6, false], [-23.8, 16.8, true], [-18.5, 15.2, true],
     ];
-    for (const [cx, cz, capped] of cellarSpots) {
+    for (const [dx, dz, capped] of cellarSpots) {
+      const [cx, cz] = [p.x + dx, p.z + dz];
       // Rock-cut collared rim ring around the ~0.65 m (1.35 amah) shaft mouth
-      k.cyl(rock, cx, p.rim, cz, 0.96, 0.24, 12);
+      k.cyl(bedrock, cx, p.rim, cz, 0.96, 0.24, 12);
       k.cyl(cellarDark, cx, p.rim + 0.22, cz, 0.68, 0.05, 12);
       if (capped) {
         // Round flat limestone stopper slab sealing the cellar mouth
@@ -6602,46 +6734,36 @@ function givonHill(w: Workshop): void {
       }
     }
     // Two rock-cut rectangular wine pressing & settling vats beside the cellar rows
-    for (const [bx, bz] of [[-95.0, 61.2], [-73.0, 61.5]] as const) {
-      k.slab(rock, bx - 2.2, bx + 2.2, p.rim, p.rim + 0.55, bz - 1.6, bz - 1.2);
-      k.slab(rock, bx - 2.2, bx + 2.2, p.rim, p.rim + 0.55, bz + 1.2, bz + 1.6);
-      k.slab(rock, bx - 2.2, bx - 1.8, p.rim, p.rim + 0.55, bz - 1.2, bz + 1.2);
-      k.slab(rock, bx + 1.8, bx + 2.2, p.rim, p.rim + 0.55, bz - 1.2, bz + 1.2);
+    for (const [dx, dz] of [[-40.0, 6.2], [-18.0, 6.5]] as const) {
+      const [bx, bz] = [p.x + dx, p.z + dz];
+      k.slab(bedrock, bx - 2.2, bx + 2.2, p.rim, p.rim + 0.55, bz - 1.6, bz - 1.2);
+      k.slab(bedrock, bx - 2.2, bx + 2.2, p.rim, p.rim + 0.55, bz + 1.2, bz + 1.6);
+      k.slab(bedrock, bx - 2.2, bx - 1.8, p.rim, p.rim + 0.55, bz - 1.2, bz + 1.2);
+      k.slab(bedrock, bx + 1.8, bx + 2.2, p.rim, p.rim + 0.55, bz - 1.2, bz + 1.2);
       k.slab(limestone, bx - 1.8, bx + 1.8, p.rim, p.rim + 0.14, bz - 1.2, bz + 1.2);
     }
     // Iron II clay storage amphorae (modeled after the גבען inscribed wine jars) grouped beside open cellars
     const jarLathe = new THREE.LatheGeometry([
       [0.0, 0.0], [0.22, 0.06], [0.42, 0.38], [0.46, 0.88], [0.34, 1.24], [0.18, 1.42], [0.22, 1.56], [0.15, 1.56],
     ].map(([r, h]) => new THREE.Vector2(r, h)), 10);
-    for (const [jx, jz] of [[-89.8, 51.8], [-87.4, 51.4], [-74.0, 53.2], [-85.5, 65.2], [-83.2, 72.0]] as const) {
-      k.add(terracotta, jarLathe.clone().translate(jx, p.rim, jz), false);
+    for (const [dx, dz] of [[-34.8, -3.2], [-32.4, -3.6], [-19.0, -1.8], [-30.5, 10.2], [-28.2, 17.0]] as const) {
+      k.add(terracotta, jarLathe.clone().translate(p.x + dx, p.rim, p.z + dz), false);
     }
     jarLathe.dispose();
+
+    // The town of Yehoshua 10:2 on the slope below: small houses of field stones laid dry, with flat roofs of beams and beaten lime. Their number and places are illustrative.
+    const masonry = w.noPointLights(m.drystone);
+    masonry.userData.tileMeters = (m.drystone.userData.tileMeters as readonly number[]).map((size) => size * 0.62);
+    const kinds = townHouses(masonry, w.noPointLights(m.bark), cellarDark, w.noPointLights(m.lime));
+    kinds.forEach((kind, i) => {
+      const homes = GIVON_HOUSES.filter((house) => house.kind === i);
+      const plaster = homes.flatMap(() => {
+        const tone = 1.15 + rand() * 0.4;
+        return [tone, tone * (0.94 + rand() * 0.05), tone * (0.82 + rand() * 0.12)];
+      });
+      repeated(w, 'houses of Givon', homes.map(({ x, z, turn, size }) => mx([x, givonHillside(x, z) - 0.1, z], [0, turn, 0], [size, size, size])), kind, undefined, { shadow: null, traits: [{ name: 'color', size: 3, values: Float32Array.from(plaster) }] });
+    });
   });
-  // Ridge to the south, with a nearer shoulder descending on all four sides of the plateau.
-  const rows = [-2200, -1550, -1200, -960, -760, -620, ...range(39).map(i => -560 + i * 12),
-    -85, -43, -42, -41, -40, -39, -38, -37, -36.999, 36.999, 37, 38, 39, 40, 41, 42, 43, 85,
-    ...range(50).map(i => 92 + i * 12), 740, 860, 1040, 1280, 1600, 1950, 2200];
-  const cols = [-2200, -1540, -1200, -960, -790, ...range(47).map(i => -781 + i * 12),
-    -217, ...range(23).map(i => -205 + i * 12), 67, ...range(50).map(i => 79 + i * 12), 740, 860, 1040, 1280, 1600, 2200];
-  const hills = new THREE.PlaneGeometry(1, 1, cols.length - 1, rows.length - 1);
-  const pos = hills.getAttribute('position');
-  rows.forEach((z, j) => cols.forEach((x, i) => {
-    // Recess the mesh beneath the entire shaft and deck. No shelf crosses the opening.
-    const inset = x > -217 && x < 67 && z > -85 && z < 85;
-    pos.setXYZ(j * cols.length + i, x, inset ? -65 : givonGround(x, z) - 0.01, z);
-  }));
-  hills.computeVertexNormals();
-  const colors = new Float32Array(pos.count * 3);
-  const uv = hills.getAttribute('uv');
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const scrub = 0.5 + 0.24 * Math.sin(x / 21 + z / 39) + 0.22 * Math.sin(x / 66 - z / 28);
-    colors.set([0.74 - 0.48 * scrub, 0.65 - 0.28 * scrub, 0.48 - 0.34 * scrub], i * 3);
-    uv.setXY(i, x * AMAH / 12, z * AMAH / 12);
-  }
-  hills.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  k.add(w.noPointLights(m.soil), hills, false);
 }
 
 function buildGivon(store: Store): BuiltEra {
@@ -7710,8 +7832,11 @@ function wildPlants(w: Workshop, reach: number, count: number, seed: number, thi
 /** A point at the foot of a terrace wall, in metres: the ground there, the way uphill, how high the wall is, and how deep the terrace that it holds. */
 interface Foot { at: THREE.Vector3; up: THREE.Vector3; high: number; deep: number }
 
-/** Where walls of terraces stand on a slope: along the lines of equal height on the ground that `land` draws, `step` metres above each other. */
-function contours(rise: (x: number, z: number) => number, rings: readonly number[], around: number, step: number): [Foot, Foot][] {
+/**
+ * Where walls of terraces stand on a slope: along the lines of equal height on the ground that `land` draws, `step` metres above each other.
+ * `wall` gives the height of the wall at a place. Without it a steeper slope has a higher wall.
+ */
+function contours(rise: (x: number, z: number) => number, rings: readonly number[], around: number, step: number, wall?: (x: number, z: number) => number): [Foot, Foot][] {
   const points = rings.map((r) => range(around).map((j) => {
     const [x, z] = [Math.cos((j / around) * TAU) * r, Math.sin((j / around) * TAU) * r];
     return v3(x, rise(x, z), z);
@@ -7720,7 +7845,7 @@ function contours(rise: (x: number, z: number) => number, rings: readonly number
     const at = a.clone().lerp(b, (y - a.y) / (b.y - a.y));
     const up = v3(rise(at.x + 2, at.z) - rise(at.x - 2, at.z), 0, rise(at.x, at.z + 2) - rise(at.x, at.z - 2)).divideScalar(4);
     const steep = up.length();
-    const high = clamp(steep * 8, 0.3, 2.3);
+    const high = wall ? wall(at.x, at.z) : clamp(steep * 8, 0.3, 2.3);
     return { at, up: steep > 1e-5 ? up.divideScalar(steep) : up.set(1, 0, 0), high, deep: Math.min(14, high / Math.max(steep, 0.01)) };
   };
   const found: [Foot, Foot][] = [];
@@ -7740,13 +7865,117 @@ function contours(rise: (x: number, z: number) => number, rings: readonly number
   return found;
 }
 
+/** Three houses of a town in the hills of the Shoftim and the kings, with flat roofs, in amos. Their walls go 3 amos into the ground. `roof` is what covers the beams, if it is not of the same stone. */
+function townHouses(stone: THREE.Material, beam: THREE.Material, dark: THREE.Material, roof?: THREE.Material): readonly Assemble[] {
+  /** A room with a parapet round its roof, and the ends of its beams above the door. The door is at -X. */
+  const roomOf = (add: Parameters<Assemble>[0], wide: number, high: number, deep: number, x: number, z: number, y = 0): void => {
+    add(stone, block(wide, high + (y ? 0 : 3), deep, x, y + (y ? high : high - 3) / 2, z));
+    if (roof) add(roof, block(wide - 1.1, 0.16, deep - 1.1, x, y + high + 0.08, z));
+    for (const s of signs) {
+      add(stone, block(wide, 0.8, 0.55, x, y + high + 0.4, z + s * (deep / 2 - 0.27)));
+      add(stone, block(0.55, 0.8, deep - 1.1, x + s * (wide / 2 - 0.27), y + high + 0.4, z));
+    }
+    for (let i = 0; i < 4; i++) add(beam, block(0.7, 0.28, 0.28, x - wide / 2 - 0.2, y + high - 0.5, z + ((i - 1.5) * deep) / 4.4));
+  };
+  const opening = (add: Parameters<Assemble>[0], x: number, y: number, z: number, wide: number, high: number): void => {
+    add(dark, block(0.12, high, wide, x - 0.02, y + high / 2, z));
+    add(beam, block(0.3, 0.3, wide + 0.9, x - 0.05, y + high + 0.15, z));
+  };
+  return [
+    // An upper room on one side, and steps outside that lead to the roof.
+    (add) => {
+      roomOf(add, 11, 6, 13, 0, 0);
+      roomOf(add, 5, 3.6, 5.4, 2.8, 3.6, 6);
+      opening(add, -5.5, 0, -2.6, 1.9, 4);
+      for (const z of [1.6, 4.2]) opening(add, -5.5, 3.6, z, 0.7, 0.9);
+      opening(add, 0.3, 6, 3.6, 1.6, 2.7);
+      for (let i = 0; i < 6; i++) add(stone, block(1.5, i + 1, 2, -4 + i * 1.5, (i + 1) / 2, -7.5));
+    },
+    // A long low house with a walled yard in front of it.
+    (add) => {
+      roomOf(add, 7, 5, 15, 2.5, 0);
+      opening(add, -1, 0, 1.5, 1.9, 3.8);
+      opening(add, -1, 3, -4.5, 0.7, 0.9);
+      for (const s of signs) add(stone, block(6, 5.4, 0.6, -4, -0.3, s * 7.2));
+      add(stone, block(0.6, 5.4, 8.4, -7, -0.3, -3.3));
+      add(stone, block(0.6, 5.4, 3.4, -7, -0.3, 5.8));
+      // A shelter of branches in the yard.
+      add(beam, block(4.4, 0.25, 5, -3.2, 3.5, -4.6));
+      for (const z of [-2.4, -6.6]) add(beam, block(0.25, 3.5, 0.25, -5.2, 1.75, z));
+    },
+    // A tall house beside a low one.
+    (add) => {
+      roomOf(add, 8.5, 8.6, 7, 0.8, 3.2);
+      roomOf(add, 10, 4.8, 6.6, 0, -3.6);
+      opening(add, -5, 0, -4.2, 1.9, 3.7);
+      for (const z of [1.8, 4.6]) opening(add, -3.45, 5.6, z, 0.75, 1.1);
+      opening(add, -3.45, 0, 3.4, 1.7, 3.6);
+    },
+  ];
+}
+
+/** Adds a sculpt in metres to the ground of the era. Only the soil keeps the colours of its corners. */
+function showSculpt(w: Workshop, name: string, mat: THREE.Material, sculpt: Sculpt, sourceId?: string): void {
+  const geometry = sculpt.build();
+  if (!(mat as THREE.MeshStandardMaterial).vertexColors) geometry.deleteAttribute('color');
+  const mesh = new THREE.Mesh(geometry, mat);
+  mesh.name = name;
+  mesh.receiveShadow = true;
+  if (sourceId) tagSource(mesh, sourceId);
+  w.group.add(mesh);
+}
+
+/** The dry-stone walls along `feet` and the level beds behind them, on ground that lies `floor` metres above `rise`. `sown` colours the beds. */
+function terraces(w: Workshop, feet: readonly [Foot, Foot][], floor: number, rise: (x: number, z: number) => number, sown: (x: number, z: number, o: Tint) => void, wallMat: THREE.Material, bedMat: THREE.Material): void {
+  const tile = (bedMat.userData.tileMeters as readonly [number, number])[0];
+  const stone = (wallMat.userData.tileMeters as readonly [number, number])[0];
+  // Count shared segment endpoints so any terrace band that ends on an open hillside tapers smoothly into the slope instead of cutting off vertically.
+  const footKey = (p: THREE.Vector3): string => `${Math.round(p.x * 2)},${Math.round(p.z * 2)}`;
+  const endCounts = new Map<string, number>();
+  for (const [a, b] of feet) {
+    const ka = footKey(a.at), kb = footKey(b.at);
+    endCounts.set(ka, (endCounts.get(ka) ?? 0) + 1);
+    endCounts.set(kb, (endCounts.get(kb) ?? 0) + 1);
+  }
+  const [walls, beds] = [new Sculpt(), new Sculpt()];
+  for (const pair of feet) {
+    const [{ up }] = pair;
+    const alongX = Math.abs(up.z) > Math.abs(up.x);
+    const taperedHigh = (j: number): number => (endCounts.get(footKey(pair[j]!.at)) ?? 0) < 2 ? 0 : pair[j]!.high;
+    walls.grid(1, 1, (i, j, o) => {
+      const { at, up: to } = pair[j]!;
+      const h = taperedHigh(j);
+      // It leans back into the slope, and its foot is in the ground.
+      const back = i * 0.14 * h;
+      o.x = at.x + to.x * back;
+      o.z = at.z + to.z * back;
+      o.y = floor + at.y + (i ? (h > 0 ? h + 0.1 : -0.15) : -0.5);
+      o.u = (alongX ? o.x : o.z) / stone;
+      o.v = (i * (h + 0.6)) / stone;
+    }, { outward: up.clone().negate(), normal: (_i, j, out) => out.copy(pair[j]!.up).negate().setY(0.16).normalize() });
+    beds.grid(1, 1, (i, j, o) => {
+      const { at, up: to, deep } = pair[j]!;
+      const h = taperedHigh(j);
+      const back = i ? deep : 0.14 * h;
+      o.x = at.x + to.x * back;
+      o.z = at.z + to.z * back;
+      o.y = floor + (i ? Math.min(at.y + h, rise(o.x, o.z) + 0.25) : at.y + (h > 0 ? h : -0.15));
+      o.u = o.x / tile;
+      o.v = -o.z / tile;
+      sown(o.x, o.z, o);
+    }, { outward: v3(0, 1, 0), normal: (_i, _j, out) => out.set(0, 1, 0) });
+  }
+  showSculpt(w, 'terrace walls', wallMat, walls);
+  showSculpt(w, 'terraces', bedMat, beds);
+}
+
 /**
  * Actual archaeological Tel Shiloh (Khirbet Seilun, 32.0558° N, 35.2896° E) in metres.
  * The sanctuary stands on the leveled oval summit plateau (flat at y = 0 across the entire Mishkan courtyard,
  * Eli's seat, watch posts, and Chanah story cameras). Around the plateau the mound drops steeply 18–26 m into
  * Wadi Seilun (east), the broad vineyard-filled Shiloh Valley (south, Shoftim 21:19–21), and the western slope /
- * Beis-El–Shechem highway (west), while a narrow low saddle (-3 to -6 m) links the tell northward to the higher
- * Samarian ridge of Efrayim / Levonah. Excavated perimeter features (MB IIIB / Iron I cyclopean wall & glacis,
+ * Beis-El–Shechem highway (west), while a narrow low saddle links the tell northward to the higher ridge of Efrayim /
+ * Levonah. From 115 to 240 m the mound passes into the measured ground of `SHILOH_DEM`, which goes on to 2.4 km. Excavated perimeter features (MB IIIB / Iron I cyclopean wall & glacis,
  * southern stepped gateway, and Area C pillared storage rooms with collared-rim pithoi) are tagged `shiloh_tel_archaeology`.
  */
 const SHILOH_TELL_CX = -30;
@@ -7758,49 +7987,46 @@ const shilohTellU = (x: number, z: number): number => {
   const pear = 1 + 0.08 * smoothstep(z, 0, 56) - 0.04 * smoothstep(-z, 0, 56);
   return ((dx * pear) ** 4 + dz ** 4) ** 0.25;
 };
-// Surrounding Samarian ridges placed outside Wadi Seilun (E), Shiloh Valley (S),
-// western highway trough (W), and north of the connecting Levonah saddle (N).
-const SHILOH_HILLS = [
-  // East ridges across Wadi Seilun (x > +420 m, +45..+85 m)
-  [490, 20, 62, 185], [520, -260, 74, 195], [510, 290, 56, 185], [760, -80, 92, 230], [770, 250, 88, 220],
-  // South ridges: Binyamin / Beis-El hills beyond Emek Shiloh (z > +460 m, +45..+90 m)
-  [-20, 540, 68, 195], [250, 560, 64, 190], [-290, 520, 78, 195], [80, 800, 96, 230], [-280, 820, 108, 230],
-  // West ridges beyond Beis-El–Shechem highway (x < -420 m, +50..+110 m)
-  [-485, 20, 72, 190], [-475, -280, 96, 200], [-470, 310, 84, 195], [-740, -100, 118, 230], [-750, 220, 104, 220],
-  // North ridges: Efrayim / Levonah ridge connected via the narrow northern saddle (z < -340 m, +55..+115 m)
-  [-30, -400, 78, 185], [-260, -410, 96, 200], [230, -390, 72, 190], [-140, -680, 122, 235], [210, -690, 110, 225],
-] as const;
 let shilohCragsFn: ((x: number, z: number) => number) | null = null;
 
+/** Within the first of these distances from the court, in metres, the tell is as the excavations show it. Past the second the ground is as it was measured. */
+export const SHILOH_SURVEY = [115, 240] as const;
+
 /**
- * Pure ground-height query (in metres) for the Tel Shiloh (Khirbet Seilun) mound and
- * surrounding Samarian hills, shared by `hillsOfEfrayim` and `sightlinesOverlay.ts`.
+ * Pure ground-height query (in metres) for the Tel Shiloh (Khirbet Seilun) mound and the measured hills of Efrayim round it
+ * (`SHILOH_DEM`), shared by `hillsOfEfrayim`, `cityErasEarly.ts` and `sightlinesOverlay.ts`.
  */
 export function shilohElevationAt(x: number, z: number): number {
   const u = shilohTellU(x, z);
   if (u <= 1) return 0;
-  const crags = (shilohCragsFn ??= ridges(95, 210, 3));
+  const r = Math.hypot(x, z);
+  const real = smoothstep(r, ...SHILOH_SURVEY);
+  const crags = (shilohCragsFn ??= ridges(95, 210, 3))(x, z);
+  const tell = real === 1 ? 0 : shilohTellSlope(x, z, u, crags);
+  if (real === 0) return tell;
+  // The survey has a point every 75 m, so ledges are added between them. Past the last ridges the ground falls away.
+  const survey = SHILOH_DEM.heightAt(x, z) + (9 * crags - 2.4) * smoothstep(r, 190, 460);
+  return lerp(tell, survey, real) - 190 * smoothstep(r, 2080, 2400);
+}
+
+/** The sides of the tell down to the valleys, as far as the excavations and their surveys reach. */
+function shilohTellSlope(x: number, z: number, u: number, crags: number): number {
   const edge = smoothstep(u, 1.0, 1.95);
   // Winding Wadi Seilun valley to the east (+X).
   const wadiCenterX = 205 + 26 * Math.sin(z / 135) + 12 * Math.cos(z / 68);
   const eastWadi = Math.exp(-(((x - wadiCenterX) / 92) ** 2)) * smoothstep(x, 60, 160);
   // Broad fertile Shiloh Valley to the south & southeast (+Z).
-  const southValley = Math.exp(-(((z - 245) / 115) ** 2)) * smoothstep(z, 65, 155) * smoothstep(x, -340, -140) * (1 - smoothstep(x, 320, 520));
+  const southValley = Math.exp(-(((z - 245) / 115) ** 2)) * smoothstep(z, 65, 155) * smoothstep(x, -340, -140);
   // Narrow connecting saddle northward (-Z) to the Levonah / Efrayim ridge.
-  const northSaddle = Math.exp(-(((x + 28) / 74) ** 2)) * smoothstep(-z, 35, 110) * (1 - smoothstep(-z, 225, 345));
+  const northSaddle = Math.exp(-(((x + 28) / 74) ** 2)) * smoothstep(-z, 35, 110);
   const dirEast = smoothstep(x - SHILOH_TELL_CX, 20, 120);
   const dirSouth = smoothstep(z, 10, 100);
   const baseDrop = lerp(lerp(18, 25, dirEast), 23, dirSouth);
-  const skirtDrop = -baseDrop * (1 - 0.78 * northSaddle) * edge;
-  const valleyCarve = -6.0 * eastWadi - 5.0 * southValley;
-  const ridgeMask = smoothstep(u, 2.0, 3.8);
-  const sum = SHILOH_HILLS.reduce((all, [hx, hz, tall, wide]) => all + tall * Math.exp((-1.5 * ((x - hx) ** 2 + (z - hz) ** 2)) / wide ** 2), 0);
-  const crag = (11 * crags(x, z) - 2.5) * smoothstep(u, 1.4, 2.6) * (1 - 0.65 * northSaddle);
-  const r = Math.hypot(x, z);
-  return skirtDrop + valleyCarve + sum * ridgeMask + crag - 150 * smoothstep(r, 860, 1200);
+  const crag = (11 * crags - 2.5) * smoothstep(u, 1.4, 2.6) * (1 - 0.65 * northSaddle);
+  return -baseDrop * (1 - 0.78 * northSaddle) * edge - 6.0 * eastWadi - 5.0 * southValley + crag;
 }
 
-const SHILOH_RINGS = [0, 20, ...range(25).map((i) => 28 + 4 * i), 130, 137, 145, 154, 164, 175, 187, 200, 214, 229, 245, 262, 280, 300, 322, 346, 372, 400, 430, 462, 498, 540, 590, 650, 720, 800, 880, 960, 1060, 1200];
+const SHILOH_RINGS = [0, 20, ...range(25).map((i) => 28 + 4 * i), 130, 137, 145, 154, 164, 175, 187, 200, 214, 229, 245, 262, 280, 300, 322, 346, 372, 400, 430, 462, 498, 540, 590, ...range(24).map((i) => 590 * 1.0602 ** (i + 1))];
 const SHILOH_AROUND = 192;
 /** The hills of Efrayim as they are drawn, without the beds of the terraces. */
 export const SHILOH_LAND: DrawnLand = {
@@ -7837,7 +8063,8 @@ function hillsOfEfrayim(w: Workshop): void {
     const kind = kindOf(u, v);
     const green = smoothstep(kind + 0.1 * (tuft(v * 1.3, u * 1.3) - 0.5), 0.24, 0.52);
     const red = 0.55 * smoothstep(kind, 0.26, 0.12);
-    const pale = smoothstep(worn(v, u), 0.62, 0.85) * 0.7;
+    // Bare limestone, less of it on the far slopes, where it would look like patches of mist.
+    const pale = smoothstep(worn(v, u), 0.62, 0.85) * (0.7 - 0.5 * smoothstep(Math.hypot(x, z), 180, 420));
     const tone = 0.9 + 0.24 * tuft(u * 1.7, v * 1.7);
     const [r, g, b] = [lerp(lerp(0.9, 0.36, green), 0.95, red), lerp(lerp(0.9, 0.62, green), 0.68, red), lerp(lerp(0.54, 0.2, green), 0.46, red)];
     o.r = tone * lerp(r, 1.15, pale);
@@ -7879,14 +8106,13 @@ function hillsOfEfrayim(w: Workshop): void {
     o.g = lerp(o.g, 0.92, wadiBed * 0.45);
     o.b = lerp(o.b, 0.78, wadiBed * 0.45);
     // Far hills are paler and bluer.
-    const haze = 0.5 * smoothstep(r, 420, 950);
+    const haze = 0.42 * smoothstep(r, 420, 1100) + 0.28 * smoothstep(r, 1000, 2200);
     o.r = lerp(o.r, 0.6, haze);
     o.g = lerp(o.g, 0.72, haze);
     o.b = lerp(o.b, 0.82, haze);
   });
 
   // --- The terraces ------------------------------------------------------------------------------
-  const tile = (m.soil.userData.tileMeters as readonly [number, number])[0];
   const stone = (m.drystone.userData.tileMeters as readonly [number, number])[0];
   const rand = seededRandom(369);
   const fallow = tileNoise(97, 29);
@@ -7897,53 +8123,7 @@ function hillsOfEfrayim(w: Workshop): void {
   const inVineyard = ({ x, z }: THREE.Vector3): boolean => z > 112 && z < 325 && x > -175 && x < 210;
   const feet = contours(rise, rings.filter((r) => r <= 590), around, SHILOH_TERRACE_STEP)
     .filter(([{ at }]) => !onWallBand(at.x, at.z) && !inGatewayRoad(at.x, at.z) && !inAreaC(at.x, at.z) && (inTown(at) || inVineyard(at) || fallow(at.x / 1300 + 0.5 + 0.04 * tuft(at.z / 700 + 0.5, at.x / 700 + 0.5), at.z / 1300 + 0.5) > 0.42));
-  // Count shared segment endpoints so any terrace band that ends on an open hillside tapers smoothly into the slope instead of cutting off vertically.
-  const footKey = (p: THREE.Vector3): string => `${Math.round(p.x * 2)},${Math.round(p.z * 2)}`;
-  const endCounts = new Map<string, number>();
-  for (const [a, b] of feet) {
-    const ka = footKey(a.at), kb = footKey(b.at);
-    endCounts.set(ka, (endCounts.get(ka) ?? 0) + 1);
-    endCounts.set(kb, (endCounts.get(kb) ?? 0) + 1);
-  }
-  const [walls, beds] = [new Sculpt(), new Sculpt()];
-  for (const pair of feet) {
-    const [{ up }] = pair;
-    const alongX = Math.abs(up.z) > Math.abs(up.x);
-    const taperedHigh = (j: number): number => (endCounts.get(footKey(pair[j]!.at)) ?? 0) < 2 ? 0 : pair[j]!.high;
-    walls.grid(1, 1, (i, j, o) => {
-      const { at, up: to } = pair[j]!;
-      const h = taperedHigh(j);
-      // It leans back into the slope, and its foot is in the ground.
-      const back = i * 0.14 * h;
-      o.x = at.x + to.x * back;
-      o.z = at.z + to.z * back;
-      o.y = floor + at.y + (i ? (h > 0 ? h + 0.1 : -0.15) : -0.5);
-      o.u = (alongX ? o.x : o.z) / stone;
-      o.v = (i * (h + 0.6)) / stone;
-    }, { outward: up.clone().negate(), normal: (_i, j, out) => out.copy(pair[j]!.up).negate().setY(0.16).normalize() });
-    beds.grid(1, 1, (i, j, o) => {
-      const { at, up: to, deep } = pair[j]!;
-      const h = taperedHigh(j);
-      const back = i ? deep : 0.14 * h;
-      o.x = at.x + to.x * back;
-      o.z = at.z + to.z * back;
-      o.y = floor + (i ? Math.min(at.y + h, rise(o.x, o.z) + 0.25) : at.y + (h > 0 ? h : -0.15));
-      o.u = o.x / tile;
-      o.v = -o.z / tile;
-      sown(o.x, o.z, o);
-    }, { outward: v3(0, 1, 0), normal: (_i, _j, out) => out.set(0, 1, 0) });
-  }
-  const show = (name: string, mat: THREE.Material, sculpt: Sculpt, sourceId?: string): void => {
-    const geometry = sculpt.build();
-    if (mat !== m.soil) geometry.deleteAttribute('color');
-    const mesh = new THREE.Mesh(geometry, mat);
-    mesh.name = name;
-    mesh.receiveShadow = true;
-    if (sourceId) tagSource(mesh, sourceId);
-    w.group.add(mesh);
-  };
-  show('terrace walls', m.drystone, walls);
-  show('terraces', m.soil, beds);
+  terraces(w, feet, floor, rise, sown, m.drystone, m.soil);
 
   // --- Excavated archaeological features of Tel Shiloh (merged, zero extra PointLights) -----------
   const townJudean = w.noPointLights(m.judean);
@@ -8019,8 +8199,8 @@ function hillsOfEfrayim(w: Workshop): void {
         o.v = row ? 5.5 / stone : 0;
       }, { outward: v3(a.out.x, 0.6, a.out.z), normal: (_r, c, out) => out.set(pair[c]!.out.x * 0.6, 0.8, pair[c]!.out.z * 0.6).normalize() });
     }
-    show('tel-shiloh-cyclopean-wall', townDrystone, cyclopean, 'shiloh_tel_archaeology');
-    show('tel-shiloh-glacis', townFieldstone, glacis, 'shiloh_tel_archaeology');
+    showSculpt(w, 'tel-shiloh-cyclopean-wall', townDrystone, cyclopean, 'shiloh_tel_archaeology');
+    showSculpt(w, 'tel-shiloh-glacis', townFieldstone, glacis, 'shiloh_tel_archaeology');
 
     // 2. Southern Gateway bastion piers & stepped approach road descending to the Shiloh Valley vineyards.
     const [, gateRimZ] = tellPoint(Math.PI / 2, 1.045);
@@ -8282,7 +8462,7 @@ function hillsOfEfrayim(w: Workshop): void {
       o.v = [0, 0.6, 1.1, 1.7][i]! / stone;
     }, { outward: v3(0, 1, 0) });
   }
-  show('field walls', m.drystone, fence);
+  showSculpt(w, 'field walls', m.drystone, fence);
   strewn(w, m.ashlar, 260, 290, 613, [0.35, 1.5], (x, z) => {
     const [px, pz] = [x * AMAH, z * AMAH];
     return (Math.abs(x + 89) > 62 || Math.abs(z) > 36) && trodden(px, pz) < 0.2 && !onWallBand(px, pz) && !inGatewayRoad(px, pz) && !inAreaC(px, pz);
@@ -8314,50 +8494,7 @@ function hillsOfEfrayim(w: Workshop): void {
     if (homes.every((q) => q.distanceTo(p) > 5.8)) plant(p, 0.5 + rand() * 0.4);
   });
   oliveTrees(w, trees, greens);
-  /** A room with a parapet round its roof, and the ends of its beams above the door. The door is at -X. */
-  const roomOf = (add: Parameters<Assemble>[0], wide: number, high: number, deep: number, x: number, z: number, y = 0): void => {
-    add(townJudean, block(wide, high + (y ? 0 : 3), deep, x, y + (y ? high : high - 3) / 2, z));
-    for (const s of signs) {
-      add(townJudean, block(wide, 0.8, 0.55, x, y + high + 0.4, z + s * (deep / 2 - 0.27)));
-      add(townJudean, block(0.55, 0.8, deep - 1.1, x + s * (wide / 2 - 0.27), y + high + 0.4, z));
-    }
-    for (let i = 0; i < 4; i++) add(townBark, block(0.7, 0.28, 0.28, x - wide / 2 - 0.2, y + high - 0.5, z + ((i - 1.5) * deep) / 4.4));
-  };
-  const opening = (add: Parameters<Assemble>[0], x: number, y: number, z: number, wide: number, high: number): void => {
-    add(townDark, block(0.12, high, wide, x - 0.02, y + high / 2, z));
-    add(townBark, block(0.3, 0.3, wide + 0.9, x - 0.05, y + high + 0.15, z));
-  };
-  const kinds: readonly Assemble[] = [
-    // An upper room on one side, and steps outside that lead to the roof.
-    (add) => {
-      roomOf(add, 11, 6, 13, 0, 0);
-      roomOf(add, 5, 3.6, 5.4, 2.8, 3.6, 6);
-      opening(add, -5.5, 0, -2.6, 1.9, 4);
-      for (const z of [1.6, 4.2]) opening(add, -5.5, 3.6, z, 0.7, 0.9);
-      opening(add, 0.3, 6, 3.6, 1.6, 2.7);
-      for (let i = 0; i < 6; i++) add(townJudean, block(1.5, i + 1, 2, -4 + i * 1.5, (i + 1) / 2, -7.5));
-    },
-    // A long low house with a walled yard in front of it.
-    (add) => {
-      roomOf(add, 7, 5, 15, 2.5, 0);
-      opening(add, -1, 0, 1.5, 1.9, 3.8);
-      opening(add, -1, 3, -4.5, 0.7, 0.9);
-      for (const s of signs) add(townJudean, block(6, 5.4, 0.6, -4, -0.3, s * 7.2));
-      add(townJudean, block(0.6, 5.4, 8.4, -7, -0.3, -3.3));
-      add(townJudean, block(0.6, 5.4, 3.4, -7, -0.3, 5.8));
-      // A shelter of branches in the yard.
-      add(townBark, block(4.4, 0.25, 5, -3.2, 3.5, -4.6));
-      for (const z of [-2.4, -6.6]) add(townBark, block(0.25, 3.5, 0.25, -5.2, 1.75, z));
-    },
-    // A tall house beside a low one.
-    (add) => {
-      roomOf(add, 8.5, 8.6, 7, 0.8, 3.2);
-      roomOf(add, 10, 4.8, 6.6, 0, -3.6);
-      opening(add, -5, 0, -4.2, 1.9, 3.7);
-      for (const z of [1.8, 4.6]) opening(add, -3.45, 5.6, z, 0.75, 1.1);
-      opening(add, -3.45, 0, 3.4, 1.7, 3.6);
-    },
-  ];
+  const kinds = townHouses(townJudean, townBark, townDark);
   houses.forEach(({ places, tones }, i) => repeated(w, 'houses of the town', places, kinds[i]!, undefined, { shadow: null, traits: [{ name: 'color', size: 3, values: Float32Array.from(tones) }] }));
 }
 

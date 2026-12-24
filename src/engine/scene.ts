@@ -64,6 +64,7 @@ import { updateFrameMatrices } from './frameMatrices';
 import { compareOpaque, setOrderEye } from './opaqueOrder';
 import { StaticShadowCache, type StaticShadowStats } from './staticShadowCache';
 import { HAR_HABAYIS, MOUNTAIN_PYRE, WATER_PATH } from '../data/dimensions';
+import { JERUSALEM_DEM } from '../data/jerusalemDem';
 
 /** One amah in metres. Equal to AMAH in src/data/dimensions.ts. */
 const AMAH = 0.48;
@@ -1220,7 +1221,8 @@ function curve(points: readonly (readonly [number, number])[]): (x: number) => n
 // Ground height along each axis, measured from the platform floor. The shape
 // follows the real site: Kidron about 60 m below the mount to the east, Har
 // HaZeisim about 75 m above it, the shallow central valley to the west, the
-// Hinnom junction to the south, and higher ridges to the north.
+// Hinnom junction to the south, and higher ridges to the north. From 660 m on
+// these curves give way to the measured hills: see `measuredTerrainShare`.
 const EAST = curve([[120, -22], [165, -36], [245, -64], [290, -62], [430, -22], [600, 34], [790, 76], [930, 70], [1300, 12], [1900, -10], [2700, 30], [4600, 60]]);
 const LEGACY_WEST = curve([[120, -9], [160, -14], [225, -24], [300, -19], [470, 10], [680, 33], [1000, 26], [1500, 52], [2300, 64], [4600, 120]]);
 const WEST = curve([[120, -9], [165, -15], [185, -15.5], [230, -7.5], [285, 2.5], [360, 14], [470, 22], [680, 34], [1000, 28], [1500, 52], [2300, 64], [4600, 120]]);
@@ -1272,9 +1274,44 @@ function rawNewBase(x: number, z: number): number {
   return base;
 }
 
-/** Elevation delta (m) between the 4-side real-Jerusalem terrain profile and the legacy pre-Pass-80 baseline, used to re-seat pre-baked J3DB buildings. */
+/** Within this distance of the Even HaShtiyah, in metres, the ground is the surveyed one that walls, gates, streets and tunnels are built on. */
+const SURVEYED_RADIUS = 660;
+/** So are two places farther out: the lower City of David with the Shiloach pool, its dam and its wall, and the top of Har HaMishchah with its beacon. */
+const SURVEYED_BEYOND = [{ x0: -200, x1: 180, z0: 400, z1: 960 }, { x0: 400, x1: 840, z0: -300, z1: 160 }] as const;
+/** Over this many metres outside of them, the ground passes into the measured hills. */
+const SURVEYED_EDGE = 340;
+
+/** Share of the measured ground (`JERUSALEM_DEM`): exactly 0 in the surveyed zone round Har HaBayis, and 1 on the hills beyond it. */
+export function measuredTerrainShare(x: number, z: number): number {
+  let out = Math.hypot(x, z) - SURVEYED_RADIUS;
+  for (const { x0, x1, z0, z1 } of SURVEYED_BEYOND) {
+    if (out > 0) out = Math.min(out, Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, z0 - z, z - z1)));
+  }
+  return out <= 0 ? 0 : THREE.MathUtils.smoothstep(out, 0, SURVEYED_EDGE);
+}
+
+/** The curves of the four sides with hills and knolls on them, before any pool is cut. */
+function modelledHeight(x: number, z: number): number {
+  // A rounded square distance, so the valleys wrap the corners of the platform.
+  const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
+  const base = rawNewBase(x, z);
+  const far = THREE.MathUtils.smoothstep(s, 180, 1100);
+  const hills = fbm(x * 0.0021 + 5.2, z * 0.0021 - 3.1, 4) * lerp(3, 42, far);
+  const knolls = fbm(x * 0.011 + 1.7, z * 0.011 + 8.3, 3) * lerp(1.6, 7, far);
+  return Math.min(base + hills + knolls, s < 175 ? -6 : Infinity);
+}
+
+/** How far the measured hills lift or lower the modelled ground, in metres. The survey has a point every 229 m, so spurs and knolls are added between them. */
+function measuredShift(x: number, z: number, modelled?: number): number {
+  const share = measuredTerrainShare(x, z);
+  if (share === 0) return 0;
+  const spurs = fbm(x * 0.0052 + 3.3, z * 0.0052 - 6.1, 4) * 19;
+  return share * (JERUSALEM_DEM.heightAt(x, z) + spurs - (modelled ?? modelledHeight(x, z)));
+}
+
+/** Elevation delta (m) between the drawn terrain and the legacy pre-Pass-80 baseline, used to re-seat pre-baked J3DB buildings. */
 export function terrainDeltaAt(x: number, z: number): number {
-  return rawNewBase(x, z) - rawLegacyBase(x, z);
+  return rawNewBase(x, z) - rawLegacyBase(x, z) + measuredShift(x, z);
 }
 
 /** Backwards-compatible alias for `terrainDeltaAt` (re-seats all 4 sides of pre-baked J3DB buildings). */
@@ -1315,13 +1352,8 @@ export function terrainHeightAt(x: number, z: number): number {
 }
 
 function terrainSample(x: number, z: number): number {
-  // A rounded square distance, so the valleys wrap the corners of the platform.
-  const s = Math.pow(x * x * x * x + z * z * z * z, 0.25);
-  const base = rawNewBase(x, z);
-  const far = THREE.MathUtils.smoothstep(s, 180, 1100);
-  const hills = fbm(x * 0.0021 + 5.2, z * 0.0021 - 3.1, 4) * lerp(3, 42, far);
-  const knolls = fbm(x * 0.011 + 1.7, z * 0.011 + 8.3, 3) * lerp(1.6, 7, far);
-  let h = Math.min(base + hills + knolls, s < 175 ? -6 : Infinity);
+  const modelled = modelledHeight(x, z);
+  let h = modelled + measuredShift(x, z, modelled);
 
   // Excavate the 1-to-1 Shiloach Pool basin (floor -92.0 m, water -89.8 m, rim -86.2 m)
   // smoothly below -96.5 m with widened inner flat footprint so coarse 288×128 polar triangles
