@@ -918,6 +918,153 @@ function renderLoaderText(): void {
   }
 }
 
+/** Compact loading-screen labels for experimental renderers (0 Latin in Hebrew/Yiddish). */
+const LOADER_ENGINE_TEXT: Readonly<Record<Lang, {
+  readonly region: string;
+  readonly renderer: string;
+  readonly webgl: string;
+  readonly webgpu: string;
+  readonly blood: string;
+  readonly off: string;
+  readonly kernel: string;
+  readonly full: string;
+}>> = {
+  en: { region: 'Experimental renderers', renderer: 'Renderer', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'Off', kernel: 'Kernel', full: 'Full 3D' },
+  he: { region: 'מנועי תצוגה ניסיוניים', renderer: 'מנוע תצוגה', webgl: 'רגיל', webgpu: 'מתקדם (בטא)', blood: 'מנוע בלאד', off: 'כבוי', kernel: 'ליבה', full: 'תלת־ממד מלא' },
+  yi: { region: 'עקספּערימענטאַלע מאָטאָרן', renderer: 'תצוגה־מאָטאָר', webgl: 'נאָרמאַל', webgpu: 'פֿאָרגעשריטן (בעטאַ)', blood: 'בלאָד מאָטאָר', off: 'אויס', kernel: 'קערן', full: 'פֿול' },
+  fr: { region: 'Moteurs expérimentaux', renderer: 'Rendu', webgl: 'WebGL', webgpu: 'WebGPU (Bêta)', blood: 'Blood WASM', off: 'Désactivé', kernel: 'Noyau', full: '3D complète' },
+  ru: { region: 'Экспериментальные движки', renderer: 'Рендер', webgl: 'WebGL', webgpu: 'WebGPU (бета)', blood: 'Blood WASM', off: 'Выкл.', kernel: 'Ядро', full: 'Полный 3D' },
+  es: { region: 'Motores experimentales', renderer: 'Renderizador', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'No', kernel: 'Núcleo', full: '3D completo' },
+};
+
+const RENDERER_STORAGE_KEY = 'mikdash-renderer';
+const BLOOD_STORAGE_KEY_LOCAL = 'mikdash-experimental-blood';
+const BLOOD_URL_MODES: Readonly<Record<string, BloodMode>> = {
+  '1': 'full', full: 'full', builder: 'full', kernel: 'kernel', '0': 'off', off: 'off',
+};
+
+let loaderEngineNoteKey: 'rendererWebgpuUnsupported' | null = null;
+let loaderActiveRenderer: 'webgl' | 'webgpu' | null = null;
+let loaderApplyBloodMode: ((mode?: BloodMode) => void) | undefined;
+
+const readLoaderRendererMode = (): 'webgl' | 'webgpu' => {
+  if (loaderActiveRenderer) return loaderActiveRenderer;
+  const query = new URLSearchParams(window.location.search).get('renderer')?.trim().toLowerCase();
+  if (query === 'webgl') return 'webgl';
+  if (query === 'webgpu') return 'webgpu';
+  try {
+    if (!deterministic && window.localStorage.getItem(RENDERER_STORAGE_KEY)?.trim().toLowerCase() === 'webgpu'
+      && !window.sessionStorage.getItem('mikdash-webgpu-lost')) {
+      return 'webgpu';
+    }
+  } catch { /* ignore */ }
+  return 'webgl';
+};
+
+const readLoaderBloodMode = (): BloodMode => {
+  if (import.meta.env.MODE === 'native') return 'off';
+  const asked = new URLSearchParams(window.location.search).get('blood')?.trim().toLowerCase();
+  if (asked !== undefined && Object.hasOwn(BLOOD_URL_MODES, asked)) return BLOOD_URL_MODES[asked]!;
+  try {
+    const saved = window.localStorage.getItem(BLOOD_STORAGE_KEY_LOCAL);
+    if (saved === 'off' || saved === 'kernel' || saved === 'full') return saved;
+  } catch { /* ignore */ }
+  return 'off';
+};
+
+const switchRendererChoice = (mode: 'webgl' | 'webgpu'): void => {
+  if (mode === 'webgpu' && (typeof navigator === 'undefined' || !('gpu' in navigator))) {
+    loaderEngineNoteKey = 'rendererWebgpuUnsupported';
+    syncLoaderEngineBar();
+    return;
+  }
+  try {
+    if (mode === 'webgpu') {
+      window.localStorage.setItem(RENDERER_STORAGE_KEY, 'webgpu');
+      window.sessionStorage.removeItem('mikdash-webgpu-lost');
+    } else {
+      window.localStorage.removeItem(RENDERER_STORAGE_KEY);
+    }
+  } catch { /* ignore */ }
+  const url = new URL(window.location.href);
+  if (mode === 'webgpu') {
+    url.searchParams.set('renderer', 'webgpu');
+  } else {
+    url.searchParams.delete('renderer');
+    url.searchParams.delete('force_sw_webgpu');
+  }
+  const nextHref = url.toString();
+  if (nextHref === window.location.href) window.location.reload();
+  else window.location.assign(nextHref);
+};
+
+const switchLoaderBloodChoice = (mode: BloodMode): void => {
+  if (import.meta.env.MODE === 'native') return;
+  try {
+    if (mode === 'off') window.localStorage.removeItem(BLOOD_STORAGE_KEY_LOCAL);
+    else window.localStorage.setItem(BLOOD_STORAGE_KEY_LOCAL, mode);
+  } catch { /* ignore */ }
+  const here = new URL(window.location.href);
+  if (here.searchParams.has('blood')) {
+    if (mode === 'off') here.searchParams.delete('blood');
+    else here.searchParams.set('blood', mode);
+    window.history.replaceState(window.history.state, '', here);
+  }
+  loaderEngineNoteKey = null;
+  syncLoaderEngineBar();
+  loaderApplyBloodMode?.(mode);
+};
+
+function renderLoaderEngineBar(): void {
+  const bar = document.getElementById('loader-engine-bar');
+  if (!bar) return;
+  if (deterministic) {
+    bar.hidden = true;
+    return;
+  }
+  const copy = LOADER_ENGINE_TEXT[lang];
+  const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const webgpuTitle = hasWebGpu ? '' : ` title="${t(lang, 'rendererWebgpuUnsupported')}"`;
+  const bloodGroup = import.meta.env.MODE === 'native' ? '' : `
+    <div class="loader-engine-group" role="group" aria-label="${copy.blood}">
+      <span class="loader-engine-label">${copy.blood}</span>
+      <span class="loader-engine-seg">
+        <button type="button" class="loader-engine-btn" data-loader-blood="off" aria-pressed="false">${copy.off}</button>
+        <button type="button" class="loader-engine-btn" data-loader-blood="kernel" aria-pressed="false">${copy.kernel}</button>
+        <button type="button" class="loader-engine-btn" data-loader-blood="full" aria-pressed="false">${copy.full}</button>
+      </span>
+    </div>`;
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', copy.region);
+  bar.innerHTML = `
+    <div class="loader-engine-group" role="group" aria-label="${copy.renderer}">
+      <span class="loader-engine-label">${copy.renderer}</span>
+      <span class="loader-engine-seg">
+        <button type="button" class="loader-engine-btn" data-loader-renderer="webgl" aria-pressed="false">${copy.webgl}</button>
+        <button type="button" class="loader-engine-btn${hasWebGpu ? '' : ' is-unavailable'}" data-loader-renderer="webgpu" aria-pressed="false"${webgpuTitle}>${copy.webgpu}</button>
+      </span>
+    </div>${bloodGroup}
+    <p class="loader-engine-note" data-loader-engine-note role="status" aria-live="polite"></p>`;
+  bar.hidden = false;
+  syncLoaderEngineBar();
+}
+
+function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | null): void {
+  if (noteKey !== undefined) loaderEngineNoteKey = noteKey;
+  const bar = document.getElementById('loader-engine-bar');
+  if (!bar || bar.hidden) return;
+  const activeRenderer = readLoaderRendererMode();
+  for (const btn of bar.querySelectorAll<HTMLButtonElement>('[data-loader-renderer]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.loaderRenderer === activeRenderer));
+  }
+  const activeBlood = readLoaderBloodMode();
+  for (const btn of bar.querySelectorAll<HTMLButtonElement>('[data-loader-blood]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.loaderBlood === activeBlood));
+  }
+  const noteEl = bar.querySelector<HTMLElement>('[data-loader-engine-note]');
+  if (noteEl) noteEl.textContent = loaderEngineNoteKey ? t(lang, loaderEngineNoteKey) : '';
+}
+
 /** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
 function renderLoaderOptions(): void {
   const loader = document.getElementById('loader');
@@ -925,6 +1072,7 @@ function renderLoaderOptions(): void {
   renderLoaderLang();
   renderLoaderText();
   renderLoaderMenus();
+  renderLoaderEngineBar();
   restoreFocus?.();
 }
 
@@ -1083,6 +1231,25 @@ function initLoaderPicker(): void {
     if (!sel || !isLang(sel.value)) return;
     applyLoaderLang(sel.value);
   });
+  loader.addEventListener('click', (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
+    if (!btn) return;
+    if (btn.dataset.loaderRenderer === 'webgl' || btn.dataset.loaderRenderer === 'webgpu') {
+      const next = btn.dataset.loaderRenderer;
+      if (next !== readLoaderRendererMode() || (next === 'webgpu' && (typeof navigator === 'undefined' || !('gpu' in navigator)))) {
+        switchRendererChoice(next);
+      }
+      return;
+    }
+    if (btn.dataset.loaderBlood === 'off' || btn.dataset.loaderBlood === 'kernel' || btn.dataset.loaderBlood === 'full') {
+      switchLoaderBloodChoice(btn.dataset.loaderBlood);
+      return;
+    }
+    if (btn.dataset.loaderLang && isLang(btn.dataset.loaderLang)) {
+      applyLoaderLang(btn.dataset.loaderLang);
+      return;
+    }
+  });
   renderLoaderOptions();
   if (bypassLoaderPicker) return;
   void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
@@ -1104,10 +1271,6 @@ function initLoaderPicker(): void {
   loader.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn) return;
-    if (btn.dataset.loaderLang && isLang(btn.dataset.loaderLang)) {
-      applyLoaderLang(btn.dataset.loaderLang);
-      return;
-    }
     if (btn.dataset.loaderMenu) {
       const menu = btn.dataset.loaderMenu as LoaderMenuId;
       openLoaderMenu = openLoaderMenu === menu ? null : menu;
@@ -1802,6 +1965,8 @@ async function boot(): Promise<Temple> {
   if (webgpuRequested && webgpuFallbackReason) {
     try { window.localStorage.removeItem('mikdash-renderer'); } catch { /* ignore */ }
   }
+  loaderActiveRenderer = webgpuRuntime ? 'webgpu' : 'webgl';
+  syncLoaderEngineBar(webgpuRequested && webgpuFallbackReason ? 'rendererWebgpuUnsupported' : null);
   const createEngine = (gpu: import('./engine/webgpuRuntime').WebGpuRuntimeHandle | null, reason: string | null) =>
     new TempleEngine({
       container,
@@ -2558,6 +2723,7 @@ async function boot(): Promise<Temple> {
       refresh: () => void refresh(),
     })).setMode(mode))
     .catch(studyError));
+  loaderApplyBloodMode = setBloodMode;
 
   function attach<T extends {
     group: THREE.Group;
@@ -7303,26 +7469,7 @@ async function boot(): Promise<Temple> {
     },
     startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, feedbackDiagnostics, setMeasure, templeMeters,
     setRenderer(mode) {
-      try {
-        if (mode === 'webgpu') {
-          window.localStorage.setItem('mikdash-renderer', 'webgpu');
-          window.sessionStorage.removeItem('mikdash-webgpu-lost');
-        } else {
-          window.localStorage.removeItem('mikdash-renderer');
-        }
-      } catch {
-        // Ignore storage restrictions.
-      }
-      const url = new URL(window.location.href);
-      if (mode === 'webgpu') {
-        url.searchParams.set('renderer', 'webgpu');
-      } else {
-        url.searchParams.delete('renderer');
-        url.searchParams.delete('force_sw_webgpu');
-      }
-      const nextHref = url.toString();
-      if (nextHref === window.location.href) window.location.reload();
-      else window.location.assign(nextHref);
+      switchRendererChoice(mode);
     },
     enterVR, setPresentDay, setBloodMode, setScaleReference, setExistingPlatform,
     setMatmoniyos(on) {
@@ -8066,8 +8213,8 @@ async function boot(): Promise<Temple> {
   });
   window.addEventListener('pagehide', dismissWebglLostBanner);
 
-  // After the first frame, and only for who asked for it.
-  if (params.has('blood') || storedValue('mikdash-experimental-blood')) setBloodMode?.();
+  // After the first frame, and only for who asked for it (reads live choice in case toggled on the loading screen).
+  if (readLoaderBloodMode() !== 'off') setBloodMode?.();
 
   if (bypassLoaderPicker) {
     openUi();
