@@ -30,6 +30,11 @@
  * Automation: window.__TEMPLE_APP__ (see TempleAppApi).
  */
 
+import { installConsoleCapture } from './engine/consoleCapture';
+
+const stopConsoleCapture = typeof window !== 'undefined' ? installConsoleCapture(window, console) : undefined;
+if (import.meta.hot && stopConsoleCapture) import.meta.hot.dispose(stopConsoleCapture);
+
 // Recover once if an open tab requests a lazy chunk purged by a newer service worker deploy.
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
@@ -87,7 +92,7 @@ import type { AccountModalController, AccountModalTab, AccountAuthMode } from '.
 import type { SignupNudgeController } from './ui/signupNudge';
 import type { UserBookmark, UserShittahPreset } from './data/accountClient';
 import {
-  apiFetch, getPublicHref, getPublicOrigin, getPublicPageUrl, isNativeApp, registerAppUrlOpenHandler, registerBackButtonHandler, saveOrShareFile,
+  apiFetch, getPublicOrigin, getPublicPageUrl, isNativeApp, registerAppUrlOpenHandler, registerBackButtonHandler, saveOrShareFile,
   startPlatform, triggerHaptic,
   NATIVE_BUILD, onThermalLevelChange,
 } from './platform';
@@ -6021,7 +6026,8 @@ async function boot(): Promise<Temple> {
       amahStandard,
       shittahParam: encodeShittah(shittah),
       overlays: overlayParts.join(', '),
-      pageUrl: getPublicHref(),
+      // The generated view link already carries camera state. Never publish raw auth parameters.
+      pageUrl: getPublicPageUrl(),
       timestamp: new Date().toISOString(),
     };
   };
@@ -7571,6 +7577,10 @@ async function boot(): Promise<Temple> {
         else compareBar.close();
       }
     },
+    captureFeedbackView: () => {
+      engine.render();
+      return engine.renderer.domElement;
+    },
     startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, feedbackDiagnostics, setMeasure, templeMeters,
     setRenderer(mode) {
       switchRendererChoice(mode);
@@ -7708,6 +7718,7 @@ async function boot(): Promise<Temple> {
   const loopListeners = new AbortController();
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
+    stopConsoleCapture?.();
     cancelStage2Idle();
     loopListeners.abort();
     studioPointerListeners.abort();

@@ -650,3 +650,39 @@ body {
     opacity: 1;
   }
 }
+
+/* Feedback images and preformatted text must not widen the table. */
+.adm-attachments {
+  width: clamp(240px, 32vw, 420px);
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.adm-attachments summary {
+  min-height: 44px;
+  padding-block: 11px;
+  color: var(--adm-gold);
+  cursor: pointer;
+}
+.adm-attachments summary span { margin-inline-end: 6px; }
+.adm-attachments a[data-control="screenshot"] {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  margin: 4px 0 10px;
+  background: var(--adm-bg);
+}
+.adm-attachments img { width: 100%; max-height: 280px; object-fit: contain; }
+.adm-console pre {
+  max-height: 16rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  padding: 12px;
+  margin: 8px 0;
+  border-radius: 6px;
+  background: var(--adm-bg);
+  font: 12px/1.5 ui-monospace, monospace;
+}
+@media (pointer: coarse) {
+  .adm-attachments :is(summary, button, a) { min-height: 48px; min-width: 48px; }
+}

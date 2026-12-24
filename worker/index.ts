@@ -21,6 +21,7 @@
  * that the file type-checks without extra packages.
  */
 
+import { decodeScreenshot, parseConsoleLogs } from './feedbackAttachments';
 import { accountErrorText } from '../src/ui/accountShared';
 import { handleAccountAndDataApi, hasGoogle, isAccountOrDataPath } from './accountApi';
 import { withNativeClients } from './nativeAuth';
@@ -479,10 +480,10 @@ async function handleFeedback(
   env: Env,
   url: URL,
   origins: ReadonlySet<string>,
-): Promise<{ ok: true; contactDelivered?: boolean }> {
+): Promise<{ ok: true; contactDelivered?: boolean; attachmentsDelivered?: boolean }> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
-  const raw = await readBody(request);
+  const raw = await readBody(request, 900 * 1024);
   let input: unknown;
   try {
     input = JSON.parse(raw);
@@ -495,6 +496,21 @@ async function handleFeedback(
   if (typeof input.website === 'string' && input.website.trim() !== '') return { ok: true };
 
   const report = parseReport(input, origins);
+  // Keep attachments out of Report entirely, including the private contact mirror and notifications.
+  const consoleLogs = parseConsoleLogs(input.consoleLogs);
+  if (consoleLogs === null) throw new Rejected(400, 'invalid_console_logs');
+  let screenshotMime = '';
+  let screenshotData = '';
+  if (input.screenshot !== undefined) {
+    const shot = input.screenshot;
+    if (!isRecord(shot) || typeof shot.mime !== 'string' || typeof shot.data !== 'string') {
+      throw new Rejected(400, 'invalid_screenshot');
+    }
+    const decoded = decodeScreenshot(shot.mime, shot.data);
+    if (typeof decoded === 'string') throw new Rejected(decoded === 'screenshot_too_large' ? 413 : 400, decoded);
+    screenshotMime = shot.mime;
+    screenshotData = shot.data;
+  }
 
   if (!env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
   if (!(await withinRateLimit(request))) throw new Rejected(429, 'rate_limited');
@@ -548,6 +564,7 @@ async function handleFeedback(
   const effectiveEmail = report.email || accountEmail;
   let contactDelivered: boolean | undefined = contactRequested ? false : undefined;
 
+  let attachmentsDelivered = false;
   if (env.DB) {
     let userId: number | null = null;
     if (accountEmail) {
@@ -562,6 +579,7 @@ async function handleFeedback(
     }
     const saved = await recordFeedbackContact(env.DB, {
       userId,
+      screenshotMime, screenshotData, consoleLogs,
       name: effectiveName,
       email: effectiveEmail,
       accountEmail,
@@ -574,6 +592,7 @@ async function handleFeedback(
       era: report.context.era || report.context.eraId || '',
       pageUrl: report.context.pageUrl || '',
     });
+    attachmentsDelivered = saved;
     if (saved && contactRequested) contactDelivered = true;
   }
 
@@ -642,7 +661,11 @@ async function handleFeedback(
     if (notifyResult.sent && contactRequested) contactDelivered = true;
   }
 
-  return contactRequested ? { ok: true, contactDelivered } : { ok: true };
+  return {
+    ok: true,
+    ...(contactRequested ? { contactDelivered } : {}),
+    ...(screenshotData || consoleLogs ? { attachmentsDelivered } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------

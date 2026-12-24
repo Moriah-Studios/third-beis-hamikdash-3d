@@ -222,6 +222,7 @@ export interface HudActions {
   viewUrl(): string;
   /** Full 3D location, camera, navigation mode, lighting, and overlay state for Feedback reproducibility. */
   feedbackDiagnostics?(): Partial<FeedbackContext>;
+  captureFeedbackView?(): HTMLCanvasElement;
   /** Turn the two-point measuring ruler on or off. The scene reports back through `setMeasuring`. */
   setMeasure(on: boolean): void;
   /** Duck ambient audio and music while stage voice narration is speaking. */

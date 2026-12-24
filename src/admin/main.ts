@@ -58,6 +58,10 @@ interface AdminFeedbackRow {
   lastReplySubject: string;
   lastReplyBody: string;
   repliedBy: string;
+  hasScreenshot: boolean;
+  screenshotMime: string;
+  consoleLogs: string;
+  consoleLogCount: number;
 }
 
 interface AdminFeedbackStats {
@@ -158,6 +162,53 @@ const isOff = (control: HTMLElement): boolean => control.getAttribute('aria-disa
 
 function statCard(label: string, value: string): HTMLElement {
   return el('div', { class: 'adm-stat' }, el('p', { class: 'adm-stat-label' }, label), el('p', { class: 'adm-stat-val' }, value));
+}
+
+/** Attachments stay in the selected row. Don't request a private image until expanded. */
+function feedbackAttachments(item: AdminFeedbackRow): HTMLDetailsElement {
+  const heading = el('summary', { 'data-control': 'attachments' },
+    item.hasScreenshot ? el('span', { class: 'adm-badge is-gold' }, 'Screenshot') : null,
+    item.consoleLogs ? el('span', { class: 'adm-badge' }, `Console (${item.consoleLogCount})`) : null,
+  );
+  const panel = el('details', { class: 'adm-attachments' }, heading);
+  panel.addEventListener('toggle', () => {
+    if (!panel.open || panel.childElementCount > 1) return;
+    if (item.hasScreenshot) {
+      const href = `/api/admin/feedback/${item.id}/screenshot`;
+      const ext = item.screenshotMime === 'image/webp' ? 'webp' : item.screenshotMime === 'image/png' ? 'png' : 'jpg';
+      const image = el('img', { alt: `Screenshot for feedback #${item.id}` });
+      image.addEventListener('error', () => {
+        image.replaceWith(el('span', { role: 'alert' }, 'Screenshot unavailable. Refresh to try again.'));
+      });
+      image.src = href;
+      panel.append(
+        el('a', {
+          href, target: '_blank', rel: 'noopener noreferrer', 'data-control': 'screenshot',
+          'aria-label': 'Open full-size screenshot in a new tab',
+        }, image),
+        el('a', { href, download: `feedback-${item.id}.${ext}`, class: 'adm-link-btn', 'data-control': 'download' }, 'Download screenshot'),
+      );
+    }
+    if (item.consoleLogs) {
+      const copy = el('button', { type: 'button', class: 'adm-btn', 'data-control': 'copy-log' }, 'Copy');
+      const status = el('span', { role: 'status' });
+      const text = el('pre', { tabindex: '0', 'data-control': 'log-text' }, item.consoleLogs);
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(item.consoleLogs);
+          status.textContent = 'Copied';
+        } catch {
+          status.textContent = 'Copy unavailable. Select the text below.';
+          text.focus();
+        }
+      });
+      panel.append(el('details', { class: 'adm-console' },
+        el('summary', { 'data-control': 'console' }, 'Private Console Output'),
+        el('div', { class: 'adm-badges' }, copy, status), text,
+      ));
+    }
+  });
+  return panel;
 }
 
 function mountAdmin(): void {
@@ -969,6 +1020,7 @@ function mountAdmin(): void {
         if (item.excerpt) {
           reportCell.append(el('p', { class: 'adm-excerpt' }, item.excerpt));
         }
+        if (item.hasScreenshot || item.consoleLogs) reportCell.append(feedbackAttachments(item));
         if (item.lastRepliedAt) {
           reportCell.append(
             el('div', { class: 'adm-replied-note' }, `Replied ${fmtDateTime(item.lastRepliedAt)}${item.repliedBy ? ` · ${item.repliedBy}` : ''}`),
@@ -1130,6 +1182,7 @@ function mountAdmin(): void {
       }
       const body = (await res.json().catch(() => null)) as AdminFeedbackResponse | null;
       if (!res.ok || !body?.ok) {
+        if (res.status === 403) fbData = null;
         fbError = body?.error === 'admin_required'
           ? 'Administrator access is required to view feedback.'
           : (body?.error ? `Could not load feedback (${body.error}).` : `Could not load feedback (HTTP ${res.status}).`);

@@ -1,5 +1,5 @@
 /**
- * Feedback, issue and suggestion reporter. English and Hebrew.
+ * Feedback, issue and suggestion reporter.
  *
  * The visitor writes a report and presses one button. The page sends it to the
  * site's own feedback endpoint (`/api/feedback`, or `VITE_FEEDBACK_ENDPOINT`),
@@ -7,7 +7,7 @@
  * routes any optional name and email privately to the site owner alone. The
  * visitor sees only a thank-you. When the endpoint is not reachable from the
  * host, the public report can be copied as plain Markdown instead (without
- * private contact details).
+ * private contact details, screenshots or logs).
  *
  * Every word is written once for each language. In Hebrew no Latin letter is
  * shown in the interface or written into the report text. The only Latin text
@@ -16,6 +16,8 @@
  */
 
 import { getLoadedLocale, getLocaleContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
+import { consoleSnapshot } from '../engine/consoleCapture';
+import { makeScreenshot, type FeedbackScreenshot } from './feedbackScreenshot';
 import { apiFetch } from '../platform';
 import { scrollIntoLocalScrollParent } from './scrollGuard';
 
@@ -95,6 +97,20 @@ const WORDS = {
   regarding: ['About this detail', 'בנוגע לפרט'],
   removeSubject: ['Remove', 'הסרה'],
   attach: ['Include current 3D view link, device & version info', 'צירוף קישור לזווית המצלמה הנוכחית ופרטי מכשיר וגרסה'],
+  privateFiles: ['Private attachments · Admins only', 'קבצים פרטיים · למנהלים בלבד'],
+  captureView: ['Capture current 3D view', 'צילום התצוגה התלת־ממדית הנוכחית'],
+  uploadImage: ['Upload image', 'העלאת תמונה'],
+  pasteHint: ['You can also paste a screenshot here. Check for personal information before sending.', 'אפשר גם להדביק כאן צילום מסך. לפני השליחה בדקו שאין בו מידע אישי.'],
+  imagePreview: ['Attached screenshot', 'צילום המסך המצורף'],
+  removeImage: ['Remove screenshot', 'הסרת צילום המסך'],
+  kb: ['KB', 'ק״ב'],
+  imageBusy: ['Preparing screenshot…', 'צילום המסך בהכנה…'],
+  imageError: ['Could not attach this image. Choose a PNG, JPEG or WebP file.', 'לא ניתן לצרף את התמונה. בחרו קובץ תמונה מסוג פנג, ג׳ייפג או ווב־פי.'],
+  captureError: ['Could not capture the view. Upload or paste a screenshot instead.', 'לא ניתן לצלם את התצוגה. אפשר להעלות או להדביק צילום מסך.'],
+  includeConsole: ['Include private browser console log (entries: {0}) — visible to admins only', 'צירוף יומן הדפדפן הפרטי (רשומות: {0}) — למנהלים בלבד'],
+  previewConsole: ['Review console log', 'עיון ביומן הדפדפן'],
+  emptyConsole: ['No entries to send.', 'אין רשומות לשליחה.'],
+  filesFailed: ['Your report was sent, but the private attachments could not be saved.', 'הדיווח נשלח אך שמירת הקבצים הפרטיים נכשלה.'],
   attached: ['Attached', 'מצורף'],
   nothingAttached: ['Nothing will be attached.', 'לא יצורף דבר.'],
   viewLink: ['Camera view link', 'קישור לזווית המצלמה'],
@@ -202,6 +218,8 @@ for (const [key, pair] of Object.entries(WORDS)) {
 
 const word = (lang: Lang, key: Key): string =>
   getLocaleContent(lang)?.feedbackWords[key] ?? WORDS[key][isRtlLang(lang) ? 1 : 0];
+
+export { word as feedbackWord };
 
 const CATEGORIES: readonly { id: FeedbackCategory; label: Key; hint: Key; tag: Key }[] = [
   { id: 'torah', label: 'torah', hint: 'torahHint', tag: 'tagTorah' },
@@ -340,7 +358,7 @@ let instances = 0;
 type Status = { kind: 'ok' | 'error'; key: Key } | null;
 
 /** The honeypot field is for bots only, so it is never part of the keyboard loop. */
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href]';
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], summary';
 
 export class FeedbackModal {
   readonly element: HTMLElement;
@@ -356,6 +374,13 @@ export class FeedbackModal {
   private sent = false;
   private contactNotDelivered = false;
   private attach = true;
+  private consoleLines: string[] = [];
+  private includeConsole = true;
+  private screenshot: FeedbackScreenshot | null = null;
+  private processing = false;
+  private imageJob = 0;
+  private filesNotDelivered = false;
+  private readonly captureView?: () => HTMLCanvasElement;
   private snapshot: FeedbackContext | null = null;
   /** The device, screen, browser, and app version snapshot when the dialog was opened. */
   private deviceInfo: DeviceSnapshot = collectDeviceSnapshot();
@@ -367,7 +392,8 @@ export class FeedbackModal {
   private openFrame = 0;
   private returnFocus: HTMLElement | null = null;
 
-  constructor(getContext: () => FeedbackContext) {
+  constructor(getContext: () => FeedbackContext, captureView?: () => HTMLCanvasElement) {
+    this.captureView = captureView;
     this.getContext = getContext;
     this.element = document.createElement('div');
     this.element.className = 'fb-modal';
@@ -379,6 +405,19 @@ export class FeedbackModal {
       if (event.target === this.element) this.close();
     }, { signal });
     this.element.addEventListener('keydown', (event) => this.onKey(event), { signal });
+    window.addEventListener('paste', event => {
+      if (!this.opened || this.sent || this.sending || !event.clipboardData) return;
+      // Clicking non-focusable dialog text can make the body the paste target.
+      if (event.target !== document.body && !this.element.contains(event.target as Node | null)) return;
+      const file = event.clipboardData.files[0];
+      if (file) {
+        event.preventDefault();
+        void this.attachImage(file);
+      } else if (event.clipboardData.types.includes('text/html') && !event.clipboardData.types.includes('text/plain')) {
+        event.preventDefault();
+        this.node('imageError').textContent = word(this.lang, 'imageError');
+      }
+    }, { signal });
     // If the focus has left the dialog (a click on plain text), the dialog still holds the keyboard.
     window.addEventListener('keydown', (event) => {
       if (!this.opened || this.element.contains(event.target as Node | null)) return;
@@ -412,6 +451,9 @@ export class FeedbackModal {
     const context = this.getContext();
     this.lang = context.lang;
     this.snapshot = context;
+    // The preview and submission share this immutable snapshot, even if more messages arrive.
+    this.consoleLines = consoleSnapshot();
+    this.filesNotDelivered = false;
     this.deviceInfo = collectDeviceSnapshot();
     if (context.appVersion?.trim()) this.deviceInfo.appVersion = oneLine(context.appVersion, MAX_VERSION);
     if (prefill.category) this.category = prefill.category;
@@ -444,6 +486,9 @@ export class FeedbackModal {
     this.element.classList.remove('is-open');
     this.element.hidden = true;
     this.element.inert = true;
+    this.clearAttachments();
+    this.element.replaceChildren();
+    this.rendered = false;
     const isVisible = (el: HTMLElement | null): el is HTMLElement =>
       !!el && el.isConnected && el !== document.body && el.getClientRects().length > 0
       && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
@@ -473,6 +518,7 @@ export class FeedbackModal {
     window.cancelAnimationFrame(this.openFrame);
     window.clearTimeout(this.statusTimer);
     this.opened = false;
+    this.clearAttachments();
     this.element.remove();
   }
 
@@ -504,6 +550,7 @@ export class FeedbackModal {
     <p class="fb-thanks-title">${w('thanksTitle')}</p>
     <p class="fb-thanks-body">${w('thanksBody')}</p>
     ${this.contactNotDelivered ? `<p class="fb-contact-warn" role="alert">${w('thanksContactNotDelivered')}</p>` : ''}
+    ${this.filesNotDelivered ? `<p class="fb-contact-warn" role="alert">${w('filesFailed')}</p>` : ''}
     <button type="button" class="fb-button fb-primary" data-fb="done">${w('done')}</button>
   </div>
 </section>`;
@@ -545,6 +592,28 @@ export class FeedbackModal {
         placeholder="${w('sourcePlaceholder')}" value="${escapeHtml(this.values.source)}" />
     </div>
 
+    <fieldset class="fb-private-box fb-files" data-fb="files">
+      <legend>${w('privateFiles')}</legend>
+      <div class="fb-image-actions">
+        <button type="button" class="fb-button" data-fb="capture">${w('captureView')}</button>
+        <button type="button" class="fb-button" data-fb="upload">${w('uploadImage')}</button>
+        <input hidden type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label="${w('uploadImage')}" />
+      </div>
+      <p class="fb-private-sub">${w('pasteHint')}</p>
+      <div class="fb-image" data-fb="image" hidden>
+        <img alt="${w('imagePreview')}" />
+        <button type="button" class="fb-button" data-fb="remove">${w('removeImage')}</button>
+      </div>
+      <p class="fb-image-status" data-fb="imageStatus" role="status"></p>
+      <p class="fb-error" data-fb="imageError" role="alert"></p>
+      <label class="fb-check"><input type="checkbox" name="includeConsole"${this.includeConsole ? ' checked' : ''} />
+        <span>${w('includeConsole').replace('{0}', String(this.consoleLines.length))}</span></label>
+      <details class="fb-log">
+        <summary>${w('previewConsole')}</summary>
+        <pre dir="ltr" tabindex="0" data-fb="logs"></pre>
+      </details>
+    </fieldset>
+
     <fieldset class="fb-private-box">
       <legend>
         <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
@@ -578,9 +647,9 @@ export class FeedbackModal {
       <p class="fb-preview" data-fb="preview"></p>
     </div>
 
-    <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
     <textarea class="fb-copy-fallback" data-fb="fallback" readonly hidden aria-label="${w('copy')}"></textarea>
     <p class="fb-privacy" role="note">${w('privacyNotice')} <span class="fb-legal-links"><a href="/privacy" target="_blank" rel="noopener">${escapeHtml(getLoadedLocale(this.lang)?.messages.privacyPolicy ?? (this.lang === 'he' ? 'מדיניות פרטיות' : 'Privacy Policy'))}</a> · <a href="/terms" target="_blank" rel="noopener">${escapeHtml(getLoadedLocale(this.lang)?.messages.termsOfService ?? (this.lang === 'he' ? 'תנאי שימוש' : 'Terms of Service'))}</a></span></p>
+    <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
     <div class="fb-actions">
       <button type="submit" class="fb-button fb-primary" data-fb="submit"></button>
       <button type="button" class="fb-button fb-secondary" data-fb="copy">${w('copy')}</button>
@@ -589,6 +658,8 @@ export class FeedbackModal {
 </section>`;
     this.rendered = true;
     this.bind();
+    this.node('logs').textContent = this.consoleLines.join('\n') || word(lang, 'emptyConsole');
+    this.syncImage();
     this.syncCategory();
     this.syncSubject();
     this.syncPreview();
@@ -600,6 +671,23 @@ export class FeedbackModal {
 
   private bind(): void {
     const form = this.element.querySelector('form')!;
+    const picker = this.field('image');
+    this.node('upload').addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const file = picker.files?.[0];
+      picker.value = '';
+      if (file) void this.attachImage(file);
+    });
+    const capture = this.captureView;
+    if (capture) this.node('capture').addEventListener('click', () => void this.attachImage(capture));
+    else this.node('capture').hidden = true; // The standalone Unreal HUD has no browser canvas.
+    this.node('remove').addEventListener('click', () => {
+      this.screenshot = null;
+      this.syncImage();
+      const back = this.node(capture ? 'capture' : 'upload');
+      back.focus({ preventScroll: true });
+      scrollIntoLocalScrollParent(back, this.element, { block: 'nearest', pad: 8 });
+    });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       void this.submit();
@@ -627,8 +715,12 @@ export class FeedbackModal {
       if (target.name === 'category') {
         this.category = target.value as FeedbackCategory;
         this.syncCategory();
+      } else if (target.name === 'includeConsole') {
+        this.includeConsole = target.checked;
       } else if (target.name === 'attach') {
         this.attach = target.checked;
+        // Turning off diagnostics also opts out of console sharing. Never silently opt back in.
+        if (!this.attach) this.field('includeConsole').checked = this.includeConsole = false;
         this.syncPreview();
       }
     });
@@ -718,7 +810,7 @@ export class FeedbackModal {
     const node = this.node('preview');
     const { lang, snapshot, deviceInfo } = this;
     if (!this.attach) {
-      node.textContent = word(lang, 'nothingAttached');
+      node.textContent = '';
       return;
     }
     const subject = this.subjectNow();
@@ -737,6 +829,48 @@ export class FeedbackModal {
       .filter(([, value]) => Boolean(value))
       .map(([key, value]) => `<span class="fb-chip"><i>${escapeHtml(word(lang, key))}</i> <span dir="ltr">${escapeHtml(value)}</span></span>`)
       .join('')}`;
+  }
+
+  private clearAttachments(): void {
+    this.imageJob++;
+    this.processing = false;
+    this.screenshot = null;
+    this.consoleLines = [];
+  }
+
+  private async attachImage(source: File | (() => HTMLCanvasElement)): Promise<void> {
+    if (this.sending) return;
+    const job = ++this.imageJob;
+    this.processing = true;
+    this.screenshot = null;
+    this.syncImage();
+    this.syncSending();
+    try {
+      const shot = await makeScreenshot(source);
+      if (job !== this.imageJob) return;
+      this.screenshot = shot;
+    } catch {
+      if (job !== this.imageJob) return;
+      this.node('imageError').textContent = word(this.lang, typeof source === 'function' ? 'captureError' : 'imageError');
+    }
+    this.processing = false;
+    this.syncImage();
+    this.syncSending();
+    // A paste may originate in the title field, far from the preview. Keep keyboard focus.
+    scrollIntoLocalScrollParent(this.node(this.screenshot ? 'image' : 'imageError'), this.element, { block: 'nearest', pad: 30 });
+  }
+
+  private syncImage(): void {
+    const shot = this.screenshot;
+    const preview = this.node('image');
+    const image = preview.querySelector('img')!;
+    preview.hidden = !shot;
+    if (shot) image.src = `data:${shot.mime};base64,${shot.data}`;
+    else image.removeAttribute('src');
+    if (this.processing) this.node('imageError').textContent = '';
+    this.node('imageStatus').textContent = shot
+      ? `\u2066${shot.width} × ${shot.height}\u2069 · ${Math.ceil(shot.bytes / 1024)} ${word(this.lang, 'kb')}`
+      : this.processing ? word(this.lang, 'imageBusy') : '';
   }
 
   private syncTitle(): void {
@@ -773,7 +907,9 @@ export class FeedbackModal {
   private syncSending(): void {
     const button = this.element.querySelector<HTMLButtonElement>('[data-fb="submit"]');
     if (!button) return;
-    button.disabled = this.sending;
+    (this.node('files') as HTMLFieldSetElement).disabled = this.sending;
+    this.field('attach').disabled = this.sending;
+    button.disabled = this.sending || this.processing;
     button.setAttribute('aria-busy', String(this.sending));
     button.textContent = word(this.lang, this.sending ? 'sending' : 'submit');
   }
@@ -865,6 +1001,8 @@ export class FeedbackModal {
       ...(name ? { name } : {}),
       ...(email ? { email } : {}),
       website: this.field('website').value,
+      ...(this.screenshot ? { screenshot: { mime: this.screenshot.mime, data: this.screenshot.data } } : {}),
+      ...(this.includeConsole && this.consoleLines.length ? { consoleLogs: this.consoleLines.join('\n') } : {}),
     };
     if (this.attach && snapshot) {
       const { deviceInfo } = this;
@@ -901,7 +1039,7 @@ export class FeedbackModal {
   }
 
   private async submit(): Promise<void> {
-    if (this.sending || !this.titleOk() || !this.emailOk()) return;
+    if (this.sending || this.processing || !this.titleOk() || !this.emailOk()) return;
     this.sending = true;
     this.setStatus(null);
     this.syncSending();
@@ -910,6 +1048,7 @@ export class FeedbackModal {
     if (outcome === 'ok' || outcome === 'ok_no_contact') {
       this.values = { title: '', details: '', source: '', name: '', email: '' };
       this.emailInvalid = false;
+      this.clearAttachments();
       this.sent = true;
       this.contactNotDelivered = outcome === 'ok_no_contact';
       this.setStatus(null);
@@ -938,8 +1077,11 @@ export class FeedbackModal {
       if (response.status === 429) return 'rate';
       // 403: the endpoint does not accept reports from this host, such as a preview.
       if ([403, 404, 405, 501, 503].includes(response.status)) return 'unavailable';
-      const reply = (await response.json().catch(() => null)) as { ok?: unknown; contactDelivered?: unknown } | null;
-      if (response.ok && reply?.ok === true) return reply.contactDelivered === false ? 'ok_no_contact' : 'ok';
+      const reply = (await response.json().catch(() => null)) as { ok?: unknown; contactDelivered?: unknown; attachmentsDelivered?: unknown } | null;
+      if (response.ok && reply?.ok === true) {
+        this.filesNotDelivered = Boolean(data.screenshot || data.consoleLogs) && reply.attachmentsDelivered !== true;
+        return reply.contactDelivered === false ? 'ok_no_contact' : 'ok';
+      }
       // A page that is not a JSON answer comes from a host without the endpoint.
       return reply ? 'failed' : 'unavailable';
     } catch {
@@ -979,17 +1121,20 @@ export class FeedbackModal {
       return;
     }
     if (event.key !== 'Tab') return;
-    const items = [...this.element.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => !node.closest('[hidden], .fb-hp'));
+    const items = [...this.element.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(node =>
+      !node.closest('[hidden], .fb-hp') && !node.matches(':disabled'));
     if (!items.length) return;
     const first = items[0]!;
     const last = items[items.length - 1]!;
     const active = document.activeElement;
-    if (event.shiftKey && (active === first || !this.element.contains(active))) {
+    if (event.shiftKey && (active === first || active?.matches('.fb-dialog') || !this.element.contains(active))) {
       event.preventDefault();
       last.focus({ preventScroll: true });
+      scrollIntoLocalScrollParent(last, this.element, { block: 'nearest' });
     } else if (!event.shiftKey && (active === last || !this.element.contains(active))) {
       event.preventDefault();
       first.focus({ preventScroll: true });
+      scrollIntoLocalScrollParent(first, this.element, { block: 'nearest' });
     }
   }
 }

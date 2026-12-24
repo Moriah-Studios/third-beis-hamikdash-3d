@@ -25627,6 +25627,163 @@ async function checkAccountsSharingLoaderAdminUx(vite) {
   console.log('  PASS  shared-link boot, focus, 44px touch sizes, clean share links, 6-language words & dates, vessel names, and /admin drafts, UTC times & long replies');
 }
 
+async function checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, ghCalls, notifyEmails, userCookie, adminCookie }) {
+  const { installConsoleCapture, consoleSnapshot } = await vite.ssrLoadModule('/src/engine/consoleCapture.ts');
+  const events = new EventTarget();
+  const forwarded = [];
+  const output = Object.fromEntries(['info', 'warn', 'error'].map(level => [level, function (...args) {
+    assert.equal(this, output);
+    forwarded.push([level, ...args]);
+  }]));
+  const original = { ...output };
+  const stop = installConsoleCapture(events, output);
+  try {
+    for (let i = 0; i < 72; i++) output.info('entry', i);
+    assert.equal(consoleSnapshot().length, 60);
+    assert.match(consoleSnapshot()[0], /^\d{4}-\d\d-\d\dT[\d:.]+Z \[info\] entry 12$/);
+    const prior = consoleSnapshot();
+    const obj = { get secret() { throw new Error('do not traverse objects'); } };
+    output.warn('original', obj);
+    output.error(new Error('failed'));
+    assert.equal(forwarded.length, 74);
+    assert.equal(forwarded[72][2], obj);
+    assert.equal(forwarded[73][0], 'error');
+    assert.match(consoleSnapshot().at(-1), /Error: failed/);
+    assert.match(prior.at(-1), /entry 71$/);
+    for (const message of [
+      'Authorization: Bearer PRIVATE', 'Bearer PRIVATE', 'eyJPRIVATE.abcd.signature',
+      'https://example.org/?access_token=PRIVATE', 'code=PRIVATE', 'password=PRIVATE',
+      'Cookie: sid=PRIVATE; next=PRIVATE', 'cookie sid=PRIVATE', 'personPRIVATE@example.org', 'personPRIVATE%40example.org',
+      '{"password":"PRIVATE"}', 'https://example.org/?token%3DPRIVATE',
+    ]) {
+      output.warn(message);
+      assert.doesNotMatch(consoleSnapshot().at(-1), /PRIVATE/);
+      assert.match(consoleSnapshot().at(-1), /redacted/);
+      assert.equal(forwarded.at(-1)[1], message);
+    }
+    events.dispatchEvent(Object.assign(new Event('error'), { message: 'script failure token=PRIVATE' }));
+    events.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('rejected password=PRIVATE') }));
+    assert.match(consoleSnapshot().at(-2), /script failure/);
+    assert.match(consoleSnapshot().at(-1), /rejected/);
+    assert.doesNotMatch(consoleSnapshot().join('\n'), /PRIVATE/);
+    for (let i = 0; i < 70; i++) output.error('本'.repeat(900));
+    assert.ok(consoleSnapshot().every(line => line.length <= 400));
+    assert.ok(Buffer.byteLength(consoleSnapshot().join('\n')) <= 16 * 1024);
+  } finally { stop(); }
+  assert.deepEqual(output, original);
+  events.dispatchEvent(Object.assign(new Event('error'), { message: 'ignored' }));
+  assert.deepEqual(consoleSnapshot(), []);
+
+  const { feedbackWord, FeedbackModal } = await vite.ssrLoadModule('/src/ui/feedbackModal.ts');
+  const { ensureLocalePack, getLocaleContent } = await vite.ssrLoadModule('/src/data/i18n.ts');
+  for (const lang of ['en', 'he', 'yi', 'fr', 'ru', 'es']) {
+    await ensureLocalePack(lang);
+    for (const key of ['privateFiles', 'captureView', 'uploadImage', 'pasteHint', 'imagePreview', 'removeImage', 'kb',
+      'imageBusy', 'imageError', 'captureError', 'includeConsole', 'previewConsole', 'emptyConsole', 'filesFailed']) {
+      const text = feedbackWord(lang, key);
+      assert.ok(text?.trim(), lang + ' ' + key);
+      if (lang !== 'en' && lang !== 'he') assert.equal(text, getLocaleContent(lang).feedbackWords[key]);
+      if (lang === 'he' || lang === 'yi') assertPureHebrewValue(text, key);
+    }
+  }
+  const form = Object.assign(Object.create(FeedbackModal.prototype), {
+    values: { title: 'Report', details: 'A public description', source: '', email: '', name: '' },
+    category: 'bug', lang: 'en', includeConsole: true, consoleLines: ['private-log'],
+    screenshot: { mime: 'image/jpeg', data: 'private-image' }, field: () => ({ value: '' }),
+  });
+  assert.doesNotMatch(form.heading() + form.body(), /private-log|private-image/);
+  assert.equal(form.payload().consoleLogs, 'private-log');
+  form.includeConsole = false;
+  assert.ok(!('consoleLogs' in form.payload()));
+
+  const origin = 'https://mikdash.app';
+  let address = 100;
+  const post = fields => worker.fetch(new Request(origin + '/api/feedback', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, 'CF-Connecting-IP': '192.0.2.' + address++ },
+    body: JSON.stringify({ title: 'Private attachment test', category: 'bug', details: 'Public description', ...fields }),
+  }), { ...fbEnv, PRIVATE_GITHUB_REPO: 'owner/private' });
+  const admin = (suffix = '', cookie = adminCookie) => worker.fetch(new Request(origin + '/api/admin/feedback' + suffix, {
+    headers: { Cookie: cookie, 'CF-Connecting-IP': '192.0.2.' + address++ },
+  }), fbEnv);
+  const before = ghCalls.length;
+  const data = btoa('<svg onload="alert(1)"/>');
+  for (const screenshot of [
+    { mime: 'image/svg+xml', data }, { mime: 'text/html', data: btoa('<html>') },
+    { mime: 'image/png', data }, { mime: 'image/webp', data: btoa('RIFF1234FAKE') },
+    { mime: 'image/jpeg', data: btoa('RIFF1234WEBP') }, { mime: 'image/png', data: '!bad' },
+    { mime: 'image/jpeg', data: '/9j/\n' }, null, 'data:image/png;base64,' + data,
+  ]) {
+    const res = await post({ screenshot });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'invalid_screenshot');
+  }
+  const tooBig = Buffer.alloc(512 * 1024 + 1);
+  tooBig.set([0xff, 0xd8, 0xff]);
+  const oversized = await post({ screenshot: { mime: 'image/jpeg', data: tooBig.toString('base64') } });
+  assert.equal(oversized.status, 413);
+  assert.equal((await oversized.json()).error, 'screenshot_too_large');
+  assert.equal((await post({ consoleLogs: ['ok', 1] })).status, 400);
+  assert.equal((await post({ padding: 'x'.repeat(900 * 1024) })).status, 413);
+  assert.equal(ghCalls.length, before);
+
+  // Simulate a deployment with only part of 0010 applied (duplicate-column race).
+  sqlite.exec('ALTER TABLE feedback_contacts DROP COLUMN screenshot_data; ALTER TABLE feedback_contacts DROP COLUMN console_logs');
+  const sharp = (await import('sharp')).default;
+  for (const ext of ['png', 'jpeg', 'webp']) {
+    const bytes = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#805530' } }).toFormat(ext).toBuffer();
+    const screenshot = { mime: 'image/' + ext, data: bytes.toString('base64') };
+    const logs = ['private-log', 'x\u0000<script> token=SECRET_CANARY', 'contact SECRET_CANARY@example.org'];
+    const res = await post({ screenshot, consoleLogs: ext === 'png' ? logs : logs.join('\n'), email: 'example@example.org' });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).attachmentsDelivered, true);
+    const visible = JSON.stringify([...ghCalls.slice(-2), notifyEmails.at(-1)]);
+    assert.ok(visible.includes('Public description') && !visible.includes(screenshot.data));
+    assert.doesNotMatch(visible, /private-log|consoleLogs|console_logs|screenshot|SECRET_CANARY|base64,/i);
+    const row = sqlite.prepare('SELECT * FROM feedback_contacts ORDER BY id DESC LIMIT 1').get();
+    assert.equal(row.screenshot_mime, screenshot.mime);
+    assert.equal(row.screenshot_data, screenshot.data);
+    assert.match(row.console_logs, /^private-log\nx<script>/);
+    assert.doesNotMatch(row.console_logs, /SECRET_CANARY/);
+    const path = '/' + row.id + '/screenshot';
+    for (const suffix of ['', path]) {
+      assert.equal((await admin(suffix, '')).status, 401);
+      assert.equal((await admin(suffix, userCookie)).status, 403);
+    }
+    const image = await admin(path);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('Content-Type'), screenshot.mime);
+    assert.equal(image.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(image.headers.get('Content-Security-Policy'), "default-src 'none'; sandbox");
+    assert.equal(image.headers.get('Cache-Control'), 'private, no-store');
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), bytes);
+    const list = await (await admin()).json();
+    const item = list.items.find(f => f.id === row.id);
+    assert.equal(item.hasScreenshot, true);
+    assert.equal(item.screenshotMime, screenshot.mime);
+    assert.equal(item.consoleLogCount, 3);
+    assert.equal(item.consoleLogs, row.console_logs);
+    assert.ok(!JSON.stringify(list).includes(screenshot.data));
+    const csv = await (await admin('/export.csv')).text();
+    assert.match(csv, /has_screenshot,console_log_lines/);
+    assert.match(csv, /,true,3\r\n/);
+    assert.ok(!csv.includes(screenshot.data) && !csv.includes('private-log'));
+    sqlite.prepare("UPDATE feedback_contacts SET screenshot_mime='text/html' WHERE id=?").run(row.id);
+    assert.equal((await admin(path)).status, 404);
+  }
+  const boundary = tooBig.subarray(0, 512 * 1024).toString('base64');
+  assert.equal((await post({ screenshot: { mime: 'image/jpeg', data: boundary }, consoleLogs: 'ש'.repeat(25000) })).status, 200);
+  const capped = sqlite.prepare('SELECT console_logs FROM feedback_contacts ORDER BY id DESC LIMIT 1').get();
+  assert.ok(Buffer.byteLength(capped.console_logs) <= 24 * 1024 && /^ש{12286,}$/.test(capped.console_logs));
+  assert.equal((await admin('/99999/screenshot')).status, 404);
+  sqlite.prepare("DELETE FROM feedback_contacts WHERE title = 'Private attachment test'").run();
+  sqlite.exec('ALTER TABLE feedback_contacts DROP COLUMN screenshot_mime');
+  const legacy = await (await admin()).json();
+  assert.equal(legacy.items[0].hasScreenshot, false);
+  assert.equal(legacy.items[0].consoleLogCount, 0);
+  assert.equal((await admin('/' + legacy.items[0].id + '/screenshot')).status, 404);
+  console.log('  PASS  Private attachments, console limits/redaction, six languages, D1 healing, image auth and public report isolation');
+}
+
 async function checkAdminUsersDashboard(vite) {
   console.log('\nDedicated /admin Users Dashboard & Fail-Closed Admin API');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -25891,6 +26048,9 @@ async function checkAdminUsersDashboard(vite) {
     assert.equal(customFb.status, 200);
     assert.equal(notifyEmails.length, 4);
     assert.equal(notifyEmails[3].to, 'custom@mikdash.app');
+
+    await withGlobals({ caches: { default: { async match() {}, async put() {} } } }, () =>
+      checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, ghCalls, notifyEmails, userCookie, adminCookie }));
 
     // Clean up extra test records (d)-(f) so /admin stats assertions below verify the 3 core rows cleanly
     sqlite.prepare("DELETE FROM feedback_contacts WHERE title IN ('Non-fatal email test', 'Notify disabled test', 'Notify override test')").run();

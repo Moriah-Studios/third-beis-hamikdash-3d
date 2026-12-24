@@ -396,6 +396,11 @@ export const FR_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const FR_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.38.0': {
+    date: '24 décembre 2026',
+    title: 'Pièces jointes privées pour les retours',
+    items: ['Capturez la vue 3D, importez ou collez une capture. Vous pouvez consulter ou exclure le journal du navigateur avant l’envoi. Seuls les administrateurs voient ces pièces jointes.'],
+  },
   '1.37.0': {
     date: '23 décembre 2026',
     title: 'La fuite nocturne du roi Tsidkiyahou et la Grotte de Tsidkiyahou',
@@ -636,6 +641,20 @@ export const FR_FEEDBACK_WORDS: Readonly<Record<string, string>> = {
   removeSubject: 'Retirer',
   attach: 'Inclure le lien vers la vue 3D actuelle, l’appareil et la version',
   attached: 'Joint',
+  privateFiles: 'Pièces jointes privées · Administrateurs uniquement',
+  captureView: 'Capturer la vue 3D actuelle',
+  uploadImage: 'Importer une image',
+  pasteHint: 'Vous pouvez aussi coller une capture ici. Vérifiez qu’elle ne contient aucune donnée personnelle avant l’envoi.',
+  imagePreview: 'Capture jointe',
+  removeImage: 'Retirer la capture',
+  kb: 'Ko',
+  imageBusy: 'Préparation de la capture…',
+  imageError: 'Impossible de joindre cette image. Choisissez un fichier PNG, JPEG ou WebP.',
+  captureError: 'Capture impossible. Importez ou collez une capture d’écran.',
+  includeConsole: 'Joindre le journal privé du navigateur (entrées : {0}) — réservé aux administrateurs',
+  previewConsole: 'Consulter le journal',
+  emptyConsole: 'Aucune entrée à envoyer.',
+  filesFailed: 'Le rapport a été envoyé, mais les pièces jointes privées n’ont pas pu être enregistrées.',
   nothingAttached: 'Rien ne sera joint.',
   viewLink: 'Lien de vue caméra',
   location: 'Emplacement',

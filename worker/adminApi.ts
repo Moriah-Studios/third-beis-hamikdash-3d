@@ -1,3 +1,4 @@
+import { decodeScreenshot } from './feedbackAttachments';
 import type { EmailSendResult } from './emailService';
 import type { D1Database, ReviewerIdentity } from './index';
 
@@ -55,6 +56,9 @@ export interface FeedbackContactInsert {
   sourceId: string;
   era: string;
   pageUrl: string;
+  screenshotMime: string;
+  screenshotData: string;
+  consoleLogs: string;
 }
 
 interface RawUserRow {
@@ -93,6 +97,10 @@ interface RawFeedbackRow {
   last_reply_subject?: string;
   last_reply_body?: string;
   replied_by?: string;
+  screenshot_mime: string;
+  has_screenshot: number;
+  console_logs?: string;
+  console_log_lines: number;
 }
 
 const VALID_FILTERS = new Set(['all', 'opted_in', 'verified', 'unverified', 'google', 'password', 'admins']);
@@ -122,7 +130,10 @@ const FEEDBACK_CONTACTS_DDL = [
     last_replied_at TEXT NOT NULL DEFAULT '',
     last_reply_subject TEXT NOT NULL DEFAULT '',
     last_reply_body TEXT NOT NULL DEFAULT '',
-    replied_by TEXT NOT NULL DEFAULT ''
+    replied_by TEXT NOT NULL DEFAULT '',
+    screenshot_mime TEXT NOT NULL DEFAULT '',
+    screenshot_data TEXT NOT NULL DEFAULT '',
+    console_logs TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_contacts_status_created ON feedback_contacts(status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_contacts_email ON feedback_contacts(email)`,
@@ -134,6 +145,18 @@ const FEEDBACK_REPLY_ALTER_DDL = [
   "ALTER TABLE feedback_contacts ADD COLUMN last_reply_body TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE feedback_contacts ADD COLUMN replied_by TEXT NOT NULL DEFAULT ''",
 ] as const;
+
+const FEEDBACK_ATTACHMENT_ALTER_DDL = [
+  "ALTER TABLE feedback_contacts ADD COLUMN screenshot_mime TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE feedback_contacts ADD COLUMN screenshot_data TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE feedback_contacts ADD COLUMN console_logs TEXT NOT NULL DEFAULT ''",
+] as const;
+
+function isMissingAttachmentColumnError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /screenshot_mime|screenshot_data|console_logs/i.test(msg)
+    && /no such column|has no column/i.test(msg);
+}
 
 function isMissingMigration0006Error(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
@@ -152,15 +175,15 @@ function isMissingReplyColumnError(error: unknown): boolean {
     && /no such column|has no column/i.test(msg);
 }
 
-/** Ensure `feedback_contacts` exists so feedback delivery works immediately even before migrations 0007/0008 are applied manually. */
+/** Ensure `feedback_contacts` exists so feedback delivery works immediately even before migrations 0007/0008/0010 are applied manually. */
 export async function ensureFeedbackContactsTable(db: D1Database): Promise<void> {
   for (const sql of FEEDBACK_CONTACTS_DDL) {
     await db.prepare(sql).run();
   }
 }
 
-async function ensureFeedbackReplyColumns(db: D1Database): Promise<void> {
-  for (const sql of FEEDBACK_REPLY_ALTER_DDL) {
+async function ensureFeedbackColumns(db: D1Database, columns: readonly string[]): Promise<void> {
+  for (const sql of columns) {
     try {
       await db.prepare(sql).run();
     } catch (error) {
@@ -176,8 +199,9 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
     await db.prepare(
       `INSERT INTO feedback_contacts (
          user_id, name, email, account_email, category, title, excerpt,
-         public_issue_number, public_issue_url, source_id, era, page_url, status
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
+         public_issue_number, public_issue_url, source_id, era, page_url, status,
+         screenshot_mime, screenshot_data, console_logs
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
     ).bind(
       entry.userId ?? null,
       entry.name,
@@ -191,6 +215,9 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
       entry.sourceId,
       entry.era,
       entry.pageUrl,
+      entry.screenshotMime,
+      entry.screenshotData,
+      entry.consoleLogs,
     ).run();
   };
 
@@ -198,12 +225,13 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
     await insert();
     return true;
   } catch (error) {
-    if (!isMissingFeedbackTableError(error)) {
+    if (!isMissingFeedbackTableError(error) && !isMissingAttachmentColumnError(error)) {
       console.error('feedback: failed to store feedback record in D1', error);
       return false;
     }
     try {
-      await ensureFeedbackContactsTable(db);
+      if (isMissingFeedbackTableError(error)) await ensureFeedbackContactsTable(db);
+      else await ensureFeedbackColumns(db, FEEDBACK_ATTACHMENT_ALTER_DDL);
       await insert();
       return true;
     } catch (retryErr) {
@@ -393,6 +421,7 @@ async function queryFeedbackWithStats(
   q: string,
   limit: number,
   offset: number,
+  includeLogs = true,
 ): Promise<{
   stats: { total: number; open: number; replied: number; archived: number; withEmail: number; signedIn: number };
   totalMatching: number;
@@ -423,7 +452,11 @@ async function queryFeedbackWithStats(
       db.prepare(`SELECT COUNT(*) AS c FROM feedback_contacts f ${whereSql}`).bind(...bindings).first<{ c: number }>(),
       db.prepare(
         `SELECT f.id, f.user_id, f.name, f.email, f.account_email, f.category, f.title, f.excerpt,
-                f.public_issue_number, f.public_issue_url, f.source_id, f.era, f.page_url, f.status, f.created_at${replyCols}
+                f.public_issue_number, f.public_issue_url, f.source_id, f.era, f.page_url, f.status, f.created_at${replyCols},
+                f.screenshot_mime, f.screenshot_data <> '' AS has_screenshot,
+                CASE WHEN f.console_logs = '' THEN 0 ELSE
+                  1 + length(f.console_logs) - length(replace(f.console_logs, char(10), ''))
+                END AS console_log_lines${includeLogs ? ', f.console_logs' : ''}
          FROM feedback_contacts f
          ${whereSql}
          ORDER BY f.created_at DESC, f.id DESC
@@ -444,8 +477,18 @@ async function queryFeedbackWithStats(
     };
   };
 
+  // A pre-0008 database can be missing both column groups.
+  const query = async (replies: boolean) => {
+    try {
+      return await runQueries(replies);
+    } catch (error) {
+      if (!isMissingAttachmentColumnError(error)) throw error;
+      await ensureFeedbackColumns(db, FEEDBACK_ATTACHMENT_ALTER_DDL);
+      return runQueries(replies);
+    }
+  };
   try {
-    return await runQueries(true);
+    return await query(true);
   } catch (error) {
     if (isMissingFeedbackTableError(error)) {
       await ensureFeedbackContactsTable(db);
@@ -457,10 +500,10 @@ async function queryFeedbackWithStats(
     }
     if (isMissingReplyColumnError(error)) {
       try {
-        await ensureFeedbackReplyColumns(db);
-        return await runQueries(true);
+        await ensureFeedbackColumns(db, FEEDBACK_REPLY_ALTER_DDL);
+        return await query(true);
       } catch {
-        return await runQueries(false);
+        return await query(false);
       }
     }
     throw error;
@@ -566,6 +609,35 @@ export async function handleAdminUsersApi(
     });
   }
 
+  const screenshot = /^\/api\/admin\/feedback\/(\d+)\/screenshot$/.exec(url.pathname);
+  if (request.method === 'GET' && screenshot) {
+    const missing = () => deps.json({ ok: false, error: 'not_found' }, 404, headers);
+    const id = Number(screenshot[1]);
+    if (!Number.isSafeInteger(id) || id < 1) return missing();
+    const get = () => db.prepare(
+      'SELECT screenshot_mime, screenshot_data FROM feedback_contacts WHERE id = ? LIMIT 1',
+    ).bind(id).first<{ screenshot_mime: string; screenshot_data: string }>();
+    let row;
+    try {
+      row = await get();
+    } catch (error) {
+      if (isMissingFeedbackTableError(error)) return missing();
+      if (!isMissingAttachmentColumnError(error)) throw error;
+      await ensureFeedbackColumns(db, FEEDBACK_ATTACHMENT_ALTER_DDL);
+      row = await get();
+    }
+    if (!row?.screenshot_data) return missing();
+    const bytes = decodeScreenshot(row.screenshot_mime, row.screenshot_data);
+    if (typeof bytes === 'string') return missing();
+    return new Response(bytes, { headers: {
+      ...headers,
+      'Content-Type': row.screenshot_mime,
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, no-store',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    } });
+  }
+
   if (request.method === 'GET' && url.pathname === ADMIN_FEEDBACK_PATH) {
     const rawFilter = (url.searchParams.get('filter') ?? 'all').trim().toLowerCase();
     const filter = VALID_FEEDBACK_FILTERS.has(rawFilter) ? rawFilter : 'all';
@@ -604,6 +676,10 @@ export async function handleAdminUsersApi(
         lastReplySubject: f.last_reply_subject || '',
         lastReplyBody: f.last_reply_body || '',
         repliedBy: f.replied_by || '',
+        hasScreenshot: Boolean(f.has_screenshot),
+        screenshotMime: f.screenshot_mime || '',
+        consoleLogs: f.console_logs || '',
+        consoleLogCount: Number(f.console_log_lines),
       })),
     }, 200, headers);
   }
@@ -611,9 +687,9 @@ export async function handleAdminUsersApi(
   if (request.method === 'GET' && url.pathname === ADMIN_FEEDBACK_CSV_PATH) {
     const rawFilter = (url.searchParams.get('filter') ?? 'all').trim().toLowerCase();
     const filter = VALID_FEEDBACK_FILTERS.has(rawFilter) ? rawFilter : 'all';
-    const result = await queryFeedbackWithStats(db, filter, '', 10_000, 0);
+    const result = await queryFeedbackWithStats(db, filter, '', 10_000, 0, false);
     const lines = [
-      ['id', 'created_at', 'status', 'name', 'email', 'account_email', 'category', 'title', 'public_issue_number', 'public_issue_url', 'era', 'source_id', 'details', 'last_replied_at', 'replied_by'].join(','),
+      ['id', 'created_at', 'status', 'name', 'email', 'account_email', 'category', 'title', 'public_issue_number', 'public_issue_url', 'era', 'source_id', 'details', 'last_replied_at', 'replied_by', 'has_screenshot', 'console_log_lines'].join(','),
       ...result.items.map((f) => [
         escapeCsvCell(f.id),
         escapeCsvCell(f.created_at || ''),
@@ -630,6 +706,8 @@ export async function handleAdminUsersApi(
         escapeCsvCell(f.excerpt || ''),
         escapeCsvCell(f.last_replied_at || ''),
         escapeCsvCell(f.replied_by || ''),
+        escapeCsvCell(Boolean(f.has_screenshot)),
+        escapeCsvCell(f.console_log_lines),
       ].join(',')),
     ];
     return new Response(`${lines.join('\r\n')}\r\n`, {
@@ -721,7 +799,7 @@ export async function handleAdminUsersApi(
     } catch (error) {
       if (isMissingReplyColumnError(error)) {
         try {
-          await ensureFeedbackReplyColumns(db);
+          await ensureFeedbackColumns(db, FEEDBACK_REPLY_ALTER_DDL);
           await saveReply();
         } catch {
           await db.prepare("UPDATE feedback_contacts SET status = 'replied' WHERE id = ?").bind(id).run();

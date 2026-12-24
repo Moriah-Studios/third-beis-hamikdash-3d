@@ -21,6 +21,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.38.0',
+    released: '2026-12-24',
+    date: { en: 'December 24, 2026', he: '24 בדצמבר 2026' },
+    title: { en: 'Private attachments for feedback', he: 'צירוף קבצים פרטיים למשוב' },
+    en: ['Capture the 3D view, upload a screenshot or paste one into your report. You can review or exclude the browser log before sending. Only administrators can see these attachments.'],
+    he: ['אפשר לצלם את התצוגה התלת־ממדית, להעלות צילום מסך או להדביק אותו בדיווח. אפשר לעיין ביומן הדפדפן או להסירו לפני השליחה. רק המנהלים יוכלו לראות את הקבצים המצורפים.'],
+  },
+  {
     version: '1.37.0',
     released: '2026-12-23',
     date: { en: 'December 23, 2026', he: '23 בדצמבר 2026' },

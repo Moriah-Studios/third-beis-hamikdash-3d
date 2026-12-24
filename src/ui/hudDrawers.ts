@@ -2817,7 +2817,7 @@ export class HudDrawers {
     void Promise.all([import('./feedbackModal'), ensureShittos().catch(() => null)]).then(([{ FeedbackModal }]) => {
       if (this.signal.aborted || this.host.getMode() !== 'full' || this.feedback) return;
       this.closeModals();
-      this.feedback = new FeedbackModal(() => this.feedbackContext());
+      this.feedback = new FeedbackModal(() => this.feedbackContext(), this.actions.captureFeedbackView);
       this.feedback.setLanguage(this.lang);
       this.element.appendChild(this.feedback.element);
       this.feedback.open(prefill);

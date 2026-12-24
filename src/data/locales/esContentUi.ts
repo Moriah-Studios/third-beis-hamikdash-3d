@@ -397,6 +397,11 @@ export const ES_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const ES_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.38.0': {
+    date: '24 de diciembre de 2026',
+    title: 'Adjuntos privados en los comentarios',
+    items: ['Captura la vista 3D, sube o pega una captura. Puedes revisar u omitir el registro del navegador antes de enviar el informe. Solo los administradores ven estos adjuntos.'],
+  },
   '1.37.0': {
     date: '23 de diciembre de 2026',
     title: 'La huida nocturna del rey Tzidkiyahu y Me’arat Tzidkiyahu',
@@ -637,6 +642,20 @@ export const ES_FEEDBACK_WORDS: Readonly<Record<string, string>> = {
   removeSubject: 'Quitar',
   attach: 'Incluir enlace a la vista 3D actual, información del dispositivo y versión',
   attached: 'Adjunto',
+  privateFiles: 'Adjuntos privados · Solo para administradores',
+  captureView: 'Capturar la vista 3D actual',
+  uploadImage: 'Subir imagen',
+  pasteHint: 'También puedes pegar una captura aquí. Comprueba si contiene datos personales antes de enviarla.',
+  imagePreview: 'Captura adjunta',
+  removeImage: 'Quitar captura',
+  kb: 'kB',
+  imageBusy: 'Preparando la captura…',
+  imageError: 'No se pudo adjuntar la imagen. Elige un archivo PNG, JPEG o WebP.',
+  captureError: 'No se pudo capturar la vista. Sube o pega una captura.',
+  includeConsole: 'Incluir el registro privado de la consola del navegador (entradas: {0}) — solo para administradores',
+  previewConsole: 'Revisar el registro',
+  emptyConsole: 'No hay entradas para enviar.',
+  filesFailed: 'El informe se envió, pero no se pudieron guardar los adjuntos privados.',
   nothingAttached: 'No se adjuntará ningún dato.',
   viewLink: 'Enlace de la cámara',
   location: 'Ubicación',
