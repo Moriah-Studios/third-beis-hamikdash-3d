@@ -1,3 +1,5 @@
+export const MAX_SCREENSHOT_BYTES = 350 * 1024;
+
 /** Browser uploads and Worker ingress/egress must agree on the raster format. */
 export function matchesScreenshot(mime: string, bytes: Uint8Array): boolean {
   switch (mime) {

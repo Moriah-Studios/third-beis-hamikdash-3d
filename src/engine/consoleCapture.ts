@@ -3,9 +3,10 @@
 export function redactConsoleLine(line: string): string {
   // Discard the remainder after a credential, including quoted values with spaces,
   // cookie lists and format arguments. Scan each email-like token just once.
+  // Plain “error code: 1282” is diagnostic. Keep redacting code= and quoted JSON keys.
   const text = line.replace(/[\t\r\n\u2028\u2029]/g, ' ')
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
-    .replace(/(?:token|password|passwd|secret|cookies?|api[_-]?key|authorization|\bcode)["']?\s*(?:[:=]|%3[ad]).*|\b(?:bearer|cookies?)(?:\s|%20|\+).*/i, '[redacted]')
+    .replace(/(?:token|password|passwd|secret|cookies?|api[_-]?key|authorization|auth[_-]?code|\b(?:session|sid|sig|pwd|tour)|["']code)["']?\s*(?:[:=]|%3[ad]).*|\bcode\s*(?:=|%3d).*|\b(?:basic|bearer|cookies?)(?:\s|%20|\+).*/i, '[redacted]')
     .replace(/eyJ[\w.+/%=-]*/g, '[redacted]');
   return /@|%40/.test(text) ? text.replace(/[^\s"'<>]+/g, part => /@|%40/.test(part) ? '[redacted]' : part) : text;
 }

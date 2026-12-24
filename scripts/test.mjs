@@ -25655,12 +25655,17 @@ async function checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, gh
       'https://example.org/?access_token=PRIVATE', 'code=PRIVATE', 'password=PRIVATE',
       'Cookie: sid=PRIVATE; next=PRIVATE', 'cookie sid=PRIVATE', 'personPRIVATE@example.org', 'personPRIVATE%40example.org',
       '{"password":"PRIVATE"}', 'https://example.org/?token%3DPRIVATE',
+      'session=PRIVATE', 'sid=PRIVATE', 'auth_code=PRIVATE', 'authCode=PRIVATE',
+      'sig=PRIVATE', 'pwd=PRIVATE', 'Basic PRIVATE', 'basic%20PRIVATE', '?tour=PRIVATE',
+      '?code=PRIVATE', '&code=PRIVATE', '{"code": "PRIVATE"}',
     ]) {
       output.warn(message);
       assert.doesNotMatch(consoleSnapshot().at(-1), /PRIVATE/);
       assert.match(consoleSnapshot().at(-1), /redacted/);
       assert.equal(forwarded.at(-1)[1], message);
     }
+    output.error('WebGL error code: 1282 INVALID_OPERATION');
+    assert.match(consoleSnapshot().at(-1), /WebGL error code: 1282 INVALID_OPERATION$/);
     events.dispatchEvent(Object.assign(new Event('error'), { message: 'script failure token=PRIVATE' }));
     events.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('rejected password=PRIVATE') }));
     assert.match(consoleSnapshot().at(-2), /script failure/);
@@ -25696,10 +25701,66 @@ async function checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, gh
   form.includeConsole = false;
   assert.ok(!('consoleLogs' in form.payload()));
 
+  // Run the modal's real paste, image replacement and dismissal handlers.
+  const dom = createMiniDom();
+  dom.window.cancelAnimationFrame = () => {};
+  await withGlobals(dom.globals, async () => {
+    const modal = new FeedbackModal(() => ({ lang: 'en' }));
+    dom.document.body.append(modal.element);
+    modal.opened = true;
+    const add = (tag, name) => {
+      const node = dom.document.createElement(tag);
+      node.dataset.fb = name;
+      modal.element.append(node);
+      return node;
+    };
+    const preview = add('div', 'image');
+    preview.append(dom.document.createElement('img'));
+    add('p', 'imageStatus');
+    const error = add('p', 'imageError');
+    const bad = new File(['<svg/>'], 'wrong.png', { type: 'image/png' });
+    for (const tag of ['input', 'textarea']) {
+      const field = add(tag, tag);
+      const clipboardData = { files: [bad], getData: type => type === 'text/plain' ? 'typed text' : '' };
+      const paste = new MiniEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+      field.dispatchEvent(paste);
+      assert.ok(!paste.defaultPrevented && !modal.processing, 'let the browser paste text into ' + tag);
+    }
+    // The transparent 2x1 bitmap should leave an opaque white pixel beside black text.
+    const pixels = ['#000000', '#000000'];
+    const context = {
+      fillRect(x, y, w, h) { assert.deepEqual([x, y, w, h], [0, 0, 2, 1]); pixels.fill(this.fillStyle); },
+      drawImage() { pixels[1] = '#000000'; },
+    };
+    const canvas = { getContext: () => context, toBlob: fn => fn(new Blob(['jpeg'], { type: 'image/jpeg' })) };
+    const create = dom.document.createElement.bind(dom.document);
+    dom.document.createElement = tag => tag === 'canvas' ? canvas : create(tag);
+    const png = new File([Uint8Array.of(0x89, 0x50, 0x4e, 0x47)], 'test.png', { type: 'image/png' });
+    await withGlobals({
+      createImageBitmap: async () => ({ width: 2, height: 1, close() {} }),
+      FileReader: class { readAsDataURL() { this.result = 'data:image/jpeg;base64,/9j/'; this.onload(); } },
+    }, () => modal.attachImage(png));
+    assert.deepEqual(pixels, ['#ffffff', '#000000']);
+    const original = modal.screenshot;
+    assert.equal(original.data, '/9j/');
+    await modal.attachImage(bad);
+    assert.ok(error.textContent && !preview.hidden);
+    assert.equal(modal.screenshot, original, 'a failed replacement keeps the previous image');
+    modal.element.dispatchEvent(new MiniEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.ok(!modal.isOpen());
+    assert.equal(modal.screenshot, original);
+    modal.opened = true;
+    modal.element.click();
+    assert.ok(!modal.isOpen());
+    assert.equal(modal.screenshot, original);
+    modal.dispose();
+    assert.equal(modal.screenshot, null);
+  });
+
   const origin = 'https://mikdash.app';
   let address = 100;
-  const post = fields => worker.fetch(new Request(origin + '/api/feedback', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, 'CF-Connecting-IP': '192.0.2.' + address++ },
+  const post = (fields, ip = '192.0.2.' + address++) => worker.fetch(new Request(origin + '/api/feedback', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, 'CF-Connecting-IP': ip },
     body: JSON.stringify({ title: 'Private attachment test', category: 'bug', details: 'Public description', ...fields }),
   }), { ...fbEnv, PRIVATE_GITHUB_REPO: 'owner/private' });
   const admin = (suffix = '', cookie = adminCookie) => worker.fetch(new Request(origin + '/api/admin/feedback' + suffix, {
@@ -25717,17 +25778,28 @@ async function checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, gh
     assert.equal(res.status, 400);
     assert.equal((await res.json()).error, 'invalid_screenshot');
   }
-  const tooBig = Buffer.alloc(512 * 1024 + 1);
+  // Invalid images must spend the same rate budget as successful submissions.
+  const attempt = () => post({ screenshot: { mime: 'image/png', data } }, '198.51.100.79');
+  for (let i = 0; i < 6; i++) assert.equal((await attempt()).status, 400);
+  let decoded = false;
+  const decode = globalThis.atob;
+  await withGlobals({ atob(value) { decoded = true; return decode(value); } }, async () => {
+    assert.equal((await attempt()).status, 429);
+    assert.equal(decoded, false, 'reject excess requests before decoding');
+  });
+  const tooBig = Buffer.alloc(350 * 1024 + 1);
   tooBig.set([0xff, 0xd8, 0xff]);
   const oversized = await post({ screenshot: { mime: 'image/jpeg', data: tooBig.toString('base64') } });
   assert.equal(oversized.status, 413);
   assert.equal((await oversized.json()).error, 'screenshot_too_large');
   assert.equal((await post({ consoleLogs: ['ok', 1] })).status, 400);
-  assert.equal((await post({ padding: 'x'.repeat(900 * 1024) })).status, 413);
+  assert.equal((await post({ padding: 'x'.repeat(600 * 1024) })).status, 413);
   assert.equal(ghCalls.length, before);
 
   // Simulate a deployment with only part of 0010 applied (duplicate-column race).
-  sqlite.exec('ALTER TABLE feedback_contacts DROP COLUMN screenshot_data; ALTER TABLE feedback_contacts DROP COLUMN console_logs');
+  sqlite.exec(`ALTER TABLE feedback_contacts DROP COLUMN screenshot_data;
+    ALTER TABLE feedback_contacts DROP COLUMN screenshot_size;
+    ALTER TABLE feedback_contacts DROP COLUMN console_logs`);
   const sharp = (await import('sharp')).default;
   for (const ext of ['png', 'jpeg', 'webp']) {
     const bytes = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#805530' } }).toFormat(ext).toBuffer();
@@ -25741,7 +25813,8 @@ async function checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, gh
     assert.doesNotMatch(visible, /private-log|consoleLogs|console_logs|screenshot|SECRET_CANARY|base64,/i);
     const row = sqlite.prepare('SELECT * FROM feedback_contacts ORDER BY id DESC LIMIT 1').get();
     assert.equal(row.screenshot_mime, screenshot.mime);
-    assert.equal(row.screenshot_data, screenshot.data);
+    assert.deepEqual(Buffer.from(row.screenshot_data), bytes);
+    assert.equal(row.screenshot_size, bytes.length);
     assert.match(row.console_logs, /^private-log\nx<script>/);
     assert.doesNotMatch(row.console_logs, /SECRET_CANARY/);
     const path = '/' + row.id + '/screenshot';
@@ -25770,18 +25843,47 @@ async function checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, gh
     sqlite.prepare("UPDATE feedback_contacts SET screenshot_mime='text/html' WHERE id=?").run(row.id);
     assert.equal((await admin(path)).status, 404);
   }
-  const boundary = tooBig.subarray(0, 512 * 1024).toString('base64');
+  const boundary = tooBig.subarray(0, 350 * 1024).toString('base64');
   assert.equal((await post({ screenshot: { mime: 'image/jpeg', data: boundary }, consoleLogs: 'ש'.repeat(25000) })).status, 200);
   const capped = sqlite.prepare('SELECT console_logs FROM feedback_contacts ORDER BY id DESC LIMIT 1').get();
   assert.ok(Buffer.byteLength(capped.console_logs) <= 24 * 1024 && /^ש{12286,}$/.test(capped.console_logs));
   assert.equal((await admin('/99999/screenshot')).status, 404);
   sqlite.prepare("DELETE FROM feedback_contacts WHERE title = 'Private attachment test'").run();
-  sqlite.exec('ALTER TABLE feedback_contacts DROP COLUMN screenshot_mime');
+  // Age applies even when fewer than 100 screenshots exist. Ties on time use id.
+  const seed = sqlite.prepare(`INSERT INTO feedback_contacts
+    (title, category, excerpt, console_logs, screenshot_mime, screenshot_data, screenshot_size, created_at)
+    VALUES ('Private attachment test', 'bug', 'keep text', 'keep logs', 'image/jpeg', X'FFD8FF', 3, datetime('now', ?, 'start of day'))`);
+  const checkPruned = async id => {
+    const row = sqlite.prepare('SELECT * FROM feedback_contacts WHERE id = ?').get(id);
+    assert.deepEqual([row.screenshot_data, row.screenshot_mime, row.screenshot_size], [null, null, null]);
+    assert.equal(row.console_logs, 'keep logs');
+    assert.equal(row.excerpt, 'keep text');
+    assert.equal((await admin('/' + id + '/screenshot')).status, 404);
+  };
+  const oldest = seed.run('-31 days').lastInsertRowid;
+  const recent = seed.run('-29 days').lastInsertRowid;
+  const addShot = async () => {
+    const result = await post({ screenshot: { mime: 'image/jpeg', data: '/9j/' } });
+    assert.equal((await result.json()).attachmentsDelivered, true);
+  };
+  await addShot();
+  await checkPruned(oldest);
+  assert.equal((await admin('/' + recent + '/screenshot')).status, 200);
+  for (let i = 0; i < 100; i++) seed.run('-1 day');
+  await post({ consoleLogs: 'no image' });
+  await addShot();
+  await checkPruned(recent);
+  const remaining = sqlite.prepare('SELECT id, screenshot_size FROM feedback_contacts WHERE screenshot_data IS NOT NULL ORDER BY id').all();
+  assert.equal(remaining.length, 100);
+  assert.equal(remaining[1].id, recent + 4, 'newest 98 tied rows plus both new screenshots');
+  assert.ok(remaining.every(row => row.screenshot_size === 3));
+  sqlite.prepare("DELETE FROM feedback_contacts WHERE title = 'Private attachment test'").run();
+  sqlite.exec('DROP INDEX idx_feedback_screenshots; ALTER TABLE feedback_contacts DROP COLUMN screenshot_mime');
   const legacy = await (await admin()).json();
   assert.equal(legacy.items[0].hasScreenshot, false);
   assert.equal(legacy.items[0].consoleLogCount, 0);
   assert.equal((await admin('/' + legacy.items[0].id + '/screenshot')).status, 404);
-  console.log('  PASS  Private attachments, console limits/redaction, six languages, D1 healing, image auth and public report isolation');
+  console.log('  PASS  Private attachments, draft/paste, console limits/redaction, six languages, D1 healing/retention, rate limit, image auth and public report isolation');
 }
 
 async function checkAdminUsersDashboard(vite) {

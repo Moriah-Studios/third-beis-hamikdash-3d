@@ -1,4 +1,4 @@
-import { decodeScreenshot } from './feedbackAttachments';
+import { matchesScreenshot, MAX_SCREENSHOT_BYTES } from '../src/engine/feedbackImage';
 import type { EmailSendResult } from './emailService';
 import type { D1Database, ReviewerIdentity } from './index';
 
@@ -56,8 +56,8 @@ export interface FeedbackContactInsert {
   sourceId: string;
   era: string;
   pageUrl: string;
-  screenshotMime: string;
-  screenshotData: string;
+  screenshotMime: string | null;
+  screenshotData: Uint8Array<ArrayBuffer> | null;
   consoleLogs: string;
 }
 
@@ -97,7 +97,7 @@ interface RawFeedbackRow {
   last_reply_subject?: string;
   last_reply_body?: string;
   replied_by?: string;
-  screenshot_mime: string;
+  screenshot_mime: string | null;
   has_screenshot: number;
   console_logs?: string;
   console_log_lines: number;
@@ -109,6 +109,9 @@ const VALID_FEEDBACK_FILTERS = new Set(['all', 'open', 'replied', 'archived', 'w
 const FEEDBACK_ITEM_RE = /^\/api\/admin\/feedback\/(\d+)$/;
 const FEEDBACK_REPLY_RE = /^\/api\/admin\/feedback\/(\d+)\/reply$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const FEEDBACK_SCREENSHOTS_INDEX = `CREATE INDEX IF NOT EXISTS idx_feedback_screenshots ON feedback_contacts(created_at DESC, id DESC)
+  WHERE screenshot_mime IS NOT NULL AND screenshot_mime <> ''`;
 
 const FEEDBACK_CONTACTS_DDL = [
   `CREATE TABLE IF NOT EXISTS feedback_contacts (
@@ -131,12 +134,14 @@ const FEEDBACK_CONTACTS_DDL = [
     last_reply_subject TEXT NOT NULL DEFAULT '',
     last_reply_body TEXT NOT NULL DEFAULT '',
     replied_by TEXT NOT NULL DEFAULT '',
-    screenshot_mime TEXT NOT NULL DEFAULT '',
-    screenshot_data TEXT NOT NULL DEFAULT '',
-    console_logs TEXT NOT NULL DEFAULT ''
+    screenshot_mime TEXT,
+    screenshot_size INTEGER,
+    console_logs TEXT NOT NULL DEFAULT '',
+    screenshot_data BLOB
   )`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_contacts_status_created ON feedback_contacts(status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_contacts_email ON feedback_contacts(email)`,
+  FEEDBACK_SCREENSHOTS_INDEX,
 ] as const;
 
 const FEEDBACK_REPLY_ALTER_DDL = [
@@ -147,14 +152,16 @@ const FEEDBACK_REPLY_ALTER_DDL = [
 ] as const;
 
 const FEEDBACK_ATTACHMENT_ALTER_DDL = [
-  "ALTER TABLE feedback_contacts ADD COLUMN screenshot_mime TEXT NOT NULL DEFAULT ''",
-  "ALTER TABLE feedback_contacts ADD COLUMN screenshot_data TEXT NOT NULL DEFAULT ''",
+  'ALTER TABLE feedback_contacts ADD COLUMN screenshot_mime TEXT',
+  'ALTER TABLE feedback_contacts ADD COLUMN screenshot_size INTEGER',
   "ALTER TABLE feedback_contacts ADD COLUMN console_logs TEXT NOT NULL DEFAULT ''",
+  'ALTER TABLE feedback_contacts ADD COLUMN screenshot_data BLOB',
+  FEEDBACK_SCREENSHOTS_INDEX,
 ] as const;
 
 function isMissingAttachmentColumnError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
-  return /screenshot_mime|screenshot_data|console_logs/i.test(msg)
+  return /screenshot_mime|screenshot_data|screenshot_size|console_logs/i.test(msg)
     && /no such column|has no column/i.test(msg);
 }
 
@@ -196,12 +203,12 @@ async function ensureFeedbackColumns(db: D1Database, columns: readonly string[])
 /** Persist feedback submission (and optional personal info / signed-in account email) for the `/admin` console. */
 export async function recordFeedbackContact(db: D1Database, entry: FeedbackContactInsert): Promise<boolean> {
   const insert = async (): Promise<void> => {
-    await db.prepare(
+    const write = db.prepare(
       `INSERT INTO feedback_contacts (
          user_id, name, email, account_email, category, title, excerpt,
          public_issue_number, public_issue_url, source_id, era, page_url, status,
-         screenshot_mime, screenshot_data, console_logs
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+         screenshot_mime, screenshot_size, screenshot_data, console_logs
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
     ).bind(
       entry.userId ?? null,
       entry.name,
@@ -216,9 +223,25 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
       entry.era,
       entry.pageUrl,
       entry.screenshotMime,
+      entry.screenshotData?.byteLength ?? null,
       entry.screenshotData,
       entry.consoleLogs,
-    ).run();
+    );
+    if (!entry.screenshotData) {
+      await write.run();
+      return;
+    }
+    // D1 batches are atomic. Store raw bytes (no base64 overhead) and keep only
+    // the newest 100 screenshots within 30 days, preserving the reports and logs.
+    const prune = db.prepare(`UPDATE feedback_contacts
+      SET screenshot_data = NULL, screenshot_mime = NULL, screenshot_size = NULL
+      WHERE screenshot_mime IS NOT NULL AND screenshot_mime <> ''
+        AND (created_at < datetime('now', '-30 days') OR id IN (
+          SELECT id FROM feedback_contacts
+          WHERE screenshot_mime IS NOT NULL AND screenshot_mime <> ''
+          ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET 100
+        ))`);
+    await db.batch([write, prune]);
   };
 
   try {
@@ -453,7 +476,7 @@ async function queryFeedbackWithStats(
       db.prepare(
         `SELECT f.id, f.user_id, f.name, f.email, f.account_email, f.category, f.title, f.excerpt,
                 f.public_issue_number, f.public_issue_url, f.source_id, f.era, f.page_url, f.status, f.created_at${replyCols},
-                f.screenshot_mime, f.screenshot_data <> '' AS has_screenshot,
+                f.screenshot_mime, f.screenshot_mime IS NOT NULL AND f.screenshot_mime <> '' AS has_screenshot,
                 CASE WHEN f.console_logs = '' THEN 0 ELSE
                   1 + length(f.console_logs) - length(replace(f.console_logs, char(10), ''))
                 END AS console_log_lines${includeLogs ? ', f.console_logs' : ''}
@@ -616,7 +639,7 @@ export async function handleAdminUsersApi(
     if (!Number.isSafeInteger(id) || id < 1) return missing();
     const get = () => db.prepare(
       'SELECT screenshot_mime, screenshot_data FROM feedback_contacts WHERE id = ? LIMIT 1',
-    ).bind(id).first<{ screenshot_mime: string; screenshot_data: string }>();
+    ).bind(id).first<{ screenshot_mime: string | null; screenshot_data: number[] | Uint8Array | null }>();
     let row;
     try {
       row = await get();
@@ -626,9 +649,10 @@ export async function handleAdminUsersApi(
       await ensureFeedbackColumns(db, FEEDBACK_ATTACHMENT_ALTER_DDL);
       row = await get();
     }
-    if (!row?.screenshot_data) return missing();
-    const bytes = decodeScreenshot(row.screenshot_mime, row.screenshot_data);
-    if (typeof bytes === 'string') return missing();
+    if (!row?.screenshot_mime || !row.screenshot_data || row.screenshot_data.length > MAX_SCREENSHOT_BYTES) return missing();
+    // D1 returns BLOBs as byte arrays. Verify the stored MIME against the bytes again.
+    const bytes = new Uint8Array(row.screenshot_data);
+    if (!matchesScreenshot(row.screenshot_mime, bytes)) return missing();
     return new Response(bytes, { headers: {
       ...headers,
       'Content-Type': row.screenshot_mime,

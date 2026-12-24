@@ -3139,6 +3139,7 @@ body.deterministic .hud-restore { display: none !important; }
 }
 .hud .fb-close:hover { border-color: var(--hud-gold, #e0be5a); background: rgba(224, 190, 90, 0.16); color: var(--hud-gold, #e0be5a); }
 
+.fb-fields { display: contents; }
 .fb-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3338,7 +3339,6 @@ body.deterministic .hud-restore { display: none !important; }
   .fb-dialog { width: 100%; max-height: 94%; max-height: 94dvh; border-inline: 0; border-bottom: 0; border-radius: 6px 6px 0 0; }
   .fb-head { padding: 14px 14px 10px; }
   .fb-head h2 { font-size: 1.12rem; }
-  .fb-form { gap: 10px; padding: 12px 14px; }
   /* 16px stops iOS from zooming into a field. */
   .fb-field input[type='text'], .fb-field input[type='email'], .fb-field textarea { font-size: 16px; }
   .fb-private-grid { grid-template-columns: 1fr; }
@@ -3355,15 +3355,32 @@ body.deterministic .hud-restore { display: none !important; }
 }
 .fb-copy-fallback[hidden] { display: none; }
 
-  .fb-actions {
-    flex-wrap: nowrap;
-    gap: 8px;
-    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
-  }
+  .fb-actions { flex-wrap: nowrap; gap: 8px; }
   .hud .fb-actions .fb-secondary { background: #15110b; }
   .hud .fb-actions .fb-button { flex: 1 1 0; width: auto; min-width: 0; min-height: 40px; padding: 0 10px; }
   .hud .fb-button { width: 100%; flex: none; min-height: 42px; }
   .fb-lede { font-size: 0.98rem; }
+}
+
+/* Keep the phone actions in their own row, outside the scrollport. This
+   reserves their actual height even with wrapped labels and a safe-area inset. */
+@media (max-width: 640px) {
+  .fb-form {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    min-height: 0;
+    gap: 0;
+    padding: 0;
+  }
+  .fb-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .fb-actions { padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 520px) {

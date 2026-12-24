@@ -1,15 +1,14 @@
-import { matchesScreenshot } from '../src/engine/feedbackImage';
+import { matchesScreenshot, MAX_SCREENSHOT_BYTES } from '../src/engine/feedbackImage';
 import { redactConsoleLine } from '../src/engine/consoleCapture';
 
-const MAX_IMAGE = 512 * 1024;
 const MAX_LOG = 24 * 1024;
 
 export function decodeScreenshot(mime: string, data: string): Uint8Array<ArrayBuffer> | 'invalid_screenshot' | 'screenshot_too_large' {
-  if (data.length > Math.ceil(MAX_IMAGE / 3) * 4) return 'screenshot_too_large';
+  if (data.length > Math.ceil(MAX_SCREENSHOT_BYTES / 3) * 4) return 'screenshot_too_large';
   if (!data.length || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return 'invalid_screenshot';
   try {
     const binary = atob(data);
-    if (binary.length > MAX_IMAGE) return 'screenshot_too_large';
+    if (binary.length > MAX_SCREENSHOT_BYTES) return 'screenshot_too_large';
     if (btoa(binary) !== data) return 'invalid_screenshot';
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);

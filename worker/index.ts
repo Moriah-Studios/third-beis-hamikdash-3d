@@ -483,7 +483,9 @@ async function handleFeedback(
 ): Promise<{ ok: true; contactDelivered?: boolean; attachmentsDelivered?: boolean }> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new Rejected(415, 'unsupported_media_type');
-  const raw = await readBody(request, 900 * 1024);
+  // Count malformed attempts too, before parsing potentially large, encoded images.
+  if (!(await withinRateLimit(request))) throw new Rejected(429, 'rate_limited');
+  const raw = await readBody(request, 600 * 1024);
   let input: unknown;
   try {
     input = JSON.parse(raw);
@@ -499,8 +501,8 @@ async function handleFeedback(
   // Keep attachments out of Report entirely, including the private contact mirror and notifications.
   const consoleLogs = parseConsoleLogs(input.consoleLogs);
   if (consoleLogs === null) throw new Rejected(400, 'invalid_console_logs');
-  let screenshotMime = '';
-  let screenshotData = '';
+  let screenshotMime: string | null = null;
+  let screenshotData: Uint8Array<ArrayBuffer> | null = null;
   if (input.screenshot !== undefined) {
     const shot = input.screenshot;
     if (!isRecord(shot) || typeof shot.mime !== 'string' || typeof shot.data !== 'string') {
@@ -509,11 +511,10 @@ async function handleFeedback(
     const decoded = decodeScreenshot(shot.mime, shot.data);
     if (typeof decoded === 'string') throw new Rejected(decoded === 'screenshot_too_large' ? 413 : 400, decoded);
     screenshotMime = shot.mime;
-    screenshotData = shot.data;
+    screenshotData = decoded;
   }
 
   if (!env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
-  if (!(await withinRateLimit(request))) throw new Rejected(429, 'rate_limited');
 
   const repo = /^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPO ?? '') ? env.GITHUB_REPO! : DEFAULT_REPO;
   const meta = CATEGORIES[report.category];

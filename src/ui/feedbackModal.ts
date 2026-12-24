@@ -409,6 +409,9 @@ export class FeedbackModal {
       if (!this.opened || this.sent || this.sending || !event.clipboardData) return;
       // Clicking non-focusable dialog text can make the body the paste target.
       if (event.target !== document.body && !this.element.contains(event.target as Node | null)) return;
+      // Some editors put both text and a rendered bitmap on the clipboard.
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if ((tag === 'INPUT' || tag === 'TEXTAREA') && event.clipboardData.getData('text/plain')) return;
       const file = event.clipboardData.files[0];
       if (file) {
         event.preventDefault();
@@ -486,7 +489,9 @@ export class FeedbackModal {
     this.element.classList.remove('is-open');
     this.element.hidden = true;
     this.element.inert = true;
-    this.clearAttachments();
+    // Keep the last completed screenshot with the other unsent draft fields.
+    this.cancelImageJob();
+    this.consoleLines = [];
     this.element.replaceChildren();
     this.rendered = false;
     const isVisible = (el: HTMLElement | null): el is HTMLElement =>
@@ -562,6 +567,7 @@ export class FeedbackModal {
     this.element.innerHTML = `
 <section class="fb-dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-heading" aria-describedby="${uid}-lede" tabindex="-1">${head}
   <form class="fb-form" novalidate>
+    <div class="fb-fields">
     <p class="fb-lede" id="${uid}-lede">${w('lede')}</p>
 
     <fieldset class="fb-types">
@@ -649,6 +655,7 @@ export class FeedbackModal {
 
     <textarea class="fb-copy-fallback" data-fb="fallback" readonly hidden aria-label="${w('copy')}"></textarea>
     <p class="fb-privacy" role="note">${w('privacyNotice')} <span class="fb-legal-links"><a href="/privacy" target="_blank" rel="noopener">${escapeHtml(getLoadedLocale(this.lang)?.messages.privacyPolicy ?? (this.lang === 'he' ? 'מדיניות פרטיות' : 'Privacy Policy'))}</a> · <a href="/terms" target="_blank" rel="noopener">${escapeHtml(getLoadedLocale(this.lang)?.messages.termsOfService ?? (this.lang === 'he' ? 'תנאי שימוש' : 'Terms of Service'))}</a></span></p>
+    </div>
     <p class="fb-status" data-fb="status" role="status" aria-live="polite"></p>
     <div class="fb-actions">
       <button type="submit" class="fb-button fb-primary" data-fb="submit"></button>
@@ -682,8 +689,11 @@ export class FeedbackModal {
     if (capture) this.node('capture').addEventListener('click', () => void this.attachImage(capture));
     else this.node('capture').hidden = true; // The standalone Unreal HUD has no browser canvas.
     this.node('remove').addEventListener('click', () => {
+      this.cancelImageJob();
       this.screenshot = null;
+      this.node('imageError').textContent = '';
       this.syncImage();
+      this.syncSending();
       const back = this.node(capture ? 'capture' : 'upload');
       back.focus({ preventScroll: true });
       scrollIntoLocalScrollParent(back, this.element, { block: 'nearest', pad: 8 });
@@ -831,9 +841,13 @@ export class FeedbackModal {
       .join('')}`;
   }
 
-  private clearAttachments(): void {
+  private cancelImageJob(): void {
     this.imageJob++;
     this.processing = false;
+  }
+
+  private clearAttachments(): void {
+    this.cancelImageJob();
     this.screenshot = null;
     this.consoleLines = [];
   }
@@ -842,7 +856,7 @@ export class FeedbackModal {
     if (this.sending) return;
     const job = ++this.imageJob;
     this.processing = true;
-    this.screenshot = null;
+    this.node('imageError').textContent = '';
     this.syncImage();
     this.syncSending();
     try {
@@ -857,7 +871,8 @@ export class FeedbackModal {
     this.syncImage();
     this.syncSending();
     // A paste may originate in the title field, far from the preview. Keep keyboard focus.
-    scrollIntoLocalScrollParent(this.node(this.screenshot ? 'image' : 'imageError'), this.element, { block: 'nearest', pad: 30 });
+    const error = this.node('imageError');
+    scrollIntoLocalScrollParent(error.textContent ? error : this.node('image'), this.element, { block: 'nearest', pad: 30 });
   }
 
   private syncImage(): void {
@@ -867,10 +882,9 @@ export class FeedbackModal {
     preview.hidden = !shot;
     if (shot) image.src = `data:${shot.mime};base64,${shot.data}`;
     else image.removeAttribute('src');
-    if (this.processing) this.node('imageError').textContent = '';
-    this.node('imageStatus').textContent = shot
+    this.node('imageStatus').textContent = this.processing ? word(this.lang, 'imageBusy') : shot
       ? `\u2066${shot.width} × ${shot.height}\u2069 · ${Math.ceil(shot.bytes / 1024)} ${word(this.lang, 'kb')}`
-      : this.processing ? word(this.lang, 'imageBusy') : '';
+      : '';
   }
 
   private syncTitle(): void {

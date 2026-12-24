@@ -1,4 +1,4 @@
-import { matchesScreenshot } from '../engine/feedbackImage';
+import { matchesScreenshot, MAX_SCREENSHOT_BYTES } from '../engine/feedbackImage';
 
 export interface FeedbackScreenshot {
   mime: string;
@@ -26,6 +26,9 @@ export async function makeScreenshot(source: File | (() => HTMLCanvasElement)): 
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
     const ctx = canvas.getContext('2d')!;
+    // JPEG has no alpha. Preserve dark text in screenshots with transparent backgrounds.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   } finally {
     if ('close' in image) image.close();
@@ -33,7 +36,7 @@ export async function makeScreenshot(source: File | (() => HTMLCanvasElement)): 
 
   for (const quality of [0.88, 0.72, 0.52, 0.34, 0.2]) {
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-    if (!blob || blob.type !== 'image/jpeg' || blob.size > 350 * 1024) continue;
+    if (!blob || blob.type !== 'image/jpeg' || blob.size > MAX_SCREENSHOT_BYTES) continue;
     const url = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
