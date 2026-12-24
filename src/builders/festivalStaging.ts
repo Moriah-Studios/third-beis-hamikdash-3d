@@ -39,6 +39,7 @@ import type { ChoshenUrimModeOption } from './kohanim';
 import { Sculpt, curve, randomFrom, setKohenGadolTefillinVisible, treadAt } from './kohanim';
 import { PASS_SECONDS, buildFestivalActors } from './livingAvodah';
 import type { LivingActorSpec, LivingCast } from './livingAvodah';
+import type { HillOfShiloh } from './templeEras';
 
 export interface FestivalStagingController {
   readonly group: THREE.Group;
@@ -2012,6 +2013,8 @@ class Kit {
     uSunRadiance: { value: new THREE.Color(3, 2.6, 2) },
     uAmbient: { value: new THREE.Color(0.5, 0.55, 0.65) },
   };
+  /** The tell of Shiloh, for the event that is being built there. Null in the other eras, and until the hills are there. */
+  hill: HillOfShiloh | null = null;
   readonly paint = createPaint(this.clock);
   readonly card = createCardMaterial(this.clock);
   readonly pool = createPoolMaterial(this.clock);
@@ -6316,6 +6319,123 @@ function terraceShape([x, y, z]: Vec3, causeway: NonNullable<FestivalSite['cause
   });
 }
 
+/** The terraces under the pyre at Shiloh, in amos: how far each goes down and steps out, and how far the first one reaches from the pyre. */
+const SHILOH_TERRACE = { drop: 3.2, step: 2.4, east: 13.5, side: 15 } as const;
+
+/**
+ * The pyre at Shiloh stands outside the ring wall of the tell, since the heifer is taken "outside the camp" (Bamidbar 19:3), and the Kohen sees the
+ * doorway over the wall. The hill falls there by 10 amos under those who stand round the fire, so they stand on a level terrace of dry stone, and
+ * lower terraces carry it down to the ground. Such terraces are common on the hills of Efrayim. This one is an illustration.
+ */
+function shilohTerraces({ slopeAt, groundAt, onWall }: HillOfShiloh, [x, y, z]: Vec3) {
+  const { drop, step, east, side } = SHILOH_TERRACE;
+  // It begins in the ring wall, where the ground starts to fall.
+  let west = x;
+  while (west > 0 && slopeAt(west, z) < y - 0.25) west -= 0.5;
+  const round = x - 3;
+  const reach = x + east - round;
+  /** 1 on the edge of the terrace that lies `out` amos beyond the first one. */
+  const edge = (px: number, pz: number, out = 0): number =>
+    (Math.max(0, (px - round) / (reach + out)) ** 3 + Math.abs((pz - z) / (side + out)) ** 3) ** (1 / 3);
+
+  /** The edge from the north-west, round the east, to the south-west, with a point at every `gap` amos or so. */
+  const outline = (out: number, gap: number): { at: V3; normal: V3 }[] => {
+    const fine: V3[] = [v3(west, 0, z - side - out)];
+    for (const k of range(97)) {
+      const a = (k / 96 - 0.5) * Math.PI;
+      fine.push(v3(round + (reach + out) * Math.abs(Math.cos(a)) ** (2 / 3), 0, z + (side + out) * Math.sign(a) * Math.abs(Math.sin(a)) ** (2 / 3)));
+    }
+    fine.push(v3(west, 0, z + side + out));
+    const lengths = fine.map((p, i) => (i ? p.distanceTo(fine[i - 1]!) : 0));
+    const count = Math.round(lengths.reduce((sum, l) => sum + l, 0) / gap);
+    const whole = lengths.reduce((sum, l) => sum + l, 0);
+    let i = 1;
+    let past = 0;
+    return range(count + 1).map((n) => {
+      const far = (n / count) * whole;
+      while (i < fine.length - 1 && past + lengths[i]! < far) past += lengths[i++]!;
+      const [a, b] = [fine[i - 1]!, fine[i]!];
+      const along = b.clone().sub(a).normalize();
+      return { at: a.clone().lerp(b, Math.min(1, (far - past) / lengths[i]!)), normal: v3(along.z, 0, -along.x) };
+    });
+  };
+
+  const draw = (m: Model): void => {
+    const rand = randomFrom(319);
+    m.take(WHITE);
+    const earth = linear(0xb39a70);
+    const grass = linear(0x8d8a52);
+    const joint = linear(0x4d4335);
+    const lime = [0xc9bda4, 0xb5a78c, 0xa89a82, 0xbfae8e].map(linear);
+    const spots = range(61).map(() => rand());
+    const tone = (i: number, j: number): number => 0.86 + 0.24 * spots[(i * 17 + j * 23) % 61]!;
+
+    // The floor on which they stand.
+    const rim = outline(0, 1.4);
+    const rows = 7;
+    m.grid(rows, rim.length - 1, (i, j, o) => {
+      const { at } = rim[j]!;
+      const middle = Math.min(at.x, round);
+      o.x = lerp(middle, at.x, i / rows);
+      o.y = y;
+      o.z = lerp(z, at.z, i / rows);
+      [o.r, o.g, o.b] = shade(earth, tone(i, j));
+    }, { outward: UP });
+
+    const courses = 4;
+    const high = drop / courses;
+    for (let tier = 0; tier < 9; tier++) {
+      const top = y - tier * drop;
+      const out = tier * step;
+      let seen = 0;
+      for (const c of range(courses)) {
+        const line = outline(out + c * 0.09, 0.4);
+        // The stones of a course are 1 to 2 amos long. Each joint lies over a stone of the course below.
+        for (let from = c % 2 ? 0 : 2; from < line.length - 1;) {
+          const to = Math.min(line.length - 1, from + 3 + Math.floor(rand() * 3));
+          const [a, b, { normal }] = [line[from]!, line[to]!, line[(from + to) >> 1]!];
+          from = to;
+          const upper = top - c * high + (c ? 0 : 0.12 + rand() * 0.22);
+          const lower = top - (c + 1) * high;
+          const place = a.at.clone().add(b.at).multiplyScalar(0.5).addScaledVector(normal, rand() * 0.12 - 0.5);
+          if (slopeAt(place.x + normal.x * 0.6, place.z + normal.z * 0.6) > upper) continue;
+          seen++;
+          m.within(frame(place.x, 0, place.z, heading(normal.x, normal.z) + (rand() - 0.5) * 0.07), () => {
+            m.box(0, (upper + lower) / 2 + 0.02, 0, a.at.distanceTo(b.at) - 0.05, upper - lower - 0.05, 1, shade(lime[Math.floor(rand() * 4)]!, 0.74 + rand() * 0.3), 'yz');
+          });
+        }
+      }
+      if (!seen) break;
+      // Earth behind the stones, which shows in the joints, and the bed of the next terrace at their foot.
+      const back = outline(out - 0.2, 1.4);
+      m.grid(1, back.length - 1, (i, j, o) => {
+        const { at } = back[j]!;
+        [o.x, o.y, o.z] = [at.x, i ? top + 0.02 : top - drop - 0.3, at.z];
+        [o.r, o.g, o.b] = joint;
+      }, { outward: v3(1, 0, 0) });
+      const next = outline(out + step - 0.2, 1.4);
+      const inner = outline(out - 0.3, 1.4);
+      m.grid(1, next.length - 1, (i, j, o) => {
+        const { at } = i ? next[j]! : inner[Math.round((j / (next.length - 1)) * (inner.length - 1))]!;
+        [o.x, o.y, o.z] = [at.x, top - drop, at.z];
+        [o.r, o.g, o.b] = shade(blend(grass, earth, spots[(j * 7 + tier) % 61]!), tone(i, j + tier));
+      }, { outward: UP });
+    }
+  };
+
+  return {
+    draw,
+    /** Where a man can stand here: on the terrace or on the hill, but not on a wall, nor so far down that he cannot see the fire. */
+    footing: (px: number, pz: number): number | null => {
+      if (onWall(px, pz)) return null;
+      const ground = groundAt(px, pz);
+      if (px < west || ground > y - 0.1) return ground;
+      if (edge(px, pz) < 0.93) return y;
+      return edge(px, pz, step * 4) < 1 || ground < y - 9 ? null : ground;
+    },
+  };
+}
+
 /** The edge of the hollow in which the wood is laid: the Kohen stands outside it when he throws in the bundle. Parah 3:10. */
 function pit(m: Model, x: number, y: number, z: number): void {
   for (const s of [-1, 1]) {
@@ -6509,9 +6629,22 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   } else {
     for (const side of [-1, 1]) for (let px = x - 62; px < x - 15; px += 2.4) escort.push([px, y, z + side * 5]);
   }
+  const terraces = kit.hill && shilohTerraces(kit.hill, site.pyre);
   const slopes = scatter(43, tent ? 72 : 163, [x - 31, x + 26, z - 33, z + 33], 1.85,
     (_, pz) => Math.abs(pz - z) < (tent ? 10 : 18))
     .map(([px, pz]): Vec3 => [px, era === 'givon' ? givonGround(px, pz) : tent ? y : groundAt(px, pz), pz]);
+  if (terraces) {
+    // At Shiloh none of them stands in the ring wall or above the slope.
+    const stand = (places: Vec3[]): void => {
+      const kept = places.flatMap(([px, , pz]): Vec3[] => { const ground = terraces.footing(px, pz); return ground === null ? [] : [[px, ground, pz]]; });
+      places.splice(0, places.length, ...kept);
+    };
+    stand(escort);
+    stand(slopes);
+    pieces.push(piece(['parah_procession', 'parah_pyre', 'parah_ashes'], [
+      kit.still('the terraces under the pyre', 'mishkan_courtyard_pillars', [{ shape: kit.shape('terraces of Shiloh', () => model(terraces.draw)), at: [0, 0, 0] }]),
+    ]));
+  }
   pieces.push(piece(['parah_procession', 'parah_pyre', 'parah_ashes'],
     multitude(kit, 'har_habayis', [...escort, ...slopes], site.pyre, 'men', 28, 'those watching the Parah', undefined, ['parah_procession', 'parah_pyre', 'parah_ashes'])));
 
@@ -10827,7 +10960,10 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       + (event === 'sukkos' ? `:sk-${shittos.sukkosAravahCircuit}` : '')
       + (event === 'hakhel' && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') ? `:hk-${shittos.hakhelBimahLocation}` : '');
     const shabbos = event === 'rosh_chodesh' && inspectionOnShabbos();
-    const key = `${event}:${era}${modeTag}${shabbos ? ':shabbos' : ''}`;
+    // The hills come with the era. When they are not there yet, `main.ts` sets the stage again as soon as they are.
+    const hill = event === 'parah_adumah' && era === 'shiloh'
+      ? temples?.getObjectByName('hills of Efrayim')?.userData.hill as HillOfShiloh | undefined ?? null : null;
+    const key = `${event}:${era}${modeTag}${shabbos ? ':shabbos' : ''}${hill ? ':hill' : ''}`;
     if (built?.key === key) return built;
     if (!kit) {
       kit = new Kit(materials);
@@ -10836,6 +10972,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     const using = kit;
     using.era = era;
     using.urimMode = urimMode;
+    using.hill = hill;
     const stages = getEventForEra(event, era).stages;
     using.shots = stages.map(({ cameraAmos }) => cameraAmos);
     using.shotsByProp.clear();

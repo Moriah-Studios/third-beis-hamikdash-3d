@@ -5564,7 +5564,7 @@ function ridges(seed: number, size: number, octaves = 4): (x: number, z: number)
  * Ground in rings round the mount, in metres, with one colour for each corner. `at` fills in the height and the colour of
  * a place. It hides the mount and the hills of Yerushalayim, where another land has to be seen.
  */
-function land(w: Workshop, name: string, mat: THREE.Material, rings: readonly number[], around: number, at: (x: number, z: number, r: number, o: GridPoint) => void): void {
+function land(w: Workshop, name: string, mat: THREE.Material, rings: readonly number[], around: number, at: (x: number, z: number, r: number, o: GridPoint) => void): THREE.Mesh {
   const tile = (mat.userData.tileMeters as readonly [number, number])[0];
   const ground = new Sculpt().grid(rings.length - 1, around, (i, j, o) => {
     const a = (j / around) * TAU;
@@ -5579,6 +5579,7 @@ function land(w: Workshop, name: string, mat: THREE.Material, rings: readonly nu
   mesh.name = name;
   mesh.receiveShadow = true;
   w.group.add(mesh);
+  return mesh;
 }
 
 /** Loose stones that lie about, where `free` allows it, in amos. */
@@ -7925,8 +7926,11 @@ function showSculpt(w: Workshop, name: string, mat: THREE.Material, sculpt: Scul
   w.group.add(mesh);
 }
 
-/** The dry-stone walls along `feet` and the level beds behind them, on ground that lies `floor` metres above `rise`. `sown` colours the beds. */
-function terraces(w: Workshop, feet: readonly [Foot, Foot][], floor: number, rise: (x: number, z: number) => number, sown: (x: number, z: number, o: Tint) => void, wallMat: THREE.Material, bedMat: THREE.Material): void {
+/**
+ * The dry-stone walls along `feet` and the level beds behind them, on ground that lies `floor` metres above `rise`. `sown` colours the beds.
+ * Returns the height of the bed at a place, or -Infinity where there is none.
+ */
+function terraces(w: Workshop, feet: readonly [Foot, Foot][], floor: number, rise: (x: number, z: number) => number, sown: (x: number, z: number, o: Tint) => void, wallMat: THREE.Material, bedMat: THREE.Material): (x: number, z: number) => number {
   const tile = (bedMat.userData.tileMeters as readonly [number, number])[0];
   const stone = (wallMat.userData.tileMeters as readonly [number, number])[0];
   // Count shared segment endpoints so any terrace band that ends on an open hillside tapers smoothly into the slope instead of cutting off vertically.
@@ -7938,6 +7942,7 @@ function terraces(w: Workshop, feet: readonly [Foot, Foot][], floor: number, ris
     endCounts.set(kb, (endCounts.get(kb) ?? 0) + 1);
   }
   const [walls, beds] = [new Sculpt(), new Sculpt()];
+  const drawn: V3[][] = [];
   for (const pair of feet) {
     const [{ up }] = pair;
     const alongX = Math.abs(up.z) > Math.abs(up.x);
@@ -7953,13 +7958,17 @@ function terraces(w: Workshop, feet: readonly [Foot, Foot][], floor: number, ris
       o.u = (alongX ? o.x : o.z) / stone;
       o.v = (i * (h + 0.6)) / stone;
     }, { outward: up.clone().negate(), normal: (_i, j, out) => out.copy(pair[j]!.up).negate().setY(0.16).normalize() });
-    beds.grid(1, 1, (i, j, o) => {
+    const corners = [0, 1, 2, 3].map((n): V3 => {
+      const [i, j] = [n >> 1, n & 1];
       const { at, up: to, deep } = pair[j]!;
       const h = taperedHigh(j);
       const back = i ? deep : 0.14 * h;
-      o.x = at.x + to.x * back;
-      o.z = at.z + to.z * back;
-      o.y = floor + (i ? Math.min(at.y + h, rise(o.x, o.z) + 0.25) : at.y + (h > 0 ? h : -0.15));
+      const [x, z] = [at.x + to.x * back, at.z + to.z * back];
+      return [x, floor + (i ? Math.min(at.y + h, rise(x, z) + 0.25) : at.y + (h > 0 ? h : -0.15)), z];
+    });
+    drawn.push(corners);
+    beds.grid(1, 1, (i, j, o) => {
+      [o.x, o.y, o.z] = corners[i * 2 + j]!;
       o.u = o.x / tile;
       o.v = -o.z / tile;
       sown(o.x, o.z, o);
@@ -7967,6 +7976,21 @@ function terraces(w: Workshop, feet: readonly [Foot, Foot][], floor: number, ris
   }
   showSculpt(w, 'terrace walls', wallMat, walls);
   showSculpt(w, 'terraces', bedMat, beds);
+  return (x, z) => {
+    let top = -Infinity;
+    for (const [a, b, c, e] of drawn as [V3, V3, V3, V3][]) {
+      // The longest beds, far from the middle, reach less than 70 m.
+      if (Math.abs(a[0] - x) > 70 || Math.abs(a[2] - z) > 70) continue;
+      // The two triangles of `Sculpt.grid` share the edge from b to c.
+      for (const [p, q, s] of [[a, c, b], [b, c, e]] as const) {
+        const d = (q[2] - s[2]) * (p[0] - s[0]) + (s[0] - q[0]) * (p[2] - s[2]);
+        const u = ((q[2] - s[2]) * (x - s[0]) + (s[0] - q[0]) * (z - s[2])) / d;
+        const v = ((s[2] - p[2]) * (x - s[0]) + (p[0] - s[0]) * (z - s[2])) / d;
+        if (u >= 0 && v >= 0 && u + v <= 1) top = Math.max(top, u * p[1] + v * q[1] + (1 - u - v) * s[1]);
+      }
+    }
+    return top;
+  };
 }
 
 /**
@@ -8036,6 +8060,19 @@ export const SHILOH_LAND: DrawnLand = {
 /** Terrace walls follow the ground at every (k + ½) × this height, in metres. */
 export const SHILOH_TERRACE_STEP = 6.8;
 
+/**
+ * The tell of Shiloh for what is built on it, in amos. It lies in `userData.hill` of the mesh `hills of Efrayim`, where `festivalStaging.ts`
+ * finds it. An import would load all the earlier eras with every festival of the Third House.
+ */
+export interface HillOfShiloh {
+  /** Height of the slope as it is drawn, without the beds of the terraces on it. */
+  slopeAt(x: number, z: number): number;
+  /** Height of the ground as it is drawn: the slope, or the bed of a terrace. */
+  groundAt(x: number, z: number): number;
+  /** Whether the ring wall stands here, with an amah to spare on each side. */
+  onWall(x: number, z: number): boolean;
+}
+
 function hillsOfEfrayim(w: Workshop): void {
   const { m } = w;
   const floor = 0.04 * AMAH;
@@ -8092,7 +8129,7 @@ function hillsOfEfrayim(w: Workshop): void {
   };
   const rings = SHILOH_RINGS;
   const around = SHILOH_AROUND;
-  land(w, 'hills of Efrayim', m.soil, rings, around, (x, z, r, o) => {
+  const hills = land(w, 'hills of Efrayim', m.soil, rings, around, (x, z, r, o) => {
     o.y = floor + rise(x, z);
     sown(x, z, o);
     const way = r < 270 ? trodden(x, z) : 0;
@@ -8123,7 +8160,13 @@ function hillsOfEfrayim(w: Workshop): void {
   const inVineyard = ({ x, z }: THREE.Vector3): boolean => z > 112 && z < 325 && x > -175 && x < 210;
   const feet = contours(rise, rings.filter((r) => r <= 590), around, SHILOH_TERRACE_STEP)
     .filter(([{ at }]) => !onWallBand(at.x, at.z) && !inGatewayRoad(at.x, at.z) && !inAreaC(at.x, at.z) && (inTown(at) || inVineyard(at) || fallow(at.x / 1300 + 0.5 + 0.04 * tuft(at.z / 700 + 0.5, at.x / 700 + 0.5), at.z / 1300 + 0.5) > 0.42));
-  terraces(w, feet, floor, rise, sown, m.drystone, m.soil);
+  const bed = terraces(w, feet, floor, rise, sown, m.drystone, m.soil);
+  const slope = drawnGround(SHILOH_LAND);
+  hills.userData.hill = {
+    slopeAt: (x, z) => slope(x * AMAH, z * AMAH) / AMAH,
+    groundAt: (x, z) => Math.max(slope(x * AMAH, z * AMAH), bed(x * AMAH, z * AMAH)) / AMAH,
+    onWall: (x, z) => { const u = tellU(x * AMAH, z * AMAH); return u > 1.02 && u < 1.1; },
+  } satisfies HillOfShiloh;
 
   // --- Excavated archaeological features of Tel Shiloh (merged, zero extra PointLights) -----------
   const townJudean = w.noPointLights(m.judean);
@@ -11913,7 +11956,8 @@ function royalStoa(w: Workshop): void {
     frame.clone().multiply(mx([-uMax + stepX / 2 + stepX * i, 0, d], [0, d === colRows[1] ? Math.PI : 0, 0])),
   ));
   const bay: Bay = { c: 0, r: 2.1, spring: 33.8 };
-  const stoaWinLimeRaw = new THREE.ExtrudeGeometry(archedOutline(-stepX / 2, stepX / 2, sill, head, [bay]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75);
+  // The marble lines the opening. The limestone stands 0.02 amah behind it, so that the two do not share a plane.
+  const stoaWinLimeRaw = new THREE.ExtrudeGeometry(archedOutline(-stepX / 2, stepX / 2, sill, head, [{ ...bay, r: bay.r + 0.02 }]), { depth: 1.5, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.75);
   const stoaWinLime = stoaWinLimeRaw.index ? stoaWinLimeRaw.toNonIndexed() : stoaWinLimeRaw;
   const stoaArchRaw = new THREE.ExtrudeGeometry(archRing(0, bay.spring, 2.1, 2.65), { depth: 2, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -1);
   const stoaWinTrim = mergeGeometries([
@@ -12091,7 +12135,11 @@ function soreg(w: Workshop, x0: number, x1: number, z0: number, z1: number, { ma
     for (let i = 1; i < n; i++) {
       const u = lo + (i * len) / n;
       if (ways.some((way) => Math.abs(u - way) < SOREG_PORTAL_HALF + mesh)) continue;
-      for (const s of signs) bars.push(mx(spot(u, H / 2), axis === 'x' ? [0, 0, s * lean] : [s * lean, 0, 0]));
+      // The bars that lean one way lie in front of those that lean the other way, so that no two faces share a plane where they cross.
+      for (const s of signs) {
+        const [bx, by, bz] = spot(u, H / 2);
+        bars.push(axis === 'x' ? mx([bx, by, bz + s * 0.01], [0, 0, s * lean]) : mx([bx + s * 0.01, by, bz], [s * lean, 0, 0]));
+      }
       if (i % 4 === 2) posts.push(mx(spot(u, 0)));
     }
     posts.push(mx(spot(a0, 0)));
@@ -13808,7 +13856,7 @@ function robinsonsArch(w: Workshop): void {
   f.cut(m.limestone, archedOutline(-archHalfW, archHalfW, shopFloor, -0.6, shops), pierD0, pierD1 - 2);
   f.box(m.limestone, -archHalfW, archHalfW, shopFloor, -0.6, pierD1 - 2, pierD1);
   for (const { c, spring, r } of shops) {
-    f.cut(m.shish, archRing(c, spring, r, r + 0.52), pierD0 - 0.24, pierD0 + 0.12);
+    f.cut(m.shish, archRing(c, spring, r - 0.02, r + 0.52), pierD0 - 0.24, pierD0 + 0.12);
     f.box(m.ashlar, c - 2.9, c + 0.7, shopFloor, shopFloor + 1.7, 33, 34.6);
     f.box(m.shish, c - 2.95, c + 0.85, shopFloor + 1.7, shopFloor + 1.95, 32.8, 34.8);
     f.box(m.ashlar, c - 2.9, c + 2.9, shopFloor, shopFloor + 0.9, 43, 46);
@@ -13834,7 +13882,8 @@ function robinsonsArch(w: Workshop): void {
     const topY = -((i + 1) * stairDrop) / stairSteps;
     // Solid stepped ramp bed + flanking parapets
     f.box(m.limestone, u0, u1, topY - 4.2, topY, pierD0, pierD1);
-    f.box(m.shish, u0, u1, topY - 0.22, topY + 0.04, pierD0 + 1.1, pierD1 - 1.1);
+    // The marble tread has a nosing of 0.02 amah, so that its front does not share a plane with the riser.
+    f.box(m.shish, u0, u1 + 0.02, topY - 0.22, topY + 0.04, pierD0 + 1.1, pierD1 - 1.1);
     for (const [p0, p1] of [[pierD0, pierD0 + 1.1], [pierD1 - 1.1, pierD1]] as const) {
       f.box(m.limestone, u0, u1, topY, topY + 2.1, p0, p1);
       f.box(m.shish, u0, u1, topY + 2.1, topY + 2.45, p0 - 0.12, p1 + 0.12);
@@ -13857,8 +13906,9 @@ function robinsonsArch(w: Workshop): void {
       ).translate(buMid, 0, pierD0);
       f.add(m.limestone, subArch);
       // Dressed voussoir trim rings framing each graduated arch on east & west faces (embedded 0.12 amos to close gaps).
-      f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), pierD0 - 0.22, pierD0 + 0.12, 8);
-      f.cut(m.shish, archRing(buMid, sp, r, r + 0.42), pierD1 - 0.12, pierD1 + 0.22, 8);
+      // They stand 0.02 amah into the opening, so that their soffits do not share a plane with the limestone.
+      f.cut(m.shish, archRing(buMid, sp, r - 0.02, r + 0.42), pierD0 - 0.22, pierD0 + 0.12, 8);
+      f.cut(m.shish, archRing(buMid, sp, r - 0.02, r + 0.42), pierD1 - 0.12, pierD1 + 0.22, 8);
       // Solid recessed bay backing wall + warm planked taberna doors with dressed stone jambs & lintels.
       if (i < 4 && sp > -60) {
         const bayStreetY = buMid < 46 ? upperStreetY : lerp(upperStreetY, -70, Math.min(1, (buMid - 44) / 64));
@@ -15310,7 +15360,8 @@ function azarahAmahChannel(
   const waterY = court - 0.12; // 15.92
   const ns: Sheet = [-29.6, -28.6, 19.5, 50.5]; // N-S Shitin discharge tributary (width 1.0)
   const ew: Sheet = [-51.0, 10.0, 49.5, 50.5]; // E-W Amah main channel (width 1.0)
-  const holes: readonly Sheet[] = [ns, ew];
+  // The paving stops 0.02 amah behind the marble that lines the channel, so that the two do not share a plane. The channel stays 1 amah wide.
+  const holes: readonly Sheet[] = [grown(ns, 0.02), grown(ew, 0.02)];
 
   // Solid base beneath trough (stopping below bedY - 0.03 so the marble trough bed never z-fights),
   // full-height sub-slab ONLY under the perimeter walls, and thick (0.39 amah) paving down to bedY.
@@ -15323,16 +15374,19 @@ function azarahAmahChannel(
     // Marble beds and vertical trough walls.
     k.slab(m.shish, ns[0], ns[1], bedY - 0.03, bedY, ns[2], ns[3]);
     k.slab(m.shish, ew[0], ew[1], bedY - 0.03, bedY, ew[2], ew[3]);
+    // The walls stand on the base beside the bed. Those at the ends have no kerb: they rise 0.01 amah above the paving, and the east one
+    // stands 0.02 amah in from the slab behind it, so that no two faces share a plane.
+    const wallY = bedY - 0.03, endTop = court + 0.01;
     // N-S walls (leave south mouth open at z = 49.5..50.5).
-    k.slab(m.shish, ns[0] - 0.06, ns[0], bedY, court, ns[2], ew[2]);
-    k.slab(m.shish, ns[1], ns[1] + 0.06, bedY, court, ns[2], ew[2]);
-    k.slab(m.shish, ns[0] - 0.06, ns[1] + 0.06, bedY, court, ns[2] - 0.06, ns[2]);
+    k.slab(m.shish, ns[0] - 0.06, ns[0], wallY, court, ns[2], ew[2]);
+    k.slab(m.shish, ns[1], ns[1] + 0.06, wallY, court, ns[2], ew[2]);
+    k.slab(m.shish, ns[0] - 0.06, ns[1] + 0.06, wallY, endTop, ns[2] - 0.06, ns[2]);
     // E-W walls (split north wall around N-S tributary at x ∈ [-29.6, -28.6]).
-    k.slab(m.shish, ew[0], ns[0], bedY, court, ew[2] - 0.06, ew[2]);
-    k.slab(m.shish, ns[1], ew[1], bedY, court, ew[2] - 0.06, ew[2]);
-    k.slab(m.shish, ew[0], ew[1], bedY, court, ew[3], ew[3] + 0.06);
-    k.slab(m.shish, ew[0] - 0.06, ew[0], bedY, court, ew[2] - 0.06, ew[3] + 0.06);
-    k.slab(m.shish, ew[1], ew[1] + 0.06, bedY, court, ew[2] - 0.06, ew[3] + 0.06);
+    k.slab(m.shish, ew[0], ns[0], wallY, court, ew[2] - 0.06, ew[2]);
+    k.slab(m.shish, ns[1], ew[1], wallY, court, ew[2] - 0.06, ew[2]);
+    k.slab(m.shish, ew[0], ew[1], wallY, court, ew[3], ew[3] + 0.06);
+    k.slab(m.shish, ew[0] - 0.06, ew[0], wallY, endTop, ew[2] - 0.06, ew[3] + 0.06);
+    k.slab(m.shish, ew[1] - 0.02, ew[1] + 0.06, wallY, endTop, ew[2] - 0.06, ew[3] + 0.06);
 
     // Low beveled marble coping kerbs (width 0.14, height 0.03 above court).
     const kerbH = court + 0.03;
@@ -15851,19 +15905,23 @@ function seHerodianVaults(w: Workshop): void {
     // Transverse E–W barrel-vault ribs arching across all 12 aisles at each pier station (z = pz[j]).
     const ribClearHalf = aislePitch * 0.5 - pierHalfX;
     const ribThickZ = 1.4;
+    // The ribs stand 0.02 amah out of the vault, and their feet go as far into the piers, so that the two do not share a plane.
+    const ribProud = 0.02;
     const ribShape = new THREE.Shape();
     const ribSegs = 12;
     for (let s = 0; s <= ribSegs; s++) {
       const a = Math.PI * (1 - s / ribSegs);
       const rx = Math.cos(a) * (ribClearHalf + 0.55);
       const ry = Math.sin(a) * (vaultRise + 0.55);
-      if (s === 0) ribShape.moveTo(rx, ry);
-      else ribShape.lineTo(rx, ry);
+      if (s === 0) ribShape.moveTo(rx, -ribProud);
+      ribShape.lineTo(rx, ry);
     }
+    ribShape.lineTo(ribClearHalf + 0.55, -ribProud).lineTo(ribClearHalf - ribProud, -ribProud);
     for (let s = ribSegs; s >= 0; s--) {
       const a = Math.PI * (1 - s / ribSegs);
-      ribShape.lineTo(Math.cos(a) * ribClearHalf, Math.sin(a) * vaultRise);
+      ribShape.lineTo(Math.cos(a) * (ribClearHalf - ribProud), Math.sin(a) * (vaultRise - ribProud));
     }
+    ribShape.lineTo(-(ribClearHalf - ribProud), -ribProud);
     ribShape.closePath();
     const ribProto = bake(new THREE.ExtrudeGeometry(ribShape, { depth: ribThickZ, bevelEnabled: false, curveSegments: 10 }));
     for (let i = 0; i < aisles; i++) {
