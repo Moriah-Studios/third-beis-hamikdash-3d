@@ -1,5 +1,5 @@
 /**
- * Paquete diferido de contenido en español (es) para `SOURCE_ENTRIES` parte A (101 entradas).
+ * Paquete diferido de contenido en español (es) para `SOURCE_ENTRIES` parte A (125 entradas).
  *
  * Traducción directa de las fuentes canónicas en inglés (`src/data/sources.ts`).
  * Terminología halájica y académica respetuosa (tratamiento formal de usted, comillas «…»).
@@ -956,5 +956,278 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       'Un instrumento de color bronce con diez tubos y mango de madera yace entre el altar y el pórtico.',
     reconciliation:
       'El modelo combina las tradiciones de señal y música en una forma especulativa. El rastrillo sostenido junto al fuego ilustra una tarea distinta.',
+  },
+  ramchal_gate_eilim: {
+    title: 'Pilares de sesenta amot de las puertas · Ramjal',
+    dimension: '12 pilares · 2 amot de grosor · 60 amot de altura · 0.96 × 28.8 m',
+    summary:
+      'Yejezkel dice que el hombre «hizo pilares de sesenta amot». El Ramjal entiende que son dos pilares en los extremos del Ulam de cada puerta, con palmeras sobre ellos. Cuenta los mismos en las tres puertas del atrio exterior y en las tres del interior.',
+    reconciliation:
+      'Según él, las puertas mismas tienen cincuenta amot de altura. Las torres de entrada del modelo se mantienen en 25. Los pilares se alzan dentro de la fachada de la torre de entrada, arrancan del nivel del atrio exterior y llevan cuatro palmeras en cada cara. Esas son elecciones del modelo.',
+  },
+  ramchal_lishkos_hakodesh: {
+    title: 'Cámaras sobre pilares junto a la Casa · Ramjal',
+    dimension: 'Cada bloque 100 × 50 amot · tres pisos · 48 × 24 m',
+    summary:
+      'El Ramjal describe un bloque a cada lado de la Casa, tan largo como la Casa y de cincuenta amot de ancho. Unos pilares integrados en los muros largos llegan desde el piso superior hasta el suelo. El piso superior descansa sobre ellos y es más estrecho. Aquí se comen los Kodshei Kodashim, con la santidad del atrio interior.',
+    reconciliation:
+      'Explica que estos pilares se diferencian de los de los atrios porque entran en el muro y sostienen el edificio. Los pisos de ocho amot, el retranqueo de dos, los pilares de cuatro amot, y las ventanas y puertas son elecciones del modelo. Las cincuenta amot se miden incluyendo los pilares.',
+  },
+  semichah_yisrael: {
+    title: 'Semijá · un israelita ingresa para su ofrenda',
+    summary:
+      'La Ezrat Kohanim está vedada al Yisrael, salvo en el momento en que su ofrenda lo requiere: para la Semijá, para la Shejitá y para la Tenufá. Apoya ambas manos sobre la cabeza de su animal, y la Shejitá sigue de inmediato. Después sale a la Ezrat Israel. En el Beit HaMitbajayim permanecen solo los Kohanim. Quien no puede entrar en absoluto en la Azará se queda fuera, en Sháar Nikanor, que no fue santificado, e introduce las manos: un Mejusar Kapará, como el Metzorá ya curado en el octavo día, o un Tamé (a posteriori).',
+    reconciliation:
+      'El modelo muestra a un solo dueño en el momento de la Semijá, con un Kóhen preparado con un Mizrak. Los demás que traen ofrendas esperan en la Ezrat Israel y no están representados. Su vestimenta, su postura y el cordero son artísticos. Un Yisrael puro sí entra en la Ezrat Kohanim para su ofrenda; quedarse fuera e introducir las manos es solo para quienes no pueden entrar en absoluto en la Azará: el Mejusar Kapará (el Metzorá del octavo día en Sháar Nikanor) y el Tamé.',
+  },
+  keveshim_ktanim: {
+    title: 'Keveshim Ktanim · las dos rampas laterales',
+    dimension: 'Cada una de 1 amá de ancho en el modelo · 0.48 m',
+    summary:
+      'Dos rampas estrechas de piedra maciza parten del gran Kévesh. La occidental baja hacia el Yesod y la oriental sube al Sovev. Ninguna toca el altar.',
+    subDetails: [
+      {
+        label: 'El camino al Yesod',
+      },
+      {
+        label: 'El camino al Sovev',
+      },
+    ],
+    reconciliation:
+      'Las fuentes no indican la anchura de las rampas pequeñas ni en qué punto del Kévesh comienzan. El modelo les da una amá de ancho y hace que la occidental salga del Kévesh más abajo.',
+  },
+  shitin: {
+    title: 'Shitín · desagües y la losa de mármol',
+    dimension: 'Losa de mármol 1 × 1 amá · 0.48 × 0.48 m',
+    summary:
+      'Dos orificios atraviesan la esquina suroeste del Yesod. La sangre vertida sobre la base occidental y la meridional corre por ellos hasta el canal y sale al Cedrón. Abajo, en el suelo, una losa de mármol con una argolla cubre la bajada a los Shitín.',
+    reconciliation:
+      'La Mishná habla de la sangre y la Guemará, del vino. Los orificios, la losa y la argolla están en el modelo. El pozo y el canal bajo el suelo no lo están.',
+  },
+  ravuvah: {
+    title: 'Ravuvá · el nicho en el Kévesh',
+    dimension: '1 × 1 amá según el Rambam · 0.48 × 0.48 m',
+    summary:
+      'Un nicho se abre en el lado occidental del Kévesh. Allí se colocaban las ofrendas de ave por el pecado que habían quedado invalidadas.',
+    reconciliation:
+      'El nicho del modelo mide unas dos amot de ancho y de alto, para que pueda verse desde el atrio.',
+  },
+  two_faced_cheruvim: {
+    title: 'Keruvim de dos rostros y palmeras',
+    summary:
+      'Entre cada dos Keruvim se alza una palmera con flores abiertas talladas (p’turei tzitzim). Cada Keruv vuelve el rostro juvenil y sin barba (raviá, Bavli Sucá 5b) hacia la palmera de un lado, y el rostro de un león joven hacia la palmera del otro.',
+    reconciliation:
+      'El relieve de oro representa estrictamente los dos perfiles de Yejezkel 41:18–19 —un raviá juvenil y sin barba (Bavli Sucá 5b) y un león joven, vueltos hacia las palmeras alternas con p’turei tzitzim—, sin ninguna iconografía ajena a la Torá. La profundidad del relieve y los marcos de los paneles se modelaron para que se distingan bien.',
+  },
+  lechem_hapanim: {
+    title: 'Lejem HaPanim · panes plegados, Senifim y Kanim',
+    dimension: '12 panes · 4 Senifim · 28 Kanim',
+    summary:
+      'Cada pan tiene una base plana y dos paredes verticales, como la letra U. Senifim de oro con extremos en horquilla sujetan las dos pilas. Entre los panes reposan Kanim de oro, cada uno la mitad de una caña hueca, para que pase el aire.',
+    subDetails: [
+      {
+        label: 'La forma del pan',
+      },
+      {
+        label: 'Cuatro Senifim con extremos en horquilla',
+        dimension: 'En el suelo junto a la mesa en el modelo',
+      },
+      {
+        label: 'Veintiocho Kanim, medias cañas',
+        dimension: '3 + 3 + 3 + 3 + 2 en cada pila',
+      },
+      {
+        label: 'La colocación de los Kanim',
+      },
+      {
+        label: 'El cambio en Shabat',
+      },
+    ],
+    reconciliation:
+      'La Guemará vincula el lugar de los Senifim con la forma del pan. El modelo sigue la opinión de la caja abierta, y por eso sus Senifim se apoyan en el suelo junto a la mesa.',
+  },
+  mishkan_roof_drapery: {
+    title: 'Las cuatro capas sobre el Mishkán',
+    dimension: '10 cortinas tejidas de 28 × 4 amot · 11 de pelo de cabra, 30 × 4',
+    summary:
+      'Las cortinas tejidas con sus Keruvim son la capa más interior. El pelo de cabra las cubre y cae más abajo por los lados. Encima se extienden las pieles de carnero teñidas de rojo y las pieles de Tajash.',
+    subDetails: [
+      {
+        label: 'Yeri’ot HaMishkán · cortinas tejidas',
+        dimension: 'Diez de 28 × 4 amot',
+      },
+      {
+        label: 'Yeri’ot Izim · pelo de cabra',
+        dimension: 'Once de 30 × 4 amot',
+      },
+      {
+        label: 'Orot Eilim Meadamim · pieles de carnero teñidas de rojo',
+      },
+      {
+        label: 'Orot Tejashim · pieles de Tajash',
+      },
+    ],
+    reconciliation:
+      'En la vista normal, las cuatro capas separadas cubren el Mishkán de forma simétrica y en toda su longitud. El Corte del Santuario (4 Cubiertas) enrolla las cortinas del sur y retranquea las pieles superiores en el oeste, para que pueda examinarse cada capa.',
+  },
+  rishon_yachin_boaz: {
+    title: 'Yajín y Boaz ante la Casa de Shlomó',
+    dimension: 'Fuste 18 amot · circunferencia 12 · capitel 5',
+    summary:
+      'Dos columnas huecas de bronce se alzan ante el Ulam. Redes, cadenas e hileras de granadas cubren los capiteles, que se abren como lirios. Yajín está a la derecha y Boaz a la izquierda.',
+    reconciliation:
+      'Melajim da dieciocho amot para cada columna y Divrei HaYamim da treinta y cinco para «dos columnas». El modelo usa dieciocho.',
+  },
+  ezra_foundation_tears_joy: {
+    title: 'Lágrimas y alegría en la fundación de la Casa',
+    dimension: '60 amot de altura y 60 de anchura según el decreto',
+    summary:
+      'Cuando los constructores pusieron los cimientos, los Kohanim tocaron las trompetas y los Leviím cantaron. Los ancianos que recordaban la primera Casa lloraron en voz alta. Más tarde, Jagai prometió que la gloria de esta Casa sería mayor que la de la primera.',
+    reconciliation:
+      'El modelo muestra la Casa ya terminada. Los troncos de cedro y las piedras labradas al sur de ella recuerdan los años de la construcción.',
+  },
+  sheni_chuldah_gates: {
+    title: 'Sha’arei Juldá y las escalinatas del sur',
+    dimension: 'Dos puertas · Doble (oeste) y Triple (este) en el muro de contención sur',
+    summary:
+      'Dos puertas se abren en el muro de contención sur de Herodes, para entrar y para salir. Amplias escalinatas, con peldaños anchos y estrechos alternados, suben a los portales Doble y Triple. Desde ellos, túneles abovedados ascienden bajo el Pórtico Real y salen a Har HaBayit.',
+    subDetails: [
+      {
+        label: 'La puerta occidental, doble',
+        dimension: 'Dos arcos · escalinata sur de 62 m',
+      },
+      {
+        label: 'La puerta oriental, triple',
+        dimension: 'Tres arcos · escalinata sur de 24 m',
+      },
+    ],
+    reconciliation:
+      'Los portales Doble y Triple, su separación exacta a lo largo de los ~280 m del muro de contención sur y los peldaños anchos y estrechos alternados coinciden a escala 1:1 con los restos herodianos conservados.',
+  },
+  sheni_kiponus_gate: {
+    title: 'Sháar Kiponus · Arco de Wilson y Arco de Robinson',
+    dimension: 'Muro Occidental (Kotel) · muro de contención de ~488 m',
+    summary:
+      'Kiponus es la puerta occidental que nombra la Mishná. Aquí se alinea con el Arco de Wilson, donde la Gran Calzada cruza el valle del Tiropeón desde la Ciudad Alta. Cerca de la esquina suroeste, el Arco de Robinson sostiene una monumental subida escalonada que lleva directamente al Pórtico Real.',
+    reconciliation:
+      'Kiponus y su gran viaducto occidental se alinean directamente con el Arco de Wilson, en el extremo norte de la actual explanada del Kotel, y el Arco de Robinson se alinea con las piedras de arranque que sobresalen cerca de la esquina suroeste.',
+  },
+  sheni_tadi_gate: {
+    title: 'Sháar Tadí · dos piedras inclinadas',
+    summary:
+      'La puerta norte no tiene dintel. Dos grandes piedras se apoyan una contra otra sobre el vano. La Mishná dice que esta puerta no se usaba.',
+    reconciliation:
+      'La primera enseñanza y la de Rabí Eliezer ben Yaakov difieren sobre su uso. El modelo sitúa Tadí en el muro de contención norte herodiano, con sus dos piedras inclinadas.',
+  },
+  sheni_shushan_gate: {
+    title: 'Sháar Shushán y el muro oriental bajo',
+    summary:
+      'Un relieve de la ciudad de Shushán señala la puerta oriental. El muro oriental es más bajo que los demás. Desde Har HaMishjá, el Kóhen que quemaba la Pará Adumá miraba por encima de él hacia la entrada del Heijal.',
+    reconciliation:
+      'El muro más bajo procede de Middot 2:4. Su altura en el modelo, 6.4 amot, corresponde al muro de contención oriental de Herodes, en el eje del Heijal.',
+  },
+  sheni_nikanor_doors: {
+    title: 'Las puertas de Nikanor y los dos Pishpeshín',
+    dimension: 'Puerta 10 × 20 amot · dos puertas pequeñas a sus lados',
+    summary:
+      'Las puertas de bronce conservaron su metal cuando las demás se recubrieron de oro, porque con ellas ocurrió un milagro. Una puerta pequeña se abre en el muro a cada lado de la puerta.',
+    subDetails: [
+      {
+        label: 'El metal de las puertas',
+      },
+      {
+        label: 'La santidad del portal',
+      },
+    ],
+    reconciliation:
+      'Las puertas pequeñas miden en el modelo ocho amot de alto y tres de ancho. La Mishná no indica su medida.',
+  },
+  sheni_nikanor_chambers: {
+    title: 'Las cámaras de Pinjás y de los Javitín',
+    summary:
+      'Dos cámaras flanquean la puerta de Nikanor. En una, Pinjás guardaba las vestiduras de los Kohanim. En la otra se preparaban los Javitín, la ofrenda vegetal diaria del Kóhen Gadol.',
+    reconciliation:
+      'El modelo entiende derecha e izquierda desde el punto de vista de quien entra mirando al oeste. Por eso Pinjás está al norte y los Javitín, al sur.',
+  },
+  sheni_levite_vaults: {
+    title: 'Los depósitos de los Leviím bajo Ezrat Israel',
+    summary:
+      'Bajo la Ezrat Israel hay cámaras que se abren a la Ezrat Nashim. Allí guardaban los Leviím sus arpas, liras y címbalos, cerca de los quince peldaños.',
+    reconciliation:
+      'El suelo de la Ezrat Israel está siete amot y media por encima de la Ezrat Nashim. Ambas bóvedas pueden recorrerse bajo la Ezrat Israel. Tienen pavimento de mármol, arpas, liras, címbalos y apliques de pared, y se entra por dos vanos con arco a cada lado de los peldaños. La Mishná no indica cuántas entradas había.',
+  },
+  sheni_beis_hamoked: {
+    title: 'Beit HaMoked · la sala abovedada del fuego',
+    dimension: '24 amot de ancho en el modelo',
+    summary:
+      'Una gran sala abovedada se alza junto al muro norte, en parte dentro de la Azará y en parte fuera de ella. Un fuego mantenía calientes a los Kohanim de la guardia nocturna. Los ancianos dormían sobre repisas de piedra con las llaves de la Azará en la mano.',
+    subDetails: [
+      {
+        label: 'Suroeste · los corderos',
+      },
+      {
+        label: 'Sureste · el Lejem HaPanim',
+      },
+      {
+        label: 'Noreste · las piedras del altar guardadas',
+      },
+      {
+        label: 'Noroeste · el camino a la inmersión',
+      },
+    ],
+    reconciliation:
+      'Una hilera de piedras señalaba dónde terminaba la parte santificada. El tamaño de la sala, el tambor y las ventanas de la cúpula son una reconstrucción.',
+  },
+  sheni_beis_hatevilah: {
+    title: 'Los lugares de inmersión',
+    summary:
+      'En Yom Kipur, el Kóhen Gadol se sumergía cinco veces. La primera inmersión era sobre Sháar HaMayim, junto a su cámara. Las otras cuatro eran en la azotea de Beit HaParvá. Los Kohanim de la guardia tenían un lugar de inmersión bajo la Birá.',
+    subDetails: [
+      {
+        label: 'Sobre Sháar HaMayim',
+      },
+      {
+        label: 'En la azotea de HaParvá',
+      },
+      {
+        label: 'Bajo la Birá',
+      },
+    ],
+    reconciliation:
+      'El modelo eleva la azotea de HaParvá por encima de la Azará. La regla general sobre esas azoteas (Beit HaBejirá 6:7) no determina el estatus del lugar de inmersión que describe Yomá. Para mostrar cómo el agua de Ein Eitam (23 amot por encima del suelo de la Azará, Yomá 31a) puede llegar solo por gravedad al Beit HaTevilá de la azotea, a través del valle del Tiropeón y sin convertirse en she’uvín, el modelo reconstruye un sifón invertido sellado de bloques de piedra (silón avanim; Mikvaot 4:1). El sifón desciende por el Arco de Wilson y sube por el muro suroeste de la Azará hasta el conducto del muro sur. Active Vistas → Rayos X subterráneos para seguir el recorrido completo (esta torre de subida es una reconstrucción de ingeniería, no nombrada directamente en Jazal ni excavada). También están modelados y pueden recorrerse el pasadizo sinuoso de la Mesibá bajo Beit HaMoked y el Beit HaTevilá abovedado bajo la Birá (véase Beit HaMoked · pasadizo subterráneo y mikve).',
+  },
+  ir_david: {
+    title: 'Ciudad de David y HaÓfel · Contexto arqueológico',
+    dimension: 'Estructura de Piedra Escalonada · muralla y puerta del Ófel · manantial del Guijón',
+    summary:
+      'Al sur de Har HaBayit, Eilat Mazar dató la muralla y la puerta del Ófel en tiempos de Shlomó. Los estudiosos debaten esa datación, las fases de la Estructura de Piedra Escalonada y su identificación con el Miló. Ronny Reich y Eli Shukron excavaron las fortificaciones en torno al manantial del Guijón. El modelo sitúa además una puerta en la muralla oriental, sobre el manantial, donde Nejemiá nombra la Puerta de las Aguas (3:26, 12:37). Que allí hubiera una puerta en tiempos de Bayit Rishón es una estimación.',
+    subDetails: [
+      {
+        label: 'Excavaciones en la cresta oriental',
+      },
+    ],
+    reconciliation:
+      'La vista de la época de Shlomó se centra en la cresta oriental. La vista del Primer Templo tardío añade la Colina Occidental. El embalse interior amurallado y la presa inferior excavada de Siloé ilustran el doble sistema hidráulico de Jerusalén en el Primer Templo, junto al barrio real del Ófel y las terrazas del Área G.',
+  },
+  shiloach_pilgrimage: {
+    title: 'Piscina de Shiloaj, Camino Escalonado de Peregrinación y Mikvaot del Ófel · Contexto arqueológico',
+    dimension: 'Piscina al aire libre de 3×5 peldaños · camino escalonado de ~600 m a escala real 1:1 · Plaza Inferior y podio',
+    summary:
+      'La Mishná Sucá describe cómo se sacaba agua del Shiloaj para el Nisuj HaMayim. El modelo traza a escala real 1:1 los ~600 m del Camino Escalonado de Peregrinación, que baja desde el Arco de Robinson, pasa por la mesa de medidas cónicas, el podio escalonado y la Plaza Inferior, y llega a la piscina de Shiloaj, al aire libre y con 3×5 peldaños. Junto a él se muestran piscinas públicas de inmersión en el Ófel. Las excavaciones plurianuales iniciadas en 2023–2025 van sacando a la luz los monumentales tramos escalonados que rodean por varios lados el embalse herodiano de ~5 dunams.',
+    subDetails: [
+      {
+        label: 'Hallazgos de la excavación',
+      },
+    ],
+    reconciliation:
+      'El Camino Escalonado de Peregrinación, la Plaza Inferior, el podio escalonado, la mesa de medidas cónicas y la piscina de Shiloaj al aire libre con 3×5 peldaños están modelados a escala real 1:1 (~600 m hacia el sur desde el Arco de Robinson).',
+  },
+  sheni_beis_hatekiah: {
+    title: 'Lugar del toque de trompeta · esquina suroeste',
+    dimension: 'Pináculo herodiano del suroeste, sobre el Arco de Robinson',
+    summary:
+      'En el pináculo de la esquina suroeste, sobre el Arco de Robinson y la concurrida calle comercial del Tiropeón, se hallaba el nicho de piedra resguardado en el parapeto donde un Kóhen hacía sonar tres toques de trompeta para señalar la entrada del Shabat en toda Jerusalén. El sillar inscrito «L’Beit HaTekiá» se excavó justo debajo de esta esquina.',
+    reconciliation:
+      'Situado en la esquina exacta del parapeto suroeste, justo encima de los arranques conservados del Arco de Robinson y de las tiendas abovedadas de la calle del Tiropeón.',
   },
 };
