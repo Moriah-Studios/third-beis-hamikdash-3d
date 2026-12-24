@@ -1,7 +1,7 @@
 /**
- * Traducciones al español formal (es) para SOURCE_ENTRIES (parte B, 100 entradas).
+ * Traducciones al español formal (es) para SOURCE_LIBRARY (parte B, 162 entradas).
  * Traducción directa de las fuentes canónicas en inglés (`src/data/sources.ts`),
- * reflejando exactamente las claves y campos opcionales de `yiSourcesB.ts`.
+ * con los mismos campos opcionales que cada entrada en inglés.
  * Convención reverente: se emplea siempre «Hashem», «Di-s» o «el Eterno».
  */
 import type { LocaleSourceEntry } from './types';
@@ -663,5 +663,237 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   city_estimated_infill: {
     title: 'Casas y muros estimados · cómo leer la ciudad · Contexto arqueológico',
     summary: 'Solo se ha excavado una pequeña parte de cada ciudad antigua. El modelo llena los espacios entre los lugares conocidos con casas, terrazas y líneas de muralla estimadas, para que se vea el tamaño de la ciudad. Estas partes son más pálidas y sencillas, con menos detalles que los lugares atestiguados por una fuente o una excavación. Sus calles siguen la pendiente del terreno. Ninguna de estas casas señala un hallazgo, y ninguna puede usarse como prueba.',
+  },
+  arad_ostracon_18_beis_hashem: {
+    title: 'Tel Arad · óstracon 18 («Casa de Hashem») y nombres sacerdotales · Contexto arqueológico',
+    dimension: 'IMJ 1972-121 · archivo de la fortaleza del Estrato VI (c. 600 a. e. c.)',
+    summary: 'Excavado por Yohanan Aharoni (1962–1967) en la fortaleza judaíta del Estrato VI de Tel Arad y expuesto en el Museo de Israel (IMJ 1972-121), el óstracon 18 es una carta en tinta dirigida al intendente Eliashiv. Su última línea menciona a una persona que se encuentra en la «Casa de Hashem» (expresado aquí con reverencia, sin escribir el Nombre de Cuatro Letras). Se la reconoce ampliamente como la única mención epigráfica hebrea indiscutida del Beit HaMikdash de Jerusalén en la época del Primer Templo. Otros óstraca de Arad nombran también familias sacerdotales y levíticas (Pashjur, Meremot, Bnei Kóraj). En Tel Arad había además un pequeño santuario local, enterrado intencionadamente bajo tierra: una bamá provincial no autorizada, abolida con las reformas de Jizkiyahu (II Melajim 18:4), y nunca un modelo halájico del Templo.',
+    reconciliation: 'Respeta estrictamente la distinción entre el Santuario central de Jerusalén y la bamá de Arad, desmantelada y enterrada, que está excluida de las imágenes 3D.',
+  },
+  jerusalem_assyrian_tribute_sherd_2025: {
+    title: 'Ciudad de David · fragmento cuneiforme de tributo asirio (oct. 2025) · Contexto arqueológico',
+    dimension: 'Fragmento de arcilla de ~2.5 cm importado de la cuenca del Tigris',
+    summary: 'En octubre de 2025, la Autoridad de Antigüedades de Israel y la expedición de la Ciudad de David (Ayala Zilberstein, Filip Vukosavović y Peter Zilberg) anunciaron un diminuto fragmento de ~2.5 cm de una tablilla cuneiforme acadia, recuperado en relleno cribado con agua de la zona del Ófel y Har HaBayit. El análisis petrográfico situó el origen de su arcilla en la cuenca del Tigris, en Asiria, lo que confirma que se trata de auténtica correspondencia imperial. Las líneas conservadas reclaman un tributo real atrasado, pagadero para «el primero de Av», y mencionan a un oficial de carros. Recuerdan de forma notable las presiones tributarias asirias descritas en II Melajim 18:7 y 14–16.',
+    reconciliation: 'Se anunció hace poco, en octubre de 2025. Como el nombre del rey de Judá está roto, la reclamación podría referirse a Jizkiyahu, a Menashé o a Amón.',
+  },
+  royal_steward_silwan_adoniyahu: {
+    title: 'Dintel del «Mayordomo Real» en Silwán y bula de Adoniyahu · Contexto arqueológico',
+    dimension: 'Dintel BM 125205: 132–160 × 52 cm · bula de 2019/2022',
+    summary: 'Dos objetos inscritos ilustran el alto título cortesano del Primer Templo Asher Al HaBáyit (mayordomo real, encargado del palacio): (1) la monumental inscripción del dintel de una tumba monolítica de Silwán, en el Museo Británico (BM 125205; ~132–160 × 52 cm, siglos VIII–VII a. e. c.), que termina en […]yahu Asher Al HaBáyit y suele comentarse junto con Yeshayahu 22:15–16, donde se reprende a Shevná por su ostentosa tumba tallada en la roca; y (2) la bula de arcilla publicada en 2019/2022, procedente del cribado de la zona del Muro Occidental y el Arco de Robinson, que nombra a לאדניהו אשר על הבית.',
+    reconciliation: 'Como las letras iniciales del dintel de Silwán están dañadas, identificar a su dueño con Shevná sigue siendo una propuesta atractiva y no una prueba epigráfica. Las tumbas de Silwán se citan solo como contexto histórico.',
+  },
+  first_temple_judean_weights_pack: {
+    title: 'Pesas de piedra de Judá del Primer Templo · 2-shékel, pim, nésef y «2-guerá fraudulenta» · Contexto arqueológico',
+    dimension: '2-shékel: 23.0 g · pim: 7.6–7.8 g · nésef: 9.4–10.5 g · 2-guerá fraudulenta: 3.61 g',
+    summary: 'Las pesas abovedadas de piedra caliza recuperadas en Jerusalén ilustran tanto un comercio normalizado como infracciones reales de la ética de la Torá: la pesa de 2 shékels hallada en 2020 en la explanada del Muro Occidental (23.0 g, que fija ~11.5 g por shékel); el pim (2/3 de shékel, ~7.6–7.8 g), que aclara la oscura tarifa de I Shmuel 13:21; el nésef (5/6 de shékel, ~9.4–10.5 g); y la pesa «fraudulenta de 2 guerá» de Eli Shukron, de 2020–2021 (14 × 12 mm), marcada como 2 guerá (~0.94 g) pero con un peso real de 3.61 g. Es casi cuatro veces la masa indicada, y recuerda la estricta prohibición de la Torá de usar pesas engañosas (even vaáven, Devarim 25:13–16).',
+    reconciliation: 'Muestra los patrones de peso históricos y sus abusos en el comercio de finales del Primer Templo. Las definiciones halájicas de peso para el medio shékel del Templo siguen a la Torá y a Jazal.',
+  },
+  givati_ivory_inlays_vanilla_wine: {
+    title: 'Edificio 100 de Guivatí · incrustaciones de marfil de elefante y vino especiado con vainilla · Contexto arqueológico',
+    dimension: '~1500 fragmentos de marfil (placas de 5 × 5 × 0.5 cm) · jarras de vino selladas con roseta',
+    summary: 'Las excavaciones de la IAA y la Universidad de Tel Aviv (Yuval Gadot y Yiftah Shalev) en el Edificio 100 de Guivatí, destruido en 586 a. e. c., revelaron dos notables hallazgos de lujo: (1) en septiembre de 2022, unos 1500 diminutos fragmentos de incrustaciones de marfil de elefante para muebles, que formaban placas de ~5 × 5 × 0.5 cm talladas con rosetas, flores de loto y palmeras. Son los primeros descubiertos en Jerusalén y recuerdan el mobiliario real de marfil (I Melajim 10:18; Amós 6:4); y (2) en marzo de 2022 (PLOS ONE, Arie et al.), un análisis de residuos orgánicos que reveló marcadores de vainillina, propios de un vino especiado con vainilla, en jarras reales selladas con roseta. Esto apunta a un comercio de especias de lujo a larga distancia a finales de la Edad del Hierro.',
+    reconciliation: 'El vino especiado con vainilla ilustra únicamente el lujo doméstico real. Las libaciones de vino halájicas del Templo (Nesajim) deben ser de vino puro de uva, sin especias añadidas.',
+  },
+  city_of_david_uzziah_earthquake: {
+    title: 'Ciudad de David · destrucción sísmica del siglo VIII a. e. c. (Amós 1:1) · Contexto arqueológico',
+    dimension: 'Cerámica aplastada in situ del siglo VIII a. e. c. · sin ceniza ni armas · PNAS 2024 ¹⁴C',
+    summary: 'En agosto de 2021, Joe Uziel y Ortal Chalaf, de la IAA, dieron a conocer unos muros derrumbados en la ladera oriental de la Ciudad de David que sellaban cerámica doméstica del siglo VIII a. e. c., aplastada en su lugar, SIN ceniza de incendio y SIN armas. Son las señales clásicas de un derrumbe sísmico y concuerdan con el gran terremoto del reinado del rey Uziyahu (Amós 1:1; Zejariá 14:5). Un estudio de radiocarbono publicado en PNAS en 2024 (Boaretto, Regev et al.) precisó la cronología regional de los estratos del siglo VIII en toda Jerusalén.',
+    reconciliation: 'Aporta sólidas pruebas materiales de un evento sísmico en Jerusalén en el siglo VIII, pero señala que no puede suponerse que todos los derrumbes localizados fueran simultáneos.',
+  },
+  babylonian_siege_586_synchronisms: {
+    title: 'Asedio de 586 a. e. c., sincronismos reales y exclusiones del Art. II · Contexto arqueológico',
+    dimension: 'Torre israelita 8.2 m · BM 21946 (2 de Adar, 597 a. e. c.) · VAT 16378 · BM 91032',
+    summary: 'Varios testimonios excavados coinciden en enmarcar el último siglo del Primer Templo: la torre israelita de 8.2 m de Najmán Avigad (Barrio Judío), con su suelo quemado y sus puntas de flecha escitas, junto a la capa de ceniza hallada en 2019 en el monte Sión (II Melajim 25); las cartas III, IV y VI de Lakish (Yirmiyahu 34:7, 38:4); la Crónica Babilónica BM 21946, que fija la primera captura por Nebujadnetzar el 2 de Adar de 597 a. e. c.; la tablilla de raciones de Yehoyajín VAT 16378; el Prisma Taylor de Sanjeriv BM 91032 (701 a. e. c.); y la estela de Tel Dan, que nombra BYTDWD («Casa de David»). Según el Artículo II, la iconografía pagana o real alada se registra estrictamente en el texto y queda EXCLUIDA de las imágenes 3D: la bula de Jizkiyahu con sol alado y anj, las asas LMLK de dos o cuatro alas, el sello Sar HaIr con dos figuras, el sello de Yehoézer con genio alado de 2024 y la masebá/bamá de la Ciudad de David (‘Atiqot 116, enero de 2025). Las falsificaciones conocidas de procedencia desconocida —la «Granada de marfil», la «Inscripción de Yehoash», los óstraca Moussaieff, las bulas de Baruj/Yerajmeel sin procedencia y las supuestas lecturas de «Moshé» en Serabit el-Khadim— están estrictamente excluidas de este catálogo.',
+    reconciliation: 'Separa estrictamente los sincronismos auténticos, excavados o de museo, de las exclusiones iconográficas del Artículo II, que constan solo en el texto (bula de Jizkiyahu, LMLK, Sar HaIr, sello alado de Yehoézer de 2024, bamá de la Ciudad de David de enero de 2025), y excluye del catálogo todas las falsificaciones de procedencia desconocida.',
+  },
+  cyrus_cylinder: {
+    title: 'Cilindro de Ciro · Contexto arqueológico',
+    dimension: 'Cilindro de arcilla cocida de ~22 × 10 cm · 539 a. e. c. (BM 90920)',
+    summary: 'Descubierto en Babilonia en 1879 y conservado en el Museo Británico (BM 90920), este cilindro de fundación en cuneiforme acadio, emitido después de que Ciro II entrara en Babilonia en 539 a. e. c., declara una política real de repatriar a poblaciones desplazadas y restaurar sus santuarios regionales. Conviene ser honestos sobre su alcance: la inscripción invoca a Babilonia y a la deidad babilónica local Marduk, y NO nombra Judea, Jerusalén ni el Beit HaMikdash. Sirve únicamente como contexto comparativo de política imperial, junto al decreto recogido en Ezra 1:1–4 y 6:3–5.',
+    reconciliation: 'El cilindro corrobora que los decretos aqueménidas de restauración son verosímiles, sin pretender ser una copia del edicto específico sobre Jerusalén conservado en Ezra 6.',
+  },
+  nehemiah_wall_northern_tower: {
+    title: 'Muralla de Nejemiá y torre norte (área G) · Contexto arqueológico',
+    dimension: 'Tramo de muralla de ~30 m · hasta ~5 m de ancho · Torre Norte',
+    summary: 'En las excavaciones de 2007–2008 en el Área G de la Ciudad de David, Eilat Mazar descubrió un tramo de fortificación de ~30 m, de hasta ~5 m de grosor, adosado a la Torre Norte sobre la ladera del Cedrón. Lo identificó con la muralla de mediados del siglo V a. e. c. que reconstruyó Nejemiá (Nejemiá 3:15–27, 6:15). La datación académica sigue en activo debate: Israel Finkelstein (JSOT 2008) propuso una construcción jashmonaíta y defendió que el asentamiento de época persa era más pequeño. Nota solo de texto: el sello «Shlomit», descubierto cerca en 2008, lleva un motivo babilónico de altar lunar de Sin y está estrictamente excluido de las imágenes 3D por nuestra política anicónica y antipagana.',
+    reconciliation: 'Como los excavadores y los estudiosos debaten entre una datación persa y una jashmonaíta, la atribución de la muralla se señala como contexto arqueológico tentativo. El sello Shlomit de 2008, hallado cerca y con iconografía de un altar pagano, se menciona solo en el texto.',
+  },
+  givati_persian_yehud: {
+    title: 'Estratos persas de Yehud en Guivatí · Contexto arqueológico',
+    dimension: 'Estratos administrativos de los siglos V–IV a. e. c. · cerámica ática y sellos de Yehud',
+    summary: 'Las excavaciones dirigidas por Yiftah Shalev y Yuval Gadot (Autoridad de Antigüedades de Israel y Universidad de Tel Aviv, 2018–2025) en el estacionamiento de Guivatí revelaron estratos administrativos de Yehud de época persa, con cerámica fina ática importada, asas de jarra selladas con «Yehud» y arquitectura cívica en la ladera del Tiropeón. Ilustran la recuperación administrativa de Jerusalén tras el exilio (Ezra 2; Nejemiá 7:4, 11:1–2). Nota solo de texto: un pequeño fragmento de recipiente cerámico de 2019 que representa la figura extranjera de Bes se documenta estrictamente en el texto y está excluido de todas las imágenes 3D.',
+    reconciliation: 'La cultura material ilustra una administración modesta pero activa en época persa. El fragmento cerámico de Bes de 2019 se omite estrictamente de las imágenes 3D.',
+  },
+  yehud_yrslm_stamp_impressions: {
+    title: 'Impresiones de sello de Yehud y Yrslm · Contexto arqueológico',
+    dimension: '582+ sellos de Yehud (corpus) · sellos jashmonaítas ירשלם con estrella de 5 puntas',
+    summary: 'Oded Lipschits y David S. Vanderhooft catalogaron 582+ impresiones de sello de Yehud en asas de jarra, desde finales del siglo VI hasta el siglo II a. e. c., en toda la provincia persa de Yehud. Las excavaciones de la IAA en Mordot Arnona de 2020–2023 ampliaron considerablemente el corpus (más de 120 impresiones de Yehud y reales anteriores). Para la época jashmonaíta, en el siglo II a. e. c., Efrat Bocher y Oded Lipschits documentaron ~100 sellos con una estrella de cinco puntas y la inscripción ירשלם (Yrslm) entre los rayos, que marcan la transición a una fiscalidad soberana de Jerusalén y a la administración de la época del Templo.',
+  },
+  yehud_silver_coins: {
+    title: 'Monedas fraccionarias de plata de Yehud (solo texto) · Contexto arqueológico',
+    dimension: '7–9 mm · fracciones de plata de 0.17–0.58 g · siglos IV–III a. e. c.',
+    summary: 'Catalogadas por Haim Gitler, Catharine Lorber y Jean-Philippe Fontanille (2023), las diminutas monedas fraccionarias de plata de Yehud, de época persa y comienzos de la helenística (7–9 mm, 0.17–0.58 g), llevan inscripciones paleohebreas como יהד (Yehud), יוחנן הכהן (Yojanán HaKohén) y יחזקיה הפחה (Yejizkiyá el Gobernador). SOLO TEXTO: no se representan modelos 3D ni imágenes de estas monedas, porque sus cuños imitan los búhos atenienses, cabezas humanas de frente y linces alados, que quedan estrictamente fuera de la iconografía visual permitida del Templo.',
+    reconciliation: 'Aquí se documentan, solo en el texto, únicamente los títulos epigráficos (Yojanán HaKohén, Yejizkiyá HaPejá). Los motivos figurativos tomados del mundo helenístico y ateniense están estrictamente excluidos de las escenas visuales.',
+  },
+  ramat_rachel_persian_garden: {
+    title: 'Jardín persa de Ramat Rajel y polen de etrog · Contexto arqueológico',
+    dimension: '372 sellos de Yehud (~57.5% del corpus) · enlucido de jardín de los siglos V–IV a. e. c.',
+    summary: 'Las excavaciones conjuntas de Oded Lipschits, Yuval Gadot y Manfred Oeming en Ramat Rajel (identificada comúnmente con Beit HaKérem, Nejemiá 3:14) recuperaron 372 impresiones de sello de Yehud (~57.5% del corpus clásico), lo que la señala como una finca administrativa principal de época persa. En 2013, Dafna Langgut, especialista en arqueobotánica, extrajo polen fosilizado del enlucido hidráulico de un jardín de los siglos V–IV a. e. c. e identificó el testimonio arqueológico más antiguo conocido del etrog (Citrus medica) en Eretz Yisrael, junto con cedro del Líbano y plantas ornamentales de huerto.',
+  },
+  elephantine_wadi_daliyeh_papyri: {
+    title: 'Papiros de Elefantina y Wadi Daliyeh · Contexto arqueológico',
+    dimension: 'AP 30–32 (25 de noviembre de 407 a. e. c.; P. Berlin 13495) · bula WD 22',
+    summary: 'Las cartas arameas AP 30–32 de Elefantina, en Egipto (fechadas el 25 de noviembre de 407 a. e. c.; P. Berlin 13495), se dirigen a Bagohi, gobernador de Yehud. Informan de que una petición anterior, enviada a Yojanán, el Kóhen Gadol en Jerusalén, y a los hijos de Sanbalat (Delayá y Shelemyá), no recibió respuesta. Esto confirma un punto decisivo: Yojanán SE NEGÓ a respaldar el santuario no autorizado y contrario a la halajá en Egipto. Un testimonio epigráfico paralelo de Wadi Daliyeh es la bula WD 22, que dice [לדל]יהו בן [סנ]אבלט («[perteneciente a Dela]yahu hijo de [San]balat»). Nota solo de texto: las bulas de sellos figurativos de la mitología griega halladas en Wadi Daliyeh están estrictamente excluidas de las imágenes 3D.',
+    reconciliation: 'La colonia de Elefantina no seguía la norma halájica (la ley del santuario central de Devarim 12). Sus cartas importan estrictamente como testimonio externo del nombre de Yojanán y de la negativa de Jerusalén a aprobar un altar rival.',
+  },
+  mattityahu_antigonus_menorah_coin: {
+    title: 'Moneda de Matityahu Antígono con la Menorah y el Shulján · Contexto arqueológico',
+    dimension: '14–17 mm · prutá de bronce de 1.1–2.04 g · 40–37 a. e. c. (TJC 41 / Hendin 1168)',
+    summary: 'Acuñada por el último gobernante jashmonaíta y Kóhen Gadol, Matityahu Antígono (40–37 a. e. c.), esta rara prutá de bronce (TJC 41 / Hendin 1168; 14–17 mm, 1.1–2.04 g) ofrece la representación más antigua conocida que muestra JUNTOS la Menorah de siete brazos y el Shulján con las pilas del Lejem HaPanim, con la inscripción מתתיה כהן גדול y una leyenda real en griego. Es estrictamente un testimonio arqueológico y NO un dictamen halájico sobre la curvatura de los brazos de la Menorah (cf. los brazos rectos y diagonales de Rashi y el Rambam frente a los brazos curvos de Ibn Ezra).',
+    reconciliation: 'Un diminuto cuño de bronce de 15 mm no puede servir como plano preciso de la geometría de los brazos, la base trípode o la posición de las copas. Jazal y los Rishonim rigen todas las formas halájicas de los utensilios.',
+  },
+  kishle_hasmonean_first_wall_2025: {
+    title: 'Primera muralla jashmonaíta en el Kishle (dic. 2025) · Contexto arqueológico',
+    dimension: '>40 m de longitud × ~5 m de grosor · sillería almohadillada',
+    summary: 'En diciembre de 2025, Amit Re’em y Marion Zindel, a cargo de la excavación de la Autoridad de Antigüedades de Israel, anunciaron un descubrimiento de gran importancia bajo el recinto del Kishle, en la Torre de David: un tramo de >40 m de longitud y ~5 m de grosor de la Primera Muralla jashmonaíta, construido con sillares almohadillados y arrasado de forma sistemática hasta un nivel uniforme en la Antigüedad. Los estudiosos relacionan ese desmantelamiento deliberado con el acuerdo que puso fin al asedio entre Yojanán Hircano I y Antíoco VII Sidetes (Josefo, Antigüedades 13.236–247, c. 134 a. e. c.) o con una nivelación posterior de Herodes.',
+  },
+  givati_seleucid_acra_chanukah: {
+    title: 'Acra seléucida y tejas de Guivatí (Jánuca) · Contexto arqueológico',
+    dimension: 'Bastión y glacis de ~4 × 20 m · las tejas de cerámica griegas más antiguas de Eretz Yisrael',
+    summary: 'En 2015, Doron Ben-Ami y Yana Tchekhanovets, de la IAA, descubrieron en el estacionamiento de Guivatí una enorme fortificación seléucida (base de torre de ~4 × 20 m, glacis, puntas de flecha de bronce, proyectiles de honda de plomo y asas rodias selladas). La identificaron con la fortaleza del Acra de Antíoco IV Epífanes, desmantelada por los Jashmonaim (Meguilat Taanit, 23 de Iyar). En diciembre de 2023 se dieron a conocer 16 fragmentos de tejas de cerámica de estilo griego, las más antiguas conocidas en Eretz Yisrael, asociadas a esa guarnición. Nota solo de texto: los proyectiles de honda con tridentes de Poseidón y las monedas seléucidas con deidades están excluidos de las imágenes 3D.',
+  },
+  hasmonean_mount_baris_aqueduct: {
+    title: 'Monte jashmonaíta, Baris y acueducto septentrional · Contexto arqueológico',
+    dimension: 'Acueducto tallado en la roca de ~80 m · fortaleza Baris al NO · costura de junta recta al SE',
+    summary: 'Las fases arquitectónicas preherodianas muestran una ampliación jashmonaíta de la explanada de Har HaBayit hacia el sur, que se une a la sillería posterior de Herodes en la «Junta Recta» del muro oriental (véase también eastern_wall_straight_joint, ~32 m al norte de la esquina SE). En la cresta noroeste se alzaba la fortaleza jashmonaíta conocida como Baris / HaBirá (Nejemiá 2:8; Mishná Middot 1:9), predecesora de la Antonia de Herodes. Bajo el borde occidental y septentrional, Dan Bahat documentó un acueducto jashmonaíta de ~80 m tallado en la roca, que llevaba al recinto y quedó cortado cuando Herodes construyó su muro de contención norte ampliado.',
+    reconciliation: 'Vinculado con eastern_wall_straight_joint. La ampliación jashmonaíta y la Baris son fases arqueológicas del recinto de contención y nunca prevalecen sobre el cuadrado halájico de 500 × 500 amot.',
+  },
+  hasmonean_jerusalem_jasons_mikvaos: {
+    title: 'Torre jashmonaíta, tumba de Jasón, mikvaot y tesoro · Contexto arqueológico',
+    dimension: '5 Menorot incisas · acueductos de ~300 m · ~160 monedas de Janeo (dic. 2024)',
+    summary: 'Varios restos clave de la época jashmonaíta ilustran la Jerusalén del Segundo Templo: la torre jashmonaíta de Najmán Avigad en el Barrio Judío («Puerta del Medio»); la tumba de Jasón en Rejavia (c. 100–75 a. e. c.), con cinco esbozos incisos de la Menorah de siete brazos; los testimonios literarios y topográficos del palacio jashmonaíta que dominaba Har HaBayit; las mikvaot escalonadas y enlucidas más antiguas de Jerusalén (Área A) y Jericó, que documentan la difusión arquitectónica de los baños de piedra y enlucido, SIN afirmar que ese sea el origen de la tevilá de la Torá; los hallazgos de la IAA en Guivat HaMatos en 2023–2025 (~300 m de tramos de los acueductos Inferior y Superior); y el tesoro de ~160 monedas de Alejandro Janeo hallado en el valle del Jordán en diciembre de 2024.',
+    reconciliation: 'Las primeras mikvaot enlucidas reflejan cuándo los judíos comenzaron a tallar en la roca piscinas de inmersión duraderas e impermeables, no el origen legal de la inmersión ritual. Los esbozos incisos de la tumba de Jasón son testimonios históricos, no dictámenes halájicos.',
+  },
+  qumran_temple_manuscript_witnesses: {
+    title: 'Testimonios manuscritos no normativos de Qumrán · Contexto arqueológico',
+    dimension: '4QMMT · 4Q320–330 Mishmarot · 11Q19 (~8.15 m) · 3Q15 (~2.4 m)',
+    summary: 'Testimonios históricos estrictamente no normativos (nunca autoridades halájicas): 4QMMT confirma de forma independiente que los debates entre los Sabios y los saduceos que recogen Jazal ya existían en el Segundo Templo (Pará 3:7, sobre el tevul yom en la Pará Adumá; Yadayim 4:6–7, sobre los chorros vertidos, nitzok). Las listas de Mishmarot 4Q320–330 conservan los nombres de los turnos sacerdotales dentro de un calendario solar sectario de 364 días, que se aparta expresamente del Kidush HaJódesh halájico normativo. El Rollo del Templo (11Q19), de ~8.15 m, presenta un Templo ideal sectario, distinto del de Middot y del de Yejezkel. El Rollo de Cobre (3Q15), de ~2.4 m, enumera escondites subterráneos cuyo carácter histórico o legendario se debate.',
+    reconciliation: 'Solo la Torá, Jazal y los Rishonim aceptados rigen el Santuario 3D, el calendario y la Avodá. Los rollos de Qumrán se citan únicamente como testimonios históricos que confirman la terminología y las disputas del Segundo Templo.',
+  },
+  mount_gerizim_hyrcanus_21_kislev: {
+    title: 'Destrucción del monte Guerizim (21 de Kislev, solo texto) · Contexto arqueológico',
+    dimension: 'Recinto de 96 × 98 m · 400+ inscripciones · arrasado c. 111–110 a. e. c.',
+    summary: 'Las excavaciones de Yitzhak Magen en la cima del monte Guerizim, de 1982–2006, descubrieron un recinto sagrado samaritano de ~96 × 98 m, más de 400 inscripciones votivas en arameo, hebreo y griego, y una enorme capa de destrucción por fuego datada c. 111–110 a. e. c. Esto corrobora la campaña de Yojanán Hircano I que recoge Josefo (Antigüedades 13.254–256). Jazal conservan un «Día del monte Guerizim»: Meguilat Taanit lo sitúa el 21 de Kislev, mientras que la Baraitá de Bavli Yomá 69a lo sitúa el 25 de Tevet y lo explica por el encuentro de Shimón HaTzadik con Alejandro, no por Hircano. Los historiadores suelen relacionar ese día con la campaña de Hircano. SOLO TEXTO: no se representa ningún modelo arquitectónico ni imagen del lugar de culto rival.',
+  },
+  daka_leyah_seal: {
+    title: 'Sello arameo de arcilla «Daká Le-Yah» · Contexto arqueológico',
+    dimension: '~20 mm de diámetro · ficha o bula de arcilla · desagüe del Arco de Robinson',
+    summary: 'Recuperado en diciembre de 2011 por Eli Shukron y Ronny Reich, de la IAA, en el canal principal de desagüe del Segundo Templo, cerca del Arco de Robinson, este sello o botón de arcilla arameo de ~20 mm lleva dos líneas que dicen דכא / ליה («Puro para Hashem»). Evoca con fuerza los cuatro Jotamot (sellos o fichas) del Templo, supervisados por Ajiyá y usados para retirar libaciones y ofrendas vegetales (Mishná Shekalim 5:1–4). Los estudiosos proponen con cautela dos lecturas: un sello que certificaba la pureza de los suministros para las ofrendas, o una ficha de compra del Templo pagada por adelantado.',
+    reconciliation: 'Tanto si servía de sello de pureza como de ficha de libación pagada por adelantado, el objeto ilustra la administración del Templo, sin afirmar que sea uno de los cuatro sellos exactos nombrados en Shekalim 5:3.',
+  },
+  qorban_chalk_vessel: {
+    title: 'Borde de recipiente de caliza con inscripción «Korbán» · Contexto arqueológico',
+    dimension: 'Borde de piedra caliza blanda de 5.5 × 2.9 cm · IAA 1978-2323 (Museo de Israel)',
+    summary: 'Hallado en la excavación de Benjamin Mazar de 1968 al sur de la esquina suroeste de Har HaBayit y expuesto en el Museo de Israel (IAA 1978-2323), este fragmento de borde de 5.5 × 2.9 cm pertenece a un recipiente de piedra caliza blanda torneado (que según Jazal no recibe tumá). Lleva incisa la palabra hebrea קרבן («ofrenda») sobre dos palomas invertidas. Ofrece un contexto vívido y tangible para las ofrendas de aves (Vayikrá 12; Mishná Kinim) y para la halajá de Jazal sobre los recipientes marcados expresamente como korbán (Tosefta Maaser Shení 5:1).',
+  },
+  nikanor_ossuary_inscription: {
+    title: 'Inscripción del osario de Nikanor · Contexto arqueológico',
+    dimension: 'Osario de piedra caliza de 78 × 28 × 31 cm · BM 126395 (monte Scopus, 1902)',
+    summary: 'Descubierto en 1902 en una monumental tumba tallada en la roca en el monte Scopus y conservado hoy en el Museo Británico (BM 126395), este osario tallado de piedra caliza de 78 × 28 × 31 cm lleva una inscripción bilingüe: en griego recuerda «los huesos de los hijos de Nikanor el Alejandrino, que hizo las puertas», y en escritura hebrea cuadrada dice נקנר אלכסא («Nikanor Aleksa»). Ofrece un notable contexto epigráfico extrabíblico, junto a las famosas puertas de bronce de Sháar Nikanor traídas de Alejandría (Mishná Middot 2:3; Bavli Yomá 38a).',
+  },
+  simon_builder_ossuary: {
+    title: 'Osario de Shimón «Constructor del Santuario» · Contexto arqueológico',
+    dimension: 'Osario de piedra caliza de 59 × 28 × 33 cm · IAA 1968-441 (Museo de Israel)',
+    summary: 'Excavado por Vassilios Tzaferis en 1968 en Guivat HaMivtar, al norte de Jerusalén (Museo de Israel, IAA 1968-441), este osario de piedra caliza de 59 × 28 × 33 cm lleva incisa, en escritura hebrea cuadrada, la frase סמונ בנה הכלה («Shimón, constructor del Santuario»). Ofrece un conmovedor contexto humano sobre los artesanos expertos y los Kohanim instruidos en cantería para la renovación de Herodes (Bava Batra 4a; Josefo, Antigüedades 15.11.2), aunque un epitafio de osario no basta por sí solo para establecer su rango exacto en el oficio.',
+  },
+  paris_akeson_pavement_stone: {
+    title: 'Lápida de pavimento de Paris hijo de Akesón · Contexto arqueológico',
+    dimension: 'Placa de piedra de 21 × 27 × 12 cm · 18/17 a. e. c. (Museo Hecht, IAA 1986-338)',
+    summary: 'Recuperada en las excavaciones de Benjamin Mazar al sur de Har HaBayit y publicada por Benjamin Isaac (IEJ 1983; Museo Hecht, IAA 1986-338), esta placa de piedra caliza de 21 × 27 × 12 cm registra en griego la donación de un pavimento por «Paris hijo de Akesón, de Rodas». Está fechada expresamente en el vigésimo año de Herodes (18/17 a. e. c.), que coincide con el apogeo de la ampliación de Har HaBayit. Ilustra la filantropía de la diáspora en apoyo de los atrios y accesos (cf. Mishná Shekalim 4:2–4).',
+  },
+  theodotus_synagogue_inscription: {
+    title: 'Inscripción de la sinagoga de Teódoto · Contexto arqueológico',
+    dimension: 'Losa de piedra caliza de ~75 × 41 cm · anterior al 70 e. c. (Museo Rockefeller)',
+    summary: 'Excavada por Raymond Weill en 1913 en la Ciudad de David y expuesta en el Museo Rockefeller, esta losa dedicatoria griega de piedra caliza de ~75 × 41 cm, anterior al 70 e. c., registra que Teódoto hijo de Vetenos —Kóhen y archisynagogos, cuyo padre y cuyo abuelo ocuparon el mismo cargo— construyó la sinagoga expresamente «para la lectura de la Torá y la enseñanza de los mandamientos», junto con un albergue para peregrinos, habitaciones para huéspedes e instalaciones de agua (cisternas y mikvaot) para quienes venían del extranjero. Ofrece un vívido trasfondo epigráfico, junto a Bavli Ketubot 105a, sobre las sinagogas de Jerusalén anteriores al 70 e. c.',
+  },
+  caesarea_mishmaros_plaque: {
+    title: 'Placa de mármol de las 24 Mishmarot en Cesarea · Contexto arqueológico',
+    dimension: '3 fragmentos de mármol gris · ~2.4–2.5 cm de grosor · siglos III–IV e. c.',
+    summary: 'Descubiertos por Michael Avi-Yonah en Cesarea Marítima en 1962 (Museo de Israel), tres fragmentos de mármol gris (~2.4–2.5 cm de grosor) pertenecen a una placa conmemorativa de sinagoga de los siglos III–IV e. c. Conserva la lista hebrea de los 24 turnos sacerdotales, las Mishmarot (Divrei HaYamim I 24; Bavli Taanit 27a), junto con las localidades de Galilea donde se asentaron tras el Jurbán y sus epítetos litúrgicos. Aunque se grabó después del 70 e. c., es un impresionante testimonio de la memoria perdurable de la rotación semanal del servicio en el Segundo Templo.',
+  },
+  great_revolt_shekels_2025_coin: {
+    title: 'Shékels de la Gran Revuelta y moneda del Año Cuatro (2025) · Contexto arqueológico',
+    dimension: 'Shékel 13.5–14.2 g · medio shékel 6.7–7.0 g · bronce del Año 4 (2025)',
+    summary: 'Durante la Gran Revuelta (66–70 e. c.), la ceca de Jerusalén acuñó shékels de plata pura (שקל ישראל, 13.5–14.2 g, 22–22.5 mm) y medios shékels (חצי השקל, 6.7–7.0 g, 19–20 mm) con un cáliz, una rama con tres granadas y la leyenda «Jerusalén la Santa». En julio–agosto de 2025, la excavación del Centro Davidson de la IAA junto a Har HaBayit (Yuval Baruch, Filip Vukosavović y Esther Rakow-Mellet) publicó una moneda de bronce del Año Cuatro (69/70 e. c.) que dice לגאלת ציון («Por la redención de Sión»), con un lulav y dos etroguim. RESTRICCIÓN VISUAL: los medios shékels paganos de Tiro que representan a Melqart y un águila están estrictamente EXCLUIDOS de todos los modelos e imágenes 3D según el Art. II.',
+    reconciliation: 'Visualmente solo se permite la acuñación anicónica de la revuelta judía (cáliz, granadas, lulav, etroguim). Los shékels de Tiro con la iconografía de Melqart y el águila están estrictamente excluidos.',
+  },
+  hananiah_jerusalem_column: {
+    title: 'Tambor de columna de Jananiá «MiYerushalayim» · Contexto arqueológico',
+    dimension: '~80 cm de alto × ~47.5 cm de diámetro · Binyanei HaUmá (IAA, 2018)',
+    summary: 'Excavado en 2018 por Danit Levy, de la IAA, en Binyanei HaUmá (emplazamiento del barrio occidental de alfareros de Jerusalén), este tambor de columna de piedra caliza labrada de ~80 × 47.5 cm lleva una inscripción en escritura hebrea cuadrada aramea que dice חנניה בר דודלוס מירושלים («Jananiá hijo de Dodalos, de Jerusalén»). Es la inscripción en piedra más antigua conocida que conserva la grafía plena de Jerusalén, con yod. La zona de talleres extramuros concuerda de forma llamativa con la prohibición halájica de tener hornos de alfarero dentro de las murallas de Jerusalén (Bava Kamá 82b).',
+  },
+  ophel_herodian_sundial: {
+    title: 'Reloj de sol herodiano en miniatura del Ófel · Contexto arqueológico',
+    dimension: 'Reloj de bolsillo cóncavo de piedra caliza de ~5 × 5 cm · Museo Hecht (1972)',
+    summary: 'Hallado en 1972 en las excavaciones de Benjamin Mazar en el Ófel, al sur de Har HaBayit, y conservado en el Museo Hecht, este reloj de sol de bolsillo en miniatura, cóncavo y de piedra caliza, de ~5 × 5 cm, presenta rosetas talladas, líneas horarias radiales y, en el reverso, una Menorah incisa de siete brazos. Ofrece un interesante contexto de la época para el seguimiento de las horas del servicio del Templo (Mishná Tamid 3:2; Yomá 3:1–2), pero sigue siendo estrictamente un testimonio arqueológico y no un instrumento halájico ni un dictamen sobre la Menorah.',
+  },
+  churban_70ce_siege_finds: {
+    title: 'Hallazgos del asedio y desagüe del Jurbán del 70 e. c. · Contexto arqueológico',
+    dimension: 'Gladius de ~60 cm · ~80 proyectiles de ballista · pesa de la Casa Quemada · recibo de 2023',
+    summary: 'Varias excavaciones conservan el crudo horizonte material de la destrucción del 70 e. c.: (1) dentro del desagüe del Camino de Peregrinación (IAA 2011), un sencillo gladius romano de hierro de ~60 cm en su vaina de cuero, ollas intactas de refugiados y un grabado inciso de una Menorah de cinco brazos; (2) en la brecha de la Tercera Muralla en el Recinto Ruso (IAA 2016), ~80 proyectiles romanos de ballista, de piedra caliza; (3) en la Casa Quemada de Avigad, una lanza de hierro y una pesa de piedra con la inscripción דבר קתרס («[de] Bar Katros», cf. Bavli Pesajim 57a); y (4) a lo largo del Camino de Peregrinación (mayo de 2023, ’Atiqot 110), un fragmento de piedra caliza blanda, registro o recibo, con nombres y números. EXCLUSIÓN, SOLO TEXTO: la moneda de oro del monte Sión de 2016, con el retrato del emperador Nerón, está estrictamente EXCLUIDA de las imágenes 3D según el Art. II.',
+    reconciliation: 'Solo se modelan objetos militares sencillos, cerámica, y pesas y recibos inscritos de piedra caliza. Las monedas con retratos (el áureo de Nerón del monte Sión, de 2016) están excluidas de todo el material visual.',
+  },
+  helene_caiaphas_bethphage_epigraphy: {
+    title: 'Reina Helena, Caifás, Beit Fagui y pigmento del Arco de Tito · Contexto arqueológico',
+    dimension: 'Louvre AO 5029 · osarios · registro de Beit Fagui · estudio de pigmentos de YU, 2012',
+    summary: 'Cuatro notables testimonios epigráficos y materiales sirven de referencia para la historia de finales del Segundo Templo: (1) el sarcófago tallado de piedra caliza de la reina Helena de Adiabene (Louvre AO 5029), con la inscripción צדה מלכתה («Tzadá la Reina»), contexto de la Nivreshet de oro y de la tabla de la Sotá donadas en Yomá 3:10; (2) el ornamentado osario de la familia Caifás (יהוסף בר קיפא) y el osario de Miriam, que nombra el turno sacerdotal de Maaziá (Divrei HaYamim I 24:18); (3) el registro de trabajadores de Beit Fagui, en piedra caliza, que recuerda la administración sacerdotal de los suburbios (Menajot 78b; Sanhedrín 14b); y (4) NOTA SOLO DE TEXTO: el escaneo UV y colorimétrico del relieve del Arco de Tito, realizado por Yeshiva University en 2012, detectó restos de pigmento ocre amarillo en la Menorah tallada. La base romana pagana del pedestal, con monstruos marinos, está estrictamente excluida de todas las imágenes según el Art. II.',
+    reconciliation: 'El relieve del Arco de Tito es propaganda triunfal romana. Ni sus brazos curvos ni su pedestal pagano octogonal con monstruos marinos rigen la geometría halájica de la Menorah.',
+  },
+  double_gate_herodian_domes: {
+    title: 'Cúpulas rebajadas herodianas talladas de la Puerta Doble · Contexto arqueológico',
+    dimension: 'Cúpulas rebajadas monolíticas de piedra · relieves de vid, estrella, roseta y venera',
+    summary: 'En el vestíbulo de la Puerta Doble del sur (la occidental de Sha’arei Juldá) se conservan cúpulas rebajadas monolíticas originales de la época herodiana, talladas en piedra y documentadas por Shimon Gibson, David M. Jacobson (1996) y Leen Ritmeyer (2006). Su suntuoso repertorio de relieves —roleos de vid entrelazados, racimos de uvas, estrellas geométricas de ocho puntas, rosetas gigantes, veneras y hojas de acanto— es totalmente anicónico e ilustra la auténtica ornamentación arquitectónica del Segundo Templo en el ascenso de los peregrinos (Mishná Middot 1:3, 2:2).',
+  },
+  golden_gate_lower_arch: {
+    title: 'Arco inferior enterrado de la Puerta Dorada · Contexto arqueológico',
+    dimension: '5 enormes dovelas de sillería · bajo la Puerta Oriental/Dorada (1969)',
+    summary: 'En abril de 1969, tras un hundimiento parcial del terreno fuera de la Puerta Oriental (Dorada), James Fleming fotografió cinco enormes dovelas de sillería, muy erosionadas, que formaban la clave de un arco de piedra anterior, enterrado justo debajo de la puerta actual. Los estudiosos consideran con cautela que este arco inferior podría ser la subestructura conservada de una puerta herodiana o anterior, alineada con el acceso oriental a Har HaBayit (cf. Mishná Middot 1:3, Sháar HaMizraj / Puerta de Shushán), aunque la puerta superior visible data de siglos después del 70 e. c.',
+  },
+  herodian_architectural_fragments: {
+    title: 'Pórtico Real herodiano y fragmentos arquitectónicos · Contexto arqueológico',
+    dimension: 'Basas de columna de ~1.45–1.6 m · capiteles corintios y jónicos · bloques con casetones',
+    summary: 'Publicados por Orit Peleg-Barkat (Qedem 57, 2017) a partir de las excavaciones de Benjamin Mazar y complementados por el Proyecto de Cribado del Monte del Templo (TMSP), cientos de fragmentos caídos de piedra caliza tallada de época herodiana ilustran el esplendor del Pórtico Real y de las columnatas perimetrales (cf. Bavli Sucá 51b): enormes basas de columna de ~1.45–1.6 m, molduras áticas, capiteles corintios y jónicos, frisos de acanto y rosetas, dentículos y bloques de techo con casetones profundamente tallados. EXCLUSIÓN, SOLO TEXTO: la bula de arcilla del TMSP de finales de 2026 que representa a la Tyche helenística está estrictamente EXCLUIDA de todas las imágenes 3D según el Art. II.',
+  },
+  pools_of_bethesda_aqueducts: {
+    title: 'Piscinas de Beit Jisdá, Acueducto Superior y estanques urbanos · Contexto arqueológico',
+    dimension: 'N: ~53 × 40 m (~21\u00a0200 m³) · S: ~47 × 52 m · Mamila / Jizkiyahu / del Sultán',
+    summary: 'Al norte de Har HaBayit se hallaban los dos embalses gemelos de Beit Jisdá, tallados en la roca: el norte (~53 × 40 m, ~21\u00a0200 m³) y el sur, escalonado (~47 × 52 m, >13 m de profundidad), que los arqueólogos interpretan como un inmenso sistema de purificación para peregrinos y de reserva de agua. Las ruinas cultuales del Asclepieion de Adriano, posteriores al 135 e. c., se omiten estrictamente de las imágenes anteriores al 70 e. c. Completaban el cinturón hidráulico de Jerusalén el Acueducto Superior de Wadi el-Biar y los grandes estanques exteriores: el de Mamila (~89 × 62 m), el de Jizkiyahu (~73 × 43 m) y el del Sultán (~169 × 67 m). Todo ello da contexto a la Mishná Shekalim 4:2, sobre el mantenimiento del suministro de agua de la ciudad.',
+  },
+  second_temple_ashlar_quarries_walls: {
+    title: 'Canteras del Segundo Templo, Tercera Muralla y escarpe de la Antonia · Contexto arqueológico',
+    dimension: 'Cantera de ~3500 m² (2024) · monolito de 12.15 m · escarpe de la Antonia de ~9.75 m',
+    summary: 'La monumental ingeniería en piedra caliza de Jerusalén se conserva en cinco sitios de referencia: (1) la cantera de Har Hotzvim, de la IAA, en agosto de 2024 (~3500 m², dirigida por Michael Chernin y Lara Shilov), con losas gigantes de bordes labrados (~2.5 × 1.2 × 0.4 m) junto a recipientes intactos de piedra caliza blanda; (2) la cantera de Ramat Shlomo; (3) la columna monolítica inacabada de 12.15 m en el Recinto Ruso; (4) la Tercera Muralla de Agripa I (41–44 e. c.), con la brecha del asedio hallada en 2016; y (5) el escarpe del lecho rocoso tallado al NO de la fortaleza Antonia (cara vertical expuesta de ~9.75 m). Recuerda la labra de la piedra fuera del lugar de la obra (Melajim I 6:7; Rambam, Beit HaBejirá 1:13).',
+  },
+  mount_moriah_bedrock_contours: {
+    title: 'Curvas de nivel del lecho rocoso del monte Moriá · Contexto arqueológico',
+    dimension: 'Cima a +743.7 m · Cisterna n.º 1 a ~739.7 m · SO a ~695–705 m · desnivel SE de ~40 m',
+    summary: 'Los levantamientos subterráneos de Charles Wilson, Charles Warren, Conrad Schick y Leen Ritmeyer, en los siglos XIX y XX, trazan el espinazo natural de piedra caliza del monte Moriá bajo la explanada nivelada. Alcanza su cima a +743.7 m sobre el nivel del mar en Even HaShtiyah, baja a ~739.7 m en torno a la Cisterna n.º 1, desciende con fuerza hasta ~695–705 m bajo la esquina suroeste, en el Tiropeón, y cae unos 40 m por debajo del nivel de la explanada hacia el barranco del Cedrón, al sureste. Ilustra la marcada topografía natural que subyace a Bereshit 22:2, a las terrazas ascendentes de Middot 2:3–6 y a Yejezkel 40.',
+  },
+  even_hashtiyah_cave: {
+    title: 'Cueva bajo la Even HaShtiyah · Contexto arqueológico',
+    dimension: 'Cámara en la roca de ~6 × 6 m · techo a ~1.5–2.5 m · pozo vertical de ~0.46 m',
+    summary: 'Bajo la cima expuesta del lecho rocoso de Even HaShtiyah hay una pequeña cámara tallada en la roca (de unos 6 × 6 m, con el techo a ~1.5–2.5 m de altura), perforada en lo alto por un pozo vertical circular de ~0.46 m. Una distinción halájica y arqueológica importante: esta cueva medida bajo la Piedra Fundamental NO es el desagüe de las libaciones, los Shitín, que se encuentra bajo la esquina suroeste del Altar Exterior (Mishná Middot 3:2; Bavli Sucá 49a). Las leyendas posteriores vinculadas a la cueva se mantienen estrictamente separadas de los relatos auténticos de Jazal sobre Even HaShtiyah (Mishná Yomá 5:2).',
+    reconciliation: 'Nunca debe confundirse la cueva bajo Even HaShtiyah con los Shitín del Altar. La fecha y la finalidad original de la cámara excavada no pueden demostrarse a partir de la observación superficial.',
+  },
+  temple_mount_subterranean_cisterns: {
+    title: 'Relevamiento de ~49 cisternas subterráneas · Contexto arqueológico',
+    dimension: '~49 cisternas talladas en la roca · n.º 1, 3, 5, 11, 19, 28, 30, 36',
+    summary: 'Shimon Gibson y David M. Jacobson (Below the Temple Mount in Jerusalem, 1996) sintetizaron los levantamientos de Wilson, Warren y Schick de ~49 cisternas y cavidades subterráneas bajo la explanada (véase también cistern_8_great_sea). Entre las principales referencias están: la n.º 1 (12.2 m de profundidad, cerca del atrio superior); la n.º 3 (zona NO, asociada a las propuestas para el área de Beit HaMoked / Tadí); la n.º 5 (galería curva tallada en la roca de 54 × 4.5 × 15 m, candidata académica al Bor HaGolá); la n.º 11 (en forma de E, ~3200 m³); la n.º 19 (detrás de la Puerta de Barclay); la n.º 28 (a lo largo de la alineación norte de los trazados propuestos de 500 × 500); la n.º 30 (25.6 × 5.5 m, detrás de la Puerta de Warren); y la n.º 36 (depósito en forma de T).',
+  },
+  ritmeyer_500_amah_step: {
+    title: 'Escalón noroeste preherodiano de Ritmeyer (~262.5 m) · Contexto arqueológico',
+    dimension: '~262.5 m en paralelo al muro oriental · borde NO de la plataforma superior',
+    summary: 'A lo largo del borde noroeste de la plataforma superior elevada, la hilada inferior visible de un escalón preherodiano, de enormes sillares y roca tallada, corre casi paralela al muro oriental, a una distancia este–oeste de aproximadamente 262.5 m. Leen Ritmeyer propuso que representa la línea occidental del recinto preherodiano de Har HaBayit de 500 × 500 codos (suponiendo un codo de ~52.5 cm). Se etiqueta expresamente como Contexto arqueológico: esta propuesta metrológica académica NO prevalece sobre las opciones halájicas de amá del proyecto (48 cm Rav Jaim Naé / 57.6 cm Jazón Ish) ni las sustituye.',
+    reconciliation: 'Se conserva estrictamente como hipótesis metrológica para el estudio histórico. Nunca altera las opciones de escala halájica del modelo, de 48 cm (Rav Jaim Naé) o 57.6 cm (Jazón Ish).',
   },
 };

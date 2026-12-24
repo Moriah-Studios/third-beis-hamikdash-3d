@@ -1,5 +1,5 @@
 /**
- * Paquete diferido de contenido en español (es) para `SOURCE_ENTRIES` parte A (125 entradas).
+ * Paquete diferido de contenido en español (es) para `SOURCE_LIBRARY` parte A (160 entradas).
  *
  * Traducción directa de las fuentes canónicas en inglés (`src/data/sources.ts`).
  * Terminología halájica y académica respetuosa (tratamiento formal de usted, comillas «…»).
@@ -1068,7 +1068,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       },
     ],
     reconciliation:
-      'En la vista normal, las cuatro capas separadas cubren el Mishkán de forma simétrica y en toda su longitud. El Corte del Santuario (4 Cubiertas) enrolla las cortinas del sur y retranquea las pieles superiores en el oeste, para que pueda examinarse cada capa.',
+      'En la vista normal, las cuatro capas separadas cubren el Mishkán de forma simétrica y en toda su longitud. El Corte transversal del Santuario (4 cubiertas) enrolla las cortinas del sur y retranquea las pieles superiores en el oeste, para que pueda examinarse cada capa.',
   },
   rishon_yachin_boaz: {
     title: 'Yajín y Boaz ante la Casa de Shlomó',
@@ -1229,5 +1229,265 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       'En el pináculo de la esquina suroeste, sobre el Arco de Robinson y la concurrida calle comercial del Tiropeón, se hallaba el nicho de piedra resguardado en el parapeto donde un Kóhen hacía sonar tres toques de trompeta para señalar la entrada del Shabat en toda Jerusalén. El sillar inscrito «L’Beit HaTekiá» se excavó justo debajo de esta esquina.',
     reconciliation:
       'Situado en la esquina exacta del parapeto suroeste, justo encima de los arranques conservados del Arco de Robinson y de las tiendas abovedadas de la calle del Tiropeón.',
+  },
+  har_hakafah_pilgrims: {
+    title: 'Circunvalación de Har HaBayit y consuelo a los enlutados',
+    dimension: 'Paseo del atrio exterior · en sentido antihorario (hacia la derecha)',
+    summary:
+      'Todos los que entraban en Har HaBayit caminaban hacia la derecha, en sentido antihorario, y salían por la izquierda, salvo el enlutado o quien estaba bajo excomunión (Menudé), que caminaban hacia la izquierda para que quienes pasaban se detuvieran y les preguntaran qué les había ocurrido. Al enlutado lo bendecían: «Que Aquel que mora en esta Casa te consuele». Al Menudé lo bendecían: «Que Aquel que mora en esta Casa ponga en tu corazón escuchar las palabras de tus compañeros, para que te acerquen».',
+  },
+  har_sanhedrin_71: {
+    title: 'Gran Sanhedrín de 71 en Lishkat HaGazit (Cámara de Piedra Tallada)',
+    dimension: '71 jueces · semicírculo · 2 escribas · 3 filas de discípulos',
+    summary:
+      'El tribunal supremo de setenta y un ancianos se reunía a diario en semicírculo dentro de Lishkat HaGazit, desde el Tamid de la mañana hasta el Tamid de la tarde. Dos escribas anotaban los argumentos a favor de la absolución y de la condena, y tres filas de discípulos se sentaban frente al tribunal.',
+  },
+  har_courts_23: {
+    title: 'Tribunales de 23 en las puertas del Monte y la Azará',
+    dimension: '23 jueces cada uno · Pétaj Har HaBayit y Pétaj HaAzará',
+    summary:
+      'Dos Sanhedrines menores de veintitrés jueces se reunían todos los días laborables, uno a la entrada de Har HaBayit y otro a la entrada de la Azará. Atendían consultas halájicas de todo el país y remitían las cuestiones no resueltas a Lishkat HaGazit.',
+  },
+  har_thirteen_shofaros: {
+    title: 'Trece cofres Shofarot, cambistas y fichas de Nesajim',
+    dimension: '13 cofres en forma de trompeta · mesas de monedas y fichas',
+    summary:
+      'En el atrio había trece cofres de donaciones de cuello estrecho, para el medio shékel, las ofrendas de aves, la leña, el olíbano (Levoná), los utensilios de oro y las ofrendas voluntarias. Cerca de allí, los visitantes cambiaban sus monedas por shekalim puros de Tiro y compraban fichas (Jotamot) para canjearlas por vino, flor de harina y aceite para las libaciones.',
+  },
+  har_wood_chamber: {
+    title: 'Inspección diaria de la madera en Lishkat HaEtzim',
+    dimension: 'Cámara del atrio noreste · troncos de higuera, nogal y árbol de aceite',
+    summary:
+      'Todos los días, los Kohanim con defectos físicos que los inhabilitaban para el servicio se sentaban en la Cámara de la Leña, descortezaban los troncos y los examinaban uno por uno en busca de gusanos. Todo leño con un gusano se apartaba de la pira del altar, de modo que en el Mizbéaj ardiera solo leña pura y sin defecto. Solían usar madera de higuera, de nogal y de árbol de aceite.',
+  },
+  har_nazir_chamber: {
+    title: 'Cámara de los Nazireos — cocción de los Shelamim y rasurado',
+    dimension: 'Cámara del atrio sureste · hogar y caldero',
+    summary:
+      'Al cumplir su voto, los nazireos se reunían en Lishkat HaNezirim, cocían el carnero de su ofrenda de Shelamim en calderos sobre fuegos abiertos, se rasuraban el cabello consagrado y lo echaban al fuego bajo la olla.',
+  },
+  har_metzora_nikanor: {
+    title: 'Purificación del Metzorá en la puerta oriental',
+    dimension: 'Entrada oriental del atrio · Dam Asham y Log de aceite de oliva',
+    summary:
+      'En el octavo día de su purificación, el Metzorá ya curado se colocaba fuera de la entrada oriental del atrio del Santuario: la entrada del Ohel Moed en el Mishkán y en Shiló, la Puerta Oriental en el Primer Templo y la Puerta de Nikanor en el Segundo Templo. Extendía hacia dentro la oreja derecha, el pulgar derecho y el dedo gordo del pie derecho, para que un Kóhen situado en el interior les aplicara la sangre de la ofrenda de Asham y, después, el aceite de oliva que sostenía en la palma izquierda.',
+  },
+  har_sotah_kinnim: {
+    title: 'Ofrendas individuales (Kinim, Todá) y Sotá en la puerta',
+    dimension: 'Peldaños orientales de la Azará · ofrendas de aves y panes de agradecimiento',
+    summary:
+      'A lo largo de cada día laborable, llegaban a la entrada de la Azará personas con jaulas de mimbre con tórtolas y pichones (Kinim), cestas con los cuarenta panes de agradecimiento de la Todá y ofrendas vegetales voluntarias. La escena muestra también a un Kóhen con el rollo de la Sotá y el recipiente de barro con agua en la Puerta Oriental. Ese rito era poco frecuente y más tarde dejó de practicarse (Sotá 9:9).',
+  },
+  har_torah_porticoes: {
+    title: 'Círculos de enseñanza de Torá en los pórticos',
+    dimension: 'Columnatas del atrio exterior · Sabios y discípulos',
+    summary:
+      'A la sombra de las columnatas que bordeaban Har HaBayit, los Sabios enseñaban Torá a círculos de peregrinos y habitantes de Jerusalén, tal como Rabán Yojanán ben Zakai enseñaba a la sombra del Heijal. Así, los atrios exteriores eran durante todo el día una animada casa de estudio.',
+  },
+  har_watch_24_posts: {
+    title: 'Guardia del Santuario — campamento levítico y 24 puestos en Har HaBayit',
+    dimension: 'Guardia del campamento levítico (Mishkán/Shiló) · 21 puestos de Leviím y 3 de Kohanim (Templos)',
+    summary:
+      'Como muestra de honor y reverencia hacia el Santuario, las familias de los Leviím y los Kohanim acampaban alrededor del Mishkán y de Shiló para custodiarlo (Bamidbar 3:23–38). En los Templos construidos, los Kohanim montaban guardia en tres puestos interiores y los Leviím, en veintiuna puertas y esquinas en torno a Har HaBayit. De día guiaban a la multitud por las puertas; de noche, el oficial de Har HaBayit recorría los puestos uno por uno con antorchas encendidas.',
+  },
+  cave_of_skulls_tolaas_shani: {
+    title: 'Cueva de los Cráneos · tejido escarlata de quermes (Tola’at Shani) · Contexto arqueológico',
+    dimension: 'Fragmento de <2 cm · 1954–1767 a. e. c. cal. (2σ)',
+    summary:
+      'En 2024, Naama Sukenik, Uri Davidovich, Zohar Amar y David Iluz publicaron un diminuto tejido (<2 cm) del Bronce Medio procedente de la Cueva de los Cráneos, en el desierto de Judea (Nájal Tze’elim), datado por radiocarbono en 1954–1767 a. e. c. cal. Los hilos de trama, de lana teñida de escarlata, se tejieron sobre una urdimbre de lino sin teñir: una combinación de lana y lino cuya estructura es paralela al tejido de shaatnez permitido y prescrito para las cortinas del Mishkán y las vestiduras del Kóhen Gadol. El análisis químico del tinte identificó Kermes vermilio (la cochinilla del quermes de la encina), el testimonio mediterráneo confirmado más antiguo de este prestigioso tinte carmesí.',
+    reconciliation:
+      'Es varios siglos anterior a la época del Éxodo y del desierto. Se presenta estrictamente como testimonio tecnológico regional de lana escarlata, teñida con insectos y tejida con lino, sin sustituir las definiciones de la Torá sobre la tola’at shani.',
+  },
+  timna_purple_and_textiles: {
+    title: 'Valle de Timná · púrpura real (Argamán), tejidos y combustible de acacia · Contexto arqueológico',
+    dimension: 'Muestra 017: 63.8 × 4.9 mm (1114–924 a. e. c. cal.) · Muestra 018: 12 × 4 mm',
+    summary:
+      'Las excavaciones en los campamentos de fundición de cobre del árido valle de Timná, dirigidas por Erez Ben-Yosef (con Naama Sukenik y Mark Cavanagh como especialistas en tejidos y tintes, PLOS ONE 2021 y Scientific Reports 2022–2024), recuperaron lana del Hierro I–IIA excepcionalmente conservada y teñida con auténtica púrpura real de múrex mediterráneo (Argamán): la Muestra 017 (63.8 × 4.9 mm, datada por radiocarbono en 1114–924 a. e. c. cal.) y la Muestra 018 (12 × 4 mm). Junto a las lanas teñidas aparecieron tela de tienda de pelo de cabra, fragmentos de lino, escorias y crisoles de la fundición de cobre, y carbón de acacia usado como combustible, que documenta la selección de la madera y el agotamiento de los bosques en la Aravá.',
+    reconciliation:
+      'Los campamentos de cobre de Timná, del Hierro I–IIA, son posteriores a la generación del desierto. Aun así, ofrecen paralelos poco comunes, conservados por el desierto, de la tela de tienda de pelo de cabra, el trabajo del cobre, el combustible de acacia y la lana púrpura de múrex.',
+  },
+  coastal_murex_dye_vats: {
+    title: 'Industria costera del tinte múrex · Tel Shiqmona y sitios del Bronce Tardío–Hierro I · Contexto arqueológico',
+    dimension: 'Cubas de cerámica de ~350 L · >130–170 objetos con manchas de púrpura',
+    summary:
+      'En Tel Shiqmona, al sur de Haifa, Golan Shalvi y Ayelet Gilboa (PLOS ONE 2025 y 2026) documentaron el mayor taller de tinte púrpura de la Edad del Hierro conocido en el Mediterráneo. Catalogaron más de 130–170 objetos con manchas de púrpura y grandes cubas de tinte, de cerámica y paredes gruesas, con una capacidad de unos 350 litros cada una. También hay testimonios costeros anteriores, del Bronce Tardío y del Hierro I, de conchas de múrex trituradas e instalaciones de tinte en Dor, Kabri y Keisan. Todo ello ilustra la economía de la costa norte que más tarde alaba la bendición de Zevulún.',
+    reconciliation:
+      'La arqueología confirma el teñido con múrex a gran escala en la costa norte, mientras que la identificación del jilazón halájico del tejélet sigue siendo objeto de debate entre los estudiosos de la Torá. Esta entrada recoge testimonios históricos y no emite ningún dictamen halájico.',
+  },
+  bronze_age_copper_mirrors: {
+    title: 'Espejos de mano de cobre-bronce fundido del Bronce Tardío · Contexto arqueológico',
+    dimension: 'Disco bruñido de 12–18 cm · mango liso de madera o hueso',
+    summary:
+      'Los espejos de mano de disco, fundidos en cobre-bronce (normalmente de 12–18 cm de diámetro, con espiga y mango liso de madera o hueso), están bien atestiguados en niveles del Bronce Tardío en Deir el-Balah, Lakish, Meguidó y Beit She’án. Sus caras de cobre bruñido o con alto contenido de estaño ofrecen un paralelo material directo de los espejos donados para el Kiyor del Mishkán. Los espejos funerarios con mangos en forma de cabeza de Hathor o de otras deidades paganas se documentan solo en el texto y están estrictamente excluidos de todos los modelos 3D.',
+    reconciliation:
+      'Visualmente, solo los discos de cobre-bronce de mango liso son paralelos al relato del Mishkán. Los espejos de estilo egipcio que representan a Hathor o símbolos paganos quedan excluidos según el Artículo II.',
+  },
+  bronze_age_portable_tent_engineering: {
+    title: 'Ingeniería de santuarios-tienda portátiles · paralelos textuales del Próximo Oriente antiguo',
+    dimension: 'Dosel de Hetepheres: 311.2 × 256.6 × 222.5 cm (c. 2550 a. e. c.)',
+    summary:
+      'Dos estructuras comparativas muy citadas ilustran cómo se construían las tiendas modulares sagradas o reales en el Próximo Oriente antiguo. Una es el dosel dorado desmontable de la reina Hetepheres I (Museo Egipcio de El Cairo JE 57711; 311.2 × 256.6 × 222.5 cm, c. 2550 a. e. c.), con postes dorados ensamblables, basas y ganchos para cortinas de lino, que permitían montarlo y desmontarlo con rapidez. La otra es el campamento de guerra de Ramsés II en Qadesh (c. 1274 a. e. c.), organizado como un rectángulo exterior de 2:1 que encierra un pabellón real de 1:1 orientado al este (analizado por Kenneth Kitchen y Michael Homan junto al atrio de 100 × 50 amot del Mishkán). Se presentan estrictamente solo como texto, según el Artículo II.',
+    reconciliation:
+      'Contexto estrictamente textual: los relieves de Qadesh, que retratan al Faraón y a deidades, y el antiguo santuario de Hathor del Sitio 200 de Timná, cubierto más tarde con tela de tienda madianita, contienen iconografía real pagana y están excluidos de todas las imágenes 3D.',
+  },
+  merneptah_stele_and_desert_context: {
+    title: 'Estela de Merneptá y «sesgo arquitectónico» de zonas áridas · Solo texto',
+    dimension: 'Línea 27 de la estela · c. 1208 a. e. c. · El Cairo JE 31408',
+    summary:
+      'La línea 27 de la estela de victoria en granito del Faraón Merneptá, procedente de Tebas (c. 1208 a. e. c., Museo Egipcio de El Cairo JE 31408), contiene la mención extrabíblica indiscutida más antigua de Israel, marcada con el determinativo jeroglífico egipcio de un pueblo y no de un territorio fortificado o una ciudad-estado. Se presenta solo como texto según el Artículo II, porque la luneta de la estela muestra a Amón-Ra coronando al Faraón. Junto a ella, el planteamiento del «sesgo arquitectónico» de Erez Ben-Yosef (Vetus Testamentum 2019–2024) señala que las sociedades móviles del desierto rara vez dejan cimientos de piedra, y advierte contra los argumentos basados en el silencio en las prospecciones del Sinaí. También debe decirse con honestidad que la fortaleza de Ein el-Qudeirat data del Hierro II y que los restos del Bronce Antiguo de Har Karkom no corresponden al horizonte del Éxodo.',
+    reconciliation:
+      'Entrada solo de texto: la iconografía de Amón-Ra en la luneta de la estela está excluida de las imágenes 3D. Ni Ein el-Qudeirat (principalmente del Hierro II) ni Har Karkom (Bronce Antiguo) se presentan como estación confirmada del Éxodo.',
+  },
+  gilgal_jordan_valley_enclosures: {
+    title: 'Recintos en forma de «huella» del valle del Jordán (posibles sitios de Guilgal) · Contexto arqueológico',
+    dimension: 'Bedhat esh-Sha’ab: 169 × 88 m (muro de ~370 m) · el-‘Unuq: 248 × 70 m',
+    summary:
+      'Las prospecciones y excavaciones dirigidas por Adam Zertal y Shay Bar (Universidad de Haifa) documentaron en el valle del Jordán y el este de Samaria monumentales recintos de piedra en seco del Hierro I, con forma de huellas o sandalias gigantes. Destacan Bedhat esh-Sha’ab (169 × 88 m, muro perimetral de ~370 m, circuito procesional perimetral pavimentado de ~2 m) y el-‘Unuq (248 × 70 m). Ofrecen un sugerente contexto de lugares de reunión del Hierro I, junto a la primera estación de Israel en Guilgal, que duró catorce años. Los estudiosos debaten si estos recintos sirvieron como lugares de asamblea cultual o como grandes corrales de pastoreo estacional.',
+    reconciliation:
+      'Ninguna inscripción ni vínculo arqueológico definitivo identifica alguno de estos sitios con el Guilgal bíblico. El debate entre asamblea cultual y corral de pastoreo sigue abierto.',
+  },
+  mount_eival_altar_archaeology: {
+    title: 'Estructura del Hierro I en el monte Eival y debate del altar · Contexto arqueológico',
+    dimension: 'Estructura de 9 × 7 m de piedra sin labrar · rampa de 7 × 1.2 m (sin peldaños) · 942 huesos',
+    summary:
+      'Las excavaciones de Adam Zertal en el monte Eival, de 1982–1989, sacaron a la luz una estructura rectangular de piedras de campo sin labrar (9 × 7 m). Se accedía a ella por una rampa inclinada de 7 × 1.2 m, SIN peldaños, y la rodeaba una repisa de piedra de 1.2–1.5 m (sovev). Se construyó sobre un núcleo circular anterior de 2 m, del Estrato II, y conservaba restos de enlucido de cal de ~3 cm. Liora Kolska Horwitz analizó 942 huesos identificables, exclusivamente de especies kosher (ovejas, cabras y ganado vacuno, más un ~10% de gamo, un rumiante silvestre que no se ofrecía en el altar regular del Templo). Zertal la vinculó con el altar de Yehoshúa, mientras que otros arqueólogos propusieron una granja o una torre de vigilancia. Por otra parte, una afirmación publicada en 2023 en Heritage Science sobre una tablilla de plomo plegada, hallada en la escombrera de Zertal, recibió duras réplicas revisadas por pares en IEJ 73:2 (entre ellas, las de Maeir, Rollston, Mazar y Yahalom-Mack), que cuestionan tanto su legibilidad como su datación.',
+    reconciliation:
+      'Presentación estrictamente neutral de la hipótesis del altar de Zertal y de las opiniones alternativas o críticas, incluidos el debate no resuelto de Sotá 33b y las lecturas discutidas del objeto de plomo de 2023. Los escarabeos egipcios excavados y el objeto de plomo discutido están excluidos de todas las imágenes 3D.',
+  },
+  izbet_sartah_early_epigraphy: {
+    title: 'Abecedario de ‘Izbet Sartah y epigrafía alfabética temprana · Contexto arqueológico',
+    dimension: 'Óstracon: 16 × 9 cm · abecedario de 22 letras (pe antes de ayin)',
+    summary:
+      'Tres hallazgos alfabéticos tempranos ilustran la escritura en el horizonte de los Jueces y de la monarquía temprana: (1) el óstracon de ‘Izbet Sartah, de 16 × 9 cm (sitio propuesto para Even HaÉzer, siglos XII–XI a. e. c.), cuya quinta línea conserva un abecedario de 22 letras que coloca la pe antes de la ayin, exactamente la secuencia acróstica de Eijá 2–4; (2) la inscripción en tinta de Jirbet el-Ra‘i, dada a conocer en 2021, que se lee Yeruba‘al (c. 1100 a. e. c.) y confirma ese nombre propio bíblico de la época de los Jueces (Shoftim 6:32); y (3) el peine de marfil de Tel Lakish, dado a conocer en 2022 (~1700 a. e. c.), que lleva la oración alfabética completa más antigua que se conoce.',
+    reconciliation:
+      'La inscripción de Yeruba‘al confirma un nombre auténtico de la época, pero no prueba que se trate de Guidón. La identificación de ‘Izbet Sartah con Even HaÉzer sigue siendo una propuesta geográfica plausible.',
+  },
+  ark_stations_beth_shemesh_kiryat_yearim: {
+    title: 'Estaciones del Arón · Tel Beit Shemesh y Kiryat Ye’arim · Contexto arqueológico',
+    dimension: 'Beit Shemesh: 8.5 × 8.5 m · podio de Kiryat Ye’arim: 150 × 110 m, muros de 3 m',
+    summary:
+      'En Tel Beit Shemesh, Shlomo Bunimovitz y Zvi Lederman (2019) descubrieron un edificio cuadrado elevado de 8.5 × 8.5 m (Hierro I) que encerraba una gran losa plana de piedra. Se ha relacionado de forma tentativa con la «gran piedra» sobre la que reposó el Arón (I Shmuel 6:14–15), aunque Shmuel sitúa esa piedra al aire libre, en el campo de Yehoshúa, y no dentro de una estructura amurallada. Más al este, en Kiryat Ye’arim (Deir el-Azar), Israel Finkelstein, Thomas Römer y Christophe Nicolle (2017–2026) cartografiaron en la cima un monumental podio de 150 × 110 m contenido por muros de 3 m. La datación por luminiscencia estimulada ópticamente (OSL) situó la construcción principal en el Hierro IIB, lo que alimenta un activo debate académico con Nadav Na’aman y Avraham Faust sobre un origen anterior, en el Hierro I.',
+    reconciliation:
+      'Salvedades necesarias: el Tanaj sitúa la gran piedra de Beit Shemesh en un campo abierto, y el enorme podio de Kiryat Ye’arim se data mayoritariamente en el Hierro IIB; su origen en el Hierro I no está probado.',
+  },
+  khirbet_qeiyafa_shrine_and_ostracon: {
+    title: 'Jirbet Qeiyafa · maqueta de santuario en piedra caliza y óstracon · Contexto arqueológico',
+    dimension: 'Maqueta de piedra caliza: 35 × 21 × 26 cm (puerta de 10 × 20 cm) · Óstracon: 15 × 16.5 cm',
+    summary:
+      'En Jirbet Qeiyafa, ciudad fronteriza fortificada de un solo período que domina el valle de Elá (~1020–980 a. e. c.; Museo de Israel), Yosef Garfinkel y Saar Ganor (2007–2013) recuperaron una maqueta de santuario anicónica, tallada en piedra caliza (35 × 21 × 26 cm). Tiene una puerta de 10 × 20 cm (proporción 1:2) con triple marco rehundido y 7 grupos de 3 triglifos en el techo, que recuerdan términos arquitectónicos de I Melajim 6:31–33 y 7:4–5, y no lleva imágenes de deidades. Las excavaciones hallaron también un óstracon de 15 × 16.5 cm con cinco líneas en tinta, en escritura alfabética temprana (su traducción exacta sigue en debate). Según el Artículo II, otra maqueta de santuario, de arcilla y con leones y aves esculpidos, se menciona estrictamente en el texto y queda excluida de las imágenes 3D.',
+    reconciliation:
+      'La maqueta de piedra caliza ilustra los marcos arquitectónicos de la Judá temprana en piedra, sin representar el Beit HaMikdash mismo. La maqueta de arcilla que la acompañaba, con leones y aves esculpidos, está excluida de las imágenes 3D según el Artículo II.',
+  },
+  shiloh_ceramic_pomegranate: {
+    title: 'Tel Shiló · colgante cerámico de granada (2018) y hallazgo de loza (2024) · Contexto arqueológico',
+    dimension: '43 × 29 mm · cáliz de 17 mm · orificio de 3 mm · arcilla maciza (2.5YR 8/3)',
+    summary:
+      'En 2018, la expedición de ABR recuperó un colgante cerámico en forma de granada en el Área H1, Cuadro AH29, Locus 7 de Tel Shiló, publicado en un artículo revisado por pares de Michael Lopez, Scott Stripling y David Ben-Shlomo (JSRS 28(1), 2019). La pieza mide 43 × 29 mm, con un cáliz de 17 mm; está hecha de arcilla MACIZA de color rosa beige claro (Munsell 2.5YR 8/3) y tiene un orificio de suspensión de 3 mm perforado después de la cocción. En 2024, el equipo anunció además, de forma preliminar, un adorno más pequeño de loza en forma de granada (pendiente de publicación final revisada por pares). Estos hallazgos recuerdan el motivo de la granada del Me’il del Kóhen Gadol, aunque son distintos de los rimonim de lana tejida de la Torá. No guardan relación con la «Granada de marfil» de procedencia desconocida, que se excluye como probable falsificación.',
+    reconciliation:
+      'Un colgante de cerámica maciza sirve como contexto regional de un motivo cultual, no como una granada de las vestiduras del Mishkán. La discutida «Granada de marfil», falsificación de procedencia desconocida, queda totalmente excluida.',
+  },
+  shiloh_collared_rim_pithoi: {
+    title: 'Tel Shiló · pithoi de borde acanalado, grano carbonizado y destrucción de 1050–1000 a. e. c. · Contexto arqueológico',
+    dimension: 'Pithoi de ~1.0–1.1 m (110–200 L) · ¹⁴C 2863 ± 16 BP (1050–1000 a. e. c. cal.)',
+    summary:
+      'Israel Finkelstein, Shlomo Bunimovitz y Zvi Lederman (1981–1984; Shiloh, 1993) excavaron en el Área C (Edificios 335 y 312) almacenes con pilares que contenían siete grandes pithoi del Hierro I de borde con collar (~1.0–1.1 m de altura, 110–200 L cada uno). El Silo 1462 contenía ~74 L de grano carbonizado (trigo mezclado con un ~28% de cebada y prácticamente sin daños de insectos, lo que sugiere un almacenaje sellado y breve que el fuego interrumpió), junto a pasas carbonizadas que recuerdan los viñedos de Shiló (Shoftim 21:20–21). La datación por radiocarbono de alta precisión de Finkelstein y Piasetzky (2006/2009) sitúa el violento incendio del Estrato V en 2863 ± 16 BP (1050–1000 a. e. c. cal.), lo que coincide a grandes rasgos con la destrucción de Shiló en I Shmuel 4, Yirmiyahu 7:12 y Tehilim 78:60.',
+    reconciliation:
+      'La datación por radiocarbono establece una gran destrucción por fuego hacia 1050–1000 a. e. c., compatible con el horizonte general del Tanaj, aunque la arqueología por sí sola no puede nombrar al ejército atacante.',
+  },
+  shiloh_altar_horns_context: {
+    title: 'Tel Shiló · cuernos de altar en piedra caliza (hallazgos preliminares de 2019) · Contexto arqueológico',
+    dimension: 'Tres cuernos sueltos: 38 × 23.5 cm · 18 × 12.5 cm · 38 × 20 cm',
+    summary:
+      'En 2019, la expedición de ABR dirigida por Scott Stripling dio a conocer de forma preliminar tres cuernos tallados en piedra caliza, recuperados en contextos secundarios del Área H1 de Tel Shiló. Miden aproximadamente 38 × 23.5 cm, 18 × 12.5 cm y 38 × 20 cm. Estos hallazgos siguen siendo preliminares y están pendientes de publicación completa revisada por pares. Desde el punto de vista halájico, los cuernos de piedra sueltos deben distinguirse claramente del Mizbéaj HaNejoshet principal de Moshé, que era de madera de acacia recubierta de cobre (Shemot 27:1–2), y de la ley del altar de piedras sin labrar (Shemot 20:22; Zevajim 61b, 14:6).',
+    reconciliation:
+      'Estrictamente preliminar: unos cuernos de piedra caliza hallados en contexto secundario no pueden equipararse directamente con el altar principal del Mishkán, recubierto de cobre.',
+  },
+  shiloh_sacrificial_bones_favissa: {
+    title: 'Tel Shiló · depósitos de huesos sacrificiales y favissa (revisión por pares frente a preliminar) · Contexto arqueológico',
+    dimension: 'Revisado por pares, Área D L407: ~150 m² × 1.5 m (~3000 NISP del Bronce Tardío) · Prelim.: >100\u00a0000 fragmentos',
+    summary:
+      'Deben mantenerse claramente separados dos conjuntos de datos distintos. (1) Revisado por pares: Hellwing, Sadeh y Kishon (en Finkelstein et al., Shiloh 1993) documentaron el Locus 407 del Área D (favissa de ~150 m² × 1.5 m, con ~3000 especímenes identificables del Bronce Tardío) y depósitos del Hierro I con un 70–80%+ de ovejas y cabras, un 15–23% de ganado vacuno, casi nada de cerdo y un 30–38% de animales sacrificados jóvenes, lo que concuerda con banquetes cultuales. (2) Preliminar: ABR / Haskel Greenfield (informes de campo de 2017–2025, pendientes de revisión completa por pares) comunican >100\u00a0000 huesos de la ladera norte, ~99% de especies domésticas kosher y un aparente predominio de ~60% de extremidades del lado derecho, que recuerda el Shok HaYamín de los Kohanim (Vayikrá 7:32).',
+    reconciliation:
+      'Distingue con firmeza entre el corpus de fauna de 1993, revisado por pares, y las cifras estadísticas mucho mayores de ABR, que siguen siendo preliminares hasta su publicación completa revisada por pares.',
+  },
+  shiloh_northern_plateau_area_h1: {
+    title: 'Tel Shiló · meseta norte, edificio del área H1 e informe de puerta (2025) · Contexto arqueológico',
+    dimension: 'Terraza de Wilson: ~122–125 × 23.5 m · Área H1, Muros 10, 27, 47, 49, 68, 97',
+    summary:
+      'Charles Wilson (1873) midió una terraza de ~122–125 × 23.5 m tallada en la roca en la cresta norte de Tel Shiló, investigada después por Ze’ev Yeivin, Hananya Hizmi y Ayala Livyatan Ben-Arie. Las afirmaciones populares sobre «agujeros de los postes del Tabernáculo» siguen sin probarse en la literatura revisada por pares, debido a la fuerte erosión del lecho rocoso. Desde 2017, los informes preliminares de ABR (pendientes de revisión final por pares) documentan un monumental sistema de muros este–oeste en el Área H1 (Muros 10, 27, 47, 49, 68, 97, más una línea de muro meridional comunicada en 2026 y estudiada bajo una hipótesis de 2:1) y, en un informe preliminar de 2025, una puerta norte de varias cámaras que recuerda el asiento de Elí junto a la puerta (I Shmuel 4:13, 18).',
+    reconciliation:
+      'A la espera de la revisión por pares, ni la hipótesis del edificio de 2:1 del Área H1 ni la identificación de la puerta norte de 2025 establecen la planta exacta del Beit Avanim. El modelo se rige por Zevajim 118a–b.',
+  },
+  shiloh_continuity_siloun_mikvaot: {
+    title: 'Tel Shiló · mikvaot del Segundo Templo, vasijas de caliza y geografía regional · Solo texto',
+    dimension: 'Ein Seilun ~1 km al NE · Levoná ~4 km al NO · Beit El ~14–16 km al S',
+    summary:
+      'Los niveles de asentamiento posteriores en torno a Jirbet Seilun confirman la larga continuidad del nombre del lugar y de la observancia judía de la pureza: mikvaot escalonadas de la época del Segundo Templo, recipientes de piedra caliza blanda (Keilim 10:1), lagares tallados en la roca y prensas de aceite. Los puntos de referencia de la región coinciden directamente con Shoftim 21:19: el manantial de Ein Seilun (~1 km al noreste), el camino de la cresta, Dérej HaAvot (~2–3 km al oeste), Levoná (~4 km al noroeste) y Beit El (~14–16 km al sur). Un mosaico griego posterior conserva el topónimo Siloun. Se cita estrictamente como testimonio geográfico textual, y en 3D no se representa ninguna iglesia ni cruz bizantina.',
+    reconciliation:
+      'Testimonio de continuidad solo textual, que confirma el topónimo de Tel Shiló y la vida judía en la época del Segundo Templo. Todas las iglesias, los mosaicos y las cruces bizantinos están excluidos de las imágenes 3D según el Artículo II.',
+  },
+  tmsp_immer_priestly_bulla: {
+    title: 'TMSP · bula sacerdotal de arcilla «[…]-yahu ben Immer» · Contexto arqueológico',
+    dimension: 'Bula de arcilla paleohebrea · impresiones de tela y cordel en el reverso',
+    summary:
+      'Recuperada en 2005 por el Proyecto de Cribado del Monte del Templo (Gabriel Barkay y Zachi Dvira) y publicada en el Jerusalem Journal of Archaeology (2021), esta bula de arcilla paleohebrea del Primer Templo dice [...ל]יהו בן אמר («perteneciente a […]-yahu, hijo de Immer»). El reverso conserva impresiones de tela tejida y de cordel, que recuerdan las bolsas de tela selladas (tzeror) con las que se guardaba la plata del tesoro del Templo (II Melajim 12:10–11). Immer era el decimosexto turno sacerdotal (I Divrei HaYamim 24:14) y la familia de Pashjur ben Immer (Yirmiyahu 20:1).',
+    reconciliation:
+      'Se recuperó mediante cribado con agua, sin estratigrafía primaria sellada. El nombre propio, dañado, impide identificar a un miembro concreto de la casa sacerdotal de Immer.',
+  },
+  tmsp_yedayah_asayahu_bulla: {
+    title: 'TMSP · bula «Yedayá [ben] Asayahu» (julio de 2025) · Contexto arqueológico',
+    dimension: '13 × 11 mm · bula de arcilla paleohebrea',
+    summary:
+      'En julio de 2025, el Proyecto de Cribado del Monte del Templo (Mordechai Ehrlich, Anat Mendel-Geberovich y Zachi Dvira) anunció un diminuto sello de arcilla paleohebreo del Primer Templo, de 13 × 11 mm, que dice ליד[ע]יה [בן] עשיהו («perteneciente a Yedayá, [hijo de] Asayahu»). El nombre recuerda tanto a Asayahu, el servidor real enviado por el rey Yoshiyahu (II Melajim 22:12, 14), como a Yedayá, un destacado turno sacerdotal (I Divrei HaYamim 24:7).',
+    reconciliation:
+      'Se halló mediante cribado con agua, sin estratigrafía sellada, y se anunció hace poco, en julio de 2025. La conexión prosopográfica con el Asayahu bíblico es cronológicamente plausible, pero no está probada de forma definitiva.',
+  },
+  ophel_solomonic_wall_gatehouse: {
+    title: 'Ófel · muralla de época salomónica y puerta de cuatro cámaras · Contexto arqueológico',
+    dimension: 'Muralla de ~70 m · puerta de 10.4 × 14.8 m · Torre B ~23 × 18 m · Torre A ~7.5 × 15 m',
+    summary:
+      'Las excavaciones de Eilat Mazar, de la Universidad Hebrea, en el Ófel, al sur de Har HaBayit (2009–2018), sacaron a la luz unos 70 m de una monumental muralla de la Edad del Hierro, una puerta de cuatro cámaras de 10.4 × 14.8 m, una «Gran Torre» saliente (Torre B, ~23 × 18 m) y una Torre A lateral más pequeña (~7.5 × 15 m). Mazar atribuyó la construcción inicial al rey Shlomó (I Melajim 3:1, 9:15) y señaló reparaciones posteriores que recuerdan a Yotam y a Menashé (II Divrei HaYamim 27:3, 33:14). Otros arqueólogos defienden una construcción inicial en los siglos IX–VIII a. e. c., por lo que la cronología sigue en activo debate.',
+    reconciliation:
+      'La datación de Mazar en la época de Shlomó, en el siglo X a. e. c., coexiste con los argumentos académicos a favor de una construcción en los siglos IX–VIII a. e. c. o de una reconstrucción en varias fases. Se presenta como contexto arqueológico que complementa el Tanaj.',
+  },
+  ophel_pithos_inscription: {
+    title: 'Ófel · inscripción incisa en borde de pithos · Contexto arqueológico',
+    dimension: 'Fragmento inciso de 9.9 × 8.3 cm · contexto del siglo X a. e. c.',
+    summary:
+      'Descubierto por Eilat Mazar en 2012 bajo el suelo del Ófel (publicado en 2013), este fragmento de pithos de 9.9 × 8.3 cm lleva siete letras incisas y procede de un contexto del siglo X a. e. c. Tras una década de lecturas cananeas y hebreas enfrentadas, Daniel Vainstub (Jerusalem Journal of Archaeology, 2023) propuso descifrar la escritura como sudarábigo antiguo (sabeo/protosudarábigo) y leer en ella el nombre del ládano, una resina aromática posiblemente ligada al comercio del incienso. En cambio, Jazal (Keritot 6a; Rashi sobre Shemot 30:34) identifican la especia shejélet de la Ketóret con el tziporen (uña aromática), nunca con el ládano.',
+    reconciliation:
+      'La lectura «ládano» de Vainstub es una hipótesis epigráfica debatida y no altera la identificación de la shejélet con el tziporen que hacen Jazal en las leyes de la Ketóret.',
+  },
+  yehuchal_gedalyahu_bullae: {
+    title: 'Ciudad de David · bulas de Yehujal y Guedalyahu (Yirmiyahu 38:1) · Contexto arqueológico',
+    dimension: 'Dos bulas de arcilla excavadas a pocos metros una de otra (2005 y 2008)',
+    summary:
+      'En las excavaciones de Eilat Mazar en la Ciudad de David, por encima del Área G (2005 y 2008), se recuperaron a solo unos metros de distancia dos sellos intactos de arcilla paleohebreos del Primer Templo, en contextos de finales del siglo VII y principios del VI a. e. c.: ליהוכל בן שלמיהו בן שבי («perteneciente a Yehujal hijo de Shelemyahu hijo de Shoví») y לגדליהו בן פשחור («perteneciente a Guedalyahu hijo de Pashjur»). Ambos ministros aparecen juntos en el mismo versículo, Yirmiyahu 38:1, como funcionarios reales que exigen el encarcelamiento del profeta en vísperas de la destrucción babilónica.',
+    reconciliation:
+      'Es uno de los sincronismos prosopográficos dobles más sólidos de la arqueología de Jerusalén en el Primer Templo. Complementa el relato profético primario.',
+  },
+  armon_hanatziv_proto_aeolic: {
+    title: 'Armón HaNatziv, Ciudad de David J1 y Ramat Rajel · capiteles protoeólicos · Contexto arqueológico',
+    dimension: 'Armón HaNatziv: ~53 × 49 × 35 cm (×3) · Ciudad de David J1: 131 × 60 × 43.5 cm',
+    summary:
+      'En la finca real del siglo VII a. e. c. de Armón HaNatziv, en la cresta sur de Jerusalén, Yaakov Billig (IAA, 2020–2021) descubrió tres capiteles protoeólicos (de volutas en forma de palma) de piedra caliza blanda, labrados por ambas caras (~53 × 49 × 35 cm), balaustradas de ventana talladas en miniatura que evocan Yirmiyahu 22:14 y un inodoro de piedra caliza tallada que recuerda los signos de lujo citados en Shabat 25b. Se suman al monumental capitel J1 de la Ciudad de David (131 × 60 × 43.5 cm) y a los capiteles reales de Ramat Rajel, e ilustran una labra estilizada de palmas y lirios que recuerda I Melajim 6:29 y 7:18–22.',
+    reconciliation:
+      'Estos capiteles pertenecían a fincas reales de Judá y no al Santuario mismo. Sirven únicamente como paralelos estilísticos de la cantería de élite del Primer Templo.',
+  },
+  gihon_spring_tower_channel_ii: {
+    title: 'Manantial del Guijón · torre ciclópea, piscina y Canal II · Contexto arqueológico',
+    dimension: 'Torre ~16 × 16 m (muros de 7 m) · piscina 15 × 10 m · Canal II ~400 m',
+    summary:
+      'Las excavaciones de Ronny Reich y Eli Shukron en el manantial del Guijón (1995–2014) revelaron una enorme Torre del Manantial ciclópea (planta de ~16 × 16 m, con muros de hasta 7 m de grosor), levantada en el Bronce Medio II y reutilizada hasta la Edad del Hierro, que protegía una piscina contigua de 15 × 10 m tallada en la roca. Desde el manantial partía hacia el sur el Canal II, de ~400 m, tallado en la roca y cubierto de losas, que llevaba el agua por la base del Cedrón antes de que el rey Jizkiyahu desviara el caudal al túnel subterráneo de Shiloaj. Aquí se sitúan la unción de Shlomó (I Melajim 1:33–45) y las «aguas de Shiloaj que corren mansamente» de Yeshayahu (Yeshayahu 8:6).',
+    reconciliation:
+      'Ilustra las obras hidráulicas fortificadas de la Edad del Hierro reutilizadas en torno al Guijón. Las fases exactas de reparación de cada bloque, entre el Bronce y el Hierro, siguen en estudio.',
+  },
+  first_temple_quarries_context: {
+    title: 'Canteras Meleke del Primer Templo y distinción de la Cueva de Tzedekiyahu · Contexto arqueológico',
+    dimension: 'Frentes de extracción de la Edad del Hierro en la Ciudad de David / Guivatí / Ófel',
+    summary:
+      'Los frentes de extracción de piedra caliza de la Edad del Hierro (estratos de Meleke), con zanjas de cuñas y huecos de bloques escuadrados, a lo largo de la Ciudad de David, el estacionamiento de Guivatí y la cresta del Ófel, documentan los métodos de extracción de sillares que recuerdan I Melajim 5:31 y 6:7 (even shlemá masá). Una corrección arqueológica importante: la Cueva de Tzedekiyahu (conocida popularmente como «Canteras de Salomón», bajo el Barrio Musulmán) presenta cerámica y marcas de herramientas principalmente de la época herodiana, del Segundo Templo, y no trabajos confirmados de tiempos de Shlomó.',
+    reconciliation:
+      'Corrige una tradición popular: la Cueva de Tzedekiyahu es principalmente del Segundo Templo, de época herodiana, mientras que los frentes de extracción de la Edad del Hierro aparecen más cerca del Ófel y de la Ciudad de David.',
   },
 };
