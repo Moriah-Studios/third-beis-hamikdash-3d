@@ -182,7 +182,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   sheniAzarahGates: [
     'Trois portes au nord, trois au sud et Nikanor à l’est forment les sept portes principales de l’Azara.',
-    'Recense treize portes autour du parvis de l’Azara, selon la Michna Chékalim 6:3, Rabbi Chémaya, Tossefoth Yom Tov (Tsourat HaBayith) et Rabbi Chélomo Sirilio.',
+    'Abba Yossé ben ‘Hanan compte treize portes, dont deux guichets de part et d’autre de Nikanor (Midoth 2:6).',
   ],
   masterLayout: [
     'Enveloppe prophétique standard de 500 × 500 coudées, avec des espacements de portes de 100 coudées, des corps de garde de 25 coudées et une cour occidentale complète.',
@@ -220,9 +220,13 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'La galerie des femmes (Guézouztra) longe les murs nord, est et sud de l’Ezrat Nachim, laissant le mur occidental de Nikanor ouvert au-dessus des quinze marches.',
     'Des ailes de galerie occidentales supplémentaires flanquent la porte de Nikanor au-dessus des quinze marches afin que la balustrade encercle l’Ezrat Nachim sur les quatre côtés.',
   ],
-  ezrasNashimChambersRoof: [
-    'Les quatre chambres d’angle de 40 × 40 étaient entièrement ouvertes au ciel (Kétouroth) afin que la fumée du bois, de l’huile et des Nazirs s’élève librement.',
-    'Des appentis en cèdre bordent les murs intérieurs des quatre chambres d’angle pour abriter le bois, les jarres d’huile et les chaudrons tout en laissant le centre ouvert pour la fumée.',
+  kolehOrev: [
+    'Rambam · lame continue de fer d’une coudée sur le parapet.',
+    'Rachi · plaques de fer garnies de clous pointus.',
+  ],
+  herodianMarblePalette: [
+    'Rachi · chich vert, marmora blanc et ka’hal bleu.',
+    'Rabbénou Guerchom · chich blanc, marmora veiné et ka’hal noir.',
   ],
   beisHaMokedRoof: [
     'Middoth 1:6–8 qualifie Beith HaMokèd de Kipa — une monumentale coupole de pierre voûtée s’élevant au-dessus de la grande salle du foyer sur le mur nord de l’Azara.',
@@ -312,7 +316,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Rabbi Yéhouda (Michna Middoth 4:6), le parapet seul mesurait quatre coudées pour atteindre cent coudées, le Kaleh Orev s’élevant en sus au-dessus (cent une coudées au total).',
   ],
   herodianMarbleCourses: [
-    'Selon « certains enseignent » (Ika d’Amri, Bava Batra 4a), les assises de marbre des murs du Second Temple alternaient trois variétés de pierres : Chich, Ka’hal (marbre bleuté) et Marmora.',
+    'La seconde version de Baba Batra 4a énumère trois pierres, chich, ka’hal et marmora.',
     'Selon Rabba (Bava Batra 4a), les assises alternaient uniquement deux variétés de pierres : Chich et Marmora.',
   ],
   nikanorStepsCurve: [
@@ -385,7 +389,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   ulamAmaltraos: [
     'Selon Tiféreth Israël sur Michna Middoth 3:7, les cinq Amaltraoth étaient des linteaux étagés en chêne de Mila encastrés à fleur de la façade au-dessus du portail de l’Oulam.',
-    'Selon Ezrath Cohanim et l’Aroukh HaChoul’han HaAtid (Middoth 3:7), les cinq Amaltraoth étaient des poutres de cèdre finement sculptées faisant saillie sur la façade.',
+    'Ezrat Cohanim · poutres saillantes en chêne mila sculpté.',
   ],
   rishonDevirDoorposts: [
     'Les montants en bois d’olivier du Dévir ont cinq pans et ne sont pas carrés ; ceux du Héikhal en ont quatre (Mélakhim I 6:31, 33).',
@@ -437,7 +441,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon R’ Yéhouda (Middoth 1:7), la porte sud du Beith HaMoked renfermait un petit guichet (Pichpech) par lequel les Cohanim entraient vérifier l’Azara à l’aube.',
   ],
   pinchasChavitinPlacement: [
-    'Selon Tossefoth Yom Tov et Tiféreth Israël (Middoth 1:4), les chambres de Pin’has et des ‘Havitin formaient deux pavillons adossés au mur ouest d’Ezrat Nachim.',
+    'Pavillons de part et d’autre de Nikanor côté Azara, au niveau d’Ezrat Israël.',
     'Selon le Rambam et l’Aroukh HaChoul’han HaAtid (Middoth 1:4), elles étaient aménagées en loges encastrées dans l’épaisseur même du portail de Nikanor.',
   ],
   gazisPartitionSeating: [
@@ -564,7 +568,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   outerAltarFootprintStudy: [
     'Emprise en pierre standard de l’Autel extérieur (Zéva’him 61b–62a) : 28 × 28 coudées au Premier Temple et 32 × 32 coudées au Second et au Troisième Temple.',
-    'Étude comparative selon II Chroniques 4:1 (l’autel de bronze de 20 × 20 coudées du Premier Temple) et l’enseignement de Rav Yossef (Zéva’him 61b) admettant un espace d’autel allant jusqu’à 60 × 60 coudées au Troisième Temple.',
+    'Chlomo · foyer de 20×20 sur la base en pierre de 28×28 (Midoth 3:1). Rav Yossef permet jusqu’à 60×60 (Zeva’him 62a).',
   ],
   pesachDoorsClosing: [
     'Selon Abayé (Pessa’him 64b), la Michna se lit « nin’alou » : dès que l’Azara était pleine pour un groupe de Pessa’h, les portes se fermaient miraculeusement d’elles-mêmes.',
@@ -811,7 +815,7 @@ export const FR_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {
       },
       'sheni-stoa': {
         label: 'Le Portique royal',
-        detail: 'Le long du mur méridional se dressent 162 colonnes corinthiennes disposées en quatre rangées. La nef centrale domine les bas-côtés et s’éclaire par des fenêtres au-dessus de leurs toits. Josèphe encastre la quatrième rangée dans le mur ; dans le modèle, elle se tient juste devant.',
+        detail: 'La nef centrale fait une fois et demie la largeur et deux fois la hauteur des bas-côtés. La quatrième rangée de colonnes est engagée dans le mur sud (Josèphe, Antiquités 15.11.5).',
       },
       'sheni-antonia': {
         label: 'L’Antonia',
@@ -890,7 +894,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   menorah_graffito: 'Graffiti de Ménora sur enduit de la Ville haute · Contexte archéologique',
   ketef_hinnom_scrolls: 'Rouleaux d’argent de Kétef Hinnom · Contexte archéologique',
   ophel_beis_hamikvaos: 'Complexe de purification des pèlerins de l’Ophel (Beith HaMikvaoth) · Contexte archéologique',
-  royal_stoa_opus_sectile: 'Dallages polychromes en opus sectile du Portique royal · Contexte archéologique',
+  royal_stoa_opus_sectile: 'Dallages du Portique royal et des cours',
   robinsons_arch_excavations: 'Arche de Robinson, grande voie hérodienne et amas de destruction de l’an 70 · Contexte archéologique',
   western_wall_mikvaos: 'Mikvaoth des pèlerins du Kotel et du parc Davidson · Contexte archéologique',
   western_wall_plaza_70ce_mikveh: 'Mikvé de l’esplanade du Kotel scellé par la destruction de l’an 70 · Contexte archéologique',
@@ -916,6 +920,9 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   ulam_steps: 'Montée vers l’Oulam',
   sanctuary_facade: 'Façade du Sanctuaire et cinq linteaux',
   yachin_boaz: 'Yakhin et Boaz',
+  helene_nivreshes: 'Luminaire en or de la reine Hélène',
+  shlomo_dedication: 'Estrade de Chlomo et abri du Chabbat',
+  shlomo_gold_work: 'Arbres d’or de Chlomo',
   golden_vine: 'Guéfen Chel Zahav · vigne d’or',
   roof_kalai_orev: 'Ma’aké et Kolé Orev',
   ulam: 'Oulam · vestibule d’entrée',
@@ -1066,7 +1073,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   shitin: 'Chitin · conduits d’évacuation et dalle de marbre',
   ravuvah: 'Révouva · la niche du Kévech',
   two_faced_cheruvim: 'Kérouvim à double visage et palmiers',
-  amaltraos_klonsaos: 'Amaltra’oth et Klonsa’oth · linteaux et tirants de cèdre',
+  amaltraos_klonsaos: 'Linteaux et étais du Oulam',
   lechem_hapanim: 'Lé’hem HaPanim · miches repliées, Sénifim et Kanim',
   mishkan_roof_drapery: 'Les quatre couches recouvrant le Michkan',
   rishon_yachin_boaz: 'Yakhin et Boaz devant la Maison de Chélomo',

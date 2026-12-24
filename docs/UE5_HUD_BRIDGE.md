@@ -1,6 +1,6 @@
 # UE5 Website-Quality HUD Bridge (`dist-ue-hud/`)
 
-Phase 1 of the Unreal Engine 5 Desktop + VR HUD ships our exact production web interface (`TempleHUD`, all 6 drawers, 140 Shittah controls & 15 presets, 203+ Torah & archaeological sources, 6 languages with pure Hebrew & Yiddish RTL, Search Command Palette, Live Now schedule, Listen In audio, Story Theater, Learning Passport, Classroom mode, and offline/bridged Account modal) as a **zero-Three.js, zero-WebGL, 100% offline** static bundle in `dist-ue-hud/`.
+Phase 1 of the Unreal Engine 5 Desktop + VR HUD ships our exact production web interface (`TempleHUD`, all 6 drawers, 141 Shittah controls & 15 presets, 206+ Torah & archaeological sources, 6 languages with pure Hebrew & Yiddish RTL, Search Command Palette, Live Now schedule, Listen In audio, Story Theater, Learning Passport, Classroom mode, and offline/bridged Account modal) as a **zero-Three.js, zero-WebGL, 100% offline** static bundle in `dist-ue-hud/`.
 
 ## 1. Build & Loopback HTTP Mounting in Unreal Engine 5
 

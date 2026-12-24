@@ -16,7 +16,7 @@ export const SOURCE_IDS: ReadonlySet<string> = new Set(`
   western_wall_plaza_70ce_mikveh wilsons_arch_excavations trumpeting_place_stone eastern_wall_straight_joint
   se_herodian_vaults_stables cistern_8_great_sea har_habayis outer_wall outer_gates east_gate_bronze_doors
   outer_court_ritzpah outer_lishkos corner_kitchens inner_gates north_inner_gate_porch azarah kohanim_chambers
-  lishkos_hakodesh priestly_kitchens duchan ulam_steps sanctuary_facade yachin_boaz golden_vine roof_kalai_orev ulam
+  lishkos_hakodesh priestly_kitchens duchan ulam_steps sanctuary_facade yachin_boaz helene_nivreshes shlomo_dedication shlomo_gold_work golden_vine roof_kalai_orev ulam
   heichal_doors heichal clerestory_windows paroches kodesh_hakodashim even_hashtiyah even_hashtiyah_west
   rambam_nested_taim azarah_amah_channel moked_mikveh_tunnel shitin_vault kipin_undercroft bor_hagolah_cisterns
   moked_tadi_tunnel leviim_instrument_vaults taim_side_chambers gizrah binyan_achorai prophetic_spring

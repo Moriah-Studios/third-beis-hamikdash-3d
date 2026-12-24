@@ -5967,6 +5967,7 @@ function payisGazisCircle(stage: Staging) {
 
 // Helene's gifts (Yoma 3:10). Metalwork faces east, with chains fixed at lintel height.
 function nivreshes(stage: Staging, mode: 'hoist' | 'flash' | 'shine') {
+  stage.host.replaceFixed?.('Bayis Sheni', 'sheni-standing-nivreshes');
   const at: Vec3 = [-50.2, 52, 0];
   const p = new PropModel();
   p.add('gold', new THREE.CylinderGeometry(0.83, 0.88, 0.09, 48).rotateZ(-Math.PI / 2));

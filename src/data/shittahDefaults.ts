@@ -83,7 +83,8 @@ export interface ShittahOptions {
   kiyorSpigots: 'ben_katin_12' | 'original_2'
   menorahHeight: 'shmuel_18' | 'toras_haolah_17'
   ezrasNashimGallery: 'three_sides' | 'four_sides'
-  ezrasNashimChambersRoof: 'unroofed' | 'roofed_perimeter'
+  kolehOrev: 'rambam_blade' | 'rashi_plates'
+  herodianMarblePalette: 'rashi' | 'rabbeinu_gershom'
   beisHaMokedRoof: 'kipah_dome' | 'flat_terrace'
   shulchanTubes: 'chachamim_senifim' | 'r_yehudah_no_senifim'
   harHaBayisAlignment: 'koren_rock' | 'radbaz_tiferes' | 'goren_south'
@@ -228,7 +229,8 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   kiyorSpigots: 'ben_katin_12',
   menorahHeight: 'shmuel_18',
   ezrasNashimGallery: 'three_sides',
-  ezrasNashimChambersRoof: 'unroofed',
+  kolehOrev: 'rambam_blade',
+  herodianMarblePalette: 'rashi',
   beisHaMokedRoof: 'kipah_dome',
   shulchanTubes: 'chachamim_senifim',
   harHaBayisAlignment: 'koren_rock',

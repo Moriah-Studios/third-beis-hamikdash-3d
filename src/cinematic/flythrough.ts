@@ -1264,7 +1264,7 @@ const evenHashtiyahDx = (reading: ShittahOptions): number =>
 
 function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadWall = true): Solid[] {
   const dx = evenHashtiyahDx(reading);
-  const { innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, shulchanRowsZ, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.bayis_rishon;
+  const { dais, shade, goldWork, innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, shulchanRowsZ, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
   return [
     ...SHARED_APPROACHES,
@@ -1277,6 +1277,11 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
     slab(oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4, 0.03), slab(ic.x0 - 3, ic.x1 + 3, ic.z0 - 3, ic.z1 + 3, court),
     ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8, to: 7.5 }] }),
     ...enclosure(ic.x0, ic.x1, ic.z0, ic.z1, 3, 0, 6.9, { e: [{ a: -5, b: 5, to: 6 }] }),
+    slab(dais.x - dais.half, dais.x + dais.half, dais.z - dais.half, dais.z + dais.half, court + dais.height),
+    ...Array.from({ length: 5 }, (_, i) => slab(dais.x + dais.half + 0.6 * i, dais.x + dais.half + 0.6 * (i + 1), dais.z - 1.3, dais.z + 1.3, court + (5 - i) * 0.5)),
+    ...[-6, 0, 6].flatMap(dx => [-3, 3].map(dz => drum(shade.x + dx, shade.z + dz, 0.35, court, court + 6.45))),
+    body(shade.x - 7.2, shade.x + 7.2, shade.z - 4.2, shade.z + 4.2, court + 6.45, court + 7.16),
+    ...[-goldWork.z, goldWork.z].map(z => body(goldWork.x - 2.4, goldWork.x + 2.4, z - 0.62, z + 0.62, floor, floor + 8)),
     // The House with the Yatzi'a round it, then its rooms from the east.
     body(h.x0 - 7, -58, 10, 16, 0, 30), body(h.x0 - 7, -58, -16, -10, 0, 30),
     body(h.x0 - 7, h.x1, 16, 23, 0, 15), body(h.x0 - 7, h.x1, -23, -16, 0, 15), body(h.x0 - 7, -134, -10, 10, 0, 30),

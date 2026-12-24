@@ -468,10 +468,11 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'barclays_gate', category: 'archaeology', era: 'bayis_sheni',
+    focusAmos: view([-365, -38, 350], [-335, -40, 347], 54),
     titleEn: 'Barclay’s Gate · Archaeological Context',
     titleHe: 'שער ברקלי · הקשר ארכאולוגי',
     dimension: '5.06 × 8.80 m opening · 7.2 × 2.1 m Herodian lintel',
-    summary: 'Located about 82 m north of the southwest corner of the Herodian platform, Barclay’s Gate survives as a monumental blocked western entrance (5.06 × 8.80 m opening) beneath a single 7.2 × 2.1 m drafted lintel. Scholars have cautiously proposed identifying it with the Kiponos Gate named in Mishnah Middos 1:3; this remains a scholarly proposal rather than an established halachic fact.',
+    summary: 'Tier A archaeological context. Located about 82 m north of the southwest corner of the Herodian platform, Barclay’s Gate survives as a monumental blocked western entrance (5.06 × 8.80 m opening) beneath a single 7.2 × 2.1 m drafted lintel. Scholars have cautiously proposed identifying it with the Kiponos Gate named in Mishnah Middos 1:3; this remains a scholarly proposal rather than an established halachic fact.',
     citations: [
       cite('Western Wall Heritage Foundation', 'Western Wall Tunnels Guide', 'Documents the surviving Herodian jambs and monumental lintel roughly 82 m north of the southwest corner.'),
       cite('Mishnah Middos', '1:3', 'Names Kiponos as the sole western gate of Har HaBayis; linking it to Barclay’s Gate is a cautious scholarly proposal, not a halachic ruling.'),
@@ -479,10 +480,11 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'warrens_gate', category: 'archaeology', era: 'bayis_sheni',
+    focusAmos: view([-368, -21, 119], [-340, -23, 121], 55),
     titleEn: 'Warren’s Gate · Archaeological Context',
     titleHe: 'שער וורן · הקשר ארכאולוגי',
     dimension: '46 m north of Wilson’s Arch · Western Wall Tunnels',
-    summary: 'Situated in the Western Wall Tunnels roughly 46 m north of Wilson’s Arch, Warren’s Gate is a sealed Herodian western portal lying nearly opposite the Kodesh HaKodashim axis.',
+    summary: 'Tier A archaeological context. Situated in the Western Wall Tunnels roughly 46 m north of Wilson’s Arch, Warren’s Gate is a sealed Herodian western portal lying nearly opposite the Kodesh HaKodashim axis.',
     citations: [
       cite('Dan Bahat, The Jerusalem Western Wall Tunnel', '2013', 'Records the sealed Herodian portal roughly 46 m north of Wilson’s Arch inside the Western Wall Tunnels.'),
     ],
@@ -548,11 +550,13 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'royal_stoa_opus_sectile', category: 'archaeology', era: 'bayis_sheni',
     titleEn: 'Royal Stoa Polychrome Opus Sectile Floors · Archaeological Context', titleHe: 'רצפות האבנים הצבעוניות בסטיו המלכותי · רקע ארכיאולוגי',
-    summary: 'The Temple Mount Sifting Project reconstructed geometric paving patterns from coloured stone fragments using a 29.6 cm square module. Their arrangement in the Royal Stoa is conjectural.',
+    summary: 'Tier A archaeological context. The open courts and Royal Stoa show reconstructed geometric inlays based on coloured stone fragments from the Temple Mount Sifting Project. Panel placement is conjectural. The central nave is 1½ times as wide and twice as high as the side aisles, with the southern row engaged in the wall. The perimeter stoas use 18-amah columns, 12 in the east, a model choice alongside the 25 cubits in War 5.5.2.',
     citations: [
       bavli('Sukkah', '51b', 'Herod’s building is praised for its beauty.'),
       cite('Josephus, Wars', '5.5.2', 'Describes the Temple courts and their stone paving.'),
       cite('Temple Mount Sifting Project', '2016, 2026', 'Geometric reconstructions based on recovered stone fragments.'),
+      cite('Josephus, Antiquities', '15.11.5', 'Gives the aisle proportions and the engaged row.'),
+      cite('Rambam, Hilchos Beis HaBechirah', '1:10', 'Costly stones paved the Azarah. This precedent does not specify the outer patterns.'),
     ],
   },
   {
@@ -906,6 +910,39 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     reconciliation: 'The scene borrows Solomon’s names and ornament. Fluting, pedestals and exact centres are modeled.',
   },
   {
+    id: 'helene_nivreshes', category: 'architecture', era: 'bayis_sheni',
+    titleEn: 'Queen Helene’s golden Nivreshes', titleHe: 'נברשת הזהב של הילני המלכה',
+    focusAmos: view([-56, 47, 3], [-65, 48.5, 0], 38),
+    summary: 'Queen Helene gave a golden Nivreshes for the Heichal entrance. When sunlight struck it, flashes told the people of Jerusalem that it was time for the morning Shema. The fluted reflector and its pendants are an artistic reconstruction.',
+    citations: [
+      cite('Mishnah Yoma', '3:10', 'Helene gave a golden Nivreshes above the doorway of the Heichal.'),
+      cite('Bavli Yoma', '37a–b', 'The morning sun produced flashes visible in Jerusalem.'),
+    ],
+  },
+  {
+    id: 'shlomo_dedication', category: 'architecture', era: 'bayis_rishon',
+    titleEn: 'Shlomo’s bronze platform and the Shabbos shelter', titleHe: 'כיור הנחושת של שלמה ומוסך השבת',
+    focusAmos: view([23, 6, -29], [17, 1.5, -37], 50),
+    summary: 'At the dedication Shlomo stood on a bronze platform five amos square and three high. The shade roof at the north of the court illustrates a later feature mentioned in the days of Achaz. The two are shown together for study.',
+    citations: [
+      cite('Divrei HaYamim II', '6:13', 'The verse gives the bronze platform’s dimensions.'),
+      cite('Melachim II', '16:18', 'Achaz altered the Musach HaShabbos.'),
+      cite('Rashi on Melachim II', '16:18', 'Rashi describes a shade roof for Shabbos.'),
+    ],
+  },
+  {
+    id: 'shlomo_gold_work', category: 'architecture', era: 'bayis_rishon',
+    titleEn: 'Golden fruit trees and Parvayim gold', titleHe: 'אילנות זהב וזהב פרוים',
+    focusAmos: view([-87, 5, 0], [-91, 4, -9], 52),
+    summary: 'Chazal describe golden trees that bore fruit. These are gold ornaments. Their form and position, the warm hue of Parvayim gold and the colour and arrangement of the precious stones are artistic reconstructions.',
+    citations: [
+      cite('Bavli Yoma', '21b', 'Shlomo made trees of gold that bore fruit.'),
+      cite('Bavli Yoma', '39b', 'Describes the fruit and its use for the priesthood.'),
+      cite('Divrei HaYamim II', '3:6', 'Names precious stones and Parvayim gold.'),
+      cite('Bavli Yoma', '45a', 'The Gemara discusses the reddish colour of this gold.'),
+    ],
+  },
+  {
     id: 'golden_vine', category: 'architecture', titleEn: 'Gefen Shel Zahav · golden vine', titleHe: 'גפן של זהב',
     focusAmos: view([-55.8, 28, 0], [-65.6, 31.5, 0], 54),
     dimension: 'Model spread 13 × 0.8 × 3 amos · 6.24 × 0.384 × 1.44 m',
@@ -920,14 +957,16 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'roof_kalai_orev', category: 'architecture', titleEn: 'Ma’akeh and Koleh Orev', titleHe: 'מעקה וכלה עורב',
     focusAmos: view([-37, 117, 32], [-51, 108, 27], 38),
     dimension: 'Parapet 3 amos · 1.44 m. Iron strip 1 amah · 0.48 m',
-    summary: 'A continuous strip of wrought iron, one amah high and sharp as a sword, runs around the top of the parapet on all four sides. The parapet itself rises three amos.',
+    summary: 'The default parapet rises three amos. Rambam describes a continuous iron blade one amah high atop it. Rashi describes square iron plates with sharp nails across the roof.',
     citations: [
       middos('4:6', 'R. Yehudah counts a parapet of four amos and excludes the Koleh Orev from the height of the House.'),
       house('4:3', 'The iron strip keeps birds from settling on the roof.'),
       peirushMiddos('4:6', 'The sword edge runs around all four sides of the parapet.'),
       bavli('Menachos', '107a', 'Connects the roof fitting with donations of iron.'),
+      cite('Rashi on Shabbos', '90a', 'Square plates with nails cover the roof.'),
+      cite('Rashi on Arachin', '6a', 'The iron points deter birds.'),
     ],
-    reconciliation: 'The model follows the first opinion in Middos, counting three amos for the parapet and one for the Koleh Orev.',
+    reconciliation: 'Choose the fitting and the height of the parapet separately.',
   },
   {
     id: 'ulam', category: 'architecture', titleEn: 'Ulam · entrance hall', titleHe: 'האולם',
@@ -1095,11 +1134,12 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'kipin_undercroft', era: 'bayis_sheni', category: 'architecture', titleEn: 'Kipin al Gabei Kipin · double-tier arches', titleHe: 'כיפין על גבי כיפין',
     focusAmos: view([-46, 12, 46], [-45, 8, 33], 52),
     dimension: 'Double-tier staggered vaults · pier over crown',
-    summary: 'A hollow subterranean undercroft built as staggered arches atop arches beneath the Azarah floor. Each upper pier springs directly above the crown of a lower arch void, interrupting any unbroken vertical path so a hidden grave below (kever ha’tehom) could never transmit tumah upward.',
+    summary: 'A hollow subterranean undercroft built as staggered arches atop arches beneath the Azarah floor. Each upper pier springs directly above the crown of a lower arch void, interrupting any unbroken vertical path so a hidden grave below (kever ha’tehom) could never transmit tumah upward. The altar rests directly on solid ground, clear of arches and tunnels.',
     citations: [
-      cite('Mishnah Parah', '3:3', 'States that the Temple Mount and its courts stood upon vaults over vaults out of concern for a grave in the deep.'),
-      bavli('Zevachim', '88a', 'Explains the double-vaulted foundation construction preventing tumah from ascending through solid stone.'),
+      cite('Mishnah Parah', '3:3', 'States that the Temple Mount and its courts were hollow beneath out of concern for a grave in the deep.'),
+      cite('Mishnah Parah', '3:6', 'The ramp to Har HaMishchah had staggered arches, an arch above each pier.'),
       house('5:1', 'Records the structure of hollow arches resting upon staggered lower arches beneath the Temple precinct.'),
+      cite('Bavli Zevachim', '61b–62a', 'The altar must be joined to the earth.'),
     ],
     reconciliation: 'Chazal establish the staggered arch-over-arch engineering principle without giving bay widths or vault heights. The cutaway bay spacing and under-floor depth shown beneath the Azarah are reconstructions kept strictly below the paving slab.',
   },
@@ -1207,10 +1247,13 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'marble_wave_wall', category: 'materials', titleEn: 'Wave-like marble courses', titleHe: 'אבני שיש כוחלא ומרמרא',
     focusAmos: view([-25, 46, 37], [-50, 48, 37], 42),
     dimension: 'Nominal relief 0.08 amah · 0.0384 m',
-    summary: 'Alternating courses catch highlights like waves. The palette uses green-grey Shish, blue-grey Kachal and pale Marmora.',
+    summary: 'Rashi identifies green Shish, white Marmora and blue Kachal. Rabbeinu Gershom identifies white Shish, mottled Marmora and black Kachal. The two-stone reading omits Kachal.',
     citations: [
       bavli('Sukkah', '51b', 'Preserves descriptions of Herod’s stonework and its resemblance to waves.'),
       bavli('Bava Basra', '4a', 'Records variant materials, projecting and recessed rows, and the decision to leave the effect visible.'),
+      cite('Rashi on Sukkah', '51b', 'Explains the colours of the stones.'),
+      cite('Rashi on Bava Basra', '4a', 'Explains the three names of the stones.'),
+      cite('Rabbeinu Gershom on Bava Basra', '4a', 'Gives the alternate palette.'),
     ],
     reconciliation: 'The façade steps back 0.16 amah between alternate courses. The three-stone reading inspires #A9BFB6, #587D98 and #FAF5E9. The mineral identifications and colour values are uncertain.',
   },
@@ -1486,7 +1529,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'beis_hamitbachayim', category: 'vessels', titleEn: 'Beis HaMitbachayim · northern service area', titleHe: 'בית המטבחיים',
     poiId: 'rings', focusAmos: view([19, 23, -18], [0, 5, -29], 61),
-    summary: 'North of the altar are 24 floor rings (Taba’os), one for each priestly watch, alongside eight low posts capped with cedar and eight marble tables between the posts (Middos 3:5). In Ezra’s Second Temple and in the Third Beis HaMikdash, all 24 are shown as upright semicircular arches. Each pivots at one end and opens at the other to admit the animal’s neck for shechitah (Rashi on Sukkah 56a, Bartenura on Sukkah 5:8 and Tiferes Yisrael on Tamid 4:1).',
+    summary: 'North of the altar are 24 floor rings (Taba’os), one for each priestly watch, alongside eight low posts capped with cedar and eight marble tables between the posts (Middos 3:5). In Ezra’s Second Temple and in the Third Beis HaMikdash, all 24 are shown as upright semicircular arches. Each pivots at one end and opens at the other to admit the animal’s neck for shechitah (Rashi on Sukkah 56a, Bartenura on Sukkah 5:8 and Tiferes Yisrael on Tamid 4:1). Yochanan Kohen Gadol installed rings in the ground (Sotah 48a).',
     citations: [
       middos('3:5', 'Describes the 24 rings, low posts, cedar caps, iron hooks and marble tables.'),
       tamid('3:5', 'Places these fittings in the daily offering narrative.'),
@@ -1496,6 +1539,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       daily('4:9–11', 'Describes the change of priestly watches on Shabbos and the offering of the two bowls of Levonah.'),
       cite('Mishnah Sukkah', '5:8', 'Bilgah received its share of the Lechem HaPanim in the south, its ring was fixed and its window sealed.'),
       bavli('Sukkah', '56a–b', 'Rashi explains how the floor rings pivoted. The Gemara gives two explanations for the penalty. One concerns Miriam bas Bilgah striking the altar during the Greek decrees. The other concerns the watch arriving late to relieve Yesheivav.'),
+      cite('Bavli Sotah', '48a', 'Yochanan Kohen Gadol instituted the floor rings. Middos gives their number.'),
     ],
     subDetails: [
       detail('24 Taba’os · semicircular floor rings', [middos('3:5', 'Both arrangements are available in Shittos. Each has six rows of four or four rows of six.')]),
@@ -2010,7 +2054,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'ezra_sixty_sanctuary', era: 'bayis_sheni_ezra', category: 'architecture',
     titleEn: 'Zerubavel and Ezra · the pre-Herod sanctuary', titleHe: 'היכל עולי בבל בימי זרובבל ועזרא',
     dimension: '60 × 60 amos · height and breadth', focusAmos: view([35, 52, -26], [-51, 49, 0], 54),
-    summary: 'The decree of Koresh preserved in Ezra specifies sixty amos for height and sixty for breadth. Chaggai asks the surviving witnesses how the House looks beside the glory they remember.',
+    summary: 'The decree of Koresh preserved in Ezra specifies sixty amos for height and sixty for breadth. Chaggai asks the surviving witnesses how the House looks beside the glory they remember. The 14-amah Ulam doorway and the open 10 × 10½-amah Water Gate are reconstructions. Middos 3:7 and 2:3 give the later widths and heights.',
     citations: [
       cite('Ezra', '6:3', 'The decree gives height and breadth.'),
       cite('Chaggai', '2:3', 'The prophet addresses those who saw the former House.'),
@@ -2081,7 +2125,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'sheni_soreg_chel', era: 'bayis_sheni', category: 'architecture',
     titleEn: 'Soreg and Chel', titleHe: 'הסורג והחיל',
     dimension: '10 tefachim high · Chel 10 amos wide · 12 steps', focusAmos: view([193, 10, 22], [172, 2, 10], 55),
-    summary: 'Inside the Soreg, twelve steps lead up across the Chel. The steps rise half an amah and run half an amah. The pierced stone lattice is a reconstruction. In the era of Ezra the Soreg is whole. The Greek kings later made thirteen breaches in it, and Herod’s Second Temple shows them repaired.',
+    summary: 'Inside the Soreg, twelve steps lead up across the Chel. The steps rise half an amah and run half an amah. The pierced stone lattice is a reconstruction. In the era of Ezra the Soreg is whole. The Greek kings later made thirteen breaches in it, and Herod’s Second Temple shows them repaired. Josephus reports three cubits (War 5.5.2) as historical context. The model follows the ten tefachim of Middos 2:3.',
     citations: [
       middos('2:3', 'The Greek kings breached the Soreg in thirteen places. When the breaches were repaired, thirteen bows were instituted facing them.'),
       house('5:3', 'The Rambam describes the Chel as a rampart ten amos high.'),
@@ -2436,11 +2480,11 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   // Pass #84 Track 84C — Complete Beis HaBechirah (Ch. 1, 6, 7) & Klei HaMikdash (Ch. 1–10) primary sources + Nosei Keilim
   {
     id: 'thirteen_parochos', category: 'vessels', titleEn: 'The Thirteen Parochos of Bayis Sheni', titleHe: 'שלוש עשרה הפרוכות שבבית שני',
-    dimension: '1 tefach thick · 72 strands · 82 weavers · 2 new yearly',
-    summary: 'In the Second Temple thirteen curtains (Parochos) hung across the Sanctuary: seven at the Azarah gates, one at the Ulam entrance, one at the Heichal entrance, two forming the Amah Traksin between Heichal and Devir, and two above them separating the Aliyah. Each was woven by 82 artisans from 72-strand four-color yarn (no gold thread) to a thickness of one tefach; two new curtains were made annually, and immersing a soiled one required 300 Kohanim.',
+    dimension: '1 tefach thick · 72 strands · 82 girls · 2 new yearly',
+    summary: 'In the Second Temple thirteen curtains (Parochos) hung across the Sanctuary: seven at the Azarah gates, one at the Ulam entrance, one at the Heichal entrance, two forming the Amah Traksin between Heichal and Devir, and two above them separating the Aliyah. Each was woven by 82 girls (Shekalim 8:5) from 72-strand four-color yarn (no gold thread) to a thickness of one tefach; two new curtains were made annually, and immersing a soiled one required 300 Kohanim.',
     citations: [
       vessels('7:16–19', 'Lists the thirteen curtains and their places, the two woven each year, the thickness of a tefach, the seventy-two cords of the loom, and where a curtain is immersed.'),
-      cite('Mishnah Shekalim', '8:4–5', 'Records the thirteen Parochos, their one-tefach thickness, 82 girls weaving them, and the annual replacement and immersion protocol.'),
+      cite('Mishnah Shekalim', '8:4–5', 'Describes the one-tefach thickness, 82 girls weaving them, and the annual replacement and immersion protocol.'),
       bavli('Yoma', '71b–72b', 'Explains the four-color yarn twisted into 24-fold strands (six per yarn) without gold thread for the Paroches.'),
       cite('Kesef Mishneh on Klei HaMikdash', '7:16–17', 'Names the sources: Shekalim for the two woven each year and the thickness, and Yoma 54a for the thirteen curtains.'),
       cite('Mishneh LaMelech on Klei HaMikdash', '7:17–18', 'Adds Kesubos 106a as a source for the thirteen curtains, and discusses where a new curtain was spread for the people to see.'),
@@ -2684,15 +2728,14 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   // Pass #85 Track 85C — 11 New Bilingual Primary Source Entries (Rishonim, Mishnah Commentaries & Aruch HaShulchan Ha’Asid)
   {
     id: 'shushan_amah_rods', category: 'architecture', titleEn: 'Two Master Amah Rods Above Sha’ar Shushan', titleHe: 'שתי אמות המידה בעליית שושן הבירה',
-    dimension: '1 standard 6-tefach amah + ½ etzba · + 1 etzba',
-    summary: 'In a chamber built over the eastern Shushan Gate lay two master measuring rods: one in the northeast corner exceeding the Moses standard amah by half a fingerbreadth (used for fine metalwork, gold, and silver vessels), and one in the southeast corner exceeding it by a full fingerbreadth (used for building masonry and bulk work). Artisans received slightly larger measures to guarantee zero shortfall in consecrated donations.',
+    era: 'bayis_sheni',
+    focusAmos: view([274, 14.6, -9.3], [271.6, 14.45, -9.34], 38),
+    dimension: 'Northeast 24½ etzbaos · Southeast 25 etzbaos',
+    summary: 'In Shushan HaBirah the northeast rod measured 24½ etzbaos for silver and gold, the southeast rod 25 for building. Both extend Moshe’s six-tefach amah. Artisans took by the small amah and returned by the large one to avoid me’ilah.',
     citations: [
-      cite('Mishnah Keilim', '17:9–10', 'Describes the two master amah rods laid in Shushan HaBirah — half a fingerbreadth and a full fingerbreadth beyond Moshe’s measure — and the difference between five- and six-tefach amos.'),
-      cite('Rash mi’Shantz on Keilim', '17:9', 'Explains why the northwest/northeast and southeast rods added half- and full-fingerbreadth margins to prevent inadvertent under-delivery by workmen.'),
-      cite('Bartenura on Keilim', '17:9–10', 'Distinguishes the rods used for gold and silver vessels from those used for masonry walls and notes the five-tefach vessel amah.'),
-      cite('Tiferes Yisrael on Keilim', '17:9–10', 'Clarifies the exact geometry of the two rods and why the artisans worked with the slightly larger Temple standard.'),
-      cite('Gra, Eliyahu Rabbah on Keilim', '17:9–10', 'Reconciles the five- and six-tefach cubit applications across the golden altar, base, horns, and building walls.'),
-      cite('Aruch HaShulchan Ha’Asid, Hilchos Beis HaBechirah', 'Siman 3–5', 'Codifies the two standard cubits in Shushan HaBirah and applies them to the Mizbeach and Sanctuary measurements.'),
+      cite('Mishnah Keilim', '17:9', 'The northeast standard exceeded Moshe’s by half a fingerbreadth and the southeast by a full fingerbreadth.'),
+      cite('Rash mi’Shantz on Keilim', '17:9', 'The shorter of the two standards was in the northeast corner.'),
+      bavli('Pesachim', '86a', 'Distinguishes the measure for silver and gold from the one for building.'),
     ],
   },
   {
@@ -2778,10 +2821,10 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'thirteen_azarah_gates', category: 'architecture', titleEn: '7 vs. 13 Azarah Gates & 13 Prostrations, Shofaros & Tables', titleHe: 'שבעה ושלושה עשר שערי העזרה ושלוש עשרה השתחוויות',
     dimension: '7 standard gates (Middos 1:4–5) vs. 13 gates/prostrations/shofaros/tables',
-    summary: 'Mishnah Middos lists seven primary gates to the Azarah (three south, three north, one east — Nikanor), while Shekalim 6:3 records thirteen gates alongside thirteen prostrations (matching the thirteen breaches repaired in the Soreg), thirteen shofar-shaped donation chests, and thirteen Temple tables. Rosh, R’ Shemayah, Tosefos Yom Tov / Tzuras HaBayis, R’ Shlomo Sirilio, and Meleches Shlomo harmonize both enumerations across the courtyard perimeter.',
+    summary: 'Middos 1:4 lists seven principal gates. Middos 2:3 places thirteen bows opposite repaired breaches in the Soreg. In 2:6 Abba Yose ben Chanan places them opposite thirteen gates, counting Nikanor and a small wicket on either side in the east, four gates each north and south and two unnamed western gates.',
     citations: [
       middos('1:4–5', 'Lists the seven primary gates surrounding the Azarah: three in the north, three in the south, and the great eastern gate.'),
-      middos('2:6', 'Recounts the thirteen gates and the thirteen prostration points facing the breaches of the Soreg.'),
+      middos('2:6', 'Abba Yose ben Chanan counts HaElyon, HaDelek, HaBechoros and HaMayim in the south, Yechonyah, HaKorban, HaNashim and HaShir in the north, Nikanor and its two pishpeshin in the east and two unnamed gates in the west.'),
       cite('Mishnah Shekalim', '6:3', 'Links the thirteen gates, thirteen prostrations, and thirteen Temple tables in one structural tradition.'),
       cite('Rosh on Middos', '1:4–5', 'Reconciles the seven main Azarah gates in Middos with the thirteen listed in Shekalim.'),
       cite('R’ Shemayah on Middos', '1:4–5', 'Explains the names and functions of the northern and southern gates including HaMoked and HaBekor.'),
@@ -2790,6 +2833,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('R’ Shlomo Sirilio on Shekalim', '6:3', 'Compares Yerushalmi and Bavli traditions identifying every gate among the thirteen.'),
       cite('Meleches Shlomo on Middos', '2:6', 'Details the textual variants and reconciliations between the seven-gate and thirteen-gate lists.'),
       cite('Aruch HaShulchan Ha’Asid, Hilchos Beis HaBechirah', 'Siman 10–11', 'Synthesizes the Azarah gate inventory, the thirteen prostrations, and their architectural continuity.'),
+      cite('Mishnah Middos', '2:3', 'The bows face the repaired breaches of the Soreg.'),
     ],
   },
   {
@@ -3300,8 +3344,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     title: ['Amaltra’os and Klonsa’os · lintels and cedar ties', 'אמלתראות וכלונסות של ארז'],
     dimension: ['Five lintels · 22 to 30 amos long', 'חמש אמלתראות · מ־22 עד 30 אמה'],
     summary: [
-      'Five beams lie over the doorway of the Ulam, with a course of stones between each two. Each beam passes the one below it by an amah at either end. Cedar ties joined the wall of the Heichal to the wall of the Ulam so that it would not lean.',
-      'חמש קורות מונחות על פתח האולם, ונדבך של אבנים בין כל שתיים. כל קורה עודפת על זו שתחתיה אמה מכאן ואמה מכאן. כלונסות של ארז חיברו את כותל ההיכל לכותל האולם כדי שלא יבעט.',
+      'Five milah wood beams lie over the doorway of the Ulam, with a course of stones between each two. Each beam passes the one below it by an amah at either end. Cedar ties joined the wall of the Heichal to the wall of the Ulam so that it would not lean.',
+      'חמש קורות של מילת מונחות על פתח האולם, ונדבך של אבנים בין כל שתיים. כל קורה עודפת על זו שתחתיה אמה מכאן ואמה מכאן. כלונסות של ארז חיברו את כותל ההיכל לכותל האולם כדי שלא יבעט.',
     ],
     passages: [
       mMiddos('3:7', 'Gives a doorway forty amos high and twenty wide. The lowest beam passes it by an amah on each side and the highest measures thirty amos.',
@@ -3312,8 +3356,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       sefer('Zecharyah', 'זכריה')('6:14', 'The crowns are kept as a memorial in the House.', 'העטרות נשמרות לזיכרון בהיכל.'),
     ],
     reconciliation: [
-      'The Mishnah names the wood of the lintels “milas”. The model shows cedar. The Mishnah’s beams measure 22 to 30 amos (Beis HaBechirah 4:8) and are scaled to 16 to 24 amos for Yechezkel’s 14-amah opening in Bayis Shlishi. In both Bayis Sheni and Bayis Shlishi the model draws the cedar ties between the Heichal and the Ulam, the gold chains and the crowns of Middos 3:8.',
-      'במשנה הקורות הן של מילת, ובדגם הן נראות כארז. אורך הקורות במשנה מ־22 עד 30 אמה (בית הבחירה ד, ח), ובדגם הבית השלישי הותאם אורכן ל־16 עד 24 אמה לפי הפתח של 14 אמה ביחזקאל. בדגמי הבית השני והבית השלישי מוצגים כלונסות הארז שבין ההיכל לאולם, שרשרות הזהב והעטרות שבמשנה מדות ג, ח.',
+      'The Mishnah names the wood of the lintels “milas”. The model uses a warm gall-oak finish. The Mishnah’s beams measure 22 to 30 amos (Beis HaBechirah 4:8) and are scaled to 16 to 24 amos for Yechezkel’s 14-amah opening in Bayis Shlishi. In both Bayis Sheni and Bayis Shlishi the model draws the cedar ties between the Heichal and the Ulam, the gold chains and the crowns of Middos 3:8.',
+      'במשנה הקורות הן של מילת, ובדגם ניתן להן גוון חם של אלון. אורך הקורות במשנה מ־22 עד 30 אמה (בית הבחירה ד, ח), ובדגם הבית השלישי הותאם אורכן ל־16 עד 24 אמה לפי הפתח של 14 אמה ביחזקאל. בדגמי הבית השני והבית השלישי מוצגים כלונסות הארז שבין ההיכל לאולם, שרשרות הזהב והעטרות שבמשנה מדות ג, ח.',
     ],
     certainty: ['explicit', 'The Mishnah gives the number of the beams and their overhang, and the purpose of the ties.',
       'במשנה מפורשים מניין הקורות ומידת העודף, וגם תפקיד הכלונסות.'],
@@ -3456,8 +3500,8 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
     title: ['Herod’s retaining walls and the 500 × 500 boundary', 'כתלי התמך של הורדוס וגבול חמש מאות על חמש מאות'],
     dimension: ['Retaining enclosure ~488 × 280 m · Sacred Har HaBayis 500 × 500 amos (240 × 240 m)', 'מתחם התמך כ־488 על 280 מ׳ · הר הבית המקודש 500 על 500 אמה (240 על 240 מ׳)'],
     summary: [
-      'King Herod doubled the plateau by erecting massive limestone retaining walls deep into the Kidron and Tyropoeon valleys — today’s Western Wall (Kotel), Southern Wall, Double and Triple Huldah Gates, Robinson’s Arch and Wilson’s Arch. Inside this expanded enclosure, the inlaid stone and gold boundary clearly delineates the sacred 500 × 500 amah Har HaBayis of Mishnah Middos.',
-      'הורדוס הכפיל את שטח הרחבה בבניית כתלי תמך אדירים היורדים אל הגיא המרכזי (גיא הטירופיאון) ואל נחל קדרון — הם הכותל המערבי, הכותל הדרומי, שערי חולדה הכפול והמשולש, קשת רובינסון וקשת וילסון שבימינו. בתוך המתחם המורחב מסומן בבירור גבול חמש מאות על חמש מאות אמה של הר הבית המקודש לפי משנה מידות.',
+      'King Herod doubled the plateau by erecting massive limestone retaining walls deep into the Kidron and Tyropoeon valleys — today’s Western Wall (Kotel), Southern Wall, Double and Triple Huldah Gates, Robinson’s Arch and Wilson’s Arch. The gold and blue border, corner monuments and markers are invented display aids for the sacred 500 × 500 amos of Middos 2:1. Course setbacks illustrate surviving masonry as Tier A archaeological context.',
+      'הורדוס הכפיל את שטח הרחבה בבניית כתלי תמך אדירים היורדים אל הגיא המרכזי (גיא הטירופיאון) ואל נחל קדרון — הם הכותל המערבי, הכותל הדרומי, שערי חולדה הכפול והמשולש, קשת רובינסון וקשת וילסון שבימינו. גבול הזהב והכחול, מצבות הפינות והסימונים הם אמצעי המחשה בלבד למידת חמש מאות על חמש מאות אמה שבמשנה מדות ב, א. נסיגת הנדבכים ממחישה את שרידי הכותל כרקע ארכאולוגי מדרגה א.',
     ],
     passages: [
       mMiddos('2:1', 'Har HaBayis measured five hundred amos by five hundred amos.', 'הר הבית היה חמש מאות אמה על חמש מאות אמה.'),

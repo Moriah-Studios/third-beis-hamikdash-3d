@@ -13,7 +13,7 @@
     "toNonIndexedOnSculptedAssets": 0,
     "rawSubarrayInBufferAttr": 0,
     "infiniteBoxShadowKeyframes": 0,
-    "untranslatedSourceSummaries": 309
+    "untranslatedSourceSummaries": 303
   },
   "coplanarOverlaps": {
     "description": "Coplanar faces that flicker, for each era and for all Shittah readings together. `npm run audit:coplanar` checks these ceilings and `npm run audit:coplanar -- --lower` lowers them. It builds every era, which takes minutes, so `npm run ratchet` does not run it.",

@@ -2116,6 +2116,7 @@ export function createStoryStage(): StoryStageController {
     // Crafted with a two-tier stepped base plinth, corner pilasters, framed recessed relief panels with
     // raised bosses on all four sides, molded cornice crown, and three east-facing access steps.
     const placeKingDais = (xA: number): number => {
+      replaceExhibits('Bayis Rishon', 'rishon-standing-dais');
       const floorY = 0.06;
       const w = 5 * AMAH; // 2.40 m
       const h = 3 * AMAH; // 1.44 m

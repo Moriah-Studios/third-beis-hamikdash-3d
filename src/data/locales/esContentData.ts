@@ -188,7 +188,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   sheniAzarahGates: [
     'Tres puertas al norte, tres al sur y Nikanor al este forman las siete puertas principales de la Azará.',
-    'Registra trece puertas alrededor del patio de la Azará, siguiendo la Mishná Shekalim 6:3, R’ Shemayá, Tosefot Yom Tov (Tzurat HaBayit) y R’ Shlomó Sirilio.',
+    'Abá Yosé ben Janán cuenta trece puertas, incluidas dos portezuelas a los lados de Nikanor (Middot 2:6).',
   ],
   masterLayout: [
     'Envolvente profética estándar de 500 × 500 amot, con separación de 100 amot entre puertas, casas de puerta de 25 amot y patio occidental completo.',
@@ -226,9 +226,13 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'La galería para mujeres rodea los muros norte, este y sur de Ezrat Nashim, dejando abierto el muro occidental de Nikanor sobre los quince peldaños.',
     'Alas occidentales adicionales de la galería flanquean Sháar Nikanor sobre los quince peldaños para que el balcón rodee Ezrat Nashim por sus cuatro lados.',
   ],
-  ezrasNashimChambersRoof: [
-    'Las cuatro cámaras de esquina de 40 × 40 estaban completamente abiertas al cielo (Keturot) para que el humo de la madera, el aceite y los nazireos ascendiera sin impedimentos.',
-    'Tejados cobertizos de cedro revisten los muros interiores de las cuatro cámaras de esquina para resguardar madera, vasijas de aceite y calderos, dejando el centro abierto para el humo.',
+  kolehOrev: [
+    'Rambam · hoja continua de hierro de una amá sobre el pretil.',
+    'Rashi · placas de hierro con clavos afilados.',
+  ],
+  herodianMarblePalette: [
+    'Rashi · shish verde, marmorá blanca y kajal azul.',
+    'Rabenu Guershom · shish blanco, marmorá jaspeada y kajal negro.',
   ],
   beisHaMokedRoof: [
     'Middot 1:6–8 llama a Beit HaMoked una Kipá: una monumental cúpula abovedada de piedra que se alza sobre la gran sala del hogar en el muro norte de la Azará.',
@@ -318,7 +322,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Rabí Yehudá (Mishná Middot 4:6), el parapeto solo medía cuatro amot hasta alcanzar las cien amot, quedando el Kalé Orev por encima fuera de esa medida (ciento una amot en total).',
   ],
   herodianMarbleCourses: [
-    'Según «hay quienes enseñan» (Ika d’Amrei, Bavá Batrá 4a), las hiladas de mármol de los muros del Segundo Templo alternaban tres clases de piedra: Shish, Kajal (mármol azulado) y Marmorá.',
+    'La segunda versión de Bavá Batrá 4a enumera tres piedras, shish, kajal y marmorá.',
     'Según Rabá (Bavá Batrá 4a), las hiladas alternaban únicamente dos clases de piedra: Shish y Marmorá.',
   ],
   nikanorStepsCurve: [
@@ -391,7 +395,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   ulamAmaltraos: [
     'Según Tiféret Israel sobre Mishná Middot 3:7, las cinco Amaltraot eran dinteles escalonados de roble Milá empotrados a ras de la fachada sobre el portal del Ulam.',
-    'Según Ezrat Kohanim y el Aruj HaShulján HaAtid (Middot 3:7), las cinco Amaltraot eran vigas salientes de cedro tallado proyectadas sobre la entrada del Ulam.',
+    'Ezrat Kohanim · vigas salientes de roble milá tallado.',
   ],
   rishonDevirDoorposts: [
     'Las jambas de olivo del Devir tienen cinco caras y no son cuadradas; las del Heijal tienen cuatro (Reyes I 6:31, 33).',
@@ -443,7 +447,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según R. Yehudá (Middot 1:7), la puerta sur de Beit HaMoked incluía un pequeño postigo (Pishpesh) por el cual se ingresaba al alba para inspeccionar la Azará.',
   ],
   pinchasChavitinPlacement: [
-    'Según Tosefot Yom Tov y Tiféret Israel (Middot 1:4), las cámaras de Pinjás y de los Javitín eran dos pabellones adosados al muro occidental de Ezrat Nashim.',
+    'Pabellones a los lados de Nikanor en la Azará, al nivel de Ezrat Israel.',
     'Según el Rambam y el Aruj HaShulján HaAtid (Middot 1:4), eran dos recintos empotrados dentro del grosor de la estructura del portal de Nikanor.',
   ],
   gazisPartitionSeating: [
@@ -570,7 +574,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   outerAltarFootprintStudy: [
     'Planta estándar de piedra del Altar exterior (Zevajim 61b–62a): 28 × 28 amot en el Primer Templo y 32 × 32 amot en el Segundo y el Tercer Templo.',
-    'Estudio comparativo según II Crónicas 4:1 (el altar de bronce de 20 × 20 amot del Primer Templo) y la enseñanza de Rav Yosef (Zevajim 61b) que permite ampliar el área del altar hasta 60 × 60 amot en el Tercer Templo.',
+    'Shlomó · fuego de 20×20 sobre la base de piedra de 28×28 (Middot 3:1). Rav Yosef permite hasta 60×60 (Zevajim 62a).',
   ],
   pesachDoorsClosing: [
     'Según Abayé (Pesajim 64b), la Mishná se lee «nin’alú»: al llenarse la Azará con cada grupo de Pésaj, las puertas se cerraban milagrosamente por sí solas.',
@@ -817,7 +821,7 @@ export const ES_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {
       },
       'sheni-stoa': {
         label: 'El Pórtico Real',
-        detail: 'A lo largo del muro sur se alzan 162 columnas corintias en cuatro filas. La nave central se eleva sobre las naves laterales y cuenta con ventanas por encima de sus tejados. Josefo inserta la cuarta fila en el muro; en el modelo se halla justo delante de él.',
+        detail: 'La nave central mide una vez y media el ancho de cada nave lateral y el doble de su altura. La cuarta fila de columnas se integra en el muro sur (Josefo, Antigüedades 15.11.5).',
       },
       'sheni-antonia': {
         label: 'La fortaleza Antonia',
@@ -896,7 +900,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   menorah_graffito: 'Grafito en yeso de la Menorah en la Ciudad Alta · Contexto arqueológico',
   ketef_hinnom_scrolls: 'Rollos de plata de Ketef Hinom · Contexto arqueológico',
   ophel_beis_hamikvaos: 'Complejo de purificación de peregrinos del Ófel (Beit HaMikvaot) · Contexto arqueológico',
-  royal_stoa_opus_sectile: 'Pavimentos policromos opus sectile del Pórtico Real · Contexto arqueológico',
+  royal_stoa_opus_sectile: 'Pavimento de mármol del Pórtico Real y los atrios',
   robinsons_arch_excavations: 'Arco de Robinson, gran calle herodiana y escombros de la destrucción del 70 e. c. · Contexto arqueológico',
   western_wall_mikvaos: 'Mikvaot de peregrinos del Kótel HaMa’araví y el Parque Davidson · Contexto arqueológico',
   western_wall_plaza_70ce_mikveh: 'Mikvé de la plaza del Kótel sellado por la destrucción del 70 e. c. · Contexto arqueológico',
@@ -922,6 +926,9 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   ulam_steps: 'Subida al Ulam',
   sanctuary_facade: 'Fachada del Santuario y cinco dinteles',
   yachin_boaz: 'Yajín y Boaz',
+  helene_nivreshes: 'Lámpara de oro de la reina Helena',
+  shlomo_dedication: 'Estrado de Shlomó y cubierta de Shabat',
+  shlomo_gold_work: 'Árboles de oro de Shlomó',
   golden_vine: 'Gefen Shel Zahav · vid de oro',
   roof_kalai_orev: 'Ma’aké y Koleh Orev',
   ulam: 'Ulam · vestíbulo de entrada',
@@ -1072,7 +1079,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   shitin: 'Shitín · desagües y la losa de mármol',
   ravuvah: 'Ravuvá · el nicho en el Kévesh',
   two_faced_cheruvim: 'Keruvim de dos rostros y palmeras',
-  amaltraos_klonsaos: 'Amaltraot y Klonsaot · dinteles y tirantes de cedro',
+  amaltraos_klonsaos: 'Dinteles y puntales del Ulam',
   lechem_hapanim: 'Lejem HaPanim · panes plegados, Senifim y Kanim',
   mishkan_roof_drapery: 'Las cuatro capas sobre el Mishkán',
   rishon_yachin_boaz: 'Yajín y Boaz ante la Casa de Shlomó',

@@ -101,6 +101,9 @@ const onWestLowerOffset = (v: number): Point2 =>
 const doubleGateOff = onSouthOffset(12);
 const tripleGateOff = onSouthOffset(86);
 const wilsonOff = onWestLowerOffset(1428);
+// Survey distances used by both the archaeological reconstruction and today’s Mount.
+const barclayOff = lerpPoint(swOff, bendOff, 82 / pointDist(swOff, bendOff));
+const warrenOff = lerpPoint(bendOff, nwOff, (pointDist(bendOff, wilsonOff) + 46) / pointDist(bendOff, nwOff));
 const robinsonOff = onWestLowerOffset(1885);
 
 // Axial gates on the Herodian Eastern (z = 0) and Northern (x = 0) walls
@@ -137,6 +140,8 @@ export const HERODIAN_AMOS = {
   doubleGate: offsetToAmos(doubleGateOff),
   tripleGate: offsetToAmos(tripleGateOff),
   wilson: offsetToAmos(wilsonOff),
+  barclay: offsetToAmos(barclayOff),
+  warren: offsetToAmos(warrenOff),
   robinson: offsetToAmos(robinsonOff),
   goldenGate: offsetToAmos(goldenOff),
   shushan: offsetToAmos(shushanOff),
@@ -154,6 +159,8 @@ export const HERODIAN_WORLD_METERS = {
   doubleGate: offsetToWorldMeters(doubleGateOff),
   tripleGate: offsetToWorldMeters(tripleGateOff),
   wilson: offsetToWorldMeters(wilsonOff),
+  barclay: offsetToWorldMeters(barclayOff),
+  warren: offsetToWorldMeters(warrenOff),
   robinson: offsetToWorldMeters(robinsonOff),
   shushan: offsetToWorldMeters(shushanOff),
   tadi: offsetToWorldMeters(tadiOff),

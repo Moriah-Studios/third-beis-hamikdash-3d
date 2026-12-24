@@ -12,6 +12,7 @@
  *
  * Dimensions are in amos: +X east, -Z north, +Y up.
  */
+import { ironPlates } from './kolehOrev';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, CHEL, EVEN_HASHTIYAH_WEST_DX, GIZRAH, HAR_HABAYIS, HEICHAL, KEVESH, KODESH_HAKODASHIM, LEVELS, LISHKOS_HAKODESH, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, OUTER_GATES, PARTITION, RITZPAH, ROOF, SHULCHAN, SOREG_LINE, TEFACH, ULAM, WATER_PATH, amah, chelStrips, meters, rampY, soregRuns } from '../data/dimensions';
@@ -1489,7 +1490,7 @@ function roofMaakehFour(kit: Kit): void {
     // 1-amah raised shish parapet enclosing the default 1-amah blade cleanly, topped by lifted gold coping & Kaleh Orev.
     kit.ring('shish', rect, yBase, [[0.62, 0], [0.62, 0.80], [-0.52, 0.80], [-0.52, 0]]);
     kit.ring('gold', rect, yBase + 0.80, [[0.77, 0], [0.77, 0.20], [-0.67, 0.20], [-0.67, 0]]);
-    kit.ring('iron', rect, yBase + 1.0, [[middle + half, -0.02], [middle + half, 0.06], [middle, edge], [middle - half, 0.06], [middle - half, -0.02]]);
+    kit.variant('koleh_orev_blade', () => kit.ring('iron', rect, yBase + 1.0, [[middle + half, -0.02], [middle + half, 0.06], [middle, edge], [middle - half, 0.06], [middle - half, -0.02]]));
   }
 }
 
@@ -2084,6 +2085,7 @@ export function buildShittahVisuals(
     return wideStreamMat;
   };
   const showEzekielStreamWide = lazyArea('ezekiel_stream_wide', 'prophetic_spring', (kit) => buildEzekielStreamWide(kit, getWideStreamMat()));
+  let roofPlates: THREE.Group | undefined;
   const showRoofMaakehFour = lazyArea('roof_maakeh_four', 'roof_kalai_orev', roofMaakehFour, true);
   const showStepEilim = lazyArea('malbim_step_eilim', 'ulam_steps', (kit) => stepEilim(kit, STEP_EILIM.always,
     ({ x, z }) => (Math.max(...x.map(Math.abs), ...z.map(Math.abs)) > 200 ? 'outer_gates' : x[0] < -20 ? 'ulam_steps' : 'inner_gates')), true);
@@ -2476,25 +2478,6 @@ export function buildShittahVisuals(
       }
     }
   });
-  const showNashimChambersRoof = lazyArea('nashim_chambers_roof', 'sheni_ezras_nashim', (kit) => {
-    // Seat perimeter cedar shed roofs flush atop the actual 22 × 22 corner Lishkos ([102.5, 124.5] & [161.5, 183.5], |z| ∈ [43, 65], wall h = 10.0)
-    // leaving a 12 × 12 central open skywell with zero overhang into the balconies or outer walls.
-    const ry = 10.0;
-    const roofH = 0.45;
-    const roofD = 5.0;
-    const boxes: readonly (readonly [number, number, number, number])[] = [
-      [102.5, 124.5, -65, -43],
-      [102.5, 124.5, 43, 65],
-      [161.5, 183.5, -65, -43],
-      [161.5, 183.5, 43, 65],
-    ];
-    for (const [cx0, cx1, cz0, cz1] of boxes) {
-      kit.box('cedar', cx0, cx1, ry, ry + roofH, cz0, cz0 + roofD);
-      kit.box('cedar', cx0, cx1, ry, ry + roofH, cz1 - roofD, cz1);
-      kit.box('cedar', cx0, cx0 + roofD, ry, ry + roofH, cz0 + roofD, cz1 - roofD);
-      kit.box('cedar', cx1 - roofD, cx1, ry, ry + roofH, cz0 + roofD, cz1 - roofD);
-    }
-  });
   // Wave 6 — Bayis Shlishi Ezras Nashim dual-bay interior carved stone partitions (Ezras Kohanim on Middos 2:5).
   const showNashimDualBaysThird = lazyArea('nashim_dual_bays_third', 'sheni_ezras_nashim', (kit) => {
     const floor = EZRAS_NASHIM_THIRD.floor;
@@ -2655,7 +2638,7 @@ export function buildShittahVisuals(
     if (shlishiKedushah11Group) shlishiKedushah11Group.visible = visible;
   };
 
-  // Wave 7 — Bayis Shlishi Zevachim 61b (Rav Yosef): crisp brass-inlaid 60×60-amah theoretical perimeter outline around the Outer Altar.
+  // Wave 7 — Bayis Shlishi Zevachim 62a (Rav Yosef): crisp brass-inlaid 60×60-amah theoretical perimeter outline around the Outer Altar.
   let shlishiAltar60Group: THREE.Group | undefined;
   const showShlishiAltar60 = (visible: boolean): void => {
     if (!shlishiAltar60Group && visible) {
@@ -2841,7 +2824,6 @@ export function buildShittahVisuals(
     kiyorSpigots: (v) => setKiyorSpigots(refs.vessels, v),
     menorahHeight: (v) => { setMenorahHeight(refs.vessels, v); setMenorahHeight(group, v); },
     ezrasNashimGallery: () => {},
-    ezrasNashimChambersRoof: () => {},
     beisHaMokedRoof: () => {},
     shulchanTubes: (v) => setShulchanTubes(refs.vessels, v),
     // Wave 1 Shittos Expansion:
@@ -2864,8 +2846,10 @@ export function buildShittahVisuals(
     shulchanDimensions: (v) => setShulchanDimensions(refs.vessels, v),
     beisHaChalifosMode: (v) => setChalifosMode(refs.architecture, v),
     beisHaMitbachayimGrid: (v) => setBeisHaMitbachayimGrid(refs.vessels, v),
-    roofMaakehHeight: (v) => showRoofMaakehFour(v === 'four_excluded'),
+    roofMaakehHeight: () => {},
     herodianMarbleCourses: () => {},
+    herodianMarblePalette: () => {},
+    kolehOrev: () => {},
     nikanorStepsCurve: () => {},
     tzitzCords: () => {},
     nisuchSefalimMaterial: (v) => setNisuchSefalimMaterial(refs.vessels, v),
@@ -3065,6 +3049,26 @@ export function buildShittahVisuals(
     showChelRampart(chelRampartOn && options.ezrasNashim === 'omitted');
     showChelRampartNashim(chelRampartOn && options.ezrasNashim === 'included');
     showChelRampartRear(chelRampartOn && options.westernBuilding === 'open_yard');
+    const plates = options.kolehOrev === 'rashi_plates';
+    const raisedRoof = options.roofMaakehHeight === 'four_excluded';
+    const extra = showRoofMaakehFour(raisedRoof);
+    if (extra) extra.userData.sanctuaryRoof = true;
+    show(defaults, 'koleh_orev_blade', !plates && !raisedRoof);
+    if (extra) show([extra], 'koleh_orev_blade', !plates);
+    if (plates && !roofPlates) {
+      const iron = new THREE.MeshStandardMaterial({ name: 'roof plate iron', color: '#68676b', roughness: 0.54, metalness: 0.55 });
+      iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
+      extraMaterials.push(iron);
+      roofPlates = new THREE.Group();
+      roofPlates.userData.sanctuaryRoof = true;
+      roofPlates.scale.setScalar(AMAH);
+      roofPlates.add(
+        ironPlates(iron, LEVELS.sanctuary + 100 - ROOF.parapet - ROOF.spikes, -66, -50, () => ULAM.facade.z[1]),
+        ironPlates(iron, LEVELS.sanctuary + 91.7, -147, -66, () => 20),
+      );
+      group.add(roofPlates);
+    }
+    if (roofPlates) roofPlates.visible = plates;
     // One doorway of the Ulam stands at a time, with the cornice that fits it.
     const wideDoor = options.shlishiUlamPortalWidth === 'rambam_20_amos';
     show(defaults, 'ulam_portal_14', !wideDoor);
@@ -3085,7 +3089,6 @@ export function buildShittahVisuals(
       setGoldenAltarSprinkling(group, options.yomKippurGoldenAltarSprinkling);
       setYomKippurMatzlifArc(group, options.yomKippurMatzlifArc);
     }
-    showNashimChambersRoof(options.ezrasNashim === 'included' && options.ezrasNashimChambersRoof === 'roofed_perimeter');
     const nashimOn = options.ezrasNashim === 'included';
     showNashimDualBaysThird(nashimOn && options.ezrasNashimInterior === 'ezras_kohanim_dual_bays');
     showNashimStepsConvex(nashimOn);
@@ -3241,7 +3244,6 @@ export function buildShittahVisuals(
       for (const o of all('duchan-r-eliezer')) o.visible = !tk;
       for (const o of all('duchan-tanna-kamma')) o.visible = tk;
       for (const o of all('sheni-nashim-west-gallery')) o.visible = options.ezrasNashimGallery === 'four_sides';
-      for (const o of all('sheni-nashim-chambers-roof')) o.visible = options.ezrasNashimChambersRoof === 'roofed_perimeter';
       const flatMoked = options.beisHaMokedRoof === 'flat_terrace';
       for (const o of all('moked-dome')) o.visible = !flatMoked;
       for (const o of all('moked-flat')) o.visible = flatMoked;

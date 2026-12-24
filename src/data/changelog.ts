@@ -21,6 +21,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.39.0',
+    released: '2026-12-24',
+    date: { en: 'December 24, 2026', he: '24 בדצמבר 2026' },
+    title: { en: 'The roof, the marble and the courts', he: 'הגג, אבני השיש והחצרות' },
+    en: [
+      'Compare two readings of the ironwork on the roof and the colours of Herod’s marble.',
+      'Find the two measuring rods at Shushan, the reflection above the Heichal and the small doors beside Nikanor.',
+      'Visit Shlomo’s bronze platform and golden fruit trees. Explore the Herodian paving and Royal Stoa with their archaeological notes.',
+    ],
+    he: [
+      'השוו שתי שיטות בצורת קולה עורב ובצבעי אבני השיש של הורדוס.',
+      'מצאו את שתי אמות המידה בשושן הבירה, את הנברשת מעל פתח ההיכל ואת הפשפשין לצדי שער ניקנור.',
+      'בקרו בכיור הנחושת ובאילנות הזהב של שלמה ועיינו ברקע הארכאולוגי של הריצוף והסטיו המלכותי בימי הורדוס.',
+    ],
+  },
+  {
     version: '1.38.0',
     released: '2026-12-24',
     date: { en: 'December 24, 2026', he: '24 בדצמבר 2026' },

@@ -27,6 +27,9 @@ const started = performance.now();
 try {
   const { runFormalVerification } = await vite.ssrLoadModule('/src/specs/formalVerifier.ts');
   report = runFormalVerification();
+  if (report.theoremCount !== 15 || ![14, 15].every((id) => report.theorems.some((t) => t.id === id && t.checks > 0))) {
+    throw new Error('The proof suite must include the preset and pairwise architecture checks (T14, T15).');
+  }
 } catch (error) {
   console.error('verify-formal: the verifier could not run:', error);
   await vite.close();

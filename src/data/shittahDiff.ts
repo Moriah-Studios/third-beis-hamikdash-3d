@@ -62,7 +62,7 @@ export const SHITTAH_GHOST_ERAS = {
   mishkanAltarHeight: ['mishkan', 'shiloh'],
   duchanSteps: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   ezrasNashimGallery: ['bayis_sheni'],
-  ezrasNashimChambersRoof: ['bayis_sheni', 'bayis_shlishi'],
+  kolehOrev: ['bayis_sheni', 'bayis_shlishi'],
   beisHaMokedRoof: ['bayis_sheni'],
   amahStandard: EVERY_ERA,
   masterLayout: THIRD_ONLY,
@@ -341,9 +341,13 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     three_sides: { en: 'G’zuztra balcony on 3 walls (N, E, S — Tosefta Sukkah 4:1)', he: 'גזוזטרה בשלוש רוחות (צפון, מזרח ודרום — תוספתא סוכה ד, א)' },
     four_sides: { en: 'G’zuztra balcony enclosing all 4 walls', he: 'גזוזטרה מקיפה את ארבע רוחות עזרת הנשים' },
   },
-  ezrasNashimChambersRoof: {
-    unroofed: { en: '4 corner chambers completely open to the sky (Keturos)', he: 'ארבע הלשכות פתוחות לגמרי לשמים (קטורות)' },
-    roofed_perimeter: { en: 'Perimeter cedar cloister roofs with central skywell', he: 'גגוני ארז היקפיים ופתח מרכזי לשמים' },
+  kolehOrev: {
+    rambam_blade: { en: 'Rambam · Continuous iron blade', he: 'רמב״ם · טס ברזל חד ורצוף' },
+    rashi_plates: { en: 'Rashi · Iron plates with sharp nails', he: 'רש״י · טסי ברזל ובהם מסמרים חדים' },
+  },
+  herodianMarblePalette: {
+    rashi: { en: 'Rashi · Green, white and blue', he: 'רש״י · ירוק, לבן וכחול' },
+    rabbeinu_gershom: { en: 'Rabbeinu Gershom · White, mottled and black', he: 'רבנו גרשום · לבן, מנומר ושחור' },
   },
   beisHaMokedRoof: {
     kipah_dome: { en: 'Monumental vaulted stone Kipah dome (Middos 1:8)', he: 'כיפת אבן גדולה ומקומרת (מדות א, ח)' },
@@ -433,7 +437,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     four_excluded: { en: '4-amah parapet + Kaleh Orev excluded above = 101 amos total (R’ Yehudah)', he: 'מעקה 4 אמות + כלה עורב מעליו שלא מן המידה = 101 אמות (רבי יהודה)', to: { en: '+1 amah total', he: 'אמה אחת יותר בגובה הכולל' } },
   },
   herodianMarbleCourses: {
-    three_stones: { en: 'Three alternating stone courses: Shish, blue-gray Kachal & Marmora (Ika d’amri)', he: 'שלושה סוגי אבנים לסירוגין: שיש, כוחל ומרמרא (איכא דאמרי)' },
+    three_stones: { en: 'Three alternating stone courses: Shish, Kachal & Marmora (Ika d’amri)', he: 'שלושה סוגי אבנים לסירוגין: שיש, כוחל ומרמרא (איכא דאמרי)' },
     two_stones: { en: 'Two stone courses only: Shish & Marmora, omitting Kachal (Rabbah)', he: 'שני סוגי אבנים בלבד: שיש ומרמרא ללא כוחל (רבה)' },
   },
   nikanorStepsCurve: {
@@ -512,7 +516,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   ulamAmaltraos: {
     flush_milas_oak: { en: '5 stepped flush milas oak lintel beams recessed in Ulam masonry (Tiferes Yisrael)', he: '5 קורות אלון מילא מדורגות ומשוקעות בקו כותל האולם (תפארת ישראל)' },
-    projecting_cedar: { en: '5 projecting carved Lebanon cedar lintel beams stepping outward (Ezras Kohanim & Aruch HaShulchan HaAsid)', he: '5 קורות ארז לבנון מגולפות ובולטות קדימה מחזית האולם (עזרת כהנים וערוך השולחן העתיד)' },
+    projecting_cedar: { en: '5 projecting carved milah lintel beams stepping outward (Ezras Kohanim & Aruch HaShulchan HaAsid)', he: '5 קורות מילת מגולפות ובולטות קדימה מחזית האולם (עזרת כהנים וערוך השולחן העתיד)' },
   },
   rishonDevirDoorposts: {
     rashi_chamfered_five: { en: 'Five-sided doorposts at the Devir, four-sided at the Heichal (Rashi & Metzudas David)', he: 'מזוזות בנות חמש צלעות בדביר וארבע בהיכל (רש״י ומצודת דוד)' },
@@ -564,7 +568,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     dawn_wicket_pishpesh: { en: 'South gate fitted with inset bronze dawn-inspection wicket — pishpesh (R’ Yehudah)', he: 'שער דרומי עם פשפש נחושת קטן לביקורת הבוקר בעזרה (רבי יהודה)' },
   },
   pinchasChavitinPlacement: {
-    nashim_west_pavilions: { en: 'Projecting pavilions flanking Nikanor on the west wall of Ezras Nashim (Tosefos Yom Tov & Tiferes Yisrael)', he: 'לשכות בולטות משני צדי ניקנור בכותל מערב עזרת הנשים (תוספות יום טוב ותפארת ישראל)' },
+    nashim_west_pavilions: { en: 'Projecting pavilions flanking Nikanor on the Azarah side at Ezras Yisrael level', he: 'לשכות בולטות משני צדי ניקנור בצד העזרה במפלס עזרת ישראל' },
     nikanor_gatehouse_bays: { en: 'Twin recessed vaulted bays hollowed within the Nikanor gatehouse walls (Aruch HaShulchan HaAsid / Rambam)', he: 'שני תאים מקומרים השקועים בתוך עובי בית שער ניקנור (ערוך השולחן העתיד ורמב״ם)' },
   },
   gazisPartitionSeating: {
@@ -691,7 +695,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   outerAltarFootprintStudy: {
     standard_footprint: { en: 'Standard stone altar footprints: 28 × 28 (Bayis Rishon) and 32 × 32 amos (Bayis Shlishi)', he: `מתאר בסיס מזבח מקובל: ${ltr('28 × 28')} (בית ראשון) ו־${ltr('32 × 32')} אמות (בית שלישי)` },
-    rav_yosef_alt_footprint: { en: '20 × 20 bronze footprint overlay in Bayis Rishon (II Divrei HaYamim 4:1) & Rav Yosef’s up-to-60 × 60 allowance outline in Bayis Shlishi', he: `מתאר עיוני של ${ltr('20 × 20')} בבית ראשון (דברי הימים ב ד, א) וגבול הרחבה עד ${ltr('60 × 60')} לרב יוסף בבית שלישי` },
+    rav_yosef_alt_footprint: { en: '20 × 20 wood-pile on a 28 × 28 stone base in Bayis Rishon (II Divrei HaYamim 4:1) & Rav Yosef’s up-to-60 × 60 allowance outline in Bayis Shlishi', he: `מקום המערכה בגודל ${ltr('20 × 20')} בבית ראשון (דברי הימים ב ד, א) וגבול הרחבה עד ${ltr('60 × 60')} לרב יוסף בבית שלישי` },
   },
   pesachDoorsClosing: {
     abaye_miraculous_ninalu: { en: 'Azarah gates miraculously swung shut on their own once each Pesach group filled the court — nin’alu (Abaye)', he: 'דלתות העזרה ננעלו מאליהן בנס משנתמלאה העזרה בכל כת — ״ננעלו״ (אביי)' },
@@ -736,7 +740,7 @@ const ELSEWHERE: { readonly [K in keyof ShittahOptions]?: ShittahFocusCamera & {
   taimPlan: 'bayis_sheni',
   sheniAzarahGates: 'bayis_sheni',
   ezrasNashimGallery: 'bayis_sheni',
-  ezrasNashimChambersRoof: 'bayis_sheni',
+  herodianMarblePalette: 'bayis_sheni',
   beisHaMokedRoof: 'bayis_sheni',
   herodianMarbleCourses: 'bayis_sheni',
   nikanorDoorsAlloy: 'bayis_sheni',

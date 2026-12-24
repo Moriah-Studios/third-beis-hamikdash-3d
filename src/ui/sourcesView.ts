@@ -192,7 +192,6 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   kiyorSpigots: ['bayis_sheni', 'bayis_shlishi'],
   menorahHeight: EVERY_ERA,
   ezrasNashimGallery: ['bayis_sheni'],
-  ezrasNashimChambersRoof: ['bayis_sheni', 'bayis_shlishi'],
   beisHaMokedRoof: ['bayis_sheni'],
   shulchanTubes: EVERY_ERA,
   // Wave 1 Top-12 Cross-Stage Shittos.
@@ -215,7 +214,9 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   shulchanDimensions: EVERY_ERA,
   beisHaChalifosMode: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   beisHaMitbachayimGrid: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  kolehOrev: ['bayis_sheni', 'bayis_shlishi'],
   roofMaakehHeight: ['bayis_sheni', 'bayis_shlishi'],
+  herodianMarblePalette: HEROD_ONLY,
   herodianMarbleCourses: HEROD_ONLY,
   nikanorStepsCurve: SECOND_HOUSE,
   tzitzCords: EVERY_ERA,
@@ -350,7 +351,6 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   kiyorSpigots: ['kiyor'],
   menorahHeight: ['menorah', 'avodah_menorah'],
   ezrasNashimGallery: ['sheni_ezras_nashim', 'sheni_nikanor_fifteen_steps'],
-  ezrasNashimChambersRoof: ['sheni_ezras_nashim'],
   beisHaMokedRoof: ['sheni_beis_hamoked'],
   shulchanTubes: ['shulchan', 'lechem_hapanim'],
   harHaBayisAlignment: ['har_habayis', 'even_hashtiyah', 'kaftor_vaferach_har_habayis', 'herodian_retaining_enclosure'],
@@ -371,7 +371,9 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   shulchanDimensions: ['shulchan', 'lechem_hapanim'],
   beisHaChalifosMode: ['ulam', 'sheni_lion_sanctuary'],
   beisHaMitbachayimGrid: ['beis_hamitbachayim'],
+  kolehOrev: ['roof_kalai_orev'],
   roofMaakehHeight: ['roof_kalai_orev'],
+  herodianMarblePalette: ['marble_wave_wall', 'herod_vs_ezra_renovation'],
   herodianMarbleCourses: ['marble_wave_wall', 'herod_vs_ezra_renovation'],
   nikanorStepsCurve: ['sheni_nikanor_fifteen_steps'],
   tzitzCords: ['tzitz'],
@@ -542,7 +544,9 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
       return { pos: [-61.5, 24.65, z - 4.5], target: [-61.5, 23.95, z], fov: 54 };
     }
     case 'beisHaMitbachayimGrid': return { pos: [8, 31, -20], target: [-13, 18, -38], fov: 56 };
+    case 'kolehOrev':
     case 'roofMaakehHeight': return { pos: [-37, 129, 32], target: [-51, 120, 27], fov: 38 };
+    case 'herodianMarblePalette':
     case 'herodianMarbleCourses': return { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 };
     case 'nikanorStepsCurve': return { pos: [60, 17, 9], target: [29, 15, 0], fov: 55 };
     case 'tzitzCords': return kohenGadolView(era);

@@ -168,13 +168,13 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Porte de Barclay · Contexte archéologique',
     dimension: 'Ouverture de 5,06 × 8,80 m · linteau hérodien de 7,2 × 2,1 m',
     summary:
-      'Située à environ 82 m au nord de l’angle sud-ouest de l’esplanade hérodienne, la porte de Barclay subsiste sous la forme d’une monumentale entrée occidentale murée (ouverture de 5,06 × 8,80 m) surmontée d’un linteau monolithe à feuillure de 7,2 × 2,1 m. Des chercheurs ont prudemment proposé de l’identifier à la porte de Kiponos mentionnée dans Michna Midoth 1:3 ; cela demeure une hypothèse académique plutôt qu’un fait halakhique établi.',
+      'Contexte archéologique de niveau A. Située à environ 82 m au nord de l’angle sud-ouest de l’esplanade hérodienne, la porte de Barclay subsiste sous la forme d’une monumentale entrée occidentale murée (ouverture de 5,06 × 8,80 m) surmontée d’un linteau monolithe à feuillure de 7,2 × 2,1 m. Des chercheurs ont prudemment proposé de l’identifier à la porte de Kiponos mentionnée dans Michna Midoth 1:3 ; cela demeure une hypothèse académique plutôt qu’un fait halakhique établi.',
   },
   warrens_gate: {
     title: 'Porte de Warren · Contexte archéologique',
     dimension: '46 m au nord de l’arche de Wilson · Tunnels du Kotel',
     summary:
-      'Située dans les tunnels du Kotel à environ 46 m au nord de l’arche de Wilson, la porte de Warren est un portail occidental hérodien muré se trouvant presque dans l’axe du Kodesh HaKodachim.',
+      'Contexte archéologique de niveau A. Située dans les tunnels du Kotel à environ 46 m au nord de l’arche de Wilson, la porte de Warren est un portail occidental hérodien muré se trouvant presque dans l’axe du Kodesh HaKodachim.',
   },
   struthion_pool: {
     title: 'Piscine à ciel ouvert du Struthion · Contexte archéologique',
@@ -206,9 +206,8 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       'Les fouilles dirigées par Ouzi Leibner et Orit Peleg-Barkat ont révélé un complexe public de bains rituels comprenant un grand bassin à degrés et un bain voûté. Le plan présenté ici constitue une interprétation.',
   },
   royal_stoa_opus_sectile: {
-    title: 'Dallages polychromes en opus sectile du Portique royal · Contexte archéologique',
-    summary:
-      'Le Projet de tamisage du Mont du Temple a reconstitué des motifs de dallage géométriques à partir de fragments de pierre colorée fondés sur un module carré de 29,6 cm. Leur agencement dans le Portique royal demeure conjectural.',
+    title: 'Dallages du Portique royal et des cours',
+    summary: 'Contexte archéologique de niveau A. Les fragments du projet de tamisage du mont du Temple inspirent les marqueteries du Portique royal et des cours extérieures ouvertes. Leur emplacement est conjectural. Les colonnes périphériques mesurent 18 coudées, 12 à l’est, contre 25 chez Josèphe (Guerre 5.5.2).',
   },
   robinsons_arch_excavations: {
     title: 'Arche de Robinson, grande voie hérodienne et amas de destruction de l’an 70 · Contexte archéologique',
@@ -434,10 +433,8 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   roof_kalai_orev: {
     title: 'Ma’aké et Kolé Orev',
     dimension: 'Parapet 3 coudées · 1,44 m. Lame de fer 1 coudée · 0,48 m',
-    summary:
-      'Une bande continue de fer forgé, haute d’une coudée et tranchante comme une épée, court au sommet du parapet sur les quatre côtés. Le parapet lui-même s’élève de trois coudées.',
-    reconciliation:
-      'Le modèle suit le premier avis rapporté dans Midoth, comptant trois coudées pour le parapet et une coudée pour le Kolé Orev.',
+    summary: 'Rambam · lame continue de fer d’une coudée sur le parapet. Rachi · plaques de fer garnies de clous pointus.',
+    reconciliation: 'Rambam, Beit HaBe’hira 4:3. Rachi sur Chabbat 90a et Arakhin 6a. L’espacement des clous est indicatif.',
   },
   ulam: {
     title: 'Oulam · vestibule d’entrée',
@@ -540,8 +537,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Voûtes décalées à double niveau · pilier sur clef de voûte',
     summary:
       'Sous-sol creux bâti d’arches décalées superposées sous le sol de l’Azara. Chaque pilier supérieur prend naissance directement au-dessus de la clef d’une voûte inférieure, interrompant toute trajectoire verticale continue afin qu’une tombe dissimulée en profondeur (kéver ha-téhom) ne puisse jamais transmettre de touma vers le haut.',
-    reconciliation:
-      '‘Hazal exposent le principe d’ingénierie d’arches superposées en quinconce sans fournir la largeur des travées ni la hauteur des voûtes. L’espacement des travées en coupe et la profondeur sous le sol de l’Azara sont des reconstitutions maintenues strictement sous la dalle de pavage.',
+    reconciliation: 'Para 3:3 et 3:6 et le Rambam (Beit HaBe’hira 5:1) décrivent les voûtes. L’autel repose sur la terre ferme, sans arche ni tunnel dessous (Zeva’him 61b–62a).',
   },
   bor_hagolah_cisterns: {
     title: 'Bor HaGola et Bor HaGadol · citernes d’eau',
@@ -614,10 +610,8 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   marble_wave_wall: {
     title: 'Assises de marbre en vagues',
     dimension: 'Relief nominal de 0,08 coudée · 0,0384 m',
-    summary:
-      'Des assises alternées accrochent la lumière telles des vagues. La palette associe le Chich gris-vert, le Ka’hal gris-bleu et le Marmora pâle.',
-    reconciliation:
-      'La façade accuse un retrait de 0,16 coudée entre assises alternées. La lecture des trois pierres inspire les teintes #A9BFB6, #587D98 et #FAF5E9. Les identifications minéralogiques et les valeurs chromatiques demeurent incertaines.',
+    summary: 'Rachi · chich vert, marmora blanc et ka’hal bleu. Rabbénou Guerchom · chich blanc, marmora veiné et ka’hal noir.',
+    reconciliation: 'Les assises ondulantes alternent deux ou trois pierres (Soucca 51b, Baba Batra 4a). Les teintes sont indicatives.',
   },
   jerusalem_limestone: {
     title: 'Maçonnerie en pierre calcaire taillée',
@@ -909,8 +903,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   beis_hamitbachayim: {
     title: 'Beith HaMitba’haïm · aire de service nord',
-    summary:
-      'Au nord de l’autel, 24 anneaux au sol (Tabaoth), un par garde sacerdotale, côtoient huit poteaux bas coiffés de cèdre et huit tables de marbre disposées entre les poteaux (Midoth 3:5). Dans les modèles du Second Temple à l’époque d’Ezra et du Troisième Temple, les 24 anneaux forment des arcs de cercle verticaux. Chaque demi-anneau pivote à une extrémité et s’ouvre à l’autre pour laisser passer le cou de l’animal avant la che’hita (Rachi sur Soucca 56a, Bartenoura sur Soucca 5:8 et Tiféreth Israël sur Tamid 4:1).',
+    summary: 'Au nord de l’autel, 24 anneaux au sol (Tabaoth), un par garde sacerdotale, côtoient huit poteaux bas coiffés de cèdre et huit tables de marbre disposées entre les poteaux (Midoth 3:5). Dans les modèles du Second Temple à l’époque d’Ezra et du Troisième Temple, les 24 anneaux forment des arcs de cercle verticaux. Chaque demi-anneau pivote à une extrémité et s’ouvre à l’autre pour laisser passer le cou de l’animal avant la che’hita (Rachi sur Soucca 56a, Bartenoura sur Soucca 5:8 et Tiféreth Israël sur Tamid 4:1). Yo’hanan Cohen Gadol installa les anneaux (Sota 48a).',
     subDetails: [
       {
         label: '24 Tabaoth · demi-anneaux semi-circulaires de sol',

@@ -168,13 +168,13 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Puerta de Barclay · Contexto arqueológico',
     dimension: 'Abertura de 5.06 × 8.80 m · dintel herodiano de 7.2 × 2.1 m',
     summary:
-      'Situada unos 82 m al norte de la esquina suroeste de la plataforma herodiana, la Puerta de Barclay se conserva como una monumental entrada occidental tapiada (abertura de 5.06 × 8.80 m) bajo un único dintel labrado de 7.2 × 2.1 m. Los investigadores han propuesto con cautela identificarla con la puerta de Kiponus nombrada en la Mishná Middot 1:3; esto sigue siendo una propuesta académica y no un hecho halájico establecido.',
+      'Contexto arqueológico de nivel A. Situada unos 82 m al norte de la esquina suroeste de la plataforma herodiana, la Puerta de Barclay se conserva como una monumental entrada occidental tapiada (abertura de 5.06 × 8.80 m) bajo un único dintel labrado de 7.2 × 2.1 m. Los investigadores han propuesto con cautela identificarla con la puerta de Kiponus nombrada en la Mishná Middot 1:3; esto sigue siendo una propuesta académica y no un hecho halájico establecido.',
   },
   warrens_gate: {
     title: 'Puerta de Warren · Contexto arqueológico',
     dimension: '46 m al norte del Arco de Wilson · túneles del Kótel HaMa’araví',
     summary:
-      'Situada en los túneles del Kótel HaMa’araví aproximadamente 46 m al norte del Arco de Wilson, la Puerta de Warren es un portal occidental herodiano sellado que se halla casi frente al eje del Kodesh HaKodashim.',
+      'Contexto arqueológico de nivel A. Situada en los túneles del Kótel HaMa’araví aproximadamente 46 m al norte del Arco de Wilson, la Puerta de Warren es un portal occidental herodiano sellado que se halla casi frente al eje del Kodesh HaKodashim.',
   },
   struthion_pool: {
     title: 'Piscina Struthion a cielo abierto · Contexto arqueológico',
@@ -206,9 +206,8 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       'Las excavaciones dirigidas por Uzi Leibner y Orit Peleg-Barkat sacaron a la luz un complejo público de baños rituales que incluye una gran piscina escalonada y un baño abovedado. La distribución mostrada es una interpretación.',
   },
   royal_stoa_opus_sectile: {
-    title: 'Pavimentos policromos opus sectile del Pórtico Real · Contexto arqueológico',
-    summary:
-      'El Proyecto de Cribado del Monte del Templo reconstruyó patrones geométricos de pavimentación a partir de fragmentos de piedra de colores empleando un módulo cuadrado de 29.6 cm. Su disposición en el Pórtico Real es conjetural.',
+    title: 'Pavimento de mármol del Pórtico Real y los atrios',
+    summary: 'Contexto arqueológico de nivel A. Los fragmentos del Proyecto de Cribado del Monte del Templo inspiran las incrustaciones de colores del Pórtico Real y los atrios exteriores abiertos. Su disposición es conjetural. Las columnas perimetrales miden 18 amot, 12 en el este, frente a los 25 codos de Josefo (Guerra 5.5.2).',
   },
   robinsons_arch_excavations: {
     title: 'Arco de Robinson, gran calle herodiana y escombros de la destrucción del 70 e. c. · Contexto arqueológico',
@@ -434,10 +433,8 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   roof_kalai_orev: {
     title: 'Ma’aké y Koleh Orev',
     dimension: 'Parapeto 3 amot · 1.44 m. Franja de hierro 1 amá · 0.48 m',
-    summary:
-      'Una franja continua de hierro forjado, de una amá de altura y afilada como una espada, recorre la parte superior del parapeto por sus cuatro lados. El parapeto en sí se eleva tres amot.',
-    reconciliation:
-      'El modelo sigue la primera opinión en Middot, contando tres amot para el parapeto y una para el Koleh Orev.',
+    summary: 'Rambam · hoja continua de hierro de una amá sobre el pretil. Rashi · placas de hierro con clavos afilados.',
+    reconciliation: 'Rambam, Beit HaBejirá 4:3. Rashi sobre Shabat 90a y Arajín 6a. La distribución de clavos es ilustrativa.',
   },
   ulam: {
     title: 'Ulam · vestíbulo de entrada',
@@ -540,8 +537,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Bóvedas escalonadas de doble nivel · pilar sobre clave',
     summary:
       'Una subestructura subterránea hueca construida con arcos escalonados sobre arcos bajo el suelo de la Azará. Cada pilar superior arranca directamente sobre la clave de un vano de arco inferior, interrumpiendo cualquier trayectoria vertical continua de modo que una tumba oculta debajo (kéver ha’tehom) jamás pueda transmitir tumá hacia arriba.',
-    reconciliation:
-      'Jazal establecen el principio constructivo de arcos escalonados sobre arcos sin proporcionar luces de vano ni alturas de bóveda. El espaciado de los tramos del corte y la profundidad bajo el suelo mostrados bajo la Azará son reconstrucciones mantenidas estrictamente bajo la losa del pavimento.',
+    reconciliation: 'Pará 3:3 y 3:6 y el Rambam (Beit HaBejirá 5:1) describen las bóvedas. El altar debe asentarse sobre tierra firme, sin arcos ni túneles debajo (Zevajim 61b–62a).',
   },
   bor_hagolah_cisterns: {
     title: 'Bor HaGolá y Bor HaGadol · cisternas de agua',
@@ -614,10 +610,8 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   marble_wave_wall: {
     title: 'Hileras de mármol ondulante',
     dimension: 'Relieve nominal 0.08 amá · 0.0384 m',
-    summary:
-      'Hiladas alternas captan reflejos como olas. La paleta emplea Shish gris verdoso, Kajal gris azulado y Marmora pálida.',
-    reconciliation:
-      'La fachada se retranquea 0.16 amá entre hiladas alternas. La lectura de las tres piedras inspira #A9BFB6, #587D98 y #FAF5E9. Las identificaciones minerales y los valores cromáticos son inciertos.',
+    summary: 'Rashi · shish verde, marmorá blanca y kajal azul. Rabenu Guershom · shish blanco, marmorá jaspeada y kajal negro.',
+    reconciliation: 'Las hiladas ondulantes admiten dos o tres piedras (Sucá 51b, Bavá Batrá 4a). Los tonos son aproximados.',
   },
   jerusalem_limestone: {
     title: 'Mampostería de piedra caliza tallada',
@@ -909,8 +903,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   beis_hamitbachayim: {
     title: 'Beit HaMitbajayim · zona de servicio norte',
-    summary:
-      'Al norte del altar hay 24 argollas en el suelo (Taba’ot), una por cada guardia sacerdotal, junto a ocho postes bajos rematados en cedro y ocho mesas de mármol entre ellos (Middot 3:5). En los modelos del Segundo Templo en tiempos de Ezra y del Tercer Templo, las 24 argollas forman arcos semicirculares verticales. Cada una gira sobre un eje en un extremo y queda abierta en el otro para introducir el cuello del animal antes de la shejitá (Rashi sobre Sucá 56a, Bartenura sobre Sucá 5:8 y Tiféret Israel sobre Tamid 4:1).',
+    summary: 'Al norte del altar hay 24 argollas en el suelo (Taba’ot), una por cada guardia sacerdotal, junto a ocho postes bajos rematados en cedro y ocho mesas de mármol entre ellos (Middot 3:5). En los modelos del Segundo Templo en tiempos de Ezra y del Tercer Templo, las 24 argollas forman arcos semicirculares verticales. Cada una gira sobre un eje en un extremo y queda abierta en el otro para introducir el cuello del animal antes de la shejitá (Rashi sobre Sucá 56a, Bartenura sobre Sucá 5:8 y Tiféret Israel sobre Tamid 4:1). Yojanán Kohén Gadol instaló las argollas (Sotá 48a).',
     subDetails: [
       {
         label: '24 Taba’ot · medias argollas semicirculares de suelo',

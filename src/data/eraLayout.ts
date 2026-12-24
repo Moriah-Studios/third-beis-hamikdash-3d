@@ -110,6 +110,9 @@ export const ERA_LAYOUT = {
     courtyardWallHeight: 5,
   },
   bayis_rishon: {
+    dais: { x: 17, z: -37, half: 2.5, height: 3 },
+    shade: { x: 11, z: -59 },
+    goldWork: { x: -91, z: 9.1 },
     innerCourt: { x0: -162, x1: 25, z0: -67.5, z1: 67.5 },
     outerCourt: { x0: -205, x1: 85, z0: -105, z1: 105 },
     house: { x0: -140, x1: -68, halfWidth: 16, height: 30 },

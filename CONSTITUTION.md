@@ -36,7 +36,7 @@ Its purpose is to let a visitor walk through each era and see what the Torah and
 
 ## Article III — Rigor of the Kodesh, Devir, and Halachic Boundaries
 
-1. **No bare wood in the inner sanctum.** No exposed bare wood appears in the walls, floors, ceilings, gilded doors, or *Paroches* pillars of the *Kodesh* or the *Devir* (*I Melachim* 6:22; *Rambam*, *Hilchos Beis HaBechirah* 1:12).
+1. **No bare wood in the inner sanctum.** No exposed bare wood appears in the walls, floors, ceilings, gilded doors, or *Paroches* pillars of the *Kodesh* or the *Devir* (*I Melachim* 6:22; *Rambam*, *Hilchos Beis HaBechirah* 1:9 and 1:11).
 2. **Exact architecture per era.**
    - *Mishkan* and *Shiloh*: vessels in the inner half of the structure and four gilded pillars.
    - *Bayis Rishon*: ten new golden Menoros alongside Moshe's original Menorah on the south, and ten new golden Shulchanos alongside Moshe's original Shulchan on the north (*II Divrei HaYamim* 4:7–8; *Menachos* 98b–99a); folding gilded olivewood *Devir* doors (*I Melachim* 6:31–32); *Shkufim Atumim* windows narrow inside and wide outside (*I Melachim* 6:4; *Menachos* 86b); *Badim* reaching the *Paroches*.

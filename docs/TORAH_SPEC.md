@@ -10,7 +10,7 @@ Read each dimension in one of three ways.
 * **Precedent** means the Mishkan, Solomon’s Temple, Second Temple practice or an identified commentator supplies a detail. Beis HaBechirah 1–6 covers the building, altar, furnishings, House, courts and level changes. Klei HaMikdash 1–10 covers sacred materials, service, personnel, vessels and garments.
 * **Model** means a choice needed to draw the scene. Unless a source specifically measures them, all absolute coordinates, heights, finishes, internal subdivisions, poses, clearances and timings fall here. Source fields in [dimensions.ts](../src/data/dimensions.ts) refer to the object or practice. They do not authenticate every mesh parameter.
 
-The explorer separates **Torah & Chazal Sources** (160 core entries, 201 total with addenda) from **Archaeological Context** (43 core entries, 115 total with addenda). Excavated sites and objects illustrate the historical setting. Only primary texts establish the sacred measurements and laws.
+The explorer separates **Torah & Chazal Sources** (163 core entries, 204 total with addenda) from **Archaeological Context** (43 core entries, 115 total with addenda). Excavated sites and objects illustrate the historical setting. Only primary texts establish the sacred measurements and laws.
 
 ## Survey datum and arithmetic
 
@@ -66,9 +66,11 @@ In both phases of Bayis Sheni (Ezra and Herod), the same 19-amah run extends fro
 
 In Bayis Sheni the Cheil extends ten amos from the court walls to the Soreg (Middos 2:3). Its twelve half-amah treads occupy six amos of that width. The sources do not describe the entrances of the Soreg, so those of the model are illustrative. Each is ten amos wide, like the gate behind it (`SOREG_PORTALS` in `flythrough.ts`): in the east on the axis of the gates (z = −5 to 5), and in the north and the south before the gate of Ezras Nashim (x = 90.5 to 100.5). In the time of Herod there are more before the gates of the Azarah that can be reached from the Cheil, at x = −50 and −20 in the north and at x = −80, −50 and −20 in the south. The thirteen repaired breaches remain closed.
 
-Those gates of the Azarah stand open, ten amos wide and twenty high (Middos 2:3), and their leaves lie against the sides of the passage. The floor of the Azarah is ten amos above the top of the Cheil, so a flight leads up along the wall on each side of each gate, half an amah up and half an amah on for each step (`AZARAH_GATES`). The sources do not describe these stairs. In the time of Ezra the gates of the Azarah in the north and the south remain closed.
+Those gates of the Azarah stand open, ten amos wide and twenty high (Middos 2:3), and their leaves lie against the sides of the passage. The floor of the Azarah is ten amos above the top of the Cheil, so a flight leads up along the wall on each side of each gate, half an amah up and half an amah on for each step (`AZARAH_GATES`). The sources do not describe these stairs. In Ezra’s model the northern and southern gates remain closed except for Sha’ar HaMayim, open on the south at x = −20. Its 10 × 10½-amah opening and the 14-amah width of Ezra’s Ulam doorway are reconstructions. Middos 2:3 and 3:7 give heights of twenty amos for ordinary gates and a width of twenty amos for the Ulam doorway in the later House.
 
 In Bayis Sheni the twelve steps of the Chel rise half an amah each to the Ezras Nashim terrace, six amos above the surrounding pavement (Middos 2:3). In Bayis Shlishi the Inner Court has its own eight-step ascent at each gate (Yechezkel 40:31, 34, 37). The optional Soreg & Chel reading (`soreg_chel`, `soreg_chel_nashim`, `soreg_chel_rear`) therefore models the Chel inside the Soreg as a level marble promenade ten amos wide with a 0.25-amah kerb. The mesh and walker share the same strips and height from `dimensions.ts`.
+
+All four corner chambers of Ezras Nashim are open to the sky (Middos 2:5, Metzudas David on Yechezkel 46:22). For the thirteen prostrations, Middos 2:3 counts the repaired breaches of the Soreg. Abba Yose ben Chanan in Middos 2:6 counts thirteen gates, including two small wickets flanking Nikanor. The model gives each wicket an illustrative opening of three by eight amos.
 
 Walk mode uses the active Bayis Shlishi plan. The Soreg fence blocks passage between openings. With *Ezras Nashim* enabled, the court walls, corner chambers and balconies have their own colliders, and the fifteen semicircular steps are walkable.
 
@@ -192,7 +194,7 @@ Positions below are base centres unless otherwise specified. The exported childr
 * The Yesod projects along the whole north and west and returns just 1 a / 0.48 m along east and south. Do not draw a square slab with a little southeast notch. Two Shitin openings lie in the southwest (`z = 15.38, 15.78` inside the `5/6`-amah ledge), feeding the 1-amah Azarah *Amah* drainage channel in *Bayis Sheni* and *Ezra*. Keep their drainage separate from the prophetic water.
 * Three wood arrangements, a central Tapuach and a vertical smoke column borrow from Tamid 2, Yoma 45a, Avos 5:5 and Yoma 21b. Fire radii and the third location serve the film.
 * The southern ramp projects 32 × 16 a / 15.36 × 7.68 m horizontally. Its main ascent runs from Z 46.3733 (`46⅓ + 0.04`) to 14.3733 (`14⅓ + 0.04`) a. The 0.04 a / 19.2 mm gap visualises separation. Its sloped underside clears the `15⅙` Sovev ledge. Extrude `KEVESH.profile` across X ±8 a. `rampY(z)` places feet on its inclined face. Two narrow branches reach the Yesod (`z = 16.04`) and Sovev (`z = 15.2067`). Two tables stand west of both ramps at X −18 a / −8.64 m, marble for portions and silver for vessels.
-* North of the altar the 24 rings use six rows of four by default, the first opinion in Middos 3:5 (Beis HaBechirah 5:14). Four rows of six, the Mishnah’s “some say”, is the Shittah option. Eight marble tables and eight low pillars with cedar caps and hook levels follow Middos 3:5 and Tamid 3:5. The grid spacing and the model’s orientation of the rows are choices.
+* Yochanan Kohen Gadol instituted the rings (Sotah 48a). North of the altar the 24 rings use six rows of four by default, the first opinion in Middos 3:5 (Beis HaBechirah 5:14). Four rows of six, the Mishnah’s “some say”, is the Shittah option. Eight marble tables and eight low pillars with cedar caps and hook levels follow Middos 3:5 and Tamid 3:5. The grid spacing and the model’s orientation of the rows are choices.
 * The split Duchan leaves the central aisle open. Six Kinoros and two Nevalim are held by the eight visible musicians. Two silver Chatzotzros belong to priests. Mizrakim rest on the silver table. The Magrefah north of the Ulam steps marks Tamid 5:6. Its exact form is uncertain. This is a sample of performers, without asserting a full Levitical complement (Arachin 2:5–6, Klei HaMikdash 3).
 
 ## Surface schedule
@@ -201,7 +203,8 @@ Hex values are sRGB art direction. Use shallow alternating course offsets within
 
 | Material | sRGB | Use and precedent |
 |---|---|---|
-| Shish, Kachal, Marmora | #A9BFB6 · #587D98 · #FAF5E9 | Green-grey, blue-grey and pale stone courses, relief 0.08 a / 38.4 mm |
+| Shish, Kachal, Marmora · Rashi | #92C3A2 · #6598CD · #FFFCED | Green, blue and white courses, relief 0.08 a / 38.4 mm |
+| Shish, Kachal, Marmora · Rabbeinu Gershom | #FFFCED · #2F2D33 · #BEAFA4 | White, black and mottled courses. Both palettes omit Kachal in the two-stone reading. |
 | Limestone | #E7DCC5 | Pale dressed stone and altar finish, Beis HaBechirah 1:13–16 |
 | Gold, silver | #F4C458 · #CED8DF | Vessels, doors, trumpet metal, Shemos 25–30 and Bamidbar 10:2 |
 | Bronze | #B87943 | Pillars, basin and eastern doors. The Corinthian-bronze look adapts the exceptional copper alloy tradition of Yoma 38a concerning Nicanor’s doors from Alexandria. The gates are not identified historically. |

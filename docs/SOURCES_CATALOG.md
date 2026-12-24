@@ -4,7 +4,7 @@
 
 Follow the approach through the gates, then compare the fittings, clothes and actions at each station. Each citation explains what the passage contributes. Links open at the first verse, mishnah, halachah or folio named. The link for Rambam’s Menorah drawing leads to a discussion of his reading.
 
-**What this catalog covers.** This page documents the curated highlights of the source catalog: the main features, their measures and the readings chosen. The full in-app library of 316 entries, in English and Hebrew, lives in the [explorer data](../src/data/sources.ts), and the **Explore** panel of the model shows all of them.
+**What this catalog covers.** This page documents the curated highlights of the source catalog: the main features, their measures and the readings chosen. The full in-app library of 319 entries, in English and Hebrew, lives in the [explorer data](../src/data/sources.ts), and the **Explore** panel of the model shows all of them.
 
 **How to weigh the evidence.** Rambam, Hilchos Beis HaBechirah 1:4 explains why details of the future House remain uncertain. Yechezkel supplies the vision. The Mishkan, Solomon’s House and the Second Temple supply precedents from different periods. A source for an object does not by itself establish its future appearance or location. These studies give no ruling on construction, access or service.
 
@@ -321,15 +321,15 @@ Gold stems climb posts and spread leaves and grape clusters above the Heichal do
 
 ### Ma’akeh and Kal’ei Orev · מעקה וכלה עורב
 
-A capped parapet and two rows of gold-coloured points trace the roofline.
+The default shows Rambam’s continuous iron blade above the parapet. Rashi describes iron plates studded with sharp nails.
 
-**Parapet 3 amos · 1.44 m. Points 1 amah · 0.48 m**
+**Parapet 3 amos · 1.44 m. Blade 1 amah · 0.48 m**
 
 - Mishnah Middos 4:6 — Includes the parapet and bird deterrent in the height calculation and records a different reckoning by R. Yehudah.
 - Rambam, Hilchos Beis HaBechirah 4:3 — Describes an iron blade one amah high that keeps birds from settling.
 - Bavli Menachos 107a — Connects the roof fitting with donations of iron.
 
-**Reading used here.** The gilded double row is the artist’s treatment of a fitting described in iron.
+**Reading used here.** For Rashi’s reading (Shabbos 90a and Arachin 6a), the nail spacing is illustrative.
 
 <a id="ulam"></a>
 
@@ -542,14 +542,14 @@ Ramchal describes one block on each side of the House, as long as the House and 
 
 ### Wave-like marble courses · אבני שיש כוחלא ומרמרא
 
-Alternating courses catch highlights like waves. The palette uses green-grey Shish, blue-grey Kachal and pale Marmora.
+Alternating courses catch highlights like waves. Rashi reads Shish as green, Kachal as blue and Marmora as white. Rabbeinu Gershom reads them as white, black and mottled.
 
 **Nominal relief 0.08 amah · 0.0384 m**
 
 - Bavli Sukkah 51b — Preserves descriptions of Herod’s stonework and its resemblance to waves.
 - Bavli Bava Basra 4a — Records variant materials, projecting and recessed rows, and the decision to leave the effect visible.
 
-**Reading used here.** The façade steps back 0.16 amah between alternate courses. The three-stone reading inspires #A9BFB6, #587D98 and #FAF5E9. The mineral identifications and colour values are uncertain.
+**Reading used here.** The façade steps back 0.16 amah between alternate courses. The two-stone reading omits Kachal in both palettes. The mineral identifications and colour values are uncertain.
 
 <a id="jerusalem_limestone"></a>
 

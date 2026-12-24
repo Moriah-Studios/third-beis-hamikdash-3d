@@ -229,7 +229,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   ezra_sixty_sanctuary: {
     title: 'Zéroubavel et Ezra · le sanctuaire d’avant Hérode',
     dimension: '60 × 60 coudées · hauteur et largeur',
-    summary: 'Le décret de Korech conservé dans Ezra fixe soixante coudées en hauteur et soixante en largeur. ‘Hagaï demande aux témoins survivants comment leur paraît la Maison comparée à la gloire qu’ils gardent en mémoire.',
+    summary: 'Le décret de Korech conservé dans Ezra fixe soixante coudées en hauteur et soixante en largeur. ‘Hagaï demande aux témoins survivants comment leur paraît la Maison comparée à la gloire qu’ils gardent en mémoire. Le Oulam de 14 coudées et la porte de l’Eau ouverte de 10×10½ coudées sont reconstitués.',
     reconciliation: 'Le modèle utilise le décret pour son élévation. Ces deux mesures ne suffisent pas à établir un plan au sol carré ni le tracé exact des parvis antérieurs.',
   },
   ezra_stone_timber_courses: {
@@ -259,7 +259,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   sheni_soreg_chel: {
     title: 'Soreg et ‘Héil',
     dimension: '10 téfa’him de haut · ‘Héil de 10 coudées de large · 12 marches',
-    summary: 'À l’intérieur du Soreg, douze marches montent à travers le ‘Héil. Chaque marche a une demi-coudée de hauteur et une demi-coudée de giron. Le treillis de pierre ajouré est une reconstitution. À l’époque d’Ezra, le Soreg est intact. Les rois grecs y ouvrirent plus tard treize brèches, que le Second Temple d’Hérode montre réparées.',
+    summary: 'À l’intérieur du Soreg, douze marches montent à travers le ‘Héil. Chaque marche a une demi-coudée de hauteur et une demi-coudée de giron. Le treillis de pierre ajouré est une reconstitution. À l’époque d’Ezra, le Soreg est intact. Les rois grecs y ouvrirent plus tard treize brèches, que le Second Temple d’Hérode montre réparées. Josèphe indique trois coudées (Guerre 5.5.2). Le modèle suit les dix téfa’him de Midoth 2:3.',
     reconciliation: 'Dans le Second Temple, les douze marches du ‘Héil s’élèvent chacune d’une demi-coudée vers la terrasse de l’Ezrat Nachim, six coudées au-dessus du dallage (Middoth 2:3). La vue hérodienne signale les treize brèches réparées pour lesquelles on se prosternait. Le Soreg était encore intact à l’époque d’Ezra. Dans le Troisième Temple, les portes du parvis intérieur ont leurs propres huit marches (Ézéchiel 40:31, 34, 37) ; la vue facultative Soreg et ‘Héil montre donc une promenade de marbre plane de dix coudées à l’intérieur du Soreg, bordée d’une margelle d’un quart de coudée.',
   },
   sheni_ezras_nashim: {
@@ -365,9 +365,9 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   thirteen_parochos: {
     title: 'Les treize Parokhoth du Second Temple',
-    dimension: '1 téfa’h d’épaisseur · 72 brins · 82 tisserandes · 2 neuves chaque année',
-    summary: 'Dans le Second Temple, treize tentures (Parokhoth) étaient suspendues à travers le Sanctuaire : sept aux portes de l’Azara, une à l’entrée de l’Oulam, une à l’entrée du Héikhal, deux formant l’Amah Traksin entre le Héikhal et le Dvir, et deux au-dessus d’elles séparant l’Aliya. Chacune était tissée par 82 artisans en fil à 72 brins de quatre couleurs (sans fil d’or) sur une épaisseur d’un téfa’h ; deux tentures neuves étaient confectionnées chaque année, et l’immersion d’une tenture souillée requérait 300 Kohanim.',
-    reconciliation: 'Le Rambam suit la Michna Chékalim 8:4–5 quant au nombre de treize tentures et au renouvellement annuel de deux d’entre elles. Le récit des 300 Kohanim est commenté par ‘Hazal et les exégètes comme exprimant le poids immense d’une tenture mouillée épaisse d’un téfa’h.',
+    dimension: '82 jeunes filles · 72 brins · 2 rideaux neufs par an',
+    summary: 'Sur treize rideaux, sept étaient aux portes, un au Oulam, un au Hékhal, deux devant le Devir et deux en haut. Quatre-vingt-deux jeunes filles tissaient le rideau épais d’un téfa’h (Chekalim 8:5).',
+    reconciliation: 'Yoma 54a dénombre les treize rideaux. Chekalim 8:5 décrit le tissage.',
   },
   pinchas_96_niches: {
     title: 'Quatre-vingt-seize niches à vêtements · chambre de Pina’has',
@@ -448,10 +448,38 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Agrandissement cérémoniel de Jérusalem et de l’Azara',
     summary: 'Ni les limites consacrées de Jérusalem ni le périmètre de l’Azara ne peuvent être étendus sans une cérémonie nationale solennelle réunissant : un roi, un prophète, les Ourim véToumim, le Grand Sanhédrin des 71 et le chant des Léviim avec harpes, lyres et cymbales entonnant Téhilim 30 (« Aromimkha Hachem ki dilitani ») à chaque angle. Agrandir Jérusalem exige deux pains levés de Toda portés devant le tribunal (Beith HaBé’hira 6:12 ; le prophète détermine lequel est consommé et lequel est brûlé), tandis qu’agrandir l’Azara requiert les restes d’une offrande de Min’ha (chéyarei min’ha, 6:13). Seul le terrain consacré par ce rite complet acquiert le statut halakhique de la ville ou du parvis.',
   },
+  helene_nivreshes: {
+    title: 'Luminaire en or de la reine Hélène',
+    summary: 'Au-dessus de la porte du Hékhal, le reflet de l’aurore annonçait l’heure du Chéma du matin (Yoma 3:10, 37a–b). Forme reconstituée.',
+  },
+  shlomo_dedication: {
+    title: 'Estrade de Chlomo et abri du Chabbat',
+    summary: 'Lors de la dédicace, Chlomo pria sur une estrade de bronze de 5×5×3 coudées (II Chroniques 6:13). L’abri du Chabbat, plus tardif, figure ici pour l’étude.',
+  },
+  shlomo_gold_work: {
+    title: 'Arbres d’or de Chlomo',
+    summary: 'Les arbres fruitiers en or (Yoma 21b et 39b), les pierres précieuses et l’or de Parvayim sont une évocation artistique.',
+  },
+  herodian_retaining_enclosure: {
+    title: 'Enceinte d’Hérode · contexte archéologique',
+    summary: 'Le filet bleu et or signale les 500×500 coudées pour l’étude. Les portes de Barclay et Warren et le retrait des assises relèvent du contexte archéologique de niveau A.',
+    dimension: 'Enceinte d’environ 488×280 m · carré sacré de 500×500 coudées',
+    subDetails: [
+      { label: 'Limite des 500×500 coudées', dimension: '240×240 m avec repères aux angles' },
+      { label: 'Correspondance avec les vestiges actuels', dimension: 'Mur occidental et portes de Houlda' },
+    ],
+    reconciliation: 'La ligne de couleur illustre la mesure de Midoth 2:1.',
+  },
+  amaltraos_klonsaos: {
+    title: 'Linteaux et étais du Oulam',
+    summary: 'Les cinq linteaux sont en chêne mila (Midoth 3:7) et les étais en cèdre (3:8).',
+    dimension: 'Cinq linteaux de 22 à 30 coudées',
+    reconciliation: 'Chaque linteau dépasse le précédent d’une coudée de chaque côté. La longueur est adaptée à la largeur de la porte.',
+  },
   shushan_amah_rods: {
     title: 'Deux étalons de l’amah au-dessus de Chaar Chouchan',
-    dimension: '1 coudée standard de 6 téfa’him + ½ ètsba · + 1 ètsba',
-    summary: 'Dans une chambre bâtie au-dessus de la porte orientale de Chouchan reposaient deux règles-étalons : l’une dans l’angle nord-est dépassant d’un demi-doigt la coudée standard de Moché (utilisée pour l’orfèvrerie fine et les ustensiles d’or et d’argent), et l’autre dans l’angle sud-est la dépassant d’un doigt entier (utilisée pour la maçonnerie et les gros œuvres). Les artisans recevaient des mesures légèrement supérieures afin d’écarter tout risque de manque dans les dons consacrés.',
+    dimension: 'Nord-est 24½ · sud-est 25 doigts',
+    summary: 'Les artisans recevaient selon la petite coudée et rendaient selon la grande pour éviter la méïla (Kélim 17:9). Au nord-est, 24½ doigts pour l’or et l’argent. Au sud-est, 25 pour le bâtiment (Pessa’him 86a).',
   },
   silver_kevesh_table: {
     title: 'Table d’argent des ustensiles à l’ouest du Kévech et les 13 tables',
@@ -486,7 +514,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   thirteen_azarah_gates: {
     title: '7 contre 13 portes de l’Azara et 13 prosternations, chofaroth et tables',
     dimension: '7 portes standard (Middoth 1:4–5) contre 13 portes, prosternations, chofaroth et tables',
-    summary: 'La Michna Middoth recense sept portes principales donnant accès à l’Azara (trois au sud, trois au nord, une à l’est — Nikanor), tandis que Chékalim 6:3 dénombre treize portes aux côtés de treize prosternations (correspondant aux treize brèches réparées dans le Soreg), treize troncs en forme de chofar et treize tables du Temple. Le Roch, Rabbi Chémaya, Tossefoth Yom Tov / Tsourat HaBayith, Rabbi Chélomo Sirilio et Mélékheth Chélomo harmonisent ces deux dénombrements tout autour du parvis.',
+    summary: 'Midoth 2:3 relie les treize prosternations aux brèches réparées du Soreg. En 2:6, Abba Yossé ben ‘Hanan les relie aux treize portes, dont les deux guichets de Nikanor.',
   },
   parah_beis_haeven: {
     title: 'Quarantaine de Lichkath Beith HaÉven et enfants montant des bœufs vers le Chiloa’h',

@@ -1466,6 +1466,18 @@ function buildArchaeologicalLandmarks(
       const hallStone: THREE.BufferGeometry[] = [];
       const hallCedar: THREE.BufferGeometry[] = [];
       const hallRoof: THREE.BufferGeometry[] = [];
+      const royalStonework: THREE.BufferGeometry[] = [];
+      // Iron Age archaeological parallels on the royal hall alone. Short header
+      // ends alternate with long stretchers, offset on the next course.
+      for (let row = 0; row < 3; row++) {
+        for (let module = 0; module < Math.round((x1 - x0) / 2.4); module++) {
+          const x = x0 + module * 2.4;
+          const joint = x + (row % 2 ? 1.8 : 0.6);
+          for (const [a, b] of [[x, joint], [joint, x + 2.4]] as const) {
+            addBoxMeshPart(royalStonework, a + 0.012, b - 0.012, floor + row * 0.6, floor + row * 0.6 + 0.58, z0 - (b - a < 1 ? 0.11 : 0.07), z0 + 0.02, stoneTile);
+          }
+        }
+      }
       const rowZ = [0, 1, 2, 3].map((row) => z0 + wall + 1 + (row * (z1 - z0 - wall - 2)) / 3);
       const reach = [x0 + wall, x1 - wall] as const;
       for (const z of rowZ) {
@@ -1493,6 +1505,15 @@ function buildArchaeologicalLandmarks(
         for (const y of [2.6, 6, 9.4]) for (let i = 0; i < 4; i++) {
           const z = z0 + 4.2 + i * 5.2;
           addBoxMeshPart(hallCedar, a, b, floor + y, floor + y + 1.5, z - 0.75, z + 0.75, cedarTile);
+          // Reconstructed stone window rails after the royal estates at
+          // Ramat Rachel and Armon HaNatziv. No such rails on the Mikdash.
+          const xFace = a < cx ? a : b;
+          for (const h of [0, 0.58]) addBoxMeshPart(royalStonework, xFace - 0.17, xFace + 0.17, floor + y + h, floor + y + h + 0.1, z - 0.88, z + 0.88, stoneTile);
+          for (const dz of [-0.62, -0.31, 0, 0.31, 0.62]) {
+            for (const [lo, hi, r] of [[0.1, 0.2, 0.105], [0.2, 0.48, 0.06], [0.48, 0.58, 0.105]] as const) {
+              addBoxMeshPart(royalStonework, xFace - r, xFace + r, floor + y + lo, floor + y + hi, z + dz - r, z + dz + r, stoneTile);
+            }
+          }
         }
       }
       // A flat roof with the railing of Devarim 22:8.
@@ -1500,6 +1521,7 @@ function buildArchaeologicalLandmarks(
       for (const [a, b, c, d] of [[x0, x1, z0, z0 + 0.6], [x0, x1, z1 - 0.6, z1], [x0, x0 + 0.6, z0 + 0.6, z1 - 0.6], [x1 - 0.6, x1, z0 + 0.6, z1 - 0.6]] as const) {
         addBoxMeshPart(hallStone, a, b, top, top + 1, c, d, stoneTile);
       }
+      register(parent, makeMergedMesh('rishon-royal-masonry', royalStonework, mats.limestone, 'armon_hanatziv_proto_aeolic'));
       register(parent, makeMergedMesh('rishon-yaar-halevanon-stone', hallStone, mats.limestone, 'rishon_beis_yaar_halevanon'));
       register(parent, makeMergedMesh('rishon-yaar-halevanon-cedar', hallCedar, mats.cedar, 'rishon_beis_yaar_halevanon'));
       register(parent, makeMergedMesh('rishon-yaar-halevanon-roof', hallRoof, mats.earthRoof, 'rishon_beis_yaar_halevanon'));

@@ -1077,11 +1077,18 @@ export const LOCALE_ES = {
         four_sides: 'Rashi y Tiféret Israel · Los cuatro lados completos',
       },
     },
-    ezrasNashimChambersRoof: {
-      title: 'Techo de las cuatro cámaras de esquina de Ezrat Nashim',
+    kolehOrev: {
+      title: 'Kolé Orev · hierro del tejado',
       options: {
-        unroofed: 'Middot y Rambam · Sin techo (Keturot)',
-        roofed_perimeter: 'Techados perimetrales de cedro · Centro abierto',
+        rambam_blade: 'Rambam · hoja de hierro',
+        rashi_plates: 'Rashi · placas con clavos',
+      },
+    },
+    herodianMarblePalette: {
+      title: 'Colores del mármol de Herodes',
+      options: {
+        rashi: 'Rashi · verde, blanco y azul',
+        rabbeinu_gershom: 'Rabenu Guershom · blanco, jaspeado y negro',
       },
     },
     beisHaMokedRoof: {
@@ -1361,7 +1368,7 @@ export const LOCALE_ES = {
       title: 'Cinco dinteles Amaltraot del Ulam (Middot 3:7)',
       options: {
         flush_milas_oak: 'Tiféret Israel · Cinco dinteles escalonados de roble Milá a ras del muro',
-        projecting_cedar: 'Ezrat Kohanim y Aruj HaShulján HaAtid · Vigas salientes de cedro tallado',
+        projecting_cedar: 'Ezrat Kohanim · vigas salientes de roble milá tallado',
       },
     },
     rishonDevirDoorposts: {
@@ -1452,7 +1459,7 @@ export const LOCALE_ES = {
     pinchasChavitinPlacement: {
       title: 'Cámaras de Pinjás y de los Javitín (Middot 1:4)',
       options: {
-        nashim_west_pavilions: 'Tosefot Yom Tov y Tiféret Israel · Pabellones adosados al muro oeste de Ezrat Nashim',
+        nashim_west_pavilions: 'Pabellones a los lados de Nikanor en la Azará, al nivel de Ezrat Israel',
         nikanor_gatehouse_bays: 'Rambam y Aruj HaShulján HaAtid · Recintos empotrados en el grosor del portal de Nikanor',
       },
     },
@@ -1669,7 +1676,7 @@ export const LOCALE_ES = {
       title: 'Estudio de planta del Altar exterior (Zevajim 61b–62a)',
       options: {
         standard_footprint: 'Planta estándar · 28×28 amot en el Primer Templo y 32×32 en el Segundo',
-        rav_yosef_alt_footprint: 'Estudio comparativo · 20×20 de bronce (II Crónicas 4:1) y margen de 60×60 de Rav Yosef',
+        rav_yosef_alt_footprint: 'Shlomó · fuego de 20×20 sobre la base de piedra de 28×28 (Middot 3:1). Rav Yosef permite hasta 60×60 (Zevajim 62a)',
       },
     },
     pesachDoorsClosing: {

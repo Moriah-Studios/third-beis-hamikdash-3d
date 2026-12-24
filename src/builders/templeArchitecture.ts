@@ -73,7 +73,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
-  | 'limestone' | 'wetStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
+  | 'limestone' | 'wetStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'milah' | 'rock'
   | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inDark' | 'inSilver' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron' | 'lampFlame' | 'courtBand';
 
 interface MasonryPalette {
@@ -209,7 +209,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
   limestone: 'jerusalemLimestone', wetStone: 'jerusalemLimestone', wave: 'marbleWaveWall',
   wavePale: 'marbleWaveWall', waveBlue: 'marbleWaveWall', waveGreen: 'marbleWaveWall', shish: 'avneiShish', kachal: 'avneiKachal',
   marmora: 'avneiMarmora', courtBand: 'avneiShish', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
-  cedar: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
+  cedar: 'lebanonCedar', milah: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
   inShish: 'avneiShish', inKachal: 'avneiKachal', inWave: 'marbleWaveWall', inGold: 'pureGold', inSatin: 'pureGold', inFloor: 'pureGold', inBronze: 'corinthianBronze',
   inRelief: 'goldCheruvimRelief', inCedar: 'lebanonCedar', inDark: 'lebanonCedar', inSilver: 'silverVessel', inCarved: 'pureGold',
 };
@@ -219,6 +219,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
  * `shade` multiplies the colour, `rough` replaces the roughness factor.
  */
 const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; roughScale?: number; tint?: P3 }>> = {
+  milah: { tint: [1.15, 0.72, 0.38], rough: 0.63 },
   limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
   shish: { shade: 0.74, roughScale: 1.35 }, marmora: { shade: 0.85, roughScale: 1.25 }, courtBand: { shade: 0.92, roughScale: 1.6 }, kachal: { roughScale: 1.2 }, gold: { rough: 1.0 },
   relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.76, roughScale: 1.15 },
@@ -257,7 +258,7 @@ const RELIEF_TILE = 12 * AMAH;
 
 function tileSize(mat: Mat): readonly [number, number] {
   if (mat === 'inRelief' || mat === 'relief') return [RELIEF_TILE, RELIEF_TILE];
-  if (mat === 'cedar' || mat === 'inCedar') return [2.88, 2.88];
+  if (mat === 'cedar' || mat === 'milah' || mat === 'inCedar') return [2.88, 2.88];
   const name = LIBRARY[mat];
   return name ? TILE_METERS[name] : [1, 1];
 }
@@ -3747,7 +3748,7 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
     });
   });
 
-  // Kipin al Gabei Kipin — staggered double-tier arches over hollow voids beneath the Azarah floor (Parah 3:3, Zevachim 88a, Rambam BHB 5:1).
+  // Kipin al Gabei Kipin — staggered double-tier arches over hollow voids beneath the Azarah floor (Parah 3:3, 3:6, Rambam Beis HaBechirah 5:1, clear of the altar per Zevachim 61b–62a).
   // Kept strictly below the y = 4.0 court slab (y ∈ [-10.0, 2.8]) so zero z-fighting or above-ground occlusion occurs.
   kit.about('kipin_undercroft', () => {
     const [kx0, kx1, kz0, kz1] = [-46, -10, 26, 38];
@@ -4181,7 +4182,7 @@ export function buildUlamPortal(kit: Kit, door: number): void {
     const w = door + 1 + i;
     const y = head + i * 2;
     const out = 0.7 + i * 0.12;
-    kit.chamferBox('cedar', FACE - 0.2, FACE + out, y, y + 1, -w, w, 0.07);
+    kit.chamferBox('milah', FACE - 0.2, FACE + out, y, y + 1, -w, w, 0.07);
     kit.chamferBox('gold', FACE - 0.2, FACE + out + 0.07, y, y + 0.16, -w - 0.07, w + 0.07, 0.03);
     kit.chamferBox('gold', FACE - 0.2, FACE + out + 0.07, y + 0.84, y + 1, -w - 0.07, w + 0.07, 0.03);
     for (const z of bays(-w, w, 8 + i)) kit.put('rosette', [FACE + out, y + 0.5, z], { ry: Math.PI / 2, s: 0.3 });
@@ -4311,7 +4312,7 @@ function topOfHouse(kit: Kit, rect: Rect, y: number): void {
   kit.ring('gold', rect, roof + maakeh - 0.2, [[0.75, 0], [0.75, 0.2], [-0.65, 0.2], [-0.65, 0]]);
   // The blade stands on the middle of the coping: 0.28 thick at its foot, which is let into the coping, and sharp above.
   const [middle, half, edge] = [0.05, 0.14, ROOF.spikes];
-  kit.ring('iron', rect, roof + maakeh, [[middle + half, -0.02], [middle + half, 0.06], [middle, edge], [middle - half, 0.06], [middle - half, -0.02]]);
+  kit.variant('koleh_orev_blade', () => kit.ring('iron', rect, roof + maakeh, [[middle + half, -0.02], [middle + half, 0.06], [middle, edge], [middle - half, 0.06], [middle - half, -0.02]]));
 }
 
 /** The House behind the front: side chambers, clerestory and upper storey. */

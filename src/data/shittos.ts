@@ -95,7 +95,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
   {
     id: 'rashi_middos',
     options: {
-      ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', meilBells: 'rashi_36',
+      ...DEFAULT_SHITTAH, outerCourt: 'soreg_chel', meilBells: 'rashi_36', kolehOrev: 'rashi_plates',
       ritzpah: 'on_columns', westernBuilding: 'open_yard',
       sukkosAravahCircuit: 'rashi_aravah',
       mishkanCourtyardMasach: 'inline_rolled',
@@ -1090,12 +1090,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Number of Azarah gates in Bayis Sheni',
       optionA: choice('Middos & Rambam · 7 Azarah gates', 'Three gates on the north, three on the south, and Nikanor on the east form the seven principal gates of the Azarah.', 'Mishnah Middos 1:4–5, 2:6 · Rambam, Hilchos Beis HaBechirah 5:4–5'),
-      optionB: choice('Abba Yosi ben Chanan · 13 Azarah gates', 'Records thirteen gates around the Azarah court, following Mishnah Shekalim 6:3, R’ Shemayah, Tosefos Yom Tov (Tzuras HaBayis), and R’ Shlomo Sirilio.', 'Mishnah Shekalim 6:3 · R’ Shemayah · Tosefos Yom Tov (Tzuras HaBayis) · R’ Shlomo Sirilio'),
+      optionB: choice('Abba Yosi ben Chanan · 13 Azarah gates', 'Records thirteen gates around the Azarah court, including the two small wickets flanking Nikanor (Middos 2:6), following Shekalim 6:3, R’ Shemayah, Tosefos Yom Tov (Tzuras HaBayis), and R’ Shlomo Sirilio.', 'Mishnah Middos 2:6 · Shekalim 6:3 · R’ Shemayah · Tosefos Yom Tov (Tzuras HaBayis) · R’ Shlomo Sirilio'),
     },
     he: {
       title: 'מספר שערי העזרה בבית שני',
       optionA: choice('משנה מדות ורמב״ם · שבעה שערים', 'שלושה שערים בצפון, שלושה בדרום ושער ניקנור במזרח — שבעת השערים העיקריים של העזרה.', 'משנה מדות א, ד–ה; ב, ו · רמב״ם הלכות בית הבחירה ה, ד–ה'),
-      optionB: choice('אבא יוסי בן חנן · שלושה עשר שערים', 'מונה שלושה עשר שערים מסביב לעזרה, על פי משנת שקלים וביאורי ר׳ שמעיה, תוספות יום טוב (צורת הבית) ור׳ שלמה סיריליאו.', 'משנה שקלים ו, ג · ר׳ שמעיה · תוספות יום טוב (צורת הבית) · ר׳ שלמה סיריליאו'),
+      optionB: choice('אבא יוסי בן חנן · שלושה עשר שערים', 'מונה שלושה עשר שערים מסביב לעזרה, ובהם שני פשפשין לצדי שער ניקנור, על פי משנת שקלים וביאורי ר׳ שמעיה, תוספות יום טוב (צורת הבית) ור׳ שלמה סיריליאו.', 'משנה מדות ב, ו · שקלים ו, ג · ר׳ שמעיה · תוספות יום טוב (צורת הבית) · ר׳ שלמה סיריליאו'),
     },
   },
   {
@@ -1225,17 +1225,31 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'ezrasNashimChambersRoof', zone: 'second_temple', values: ['unroofed', 'roofed_perimeter'],
-    focusAmos: { pos: [147, 74, 45], target: [110, 14, -36], fov: 52 },
+    key: 'kolehOrev', zone: 'sanctuary', values: ['rambam_blade', 'rashi_plates'],
+    focusAmos: { pos: [-37, 124, 32], target: [-54, 110, 27], fov: 38 },
     en: {
-      title: 'Ezras Nashim Corner Chambers Roofing',
-      optionA: choice('Middos Stam & Rambam · Unroofed open courts (Keturos)', 'All four 40 × 40 corner chambers stood completely open to the sky (Keturos) so wood, oil, and Nazarite smoke rose unimpeded.', 'Mishnah Middos 2:5 · Rambam, Hilchos Beis HaBechirah 5:7'),
-      optionB: choice('Perimeter cedar cloister roofs · Open central skywell', 'Perimeter cedar shed roofs shelter wood, oil jars, and cauldrons along the inner chamber walls while leaving a wide central opening skyward for smoke.', 'Radak & Metzudas David on Yechezkel 46:22 · Ezras Kohanim on Middos 2:5'),
+      title: 'Koleh Orev on the roof',
+      optionA: choice('Rambam · Continuous blade', 'An iron blade one amah high runs around the parapet to keep birds away.', 'Middos 4:6 · Rambam, Beis HaBechirah 4:3'),
+      optionB: choice('Rashi · Nail-studded plates', 'Iron plates one amah square carry sharp upright nails across the roof. Their spacing is illustrative.', 'Rashi on Shabbos 90a and Arachin 6a'),
     },
     he: {
-      title: 'קירוי ארבע לשכות עזרת נשים',
-      optionA: choice('סתם משנה ורמב״ם · קטורות (אינן מקורות)', 'ארבע הלשכות שבפינות עזרת הנשים לא היו מקורות כלל כדי שיעלה העשן לשמים.', 'משנה מדות ב, ה · רמב״ם הלכות בית הבחירה ה, ז'),
-      optionB: choice('גגוני ארז היקפיים · חצר פתוחה במרכז', 'גגוני ארז היקפיים לאורך כתלי הלשכות מגינים על העצים, השמנים והדודים תוך הותרת פתח מרכזי רחב לשמים ולעשן.', 'רד״ק ומצודת דוד על יחזקאל מו, כב · עזרת כהנים על מדות ב, ה'),
+      title: 'כלה עורב על הגג',
+      optionA: choice('רמב״ם · טס חד ורצוף', 'טס ברזל בגובה אמה, חד כסיף, מקיף את המעקה להרחיק את העופות.', 'מדות ד, ו · רמב״ם הלכות בית הבחירה ד, ג'),
+      optionB: choice('רש״י · טסים ומסמרים', 'על הגג טסי ברזל אמה על אמה ובהם מסמרים חדים זקופים. המרווחים להמחשה.', 'רש״י לשבת צ ע״א ולערכין ו ע״א'),
+    },
+  },
+  {
+    key: 'herodianMarblePalette', zone: 'second_temple', values: ['rashi', 'rabbeinu_gershom'],
+    focusAmos: { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 },
+    en: {
+      title: 'Colours of Herod’s marble',
+      optionA: choice('Rashi · Green, white and blue', 'Green Shish, white Marmora and, in the three-stone reading, blue Kachal.', 'Rashi on Sukkah 51b and Bava Basra 4a'),
+      optionB: choice('Rabbeinu Gershom · White, mottled and black', 'White Shish, mottled Marmora and, in the three-stone reading, black Kachal.', 'Rabbeinu Gershom on Bava Basra 4a'),
+    },
+    he: {
+      title: 'גווני השיש בבניין הורדוס',
+      optionA: choice('רש״י · ירוק, לבן וכחול', 'שישא ירוקה ומרמרא לבנה, ולפי הדעה של שלוש אבנים גם כוחלא כחולה.', 'רש״י לסוכה נא ע״ב ולבבא בתרא ד ע״א'),
+      optionB: choice('רבנו גרשום · לבן, מנומר ושחור', 'שישא לבנה ומרמרא מנומרת, ולפי הדעה של שלוש אבנים גם כוחלא שחורה.', 'רבנו גרשום לבבא בתרא ד ע״א'),
     },
   },
   {
@@ -1543,13 +1557,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-18, 62, 42], target: [-51, 58, 28], fov: 46 },
     en: {
       title: 'Herodian Marble Courses (Three Stones vs. Two)',
-      optionA: choice('Ika d’amri · Three stones (Shish, Kachal & Marmora)', 'Alternating recessed and projecting wave courses of white Shish, blue-gray Kachal, and veined Marmora marble.', 'Bavli Bava Basra 4a · Bavli Sukkah 51b'),
-      optionB: choice('Rabbah · Two stones only (Shish & Marmora)', 'Alternating stepped courses of white Shish and veined Marmora marble alone, omitting the blue-gray Kachal stone.', 'Bavli Bava Basra 4a (Rabbah) · Bavli Sukkah 51b'),
+      optionA: choice('Ika d’amri · Three stones (Shish, Kachal & Marmora)', 'Alternating recessed and projecting wave courses of Shish, Kachal, and Marmora marble.', 'Bavli Bava Basra 4a · Bavli Sukkah 51b'),
+      optionB: choice('Rabbah · Two stones only (Shish & Marmora)', 'Alternating stepped courses of Shish and Marmora alone, omitting the Kachal stone.', 'Bavli Bava Basra 4a (Rabbah) · Bavli Sukkah 51b'),
     },
     he: {
       title: 'נדבכי השיש בבניין הורדוס (שלושה גוונים מול שניים)',
-      optionA: choice('איכא דאמרי · שלושה סוגי אבנים (שישא, כוחלא ומרמרא)', 'נדבכים בולטים ושקועים לסירוגין מאבני שיש לבן, כוחל כחלחל ומרמרא משורגת, הנראים כגלי הים.', 'בבלי בבא בתרא ד ע״א · בבלי סוכה נא ע״ב'),
-      optionB: choice('רבה · שני סוגי אבנים בלבד (שישא ומרמרא)', 'נדבכים מדורגים מאבני שיש לבן ומרמרא בלבד ללא אבני הכוחל הכחלחל.', 'בבלי בבא בתרא ד ע״א (רבה) · בבלי סוכה נא ע״ב'),
+      optionA: choice('איכא דאמרי · שלושה סוגי אבנים (שישא, כוחלא ומרמרא)', 'נדבכים בולטים ושקועים לסירוגין מאבני שיש, כוחל ומרמרא, הנראים כגלי הים.', 'בבלי בבא בתרא ד ע״א · בבלי סוכה נא ע״ב'),
+      optionB: choice('רבה · שני סוגי אבנים בלבד (שישא ומרמרא)', 'נדבכים מדורגים מאבני שיש ומרמרא בלבד ללא אבני הכוחל.', 'בבלי בבא בתרא ד ע״א (רבה) · בבלי סוכה נא ע״ב'),
     },
   },
   {
@@ -1796,12 +1810,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Five Stepped Amaltraos Beams Over Bayis Sheni Ulam',
       optionA: choice('Tiferes Yisrael · Five Flush Recessed Milas Oak Beams', 'Five stepped milas oak lintel beams set flush within the ashlar stone courses above the Ulam portal, each overhanging the beam below by an amah on either end.', 'Mishnah Middos 3:7 · Tiferes Yisrael on Middos 3:7'),
-      optionB: choice('Ezras Kohanim & Aruch HaShulchan HaAsid · Projecting Carved Cedar Lintels', 'Five finely carved Lebanon cedar lintel beams stepping proudly outward beyond the facade face above the Ulam doorway.', 'Ezras Kohanim on Middos 3:7 · Aruch HaShulchan HaAsid, Beis HaBechirah 11:13 · Mishnah Middos 3:7'),
+      optionB: choice('Ezras Kohanim & Aruch HaShulchan HaAsid · Projecting Carved Milah Lintels', 'Five finely carved milah lintels stepping proudly outward beyond the facade face above the Ulam doorway.', 'Ezras Kohanim on Middos 3:7 · Aruch HaShulchan HaAsid, Beis HaBechirah 11:13 · Mishnah Middos 3:7'),
     },
     he: {
       title: 'חמש אמלתראות האולם בבית שני',
       optionA: choice('תפארת ישראל · חמש קורות אלון מילא משוקעות בקו הכותל', 'חמש קורות משקוף מדורגות מעץ מילא המשוקעות בקו ישר בתוך נדבכי האבן מעל פתח האולם, וכל קורה עודפת אמה מכאן ואמה מכאן.', 'משנה מדות ג, ז · תפארת ישראל על מדות ג, ז'),
-      optionB: choice('עזרת כהנים וערוך השולחן העתיד · קורות ארז מגולפות ובולטות החוצה', 'חמש קורות משקוף מגולפות מעץ ארז לבנון הבולטות קדימה ומדורגות מעבר למישור החזית מעל פתח האולם.', 'עזרת כהנים על מדות ג, ז · ערוך השולחן העתיד, בית הבחירה יא, יג · משנה מדות ג, ז'),
+      optionB: choice('עזרת כהנים וערוך השולחן העתיד · קורות מילת מגולפות ובולטות החוצה', 'חמש קורות משקוף מגולפות מעץ מילת הבולטות קדימה ומדורגות מעבר למישור החזית מעל פתח האולם.', 'עזרת כהנים על מדות ג, ז · ערוך השולחן העתיד, בית הבחירה יא, יג · משנה מדות ג, ז'),
     },
   },
   {
@@ -1979,12 +1993,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [6, 24, 0], target: [21, 17, -13], fov: 58 },
     en: {
       title: 'Pinchas & Osei Chavitin Chambers at Sha’ar Nikanor',
-      optionA: choice('Tosefos Yom Tov & Tiferes Yisrael · West Ezras Nashim Pavilions', 'The chambers of Pinchas HaMalbish (right) and Osei Chavitin (left) stand as projecting pavilions flanking Sha’ar Nikanor against the western wall of Ezras Nashim.', 'Mishnah Middos 1:4 · Tosefos Yom Tov & Tiferes Yisrael on Middos 1:4'),
+      optionA: choice('Tosefos Yom Tov & Tiferes Yisrael · Pavilions at Ezras Yisrael', 'The chambers of Pinchas HaMalbish (right) and Osei Chavitin (left) stand as projecting pavilions flanking Sha’ar Nikanor on the Azarah side of the wall at the level of Ezras Yisrael.', 'Mishnah Middos 1:4 · Tosefos Yom Tov & Tiferes Yisrael on Middos 1:4'),
       optionB: choice('Aruch HaShulchan HaAsid (after Rambam) · Nikanor Gatehouse Bays', 'Twin recessed vaulted chambers hollowed directly within the thick masonry flanking bays of the Sha’ar Nikanor gatehouse itself.', 'Rambam, Hilchos Beis HaBechirah 5:17 · Aruch HaShulchan HaAsid, Beis HaBechirah 13:18 · Mishnah Middos 1:4'),
     },
     he: {
       title: 'מקום לשכת פנחס ולשכת עושי חביתין בשער ניקנור',
-      optionA: choice('תוספות יום טוב ותפארת ישראל · לשכות בולטות במערב עזרת הנשים', 'לשכת פנחס המלביש מימין ולשכת עושי חביתין משמאל בנויות כלשכות בולטות משני צדי שער ניקנור בכותל המערבי של עזרת הנשים.', 'משנה מדות א, ד · תוספות יום טוב ותפארת ישראל על מדות א, ד'),
+      optionA: choice('תוספות יום טוב ותפארת ישראל · לשכות בולטות בעזרת ישראל', 'לשכת פנחס המלביש מימין ולשכת עושי חביתין משמאל בנויות כלשכות בולטות משני צדי שער ניקנור בצד העזרה במפלס עזרת ישראל.', 'משנה מדות א, ד · תוספות יום טוב ותפארת ישראל על מדות א, ד'),
       optionB: choice('ערוך השולחן העתיד (בעקבות הרמב״ם) · תאים מקומרים בתוך בית השער', 'שני תאים מקומרים השקועים ישירות בתוך עובי קירות בית שער ניקנור מימין ומשמאל לפתח.', 'רמב״ם הלכות בית הבחירה ה, יז · ערוך השולחן העתיד, בית הבחירה יג, יח · משנה מדות א, ד'),
     },
   },
@@ -2410,14 +2424,14 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     key: 'outerAltarFootprintStudy', zone: 'azarah_altar', values: ['standard_footprint', 'rav_yosef_alt_footprint'],
     focusAmos: { pos: [54, 48, 48], target: [0, 8, 0], fov: 58 },
     en: {
-      title: 'Outer Altar Footprint Study (20×20 Bronze / 60×60 Allowance)',
+      title: 'Outer altar · Wood-pile and permitted expansion',
       optionA: choice('Standard Stone Footprint · 28×28 (Rishon) / 32×32 (Shlishi)', 'Shows the canonical stone Outer Altar footprints: 28 × 28 amos in Bayis Rishon and 32 × 32 amos in Bayis Shlishi.', 'Bavli Zevachim 61b–62a · Mishnah Middos 3:1 · Rambam, Hilchos Beis HaBechirah 2:5'),
-      optionB: choice('Alternate Footprint Overlay · 20×20 (Divrei HaYamim) & Rav Yosef 60×60', 'Overlays the II Divrei HaYamim 20 × 20 bronze footprint in Bayis Rishon and Rav Yosef’s theoretical up-to-60 × 60 expansion outline in Bayis Shlishi.', 'Bavli Zevachim 61b–62a (Rav Yosef) · II Divrei HaYamim 4:1'),
+      optionB: choice('20×20 Ma’arachah and Rav Yosef’s 60×60 limit', 'Overlays the 20 × 20 wood-pile area atop Shlomo’s 28 × 28 stone base in Bayis Rishon and Rav Yosef’s theoretical up-to-60 × 60 expansion outline in Bayis Shlishi.', 'Middos 3:1 · Zevachim 61b with Rashi · Rav Yosef on 62a · II Divrei HaYamim 4:1'),
     },
     he: {
       title: 'עיון במתאר שטח המזבח החיצון (20×20 ושיעור 60×60)',
       optionA: choice('מתאר המזבח המקובל · 28×28 (ראשון) ו־32×32 (שלישי)', 'מציג את מתאר בסיס מזבח האבנים המקובל: 28 על 28 אמות בבית ראשון ו־32 על 32 אמות בבית שלישי.', 'בבלי זבחים סא ע״ב–סב ע״א · משנה מדות ג, א · רמב״ם הלכות בית הבחירה ב, ה'),
-      optionB: choice('מתאר עיוני · 20×20 (דברי הימים) והרחבת 60×60 לרב יוסף', 'מציג קו מתאר של 20 על 20 אמות מדברי הימים ב ד, א בבית ראשון ואת גבול ההרחבה העיונית עד 60 על 60 אמות לדעת רב יוסף בבית שלישי.', 'בבלי זבחים סא ע״ב–סב ע״א (רב יוסף) · דברי הימים ב ד, א'),
+      optionB: choice('מקום המערכה · 20×20 (דברי הימים) והרחבת 60×60 לרב יוסף', 'מציג את מקום המערכה של 20 על 20 אמות על בסיס אבן של 28 על 28 אמות בבית ראשון ואת גבול ההרחבה העיונית עד 60 על 60 אמות לדעת רב יוסף בבית שלישי.', 'מדות ג, א · רש״י לזבחים סא ע״ב · רב יוסף שם סב ע״א · דברי הימים ב ד, א'),
     },
   },
   {

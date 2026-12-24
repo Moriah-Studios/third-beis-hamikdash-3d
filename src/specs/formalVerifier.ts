@@ -771,6 +771,10 @@ export function runFormalVerification(): FormalVerificationReport {
     p.eq(rat(SHITTAH_PRESETS.length), rat(15), 'preset count');
     const keys = new Set(PARAMS.map((c) => c.key));
     p.eq(rat(keys.size), rat(PARAMS.length), 'control keys are unique');
+    p.eq(rat(keys.size), rat(141), 'documented control count');
+    p.that(!('ezrasNashimChambersRoof' in DEFAULT_SHITTAH), 'the corner courts must remain unroofed');
+    p.that(DEFAULT_SHITTAH.kolehOrev === 'rambam_blade', 'default Koleh Orev');
+    p.that(DEFAULT_SHITTAH.herodianMarblePalette === 'rashi', 'default marble colours');
     p.that(Object.keys(DEFAULT_SHITTAH).every((k) => keys.has(k as Key)), 'DEFAULT_SHITTAH has a key with no control');
     for (const preset of [{ id: 'DEFAULT_SHITTAH', options: DEFAULT_SHITTAH }, ...SHITTAH_PRESETS]) {
       // No named preset here represents Meleches Shlomo on Middos 4:7.
@@ -793,6 +797,15 @@ export function runFormalVerification(): FormalVerificationReport {
   theorems.push(theorem(15, 'Pairwise covering array: vessels and portals', 'Shemos 25–30 • Yoma 5:1, 52b–54a • Bava Basra 14a • Menachos 99a', (p) => {
     const { rows, pairs } = buildPairwiseCoveringArray();
     coveringConfigsTested = rows.length;
+    for (const [a, b] of [
+      ['herodianMarblePalette', 'herodianMarbleCourses'],
+      ['kolehOrev', 'roofMaakehHeight'],
+      ['kolehOrev', 'lionFootprint'],
+    ] as const) {
+      for (const av of controlValues(a)) for (const bv of controlValues(b)) {
+        p.that(rows.some((r) => r[a] === av && r[b] === bv), () => `missing ${a}=${av} × ${b}=${bv}`);
+      }
+    }
     const missing = uncoveredPairs(rows);
     p.that(missing.length === 0, () => `${missing.length} valid pairs uncovered, e.g. ${missing.slice(0, 3).join('; ')}`);
     for (const [i, r] of rows.entries()) {

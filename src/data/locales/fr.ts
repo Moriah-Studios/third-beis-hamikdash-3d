@@ -966,9 +966,13 @@ export const LOCALE_FR: LocalePack = {
       title: 'Galerie Guezouztra d’Ezrat Nachim',
       options: ['Tossefta Soukka et Rambam · Trois côtés (N, E, S)', 'Rachi et Tiféret Israël · Quatre côtés complets'],
     },
-    ezrasNashimChambersRoof: {
-      title: 'Toiture des quatre chambres d’angle d’Ezrat Nachim',
-      options: ['Midoth et Rambam · À ciel ouvert (Kétouroth)', 'Auvents périphériques en cèdre · Cour centrale ouverte'],
+    kolehOrev: {
+      title: 'Kolé Orev · fer du toit',
+      options: ['Rambam · lame de fer', 'Rachi · plaques à clous'],
+    },
+    herodianMarblePalette: {
+      title: 'Couleurs du marbre d’Hérode',
+      options: ['Rachi · vert, blanc et bleu', 'Rabbénou Guerchom · blanc, veiné et noir'],
     },
     beisHaMokedRoof: {
       title: 'Toit du Beit HaMoked (dôme Kippa vs toit plat)',
@@ -1229,7 +1233,7 @@ export const LOCALE_FR: LocalePack = {
       title: 'Cinq linteaux Amaltraoth de l’Oulam (Middoth 3:7)',
       options: [
         'Tiféreth Israël · Cinq linteaux étagés en chêne de Mila affleurants',
-        'Ezrath Cohanim et Aroukh HaChoul’han HaAtid · Poutres en cèdre sculpté en saillie',
+        'Ezrat Cohanim · poutres saillantes en chêne mila sculpté',
       ],
     },
     rishonDevirDoorposts: {
@@ -1320,7 +1324,7 @@ export const LOCALE_FR: LocalePack = {
     pinchasChavitinPlacement: {
       title: 'Chambres de Pin’has et des ‘Havitin (Middoth 1:4)',
       options: [
-        'Tossefoth Yom Tov et Tiféreth Israël · Pavillons adossés au mur ouest d’Ezrat Nachim',
+        'Pavillons de part et d’autre de Nikanor côté Azara, au niveau d’Ezrat Israël',
         'Rambam et Aroukh HaChoul’han HaAtid · Loges encastrées dans l’épaisseur du portail de Nikanor',
       ],
     },
@@ -1537,7 +1541,7 @@ export const LOCALE_FR: LocalePack = {
       title: 'Étude d’emprise au sol de l’Autel extérieur (Zéva’him 61b–62a)',
       options: [
         'Emprise standard · 28×28 coudées au Premier Temple et 32×32 au Second',
-        'Étude comparative · 20×20 en bronze (II Chroniques 4:1) et extension 60×60 selon Rav Yossef',
+        'Chlomo · foyer de 20×20 sur la base en pierre de 28×28 (Midoth 3:1). Rav Yossef permet jusqu’à 60×60 (Zeva’him 62a)',
       ],
     },
     pesachDoorsClosing: {

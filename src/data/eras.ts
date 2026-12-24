@@ -796,15 +796,15 @@ const SHENI: TempleEraSpec = {
       id: 'sheni-stoa',
       en: {
         label: 'The Royal Stoa',
-        detail: 'Along the southern wall stand 162 Corinthian columns in four rows. The middle aisle rises above the aisles beside it and has windows over their roofs. Josephus sets the fourth row into the wall. In the model it stands just in front of it.',
+        detail: 'Along the southern wall stand 162 Corinthian columns in four rows. The central nave is one and a half times as wide and twice as high as each side aisle. The fourth row is engaged in the southern wall. These proportions follow Josephus as archaeological context.',
         citation: 'Josephus, Antiquities 15.11.5',
       },
       he: {
         label: 'הסטיו המלכותי',
-        detail: 'לאורך הכותל הדרומי עומדים 162 עמודים קורינתיים בארבע שורות. השדרה האמצעית גבוהה מן השדרות שלצדה, ולה חלונות מעל גגותיהן. לדברי יוסף בן מתתיהו השורה הרביעית משוקעת בכותל. בדגם היא עומדת לפניו.',
+        detail: 'לאורך הכותל הדרומי עומדים 162 עמודים קורינתיים בארבע שורות. רוחב השדרה האמצעית פי אחד וחצי מרוחב כל שדרה צדדית וגובהה כפול. השורה הרביעית משוקעת בכותל הדרומי. זהו רקע ארכאולוגי על פי יוסף בן מתתיהו.',
         citation: 'יוסף בן מתתיהו, קדמוניות היהודים ט״ו, י״א, ה׳',
       },
-      cameraAmos: { pos: [118.1, 7.5, 477.3], target: [-61.8, 9.5, 481.7], fov: 58 },
+      cameraAmos: { pos: [118.1, 7.5, 482.8], target: [-61.8, 9.5, 487.2], fov: 58 },
     },
     {
       id: 'sheni-antonia',

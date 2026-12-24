@@ -441,19 +441,16 @@ const DRAW: Readonly<Record<ShittahGhostKey, Draw>> = {
       s.box(boxOf(nz.x0, nz.x0 + 5.4, y, y + 2.1, w0, w1), grow);
     }
   }),
-  ezrasNashimChambersRoof: present('ezrasNashimChambersRoof', 'roofed_perimeter', (s, _has, grow) => {
-    const nz = ERA_LAYOUT.bayis_sheni.nashim;
-    const half = ERA_LAYOUT.bayis_sheni.azarah.halfWidth;
-    const ry = ERA_LAYOUT.bayis_sheni.levels.nashim + 10.4;
-    for (const x of [nz.x0, nz.x1 - 40]) {
-      for (const [z0c, z1c] of [[-half, -half + 40], [half - 40, half]] as const) {
-        s.box(boxOf(x + 0.8, x + 39.2, ry, ry + 0.55, z0c + 0.8, z0c + 8.8), grow);
-        s.box(boxOf(x + 0.8, x + 39.2, ry, ry + 0.55, z1c - 8.8, z1c - 0.8), grow);
-        s.box(boxOf(x + 0.8, x + 8.8, ry, ry + 0.55, z0c + 8.8, z1c - 8.8), grow);
-        s.box(boxOf(x + 31.2, x + 39.2, ry, ry + 0.55, z0c + 8.8, z1c - 8.8), grow);
-      }
+  kolehOrev: (s, { b, era }) => {
+    const herod = era === 'bayis_sheni';
+    const y = herod ? 112 : 106;
+    const [back, face] = herod ? [-73, -51] : [-66, -50];
+    if (b.kolehOrev === 'rashi_plates') s.box(boxOf(back + 1, face - 1, y, y + 1, -49, 49));
+    else {
+      const foot = y + (b.roofMaakehHeight === 'three_plus_one' ? 3 : 4);
+      s.box(boxOf(face - 0.14, face + 0.14, foot, foot + 1, -50, 50));
     }
-  }),
+  },
   beisHaMokedRoof: (s, { b }) => {
     const [x0, x1, z0, z1] = [-92, -68, -94, -71];
     if (b.beisHaMokedRoof === 'flat_terrace') {

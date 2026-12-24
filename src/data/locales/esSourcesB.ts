@@ -230,7 +230,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   ezra_sixty_sanctuary: {
     title: 'Zerubavel y Ezra · el Santuario previo a Herodes',
     dimension: '60 × 60 amot · altura y anchura',
-    summary: 'El decreto de Kóresh conservado en Ezra especifica sesenta amot de altura y sesenta de anchura. Jagai pregunta a los testigos sobrevivientes cómo luce la Casa comparada con la gloria que recuerdan.',
+    summary: 'El decreto de Kóresh conservado en Ezra especifica sesenta amot de altura y sesenta de anchura. Jagai pregunta a los testigos sobrevivientes cómo luce la Casa comparada con la gloria que recuerdan. El Ulam de 14 amot y la puerta del Agua abierta de 10×10½ amot son reconstrucciones.',
     reconciliation: 'El modelo emplea el decreto para el alzado. Ambas medidas no determinan una planta cuadrada ni el trazado exacto de los patios anteriores.',
   },
   ezra_stone_timber_courses: {
@@ -260,7 +260,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   sheni_soreg_chel: {
     title: 'Soreg y Jeil',
     dimension: '10 tefajim de altura · Jeil de 10 amot de ancho · 12 peldaños',
-    summary: 'Dentro del Soreg, doce peldaños ascienden a través del Jeil. Cada peldaño sube media amá y avanza media amá. La celosía calada de piedra es una reconstrucción. En la época de Ezra el Soreg estaba intacto; los reyes griegos abrieron luego trece brechas en él, y el Segundo Templo de Herodes las muestra reparadas.',
+    summary: 'Dentro del Soreg, doce peldaños ascienden a través del Jeil. Cada peldaño sube media amá y avanza media amá. La celosía calada de piedra es una reconstrucción. En la época de Ezra el Soreg estaba intacto; los reyes griegos abrieron luego trece brechas en él, y el Segundo Templo de Herodes las muestra reparadas. Josefo indica tres codos (Guerra 5.5.2). El modelo sigue los diez tefajim de Middot 2:3.',
     reconciliation: 'En Bayit Shení los doce peldaños del Jeil suben media amá cada uno hasta la terraza de la Ezrat Nashim, seis amot por encima del pavimento (Middot 2:3). La vista herodiana señala las trece brechas reparadas correspondientes a las postraciones. El Soreg aún estaba intacto en tiempos de Ezra. En Bayit Shlishí las puertas del Patio Interior tienen sus propios ocho peldaños (Yejezkel 40:31, 34, 37), por lo que la vista opcional de Soreg y Jeil muestra un paseo de mármol llano de diez amot de ancho dentro del Soreg, con un bordillo de un cuarto de amá.',
   },
   sheni_ezras_nashim: {
@@ -366,9 +366,9 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   thirteen_parochos: {
     title: 'Las trece Parojet de Bayit Shení',
-    dimension: '1 tefaj de espesor · 72 cabos · 82 tejedores · 2 nuevas al año',
-    summary: 'En el Segundo Templo colgaban trece cortinas (Parojet) a lo largo del Santuario: siete en las puertas de la Azará, una en la entrada del Ulam, una en la entrada del Heijal, dos formando la Amá Traksín entre el Heijal y el Devir, y dos encima de ellas separando la Aliyá. Cada una era tejida por 82 artesanos con hilo de 72 cabos en cuatro colores (sin hilo de oro) hasta un grosor de un tefaj; se confeccionaban dos cortinas nuevas cada año, y sumergir una manchada requería 300 Kohanim.',
-    reconciliation: 'El Rambam sigue la Mishná Shekalim 8:4–5 en cuanto a las trece cortinas y la renovación anual de dos. El relato de los 300 Kohanim es analizado por Jazal y los comentaristas como expresión del inmenso peso de una cortina húmeda de un tefaj de espesor.',
+    dimension: '82 muchachas · 72 cabos · 2 cortinas nuevas al año',
+    summary: 'De las trece cortinas, siete estaban en las puertas, una en el Ulam, una en el Heijal, dos ante el Devir y dos arriba. Ochenta y dos muchachas tejían la cortina de un tefaj de espesor (Shekalim 8:5).',
+    reconciliation: 'Yomá 54a enumera las trece cortinas. Shekalim 8:5 describe el tejido.',
   },
   pinchas_96_niches: {
     title: 'Noventa y seis nichos de vestiduras · cámara de Pinjás',
@@ -449,10 +449,38 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Expansión ceremonial de Jerusalén y la Azará',
     summary: 'Ni los límites consagrados de Jerusalén ni el perímetro de la Azará pueden ampliarse sino mediante una solemne ceremonia nacional que exige: un Rey, un Profeta, los Urim y Tumim, el Gran Sanhedrín de 71 y canto levítico con arpas, liras y címbalos entonando Tehilim 30 («Aromimjá Hashem ki dilitani») en cada esquina. Ampliar Jerusalén requiere dos panes jametz de Todá llevados delante del tribunal (Beit HaBejirá 6:12; el Profeta determina cuál se come y cuál se quema), mientras que ampliar la Azará requiere restos de una ofrenda Minjá (sheyarei minjá, 6:13). Únicamente el terreno consagrado mediante este rito completo adquiere el estatus halájico de la ciudad o del patio.',
   },
+  helene_nivreshes: {
+    title: 'Lámpara de oro de la reina Helena',
+    summary: 'Encima de la entrada del Heijal, el oro reflejaba el amanecer y señalaba la hora del Shemá matinal (Yomá 3:10, 37a–b). La forma es artística.',
+  },
+  shlomo_dedication: {
+    title: 'Estrado de Shlomó y cubierta de Shabat',
+    summary: 'En la dedicación Shlomó oró sobre un estrado de bronce de 5×5×3 amot (II Crónicas 6:13). El refugio de Shabat es posterior. Se muestran juntos para su estudio.',
+  },
+  shlomo_gold_work: {
+    title: 'Árboles de oro de Shlomó',
+    summary: 'Los árboles frutales de oro (Yomá 21b y 39b), las piedras preciosas y el oro de Parváyim se representan de forma artística.',
+  },
+  herodian_retaining_enclosure: {
+    title: 'Recinto herodiano · contexto arqueológico',
+    summary: 'El borde azul y dorado indica las 500×500 amot para el estudio. Las puertas de Barclay y Warren y el retranqueo de las hiladas son contexto arqueológico de nivel A.',
+    dimension: 'Recinto de unos 488×280 m · límite sagrado de 500×500 amot',
+    subDetails: [
+      { label: 'Límite de las 500×500 amot', dimension: '240×240 m con marcadores en las esquinas' },
+      { label: 'Correspondencia con los restos actuales', dimension: 'Muro occidental y puertas de Juldá' },
+    ],
+    reconciliation: 'La línea de color es una ayuda visual para la medida de Middot 2:1.',
+  },
+  amaltraos_klonsaos: {
+    title: 'Dinteles y puntales del Ulam',
+    summary: 'Los cinco dinteles son de roble milá (Middot 3:7) y los puntales de cedro (3:8).',
+    dimension: 'Cinco dinteles de 22 a 30 amot',
+    reconciliation: 'Cada dintel sobresale una amá por cada lado del inferior. La reconstrucción ajusta la longitud al ancho de la entrada.',
+  },
   shushan_amah_rods: {
     title: 'Dos varas patrón de amá sobre Sháar Shushán',
-    dimension: '1 amá estándar de 6 tefajim + ½ etzba · + 1 etzba',
-    summary: 'En una cámara edificada sobre la puerta oriental Shushán reposaban dos varas patrón de medida: una en la esquina noreste que excedía la amá estándar de Moshé en medio dedo (empleada para orfebrería fina y utensilios de oro y plata), y otra en la esquina sureste que la excedía en un dedo entero (empleada para mampostería y obra gruesa). Los artesanos recibían medidas ligeramente mayores para garantizar que no hubiera merma alguna en las donaciones consagradas.',
+    dimension: 'NE 24½ · SE 25 etzbaot',
+    summary: 'Los artesanos recibían según la amá pequeña y devolvían según la grande para evitar la meilá (Kelim 17:9). En el noreste, 24½ dedos para oro y plata. En el sureste, 25 para construcción (Pesajim 86a).',
   },
   silver_kevesh_table: {
     title: 'Mesa de plata de utensilios al oeste del Kévesh y las 13 mesas',
@@ -487,7 +515,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   thirteen_azarah_gates: {
     title: '7 frente a 13 puertas de la Azará y 13 postraciones, shofarot y mesas',
     dimension: '7 puertas estándar (Middot 1:4–5) frente a 13 puertas/postraciones/shofarot/mesas',
-    summary: 'La Mishná Middot enumera siete puertas principales de la Azará (tres al sur, tres al norte y una al este: Nikanor), mientras que Shekalim 6:3 registra trece puertas junto con trece postraciones (correspondientes a las trece brechas reparadas en el Soreg), trece alcancías con forma de shofar y trece mesas del Templo. El Rosh, Rabí Shemayá, Tosefot Yom Tov / Tzurat HaBayit, Rabí Shlomó Sirilio y Meléjet Shlomó armonizan ambas enumeraciones a lo largo del perímetro del patio.',
+    summary: 'Middot 2:3 relaciona las trece postraciones con las brechas reparadas del Soreg. En 2:6 Abá Yosé ben Janán las relaciona con trece puertas, incluidas las dos portezuelas de Nikanor.',
   },
   parah_beis_haeven: {
     title: 'Cuarentena en Lishkat Beit HaEven y niños montando bueyes hacia Shiloaj',

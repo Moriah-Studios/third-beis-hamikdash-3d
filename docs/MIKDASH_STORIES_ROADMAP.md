@@ -144,7 +144,7 @@ Era distribution across the 52 catalog stories (**52 / 52 implemented across Pas
 #### Rank #4 — Construction of Bayis Rishon with the *Shamir* (No Iron Tools!) `[IMPLEMENTED — Pass #98]`
 - **StoryId:** `rishon_shamir_build`
 - **Era:** `bayis_rishon`
-- **Primary Citations:** *Melachim I* 6:1–7, 6:11–14, 6:22 · *Gittin* 68a–b · *Sotah* 48b · *Devarim* 27:5–6 · *Middos* 3:4 · *Rambam, Beis HaBechirah* 1:12
+- **Primary Citations:** *Melachim I* 6:1–7, 6:11–14, 6:22 · *Gittin* 68a–b · *Sotah* 48b · *Devarim* 27:5–6 · *Middos* 3:4 · *Rambam, Beis HaBechirah* 1:9 and 1:11
 - **3D Location:** *Har HaMoriah* Sanctuary perimeter, quarry-finished ashlar courses, *Heichal* interior cedar-and-gold paneling, *Yatzia* side chambers.
 - **Storyboard (4 scenes):**
   1. **Silence at the Building Site (*Melachim I* 6:7):** Rising white ashlar walls lock into place without a single hammer, axe, or chisel sound on the mountain — *"lo nishma ba'bayis."*
