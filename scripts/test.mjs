@@ -14982,6 +14982,7 @@ async function main() {
     await checkPass144StoryStagingAndCameras(vite);
     await checkPass146TzidkiyahuEscapeAndCave(vite);
     await checkPass147UeHudBridgeAndBundle(vite);
+    await checkPass148HorizonLampsBands(vite);
     await checkCityExpansionAcrossEras(vite);
     await checkAccountTourUxFixes(vite);
     await checkUxAuditWave1(vite);
@@ -23079,7 +23080,7 @@ async function checkCityExpansionAcrossEras(vite) {
 
       // 6. No new part stands in an older one.
       const older = [];
-      city.group.traverse((o) => { if (o.isMesh && !o.userData.cityLayer && drawn(o) && !/dry-stone|pilgrim|dove|chimney/.test(o.name)) older.push(o); });
+      city.group.traverse((o) => { if (o.isMesh && !o.userData.cityLayer && drawn(o) && !/dry-stone|pilgrim|dove|chimney|horizon-hills/.test(o.name)) older.push(o); });
       const before = planOf(older);
       const clashes = new Map();
       for (const [key, [low, high, names]] of plan) {
@@ -23369,7 +23370,7 @@ async function checkCityExpansionAcrossEras(vite) {
     // The camera of `teves_water_ration` sees the cast, over the captions, and past them the bank round the city. A line of
     // sight ends at the ground, at any building of the city, and at the south wall of Har HaBayis with its merlons.
     const skyline = [];
-    city.group.traverse((o) => { if (o.isMesh && drawn(o) && !/pilgrim|dove|water/.test(o.name)) skyline.push(o); });
+    city.group.traverse((o) => { if (o.isMesh && drawn(o) && !/pilgrim|dove|water|horizon-hills/.test(o.name)) skyline.push(o); });
     const tops = planOf(skyline, true);
     const seen = ({ pos, scale }, [x, y, z]) => {
       const steps = Math.ceil(Math.hypot(x - pos.x, z - pos.z));
@@ -29822,6 +29823,276 @@ async function checkCinematicSky(vite) {
     await renderer.dispose();
   }
   console.log('  PASS  GLSL and emitted WGSL march 16 × 5, 2 shadow taps, 0 TSL fallbacks, 4 Ultra → Low cycles and teardown');
+}
+
+/** The mountains round Yerushalayim, the oil lamps of the gates and porches, and the marble bands of the outer court. */
+async function checkPass148HorizonLampsBands(vite) {
+  console.log('\nPass #148: Mountains on the horizon, oil lamps of the gates & porches, marble bands of the outer court');
+  // The copy of Three.js that the builders use, or their materials are strangers to it.
+  const T = await vite.ssrLoadModule('three');
+  const { buildJerusalemCity } = await vite.ssrLoadModule('/src/builders/jerusalemCity.ts');
+  const { buildMasonryRecord, buildTempleArchitecture, layCourtBands } = await vite.ssrLoadModule('/src/builders/templeArchitecture.ts');
+  const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+  const { SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS } = await vite.ssrLoadModule('/src/materials/shaders.ts');
+  const { drawnTerrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const { sourceIdOf } = await vite.ssrLoadModule('/src/engine/sourceTags.ts');
+  const { SOURCE_ENTRIES } = await vite.ssrLoadModule('/src/data/sources.ts');
+  const { AMAH, GATES, KOHANIM_CHAMBERS, NORTH_GATE_SERVICE, OUTER_CHAMBERS, validateBlueprint } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { EZRAS_NASHIM_THIRD } = await vite.ssrLoadModule('/src/specs/shittos.ts');
+  const { findCoplanarOverlaps } = await import('./audit-coplanar.mjs');
+  const ERAS = { mishkan: false, shiloh: false, bayis_rishon: true, bayis_sheni_ezra: true, bayis_sheni: true, bayis_shlishi: true };
+
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const pen = new Proxy({}, { get: (_, key) => (key === 'getImageData' || key === 'createImageData'
+    ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+    : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })), set: () => true });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) } });
+  // The photograph of today's city cannot load without a browser.
+  const [warn, error] = [console.warn, console.error];
+  console.warn = console.error = () => {};
+  const horizon = Object.fromEntries(Object.entries(SHARED_HORIZON_UNIFORMS).map(([key, { value }]) => [key, value.clone()]));
+  const glow = SHARED_FIRE_LIGHTS.uLampGlow.value;
+  let city, temple;
+  try {
+    // 1. The mountains: two lean indexed sheets beyond the terrain and the photograph of the city.
+    city = buildJerusalemCity(createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 1 } }, 'low'), {});
+    const hills = city.group.getObjectByName('horizon-hills');
+    const [outer, inner] = ['horizon-hills-outer', 'horizon-hills-inner'].map((name) => hills.getObjectByName(name));
+    assert.deepEqual(hills.children, [outer, inner], 'One draw call for each range, the far one first');
+    let triangles = 0;
+    for (const [mesh, from, to] of [[inner, 4400, 6800], [outer, 8500, 13500]]) {
+      const { geometry, material, name } = mesh;
+      const { position, normal } = geometry.attributes;
+      assert.ok(geometry.index, `${name} must be indexed`);
+      triangles += geometry.index.count / 3;
+      for (const { array } of [geometry.index, ...Object.values(geometry.attributes)]) assert.equal(array.byteLength, array.buffer.byteLength, `${name} must own buffers of its exact size`);
+      assert.ok(!mesh.castShadow && !mesh.receiveShadow, `${name} must stay out of the shadows`);
+      assert.equal(material, outer.material, 'Both ranges share one material');
+      const p = new T.Vector3(), n = new T.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i);
+        n.fromBufferAttribute(normal, i);
+        const r = Math.hypot(p.x, p.z);
+        assert.ok(r >= from && r <= to, `${name} must stand ${from}–${to} m away, got ${r.toFixed(0)}`);
+        assert.ok(p.y > -200 && p.y < 1100, `${name}: height ${p.y.toFixed(0)}`);
+        assert.ok(Math.abs(n.length() - 1) < 1e-3 && n.x * p.x + n.z * p.z < 0, `${name} must face the Azarah`);
+      }
+      // The first and the last vertex of each line stand in one place. They must also share a normal, or a seam shows.
+      for (let row = 0; row < position.count; row += 361) for (const attribute of [position, normal]) for (let k = 0; k < 3; k++) {
+        assert.ok(Math.abs(attribute.getComponent(row, k) - attribute.getComponent(row + 360, k)) < 1e-4, `${name} must close without a seam`);
+      }
+      assert.deepEqual(new T.Raycaster(new T.Vector3(0, 60, 0), new T.Vector3(1, 0, 0)).intersectObject(mesh), [], `${name} must not be found by a ray`);
+    }
+    assert.ok(triangles >= 3000 && triangles <= 5200, `The mountains take ${triangles} triangles`);
+    const { material } = inner;
+    assert.equal(material.type, 'MeshStandardMaterial');
+    assert.equal(material.onBeforeCompile, T.Material.prototype.onBeforeCompile, 'A plain material passes the WebGPU bridge without a fallback');
+    assert.ok(material.vertexColors && 'TB_NO_POINT_LIGHTS' in material.defines && !material.transparent && !material.depthWrite && !material.fog);
+    assert.deepEqual([material.roughness, material.metalness, material.side], [0.96, 0, T.FrontSide]);
+    assert.ok(material.userData.tslFromShader, 'Exported models leave the mountains out');
+    assert.ok(outer.renderOrder > 1000 && inner.renderOrder > outer.renderOrder, 'After the sky, and the far range before the near one');
+
+    // 2. They are seen: over the hills round the city from the air, and in the east also from before the Ulam.
+    const rise = (mesh, eye, bearing) => {
+      const at = mesh.geometry.getAttribute('position');
+      let best = -Infinity;
+      for (let i = bearing; i < at.count; i += 361) best = Math.max(best, Math.atan2(at.getY(i) - eye[1], Math.hypot(at.getX(i) - eye[0], at.getZ(i) - eye[2])));
+      return T.MathUtils.radToDeg(best);
+    };
+    const skyline = (eye, bearing) => {
+      const [x, z] = [Math.sin(T.MathUtils.degToRad(bearing)), -Math.cos(T.MathUtils.degToRad(bearing))];
+      let best = -Infinity;
+      for (let r = 160; r < 4590; r *= 1.03) best = Math.max(best, Math.atan2(drawnTerrainHeightAt(x * r, z * r) - eye[1], Math.hypot(x * r - eye[0], z * r - eye[2])));
+      return T.MathUtils.radToDeg(best);
+    };
+    for (let bearing = 0; bearing < 360; bearing += 15) {
+      for (const eye of [[0, 90, 0], [-235, 125, 95]]) {
+        assert.ok(Math.max(rise(inner, eye, bearing), rise(outer, eye, bearing)) > skyline(eye, bearing) + 0.3, `No mountain stands over the hills at a bearing of ${bearing}°`);
+      }
+      if (bearing >= 60 && bearing <= 135) assert.ok(rise(outer, [0, 90, 0], bearing) > rise(inner, [0, 90, 0], bearing) + 1, `The wall of Moab must stand high at ${bearing}°`);
+    }
+    const ulam = [-24, 16, 0];
+    for (const bearing of [90, 105, 120, 135]) assert.ok(rise(outer, ulam, bearing) > skyline(ulam, bearing) + 0.3, `Moab must be seen from the Ulam at ${bearing}°`);
+
+    // 3. A camera sees no further than its far plane. Each range is drawn nearer, on the same lines of sight, and put back.
+    const scene = new T.Scene();
+    scene.fog = new T.FogExp2(0xffffff, 0.00032);
+    const [p, q, eye] = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+    const drawnBy = (camera, mesh, check) => {
+      camera.updateMatrixWorld();
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      const still = mesh.matrixWorld.clone();
+      mesh.onBeforeRender(undefined, scene, camera);
+      const at = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < at.count; i += 7) check(p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).sub(eye), q.fromBufferAttribute(at, i).applyMatrix4(still).sub(eye));
+      mesh.onAfterRender(undefined, scene, camera);
+      assert.ok(mesh.matrixWorld.equals(still), 'The range must be put back after its draw');
+    };
+    hills.updateMatrixWorld(true);
+    for (const at of [[0, 6, 0], [-235, 125, 95], [-330, 300, 160]]) for (const mesh of [outer, inner]) {
+      const camera = new T.PerspectiveCamera(50, 16 / 9, 0.35, 5600);
+      camera.position.set(...at);
+      drawnBy(camera, mesh, (seen, real) => {
+        assert.ok(seen.length() < camera.far, `${mesh.name} is cut off by the far plane`);
+        assert.ok(seen.normalize().distanceTo(real.normalize()) < 1e-5, `${mesh.name} must keep its place in the picture`);
+      });
+    }
+    for (const far of [400, 30000]) drawnBy(new T.PerspectiveCamera(90, 1, 0.1, far), inner, (seen, real) => assert.ok(seen.equals(real), `A lens of ${far} m must find the mountains in their own place`));
+
+    // 4. The haze before them has the colour of the horizon, and is made again only when that changes.
+    const table = material.emissiveMap;
+    const { uGlowDirection, uHorizonSun, uHorizonAnti } = SHARED_HORIZON_UNIFORMS;
+    uGlowDirection.value.set(1, 0.2, 0);
+    uHorizonSun.value.setRGB(1.5, 0.9, 0.5);
+    uHorizonAnti.value.setRGB(0.3, 0.4, 0.6);
+    const lens = new T.PerspectiveCamera(50, 1, 0.35, 5600);
+    const drawn = () => { outer.onBeforeRender(undefined, scene, lens); outer.onAfterRender(undefined, scene, lens); return table.version; };
+    const first = drawn();
+    assert.equal(drawn(), first, 'The same air must not be painted twice');
+    const airAt = (bearing) => [0, 1, 2].map((c) => T.DataUtils.fromHalfFloat(table.image.data[(64 + Math.round(bearing / 360 * 64 - 0.5)) * 4 + c]));
+    for (const [bearing, want] of [[90, [1.5, 0.9, 0.5]], [270, [0.3, 0.4, 0.6]]]) airAt(bearing).forEach((v, c) => assert.ok(Math.abs(v - want[c]) < 0.02, `Haze at ${bearing}°: ${airAt(bearing)}`));
+    const clear = material.color.r;
+    scene.fog.density = 0.00075;
+    assert.ok(drawn() > first && material.color.r < clear, 'Rain must take the relief away');
+
+    // 5. They stand round Yerushalayim, also round the city of today, and not in the wilderness or at Shiloh.
+    for (const [era, shown] of Object.entries(ERAS)) {
+      city.setEra(era);
+      assert.equal(hills.visible, shown, `${era}: mountains of Yerushalayim`);
+    }
+    city.setPresentOnly(true);
+    assert.ok(hills.visible, 'The mountains also stand round the city of today');
+    city.setPresentOnly(false);
+    const freed = new Set();
+    for (const item of [inner.geometry, outer.geometry, material, table]) item.addEventListener('dispose', () => freed.add(item));
+    city.dispose();
+    city = undefined;
+    assert.equal(freed.size, 4, 'Every buffer of the mountains must be freed');
+    // Each change of era also began to load the town of that era. Let those loads end before the server closes.
+    await Promise.all(['cityErasEarly', 'cityErasJerusalem'].map((name) => vite.ssrLoadModule(`/src/builders/${name}.ts`)));
+    console.log(`  PASS  ${triangles} indexed triangles in 2 draws, 5.0–5.9 and 9.7–11.5 km away, right in every lens, era-gated and freed`);
+
+    // 6. The lamps: one batch of bodies and one of flames for each courtyard, because a reading can hide the outer one alone.
+    temple = buildTempleArchitecture(createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low'));
+    temple.group.updateMatrixWorld(true);
+    const lamps = [];
+    temple.group.traverse((o) => { if (o.name === 'oilLamp') lamps.push(o); });
+    const flames = lamps.filter((o) => o.material.name.startsWith('oil lamp flame'));
+    const bodies = lamps.filter((o) => !flames.includes(o));
+    assert.deepEqual([bodies.length, flames.length], [2, 2], 'The lamps take two batches of bodies and two of flames');
+    assert.equal(flames[0].material, flames[1].material);
+    let count = 0;
+    const local = new T.Matrix4();
+    const floors = [
+      ...GATES.map(({ bounds: { x, z }, floor, side, id, inner: isInner }) => ({ x, z, floor, id, side, source: isInner ? 'inner_gates' : 'outer_gates' })),
+      ...OUTER_CHAMBERS.map((b) => ({ ...b, floor: b.y[0] + 0.84, id: 'outer chamber', source: 'outer_lishkos' })),
+      ...KOHANIM_CHAMBERS.map((b) => ({ ...b, floor: b.y[0] + 0.84, id: 'chamber of the Kohanim', source: 'kohanim_chambers' })),
+      { ...NORTH_GATE_SERVICE.washRoom, floor: NORTH_GATE_SERVICE.washRoom.y[0] + 0.84, id: 'wash room', source: 'north_inner_gate_porch' },
+    ];
+    const served = new Map();
+    for (const mesh of lamps) {
+      assert.ok(mesh.isInstancedMesh && mesh.geometry.index && mesh.visible, 'Lamps are indexed instances');
+      assert.ok(!mesh.castShadow && 'TB_NO_POINT_LIGHTS' in mesh.material.defines && mesh.material.side === T.FrontSide);
+      assert.ok(mesh.geometry.index.count / 3 <= 170, `${mesh.material.name}: ${mesh.geometry.index.count / 3} triangles`);
+    }
+    for (const mesh of bodies) {
+      const twin = flames.find((o) => o.parent === mesh.parent);
+      assert.deepEqual([twin.count, [...twin.instanceMatrix.array]], [mesh.count, [...mesh.instanceMatrix.array]], 'Each lamp has its flame');
+      mesh.geometry.computeBoundingBox();
+      const { min, max } = mesh.geometry.boundingBox;
+      for (let i = 0; i < mesh.count; i++, count++) {
+        mesh.getMatrixAt(i, local);
+        const box = new T.Box3(min.clone(), max.clone()).applyMatrix4(local);
+        const at = p.setFromMatrixPosition(local).clone().divideScalar(AMAH);
+        const home = floors.find(({ x, z }) => at.x >= x[0] - 0.01 && at.x <= x[1] + 0.01 && at.z >= z[0] - 0.01 && at.z <= z[1] + 0.01);
+        assert.ok(home, `A lamp hangs in no gate and no porch at ${at.toArray().map((v) => v.toFixed(1))}`);
+        served.set(home, (served.get(home) ?? 0) + 1);
+        const over = box.min.y - home.floor * AMAH;
+        assert.ok(over >= 3.2 && over < 4.2, `${home.id}: a lamp hangs ${over.toFixed(2)} m over the floor`);
+        assert.equal(mesh.sources[i], home.source, `${home.id}: source of a lamp`);
+        // The aisle of a gate is ten amos wide, and no lamp reaches into it.
+        if (home.side) {
+          const across = home.side === 'east' ? [box.min.z, box.max.z] : [box.min.x, box.max.x];
+          assert.ok(Math.min(...across.map(Math.abs)) >= 5 * AMAH - 1e-4, `${home.id}: a lamp reaches into the aisle`);
+        }
+      }
+    }
+    assert.deepEqual([...new Set(GATES.map((_, i) => served.get(floors[i])))], [8], 'Eight lamps in each gate');
+    assert.ok(floors.slice(GATES.length).every((home) => served.get(home) === 2), 'Two lamps on the back wall of each porch');
+    assert.ok([...new Set(bodies.flatMap(({ sources }) => sources))].every((id) => SOURCE_ENTRIES.some((entry) => entry.id === id)));
+    for (const [value, want] of [[0.12, 2.8], [1, 3.6]]) {
+      SHARED_FIRE_LIGHTS.uLampGlow.value = value;
+      temple.update(0, 0);
+      assert.ok(Math.abs(flames[0].material.emissiveIntensity - want) < 1e-6, `Flame at a glow of ${value}: ${flames[0].material.emissiveIntensity}`);
+    }
+    assert.equal(flames[0].material.emissive.getHexString(), 'ff9d3b');
+    let lights = 0;
+    for (const mesh of lamps) mesh.parent.traverse((o) => { if (o.isLight) lights++; });
+    assert.equal(lights, 0, 'The lamps bring no light source with them');
+
+    // 7. The bands lie over the paving, a finger thick, and meet neither one another nor a building.
+    const bands = temple.group.getObjectByName('outer-court-bands');
+    assert.ok(!bands.castShadow && bands.receiveShadow && bands.geometry.index && sourceIdOf(bands) === 'outer_court_ritzpah');
+    assert.equal(bands.material.side, T.FrontSide);
+    assert.deepEqual([bands.material.polygonOffsetFactor, bands.material.polygonOffsetUnits], [0, -1], 'A slope factor would pull the bands through a floor laid over them');
+    const at = bands.geometry.getAttribute('position');
+    const slabs = [];
+    // Each slab is a face and four bevelled edges, of four corners each.
+    for (let i = 0; i < at.count; i += 20) {
+      const box = new T.Box3();
+      for (let k = i; k < i + 20; k++) box.expandByPoint(p.fromBufferAttribute(at, k));
+      slabs.push(box);
+      assert.ok(box.max.y >= 0.012 && box.max.y <= 0.018 && box.min.y < 0 && box.min.y > -0.01, `A band stands ${(box.max.y * 1000).toFixed(1)} mm over the paving`);
+    }
+    slabs.forEach((one, i) => {
+      assert.ok(one.min.x > -244 * AMAH && one.max.x < 200 * AMAH && Math.max(-one.min.z, one.max.z) < 200 * AMAH, 'The bands keep to the open court');
+      // The stream crosses the eastern way between its kerbs.
+      assert.ok(one.min.x < 100 * AMAH || one.max.z < 1.85 * AMAH || one.min.z > 4.15 * AMAH, 'No band may lie across the stream');
+      for (const { inner: isInner, bounds: { x, z } } of GATES) {
+        assert.ok(!isInner || one.max.x < x[0] * AMAH || one.min.x > x[1] * AMAH || one.max.z < z[0] * AMAH || one.min.z > z[1] * AMAH, 'No band may run under an inner gate');
+      }
+      for (const two of slabs.slice(i + 1)) {
+        const [x, z] = ['x', 'z'].map((axis) => Math.min(one.max[axis], two.max[axis]) - Math.max(one.min[axis], two.min[axis]));
+        assert.ok(x < 1e-5 || z < 1e-5, 'Two slabs of the bands lie over each other');
+      }
+    });
+    assert.ok(slabs.length > 300, `Only ${slabs.length} slabs`);
+    assert.ok(EZRAS_NASHIM_THIRD.floor * AMAH - 0.018 > 0.012, 'The floor of the Ezras Nashim must cover the bands');
+    const near = new T.Box3().setFromObject(bands).expandByScalar(0.5);
+    const flat = [];
+    temple.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.name.startsWith('outer-court')) flat.push(o); });
+    assert.ok(flat.length === 2 && near.intersectsBox(new T.Box3().setFromObject(flat[0])));
+    assert.deepEqual(findCoplanarOverlaps(flat).sites, [], 'The bands must not share a plane with the paving');
+    assert.deepEqual(validateBlueprint(240), []);
+    console.log(`  PASS  ${count} lamps in 4 batches at least 3.2 m over the floor with no light source, ${slabs.length} slabs 15 mm over the paving, clean blueprint`);
+
+    // 8. The worker makes the same lamps and bands, byte by byte.
+    const record = buildMasonryRecord();
+    const nodes = [];
+    const walk = (node) => { if (node.name === 'oilLamp' || node.name === 'outer-court-bands') nodes.push(node); node.children?.forEach(walk); };
+    record.stages.flat().forEach(walk);
+    const bytes = ({ array }) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
+    const own = [bands, ...lamps];
+    assert.equal(nodes.length, own.length, 'The worker makes the same meshes');
+    for (const node of nodes) {
+      const { attributes } = record.geometries[node.geometry];
+      const match = own.findIndex((mesh) => mesh.name === node.name
+        && attributes.every(({ name, buffer }) => bytes(mesh.geometry.getAttribute(name)).equals(Buffer.from(buffer)))
+        && (node.placed === undefined || bytes(mesh.instanceMatrix).equals(Buffer.from(record.geometries[node.placed].attributes[0].buffer))));
+      assert.ok(match >= 0, `${node.name}: the worker and the page must make the same bytes`);
+      own.splice(match, 1);
+    }
+    assert.ok(layCourtBands().build().getAttribute('position').array.every((v, i) => v === at.array[i]), 'The bands are the same in every build');
+    console.log('  PASS  Lamps and bands of the worker equal those of the page in every byte');
+  } finally {
+    [console.warn, console.error] = [warn, error];
+    for (const [key, value] of Object.entries(horizon)) SHARED_HORIZON_UNIFORMS[key].value.copy(value);
+    SHARED_FIRE_LIGHTS.uLampGlow.value = glow;
+    city?.dispose();
+    temple?.dispose();
+    if (saved) Object.defineProperty(globalThis, 'document', saved);
+    else delete globalThis.document;
+  }
 }
 
 main().catch((err) => {

@@ -11,6 +11,7 @@
  *  - The camps, the town of Shiloh and the quarters of Yerushalayim come from `cityErasEarly.ts` and
  *    `cityErasJerusalem.ts`. They load with the first visit to their era, and are never built while the aerial
  *    photograph of today's city is shown
+ *  - The mountains on the horizon are two indexed sheets of about 5,000 triangles in all, in every era of Yerushalayim
  *  - Era gating ensures:
  *      · mishkan / shiloh -> the camps in the wilderness, or the town on the tell (quarters hidden; doves soar overhead)
  *      · bayis_rishon     -> Har HaBayis + Solomonic Ophel wall/four-chambered gate/palace +
@@ -862,6 +863,236 @@ uniform float uBirdTime;`)
       mat.dispose();
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Mountains on the horizon ("Yerushalayim, mountains surround it", Tehillim 125:2)
+// ---------------------------------------------------------------------------
+
+/** Heights in metres above the Azarah by compass bearing in degrees (0 = north, 90 = east). */
+type Skyline = readonly (readonly [bearing: number, height: number])[];
+/** One line of vertices round the horizon, from the foot of a range to the land behind its crest. */
+interface HillLine {
+  /** Distance from the Azarah in metres, and how far the spurs come forward and the wadis go back. */
+  radius: number; spurs: number;
+  /** Height as a share of the crest. Zero is the foot of the range. */
+  rise: number;
+  /** Share of the light of the slope that reaches the eye through the haze. The foot is lost in it. */
+  clear: number;
+  color: number; far: number;
+}
+interface HillRange {
+  name: string; foot: number; roughness: number; skyline: Skyline; lines: readonly HillLine[]; seed: number;
+  /** Bearings between which `far` replaces `color`, and the width of the change. */
+  farColor: readonly [from: number, to: number, blend: number];
+}
+
+/** One column of vertices for each degree. */
+const HILL_COLUMNS = 360;
+const HILL_RANGES: readonly HillRange[] = [
+  {
+    // Across the Jordan the long level wall of Gilead and Moab. Elsewhere softer peaks of Yehudah and Binyamin.
+    // In nature it lies some forty kilometres off, its crest barely clears the horizon, and Har HaZeisim hides it from the
+    // courts. Here it is nearer and higher, so that it can be seen from the Ulam and from the air. It is scenery, not a survey.
+    name: 'horizon-hills-outer', foot: -170, roughness: 0.17, seed: 40717,
+    skyline: [[0, 300], [28, 410], [46, 640], [62, 810], [77, 840], [92, 960], [108, 890], [124, 850], [142, 690], [160, 470], [185, 330], [215, 370], [250, 290], [285, 260], [322, 340]],
+    lines: [
+      { radius: 9750, spurs: 0, rise: 0, clear: 0, color: 0x8f8368, far: 0x5a627a },
+      { radius: 10150, spurs: 420, rise: 0.34, clear: 0.2, color: 0x80745a, far: 0x434c66 },
+      { radius: 10550, spurs: 480, rise: 0.72, clear: 0.42, color: 0x8d8066, far: 0x3c4663 },
+      { radius: 10850, spurs: 260, rise: 1, clear: 0.55, color: 0xa89b80, far: 0x545d78 },
+      { radius: 11350, spurs: 120, rise: 1.04, clear: 0.48, color: 0xa89b80, far: 0x626a82 },
+    ],
+    farColor: [40, 150, 22],
+  },
+  {
+    // Har HaTzofim towards Anasos in the north-east, Nevi Shmuel in the north-west, the highland towards Kiryas Yearim and
+    // Tzorah in the west, Har Gilo and Beis Lechem in the south. In the east the ground falls to the Jordan.
+    name: 'horizon-hills-inner', foot: -10, roughness: 0.34, seed: 12502,
+    skyline: [[0, 225], [25, 262], [45, 245], [68, 175], [92, 118], [122, 104], [150, 138], [180, 196], [205, 272], [230, 218], [265, 238], [292, 206], [318, 290], [340, 236]],
+    lines: [
+      { radius: 5010, spurs: 0, rise: 0, clear: 0, color: 0x8d7a55, far: 0x9a815a },
+      { radius: 5290, spurs: 210, rise: 0.4, clear: 0.32, color: 0x74653f, far: 0x8a6f47 },
+      { radius: 5540, spurs: 240, rise: 0.76, clear: 0.5, color: 0x84714a, far: 0x9b8058 },
+      { radius: 5740, spurs: 130, rise: 1, clear: 0.58, color: 0xa4946f, far: 0xab956d },
+    ],
+    farColor: [60, 160, 30],
+  },
+];
+/** Where the drawn terrain ends, in metres. The hills stand beyond it. */
+const HILL_GROUND = 4600;
+/** Bearings in the table of the haze colour round the horizon. */
+const HAZE_BEARINGS = 64;
+
+/** Value noise that closes after one turn. `turn` runs from 0 to 1. */
+function horizonNoise(seed: number, cells: readonly number[]): (turn: number) => number {
+  const rand = seededRandom(seed);
+  const octaves = cells.map((n) => Array.from({ length: n }, () => rand() * 2 - 1));
+  const whole = cells.reduce((sum, _, i) => sum + 0.55 ** i, 0);
+  return (turn) => octaves.reduce((sum, row, i) => {
+    const x = turn * row.length;
+    const cell = Math.floor(x);
+    const f = x - cell;
+    const s = f * f * (3 - 2 * f);
+    return sum + 0.55 ** i * (row[cell % row.length]! * (1 - s) + row[(cell + 1) % row.length]! * s);
+  }, 0) / whole;
+}
+
+function skylineAt(skyline: Skyline, bearing: number): number {
+  const next = skyline.findIndex(([at]) => at > bearing);
+  const [b0, h0] = skyline[(next < 0 ? skyline.length : next) - 1]!;
+  const [b1, h1] = next < 0 ? [skyline[0]![0] + 360, skyline[0]![1]] as const : skyline[next]!;
+  const f = (bearing - b0) / (b1 - b0);
+  return h0 + (h1 - h0) * f * f * (3 - 2 * f);
+}
+
+/**
+ * One range as a single indexed sheet that faces the Azarah. The rows of triangles run from the far side to the near side:
+ * the range writes no depth, so its own near slopes have to be drawn over the slopes behind them.
+ */
+function hillRangeGeometry(range: HillRange): THREE.BufferGeometry {
+  const { lines, foot, roughness, seed, farColor: [from, to, blend] } = range;
+  const columns = HILL_COLUMNS + 1;
+  const crest = horizonNoise(seed, [19, 47, 103, 181]);
+  // One set of spurs and wadis runs down the whole slope, and each line strays a little from it.
+  const spurs = horizonNoise(seed + 7, [31, 71, 149]);
+  const stray = lines.map((_, i) => horizonNoise(seed + 31 * (i + 1), [53, 120]));
+  const position = new Float32Array(lines.length * columns * 3);
+  const color = new Float32Array(lines.length * columns * 3);
+  const uv = new Float32Array(lines.length * columns * 2);
+  const [near, far] = [new THREE.Color(), new THREE.Color()];
+  lines.forEach((line, row) => {
+    for (let i = 0; i < columns; i++) {
+      const turn = (i % HILL_COLUMNS) / HILL_COLUMNS;
+      const bearing = turn * 360;
+      const angle = turn * Math.PI * 2;
+      const at = row * columns + i;
+      const fold = spurs(turn) + 0.35 * stray[row]!(turn);
+      const height = skylineAt(range.skyline, bearing) * (1 + 1.4 * roughness * crest(turn));
+      const y = foot + (height - foot) * line.rise * (1 + (line.rise < 1 ? 0.3 : 0.06) * fold);
+      const r = line.radius - line.spurs * fold;
+      position.set([Math.sin(angle) * r, y, -Math.cos(angle) * r], at * 3);
+      const east = THREE.MathUtils.smoothstep(bearing, from - blend, from + blend) * (1 - THREE.MathUtils.smoothstep(bearing, to - blend, to + blend));
+      // The haze is part of the vertex colour: a slope keeps only the share of its light that crosses the air before it.
+      // A spur stands in the light, and a wadi in its shade.
+      near.setHex(line.color).lerp(far.setHex(line.far), east).multiplyScalar(line.clear * Math.max(0.4, 1 + 0.7 * fold));
+      color.set([near.r, near.g, near.b], at * 3);
+      // The rest is the light of the air, from the table of `hazeOf`. The two rows of that table are read at their middles.
+      uv.set([i / HILL_COLUMNS, 0.25 + 0.5 * (1 - line.clear)], at * 2);
+    }
+  });
+  const index = new Uint16Array((lines.length - 1) * HILL_COLUMNS * 6);
+  let k = 0;
+  for (let row = lines.length - 2; row >= 0; row--) {
+    for (let i = 0; i < HILL_COLUMNS; i++) {
+      const [a, b] = [row * columns + i, (row + 1) * columns + i];
+      index.set([a, a + 1, b + 1, a, b + 1, b], k);
+      k += 6;
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  geometry.computeVertexNormals();
+  // The first and the last column stand in one place. Without a common normal a seam would show due north.
+  const normal = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const [one, two] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (let row = 0; row < lines.length; row++) {
+    const [first, last] = [row * columns, row * columns + HILL_COLUMNS];
+    one.fromBufferAttribute(normal, first).add(two.fromBufferAttribute(normal, last)).normalize();
+    normal.setXYZ(first, one.x, one.y, one.z);
+    normal.setXYZ(last, one.x, one.y, one.z);
+  }
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/**
+ * The hills round Yerushalayim beyond the drawn terrain, and the wall of Moab and Gilead behind them, one draw call each.
+ *
+ * They stand past the far plane of the camera and past the sky, so both are drawn right after the sky, and each is brought
+ * nearer while it is drawn: shrunk towards the eye, which leaves every point on the same line of sight. The picture and the
+ * parallax are those of the true distance. Haze needs no shader of its own: see `hillRangeGeometry`.
+ */
+function buildHorizonHills(own: <T extends { dispose(): void }>(x: T) => T): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'horizon-hills';
+  const haze = new Uint16Array(HAZE_BEARINGS * 2 * 4);
+  const table = own(new THREE.DataTexture(haze, HAZE_BEARINGS, 2, THREE.RGBAFormat, THREE.HalfFloatType));
+  table.name = 'horizon-hills-haze';
+  table.minFilter = table.magFilter = THREE.LinearFilter;
+  table.wrapS = THREE.RepeatWrapping;
+  const material = own(new THREE.MeshStandardMaterial({
+    name: 'horizon-hills', vertexColors: true, roughness: 0.96, metalness: 0,
+    emissive: 0xffffff, emissiveMap: table, fog: false, depthWrite: false,
+  }));
+  material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+  // Exported models leave the hills out. Their haze has no counterpart there, and they would stand in it at full size.
+  material.userData.tslFromShader = true;
+
+  const { uGlowDirection, uHorizonSun, uHorizonAnti } = getSharedHorizonUniforms();
+  const seen: number[] = [];
+  /** Colour of the air before the hills, the same for a bearing as `GLSL_HORIZON` gives the sky and the fog. */
+  const hazeOf = (density: number): void => {
+    const [glow, sun, anti] = [uGlowDirection.value, uHorizonSun.value, uHorizonAnti.value];
+    const now = [density, glow.x, glow.z, sun.r, sun.g, sun.b, anti.r, anti.g, anti.b];
+    if (seen.length && now.every((v, i) => Math.abs(v - seen[i]!) < 1e-6)) return;
+    now.forEach((v, i) => { seen[i] = v; });
+    // Clear mountain air shows most of the relief. Rain and the haze of the evening take it away.
+    const clear = THREE.MathUtils.clamp(1.25 - density * 1250, 0.12, 1);
+    material.color.setScalar(clear);
+    const flat = Math.hypot(glow.x, glow.z) || 1;
+    for (let i = 0; i < HAZE_BEARINGS; i++) {
+      const angle = ((i + 0.5) / HAZE_BEARINGS) * Math.PI * 2;
+      const g = (Math.sin(angle) * glow.x - Math.cos(angle) * glow.z) / flat;
+      const towards = Math.max(0, g * 0.5 + 0.5) ** 3.5;
+      const air = [anti.r + (sun.r - anti.r) * towards, anti.g + (sun.g - anti.g) * towards, anti.b + (sun.b - anti.b) * towards];
+      for (const [row, share] of [[0, 1 - clear], [1, 1]] as const) {
+        const at = (row * HAZE_BEARINGS + i) * 4;
+        air.forEach((v, c) => { haze[at + c] = THREE.DataUtils.toHalfFloat(v * share); });
+        haze[at + 3] = THREE.DataUtils.toHalfFloat(1);
+      }
+    }
+    table.needsUpdate = true;
+  };
+  hazeOf(0.00032);
+
+  HILL_RANGES.forEach((range, order) => {
+    const geometry = own(hillRangeGeometry(range));
+    const reach = geometry.boundingSphere!.radius + geometry.boundingSphere!.center.length();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = range.name;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    // The ring goes round every camera.
+    mesh.frustumCulled = false;
+    // After the sky (render order 1000), the far range first.
+    mesh.renderOrder = 1001 + order;
+    // Nobody can point at them, and a ray for the ground must not end on them.
+    mesh.raycast = () => undefined;
+    const home = new THREE.Matrix4();
+    let moved = false;
+    mesh.onBeforeRender = (_renderer, scene, camera) => {
+      if (scene.fog instanceof THREE.FogExp2) hazeOf(scene.fog.density);
+      const lens = camera as THREE.PerspectiveCamera;
+      const { elements: e } = camera.matrixWorld;
+      const [x, y, z] = [e[12]!, e[13]!, e[14]!];
+      const nearer = (lens.far * 0.985) / (reach + Math.hypot(x, y, z));
+      // A short lens, such as that of a room probe, does not reach past the terrain and must not find hills in it.
+      if (!lens.isPerspectiveCamera || nearer >= 1 || lens.far < HILL_GROUND) return;
+      home.copy(mesh.matrixWorld);
+      moved = true;
+      mesh.matrixWorld.makeScale(nearer, nearer, nearer).setPosition(x * (1 - nearer), y * (1 - nearer), z * (1 - nearer)).multiply(home);
+    };
+    mesh.onAfterRender = () => {
+      if (moved) mesh.matrixWorld.copy(home);
+      moved = false;
+    };
+    group.add(mesh);
+  });
+  return group;
 }
 
 // ---------------------------------------------------------------------------
@@ -4529,6 +4760,9 @@ export function buildJerusalemCity(
   // Circling Jerusalem Doves
   const doves = buildCirclingDoves();
   group.add(doves.mesh);
+  // Outside `quarters`: the mountains also stand round the city of today, and they are never culled.
+  const horizonHills = buildHorizonHills(own);
+  group.add(horizonHills);
 
   let era: TempleEraId = 'bayis_shlishi';
   let existingPlatformOn = true;
@@ -4759,6 +4993,7 @@ export function buildJerusalemCity(
     syncRoad();
 
     doves.mesh.visible = isJerusalemEra(era) && !presentOnly;
+    horizonHills.visible = isJerusalemEra(era);
     applyLandmarkShadowQuality();
   };
   syncVisibility();

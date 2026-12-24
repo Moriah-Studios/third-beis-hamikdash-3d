@@ -74,7 +74,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
   | 'limestone' | 'wetStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'rock'
-  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inDark' | 'inSilver' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron';
+  | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inDark' | 'inSilver' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron' | 'lampFlame' | 'courtBand';
 
 interface MasonryPalette {
   get(mat: Mat, distant?: boolean): THREE.Material;
@@ -208,7 +208,7 @@ function paintRoom(): THREE.DataTexture {
 const LIBRARY: Partial<Record<Mat, MaterialName>> = {
   limestone: 'jerusalemLimestone', wetStone: 'jerusalemLimestone', wave: 'marbleWaveWall',
   wavePale: 'marbleWaveWall', waveBlue: 'marbleWaveWall', waveGreen: 'marbleWaveWall', shish: 'avneiShish', kachal: 'avneiKachal',
-  marmora: 'avneiMarmora', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
+  marmora: 'avneiMarmora', courtBand: 'avneiShish', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
   cedar: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
   inShish: 'avneiShish', inKachal: 'avneiKachal', inWave: 'marbleWaveWall', inGold: 'pureGold', inSatin: 'pureGold', inFloor: 'pureGold', inBronze: 'corinthianBronze',
   inRelief: 'goldCheruvimRelief', inCedar: 'lebanonCedar', inDark: 'lebanonCedar', inSilver: 'silverVessel', inCarved: 'pureGold',
@@ -220,7 +220,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
  */
 const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; roughScale?: number; tint?: P3 }>> = {
   limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
-  shish: { shade: 0.74, roughScale: 1.35 }, marmora: { shade: 0.85, roughScale: 1.25 }, kachal: { roughScale: 1.2 }, gold: { rough: 1.0 },
+  shish: { shade: 0.74, roughScale: 1.35 }, marmora: { shade: 0.85, roughScale: 1.25 }, courtBand: { shade: 0.92, roughScale: 1.6 }, kachal: { roughScale: 1.2 }, gold: { rough: 1.0 },
   relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.76, roughScale: 1.15 },
   // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
   // Bright burnished gold on mouldings, stiles, rosettes and pillars.
@@ -247,9 +247,11 @@ const TINT: Partial<Record<Mat, { of: Mat; tint: P3 }>> = {
 /** 'dark' beside limestone is this tint of it: the deep shade in a window or a hearth. */
 const SHADE: P3 = [0.016, 0.012, 0.008];
 /** The materials that read a tint. Every mesh of theirs must carry one. */
-const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved', 'inRelief', 'inSatin']);
+const TINTED: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'inCarved', 'inRelief', 'inSatin', 'courtBand']);
 /** Static masonry materials eligible for compile-time baked soffit + floor-junction vertex AO (strictly excludes gold/metal/wood/emissive/paroches/inFloor). */
 const ARCH_AO_MATS: ReadonlySet<Mat> = new Set<Mat>(['limestone', 'wave', 'shish', 'kachal', 'marmora', 'pave']);
+/** Strength of the light of an oil lamp's flame by day and after dark. */
+const LAMP_FLAME = [2.8, 3.6] as const;
 /** One relief register is half of its tile (gold-cheruvim-relief-v4.webp has two rows). At this size it is 6 amos high. */
 const RELIEF_TILE = 12 * AMAH;
 
@@ -313,6 +315,13 @@ function createPalette(library: MaterialLibrary): Palette {
       iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
       return iron;
     }
+    if (mat === 'lampFlame') {
+      const flame = new THREE.MeshStandardMaterial({
+        name: 'oil lamp flame', color: '#4a1c06', roughness: 1, emissive: '#ff9d3b', emissiveIntensity: LAMP_FLAME[0],
+      });
+      flame.defines = { ...flame.defines, TB_NO_POINT_LIGHTS: '' };
+      return flame;
+    }
     const source = library[LIBRARY[mat]!];
     const indoors = mat.startsWith('in');
     if (!indoors && !FINISH[mat]) return source;
@@ -335,6 +344,13 @@ function createPalette(library: MaterialLibrary): Palette {
       copy.customProgramCacheKey = source.customProgramCacheKey;
     }
     inherit(mat, copy, source);
+    if (mat === 'courtBand') {
+      // From far above, fifteen millimetres are less than one step of the depth buffer. One step nearer settles it.
+      // No slope factor: at a low angle that would pull the bands through a floor laid over them.
+      copy.polygonOffset = true;
+      copy.polygonOffsetFactor = 0;
+      copy.polygonOffsetUnits = -1;
+    }
     linked.push({ mat, copy, source });
     return copy;
   };
@@ -2502,6 +2518,35 @@ function grapesGeometry(detail: 0 | 1 | 2 = 0): THREE.BufferGeometry {
 /** Studs and rosettes are drawn until their whole width, 2 at scale 1, is about a pixel and a half. */
 const SPECK = 1.3;
 
+/**
+ * A plain bronze oil lamp on a wall bracket: a round plate, an arm, and a small fluted dish whose rim is drawn out into
+ * one spout for the wick. The wall is at z = 0, and the lamp reaches half an amah out from it. It bears no figure, because
+ * no source describes these lamps.
+ * Precedents for lamps that light a way in the Mikdash: Tamid 1:1 and Middos 1:9.
+ */
+function oilLampBody(): THREE.BufferGeometry {
+  const plate = lathe([[0.2, 0], [0.2, 0.05], [0.1, 0.09], [0, 0.09]], 8).rotateX(Math.PI / 2).translate(0, -0.04, 0);
+  const rod = (from: P2, to: P2, r0: number, r1: number): THREE.BufferGeometry => {
+    const [dy, dz] = [to[0] - from[0], to[1] - from[1]];
+    return lathe([[r0, 0], [r1, Math.hypot(dy, dz)]], 5).rotateX(Math.atan2(dz, dy)).translate(0, from[0], from[1]);
+  };
+  const dish = lathe([[0, -0.1], [0.07, -0.1], [0.155, 0], [0.16, 0.06], [0.135, 0.055], [0, -0.03]], 10);
+  const at = dish.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const lobe = Math.round(Math.atan2(at.getX(i), at.getZ(i)) / (Math.PI / 5));
+    const spout = lobe === 0 ? 1 + 0.65 * THREE.MathUtils.smoothstep(at.getY(i), -0.05, 0.05) : lobe % 2 ? 0.92 : 1;
+    at.setXYZ(i, at.getX(i) * spout, at.getY(i), at.getZ(i) * spout);
+  }
+  return applyBoxUV(merge([
+    plate, rod([-0.05, 0.05], [-0.23, 0.13], 0.032, 0.028), rod([-0.23, 0.13], [-0.09, 0.22], 0.028, 0.034), dish.translate(0, 0, 0.22),
+  ]), 6);
+}
+
+/** The flame at the tip of the spout, a teardrop. */
+function oilLampFlame(): THREE.BufferGeometry {
+  return lathe([[0, 0], [0.05, 0.045], [0.066, 0.115], [0.048, 0.215], [0.019, 0.315], [0, 0.38]], 7).translate(0, 0.04, 0.42);
+}
+
 function createOrnaments(): (name: string) => OrnamentPart[] {
   const palms = ([0, 1, 2] as const).map((detail) => palmGeometry(detail));
   const palm = (mat: Mat): OrnamentPart => ({
@@ -2591,6 +2636,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
       coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.045 }],
       shadow: 0.6,
     }],
+    oilLamp: () => [{ mat: 'bronze', geometry: oilLampBody() }, { mat: 'lampFlame', geometry: oilLampFlame() }],
     boulder: () => [{ mat: 'rock', geometry: boulderGeometry(2), coarse: [{ geometry: boulderGeometry(1), error: 0.04 }, { geometry: boulderGeometry(0), error: 0.08 }] }],
   };
   const made = new Map<string, OrnamentPart[]>();
@@ -3049,6 +3095,9 @@ function portico(kit: Kit, width: number, depth: number, height: number, columns
     const x = lerp(-w + 1.1, w - 1.1, i / (columns - 1));
     kit.put(gilded ? 'columnGilt' : 'column', [x, 0.84, -1.6], { s: [r, (beam - 0.84) / 10, r] });
   }
+  // A lamp over the window on each side of the door, where it shows between the columns and not behind one.
+  const middle = Math.floor((columns - 1) / 2);
+  for (const s of signs) kit.put('oilLamp', [bays(-w, w, columns - 1)[middle + s]!, 8.6, wall], { s: 1.9 });
   kit.box('limestone', -w, w, beam, top, -2.4, -0.7);
   kit.mould('shish', 'x', [-w, w], -0.7, 1, beam + 0.42, fillet(0.22, 0.14));
   // Cedar porch ceiling with beams.
@@ -3178,7 +3227,7 @@ function buildGate(kit: Kit, gate: Gate): void {
   const metal: Mat = gate.material === 'bronze' ? 'bronze' : 'gold';
   const home = gate.inner ? 'inner_gates' : 'outer_gates';
   const drop = gate.steps.length / 2;
-  const slot = gate.side === 'east' ? (gate.inner ? GATE_SLOT : ([1.85, 4.15] as P2)) : null;
+  const slot = gate.side === 'east' ? (gate.inner ? GATE_SLOT : COURT_WATER_ROW) : null;
   const W = 12.5;
   const face = 5.5; // passage walls; pilasters stand in the last half amah before the aisle
   const rooms: P2[] = gate.guardrooms.slice(0, 3).map((_, i) => [-12 - 11 * i, -6 - 11 * i] as const);
@@ -3232,6 +3281,8 @@ function buildGate(kit: Kit, gate: Gate): void {
           kit.chamferSlab('shish', 'x', [c + u[0], c + u[1]], [0, 4.74], t(face - 0.2, face + 0.12), 0.06);
         }
         kit.quad('cedar', [[a, 9.98, s * 6.2], [b, 9.98, s * 6.2], [b, 9.98, s * 11], [a, 9.98, s * 11]], [c, 5, s * 8]);
+        // A lamp over the doorway, on the bare wall between its arch and the blind window.
+        kit.put('oilLamp', [c, 7.9, s * (face + 0.1)], { ry: look('x', -s), s: 1.15 });
         // Blind window above each guardroom.
         kit.chamferSlab('shish', 'x', [c - 2.08, c + 2.08], [9.98, 10.2], t(5.04, 5.3), 0.04);
         kit.slab('kachal', 'x', [c - 1.5, c + 1.5], [10.2, 13.2], [inner, inner - s * 0.12]);
@@ -3249,6 +3300,8 @@ function buildGate(kit: Kit, gate: Gate): void {
         });
         kit.put('palm', [x, 1.3, s * (face - 0.12)], { ry: look('x', -s), s: [0.62, 1.12, 1] });
       }
+      // One more lamp between the two palms of the long pier at the inner end.
+      kit.put('oilLamp', [-41, 7.9, inner], { ry: look('x', -s) });
       // Impost, upper wall and the cornice under the ceiling.
       kit.mould('shish', 'x', [-50, 0], inner, -s, 14.3, cornice(0.9, 0.42));
       kit.mould(metal, 'x', [-50, 0], inner, -s, 19.2, cornice(0.8, 0.4));
@@ -3385,6 +3438,22 @@ const COURT_BORDER = [0, 1.1, 3, 4.4] as const;
 /** Half the width of the paved ways from the outer gates to the inner gates, in metres. */
 const COURT_WAY = 6.3;
 
+const metres = (x: P2, z: P2): Rect => [x[0] * AMAH, x[1] * AMAH, z[0] * AMAH, z[1] * AMAH];
+/** The buildings that stand in the outer court, as rectangles in metres. */
+const courtFeet = (): Rect[] => [
+  metres([-244, -50], [-50, 50]), // the House, the Gizrah and the building behind them
+  metres([-50, 54], [-54, 54]), // the inner court
+  ...GATES.filter((g) => g.inner).map(({ bounds: { x, z } }) => metres(x, z)),
+  ...LISHKOS_HAKODESH.flatMap(({ walk, stories, kitchen, side: at }) => {
+    const s = at === 'north' ? -1 : 1;
+    return [metres(walk.x, side(s, 50, 80)), metres(stories[0]![1]!.x, stories[0]![1]!.z), metres(kitchen.x, kitchen.z)];
+  }),
+  metres(NORTH_GATE_SERVICE.washRoom.x, NORTH_GATE_SERVICE.washRoom.z),
+];
+/** Their borders, out to the far edge of the last row. */
+const courtBorders = (feet: readonly Rect[]): Rect[] =>
+  feet.map(([x0, x1, z0, z1]) => [x0 - COURT_BORDER[3], x1 + COURT_BORDER[3], z0 - COURT_BORDER[3], z1 + COURT_BORDER[3]]);
+
 /**
  * The paving of the outer court, laid as a court and not as one sheet: a border round the foot of each building,
  * ways from the outer gates to the inner gates, and framed bays between them. Each corner carries the shade of the
@@ -3392,19 +3461,9 @@ const COURT_WAY = 6.3;
  */
 export function layCourtPaving(): ShadedFaces {
   const out = new ShadedFaces();
-  const metres = (x: P2, z: P2): Rect => [x[0] * AMAH, x[1] * AMAH, z[0] * AMAH, z[1] * AMAH];
   const [W, E, N, S] = metres([OPEN_COURT[0], OPEN_COURT[1]], [OPEN_COURT[2], OPEN_COURT[3]]);
-  const feet: Rect[] = [
-    metres([-244, -50], [-50, 50]), // the House, the Gizrah and the building behind them
-    metres([-50, 54], [-54, 54]), // the inner court
-    ...GATES.filter((g) => g.inner).map(({ bounds: { x, z } }) => metres(x, z)),
-    ...LISHKOS_HAKODESH.flatMap(({ walk, stories, kitchen, side: at }) => {
-      const s = at === 'north' ? -1 : 1;
-      return [metres(walk.x, side(s, 50, 80)), metres(stories[0]![1]!.x, stories[0]![1]!.z), metres(kitchen.x, kitchen.z)];
-    }),
-    metres(NORTH_GATE_SERVICE.washRoom.x, NORTH_GATE_SERVICE.washRoom.z),
-  ];
-  const grown = feet.map(([x0, x1, z0, z1]): Rect => [x0 - COURT_BORDER[3], x1 + COURT_BORDER[3], z0 - COURT_BORDER[3], z1 + COURT_BORDER[3]]);
+  const feet = courtFeet();
+  const grown = courtBorders(feet);
   // Walls that stand over the edges of the court, and low kerbs and steps.
   const tall: Rect[] = [...feet, metres([-250, -244], [-250, 250]), ...GATES.filter((g) => !g.inner).map(({ bounds: { x, z } }) => metres(x, z))];
   const low: Rect[] = [
@@ -3488,6 +3547,90 @@ export function layCourtPaving(): ShadedFaces {
       });
     });
   });
+  return out;
+}
+
+/** The stream with its two kerbs, across the eastern way, in amos from the axis. */
+const COURT_WATER_ROW: P2 = [1.85, 4.15];
+/** How far the bands of marble stand over the paving, how far their edges are bevelled, and how deep these go into it, in metres. */
+const BAND = { top: 0.015, bevel: 0.012, sunk: 0.004, half: 0.45 } as const;
+/** Tones of the slabs in the bands: the honey and rose of the darker limestone beds round Yerushalayim, over a veined stone. */
+const BAND_TONES: readonly P3[] = [[0.8, 0.64, 0.48], [0.75, 0.58, 0.43], [0.86, 0.71, 0.54], [0.72, 0.54, 0.4]];
+
+/**
+ * Bands of warm-veined marble on the darker rows of the court's paving, which stay visible as a fillet on both sides. They
+ * frame the three ways from the outer gates to the inner gates, cross them at even steps, and run round the court before
+ * the Ritzpah and its chambers. Yechezkel 40:17–18 gives the ritzpah and not its pattern; the coloured courses of
+ * Sukkah 51b are the precedent for stone of a second tone. The slabs are a finger thick, too low to trip over.
+ */
+export function layCourtBands(): ShadedFaces {
+  const out = new ShadedFaces();
+  const { top, bevel, sunk, half } = BAND;
+  const [W, E, N, S] = metres([OPEN_COURT[0], OPEN_COURT[1]], [OPEN_COURT[2], OPEN_COURT[3]]);
+  const holes = courtBorders(courtFeet());
+  let count = 0;
+  const slab = ([x0, x1, z0, z1]: Rect, along: Axis): void => {
+    const n = count++;
+    const tone = BAND_TONES[Math.floor(latticeHash(n, 17) * BAND_TONES.length) % BAND_TONES.length]!;
+    const [du, dv] = [latticeHash(n, 5), latticeHash(n, 11)];
+    // The veins run along the band.
+    const uvAt = (x: number, z: number): P2 => (along === 'x' ? [x / 3 + du, z / 3 + dv] : [z / 3 + du, -x / 3 + dv]);
+    const rim: P3[] = [[x0, -sunk, z0], [x1, -sunk, z0], [x1, -sunk, z1], [x0, -sunk, z1]];
+    const run = bevel * (1 + sunk / top);
+    const face: P3[] = [[x0 + run, top, z0 + run], [x1 - run, top, z0 + run], [x1 - run, top, z1 - run], [x0 + run, top, z1 - run]];
+    const add = (points: P3[], toward: P3, shade: number): void =>
+      out.face(points, points.map(([x, , z]) => uvAt(x, z)), points.map(() => [tone[0] * shade, tone[1] * shade, tone[2] * shade]), toward);
+    add(face, [0, 1, 0], 1);
+    ([[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]] as const).forEach((toward, i) => {
+      const j = (i + 1) % 4;
+      add([rim[i]!, rim[j]!, face[j]!, face[i]!], [toward[0], 1, toward[2]], 0.86);
+    });
+  };
+  /** A band along an axis, cut where a building or its border stands, and laid in slabs of about 2.4 m. */
+  const band = (along: Axis, from: number, to: number, middle: number, wide: number, step = 2.4): void => {
+    let runs: P2[] = [[from, to]];
+    for (const [x0, x1, z0, z1] of holes) {
+      const [a0, a1, c0, c1] = along === 'x' ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
+      if (c1 <= middle - wide || c0 >= middle + wide) continue;
+      runs = runs.flatMap(([a, b]): P2[] => [[a, Math.min(b, a0 - 0.25)], [Math.max(a, a1 + 0.25), b]]).filter(([a, b]) => b - a > 0.6);
+    }
+    for (const [a, b] of runs) {
+      const n = Math.max(1, Math.round((b - a) / step));
+      for (const i of range(n)) {
+        const [p, q] = [lerp(a, b, i / n), lerp(a, b, (i + 1) / n)];
+        slab(along === 'x' ? [p, q, middle - wide, middle + wide] : [middle - wide, middle + wide, p, q], along);
+      }
+    }
+  };
+
+  const way = COURT_WAY - 0.7; // the middle of the dark row on each side of a way
+  const edge = (COURT_BORDER[2] + COURT_BORDER[3]) / 2; // the middle of the dark row round the court
+  const free = way + half + 0.25;
+  // 1. Round the court, open where the ways cross.
+  for (const s of signs) {
+    for (const [a, b] of [[W + edge + half + 0.25, -free], [free, E - edge - half - 0.25]] as const) band('x', a, b, s > 0 ? S - edge : N + edge, half);
+    band('z', ...side(s, free, S - edge + half), E - edge, half);
+    band('z', ...side(s, free, S - edge + half), W + edge, half);
+  }
+  // 2. Along the ways, from the border of the inner gate to the foot of the outer one, and across them. The stream runs in
+  // the eastern way between raised kerbs, so the bands across it stop on each side.
+  const foot = 0.8;
+  const inner = 100 * AMAH + COURT_BORDER[3] + 0.25;
+  const steps = 6;
+  const across = way - half - 0.25;
+  const [streamNorth, streamSouth] = [COURT_WATER_ROW[0] * AMAH, COURT_WATER_ROW[1] * AMAH];
+  for (const gate of GATES) {
+    if (!gate.inner) continue;
+    const out1 = gate.side === 'north' ? -1 : 1;
+    const along: Axis = gate.side === 'east' ? 'x' : 'z';
+    const reach = 200 * AMAH - foot;
+    for (const s of signs) band(along, ...side(out1, inner, reach), s * way, half);
+    for (let i = 1; i < steps; i++) {
+      const at = out1 * lerp(inner, reach, i / steps);
+      const spans: P2[] = gate.side === 'east' ? [[-across, streamNorth - 0.3], [streamSouth + 0.3, across]] : [[-across, across]];
+      for (const [a, b] of spans) band(along === 'x' ? 'z' : 'x', a, b, at, 0.3, 1.9);
+    }
+  }
   return out;
 }
 
@@ -6348,6 +6491,11 @@ function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][],
     courtPaving.receiveShadow = true;
     courtPaving.userData.shadowWidth = NO_SHADOW;
     group.add(courtPaving);
+    const courtBands = tagSource(new THREE.Mesh(layCourtBands().build(), palette.get('courtBand', true)), 'outer_court_ritzpah');
+    courtBands.name = 'outer-court-bands';
+    courtBands.receiveShadow = true;
+    courtBands.userData.shadowWidth = NO_SHADOW;
+    group.add(courtBands);
     innerArea('Azarah', 'azarah', (kit) => buildInnerCourt(kit, reaches(STAIR_FOOT, 50, (_, y) => y)));
     for (const row of LISHKOS_HAKODESH) outerArea(`Lishkos HaKodesh, ${row.side}`, 'lishkos_hakodesh', (kit) => buildLishkos(kit, row));
     // Kept separate so `westernBuilding: 'open_yard'` can toggle it cleanly.
@@ -6586,6 +6734,10 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     });
   }
   updaters.push(...buildLight(group, beams));
+  const lampFlame = palette.get('lampFlame', true) as THREE.MeshStandardMaterial;
+  updaters.push(() => {
+    lampFlame.emissiveIntensity = lerp(...LAMP_FLAME, THREE.MathUtils.smoothstep(SHARED_FIRE_LIGHTS.uLampGlow.value, 0.24, 1));
+  });
   const ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });
 
   return {
