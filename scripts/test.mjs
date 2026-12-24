@@ -10684,8 +10684,10 @@ async function checkPass78(vite) {
       && stSrc.includes("dress: 'civilian_shiloh'")
       && stSrc.includes('const ao = new THREE.Mesh(aoGeo, mats.contactShadow);')
       && stSrc.includes('const sefalimAnchor = new THREE.Object3D();')
-      && stSrc.includes('const arcOut = Math.sin(u * Math.PI) * 0.085;'),
-    'storyStage.ts missing Pass #78 lampstand batching/flames/amberPool, yoash_hidden replaceExhibits, tucked hold_spear, chanah_approach dress, Sefalim AO, or esrog_feet_pour arc/anchor',
+      && stSrc.includes('const tzedukiStream = new THREE.Mesh(tzedukiStreamGeo, tzedukiStreamMat);')
+      && stSrc.includes('const waterStream = new THREE.Mesh(libationStreamGeo, waterStreamMat);')
+      && stSrc.includes('const wineStream = new THREE.Mesh(libationStreamGeo, wineStreamMat);'),
+    'storyStage.ts missing Pass #78 lampstand batching/flames/amberPool, yoash_hidden replaceExhibits, tucked hold_spear, chanah_approach dress, Sefalim AO, or continuous Nisuch streams',
   );
   console.log('  PASS  storyStage.ts batched lampstands, Lathe flames, amberPool, Yoash/Chanah/Sefalim/Esrog fixes');
 
