@@ -3420,16 +3420,25 @@ export function createStoryStage(): StoryStageController {
       const spoutAnchor = tiltedFlask.getObjectByName('spout-anchor')!;
       sadducee.handHold.add(tiltedFlask);
 
-      // Animated water stream anchored LIVE to the actual world spout position straight down onto his feet!
-      const dropCount = 14;
-      const dropsInst = new THREE.InstancedMesh(geo.sphere(0.048, 6, 5), mats.waterSpark, dropCount);
-      dropsInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      dropsInst.frustumCulled = false;
-      group.add(dropsInst);
-      sceneInstanced.push(dropsInst);
+      // Continuous translucent pouring water stream anchored LIVE from spout to feet + subtle splash ripple.
+      const tzedukiStreamGeo = new THREE.CylinderGeometry(0.014, 0.022, 1.0, 10, 8, false);
+      const tzedukiStreamMat = new THREE.MeshStandardMaterial({
+        color: 0xaeeeff,
+        emissive: 0x3a88aa,
+        emissiveIntensity: 0.25,
+        roughness: 0.08,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      const tzedukiStream = new THREE.Mesh(tzedukiStreamGeo, tzedukiStreamMat);
+      tzedukiStream.frustumCulled = false;
+      addCleanup(() => { tzedukiStreamGeo.dispose(); tzedukiStreamMat.dispose(); });
+      group.add(tzedukiStream);
 
       // Expanding water splash ring directly at his feet on the whitewashed Mizbeach top
-      const puddle = new THREE.Mesh(geo.circle(0.36, 16), mats.waterSpark);
+      const puddle = new THREE.Mesh(geo.circle(0.36, 16), tzedukiStreamMat);
       puddle.rotation.x = -Math.PI / 2;
       puddle.position.set(-24.55 * AMAH, (altarTopY + 0.04) * AMAH, 10.85 * AMAH);
       group.add(puddle);
@@ -3455,22 +3464,18 @@ export function createStoryStage(): StoryStageController {
 
       const startM = new THREE.Vector3();
       const endM = new THREE.Vector3(-24.55 * AMAH, altarTopY * AMAH + 0.04, 10.85 * AMAH);
+      const streamDir = new THREE.Vector3();
+      const streamUp = new THREE.Vector3(0, 1, 0);
       fxUpdate = (elapsed) => {
         updateProps(elapsed);
         sadducee.root.updateMatrixWorld(true);
         spoutAnchor.getWorldPosition(startM);
-        _partQuat.identity();
-        for (let i = 0; i < dropCount; i++) {
-          const u = (elapsed * 1.9 + i / dropCount) % 1;
-          const arcOut = Math.sin(u * Math.PI) * 0.085;
-          const x = THREE.MathUtils.lerp(startM.x, endM.x, u) - arcOut * 0.35 + Math.sin(elapsed * 9 + i) * 0.012;
-          const z = THREE.MathUtils.lerp(startM.z, endM.z, u) + arcOut * 0.35 + Math.cos(elapsed * 8 + i) * 0.012;
-          const y = startM.y + (endM.y - startM.y) * (u * u);
-          const sc = 0.72 + 0.42 * Math.sin(u * Math.PI);
-          _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.85, sc * 1.35, sc * 0.85));
-          dropsInst.setMatrixAt(i, _partMat);
-        }
-        dropsInst.instanceMatrix.needsUpdate = true;
+        streamDir.subVectors(endM, startM);
+        const len = Math.max(0.05, streamDir.length());
+        tzedukiStream.position.copy(startM).addScaledVector(streamDir, 0.5);
+        tzedukiStream.quaternion.setFromUnitVectors(streamUp, streamDir.normalize());
+        const pulse = 1.0 + 0.10 * Math.sin(elapsed * 14.0);
+        tzedukiStream.scale.set(pulse, len, pulse);
         const ps = 0.88 + 0.16 * Math.sin(elapsed * 4.5);
         puddle.scale.set(ps, ps, 1);
       };
@@ -3726,17 +3731,44 @@ export function createStoryStage(): StoryStageController {
       wineFlask.rotation.x = Math.PI * 1.60;
       winePourer.handHold.add(wineFlask);
 
-      const pourDrops = 10;
-      const pourInst = new THREE.InstancedMesh(geo.sphere(0.042, 6, 5), mats.waterSpark, pourDrops);
-      pourInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      pourInst.frustumCulled = false;
-      const wineDropMat = new THREE.MeshBasicMaterial({ color: 0x7d162a, transparent: true, opacity: 0.88, depthWrite: false });
-      addCleanup(() => wineDropMat.dispose());
-      const wineInst = new THREE.InstancedMesh(geo.sphere(0.044, 6, 5), wineDropMat, pourDrops);
-      wineInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      wineInst.frustumCulled = false;
-      group.add(pourInst, wineInst);
-      sceneInstanced.push(pourInst, wineInst);
+      // Continuous gleaming water & wine streams (replacing discrete bead spheres) + liquid surface ripples inside each Sefel.
+      const libationStreamGeo = new THREE.CylinderGeometry(0.013, 0.020, 1.0, 10, 8, false);
+      const waterStreamMat = new THREE.MeshStandardMaterial({
+        color: 0xb6f2ff,
+        emissive: 0x3b90b5,
+        emissiveIntensity: 0.28,
+        roughness: 0.08,
+        metalness: 0.06,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      const wineStreamMat = new THREE.MeshStandardMaterial({
+        color: 0x730e22,
+        emissive: 0x2c040c,
+        emissiveIntensity: 0.18,
+        roughness: 0.10,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      });
+      const waterStream = new THREE.Mesh(libationStreamGeo, waterStreamMat);
+      const wineStream = new THREE.Mesh(libationStreamGeo, wineStreamMat);
+      waterStream.frustumCulled = false;
+      wineStream.frustumCulled = false;
+      const waterPool = new THREE.Mesh(geo.circle(0.11, 14), waterStreamMat);
+      waterPool.rotation.x = -Math.PI / 2;
+      waterPool.position.set(-25.0 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
+      const winePool = new THREE.Mesh(geo.circle(0.11, 14), wineStreamMat);
+      winePool.rotation.x = -Math.PI / 2;
+      winePool.position.set(-22.8 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
+      addCleanup(() => {
+        libationStreamGeo.dispose();
+        waterStreamMat.dispose();
+        wineStreamMat.dispose();
+      });
+      group.add(waterStream, wineStream, waterPool, winePool);
 
       // 10 united pilgrims strictly in southern Ezras Yisrael (x >= 14.8, y = 13.54) raising Lulav (RIGHT) & Esrog (LEFT)!
       const crowdSpots: readonly [number, number][] = [
@@ -3755,39 +3787,42 @@ export function createStoryStage(): StoryStageController {
       }
 
       const pourStart = new THREE.Vector3();
-      const pourEnd = new THREE.Vector3(-25.0 * AMAH, (altarTopY + 0.02) * AMAH + 0.44 * 0.56, 12.25 * AMAH);
+      const pourEnd = new THREE.Vector3(-25.0 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
       const wineStart = new THREE.Vector3();
-      const wineEnd = new THREE.Vector3(-22.8 * AMAH, (altarTopY + 0.02) * AMAH + 0.44 * 0.56, 12.25 * AMAH);
+      const wineEnd = new THREE.Vector3(-22.8 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
+      const pourDir = new THREE.Vector3();
+      const pourUp = new THREE.Vector3(0, 1, 0);
       const chipRecess = saltHorn.getObjectByName('sw-horn-chip-recess');
       const saltBlock = saltHorn.getObjectByName('sodom-salt-block');
       fxUpdate = (elapsed, sceneElapsed) => {
         const restored = sceneElapsed >= 6;
         saltHorn.visible = repairer.root.visible = !restored;
-        pourInst.visible = wineInst.visible = faithfulPourer.root.visible = winePourer.root.visible = restored;
+        waterStream.visible = wineStream.visible = waterPool.visible = winePool.visible =
+          faithfulPourer.root.visible = winePourer.root.visible = restored;
         updateProps(elapsed);
         if (restored) {
           faithfulPourer.root.updateMatrixWorld(true);
           winePourer.root.updateMatrixWorld(true);
           raisedSpout.getWorldPosition(pourStart);
           wineSpout.getWorldPosition(wineStart);
-          _partQuat.identity();
-          for (let i = 0; i < pourDrops; i++) {
-            const u = (elapsed * 1.7 + i / pourDrops) % 1;
-            const x = THREE.MathUtils.lerp(pourStart.x, pourEnd.x, u);
-            const z = THREE.MathUtils.lerp(pourStart.z, pourEnd.z, u);
-            const y = THREE.MathUtils.lerp(pourStart.y, pourEnd.y, u * u);
-            const sc = 0.72 + 0.36 * Math.sin(u * Math.PI);
-            _partMat.compose(_partPos.set(x, y, z), _partQuat, _partScale.set(sc * 0.8, sc * 1.3, sc * 0.8));
-            pourInst.setMatrixAt(i, _partMat);
 
-            const wx = THREE.MathUtils.lerp(wineStart.x, wineEnd.x, u);
-            const wz = THREE.MathUtils.lerp(wineStart.z, wineEnd.z, u);
-            const wy = THREE.MathUtils.lerp(wineStart.y, wineEnd.y, u * u);
-            _partMat.compose(_partPos.set(wx, wy, wz), _partQuat, _partScale.set(sc * 0.85, sc * 1.35, sc * 0.85));
-            wineInst.setMatrixAt(i, _partMat);
-          }
-          pourInst.instanceMatrix.needsUpdate = true;
-          wineInst.instanceMatrix.needsUpdate = true;
+          pourDir.subVectors(pourEnd, pourStart);
+          const wLen = Math.max(0.05, pourDir.length());
+          waterStream.position.copy(pourStart).addScaledVector(pourDir, 0.5);
+          waterStream.quaternion.setFromUnitVectors(pourUp, pourDir.normalize());
+          const wPulse = 1.0 + 0.11 * Math.sin(elapsed * 15.0);
+          waterStream.scale.set(wPulse, wLen, wPulse);
+
+          pourDir.subVectors(wineEnd, wineStart);
+          const rLen = Math.max(0.05, pourDir.length());
+          wineStream.position.copy(wineStart).addScaledVector(pourDir, 0.5);
+          wineStream.quaternion.setFromUnitVectors(pourUp, pourDir.normalize());
+          const rPulse = 1.0 + 0.11 * Math.sin(elapsed * 13.5 + 1.1);
+          wineStream.scale.set(rPulse, rLen, rPulse);
+
+          const poolPulse = 0.94 + 0.08 * Math.sin(elapsed * 7.5);
+          waterPool.scale.set(poolPulse, poolPulse, 1);
+          winePool.scale.set(poolPulse, poolPulse, 1);
         }
         const saltPlaced = sceneElapsed >= 2.0;
         if (chipRecess) chipRecess.visible = !saltPlaced;

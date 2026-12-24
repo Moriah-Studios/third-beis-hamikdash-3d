@@ -8069,9 +8069,15 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
 }
 @media (max-width: 820px) and (orientation: portrait) {
   .ir-pill:not(.is-moved) {
-    bottom: calc(var(--hud-dock-h, 64px) + 58px + max(10px, env(safe-area-inset-bottom, 0px)));
+    top: calc(var(--hud-top-h, 58px) + 10px);
+    bottom: auto;
     inset-inline-start: max(12px, var(--safe-inline-start, 0px));
   }
+}
+body:has(.hud.has-stage, .story-theater:not([hidden]), .playthrough-bar:not([hidden]), .story-bar:not([hidden])) .ir-pill:not(.is-moved) {
+  top: calc(var(--hud-top-h, 58px) + 10px);
+  bottom: auto;
+  inset-inline-start: max(12px, var(--safe-inline-start, 0px));
 }
 .ir-grip {
   display: inline-flex;
