@@ -2766,7 +2766,7 @@ async function boot(): Promise<Temple> {
       .then(() => {
         if (!blood) return;
         const actual = blood.mode;
-        if (requested !== 'off' && actual === 'off') {
+        if (requested !== 'off' && actual === 'off' && loaderBloodChoice !== 'off') {
           clearLoaderBloodPreference();
           syncLoaderEngineBar('bloodFailed');
         } else {
@@ -2775,7 +2775,7 @@ async function boot(): Promise<Temple> {
         }
       })
       .catch((error) => {
-        if (requested !== 'off') {
+        if (requested !== 'off' && loaderBloodChoice !== 'off') {
           clearLoaderBloodPreference();
           syncLoaderEngineBar('bloodFailed');
         }
@@ -8272,8 +8272,8 @@ async function boot(): Promise<Temple> {
   });
   window.addEventListener('pagehide', dismissWebglLostBanner);
 
-  // After the first frame, and only for who asked for it (reads live choice in case toggled on the loading screen).
-  if (readLoaderBloodMode() !== 'off') setBloodMode?.();
+  // After the first frame, and only for who asked for it (passes explicit in-memory loader choice when storage is denied).
+  if (readLoaderBloodMode() !== 'off') setBloodMode?.(loaderBloodChoice ?? undefined);
 
   if (bypassLoaderPicker) {
     openUi();
