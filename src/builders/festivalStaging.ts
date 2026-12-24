@@ -6329,9 +6329,10 @@ const SHILOH_TERRACE = { drop: 3.2, step: 2.4, east: 13.5, side: 15 } as const;
  */
 function shilohTerraces({ slopeAt, groundAt, onWall }: HillOfShiloh, [x, y, z]: Vec3) {
   const { drop, step, east, side } = SHILOH_TERRACE;
-  // It begins in the ring wall, where the ground starts to fall.
+  // It begins inside the ring wall, where the ground starts to fall, kept east of the inner face.
   let west = x;
   while (west > 0 && slopeAt(west, z) < y - 0.25) west -= 0.5;
+  west += 1;
   const round = x - 3;
   const reach = x + east - round;
   /** 1 on the edge of the terrace that lies `out` amos beyond the first one. */
@@ -6642,7 +6643,7 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     stand(escort);
     stand(slopes);
     pieces.push(piece(['parah_procession', 'parah_pyre', 'parah_ashes'], [
-      kit.still('the terraces under the pyre', 'mishkan_courtyard_pillars', [{ shape: kit.shape('terraces of Shiloh', () => model(terraces.draw)), at: [0, 0, 0] }]),
+      kit.still('the terraces under the pyre', 'shiloh_town_estimated', [{ shape: kit.shape('terraces of Shiloh', () => model(terraces.draw)), at: [0, 0, 0] }]),
     ]));
   }
   pieces.push(piece(['parah_procession', 'parah_pyre', 'parah_ashes'],
@@ -6655,7 +6656,7 @@ function buildParah(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     ], false);
     pieces.push(piece(['parah_causeway'], [road]));
   } else {
-    pieces.push(piece(['parah_pyre', 'parah_ashes'], [kit.still('the hollow of the pyre', 'mishkan_courtyard_pillars', [{ shape: kit.shape('ring of stones', () => model((m) => {
+    pieces.push(piece(['parah_pyre', 'parah_ashes'], [kit.still('the hollow of the pyre', era === 'shiloh' ? 'shiloh_town_estimated' : 'mishkan_courtyard_pillars', [{ shape: kit.shape('ring of stones', () => model((m) => {
       const rand = randomFrom(5);
       for (const k of range(22)) {
         const a = (k / 22) * TAU;
