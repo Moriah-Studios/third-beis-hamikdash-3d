@@ -3,6 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { verifyBlood } from '../experimental/blood/verify.mjs';
+import { renderBloodDimensions } from './sync-blood-specs.mjs';
+
+const dimsPath = new URL('../experimental/blood/dimensions.blood', import.meta.url);
+writeFileSync(dimsPath, renderBloodDimensions(), 'utf8');
 
 const cwd = fileURLToPath(new URL('../experimental/blood/', import.meta.url));
 const blood = (...args) => execFileSync('blood', args, { cwd, stdio: 'inherit' });
