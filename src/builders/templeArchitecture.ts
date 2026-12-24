@@ -5089,22 +5089,33 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     const off = Math.max(-0.34, fold * depth * 0.62) + turn * 0.2 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(u, 0.9, 1));
     return [x + out * off, y, s * lerp(9.85, edge, u)];
   };
-  const cloth = (s: number, nu: number, nv: number, face: number): THREE.BufferGeometry => {
+  // The 9 main and 21 secondary pleats run vertically. Spend the samples across
+  // the weave, with rows at the tie and where the two halves come together.
+  const columns = 54; // Six intervals per main pleat.
+  const rows = [bottom, FLOOR + 3.3, tie, FLOOR + 8, FLOOR + 10, FLOOR + 13.9, FLOOR + 15.9, FLOOR + 17.4, top]
+    .map(y => (y - bottom) / (top - bottom));
+  const cloth = (s: number, nu: number, face: number): THREE.BufferGeometry => {
     const position: number[] = [];
+    const normal: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];
-    for (let j = 0; j <= nv; j++) {
-      const v = j / nv;
+    const across = new THREE.Vector3(), up = new THREE.Vector3(), start = new THREE.Vector3();
+    for (const v of rows) {
       for (let i = 0; i <= nu; i++) {
         const u = i / nu;
         const [px, py, pz] = point(s, u, v);
         position.push(px, py, pz);
+        // Sample tangents on the smooth drape independently of the tessellation.
+        across.set(...point(s, Math.min(1, u + 1 / 132), v)).sub(start.set(...point(s, Math.max(0, u - 1 / 132), v)));
+        up.set(...point(s, u, Math.min(1, v + 1 / 28))).sub(start.set(...point(s, u, Math.max(0, v - 1 / 28))));
+        across.cross(up).normalize().multiplyScalar(s * face);
+        normal.push(across.x, across.y, across.z);
         // Flat cloth coordinates, read from left to right by someone facing the curtain.
         const flat = s * 10 * (1 - u);
         uv.push(0.5 - (face * flat) / 20, v);
       }
     }
-    for (let j = 0; j < nv; j++) {
+    for (let j = 0; j + 1 < rows.length; j++) {
       for (let i = 0; i < nu; i++) {
         const p = j * (nu + 1) + i;
         const quad = s * face < 0 ? [p, p + nu + 2, p + 1, p, p + nu + 1, p + nu + 2] : [p, p + 1, p + nu + 2, p, p + nu + 2, p + nu + 1];
@@ -5113,27 +5124,28 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(index);
-    g.computeVertexNormals();
     return g;
   };
   for (const s of signs) {
     // Identical folds, opposing winding at every level of detail.
     for (const face of signs) {
-      kit.add(face > 0 ? 'paroches' : 'parochesBack', cloth(s, 132, 28, face), {
+      kit.add(face > 0 ? 'paroches' : 'parochesBack', cloth(s, columns, face), {
         ownUV: true,
-        coarse: ([[66, 14, 0.06], [44, 10, 0.13], [22, 7, 0.28]] as const).map(([nu, nv, error]) => ({ geometry: cloth(s, nu, nv, face), error })),
+        coarse: [{ geometry: cloth(s, 36, face), error: 0.13 }, { geometry: cloth(s, 22, face), error: 0.28 }],
       });
     }
     // Roll the horizontal diamond band of the lion weave along both edges.
     for (const path of [
-      range(161).map((i) => point(s, i / 160, 0)),
-      range(29).map((i) => point(s, 1, i / 28)),
+      range(columns + 1).map((i) => point(s, i / columns, 0)),
+      rows.map((v) => point(s, 1, v)),
     ]) {
       const curve = new THREE.CatmullRomCurve3(path.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)));
-      const along = path.length > 100;
-      const hem = new THREE.TubeGeometry(curve, along ? 240 : 56, 0.075, 5);
+      // Pin each ring to a cloth vertex. Equal arc-length resampling can leave gaps at the folds.
+      curve.getUtoTmapping = (u) => u;
+      const hem = new THREE.TubeGeometry(curve, path.length - 1, 0.075, 4);
       const uvs = hem.getAttribute('uv');
       for (let i = 0; i < uvs.count; i++) {
         uvs.setXY(i, uvs.getX(i), lerp(0.087, 0.134, uvs.getY(i)));
@@ -5891,6 +5903,53 @@ type AreaBuilder = (name: string, source: string, build: (kit: Kit) => void, dis
 /** Kits for later additions, by the group that they belong to. They share its palette and ornaments. */
 const areaBuilders = new WeakMap<THREE.Group, AreaBuilder>();
 
+/**
+ * Keep cheap materials in one draw. For the large pools, partition whole parts before
+ * indexing so every detail level retains the same source boundaries and picking spans.
+ * A single ring around the mount (the plinth) must not pin any wing to full detail.
+ * In the inner court, only the House itself reaches the padded room boxes used by
+ * the portal test. Keep its masonry separate from the gates and courtyard.
+ */
+function* masonryBatches(pool: Map<Mat, SourceParts[]>, outer: boolean): Generator<[Mat, SourceParts[], number]> {
+  const box = new THREE.Box3();
+  for (const [mat, entries] of pool) {
+    let corners = 0;
+    for (const { parts } of entries) for (const part of parts) corners += part.shapes[0]!.position.length;
+    const lod0Tris = corners / 9; // unindexed xyz triples
+    if (lod0Tris <= 10000) {
+      yield [mat, entries, lod0Tris];
+      continue;
+    }
+    const wings = new Map<string, SourceParts[]>();
+    for (const { source, parts } of entries) {
+      const byWing = new Map<string, Part[]>();
+      for (const part of parts) {
+        const { min, max } = box.setFromArray(part.shapes[0]!.position);
+        let wing: string;
+        if (!outer) {
+          wing = min.x < ULAM.interior.x[1] * AMAH ? 'house' : 'court';
+        } else if (source === 'lishkos_hakodesh' || source === 'priestly_kitchens') {
+          // These rows stand well inside the perimeter, on either side of the House.
+          wing = min.z < 0 ? 'north row' : 'south row';
+        } else {
+          // The separating axis with the greatest clearance also handles long walls.
+          const gap = Math.max(min.x, -max.x, min.z, -max.z);
+          wing = gap <= 0 ? 'base' : gap === min.x ? 'east' : gap === -max.x ? 'west' : gap === min.z ? 'south' : 'north';
+        }
+        let list = byWing.get(wing);
+        if (!list) byWing.set(wing, list = []);
+        list.push(part);
+      }
+      for (const [wing, parts] of byWing) {
+        let list = wings.get(wing);
+        if (!list) wings.set(wing, list = []);
+        list.push({ source, parts });
+      }
+    }
+    for (const wing of wings.values()) yield [mat, wing, lod0Tris];
+  }
+}
+
 function joinOuterLOD(
   entries: readonly SourceParts[],
   cell: number,
@@ -6344,6 +6403,8 @@ function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][],
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.userData.shadowWidth = NO_SHADOW;
+      // The room linings and reveals of the partition belong to their own Kits.
+      if (!distant) mesh.userData.courtMasonry = true;
       return mesh;
     };
     const remainingPlaced: Array<{ ornamentName: string; groups: { source: string; matrices: THREE.Matrix4[] }[] }> = [];
@@ -6353,7 +6414,7 @@ function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][],
       remainingPlaced.push({ ornamentName, groups });
     }
     const matDistant = distant || batchName === 'Azarah: inner-coalesced';
-    for (const [mat, entries] of pool) {
+    for (const [mat, entries, lod0Tris] of masonryBatches(pool, distant)) {
       const allParts = entries.flatMap((e) => e.parts);
       const maxPartLevels = Math.max(...allParts.map((part) => part.shapes.length));
       const material = palette.get(mat, matDistant);
@@ -6371,14 +6432,13 @@ function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][],
       const lod0 = joinWithSpans(entries, 0, mat);
       const hasAO = bakeArchitecturalVertexAO(lod0.geometry, mat);
       const poolMat = hasAO ? palette.getVertexAO(mat, matDistant) : material;
-      const lod0Tris = (lod0.geometry.index ? lod0.geometry.index.count : lod0.geometry.getAttribute('position').count) / 3;
       const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, poolMat, lod0.spans, mat)];
       const errors: number[] = [0];
-      // Coalesced outer masonry has no hand-authored coarse parts; synthesize distance LOD1/LOD2 per source
-      // with tighter switch errors so distant Har HaBayis walls stay lean without the 4-quadrant draw-call penalty.
+      // Decide the budget before splitting, so even the smaller gate wings retain their distance LODs.
       if (distant && lod0Tris > 10000) {
-        let prevTris = lod0Tris;
+        let prevTris = triangles(lod0.geometry);
         for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16]] as const) {
+          if (prevTris < 120) break;
           const simplified = joinOuterLOD(entries, cell, mat);
           if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
             if (hasAO) bakeArchitecturalVertexAO(simplified.geometry, mat);

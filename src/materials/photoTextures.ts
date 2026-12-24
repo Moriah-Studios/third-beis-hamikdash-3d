@@ -133,7 +133,8 @@ const INTERIOR_PHOTOS = new Set<PhotoName>([
   'goldRelief', 'paroches', 'parochesBack', 'cedar', 'bronze',
   'shish', 'kachal', 'marmora', 'avnet',
 ]);
-/** Only the opening stone albedos are speculative. Linen waits for the normal loader, aerials for the city. */
+/** A progressive page has a later frame for vessels. Standalone loaders need all four stones on return. */
+const stagedOpening = (progressive = false): boolean => progressive && typeof document !== 'undefined';
 const STAGE1_STONE = ['limestone', 'pavement', 'marbleWave', 'whitewash'] as const;
 const EXTERIOR_STAGE1_ORDER: readonly PhotoName[] = [...STAGE1_STONE, 'tashbetz'];
 
@@ -193,12 +194,18 @@ const DETAIL_FILES = {
   clothMicro: 'woven-cloth-detail',
 } as const;
 const ownedDetailTextures = new Set<THREE.Texture>();
+const ownedPhotoImages = new Set<ImageBitmap>();
+
+function trackPhotoImage(texture: THREE.Texture | null | undefined): void {
+  const image = texture?.image;
+  if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) ownedPhotoImages.add(image);
+}
 
 export function disposeSharedDetailMaps(): void {
   ++activePhotoToken; // A loader still decoding must dispose its results instead of installing them.
   releaseStage1Prefetch();
-  for (const bitmap of stage1StoneImages) bitmap.close();
-  stage1StoneImages.clear();
+  for (const bitmap of ownedPhotoImages) bitmap.close();
+  ownedPhotoImages.clear();
   for (const t of ownedDetailTextures) disposeTextureAndBitmap(t);
   ownedDetailTextures.clear();
   resetSharedDetailMaps();
@@ -216,7 +223,7 @@ function disposeTextureAndBitmap(tex: THREE.Texture | null | undefined, keepImag
     typeof ImageBitmap !== 'undefined' &&
     img instanceof ImageBitmap
   ) {
-    stage1StoneImages.delete(img);
+    ownedPhotoImages.delete(img);
     img.close();
   }
 }
@@ -889,7 +896,7 @@ function upgradeTextureInPlace(target: THREE.Texture, loaded: THREE.Texture, der
     prevImage &&
     prevImage !== loaded.image &&
     typeof ImageBitmap !== 'undefined' &&
-    prevImage instanceof ImageBitmap
+    prevImage instanceof ImageBitmap && !ownedPhotoImages.has(prevImage)
   ) {
     prevImage.close();
   }
@@ -960,7 +967,6 @@ function openingQuality(quality: MaterialQuality, progressive = false): Material
 }
 
 const stage1Prefetch = new Map<string, { bitmap: Promise<ImageBitmap>; controller: AbortController }>();
-const stage1StoneImages = new Set<ImageBitmap>();
 let prefetchExpiry: ReturnType<typeof setTimeout> | undefined;
 
 function releaseStage1Prefetch(): void {
@@ -979,6 +985,7 @@ export function prefetchStage1ExteriorTextures(quality: MaterialQuality | 'ultra
   if (quality === 'ultra_low' || originalsOnly() || !canDecodeImageBitmap()) return;
   const cap = textureCap(openingQuality(quality, progressiveExterior));
   for (const name of STAGE1_STONE) {
+    if (name === 'whitewash' && stagedOpening(progressiveExterior)) continue;
     const url = `./textures/${FILES[name]}.webp`;
     const key = mobileVariant(url, cap) ?? url;
     if (stage1Prefetch.has(key) || resolveKtx2CandidateUrl(key)) continue;
@@ -1437,6 +1444,12 @@ function collectActiveDetailTextures(): Set<THREE.Texture> {
   ]);
 }
 
+const SURFACE_FINISH: Record<'whitewash' | 'tashbetz', Upgrade> = {
+  // Smooth lime trowelled over river stones. The tint avoids clipping in the noon sun.
+  whitewash: { strength: 1.15, roughness: 0.95, polish: 0.06, cavity: 0.8, tint: [0.925, 0.905, 0.865] },
+  tashbetz: { strength: 1.4 * LINEN_RELIEF, roughness: 0.9, polish: 0.1, cavity: 0.5 },
+};
+
 function applyBaseUpgrades(
   materials: MaterialLibrary,
   photos: Partial<Record<PhotoName, THREE.Texture | null>>,
@@ -1486,10 +1499,30 @@ function applyBaseUpgrades(
     mat.needsUpdate = true;
   }
   apply('lebanonCedar', 'cedar', { strength: 1.85, roughness: 0.55, polish: 0.34, cavity: 1.6 });
-  // Smooth lime that a hand has trowelled over river stones. The tint keeps the noon sun from clipping it to white.
-  apply('altarWhitewash', 'whitewash', { strength: 1.15, roughness: 0.95, polish: 0.06, cavity: 0.8, tint: [0.925, 0.905, 0.865] });
-  apply('tashbetzLinen', 'tashbetz', { strength: 1.4 * LINEN_RELIEF, roughness: 0.9, polish: 0.1, cavity: 0.5 });
+  apply('altarWhitewash', 'whitewash', SURFACE_FINISH.whitewash);
+  apply('tashbetzLinen', 'tashbetz', SURFACE_FINISH.tashbetz);
   apply('avnetFabric', 'avnet', { strength: 1.8, roughness: 0.82, polish: 0.15, cavity: 0.8 });
+}
+
+/**
+ * Start a photo alongside the first consumer of a lazy procedural map (including
+ * a clone). Restore the library accessor before reading it, retaining its setter
+ * and the complete painted fallback while the three companion files decode.
+ */
+function onMapDemand(material: THREE.MeshStandardMaterial, request: () => Promise<void>): void {
+  const slot = Object.getOwnPropertyDescriptor(material, 'map');
+  if (!slot?.get || !slot.configurable) {
+    void request();
+    return;
+  }
+  Object.defineProperty(material, 'map', {
+    ...slot,
+    get() {
+      Object.defineProperty(material, 'map', slot);
+      void request();
+      return material.map;
+    },
+  });
 }
 
 /**
@@ -1512,6 +1545,8 @@ export async function loadPhotorealisticTextures(
   const activeQuality = options?.quality ?? textureQuality();
   const deferCharacters = options?.deferCharacters ?? false;
   const deferInterior = options?.deferInterior ?? false;
+  const deferAltar = stagedOpening(options?.progressiveExterior) && deferInterior;
+  const deferLinen = stagedOpening(options?.progressiveExterior) && deferCharacters;
   const stage1Quality = openingQuality(activeQuality, options?.progressiveExterior);
   const progressive = stage1Quality !== activeQuality;
   const stage1DerivedSize = derivedSizeFor(stage1Quality);
@@ -1540,11 +1575,10 @@ export async function loadPhotorealisticTextures(
     return idx >= 0 ? idx : EXTERIOR_STAGE1_ORDER.length;
   };
   const bootNames = (Object.keys(FILES) as PhotoName[])
-    .filter((n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n)))
+    .filter((n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n))
+      && !(deferAltar && n === 'whitewash') && !(deferLinen && n === 'tashbetz'))
     .sort((a, b) => priorityRank(a) - priorityRank(b));
-  const bootBakedNames = (Object.keys(BAKED_PBR_MAPS) as PhotoName[])
-    .filter((n) => (!deferCharacters || !CHARACTER_PHOTOS.has(n)) && (!deferInterior || !INTERIOR_PHOTOS.has(n)))
-    .sort((a, b) => priorityRank(a) - priorityRank(b));
+  const bootBakedNames = bootNames.filter((n) => BAKED_PBR_MAPS[n]);
   const detailSize = stage1Quality === 'low' ? 256 : 512;
   const loadDetail = async (key: keyof typeof DETAIL_FILES): Promise<[keyof typeof DETAIL_FILES, THREE.Texture | null]> => {
     const url = `./textures/${DETAIL_FILES[key]}.webp`;
@@ -1558,6 +1592,39 @@ export async function loadPhotorealisticTextures(
     }
   };
   const token = ++activePhotoToken;
+  let tashbetzLinen: THREE.Texture | undefined;
+  let tashbetzNormal: THREE.Texture | undefined;
+  const demand = (name: 'whitewash' | 'tashbetz', material: 'altarWhitewash' | 'tashbetzLinen') => {
+    let task: Promise<void> | undefined;
+    const request = async () => {
+      if (token !== activePhotoToken) return;
+      const q = textureQuality();
+      const color = roleAnisotropy('surface', q, maxAnisotropy);
+      const orm = roleAnisotropy('orm', q, maxAnisotropy);
+      const [[, photo], [, pair]] = await Promise.all([load(name, q), loadBakedPair(name, q, color, orm)]);
+      if (token !== activePhotoToken || !photo || !pair) {
+        disposeTextureAndBitmap(photo);
+        disposeTextureAndBitmap(pair?.normal);
+        disposeTextureAndBitmap(pair?.ormh);
+        return;
+      }
+      if (name === 'tashbetz') photo.repeat.setScalar(LINEN_REPEAT);
+      upgrade(materials[material], photo, { ...SURFACE_FINISH[name], baked: pair });
+      trackPhotoImage(photo);
+      trackPhotoImage(pair.normal);
+      trackPhotoImage(pair.ormh);
+      if (name === 'tashbetz') {
+        if (tashbetzLinen) upgradeTextureInPlace(tashbetzLinen, photo);
+        if (tashbetzNormal) upgradeTextureInPlace(tashbetzNormal, pair.normal);
+      }
+      materials.syncLinked(material);
+    };
+    const once = () => task ??= request();
+    onMapDemand(materials[material], once);
+    return once;
+  };
+  if (deferAltar) demand('whitewash', 'altarWhitewash');
+  const loadLinen = deferLinen ? demand('tashbetz', 'tashbetzLinen') : undefined;
   const stage1ColorAniso = roleAnisotropy('surface', stage1Quality, maxAnisotropy);
   // Stage-1 boot fetches only visible exterior detail maps; interior gold & character micro-normals defer when requested.
   const loadBakedDetails = async () => {
@@ -1599,10 +1666,7 @@ export async function loadPhotorealisticTextures(
   if (token === activePhotoToken) {
     // GPU detection may have changed the tier. Discard any unclaimed variants now.
     releaseStage1Prefetch();
-    for (const name of STAGE1_STONE) {
-      const image = photos[name]?.image;
-      if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) stage1StoneImages.add(image);
-    }
+    for (const name of STAGE1_STONE) trackPhotoImage(photos[name]);
     applyDetailMaps(details, detailSize, bakedNormals);
     applyBaseUpgrades(materials, photos, stage1DerivedSize, stage1OrmAniso, false, bakedPairs);
     materials.syncLinked();
@@ -1640,7 +1704,7 @@ export async function loadPhotorealisticTextures(
   const faceAnatomicalNormal = deferCharacters
     ? plainLinearTexture(128, 128, 255)
     : (initFaceAnatNormal ?? undefined);
-  const tashbetzNormal = bakedPairs.tashbetz?.normal && wardrobeTexture(bakedPairs.tashbetz.normal);
+  if (bakedPairs.tashbetz) tashbetzNormal = wardrobeTexture(bakedPairs.tashbetz.normal);
 
   const characterTargets: { name: PhotoName; texture: THREE.Texture }[] = [
     { name: 'kohenGadolFace', texture: kohenGadolFace },
@@ -1656,9 +1720,14 @@ export async function loadPhotorealisticTextures(
   lastCharacterTargets = characterTargets;
   characterPhotosLoaded = !deferCharacters;
   // The wardrobe keeps a mutable wrapper across tier changes. Keep it distinct from the library's tiled source.
-  const linen = photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6');
-  const tashbetzLinen = wardrobeTexture(linen);
-  lastTashbetzRef = tashbetzLinen;
+  const wardrobeLinen = () => {
+    if (!tashbetzLinen) {
+      tashbetzLinen = wardrobeTexture(photos.tashbetz ?? materials.tashbetzLinen.map ?? plainTexture('#f5f1e6'));
+      lastTashbetzRef = tashbetzLinen;
+    }
+    return tashbetzLinen;
+  };
+  lastTashbetzRef = deferLinen ? null : wardrobeLinen();
 
   let deferredCharMicroTask: Promise<void> | null = null;
   const ensureCharacterMicroNormals = (): Promise<void> => {
@@ -1701,6 +1770,7 @@ export async function loadPhotorealisticTextures(
     const charConcurrency = textureQuality() === 'low' ? 3 : 12;
     characterTask = (async () => {
       await Promise.all([
+        loadLinen?.(),
         ensureCharacterMicroNormals(),
         mapPool(characterTargets, charConcurrency, async ({ name, texture: placeholder }) => {
           const q = textureQuality();
@@ -1859,8 +1929,15 @@ export async function loadPhotorealisticTextures(
     choshenNormal,
     choshenOrmh,
     faceAnatomicalNormal,
-    tashbetzLinen,
-    tashbetzNormal,
+    get tashbetzLinen() { return wardrobeLinen(); },
+    get tashbetzNormal() {
+      if (deferLinen && !tashbetzNormal) {
+        void loadLinen?.();
+        const normal = materials.tashbetzLinen.normalMap;
+        if (normal) tashbetzNormal = wardrobeTexture(normal);
+      }
+      return tashbetzNormal;
+    },
     avnetEmbroidery,
     normalFromAlbedo: (tex, strength = 2) => normalFromAlbedo(tex, tex === lastTashbetzRef ? strength * LINEN_RELIEF : strength),
     loadCharacterPhotos,
@@ -1972,7 +2049,6 @@ export async function reloadPhotorealisticTextures(
   // 3. Upgrade tashbetz & already-loaded character photos in-place (keeps existing mesh references valid).
   if (existingSkinMaps && photos.tashbetz && lastTashbetzRef) {
     upgradeTextureInPlace(lastTashbetzRef, photos.tashbetz, derivedSize);
-    existingSkinMaps.tashbetzLinen = lastTashbetzRef;
   }
   if (existingSkinMaps?.tashbetzNormal && bakedPairs.tashbetz) {
     upgradeTextureInPlace(existingSkinMaps.tashbetzNormal, bakedPairs.tashbetz.normal);

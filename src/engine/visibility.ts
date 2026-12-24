@@ -447,6 +447,8 @@ const INSIDE = new THREE.Box3(new THREE.Vector3(amah(-139.9), amah(9), amah(-10.
 const WINDOWS = HEICHAL.windows.slice(0, 5).map((w) => ({
   inner: toBox(w), outer: toBox(w, [1.1, 0.9, 0]),
 }));
+/** Conservative envelope of the splayed openings on BOTH sides of the Heichal. */
+const CLERESTORY = HEICHAL.windows.reduce((box, w) => box.union(toBox(w, [1.1, 0.9, 0])), new THREE.Box3());
 const third = { rooms: ROOMS, portals: PORTALS, outside: OUTDOORS, inside: INSIDE, windows: WINDOWS };
 
 type House = typeof third;
@@ -592,6 +594,9 @@ interface Item {
   farShadowCull?: boolean;
   /** Sub-pixel interior/far-zone draws skipped on wide aerial overviews (> 260 m from mount center). */
   farOverviewCull?: boolean;
+  /** The paired porch lamp batches are outdoors even where their shared bounds cross the House. */
+  porchLamp?: boolean;
+  courtMasonry?: boolean;
 }
 
 const ON = 1;
@@ -784,6 +789,7 @@ export class VisibilitySet {
   private measuring: THREE.Matrix4 | null = null;
   private slack = OPENING_SLACK;
   private mount = MOUNT;
+  private clerestory = CLERESTORY;
   private readonly scratch = new THREE.Box3();
   private readonly region = new THREE.Box3();
   private readonly shell = new THREE.Box3();
@@ -931,6 +937,7 @@ export class VisibilitySet {
     this.frame = houseToWorld(this.house, scale);
     this.slack = OPENING_SLACK * scale;
     this.mount = scale === 1 ? MOUNT : templeBoxToWorld(MOUNT, scale);
+    this.clerestory = scale === 1 ? CLERESTORY : templeBoxToWorld(CLERESTORY, scale);
     for (const group of this.groups) {
       if (!group.templed) continue;
       for (const item of group.items) if (item.canonical) templeBoxToWorld(item.canonical, scale, item.box);
@@ -1310,12 +1317,15 @@ export class VisibilitySet {
     const farCullDist = !moving ? classifyFarCullDist(anchor) : undefined;
     const farShadowCull = !moving && classifyFarShadowCull(anchor);
     const farOverviewCull = !moving && classifyFarOverviewCull(anchor, box);
+    const porchLamp = !moving && !earlier && anchor.name === 'oilLamp';
+    const courtMasonry = levels[0]?.[0]?.userData.courtMasonry === true;
     const item: Item = {
       ornaments: batches, casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
       box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
       canonical, live: toCanonical && moving ? box : undefined,
       subterranean, devirOnly, sanctuaryInterior, farCullDist, farShadowCull, farOverviewCull,
-      inside, rooms: moving || earlier ? ALL_ROOMS : roomsOf(levels, measure, toCanonical), shadowWidth: shadowWidth || Infinity, moving, anchor,
+      inside, porchLamp, courtMasonry, rooms: moving || earlier ? ALL_ROOMS : porchLamp ? 1 : roomsOf(levels, measure, toCanonical),
+      shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
     return item;
@@ -1637,6 +1647,12 @@ export class VisibilitySet {
 
   private farHidden(item: Item): boolean {
     if (this.cutaway) return false;
+    if (item.porchLamp) {
+      // Use one threshold for bodies and flames. Keep even a distant porch in a
+      // zoomed view, and always keep the nearest 100 m at either amah standard.
+      const distance = this.mount.distanceToPoint(this.eye) / this.amahScale;
+      return distance > 100 && distance * this.lodPixel > 0.12 * this.detailScale;
+    }
     if (item.farCullDist !== undefined && item.box.distanceToPoint(this.eye) > item.farCullDist * this.amahScale) return true;
     if (item.farOverviewCull && this.viewCount && this.views[0]!.room === 0 && this.eye.length() > 260 * this.amahScale) return true;
     return false;
@@ -1682,6 +1698,12 @@ export class VisibilitySet {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.look();
     const enclosed = this.views[0]!.room !== 0 && this.views[this.viewCount - 1]!.room !== 0;
+    // Padded room bounds include the outer shell below the floors and behind
+    // the gold linings. From within, the open air and Ulam still admit court
+    // masonry through the normal portal tests. Only the high windows admit it
+    // in the Heichal, and the Devir has none. Cutaways keep the open view.
+    const courtRooms = !enclosed || this.house !== third ? ALL_ROOMS
+      : this.frustum.intersectsBox(this.clerestory) ? 0b0111 : 0b0011;
     if (enclosed !== this.enclosed) {
       this.enclosed = enclosed;
       this.onExteriorChange?.();
@@ -1792,7 +1814,7 @@ export class VisibilitySet {
       // A non-casting effect can be switched on by its controller after this
       // pass (e.g. daylight returning). Its mask records spatial demand only.
       item.seen = visible && item.levels[0]!.length && !this.subterraneanHidden(item) && !this.devirHidden(item) && !this.sanctuaryInteriorHidden(item) && !this.farHidden(item)
-        && this.seesBox(box, item.inside, item.rooms) && this.seesCell(box, item)
+        && this.seesBox(box, item.inside, item.courtMasonry ? item.rooms & courtRooms : item.rooms) && this.seesCell(box, item)
         ? (item.errors.length === 1 ? 0 : this.levelFor(item, box.distanceToPoint(this.eye) * pixel, afresh ? NONE : item.seen)) : NONE;
       if (item.ornaments && !this.exact && item.seen !== NONE) {
         const batch = item.ornaments[item.seen];
