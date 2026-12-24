@@ -1724,7 +1724,7 @@ type FigurePart = (typeof FIGURE_PARTS)[number];
 const SWAPPABLE_PARTS = ['robe', 'seated', 'grounded', 'womanDress', 'man', 'elder', 'childHead', 'womanVeil', 'sleeve'] as const;
 const LAYERS = [
   ...FIGURE_PARTS, 'hand', 'patch',
-  'rod', 'cage', 'basket', 'scroll', 'satchel', 'coin', 'flame', 'glow', 'steam',
+  'rod', 'torchHead', 'cage', 'basket', 'scroll', 'satchel', 'coin', 'flame', 'glow', 'steam',
 ] as const;
 type LayerName = (typeof LAYERS)[number];
 /** These follow another layer, instance by instance, and read the same matrices. */
@@ -1810,13 +1810,61 @@ function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false
     // The middle of a disc is its last corner.
     case 'patch': return softDisc(0.82, 8, [0, 0, 0]).build((i) => (i < 8 ? 0 : 0.5)).translate(0, 0.06, 0);
     case 'rod': return new Shape().log([0, 0, 0], [0, 1, 0], 1, shade(WHITE, 0.62), 6).build();
+    // Flared dark-bronze torch sconce cup + charred oil-soaked rag crown with glowing ember rim.
+    case 'torchHead': return new Shape()
+      .loft([
+        { y: -0.10, w: 0.036, c: [0.16, 0.10, 0.05] },
+        { y: -0.02, w: 0.068, c: [0.24, 0.16, 0.07] },
+        { y: 0.05, w: 0.095, c: [0.28, 0.18, 0.08] },
+        { y: 0.065, w: 0.082, c: [0.09, 0.06, 0.035] },
+        { y: 0.12, w: 0.090, c: [0.07, 0.045, 0.028] },
+        { y: 0.18, w: 0.074, c: [0.36, 0.11, 0.02] },
+        { y: 0.22, w: 0.044, c: [0.95, 0.34, 0.04] },
+      ], 10, { top: 0.235, color: [1.15, 0.42, 0.06] })
+      .build();
     case 'cage': return cageShape();
     case 'basket': return loavesShape();
     case 'scroll': return scrollShape();
     case 'satchel': return satchelShape();
     case 'coin': return new Shape().loft([{ y: -0.5, w: 0.62 }, { y: 0, w: 1 }, { y: 0.5, w: 0.8 }], 6, { top: 0.42, base: true }).build();
-    // Use the same RGBA vertex layout as steam, so these share a shader program.
-    case 'flame': return new Shape().loft([{ y: 0, w: 0.05, c: [2.4, 0.75, 0.12] }, { y: 0.17, w: 0.15, c: [3.2, 1.45, 0.34] }, { y: 0.44, w: 0.095, c: [2.6, 0.8, 0.1] }], 6, { top: 0.86, color: [1.1, 0.2, 0.02] }).build(() => 1);
+    // Layered organic multi-tongue additive flame (smooth core + 3 curved licking tongues + soft outer aura fading to 0 at silhouette — zero hard polygon edges).
+    case 'flame': {
+      const s = new Shape();
+      // 1. Hot luminous inner teardrop core
+      s.loft([
+        { y: 0.00, w: 0.045, c: [1.35, 0.48, 0.06] },
+        { y: 0.06, w: 0.082, c: [2.25, 1.18, 0.28] },
+        { y: 0.15, w: 0.064, c: [1.85, 0.78, 0.12] },
+        { y: 0.25, w: 0.030, c: [0.85, 0.24, 0.02] },
+      ], 10, { top: 0.33, color: [0.0, 0.0, 0.0], ripple: (j, a) => 1 + 0.08 * sin(a * 3 + j * 1.1) });
+      // 2. Three asymmetrical curved outer tongues fading smoothly to black (transparent in AdditiveBlending)
+      for (const [k, [h, lean, w0, rot]] of ([
+        [0.52, 0.042, 0.085, 0.0],
+        [0.44, -0.036, 0.074, 2.1],
+        [0.39, 0.032, 0.068, 4.25],
+      ] as const).entries()) {
+        s.loft([
+          { y: 0.01, w: w0 * 0.65, z: 0, c: [0.75, 0.22, 0.02] },
+          { y: h * 0.26, w: w0, z: lean * 0.45, c: [1.05, 0.36, 0.04] },
+          { y: h * 0.58, w: w0 * 0.62, z: lean, c: [0.62, 0.15, 0.01] },
+          { y: h * 0.84, w: w0 * 0.24, z: lean * 0.55, c: [0.18, 0.03, 0.0] },
+        ], 8, {
+          top: h,
+          topAt: lean * 0.2,
+          color: [0.0, 0.0, 0.0],
+          at: spot(0, 0, 0, rot + k * 0.15),
+          ripple: (j, a) => 1 + 0.14 * sin(a * 2 + j * 1.4 + k),
+        });
+      }
+      // 3. Soft wide outer amber glow envelope (zero hard rim in AdditiveBlending)
+      s.loft([
+        { y: -0.04, w: 0.08, c: [0.0, 0.0, 0.0] },
+        { y: 0.08, w: 0.17, c: [0.22, 0.075, 0.01] },
+        { y: 0.24, w: 0.15, c: [0.14, 0.042, 0.005] },
+        { y: 0.42, w: 0.08, c: [0.03, 0.008, 0.0] },
+      ], 10, { top: 0.56, color: [0.0, 0.0, 0.0] });
+      return s.build(() => 1);
+    }
     // Soft feathered Gaussian torch pool (zero hard orange rim, gentler peak, smooth falloff to 0 before outer edge).
     case 'glow': return new Shape().loft([
       { y: 0, w: 1.0, c: [0, 0, 0] },
@@ -1970,7 +2018,7 @@ const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
   robe: 'cloth', seated: 'cloth', grounded: 'cloth', kapote: 'cloth', shirt: 'cloth', sacredRobe: 'cloth', sacredSeated: 'cloth', womanDress: 'cloth',
   man: 'head', elder: 'head', flatHat: 'head', spodik: 'head', kippah: 'head', serugah: 'head', sacredHead: 'head', shorn: 'head', bare: 'head', childHead: 'head',
   womanVeil: 'head', womanSheitel: 'head', womanHat: 'head', arm: 'cloth', sleeve: 'cloth',
-  hand: 'matte', foot: 'matte', patch: 'patch', rod: 'matte', cage: 'matte', basket: 'matte', scroll: 'matte', satchel: 'matte', coin: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
+  hand: 'matte', foot: 'matte', patch: 'patch', rod: 'matte', torchHead: 'matte', cage: 'matte', basket: 'matte', scroll: 'matte', satchel: 'matte', coin: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
 };
 
 // ---------------------------------------------------------------------------
@@ -4070,7 +4118,7 @@ function watch(
     // Two go before him with torches on weekdays only, and he follows with the staff with which he strikes a guard who sleeps. Middos 1:2.
     for (const [i, [ahead, off]] of ([[0, 0], [2.3, 0.8], [2.3, -0.8]] as const).entries()) {
       const hasTorch = Boolean(i) && torches;
-      const pole = !i || hasTorch ? stage.slot('rod', i ? shade(CEDAR, 1.4) : shade(NUT, 1.2)) : -1;
+      const pole = !i || hasTorch ? stage.slot('rod', i ? shade(NUT, 0.78) : shade(NUT, 1.2)) : -1;
       const light = hasTorch ? torch(stage, m) : null;
       stage.person(id, { x: 0, y: 0, z: 0, turn: 0 }, {
         walks: true, face: i ? 'man' : 'elder', dye: i ? LEVI : linear(0x39507a), sacred: true, size: i ? 0.98 : 1.05,
@@ -4142,7 +4190,7 @@ function watch(
     const kohen = i >= 21;
     const isSleepy = torches && i === sleepyIdx;
     const seed = chance(i * 11 + 5) * 10;
-    const pole = torches ? stage.slot('rod', shade(CEDAR, 1.4)) : -1;
+    const pole = torches ? stage.slot('rod', shade(NUT, 0.78)) : -1;
     const light = torches ? torch(stage, m) : null;
     // Pooled garment-singe FX allocated ONLY for the sleeping Levite on weekday nights (zero extra draw calls / PointLights).
     const singeFlame = isSleepy ? stage.slot('flame', WHITE) : -1;
@@ -4230,21 +4278,24 @@ function watch(
   });
 }
 
-interface Torch { readonly flame: number; readonly glow: number; readonly cloak: number }
+interface Torch { readonly head: number; readonly flame: number; readonly glow: number; readonly cloak: number }
 const torch = (stage: Stage, _m: Matrix): Torch => ({
+  head: stage.slot('torchHead', WHITE),
   flame: stage.slot('flame', WHITE),
   glow: stage.slot('glow', WHITE),
   // Subtle warm lower-cloak bounce using existing soft NormalBlending steam puffs (zero extra PointLights/draw calls).
   cloak: stage.slot('steam', shade(linear(0xe89a48), 0.72)),
 });
 
-/** A torch in the right hand, its flame, the soft feathered light pool on the ground, and subtle lower-cloak bounce. */
-function holdTorch(m: Matrix, pole: number, { flame, glow, cloak }: Torch, t: number, seed: number): void {
+/** A torch in the right hand, its bronze sconce & charred rag head, organic multi-tongue flame, soft ground light pool, and subtle lower-cloak bounce. */
+function holdTorch(m: Matrix, pole: number, { head, flame, glow, cloak }: Torch, t: number, seed: number): void {
   const { rx, ry, rz } = pose;
-  ends(rx + 0.04, ry - 0.62, rz - 0.1, rx - 0.05, ry + 0.92, rz + 0.16);
-  rod(m('rod'), pole, 0.055);
-  toMount(rx - 0.05, ry + 0.84, rz + 0.15);
-  flicker(m('flame'), flame, out, t, seed, 1.15);
+  ends(rx + 0.04, ry - 0.56, rz - 0.08, rx - 0.05, ry + 0.82, rz + 0.14);
+  rod(m('rod'), pole, 0.036);
+  toMount(rx - 0.05, ry + 0.78, rz + 0.13);
+  upright(m('torchHead'), head, out, seed, 1, 1);
+  toMount(rx - 0.05, ry + 0.96, rz + 0.13);
+  flicker(m('flame'), flame, out, t, seed, 0.92);
   toMount(rx * 0.6, 0, rz);
   const jitter = 0.88 + 0.24 * (Math.abs(seed * 1.37) % 1);
   const size = 5.8 * jitter * (1 + 0.04 * sin(t * 7.1 + seed) + 0.03 * sin(t * 11.3 + seed * 2));
