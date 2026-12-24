@@ -8,7 +8,7 @@ import { createServer } from 'vite';
 
 const eras = ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'];
 
-async function verifyZones(e) {
+async function verifyZonesAndGeometryParity(e, alloc, release) {
   const vite = await createServer({
     root: fileURLToPath(new URL('../../', import.meta.url)),
     configFile: false,
@@ -18,6 +18,10 @@ async function verifyZones(e) {
   try {
     const { kedushahAreas, kedushahZoneAt } = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
     const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittahDefaults.ts');
+    const THREE = await vite.ssrLoadModule('three');
+    const { weldIndexedGeometry } = await vite.ssrLoadModule('/src/engine/indexedGeometry.ts');
+    const { simplifyGeometry } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+
     let comparisons = 0;
     for (const [id, era] of eras.entries()) {
       for (const flags of id === 0 ? [0, 1, 2, 3, 6, 7, 16, 32] : [0, 1]) {
@@ -41,6 +45,131 @@ async function verifyZones(e) {
       }
     }
     console.log(`Kedushah parity across six eras, ${comparisons} comparisons`);
+
+    // Build a realistic masonry mesh from detailed Bayis Shlishi to test weld + simplify parity.
+    const counts = alloc(Uint32Array, 2);
+    assert.equal(e.blood_build_bayis_shlishi_counts(512 | 1 | 2 | 8, ...counts.args), 6);
+    const [verts, idxs] = counts.view();
+    const posBuf = alloc(Float32Array, verts * 3);
+    const normBuf = alloc(Float32Array, verts * 3);
+    const uvBuf = alloc(Float32Array, verts * 2);
+    const idxBuf = alloc(Uint32Array, idxs);
+    const metaBuf = alloc(Uint32Array, 24);
+    assert.equal(e.blood_build_bayis_shlishi(
+      512 | 1 | 2 | 8, 0.48, ...posBuf.args, ...normBuf.args, ...uvBuf.args, ...idxBuf.args, ...metaBuf.args,
+    ), verts);
+    const srcPos = posBuf.view().slice();
+    const srcNorm = normBuf.view().slice();
+    const srcUv = uvBuf.view().slice();
+    const srcIdx = idxBuf.view().slice();
+    release();
+
+    // Create a non-indexed expanded copy with duplicated corners (like real builder batches).
+    const sampleTris = Math.min(6000, srcIdx.length / 3);
+    const sampleVerts = sampleTris * 3;
+    const rawPos = new Float32Array(sampleVerts * 3);
+    const rawNorm = new Float32Array(sampleVerts * 3);
+    const rawUv = new Float32Array(sampleVerts * 2);
+    for (let i = 0; i < sampleVerts; i++) {
+      const s = srcIdx[i];
+      rawPos[i * 3] = srcPos[s * 3];
+      rawPos[i * 3 + 1] = srcPos[s * 3 + 1];
+      rawPos[i * 3 + 2] = srcPos[s * 3 + 2];
+      rawNorm[i * 3] = srcNorm[s * 3];
+      rawNorm[i * 3 + 1] = srcNorm[s * 3 + 1];
+      rawNorm[i * 3 + 2] = srcNorm[s * 3 + 2];
+      rawUv[i * 2] = srcUv[s * 2];
+      rawUv[i * 2 + 1] = srcUv[s * 2 + 1];
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(rawPos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(rawNorm, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(rawUv, 2));
+
+    // 1. Exact bit-identical parity: blood_weld_indexed vs weldIndexedGeometry (JS)
+    const jsWelded = weldIndexedGeometry(geo);
+    const inPos = alloc(Float32Array, rawPos.length);
+    const inNorm = alloc(Float32Array, rawNorm.length);
+    const inUv = alloc(Float32Array, rawUv.length);
+    const outPos = alloc(Float32Array, rawPos.length);
+    const outNorm = alloc(Float32Array, rawNorm.length);
+    const outUv = alloc(Float32Array, rawUv.length);
+    const outIdx = alloc(Uint32Array, sampleVerts);
+    const outCounts = alloc(Uint32Array, 2);
+    inPos.view().set(rawPos);
+    inNorm.view().set(rawNorm);
+    inUv.view().set(rawUv);
+    assert.equal(e.blood_weld_indexed(
+      sampleVerts, 0,
+      ...inPos.args, ...inNorm.args, ...inUv.args, 0, 0,
+      ...outPos.args, ...outNorm.args, ...outUv.args, ...outIdx.args, ...outCounts.args,
+    ), 0);
+    const [wVerts, wIdxs] = outCounts.view();
+    assert.equal(wVerts, jsWelded.getAttribute('position').count, 'weld unique vertex count must match JS');
+    assert.equal(wIdxs, jsWelded.index.count, 'weld index count must match JS');
+    assert.ok(wVerts < sampleVerts, 'weld must reduce non-indexed quad duplicates');
+    const wp = outPos.view().slice(0, wVerts * 3);
+    const wn = outNorm.view().slice(0, wVerts * 3);
+    const wu = outUv.view().slice(0, wVerts * 2);
+    const wi = outIdx.view().slice(0, wIdxs);
+    assert.deepEqual(
+      new Uint32Array(wp.buffer),
+      new Uint32Array(jsWelded.getAttribute('position').array.buffer, jsWelded.getAttribute('position').array.byteOffset, wVerts * 3),
+      'welded positions must be bit-identical to JS',
+    );
+    assert.deepEqual(
+      new Uint32Array(wn.buffer),
+      new Uint32Array(jsWelded.getAttribute('normal').array.buffer, jsWelded.getAttribute('normal').array.byteOffset, wVerts * 3),
+      'welded normals must be bit-identical to JS',
+    );
+    assert.deepEqual(
+      new Uint32Array(wu.buffer),
+      new Uint32Array(jsWelded.getAttribute('uv').array.buffer, jsWelded.getAttribute('uv').array.byteOffset, wVerts * 2),
+      'welded uvs must be bit-identical to JS',
+    );
+    for (let i = 0; i < wIdxs; i++) assert.equal(wi[i], jsWelded.index.getX(i), `welded index mismatch at ${i}`);
+    console.log(`blood_weld_indexed exact bit-identical parity: ${sampleVerts} -> ${wVerts} vertices, ${wIdxs} indices`);
+
+    // 2. Exact parity: blood_simplify_grid vs simplifyGeometry (JS) at 0.5 m & 1.5 m
+    for (const cell of [0.5, 1.5]) {
+      const jsSimp = simplifyGeometry(geo, cell);
+      assert.equal(e.blood_simplify_grid(
+        sampleVerts, 0, cell,
+        ...inPos.args, ...inNorm.args, ...inUv.args, 0, 0,
+        ...outPos.args, ...outNorm.args, ...outUv.args, ...outIdx.args, ...outCounts.args,
+      ), 0);
+      const [sVerts, sIdxs] = outCounts.view();
+      assert.equal(sVerts, jsSimp.getAttribute('position').count, `simplify(cell=${cell}) vertex count parity`);
+      assert.equal(sIdxs, jsSimp.index.count, `simplify(cell=${cell}) index count parity`);
+      const sp = outPos.view().slice(0, sVerts * 3);
+      const sn = outNorm.view().slice(0, sVerts * 3);
+      const su = outUv.view().slice(0, sVerts * 2);
+      const si = outIdx.view().slice(0, sIdxs);
+      assert.ok(sp.every(Number.isFinite) && sn.every(Number.isFinite) && su.every(Number.isFinite));
+      const jsP = jsSimp.getAttribute('position').array;
+      const jsN = jsSimp.getAttribute('normal').array;
+      let maxPosDiff = 0, maxNormDiff = 0;
+      for (let i = 0; i < sVerts * 3; i++) {
+        maxPosDiff = Math.max(maxPosDiff, Math.abs(sp[i] - jsP[i]));
+        maxNormDiff = Math.max(maxNormDiff, Math.abs(sn[i] - jsN[i]));
+      }
+      assert.ok(maxPosDiff < 1e-5, `simplify(cell=${cell}) position parity diff=${maxPosDiff}`);
+      assert.ok(maxNormDiff < 1e-5, `simplify(cell=${cell}) normal parity diff=${maxNormDiff}`);
+      for (let i = 0; i < sVerts; i++) {
+        const l = Math.hypot(sn[i * 3], sn[i * 3 + 1], sn[i * 3 + 2]);
+        assert.ok(Math.abs(l - 1) < 1e-5, `simplify(cell=${cell}) non-unit normal ${l}`);
+      }
+      for (let i = 0; i < sIdxs; i++) {
+        assert.equal(si[i], jsSimp.index.getX(i), `simplify(cell=${cell}) index mismatch at ${i}`);
+        assert.ok(si[i] < sVerts);
+      }
+      jsSimp.dispose();
+      console.log(`blood_simplify_grid(cell=${cell}) exact parity: ${sampleVerts} -> ${sVerts} vertices, ${sIdxs / 3} tris (maxPosDiff=${maxPosDiff.toExponential(1)})`);
+    }
+    jsWelded.dispose();
+    geo.dispose();
+    release();
   } finally {
     await vite.close();
   }
@@ -66,8 +195,8 @@ function verifyMesh(e, alloc, flags, scale) {
   const written = e.blood_build_bayis_shlishi(...args);
   const elapsed = performance.now() - start;
   assert.equal(written, vertices);
-  const pos = xyz.view(), norm = normals.view(), idx = triangles.view(), buckets = meta.view();
-  assert.ok(pos.every(Number.isFinite) && norm.every(Number.isFinite) && uvs.view().every(Number.isFinite));
+  const pos = xyz.view(), norm = normals.view(), uv = uvs.view(), idx = triangles.view(), buckets = meta.view();
+  assert.ok(pos.every(Number.isFinite) && norm.every(Number.isFinite) && uv.every(Number.isFinite));
   for (let i = 0; i < pos.length; i += 3) {
     assert.ok(Math.abs(Math.hypot(norm[i], norm[i+1], norm[i+2]) - 1) < 1e-6);
   }
@@ -86,9 +215,9 @@ function verifyMesh(e, alloc, flags, scale) {
       const u = pos[c]-pos[a], v = pos[c+1]-pos[a+1], w = pos[c+2]-pos[a+2];
       const nx = y*w-z*v, ny = z*u-x*w, nz = x*v-y*u;
       const area = Math.hypot(nx, ny, nz);
-      assert.ok(area > 1e-9, `degenerate triangle ${i/3}`);
+      assert.ok(area > 1e-9, `degenerate triangle ${i/3} (flags=${flags})`);
       for (const j of [a, b, c]) {
-        assert.ok(nx*norm[j]+ny*norm[j+1]+nz*norm[j+2] > area*0.99999, `winding at triangle ${i/3}`);
+        assert.ok(nx*norm[j]+ny*norm[j+1]+nz*norm[j+2] > area*0.99999, `winding at triangle ${i/3} (flags=${flags})`);
       }
     }
   }
@@ -99,18 +228,66 @@ function verifyMesh(e, alloc, flags, scale) {
     assert.ok(pos.some((x, i) => i % 3 === 0 && x === Math.fround((stoneX+1.25)*scale)
       && pos[i+1] === Math.fround(y*scale) && pos[i+2] === Math.fround(2*scale)));
   }
+  if (flags & 512) {
+    // Verify clean flat [0, 1] UVs on the Sanctuary interior floor (gold bucket k=2).
+    const [gVo, gVc] = buckets.slice(8, 10);
+    const floorY = Math.fround(10.08 * scale);
+    let floorVerts = 0;
+    for (let v = gVo; v < gVo + gVc; v++) {
+      if (pos[v * 3 + 1] === floorY && norm[v * 3 + 1] > 0.99 && pos[v * 3] <= Math.fround(-66 * scale)) {
+        assert.ok(uv[v * 2] >= 0 && uv[v * 2] <= 1.0001 && uv[v * 2 + 1] >= 0 && uv[v * 2 + 1] <= 1.0001);
+        floorVerts++;
+      }
+    }
+    assert.ok(floorVerts >= 20, `expected split flat-UV Sanctuary floor vertices, got ${floorVerts}`);
+  }
   console.log(`flags=${flags}, ${scale} m, ${vertices} vertices, ${indices/3} triangles, ${elapsed.toFixed(2)} ms`);
+}
+
+function verifyTerrainMesh(e, alloc, release, gridN, halfExtent) {
+  const side = gridN + 1;
+  const expectedV = side * side;
+  const expectedI = gridN * gridN * 6;
+  const pos = alloc(Float32Array, expectedV * 3);
+  const norm = alloc(Float32Array, expectedV * 3);
+  const uv = alloc(Float32Array, expectedV * 2);
+  const idx = alloc(Uint32Array, expectedI);
+  const counts = alloc(Uint32Array, 2);
+  // Short buffer rejected cleanly.
+  assert.equal(e.blood_build_terrain_mesh(gridN, halfExtent, pos.args[0], expectedV * 3 - 1, ...norm.args, ...uv.args, ...idx.args, ...counts.args), 2);
+  const t0 = performance.now();
+  assert.equal(e.blood_build_terrain_mesh(gridN, halfExtent, ...pos.args, ...norm.args, ...uv.args, ...idx.args, ...counts.args), 0);
+  const ms = performance.now() - t0;
+  const [vc, ic] = counts.view();
+  assert.equal(vc, expectedV);
+  assert.equal(ic, expectedI);
+  const p = pos.view(), n = norm.view(), u = uv.view(), tri = idx.view();
+  assert.ok(p.every(Number.isFinite) && n.every(Number.isFinite) && u.every(Number.isFinite));
+  for (let i = 0; i < expectedV; i++) {
+    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
+    const h = Math.fround(e.blood_terrain_height(x, z));
+    assert.ok(Math.abs(y - h) < 1e-4, `terrain height mismatch at (${x},${z}): ${y} vs ${h}`);
+    assert.ok(n[i * 3 + 1] > 0 && Math.abs(Math.hypot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) - 1) < 1e-5);
+    assert.ok(u[i * 2] >= 0 && u[i * 2] <= 1 && u[i * 2 + 1] >= 0 && u[i * 2 + 1] <= 1);
+  }
+  for (let i = 0; i < expectedI; i += 3) {
+    const a = tri[i] * 3, b = tri[i + 1] * 3, c = tri[i + 2] * 3;
+    const ux = p[b] - p[a], uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a], vz = p[c + 2] - p[a + 2];
+    assert.ok(uz * vx - ux * vz > 0, `terrain triangle ${i / 3} not CCW +Y up`);
+  }
+  console.log(`blood_build_terrain_mesh(${gridN}x${gridN}, ±${halfExtent} m): ${vc} vertices, ${ic / 3} triangles, ${ms.toFixed(2)} ms`);
+  release();
 }
 
 export async function verifyBlood(bytes) {
   const gzip = gzipSync(bytes).length;
-  assert.ok(bytes.length <= 64_000 && gzip <= 25_000);
+  assert.ok(bytes.length <= 128_000 && gzip <= 35_000, `WASM size exceeded budget: ${bytes.length} raw, ${gzip} gzip`);
   const { module, instance: { exports: e } } = await WebAssembly.instantiate(bytes);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   console.log(`mikdash-blood.wasm ${bytes.length} bytes, ${gzip} gzip, no host imports`);
   e.__wasm_call_ctors();
   assert.equal(e.blood_verify_blueprint(), 0);
-  await verifyZones(e);
   const live = [];
   function alloc(Type, count) {
     const size = count * Type.BYTES_PER_ELEMENT;
@@ -123,6 +300,7 @@ export async function verifyBlood(bytes) {
     while (live.length) e.blood_free(...live.pop());
   }
   try {
+    await verifyZonesAndGeometryParity(e, alloc, release);
     const n = alloc(Float64Array, 3);
     assert.equal(e.blood_terrain_normal(0, 0, n.args[0], 2), 0);
     for (const [x, z] of [[0, 0], [265, 0], [-175, 380], [810, 0], [-600, 540], [35, 415]]) {
@@ -136,10 +314,16 @@ export async function verifyBlood(bytes) {
     const [x, y, z] = n.view();
     assert.ok(x > -1 && x <= -0.32 && y === 4 && Math.abs(z-3) < 1e-10);
     release();
-    for (const [flags, scale] of [[0, 0.48], [1, 0.54], [3, 0.576], [8, 0.48], [503, 0.48]]) {
+    // v1 compatibility plans + Phase 2 detailed masonry plans (flag 512)
+    for (const [flags, scale] of [
+      [0, 0.48], [1, 0.54], [3, 0.576], [8, 0.48], [503, 0.48],
+      [512, 0.48], [512 | 1 | 2 | 8, 0.48], [512 | 3 | 64 | 256, 0.576],
+    ]) {
       verifyMesh(e, alloc, flags, scale);
       release();
     }
+    verifyTerrainMesh(e, alloc, release, 32, 600);
+    verifyTerrainMesh(e, alloc, release, 128, 1000);
   } finally {
     release();
   }

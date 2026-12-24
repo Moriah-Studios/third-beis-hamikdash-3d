@@ -1,0 +1,442 @@
+namespace mikdash
+
+// Mesh processing kernels for WebAssembly:
+//   1. blood_weld_indexed   — exact IEEE-754 Float32 spatial-hash vertex deduplicator
+//   2. blood_simplify_grid  — normal-preserving spatial cell LOD simplifier
+//
+// Return codes:
+//   0 = success
+//   1 = invalid argument (zero/non-finite cell, short out_counts)
+//   2 = short input buffer
+//   3 = short output buffer
+//   4 = out-of-range input index or non-finite geometry coordinate
+
+priv fn pow2_table_size(n: u64) -> u64 {
+    let target = if n * 2 > 8 { n * 2 } else { 8 }
+    let size: u64 = 8
+    while size < target { size = size << 1 }
+    size
+}
+
+@overflow(wrap)
+priv fn fnv_mix(h: u32, w: u32) -> u32 {
+    let x = (h ^ w) * 16777619u32
+    x ^ (x >> 15)
+}
+
+@overflow(wrap)
+priv fn cell_slot(a: u32, b: u32, c: u32, mask: u64) -> u64 {
+    let h0 = (a * 2654435761u32) ^ (b * 2246822507u32) ^ (c * 3266489909u32)
+    let h1 = (h0 ^ (h0 >> 15)) * 739982445u32
+    ((h1 ^ (h1 >> 13)).to_u64()) & mask
+}
+
+// JavaScript Math.round(x) rounds half toward +Infinity (floor(x + 0.5)),
+// matching simplifyGeometry's normal-direction bucketing across negative axes.
+priv fn js_round_i32(x: f64) -> i32 {
+    std.f64.floor(x + 0.5).to_i32()
+}
+
+@derive(Copy)
+priv struct Place {
+    cx: i32
+    cy: i32
+    cz: i32
+    first: u32
+    sx: f64
+    sy: f64
+    sz: f64
+    cnt: f64
+}
+
+@derive(Copy)
+priv struct Corner {
+    place: u32
+    next: u32
+    face: i32
+    from: u32
+    dx: f64
+    dy: f64
+    dz: f64
+}
+
+@derive(Copy)
+priv struct TriKey {
+    a: u32
+    b: u32
+    c: u32
+}
+
+// Exact bit-identical Float32 vertex welder matching weldIndexedGeometry in
+// src/engine/indexedGeometry.ts. Preserves original triangle order and winding.
+// Pass idx_count == 0 for non-indexed input (sequential 0..v_count).
+// Normal and UV slices may both be empty (0 elements) if omitted, or must match
+// v_count * 3 and v_count * 2 respectively.
+@export("blood_weld_indexed")
+pub fn blood_weld_indexed(
+    v_count: u32,
+    idx_count: u32,
+    pos: [f32],
+    norm: [f32],
+    uv: [f32],
+    idx: [u32],
+    mut out_pos: [f32],
+    mut out_norm: [f32],
+    mut out_uv: [f32],
+    mut out_idx: [u32],
+    mut out_counts: [u32],
+) -> u32 {
+    if out_counts.len() < 2 { return 1 }
+    if v_count == 0 {
+        out_counts[0] = 0
+        out_counts[1] = 0
+        return 0
+    }
+    let v = v_count.to_u64()
+    let indexed = idx_count > 0
+    let total = if indexed { idx_count.to_u64() } else { v }
+    let has_norm = norm.len() > 0 || out_norm.len() > 0
+    let has_uv = uv.len() > 0 || out_uv.len() > 0
+
+    if pos.len() < v * 3 { return 2 }
+    if has_norm && norm.len() < v * 3 { return 2 }
+    if has_uv && uv.len() < v * 2 { return 2 }
+    if indexed && idx.len() < total { return 2 }
+
+    if out_pos.len() < v * 3 { return 3 }
+    if has_norm && out_norm.len() < v * 3 { return 3 }
+    if has_uv && out_uv.len() < v * 2 { return 3 }
+    if out_idx.len() < total { return 3 }
+
+    let size = pow2_table_size(v)
+    let mask = size - 1
+    // Zero-initialized sentinel table: 0 means empty, (id + 1) stores unique index id.
+    let table: Vec<u32> = Vec.filled(size, 0)
+    let src_map: Vec<u32> = if indexed { Vec.filled(v, 0) } else { [] }
+    let unique: u32 = 0
+
+    for t in 0..total {
+        let src_u32 = if indexed { idx[t] } else { t.to_u32() }
+        if src_u32 >= v_count { return 4 }
+        let src = src_u32.to_u64()
+
+        if indexed {
+            let cached = src_map[src]
+            if cached != 0 {
+                out_idx[t] = cached - 1
+                continue
+            }
+        }
+
+        let s3 = src * 3
+        let px = pos[s3]
+        let py = pos[s3 + 1]
+        let pz = pos[s3 + 2]
+        let bp0 = std.f32.to_bits(px)
+        let bp1 = std.f32.to_bits(py)
+        let bp2 = std.f32.to_bits(pz)
+
+        let h = fnv_mix(fnv_mix(fnv_mix(2166136261u32, bp0), bp1), bp2)
+
+        let nx: f32 = 0.0
+        let ny: f32 = 0.0
+        let nz: f32 = 0.0
+        let bn0: u32 = 0
+        let bn1: u32 = 0
+        let bn2: u32 = 0
+        if has_norm {
+            nx = norm[s3]
+            ny = norm[s3 + 1]
+            nz = norm[s3 + 2]
+            bn0 = std.f32.to_bits(nx)
+            bn1 = std.f32.to_bits(ny)
+            bn2 = std.f32.to_bits(nz)
+            h = fnv_mix(fnv_mix(fnv_mix(h, bn0), bn1), bn2)
+        }
+
+        let u0: f32 = 0.0
+        let v0: f32 = 0.0
+        let bu0: u32 = 0
+        let bu1: u32 = 0
+        if has_uv {
+            let s2 = src * 2
+            u0 = uv[s2]
+            v0 = uv[s2 + 1]
+            bu0 = std.f32.to_bits(u0)
+            bu1 = std.f32.to_bits(v0)
+            h = fnv_mix(fnv_mix(h, bu0), bu1)
+        }
+
+        let slot = h.to_u64() & mask
+        let found_plus_one: u32 = 0
+        while true {
+            let entry = table[slot]
+            if entry == 0 { break }
+            let c = (entry - 1).to_u64()
+            let c3 = c * 3
+            if std.f32.to_bits(out_pos[c3]) == bp0 &&
+                std.f32.to_bits(out_pos[c3 + 1]) == bp1 &&
+                std.f32.to_bits(out_pos[c3 + 2]) == bp2 {
+                let ok_n = if has_norm {
+                    std.f32.to_bits(out_norm[c3]) == bn0 &&
+                    std.f32.to_bits(out_norm[c3 + 1]) == bn1 &&
+                    std.f32.to_bits(out_norm[c3 + 2]) == bn2
+                } else { true }
+                if ok_n {
+                    let ok_u = if has_uv {
+                        let c2 = c * 2
+                        std.f32.to_bits(out_uv[c2]) == bu0 &&
+                        std.f32.to_bits(out_uv[c2 + 1]) == bu1
+                    } else { true }
+                    if ok_u {
+                        found_plus_one = entry
+                        break
+                    }
+                }
+            }
+            slot = (slot + 1) & mask
+        }
+
+        let found: u32 = 0
+        if found_plus_one == 0 {
+            found = unique
+            unique += 1
+            let u_idx = found.to_u64()
+            let u3 = u_idx * 3
+            out_pos[u3] = px
+            out_pos[u3 + 1] = py
+            out_pos[u3 + 2] = pz
+            if has_norm {
+                out_norm[u3] = nx
+                out_norm[u3 + 1] = ny
+                out_norm[u3 + 2] = nz
+            }
+            if has_uv {
+                let u2 = u_idx * 2
+                out_uv[u2] = u0
+                out_uv[u2 + 1] = v0
+            }
+            table[slot] = found + 1
+        } else {
+            found = found_plus_one - 1
+        }
+
+        if indexed { src_map[src] = found + 1 }
+        out_idx[t] = found
+    }
+
+    out_counts[0] = unique
+    out_counts[1] = total.to_u32()
+    0
+}
+
+// Normal-preserving spatial cell LOD simplifier matching simplifyGeometry in
+// src/engine/visibility.ts. Uses cache-packed Place/Corner structs and zero-sentinel
+// hash tables to minimize memory bandwidth while matching JS counts, centroids,
+// normals, and triangle deduplication.
+@export("blood_simplify_grid")
+pub fn blood_simplify_grid(
+    v_count: u32,
+    idx_count: u32,
+    cell: f32,
+    pos: [f32],
+    norm: [f32],
+    uv: [f32],
+    idx: [u32],
+    mut out_pos: [f32],
+    mut out_norm: [f32],
+    mut out_uv: [f32],
+    mut out_idx: [u32],
+    mut out_counts: [u32],
+) -> u32 {
+    if out_counts.len() < 2 { return 1 }
+    let cell64 = cell.to_f64()
+    if !std.f64.is_finite(cell64) || cell64 <= 0.0 { return 1 }
+    if v_count == 0 {
+        out_counts[0] = 0
+        out_counts[1] = 0
+        return 0
+    }
+
+    let v = v_count.to_u64()
+    let indexed = idx_count > 0
+    let total = if indexed { idx_count.to_u64() } else { v }
+    let has_uv = uv.len() > 0 || out_uv.len() > 0
+
+    if pos.len() < v * 3 || norm.len() < v * 3 { return 2 }
+    if has_uv && uv.len() < v * 2 { return 2 }
+    if indexed && idx.len() < total { return 2 }
+
+    if out_pos.len() < v * 3 || out_norm.len() < v * 3 { return 3 }
+    if has_uv && out_uv.len() < v * 2 { return 3 }
+    if out_idx.len() < total { return 3 }
+
+    // 0 means empty in place_at / first / next; stored values are (index + 1).
+    let place_size = pow2_table_size(v)
+    let place_mask = place_size - 1
+    let place_at: Vec<u32> = Vec.filled(place_size, 0)
+    let places: Vec<Place> = Vec.with_capacity(if v / 4 > 64 { v / 4 } else { 64 })
+    let corners: Vec<Corner> = Vec.with_capacity(if v / 3 > 64 { v / 3 } else { 64 })
+    let corner_of: Vec<u32> = Vec.filled(v, 0)
+
+    for i in 0..v {
+        let i3 = i * 3
+        let x = pos[i3].to_f64()
+        let y = pos[i3 + 1].to_f64()
+        let z = pos[i3 + 2].to_f64()
+        let a = norm[i3].to_f64()
+        let b = norm[i3 + 1].to_f64()
+        let c = norm[i3 + 2].to_f64()
+        if !std.f64.is_finite(x) || !std.f64.is_finite(y) || !std.f64.is_finite(z) { return 4 }
+        if !std.f64.is_finite(a) || !std.f64.is_finite(b) || !std.f64.is_finite(c) { return 4 }
+
+        let qx = std.f64.floor(x / cell64)
+        let qy = std.f64.floor(y / cell64)
+        let qz = std.f64.floor(z / cell64)
+        if std.f64.abs(qx) > 2000000000.0 || std.f64.abs(qy) > 2000000000.0 || std.f64.abs(qz) > 2000000000.0 {
+            return 4
+        }
+        let cx = qx.to_i32()
+        let cy = qy.to_i32()
+        let cz = qz.to_i32()
+
+        let slot = cell_slot(cx.cast_unsigned(), cy.cast_unsigned(), cz.cast_unsigned(), place_mask)
+        let entry = place_at[slot]
+        while entry != 0 {
+            let pl = places[(entry - 1).to_u64()]
+            if pl.cx == cx && pl.cy == cy && pl.cz == cz { break }
+            slot = (slot + 1) & place_mask
+            entry = place_at[slot]
+        }
+
+        let place: u32 = 0
+        if entry == 0 {
+            place = places.len().to_u32()
+            place_at[slot] = place + 1
+            places.push(Place { cx, cy, cz, first: 0, sx: x, sy: y, sz: z, cnt: 1.0 })
+        } else {
+            place = entry - 1
+            let p_u64 = place.to_u64()
+            let pl = places[p_u64]
+            places[p_u64] = Place {
+                cx: pl.cx, cy: pl.cy, cz: pl.cz, first: pl.first,
+                sx: pl.sx + x, sy: pl.sy + y, sz: pl.sz + z, cnt: pl.cnt + 1.0,
+            }
+        }
+
+        let face = (js_round_i32(a * 1.5) + 2) * 25 +
+            (js_round_i32(b * 1.5) + 2) * 5 +
+            js_round_i32(c * 1.5) + 2
+
+        let p_u64 = place.to_u64()
+        let at_entry = places[p_u64].first
+        while at_entry != 0 && corners[(at_entry - 1).to_u64()].face != face {
+            at_entry = corners[(at_entry - 1).to_u64()].next
+        }
+
+        let at: u32 = 0
+        if at_entry == 0 {
+            at = corners.len().to_u32()
+            let pl = places[p_u64]
+            corners.push(Corner { place, next: pl.first, face, from: i.to_u32(), dx: a, dy: b, dz: c })
+            places[p_u64] = Place {
+                cx: pl.cx, cy: pl.cy, cz: pl.cz, first: at + 1,
+                sx: pl.sx, sy: pl.sy, sz: pl.sz, cnt: pl.cnt,
+            }
+        } else {
+            at = at_entry - 1
+            let a_u64 = at.to_u64()
+            let co = corners[a_u64]
+            corners[a_u64] = Corner {
+                place: co.place, next: co.next, face: co.face, from: co.from,
+                dx: co.dx + a, dy: co.dy + b, dz: co.dz + c,
+            }
+        }
+        corner_of[i] = at
+    }
+
+    let tri_cap = total / 3
+    let seen_size = pow2_table_size(tri_cap)
+    let seen_mask = seen_size - 1
+    let seen_at: Vec<u32> = Vec.filled(seen_size, 0)
+    let seen: Vec<TriKey> = Vec.with_capacity(if tri_cap / 2 > 32 { tri_cap / 2 } else { 32 })
+    let used: u64 = 0
+
+    let t: u64 = 0
+    while t + 2 < total {
+        let r0 = if indexed { idx[t] } else { t.to_u32() }
+        let r1 = if indexed { idx[t + 1] } else { (t + 1).to_u32() }
+        let r2 = if indexed { idx[t + 2] } else { (t + 2).to_u32() }
+        t += 3
+        if r0 >= v_count || r1 >= v_count || r2 >= v_count { return 4 }
+
+        let p = corner_of[r0.to_u64()]
+        let q = corner_of[r1.to_u64()]
+        let r = corner_of[r2.to_u64()]
+        let a = corners[p.to_u64()].place
+        let b = corners[q.to_u64()].place
+        let c = corners[r.to_u64()].place
+        if a == b || b == c || a == c { continue }
+
+        if b < a && b < c {
+            let tmp = a
+            a = b
+            b = c
+            c = tmp
+        } else if c < a && c < b {
+            let tmp = c
+            c = b
+            b = a
+            a = tmp
+        }
+
+        let slot = cell_slot(a, b, c, seen_mask)
+        let entry = seen_at[slot]
+        while entry != 0 {
+            let tk = seen[(entry - 1).to_u64()]
+            if tk.a == a && tk.b == b && tk.c == c { break }
+            slot = (slot + 1) & seen_mask
+            entry = seen_at[slot]
+        }
+        if entry != 0 { continue }
+
+        seen_at[slot] = seen.len().to_u32() + 1
+        seen.push(TriKey { a, b, c })
+        out_idx[used] = p
+        out_idx[used + 1] = q
+        out_idx[used + 2] = r
+        used += 3
+    }
+
+    let c_u64 = corners.len()
+    for i in 0..c_u64 {
+        let co = corners[i]
+        let pl = places[co.place.to_u64()]
+        let i3 = i * 3
+        out_pos[i3] = (pl.sx / pl.cnt).to_f32()
+        out_pos[i3 + 1] = (pl.sy / pl.cnt).to_f32()
+        out_pos[i3 + 2] = (pl.sz / pl.cnt).to_f32()
+
+        let len = std.f64.sqrt(co.dx * co.dx + co.dy * co.dy + co.dz * co.dz)
+        if len > 1e-9 {
+            out_norm[i3] = (co.dx / len).to_f32()
+            out_norm[i3 + 1] = (co.dy / len).to_f32()
+            out_norm[i3 + 2] = (co.dz / len).to_f32()
+        } else {
+            out_norm[i3] = 0.0
+            out_norm[i3 + 1] = 1.0
+            out_norm[i3 + 2] = 0.0
+        }
+
+        if has_uv {
+            let src2 = co.from.to_u64() * 2
+            let i2 = i * 2
+            out_uv[i2] = uv[src2]
+            out_uv[i2 + 1] = uv[src2 + 1]
+        }
+    }
+
+    out_counts[0] = c_u64.to_u32()
+    out_counts[1] = used.to_u32()
+    0
+}

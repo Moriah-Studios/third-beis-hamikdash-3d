@@ -82,3 +82,106 @@ pub fn blood_walk_step(x: f64, y: f64, z: f64, dx: f64, dz: f64, radius: f64,
     out_pos[2] = b
     hits
 }
+
+// Generate an indexed (grid_n + 1) x (grid_n + 1) Jerusalem terrain heightfield
+// mesh directly in linear memory: planar world positions, central-difference
+// smooth normals, planar [0, 1] UVs, and CCW +Y-up triangle indices.
+// Returns 0 on success, 1 on invalid parameters, 2 on insufficient output capacity.
+@export("blood_build_terrain_mesh")
+pub fn blood_build_terrain_mesh(
+    grid_n: u32,
+    half_extent_m: f64,
+    mut out_pos: [f32],
+    mut out_norm: [f32],
+    mut out_uv: [f32],
+    mut out_idx: [u32],
+    mut out_counts: [u32],
+) -> u32 {
+    if out_counts.len() < 2 { return 1 }
+    if grid_n == 0 || grid_n > 2048 || !std.f64.is_finite(half_extent_m) || half_extent_m <= 0.0 {
+        return 1
+    }
+    let n = grid_n.to_u64()
+    let side = n + 1
+    let v_count = side * side
+    let i_count = n * n * 6
+    if out_pos.len() < v_count * 3 || out_norm.len() < v_count * 3 ||
+        out_uv.len() < v_count * 2 || out_idx.len() < i_count {
+        return 2
+    }
+
+    let nf = n.to_f64()
+    // Pass 1: sample heights once per vertex and write positions + planar UVs.
+    let inv_n = 1.0 / nf
+    let inv_step = nf / (2.0 * half_extent_m)
+    let inv_2step = 0.5 * inv_step
+    for iz in 0..side {
+        let vf = iz.to_f64() * inv_n
+        let z = (vf * 2.0 - 1.0) * half_extent_m
+        let row = iz * side
+        for ix in 0..side {
+            let uf = ix.to_f64() * inv_n
+            let x = (uf * 2.0 - 1.0) * half_extent_m
+            let y = blood_terrain_height(x, z)
+            let v = row + ix
+            let v3 = v * 3
+            out_pos[v3] = x.to_f32()
+            out_pos[v3 + 1] = y.to_f32()
+            out_pos[v3 + 2] = z.to_f32()
+            let v2 = v * 2
+            out_uv[v2] = uf.to_f32()
+            out_uv[v2 + 1] = vf.to_f32()
+        }
+    }
+
+    // Pass 2: central-difference smooth normals directly from sampled heights
+    // (one-sided finite differences along outer grid edges; zero extra heap allocations).
+    for iz in 0..side {
+        let iz0 = if iz > 0 { iz - 1 } else { 0 }
+        let iz1 = if iz + 1 < side { iz + 1 } else { n }
+        let inv_span_z = if iz0 < iz && iz < iz1 { inv_2step } else { inv_step }
+        let row = iz * side
+        let row0 = iz0 * side
+        let row1 = iz1 * side
+        for ix in 0..side {
+            let ix0 = if ix > 0 { ix - 1 } else { 0 }
+            let ix1 = if ix + 1 < side { ix + 1 } else { n }
+            let inv_span_x = if ix0 < ix && ix < ix1 { inv_2step } else { inv_step }
+            let h_l = out_pos[(row + ix0) * 3 + 1].to_f64()
+            let h_r = out_pos[(row + ix1) * 3 + 1].to_f64()
+            let h_n = out_pos[(row0 + ix) * 3 + 1].to_f64()
+            let h_s = out_pos[(row1 + ix) * 3 + 1].to_f64()
+            let dx = (h_l - h_r) * inv_span_x
+            let dz = (h_n - h_s) * inv_span_z
+            let inv_len = 1.0 / std.f64.sqrt(dx * dx + 1.0 + dz * dz)
+            let v3 = (row + ix) * 3
+            out_norm[v3] = (dx * inv_len).to_f32()
+            out_norm[v3 + 1] = inv_len.to_f32()
+            out_norm[v3 + 2] = (dz * inv_len).to_f32()
+        }
+    }
+
+    // Pass 3: CCW (+Y up) triangle indices across all grid_n x grid_n quads.
+    let cursor: u64 = 0
+    for iz in 0..n {
+        let row = iz * side
+        let next_row = (iz + 1) * side
+        for ix in 0..n {
+            let tl = (row + ix).to_u32()
+            let tr = tl + 1
+            let bl = (next_row + ix).to_u32()
+            let br = bl + 1
+            out_idx[cursor] = tl
+            out_idx[cursor + 1] = bl
+            out_idx[cursor + 2] = tr
+            out_idx[cursor + 3] = tr
+            out_idx[cursor + 4] = bl
+            out_idx[cursor + 5] = br
+            cursor += 6
+        }
+    }
+
+    out_counts[0] = v_count.to_u32()
+    out_counts[1] = i_count.to_u32()
+    0
+}

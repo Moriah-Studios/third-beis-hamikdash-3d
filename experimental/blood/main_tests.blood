@@ -132,3 +132,210 @@ test "six contiguous indexed buckets have finite unit normals" {
         assert std.f64.abs(x*x+y*y+z*z-1.0) < 1e-6
     }
 }
+
+test "detailed masonry flag 512 emits valid enriched geometry with flat Sanctuary floor UVs" {
+    let base_sizes: Vec<u32> = [0, 0]
+    let det_sizes: Vec<u32> = [0, 0]
+    let flags: u32 = DETAILED_MASONRY | NASHIM | SOREG | LIVE_ALTAR
+    assert blood_build_bayis_shlishi_counts(NASHIM | SOREG | LIVE_ALTAR, mut base_sizes) == 6
+    assert blood_build_bayis_shlishi_counts(flags, mut det_sizes) == 6
+    assert det_sizes[0] > base_sizes[0] * 2
+    let vertices = det_sizes[0].to_u64()
+    let indices = det_sizes[1].to_u64()
+    let pos: Vec<f32> = Vec.filled(vertices * 3, 0.0)
+    let norm: Vec<f32> = Vec.filled(vertices * 3, 0.0)
+    let uv: Vec<f32> = Vec.filled(vertices * 2, 0.0)
+    let idx: Vec<u32> = Vec.filled(indices, 0)
+    let meta: Vec<u32> = Vec.filled(24, 0)
+    assert blood_build_bayis_shlishi(flags, 0.48, mut pos, mut norm, mut uv, mut idx, mut meta) == det_sizes[0]
+    let v: u32 = 0
+    let i: u32 = 0
+    for k in 0..6 {
+        let start = meta[k * 4]
+        let end = start + meta[k * 4 + 1]
+        assert start == v && end > v
+        assert meta[k * 4 + 2] == i && meta[k * 4 + 3] > 0 && meta[k * 4 + 3] % 3 == 0
+        v = end
+        i += meta[k * 4 + 3]
+    }
+    assert v == det_sizes[0] && i == det_sizes[1]
+    // Verify Heichal/Devir top floor quad sits at y = 10.08 * 0.48 with flat UVs in [0, 1].
+    let floor_y = (10.08f64 * 0.48).to_f32()
+    let east_limit = (-66.0f64 * 0.48).to_f32()
+    let found_flat_floor = false
+    let gold_start = meta[8].to_u64()
+    let gold_end = gold_start + meta[9].to_u64()
+    for j in gold_start..gold_end {
+        let p3 = j * 3
+        if pos[p3 + 1] == floor_y && norm[p3 + 1] > 0.99 && pos[p3] <= east_limit {
+            let u_val = uv[j * 2]
+            let v_val = uv[j * 2 + 1]
+            assert u_val >= 0.0 && u_val <= 1.0001 && v_val >= 0.0 && v_val <= 1.0001
+            found_flat_floor = true
+        }
+    }
+    assert found_flat_floor
+}
+
+test "weld_indexed deduplicates bit-identical vertices and preserves winding" {
+    // Two triangles sharing an edge, with one split-normal duplicate at the same position.
+    let pos: Vec<f32> = [
+        0.0, 0.0, 0.0,  1.0, 0.0, 0.0,  1.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,  1.0, 1.0, 0.0,  0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0,  1.0, 0.0, 0.0,  1.0, 1.0, 0.0,
+    ]
+    let norm: Vec<f32> = [
+        0.0, 0.0, 1.0,  0.0, 0.0, 1.0,  0.0, 0.0, 1.0,
+        0.0, 0.0, 1.0,  0.0, 0.0, 1.0,  0.0, 0.0, 1.0,
+        0.0, 1.0, 0.0,  0.0, 1.0, 0.0,  0.0, 1.0, 0.0,
+    ]
+    let uv: Vec<f32> = [
+        0.0, 0.0,  1.0, 0.0,  1.0, 1.0,
+        0.0, 0.0,  1.0, 1.0,  0.0, 1.0,
+        0.0, 0.0,  1.0, 0.0,  1.0, 1.0,
+    ]
+    let empty_idx: Vec<u32> = []
+    let out_pos: Vec<f32> = Vec.filled(27, 0.0)
+    let out_norm: Vec<f32> = Vec.filled(27, 0.0)
+    let out_uv: Vec<f32> = Vec.filled(18, 0.0)
+    let out_idx: Vec<u32> = Vec.filled(9, 0)
+    let counts: Vec<u32> = [0, 0]
+    let rc = blood_weld_indexed(9, 0, pos, norm, uv, empty_idx, mut out_pos, mut out_norm, mut out_uv, mut out_idx, mut counts)
+    assert rc == 0
+    // First 6 vertices collapse to 4 unique (+Z face); last 3 keep distinct +Y normal => 7 unique.
+    assert counts[0] == 7 && counts[1] == 9
+    assert out_idx[0] == 0 && out_idx[3] == 0 && out_idx[2] == 2 && out_idx[4] == 2
+    assert out_idx[6] != out_idx[0]
+    // Short output counts rejected before writing.
+    let short_c: Vec<u32> = [99]
+    assert blood_weld_indexed(9, 0, pos, norm, uv, empty_idx, mut out_pos, mut out_norm, mut out_uv, mut out_idx, mut short_c) == 1
+    assert short_c[0] == 99
+}
+
+test "weld_indexed preserves exact attributes across random indexed inputs" (seed: u64, mut tape: std.Tape) {
+    let base_v = tape.uint_span(4, 20)
+    let v_count = base_v * 2
+    let pos: Vec<f32> = Vec.filled(v_count * 3, 0.0)
+    let norm: Vec<f32> = Vec.filled(v_count * 3, 0.0)
+    let uv: Vec<f32> = Vec.filled(v_count * 2, 0.0)
+    for i in 0..base_v {
+        let px = (tape.int_span(-10, 10)).to_f32() * 0.25
+        let py = (tape.int_span(-10, 10)).to_f32() * 0.25
+        let pz = (seed % 7).to_f32() * 0.5
+        let u0 = (i % 5).to_f32() * 0.2
+        for copy in 0..2 {
+            let at = i + copy * base_v
+            pos[at * 3] = px
+            pos[at * 3 + 1] = py
+            pos[at * 3 + 2] = pz
+            norm[at * 3 + 1] = 1.0
+            uv[at * 2] = u0
+            uv[at * 2 + 1] = 0.5
+        }
+    }
+    let idx_count = base_v * 3
+    let idx: Vec<u32> = Vec.filled(idx_count, 0)
+    for t in 0..idx_count { idx[t] = (tape.pick(v_count)).to_u32() }
+    let out_pos: Vec<f32> = Vec.filled(v_count * 3, 0.0)
+    let out_norm: Vec<f32> = Vec.filled(v_count * 3, 0.0)
+    let out_uv: Vec<f32> = Vec.filled(v_count * 2, 0.0)
+    let out_idx: Vec<u32> = Vec.filled(idx_count, 0)
+    let counts: Vec<u32> = [0, 0]
+    let rc = blood_weld_indexed(v_count.to_u32(), idx_count.to_u32(), pos, norm, uv, idx,
+        mut out_pos, mut out_norm, mut out_uv, mut out_idx, mut counts)
+    assert rc == 0
+    assert counts[0] <= base_v.to_u32() && counts[1] == idx_count.to_u32()
+    for t in 0..idx_count {
+        let s = idx[t].to_u64()
+        let d = out_idx[t].to_u64()
+        assert d < counts[0].to_u64()
+        assert std.f32.to_bits(out_pos[d * 3]) == std.f32.to_bits(pos[s * 3])
+        assert std.f32.to_bits(out_pos[d * 3 + 1]) == std.f32.to_bits(pos[s * 3 + 1])
+        assert std.f32.to_bits(out_pos[d * 3 + 2]) == std.f32.to_bits(pos[s * 3 + 2])
+        assert std.f32.to_bits(out_uv[d * 2]) == std.f32.to_bits(uv[s * 2])
+    }
+}
+
+test "simplify_grid preserves sharp face normals and drops degenerate triangles" {
+    // Subdivided flat +Y quad (cell=0.5 collapses interior split) plus a perpendicular -X wall.
+    let pos: Vec<f32> = [
+        0.0, 0.0, 0.0,   0.1, 0.0, 0.0,   0.1, 0.0, 0.1,
+        0.0, 0.0, 0.0,   2.0, 0.0, 0.0,   2.0, 0.0, 2.0,
+        0.0, 0.0, 0.0,   0.0, 2.0, 0.0,   0.0, 2.0, 2.0,
+    ]
+    let norm: Vec<f32> = [
+        0.0, 1.0, 0.0,   0.0, 1.0, 0.0,   0.0, 1.0, 0.0,
+        0.0, 1.0, 0.0,   0.0, 1.0, 0.0,   0.0, 1.0, 0.0,
+        -1.0, 0.0, 0.0,  -1.0, 0.0, 0.0,  -1.0, 0.0, 0.0,
+    ]
+    let uv: Vec<f32> = [
+        0.0, 0.0,  0.1, 0.0,  0.1, 0.1,
+        0.0, 0.0,  1.0, 0.0,  1.0, 1.0,
+        0.0, 0.0,  0.0, 1.0,  1.0, 1.0,
+    ]
+    let empty_idx: Vec<u32> = []
+    let out_pos: Vec<f32> = Vec.filled(27, 0.0)
+    let out_norm: Vec<f32> = Vec.filled(27, 0.0)
+    let out_uv: Vec<f32> = Vec.filled(18, 0.0)
+    let out_idx: Vec<u32> = Vec.filled(9, 0)
+    let counts: Vec<u32> = [0, 0]
+    let rc = blood_simplify_grid(9, 0, 0.5, pos, norm, uv, empty_idx,
+        mut out_pos, mut out_norm, mut out_uv, mut out_idx, mut counts)
+    assert rc == 0
+    // First tiny triangle collapses to a single cell and is dropped; the other two remain.
+    assert counts[1] == 6
+    // Origin cell holds two distinct normal buckets (+Y and -X) without blurring!
+    let has_up = false
+    let has_west = false
+    for i in 0..counts[0].to_u64() {
+        let nx = out_norm[i * 3]
+        let ny = out_norm[i * 3 + 1]
+        let nz = out_norm[i * 3 + 2]
+        let len = std.f64.sqrt(nx.to_f64() * nx.to_f64() + ny.to_f64() * ny.to_f64() + nz.to_f64() * nz.to_f64())
+        assert std.f64.abs(len - 1.0) < 1e-6
+        if ny > 0.99 { has_up = true }
+        if nx < -0.99 { has_west = true }
+    }
+    assert has_up && has_west
+    assert blood_simplify_grid(9, 0, 0.0, pos, norm, uv, empty_idx,
+        mut out_pos, mut out_norm, mut out_uv, mut out_idx, mut counts) == 1
+}
+
+test "build_terrain_mesh emits CCW heightfield with unit normals" (seed: u64, mut tape: std.Tape) {
+    let n = (tape.uint_span(2, 16) + (seed % 3)).to_u32()
+    let half = 200.0 + tape.uint_span(1, 800).to_f64()
+    let side = n.to_u64() + 1
+    let v_count = side * side
+    let i_count = n.to_u64() * n.to_u64() * 6
+    let pos: Vec<f32> = Vec.filled(v_count * 3, 0.0)
+    let norm: Vec<f32> = Vec.filled(v_count * 3, 0.0)
+    let uv: Vec<f32> = Vec.filled(v_count * 2, 0.0)
+    let idx: Vec<u32> = Vec.filled(i_count, 0)
+    let counts: Vec<u32> = [0, 0]
+    let rc = blood_build_terrain_mesh(n, half, mut pos, mut norm, mut uv, mut idx, mut counts)
+    assert rc == 0
+    assert counts[0] == v_count.to_u32() && counts[1] == i_count.to_u32()
+    for i in 0..v_count {
+        let nx = norm[i * 3].to_f64()
+        let ny = norm[i * 3 + 1].to_f64()
+        let nz = norm[i * 3 + 2].to_f64()
+        assert ny > 0.0 && std.f64.abs(nx * nx + ny * ny + nz * nz - 1.0) < 1e-5
+        assert uv[i * 2] >= 0.0 && uv[i * 2] <= 1.0 && uv[i * 2 + 1] >= 0.0 && uv[i * 2 + 1] <= 1.0
+    }
+    let t: u64 = 0
+    while t < i_count {
+        let a = idx[t].to_u64() * 3
+        let b = idx[t + 1].to_u64() * 3
+        let c = idx[t + 2].to_u64() * 3
+        let ux = pos[b].to_f64() - pos[a].to_f64()
+        let uz = pos[b + 2].to_f64() - pos[a + 2].to_f64()
+        let vx = pos[c].to_f64() - pos[a].to_f64()
+        let vz = pos[c + 2].to_f64() - pos[a + 2].to_f64()
+        // Y component of (u x v) = uz*vx - ux*vz must be strictly positive (CCW +Y up).
+        assert uz * vx - ux * vz > 0.0
+        t += 3
+    }
+    assert blood_build_terrain_mesh(0, half, mut pos, mut norm, mut uv, mut idx, mut counts) == 1
+    let short_idx: Vec<u32> = [0]
+    assert blood_build_terrain_mesh(n, half, mut pos, mut norm, mut uv, mut short_idx, mut counts) == 2
+}
