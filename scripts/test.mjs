@@ -30568,10 +30568,13 @@ async function checkPass150BloodWasm(vite) {
     const line = engineBlock.match(new RegExp(`^\\s*${rtlLang}:\\s*\\{([^\\n]+)\\}`, 'm'));
     assert.ok(line, `LOADER_ENGINE_TEXT missing ${rtlLang}`);
     const values = [...line[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
-    assert.ok(values.length >= 8, `LOADER_ENGINE_TEXT.${rtlLang} incomplete`);
+    assert.ok(values.length >= 9, `LOADER_ENGINE_TEXT.${rtlLang} incomplete`);
     for (const v of values) assert.ok(!/[A-Za-z]/.test(v), `Latin character in LOADER_ENGINE_TEXT.${rtlLang}: "${v}"`);
   }
-  console.log('  PASS  Loading-screen experimental renderer + Blood WASM shortcut (6 langs, 0 Latin in HE/YI, touch & blur guardrails)');
+  assert.ok(mainTs.includes('clearLoaderBloodPreference()') && mainTs.includes("syncLoaderEngineBar('bloodFailed')"), 'Failed Blood activation must clear persisted preference and announce failure on loader');
+  assert.ok(mainTs.includes('let loaderBloodChoice: BloodMode | null = null;'), 'Loader Blood choice must track in-memory state when localStorage is unavailable');
+  assert.ok(mainTs.includes("if (alreadyActive && mode === 'webgl')"), 'Clicking WebGL when active must clear stale stored WebGPU preference without reloading');
+  console.log('  PASS  Loading-screen experimental renderer + Blood WASM shortcut (6 langs, 0 Latin in HE/YI, failure reconciliation, storage fallback, touch & blur guardrails)');
 }
 
 main().catch((err) => {

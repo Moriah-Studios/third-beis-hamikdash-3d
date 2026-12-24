@@ -928,13 +928,14 @@ const LOADER_ENGINE_TEXT: Readonly<Record<Lang, {
   readonly off: string;
   readonly kernel: string;
   readonly full: string;
+  readonly bloodFailed: string;
 }>> = {
-  en: { region: 'Experimental renderers', renderer: 'Renderer', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'Off', kernel: 'Kernel', full: 'Full 3D' },
-  he: { region: 'מנועי תצוגה ניסיוניים', renderer: 'מנוע תצוגה', webgl: 'רגיל', webgpu: 'מתקדם (בטא)', blood: 'מנוע בלאד', off: 'כבוי', kernel: 'ליבה', full: 'תלת־ממד מלא' },
-  yi: { region: 'עקספּערימענטאַלע מאָטאָרן', renderer: 'תצוגה־מאָטאָר', webgl: 'נאָרמאַל', webgpu: 'פֿאָרגעשריטן (בעטאַ)', blood: 'בלאָד מאָטאָר', off: 'אויס', kernel: 'קערן', full: 'פֿול' },
-  fr: { region: 'Moteurs expérimentaux', renderer: 'Rendu', webgl: 'WebGL', webgpu: 'WebGPU (Bêta)', blood: 'Blood WASM', off: 'Désactivé', kernel: 'Noyau', full: '3D complète' },
-  ru: { region: 'Экспериментальные движки', renderer: 'Рендер', webgl: 'WebGL', webgpu: 'WebGPU (бета)', blood: 'Blood WASM', off: 'Выкл.', kernel: 'Ядро', full: 'Полный 3D' },
-  es: { region: 'Motores experimentales', renderer: 'Renderizador', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'No', kernel: 'Núcleo', full: '3D completo' },
+  en: { region: 'Experimental renderers', renderer: 'Renderer', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'Off', kernel: 'Kernel', full: 'Full 3D', bloodFailed: 'The experimental Blood engine could not start. Standard mode is active.' },
+  he: { region: 'מנועי תצוגה ניסיוניים', renderer: 'מנוע תצוגה', webgl: 'רגיל', webgpu: 'מתקדם (בטא)', blood: 'מנוע בלאד', off: 'כבוי', kernel: 'ליבה', full: 'תלת־ממד מלא', bloodFailed: 'מנוע בלאד הניסיוני לא הופעל. המודל הרגיל פעיל.' },
+  yi: { region: 'עקספּערימענטאַלע מאָטאָרן', renderer: 'תצוגה־מאָטאָר', webgl: 'נאָרמאַל', webgpu: 'פֿאָרגעשריטן (בעטאַ)', blood: 'בלאָד מאָטאָר', off: 'אויס', kernel: 'קערן', full: 'פֿול', bloodFailed: 'דער עקספּערימענטאַלער בלאָד מאָטאָר האָט זיך נישט אָנגעהויבן. דער געוויינטלעכער מאָדעל איז אַקטיוו.' },
+  fr: { region: 'Moteurs expérimentaux', renderer: 'Rendu', webgl: 'WebGL', webgpu: 'WebGPU (Bêta)', blood: 'Blood WASM', off: 'Désactivé', kernel: 'Noyau', full: '3D complète', bloodFailed: 'Le moteur expérimental Blood n’a pas pu démarrer. Le modèle standard reste actif.' },
+  ru: { region: 'Экспериментальные движки', renderer: 'Рендер', webgl: 'WebGL', webgpu: 'WebGPU (бета)', blood: 'Blood WASM', off: 'Выкл.', kernel: 'Ядро', full: 'Полный 3D', bloodFailed: 'Экспериментальный движок Blood не запустился. Активна обычная модель.' },
+  es: { region: 'Motores experimentales', renderer: 'Renderizador', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'No', kernel: 'Núcleo', full: '3D completo', bloodFailed: 'El motor experimental Blood no pudo iniciarse. Sigue activo el modelo estándar.' },
 };
 
 const RENDERER_STORAGE_KEY = 'mikdash-renderer';
@@ -943,8 +944,9 @@ const BLOOD_URL_MODES: Readonly<Record<string, BloodMode>> = {
   '1': 'full', full: 'full', builder: 'full', kernel: 'kernel', '0': 'off', off: 'off',
 };
 
-let loaderEngineNoteKey: 'rendererWebgpuUnsupported' | null = null;
+let loaderEngineNoteKey: 'rendererWebgpuUnsupported' | 'bloodFailed' | null = null;
 let loaderActiveRenderer: 'webgl' | 'webgpu' | null = null;
+let loaderBloodChoice: BloodMode | null = null;
 let loaderApplyBloodMode: ((mode?: BloodMode) => void) | undefined;
 
 const readLoaderRendererMode = (): 'webgl' | 'webgpu' => {
@@ -963,6 +965,7 @@ const readLoaderRendererMode = (): 'webgl' | 'webgpu' => {
 
 const readLoaderBloodMode = (): BloodMode => {
   if (import.meta.env.MODE === 'native') return 'off';
+  if (loaderBloodChoice !== null) return loaderBloodChoice;
   const asked = new URLSearchParams(window.location.search).get('blood')?.trim().toLowerCase();
   if (asked !== undefined && Object.hasOwn(BLOOD_URL_MODES, asked)) return BLOOD_URL_MODES[asked]!;
   try {
@@ -972,12 +975,23 @@ const readLoaderBloodMode = (): BloodMode => {
   return 'off';
 };
 
+const clearLoaderBloodPreference = (): void => {
+  loaderBloodChoice = 'off';
+  try { window.localStorage.removeItem(BLOOD_STORAGE_KEY_LOCAL); } catch { /* ignore */ }
+  const here = new URL(window.location.href);
+  if (here.searchParams.has('blood')) {
+    here.searchParams.delete('blood');
+    window.history.replaceState(window.history.state, '', here);
+  }
+};
+
 const switchRendererChoice = (mode: 'webgl' | 'webgpu'): void => {
   if (mode === 'webgpu' && (typeof navigator === 'undefined' || !('gpu' in navigator))) {
     loaderEngineNoteKey = 'rendererWebgpuUnsupported';
     syncLoaderEngineBar();
     return;
   }
+  const alreadyActive = mode === readLoaderRendererMode();
   try {
     if (mode === 'webgpu') {
       window.localStorage.setItem(RENDERER_STORAGE_KEY, 'webgpu');
@@ -994,12 +1008,20 @@ const switchRendererChoice = (mode: 'webgl' | 'webgpu'): void => {
     url.searchParams.delete('force_sw_webgpu');
   }
   const nextHref = url.toString();
+  // Clicking WebGL when WebGL is already active cleans up any stale saved WebGPU preference or ?renderer=webgl param without reloading.
+  if (alreadyActive && mode === 'webgl') {
+    if (nextHref !== window.location.href) window.history.replaceState(window.history.state, '', nextHref);
+    loaderEngineNoteKey = null;
+    syncLoaderEngineBar();
+    return;
+  }
   if (nextHref === window.location.href) window.location.reload();
   else window.location.assign(nextHref);
 };
 
 const switchLoaderBloodChoice = (mode: BloodMode): void => {
   if (import.meta.env.MODE === 'native') return;
+  loaderBloodChoice = mode;
   try {
     if (mode === 'off') window.localStorage.removeItem(BLOOD_STORAGE_KEY_LOCAL);
     else window.localStorage.setItem(BLOOD_STORAGE_KEY_LOCAL, mode);
@@ -1049,7 +1071,7 @@ function renderLoaderEngineBar(): void {
   syncLoaderEngineBar();
 }
 
-function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | null): void {
+function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | 'bloodFailed' | null): void {
   if (noteKey !== undefined) loaderEngineNoteKey = noteKey;
   const bar = document.getElementById('loader-engine-bar');
   if (!bar || bar.hidden) return;
@@ -1062,7 +1084,13 @@ function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | null): void
     btn.setAttribute('aria-pressed', String(btn.dataset.loaderBlood === activeBlood));
   }
   const noteEl = bar.querySelector<HTMLElement>('[data-loader-engine-note]');
-  if (noteEl) noteEl.textContent = loaderEngineNoteKey ? t(lang, loaderEngineNoteKey) : '';
+  if (noteEl) {
+    noteEl.textContent = loaderEngineNoteKey === 'bloodFailed'
+      ? LOADER_ENGINE_TEXT[lang].bloodFailed
+      : loaderEngineNoteKey
+        ? t(lang, loaderEngineNoteKey)
+        : '';
+  }
 }
 
 /** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
@@ -1236,7 +1264,7 @@ function initLoaderPicker(): void {
     if (!btn) return;
     if (btn.dataset.loaderRenderer === 'webgl' || btn.dataset.loaderRenderer === 'webgpu') {
       const next = btn.dataset.loaderRenderer;
-      if (next !== readLoaderRendererMode() || (next === 'webgpu' && (typeof navigator === 'undefined' || !('gpu' in navigator)))) {
+      if (next === 'webgl' || next !== readLoaderRendererMode() || (typeof navigator === 'undefined' || !('gpu' in navigator))) {
         switchRendererChoice(next);
       }
       return;
@@ -2710,19 +2738,50 @@ async function boot(): Promise<Temple> {
   /** The experimental WebAssembly kernel. Nothing of it loads until a mode is asked for. */
   let blood: BloodController | undefined;
   /** Without a mode: what the address or the saved choice says. The apps for a computer or a phone do not carry the kernel. */
-  const setBloodMode = import.meta.env.MODE === 'native' ? undefined : (mode?: BloodMode): void => trackAssets(import('./engine/bloodWasm')
-    .then(({ createBloodController }) => (blood ??= createBloodController({
-      materials, temples, modelRoots, ui, engine, film,
-      get lang() { return lang; },
-      get era() { return era; },
-      get shittah() { return shittah; },
-      get house() { return bases.architecture; },
-      get readings() { return variants?.group; },
-      get held() { return !houseStands || cutawayOn || storyHidingTemple; },
-      toast: (message) => void uiReady.then(() => hud.toast(message, 5500)),
-      refresh: () => void refresh(),
-    })).setMode(mode))
-    .catch(studyError));
+  const setBloodMode = import.meta.env.MODE === 'native' ? undefined : (mode?: BloodMode): void => {
+    const requested = mode ?? readLoaderBloodMode();
+    trackAssets(import('./engine/bloodWasm')
+      .then(({ createBloodController }) => (blood ??= createBloodController({
+        materials, temples, modelRoots, ui, engine, film,
+        get lang() { return lang; },
+        get era() { return era; },
+        get shittah() { return shittah; },
+        get house() { return bases.architecture; },
+        get readings() { return variants?.group; },
+        get held() { return !houseStands || cutawayOn || storyHidingTemple; },
+        toast: (message) => {
+          if (!document.body.classList.contains('is-ready')) syncLoaderEngineBar('bloodFailed');
+          void uiReady.then(() => hud.toast(message, 5500));
+        },
+        refresh: () => {
+          if (blood) {
+            const actual = blood.mode;
+            if (actual === 'off' && loaderBloodChoice && loaderBloodChoice !== 'off') clearLoaderBloodPreference();
+            else loaderBloodChoice = actual;
+            syncLoaderEngineBar();
+          }
+          void refresh();
+        },
+      })).setMode(mode))
+      .then(() => {
+        if (!blood) return;
+        const actual = blood.mode;
+        if (requested !== 'off' && actual === 'off') {
+          clearLoaderBloodPreference();
+          syncLoaderEngineBar('bloodFailed');
+        } else {
+          loaderBloodChoice = actual;
+          syncLoaderEngineBar();
+        }
+      })
+      .catch((error) => {
+        if (requested !== 'off') {
+          clearLoaderBloodPreference();
+          syncLoaderEngineBar('bloodFailed');
+        }
+        studyError(error);
+      }));
+  };
   loaderApplyBloodMode = setBloodMode;
 
   function attach<T extends {

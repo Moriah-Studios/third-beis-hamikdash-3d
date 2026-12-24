@@ -660,7 +660,14 @@ html:lang(he) .loader-license, html:lang(yi) .loader-license { font-family: var(
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   #loader .is-wide { display: none; }
   #loader .is-narrow { display: grid; }
-  .loader-inner { padding-top: clamp(0.5rem, 6vh, 5rem); padding-top: clamp(0.5rem, 6dvh, 5rem); }
+  .loader-lang {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    width: 100%;
+    margin-bottom: 0.35rem;
+  }
+  .loader-inner { padding-top: clamp(0.25rem, 3vh, 2.5rem); padding-top: clamp(0.25rem, 3dvh, 2.5rem); min-height: calc(100% - 54px); }
   .loader-depth { flex-direction: column; align-items: center; min-height: 3.2em; }
   .loader-depth-break { display: none; }
   .loader-status-row { margin-top: 1.1rem; }
