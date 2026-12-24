@@ -1,5 +1,5 @@
 /**
- * Traductions françaises (`fr`) de `SOURCE_ENTRIES` partie A (101 entrées).
+ * Traductions françaises (`fr`) de `SOURCE_ENTRIES` partie A (152 entrées).
  * Registre soutenu (*vous*), apostrophes typographiques `’`, guillemets `« … »`,
  * espacement typographique français avant `:`, `;`, `?`, `!`, terminologie
  * halakhique et michnaïque fidèle aux sources de la Torah, et Noms divins révérés.
@@ -956,5 +956,438 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
       'Un instrument couleur bronze doté de dix tuyaux et d’un manche en bois repose entre l’autel et le porche.',
     reconciliation:
       'Le modèle combine les traditions relatives au signal sonore et à l’instrument musical sous une forme conjecturale. Le râteau tenu auprès du feu illustre une tâche distincte.',
+  },
+  ramchal_gate_eilim: {
+    title: 'Piliers des portes hauts de soixante coudées · Ram’hal',
+    dimension: '12 piliers · 2 coudées d’épaisseur · 60 coudées de haut · 0,96 × 28,8 m',
+    summary:
+      'Yé’hezkel dit que l’homme « fit des piliers de soixante coudées ». Le Ram’hal y voit deux piliers aux extrémités de l’Oulam de chaque porte, ornés de palmiers. Il en compte autant aux trois portes du parvis extérieur et aux trois portes du parvis intérieur.',
+    reconciliation:
+      'Il donne aux portes elles-mêmes cinquante coudées de haut. Les corps de porte du modèle restent à 25. Les piliers s’inscrivent dans la façade du corps de porte, s’élèvent depuis le niveau du parvis extérieur et portent quatre palmiers par face. Ce sont là des choix du modèle.',
+  },
+  ramchal_lishkos_hakodesh: {
+    title: 'Chambres sur piliers à côté de la Maison · Ram’hal',
+    dimension: 'Chaque bloc : 100 × 50 coudées · trois étages · 48 × 24 m',
+    summary:
+      'Le Ram’hal décrit un bloc de chaque côté de la Maison, aussi long qu’elle et large de cinquante coudées. Des piliers pris dans les longs murs vont de l’étage supérieur jusqu’au sol. L’étage supérieur repose sur eux et il est plus étroit. On y mange les Kodchei Kodachim, avec la sainteté du parvis intérieur.',
+    reconciliation:
+      'Il explique que ces piliers diffèrent de ceux des parvis, car ils entrent dans le mur et soutiennent le bâtiment. Les étages de huit coudées, le retrait de deux, les piliers de quatre coudées, ainsi que les fenêtres et les portes, sont des choix du modèle. Les cinquante coudées sont mesurées piliers compris.',
+  },
+  semichah_yisrael: {
+    title: 'Sémikha · l’Israélite entrant pour son offrande',
+    summary:
+      'L’Ezrat Kohanim est fermée à un Israélite, sauf au moment où son offrande a besoin de lui : pour la Sémikha, pour la Che’hita et pour la Ténoufa. Il appuie ses deux mains sur la tête de son animal, et l’abattage suit aussitôt. Il ressort ensuite vers l’Ezrat Israël. Seuls les Kohanim restent dans le Beith HaMitba’haïm. Celui qui ne peut pas du tout entrer dans l’Azara se tient à l’extérieur, dans Chaar Nikanor, qui n’est pas sanctifié, et tend ses mains vers l’intérieur : c’est le cas d’un Me’houssar Kappara, comme un Métsora guéri au huitième jour, ou d’un Tamé (a posteriori).',
+    reconciliation:
+      'Le modèle montre un seul propriétaire au moment de la Sémikha, avec un Kohen qui se tient prêt, un Mizrak à la main. Les autres personnes qui apportent des offrandes attendent dans l’Ezrat Israël et ne sont pas dessinées. Son vêtement, sa posture et l’agneau relèvent de l’interprétation artistique. Un Israélite pur entre bien dans l’Ezrat Kohanim pour son offrande ; se tenir dehors et tendre les mains à l’intérieur ne concerne que ceux qui ne peuvent pas du tout entrer dans l’Azara : le Me’houssar Kappara (le Métsora du huitième jour à Chaar Nikanor) et le Tamé.',
+  },
+  keveshim_ktanim: {
+    title: 'Kévachim Kétanim · les deux rampes latérales',
+    dimension: 'Chacune large de 1 coudée dans le modèle · 0,48 m',
+    summary:
+      'Deux rampes étroites en pierre massive partent du grand Kévech. Celle de l’ouest descend vers le Yessod et celle de l’est monte vers le Sovev. Ni l’une ni l’autre ne touche l’autel.',
+    subDetails: [
+      { label: 'Le chemin vers le Yessod' },
+      { label: 'Le chemin vers le Sovev' },
+    ],
+    reconciliation:
+      'Les sources ne donnent aucune largeur pour les petites rampes et ne disent pas à quel endroit du Kévech elles commencent. Le modèle leur donne une coudée de large et fait partir celle de l’ouest d’un point plus bas du Kévech.',
+  },
+  shitin: {
+    title: 'Chitin · conduits d’évacuation et dalle de marbre',
+    dimension: 'Dalle de marbre : 1 × 1 coudée · 0,48 × 0,48 m',
+    summary:
+      'Deux ouvertures percent l’angle sud-ouest du Yessod. Le sang versé sur les bases ouest et sud s’y écoule vers le canal, puis jusqu’au Cédron. Sur le sol en contrebas, une dalle de marbre munie d’un anneau couvre la descente vers le Chith.',
+    reconciliation:
+      'La Michna parle du sang et la Guémara du vin. Les ouvertures, la dalle et l’anneau figurent dans le modèle. Le puits et le canal sous le sol n’y figurent pas.',
+  },
+  ravuvah: {
+    title: 'Révouva · la niche du Kévech',
+    dimension: '1 × 1 coudée selon le Rambam · 0,48 × 0,48 m',
+    summary:
+      'Une niche s’ouvre dans le côté ouest du Kévech. On y déposait les offrandes d’oiseaux pour la faute (‘Hatath HaOf) devenues impropres.',
+    reconciliation:
+      'La niche du modèle mesure environ deux coudées de large et de haut, afin d’être visible depuis le parvis.',
+  },
+  two_faced_cheruvim: {
+    title: 'Kérouvim à double visage et palmiers',
+    summary:
+      'Un palmier aux fleurs écloses sculptées (p’touri tsitsim) se dresse entre deux Kérouvim. Chaque Kérouv tourne vers le palmier d’un côté un visage juvénile et imberbe (raviya, Bavli Soukka 5b), et vers le palmier de l’autre côté une face de jeune lion.',
+    reconciliation:
+      'Le relief doré représente strictement les deux profils de Yé’hezkel 41:18–19 — une raviya juvénile et imberbe (Bavli Soukka 5b) et un jeune lion tournés vers les palmiers qui alternent avec eux, avec des p’touri tsitsim — sans aucune iconographie étrangère à la Torah. La profondeur du relief et l’encadrement des panneaux sont modélisés pour rester lisibles.',
+  },
+  lechem_hapanim: {
+    title: 'Lé’hem HaPanim · miches repliées, Sénifim et Kanim',
+    dimension: '12 pains · 4 Sénifim · 28 Kanim',
+    summary:
+      'Chaque pain a une base plate et deux parois verticales, comme la lettre U. Des Sénifim d’or fourchus maintiennent les deux piles. Entre les pains reposent des Kanim d’or, chacun formé de la moitié d’un roseau creux, pour laisser passer l’air.',
+    subDetails: [
+      { label: 'La forme du pain' },
+      {
+        label: 'Quatre Sénifim à tête fourchue',
+        dimension: 'Posés sur le sol à côté de la table dans le modèle',
+      },
+      {
+        label: 'Vingt-huit Kanim fendus',
+        dimension: '3 + 3 + 3 + 3 + 2 dans chaque pile',
+      },
+      { label: 'La mise en place des Kanim' },
+      { label: 'Le remplacement des pains le Chabbath' },
+    ],
+    reconciliation:
+      'La Guémara lie l’emplacement des Sénifim à la forme du pain. Le modèle suit l’avis de la boîte ouverte ; ses Sénifim reposent donc sur le sol à côté de la table.',
+  },
+  mishkan_roof_drapery: {
+    title: 'Les quatre couches recouvrant le Michkan',
+    dimension: '10 tentures tissées de 28 × 4 coudées · 11 en poil de chèvre, 30 × 4',
+    summary:
+      'Les tentures tissées, avec leurs Kérouvim, forment la couche intérieure. Le poil de chèvre les recouvre et descend plus bas sur les côtés. Les peaux de béliers teintes en rouge et les peaux de Ta’hach sont posées au-dessus.',
+    subDetails: [
+      {
+        label: 'Yéri’oth HaMichkan · tentures tissées',
+        dimension: 'Dix de 28 × 4 coudées',
+      },
+      {
+        label: 'Yéri’oth Izim · poil de chèvre',
+        dimension: 'Onze de 30 × 4 coudées',
+      },
+      { label: '‘Oroth Élim Méadamim · peaux de béliers teintes en rouge' },
+      { label: '‘Oroth Té’hachim · peaux de Ta’hach' },
+    ],
+    reconciliation:
+      'En vue normale, les quatre couches distinctes retombent de façon symétrique sur toute leur longueur au-dessus du Michkan. La vue en coupe du Sanctuaire (4 couvertures) enroule les tentures du sud et décale les peaux supérieures à l’ouest, afin que chaque couche puisse être examinée.',
+  },
+  rishon_yachin_boaz: {
+    title: 'Yakhin et Boaz devant la Maison de Chélomo',
+    dimension: 'Fût de 18 coudées · circonférence 12 · chapiteau 5',
+    summary:
+      'Deux colonnes de bronze creuses se dressent devant l’Oulam. Des treillis, des chaînes et des rangées de grenades couvrent les chapiteaux, qui s’ouvrent comme des lys. Yakhin est à droite et Boaz à gauche.',
+    reconciliation:
+      'Mélakhim donne dix-huit coudées à chaque colonne et Divrei HaYamim en donne trente-cinq pour « deux colonnes ». Le modèle retient dix-huit.',
+  },
+  ezra_foundation_tears_joy: {
+    title: 'Larmes et joie lors de la fondation de la Maison',
+    dimension: '60 coudées de haut et 60 de large selon le décret',
+    summary:
+      'Lorsque les bâtisseurs posèrent les fondations, les Kohanim sonnèrent de la trompette et les Léviim chantèrent. Des anciens qui se souvenaient de la première Maison pleurèrent à haute voix. ‘Haggaï promit plus tard que la gloire de cette Maison serait plus grande que celle de la première.',
+    reconciliation:
+      'Le modèle montre la Maison une fois achevée. Au sud, des troncs de cèdre et des pierres taillées rappellent les années de construction.',
+  },
+  sheni_chuldah_gates: {
+    title: 'Cha’arei ‘Houlda et marches sud',
+    dimension: 'Deux portes · Double (ouest) et Triple (est) dans le mur de soutènement sud',
+    summary:
+      'Deux portes s’ouvrent dans le mur de soutènement sud d’Hérode, l’une pour entrer et l’autre pour sortir. De larges marches, où alternent girons larges et étroits, montent vers les Portes Double et Triple ; de là, des tunnels voûtés s’élèvent sous le Portique royal et débouchent sur Har HaBayith.',
+    subDetails: [
+      {
+        label: 'La porte ouest, double',
+        dimension: 'Deux arches · marches sud de 62 m',
+      },
+      {
+        label: 'La porte est, triple',
+        dimension: 'Trois arches · marches sud de 24 m',
+      },
+    ],
+    reconciliation:
+      'Les Portes Double et Triple, leur écartement exact le long du mur de soutènement sud d’environ 280 m et les marches alternativement larges et étroites correspondent à l’échelle 1:1 aux vestiges hérodiens conservés.',
+  },
+  sheni_kiponus_gate: {
+    title: 'Chaar Kiponous · arche de Wilson et arche de Robinson',
+    dimension: 'Mur occidental (Kotel) · mur de soutènement d’environ 488 m',
+    summary:
+      'Kiponous est la porte occidentale nommée dans la Michna. Elle est alignée ici sur l’arche de Wilson, là où la grande chaussée franchit la vallée du Tyropœon depuis la Ville haute. Près de l’angle sud-ouest, l’arche de Robinson porte un escalier monumental qui mène directement au Portique royal.',
+    reconciliation:
+      'Kiponous et son grand viaduc occidental sont alignés directement sur l’arche de Wilson, à l’extrémité nord de l’actuelle esplanade du Kotel. L’arche de Robinson est alignée sur les sommiers en saillie proches de l’angle sud-ouest.',
+  },
+  sheni_tadi_gate: {
+    title: 'Chaar Tadi · deux pierres inclinées',
+    summary:
+      'La porte nord n’a pas de linteau. Deux grandes pierres s’appuient l’une contre l’autre au-dessus de l’ouverture. La Michna dit que cette porte ne servait pas.',
+    reconciliation:
+      'Le premier avis et celui de Rabbi Éliézer ben Yaakov diffèrent sur son usage. Le modèle place Tadi dans le mur de soutènement nord d’Hérode, avec ses deux pierres inclinées.',
+  },
+  sheni_shushan_gate: {
+    title: 'Chaar Chouchan et mur oriental bas',
+    summary:
+      'Un relief représentant la ville de Chouchan distingue la porte orientale. Le mur oriental est plus bas que les autres. Depuis Har HaMich’ha, le Kohen qui brûlait la Para Adouma regardait par-dessus ce mur vers l’entrée du Héikhal.',
+    reconciliation:
+      'Le mur plus bas provient de Middoth 2:4. Sa hauteur dans le modèle, 6,4 coudées, est placée le long du mur de soutènement oriental d’Hérode, dans l’axe du Héikhal.',
+  },
+  sheni_nikanor_doors: {
+    title: 'Les portes de Nikanor et les deux Pichpéchim',
+    dimension: 'Porte de 10 × 20 coudées · deux petites portes à côté',
+    summary:
+      'Les portes de bronze gardèrent leur métal lorsque les autres portes furent plaquées d’or, car un miracle s’était produit avec elles. Une petite porte s’ouvre dans le mur de chaque côté de la grande.',
+    subDetails: [
+      { label: 'Le métal des portes' },
+      { label: 'La sainteté de l’embrasure de la porte' },
+    ],
+    reconciliation:
+      'Dans le modèle, les petites portes mesurent huit coudées de haut et trois de large. La Michna ne donne pas de dimensions.',
+  },
+  sheni_nikanor_chambers: {
+    title: 'Les chambres de Pin’has et des ‘Havitin',
+    summary:
+      'Deux chambres se trouvent à côté de la porte de Nikanor. Dans l’une, Pin’has gardait les vêtements des Kohanim. Dans l’autre, on préparait les ‘Havitin, l’offrande de farine quotidienne du Kohen Gadol.',
+    reconciliation:
+      'Le modèle comprend la droite et la gauche du point de vue de celui qui entre en regardant vers l’ouest. La chambre de Pin’has est donc au nord et celle des ‘Havitin au sud.',
+  },
+  sheni_levite_vaults: {
+    title: 'Réserves des Léviim sous l’Ezrat Israël',
+    summary:
+      'Des chambres se trouvent sous l’Ezrat Israël et s’ouvrent sur l’Ezrat Nachim. Les Léviim y gardaient leurs harpes, leurs lyres et leurs cymbales, tout près des quinze marches.',
+    reconciliation:
+      'Le sol de l’Ezrat Israël est à sept coudées et demie au-dessus de l’Ezrat Nachim. On peut parcourir les deux voûtes sous l’Ezrat Israël : elles sont pavées de marbre, avec des harpes, des lyres, des cymbales et des appliques murales, et l’on y entre par deux portes cintrées de chaque côté des marches. La Michna ne précise pas le nombre de portes.',
+  },
+  sheni_beis_hamoked: {
+    title: 'Beith HaMokèd · salle voûtée du feu',
+    dimension: '24 coudées de large dans le modèle',
+    summary:
+      'Une grande salle à coupole se dresse contre le mur nord, en partie dans l’Azara et en partie à l’extérieur. Un feu réchauffait les Kohanim de la garde de nuit. Les anciens dormaient sur des banquettes de pierre, les clés de l’Azara à la main.',
+    subDetails: [
+      { label: 'Sud-ouest · les agneaux' },
+      { label: 'Sud-est · le Lé’hem HaPanim' },
+      { label: 'Nord-est · les pierres d’autel mises à l’abri' },
+      { label: 'Nord-ouest · le chemin du bain' },
+    ],
+    reconciliation:
+      'Une rangée de pierres marquait la limite de la partie sainte. Les dimensions de la salle, le tambour et les fenêtres de la coupole sont reconstitués.',
+  },
+  sheni_beis_hatevilah: {
+    title: 'Les lieux d’immersion',
+    summary:
+      'À Yom Kippour, le Kohen Gadol s’immergeait cinq fois. La première immersion avait lieu au-dessus de Chaar HaMayim, à côté de sa chambre. Les quatre autres se faisaient sur le toit du Beith HaParva. Les Kohanim de garde disposaient d’un bain sous la Bira.',
+    subDetails: [
+      { label: 'Au-dessus de Chaar HaMayim' },
+      { label: 'Sur le toit du Beith HaParva' },
+      { label: 'Sous la Bira' },
+    ],
+    reconciliation:
+      'Le modèle élève le toit du Beith HaParva au-dessus de l’Azara. La règle générale concernant ces toits (Beith HaBe’hira 6:7) n’établit pas le statut du lieu d’immersion décrit dans Yoma. Pour montrer comment l’eau d’Ein Éitam (23 coudées au-dessus du sol de l’Azara, Yoma 31a) peut atteindre le Beith HaTévila sur le toit par simple gravité à travers la vallée du Tyropœon sans devenir che’ouvin, le modèle reconstitue un siphon inversé en blocs de pierre scellés (silon avanim ; Mikvaoth 4:1) qui plonge par l’arche de Wilson et remonte le mur sud-ouest de l’Azara jusqu’au conduit du mur sud. Activez Vues → Rayons X souterrains pour suivre tout le trajet (cette tour montante est une reconstitution technique, ni nommée directement par ‘Hazal ni fouillée). Le passage sinueux de la Messiba sous le Beith HaMokèd et le Beith HaTévila voûté sous la Bira sont eux aussi modélisés et praticables (voir Beith HaMokèd · passage souterrain et mikvé).',
+  },
+  ir_david: {
+    title: 'Cité de David et Ha’Ophel · Contexte archéologique',
+    dimension: 'Structure en pierre à degrés · mur et porte de l’Ophel · source du Gui’hon',
+    summary:
+      'Au sud de Har HaBayith, Eilat Mazar a daté le mur et la porte de l’Ophel de l’époque de Chélomo. Les chercheurs débattent de cette datation, des phases de la structure en pierre à degrés et de son identification avec le Millo. Ronny Reich et Eli Shukron ont fouillé les fortifications autour de la source du Gui’hon. Le modèle place aussi une porte dans le mur oriental au-dessus de la source, là où Né’hémia nomme la porte des Eaux (3:26, 12:37). Qu’une porte s’y soit dressée au temps du Premier Temple est une estimation.',
+    subDetails: [
+      { label: 'Fouilles sur la crête orientale' },
+    ],
+    reconciliation:
+      'La vue de l’époque de Chélomo est centrée sur la crête orientale. La vue plus tardive du Premier Temple y ajoute la Colline occidentale. Le réservoir intérieur fortifié et le barrage inférieur du Chiloa’h mis au jour illustrent le double système hydraulique de Jérusalem au temps du Premier Temple, aux côtés du quartier royal de l’Ophel et des terrasses de la zone G.',
+  },
+  shiloach_pilgrimage: {
+    title: 'Bassin du Chiloa’h, voie à degrés des pèlerins et mikvaoth de l’Ophel · Contexte archéologique',
+    dimension: 'Bassin à ciel ouvert à 3 × 5 marches · voie à degrés d’environ 600 m à l’échelle 1:1 · place inférieure et podium',
+    summary:
+      'La Michna Soukka décrit comment on puisait l’eau du Chiloa’h pour le Nissoukh HaMayim. Le modèle déploie à l’échelle 1:1 la voie à degrés des pèlerins, longue d’environ 600 m, qui descend de l’arche de Robinson, passe devant la table de mesures conique, le podium à degrés et la place inférieure, puis rejoint le bassin du Chiloa’h à ciel ouvert à 3 × 5 marches ; des bassins d’immersion publics se trouvent aussi sur l’Ophel. Des fouilles pluriannuelles lancées en 2023–2025 dégagent peu à peu l’ensemble des volées de marches monumentales qui bordent sur plusieurs côtés ce réservoir hérodien d’environ 5 dounams.',
+    subDetails: [
+      { label: 'Données des fouilles' },
+    ],
+    reconciliation:
+      'La voie à degrés des pèlerins, la place inférieure, le podium à degrés, la table de mesures conique et le bassin du Chiloa’h à ciel ouvert à 3 × 5 marches sont modélisés à l’échelle réelle 1:1 (environ 600 m vers le sud depuis l’arche de Robinson).',
+  },
+  sheni_beis_hatekiah: {
+    title: 'Lieu de la sonnerie · angle sud-ouest',
+    dimension: 'Pinacle hérodien sud-ouest au-dessus de l’arche de Robinson',
+    summary:
+      'Sur le pinacle de l’angle sud-ouest, au-dessus de l’arche de Robinson et de la rue marchande animée du Tyropœon, se trouvait la niche abritée du parapet de pierre où un Kohen faisait retentir trois sonneries de trompette pour annoncer l’entrée du Chabbath dans tout Jérusalem. La pierre de taille gravée « LeBeith HaTekia » a été mise au jour directement sous cet angle.',
+    reconciliation:
+      'Placé exactement à l’angle sud-ouest du parapet, directement au-dessus des sommiers conservés de l’arche de Robinson et des boutiques voûtées de la rue du Tyropœon en contrebas.',
+  },
+  har_hakafah_pilgrims: {
+    title: 'Circuit autour de Har HaBayith et consolation des endeuillés',
+    dimension: 'Allée du parvis extérieur · sens antihoraire (vers la droite)',
+    summary:
+      'Tous ceux qui entraient sur Har HaBayith marchaient vers la droite, dans le sens antihoraire, et sortaient par la gauche — sauf un endeuillé ou une personne mise au ban (Menoudé), qui marchait vers la gauche afin que les visiteurs croisés s’arrêtent et lui demandent ce qui lui était arrivé. À l’endeuillé, ils adressaient cette bénédiction : « Que Celui qui réside dans cette Maison te console. » Au Menoudé, ils disaient : « Que Celui qui réside dans cette Maison mette dans ton cœur d’écouter les paroles de tes compagnons, afin qu’ils te rapprochent. »',
+  },
+  har_sanhedrin_71: {
+    title: 'Grand Sanhédrin de 71 dans Lichkath HaGazith (Chambre de la pierre taillée)',
+    dimension: '71 juges · demi-cercle · 2 scribes · 3 rangées de disciples',
+    summary:
+      'La Cour suprême de soixante et onze anciens siégeait chaque jour en demi-cercle dans Lichkath HaGazith, du Tamid du matin au Tamid de l’après-midi. Deux scribes consignaient les arguments pour l’acquittement et pour la condamnation, et trois rangées de disciples faisaient face aux juges.',
+  },
+  har_courts_23: {
+    title: 'Tribunaux de 23 aux portes du Mont et de l’Azara',
+    dimension: '23 juges chacun · Péta’h Har HaBayith et Péta’h HaAzara',
+    summary:
+      'Deux Sanhédrins plus petits, de vingt-trois juges, siégeaient chaque jour de semaine — l’un à l’entrée de Har HaBayith et l’autre à l’entrée de l’Azara. Ils entendaient les questions halakhiques venues de tout le pays et transmettaient les questions non résolues à Lichkath HaGazith.',
+  },
+  har_thirteen_shofaros: {
+    title: 'Treize troncs en forme de chofar, changeurs et jetons de Néssa’him',
+    dimension: '13 troncs en forme de chofar · tables de change et de jetons',
+    summary:
+      'Treize troncs à col étroit se dressaient dans le parvis pour les demi-chékels, les offrandes d’oiseaux, le bois, l’encens (Levona), les ustensiles d’or et les offrandes volontaires. À proximité, les visiteurs changeaient leurs pièces contre des chékels de Tyr en argent pur et achetaient des jetons (‘Hotamoth) à échanger contre le vin, la fleur de farine et l’huile des libations.',
+  },
+  har_wood_chamber: {
+    title: 'Inspection quotidienne du bois dans Lichkath HaÉtsim',
+    dimension: 'Chambre nord-est du parvis · bûches de figuier, de noyer et d’arbre à huile',
+    summary:
+      'Chaque jour, des Kohanim inaptes au service en raison d’un défaut physique étaient assis dans la Chambre du bois ; ils retiraient l’écorce et examinaient chaque bûche à la recherche de vers. Tout morceau où l’on trouvait un ver était écarté du bûcher de l’autel, afin que seul un bois pur et sans défaut brûle sur le Mizbéa’h. On avait coutume d’employer du bois de figuier, de noyer et d’arbre à huile.',
+  },
+  har_nazir_chamber: {
+    title: 'Chambre des Nazirs · cuisson des Chélamim et rasage',
+    dimension: 'Chambre sud-est du parvis · foyer et chaudron',
+    summary:
+      'Au terme de leur vœu, les Nazirs se réunissaient dans Lichkath HaNézirim, cuisaient le bélier de leurs Chélamim dans des chaudrons posés sur des foyers ouverts, rasaient leur chevelure consacrée et la jetaient dans le feu sous le chaudron.',
+  },
+  har_metzora_nikanor: {
+    title: 'Purification du Métsora à la porte orientale',
+    dimension: 'Entrée orientale du parvis · Dam Acham et log d’huile d’olive',
+    summary:
+      'Au huitième jour de sa purification, le Métsora guéri se tenait à l’extérieur de l’entrée orientale du parvis du Sanctuaire — l’entrée du Ohel Moèd dans le Michkan et à Chilo, la porte orientale dans le Premier Temple et la porte de Nikanor dans le Second Temple. Il avançait vers l’intérieur l’oreille droite, le pouce droit et le gros orteil droit, afin qu’un Kohen debout à l’intérieur y applique le sang de l’Acham, puis l’huile d’olive qu’il tenait dans la paume gauche.',
+  },
+  har_sotah_kinnim: {
+    title: 'Offrandes individuelles (Kinnim, Toda) et Sota à la porte',
+    dimension: 'Marches orientales de l’Azara · offrandes d’oiseaux et pains de reconnaissance',
+    summary:
+      'Tout au long de chaque jour de semaine, des particuliers arrivaient à l’entrée de l’Azara avec des cages d’osier contenant des tourterelles et de jeunes pigeons (Kinnim), des corbeilles des quarante pains de la Toda et des offrandes de farine volontaires. La scène montre aussi un Kohen à la porte orientale avec le rouleau de la Sota et le récipient d’eau en terre cuite. Ce rite était rare et il cessa plus tard (Sota 9:9).',
+  },
+  har_torah_porticoes: {
+    title: 'Cercles d’étude de la Torah sous les portiques',
+    dimension: 'Colonnades du parvis extérieur · Sages et disciples',
+    summary:
+      'À l’ombre des colonnades qui bordaient Har HaBayith, les Sages étaient assis et enseignaient la Torah à des cercles de pèlerins et d’habitants de Jérusalem — comme Rabban Yo’hanan ben Zakkaï, qui enseignait à l’ombre du Héikhal. Les parvis extérieurs devenaient ainsi, tout au long du jour, une maison d’étude pleine de vie.',
+  },
+  har_watch_24_posts: {
+    title: 'Garde du Sanctuaire · camp des Léviim et 24 postes de Har HaBayith',
+    dimension: 'Garde du camp des Léviim (Michkan/Chilo) · 21 postes de Léviim et 3 de Kohanim (Temples)',
+    summary:
+      'Par honneur et par crainte révérencielle envers le Sanctuaire, les familles des Léviim et des Kohanim campaient autour du Michkan et de Chilo pour les garder (Bamidbar 3:23–38). Dans les Temples construits, les Kohanim veillaient à trois postes intérieurs et les Léviim montaient la garde à vingt et une portes et angles autour de Har HaBayith. Le jour, ils guidaient la foule à travers les portes ; la nuit, le responsable de Har HaBayith faisait sa ronde de poste en poste avec des torches enflammées.',
+  },
+  cave_of_skulls_tolaas_shani: {
+    title: 'Grotte des Crânes · textile écarlate au kermès (Tola’ath Chani) · Contexte archéologique',
+    dimension: 'Fragment de <2 cm · 1954–1767 av. è.c. (daté au ¹⁴C et calibré, 2σ)',
+    summary:
+      'En 2024, Naama Sukenik, Uri Davidovich, Zohar Amar et David Iluz ont publié un minuscule textile (<2 cm) du Bronze moyen provenant de la Grotte des Crânes dans le désert de Judée (Na’hal Tséélim), daté au radiocarbone de 1954–1767 av. è.c. (dates calibrées). Des fils de trame en laine teints en écarlate y sont tissés sur une chaîne de lin non teinte : cet assemblage de laine et de lin est comparable, par sa structure, au tissage de cha’atnez permis et prescrit pour les tentures du Michkan et les vêtements du Kohen Gadol. L’analyse chimique du colorant a identifié Kermes vermilio (la cochenille du chêne kermès), la plus ancienne attestation méditerranéenne confirmée de cette prestigieuse teinture cramoisie.',
+    reconciliation:
+      'Ce textile est antérieur de plusieurs siècles à l’époque du désert après la sortie d’Égypte. Il est présenté strictement comme un témoignage technique régional de laine teinte en écarlate à l’aide d’insectes et tissée avec du lin, sans se substituer aux définitions de la Tola’ath Chani données par la Torah.',
+  },
+  timna_purple_and_textiles: {
+    title: 'Vallée de Timna · pourpre royale (Argaman), textiles et combustible d’acacia · Contexte archéologique',
+    dimension: 'Échantillon 017 : 63,8 × 4,9 mm (1114–924 av. è.c., calibré) · Échantillon 018 : 12 × 4 mm',
+    summary:
+      'Les fouilles en zone aride des camps de fonte du cuivre de la vallée de Timna, dirigées par Erez Ben-Yosef (avec les spécialistes des textiles et des teintures Naama Sukenik et Mark Cavanagh, PLOS ONE 2021 et Scientific Reports 2022–2024), ont livré des laines du Fer I–IIA exceptionnellement conservées, teintes avec la véritable pourpre royale du murex méditerranéen (Argaman) : l’échantillon 017 (63,8 × 4,9 mm, daté au radiocarbone de 1114–924 av. è.c., dates calibrées) et l’échantillon 018 (12 × 4 mm). Avec ces laines teintes ont été retrouvés de la toile de tente en poil de chèvre, des fragments de lin, des scories et des creusets de fonte du cuivre, ainsi que du charbon d’acacia utilisé comme combustible, qui documente le choix du bois et l’épuisement des zones boisées dans l’Arava.',
+    reconciliation:
+      'Les camps de cuivre de Timna, du Fer I–IIA, sont postérieurs à la génération du désert. Ils offrent toutefois de rares parallèles, conservés par le désert, pour la toile de tente en poil de chèvre, le travail du cuivre, le combustible d’acacia et la laine teinte à la pourpre de murex.',
+  },
+  coastal_murex_dye_vats: {
+    title: 'Industrie côtière de teinture au murex · Tel Chikmona et sites du Bronze récent–Fer I · Contexte archéologique',
+    dimension: 'Cuves en céramique d’environ 350 L · >130–170 objets tachés de pourpre',
+    summary:
+      'À Tel Chikmona, au sud de Haïfa, Golan Shalvi et Ayelet Gilboa (PLOS ONE 2025 et 2026) ont documenté le plus grand atelier de teinture à la pourpre de l’âge du Fer connu en Méditerranée. Ils ont répertorié plus de 130 à 170 objets tachés de pourpre et de grandes cuves de teinture en céramique à parois épaisses, d’une contenance d’environ 350 litres chacune. Des témoignages côtiers plus anciens, du Bronze récent et du Fer I — coquilles de murex broyées et installations de teinture — sont également attestés à Dor, Kabri et Keisan. Ils éclairent l’économie de la côte nord, louée plus tard dans la bénédiction de Zévouloun.',
+    reconciliation:
+      'L’archéologie confirme une teinture au murex à grande échelle sur la côte nord. L’identification du ‘hilazon halakhique du Tékhélèth reste en revanche un sujet de discussion parmi les érudits de la Torah. Cette notice consigne des témoignages historiques sans rendre aucune décision halakhique.',
+  },
+  bronze_age_copper_mirrors: {
+    title: 'Miroirs à main en cuivre-bronze coulé du Bronze récent · Contexte archéologique',
+    dimension: 'Disque poli de 12–18 cm · manche simple en bois ou en os',
+    summary:
+      'Les miroirs à main en forme de disque, en cuivre-bronze coulé (généralement de 12 à 18 cm de diamètre, à soie fixée dans un manche simple en bois ou en os), sont bien attestés dans les niveaux du Bronze récent à Deir el-Balah, Lakhich, Méguiddo et Beth-Shean. Leur face polie, en cuivre ou en alliage riche en étain, offre un parallèle matériel direct avec les miroirs offerts pour le Kiyor du Michkan. À noter : les miroirs funéraires dont le manche figure la tête d’Hathor ou une divinité païenne sont mentionnés uniquement par écrit et strictement exclus de tous les modèles 3D.',
+    reconciliation:
+      'Seuls les disques en cuivre-bronze à manche simple offrent un parallèle visuel avec le récit du Michkan. Les miroirs égyptisants représentant Hathor ou des symboles païens sont exclus en vertu de l’Article II.',
+  },
+  bronze_age_portable_tent_engineering: {
+    title: 'Ingénierie des sanctuaires sous tente portatifs · parallèles textuels du Proche-Orient ancien',
+    dimension: 'Dais d’Hétephérès : 311,2 × 256,6 × 222,5 cm (vers 2550 av. è.c.)',
+    summary:
+      'Deux structures souvent citées à titre de comparaison montrent comment les tentes sacrées ou royales démontables étaient conçues dans le Proche-Orient ancien. La première est le dais doré démontable de la reine Hétephérès Ire (Musée égyptien du Caire, JE 57711 ; 311,2 × 256,6 × 222,5 cm, vers 2550 av. è.c.), dont les montants dorés emboîtables, les socles et les crochets pour tentures de lin permettent un montage et un démontage rapides. La seconde est le camp militaire de Ramsès II à Qadech (vers 1274 av. è.c.), organisé en un rectangle extérieur de 2:1 qui entoure un pavillon royal de 1:1 tourné vers l’est (analysé par Kenneth Kitchen et Michael Homan en parallèle avec le parvis du Michkan de 100 × 50 coudées). Présenté strictement sous forme de texte en vertu de l’Article II.',
+    reconciliation:
+      'Contexte strictement textuel : les reliefs de Qadech qui représentent Pharaon et des divinités, ainsi que l’ancien sanctuaire d’Hathor du site 200 de Timna, plus tard recouvert de toile de tente madianite, comportent une iconographie royale païenne et sont exclus de tous les visuels 3D.',
+  },
+  merneptah_stele_and_desert_context: {
+    title: 'Stèle de Mernéptah et « biais architectural » en zone aride · contexte textuel uniquement',
+    dimension: 'Ligne 27 de la stèle · vers 1208 av. è.c. · Le Caire, JE 31408',
+    summary:
+      'La ligne 27 de la stèle de victoire en granit du pharaon Mernéptah, provenant de Thèbes (vers 1208 av. è.c., Musée égyptien du Caire, JE 31408), contient la plus ancienne mention extrabiblique incontestée d’Israël. Le nom y est accompagné du déterminatif hiéroglyphique égyptien qui désigne un peuple, et non un territoire fortifié ou une cité-État. Texte seul en vertu de l’Article II, car le cintre de la stèle représente Amon-Rê couronnant Pharaon. Par ailleurs, le concept de « biais architectural » d’Erez Ben-Yosef (Vetus Testamentum 2019–2024) rappelle que les sociétés mobiles du désert laissent rarement des fondations en pierre et met en garde contre les arguments tirés du silence dans les prospections du Sinaï. Il faut aussi le dire honnêtement : la forteresse d’Ein el-Qudeirat date du Fer II et les vestiges du Bronze ancien de Har Karkom ne correspondent pas à l’époque de la sortie d’Égypte.',
+    reconciliation:
+      'Notice de texte seul : l’iconographie d’Amon-Rê sur le cintre de la stèle est exclue des visuels 3D. Ni Ein el-Qudeirat (principalement Fer II) ni Har Karkom (Bronze ancien) n’est présenté comme une étape confirmée de la sortie d’Égypte.',
+  },
+  gilgal_jordan_valley_enclosures: {
+    title: 'Enclos « en empreinte de pied » de la vallée du Jourdain (sites candidats pour Guilgal) · Contexte archéologique',
+    dimension: 'Bedhat esh-Sha’ab : 169 × 88 m (mur d’environ 370 m) · el-‘Unuq : 248 × 70 m',
+    summary:
+      'Les prospections et les fouilles dirigées par Adam Zertal et Shay Bar (Université de Haïfa) ont documenté, dans la vallée du Jourdain et l’est de la Samarie, de monumentaux enclos en pierres sèches du Fer I en forme d’empreintes de pied ou de sandales géantes : notamment Bedhat esh-Sha’ab (169 × 88 m, mur d’enceinte d’environ 370 m, circuit périphérique pavé d’environ 2 m de large pour les processions) et el-‘Unuq (248 × 70 m). Ils offrent un contexte intéressant de lieux de rassemblement du Fer I en regard des quatorze premières années d’Israël à Guilgal. Les chercheurs débattent toutefois de leur fonction : lieux d’assemblée cultuelle ou grands enclos pastoraux saisonniers.',
+    reconciliation:
+      'Aucune inscription ni aucun lien archéologique décisif n’identifie l’un ou l’autre site avec le Guilgal du Tanakh. Le débat entre lieu d’assemblée cultuelle et enclos pastoral reste ouvert.',
+  },
+  mount_eival_altar_archaeology: {
+    title: 'Structure du Fer I du mont Éval et débat sur l’autel · Contexte archéologique',
+    dimension: 'Structure en pierres non taillées de 9 × 7 m · rampe de 7 × 1,2 m (sans marches) · 942 os',
+    summary:
+      'Les fouilles d’Adam Zertal au mont Éval (1982–1989) ont mis au jour une structure rectangulaire en pierres des champs non taillées (9 × 7 m), à laquelle on accède par une rampe inclinée de 7 × 1,2 m SANS marches. Elle est entourée d’un rebord de pierre de 1,2 à 1,5 m (sovev), bâtie au-dessus d’un noyau circulaire plus ancien de 2 m (strate II) et porte des traces d’enduit de chaux d’environ 3 cm. Liora Kolska Horwitz a analysé 942 os identifiables : exclusivement des espèces cachères (moutons, chèvres, bovins, et environ 10 % de daims, un ruminant sauvage que l’on n’offrait pas sur l’autel ordinaire du Temple). Zertal a relié la structure à l’autel de Yéhochoua ; d’autres archéologues ont proposé une ferme ou une tour de guet. Par ailleurs, une affirmation publiée en 2023 dans Heritage Science au sujet d’une tablette de plomb pliée provenant des déblais de Zertal a suscité de vives réfutations évaluées par des pairs dans IEJ 73:2 (notamment Maeir, Rollston, Mazar et Yahalom-Mack), qui contestent à la fois sa lisibilité et sa datation.',
+    reconciliation:
+      'Présentation strictement neutre de l’hypothèse de l’autel de Zertal et des avis alternatifs ou critiques, y compris le débat non tranché de Sota 33b et les lectures contestées de l’objet en plomb de 2023. Les scarabées égyptiens mis au jour et l’objet en plomb contesté sont exclus de tous les visuels 3D.',
+  },
+  izbet_sartah_early_epigraphy: {
+    title: 'Abécédaire d’Izbet Tsarta et épigraphie alphabétique ancienne · Contexte archéologique',
+    dimension: 'Ostracon : 16 × 9 cm · abécédaire de 22 lettres (pé avant ayin)',
+    summary:
+      'Trois anciennes découvertes alphabétiques illustrent l’usage de l’écriture à l’époque des Juges et du début de la monarchie : (1) l’ostracon d’Izbet Tsarta, de 16 × 9 cm (site proposé pour Éven HaÉzer, XIIe–XIe siècle av. è.c.), dont la cinquième ligne conserve un abécédaire de 22 lettres qui place le pé avant le ayin — exactement l’ordre de l’acrostiche d’Eikha 2–4 ; (2) l’inscription à l’encre de Khirbet el-Ra‘i (2021), qui se lit Yéroubaal (vers 1100 av. è.c.) et confirme ce nom propre de l’époque des Juges (Choftim 6:32) ; et (3) le peigne en ivoire de Tel Lakhich (2022 ; ~1700 av. è.c.), qui porte la plus ancienne phrase alphabétique complète connue.',
+    reconciliation:
+      'L’inscription Yéroubaal confirme que ce nom est authentique pour l’époque ; elle ne prouve pas qu’il s’agisse de Guid’on. L’identification d’Izbet Tsarta avec Éven HaÉzer reste une proposition géographique plausible.',
+  },
+  ark_stations_beth_shemesh_kiryat_yearim: {
+    title: 'Étapes de l’Arche · Tel Beith Chémech et Kiryath Yé’arim · Contexte archéologique',
+    dimension: 'Beith Chémech : 8,5 × 8,5 m · podium de Kiryath Yé’arim : 150 × 110 m, murs de 3 m',
+    summary:
+      'À Tel Beith Chémech, Shlomo Bunimovitz et Zvi Lederman (2019) ont mis au jour un bâtiment carré surélevé de 8,5 × 8,5 m (Fer I) renfermant une grande dalle de pierre plate, rapprochée avec prudence de la « grande pierre » sur laquelle reposa l’Aron (Chémouel I 6:14–15) — alors que Chémouel situe cette pierre en plein air, dans le champ de Yéhochoua, et non dans un édifice muré. Plus à l’est, à Kiryath Yé’arim (Deir el-Azar), Israel Finkelstein, Thomas Römer et Christophe Nicolle (2017–2026) ont relevé au sommet de la colline un podium monumental de 150 × 110 m retenu par des murs de 3 m. La datation par luminescence stimulée optiquement (OSL) situe la construction principale au Fer IIB, ce qui alimente un débat scientifique actif avec Nadav Na’aman et Avraham Faust sur des origines plus anciennes, au Fer I.',
+    reconciliation:
+      'Réserves nécessaires : le Tanakh place la grande pierre de Beith Chémech dans un champ ouvert, et le podium massif de Kiryath Yé’arim est daté pour l’essentiel du Fer IIB ; une origine au Fer I n’est pas prouvée.',
+  },
+  khirbet_qeiyafa_shrine_and_ostracon: {
+    title: 'Khirbet Qeiyafa · maquette de sanctuaire en calcaire et ostracon · Contexte archéologique',
+    dimension: 'Maquette en calcaire : 35 × 21 × 26 cm (porte de 10 × 20 cm) · Ostracon : 15 × 16,5 cm',
+    summary:
+      'À Khirbet Qeiyafa, ville frontière fortifiée à une seule période d’occupation qui domine la vallée d’Éla (~1020–980 av. è.c. ; Musée d’Israël), Yosef Garfinkel et Saar Ganor (2007–2013) ont retrouvé une maquette de sanctuaire aniconique sculptée dans le calcaire (35 × 21 × 26 cm). Elle présente une porte de 10 × 20 cm (rapport 1:2) à triple encadrement en retrait et 7 groupes de 3 triglyphes de toiture, qui rappellent des termes d’architecture de Mélakhim I 6:31–33 et 7:4–5, sans aucune image de divinité. Les fouilles ont aussi livré un ostracon à l’encre de cinq lignes, de 15 × 16,5 cm, en écriture alphabétique ancienne (la traduction exacte reste débattue). En vertu de l’Article II, une seconde maquette de sanctuaire, en argile et ornée de lions et d’oiseaux sculptés, est mentionnée strictement par écrit et exclue des visuels 3D.',
+    reconciliation:
+      'La maquette en calcaire illustre les encadrements de l’architecture judéenne ancienne en pierre, sans représenter le Beith HaMikdach lui-même. La maquette en argile ornée de lions et d’oiseaux sculptés est exclue des visuels 3D en vertu de l’Article II.',
+  },
+  shiloh_ceramic_pomegranate: {
+    title: 'Tel Chilo · pendentif grenade en céramique (2018) et trouvaille en faïence (2024) · Contexte archéologique',
+    dimension: '43 × 29 mm · calice de 17 mm · trou de 3 mm · argile pleine (2.5YR 8/3)',
+    summary:
+      'En 2018, l’expédition de l’ABR a découvert à Tel Chilo, dans la zone H1, carré AH29, locus 7, un pendentif en céramique en forme de grenade, publié par Michael Lopez, Scott Stripling et David Ben-Shlomo dans un article évalué par des pairs (JSRS 28(1), 2019). La pièce mesure 43 × 29 mm, avec un calice de 17 mm. Elle est faite d’une argile PLEINE rose chamois clair (Munsell 2.5YR 8/3) et porte un trou de suspension de 3 mm percé après cuisson. En 2024, l’équipe a aussi annoncé, à titre préliminaire, un ornement plus petit en faïence en forme de grenade (publication finale évaluée par des pairs en attente). Ces découvertes rappellent le motif de la grenade du Me’il du Kohen Gadol, tout en se distinguant des rimonim de laine tissée décrits par la Torah. Elles n’ont aucun rapport avec la « grenade en ivoire » de provenance inconnue, exclue comme probable faux.',
+    reconciliation:
+      'Un pendentif en céramique pleine sert de contexte régional pour un motif cultuel ; ce n’est pas une grenade d’un vêtement du Michkan. La « grenade en ivoire », contestée et sans provenance, est entièrement exclue comme faux.',
+  },
+  shiloh_collared_rim_pithoi: {
+    title: 'Tel Chilo · pithoi à col épaissi, grain carbonisé et destruction de 1050–1000 avant l’ère courante · Contexte archéologique',
+    dimension: 'Pithoi d’environ 1,0–1,1 m (110–200 L) · ¹⁴C 2863 ± 16 BP (1050–1000 av. è.c., calibré)',
+    summary:
+      'Israel Finkelstein, Shlomo Bunimovitz et Zvi Lederman (1981–1984 ; Shiloh, 1993) ont fouillé dans la zone C des salles de stockage à piliers (bâtiments 335 et 312) qui abritaient sept grands pithoi à col épaissi du Fer I (~1,0–1,1 m de haut, 110–200 L chacun). Le silo 1462 a livré environ 74 L de grain carbonisé (du blé mêlé d’environ 28 % d’orge, presque sans dégâts d’insectes, ce qui suggère un stockage hermétique de courte durée interrompu par le feu), ainsi que des raisins secs carbonisés qui rappellent les vignes de Chilo (Choftim 21:20–21). La datation au radiocarbone de haute précision de Finkelstein et Piasetzky (2006/2009) situe le violent incendie de la strate V à 2863 ± 16 BP (1050–1000 av. è.c., dates calibrées), ce qui concorde dans les grandes lignes avec la destruction de Chilo dans Chémouel I 4, Yirmiyahou 7:12 et Téhilim 78:60.',
+    reconciliation:
+      'La datation au radiocarbone établit une grande destruction par le feu vers 1050–1000 av. è.c., conforme au cadre général du Tanakh, mais l’archéologie seule ne peut pas nommer l’armée qui attaqua.',
+  },
+  shiloh_altar_horns_context: {
+    title: 'Tel Chilo · cornes d’autel en calcaire (trouvailles préliminaires de 2019) · Contexte archéologique',
+    dimension: 'Trois cornes détachées : 38 × 23,5 cm · 18 × 12,5 cm · 38 × 20 cm',
+    summary:
+      'En 2019, l’expédition de l’ABR dirigée par Scott Stripling a signalé, à titre préliminaire, trois cornes sculptées en calcaire provenant de contextes secondaires de la zone H1 à Tel Chilo. Elles mesurent environ 38 × 23,5 cm, 18 × 12,5 cm et 38 × 20 cm. Ces découvertes restent préliminaires et attendent une publication complète évaluée par des pairs. Du point de vue halakhique, il faut distinguer nettement des cornes de pierre détachées du Mizbéa’h HaNé’hochet d’origine de Moché, qui était en bois d’acacia plaqué de cuivre (Chémoth 27:1–2), et de la loi de l’autel en pierres non taillées (Chémoth 20:22 ; Zéva’him 61b, 14:6).',
+    reconciliation:
+      'Strictement préliminaire : des cornes en calcaire issues de contextes secondaires ne peuvent pas être assimilées directement à l’autel d’origine du Michkan, plaqué de cuivre.',
+  },
+  shiloh_sacrificial_bones_favissa: {
+    title: 'Tel Chilo · dépôts d’ossements sacrificiels et favissa (études revues par les pairs et rapports préliminaires) · Contexte archéologique',
+    dimension: 'Zone D, L407 (évalué par des pairs) : ~150 m² × 1,5 m (~3 000 NISP du Bronze récent) · Prélim. : >100 000 fragments',
+    summary:
+      'Deux ensembles de données doivent rester clairement séparés. (1) Évalué par des pairs : Hellwing, Sadeh et Kishon (dans Finkelstein et al., Shiloh 1993) ont documenté le locus 407 de la zone D (favissa d’environ 150 m² × 1,5 m, ~3 000 spécimens identifiables du Bronze récent) et des dépôts du Fer I composés à 70–80 % ou plus de moutons et de chèvres et à 15–23 % de bovins, presque sans porc, avec 30–38 % d’animaux abattus jeunes, ce qui s’accorde avec des repas cultuels. (2) Préliminaire : l’ABR et Haskel Greenfield (rapports de terrain 2017–2025, en attente d’une évaluation complète par des pairs) signalent >100 000 os sur le versant nord, ~99 % d’espèces domestiques cachères et une prédominance apparente d’environ 60 % de membres du côté droit, qui rappelle le Chok HaYamin remis au Kohen (Vayikra 7:32).',
+    reconciliation:
+      'La notice distingue fermement le corpus faunique de 1993, évalué par des pairs, et les chiffres statistiques bien plus élevés de l’ABR, qui restent préliminaires jusqu’à leur publication complète évaluée par des pairs.',
+  },
+  shiloh_northern_plateau_area_h1: {
+    title: 'Tel Chilo · plateau nord, édifice de la zone H1 et rapport de porte de 2025 · Contexte archéologique',
+    dimension: 'Terrasse de Wilson : ~122–125 × 23,5 m · zone H1, murs 10, 27, 47, 49, 68, 97',
+    summary:
+      'Charles Wilson (1873) a relevé, sur la crête nord de Tel Chilo, une terrasse taillée dans le roc d’environ 122–125 × 23,5 m, étudiée plus tard par Ze’ev Yeivin, Hananya Hizmi et Ayala Livyatan Ben-Arie. Les affirmations populaires sur des « trous de poteaux du Michkan » restent toutefois non prouvées dans les publications évaluées par des pairs, en raison de la forte érosion de la roche. Depuis 2017, les rapports préliminaires de l’ABR (en attente d’une évaluation finale par des pairs) décrivent un ensemble de murs monumentaux orientés est–ouest dans la zone H1 (murs 10, 27, 47, 49, 68 et 97, ainsi qu’un tracé de mur sud signalé en 2026 et étudié selon une hypothèse de proportions 2:1). Un rapport préliminaire de 2025 signale aussi une porte nord à plusieurs chambres, qui rappelle le siège d’Éli près de la porte (Chémouel I 4:13, 18).',
+    reconciliation:
+      'Dans l’attente d’une évaluation par des pairs, ni l’hypothèse d’un édifice de proportions 2:1 dans la zone H1 ni l’identification de la porte nord en 2025 n’établissent l’emprise exacte du Beith Avanim. C’est Zéva’him 118a–b qui régit le modèle.',
+  },
+  shiloh_continuity_siloun_mikvaot: {
+    title: 'Tel Chilo · mikvaoth du Second Temple, récipients en craie et géographie régionale · contexte textuel uniquement',
+    dimension: 'Ein Seilun ~1 km au NE · Levona ~4 km au NO · Beith El ~14–16 km au S',
+    summary:
+      'Autour de Khirbet Seilun, les niveaux d’habitat plus tardifs confirment la continuité durable du nom du site et de l’observance juive de la pureté : mikvaoth à degrés de l’époque du Second Temple, récipients en craie (Kélim 10:1), pressoirs à vin taillés dans le roc et pressoirs à olives. Les repères régionaux correspondent directement à Choftim 21:19 : la source d’Ein Seilun (~1 km au nord-est), la route de crête Dérekh HaAvoth (~2–3 km à l’ouest), Levona (~4 km au nord-ouest) et Beith El (~14–16 km au sud). Une mosaïque grecque plus tardive conserve le toponyme Siloun ; elle est citée strictement comme témoin géographique textuel, et aucune église byzantine ni aucune croix n’est représentée en 3D.',
+    reconciliation:
+      'Témoignages de continuité sous forme de texte seul, qui confirment le toponyme de Tel Chilo et la vie juive à l’époque du Second Temple. Toutes les églises, mosaïques et croix byzantines sont exclues des visuels 3D en vertu de l’Article II.',
   },
 };
