@@ -45,6 +45,7 @@ const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => undefined;
 const ERA_ORDER: readonly TempleEraId[] = [
   'mishkan',
   'shiloh',
+  'givon',
   'bayis_rishon',
   'bayis_sheni_ezra',
   'bayis_sheni',
@@ -66,6 +67,18 @@ const ERA_META: Readonly<Record<TempleEraId, EraMeta>> = {
     hex: '#54d6e8',
     pillEn: 'Mishkan',
     pillHe: 'המשכן',
+    dimsEn: '30 × 10 × 10 · Court 100 × 50',
+    dimsHe: [
+      { text: '30 × 10 × 10', ltr: true },
+      { text: ' · חצר ' },
+      { text: '100 × 50', ltr: true },
+    ],
+  },
+  givon: {
+    color: 0xf3ae57,
+    hex: '#f3ae57',
+    pillEn: 'Givon',
+    pillHe: 'גבעון',
     dimsEn: '30 × 10 × 10 · Court 100 × 50',
     dimsHe: [
       { text: '30 × 10 × 10', ltr: true },
@@ -202,19 +215,19 @@ const UI_TEXT: Readonly<Record<Lang, {
 
 const SHORT_ERA_LABELS: Partial<Record<Lang, Readonly<Record<TempleEraId, string>>>> = {
   yi: {
-    mishkan: 'משכן', shiloh: 'שילה', bayis_rishon: 'ערשטער בית',
+    mishkan: 'משכן', shiloh: 'שילה', givon: 'גבעון', bayis_rishon: 'ערשטער בית',
     bayis_sheni_ezra: 'עזרא (2)', bayis_sheni: 'הורדוס (2)', bayis_shlishi: 'דריטער בית',
   },
   fr: {
-    mishkan: 'Michkan', shiloh: 'Chilo', bayis_rishon: '1er Temple',
+    mishkan: 'Michkan', shiloh: 'Chilo', givon: 'Guivon', bayis_rishon: '1er Temple',
     bayis_sheni_ezra: 'Ezra (2e)', bayis_sheni: 'Hérode (2e)', bayis_shlishi: '3e Temple',
   },
   ru: {
-    mishkan: 'Мишкан', shiloh: 'Шило', bayis_rishon: '1-й Храм',
+    mishkan: 'Мишкан', shiloh: 'Шило', givon: 'Гивон', bayis_rishon: '1-й Храм',
     bayis_sheni_ezra: 'Эзра (2-й)', bayis_sheni: 'Ирод (2-й)', bayis_shlishi: '3-й Храм',
   },
   es: {
-    mishkan: 'Mishkán', shiloh: 'Shiló', bayis_rishon: '1.er Templo',
+    mishkan: 'Mishkán', shiloh: 'Shiló', givon: 'Guivón', bayis_rishon: '1.er Templo',
     bayis_sheni_ezra: 'Ezra (2.º)', bayis_sheni: 'Herodes (2.º)', bayis_shlishi: '3.er Templo',
   },
 };
@@ -673,7 +686,7 @@ function buildEraGroup(era: TempleEraId, opacity: number): { group: THREE.Group;
   const mats = makeMaterialSet(ERA_META[era].color, opacity);
   const subLines: number[] = [];
 
-  if (era === 'mishkan') {
+  if (era === 'mishkan' || era === 'givon') {
     const { courtyard: c, tent: t, parochesX, altar } = ERA_LAYOUT.mishkan;
     // 100×50 courtyard pad + 5-amah hanging curtain perimeter
     addVolumeBox(g, c.x0, c.x1, 0, 0.3, c.z0, c.z1, mats.pad, mats.subEdge, 9, 10);

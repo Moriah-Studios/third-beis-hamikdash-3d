@@ -669,8 +669,8 @@ export function runFormalVerification(): FormalVerificationReport {
     p.detail = `Devir 20 + Heichal 39 + Traksin 1 = ${formatRat(house)}, + Ulam 10 = 70; altar ${widths.map(formatRat).join(' → ')}`;
   }));
 
-  theorems.push(theorem(11, 'Mishkan and Shiloh dimensions', 'Shemos 26–27', (p) => {
-    for (const era of ['mishkan', 'shiloh'] as const) {
+  theorems.push(theorem(11, 'Mishkan, Shiloh and Givon dimensions', 'Shemos 26–27', (p) => {
+    for (const era of ['mishkan', 'shiloh', 'givon'] as const) {
       const L = ERA_LAYOUT[era];
       const ew = ratSub(q(L.courtyard.x1), q(L.courtyard.x0));
       const ns = ratSub(q(L.courtyard.z1), q(L.courtyard.z0));
@@ -683,6 +683,7 @@ export function runFormalVerification(): FormalVerificationReport {
       p.eq(ratSub(q(L.tent.x1), q(L.parochesX)), amos(20), `${era} Kodesh`);
       p.eq(ratSub(q(L.parochesX), q(L.tent.x0)), amos(10), `${era} Kodesh HaKodashim`);
       const spec = ERA_SPECS[era];
+      if (era === 'givon') p.that(!spec.vessels.aron && !spec.primitives.some(v => v.id === 'aron'), 'Givon: empty Devir');
       const [ax, ay, az] = spec.altar.size.map(qm) as [Rat, Rat, Rat];
       p.eq(ax, amos(5), `${era} altar length`);
       p.eq(az, amos(5), `${era} altar width`);
@@ -691,7 +692,7 @@ export function runFormalVerification(): FormalVerificationReport {
       const devir = fromBounds('devir', spec.devir.bounds);
       p.that(!boxesStrictlyOverlap(kodesh, devir), `${era}: Kodesh and Devir overlap`);
     }
-    p.detail = 'court 100 × 50 (2:1), Tent 30 × 10 × 10 = 20 + 10, altar 5 × 5 × 3, in both eras';
+    p.detail = 'court 100 × 50 (2:1), Tent 30 × 10 × 10 = 20 + 10, altar 5 × 5 × 3, in all three early eras';
   }));
 
   theorems.push(theorem(12, 'Ramchal Mishkanei Elyon master layout', 'Mishkanei Elyon 1:4–10, 2:2 • Yechezkel 40–42', (p) => {
@@ -741,7 +742,7 @@ export function runFormalVerification(): FormalVerificationReport {
 
   theorems.push(theorem(13, 'All ERA_SPECS: valid, non-degenerate extents', 'specs/eras.ts', (p) => {
     const eras = Object.entries(ERA_SPECS);
-    p.eq(rat(eras.length), rat(6), 'era count');
+    p.eq(rat(eras.length), rat(7), 'era count');
     let prims = 0;
     for (const [era, spec] of eras) {
       const ids = new Set<string>();

@@ -1,5 +1,5 @@
 /**
- * The festivals and national gatherings of the Beis HaMikdash, as guided sequences for all six eras.
+ * The festivals and national gatherings of the Beis HaMikdash, as guided sequences for all seven eras.
  *
  * `FestivalStage` extends `SequenceStage`, so the stage player and the reader that already show the
  * Avodah can show these too. Two fields are new: `stagingProps` names the set pieces that
@@ -522,6 +522,7 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
 export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
   mishkan: tentCourt(),
   shiloh: tentCourt(),
+  givon: tentCourt(),
   bayis_rishon: (() => {
     const [ax, , az] = R.altar
     const inner = 0.06
@@ -828,10 +829,21 @@ const NEAR_SHOT = 21
 
 const note = (practice: FestivalPractice, text: Both, ...sources: readonly Source[]): EraNote => ({ practice, text, sources })
 
-/** One change for both tents. The text names the place: "in the Mishkan" or "at Shiloh". */
+// At the public Bamah individual obligations did not all apply. Keep teaching views
+// distinct from the daily service explicitly attested at Givon (Zevachim 117a–b).
+const givonStudy = note('commanded', [
+  'Study of the Torah law. Practice at the public Bamah was subject to the limits in Zevachim 117a–b.',
+  'לימוד דין התורה. העבודה בבמה הגדולה כפופה לדיני הבמה שבזבחים קי״ז ע״א–ע״ב.',
+], src('bZevachim', '117a–b', 'קיז ע״א–ע״ב', 'Offerings on the public Bamah.', 'קרבנות בבמת ציבור.'))
+const givonLater = note('not_practised', [
+  'This later observance is not recorded at Givon.', 'מעמד מאוחר זה אינו מתואר בגבעון.',
+], src('melachim1', '3:4', 'ג, ד', 'The great Bamah at Givon.', 'הבמה הגדולה בגבעון.'))
+
+/** One change for all three tents. The text names the place: "in the Mishkan" or "at Shiloh". */
 const tents = (change: (here: Both) => SceneChange) => ({
   mishkan: change(['in the Mishkan', 'במשכן']),
   shiloh: change(['at Shiloh', 'בשילה']),
+  givon: change(['at Givon', 'בגבעון']),
 })
 
 // ---------------------------------------------------------------------------
@@ -865,6 +877,7 @@ const SUKKOS: EventDraft = {
     ],
     sinaiWillow,
     src('bKiddushin', '37b', 'לז ע״ב', 'Tannaitic debate whether libations applied in the wilderness or only upon entering Eretz Yisrael.', 'מחלוקת תנאים אם נסכים נהגו במדבר או רק משבאו לארץ.')),
+    givon: givonLater,
     shiloh: note('not_practised', [
       'Simchas Beis HaSho’evah — the golden lampstands of Ezras Nashim, the torch dance, and drawing water from Jerusalem’s Shiloach — belongs to the Beis HaMikdash in Jerusalem, not Mishkan Shiloh. Shoftim speaks of a yearly festival of Hashem at Shiloh when the young women went out to dance, without naming Sukkos or describing these rites. View this ceremony in the Jerusalem Temple eras.',
       'שמחת בית השואבה — מנורות הזהב בעזרת הנשים, ריקוד האבוקות ושאיבת המים מן השילוח שבירושלים — שייכת לבית המקדש בירושלים ולא למשכן שילה. בספר שופטים נזכר חג ה׳ בשילה מימים ימימה, ובנות שילה יוצאות לחול במחולות, אך הכתוב אינו מפרש איזה חג הוא ואינו מתאר מעמדות אלו. ניתן לצפות במעמד זה בתקופות בית המקדש בירושלים.',
@@ -1254,6 +1267,7 @@ const PESACH: EventDraft = {
     ],
     src('bamidbar', '9:1–5', 'ט, א–ה', 'The Korban Pesach at Sinai.', 'קרבן הפסח במדבר סיני.'),
     src('rashiBamidbar', '9:1', 'ט, א', 'The only Korban Pesach of the forty years.', 'פסח אחד בלבד בכל ארבעים השנה.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'No book describes a Korban Pesach at Shiloh. Of the Pesach of King Yoshiyahu it is written that none like it had been held since the days of Shmuel the prophet, and in Melachim, since the days of the judges.',
       'אין בכתובים תיאור של קרבן פסח בשילה. על הפסח שעשה יאשיהו המלך נאמר שלא נעשה כמוהו מימי שמואל הנביא, ובספר מלכים נאמר: מימי השופטים.',
@@ -1469,6 +1483,7 @@ const SHAVUOS: EventDraft = {
     ],
     src('mMenachos', '4:3', 'ד, ג', 'The lambs without loaves in the wilderness.', 'כבשים בלא לחם במדבר.'),
     src('vayikra', '23:10', 'כג, י', '“When you come into the Land.”', '״כי תבאו אל הארץ״.'), forTheLand),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'Sifri explains that “the place that Hashem will choose” is Shiloh and the Mikdash, so first fruits were brought to Shiloh. Elkanah went up there every year. No book describes the way in which the first fruits were brought.',
       'בספרי נדרש: ״אל המקום אשר יבחר ה׳״ – ״זה שילה ובית עולמים״, ומכאן שהביאו ביכורים לשילה. אלקנה היה עולה לשילה מימים ימימה. אין בכתובים תיאור של הבאת הביכורים שם.',
@@ -1659,6 +1674,7 @@ const HAKHEL: EventDraft = {
       'Moshe gave this command near the end of the forty years. It depends on the years of Shemittah, which were not yet counted, so Hakhel was not held in the wilderness. The platform of the Mishnah is shown in this court for teaching.',
       'משה ציווה על ההקהל בסוף ארבעים השנה. המצווה תלויה בשנת השמיטה, ועדיין לא התחילו למנות שמיטות, ולכן לא נעשה הקהל במדבר. הבימה שבמשנה מוצגת בחצר הזאת לשם לימוד.',
     ], gatherThePeople),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'No book describes a Hakhel at Shiloh. A reading before the whole people is recorded at Har Eival, where Yehoshua read all the words of the Torah to the men, the women, the children and the strangers among them.',
       'אין בכתובים תיאור של הקהל בשילה. קריאה לפני כל העם נזכרת בהר עיבל, שם קרא יהושע את כל דברי התורה נגד כל קהל ישראל, והנשים והטף והגר ההולך בקרבם.',
@@ -1862,6 +1878,7 @@ const YOVEL: EventDraft = {
     ],
     src('vayikra', '25:1–10', 'כה, א–י', 'The command of Yovel.', 'מצוות היובל.'),
     src('bamidbar', '11:16, 11:24', 'יא, טז; יא, כד', 'The seventy elders round the Tent.', 'שבעים הזקנים סביבות האוהל.')),
+    givon: givonStudy,
     shiloh: note('recorded', [
       'The Rambam writes that Israel began to count the years after fourteen years in the Land, so the first Yovel fell in the sixty-fourth year. The tribes received their parts of the Land by lot at Shiloh. To these parts the fields return at Yovel.',
       'כתב הרמב״ם שהתחילו למנות את השנים לאחר ארבע עשרה שנה לכניסתם לארץ, והיובל הראשון היה בשנת שישים וארבע. בשילה חולקה הארץ לשבטים בגורל, ולנחלות אלו חוזרות השדות ביובל.',
@@ -2069,6 +2086,7 @@ const ROSH_CHODESH: EventDraft = {
     src('bamidbar', '3:23–38', 'ג, כג–לח', 'Where Moshe, Aharon and the Levi’im camped.', 'מקומות החנייה של משה, אהרן והלויים.'),
     src('vayikra', '9:22', 'ט, כב', 'Aharon blesses the people.', '״וישא אהרן את ידו אל העם ויברכם״.'),
     src('rashiVayikra', '9:1', 'ט, א', 'The eighth day was Rosh Chodesh Nissan.', '״הוא ראש חודש ניסן״.')),
+    givon: givonStudy,
     shiloh: note('recorded', [
       'Shmuel lay down to sleep before the lamp of Hashem had gone out, and in the morning he opened the doors of the House. Eli blessed Elkanah and his wife when they came up. How many guards stood at Shiloh is not recorded.',
       'שמואל שכב לישון בטרם כבה נר ה׳, ובבוקר פתח את דלתות הבית. עלי בירך את אלקנה ואת אשתו בעלותם לשילה. מספר השומרים שעמדו בשילה לא נתפרש.',
@@ -2325,6 +2343,7 @@ const PARAH_ADUMAH: EventDraft = {
       'The first heifer was prepared in the wilderness. Elazar the Kohen took it outside the camp and sprinkled its blood seven times toward the front of the Ohel Moed. There was no causeway. The distance is shortened in this model.',
       'הפרה הראשונה נעשתה במדבר. אלעזר הכהן הוציא אותה אל מחוץ למחנה והזה מדמה שבע פעמים אל נוכח פני אוהל מועד. כבש לא היה שם. המרחק במודל מקוצר.',
     ], src('bamidbar', '19:1–10', 'יט, א–י', 'The command, and the service of Elazar.', 'מצוות הפרה, ועבודת אלעזר.'), nineHeifers),
+    givon: givonLater,
     shiloh: note('not_practised', [
       'No heifer was prepared while the Mishkan stood at Shiloh. The Mishnah says that Moshe prepared the first and Ezra the second, so the ashes of the first served all those years. The scene shows the mitzvah for teaching.',
       'בימי שילה לא נעשתה פרה. במשנה נאמר שאת הראשונה עשה משה ואת השנייה עשה עזרא, ואפרה של הראשונה שימש אפוא בכל השנים ההן. המעמד מוצג לשם לימוד.',
@@ -2552,6 +2571,7 @@ const SHABBOS: EventDraft = {
     src('shmos', '40:22–23', 'מ, כב–כג', 'Moshe puts the table in its place and sets out the bread.', 'משה נותן את השולחן במקומו ועורך עליו ערך לחם.'),
     src('vayikra', '24:5–9', 'כד, ה–ט', 'Twelve loaves, two rows, pure frankincense, every Shabbos.', 'שתים עשרה חלות, שתי מערכות, לבונה זכה, ביום השבת.'),
     twentyFourWatches),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'The table stood in the Mishkan at Shiloh, and the bread was commanded for every Shabbos. No book describes it there. Later, in Nov, David ate of the loaves that had been taken from before Hashem “to put hot bread on the day that it was taken away”.',
       'השולחן עמד במשכן שילה, והלחם נצטווה לכל שבת. אין בכתובים תיאור שלו בשילה. לאחר מכן, בנוב, אכל דוד מן הלחם ״המוסרים מלפני ה׳ לשום לחם חם ביום הלקחו״.',
@@ -2746,6 +2766,7 @@ const KIDDUSH_HACHODESH: EventDraft = {
       'המצווה ניתנה במצרים: ״החדש הזה לכם ראש חדשים״, ומכאן למדו: כזה ראה וקדש. אין מקור המתאר עדים או משואות במדבר. אלה מוצגים כאן לשם לימוד.',
     ],
     src('shmos', '12:2', 'יב, ב', '“This month is for you the first of months.”', '״החדש הזה לכם ראש חדשים״.'), likeThisSee),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'Beis Din must sanctify each month, so that Israel will know on which day the festivals fall. No book describes how this was done at Shiloh. The witnesses and the beacons are shown here for teaching.',
       'מצוות עשה על בית דין לקדש כל חודש, כדי שידעו ישראל באיזה יום הם המועדות. אין בכתובים תיאור כיצד נעשה הדבר בשילה. העדים והמשואות מוצגים כאן לשם לימוד.',
@@ -2910,6 +2931,7 @@ const KORBAN_HAOMER: EventDraft = {
       'במדבר לא הביאו עומר. המצווה נאמרה על הארץ: ״כי תבאו אל הארץ אשר אני נתן לכם וקצרתם את קצירה, והבאתם את עמר ראשית קצירכם אל הכהן״. הסדר מוצג כאן לשם לימוד.',
     ],
     src('vayikra', '23:10–11', 'כג, י–יא', '“When you come to the land.”', '״כי תבאו אל הארץ״.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'When Israel entered the land under Yehoshua they ate of its grain only “on the day after the Pesach”. The Gemara learns from this that they brought the Omer first. No book describes the Omer at Shiloh. The order of the Mishnah is shown here for teaching.',
       'כשנכנסו ישראל לארץ בימי יהושע אכלו מתבואתה רק ״ממחרת הפסח״. מכאן למדו בגמרא שהקריבו עומר ואחר כך אכלו. אין בכתובים תיאור של העומר בשילה. כאן מוצג סדר המשנה לשם לימוד.',
@@ -3064,6 +3086,7 @@ const ROSH_HASHANAH: EventDraft = {
     ],
     src('vayikra', '23:24', 'כג, כד', '“A remembrance with a teruah.”', '״זכרון תרועה מקרא קדש״.'),
     src('mMenachos', '4:3', 'ד, ג', 'What is written in Bamidbar was offered in the wilderness.', '״כל האמור בחומש הפקודים קרב במדבר״.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'Chanah prayed at the doorpost of the House in Shiloh for a son. The Gemara says that on Rosh Hashanah Sarah, Rachel and Chanah were remembered. How the shofar sounded at Shiloh is not told. The order of the Temple is shown for teaching.',
       'חנה התפללה על בן אצל מזוזת היכל ה׳ בשילה. בגמרא אמרו: ״בראש השנה נפקדה שרה, רחל וחנה״. כיצד תקעו בשילה לא נתפרש. סדר התקיעות של המקדש מוצג כאן לשם לימוד.',
@@ -3200,6 +3223,7 @@ const CHANUKAS_HABAYIS: EventDraft = {
     ],
     src('shmos', '40:17', 'מ, יז', 'The Mishkan is set up on the first of the first month.', '״באחד לחדש הוקם המשכן״.'),
     src('bamidbar', '7:84–88', 'ז, פד–פח', 'The dedication of the altar.', '״זאת חנכת המזבח״.')),
+    givon: givonStudy,
     shiloh: note('recorded', [
       'The Tanach tells in one verse that all Israel gathered at Shiloh and set up Ohel Moed there. It does not tell how they celebrated. What you see here is shown for teaching.',
       'בפסוק אחד מסופר שנקהלו כל ישראל בשילה והשכינו שם את אוהל מועד. כיצד חגגו לא סופר. המוצג כאן הוא לשם לימוד.',
@@ -3247,6 +3271,14 @@ const CHANUKAS_HABAYIS: EventDraft = {
         src('bamidbar', '4:5–6', 'ד, ה–ו', 'On a journey a cloth of pure blue covers the Aron. It is shown like this here.', 'במסע מכוסה הארון ״בגד כליל תכלת״. כך הוא מוצג כאן.'),
       ],
       eras: {
+        givon: {
+          title: ['Shlomo at the great Bamah', 'שלמה בבמה הגדולה'],
+          subtitle: ['The service at Givon', 'העבודה בגבעון'],
+          badge: ['For study', 'ללימוד'],
+          narration: ['Shlomo and the assembly come to Givon. Moshe’s Tent stands here. David brought the Aron to a separate tent in Jerusalem.', 'שלמה והקהל באים לגבעון. אוהל משה עומד כאן. דוד העלה את הארון לאוהל אחר בירושלים.'],
+          sources: [src('divrei2', '1:3–4', 'א, ג–ד', 'Shlomo at the great Bamah', 'שלמה בבמה הגדולה')],
+          props: ['dedication_procession'],
+        },
         mishkan: {
           title: ['Six covered wagons', 'שש עגלות צב'],
           subtitle: ['“A wagon for two princes, and an ox for each”', '״עגלה על שני הנשאים ושור לאחד״'],
@@ -3327,6 +3359,14 @@ const CHANUKAS_HABAYIS: EventDraft = {
         src('divrei2', '5:11–14', 'ה, יא–יד', 'The Levi’im and the hundred and twenty Kohanim.', 'הלויים ומאה ועשרים הכהנים.'),
       ],
       eras: {
+        givon: {
+          title: ['The singers at Givon', 'המשוררים בגבעון'],
+          subtitle: ['The service at Givon', 'העבודה בגבעון'],
+          badge: ['For study', 'ללימוד'],
+          narration: ['Heiman and Yedusun lead the song. The Kohanim sound silver trumpets.', 'הימן וידותון מנצחים על השירה. הכהנים תוקעים בחצוצרות כסף.'],
+          sources: [src('divrei1', '16:39–42', 'טז, לט–מב', 'The singers at Givon', 'המשוררים בגבעון')],
+          props: ['dedication_singers'],
+        },
         mishkan: {
           title: ['The cloud covers Ohel Moed', 'הענן מכסה את אוהל מועד'],
           subtitle: ['“And the glory of Hashem filled the Mishkan”', '״וכבוד ה׳ מלא את המשכן״'],
@@ -3413,6 +3453,14 @@ const CHANUKAS_HABAYIS: EventDraft = {
       ],
       sources: [src('divrei2', '7:1–3', 'ז, א–ג', 'The fire comes down, and all Israel bows.', 'האש יורדת, וכל ישראל משתחווים.')],
       eras: {
+        givon: {
+          title: ['Betzalel’s altar', 'מזבח בצלאל'],
+          subtitle: ['The service at Givon', 'העבודה בגבעון'],
+          badge: ['For study', 'ללימוד'],
+          narration: ['Shlomo offers a thousand Olos on Betzalel’s bronze altar.', 'שלמה מעלה אלף עולות על מזבח הנחושת של בצלאל.'],
+          sources: [src('divrei2', '1:5–6', 'א, ה–ו', 'Betzalel’s altar', 'מזבח בצלאל')],
+          props: ['dedication_fire'],
+        },
         mishkan: {
           title: ['Fire comes out from before Hashem', 'אש יוצאת מלפני ה׳'],
           subtitle: ['“All the people saw, and sang out, and fell on their faces”', '״וירא כל העם וירנו ויפלו על פניהם״'],
@@ -3486,6 +3534,14 @@ const CHANUKAS_HABAYIS: EventDraft = {
         src('divrei2', '7:8–10', 'ז, ח–י', 'The feast before Sukkos and Sukkos itself.', '״כי חנכת המזבח עשו שבעת ימים, והחג שבעת ימים״.'),
       ],
       eras: {
+        givon: {
+          title: ['A feast in Jerusalem', 'משתה בירושלים'],
+          subtitle: ['The service at Givon', 'העבודה בגבעון'],
+          badge: ['For study', 'ללימוד'],
+          narration: ['Shlomo returns to Jerusalem and holds a feast for his servants there. This study distinguishes the two sites.', 'שלמה חוזר לירושלים ועושה שם משתה לכל עבדיו. כאן לומדים את ההבדל בין שני המקומות.'],
+          sources: [src('melachim1', '3:15', 'ג, טו', 'A feast in Jerusalem', 'משתה בירושלים')],
+          props: ['dedication_people'],
+        },
         mishkan: {
           title: ['The gifts of the twelve princes', 'קרבנות שנים עשר הנשיאים'],
           subtitle: ['“One prince each day”', '״נשיא אחד ליום״'],
@@ -3580,6 +3636,7 @@ const TU_BAV: EventDraft = {
     ],
     sixJoys('The day on which the deaths in the desert came to an end.', 'יום שכלו בו מתי מדבר.'),
     src('vayikra', '6:5', 'ו, ה', 'Wood on the altar every morning.', 'עצים על המזבח בכל בוקר.')),
+    givon: givonLater,
     shiloh: note('not_practised', [
       'The families received their days for wood only in the Second Temple. The Sages count two other joys of 15 Av from the time of the Shoftim: the tribe of Binyamin was allowed to marry into the other tribes again, and the young women went out to dance, as they did at Shiloh.',
       'זמני העצים נקבעו למשפחות רק בבית השני. מימי השופטים מנו חכמים שמחה אחרת של חמישה עשר באב: יום שהותר שבט בנימין לבוא בקהל. גם בנות שילה יצאו לחול במחולות.',
@@ -3753,6 +3810,7 @@ const CHANUKAH: EventDraft = {
     ],
     src('pesiktaRabbasi', '6', 'ו', 'The work of the Mishkan was finished on 25 Kislev.', 'בעשרים וחמישה בכסלו נגמרה מלאכת המשכן.'),
     src('rashiBamidbar', '8:2', 'ח, ב', 'Aharon was told: “Yours is greater than theirs, for you light and prepare the lamps.”', '״שלך גדולה משלהם, שאתה מדליק ומטיב את הנרות״.')),
+    givon: givonLater,
     shiloh: note('not_practised', [
       'The miracle belongs to the Second Temple. At Shiloh stood the Menorah of Moshe, and of the night in which Hashem called to Shmuel it is written: “The lamp of G-d had not yet gone out.” The scenes are shown here for teaching.',
       'הנס אירע בבית השני. בשילה עמדה מנורתו של משה, ועל הלילה שבו נקרא שמואל נאמר: ״ונר אלוקים טרם יכבה״. המעמדות מוצגים כאן לשם לימוד.',
@@ -3939,6 +3997,7 @@ const SHALOSH_REGALIM: EventDraft = {
       'The mitzvah was given here: “Three times in the year all your males shall appear before the Master, Hashem.” In the wilderness the whole camp lived round the Mishkan, and no book describes a pilgrimage. The details come from the Mishnah, which describes the Second Temple.',
       'המצווה ניתנה כאן: ״שלש פעמים בשנה יראה כל זכורך אל פני האדון ה׳״. במדבר חנה כל המחנה סביב המשכן, ואין בכתובים תיאור של עלייה לרגל. הפרטים לקוחים מן המשנה, המתארת את הבית השני.',
     ], src('shmos', '23:14–17', 'כג, יד–יז', 'The three festivals, and the command to appear before Hashem.', 'שלוש הרגלים, והמצווה להיראות לפני ה׳.')),
+    givon: givonStudy,
     shiloh: note('recorded', [
       'Elkanah went up from his city year by year to bow and to bring offerings to Hashem at Shiloh, and he took his whole family with him. How the Shulchan was shown to pilgrims there is not told.',
       'אלקנה עלה מעירו מימים ימימה להשתחוות ולזבוח לה׳ בשילה, וכל ביתו עמו. אם הראו שם את השולחן לעולי הרגלים לא נתפרש.',
@@ -4128,6 +4187,7 @@ const PESACH_SHENI: EventDraft = {
       'It began here. In the second year, men who were tamei through a dead person came to Moshe and Aharon and asked: “Why should we be kept back?” Moshe said: “Stand, and I will hear what Hashem commands for you.” The Torah does not describe the day itself.',
       'כאן התחיל הדבר. בשנה השנית באו לפני משה ואהרן אנשים שהיו טמאים לנפש אדם ושאלו: ״למה נגרע?״. אמר להם משה: ״עמדו ואשמעה מה יצוה ה׳ לכם״. היום עצמו לא תואר בתורה.',
     ], whyKeptBack),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'The mitzvah is for all generations: “you or your generations”. No book describes Pesach Sheni at Shiloh.',
       'המצווה נוהגת לדורות: ״לכם או לדרתיכם״. אין בכתובים תיאור של פסח שני בשילה.',
@@ -4251,6 +4311,7 @@ const SHEMINI_ATZERES: EventDraft = {
       'The offering was commanded here: “On the eighth day you shall have an assembly.” No book describes the day in the wilderness. The lots of the twenty-four watches come from the Temple.',
       'הקרבן נצטווה כאן: ״ביום השמיני עצרת תהיה לכם״. אין בכתובים תיאור של היום הזה במדבר. הפיס של עשרים וארבע המשמרות ידוע מן המקדש.',
     ], eighthDay),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'No book describes this day at Shiloh. The mitzvah of the eighth day is for all generations.',
       'אין בכתובים תיאור של היום הזה בשילה. מצוות היום השמיני נוהגת לדורות.',
@@ -4405,6 +4466,7 @@ const MAAMAD_TAANIS: EventDraft = {
     ],
     src('bamidbar', '28:2', 'כח, ב', 'The command of the Tamid.', 'מצוות קרבן התמיד.'),
     src('bamidbar', '10:9', 'י, ט', 'The trumpets in a time of trouble.', '״והרעתם בחצצרת ונזכרתם לפני ה׳״.')),
+    givon: givonLater,
     shiloh: note('not_practised', [
       'The twenty-four watches date from Shmuel and David, after the days of Shiloh. Shmuel himself gathered Israel to fast at Mitzpah, where they poured out water before Hashem.',
       'עשרים וארבע המשמרות הן מימי שמואל ודוד, אחרי ימי שילה. שמואל עצמו קיבץ את ישראל לצום במצפה, ושם שפכו מים לפני ה׳.',
@@ -4539,6 +4601,7 @@ const noChamber = (name: string, nameHe: string): Readonly<Partial<Record<Temple
   return {
     mishkan: open('In the Mishkan', 'במשכן'),
     shiloh: open('At Shiloh', 'בשילה'),
+    givon: open('At Givon', 'בגבעון'),
     bayis_rishon: open('In the First Temple', 'בבית הראשון'),
     bayis_shlishi: {
       subtitle: ['The four corner courts of Yechezkel', 'ארבע חצרות המקצועות שבנבואת יחזקאל'],
@@ -4566,6 +4629,7 @@ const TAHARAS_HAMETZORA: EventDraft = {
       'The Torah gave this whole order in the wilderness: the Kohen goes out of the camp, and on the eighth day the person stands at the entrance of Ohel Moed. Miriam was shut out of the camp for seven days, but no book describes the offerings of a metzora here.',
       'כל הסדר הזה נאמר במדבר: הכהן יוצא אל מחוץ למחנה, וביום השמיני עומד המיטהר בפתח אוהל מועד. מרים נסגרה מחוץ למחנה שבעת ימים, אבל אין בכתובים תיאור של קרבנות מצורע במשכן.',
     ], wholePurification, src('bamidbar', '12:10–15', 'יב, י–טו', 'Miriam outside the camp. The people did not travel until she was brought back.', 'מרים מחוץ למחנה. העם לא נסע עד שנאספה.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'The mitzvah is for all generations, but no book describes a metzora who was purified at Shiloh. The order of the Torah and of the Mishnah is shown here for teaching.',
       'המצווה נוהגת לדורות, אבל אין בכתובים תיאור של מצורע שנטהר בשילה. סדר התורה והמשנה מוצג כאן לשם לימוד.',
@@ -4635,7 +4699,7 @@ const TAHARAS_HAMETZORA: EventDraft = {
           const early = text('No source names such a chamber here.', 'אין מקור שמזכיר כאן לשכה כזאת.')
           const open = noChamber('Lishkas HaMetzora’im', 'לשכת המצורעים')
           return {
-            mishkan: { ...open.mishkan, narration: early }, shiloh: { ...open.shiloh, narration: early }, bayis_rishon: { ...open.bayis_rishon, narration: early },
+            mishkan: { ...open.mishkan, narration: early }, shiloh: { ...open.shiloh, narration: early }, givon: { ...open.givon, narration: early }, bayis_rishon: { ...open.bayis_rishon, narration: early },
             bayis_shlishi: { ...open.bayis_shlishi, narration: text('The Mishnah says that the corner chambers will be so in the future too.', 'במשנה נאמר על לשכות המקצועות: ״וכך הן עתידות להיות״.') },
           }
         })(),
@@ -4753,6 +4817,7 @@ const TIGLACHAS_HANAZIR: EventDraft = {
       'The Torah gave the law of the Nazir in the wilderness. The Nazir comes to the entrance of Ohel Moed when his days are complete. No book tells of a Nazir who brought these offerings in the Mishkan.',
       'פרשת הנזיר נאמרה במדבר. ביום מלאת ימי נזרו בא הנזיר אל פתח אוהל מועד. אין בכתובים סיפור על נזיר שהביא את הקרבנות האלה במשכן.',
     ], nazirLaw),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'Chanah vowed at Shiloh that no razor would touch the head of her son Shmuel. His was a vow for life, without this day of completion. The offerings of an ordinary Nazir are shown for teaching.',
       'חנה נדרה בשילה שמורה לא תעלה על ראש בנה שמואל. נזירותו היתה לכל ימי חייו, בלי יום של השלמה. קרבנותיו של נזיר רגיל מוצגים כאן לשם לימוד.',
@@ -4817,7 +4882,7 @@ const TIGLACHAS_HANAZIR: EventDraft = {
           'בשר האיל מתבשל. בבית השני נעשה הדבר בלשכת הנזירים, לשכה שאינה מקורה בעזרת הנשים. אין מקור שמזכיר כאן לשכה כזאת, ולכן הסיר מוצג במקום פתוח. זרוע אחת תילקח ממנו כשהיא מבושלת. זו מתנת הכהן מאילו של הנזיר.',
         ]
         return {
-          mishkan: { ...open.mishkan, narration: early }, shiloh: { ...open.shiloh, narration: early }, bayis_rishon: { ...open.bayis_rishon, narration: early },
+          mishkan: { ...open.mishkan, narration: early }, shiloh: { ...open.shiloh, narration: early }, givon: { ...open.givon, narration: early }, bayis_rishon: { ...open.bayis_rishon, narration: early },
           bayis_shlishi: {
             ...open.bayis_shlishi,
             narration: [
@@ -4915,6 +4980,7 @@ const SEDER_HASOTAH: EventDraft = {
       'The law was given in the wilderness, and it speaks of the earth on the floor of the Mishkan. No book tells of a woman who was brought to this rite here. The order of the Mishnah is shown for teaching.',
       'הפרשה נאמרה במדבר, והיא מזכירה את העפר אשר בקרקע המשכן. אין בכתובים סיפור על אישה שהובאה לכך במשכן. סדר המשנה מוצג לשם לימוד.',
     ], sotahLaw),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'The Gemara tells that Chanah, in her prayer at Shiloh, spoke of the promise in this passage: a woman who is cleared will be blessed with children. No book tells of a woman who was brought to the rite there.',
       'בגמרא מסופר שחנה, בתפילתה בשילה, הזכירה את ההבטחה שבפרשה הזאת: אישה שנמצאה נקייה תתברך בזרע. אין בכתובים סיפור על אישה שהובאה לכך בשילה.',
@@ -5108,6 +5174,7 @@ const SHEKALIM: EventDraft = {
       'In the wilderness each man who was counted gave half a shekel. The silver was used for the sockets of the Mishkan. No chamber, tables or chests are described there. These come from the Mishnah and are shown for teaching.',
       'במדבר נתן כל העובר על הפקודים מחצית השקל, ומן הכסף יצקו את אדני המשכן. אין שם תיאור של לשכה, של שולחנות או של שופרות. אלה ידועים מן המשנה, והם מוצגים לשם לימוד.',
     ], halfShekel, src('shmos', '38:25–27', 'לח, כה–כז', 'The silver of those who were counted, and the hundred sockets.', 'כסף פקודי העדה ומאת האדנים.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'The half-shekel had already been commanded. No book tells how the coins were gathered at Shiloh. The order of the Mishnah is shown for teaching.',
       'מצוות מחצית השקל כבר ניתנה. אין בכתובים תיאור של איסוף השקלים בשילה. סדר המשנה מוצג לשם לימוד.',
@@ -5251,6 +5318,7 @@ const noAvtinas = (where: string, whereHe: string): SceneChange => ({
 const avtinasEras = {
   mishkan: noAvtinas('In the Mishkan', 'במשכן'),
   shiloh: noAvtinas('At Shiloh', 'בשילה'),
+  givon: noAvtinas('At Givon', 'בגבעון'),
   bayis_rishon: noAvtinas('In the First Temple', 'בבית הראשון'),
 }
 
@@ -5270,6 +5338,7 @@ const CRAFTSMEN: EventDraft = {
     ],
     src('shmos', '30:34–38, 37:29', 'ל, לד–לח; לז, כט', 'The Ketores, and how it was made.', 'הקטורת ועשייתה.'),
     src('vayikra', '6:13–15, 24:5–9', 'ו, יג–טו; כד, ה–ט', 'The meal offering on a pan, and Lechem HaPanim.', 'המנחה שעל המחבת ולחם הפנים.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'These commands were kept in the Mishkan at Shiloh, but no book describes how the work was done there. The order of the Mishnah is shown for teaching.',
       'הציוויים האלה נהגו במשכן שילה, אך אין בכתובים תיאור של המלאכה שם. סדר המשנה מוצג לשם לימוד.',
@@ -5444,6 +5513,7 @@ const KOHEN_GADOL: EventDraft = {
       'Moshe dressed Aharon, poured Shemen HaMishchah on his head, and served for seven days. On the eighth day Aharon served and blessed the people. Before Aharon died, Moshe took off his garments and put them on Elazar his son.',
       'משה הלביש את אהרן, יצק משמן המשחה על ראשו, ושימש שבעה ימים. ביום השמיני עבד אהרן ובירך את העם. לפני פטירתו של אהרן הפשיט משה את בגדיו והלביש אותם את אלעזר בנו.',
     ], firstInduction, src('bamidbar', '20:25–28', 'כ, כה–כח', 'The garments pass from Aharon to Elazar.', 'הבגדים עוברים מאהרן לאלעזר.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'A prophet reminded Eli at Shiloh that Hashem had chosen his fathers to go up to the altar, burn the Ketores and wear the Ephod. No book describes how a Kohen Gadol was inducted there. The order of the Torah is shown.',
       'בשילה הזכיר איש האלוקים לעלי שה׳ בחר בבית אביו לעלות על המזבח, להקטיר קטורת ולשאת אפוד. אין בכתובים תיאור של חינוך כהן גדול שם. כאן מוצג הסדר שבתורה.',
@@ -5620,6 +5690,7 @@ const SANHEDRIN_URIM: EventDraft = {
     src('bamidbar', '11:16', 'יא, טז', 'The seventy elders.', 'שבעים הזקנים.'),
     src('mSanhedrin', '1:6', 'א, ו', 'The Great Sanhedrin had seventy-one, as with Moshe and the elders.', '״סנהדרי גדולה היתה של שבעים ואחד... ומשה על גביהן״.'),
     src('bamidbar', '27:21', 'כז, כא', 'Yehoshua and Elazar HaKohen.', 'יהושע ואלעזר הכהן.')),
+    givon: givonStudy,
     shiloh: note('recorded', [
       'Yehoshua cast lots at Shiloh to divide the land. The Gemara says that Elazar HaKohen wore the Urim VeTumim, and Yehoshua and all Israel stood before him. The court of lineage is known from the Mishnah, and is shown for teaching.',
       'בשילה הטיל יהושע גורל וחילק את הארץ. בגמרא נאמר שאלעזר היה ״מלובש אורים ותומים, ויהושע וכל ישראל עומדים לפניו״. הדיון בייחוס הכהנים ידוע מן המשנה, והוא מוצג לשם לימוד.',
@@ -5751,6 +5822,7 @@ const MECHUSREI_KAPPARAH: EventDraft = {
       'The Torah commands these offerings at Sinai, before the eastern entrance of the Ohel Moed. The Shofaros chests belong to the Second Temple and are shown for teaching.',
       'התורה מצווה על הקרבנות הללו בסיני, בפתח אוהל מועד. שופרות הקינים ידועים מבית שני ומוצגים כאן לשם לימוד.',
     ], src('vayikra', '12:6–8', 'יב, ו–ח', 'The offering of the Yoledes.', 'קרבן היולדת.'), src('vayikra', '5:1–13', 'ה, א–יג', 'The three tiers of Oleh VeYored.', 'שלוש דרגות עולה ויורד.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'These commandments applied throughout the Shiloh era, though no book records individual cases there. The Mishnaic gate procedure is shown for teaching.',
       'הציוויים האלה נהגו בימי שילה, אף שאין בכתובים תיאור של מקרים פרטיים שם. סדר המשנה מוצג לשם לימוד.',
@@ -5862,6 +5934,7 @@ const NESACHIM_CHOSAMOS: EventDraft = {
       'The Torah commands the exact Nesachim measures in the wilderness and the removal of altar ash outside the camp. The officers Yochanan and Achiya and the four Chosamos seals are known from the Second Temple.',
       'התורה מצווה במדבר על שיעורי הנסכים ועל הוצאת הדשן אל מחוץ למחנה. הממונים יוחנן ואחיה וארבעת החותמות ידועים מבית שני.',
     ], src('bamidbar', '15:1–16', 'טו, א–טז', 'Flour, oil, and wine measures.', 'שיעורי הסולת, השמן והיין.'), src('vayikra', '6:4', 'ו, ד', 'Removing the ash outside the camp.', 'הוצאת הדשן אל מחוץ למחנה.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'These laws remained in force at Shiloh. The Mishnaic seal desk and chamber measures are shown for teaching.',
       'דינים אלה נהגו במשכן שילה. שולחן החותמות והמידות מוצגים לפי המשנה לשם לימוד.',
@@ -5973,6 +6046,7 @@ const ARACHIN_BEDEK_HABAYIS: EventDraft = {
       'Parshas Bechukosai gives all Arachin valuations and Hekdesh redemption laws in the wilderness. The chambers and repair Teivos belong to the built Temples and are shown for teaching.',
       'פרשת בחוקותי מפרטת את כל קצבאות הערכין ודיני פדיון ההקדש במדבר. הלשכות ותיבות הבדק שייכות למקדש הבנוי ומוצגות לשם לימוד.',
     ], src('vayikra', '27:1–29', 'כז, א–כט', 'Arachin valuations and Hekdesh.', 'קצבאות הערכין ודיני ההקדש.')),
+    givon: givonStudy,
     shiloh: note('commanded', [
       'The Torah’s vow and valuation laws applied at Shiloh. Second Temple treasury chambers are shown for teaching.',
       'דיני הערכין וההקדשות נהגו בשילה. לשכות האוצר מוצגות לפי משנת בית שני לשם לימוד.',
@@ -6090,7 +6164,7 @@ function stageFor(draft: StageDraft, era: TempleEraId, site: FestivalSite): Fest
     }
   }
   const at = draft.look(site)
-  const own = draft.shots?.[era] ?? (era === 'mishkan' || era === 'shiloh' ? draft.shots?.tent : undefined)
+  const own = draft.shots?.[era] ?? (era === 'mishkan' || era === 'shiloh' || era === 'givon' ? draft.shots?.tent : undefined)
   const [pos, target, fov] = own ?? draft.shot
   const size = own || draft.fixed || Math.hypot(...pos) < NEAR_SHOT ? 1 : site.scale
   const point = (offset: Vec3): Vec3 => add(at, offset[0] * size, offset[1] * size, offset[2] * size)

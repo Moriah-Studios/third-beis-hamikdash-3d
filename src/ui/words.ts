@@ -81,7 +81,7 @@ const MORE_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   sourcesTabHint: ['{0} Torah sources + {1} Archaeological Context', '{0} מקורות תורה וחז״ל ועוד {1} ממצאים ארכיאולוגיים'],
   // The number of all the sources stands on the pill of `scopeAll`, so this line gives only those in the list.
   sourceCount: ['Sources shown: {0}', 'מקורות ברשימה: {0}'],
-  eraMishkan: ['Mishkan', 'המשכן'], eraShiloh: ['Shiloh', 'שילה'], eraRishon: ['Bayis Rishon', 'בית ראשון'],
+  eraMishkan: ['Mishkan', 'המשכן'], eraShiloh: ['Shiloh', 'שילה'], eraGivon: ['Givon', 'גבעון'], eraRishon: ['Bayis Rishon', 'בית ראשון'],
   eraOleiBavel: ['Olei Bavel', 'עולי בבל'], eraSheni: ['Bayis Sheni', 'בית שני'], eraShlishi: ['Bayis Shlishi', 'בית שלישי'],
   inTheseEras: ['Shown in: {0}', 'מוצג ב: {0}'],
   reportDetail: ['Report an issue or suggestion for this detail', 'דיווח על טעות או הצעה לפרט זה'],

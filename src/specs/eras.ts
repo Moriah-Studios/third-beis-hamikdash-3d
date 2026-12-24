@@ -52,9 +52,10 @@ function enclosure(
 }
 
 function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpec {
-  const { courtyard: c, tent, parochesX, aron, altar, kiyor, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT[id];
+  const aron = ERA_LAYOUT.sacredPoint;
+  const { courtyard: c, tent, parochesX, altar, kiyor, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT[id];
   const stone = id === 'shiloh';
-  const courtSource = stone ? 'shiloh_kodashim_kalim' : postsSource;
+  const courtSource = id === 'givon' ? 'givon_bamah_gedolah' : stone ? 'shiloh_kodashim_kalim' : postsSource;
   const houseSource = stone ? 'shiloh_stone_walls_curtains' : 'mishkan_kerashim_coverings';
   const doorSource = stone ? 'shiloh_doorpost_eli' : houseSource;
   const courtMaterial = stone ? 'judean' : 'linen';
@@ -64,6 +65,7 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
   });
   const kodesh = room([parochesX, tent.x1]);
   const devir = room([tent.x0, parochesX]);
+  if (id === 'givon') devir.sourceId = 'givon_empty_devir';
   const posts = columns('court-posts', postsSource, 'cedar', [
     ...Array.from({ length: 20 }, (_, i) => sides.map((s) => [c.x0 + 5 * i, s * c.z1] as const)).flat(),
     ...Array.from({ length: 10 }, (_, i) => [c.x0, c.z0 + 2.5 + 5 * i] as const),
@@ -99,7 +101,7 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
   // Both altars are cased in bronze. The Mishkan’s is filled with earth, and Shiloh’s with whole stones, as Rabbi Nasan holds (Zevachim 61b).
   const altarMaterial = 'bronze';
   const primitives: SpecPrimitive[] = [
-    { ...slab('mount', courtSource, courtMaterial, [-250, 250], [-250, 250], [LEVELS.approach, floor], 'walkable'), collisionOnly: true },
+    { ...slab('mount', courtSource, courtMaterial, id === 'givon' ? [-217, 67] : [-250, 250], id === 'givon' ? [-37, 37] : [-250, 250], [LEVELS.approach, floor], 'walkable'), collisionOnly: true },
     slab('court-floor', courtSource, stone ? 'fieldstone' : 'earth', courtBounds.x, courtBounds.z, [0, floor], 'none'),
     ...enclosure('court', courtSource, courtMaterial, c, stone ? 1.5 : -0.2, stone ? 5.35 : 4.8, eastOpening),
   ];
@@ -160,7 +162,7 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
     vessel('menorah', { x: [vesselsX - 0.6, vesselsX + 0.6], z: [menorahZ - 1.05, menorahZ + 1.05], y: [floor, floor + 3.4] }),
     vessel('shulchan', { x: [vesselsX - 1.05, vesselsX + 1.05], z: [shulchanZ - 0.58, shulchanZ + 0.58], y: [floor, floor + 2.5] }),
     vessel('mizbeachHaZahav', { x: [incenseX - 0.55, incenseX + 0.55], z: [-0.55, 0.55], y: [floor, floor + 2.2] }),
-    vessel('aron', { x: [aron[0] - 0.9, aron[0] + 0.9], z: [-1.4, 1.4], y: [floor, 3] }),
+    ...(id === 'givon' ? [] : [vessel('aron', { x: [aron[0] - 0.9, aron[0] + 0.9], z: [-1.4, 1.4], y: [floor, 3] })]),
     { ...slab('altar-walk-surface', altarSource, altarMaterial, [ax - 2.6, ax + 2.6], [-2.6, 2.6], [-10, 3.05], 'walkable'), collisionOnly: true },
     { ...columns('altar-hearth', altarSource, altarMaterial, [[ax, 0]], 1.4, [3.05, 5], 'noFloor'), collisionOnly: true },
     slab('altar-fill', altarSource, stone ? 'fieldstone' : 'earth',
@@ -181,7 +183,8 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
     id, datum: aron, courtyard: { sourceId: courtSource, bounds: courtBounds, eastOpening, posts },
     kodesh, devir, paroches: { sourceId: 'paroches', at: [parochesX, 0, 0], pillars },
     altar: { sourceId: altarSource, at: altar, size: altarSize, construction: stone ? 'stone' : 'hollow-earth-filled' },
-    kiyor: { sourceId: 'kiyor', at: kiyor }, vessels, primitives,
+    kiyor: { sourceId: 'kiyor', at: kiyor },
+    vessels: id === 'givon' ? { menorah: vessels.menorah, shulchan: vessels.shulchan, mizbeachHaZahav: vessels.mizbeachHaZahav } : vessels, primitives,
   };
 }
 
@@ -969,6 +972,7 @@ function sheniSpec(): HouseEraArchitecturalSpec {
 
 export const MISHKAN_SPEC = earlyEra('mishkan');
 export const SHILOH_SPEC = earlyEra('shiloh');
+export const GIVON_SPEC = earlyEra('givon');
 export const BAYIS_RISHON_SPEC = rishonSpec();
 export const BAYIS_SHENI_EZRA_SPEC = ezraSpec();
 
@@ -1217,7 +1221,7 @@ function shlishiSpec(): ThirdEraArchitecturalSpec {
 export const BAYIS_SHENI_SPEC = sheniSpec();
 export const BAYIS_SHLISHI_SPEC = shlishiSpec();
 export const ERA_SPECS = {
-  mishkan: MISHKAN_SPEC, shiloh: SHILOH_SPEC,
+  mishkan: MISHKAN_SPEC, shiloh: SHILOH_SPEC, givon: GIVON_SPEC,
   bayis_rishon: BAYIS_RISHON_SPEC, bayis_sheni_ezra: BAYIS_SHENI_EZRA_SPEC, bayis_sheni: BAYIS_SHENI_SPEC,
   bayis_shlishi: BAYIS_SHLISHI_SPEC,
 } as const;

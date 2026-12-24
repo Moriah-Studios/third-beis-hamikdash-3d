@@ -100,7 +100,7 @@ export function bloodFlags(on: Partial<Record<BloodFlag, boolean>>): number {
   return bits;
 }
 
-const ERA_IDS: Readonly<Record<TempleEraId, number>> = {
+const ERA_IDS: Readonly<Record<Exclude<TempleEraId, 'givon'>, number>> = {
   bayis_shlishi: 0, bayis_sheni: 1, bayis_sheni_ezra: 2, bayis_rishon: 3, shiloh: 4, mishkan: 5,
 };
 
@@ -484,7 +484,10 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
 
   return {
     verifyBlueprint: () => kernel.blood_verify_blueprint() === 0,
-    kedushahLevel: (era, xAmos, zAmos, options = 0) => kernel.blood_kedushah_level(ERA_IDS[era], xAmos, zAmos, Number(options)),
+    // The six-era kernel predates Givon's narrower Levite camp. Use the same zones as the minimap.
+    kedushahLevel: (era, xAmos, zAmos, options = 0) => era === 'givon'
+      ? kedushahZoneAt(era, xAmos, zAmos).level
+      : kernel.blood_kedushah_level(ERA_IDS[era], xAmos, zAmos, Number(options)),
     terrainHeight: (xMeters, zMeters) => kernel.blood_terrain_height(xMeters, zMeters),
     terrainNormal: (xMeters, zMeters) => lend([24], 8, ([out]) => {
       if (kernel.blood_terrain_normal(xMeters, zMeters, out!, 3) !== 1) fail('no normal of the ground');

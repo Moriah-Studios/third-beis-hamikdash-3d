@@ -731,6 +731,7 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
 export const FR_ERA_SHORT_LABELS: Readonly<Record<string, string>> = {
   mishkan: 'Michkan (Sinaï)',
   shiloh: 'Michkan Chilo',
+  givon: 'Bama Guédola · Guivon',
   bayis_rishon: 'Premier Temple',
   bayis_sheni_ezra: 'Second Temple (Ezra)',
   bayis_sheni: 'Second Temple (Hérode)',
@@ -1083,6 +1084,7 @@ export const FR_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '« Nous campons tout contre le parvis pour garder les objets sacrés, et nous les portons sur l’épaule chaque fois que la Nuée s’élève ! »',
     citation: 'Bamidbar 3, 29–31 · 7, 9',
     eras: {
+      givon: { speech: 'Nos ancêtres ont porté les objets sacrés sur l’épaule à travers le désert.' },
       shiloh: { speech: 'Nos ancêtres ont porté les objets sacrés sur l’épaule à travers le désert.' },
     },
   },
@@ -1099,6 +1101,7 @@ export const FR_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '« Ici, près de l’entrée extérieure, nous épanchons notre cœur dans une prière silencieuse — comme ‘Hanna à Chilo, dont les lèvres remuaient sans bruit et dont la prière est devenue le modèle de toutes les générations d’Israël. »',
     citation: 'Chemouel I 1, 13 · Berakhoth 31a',
     eras: {
+      givon: { speech: 'La tente de Moché et l’autel de bronze de Betsalel sont ici à Guivon. L’Arche est dans la tente de David.', citation: 'Divré Hayamim II 1, 3–5' },
       mishkan: {
         speech: 'Chaque famille campe sous sa bannière autour du Ohel Moed.',
         citation: 'Bamidbar 2, 2',

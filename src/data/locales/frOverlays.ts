@@ -580,7 +580,7 @@ export const FR_SCALE_REF: LocaleScaleRef = {
 };
 
 // ---------------------------------------------------------------------------
-// 7. Six-Era Comparison Table (`src/ui/sourcesView.ts` + `src/data/erasProse.ts`)
+// 7. Seven-Era Comparison Table (`src/ui/sourcesView.ts` + `src/data/erasProse.ts`)
 // ---------------------------------------------------------------------------
 
 export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>> = {
@@ -589,6 +589,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Parvis de 100 × 50 coudées (48 × 24 m)',
       shiloh: 'Enceinte de pierre représentée à 100 × 50 coudées',
+      givon: 'Parvis de 100 × 50 coudées (48 × 24 m)',
       bayis_rishon: 'Aucune mesure n’est donnée dans le Tanakh. Un parvis intérieur en pierre taillée et en cèdre, entouré d’un grand parvis',
       bayis_sheni_ezra: 'Limites anciennes incertaines. Le modèle emploie les dimensions ultérieures des parvis et un mur simple autour de 500 × 500 coudées',
       bayis_sheni: 'Har HaBayith de 500 × 500 coudées (240 m) ; Azara de 187 × 135 ; Ezrat Nachim de 135 × 135',
@@ -601,6 +602,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: '30 × 10 × 10 coudées : Kodesh 20 × 10, Kodesh HaKodachim 10 × 10',
       shiloh: '30 × 10 × 10 coudées selon le plan du Michkan, avec des murs de pierre',
+      givon: '30 × 10 × 10 coudées : Kodesh 20 × 10, Kodesh HaKodachim 10 × 10',
       bayis_rishon: '60 × 20 × 30 coudées : Héikhal 40, Dévir 20 × 20 × 20 ; Oulam large de 20 et profond de 10',
       bayis_sheni_ezra: '60 × 60 coudées en hauteur et en largeur, selon le décret de Korech',
       bayis_sheni: '100 × 100 × 100 coudées, large à l’avant (100) et étroit à l’arrière (70) ; intérieur du Héikhal 40 × 20 × 40',
@@ -613,6 +615,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Masakh suspendu à cinq piliers d’acacia sur des socles de bronze',
       shiloh: 'Éli était assis près du montant de porte. Linteau de bois sur montants de pierre dans le modèle',
+      givon: 'Masakh suspendu à cinq piliers d’acacia sur des socles de bronze',
       bayis_rishon: 'Yachin et Boaz, hauts de 18 coudées avec des chapiteaux de 5 coudées, devant l’Oulam',
       bayis_sheni_ezra: 'Entrée simple en pierre avec charpente intérieure en cèdre. Dimensions inconnues',
       bayis_sheni: 'Porte de l’Oulam de 40 × 20 coudées sous cinq poutres (Maltaroth) ; vigne d’or',
@@ -625,6 +628,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Pas de parvis séparé. L’enceinte possède une seule porte, un Masakh de 20 coudées à l’est',
       shiloh: 'Un seul parvis. Les Kodachim Kalim pouvaient être consommés partout d’où l’on voyait Chilo',
+      givon: 'À Nov et à Guivon, les autels privés étaient permis pour certaines offrandes.',
       bayis_rishon: 'Parvis intérieur et grand parvis. Aucune cour des femmes n’est décrite',
       bayis_sheni_ezra: 'Ezrat Nachim ceinte d’un mur dans le modèle, avant l’ajout du Portique royal',
       bayis_sheni: 'Ezrat Nachim de 135 × 135 coudées, quatre chambres découvertes de 40 × 40, quinze marches courbes vers Nikanor ; Ezrat Israël et Ezrat Kohanim de 11 coudées chacune',
@@ -637,6 +641,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: '5 × 5 × 3 coudées en acacia plaqué de bronze ; quatre cornes ; treillis Mikhbar ; rampe de terre',
       shiloh: '5 × 5 × 3 coudées dans le modèle. Bronze rempli de pierres selon Rabbi Nathan',
+      givon: '5 × 5 × 3 coudées en acacia plaqué de bronze ; quatre cornes ; treillis Mikhbar ; rampe de terre',
       bayis_rishon: 'Pierres entières non taillées : Yessod 28 × 28, Sovev 26 × 26, Kéranoth 24 × 24, foyer de 20 × 20, hauteur 10 coudées (Rabbi Yossé)',
       bayis_sheni_ezra: 'Pierre blanchie à la chaux, agrandie de 28 × 28 à 32 × 32 coudées, rampe au sud',
       bayis_sheni: '32 × 32 coudées à la base, environ 10 coudées de hauteur, foyer de 24 × 24 ; pierre non taillée blanchie à la chaux ; Kévech de 32 × 16',
@@ -649,6 +654,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Kiyor de cuivre et son socle ; aucune taille n’est précisée',
       shiloh: 'Kiyor de cuivre entre l’autel et l’entrée',
+      givon: 'Kiyor de cuivre et son socle ; aucune taille n’est précisée',
       bayis_rishon: 'Yam Chel Chélomo, large de 10 coudées, haut de 5, porté par 12 bœufs ; dix Mékhonoth sur roues de 4 × 4 × 3 coudées',
       bayis_sheni_ezra: 'Simple Kiyor représenté au sud de l’axe central',
       bayis_sheni: 'Kiyor à douze robinets réalisé par Ben Katin ; un Moukhni l’abaisse dans l’eau',
@@ -661,6 +667,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Une Ménora à sept lampes, un Choul’han aux douze pains, un autel d’or',
       shiloh: 'La Ménora, le Choul’han et l’autel d’or du Michkan',
+      givon: 'Une Ménora à sept lampes, un Choul’han aux douze pains, un autel d’or',
       bayis_rishon: 'Chélomo ajouta dix Ménoroth et dix Choul’hanoth. La Ménora et le Choul’han de Moché se trouvent au centre, avec cinq de chaque côté',
       bayis_sheni_ezra: 'Un seul Choul’han et un seul autel d’or. La Ménora des Hasmonéens évolua du fer étamé à l’argent puis à l’or',
       bayis_sheni: 'Une Ménora, un Choul’han et un autel d’or',
@@ -673,6 +680,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Aron de 2,5 × 1,5 × 1,5 coudées avec Kaporet et deux Kérouvim d’or, derrière une Parokheth sur quatre piliers',
       shiloh: 'Aron derrière la Parokheth dans le sanctuaire de pierre',
+      givon: 'La chambre est vide. David a transporté l’Arche dans sa tente à Jérusalem.',
       bayis_rishon: '20 × 20 × 20 coudées, recouvert d’or. Aron sous deux Kérouvim en bois d’olivier hauts de 10 coudées',
       bayis_sheni_ezra: 'Aucun Aron. Even HaChtiya s’élevait de trois doigts au-dessus du sol',
       bayis_sheni: 'Vide. Seulement Even HaChtiya, haute de trois doigts ; deux Parokhoth pendent devant elle',
@@ -685,6 +693,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Aucune. La paroi est constituée d’une rangée de planches',
       shiloh: 'Aucune chambre latérale n’est précisée pour Chilo',
+      givon: 'Aucune. La paroi est constituée d’une rangée de planches',
       bayis_rishon: 'Yatsia sur trois étages de 5 coudées de haut, larges de 5, 6 et 7 coudées, reposant sur des retraits du mur',
       bayis_sheni_ezra: 'Le nombre de chambres de l’édifice primitif est inconnu',
       bayis_sheni: '38 Taïm : 15 au nord, 15 au sud et 8 à l’ouest, répartis sur trois étages',
@@ -697,6 +706,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Quatre couvertures : Yérioth avec Kérouvim, poil de chèvre (Izim), peaux de bélier teintes en rouge, Ta’hach',
       shiloh: 'Yérioth tissées et poil de chèvre tendus au-dessus des murs de pierre, sans plafond rigide',
+      givon: 'Quatre couvertures de tissu, poil de chèvre, peaux de bélier teintes en rouge et ta’hach',
       bayis_rishon: 'Poutres et planches de cèdre au-dessus de la Maison',
       bayis_sheni_ezra: 'Détails du toit incertains. Trois assises extérieures de pierre avec du cèdre uniquement comme boiserie et charpente intérieures (Rachi sur Ezra 6:4 ; Beith HaBe’hira 1:9)',
       bayis_sheni: 'Le Kolé Orev couronne le parapet de 3 coudées d’une lame continue en fer forgé, haute d’une coudée et tranchante comme une épée',
@@ -709,6 +719,7 @@ export const FR_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Chémoth 25–31, 35–40 ; Rachi ; Ramban ; Chabbath 98',
       shiloh: 'I Chémouel 1–4, Zéva’him 112b et 118a–b, Méguila 10a',
+      givon: 'Divré Hayamim II 1, 3–6 · Zeva’him 14, 7',
       bayis_rishon: 'I Mélakhim 6–8 ; II Divré HaYamim 3–4 ; Yirmiyahou 52',
       bayis_sheni_ezra: 'Ezra 3 et 6, ‘Haggaï 2:3, Zéva’him 61b, Ména’hoth 28b',
       bayis_sheni: 'Michna Midoth 1–5 ; Michna Yoma 3 et 5 ; Rambam, Hilkhoth Beith HaBe’hira',

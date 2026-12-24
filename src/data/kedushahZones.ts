@@ -171,10 +171,10 @@ function rect(zone: KedushahZone, x0: number, x1: number, half: number, floor: n
   return { zone, x0, x1, z0: -half, z1: half, floor, inset }
 }
 
-function camps(era: 'mishkan' | 'shiloh'): KedushahArea[] {
+function camps(era: 'mishkan' | 'shiloh' | 'givon'): KedushahArea[] {
   const { courtyard: c, tent: t, parochesX } = ERA_LAYOUT[era]
   const shiloh = era === 'shiloh'
-  const source = shiloh ? 'shiloh_kodashim_kalim' : 'mishkan_courtyard_pillars'
+  const source = era === 'givon' ? 'givon_bamah_gedolah' : shiloh ? 'shiloh_kodashim_kalim' : 'mishkan_courtyard_pillars'
   const people = zone('machaneh_yisrael', 2, 'Machaneh Yisrael', 'מחנה ישראל', source,
     shiloh ? { en: 'The surroundings of Shiloh correspond to the outer camp in this study.', he: 'סביבות שילה מוצגות כאן כנגד המחנה החיצון.' } : rules[2])
   const levi = zone('machaneh_leviyah', 3, 'Machaneh Leviyah', 'מחנה לויה', source, {
@@ -190,21 +190,21 @@ function camps(era: 'mishkan' | 'shiloh'): KedushahArea[] {
   const floor = shiloh ? 0.06 : 0.04
   // Only the enclosure and tent have measured limits. Use the envelope of
   // campOfLevi's tent fields, or the cleared ground around Shiloh (hillsOfEfrayim).
-  const clearing = shiloh ? rect(levi, (-42.7 - 38) / AMAH, (-42.7 + 38) / AMAH, 26 / AMAH, 0.04)
+  const clearing = era === 'givon' ? rect(levi, -148, -29, 34, 0.04) : shiloh ? rect(levi, (-42.7 - 38) / AMAH, (-42.7 + 38) / AMAH, 26 / AMAH, 0.04)
     : { ...rect(levi, -278, 76, 172, 0.04), z0: -166 }
   const areas = [
     rect(people, -Infinity, Infinity, Infinity, 0.04), clearing,
     rect(court, c.x0, c.x1, c.z1, shiloh ? 0.05 : 0.04),
     rect(tent, parochesX, t.x1, t.halfWidth, floor),
     ...(shiloh ? [rect(tent, t.x1, t.x1 + 2, 2.7, floor)] : []),
-    rect({ ...devir, sourceId: 'aron_habris' }, t.x0, parochesX, t.halfWidth, floor),
+    rect({ ...devir, sourceId: era === 'givon' ? 'givon_empty_devir' : 'aron_habris' }, t.x0, parochesX, t.halfWidth, floor),
   ]
   for (const area of areas) area.zone.camp = true
   return areas
 }
 
 export function kedushahAreas(era: TempleEraId, shittah: ShittahOptions): KedushahArea[] {
-  if (era === 'mishkan' || era === 'shiloh') return camps(era)
+  if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return camps(era)
   const third = era === 'bayis_shlishi'
   const first = era === 'bayis_rishon'
   const ezra = era === 'bayis_sheni_ezra'
@@ -470,6 +470,11 @@ const campLaw: KorbanosZoneLaw = {
   eating: { en: 'Kodashim Kalim may be eaten in purity throughout the camp of Israel, including the Levi’im’s camp.', he: 'קדשים קלים נאכלים בטהרה בכל מחנה ישראל ובמחנה לויה.' },
   source: { en: 'Zevachim 14:4 · Beis HaBechirah 7:11', he: 'זבחים יד, ד · בית הבחירה ז, יא' },
 }
+const givonLaw: KorbanosZoneLaw = {
+  ...campLaw,
+  eating: { en: 'In the years of Nov and Givon, Kodashim Kalim could be eaten in all the towns of Israel.', he: 'בימי נוב וגבעון נאכלו קודשים קלים בכל ערי ישראל.' },
+  source: { en: 'Mishnah Zevachim 14:7', he: 'משנה זבחים י״ד, ז׳' },
+}
 const shilohLaw: KorbanosZoneLaw = {
   ...campLaw,
   eating: { en: 'Kodashim Kalim and Ma’aser Sheni may be eaten in purity wherever Shiloh is visible.', he: 'קדשים קלים ומעשר שני נאכלים בטהרה בכל הרואה את שילה.' },
@@ -541,7 +546,7 @@ function isTzafon(x: number, z: number, era: TempleEraId) {
   // the north wall of the Azarah, along the width of the altar only. R' Elazar b'R' Shimon adds the space between the Ulam and
   // the altar, and Rabbi adds the places where Kohanim and Yisraelim tread. All agree that this marked area is north.
   const layout = ERA_LAYOUT[era]
-  const camp = era === 'mishkan' || era === 'shiloh'
+  const camp = era === 'mishkan' || era === 'shiloh' || era === 'givon'
   const half = camp ? 2.5 : era === 'bayis_rishon' ? 14 : MIZBEACH_HAOLAH.widths[0] / 2
   const limit = 'courtyard' in layout ? layout.courtyard.z0
     : 'innerCourt' in layout ? layout.innerCourt.z0
@@ -561,7 +566,7 @@ export function korbanosLawForZone(zone: KedushahZone, xAmos?: number, zAmos?: n
     case 'water_gate_roof': return cholLaw
     case 'aliyah_above_devir': return aliyahLaw
     case 'machaneh_yisrael':
-    case 'machaneh_leviyah': return era === 'shiloh' ? shilohLaw : campLaw
+    case 'machaneh_leviyah': return era === 'givon' ? givonLaw : era === 'shiloh' ? shilohLaw : campLaw
     case 'ezras_yisrael':
     case 'bein_haulam':
     case 'bein_haulam_lamizbeach':

@@ -2236,7 +2236,7 @@ function log(t: Troupe, at: Vec3, length: number, thick: number, turn: number, s
 
 /** Unobstructed flat Azarah spot for the Erev Yom Kippur oath across all 6 eras (Mishnah Yoma 1:5). */
 function oathPlace(era: TempleEraId): { pos: Vec3; yaw: number } {
-  if (era === 'mishkan' || era === 'shiloh') return { pos: [-74, 0.04, -10], yaw: Math.PI / 2 };
+  if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-74, 0.04, -10], yaw: Math.PI / 2 };
   if (era === 'bayis_rishon') return { pos: [-38, 0.06, -18], yaw: Math.PI / 2 };
   if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') return { pos: [-38, 16.04, -22], yaw: Math.PI / 2 };
   return { pos: [-35.5, 4, -22], yaw: Math.PI / 2 };
@@ -2483,7 +2483,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
     all.name = `stage ${stage}`;
     return all.add(...parts);
   };
-  const tent = era === 'mishkan' || era === 'shiloh';
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
   // The pans of the altar were of bronze in the Mishkan (Shmos 27:3) and with Shlomo, and of silver in Bayis Sheni (Yoma 4:4).
   const early = tent || era === 'bayis_rishon';
   // Without the Aron (Bayis Sheni and Ezra) the golden Machtah rests on the Even HaShtiyah, three etzba'os above the floor (Yoma 5:2).
@@ -2764,6 +2764,7 @@ function prayerCourts(era: TempleEraId): PrayerCourt[] {
   const sides = (x0: number, x1: number, near: number, far: number): Plot[] => [[x0, x1, near, far], [x0, x1, -far, -near]];
   switch (era) {
     case 'mishkan':
+    case 'givon':
     case 'shiloh': {
       // Inside the cords of the hangings. On Yom Kippur the rows extend along the sides of the altar.
       const edge = era === 'shiloh' ? 23.2 : 20.8;
@@ -2830,7 +2831,7 @@ function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows 
   }
   const [lx, kohanimFloor, lz] = getEraRitePlaceAmos('lots', era).pos;
   reserve(lx + 0.5, lz, 4.5, 5.3);
-  const tent = era === 'mishkan' || era === 'shiloh';
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
   if (tent) {
     reserve(-59, 8, 4, 6); // ramp
     reserve(-86, -11, 6.5, 6); // linen screen
@@ -2958,6 +2959,7 @@ type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 /** What differs in the earlier eras. The priest's places come from `getEraKohenGadolSpotAmos`. */
 const SITES: Readonly<Record<EarlierEra, { room: HolyRoom; thread: ThreadPlace | null }>> = {
   mishkan: { room: { low: [-129, 0.04, -5], high: [-119, 10.3, 5] }, thread: null },
+  givon: { room: { low: [-129, 0.04, -5], high: [-119, 10.3, 5] }, thread: null },
   // The ceiling of cloth sags to 9½ amos between walls of stone.
   shiloh: { room: { low: [-129, 0.04, -5], high: [-119, 9.6, 5] }, thread: null },
   bayis_rishon: { room: { low: [-133.8, 0.08, -9.8], high: [-114.5, 20, 9.8] }, thread: null },
@@ -2968,7 +2970,7 @@ const SITES: Readonly<Record<EarlierEra, { room: HolyRoom; thread: ThreadPlace |
 /** In both phases of Bayis Sheni there was no Aron, so the pan stood on the bare stone. Yoma 5:2. */
 const WITHOUT_ARON: readonly EarlierEra[] = ['bayis_sheni_ezra', 'bayis_sheni'];
 /** Before Ben Gamla made the lots of gold, they were of boxwood. Yoma 3:9. */
-const LOTS_OF_WOOD: readonly EarlierEra[] = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra'];
+const LOTS_OF_WOOD: readonly EarlierEra[] = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra'];
 
 /** Is in the shadow map and nowhere else. The Third model does this through `engine/visibility.ts`. */
 const CASTER = new THREE.MeshBasicMaterial({ name: 'sequence-figure-shadow', colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
@@ -2997,7 +2999,7 @@ interface Scene {
 
 /** The men of an earlier model who make way for the cast of a stage: those on the ramp, the Ketores Kohen Gadol, blessing stations, and one among the men with the bowls. Before the Heichal doors open and after lockup (Middos 1:1–2; Tamid 1:1–4, 3:6), the Sanctuary is empty. */
 const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
-  daily_night_watch: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'blessing--1', 'blessing-1', 'wash-east', 'wash-south', 'ramp-', 'north-', 'wood', 'embers', 'service-', 'court-', 'vessels-', 'silver-', 'music-'],
+  daily_night_watch: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'blessing--1', 'blessing-1', 'wash-east', 'wash-south', 'ramp-', 'north-', 'wood', 'embers', 'service-', 'court-', 'vessels-', 'silver-', 'music-', 'givon-'],
   daily_terumas_hadeshen: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'ramp-'],
   daily_maarachah_kiyor: ['lights', 'bread', 'gadol', 'kohen_gadol_', 'ramp-'],
   daily_menorah_dishun: ['gadol', 'kohen_gadol_'],
@@ -3033,6 +3035,7 @@ const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
 /** The names of the models in ./templeEras.ts. */
 const MODELS: Readonly<Record<EarlierEra, string>> = {
   mishkan: 'Mishkan', shiloh: 'Mishkan Shiloh', bayis_rishon: 'Bayis Rishon', bayis_sheni_ezra: 'Bayis Sheni before Herod', bayis_sheni: 'Bayis Sheni',
+  givon: 'Bamah Gedolah · Givon',
 };
 
 /** A man of an earlier era, as far as the shadow of the crowd knows him. See `Man` in ./templeEras.ts. */
@@ -3767,7 +3770,7 @@ export function buildAvodahSequences(
     if (shown) setKohenGadolTefillinVisible(shown.group, wearTefillin);
     if (active) scene.congregation.show(assemblyAt(state, stage));
     const extraClearing =
-      (era === 'mishkan' || era === 'shiloh') && (stage === 'daily_maarachah_kiyor' || stage === 'daily_evening_neilah')
+      (era === 'mishkan' || era === 'shiloh' || era === 'givon') && (stage === 'daily_maarachah_kiyor' || stage === 'daily_evening_neilah')
         ? ['watch-fire']
         : era === 'bayis_sheni' && stage === 'daily_shema_ketores_payis'
           ? ['north-1']

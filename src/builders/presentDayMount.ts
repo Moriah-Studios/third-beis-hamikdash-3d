@@ -2117,7 +2117,7 @@ function footprint(era: TempleEraId, mode: PresentDayMode) {
     strip(loop(0, 0), loop(0, width * 4), 0.22, 0)
   }
   const layout = ERA_LAYOUT[era]
-  const tent = era === 'mishkan' || era === 'shiloh'
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon'
   const storeys = 'levels' in layout ? layout.levels : undefined
   // Over today's Mount the outlines follow its paving. In the overlay each one
   // lies on the floor of its own court in the model.

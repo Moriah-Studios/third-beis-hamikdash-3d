@@ -2704,7 +2704,7 @@ const EAST = Math.PI / 2;
 
 /** The places of one era, from the same tables that the cameras and the vessels of `sequences.ts` use. */
 export function avodahAnchorsFor(era: TempleEraId, eastKevesh = false): AvodahAnchors {
-  const tent = era === 'mishkan' || era === 'shiloh';
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
   const third = era === 'bayis_shlishi';
   const rishon = era === 'bayis_rishon';
   const eastRamp = third && eastKevesh;

@@ -4,7 +4,7 @@
 
 [![Dawn over Har HaBayis from the Mount of Olives, looking west across the Kidron Valley](docs/renders/01-dawn-mount-of-olives.png)](https://mikdash.app)
 
-This is an interactive 3D model of the Beis HaMikdash that runs in the browser. Fly, walk or step in with a VR headset through **six Sanctuaries**, from the Mishkan in the wilderness to the Bayis Shlishi of *Yechezkel* 40–48. The site opens on the service that belongs to the present hour, and every part of the model leads to its Torah sources in English, Hebrew, Yiddish, French, Russian and Spanish.
+This is an interactive 3D model of the Beis HaMikdash that runs in the browser. Fly, walk or step in with a VR headset through **seven Sanctuaries**, from the Mishkan in the wilderness to the Bayis Shlishi of *Yechezkel* 40–48. The site opens on the service that belongs to the present hour, and every part of the model leads to its Torah sources in English, Hebrew, Yiddish, French, Russian and Spanish.
 
 > **How to read the reconstruction**  
 > Rambam explains in *Hilchos Beis HaBechirah* 1:4 that parts of the future House remain obscure. The model distinguishes the prophet’s measurements, precedents from earlier sanctuaries and choices made for the film. It offers no ruling about construction, entry or the order of the avodah.
@@ -13,7 +13,7 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 
 | Feature | What you get |
 |---|---|
-| [Six Sanctuaries](#six-sanctuaries) | A model, a film, a minimap and a comparison table for each era |
+| [Seven Sanctuaries](#seven-sanctuaries) | A model, a film, a minimap and a comparison table for each era |
 | [Today’s Mount & Modern Jerusalem](#todays-har-habayis) | Bayis Shlishi opens seated inside today’s existing Kotel & Herodian retaining walls surrounded by reconstructed 3D Modern Jerusalem (toggle off to hide both), plus Overlay and Today Only comparison modes |
 | [Live Hebrew calendar](#live-hebrew-calendar-and-the-daily-avodah) | The Hebrew date and the service of this hour on your own clock, with Kohanim who walk and serve in all 11 stages of the daily Avodah |
 | **Order of the Offerings (*Seder HaKorbanos*)** | Explore eight interactive stages and switch live between **Classroom** (default) and **Realistic** detail |
@@ -22,22 +22,23 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
 | [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 8 playable first-person/overhead walkthroughs, 78 animated Tanach & Gemara stories (312 scenes), 8 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
 | [Shittos](#fifteen-shittos-and-141-controls) | 15 presets and 141 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 204 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (319 total) |
+| [Torah sources](#torah-source-explorer) | 207 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (322 total) |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
-### Six Sanctuaries
+### Seven Sanctuaries
 
 | Era | What the model shows | Film |
 |---|---|---:|
 | **Mishkan** | The Tabernacle in the wilderness, with its boards, coverings and court | 45 s |
 | **Mishkan Shiloh** | Stone walls beneath the woven coverings (Zevachim 118a) | 45 s |
+| **Bamah Gedolah · Givon** | Moshe’s tent with an empty inner room, Betzalel’s altar and a walk down the Great Pool stair (II Divrei HaYamim 1:3–6) | 45 s |
 | **Bayis Rishon** | Shlomo’s House with Yachin and Boaz, the *Yam* on twelve oxen and the ten *Mechonos* | 55 s |
 | **Bayis Sheni · Ezra** | The House of those who returned from Bavel (Ezra 6:3) | 55 s |
 | **Bayis Sheni · Herod** | The House of Maseches Middos, with the gates of the Mount, the tunnels of *Sha’arei Chuldah*, the Southern Steps, the Royal Stoa and the Antonia | 65 s |
 | **Bayis Shlishi** | The House of Yechezkel 40–48, with the stream that flows out from the threshold | 90 s |
 
-Each era has its own overview, film, minimap and points of interest. The comparison table sets all six side by side.
+Each era has its own overview, film, minimap and points of interest. The comparison table sets all seven side by side.
 
 ### Today’s Har HaBayis
 
@@ -54,7 +55,7 @@ The present-day Mount uses a 560 m aerial photograph and photographed Kotel maso
 
 When you open the site, it reads the clock of your device. It shows the Hebrew date and opens the service that the model places at that hour. On a festival, a Rosh Chodesh or a Shabbos it opens the stage for that day.
 
-Move the **24-hour Jerusalem time-of-day slider** to change the light and the people on duty in all six eras. The slider follows five service windows, from the morning *Tamid* through the night watch.
+Move the **24-hour Jerusalem time-of-day slider** to change the light and the people on duty in all seven eras. The slider follows five service windows, from the morning *Tamid* through the night watch.
 
 The live calendar follows 11 stages on your local clock.
 
@@ -97,7 +98,7 @@ Ten stations show what went on around the daily Avodah. About 290 people take pa
 | [Torah in the porticoes](docs/SOURCES_CATALOG.md#har_torah_porticoes) | Sages teach circles of students | Pesachim 26a, Sanhedrin 11b |
 | [The 24 posts](docs/SOURCES_CATALOG.md#har_watch_24_posts) | Gatekeepers by day. By night, guards with torches and the round of the Ish Har HaBayis | Middos 1:1–2 |
 
-The four built Temples have all ten stations. The Mishkan and Shiloh have the last four. Everyone goes barefoot, as Berachos 9:5 requires. The scene runs beside the ordinary view and the daily Avodah. It makes way for a festival scene, for Yom Kippur and for today’s Mount, and the live calendar leaves it out on Shabbos and Yom Tov.
+The four built Temples have all ten stations. The Mishkan, Shiloh and Givon have the last four. Everyone goes barefoot, as Berachos 9:5 requires. The scene runs beside the ordinary view and the daily Avodah. It makes way for a festival scene, for Yom Kippur and for today’s Mount, and the live calendar leaves it out on Shabbos and Yom Tov.
 
 ### Festivals and ceremonies
 
@@ -368,7 +369,7 @@ The scene combines different times of day and week. During the incense offering 
 
 | Parameter | Values |
 |---|---|
-| `era` | `mishkan`, `shiloh`, `bayis_rishon`, `bayis_sheni_ezra`, `bayis_sheni`, `bayis_shlishi` |
+| `era` | `mishkan`, `shiloh`, `givon`, `bayis_rishon`, `bayis_sheni_ezra`, `bayis_sheni`, `bayis_shlishi` |
 | `event`, `stage` | The id of a festival, such as `sukkos`, and a stage id or a number from 0 |
 | `seq`, `stage` | `yom_kippur` or `tamid`, and a number from 0 |
 | `live`, `liveDate` | `1` or `0`, and a local time such as `2026-12-08T17:00` |

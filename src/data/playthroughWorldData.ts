@@ -283,13 +283,13 @@ export const PLAYTHROUGH_META: Record<PlaythroughId, PlaythroughMeta> = {
     defaultEra: 'bayis_sheni',
     // Pesach was brought in the Sinai Wilderness (Bamidbar 9), Shiloh, First Temple (Chizkiyahu/Yoshiyahu),
     // Ezra's Return (Ezra 6), Herodian Second Temple, and the Future Third Temple (Yechezkel 45).
-    availableEras: ['bayis_sheni', 'bayis_shlishi', 'bayis_rishon', 'bayis_sheni_ezra', 'shiloh', 'mishkan'],
+    availableEras: ['bayis_sheni', 'bayis_shlishi', 'bayis_rishon', 'bayis_sheni_ezra', 'givon', 'shiloh', 'mishkan'],
   },
   kohen_morning_payis: {
     role: 'kohen',
     defaultEra: 'bayis_shlishi',
     // Daily Tamid, Kiyor, Terumas HaDeshen, Ketores & Birkas Kohanim belong to every Sanctuary era.
-    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'givon', 'shiloh', 'mishkan'],
   },
   bikkurim_shavuos: {
     role: 'pilgrim',
@@ -300,8 +300,8 @@ export const PLAYTHROUGH_META: Record<PlaythroughId, PlaythroughMeta> = {
   yom_kippur_kohen_gadol: {
     role: 'kohen_gadol',
     defaultEra: 'bayis_sheni',
-    // Yom Kippur Avodah (Vayikra 16; Mishnah Yoma) defaults to Bayis Sheni and applies across all six Sanctuary eras.
-    availableEras: ['bayis_sheni', 'bayis_sheni_ezra', 'bayis_shlishi', 'bayis_rishon', 'shiloh', 'mishkan'],
+    // Yom Kippur Avodah (Vayikra 16; Mishnah Yoma) defaults to Bayis Sheni and applies across all seven Sanctuary eras.
+    availableEras: ['bayis_sheni', 'bayis_sheni_ezra', 'bayis_shlishi', 'bayis_rishon', 'givon', 'shiloh', 'mishkan'],
   },
   sukkos_simchas_beis_hashoevah: {
     role: 'pilgrim',
@@ -313,19 +313,19 @@ export const PLAYTHROUGH_META: Record<PlaythroughId, PlaythroughMeta> = {
     role: 'levi',
     defaultEra: 'bayis_sheni',
     // The Levi'im guarded the Sanctuary and sang in every era (Bamidbar 1:53, Divrei HaYamim I 25, Middos 1:1, Tamid 7:3).
-    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'givon', 'shiloh', 'mishkan'],
   },
   shabbos_watch_lechem: {
     role: 'kohen',
     defaultEra: 'bayis_sheni',
     // Lechem HaPanim every Shabbos (Vayikra 24:5-9); the Mishnah (Menachos 11:7) describes the Second Temple order.
-    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'givon', 'shiloh', 'mishkan'],
   },
   parah_adumah_kohen: {
     role: 'kohen',
     defaultEra: 'bayis_sheni',
     // Bamidbar 19 and Mishnah Parah 3. The events table marks Shiloh and the First Temple as study, not practice.
-    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+    availableEras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'givon', 'shiloh', 'mishkan'],
   },
 };
 
@@ -346,6 +346,7 @@ export const PROPS_LAID_DOWN: Readonly<Record<string, readonly PlayerPropId[]>> 
 
 export const ERA_SHORT_LABELS: Record<TempleEraId, BilingualText> = {
   mishkan: { en: 'Mishkan (Sinai)', he: 'המשכן במדבר' },
+  givon: { en: 'Bamah Gedolah · Givon', he: 'הבמה הגדולה · גבעון' },
   shiloh: { en: 'Mishkan Shiloh', he: 'משכן שילה' },
   bayis_rishon: { en: 'First Temple', he: 'בית ראשון' },
   bayis_sheni_ezra: { en: 'Second Temple (Ezra)', he: 'בית שני — עזרא' },
@@ -386,6 +387,8 @@ export function getDressNote(role: PlayerRole, era: TempleEraId, inBigdeiLavan =
         en: 'Period Attire (Sinai): Woven desert linen Simlah with tekheles tzitzis & headcloth, barefoot in court',
         he: 'לבוש התקופה (המדבר): שמלת פשתן ארוגה עם ציציות תכלת וכיסוי ראש, יחף בחצר',
       };
+    case 'givon':
+      return { en: 'Givon · Biblical tunic, woven sash and mantle, barefoot in the court', he: 'גבעון · כתונת, אזור ארוג ושמלה, יחף בחצר' };
     case 'shiloh':
       return {
         en: 'Period Attire (Shiloh): Homespun hill-country wool tunic & fringed mantle, barefoot in the sanctuary',
@@ -959,7 +962,7 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
 export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: TempleEraId): StepWorldLayout {
   // --- 1. OLEH REGEL ON EREV PESACH (5 steps) ---
   if (id === 'oleh_regel_pesach') {
-    if (era === 'mishkan' || era === 'shiloh') {
+    if (era === 'mishkan' || era === 'shiloh' || era === 'givon') {
       const steps: StepWorldLayout[] = [
         { spawnAmos: [-13, 12], stationAmos: [-20, 8], autoWalkVia: [[-20, 8]], interactRadius: 12, storyCamera: camAt(-10, 14, -20, 8, 0.04) },
         { spawnAmos: [-20, 8], stationAmos: [-35, 0], autoWalkVia: [[-26, 12.5], [-35, 11], [-35, 0]], interactRadius: 10, storyCamera: camAt(-32, 7, -39, 0, 0.04) },
@@ -1054,7 +1057,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
 
   // --- 2. KOHEN ON WATCH: MORNING PAYIS (5 steps) ---
   if (id === 'kohen_morning_payis') {
-    if (era === 'mishkan' || era === 'shiloh') {
+    if (era === 'mishkan' || era === 'shiloh' || era === 'givon') {
       const steps: StepWorldLayout[] = [
         // Order (Tamid 1:2–4): first Payis, then the Kiyor, then Terumas HaDeshen and the dawn signal.
         { spawnAmos: [-72, 9], stationAmos: [-52, 11], autoWalkVia: [[-66, 10], [-52, 11]], interactRadius: 10, storyCamera: camAt(-46, 12, -59, 0, 0.04) },
@@ -1176,7 +1179,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
 
   // --- 4. YOM KIPPUR: IN THE KOHEN GADOL'S FOOTSTEPS (4 steps) ---
   if (id === 'yom_kippur_kohen_gadol') {
-    if (era === 'mishkan' || era === 'shiloh') {
+    if (era === 'mishkan' || era === 'shiloh' || era === 'givon') {
       const steps: StepWorldLayout[] = [
         // Order (Vayikra 16:4–10 · Yoma 3:6–4:1): Bigdei Lavan and the first Viduy, then the lots, then the inner service.
         { spawnAmos: [-44, -8], stationAmos: [-88, 6], autoWalkVia: [[-60, -12], [-80, -6], [-88, 6]], interactRadius: 9, storyCamera: camAt(-80, 6, -96, 0, 0.04) },
@@ -1248,7 +1251,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
 
   // --- 5. LEVI ON THE DUCHAN, THE SHABBOS WATCHES, THE PARAH ADUMAH KOHEN (4 steps each) ---
   if (id === 'levi_duchan_watch' || id === 'shabbos_watch_lechem' || id === 'parah_adumah_kohen') {
-    const group: NewJourneyEraGroup = era === 'mishkan' || era === 'shiloh' ? 'tent' : era;
+    const group: NewJourneyEraGroup = era === 'mishkan' || era === 'shiloh' || era === 'givon' ? 'tent' : era;
     const steps = NEW_JOURNEY_LAYOUTS[id][group];
     return steps[stepIdx] ?? steps[0]!;
   }
@@ -1324,7 +1327,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
 // ---------------------------------------------------------------------------
 
 export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): readonly JourneyBystander[] {
-  if (era === 'mishkan' || era === 'shiloh') {
+  if (era === 'mishkan' || era === 'shiloh' || era === 'givon') {
     return [
       {
         id: 'bystander_levi_camp',
@@ -1332,7 +1335,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         name: { en: 'Levite of Kehas', he: 'לוי מבני קהת' },
         role: { en: 'Sanctuary Guard', he: 'שומר המשכן' },
         posAmos: [-31, -11],
-        speech: era === 'shiloh' ? {
+        speech: era !== 'mishkan' ? {
           en: 'Our ancestors carried the holy vessels on their shoulders through the wilderness.',
           he: 'אבותינו נשאו את כלי הקודש בכתף במדבר.',
         } : {
@@ -1340,7 +1343,7 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
           he: '״אנו חונים סביב החצר לשמור את כלי הקודש ולשאתם בכתף בכל עת שיתעלה הענן!״',
         },
         citation: { en: 'Bamidbar 3:29–31 · 7:9', he: 'במדבר ג׳, כ״ט–ל״א · ז׳, ט׳' },
-        sourceId: 'aron_habris',
+        sourceId: era === 'givon' ? 'givon_tzadok_and_musicians' : 'aron_habris',
       },
       {
         id: 'bystander_pilgrim_camp',
@@ -1360,16 +1363,19 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         name: { en: 'Woman of Ephraim at the Entrance', he: 'אישה משבט אפרים בפתח החצר' },
         role: { en: 'Pilgrim Mother in the Outer Camp', he: 'עולה לרגל במחנה החיצון' },
         posAmos: [-24, -14],
-        ambientCallout: era === 'mishkan' ? undefined : { en: '“Pray from the heart, like Chanah at Shiloh.”', he: '״תפילה מן הלב, כחנה בשילה.״' },
-        speech: era === 'mishkan' ? {
+        ambientCallout: era !== 'shiloh' ? undefined : { en: '“Pray from the heart, like Chanah at Shiloh.”', he: '״תפילה מן הלב, כחנה בשילה.״' },
+        speech: era === 'givon' ? {
+          en: 'Moshe’s Tent and Betzalel’s bronze altar are here at Givon. The Aron is in David’s tent.',
+          he: 'אוהל משה ומזבח הנחושת של בצלאל כאן בגבעון. הארון באוהל דוד.',
+        } : era === 'mishkan' ? {
           en: 'Each family camps under its banner around the Ohel Moed.',
           he: 'כל משפחה חונה על דגלה סביב אוהל מועד.',
         } : {
           en: '“Here by the outer entrance we pour out our hearts in quiet prayer — just as Chanah’s lips moved silently at Shiloh and her prayer became the guide for every generation of Israel.”',
           he: '״כאן בפתח המחנה אנו שופכות את ליבנו בתפילה חרישית — כשם ששפתיה של חנה נעות וקולה לא יישמע בשילה, ותפילתה הפכה למופת לכל הדורות בישראל.״',
         },
-        citation: era === 'mishkan' ? { en: 'Bamidbar 2:2', he: 'במדבר ב׳, ב׳' } : { en: 'Shmuel I 1:13 · Berachos 31a', he: 'שמואל א׳ א׳, י״ג · ברכות ל״א ע״א' },
-        sourceId: era === 'shiloh' ? 'shiloh_stone_walls_curtains' : 'mishkan_courtyard_pillars',
+        citation: era === 'givon' ? { en: 'II Divrei HaYamim 1:3–5', he: 'דברי הימים ב׳ א׳, ג׳–ה׳' } : era === 'mishkan' ? { en: 'Bamidbar 2:2', he: 'במדבר ב׳, ב׳' } : { en: 'Shmuel I 1:13 · Berachos 31a', he: 'שמואל א׳ א׳, י״ג · ברכות ל״א ע״א' },
+        sourceId: era === 'givon' ? 'givon_bamah_gedolah' : era === 'shiloh' ? 'shiloh_stone_walls_curtains' : 'mishkan_courtyard_pillars',
       },
     ];
   }
@@ -1728,7 +1734,7 @@ export function getBystanderDirection(
   const tip: BystanderTip = role === 'kohen_gadol' ? (stepIdx >= 2 ? 'kohen_gadol_alone' : 'kohen_gadol_azarah')
     : role === 'levi' ? 'levi'
       : role === 'kohen' ? 'kohen'
-        : era === 'mishkan' || era === 'shiloh' ? 'mishkan'
+        : era === 'mishkan' || era === 'shiloh' || era === 'givon' ? 'mishkan'
           : bystander.kind === 'kohen' || bystander.kind === 'levi' ? 'har_habayis_circuit'
             : 'pilgrim_path';
   const to = COMPASS_TEXT[compass];
@@ -1830,6 +1836,10 @@ const NEW_JOURNEY_NOTES: Partial<Record<PlaythroughId, Partial<Record<TempleEraI
  */
 export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: TempleEraId): BilingualText | null {
   if (specId === 'yom_kippur_kohen_gadol' && stepIdx === 2) {
+    if (era === 'givon') return {
+      en: 'David brought the Aron to his tent in Ir David. The Ohel Moed stood at Givon (II Divrei HaYamim 1:3–4).',
+      he: 'דוד העלה את הארון לאוהלו בעיר דוד. אוהל מועד עמד בגבעון (דברי הימים ב׳ א׳, ג׳–ד׳).',
+    };
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') return {
       en: 'The Even HaShtiyah rose three fingerbreadths above the floor (Yoma 5:2).',
       he: 'אבן השתייה הייתה גבוהה שלוש אצבעות מן הרצפה (יומא ה׳, ב׳).',
@@ -1843,7 +1853,7 @@ export function getEraStepContext(specId: PlaythroughId, stepIdx: number, era: T
     en: 'Yam Shel Shlomo measured ten amos across and five amos high (Melachim I 7:23–26).',
     he: 'קוטר ים שלמה עשר אמות וגובהו חמש אמות (מלכים א׳ ז׳, כ״ג–כ״ו).',
   };
-  if (specId === 'kohen_morning_payis' && stepIdx === 1 && (era === 'mishkan' || era === 'shiloh')) {
+  if (specId === 'kohen_morning_payis' && stepIdx === 1 && (era === 'mishkan' || era === 'shiloh' || era === 'givon')) {
     return {
       en: 'The copper Kiyor was made from the women’s mirrors (Shemos 38:8). It stood between the Ohel Moed and the altar (Shemos 30:18–21).',
       he: 'כיור הנחושת נעשה ממראות הצובאות (שמות ל״ח, ח׳) ועמד בין אוהל מועד למזבח (שמות ל׳, י״ח–כ״א).',
@@ -2135,11 +2145,11 @@ export function getStationConversation(
   era: TempleEraId = 'bayis_sheni',
   journey?: { readonly specId: PlaythroughId; readonly stepIdx: number },
 ): readonly ConversationTopic[] {
-  const tentEra = era === 'mishkan' || era === 'shiloh';
+  const tentEra = era === 'mishkan' || era === 'shiloh' || era === 'givon';
   const own = journey ? (tentEra ? NEW_JOURNEY_TENT_TOPICS : NEW_JOURNEY_TOPICS)[journey.specId]?.[journey.stepIdx] : undefined;
   if (own) return [own];
   if (era !== 'bayis_sheni') {
-    const tent = era === 'mishkan' || era === 'shiloh';
+    const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
     const lesson = (en: string, he: string, citeEn: string, citeHe: string) => [{
       id: 'learn_more', ask: { en: 'Tell me more about this mitzvah.', he: 'ספר לי עוד על המצווה.' },
       reply: { en, he }, citation: { en: citeEn, he: citeHe },
@@ -2175,7 +2185,7 @@ export function getStationConversation(
 const about = (id: string, ask: BilingualText, reply: BilingualText, citation: BilingualText): readonly ConversationTopic[] => [{ id, ask, reply, citation }];
 
 function stationTopics(kind: StationActorKind, era: TempleEraId = 'bayis_sheni'): readonly ConversationTopic[] {
-  const tent = era === 'mishkan' || era === 'shiloh';
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
   switch (kind) {
     case 'chaburah_elder':
       return about('who_eats',
@@ -2287,7 +2297,7 @@ function stationTopics(kind: StationActorKind, era: TempleEraId = 'bayis_sheni')
         },
         { en: 'Vayikra 16:4 · Rosh Hashanah 26a', he: 'ויקרא ט״ז, ד׳ · ראש השנה כ״ו ע״א' });
     case 'yk_devir_stone':
-      if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
+      if (era === 'givon' || era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
         return about('short_prayer',
           { en: 'What does the Kohen Gadol pray when he comes out?', he: 'מה מתפלל הכהן הגדול ביציאתו?' },
           {

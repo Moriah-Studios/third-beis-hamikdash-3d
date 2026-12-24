@@ -1,6 +1,6 @@
 /**
  * Seder HaKorbanos on the stage: the props, the people and the blood of the ten rites of `korbanos.ts`, in the classroom view and in
- * the realistic view, in all six eras.
+ * the realistic view, in all seven eras.
  *
  * Everything is placed from the data of the era (`dimensions.ts`, `eras.ts`, `sequences.ts`), never from the numbers of one House: the
  * altar, its Yesod, the red line (Chut HaSikra), the Sovev, the horns (Karnos), the Kevesh, the rings, the eight marble tables, the golden

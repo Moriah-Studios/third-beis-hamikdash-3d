@@ -208,8 +208,8 @@ export const FR_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
     },
   },
   six_eras_evolution: {
-    title: 'Six Sanctuaires à travers l’histoire · Du Michkan au Troisième Temple',
-    subtitle: 'Une même promesse en six édifices, de la tente du désert jusqu’à la Maison que vit Ézéchiel.',
+    title: 'Sept Sanctuaires à travers l’histoire · Du Michkan au Troisième Temple',
+    subtitle: 'Une même promesse en sept édifices, de la tente du désert jusqu’à la Maison que vit Ézéchiel.',
     stops: {
       evolution_mishkan: {
         title: 'Le Michkan dans le désert',
@@ -220,6 +220,11 @@ export const FR_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
         title: 'Michkan Chilo : des murs de pierre et un toit de toile',
         concise: 'Nous sommes maintenant en Terre d’Israël, dans une ville appelée Chilo. Le Michkan possède désormais des murs de pierre, mais son toit est toujours fait de tentures. Il est resté ici trois cent soixante-neuf ans ! ‘Hanna vint ici et pria en silence pour avoir un bébé. Hachem l’écouta, et elle eut un fils. Ce fut le prophète Chmouel.',
         full: 'Israël est entré dans le Pays. Pendant quatorze ans, le Michkan se tint à Guilgal, tandis que le Pays était conquis et réparti. Puis il arriva ici, à Chilo, dans les collines d’Éphraïm. Regardez ce qui a changé. Les planches ont disparu, et des murs de pierre ont pris leur place. Mais il n’y a pas de toit en dur. Les tentures du Michkan sont encore tendues par-dessus. C’est pourquoi l’Écriture appelle Chilo à la fois une maison et une tente. Il demeura debout trois cent soixante-neuf ans. Les familles y montaient pour les fêtes. C’est ici que ‘Hanna se tint et pria pour avoir un enfant. Ses lèvres bougeaient et sa voix ne s’entendait pas, et nos Sages apprirent d’elle comment nous devons prier. Éli le Kohen était assis sur son siège près du montant de la porte et la bénit. Son fils Chmouel grandit en ce lieu, et ici, la nuit, Hachem l’appela par son nom. L’époque de Chilo s’acheva dans la tristesse. L’Aron fut emporté au combat, et les Philistins s’en emparèrent. Il revint en Israël, mais jamais à Chilo. Le peuple attendait encore une demeure durable.',
+      },
+      evolution_givon: {
+        title: 'Bama Guédola · Guivon',
+        concise: 'La tente de Moché dans les collines de Binyamin. David a transporté l’Arche à Jérusalem, dans sa tente de la Cité de David.',
+        full: 'Tsadok et les Cohanim offrent le Tamid. Héman et Yedoutoun dirigent le chant. Les Cohanim sonnent des trompettes d’argent. David a transporté l’Arche à Jérusalem, dans sa tente de la Cité de David. Chélomo offrit mille holocaustes à Guivon. En rêve, il demanda un cœur attentif.',
       },
       evolution_rishon: {
         title: 'Premier Temple : le Beith HaMikdach du roi Chélomo',

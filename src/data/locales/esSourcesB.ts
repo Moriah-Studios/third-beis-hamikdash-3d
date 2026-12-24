@@ -182,6 +182,23 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     summary: 'Cuatro cuernos se elevan desde el armazón de acacia revestido de bronce. El armazón es hueco y, donde se establecía el campamento, se rellenaba con tierra compactada. El Majbar de cobre forma un enrejado bajo el reborde. Anillas de cobre reciben las varas de transporte revestidas de cobre.',
     reconciliation: 'El modelo rellena el armazón hueco con tierra compactada y no lo cierra con una placa maciza de bronce. El altar de Shiló difiere: se rellena con piedras. La rampa de tierra muestra cómo un sacerdote podía ascender sin peldaños. La fuente especifica la dirección del ascenso pero no detalla la superficie.',
   },
+  givon_bamah_gedolah: {
+    title: 'Bamá Guedolá · Guivón',
+    dimension: '13 años en Nov y 44 en Guivón',
+    summary: 'Tablas doradas en basas de plata sostienen las cubiertas de la tienda de 30 × 10 codos. El altar de bronce de Betzalel, hueco y relleno de tierra, mide 5 × 5 × 3 codos. Shlomó ofreció mil holocaustos en Guivón. En un sueño pidió un corazón que supiera escuchar.',
+  },
+  givon_empty_devir: {
+    title: 'Guivón · ¿Por qué está vacía la cámara?',
+    summary: 'David llevó el Arca a Jerusalén, a su tienda en la Ciudad de David. En Nov y Guivón se permitían altares privados para ciertas ofrendas.',
+  },
+  givon_tzadok_and_musicians: {
+    title: 'Guivón · Tzadok y los músicos',
+    summary: 'Tzadok y los cohanim ofrecen el Tamid. Hemán y Yedutún dirigen el canto. Los cohanim tocan las trompetas de plata.',
+  },
+  givon_and_nov_mishkan_stations: {
+    title: 'La gran piscina · Contexto arqueológico',
+    summary: 'Una escalera en espiral desciende por la roca caliza en el-Yib. Se desconoce la ubicación de la tienda.',
+  },
   shiloh_stone_walls_curtains: {
     title: 'Mishkán de Shiló · muros de piedra y Yeriot',
     dimension: '30 × 10 amot en el modelo',

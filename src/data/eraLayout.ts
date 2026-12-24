@@ -1,5 +1,5 @@
 /**
- * The ids and the measures of the six sanctuaries, without their words. The scene needs these before its first frame. The
+ * The ids and the measures of the seven sanctuaries, without their words. The scene needs these before its first frame. The
  * words, the camera films and the matching of places between eras are in `eras.ts`, which re-exports all of this.
  */
 
@@ -8,18 +8,20 @@ import { FLYTHROUGH_SECONDS, MIZBEACH_HAOLAH } from './dimensions'
 export type TempleEraId =
   | 'mishkan'
   | 'shiloh'
+  | 'givon'
   | 'bayis_rishon'
   | 'bayis_sheni_ezra'
   | 'bayis_sheni'
   | 'bayis_shlishi'
 
-/** The six ids in the order of the eras. */
-export const TEMPLE_ERA_IDS: readonly TempleEraId[] = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']
+/** The seven ids in the order of the eras. */
+export const TEMPLE_ERA_IDS: readonly TempleEraId[] = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']
 
 /** Length of the film of each era, in seconds. */
 export const ERA_FILM_SECONDS: Readonly<Record<TempleEraId, number>> = {
   mishkan: 45,
   shiloh: 45,
+  givon: 45,
   bayis_rishon: 55,
   bayis_sheni_ezra: 55,
   bayis_sheni: 65,
@@ -32,11 +34,10 @@ export const ERA_FILM_SECONDS: Readonly<Record<TempleEraId, number>> = {
 
 // Common display datum, independent of the historical site and floor elevation.
 const sacredPoint = [-124, 0, 0] as const
-const mishkanPlan = {
+const tentPlan = {
   courtyard: { x0: -139, x1: -39, z0: -25, z1: 25 },
   tent: { x0: -129, x1: -99, halfWidth: 5, height: 10 },
   parochesX: -119,
-  aron: sacredPoint,
   altar: [-59, 0, 0],
   // Rashi to Shemos 30:18 places it south of the axis. The offset is illustrative.
   kiyor: [-80, 0, 3.8],
@@ -47,6 +48,8 @@ const mishkanPlan = {
   shulchanZ: -2,
   incenseX: -110,
 } as const
+
+const mishkanPlan = { ...tentPlan, aron: sacredPoint } as const
 
 // Use the later court measurements as a scale reference for the early reconstruction.
 /**
@@ -109,6 +112,7 @@ export const ERA_LAYOUT = {
     doorpostX: mishkanPlan.tent.x1,
     courtyardWallHeight: 5,
   },
+  givon: tentPlan,
   bayis_rishon: {
     dais: { x: 17, z: -37, half: 2.5, height: 3 },
     shade: { x: 11, z: -59 },

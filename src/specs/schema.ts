@@ -126,7 +126,7 @@ export interface EraFixture {
   readonly at: MeasurePoint;
 }
 
-export type EarlyEraId = 'mishkan' | 'shiloh';
+export type EarlyEraId = 'mishkan' | 'shiloh' | 'givon';
 export type HouseEraId = 'bayis_rishon' | 'bayis_sheni_ezra' | 'bayis_sheni';
 
 export interface EarlyEraArchitecturalSpec extends ArchitecturalSpec {
@@ -145,8 +145,8 @@ export interface EarlyEraArchitecturalSpec extends ArchitecturalSpec {
     readonly construction: 'hollow-earth-filled' | 'stone';
   };
   readonly kiyor: EraFixture;
-  readonly vessels: Readonly<Record<'menorah' | 'shulchan' | 'mizbeachHaZahav' | 'aron',
-    EraFixture & { readonly size: MeasurePoint }>>;
+  readonly vessels: Readonly<Record<'menorah' | 'shulchan' | 'mizbeachHaZahav',
+    EraFixture & { readonly size: MeasurePoint }> & { aron?: EraFixture & { readonly size: MeasurePoint } }>;
 }
 
 /** A court at one level. `level` is its walking floor. */

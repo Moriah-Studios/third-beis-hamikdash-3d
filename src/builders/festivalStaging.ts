@@ -2363,7 +2363,7 @@ const womanDyeOf = (i: number, modern = activeEra === 'bayis_shlishi'): RGB => {
 // ---------------------------------------------------------------------------
 
 /** A tent court, where every set piece is smaller and fewer people find room. */
-const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh';
+const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh' || era === 'givon';
 
 /** The height of the earth ramp of the tent courts, `dz` amos south of the middle of the altar. `templeEras.ts` builds it. */
 const tentRampAt = (dz: number): number => 3 * (1 - (dz - 2.5) / 9);
@@ -3075,6 +3075,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       const second = [[-30.4, -18.4], [8, -18.4], [8, 17.6], [-2.6, 20], [-2.6, 48.4], [-23.4, 48.4], [-23.4, 20], [-30.4, 16]] as const;
       return {
         mishkan: tentWay, shiloh: tentWay, bayis_sheni: second, bayis_sheni_ezra: second,
+        givon: tentWay,
         bayis_rishon: [[-25.6, -12.8], [2.4, -12.8], [2.4, 12.6], [-6.4, 14.6], [-6.4, 43.8], [-20, 43.8], [-20, 14.6], [-25.6, 12.6]],
         bayis_shlishi: [[-18.6, -18.8], [18.8, -18.8], [18.8, 17], [10.8, 22], [10.8, 48.6], [-10.8, 48.6], [-10.8, 22], [-18.6, 17]],
       };
@@ -5785,6 +5786,7 @@ const WATCH: Record<TempleEraId, { kohanim: number; posts: readonly Post[] }> = 
   ]) };
   return {
     mishkan: camp,
+    givon: camp,
     shiloh: camp,
     bayis_rishon: {
       kohanim: 0,
@@ -6135,6 +6137,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     // Two Kohanim stand at the table of the fats, west of the ramp. Tamid 7:3.
     const west: Record<TempleEraId, readonly (readonly [number, number])[]> = {
       mishkan: [[-63.6, 5.2], [-63.8, 7.8]], shiloh: [[-63.6, 5.2], [-63.8, 7.8]], bayis_rishon: [[-24.5, 18], [-24.5, 22.5]],
+      givon: [[-63.6, 5.2], [-63.8, 7.8]],
       // In Bayis Shlishi, step trumpeters south of the stream (z ≈ 22.5) and clear of the Kiyor wash stations.
       bayis_sheni_ezra: [[-34.2, 23], [-34.2, 28.6]], bayis_sheni: [[-34.2, 23], [-34.2, 28.6]], bayis_shlishi: [[-24.6, 24.4], [-24.6, 30.8]],
     };
@@ -7021,6 +7024,7 @@ function buildShabbos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       : era === 'bayis_shlishi' ? [-24, 4, 29] as const : basket;
     const north = ({
       mishkan: [-68.5, 0.04, -8], shiloh: [-68.5, 0.04, -8], bayis_rishon: [-29, 0.06, -15], bayis_sheni_ezra: [-37, 16.04, -19], bayis_sheni: [-37, 16.04, -19],
+      givon: [-68.5, 0.04, -8],
       bayis_shlishi: [-25, 4, -14],
     } as const)[era];
     const board = kit.shape('board with six loaves', () => model((m) => {
@@ -7139,8 +7143,9 @@ function drawMoonTablet(m: Model): void {
 }
 
 /** Where the fires burn on the mountains, with the height of each place in amos, and the size of the flame. */
-const BEACON_HILLS: Record<'mishkan' | 'shiloh' | 'land', readonly (readonly [x: number, y: number, z: number, size: number])[]> = {
+const BEACON_HILLS: Record<'mishkan' | 'shiloh' | 'givon' | 'land', readonly (readonly [x: number, y: number, z: number, size: number])[]> = {
   mishkan: [[1149, 320, -410, 27], [2069, 283, -1434, 42], [1683, 341, -1662, 40], [939, 403, -1311, 30]],
+  givon: [[1149, 320, -410, 27], [2069, 283, -1434, 42], [1683, 341, -1662, 40], [939, 403, -1311, 30]],
   shiloh: [[705, 143, -616, 18], [537, 129, -737, 18], [1243, 193, -445, 25], [1301, 168, -226, 25]],
   // Sartava, Grofina, Chavran and Beis Biltin. They stand on hills of the model, not at their true places.
   land: [[3416, 68, -2523, 58], [5577, 112, -3305, 84], [6647, 143, -1753, 92], [8311, 151, -1217, 112]],
@@ -7250,7 +7255,7 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
     });
     const pole = kit.shape('pole of the beacon', () => model(drawBeacon));
     // He looks to the next mountain, and the fire moves to his right and to his left.
-    const [nx, , nz] = BEACON_HILLS[tent ? era as 'mishkan' | 'shiloh' : 'land'][tent ? 2 : 0]!;
+    const [nx, , nz] = BEACON_HILLS[tent ? era as 'mishkan' | 'shiloh' | 'givon' : 'land'][tent ? 2 : 0]!;
     const turn = heading(nx - bx, nz - bz);
     const reach = new THREE.Box3(foot.clone().add(v3(-7, 0, -7)), foot.clone().add(v3(7, 13, 7)));
     const men = kit.many('the man with the beacon', source, man, [{ at: foot.toArray(), turn }], { reach });
@@ -7320,7 +7325,7 @@ function buildKiddushHachodesh(kit: Kit, era: TempleEraId, site: FestivalSite): 
 
   // --- The fires on the other mountains ---------------------------------------------------------
   {
-    const hills = BEACON_HILLS[tent ? era as 'mishkan' | 'shiloh' : 'land'];
+    const hills = BEACON_HILLS[tent ? era as 'mishkan' | 'shiloh' | 'givon' : 'land'];
     const [bx, , bz] = site.beacon;
     const fires: (FlameSpot & { at: V3 })[] = hills.flatMap(([hx, hy, hz, size]) => [0, 1, 2].map((k) => ({
       at: v3(hx, hy + size * (1.5 + k * 0.5), hz), size: size * [1, 0.72, 0.5][k]!, broad: 1.3, glow: k ? 0.1 : 0.9,
@@ -7878,6 +7883,7 @@ function buildRoshHashanah(kit: Kit, era: TempleEraId, site: FestivalSite): Piec
   const [gx, gy, gz] = site.gateSteps;
   const gate = ({
     mishkan: 'mishkan_courtyard_pillars', shiloh: 'shiloh_stone_walls_curtains', bayis_rishon: 'azarah', bayis_sheni_ezra: 'sheni_ezras_nashim', bayis_sheni: 'sheni_nikanor_fifteen_steps',
+    givon: 'mishkan_courtyard_pillars',
     bayis_shlishi: 'inner_gates',
   } as const)[era];
 
@@ -8392,6 +8398,13 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
       ]));
     } else if (era === 'shiloh') {
       march(LEVI, 'Levi', [{ shape: trumpet, at: [-1.4, 0, 7.6] }, { shape: trumpet, at: [1.4, 0, 7.9] }]);
+    } else if (era === 'givon') {
+      // II Divrei HaYamim 1:3–6. Shlomo comes to the altar. David's tent remains in Jerusalem.
+      const king = kit.figure('Shlomo at Givon', 'mid', KING, { right: [-0.5, 2.35, 0.8], left: [0.5, 2.35, 0.8], nod: 0.12 });
+      pieces.push(piece(['dedication_procession'], [kit.still('Shlomo and the elders at Givon', 'givon_bamah_gedolah', [
+        { shape: king, at: at(6, 0), turn: WEST },
+        ...[-1, 1].map((side): Part => ({ shape: staffElder, at: at(9, side * 2.6), turn: WEST })),
+      ])]));
     } else if (era === 'bayis_rishon') {
       const king = kit.figure('king before the Aron', 'mid', KING, { right: [-0.5, 2.35, 0.8], left: [0.5, 2.35, 0.8], lean: 0.1, nod: 0.12 });
       march(KOHEN, 'Kohen', [{ shape: trumpet, at: [-1.4, 0, 8.4] }, { shape: trumpet, at: [1.4, 0, 8.8] }]);
@@ -8446,7 +8459,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     pieces.push(piece(['dedication_cloud'], [cloud(kit, 'clouds of rain', 'sheni_lion_sanctuary', range(38).map(() => ({
       at: v3(lerp(-420, 10, rand()), lerp(150, 250, rand()), lerp(-260, 260, rand())), size: lerp(34, 62, rand()), drift: v3(lerp(50, 80, rand()), lerp(0, 14, rand()), lerp(-14, 14, rand())), glow: 0,
     })), { pace: 1 / 40, albedo: [0.62, 0.65, 0.72], thick: 0.7 })]));
-  } else if (era !== 'bayis_sheni_ezra') {
+  } else if (era !== 'bayis_sheni_ezra' && era !== 'givon') {
     const rand = randomFrom(17);
     const between = (a: number, b: number): number => lerp(a, b, rand());
     const puffs: Puff[] = [];
@@ -8524,6 +8537,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
     // The pile of wood of the model.
     const [px, pz, r] = ({
       mishkan: [ax, az, 1.2], shiloh: [ax, az, 1.2], bayis_rishon: [ax, 2.2, 4.4], bayis_sheni_ezra: [ax + 2, 4.9, 3.6], bayis_sheni: [ax + 2, 6.6, 3.6], bayis_shlishi: [7, 0, 4],
+      givon: [ax, az, 1.2],
     } as const)[era];
     const high = tent ? 0.9 : 3.2;
     const flames = kit.flames(range(tent ? 6 : 9).map((i) => {
@@ -8547,7 +8561,7 @@ function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): P
         wide: (t: number) => (k ? 0.85 : 1.9) * lerp(1.15, 1, t) * (1 + 0.5 * bell(t, 1, 0.12)), rise: 0.35, seed: 2 + k * 7,
       })), 56));
     }
-    if (era === 'shiloh' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni') {
+    if (era === 'shiloh' || era === 'givon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni') {
       const feeding = kit.figure('Kohen with wood for the altar', tent ? 'far' : 'mid', KOHEN, { right: [-0.3, 2.1, 0.72], left: [0.32, 2.16, 0.74], nod: 0.14 }, (m) => {
         for (const [i, [dy, dz]] of ([[2.2, 0.86], [2.22, 1.08], [2.4, 0.97]] as const).entries()) m.limb([v3(-0.95, dy, dz), v3(0.95, dy + 0.04, dz)], [0.11, 0.1], 5, shade(WOOD, 0.85 + i * 0.16), true);
       });
@@ -8703,6 +8717,7 @@ function drawWoodWagon(m: Model): void {
 /** Where the fire burns on each altar: the middle of the pile that the model of the era has, how high it is, and how wide. */
 const FIRE_PLACE: Record<TempleEraId, readonly [dx: number, dz: number, r: number, high: number]> = {
   mishkan: [0, 0, 1.2, 0.9], shiloh: [0, 0, 1.2, 0.9], bayis_rishon: [0, 2.2, 4.4, 3.2], bayis_sheni_ezra: [2, 4.9, 3.6, 3.2], bayis_sheni: [2, 6.6, 3.6, 3.2], bayis_shlishi: [7, 0, 4, 3.2],
+  givon: [0, 0, 1.2, 0.9],
 };
 
 function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
@@ -8757,7 +8772,7 @@ function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
     // They come in through the gate in the east with wood on their shoulders, lay it down, and go out for more.
     // In the wilderness they come from the camp, to the gate of the court.
-    const gate = ({ mishkan: x + 17, shiloh: x + 17, bayis_rishon: 84, bayis_sheni_ezra: 246, bayis_sheni: 264, bayis_shlishi: 197 } as const)[era];
+    const gate = ({ mishkan: x + 17, shiloh: x + 17, givon: x + 17, bayis_rishon: 84, bayis_sheni_ezra: 246, bayis_sheni: 264, bayis_shlishi: 197 } as const)[era];
     // Wide enough apart for the wood on their shoulders. In the House of the future the stream leaves less room.
     const [come, go] = [z + (era === 'bayis_shlishi' ? 1.7 : 2.6), z];
     const gateY = ground.floor(gate, go, site.ox[1]);

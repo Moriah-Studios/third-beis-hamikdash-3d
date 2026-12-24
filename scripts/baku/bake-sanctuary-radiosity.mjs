@@ -592,6 +592,8 @@ export type SanctuaryRadiosityZone = 'ulam' | 'heichal' | 'devir';
 export type SanctuaryRadiositySet = Readonly<Record<SanctuaryRadiosityZone, readonly (readonly [number, number, number])[]>>;
 
 export const ERA_SANCTUARY_RADIOSITY_SH: Readonly<Record<TempleEraId, SanctuaryRadiositySet>> = {
+  // The same boards, dimensions and coverings enclose both portable sanctuaries.
+  get givon(): SanctuaryRadiositySet { return this.mishkan; },
 ${eraBlocks}
 };
 

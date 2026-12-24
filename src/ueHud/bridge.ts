@@ -17,7 +17,8 @@
  *   - Web/glTF world meters: +X East, +Y Up, +Z South (`1 amah = 0.48 m` at base scale)
  *   - Unreal centimeters:    +X East, +Y South, +Z Up  (`100 * (x, z, y)`)
  */
-import { TEMPLE_ERA_MAP, type EraCamera, type TempleEraId } from '../data/eras';
+import { TEMPLE_ERA_IDS } from '../data/eraLayout';
+import { type EraCamera, type TempleEraId } from '../data/eras';
 import type { Vec3 } from '../data/dimensions';
 import type { PlaythroughMenuId, StoryId } from '../data/grandeur';
 import { FESTIVAL_IDS, isLang, type Lang } from '../data/i18n';
@@ -252,7 +253,7 @@ export function lightingPresetForHour(hour: number): Exclude<UeLightingPreset, '
 // Strict Runtime Inbound Schema Validation (H3)
 // ---------------------------------------------------------------------------
 
-const ERA_ID_SET: ReadonlySet<string> = new Set(Object.keys(TEMPLE_ERA_MAP));
+const ERA_ID_SET: ReadonlySet<string> = new Set(TEMPLE_ERA_IDS);
 const MODE_SET: ReadonlySet<string> = new Set(['explore', 'walk', 'film']);
 const LIGHTING_SET: ReadonlySet<string> = new Set(['tamid_morning', 'midday', 'tamid_afternoon', 'twilight', 'auto']);
 const AMAH_SET: ReadonlySet<string> = new Set(['rav_chaim_naeh', 'rav_moshe_54', 'chazon_ish']);

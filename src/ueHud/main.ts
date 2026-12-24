@@ -11,6 +11,7 @@ import '../styles/main.css';
 import './ueHud.css';
 
 import { AMAH, type Vec3 } from '../data/dimensions';
+import { TEMPLE_ERA_IDS } from '../data/eraLayout';
 import { TEMPLE_ERA_MAP, type EraCamera, type TempleEraId } from '../data/eras';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from '../data/grandeur';
 import {
@@ -77,7 +78,7 @@ declare const __APP_VERSION__: string | undefined;
 
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.1.0';
 const LANGUAGE_KEY = 'beis-hamikdash:lang';
-const ERA_IDS = new Set<string>(Object.keys(TEMPLE_ERA_MAP));
+const ERA_IDS = new Set<string>(TEMPLE_ERA_IDS);
 const FESTIVAL_ID_SET = new Set<string>(FESTIVAL_IDS);
 
 /** Pure localized engine summary (zero Latin in HE/YI; H5 + M5). */

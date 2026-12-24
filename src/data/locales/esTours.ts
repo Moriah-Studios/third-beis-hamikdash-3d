@@ -209,8 +209,8 @@ export const ES_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
     },
   },
   six_eras_evolution: {
-    title: 'Seis Santuarios a través de la historia · Del Mishkán al Tercer Templo',
-    subtitle: 'Una sola promesa en seis edificios, desde la tienda en el desierto hasta la Casa que vio Yejezkel.',
+    title: 'Siete Santuarios a través de la historia · Del Mishkán al Tercer Templo',
+    subtitle: 'Una sola promesa en siete edificios, desde la tienda en el desierto hasta la Casa que vio Yejezkel.',
     stops: {
       evolution_mishkan: {
         title: 'El Mishkán en el desierto',
@@ -221,6 +221,11 @@ export const ES_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
         title: 'Mishkán Shiló: muros de piedra y techo de cortinas',
         concise: 'Ahora estamos en la Tierra de Israel, en un lugar llamado Shiló. El Mishkán tiene ahora muros de piedra, mientras su techo sigue hecho de cortinas. ¡Permaneció aquí trescientos sesenta y nueve años! Janá acudió allí y rezó en silencio por un hijo. Hashem la escuchó y tuvo un niño: fue el profeta Shmuel.',
         full: 'Israel ha entrado en la Tierra. Durante catorce años el Mishkán permaneció en Guilgal, mientras se conquistaba y repartía el territorio. Luego llegó aquí, a Shiló, en los montes de Efrayim. Observe qué ha cambiado: las tablas desaparecieron y muros de piedra ocuparon su lugar. Pero no hay un techo sólido: las cortinas del Mishkán siguen extendidas en la parte superior. Por ello las Escrituras llaman a Shiló tanto «casa» como «tienda». Permaneció en pie durante trescientos sesenta y nueve años. Las familias subían hasta aquí en las festividades. Aquí se detuvo Janá y oró por un hijo; sus labios se movían y su voz no se oía, y de ella aprendieron Jazal cómo debemos rezar. Elí el Kóhen estaba sentado en su silla junto a la jamba y la bendijo. Su hijo Shmuel creció en este lugar y aquí, por la noche, Hashem lo llamó por su nombre. El tiempo de Shiló acabó en tristeza: llevaron el Arón a la batalla y los filisteos lo capturaron. Regresó a Israel, pero nunca más a Shiló. El pueblo seguía aguardando una morada permanente.',
+      },
+      evolution_givon: {
+        title: 'Bamá Guedolá · Guivón',
+        concise: 'La tienda de Moshé en las colinas de Biniamín. David llevó el Arca a Jerusalén, a su tienda en la Ciudad de David.',
+        full: 'Tzadok y los cohanim ofrecen el Tamid. Hemán y Yedutún dirigen el canto. Los cohanim tocan las trompetas de plata. David llevó el Arca a Jerusalén, a su tienda en la Ciudad de David. Shlomó ofreció mil holocaustos en Guivón. En un sueño pidió un corazón que supiera escuchar.',
       },
       evolution_rishon: {
         title: 'Primer Templo: el Beit HaMikdash del rey Shlomó',

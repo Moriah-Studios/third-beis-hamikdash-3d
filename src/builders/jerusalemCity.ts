@@ -87,7 +87,7 @@ export interface JerusalemCityController {
 }
 
 const isJerusalemEra = (era: TempleEraId): boolean =>
-  era !== 'mishkan' && era !== 'shiloh';
+  era !== 'mishkan' && era !== 'shiloh' && era !== 'givon';
 
 // ---------------------------------------------------------------------------
 // Clearance & geometry helpers
@@ -4830,7 +4830,7 @@ export function buildJerusalemCity(
 
   /** Rank of the quality for `CityExpansion.setRank`. */
   const qualityRank = (): number => ({ ultra_low: 0, low: 1, medium: 2, high: 3, ultra: 3 })[quality];
-  const wantsExpansion = (): boolean => !presentOnly && (era !== 'bayis_shlishi' || !isModernAerialActive());
+  const wantsExpansion = (): boolean => era !== 'givon' && !presentOnly && (era !== 'bayis_shlishi' || !isModernAerialActive());
   /** From low quality upward the streets and quarters of the expansion take the place of the scattered boxes (ultra_low keeps the minimal boxes). */
   const isReplaced = (): boolean => qualityRank() >= 1 && !!expansions.get(era)?.city;
 
@@ -4893,6 +4893,7 @@ export function buildJerusalemCity(
       try {
         const mats = cityMaterials();
         let city: CityExpansion;
+        if (id === 'givon') return; // Hilltop and settlement belong to the Givon builder.
         if (id === 'mishkan' || id === 'shiloh') {
           const early = await import('./cityErasEarly');
           if (!isWanted()) return;

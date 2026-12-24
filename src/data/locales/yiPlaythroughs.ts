@@ -740,6 +740,7 @@ export const YI_PLAYTHROUGHS: Readonly<Record<string, YiPlaythroughOverlay>> = {
 export const YI_ERA_SHORT_LABELS: Readonly<Record<string, string>> = {
   mishkan: 'משכן (סיני)',
   shiloh: 'משכן שילה',
+  givon: 'די גרויסע במה · גבעון',
   bayis_rishon: 'בית ראשון',
   bayis_sheni_ezra: 'בית שני — עזרא',
   bayis_sheni: 'בית שני — הורדוס',
@@ -1092,6 +1093,7 @@ export const YI_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '״מיר רוען גלייך ביי דער חצר צו היטן די כלי הקודש, און מיר הייבן זיי אויף די אַקסלען יעדעס מאָל ווען דער ענן הייבט זיך אויף!״',
     citation: 'במדבר ג׳, כ״ט–ל״א · ז׳, ט׳',
     eras: {
+      givon: { speech: 'אונזערע זיידעס האָבן געטראָגן די כלי הקודש אויף די אַקסלען אינעם מדבר.' },
       shiloh: { speech: 'אונזערע זיידעס האָבן געטראָגן די כלי הקודש אויף די אַקסלען אינעם מדבר.' },
     },
   },
@@ -1108,6 +1110,7 @@ export const YI_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '״דאָ ביים אויסערליכן אריינגאַנג גיסן מיר אויס דאָס האַרץ אין אַ שטילער תפלה — אַזוי ווי חנה אין שילה, וואָס נאָר אירע ליפּן האָבן זיך באַוועגט און איר קול האָט מען ניט געהערט. פון איר תפלה לערנען זיך אַלע דורות ווי אַזוי צו דאַוונען.״',
     citation: 'שמואל א׳ א׳, י״ג · ברכות ל״א ע״א',
     eras: {
+      givon: { speech: 'דאָ אין גבעון שטייען משה רבינוס אוהל און בצלאלס קופּערנער מזבח. דער ארון איז אין דודס געצעלט.', citation: 'דברי הימים ב׳ א׳, ג׳–ה׳' },
       mishkan: {
         speech: 'יעדע משפּחה רוט ביי איר דגל אַרום דעם אוהל מועד.',
         citation: 'במדבר ב׳, ב׳',

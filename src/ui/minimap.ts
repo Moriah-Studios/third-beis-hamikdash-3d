@@ -142,7 +142,7 @@ export function getKedushahZone(xAmos: number, zAmos: number, era: TempleEraId =
     && x >= -151 && x <= (era === 'bayis_sheni' ? second.altar[0] - altarHalf : -altarHalf) && z <= 50) {
     return roof
   }
-  if (era === 'mishkan') {
+  if (era === 'mishkan' || era === 'givon') {
     if (contains(mishkan.tent, x, z)) return x <= mishkan.parochesX ? devir : tent
     return contains(mishkan.courtyard, x, zAmos) ? courtyard : camp
   }
@@ -205,7 +205,7 @@ const herodianFrame: Frame = { x: -36, z: 10, scale: (size - 28) / 1080 }
 const courtFrame: Frame = { x: -86, z: 0, scale: (size - 32) / 124 }
 /** From the western wall of the Azarah to the steps of Nikanor, for the Jerusalem eras: two and a half times as large. */
 const closeFrame: Frame = { x: -61, z: 0, scale: (size - 32) / 210 }
-const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh'
+const isTent = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh' || era === 'givon'
 const frameOf = (era: TempleEraId, close: boolean, presentOnly = false): Frame =>
   presentOnly ? herodianFrame : isTent(era) ? courtFrame : close ? closeFrame : era === 'bayis_sheni' ? herodianFrame : mountFrame
 
@@ -284,6 +284,12 @@ export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
     gate('Entrance of the Ohel Moed', 'פתח אוהל מועד', 'x', mishkan.tent.x1, 0),
     ...vessels('mishkan'),
   ],
+  givon: [
+    gate('Gate of the courtyard', 'שער החצר', 'x', mishkan.courtyard.x1, 0, 20),
+    gate('Entrance of the Ohel Moed', 'פתח אוהל מועד', 'x', mishkan.tent.x1, 0),
+    ...vessels('givon'),
+    place('Great Pool', 'הבריכה הגדולה', -55, 55),
+  ],
   shiloh: [
     gate('Gate of the courtyard', 'שער החצר', 'x', shiloh.courtyard.x1, 0),
     gate('Doorway of the House', 'פתח הבית', 'x', shiloh.doorpostX + 1, 0, 5.4),
@@ -333,7 +339,7 @@ export const MAP_PLACES: Readonly<Record<TempleEraId, readonly Place[]>> = {
 
 /** The great ramp south of each altar: half its width, and where it runs along Z. */
 const RAMPS: Readonly<Record<TempleEraId, readonly [halfWidth: number, head: number, foot: number]>> = {
-  mishkan: [2, 2.5, 11.5], shiloh: [2, 2.5, 11.5], bayis_rishon: [5, 14, 44],
+  mishkan: [2, 2.5, 11.5], shiloh: [2, 2.5, 11.5], givon: [2, 2.5, 11.5], bayis_rishon: [5, 14, 44],
   bayis_sheni_ezra: [8, 14, 46], bayis_sheni: [8, 14, 46], bayis_shlishi: [8, 14, 46],
 }
 const snapPixels = 4
@@ -417,7 +423,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
   if (!presentOnly) {
   ctx.lineWidth = 0.85
   const sanctuary = '#82663c'
-  if (era === 'mishkan') {
+  if (era === 'mishkan' || era === 'givon') {
     plot(mishkan.courtyard)
     plot(mishkan.tent, sanctuary)
     rect(mishkan.tent.x0, mishkan.parochesX, -5, 5, gold)
@@ -506,7 +512,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, era: TempleEraId, lang: Lang, c
     ctx.stroke()
     ctx.restore()
   }
-  if (era !== 'mishkan' && era !== 'shiloh') building(KODESH_HAKODASHIM.interior, gold)
+  if (era !== 'mishkan' && era !== 'shiloh' && era !== 'givon') building(KODESH_HAKODASHIM.interior, gold)
   const [x, , z] = ERA_LAYOUT[era].altar
   const radius = isTent(era) ? 2.5 : era === 'bayis_rishon' ? 14 : altarHalf
   const [rampHalf, head, foot] = RAMPS[era]

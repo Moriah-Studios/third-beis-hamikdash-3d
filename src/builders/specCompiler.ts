@@ -707,7 +707,7 @@ export function compileEraSpec(spec: EraArchitecturalSpec, options: CompileEraOp
   return options.materials ? { solids, group: compileToThree(spec, options.materials) } : { solids };
 }
 
-const isEarlyEra = (spec: EraArchitecturalSpec): spec is EarlyEraArchitecturalSpec => spec.id === 'mishkan' || spec.id === 'shiloh';
+const isEarlyEra = (spec: EraArchitecturalSpec): spec is EarlyEraArchitecturalSpec => spec.id === 'mishkan' || spec.id === 'shiloh' || spec.id === 'givon';
 
 /** Check an era spec: its primitives, and the measures and structure that its sources fix. */
 export function validateEraSpec(spec: EraArchitecturalSpec): string[] {
@@ -736,7 +736,7 @@ function validateEarlyEra(spec: EarlyEraArchitecturalSpec): string[] {
   const onPerimeter = ([x, z]: readonly [number, number]) =>
     inside([x, court.y0, z], court) && (same(x, court.x0) || same(x, court.x1) || same(z, court.z0) || same(z, court.z1));
   const onOffsetMasach = ([x, z]: readonly [number, number]) =>
-    spec.id === 'mishkan' && same(x, court.x1 + 10) && z > court.z0 && z < court.z1;
+    spec.id !== 'shiloh' && same(x, court.x1 + 10) && z > court.z0 && z < court.z1;
   const perimeterCount = posts.filter(onPerimeter).length;
   const offsetCount = posts.filter(onOffsetMasach).length;
   const validPosts = posts.length === 60 && new Set(posts.map(([x, z]) => `${x},${z}`)).size === 60
@@ -766,17 +766,19 @@ function validateEarlyEra(spec: EarlyEraArchitecturalSpec): string[] {
         inside(at.map(resolve), kodesh))) {
     issues.push('Kodesh vessels must stand in the inner half with the incense altar east of the Menorah and Shulchan');
   }
-  if (!inside(aron.at.map(resolve), devir)) issues.push('Aron must stand in the Devir');
+  if (spec.id === 'givon') {
+    if (aron || spec.primitives.some(p => p.id === 'aron')) issues.push('Givon must have an empty Devir');
+  } else if (!aron || !inside(aron.at.map(resolve), devir)) issues.push('Aron must stand in the Devir');
   if (!(resolve(spec.kiyor.at[2]) > 0) || !inside(spec.kiyor.at.map(resolve), court)) {
     issues.push('Kiyor must stand south of the courtyard axis');
   }
   if (!inside(spec.altar.at.map(resolve), court) ||
       !spec.altar.size.every((value, i) => same(resolve(value), i === 1 ? 3 : 5)) ||
-      spec.altar.construction !== (spec.id === 'mishkan' ? 'hollow-earth-filled' : 'stone')) {
+      spec.altar.construction !== (spec.id !== 'shiloh' ? 'hollow-earth-filled' : 'stone')) {
     issues.push('Courtyard altar must have the era’s construction and measure 5 × 5 × 3 amos');
   }
   // Bronze round earth in the Mishkan, and round whole stones at Shiloh (Rabbi Nasan, Zevachim 61b). No dressed stone (Shemos 20:22).
-  const core = spec.id === 'mishkan' ? 'earth' : 'fieldstone';
+  const core = spec.id !== 'shiloh' ? 'earth' : 'fieldstone';
   const altarParts = spec.primitives.filter(({ id }) => id.startsWith('altar-'));
   const madeOf = (prefix: string, material: string): boolean => {
     const parts = altarParts.filter(({ id }) => id.startsWith(prefix));

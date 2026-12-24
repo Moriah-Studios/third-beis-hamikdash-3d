@@ -181,7 +181,7 @@ const RAMP_STATIONS = ['ramp-0', 'ramp-1', 'ramp-2', 'ramp-3'] as const;
  */
 export function ambientSupersededStations(slot: AmbientAvodahSlotId, era: TempleEraId): readonly string[] {
   const earlier = era !== 'bayis_shlishi';
-  const tent = era === 'mishkan' || era === 'shiloh';
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
   switch (slot) {
     case 'daily_night_watch':
     case 'daily_terumas_hadeshen':

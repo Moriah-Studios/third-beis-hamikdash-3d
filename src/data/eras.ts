@@ -1,5 +1,5 @@
 /**
- * Six sanctuaries, including Shiloh and both phases of Bayis Sheni.
+ * Seven sanctuaries, including Givon and both phases of Bayis Sheni.
  *
  * Coordinates follow `data/dimensions.ts`: amos, +X east, -Z north, +Y up, Even HaShtiyah at x = -124.
  * Every `he` string is pure Hebrew. Numbers are digits, units are Hebrew words (אמה, מ׳), and every
@@ -86,7 +86,7 @@ export const mm = (chapter: number, mishnah: number): string => `פרק ${gem(ch
 export const daf = (page: number, side: 'a' | 'b'): string => `${gem(page)} ${side === 'a' ? 'ע״א' : 'ע״ב'}`
 
 // ---------------------------------------------------------------------------
-// The six eras
+// The seven eras
 // ---------------------------------------------------------------------------
 
 const MISHKAN: TempleEraSpec = {
@@ -328,6 +328,77 @@ const SHILOH: TempleEraSpec = {
       en: { label: 'The hills round Shiloh', detail: 'Shiloh lies north of Beis El. The verses tell of its vineyards, and of the daughters of Shiloh who went out to dance. The terraces, the olive groves and the village in the model are a reconstruction.', citation: 'Shoftim 21:19–21' },
       he: { label: 'ההרים סביב שילה', detail: 'שילה שוכנת מצפון לבית אל. הפסוקים מספרים על כרמיה ועל בנות שילה שיצאו לחול במחולות. המדרגות, עצי הזית והכפר שבדגם הם שחזור.', citation: 'שופטים כ״א:י״ט–כ״א' },
       cameraAmos: { pos: [-40, 34, 96], target: [-210, 12, -30], fov: 58 },
+    },
+  ],
+}
+
+const GIVON: TempleEraSpec = {
+  id: 'givon',
+  en: {
+    ...MISHKAN.en,
+    name: 'Bamah Gedolah · Givon',
+    subtitle: 'Moshe’s tent and Betzalel’s altar in the hills of Binyamin',
+    period: '44 years after 13 at Nov · about 881–837 BCE in the traditional chronology',
+    footprint: 'Linen hangings enclose a court of 100 × 50 amos.',
+    courtyardLayout: 'In the years of Nov and Givon, private altars were permitted. Kodashim Kalim could be eaten in all the towns of Israel.',
+    aronStatus: 'The inner room is empty. David brought the Aron to a tent in Ir David, Jerusalem.',
+    summary: 'Tzadok and his fellow Kohanim offer the Tamid here. Heiman and Yedusun lead the music. Shlomo comes here to offer a thousand Olos and asks for an understanding heart.',
+    citations: [
+      { work: 'Melachim I', ref: '3:4–15', note: 'Shlomo’s offerings and dream' },
+      { work: 'Divrei HaYamim II', ref: '1:3–6', note: 'Tent and bronze altar at Givon, Aron in Jerusalem' },
+      { work: 'Divrei HaYamim I', ref: '16:37–42, 21:29', note: 'Tzadok and the daily service' },
+      { work: 'Mishnah Zevachim', ref: '14:7', note: 'Private altars permitted' },
+      { work: 'Zevachim', ref: '118b', note: '57 years together · Yerushalmi Megillah 1, end, divides them into 13 and 44' },
+    ],
+  },
+  he: {
+    ...MISHKAN.he,
+    name: 'הבמה הגדולה · גבעון',
+    subtitle: 'אוהל משה ומזבח בצלאל בהרי בנימין',
+    period: '44 שנה לאחר 13 שנה בנוב · בערך 881–837 לפני הספירה לפי מניין חז״ל',
+    footprint: 'קלעי שש מקיפים חצר של 100 על 50 אמה.',
+    courtyardLayout: 'בימי נוב וגבעון הותרו הבמות. קודשים קלים נאכלו בכל ערי ישראל.',
+    aronStatus: 'קודש הקודשים ריק. דוד העלה את הארון לאוהל בעיר דוד בירושלים.',
+    summary: 'צדוק ואחיו הכהנים מקריבים כאן את התמיד. הימן וידותון מנצחים על השיר. שלמה בא לכאן להעלות אלף עולות ומבקש לב שומע.',
+    citations: [
+      { work: 'מלכים א׳', ref: 'ג׳, ד׳–ט״ו', note: 'קרבנות שלמה וחלומו' },
+      { work: 'דברי הימים ב׳', ref: 'א׳, ג׳–ו׳', note: 'האוהל ומזבח הנחושת בגבעון והארון בירושלים' },
+      { work: 'דברי הימים א׳', ref: 'ט״ז, ל״ז–מ״ב; כ״א, כ״ט', note: 'צדוק ועבודת התמיד' },
+      { work: 'משנה זבחים', ref: 'י״ד, ז׳', note: 'היתר הבמות' },
+      { work: 'זבחים', ref: 'קי״ח ע״ב', note: '57 שנה יחד · בירושלמי מגילה סוף פרק א׳ נחלקו לשלוש עשרה ולארבעים וארבע' },
+    ],
+  },
+  overviewCameraAmos: { pos: [-12, 42, 75], target: [-89, 3, 4], fov: 49 },
+  highlights: [
+    {
+      id: 'givon-tent', cameraAmos: { pos: [-78, 14, -25], target: [-112, 5, 0], fov: 48 },
+      en: { label: 'Moshe’s Ohel Moed', detail: 'Gilded boards stand in silver sockets under the four coverings.', citation: 'Shemos 26 · Divrei HaYamim II 1:3' },
+      he: { label: 'אוהל מועד של משה', detail: 'קרשים מצופי זהב עומדים באדני כסף מתחת לארבעה כיסויים.', citation: 'שמות כ״ו · דברי הימים ב׳ א׳, ג׳' },
+    },
+    {
+      id: 'givon-altar', cameraAmos: { pos: [-46, 9, -12], target: [-59, 2, 0], fov: 51 },
+      en: { label: 'Betzalel’s altar', detail: 'A hollow bronze-clad frame filled with earth. The fire burns continually.', citation: 'Shemos 27:1–8 · Divrei HaYamim II 1:5' },
+      he: { label: 'מזבח בצלאל', detail: 'המזבח חלול, מצופה נחושת ומלא אדמה. אש תמיד תוקד עליו.', citation: 'שמות כ״ז, א׳–ח׳ · דברי הימים ב׳ א׳, ה׳' },
+    },
+    {
+      id: 'givon-song', cameraAmos: { pos: [-55, 5, -14], target: [-47, 2, -14], fov: 60 },
+      en: { label: 'Tzadok and the musicians', detail: 'The Levi’im accompany the song. The Kohanim sound silver trumpets.', citation: 'Divrei HaYamim I 16:39–42 · Bamidbar 10:8' },
+      he: { label: 'צדוק והמשוררים', detail: 'הלויים מלווים את השיר והכהנים תוקעים בחצוצרות כסף.', citation: 'דברי הימים א׳ ט״ז, ל״ט–מ״ב · במדבר י׳, ח׳' },
+    },
+    {
+      id: 'givon-kodesh', cameraAmos: { pos: [-104, 4.4, 0], target: [-112, 2, 0], fov: 60 },
+      en: { label: 'The Kodesh', detail: 'The Menorah stands south, the Shulchan north, and the incense altar between them, a little to the east.', citation: 'Shemos 26:35 · Yoma 33b' },
+      he: { label: 'הקודש', detail: 'המנורה בדרום, השולחן בצפון ומזבח הקטורת ביניהם, משוך מעט למזרח.', citation: 'שמות כ״ו, ל״ה · יומא ל״ג ע״ב' },
+    },
+    {
+      id: 'givon-empty', cameraAmos: { pos: [-120.3, 3.6, 0.7], target: [-126, 2.7, -1], fov: 73 },
+      en: { label: 'Why is the inner room empty?', detail: 'David brought the Aron to Jerusalem. The public altar remained at Givon while private altars were permitted.', citation: 'Divrei HaYamim II 1:4 · Mishnah Zevachim 14:7' },
+      he: { label: 'מדוע קודש הקודשים ריק?', detail: 'דוד העלה את הארון לירושלים. במת הציבור נותרה בגבעון בימי היתר הבמות.', citation: 'דברי הימים ב׳ א׳, ד׳ · משנה זבחים י״ד, ז׳' },
+    },
+    {
+      id: 'givon-pool', cameraAmos: { pos: [-42, 18, 67], target: [-55, -7, 55], fov: 56 },
+      en: { label: 'Great Pool · Archaeological Context', detail: 'A spiral stair descends through the limestone at el-Jib. Its position relative to the Mishkan is illustrative.', citation: 'J. Pritchard · 1956–1962' },
+      he: { label: 'הבריכה הגדולה · הקשר ארכאולוגי', detail: 'גרם מדרגות לולייני יורד בסלע הגיר באל־ג׳יב. מיקומו ביחס למשכן הוא להמחשה.', citation: 'ג׳ פריצ׳רד · 1956–1962' },
     },
   ],
 }
@@ -939,11 +1010,12 @@ const SHLISHI: TempleEraSpec = {
   ],
 }
 
-export const TEMPLE_ERAS: readonly TempleEraSpec[] = [MISHKAN, SHILOH, RISHON, EZRA, SHENI, SHLISHI]
+export const TEMPLE_ERAS: readonly TempleEraSpec[] = [MISHKAN, SHILOH, GIVON, RISHON, EZRA, SHENI, SHLISHI]
 
 export const TEMPLE_ERA_MAP: Readonly<Record<TempleEraId, TempleEraSpec>> = {
   mishkan: MISHKAN,
   shiloh: SHILOH,
+  givon: GIVON,
   bayis_rishon: RISHON,
   bayis_sheni_ezra: EZRA,
   bayis_sheni: SHENI,
@@ -1073,6 +1145,31 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
         caption('The Aron HaBris', 'The Aron was here when Shmuel first heard the call.', 'Inner room shown at 10 × 10 amos', 'Shmuel I 3:3–4'),
         caption('ארון הברית', 'כאן היה הארון כששמע שמואל לראשונה את הקריאה.', 'קודש הקודשים בדגם 10 על 10 אמות', 'שמואל א׳ ג׳:ג׳–ד׳')),
     ],
+  },
+  givon: {
+    era: 'givon', duration: ERA_FILM_SECONDS.givon,
+    keys: [
+      shot(0, [-12, 42, 75], [-89, 3, 4], 49),
+      shot(7, [-41, 28, 63], [-95, 3, 0], 52),
+      shot(8, [-46, 9, -12], [-59, 2, 0], 51, 'tamid_morning', true),
+      shot(15, [-49, 6, -6], [-59, 2, 0], 52),
+      shot(16, [-56, 5, -12], [-47, 2, -14], 57, 'midday', true),
+      shot(22, [-54, 4, -16], [-47, 2, -14], 58, 'midday'),
+      shot(23, [-78, 14, -25], [-112, 5, 0], 48, 'midday', true),
+      shot(30, [-87, 6, -4], [-103, 4, 0], 59, 'midday'),
+      shot(31, [-102, 5, 1], [-112, 2, 0], 58, 'midday', true),
+      shot(38, [-105, 4, -0.6], [-112, 2, 0], 65, 'midday'),
+      shot(39, [-120.3, 3.6, 0.7], [-126, 2.7, -1], 73, 'midday', true),
+      shot(45, [-122, 4, -1], [-127, 3, 1], 70, 'midday'),
+    ],
+    chapters: [0, 1, 2, 0, 3, 4].map((index, i) => {
+      const h = GIVON.highlights[index]!
+      const times = [0, 8, 16, 23, 31, 39, 45]
+      const dim = ['100 × 50', '5 × 5 × 3', '100 × 50', '30 × 10', '20 × 10', '10 × 10'][i]!
+      return chapter(i ? h.id : 'givon-hill', times[i]!, times[i + 1]!,
+        caption(i ? h.en.label : GIVON.en.name, i ? h.en.detail : GIVON.en.subtitle, dim, h.en.citation),
+        caption(i ? h.he.label : GIVON.he.name, i ? h.he.detail : GIVON.he.subtitle, dim, h.he.citation))
+    }),
   },
   bayis_rishon: {
     era: 'bayis_rishon', duration: ERA_FILM_SECONDS.bayis_rishon,
@@ -1289,6 +1386,12 @@ const ERA_ZONE_GEOM: Record<TempleEraId, EraZoneGeometry> = {
     altarHalfFoot: 2.5, altarMidH: 1.5, altarTopY: 3,
     outerCourtAnchor: [-39, 1.5, 0], azarahX1: -39, azarahHalfW: 26,
   },
+  givon: {
+    devirX0: -129, parochesX: -119, heichalEast: -99, houseEast: -99, houseHalfW: 5, floor: 0, ceil: 10,
+    courtyardFloor: 0, kiyor: ERA_LAYOUT.givon.kiyor, altar: ERA_LAYOUT.givon.altar,
+    altarHalfFoot: 2.5, altarMidH: 1.5, altarTopY: 3,
+    outerCourtAnchor: [-39, 1.5, 0], azarahX1: -39, azarahHalfW: 26,
+  },
   bayis_rishon: {
     devirX0: -140, parochesX: -114, heichalEast: -68, houseEast: -56, houseHalfW: 10, floor: 0, ceil: 30,
     courtyardFloor: 0,
@@ -1335,6 +1438,10 @@ const ERA_ZONE_HIGHLIGHTS: Record<TempleEraId, Record<Exclude<SanctuaryZone, 'ov
     kiyor: 'shiloh-court',
     altar_azarah: 'shiloh-court',
     outer_court: 'shiloh-walls',
+  },
+  givon: {
+    devir: 'givon-empty', heichal: 'givon-kodesh', ulam: 'givon-tent', kiyor: 'givon-altar',
+    altar_azarah: 'givon-altar', outer_court: 'givon-song',
   },
   bayis_rishon: {
     devir: 'rishon-cheruvim',

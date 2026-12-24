@@ -2691,31 +2691,26 @@ function givon(s: Stage, id: string) {
     }
     return;
   }
-  // Suppress Shiloh ambient workers, duplicate Aron and blazing altar-fire at Givon (Divrei HaYamim II 1:4).
-  s.replaceFixed('Mishkan Shiloh', 'watch-fire', 'ramp-0', 'ramp-1', 'service-1', 'embers',
+  // Retain Betzalel’s living hearth, including its alternate height. Clear nested daytime stations.
+  const floor = 0.04;
+  s.replaceFixed('Bamah Gedolah · Givon', 'watch-fire', 'ramp-0', 'ramp-1', 'service-1', 'embers',
     'wash-east', 'wash-south', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1',
-    'lights', 'bread', 'kohen_gadol_bigdei_zahav_incense_offering', 'copy: Aron HaBris', 'copy: Aron poles', 'altar-fire');
+    'lights', 'bread', 'kohen_gadol_bigdei_zahav_incense_offering', 'silver--1', 'silver-1', 'music-1-1',
+    'givon-kinnor', 'givon-song', 'givon-pilgrim');
   if (id === 'givon_thousand_olos') {
-    const youngKing = s.actor('king_shlomo', -68, shilohCourt, 2.5, mx, 0, 'daven', shlomo);
+    const youngKing = s.actor('king_shlomo', -50, floor, 1.5, mx, 0, 'daven', shlomo);
     youngKing.root.scale.setScalar(0.86);
     const logProp = s.own(new THREE.CylinderGeometry(0.055, 0.055, 0.56, 8).rotateZ(east));
     for (const side of sides) {
-      const priest = s.actor('kohen_white', side > 0 ? mx + 2.85 : mx, shilohCourt, side * 4.5, mx, 0);
+      const priest = s.actor('kohen_white', side > 0 ? mx + 3.6 : mx - 3.6, floor, side * 4.5, mx, 0);
       s.hold(priest, new THREE.Mesh(logProp, s.m.wood));
       s.frames.push(t => {
         priest.rightArm.rotation.x = -1.1 + 0.14 * sin(1.4 * t + side);
         priest.rightForearm.rotation.x = -0.85;
       });
       // Clear of Tapuach ash mound at (-54.1, -1.6, r=1.05).
-      s.actor('kohen_white', -52.5, shilohCourt, side * 4.0, mx, 0, 'daven');
+      s.actor('kohen_white', -52.5, floor, side * 4.0, mx, 0, 'daven');
     }
-    const hearth = s.put(new THREE.Group(), mx, 3.05, 0);
-    const fire = s.own(createVolumePlume({ mode: 'fire_column', size: [1.85, 3.2, 1.85], density: 5, rise: 0.58 }));
-    const smoke = s.own(createVolumePlume({ mode: 'siege_smoke', base: [0, 1.2, 0], size: [4.6, 10.5, 4.6],
-      radius: [0.07, 0.24], colorA: 0xffebc9, colorB: 0xa39c99, density: 4, rise: 0.18 }));
-    hearth.add(fire.mesh, smoke.mesh);
-    buildCloudGlow(s, [mx, 4.6, 0], [1.1, 1.6, 1.1], 0xff882d, 0.21);
-    s.frames.push(t => { fire.update(t); smoke.update(t); });
     return;
   }
   const wisdom = id === 'givon_wisdom_granted';
@@ -2726,11 +2721,11 @@ function givon(s: Stage, id: string) {
   mp.box(goldBorder, [1.10, 0.04, 0.06], [0, 0.04, 1.0]);
   mp.box(goldBorder, [1.10, 0.04, 0.06], [0, 0.04, -1.0]);
   mp.add(s.surface(0xe6dcc7), new THREE.CylinderGeometry(0.11, 0.11, 0.72, 12).rotateZ(east), 0, 0.16, -0.78);
-  s.put(mp.finish(s, 'Royal sleeping pallet'), -72, shilohCourt, 0);
-  const youngKing = s.actor('king_shlomo', -72, shilohCourt + 0.08 / AMAH, 0, -90, 0, wisdom ? 'daven' : 'pray_arms_up', shlomo);
+  s.put(mp.finish(s, 'Royal sleeping pallet'), -15, floor, -5);
+  const youngKing = s.actor('king_shlomo', -15, floor + 0.08 / AMAH, -5, -90, -5, wisdom ? 'daven' : 'pray_arms_up', shlomo);
   youngKing.root.scale.setScalar(0.86);
-  sunbeams(s, [-72, shilohCourt, 0], 10, true, wisdom ? 'widen' : 'slant');
-  buildCloudGlow(s, [-72, 3, 0], [1.6, 2.9, 1.6]);
+  sunbeams(s, [-15, floor, -5], 10, true, wisdom ? 'widen' : 'slant');
+  buildCloudGlow(s, [-15, 3, -5], [1.6, 2.9, 1.6]);
 }
 
 function foldedLinen(s: Stage, sash = false) {

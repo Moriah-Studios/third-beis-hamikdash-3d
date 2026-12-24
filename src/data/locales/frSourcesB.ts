@@ -181,6 +181,23 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     summary: 'Quatre cornes s’élèvent du cadre en acacia recouvert de bronze. Ce cadre est creux et, là où stationnait le camp, on le remplissait de terre tassée. Le Mikhbar de cuivre forme un treillis sous le rebord. Des anneaux de cuivre reçoivent les barres de portage recouvertes de cuivre.',
     reconciliation: 'Le modèle remplit le cadre creux de terre tassée sans le fermer par une plaque de bronze pleine. L’autel de Chilo diffère : il est rempli de pierres. La rampe de terre montre comment un prêtre pouvait monter sans marches. La source précise le sens de la montée sans en spécifier le revêtement.',
   },
+  givon_bamah_gedolah: {
+    title: 'Bama Guédola · Guivon',
+    dimension: '13 ans à Nov et 44 à Guivon',
+    summary: 'Des planches dorées dans des socles d’argent soutiennent les couvertures de la tente de 30 × 10 coudées. L’autel de bronze de Betsalel, creux et rempli de terre, mesure 5 × 5 × 3 coudées. Chélomo offrit mille holocaustes à Guivon. En rêve, il demanda un cœur attentif.',
+  },
+  givon_empty_devir: {
+    title: 'Guivon · Pourquoi la chambre est-elle vide ?',
+    summary: 'David a transporté l’Arche à Jérusalem, dans sa tente de la Cité de David. À Nov et à Guivon les autels privés étaient permis pour certaines offrandes.',
+  },
+  givon_tzadok_and_musicians: {
+    title: 'Guivon · Tsadok et les musiciens',
+    summary: 'Tsadok et les Cohanim offrent le Tamid. Héman et Yedoutoun dirigent le chant. Les Cohanim sonnent des trompettes d’argent.',
+  },
+  givon_and_nov_mishkan_stations: {
+    title: 'Le grand bassin · Contexte archéologique',
+    summary: 'Un escalier en spirale descend dans le calcaire à el-Djib. L’emplacement de la tente reste inconnu.',
+  },
   shiloh_stone_walls_curtains: {
     title: 'Michkan de Chilo · murs de pierre et Yérioth',
     dimension: '30 × 10 coudées dans le modèle',

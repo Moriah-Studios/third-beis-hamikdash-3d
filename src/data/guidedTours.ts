@@ -1,6 +1,6 @@
 /**
  * Six hands-free guided tours: a first visit, the sacred vessels, one day of the service, Maseches Middos, the vision of
- * Yechezkel, and the six sanctuaries in their order.
+ * Yechezkel, and the seven sanctuaries in their order.
  *
  * Each stop names its era, so its coordinates and its facts agree. Only `six_eras_evolution` moves from era to era:
  *  - `first_visit` is in Bayis Sheni, where Middos describes the southern gates, Ezras Nashim and the fifteen steps.
@@ -905,10 +905,10 @@ const YECHEZKEL_REED: GuidedTour = {
 
 const SIX_ERAS_EVOLUTION: GuidedTour = {
   id: 'six_eras_evolution',
-  title: { en: 'Six Sanctuaries Across History · Mishkan to Bayis Shlishi', he: 'שישה מקדשים לאורך הדורות · מהמשכן עד בית שלישי' },
+  title: { en: 'Seven Sanctuaries Across History · Mishkan to Bayis Shlishi', he: 'שבעה מקדשים לאורך הדורות · מהמשכן עד בית שלישי' },
   subtitle: {
-    en: 'One promise in six buildings, from the tent in the wilderness to the House that Yechezkel saw.',
-    he: 'הבטחה אחת בשישה בניינים, מן האוהל שבמדבר ועד הבית שראה יחזקאל.',
+    en: 'One promise in seven eras, from the tent in the wilderness to the House that Yechezkel saw.',
+    he: 'הבטחה אחת בשבע תקופות, מן האוהל שבמדבר ועד הבית שראה יחזקאל.',
   },
   stops: [
     {
@@ -960,6 +960,18 @@ const SIX_ERAS_EVOLUTION: GuidedTour = {
         [0.5, highlight('shiloh', 'shiloh-doorpost')],
         [0.8, highlight('shiloh', 'shiloh-hills')],
       ),
+    },
+    {
+      era: 'givon', lighting: 'midday', id: 'evolution_givon',
+      title: { en: 'Givon and the empty inner room', he: 'גבעון וקודש הקודשים הריק' },
+      full: {
+        en: 'From Shiloh the Mishkan moved to Nov, then to Givon. Here Tzadok and the Kohanim offered the Tamid on Betzalel’s bronze altar. Look behind the Paroches. The Aron was in Jerusalem, in the tent David had prepared for it. Here at Givon Shlomo asked for a heart that could listen.',
+        he: 'משילה עבר המשכן לנוב ומשם לגבעון. כאן הקריבו צדוק והכהנים את התמיד על מזבח הנחושת של בצלאל. הביטו מעבר לפרוכת. הארון היה בירושלים באוהל שהכין לו דוד. כאן בגבעון ביקש שלמה לב שומע.',
+      },
+      simple: { en: 'The tent and altar were here at Givon. David took the Aron to Jerusalem.', he: 'האוהל והמזבח היו כאן בגבעון. דוד העלה את הארון לירושלים.' },
+      citation: { en: 'Divrei HaYamim II 1:3–6 · Melachim I 3:9', he: 'דברי הימים ב׳ א׳, ג׳–ו׳ · מלכים א׳ ג׳, ט׳' },
+      sourceId: 'givon_bamah_gedolah',
+      shots: shots(TEMPLE_ERA_MAP.givon.overviewCameraAmos, [0.24, highlight('givon', 'givon-altar')], [0.6, highlight('givon', 'givon-empty')]),
     },
     {
       era: 'bayis_rishon',

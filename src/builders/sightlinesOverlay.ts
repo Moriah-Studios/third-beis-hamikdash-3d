@@ -37,12 +37,20 @@ interface CaptionCopy {
   readonly swatches: readonly CaptionSwatch[];
 }
 
-type SightlineKind = 'shiloh' | 'parah' | 'mishkan' | 'rishon';
+type SightlineKind = 'givon' | 'shiloh' | 'parah' | 'mishkan' | 'rishon';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
 
 const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<Lang, CaptionCopy>>>> = {
+  givon: {
+    en: { title: 'Givon · Jerusalem', body: 'The Aron was in David’s tent to the southeast.', swatches: [] },
+    he: { title: 'גבעון · ירושלים', body: 'הארון היה באוהל דוד מדרום מזרח.', swatches: [] },
+    yi: { title: 'גבעון · ירושלים', body: 'דער ארון איז געווען אין דודס געצעלט צו דרום־מזרח.', swatches: [] },
+    fr: { title: 'Guivon · Jérusalem', body: 'L’Arche était sous la tente de David, au sud-est.', swatches: [] },
+    ru: { title: 'Гивон · Иерусалим', body: 'Ковчег был в шатре Давида на юго-востоке.', swatches: [] },
+    es: { title: 'Guivón · Jerusalén', body: 'El Arca estaba en la tienda de David, al sureste.', swatches: [] },
+  },
   shiloh: {
     en: {
       title: 'Shiloh · Bechol HaRo’eh Viewshed',
@@ -276,6 +284,7 @@ const CAPTIONS: Readonly<Record<SightlineKind, Readonly<Record<Lang, CaptionCopy
 };
 
 function kindForEra(era: TempleEraId): SightlineKind {
+  if (era === 'givon') return 'givon';
   if (era === 'shiloh') return 'shiloh';
   if (era === 'mishkan') return 'mishkan';
   if (era === 'bayis_rishon') return 'rishon';
@@ -1062,7 +1071,12 @@ export function buildSightlinesOverlay(): SightlinesOverlayController {
   function buildEra(era: TempleEraId): void {
     clearScene();
     let built: THREE.Group;
-    if (era === 'shiloh') built = buildShilohViewshed(builder);
+    if (era === 'givon') {
+      built = new THREE.Group();
+      const ray = builder.beam('givon-jerusalem', [-59, 6, 0], [165, 48, 480], 0.22, builder.stdMat({ color: 0xf2c14e }), 8);
+      if (ray) built.add(ray);
+      tagSource(built, 'givon_empty_devir');
+    } else if (era === 'shiloh') built = buildShilohViewshed(builder);
     else if (era === 'mishkan') built = buildMishkanDegalim(builder);
     else if (era === 'bayis_rishon') built = buildBayisRishonAxis(builder);
     else built = buildParahAxial(builder, era);

@@ -402,6 +402,7 @@ interface CharacterRig {
 function dressForCivilian(era: TempleEraId): CharacterDress {
   switch (era) {
     case 'mishkan': return 'civilian_mishkan';
+    case 'givon':
     case 'shiloh': return 'civilian_shiloh';
     case 'bayis_rishon': return 'civilian_rishon';
     case 'bayis_sheni_ezra': return 'civilian_ezra';

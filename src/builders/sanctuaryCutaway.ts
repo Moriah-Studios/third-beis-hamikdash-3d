@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, LEVELS, MIZBEACH_HAZAHAV } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
-import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
+import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
 import { evenHashtiyahDxFor } from '../data/sequencesMeta';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
@@ -93,7 +93,7 @@ const STONE_HOUSE_CAM = { pos: [-85, 95, 12], target: [-112, 2, 0], fov: 55 } as
 function eraGeom(era: TempleEraId, evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center'): EraCutawayGeom {
   const tent = ERA_LAYOUT.mishkan.tent;
   const dx = evenHashtiyahDxFor(era, evenHashtiyah);
-  if (era === 'mishkan') {
+  if (era === 'mishkan' || era === 'givon') {
     // Floor 0.04. Five pillars of the Masach stand on z = -4, -2, 0, 2, 4, so the route enters between two of them.
     return {
       floorAmos: 0.04,
@@ -365,12 +365,12 @@ function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_na
   </svg>`;
 }
 
-function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
+export function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh' | 'givon', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {
   const isHe = baseLang(lang) === 'he';
   const yi = getLocaleContent(lang)?.cutaway;
   const isShiloh = era === 'shiloh';
   const amahCm = fmtCm(AMAH_STANDARDS[amahStandard].meters * 100);
-  const title = isShiloh
+  const title = era === 'givon' ? (getLocaleContent(lang)?.eras.givon?.name ?? TEMPLE_ERA_MAP.givon[baseLang(lang)].name) : isShiloh
     ? (yi?.shilohSvgTitle ?? (isHe ? 'משכן שילה · בית אבנים ויריעות · פרוכת אחת' : 'Shiloh · Stone Enclosure & Woven Roof · Single Paroches'))
     : (yi?.mishkanSvgTitle ?? (isHe ? 'המשכן · קרשי שיטים ופרוכת אחת (שמות כו)' : 'Mishkan · Acacia Kerashim & Single Paroches (Shemos 26)'));
   const footer = isShiloh
@@ -393,11 +393,11 @@ function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: Ama
     ${isShiloh
       ? '<line x1="380" y1="74" x2="380" y2="116" stroke="#221c15" stroke-width="6"/>'
       : [56, 75.5, 95, 114.5, 134].map((cy) => `<circle cx="380" cy="${cy}" r="3.1" fill="#d6b36a"/>`).join('')}
-    <!-- Aron HaBris + Kapores -->
+    ${era === 'givon' ? '' : `<!-- Aron HaBris + Kapores -->
     <rect x="78" y="80" width="34" height="30" rx="2" fill="rgba(243,201,107,0.44)" stroke="#f3c96b" stroke-width="1.6"/>
-    <text x="95" y="98" text-anchor="middle" fill="#fff2cf" font-size="8.6" font-weight="600">${yi?.aron ?? (isHe ? 'ארון' : 'Aron')}</text>
+    <text x="95" y="98" text-anchor="middle" fill="#fff2cf" font-size="8.6" font-weight="600">${yi?.aron ?? (isHe ? 'ארון' : 'Aron')}</text>`}
     <text x="95" y="128" text-anchor="middle" fill="#e6dac2" font-size="8.6">${yi?.holyOfHolies ?? (isHe ? 'קודש הקודשים' : 'Kodesh HaKodashim')}</text>
-    <text x="95" y="69" text-anchor="middle" fill="#d8c8a8" font-size="8.4">${yi?.kaporesCheruvim ?? (isHe ? 'כפורת וכרובים' : 'Kapores & Cheruvim')}</text>
+    ${era === 'givon' ? '' : `<text x="95" y="69" text-anchor="middle" fill="#d8c8a8" font-size="8.4">${yi?.kaporesCheruvim ?? (isHe ? 'כפורת וכרובים' : 'Kapores & Cheruvim')}</text>`}
     <!-- Golden route passing straight around Incense Altar -->
     <path d="M 358 84 L 250 84 L 122 95" fill="none" stroke="#f3c96b" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#tbTentArr)"/>
     <rect x="242" y="96" width="14" height="14" rx="2" fill="rgba(214,179,106,0.42)" stroke="#f3c96b" stroke-width="1"/>
@@ -758,7 +758,7 @@ export function createSanctuaryCutaway(
 
   const syncSection = (): void => {
     const showStack = active && builtEra === 'bayis_sheni' && currentTab === 'stack';
-    const showLayers = active && builtEra === 'mishkan' && currentTab === 'layers';
+    const showLayers = active && (builtEra === 'mishkan' || builtEra === 'givon') && currentTab === 'layers';
     if (showStack && !section) {
       section = buildStackSection();
       group.add(section);
@@ -840,7 +840,7 @@ export function createSanctuaryCutaway(
     const isHe = baseLang(currentLang) === 'he';
     const yi = getLocaleContent(currentLang)?.cutaway;
     const isFirstTemple = builtEra === 'bayis_rishon';
-    const isMishkan = builtEra === 'mishkan';
+    const isMishkan = (builtEra === 'mishkan' || builtEra === 'givon');
     const isShiloh = builtEra === 'shiloh';
     const isEarlyEra = isFirstTemple || isMishkan || isShiloh;
     const stack = !isEarlyEra && currentTab === 'stack';
@@ -891,6 +891,10 @@ export function createSanctuaryCutaway(
             : isHe
               ? `במשכן שילה נבנה בית אבנים למטה ללא תקרה קשיחה, ומעליו נפרסו היריעות (זבחים קי״ח ע״א). פרוכת אחת מארבעה מינים ללא חוט זהב (שמות כו, לא) הבדילה בין הקודש לקודש הקודשים ובו ארון הברית והכפורת (לפי אמה בת <span dir="ltr">${amahCm}</span> ס״מ).`
               : `At Shiloh, low stone walls supported woven Yerios roof coverings above (Zevachim 118a). A single woven Paroches of four yarns without gold thread (Shemos 26:31) divided the Kodesh from the Kodesh HaKodashim housing the Aron and Kapores (scaled at ${amahCm} cm per amah).`}</p>`;
+      } else if (builtEra === 'givon') {
+        const copy = getLocaleContent(currentLang)?.eras.givon ?? TEMPLE_ERA_MAP.givon[baseLang(currentLang)];
+        body = `${svgTentCutaway(currentLang, 'givon', currentAmah)}
+          <p class="cutaway-note">${copy.aronStatus} ${copy.courtyardLayout}</p>`;
       } else {
         body = `
           ${svgTentCutaway(currentLang, 'mishkan', currentAmah)}
@@ -991,7 +995,7 @@ export function createSanctuaryCutaway(
     const tab = target.dataset.cutawayTab as CutawayTab | undefined;
     if (tab && (tab !== currentTab || tab === 'stack' || tab === 'layers')) {
       const changeView = (builtEra === 'bayis_sheni' && (tab === 'stack' || currentTab === 'stack'))
-        || (builtEra === 'mishkan' && (tab === 'layers' || currentTab === 'layers'));
+        || ((builtEra === 'mishkan' || builtEra === 'givon') && (tab === 'layers' || currentTab === 'layers'));
       currentTab = tab;
       syncSection();
       renderCard();
@@ -1115,7 +1119,7 @@ export function createSanctuaryCutaway(
       if (active) renderCard();
     },
     getCutawayCamera(era) {
-      if (currentTab === 'layers' && era === 'mishkan') {
+      if (currentTab === 'layers' && (era === 'mishkan' || era === 'givon')) {
         return { pos: [-144, 12.5, 22], target: [-118, 5.8, 3], fov: 52 };
       }
       if (currentTab === 'stack' && era === 'bayis_sheni') {
@@ -1136,7 +1140,7 @@ export function createSanctuaryCutaway(
       };
     },
     update(elapsed) {
-      if (disposed || !active || !curve || section?.visible || (builtEra === 'mishkan' && currentTab === 'layers')) return;
+      if (disposed || !active || !curve || section?.visible || ((builtEra === 'mishkan' || builtEra === 'givon') && currentTab === 'layers')) return;
       const u = (elapsed * 0.14) % 1;
       curve.getPointAt(u, pulsePos);
       pulseMesh.position.copy(pulsePos);

@@ -44,9 +44,10 @@ export interface HarHabayisStationSpec {
   readonly source: SourceEntry;
 }
 
-const ALL_SIX_ERAS: readonly TempleEraId[] = [
+const ALL_ERAS: readonly TempleEraId[] = [
   'mishkan',
   'shiloh',
+  'givon',
   'bayis_rishon',
   'bayis_sheni_ezra',
   'bayis_sheni',
@@ -376,7 +377,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     schedule: 'daytime',
     weekdayOnly: true,
     anchorAmos: [50.4, 4, -3],
-    eras: ALL_SIX_ERAS,
+    eras: ALL_ERAS,
     source: {
       id: 'har_metzora_nikanor',
       category: 'avodah',
@@ -422,7 +423,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     schedule: 'daytime',
     weekdayOnly: true,
     anchorAmos: [58, 4, -2.9],
-    eras: ALL_SIX_ERAS,
+    eras: ALL_ERAS,
     source: {
       id: 'har_sotah_kinnim',
       category: 'avodah',
@@ -487,7 +488,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     id: 'har_torah_porticoes',
     schedule: 'daytime',
     anchorAmos: [211, 0.1, -106],
-    eras: ALL_SIX_ERAS,
+    eras: ALL_ERAS,
     source: {
       id: 'har_torah_porticoes',
       category: 'avodah',
@@ -532,7 +533,7 @@ export const HAR_HABAYIS_STATIONS: readonly HarHabayisStationSpec[] = [
     id: 'har_watch_24_posts',
     schedule: 'always',
     anchorAmos: [198.2, 0, -8.8],
-    eras: ALL_SIX_ERAS,
+    eras: ALL_ERAS,
     source: {
       id: 'har_watch_24_posts',
       category: 'avodah',

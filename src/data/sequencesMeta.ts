@@ -144,6 +144,7 @@ export const secondTempleSpots = {
 // and thin gold floors above the structural levels. Yaw is from local +Z.
 export const priestSpots: Record<TempleEraId, Record<KohenGadolPoseSpot, PriestSpot>> = {
   mishkan: mishkanSpots,
+  givon: mishkanSpots,
   shiloh: {
     ...mishkanSpots,
     default_heichal: standing(mishkan.incenseX + 1.5, 0.06),

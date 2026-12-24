@@ -1716,16 +1716,17 @@ export function resolvePlaythroughStep(
   let { completionSummary, subtitle } = spec;
   let journeyTitle = spec.title;
   const edits: Record<string, Partial<Omit<PlaythroughChoice, 'id' | 'correct'>>> = {};
-  const tent = era === 'mishkan' || era === 'shiloh';
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
   const first = era === 'bayis_rishon';
   const herod = era === 'bayis_sheni';
   const second = herod || era === 'bayis_sheni_ezra';
-  const entrance = era === 'mishkan' ? bi('Entrance of the Ohel Moed', 'פתח אוהל מועד')
+  const entrance = era === 'mishkan' || era === 'givon' ? bi('Entrance of the Ohel Moed', 'פתח אוהל מועד')
     : era === 'shiloh' ? bi('Entrance of the House at Shiloh', 'פתח בית ה׳ בשילה')
     : bi('Entrance of the Heichal', 'פתח ההיכל');
   const court = tent ? bi('Sanctuary courtyard', 'חצר המשכן') : bi('Azarah', 'העזרה');
   const approach = era === 'mishkan' ? bi('Israelite camp at Sinai', 'מחנה ישראל בסיני')
     : era === 'shiloh' ? bi('Hills of Ephraim near Shiloh', 'הרי אפרים סמוך לשילה')
+    : era === 'givon' ? bi('Hills of Binyamin near Givon', 'הרי בנימין סמוך לגבעון')
     : first ? bi('Ascent to Shlomo’s House', 'העלייה לבית שלמה')
     : second ? bi('Ascent to the rebuilt House', 'העלייה לבית שנבנה מחדש')
     : bi('Approach to the outer court', 'בדרך לחצר החיצונה');
@@ -1810,6 +1811,10 @@ export function resolvePlaythroughStep(
       : bi('Yechezkel 41:3 · Rashi', 'יחזקאל מ״א, ג׳ · רש״י');
     completionSummary = bi(`You learned why the Kohen Gadol changes into linen, drew the lots and offered Ketores by the ${place.en}. You studied the sign of the crimson thread.`,
       `למדת מדוע הכהן הגדול מחליף לבגדי לבן, העלית גורלות והקטרת קטורת ליד ${place.he}. למדת על סימן לשון הזהורית.`);
+    if (era === 'givon') {
+      completionSummary = bi('You studied the linen garments, the lots, the inner incense service and the sign of the crimson thread. At Givon the inner chamber was empty.',
+        'למדת על בגדי הלבן, הגורלות, הקטרת הקטורת לפני ולפנים וסימן לשון הזהורית. בגבעון היה קודש הקודשים ריק.');
+    }
     switch (stepId) {
       case 'yk_goralos':
         if (!herod) {
@@ -1837,6 +1842,14 @@ export function resolvePlaythroughStep(
           label: bi('Back out facing the Holy, then pray briefly outside the inner chamber', 'לצאת לאחור כשפניך לקודש ולהתפלל תפילה קצרה בחוץ'),
           feedback: bi('Retrace your path with reverence. Keep the prayer short so Israel will not worry.', 'חזור בדרך כניסתך ביראה וקצר בתפילה כדי שלא להדאיג את ישראל.') };
         edits.long_prayer_inside = { citation };
+        if (era === 'givon') {
+          title = actionVerb = bi('Study the inner service', 'לימוד עבודת פנים');
+          location = bi('Givon · The empty inner chamber', 'גבעון · קודש הקודשים הריק');
+          narrative = bi('David had taken the Aron to his tent in Ir David. Here we study the law of the Ketores in Vayikra 16:12–13 and the Kohen Gadol’s departure described in Yoma 5:1.',
+            'דוד העלה את הארון לאוהלו בעיר דוד. כאן לומדים את דין הקטורת בויקרא ט״ז, י״ב–י״ג ואת סדר יציאת הכהן הגדול במשנה יומא ה׳, א׳.');
+          prompt = bi('How does the Kohen Gadol leave the inner chamber?', 'כיצד יוצא הכהן הגדול מקודש הקודשים?');
+          edits.back_out_short_prayer = { ...edits.back_out_short_prayer, sourceId: 'givon_empty_devir' };
+        }
         break;
       }
       case 'yk_crimson_wool':
@@ -1889,7 +1902,7 @@ export function resolvePlaythroughStep(
         edits.pointed_bottom = { badge: bi('Blood service', 'עבודת הדם') };
         break;
       case 'pesach_chaburah':
-        location = era === 'mishkan' ? bi('Back in camp', 'בחזרה במחנה') : era === 'shiloh' ? bi('Within sight of Shiloh', 'בכל הרואה את שילה') : bi('Jerusalem at dusk', 'ירושלים לעת ערב');
+        location = era === 'mishkan' ? bi('Back in camp', 'בחזרה במחנה') : era === 'shiloh' ? bi('Within sight of Shiloh', 'בכל הרואה את שילה') : era === 'givon' ? bi('In the towns of Israel', 'בערי ישראל') : bi('Jerusalem at dusk', 'ירושלים לעת ערב');
         narrative = bi('Your group gathers at dusk. The matzah and maror are ready. How will you prepare the meat?', 'עם ערב מתכנסת החבורה. המצה והמרור מוכנים. כיצד תכינו את הבשר?');
         edits.roast_pomegranate = { sourceId: era === 'shiloh' ? 'shiloh_kodashim_kalim' : undefined, badge: bi('Pesach with the group', 'פסח בחבורה'),
           feedback: bi('Roast over fire and eat with matzah and maror. Take care to leave the bones whole.', 'צולים באש ואוכלים עם מצה ומרור. נזהרים שלא לשבור עצם.') };
@@ -1968,7 +1981,7 @@ export function resolvePlaythroughStep(
       case 'levi_night_watch':
         if (tent) {
           title = bi('Night watch around the Sanctuary', 'משמר הלילה סביב המקדש');
-          location = era === 'mishkan' ? bi('Levite camp around the Ohel Moed', 'מחנה הלוויים סביב אוהל מועד') : bi('Levite watch around the House at Shiloh', 'משמר הלוויים סביב בית ה׳ בשילה');
+          location = era === 'mishkan' || era === 'givon' ? bi('Levite camp around the Ohel Moed', 'מחנה הלוויים סביב אוהל מועד') : bi('Levite watch around the House at Shiloh', 'משמר הלוויים סביב בית ה׳ בשילה');
           narrative = bi('At night the Levi’im camp around the Sanctuary and guard it so that no stranger comes near. The Mishnah tells that in the Temple an officer walks from watch to watch, and this scene shows it. Now he reaches you.',
             'בלילה חונים הלוויים סביב המקדש ושומרים עליו שלא יקרב זר. המשנה מספרת שבמקדש עובר ממונה ממשמר למשמר, והמעמד מציג זאת. וכעת הוא מגיע אליך.');
           prompt = bi('The officer reaches your post. What do you do?', 'הממונה מגיע אל משמרתך. מה תעשה?');
@@ -2034,7 +2047,7 @@ export function resolvePlaythroughStep(
         break;
       case 'shab_swap':
         if (tent) {
-          location = era === 'mishkan' ? bi('Inside the Tent, before the Shulchan', 'בתוך האוהל, לפני השולחן') : bi('Inside the House at Shiloh, before the Shulchan', 'בתוך בית ה׳ בשילה, לפני השולחן');
+          location = era === 'mishkan' || era === 'givon' ? bi('Inside the Tent, before the Shulchan', 'בתוך האוהל, לפני השולחן') : bi('Inside the House at Shiloh, before the Shulchan', 'בתוך בית ה׳ בשילה, לפני השולחן');
           narrative = bi('Eight Kohanim go in: four to take off the old loaves and four to set down the new. The Shulchan must never stand bare, so the old loaves are lifted as the new are put down.',
             'שמונה כהנים נכנסים: ארבעה נוטלים את הלחם הישן וארבעה מניחים את החדש. השולחן אינו נשאר ריק לרגע, ולכן מסלקים את הישן בשעה שמסדרים את החדש.');
         }
@@ -2072,14 +2085,16 @@ export function resolvePlaythroughStep(
   }
 
   if (playthroughId === 'parah_adumah_kohen') {
-    const front = era === 'mishkan' ? bi('the Ohel Moed', 'אוהל מועד') : bi('the House at Shiloh', 'בית ה׳ בשילה');
+    const front = era === 'mishkan' || era === 'givon' ? bi('the Ohel Moed', 'אוהל מועד') : bi('the House at Shiloh', 'בית ה׳ בשילה');
     // Elazar served in the wilderness. No source tells of a heifer at Shiloh, so there the scene is shown for teaching.
     const sinai = era === 'mishkan';
     const subjEn = sinai ? 'Elazar the Kohen' : 'The Kohen';
     const subjHe = sinai ? 'אלעזר הכהן' : 'הכהן';
     const objEn = sinai ? 'Elazar' : 'the Kohen';
     const objHe = sinai ? 'אלעזר' : 'הכהן';
-    const study = era === 'shiloh'
+    const study = era === 'givon'
+      ? bi('This illustrates the Torah’s wilderness account. The scene at Givon is for study. ', 'התורה מתארת את המעשה במדבר. המעמד בגבעון מוצג לשם לימוד. ')
+      : era === 'shiloh'
       ? bi('Shown for teaching: no source tells of a red heifer burned at Shiloh, and the Torah describes it in the wilderness. ', 'לשם לימוד: אין מקור המספר על פרה אדומה שנשרפה בשילה, והתורה מתארת אותה במדבר. ')
       : bi('', '');
     if (tent) {

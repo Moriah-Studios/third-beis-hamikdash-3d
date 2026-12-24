@@ -673,7 +673,7 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
     summaryHe: 'אם מביאה שני עופות אחרי לידת בנה. הכהן שבפתח מרגיע אותה ומסביר לה כיצד קרב כל אחד מהם.',
     stationId: 'har_sotah_kinnim', sourceId: 'har_sotah_kinnim',
     citationEn: 'Vayikra 12:1–8 · Zevachim 10:4', citationHe: 'ויקרא י״ב, א׳–ח׳ · זבחים י׳, ד׳',
-    eras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'],
+    eras: ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'givon', 'shiloh', 'mishkan'],
     timeOfDay: 'day', weekdayOnly: true, listenRadiusAmos: 20,
     places: {
       bayis_shlishi: place([58, 6.6, -2.9], [67, 9, 1.8], [54.5, 5.4, -2], 46),
@@ -682,6 +682,7 @@ export const AUDIO_SCRIPTS_EN: readonly AudioScript[] = [
       bayis_rishon: place([35.4, 2.6, 8.4], [46, 7, 15], [33, 1.8, 4], 52),
       shiloh: place([-29, 2.6, -6.4], [-19, 7, 2], [-31, 1.6, -4], 52),
       mishkan: place([-29, 2.6, -6.4], [-19, 7, 2], [-31, 1.6, -4], 52),
+      givon: place([-29, 2.6, -6.4], [-19, 7, 2], [-31, 1.6, -4], 52),
     },
     lines: lines('birds', {
       kohen: ['Kohen', 'כהן', 'kohen_senior'],

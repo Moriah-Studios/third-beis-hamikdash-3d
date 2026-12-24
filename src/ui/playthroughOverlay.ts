@@ -16,7 +16,7 @@
 import { recordPlaythroughCompleted } from '../data/progressStore';
 import type { Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { areHebrewSourcesLoaded, areLocaleSourcesLoaded, baseLang, ensureHebrewSources, ensureLocaleSources, getLocalePlaythroughs, getLocaleSourceTitle, getLocalizedSource, isExtraLang, localizeBystander, localizeBystanderDirection, type Lang, type LocalizedBystander } from '../data/i18n';
+import { areHebrewSourcesLoaded, areLocaleSourcesLoaded, baseLang, ensureHebrewSources, ensureLocaleSources, getLocalePlaythroughs, getLocaleEra, getLocaleSourceTitle, getLocalizedSource, isExtraLang, localizeBystander, localizeBystanderDirection, type Lang, type LocalizedBystander } from '../data/i18n';
 import type { LocalePlaythroughUi } from '../data/locales/types';
 import type { SourceEntry } from '../data/sources';
 import { AMAH_STANDARDS, formatHalachicMetric, type AmahStandardId } from '../data/units';
@@ -417,10 +417,14 @@ export function createPlaythroughOverlay(
   const eraLabel = (e: TempleEraId): string => locPt()?.eraShortLabels[e] ?? ERA_SHORT_LABELS[e][baseLang(lang)];
   const roleBadgeText = (): string => locSpec()?.roleBadge ?? spec!.roleBadge[baseLang(lang)];
   const completionTitleText = (): string => locSpec()?.completionTitle ?? current().completion.title[baseLang(lang)];
-  const completionSummaryText = (): string => locSpec()?.completionSummary ?? current().completion.summary[baseLang(lang)];
+  const givonStudy = () => era === 'givon' && spec?.id === 'yom_kippur_kohen_gadol'
+    ? getLocaleEra(lang, 'givon')?.highlights?.['givon-empty'] : undefined;
+  const completionSummaryText = (): string => givonStudy()?.detail ?? locSpec()?.completionSummary ?? current().completion.summary[baseLang(lang)];
   const stepText = (step: PlaythroughStep) => {
     const eff = baseLang(lang);
     const ov = locStep(step.id);
+    const study = step.id === 'yk_devir' ? givonStudy() : undefined;
+    if (study) return { location: eraLabel('givon'), title: study.label, narrative: study.detail, prompt: ov?.prompt ?? step.prompt[eff] };
     return {
       location: ov?.location ?? step.location[eff],
       title: ov?.title ?? step.title[eff],
@@ -450,7 +454,7 @@ export function createPlaythroughOverlay(
   };
   const actorNameText = (): string => locInter()?.actorName ?? current().interaction.actorName[baseLang(lang)];
   const actionVerbText = (): string => locInter()?.actionVerb ?? current().interaction.actionVerb[baseLang(lang)];
-  const greetingText = (): string => locInter()?.greeting ?? current().interaction.greeting[baseLang(lang)];
+  const greetingText = (): string => (stepIdx === 2 ? givonStudy()?.detail : undefined) ?? locInter()?.greeting ?? current().interaction.greeting[baseLang(lang)];
   // The callout and the prompt read this in every frame, so the text of each bystander is kept until the language, its pack or the era changes.
   const bystanderTexts = new Map<JourneyBystander, LocalizedBystander>();
   let bystanderTextsLang: Lang | null = null;

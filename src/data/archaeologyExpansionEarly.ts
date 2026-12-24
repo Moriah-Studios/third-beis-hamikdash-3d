@@ -341,7 +341,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
 
   archEntry({
     id: 'givon_and_nov_mishkan_stations',
-    era: 'mishkan',
+    era: 'givon',
     titleEn: 'Givon (el-Jib) & Unconfirmed Site of Nov · Archaeological Context',
     titleHe: 'גבעון (אל־ג׳יב) והאתר הלא מאומת של נוב · הקשר ארכאולוגי',
     dimension: 'Great Pool: 11.3 m diameter × 25 m deep · 79 spiral steps · 61–62 handles',

@@ -21,6 +21,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.40.0',
+    released: '2026-12-24',
+    date: { en: 'December 24, 2026', he: '24 בדצמבר 2026' },
+    title: { en: 'Visit the great Bamah at Givon', he: 'ביקור בבמה הגדולה בגבעון' },
+    en: [
+      'Walk through Moshe’s tent and discover why the room behind the curtain stands empty.',
+      'Follow Shlomo’s dream at Givon, then visit the spiral steps of the Great Pool.',
+    ],
+    he: [
+      'היכנסו לאוהל משה וגלו מדוע החדר שמאחורי הפרוכת ריק.',
+      'עקבו אחר חלום שלמה בגבעון ובקרו במדרגות הלולייניות של הבריכה הגדולה.',
+    ],
+  },
+  {
     version: '1.39.0',
     released: '2026-12-24',
     date: { en: 'December 24, 2026', he: '24 בדצמבר 2026' },

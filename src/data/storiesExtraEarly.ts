@@ -1061,11 +1061,11 @@ export const EARLY_EXTRA_STORIES = {
     id: 'shlomo_givon_dream',
     title: { en: 'Shlomo’s Dream of Wisdom at Givon', he: 'חלום שלמה המלך בגבעון — לב שומע' },
     sourceBadge: { en: 'Melachim I 3:4–15 · Divrei HaYamim II 1:3–13', he: 'מלכים א׳ ג׳, ד׳–ט״ו · דברי הימים ב׳ א׳, ג׳–י״ג' },
-    // Scenes 1–3 stand in at Givon using Shiloh with Shiloh-specific furnishings hidden; Scene 4 moves to Jerusalem before the Aron (Divrei HaYamim II 1:4).
+    // Scenes 1–3 take place at Givon; Scene 4 moves to Jerusalem before the Aron (Divrei HaYamim II 1:4).
     scenes: [
       {
         id: 'givon_thousand_olos',
-        era: 'shiloh',
+        era: 'givon',
         lighting: 'twilight',
         durationSec: 11,
         audioCue: 'levitical_choir',
@@ -1075,15 +1075,15 @@ export const EARLY_EXTRA_STORIES = {
           he: 'שלמה המלך הצעיר עולה לגבעון, ״כי היא הבמה הגדולה״. שם עומדים אוהל מועד שעשה משה ומזבח הנחושת שעשה בצלאל. ״אלף עולות יעלה שלמה על המזבח ההוא״.',
         },
         citation: { en: 'Melachim I 3:4 · Divrei HaYamim II 1:3–6', he: 'מלכים א׳ ג׳, ד׳ · דברי הימים ב׳ א׳, ג׳–ו׳' },
-        sourceId: 'mishkan_bronze_altar',
+        sourceId: 'givon_bamah_gedolah',
         glide: [
-          { t: 0, pos: [-59, 6.8, -14.5], target: [-63.5, 2.6, 0.5], fov: 54 },
-          { t: 8, pos: [-60.2, 4.6, -4.3], target: [-67.8, 2.4, 2.4], fov: 46 },
+          { t: 0, pos: [-55, 7.8, -15], target: [-56, 2.6, 0.5], fov: 54 },
+          { t: 8, pos: [-54, 5.2, -7.2], target: [-53, 2.4, 1], fov: 46 },
         ],
       },
       {
         id: 'givon_lev_shomea',
-        era: 'shiloh',
+        era: 'givon',
         lighting: 'twilight',
         durationSec: 11,
         audioCue: 'ketores_hush',
@@ -1093,15 +1093,15 @@ export const EARLY_EXTRA_STORIES = {
           he: 'בלילה ההוא נראה ה׳ אל שלמה בחלום ואומר לו: ״שאל מה אתן לך״. שלמה אינו מבקש אורך ימים, עושר או ניצחון על אויביו. הוא מבקש: ״ונתת לעבדך לב שומע לשפוט את עמך, להבין בין טוב לרע״.',
         },
         citation: { en: 'Melachim I 3:5–9, 3:11 · Divrei HaYamim II 1:7–10', he: 'מלכים א׳ ג׳, ה׳–ט׳, י״א · דברי הימים ב׳ א׳, ז׳–י׳' },
-        sourceId: 'mishkan_kerashim_coverings',
+        sourceId: 'givon_bamah_gedolah',
         glide: [
-          { t: 0, pos: [-77.5, 5.6, -7.5], target: [-72, 2.5, 0], fov: 50 },
-          { t: 10, pos: [-76, 4.5, -5], target: [-72, 2.5, 0], fov: 46 },
+          { t: 0, pos: [-20.5, 5.6, -12.5], target: [-15.0, 2.5, -5.0], fov: 50 },
+          { t: 10, pos: [-19.0, 4.5, -10.0], target: [-15.0, 2.5, -5.0], fov: 46 },
         ],
       },
       {
         id: 'givon_wisdom_granted',
-        era: 'shiloh',
+        era: 'givon',
         lighting: 'twilight',
         durationSec: 11,
         audioCue: 'shiloh_whisper',
@@ -1111,10 +1111,10 @@ export const EARLY_EXTRA_STORIES = {
           he: '״וייטב הדבר״ בעיני ה׳. הוא אומר לשלמה: ״הנה נתתי לך לב חכם ונבון, אשר כמוך לא היה לפניך ואחריך לא יקום כמוך״. ועוד הוא מוסיף לו: ״וגם אשר לא שאלת נתתי לך, גם עושר גם כבוד״. ואם ילך בדרכי ה׳ כדוד אביו, יאריך ימים.',
         },
         citation: { en: 'Melachim I 3:10–14 · Divrei HaYamim II 1:11–12', he: 'מלכים א׳ ג׳, י׳–י״ד · דברי הימים ב׳ א׳, י״א–י״ב' },
-        sourceId: 'mishkan_kerashim_coverings',
+        sourceId: 'givon_bamah_gedolah',
         glide: [
-          { t: 0, pos: [-78, 5.2, -7.2], target: [-72.5, 2.5, 0], fov: 48 },
-          { t: 8, pos: [-81.9, 4.8, -3.1], target: [-72.2, 2.6, 0], fov: 46 },
+          { t: 0, pos: [-21.0, 5.2, -12.2], target: [-15.5, 2.5, -5.0], fov: 48 },
+          { t: 8, pos: [-24.9, 4.8, -8.1], target: [-15.2, 2.6, -5.0], fov: 46 },
         ],
       },
       {

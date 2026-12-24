@@ -5183,6 +5183,7 @@ export class TempleEngine {
     });
     this.shByEra = {
       mishkan: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.mishkan),
+      givon: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.givon),
       shiloh: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.shiloh),
       bayis_rishon: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_rishon),
       bayis_sheni_ezra: shSetFromTuples(ERA_SANCTUARY_RADIOSITY_SH.bayis_sheni_ezra),

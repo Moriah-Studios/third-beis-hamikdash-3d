@@ -146,6 +146,7 @@ export const PLAYTHROUGH_MENU: readonly PlaythroughMenuItem[] = [
 
 export const STORY_GROUPS = [
   { id: 'mishkan_shiloh', en: 'Mishkan & Shiloh', he: 'המשכן ושילה' },
+  { id: 'givon', en: 'Givon', he: 'גבעון' },
   { id: 'bayis_rishon', en: 'First Temple', he: 'בית ראשון' },
   { id: 'bayis_sheni_ezra', en: 'Return, Ezra & Hasmonean', he: 'שיבת ציון, עזרא וחשמונאים' },
   { id: 'bayis_sheni', en: 'Herodian', he: 'ימי הורדוס' },
@@ -483,7 +484,7 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
   },
   {
     id: 'shlomo_givon_dream',
-    group: 'bayis_rishon',
+    group: 'givon',
     en: {
       title: 'Shlomo’s Dream of Wisdom at Givon',
       subtitle: 'A thousand Olos on Betzalel’s Altar, a night dream in which Shlomo asks only for an understanding heart & a return to Jerusalem',
@@ -1606,7 +1607,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       badge: 'בגובה העין',
     },
     preferredEra: 'bayis_sheni',
-    switchFromEras: ['mishkan', 'shiloh'],
+    switchFromEras: ['mishkan', 'shiloh', 'givon'],
     lighting: 'tamid_afternoon',
     glideByEra: pilgrimsAscentWaypoints,
   },
@@ -1623,7 +1624,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       badge: 'העתיד לבוא',
     },
     preferredEra: 'bayis_shlishi',
-    switchFromEras: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni'],
+    switchFromEras: ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni'],
     existingPlatform: true,
     lighting: 'tamid_afternoon',
     cameraByEra: () => ({
@@ -1645,7 +1646,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       badge: 'מהכותל להיכל',
     },
     preferredEra: 'bayis_sheni',
-    switchFromEras: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra'],
+    switchFromEras: ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra'],
     existingPlatform: true,
     lighting: 'tamid_afternoon',
     glideByEra: kotelToSanctuaryWaypoints,
@@ -1663,7 +1664,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       badge: 'גובה 45 מ׳',
     },
     preferredEra: 'bayis_sheni',
-    switchFromEras: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_shlishi'],
+    switchFromEras: ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_shlishi'],
     lighting: 'tamid_afternoon',
     cameraByEra: () => ({
       pos: [-182, -78 + PILGRIM_EYE, 616],
@@ -1684,7 +1685,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       badge: 'גובה 100 אמה',
     },
     preferredEra: 'bayis_shlishi',
-    switchFromEras: ['mishkan', 'shiloh'],
+    switchFromEras: ['mishkan', 'shiloh', 'givon'],
     lighting: 'tamid_afternoon',
     cameraByEra: (era) => {
       if (era === 'bayis_sheni') {
@@ -1714,7 +1715,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       badge: 'ציר הזריחה',
     },
     preferredEra: 'bayis_sheni',
-    switchFromEras: ['mishkan', 'shiloh'],
+    switchFromEras: ['mishkan', 'shiloh', 'givon'],
     lighting: 'tamid_morning',
     cameraByEra: (era) => {
       if (era === 'bayis_sheni') {
@@ -1754,7 +1755,7 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
       badge: 'אור הלילה',
     },
     preferredEra: 'bayis_sheni',
-    switchFromEras: ['mishkan', 'shiloh'],
+    switchFromEras: ['mishkan', 'shiloh', 'givon'],
     lighting: 'twilight',
     sequence: { id: 'sukkos', stage: 1 },
   },

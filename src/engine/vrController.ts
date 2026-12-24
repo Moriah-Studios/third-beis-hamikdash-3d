@@ -1661,7 +1661,7 @@ export function createVRController(options: VRControllerOptions): VRController {
         });
       });
     } else if (activeTab === 'eras') {
-      drawSectionLabel(isHe ? 'שש תקופות המקדש:' : 'Six Sacred Sanctuaries:', 28, 158);
+      drawSectionLabel(isHe ? 'שבע תקופות המקדש:' : 'Seven Sacred Sanctuaries:', 28, 158);
       const ew = (PANEL_W - 56 - 14) / 2;
       TEMPLE_ERAS.forEach((eraSpec, idx) => {
         const col = idx % 2;

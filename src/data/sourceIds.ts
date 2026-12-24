@@ -26,6 +26,7 @@ export const SOURCE_IDS: ReadonlySet<string> = new Set(`
   musical_instruments kohen_gadol choshen_mishpat ephod tzitz meil kohen_hedyot leviim_choir avodah_ketores
   avodah_menorah avodah_shulchan avodah_mizbeach avodah_ramp avodah_mizrak avodah_kiyor avodah_birchas_kohanim
   avodah_chatzotzros avodah_guards mishkan_courtyard_pillars mishkan_kerashim_coverings mishkan_bronze_altar
+  givon_bamah_gedolah givon_empty_devir givon_tzadok_and_musicians
   shiloh_stone_walls_curtains shiloh_doorpost_eli shiloh_kodashim_kalim rishon_sanctuary_yatzia
   rishon_ten_menoros_shulchanos rishon_yam_shel_shlomo rishon_ten_mechonot rishon_bronze_altar ezra_sixty_sanctuary
   ezra_stone_timber_courses ezra_altar_expansion ezra_hasmonean_menorah herod_vs_ezra_renovation sheni_soreg_chel

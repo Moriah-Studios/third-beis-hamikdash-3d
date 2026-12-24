@@ -2661,8 +2661,16 @@ const campPlan = (circles: readonly Place[], sotah: Place, far: number, seed: nu
   round: [[-23, 39.8], [-23, -37.2], [-150.2, -37.2], [-150.2, 27], [-143, 39.8]].map(([x, z]) => campGround(x!, z!)),
 });
 
+// Keep the watch clear of both the guy ropes and the steps, including at the largest amah.
+const givonCamp = campPlan([{ x: -8, y: 0.04, z: 19, turn: WEST }, { x: -8, y: 0.04, z: -19, turn: WEST }],
+  { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -4, 300);
 const PLANS: Record<TempleEraId, Plan> = {
   mishkan: campPlan([{ x: -8, y: 0.04, z: 19, turn: WEST }, { x: -8, y: 0.04, z: -19, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -4, 100),
+  givon: {
+    ...givonCamp,
+    posts: givonCamp.posts.map(([x, y, z, yaw]) => [x, y, clamp(z, -28.5, 28.5), yaw]),
+    round: [[-23, 30], [-23, -30], [-153, -30], [-153, 30]].map(([x, z]) => campGround(x!, z!)),
+  },
   shiloh: campPlan([{ x: -17, y: 0.04, z: 22, turn: WEST }, { x: -21, y: 0.04, z: -20, turn: WEST }], { x: -29, y: 0.04, z: -6.4, turn: NORTH }, -8, 200),
   bayis_rishon: RISHON,
   bayis_sheni_ezra: EZRA,

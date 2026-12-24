@@ -39,6 +39,7 @@ import {
 } from '../data/herodianMount';
 import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
+import { GIVON_POOL, givonGround } from '../data/givonGround';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
 import { drawerCoversScene } from '../ui/drawerDock';
@@ -341,6 +342,7 @@ type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 /** As `RETAKES`: pass beside the Kohen Gadol at the golden altar and clear of the incense, not through them. */
 const ERA_RETAKES: Readonly<Record<EarlierEra, typeof RETAKES>> = {
   mishkan: [{ at: 37.6, half: 1.3, offset: [0, 0.8, -1.3] }],
+  givon: [],
   shiloh: [],
   bayis_rishon: [{ at: 42.4, half: 0.9, offset: [0, 0.4, 1.7] }],
   bayis_sheni_ezra: [{ at: 40.2, half: 1.8, offset: [0, 0.6, 2.2] }],
@@ -413,6 +415,7 @@ const { house: early } = ERA_LAYOUT.bayis_sheni_ezra;
 const upper = ERA_LAYOUT.bayis_sheni.levels.ulam;
 const INTERIORS: Readonly<Record<TempleEraId, Interior>> = {
   mishkan: { west: [tent.x0 - 1, tent.x0], east: [tent.x1 + 5, tent.x1 - 5], side: [tent.halfWidth + 1, tent.halfWidth], floor: [-1, 0], roof: [tent.height + 1, tent.height] },
+  givon: { west: [tent.x0 - 1, tent.x0], east: [tent.x1 + 5, tent.x1 - 5], side: [tent.halfWidth + 1, tent.halfWidth], floor: [-1, 0], roof: [tent.height + 1, tent.height] },
   // Stone walls two amos thick, with cloth over them.
   shiloh: { west: [tent.x0 - 2, tent.x0], east: [tent.x1 + 5, tent.x1 - 5], side: [tent.halfWidth + 2, tent.halfWidth], floor: [-1, 0], roof: [tent.height + 1, tent.height - 0.5] },
   bayis_rishon: { west: [-142, -136], east: [house.x1 + 8, house.x1 - 6], side: [13, 10], floor: [-1, 0], roof: [house.height + 2, house.height - 1] },
@@ -458,6 +461,7 @@ const DROP = 1.1;
 /** Nobody walks on a roof: the top of the altar is the highest floor of every era. */
 const HIGHEST: Readonly<Record<TempleEraId, number>> = {
   mishkan: 3.15, shiloh: 3.15, bayis_rishon: 9.15,
+  givon: 3.15,
   bayis_sheni_ezra: ERA_LAYOUT.bayis_sheni_ezra.altarTopY + 0.1, bayis_sheni: ERA_LAYOUT.bayis_sheni.altarTopY + 0.1, bayis_shlishi: MIZBEACH_HAOLAH.topY + 0.1,
 };
 /** Upper floors that a walker may already stand on: the Aliyah of the Herodian House, reached by the Mesibah. */
@@ -1169,14 +1173,14 @@ const menorahBody = (x: number, z: number, y: number, turned = false): Solid => 
 const shulchanBody = (x: number, z: number, y: number, turned = false): Solid => vesselBody(x, z, 1.05, 0.58, y, y + 2.5, turned);
 const censerBody = (x: number, y: number): Solid => body(x - 0.55, x + 0.55, -0.55, 0.55, y, y + 2.2);
 /** The Paroches, the vessels, the altar and the Kiyor. They stand in the same places in the Mishkan and at Shiloh. */
-function vesselsOfMoshe(floor: number, turns: VesselTurns, tallAltar = false): Solid[] {
+function vesselsOfMoshe(floor: number, turns: VesselTurns, tallAltar = false, givon = false): Solid[] {
   const { parochesX, aron, altar: [ax], kiyor, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.mishkan;
   return [
     ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
     // The Menorah in the south and the Shulchan in the north stand at `vesselsX`, the golden altar at `incenseX` (`buildMishkan`).
     // When the Shulchan turns north–south, slide it 0.75 amos north (matching `shittahVisuals.ts`) so the aisle past the golden altar stays 1.15 amos wide.
     menorahBody(vesselsX, menorahZ, floor, turns.menorah), shulchanBody(vesselsX, shulchanZ - (turns.shulchan ? 0.75 : 0), floor, turns.shulchan), censerBody(incenseX, floor),
-    body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3),
+    ...(givon ? [] : [body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3)]),
     ...(tallAltar
       ? [slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 9.05), drum(ax, 0, 1.4, 9.05, 11), slope('z', 20.5, 2.5, 0.04, 9.05, ax - 1.5, ax + 1.5)]
       : [slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4)]),
@@ -1201,7 +1205,7 @@ function heichalVessels(floor: number, stone: Span, turns: VesselTurns): Solid[]
   ];
 }
 
-function mishkanGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
+function mishkanGround(turns: VesselTurns, reading: ShittahOptions, givon = false): Solid[] {
   const { courtyard: c } = ERA_LAYOUT.mishkan;
   const floor = 0.04;
   const inline = reading.mishkanCourtyardMasach === 'inline_rolled';
@@ -1217,8 +1221,7 @@ function mishkanGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       ...wall('z', -10.2, 10.2, c.x1 + 9.75, c.x1 + 10.25, floor, 4.9),
     ];
   return [
-    ...SHARED_APPROACHES,
-    mount(floor),
+    ...(givon ? [] : [...SHARED_APPROACHES, mount(floor)]),
     ...wall('x', c.x0, c.x1, c.z0 - 0.2, c.z0 + 0.2, floor, 4.8), ...wall('x', c.x0, c.x1, c.z1 - 0.2, c.z1 + 0.2, floor, 4.8),
     ...wall('z', c.z0, c.z1, c.x0 - 0.2, c.x0 + 0.2, floor, 4.8),
     ...wall('z', c.z0, c.z1, c.x1 - 0.2, c.x1 + 0.2, floor, 4.8, [{ a: -10, b: 10 }]),
@@ -1228,7 +1231,7 @@ function mishkanGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     // The five posts of the entrance stand two amos apart. A narrow outline lets the walker pass between them.
     ...[-4, -2, 0, 2, 4].map((z) => drum(tent.x1 + 0.5, z, 0.06, floor, 9)),
     ...[-1, 1].map((s) => body(tent.x1, tent.x1 + 1, Math.min(s * 2.6, s * 5), Math.max(s * 2.6, s * 5), floor, 9)),
-    ...vesselsOfMoshe(floor, turns, reading.mishkanAltarHeight === 'r_yose_10'),
+    ...vesselsOfMoshe(floor, turns, reading.mishkanAltarHeight === 'r_yose_10', givon),
   ];
 }
 
@@ -2300,7 +2303,8 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
 }
 
 const ERA_GROUNDS: Readonly<Record<EarlierEra, (turns: VesselTurns, reading: ShittahOptions, rishonBroadWall?: boolean) => Solid[]>> = {
-  mishkan: mishkanGround, shiloh: shilohGround, bayis_rishon: rishonGround, bayis_sheni_ezra: ezraGround, bayis_sheni: sheniGround,
+  mishkan: (turns, reading) => mishkanGround(turns, reading), shiloh: shilohGround,
+  givon: (turns, reading) => mishkanGround(turns, reading, true), bayis_rishon: rishonGround, bayis_sheni_ezra: ezraGround, bayis_sheni: sheniGround,
 };
 /** Cache only the readings that move solids in this era. */
 const eraGrounds = new Map<string, readonly Solid[]>();
@@ -2441,7 +2445,7 @@ function groundOf(
     : '';
   const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
-  const mishkanExtra = era === 'mishkan' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
+  const mishkanExtra = era === 'mishkan' || era === 'givon' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
   const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}` : '';
   const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanExtra}${rishonExtra}`;
   let solids = eraGrounds.get(key);
@@ -2460,7 +2464,7 @@ function groundOf(
 export function groundElevationAt(
   x: number, z: number, era: TempleEraId = 'bayis_shlishi', existingPlatformOn = true, reading: ShittahOptions = DEFAULT_SHITTAH,
 ): number {
-  let best: number = LEVELS.approach;
+  let best: number = era === 'givon' ? givonGround(x, z) : LEVELS.approach;
   for (const solid of groundOf(era, reading, existingPlatformOn)) {
     if (solid.noFloor || solid.overhead || x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1]) continue;
     const top = solid.top(x, z);
@@ -2649,6 +2653,7 @@ export class WalkGround {
 
   private baseFloor(x: number, z: number): number {
     const scale = this.amahMeters / BASE_AMAH_METERS;
+    if (this.era === 'givon') return givonGround(this.worldX(x) / AMAH, z * scale) / scale;
     const ground = scale === 1 ? baseGround(x, z) : baseGround(this.worldX(x) / AMAH, z * scale) / scale;
     const landing = this.cityFloor(this.worldX(x), z * this.amahMeters);
     return landing === null ? ground : landing / this.amahMeters;
@@ -2694,6 +2699,12 @@ export class WalkGround {
         && !(this.era === 'bayis_shlishi' && this.existingPlatform)) {
       const wx = this.worldX(x);
       if (wx >= 144 && wx <= 152 && (Math.abs(wx - 148) > 0.72 || wz >= 424)) return true;
+    }
+    if (this.era === 'givon') {
+      const p = GIVON_POOL;
+      const r = Math.hypot(this.worldX(x) / AMAH - p.x, z * this.amahMeters / AMAH - p.z);
+      // The shaft stays open to view. Keep shoulders off the inner drop and out of the cut rock.
+      if (r < p.radius - p.width + 0.45 || (r < p.radius && feet * this.amahMeters < (p.rim - 1) * AMAH && r > p.radius - 0.42)) return true;
     }
     const ceilY = feet + BODY_HEIGHT_METERS / this.amahMeters;
     const stepY = feet + STEP;
@@ -2765,7 +2776,7 @@ export class WalkGround {
     if (channel && channel.offset <= TUNNEL_WALK_RADIUS + 1e-6) return channel.floor / this.amahMeters;
     const maxWalkTop = HIGHEST[this.era] + 0.5;
     let probeY = camY;
-    let best: number | null = null;
+    let best: number | null = this.era === 'givon' ? this.baseFloor(x, z) : null;
     const count = this.query(x, z, 0.35);
     // Each raise changes eligibility later in the same pass. Merge back
     // into original solid order without allocating a sorted slice.
@@ -3075,6 +3086,7 @@ const SANCTUARY_OUTER: Readonly<Record<TempleEraId, { x: Span; y: Span; z: Span 
   bayis_sheni_ezra: { x: [-142, -50], y: [21, 55], z: [-24, 24] },
   bayis_rishon: { x: [-142, -58], y: [-1, 33], z: [-18, 18] },
   mishkan: { x: [-131, -97], y: [-1, 12], z: [-7, 7] },
+  givon: { x: [-131, -97], y: [-1, 12], z: [-7, 7] },
   shiloh: { x: [-131, -96], y: [-1, 12], z: [-8, 8] },
 };
 
@@ -3165,6 +3177,7 @@ export function resetStuckOrbitControls(controls: OrbitControls, clearPointers =
 /** Walls between the rooms of the House, in world metres along x. */
 const PARTITION_X: Readonly<Record<TempleEraId, readonly number[]>> = {
   mishkan: [tent.x1 * AMAH, ERA_LAYOUT.mishkan.parochesX * AMAH],
+  givon: [tent.x1 * AMAH, ERA_LAYOUT.givon.parochesX * AMAH],
   shiloh: [(ERA_LAYOUT.shiloh.doorpostX + 1) * AMAH, ERA_LAYOUT.shiloh.parochesX * AMAH],
   bayis_rishon: [-71 * AMAH, -114 * AMAH],
   bayis_sheni_ezra: [-70 * AMAH, -113.5 * AMAH],
@@ -3174,6 +3187,7 @@ const PARTITION_X: Readonly<Record<TempleEraId, readonly number[]>> = {
 /** Centre and reach of the close shadow map for the rooms of the House, in amos. */
 const INDOOR_SHADOW: Readonly<Record<TempleEraId, readonly [centre: Vec3, reach: number]>> = {
   mishkan: [[-113, 5, 0], 24],
+  givon: [[-113, 5, 0], 24],
   shiloh: [[-113, 5, 0], 24],
   bayis_rishon: [[-98, 14, 0], 48],
   bayis_sheni_ezra: [[-97, 33, 0], 48],
@@ -3241,6 +3255,7 @@ const RUN_SPEED_METERS_PER_SEC = 9;
 /** Where a walk begins when the camera is far from the Mount: before the way in from the east. */
 const EAST_GATE: Readonly<Record<TempleEraId, Vec3>> = {
   mishkan: [-22, 0.04, 0],
+  givon: [-22, 0.04, 0],
   shiloh: [-22, 0.04, 0],
   bayis_rishon: [100, 0, 0],
   bayis_sheni_ezra: [200, 0.04, 0],
@@ -3961,17 +3976,18 @@ export class CinematicFlythrough {
     const xAmos = this.ground.amosX(cam.x);
     const zAmos = cam.z / this.amahMeters;
     const camYAmos = cam.y / this.amahMeters;
-    if (this.era === 'mishkan' || this.era === 'shiloh') {
+    if (this.era === 'mishkan' || this.era === 'shiloh' || this.era === 'givon') {
       const clearanceM = 1.45;
       const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / this.amahMeters + 0.05);
-      const minY = Math.max(clearanceM, solidTop !== null ? solidTop * this.amahMeters + clearanceM : clearanceM);
+      const minY = this.era === 'givon' ? (solidTop ?? 0) * this.amahMeters + clearanceM
+        : Math.max(clearanceM, solidTop !== null ? solidTop * this.amahMeters + clearanceM : clearanceM);
       if (cam.y < minY) {
         const lift = minY - cam.y;
         cam.y = minY;
         tgt.y += lift;
         this.engine.camera.lookAt(tgt);
       }
-      if (tgt.y < 0.2) tgt.y = 0.2;
+      if (this.era !== 'givon' && tgt.y < 0.2) tgt.y = 0.2;
       this.lastClampCam.copy(cam);
       this.lastClampTarget.copy(tgt);
       return;

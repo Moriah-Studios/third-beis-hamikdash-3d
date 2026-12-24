@@ -731,6 +731,7 @@ export const RU_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
 export const RU_ERA_SHORT_LABELS: Readonly<Record<string, string>> = {
   mishkan: 'Мишкан (Синай)',
   shiloh: 'Мишкан в Шило',
+  givon: 'Великая бама · Гивон',
   bayis_rishon: 'Первый Храм',
   bayis_sheni_ezra: 'Второй Храм (Эзра)',
   bayis_sheni: 'Второй Храм (Ирод)',
@@ -1083,6 +1084,7 @@ export const RU_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '«Наш стан — у самого двора: мы охраняем священные сосуды и несём их на плечах всякий раз, когда поднимается облако!»',
     citation: 'Бемидбар 3:29–31 · 7:9',
     eras: {
+      givon: { speech: 'Наши предки несли священные сосуды на плечах через пустыню.' },
       shiloh: { speech: 'Наши предки несли священные сосуды на плечах через пустыню.' },
     },
   },
@@ -1099,6 +1101,7 @@ export const RU_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '«Здесь, у внешнего входа, мы изливаем сердце в тихой молитве — как Хана в Шило, чьи губы двигались беззвучно. Её молитва стала образцом для всех поколений Израиля».',
     citation: 'Шмуэль I 1:13 · Брахот 31а',
     eras: {
+      givon: { speech: 'Здесь, в Гивоне, стоят шатёр Моше и медный жертвенник Бецалеля. Ковчег в шатре Давида.', citation: 'Диврей а-Ямим II 1:3–5' },
       mishkan: {
         speech: 'Каждая семья стоит станом у своего знамени вокруг Оэль Моэд.',
         citation: 'Бемидбар 2:2',

@@ -476,6 +476,7 @@ function house(west: number, floor: number, top: number, half: number, portals: 
 export const HOUSES: Record<TempleEraId, House> = {
   bayis_shlishi: third,
   mishkan: house(-129, 0, 10.35, 5, [span(-99, -98, 0, 10, 2.6), span(-119, -118.6, 0, 10, 1.85)]),
+  givon: house(-129, 0, 10.35, 5, [span(-99, -98, 0, 10, 2.6), span(-119, -118.6, 0, 10, 1.85)]),
   shiloh: house(-129, 0, 10, 5, [span(-99, -97, 0, 7.5, 2.7), span(-119, -118.6, 0, 10, 1.85)]),
   bayis_rishon: house(-134, 0, 30, 10, [span(-74, -68, 0, 20, 5), span(-114, -112, 0, 10.4, 2.2)], 10,
     Array.from({ length: 5 }, (_, i) => {

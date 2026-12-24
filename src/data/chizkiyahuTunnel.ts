@@ -23,7 +23,7 @@ export const SHILOACH_STEPS = Array.from({ length: 15 }, (_, i) => ({
 }));
 
 export function hasChizkiyahuTunnel(era: TempleEraId): boolean {
-  return era !== 'mishkan' && era !== 'shiloh';
+  return era !== 'mishkan' && era !== 'shiloh' && era !== 'givon';
 }
 
 function stations() {

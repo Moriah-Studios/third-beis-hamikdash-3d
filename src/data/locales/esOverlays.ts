@@ -591,6 +591,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Patio de 100 × 50 amot (48 × 24 m)',
       shiloh: 'Recinto de piedra mostrado a 100 × 50 amot',
+      givon: 'Patio de 100 × 50 amot (48 × 24 m)',
       bayis_rishon: 'No se indica ninguna medida en el Tanaj. Un patio interior de piedra labrada y cedro, y un gran patio alrededor',
       bayis_sheni_ezra: 'Límites iniciales inciertos. El modelo utiliza las dimensiones posteriores de los patios y un muro sencillo alrededor de 500 × 500 amot',
       bayis_sheni: 'Har HaBayit 500 × 500 amot (240 m); Azará 187 × 135; Ezrat Nashim 135 × 135',
@@ -603,6 +604,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: '30 × 10 × 10 amot: Kodesh 20 × 10, Kodesh HaKodashim 10 × 10',
       shiloh: '30 × 10 × 10 amot según el plano del Mishkán, con muros de piedra',
+      givon: '30 × 10 × 10 amot: Kodesh 20 × 10, Kodesh HaKodashim 10 × 10',
       bayis_rishon: '60 × 20 × 30 amot: Heijal 40, Devir 20 × 20 × 20; Ulam de 20 de ancho y 10 de fondo',
       bayis_sheni_ezra: '60 × 60 amot de altura y anchura, conforme al decreto de Kóresh',
       bayis_sheni: '100 × 100 × 100 amot, ancho al frente (100) y estrecho atrás (70); interior del Heijal 40 × 20 × 40',
@@ -615,6 +617,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Masaj sobre cinco columnas de acacia en basas de bronce',
       shiloh: 'Elí se sentaba junto a la jamba de la puerta. En el modelo aparece un dintel de madera sobre jambas de piedra',
+      givon: 'Masaj sobre cinco columnas de acacia en basas de bronce',
       bayis_rishon: 'Yajín y Boaz, de 18 amot de altura con capiteles de 5 amot, delante del Ulam',
       bayis_sheni_ezra: 'Entrada sencilla de piedra con armazón interior de cedro. Dimensiones desconocidas',
       bayis_sheni: 'Puerta del Ulam de 40 × 20 amot bajo cinco vigas (Maltarot); vid dorada',
@@ -627,6 +630,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Sin patio separado. El atrio tiene una sola puerta: un Masaj de 20 amot al este',
       shiloh: 'Un solo patio. Los Kodashim Kalim podían comerse en cualquier punto desde donde se divisara Shiló',
+      givon: 'En tiempos de Nov y Guivón se permitían altares privados para ciertas ofrendas.',
       bayis_rishon: 'Patio interior y gran patio. No se describe un patio de las mujeres',
       bayis_sheni_ezra: 'Se muestra una Ezrat Nashim amurallada antes de añadirse el Pórtico Real',
       bayis_sheni: 'Ezrat Nashim 135 × 135 amot, cuatro cámaras descubiertas de 40 × 40 y quince escalones curvos hacia Nikanor; Ezrat Yisrael y Ezrat Kohanim de 11 amot cada una',
@@ -639,6 +643,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: '5 × 5 × 3 amot de acacia revestida de bronce; cuatro cuernos; rejilla Majbar; rampa de tierra',
       shiloh: '5 × 5 × 3 amot en el modelo. Bronce relleno de piedras según Rabí Natán',
+      givon: '5 × 5 × 3 amot de acacia revestida de bronce; cuatro cuernos; rejilla Majbar; rampa de tierra',
       bayis_rishon: 'Piedras enteras sin labrar: Yesod de 28 × 28 ascendiendo por Sóvev de 26 × 26 y Keranot de 24 × 24 hasta un hogar de 20 × 20 y 10 amot de altura (Rabí Yose)',
       bayis_sheni_ezra: 'Piedra encalada, ampliada de 28 × 28 a 32 × 32 amot, con rampa al sur',
       bayis_sheni: '32 × 32 amot en la base, cerca de 10 amot de altura y pira de 24 × 24; piedra sin labrar encalada; Kévesh de 32 × 16',
@@ -651,6 +656,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Kiyor de cobre y su base Kanó; no se indica medida',
       shiloh: 'Kiyor de cobre entre el altar y la entrada',
+      givon: 'Kiyor de cobre y su base Kanó; no se indica medida',
       bayis_rishon: 'Yam Shel Shlomo, de 10 amot de diámetro y 5 de altura, sobre 12 toros; diez Mejonot con ruedas de 4 × 4 × 3 amot',
       bayis_sheni_ezra: 'En el modelo aparece un Kiyor sencillo al sur de la línea central',
       bayis_sheni: 'Kiyor de doce caños hecho por Ben Katín; un Mujní lo hace descender al agua',
@@ -663,6 +669,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Una Menorah de siete lámparas, un Shulján con doce panes y un altar de oro',
       shiloh: 'La Menorah, el Shulján y el altar de oro del Mishkán',
+      givon: 'Una Menorah de siete lámparas, un Shulján con doce panes y un altar de oro',
       bayis_rishon: 'Shlomó añadió diez menorot y diez shuljanot. La Menorah y el Shulján de Moshé ocupan el centro, con cinco a cada lado',
       bayis_sheni_ezra: 'Una mesa y un altar de oro. La Menorah de los Jashmonaim pasó de hierro estañado a plata y luego a oro',
       bayis_sheni: 'Una Menorah, un Shulján y un altar de oro',
@@ -675,6 +682,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Arón de 2.5 × 1.5 × 1.5 amot con Kaporet y dos Keruvim de oro, detrás de una Parojet sobre cuatro columnas',
       shiloh: 'El Arón detrás de la Parojet dentro del santuario de piedra',
+      givon: 'La cámara está vacía. David llevó el Arca a su tienda en Jerusalén.',
       bayis_rishon: '20 × 20 × 20 amot, revestido de oro. El Arón bajo dos Keruvim de madera de olivo de 10 amot',
       bayis_sheni_ezra: 'Sin Arón. La Even HaShtiyah sobresalía tres dedos por encima del suelo',
       bayis_sheni: 'Vacío. Solo la Even HaShtiyah, de tres dedos de altura; dos Parojet cuelgan delante de ella',
@@ -687,6 +695,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Ninguna. El muro es una hilera de tablones',
       shiloh: 'No se especifican cámaras laterales para Shiló',
+      givon: 'Ninguna. El muro es una hilera de tablones',
       bayis_rishon: 'Yatzi’a de tres pisos, cada uno de 5 amot de altura, y de 5, 6 y 7 amot de ancho, apoyados en rebajes del muro',
       bayis_sheni_ezra: 'Se desconoce la cantidad inicial de cámaras',
       bayis_sheni: '38 Ta’im: 15 al norte, 15 al sur y 8 al oeste, distribuidos en tres pisos',
@@ -699,6 +708,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Cuatro cubiertas: Yeri’ot con Keruvim, pelo de cabra Izim, pieles de carnero teñidas de rojo y Tajash',
       shiloh: 'Yeri’ot tejidas y pelo de cabra sobre muros de piedra, sin techo rígido',
+      givon: 'Cuatro cubiertas de tejido, pelo de cabra, pieles de carnero teñidas de rojo y tájash',
       bayis_rishon: 'Vigas y tablones de cedro sobre la Casa',
       bayis_sheni_ezra: 'Detalles del techo inciertos. Tres hiladas exteriores de piedra con cedro únicamente como revestimiento y armazón interior (Rashi sobre Ezra 6:4; Beit HaBejirá 1:9)',
       bayis_sheni: 'El Koleh Orev corona el parapeto de 3 amot con una franja continua de hierro forjado de una amá de altura, afilada como una espada',
@@ -711,6 +721,7 @@ export const ES_ERA_COMPARISON: Readonly<Record<string, LocaleEraComparisonRow>>
     values: {
       mishkan: 'Shemot 25–31, 35–40; Rashi; Rambán; Shabat 98',
       shiloh: 'Shmuel I 1–4, Zevajim 112b y 118a–b, Meguilá 10a',
+      givon: 'Divré Haiamim II 1:3–6 · Zevajim 14:7',
       bayis_rishon: 'Melajim I 6–8; Divrei HaYamim II 3–4; Yirmiyahu 52',
       bayis_sheni_ezra: 'Ezra 3 y 6, Jagai 2:3, Zevajim 61b, Menajot 28b',
       bayis_sheni: 'Mishná Middot 1–5; Mishná Yoma 3 y 5; Rambam, Hiljot Beit HaBejirá',

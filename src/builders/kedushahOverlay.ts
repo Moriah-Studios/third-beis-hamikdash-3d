@@ -254,7 +254,7 @@ export function createKedushahController(container: HTMLElement, callbacks: {
 
   function renderLegend() {
     const t = labels[lang]
-    const camp = era === 'mishkan' || era === 'shiloh'
+    const camp = era === 'mishkan' || era === 'shiloh' || era === 'givon'
     const names = legendNames(camp)
     legend.setAttribute('aria-label', t.title)
     if (role !== 'all') {

@@ -19,6 +19,7 @@ const CAMP_VIEWS = {
  */
 export const HAR_HABAYIS_VIEWS: Readonly<Partial<Record<TempleEraId, Partial<Record<HarHabayisStationId, EraCamera>>>>> = {
   mishkan: { ...CAMP_VIEWS, har_torah_porticoes: view([4, 9, 8], [-8, 1, 18.5], 50) },
+  givon: { ...CAMP_VIEWS, har_torah_porticoes: view([4, 9, 8], [-8, 1, 18.5], 50) },
   shiloh: { ...CAMP_VIEWS, har_torah_porticoes: view([-4, 9, 12], [-17, 1, 21.5], 50) },
   bayis_rishon: {
     har_hakafah_pilgrims: view([78, 11, 40], [66, 1, 8], 52),

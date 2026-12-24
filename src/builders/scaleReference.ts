@@ -131,7 +131,7 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
 
   const locScale = getLocaleContent(lang)?.scaleRef;
   const labels: LabelSpec[] = [];
-  const tent = era === 'mishkan' || era === 'shiloh';
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
 
   const amahMeters = AMAH_STANDARDS[amah].meters;
   const scale = amahMeters / BASE_AMAH_METERS;

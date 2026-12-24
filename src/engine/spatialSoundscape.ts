@@ -106,11 +106,11 @@ export interface SoundscapeLayers {
 }
 
 const CROWD: Readonly<Record<TempleEraId, number>> = {
-  bayis_shlishi: 1, bayis_sheni: 1, bayis_rishon: 0.8, bayis_sheni_ezra: 0.42, shiloh: 0.3, mishkan: 0.26,
+  bayis_shlishi: 1, bayis_sheni: 1, bayis_rishon: 0.8, bayis_sheni_ezra: 0.42, shiloh: 0.3, givon: 0.34, mishkan: 0.26,
 };
 /** Desert wind at the Mishkan, a breeze on the hill of Shiloh, and air between pillars at the Houses. */
 const AIR: Readonly<Record<TempleEraId, readonly [gain: number, hz: number]>> = {
-  mishkan: [0.034, 190], shiloh: [0.026, 300], bayis_rishon: [0.016, 420], bayis_sheni_ezra: [0.017, 400],
+  mishkan: [0.034, 190], shiloh: [0.026, 300], givon: [0.03, 280], bayis_rishon: [0.016, 420], bayis_sheni_ezra: [0.017, 400],
   bayis_sheni: [0.016, 430], bayis_shlishi: [0.016, 440],
 };
 
@@ -121,7 +121,7 @@ export function soundscapeLayers(input: {
   const open = input.tunnel ? 0.05 : input.interior ? 0.14 : 1;
   const reach = Math.max(0.1, 1 - clamp01((input.heightAmos - 12) / 110)) * Math.max(0.08, 1 - clamp01((input.rangeAmos - 220) / 320));
   const [air, airHz] = AIR[input.era];
-  const house = input.era !== 'mishkan' && input.era !== 'shiloh';
+  const house = input.era !== 'mishkan' && input.era !== 'shiloh' && input.era !== 'givon';
   return {
     crowd: 0.034 * CROWD[input.era] * (input.night ? 0.05 : 1) * reach * open,
     air: air * (input.night ? 0.8 : 1) * open,

@@ -384,7 +384,7 @@ async function checkChizkiyahuTunnel(vite) {
     const line = core.geometry.getAttribute('position');
     assert.equal(line.count, path.length);
     path.forEach((p, i) => assert.ok(new T.Vector3().fromBufferAttribute(line, i).distanceTo(new T.Vector3(...p)) < 0.0001));
-    for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+    for (const era of ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
       const active = era.startsWith('bayis_');
       walk.setEra(era);
       tunnel.setEra(era);
@@ -537,7 +537,7 @@ async function checkVisibilityAndWallClamping(vite) {
     assert.ok(portal.containsPoint(new THREE.Vector3(-113.5 * AMAH, 25 * AMAH, -8 * AMAH)), `${era} PORTALS[2] must cover north (-Z) Amah Traksin opening`);
   }
 
-  // 2. Moving-figure inside classification across all 6 eras + cutaway override.
+  // 2. Moving-figure inside classification across all 7 eras + cutaway override.
   const stubRenderer = { shadowMap: { render: () => {}, autoUpdate: true, needsUpdate: true } };
   const scene = new THREE.Scene();
   const vis = new VisibilitySet(scene, stubRenderer);
@@ -710,7 +710,7 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
   // 3. Kodesh vessel placement of the Mishkan and Shiloh. Rashi Shemos 26:35; Yoma 33b.
   check('3. Mishkan & Shiloh: Shulchan–Menorah line and golden altar in the inner western half of the Kodesh', async () => {
     const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
-    for (const era of ['mishkan', 'shiloh']) {
+    for (const era of ['mishkan', 'shiloh', 'givon']) {
       const { vesselsX, incenseX } = ERA_LAYOUT[era];
       assert.ok(vesselsX < -109, `${era}.vesselsX (${vesselsX}) must lie in the inner western half of the Kodesh (-119..-99): < -109`);
       assert.ok(incenseX < -109, `${era}.incenseX (${incenseX}) must lie in the inner western half of the Kodesh (-119..-99): < -109`);
@@ -797,7 +797,7 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
     const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
     const stone = ERA_LAYOUT.bayis_sheni.levels.ulam + 0.08 + 3 / 24;
     for (const [era, y] of Object.entries({
-      mishkan: 0.04, shiloh: 0.06, bayis_rishon: 0.08, bayis_sheni_ezra: stone, bayis_sheni: stone, bayis_shlishi: 10.08,
+      mishkan: 0.04, shiloh: 0.06, givon: 0.04, bayis_rishon: 0.08, bayis_sheni_ezra: stone, bayis_sheni: stone, bayis_shlishi: 10.08,
     })) assert.equal(getEraRitePlaceAmos('pan', era).pos[1], y, era);
   });
 
@@ -1107,7 +1107,7 @@ async function checkEraSpecsPass4(vite) {
 }
 
 /**
- * Pass #5: Bayis Shlishi joins the declarative specs, so that all six eras are specified. Its coordinates come from
+ * Pass #5: Bayis Shlishi joins the declarative specs, so that all seven eras are specified. Its coordinates come from
  * `dimensions.ts`; the checks below compare with that module rather than with fixed numbers.
  */
 async function checkEraSpecsPass5(vite) {
@@ -1117,8 +1117,8 @@ async function checkEraSpecsPass5(vite) {
   const THREE = await import('three');
   const stub = new THREE.MeshStandardMaterial();
   const materials = new Proxy({}, { get: () => stub });
-  console.log('\nArchitectural Pass #5 Era Specs (all six eras)');
-  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  console.log('\nArchitectural Pass #5 Era Specs (all seven eras)');
+  const eras = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   assert.deepEqual(Object.keys(specs.ERA_SPECS), eras);
   for (const era of eras) {
     const spec = specs.ERA_SPECS[era];
@@ -1137,7 +1137,7 @@ async function checkEraSpecsPass5(vite) {
     assert.ok(triangles > 0, `${era}: empty preview`);
     group.dispose();
   }
-  console.log(`  PASS  ERA_SPECS covers all six eras; each validates with 0 issues and compiles a finite preview`);
+  console.log(`  PASS  ERA_SPECS covers all seven eras; each validates with 0 issues and compiles a finite preview`);
 
   const third = specs.BAYIS_SHLISHI_SPEC;
   const byId = new Map(third.primitives.map((p) => [p.id, p]));
@@ -1489,7 +1489,7 @@ async function checkSystemicPass8(vite) {
 }
 
 /**
- * Pass #9: Seder HaKorbanos (8 stages in all six eras), the Classroom | Realistic view, the laws of the zones for the
+ * Pass #9: Seder HaKorbanos (8 stages in all seven eras), the Classroom | Realistic view, the laws of the zones for the
  * offerings with Tzafon, the pilgrims and the korbanos stage without PointLights, and the HUD wiring of the toggle.
  */
 async function checkKorbanosPass9(vite) {
@@ -1506,8 +1506,8 @@ async function checkKorbanosPass9(vite) {
   const checks = [];
   const check = (label, fn) => checks.push([label, fn]);
 
-  check('1a. KORBANOS_SEQUENCE: 10 stages in all 6 eras, one per KorbanStageKind, bilingual citations, pure Hebrew', () => {
-    assert.equal(eras.length, 6, 'six eras expected');
+  check('1a. KORBANOS_SEQUENCE: 10 stages in all 7 eras, one per KorbanStageKind, bilingual citations, pure Hebrew', () => {
+    assert.equal(eras.length, 7, 'seven eras expected');
     assert.equal(seqMod.AVODAH_SEQUENCES.korbanos, korbanos.KORBANOS_SEQUENCE, "AVODAH_SEQUENCES.korbanos must be KORBANOS_SEQUENCE");
     assert.equal(korbanos.KORBAN_STAGE_KINDS.length, 10);
     for (const era of eras) {
@@ -1545,7 +1545,7 @@ async function checkKorbanosPass9(vite) {
     }
   });
 
-  check('1b. Every korbanos stage camera clears the floor, the altar, the Kevesh/ramp, the Ulam steps and the Kiyor in all 6 eras', () => {
+  check('1b. Every korbanos stage camera clears the floor, the altar, the Kevesh/ramp, the Ulam steps and the Kiyor in all 7 eras', () => {
     const third = ERA_LAYOUT.bayis_shlishi;
     const sheni = (era) => ({
       floor: ERA_LAYOUT[era].levels.kohanim,
@@ -1565,7 +1565,7 @@ async function checkKorbanosPass9(vite) {
     };
     const GEOMETRY = {
       mishkan: tent,
-      shiloh: tent,
+      shiloh: tent, givon: tent,
       bayis_rishon: {
         floor: 0,
         altar: { c: ERA_LAYOUT.bayis_rishon.altar, x: [-14, 14], z: [-14, 14], top: 10 },
@@ -1608,7 +1608,7 @@ async function checkKorbanosPass9(vite) {
         views++;
       }
     }
-    assert.equal(views, 60);
+    assert.equal(views, eras.length * korbanos.KORBAN_STAGE_KINDS.length);
   });
 
   check("2. AVODAH_REALISM_MODES defaults to 'classroom' and includes 'realistic'; HUD, main.ts and i18n wire the toggle", () => {
@@ -1652,7 +1652,7 @@ async function checkKorbanosPass9(vite) {
         }
       }
       const [ax, , az] = ERA_LAYOUT[era].altar;
-      const half = era === 'mishkan' || era === 'shiloh' ? 2.5 : era === 'bayis_rishon' ? 14 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
+      const half = era === 'mishkan' || era === 'shiloh' || era === 'givon' ? 2.5 : era === 'bayis_rishon' ? 14 : dims.MIZBEACH_HAOLAH.widths[0] / 2;
       const north = [ax, az - half - 2];
       const south = [ax, az + half + 2];
       const at = ([x, z]) => zones.korbanosLawForZone(zones.resolveKedushahZone(x, z, era).zone, x, z, era);
@@ -1819,7 +1819,7 @@ async function checkPass10(vite) {
   check('H3. Vessel colliders turn with the reading of the vessels (Mishkan, Shiloh and both Second Houses)', () => {
     const footprints = (era, vesselOrientation) => {
       const { vesselsX: x = -100, menorahZ = 6.5, shulchanZ = -7 } = ERA_LAYOUT[era];
-      const shulchanShift = (era === 'mishkan' || era === 'shiloh') && vesselOrientation === 'north_south' ? -0.75 : 0;
+      const shulchanShift = (era === 'mishkan' || era === 'shiloh' || era === 'givon') && vesselOrientation === 'north_south' ? -0.75 : 0;
       const { walk } = ground(era, { vesselOrientation });
       return [menorahZ, shulchanZ + shulchanShift].map((at) => {
         const found = walk.solids.filter((s) => s.noFloor && s.x[1] - s.x[0] < 4 && s.z[1] - s.z[0] < 4
@@ -1828,7 +1828,7 @@ async function checkPass10(vite) {
         return found[0].x[1] - found[0].x[0] > found[0].z[1] - found[0].z[0] ? 'x' : 'z';
       });
     };
-    for (const era of ['mishkan', 'shiloh', 'bayis_sheni_ezra', 'bayis_sheni']) {
+    for (const era of ['mishkan', 'shiloh', 'givon', 'bayis_sheni_ezra', 'bayis_sheni']) {
       // The long side of the Menorah, then of the Shulchan.
       assert.deepEqual(footprints(era, 'rambam_mixed'), ['z', 'x'], `${era}: rambam_mixed`);
       assert.deepEqual(footprints(era, 'north_south'), ['z', 'z'], `${era}: north_south`);
@@ -1836,7 +1836,7 @@ async function checkPass10(vite) {
     }
   });
 
-  check('H4. Menorah 12-tefach (2-amah) span and 2½-amah wall-to-edge clearance across all six eras (Yoma 33b, Menachos 99a)', () => {
+  check('H4. Menorah 12-tefach (2-amah) span and 2½-amah wall-to-edge clearance across all seven eras (Yoma 33b, Menachos 99a)', () => {
     const nearEq = (a, b, label) => assert.ok(Math.abs(a - b) < 1e-9, `${label}: expected ${b}, got ${a}`);
     nearEq(MENORAH.size[2], 2, 'MENORAH N–S span');
     nearEq(10 - (MENORAH.position[2] + MENORAH.size[2] / 2), 2.5, 'Bayis Shlishi Menorah south-wall clear gap');
@@ -1844,7 +1844,7 @@ async function checkPass10(vite) {
       assert.ok(step.z[0] >= 5.5 - 1e-9 && step.z[1] <= 7.5 + 1e-9, `Even HaMa’alos z=[${step.z}] must stay inside [5.5, 7.5]`);
     }
     nearEq(10 - Math.abs(SHULCHAN.position[2] - SHULCHAN.size[2] / 2), 2.5, 'Bayis Shlishi Shulchan north-wall clear gap');
-    for (const era of ['mishkan', 'shiloh']) {
+    for (const era of ['mishkan', 'shiloh', 'givon']) {
       const L = ERA_LAYOUT[era];
       nearEq(5 - (L.menorahZ + 1), 2.5, `${era} Menorah south-wall clear gap`);
       nearEq(5 - (Math.abs(L.shulchanZ) + 0.5), 2.5, `${era} Shulchan north-wall clear gap`);
@@ -1870,7 +1870,7 @@ async function checkPass10(vite) {
     }
   });
 
-  check('N1–N4. All 45 playthrough/era pairs resolve: pure Hebrew, known sources, nothing of a later House in the Mishkan or Shiloh', () => {
+  check('N1–N4. All 51 playthrough/era pairs resolve: pure Hebrew, known sources, nothing of a later House in the Mishkan or Shiloh', () => {
     const LATER = /jerusalem|yerushalayim|ben katin|muchni|har habayis|chuldah|huldah|herod|even hashtiyah|amah traksin|\bulam\b|ezras nashim|fifteen steps/i;
     const LATER_HE = /ירושלים|בן קטין|מוכני(?![א-ת])|הר הבית|חולדה|הורדוס|אבן השתייה|טרקסין|אולם|עזרת (?:ה)?נשים|חמש עשרה מעלות/;
     // What a visitor reads. Citations name the place in the Mishnah, and ids are never shown.
@@ -1887,7 +1887,7 @@ async function checkPass10(vite) {
     for (const [id, spec] of Object.entries(play.PLAYTHROUGHS)) {
       for (const era of world.PLAYTHROUGH_META[id].availableEras) {
         pairs++;
-        const tent = era === 'mishkan' || era === 'shiloh';
+        const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
         for (const base of spec.steps) {
           const at = `${id}/${era}/${base.id}`;
           const resolved = play.resolvePlaythroughStep(id, base.id, era, DEFAULT_SHITTAH);
@@ -1903,7 +1903,7 @@ async function checkPass10(vite) {
         visit(people, `${id}/${era}/bystanders`, tent);
       }
     }
-    assert.equal(pairs, 45, 'playthrough/era pairs');
+    assert.equal(pairs, 51, 'playthrough/era pairs');
     const sea = play.resolvePlaythroughStep('kohen_morning_payis', 'kohen_kiyor', 'bayis_rishon', DEFAULT_SHITTAH);
     assert.match(sea.step.title.en, /Yam Shel Shlomo/);
   });
@@ -2512,11 +2512,11 @@ async function checkPass19(vite) {
   console.log('  PASS  rambam_nested NE doorway walkable at 48 cm & 57.6 cm; rambam_rebbe sets rambam_taper');
 
   // 5. mishkan & shiloh north_south Incense Altar passage walkable at 48 cm
-  for (const era of ['mishkan', 'shiloh']) {
+  for (const era of ['mishkan', 'shiloh', 'givon']) {
     const walkTent = new WalkGround();
     walkTent.setEra(era);
     walkTent.setShittah({ ...DEFAULT_SHITTAH, vesselOrientation: 'north_south' });
-    const fl = era === 'mishkan' ? 0 : 0.06;
+    const fl = era === 'shiloh' ? 0.06 : 0;
     const vx = ERA_LAYOUT[era].vesselsX;
     // Check exact aisle clearance between shifted north-south Shulchan (z=-2.75, halfZ=1.05 => -1.70) and Incense Altar (z=0, halfZ=0.55 => -0.55)
     const shulchanSolid = walkTent.solids.find((s) => s.noFloor && Math.abs((s.x[0] + s.x[1]) / 2 - vx) < 1e-6 && s.z[1] < 0);
@@ -4109,7 +4109,7 @@ async function checkPass32(vite) {
     && erasSrc.includes('stoaArchRaw.index ? stoaArchRaw.toNonIndexed() : stoaArchRaw')
     && erasSrc.includes('raw.index ? raw.toNonIndexed() : raw'),
     'templeEras.ts must guard .toNonIndexed() calls with .index checks');
-  assert.ok((erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, 0, { depth: 0.34 });')
+  assert.ok((erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, givon ? 1.45 : 0, { depth: 0.34 });')
       || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.05, 9.62, 4.95, 0, { depth: 0.34 });')
       || erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.1, 9.62, 4.95, 0, { depth: 0.34 });'))
     && (erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.42, 0.0, 9.45, 4.95, 0, { depth: 0.24 });')
@@ -7045,8 +7045,8 @@ async function checkPass55(vite) {
   assert.ok(
     erasSrc.includes("streetMesh.name = 'wilson-arch-street-paving';")
       && erasSrc.includes('sf.box(trim, -6.2, 6.2, -1.85, -1.05, 12.0, 12.58);')
-      && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, 0, { depth: 0.34 });')
-      && erasSrc.includes('aron(w, [L.aron[0], 0.052, L.aron[2]], true);')
+      && erasSrc.includes('drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, givon ? 1.45 : 0, { depth: 0.34 });')
+      && erasSrc.includes('aron(w, [ERA_LAYOUT.mishkan.aron[0], 0.052, ERA_LAYOUT.mishkan.aron[2]], true);')
       && erasSrc.includes("w.menorahs([{ at: [L.vesselsX, 0.052, L.menorahZ] }], 'menorah', [0]);")
       && erasSrc.includes('shulchan(w, [L.vesselsX, 0.052, L.shulchanZ]);')
       && erasSrc.includes('incenseAltar(w, [L.incenseX, 0.052, 0], 4);')
@@ -9293,7 +9293,7 @@ async function checkPass66(vite) {
   const cutSrc = read('src/builders/sanctuaryCutaway.ts');
   assert.ok(
     cutSrc.includes('function svgBayisRishon(lang: Lang, amahStandard: AmahStandardId = \'rav_chaim_naeh\'): string {')
-      && cutSrc.includes("function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {")
+      && cutSrc.includes("function svgTentCutaway(lang: Lang, era: 'mishkan' | 'shiloh' | 'givon', amahStandard: AmahStandardId = 'rav_chaim_naeh'): string {")
       && cutSrc.includes('const isEarlyEra = isFirstTemple || isMishkan || isShiloh;')
       && cutSrc.includes("const effectiveTab: CutawayTab = isEarlyEra && (currentTab === 'huldah' || currentTab === 'stack') ? 'traksin' : currentTab;")
       && cutSrc.includes("${isEarlyEra ? '' : `${tabBtn('huldah', 'Huldah Rise', 'שערי חולדה', yi?.tabHuldah)}")
@@ -9557,22 +9557,22 @@ async function checkPass68(vite) {
   assert.ok(
     readme.includes('78 animated Tanach & Gemara stories (312 scenes)')
       && readme.includes('78 Animated 3D Stories (312 scenes)')
-      && readme.includes('204 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (319 total)')
+      && readme.includes('207 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (322 total)')
       && readme.includes('51 artifacts'),
-    'README.md counts out of sync (expected 78/312 stories, 204/115/319 sources, 51 artifacts)',
+    'README.md counts out of sync (expected 78/312 stories, 207/115/322 sources, 51 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
-    torahSpec.includes('**Torah & Chazal Sources** (163 core entries, 204 total with addenda)')
+    torahSpec.includes('**Torah & Chazal Sources** (166 core entries, 207 total with addenda)')
       && torahSpec.includes('**Archaeological Context** (43 core entries, 115 total with addenda)'),
     'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 319 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 319 entries)',
+    sourcesCatalog.includes('full in-app library of 322 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 322 entries)',
   );
-  console.log('  PASS  Synced docs & Unity counts (204/115/319 sources, 78/312 stories, 51 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (207/115/322 sources, 78/312 stories, 51 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -10204,7 +10204,7 @@ async function checkPass73(vite) {
       && baseCss.includes('.skip-link:focus-visible {')
       && htmlSrc.includes('<a class="skip-link" href="#ui">Skip to controls</a>')
       && htmlSrc.includes('<div id="ui" tabindex="-1"></div>')
-      && htmlSrc.includes('<meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across six sanctuaries with Torah sources in English, Hebrew, Yiddish, French, Russian, and Spanish." />')
+      && htmlSrc.includes('<meta name="description" content="Interactive 3D reconstruction of the Beis HaMikdash across seven sanctuaries with Torah sources in English, Hebrew, Yiddish, French, Russian, and Spanish." />')
       && htmlSrc.includes('<meta property="og:image:alt" content="The Third Beis HaMikdash 3D emblem and sanctuary preview" />'),
     'main.css, base.css or index.html missing Pass #73 SW focus outline, skip-link, #ui tabindex, description sync, or og:image:alt',
   );
@@ -10865,7 +10865,7 @@ async function checkPass79(vite) {
   const schedMod = await vite.ssrLoadModule('/src/data/avodahSchedule.ts');
   const emptyHeichalSlots = ['daily_night_watch', 'daily_terumas_hadeshen', 'daily_maarachah_kiyor', 'daily_evening_neilah'];
   for (const slot of emptyHeichalSlots) {
-    for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+    for (const era of ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
       const sup = schedMod.ambientSupersededStations(slot, era);
       for (const st of ['lights', 'bread', 'gadol']) {
         assert.ok(sup.includes(st), `ambientSupersededStations(${slot}, ${era}) missing '${st}'`);
@@ -10878,7 +10878,7 @@ async function checkPass79(vite) {
     assert.ok(mwtMatch && mwtMatch[1].includes("'lights'") && mwtMatch[1].includes("'bread'") && mwtMatch[1].includes("'gadol'"),
       `MAKE_WAY_THIRD.${slot} must include lights, bread, gadol`);
   }
-  console.log('  PASS  MAKE_WAY, MAKE_WAY_THIRD & ambientSupersededStations clear lights/bread/gadol across all 6 eras');
+  console.log('  PASS  MAKE_WAY, MAKE_WAY_THIRD & ambientSupersededStations clear lights/bread/gadol across all 7 eras');
 
   // 6. Western Gate approaches & Great Road to Antonia
   const existingSrc = read('src/builders/existingPlatform.ts');
@@ -11502,8 +11502,8 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 206, `Expected 206 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 206, 'Expected 206 SOURCE_ENTRIES_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 209, `Expected 209 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 209, 'Expected 209 SOURCE_ENTRIES_HE');
   assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 304, `Expected >= 304 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
@@ -11643,7 +11643,7 @@ async function checkPass85(vite) {
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   assert.equal(shittosMod.SHITTAH_CONTROLS.length, 141, 'Expected 141 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
-  const erasList = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const erasList = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
     assert.ok(erasList.some((e) => readingShownIn(c.key, e)), `Control ${c.key} missing from READING_ERAS`);
   }
@@ -11687,9 +11687,9 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 206, 'Expected 206 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 206, 'Expected 206 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 206, 'Expected 206 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 209, 'Expected 209 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 209, 'Expected 209 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 209, 'Expected 209 SOURCE_TEXTS_HE');
   assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 304, `Expected >= 304 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
   assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
@@ -14695,7 +14695,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [14, 20, 9, 25, 6]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [14, 1, 19, 9, 25, 6]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -14935,6 +14935,7 @@ async function main() {
     await checkStage3PbrAndRadiosity(vite);
     // Before checkJudeanLandscapeWave1. That one loads `three` itself through this server, and builder modules loaded after it get a
     // second copy of Three.js, so their `instanceof` tests no longer know the materials.
+    await checkCinematicSky(vite);
     await checkHalachicAccuracyWave2(vite);
     await checkJudeanLandscapeWave1(vite);
     await checkPass119FormalRamchalAndEzrasNashim(vite);
@@ -15042,7 +15043,6 @@ async function main() {
     }
 
     await checkPass151ArchitecturalReadings(vite);
-    await checkCinematicSky(vite);
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();
@@ -15413,7 +15413,7 @@ async function checkPass113WaveA(vite) {
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const id of waveIds) {
     assert.ok(FESTIVAL_IDS.includes(id), `FESTIVAL_IDS missing ${id}`);
-    for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
+    for (const era of ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi']) {
       const ev = getEventForEra(id, era);
       assert.ok(ev && ev.stages.length >= 3, `${id} missing stages in ${era}`);
       assertPureHebrewValue(ev.he, `events.${id}.${era}.he`);
@@ -15458,7 +15458,7 @@ async function checkPass113WaveA(vite) {
 }
 
 async function checkPass114WaveB(vite) {
-  console.log('\nPass #114 Wave B: Taharas HaMetzora, Tiglachas HaNazir & Seder HaSotah Across All 6 Eras');
+  console.log('\nPass #114 Wave B: Taharas HaMetzora, Tiglachas HaNazir & Seder HaSotah Across All 7 Eras');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const { FESTIVAL_EVENTS, FESTIVAL_SITES, getEventForEra } = await vite.ssrLoadModule('/src/data/events.ts');
   const { FESTIVAL_IDS } = await vite.ssrLoadModule('/src/data/i18n.ts');
@@ -15467,7 +15467,7 @@ async function checkPass114WaveB(vite) {
   const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const waveIds = ['taharas_hametzora', 'tiglachas_hanazir', 'seder_hasotah'];
   const expectedStageCounts = { taharas_hametzora: 6, tiglachas_hanazir: 5, seder_hasotah: 6 };
-  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const eras = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const era of eras) {
@@ -15499,7 +15499,7 @@ async function checkPass114WaveB(vite) {
 }
 
 async function checkPass115WaveC(vite) {
-  console.log('\nPass #115 Wave C: Shekalim, Sacred Craftsmen, Kohen Gadol Investiture & Sanhedrin/Urim Across All 6 Eras');
+  console.log('\nPass #115 Wave C: Shekalim, Sacred Craftsmen, Kohen Gadol Investiture & Sanhedrin/Urim Across All 7 Eras');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const { FESTIVAL_EVENTS, FESTIVAL_SITES, getEventForEra } = await vite.ssrLoadModule('/src/data/events.ts');
   const { FESTIVAL_IDS } = await vite.ssrLoadModule('/src/data/i18n.ts');
@@ -15508,7 +15508,7 @@ async function checkPass115WaveC(vite) {
   const { SOURCE_ENTRIES_HE } = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const waveIds = ['shekalim_lishkah', 'sacred_craftsmen', 'kohen_gadol_investiture', 'sanhedrin_urim'];
   const expectedStageCounts = { shekalim_lishkah: 5, sacred_craftsmen: 5, kohen_gadol_investiture: 4, sanhedrin_urim: 4 };
-  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const eras = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
   for (const era of eras) {
@@ -15563,7 +15563,7 @@ async function checkPass116SearchAndNav(vite) {
   assert.equal(byCat.shittos, 15, `Expected 15 indexed shittos, got ${byCat.shittos}`);
   assert.equal(byCat.korbanos, 20, `Expected 20 indexed korbanos (10 dedicated sequences + 10 overview stages), got ${byCat.korbanos}`);
   assert.equal(byCat.playthroughs, 8, `Expected 8 indexed playthroughs, got ${byCat.playthroughs}`);
-  assert.equal(byCat.eras, 6, `Expected 6 indexed eras, got ${byCat.eras}`);
+  assert.equal(byCat.eras, 7, `Expected 7 indexed eras, got ${byCat.eras}`);
   assert.ok(byCat.sources >= 197, `Expected >=197 indexed sources, got ${byCat.sources}`);
   assert.ok(searchMod.searchCatalog(items, 'שַׁעַר נִיקָנוֹר').length >= 1, 'Niqqud Hebrew query failed');
   assert.ok(searchMod.searchCatalog(items, 'רמבם').length >= 1, 'Gershayim-free Rambam query failed');
@@ -17157,7 +17157,7 @@ async function checkPass118ToursAndNarrator(vite) {
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
   assert.equal(toursMod.GUIDED_TOURS.length, 6, `Expected 6 GUIDED_TOURS, got ${toursMod.GUIDED_TOURS.length}`);
-  const expectedStops = { maseches_middos: 7, yechezkel_reed: 7, six_eras_evolution: 6 };
+  const expectedStops = { maseches_middos: 7, yechezkel_reed: 7, six_eras_evolution: 7 };
   for (const [id, count] of Object.entries(expectedStops)) {
     const tour = toursMod.GUIDED_TOUR_MAP[id];
     assert.ok(tour, `Missing guided tour ${id}`);
@@ -17177,7 +17177,7 @@ async function checkPass118ToursAndNarrator(vite) {
     assert.ok(LOCALE_RU.guidedTours[id], `ru.ts missing guidedTours.${id}`);
   }
   const sixEras = new Set(toursMod.GUIDED_TOUR_MAP.six_eras_evolution.stops.map((s) => s.era));
-  assert.equal(sixEras.size, 6, `six_eras_evolution must span all 6 eras, got ${sixEras.size}`);
+  assert.equal(sixEras.size, 7, `six_eras_evolution must span all 7 eras, got ${sixEras.size}`);
   const spokenEn = narratorMod.formatSpokenText('G-d commanded the Kohen Gadol inside the Beis HaMikdash and Kodesh HaKodashim.', 'en');
   assert.ok(!spokenEn.includes('G-d') && spokenEn.includes('Hashem'), `Expected G-d spoken cleanly as Hashem, got: ${spokenEn}`);
   const spokenHe = narratorMod.formatSpokenText('הקב״ה ציווה על ט״ו מעלות לרמב״ם וחז״ל.', 'he');
@@ -17189,7 +17189,7 @@ async function checkPass118ToursAndNarrator(vite) {
   assert.equal(cl.en.length, cl.he.length, 'changelog 1.18.0 EN/HE length mismatch');
   assertPureHebrewValue(cl.he, 'CHANGELOG_ENTRIES[1.18.0].he');
   assertPureHebrewValue(cl.title.he, 'CHANGELOG_ENTRIES[1.18.0].title.he');
-  console.log('  PASS  Pass #118: 6 guided tours (20 new stops, all 6 eras), phonetic/Opus-ready narrator & changelog 1.18.0');
+  console.log('  PASS  Pass #118: 6 guided tours (20 new stops, all 7 eras), phonetic/Opus-ready narrator & changelog 1.18.0');
 }
 
 async function checkPass119FormalRamchalAndEzrasNashim(vite) {
@@ -17409,7 +17409,7 @@ async function checkPass121AvodahComplete(vite) {
   assert.equal(KORBANOS_SEQUENCE.stages.length, 10, 'Korbanos stage count must stay 10');
 
   const newIds = ['mechusrei_kapparah', 'nesachim_chosamos', 'arachin_bedek_habayis'];
-  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const eras = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   const festSrc = read('src/builders/festivalStaging.ts');
   for (const id of newIds) {
     assert.ok(FESTIVAL_IDS.includes(id), `FESTIVAL_IDS missing ${id}`);
@@ -17510,7 +17510,8 @@ async function checkPass121ArchaeologyAndVisualContext(vite) {
     archByEra[e.era] = (archByEra[e.era] ?? 0) + 1;
   }
   assert.ok(totalArch >= 112, `Expected >= 112 archaeology entries, got ${totalArch}`);
-  assert.ok((archByEra.mishkan ?? 0) >= 12, `mishkan arch ${archByEra.mishkan}`);
+  assert.ok(archByEra.givon >= 1, 'Givon must have its own archaeological context');
+  assert.ok((archByEra.mishkan ?? 0) >= 11, `mishkan arch ${archByEra.mishkan}`);
   assert.ok((archByEra.shiloh ?? 0) >= 8, `shiloh arch ${archByEra.shiloh}`);
   assert.ok((archByEra.bayis_rishon ?? 0) >= 27, `bayis_rishon arch ${archByEra.bayis_rishon}`);
   assert.ok((archByEra.bayis_sheni_ezra ?? 0) >= 14, `bayis_sheni_ezra arch ${archByEra.bayis_sheni_ezra}`);
@@ -17961,8 +17962,8 @@ async function checkPass122StoryAccuracyInvariants(vite) {
   const nonFast = STORY_MENU.filter((s) => !fastIds.has(s.id));
   assert.deepEqual(
     STORY_GROUPS.map((g) => nonFast.filter((s) => s.group === g.id).length).filter(Boolean),
-    [14, 20, 9, 25, 6],
-    'STORY_MENU chronological non-fast group counts must be [14, 20, 9, 25, 6]',
+    [14, 1, 19, 9, 25, 6],
+    'STORY_MENU chronological non-fast group counts must be [14, 1, 19, 9, 25, 6]',
   );
   assert.ok(menuIdx('shmuel_david_blueprint') < menuIdx('shlomo_givon_dream'), 'Shlomo Givon must follow David');
   assert.ok(menuIdx('chizkiyahu_great_pesach') < menuIdx('chizkiyahu_sancheriv'), 'Chizkiyahu Yr 1 Great Pesach must precede Yr 14 siege');
@@ -18499,7 +18500,7 @@ async function checkPass131KorbanosActionDetail(vite) {
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const eras = TEMPLE_ERAS.map(({ id }) => id);
 
-  // 1. Sub-view camera clearance across all 6 eras
+  // 1. Sub-view camera clearance across all 7 eras
   const third = ERA_LAYOUT.bayis_shlishi;
   const sheni = (era) => ({
     floor: ERA_LAYOUT[era].levels.kohanim,
@@ -18518,7 +18519,7 @@ async function checkPass131KorbanosActionDetail(vite) {
   };
   const GEOMETRY = {
     mishkan: tent,
-    shiloh: tent,
+    shiloh: tent, givon: tent,
     bayis_rishon: {
       floor: 0,
       altar: { c: ERA_LAYOUT.bayis_rishon.altar, x: [-14, 14], z: [-14, 14], top: 10 },
@@ -18563,9 +18564,9 @@ async function checkPass131KorbanosActionDetail(vite) {
       }
     }
   }
-  assert.equal(subViewCount, 36, 'expected 36 era-calibrated sub-views');
+  assert.equal(subViewCount, 42, 'expected 42 era-calibrated sub-views');
 
-  // 2. Instantiate buildKorbanosStage across all 6 eras × both realism modes × stages 0 & 4
+  // 2. Instantiate buildKorbanosStage across all 7 eras × both realism modes × stages 0 & 4
   const mkStd = (color) => {
     const m = new THREE.MeshStandardMaterial({ color });
     m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
@@ -19000,7 +19001,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   const { YI_SOURCES_A } = await vite.ssrLoadModule('/src/data/locales/yiSourcesA.ts');
   const { YI_SOURCES_B } = await vite.ssrLoadModule('/src/data/locales/yiSourcesB.ts');
   const LANGS = ['yi', 'fr', 'ru', 'es'];
-  const ERAS = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const ERAS = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   const LATIN = /\p{Script=Latin}/u;
   const FIELDS = ['name', 'role', 'speech', 'citation', 'ambientCallout', 'tactileLabel', 'tactileResult', 'verb'];
 
@@ -19096,7 +19097,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
   const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
   const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
-  assert.equal(own.length, 241, `Expected 241 entries in sources.ts, got ${own.length}`);
+  assert.equal(own.length, 244, `Expected 244 entries in sources.ts, got ${own.length}`);
   await i18n.ensureHebrewSources();
   await i18n.ensureLocaleSources('yi');
   let inline = 0;
@@ -20587,7 +20588,7 @@ async function checkAstraPipelineInvariants(vite) {
 
   // 2. Era-aware Cycles Sanctuary radiosity across all 6 canonical eras
   const { ERA_SANCTUARY_RADIOSITY_SH, SANCTUARY_RADIOSITY_SH } = await vite.ssrLoadModule('/src/data/sanctuaryRadiosity.ts');
-  const allEras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const allEras = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const eraId of allEras) {
     const eraSet = ERA_SANCTUARY_RADIOSITY_SH[eraId];
     assert.ok(eraSet, `ERA_SANCTUARY_RADIOSITY_SH missing ${eraId}`);
@@ -22711,7 +22712,7 @@ async function checkPass144StoryStagingAndCameras(vite) {
   console.log(`  PASS  ${figures} figure positions, 312 camera paths, captions in ${SUPPORTED_LANGS.length} languages and 78 commentary sets checked`);
 }
 
-/** The camps, towns and quarters of all six eras: seated on the ground, clear of what stands there, culled in sectors, and marked with their sources. */
+/** The camps, towns and quarters of all seven eras: seated on the ground, clear of what stands there, culled in sectors, and marked with their sources. */
 async function checkCityExpansionAcrossEras(vite) {
   console.log('\nPass #145: Camps, Towns and Quarters of All Six Eras');
   const load = (file) => vite.ssrLoadModule(file);
@@ -23026,7 +23027,7 @@ async function checkCityExpansionAcrossEras(vite) {
     assert.ok(out <= 0.08, `${mesh.name} stands out ${out.toFixed(3)} m over the street, a tefach or more`);
   };
 
-  const eras = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  const eras = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   const [wilderness, tell] = [drawnGround(WILDERNESS_LAND), drawnGround(SHILOH_LAND)];
   const heightIn = { mishkan: wilderness, shiloh: tell };
   // Gates stand in walls that were there before. Nothing else may meet an older building.
@@ -23090,6 +23091,12 @@ async function checkCityExpansionAcrossEras(vite) {
           const hit = ray.intersectObjects(visible, false)[0];
           assert.ok(!hit, `${era}: ${hit?.object.name} crosses the tunnel near ${hit?.point.toArray()}`);
         }
+      }
+      if (era === 'givon') {
+        // Givon's exterior and pool belong to the surveyed terrain in templeEras, tested with that model.
+        assert.equal(meshes.length, 0, 'Givon must not inherit either the wilderness camp or a Jerusalem quarter');
+        counts[era] = [0, 0];
+        continue;
       }
       assert.ok(meshes.length >= 5, `${era}: the surroundings must be built`);
       const layers = new Set(meshes.map((mesh) => mesh.userData.cityLayer));
@@ -25141,7 +25148,14 @@ async function checkHalachicAccuracyWave2(vite) {
   try {
     const third = new THREE_MOD.Group();
     const [architecture, vessels] = [buildTempleArchitecture(lib), buildSacredVessels(lib)];
-    await checkLentArchitecture(load, lib, architecture, vessels);
+    // The headless canvas above accepts pixel data for the people's contact shadows.
+    const imageData = Object.getOwnPropertyDescriptor(globalThis, 'ImageData');
+    if (!imageData) globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+    try {
+      await checkLentArchitecture(load, lib, architecture, vessels);
+    } finally {
+      if (!imageData) delete globalThis.ImageData;
+    }
     third.add(architecture.group, vessels.group);
     // Empty groups stand for the Kohanim that the controls move.
     const people = new THREE_MOD.Group();
@@ -27555,6 +27569,163 @@ async function checkStartTables(vite) {
   }
 }
 
+/** Exercise the real era, including the source ranges retained when its geometry is merged. */
+async function checkGivonEraPass(load, { eras, kohanimGroup }) {
+  const root = eras.group.children.find(child => child.visible);
+  const { TEMPLE_ERA_IDS, ERA_LAYOUT } = await load('/src/data/eraLayout.ts');
+  const { TEMPLE_ERAS, TEMPLE_ERA_MAP } = await load('/src/data/eras.ts');
+  const { ERA_SPECS } = await load('/src/specs/eras.ts');
+  const { GIVON_POOL: p } = await load('/src/data/givonGround.ts');
+  const { WalkGround } = await load('/src/cinematic/flythrough.ts');
+  const { AMAH } = await load('/src/data/dimensions.ts');
+  const { SOURCE_MAP } = await load('/src/data/sources.ts');
+  const { TANACH_STORIES } = await load('/src/data/stories.ts');
+  const { kedushahZoneAt } = await load('/src/data/kedushahZones.ts');
+  const i18n = await load('/src/data/i18n.ts');
+  const ids = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+  assert.deepEqual(TEMPLE_ERA_IDS, ids);
+  assert.deepEqual(TEMPLE_ERAS.map(e => e.id), ids);
+  assert.deepEqual(Object.keys(ERA_SPECS), ids);
+  assert.ok(!('aron' in ERA_LAYOUT.givon));
+  const g = ERA_SPECS.givon;
+  assert.equal(g.devir.sourceId, 'givon_empty_devir');
+  assert.deepEqual(Object.keys(g.vessels).sort(), ['menorah', 'mizbeachHaZahav', 'shulchan']);
+  assert.equal(g.altar.construction, 'hollow-earth-filled');
+  assert.deepEqual(g.altar.size, [5, 3, 5]);
+  for (const [id, material] of [['house-west', 'cedar'], ['covering', 'tapestry'], ['altar-fill', 'earth'], ['altar-hearth', 'bronze']]) {
+    assert.equal(g.primitives.find(part => part.id === id)?.material, material, id);
+  }
+  const { svgTentCutaway } = await load('/src/builders/sanctuaryCutaway.ts');
+  const { resolvePlaythroughStep } = await load('/src/data/playthroughs.ts');
+  const { DEFAULT_SHITTAH } = await load('/src/data/shittos.ts');
+  const { SOURCE_CERTAINTY } = await load('/src/data/certainty.ts');
+  const { SOURCE_ENTRIES_HE } = await load('/src/data/sourcesHe.ts');
+  for (const id of ['givon_bamah_gedolah', 'givon_empty_devir', 'givon_tzadok_and_musicians']) {
+    assert.ok(SOURCE_CERTAINTY[id] && SOURCE_MAP[id].era === 'givon');
+    assertPureHebrewValue(SOURCE_ENTRIES_HE[id], id);
+  }
+  const yk = resolvePlaythroughStep('yom_kippur_kohen_gadol', 'yk_devir', 'givon', DEFAULT_SHITTAH);
+  assert.equal(yk.step.choices.find(c => c.correct).sourceId, 'givon_empty_devir');
+  assert.doesNotMatch(JSON.stringify(yk), /between the staves|aron_habris|בין בדי|Even HaShtiyah/i);
+  assert.match(yk.step.narrative.en, /David/);
+  const { KOHANIM_STATIONS } = await load('/src/data/dimensions.ts');
+  for (const name of ['silver--1', 'silver-1', 'music-1-1']) {
+    const station = KOHANIM_STATIONS.find(s => s.id === name);
+    assert.equal(station.garment, name.startsWith('silver-') ? 'kohen_hedyot' : 'levi');
+    assert.equal(root.getObjectByName(name).userData.sourceId, 'givon_tzadok_and_musicians');
+  }
+  assert.equal(root.getObjectByName('givon-kinnor').getObjectByName('kinnor').parent.name, 'leftHandHold');
+  const byDay = root.children.filter(man => ['givon-song', 'givon-kinnor', 'givon-pilgrim'].includes(man.name));
+  assert.equal(byDay.length, 8);
+  kohanimGroup.userData.dormantStations = new Set(['music-1-1', 'blessing-1']);
+  eras.syncAvodahVisibility();
+  assert.ok(byDay.every(man => !man.visible));
+  kohanimGroup.userData.dormantStations.clear();
+  eras.syncAvodahVisibility();
+  assert.ok(byDay.every(man => man.visible));
+  const { createStoryStage } = await load('/src/builders/storyStage.ts');
+  const story = createStoryStage();
+  const T = await import('three');
+  const world = new T.Group().add(eras.group, story.group);
+  const nested = new T.Group();
+  nested.name = 'wash-east';
+  root.add(new T.Group().add(nested));
+  try {
+    for (const scene of TANACH_STORIES.shlomo_givon_dream.scenes.slice(0, 3)) {
+      story.setScene(scene.id, (x, z, y = 0.04) => [x, y, z]);
+      assert.ok([...byDay, nested].every(man => man.userData.storyHidden && !man.visible), scene.id);
+    }
+  } finally {
+    story.dispose();
+    nested.parent.removeFromParent();
+    world.clear();
+  }
+  assert.ok([...byDay, nested].every(man => !man.userData.storyHidden && man.visible));
+  const pool = 'givon_and_nov_mishkan_stations';
+  assert.equal(SOURCE_MAP[pool].category, 'archaeology');
+  assert.equal(SOURCE_MAP[pool].era, 'givon');
+  const tags = new Set();
+  const survey = root.getObjectByName('Givon · el-Jib');
+  assert.ok(survey);
+  const tagged = node => [node.userData.sourceId, ...(node.spans ?? []).map(span => span.source)].filter(Boolean);
+  root.traverse(node => {
+    for (const tag of tagged(node)) tags.add(tag);
+    assert.doesNotMatch(node.name, /aron.habris|kapores|keruvim|cheruvim|luchos/i);
+  });
+  for (const tag of [pool, 'givon_empty_devir', 'mishkan_bronze_altar', 'mishkan_kerashim_coverings', 'menorah', 'shulchan', 'mizbeach_hazahav']) {
+    assert.ok(tags.has(tag), 'Missing Givon geometry for ' + tag);
+  }
+  for (const tag of tags) assert.doesNotMatch(tag, /aron_habris|kapores|keruvim|cheruvim|luchos/);
+  let trees = 0;
+  survey.traverse(flock => {
+    if (flock.name !== 'olive trees' || !flock.isLOD) return;
+    const trunks = flock.levels[0].object.children[0];
+    for (let i = 0; i < trunks.count; i++) {
+      const matrix = new T.Matrix4();
+      trunks.getMatrixAt(i, matrix);
+      const z = Math.abs(matrix.elements[14]);
+      for (const scale of [1, 1.2]) assert.ok(z > 25 * scale, 'Tree inside sacred court');
+      trees++;
+    }
+  });
+  assert.ok(trees > 30);
+  assert.ok(p.z - p.radius > 25 * 1.2, 'The pool must remain outside the court');
+  let cuts = 0;
+  survey.traverse(mesh => {
+    if (!mesh.isMesh || !tagged(mesh).includes(pool)) return;
+    assert.equal(mesh.material.defines.TB_NO_POINT_LIGHTS, '');
+    cuts++;
+  });
+  assert.ok(cuts > 0);
+  assert.equal(root.getObjectByName('empty-devir-givon').material.colorWrite, false);
+  assert.deepEqual(TANACH_STORIES.shlomo_givon_dream.scenes.map(s => s.era), ['givon', 'givon', 'givon', 'bayis_rishon']);
+  for (const [x, z, zone] of [[-124, 0, 10], [-112, 0, 9], [-50, 1.5, 7], [-15, -5, 2], [-24, 11, 2]]) {
+    assert.equal(kedushahZoneAt('givon', x, z).level, zone);
+  }
+  for (const lang of ['en', 'he', 'yi', 'fr', 'ru', 'es']) {
+    await i18n.ensureLocalePack(lang);
+    assert.doesNotMatch(svgTentCutaway(lang, 'givon'), /Kapores|Cheruvim|Aron|כפורת|כרובים|ארון/);
+    const era = i18n.getLocaleEra(lang, 'givon') ?? TEMPLE_ERA_MAP.givon[lang];
+    const labels = TEMPLE_ERA_MAP.givon.highlights.map(h => era.highlights?.[h.id] ?? h[lang]);
+    assert.ok(era.name && era.aronStatus && labels.every(label => label?.label && label.detail), lang);
+    if (lang === 'he' || lang === 'yi') {
+      assert.doesNotMatch([era.name, era.aronStatus, era.summary, ...labels.flatMap(l => [l.label, l.detail])].join(' '), /\p{Script=Latin}/u);
+    }
+  }
+  const walk = new WalkGround();
+  walk.setEra('givon');
+  assert.equal(walk.step([-116, 0.04, 0], -10, 0)[0].toFixed(2), '-126.00', 'The Paroches and the empty chamber must be passable');
+  assert.equal(p.radius * 2 * AMAH, 11.3);
+  for (const meters of [0.48, 0.54, 0.576]) {
+    walk.setAmahMeters(meters);
+    const scale = AMAH / meters;
+    const at = (i, r) => [walk.amosX((p.x + r * Math.cos(i * Math.PI * 2 / p.steps)) * AMAH), (p.z + r * Math.sin(i * Math.PI * 2 / p.steps)) * scale];
+    let [x, z] = at(0.5, p.radius + 1);
+    let pos = [x, p.rim * scale, z];
+    for (const sign of [1, -1]) for (let j = 0; j < p.steps; j++) {
+      const i = sign === 1 ? j : p.steps - 1 - j;
+      [x, z] = at(i + 0.5, p.radius - p.width / 2);
+      pos = walk.step(pos, x - pos[0], z - pos[2]);
+      assert.ok(Math.hypot(x - pos[0], z - pos[2]) < 0.01, 'Blocked on pool step ' + i);
+      assert.ok(Math.abs(pos[1] - (p.rim - (i + 1) * p.depth / p.steps) * scale) < 1e-5, 'Wrong tread elevation ' + i);
+      assert.equal(walk.cameraFloor(x, z, pos[1] + 3), pos[1]);
+    }
+    [x, z] = at(0.5, p.radius + 1);
+    pos = walk.step(pos, x - pos[0], z - pos[2]);
+    assert.ok(Math.abs(pos[1] - p.rim * scale) < 1e-5, 'No exit from pool');
+    const across = walk.step(pos, -2 * p.radius * scale, 0);
+    assert.ok(across[1] >= (p.rim - 1) * scale, 'A fast step may not fall into the shaft');
+  }
+  const { createTslSceneBridge } = await load('/src/materials/tslShaders.ts');
+  const { auditSceneWebGpuReadiness } = await load('/src/engine/gpuBackend.ts');
+  const bridge = createTslSceneBridge({ skyUniforms: {} });
+  try {
+    bridge.upgradeObject(root);
+    assert.equal(auditSceneWebGpuReadiness(root).tslFallbackMaterials, 0);
+  } finally { bridge.dispose(); }
+  console.log('  PASS  Givon: portable Ohel, empty Devir, bronze altar, 79 pool treads both ways at 3 scales, story, 6 languages and zero TSL fallbacks');
+}
+
 /**
  * An address that opens on an earlier era builds only what those eras copy from the Third House. Each era must come out the
  * same from these parts as from the whole House: the same objects, with the same shapes, materials and places.
@@ -27583,20 +27754,23 @@ async function checkLentArchitecture(load, lib, whole, vessels) {
     // As main.ts gives them: the House, or its lent parts, and the vessels.
     const third = new Group();
     third.add(group, vessels.group);
-    const eras = buildTempleEras(lib, [third], { persistentGeometryCache: false });
-    return { eras, third };
+    const kohanimGroup = new Group();
+    for (const name of ['silver--1', 'silver-1', 'music-1-1']) kohanimGroup.add(Object.assign(new Group(), { name }));
+    const eras = buildTempleEras(lib, [third], { persistentGeometryCache: false, kohanimGroup });
+    return { eras, third, kohanimGroup };
   });
-  for (const era of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni']) {
+  for (const era of ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni']) {
     const [fromWhole, fromLent] = controllers.map(({ eras, third }) => {
       third.add(vessels.group);
       eras.setEra(era);
       return describe(eras.group.children.find((child) => child.visible));
     });
     assert.ok(fromWhole.length > 300, `${era} must be built`);
+    if (era === 'givon') await checkGivonEraPass(load, controllers[0]);
     assert.deepEqual(fromLent, fromWhole, `${era} must look the same whether or not the Third House stands`);
   }
   for (const { eras } of controllers) eras.setEra('bayis_shlishi');
-  console.log('  PASS  All five earlier eras come out the same from the lent parts as from the whole Third House');
+  console.log('  PASS  All six earlier eras come out the same from the lent parts as from the whole Third House');
 
   // A House that is built after the photographs of the stone looks like the one that stood before them.
   const { createMaterialLibrary, MATERIAL_NAMES } = await load('/src/materials/textures.ts');
@@ -29081,7 +29255,7 @@ async function checkSukkosEraGating(vite) {
   const { LOCALE_ES } = await vite.ssrLoadModule('/src/data/locales/es.ts');
   const { LOCALE_RU } = await vite.ssrLoadModule('/src/data/locales/ru.ts');
 
-  for (const era of ['mishkan', 'shiloh']) {
+  for (const era of ['mishkan', 'shiloh', 'givon']) {
     assert.equal(isFestivalStagedInEra('sukkos', era), false, `sukkos must not be staged in ${era}`);
     assert.equal(preferredEraForFestival('sukkos', era), 'bayis_sheni', `preferredEraForFestival('sukkos', '${era}') must be bayis_sheni`);
     const ev = getEventForEra('sukkos', era);
@@ -30185,7 +30359,7 @@ async function checkPass148HorizonLampsBands(vite) {
   const { AMAH, GATES, KOHANIM_CHAMBERS, NORTH_GATE_SERVICE, OUTER_CHAMBERS, validateBlueprint } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const { EZRAS_NASHIM_THIRD } = await vite.ssrLoadModule('/src/specs/shittos.ts');
   const { findCoplanarOverlaps } = await import('./audit-coplanar.mjs');
-  const ERAS = { mishkan: false, shiloh: false, bayis_rishon: true, bayis_sheni_ezra: true, bayis_sheni: true, bayis_shlishi: true };
+  const ERAS = { mishkan: false, shiloh: false, givon: false, bayis_rishon: true, bayis_sheni_ezra: true, bayis_sheni: true, bayis_shlishi: true };
 
   const saved = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const pen = new Proxy({}, { get: (_, key) => (key === 'getImageData' || key === 'createImageData'

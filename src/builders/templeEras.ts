@@ -15,6 +15,8 @@
  *
  * Every mesh leads to its entry in `data/sources.ts`, see `Kit.about` and `engine/sourceTags.ts`.
  */
+import { buildDetailedHuman, HumanAssetBank } from './humanFigures';
+import { GIVON_POOL, givonGround } from '../data/givonGround';
 import { ironPlates } from './kolehOrev';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -3025,6 +3027,60 @@ class Workshop {
   /** The walls of the courts, for the batches that are added after them. */
   courts: readonly Court[] = [];
   private readonly crowd = new Crowd();
+  private givonPeople?: HumanAssetBank;
+
+  /** I Divrei HaYamim 16:39–42. The fifth zero-based harp variant is the cymbalist.
+   * The silver stations belong to Kohanim (Bamidbar 10:8). */
+  givonService(): void {
+    const source = 'givon_tzadok_and_musicians';
+    if (this.kohenGadol) {
+      tagSource(this.kohenGadol, source);
+      this.kohenGadol.userData.person = 'Tzadok';
+    }
+    for (const [station, z] of [['silver--1', -19], ['silver-1', -17], ['music-1-1', -11]] as const) {
+      const member = this.person(station, [-47, 0.04, z], WEST);
+      if (member) tagSource(member, source);
+    }
+    if (!this.store.options.kohanimGroup) return;
+    const bank = this.givonPeople = new HumanAssetBank();
+    const figure = (name: string, x: number, z: number, seed: number, levi = false) => {
+      const rig = buildDetailedHuman(bank, levi ? 'levi' : 'civilian_rishon', { seed });
+      rig.root.name = name;
+      rig.root.userData.__eraShared = true; // The bank releases the shared parts.
+      rig.root.position.set(x * AMAH, 0.04 * AMAH, z * AMAH);
+      rig.root.rotation.y = WEST;
+      tagSource(rig.root, levi ? source : 'givon_bamah_gedolah');
+      this.group.add(rig.root);
+      this.doubles.push({ station: levi ? 'music-1-1' : 'blessing-1', group: rig.root, body: null });
+      return rig;
+    };
+    const singer = figure('givon-song', -47, -9, 42, true);
+    const player = figure('givon-kinnor', -47, -14, 41, true);
+    player.leftArm.rotation.x = -0.55;
+    player.leftForearm.rotation.x = -1.04;
+    player.rightArm.rotation.x = -0.72;
+    const harp = new THREE.Group();
+    harp.rotation.x = 1.59;
+    player.leftHandHold.name = 'leftHandHold';
+    harp.name = 'kinnor';
+    player.leftHandHold.add(harp);
+    const parts = new Kit(harp);
+    const wood = this.noPointLights(this.m.cedar), string = this.noPointLights(this.m.gold);
+    parts.about(source, () => {
+      parts.slab(wood, -0.15, 0.15, -0.04, 0.12, -0.03, 0.04);
+      for (const s of signs) parts.rod(wood, [s * 0.12, 0.07, 0], [s * 0.18, 0.43, 0], 0.018);
+      parts.rod(wood, [-0.2, 0.43, 0], [0.2, 0.43, 0], 0.019);
+      for (let i = -3; i <= 3; i++) parts.rod(string, [i * 0.034, 0.12, 0], [i * 0.034, 0.43, 0], 0.003);
+    });
+    parts.flush(null, null);
+    harp.traverse(o => { if (isMesh(o)) o.userData.__eraOwnedGeo = true; });
+    for (let i = 0; i < 6; i++) figure('givon-pilgrim', -24 + (i % 3) * 3, (i < 3 ? -1 : 1) * (11 + i % 3), 50 + i);
+    this.updates.push({ update(t) {
+      bank.updateSculptedHeads(t);
+      player.rightForearm.rotation.set(-1.02 + 0.13 * Math.sin(t * 7), 0, 0.64);
+      singer.head.rotation.x = -0.16 + 0.07 * Math.cos(t * 2);
+    } });
+  }
 
   constructor(readonly store: Store, name: string) {
     this.m = store.m;
@@ -4075,6 +4131,7 @@ class Workshop {
       },
       dispose: () => {
         this.kohenGadolBuilt?.dispose?.();
+        this.givonPeople?.dispose();
         this.kohenGadolBuilt = null;
         this.pool?.dispose();
         this.pool = null;
@@ -6441,8 +6498,107 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
   }, [0, 0, 0]);
 }
 
-function buildMishkan(store: Store): BuiltEra {
-  const w = new Workshop(store, 'Mishkan');
+/** El-Jib. All distances on this layer stay in base amos, independently of the Sanctuary scale. */
+function givonHill(w: Workshop): void {
+  const { kit: k, m } = w;
+  const limestone = w.noPointLights(m.judean);
+  const rock = w.noPointLights(m.fieldstone);
+  const p = GIVON_POOL;
+  const rand = seededRandom(1642);
+  // The summit and two orchard terraces. Six exposed courses descend to each terrace.
+  k.slab(limestone, -217, 67, -4, 0.04, -37, 37);
+  for (const side of signs) {
+    for (let i = 0; i < 6; i++) {
+      const z = (37.5 + i) * side;
+      k.slab(rock, -217, 67, -4, givonGround(-80, z), z - 0.5, z + 0.5);
+    }
+    const trees: THREE.Matrix4[] = [], tones: number[] = [];
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 22; i++) {
+      const x = -207 + 12 * i + rand() * 4, z = side * (46 + 15 * row + rand() * 5);
+      if (Math.hypot(x - p.x, z - p.z) < 22 || (side > 0 && Math.abs(x + 38) < 9)) continue;
+      const size = 0.66 + 0.49 * rand();
+      trees.push(mx([x, p.rim - 0.14, z], [0, TAU * rand(), 0], [size, size, size]));
+      tones.push(0.72 + 0.34 * rand(), 0.84 + 0.24 * rand(), 0.67 + 0.31 * rand());
+    }
+    oliveTrees(w, trees, tones);
+  }
+  // A real hole in the lower shelf, with inward-facing rock, wedge treads and a solid landing.
+  k.slab(limestone, -217, 67, -4, p.rim, -85, -43);
+  w.about('givon_and_nov_mishkan_stations', () => {
+    const shelf = new THREE.Shape();
+    shelf.moveTo(-217, -43); shelf.lineTo(67, -43); shelf.lineTo(67, -85); shelf.lineTo(-217, -85);
+    const hole = new THREE.Path();
+    const point = (i: number, r: number): [number, number] => {
+      const a = i * TAU / p.steps;
+      return [p.x + r * Math.cos(a), -p.z - r * Math.sin(a)];
+    };
+    hole.moveTo(...point(0, p.radius));
+    for (let i = 1; i <= p.steps; i++) hole.lineTo(...point(i, p.radius));
+    shelf.holes.push(hole);
+    k.add(limestone, new THREE.ShapeGeometry(shelf).rotateX(-Math.PI / 2).translate(0, p.rim, 0));
+    const inner = p.radius - p.width;
+    for (let i = 0; i < p.steps; i++) {
+      const top = p.rim - (i + 1) * p.depth / p.steps;
+      const tread = new THREE.Shape();
+      tread.moveTo(...point(i, inner));
+      tread.lineTo(...point(i, p.radius + 0.02));
+      tread.lineTo(...point(i + 1, p.radius + 0.02));
+      tread.lineTo(...point(i + 1, inner));
+      const depth = top - (p.rim - p.depth) + 0.25;
+      k.add(i % 4 === 0 ? rock : limestone, new THREE.ExtrudeGeometry(tread, { depth, bevelEnabled: false })
+        .rotateX(-Math.PI / 2).translate(0, top - depth, 0));
+    }
+    // Build the shaft as closed rock outside the cut, leaving the surface normals facing the visitor.
+    const annulus = new THREE.Shape();
+    annulus.absarc(p.x, -p.z, p.radius + 1.6, 0, TAU, true);
+    annulus.holes.push(hole);
+    k.add(rock, new THREE.ExtrudeGeometry(annulus, { depth: p.depth, bevelEnabled: false })
+      .rotateX(-Math.PI / 2).translate(0, p.rim - p.depth - 0.01, 0));
+    k.cyl(w.noPointLights(m.dark), p.x, p.rim - p.depth - 0.35, p.z, inner + 0.1, 0.35, p.steps);
+  });
+  // Ridge to the south, with a nearer shoulder descending on all four sides of the plateau.
+  const rows = [-2200, -1550, -1200, -960, -760, -620, ...range(39).map(i => -560 + i * 12),
+    -85, -43, -42, -41, -40, -39, -38, -37, -36.999, 36.999, 37, 38, 39, 40, 41, 42, 43, 85,
+    ...range(50).map(i => 92 + i * 12), 740, 860, 1040, 1280, 1600, 1950, 2200];
+  const cols = [-2200, -1540, -1200, -960, -790, ...range(47).map(i => -781 + i * 12),
+    -217, ...range(23).map(i => -205 + i * 12), 67, ...range(50).map(i => 79 + i * 12), 740, 860, 1040, 1280, 1600, 2200];
+  const hills = new THREE.PlaneGeometry(1, 1, cols.length - 1, rows.length - 1);
+  const pos = hills.getAttribute('position');
+  rows.forEach((z, j) => cols.forEach((x, i) => {
+    // Recess the mesh beneath the entire shaft and deck. No shelf crosses the opening.
+    const inset = x > -217 && x < 67 && z > -85 && z < 85;
+    pos.setXYZ(j * cols.length + i, x, inset ? -65 : givonGround(x, z) - 0.01, z);
+  }));
+  hills.computeVertexNormals();
+  const colors = new Float32Array(pos.count * 3);
+  const uv = hills.getAttribute('uv');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const scrub = 0.5 + 0.24 * Math.sin(x / 21 + z / 39) + 0.22 * Math.sin(x / 66 - z / 28);
+    colors.set([0.74 - 0.48 * scrub, 0.65 - 0.28 * scrub, 0.48 - 0.34 * scrub], i * 3);
+    uv.setXY(i, x * AMAH / 12, z * AMAH / 12);
+  }
+  hills.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  k.add(w.noPointLights(m.soil), hills, false);
+}
+
+function buildGivon(store: Store): BuiltEra {
+  const built = buildMishkan(store, true);
+  // Survey terrain belongs to world space. Return it to Workshop before the common disposal walk.
+  const survey = built.survey = new THREE.Group();
+  survey.name = 'Givon · el-Jib';
+  survey.add(built.land!);
+  const dispose = built.dispose;
+  built.dispose = () => {
+    survey.removeFromParent();
+    built.group.add(built.land!);
+    dispose();
+  };
+  return built;
+}
+
+function buildMishkan(store: Store, givon = false): BuiltEra {
+  const w = new Workshop(store, givon ? 'Bamah Gedolah · Givon' : 'Mishkan');
   const { kit: k, m } = w;
   const socketSilver = w.ownMaterial(copyProgram((m.silver as THREE.MeshStandardMaterial).clone(), m.silver as THREE.MeshStandardMaterial));
   socketSilver.defines = { ...socketSilver.defines, TB_NO_POINT_LIGHTS: '' };
@@ -6458,13 +6614,14 @@ function buildMishkan(store: Store): BuiltEra {
   pillarSilver.roughness = 0.36;
   pillarSilver.envMapIntensity = 0.55;
   pillarSilver.emissive.set('#221f1a');
-  const L = ERA_LAYOUT.mishkan;
+  const L = givon ? ERA_LAYOUT.givon : ERA_LAYOUT.mishkan;
   const { x0: cx0, x1: cx1, z0: cz0, z1: cz1 } = L.courtyard;
   const tentW = L.tent.x0;
   const tentE = L.tent.x1;
 
   // --- The wilderness, the camp of the Levi'im, the four tribal Degalim, and the cloud on the Mishkan ---
   w.abroad(() => {
+    if (givon) return givonHill(w);
     const groundY = wilderness(w);
     strewn(w, m.granite, 150, 330, 5, [0.25, 1.7], (x, z) => !(x > cx0 - 8 && x < 25 && Math.abs(z) < cz1 + 8));
     campOfLevi(w, groundY);
@@ -7090,13 +7247,13 @@ function buildMishkan(store: Store): BuiltEra {
   w.about('paroches', () => {
     // Tucked socket scale keeps silver socket rims flush behind the lower Paroches hem (matching Shiloh).
     poles(w, [-4.5, -1.6, 1.6, 4.5], L.parochesX, socketSilver, 0.62);
-    drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, 0, { depth: 0.34 });
+    drape(w, m.tapestry, L.parochesX + 0.36, 0.055, 9.62, 4.95, givon ? 1.45 : 0, { depth: 0.34 });
   });
 
-  w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: tentE + 0.72, open: 2.4 }] };
+  w.screens = { x0: tentW - 1, x1: tentE + 0.7, half: 5.1, top: by1, gaps: [{ x: tentE + 0.72, open: 2.4 }, ...(givon ? [{ x: L.parochesX + 0.36, open: 1.45 }] : [])] };
 
   // --- Vessels of the Kodesh and the Aron ---------------------------------------------------
-  aron(w, [L.aron[0], 0.052, L.aron[2]], true);
+  if (!givon) aron(w, [ERA_LAYOUT.mishkan.aron[0], 0.052, ERA_LAYOUT.mishkan.aron[2]], true);
   w.menorahs([{ at: [L.vesselsX, 0.052, L.menorahZ] }], 'menorah', [0]);
   w.fill('Kodesh', [-107.5, 7.4], 9, 5);
   w.fill('Kodesh HaKodashim', [-123, 7.4], 9, 5);
@@ -7104,20 +7261,20 @@ function buildMishkan(store: Store): BuiltEra {
   w.fill('shader pad 1', [-123, 7.4], 0, 0.01, 2);
   shulchan(w, [L.vesselsX, 0.052, L.shulchanZ]);
   incenseAltar(w, [L.incenseX, 0.052, 0], 4);
-  w.kohenGadolAt('mishkan');
+  w.kohenGadolAt(givon ? 'givon' : 'mishkan');
   w.person('lights', [L.vesselsX + 1.25, 0.052, L.menorahZ], WEST);
   w.person('bread', [L.vesselsX + 2.1, 0.052, L.shulchanZ], WEST);
 
   // --- Mizbeach HaNechoshes 5 × 5 × 3 -------------------------------------------------------
   bronzeAltar(w, L.altar, 'earth', 21);
   w.addNightFloorGlow(L.altar[0], 0.1, L.altar[2], 15, 15, [0.42, 0.18, 0.045]);
-  w.fx(pillarOfCloud(70 * AMAH, 7.2 * AMAH), [L.aron[0], by1 + 0.1, 0]);
+  if (!givon) w.fx(pillarOfCloud(70 * AMAH, 7.2 * AMAH), [ERA_LAYOUT.mishkan.aron[0], by1 + 0.1, 0]);
 
   // --- Kiyor and Kano between the altar and the Tent ----------------------------------------
   w.about('kiyor', () => kiyor(w, [L.kiyor[0], 0.04, L.kiyor[2]], 1.2));
   // Yerushalmi Shekalim 6:1: second portable camp/battle Aron (with broken Luchos) resting on a low timber bier
   // in the Levite camp just northeast of the courtyard entrance (x = -12, z = -19), clear of walkways and tents.
-  w.variant('mishkan-second-aron', false, () => {
+  if (!givon) w.variant('mishkan-second-aron', false, () => {
     w.about('aron_habris', () => {
       const vk = w.kit;
       const [bx, by, bz] = [-12, 0.04, -19] as const;
@@ -7202,7 +7359,18 @@ function buildMishkan(store: Store): BuiltEra {
   w.person('wash-east', [L.kiyor[0] + 2.85, 0.04, L.kiyor[2]], WEST);
   w.person('wash-south', [L.kiyor[0] - 2.85, 0.04, L.kiyor[2]], EAST);
 
-  return w.finish();
+  if (givon) w.givonService();
+  const built = w.finish();
+  if (givon) {
+    // Pick the inner face of the western boards. No plaque, pedestal or invisible vessel in the aisle.
+    const anchor = new THREE.Mesh(new THREE.PlaneGeometry(9.9 * AMAH, 9.8 * AMAH),
+      w.ownMaterial(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })));
+    anchor.name = 'empty-devir-givon';
+    anchor.position.set((tentW + 0.025) * AMAH, 5 * AMAH, 0);
+    anchor.rotation.y = Math.PI / 2;
+    w.group.add(tagSource(anchor, 'givon_empty_devir'));
+  }
+  return built;
 }
 
 // ---------------------------------------------------------------------------
@@ -18736,6 +18904,7 @@ type AlternateEra = Exclude<TempleEraId, 'bayis_shlishi'>;
 const BUILDERS: Readonly<Record<AlternateEra, (store: Store) => BuiltEra>> = {
   mishkan: buildMishkan,
   shiloh: buildShiloh,
+  givon: buildGivon,
   bayis_rishon: buildRishon,
   bayis_sheni_ezra: buildEzra,
   bayis_sheni: buildSheni,

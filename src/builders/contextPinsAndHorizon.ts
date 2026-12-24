@@ -192,6 +192,12 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
       },
     },
   ],
+  givon: [{
+    id: 'givon-pool', sourceId: 'givon_and_nov_mishkan_stations',
+    posM: [-26.4, 0.5, 26.4], camPosM: [-20, 10, 31], fov: 54,
+    title: { en: 'Great Pool · Archaeological Context', he: 'הבריכה הגדולה · הקשר ארכאולוגי' },
+    note: { en: 'The exact site of the Mishkan remains unknown.', he: 'מקומו המדויק של המשכן אינו ידוע.' },
+  }],
   shiloh: [
     {
       id: 'shiloh-area-c',
@@ -599,6 +605,7 @@ const MISHKAN_LANDMARKS: readonly CompassLandmark[] = [
 
 function landmarksForEra(era: TempleEraId): readonly CompassLandmark[] {
   if (era === 'mishkan') return MISHKAN_LANDMARKS;
+  if (era === 'givon') return [{ bearingDeg: 155, label: { en: 'Jerusalem', he: 'ירושלים' } }];
   if (era === 'shiloh') return SHILOH_LANDMARKS;
   return JERUSALEM_LANDMARKS;
 }
@@ -689,7 +696,7 @@ const JOURNEY_STATIONS: readonly JourneyStation[] = [
   },
   {
     id: 'nov-givon',
-    era: 'shiloh',
+    era: 'givon',
     sourceId: 'givon_and_nov_mishkan_stations',
     label: { en: 'Nov & Givon', he: 'נוב וגבעון' },
     duration: { en: '57 yrs', he: '57 שנה' },
@@ -1785,7 +1792,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
       node.labelEl.textContent = yi?.[`cardinal_${node.key}`] ?? UI_TEXT.cardinals[node.key][currentLang];
     }
     const marks = landmarksForEra(currentEra);
-    const markGroup = currentEra === 'mishkan' ? 'mishkan' : currentEra === 'shiloh' ? 'shiloh' : 'jerusalem';
+    const markGroup = currentEra === 'mishkan' ? 'mishkan' : currentEra === 'givon' ? 'givon' : currentEra === 'shiloh' ? 'shiloh' : 'jerusalem';
     for (let i = 0; i < MAX_LANDMARK_POOL; i++) {
       const node = landmarkNodes[i]!;
       const m = marks[i];

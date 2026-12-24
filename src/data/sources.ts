@@ -1952,6 +1952,43 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     reconciliation: 'The model fills the hollow frame with packed earth, adds the 1-amah Karkov walkway ledge (Zevachim 62a), and does not cap it with a solid bronze plate. The Shiloh altar differs: it is filled with stones. The Mishkan Altar Height Shittah toggles between R’ Yehudah’s literal 3-amah height and R’ Yose & Rashi’s 10-amah height (Zevachim 59b–60a).',
   },
   {
+    id: 'givon_bamah_gedolah', era: 'givon', category: 'architecture',
+    titleEn: 'Bamah Gedolah · Givon', titleHe: 'הבמה הגדולה · גבעון',
+    dimension: '13 years at Nov and 44 at Givon', focusAmos: view([-12, 42, 75], [-89, 3, 4], 49),
+    summary: 'Shlomo offered a thousand Olos on Betzalel’s bronze altar before Moshe’s Ohel Moed. In a dream he asked for an understanding heart. The wooden Sanctuary and courtyard follow the plan in Shemos. Their location on the hill is illustrative.',
+    citations: [
+      cite('Melachim I', '3:4–15', 'The great Bamah, the dream and Shlomo’s return to Jerusalem.'),
+      cite('Divrei HaYamim I', '21:29', 'The Mishkan and altar stood at Givon.'),
+      cite('Divrei HaYamim II', '1:3–6', 'Moshe made the tent and Betzalel made the bronze altar.'),
+      ex('26:15–30', 'Gilded acacia boards in silver sockets.'),
+      ex('27:8–18', 'Hollow altar and linen court.'),
+      bavli('Zevachim', '118b', '57 years at Nov and Givon combined.'),
+      cite('Yerushalmi Megillah', '1', 'The end of the chapter counts 13 years at Nov and 44 at Givon.'),
+      house('1:2', 'From Shiloh to Nov and Givon, then Jerusalem.'),
+    ],
+  },
+  {
+    id: 'givon_empty_devir', era: 'givon', category: 'architecture',
+    titleEn: 'Givon · The empty Kodesh HaKodashim', titleHe: 'גבעון · קודש הקודשים הריק',
+    focusAmos: view([-120.3, 3.6, 0.7], [-126, 2.7, -1], 73),
+    summary: 'David brought the Aron to the tent he prepared in Ir David, Jerusalem. The public altar remained at Givon. During the years of Nov and Givon, private altars were permitted for certain offerings. This view is for study.',
+    citations: [
+      cite('Divrei HaYamim II', '1:4', 'The Aron was in Jerusalem.'),
+      cite('Divrei HaYamim I', '16:37–40', 'Asaf served before the Aron and Tzadok at Givon.'),
+      cite('Mishnah Zevachim', '14:7', 'Heter bamos at Nov and Givon.'),
+    ],
+  },
+  {
+    id: 'givon_tzadok_and_musicians', era: 'givon', category: 'avodah',
+    titleEn: 'Givon · Tzadok and the musicians', titleHe: 'גבעון · צדוק והמשוררים',
+    focusAmos: view([-55, 5, -14], [-47, 2, -14], 60),
+    summary: 'Tzadok and his fellow Kohanim offered the Tamid each morning and afternoon. Heiman, Yedusun and their companions gave thanks in song. The Kohanim sounded the silver trumpets.',
+    citations: [
+      cite('Divrei HaYamim I', '16:39–42', 'The Tamid, the singers and their instruments.'),
+      cite('Bamidbar', '10:8', 'The sons of Aharon blow the trumpets.'),
+    ],
+  },
+  {
     id: 'shiloh_stone_walls_curtains', era: 'shiloh', category: 'materials',
     titleEn: 'Mishkan Shiloh · stone walls and Yeri’os', titleHe: 'משכן שילה · בית אבנים ויריעות',
     dimension: '30 × 10 amos in the model', focusAmos: view([-88, 17, 27], [-113, 6, 3], 53),

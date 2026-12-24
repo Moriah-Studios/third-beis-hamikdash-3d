@@ -730,6 +730,7 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
 export const ES_ERA_SHORT_LABELS: Readonly<Record<string, string>> = {
   mishkan: 'Mishkán (Sinaí)',
   shiloh: 'Mishkán Shiló',
+  givon: 'Bamá Guedolá · Guivón',
   bayis_rishon: 'Primer Templo',
   bayis_sheni_ezra: 'Segundo Templo (Ezra)',
   bayis_sheni: 'Segundo Templo (Herodes)',
@@ -1082,6 +1083,7 @@ export const ES_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '«Acampamos junto al patio para custodiar los objetos sagrados, ¡y los cargamos al hombro cada vez que se eleva la Nube!»',
     citation: 'Bamidbar 3:29–31 · 7:9',
     eras: {
+      givon: { speech: 'Nuestros antepasados llevaron los objetos sagrados al hombro por el desierto.' },
       shiloh: { speech: 'Nuestros antepasados llevaron los objetos sagrados al hombro por el desierto.' },
     },
   },
@@ -1098,6 +1100,7 @@ export const ES_BYSTANDERS: Readonly<Record<string, LocaleBystanderEntry>> = {
     speech: '«Aquí, junto a la entrada exterior, abrimos el corazón en una plegaria silenciosa, como Janá en Shiló: sus labios se movían sin voz, y su plegaria quedó como modelo para todas las generaciones de Israel».',
     citation: 'Shmuel I 1:13 · Berajot 31a',
     eras: {
+      givon: { speech: 'Aquí en Guivón están la Tienda de Moshé y el altar de bronce de Betzalel. El Arca está en la tienda de David.', citation: 'Divré Haiamim II 1:3–5' },
       mishkan: {
         speech: 'Cada familia acampa bajo su estandarte alrededor del Ohel Moed.',
         citation: 'Bamidbar 2:2',

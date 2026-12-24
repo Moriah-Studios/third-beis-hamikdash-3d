@@ -9,7 +9,8 @@
  *    by `TempleHUD` and `HudDrawers`, forwarding camera, mode, walk, seek, POI, and minimap
  *    travel actions directly through `UeHudBridge` (with `suppressNextFlyToView` dedup for M3).
  */
-import { FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, POI_LIST, type FlythroughChapter, type Vec3 } from '../../data/dimensions';
+import { FLYTHROUGH_CHAPTERS, POI_LIST, type FlythroughChapter, type Vec3 } from '../../data/dimensions';
+import { ERA_FILM_SECONDS } from '../../data/eraLayout';
 import { ERA_FILMS, type EraFilmChapter, type TempleEraId } from '../../data/eras';
 import { lightingPresetForHour, type UeCameraMode, type UeHudBridge, type UeLightingPreset } from '../bridge';
 
@@ -19,7 +20,7 @@ export type LightingChoice = Exclude<UeLightingPreset, 'auto'> | 'auto';
 export type FilmChapter = FlythroughChapter | EraFilmChapter;
 
 export const filmDuration = (era: TempleEraId = 'bayis_shlishi'): number =>
-  (era === 'bayis_shlishi' ? FLYTHROUGH_SECONDS : ERA_FILMS[era].duration);
+  ERA_FILM_SECONDS[era];
 
 export const filmChapters = (era: TempleEraId = 'bayis_shlishi'): readonly FilmChapter[] =>
   (era === 'bayis_shlishi' ? FLYTHROUGH_CHAPTERS : ERA_FILMS[era].chapters);

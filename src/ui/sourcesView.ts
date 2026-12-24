@@ -174,9 +174,9 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   choshenUrimMode: THIRD_ONLY,
   menorahEmergency: EVERY_ERA,
   // Pass #85: Mishkan, Kelim, Bayis Rishon & Bayis Sheni Shittah controls.
-  mishkanKerashim: ['mishkan'],
-  mishkanRoof: ['mishkan'],
-  mishkanCourtyardMasach: ['mishkan'],
+  mishkanKerashim: ['mishkan', 'givon'],
+  mishkanRoof: ['mishkan', 'givon'],
+  mishkanCourtyardMasach: ['mishkan', 'givon'],
   mishkanDegalim: ['mishkan'],
   aronPoles: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_shlishi'],
   menorahBase: EVERY_ERA,
@@ -188,7 +188,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   mikdashShofar: EVERY_ERA,
   sukkosAravahCircuit: EVERY_ERA,
   duchanSteps: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
-  mishkanAltarHeight: ['mishkan', 'shiloh'],
+  mishkanAltarHeight: ['mishkan', 'shiloh', 'givon'],
   kiyorSpigots: ['bayis_sheni', 'bayis_shlishi'],
   menorahHeight: EVERY_ERA,
   ezrasNashimGallery: ['bayis_sheni'],
@@ -197,7 +197,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   // Wave 1 Top-12 Cross-Stage Shittos.
   harHaBayisAlignment: ['bayis_rishon', ...SECOND_HOUSE, 'bayis_shlishi'],
   techeilesHue: EVERY_ERA,
-  mishkanYeriosSide: ['mishkan'],
+  mishkanYeriosSide: ['mishkan', 'givon'],
   rishonTenVessels: ['bayis_rishon'],
   nerMaaraviWicks: EVERY_ERA,
   menorahGoblets: EVERY_ERA,
@@ -207,8 +207,8 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   aronFateCutaway: [...SECOND_HOUSE, 'bayis_shlishi'],
   sheniParochesCount: SECOND_HOUSE,
   // Wave 2 Shittos expansion.
-  mishkanRamTachash: ['mishkan'],
-  mishkanKlaimWeave: ['mishkan'],
+  mishkanRamTachash: ['mishkan', 'givon'],
+  mishkanKlaimWeave: ['mishkan', 'givon'],
   yamShelShlomoShape: ['bayis_rishon'],
   yachinBoazPlacement: ['bayis_rishon'],
   shulchanDimensions: EVERY_ERA,
@@ -227,8 +227,8 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   chelGeometry: ['bayis_sheni', 'bayis_shlishi'],
   shkufimAtumimGlazing: ['bayis_rishon'],
   mishkanTwoAronos: ['mishkan'],
-  mishkanMichbar: ['mishkan'],
-  mishkanCornerKetzoos: ['mishkan'],
+  mishkanMichbar: ['mishkan', 'givon'],
+  mishkanCornerKetzoos: ['mishkan', 'givon'],
   kiyorMuchni: ['bayis_sheni', 'bayis_shlishi'],
   shlishiAvEtz: THIRD_ONLY,
   shlishiWallFinish: THIRD_ONLY,
@@ -241,8 +241,8 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   rishonDevirDoorposts: ['bayis_rishon'],
   aronZerCrown: ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_shlishi'],
   evenHaMaalosPlacement: EVERY_ERA,
-  kiyorPedestalShape: ['mishkan', 'shiloh', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
-  mishkanMasachPattern: ['mishkan'],
+  kiyorPedestalShape: ['mishkan', 'shiloh', 'givon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  mishkanMasachPattern: ['mishkan', 'givon'],
   parochesThickness: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   yechezkel47Stream: THIRD_ONLY,
   machtahGoldHue: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
@@ -471,6 +471,7 @@ const lamps = (pos: EraCamera['pos'], target: EraCamera['target']): EraCamera =>
 /** From the side that is free of the Kohen who tends the lamps: the east at Shiloh and before Herod, and the west in the others. */
 const LAMP_VIEWS: Readonly<Record<EarlierEra, EraCamera>> = {
   mishkan: lamps([-115.4, 2.7, -0.1], [ERA_LAYOUT.mishkan.vesselsX, 1.9, ERA_LAYOUT.mishkan.menorahZ]),
+  givon: lamps([-108.6, 2.7, -0.1], [ERA_LAYOUT.givon.vesselsX, 1.9, ERA_LAYOUT.givon.menorahZ]),
   shiloh: lamps([-108.6, 2.7, -0.1], [ERA_LAYOUT.shiloh.vesselsX, 1.9, ERA_LAYOUT.shiloh.menorahZ]),
   bayis_rishon: lamps([-98.8, 3.2, 3], [-95, 2, 7.6]),
   bayis_sheni_ezra: lamps([-96, 25.2, 2.5], [-100, 24.1, ERA_LAYOUT.bayis_sheni_ezra.menorahZ]),
@@ -493,6 +494,7 @@ const ephodBackView = (era: EarlierEra): EraCamera => {
 /** The Menorah and the Shulchan together, from the middle of the room. */
 const VESSEL_PAIR_VIEWS: Readonly<Partial<Record<EarlierEra, EraCamera>>> = {
   mishkan: { pos: [-100.4, 6.4, 0], target: [-108.4, 1.2, 0], fov: 60 },
+  givon: { pos: [-100.4, 6.4, 0], target: [-108.4, 1.2, 0], fov: 60 },
   shiloh: { pos: [-100.4, 6.4, 0], target: [-108.4, 1.2, 0], fov: 60 },
   bayis_sheni_ezra: { pos: [-111.4, 28.6, 0], target: [-99, 22.8, 0], fov: 66 },
   bayis_sheni: { pos: [-111.4, 28.6, 0], target: [-99, 22.8, 0], fov: 66 },
@@ -525,7 +527,7 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'rishonTenVessels': return { pos: [-76, 7, 0], target: [-98, 2, 0], fov: 56 };
     case 'soregMaterial': return { pos: [193, 10, 22], target: [172, 2, 10], fov: 55 };
     case 'altarMaarachos':
-      if (era === 'mishkan' || era === 'shiloh') return { pos: [-44, 9, 14], target: [-59, 4, 0], fov: 54 };
+      if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-44, 9, 14], target: [-59, 4, 0], fov: 54 };
       if (era === 'bayis_rishon') return { pos: [12, 21, 22], target: [-13, 7, 0], fov: 55 };
       return { pos: [13, 40, 32], target: [-13, 25, 0], fov: 58 };
     case 'aronFateCutaway': return { pos: [-111.5, -6.4, 11.4], target: [-124, -10.3, 0], fov: 50 };
@@ -535,7 +537,7 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'yamShelShlomoShape': return { pos: [-23, 9, 56], target: [-38, 5, 46], fov: 55 };
     case 'yachinBoazPlacement': return { pos: [-20, 16, 38], target: [-55, 14, 0], fov: 55 };
     case 'shulchanDimensions':
-      if (era === 'mishkan') return { pos: [-105, 3.2, 0.2], target: [-108, 2.3, -3], fov: 48 };
+      if (era === 'mishkan' || era === 'givon') return { pos: [-105, 3.2, 0.2], target: [-108, 2.3, -3], fov: 48 };
       if (era === 'shiloh') return { pos: [-104.6, 3.4, 0.6], target: [-108, 1.5, -3], fov: 48 };
       if (era === 'bayis_rishon') return { pos: [-98.8, 3.8, -3], target: [-95, 2.8, -7.6], fov: 48 };
       return { pos: [-95.6, 26, -2.7], target: [-100, 23.9, ERA_LAYOUT.bayis_sheni.shulchanZ], fov: 48 };
@@ -567,14 +569,14 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'aronZerCrown': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     case 'evenHaMaalosPlacement': return LAMP_VIEWS[era];
     case 'kiyorPedestalShape':
-      if (era === 'mishkan' || era === 'shiloh') return { pos: [-74.5, 4.5, 7.5], target: [-80, 1.4, 3.8], fov: 46 };
+      if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-74.5, 4.5, 7.5], target: [-80, 1.4, 3.8], fov: 46 };
       return { pos: [-28, 21.2, 13], target: [-35, 17.5, 16.5], fov: 46 };
     case 'mishkanMasachPattern': return { pos: [-12, 6.5, 8], target: [-34, 2.5, 0], fov: 52 };
     case 'parochesThickness': return { pos: [-98, 28, 3.2], target: [-113.5, 29.5, 0], fov: 60 };
     case 'machtahGoldHue': return { pos: [-90.6, 25.8, 3.6], target: [-95, 23.6, 0], fov: 46 };
     case 'sheniAzarahTimber': return { pos: [74, 36, 44], target: [34, 18, 18], fov: 56 };
     case 'sacredLiquidMeasures':
-      if (era === 'mishkan' || era === 'shiloh') return { pos: [-51, 5.5, 8], target: [-59, 2.2, 1], fov: 48 };
+      if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-51, 5.5, 8], target: [-59, 2.2, 1], fov: 48 };
       if (era === 'bayis_rishon') return { pos: [8, 12, 22], target: [-10, 6, 8], fov: 50 };
       return { pos: [-28, 19.8, 31], target: [-31, 17.6, 28], fov: 44 };
     case 'lishkasHaEtzLayout': return { pos: [-24, 34, 34], target: [-26, 20, 61], fov: 56 };
@@ -594,7 +596,7 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'yomKippurUlamCrimsonStrip': return { pos: [-26, 36, 12], target: [-51, 34, 0], fov: 56 };
     case 'birchasKohanimHeight': return { pos: [-37, 27, 0], target: [-49, 23, 0], fov: 50 };
     case 'terumasHaDeshenGarments':
-      if (era === 'mishkan' || era === 'shiloh') return { pos: [-49, 7.5, 10], target: [-59, 3.2, 0], fov: 50 };
+      if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-49, 7.5, 10], target: [-59, 3.2, 0], fov: 50 };
       if (era === 'bayis_rishon') return { pos: [10, 18, 18], target: [-13, 8, 0], fov: 52 };
       return { pos: [8, 34, 24], target: [-13, 25, 0], fov: 52 };
     case 'bigdeiLavanGrade': return kohenGadolView(era);
@@ -635,6 +637,12 @@ const SHARED_SOURCES: Readonly<Record<EarlierEra, Readonly<Record<string, readon
     'mishkan-kodesh': ['shulchan', 'mizbeach_hazahav', 'paroches', 'avodah_shulchan', 'four_sacred_dyes'],
     'mishkan-aron': ['aron_habris'],
     'mishkan-altar-kiyor': ['mizbeach_haolah', 'kiyor', 'avodah_mizbeach', 'avodah_ramp', 'avodah_kiyor', 'kohen_hedyot'],
+  },
+  givon: {
+    'givon-kodesh': ['shulchan', 'mizbeach_hazahav', 'paroches', 'avodah_shulchan', 'four_sacred_dyes'],
+    'givon-altar': ['mizbeach_haolah', 'kiyor', 'avodah_mizbeach', 'avodah_ramp', 'avodah_kiyor', 'kohen_hedyot', 'mishkan_bronze_altar'],
+    'givon-tent': ['mishkan_kerashim_coverings', 'mishkan_courtyard_pillars'],
+    'givon-pool': ['givon_and_nov_mishkan_stations'],
   },
   shiloh: {
     'shiloh-aron': ['aron_habris'],
@@ -704,6 +712,9 @@ const HIGHLIGHT_SOURCE: Readonly<Record<string, string>> = {
   'mishkan-altar-kiyor': 'mishkan_bronze_altar',
   'shiloh-walls': 'shiloh_stone_walls_curtains', 'shiloh-doorpost': 'shiloh_doorpost_eli', 'shiloh-court': 'shiloh_kodashim_kalim',
   'shiloh-aron': 'aron_habris',
+  'givon-tent': 'givon_bamah_gedolah', 'givon-altar': 'mishkan_bronze_altar',
+  'givon-kodesh': 'menorah', 'givon-song': 'givon_tzadok_and_musicians',
+  'givon-empty': 'givon_empty_devir', 'givon-pool': 'givon_and_nov_mishkan_stations',
   'rishon-yachin-boaz': 'rishon_yachin_boaz', 'rishon-yam': 'rishon_yam_shel_shlomo', 'rishon-altar': 'rishon_bronze_altar',
   'rishon-mechonos': 'rishon_ten_mechonot', 'rishon-heichal': 'rishon_ten_menoros_shulchanos',
   'rishon-cheruvim': 'solomon_cheruvim', 'rishon-yatzia': 'rishon_sanctuary_yatzia',
@@ -724,7 +735,7 @@ for (const id of [...Object.values(HIGHLIGHT_SOURCE), ...Object.values(VESSEL_VI
 /** The camera for a source in the era in view. Null when its subject stands in another era. */
 export function sourceView(id: string, era: TempleEraId): EraCamera | null {
   const entry = SOURCE_INDEX_MAP[id]!;
-  if (id === 'chizkiyahu_tunnel' && era !== 'mishkan' && era !== 'shiloh') return entry.focusAmos ?? null;
+  if (id === 'chizkiyahu_tunnel' && era !== 'mishkan' && era !== 'shiloh' && era !== 'givon') return entry.focusAmos ?? null;
   if ((entry.era ?? 'bayis_shlishi') === era) return entry.focusAmos ?? null;
   if (era === 'bayis_shlishi') return null;
   // A source of one era can also speak of another: the altar of the Mishkan stood at Shiloh too.
@@ -889,9 +900,9 @@ const inTabFamily = (category: CategoryFilter) => (e: SourceLike): boolean => is
 const scopeSize = (scope: EraScope, era: TempleEraId, category: CategoryFilter): number =>
   SOURCE_INDEX.filter(inTabFamily(category)).filter(inScope(scope, era)).length;
 
-/** Short names for the pills of the six eras, in order of time. */
+/** Short names for the pills of the seven eras, in order of time. */
 const ERA_PILLS: readonly (readonly [era: TempleEraId, word: string])[] = [
-  ['mishkan', 'eraMishkan'], ['shiloh', 'eraShiloh'], ['bayis_rishon', 'eraRishon'],
+  ['mishkan', 'eraMishkan'], ['shiloh', 'eraShiloh'], ['givon', 'eraGivon'], ['bayis_rishon', 'eraRishon'],
   ['bayis_sheni_ezra', 'eraOleiBavel'], ['bayis_sheni', 'eraSheni'], ['bayis_shlishi', 'eraShlishi'],
 ];
 
@@ -1526,7 +1537,7 @@ export function shittosGroups(lang: Lang, era: TempleEraId, othersOpen: boolean)
 }
 
 // ---------------------------------------------------------------------------
-// Six eras
+// Seven eras
 // ---------------------------------------------------------------------------
 
 const ERA_FACTS: readonly (keyof EraText & string)[] = ['footprint', 'sanctuarySize', 'altarSize', 'laver', 'aronStatus', 'courtyardLayout'];
@@ -1552,7 +1563,7 @@ export const erasPanel = (lang: Lang, amahStandard: AmahStandardId = 'rav_chaim_
   </section>`;
 
 /**
- * The side-by-side table of the six eras. Its rows are in `erasProse.ts`, which the Sources drawer loads when the table is first shown,
+ * The side-by-side table of the seven eras. Its rows are in `erasProse.ts`, which the Sources drawer loads when the table is first shown,
  * so the table is drawn into the region of `erasPanel` and not as part of it.
  */
 export const comparisonTable = (lang: Lang, rows: readonly ComparisonRow[]): string => {

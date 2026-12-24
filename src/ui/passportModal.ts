@@ -95,8 +95,8 @@ const WORDS = {
   kicker: ['Sefer Masa’os · Learning Passport', 'ספר מסעות · דרכון למידה'],
   title: ['Learning Passport & Offline Classroom', 'ספר מסעות והכנה לכיתה לא־מקוונת'],
   subtitle: [
-    'Track your journey across all six Sanctuaries, sacred vessels, stories, and halachic opinions — stored privately on this device.',
-    'עקבו אחר המסע שלכם בשש תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות. ההתקדמות נשמרת באופן פרטי במכשיר זה בלבד.',
+    'Track your journey across all seven Sanctuaries, sacred vessels, stories, and halachic opinions — stored privately on this device.',
+    'עקבו אחר המסע שלכם בשבע תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות. ההתקדמות נשמרת באופן פרטי במכשיר זה בלבד.',
   ],
   close: ['Close', 'סגירה'],
   masteryTitle: ['Overall Sefer Masa’os Mastery', 'שליטה כוללת בספר המסעות'],
@@ -107,7 +107,7 @@ const WORDS = {
   statSources: ['Torah Sources Read', 'מקורות שנקראו'],
   statBadges: ['Mitzvah Badges', 'אותות מצווה'],
   statShiurim: ['Shiurim Completed', 'שיעורים שהושלמו'],
-  catEras: ['Six Sanctuaries', 'שש תקופות המקדש'],
+  catEras: ['Seven Sanctuaries', 'שבע תקופות המקדש'],
   catKeilim: ['Sacred Vessels', 'כלי המקדש'],
   catStories: ['Animated Stories', 'סיפורי תנ״ך וגמרא'],
   catPlaythroughs: ['Interactive Playthroughs', 'מסלולי חוויה אינטראקטיביים'],
@@ -196,12 +196,12 @@ type WordKey = keyof typeof WORDS;
 /** What the window says instead of "only on this device" while someone is signed in, because the progress is then also in the account. */
 const SIGNED_IN_WORDS = {
   subtitle: {
-    en: 'Track your journey across all six Sanctuaries, sacred vessels, stories, and halachic opinions. Your progress is kept on this device and in your account.',
-    he: 'עקבו אחר המסע שלכם בשש תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות. ההתקדמות נשמרת במכשיר זה ובחשבון שלכם.',
-    yi: 'גייט נאָך אייער נסיעה דורך אַלע זעקס תקופות, די הייליקע כלים, מעשיות און שיטות. דער פּראָגרעס ווערט געהאַלטן אויף דעם מכשיר און אין אייער קאָנטע.',
-    fr: 'Suivez votre parcours à travers les six Sanctuaires, les ustensiles sacrés, les récits et les avis halachiques. Vos progrès sont conservés sur cet appareil et dans votre compte.',
-    ru: 'Отмечайте свой путь по шести Храмам, священной утвари, рассказам и галахическим мнениям. Успехи хранятся на этом устройстве и в вашем аккаунте.',
-    es: 'Siga su recorrido por los seis Santuarios, los utensilios sagrados, los relatos y las opiniones halájicas. Su progreso se guarda en este dispositivo y en su cuenta.',
+    en: 'Track your journey across all seven Sanctuaries, sacred vessels, stories, and halachic opinions. Your progress is kept on this device and in your account.',
+    he: 'עקבו אחר המסע שלכם בשבע תקופות המקדש, בכלי הקודש, בסיפורים ובשיטות ההלכתיות. ההתקדמות נשמרת במכשיר זה ובחשבון שלכם.',
+    yi: 'גייט נאָך אייער נסיעה דורך אַלע זיבן תקופות, די הייליקע כלים, מעשיות און שיטות. דער פּראָגרעס ווערט געהאַלטן אויף דעם מכשיר און אין אייער קאָנטע.',
+    fr: 'Suivez votre parcours à travers les sept Sanctuaires, les ustensiles sacrés, les récits et les avis halachiques. Vos progrès sont conservés sur cet appareil et dans votre compte.',
+    ru: 'Отмечайте свой путь по семи Храмам, священной утвари, рассказам и галахическим мнениям. Успехи хранятся на этом устройстве и в вашем аккаунте.',
+    es: 'Siga su recorrido por los siete Santuarios, los utensilios sagrados, los relatos y las opiniones halájicas. Su progreso se guarda en este dispositivo y en su cuenta.',
   },
   privacyNote: {
     en: 'You are signed in. This progress is kept on this device and synced to your account.',

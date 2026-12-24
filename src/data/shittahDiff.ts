@@ -35,7 +35,7 @@ export interface ShittahDiffSummary {
   readonly totalControls: number;
 }
 
-const EVERY_ERA: readonly TempleEraId[] = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+const EVERY_ERA: readonly TempleEraId[] = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
 const THIRD_ONLY: readonly TempleEraId[] = ['bayis_shlishi'];
 
 /**
@@ -57,9 +57,9 @@ export const SHITTAH_GHOST_ERAS = {
   heichalVesselDepth: THIRD_ONLY,
   altarYesod: THIRD_ONLY,
   rishonUlamHeight: ['bayis_rishon'],
-  mishkanRoof: ['mishkan'],
-  mishkanCourtyardMasach: ['mishkan'],
-  mishkanAltarHeight: ['mishkan', 'shiloh'],
+  mishkanRoof: ['mishkan', 'givon'],
+  mishkanCourtyardMasach: ['mishkan', 'givon'],
+  mishkanAltarHeight: ['mishkan', 'shiloh', 'givon'],
   duchanSteps: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   ezrasNashimGallery: ['bayis_sheni'],
   kolehOrev: ['bayis_sheni', 'bayis_shlishi'],

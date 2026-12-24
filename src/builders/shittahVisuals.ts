@@ -3186,7 +3186,7 @@ export function buildShittahVisuals(
         });
       }
       // In the narrow Mishkan and Shiloh tents, slide the north–south Shulchan 0.75 amos north (matching `vesselsOfMoshe`) to keep the aisle clear.
-      const tentShulchanShiftZ = era === 'mishkan' || era === 'shiloh' ? -amah(0.75) : 0;
+      const tentShulchanShiftZ = era === 'mishkan' || era === 'shiloh' || era === 'givon' ? -amah(0.75) : 0;
       turn('copy: Shulchan', wants.shulchan, [], 'bread', false, tentShulchanShiftZ);
       if (moved) controller.onMoved?.();
     }
@@ -3228,7 +3228,7 @@ export function buildShittahVisuals(
     setAltarFirewoodSpecies(root, options.altarFirewoodSpecies);
     setYomKippurMatzlifArc(root, options.yomKippurMatzlifArc);
     setTamidMenorahInterleave(root, options.tamidMenorahInterleave);
-    if (era === 'mishkan' || era === 'shiloh') {
+    if (era === 'mishkan' || era === 'shiloh' || era === 'givon') {
       const tallAltar = options.mishkanAltarHeight === 'r_yose_10';
       for (const o of all('mishkan-altar-3')) o.visible = !tallAltar;
       for (const o of all('mishkan-altar-10')) o.visible = tallAltar;
@@ -3248,7 +3248,7 @@ export function buildShittahVisuals(
       for (const o of all('moked-dome')) o.visible = !flatMoked;
       for (const o of all('moked-flat')) o.visible = flatMoked;
     }
-    if (era === 'mishkan') {
+    if (era === 'mishkan' || era === 'givon') {
       const ext = options as ShittahOptions & {
         mishkanKerashim?: 'rashi_uniform' | 'r_yehudah_tapered';
         mishkanRoof?: 'rashi_flat' | 'netziv_raised_ohel';

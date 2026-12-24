@@ -1,5 +1,5 @@
 /**
- * The table that sets the six sanctuaries side by side. Only the era list of the Sources drawer reads it, and it loads when that table is
+ * The table that sets the seven sanctuaries side by side. Only the era list of the Sources drawer reads it, and it loads when that table is
  * first shown. Nothing in `eras.ts` imports this file: a re-export there would put these rows back into the first download.
  */
 
@@ -25,7 +25,12 @@ const row = (
   key,
   enLabel,
   heLabel,
-  values: { mishkan, shiloh, bayis_rishon, bayis_sheni_ezra, bayis_sheni, bayis_shlishi },
+  values: { mishkan, shiloh,
+    givon: key === 'kodesh-hakodashim' ? { en: 'Empty. The Aron is in David’s tent in Jerusalem.', he: 'ריק. הארון באוהל דוד בירושלים.' }
+      : key === 'outer-court' ? { en: 'Private altars were permitted for certain offerings.', he: 'הותרו הבמות לקרבנות מסוימים.' }
+      : key === 'roof' ? { en: 'Four coverings of woven yarn, goat hair, red ram skins and tachash', he: 'ארבעה כיסויים של יריעות מעשה חושב, שיער עיזים, עורות אילים מאדמים ותחש' }
+      : key === 'sources' ? { en: 'II Divrei HaYamim 1:3–6 · Zevachim 14:7', he: 'דברי הימים ב׳ א׳, ג׳–ו׳ · זבחים י״ד, ז׳' }
+      : mishkan, bayis_rishon, bayis_sheni_ezra, bayis_sheni, bayis_shlishi },
   source,
 })
 

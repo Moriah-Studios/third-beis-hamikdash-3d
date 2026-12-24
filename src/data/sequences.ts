@@ -354,6 +354,7 @@ const secondTemplePlaces: Record<RitePlace, PriestSpot> = {
 }
 export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
   mishkan: tentPlaces,
+  givon: tentPlaces,
   shiloh: {
     ...tentPlaces,
     pan: standing(mishkan.aron[0] + 1.75, 0.06),
@@ -431,6 +432,7 @@ export const ritePlaces: Record<TempleEraId, Record<RitePlace, PriestSpot>> = {
  */
 export const leviteWatchPost: Record<TempleEraId, PriestSpot> = {
   mishkan: standing(-26, 0.04, -14, Math.PI * 0.6),
+  givon: standing(-26, 0.04, -14, Math.PI * 0.6),
   shiloh: standing(-26, 0.04, -14, Math.PI * 0.6),
   bayis_rishon: standing(46, 0.03, -18, -Math.PI * 0.55),
   bayis_sheni_ezra: standing(74, 6.04, -18, -Math.PI * 0.55),
@@ -470,7 +472,7 @@ const lotteryView = (era: TempleEraId) => {
     : camera([x - 5.7, y + 4.1, z + 4.4], [x + 0.7, y + 1.7, z + 0.1], 48)
 }
 
-const isMishkanPlan = (era: TempleEraId) => era === 'mishkan' || era === 'shiloh'
+const isMishkanPlan = (era: TempleEraId) => era === 'mishkan' || era === 'shiloh' || era === 'givon'
 const foundationStone: Vec3 = second.stone
 
 // Frame the priest at chest height, except where the object of the rite is on
@@ -878,6 +880,13 @@ const secondTempleRites: Changes = {
 
 const changesByEra: Record<EarlierEra, Changes> = {
   mishkan: mishkanRites,
+  givon: {
+    ...mishkanRites,
+    inner_ketores: {
+      en: { subtitle: 'Study of the inner service', narration: 'The Torah describes the incense service before the Kapores. At Givon the Aron was absent. This scene illustrates the law, without claiming the service took place here.' },
+      he: { subtitle: 'לימוד עבודת פנים', narration: 'התורה מתארת את הקטרת הקטורת לפני הכפורת. בגבעון לא היה הארון. המעמד נועד ללימוד הדין ואין בו עדות שכך נהגו כאן.' },
+    },
+  },
   shiloh: {
     ...mishkanRites,
     first_viduy: {
@@ -1100,6 +1109,7 @@ const mishkanDay: DailyChanges = {
 
 const dailyChangesByEra: Record<EarlierEra, DailyChanges> = {
   mishkan: mishkanDay,
+  givon: mishkanDay,
   shiloh: {
     ...mishkanDay,
     daily_night_watch: {
@@ -1376,7 +1386,7 @@ export function getSequenceForEra(
   evenHashtiyah: ShittahOptions['evenHashtiyah'] = 'center',
   yomKippurMusafOrder: ShittahOptions['yomKippurMusafOrder'] = 'r_akiva_morning',
 ): AvodahSequence {
-  // Seder HaKorbanos & all 10 dedicated single-Korban sequences carry their own views and era text for all six eras.
+  // Seder HaKorbanos & all 10 dedicated single-Korban sequences carry their own views and era text for all seven eras.
   if (sequenceId === 'korbanos') return getKorbanosSequenceForEra(era)
   if (isIndividualKorbanSequenceId(sequenceId)) return getIndividualKorbanSequenceForEra(sequenceId, era)
   const applyMusafOrder = (seq: AvodahSequence): AvodahSequence => {

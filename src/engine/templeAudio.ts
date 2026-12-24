@@ -103,6 +103,7 @@ const EZEKIEL_SPRING_PATH: readonly Vec3[] = [
 
 const WATER_POINTS: Record<TempleEraId, Vec3> = {
   mishkan: ERA_LAYOUT.mishkan.kiyor,
+  givon: ERA_LAYOUT.givon.kiyor,
   shiloh: ERA_LAYOUT.shiloh.kiyor,
   bayis_rishon: ERA_LAYOUT.bayis_rishon.sea,
   bayis_sheni_ezra: ERA_LAYOUT.bayis_sheni_ezra.kiyor,
@@ -114,7 +115,7 @@ const wing = DUCHAN.wings[1]!
 const DUCHAN_X = (wing.x[0] + wing.x[1]) / 2
 const DUCHAN_Z = (wing.z[0] + wing.z[1]) / 2
 
-const isTentEra = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh'
+const isTentEra = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh' || era === 'givon'
 const isSecondTemple = (era: TempleEraId): boolean => era === 'bayis_sheni_ezra' || era === 'bayis_sheni'
 
 // Match presentDayMount.prayerLevel, converting the local metre slope to world amos.

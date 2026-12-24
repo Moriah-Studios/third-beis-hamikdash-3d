@@ -9,7 +9,7 @@
  *   ?deterministic=1 (no animation loop; drive with seek() and renderFrame())
  *   ?letterbox=scope (2.35:1 bars in cinema mode)
  *   ?lang=en|he|fr|ru|es   ?q=low|medium|high|ultra   ?walk=1 (on foot, from the place in `at`)
- *   ?era=mishkan|shiloh|bayis_rishon|bayis_sheni_ezra|bayis_sheni|bayis_shlishi (opens at its overview, or in its film with `t`)
+ *   ?era=mishkan|shiloh|givon|bayis_rishon|bayis_sheni_ezra|bayis_sheni|bayis_shlishi (opens at its overview, or in its film with `t`)
  *   ?today=overlay|present_only   ?todayOpacity=0..1
  *   ?shittah=<preset id>, or <option>:<value> pairs with commas, or both (see src/data/shittos.ts)
  *   ?seq=yom_kippur|tamid   ?stage=<0-based stage> (in the era of the address)
@@ -244,7 +244,7 @@ export interface TempleAppApi {
   /** Open one list of the drawer. False when the HUD is not 'full'. */
   openTab(tab: 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
   setLanguage(lang: Lang): void;
-  /** Show one of the six eras. Goes to its overview, or to the same stage there when a sequence is open. */
+  /** Show one of the seven eras. Goes to its overview, or to the same stage there when a sequence is open. */
   setEra(era: TempleEraId): Promise<void>;
   /** Compare today's Mount with the current era. Opacity ranges from 0 to 1. */
   setPresentDay(mode: PresentDayMode, opacity?: number): Promise<void>;
@@ -697,12 +697,12 @@ const LOADER_OPTIONS: Readonly<Record<Exclude<LoaderOptionId, 'featured_story'>,
       es: 'Exploración libre',
     },
     sub: {
-      en: 'Walk all six eras at your own pace',
-      he: 'הליכה בכל שש התקופות בקצב שלך',
-      yi: 'גייט דורך אַלע זעקס תקופות לויט אייער קצב',
-      fr: 'Parcourez les six époques à votre rythme',
-      ru: 'Пройдите все шесть эпох в своём темпе',
-      es: 'Recorra las seis épocas a su propio ritmo',
+      en: 'Walk all seven eras at your own pace',
+      he: 'הליכה בכל שבע התקופות בקצב שלך',
+      yi: 'גייט דורך אַלע זיבן תקופות לויט אייער קצב',
+      fr: 'Parcourez les sept époques à votre rythme',
+      ru: 'Пройдите все семь эпох в своём темпе',
+      es: 'Recorra las siete épocas a su propio ritmo',
     },
   },
 };
@@ -2646,7 +2646,7 @@ async function boot(): Promise<Temple> {
     const [fx, fy, fz] = feetAmos;
     if (era === 'bayis_shlishi' && fx >= -69 && nearWaterPath(fx, fz, 1.1, fy)) return 'water_shallow';
     if (era === 'bayis_rishon' && fx < -68 && fx > -140 && Math.abs(fz) < 16) return 'marble_sanctuary';
-    if (era !== 'mishkan' && era !== 'shiloh' && fx < -64 && fx > -145 && Math.abs(fz) < 14 && fy >= 3.5) {
+    if (era !== 'mishkan' && era !== 'shiloh' && era !== 'givon' && fx < -64 && fx > -145 && Math.abs(fz) < 14 && fy >= 3.5) {
       return 'marble_sanctuary';
     }
     if (era === 'mishkan') return 'desert_sand';
@@ -3988,7 +3988,7 @@ async function boot(): Promise<Temple> {
       }
       return;
     }
-    const outsideSmallEra = (nextEra === 'mishkan' || nextEra === 'shiloh')
+    const outsideSmallEra = (nextEra === 'mishkan' || nextEra === 'shiloh' || nextEra === 'givon')
       && Math.hypot(headAmos[0], headAmos[2]) > 58;
     if (!outsideSmallEra) {
       const localClear = film.findNearestWalkableFloor(vrHeadPos.x, vrHeadPos.z, 6);

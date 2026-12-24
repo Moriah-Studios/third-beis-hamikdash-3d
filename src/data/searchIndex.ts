@@ -112,6 +112,7 @@ const ALIASES: readonly (readonly string[])[] = [
   ['second temple', 'bayis sheni', 'bayit sheni', 'בית שני'],
   ['third temple', 'third beis hamikdash', 'bayis shlishi', 'bayit shlishi', 'בית שלישי'],
   ['tabernacle', 'mishkan', 'משכן'],
+  ['givon', 'gibeon', 'גבעון'],
   ['shiloh', 'shilo', 'שילה'],
   ['altar', 'mizbeach', 'mizbeiach', 'mizbach', 'מזבח'],
   ['ark', 'aron', 'ארון'],

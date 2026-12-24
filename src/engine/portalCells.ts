@@ -461,7 +461,7 @@ export class PortalVisibilityGraph {
     this.tunnels.length = this.moked.length = this.mokedShells.length = this.portalBounds.length = 0;
     this.lowCourt.makeEmpty();
     this.vault.makeEmpty();
-    if (era !== 'mishkan' && era !== 'shiloh') this.vault.copy(amosBoxToWorld(MATMONIYOS_AMOS, s));
+    if (era !== 'mishkan' && era !== 'shiloh' && era !== 'givon') this.vault.copy(amosBoxToWorld(MATMONIYOS_AMOS, s));
     const matmoniyosBox = this.vault.clone();
     if (era === 'bayis_sheni') for (const b of MOKED_AMOS) {
       const box = amosBoxToWorld(b, s);
