@@ -11472,15 +11472,15 @@ function opusSectileFloor(): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 4 * tile;
   const ctx = canvas.getContext('2d')!;
-  const [cream, red, slate, ochre, grey, plum] = ['#e4d6ba', '#97493d', '#3b4046', '#c99a52', '#8d949a', '#60394a'] as const;
+  const [cream, red, slate, ochre, grey, plum] = ['#ece0c8', '#b06154', '#5b6169', '#d4ac68', '#a5acb2', '#7a5263'] as const;
   const stone = (color: string, points: readonly (readonly [number, number])[]): void => {
     ctx.beginPath();
     for (const [x, y] of points) ctx.lineTo(x, y);
     ctx.closePath();
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.strokeStyle = '#574a3e';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#7c6f61';
+    ctx.lineWidth = 1.25;
     ctx.stroke();
   };
   // Each design is drawn round the middle of its module.
@@ -11620,14 +11620,27 @@ function royalStoa(w: Workshop): void {
     marble.defines = { ...marble.defines, TB_NO_POINT_LIGHTS: '' };
     f.add(marble, panel(opW, opD).translate(0, naveY, center), false);
     // Archaeological context (War 5.5.2). Inlaid fields set into the open paving,
-    // clear of the Chel, stairwell exits and 500-amah boundary. Share the nave atlas.
+    // clear of the Chel, stairwell exits, Ein Eitam conduit trace (x = -188) and 500-amah boundary. Share the nave atlas.
     const unit = 4 * ROMAN_FOOT;
+    const addFramedBay = (cx: number, cz: number, wUnits: number, dUnits: number): void => {
+      const bw = wUnits * unit;
+      const bd = dUnits * unit;
+      const b = 0.72;
+      k.add(marble, panel(bw, bd).translate(cx, 0.052, cz), false);
+      // Crisp pale marble border strips framing the opus sectile bay cleanly (zero overlap under the inlay).
+      k.slab(m.shish, cx - bw / 2 - b, cx + bw / 2 + b, 0.035, 0.054, cz - bd / 2 - b, cz - bd / 2);
+      k.slab(m.shish, cx - bw / 2 - b, cx + bw / 2 + b, 0.035, 0.054, cz + bd / 2, cz + bd / 2 + b);
+      k.slab(m.shish, cx - bw / 2 - b, cx - bw / 2, 0.035, 0.054, cz - bd / 2, cz + bd / 2);
+      k.slab(m.shish, cx + bw / 2, cx + bw / 2 + b, 0.035, 0.054, cz - bd / 2, cz + bd / 2);
+    };
     for (const side of signs) {
       for (const x of [-162, -54, 54, 162]) {
-        k.add(marble, panel(36 * unit, 12 * unit).translate(x, 0.052, side * 146), false);
+        // Keep the SW bay strictly east of the Ein Eitam subterranean cover-stone trace (x = -188.0, half-width 1.2).
+        if (side > 0 && x === -162) addFramedBay(-150, side * 146, 26, 12);
+        else addFramedBay(x, side * 146, 36, 12);
       }
       for (const z of [-52, 0, 52]) {
-        k.add(marble, panel(12 * unit, 16 * unit).translate(side * 210, 0.052, z), false);
+        addFramedBay(side * 210, z, 12, 16);
       }
     }
   });
@@ -17364,10 +17377,10 @@ function taperedFlanks(kit: Kit, m: Mats, stage: 'lower' | 'upper', base: number
 }
 
 export function marbleCourses(options: Pick<ShittahOptions, 'herodianMarblePalette' | 'herodianMarbleCourses'>) {
-  // Shish, Marmora, Kachal. Exact hues and veining are illustrative.
+  // Shish, Marmora, Kachal (Sukkah 51b, Bava Basra 4a). Luminous mineral marble tones resembling gentle sea waves.
   const stones = options.herodianMarblePalette === 'rashi'
-    ? [[146, 195, 162], [255, 252, 237], [101, 152, 205]] as const
-    : [[255, 252, 237], [190, 175, 164], [47, 45, 51]] as const;
+    ? [[214, 226, 215], [249, 246, 238], [192, 207, 222]] as const
+    : [[249, 246, 238], [206, 195, 186], [54, 52, 58]] as const;
   return options.herodianMarbleCourses === 'two_stones' ? stones.slice(0, 2) : stones;
 }
 
@@ -17390,7 +17403,7 @@ function buildSheni(store: Store): BuiltEra {
   courseMap.generateMipmaps = true;
   w.ownedTextures.push(courseMap);
   wave.map = courseMap;
-  wave.color.setScalar(0.85);
+  wave.color.setScalar(0.94);
   ROOM_TILES.set(wave, [AMAH * 8, AMAH * 12]);
   let lastPalette = '';
   const updateCourses = (opts: ShittahOptions): void => {
@@ -17403,14 +17416,16 @@ function buildSheni(store: Store): BuiltEra {
       const [r, g, b] = colors[row % colors.length]!;
       // Whole cycles close the veining at the edges of the repeating tile.
       const x = TAU * u / 128, y = TAU * v / 192;
-      const vein = Math.sin(3 * x + Math.sin(10 * y) + 6 * y) + Math.sin(7 * x - 6 * y);
+      const vein = Math.sin(3 * x + Math.sin(10 * y) + 6 * y) + 0.65 * Math.sin(7 * x - 6 * y);
       const mottled = opts.herodianMarblePalette === 'rabbeinu_gershom' && row % colors.length === 1;
       const joint = v % 32 === 0 || (u + 32 * (row % 2)) % 64 === 0;
-      const shade = joint ? 0.68 : 0.93 + vein * (mottled ? 0.17 : 0.035);
+      const shade = joint ? 0.85 : 0.96 + vein * (mottled ? 0.14 : 0.032);
+      // Gentle alabaster mineral streaks soften contrast between adjacent courses into shimmering wave-like stone.
+      const streak = Math.max(0, vein - 0.55) * 0.14;
       const offset = 4 * (128 * v + u);
-      pixels[offset] = Math.min(255, r * shade);
-      pixels[offset + 1] = Math.min(255, g * shade);
-      pixels[offset + 2] = Math.min(255, b * shade);
+      pixels[offset] = Math.min(255, r * shade + (250 - r) * streak);
+      pixels[offset + 1] = Math.min(255, g * shade + (247 - g) * streak);
+      pixels[offset + 2] = Math.min(255, b * shade + (240 - b) * streak);
       pixels[offset + 3] = 255;
     }
     courseMap.needsUpdate = true;
