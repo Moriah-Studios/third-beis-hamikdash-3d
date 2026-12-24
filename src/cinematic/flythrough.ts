@@ -2494,8 +2494,20 @@ const BODY_PROBE_DIRS: readonly (readonly [number, number])[] = Array.from(
   (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const,
 );
 const CELL = 12;
+/**
+ * Pushes one short step out of walls: from `at` by `(dx, dz)`, with a body of `radius`, between walls packed as
+ * `[x0, z0, x1, z1, yMin, yMax]` in amos. A wall counts while `yMin <= y < yMax`. The array of walls is the same
+ * object until the ground changes. Returns the new place, or null to leave the step to `WalkGround`.
+ */
+export type ExternalWallStepper = (
+  at: ArrayLike<number>, dx: number, dz: number, radius: number, walls: Float64Array,
+) => ArrayLike<number> | null;
+
 export class WalkGround {
   private readonly next: Triple = [0, 0, 0];
+  private externalStepper: ExternalWallStepper | null = null;
+  private packedWalls: Float64Array | null = null;
+  private readonly externalAt: Triple = [0, 0, 0];
   private era: TempleEraId = 'bayis_shlishi';
   private reading: ShittahOptions = DEFAULT_SHITTAH;
   private existingPlatform = true;
@@ -2513,6 +2525,7 @@ export class WalkGround {
   private indexSolids(solids: readonly Solid[]): void {
     if (this.solids === solids) return;
     this.solids = solids;
+    this.packedWalls = null;
     this.grid.clear();
     this.largeSolids.length = 0;
     this.stamps = new Int32Array(solids.length);
@@ -2591,6 +2604,7 @@ export class WalkGround {
     if (!Number.isFinite(amahMeters) || amahMeters <= 0) throw new RangeError('Invalid amah length');
     if (this.amahMeters === amahMeters) return;
     this.amahMeters = amahMeters;
+    this.packedWalls = null;
     this.refreshSolids();
   }
 
@@ -2782,6 +2796,53 @@ export class WalkGround {
     return best;
   }
 
+  /** Let another kernel push the walker out of walls. Null, the default, keeps everything in this class. */
+  setExternalWallStepper(stepper: ExternalWallStepper | null): void {
+    this.externalStepper = stepper;
+    if (!stepper) this.packedWalls = null;
+  }
+
+  /** The solids with a level top, as walls for the external stepper. Slopes, drums and turned walls stay with `blocked`. */
+  private wallsForStepper(): Float64Array {
+    if (this.packedWalls) return this.packedWalls;
+    const body = BODY_HEIGHT_METERS / this.amahMeters;
+    const packed: number[] = [];
+    for (const { x, z, base, top } of this.solids) {
+      if (!(x[1] >= x[0] && z[1] >= z[0]) || !Number.isFinite(base)) continue;
+      const height = top(x[0], z[0]);
+      let level = Number.isFinite(height);
+      for (let i = 0; level && i <= 4; i++) {
+        for (let j = 0; level && j <= 4; j++) level = top(x[0] + ((x[1] - x[0]) * i) / 4, z[0] + ((z[1] - z[0]) * j) / 4) === height;
+      }
+      // `blocked` in the same terms: the head reaches the underside, and the top is more than a step above the feet.
+      if (level) packed.push(x[0], z[0], x[1], z[1], base - body, height - STEP);
+    }
+    return (this.packedWalls = Float64Array.from(packed));
+  }
+
+  /**
+   * One increment through the external stepper, into `externalAt`. The floor and `blocked` have the last word, so stairs,
+   * tunnels and what is no level box hold as before. False leaves the increment to the turns of `step`.
+   */
+  private externalSlide(x: number, y: number, z: number, dx: number, dz: number): boolean {
+    const at = this.externalAt;
+    const ahead = this.floor(x + dx, z + dz, y);
+    at[0] = x;
+    at[1] = ahead <= y + STEP && ahead >= y - DROP ? ahead : y;
+    at[2] = z;
+    const to = this.externalStepper!(at, dx, dz, this.girthAmos, this.wallsForStepper());
+    if (!to) return false;
+    const nx = to[0]!, nz = to[2]!;
+    const reach = Math.hypot(nx - x, nz - z);
+    if (!(reach > 1e-9 && reach <= Math.hypot(dx, dz) + 1e-6)) return false;
+    const feet = this.floor(nx, nz, y);
+    if (!(feet <= y + STEP && feet >= y - DROP) || this.blocked(nx, nz, feet)) return false;
+    at[0] = nx;
+    at[1] = feet;
+    at[2] = nz;
+    return true;
+  }
+
   /**
    * Sub-stepped continuous movement (<= 0.25 amos per increment), sliding cleanly along walls. Where neither axis is free, as at
    * the corner of a jamb or on the round side of a column, he turns aside by up to 60 degrees and loses speed in proportion.
@@ -2808,6 +2869,11 @@ export class WalkGround {
           moved = true;
           continue;
         }
+      }
+      if (this.externalStepper && this.externalSlide(cx, cy, cz, sdx, sdz)) {
+        [cx, cy, cz] = this.externalAt;
+        moved = true;
+        continue;
       }
       let stepped = false;
       for (let i = 0; i < 3 + GLANCING_TURNS.length; i++) {
@@ -3841,6 +3907,11 @@ export class CinematicFlythrough {
     if (this.isWalking && this.era === 'bayis_shlishi' && !this.ground.holds(this.feet)) {
       this.setWalking(true);
     }
+  }
+
+  /** Let the experimental Blood kernel push the walker out of walls (../engine/bloodWasm.ts). Null keeps the standard path. */
+  setExternalWallStepper(stepper: ExternalWallStepper | null): void {
+    this.ground.setExternalWallStepper(stepper);
   }
 
   /** Inform walk colliders whether Bayis Rishon's Broad Wall context structures (incl. Givati Channel 4473) are shown. */

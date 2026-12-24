@@ -59,6 +59,7 @@ import { SOURCE_INDEX_MAP, areFullSourcesLoaded, ensureFullSources, getLoadedSou
 import type { SourceIndexEntry } from '../data/sourcesIndex';
 import type { CinematicFlythrough } from '../cinematic/flythrough';
 import type { AudioBusName } from '../engine/audioEngine';
+import type { BloodMode } from '../engine/bloodWasm';
 import { getKedushahZone } from './minimap';
 import type { FeedbackContext, FeedbackModal } from './feedbackModal';
 import type { PresentDayMode } from '../builders/presentDayMount';
@@ -99,6 +100,44 @@ const realismToggle = (lang: Lang, place: 'settings' | 'stage'): string => {
       <span class="hud-realism-hint" data-realism-hint>${w(REALISM_KEYS.classroom.hint)}</span>
     </div>`
     : `<div class="hud-segment hud-realism-pill hud-realism-stage" data-ref="stageRealism" role="group" aria-label="${w('realismLabel')}" hidden>${buttons}</div>`;
+};
+const BLOOD_MODES: readonly BloodMode[] = ['off', 'kernel', 'full'];
+/** The choice of the experimental WebAssembly kernel. Hebrew and Yiddish have no Latin letter, not even in the name. */
+export const BLOOD_SETTING_TEXT: Readonly<Record<Lang, Readonly<Record<BloodMode | 'label' | 'hint', string>>>> = {
+  en: {
+    label: 'Experimental: Blood WASM', off: 'Off', kernel: 'Kernel', full: 'Full 3D',
+    hint: 'A second engine, in WebAssembly. Kernel moves the walker. Full 3D also builds the masonry of the Third Beis HaMikdash, with less detail.',
+  },
+  he: {
+    label: 'מנוע בלאד (ניסיוני)', off: 'כבוי', kernel: 'ליבה בלבד', full: 'מלא (תלת־ממד)',
+    hint: 'מנוע נוסף לניסיון. הליבה מכוונת את ההליכה. במצב מלא היא גם בונה את אבני בית המקדש השלישי, בפחות פרטים.',
+  },
+  yi: {
+    label: 'בלאָד מאָטאָר (עקספּערימענטאַל)', off: 'אויס', kernel: 'קערן', full: 'פֿול (דרײַ־דימענסיאָנעל)',
+    hint: 'אַ צווייטער מאָטאָר אויף פּרוּוו. דער קערן פֿירט דאָס גיין. אין פֿולן מצב בויט ער אויך די שטיינער פֿונעם דריטן בית המקדש, מיט ווייניקער פּרטים.',
+  },
+  fr: {
+    label: 'Expérimental : Blood WASM', off: 'Désactivé', kernel: 'Noyau', full: '3D complète',
+    hint: 'Un second moteur, en WebAssembly. Le noyau guide la marche. La 3D complète construit aussi la maçonnerie du troisième Beis HaMikdash, avec moins de détails.',
+  },
+  es: {
+    label: 'Experimental: Blood WASM', off: 'Apagado', kernel: 'Núcleo', full: '3D completo',
+    hint: 'Un segundo motor, en WebAssembly. El núcleo guía la marcha. El 3D completo también construye la mampostería del tercer Beis HaMikdash, con menos detalle.',
+  },
+  ru: {
+    label: 'Эксперимент: Blood WASM', off: 'Выкл.', kernel: 'Ядро', full: 'Полный 3D',
+    hint: 'Второй движок на WebAssembly. Ядро ведёт пешехода. Полный 3D строит ещё и каменную кладку Третьего Бейс а-Микдаш, но с меньшим числом деталей.',
+  },
+};
+/** Hidden until the app says that it carries the kernel. */
+const bloodSetting = (lang: Lang): string => {
+  const text = BLOOD_SETTING_TEXT[lang];
+  return `<div class="hud-realism hud-blood-setting" data-ref="bloodSetting" role="group" aria-label="${escapeHtml(text.label)}" hidden>
+      <span class="hud-realism-label">${escapeHtml(text.label)}</span>
+      <span class="hud-segment hud-realism-pill">${BLOOD_MODES.map((mode) =>
+    `<button type="button" data-blood="${mode}" aria-pressed="${mode === 'off'}">${escapeHtml(text[mode])}</button>`).join('')}</span>
+      <span class="hud-realism-hint">${escapeHtml(text.hint)}</span>
+    </div>`;
 };
 const practiceBadge = (event: FestivalEventSpec, events: EventLibrary, lang: Lang): string =>
   `<span class="event-practice" data-practice="${event.practice}">${escapeHtml(getLocalePracticeLabel(lang, event.practice) ?? events.FESTIVAL_PRACTICE_LABELS[event.practice][baseLang(lang)])}</span>`;
@@ -456,6 +495,7 @@ function drawerPanelsTemplate(lang: Lang): string {
           <select class="hud-select hud-renderer" data-ref="renderer" aria-label="${w('rendererLabel')}" title="${w('rendererLabel')}"><option value="webgl">${w('rendererWebgl')}</option><option value="webgpu">${w('rendererWebgpu')}</option></select>
         </label>
         <p class="hud-renderer-summary" data-ref="rendererSummary" dir="ltr"></p>
+        ${bloodSetting(lang)}
         <button type="button" class="hud-button" data-ref="showPeople" aria-pressed="true">${w('showPeopleToggle')}</button>
         <button type="button" class="hud-button" data-ref="immersiveUi" aria-pressed="true">${w('immersiveUiToggle')}</button>
         ${iconButton('hud', 'hud', 'hudHint')}
@@ -1248,6 +1288,14 @@ export class HudDrawers {
       sumEl.hidden = !rendererInfo;
     }
 
+    const bloodMode = this.actions.setBloodMode ? state.bloodMode ?? 'off' : null;
+    if (this.changed('bloodMode', bloodMode)) {
+      this.ref('bloodSetting').hidden = bloodMode === null;
+      for (const button of this.ref('bloodSetting').querySelectorAll<HTMLElement>('[data-blood]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.blood === bloodMode));
+      }
+    }
+
     this.syncDrawerAccount();
 
     if (this.changed('sound', state.sound)) {
@@ -1991,6 +2039,10 @@ export class HudDrawers {
       }
       this.actions.setRenderer?.(next);
     });
+
+    for (const button of this.ref('bloodSetting').querySelectorAll<HTMLElement>('[data-blood]')) {
+      click(button, () => this.actions.setBloodMode?.(button.dataset.blood as BloodMode));
+    }
 
     const study = (name: string, launch: () => void) => click(this.ref(name), () => {
       const launcher = this.ref(name);

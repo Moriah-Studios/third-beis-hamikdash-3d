@@ -149,6 +149,7 @@ import {
   QUALITY_PRESETS, TIMES_OF_DAY, TempleEngine, freezeStaticTransforms, inHillClearing, nearGroundCoverFor, nearWaterPath, toMaterialQuality,
 } from './engine/scene';
 import type { TempleAudio } from './engine/templeAudio';
+import type { BloodController, BloodMode } from './engine/bloodWasm';
 import type { AudioBusName, AudioEngine, AudioMixerState, FootstepSurface, StudioFoleyKind } from './engine/audioEngine';
 import type { GpuAdapterReport } from './engine/gpuBackend';
 import {
@@ -2541,6 +2542,23 @@ async function boot(): Promise<Temple> {
     };
   }
 
+  /** The experimental WebAssembly kernel. Nothing of it loads until a mode is asked for. */
+  let blood: BloodController | undefined;
+  /** Without a mode: what the address or the saved choice says. The apps for a computer or a phone do not carry the kernel. */
+  const setBloodMode = import.meta.env.MODE === 'native' ? undefined : (mode?: BloodMode): void => trackAssets(import('./engine/bloodWasm')
+    .then(({ createBloodController }) => (blood ??= createBloodController({
+      materials, temples, modelRoots, ui, engine, film,
+      get lang() { return lang; },
+      get era() { return era; },
+      get shittah() { return shittah; },
+      get house() { return bases.architecture; },
+      get readings() { return variants?.group; },
+      get held() { return !houseStands || cutawayOn || storyHidingTemple; },
+      toast: (message) => void uiReady.then(() => hud.toast(message, 5500)),
+      refresh: () => void refresh(),
+    })).setMode(mode))
+    .catch(studyError));
+
   function attach<T extends {
     group: THREE.Group;
     update(elapsed: number): void;
@@ -2563,7 +2581,9 @@ async function boot(): Promise<Temple> {
    * Run builders with the Temple at 1 amah = AMAH. They read world places of the model: to copy vessels into an earlier
    * era, to choose the triangles of a ceiling and to measure the boxes of figures.
    */
-  const atBaseScale = (run: () => void): void => {
+  const atBaseScale = (build: () => void): void => {
+    // The experimental masonry gives the parts of the House back while a builder copies or changes them.
+    const run = blood ? () => blood!.lend(build) : build;
     if (temples.scale.x === 1) return run();
     const matrix = temples.matrix.clone();
     try {
@@ -3164,6 +3184,7 @@ async function boot(): Promise<Temple> {
     if (on && initialTab !== undefined) cutawayTab = initialTab;
     else if (!on) cutawayTab = null;
     cutawayOn = on;
+    blood?.sync();
     engine.visibility.setCutaway(on);
     film.setCutaway(on);
     classroom?.setCutawayActive(on);
@@ -5782,6 +5803,7 @@ async function boot(): Promise<Temple> {
     lensCamera[0] = (pos.x - temples.position.x) / unit;
     lensCamera[1] = pos.y / unit;
     lensCamera[2] = pos.z / unit;
+    blood?.checkKedushah(lensCamera[0], lensCamera[2]);
     lens.update(lensCamera, !vr?.isPresenting && film.walking ? film.getWalkerState(walkerFrame).feetAmos : undefined);
   };
   /**
@@ -6034,8 +6056,10 @@ async function boot(): Promise<Temple> {
   const refresh = () => redraw(deterministic);
   const capture = (run: () => Promise<ArrayBuffer>) => {
     if (exporting) return Promise.reject(new Error('Another GLB capture is in progress'));
+    blood?.hold(true);
     exporting = run().finally(() => {
       exporting = null;
+      blood?.hold(false);
       syncLifeVisibility();
     });
     return exporting;
@@ -7016,6 +7040,7 @@ async function boot(): Promise<Temple> {
       get showPeople() { return showPeople; },
       get overheardVoices() { return overheardVoices; },
       get immersiveUi() { return immersiveUi; },
+      get bloodMode() { return blood?.mode ?? 'off'; },
       get renderer() { return engine.activeBackend === 'webgpu' ? 'webgpu' : 'webgl'; },
       get rendererSummary() { return engine.rendererSummary; },
       get webgpuSupported() { return typeof navigator !== 'undefined' && 'gpu' in navigator; },
@@ -7299,7 +7324,7 @@ async function boot(): Promise<Temple> {
       if (nextHref === window.location.href) window.location.reload();
       else window.location.assign(nextHref);
     },
-    enterVR, setPresentDay, setScaleReference, setExistingPlatform,
+    enterVR, setPresentDay, setBloodMode, setScaleReference, setExistingPlatform,
     setMatmoniyos(on) {
       setMatmoniyos(on);
       hud.sync();
@@ -8040,6 +8065,9 @@ async function boot(): Promise<Temple> {
     }, 2000);
   });
   window.addEventListener('pagehide', dismissWebglLostBanner);
+
+  // After the first frame, and only for who asked for it.
+  if (params.has('blood') || storedValue('mikdash-experimental-blood')) setBloodMode?.();
 
   if (bypassLoaderPicker) {
     openUi();

@@ -14983,6 +14983,7 @@ async function main() {
     await checkPass146TzidkiyahuEscapeAndCave(vite);
     await checkPass147UeHudBridgeAndBundle(vite);
     await checkPass148HorizonLampsBands(vite);
+    await checkPass150BloodWasm(vite);
     await checkCityExpansionAcrossEras(vite);
     await checkAccountTourUxFixes(vite);
     await checkUxAuditWave1(vite);
@@ -26974,6 +26975,7 @@ const DEFERRED_MODULES = [
   'src/engine/assetLibrary.ts',
   'src/styles/main.css',
   'src/ui/hudDrawers.ts',
+  'src/engine/bloodWasm.ts',
   // What surrounds the scene. main.ts loads all of it with one import() of interface.ts while the scene is built.
   'src/ui/interface.ts',
   'src/ui/hud.ts',
@@ -30093,6 +30095,450 @@ async function checkPass148HorizonLampsBands(vite) {
     if (saved) Object.defineProperty(globalThis, 'document', saved);
     else delete globalThis.document;
   }
+}
+
+/**
+ * A stand-in for `mikdash-blood.wasm` with the same ABI. Its memory grows at every allocation and inside the builder, so
+ * a view that was kept over a call reads nothing. `lent` holds what was not given back.
+ */
+function mockBloodKernel({ blueprint = 0, spoil } = {}) {
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  const lent = new Map();
+  const calls = { alloc: 0, free: 0, ctors: 0, flags: [], builds: [] };
+  let top = 1024;
+  const BUCKETS = 6;
+  return {
+    memory, lent, calls,
+    __wasm_call_ctors() { calls.ctors++; },
+    blood_alloc(bytes, align) {
+      assert.ok(bytes > 0 && [1, 2, 4, 8].includes(align));
+      top = Math.ceil(top / align) * align;
+      const pointer = top;
+      top += bytes;
+      memory.grow(Math.max(1, Math.ceil((top - memory.buffer.byteLength) / 65536)));
+      lent.set(pointer, bytes);
+      calls.alloc++;
+      return pointer;
+    },
+    blood_free(pointer, bytes) {
+      assert.equal(lent.get(pointer), bytes, 'blood_free must get the address and the size of an allocation');
+      lent.delete(pointer);
+      calls.free++;
+    },
+    blood_verify_blueprint: () => blueprint,
+    blood_kedushah_level(era, x, z, flags) {
+      calls.flags.push(flags);
+      return era * 1 + (flags & 1);
+    },
+    blood_terrain_height: (x, z) => x * 0.5 - z,
+    blood_terrain_normal(_x, _z, out, length) {
+      assert.equal(length, 3, 'A length counts elements, not bytes');
+      new Float64Array(memory.buffer, out, 3).set([0, 1, 0]);
+      return 1;
+    },
+    // Walls stop a walker who comes from the west.
+    blood_walk_step(x, y, z, dx, dz, radius, walls, length, out, outLength) {
+      assert.ok(length % 6 === 0 && outLength === 3);
+      const at = [x + dx, y, z + dz];
+      let contacts = 0;
+      const all = new Float64Array(memory.buffer, walls, length);
+      for (let i = 0; i < length; i += 6) {
+        const [x0, z0, , z1, low, high] = all.subarray(i, i + 6);
+        if (x <= x0 - radius && at[0] > x0 - radius && at[2] > z0 && at[2] < z1 && y >= low && y < high) {
+          at[0] = x0 - radius;
+          contacts++;
+        }
+      }
+      new Float64Array(memory.buffer, out, 3).set(at);
+      return contacts;
+    },
+    blood_build_bayis_shlishi_counts(_flags, out, length) {
+      assert.equal(length, 2);
+      new Uint32Array(memory.buffer, out, 2).set([BUCKETS * 4, BUCKETS * 6]);
+      return BUCKETS;
+    },
+    blood_build_bayis_shlishi(flags, amah, pos, posLength, norm, normLength, uv, uvLength, idx, idxLength, meta, metaLength) {
+      assert.deepEqual([posLength, normLength, uvLength, idxLength, metaLength], [72, 72, 48, 36, 24]);
+      calls.builds.push({ flags, amah });
+      memory.grow(1);
+      const at = (Kind, pointer, length) => new Kind(memory.buffer, pointer, length);
+      for (let b = 0; b < BUCKETS; b++) {
+        // A square of one amah on the ground, wound to look up.
+        at(Float32Array, pos + b * 48, 12).set([0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0].map((v, i) => (v + (i % 3 === 0 ? b * 2 : 0)) * amah));
+        at(Float32Array, norm + b * 48, 12).set([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
+        at(Float32Array, uv + b * 32, 8).set([0, 0, 0, amah, amah, amah, amah, 0]);
+        at(Uint32Array, idx + b * 24, 6).set([0, 1, 2, 0, 2, 3].map((i) => i + b * 4));
+        at(Uint32Array, meta + b * 16, 4).set([b * 4, 4, b * 6, 6]);
+      }
+      if (spoil) at(Uint32Array, idx + 24, 1).set([0]);
+      return BUCKETS * 4;
+    },
+  };
+}
+
+async function checkPass150BloodWasm(vite) {
+  console.log('\nPass #150: Experimental Blood WASM mode: bridge, masonry in the scene, walking, words and an untouched start');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const T = await vite.ssrLoadModule('three');
+  const blood = await vite.ssrLoadModule('/src/engine/bloodWasm.ts');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittahDefaults.ts');
+  const { kedushahZoneAt } = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
+  const { TEMPLE_ERA_IDS } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { BLOOD_BUCKETS, BLOOD_FLAGS, BLOOD_GROUP_NAME, BLOOD_STORAGE_KEY, BLOOD_TEXT, loadBloodRuntime, parseBloodMode } = blood;
+
+  // 1. The mode: the address first, then the saved choice.
+  const saved = (value) => ({ getItem: (key) => (key === BLOOD_STORAGE_KEY ? value : null) });
+  for (const [search, storage, mode] of [
+    ['', null, 'off'], ['', saved(null), 'off'], ['', saved('kernel'), 'kernel'], ['', saved('full'), 'full'], ['', saved('junk'), 'off'],
+    ['?blood=1', null, 'full'], ['?blood=full', null, 'full'], ['?blood=builder', null, 'full'], ['?lang=he&blood=KERNEL', null, 'kernel'],
+    ['?blood=0', saved('full'), 'off'], ['?blood=off', saved('kernel'), 'off'], ['?blood=kernel', saved('full'), 'kernel'],
+    ['?blood=what', saved('kernel'), 'kernel'], ['?blood=constructor', null, 'off'],
+    ['', { getItem() { throw new Error('closed'); } }, 'off'],
+  ]) assert.equal(parseBloodMode(search, storage), mode, `${search || '(no address)'} with ${storage?.getItem.toString() ?? 'no storage'}`);
+  console.log('  PASS  ?blood= wins over the saved choice, and an unknown value counts as absent');
+
+  // 2. The bridge, against a kernel whose memory grows at every turn.
+  const kernel = mockBloodKernel();
+  const runtime = await loadBloodRuntime(kernel);
+  assert.equal(kernel.calls.ctors, 1);
+  assert.equal(runtime.verifyBlueprint(), true);
+  assert.deepEqual(['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'].map((era) => runtime.kedushahLevel(era, 0, 0)), [0, 1, 2, 3, 4, 5]);
+  assert.equal(runtime.kedushahLevel('bayis_shlishi', 0, 0, true), 1);
+  assert.equal(runtime.kedushahLevel('bayis_shlishi', 0, 0, BLOOD_FLAGS.kanim500), 0);
+  assert.equal(kernel.calls.flags.at(-1), 16);
+  assert.equal(runtime.terrainHeight(4, 1), 1);
+  assert.deepEqual(runtime.terrainNormal(4, 1), [0, 1, 0]);
+  assert.equal(kernel.lent.size, 0, 'A normal leaves nothing behind in the kernel');
+
+  const walls = Float64Array.of(5, -2, 6, 2, -1, 9);
+  assert.deepEqual([...runtime.walkStep([3, 0, 0], 1, 0, 0.5, walls).position], [4, 0, 0]);
+  const afterFirst = kernel.calls.alloc;
+  for (let i = 0; i < 500; i++) {
+    const step = runtime.walkStep([4, 0, 0], 1, 0, 0.5, walls);
+    assert.ok(step.position[0] === 4.5 && step.contacts === 1, 'The wall must stop the walker');
+  }
+  assert.equal(kernel.calls.alloc, afterFirst, 'Walking between the same walls allocates nothing');
+  assert.equal(kernel.lent.size, 2);
+  assert.deepEqual([...runtime.walkStep([4, 0, 0], 1, 0, 0.5, new Float64Array(0)).position], [5, 0, 0]);
+  assert.equal(kernel.lent.size, 1, 'Other walls take the place of the first');
+  assert.throws(() => runtime.walkStep([4, 0, 0], 1, 0, 0.5, new Float64Array(5)), /six numbers/);
+
+  const library = Object.fromEntries(BLOOD_BUCKETS.map(({ material }) => [material, new T.MeshStandardMaterial({ name: material })]));
+  library.jerusalemLimestone.userData.tileMeters = [2, 4];
+  const checkMasonry = (result, materials) => {
+    assert.equal(result.group.name, BLOOD_GROUP_NAME);
+    assert.equal(result.group.children.length, 6);
+    assert.equal(result.stats.meshes, 6);
+    const face = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+    const across = new T.Vector3();
+    let triangles = 0;
+    result.group.children.forEach((mesh, b) => {
+      const { geometry, material } = mesh;
+      assert.equal(material, materials[BLOOD_BUCKETS[b].material], 'The masonry wears the materials of the library, not copies');
+      assert.ok(material.side === T.FrontSide && mesh.castShadow && mesh.receiveShadow);
+      const { position, normal, uv } = geometry.attributes;
+      for (const { array } of [position, normal, uv, geometry.index]) {
+        assert.equal(array.buffer.byteLength, array.byteLength, 'An attribute must own a buffer of its exact size');
+      }
+      assert.ok(normal.count === position.count && uv.count === position.count && [...position.array, ...uv.array].every(Number.isFinite));
+      let facing = 0;
+      for (let i = 0; i < geometry.index.count; i += 3) {
+        const corners = [0, 1, 2].map((k) => geometry.index.getX(i + k));
+        assert.ok(corners.every((v) => v >= 0 && v < position.count), 'An index must stay in its own bucket');
+        corners.forEach((v, k) => face[k].fromBufferAttribute(position, v));
+        across.subVectors(face[1], face[0]).cross(face[2].sub(face[0]));
+        if (across.dot(face[2].fromBufferAttribute(normal, corners[0])) >= 0) facing++;
+      }
+      assert.equal(facing, geometry.index.count / 3, `${mesh.name}: every triangle must turn its front to where its normal points`);
+      triangles += facing;
+    });
+    assert.equal(triangles, result.stats.triangles);
+    let freed = 0;
+    for (const { geometry } of result.group.children) geometry.addEventListener('dispose', () => { freed++; });
+    const parent = new T.Group().add(result.group);
+    result.dispose();
+    assert.ok(freed === 6 && parent.children.length === 0, 'dispose() must free every geometry and leave the scene');
+  };
+  const before = kernel.lent.size;
+  const built = runtime.buildBayisShlishi(library, { ezrasNashimThird: true, amahMeters: 0.576 });
+  assert.deepEqual(kernel.calls.builds, [{ flags: BLOOD_FLAGS.ezrasNashimThird | BLOOD_FLAGS.omitAltar, amah: 0.576 }], 'The Mizbeach of sacredVessels.ts stays the only one');
+  assert.equal(kernel.lent.size, before, 'A build gives every buffer back');
+  assert.ok(Math.abs(built.group.children[0].geometry.attributes.uv.getY(1) - 0.576 / 4) < 1e-6, 'One unit of UV is one tile of the material');
+  assert.deepEqual([...built.group.children[5].geometry.index.array], [0, 1, 2, 0, 2, 3]);
+  checkMasonry(built, library);
+  runtime.dispose();
+  runtime.dispose();
+  assert.equal(kernel.lent.size, 0, 'dispose() must give everything back, and only once');
+  assert.equal(kernel.calls.alloc, kernel.calls.free);
+  assert.deepEqual([...runtime.walkStep([4, 0, 0], 1, 0, 0.5, walls).position], [4.5, 0, 0], 'The kernel can be used again after dispose()');
+
+  const spoiled = mockBloodKernel({ spoil: true });
+  const failing = await loadBloodRuntime(spoiled);
+  assert.throws(() => failing.buildBayisShlishi(library, { ezrasNashimThird: false, amahMeters: 0.48 }), /another bucket/);
+  assert.throws(() => failing.buildBayisShlishi(library, { ezrasNashimThird: false, amahMeters: NaN }), /amah/);
+  assert.equal(spoiled.lent.size, 0, 'A failed build gives every buffer back too');
+  await assert.rejects(loadBloodRuntime(mockBloodKernel({ blueprint: 3 })), /plan does not close/);
+  await assert.rejects(loadBloodRuntime({ ...mockBloodKernel(), blood_walk_step: undefined }), /blood_walk_step is missing/);
+  await assert.rejects(loadBloodRuntime(new TextEncoder().encode('<!doctype html>')), /WebAssembly/);
+  await withGlobals({ fetch: async () => ({ ok: false, status: 404 }) }, () => assert.rejects(loadBloodRuntime('/wasm/mikdash-blood.wasm'), /404/));
+  console.log('  PASS  Steps between the same walls allocate nothing; masonry owns its buffers; every failure gives its memory back');
+
+  // 3. WalkGround: without a stepper nothing changes, and with one the floor and `blocked` have the last word.
+  const plain = new WalkGround();
+  const given = new WalkGround();
+  const seen = new Set();
+  // The inner east gate, the Azarah, the Ulam and the Heichal, in amos.
+  const route = [[45, 0], [90, 0], [-20, 30], [-62, 0], [-95, 6]];
+  const wander = (ground) => route.map(([x, z]) => {
+    let at = [x, ground.floor(x, z, 11), z];
+    for (let i = 0; i < 60; i++) {
+      at = [...ground.step(at, Math.cos(i * 0.7) * 0.9, Math.sin(i * 0.4) * 0.9)];
+      assert.ok(!ground.blocked(at[0], at[2], at[1]), `The walker stands in a wall at ${at}`);
+    }
+    return at;
+  });
+  const own = wander(plain);
+  assert.deepEqual(wander(given), own);
+  // This stepper walks through every wall.
+  given.setExternalWallStepper((at, dx, dz, radius, packed) => {
+    seen.add(packed);
+    assert.ok(packed.length > 600 && packed.length % 6 === 0 && radius > 0);
+    return [at[0] + dx, at[1], at[2] + dz];
+  });
+  wander(given);
+  assert.equal(seen.size, 1, 'The walls keep their array until the ground changes');
+  given.setAmahStandard('chazon_ish');
+  wander(given);
+  assert.equal(seen.size, 2, 'Another amah packs the walls anew');
+  given.setAmahStandard('rav_chaim_naeh');
+  given.setExternalWallStepper(() => null);
+  assert.deepEqual(wander(given), own, 'A stepper that declines leaves the step to WalkGround');
+  given.setExternalWallStepper(null);
+  assert.deepEqual(wander(given), own, 'Without a stepper the walk is as before');
+  console.log('  PASS  The hook of WalkGround is off by default, and no stepper can put the walker in a wall');
+
+  // 4. Which readings the kernel builds, and which parts of the standard House make room.
+  const plan = (options) => blood.bloodPlan({ ...DEFAULT_SHITTAH, ...options });
+  assert.equal(plan({}), BLOOD_FLAGS.omitAltar);
+  assert.equal(plan({ ezrasNashim: 'included', gateEilim: 'sixty_amos' }), BLOOD_FLAGS.omitAltar | BLOOD_FLAGS.ezrasNashimThird | BLOOD_FLAGS.gateEilim60);
+  assert.equal(blood.kedushahFlags({ ...DEFAULT_SHITTAH, harHaBayisScale: 'kanim_500' }) & 16, 16);
+  const part = (name, ...children) => { const at = new T.Group(); at.name = name; if (children.length) at.add(...children); return at; };
+  const light = new T.PointLight();
+  light.name = 'fill light: Ulam';
+  const paroches = part('Kodesh HaKodashim: paroches');
+  const devirWalls = part('Kodesh HaKodashim: inGold');
+  const owned = part('hidden by its owner');
+  owned.visible = false;
+  const house = part('temple-architecture', part('Azarah'), part('water: river'), light, owned, part('Kodesh HaKodashim', paroches, devirWalls));
+  assert.deepEqual(blood.standardMasonry(house).map(({ name }) => name), ['Azarah', 'Kodesh HaKodashim: inGold'], 'The lights, the water and the Paroches stay');
+
+  // 5. The controller: one group in the scene at a time, the standard House back in every other case, and one chip.
+  const dom = createMiniDom({ url: 'https://mikdash.app/?blood=1' });
+  const { document } = dom;
+  const watchers = [];
+  const make = (className, parent) => { const el = document.createElement('div'); el.className = className; parent.append(el); return el; };
+  const ui = make('ui', document.body);
+  const hud = make('hud', ui);
+  make('hud-live-row', hud);
+  dom.window.history = { state: null, replaceState(_state, _title, url) { dom.window.location = new URL(url); } };
+  class Watcher { constructor(fn) { this.fn = fn; } observe() { watchers.push(this.fn); } disconnect() { watchers.length = 0; } }
+  await withGlobals({ ...dom.globals, MutationObserver: Watcher }, async () => {
+    const temples = new T.Group().add(house);
+    const [readings, toasts, roots, frames, shown] = [part('readings', part('ezras_nashim_third', part('walls'))), [], [house], [], []];
+    let stepper = null;
+    const state = { lang: 'en', era: 'bayis_shlishi', shittah: DEFAULT_SHITTAH, held: false };
+    const live = mockBloodKernel();
+    const culled = new Set();
+    const host = {
+      materials: library, temples, modelRoots: roots, ui, house, readings,
+      engine: {
+        visibility: { add: (root) => culled.add(root), remove: (root) => culled.delete(root), invalidateShadows() {} },
+        addAnimated: (item) => frames.push(item),
+      },
+      film: { setExternalWallStepper(next) { stepper = next; } },
+      get lang() { return state.lang; }, get era() { return state.era; }, get shittah() { return state.shittah; }, get held() { return state.held; },
+      toast: (message) => toasts.push(message), refresh() { shown.push(host.control?.mode); },
+    };
+    const control = blood.createBloodController(host, () => loadBloodRuntime(live));
+    const frame = () => frames[0].update(0);
+    const standing = () => temples.children.filter(({ name }) => name === BLOOD_GROUP_NAME);
+    const masonry = () => [house.children[0], devirWalls].map(({ visible }) => visible);
+    const chip = () => ui.querySelectorAll('.hud-blood');
+    const expectStandard = (why) => {
+      assert.deepEqual([standing().length, culled.size, roots.length, ...masonry()], [0, 0, 1, true, true], why);
+      assert.equal(owned.visible, false, 'What its owner hides stays hidden');
+    };
+    const expectBlood = (why) => {
+      assert.deepEqual([standing().length, culled.size, roots.length, ...masonry()], [1, 1, 2, false, false], why);
+      assert.ok(house.visible && light.visible && paroches.visible, 'The group, its lights and the Paroches stay in view');
+    };
+
+    await control.setMode();
+    expectBlood('?blood=1');
+    assert.equal(dom.window.localStorage.getItem(BLOOD_STORAGE_KEY), null, 'An address does not change the saved choice');
+    assert.equal(chip().length, 1);
+    assert.match(chip()[0].textContent, /^Blood WASM 12 triangles · [\d.]+ msTurn off$/);
+
+    frame();
+    assert.equal(live.calls.builds.length, 1, 'A frame without a change builds nothing');
+    state.shittah = { ...DEFAULT_SHITTAH, ezrasNashim: 'included' };
+    frame();
+    expectBlood('Ezras Nashim');
+    assert.ok(live.calls.builds.at(-1).flags & 1 && !readings.children[0].children[0].visible, 'The kernel builds the Ezras Nashim, so the other one makes room');
+    temples.scale.setScalar(1.2);
+    frame();
+    temples.updateMatrixWorld(true);
+    assert.ok(Math.abs(live.calls.builds.at(-1).amah - 0.576) < 1e-12);
+    assert.ok(Math.abs(standing()[0].getWorldScale(new T.Vector3()).x - 1) < 1e-12, 'The length of the amah counts once');
+    temples.scale.setScalar(1);
+    state.shittah = DEFAULT_SHITTAH;
+    frame();
+    assert.ok(readings.children[0].children[0].visible);
+    assert.equal(live.calls.builds.length, 4);
+
+    control.lend(() => expectStandardParts());
+    expectBlood('after a builder borrowed the House');
+    function expectStandardParts() { assert.deepEqual(masonry(), [true, true], 'A builder sees the House whole'); }
+    control.hold(true);
+    expectStandard('An export writes the standard House');
+    control.hold(false);
+    expectBlood('after the export');
+    control.lend(() => { house.children[0].visible = false; });
+    control.hold(true);
+    assert.deepEqual(masonry(), [false, true], 'What a builder hides while the masonry stands stays hidden afterwards');
+    house.children[0].visible = true;
+    control.hold(false);
+    expectBlood('after a builder changed the House');
+    for (const [change, back] of [[{ era: 'bayis_sheni' }, { era: 'bayis_shlishi' }], [{ held: true }, { held: false }],
+      [{ shittah: { ...DEFAULT_SHITTAH, devirCeiling: 'none of the known' } }, { shittah: DEFAULT_SHITTAH }]]) {
+      Object.assign(state, change);
+      frame();
+      expectStandard(JSON.stringify(Object.keys(change)));
+      assert.match(chip()[0].textContent, /Standard model in this view/);
+      Object.assign(state, back);
+      frame();
+      expectBlood(`back from ${Object.keys(change)}`);
+    }
+
+    // The HUD is drawn anew in another language.
+    hud.replaceChildren();
+    make('hud-live-row', hud);
+    state.lang = 'he';
+    for (const watcher of watchers) watcher();
+    assert.equal(chip().length, 1, 'The chip must return without waiting for a frame');
+    assertPureHebrewValue(chip()[0].textContent, 'the Blood chip in Hebrew');
+    state.lang = 'en';
+
+    await control.setMode('kernel');
+    expectStandard('Kernel');
+    assert.ok(stepper, 'Kernel mode moves the walker');
+    assert.deepEqual([...stepper([4, 0, 0], 1, 0, 0.5, walls)], [4.5, 0, 0]);
+    assert.equal(dom.window.localStorage.getItem(BLOOD_STORAGE_KEY), 'kernel');
+    assert.equal(dom.window.location.search, '?blood=kernel');
+    await control.setMode('full');
+    expectBlood('Full again');
+    chip()[0].querySelector('.hud-blood-off').click();
+    await null;
+    expectStandard('Turn off');
+    assert.deepEqual([control.mode, stepper, chip().length, watchers.length, dom.window.localStorage.getItem(BLOOD_STORAGE_KEY), dom.window.location.search], ['off', null, 0, 0, null, '']);
+    assert.equal(live.lent.size, 0, 'Off gives the memory of the kernel back');
+
+    // The kernel is missing.
+    const lone = blood.createBloodController(host, () => Promise.reject(new Error('404')));
+    const { warn } = console;
+    console.warn = () => {};
+    try {
+      dom.window.localStorage.setItem(BLOOD_STORAGE_KEY, 'full');
+      await lone.setMode();
+      assert.deepEqual([toasts.length, lone.mode, chip().length], [0, 'off', 0], 'A saved choice that cannot start says nothing');
+      await lone.setMode('full');
+      assert.deepEqual(toasts, [BLOOD_TEXT.en.failed], 'A choice of now that cannot start says so');
+      shown.length = 0;
+      host.control = lone;
+      await lone.setMode('kernel');
+      await null;
+      assert.equal(shown.at(-1), 'off', 'Settings must be drawn again after a failure');
+      expectStandard('without the kernel');
+      // The builder breaks while the mode runs.
+      const broken = blood.createBloodController(host, () => loadBloodRuntime(mockBloodKernel({ spoil: true })));
+      await broken.setMode('full');
+      expectStandard('a broken builder');
+      assert.deepEqual([broken.mode, stepper, toasts.length], ['off', null, 3]);
+    } finally {
+      console.warn = warn;
+    }
+  });
+  console.log('  PASS  The masonry comes and goes with the era, the readings, the amah, the tools and the mode, and the House is back each time');
+
+  // 6. The words, in six languages. Hebrew and Yiddish without a Latin letter, also in what is put together at run time.
+  const { BLOOD_SETTING_TEXT } = await vite.ssrLoadModule('/src/ui/hudDrawers.ts');
+  const phases = ['loading', 'kernel', 'standing', 'waiting'];
+  for (const lang of ['en', 'he', 'yi', 'fr', 'es', 'ru']) {
+    const { stats, ...words } = BLOOD_TEXT[lang];
+    const shown = { ...words, setting: BLOOD_SETTING_TEXT[lang], line: phases.map((phase) => blood.bloodStatusLine(lang, phase, { triangles: 18180, buildMs: 6.25 })) };
+    assert.ok(typeof stats === 'function' && Object.values(shown.setting).length === 5);
+    if (lang === 'he' || lang === 'yi') assertPureHebrewValue(shown, `Blood words (${lang})`);
+    else assert.ok(JSON.stringify(shown).length > 200);
+  }
+
+  // 7. The start loads nothing of it, and the apps carry no kernel.
+  const source = read('src/engine/bloodWasm.ts');
+  assert.ok(!source.includes('.subarray('), 'bloodWasm.ts must copy with .slice(), never lend a view');
+  assert.ok(!startupModules().has('src/engine/bloodWasm.ts'));
+  for (const file of ['src/main.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts']) {
+    for (const [line] of read(file).matchAll(/^import [^;]*bloodWasm';/gm)) assert.match(line, /^import type /, `${file} may import only types of bloodWasm.ts`);
+  }
+  const { LEFT_OUT } = await import('./check-dist.mjs');
+  assert.ok(LEFT_OUT.some(({ pattern }) => pattern.test('wasm/mikdash-blood.wasm')));
+  const [, webOnly] = /const WEB_ONLY = \/(.+)\/;/.exec(read('vite.config.ts'));
+  for (const [file, left] of [['wasm', true], ['wasm/mikdash-blood.wasm', true], ['wasmtime.txt', false], ['textures', false], ['sw.js', true]]) {
+    assert.equal(new RegExp(webOnly).test(file), left, `${file} in the build for the apps`);
+  }
+  const page = path.join(ROOT, 'dist/index.html');
+  const newest = Math.max(...['src/main.ts', 'src/engine/bloodWasm.ts', 'vite.config.ts', 'index.html'].map((file) => fs.statSync(path.join(ROOT, file)).mtimeMs));
+  if (fs.existsSync(page) && fs.statSync(page).mtimeMs > newest) {
+    const html = fs.readFileSync(page, 'utf8');
+    assert.doesNotMatch(html, /blood/i, 'dist/index.html must not name the experimental kernel');
+    const scripts = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+\.js)"/g)].map(([, file]) => file);
+    assert.ok(scripts.length > 5);
+    for (const file of scripts) assert.ok(!fs.readFileSync(path.join(ROOT, 'dist', file), 'utf8').includes('blood_alloc'), `${file} loads at the start, so it must not hold the bridge`);
+    assert.ok(!read('dist/offline-manifest.json').includes('mikdash-blood'), 'Nobody downloads the kernel for use offline');
+    console.log(`  PASS  None of the ${scripts.length} scripts of the start holds the bridge`);
+  } else {
+    console.log('  NOTE  No current dist/index.html, so only the import graph was checked. Run "npm run build" first to check the built page.');
+  }
+  console.log('  PASS  Six languages, Hebrew and Yiddish without Latin letters, and no kernel in the start or in the apps');
+
+  // 8. The real kernel, wherever it was built. It has its own tests in experimental/blood, so these look only at the seam.
+  const file = process.env.BLOOD_WASM ?? path.join(ROOT, 'public/wasm/mikdash-blood.wasm');
+  if (!fs.existsSync(file)) {
+    console.log('  NOTE  No public/wasm/mikdash-blood.wasm, so only the stand-in was tested.');
+    return;
+  }
+  const real = await loadBloodRuntime(fs.readFileSync(file));
+  let places = 0;
+  for (const era of TEMPLE_ERA_IDS) {
+    for (const reading of [DEFAULT_SHITTAH, { ...DEFAULT_SHITTAH, ezrasNashim: 'included' }]) {
+      for (let x = -300; x <= 300; x += 7) {
+        for (let z = -300; z <= 300; z += 7) {
+          assert.equal(real.kedushahLevel(era, x, z, blood.kedushahFlags(reading)), kedushahZoneAt(era, x, z, reading).level, `${era} at ${x}, ${z}`);
+          places++;
+        }
+      }
+    }
+  }
+  assert.ok(Number.isFinite(real.terrainHeight(30, -40)));
+  assert.ok(Math.abs(Math.hypot(...real.terrainNormal(30, -40)) - 1) < 1e-9);
+  const guided = new WalkGround();
+  let steps = 0;
+  guided.setExternalWallStepper((...args) => { steps++; return real.walkStep(...args).position; });
+  wander(guided).forEach((at, i) => assert.ok(Math.hypot(at[0] - own[i][0], at[2] - own[i][2]) < 1.5, `Walk ${i} ends at ${at} and not near ${own[i]}`));
+  assert.ok(steps > 200);
+  for (const ezrasNashimThird of [false, true]) checkMasonry(real.buildBayisShlishi(library, { ezrasNashimThird, amahMeters: 0.48 }), library);
+  real.dispose();
+  for (const material of Object.values(library)) material.dispose();
+  console.log(`  PASS  The real kernel: ${places} places with the level of kedushahZones.ts, ${steps} steps, two sets of masonry`);
 }
 
 main().catch((err) => {

@@ -664,7 +664,7 @@ function reviewDevRoute(): Plugin {
 /** Web addresses without an extension. The local server of the app answers them with index.html, so the app needs the file. */
 const LEGAL_LINKS: readonly (readonly [string, string])[] = [['/privacy', '/privacy.html'], ['/terms', '/terms.html'], ['/LICENSE', '/license.txt']];
 /** Files of `public/` that only the website needs. */
-const WEB_ONLY = /^(?:\..*|_headers|robots\.txt|sw\.js|LICENSE)$/;
+const WEB_ONLY = /^(?:\..*|_headers|robots\.txt|sw\.js|LICENSE)$|^wasm(?:\/|$)/;
 
 /** The policy of `public/_headers` for a `<meta>` tag. The app may also call the API on mikdash.app. */
 function nativeContentSecurityPolicy(headers: string): string {

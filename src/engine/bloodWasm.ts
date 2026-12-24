@@ -1,0 +1,759 @@
+/**
+ * Experimental Blood mode: a small WebAssembly kernel, written in the Blood language (`experimental/blood`), that can
+ * push a walker out of walls, name the level of kedushah of a place and build the masonry of Bayis Shlishi.
+ *
+ * Nothing imports this module at the start. main.ts loads it only for `?blood=…`, for a saved choice, or when the viewer
+ * picks a mode in Settings. Every failure ends in the standard TypeScript model.
+ *
+ * Memory rules of the ABI:
+ * - A slice is two arguments, the address and the number of elements (not of bytes).
+ * - Any export can grow the memory, which detaches every view of it. So views are made again after each call.
+ * - What goes to Three.js is an independent copy of its exact size, never a view into the memory of the kernel.
+ */
+import * as THREE from 'three';
+import type { Lang } from '../data/i18n';
+import type { ShittahOptions } from '../data/shittahDefaults';
+import type { TempleEraId } from '../data/eras';
+import { kedushahZoneAt } from '../data/kedushahZones';
+import { BASE_AMAH_METERS } from '../data/units';
+import type { MaterialLibrary } from '../materials/textures';
+
+export type BloodMode = 'off' | 'kernel' | 'full';
+
+export const BLOOD_STORAGE_KEY = 'mikdash-experimental-blood';
+
+const URL_MODES: Readonly<Record<string, BloodMode>> = {
+  '1': 'full', full: 'full', builder: 'full', kernel: 'kernel', '0': 'off', off: 'off',
+};
+const isMode = (value: string | null | undefined): value is BloodMode => value === 'off' || value === 'kernel' || value === 'full';
+
+/** The mode that the address asks for, or else the saved one. A value that nobody knows counts as absent. */
+export function parseBloodMode(search: string | URLSearchParams, storage?: Pick<Storage, 'getItem'> | null): BloodMode {
+  const query = typeof search === 'string' ? new URLSearchParams(search) : search;
+  const asked = query.get('blood')?.trim().toLowerCase();
+  if (asked !== undefined && Object.hasOwn(URL_MODES, asked)) return URL_MODES[asked]!;
+  try {
+    const saved = storage?.getItem(BLOOD_STORAGE_KEY);
+    if (isMode(saved)) return saved;
+  } catch {
+    // Storage can be closed to the page.
+  }
+  return 'off';
+}
+
+// ---------------------------------------------------------------------------
+// The kernel
+// ---------------------------------------------------------------------------
+
+/** The frozen v1 ABI of `public/wasm/mikdash-blood.wasm`. */
+export interface BloodWasmExports {
+  readonly memory: { readonly buffer: ArrayBufferLike };
+  __wasm_call_ctors?(): void;
+  blood_alloc(byteLength: number, align: number): number;
+  blood_free(pointer: number, byteLength: number): void;
+  blood_verify_blueprint(): number;
+  blood_kedushah_level(eraId: number, xAmos: number, zAmos: number, flags: number): number;
+  blood_terrain_height(xMeters: number, zMeters: number): number;
+  blood_terrain_normal(xMeters: number, zMeters: number, outPointer: number, outLength: number): number;
+  blood_walk_step(
+    x: number, y: number, z: number, dx: number, dz: number, radius: number,
+    wallsPointer: number, wallsLength: number, outPointer: number, outLength: number,
+  ): number;
+  blood_build_bayis_shlishi_counts(flags: number, outPointer: number, outLength: number): number;
+  blood_build_bayis_shlishi(
+    flags: number, amahMeters: number,
+    positionPointer: number, positionLength: number, normalPointer: number, normalLength: number,
+    uvPointer: number, uvLength: number, indexPointer: number, indexLength: number,
+    metaPointer: number, metaLength: number,
+  ): number;
+}
+
+const REQUIRED_EXPORTS = [
+  'blood_alloc', 'blood_free', 'blood_verify_blueprint', 'blood_kedushah_level', 'blood_terrain_height', 'blood_terrain_normal',
+  'blood_walk_step', 'blood_build_bayis_shlishi_counts', 'blood_build_bayis_shlishi',
+] as const satisfies readonly (keyof BloodWasmExports)[];
+
+/** Optional parts of the plan. Bit 0 alone is the `0`/`1` argument of the first ABI. */
+export const BLOOD_FLAGS = {
+  ezrasNashimThird: 1,
+  soregChel: 2,
+  openYard: 4,
+  /** The live scene has its own Mizbeach and Kevesh, in sacredVessels.ts. */
+  omitAltar: 8,
+  /** Only for the level of kedushah. The builder does not read it. */
+  kanim500: 16,
+  eastRamp: 32,
+  ulamPortal20: 64,
+  gateEilim60: 128,
+  evenHashtiyahWest: 256,
+} as const;
+export type BloodFlag = keyof typeof BLOOD_FLAGS;
+
+export function bloodFlags(on: Partial<Record<BloodFlag, boolean>>): number {
+  let bits = 0;
+  for (const name of Object.keys(BLOOD_FLAGS) as BloodFlag[]) if (on[name]) bits |= BLOOD_FLAGS[name];
+  return bits;
+}
+
+const ERA_IDS: Readonly<Record<TempleEraId, number>> = {
+  bayis_shlishi: 0, bayis_sheni: 1, bayis_sheni_ezra: 2, bayis_rishon: 3, shiloh: 4, mishkan: 5,
+};
+
+/** What each bucket of the builder is made of, in the order of the ABI, with the material of the library that shows it. */
+export const BLOOD_BUCKETS = [
+  { name: 'limestone', material: 'jerusalemLimestone' },
+  { name: 'jerusalemMarble', material: 'avneiShish' },
+  { name: 'pureGold', material: 'pureGold' },
+  { name: 'pavement', material: 'courtyardPavement' },
+  { name: 'bronze', material: 'corinthianBronze' },
+  { name: 'cedar', material: 'lebanonCedar' },
+] as const satisfies readonly { readonly name: string; readonly material: keyof MaterialLibrary }[];
+type BloodMaterials = Readonly<Record<(typeof BLOOD_BUCKETS)[number]['material'], THREE.Material>>;
+
+export const BLOOD_GROUP_NAME = 'blood-bayis-shlishi-arch';
+
+export interface BloodBuildOptions extends Partial<Record<BloodFlag, boolean>> {
+  readonly ezrasNashimThird: boolean;
+  readonly amahMeters: number;
+}
+
+export interface BloodBuildStats {
+  readonly vertices: number;
+  readonly triangles: number;
+  readonly meshes: number;
+  readonly buildMs: number;
+  readonly flags: number;
+}
+
+export interface BloodBuildResult {
+  readonly group: THREE.Group;
+  readonly stats: BloodBuildStats;
+  /** Take the masonry out of the scene and free its geometries. The materials belong to the library. */
+  dispose(): void;
+}
+
+export interface BloodWalkResult {
+  /** The place after the step. The same array every time: copy it to keep it. */
+  readonly position: [x: number, y: number, z: number];
+  /** How many times a wall stood in the way. */
+  readonly contacts: number;
+}
+
+export interface BloodRuntime {
+  /** True when every closure of the plan (Yechezkel 40–42, Middos) holds inside the kernel. */
+  verifyBlueprint(): boolean;
+  /** `options` is whether the Ezras Nashim of the Third House stands, or the bits of `BLOOD_FLAGS`. */
+  kedushahLevel(era: TempleEraId, xAmos: number, zAmos: number, options?: boolean | number): number;
+  terrainHeight(xMeters: number, zMeters: number): number;
+  terrainNormal(xMeters: number, zMeters: number): [x: number, y: number, z: number];
+  /**
+   * One step of a walker between walls packed as `[x0, z0, x1, z1, yMin, yMax]`. The kernel keeps the walls until another
+   * array comes, so a frame allocates nothing. Do not change an array after it was given: give a new one.
+   */
+  walkStep(at: ArrayLike<number>, dx: number, dz: number, radius: number, walls: Float64Array): BloodWalkResult;
+  buildBayisShlishi(library: BloodMaterials, options: BloodBuildOptions): BloodBuildResult;
+  /** Free what the kernel holds for walking. */
+  dispose(): void;
+}
+
+export type BloodSource = string | URL | BufferSource | BloodWasmExports;
+
+const fail = (reason: string): never => { throw new Error(`Blood WASM: ${reason}`); };
+
+/** The kernel beside the page. The path is made at run time, so the bundler neither needs the file nor copies it. */
+const kernelUrl = (): string => new URL('wasm/mikdash-blood.wasm', document.baseURI).href;
+
+async function instantiate(source: string | URL | BufferSource): Promise<BloodWasmExports> {
+  let bytes: BufferSource;
+  if (typeof source === 'string' || source instanceof URL) {
+    const response = await fetch(source);
+    if (!response.ok) fail(`the kernel answered ${response.status}`);
+    bytes = await response.arrayBuffer();
+  } else bytes = source;
+  // From bytes, so a server that names another type for the file does no harm. A page of HTML in its place fails here.
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  return instance.exports as unknown as BloodWasmExports;
+}
+
+const isExports = (source: BloodSource): source is BloodWasmExports => 'blood_alloc' in (source as object);
+
+/** Load the kernel from its address, from bytes, or from ready exports (a test double). Rejects when it does not hold. */
+export async function loadBloodRuntime(source: BloodSource = kernelUrl()): Promise<BloodRuntime> {
+  const kernel = typeof source === 'object' && isExports(source) ? source : await instantiate(source as Exclude<BloodSource, BloodWasmExports>);
+  for (const name of REQUIRED_EXPORTS) if (typeof kernel[name] !== 'function') fail(`${name} is missing`);
+  if (!kernel.memory?.buffer) fail('the memory is missing');
+  kernel.__wasm_call_ctors?.();
+  const runtime = createRuntime(kernel);
+  if (!runtime.verifyBlueprint()) fail('the plan does not close');
+  return runtime;
+}
+
+function createRuntime(kernel: BloodWasmExports): BloodRuntime {
+  const allocate = (bytes: number, align: number): number => {
+    const pointer = kernel.blood_alloc(bytes, align) >>> 0;
+    return pointer || fail(`no room for ${bytes} bytes`);
+  };
+  /** Lend out buffers of these sizes in bytes, and take them back whatever happens. */
+  const lend = <T>(sizes: readonly number[], align: number, run: (pointers: readonly number[]) => T): T => {
+    const pointers: number[] = [];
+    try {
+      for (const bytes of sizes) pointers.push(allocate(bytes, align));
+      return run(pointers);
+    } finally {
+      pointers.forEach((pointer, i) => kernel.blood_free(pointer, sizes[i]!));
+    }
+  };
+  // The memory is read again at every copy: the call before it may have grown it.
+  const floats = (pointer: number, length: number): Float32Array<ArrayBuffer> => new Float32Array(kernel.memory.buffer, pointer, length).slice();
+  const words = (pointer: number, length: number): Uint32Array<ArrayBuffer> => new Uint32Array(kernel.memory.buffer, pointer, length).slice();
+
+  // Walking happens in every frame, so its two buffers stay.
+  const step: { position: [number, number, number]; contacts: number } = { position: [0, 0, 0], contacts: 0 };
+  let outPointer = 0;
+  let outView: Float64Array | undefined;
+  let walls: Float64Array | undefined;
+  let wallsPointer = 0;
+  let wallsBytes = 0;
+  const freeWalls = (): void => {
+    if (wallsPointer) kernel.blood_free(wallsPointer, wallsBytes);
+    wallsPointer = wallsBytes = 0;
+    walls = undefined;
+  };
+  const uploadWalls = (next: Float64Array): void => {
+    freeWalls();
+    if (next.length) {
+      wallsPointer = allocate(next.byteLength, 8);
+      wallsBytes = next.byteLength;
+      new Float64Array(kernel.memory.buffer, wallsPointer, next.length).set(next);
+    }
+    walls = next;
+  };
+
+  return {
+    verifyBlueprint: () => kernel.blood_verify_blueprint() === 0,
+    kedushahLevel: (era, xAmos, zAmos, options = 0) => kernel.blood_kedushah_level(ERA_IDS[era], xAmos, zAmos, Number(options)),
+    terrainHeight: (xMeters, zMeters) => kernel.blood_terrain_height(xMeters, zMeters),
+    terrainNormal: (xMeters, zMeters) => lend([24], 8, ([out]) => {
+      if (kernel.blood_terrain_normal(xMeters, zMeters, out!, 3) !== 1) fail('no normal of the ground');
+      const [x, y, z] = new Float64Array(kernel.memory.buffer, out!, 3);
+      return [x!, y!, z!];
+    }),
+    walkStep(at, dx, dz, radius, next) {
+      if (next.length % 6) fail('a wall is six numbers');
+      if (!outPointer) outPointer = allocate(24, 8);
+      if (next !== walls) uploadWalls(next);
+      step.contacts = kernel.blood_walk_step(
+        at[0]!, at[1]!, at[2]!, dx, dz, radius, wallsPointer || outPointer, next.length, outPointer, 3);
+      const { buffer } = kernel.memory;
+      if (outView?.buffer !== buffer) outView = new Float64Array(buffer, outPointer, 3);
+      step.position[0] = outView[0]!;
+      step.position[1] = outView[1]!;
+      step.position[2] = outView[2]!;
+      return step;
+    },
+    buildBayisShlishi(library, options) {
+      const started = performance.now();
+      const { amahMeters } = options;
+      if (!(amahMeters > 0) || !Number.isFinite(amahMeters)) fail(`an amah of ${amahMeters} m`);
+      const flags = bloodFlags({ omitAltar: true, ...options });
+      const [vertices, indices] = lend([8], 4, ([out]) => {
+        const buckets = kernel.blood_build_bayis_shlishi_counts(flags, out!, 2);
+        if (buckets !== BLOOD_BUCKETS.length) fail(`${buckets} buckets instead of ${BLOOD_BUCKETS.length}`);
+        return words(out!, 2);
+      }) as unknown as [number, number];
+      if (!vertices || !indices) fail('an empty plan');
+      const parts = lend([vertices * 12, vertices * 12, vertices * 8, indices * 4, 96], 4, ([position, normal, uv, index, meta]) => {
+        const written = kernel.blood_build_bayis_shlishi(
+          flags, amahMeters, position!, vertices * 3, normal!, vertices * 3, uv!, vertices * 2, index!, indices, meta!, 24) >>> 0;
+        if (written !== vertices) fail(`${written} of ${vertices} vertices`);
+        const table = words(meta!, 24);
+        return BLOOD_BUCKETS.map((bucket, b) => {
+          const [firstVertex, vertexCount, firstIndex, indexCount] = table.slice(b * 4, b * 4 + 4) as unknown as [number, number, number, number];
+          if (firstVertex + vertexCount > vertices || firstIndex + indexCount > indices) fail(`${bucket.name} lies outside the plan`);
+          return {
+            bucket, firstVertex, vertexCount,
+            position: floats(position! + firstVertex * 12, vertexCount * 3),
+            normal: floats(normal! + firstVertex * 12, vertexCount * 3),
+            uv: floats(uv! + firstVertex * 8, vertexCount * 2),
+            index: words(index! + firstIndex * 4, indexCount),
+          };
+        });
+      });
+
+      const group = new THREE.Group();
+      group.name = BLOOD_GROUP_NAME;
+      const geometries: THREE.BufferGeometry[] = [];
+      const dispose = (): void => {
+        group.removeFromParent();
+        for (const geometry of geometries) geometry.dispose();
+        geometries.length = 0;
+      };
+      try {
+        for (const { bucket, firstVertex, vertexCount, position, normal, uv, index } of parts) {
+          if (!index.length) continue;
+          // The kernel counts vertices over all buckets. A geometry counts its own.
+          for (let i = 0; i < index.length; i++) {
+            const local = index[i]! - firstVertex;
+            if (local < 0 || local >= vertexCount) fail(`${bucket.name} uses a vertex of another bucket`);
+            index[i] = local;
+          }
+          // The kernel lays the pattern out in metres. One unit of the materials is one tile.
+          const material = library[bucket.material];
+          const [tileU, tileV] = (material.userData.tileMeters as readonly [number, number] | undefined) ?? [1, 1];
+          for (let i = 0; i < uv.length; i += 2) {
+            uv[i] = uv[i]! / tileU;
+            uv[i + 1] = uv[i + 1]! / tileV;
+          }
+          const geometry = new THREE.BufferGeometry();
+          geometries.push(geometry);
+          geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+          geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+          geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+          geometry.setIndex(new THREE.BufferAttribute(index, 1));
+          geometry.computeBoundingBox();
+          geometry.computeBoundingSphere();
+          if (!Number.isFinite(geometry.boundingSphere!.radius)) fail(`${bucket.name} has no size`);
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.name = `blood: ${bucket.name}`;
+          mesh.castShadow = mesh.receiveShadow = true;
+          group.add(mesh);
+        }
+      } catch (error) {
+        dispose();
+        throw error;
+      }
+      const stats = { vertices, triangles: indices / 3, meshes: geometries.length, buildMs: performance.now() - started, flags };
+      return { group, stats, dispose };
+    },
+    dispose() {
+      freeWalls();
+      if (outPointer) kernel.blood_free(outPointer, 24);
+      outPointer = 0;
+      outView = undefined;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------
+
+interface BloodText {
+  readonly title: string;
+  readonly kernel: string;
+  /** Full mode, while the standard House stands: another era, the cutaway, or a reading that the kernel does not build. */
+  readonly waiting: string;
+  readonly loading: string;
+  readonly exit: string;
+  readonly exitHint: string;
+  readonly failed: string;
+  readonly stats: (triangles: string, milliseconds: string) => string;
+}
+
+/** Hebrew and Yiddish have no Latin letter, not even in the name. */
+export const BLOOD_TEXT: Readonly<Record<Lang, BloodText>> = {
+  en: {
+    title: 'Blood WASM', kernel: 'Kernel active', waiting: 'Standard model in this view', loading: 'Loading…',
+    exit: 'Turn off', exitHint: 'Turn off the experimental Blood engine',
+    failed: 'The experimental Blood engine could not start. The standard model is in use.',
+    stats: (triangles, ms) => `${triangles} triangles · ${ms} ms`,
+  },
+  he: {
+    title: 'מנוע בלאד', kernel: 'הליבה פעילה', waiting: 'בתצוגה זו מוצג המודל הרגיל', loading: 'טוען…',
+    exit: 'כיבוי', exitHint: 'כיבוי מנוע בלאד הניסיוני',
+    failed: 'מנוע בלאד הניסיוני לא הופעל. המודל הרגיל מוצג.',
+    stats: (triangles, ms) => `${triangles} משולשים · ${ms} אלפיות שנייה`,
+  },
+  yi: {
+    title: 'בלאָד מאָטאָר', kernel: 'דער קערן איז אַקטיוו', waiting: 'דאָ זעט מען דעם געוויינטלעכן מאָדעל', loading: 'לאָדט…',
+    exit: 'אויסלעשן', exitHint: 'אויסלעשן דעם עקספּערימענטאַלן בלאָד מאָטאָר',
+    failed: 'דער עקספּערימענטאַלער בלאָד מאָטאָר האָט זיך נישט אָנגעהויבן. מען זעט דעם געוויינטלעכן מאָדעל.',
+    stats: (triangles, ms) => `${triangles} דרײַעקן · ${ms} מיליסעקונדעס`,
+  },
+  fr: {
+    title: 'Blood WASM', kernel: 'Noyau actif', waiting: 'Modèle standard dans cette vue', loading: 'Chargement…',
+    exit: 'Désactiver', exitHint: 'Désactiver le moteur expérimental Blood',
+    failed: 'Le moteur expérimental Blood n’a pas pu démarrer. Le modèle standard est affiché.',
+    stats: (triangles, ms) => `${triangles} triangles · ${ms} ms`,
+  },
+  es: {
+    title: 'Blood WASM', kernel: 'Núcleo activo', waiting: 'Modelo estándar en esta vista', loading: 'Cargando…',
+    exit: 'Desactivar', exitHint: 'Desactivar el motor experimental Blood',
+    failed: 'El motor experimental Blood no pudo iniciarse. Se muestra el modelo estándar.',
+    stats: (triangles, ms) => `${triangles} triángulos · ${ms} ms`,
+  },
+  ru: {
+    title: 'Blood WASM', kernel: 'Ядро активно', waiting: 'В этом виде показана обычная модель', loading: 'Загрузка…',
+    exit: 'Выключить', exitHint: 'Выключить экспериментальный движок Blood',
+    failed: 'Экспериментальный движок Blood не запустился. Показана обычная модель.',
+    stats: (triangles, ms) => `${triangles} треугольников · ${ms} мс`,
+  },
+};
+
+export type BloodPhase = 'loading' | 'kernel' | 'standing' | 'waiting';
+
+/** The line of the status chip. */
+export function bloodStatusLine(lang: Lang, phase: BloodPhase, stats?: Pick<BloodBuildStats, 'triangles' | 'buildMs'>): string {
+  const text = BLOOD_TEXT[lang];
+  if (phase === 'standing' && stats) {
+    return text.stats(stats.triangles.toLocaleString(lang), stats.buildMs < 10 ? stats.buildMs.toFixed(1) : String(Math.round(stats.buildMs)));
+  }
+  return phase === 'loading' ? text.loading : phase === 'kernel' ? text.kernel : text.waiting;
+}
+
+// ---------------------------------------------------------------------------
+// The live scene
+// ---------------------------------------------------------------------------
+
+/** What the readings in view ask of the kernel, or null when it cannot build them and the standard House must stay. */
+export function bloodPlan(shittah: Readonly<ShittahOptions>): number | null {
+  // These put other masonry in the place of what the kernel always builds, so its House would show the wrong opinion.
+  if (shittah.masterLayout !== 'yechezkel_500' || shittah.lishkosHakodesh !== 'two_rows' || shittah.devirCeiling !== 'amos_20') return null;
+  return bloodFlags({
+    omitAltar: true,
+    // The kernel knows the round steps and the stone lattice. For the other opinions the parts of shittahVisuals.ts stay.
+    ezrasNashimThird: shittah.ezrasNashim === 'included' && shittah.nikanorStepsCurve === 'convex_drum',
+    soregChel: shittah.outerCourt === 'soreg_chel' && shittah.soregMaterial === 'limestone_lattice',
+    openYard: shittah.westernBuilding === 'open_yard',
+    eastRamp: shittah.keveshDirection === 'east',
+    ulamPortal20: shittah.shlishiUlamPortalWidth === 'rambam_20_amos',
+    gateEilim60: shittah.gateEilim === 'sixty_amos',
+    evenHashtiyahWest: shittah.evenHashtiyah === 'rambam_west',
+  });
+}
+
+/** The readings that move a boundary of kedushah. */
+export const kedushahFlags = (shittah: Readonly<ShittahOptions>): number => bloodFlags({
+  ezrasNashimThird: shittah.ezrasNashim === 'included',
+  soregChel: shittah.outerCourt === 'soreg_chel',
+  openYard: shittah.westernBuilding === 'open_yard',
+  kanim500: shittah.harHaBayisScale === 'kanim_500',
+  eastRamp: shittah.keveshDirection === 'east',
+});
+
+/** Parts of shittahVisuals.ts that the kernel builds itself, by the flag that asks for them. */
+const READING_PARTS: readonly (readonly [flag: number, names: readonly string[]])[] = [
+  [BLOOD_FLAGS.ezrasNashimThird, ['ezras_nashim_third']],
+  [BLOOD_FLAGS.soregChel, ['soreg_chel', 'soreg_chel_nashim', 'soreg_chel_rear']],
+  [BLOOD_FLAGS.openYard, ['open_yard']],
+  [BLOOD_FLAGS.ulamPortal20, ['ulam_portal_20']],
+  [BLOOD_FLAGS.gateEilim60, ['gate_eilim_60']],
+];
+
+/**
+ * What the group of the standard House holds besides masonry. The lights must stay above all: three.js compiles every
+ * material anew when their number changes. The Paroches hides the Kodesh HaKodashim, and the kernel weaves no cloth.
+ */
+const LIVE_PART = /^(?:water: |stream-bed|spring|sunbeams$|fill light|chazon-ish-|[a-z-]+-night-fire-glow$)|: paroches$/;
+const PAROCHES = 'Kodesh HaKodashim: paroches';
+
+/** The masonry of the standard House that is in view: all its parts but the live ones. */
+export function standardMasonry(house: THREE.Object3D): THREE.Object3D[] {
+  const found: THREE.Object3D[] = [];
+  const walk = (parent: THREE.Object3D): void => {
+    for (const part of parent.children) {
+      if (!part.visible || (part as THREE.Light).isLight || LIVE_PART.test(part.name)) continue;
+      if (part.getObjectByName(PAROCHES)) walk(part);
+      else found.push(part);
+    }
+  };
+  walk(house);
+  return found;
+}
+
+/** What the mode needs of the app. main.ts gives getters, so every read is of the present moment. */
+export interface BloodHost {
+  readonly materials: MaterialLibrary;
+  /** The group that carries the length of the amah. */
+  readonly temples: THREE.Group;
+  /** The roots of what an export and the lenses read. */
+  readonly modelRoots: THREE.Object3D[];
+  readonly ui: HTMLElement;
+  readonly engine: {
+    readonly visibility: { add(root: THREE.Object3D): void; remove(root: THREE.Object3D): void; invalidateShadows(): void };
+    addAnimated(item: { update(elapsed: number): void }): unknown;
+    invalidateInteriorReflection?(): void;
+  };
+  readonly film: {
+    setExternalWallStepper(stepper: ((at: ArrayLike<number>, dx: number, dz: number, radius: number, walls: Float64Array) => ArrayLike<number>) | null): void;
+  };
+  readonly lang: Lang;
+  readonly era: TempleEraId;
+  readonly shittah: Readonly<ShittahOptions>;
+  readonly house: THREE.Object3D;
+  readonly readings: THREE.Object3D | undefined;
+  /** The standard House must stay: it is not built yet, or a tool cuts it open or hides the Temple. */
+  readonly held: boolean;
+  toast(message: string): void;
+  /** Draw the scene and the HUD again. */
+  refresh(): void;
+}
+
+export interface BloodController {
+  /** The mode that was asked for. It is `off` again when the kernel fails. */
+  readonly mode: BloodMode;
+  /** Without a mode: what the address or the saved choice says. Settles when the scene shows it, and never rejects. */
+  setMode(mode?: BloodMode): Promise<void>;
+  /** Bring the scene in step with the era, the readings and the amah. The engine calls it before every frame. */
+  sync(): void;
+  /** Run a builder that copies or changes parts of the standard House, with every part as its owner left it. */
+  lend(run: () => void): void;
+  /** Keep the standard House in place until `hold(false)`, for an export. */
+  hold(on: boolean): void;
+  /**
+   * Compare the kernel with kedushahZones.ts at a place, while the lens of the Ten Levels is on. The lens always shows
+   * what kedushahZones.ts says. A difference only goes to the console. True when they agree or the mode is off.
+   */
+  checkKedushah(xAmos: number, zAmos: number): boolean;
+}
+
+export function createBloodController(host: BloodHost, load: () => Promise<BloodRuntime> = loadBloodRuntime): BloodController {
+  let mode: BloodMode = 'off';
+  let wanted: BloodMode = 'off';
+  let ticket = 0;
+  let onHold = false;
+  let runtime: BloodRuntime | undefined;
+  let runtimeTask: Promise<BloodRuntime> | undefined;
+  let built: { readonly result: BloodBuildResult; readonly flags: number; readonly amahMeters: number } | undefined;
+  const hidden: THREE.Object3D[] = [];
+  let hiding = false;
+  let reading: Readonly<ShittahOptions> | undefined;
+  let plan: number | null = null;
+
+  const giveBack = (): void => {
+    for (const part of hidden) part.visible = true;
+    hidden.length = 0;
+    hiding = false;
+  };
+  const hideStandard = (flags: number): void => {
+    hidden.push(...standardMasonry(host.house));
+    // The root of a reading stays visible, because the culling reads from it whether the Ezras Nashim stands.
+    for (const [flag, names] of READING_PARTS) {
+      if (!(flags & flag)) continue;
+      for (const name of names) for (const part of host.readings?.getObjectByName(name)?.children ?? []) if (part.visible) hidden.push(part);
+    }
+    for (const part of hidden) part.visible = false;
+    hiding = true;
+    host.engine.visibility.invalidateShadows();
+  };
+  const unmount = (): void => {
+    if (!built) return;
+    const { group } = built.result;
+    host.engine.visibility.remove(group);
+    const at = host.modelRoots.indexOf(group);
+    if (at >= 0) host.modelRoots.splice(at, 1);
+    built.result.dispose();
+    built = undefined;
+    host.engine.visibility.invalidateShadows();
+  };
+  const mount = (flags: number, amahMeters: number): void => {
+    const on = Object.fromEntries((Object.keys(BLOOD_FLAGS) as BloodFlag[]).map((name) => [name, (flags & BLOOD_FLAGS[name]) !== 0]));
+    const result = runtime!.buildBayisShlishi(host.materials, { ...(on as Record<BloodFlag, boolean>), amahMeters });
+    unmount();
+    // The kernel built at this length of the amah, and so did not stretch the pattern of the stone. `temples` would
+    // apply the length a second time, so the group takes it out again.
+    result.group.scale.setScalar(BASE_AMAH_METERS / amahMeters);
+    host.temples.add(result.group);
+    host.engine.visibility.add(result.group);
+    host.modelRoots.push(result.group);
+    result.group.traverse((part) => { part.updateMatrix(); part.matrixAutoUpdate = false; });
+    built = { result, flags, amahMeters };
+  };
+
+  /** Back to the standard model, and forget a kernel that failed. */
+  const stop = (error: unknown, tell: boolean): void => {
+    console.warn('Experimental Blood mode is off:', error);
+    ticket++;
+    mode = wanted = 'off';
+    runtime = runtimeTask = undefined;
+    host.film.setExternalWallStepper(null);
+    const stood = built;
+    unmount();
+    giveBack();
+    if (stood) host.engine.invalidateInteriorReflection?.();
+    renderChip();
+    if (tell) host.toast(BLOOD_TEXT[host.lang].failed);
+    // Settings must show "Off" again. Later, because a frame may be under way.
+    queueMicrotask(() => host.refresh());
+  };
+
+  const sync = (): void => {
+    if (host.shittah !== reading) {
+      reading = host.shittah;
+      plan = bloodPlan(reading);
+    }
+    const stands = mode === 'full' && runtime !== undefined && plan !== null && host.era === 'bayis_shlishi' && !host.held && !onHold;
+    if (stands) {
+      const amahMeters = BASE_AMAH_METERS * host.temples.scale.x;
+      if (built?.flags !== plan || built.amahMeters !== amahMeters) {
+        // Another length of the amah changes nothing that the gold mirrors.
+        const mirrored = built?.flags !== plan;
+        try {
+          mount(plan!, amahMeters);
+        } catch (error) {
+          stop(error, true);
+          return;
+        }
+        if (hiding) giveBack();
+        if (mirrored) host.engine.invalidateInteriorReflection?.();
+      }
+      if (!hiding) hideStandard(plan!);
+    } else {
+      if (hiding) giveBack();
+      if (built) {
+        unmount();
+        host.engine.invalidateInteriorReflection?.();
+      }
+    }
+    renderChip();
+  };
+
+  // ---- the status chip ----
+  let chip: { readonly root: HTMLElement; readonly title: HTMLElement; readonly line: HTMLElement; readonly off: HTMLButtonElement } | undefined;
+  let chipKey = '';
+  /** A change of language draws the HUD anew, without the chip. This puts it back before the next paint. */
+  let redraws: MutationObserver | undefined;
+  const makeChip = (): NonNullable<typeof chip> => {
+    const root = document.createElement('div');
+    const words = document.createElement('span');
+    const title = document.createElement('b');
+    const line = document.createElement('span');
+    const off = document.createElement('button');
+    root.className = 'hud-blood';
+    root.setAttribute('role', 'group');
+    words.className = 'hud-blood-text';
+    words.setAttribute('role', 'status');
+    off.className = 'hud-blood-off';
+    off.type = 'button';
+    off.addEventListener('click', () => { void setMode('off'); });
+    words.append(title, ' ', line);
+    root.append(words, off);
+    const hud = host.ui.querySelector('.hud');
+    if (hud) (redraws = new MutationObserver(renderChip)).observe(hud, { childList: true });
+    return { root, title, line, off };
+  };
+  function renderChip(): void {
+    if (wanted === 'off' && mode === 'off') {
+      redraws?.disconnect();
+      redraws = undefined;
+      chip?.root.remove();
+      chip = undefined;
+      chipKey = '';
+      return;
+    }
+    const phase: BloodPhase = wanted !== mode ? 'loading' : mode === 'kernel' ? 'kernel' : built ? 'standing' : 'waiting';
+    const key = `${host.lang}|${phase}|${built?.result.stats.buildMs ?? ''}`;
+    const { root, title, line, off } = (chip ??= makeChip());
+    if (!root.isConnected) host.ui.querySelector('.hud-live-row')?.append(root);
+    if (key === chipKey) return;
+    chipKey = key;
+    const text = BLOOD_TEXT[host.lang];
+    root.setAttribute('aria-label', text.title);
+    title.textContent = text.title;
+    line.textContent = bloodStatusLine(host.lang, phase, built?.result.stats);
+    off.textContent = text.exit;
+    off.title = text.exitHint;
+    off.setAttribute('aria-label', text.exitHint);
+  }
+
+  let zoneX = NaN;
+  let zoneZ = NaN;
+  let zoneAgrees = true;
+  const checkKedushah = (xAmos: number, zAmos: number): boolean => {
+    if (mode === 'off' || !runtime) return true;
+    // Once for each amah that the viewer moves.
+    const x = Math.round(xAmos);
+    const z = Math.round(zAmos);
+    if (x === zoneX && z === zoneZ) return zoneAgrees;
+    zoneX = x;
+    zoneZ = z;
+    try {
+      const { era, shittah } = host;
+      const level = runtime.kedushahLevel(era, x, z, kedushahFlags(shittah));
+      const expected = kedushahZoneAt(era, x, z, shittah).level;
+      zoneAgrees = level === expected;
+      if (!zoneAgrees) console.warn(`Blood WASM: level ${level} of kedushah at ${x}, ${z} in ${era}, and ${expected} in kedushahZones.ts`);
+    } catch (error) {
+      stop(error, true);
+    }
+    return zoneAgrees;
+  };
+
+  const save = (next: BloodMode): void => {
+    try {
+      if (next === 'off') window.localStorage.removeItem(BLOOD_STORAGE_KEY);
+      else window.localStorage.setItem(BLOOD_STORAGE_KEY, next);
+    } catch {
+      // Without storage the choice lasts until the page is closed.
+    }
+    // Otherwise the address would undo the choice at the next reload.
+    const here = new URL(window.location.href);
+    if (!here.searchParams.has('blood')) return;
+    if (next === 'off') here.searchParams.delete('blood');
+    else here.searchParams.set('blood', next);
+    window.history.replaceState(window.history.state, '', here);
+  };
+
+  const walk = (at: ArrayLike<number>, dx: number, dz: number, radius: number, walls: Float64Array): ArrayLike<number> => {
+    try {
+      return runtime!.walkStep(at, dx, dz, radius, walls).position;
+    } catch (error) {
+      stop(error, true);
+      return at;
+    }
+  };
+
+  async function setMode(asked?: BloodMode): Promise<void> {
+    const chosen = asked !== undefined;
+    const fromAddress = !chosen && new URLSearchParams(window.location.search).has('blood');
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { /* Storage can be closed to the page. */ }
+    const next = asked ?? parseBloodMode(window.location.search, storage);
+    const mine = ++ticket;
+    wanted = next;
+    if (next !== 'off' && !runtime) {
+      renderChip();
+      try {
+        const loaded = await (runtimeTask ??= load());
+        if (mine !== ticket) return;
+        runtime = loaded;
+      } catch (error) {
+        runtimeTask = undefined;
+        // A saved choice that fails at the start says nothing. The viewer did not ask for it now.
+        if (mine === ticket) stop(error, chosen || fromAddress);
+        return;
+      }
+    }
+    mode = next;
+    host.film.setExternalWallStepper(next === 'off' ? null : walk);
+    if (next === 'off') {
+      runtime?.dispose();
+      // The button leaves with the chip. Someone at the keyboard goes on at the door of Settings.
+      if (chip?.off.matches(':focus-visible')) host.ui.querySelector<HTMLElement>('[data-rail="settings"]')?.focus({ preventScroll: true });
+    }
+    if (chosen) save(next);
+    sync();
+    host.refresh();
+  }
+
+  host.engine.addAnimated({ updateForCamera: sync, update: sync } as { update(elapsed: number): void });
+  return {
+    get mode() { return wanted; },
+    setMode,
+    sync,
+    lend(run) {
+      if (!hiding) return run();
+      giveBack();
+      try {
+        run();
+      } finally {
+        sync();
+      }
+    },
+    hold(on) {
+      onHold = on;
+      sync();
+    },
+    checkKedushah,
+  };
+}

@@ -18,6 +18,7 @@ const MANIFEST = 'offline-manifest.json';
 
 /** Files that are left out of the offline list on purpose. */
 export const LEFT_OUT = [
+  { pattern: /^wasm\/mikdash-blood\.wasm$/, why: 'optional experimental ?blood=1 WebAssembly kernel (lazy-loaded on demand)' },
   { pattern: /^assets\/(?:admin|translate|review)-[\w-]+\.(?:js|css)$/, why: 'staff pages need the network' },
   { pattern: /\.map$/, why: 'source map' },
   { pattern: /^sw\.js$/, why: 'the browser stores the service worker itself' },

@@ -63,6 +63,7 @@ import { CHAPTER_SOURCES, SOURCE_INDEX_MAP } from '../data/sourcesIndex';
 import type { SourceIndexEntry } from '../data/sourcesIndex';
 import type { CinematicFlythrough, FilmChapter } from '../cinematic/flythrough';
 import type { AudioBusName, AudioMixerState } from '../engine/audioEngine';
+import type { BloodMode } from '../engine/bloodWasm';
 import type { AccountSnapshot } from '../data/accountClient';
 import { SIDE_DOCK_QUERY, sceneShiftBeside } from './drawerDock';
 import { noteKeyboard } from './keyboardUse';
@@ -115,6 +116,8 @@ export interface SceneState {
   readonly immersiveUi?: boolean;
   readonly renderer?: 'webgl' | 'webgpu';
   readonly rendererSummary?: string;
+  /** The experimental WebAssembly kernel: off, only its walking and zones, or its masonry too. */
+  readonly bloodMode?: BloodMode;
   readonly webgpuSupported?: boolean;
   readonly sound: boolean;
   readonly soundAutoplayBlocked?: boolean;
@@ -207,6 +210,8 @@ export interface HudActions {
   setOverheardVoices?(on: boolean): void;
   setImmersiveUi?(on: boolean): void;
   setRenderer?(mode: 'webgl' | 'webgpu'): void;
+  /** Absent where the kernel does not ship. Settings then leaves its choice out. */
+  setBloodMode?(mode: BloodMode): void;
   /** Resolves to true when sound plays. */
   toggleSound(): Promise<boolean>;
   setAudioVolume?(target: 'master' | AudioBusName, value: number): void;
