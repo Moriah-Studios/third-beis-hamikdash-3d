@@ -6517,7 +6517,8 @@ function givonHill(w: Workshop): void {
     const trees: THREE.Matrix4[] = [], tones: number[] = [];
     for (let row = 0; row < 3; row++) for (let i = 0; i < 22; i++) {
       const x = -207 + 12 * i + rand() * 4, z = side * (46 + 15 * row + rand() * 5);
-      if (Math.hypot(x - p.x, z - p.z) < 22 || (side > 0 && Math.abs(x + 38) < 9)) continue;
+      // Keep olive trees clear of the Great Pool shaft, the southern road, and the excavated el-Jib wine-cellar terrace.
+      if (Math.hypot(x - p.x, z - p.z) < 22 || (side > 0 && Math.abs(x + 38) < 9) || (side > 0 && x >= -100 && x <= -68 && z >= 45 && z <= 79)) continue;
       const size = 0.66 + 0.49 * rand();
       trees.push(mx([x, p.rim - 0.14, z], [0, TAU * rand(), 0], [size, size, size]));
       tones.push(0.72 + 0.34 * rand(), 0.84 + 0.24 * rand(), 0.67 + 0.31 * rand());
@@ -6557,6 +6558,65 @@ function givonHill(w: Workshop): void {
     k.add(rock, new THREE.ExtrudeGeometry(annulus, { depth: p.depth, bevelEnabled: false })
       .rotateX(-Math.PI / 2).translate(0, p.rim - p.depth - 0.01, 0));
     k.cyl(w.noPointLights(m.dark), p.x, p.rim - p.depth - 0.35, p.z, inner + 0.1, 0.35, p.steps);
+    // Halachic low stone cistern rim curb (Chulya / Ma'akeh, ~10 tefachim = 1.7 amos; Bava Kamma 50b, Rotzeiach 11:4),
+    // leaving the eastern spiral stair entry open.
+    const curbSegs = 28;
+    const curbStart = 0.28;
+    const curbEnd = TAU - 0.14;
+    const curbShape = new THREE.Shape();
+    for (let i = 0; i <= curbSegs; i++) {
+      const a = lerp(curbStart, curbEnd, i / curbSegs);
+      const x = p.x + (p.radius + 1.15) * Math.cos(a);
+      const y = -p.z - (p.radius + 1.15) * Math.sin(a);
+      if (i === 0) curbShape.moveTo(x, y);
+      else curbShape.lineTo(x, y);
+    }
+    for (let i = curbSegs; i >= 0; i--) {
+      const a = lerp(curbStart, curbEnd, i / curbSegs);
+      curbShape.lineTo(p.x + (p.radius + 0.14) * Math.cos(a), -p.z - (p.radius + 0.14) * Math.sin(a));
+    }
+    curbShape.closePath();
+    k.add(rock, new THREE.ExtrudeGeometry(curbShape, { depth: 1.7, bevelEnabled: false })
+      .rotateX(-Math.PI / 2).translate(0, p.rim, 0));
+
+    // Archaeological Context (Pritchard, Gibeon / el-Jib 1956–1962): rock-cut Iron II industrial wine cellars
+    // (bell-shaped underground vats with circular limestone stopper lids) and rock-cut pressing basins on the shelf west of the Great Pool.
+    const cellarDark = w.noPointLights(m.dark);
+    const terracotta = w.noPointLights(m.earth);
+    const cellarSpots: readonly (readonly [number, number, boolean])[] = [
+      [-93.5, 51.0, true], [-88.5, 50.2, false], [-83.0, 51.5, true], [-77.5, 50.8, true], [-72.5, 52.0, false],
+      [-94.2, 57.5, false], [-88.0, 56.8, true], [-82.4, 58.2, true], [-76.8, 57.2, false], [-71.8, 58.8, true],
+      [-92.5, 64.5, true], [-86.8, 63.8, false], [-81.0, 65.0, true], [-75.5, 64.2, true],
+      [-90.8, 71.2, true], [-84.5, 70.6, false], [-78.8, 71.8, true], [-73.5, 70.2, true],
+    ];
+    for (const [cx, cz, capped] of cellarSpots) {
+      // Rock-cut collared rim ring around the ~0.65 m (1.35 amah) shaft mouth
+      k.cyl(rock, cx, p.rim, cz, 0.96, 0.24, 12);
+      k.cyl(cellarDark, cx, p.rim + 0.22, cz, 0.68, 0.05, 12);
+      if (capped) {
+        // Round flat limestone stopper slab sealing the cellar mouth
+        k.cyl(limestone, cx, p.rim + 0.24, cz, 0.78, 0.18, 12);
+      } else {
+        // Stopper slab leaned/set beside the open rock-cut cellar neck
+        k.cyl(limestone, cx + 1.25, p.rim, cz + 0.35, 0.76, 0.18, 12);
+      }
+    }
+    // Two rock-cut rectangular wine pressing & settling vats beside the cellar rows
+    for (const [bx, bz] of [[-95.0, 61.2], [-73.0, 61.5]] as const) {
+      k.slab(rock, bx - 2.2, bx + 2.2, p.rim, p.rim + 0.55, bz - 1.6, bz - 1.2);
+      k.slab(rock, bx - 2.2, bx + 2.2, p.rim, p.rim + 0.55, bz + 1.2, bz + 1.6);
+      k.slab(rock, bx - 2.2, bx - 1.8, p.rim, p.rim + 0.55, bz - 1.2, bz + 1.2);
+      k.slab(rock, bx + 1.8, bx + 2.2, p.rim, p.rim + 0.55, bz - 1.2, bz + 1.2);
+      k.slab(limestone, bx - 1.8, bx + 1.8, p.rim, p.rim + 0.14, bz - 1.2, bz + 1.2);
+    }
+    // Iron II clay storage amphorae (modeled after the גבען inscribed wine jars) grouped beside open cellars
+    const jarLathe = new THREE.LatheGeometry([
+      [0.0, 0.0], [0.22, 0.06], [0.42, 0.38], [0.46, 0.88], [0.34, 1.24], [0.18, 1.42], [0.22, 1.56], [0.15, 1.56],
+    ].map(([r, h]) => new THREE.Vector2(r, h)), 10);
+    for (const [jx, jz] of [[-89.8, 51.8], [-87.4, 51.4], [-74.0, 53.2], [-85.5, 65.2], [-83.2, 72.0]] as const) {
+      k.add(terracotta, jarLathe.clone().translate(jx, p.rim, jz), false);
+    }
+    jarLathe.dispose();
   });
   // Ridge to the south, with a nearer shoulder descending on all four sides of the plateau.
   const rows = [-2200, -1550, -1200, -960, -760, -620, ...range(39).map(i => -560 + i * 12),
@@ -12208,20 +12268,31 @@ function galleries(w: Workshop, plan: GalleryPlan, x0: number, x1: number, half:
     }
     box(m.cedar, edge[0], edge[1], deep - 0.05, deep + 0.17, 1.95, 2.12); // handrail
     box(m.cedar, edge[0], edge[1], deep - 0.02, deep + 0.14, 0.45, 0.58);
-    // Return the rail at each exposed gallery end.
+    // Return the rail at each exposed gallery end, stepped to >= 10 tefachim (1.67 amos) above every bleacher step (Devarim 22:8; Rotzeiach 11:3).
     free.forEach((open, end) => {
       if (!open) return;
       const u = end ? length - 0.1 : 0.1;
-      box(m.cedar, u - 0.08, u + 0.08, 0, deep, 1.95, 2.12);
-      for (let d = 1.8; d < deep; d += 0.7) box(m.cedar, u - 0.06, u + 0.06, d - 0.06, d + 0.06, 0.45, 1.95);
+      const tiers: readonly (readonly [number, number, number, number])[] = [
+        [0, 1.6, 2.25, 3.92],
+        [1.6, 2.9, 1.65, 3.32],
+        [2.9, 4.2, 1.05, 2.72],
+        [4.2, deep, 0.45, 2.12],
+      ];
+      for (const [d0, d1, baseY, railTop] of tiers) {
+        box(m.cedar, u - 0.08, u + 0.08, d0, d1, railTop - 0.17, railTop);
+        box(m.cedar, u - 0.07, u + 0.07, d1 - 0.07, d1 + 0.07, baseY, railTop);
+        for (let d = d0 + 0.45; d < d1 - 0.25; d += 0.65) {
+          box(m.cedar, u - 0.06, u + 0.06, d - 0.06, d + 0.06, baseY, railTop - 0.17);
+        }
+      }
     });
     for (let u = edge[0] + 0.35; u < edge[1]; u += 0.7) { const p = at(u, deep + 0.06); balusters.push(mx([p[0], y + 0.58, p[2]])); }
-    // Above the seats against the open top of a chamber, so that nobody falls in.
+    // Above the seats against the open top of a chamber, full 10 tefachim (1.67 amos) above top bleacher (y + 2.25 -> y + 3.92).
     if (back) {
       // Short posts on the coping of the chamber wall (1.25 below the boards) carry the edge of the floor.
       for (let u = back[0] + 1; u < back[1]; u += 3.5) box(m.limestone, u - 0.25, u + 0.25, -0.55, 0.15, -1.25, -0.3);
-      box(m.cedar, back[0], back[1], -0.1, 0.12, 3.2, 3.37);
-      for (let u = back[0] + 0.35; u < back[1]; u += 0.7) { const p = at(u, 0.01); balusters.push(mx([p[0], y + 2.27, p[2]], [0, 0, 0], [1, 0.68, 1])); }
+      box(m.cedar, back[0], back[1], -0.1, 0.12, 3.75, 3.92);
+      for (let u = back[0] + 0.35; u < back[1]; u += 0.7) { const p = at(u, 0.01); balusters.push(mx([p[0], y + 2.25, p[2]], [0, 0, 0], [1, 1.09, 1])); }
     }
     for (let u = 0.6; u < length; u += 2) { const p = at(u, deep / 2 + 0.2); joists.push(mx([p[0], y - 0.08, p[2]], [0, yaw, 0])); }
   }
@@ -12246,11 +12317,11 @@ function galleryStairs(w: Workshop, plan: GalleryPlan, half: number, floor: numb
     // Stepped stone masses, 0.5 amah into the Chel steps so that nothing floats over them.
     k.slab(m.limestone, landing[0], landing[1], 0.5, deck, z0, z1);
     for (const { x, top } of treads) k.slab(m.limestone, x[0], x[1], 0.5, top, z0, z1);
-    // A parapet on the outer side that follows the treads, and one round the open end of the landing.
+    // A halachic Ma'akeh parapet (>= 10 tefachim = 1.67 amos; Devarim 22:8, Rotzeiach 11:3) on the outer side following the treads and around the open landing end.
     const [c0, c1] = z0 < 0 ? [z0 - 0.4, z0] : [z1, z1 + 0.4];
     const parapet = (a: number, b: number, top: number, [lo, hi]: readonly [number, number] = [c0, c1]): void => {
-      k.slab(m.limestone, a, b, 0.5, top + 1, lo, hi);
-      k.slab(m.shish, a - 0.08, b + 0.08, top + 1, top + 1.15, lo - 0.08, hi + 0.08);
+      k.slab(m.limestone, a, b, 0.5, top + 1.67, lo, hi);
+      k.slab(m.shish, a - 0.08, b + 0.08, top + 1.67, top + 1.82, lo - 0.08, hi + 0.08);
     };
     for (const { x, top } of treads) parapet(x[0], x[1], top);
     parapet(landing[0], landing[1], deck);
@@ -17736,10 +17807,10 @@ function buildSheni(store: Store): BuiltEra {
       }
       if (back) {
         for (let u = back[0] + 1; u < back[1]; u += 3.5) box(m.limestone, u - 0.25, u + 0.25, -0.55, 0.15, -1.25, -0.3);
-        box(m.cedar, back[0], back[1], -0.1, 0.12, 3.2, 3.37);
+        box(m.cedar, back[0], back[1], -0.1, 0.12, 3.75, 3.92);
         for (let u = back[0] + 0.35; u < back[1]; u += 0.7) {
           const p = at(u, 0.01);
-          westBalusters.push(mx([p[0], y + 2.27, p[2]], [0, 0, 0], [1, 0.68, 1]));
+          westBalusters.push(mx([p[0], y + 2.25, p[2]], [0, 0, 0], [1, 1.09, 1]));
         }
       }
       for (const [p0, p1] of postSpans) {
@@ -17773,10 +17844,21 @@ function buildSheni(store: Store): BuiltEra {
           null,
           [[0.5, wingLen - 1]],
         );
-        // Return handrail at the inner Nikanor-side exposed end (|z| = 14.5).
+        // Stepped halachic return handrail (>= 10 tefachim above every bleacher step) at the inner Nikanor-side exposed end (|z| = 14.5).
         const zEnd = s * 14.5;
-        gk.slab(m.cedar, nz.x0, nz.x0 + deep, y + 1.95, y + 2.12, zEnd - 0.08, zEnd + 0.08);
-        for (let d = 1.8; d < deep; d += 0.7) gk.slab(m.cedar, nz.x0 + d - 0.06, nz.x0 + d + 0.06, y + 0.45, y + 1.95, zEnd - 0.06, zEnd + 0.06);
+        const westReturnTiers: readonly (readonly [number, number, number, number])[] = [
+          [0, 1.6, 2.25, 3.92],
+          [1.6, 2.9, 1.65, 3.32],
+          [2.9, 4.2, 1.05, 2.72],
+          [4.2, deep, 0.45, 2.12],
+        ];
+        for (const [d0, d1, baseY, railTop] of westReturnTiers) {
+          gk.slab(m.cedar, nz.x0 + d0, nz.x0 + d1, y + railTop - 0.17, y + railTop, zEnd - 0.08, zEnd + 0.08);
+          gk.slab(m.cedar, nz.x0 + d1 - 0.07, nz.x0 + d1 + 0.07, y + baseY, y + railTop, zEnd - 0.07, zEnd + 0.07);
+          for (let d = d0 + 0.45; d < d1 - 0.25; d += 0.65) {
+            gk.slab(m.cedar, nz.x0 + d - 0.06, nz.x0 + d + 0.06, y + baseY, y + railTop - 0.17, zEnd - 0.06, zEnd + 0.06);
+          }
+        }
       }
       batch(w, m.limestone, dressed(w, columnGeometry(11.25, 0.5)), westCols, 'west-gallery-columns', {
         far: [{ shape: dressed(w, plainColumn(11.25, 0.5)), from: 26 }, { shape: dressed(w, plainColumn(11.25, 0.5, 6)), from: 50 }],

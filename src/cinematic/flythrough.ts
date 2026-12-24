@@ -1567,13 +1567,13 @@ function galleryGround(x0: number, x1: number, half: number, floor: number): Sol
     };
     // The boards are thin, so that nobody under them is held by them, and are no ground for what stands below.
     solids.push(part(0, run.length, 0, deep, deck - 0.8, deck, { overhead: true }));
-    // Handrail along the open edge, returns at free ends, and the rail along the open top of a chamber.
+    // Handrail along the open edge, stepped returns at free ends, and the 10-tefach rail along the open top of a chamber.
     solids.push(part(run.rail[0], run.rail[1], deep - 0.05, deep + 0.17, deck - 0.2, deck + 1.7, { noFloor: true }));
     run.free.forEach((free, end) => {
       const u = end ? run.length : 0;
-      if (free) solids.push(part(u - 0.1, u + 0.1, 0, deep + 0.17, deck - 0.2, deck + 1.7, { noFloor: true }));
+      if (free) solids.push(part(u - 0.1, u + 0.1, 0, deep + 0.17, deck - 0.2, deck + 3.5, { noFloor: true }));
     });
-    if (run.back) solids.push(part(run.back[0], run.back[1], -0.1, 0.15, deck - 0.2, deck + 3.2, { noFloor: true }));
+    if (run.back) solids.push(part(run.back[0], run.back[1], -0.1, 0.15, deck - 0.2, deck + 3.5, { noFloor: true }));
     // Three rising seats against the back, 4.2 deep (the lowest is a step of 0.6, but nobody sits on it as he walks); a door comes through an aisle.
     let at = 0;
     for (const [a, b] of [...run.aisles, [run.length, run.length] as Span]) {
@@ -1586,12 +1586,12 @@ function galleryGround(x0: number, x1: number, half: number, floor: number): Sol
     const [z0, z1] = stair.z;
     solids.push(slab(stair.landing[0], stair.landing[1], z0, z1, deck));
     for (const { x, top } of stair.treads) solids.push(slab(x[0], x[1], z0, z1, top));
-    // Cheek wall on the outer side, that follows the treads, and a rail on the open end of the landing.
+    // Halachic 10-tefach cheek wall on the outer side following the treads, and a parapet on the open end of the landing.
     const [c0, c1] = z0 < 0 ? [z0 - 0.4, z0] : [z1, z1 + 0.4];
-    for (const { x, top } of stair.treads) solids.push(body(x[0], x[1], c0, c1, 0.5, top + 1.1));
+    for (const { x, top } of stair.treads) solids.push(body(x[0], x[1], c0, c1, 0.5, top + 1.75));
     const [o0, o1] = span(stair.open, stair.open + stair.dir * -0.4);
-    solids.push(body(o0, o1, Math.min(z0, c0), Math.max(z1, c1), 0.5, deck + 1.1));
-    solids.push(body(stair.landing[0], stair.landing[1], c0, c1, 0.5, deck + 1.1));
+    solids.push(body(o0, o1, Math.min(z0, c0), Math.max(z1, c1), 0.5, deck + 1.75));
+    solids.push(body(stair.landing[0], stair.landing[1], c0, c1, 0.5, deck + 1.75));
   }
   // The sill of each door in the wall of 3: level with the boards, above the lower wall.
   for (const { x, side } of plan.doors) {

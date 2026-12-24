@@ -1531,15 +1531,22 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
 
   // Elevated Women's Balcony (Gzoshtra) along North, South, and East walls between corner chambers.
   const deckY1 = 6.6;
-  const railH = 8.4;
+  const railH = 8.4; // 1.8 amos (10.8 tefachim >= halachic 10-tefach Ma'akeh, Devarim 22:8; Rotzeiach 11:3)
   for (const s of signs) {
     const [zIn, zOut] = s < 0 ? [-61, -half + wallT] : [half - wallT, 61];
+    const [zLo, zHi] = zIn < zOut ? [zIn, zOut] : [zOut, zIn];
     const railZ = s < 0 ? [-61.4, -60.95] : [60.95, 61.4];
     // Split north & south balconies clear of the arched sideGate opening & flanking marble pilasters (x ∈ [139.34, 148.66]).
     for (const [bx0, bx1] of [[125, 139.2], [148.8, 161]] as const) {
       kit.box('cedar', bx0, bx1, deckY0, deckY1, zIn, zOut);
       kit.box('shish', bx0, bx1, deckY1, railH, railZ[0]!, railZ[1]!);
       kit.box('kachal', bx0, bx1, railH - 0.3, railH, railZ[0]! - 0.05, railZ[1]! + 0.05);
+      // Halachic return guard rails closing both exposed side ends of each balcony bay (zero open drop-offs over gate portals).
+      const [retZ0, retZ1] = s < 0 ? [zLo, railZ[0]!] : [railZ[1]!, zHi];
+      for (const [rx0, rx1] of [[bx0, bx0 + 0.45], [bx1 - 0.45, bx1]] as const) {
+        kit.box('shish', rx0, rx1, deckY1, railH, retZ0, retZ1);
+        kit.box('kachal', rx0 - 0.05, rx1 + 0.05, railH - 0.3, railH, retZ0, retZ1);
+      }
     }
     for (const x of sidePosts.x) kit.box('shish', x - postHalf, x + postHalf, floor, deckY0, s * sidePosts.z - postHalf, s * sidePosts.z + postHalf);
 
@@ -1548,6 +1555,11 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     kit.box('cedar', 179.5, x1 - wallT, deckY0, deckY1, ze0, ze1);
     kit.box('shish', 179.5, 179.95, deckY1, railH, ze0, ze1);
     kit.box('kachal', 179.45, 180.0, railH - 0.3, railH, ze0, ze1);
+    // Halachic return guard rails closing both exposed side ends of the east balcony (gate-side & chamber-side).
+    for (const [rz0, rz1] of [[ze0, ze0 + 0.45], [ze1 - 0.45, ze1]] as const) {
+      kit.box('shish', 179.95, x1 - wallT, deckY1, railH, rz0, rz1);
+      kit.box('kachal', 179.95, x1 - wallT, railH - 0.3, railH, rz0 - 0.05, rz1 + 0.05);
+    }
     for (const z of eastPosts.z) kit.box('shish', eastPosts.x - postHalf, eastPosts.x + postHalf, floor, deckY0, s * z - postHalf, s * z + postHalf);
   }
 
