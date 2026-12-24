@@ -30693,14 +30693,15 @@ async function checkPass150BloodWasm(vite) {
   const mainTs = read('src/main.ts');
   assert.ok(indexHtml.includes('id="loader-engine-bar"'), 'index.html missing #loader-engine-bar');
   assert.ok(baseCss.includes('.loader-engine-btn') && /min-height:\s*44px/.test(baseCss.slice(baseCss.indexOf('.loader-engine-btn'))), 'loader-engine-btn must meet >= 44px touch target');
-  assert.ok(baseCss.includes(':is(.loader-menu, .loader-engine-group)'), 'low/ultra_low blur gating must include .loader-engine-group');
+  assert.ok(baseCss.includes(':is(.loader-menu, .loader-engine-toggle, .loader-engine-group)'), 'low/ultra_low blur gating must include .loader-engine-toggle and .loader-engine-group');
+  assert.ok(mainTs.includes('data-loader-engine-toggle') && mainTs.includes('id="loader-engine-panel"'), 'main.ts must collapse experimental engines behind a quiet toggle button');
   assert.ok(mainTs.includes('data-loader-renderer=') && mainTs.includes('data-loader-blood='), 'main.ts must render both renderer and Blood shortcuts on the loader');
   const engineBlock = mainTs.slice(mainTs.indexOf('const LOADER_ENGINE_TEXT'), mainTs.indexOf('const RENDERER_STORAGE_KEY'));
   for (const rtlLang of ['he', 'yi']) {
     const line = engineBlock.match(new RegExp(`^\\s*${rtlLang}:\\s*\\{([^\\n]+)\\}`, 'm'));
     assert.ok(line, `LOADER_ENGINE_TEXT missing ${rtlLang}`);
     const values = [...line[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
-    assert.ok(values.length >= 9, `LOADER_ENGINE_TEXT.${rtlLang} incomplete`);
+    assert.ok(values.length >= 10, `LOADER_ENGINE_TEXT.${rtlLang} incomplete`);
     for (const v of values) assert.ok(!/[A-Za-z]/.test(v), `Latin character in LOADER_ENGINE_TEXT.${rtlLang}: "${v}"`);
   }
   assert.ok(mainTs.includes('clearLoaderBloodPreference()') && mainTs.includes("syncLoaderEngineBar('bloodFailed')"), 'Failed Blood activation must clear persisted preference and announce failure on loader');

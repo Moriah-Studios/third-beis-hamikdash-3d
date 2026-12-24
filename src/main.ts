@@ -921,6 +921,7 @@ function renderLoaderText(): void {
 /** Compact loading-screen labels for experimental renderers (0 Latin in Hebrew/Yiddish). */
 const LOADER_ENGINE_TEXT: Readonly<Record<Lang, {
   readonly region: string;
+  readonly toggle: string;
   readonly renderer: string;
   readonly webgl: string;
   readonly webgpu: string;
@@ -930,12 +931,12 @@ const LOADER_ENGINE_TEXT: Readonly<Record<Lang, {
   readonly full: string;
   readonly bloodFailed: string;
 }>> = {
-  en: { region: 'Experimental renderers', renderer: 'Renderer', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'Off', kernel: 'Kernel', full: 'Full 3D', bloodFailed: 'The experimental Blood engine could not start. Standard mode is active.' },
-  he: { region: 'מנועי תצוגה ניסיוניים', renderer: 'מנוע תצוגה', webgl: 'רגיל', webgpu: 'מתקדם (בטא)', blood: 'מנוע בלאד', off: 'כבוי', kernel: 'ליבה', full: 'תלת־ממד מלא', bloodFailed: 'מנוע בלאד הניסיוני לא הופעל. המודל הרגיל פעיל.' },
-  yi: { region: 'עקספּערימענטאַלע מאָטאָרן', renderer: 'תצוגה־מאָטאָר', webgl: 'נאָרמאַל', webgpu: 'פֿאָרגעשריטן (בעטאַ)', blood: 'בלאָד מאָטאָר', off: 'אויס', kernel: 'קערן', full: 'פֿול', bloodFailed: 'דער עקספּערימענטאַלער בלאָד מאָטאָר האָט זיך נישט אָנגעהויבן. דער געוויינטלעכער מאָדעל איז אַקטיוו.' },
-  fr: { region: 'Moteurs expérimentaux', renderer: 'Rendu', webgl: 'WebGL', webgpu: 'WebGPU (Bêta)', blood: 'Blood WASM', off: 'Désactivé', kernel: 'Noyau', full: '3D complète', bloodFailed: 'Le moteur expérimental Blood n’a pas pu démarrer. Le modèle standard reste actif.' },
-  ru: { region: 'Экспериментальные движки', renderer: 'Рендер', webgl: 'WebGL', webgpu: 'WebGPU (бета)', blood: 'Blood WASM', off: 'Выкл.', kernel: 'Ядро', full: 'Полный 3D', bloodFailed: 'Экспериментальный движок Blood не запустился. Активна обычная модель.' },
-  es: { region: 'Motores experimentales', renderer: 'Renderizador', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'No', kernel: 'Núcleo', full: '3D completo', bloodFailed: 'El motor experimental Blood no pudo iniciarse. Sigue activo el modelo estándar.' },
+  en: { region: 'Experimental renderers', toggle: 'Engine', renderer: 'Renderer', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'Off', kernel: 'Kernel', full: 'Full 3D', bloodFailed: 'The experimental Blood engine could not start. Standard mode is active.' },
+  he: { region: 'מנועי תצוגה ניסיוניים', toggle: 'מנוע תצוגה', renderer: 'מנוע תצוגה', webgl: 'רגיל', webgpu: 'מתקדם (בטא)', blood: 'מנוע בלאד', off: 'כבוי', kernel: 'ליבה', full: 'תלת־ממד מלא', bloodFailed: 'מנוע בלאד הניסיוני לא הופעל. המודל הרגיל פעיל.' },
+  yi: { region: 'עקספּערימענטאַלע מאָטאָרן', toggle: 'מאָטאָר', renderer: 'תצוגה־מאָטאָר', webgl: 'נאָרמאַל', webgpu: 'פֿאָרגעשריטן (בעטאַ)', blood: 'בלאָד מאָטאָר', off: 'אויס', kernel: 'קערן', full: 'פֿול', bloodFailed: 'דער עקספּערימענטאַלער בלאָד מאָטאָר האָט זיך נישט אָנגעהויבן. דער געוויינטלעכער מאָדעל איז אַקטיוו.' },
+  fr: { region: 'Moteurs expérimentaux', toggle: 'Moteur', renderer: 'Rendu', webgl: 'WebGL', webgpu: 'WebGPU (Bêta)', blood: 'Blood WASM', off: 'Désactivé', kernel: 'Noyau', full: '3D complète', bloodFailed: 'Le moteur expérimental Blood n’a pas pu démarrer. Le modèle standard reste actif.' },
+  ru: { region: 'Экспериментальные движки', toggle: 'Движок', renderer: 'Рендер', webgl: 'WebGL', webgpu: 'WebGPU (бета)', blood: 'Blood WASM', off: 'Выкл.', kernel: 'Ядро', full: 'Полный 3D', bloodFailed: 'Экспериментальный движок Blood не запустился. Активна обычная модель.' },
+  es: { region: 'Motores experimentales', toggle: 'Motor', renderer: 'Renderizador', webgl: 'WebGL', webgpu: 'WebGPU (Beta)', blood: 'Blood WASM', off: 'No', kernel: 'Núcleo', full: '3D completo', bloodFailed: 'El motor experimental Blood no pudo iniciarse. Sigue activo el modelo estándar.' },
 };
 
 const RENDERER_STORAGE_KEY = 'mikdash-renderer';
@@ -944,6 +945,7 @@ const BLOOD_URL_MODES: Readonly<Record<string, BloodMode>> = {
   '1': 'full', full: 'full', builder: 'full', kernel: 'kernel', '0': 'off', off: 'off',
 };
 
+let loaderEngineOpen = false;
 let loaderEngineNoteKey: 'rendererWebgpuUnsupported' | 'bloodFailed' | null = null;
 let loaderActiveRenderer: 'webgl' | 'webgpu' | null = null;
 let loaderBloodChoice: BloodMode | null = null;
@@ -1047,6 +1049,8 @@ function renderLoaderEngineBar(): void {
   const copy = LOADER_ENGINE_TEXT[lang];
   const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
   const webgpuTitle = hasWebGpu ? '' : ` title="${t(lang, 'rendererWebgpuUnsupported')}"`;
+  const slidersIcon = '<svg class="loader-engine-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.75"/><circle cx="10.5" cy="11.5" r="1.75"/></svg>';
+  const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
   const bloodGroup = import.meta.env.MODE === 'native' ? '' : `
     <div class="loader-engine-group" role="group" aria-label="${copy.blood}">
       <span class="loader-engine-label">${copy.blood}</span>
@@ -1059,34 +1063,61 @@ function renderLoaderEngineBar(): void {
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', copy.region);
   bar.innerHTML = `
-    <div class="loader-engine-group" role="group" aria-label="${copy.renderer}">
-      <span class="loader-engine-label">${copy.renderer}</span>
-      <span class="loader-engine-seg">
-        <button type="button" class="loader-engine-btn" data-loader-renderer="webgl" aria-pressed="false">${copy.webgl}</button>
-        <button type="button" class="loader-engine-btn${hasWebGpu ? '' : ' is-unavailable'}" data-loader-renderer="webgpu" aria-pressed="false"${webgpuTitle}>${copy.webgpu}</button>
-      </span>
-    </div>${bloodGroup}
+    <button type="button" class="loader-engine-toggle" data-loader-engine-toggle aria-expanded="false" aria-controls="loader-engine-panel">
+      ${slidersIcon}<span class="loader-engine-dot" data-loader-engine-dot aria-hidden="true" hidden></span><span data-loader-engine-summary>${copy.toggle}</span>${chevron}
+    </button>
+    <div id="loader-engine-panel" class="loader-engine-panel" hidden>
+      <div class="loader-engine-group" role="group" aria-label="${copy.renderer}">
+        <span class="loader-engine-label">${copy.renderer}</span>
+        <span class="loader-engine-seg">
+          <button type="button" class="loader-engine-btn" data-loader-renderer="webgl" aria-pressed="false">${copy.webgl}</button>
+          <button type="button" class="loader-engine-btn${hasWebGpu ? '' : ' is-unavailable'}" data-loader-renderer="webgpu" aria-pressed="false"${webgpuTitle}>${copy.webgpu}</button>
+        </span>
+      </div>${bloodGroup}
+    </div>
     <p class="loader-engine-note" data-loader-engine-note role="status" aria-live="polite"></p>`;
   bar.hidden = false;
   syncLoaderEngineBar();
 }
 
 function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | 'bloodFailed' | null): void {
-  if (noteKey !== undefined) loaderEngineNoteKey = noteKey;
+  if (noteKey !== undefined) {
+    loaderEngineNoteKey = noteKey;
+    if (noteKey !== null) loaderEngineOpen = true;
+  }
   const bar = document.getElementById('loader-engine-bar');
   if (!bar || bar.hidden) return;
+  const copy = LOADER_ENGINE_TEXT[lang];
   const activeRenderer = readLoaderRendererMode();
+  const activeBlood = readLoaderBloodMode();
+  const isExperimental = activeRenderer === 'webgpu' || activeBlood !== 'off';
+  const expanded = loaderEngineOpen || document.body.classList.contains('is-failed');
+  const toggle = bar.querySelector<HTMLButtonElement>('[data-loader-engine-toggle]');
+  const panel = bar.querySelector<HTMLElement>('#loader-engine-panel');
+  const dot = bar.querySelector<HTMLElement>('[data-loader-engine-dot]');
+  const summary = bar.querySelector<HTMLElement>('[data-loader-engine-summary]');
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.classList.toggle('is-experimental', isExperimental);
+  }
+  if (panel) panel.hidden = !expanded;
+  if (dot) dot.hidden = !isExperimental;
+  if (summary) {
+    const activeParts: string[] = [];
+    if (activeRenderer === 'webgpu') activeParts.push(copy.webgpu);
+    if (activeBlood !== 'off') activeParts.push(`${copy.blood} · ${copy[activeBlood]}`);
+    summary.textContent = activeParts.length ? activeParts.join(' · ') : copy.toggle;
+  }
   for (const btn of bar.querySelectorAll<HTMLButtonElement>('[data-loader-renderer]')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.loaderRenderer === activeRenderer));
   }
-  const activeBlood = readLoaderBloodMode();
   for (const btn of bar.querySelectorAll<HTMLButtonElement>('[data-loader-blood]')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.loaderBlood === activeBlood));
   }
   const noteEl = bar.querySelector<HTMLElement>('[data-loader-engine-note]');
   if (noteEl) {
     noteEl.textContent = loaderEngineNoteKey === 'bloodFailed'
-      ? LOADER_ENGINE_TEXT[lang].bloodFailed
+      ? copy.bloodFailed
       : loaderEngineNoteKey
         ? t(lang, loaderEngineNoteKey)
         : '';
@@ -1262,6 +1293,12 @@ function initLoaderPicker(): void {
   loader.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!btn) return;
+    if ('loaderEngineToggle' in btn.dataset) {
+      loaderEngineOpen = !loaderEngineOpen;
+      syncLoaderEngineBar();
+      if (loaderEngineOpen) scrollIntoContainer(document.getElementById('loader-engine-panel'), loader, { block: 'nearest', pad: 12 });
+      return;
+    }
     if (btn.dataset.loaderRenderer === 'webgl' || btn.dataset.loaderRenderer === 'webgpu') {
       const next = btn.dataset.loaderRenderer;
       if (next === 'webgl' || next !== readLoaderRendererMode() || (typeof navigator === 'undefined' || !('gpu' in navigator))) {
@@ -1311,6 +1348,14 @@ function initLoaderPicker(): void {
   });
   window.addEventListener('keydown', (ev) => {
     if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+    if (ev.key === 'Escape' && loaderEngineOpen) {
+      const toggle = loader.querySelector<HTMLElement>('[data-loader-engine-toggle]');
+      loaderEngineOpen = false;
+      syncLoaderEngineBar();
+      toggle?.focus({ preventScroll: true });
+      ev.preventDefault();
+      return;
+    }
     if (ev.key === 'Escape' && openLoaderMenu) {
       const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
       openLoaderMenu = null;

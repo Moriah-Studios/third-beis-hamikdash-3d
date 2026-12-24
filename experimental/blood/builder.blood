@@ -1028,9 +1028,8 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
             m.box(GOLD, wa - 0.35, wa + 0.05, U + 28.05, U + 35.95, w - s * 0.28, w)
             m.box(GOLD, wb - 0.05, wb + 0.35, U + 28.05, U + 35.95, w - s * 0.28, w)
         }
-        // Heichal West partition (x = -112) & East wall (x = -72) plinth + dado clearing doorways and folded doors.
-        m.box(GOLD, -112.0, -111.66, floor, floor + 1.15, s * 6.18, s * 10.0)
-        m.box(GOLD, -112.0, -111.74, floor + 3.60, floor + 4.10, s * 6.18, s * 10.0)
+        // Heichal East wall (x = -72) plinth clearing doorway and folded doors.
+        // Note: West partition (x = -112) stays flush so zero trim ever clips through the hanging Paroches (x ≈ -111.58).
         m.box(GOLD, -72.34, -72.0, floor, floor + 1.15, s * 9.65, s * 10.0)
         // Devir N & S walls: stepped gold plinth, refined dado (floor+3.8), cornice (U+17.85..U+19.05), 3 pilasters.
         m.box(GOLD, -134.0, -114.0, floor, floor + 0.45, w - s * 0.36, w)
@@ -1137,20 +1136,21 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
         m.box(GOLD, -72.42, -72.20, floor + 6.72, floor + 7.62, s * 6.48, s * 9.02)
         m.box(GOLD, -72.42, -72.20, floor + 12.98, floor + 13.88, s * 6.48, s * 9.02)
         m.box(GOLD, -72.42, -72.20, U + 18.56, U + 19.82, s * 6.48, s * 9.02)
-        // Devir folding door leaf folded cleanly against Heichal side of partition (|z| in [3.18, 6.08]).
-        m.box(GOLD, -111.96, -111.80, floor + 0.14, U + 19.82, s * 3.18, s * 6.08)
-        m.box(GOLD, -111.80, -111.62, floor + 0.14, U + 19.82, s * 3.18, s * 3.66)
-        m.box(GOLD, -111.80, -111.62, floor + 0.14, U + 19.82, s * 5.60, s * 6.08)
-        m.box(GOLD, -111.80, -111.62, floor + 0.14, floor + 1.38, s * 3.66, s * 5.60)
-        m.box(GOLD, -111.80, -111.62, floor + 6.72, floor + 7.58, s * 3.66, s * 5.60)
-        m.box(GOLD, -111.80, -111.62, floor + 12.98, floor + 13.84, s * 3.66, s * 5.60)
-        m.box(GOLD, -111.80, -111.62, U + 18.60, U + 19.82, s * 3.66, s * 5.60)
+        // Devir folding door leaves folded cleanly inside the 2-amah partition jamb thickness (Yechezkel 41:23–24,
+        // x in [-113.52, -112.04], |z| in [2.72, 2.98]), staying strictly west of x = -112 so they never clip the Paroches.
+        m.box(GOLD, -113.52, -112.04, floor + 0.14, U + 19.82, s * 2.84, s * 2.98)
+        m.box(GOLD, -113.52, -113.28, floor + 0.14, U + 19.82, s * 2.72, s * 2.84)
+        m.box(GOLD, -112.28, -112.04, floor + 0.14, U + 19.82, s * 2.72, s * 2.84)
+        m.box(GOLD, -113.28, -112.28, floor + 0.14, floor + 1.38, s * 2.72, s * 2.84)
+        m.box(GOLD, -113.28, -112.28, floor + 6.72, floor + 7.58, s * 2.72, s * 2.84)
+        m.box(GOLD, -113.28, -112.28, floor + 12.98, floor + 13.84, s * 2.72, s * 2.84)
+        m.box(GOLD, -113.28, -112.28, U + 18.60, U + 19.82, s * 2.72, s * 2.84)
         // Carved gilded 8-petal floral rosettes centered in each of the 3 recessed door panels.
         for dp in 0..3 {
             let py = floor + 4.05 + dp.to_f64() * 6.15
             m.rosette(GOLD, false, s * 4.58, -s, -68.52, py, 0.86)
             m.rosette(GOLD, true, -72.20, -1.0, s * 7.75, py, 0.88)
-            m.rosette(GOLD, true, -111.80, 1.0, s * 4.63, py, 0.68)
+            m.rosette(GOLD, false, s * 2.72, -s, -112.78, py, 0.44)
         }
     }
     // Heichal doorway lintel cornices (Ulam side & Heichal side) + inner Ulam Golden Vine garland.
