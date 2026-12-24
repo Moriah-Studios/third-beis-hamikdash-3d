@@ -31270,7 +31270,8 @@ async function checkEraTransitionVeil(vite) {
     assert.ok(distinctLocalizedEraTitle(TEMPLE_ERA_MAP[eraId], 'en'), `English must show distinct title for ${eraId}`);
   }
 
-  // 2. Behavioral DOM lifecycle: 7-era timeline, RTL mirroring, 3-stage progress, anti-flicker hold, smooth fade-out, rapid-switch tokens.
+  // 2. Behavioral DOM lifecycle: 7-era timeline, RTL mirroring, 3-stage progress, anti-flicker hold, smooth fade-out,
+  //    rapid-switch tokens, M3 instant cancel dismissal, M6 inert HUD & focus restoration (keeping modals interactive).
   const makeFakeEl = (tag, doc) => {
     const classes = new Set();
     const attrs = new Map();
@@ -31279,10 +31280,13 @@ async function checkEraTransitionVeil(vite) {
       tagName: tag.toUpperCase(),
       ownerDocument: doc,
       parentNode: null,
+      get parentElement() { return el.parentNode; },
+      isConnected: true,
       id: '',
       lang: '',
       dir: '',
       hidden: false,
+      inert: false,
       textContent: '',
       dataset: {},
       style: {},
@@ -31297,6 +31301,12 @@ async function checkEraTransitionVeil(vite) {
       },
       setAttribute: (k, v) => attrs.set(k, String(v)),
       getAttribute: (k) => attrs.get(k) ?? null,
+      contains(target) {
+        if (target === el) return true;
+        return children.some((c) => c.contains(target));
+      },
+      focus() { doc.activeElement = el; },
+      blur() { if (doc.activeElement === el) doc.activeElement = doc.body; },
       appendChild(child) {
         child.parentNode = el;
         children.push(child);
@@ -31308,6 +31318,7 @@ async function checkEraTransitionVeil(vite) {
         const idx = el.parentNode.children.indexOf(el);
         if (idx >= 0) el.parentNode.children.splice(idx, 1);
         el.parentNode = null;
+        el.isConnected = false;
       },
       findAll(pred, out = []) {
         if (pred(el)) out.push(el);
@@ -31347,9 +31358,34 @@ async function checkEraTransitionVeil(vite) {
   };
 
   try {
-    const fakeDoc = { createElement: (tag) => makeFakeEl(tag, fakeDoc) };
+    const fakeDoc = {
+      body: null,
+      documentElement: null,
+      activeElement: null,
+      createElement: (tag) => makeFakeEl(tag, fakeDoc),
+    };
+    fakeDoc.body = makeFakeEl('body', fakeDoc);
+    fakeDoc.documentElement = makeFakeEl('html', fakeDoc);
     const container = makeFakeEl('div', fakeDoc);
     const statusEl = makeFakeEl('p', fakeDoc);
+    container.appendChild(statusEl);
+    // Simulate `.hud` containing obscured HUD controls, an already-inert closed drawer, and a `--z-modal: 52` dialog,
+    // plus a sibling `--z-modal: 52` account modal mounted directly under `#ui`.
+    const hudRoot = makeFakeEl('div', fakeDoc);
+    hudRoot.className = 'hud';
+    const hudTop = makeFakeEl('header', fakeDoc);
+    hudTop.className = 'hud-top';
+    const eraTriggerBtn = makeFakeEl('button', fakeDoc);
+    hudTop.appendChild(eraTriggerBtn);
+    const closedDrawer = makeFakeEl('aside', fakeDoc);
+    closedDrawer.className = 'hud-drawer';
+    closedDrawer.inert = true;
+    const fbModal = makeFakeEl('div', fakeDoc);
+    fbModal.className = 'fb-modal';
+    hudRoot.append(hudTop, closedDrawer, fbModal);
+    const acctModal = makeFakeEl('div', fakeDoc);
+    acctModal.className = 'acct-backdrop';
+    container.append(hudRoot, acctModal);
     let allowShow = true;
 
     const veil = createEraTransitionVeil({
@@ -31366,9 +31402,18 @@ async function checkEraTransitionVeil(vite) {
     assert.equal(veil.isVisible(), false, 'canShow=false must keep veil hidden');
     allowShow = true;
 
+    // Focus era trigger before showing veil -> M6 must inert obscured HUD, blur focus, leave modals interactive & preserve closedDrawer.inert!
+    eraTriggerBtn.focus();
+    assert.equal(fakeDoc.activeElement, eraTriggerBtn);
+
     // Show bayis_shlishi -> bayis_rishon (backward chronological jump).
     const t1 = veil.show({ fromEra: 'bayis_shlishi', toEra: 'bayis_rishon', lang: 'en', stage: 'loading', immediate: true });
     assert.equal(veil.isVisible(), true);
+    assert.equal(hudTop.inert, true, 'M6: obscured HUD controls must become inert while #era-veil is visible');
+    assert.equal(closedDrawer.inert, true, 'M6: already-inert closed drawer must stay inert');
+    assert.equal(fbModal.inert, false, 'M6: .fb-modal above --z-modal: 52 must stay interactive');
+    assert.equal(acctModal.inert, false, 'M6: .acct-backdrop above --z-modal: 52 must stay interactive');
+    assert.equal(fakeDoc.activeElement, fakeDoc.body, 'M6: focus inside obscured HUD must blur while veiled');
     const root = container.findOne((n) => n.id === 'era-veil');
     assert.ok(root && !root.hidden && root.classList.contains('is-visible'));
     assert.equal(root.dir, 'ltr');
@@ -31404,7 +31449,7 @@ async function checkEraTransitionVeil(vite) {
     veil.setStage('entering', t2);
     assert.equal(fill.style.transform, `scaleX(${STAGE_PROGRESS.entering.toFixed(3)})`);
 
-    // Anti-flicker minimum visible hold + 220 ms smooth fade-out.
+    // Anti-flicker minimum visible hold + 220 ms smooth fade-out + M6 HUD restore & focus restoration.
     advanceTimers(50);
     veil.hide(t2);
     assert.equal(veil.isVisible(), true, 'Veil must hold for anti-flicker minimum duration');
@@ -31414,17 +31459,28 @@ async function checkEraTransitionVeil(vite) {
     assert.equal(root.classList.contains('is-leaving'), true, 'Fade-out class must apply after minVisibleMs');
     assert.equal(root.classList.contains('is-visible'), false, 'is-visible must be removed when fade-out begins');
     assert.equal(root.hidden, false, 'Element must remain unhidden during fade-out');
+    assert.equal(hudTop.inert, false, 'M6: obscured HUD must become interactive as veil begins leaving');
+    assert.equal(closedDrawer.inert, true, 'M6: previously-inert closed drawer must NOT be un-inerted');
+    assert.equal(fakeDoc.activeElement, eraTriggerBtn, 'M6: saved HUD focus must restore cleanly after veil dismisses');
     advanceTimers(ERA_VEIL_FADE_OUT_MS);
     assert.equal(root.hidden, true, 'Element must set hidden=true after fade-out completes');
     assert.equal(veil.isVisible(), false);
     assert.equal(statusEl.textContent, '', 'Live region text must clear after dismissal');
 
-    // Immediate hide & dispose cleanup.
+    // M3: Immediate cancel hide bypasses 260 ms hold & 220 ms fade, clears live region, restores inert+focus, and invalidates old token.
+    eraTriggerBtn.focus();
     const t3 = veil.show({ fromEra: 'mishkan', toEra: 'bayis_sheni', lang: 'fr', stage: 'loading', immediate: true });
     assert.equal(railSpan.dataset.travel, 'forward');
-    veil.hide(t3, { immediate: true });
-    assert.equal(root.hidden, true);
+    assert.equal(hudTop.inert, true);
+    veil.hide(undefined, { immediate: true });
+    assert.equal(root.hidden, true, 'M3: immediate cancel must hide veil synchronously with zero hold/fade');
+    assert.equal(statusEl.textContent, '', 'M3: immediate cancel must clear #era-status immediately');
+    assert.equal(hudTop.inert, false, 'M6: immediate cancel must release inert on obscured HUD');
+    assert.equal(fakeDoc.activeElement, eraTriggerBtn, 'M6: immediate cancel must restore saved focus');
     assert.equal(timers.size, 0, 'Immediate hide must leave 0 dangling timers');
+    // Stale token t3 after immediate cancel must be ignored.
+    veil.setStage('entering', t3);
+    assert.equal(root.hidden, true);
     veil.dispose();
     assert.equal(container.findOne((n) => n.id === 'era-veil'), null, 'dispose() must remove #era-veil from DOM');
   } finally {
@@ -31432,7 +31488,7 @@ async function checkEraTransitionVeil(vite) {
     else delete globalThis.window;
   }
 
-  // 3. CSS & wiring architecture invariants.
+  // 3. CSS & wiring architecture invariants (H1, H2, M3, M4, M5, M6, L7).
   const css = read('src/styles/main.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(
     /body\[data-quality=['"]low['"]\][\s\S]{0,160}\.era-veil[\s\S]{0,200}backdrop-filter\s*:\s*none/.test(css)
@@ -31440,8 +31496,8 @@ async function checkEraTransitionVeil(vite) {
     'main.css must gate .era-veil backdrop-filter off low/ultra_low quality and prefers-reduced-transparency',
   );
   assert.ok(
-    /@media\s*\(prefers-reduced-motion\s*:\s*reduce\)[\s\S]{0,600}\.era-veil-node\[data-state='to'\]\s*\.era-veil-dot::after[\s\S]{0,160}animation\s*:\s*none/.test(css),
-    'main.css must disable .era-veil animations under prefers-reduced-motion: reduce',
+    /@media\s*\(prefers-reduced-motion\s*:\s*reduce\)[\s\S]{0,260}\.era-veil-node-label[\s\S]{0,400}\.era-veil-node\[data-state='to'\]\s*\.era-veil-dot::after[\s\S]{0,160}animation\s*:\s*none/.test(css),
+    'L7: main.css must disable transitions on .era-veil-node-label and animations under prefers-reduced-motion: reduce',
   );
   assert.ok(
     /@media\s*\(max-height\s*:\s*430px\)[\s\S]{0,600}\.era-veil-subtitle[\s\S]{0,80}\.era-veil-citation\s*\{\s*display\s*:\s*none/.test(css),
@@ -31450,6 +31506,40 @@ async function checkEraTransitionVeil(vite) {
   assert.ok(!/@keyframes\s+[\w-]+\s*\{[^}]*\bbox-shadow\s*:/i.test(css), 'main.css must have 0 @keyframes animating box-shadow');
 
   const mainSrc = read('src/main.ts');
+  // H2: optional eraTransitionVeil chunk must NEVER be awaited inside boot(); warm prefetch must catch failures cleanly.
+  assert.ok(
+    !/await\s+(?:eraVeilModTask|import\(['"]\.\/ui\/eraTransitionVeil['"]\))/.test(mainSrc)
+      && mainSrc.includes('loadEraTransitionVeil')
+      && /import\(['"]\.\/ui\/eraTransitionVeil['"]\)[\s\S]{0,300}\.catch\(/.test(mainSrc),
+    'H2: main.ts must prefetch eraTransitionVeil non-blockingly with .catch() and never await it during boot',
+  );
+  // H1: post-build transition, runFly & runSeq must catch failures and immediately hide veil with zero unhandled rejections.
+  const setEraSrc = mainSrc.slice(mainSrc.indexOf('const setEra = (next: TempleEraId, fly: boolean)'), mainSrc.indexOf('const templeMeters ='));
+  assert.ok(
+    /transitionSucceeded\s*=\s*false;[\s\S]*?applyPostEraSystems\(\);[\s\S]*?invalidateInteriorReflection\(\);[\s\S]*?transitionSucceeded\s*=\s*true;[\s\S]*?\}\s*catch\s*\(error\)\s*\{[\s\S]*?hideEraVeil\(veilToken,\s*true\)/.test(setEraSrc)
+      && /void\s+transitionTask\.then\([\s\S]*?\)\.catch\(/.test(setEraSrc)
+      && /void\s+eraLoad\.then\(runFly\)\.catch\(/.test(setEraSrc)
+      && /void\s+eraLoad\.then\(runSeq\)\.catch\(/.test(setEraSrc),
+    'H1: main.ts must wrap post-build era transition, runFly, and runSeq with catch + immediate hideEraVeil(token, true)',
+  );
+  // M3: warm/canceled era switches immediately hide veil with immediate=true.
+  assert.ok(
+    mainSrc.includes('hideEraVeil(undefined, true);')
+      && !mainSrc.includes('immediate: !eraVeil.isVisible()'),
+    'M3: warm/canceled era switches must dismiss any visible veil immediately',
+  );
+  // M4: canceling back to standing builtEra skips redundant remapCameraAcrossEras / flyTo so portrait FOV stays unchanged.
+  assert.ok(
+    mainSrc.includes('const canceledToStandingEra = changed && fromEra === next && !exitedIncompatibleFestival;')
+      && mainSrc.includes('else if (fly && !wasWalking && !canceledToStandingEra)'),
+    'M4: canceling back to builtEra must skip remapCameraAcrossEras/flyTo to preserve portrait FOV',
+  );
+  // M5: language change updates veil atomically after locale pack loads.
+  assert.ok(
+    mainSrc.includes('if (isLocalePackLoaded(next)) eraVeil?.setLanguage(lang);')
+      && mainSrc.includes('if (needsLocalePack) eraVeil?.setLanguage(next);'),
+    'M5: setLanguage must update eraVeil atomically after locale pack resolves',
+  );
   assert.ok(
     mainSrc.includes('yieldEraPaint')
       && mainSrc.includes('earlier!.hasBuilt(next)')
@@ -31457,7 +31547,7 @@ async function checkEraTransitionVeil(vite) {
       && mainSrc.includes('eraTransitionToken'),
     'src/main.ts must lazy-import eraTransitionVeil, check hasBuilt(), yield paint before unbuilt sync builds, and guard with monotonic eraTransitionToken',
   );
-  console.log('  PASS  7-Era Transition Screen (hasBuilt, 7-node timeline, 6 langs / 0 Latin HE+YI, paint-first yield, anti-flicker hold, rapid-switch tokens & CSS guardrails)');
+  console.log('  PASS  7-Era Transition Screen (hasBuilt, 7-node timeline, 6 langs / 0 Latin HE+YI, H1 error dismissal, H2 non-blocking boot, M3 instant cancel, M4 FOV preservation, M5 atomic locale, M6 inert HUD/focus & L7 reduced motion)');
 }
 
 main().catch((err) => {

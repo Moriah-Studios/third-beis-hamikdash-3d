@@ -269,6 +269,94 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
   let currentLang: Lang = 'en';
   let currentStage: EraTransitionStage = 'loading';
   let currentProgress = STAGE_PROGRESS.loading;
+  const inertedEls = new Set<HTMLElement>();
+  let savedFocus: HTMLElement | null = null;
+
+  const isModalLayer = (el: HTMLElement): boolean => {
+    const role = el.getAttribute('role');
+    if (role === 'dialog' || el.getAttribute('aria-modal') === 'true') return true;
+    const cl = el.classList;
+    if (
+      cl.contains('fb-modal')
+      || cl.contains('apps-modal')
+      || cl.contains('acct-backdrop')
+      || cl.contains('passport-modal')
+      || cl.contains('cmdp-backdrop')
+    ) {
+      return true;
+    }
+    if (!cl.contains('hud') && typeof el.querySelector === 'function') {
+      return Boolean(el.querySelector('[role="dialog"][aria-modal="true"]'));
+    }
+    return false;
+  };
+
+  const collectObscuredTargets = (): HTMLElement[] => {
+    const targets: HTMLElement[] = [];
+    const topChildren = Array.from(container.children ?? []) as HTMLElement[];
+    for (const child of topChildren) {
+      if (child === rootEl || child === statusEl) continue;
+      if (child.classList.contains('hud')) {
+        const hudChildren = Array.from(child.children ?? []) as HTMLElement[];
+        for (const hudChild of hudChildren) {
+          if (!isModalLayer(hudChild)) targets.push(hudChild);
+        }
+      } else if (!isModalLayer(child)) {
+        targets.push(child);
+      }
+    }
+    return targets;
+  };
+
+  const applyObscuredInert = (): void => {
+    const doc = container.ownerDocument as Document & { activeElement?: Element | null };
+    const activeEl = (doc?.activeElement ?? null) as HTMLElement | null;
+    for (const el of collectObscuredTargets()) {
+      if (el.inert) continue;
+      if (
+        !savedFocus
+        && activeEl
+        && (activeEl === el || (typeof el.contains === 'function' && el.contains(activeEl)))
+      ) {
+        savedFocus = activeEl;
+      }
+      el.inert = true;
+      inertedEls.add(el);
+    }
+    if (savedFocus && doc?.activeElement === savedFocus && typeof savedFocus.blur === 'function') {
+      savedFocus.blur();
+    }
+  };
+
+  const isElementStillFocusable = (el: HTMLElement): boolean => {
+    if (el.isConnected === false) return false;
+    let cur: HTMLElement | null = el;
+    while (cur) {
+      if (cur.hidden || cur.inert) return false;
+      cur = cur.parentElement ?? null;
+    }
+    return true;
+  };
+
+  const releaseObscuredInert = (): void => {
+    for (const el of inertedEls) {
+      el.inert = false;
+    }
+    inertedEls.clear();
+    if (!savedFocus) return;
+    const toRestore = savedFocus;
+    savedFocus = null;
+    const doc = container.ownerDocument as Document & {
+      activeElement?: Element | null;
+      body?: Element | null;
+      documentElement?: Element | null;
+    };
+    const activeEl = doc?.activeElement ?? null;
+    const nothingFocused = !activeEl || activeEl === doc?.body || activeEl === doc?.documentElement;
+    if (nothingFocused && isElementStillFocusable(toRestore) && typeof toRestore.focus === 'function') {
+      toRestore.focus({ preventScroll: true });
+    }
+  };
 
   const clearTimers = (): void => {
     if (delayTimer !== undefined) {
@@ -483,9 +571,13 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     if (!spec) return;
     const loc = ERA_TRANSITION_LOCALES[currentLang];
     const name = localizeEraName(currentLang, spec);
-    statusEl.lang = currentLang;
-    statusEl.dir = isRtlLang(currentLang) ? 'rtl' : 'ltr';
-    statusEl.textContent = `${loc.srPrefix} ${name}…`;
+    const nextDir = isRtlLang(currentLang) ? 'rtl' : 'ltr';
+    const nextText = `${loc.srPrefix} ${name}…`;
+    if (statusEl.textContent !== nextText || statusEl.lang !== currentLang || statusEl.dir !== nextDir) {
+      statusEl.lang = currentLang;
+      statusEl.dir = nextDir;
+      statusEl.textContent = nextText;
+    }
   };
 
   const finishHide = (): void => {
@@ -497,6 +589,7 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
       rootEl.hidden = true;
     }
     statusEl.textContent = '';
+    releaseObscuredInert();
   };
 
   const beginFadeOut = (expectedToken: number): void => {
@@ -507,6 +600,7 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     }
     applyProgress(1);
     active = false;
+    releaseObscuredInert();
     const fadeDuration = prefersReducedMotion() ? 0 : fadeOutMs;
     if (fadeDuration <= 0) {
       finishHide();
@@ -541,6 +635,7 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
       active = true;
       root.classList.remove('is-leaving');
       renderContent();
+      applyObscuredInert();
       announceStatus();
       if (root.hidden) {
         root.hidden = false;
@@ -581,10 +676,13 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     const activeToken = expectedToken ?? token;
     clearTimers();
     if (!rootEl || rootEl.hidden) {
+      if (hideOpts?.immediate) token += 1;
       finishHide();
       return;
     }
     if (hideOpts?.immediate) {
+      // Advance monotonic token so any late setStage/hide from the canceled transition is ignored.
+      token += 1;
       finishHide();
       return;
     }
@@ -602,6 +700,7 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     currentLang = lang;
     if (!rootEl || rootEl.hidden) return;
     renderContent();
+    if (active) applyObscuredInert();
     announceStatus();
   };
 

@@ -401,6 +401,7 @@
   .era-veil-card,
   .era-veil-rail-span,
   .era-veil-dot,
+  .era-veil-node-label,
   .era-veil-bar-fill {
     transition: none;
   }
