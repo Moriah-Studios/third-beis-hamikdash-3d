@@ -70,7 +70,7 @@ import type { AvodahSequenceController } from './builders/avodahSequences';
 import type { FestivalStagingController } from './builders/festivalStaging';
 import type { MatmoniyosController } from './builders/matmoniyosCutaway';
 import type { CutawayTab, SanctuaryCutawayController } from './builders/sanctuaryCutaway';
-import type { InspectableKliId, KeilimInspectorStage } from './builders/keilimInspector';
+import type { InspectableKliId, InspectableKliMeta, KeilimInspectorStage } from './builders/keilimInspector';
 import type { KeilimInspectorUi } from './ui/keilimInspectorUi';
 import type { MeasureRuler } from './ui/measureRuler';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -117,7 +117,7 @@ import { ERA_FILM_SECONDS, TEMPLE_ERA_IDS } from './data/eraLayout';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { STORY_COUNT } from './data/openingCounts';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
-import type { FestivalAudioCue, FestivalEventId, FestivalStage } from './data/events';
+import type { FestivalAudioCue, FestivalEventId, FestivalEventSpec, FestivalStage } from './data/events';
 import {
   FESTIVAL_IDS,
   LANG_LABELS,
@@ -151,7 +151,7 @@ import type { AmbientAvodahSlotId } from './data/avodahSchedule';
 import type { LivingCast, LivingView } from './builders/livingAvodah';
 import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, SEQUENCE_IDS, isFestivalStagedInEra, preferredEraForFestival } from './data/sequencesMeta';
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequencesMeta';
-import type { SequenceStage } from './data/sequences';
+import type { AvodahSequence, SequenceStage } from './data/sequences';
 import { ensureCertainty } from './data/certaintyLevels';
 import { DEFAULT_SHITTAH, SHITTAH_KEYS, changedShittahKeys, ensureShittos, getLoadedShittos } from './data/shittahDefaults';
 import type { ShittahOptions, ShittahPresetId } from './data/shittahDefaults';
@@ -184,6 +184,7 @@ import MarbleWorker from './materials/textures?worker';
 import { loadPhotorealisticTextures, prefetchStage1ExteriorTextures, preparePhotoExport, reloadPhotorealisticTextures } from './materials/photoTextures';
 import type { PhotorealisticSkinMaps } from './materials/photoTextures';
 import { holdFocus } from './ui/heldFocus';
+import type { FeedbackContext, FeedbackScene } from './ui/feedbackModal';
 import type { EventLibrary, GuideId, HudActions, HudMode } from './ui/hud';
 import type { Walkthrough } from './ui/onboarding';
 import { t } from './ui/words';
@@ -443,6 +444,12 @@ function resolveInitialLang(): Lang {
 }
 
 let lang: Lang = resolveInitialLang();
+/** The last language whose words had all arrived. The era veil opens in it while the pack of `lang` is still loading. */
+let lastLoadedLang: Lang = isLocalePackLoaded(lang) ? lang : baseLang(lang);
+const switchLang = (next: Lang): void => {
+  if (isLocalePackLoaded(lang)) lastLoadedLang = lang;
+  lang = next;
+};
 
 /** The name of the Beis HaMikdash in view. */
 const templeName = (era: TempleEraId, presentOnly = false): string =>
@@ -1278,7 +1285,7 @@ function initLoaderPicker(): void {
     ultraBtn.addEventListener('click', switchToUltraLowFromLoader);
   }
   const applyLoaderLang = (next: Lang): void => {
-    lang = next;
+    switchLang(next);
     try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
     const finish = (): void => {
       if (lang !== next) return;
@@ -1932,9 +1939,10 @@ async function boot(): Promise<Temple> {
   };
   const isFestival = (id: GuideId): id is FestivalEventId => (FESTIVAL_IDS as readonly string[]).includes(id);
   let shittah: ShittahOptions = { ...DEFAULT_SHITTAH };
+  const guideIn = (id: GuideId, inEra: TempleEraId): AvodahSequence | FestivalEventSpec =>
+    (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra, shittah.evenHashtiyah, shittah.yomKippurMusafOrder));
   /** The stages of a sequence or a festival in an era. Each needs its library, which `startSequence` waits for. */
-  const stagesIn = (id: GuideId, inEra: TempleEraId): readonly (SequenceStage | FestivalStage)[] =>
-    (isFestival(id) ? library!.getEventForEra(id, inEra) : sequenceLib!.getSequenceForEra(id, inEra, shittah.evenHashtiyah, shittah.yomKippurMusafOrder)).stages;
+  const stagesIn = (id: GuideId, inEra: TempleEraId): readonly (SequenceStage | FestivalStage)[] => guideIn(id, inEra).stages;
   const stageIndex = (id: GuideId, stage: number | string, inEra: TempleEraId): number => {
     const stages = stagesIn(id, inEra);
     const named = stages.findIndex((one) => one.id === stage);
@@ -3677,7 +3685,7 @@ async function boot(): Promise<Temple> {
   ): number => {
     const ctrl = ensureEraVeil();
     if (ctrl) {
-      eraVeilToken = ctrl.show({ fromEra, toEra: targetEra, lang, stage, immediate });
+      eraVeilToken = ctrl.show({ fromEra, toEra: targetEra, lang, fallbackLang: lastLoadedLang, stage, immediate });
     } else {
       eraVeilToken += 1;
       if (!deterministic && started && !vr?.isPresenting) void loadEraTransitionVeil();
@@ -5288,6 +5296,8 @@ async function boot(): Promise<Temple> {
     }, { signal });
   }
 
+  /** The names of the vessels. They come with the studio. */
+  let studioCatalog: readonly InspectableKliMeta[] = [];
   const openKeilimStudio = (id: InspectableKliId = 'aron_habris', initialExplode = 0, isCurrent = () => true): void => {
     studioReturnFocus = captureReturnFocus();
     guidedTour?.pause();
@@ -5295,7 +5305,7 @@ async function boot(): Promise<Temple> {
     storyTheater?.close();
     playthroughCtrl?.close();
     const run = async (): Promise<void> => {
-      const [{ createKeilimInspector, setKeilimStudioShittah }, { createKeilimInspectorUi }, { OrbitControls: OrbitControlsCtor }] = await Promise.all([
+      const [{ INSPECTABLE_KEILIM, createKeilimInspector, setKeilimStudioShittah }, { createKeilimInspectorUi }, { OrbitControls: OrbitControlsCtor }] = await Promise.all([
         import('./builders/keilimInspector'),
         import('./ui/keilimInspectorUi'),
         import('three/addons/controls/OrbitControls.js'),
@@ -5303,6 +5313,7 @@ async function boot(): Promise<Temple> {
       ]);
       if (!isCurrent()) return;
       keilimStudioSetShittah = setKeilimStudioShittah;
+      studioCatalog = INSPECTABLE_KEILIM;
       setKeilimStudioShittah(studioShittahPayload());
       if (!studioSaved) {
         const wasMode = film.mode;
@@ -5949,8 +5960,14 @@ async function boot(): Promise<Temple> {
   let accountUnsub: (() => void) | undefined;
   let signupNudge: SignupNudgeController | undefined;
 
+  /** In a new language the HUD writes all its nodes anew. While the era veil is up, it has to cover those as well. */
+  const redrawHud = (next: Lang): void => {
+    hud.setLanguage(next);
+    eraVeil?.refreshObscured();
+  };
+
   const setLanguage = (next: Lang): void => {
-    lang = next;
+    switchLang(next);
     palette?.setLang(lang);
     inlineReviewer?.setLanguage(lang);
     accountModal?.setLanguage(lang);
@@ -6001,7 +6018,7 @@ async function boot(): Promise<Temple> {
       const task = Promise.all(loaders).then(() => {
         if (lang === next) {
           labelPage(era, today === 'present_only');
-          hud.setLanguage(next);
+          redrawHud(next);
           storyTheater?.setLanguage(next);
           playthroughCtrl?.setLanguage(next);
           guidedTour?.setLanguage(next);
@@ -6028,12 +6045,13 @@ async function boot(): Promise<Temple> {
       }).catch((error: unknown) => {
         console.error(error);
         if (lang === next) {
-          hud.setLanguage(next);
+          redrawHud(next);
+          // Without the pack the veil keeps its last complete language.
           eraVeil?.setLanguage(next);
         }
       }).finally(() => pending.delete(task));
       pending.add(task);
-    } else hud.setLanguage(next);
+    } else redrawHud(next);
   };
 
   /** A link that opens the present view. Film time, or the exact camera in explore mode. */
@@ -6125,77 +6143,61 @@ async function boot(): Promise<Temple> {
     return `${getPublicPageUrl()}?${text}`;
   };
 
-  /** Full location, camera, mode, lighting, and overlay state attached to Feedback reports for exact reproduction. */
-  const feedbackDiagnostics = () => {
-    const round1 = (n: number): string => String(Math.round(n * 10) / 10);
-    const round2 = (n: number): string => String(Math.round(n * 100) / 100);
+  /**
+   * Full location, camera, mode, lighting, and overlay state attached to Feedback reports for exact reproduction. The scene goes
+   * out as facts: the dialog writes them in the language of the page.
+   */
+  const feedbackDiagnostics = (): Partial<FeedbackContext> => {
     const { position, target: look } = film.view;
     const scale = temples.scale.x || 1;
     const posAmos = worldMetersToTempleAmos(position.x, position.y, position.z, scale);
     const lookAmos = worldMetersToTempleAmos(look.x, look.y, look.z, scale);
-    const camZone = getKedushahZone(posAmos[0], posAmos[2], era, posAmos[1]);
-    const lookZone = getKedushahZone(lookAmos[0], lookAmos[2], era, lookAmos[1]);
-    const locStr = camZone.id === lookZone.id
-      ? `${camZone.en.name} (Level ${camZone.level})`
-      : `${camZone.en.name} → looking at ${lookZone.en.name}`;
-    const modeParts: string[] = [];
-    if (vr?.isPresenting) modeParts.push('VR');
-    else if (keilimUi?.active) modeParts.push('Keilim 3D Studio');
-    else if (storyTheater?.active) modeParts.push('Story Theater');
-    else if (playthroughCtrl?.active) modeParts.push(`Playthrough (${playthroughCtrl.currentMode})`);
-    else if (guidedTour?.active) modeParts.push('Guided Tour');
-    else if (film.mode === 'cinematic') modeParts.push('Film');
-    else if (film.walking) modeParts.push('Walk');
-    else modeParts.push('Explore');
-    if (cutawayOn) modeParts.push('Cutaway');
-    if (classroom?.enabled) modeParts.push('Classroom');
-
-    const activityParts: string[] = [];
-    if (storyTheater?.active) {
-      const sv = storyTheater.getVrView();
-      activityParts.push(sv ? `Story ${sv.id} · scene ${sv.sceneIdx + 1}/${sv.totalScenes} (${storyTheater.currentSceneId ?? ''})` : `Story (${storyTheater.currentSceneId ?? ''})`);
-    }
-    if (playthroughCtrl?.active) {
-      const pv = playthroughCtrl.getVrView();
-      if (pv) activityParts.push(`Playthrough ${pv.id} (${pv.title}) · ${pv.stepLabel}${pv.stationName ? ` · ${pv.stationName}` : ''}`);
-    }
-    if (guidedTour?.active) activityParts.push('Guided Tour active');
-    if (keilimUi?.active && keilimStage?.currentId) activityParts.push(`Keilim Studio: ${keilimStage.currentId}`);
-    if (moment) activityParts.push(`Live: ${moment.hebrewDate} · ${moment.title.en} (following: ${following ? 'on' : 'off'})`);
-
-    const hr = film.solarHour;
-    const hh = Math.floor(((hr % 24) + 24) % 24);
-    const mm = Math.floor((((hr % 1) + 1) % 1) * 60);
-    const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-    const lightingStr = `${clock} · ${film.lighting}${actions.state.isNight ? ' · Night' : ''}${liveHourOn ? ' · Live Jerusalem clock' : ''}`;
-
-    const amahStandard = AMAH_STANDARDS[shittah.amahStandard].label.en;
-
-    const overlayParts: string[] = [];
-    if (today !== 'off') overlayParts.push(`modernJerusalem:${today}(${Math.round(todayOpacity * 100)}%)`);
-    if (cutawayOn) overlayParts.push('cutaway');
-    if (kedushahOn) overlayParts.push('kedushah');
-    if (scaleRefOn) overlayParts.push('scaleRef');
-    if (existingPlatformOn) overlayParts.push('existingPlatform');
-    if (matmoniyosOn) overlayParts.push('matmoniyos');
-    if (rishonBroadWall) overlayParts.push('rishonBroadWall');
-    if (!showPeople) overlayParts.push('people:off');
-    if (realismMode !== 'classroom') overlayParts.push(`realism:${realismMode}`);
-    if (!immersiveUi) overlayParts.push('ui:full');
-    if (compareBar?.isOpen()) overlayParts.push('shittahCompare');
-    for (const [k, v] of Object.entries(actions.state.visualContext ?? {})) if (v) overlayParts.push(`lens:${k}`);
-
+    const { amahStandard } = shittah;
+    const scene: FeedbackScene = {
+      location: {
+        at: getKedushahZone(posAmos[0], posAmos[2], era, posAmos[1]),
+        lookingAt: getKedushahZone(lookAmos[0], lookAmos[2], era, lookAmos[1]),
+      },
+      cameraAmos: { position: posAmos, look: lookAmos, fov: engine.camera.fov },
+      cameraMeters: { position: position.toArray(), look: look.toArray() },
+      navigationMode: {
+        by: vr?.isPresenting ? 'vr'
+          : keilimUi?.active ? 'studio'
+            : storyTheater?.active ? 'story'
+              : playthroughCtrl?.active ? 'playthrough'
+                : guidedTour?.active ? 'tour'
+                  : film.mode === 'cinematic' ? 'film'
+                    : film.walking ? 'walk' : 'explore',
+        playthroughMode: playthroughCtrl?.currentMode,
+        cutaway: cutawayOn,
+        classroom: Boolean(classroom?.enabled),
+      },
+      activeActivity: {
+        story: storyTheater?.active ? storyTheater.getVrView() : null,
+        playthrough: playthroughCtrl?.active ? playthroughCtrl.getVrView() : null,
+        tour: guidedTour?.active ? guidedTour.getVrView() : null,
+        kli: keilimUi?.active ? studioCatalog.find((kli) => kli.id === keilimStage?.currentId) : null,
+        live: moment && { moment, following },
+      },
+      sequence: sequence && { guide: guideIn(sequence.id, era), stage: sequence.stage },
+      lighting: { hour: film.solarHour, choice: film.lighting, night: Boolean(actions.state.isNight), liveClock: liveHourOn },
+      amahStandard,
+      overlays: {
+        today,
+        todayOpacity,
+        on: [
+          cutawayOn && 'sanctuaryCutaway', kedushahOn && 'kedushahZones', scaleRefOn && 'scaleRefToggle', existingPlatformOn && 'existingPlatformToggle',
+          matmoniyosOn && 'matmoniyos', rishonBroadWall && 'broadWallToggle', compareBar?.isOpen() && 'compareShittos',
+        ].filter((key) => typeof key === 'string'),
+        off: [!showPeople && 'showPeopleToggle', !immersiveUi && 'immersiveUiToggle'].filter((key) => typeof key === 'string'),
+        realism: realismMode === 'classroom' ? null : realismMode,
+        lenses: actions.state.visualContext ?? {},
+      },
+    };
     return {
       eraId: era,
-      location: locStr,
-      cameraAmos: `pos (${posAmos.map(round1).join(', ')}) · look (${lookAmos.map(round1).join(', ')}) · fov ${round1(engine.camera.fov)}°`,
-      cameraMeters: `pos (${position.toArray().map(round2).join(', ')}) · look (${look.toArray().map(round2).join(', ')})`,
-      navigationMode: modeParts.join(' · '),
-      activeActivity: activityParts.join(' | '),
-      lighting: lightingStr,
-      amahStandard,
+      scene,
       shittahParam: encodeShittah(shittah),
-      overlays: overlayParts.join(', '),
       // The generated view link already carries camera state. Never publish raw auth parameters.
       pageUrl: getPublicPageUrl(),
       timestamp: new Date().toISOString(),
@@ -7447,6 +7449,10 @@ async function boot(): Promise<Temple> {
     moment: null as unknown as LiveMikdashMoment,
     following: false,
   };
+  /** The engine reports a lost WebGL context or WebGPU device here. */
+  let gpuLost = false;
+  const viewLost = (): boolean => gpuLost || Boolean(engine.renderer.getContext?.()?.isContextLost?.());
+
   const actions: HudActions = {
     openSearch() {
       if (loadingPalette || paletteDisposed || hud.mode === 'cinema') return;
@@ -7522,6 +7528,7 @@ async function boot(): Promise<Temple> {
       get rishonBroadWall() { return rishonBroadWall; },
       get realism() { return realismMode; },
       get account() { return getAccountSnapshot(); },
+      get eraVeiled() { return eraVeil?.isVisible() ?? false; },
       get studyModalOpen() { return Boolean(shiurStudio?.modalOpen || passportModal?.isOpen || guidedTour?.pickerOpen || palette?.isOpen() || accountModal?.isOpen); },
       get liveNight() {
         if (!liveHourOn && !following) return false;
@@ -7748,7 +7755,10 @@ async function boot(): Promise<Temple> {
       }
     },
     captureFeedbackView: () => {
+      // A lost context gives a black canvas and no error, and the render may be what discovers the loss.
+      if (viewLost()) throw new Error('context_lost');
       engine.render();
+      if (viewLost()) throw new Error('context_lost');
       return engine.renderer.domElement;
     },
     startSequence, goLive, playSequence, exitSequence: leaveSequence, setQuality, setShowPeople, setOverheardVoices, setImmersiveUi, shareUrl, viewUrl, feedbackDiagnostics, setMeasure, templeMeters,
@@ -8464,6 +8474,7 @@ async function boot(): Promise<Temple> {
     window.location.replace(nextUrl);
   };
   engine.setContextLostHandler((lost) => {
+    gpuLost = lost;
     if (!lost) {
       dismissWebglLostBanner();
       return;

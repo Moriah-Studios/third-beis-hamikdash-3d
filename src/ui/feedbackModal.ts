@@ -15,13 +15,64 @@
  * string and the technical id of a source.
  */
 
-import { getLoadedLocale, getLocaleContent, isRtlLang, type Lang as AppLang } from '../data/i18n';
+import type { PresentDayMode } from '../builders/presentDayMount';
+import type { LightingChoice } from '../cinematic/flythrough';
+import {
+  baseLang, getLoadedLocale, getLocaleContent, getLocaleKeliName, getLocaleMisc, getLocalePlaythroughs, isRtlLang, type Lang as AppLang,
+} from '../data/i18n';
+import type { FestivalEventSpec } from '../data/events';
+import type { LiveMikdashMoment } from '../data/liveSchedule';
+import type { AvodahSequence } from '../data/sequences';
+import type { AvodahRealismMode } from '../data/sequencesMeta';
+import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
 import { consoleSnapshot } from '../engine/consoleCapture';
 import { makeScreenshot, type FeedbackScreenshot } from './feedbackScreenshot';
+import { guideTitle, liveMomentTitle } from './hud';
+import type { KedushahZone } from './minimap';
+import type { PlaythroughPlayMode } from './playthroughOverlay';
 import { apiFetch } from '../platform';
 import { scrollIntoLocalScrollParent } from './scrollGuard';
+import { VISUAL_CONTEXT_LENSES, type VisualContextLensState } from './sourcesView';
+import { t } from './words';
 
 export type FeedbackCategory = 'torah' | 'visual' | 'bug' | 'suggestion';
+
+type Point = readonly [number, number, number];
+
+/** What the scene shows, as plain facts. The dialog writes them in the language of the page: see `describeScene`. */
+export interface FeedbackScene {
+  readonly location: { readonly at: KedushahZone; readonly lookingAt: KedushahZone };
+  readonly cameraAmos: { readonly position: Point; readonly look: Point; readonly fov: number };
+  readonly cameraMeters: { readonly position: Point; readonly look: Point };
+  readonly navigationMode: {
+    readonly by: 'vr' | 'studio' | 'story' | 'playthrough' | 'tour' | 'film' | 'walk' | 'explore';
+    readonly playthroughMode?: PlaythroughPlayMode;
+    readonly cutaway: boolean;
+    readonly classroom: boolean;
+  };
+  readonly activeActivity: {
+    readonly story?: { readonly id: string; readonly storyTitle: string; readonly sceneCountLabel: string; readonly sceneTitle: string } | null;
+    readonly playthrough?: { readonly id: string; readonly title: string; readonly stepLabel: string; readonly stationName: string } | null;
+    readonly tour?: { readonly id: string; readonly tourTitle: string; readonly stopTitle: string } | null;
+    readonly kli?: { readonly id: string; readonly shortTitle: Readonly<Record<'en' | 'he', string>> } | null;
+    /** The hour that the calendar gives, and whether the scene shows it. */
+    readonly live?: { readonly moment: LiveMikdashMoment; readonly following: boolean } | null;
+  };
+  /** The open sequence or festival, and the number of its stage from 0. */
+  readonly sequence?: { readonly guide: AvodahSequence | FestivalEventSpec; readonly stage: number } | null;
+  readonly lighting: { readonly hour: number; readonly choice: LightingChoice; readonly night: boolean; readonly liveClock: boolean };
+  readonly amahStandard: AmahStandardId;
+  readonly overlays: {
+    readonly today: PresentDayMode;
+    /** 0..1 */
+    readonly todayOpacity: number;
+    /** Text keys of `t()`: the switches that are on, and those that the viewer turned off. */
+    readonly on: readonly string[];
+    readonly off: readonly string[];
+    readonly realism: AvodahRealismMode | null;
+    readonly lenses: VisualContextLensState;
+  };
+}
 
 export interface FeedbackContext {
   /** A link that opens the exact camera view and scene. */
@@ -47,6 +98,8 @@ export interface FeedbackContext {
   lang: AppLang;
   sourceId?: string | null;
   sourceTitle?: string | null;
+  /** When it is given, the dialog writes the text fields of the same names from it. The Unreal HUD sends only text. */
+  scene?: FeedbackScene;
 }
 
 type Lang = FeedbackContext['lang'];
@@ -220,6 +273,199 @@ const word = (lang: Lang, key: Key): string =>
   getLocaleContent(lang)?.feedbackWords[key] ?? WORDS[key][isRtlLang(lang) ? 1 : 0];
 
 export { word as feedbackWord };
+
+// ---------------------------------------------------------------------------
+// The scene in words
+// ---------------------------------------------------------------------------
+
+interface SceneWords {
+  readonly eraId: string;
+  readonly level: string;
+  readonly lookingAt: string;
+  readonly story: string;
+  readonly playthrough: string;
+  readonly playthroughModes: Readonly<Record<PlaythroughPlayMode, string>>;
+  readonly following: string;
+  readonly notFollowing: string;
+  readonly night: string;
+  readonly liveClock: string;
+  readonly off: string;
+  readonly position: string;
+  readonly look: string;
+  readonly fov: string;
+}
+
+const SCENE_WORDS: Readonly<Record<Lang, SceneWords>> = {
+  en: {
+    eraId: 'Era ID', level: 'Level {0}', lookingAt: '{0} → looking at {1}', story: '3D Story Theater', playthrough: 'Playthrough',
+    playthroughModes: { first_person: '1st Person', overhead: 'Overhead', story: 'Story' },
+    following: 'scene follows it', notFollowing: 'scene does not follow it', night: 'Night', liveClock: 'Live Jerusalem clock', off: 'off',
+    position: 'pos', look: 'look', fov: 'fov',
+  },
+  he: {
+    eraId: 'מזהה התקופה', level: 'מדרגה {0}', lookingAt: '{0}, במבט אל {1}', story: 'תיאטרון סיפור בתלת־ממד', playthrough: 'מסלול חוויה',
+    playthroughModes: { first_person: 'גוף ראשון', overhead: 'מבט על', story: 'סיפור' },
+    following: 'התצוגה לפי השעה', notFollowing: 'התצוגה אינה לפי השעה', night: 'לילה', liveClock: 'לפי השעון בירושלים', off: 'כבוי',
+    position: 'עמדה', look: 'מבט', fov: 'זווית ראייה',
+  },
+  yi: {
+    eraId: 'צייכן פון דער תקופה', level: 'מדרגה {0}', lookingAt: '{0}, מיט אַ בליק אויף {1}', story: '3־די סיפור־טעאַטער', playthrough: 'מיני־רייזע',
+    playthroughModes: { first_person: 'פערזענליך', overhead: 'פון אויבן', story: 'סיפור' },
+    following: 'די סצענע גייט לויט דער שעה', notFollowing: 'די סצענע גייט נישט לויט דער שעה', night: 'נאַכט', liveClock: 'לויטן זייגער אין ירושלים', off: 'אויסגעלאָשן',
+    position: 'אָרט', look: 'בליק', fov: 'זעווינקל',
+  },
+  fr: {
+    eraId: 'Identifiant de l’époque', level: 'Niveau {0}', lookingAt: '{0} → regard vers {1}', story: 'Théâtre de récits 3D', playthrough: 'Mini-parcours',
+    playthroughModes: { first_person: '1re pers.', overhead: 'Survol', story: 'Récit' },
+    following: 'la scène suit l’heure', notFollowing: 'la scène ne suit pas l’heure', night: 'Nuit', liveClock: 'Horloge de Jérusalem en direct', off: 'désactivé',
+    position: 'position', look: 'regard', fov: 'champ',
+  },
+  ru: {
+    eraId: 'Код эпохи', level: 'Уровень {0}', lookingAt: '{0} → взгляд: {1}', story: '3D-театр сюжетов', playthrough: 'Мини-сценарий',
+    playthroughModes: { first_person: 'От 1-го лица', overhead: 'Сверху', story: 'История' },
+    following: 'сцена следует этому часу', notFollowing: 'сцена не следует этому часу', night: 'Ночь', liveClock: 'Текущее время Иерусалима', off: 'выкл.',
+    position: 'позиция', look: 'взгляд', fov: 'угол обзора',
+  },
+  es: {
+    eraId: 'Identificador de la época', level: 'Nivel {0}', lookingAt: '{0} → mirando hacia {1}', story: 'Teatro de relatos en 3D', playthrough: 'Mini recorrido',
+    playthroughModes: { first_person: '1.ª persona', overhead: 'Vista aérea', story: 'Relato' },
+    following: 'la escena sigue esta hora', notFollowing: 'la escena no sigue esta hora', night: 'Noche', liveClock: 'Reloj de Jerusalén en vivo', off: 'desactivado',
+    position: 'posición', look: 'mirada', fov: 'campo de visión',
+  },
+};
+
+for (const lang of ['he', 'yi'] as const) {
+  if (/\p{Script=Latin}/u.test(JSON.stringify(Object.values(SCENE_WORDS[lang]).map((v) => (typeof v === 'string' ? v : Object.values(v)))))) {
+    throw new Error(`Latin letters in the scene words of "${lang}"`);
+  }
+}
+
+const AMAH_IDS = Object.keys(AMAH_STANDARDS) as AmahStandardId[];
+
+const amahName = (lang: Lang, id: AmahStandardId): string => {
+  const options = getLoadedLocale(lang)?.shittahControls.amahStandard?.options;
+  const local = Array.isArray(options)
+    ? (options as readonly string[])[AMAH_IDS.indexOf(id)]
+    : (options as Readonly<Record<string, string>> | undefined)?.[id];
+  return local ?? AMAH_STANDARDS[id].label[baseLang(lang)];
+};
+
+/** "Live: 14 Teves 5787 · Morning Tamid (scene follows it)", in the language of the page. */
+export function describeLive(live: { readonly moment: LiveMikdashMoment; readonly following: boolean }, lang: Lang): string {
+  const words = SCENE_WORDS[lang];
+  const { moment, following } = live;
+  return `${t(lang, 'timeLive')}: ${moment.hebrewDate.formatted[lang]} · ${liveMomentTitle(moment, lang)} (${following ? words.following : words.notFollowing})`;
+}
+
+/**
+ * The facts of the scene as text. In Hebrew and Yiddish a title that has no translation is left out rather than shown in Latin
+ * letters: the link to the view still names it.
+ */
+export function describeScene(scene: FeedbackScene, lang: Lang): Required<Pick<FeedbackContext,
+  'location' | 'cameraAmos' | 'cameraMeters' | 'navigationMode' | 'activeActivity' | 'sequenceSummary' | 'lighting' | 'amahStandard' | 'overlays'>> {
+  const words = SCENE_WORDS[lang];
+  const eff = baseLang(lang);
+  const rtl = isRtlLang(lang);
+  const pure = (text: string | undefined): string => (text && !(rtl && /\p{Script=Latin}/u.test(text)) ? text : '');
+  const join = (parts: readonly (string | undefined)[], between = ' · '): string => parts.map(pure).filter(Boolean).join(between);
+  /** The id tells the team which one it was. It is Latin data, so a Hebrew page goes without it. */
+  const id = (text: string): string => (rtl ? '' : ` (${text})`);
+  // An isolate keeps the signs and the order of the numbers inside Hebrew text.
+  const numbers = (values: Point | readonly [number], digits: number): string => {
+    const list = values.map((n) => String(Math.round(n * 10 ** digits) / 10 ** digits)).join(', ');
+    const text = values.length > 1 ? `(${list})` : `${list}°`;
+    return rtl ? `\u2066${text}\u2069` : text;
+  };
+  const zoneName = (zone: KedushahZone): string => getLocaleContent(lang)?.minimapZones[zone.id]?.name ?? zone[eff].name;
+
+  const { location, cameraAmos, cameraMeters, navigationMode: mode, activeActivity: active, sequence, lighting, overlays } = scene;
+  const { at, lookingAt } = location;
+  const ptUi = getLocalePlaythroughs(lang)?.ptUi;
+  const ptMode = mode.playthroughMode && ({
+    first_person: ptUi?.modeFp, overhead: ptUi?.modeOh, story: ptUi?.modeStory,
+  }[mode.playthroughMode] ?? words.playthroughModes[mode.playthroughMode]);
+  const by = {
+    vr: () => t(lang, 'vr'),
+    studio: () => t(lang, 'keilimStudio'),
+    story: () => getLocaleMisc(lang)?.storyTheaterLabel ?? words.story,
+    playthrough: () => words.playthrough + (ptMode ? ` (${ptMode})` : ''),
+    tour: () => t(lang, 'guidedTour'),
+    film: () => t(lang, 'film'),
+    walk: () => t(lang, 'walk'),
+    explore: () => t(lang, 'explore'),
+  }[mode.by]();
+
+  const { story, playthrough, tour, kli, live } = active;
+  const hour = ((lighting.hour % 24) + 24) % 24;
+  const two = (n: number): string => String(Math.floor(n)).padStart(2, '0');
+  return {
+    location: at.id === lookingAt.id
+      ? `${zoneName(at)} (${words.level.replace('{0}', String(at.level))})`
+      : words.lookingAt.replace('{0}', () => zoneName(at)).replace('{1}', () => zoneName(lookingAt)),
+    cameraAmos: `${words.position} ${numbers(cameraAmos.position, 1)} · ${words.look} ${numbers(cameraAmos.look, 1)} · ${words.fov} ${numbers([cameraAmos.fov], 1)}`,
+    cameraMeters: `${words.position} ${numbers(cameraMeters.position, 2)} · ${words.look} ${numbers(cameraMeters.look, 2)}`,
+    navigationMode: join([by, mode.cutaway ? t(lang, 'sanctuaryCutaway') : '', mode.classroom ? t(lang, 'classroomMode') : '']),
+    activeActivity: join([
+      story ? join([story.storyTitle, story.sceneCountLabel, story.sceneTitle]) + id(story.id) : '',
+      playthrough ? join([playthrough.title, playthrough.stepLabel, playthrough.stationName]) + id(playthrough.id) : '',
+      tour ? join([tour.tourTitle, tour.stopTitle]) + id(tour.id) : '',
+      kli ? join([getLocaleKeliName(lang, kli.id) ?? kli.shortTitle[eff]]) + id(kli.id) : '',
+      live ? describeLive(live, lang) : '',
+    ], ' | '),
+    sequenceSummary: sequence ? join([guideTitle(sequence.guide, lang), t(lang, 'stageOf', sequence.stage + 1, sequence.guide.stages.length)]) : '',
+    lighting: join([
+      `${two(hour)}:${two((hour % 1) * 60)}`, t(lang, lighting.choice), lighting.night ? words.night : '', lighting.liveClock ? words.liveClock : '',
+    ]),
+    amahStandard: amahName(lang, scene.amahStandard),
+    overlays: join([
+      overlays.today === 'off' ? '' : `${t(lang, 'todayTitle')}: ${t(lang, overlays.today === 'overlay' ? 'todayOverlay' : 'todayOnly')}${
+        overlays.today === 'overlay' ? ` ${Math.round(overlays.todayOpacity * 100)}%` : ''}`,
+      ...overlays.on.map((key) => t(lang, key)),
+      ...overlays.off.map((key) => `${t(lang, key)}: ${words.off}`),
+      overlays.realism ? `${t(lang, 'realismLabel')}: ${t(lang, overlays.realism === 'classroom' ? 'realismClassroom' : 'realismRealistic')}` : '',
+      ...VISUAL_CONTEXT_LENSES.filter(({ key }) => overlays.lenses[key]).map(({ labelKey }) => t(lang, labelKey)),
+    ], ', '),
+  };
+}
+
+/** The snapshot that the preview, the copied report and the sent report share, with the scene in the language of the page. */
+const inWords = (context: FeedbackContext, lang: Lang): FeedbackContext => {
+  const { scene, amahStandard: amah } = context;
+  // The Unreal HUD gives the id of the amah and no scene.
+  const named = AMAH_IDS.find((id) => id === amah);
+  return { ...context, lang, ...(named ? { amahStandard: amahName(lang, named) } : {}), ...(scene ? describeScene(scene, lang) : {}) };
+};
+
+// ---------------------------------------------------------------------------
+// The picture of the scene
+// ---------------------------------------------------------------------------
+
+/** Above this a pixel is part of a picture. Encoders and tone mapping leave a lost frame at 0 or 1. */
+const BLACK_MAX = 2;
+
+/**
+ * True when RGBA pixels hold no picture: a lost or unpainted drawing buffer reads back as transparent or as pure black.
+ * A dark night scene has a sky and lamps, so some pixel is brighter.
+ */
+export function isBlankFrame(rgba: ArrayLike<number>): boolean {
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    if (rgba[i + 3]! > 0 && Math.max(rgba[i]!, rgba[i + 1]!, rgba[i + 2]!) > BLACK_MAX) return false;
+  }
+  return true;
+}
+
+/** Refuse a frame without a picture. It reads the canvas in the same task as the render, before the browser clears the buffer. */
+export const paintedFrame = (view: () => HTMLCanvasElement) => (): HTMLCanvasElement => {
+  const canvas = view();
+  const probe = document.createElement('canvas');
+  probe.width = 64;
+  probe.height = 64;
+  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  if (!ctx || !canvas.width || !canvas.height) throw new Error('view_unavailable');
+  ctx.drawImage(canvas, 0, 0, probe.width, probe.height);
+  if (isBlankFrame(ctx.getImageData(0, 0, probe.width, probe.height).data)) throw new Error('blank_view');
+  return canvas;
+};
 
 const CATEGORIES: readonly { id: FeedbackCategory; label: Key; hint: Key; tag: Key }[] = [
   { id: 'torah', label: 'torah', hint: 'torahHint', tag: 'tagTorah' },
@@ -444,7 +690,7 @@ export class FeedbackModal {
     }
     // The link stays that of the moment the window was opened. The words come anew.
     const link = this.snapshot?.shareUrl;
-    this.snapshot = { ...this.getContext(), lang, ...(link ? { shareUrl: link } : {}) };
+    this.snapshot = { ...inWords(this.getContext(), lang), ...(link ? { shareUrl: link } : {}) };
     const field = (document.activeElement as HTMLElement | null)?.getAttribute?.('name');
     this.render();
     if (field) this.element.querySelector<HTMLElement>(`[name="${field}"]`)?.focus({ preventScroll: true });
@@ -453,7 +699,7 @@ export class FeedbackModal {
   open(prefill: { category?: FeedbackCategory; sourceId?: string; sourceTitle?: string } = {}): void {
     const context = this.getContext();
     this.lang = context.lang;
-    this.snapshot = context;
+    this.snapshot = inWords(context, context.lang);
     // The preview and submission share this immutable snapshot, even if more messages arrive.
     this.consoleLines = consoleSnapshot();
     this.filesNotDelivered = false;
@@ -825,10 +1071,12 @@ export class FeedbackModal {
     }
     const subject = this.subjectNow();
     const items = [[word(lang, 'viewLink'), ''] as [string, string], ...this.attachments(),
+      // Its words are in the language of the page, so it follows the direction of the page.
+      ...(snapshot?.scene && snapshot.cameraAmos ? [[word(lang, 'camera'), snapshot.cameraAmos] as [string, string]] : []),
       ...(subject ? [[word(lang, 'detail'), oneLine(subject.title, MAX_FIELD)] as [string, string]] : []),
       [word(lang, 'language'), word(lang, 'languageName')] as [string, string]];
     const techChips: [Key, string][] = [
-      ...(snapshot?.cameraAmos ? [['camera', oneLine(snapshot.cameraAmos, MAX_FIELD)] as [Key, string]] : []),
+      ...(snapshot?.cameraAmos && !snapshot.scene ? [['camera', oneLine(snapshot.cameraAmos, MAX_FIELD)] as [Key, string]] : []),
       ['version', deviceInfo.appVersion],
       ['device', deviceInfo.device],
       ...(snapshot?.renderer ? [['renderer', oneLine(snapshot.renderer, MAX_FIELD)] as [Key, string]] : []),
@@ -860,7 +1108,7 @@ export class FeedbackModal {
     this.syncImage();
     this.syncSending();
     try {
-      const shot = await makeScreenshot(source);
+      const shot = await makeScreenshot(typeof source === 'function' ? paintedFrame(source) : source);
       if (job !== this.imageJob) return;
       this.screenshot = shot;
     } catch {
@@ -950,7 +1198,7 @@ export class FeedbackModal {
     if (this.attach && snapshot) {
       const scene = this.attachments();
       const reproExtras: string[] = [
-        ...(snapshot.eraId ? [`- ${w('era')} ID: ${code(oneLine(snapshot.eraId, 64))}`] : []),
+        ...(snapshot.eraId ? [`- ${SCENE_WORDS[lang].eraId}: ${code(oneLine(snapshot.eraId, 64))}`] : []),
         ...(snapshot.cameraAmos ? [`- ${w('rCameraAmos')}: ${code(oneLine(snapshot.cameraAmos, MAX_FIELD))}`] : []),
         ...(snapshot.cameraMeters ? [`- ${w('rCameraMeters')}: ${code(oneLine(snapshot.cameraMeters, MAX_FIELD))}`] : []),
         ...(snapshot.shittahParam ? [`- ${w('rShittahParam')}: ${code(oneLine(snapshot.shittahParam, MAX_FIELD))}`] : []),

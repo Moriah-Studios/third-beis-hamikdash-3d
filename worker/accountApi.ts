@@ -567,6 +567,41 @@ async function resolveDbUserId(db: D1Database, identity: BaseIdentity): Promise<
   return row;
 }
 
+/** What a private feedback row says about its sender, and the value that clears each column. The public title and excerpt stay. */
+const FEEDBACK_PERSONAL_COLUMNS: Readonly<Record<string, "''" | 'NULL'>> = {
+  user_id: 'NULL',
+  name: "''",
+  email: "''",
+  account_email: "''",
+  console_logs: "''",
+  last_reply_subject: "''",
+  last_reply_body: "''",
+  screenshot_data: 'NULL',
+  screenshot_mime: 'NULL',
+  screenshot_size: 'NULL',
+};
+
+/**
+ * Clears the sender from the private feedback rows of an account that is being deleted. It has to run before the user row goes,
+ * because that sets `user_id` to NULL. An address counts only when the account has verified it: otherwise anybody could sign up
+ * with the address of another person and erase that person's reports.
+ *
+ * Databases without the table or its later columns (migrations 0007, 0008 and 0010) clear what they have.
+ */
+async function feedbackPurge(db: D1Database, user: AccountRow, email: string): Promise<ReturnType<D1Database['prepare']>[]> {
+  const info = await db.prepare('PRAGMA table_info(feedback_contacts)').all<{ name: string }>();
+  const columns = new Set((info.results ?? []).map(({ name }) => name));
+  const set = Object.entries(FEEDBACK_PERSONAL_COLUMNS).filter(([name]) => columns.has(name)).map(([name, empty]) => `${name} = ${empty}`);
+  const address = Number(user.email_verified ?? 0) === 1 ? email.trim() : '';
+  const match: [sql: string, value: string | number][] = [];
+  if (columns.has('user_id')) match.push(['user_id = ?', user.id]);
+  if (address && columns.has('email')) match.push(['email = ? COLLATE NOCASE', address]);
+  if (address && columns.has('account_email')) match.push(['account_email = ? COLLATE NOCASE', address]);
+  if (!set.length || !match.length) return [];
+  return [db.prepare(`UPDATE feedback_contacts SET ${set.join(', ')} WHERE ${match.map(([sql]) => sql).join(' OR ')}`)
+    .bind(...match.map(([, value]) => value))];
+}
+
 async function parseJsonRequest(request: Request, deps: AccountApiDeps, maxBytes: number): Promise<unknown> {
   const mediaType = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
   if (mediaType !== 'application/json') throw new ApiError(415, 'unsupported_media_type');
@@ -871,6 +906,7 @@ export async function handleAccountAndDataApi(
         throw new ApiError(400, 'confirm_required');
       }
       await db.batch([
+        ...await feedbackPurge(db, dbUser, identity.email),
         db.prepare('DELETE FROM auth_tokens WHERE user_id = ?').bind(userId),
         db.prepare('DELETE FROM user_tours WHERE user_id = ?').bind(userId),
         db.prepare('DELETE FROM user_bookmarks WHERE user_id = ?').bind(userId),

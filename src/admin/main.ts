@@ -164,8 +164,63 @@ function statCard(label: string, value: string): HTMLElement {
   return el('div', { class: 'adm-stat' }, el('p', { class: 'adm-stat-label' }, label), el('p', { class: 'adm-stat-val' }, value));
 }
 
+/**
+ * The screenshot, with a link to its full size and a download. When it can't be loaded, both links would lead to the same error,
+ * so plain text and a button to try again take their place.
+ */
+function feedbackScreenshot(item: AdminFeedbackRow): HTMLElement {
+  const href = `/api/admin/feedback/${item.id}/screenshot`;
+  const ext = item.screenshotMime === 'image/webp' ? 'webp' : item.screenshotMime === 'image/png' ? 'png' : 'jpg';
+  const view = el('div', { class: 'adm-screenshot' });
+  const newImage = (): HTMLImageElement => el('img', { alt: `Screenshot for feedback #${item.id}` });
+  let tries = 0;
+
+  const showImage = (image: HTMLImageElement): HTMLAnchorElement => {
+    const link = el('a', {
+      href, target: '_blank', rel: 'noopener noreferrer', 'data-control': 'screenshot',
+      'aria-label': 'Open full-size screenshot in a new tab',
+    }, image);
+    view.replaceChildren(
+      link,
+      el('a', { href, download: `feedback-${item.id}.${ext}`, class: 'adm-link-btn', 'data-control': 'download' }, 'Download screenshot'),
+    );
+    return link;
+  };
+
+  const showFailure = (): void => {
+    const held = view.contains(document.activeElement);
+    const status = el('p', { role: 'alert' }, 'Could not load this screenshot. It may have expired.');
+    const retry = el('button', { type: 'button', class: 'adm-btn', 'data-control': 'retry-screenshot' }, 'Try again');
+    retry.addEventListener('click', () => {
+      if (isOff(retry)) return;
+      setOff(retry, true);
+      status.textContent = 'Loading screenshot…';
+      const image = newImage();
+      image.addEventListener('load', () => {
+        const focused = document.activeElement === retry;
+        const link = showImage(image);
+        if (focused) link.focus();
+      });
+      image.addEventListener('error', () => {
+        setOff(retry, false);
+        status.textContent = 'Could not load this screenshot. It may have expired.';
+      });
+      // A new address, so that the browser asks the server again.
+      image.src = `${href}?retry=${++tries}`;
+    });
+    view.replaceChildren(status, retry);
+    if (held) retry.focus();
+  };
+
+  const image = newImage();
+  image.addEventListener('error', showFailure);
+  image.src = href;
+  showImage(image);
+  return view;
+}
+
 /** Attachments stay in the selected row. Don't request a private image until expanded. */
-function feedbackAttachments(item: AdminFeedbackRow): HTMLDetailsElement {
+export function feedbackAttachments(item: AdminFeedbackRow): HTMLDetailsElement {
   const heading = el('summary', { 'data-control': 'attachments' },
     item.hasScreenshot ? el('span', { class: 'adm-badge is-gold' }, 'Screenshot') : null,
     item.consoleLogs ? el('span', { class: 'adm-badge' }, `Console (${item.consoleLogCount})`) : null,
@@ -173,22 +228,7 @@ function feedbackAttachments(item: AdminFeedbackRow): HTMLDetailsElement {
   const panel = el('details', { class: 'adm-attachments' }, heading);
   panel.addEventListener('toggle', () => {
     if (!panel.open || panel.childElementCount > 1) return;
-    if (item.hasScreenshot) {
-      const href = `/api/admin/feedback/${item.id}/screenshot`;
-      const ext = item.screenshotMime === 'image/webp' ? 'webp' : item.screenshotMime === 'image/png' ? 'png' : 'jpg';
-      const image = el('img', { alt: `Screenshot for feedback #${item.id}` });
-      image.addEventListener('error', () => {
-        image.replaceWith(el('span', { role: 'alert' }, 'Screenshot unavailable. Refresh to try again.'));
-      });
-      image.src = href;
-      panel.append(
-        el('a', {
-          href, target: '_blank', rel: 'noopener noreferrer', 'data-control': 'screenshot',
-          'aria-label': 'Open full-size screenshot in a new tab',
-        }, image),
-        el('a', { href, download: `feedback-${item.id}.${ext}`, class: 'adm-link-btn', 'data-control': 'download' }, 'Download screenshot'),
-      );
-    }
+    if (item.hasScreenshot) panel.append(feedbackScreenshot(item));
     if (item.consoleLogs) {
       const copy = el('button', { type: 'button', class: 'adm-btn', 'data-control': 'copy-log' }, 'Copy');
       const status = el('span', { role: 'status' });

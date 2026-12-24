@@ -9,10 +9,11 @@
  * - 3-stage determinate progress bar (scaleX on compositor) + 6-language stage copy
  * - Anti-flicker minimum visible hold (~260 ms) + smooth 220 ms crossfade-out
  * - Monotonic token cancellation so rapid multi-era switches never hang or leak timers
+ * - One language at a time: a locale pack that is still loading never mixes its words with the English fallback
  */
 import { TEMPLE_ERA_IDS } from '../data/eraLayout';
 import type { TempleEraId, TempleEraSpec } from '../data/eras';
-import { baseLang, isRtlLang, localizeEraName, localizeEraSubtitle, type Lang } from '../data/i18n';
+import { baseLang, isLocalePackLoaded, isRtlLang, localizeEraName, localizeEraSubtitle, type Lang } from '../data/i18n';
 
 export type EraTransitionStage = 'loading' | 'building' | 'entering';
 
@@ -195,6 +196,8 @@ export interface EraTransitionShowOptions {
   readonly fromEra: TempleEraId;
   readonly toEra: TempleEraId;
   readonly lang: Lang;
+  /** The last language whose pack arrived. The veil opens in it while the pack of `lang` is still loading. */
+  readonly fallbackLang?: Lang;
   readonly stage?: EraTransitionStage;
   readonly immediate?: boolean;
   readonly delayMs?: number;
@@ -214,11 +217,20 @@ export interface EraTransitionVeilController {
   show(opts: EraTransitionShowOptions): number;
   setStage(stage: EraTransitionStage, token?: number, progressOverride?: number): void;
   hide(token?: number, options?: { readonly immediate?: boolean }): void;
+  /** Redraw in `lang`. Without its pack the veil keeps its present language, so call this again when the pack has loaded. */
   setLanguage(lang: Lang): void;
+  /** The HUD wrote itself anew, for example in another language. Cover its new nodes while the veil is up. */
+  refreshObscured(): void;
   isVisible(): boolean;
   isActive(): boolean;
   getToken(): number;
   dispose(): void;
+}
+
+/** The language to draw in: `lang` when its words are here, else the last complete one, else the built-in base language. */
+export function readyVeilLang(lang: Lang, fallback: Lang): Lang {
+  if (isLocalePackLoaded(lang)) return lang;
+  return isLocalePackLoaded(fallback) ? fallback : baseLang(lang);
 }
 
 /** Format a compact primary Torah citation (`work ref`) from `TEMPLE_ERA_MAP`. */
@@ -267,10 +279,14 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
   let currentFrom: TempleEraId = 'bayis_shlishi';
   let currentTo: TempleEraId = 'bayis_shlishi';
   let currentLang: Lang = 'en';
+  /** What the page asked for. It differs from `currentLang` only while that pack is loading. */
+  let wantedLang: Lang = 'en';
   let currentStage: EraTransitionStage = 'loading';
   let currentProgress = STAGE_PROGRESS.loading;
   const inertedEls = new Set<HTMLElement>();
   let savedFocus: HTMLElement | null = null;
+  /** The keyboard put the focus there, so it must not fall back to the page when that control is gone. */
+  let savedByKeyboard = false;
 
   const isModalLayer = (el: HTMLElement): boolean => {
     const role = el.getAttribute('role');
@@ -311,14 +327,19 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
   const applyObscuredInert = (): void => {
     const doc = container.ownerDocument as Document & { activeElement?: Element | null };
     const activeEl = (doc?.activeElement ?? null) as HTMLElement | null;
+    // A HUD that was written anew left its old nodes behind.
+    for (const el of inertedEls) {
+      if (el.isConnected === false) inertedEls.delete(el);
+    }
     for (const el of collectObscuredTargets()) {
       if (el.inert) continue;
       if (
-        !savedFocus
+        (!savedFocus || savedFocus.isConnected === false)
         && activeEl
         && (activeEl === el || (typeof el.contains === 'function' && el.contains(activeEl)))
       ) {
         savedFocus = activeEl;
+        savedByKeyboard = typeof activeEl.matches === 'function' && activeEl.matches(':focus-visible');
       }
       el.inert = true;
       inertedEls.add(el);
@@ -338,14 +359,30 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     return true;
   };
 
+  /** On a phone the HUD closes its drawer as soon as an era is chosen there. A closed drawer stays inert. */
+  const isClosedDrawer = (el: HTMLElement): boolean =>
+    el.classList.contains('hud-drawer') && !(el.parentElement?.classList.contains('has-drawer') ?? false);
+
+  /** The control that opened the veil, or its successor in a HUD that was written anew. */
+  const focusTarget = (saved: HTMLElement, byKeyboard: boolean): HTMLElement | null => {
+    if (isElementStillFocusable(saved)) return saved;
+    if (typeof container.querySelector !== 'function') return null;
+    const ref = saved.dataset.ref;
+    const successor = ref && saved.isConnected === false ? container.querySelector<HTMLElement>(`[data-ref="${ref}"]`) : null;
+    if (successor && isElementStillFocusable(successor)) return successor;
+    const trigger = byKeyboard ? container.querySelector<HTMLElement>('.hud-brand-trigger') : null;
+    return trigger && isElementStillFocusable(trigger) ? trigger : null;
+  };
+
   const releaseObscuredInert = (): void => {
     for (const el of inertedEls) {
-      el.inert = false;
+      if (!isClosedDrawer(el)) el.inert = false;
     }
     inertedEls.clear();
     if (!savedFocus) return;
-    const toRestore = savedFocus;
+    const toRestore = focusTarget(savedFocus, savedByKeyboard);
     savedFocus = null;
+    savedByKeyboard = false;
     const doc = container.ownerDocument as Document & {
       activeElement?: Element | null;
       body?: Element | null;
@@ -353,7 +390,7 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     };
     const activeEl = doc?.activeElement ?? null;
     const nothingFocused = !activeEl || activeEl === doc?.body || activeEl === doc?.documentElement;
-    if (nothingFocused && isElementStillFocusable(toRestore) && typeof toRestore.focus === 'function') {
+    if (nothingFocused && toRestore && typeof toRestore.focus === 'function') {
       toRestore.focus({ preventScroll: true });
     }
   };
@@ -625,7 +662,8 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     const alreadyVisible = Boolean(rootEl && !rootEl.hidden && !rootEl.classList.contains('is-leaving'));
     currentFrom = opts.fromEra;
     currentTo = opts.toEra;
-    currentLang = opts.lang;
+    wantedLang = opts.lang;
+    currentLang = readyVeilLang(wantedLang, opts.fallbackLang ?? currentLang);
     currentStage = stage;
     currentProgress = STAGE_PROGRESS[stage];
 
@@ -634,6 +672,8 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
       const root = ensureDom();
       active = true;
       root.classList.remove('is-leaving');
+      // A delayed veil may find that the pack arrived in the meantime.
+      currentLang = readyVeilLang(wantedLang, currentLang);
       renderContent();
       applyObscuredInert();
       announceStatus();
@@ -696,11 +736,17 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     }
   };
 
+  const refreshObscured = (): void => {
+    if (active && rootEl && !rootEl.hidden) applyObscuredInert();
+  };
+
   const setLanguage = (lang: Lang): void => {
+    wantedLang = lang;
+    if (!isLocalePackLoaded(lang)) return;
     currentLang = lang;
     if (!rootEl || rootEl.hidden) return;
     renderContent();
-    if (active) applyObscuredInert();
+    refreshObscured();
     announceStatus();
   };
 
@@ -729,6 +775,7 @@ export function createEraTransitionVeil(options: EraTransitionVeilOptions): EraT
     setStage,
     hide,
     setLanguage,
+    refreshObscured,
     isVisible,
     isActive,
     getToken,

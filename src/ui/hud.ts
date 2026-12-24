@@ -134,6 +134,8 @@ export interface SceneState {
   /** How the rites of the Avodah are drawn: clean classroom marks, or the halachic mechanics as they were done. */
   readonly realism: AvodahRealismMode;
   readonly studyModalOpen: boolean;
+  /** The era transition screen covers the HUD. Its shortcuts must not open anything underneath. */
+  readonly eraVeiled?: boolean;
   /** Whether the scene is currently showing night lighting (live Jerusalem night or dark solar hour). */
   readonly isNight?: boolean;
   /** Whether the sky is actively following live Jerusalem night hours. */
@@ -652,7 +654,17 @@ const shirOf = ({ shirShelYom: { day, psalm, psalmHe, title } }: LiveMikdashMome
   return t(lang, 'liveShir', locShir?.dayName ?? day[eff], eff === 'he' ? psalmHe : psalm, locShir?.opening ?? title[eff]);
 };
 
-const liveMomentTitle = (moment: LiveMikdashMoment, lang: Lang): string => {
+/** The name of a guided sequence or a festival. */
+export const guideTitle = (guide: AvodahSequence | FestivalEventSpec, lang: Lang): string => {
+  const id: GuideId = guide.id;
+  const { title } = guide[baseLang(lang)];
+  if (id === 'yom_kippur') return t(lang, 'yom_kippur');
+  return getLocaleAvodah(lang)?.sequences[id]?.title
+    ?? getLocaleEvents(lang)?.[id]?.title
+    ?? (isIndividualKorbanSequenceId(id) ? localizeKorbanStageTitle(lang, id, title) : isFestival(id) ? localizeFestivalTitle(lang, id, title) : title);
+};
+
+export const liveMomentTitle = (moment: LiveMikdashMoment, lang: Lang): string => {
   const locContent = getLocaleContent(lang);
   if (locContent) {
     const slotTitle = moment.kind === 'sequence' && 'dailySlotId' in moment
@@ -1910,22 +1922,15 @@ export class TempleHUD {
       if (sequence) {
         const guide = this.sequenceOf(sequence.id);
         const eff = baseLang(this.lang);
-        const { stages, [eff]: text } = guide;
+        const { stages } = guide;
         const currentStage = stages[sequence.stage]!;
         const stageGuide = avodahGuide?.getAvodahStageGuide(sequence.id, currentStage.id, currentStage, era, shittah) ?? null;
         this.activeStageGuide = stageGuide;
         const locAv = getLocaleAvodah(this.lang);
         const locEv = getLocaleEvents(this.lang);
         const locSeqs = locAv?.sequences;
-        const guideTitle = sequence.id === 'yom_kippur'
-          ? t(this.lang, 'yom_kippur')
-          : locSeqs?.[sequence.id]?.title
-            ?? locEv?.[sequence.id]?.title
-            ?? (isIndividualKorbanSequenceId(sequence.id)
-              ? localizeKorbanStageTitle(this.lang, sequence.id, text.title)
-              : isFestival(sequence.id) ? localizeFestivalTitle(this.lang, sequence.id, text.title) : text.title);
         // The number comes first, so that a long name never hides it. What is cut short can be read in the tooltip.
-        const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle}`;
+        const count = `${t(this.lang, 'stageOf', sequence.stage + 1, stages.length)} · ${guideTitle(guide, this.lang)}`;
         const locStage = locSeqs?.[sequence.id]?.stages[currentStage.id]
           ?? locEv?.[sequence.id]?.stages[currentStage.id];
         const locRashiAlt = sequence.id === 'yom_kippur' && shittah.yomKippurMusafOrder === 'r_eliezer_afternoon'
@@ -2198,12 +2203,13 @@ export class TempleHUD {
       item.addEventListener('click', (event) => {
         const picked = item.dataset.eraPick as TempleEraId | undefined;
         this.setEraMenu(false);
+        // As elsewhere: after a pointer click, Space and the arrows go back to the scene. The keyboard returns to its opener
+        // before the era changes, because the transition screen covers the HUD at once and gives back the focus it found.
+        if (event.detail === 0) this.ref('eraTrigger').focus({ preventScroll: true });
         if (picked && picked !== this.actions.state.era) {
           this.actions.setEra(picked, true);
           this.actions.refresh();
         }
-        // As elsewhere: after a pointer click, Space and the arrows go back to the scene.
-        if (event.detail === 0) this.ref('eraTrigger').focus({ preventScroll: true });
       }, { signal });
     }
     click(this.ref('walkMenu'), () => this.showTab(this.tab));
@@ -2631,7 +2637,7 @@ export class TempleHUD {
       const guide = this.sequenceOf(sequence.id);
       const { stages, [eff]: text } = guide;
       const stage = stages[sequence.stage];
-      const guideTitle = sequence.id === 'yom_kippur'
+      const name = sequence.id === 'yom_kippur'
         ? t(lang, 'yom_kippur')
         : isFestival(sequence.id)
           ? localizeFestivalTitle(lang, sequence.id, text.title)
@@ -2641,7 +2647,7 @@ export class TempleHUD {
           ? (getLocaleEvents(lang)?.[sequence.id]?.stages[stage.id]?.title ?? stage[eff].title)
           : (getLocaleAvodah(lang)?.sequences[sequence.id]?.stages[stage.id]?.title ?? stage[eff].title))
         : '';
-      title = stageTitle ? `${guideTitle} · ${stageTitle}` : guideTitle;
+      title = stageTitle ? `${name} · ${stageTitle}` : name;
     } else if (film.mode === 'cinematic') {
       active = true;
       isPlaying = film.playing;
@@ -2697,6 +2703,7 @@ export class TempleHUD {
   private onKey(event: KeyboardEvent): void {
     noteKeyboard(event);
     if (document.body.classList.contains('has-search') || document.body.classList.contains('has-inline-review')) return;
+    if (this.actions.state.eraVeiled) return;
     const searchKey = (event.ctrlKey || event.metaKey) && (event.code === 'KeyK' || event.key.toLowerCase() === 'k');
     // On a Hebrew keyboard Q also writes a slash, but it doubles as the movement key.
     const slash = (!event.shiftKey && event.code === 'Slash') || (event.key === '/' && event.code !== 'KeyQ');
