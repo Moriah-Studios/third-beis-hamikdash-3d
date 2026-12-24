@@ -86,6 +86,8 @@ export const BLOOD_FLAGS = {
   ulamPortal20: 64,
   gateEilim60: 128,
   evenHashtiyahWest: 256,
+  /** Rich architectural detail: fluted colonnades, pilasters, 38 Tza'os, battlements & flat Sanctuary UV. */
+  detailedMasonry: 512,
 } as const;
 export type BloodFlag = keyof typeof BLOOD_FLAGS;
 
@@ -411,6 +413,7 @@ export function bloodPlan(shittah: Readonly<ShittahOptions>): number | null {
   if (shittah.masterLayout !== 'yechezkel_500' || shittah.lishkosHakodesh !== 'two_rows' || shittah.devirCeiling !== 'amos_20') return null;
   return bloodFlags({
     omitAltar: true,
+    detailedMasonry: true,
     // The kernel knows the round steps and the stone lattice. For the other opinions the parts of shittahVisuals.ts stay.
     ezrasNashimThird: shittah.ezrasNashim === 'included' && shittah.nikanorStepsCurve === 'convex_drum',
     soregChel: shittah.outerCourt === 'soreg_chel' && shittah.soregMaterial === 'limestone_lattice',

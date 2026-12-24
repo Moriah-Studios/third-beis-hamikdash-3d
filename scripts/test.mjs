@@ -30320,8 +30320,11 @@ async function checkPass150BloodWasm(vite) {
 
   // 4. Which readings the kernel builds, and which parts of the standard House make room.
   const plan = (options) => blood.bloodPlan({ ...DEFAULT_SHITTAH, ...options });
-  assert.equal(plan({}), BLOOD_FLAGS.omitAltar);
-  assert.equal(plan({ ezrasNashim: 'included', gateEilim: 'sixty_amos' }), BLOOD_FLAGS.omitAltar | BLOOD_FLAGS.ezrasNashimThird | BLOOD_FLAGS.gateEilim60);
+  assert.equal(plan({}), BLOOD_FLAGS.omitAltar | BLOOD_FLAGS.detailedMasonry);
+  assert.equal(
+    plan({ ezrasNashim: 'included', gateEilim: 'sixty_amos' }),
+    BLOOD_FLAGS.omitAltar | BLOOD_FLAGS.detailedMasonry | BLOOD_FLAGS.ezrasNashimThird | BLOOD_FLAGS.gateEilim60,
+  );
   assert.equal(blood.kedushahFlags({ ...DEFAULT_SHITTAH, harHaBayisScale: 'kanim_500' }) & 16, 16);
   const part = (name, ...children) => { const at = new T.Group(); at.name = name; if (children.length) at.add(...children); return at; };
   const light = new T.PointLight();
@@ -30544,7 +30547,10 @@ async function checkPass150BloodWasm(vite) {
   guided.setExternalWallStepper((...args) => { steps++; return real.walkStep(...args).position; });
   wander(guided).forEach((at, i) => assert.ok(Math.hypot(at[0] - own[i][0], at[2] - own[i][2]) < 1.5, `Walk ${i} ends at ${at} and not near ${own[i]}`));
   assert.ok(steps > 200);
-  for (const ezrasNashimThird of [false, true]) checkMasonry(real.buildBayisShlishi(library, { ezrasNashimThird, amahMeters: 0.48 }), library);
+  for (const ezrasNashimThird of [false, true]) {
+    checkMasonry(real.buildBayisShlishi(library, { ezrasNashimThird, amahMeters: 0.48 }), library);
+    checkMasonry(real.buildBayisShlishi(library, { ezrasNashimThird, detailedMasonry: true, amahMeters: 0.48 }), library);
+  }
   real.dispose();
   for (const material of Object.values(library)) material.dispose();
   console.log(`  PASS  The real kernel: ${places} places with the level of kedushahZones.ts, ${steps} steps, two sets of masonry`);
