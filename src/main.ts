@@ -90,6 +90,7 @@ import type { ContextPinsController } from './builders/contextPinsAndHorizon';
 import type { ShiurStudio, ShiurCapturedView } from './ui/shiurStudio';
 import type { AccountModalController, AccountModalTab, AccountAuthMode } from './ui/accountModal';
 import type { SignupNudgeController } from './ui/signupNudge';
+import type { EraTransitionStage, EraTransitionVeilController } from './ui/eraTransitionVeil';
 import type { UserBookmark, UserShittahPreset } from './data/accountClient';
 import {
   apiFetch, getPublicOrigin, getPublicPageUrl, isNativeApp, registerAppUrlOpenHandler, registerBackButtonHandler, saveOrShareFile,
@@ -1980,6 +1981,29 @@ async function boot(): Promise<Temple> {
       });
     });
   };
+  /**
+   * Yield until the browser has actually painted and committed the current DOM update
+   * (double rAF with a bounded timeout fallback for backgrounded tabs) before running
+   * heavy synchronous 3D era construction.
+   */
+  const yieldEraPaint = (): Promise<void> => {
+    if (deterministic) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      const fallback = window.setTimeout(finish, 120);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          window.clearTimeout(fallback);
+          finish();
+        });
+      });
+    });
+  };
 
   status(t(lang, 'loadingMountain'), 16);
   await yieldPaint();
@@ -2502,17 +2526,25 @@ async function boot(): Promise<Temple> {
     if (houseStands) return Promise.resolve();
     if (architectureTask) return architectureTask;
     // A reading can ask for the House from an earlier era. The veil then names the era in view.
-    const veil = showEraVeil(era, true);
+    const ownVeil = !eraVeil?.isActive();
+    const veil = ownVeil ? showEraVeil(era, true, builtEra, 'loading') : undefined;
     return (architectureTask = (async () => {
       void prefetchArchitectureGeometry();
+      if (ownVeil && veil !== undefined) await yieldEraPaint();
+      setEraVeilStage('building', veil);
       // The build holds the page, so what says that it is loading is painted first.
-      await yieldPaint();
+      await yieldEraPaint();
       installArchitecture(await buildTempleArchitectureAsync(materials));
+      if (ownVeil && veil !== undefined) setEraVeilStage('entering', veil);
     })().catch((error: unknown) => {
       architectureTask = null;
+      if (ownVeil && veil !== undefined) hideEraVeil(veil, true);
       throw error;
-    }).finally(() => { window.requestAnimationFrame(() => hideEraVeil(veil)); }));
+    }).finally(() => {
+      if (ownVeil && veil !== undefined) window.requestAnimationFrame(() => hideEraVeil(veil));
+    }));
   };
+  const eraVeilModTask = import('./ui/eraTransitionVeil');
   const {
     AWE_MOMENTS, CinematicFlythrough, PASSPORT_KEILIM_IDS, SOURCE_INDEX_MAP, STORY_MENU, SceneInspector, SourcePicker,
     TEMPLE_ERA_MAP, TempleHUD, WALKTHROUGH_KEY, Walkthrough, cameraForEraZone, classifyEraZone, deleteMyTour, disposeGoogleSignIn, encodeShittah,
@@ -2522,6 +2554,7 @@ async function boot(): Promise<Temple> {
     saveShittahPreset, setMinimapAmahScale, setMinimapTempleHidden, setRemotePrefsHandler, shareMyTour, subscribeAccount, topDialog,
     verifyEmailToken, walkSpotForEraZone,
   } = await loadInterface();
+  const { createEraTransitionVeil } = await eraVeilModTask;
   const film = new CinematicFlythrough(engine, { deterministic, lighting: firstLight });
   let audio: TempleAudio | undefined;
   let audioEngine: AudioEngine | undefined;
@@ -2915,6 +2948,7 @@ async function boot(): Promise<Temple> {
     syncHudAfterEra?.();
   };
   const eraFailed = (): void => {
+    hideEraVeil(undefined, true);
     if (era !== builtEra) setEra(builtEra, true);
     hud.notify('studyFailed');
   };
@@ -2925,9 +2959,17 @@ async function boot(): Promise<Temple> {
       if (showPeople) await ensurePeople();
       // Hydrate Sanctuary-interior stations (plus blessing pair) to HERO before copyFigure() snapshots them.
       kohanim.hydrateStations(['lights', 'bread', 'blessing--1', 'blessing-1'], 0);
-      return attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
+      const controller = attach((await import('./builders/templeEras')).buildTempleEras(materials, thirdTemple, {
         skinMaps: maps, kohanimGroup: kohanim.group, surveyRoot: surveyed,
       }), false);
+      if (started && !deterministic && !vr?.isPresenting && inEarlierEra() && !controller.hasBuilt(era)) {
+        setEraVeilStage('building');
+        await Promise.all([
+          yieldEraPaint(),
+          controller.prefetchEra?.(era).catch(() => {}),
+        ]);
+      }
+      return controller;
     },
     (controller) => {
       clearFestival();
@@ -3563,15 +3605,7 @@ async function boot(): Promise<Temple> {
   let compareRequested = false;
   let comparison: { a: ShittahOptions; b: ShittahOptions; opacity: number } | undefined;
 
-  /** Translucent transition veil shown only when switching eras actually waits on async chunks/geometry. */
-  const ERA_LOADING_PREFIX: Readonly<Record<Lang, string>> = {
-    en: 'Loading',
-    he: 'טוען את',
-    yi: 'לאָדט',
-    fr: 'Chargement :',
-    ru: 'Загрузка:',
-    es: 'Cargando',
-  };
+  /** Museum-grade 7-Era Transition Screen shown only when switching eras actually waits on async chunks or unbuilt geometry. */
   // A screen reader only follows a live region that was on the page before its text, so this one is there from the start.
   const eraStatusEl = document.createElement('p');
   eraStatusEl.id = 'era-status';
@@ -3579,76 +3613,42 @@ async function boot(): Promise<Temple> {
   eraStatusEl.setAttribute('role', 'status');
   eraStatusEl.setAttribute('aria-live', 'polite');
   ui.appendChild(eraStatusEl);
-  let eraVeilEl: HTMLDivElement | null = null;
-  let eraVeilDelayTimer: number | undefined;
+  let eraVeil: EraTransitionVeilController | undefined = createEraTransitionVeil({
+    container: ui,
+    statusEl: eraStatusEl,
+    eraMap: TEMPLE_ERA_MAP,
+    canShow: () => !deterministic && started && !vr?.isPresenting,
+  });
   let eraVeilToken = 0;
-  const hideEraVeil = (token?: number): void => {
+  let eraTransitionToken = 0;
+  const hideEraVeil = (token?: number, immediate = false): void => {
     if (token !== undefined && token !== eraVeilToken) return;
-    if (eraVeilDelayTimer !== undefined) {
-      window.clearTimeout(eraVeilDelayTimer);
-      eraVeilDelayTimer = undefined;
-    }
-    if (!eraVeilEl) return;
-    eraVeilEl.classList.remove('is-visible');
-    eraVeilEl.hidden = true;
-    eraStatusEl.textContent = '';
+    eraVeil?.hide(token, immediate ? { immediate: true } : undefined);
   };
-  const showEraVeil = (targetEra: TempleEraId, immediate: boolean): number => {
-    const token = ++eraVeilToken;
-    if (deterministic || !started || vr?.isPresenting) return token;
-    if (eraVeilDelayTimer !== undefined) {
-      window.clearTimeout(eraVeilDelayTimer);
-      eraVeilDelayTimer = undefined;
+  const setEraVeilStage = (stage: EraTransitionStage, token?: number, progress?: number): void => {
+    if (token !== undefined && token !== eraVeilToken) return;
+    eraVeil?.setStage(stage, token, progress);
+  };
+  const showEraVeil = (
+    targetEra: TempleEraId,
+    immediate: boolean,
+    fromEra: TempleEraId = builtEra,
+    stage: EraTransitionStage = 'loading',
+  ): number => {
+    if (eraVeil) {
+      eraVeilToken = eraVeil.show({ fromEra, toEra: targetEra, lang, stage, immediate });
+    } else {
+      eraVeilToken += 1;
     }
-    const reveal = (): void => {
-      if (token !== eraVeilToken || deterministic || vr?.isPresenting) return;
-      if (!eraVeilEl) {
-        eraVeilEl = document.createElement('div');
-        eraVeilEl.id = 'era-veil';
-        eraVeilEl.className = 'era-veil';
-        eraVeilEl.setAttribute('aria-hidden', 'true');
-        eraVeilEl.hidden = true;
-        ui.appendChild(eraVeilEl);
-      }
-      const eraInfo = TEMPLE_ERA_MAP[targetEra];
-      const localizedName = localizeEraName(lang, eraInfo);
-      eraVeilEl.lang = lang;
-      eraVeilEl.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
-      eraVeilEl.replaceChildren();
-      const card = document.createElement('div');
-      card.className = 'era-veil-card';
-      const heTitle = document.createElement('p');
-      heTitle.className = 'era-veil-he';
-      heTitle.lang = 'he';
-      heTitle.dir = 'rtl';
-      heTitle.textContent = eraInfo.he.name;
-      const label = document.createElement('p');
-      label.className = 'era-veil-label';
-      label.textContent = `${ERA_LOADING_PREFIX[lang]} ${localizedName}…`;
-      const bar = document.createElement('div');
-      bar.className = 'era-veil-bar';
-      bar.setAttribute('aria-hidden', 'true');
-      bar.appendChild(document.createElement('i'));
-      card.append(heTitle, label, bar);
-      eraVeilEl.appendChild(card);
-      eraVeilEl.hidden = false;
-      eraStatusEl.lang = lang;
-      eraStatusEl.dir = eraVeilEl.dir;
-      eraStatusEl.textContent = label.textContent;
-      void eraVeilEl.offsetWidth;
-      eraVeilEl.classList.add('is-visible');
-    };
-    if (immediate) reveal();
-    else eraVeilDelayTimer = window.setTimeout(reveal, 140);
-    return token;
+    return eraVeilToken;
   };
 
   /** A sequence that is open goes on in the new era, at the same stage. */
   const setEra = (next: TempleEraId, fly: boolean): Promise<void> | undefined => {
     const prevEra = era;
+    const fromEra = builtEra;
     const changed = next !== era;
     let eraLoad: Promise<void> | undefined;
-    let veilToken: number | undefined;
     // Explicitly selecting an era (fly = true) exits "Today only" so the chosen Temple is visible.
     if (fly && today === 'present_only') setPresentDay('off');
     // The vault closes first, so that the new era opens at the view from before it and not under the ground.
@@ -3667,53 +3667,7 @@ async function boot(): Promise<Temple> {
       leaveSequence();
       exitedIncompatibleFestival = true;
     }
-    if (changed) {
-      era = next;
-      subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
-      sightlinesOverlay?.setVisible(sightlinesOn, era);
-      eraGhostOverlay?.setCurrentEra(era);
-      contextPins?.setEra(era);
-      if (certaintyOn && certaintyLens) certaintyLens.refresh(certaintyRootsForLenses());
-      // The stone under the markers is gone, and tracked people belong to the old era.
-      followPersonKey = null;
-      personCardCtrl?.close();
-      personCardCtrl?.updateCallouts([], lang);
-      ruler?.clear();
-      const waitingForEra = !eraStands();
-      if (waitingForEra && started) {
-        veilToken = showEraVeil(next, true);
-      }
-      try {
-        eraLoad = syncEra(inEarlierEra());
-      } catch (error) {
-        if (veilToken !== undefined) hideEraVeil(veilToken);
-        era = prevEra;
-        deferredEraUi = false;
-        pendingVrPrevEra = null;
-        if (openFestival()) syncFestival(false);
-        console.error('Era build failed:', error);
-        hud.notify('studyFailed');
-        return undefined;
-      }
-      if (veilToken !== undefined && !eraLoad) {
-        hideEraVeil(veilToken);
-        veilToken = undefined;
-      } else if (eraLoad && veilToken === undefined && started) {
-        veilToken = showEraVeil(next, false);
-      }
-      if (waitingForEra && !eraStands()) {
-        deferredEraUi = true;
-        pendingVrPrevEra = prevEra;
-      } else {
-        deferredEraUi = false;
-        pendingVrPrevEra = null;
-        engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
-        syncMountMode();
-        life?.setEra(era);
-        film.setEra(next);
-        regroundVrForEra(prevEra, next);
-        labelPage(next, today === 'present_only');
-      }
+    const applyPostEraSystems = (): void => {
       lens?.setEra(era, shittah);
       const previousComparison = comparison;
       compareBar?.setEra(era);
@@ -3731,29 +3685,155 @@ async function boot(): Promise<Temple> {
       if (era === 'bayis_shlishi' && prevEra !== 'bayis_shlishi') {
         materials.evictUnusedTiles(engine.scene);
       }
-      if (started) {
-        if (eraLoad) {
-          const activeToken = veilToken;
-          void eraLoad.then(() => {
-            invalidateInteriorReflection();
-          }).finally(() => {
-            if (activeToken !== undefined) {
-              window.requestAnimationFrame(() => hideEraVeil(activeToken));
+    };
+    if (changed) {
+      const transitionToken = ++eraTransitionToken;
+      era = next;
+      subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
+      sightlinesOverlay?.setVisible(sightlinesOn, era);
+      eraGhostOverlay?.setCurrentEra(era);
+      contextPins?.setEra(era);
+      if (certaintyOn && certaintyLens) certaintyLens.refresh(certaintyRootsForLenses());
+      // The stone under the markers is gone, and tracked people belong to the old era.
+      followPersonKey = null;
+      personCardCtrl?.close();
+      personCardCtrl?.updateCallouts([], lang);
+      ruler?.clear();
+      const interactiveVeil = started && !deterministic && !vr?.isPresenting;
+      const needsUnbuiltEra = !eraStands() || (inEarlierEra() && Boolean(earlier) && !earlier!.hasBuilt(next));
+      if (interactiveVeil && needsUnbuiltEra) {
+        // Reveal & actually paint the 7-Era Transition Screen BEFORE any synchronous 3D era build runs.
+        const veilToken = showEraVeil(next, true, fromEra, 'loading');
+        deferredEraUi = true;
+        pendingVrPrevEra = fromEra;
+        const transitionTask = (async () => {
+          if (inEarlierEra() && earlier) {
+            await Promise.all([
+              yieldEraPaint(),
+              earlier.prefetchEra?.(next).catch(() => {}),
+            ]);
+          } else {
+            await yieldEraPaint();
+          }
+          if (transitionToken !== eraTransitionToken) return;
+          if (inEarlierEra() && earlier && !earlier.hasBuilt(next)) {
+            setEraVeilStage('building', veilToken);
+            await yieldEraPaint();
+            if (transitionToken !== eraTransitionToken) return;
+          }
+          let loadTask: Promise<void> | undefined;
+          try {
+            loadTask = syncEra(inEarlierEra());
+          } catch (error) {
+            if (transitionToken === eraTransitionToken) {
+              hideEraVeil(veilToken, true);
+              era = builtEra;
+              deferredEraUi = false;
+              pendingVrPrevEra = null;
+              if (openFestival()) syncFestival(false);
+              hud.sync();
+              syncAddress();
+              console.error('Era build failed:', error);
+              hud.notify('studyFailed');
             }
-          });
-        } else {
+            return;
+          }
+          if (loadTask) {
+            await loadTask;
+          }
+          if (transitionToken !== eraTransitionToken) return;
+          if (builtEra !== next) {
+            hideEraVeil(veilToken, true);
+            return;
+          }
+          applyPostEraSystems();
           invalidateInteriorReflection();
+          syncViewerMinimap();
+          setEraVeilStage('entering', veilToken);
+        })().finally(() => {
+          pending.delete(transitionTask);
+        });
+        pending.add(transitionTask);
+        eraLoad = transitionTask;
+        void transitionTask.then(() => {
+          if (transitionToken !== eraTransitionToken || builtEra !== next) return;
+          // Wait one rendered frame of the newly settled Sanctuary before beginning the smooth crossfade-out.
+          window.requestAnimationFrame(() => {
+            if (transitionToken !== eraTransitionToken) return;
+            hideEraVeil(veilToken);
+          });
+        });
+      } else {
+        if (eraVeil?.isVisible() || eraVeil?.isActive()) {
+          eraVeil.hide(undefined, { immediate: !eraVeil.isVisible() });
+        }
+        const waitingForEra = !eraStands();
+        let veilToken: number | undefined;
+        if (waitingForEra && started) {
+          veilToken = showEraVeil(next, true, fromEra, 'loading');
+        }
+        try {
+          eraLoad = syncEra(inEarlierEra());
+        } catch (error) {
+          if (veilToken !== undefined) hideEraVeil(veilToken, true);
+          era = prevEra;
+          deferredEraUi = false;
+          pendingVrPrevEra = null;
+          if (openFestival()) syncFestival(false);
+          console.error('Era build failed:', error);
+          hud.notify('studyFailed');
+          return undefined;
+        }
+        if (veilToken !== undefined && !eraLoad) {
+          hideEraVeil(veilToken, true);
+          veilToken = undefined;
+        } else if (eraLoad && veilToken === undefined && started) {
+          veilToken = showEraVeil(next, false, fromEra, 'loading');
+        }
+        if (waitingForEra && !eraStands()) {
+          deferredEraUi = true;
+          pendingVrPrevEra = prevEra;
+        } else {
+          deferredEraUi = false;
+          pendingVrPrevEra = null;
+          engine.terrain?.setWestBridgeVisible(era === 'bayis_shlishi' && !existingPlatformOn);
+          syncMountMode();
+          life?.setEra(era);
+          film.setEra(next);
+          regroundVrForEra(prevEra, next);
+          labelPage(next, today === 'present_only');
+        }
+        applyPostEraSystems();
+        if (started) {
+          if (eraLoad) {
+            const activeToken = veilToken;
+            void eraLoad.then(() => {
+              invalidateInteriorReflection();
+            }).finally(() => {
+              if (activeToken !== undefined) {
+                window.requestAnimationFrame(() => hideEraVeil(activeToken));
+              }
+            });
+          } else {
+            invalidateInteriorReflection();
+          }
         }
       }
     }
     if (sequence && changed) {
-      startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true);
+      const seqId = sequence.id;
+      const runSeq = (): void => {
+        if (era !== next || !sequence || sequence.id !== seqId) return;
+        startSequence(sequence.id, sequence.stage, sequence.playing, undefined, false, true);
+      };
+      if (eraLoad && started && !deterministic) void eraLoad.then(runSeq);
+      else runSeq();
     } else if (fly && !wasWalking) {
       playSequence(false);
       // Preserve the user's exact relative camera distance, angle, zoom & focal landmark across eras
       // (e.g., switching eras while inspecting the Mizbeiach keeps the same framing on the next era's Mizbeiach).
       const { pos, target, fov } = changed && started && !exitedIncompatibleFestival
-        ? remapCameraAcrossEras(prevEra, next, prevCamAmos, prevTargetAmos, prevFov)
+        ? remapCameraAcrossEras(fromEra, next, prevCamAmos, prevTargetAmos, prevFov)
         : TEMPLE_ERA_MAP[next].overviewCameraAmos;
       const runFly = (): void => {
         if (era !== next || vr?.isPresenting) return;
@@ -5791,6 +5871,7 @@ async function boot(): Promise<Temple> {
     inlineReviewer?.setLanguage(lang);
     accountModal?.setLanguage(lang);
     signupNudge?.setLanguage(lang);
+    eraVeil?.setLanguage(lang);
     compareBar?.setLang(lang);
     labelPage(era, today === 'present_only');
     scaleRef?.setLanguage(next);
@@ -5856,6 +5937,7 @@ async function boot(): Promise<Temple> {
           classroom?.setLanguage(next);
           palette?.setLang(next);
           inlineReviewer?.setLanguage(next);
+          eraVeil?.setLanguage(next);
           compareBar?.setLang(next);
         }
       }).catch((error: unknown) => {
@@ -7744,6 +7826,8 @@ async function boot(): Promise<Temple> {
     accountModal = undefined;
     signupNudge?.dispose();
     signupNudge = undefined;
+    eraVeil?.dispose();
+    eraVeil = undefined;
     if (resizeRaf !== undefined) {
       window.cancelAnimationFrame(resizeRaf);
       resizeRaf = undefined;
@@ -8020,7 +8104,7 @@ async function boot(): Promise<Temple> {
       params,
       mount: (node) => { hud.attach(node); return () => hud.detach(node); },
       clear: () => sceneFree() && !document.body.classList.contains('has-walkthrough') && !personCardCtrl?.isOpen
-        && !listenIn?.isOpen && !compareBar?.isOpen() && (eraVeilEl?.hidden ?? true) && !topDialog(),
+        && !listenIn?.isOpen && !compareBar?.isOpen() && !(eraVeil?.isVisible() ?? false) && !topDialog(),
       settled: () => !film.flying,
       onEmail: () => { void openAccountModal('account', { authMode: 'register' }).catch(studyError); },
       onGoogleFailed: (code) => { void toastAccountError(code).catch(studyError); },

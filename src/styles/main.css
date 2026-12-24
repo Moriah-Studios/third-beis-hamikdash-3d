@@ -67,66 +67,364 @@
 .hud [hidden] { display: none !important; }
 .hud[data-mode='full'] :is(.hud-vignette, .hud-bar) { display: none; }
 
-/* Lightweight translucent veil shown only while a cold/heavy era transition loads. */
+/* Museum-grade 7-Era Transition Screen shown only while a cold/unbuilt era transition loads or builds. */
 .era-veil {
   position: fixed;
   inset: 0;
   z-index: var(--z-banner);
   display: grid;
   place-items: center;
-  padding: 20px;
-  background: radial-gradient(circle at 50% 44%, rgba(28, 22, 14, 0.56), rgba(11, 10, 13, 0.78) 72%);
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  background: radial-gradient(ellipse 68% 58% at 50% 44%, rgba(36, 27, 15, 0.58), rgba(11, 10, 13, 0.84) 72%, rgba(8, 7, 10, 0.92) 100%);
   backdrop-filter: var(--panel-blur-sm);
   -webkit-backdrop-filter: var(--panel-blur-sm);
+  overscroll-behavior: contain;
   opacity: 0;
-  pointer-events: auto;
-  transition: opacity 180ms ease;
+  pointer-events: none;
+  transition: opacity 220ms ease;
 }
 .era-veil[hidden] { display: none !important; }
-.era-veil.is-visible { opacity: 1; }
+.era-veil.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transition: none;
+}
+.era-veil.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
 .era-veil-card {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 8px;
-  min-width: min(320px, 86vw);
-  padding: 20px 26px;
-  border: 1px solid rgba(224, 190, 90, 0.36);
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 22px 26px 20px;
+  border: 1px solid rgba(224, 190, 90, 0.44);
   border-radius: 14px;
-  background: rgba(13, 11, 8, 0.88);
+  background: linear-gradient(180deg, rgba(20, 16, 11, 0.94) 0%, rgba(12, 10, 8, 0.96) 100%);
   text-align: center;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(246, 239, 224, 0.08);
+  contain: layout style;
+  transform: translateY(0) scale(1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+.era-veil-card::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(224, 190, 90, 0.16);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.era-veil.is-visible .era-veil-card { transform: translateY(0) scale(1); transition: none; }
+.era-veil.is-leaving .era-veil-card { transform: translateY(-4px) scale(0.994); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* 7-Era Chronological Timeline Strip (mirrors automatically in RTL). */
+.era-veil-timeline {
+  --era-rail-y: 8.5px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: start;
+  width: 100%;
+  padding-top: 2px;
+}
+.era-veil-rail {
+  position: absolute;
+  top: var(--era-rail-y);
+  inset-inline: calc(100% / 14);
+  height: 1px;
+  background: rgba(224, 190, 90, 0.24);
+  pointer-events: none;
+}
+.era-veil-rail-span {
+  position: absolute;
+  top: -0.5px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(224, 190, 90, 0.45), #f4d88c);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  will-change: transform;
+}
+.era-veil[dir='ltr'] .era-veil-rail-span[data-travel='forward'],
+.era-veil[dir='rtl'] .era-veil-rail-span[data-travel='backward'] {
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(224, 190, 90, 0.45), #f4d88c);
+}
+.era-veil[dir='ltr'] .era-veil-rail-span[data-travel='backward'],
+.era-veil[dir='rtl'] .era-veil-rail-span[data-travel='forward'] {
+  transform-origin: right center;
+  background: linear-gradient(270deg, rgba(224, 190, 90, 0.45), #f4d88c);
+}
+.era-veil-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 2px;
+}
+.era-veil-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  margin-top: 3px;
+  border-radius: 50%;
+  border: 1px solid rgba(224, 190, 90, 0.38);
+  background: #14100b;
+  transition: transform 220ms ease, background-color 220ms ease, border-color 220ms ease;
+}
+.era-veil-node[data-state='between'] .era-veil-dot {
+  border-color: rgba(224, 190, 90, 0.66);
+  background: rgba(224, 190, 90, 0.36);
+}
+.era-veil-node[data-state='from'] .era-veil-dot {
+  border-color: rgba(246, 239, 224, 0.84);
+  background: rgba(224, 190, 90, 0.52);
+  transform: scale(1.15);
+}
+.era-veil-node[data-state='to'] .era-veil-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 2px;
+  border-color: #fae3a2;
+  background: radial-gradient(circle at 38% 35%, #fff3cf, var(--hud-gold) 68%);
+  box-shadow: 0 0 12px rgba(224, 190, 90, 0.62);
+}
+/* Destination pulse animated strictly via transform + opacity (zero box-shadow keyframes). */
+.era-veil-node[data-state='to'] .era-veil-dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(242, 211, 130, 0.72);
+  will-change: transform, opacity;
+  animation: era-veil-beacon 1.6s ease-out infinite;
+}
+@keyframes era-veil-beacon {
+  0% { transform: scale(0.85); opacity: 0.85; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+.era-veil-node-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 0.6875rem/1.2 var(--font-ui);
+  color: rgba(205, 194, 172, 0.72);
+  transition: color 200ms ease;
+}
+.era-veil:lang(he) .era-veil-node-label,
+.era-veil:lang(yi) .era-veil-node-label {
+  font-family: var(--font-hebrew);
+  font-size: 0.78rem;
+}
+.era-veil-node[data-state='between'] .era-veil-node-label { color: rgba(224, 190, 90, 0.82); }
+.era-veil-node[data-state='from'] .era-veil-node-label { color: rgba(246, 239, 224, 0.90); }
+.era-veil-node[data-state='to'] .era-veil-node-label {
+  color: var(--hud-gold);
+  font-weight: 600;
+}
+
+.era-veil-divider {
+  position: relative;
+  width: min(180px, 52%);
+  height: 1px;
+  margin: 2px 0;
+  background: linear-gradient(90deg, transparent, rgba(224, 190, 90, 0.48) 50%, transparent);
+}
+.era-veil-divider::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border: 1px solid rgba(224, 190, 90, 0.65);
+  background: #14100b;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
 .era-veil-he {
   margin: 0;
-  font: 500 clamp(1.35rem, 3vw, 1.85rem)/1.2 var(--font-hebrew);
+  font: 500 clamp(1.55rem, 3.4vw, 2.2rem)/1.18 var(--font-hebrew);
   color: var(--hud-gold);
 }
-.era-veil-label {
-  margin: 0;
-  font: 500 0.92rem/1.35 var(--font-ui);
+.era-veil-title {
+  margin: -2px 0 0;
+  font: 500 clamp(0.98rem, 1.8vw, 1.18rem)/1.28 var(--font-display);
+  letter-spacing: 0.03em;
   color: var(--hud-ivory);
 }
-.era-veil:lang(he) .era-veil-label, .era-veil:lang(yi) .era-veil-label { font-family: var(--font-hebrew); font-size: 1.04rem; }
+.era-veil-title[hidden] { display: none; }
+.era-veil:lang(he) .era-veil-title,
+.era-veil:lang(yi) .era-veil-title {
+  font-family: var(--font-hebrew);
+  letter-spacing: 0;
+}
+.era-veil-period {
+  margin: 2px 0 0;
+  padding: 3px 12px;
+  border: 1px solid rgba(224, 190, 90, 0.34);
+  border-radius: 999px;
+  background: rgba(224, 190, 90, 0.10);
+  font: 500 0.78rem/1.3 var(--font-ui);
+  color: #f0d792;
+  max-width: 100%;
+}
+.era-veil:lang(he) .era-veil-period,
+.era-veil:lang(yi) .era-veil-period {
+  font-family: var(--font-hebrew);
+  font-size: 0.88rem;
+}
+.era-veil-subtitle {
+  margin: 2px 0 0;
+  max-width: 54ch;
+  text-wrap: balance;
+  font: 400 0.94rem/1.38 var(--font-serif);
+  color: rgba(246, 239, 224, 0.92);
+}
+.era-veil:lang(he) .era-veil-subtitle,
+.era-veil:lang(yi) .era-veil-subtitle {
+  font-family: var(--font-hebrew);
+  font-size: 1rem;
+}
+.era-veil-citation {
+  margin: 0;
+  font: 400 0.78rem/1.32 var(--font-ui);
+  color: rgba(214, 196, 158, 0.84);
+}
+.era-veil-citation:lang(he) {
+  font-family: var(--font-hebrew);
+  font-size: 0.88rem;
+}
+.era-veil-citation[hidden] { display: none; }
+
+.era-veil-progress-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  width: min(300px, 84%);
+  margin-top: 6px;
+}
 .era-veil-bar {
-  width: min(210px, 64vw);
+  width: 100%;
   height: 3px;
-  margin-top: 4px;
   border-radius: 999px;
   overflow: hidden;
   background: rgba(243, 234, 214, 0.16);
 }
-.era-veil-bar > i {
+.era-veil-bar-fill {
   display: block;
-  width: 36%;
+  width: 100%;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #c9973b, #f3d280, #e2b65a);
+  background: linear-gradient(90deg, #c9973b, #f3d280 58%, #e2b65a);
+  transform-origin: left center;
+  transform: scaleX(0.22);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
-  animation: loader-glide 1.2s ease-in-out infinite;
+}
+.era-veil[dir='rtl'] .era-veil-bar-fill {
+  transform-origin: right center;
+  background: linear-gradient(270deg, #c9973b, #f3d280 58%, #e2b65a);
+}
+.era-veil-stage {
+  margin: 0;
+  font: 400 0.78rem/1.3 var(--font-ui);
+  color: var(--hud-dim);
+}
+.era-veil:lang(he) .era-veil-stage,
+.era-veil:lang(yi) .era-veil-stage {
+  font-family: var(--font-hebrew);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 520px) {
+  .era-veil-card {
+    padding: 18px 14px 16px;
+    gap: 6px;
+  }
+  .era-veil-node {
+    padding: 0 1px;
+    gap: 5px;
+  }
+  .era-veil-node-label { font-size: 0.6875rem; }
+  .era-veil:lang(he) .era-veil-node-label,
+  .era-veil:lang(yi) .era-veil-node-label { font-size: 0.74rem; }
+  .era-veil-he { font-size: clamp(1.4rem, 6.2vw, 1.8rem); }
+  .era-veil-title { font-size: 0.94rem; }
+  .era-veil-subtitle { font-size: 0.88rem; }
+  .era-veil-progress-wrap { width: min(260px, 88%); }
+}
+@media (max-height: 430px) {
+  .era-veil {
+    padding-block: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .era-veil-card {
+    padding: 12px 20px 12px;
+    gap: 5px;
+    width: min(520px, calc(100vw - 24px));
+  }
+  .era-veil-divider { margin: 0; }
+  .era-veil-he { font-size: clamp(1.25rem, 4.2vh, 1.55rem); }
+  .era-veil-title { font-size: 0.9rem; }
+  .era-veil-period { padding: 2px 10px; font-size: 0.75rem; }
+  .era-veil-subtitle,
+  .era-veil-citation { display: none; }
+  .era-veil-progress-wrap { margin-top: 3px; gap: 5px; }
+}
+:is(html[data-quality='ultra_low'], html[data-quality='low'], body[data-quality='ultra_low'], body[data-quality='low']) .era-veil {
+  background: rgba(11, 10, 13, 0.88);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .era-veil {
+    background: rgba(11, 10, 13, 0.94);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .era-veil-card { background: #100d0a; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .era-veil { transition: none; }
-  .era-veil-bar > i { animation: none; width: 100%; opacity: 0.65; }
+  .era-veil,
+  .era-veil.is-visible,
+  .era-veil.is-leaving,
+  .era-veil-card,
+  .era-veil-rail-span,
+  .era-veil-dot,
+  .era-veil-bar-fill {
+    transition: none;
+  }
+  .era-veil-card,
+  .era-veil.is-visible .era-veil-card,
+  .era-veil.is-leaving .era-veil-card {
+    transform: none;
+  }
+  .era-veil-node[data-state='to'] .era-veil-dot::after {
+    animation: none;
+    opacity: 0.55;
+    transform: scale(1.1);
+  }
+}
+@media (forced-colors: active) {
+  .era-veil-card { border: 2px solid CanvasText; background: Canvas; }
+  .era-veil-card::before { border-color: CanvasText; }
+  .era-veil-bar { border: 1px solid CanvasText; }
+  .era-veil-bar-fill,
+  .era-veil-rail-span,
+  .era-veil-node[data-state='to'] .era-veil-dot {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 .hud-panel {
@@ -9448,7 +9746,8 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
   .overheard-pill,
   .cmdp-backdrop,
   .ir-pill,
-  .ir-backdrop
+  .ir-backdrop,
+  .era-veil
 ) {
   background-color: rgba(15, 13, 10, 0.90);
   backdrop-filter: none;
@@ -9506,7 +9805,8 @@ body:not(.has-playthrough-walk) .hud:not(.is-walking) .hud-pad {
     .overheard-pill,
     .cmdp-backdrop,
     .ir-pill,
-    .ir-backdrop
+    .ir-backdrop,
+    .era-veil
   ) {
     background-color: rgba(15, 13, 10, 0.94);
     backdrop-filter: none;

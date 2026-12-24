@@ -15043,6 +15043,7 @@ async function main() {
     }
 
     await checkPass151ArchitecturalReadings(vite);
+    await checkEraTransitionVeil(vite);
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();
@@ -25219,8 +25220,11 @@ async function checkHalachicAccuracyWave2(vite) {
     const third0 = within(vessels.group, [-101, floor, 3], [-97, floor + 4, 9], metal);
     assert.deepEqual(shapes(third0, 'menorahGoblets'), ['upright'], 'The Third House must open with the goblets of the default reading');
     const plainLook = { gold_mikshah: false, non_gold_hollow: true, wood_r_yose: true };
+    assert.equal(eras.hasBuilt('bayis_shlishi'), true, 'hasBuilt(bayis_shlishi) must always report true on TempleErasController');
     for (const era of ['bayis_rishon', 'mishkan', 'bayis_sheni']) {
+      assert.equal(eras.hasBuilt(era), false, `hasBuilt(${era}) must be false before first build`);
       eras.setEra(era);
+      assert.equal(eras.hasBuilt(era), true, `hasBuilt(${era}) must be true after setEra(${era})`);
       const root = eras.group.children.find((child) => child.visible);
       for (const menorahBranches of ['straight', 'curved']) {
         for (const menorahEmergency of Object.keys(plainLook)) {
@@ -31225,6 +31229,235 @@ async function checkPass150BloodWasm(vite) {
   assert.ok(mainTs.includes('let loaderBloodChoice: BloodMode | null = null;'), 'Loader Blood choice must track in-memory state when localStorage is unavailable');
   assert.ok(mainTs.includes("if (alreadyActive && mode === 'webgl')"), 'Clicking WebGL when active must clear stale stored WebGPU preference without reloading');
   console.log('  PASS  Loading-screen experimental renderer + Blood WASM shortcut (6 langs, 0 Latin in HE/YI, failure reconciliation, storage fallback, touch & blur guardrails)');
+}
+
+async function checkEraTransitionVeil(vite) {
+  console.log('\n7-Era Transition Screen — timeline, 6-lang purity, paint-first yield, anti-flicker & rapid-switch safety');
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const { TEMPLE_ERA_IDS } = await vite.ssrLoadModule('/src/data/eraLayout.ts');
+  const { TEMPLE_ERA_MAP } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const {
+    ERA_TRANSITION_LOCALES,
+    ERA_VEIL_FADE_OUT_MS,
+    ERA_VEIL_MIN_VISIBLE_MS,
+    STAGE_PROGRESS,
+    createEraTransitionVeil,
+    distinctLocalizedEraTitle,
+    primaryEraCitation,
+  } = await vite.ssrLoadModule('/src/ui/eraTransitionVeil.ts');
+
+  // 1. 6-language completeness & 0 Latin in HE / YI.
+  const langs = ['en', 'he', 'yi', 'fr', 'ru', 'es'];
+  for (const lang of langs) {
+    const loc = ERA_TRANSITION_LOCALES[lang];
+    assert.ok(loc && loc.srPrefix.trim().length > 0, `ERA_TRANSITION_LOCALES.${lang}.srPrefix missing`);
+    for (const stage of ['loading', 'building', 'entering']) {
+      assert.ok(loc.stages[stage]?.trim().length > 0, `ERA_TRANSITION_LOCALES.${lang}.stages.${stage} missing`);
+    }
+    for (const eraId of TEMPLE_ERA_IDS) {
+      assert.ok(loc.shortNames[eraId]?.trim().length > 0, `shortNames.${lang}.${eraId} missing`);
+      assert.ok(loc.periodPills[eraId]?.trim().length > 0, `periodPills.${lang}.${eraId} missing`);
+      const cit = primaryEraCitation(TEMPLE_ERA_MAP[eraId], lang);
+      assert.ok(cit.length > 0, `primaryEraCitation(${eraId}, ${lang}) must be non-empty`);
+      if (lang === 'he' || lang === 'yi') assertPureHebrewValue(cit, `eraTransitionVeil citation (${lang}/${eraId})`);
+    }
+    if (lang === 'he' || lang === 'yi') {
+      assertPureHebrewValue(loc, `ERA_TRANSITION_LOCALES.${lang}`);
+    }
+  }
+  for (const eraId of TEMPLE_ERA_IDS) {
+    assert.equal(distinctLocalizedEraTitle(TEMPLE_ERA_MAP[eraId], 'he'), null, `Hebrew must not duplicate ${eraId} heading`);
+    assert.ok(distinctLocalizedEraTitle(TEMPLE_ERA_MAP[eraId], 'en'), `English must show distinct title for ${eraId}`);
+  }
+
+  // 2. Behavioral DOM lifecycle: 7-era timeline, RTL mirroring, 3-stage progress, anti-flicker hold, smooth fade-out, rapid-switch tokens.
+  const makeFakeEl = (tag, doc) => {
+    const classes = new Set();
+    const attrs = new Map();
+    const children = [];
+    const el = {
+      tagName: tag.toUpperCase(),
+      ownerDocument: doc,
+      parentNode: null,
+      id: '',
+      lang: '',
+      dir: '',
+      hidden: false,
+      textContent: '',
+      dataset: {},
+      style: {},
+      children,
+      get offsetWidth() { return 560; },
+      get className() { return [...classes].join(' '); },
+      set className(v) { classes.clear(); for (const c of String(v).split(/\s+/).filter(Boolean)) classes.add(c); },
+      classList: {
+        add: (...xs) => xs.forEach((x) => classes.add(x)),
+        remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+        contains: (x) => classes.has(x),
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      appendChild(child) {
+        child.parentNode = el;
+        children.push(child);
+        return child;
+      },
+      append(...nodes) { for (const n of nodes) el.appendChild(n); },
+      remove() {
+        if (!el.parentNode) return;
+        const idx = el.parentNode.children.indexOf(el);
+        if (idx >= 0) el.parentNode.children.splice(idx, 1);
+        el.parentNode = null;
+      },
+      findAll(pred, out = []) {
+        if (pred(el)) out.push(el);
+        for (const c of children) c.findAll(pred, out);
+        return out;
+      },
+      findOne(pred) { return el.findAll(pred)[0] ?? null; },
+    };
+    return el;
+  };
+
+  let fakeNow = 1000;
+  let nextTimerId = 1;
+  const timers = new Map();
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      setTimeout(fn, ms = 0) {
+        const id = nextTimerId++;
+        timers.set(id, { fn, at: fakeNow + ms });
+        return id;
+      },
+      clearTimeout(id) { timers.delete(id); },
+      matchMedia: () => ({ matches: false }),
+    },
+  });
+  const advanceTimers = (ms) => {
+    fakeNow += ms;
+    while (true) {
+      const ready = [...timers.entries()].filter(([, t]) => t.at <= fakeNow).sort((a, b) => a[1].at - b[1].at);
+      if (!ready.length) break;
+      const [id, entry] = ready[0];
+      timers.delete(id);
+      entry.fn();
+    }
+  };
+
+  try {
+    const fakeDoc = { createElement: (tag) => makeFakeEl(tag, fakeDoc) };
+    const container = makeFakeEl('div', fakeDoc);
+    const statusEl = makeFakeEl('p', fakeDoc);
+    let allowShow = true;
+
+    const veil = createEraTransitionVeil({
+      container,
+      statusEl,
+      eraMap: TEMPLE_ERA_MAP,
+      canShow: () => allowShow,
+      now: () => fakeNow,
+    });
+
+    // Deterministic / VR guard (`canShow === false`) never shows the veil.
+    allowShow = false;
+    veil.show({ fromEra: 'bayis_shlishi', toEra: 'givon', lang: 'en', stage: 'loading', immediate: true });
+    assert.equal(veil.isVisible(), false, 'canShow=false must keep veil hidden');
+    allowShow = true;
+
+    // Show bayis_shlishi -> bayis_rishon (backward chronological jump).
+    const t1 = veil.show({ fromEra: 'bayis_shlishi', toEra: 'bayis_rishon', lang: 'en', stage: 'loading', immediate: true });
+    assert.equal(veil.isVisible(), true);
+    const root = container.findOne((n) => n.id === 'era-veil');
+    assert.ok(root && !root.hidden && root.classList.contains('is-visible'));
+    assert.equal(root.dir, 'ltr');
+    const nodes = root.findAll((n) => n.classList.contains('era-veil-node'));
+    assert.equal(nodes.length, 7, 'Must render all 7 chronological era nodes');
+    assert.deepEqual(nodes.map((n) => n.dataset.era), [...TEMPLE_ERA_IDS]);
+    assert.equal(nodes[6].dataset.state, 'from', 'bayis_shlishi must be departure node');
+    assert.equal(nodes[3].dataset.state, 'to', 'bayis_rishon must be destination node');
+    assert.equal(nodes[4].dataset.state, 'between');
+    assert.equal(nodes[5].dataset.state, 'between');
+    assert.equal(nodes[0].dataset.state, 'idle');
+    const railSpan = root.findOne((n) => n.classList.contains('era-veil-rail-span'));
+    assert.equal(railSpan.dataset.travel, 'backward');
+    const fill = root.findOne((n) => n.classList.contains('era-veil-bar-fill'));
+    assert.equal(fill.style.transform, `scaleX(${STAGE_PROGRESS.loading.toFixed(3)})`);
+    assert.ok(statusEl.textContent.includes('Bayis Rishon'), 'Screen reader live region must announce target era');
+
+    // Rapid switch mid-transition: shiloh -> stale t1 must be ignored; t2 takes over cleanly!
+    const t2 = veil.show({ fromEra: 'bayis_shlishi', toEra: 'shiloh', lang: 'he', stage: 'loading', immediate: true });
+    assert.ok(t2 > t1, 'Monotonic token must increase on rapid switch');
+    assert.equal(root.dir, 'rtl', 'Hebrew must mirror the transition screen RTL');
+    const locTitle = root.findOne((n) => n.classList.contains('era-veil-title'));
+    assert.equal(locTitle.hidden, true, 'Hebrew must hide duplicate localized title');
+    veil.setStage('entering', t1);
+    veil.hide(t1);
+    assert.equal(veil.isVisible(), true, 'Stale token hide(t1) must NOT dismiss active transition t2');
+    assert.equal(root.dataset.stage, 'loading', 'Stale token setStage(t1) must NOT overwrite t2 stage');
+
+    // Stage progression for t2 (never regresses).
+    veil.setStage('building', t2);
+    assert.equal(root.dataset.stage, 'building');
+    assert.equal(fill.style.transform, `scaleX(${STAGE_PROGRESS.building.toFixed(3)})`);
+    veil.setStage('entering', t2);
+    assert.equal(fill.style.transform, `scaleX(${STAGE_PROGRESS.entering.toFixed(3)})`);
+
+    // Anti-flicker minimum visible hold + 220 ms smooth fade-out.
+    advanceTimers(50);
+    veil.hide(t2);
+    assert.equal(veil.isVisible(), true, 'Veil must hold for anti-flicker minimum duration');
+    assert.equal(root.classList.contains('is-leaving'), false, 'Fade-out must wait until minVisibleMs');
+    assert.equal(fill.style.transform, 'scaleX(1.000)', 'Progress bar must reach 100% upon completion');
+    advanceTimers(ERA_VEIL_MIN_VISIBLE_MS - 50);
+    assert.equal(root.classList.contains('is-leaving'), true, 'Fade-out class must apply after minVisibleMs');
+    assert.equal(root.classList.contains('is-visible'), false, 'is-visible must be removed when fade-out begins');
+    assert.equal(root.hidden, false, 'Element must remain unhidden during fade-out');
+    advanceTimers(ERA_VEIL_FADE_OUT_MS);
+    assert.equal(root.hidden, true, 'Element must set hidden=true after fade-out completes');
+    assert.equal(veil.isVisible(), false);
+    assert.equal(statusEl.textContent, '', 'Live region text must clear after dismissal');
+
+    // Immediate hide & dispose cleanup.
+    const t3 = veil.show({ fromEra: 'mishkan', toEra: 'bayis_sheni', lang: 'fr', stage: 'loading', immediate: true });
+    assert.equal(railSpan.dataset.travel, 'forward');
+    veil.hide(t3, { immediate: true });
+    assert.equal(root.hidden, true);
+    assert.equal(timers.size, 0, 'Immediate hide must leave 0 dangling timers');
+    veil.dispose();
+    assert.equal(container.findOne((n) => n.id === 'era-veil'), null, 'dispose() must remove #era-veil from DOM');
+  } finally {
+    if (prevWin) Object.defineProperty(globalThis, 'window', prevWin);
+    else delete globalThis.window;
+  }
+
+  // 3. CSS & wiring architecture invariants.
+  const css = read('src/styles/main.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(
+    /body\[data-quality=['"]low['"]\][\s\S]{0,160}\.era-veil[\s\S]{0,200}backdrop-filter\s*:\s*none/.test(css)
+      && /prefers-reduced-transparency\s*:\s*reduce[\s\S]{0,300}\.era-veil[\s\S]{0,200}backdrop-filter\s*:\s*none/.test(css),
+    'main.css must gate .era-veil backdrop-filter off low/ultra_low quality and prefers-reduced-transparency',
+  );
+  assert.ok(
+    /@media\s*\(prefers-reduced-motion\s*:\s*reduce\)[\s\S]{0,600}\.era-veil-node\[data-state='to'\]\s*\.era-veil-dot::after[\s\S]{0,160}animation\s*:\s*none/.test(css),
+    'main.css must disable .era-veil animations under prefers-reduced-motion: reduce',
+  );
+  assert.ok(
+    /@media\s*\(max-height\s*:\s*430px\)[\s\S]{0,600}\.era-veil-subtitle[\s\S]{0,80}\.era-veil-citation\s*\{\s*display\s*:\s*none/.test(css),
+    'main.css must compactly hide .era-veil-subtitle and .era-veil-citation on compact landscape heights',
+  );
+  assert.ok(!/@keyframes\s+[\w-]+\s*\{[^}]*\bbox-shadow\s*:/i.test(css), 'main.css must have 0 @keyframes animating box-shadow');
+
+  const mainSrc = read('src/main.ts');
+  assert.ok(
+    mainSrc.includes('yieldEraPaint')
+      && mainSrc.includes('earlier!.hasBuilt(next)')
+      && mainSrc.includes("import('./ui/eraTransitionVeil')")
+      && mainSrc.includes('eraTransitionToken'),
+    'src/main.ts must lazy-import eraTransitionVeil, check hasBuilt(), yield paint before unbuilt sync builds, and guard with monotonic eraTransitionToken',
+  );
+  console.log('  PASS  7-Era Transition Screen (hasBuilt, 7-node timeline, 6 langs / 0 Latin HE+YI, paint-first yield, anti-flicker hold, rapid-switch tokens & CSS guardrails)');
 }
 
 main().catch((err) => {

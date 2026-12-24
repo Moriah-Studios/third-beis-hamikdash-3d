@@ -87,6 +87,8 @@ export interface TempleErasController {
   setEra: (era: TempleEraId) => void;
   /** Optional hint for callers that know the destination before a synchronous switch. */
   prefetchEra?: (era: TempleEraId) => Promise<void>;
+  /** Whether an era's 3D geometry is currently resident in memory (`bayis_shlishi` is managed by main.ts and returns true). */
+  hasBuilt: (era: TempleEraId) => boolean;
   getEra: () => TempleEraId;
   update: (elapsed: number) => void;
   setAtmosphere: (state: AtmosphereState) => void;
@@ -19115,6 +19117,7 @@ export function buildTempleEras(
     group,
     get ready() { return store?.m.ready ?? idle; },
     getEra: () => era,
+    hasBuilt: (id) => (id === 'bayis_shlishi' ? true : built.has(id)),
     async prefetchEra(id) {
       if (!persistent || id === 'bayis_shlishi' || built.has(id)) return;
       const wanted = formatGeometryCacheKey(cacheKey(id));
