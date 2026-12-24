@@ -1,9 +1,9 @@
 /** Dynamic entry point for the optional WebGPU renderer. Keep all runtime TSL imports here. */
 import * as THREE from 'three';
-import { BlendMode, CubeCamera, CubeRenderTarget, type Node, PMREMGenerator, RenderPipeline, WebGPURenderer } from 'three/webgpu';
+import { BlendMode, CubeCamera, CubeRenderTarget, Node, PMREMGenerator, RenderPipeline, type TextureNode, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, clamp, convert, dot, exp, float, floor, fract, getNormalFromDepth, getViewPosition, int, length, log2, luminance, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, select as pick, smoothstep, texture,
-  textureSize, uniform, uv, vec2, vec3, vec4, velocity,
+  Fn, If, abs, atan, clamp, convert, dot, exp, float, floor, fract, getNormalFromDepth, getViewPosition, hash, int, length, log2, luminance, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, screenCoordinate, select as pick, smoothstep, texture,
+  textureSize, uint, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -14,7 +14,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
-import { ACES_SHOULDER, AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS } from '../materials/shaders';
+import { ACES_SHOULDER, AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS, SHARED_WEATHER } from '../materials/shaders';
 import { HouseLampNode, HouseSunNode, createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
@@ -99,6 +99,16 @@ type Resizable = { setSize(width: number, height: number): void };
 
 /** Smallest reach of the contact shade in metres, as in the WebGL2 ContactShadePass. It grows with the distance. */
 const CONTACT_RADIUS = CONTACT_REACH.near;
+/**
+ * Light that sunlit paving throws up under arches, lintels and ceilings, as linear radiance on pale stone right above it.
+ * `tint` is the stone colour #e2c694 at a luminance of 1. Walls that face away from the sun already get `SUN_BOUNCE` in
+ * their own shading, so this adds little to them (0.35 of `most`) and nothing to floors.
+ * The idea of coloured light from the ground is from mote.gs (https://github.com/3merillon/mote, MIT License,
+ * Copyright (c) 2026 3merillon; the coloured bounce there is the work of @HYowshi).
+ */
+const STONE_BOUNCE = { tint: [1.296, 0.962, 0.504], most: 0.1 } as const;
+/** Sharpness of the finished picture, 0..1. */
+const SHARPNESS = 0.32;
 /** Offsets in texels of the contact shade, along each axis. */
 const BLUR_STEPS = [-2.25, -0.75, 0.75, 2.25] as const;
 
@@ -136,14 +146,81 @@ const agxLookToneMapping = Fn(([color, exposure]: [Node<'vec3'>, Node<'float'>])
   return clamp(toSrgb.mul(display) as Node<'vec3'>, vec3(0), vec3(1));
 });
 
+/** A share from the address, for comparisons: `?rcas=0..1` sets the sharpness and `?bounce=0..1` scales the light from the paving. */
+function shareParam(name: string, fallback: number): number {
+  const raw = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(name);
+  const value = raw ? Number(raw) : NaN;
+  return Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 1) : fallback;
+}
+
+/**
+ * Robust contrast-adaptive sharpening. It works on the finished picture (0..1, after the tone curve), as AMD intends.
+ * The lobe is never stronger than the contrast of the four neighbours allows, and the result stays between the darkest
+ * and the brightest of the five pixels, so no edge gets a white halo or a dark ring.
+ *
+ * Derived from AMD FidelityFX Super Resolution 1 (ffx_fsr1.h), Copyright (c) 2021-2023 Advanced Micro Devices, Inc. All
+ * rights reserved, by way of @pmndrs/upscaler, Copyright (c) 2026 Dennis Smolek, and of sharpen.wgsl in mote.gs,
+ * Copyright (c) 2026 3merillon (https://github.com/3merillon/mote). MIT License: the text is in tslShaders.ts.
+ */
+function sharpen(picture: TextureNode<'vec4'>, sharpness: number): Node<'vec3'> {
+  const LOBE_MOST = 0.25 - 1 / 16;
+  const peak = 2 ** (-2 * (1 - sharpness));
+  return Fn(() => {
+    const at = uv();
+    const texel = vec2(1).div(convert(textureSize(picture, int(0)), 'vec2') as Node<'vec2'>);
+    const tap = (x: number, y: number) => clamp(picture.sample(at.add(texel.mul(vec2(x, y)))).rgb, vec3(0), vec3(1)).toVar();
+    // Twice the luma, as in FSR. The factor cancels in the ratio.
+    const luma2 = (c: Node<'vec3'>) => dot(c, vec3(0.5, 1, 0.5));
+    //   b
+    // d e f
+    //   h
+    // Reading the node itself for the middle makes Three draw the picture first.
+    const e = clamp(picture.rgb, vec3(0), vec3(1)).toVar();
+    const b = tap(0, -1), d = tap(-1, 0), f = tap(1, 0), h = tap(0, 1);
+    const least = min(min(b, d), min(f, h)).toVar();
+    const most = max(max(b, d), max(f, h)).toVar();
+    // The three divisions are guarded. A black neighbourhood is 0 / 0 and a white one is 1 / 0.
+    const dimmest = min(min(luma2(b), luma2(d)), min(luma2(f), luma2(h)));
+    const lower = clamp(luma2(e).div(max(dimmest, 1e-6)), 0, 1);
+    const toLeast = least.div(max(most, vec3(1e-6)).mul(4)).mul(lower);
+    const toMost = vec3(1).sub(most).div(min(least.mul(4).sub(4), vec3(-1e-4)));
+    const lobes = max(toLeast.negate(), toMost).toVar();
+    const lobe = max(float(-LOBE_MOST), min(max(lobes.r, max(lobes.g, lobes.b)), 0)).mul(peak).toVar();
+    const sharp = b.add(d).add(f).add(h).mul(lobe).add(e).div(lobe.mul(4).add(1));
+    return clamp(sharp, min(least, e), max(most, e));
+  })();
+}
+
+/** Noise of one step of an 8-bit screen, fixed to the pixel, so the slow gradients of a night sky show no bands. */
+const screenGrain = () => Fn(() => {
+  // Whole numbers: a float would round the row and the column together from row 2048 on.
+  const seed = uint(screenCoordinate.x).add(uint(screenCoordinate.y).mul(uint(16384)));
+  return hash(seed).sub(0.5).div(255);
+})();
+
+/**
+ * The last step of a picture. The body of a `Fn` is hidden until three builds it, so the edge smoothing and the picture
+ * that it reads are named here as well: a walk of the graph then finds every effect.
+ */
+class FinishNode extends Node<'vec4'> {
+  static get type() { return 'FinishNode'; }
+  readonly textureNode: Node | null;
+  constructor(readonly picture: Node<'vec4'>, readonly smoothing: Node) {
+    super('vec4');
+    this.textureNode = 'textureNode' in smoothing ? smoothing.textureNode as Node : null;
+  }
+  setup() { return this.picture; }
+}
+
 /**
  * WebGPU port of ContactShadePass in scene.ts. The normals are rebuilt from depth, so no second colour target is
  * needed: flames, smoke, glass and the sky write no depth and cast no shade, and the scene materials compile to the
  * same shaders with and without contact shade.
  *
  * As on WebGL2, the costly part runs at the size of the AO (`resolutionScale`, half or three quarters): the
- * edge-aware blur of the GTAO and the raymarch of the contact shadow write `(shade, contactHit)` into a small target.
- * The full-size composite reads it back with four filtered taps, and keeps the fade by light and by the bounds.
+ * edge-aware blur of the GTAO, the raymarch of the contact shadow and the share of light from the sunlit paving write
+ * `(shade, contactHit, depth, bounce)` into a small target. The full-size composite reads it back with four filtered
+ * taps, and keeps the fade by light and by the bounds.
  */
 function createContactShade(
   scenePass: ReturnType<typeof pass>, color: Node<'vec4'>, camera: THREE.PerspectiveCamera, bounds: THREE.Box3,
@@ -177,10 +254,14 @@ function createContactShade(
   const daylight = uniform(1.0);
   const low = uniform(bounds.min);
   const high = uniform(bounds.max);
-  const updateSun = (dir: THREE.Vector3, moon = 0) => {
+  const bounceGain = uniform(0);
+  const updateSun = (dir: THREE.Vector3, moon = 0, interior = 0, share = 1) => {
     sunView.value.copy(dir).transformDirection(camera.matrixWorldInverse).normalize();
     contactStrength.value = 0.56 * THREE.MathUtils.smoothstep(dir.y, 0.06, 0.22);
     daylight.value = 1 - THREE.MathUtils.clamp(moon, 0, 1);
+    // Only sunlit paving throws light up. Inside the House the baked radiosity and the room probes do this work.
+    bounceGain.value = STONE_BOUNCE.most * share * daylight.value * THREE.MathUtils.smoothstep(dir.y, 0.04, 0.30)
+      * (1 - THREE.MathUtils.smoothstep(interior, 0.15, 0.85)) * (1 - 0.55 * SHARED_WEATHER.uRain.value);
   };
   updateSun(sunDirectionWorld, 0);
 
@@ -190,7 +271,7 @@ function createContactShade(
     return length(max(vec3(0), max(low.sub(world), world.sub(high))));
   };
 
-  // Small target: (shade, contactHit) at the size of the AO. Only the bounds gate it; the full-size composite fades
+  // Small target: (shade, contactHit, depth, bounce) at the size of the AO. Only the bounds gate it; the full-size composite fades
   // by light, so a texel next to a bright one still has its value for the filtered reads.
   const contactTerms = Fn(() => {
     const at = uv();
@@ -203,6 +284,7 @@ function createContactShade(
     const texel = vec2(1).div(texelSize).toVar();
     const shade = float(1).toVar();
     const contactHit = float(0).toVar();
+    const bounce = float(0).toVar();
     If(outside.lessThan(CONTACT_RADIUS), () => {
       // GTAONode leaves grain. Sixteen filtered reads, 1.5 texels apart, average a square of 6 × 6 texels of it.
       const reach = length(here).mul(0.002).add(0.1).toVar();
@@ -217,7 +299,13 @@ function createContactShade(
           weight.addAssign(share);
         }
       }
-      shade.assign(mix(total.div(weight), float(1), smoothstep(farHere.mul(0.6), farHere, here.z.negate())));
+      const farFade = smoothstep(farHere.mul(0.6), farHere, here.z.negate()).toVar();
+      shade.assign(mix(total.div(weight), float(1), farFade));
+      // Undersides see the paving, floors do not. Faces in the sun need no fill, and crevices see less of the paving.
+      const rise = (toWorld.mul(vec4(normal, 0)) as Node<'vec4'>).y;
+      bounce.assign(clamp(rise.mul(-0.65).add(0.35), 0, 1)
+        .mul(float(1).sub(smoothstep(0.05, 0.65, dot(normal, sunView))))
+        .mul(shade).mul(float(1).sub(farFade)));
       // Direct-sun relief attenuation keeps sunlit Jerusalem limestone bright while retaining crevice depth.
       const sunFacing = smoothstep(float(0.10), float(0.55), dot(normal, sunView));
       const sunRelief = float(1.0).sub(daylight.mul(0.38).mul(sunFacing));
@@ -252,8 +340,9 @@ function createContactShade(
       });
     });
     const depthHere = depth.sample(at).r;
-    const outZ = pick(depthHere.greaterThanEqual(0.9999), float(6e4), here.z.negate());
-    return vec4(shade, contactHit, outZ, 1);
+    const isSky = depthHere.greaterThanEqual(0.9999);
+    const outZ = pick(isSky, float(6e4), here.z.negate());
+    return vec4(shade, contactHit, outZ, pick(isSky, float(0), bounce));
   })();
   // Sized from the drawing buffer each frame, like the GTAO. Half float keeps the shade, hit, and linear depth smooth.
   const terms = rtt(contactTerms, null, null, { type: THREE.HalfFloatType, depthBuffer: false, resolutionScale: 0.5 });
@@ -268,7 +357,8 @@ function createContactShade(
     const cDepth = depth.sample(at).r;
     const here = getViewPosition(at, cDepth, toView);
     const zHere = here.z.negate();
-    amount.mulAssign(float(1).sub(smoothstep(0, CONTACT_RADIUS, outsideBounds(here))));
+    const within = float(1).sub(smoothstep(0, CONTACT_RADIUS, outsideBounds(here))).toVar();
+    amount.mulAssign(within);
     // Depth-aware 2x2 bilateral upsample matching WebGL2 ContactShadePass. Read unconditionally before branches
     // so explicit-LOD sampling stays safe under WGSL uniform control flow rules.
     // Build the RTT node itself so Three schedules the half-size pass. Reading its texture alone
@@ -278,17 +368,17 @@ function createContactShade(
     const hp = at.mul(aoSize).sub(0.5);
     const b = floor(hp);
     const f = hp.sub(b);
-    const aoSum = vec2(0).toVar();
+    const aoSum = vec3(0).toVar();
     const wSum = float(0).toVar();
     for (let k = 0; k < 4; k++) {
       const ox = k & 1;
       const oy = k >> 1;
       const tc = clamp(b.add(vec2(ox, oy)), vec2(0), aoSize.sub(1)).add(0.5).mul(termsTexel);
-      const s = texture(terms.value, tc, 0).rgb;
+      const s = texture(terms.value, tc, 0);
       const wx = ox === 0 ? float(1).sub(f.x) : f.x;
       const wy = oy === 0 ? float(1).sub(f.y) : f.y;
       const w = wx.mul(wy).div(float(1).add(float(35).mul(abs(s.b.sub(zHere))).div(max(zHere, float(0.25)))));
-      aoSum.addAssign(s.rg.mul(w));
+      aoSum.addAssign(vec3(s.r, s.g, s.a).mul(w));
       wSum.addAssign(w);
     }
     const bilateral = aoSum.div(max(wSum, float(1e-5))).toVar();
@@ -298,6 +388,12 @@ function createContactShade(
       shade.assign(bilateral.x);
       contactHit.assign(bilateral.y);
     });
+    // The picture has no albedo, so the light on the surface stands in for it: dark iron and wood take little, and stone
+    // that is already bright takes none. Half of the tint is the colour of the surface itself.
+    const pale = smoothstep(0.012, 0.16, light).mul(float(1).sub(smoothstep(0.42, 1.1, light)));
+    const own = mix(vec3(1), clamp(color.rgb.div(max(light, float(1e-4))), vec3(0), vec3(2)), 0.5);
+    const fromPaving = vec3(...STONE_BOUNCE.tint).mul(own)
+      .mul(pick(cDepth.lessThan(0.9999), bilateral.z, float(0)).mul(pale).mul(within).mul(bounceGain));
     // Jimenez multi-bounce AO approximation preserves warm limestone indirect bounce in crevices.
     const bnc = 0.35;
     const ma = 2.0404 * bnc - 0.3324;
@@ -309,7 +405,7 @@ function createContactShade(
     const aoCol = mix(vec3(1), pow(vec3(aoBounce), vec3(0.92, 1.0, 1.06)), amount);
     const sunFade = float(1.0).sub(smoothstep(2.0, 4.2, light));
     const csMul = mix(float(1.0), float(0.44), contactHit.mul(contactStrength).mul(daylight).mul(sunFade));
-    return color.rgb.mul(aoCol).mul(csMul);
+    return color.rgb.mul(aoCol).mul(csMul).add(fromPaving);
   })();
   const setResolutionScale = (scale: number) => {
     // Both targets take the new size on their next frame.
@@ -331,6 +427,8 @@ export function createPostProcessing(
     // `sceneSamples` takes 2 samples above 4.2 megapixels on WebGL2. WebGPU offers 1 or 4 and nothing between, and 1
     // would show steps on every parapet, so it stays at 4 here.
     const enableTraa = withUltra && useTraa;
+    const sharpness = shareParam('rcas', SHARPNESS);
+    const bounceShare = shareParam('bounce', 1);
     const scenePass = pass(scene, camera, { samples: enableTraa ? 0 : 4 });
     if (withUltra) {
       // Light shafts, smoke and glass are drawn over the walls, but the screen-space effects need the wall behind them.
@@ -511,7 +609,17 @@ export function createPostProcessing(
     const aa = enableTraa
       ? traa(display, depthTex, scenePass.getTextureNode('velocity'), camera)
       : fxaa(display);
-    const pipeline = new RenderPipeline(renderer, aa);
+    // Sharpening reads the smoothed picture beside its own pixel, so that needs a target. TRAA already keeps one. The
+    // target is half float: 8 bits would cut the steps in before the grain can hide them. 'grade', the picture of a hot
+    // device, gets the grain but not the extra pass.
+    const sharpening = withBloom && sharpness > 0;
+    const smoothed = sharpening && !enableTraa ? rtt(aa, null, null, { depthBuffer: false }) : null;
+    if (smoothed) smoothed.name = 'smoothedPicture';
+    const crisp = sharpening
+      ? sharpen((smoothed ?? (aa as unknown as { getTextureNode(): Node }).getTextureNode()) as unknown as TextureNode<'vec4'>, sharpness)
+      : (convert(aa, 'vec4') as Node<'vec4'>).rgb;
+    const finish = new FinishNode(vec4(crisp.add(screenGrain()), 1), aa);
+    const pipeline = new RenderPipeline(renderer, finish);
     pipeline.outputColorTransform = false;
     let drawn = false;
     return {
@@ -519,6 +627,7 @@ export function createPostProcessing(
       glow,
       occlusion: contact?.occlusion ?? null,
       updateSun: contact?.updateSun ?? null,
+      bounceShare,
       setContactScale: contact?.setResolutionScale ?? null,
       ssrNode,
       ssgiNode,
@@ -544,6 +653,7 @@ export function createPostProcessing(
           ssgiNode?.beautyNode as unknown as Resizable | undefined, ssgiDenoiseNode as Resizable | null, ssrNode, godraysNode,
           aa as unknown as Resizable,
           'textureNode' in aa ? aa.textureNode as unknown as Resizable : null,
+          smoothed as unknown as Resizable | null,
         ];
         for (const item of sized) {
           if (item && typeof item.setSize === 'function') item.setSize(PARKED_SIZE, PARKED_SIZE);
@@ -551,6 +661,8 @@ export function createPostProcessing(
       },
       dispose() {
         pipeline.dispose();
+        finish.dispose();
+        smoothed?.dispose();
         if ('textureNode' in aa && aa.textureNode) (aa.textureNode as { dispose(): void }).dispose();
         aa.dispose();
         godraysNode?.dispose();
@@ -618,7 +730,7 @@ export function createPostProcessing(
               : 'none';
       if (next !== mode) select(next);
       if (!effects) return;
-      if (sunDirection) effects.updateSun?.(sunDirection, moon ?? 0);
+      if (sunDirection) effects.updateSun?.(sunDirection, moon ?? 0, interior ?? 0, effects.bounceShare);
       if (effects.ssgiNode) {
         effects.ssgiGain.value = ssgiCfg.enabled ? 1 : 0;
         if (ssgiCfg.resolutionScale !== undefined) effects.ssgiNode.resolutionScale = ssgiCfg.resolutionScale;
