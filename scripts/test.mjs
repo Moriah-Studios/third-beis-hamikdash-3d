@@ -15431,7 +15431,7 @@ async function checkPass113WaveA(vite) {
   assert.ok(templeSrc.includes('tevilahY + 1.72'), 'templeEras.ts einEitamAqueduct must align waterY flush to beisHaTevilah spout (tevilahY + 1.72)');
   assert.ok(templeSrc.includes('SW Azarah Wall Hydraulic Siphon Riser Tower'), 'templeEras.ts missing SW Azarah siphon riser tower');
   assert.ok(templeSrc.includes("Inner Sha'ar Kiponus / Wilson's Arch Water Intake"), 'templeEras.ts missing Sha’ar Kiponus water intake');
-  assert.ok(templeSrc.includes('traceSpanEW(-325.2, -251.4, 203.2)'), 'templeEras.ts missing flush esplanade cover-stone trace clearing 500x500 curb');
+  assert.ok(!templeSrc.includes('traceSpanEW(') && !templeSrc.includes('traceSpanNS('), 'templeEras.ts must keep the subterranean Ein Eitam siphon beneath the flagstones (revealed in Subterranean X-Ray, not drawn as dashed stripes on the courtyard)');
   const citySrc = read('src/builders/jerusalemCity.ts');
   assert.ok(citySrc.includes('const dStart = -0.3 * AMAH;'), 'jerusalemCity.ts Wilson Lower Aqueduct must enter flush into Western Wall (dStart <= 0)');
   assert.ok(!citySrc.includes('channel(0, 0.56, 0.08, 0.32, water)'), 'jerusalemCity.ts Wilson bridge Lower Aqueduct must be stone-covered (not exposed open water on the bridge)');

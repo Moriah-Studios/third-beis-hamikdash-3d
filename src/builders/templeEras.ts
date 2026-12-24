@@ -11622,7 +11622,7 @@ function royalStoa(w: Workshop): void {
     marble.defines = { ...marble.defines, TB_NO_POINT_LIGHTS: '' };
     f.add(marble, panel(opW, opD).translate(0, naveY, center), false);
     // Archaeological context (War 5.5.2). Inlaid fields set into the open paving,
-    // clear of the Chel, stairwell exits, Ein Eitam conduit trace (x = -188) and 500-amah boundary. Share the nave atlas.
+    // clear of the Chel, stairwell exits and 500-amah boundary. Share the nave atlas.
     const unit = 4 * ROMAN_FOOT;
     const addFramedBay = (cx: number, cz: number, wUnits: number, dUnits: number): void => {
       const bw = wUnits * unit;
@@ -11637,9 +11637,7 @@ function royalStoa(w: Workshop): void {
     };
     for (const side of signs) {
       for (const x of [-162, -54, 54, 162]) {
-        // Keep the SW bay strictly east of the Ein Eitam subterranean cover-stone trace (x = -188.0, half-width 1.2).
-        if (side > 0 && x === -162) addFramedBay(-150, side * 146, 26, 12);
-        else addFramedBay(x, side * 146, 36, 12);
+        addFramedBay(x, side * 146, 36, 12);
       }
       for (const z of [-52, 0, 52]) {
         addFramedBay(side * 210, z, 12, 16);
@@ -16933,26 +16931,8 @@ function einEitamAqueduct(w: Workshop, azarahWestX: number, tevilahWestX: number
   wf.add(m.limestone, new THREE.CylinderGeometry(0.75, 0.85, 2.3, 10).translate(mid(cu0, cu1) - 0.35, 1.15, -9.55));
   wf.add(m.shish, new THREE.CylinderGeometry(1.0, 1.0, 0.36, 10).translate(mid(cu0, cu1) - 0.35, 2.12, -9.55));
 
-  // 4. Flush esplanade subterranean conduit cover-stone trace (zero visual/walking obstruction).
-  const traceSpanEW = (x0: number, x1: number, z: number): void => {
-    k.slab(m.ashlar, x0, x1, 0.015, 0.06, z - 1.2, z + 1.2);
-    for (let x = x0 + 9; x < x1 - 6; x += 18) {
-      k.slab(m.shish, x - 1.1, x + 1.1, 0.02, 0.072, z - 1.1, z + 1.1);
-    }
-  };
-  const traceSpanNS = (x: number, z0: number, z1: number): void => {
-    k.slab(m.ashlar, x - 1.2, x + 1.2, 0.015, 0.06, z0, z1);
-    for (let z = z0 + 9; z < z1 - 6; z += 18) {
-      k.slab(m.shish, x - 1.1, x + 1.1, 0.02, 0.072, z - 1.1, z + 1.1);
-    }
-  };
-  // East leg from inner Kiponus chamber (-325.2) to siphon elbow (-188.0), pausing across the 500x500 curb [-251.4, -248.6].
-  traceSpanEW(-325.2, -251.4, 203.2);
-  traceSpanEW(-248.6, -188.0, 203.2);
-  // North leg from (-188.0, 203.2) to 2.5 amos outside the Soreg (z = 83.0), passing beneath Soreg/Chel into the SW Azarah riser.
-  traceSpanNS(-188.0, 83.0, 203.2);
-  // East cistern feeder branch heading toward Bor HaGadol / Cistern #8 (well north of Huldah exit hoods).
-  traceSpanEW(-188.0, -118.0, 203.2);
+  // 4. The subterranean Ein Eitam siphon path stays completely beneath the Herodian flagstones
+  // (no artificial dashed trace on the open marble plaza); enable Views → Subterranean X-Ray to inspect it.
 }
 
 /**
