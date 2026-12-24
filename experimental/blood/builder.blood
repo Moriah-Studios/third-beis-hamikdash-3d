@@ -232,31 +232,67 @@ priv fn Plan.arch_xy(mut m: Plan, k: u32, za: f64, zb: f64, yc: f64, xc: f64, r_
     }
 }
 
-// Crowning battlements / crenellations (ma'akeh) along either axis.
+// Plain continuous parapet wall with flat overhanging coping around a rectangular roof
+// (zero overlapping corners, zero medieval crenellations).
 @inline(never)
-priv fn Plan.battlements(mut m: Plan, k: u32, cap: u32, along_x: bool,
-    f0: f64, f1: f64, a: f64, b: f64, y0: f64, y1: f64, step: f64) {
+priv fn Plan.parapet_ring(mut m: Plan, k: u32, cap: u32,
+    x0: f64, x1: f64, z0: f64, z1: f64, t: f64, y0: f64, y1: f64, cap_h: f64) {
+    let ym = y1 - cap_h
+    let lip = 0.08
+    m.box(k, x0, x0 + t, y0, ym, z0, z1)
+    m.box(k, x1 - t, x1, y0, ym, z0, z1)
+    m.box(k, x0 + t, x1 - t, y0, ym, z0, z0 + t)
+    m.box(k, x0 + t, x1 - t, y0, ym, z1 - t, z1)
+    m.box(cap, x0 - lip, x0 + t + lip, ym, y1, z0 - lip, z1 + lip)
+    m.box(cap, x1 - t - lip, x1 + lip, ym, y1, z0 - lip, z1 + lip)
+    m.box(cap, x0 + t + lip, x1 - t - lip, ym, y1, z0 - lip, z0 + t + lip)
+    m.box(cap, x0 + t + lip, x1 - t - lip, ym, y1, z1 - t - lip, z1 + lip)
+}
+
+// Continuous 1-amah Koleh Orev iron blade (Middos 4:6; Rambam Beis HaBechirah 4:3):
+// tapered sword-like strip (0.26 amah base narrowing to 0.05 amah crest), emitted in
+// BRONZE at y >= U+103 and split onto dark forged iron in bloodWasm.ts.
+@inline(never)
+priv fn Plan.iron_blade(mut m: Plan, along_x: bool, fm: f64, a: f64, b: f64, y0: f64, y1: f64) {
     let lo = std.num.min(a, b)
     let hi = std.num.max(a, b)
-    let span = hi - lo
-    if span < step * 0.6 { return }
-    let count = (span / step).to_u64()
-    if count == 0 { return }
-    let pitch = span / count.to_f64()
-    let half_w = pitch * 0.28
-    let cap_h = (y1 - y0) * 0.22
-    let f_lo = std.num.min(f0, f1)
-    let f_hi = std.num.max(f0, f1)
-    for i in 0..count {
-        let mid = lo + (i.to_f64() + 0.5) * pitch
-        if along_x {
-            m.box(k, mid - half_w, mid + half_w, y0, y1 - cap_h, f_lo, f_hi)
-            m.box(cap, mid - half_w - 0.08, mid + half_w + 0.08, y1 - cap_h, y1, f_lo - 0.08, f_hi + 0.08)
-        } else {
-            m.box(k, f_lo, f_hi, y0, y1 - cap_h, mid - half_w, mid + half_w)
-            m.box(cap, f_lo - 0.08, f_hi + 0.08, y1 - cap_h, y1, mid - half_w - 0.08, mid + half_w + 0.08)
-        }
+    if hi - lo < 1e-4 { return }
+    if m.measure {
+        m.count += 6
+        return
     }
+    let hw0 = 0.13
+    let hw1 = 0.025
+    let ax = if along_x { lo } else { fm - hw1 }
+    let bx = if along_x { lo } else { fm - hw1 }
+    let cx = if along_x { hi } else { fm + hw1 }
+    let dx = if along_x { hi } else { fm + hw1 }
+    let az = if along_x { fm - hw1 } else { lo }
+    let bz = if along_x { fm + hw1 } else { hi }
+    let cz = if along_x { fm + hw1 } else { hi }
+    let dz = if along_x { fm - hw1 } else { lo }
+    let ex = if along_x { lo } else { fm - hw0 }
+    let fx = if along_x { lo } else { fm - hw0 }
+    let gx = if along_x { hi } else { fm + hw0 }
+    let hx = if along_x { hi } else { fm + hw0 }
+    let ez = if along_x { fm - hw0 } else { lo }
+    let fz = if along_x { fm + hw0 } else { hi }
+    let gz = if along_x { fm + hw0 } else { hi }
+    let hz = if along_x { fm - hw0 } else { lo }
+    let pt_a = p(ax, y1, az)
+    let pt_b = p(bx, y1, bz)
+    let pt_c = p(cx, y1, cz)
+    let pt_d = p(dx, y1, dz)
+    let pt_e = p(ex, y0, ez)
+    let pt_f = p(fx, y0, fz)
+    let pt_g = p(gx, y0, gz)
+    let pt_h = p(hx, y0, hz)
+    m.face(BRONZE, pt_a, pt_b, pt_c, pt_d)
+    m.face(BRONZE, pt_h, pt_g, pt_f, pt_e)
+    m.face(BRONZE, pt_e, pt_f, pt_b, pt_a)
+    m.face(BRONZE, pt_f, pt_g, pt_c, pt_b)
+    m.face(BRONZE, pt_g, pt_h, pt_d, pt_c)
+    m.face(BRONZE, pt_h, pt_e, pt_a, pt_d)
 }
 
 // Alternating corner quoins rising vertically at (x, z).
@@ -448,63 +484,92 @@ priv fn Plan.grape_cluster(mut m: Plan, x0: f64, x1: f64, zc: f64, y_top: f64, s
     m.box(GOLD, x0, x1 + 0.06, y3 - r3, y3 + r3, zc - r3, zc + r3)
 }
 
-// Monumental Golden Vine (Gefen, Middos 3:8) trained around the Ulam entrance portal arch
-// and jamb columns, strictly outside the doorway opening and above the springline.
+// Monumental Golden Vine (Gefen, Middos 3:8; Chullin 90b) standing at the entrance of the
+// Heichal (x ≈ -66, facing east into the Ulam) trained upon vertical and horizontal cedar
+// poles (klonsaos), hung with donated golden leaves (aleh), single berries (gargir), and
+// monumental grape clusters (eshkol) strictly clear of the 10x20-amah doorway opening.
 @inline(never)
-priv fn Plan.golden_vine_arch(mut m: Plan, spring_y: f64, door: f64) {
-    // Climbing golden vine-poles, tendrils, leaves, and flanking grape clusters outside |z| = door.
+priv fn Plan.golden_vine_heichal(mut m: Plan, floor: f64) {
+    // 1. Flanking vertical cedar support poles (klonsaos) at z = ±7.20 with golden pedestals,
+    //    wall tie-brackets, climbing golden vine trunks, donated leaves, and side grape clusters.
     for j in 0..2 {
         let s = sign(j)
-        let z_post = s * (door + 0.88)
-        m.box(GOLD, -49.36, -49.12, U + 13.5, spring_y, z_post - 0.13, z_post + 0.13)
-        let climb_h = (spring_y - (U + 14.0)) / 6.0
-        for i in 0..6 {
-            let ya = U + 14.0 + i.to_f64() * climb_h
-            let yb = ya + climb_h
-            let za = z_post + (if i % 2 == 0 { -0.28 } else { 0.28 })
-            let zb = z_post + (if i % 2 == 0 { 0.28 } else { -0.28 })
-            m.taper_bar(GOLD, true, -49.18, -48.90, za, ya, zb, yb, 0.11, 0.11)
-            m.taper_bar(GOLD, true, -49.14, -48.88, zb, yb - climb_h * 0.3,
-                zb + s * 0.55, yb + 0.18, 0.16, 0.05)
+        let z_post = s * 7.20
+        m.box(GOLD, -65.74, -65.10, floor, floor + 0.55, z_post - 0.32, z_post + 0.32)
+        m.box(CEDAR, -65.58, -65.30, floor + 0.55, U + 27.2, z_post - 0.14, z_post + 0.14)
+        m.box(GOLD, -65.64, -65.24, U + 27.2, U + 27.65, z_post - 0.20, z_post + 0.20)
+        for ti in 0..4 {
+            let ty = U + 5.5 + ti.to_f64() * 7.1
+            m.box(GOLD, -66.0, -65.26, ty - 0.14, ty + 0.14, z_post - 0.18, z_post + 0.18)
         }
-        m.grape_cluster(-49.26, -48.84, s * (door + 1.28), U + 22.8, 1.65)
-        m.grape_cluster(-49.26, -48.84, s * (door + 1.28), spring_y - 0.55, 1.78)
+        let climb_h = (U + 25.8 - (floor + 0.65)) / 10.0
+        for i in 0..10 {
+            let ya = floor + 0.65 + i.to_f64() * climb_h
+            let yb = ya + climb_h
+            let za = z_post + (if i % 2 == 0 { -0.26 } else { 0.26 })
+            let zb = z_post + (if i % 2 == 0 { 0.26 } else { -0.26 })
+            m.taper_bar(GOLD, true, -65.32, -65.06, za, ya, zb, yb, 0.11, 0.11)
+            m.taper_bar(GOLD, true, -65.28, -65.10, zb, yb - climb_h * 0.35,
+                zb + s * 0.52, yb + 0.14, 0.16, 0.048)
+        }
+        // Flanking donated grape clusters strictly clear of |z| <= 5.0 doorway and |z| >= 8.08 Klonsaos.
+        m.grape_cluster(-65.26, -64.92, s * 6.82, U + 11.4, 1.48)
+        m.grape_cluster(-65.26, -64.92, s * 6.72, U + 16.5, 1.56)
+        m.grape_cluster(-65.26, -64.92, s * 6.82, U + 20.8, 1.62)
     }
-    // Arching intertwined Golden Vine boughs, vine leaves, and 7 golden grape clusters along the archivolt.
-    let segs: u64 = 16
-    let r_base = door + 0.92
+    // 2. Two horizontal cedar trellis cross-poles (klonsaos) spanning above the 20-amah Heichal lintel.
+    for row in 0..2 {
+        let by = if row == 0 { U + 22.60 } else { U + 25.80 }
+        m.box(CEDAR, -65.58, -65.30, by, by + 0.28, -7.52, 7.52)
+        for j in 0..2 {
+            let s = sign(j)
+            m.box(GOLD, -65.62, -65.26, by - 0.04, by + 0.32, s * 7.52, s * 7.68)
+            m.box(GOLD, -66.0, -65.28, by - 0.04, by + 0.32, s * 3.46, s * 3.74)
+        }
+    }
+    // 3. Two lush intertwined golden vine boughs weaving across both horizontal trellis poles
+    //    with donated golden leaves (aleh) and single berries (gargirim).
+    let segs: u64 = 14
     for i in 0..segs {
-        let t0 = PI * (0.04 + 0.92 * i.to_f64() / segs.to_f64())
-        let t1 = PI * (0.04 + 0.92 * (i + 1).to_f64() / segs.to_f64())
-        let r0 = r_base + 0.22 * std.f64.sin(6.0 * t0)
-        let r1 = r_base + 0.22 * std.f64.sin(6.0 * t1)
-        let z0 = r0 * std.f64.cos(t0)
-        let y0 = spring_y + r0 * std.f64.sin(t0)
-        let z1 = r1 * std.f64.cos(t1)
-        let y1 = spring_y + r1 * std.f64.sin(t1)
-        m.taper_bar(GOLD, true, -48.72, -48.42, z0, y0, z1, y1, 0.155, 0.155)
-        let rb0 = r_base + 0.36 - 0.18 * std.f64.sin(6.0 * t0 + 1.1)
-        let rb1 = r_base + 0.36 - 0.18 * std.f64.sin(6.0 * t1 + 1.1)
-        m.taper_bar(GOLD, true, -48.68, -48.47,
-            rb0 * std.f64.cos(t0), spring_y + rb0 * std.f64.sin(t0),
-            rb1 * std.f64.cos(t1), spring_y + rb1 * std.f64.sin(t1),
-            0.095, 0.095)
-        // Alternating sculpted vine leaves radiating off the bough (depth-staggered from boughs).
-        let tm = (t0 + t1) * 0.5
+        let t0 = i.to_f64() / segs.to_f64()
+        let t1 = (i + 1).to_f64() / segs.to_f64()
+        let z0 = -7.2 + 14.4 * t0
+        let z1 = -7.2 + 14.4 * t1
+        let y0_lo = U + 22.95 + 0.38 * std.f64.sin(5.0 * PI * t0) + 0.55 * std.f64.sin(PI * t0)
+        let y1_lo = U + 22.95 + 0.38 * std.f64.sin(5.0 * PI * t1) + 0.55 * std.f64.sin(PI * t1)
+        m.taper_bar(GOLD, true, -65.34, -65.04, z0, y0_lo, z1, y1_lo, 0.145, 0.145)
+        let y0_hi = U + 26.00 + 0.36 * std.f64.sin(4.0 * PI * t0 + 1.2) + 0.65 * std.f64.sin(PI * t0)
+        let y1_hi = U + 26.00 + 0.36 * std.f64.sin(4.0 * PI * t1 + 1.2) + 0.65 * std.f64.sin(PI * t1)
+        m.taper_bar(GOLD, true, -65.36, -65.10, z0, y0_hi, z1, y1_hi, 0.115, 0.115)
+        // Sculpted donated golden leaves radiating off both boughs (depth-staggered, zero coplanar overlap).
+        let zm = (z0 + z1) * 0.5
+        let ym_lo = (y0_lo + y1_lo) * 0.5
+        let ym_hi = (y0_hi + y1_hi) * 0.5
         let dir = if i % 2 == 0 { 1.0 } else { -1.0 }
-        let zm = (r_base + 0.15) * std.f64.cos(tm)
-        let ym = spring_y + (r_base + 0.15) * std.f64.sin(tm)
-        let lz = zm + dir * 0.68 * std.f64.cos(tm) - 0.25 * std.f64.sin(tm)
-        let ly = ym + dir * 0.68 * std.f64.sin(tm) + 0.25 * std.f64.cos(tm)
-        m.taper_bar(GOLD, true, -48.66, -48.50, zm, ym, lz, ly, 0.20, 0.055)
+        m.taper_bar(GOLD, true, -65.30, -65.12, zm, ym_lo, zm + dir * 0.42, ym_lo + 0.56, 0.175, 0.048)
+        m.taper_bar(GOLD, true, -65.32, -65.14, zm, ym_hi, zm - dir * 0.44, ym_hi + 0.54, 0.165, 0.046)
     }
+    // Single donated golden berries (gargirim, Middos 3:8) suspended between the two tiers.
+    for bi in 0..6 {
+        let bz = -5.0 + bi.to_f64() * 2.0
+        let by = U + 24.45 + 0.25 * std.f64.sin(PI * (bi.to_f64() + 0.5) / 6.0)
+        m.box(BRONZE, -65.22, -65.14, by + 0.12, by + 0.44, bz - 0.035, bz + 0.035)
+        m.box(GOLD, -65.28, -65.00, by - 0.14, by + 0.14, bz - 0.14, bz + 0.14)
+    }
+    // 4. Lower row of 7 monumental hanging golden grape clusters (all bottoms >= U+21.59,
+    //    strictly above the U+21.15 lintel cornice and U+20.0 doorway opening!).
     for g in 0..7 {
-        let tg = PI * (0.14 + 0.72 * g.to_f64() / 6.0)
-        let rg = door + 0.78
-        let gz = rg * std.f64.cos(tg)
-        let gy = spring_y + rg * std.f64.sin(tg) - 0.18
-        let sz = if g == 3 { 1.85 } else if g == 2 || g == 4 { 1.65 } else { 1.48 }
-        m.grape_cluster(-48.62, -48.30, gz, gy, sz)
+        let gz = -5.7 + g.to_f64() * 1.9
+        let gy = U + 23.15 + 0.45 * std.f64.sin(PI * g.to_f64() / 6.0)
+        let sz = if g == 3 { 1.92 } else if g == 2 || g == 4 { 1.72 } else { 1.54 }
+        m.grape_cluster(-65.24, -64.90, gz, gy, sz)
+    }
+    // 5. Upper staggered row of 6 donated golden grape clusters across the upper trellis pole.
+    for g in 0..6 {
+        let gz = -4.75 + g.to_f64() * 1.9
+        let gy = U + 26.05 + 0.50 * std.f64.sin(PI * (g.to_f64() + 0.5) / 6.0)
+        let sz = if g == 2 || g == 3 { 1.54 } else { 1.38 }
+        m.grape_cluster(-65.24, -64.92, gz, gy, sz)
     }
 }
 
@@ -609,7 +674,7 @@ priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: boo
     }
     if !detailed { return }
     // Recessed stepped portal jambs, semicircular voussoir arches, keystones,
-    // lintel cornices, and crowned battlements (ma'akeh) atop each gatehouse.
+    // lintel cornices, and clean flat roof parapets atop each gatehouse.
     m.span(MARBLE, side, face - 50.6, face + 0.6, floor + 24.8, floor + 25.6, -13.1, 13.1)
     for f in 0..2 {
         let d = face - f.to_f64() * 50.0
@@ -652,22 +717,16 @@ priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: boo
             m.rosette(BRONZE, along_z, rf, rout, s * 9.6, floor + 22.4, 0.74)
         }
     }
-    // Crowned battlements around all four sides of the gatehouse roof.
+    // Clean continuous flat stone parapet with marble coping around the gatehouse roof.
     let y0 = floor + 25.6
     let y1 = floor + 27.1
     if side == 0 {
-        m.battlements(STONE, MARBLE, true, -12.8, -11.4, face - 50.0, face, y0, y1, 4.0)
-        m.battlements(STONE, MARBLE, true, 11.4, 12.8, face - 50.0, face, y0, y1, 4.0)
-        m.battlements(STONE, MARBLE, false, face - 50.2, face - 48.8, -12.4, 12.4, y0, y1, 3.6)
-        m.battlements(STONE, MARBLE, false, face - 1.2, face + 0.2, -12.4, 12.4, y0, y1, 3.6)
+        m.parapet_ring(STONE, MARBLE, face - 50.0, face, -12.6, 12.6, 1.3, y0, y1, 0.35)
     } else {
         let s = sign(side - 1)
         let z_lo = std.num.min(s * (face - 50.0), s * face)
         let z_hi = std.num.max(s * (face - 50.0), s * face)
-        m.battlements(STONE, MARBLE, false, -12.8, -11.4, z_lo, z_hi, y0, y1, 4.0)
-        m.battlements(STONE, MARBLE, false, 11.4, 12.8, z_lo, z_hi, y0, y1, 4.0)
-        m.battlements(STONE, MARBLE, true, z_lo, z_lo + 1.4, -12.4, 12.4, y0, y1, 3.6)
-        m.battlements(STONE, MARBLE, true, z_hi - 1.4, z_hi, -12.4, 12.4, y0, y1, 3.6)
+        m.parapet_ring(STONE, MARBLE, -12.6, 12.6, z_lo, z_hi, 1.3, y0, y1, 0.35)
     }
 }
 
@@ -726,7 +785,7 @@ priv fn Plan.mount(mut m: Plan, flags: u32) {
                     m.span(MARBLE, side, 249.8, 250.55, 0.0, 6.2, pq - 0.9, pq + 0.9)
                     m.span(MARBLE, side, 243.45, 244.2, 0.0, 6.2, pq - 0.9, pq + 0.9)
                 }
-                // Ashlar pilasters, carved relief rosettes, and battlements along the Azarah walls.
+                // Ashlar pilasters, carved relief rosettes, and clean flat coping parapets along the Azarah walls.
                 for a_i in 0..3 {
                     let aq = s * (20.0 + a_i.to_f64() * 13.0)
                     m.span(MARBLE, side, 53.8, 54.65, 0.0, 15.5, aq - 0.95, aq + 0.95)
@@ -745,12 +804,10 @@ priv fn Plan.mount(mut m: Plan, flags: u32) {
                         }
                     }
                 }
-                if side == 0 {
-                    m.battlements(STONE, MARBLE, false, 50.6, 53.4, s * 13.5, s * 51.0, 16.2, 17.6, 4.2)
-                } else {
-                    let ns = sign(side - 1)
-                    m.battlements(STONE, MARBLE, true, ns * 50.6, ns * 53.4, s * 13.5, s * 49.0, 16.2, 17.6, 4.2)
-                }
+                let q_end = if side == 0 { 53.4 } else if s > 0.0 { 50.6 } else { 50.0 }
+                let c_end = if side == 0 { 53.55 } else if s > 0.0 { 50.45 } else { 50.0 }
+                m.span(STONE, side, 50.6, 53.4, 16.2, 17.05, s * 12.5, s * q_end)
+                m.span(MARBLE, side, 50.45, 53.55, 17.05, 17.45, s * 12.5, s * c_end)
             }
         }
     }
@@ -888,12 +945,11 @@ priv fn Plan.front(mut m: Plan, door: f64, detailed: bool) {
         m.box(MARBLE, -66.0, -55.0, U, U+12.0, s*48.0, s*50.0)
         m.box(GOLD, -50.0, -49.4, U, U+40.0, s*door, s*(door+1.5))
         if detailed {
-            let spring_y = U + 40.0 - door
             m.fluted_column(BRONZE, GOLD, -57.25, s*7.6, U, U+23.0, 6.0/PI)
-            // Recessed stepped portal jamb reveals framing the Ulam opening.
-            m.box(MARBLE, -50.0, -48.95, U, spring_y, s * (door + 1.5), s * (door + 2.8))
-            m.box(GOLD, -49.1, -48.65, spring_y - 0.6, spring_y + 0.2, s * (door - 0.1), s * (door + 3.1))
-            m.box(MARBLE, -54.8, -50.2, U, spring_y, s * door, s * (door + 0.55))
+            // Straight-jambed recessed stepped portal reveals rising full 40-amah height
+            // directly beneath the 5 projecting Amaltraos beams (Middos 3:7).
+            m.box(MARBLE, -50.0, -49.15, U, U + 40.0, s * (door + 1.5), s * (door + 2.4))
+            m.box(GOLD, -50.0, -48.95, U + 39.1, U + 40.0, s * door, s * (door + 2.6))
         } else {
             m.column(BRONZE, -57.25, s*7.6, U, U+23.0, 6.0/PI)
         }
@@ -942,13 +998,14 @@ priv fn Plan.front(mut m: Plan, door: f64, detailed: bool) {
     m.box(GOLD, -66.4, -48.2, U+94.0, U+95.5, -51.0, 51.0)
     m.box(GOLD, -50.0, -49.3, U+98.5, U+99.0, -50.4, 50.4)
     if detailed {
-        // Monumental Ulam archivolt arch hood + keystone whose inner crown kisses U+40.0.
-        let spring_y = U + 40.0 - door
-        m.arch_yz(MARBLE, -50.0, -48.75, spring_y, 0.0, door, door + 1.8, 16)
-        m.arch_yz(GOLD, -49.0, -48.55, spring_y, 0.0, door + 1.5, door + 2.05, 16)
-        m.box(GOLD, -49.3, -48.62, U + 39.7, U + 42.4, -1.1, 1.1)
-        // Monumental Golden Vine (Gefen, Middos 3:8) trained around the Ulam entrance portal.
-        m.golden_vine_arch(spring_y, door)
+        // Subtle lower gilded fillet trim on the 5 straight Amaltraos beams (Middos 3:7;
+        // no semicircular arch hood or keystone — straight beams read cleanly above straight jambs).
+        for i in 0..5 {
+            let w = door + 1.0 + i.to_f64()
+            let y = U + 40.0 + 2.0 * i.to_f64()
+            let out = -49.3 + 0.12 * i.to_f64()
+            m.box(GOLD, out, out + 0.07, y, y + 0.14, -w, w)
+        }
         // Carved relief palms and gilded rosette frieze inside the monumental upper Ulam plaque [U+58..U+76].
         m.box(MARBLE, -50.0, -49.84, U + 58.0, U + 76.0, -13.5, 13.5)
         for pi in 0..3 {
@@ -971,17 +1028,23 @@ priv fn Plan.front(mut m: Plan, door: f64, detailed: bool) {
         }
         m.rosette(BRONZE, true, -48.5, 1.0, 0.0, U + 52.35, 0.96)
         m.rosette(BRONZE, true, -50.0, 1.0, 0.0, U + 96.9, 1.00)
-        // Three-amah Sanctuary roof parapet (ma'akeh, Middos 4:6) with battlements
-        // and one-amah gilded kalah orev spikes across the Ulam crown.
+        // Plain continuous 3-amah marble Ma'akeh parapet (U+100..U+103) topped by a continuous
+        // 1-amah Koleh Orev dark forged iron blade strip (U+103..U+104; Middos 4:6; Rambam 4:3).
         let p0 = U + 100.0
+        let yc = U + 102.72
         let p1 = U + 103.0
-        m.battlements(MARBLE, GOLD, false, -51.6, -49.8, -50.0, 50.0, p0, p1, 4.0)
-        m.battlements(MARBLE, GOLD, false, -66.2, -64.4, -50.0, 50.0, p0, p1, 4.0)
-        m.battlements(MARBLE, GOLD, true, -50.2, -48.4, -66.0, -50.0, p0, p1, 4.0)
-        m.battlements(MARBLE, GOLD, true, 48.4, 50.2, -66.0, -50.0, p0, p1, 4.0)
-        for k in 0..25 {
-            let sz = -48.0 + k.to_f64() * 4.0
-            m.box(GOLD, -50.85, -50.55, p1, p1 + 1.0, sz - 0.14, sz + 0.14)
+        // Ulam East, North, South, and West-wing parapet walls + flat coping (non-overlapping corners).
+        m.box(MARBLE, -51.2, -50.0, p0, yc, -50.0, 50.0)
+        m.box(MARBLE, -51.28, -49.92, yc, p1, -50.08, 50.08)
+        m.iron_blade(false, -50.6, -49.53, 49.53, p1, p1 + 1.0)
+        for j in 0..2 {
+            let s = sign(j)
+            m.box(MARBLE, -64.8, -51.2, p0, yc, s * 48.8, s * 50.0)
+            m.box(MARBLE, -64.72, -51.28, yc, p1, s * 48.72, s * 50.08)
+            m.iron_blade(true, s * 49.4, -65.27, -50.73, p1, p1 + 1.0)
+            m.box(MARBLE, -66.0, -64.8, p0, yc, s * 14.0, s * 50.0)
+            m.box(MARBLE, -66.08, -64.72, yc, p1, s * 14.08, s * 50.08)
+            m.iron_blade(false, -65.4, s * 13.53, s * 49.53, p1, p1 + 1.0)
         }
     }
 }
@@ -1070,10 +1133,11 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
         }
     }
 
-    // 2. Coffered Lebanon Cedar & Gold ceilings inside the Heichal, Devir & Ulam,
-    //    plus Ulam Klonsaos cedar cross-beams (Middos 3:8).
-    // Heichal coffered ceiling: recessed CEDAR panels at [U+39.62..U+39.94] + GOLD beams to U+38.80.
-    m.box(CEDAR, -111.9, -72.1, U + 39.62, U + 39.94, -9.9, 9.9)
+    // 2. Coffered GOLD ceilings inside the Heichal & Devir (CONSTITUTION Art. III §1;
+    //    I Melachim 6:20–22; Middos 4:1 — ZERO bare wood in Heichal or Devir), plus coffered
+    //    Lebanon Cedar & Gold ceiling in the Ulam and Ulam Klonsaos cedar cross-beams (Middos 3:8).
+    // Heichal coffered ceiling: recessed GOLD panels at [U+39.62..U+39.94] + GOLD beams to U+38.80.
+    m.box(GOLD, -111.9, -72.1, U + 39.62, U + 39.94, -9.9, 9.9)
     for bx in 0..9 {
         let cx = -111.6 + bx.to_f64() * 4.9
         m.box(GOLD, cx - 0.38, cx + 0.38, U + 38.80, U + 39.64, -9.9, 9.9)
@@ -1082,8 +1146,8 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
         let cz = -9.6 + bz.to_f64() * 4.8
         m.box(GOLD, -111.9, -72.1, U + 38.86, U + 39.63, cz - 0.36, cz + 0.36)
     }
-    // Devir coffered ceiling: recessed CEDAR panel at [U+19.68..U+19.94] + GOLD beams to U+19.12.
-    m.box(CEDAR, -133.9, -114.1, U + 19.68, U + 19.94, -9.9, 9.9)
+    // Devir coffered ceiling: recessed GOLD panel at [U+19.68..U+19.94] + GOLD beams to U+19.12.
+    m.box(GOLD, -133.9, -114.1, U + 19.68, U + 19.94, -9.9, 9.9)
     for bx in 0..5 {
         let cx = -133.6 + bx.to_f64() * 4.8
         m.box(GOLD, cx - 0.32, cx + 0.32, U + 19.12, U + 19.70, -9.9, 9.9)
@@ -1128,6 +1192,22 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
         m.box(GOLD, -70.20, -66.84, floor + 6.72, floor + 7.62, s * 4.38, s * 4.58)
         m.box(GOLD, -70.20, -66.84, floor + 12.98, floor + 13.88, s * 4.38, s * 4.58)
         m.box(GOLD, -70.20, -66.84, U + 18.56, U + 19.82, s * 4.38, s * 4.58)
+        // Bare dressed limestone patch behind the open folded inner Heichal doors (Middos 4:1:
+        // "The whole House was overlaid with gold, except behind the doors").
+        m.box(STONE, -72.018, -72.0, floor + 0.005, U + 19.995, s * 5.005, s * 9.995)
+        let rise = (U + 19.99 - (floor + 0.01)) / 8.0
+        for ci in 0..8 {
+            let ya = floor + 0.01 + ci.to_f64() * rise + 0.02
+            let yb = floor + 0.01 + (ci + 1).to_f64() * rise - 0.02
+            if ci % 2 == 1 {
+                m.box(STONE, -72.036, -72.018, ya, yb, s * 5.02, s * 7.48)
+                m.box(STONE, -72.036, -72.018, ya, yb, s * 7.52, s * 9.98)
+            } else {
+                m.box(STONE, -72.036, -72.018, ya, yb, s * 5.02, s * 6.23)
+                m.box(STONE, -72.036, -72.018, ya, yb, s * 6.27, s * 8.73)
+                m.box(STONE, -72.036, -72.018, ya, yb, s * 8.77, s * 9.98)
+            }
+        }
         // Inner Heichal door leaf folded back against Heichal East wall (x = -72, |z| in [5.92, 9.58]).
         m.box(GOLD, -72.20, -72.04, floor + 0.14, U + 19.82, s * 5.92, s * 9.58)
         m.box(GOLD, -72.42, -72.20, floor + 0.14, U + 19.82, s * 5.92, s * 6.48)
@@ -1153,14 +1233,10 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
             m.rosette(GOLD, false, s * 2.72, -s, -112.78, py, 0.44)
         }
     }
-    // Heichal doorway lintel cornices (Ulam side & Heichal side) + inner Ulam Golden Vine garland.
+    // Heichal doorway lintel cornices (Ulam side & Heichal side) + full Golden Vine on poles (Middos 3:8).
     m.box(GOLD, -66.0, -65.50, U + 20.0, U + 21.15, -6.35, 6.35)
     m.box(GOLD, -72.50, -72.0, U + 20.0, U + 21.15, -6.35, 6.35)
-    m.box(GOLD, -65.92, -65.68, U + 22.15, U + 22.45, -6.2, 6.2)
-    for gi in 0..5 {
-        let gz = -4.8 + gi.to_f64() * 2.4
-        m.grape_cluster(-65.90, -65.58, gz, U + 22.15, if gi == 2 { 1.38 } else { 1.18 })
-    }
+    m.golden_vine_heichal(floor)
 }
 
 // Heichal and Devir. Side rooms widen by one amah on each of the three
@@ -1258,17 +1334,20 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
     m.box(GOLD, -140.4, -66.0, U+94.0, U+95.5, -14.4, 14.4)
     if detailed {
         m.sanctuary_interior(floor)
-        // Sanctuary main-roof parapet (ma'akeh, 3 amos) + gilded kalah orev spikes (1 amah).
+        // Sanctuary main-roof plain 3-amah marble Ma'akeh parapet (U+100..U+103) +
+        // continuous 1-amah Koleh Orev iron blade strip (U+103..U+104; Middos 4:6; Rambam 4:3).
         let p0 = U + 100.0
+        let yc = U + 102.72
         let p1 = U + 103.0
-        m.battlements(MARBLE, GOLD, true, -14.2, -12.6, -140.0, -66.0, p0, p1, 4.0)
-        m.battlements(MARBLE, GOLD, true, 12.6, 14.2, -140.0, -66.0, p0, p1, 4.0)
-        m.battlements(MARBLE, GOLD, false, -140.2, -138.6, -14.0, 14.0, p0, p1, 4.0)
-        for k in 0..18 {
-            let sx = -138.0 + k.to_f64() * 4.0
-            m.box(GOLD, sx - 0.14, sx + 0.14, p1, p1 + 1.0, -13.6, -13.3)
-            m.box(GOLD, sx - 0.14, sx + 0.14, p1, p1 + 1.0, 13.3, 13.6)
+        for j in 0..2 {
+            let s = sign(j)
+            m.box(MARBLE, -138.8, -64.8, p0, yc, s * 12.8, s * 14.0)
+            m.box(MARBLE, -138.72, -64.72, yc, p1, s * 12.72, s * 14.08)
+            m.iron_blade(true, s * 13.4, -139.27, -65.53, p1, p1 + 1.0)
         }
+        m.box(MARBLE, -140.0, -138.8, p0, yc, -14.0, 14.0)
+        m.box(MARBLE, -140.08, -138.72, yc, p1, -14.08, 14.08)
+        m.iron_blade(false, -139.4, -13.53, 13.53, p1, p1 + 1.0)
     }
 }
 
@@ -1434,9 +1513,11 @@ priv fn Plan.nashim(mut m: Plan, detailed: bool) {
             }
         }
         if detailed {
-            // Perimeter battlements + exterior pilasters + quoins on Ezras Nashim walls.
-            m.battlements(STONE, MARBLE, true, s * 65.2, s * 67.3, 101.0, 185.0, 14.45, 15.65, 4.5)
-            m.battlements(STONE, MARBLE, false, 183.7, 185.8, s * 7.5, s * 64.0, 14.45, 15.65, 4.5)
+            // Clean continuous flat stone parapet + marble coping + exterior pilasters + quoins on Ezras Nashim walls.
+            m.box(STONE, 100.2, 185.8, 14.45, 15.25, s * 65.2, s * 67.3)
+            m.box(MARBLE, 100.1, 185.9, 15.25, 15.60, s * 65.1, s * 67.4)
+            m.box(STONE, 183.7, 185.8, 14.45, 15.25, s * 6.0, s * 65.2)
+            m.box(MARBLE, 183.6, 185.9, 15.25, 15.60, s * 6.0, s * 65.1)
             m.quoins(186.0, s * 67.5, -1.0, -s, 0.0, 14.45, 8)
             for pi in 0..4 {
                 let px = 112.0 + pi.to_f64() * 20.0

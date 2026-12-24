@@ -177,6 +177,94 @@ test "detailed masonry flag 512 emits valid enriched geometry with flat Sanctuar
     assert found_flat_floor
 }
 
+test "detailed masonry enforces Tier-1 halachic fixes and Middos 4:1 stone patch" {
+    let flags: u32 = DETAILED_MASONRY | NASHIM | SOREG | LIVE_ALTAR
+    let sizes: Vec<u32> = [0, 0]
+    assert blood_build_bayis_shlishi_counts(flags, mut sizes) == 6
+    let vertices = sizes[0].to_u64()
+    let indices = sizes[1].to_u64()
+    let pos: Vec<f32> = Vec.filled(vertices * 3, 0.0)
+    let norm: Vec<f32> = Vec.filled(vertices * 3, 0.0)
+    let uv: Vec<f32> = Vec.filled(vertices * 2, 0.0)
+    let idx: Vec<u32> = Vec.filled(indices, 0)
+    let meta: Vec<u32> = Vec.filled(24, 0)
+    assert blood_build_bayis_shlishi(flags, 1.0, mut pos, mut norm, mut uv, mut idx, mut meta) == sizes[0]
+
+    // A5: Zero bare CEDAR (bucket 5) anywhere in Heichal (-112..-72) or Devir (-134..-114).
+    let cedar_start = meta[20].to_u64()
+    let cedar_end = cedar_start + meta[21].to_u64()
+    let ulam_cedar_ceiling: u32 = 0
+    let vine_cedar_poles: u32 = 0
+    for j in cedar_start..cedar_end {
+        let px = pos[j * 3].to_f64()
+        let py = pos[j * 3 + 1].to_f64()
+        let pz = std.f64.abs(pos[j * 3 + 2].to_f64())
+        assert !(px >= -134.0 && px <= -72.0 && pz <= 10.0 && py >= U)
+        if px >= -66.0 && px <= -55.0 && pz <= 10.0 && py >= U + 39.5 && py <= U + 40.0 { ulam_cedar_ceiling += 1 }
+        if px >= -65.7 && px <= -65.2 && pz >= 7.0 && pz <= 7.4 && py >= U + 10.0 { vine_cedar_poles += 1 }
+    }
+    assert ulam_cedar_ceiling > 0 && vine_cedar_poles > 0
+
+    // A2, A5, B5, B6 on GOLD (bucket 2):
+    let gold_start = meta[8].to_u64()
+    let gold_end = gold_start + meta[9].to_u64()
+    let heichal_gold_ceiling: u32 = 0
+    let devir_gold_ceiling: u32 = 0
+    let heichal_vine_gold: u32 = 0
+    for j in gold_start..gold_end {
+        let px = pos[j * 3].to_f64()
+        let py = pos[j * 3 + 1].to_f64()
+        let pz = std.f64.abs(pos[j * 3 + 2].to_f64())
+        // B5: No gold roof spikes or gold roof battlements above U+100.1.
+        assert py <= U + 100.1
+        // A2 & B6: No Ulam facade vine or arch keystone protruding east of -49.00 over the Ulam portal.
+        assert !(px > -49.00 && px < -47.0 && py >= U + 14.0 && py <= U + 43.0 && pz <= 6.5)
+        if px >= -111.95 && px <= -72.05 && pz <= 9.95 && py >= U + 39.6 && py <= U + 39.96 { heichal_gold_ceiling += 1 }
+        if px >= -133.95 && px <= -114.05 && pz <= 9.95 && py >= U + 19.65 && py <= U + 19.96 { devir_gold_ceiling += 1 }
+        if px >= -65.9 && px <= -64.7 && pz <= 7.8 && py >= U + 21.15 && py <= U + 27.8 { heichal_vine_gold += 1 }
+    }
+    assert heichal_gold_ceiling > 0 && devir_gold_ceiling > 0 && heichal_vine_gold >= 800
+
+    // B5: Continuous 1-amah Koleh Orev iron strip (BRONZE bucket 4, y in [U+103..U+104]).
+    let bronze_start = meta[16].to_u64()
+    let bronze_end = bronze_start + meta[17].to_u64()
+    let koleh_ulam: u32 = 0
+    let koleh_body: u32 = 0
+    for j in bronze_start..bronze_end {
+        let px = pos[j * 3].to_f64()
+        let py = pos[j * 3 + 1].to_f64()
+        if py >= U + 102.95 && py <= U + 104.05 {
+            if px >= -66.0 && px <= -50.0 { koleh_ulam += 1 }
+            if px <= -66.0 { koleh_body += 1 }
+        }
+    }
+    assert koleh_ulam > 0 && koleh_body > 0
+
+    // Tier 2 (Middos 4:1): Bare dressed STONE (bucket 0) patch behind inner Heichal doors.
+    let stone_start = meta[0].to_u64()
+    let stone_end = stone_start + meta[1].to_u64()
+    let bare_north: u32 = 0
+    let bare_south: u32 = 0
+    for j in stone_start..stone_end {
+        let px = pos[j * 3].to_f64()
+        let py = pos[j * 3 + 1].to_f64()
+        let pz = pos[j * 3 + 2].to_f64()
+        if px >= -72.041 && px <= -71.999 && py >= U + 0.08 && py <= U + 20.0 {
+            if pz <= -5.0 && pz >= -10.0 { bare_north += 1 }
+            if pz >= 5.0 && pz <= 10.0 { bare_south += 1 }
+        }
+    }
+    assert bare_north >= 160 && bare_south >= 160
+
+    // A2: Zero obstruction inside the open Heichal doorway passage (clear of folded door rosettes at |z| >= 4.23).
+    for j in 0..vertices {
+        let px = pos[j * 3].to_f64()
+        let py = pos[j * 3 + 1].to_f64()
+        let pz = std.f64.abs(pos[j * 3 + 2].to_f64())
+        assert !(px > -71.95 && px < -64.50 && pz < 4.20 && py > U + 0.14 && py < U + 19.95)
+    }
+}
+
 test "weld_indexed deduplicates bit-identical vertices and preserves winding" {
     // Two triangles sharing an edge, with one split-normal duplicate at the same position.
     let pos: Vec<f32> = [

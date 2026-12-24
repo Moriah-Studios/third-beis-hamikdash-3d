@@ -21,6 +21,7 @@ async function verifyZonesAndGeometryParity(e, alloc, release) {
     const THREE = await vite.ssrLoadModule('three');
     const { weldIndexedGeometry } = await vite.ssrLoadModule('/src/engine/indexedGeometry.ts');
     const { simplifyGeometry } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+    const { loadBloodRuntime } = await vite.ssrLoadModule('/src/engine/bloodWasm.ts');
 
     let comparisons = 0;
     for (const [id, era] of eras.entries()) {
@@ -170,6 +171,41 @@ async function verifyZonesAndGeometryParity(e, alloc, release) {
     jsWelded.dispose();
     geo.dispose();
     release();
+
+    // 3. Halachic Tier-1 & Tier-2 bloodWasm.ts runtime verification: dark forged iron Koleh Orev split & clean disposal.
+    const rt = await loadBloodRuntime(e);
+    const makeMat = (name) => new THREE.MeshStandardMaterial({ name });
+    const fullLib = {
+      jerusalemLimestone: makeMat('jerusalemLimestone'),
+      avneiShish: makeMat('avneiShish'),
+      pureGold: makeMat('pureGold'),
+      courtyardPavement: makeMat('courtyardPavement'),
+      corinthianBronze: makeMat('corinthianBronze'),
+      lebanonCedar: makeMat('lebanonCedar'),
+      goldCheruvimRelief: makeMat('goldCheruvimRelief'),
+      marbleWaveWall: makeMat('marbleWaveWall'),
+    };
+    const built = rt.buildBayisShlishi(fullLib, { ezrasNashimThird: true, soregChel: true, detailedMasonry: true, amahMeters: 0.48 });
+    const ironMesh = built.group.children.find((m) => m.name === 'blood: kolehOrevIron');
+    assert.ok(ironMesh, 'Full Blood build must split Koleh Orev onto dark forged iron mesh');
+    assert.equal(ironMesh.material.color.getHex(), 0x6b696a, 'Koleh Orev iron must render dark forged iron (#6b696a), not gold');
+    assert.equal(ironMesh.material.defines.TB_NO_POINT_LIGHTS, '', 'Koleh Orev iron must set TB_NO_POINT_LIGHTS');
+    const ironPos = ironMesh.geometry.attributes.position;
+    let minIronY = Infinity, maxIronY = -Infinity;
+    for (let i = 0; i < ironPos.count; i++) {
+      const y = ironPos.getY(i);
+      if (y < minIronY) minIronY = y;
+      if (y > maxIronY) maxIronY = y;
+    }
+    assert.ok(minIronY >= (10 + 102.95) * 0.48 && maxIronY <= (10 + 104.05) * 0.48,
+      `Koleh Orev iron must sit cleanly at U+103..U+104 (got ${minIronY / 0.48}..${maxIronY / 0.48} amos)`);
+    let ironDisposed = false;
+    ironMesh.material.addEventListener('dispose', () => { ironDisposed = true; });
+    built.dispose();
+    assert.ok(ironDisposed, 'Blood build dispose() must dispose owned kolehOrevIron material');
+    for (const mat of Object.values(fullLib)) mat.dispose();
+    rt.dispose();
+    console.log(`Koleh Orev dark forged iron split verified: ${ironPos.count} vertices at U+103..U+104`);
   } finally {
     await vite.close();
   }
@@ -240,6 +276,49 @@ function verifyMesh(e, alloc, flags, scale) {
       }
     }
     assert.ok(floorVerts >= 20, `expected split flat-UV Sanctuary floor vertices, got ${floorVerts}`);
+    // Tier-1 & Tier-2 halachic invariants on detailed Bayis Shlishi masonry:
+    // A5: zero bare CEDAR (bucket 5) in Heichal (-112..-72) or Devir (-134..-114).
+    const [cVo, cVc] = buckets.slice(20, 22);
+    for (let v = cVo; v < cVo + cVc; v++) {
+      const ax = pos[v * 3] / scale, ay = pos[v * 3 + 1] / scale, az = Math.abs(pos[v * 3 + 2] / scale);
+      assert.ok(!(ax >= -134.0 && ax <= -72.0 && az <= 10.0 && ay >= 10.0),
+        `A5 violation: bare CEDAR found in Heichal/Devir at (${ax.toFixed(2)}, ${ay.toFixed(2)}, ${az.toFixed(2)})`);
+    }
+    // B5 & B6 & A2 on GOLD (bucket 2) and MARBLE (bucket 1) and BRONZE (bucket 4):
+    let vineHeichalGold = 0;
+    for (let v = gVo; v < gVo + gVc; v++) {
+      const ax = pos[v * 3] / scale, ay = pos[v * 3 + 1] / scale, az = Math.abs(pos[v * 3 + 2] / scale);
+      assert.ok(ay <= 110.1, `B5 violation: gold geometry above Sanctuary roof Ma'akeh base at y=${ay.toFixed(2)}`);
+      assert.ok(!(ax > -49.00 && ax < -47.0 && ay >= 24.0 && ay <= 53.0 && az <= 6.5),
+        `A2/B6 violation: gold vine/keystone found on outer Ulam portal at (${ax.toFixed(2)}, ${ay.toFixed(2)}, ${az.toFixed(2)})`);
+      if (ax >= -65.9 && ax <= -64.7 && az <= 7.8 && ay >= 31.15 && ay <= 37.8) vineHeichalGold++;
+    }
+    assert.ok(vineHeichalGold >= 800, `A2: expected full Golden Vine at Heichal doorway, got ${vineHeichalGold} gold verts`);
+    const [mVo, mVc] = buckets.slice(4, 6);
+    for (let v = mVo; v < mVo + mVc; v++) {
+      const ax = pos[v * 3] / scale, ay = pos[v * 3 + 1] / scale, az = Math.abs(pos[v * 3 + 2] / scale);
+      assert.ok(!(ax > -49.00 && ax < -47.0 && ay >= 43.0 && ay <= 53.0 && az <= 6.5),
+        `B6 violation: semicircular marble arch hood found over Ulam doorway at (${ax.toFixed(2)}, ${ay.toFixed(2)}, ${az.toFixed(2)})`);
+    }
+    const [bVo, bVc] = buckets.slice(16, 18);
+    let kolehVerts = 0;
+    for (let v = bVo; v < bVo + bVc; v++) {
+      const ay = pos[v * 3 + 1] / scale;
+      if (ay >= 112.95 && ay <= 114.05) kolehVerts++;
+    }
+    assert.ok(kolehVerts >= 192, `B5: expected continuous 1-amah Koleh Orev blade perimeter, got ${kolehVerts} verts`);
+    // Tier 2 (Middos 4:1): bare dressed STONE patch behind inner Heichal doors.
+    const [sVo, sVc] = buckets.slice(0, 2);
+    let bareNorth = 0, bareSouth = 0;
+    for (let v = sVo; v < sVo + sVc; v++) {
+      const ax = pos[v * 3] / scale, ay = pos[v * 3 + 1] / scale, az = pos[v * 3 + 2] / scale;
+      if (ax >= -72.045 && ax <= -71.995 && ay >= 10.075 && ay <= 30.005) {
+        if (az <= -5.0 && az >= -10.0) bareNorth++;
+        if (az >= 5.0 && az <= 10.0) bareSouth++;
+      }
+    }
+    assert.ok(bareNorth >= 160 && bareSouth >= 160,
+      `Middos 4:1 bare stone patch behind inner Heichal doors incomplete (N=${bareNorth}, S=${bareSouth})`);
   }
   console.log(`flags=${flags}, ${scale} m, ${vertices} vertices, ${indices/3} triangles, ${elapsed.toFixed(2)} ms`);
 }

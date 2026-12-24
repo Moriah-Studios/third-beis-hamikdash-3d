@@ -89,7 +89,7 @@ export const BLOOD_FLAGS = {
   ulamPortal20: 64,
   gateEilim60: 128,
   evenHashtiyahWest: 256,
-  /** Rich architectural detail: fluted colonnades, pilasters, 38 Tza'os, battlements & flat Sanctuary UV. */
+  /** Rich architectural detail: fluted colonnades, pilasters, 38 Tza'os, flat parapets, iron Koleh Orev, Heichal Golden Vine & flat Sanctuary UV. */
   detailedMasonry: 512,
 } as const;
 export type BloodFlag = keyof typeof BLOOD_FLAGS;
@@ -307,6 +307,17 @@ function makeSanctuaryGoldMaterial(
   }
   copy.needsUpdate = true;
   return copy;
+}
+
+function makeForgedIronMaterial(): THREE.MeshStandardMaterial {
+  const iron = new THREE.MeshStandardMaterial({
+    name: 'blood: kolehOrevIron',
+    color: '#6b696a',
+    metalness: 0.55,
+    roughness: 0.5,
+  });
+  iron.defines = { ...iron.defines, TB_NO_POINT_LIGHTS: '' };
+  return iron;
 }
 
 function emitSplitMeshes(
@@ -550,12 +561,13 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
           && library.pureGold instanceof THREE.MeshStandardMaterial;
         const canSplitWave = library.marbleWaveWall instanceof THREE.MeshStandardMaterial;
         const minSanctX = -134.5 * a;
-        const maxSanctX = -65.5 * a;
+        const maxSanctX = -54.9 * a;
         const maxSanctZ = 10.5 * a;
         const maxClerestoryZ = 14.1 * a;
         const minSanctY = (SANCTUARY_LEVEL - 0.1) * a;
         const maxSanctY = (SANCTUARY_LEVEL + 40.5) * a;
         const floorMaxY = (SANCTUARY_LEVEL + 0.35) * a;
+        const ironMinY = (SANCTUARY_LEVEL + 102.95) * a;
 
         for (const { bucket, firstVertex, vertexCount, position, normal, uv, index } of parts) {
           if (!index.length) continue;
@@ -589,7 +601,7 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
                   && cy >= minSanctY && cy <= maxSanctY
                   && (absZ <= maxSanctZ || inClerestory);
                 if (!inSanctuary) return 3;
-                if (ny > 0.85 && cy <= floorMaxY && absZ <= maxSanctZ) return 0;
+                if (ny > 0.85 && cy <= floorMaxY && absZ <= maxSanctZ && cx <= -65.95 * a) return 0;
                 if (Math.abs(ny) < 0.25 && absZ <= maxSanctZ) {
                   const onNsWall = Math.abs(nz) > 0.85 && absZ >= 9.90 * a && cx >= -134.25 * a && cx <= -71.90 * a;
                   const onEwWall = Math.abs(nx) > 0.85 && absZ <= 10.25 * a && (
@@ -630,6 +642,28 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
               a, geometries, group,
             );
             continue;
+          }
+          if (bucket.name === 'bronze' && canSplitGold) {
+            let hasIron = false;
+            for (let i = 1; i < position.length; i += 3) {
+              if (position[i]! >= ironMinY) { hasIron = true; break; }
+            }
+            if (hasIron) {
+              const bronze = library.corinthianBronze;
+              const bronzeTile = (bronze.userData.tileMeters as readonly [number, number] | undefined) ?? [1, 1];
+              const ironMat = makeForgedIronMaterial();
+              ownedMaterials.push(ironMat);
+              const specs: readonly SubBucketSpec[] = [
+                { name: 'blood: bronze', material: bronze, uvMode: 'tile', tileMeters: bronzeTile },
+                { name: 'blood: kolehOrevIron', material: ironMat, uvMode: 'tile', tileMeters: [1, 1] },
+              ];
+              emitSplitMeshes(
+                bucket.name, vertexCount, position, normal, uv, index, specs,
+                (_cx, cy) => (cy >= ironMinY ? 1 : 0),
+                a, geometries, group,
+              );
+              continue;
+            }
           }
           // The kernel lays the pattern out in metres. One unit of the materials is one tile.
           const material = library[bucket.material];
