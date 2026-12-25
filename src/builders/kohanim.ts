@@ -3529,7 +3529,8 @@ function buildRegalia(detail: Detail, seed: number): Regalia {
     }
   }
   STONES.forEach((_, index) => {
-    const x = ((index % 3) - 1) * STONE_PITCH[0];
+    // Hebrew RTL reading order facing +Z (viewer's right = +X, matching keilimInspector.ts): Row 1 reads Odem (+X), Pitdah (0), Bareket (-X).
+    const x = (1 - (index % 3)) * STONE_PITCH[0];
     const y = CHOSHEN_Y + (1.5 - Math.floor(index / 3)) * STONE_PITCH[1];
     const normal = v3(2 * CHOSHEN_BOW * x, 0.07, 1).normalize();
     const right = v3(1, 0, -normal.x).normalize();
@@ -4113,8 +4114,9 @@ function bazich(kit: PropKit, at: V3): void {
 }
 
 interface HarpShape { height: number; half: number; strings: number; box: number }
+// Arachin 13b & Tehillim 33:2, 92:4, 144:9 (Nevel Asor = 10 strings; Mishnah Arachin 2:3–5 & Rambam Klei HaMikdash 3:3–6 do not assign 12 strings).
 const KINOR: HarpShape = { height: 0.56, half: 0.17, strings: 10, box: 0.115 };
-const NEVEL: HarpShape = { height: 0.7, half: 0.195, strings: 12, box: 0.165 };
+const NEVEL: HarpShape = { height: 0.7, half: 0.195, strings: 10, box: 0.165 };
 
 /** Build `count` taut strings and tuning pegs for a lyre/Kinnor into `target` (`matte` FrontSide sculpt). */
 function buildHarpStrings(target: Sculpt, detail: Detail, shape: HarpShape, m: THREE.Matrix4, count: number, spread = 0.68): void {

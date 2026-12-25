@@ -111,8 +111,13 @@ function gate(side: GateSide, inner: boolean) {
     plinth: inner ? local(0, 50, -4, 0, -12.5, 12.5) : undefined,
     roof: local(0, 50, 20, 25, -12.5, 12.5),
     cheeks: signs.map((s) => local(0, 50, 0, 20, ...reflected(s, 5, 12.5))),
+    // Yechezkel 40:15, 22, 26: outer gate Ulam sits at the inner end (d = 34..50, guardrooms d = 6..34).
+    // Yechezkel 40:31, 34, 37 ("ואלמו אל חצר החיצונה"): inner gate Ulam faces outward to the Outer Court (d = 0..16, guardrooms d = 16..44).
     guardrooms: signs.flatMap((s) =>
-      series(3, (i) => local(6 + 11 * i, 12 + 11 * i, 0, 10, ...reflected(s, 5, 11))),
+      series(3, (i) => {
+        const d0 = (inner ? 16 : 6) + 11 * i
+        return local(d0, d0 + 6, 0, 10, ...reflected(s, 5, 11))
+      }),
     ),
     steps: series(count, (i) => local(i - count, i - count + 1, -count / 2, (i + 1 - count) / 2, -5, 5)),
     material: side === 'east' ? 'bronze' : 'gold',
@@ -160,7 +165,8 @@ export const OUTER_CHAMBERS = signs.flatMap((s) =>
     return [box(218, 244, 0.1, 14, a, b), ...signs.map((t) => box(a, b, 0.1, 14, ...reflected(t, 218, 244)))]
   }).flat(),
 )
-export const KOHANIM_CHAMBERS = [box(-44, -20, 4, 16, -50, -41), box(41, 50, 4, 16, 20, 44)]
+// Yechezkel 40:44–46: one chamber beside the North Gate shoulder facing south (+Z), one beside the East Gate shoulder facing north (-Z).
+export const KOHANIM_CHAMBERS = [box(-37, -13, 4, 16, -50, -41), box(30, 48, 4, 16, 41, 50)]
 export const LISHKOS_HAKODESH = signs.map((s) => ({
   side: s === -1 ? 'north' : 'south',
   plot: box(-150, -50, 0, 24, ...reflected(s, 50, 100)),
@@ -394,7 +400,11 @@ export const TAIM = series(3, (i) => {
 export const ROOF = { parapet: 3, spikes: 1, source: 'Middos 4:6' } as const
 export const SANCTUARY = {
   bounds: box(-150, -50, F, F + 100, -50, 50),
+  // Conservative full AABB floor collider kept for flythrough.ts FLOOR_COLLIDERS (which serves both Devir and Beis HaChalifos at |z| <= 48).
+  // Built 3D masonry uses the exact T-shaped lion footprint below (`bodyPlinth` + `ulamPlinth`) so the 20-amah N/S Gizrah stays open at y = 0.
   plinth: box(-150, -50, 0, F, -50, 50),
+  bodyPlinth: box(-150, -50, 0, F, -30, 30),
+  ulamPlinth: signs.map((s) => box(-66, -50, 0, F, ...reflected(s, 30, 50))),
   munach: signs.map((s) => box(-150, -66, F, F + 0.1, ...reflected(s, 25, 30))),
   cellSkins: [
     box(-149, -144, F, F + 21, -25, 25),
@@ -685,13 +695,19 @@ export const BEIS_HAMITBACHAYIM = {
   source: serviceSource,
 } as const
 export const NORTH_GATE_SERVICE = {
-  washRoom: box(12.5, 24, 0, 15, -76, -64),
-  tables: signs.flatMap((s) =>
-    [-59, -64, -82, -87].map((z) =>
-      item(pt(s * 3.8, 4, z), pt(1.5, 1, 1.5), 'limestone', 'Yechezkel 40:38–43'),
+  // Yechezkel 40:38: wash chamber beside the North Inner Gate Ulam/Eilim, opening west (-X) toward the gate entrance.
+  washRoom: box(15.5, 27, 0, 15, -108, -96),
+  // Yechezkel 40:39–42: 4 tables inside the North Gate Ulam (2 per side, y = 4) and 4 outside on the entrance shoulders (2 per side, y = 0).
+  tables: [
+    ...signs.flatMap((s) =>
+      [-96, -90].map((z) => item(pt(s * 3.8, 4, z), pt(1.5, 1, 1.5), 'limestone', 'Yechezkel 40:39, 41–42')),
     ),
-  ),
-  hooks: signs.flatMap((s) => series(4, (i) => pt(s * 4.9, 7, -58 - 9 * i))),
+    ...signs.flatMap((s) =>
+      [-102.5, -105.5].map((z) => item(pt(s * 8.5, 0, z), pt(1.5, 1, 1.5), 'limestone', 'Yechezkel 40:40–42')),
+    ),
+  ],
+  // Yechezkel 40:43: hooks mounted along the solid piers of the North Inner Gate (4 in the Ulam above the interior tables).
+  hooks: signs.flatMap((s) => [-96, -89, -75.5, -64.5].map((z) => pt(s * 4.9, 7, z))),
   hookLength: t(1),
 } as const
 export const ULAM_TABLES = [

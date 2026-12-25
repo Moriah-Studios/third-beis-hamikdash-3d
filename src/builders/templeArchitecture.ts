@@ -3249,8 +3249,22 @@ function buildGate(kit: Kit, gate: Gate): void {
   const slot = gate.side === 'east' ? (gate.inner ? GATE_SLOT : COURT_WATER_ROW) : null;
   const W = 12.5;
   const face = 5.5; // passage walls; pilasters stand in the last half amah before the aisle
-  const rooms: P2[] = gate.guardrooms.slice(0, 3).map((_, i) => [-12 - 11 * i, -6 - 11 * i] as const);
-  const piers: P2[] = [[-6, 0], [-17, -12], [-28, -23], [-50, -34]];
+  // Yechezkel 40:15, 22, 26 (outer gates: Ulam pier [-50, -34] at inner end);
+  // Yechezkel 40:31, 34, 37 ("ואלמו אל חצר החיצונה": inner gate Ulam pier [-16, 0] faces outward to the Outer Court).
+  const rooms: P2[] = gate.inner
+    ? [[-22, -16], [-33, -27], [-44, -38]]
+    : [[-12, -6], [-23, -17], [-34, -28]];
+  const piers: P2[] = gate.inner
+    ? [[-16, 0], [-27, -22], [-38, -33], [-50, -44]]
+    : [[-6, 0], [-17, -12], [-28, -23], [-50, -34]];
+  const palmXs = gate.inner ? [-4.5, -13.5, -24.5, -35.5] : [-14.5, -25.5, -36.5, -45.5];
+  const ulamLampX = gate.inner ? -9 : -41;
+  const doorRange: P2 = gate.inner ? [-49.05, -44.1] : [-5.9, -0.95];
+  const outerPilasters = gate.inner ? [-2.2, -13.5, -24.5, -35.5, -47.8] : [-2.2, -14.5, -25.5, -36.5, -47.8];
+  const outerArches = gate.inner ? [-8, -19, -30, -41] : [-9, -20, -31, -42];
+  const vaultBands: readonly P2[] = gate.inner
+    ? [[-1.3, 0], [-14.6, -12.4], [-25.6, -23.4], [-36.6, -34.4], [-50, -48.7]]
+    : [[-1.3, 0], [-15.6, -13.4], [-26.6, -24.4], [-37.6, -35.4], [-50, -48.7]];
   // The court wall meets the long sides at one end. Trim that it hides stops within it, not in the plane of its face.
   const clear: P2 = gate.inner ? [-46.1, -END] : [-50 + END, -5.9];
 
@@ -3288,8 +3302,9 @@ function buildGate(kit: Kit, gate: Gate): void {
       }
       for (const [a, b] of piers) {
         kit.chamferSlab('limestone', 'x', [a, b], [0, 21], t(face, 11), 0.1);
+        const isDoorPier = gate.inner ? a === -50 : b === 0;
         const from = b === 0 ? -0.6 : b;
-        if (b < 0) kit.mould('shish', 'x', [a, from], inner, -s, 0, plinth(1.3, 0.42, 0.03));
+        if (!isDoorPier) kit.mould('shish', 'x', [a, from], inner, -s, 0, plinth(1.3, 0.42, 0.03));
       }
       for (const [a, b] of rooms) {
         const c = (a + b) / 2;
@@ -3313,7 +3328,7 @@ function buildGate(kit: Kit, gate: Gate): void {
       }
       // Palms on the piers (timorim).
       // Pilaster, socle and cap reach into the pier to depths of their own, and the pilaster ends within the cap.
-      for (const x of [-14.5, -25.5, -36.5, -45.5]) {
+      for (const x of palmXs) {
         kit.pilaster('shish', 'x', x, 3, [0, 14.26], inner, -s, 0.18, metal);
         // Project just past the continuous plinth, retaining the ten-amah clear aisle.
         kit.quiet(() => {
@@ -3322,8 +3337,8 @@ function buildGate(kit: Kit, gate: Gate): void {
         });
         kit.put('palm', [x, 1.3, s * (face - 0.12)], { ry: look('x', -s), s: [0.62, 1.12, 1] });
       }
-      // One more lamp between the two palms of the long pier at the inner end.
-      kit.put('oilLamp', [-41, 7.9, inner], { ry: look('x', -s) });
+      // One more lamp between the two palms of the long Ulam pier (outer end on inner gates, inner end on outer gates).
+      kit.put('oilLamp', [ulamLampX, 7.9, inner], { ry: look('x', -s) });
       // Impost, upper wall and the cornice under the ceiling.
       kit.mould('shish', 'x', [-50, 0], inner, -s, 14.3, cornice(0.9, 0.42));
       kit.mould(metal, 'x', [-48.75, -1.25], inner, -s, 19.2, cornice(0.8, 0.4)); // ends within the arches of the two fronts
@@ -3332,8 +3347,8 @@ function buildGate(kit: Kit, gate: Gate): void {
         kit.about('north_inner_gate_porch', () => kit.mould('shish', 'x', [-50, 0], inner, -s, 6.72, cornice(0.56, 0.56, 0.03)));
       }
       kit.about(gate.material === 'bronze' ? 'east_gate_bronze_doors' : home, () => {
-        doorLeaf(kit, 'x', [-5.9, -0.95], [0.02, 14.1], s * 5.42, -s, 0.36, {
-          frame: metal, panel: metal, boss: metal === 'bronze' ? 'boss' : 'bossGold', ring: metal === 'bronze' ? 'ring' : 'ringGold', free: 0,
+        doorLeaf(kit, 'x', doorRange, [0.02, 14.1], s * 5.42, -s, 0.36, {
+          frame: metal, panel: metal, boss: metal === 'bronze' ? 'boss' : 'bossGold', ring: metal === 'bronze' ? 'ring' : 'ringGold', free: gate.inner ? 1 : 0,
           // The leaves of the inner gates, and the bronze ones of both eastern gates, are cast in relief.
           sculpted: gate.inner || metal === 'bronze',
         });
@@ -3343,8 +3358,8 @@ function buildGate(kit: Kit, gate: Gate): void {
       kit.mould('shish', 'x', clear, s * W, s, 0, plinth(1.5, 0.4));
       // Above the outer wall, but below the top of the inner one.
       kit.mould('shish', 'x', gate.inner ? clear : [-50 + END, -END], s * W, s, 10.6, fillet(0.6, 0.28));
-      for (const x of [-2.2, -14.5, -25.5, -36.5, -47.8]) kit.pilaster('shish', 'x', x, 2.4, [1.2, 20.4], s * W, s, 0.36);
-      for (const x of [-9, -20, -31, -42]) {
+      for (const x of outerPilasters) kit.pilaster('shish', 'x', x, 2.4, [1.2, 20.4], s * W, s, 0.36);
+      for (const x of outerArches) {
         kit.archivolt('shish', 'x', x, 16.4, 1.5, 0.4, s > 0 ? [W - 0.05, W + 0.2] : [-W - 0.2, -W + 0.05]);
         kit.slab('kachal', 'x', [x - 1.5, x + 1.5], [12.6, 16.4], [s * W, s * (W + 0.07)]);
         kit.plate('kachal', 'x', arc(x, 16.4, 1.5, 0, Math.PI), s > 0 ? [W, W + 0.07] : [-W - 0.07, -W]);
@@ -3353,7 +3368,7 @@ function buildGate(kit: Kit, gate: Gate): void {
 
     // Vaulting: an arch at each end and one over each dividing pier.
     const head: P2[] = [[-face, 15], [-face, 20.4], [face, 20.4], [face, 15], ...arc(0, 15.2, 5, 0, Math.PI, 24)];
-    for (const [x0, x1] of [[-1.3, 0], [-15.6, -13.4], [-26.6, -24.4], [-37.6, -35.4], [-50, -48.7]] as const) {
+    for (const [x0, x1] of vaultBands) {
       kit.plate('limestone', 'z', head, [x0, x1]);
       if (x0 < -2 && x0 > -49) kit.archivolt('shish', 'z', 0, 15.2, 5, 0.5, [x0 - 0.12, x1 + 0.12], null);
     }
@@ -3417,10 +3432,10 @@ function buildGate(kit: Kit, gate: Gate): void {
   });
 }
 
-/** Chamber beside the inner north gate where the olah is rinsed (Yechezkel 40:38), with its open porch. */
+/** Chamber beside the inner north gate where the olah is rinsed (Yechezkel 40:38), opening west (-X) toward the gate Eilim. */
 function buildWashRoom(kit: Kit): void {
   const { x, y, z } = NORTH_GATE_SERVICE.washRoom;
-  kit.within([x[1], y[0], (z[0] + z[1]) / 2], Math.PI / 2, () => portico(kit, z[1] - z[0], x[1] - x[0], y[1] - y[0], 4, 3));
+  kit.within([x[0], y[0], (z[0] + z[1]) / 2], -Math.PI / 2, () => portico(kit, z[1] - z[0], x[1] - x[0], y[1] - y[0], 4, 3));
 }
 
 // ---------------------------------------------------------------------------
@@ -3467,7 +3482,9 @@ const COURT_WAY = 6.3;
 const metres = (x: P2, z: P2): Rect => [x[0] * AMAH, x[1] * AMAH, z[0] * AMAH, z[1] * AMAH];
 /** The buildings that stand in the outer court, as rectangles in metres. */
 const courtFeet = (): Rect[] => [
-  metres([-244, -50], [-50, 50]), // the House, the Gizrah and the building behind them
+  metres([-244, -170], [-50, 50]), // Binyan Achorai
+  metres([-150, -66], [-30, 30]), // Sanctuary body & Munach (leaving the 20-amah N/S Gizrah open at y = 0)
+  metres([-66, -50], [-50, 50]), // Ulam & Beis HaChalifos front
   metres([-50, 54], [-54, 54]), // the inner court
   ...GATES.filter((g) => g.inner).map(({ bounds: { x, z } }) => metres(x, z)),
   ...LISHKOS_HAKODESH.flatMap(({ walk, stories, kitchen, side: at }) => {
@@ -3754,12 +3771,12 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
   }
 
   kit.about('kohanim_chambers', () => {
-    // The two chambers of the Kohanim (Yechezkel 40:44–46).
-    const [northern, eastern] = KOHANIM_CHAMBERS as [Bounds, Bounds];
+    // The two chambers of the Kohanim (Yechezkel 40:44–46): northern faces south (+Z), southern/east-gate faces north (-Z).
+    const [northern, southern] = KOHANIM_CHAMBERS as [Bounds, Bounds];
     kit.within([(northern.x[0] + northern.x[1]) / 2, y, northern.z[1]], 0,
       () => portico(kit, northern.x[1] - northern.x[0], northern.z[1] - northern.z[0], northern.y[1] - y, 7, 2.6, true));
-    kit.within([eastern.x[0], y, (eastern.z[0] + eastern.z[1]) / 2], -Math.PI / 2,
-      () => portico(kit, eastern.z[1] - eastern.z[0], eastern.x[1] - eastern.x[0], eastern.y[1] - y, 7, 2.6, true));
+    kit.within([(southern.x[0] + southern.x[1]) / 2, y, southern.z[0]], Math.PI,
+      () => portico(kit, southern.x[1] - southern.x[0], southern.z[1] - southern.z[0], southern.y[1] - y, 4, 2.6, true));
   });
 
   kit.about('duchan', () => {
@@ -3827,13 +3844,44 @@ function buildLishkos(kit: Kit, { side: name, walk, stories, kitchen }: (typeof 
       // Row 0 stands by the House and looks out to the walk; row 1 looks back at it and out to the court.
       const inwardFace = row === 0 ? toWalk : away;
       const outwardFace = row === 0 ? away : toWalk;
-      block(kit, rect, y0, y1, {
-        sides: { [inwardFace]: long, [outwardFace]: long, east: 3, west: 3 },
-        window: { w: 2, h: 3.4, sill: 2.4, arch: level === 2 },
-        door: level === 0 ? { on: inwardFace, bay: row === 0 ? 5 : 2, w: 3, h: 5.6 } : undefined,
-        mat: level === 1 ? 'wave' : 'limestone',
-        base: level === 0,
-      });
+      const winSpec = { w: 2, h: 3.4, sill: 2.4, arch: level === 2 };
+      const doorSpec = level === 0 ? { on: inwardFace, bay: row === 0 ? 5 : 2, w: 3, h: 5.6 } : undefined;
+      const mat = level === 1 ? 'wave' : 'limestone';
+      if (row === 0) {
+        // House-facing wall (|z| = 50): place all 12 windows along the 84-amah open Gizrah (x ∈ [-150, -66])
+        // and solid stone where the block abuts the 100-amah-wide Ulam wing (x ∈ [-66, -50]).
+        block(kit, rect, y0, y1, {
+          sides: { [inwardFace]: long, east: 3, west: 3 },
+          open: [outwardFace],
+          window: winSpec,
+          door: doorSpec,
+          mat,
+          base: false,
+        });
+        const houseFace = s > 0 ? rect[2] : rect[3];
+        const houseOut = -s;
+        const houseBack = houseFace - houseOut;
+        facade(kit, 'x', [-150, -66], [y0, y1], houseFace, houseOut, { n: long, window: winSpec, mat });
+        kit.slab(mat, 'x', [-66, -50], [y0, y1], [Math.min(houseBack, houseFace), Math.max(houseBack, houseFace)]);
+        if (level === 0) {
+          const walkFace = s > 0 ? rect[3] : rect[2];
+          const c = bays(rect[0], rect[1], long)[5]!;
+          kit.mould('shish', 'x', [rect[0] + END, c - 2], walkFace, s, y0, plinth(1.4, 0.35));
+          kit.mould('shish', 'x', [c + 2, rect[1] - END], walkFace, s, y0, plinth(1.4, 0.35));
+          kit.mould('shish', 'z', [rect[2] + END, rect[3] - END], rect[0], -1, y0, plinth(1.4, 0.35));
+          kit.mould('shish', 'z', [rect[2] + END, rect[3] - END], rect[1], 1, y0, plinth(1.4, 0.35));
+          // Stop short of the Ulam wing plinth's x = -66 base moulding (x ∈ [-66.4, -66]).
+          kit.mould('shish', 'x', [rect[0] + END, -66.45], houseFace, houseOut, y0, plinth(1.4, 0.35));
+        }
+      } else {
+        block(kit, rect, y0, y1, {
+          sides: { [inwardFace]: long, [outwardFace]: long, east: 3, west: 3 },
+          window: winSpec,
+          door: doorSpec,
+          mat,
+          base: level === 0,
+        });
+      }
       // Its top lies a little below the walls and terraces that meet the block at this height.
       kit.ring('shish', rect, y1 - 1.13, cornice(1.1, 0.5));
       const out = row === 0 ? s : -s;
@@ -4041,9 +4089,15 @@ export function buildGateEilim(kit: Kit): void {
 
 function buildRear(kit: Kit): void {
   kit.about('gizrah', () => {
-    // Gizrah: the clear yard behind the House.
+    // Gizrah: the 20-amah clear yard west, north, and south of the House (Yechezkel 41:10, 12).
     kit.bounds('pave', GIZRAH);
     for (const x of [-151, -165.2]) kit.box('kachal', x, x + 0.7, 0, 0.16, -49.95, 49.95);
+    for (const s of signs) {
+      kit.box('pave', -150, -66, 0, 0.1, ...side(s, 30, 50));
+      for (const [z0, z1] of [[31.0, 31.7], [48.3, 49.0]] as const) {
+        kit.box('kachal', -149.95, -66.5, 0, 0.16, ...side(s, z0, z1));
+      }
+    }
   });
 
   const { bounds, plinth: foot } = BINYAN_ACHORAI;
@@ -4110,13 +4164,24 @@ function ulamHollows(s: number): Bounds[] {
 }
 
 function buildPlinthAndStairs(kit: Kit): void {
-  const { x, y, z } = SANCTUARY.plinth;
+  const { x, y, z } = SANCTUARY.bodyPlinth;
   const top = y[1];
+  // Main 60-amah body plinth beneath the Sanctuary, Ta'im, and Munach (|z| <= 30), leaving the 20-amah N/S Gizrah open at y = 0.
   kit.box('limestone', x[0], x[1], 0, top - 0.6, z[0], z[1]);
   // The terrace around the House. The floors of the rooms are laid separately.
   // Its inner edge lies within the lining of the rooms, which stands on z = ±10 and x = -134.
-  for (const s of signs) kit.box('pave', x[0], x[1], top - 0.6, top, ...side(s, 10.15, 50));
+  for (const s of signs) kit.box('pave', x[0], x[1], top - 0.6, top, ...side(s, 10.15, 30));
   kit.box('pave', x[0], -134.15, top - 0.6, top, -10.15, 10.15);
+  // Two front wing plinths supporting the 100-amah Ulam & Beis HaChalifos wings (x ∈ [-66, -50], |z| ∈ [30, 50]).
+  for (const wing of SANCTUARY.ulamPlinth) {
+    const s = Math.sign(wing.z[0]);
+    kit.box('limestone', wing.x[0], wing.x[1], 0, top - 0.6, wing.z[0], wing.z[1]);
+    kit.box('pave', wing.x[0], wing.x[1], top - 0.6, top, wing.z[0], wing.z[1]);
+    // West Gizrah-facing elevation of the Ulam wing plinth, stopping clear of the |z| = 30 moulding corner.
+    kit.mould('shish', 'z', side(s, 30.45, 50 - END), wing.x[0], -1, 0, plinth(1.5, 0.4));
+    kit.mould('shish', 'z', side(s, 30.45, 50 - END), wing.x[0], -1, top - 1 - END, cornice(1, 0.4));
+    kit.mould('shish', 'x', [wing.x[0] + END, wing.x[1] - END], s * 50, s, top - 1 - END, cornice(1, 0.4));
+  }
   for (const s of signs) {
     const front = side(s, 14.4, 50);
     kit.about('sanctuary_facade', () => {
@@ -4124,11 +4189,13 @@ function buildPlinthAndStairs(kit: Kit): void {
       kit.mould('shish', 'z', front, FACE, 1, top - 1, cornice(1, 0.4));
       for (const c of bays(16, 41, 4)) kit.slab('kachal', 'z', side(s, c - 2.4, c + 2.4), [5.6, 7.6], [FACE, FACE + 0.08]);
     });
-    kit.mould('shish', 'x', [x[0] + 0.1, x[1] - 0.1], z[0] * -s, s, top - 1 - END, cornice(1, 0.4));
+    // North & South retaining walls of the body plinth facing the open 20-amah Gizrah along |z| = 30.
+    kit.mould('shish', 'x', [x[0] + END, -66 - END], s * 30, s, 0, plinth(1.5, 0.4));
+    kit.mould('shish', 'x', [x[0] + END, -66 - END], s * 30, s, top - 1 - END, cornice(1, 0.4));
   }
   kit.mould('shish', 'z', [z[0] + END, z[1] - END], x[0], -1, 0, plinth(1.5, 0.4));
   kit.mould('shish', 'z', [z[0] + END, z[1] - END], x[0], -1, top - 1 - END, cornice(1, 0.4));
-  kit.balustrade('shish', 'z', [-49.5, 49.5], x[0] + 0.7, top, 2.4, 9);
+  kit.balustrade('shish', 'z', [z[0] + 0.5, z[1] - 0.5], x[0] + 0.7, top, 2.4, 9);
 
   // Munach: the open terrace along the side chambers (Yechezkel 41:9–11).
   for (const b of SANCTUARY.munach) {
@@ -4269,8 +4336,8 @@ function buildFront(kit: Kit): void {
       kit.pilaster('shish', 'z', s * z, w, [FLOOR + 2, FLOOR + 51], FACE, 1, 0.75, 'gold');
       kit.pilaster('shish', 'z', s * z, w, [FLOOR + 54.4, crown], FACE, 1, 0.75, 'gold');
     }
-    kit.mould('shish', 'z', side(s, 14.4, half - END), FACE, 1, FLOOR, plinth(2 - END, 0.85));
-    kit.mould('shish', 'x', [back + END, FACE - END], s * half, s, FLOOR, plinth(2 - END, 0.6));
+    kit.mould('shish', 'z', side(s, 14.4, half - END), FACE, 1, FLOOR - END, plinth(2, 0.85));
+    kit.mould('shish', 'x', [back + END, FACE - END], s * half, s, FLOOR - END, plinth(2, 0.6));
     for (const x of [-64, -52]) {
       kit.pilaster('shish', 'x', x, 2.6, [FLOOR + 2, FLOOR + 51], s * half, s, 0.5, 'gold');
       kit.pilaster('shish', 'x', x, 2.6, [FLOOR + 54.4, crown], s * half, s, 0.5, 'gold');
@@ -4585,7 +4652,8 @@ export function buildArtzmitaDoors(kit: Kit): void {
   for (const s of signs) {
     for (const x of [jamb0, jamb1 - post]) {
       // Nothing reaches past |z| = 4.75 (`HEICHAL.doorsArtzmita`), so 9.5 amos stay open. The gilding lies 0.02 in front of the post.
-      kit.box('inBronze', x, x + post, FLOOR, FLOOR + 20, ...side(s, 4.77, half));
+      // Bronze shaft runs strictly between the gilded foot [0, 0.7] and head [19.4, 20] collars so zero end-cap coplanar overlap occurs.
+      kit.box('inBronze', x, x + post, FLOOR + 0.7, FLOOR + 19.4, ...side(s, 4.77, half));
       // Gilded foot, head and bands.
       for (const [y0, y1] of [[0, 0.7], [6.5, 6.8], [13.2, 13.5], [19.4, 20]] as const) kit.box('inGold', x - 0.03, x + post + 0.03, FLOOR + y0, FLOOR + y1, ...side(s, 4.75, half));
     }
@@ -4619,11 +4687,12 @@ function buildUlam(kit: Kit): void {
     kit.box('inShish', a, b, FLOOR - 0.6, FLOOR, -z + 0.8, STAIR_SLOT[0]);
     kit.box('inShish', a, b, FLOOR - 0.6, FLOOR, STAIR_SLOT[1], z - 0.8);
   }
-  // Raised marble stream bed keeps the Ulam prophetic channel legible as turquoise water rather than a dark trench.
+  // Raised marble stream bed runs continuously from the Heichal threshold (x = -69, Yechezkel 47:1) through the Ulam.
+  kit.box('inShish', -69, x0, FLOOR - 0.55, FLOOR - 0.26, ...STAIR_SLOT);
   kit.box('inShish', x0, FACE, FLOOR - 0.55, FLOOR - 0.26, ...STAIR_SLOT);
   // Cool blue-grey inner channel liner just above the cream bed prevents warm fill light from turning shallow water brown.
-  kit.quad('inKachal', [[x0, FLOOR - 0.24, STAIR_SLOT[0]], [FACE, FLOOR - 0.24, STAIR_SLOT[0]],
-    [FACE, FLOOR - 0.24, STAIR_SLOT[1]], [x0, FLOOR - 0.24, STAIR_SLOT[1]]], [x0 + 4, FLOOR + 2, 3]);
+  kit.quad('inKachal', [[-69, FLOOR - 0.24, STAIR_SLOT[0]], [FACE, FLOOR - 0.24, STAIR_SLOT[0]],
+    [FACE, FLOOR - 0.24, STAIR_SLOT[1]], [-69, FLOOR - 0.24, STAIR_SLOT[1]]], [x0 + 4, FLOOR + 2, 3]);
 
   const [doorA, doorY]: [P2, P2] = [[BEIS_HACHALIFOS[0]!.door.x[0], BEIS_HACHALIFOS[0]!.door.x[1]], [BEIS_HACHALIFOS[0]!.door.y[0], BEIS_HACHALIFOS[0]!.door.y[1]]];
   const chalifos: Opening[] = [{ a: doorA, y: doorY }];
@@ -4653,7 +4722,10 @@ function buildUlam(kit: Kit): void {
     kit.mould('inGold', 'z', [-6.3, 6.3], jamb0, -1, FLOOR + 20.9, cornice(0.7, 0.6));
   });
   kit.mould('inGold', 'z', [-10, 10], jamb1, 1, FLOOR + 36.9, cornice(2, 1));
-  kit.box('inShish', jamb0, jamb1, FLOOR - 0.6, FLOOR, -5, 5);
+  // Heichal threshold (miftan): solid on [-72, -69], split around the emerging spring channel on [-69, -66] (Yechezkel 47:1).
+  kit.box('inShish', jamb0, -69, FLOOR - 0.6, FLOOR, -5, 5);
+  kit.box('inShish', -69, jamb1, FLOOR - 0.6, FLOOR, -5, STAIR_SLOT[0]);
+  kit.box('inShish', -69, jamb1, FLOOR - 0.6, FLOOR, STAIR_SLOT[1], 5);
 
   // The Tanna Kamma's four leaves. R' Yehudah's eight are a Shittah variant: see `buildArtzmitaDoors`.
   kit.about('heichal_doors', () => kit.variant(HEICHAL_DOOR_GROUPS.tanna_kamma, () => {
@@ -5417,7 +5489,8 @@ function buildStream(kit: Kit, group: THREE.Group, makeArea: AreaBuilder, bedroc
   const laid = new Map<THREE.Material, THREE.BufferGeometry[]>(sheets.map(([, material]) => [material, []]));
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material) => laid.get(material)!.push(geometry);
 
-  // Through the Ulam, stepping cleanly down the piecewise ULAM_STEP_TREADS profile, across the Azarah and through the inner gate.
+  // From beneath the Heichal threshold (x = -69..-66, Yechezkel 47:1), through the Ulam, stepping cleanly down ULAM_STEP_TREADS, across the Azarah and inner gate.
+  lay(waterGeometry(rowsOf(reaches(-69, -66, () => FLOOR - 0.08))), ulamWater);
   lay(waterGeometry(rowsOf(reaches(-66, -50, () => FLOOR - 0.08))), ulamWater);
   const stairWater: Reach[] = [];
   for (let i = ULAM.stairs.length - 1; i >= 0; i--) {

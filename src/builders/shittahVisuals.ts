@@ -1222,19 +1222,29 @@ function chelRampartWall(kit: Kit, kind: SoregKind): void {
 }
 
 /**
- * Yechezkel 47:1–5 (Radak & Malbim): sculpted marble-kerbed widened prophetic spring channel + shimmering FrontSide
- * water ribbon emerging from the Ulam threshold (`x = -54`) across the Azarah to the East Gate (`x = 248`).
+ * Yechezkel 47:1–5 (Yoma 77b–78a; Radak & Malbim): sculpted marble-kerbed widened prophetic spring channel + shimmering FrontSide
+ * water ribbon emerging from the Devir threshold (`x = -113.8`), flowing through the Heichal and Ulam, across the Azarah,
+ * and through the Inner & Outer East Gates (`x = 248`) while keeping outer kerbs strictly clear of the southern gate wall (`|z| < 4.95`).
  */
 function buildEzekielStreamWide(
   kit: Kit,
   waterMat: THREE.MeshStandardMaterial,
 ): void {
-  interface Pt { x: number; y: number; z: number; half: number }
+  interface Pt { x: number; y: number; z: number; half: number; kerb: number }
   const halfAt = (x: number): number => {
-    if (x < -31) return THREE.MathUtils.lerp(1.05, 1.22, THREE.MathUtils.clamp((x + 54) / 23, 0, 1));
-    if (x < 22) return 1.24; // passes cleanly past Kiyor & Kevesh culvert
-    if (x < 108) return THREE.MathUtils.lerp(1.32, 1.72, THREE.MathUtils.clamp((x - 22) / 86, 0, 1));
-    return THREE.MathUtils.lerp(1.72, 2.18, THREE.MathUtils.clamp((x - 108) / 140, 0, 1));
+    if (x < -108) return THREE.MathUtils.lerp(0.22, 0.34, THREE.MathUtils.clamp((x + 113.8) / 5.8, 0, 1));
+    if (x < -66) return THREE.MathUtils.lerp(0.34, 0.56, THREE.MathUtils.clamp((x + 108) / 42, 0, 1));
+    if (x < -50) return THREE.MathUtils.lerp(0.56, 0.90, THREE.MathUtils.clamp((x + 66) / 16, 0, 1));
+    if (x < -31) return THREE.MathUtils.lerp(0.90, 1.12, THREE.MathUtils.clamp((x + 50) / 19, 0, 1));
+    if (x < 22) return 1.16; // passes cleanly past Kiyor & Kevesh culvert
+    if (x < 108) return THREE.MathUtils.lerp(1.16, 1.45, THREE.MathUtils.clamp((x - 22) / 86, 0, 1));
+    // Capped at 1.60 (+ 0.28 kerb = 1.88 around z = 3.0 -> max z = 4.88 < 4.95) so kerbs never clip the Outer East Gate wall at z = 5.0.
+    return THREE.MathUtils.lerp(1.45, 1.60, THREE.MathUtils.clamp((x - 108) / 140, 0, 1));
+  };
+  const kerbAt = (x: number): number => {
+    if (x < -108) return THREE.MathUtils.lerp(0.14, 0.18, THREE.MathUtils.clamp((x + 113.8) / 5.8, 0, 1));
+    if (x < -50) return THREE.MathUtils.lerp(0.18, 0.28, THREE.MathUtils.clamp((x + 108) / 58, 0, 1));
+    return 0.28;
   };
   const floorAt = (x: number): number => {
     if (x <= -50) return LEVELS.sanctuary;
@@ -1248,17 +1258,21 @@ function buildEzekielStreamWide(
     if (x < 108) return THREE.MathUtils.lerp(LEVELS.inner, 0, (x - 100) / 8);
     return 0;
   };
-  // Sample centerline along WATER_PATH from x = -54 to x = 248.
+  // Sample centerline from the Devir threshold (x = -113.8, south side of Paroches opening) along WATER_PATH to x = 248.
   const raw: Pt[] = [];
   const pushPt = (x: number, z: number): void => {
-    raw.push({ x, y: floorAt(x), z, half: halfAt(x) });
+    raw.push({ x, y: floorAt(x), z, half: halfAt(x), kerb: kerbAt(x) });
   };
-  pushPt(-54, 3);
+  pushPt(-113.8, 1.1);
+  pushPt(-112, 1.2);
+  pushPt(-108, 3);
+  pushPt(-72, 3);
+  pushPt(-66, 3);
   pushPt(-50, 3);
   for (let i = ULAM.stairs.length - 1; i >= 0; i--) {
     const st = ULAM.stairs[i]!;
-    raw.push({ x: st.x[0] + 0.04, y: st.y[1], z: 3, half: halfAt(st.x[0]) });
-    raw.push({ x: st.x[1] - 0.04, y: st.y[1], z: 3, half: halfAt(st.x[1]) });
+    raw.push({ x: st.x[0] + 0.04, y: st.y[1], z: 3, half: halfAt(st.x[0]), kerb: kerbAt(st.x[0]) });
+    raw.push({ x: st.x[1] - 0.04, y: st.y[1], z: 3, half: halfAt(st.x[1]), kerb: kerbAt(st.x[1]) });
   }
   for (const [wx, , wz] of WATER_PATH) {
     if (wx <= -31 || wx > 248) continue;
@@ -1271,7 +1285,6 @@ function buildEzekielStreamWide(
   const rightBank: [number, number][] = [];
   const leftOuter: [number, number][] = [];
   const rightOuter: [number, number][] = [];
-  const kerbW = 0.36;
   for (let i = 0; i < raw.length; i++) {
     const prev = raw[Math.max(0, i - 1)]!;
     const curr = raw[i]!;
@@ -1286,8 +1299,8 @@ function buildEzekielStreamWide(
     const nz = -tx;
     leftBank.push([curr.x + nx * curr.half, curr.z + nz * curr.half]);
     rightBank.push([curr.x - nx * curr.half, curr.z - nz * curr.half]);
-    leftOuter.push([curr.x + nx * (curr.half + kerbW), curr.z + nz * (curr.half + kerbW)]);
-    rightOuter.push([curr.x - nx * (curr.half + kerbW), curr.z - nz * (curr.half + kerbW)]);
+    leftOuter.push([curr.x + nx * (curr.half + curr.kerb), curr.z + nz * (curr.half + curr.kerb)]);
+    rightOuter.push([curr.x - nx * (curr.half + curr.kerb), curr.z - nz * (curr.half + curr.kerb)]);
   }
 
   const waterPos: number[] = [];
@@ -2015,12 +2028,17 @@ export function buildShittahVisuals(
     });
     datumMat.defines = { ...datumMat.defines, TB_NO_POINT_LIGHTS: '' };
     extraMaterials.push(datumMat);
+    const yesodHalf = MIZBEACH_HAOLAH.widths[0] / 2;
+    const sovevHalf = MIZBEACH_HAOLAH.widths[1] / 2;
+    const topHalf = MIZBEACH_HAOLAH.widths[2] / 2;
+    // Aligned to exact MIZBEACH_HAOLAH masonry setbacks (32 / 30⅓ / 28⅔) and Yechezkel 43:13–17 elevations:
+    // Yesod (+5/6 = +0.833), Sovev (+35/6 = +5.833), Hearth deck (+53/6 = +8.833), and 24×24 Ariel hearth flush on top (+8.873).
     const tierSpecs: readonly { name: string; half: number; y: number }[] = [
-      { name: 'cheik_haaretz', half: 17.0, y: yBase + 0.08 },
-      { name: 'azarah_ketanah', half: 16.25, y: yBase + 1.0 },
-      { name: 'azarah_gedolah', half: 15.4, y: yBase + 5.0 },
-      { name: 'harel', half: 14.5, y: yBase + 9.0 },
-      { name: 'ariel_24x24', half: 12.0, y: yBase + 9.85 },
+      { name: 'cheik_haaretz', half: yesodHalf + 0.08, y: yBase + 0.04 },
+      { name: 'azarah_ketanah', half: yesodHalf + 0.04, y: yBase + 5 / 6 },
+      { name: 'azarah_gedolah', half: sovevHalf + 0.04, y: yBase + 35 / 6 },
+      { name: 'harel', half: topHalf + 0.04, y: yBase + 53 / 6 },
+      { name: 'ariel_24x24', half: 12.0, y: yBase + 53 / 6 + 0.04 },
     ];
     const barT = 0.045;
     const barH = 0.045;
