@@ -84,8 +84,8 @@ async function runPart(part) {
       { const made = new WeakMap(), { shape, figure, still, many } = Kit.prototype;
         Kit.prototype.shape = function (key, make) { const g = shape.call(this, key, make); if (!made.has(g)) made.set(g, { key }); return g; };
         Kit.prototype.figure = function (key, tier, garb, pose, hold) { const g = figure.call(this, key, tier, garb, pose, hold); made.set(g, { key, person: true, seat: pose?.seat }); return g; };
-        Kit.prototype.still = function (name, source, parts, ...rest) { for (const p of parts) globalThis.__staged?.push({ name, at: p.at, turn: p.turn ?? 0, ...made.get(p.shape) }); return still.call(this, name, source, parts, ...rest); };
-        Kit.prototype.many = function (name, source, g, spots, ...rest) { for (const p of spots) globalThis.__staged?.push({ name, at: p.at, turn: p.turn ?? 0, ...made.get(g) }); return many.call(this, name, source, g, spots, ...rest); }; }`,
+        Kit.prototype.still = function (name, source, parts, ...rest) { for (const p of parts) globalThis.__staged?.push({ name, at: p.at, turn: p.turn ?? 0, shape: p.shape, size: p.size ?? 1, ...made.get(p.shape) }); return still.call(this, name, source, parts, ...rest); };
+        Kit.prototype.many = function (name, source, g, spots, ...rest) { for (const p of spots) globalThis.__staged?.push({ name, at: p.at, turn: p.turn ?? 0, shape: g, size: p.size ?? 1, ...made.get(g) }); return many.call(this, name, source, g, spots, ...rest); }; }`,
   };
   const vite = await createServer({
     root: ROOT, configFile: false, appType: 'custom', logLevel: 'error',
@@ -239,6 +239,9 @@ async function checkWatch({ load, check }) {
   const { createMaterialLibrary } = await load('materials/textures');
   const { kedushahZoneAt } = await load('data/kedushahZones');
   const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
+  const { MOKED_BEDDING } = await load('data/chamberCatalog');
+  const { ERA_LAYOUT } = await load('data/eras');
+  const herod = await drawnEra(load, 'bayis_sheni');
   const festival = buildFestivalStaging(createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low'), new THREE.Group());
   for (const era of ['mishkan', 'shiloh', 'givon', ...ERAS]) for (const stage of ['rc_night_watch', 'rc_inspection']) {
     await check(`H1: ${era}, ${stage}: no one sits or sleeps in the holy court`, () => {
@@ -269,8 +272,23 @@ async function checkWatch({ load, check }) {
         }
       }
       if (era === 'bayis_sheni_ezra') assert.equal(sleepers, 2);
-      // The two elders at the north wall of Herod's hall sit on the ledge from x = -82.35 to -75.
-      if (era === 'bayis_sheni') for (const { at: [x] } of resting.filter(({ key, at }) => key.startsWith('elder') && at[2] < -75)) assert.ok(x > -82.35 + 0.7 && x < -75 - 0.7, `An elder at x = ${x} sits partly off the ledge`);
+      if (era === 'bayis_sheni') {
+        // The two elders at the north wall of Herod's hall sit on the ledge from x = -82.35 to -75, and no part of them goes into the bedding or into one who sleeps on it.
+        const floor = ERA_LAYOUT.bayis_sheni.levels.kohanim, at = (thing) => facesIn(THREE, new THREE.Mesh(thing.shape), new THREE.Matrix4()
+          .compose(new THREE.Vector3(...thing.at), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), thing.turn), new THREE.Vector3().setScalar(thing.size)), [-200, 0, 0, 40, -100, 0]);
+        const beds = herod.faces([-86, -74, floor, floor + 0.6, -77, -70.5]).filter(({ material }) => /goat|linen/i.test(material));
+        assert.ok(beds.length >= 12 * 3 * MOKED_BEDDING.floor.length, `The bedding was not found (${beds.length} faces), so nothing is proved`);
+        const bodies = asleep.flatMap(at);
+        const elders = resting.filter(({ key, at }) => key.startsWith('elder') && at[2] < -75);
+        assert.equal(elders.length, 2);
+        for (const elder of elders) {
+          assert.ok(elder.at[0] > -82.35 + 0.7 && elder.at[0] < -75 - 0.7, `An elder at x = ${elder.at[0]} sits partly off the ledge`);
+          const own = at(elder);
+          assert.ok(own.length > 150);
+          assert.equal(cuts(own, beds).length, 0, `The elder at x = ${elder.at[0]} sits within the bedding`);
+          assert.equal(cuts(own, bodies).length, 0, `The elder at x = ${elder.at[0]} sits within one who sleeps`);
+        }
+      }
       if (era === 'bayis_rishon' || era === 'bayis_shlishi') assert.equal(resting.length, 0, 'No source tells of a Beis HaMoked here, so the watch stands');
       assert.ok(!staged.some(({ name }) => name === 'Beis HaMoked'), 'A second Beis HaMoked is built over the first');
       return `${watch.length} things by the fire, ${resting.length} at rest, ${sleepers} asleep`;
@@ -395,6 +413,50 @@ function walker(ground, visit) {
   };
 }
 
+/** What a model draws in a box: triangles with their material and their normal. `toAmos` turns the metres of the world into the amos in which the box is given. */
+function facesIn(THREE, root, toAmos, [x0, x1, y0, y1, z0, z1]) {
+  const found = [];
+  const box = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)), own = new THREE.Box3();
+  const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], matrix = new THREE.Matrix4();
+  root.updateMatrixWorld(true);
+  root.traverseVisible((mesh) => {
+    // The far level of detail and the body for the shadows repeat the stone that is seen.
+    if (!mesh.isMesh || !mesh.geometry.attributes.position || /-far$|^era-shadow/.test(mesh.name)) return;
+    const { geometry: { index, attributes: { position } } } = mesh;
+    mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+    for (let k = 0; k < (mesh.isInstancedMesh ? mesh.count : 1); k++) {
+      if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, matrix); matrix.premultiply(mesh.matrixWorld); } else matrix.copy(mesh.matrixWorld);
+      matrix.premultiply(toAmos);
+      if (!own.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).intersectsBox(box)) continue;
+      for (let i = 0; i < (index ?? position).count; i += 3) {
+        for (let j = 0; j < 3; j++) points[j].fromBufferAttribute(position, index ? index.getX(i + j) : i + j).applyMatrix4(matrix);
+        if (!own.setFromPoints(points).intersectsBox(box)) continue;
+        const normal = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0]));
+        if (normal.length() < 1e-9) continue;
+        found.push({ at: points.map((p) => p.toArray()), normal: normal.normalize().toArray(), material: mesh.material.name || mesh.material.uuid, source: mesh.name });
+      }
+    }
+  });
+  return found;
+}
+
+/** The pairs of triangles, one of each list, that cut through each other. */
+function cuts(some, others) {
+  const minus = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const pierces = (from, to, { at: [a, b, c], normal }) => {
+    const [s, t] = [dot(minus(from, a), normal), dot(minus(to, a), normal)];
+    if (s * t >= 0) return false;
+    const p = from.map((v, i) => v + (to[i] - v) * s / (s - t));
+    return [[a, b], [b, c], [c, a]].every(([u, v]) => dot(cross(minus(v, u), minus(p, u)), normal) > -1e-9);
+  };
+  const edges = ({ at: [a, b, c] }) => [[a, b], [b, c], [c, a]];
+  const boxed = (faces) => faces.map((face) => ({ face, lo: [0, 1, 2].map((i) => Math.min(...face.at.map((p) => p[i]))), hi: [0, 1, 2].map((i) => Math.max(...face.at.map((p) => p[i]))) }));
+  const [first, second] = [boxed(some), boxed(others)];
+  return first.flatMap((a) => second.filter((b) => a.lo.every((v, i) => v <= b.hi[i] && a.hi[i] >= b.lo[i])
+    && (edges(a.face).some((e) => pierces(...e, b.face)) || edges(b.face).some((e) => pierces(...e, a.face)))).map((b) => [a.face, b.face]));
+}
+
 /** One finished era as the visitor sees it, and what it draws in a box, in amos: triangles with their material and their normal. */
 async function drawnEra(load, era) {
   const THREE = await import('three');
@@ -415,32 +477,7 @@ async function drawnEra(load, era) {
     eras.group.traverse((o) => { if (Object.hasOwn(variants, o.name)) o.visible = variants[o.name](reading); });
   };
   show({});
-  const faces = ([x0, x1, y0, y1, z0, z1]) => {
-    const found = [];
-    const box = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)), own = new THREE.Box3();
-    const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], matrix = new THREE.Matrix4();
-    const toAmos = new THREE.Matrix4().makeScale(1 / 0.48, 1 / 0.48, 1 / 0.48);
-    eras.group.updateMatrixWorld(true);
-    eras.group.traverseVisible((mesh) => {
-      // The far level of detail and the body for the shadows repeat the stone that is seen.
-      if (!mesh.isMesh || !mesh.geometry.attributes.position || /-far$|^era-shadow/.test(mesh.name)) return;
-      const { geometry: { index, attributes: { position } } } = mesh;
-      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-      for (let k = 0; k < (mesh.isInstancedMesh ? mesh.count : 1); k++) {
-        if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, matrix); matrix.premultiply(mesh.matrixWorld); } else matrix.copy(mesh.matrixWorld);
-        matrix.premultiply(toAmos);
-        if (!own.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).intersectsBox(box)) continue;
-        for (let i = 0; i < (index ?? position).count; i += 3) {
-          for (let j = 0; j < 3; j++) points[j].fromBufferAttribute(position, index ? index.getX(i + j) : i + j).applyMatrix4(matrix);
-          if (!own.setFromPoints(points).intersectsBox(box)) continue;
-          const normal = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0]));
-          if (normal.length() < 1e-9) continue;
-          found.push({ at: points.map((p) => p.toArray()), normal: normal.normalize().toArray(), material: mesh.material.name || mesh.material.uuid, source: mesh.name });
-        }
-      }
-    });
-    return found;
-  };
+  const faces = (box) => facesIn(THREE, eras.group, new THREE.Matrix4().makeScale(1 / 0.48, 1 / 0.48, 1 / 0.48), box);
   /** Looks for each place where the walker stood whether the stone that is drawn carries him, and whether he stands within stone. */
   const carries = (faces, tolerance = 0.56) => {
     const cells = new Map();
@@ -645,9 +682,9 @@ async function checkCourt({ load, check, era: only }) {
     for (const [name, order] of Object.values(plans).slice(0, 3)) {
       era.show(order);
       // In the north, from the east wall of Beis HaMoked.
-      for (const [x0, z0, z1] of [[-67.3, -77.7, -70.7], [-103, 70.7, 77.7]]) {
+      for (const [x0, z0, z1] of [[-67.3, -80, -70.7], [-103, 70.7, 80]]) {
         // What looks down here lies on the stone below it.
-        const faces = era.faces([x0, 2.9, 1.2, 18, z0, z1]).filter(({ normal }) => normal[1] > -0.9);
+        const faces = era.faces([x0, 2.9, 0, 18, z0, z1]).filter(({ normal }) => normal[1] > -0.9);
         assert.ok(faces.length > 400, 'The stairs were not found, so nothing is proved');
         found.push(...doubledFaces(faces).map((text) => `${name}: ${text}`));
       }
@@ -689,8 +726,15 @@ async function checkSouth({ load, check }) {
   const { WalkGround, RISHON_SOUTH_GATE, rishonSouthWay } = await load('cinematic/flythrough');
   const { AMAH_STANDARDS } = await load('data/units');
   const { ERA_LAYOUT } = await load('data/eras');
-  const { terrainHeightAt } = await load('engine/scene');
-  const era = await drawnEra(load, 'bayis_rishon');
+  const { MOUNT_APPROACHES, buildJerusalemTerrain, terrainHeightAt } = await load('engine/scene');
+  const era = await drawnEra(load, 'bayis_rishon'), { THREE } = era;
+  // The hill with its own stairs, as the app draws it beside the model of the Temple. Its materials do not matter here.
+  const paint = new Proxy({}, { get: (_, key) => (key === 'createLinkedVariant'
+    ? (name) => { const material = new THREE.MeshStandardMaterial({ name: String(name) }); return { material, dispose: () => material.dispose() }; }
+    : key === 'syncLinked' ? () => {} : new THREE.MeshStandardMaterial({ name: String(key) })) });
+  const hill = buildJerusalemTerrain(paint, new Proxy({}, { get: () => ({ value: new THREE.Vector3(0, 1, 0) }) }), { vegetation: 0 });
+  hill.setMountMode('square');
+  const old = MOUNT_APPROACHES.find(({ id }) => id === 'south');
   const { outerCourt: { z1 }, innerCourt: { z1: inner } } = ERA_LAYOUT.bayis_rishon;
   const ground = new WalkGround();
   ground.setEra('bayis_rishon');
@@ -700,30 +744,50 @@ async function checkSouth({ load, check }) {
     era.show({ amahStandard: standard });
     const way = rishonSouthWay(meters);
     assert.equal(way === null, meters === 0.48);
-    const edge = way ? way.z[3] : 261, on = era.carries(era.faces([-45, 25, -30, 6, 84, 290]));
-    // The old stairs belong to the hill, and are not drawn with the era.
-    const follow = walker(ground, (at, label) => { if (at[2] < edge - 0.3) on(at, label); });
+    // Both are read in the amos of the era, so the hill is not scaled with it. It has the lower stairs, and the terrace beside them.
+    const box = [-45, 25, -90, 6, 84, 400], shift = ground.worldX(0);
+    const drawn = era.faces(box), below = facesIn(THREE, hill.group, new THREE.Matrix4().makeScale(1 / meters, 1 / meters, 1 / meters).multiply(new THREE.Matrix4().makeTranslation(-shift, 0, 0)), box);
+    const all = drawn.concat(below), near = era.carries(all), exact = era.carries(all, 0.05);
+    // From the landing down, his feet are on the uppermost stone of the two. In the gates the steps have a slope for him.
+    const treads = way ? way.z[2] : 279.5;
+    const follow = walker(ground, (at, label) => (at[2] > treads ? exact : near)(at, label));
+    // He begins in the middle of the old tread at 180 m. Further down, the hill of the city rises over these stairs. That was so before, and is not part of the mount.
+    const tread = below.filter(({ at, normal }) => normal[1] > 0.99 && at.some((p) => p[2] * meters < 180) && at.some((p) => p[2] * meters > 180)
+      && at.some(([x]) => ground.worldX(x) < -5) && at.some(([x]) => ground.worldX(x) > 5)).map(({ at }) => at).sort((p, q) => q[0][1] - p[0][1])[0];
+    const reach = tread?.map((p) => p[2]) ?? [0, 99], [low, high] = [Math.min(...reach), Math.max(...reach)];
+    assert.ok((high - low) * meters < 2, 'The stairs of the hill were not found, so nothing is proved');
     let count = 0;
     for (const metre of [-6, 0, 6]) for (const u of [-7, 0, 7]) {
-      // Further down, the hill of the city rises over these stairs. That was so before, and is not part of the mount.
-      const x = ground.amosX(metre), start = [x, 180 / meters];
-      const from = way ? [start, [x, 252]] : [start, [x, 270], [u, 262]];
-      follow(`from ${metre} m on the stairs to ${u} amos in the gate`, [...from, [u, 252], [u, 240], [u, z1 + 8], [u, z1 - 4], [u, inner + 10]], 0.03, (-1.68 - (180 - 134) * 0.4039) / meters);
+      const x = ground.amosX(metre), first = [x, (low + high) / 2];
+      const from = way ? [first, [x, 252]] : [first, [x, 270], [u, 262]];
+      follow(`from ${metre} m on the stairs to ${u} amos in the gate`, [...from, [u, 252], [u, 240], [u, z1 + 8], [u, z1 - 4], [u, inner + 10]], 0.03, tread[0][1]);
       count += 1;
     }
     if (way) {
-      const { stairs, clear, east, thick, z: [, gate, landing, foot], base, steps } = way;
+      const { stairs, clear, east, thick, z: [, gate, landing, foot], base, steps, rise } = way;
       // The new flight lies on the old stairs from side to side, and its masonry comes from below the ground.
       assert.ok(Math.abs(ground.worldX((clear[0] + clear[1]) / 2)) < 1e-6 && ground.worldX(clear[1]) > 6.5, 'The flight does not lie on the axis of the stairs');
       for (const x of [...stairs, east]) for (const z of [gate, landing, foot]) assert.ok(base * meters < terrainHeightAt(ground.worldX(x), z * meters) - 1, `The masonry hangs over the hill at ${x.toFixed(1)}, ${z}`);
       assert.ok(east > RISHON_SOUTH_GATE.half + RISHON_SOUTH_GATE.pier, 'The landing is narrower than the gate');
       // Not of one stone, and not of two.
       assert.deepEqual(doubledFaces(era.faces([stairs[0] - 1, east + 1, -25, 6, 249.6, foot + 1]).filter(({ normal }) => normal[1] > -0.9).map((face) => ({ ...face, material: 'any stone' }))), [], 'Faces share a plane');
+      // Each new tread lies free above the old stairs, and the last step down to them is as high as the others.
+      const heights = [];
+      for (let i = 0; i <= steps; i++) {
+        const z = landing + i / 2 + 0.3, tops = (faces) => faces.filter(({ at, normal }) => normal[1] > 0.99 && Math.min(...at.map((p) => p[2])) < z && Math.max(...at.map((p) => p[2])) > z
+          && Math.min(...at.map((p) => p[0])) < clear[1] - 1 && Math.max(...at.map((p) => p[0])) > clear[0] + 1).map(({ at }) => at[0][1]);
+        const [mine, its] = [Math.max(...tops(drawn)), Math.max(...tops(below))];
+        if (i < steps) assert.ok(mine > its + 0.02, `Tread ${i + 1} of the new flight at ${mine.toFixed(2)} lies under the old stairs, at ${its.toFixed(2)}`);
+        heights.push(i < steps ? mine : its);
+      }
+      for (const [i, y] of heights.entries()) assert.ok(Math.abs((i ? heights[i - 1] : 0) - y - rise) < 0.01 + (i ? 0 : 0.03), `Step ${i + 1} is ${((i ? heights[i - 1] : 0) - y).toFixed(3)} high, and the others are ${rise.toFixed(3)}`);
+      assert.ok(Math.abs(rise - 0.5) < 0.01, `Each step is ${rise} high`);
+      assert.ok((foot * meters - old.from) % 1.7826 < 1.7826 - 0.4, 'Too little of the old tread is left before the foot of the flight');
       // Parapets guard the landing and the flight, and he cannot leave the landing but by the flight and the gate.
       for (const [x, z] of [[(stairs[0] + clear[0]) / 2, 252], [east - thick / 2, 252], [(clear[1] + east) / 2 + 2, landing - thick / 2], [(stairs[0] + clear[0]) / 2, landing + 3], [(stairs[1] + clear[1]) / 2, landing + 3]]) {
         assert.ok(ground.blocked(x, z, z > landing ? -3 : 0), `No parapet at ${x.toFixed(1)}, ${z}`);
       }
-      return `${count} ways, up and down at three paces, over ${steps} new steps`;
+      return `${count} ways, up and down at three paces, over ${steps} new steps of ${rise.toFixed(3)} on to a tread of the old stairs, each on the uppermost stone`;
     }
     return `${count} ways, up and down at three paces`;
   });

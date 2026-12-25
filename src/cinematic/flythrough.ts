@@ -500,8 +500,18 @@ const OUTER_WALK_SOUTH = 1950;
 const baseGround = (x: number, z: number): number =>
   Math.abs(x) <= TERRACE && Math.abs(z) <= TERRACE ? LEVELS.approach : terrainHeightAt(x * AMAH, z * AMAH) / AMAH;
 
-/** Walkable solids for the terrace parapets (with clean approach openings) and the four Mount bridges/staircases. */
-function mountApproaches(includeWestViaduct: boolean): Solid[] {
+/** The treads of a staircase on the hill, in metres, as `buildApproach` in `engine/scene.ts` lays them. Each reaches 0.06 over the next. */
+function hillStair({ from, to, yFrom, yTo }: MountApproachSpec): { steps: number; tread: number; rise: number; top(along: number): number } {
+  const drop = yFrom - yTo;
+  const steps = Math.max(24, Math.round(drop / 0.72));
+  const [tread, rise] = [Math.abs(to - from) / steps, drop / steps];
+  return { steps, tread, rise, top: (along) => yFrom - rise * THREE.MathUtils.clamp(Math.ceil((Math.abs(along - from) - 0.06) / tread) - 1, 0, steps) };
+}
+const SOUTH_STAIR = MOUNT_APPROACHES.find(({ id }) => id === 'south')!;
+const SOUTH_TREADS = hillStair(SOUTH_STAIR);
+
+/** Walkable solids for the terrace parapets (with clean approach openings) and the four Mount bridges/staircases. `treads` gives the south stairs their steps. */
+function mountApproaches(includeWestViaduct: boolean, treads = false): Solid[] {
   const solids: Solid[] = [
     // Solid retaining wall of the Mount platform, so walkers in the valleys stay outside the cliff.
     { x: [-TERRACE, TERRACE], z: [-TERRACE, TERRACE], base: -220, top: () => LEVELS.approach },
@@ -540,7 +550,9 @@ function mountApproaches(includeWestViaduct: boolean): Solid[] {
     const yTo = spec.yTo / AMAH;
     const lo = Math.min(aFrom - dir * 1.2, aTo + dir * 4);
     const hi = Math.max(aFrom - dir * 1.2, aTo + dir * 4);
+    const stair = treads && spec === SOUTH_STAIR ? SOUTH_TREADS : null;
     const surfaceAt = (u: number): number => {
+      if (stair) return Math.sign(u - aFrom) === dir ? stair.top(u * AMAH) / AMAH : yFrom;
       const t = THREE.MathUtils.clamp((u - aFrom) / (aTo - aFrom), 0, 1);
       return THREE.MathUtils.lerp(yFrom, yTo, t);
     };
@@ -549,9 +561,10 @@ function mountApproaches(includeWestViaduct: boolean): Solid[] {
     solids.push(
       spec.axis === 'x'
         ? { x: [lo, hi], z: [cross - half, cross + half], base: deckBase, top: (x) => surfaceAt(x) }
-        : { x: [cross - half, cross + half], z: [lo, hi], base: deckBase, top: (_x, z) => surfaceAt(z) },
+        : { x: [cross - half, cross + half], z: [lo, hi], base: deckBase, top: (_x, z) => surfaceAt(z), tread: !!stair },
     );
-    // Flanking parapets keeping walkers safely on the bridge or stairs.
+    // Flanking parapets keeping walkers safely on the bridge or stairs. Beside a tread they are higher than a step from the tread above it.
+    const guard = stair ? 3.4 : 2.4;
     const pLo = Math.min(aFrom, aTo);
     const pHi = Math.max(aFrom, aTo);
     for (const s of [-1, 1] as const) {
@@ -559,8 +572,8 @@ function mountApproaches(includeWestViaduct: boolean): Solid[] {
       const c1 = cross + s * (half + 0.7) + 0.7;
       solids.push(
         spec.axis === 'x'
-          ? { x: [pLo, pHi], z: [c0, c1], base: deckBase, top: (x) => surfaceAt(x) + 2.4, noFloor: true }
-          : { x: [c0, c1], z: [pLo, pHi], base: deckBase, top: (_x, z) => surfaceAt(z) + 2.4, noFloor: true },
+          ? { x: [pLo, pHi], z: [c0, c1], base: deckBase, top: (x) => surfaceAt(x) + guard, noFloor: true }
+          : { x: [c0, c1], z: [pLo, pHi], base: deckBase, top: (_x, z) => surfaceAt(z) + guard, noFloor: true },
       );
     }
   };
@@ -571,6 +584,8 @@ function mountApproaches(includeWestViaduct: boolean): Solid[] {
   return solids;
 }
 const SHARED_APPROACHES = mountApproaches(true);
+/** In Bayis Rishon one goes up the south stairs to the gate, so there the walker treads on their steps. */
+const RISHON_APPROACHES = mountApproaches(true, true);
 
 export const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
 const wallBlock = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1], noFloor: true });
@@ -1472,8 +1487,9 @@ function rishonGate(along: 'x' | 'z', inner: number, outer: number, half: number
 /**
  * The way from the south stairs of the hill up to the gate of Bayis Rishon over them. The stairs belong to the hill and keep their place on the axis
  * of the world. The gate belongs to the model of the Temple. With a longer amah it moves to the east of them, and out past the edge of the terrace.
- * So a landing leads from the gate to the west, on masonry that rises from the hillside, and a flight as wide as the stairs comes down on to them,
- * half an amah up and half an amah on for each step. The sources do not describe it. All measures are in amos of the model.
+ * So a landing leads from the gate to the west, on masonry that rises from the hillside, and a flight as wide as the stairs comes down on to one of
+ * their treads. Each step is half an amah deep, and half an amah high within a hundredth, so that the last ends on that tread. The sources do not
+ * describe it. All measures are in amos of the model.
  */
 export interface RishonSouthWay {
   /** The outer edges of the stairs with their parapets, and the clear width between. */
@@ -1484,35 +1500,42 @@ export interface RishonSouthWay {
   readonly thick: number;
   /** From the edge of the terrace, under the gate, to the outer face of its wall, the edge of the landing, and the foot of the flight. */
   readonly z: readonly [terrace: number, gate: number, edge: number, foot: number];
+  /** The number of its treads, how far each reaches over the next, and the height of one step. Below the last tread there is one step more, to the old stairs. */
   readonly steps: number;
+  readonly nosing: number;
+  readonly rise: number;
   readonly rail: number;
   /** The foot of the masonry, within the hillside. */
   readonly base: number;
 }
 export function rishonSouthWay(amahMeters: number): RishonSouthWay | null {
   if (amahMeters === BASE_AMAH_METERS) return null;
-  const { from, to, cross, halfWidth, yFrom, yTo } = MOUNT_APPROACHES.find(({ id }) => id === 'south')!;
+  const { from, cross, halfWidth } = SOUTH_STAIR;
   const shift = SCALE_PIVOT_AMOS[0] * (BASE_AMAH_METERS - amahMeters);
   const spread = (half: number): Span => [(cross - half - shift) / amahMeters, (cross + half - shift) / amahMeters];
   const [gate, edge] = [249.5, 254.5];
-  /** The even slope of the old stairs, on which people walk. */
-  const slope = (z: number): number => THREE.MathUtils.lerp(yFrom, yTo, (z * amahMeters - from) / (to - from)) / amahMeters;
-  let steps = 1;
-  while (-(steps + 1) / 2 > slope(edge + (steps + 1) / 2)) steps++;
+  // The first tread of the old stairs that the flight reaches from above, with 0.4 m left on it before the next one down.
+  const old = SOUTH_TREADS;
+  let [steps, rise] = [0, 0];
+  for (let i = 1; !steps && i < old.steps; i++) {
+    const drop = -old.top(from + (i + 0.5) * old.tread) / amahMeters, risers = Math.round(drop * 2);
+    const end = ((edge + (risers - 1) / 2) * amahMeters - from) / old.tread;
+    if (end >= i && end <= i + 1 - 0.4 / old.tread) [steps, rise] = [risers - 1, drop / risers];
+  }
   // The new parapets take in the old ones, which are 0.7 m thick with a coping 0.1 m wider.
   const [stairs, clear] = [spread(halfWidth + 0.96), spread(halfWidth - 0.18)];
   const east = RISHON_SOUTH_GATE.half + RISHON_SOUTH_GATE.pier + 1.2;
   const foot = edge + steps / 2;
   let low = Infinity;
   for (const x of [stairs[0], stairs[1], east]) for (const z of [from / amahMeters, gate, edge, foot]) low = Math.min(low, terrainHeightAt(x * amahMeters + shift, z * amahMeters));
-  return { stairs, clear, east, thick: 0.8, z: [from / amahMeters - 0.1, gate, edge, foot], steps, rail: 1.5, base: (low - 4) / amahMeters };
+  return { stairs, clear, east, thick: 0.8, z: [from / amahMeters - 0.1, gate, edge, foot], steps, nosing: 0.06, rise, rail: 1.5, base: (low - 4) / amahMeters };
 }
 function rishonSouthWayGround(way: RishonSouthWay): Solid[] {
-  const { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, rail, base } = way;
-  const tread = (z: number): number => -0.5 * THREE.MathUtils.clamp(Math.ceil((z - edge) * 2), 1, steps);
+  const { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, nosing, rise, rail, base } = way;
+  const tread = (z: number): number => -rise * THREE.MathUtils.clamp(Math.ceil((z - edge - nosing) * 2), 1, steps);
   return [
     { x: [stairs[0], east], z: [terrace, edge], base, top: () => 0 },
-    { x: clear, z: [edge, foot], base, top: (_, z) => tread(z) },
+    { x: clear, z: [edge, foot + nosing], base, top: (_, z) => tread(z), tread: true },
     ...([[stairs[0], clear[0]], [clear[1], stairs[1]]] as const).map((x): Solid => ({ x, z: [edge, foot], base, noFloor: true, top: (_, z) => tread(z) + rail })),
     body(stairs[0], clear[0], gate, edge, 0, rail), body(clear[1], east, edge - thick, edge, 0, rail), body(east - thick, east, gate, edge, 0, rail),
   ];
@@ -1525,7 +1548,7 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
   const [court, floor] = [0.06, 0.08];
   const south = RISHON_SOUTH_GATE;
   return [
-    ...SHARED_APPROACHES,
+    ...RISHON_APPROACHES,
     mount(0),
     // Outer gate steps descending from the 500×500 Har HaBayis plateau (y = 0) down to the Square approach terrace (y = -3.5)
     slab(249.5, 253.0, -8.5, 8.5, 0), slope('x', 260.8, 253.0, -3.5, 0, -8.5, 8.5),
@@ -2763,6 +2786,8 @@ export class WalkGround {
   }
 
   private amahMeters = BASE_AMAH_METERS;
+  /** Where the free treads of the south stairs of the hill begin in Bayis Rishon, in metres. */
+  private hillTreads = Infinity;
 
   /** The reading and the platform that this ground shows, for `groundElevationAt`. */
   get activeReading(): ShittahOptions { return this.reading; }
@@ -2793,13 +2818,14 @@ export class WalkGround {
 
   private refreshSolids(): void {
     const solids = this.presentOnly ? todayGround() : groundOf(this.era, this.reading, this.existingPlatform, this.rishonBroadWall, this.amahMeters);
+    if (this.era === 'bayis_rishon') this.hillTreads = (rishonSouthWay(this.amahMeters)?.z[3] ?? 0) * this.amahMeters || SOUTH_STAIR.from + SOUTH_TREADS.tread;
     if (this.amahMeters === BASE_AMAH_METERS) {
       this.indexSolids(solids);
       return;
     }
     // The surveyed platform and common approaches are siblings of the scaled Temple root.
     // Read their fixed world coordinates through the current canonical frame.
-    const fixed = new Set(this.presentOnly ? solids : this.era === 'givon' ? GIVON_SPRING_WALLS : this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : SHARED_APPROACHES);
+    const fixed = new Set(this.presentOnly ? solids : this.era === 'givon' ? GIVON_SPRING_WALLS : this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : this.era === 'bayis_rishon' ? RISHON_APPROACHES : SHARED_APPROACHES);
     const scale = this.amahMeters / BASE_AMAH_METERS;
     const fromBaseX = (x: number) => this.amosX(x * AMAH);
     this.indexSolids(solids.map((solid) => fixed.has(solid) ? {
@@ -2889,11 +2915,14 @@ export class WalkGround {
     return this.presentOnly ? null : chizkiyahuTunnelInfo(this.worldX(x), z * this.amahMeters, this.era, height * this.amahMeters);
   }
 
-  /** Only the two-amah exterior Tadi treads need a rise/drop greater than an ordinary step. */
+  /** Only the two-amah exterior Tadi treads, and those of the south stairs of the hill in Bayis Rishon (0.72 m), need a rise/drop greater than an ordinary step. */
   private stepHeight(x: number, z: number): number {
     if (!this.presentOnly && this.era === 'bayis_sheni' && z < HERODIAN_AMOS.tadi[1]) {
       const d = tadiDistance(x, z);
       if (d >= 5.5 && d <= tadiStairs().foot + 0.5) return tadiStairs().rise + 1e-6;
+    }
+    if (!this.presentOnly && this.era === 'bayis_rishon' && z * this.amahMeters > this.hillTreads && Math.abs(this.worldX(x) - SOUTH_STAIR.cross) < SOUTH_STAIR.halfWidth) {
+      return SOUTH_TREADS.rise / this.amahMeters + 1e-6;
     }
     return STEP;
   }

@@ -6160,7 +6160,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     if (moked) {
       // The elders sit on the ledges of stone, and the young Kohanim sleep on the floor. Tamid 1:1.
       parts.push(
-        { shape: elder, at: at(-8.7, -0.25, -0.2), turn: EAST }, { shape: elder, at: at(-1.5, -7.75, -0.2), turn: 0.1 }, { shape: elder, at: at(2.7, -7.75, -0.2), turn: -0.15 },
+        { shape: elder, at: at(-8.7, -0.25, -0.2), turn: EAST }, { shape: elder, at: at(-0.8, -7.75, -0.2), turn: 0.1 }, { shape: elder, at: at(2.7, -7.75, -0.2), turn: -0.15 },
         { shape: warming, at: at(-3.5, -0.9), turn: 1.32, color: dyeOf(4) }, { shape: warming, at: at(2.3, -3), turn: -0.65, color: dyeOf(7) },
         ...MOKED_BEDDING.floor.map(([bx, bz, turn], i): Part => ({ shape: sleeper, at: [bx, y + MOKED_BEDDING.mat.thick, bz], turn, color: dyeOf([2, 9, 5, 0][i]!) })),
       );

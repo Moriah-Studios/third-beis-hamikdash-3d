@@ -174,11 +174,11 @@ function gazisStairs(w: Workshop, line: number, floor: number, foot: number, { s
     f.box(m.pave, a, b, foot - 0.1, foot, top, wide);
     const pier = e * (end - 0.1);
     f.box(m.shish, pier - 0.4, pier + 0.4, foot, foot + 2.3, wide - 0.62, wide + 0.03);
-    // Beyond the chamber the flight stands free, so a second cheek guards its inner side.
+    // Beyond the chamber the flight stands free, so a second cheek guards its inner side. It stands on the lowest step of the Chel, whose edge is in the plane of its face.
     const first = Math.max(0, Math.ceil((free - 2) * 2));
     for (let i = first; i < steps; i++) {
       const [p, q] = [e * (2 + i / 2), e * (2.5 + i / 2)];
-      f.box(m.limestone, Math.min(p, q), Math.max(p, q), 0, floor - i / 2 + 1, -cheek, 0);
+      f.box(m.limestone, Math.min(p, q), Math.max(p, q), 0.5, floor - i / 2 + 1, -cheek, 0);
     }
   }
 }
@@ -200,10 +200,11 @@ function gazisWayDown(w: Workshop, plan: CourtPlan, line: number, foot: number, 
   // The 0.03 keeps the treads apart from the steps of the Chel, which lie at the same heights.
   for (let i = 0; i < steps; i++) box(stone, head - (i + 1) / 2, head - i / 2, -0.1, foot - (i + 1) / 2 + 0.03, near, far - 0.02);
   const [end, fall] = [head - steps / 2, steps / 2];
-  // It begins 0.02 within the terrace, so that its end does not share a plane with that of the steps.
+  // It begins 0.02 within the terrace and ends 0.1 before the last step, within the post, so that neither end shares a plane with those of the steps.
+  // The 0.01 does the same for its side and that of the terrace.
   const rise = (up: number, down: number): THREE.Shape =>
-    polygon([[side * (head + 0.02), foot + down], [side * (head + 0.02), foot + up], [side * end, foot + up - fall], [side * end, Math.max(-0.1, foot + down - fall)]]);
-  f.cut(stone, rise(rail, -1.1), parapet, far);
+    polygon([[side * (head + 0.02), foot + down], [side * (head + 0.02), foot + up], [side * (end + 0.1), foot + up - fall + 0.1], [side * (end + 0.1), Math.max(-0.1, foot + down - fall + 0.1)]]);
+  f.cut(stone, rise(rail, -1.1), parapet, far + 0.01);
   f.cut(cap, rise(rail + 0.25, rail), parapet - 0.1, far + 0.03);
   for (const [x, lo, hi] of [[end + 0.3, -0.1, 2.5], [head - 0.1, foot - 0.3, foot + rail + 0.7]] as const) {
     box(stone, x - 0.28, x + 0.28, lo, hi, mid(parapet, far) - 0.24, mid(parapet, far) + 0.24);

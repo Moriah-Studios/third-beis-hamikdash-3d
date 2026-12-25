@@ -9724,7 +9724,7 @@ function hillOfMoriah(w: Workshop, court: Area): void {
 }
 
 /** The landing and the flight of `rishonSouthWay`, on masonry that comes up from the hillside. */
-function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, rail, base }: RishonSouthWay): void {
+function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, nosing, rise, rail, base }: RishonSouthWay): void {
   const { kit: k, m } = w;
   // Dressed stone, as the stairs of the hill and the walls on both sides of them.
   const stone = m.limestone;
@@ -9733,11 +9733,11 @@ function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, ga
   k.slab(stone, stairs[0], east, base, -0.03, terrace, edge);
   k.slab(m.fieldstone, stairs[0], east, -0.03, 0.03, gate, edge);
   const slab = 0.08;
-  f.cut(stone, polygon([[-edge, base], ...range(steps).flatMap((i): UV[] => [[-edge - i / 2, -(i + 1) / 2 - slab], [-edge - (i + 1) / 2, -(i + 1) / 2 - slab]]), [-foot, base]]), ...clear);
+  f.cut(stone, polygon([[-edge, base], ...range(steps).flatMap((i): UV[] => [[-edge - i / 2, -(i + 1) * rise - slab], [-edge - (i + 1) / 2, -(i + 1) * rise - slab]]), [-foot, base]]), ...clear);
   // The treads have the stone of the road through the gate, and stand out a little over each riser, so that one sees the steps from below.
-  for (let i = 0; i < steps; i++) k.slab(m.fieldstone, ...clear, -(i + 1) / 2 - slab, -(i + 1) / 2, edge + i / 2, edge + (i + 1) / 2 + 0.06);
+  for (let i = 0; i < steps; i++) k.slab(m.fieldstone, ...clear, -(i + 1) * rise - slab, -(i + 1) * rise, edge + i / 2 + (i ? nosing : 0), edge + (i + 1) / 2 + nosing);
   // The parapets of the flight take in those of the old stairs, and go on along the landing.
-  const fall = steps / 2;
+  const fall = steps * rise;
   for (const [a, b] of [[stairs[0], clear[0]], [clear[1], stairs[1]]] as const) {
     f.cut(stone, polygon([[-edge, base], [-edge, rail], [-foot, rail - fall], [-foot, base]]), a, b);
     f.cut(stone, polygon([[-edge, rail], [-edge, rail + 0.25], [-foot - 0.1, rail + 0.25 - fall], [-foot - 0.1, rail - fall]]), a - 0.08, b + 0.08);
@@ -16292,12 +16292,12 @@ function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: numb
     box(m.limestone, b, b + past.joint, ground, level, 0, turn.deep - 0.02);
     for (let j = 0; j < turn.steps; j++) box(m.limestone, b - 0.5 * (j + 1), b - 0.5 * j, ground, level - 0.5 * (j + 1) + 0.03, deep - 0.02, turn.deep - 0.02);
     // Its parapet, along the landing and down the flight, with a post at each end and one where the two flights part. Its two parts meet 0.02 beside the end of
-    // the steps, so that no two faces share a plane.
-    const joint = b - 0.02;
+    // the steps, and the lower part ends within the post at its foot, so that no two faces share a plane.
+    const joint = b - 0.02, last = foot0 + 0.1, down = 0.1 - 0.5 * turn.steps;
     box(m.limestone, joint, b + past.joint, level, level + rail, turn.parapet, turn.deep);
     box(m.shish, b, b + past.joint, level + rail, level + rail + 0.25, turn.parapet - 0.1, turn.deep + 0.03);
-    f.cut(m.limestone, polygon([[e * joint, level - 1.1], [e * joint, level + rail], [e * foot0, level + rail - 0.5 * turn.steps], [e * foot0, ground]]), turn.parapet, turn.deep);
-    f.cut(m.shish, polygon([[e * b, level + rail], [e * b, level + rail + 0.25], [e * foot0, level + rail + 0.25 - 0.5 * turn.steps], [e * foot0, level + rail - 0.5 * turn.steps]]), turn.parapet - 0.1, turn.deep + 0.03);
+    f.cut(m.limestone, polygon([[e * joint, level - 1.1], [e * joint, level + rail], [e * last, level + rail + down], [e * last, ground]]), turn.parapet, turn.deep);
+    f.cut(m.shish, polygon([[e * b, level + rail], [e * b, level + rail + 0.25], [e * last, level + rail + 0.25 + down], [e * last, level + rail + down]]), turn.parapet - 0.1, turn.deep + 0.03);
     for (const [u, lo, hi, d] of [[foot0 + 0.3, ground, 2.5 - azarah.floor, mid(turn.parapet, turn.deep)], [b + 0.02, level - 0.3, level + rail + 0.95, mid(parapet, deep)]] as const) {
       box(m.limestone, u - 0.28, u + 0.28, lo, hi, d - 0.24, d + 0.24);
       box(m.shish, u - 0.34, u + 0.34, hi, hi + 0.22, d - 0.26, d + 0.26);

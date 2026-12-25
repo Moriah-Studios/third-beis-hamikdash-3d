@@ -102,7 +102,7 @@ export const MOKED_BEDDING = {
   /** Along z, on both sides of the hall: the stone of the ledges, and the bedding on them. */
   ledges: { stone: [-70.9, -67.9], bedding: [-70.8, -69] },
   /** Mats on the ground: x, z, and the turn of each. */
-  floor: [[-81.5, -73.55, 2.7], [-78.5, -73.55, -2.8], [-84.1, -72.9, 0.1], [-75.9, -72.9, -0.1]],
+  floor: [[-81.5, -73.55, -2.7], [-78.5, -73.55, -2.8], [-84.1, -72.9, 0.1], [-75.9, -72.9, -0.1]],
   mat: { half: 0.5, long: 3, thick: 0.1 },
 } as const
 
