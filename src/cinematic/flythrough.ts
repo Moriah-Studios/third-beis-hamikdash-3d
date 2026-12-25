@@ -18,7 +18,7 @@ export { chizkiyahuTunnelInfo } from '../data/chizkiyahuTunnel';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
-import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInteriors';
+import { huldahCeiling, huldahColumn, huldahLayout, huldahSill, southernSteps } from '../builders/huldahInteriors';
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_PORTAL_CHEEKS, ULAM_TABLES,
@@ -35,7 +35,7 @@ import {
   pointDist,
   pointInPolygon,
   segmentBearing,
-  type Point2,
+  MOUNT_DECK, type Point2,
 } from '../data/herodianMount';
 import { EZRA_MOKED_ROOMS, MOKED_TURN, RISHON_VEIL_X } from '../data/eraLayout';
 import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
@@ -812,43 +812,43 @@ const SHENI_HULDAH_SPECS = [
     gate: HERODIAN_AMOS.doubleGate,
     arches: 2 as const,
     clearHalf: 0.5 * SHENI_BAY_PITCH + SHENI_ARCH_R,
-    stepHalf: (62 / AMAH) / 2,
-    landingY: (terrainHeightAt(HERODIAN_WORLD_METERS.doubleGate[0], HERODIAN_WORLD_METERS.doubleGate[1] + 12) + 1.1 + 6.5) / AMAH,
-    footY: terrainHeightAt(HERODIAN_WORLD_METERS.doubleGate[0], HERODIAN_WORLD_METERS.doubleGate[1] + 20) / AMAH - 0.8,
+    landingY: huldahSill(false) / AMAH,
   },
   {
     gate: HERODIAN_AMOS.tripleGate,
     arches: 3 as const,
     clearHalf: SHENI_BAY_PITCH + SHENI_ARCH_R,
-    stepHalf: (24 / AMAH) / 2,
-    landingY: (terrainHeightAt(HERODIAN_WORLD_METERS.tripleGate[0], HERODIAN_WORLD_METERS.tripleGate[1] + 12) + 1.1 + 6.5) / AMAH,
-    footY: terrainHeightAt(HERODIAN_WORLD_METERS.tripleGate[0], HERODIAN_WORLD_METERS.tripleGate[1] + 20) / AMAH - 0.8,
+    landingY: huldahSill(false) / AMAH,
   },
-].map((spec) => ({ ...spec, interior: huldahLayout(false, spec.arches, spec.landingY * AMAH) }));
+].map((spec) => ({ ...spec, interior: huldahLayout(false, spec.arches), steps: southernSteps(false, spec.arches, terrainHeightAt) }));
+
+const SHENI_SHAFT_D = SHENI_HULDAH_SPECS[0]!.interior.shaft / AMAH;
+const SHENI_EXIT_D = SHENI_HULDAH_SPECS[0]!.interior.exit / AMAH;
+/** The hood of the exit covers the first 18.4 amos of the open well (`templeEras.ts`). */
+const SHENI_HOOD_D = SHENI_SHAFT_D - 18.4;
 
 const EXISTING_ESPLANADE_Y = LEVELS.approach; // -3.5 amos = -1.68 m
-const EXISTING_ESPLANADE_BASE = (-1.68 - 1.2) / AMAH; // -6.0 amos = -2.88 m
+const EXISTING_ESPLANADE_BASE = (MOUNT_DECK.existing - 1.2) / AMAH; // -6.0 amos = -2.88 m
 const EXISTING_WALL_THICK = 3.2 / AMAH;
-const EXISTING_GATE_BOT_Y = -20.5 / AMAH;
-const EXISTING_GATE_TOP_Y = -12.5 / AMAH;
-const EXISTING_SHAFT_D = -68.0 / AMAH;
-const EXISTING_EXIT_D = -88.0 / AMAH;
+const EXISTING_GATE_BOT_Y = huldahSill(true) / AMAH;
+const EXISTING_GATE_TOP_Y = EXISTING_GATE_BOT_Y + 8 / AMAH;
+const { shaft: EXISTING_SHAFT, exit: EXISTING_EXIT } = huldahLayout(true, 2);
+const EXISTING_SHAFT_D = EXISTING_SHAFT / AMAH;
+const EXISTING_EXIT_D = EXISTING_EXIT / AMAH;
+/** The hood of the exit covers the first 9.2 m of the open well (`existingPlatform.ts`). */
+const EXISTING_HOOD_D = (EXISTING_SHAFT - 9.2) / AMAH;
 const EXISTING_HULDAH_SPECS = [
   {
     gate: HERODIAN_AMOS.doubleGate,
     bays: 2 as const,
     clearHalf: (2.2 + 1.55) / AMAH,
-    stepHalf: 28 / AMAH,
-    footY: Math.min(-20.5 - 11.5, terrainHeightAt(HERODIAN_WORLD_METERS.doubleGate[0], HERODIAN_WORLD_METERS.doubleGate[1] + 29.2) - 2) / AMAH,
   },
   {
     gate: HERODIAN_AMOS.tripleGate,
     bays: 3 as const,
     clearHalf: (4.4 + 1.55) / AMAH,
-    stepHalf: 14 / AMAH,
-    footY: Math.min(-20.5 - 11.5, terrainHeightAt(HERODIAN_WORLD_METERS.tripleGate[0], HERODIAN_WORLD_METERS.tripleGate[1] + 29.2) - 2) / AMAH,
   },
-].map((spec) => ({ ...spec, interior: huldahLayout(true, spec.bays, EXISTING_GATE_BOT_Y * AMAH) }));
+].map((spec) => ({ ...spec, interior: huldahLayout(true, spec.bays), steps: southernSteps(true, spec.bays, terrainHeightAt) }));
 
 /** Query whether `(xAmos, zAmos)` lies inside a navigable Huldah tunnel (and whether it's in the open exit stairwell). */
 function huldahTunnelInfo(
@@ -872,6 +872,18 @@ function huldahTunnelInfo(
   return null;
 }
 
+/** The landing before a Chuldah gate and the treads of the Southern Steps, exactly as the builders lay them. */
+function southernStepSolids(gate: Point2, yaw: number, steps: ReturnType<typeof southernSteps>, landingY: number): Solid[] {
+  const half = steps.width / AMAH / 2;
+  const [start, end, base] = [steps.start / AMAH, steps.end / AMAH, steps.foot / AMAH - 12];
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const flight = orientedBox(gate, yaw, -half, half, start, end + 0.08, base, landingY, false);
+  const inside = flight.top;
+  flight.top = (x, z) => inside(x, z) === -Infinity ? -Infinity
+    : steps.floor(((x - gate[0]) * sin + (z - gate[1]) * cos) * AMAH) / AMAH;
+  return [orientedBox(gate, yaw, -half, half, 0.1, start + 0.05, base, landingY, false), flight];
+}
+
 /** Shared surveyed tunnel volumes. Rendering and movement use the same treads and pier bounds. */
 function huldahInteriorSolids(
   gate: Point2, yaw: number, layout: ReturnType<typeof huldahLayout>,
@@ -887,7 +899,7 @@ function huldahInteriorSolids(
   floor.top = (x, z) => hasFloor(x, z) === -Infinity ? -Infinity : layout.floor(depth(x, z)) / AMAH;
   // Split the shallow overhead solid into longitudinal slices with a conservative lower
   // bound. Shorter slices on the ascent preserve headroom as the floor rises.
-  const ys = new Set([start, layout.middle, layout.hallEnd, shaft]);
+  const ys = new Set([start, layout.middle, layout.hallEnd, layout.climb, shaft]);
   for (let i = 0; i <= layout.flightBays; i++) ys.add(layout.bayEdge(i));
   const borders = [...ys].sort((a, b) => a - b);
   for (let i = 1; i < borders.length; i++) {
@@ -1052,7 +1064,7 @@ function buildExistingPlatformGround(): readonly Solid[] {
   );
 
   // 6. Robinson's Arch vaulted landing & descending southern staircase from the western pier
-  const robLandY = (-1.68 - 0.08) / AMAH;
+  const robLandY = (MOUNT_DECK.existing - 0.08) / AMAH;
   const robBotY = Math.min(-24, terrainHeightAt(HERODIAN_WORLD_METERS.robinson[0] - 16, HERODIAN_WORLD_METERS.robinson[1] + 34) - 2) / AMAH;
   solids.push(
     orientedBox(sw, westLowYaw, uRobinson - 7 / AMAH, uRobinson + 7 / AMAH, -17 / AMAH, 0.8, robBotY - 6, robLandY, false),
@@ -1065,11 +1077,9 @@ function buildExistingPlatformGround(): readonly Solid[] {
   );
 
   // 7. Double & Triple Huldah Southern Steps + Continuous Navigable Subterranean Tunnels + Exit Hoods
-  const landC = 3.2 / AMAH;
-  const runC = 26 / AMAH;
   const wallT = 1.15 / AMAH;
   for (const spec of EXISTING_HULDAH_SPECS) {
-    const { gate, bays, clearHalf, stepHalf, footY } = spec;
+    const { gate, bays, clearHalf, steps } = spec;
     const outerHalf = clearHalf + wallT;
     const baySpan = 4.4 / AMAH;
     const gateW = bays * baySpan;
@@ -1084,13 +1094,12 @@ function buildExistingPlatformGround(): readonly Solid[] {
     // Flush threshold & Southern Steps landing + descending steps + cheek parapets
     solids.push(
       orientedBox(gate, southYaw, -clearHalf - 0.3, clearHalf + 0.3, -EXISTING_WALL_THICK - 0.15, 0.35, EXISTING_GATE_BOT_Y - 2.5, EXISTING_GATE_BOT_Y, false),
-      orientedBox(gate, southYaw, -stepHalf, stepHalf, 0.1, landC + 0.15, footY - 4, EXISTING_GATE_BOT_Y, false),
-      orientedSlope(gate, southYaw, -stepHalf, stepHalf, landC - 0.1, landC + runC + 0.2, 'd', landC, landC + runC, EXISTING_GATE_BOT_Y, footY, footY - 4),
+      ...southernStepSolids(gate, southYaw, steps, EXISTING_GATE_BOT_Y),
     );
     for (const s of [-1, 1] as const) {
-      const cx0 = s * (stepHalf + 0.6 / AMAH) - 0.65 / AMAH;
+      const cx0 = (s * (steps.width / 2 + 0.6) - 0.65) / AMAH;
       const cx1 = cx0 + 1.3 / AMAH;
-      solids.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, landC + runC + 0.2, footY - 4, EXISTING_GATE_BOT_Y + 2.4, true));
+      solids.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, steps.end / AMAH + 0.2, steps.foot / AMAH - 4, EXISTING_GATE_BOT_Y + 2.4, true));
     }
 
     solids.push(...huldahInteriorSolids(gate, southYaw, spec.interior));
@@ -1102,18 +1111,18 @@ function buildExistingPlatformGround(): readonly Solid[] {
       const u1 = s < 0 ? -clearHalf : outerHalf;
       // Subterranean walls all the way from southern portal to exit shaft
       solids.push(orientedBox(gate, southYaw, u0, u1, EXISTING_SHAFT_D, 0.2, EXISTING_GATE_BOT_Y - 3, EXISTING_ESPLANADE_Y, true));
-      // Hood flanks (-77.2 m..-68 m) rising above esplanade + open-stair balustrades (-88.2 m..-77.2 m)
+      // Hood flanks rising above the esplanade, then the balustrades beside the open stairs
       solids.push(
-        orientedBox(gate, southYaw, u0, u1, -77.2 / AMAH, EXISTING_SHAFT_D + 0.1, shaftY - 3, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
-        orientedBox(gate, southYaw, u0, u1, -88.2 / AMAH, -77.2 / AMAH, shaftY - 3, EXISTING_ESPLANADE_Y + 1.05 / AMAH, true),
+        orientedBox(gate, southYaw, u0, u1, EXISTING_HOOD_D, EXISTING_SHAFT_D + 0.1, shaftY - 3, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
+        orientedBox(gate, southYaw, u0, u1, EXISTING_EXIT_D - 0.4, EXISTING_HOOD_D, shaftY - 3, EXISTING_ESPLANADE_Y + 1.05 / AMAH, true),
       );
     }
 
     // Exit hood south back wall strictly ABOVE esplanade slab underside (open below for tunnel ascent!)
     solids.push(
-      orientedBox(gate, southYaw, -outerHalf, outerHalf, -68.15 / AMAH, -66.9 / AMAH, EXISTING_ESPLANADE_BASE, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
+      orientedBox(gate, southYaw, -outerHalf, outerHalf, EXISTING_SHAFT_D - 0.3, EXISTING_SHAFT_D + 2.3, EXISTING_ESPLANADE_BASE, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
       // Exit hood roof above the south half of the stairwell
-      orientedBox(gate, southYaw, -outerHalf, outerHalf, -77.3 / AMAH, -67.8 / AMAH, EXISTING_ESPLANADE_Y + 1.84 / AMAH, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
+      orientedBox(gate, southYaw, -outerHalf, outerHalf, EXISTING_HOOD_D - 0.2, EXISTING_SHAFT_D + 0.4, EXISTING_ESPLANADE_Y + 1.84 / AMAH, EXISTING_ESPLANADE_Y + 3.55 / AMAH, true),
     );
   }
 
@@ -2202,7 +2211,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       const u = dx * cosS - dz * sinS;
       if (Math.abs(u) > spec.clearHalf) continue;
       const d = dx * sinS + dz * cosS;
-      if (d >= -82.06 && d <= -63.54) return true;
+      if (d >= SHENI_EXIT_D - 0.06 && d <= SHENI_SHAFT_D + 0.06) return true;
     }
     return false;
   };
@@ -2272,7 +2281,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   // Navigable Double & Triple Huldah Southern Steps + continuous vaulted subterranean tunnels + exit hoods (aligned to southYaw!).
   const chuldahTunnels: Solid[] = [];
   for (const spec of SHENI_HULDAH_SPECS) {
-    const { gate, arches, clearHalf, stepHalf, landingY, footY } = spec;
+    const { gate, arches, clearHalf, landingY, steps } = spec;
     const outerHalf = clearHalf + 2.0;
 
     // Facade dividing piers between portal arches (cannot walk through solid piers!)
@@ -2285,13 +2294,12 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     // Flush portal threshold + broad Southern Steps landing + descending Ma'alos Har HaBayis steps + cheek parapets
     chuldahTunnels.push(
       orientedBox(gate, southYaw, -clearHalf - 0.3, clearHalf + 0.3, -1.95, 2.1, landingY - 3, landingY, false),
-      orientedBox(gate, southYaw, -stepHalf, stepHalf, 0.1, 2.15, footY - 12, landingY, false),
-      orientedSlope(gate, southYaw, -stepHalf, stepHalf, 1.9, 40.0, 'd', 2.0, 39.9, landingY, footY, footY - 12),
+      ...southernStepSolids(gate, southYaw, steps, landingY),
     );
     for (const s of [-1, 1] as const) {
-      const cx0 = s * (stepHalf + 1.2) - 1.2;
+      const cx0 = s * (steps.width / AMAH / 2 + 1.2) - 1.2;
       const cx1 = cx0 + 2.4;
-      chuldahTunnels.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, 40.2, footY - 12, landingY + 2.2, true));
+      chuldahTunnels.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, steps.end / AMAH + 0.2, steps.foot / AMAH - 12, landingY + 2.2, true));
     }
 
     chuldahTunnels.push(...huldahInteriorSolids(gate, southYaw, spec.interior));
@@ -2301,17 +2309,17 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       const u0 = s < 0 ? -outerHalf : clearHalf;
       const u1 = s < 0 ? -clearHalf : outerHalf;
       chuldahTunnels.push(
-        orientedBox(gate, southYaw, u0, u1, -63.6, 0.2, landingY - 3, 0.04, true),
-        orientedBox(gate, southYaw, u0, u1, -82.05, -63.55, landingY - 3, 14.5, true),
-        orientedBox(gate, southYaw, u0, u1, -97.6, -82.0, 0, 4.3, true),
+        orientedBox(gate, southYaw, u0, u1, SHENI_SHAFT_D, 0.2, landingY - 3, 0.04, true),
+        orientedBox(gate, southYaw, u0, u1, SHENI_HOOD_D, SHENI_SHAFT_D + 0.05, landingY - 3, 14.5, true),
+        orientedBox(gate, southYaw, u0, u1, SHENI_EXIT_D - 2.8, SHENI_HOOD_D, landingY - 3, 4.3, true),
       );
     }
 
     // Exit hood south gable wall strictly ABOVE esplanade slab underside (-1.55) — open below for tunnel ascent!
     chuldahTunnels.push(
-      orientedBox(gate, southYaw, -outerHalf, outerHalf, -63.9, -62.4, -1.55, 14.5, true),
-      // Exit hood vaulted roof over d = -82.0..-63.6
-      orientedBox(gate, southYaw, -outerHalf, outerHalf, -82.05, -63.55, 11.2, 14.5, true),
+      orientedBox(gate, southYaw, -outerHalf, outerHalf, SHENI_SHAFT_D - 0.2, SHENI_SHAFT_D + 1.35, -1.55, 14.5, true),
+      // Vaulted roof of the exit hood
+      orientedBox(gate, southYaw, -outerHalf, outerHalf, SHENI_HOOD_D, SHENI_SHAFT_D + 0.05, 11.2, 14.5, true),
     );
   }
 
