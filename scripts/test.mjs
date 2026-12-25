@@ -9608,11 +9608,11 @@ async function checkPass68(vite) {
   // 5. Synced live counts across docs & Unity package
   const readme = read('README.md');
   assert.ok(
-    readme.includes('77 animated Tanach & Gemara stories (311 scenes)')
-      && readme.includes('77 Animated 3D Stories (311 scenes)')
+    readme.includes('77 animated Tanach & Gemara stories (313 scenes)')
+      && readme.includes('77 Animated 3D Stories (313 scenes)')
       && readme.includes('208 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (325 total)')
       && readme.includes('55 artifacts'),
-    'README.md counts out of sync (expected 77/311 stories, 208/117/325 sources, 55 artifacts)',
+    'README.md counts out of sync (expected 77/313 stories, 208/117/325 sources, 55 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
@@ -9625,7 +9625,7 @@ async function checkPass68(vite) {
     sourcesCatalog.includes('full in-app library of 325 entries'),
     'docs/SOURCES_CATALOG.md count out of sync (expected 325 entries)',
   );
-  console.log('  PASS  Synced docs & Unity counts (208/117/325 sources, 77/311 stories, 55 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (208/117/325 sources, 77/313 stories, 55 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -11171,7 +11171,7 @@ async function checkPass81(vite) {
   // 3. Track 81C: esrog_nisuch in bayis_sheni_ezra, Har HaBayis station era gating & jerusalemCity doves/Shiloach gating
   const storiesMod = await vite.ssrLoadModule('/src/data/stories.ts');
   const esrogScenes = storiesMod.TANACH_STORIES.esrog_nisuch.scenes;
-  assert.equal(esrogScenes.length, 4, 'esrog_nisuch must have 4 scenes');
+  assert.equal(esrogScenes.length, 6, 'esrog_nisuch must have 6 scenes');
   for (const s of esrogScenes) {
     assert.equal(s.era, 'bayis_sheni_ezra', `esrog_nisuch scene ${s.id} must use era: 'bayis_sheni_ezra' (got ${s.era})`);
   }
@@ -14756,10 +14756,12 @@ async function main() {
     let sceneCount = 0;
     for (const story of storyList) {
       const commentaryCount = STORY_COMMENTARIES[story.id].length;
-      const maxCommentaries = (story.id === 'asarah_beteves' || story.id === 'parah_adumah' || story.id === 'chanukah_menorah') ? 6 : (story.id === 'shlomo_dedication' || story.id === 'mishkan_betzalel') ? 5 : 4;
+      const maxCommentaries = story.id === 'esrog_nisuch' ? 8
+        : (story.id === 'asarah_beteves' || story.id === 'parah_adumah' || story.id === 'chanukah_menorah') ? 6
+        : (story.id === 'shlomo_dedication' || story.id === 'mishkan_betzalel') ? 5 : 4;
       assert.ok(commentaryCount >= 3 && commentaryCount <= maxCommentaries, `Expected 3–${maxCommentaries} commentaries for ${story.id}`);
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
-      const expectedScenes = story.id === 'asarah_beteves' ? 6
+      const expectedScenes = (story.id === 'asarah_beteves' || story.id === 'esrog_nisuch') ? 6
         : story.id === 'chanukah_menorah' ? 7
         : (story.id === 'jerusalem_expansion' || story.id === 'urim_vetumim_inquiry') ? 3 : 4;
       assert.equal(story.scenes.length, expectedScenes, story.id);
@@ -14773,7 +14775,7 @@ async function main() {
         if (scene.sourceId) assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId ${scene.sourceId} in story scene ${scene.id}`);
       }
     }
-    assert.equal(sceneCount, 4 * storyList.length + 3); // chanukah_menorah (+3), asarah_beteves (+2), jerusalem_expansion (-1), urim_vetumim_inquiry (-1)
+    assert.equal(sceneCount, 4 * storyList.length + 5); // chanukah_menorah (+3), asarah_beteves (+2), esrog_nisuch (+2), jerusalem_expansion (-1), urim_vetumim_inquiry (-1)
 
     const checkSourceIds = (node, trace) => {
       if (Array.isArray(node)) { node.forEach((v, i) => checkSourceIds(v, `${trace}[${i}]`)); return; }
@@ -22592,7 +22594,7 @@ async function checkPass144StoryStagingAndCameras(vite) {
   const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const T = await vite.ssrLoadModule('three');
   const scenes = Object.values(TANACH_STORIES).flatMap((story) => story.scenes.map((scene) => ({ story, scene })));
-  assert.equal(scenes.length, 311);
+  assert.equal(scenes.length, 313);
   const grounds = new Map();
   const groundOf = (era) => {
     if (!grounds.has(era)) {

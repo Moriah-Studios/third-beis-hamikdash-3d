@@ -17,6 +17,7 @@ const GUARDS = [
   ['scripts/test-css-blur-mobile-hud.mjs'],
   ['scripts/test-daily-learning.mjs'],
   ['scripts/test-early-eras-paroches-fixes.mjs'],
+  ['scripts/test-esrog-story.mjs'],
   ['scripts/test-givon-tunnel-and-large-amah.mjs'],
   ['scripts/test-halacha-audit-fixes.mjs'],
   ['scripts/test-kedushah-korbanos-fixes.mjs'],

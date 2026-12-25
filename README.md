@@ -20,7 +20,7 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | **10 Levels of *Kedushah*** | See where offerings may be slaughtered and eaten as you move. *Kodshei Kodashim* require *Tzafon* for animal slaughter, while *Kodashim Kalim* may be slaughtered anywhere in the Azarah |
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
-| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 8 playable first-person/overhead walkthroughs, 77 animated Tanach & Gemara stories (311 scenes), 8 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
+| [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 8 playable first-person/overhead walkthroughs, 77 animated Tanach & Gemara stories (313 scenes), 8 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
 | [Shittos](#fifteen-shittos-and-142-controls) | 15 presets and 142 separate controls that change the 3D model (persisted locally and in share links) |
 | [Torah sources](#torah-source-explorer) | 208 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (325 total) |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
@@ -127,7 +127,7 @@ Stages change with the era in view. A note for each era says how it kept the day
 ### Interactive playthroughs, 3D stories and Awe moments
 
 - **8 Interactive Mini Playthroughs** (*Walk in Their Footsteps*): Playable in first-person, overhead follow camera, or story-card mode across eras — *Oleh Regel on Erev Pesach*, *Kohen on Watch: The Morning Payis*, *Bringing Bikkurim on Shavuos*, *Yom Kippur: In the Kohen Gadol’s Footsteps*, *Sukkos: Water Drawing & Torch Dance*, *Levite on the Duchan & Night Watch*, *Shabbos Watch Changeover & Lechem HaPanim*, and *Kohen of the Parah Adumah*.
-- **77 Animated 3D Stories (311 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
+- **77 Animated 3D Stories (313 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
 - **Awe & Grandeur, Matmoniyos & Scale Reference**: 8 curated awe moments, a subterranean cutaway of the *Matmoniyos* vault beneath *Even HaShtiyah* (`?matmoniyos=1`), and toggleable real-world scale benchmarks (15-story ruler, human silhouette and 100 m field).
 
 ### Fifteen shittos and 142 controls
