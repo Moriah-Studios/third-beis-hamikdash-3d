@@ -276,12 +276,16 @@ export const ACES_SHOULDER = { knee: 1.2, range: 6 } as const;
  * pass and no grade, so noon looked pale and flat on a phone. `contrast` deepens what is darker than `pivot`, and `toe`
  * keeps the darkest shade open. `depth` adds colour to pale colours only: limestone turns honey, and the sky and the
  * gold, which are deep already, stay as they are. `ACES_LOOK_GLSL` and `acesLook` in webgpuRuntime.ts both use it.
+ * It stands in the place that three.js keeps for a curve of one's own (`CustomToneMapping`), so that ACES itself, which
+ * `?tm=aces` gives to a desktop, stays plain.
  */
 export const ACES_LOOK = { contrast: 0.24, toe: 0.14, pivot: 0.74, depth: 0.6 } as const;
-export const ACES_LOOK_GLSL = /* glsl */ `color = clamp( ACESOutputMat * color, 0.0, 1.0 );
+export const ACES_LOOK_GLSL = /* glsl */ `vec3 CustomToneMapping( vec3 color ) {
+	color = ACESFilmicToneMapping( color );
 	color *= pow( ( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) + ${ACES_LOOK.toe.toFixed(3)} ) / ${(ACES_LOOK.pivot + ACES_LOOK.toe).toFixed(3)}, ${ACES_LOOK.contrast.toFixed(3)} );
 	float tbPale = min( color.r, min( color.g, color.b ) ) / max( max( color.r, max( color.g, color.b ) ), 1e-4 );
-	color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.0 + ${ACES_LOOK.depth.toFixed(3)} * tbPale * tbPale ), vec3( 0.0 ) );`;
+	return clamp( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.0 + ${ACES_LOOK.depth.toFixed(3)} * tbPale * tbPale ), 0.0, 1.0 );
+}`;
 
 /**
  * Polished gold throws back all of the red light, 77% of the green and 34% of the blue (measured, linear). The

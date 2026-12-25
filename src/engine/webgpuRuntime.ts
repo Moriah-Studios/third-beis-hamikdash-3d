@@ -147,11 +147,11 @@ const agxLookToneMapping = Fn(([color, exposure]: [Node<'vec3'>, Node<'float'>])
 });
 
 /** The look on top of ACES: the same steps as `ACES_LOOK_GLSL`. `mapped` has been through the curve and lies in 0..1. */
-const acesLook = Fn(([mapped]: [Node<'vec3'>]) => {
+export const acesLook = Fn(([mapped]: [Node<'vec3'>]) => {
   const weights = vec3(0.2126, 0.7152, 0.0722);
   const deep = mapped.mul(pow(dot(mapped, weights).add(ACES_LOOK.toe).div(ACES_LOOK.pivot + ACES_LOOK.toe), float(ACES_LOOK.contrast))).toVar();
   const pale = min(deep.x, min(deep.y, deep.z)).div(max(max(deep.x, max(deep.y, deep.z)), 1e-4));
-  return max(mix(vec3(dot(deep, weights)), deep, pale.mul(pale).mul(ACES_LOOK.depth).add(1)), vec3(0));
+  return clamp(mix(vec3(dot(deep, weights)), deep, pale.mul(pale).mul(ACES_LOOK.depth).add(1)), vec3(0), vec3(1));
 });
 
 /** A share from the address, for comparisons: `?rcas=0..1` sets the sharpness and `?bounce=0..1` scales the light from the paving. */
@@ -667,6 +667,13 @@ export function createPostProcessing(
         for (const item of sized) {
           if (item && typeof item.setSize === 'function') item.setSize(PARKED_SIZE, PARKED_SIZE);
         }
+        // TRAA keeps the depth of the frame before as well. Three.js sizes that texture without telling its target, so
+        // `setSize` finds nothing to do from the second time on.
+        const before = (aa as unknown as { _reprojection?: { previousDepthNode: { value: THREE.DepthTexture } } })._reprojection?.previousDepthNode.value;
+        if (before) {
+          before.image.width = before.image.height = PARKED_SIZE;
+          before.renderTarget!.dispose();
+        }
       },
       dispose() {
         pipeline.dispose();
@@ -917,12 +924,15 @@ export async function initWebGpuRuntime(options: {
     renderer.library.toneMappingNodes.set(
       THREE.AgXToneMapping, agxLookToneMapping as unknown as (color: Node, exposure: Node) => Node);
     const aces = renderer.library.getToneMappingFunction(THREE.ACESFilmicToneMapping)!;
-    renderer.library.toneMappingNodes.set(THREE.ACESFilmicToneMapping, (color, exposure) => {
+    const rolledAces = (color: Node, exposure: Node) => {
       const rgb = color as Node<'vec3'>;
       const peak = max(rgb.r, max(rgb.g, rgb.b)).mul(exposure as Node<'float'>);
       const excess = max(peak.sub(ACES_SHOULDER.knee), 0);
-      return acesLook(aces(rgb.div(excess.div(ACES_SHOULDER.range).add(1)), exposure) as Node<'vec3'>);
-    });
+      return aces(rgb.div(excess.div(ACES_SHOULDER.range).add(1)), exposure);
+    };
+    renderer.library.toneMappingNodes.set(THREE.ACESFilmicToneMapping, rolledAces);
+    // The curve of the fast tiers: `rendererCurveFor` in scene.ts picks it.
+    renderer.library.toneMappingNodes.set(THREE.CustomToneMapping, (color, exposure) => acesLook(rolledAces(color, exposure) as Node<'vec3'>));
     // The light chunk of scene.ts changes how lamps and the sun light a surface. These nodes do the same in TSL.
     THREE.PointLight.registerNode(HouseLampNode);
     THREE.DirectionalLight.registerNode(HouseSunNode);

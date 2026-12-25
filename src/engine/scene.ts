@@ -436,7 +436,7 @@ patchChunk('tonemapping_pars_fragment', 'color *= toneMappingExposure / 0.6;',
   `float tbPeak = max( color.r, max( color.g, color.b ) ) * toneMappingExposure;
   float tbExcess = max( tbPeak - ${ACES_SHOULDER.knee}, 0.0 );
   color *= (toneMappingExposure / 0.6) / (1.0 + tbExcess / ${ACES_SHOULDER.range.toFixed(1)});`);
-patchChunk('tonemapping_pars_fragment', 'color = ACESOutputMat * color;', ACES_LOOK_GLSL);
+patchChunk('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', ACES_LOOK_GLSL);
 // Safe finite clamp compatible with 16-bit half-float GPUs (max 65504) — avoids 1e6 overflow turning pixels black.
 THREE.ShaderChunk.opaque_fragment = `
 outgoingLight = vec3(
@@ -3343,6 +3343,10 @@ export function toneProfileFor(preset: QualityPreset, night = 0, agx = USE_AGX):
   return { mapping: THREE.ACESFilmicToneMapping, exposure: lerp(0.9, 1.7, dark), ambient: lerp(0.8, 1, dark) };
 }
 
+/** The curve to give to the renderer. The fast tiers take ACES with `ACES_LOOK`; a desktop with `?tm=aces` takes it plain. */
+export const rendererCurveFor = (preset: QualityPreset, agx = USE_AGX): THREE.ToneMapping =>
+  isFastPreset(preset) ? THREE.CustomToneMapping : toneProfileFor(preset, 0, agx).mapping;
+
 /**
  * How much of the haze and of the valley mist a view keeps, 1 = all. From the air, by day, the whole city and the hills
  * lie one to three kilometres off, and the haze that gives depth from the courts turned them into one grey field. So it
@@ -5275,7 +5279,7 @@ export class TempleEngine {
       this.rendererSummary = gpuName ? `WebGL2 · ${gpuName}` : 'WebGL2';
     }
 
-    this.renderer.toneMapping = toneProfileFor(initialQuality).mapping;
+    this.renderer.toneMapping = rendererCurveFor(initialQuality);
     // Update the headset pose before our visibility pass, once per stereo frame.
     this.renderer.xr.cameraAutoUpdate = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -5497,7 +5501,7 @@ export class TempleEngine {
       || isFastPreset(this.qualityPreset) !== isFastPreset(preset);
     this.qualityPreset = preset;
     // Before anything draws under the new tier: a pipeline of the WebGPU back end reads the tone mapping when it is built.
-    const { mapping } = this.toneProfile();
+    const mapping = rendererCurveFor(preset);
     if (this.renderer.toneMapping !== mapping) {
       this.renderer.toneMapping = mapping;
       // The two curves need different exposures, so do not ease from one to the other.

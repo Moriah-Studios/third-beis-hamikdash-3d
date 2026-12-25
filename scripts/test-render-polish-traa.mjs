@@ -5,6 +5,7 @@
  *   node scripts/test-render-polish-traa.mjs --math      no browser: constants, emitted shaders, teardown (seconds)
  *   node scripts/test-render-polish-traa.mjs --live      only the checks in Chromium
  *   ... --eras=all                                       also draw every era with TRAA (some minutes more)
+ *   ... --part=hills|views|stages|tiers                  one part of the live checks; they can run side by side
  *   ... --keep=<dir>                                     also write the pictures there, to look at them
  *
  * The browser draws on the software Vulkan device, so what passes here is the picture and the validity of the shaders,
@@ -18,7 +19,7 @@ import { parseArgs } from 'node:util';
 const { values: args } = parseArgs({
   options: {
     math: { type: 'boolean', default: false }, live: { type: 'boolean', default: false },
-    eras: { type: 'string', default: 'some' }, keep: { type: 'string' },
+    eras: { type: 'string', default: 'some' }, keep: { type: 'string' }, part: { type: 'string' },
   },
 });
 const keep = args.keep ? resolve(args.keep) : null;
@@ -32,6 +33,30 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t *
 const MAX_ATTRIBUTES = 16;
 const MAX_BUFFERS = 8;
 
+/** The builders paint a few small canvases. What is on them does not matter here. */
+async function withCanvas(run) {
+  const had = ['document', 'ImageData'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  const pen = new Proxy({}, {
+    get: (_, key) => (key === 'getImageData' || key === 'createImageData'
+      ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+      : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} })),
+    set: () => true,
+  });
+  const values = {
+    document: { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) },
+    ImageData: class { constructor(...a) { [this.width, this.height] = a.slice(-2); this.data = a.length > 2 ? a[0] : new Uint8ClampedArray(4 * a[0] * a[1]); } },
+  };
+  for (const [name] of had) Object.defineProperty(globalThis, name, { configurable: true, value: values[name] });
+  try {
+    return await run();
+  } finally {
+    for (const [name, old] of had) {
+      if (old) Object.defineProperty(globalThis, name, old);
+      else delete globalThis[name];
+    }
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 async function checkMath() {
@@ -44,10 +69,10 @@ async function checkMath() {
     const shaders = await vite.ssrLoadModule('/src/materials/shaders.ts');
     const textures = await vite.ssrLoadModule('/src/materials/textures.ts');
     const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
-    await vite.ssrLoadModule('/src/engine/scene.ts');
-    const { createPostProcessing } = await vite.ssrLoadModule('/src/engine/webgpuRuntime.ts');
+    const { rendererCurveFor, toneProfileFor } = await vite.ssrLoadModule('/src/engine/scene.ts');
+    const { acesLook, createPostProcessing } = await vite.ssrLoadModule('/src/engine/webgpuRuntime.ts');
     const T = await import('three/webgpu');
-    const { mrt, output, velocity } = await import('three/tsl');
+    const { mrt, output, velocity, normalView, metalness, roughness, vec4, fog, color, densityFogFactor } = await import('three/tsl');
     const { AERIAL_LIGHT, ACES_LOOK } = shaders;
 
     console.log('\nThe air between the eye and the hills');
@@ -87,6 +112,7 @@ async function checkMath() {
     // Emit the real WGSL without a device, as checkPass147 in test.mjs does, and look for the shared numbers in both.
     const renderer = new T.WebGPURenderer({ canvas: { width: 32, height: 16 } });
     renderer._bindings = { getSharedBindGroup: (group) => group };
+    renderer.hasFeature = () => true;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(), sun = new T.DirectionalLight();
     scene.fog = new T.FogExp2(0xffffff, 0.0003);
     const bridge = createTslSceneBridge({ skyUniforms: {} });
@@ -95,7 +121,7 @@ async function checkMath() {
       const builder = renderer.backend.createNodeBuilder(mesh, renderer);
       builder.scene = scene;
       builder.camera = camera;
-      builder.fogNode = {};
+      builder.fogNode = fog(color(0xffffff), densityFogFactor(0.0003));
       builder.getUniformBufferLimit = () => 65536;
       builder.lightsNode = new T.LightsNode().setLights([sun]);
       builder.build();
@@ -145,7 +171,14 @@ async function checkMath() {
     bridge.upgradeObject(goldWall);
     const goldNumbers = Object.values(CARVED_GOLD);
     holds(carved.fragmentShader, goldNumbers, 'the WebGL2 carved gold');
-    holds(emit(goldWall).fragmentShader, goldNumbers, 'the WebGPU carved gold');
+    const goldCode = emit(goldWall).fragmentShader;
+    holds(goldCode, goldNumbers, 'the WebGPU carved gold');
+    // Grain and wear first, then the burnish, or the two back ends give the hollows another roughness.
+    const { matt, bright } = CARVED_GOLD;
+    const [grain, rub] = ['(tbMicro - 0.5) * 0.09', `mix(${matt.toFixed(3)}, ${bright.toFixed(3)}`].map((text) => carved.fragmentShader.indexOf(text));
+    assert.ok(grain > 0 && rub > grain, 'WebGL2: the grain, then the burnish');
+    const grained = goldCode.split('\n').find((line) => line.includes('* 0.09 )'));
+    assert.ok(grained.indexOf(`mix( ${matt}, ${bright}`) > grained.indexOf('* 0.09 )'), `WebGPU: the grain, then the burnish: ${grained}`);
     const throwsBack = (l) => l * Math.min(CARVED_GOLD.gain * (l / CARVED_GOLD.mean) ** CARVED_GOLD.power, CARVED_GOLD.most / l);
     assert.ok(throwsBack(0.75) <= 0.8 && throwsBack(0.43) > 0.5 && throwsBack(0.19) < 0.19, 'raised gold shines like gold, and the hollows stay dark');
     pass('the stone and the carved gold hold the same numbers in GLSL and in WGSL; plain gold is left alone');
@@ -166,11 +199,28 @@ async function checkMath() {
       const gain = ((luma(c) + ACES_LOOK.toe) / (ACES_LOOK.pivot + ACES_LOOK.toe)) ** ACES_LOOK.contrast;
       const deep = c.map((v) => v * gain);
       const pale = Math.min(...deep) / Math.max(...deep, 1e-4);
-      return deep.map((v) => Math.max(0, luma(deep) + (v - luma(deep)) * (1 + ACES_LOOK.depth * pale * pale)));
+      return deep.map((v) => clamp(luma(deep) + (v - luma(deep)) * (1 + ACES_LOOK.depth * pale * pale)));
     };
-    const tone = ShaderChunk.tonemapping_pars_fragment;
-    holds(tone, [ACES_LOOK.contrast, ACES_LOOK.toe, ACES_LOOK.depth, Number((ACES_LOOK.pivot + ACES_LOOK.toe).toFixed(3))], 'the ACES chunk');
-    assert.ok(luma(look([0.8, 0.8, 0.8])) >= 0.8 && Math.max(...look([0.95, 0.95, 0.95])) < 1.02, 'white marble stays white');
+    const lookNumbers = [ACES_LOOK.contrast, ACES_LOOK.toe, ACES_LOOK.depth, Number((ACES_LOOK.pivot + ACES_LOOK.toe).toFixed(3))];
+    const [aces, own] = ['ACESFilmicToneMapping', 'CustomToneMapping'].map((name) => {
+      const code = ShaderChunk.tonemapping_pars_fragment.split(`vec3 ${name}( vec3 color ) {`)[1];
+      return code.slice(0, code.indexOf('\n}'));
+    });
+    holds(own, lookNumbers, 'the curve of the fast tiers');
+    assert.ok(own.includes('ACESFilmicToneMapping( color )'), 'the look goes on top of ACES');
+    assert.ok(!numbers(aces).has(ACES_LOOK.contrast) && !aces.includes('tbPale'), 'ACES itself must stay plain, for a desktop with ?tm=aces');
+    for (const preset of ['ultra_low', 'low', 'medium', 'high', 'ultra']) for (const agx of [true, false]) {
+      const fast = preset.endsWith('low');
+      assert.equal(rendererCurveFor(preset, agx), fast ? T.CustomToneMapping : toneProfileFor(preset, 0, agx).mapping, `${preset}, AgX ${agx}`);
+    }
+    const lookQuad = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicNodeMaterial());
+    lookQuad.material.colorNode = acesLook(color(0xffffff));
+    const lookCode = emit(lookQuad).fragmentShader;
+    holds(lookCode, lookNumbers, 'the curve of the fast tiers in WGSL');
+    assert.match(own, /return clamp\( mix\(/, 'WebGL2 must end between 0 and 1');
+    assert.match(lookCode, /clamp\( mix\(.*vec3<f32>\( 0\.0, 0\.0, 0\.0 \), vec3<f32>\( 1\.0, 1\.0, 1\.0 \)/, 'WebGPU must end between 0 and 1');
+    assert.ok(Math.max(...look([1, 1, 1])) <= 1, 'the brightest light is white and no more');
+    assert.ok(luma(look([0.8, 0.8, 0.8])) >= 0.8, 'white marble stays white');
     assert.ok(luma(look([0.02, 0.02, 0.02])) > 0.5 * 0.02, 'the darkest shade stays open');
     const grey = look([0.3, 0.3, 0.3]);
     assert.ok(Math.max(...grey) - Math.min(...grey) < 1e-9, 'grey must stay grey');
@@ -179,7 +229,7 @@ async function checkMath() {
     const spread = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
     assert.ok(spread(look([0.7, 0.62, 0.5])) > 1.15 * spread([0.7, 0.62, 0.5]), 'limestone must gain colour');
     assert.ok(spread(look([0.02, 0.09, 0.42])) < 1.03 * spread([0.02, 0.09, 0.42]), 'the deep sky must not turn to neon');
-    pass('the look of the fast tiers keeps white, grey and the deep sky, and gives pale limestone its colour');
+    pass('the look belongs to the fast tiers alone, keeps white, grey and the deep sky, and gives pale limestone its colour');
 
     console.log('\nTRAA');
     // Foliage carries the most vertex data: position, normal, leaf, two colours, and the matrices of now and before.
@@ -195,15 +245,73 @@ async function checkMath() {
     for (let i = 0; i < count; i++) trees.setColorAt(i, new T.Color(1, 1, 1));
     bridge.upgradeObject(trees);
     assert.ok(trees.material.positionNode, 'the trees must get their own TSL material');
-    const layout = (targets) => {
-      const attributes = emit(trees, targets).getAttributesArray();
-      return attributes.reduce((sum, a) => sum + (a.type === 'mat4' ? 4 : 1), 0);
+    const layoutOf = (mesh, targets) => {
+      const attributes = emit(mesh, targets).getAttributesArray();
+      const sources = attributes.map(({ name, node }) => {
+        const attribute = node?.attribute ?? mesh.geometry.getAttribute(name);
+        return attribute?.isInterleavedBufferAttribute ? attribute.data : attribute ?? name;
+      });
+      return { attributes: attributes.reduce((sum, a) => sum + (a.type === 'mat4' ? 4 : 1), 0), buffers: new Set(sources).size };
     };
-    const [plain, moving] = [layout(null), layout(mrt({ output, velocity }))];
-    assert.ok(plain >= 10, `the trees of this check must be as rich as the real ones, not ${plain} attributes`);
+    // The targets of the Ultra pipeline.
+    const surface = { normal: vec4(normalView, 1), metalRough: vec4(metalness, roughness, 0, 1) };
+    const [still, withMotion] = [mrt({ output, ...surface }), mrt({ output, velocity, ...surface })];
+    const [plain, moving] = [null, withMotion].map((targets) => layoutOf(trees, targets).attributes);
+    assert.ok(plain >= 9, `the trees of this check must be as rich as the real ones, not ${plain} attributes`);
     assert.ok(moving > plain, 'the velocity target must bring the matrices of the frame before, or this proves nothing');
     assert.ok(moving <= MAX_ATTRIBUTES, `trees with TRAA read ${moving} vertex attributes of ${MAX_ATTRIBUTES}`);
     pass(`trees read ${plain} vertex attributes, and ${moving} with TRAA, of ${MAX_ATTRIBUTES}`);
+
+    // The people of a festival and the congregation sway in the wind and breathe, so their materials read the matrix too.
+    await withCanvas(async () => {
+      const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
+      const { buildFestivalStaging } = await vite.ssrLoadModule('/src/builders/festivalStaging.ts');
+      const { buildAvodahSequences } = await vite.ssrLoadModule('/src/builders/avodahSequences.ts');
+      const { YOM_KIPPUR_SEQUENCE } = await vite.ssrLoadModule('/src/data/sequences.ts');
+      const library = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'ultra');
+      const seen = new Map();
+      const measure = (root, where) => {
+        const crowds = [];
+        root.traverse((mesh) => { if (mesh.isInstancedMesh) crowds.push(mesh); });
+        for (const mesh of crowds) {
+          const key = `${where}: ${mesh.material.name}`;
+          if (seen.has(key)) continue;
+          const kind = mesh.material.customProgramCacheKey();
+          bridge.upgradeObject(mesh);
+          assert.ok(!mesh.material.userData.tslFallback, `${key} is on a fallback`);
+          const [before, after] = [layoutOf(mesh, still), layoutOf(mesh, withMotion)];
+          assert.ok(after.attributes > before.attributes, `${key}: no motion was asked for, so this proves nothing`);
+          assert.ok(after.attributes <= MAX_ATTRIBUTES, `${key} with TRAA reads ${after.attributes} vertex attributes of ${MAX_ATTRIBUTES}`);
+          assert.ok(after.buffers <= MAX_BUFFERS, `${key} with TRAA binds ${after.buffers} vertex buffers of ${MAX_BUFFERS}`);
+          seen.set(key, { kind, ...after });
+        }
+      };
+      const festival = buildFestivalStaging(library, new T.Group());
+      for (const [event, kinds] of [['pesach', ['festival-paint']], ['sukkos', ['festival-paint', 'festival-card']]]) {
+        festival.setStage(event, null, 'bayis_shlishi');
+        festival.update(1);
+        measure(festival.group, event);
+        for (const kind of kinds) assert.ok([...seen].some(([key, s]) => key.startsWith(event) && s.kind === kind), `${event} has no crowd of ${kind}`);
+      }
+      festival.dispose();
+      const kohanim = new T.Group(), gadol = new T.Group(), body = new T.Group();
+      gadol.name = 'gadol';
+      body.name = 'body';
+      kohanim.add(gadol.add(body));
+      const pixel = () => new T.DataTexture(new Uint8Array(4).fill(200), 1, 1);
+      const skin = new Proxy({ normalFromAlbedo: pixel }, { get: (maps, name) => (name in maps ? maps[name] : name.startsWith('load') ? async () => {} : (maps[name] = pixel())) });
+      const avodah = buildAvodahSequences(library, skin, { kohanim });
+      const { id: sequenceId, stages } = YOM_KIPPUR_SEQUENCE;
+      avodah.apply({ ...stages[0].sceneState, active: true, sequenceId, stageIndex: 0 }, 'bayis_shlishi');
+      measure(avodah.group, 'Yom Kippur');
+      assert.ok([...seen.values()].some(({ kind }) => kind === 'avodah-congregation'), 'the Avodah has no congregation');
+      avodah.dispose();
+      const most = (kind) => {
+        const all = [...seen.values()].filter((s) => s.kind === kind);
+        return `${Math.max(...all.map((s) => s.attributes))} and ${Math.max(...all.map((s) => s.buffers))}`;
+      };
+      pass(`with TRAA, festival people read ${most('festival-paint')} vertex attributes and buffers, willows and lulavim ${most('festival-card')}, a congregation ${most('avodah-congregation')}`);
+    });
 
     // A crowd gets longer lists when another era needs more people. three.js ties a mesh with this many vertex buffers to
     // the lists of the first draw, and its copy of the matrices for the motion vectors keeps the first length.
@@ -239,6 +347,7 @@ async function checkMath() {
 
     // Every render target announces itself when it is freed.
     const live = new Set(), all = new Set(), names = new Set();
+    let traaNode;
     const { setSize } = T.RenderTarget.prototype;
     const { render } = T.RenderPipeline.prototype;
     const watch = (target) => {
@@ -253,6 +362,9 @@ async function checkMath() {
         if (visited.has(node)) return;
         visited.add(node);
         names.add(node.constructor.name);
+        if (node.constructor.name === 'TRAANode') traaNode = node;
+        // Bloom gets the parts that it would shrink in its first real frame.
+        if (node.constructor.name === 'BloomNode') node.setSize = () => {};
         for (const value of Object.values(node).flat()) if (value?.isRenderTarget) watch(value);
       });
     };
@@ -262,8 +374,7 @@ async function checkMath() {
     let post;
     try {
       post = createPostProcessing(renderer, scene, camera, new T.Box3(), sun);
-      // Nothing is drawn here, so a pipeline cannot shrink to wait for its next turn. Go through 'low', which frees it.
-      for (const name of ['ultra', 'low', 'high', 'low', 'ultra', 'low', 'medium', 'low', 'ultra']) {
+      const effects = (name) => {
         const contact = name === 'high' || name === 'ultra';
         post.setEffects({
           bloom: { enabled: name !== 'low', strength: 1, radius: 1, threshold: 1 }, grade: name !== 'low',
@@ -272,6 +383,29 @@ async function checkMath() {
         });
         names.clear();
         if (name !== 'low') post.render();
+      };
+      // Ultra waits while High draws, and must then hold next to nothing. TRAA sizes the depth of the frame before in the
+      // texture and not in its target, so do the same here, as if a frame of 4K had been drawn. Twice, for that is where
+      // `setSize` of the target would find nothing to do any more.
+      for (let round = 1; round <= 2; round++) {
+        effects('ultra');
+        const { previousDepthNode } = traaNode._reprojection;
+        const depth = previousDepthNode.value;
+        Object.assign(depth.image, { width: 3840, height: 2160 });
+        traaNode.setSize(3840, 2160);
+        let freed = 0;
+        const count = () => { freed++; };
+        depth.renderTarget.addEventListener('dispose', count);
+        effects('high');
+        depth.renderTarget.removeEventListener('dispose', count);
+        const { _historyRenderTarget: history, _resolveRenderTarget: resolved } = traaNode;
+        assert.deepEqual([depth.image.width, depth.image.height, history.width, resolved.width], [16, 16, 16, 16], `round ${round}: Ultra that waits must be small`);
+        assert.equal(freed, 1, `round ${round}: the depth of the frame before must be given back`);
+      }
+      effects('low');
+      pass('Ultra that waits while High draws shrinks every target of TRAA to 16 × 16, the depth of the frame before too, each time');
+      for (const name of ['ultra', 'low', 'high', 'low', 'ultra', 'low', 'medium', 'low', 'ultra']) {
+        effects(name);
         assert.equal(names.has('TRAANode'), name === 'ultra', `${name}: TRAA belongs to Ultra alone`);
       }
       post.dispose();
@@ -301,7 +435,7 @@ const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swifts
 /** Note each render pipeline that the page asks for, its vertex layout, and what the device says against it. */
 const watchPipelines = () => {
   if (typeof GPUDevice === 'undefined') return;
-  const seen = window.__PIPES__ = { list: [], problems: [], pending: [], lost: null, targets: 0 };
+  const seen = window.__PIPES__ = { list: [], problems: [], pending: [], lost: null };
   const { requestDevice } = GPUAdapter.prototype;
   GPUAdapter.prototype.requestDevice = async function request(d) {
     const device = await requestDevice.call(this, d);
@@ -327,19 +461,18 @@ const watchPipelines = () => {
   }
   // Textures in the shape of the picture are the targets of the passes. The others belong to figures and stone, which go
   // on loading while the test runs and stay for good, so their number says nothing about a pass.
-  const alive = new WeakSet();
+  const alive = seen.alive = new Map();
   const { createTexture } = GPUDevice.prototype;
   const { destroy } = GPUTexture.prototype;
   GPUDevice.prototype.createTexture = function texture(d) {
     const made = createTexture.call(this, d);
     if (made.height > 8 && Math.abs(made.width / made.height - innerWidth / innerHeight) < 0.12) {
-      alive.add(made);
-      seen.targets++;
+      alive.set(made, `${made.label} ${made.width}×${made.height}`);
     }
     return made;
   };
   GPUTexture.prototype.destroy = function free() {
-    if (alive.delete(this)) seen.targets--;
+    alive.delete(this);
     return destroy.call(this);
   };
 };
@@ -424,17 +557,17 @@ const VIEWS = {
   mishkan: [[6, 26, 46], [-60, -2, -40], 58],
 };
 const HOUSE = [[-34, 6.2, 1.6], [-50, 5.2, -0.6], 58];
+/** The inner court from above, with the altar in the middle. */
+const COURT = [[30, 30, 34], [0, 3, 0], 56];
 
-async function checkTraa(chromium, url) {
-  console.log('\n?renderer=webgpu&traa=1 on Ultra');
-  const view = await open(chromium, url, { gpu: true, size: [320, 180], query: { quality: 'ultra', traa: 1 } });
-  const { page, errors, shoot } = view;
+/** What the device, the console and the picture say about a page with TRAA. */
+function judge({ page, errors }) {
   /** Wait until the device has answered for every pipeline, then read what it said. */
   const settle = () => page.evaluate(async () => {
     const seen = window.__PIPES__;
     for (let n = -1; n !== seen.pending.length;) { n = seen.pending.length; await Promise.all(seen.pending); await new Promise((done) => setTimeout(done, 300)); }
-    const { list, problems, lost, dropped = 0, targets } = seen;
-    return { list, problems, lost, dropped, targets };
+    const { list, problems, lost, dropped = 0, alive } = seen;
+    return { list, problems, lost, dropped, targets: [...alive.values()] };
   });
   const check = async (what) => {
     const { list, problems, lost, dropped } = await settle();
@@ -454,6 +587,14 @@ async function checkTraa(chromium, url) {
     const middle = sum / data.length;
     assert.ok(middle > 25 && middle < 235 && Math.sqrt(square / data.length - middle * middle) > 15, `${what}: the picture is empty, mean ${middle.toFixed(0)}`);
   };
+  return { settle, check, drawn };
+}
+
+async function checkTraa(chromium, url) {
+  console.log('\n?renderer=webgpu&traa=1 on Ultra');
+  const view = await open(chromium, url, { gpu: true, size: [320, 180], query: { quality: 'ultra', traa: 1 } });
+  const { page, shoot } = view;
+  const { settle, check, drawn } = judge(view);
   try {
     const mountShot = await shoot('traa-bayis_shlishi', { hour: 15.5, camera: VIEWS.bayis_shlishi, frames: 3 });
     const mount = await check('the Mount');
@@ -482,7 +623,7 @@ async function checkTraa(chromium, url) {
     for (const quality of ['low', 'ultra', 'low']) {
       await page.evaluate((tier) => window.__TEMPLE_APP__.setQuality(tier), quality);
       await shoot(`traa-round-${held.length}`, { hour: 15.5, camera: HOUSE });
-      held.push((await settle()).targets);
+      held.push((await settle()).targets.length);
     }
     await check('Ultra to low and back');
     assert.ok(held[1] > held[0], 'Ultra must hold targets that low does not');
@@ -493,13 +634,69 @@ async function checkTraa(chromium, url) {
   }
 }
 
+/** Festivals and the Avodah bring crowds that sway and breathe. */
+async function checkStages(chromium, url) {
+  console.log('\nFestivals and the Avodah, with TRAA');
+  const view = await open(chromium, url, { gpu: true, size: [256, 144], query: { quality: 'ultra', traa: 1 } });
+  const { page, shoot } = view;
+  const { check, drawn } = judge(view);
+  try {
+    for (const [what, start, crowd, camera] of [
+      ['Pesach', ['startEvent', 'pesach', 0], 'festival-paint', VIEWS.bayis_shlishi],
+      ['Sukkos', ['startEvent', 'sukkos', 'sukkos_hoshanos'], 'festival-card', COURT],
+      ['Yom Kippur', ['startSequence', 'yom_kippur', 0], 'congregation linen', COURT],
+    ]) {
+      await page.evaluate(([name, ...rest]) => window.__TEMPLE_APP__[name](...rest), start);
+      const shot = await shoot(`traa-${start[1]}`, { hour: 12, camera, frames: 3 });
+      const seen = await check(what);
+      drawn(shot, what);
+      const crowds = seen.list.filter((p) => p.targets === 4 && p.label.includes(crowd));
+      assert.ok(crowds.length, `${what}: nothing of ${crowd} was drawn, so this proves nothing; drawn were ${[...new Set(seen.list.map((p) => p.label))].join(', ')}`);
+      pass(`${what}: ${crowd} reads ${Math.max(...crowds.map((p) => p.attributes))} vertex attributes and ${Math.max(...crowds.map((p) => p.buffers))} buffers; 0 errors`);
+    }
+  } finally {
+    await view.browser.close();
+  }
+}
+
+/**
+ * Ultra must be small while High draws, and come back whole. This stops before High comes a second time: without TRAA too,
+ * three.js then draws High with the shadow map of its first turn, which is gone, because it only compares the size.
+ */
+async function checkTiers(chromium, url) {
+  console.log('\nUltra to High and back, with TRAA');
+  const view = await open(chromium, url, { gpu: true, size: [256, 144], query: { quality: 'ultra', era: 'givon', traa: 1 } });
+  const { page, shoot } = view;
+  const { settle, check, drawn } = judge(view);
+  try {
+    const held = [];
+    for (const quality of ['ultra', 'high', 'ultra']) {
+      await page.evaluate((tier) => window.__TEMPLE_APP__.setQuality(tier), quality);
+      const shot = await shoot(`traa-tier-${held.length}`, { hour: 12, camera: VIEWS.givon, frames: 3 });
+      const what = `${quality}, picture ${held.length + 1}`;
+      await check(what);
+      drawn(shot, what);
+      held.push((await settle()).targets);
+    }
+    const own = held.map((targets) => targets.filter((name) => name.startsWith('TRAA')));
+    if (keep) await writeFile(join(keep, 'targets.json'), JSON.stringify(held, null, 1));
+    for (const k of [0, 2]) assert.deepEqual(own[k].map((name) => name.replace(/ \d.*/, '')).sort(), ['TRAA / History', 'TRAA / Previous Depth', 'TRAA / Resolve'], 'Ultra must hold the targets of TRAA in full size');
+    assert.deepEqual(own[1], [], 'High must not keep targets of TRAA in full size');
+    assert.equal(held[2].length, held[0].length, 'Ultra must come back with the targets it had');
+    pass(`Ultra, High, Ultra hold ${held.map((targets) => targets.length).join(', ')} targets in full size, ${own.map((names) => names.length).join(', ')} of them of TRAA; 0 errors`);
+  } finally {
+    await view.browser.close();
+  }
+}
+
 if (!args.live) await checkMath();
 if (!args.math) {
   if (keep) await mkdir(keep, { recursive: true });
   const { withServer } = await import('./render-stills.mjs');
   await withServer(async ({ chromium, url }) => {
-    await checkBothBackEnds(chromium, url);
-    await checkTraa(chromium, url);
+    const parts = { hills: checkBothBackEnds, views: checkTraa, stages: checkStages, tiers: checkTiers };
+    assert.ok(!args.part || parts[args.part], `--part is one of ${Object.keys(parts).join(', ')}`);
+    for (const [name, check] of Object.entries(parts)) if (!args.part || args.part === name) await check(chromium, url);
   });
 }
 console.log(`\nAll checks passed in ${((Date.now() - started) / 1000).toFixed(0)} s.`);

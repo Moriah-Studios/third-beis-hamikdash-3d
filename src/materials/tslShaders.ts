@@ -204,34 +204,18 @@ function bindUniform(src: Ref, fallback: number | THREE.Vector2 | THREE.Vector3 
   return uniform(fallback).onRenderUpdate(read);
 }
 
+/**
+ * WebGPU allows 16 vertex inputs. three.js reads the instance matrix (4 of them), and with motion vectors (`?traa=1`)
+ * also the matrix of the frame before (4). A material that asks for the instance matrix as well got inputs of its own
+ * for it, another 4 out of the same buffer. That made 17 on the trees of the hills and on the congregation, and 18 on
+ * the people of Pesach and Sukkos, and WebGPU then refuses the pipeline. three.js takes nodes with the same hash for one
+ * node, so this makes every reading of one property of the drawn mesh the same input.
+ */
+ReferenceAttributeNode.prototype.getHash = function sharedInput(this: ReferenceAttributeNode & { object: unknown; property: string }) {
+  return (this.object === null ? `${this.type}/${this.property}/${this.nodeType}` : this.id) as string;
+};
 // r187 referenceAttribute is typed as a generic Node, even with an explicit matrix type.
 const instanceMatrix = () => referenceAttribute('instanceMatrix', 'mat4') as unknown as Node<'mat4'>;
-
-/** The fourth column of the instance matrices, as a view of the buffer that three.js already binds for them. */
-const instanceOrigins = new WeakMap<THREE.InstancedBufferAttribute, THREE.InterleavedBufferAttribute>();
-
-/**
- * Where an instance stands, in the space of its mesh. WebGPU allows 16 vertex inputs. three.js reads the instance matrix
- * (4), and with motion vectors (`?traa=1`) also the matrix of the frame before (4). A material that reads the whole
- * matrix once more takes another 4, and that made 17 on the trees and rocks of the hills: WebGPU then refuses the
- * pipeline. The origin alone is one input, in a buffer that is bound anyway.
- */
-class InstanceOriginNode extends ReferenceAttributeNode {
-  static get type() { return 'InstanceOriginNode'; }
-
-  constructor() { super('instanceMatrix', 'vec4'); }
-
-  getValueFromReference(object: THREE.InstancedMesh): THREE.InterleavedBufferAttribute {
-    const matrices = object.instanceMatrix;
-    let origin = instanceOrigins.get(matrices);
-    if (!origin) {
-      origin = new THREE.InterleavedBufferAttribute(matrices as unknown as THREE.InterleavedBuffer, 4, 12);
-      instanceOrigins.set(matrices, origin);
-    }
-    return origin;
-  }
-}
-const instanceOrigin = () => new InstanceOriginNode() as unknown as Node<'vec4'>;
 
 /**
  * WebGPU promises 8 vertex buffers. A mesh with instances that needs more, as the crowds do, gets a build of its own in
@@ -1863,9 +1847,10 @@ export function createTslSceneBridge(options: {
       : plainGold;
     const surfaceColor = isGold ? vec4(goldColor, mapColor.a) : mapColor;
     const mapRoughness = atStone(materialRoughness as Node<'float'>);
-    const surfaceRoughness = isGold && burnish > 0
-      ? mapRoughness.mul(mix(float(1), mix(float(CARVED_GOLD.matt), float(CARVED_GOLD.bright), smoothstep(0.18, 0.62, goldLuma)), burnish))
-      : mapRoughness;
+    const burnished = (rough: Node<'float'>): Node<'float'> => (isGold && burnish > 0
+      ? rough.mul(mix(float(1), mix(float(CARVED_GOLD.matt), float(CARVED_GOLD.bright), smoothstep(0.18, 0.62, goldLuma)), burnish))
+      : rough);
+    const surfaceRoughness = burnished(mapRoughness);
     if (stone) {
       mat.metalnessNode = atStone(materialMetalness as Node<'float'>);
       mat.aoNode = atStone(materialAO as Node<'float'>);
@@ -1974,14 +1959,15 @@ export function createTslSceneBridge(options: {
       const up = smoothstep(0.65, 0.96, normalWorldGeometry.y);
       const wet = evalWetFactor(positionWorld, up, stoch, weathering);
       const wear = evalWearFactor(positionWorld, up, weathering);
-      const baseR = max(float(0.04), surfaceRoughness.add(rMicro.sub(0.5).mul(0.09 * roughAmount).mul(rFade)).sub(wear.mul(0.14)));
-      let dryR = clamp(baseR, 0.04, 1.0);
+      const baseR = max(float(0.04), mapRoughness.add(rMicro.sub(0.5).mul(0.09 * roughAmount).mul(rFade)).sub(wear.mul(0.14)));
+      // As in GLSL, the fine grain and the wear come first, and the burnish of carved gold works on what they leave.
+      let dryR = burnished(clamp(baseR, 0.04, 1.0));
       if (polish > 0) {
         // Dry polish: worn stone mirrors the sky where the eye grazes it, and stays matt seen from above.
         const graze = float(1).sub(abs(dot(normalWorldGeometry, normalize(positionWorld.sub(cameraPosition)))));
         dryR = mix(dryR, min(dryR, max(dryR.mul(DRY_POLISH.share), DRY_POLISH.floor)), graze.mul(graze).mul(polish));
       }
-      const rBreakup = mix(dryR, min(surfaceRoughness, float(0.14)), wet);
+      const rBreakup = mix(dryR, min(dryR, float(0.14)), wet);
       // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
       const geoN = normalViewGeometry;
       const ndx = dFdx(geoN);
@@ -2320,7 +2306,7 @@ export function createTslSceneBridge(options: {
       mat.positionNode = Fn(() => {
         // r187 applies instancing before positionNode. Test the instance origin,
         // then collapse the whole instance to a point, including in shadow draws.
-        const p = modelWorldMatrix.mul(vec4(instanceOrigin().xyz, 1)).xz;
+        const p = modelWorldMatrix.mul(instanceMatrix().mul(vec4(0, 0, 0, 1))).xz;
         const inside = (x0: number, z0: number, x1: number, z1: number) =>
           p.x.greaterThan(x0).and(p.x.lessThan(x1)).and(p.y.greaterThan(z0)).and(p.y.lessThan(z1));
         const enclosure = inside(-190, -286, 152, 286)
