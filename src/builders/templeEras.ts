@@ -9644,7 +9644,8 @@ function courtGate(w: Workshop, x0: number, x1: number, y: number, half: number,
     const side = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, out: number): void =>
       k.slab(mat, x0 - out, x1 + out, lo, hi, Math.min(s * a, s * b), Math.max(s * a, s * b));
     side(m.limestone, half, half + thick, y, high + 1.6, 0.5);
-    side(m.limestone, half, half + thick + 0.3, y, y + 0.9, 0.8);
+    // The 0.02 keeps the plinth behind the face of the pier beside the way through.
+    side(m.limestone, half + 0.02, half + thick + 0.3, y, y + 0.9, 0.8);
     side(m.cedar, half - 0.4, half + thick + 0.4, high + 1.6, high + 2, 0.9);
   }
   const n = Math.max(2, Math.round((x1 - x0 + 1) / 1.5));
@@ -9725,7 +9726,8 @@ function hillOfMoriah(w: Workshop, court: Area): void {
 /** The landing and the flight of `rishonSouthWay`, on masonry that comes up from the hillside. */
 function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, rail, base }: RishonSouthWay): void {
   const { kit: k, m } = w;
-  const [stone, cap] = [m.drystone, m.limestone];
+  // Dressed stone, as the stairs of the hill and the walls on both sides of them.
+  const stone = m.limestone;
   // On this face `u` is -z, and the depth runs to the east.
   const f = new Face(k, [0, 0, 0], EAST);
   k.slab(stone, stairs[0], east, base, -0.03, terrace, edge);
@@ -9735,15 +9737,16 @@ function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, ga
   const fall = steps / 2;
   for (const [a, b] of [[stairs[0], clear[0]], [clear[1], stairs[1]]] as const) {
     f.cut(stone, polygon([[-edge, base], [-edge, rail], [-foot, rail - fall], [-foot, base]]), a, b);
-    f.cut(cap, polygon([[-edge, rail], [-edge, rail + 0.25], [-foot - 0.1, rail + 0.25 - fall], [-foot - 0.1, rail - fall]]), a - 0.08, b + 0.08);
+    f.cut(stone, polygon([[-edge, rail], [-edge, rail + 0.25], [-foot - 0.1, rail + 0.25 - fall], [-foot - 0.1, rail - fall]]), a - 0.08, b + 0.08);
   }
-  const wall = (x0: number, x1: number, z0: number, z1: number, over: number): void => {
+  /** A parapet with its coping. The coping ends at `end` where it meets that of another. */
+  const wall = (x0: number, x1: number, z0: number, z1: number, over: number, end = z1): void => {
     k.slab(stone, x0, x1, -0.03, rail, z0, z1);
-    k.slab(cap, x0 - over, x1 + over, rail, rail + 0.25, z0 - (z0 > gate ? over : 0), z1 + (z0 > gate ? over : 0));
+    k.slab(stone, x0 - over, x1 + over, rail, rail + 0.25, z0 - (z0 > gate ? over : 0), end + (z0 > gate ? over : 0));
   };
   wall(stairs[0], clear[0], gate, edge, 0.08);
   wall(clear[1], east, edge - thick, edge, 0.1);
-  wall(east - thick, east, gate, edge - thick, 0.08);
+  wall(east - thick, east, gate, edge - thick, 0.08, edge - thick - 0.1);
 }
 
 /** Gild the wooden frames on these copies only. The original meshes belong to the shared model. */
