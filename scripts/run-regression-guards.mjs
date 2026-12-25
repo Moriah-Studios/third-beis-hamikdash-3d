@@ -14,6 +14,7 @@ const GUARDS = [
   ['scripts/test-archaeology-city-fixes.mjs'],
   ['scripts/test-archaeology-studio-fixes.mjs'],
   ['scripts/test-blood-shittos.mjs'],
+  ['scripts/test-css-blur-mobile-hud.mjs'],
   ['scripts/test-early-eras-paroches-fixes.mjs'],
   ['scripts/test-halacha-audit-fixes.mjs'],
   ['scripts/test-kedushah-korbanos-fixes.mjs'],
