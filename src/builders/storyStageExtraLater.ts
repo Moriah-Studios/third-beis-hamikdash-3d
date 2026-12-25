@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, HEICHAL, ULAM, INNER_GATES, KIYOR, MIZBEACH_HAOLAH, OUTER_GATES, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { FESTIVAL_SITES } from '../data/events';
+import { templeAmosToWorldMeters } from '../data/units';
 import { GREAT_STREET, HERODIAN_AMOS, HERODIAN_WALLS_AMOS, lowerStreetRuns, type StreetRun } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
 import { drawnTerrainHeightAt, gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
@@ -31,6 +32,7 @@ export interface StoryStageLaterHost {
   onDispose(dispose: () => void): void;
   /** Set when the active festival sequence already draws the Kidron crossing and its landing. */
   readonly existingParahCauseway?: boolean;
+  readonly templeScale?: number;
   /** Temporarily hide fixed objects belonging to an era group (restored automatically on cleanup). */
   replaceFixed?(era: string, ...names: string[]): void;
   /** Temporarily hide a named object anywhere under the scene root (restored automatically on cleanup). */
@@ -1646,7 +1648,9 @@ function mountTerrace(stage: Staging): void {
   if (stage.host.existingParahCauseway) return;
   // This matches the event's deck and pyre datum. The retaining skirt
   // reaches below the valley-facing hillside instead of hanging in midair.
-  stage.put(buildCausewayArchProp(), [BRIDGE.x0, BRIDGE.y0, BRIDGE.z]);
+  const [gateX] = templeAmosToWorldMeters(BRIDGE.x0, 0, BRIDGE.z, stage.host.templeScale);
+  const bridge = { ...BRIDGE, x0: gateX / AMAH };
+  stage.put(buildCausewayArchProp(bridge), [bridge.x0, bridge.y0, bridge.z]);
   const [x, y, z] = SITE.pyre;
   const west = BRIDGE.x1;
   const east = x + 13;
@@ -6871,7 +6875,7 @@ function airTint(color: number, opacity: number) {
 function omerHarvest(stage: Staging) {
   // Nachal Kidron barley field outside Har HaBayis & Jerusalem (FESTIVAL_SITES.field = [524, -130.2, 25]).
   const [fx, , fz] = FESTIVAL_SITES.bayis_sheni.field;
-  const fieldGroundY = (ax: number, az: number) => gradedTerrainHeightAt(ax * AMAH, az * AMAH) / AMAH;
+  const fieldGroundY = drawnY;
   const y = fieldGroundY(fx, fz);
   const plot = new PropModel();
   plot.box('earth', [4.6, .08, 1.8], [0, .02, 0]);

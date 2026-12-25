@@ -24,9 +24,26 @@ const mouthAngle = Math.asin(pool.width / 2 / pool.radius)
 const turn = (Math.PI / 2 - mouthAngle - pool.start) / (pool.spiralSteps - 1)
 const mouth = Math.sqrt(pool.radius ** 2 - (pool.width / 2) ** 2)
 const run = pool.steps - pool.spiralSteps
+const startZ = pool.z + mouth
+const endZ = startZ + run * pool.tread
+/** The stair opens out into a dry drawing ledge. Beyond its lip the rock drops into the water. */
 export const GIVON_TUNNEL = {
-  startZ: pool.z + mouth, endZ: pool.z + mouth + run * pool.tread, clearance: 5.4,
+  startZ, endZ, clearance: 5.4, chamberHalf: 3.6, flare: 2, lipZ: endZ + 5, backZ: endZ + 10,
 } as const
+
+/** Clear half span through the splayed entrance to the chamber. */
+export function givonTunnelHalf(z: number): number {
+  const t = GIVON_TUNNEL
+  const f = Math.min(1, Math.max(0, (z - t.endZ) / t.flare))
+  return pool.width / 2 + f * (t.chamberHalf - pool.width / 2)
+}
+
+/** The roof slopes continuously over the steps, then rises over the water. */
+export function givonVaultY(z: number): number {
+  const t = GIVON_TUNNEL
+  const drop = (pool.waterDepth - pool.depth) * Math.min(1, Math.max(0, (z - t.startZ) / (t.endZ - t.startZ)))
+  return pool.rim - pool.depth - drop + t.clearance + Math.min(1, Math.max(0, (z - t.endZ) / t.flare))
+}
 
 /** The last wedge is a landing. Its outer chord is the tunnel threshold. */
 export const givonStairAngle = (i: number): number =>
@@ -49,9 +66,9 @@ export function givonStepCenter(i: number): readonly [number, number, number] {
 /** Select the underground level only below the roof. The town remains walkable overhead. */
 export function givonTunnelFloor(x: number, z: number, height: number): number | null {
   const t = GIVON_TUNNEL
-  if (z < t.startZ || z >= t.endZ + 2 || Math.abs(x - pool.x) > pool.width / 2) return null
+  if (z < t.startZ || z > t.lipZ || Math.abs(x - pool.x) > givonTunnelHalf(z)) return null
   const floor = givonStepY(Math.min(pool.steps - 1, pool.spiralSteps + Math.floor((z - t.startZ) / pool.tread)))
-  return height <= floor + t.clearance ? floor : null
+  return height <= givonVaultY(z) ? floor : null
 }
 
 type Point = readonly [x: number, z: number]
@@ -159,7 +176,7 @@ export function givonTerraceWall(x: number, z: number): number {
 export function givonPoolBlocked(x: number, z: number, feet: number): boolean {
   const p = pool
   const dx = x - p.x, dz = z - p.z
-  if (givonTunnelFloor(x, z, feet) !== null) return Math.abs(dx) > p.width / 2 - 0.45
+  if (givonTunnelFloor(x, z, feet) !== null) return Math.abs(dx) > givonTunnelHalf(z) - 0.45
   const r = Math.hypot(dx, dz)
   if (r > p.radius + 1.55) return false
   if (r < p.radius - p.width + 0.45) return true

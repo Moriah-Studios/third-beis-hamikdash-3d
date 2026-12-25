@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
+import { SURVEYED_STORY_SCENES } from '../data/stories';
 import { putHakhelPlatformAway } from '../cinematic/flythrough';
 import { gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
@@ -2131,6 +2132,15 @@ export function createStoryStage(): StoryStageController {
     clear();
     if (!sceneId) return;
     currentScene = sceneId;
+    // The overlay is temporarily at base scale during setup and animation. Keep the
+    // complete surveyed scene in world metres even after the overlay is scaled again.
+    const surveyed = SURVEYED_STORY_SCENES.has(sceneId);
+    const cast = surveyed ? new THREE.Group() : group;
+    if (surveyed) {
+      cast.name = 'Surveyed story ground';
+      cast.matrixWorldAutoUpdate = false;
+      group.add(cast);
+    }
     putHakhelPlatformsAway();
 
     /**
@@ -2235,7 +2245,7 @@ export function createStoryStage(): StoryStageController {
         rig.baseYaw = Math.atan2(xz[1]![0] - xA, xz[1]![1] - zA);
         rig.root.rotation.y = rig.baseYaw;
       }
-      group.add(rig.root);
+      cast.add(rig.root);
       actors.push(rig);
       if (opts.label) {
         labels.push({
@@ -2252,7 +2262,7 @@ export function createStoryStage(): StoryStageController {
       const p: Vec3 = fixedY !== undefined ? [xA, fixedY, zA] : standAt(xA, zA);
       obj.position.set(p[0] * AMAH, p[1] * AMAH, p[2] * AMAH);
       obj.rotation.y = yaw;
-      group.add(obj);
+      cast.add(obj);
       return p;
     };
 
@@ -2362,6 +2372,8 @@ export function createStoryStage(): StoryStageController {
     })) return;
     if (setupLaterExtraScene(sceneId, {
       place, putObj, onFrame,
+      // Only the west end of the surveyed bridge travels with Sha’ar Shushan.
+      templeScale: surveyed ? group.parent?.getObjectByName('Temple eras')?.getWorldScale(projVec).x : undefined,
       onDispose(dispose) { addCleanup(dispose); },
       replaceFixed: replaceExhibits,
       hideByName(name: string) {

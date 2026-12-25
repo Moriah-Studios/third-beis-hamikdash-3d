@@ -867,6 +867,7 @@ export const LATER_EXTRA_STORIES = {
     scenes: [
       {
         id: 'omer_kidron_reaping',
+        surveyedCamera: true,
         era: 'bayis_sheni',
         lighting: 'twilight',
         durationSec: 11,
@@ -1527,6 +1528,7 @@ export const LATER_EXTRA_STORIES = {
       },
       {
         id: 'parah_sightline',
+        surveyedCamera: true,
         era: 'bayis_sheni',
         lighting: 'midday',
         durationSec: 12,
@@ -1551,6 +1553,7 @@ export const LATER_EXTRA_STORIES = {
       },
       {
         id: 'parah_ashes',
+        surveyedCamera: true,
         era: 'bayis_sheni',
         lighting: 'tamid_afternoon',
         durationSec: 11,

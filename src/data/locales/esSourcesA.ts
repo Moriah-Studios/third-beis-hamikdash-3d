@@ -237,9 +237,15 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   eastern_wall_straight_joint: {
     title: '«Junta recta» (la costura) y quiebre de mampostería del muro oriental · Contexto arqueológico',
-    dimension: '~32 m al norte de la esquina sureste · costura vertical de mampostería y quiebre',
+    dimension: 'Al norte de la esquina sureste · junta recta a 32,2 m · quiebre a 79,2 m',
     summary:
-      'Aproximadamente 32 m al norte de la esquina sureste a lo largo del muro oriental, una marcada costura vertical de mampostería («la Junta Recta») y un sutil quiebre de alineación señalan dónde la ampliación meridional herodiana de sillería plana linda con hiladas almohadilladas anteriores a Herodes (jashmonaítas o previas). Se ofrece estrictamente como contexto arqueológico junto al Har HaBayit de 500 × 500 amot de la Mishná Middot 2:1; no prevalece sobre las fuentes primarias de la Torá ni de Jazal.',
+      'A 32,2 m al norte de la esquina sureste, la junta vertical del muro oriental («la Costura») marca la unión de la ampliación sur de Herodes con las hiladas anteriores. En el modelo, el muro gira ligeramente hacia el noreste a 79,2 m al norte de esa misma esquina. Estos datos arqueológicos no alteran la medida de 500 × 500 amot de Har HaBayit que indica la Mishná Middot 2:1.',
+    citationNotes: [
+      { work: 'Charles Warren, The Recovery of Jerusalem', note: 'A 32,2 m al norte de la esquina sureste, una junta vertical marca el cambio de talla de la piedra.' },
+      { work: 'Charles Warren y Claude Conder, Survey of Western Palestine', note: 'Según Warren y Conder (p. 146), bajo tierra el muro probablemente seguía recto durante 260 pies (79,2 m) antes de girar al noreste. Simons (p. 370) situó el quiebre a 240 pies.' },
+      { work: 'Mishná Midot', note: 'Har HaBayit mide 500 por 500 amot.' },
+      { work: 'Rambam, Hiljot Beit HaBejirá', note: 'Describe las dimensiones de Har HaBayit y el muro que lo rodea.' },
+    ],
   },
   se_herodian_vaults_stables: {
     title: 'Bóvedas subterráneas herodianas del sureste («Establos de Shlomó») · Contexto arqueológico',
