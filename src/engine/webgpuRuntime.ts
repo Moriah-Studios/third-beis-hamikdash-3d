@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BlendMode, CubeCamera, CubeRenderTarget, Node, PMREMGenerator, RenderPipeline, type TextureNode, WebGPURenderer } from 'three/webgpu';
 import {
   Fn, If, abs, atan, clamp, convert, dot, exp, float, floor, fract, getNormalFromDepth, getViewPosition, hash, int, length, log2, luminance, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, screenCoordinate, select as pick, smoothstep, texture,
-  textureSize, uint, uniform, uv, vec2, vec3, vec4, velocity,
+  shadow, textureSize, uint, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -17,6 +17,7 @@ import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
 import { ACES_LOOK, ACES_SHOULDER, AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS, SHARED_WEATHER } from '../materials/shaders';
 import { HouseLampNode, HouseSunNode, createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
+import { shouldRenderGodrays } from './scene';
 import type { GpuAdapterReport } from './gpuBackend';
 import {
   classifyWebGpuAdapter,
@@ -60,6 +61,7 @@ export interface WebGpuRuntimeHandle {
   /** Subscribe to unexpected WebGPU device loss (never fires during intentional dispose()). */
   onDeviceLost(handler: (info: { reason: string | null; message: string }) => void): void;
   createTslBridge: typeof createTslSceneBridge;
+  createShadowNode: typeof shadow;
   /** Surfaces outside of `contactBounds`, in world metres, get no contact shade. */
   createPostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera, contactBounds: THREE.Box3, sunLight?: THREE.DirectionalLight): {
     render(): void;
@@ -531,7 +533,7 @@ export function createPostProcessing(
       // With no gain the shafts add nothing, so the node does not draw them. Three reads `updateBeforeType` when it
       // builds the pipeline, so that stays 'frame' and the node stays registered; each frame asks the method, which
       // says 'none' while the gain is zero. The composite then reads the last texture, times zero.
-      godraysNode.getUpdateBeforeType = () => (godraysGain.value > 0 ? 'frame' : 'none');
+      godraysNode.getUpdateBeforeType = () => (godraysGain.value ? 'frame' : 'none');
       const gr = (convert(godraysNode.getTextureNode(), 'vec4') as Node<'vec4'>);
       litRgb = litRgb.add(clamp(gr.rgb, vec3(0.0), vec3(0.28)).mul(godraysGain));
     }
@@ -762,7 +764,8 @@ export function createPostProcessing(
       if (effects.godraysNode && grOpt?.resolutionScale !== undefined) {
         effects.godraysNode.resolutionScale = grOpt.resolutionScale;
       }
-      effects.godraysGain.value = grOpt?.enabled ? grOpt.strength : 0;
+      // A skipped node keeps its last texture. Zero the composite gain as well as skipping the draw.
+      effects.godraysGain.value = grOpt?.enabled && shouldRenderGodrays(grOpt.strength) ? grOpt.strength : 0;
       effects.airGainU.value = airLightGain ?? 0;
       for (let fi = 0; fi < 3; fi++) {
         effects.firePosU[fi]!.value.copy(SHARED_FIRE_LIGHTS.uPos.value[fi]!);
@@ -978,6 +981,7 @@ export async function initWebGpuRuntime(options: {
           }
         },
         createTslBridge: (opts) => createTslSceneBridge({ ...opts, sampleCount: () => renderer.currentSamples }),
+        createShadowNode: shadow,
         createPostProcessing: (scene, camera, bounds, sunLight) => createPostProcessing(renderer, scene, camera, bounds, sunLight),
         bakeEnvironment: (sky, bridge, size) => {
           if (!envRig) envRig = createEnvironmentRig(sky, bridge);
