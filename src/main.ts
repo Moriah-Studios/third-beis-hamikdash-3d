@@ -811,13 +811,55 @@ const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
   ],
 ];
 
-const LOADER_TEXT: Readonly<Record<'loadingBadge' | 'loadingEnter' | 'enter' | 'ready' | 'chosen' | 'opensSoon', { readonly en: string; readonly he: string }>> = {
-  loadingBadge: { en: 'Loading…', he: 'טוען…' },
-  loadingEnter: { en: 'Loading the Beis HaMikdash…', he: 'טוען את בית המקדש…' },
-  enter: { en: 'Enter the Beis HaMikdash', he: 'כניסה לבית המקדש' },
-  ready: { en: 'Ready when you are', he: 'הכול מוכן' },
-  chosen: { en: 'Selected — launching as soon as ready…', he: 'נבחר — ייפתח מיד עם סיום הטעינה…' },
-  opensSoon: { en: 'Opens as soon as it is ready', he: 'ייפתח מיד עם סיום הטעינה' },
+const LOADER_TEXT: Readonly<Record<'loadingBadge' | 'loadingEnter' | 'enter' | 'ready' | 'chosen' | 'opensSoon', LoaderText>> = {
+  loadingBadge: {
+    en: 'Loading…',
+    he: 'טוען…',
+    yi: 'לאָדט…',
+    fr: 'Chargement…',
+    ru: 'Загрузка…',
+    es: 'Cargando…',
+  },
+  loadingEnter: {
+    en: 'Loading the Beis HaMikdash…',
+    he: 'טוען את בית המקדש…',
+    yi: 'לאָדט דעם בית המקדש…',
+    fr: 'Chargement du Beith HaMikdach…',
+    ru: 'Загрузка Бейт а-Микдаша…',
+    es: 'Cargando el Beit HaMikdash…',
+  },
+  enter: {
+    en: 'Enter the Beis HaMikdash',
+    he: 'כניסה לבית המקדש',
+    yi: 'קומט אַריין אין בית המקדש',
+    fr: 'Entrer dans le Beith HaMikdach',
+    ru: 'Войти в Бейт а-Микдаш',
+    es: 'Entrar al Beit HaMikdash',
+  },
+  ready: {
+    en: 'Ready when you are',
+    he: 'הכול מוכן',
+    yi: 'אַלץ איז גרייט',
+    fr: 'Prêt quand vous l’êtes',
+    ru: 'Всё готово к входу',
+    es: 'Listo cuando usted lo esté',
+  },
+  chosen: {
+    en: 'Selected — launching as soon as ready…',
+    he: 'נבחר — ייפתח מיד עם סיום הטעינה…',
+    yi: 'אויסגעקליבן — וועט זיך עפענען גלייך ווען עס איז פאַרטיג…',
+    fr: 'Sélectionné — lancement dès que possible…',
+    ru: 'Выбрано — откроется сразу после загрузки…',
+    es: 'Seleccionado — se abrirá en cuanto esté listo…',
+  },
+  opensSoon: {
+    en: 'Opens as soon as it is ready',
+    he: 'ייפתח מיד עם סיום הטעינה',
+    yi: 'וועט זיך עפענען גלייך ווען עס איז פאַרטיג',
+    fr: 'S’ouvre dès que c’est prêt',
+    ru: 'Откроется сразу после загрузки',
+    es: 'Se abrirá en cuanto esté listo',
+  },
 };
 
 const WEBGPU_FALLBACK_MSG: Readonly<Record<Lang, string>> = {
@@ -862,7 +904,7 @@ const loaderTextOf = (
       case 'opensSoon': return misc.loaderOpensSoon;
     }
   }
-  return LOADER_TEXT[key][baseLang(targetLang)];
+  return LOADER_TEXT[key][targetLang];
 };
 
 let pendingStartOption: LoaderChoice | null = null;
@@ -871,6 +913,57 @@ let sceneLoadedForPicker = false;
 let launchStartOption: ((id: LoaderChoice) => void) | null = null;
 let syncLoaderLanguage: ((next: Lang) => void) | null = null;
 let loaderFeaturedPromo: FeaturedStoryPromo | null = null;
+let bootErrorState: { rawMsg: string; isWebGlErr: boolean } | null = null;
+
+type LoaderPanelId = 'engine' | 'more';
+const loaderPanelStack: LoaderPanelId[] = [];
+const setLoaderPanelOpen = (panel: LoaderPanelId, open: boolean): void => {
+  const idx = loaderPanelStack.indexOf(panel);
+  if (idx >= 0) loaderPanelStack.splice(idx, 1);
+  if (open) loaderPanelStack.push(panel);
+};
+
+// Track active pointer/touch gestures on #loader so layout-shifting async updates
+// (featured promo insertion, locale hydration, slow-load prompt reveal, loading->ready) wait until the tap finishes.
+const activeLoaderPointers = new Set<number>();
+let activeLoaderTouch = false;
+let loaderLayoutFlushTimer: number | undefined;
+const deferredLoaderLayoutTasks: Array<() => void> = [];
+
+const isLoaderPointerActive = (): boolean => activeLoaderPointers.size > 0 || activeLoaderTouch;
+
+const flushDeferredLoaderLayout = (): void => {
+  if (loaderLayoutFlushTimer !== undefined) {
+    window.clearTimeout(loaderLayoutFlushTimer);
+    loaderLayoutFlushTimer = undefined;
+  }
+  if (isLoaderPointerActive() || !deferredLoaderLayoutTasks.length) return;
+  const tasks = deferredLoaderLayoutTasks.splice(0, deferredLoaderLayoutTasks.length);
+  for (const task of tasks) task();
+};
+
+const scheduleLoaderLayoutFlush = (delayMs: number): void => {
+  if (isLoaderPointerActive() || !deferredLoaderLayoutTasks.length) return;
+  if (loaderLayoutFlushTimer !== undefined) window.clearTimeout(loaderLayoutFlushTimer);
+  loaderLayoutFlushTimer = window.setTimeout(() => {
+    loaderLayoutFlushTimer = undefined;
+    flushDeferredLoaderLayout();
+  }, delayMs);
+};
+
+const runWhenLoaderPointerIdle = (task: () => void): void => {
+  if (!isLoaderPointerActive()) {
+    task();
+    return;
+  }
+  deferredLoaderLayoutTasks.push(task);
+};
+
+const clearLoaderPointerState = (flushDelayMs = 80): void => {
+  activeLoaderPointers.clear();
+  activeLoaderTouch = false;
+  scheduleLoaderLayoutFlush(flushDelayMs);
+};
 
 function parseCutawayParam(raw: string | null): { on: boolean; tab: CutawayTab | null } {
   if (!raw) return { on: false, tab: null };
@@ -932,18 +1025,28 @@ function renderLoaderLang(): void {
 /** The lines that every visitor sees while the scene loads, also on a shared link that skips the opening menu. */
 function renderLoaderText(): void {
   const depthEl = document.getElementById('loader-depth');
-  if (depthEl) {
+  if (depthEl && depthEl.dataset.loaderLang !== lang) {
+    depthEl.dataset.loaderLang = lang;
     depthEl.innerHTML = LOADER_DEPTH
       .map((group) => `<span class="loader-depth-group">${group.map((text) => `<span>${text[lang]}</span>`).join('<i> · </i>')}</span>`)
       .join('<i class="loader-depth-break"> · </i>');
   }
   const licenseEl = document.getElementById('loader-license');
   if (licenseEl) {
-    licenseEl.innerHTML = `<a href="/privacy" target="_blank" rel="noopener">${t(lang, 'privacyPolicy')}</a>`
-      + `<span aria-hidden="true"> · </span>`
-      + `<a href="/terms" target="_blank" rel="noopener">${t(lang, 'termsOfService')}</a>`
-      + `<span aria-hidden="true"> · </span>`
-      + `<a href="/LICENSE" target="_blank" rel="noopener">${t(lang, 'gplLicenseShort')}</a>`;
+    const privacy = licenseEl.querySelector<HTMLAnchorElement>('a[href="/privacy"]');
+    const terms = licenseEl.querySelector<HTMLAnchorElement>('a[href="/terms"]');
+    const gpl = licenseEl.querySelector<HTMLAnchorElement>('a[href="/LICENSE"]');
+    if (privacy && terms && gpl) {
+      privacy.textContent = t(lang, 'privacyPolicy');
+      terms.textContent = t(lang, 'termsOfService');
+      gpl.textContent = t(lang, 'gplLicenseShort');
+    } else {
+      licenseEl.innerHTML = `<a href="/privacy" target="_blank" rel="noopener">${t(lang, 'privacyPolicy')}</a>`
+        + `<span aria-hidden="true"> · </span>`
+        + `<a href="/terms" target="_blank" rel="noopener">${t(lang, 'termsOfService')}</a>`
+        + `<span aria-hidden="true"> · </span>`
+        + `<a href="/LICENSE" target="_blank" rel="noopener">${t(lang, 'gplLicenseShort')}</a>`;
+    }
   }
 }
 
@@ -979,6 +1082,7 @@ let loaderEngineNoteKey: 'rendererWebgpuUnsupported' | 'bloodFailed' | null = nu
 let loaderActiveRenderer: 'webgl' | 'webgpu' | null = null;
 let loaderBloodChoice: BloodMode | null = null;
 let loaderApplyBloodMode: ((mode?: BloodMode) => void) | undefined;
+let loaderNavigating = false;
 
 const readLoaderRendererMode = (): 'webgl' | 'webgpu' => {
   if (loaderActiveRenderer) return loaderActiveRenderer;
@@ -1046,6 +1150,7 @@ const switchRendererChoice = (mode: 'webgl' | 'webgpu'): void => {
     syncLoaderEngineBar();
     return;
   }
+  loaderNavigating = true;
   if (nextHref === window.location.href) window.location.reload();
   else window.location.assign(nextHref);
 };
@@ -1077,11 +1182,46 @@ function renderLoaderEngineBar(): void {
   }
   const copy = LOADER_ENGINE_TEXT[lang];
   const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', copy.region);
+  // Reconcile existing controls in place so async liveSchedule/locale updates never drop mid-tap clicks or focus.
+  if (bar.querySelector('[data-loader-engine-toggle]')) {
+    const rendererGroup = bar.querySelector<HTMLElement>('[data-loader-engine-group="renderer"]');
+    if (rendererGroup) {
+      rendererGroup.setAttribute('aria-label', copy.renderer);
+      const label = rendererGroup.querySelector<HTMLElement>('.loader-engine-label');
+      if (label) label.textContent = copy.renderer;
+    }
+    const webglBtn = bar.querySelector<HTMLButtonElement>('[data-loader-renderer="webgl"]');
+    if (webglBtn) webglBtn.textContent = copy.webgl;
+    const webgpuBtn = bar.querySelector<HTMLButtonElement>('[data-loader-renderer="webgpu"]');
+    if (webgpuBtn) {
+      webgpuBtn.textContent = copy.webgpu;
+      webgpuBtn.classList.toggle('is-unavailable', !hasWebGpu);
+      if (hasWebGpu) webgpuBtn.removeAttribute('title');
+      else webgpuBtn.setAttribute('title', t(lang, 'rendererWebgpuUnsupported'));
+    }
+    const bloodGroupEl = bar.querySelector<HTMLElement>('[data-loader-engine-group="blood"]');
+    if (bloodGroupEl) {
+      bloodGroupEl.setAttribute('aria-label', copy.blood);
+      const label = bloodGroupEl.querySelector<HTMLElement>('.loader-engine-label');
+      if (label) label.textContent = copy.blood;
+      const offBtn = bloodGroupEl.querySelector<HTMLButtonElement>('[data-loader-blood="off"]');
+      const kernelBtn = bloodGroupEl.querySelector<HTMLButtonElement>('[data-loader-blood="kernel"]');
+      const fullBtn = bloodGroupEl.querySelector<HTMLButtonElement>('[data-loader-blood="full"]');
+      if (offBtn) offBtn.textContent = copy.off;
+      if (kernelBtn) kernelBtn.textContent = copy.kernel;
+      if (fullBtn) fullBtn.textContent = copy.full;
+    }
+    bar.hidden = false;
+    syncLoaderEngineBar();
+    return;
+  }
   const webgpuTitle = hasWebGpu ? '' : ` title="${t(lang, 'rendererWebgpuUnsupported')}"`;
   const slidersIcon = '<svg class="loader-engine-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.75"/><circle cx="10.5" cy="11.5" r="1.75"/></svg>';
   const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
   const bloodGroup = import.meta.env.MODE === 'native' ? '' : `
-    <div class="loader-engine-group" role="group" aria-label="${copy.blood}">
+    <div class="loader-engine-group" data-loader-engine-group="blood" role="group" aria-label="${copy.blood}">
       <span class="loader-engine-label">${copy.blood}</span>
       <span class="loader-engine-seg">
         <button type="button" class="loader-engine-btn" data-loader-blood="off" aria-pressed="false">${copy.off}</button>
@@ -1089,14 +1229,12 @@ function renderLoaderEngineBar(): void {
         <button type="button" class="loader-engine-btn" data-loader-blood="full" aria-pressed="false">${copy.full}</button>
       </span>
     </div>`;
-  bar.setAttribute('role', 'region');
-  bar.setAttribute('aria-label', copy.region);
   bar.innerHTML = `
     <button type="button" class="loader-engine-toggle" data-loader-engine-toggle aria-expanded="false" aria-controls="loader-engine-panel">
       ${slidersIcon}<span class="loader-engine-dot" data-loader-engine-dot aria-hidden="true" hidden></span><span data-loader-engine-summary>${copy.toggle}</span>${chevron}
     </button>
     <div id="loader-engine-panel" class="loader-engine-panel" hidden>
-      <div class="loader-engine-group" role="group" aria-label="${copy.renderer}">
+      <div class="loader-engine-group" data-loader-engine-group="renderer" role="group" aria-label="${copy.renderer}">
         <span class="loader-engine-label">${copy.renderer}</span>
         <span class="loader-engine-seg">
           <button type="button" class="loader-engine-btn" data-loader-renderer="webgl" aria-pressed="false">${copy.webgl}</button>
@@ -1112,7 +1250,10 @@ function renderLoaderEngineBar(): void {
 function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | 'bloodFailed' | null): void {
   if (noteKey !== undefined) {
     loaderEngineNoteKey = noteKey;
-    if (noteKey !== null) loaderEngineOpen = true;
+    if (noteKey !== null) {
+      loaderEngineOpen = true;
+      setLoaderPanelOpen('engine', true);
+    }
   }
   const bar = document.getElementById('loader-engine-bar');
   if (!bar || bar.hidden) return;
@@ -1153,48 +1294,172 @@ function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | 'bloodFaile
   }
 }
 
-/** Writes the opening screen in the current language. Choices and open menus change it in place, so the focus stays. */
+function loaderChoiceLabel(choice: LoaderChoice, targetLang: Lang = lang): string {
+  if (choice === 'default') return loaderTextOf('enter', targetLang);
+  if (choice === 'featured_story') return loaderFeaturedPromo ? loaderFeaturedPromo.loaderTitle[targetLang] : loaderTextOf('enter', targetLang);
+  return LOADER_OPTIONS[choice].title[targetLang];
+}
+
+function queuedStatusMessage(choice: LoaderChoice, targetLang: Lang = lang): string {
+  if (choice === 'default') return loaderTextOf('chosen', targetLang);
+  return `${loaderChoiceLabel(choice, targetLang)} — ${loaderTextOf('opensSoon', targetLang)}`;
+}
+
+function createFeaturedLoaderButton(promo: FeaturedStoryPromo): HTMLButtonElement {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = '<button type="button" class="loader-featured-btn" data-loader-opt="featured_story" aria-pressed="false">'
+    + '<span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i><span data-loader-featured-label></span></span>'
+    + '<span class="loader-featured-sub"></span></button>';
+  const btn = tpl.content.firstElementChild as HTMLButtonElement;
+  btn.dataset.timing = promo.timing;
+  const label = btn.querySelector<HTMLElement>('[data-loader-featured-label]');
+  if (label) label.textContent = promo.loaderTitle[lang];
+  const sub = btn.querySelector<HTMLElement>('.loader-featured-sub');
+  if (sub) sub.textContent = promo.loaderSub[lang];
+  return btn;
+}
+
+function renderBootErrorRecovery(opts?: { focusPrimary?: boolean }): void {
+  if (!bootErrorState || !document.body.classList.contains('is-failed')) return;
+  const { rawMsg, isWebGlErr } = bootErrorState;
+  // The text of an error is in English, so non-English pages leave the raw error to the console.
+  const reason = isWebGlErr
+    ? ` — ${t(lang, 'webglContextHelp')}`
+    : (lang === 'en' ? `: ${rawMsg}` : '');
+  status(t(lang, 'loadingFailed') + reason, 100, { force: true });
+  const optsEl = document.getElementById('loader-options');
+  const acts = document.getElementById('loader-actions');
+  if (optsEl) optsEl.hidden = true;
+  if (!acts) return;
+  acts.hidden = false;
+  const existingHint = acts.querySelector<HTMLParagraphElement>('[data-loader-error-hint]');
+  const existingReload = acts.querySelector<HTMLButtonElement>('[data-loader-error-reload]');
+  const existingSafe = acts.querySelector<HTMLButtonElement>('[data-loader-error-safe]');
+  let reloadBtn: HTMLButtonElement;
+  if (existingHint && existingReload && (!isWebGlErr || existingSafe)) {
+    existingHint.textContent = WEBGL_HW_HINT[lang];
+    existingReload.textContent = t(lang, 'reloadPage');
+    if (existingSafe) existingSafe.textContent = t(lang, 'trySafeMode');
+    reloadBtn = existingReload;
+  } else {
+    const hint = document.createElement('p');
+    hint.className = 'loader-error-hint';
+    hint.dataset.loaderErrorHint = '';
+    hint.textContent = WEBGL_HW_HINT[lang];
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'loader-enter-btn';
+    reload.dataset.loaderErrorReload = '';
+    reload.textContent = t(lang, 'reloadPage');
+    reload.addEventListener('click', () => window.location.reload());
+    if (isWebGlErr) {
+      const safeBtn = document.createElement('button');
+      safeBtn.type = 'button';
+      safeBtn.className = 'loader-more-btn';
+      safeBtn.dataset.loaderErrorSafe = '';
+      safeBtn.textContent = t(lang, 'trySafeMode');
+      safeBtn.addEventListener('click', () => {
+        try {
+          window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
+          window.localStorage.removeItem('mikdash-renderer');
+        } catch { /* ignore */ }
+        const url = new URL(window.location.href);
+        url.searchParams.set('q', 'ultra_low');
+        url.searchParams.set('renderer', 'webgl');
+        window.location.assign(url.toString());
+      });
+      acts.replaceChildren(hint, reload, safeBtn);
+    } else {
+      acts.replaceChildren(hint, reload);
+    }
+    reloadBtn = reload;
+  }
+  const loader = document.getElementById('loader');
+  if (opts?.focusPrimary || !loader?.contains(document.activeElement)) {
+    reloadBtn.focus({ preventScroll: true });
+  }
+}
+
+/** Writes the opening screen in the current language. Existing buttons update in place, so clicks and focus survive async hydration. */
 function renderLoaderOptions(): void {
   const loader = document.getElementById('loader');
+  const activeBefore = document.activeElement;
   const restoreFocus = loader ? holdFocus(loader, '[data-loader-enter]') : null;
   renderLoaderLang();
   renderLoaderText();
   renderLoaderMenus();
   renderLoaderEngineBar();
-  restoreFocus?.();
+  if (document.activeElement !== activeBefore) restoreFocus?.();
 }
 
 function renderLoaderMenus(): void {
   const box = document.getElementById('loader-options');
   const actionsEl = document.getElementById('loader-actions');
   if (!box || !actionsEl || bypassLoaderPicker) return;
-  const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
-  const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
-    <button type="button" class="loader-opt ${className}" data-loader-opt="${id}" aria-pressed="false">
-      <span class="loader-opt-title">${LOADER_OPTIONS[id].title[lang]}</span>
-      <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[lang]}</span>
-    </button>`;
-  const featuredBtn = loaderFeaturedPromo ? `
-    <button type="button" class="loader-featured-btn" data-loader-opt="featured_story" data-timing="${loaderFeaturedPromo.timing}" aria-pressed="false">
-      <span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i>${loaderFeaturedPromo.loaderTitle[lang]}</span>
-      <span class="loader-featured-sub">${loaderFeaturedPromo.loaderSub[lang]}</span>
-    </button>` : '';
-  const play = LOADER_MENUS.play;
+  if (document.body.classList.contains('is-failed')) return;
 
-  actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${loaderTextOf('enter')}</span></button>`;
-  // Collapse secondary launch options behind one quiet toggle so the sunlit 3D Sanctuary stays center stage.
-  box.innerHTML = `
-    <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more">${LOADER_MENUS.more.title[lang]}${chevron}</button>
-    <div id="loader-menu-more" class="loader-menu loader-menu-grid" role="group" aria-label="${LOADER_MENUS.more.title[lang]}" hidden>
-      ${featuredBtn}
-      ${option('live')}
-      ${option('keilim_studio')}
-      <div class="loader-play-group" role="group" aria-labelledby="loader-play-label">
-        <p id="loader-play-label" class="loader-play-label">${play.title[lang]}</p>
-        <div class="loader-play-row">${option('oleh_regel')}${option('kohen_payis')}</div>
-      </div>
-      ${option('existing_platform')}${option('pilgrims_ascent')}${option('explore')}
-    </div>`;
+  if (!actionsEl.querySelector('[data-loader-enter]')) {
+    actionsEl.innerHTML = `<button type="button" class="loader-enter-btn" data-loader-enter aria-pressed="false"><span data-loader-enter-title>${loaderTextOf('enter')}</span></button>`;
+  }
+
+  const existingMoreBtn = box.querySelector<HTMLButtonElement>('[data-loader-menu="more"]');
+  const existingMenu = box.querySelector<HTMLElement>('#loader-menu-more');
+  if (existingMoreBtn && existingMenu) {
+    const moreLabel = existingMoreBtn.querySelector<HTMLElement>('[data-loader-more-label]');
+    if (moreLabel) moreLabel.textContent = LOADER_MENUS.more.title[lang];
+    existingMenu.setAttribute('aria-label', LOADER_MENUS.more.title[lang]);
+    const playLabel = existingMenu.querySelector<HTMLElement>('#loader-play-label');
+    if (playLabel) playLabel.textContent = LOADER_MENUS.play.title[lang];
+    for (const btn of existingMenu.querySelectorAll<HTMLButtonElement>('[data-loader-opt]')) {
+      const id = btn.dataset.loaderOpt as LoaderOptionId;
+      if (id === 'featured_story') continue;
+      const titleEl = btn.querySelector<HTMLElement>('.loader-opt-title');
+      if (titleEl) titleEl.textContent = LOADER_OPTIONS[id].title[lang];
+    }
+    const featuredEl = existingMenu.querySelector<HTMLButtonElement>('[data-loader-opt="featured_story"]');
+    if (loaderFeaturedPromo) {
+      if (featuredEl) {
+        featuredEl.dataset.timing = loaderFeaturedPromo.timing;
+        const label = featuredEl.querySelector<HTMLElement>('[data-loader-featured-label]');
+        if (label) label.textContent = loaderFeaturedPromo.loaderTitle[lang];
+      } else if (isLoaderPointerActive()) {
+        // Never prepend above sibling buttons during an active press/tap (would shift targets mid-gesture).
+        runWhenLoaderPointerIdle(() => {
+          if (!document.body.classList.contains('is-ready') && !document.body.classList.contains('is-failed')) {
+            renderLoaderMenus();
+          }
+        });
+      } else {
+        existingMenu.prepend(createFeaturedLoaderButton(loaderFeaturedPromo));
+      }
+    } else if (featuredEl) {
+      featuredEl.remove();
+    }
+  } else {
+    const chevron = '<svg class="loader-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
+    const option = (id: Exclude<LoaderOptionId, 'featured_story'>, className = ''): string => `
+      <button type="button" class="loader-opt ${className}" data-loader-opt="${id}" aria-pressed="false">
+        <span class="loader-opt-title">${LOADER_OPTIONS[id].title[lang]}</span>
+        <span class="loader-opt-sub">${LOADER_OPTIONS[id].sub[lang]}</span>
+      </button>`;
+    const play = LOADER_MENUS.play;
+    // Collapse secondary launch options behind one quiet toggle so the sunlit 3D Sanctuary stays center stage.
+    box.innerHTML = `
+      <button type="button" class="loader-more-btn" data-loader-menu="more" aria-expanded="false" aria-controls="loader-menu-more"><span data-loader-more-label>${LOADER_MENUS.more.title[lang]}</span>${chevron}</button>
+      <div id="loader-menu-more" class="loader-menu loader-menu-grid" role="group" aria-label="${LOADER_MENUS.more.title[lang]}" hidden>
+        ${option('live')}
+        ${option('keilim_studio')}
+        <div class="loader-play-group" role="group" aria-labelledby="loader-play-label">
+          <p id="loader-play-label" class="loader-play-label">${play.title[lang]}</p>
+          <div class="loader-play-row">${option('oleh_regel')}${option('kohen_payis')}</div>
+        </div>
+        ${option('existing_platform')}${option('pilgrims_ascent')}${option('explore')}
+      </div>`;
+    if (loaderFeaturedPromo) {
+      box.querySelector<HTMLElement>('#loader-menu-more')?.prepend(createFeaturedLoaderButton(loaderFeaturedPromo));
+    }
+  }
+
   box.hidden = false;
   actionsEl.hidden = false;
   syncLoaderOptions();
@@ -1204,12 +1469,15 @@ function renderLoaderMenus(): void {
 function syncLoaderOptions(): void {
   const loader = document.getElementById('loader');
   if (!loader || bypassLoaderPicker) return;
+  const statusRow = document.getElementById('loader-status-row');
+  if (statusRow) statusRow.classList.toggle('is-queued', Boolean(pendingStartOption) && !sceneLoadedForPicker);
   const enter = loader.querySelector<HTMLElement>('[data-loader-enter]');
   if (enter) {
     const chosen = pendingStartOption === 'default';
     enter.setAttribute('aria-pressed', String(chosen));
     const titleKey = chosen ? 'opensSoon' : (sceneLoadedForPicker ? 'enter' : 'loadingEnter');
-    enter.querySelector('[data-loader-enter-title]')!.textContent = loaderTextOf(titleKey);
+    const titleEl = enter.querySelector<HTMLElement>('[data-loader-enter-title]');
+    if (titleEl) titleEl.textContent = loaderTextOf(titleKey);
   }
   for (const button of loader.querySelectorAll<HTMLElement>('[data-loader-opt]')) {
     const id = button.dataset.loaderOpt as LoaderOptionId;
@@ -1244,13 +1512,30 @@ const syncSlowLoaderText = (): void => {
   if (btn) btn.textContent = t(lang, 'loaderSlowBtn');
 };
 
-const clearSlowLoaderPrompt = (): void => {
+const cancelSlowLoaderTimer = (): void => {
   if (slowLoaderTimer !== undefined) {
     window.clearTimeout(slowLoaderTimer);
     slowLoaderTimer = undefined;
   }
+};
+
+const clearSlowLoaderPrompt = (): void => {
+  cancelSlowLoaderTimer();
   const box = document.getElementById('loader-slow');
   if (box) box.hidden = true;
+};
+
+const revealSlowLoaderPrompt = (): void => {
+  if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-loaded') || document.body.classList.contains('is-failed')) {
+    return;
+  }
+  if (isLoaderPointerActive()) {
+    runWhenLoaderPointerIdle(revealSlowLoaderPrompt);
+    return;
+  }
+  const box = document.getElementById('loader-slow');
+  if (box) box.hidden = false;
+  syncSlowLoaderText();
 };
 
 const readStoredQuality = (): QualityPreset | undefined => {
@@ -1275,6 +1560,7 @@ const persistQuality = (quality: QualityPreset): void => {
 function switchToUltraLowFromLoader(): void {
   const btn = document.getElementById('loader-ultra-low') as HTMLButtonElement | null;
   if (btn) btn.disabled = true;
+  loaderNavigating = true;
   persistQuality('ultra_low');
   try { window.localStorage.removeItem('mikdash-renderer'); } catch { /* ignore */ }
   const url = new URL(window.location.href);
@@ -1289,6 +1575,38 @@ function switchToUltraLowFromLoader(): void {
 function initLoaderPicker(): void {
   const loader = document.getElementById('loader');
   if (!loader) return;
+  loader.addEventListener('pointerdown', (ev) => {
+    if (document.body.classList.contains('is-ready')) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    activeLoaderPointers.add(ev.pointerId);
+  }, { capture: true, passive: true });
+  loader.addEventListener('touchstart', () => {
+    if (document.body.classList.contains('is-ready')) return;
+    activeLoaderTouch = true;
+  }, { capture: true, passive: true });
+  const endLoaderPointer = (ev: PointerEvent): void => {
+    if (!activeLoaderPointers.delete(ev.pointerId)) return;
+    if (!isLoaderPointerActive()) {
+      // Wait past browser click dispatch before flushing deferred layout shifts.
+      scheduleLoaderLayoutFlush(80);
+    }
+  };
+  const endLoaderTouch = (ev: TouchEvent): void => {
+    if (!activeLoaderTouch || ev.touches.length > 0) return;
+    activeLoaderTouch = false;
+    if (!isLoaderPointerActive()) {
+      scheduleLoaderLayoutFlush(80);
+    }
+  };
+  window.addEventListener('pointerup', endLoaderPointer, { capture: true, passive: true });
+  window.addEventListener('pointercancel', endLoaderPointer, { capture: true, passive: true });
+  window.addEventListener('lostpointercapture', endLoaderPointer, { capture: true, passive: true });
+  window.addEventListener('touchend', endLoaderTouch, { capture: true, passive: true });
+  window.addEventListener('touchcancel', endLoaderTouch, { capture: true, passive: true });
+  window.addEventListener('blur', () => clearLoaderPointerState(0));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearLoaderPointerState(0);
+  });
   const ultraBtn = document.getElementById('loader-ultra-low');
   if (ultraBtn && !slowLoaderBound) {
     slowLoaderBound = true;
@@ -1297,16 +1615,31 @@ function initLoaderPicker(): void {
   const applyLoaderLang = (next: Lang): void => {
     switchLang(next);
     try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* ignore */ }
-    const finish = (): void => {
+    const paint = (): void => {
       if (lang !== next) return;
       labelPage();
-      syncLoaderLanguage?.(next);
       renderLoaderOptions();
       syncSlowLoaderText();
-      loader.querySelector<HTMLElement>('[data-loader-lang-select], [data-loader-lang]')?.focus({ preventScroll: true });
-      if (sceneLoadedForPicker) status(loaderTextOf('ready', next));
-      else status(pendingStartOption ? loaderTextOf('chosen', next) : t(next, 'loading'));
+      if (document.body.classList.contains('is-failed')) {
+        renderBootErrorRecovery({ focusPrimary: false });
+      } else if (sceneLoadedForPicker) {
+        status(loaderTextOf('ready', next), undefined, { force: true });
+      } else {
+        status(pendingStartOption ? queuedStatusMessage(pendingStartOption, next) : t(next, 'loading'), undefined, { force: true });
+      }
     };
+    const finish = (): void => {
+      if (lang !== next) return;
+      runWhenLoaderPointerIdle(() => {
+        if (lang !== next) return;
+        paint();
+        syncLoaderLanguage?.(next);
+        if (!loader.contains(document.activeElement)) {
+          loader.querySelector<HTMLElement>('[data-loader-lang-select], [data-loader-lang]')?.focus({ preventScroll: true });
+        }
+      });
+    };
+    paint();
     const tasks: Promise<unknown>[] = [];
     if (baseLang(next) === 'he' && !areHebrewSourcesLoaded()) tasks.push(ensureHebrewSources().catch(() => {}));
     if (isExtraLang(next) && !areLocaleSourcesLoaded(next)) tasks.push(ensureLocaleSources(next).catch(() => {}));
@@ -1319,13 +1652,28 @@ function initLoaderPicker(): void {
     if (!sel || !isLang(sel.value)) return;
     applyLoaderLang(sel.value);
   });
+  const choose = (choice: LoaderChoice): void => {
+    if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+    if (sceneLoadedForPicker) {
+      launchStartOption?.(choice);
+      return;
+    }
+    pendingStartOption = choice;
+    syncLoaderOptions();
+    status(queuedStatusMessage(choice), undefined, { force: true });
+  };
   loader.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
-    if (!btn) return;
+    if (!btn) {
+      scheduleLoaderLayoutFlush(0);
+      return;
+    }
     if ('loaderEngineToggle' in btn.dataset) {
       loaderEngineOpen = !loaderEngineOpen;
+      setLoaderPanelOpen('engine', loaderEngineOpen);
       syncLoaderEngineBar();
       if (loaderEngineOpen) scrollIntoContainer(document.getElementById('loader-engine-panel'), loader, { block: 'nearest', pad: 12 });
+      scheduleLoaderLayoutFlush(0);
       return;
     }
     if (btn.dataset.loaderRenderer === 'webgl' || btn.dataset.loaderRenderer === 'webgpu') {
@@ -1333,15 +1681,80 @@ function initLoaderPicker(): void {
       if (next === 'webgl' || next !== readLoaderRendererMode() || (typeof navigator === 'undefined' || !('gpu' in navigator))) {
         switchRendererChoice(next);
       }
+      scheduleLoaderLayoutFlush(0);
       return;
     }
     if (btn.dataset.loaderBlood === 'off' || btn.dataset.loaderBlood === 'kernel' || btn.dataset.loaderBlood === 'full') {
       switchLoaderBloodChoice(btn.dataset.loaderBlood);
+      scheduleLoaderLayoutFlush(0);
       return;
     }
     if (btn.dataset.loaderLang && isLang(btn.dataset.loaderLang)) {
       applyLoaderLang(btn.dataset.loaderLang);
+      scheduleLoaderLayoutFlush(0);
       return;
+    }
+    if (!bypassLoaderPicker) {
+      if (btn.dataset.loaderMenu) {
+        const menu = btn.dataset.loaderMenu as LoaderMenuId;
+        openLoaderMenu = openLoaderMenu === menu ? null : menu;
+        setLoaderPanelOpen('more', openLoaderMenu === 'more');
+        syncLoaderOptions();
+        if (openLoaderMenu) scrollIntoContainer(document.getElementById(`loader-menu-${menu}`), loader, { block: 'nearest', pad: 12 });
+        scheduleLoaderLayoutFlush(0);
+        return;
+      }
+      if ('loaderEnter' in btn.dataset) choose('default');
+      else if (btn.dataset.loaderOpt) choose(btn.dataset.loaderOpt as LoaderOptionId);
+    }
+    scheduleLoaderLayoutFlush(0);
+  });
+  window.addEventListener('keydown', (ev) => {
+    if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+    if (ev.key === 'Escape') {
+      // Close the most recently opened loader panel first (works on deep links too).
+      while (loaderPanelStack.length) {
+        const top = loaderPanelStack.pop()!;
+        if (top === 'more' && openLoaderMenu) {
+          const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
+          openLoaderMenu = null;
+          syncLoaderOptions();
+          toggle?.focus({ preventScroll: true });
+          ev.preventDefault();
+          return;
+        }
+        if (top === 'engine' && loaderEngineOpen) {
+          const toggle = loader.querySelector<HTMLElement>('[data-loader-engine-toggle]');
+          loaderEngineOpen = false;
+          syncLoaderEngineBar();
+          toggle?.focus({ preventScroll: true });
+          ev.preventDefault();
+          return;
+        }
+      }
+      if (openLoaderMenu) {
+        const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
+        openLoaderMenu = null;
+        syncLoaderOptions();
+        toggle?.focus({ preventScroll: true });
+        ev.preventDefault();
+        return;
+      }
+      if (loaderEngineOpen) {
+        const toggle = loader.querySelector<HTMLElement>('[data-loader-engine-toggle]');
+        loaderEngineOpen = false;
+        syncLoaderEngineBar();
+        toggle?.focus({ preventScroll: true });
+        ev.preventDefault();
+        return;
+      }
+    }
+    if (!bypassLoaderPicker && (ev.key === 'Enter' || (ev.key === 'Escape' && sceneLoadedForPicker))) {
+      // A focused control keeps both keys: Enter presses it, and Escape closes the language menu.
+      const focused = (ev.target as HTMLElement | null)?.closest?.('button, a, select');
+      if (focused && loader.contains(focused)) return;
+      ev.preventDefault();
+      choose(pendingStartOption ?? 'default');
     }
   });
   renderLoaderOptions();
@@ -1353,55 +1766,6 @@ function initLoaderPicker(): void {
     loaderFeaturedPromo = promo;
     renderLoaderOptions();
   }).catch(() => {});
-  const choose = (choice: LoaderChoice): void => {
-    if (sceneLoadedForPicker) {
-      launchStartOption?.(choice);
-      return;
-    }
-    pendingStartOption = choice;
-    syncLoaderOptions();
-    status(loaderTextOf('chosen'));
-  };
-  loader.addEventListener('click', (ev) => {
-    const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
-    if (!btn) return;
-    if (btn.dataset.loaderMenu) {
-      const menu = btn.dataset.loaderMenu as LoaderMenuId;
-      openLoaderMenu = openLoaderMenu === menu ? null : menu;
-      syncLoaderOptions();
-      if (openLoaderMenu) scrollIntoContainer(document.getElementById(`loader-menu-${menu}`), loader, { block: 'nearest', pad: 12 });
-      return;
-    }
-    if ('loaderEnter' in btn.dataset) choose('default');
-    else if (btn.dataset.loaderOpt) choose(btn.dataset.loaderOpt as LoaderOptionId);
-  });
-  window.addEventListener('keydown', (ev) => {
-    if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
-    if (ev.key === 'Escape' && loaderEngineOpen) {
-      const toggle = loader.querySelector<HTMLElement>('[data-loader-engine-toggle]');
-      loaderEngineOpen = false;
-      syncLoaderEngineBar();
-      toggle?.focus({ preventScroll: true });
-      ev.preventDefault();
-      return;
-    }
-    if (ev.key === 'Escape' && openLoaderMenu) {
-      const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
-      openLoaderMenu = null;
-      syncLoaderOptions();
-      toggle?.focus({ preventScroll: true });
-      ev.preventDefault();
-      return;
-    }
-    if (!sceneLoadedForPicker) return;
-    if (ev.key === 'Enter' || ev.key === 'Escape') {
-      // A focused control keeps both keys: Enter presses it, and Escape closes the language menu.
-      const focused = (ev.target as HTMLElement | null)?.closest?.('button, a, select');
-      if (focused && loader.contains(focused)) return;
-      ev.preventDefault();
-      launchStartOption?.(pendingStartOption ?? 'default');
-    }
-  });
 }
 initLoaderPicker();
 
@@ -1433,9 +1797,34 @@ if (isNativeApp()) {
 }
 
 let lastProgressPct = 8;
-function status(message: string, progressPct?: number): void {
+let deferredStatusText: string | null = null;
+let deferredStatusScheduled = false;
+function status(message: string, progressPct?: number, opts?: { force?: boolean }): void {
   const node = document.getElementById('loader-status');
-  if (node) node.textContent = message;
+  const failed = document.body.classList.contains('is-failed');
+  // Once the user chooses a start mode mid-load, progress ticks advance the bar & percentage without clobbering their confirmation.
+  const keepQueued = Boolean(pendingStartOption) && !sceneLoadedForPicker && !failed && !opts?.force;
+  if (node) {
+    const nextText = keepQueued ? queuedStatusMessage(pendingStartOption!) : message;
+    if (!opts?.force && !failed && isLoaderPointerActive()) {
+      deferredStatusText = nextText;
+      if (!deferredStatusScheduled) {
+        deferredStatusScheduled = true;
+        runWhenLoaderPointerIdle(() => {
+          deferredStatusScheduled = false;
+          const pending = deferredStatusText;
+          deferredStatusText = null;
+          if (pending === null || document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+          const cur = document.getElementById('loader-status');
+          const resolved = (pendingStartOption && !sceneLoadedForPicker) ? queuedStatusMessage(pendingStartOption) : pending;
+          if (cur && cur.textContent !== resolved) cur.textContent = resolved;
+        });
+      }
+    } else {
+      deferredStatusText = null;
+      if (node.textContent !== nextText) node.textContent = nextText;
+    }
+  }
   if (progressPct !== undefined) {
     lastProgressPct = Math.max(0, Math.min(100, Math.round(progressPct)));
     const bar = document.getElementById('loader-progress');
@@ -1821,9 +2210,19 @@ async function boot(): Promise<Temple> {
   document.body.classList.toggle('deterministic', deterministic);
   if (!isLocalePackLoaded(lang)) {
     await ensureLocalePack(lang).catch((error: unknown) => console.error(error));
-    labelPage();
-    renderLoaderOptions();
-    syncSlowLoaderText();
+    runWhenLoaderPointerIdle(() => {
+      if (document.body.classList.contains('is-ready')) return;
+      labelPage();
+      renderLoaderOptions();
+      syncSlowLoaderText();
+      if (document.body.classList.contains('is-failed')) {
+        renderBootErrorRecovery({ focusPrimary: false });
+      } else if (sceneLoadedForPicker) {
+        status(loaderTextOf('ready'), undefined, { force: true });
+      } else {
+        status(pendingStartOption ? queuedStatusMessage(pendingStartOption) : t(lang, 'loading'), undefined, { force: true });
+      }
+    });
   }
   const container = document.getElementById('app');
   const ui = document.getElementById('ui');
@@ -1890,10 +2289,7 @@ async function boot(): Promise<Temple> {
     }
     slowLoaderTimer = window.setTimeout(() => {
       slowLoaderTimer = undefined;
-      if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
-      const box = document.getElementById('loader-slow');
-      if (box) box.hidden = false;
-      syncSlowLoaderText();
+      revealSlowLoaderPrompt();
     }, 5500);
   }
 
@@ -1991,8 +2387,9 @@ async function boot(): Promise<Temple> {
     console.error(error);
     return null;
   }) : null;
+  const captureMode = deterministic || params.get('capture') === '1' || params.has('shot');
   const yieldPaint = (): Promise<void> => {
-    if (deterministic) return Promise.resolve();
+    if (captureMode) return Promise.resolve();
     return new Promise((resolve) => {
       let done = false;
       const finish = (): void => {
@@ -2000,12 +2397,18 @@ async function boot(): Promise<Temple> {
         done = true;
         resolve();
       };
-      // Yield one paint frame between heavy boot stages so progress updates paint smoothly
-      // without adding double-task latency on fast devices.
+      const yieldToInput = (): void => {
+        const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+        if (typeof sched?.yield === 'function') void sched.yield().then(finish, finish);
+        else window.setTimeout(finish, 0);
+      };
+      // Yield one paint frame AND a macrotask/scheduler.yield() between heavy boot stages so
+      // pointer, click, and keyboard input on #loader dispatches immediately rather than starving.
       const fallback = window.setTimeout(finish, 24);
       window.requestAnimationFrame(() => {
+        if (done) return;
         window.clearTimeout(fallback);
-        finish();
+        yieldToInput();
       });
     });
   };
@@ -2372,6 +2775,7 @@ async function boot(): Promise<Temple> {
   };
   if (kohanimModTask) {
     status(t(lang, 'loadingKohanim'), 84);
+    await yieldPaint();
     const [maps, { buildKohanim, MEIL_HEMS }] = await Promise.all([ensureSkinMaps(), kohanimModTask]);
     meilRashiName = MEIL_HEMS.rashi_36;
     // The faces are measured from the loaded maps. The stand-in pixels cannot be drawn, and a link with `at` or `source` often gets here first.
@@ -8284,7 +8688,8 @@ async function boot(): Promise<Temple> {
     loadDeferredFonts();
     if (momentTask) {
       void momentTask.then((live) => {
-        if (!live || deferredLiveCancelled || document.body.classList.contains('is-failed')) return;
+        const queuedNonLive = pendingStartOption !== null && pendingStartOption !== 'live' && !(pendingStartOption === 'default' && startLive);
+        if (!live || deferredLiveCancelled || queuedNonLive || document.body.classList.contains('is-failed')) return;
         moment = live;
         const canAutoStartLive = live.kind !== 'event' || isFestivalStagedInEra(live.eventId, era);
         if (canAutoStartLive && !sequence && !film.playing && !storyTheater?.active && !keilimUi?.active && !timelapseOn) {
@@ -8453,6 +8858,8 @@ async function boot(): Promise<Temple> {
     hud.toast(WEBGPU_FALLBACK_MSG[lang], 6500);
   };
   const enterExperience = (choice: LoaderChoice): void => {
+    if (loaderNavigating || document.body.classList.contains('is-ready')) return;
+    clearSlowLoaderPrompt();
     if (choice !== 'live' && !(choice === 'default' && startLive)) deferredLiveCancelled = true;
     openUi();
     flushWebgpuFallbackToast();
@@ -8482,7 +8889,7 @@ async function boot(): Promise<Temple> {
     triggerStage2?.();
   };
   launchStartOption = enterExperience;
-  clearSlowLoaderPrompt();
+  cancelSlowLoaderTimer();
   if (!deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
     const runStage2A = (): Promise<unknown> => {
       if (document.body.classList.contains('is-failed')) return Promise.resolve();
@@ -8630,29 +9037,37 @@ async function boot(): Promise<Temple> {
   if (readLoaderBloodMode() !== 'off') setBloodMode?.(loaderBloodChoice ?? undefined);
 
   if (bypassLoaderPicker) {
+    clearSlowLoaderPrompt();
     openUi();
     focusLinkedSurface();
     flushWebgpuFallbackToast();
     offerWalkthrough();
     triggerStage2?.();
   } else if (pendingStartOption) {
+    clearSlowLoaderPrompt();
     enterExperience(pendingStartOption);
   } else {
     sceneLoadedForPicker = true;
-    document.body.classList.add('is-loaded');
-    syncLoaderOptions();
-    status(loaderTextOf('ready'), 100);
-    if (triggerStage2 && !deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
-      const startIdleStage2 = () => {
-        stage2IdleHandle = null;
-        if (!document.body.classList.contains('is-failed')) triggerStage2?.();
-      };
-      if (typeof window.requestIdleCallback === 'function') {
-        stage2IdleHandle = { kind: 'idle', id: window.requestIdleCallback(startIdleStage2, { timeout: 1500 }) };
-      } else {
-        stage2IdleHandle = { kind: 'timeout', id: window.setTimeout(startIdleStage2, 400) };
+    const revealLoadedUi = (): void => {
+      if (loaderNavigating || document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+      clearSlowLoaderPrompt();
+      document.body.classList.add('is-loaded');
+      syncLoaderOptions();
+      status(loaderTextOf('ready'), 100);
+      if (triggerStage2 && !deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
+        const startIdleStage2 = () => {
+          stage2IdleHandle = null;
+          if (!document.body.classList.contains('is-failed')) triggerStage2?.();
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          stage2IdleHandle = { kind: 'idle', id: window.requestIdleCallback(startIdleStage2, { timeout: 1500 }) };
+        } else {
+          stage2IdleHandle = { kind: 'timeout', id: window.setTimeout(startIdleStage2, 400) };
+        }
       }
-    }
+    };
+    if (isLoaderPointerActive()) runWhenLoaderPointerIdle(revealLoadedUi);
+    else revealLoadedUi();
   }
 
   if (!deterministic) {
@@ -9164,44 +9579,9 @@ const startBoot = (): Promise<void> => {
       }
       const rawMsg = error instanceof Error ? error.message : String(error);
       const isWebGlErr = /WebGL context/i.test(rawMsg);
-      // The text of an error is in English, so the Hebrew page leaves it to the console.
-      const reason = isWebGlErr
-        ? ` — ${t(lang, 'webglContextHelp')}`
-        : (lang === 'en' ? `: ${rawMsg}` : '');
-      status(t(lang, 'loadingFailed') + reason, 100);
-      const opts = document.getElementById('loader-options');
-      const acts = document.getElementById('loader-actions');
-      if (opts) opts.hidden = true;
-      if (acts) {
-        acts.hidden = false;
-        const hint = document.createElement('p');
-        hint.className = 'loader-error-hint';
-        hint.textContent = WEBGL_HW_HINT[lang];
-        const reload = document.createElement('button');
-        reload.type = 'button';
-        reload.className = 'loader-enter-btn';
-        reload.textContent = t(lang, 'reloadPage');
-        reload.addEventListener('click', () => window.location.reload());
-        if (isWebGlErr) {
-          const safeBtn = document.createElement('button');
-          safeBtn.type = 'button';
-          safeBtn.className = 'loader-more-btn';
-          safeBtn.textContent = t(lang, 'trySafeMode');
-          safeBtn.addEventListener('click', () => {
-            try {
-              window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
-              window.localStorage.removeItem('mikdash-renderer');
-            } catch { /* ignore */ }
-            const url = new URL(window.location.href);
-            url.searchParams.set('q', 'ultra_low');
-            url.searchParams.set('renderer', 'webgl');
-            window.location.assign(url.toString());
-          });
-          acts.replaceChildren(hint, reload, safeBtn);
-        } else {
-          acts.replaceChildren(hint, reload);
-        }
-      }
+      bootErrorState = { rawMsg, isWebGlErr };
+      renderBootErrorRecovery({ focusPrimary: true });
+      syncLoaderEngineBar();
       console.error(error);
       throw error;
     },
@@ -9225,6 +9605,7 @@ if (isVerificationBot) {
     sceneLoadedForPicker = false;
     document.body.classList.remove('is-loaded', 'is-static-preview');
     syncLoaderOptions();
+    status(queuedStatusMessage(choice), 10, { force: true });
     void startBoot();
   };
   ready = Promise.resolve();
