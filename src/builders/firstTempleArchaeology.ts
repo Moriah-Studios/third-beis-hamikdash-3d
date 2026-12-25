@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { INLET_HALF, SHILOACH } from '../data/chizkiyahuTunnel';
+import { INLET_HALF, SHILOACH, SHILOACH_INLET } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import { terrainHeightAt } from '../engine/scene';
@@ -922,8 +922,8 @@ export function buildFirstTempleArchaeology(
   const damSouth = (872 - 15) / AMAH;
   const west = -112 / AMAH;
   const east = -58 / AMAH;
-  const base = -93 / AMAH;
-  const crest = -84 / AMAH;
+  const base = (SHILOACH.rim - 6.8) / AMAH;
+  const crest = (SHILOACH.rim + 2.2) / AMAH;
   const sluice = (west + east) / 2;
   for (let row = 0; row < 12; row++) {
     const bottom = base + row / AMAH;
@@ -972,7 +972,7 @@ export function buildFirstTempleArchaeology(
   for (const [left, right] of [[west, west + 2], [east - 2, east]]) {
     box(damStone, left, right, damFoot, waterY + 0.8, basinNorth, damNorth);
   }
-  for (const [left, right] of [[west + 2, (SHILOACH.x - INLET_HALF) / AMAH], [(SHILOACH.x + INLET_HALF) / AMAH, east - 2]]) {
+  for (const [left, right] of [[west + 2, (SHILOACH_INLET.x - INLET_HALF) / AMAH], [(SHILOACH_INLET.x + INLET_HALF) / AMAH, east - 2]]) {
     box(damStone, left, right, damFoot, waterY + 0.8, basinNorth, basinNorth + 2);
   }
   const water = new THREE.MeshStandardMaterial({

@@ -2758,7 +2758,7 @@ function rationCanopy(): THREE.Group {
  * draws, so the city is cut off from that water. `jerusalemWalls.ts` has the lines of the walls.
  */
 const TEVES_SIEGE_RING: readonly (readonly [x: number, z: number])[] = [
-  [318, 400], [312, 485], [300, 570], [280, 650], [250, 725], [190, 772], [110, 785], [20, 770],
+  [318, 400], [312, 485], [300, 570], [280, 650], [250, 725], [190, 772], [112, 787], [21, 768],
   [-75, 752], [-160, 746], [-245, 722], [-325, 670], [-400, 610], [-470, 540], [-530, 460],
 ];
 
@@ -8601,24 +8601,24 @@ function tzidkiyahuBreachNight(stage: Staging): void {
 /**
  * Scene 2: Sha'ar Bein HaChomosayim asher al Gan HaMelech (II Melachim 25:4; Nechemyah 3:15).
  * Integrated directly along the tower-free flat curtain span of the standing First Temple southern city wall
- * (`RISHON_WALLS[0]` `[-48, 680] -> [78, 650]`, cleanly >= 8 m clear of BOTH the SE corner tower at `(78, 650)`
+ * (`RISHON_WALLS[0]` `[-48, 680] -> [30, 661.4]`, cleanly >= 8 m clear of BOTH the SE corner tower at `(30, 661.4)`
  * and SW corner tower at `(-48, 680)` and strictly outside the `d = 1.40 m` outer curtain face).
  * Every actor, plinth-mounted brazier, and level-0 Gan HaMelech tree sits flush with 0.00 m float across 48/54/57.6 cm.
  */
 function tzidkiyahuTwoWallsGate(stage: Staging): void {
   const land = stage.surveyed('Gate Between the Two Walls and Gan HaMelech');
 
-  // Local frame aligned flush to the standing First Temple southern city wall `[-48, 680] -> [78, 650]`
-  const ax = -48, az = 680, bx = 78, bz = 650;
+  // Local frame aligned flush to the standing First Temple southern city wall `[-48, 680] -> [30, 661.4]`
+  const ax = -48, az = 680, bx = 30, bz = 661.4;
   const wallLen = Math.hypot(bx - ax, bz - az);
-  const ux = (bx - ax) / wallLen; // east-northeast along wall (+0.9728)
-  const uz = (bz - az) / wallLen; // (-0.2316)
-  const nx = -uz;                 // south-southeast outward normal (+0.2316)
-  const nz = ux;                  // (+0.9728)
+  const ux = (bx - ax) / wallLen; // east-northeast along wall (+0.9727)
+  const uz = (bz - az) / wallLen; // (-0.2320)
+  const nx = -uz;                 // south-southeast outward normal (+0.2320)
+  const nz = ux;                  // (+0.9727)
   const wallYaw = Math.atan2(-uz, ux);
-  // Start local s at 72.0 m from SW corner; SE corner tower sits at s = 57.52 m (extends down to s >= 52.57 m).
-  // All Scene 2 structures, braziers & actors stay within s ∈ [8, 45] (>= 7.5 m clear of SE tower!).
-  const sOrigin = 72.0;
+  // Start local s at 2.0 m from the SW corner, on the level crest of Ir David. The SE corner tower sits at s = 78.2 m, down the slope.
+  // All Scene 2 structures, braziers & actors stay within s ∈ [8, 45] (>= 6 m clear of the SW tower and >= 29 m of the SE tower).
+  const sOrigin = 2.0;
   const toWorld = (s: number, d: number): readonly [number, number] => [
     ax + ux * (sOrigin + s) + nx * d,
     az + uz * (sOrigin + s) + nz * d,
@@ -8686,7 +8686,7 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   };
   stage.put(buildWalkwayMesh(), [0, 0, 0], 0, land);
 
-  // Build wall-aligned double-wall masonry strictly clear of both curtain face (`d >= 1.50`) and SE corner tower (`s <= 34`)
+  // Build wall-aligned double-wall masonry strictly clear of both curtain face (`d >= 1.50`) and SE corner tower
   const wallAligned = new THREE.Group();
   wallAligned.name = 'Sha’ar Bein HaChomosayim wall-aligned group';
   const [ox, oz] = toWorld(0, 0);
@@ -8722,7 +8722,7 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
     arch.box('stone', [s1 - s0, topY - footY, 0.44], [sm, (topY + footY) * 0.5, 1.72]);
   }
 
-  // Eastern double-wall stone gatehouse portal at s = 32.0 (25.5 m clear of SE corner tower at s = 57.52!)
+  // Eastern double-wall stone gatehouse portal at s = 32.0 (46 m clear of the SE corner tower at s = 78.2)
   const gateS = 32.0;
   const gateFloor = pavingTopY(gateS);
   const [gx, gz] = toWorld(gateS, 4.2);
@@ -8764,11 +8764,11 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   applyAshlarFinish(gateGroup, 2.8, finishes.stone[0]);
   wallAligned.add(gateGroup);
 
-  // Terraced Gan HaMelech (King's Garden) strictly outside walled Jerusalem (`level === 0`) flanking the southern Kidron slope!
+  // Terraced Gan HaMelech (King's Garden) strictly outside walled Jerusalem (`level === 0`) on the southern crest over the Kidron!
   const garden = new PropModel();
   const terraceDefs: readonly { x0: number; x1: number; z0: number; z1: number }[] = [
-    { x0: 61.5, x1: 78.0, z0: 682.5, z1: 691.5 },
-    { x0: 78.5, x1: 93.0, z0: 663.5, z1: 685.5 },
+    { x0: -30.0, x1: -13.5, z0: 709.5, z1: 717.5 },
+    { x0: -11.0, x1: 3.5, z0: 704.5, z1: 715.5 },
   ];
   const terraceTops: { x0: number; x1: number; z0: number; z1: number; surfaceY: number }[] = [];
   for (const t of terraceDefs) {
@@ -8801,13 +8801,13 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   // Lush dark Judean olive, fig & date-palm trees — 100% strictly in `level === 0` (`outside`),
   // each rooted flush onto its exact rendered terrace topsoil surface (`0.00 m` float/sink)!
   const gardenTrees: readonly (readonly [number, number, 'olive' | 'fig' | 'palm', number])[] = [
-    [65.0, 686.5, 'olive', 1.04],
-    [70.2, 685.2, 'fig', 1.00],
-    [75.0, 686.0, 'olive', 1.02],
-    [87.5, 666.0, 'olive', 1.05],
-    [90.5, 670.5, 'palm', 1.02],
-    [86.8, 676.0, 'fig', 0.98],
-    [81.2, 683.2, 'palm', 1.00],
+    [-26.5, 713.5, 'olive', 1.04],
+    [-21.3, 712.2, 'fig', 1.00],
+    [-16.5, 713.0, 'olive', 1.02],
+    [-2.0, 706.8, 'olive', 1.05],
+    [1.0, 711.0, 'palm', 1.02],
+    [-3.7, 712.6, 'fig', 0.98],
+    [-8.3, 709.0, 'palm', 1.00],
   ];
   const treeMeta: { x: number; y: number; z: number }[] = [];
   gardenTrees.forEach(([tx, tz, kind, scale], idx) => {
@@ -8832,7 +8832,7 @@ function tzidkiyahuTwoWallsGate(stage: Staging): void {
   embers(stage, gateGlows, undefined, land);
 
   // King Tzidkiyahu & faithful retinue emerging east-northeast straight out of the double-walled gatehouse
-  // (strictly along s ∈ [28.4, 42.4] -> >= 10.5 m clear of BOTH SE and SW city corner towers!)
+  // (strictly along s ∈ [28.4, 42.4] -> >= 26 m clear of BOTH city corner towers)
   const walkInLand = (
     role: Role,
     s0: number,

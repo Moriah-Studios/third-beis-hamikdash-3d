@@ -44,6 +44,8 @@ export interface SequenceStage {
   id: string
   durationSec: number
   cameraAmos: { pos: Vec3; target: Vec3; fov?: number }
+  /** The camera is at a surveyed place, which keeps its metres. All other places grow with the amah. */
+  surveyedCamera?: boolean
   sceneState: Omit<SequenceSceneState, 'active' | 'sequenceId' | 'stageIndex'>
   en: StageText
   he: StageText

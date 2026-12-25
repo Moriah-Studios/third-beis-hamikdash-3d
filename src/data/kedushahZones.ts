@@ -314,7 +314,7 @@ export function resolveKedushahZone(xAmos: number, zAmos: number, era: TempleEra
 // for orientation only. This is not a surveyed boundary of consecrated land.
 const cityOutline = [
   [-210, 520], [-490, 440], [-680, 140], [-620, -210], [-340, -430], [115, -490],
-  [134, 245], [138, 305], [126, 480], [82, 680], [-88, 725],
+  [134, 245], [138, 305], [96, 380], [58, 440], [39, 476], [33, 552], [33, 692.7], [-88, 725],
 ]
 /** Complete Ten Levels of Kedushah (Mishnah Keilim 1:6–9 · Rambam Beis HaBechirah 7:12–23),
  * including Level 1 (Eretz Yisrael) and Level 2 (Walled Cities), which lie beyond the measured courts. */

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { POOLSIDE, SHILOACH_POOL } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
-import { gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
+import { drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, terrainHeightAt } from '../engine/scene';
+import { ROAD_FOOT_Z } from '../engine/steppedRoad';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
 import type { MarketBay } from './secondTempleArchaeology';
 import type { MaterialLibrary } from '../materials/textures';
@@ -348,9 +350,25 @@ function face(anchor: readonly number[], yaw: number, u: number, y: number, d: n
     .multiply(place(u * AMAH, y * AMAH, d * AMAH));
 }
 
+/** How a walker swings: half the angle of a leg, in radians, and the height of the hip. The sole lies a little in front of the ankle. */
+const LEG = { swing: 0.44, hip: 0.88, side: 0.095, sole: 0.042 };
+
+/** What is drawn below the feet of a walker in Bayis Shlishi: the ground, or the modern road where it crosses the way up.
+ * The side of that road is a wall of about a metre, so he is on top of it exactly while one of his feet is. */
+function modernGroundAt(x: number, z: number, yaw: number, feet: readonly (readonly [side: number, forward: number])[]): number {
+  const road = modernPerimeter(false);
+  let top = -Infinity;
+  if (road.nearest(x, z, 6)) for (const [side, forward] of feet) {
+    const under = road.top(x + forward * Math.sin(yaw) + side * Math.cos(yaw), z + forward * Math.cos(yaw) - side * Math.sin(yaw));
+    if (under !== null) top = Math.max(top, under);
+  }
+  return top > -Infinity ? top : drawnTerrainHeightAt(x, z);
+}
+
 // Lane endpoints share the same miter as the stone. Each lane has its own
 // cumulative distance so walkers never cut a corner or interpolate the grade.
-function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number, speed = 0.78) {
+// `onGround` is for Bayis Shlishi: they walk on the ground that is drawn, not on the treads. A lamb has its legs still.
+function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number, speed = 0.78, onGround?: 'person' | 'lamb') {
   const frame = new THREE.Matrix4();
   const bodyFrame = new THREE.Matrix4();
   let length = 0;
@@ -377,6 +395,7 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
   const scale = new THREE.Vector3();
   const quat = new THREE.Quaternion();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const feet: [side: number, forward: number][] = [[0, 0.19], [0, -0.19]];
   const state = { frame, bodyFrame, size, offset, yaw: 0, phase: 0, steps: 0, grade: 0, fade: 1, x: 0, y: 0, z: 0 };
   return {
     ...state,
@@ -403,7 +422,12 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
       this.grade = grade;
       this.fade = fade;
       this.x = curPt.x;
-      this.y = curPt.y + bob;
+      if (onGround === 'person') for (const k of [0, 1]) {
+        // Even in time, so that a shoe on the ground keeps its place to the millimetre and he does not go up and down at an edge.
+        feet[k]![0] = (k ? -LEG.side : LEG.side) * sc;
+        feet[k]![1] = (LEG.hip * Math.sin(LEG.swing) * treadAt(steps + k / 2).forward + LEG.sole) * sc;
+      }
+      this.y = (onGround ? modernGroundAt(curPt.x, curPt.z, yaw, feet) : curPt.y) + bob;
       this.z = curPt.z;
       pos.set(this.x, this.y, this.z);
       scale.set(sc, sc, sc);
@@ -544,8 +568,8 @@ export function buildJerusalemPilgrims(
       if (bodyMesh) bodyMesh.setMatrixAt(s.bodyIdx, base);
       const fL = treadAt(s.w.steps).forward;
       const fR = treadAt(s.w.steps + 0.5).forward;
-      const legL = -fL * 0.44;
-      const legR = -fR * 0.44;
+      const legL = -fL * LEG.swing;
+      const legR = -fR * LEG.swing;
       const armL = -fR * 0.34;
       const armR = -fL * 0.34;
       if (walkerArmMesh) {
@@ -553,8 +577,8 @@ export function buildJerusalemPilgrims(
         writeLimb(walkerArmMesh, s.rightArmIdx, base, -0.22, 1.38, 0, armR);
       }
       if (walkerLegMesh) {
-        writeLimb(walkerLegMesh, s.leftLegIdx, base, 0.095, 0.88, 0, legL);
-        writeLimb(walkerLegMesh, s.rightLegIdx, base, -0.095, 0.88, 0, legR);
+        writeLimb(walkerLegMesh, s.leftLegIdx, base, LEG.side, LEG.hip, 0, legL);
+        writeLimb(walkerLegMesh, s.rightLegIdx, base, -LEG.side, LEG.hip, 0, legR);
       }
     }
     for (const mesh of walkerInstMeshes) mesh.instanceMatrix.needsUpdate = true;
@@ -729,7 +753,7 @@ export function buildJerusalemPilgrims(
       const offset = party * run / 7 + [1, 2.7, 0, 1.8][i % 4];
       const child = i % 7 === 3;
       const size = child ? 0.68 : 0.94 + (i % 5) * 0.032;
-      const w = walker(road, lane, offset, ezra, size, partySpeed);
+      const w = walker(road, lane, offset, ezra, size, partySpeed, modern ? 'person' : undefined);
       walkers.push(w);
       queueWalker(w, i, child, party % 9);
       frame = w.frame;
@@ -739,7 +763,7 @@ export function buildJerusalemPilgrims(
         drum(cedar, -0.343, 0.882, 0.084, 0.19, 0.032, 0.19);
       }
       if (i % 4 === 2) {
-        const lamb = walker(road, lane, offset + 1.16, ezra, 1, partySpeed);
+        const lamb = walker(road, lane, offset + 1.16, ezra, 1, partySpeed, modern ? 'lamb' : undefined);
         walkers.push(lamb);
         frame = lamb.frame;
         oval(wool, 0, 0.425, 0, 0.4, 0.426, 0.71);
@@ -754,7 +778,7 @@ export function buildJerusalemPilgrims(
     if (!ezra) {
       const spur = roads.spur.filter(t => t.mx > -136 && t.mx < -68);
       if (spur.length) for (let i = 0; i < 4; i++) {
-        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 0.98 + (i % 2) * 0.04, 0.76 + (i % 2) * 0.08);
+        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 0.98 + (i % 2) * 0.04, 0.76 + (i % 2) * 0.08, modern ? 'person' : undefined);
         walkers.push(w);
         queueWalker(w, 28 + i, false, i % 4);
       }
@@ -951,9 +975,9 @@ export function buildJerusalemPilgrims(
       }
     });
 
-    for (const [i, [x, z, yaw]] of [[-108, 811.2, 0.2], [-106.5, 811.2, -0.7], [-82, 811.2, 0],
-      [-56.0, 835, -1.4], [-56.0, 836.5, -2.1], [-114.0, 848, 1.5]].entries()) {
-      frame = place(x, -86.2, z, yaw);
+    // Only the great pool of Bayis Sheni has a coping to stand on.
+    for (const [i, [x, z, yaw]] of (era === 'bayis_sheni' ? POOLSIDE : []).entries()) {
+      frame = place(x, SHILOACH_POOL.rim, z, yaw);
       addStaticPerson(staticPeopleGeos, frame, i, modern, false, false);
       if (i % 2) basket(0.4, 0, 0.14);
     }
@@ -989,7 +1013,9 @@ export function buildJerusalemPilgrims(
       era === 'bayis_sheni' || era === 'bayis_shlishi' ? roads.herodian : undefined;
     group.visible = !disposed && !aerial && !!road?.length;
     if (group.visible && road && !batches.length && !walkerSlots.length) {
-      build(road);
+      // The Stepped Road is not drawn in Bayis Shlishi. The festival of the
+      // water drawing draws its foot, so the daily walkers stop above that.
+      build(era === 'bayis_shlishi' ? road.filter(({ mz }) => mz <= ROAD_FOOT_Z) : road);
       update(0);
     }
   }

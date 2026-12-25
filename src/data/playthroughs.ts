@@ -945,8 +945,8 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'How much living water does the golden flask hold?', he: 'מהו שיעור המים שמחזיקה צלוחית הזהב?' },
         lighting: 'tamid_morning',
-        // World-amos overview of the 1-to-1 open-air Shiloach Pool ([-138, -72, 792] m -> [-85, -88, 841] m).
-        camera: { pos: [-288, -150, 1650], target: [-177, -184, 1753], fov: 58 },
+        // World-amos overview of the 1-to-1 open-air Shiloach Pool ([-138, -92.7, 792] m -> [-85, -109, 841] m).
+        camera: { pos: [-288, -193.1, 1650], target: [-177, -227.1, 1753], fov: 58 },
         choices: [
           {
             id: 'three_luggin',

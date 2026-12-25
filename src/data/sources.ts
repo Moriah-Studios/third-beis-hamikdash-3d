@@ -244,7 +244,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'chizkiyahu_tunnel', era: 'bayis_rishon', category: 'archaeology',
     titleEn: 'Chizkiyahu’s Tunnel (Siloam Tunnel) · Archaeological Context',
     titleHe: 'נקבת חזקיהו (נקבת השילוח) · רקע ארכיאולוגי',
-    focusAmos: view([-137.5, -176.145, 1684], [-137.5, -178.2, 1674], 60),
+    focusAmos: view([-279.17, -219.228, 1657.7], [-279.17, -221.283, 1647.7], 60),
     summary: 'Chizkiyahu brought water from the Gihon Spring into the City of David. Walk upstream from the Shiloach Pool. On the right, the inscription recounts how the two teams heard one another and met axe upon axe. The 533 m route, portals and lamps are reconstructed for this walk.',
     citations: [
       cite('Melachim II', '20:20', 'Chizkiyahu made the pool and the conduit and brought water into the city.'),
@@ -463,7 +463,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     id: 'area_g_house_of_bullae', category: 'archaeology', era: 'bayis_rishon',
     titleEn: 'City of David · House of Bullae · Archaeological Context',
     titleHe: 'בית הבולות בעיר דוד · רקע ארכיאולוגי',
-    focusAmos: view([225, -80, 835], [156, -112, 780], 48),
+    focusAmos: view([208, -108, 1031], [21, -148, 996], 48),
     summary: 'Area G includes the House of Ahiel, the Burnt Room and the House of Bullae, whose terraced stone-pillar houses and Stepped Stone retaining slope sit immediately south/southeast of the Givati defensive moat overlooking the Gihon Spring. Among 51 clay seal impressions, one bears the name Gemaryahu son of Shaphan.',
     citations: [
       cite('Yirmiyahu', '36:10', 'Baruch read the scroll in the chamber of Gemaryahu son of Shaphan.'),
@@ -3890,7 +3890,7 @@ const BILINGUAL_ENTRIES: readonly SourceEntry[] = ([
       'דרך עולי הרגל המדורגת, הרחבה התחתונה, הבימה המדורגת, שולחן המידות החרוטי ובריכת השילוח הפתוחה בת שלושה גרמי חמש מדרגות מוצגים ביחס אמת מלא (~600 מטר מדרום לקשת רובינסון).',
     ],
     certainty: ['reconstruction', archaeologicalContext.en, archaeologicalContext.he],
-    focusAmos: view([-340, -120, 1620], [-177, -184, 1753], 50),
+    focusAmos: view([-340, -163.1, 1620], [-177, -227.1, 1753], 50),
   },
   {
     id: 'sheni_beis_hatekiah', era: 'bayis_sheni', category: 'architecture',

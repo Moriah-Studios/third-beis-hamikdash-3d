@@ -19,7 +19,7 @@
  * with zero dynamic lights, zero custom shaders, and zero per-frame allocations.
  */
 import * as THREE from 'three';
-import { CHIZKIYAHU_TUNNEL_POINTS } from '../data/chizkiyahuTunnel';
+import { CHIZKIYAHU_TUNNEL_POINTS, SHILOACH, SHILOACH_POOL } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import {
@@ -165,7 +165,7 @@ const SWATCH_COLORS = {
 /**
  * Traditional route of Me'aras Tzidkiyahu (Rashi on II Melachim 25:4),
  * originating beneath the Ophel Royal Palace / Sha'ar Bein HaChomosayim axis and running eastward
- * strictly underground beneath Nachal Kidron toward Arvos Yericho — strictly separated from Chizkiyahu's Water Tunnel (z >= 472).
+ * strictly underground beneath Nachal Kidron toward Arvos Yericho — strictly separated from Chizkiyahu's Water Tunnel (z >= 544).
  */
 export const TZIDKIYAHU_ESCAPE_CAVE_POINTS: readonly (readonly [number, number, number])[] = [
   [52, -33.5, 236],   // Beneath the Ophel Royal Palace (Beis HaMelech)
@@ -1016,7 +1016,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const siloamRing = disableRaycast(new THREE.Mesh(siloamRingGeo, markerMat));
   siloamRing.name = 'SiloamPoolMarker';
   siloamRing.rotation.x = Math.PI / 2;
-  siloamRing.position.set(...CHIZKIYAHU_TUNNEL_POINTS.at(-1)!);
+  siloamRing.position.set(SHILOACH_POOL.x, SHILOACH.bed, SHILOACH_POOL.z);
   siloamRing.renderOrder = 3;
   rishonHydroGroup.add(siloamRing);
   group.add(rishonHydroGroup);
@@ -1131,8 +1131,10 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       [255.0, -58.0, 55.0], // Dropping into the Kidron Valley floor
       [265.0, -60.0, 180.0], // Flowing south along Nachal Kidron
       [225.0, -57.0, 340.0], // Kidron ravine past Kidron monuments
-      [170.0, -64.0, 580.0], // Continuing south outside the city wall
-      [165.0, -80.0, 860.0], // Lower Kidron gardens (Yoma 58b / Me'ilah 11a)
+      [126.0, -78.0, 442.0], // Down the narrow ravine east of Ir David
+      [92.0, -108.0, 547.0], // Past the Gichon, outside the city wall
+      [64.0, -114.5, 703.0],
+      [10.0, -121.0, 855.0], // Lower Kidron gardens (Yoma 58b / Me'ilah 11a)
     ],
     0x46b8e8,
     0x1c7ec4,
@@ -1197,10 +1199,12 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       [250, -56.0, 20], // Descending into Nachal Kidron east of Har HaBayis
       [270, -58.0, 140], // Flowing south-southeast along the Kidron gorge
       [240, -56.0, 270],
-      [175, -60.0, 460],
-      [165, -66.0, 680],
-      [165, -82.0, 900],
-      [210, -88.0, 1140], // Continuing well outside the city toward the Judean Desert & Dead Sea
+      [126, -78.0, 442],
+      [92, -108.0, 547],
+      [64, -114.5, 703],
+      [10, -121.0, 855],
+      [-84, -126.0, 1096],
+      [36, -128.0, 1302], // Continuing well outside the city toward the Judean Desert & Dead Sea
     ],
     0x5be8ff,
     0x1fb3e8,

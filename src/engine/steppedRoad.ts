@@ -15,14 +15,15 @@ const tyropoeonLanding: [number, number] = [
   robinsonZ - 60.48 * Math.sin(westStreetYaw) + 8.5 * Math.cos(westStreetYaw),
 ];
 
-// True 1-to-1 georeferenced Stepped Pilgrimage Road (~530 m stepped climb from Shiloach north coping
-// at z=809.6 m to Tyropoeon landing below Robinson's Arch; ~598 m from Shiloach Pool center to SW corner).
+// True 1-to-1 georeferenced Stepped Pilgrimage Road (~530 m stepped climb from the court of the Shiloach
+// to the Tyropoeon landing below Robinson's Arch; ~600 m from the middle of the Shiloach Pool to the SW corner). South of the
+// Lower Plaza it keeps west of the mouth of Chizkiyahu's tunnel. The street that was dug runs up to 25 m farther west there.
 export const PILGRIMAGE_PATH: readonly [number, number][] = [
-  [-96.4, 809.6], // 0: outer face of Shiloach Pool north coping (pool north steps at z=812.6)
-  [-96.4, 806.1], // 1: 3.5 m stepped approach rising from Shiloach north coping onto lower Tyropoeon grade
-  [-102.0, 760.0], // 2: lower Tyropoeon stepped climb (drainage channel directly beneath)
-  [-108.0, 710.0], // 3
-  [-114.5, 658.0], // 4
+  [-122, 816.5], // 0: on the paved court beside the Shiloach Pool
+  [-132.5, 816], // 1: over the foot of the slope
+  [-143, 808.5], // 2: up past the mouth of Chizkiyahu's tunnel, which opens east of the road, as in the ground
+  [-147.2, 782], // 3
+  [-137, 690], // 4: lower Tyropoeon stepped climb (drainage channel directly beneath)
   [-119.5, 622.0], // 5: Lower Plaza south edge (14 × 26 m terrace, z=596..622)
   [-120.5, 596.0], // 6: Lower Plaza north edge (~215 m N of pool, ~360 m S of SW)
   [-121.0, 588.0], // 7: Stepped Pink-Limestone Podium (IAA 25046, on eastern street edge)
@@ -35,6 +36,9 @@ export const PILGRIMAGE_PATH: readonly [number, number][] = [
   [-155.0, 303.0], // 14: approach bend toward Robinson's Arch
   tyropoeonLanding, // 15: connects flush to Robinson's Arch street (u=60.48 m, d=8.5 m, -70 amos)
 ];
+
+/** South of this z (m) the road is drawn in Bayis Shlishi too, by the festival of the water drawing. */
+export const ROAD_FOOT_Z = 757;
 
 export interface RoadTread {
   mx: number; mz: number; yaw: number; len: number; y: number; start: number; end: number;
@@ -54,8 +58,8 @@ export function steppedRoad(pts: readonly [number, number][], width: number, ste
     const [bx, bz] = pts[s + 1]!;
     const dist = Math.hypot(bx - ax, bz - az);
     const rise = Math.abs(fixedGrades[s + 1] - fixedGrades[s]);
-    // Shorter courses where the upper street climbs the steep western slope.
-    const run = isPilgrimage && s >= 11 ? (s >= 13 ? 1.25 : 1.65) : stepMeters;
+    // Shorter courses where the upper street climbs the steep western slope, and from the pool, where the valley is as steep.
+    const run = !isPilgrimage ? stepMeters : s >= 13 ? 1.25 : s >= 11 ? 1.65 : 1.9;
     const n = Math.max(1, Math.round(dist / run), Number.isFinite(rise) ? Math.ceil(rise / 0.19) : 0);
     const yaw = Math.atan2(az - bz, bx - ax);
     const len = dist / n;
@@ -170,7 +174,7 @@ export function pilgrimageTreads(): readonly RoadTread[] {
 }
 
 export function pilgrimageFloor(x: number, z: number): number | null {
-  if (x < -185 || x > -89 || z > SHILOACH.z || z < 240) return null;
+  if (x < -185 || x > -89 || z > PILGRIMAGE_PATH[0]![1] + 5 || z < 240) return null;
   for (const t of pilgrimageTreads()) {
     const dz = z - t.mz;
     if (dz > 10) break;

@@ -37,15 +37,15 @@ import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetY
 import { indexExact, refreshStaticRoot } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
-import { buildJerusalemPilgrims, type PilgrimTread } from './jerusalemPilgrims';
+import { buildJerusalemPilgrims, mikvehSite, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { Carving, limestoneTone } from './stoneCarving';
 import { goatHairWeave, type CityExpansion, type CityMaterials } from './cityErasKit';
 import { FIRST_WALL, THIRD_WALL, insideCityWalls, nearCityWall } from './jerusalemWalls';
 import { AMAH, HAR_HABAYIS } from '../data/dimensions';
-import { SCALE_PIVOT_METERS } from '../data/units';
+import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
 import type { TempleEraId } from '../data/eras';
-import { HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
+import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS, pointDist } from '../data/herodianMount';
 import {
   GLSL_HORIZON,
   MODERN_AERIAL_NEAR_RECT,
@@ -247,6 +247,24 @@ function nearArchaeologicalLandmark(x: number, z: number, pad: number): boolean 
   return false;
 }
 
+/**
+ * The two western baths of the Ophel stand lower on the slope, among the houses, when the amah is 54 or 57.6 cm. Each one is a line
+ * down the middle of its basin and its steps, [ax, az, bx, bz] in metres.
+ */
+let westernBaths: readonly (readonly [number, number, number, number])[] | undefined;
+const BATH_HALF_WIDTH = 3.4;
+
+function nearWesternBath(x: number, z: number, pad: number): boolean {
+  westernBaths ??= [AMAH_STANDARDS.rav_moshe_54.meters, AMAH_STANDARDS.chazon_ish.meters].flatMap((meters) =>
+    ([[-38, 48], [-10, 49]] as const).map(([u, d]) => {
+      const site = mikvehSite(HERODIAN_AMOS.doubleGate, u, d, 6.2, 9.2, meters);
+      const [cx, , cz] = templeAmosToWorldMeters(site.x, 0, site.z, meters / AMAH);
+      const [s, c] = [Math.sin(HERODIAN_WALLS_AMOS.southYaw), Math.cos(HERODIAN_WALLS_AMOS.southYaw)];
+      return [cx - 1.5 * s, cz - 1.5 * c, cx + 7.5 * s, cz + 7.5 * c] as const;
+    }));
+  return westernBaths.some(([ax, az, bx, bz]) => nearSegment(x, z, ax, az, bx, bz, BATH_HALF_WIDTH + pad));
+}
+
 /** Shared Mount, Approach & Valley clearance used for ancient city placement. */
 function isAncientCityClear(x: number, z: number, pad: number): boolean {
   if (x > 142) return false;
@@ -254,7 +272,7 @@ function isAncientCityClear(x: number, z: number, pad: number): boolean {
   if (x > -235 && x < -145 && z > 192 && z < 292) return false;
   if (x > -445 && x < -150 && z > 84 && z < 124) return false;
   if (x > -425 && x < -125 && Math.abs(z) < 22) return false;
-  if (nearArchaeologicalLandmark(x, z, pad)) return false;
+  if (nearArchaeologicalLandmark(x, z, pad) || nearWesternBath(x, z, pad)) return false;
   for (const spec of MOUNT_APPROACHES) {
     const along = spec.axis === 'x' ? x : z;
     const across = spec.axis === 'x' ? z : x;

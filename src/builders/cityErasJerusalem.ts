@@ -461,13 +461,13 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   const city = new CityExpansion('city-rishon');
   const rand = seededRandom(480170);
   const rects: readonly Rect[] = [
-    [52, 130, 266, 350], [57, 120, 356, 393], [111, 156, 388, 434], [-34, 9, 603, 649], [-50, -9, 250, 312], [8, 54, 271, 313],
+    [52, 130, 266, 350], [-7, 37, 454, 502], [28, 68, 538, 578], [-34, 9, 603, 649], [-50, -9, 250, 312], [8, 54, 271, 313],
     [18, 86, 174, 272], [64, 92, 208, 236], [-24, 24, 209, 249], [-72, 72, 314, 369], [-324, -304, 210, 230],
   ];
   const lines: readonly (readonly [readonly Pt[], number])[] = [
     [[[0, 244], [-2.5, 308], [-3.6, 360], [-5.5, 382], [-10, 420], [-10, 564], [-13, 608.6]], 6.6],
     ...RISHON_WALLS.map((line) => [line, 5] as const),
-    [[[118, 432], [58, 590]], 5], [BROAD_WALL, 5],
+    [[[44, 560], [40, 640], [30, 712]], 7], [BROAD_WALL, 5],
   ];
   const open = (x: number, z: number): boolean => z > 144 && !rects.some((r) => inRect(r, x, z))
     && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
@@ -501,7 +501,7 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   const iron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 3.7, alley: 5, bend: 3 } as const;
   house('rishon-ir-david-houses', infill, lanes, 0.38, [
     { ...iron, area: [[-54, 371], [-15, 371], [-15, 604], [-35, 650], [-43, 673], [-59, 480]], yaw: PI / 2, lane: 3.6, front: -12.3 },
-    { ...iron, area: [[-1, 371], [56, 371], [56, 394], [110, 394], [115, 480], [73, 646], [10, 662], [10, 602], [-1, 602]], yaw: PI / 2, lane: 3.6, front: 0.4 },
+    { ...iron, area: [[-1, 371], [104, 371], [88, 400], [54, 438], [36, 476], [32, 512], [30, 600], [27, 646], [10, 658], [10, 602], [-1, 602]], yaw: PI / 2, lane: 3.6, front: 0.4 },
   ]);
   house('rishon-mishneh-houses', mishneh, ways, 0.3, [
     { ...iron, area: [[-252, 224], [-158, 232], [-158, 268], [-151, 328], [-144, 370], [-139, 418], [-134, 472], [-160, 474], [-252, 460]], yaw: 1.72, lane: 3.6, front: -197.1 + 3.6 },
@@ -570,14 +570,14 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   // Nechemyah 3:26 and 12:37 name Sha'ar HaMayim in the east, beside the Ophel. That Bayis Rishon had a gate in the same place
   // is an estimate.
   const gates = new CellSolids();
-  gateHouse(...stand(gates, 121.6, 446, 12.6, 9.4, PI / 2), { tint: TINT.ashlar });
+  gateHouse(...stand(gates, 48.5, 458, 12.6, 9.4, 1.07), { tint: TINT.ashlar });
   gates.emit(city, 'rishon-water-gate', stone, { source: 'ir_david', layer: 'estimated', tier: 1 });
 
   // --- Terraces on the slope to the Kidron, below the wall ------------------------------------------------
   const terraces = new CellSolids();
   for (let i = 0; i < 5; i++) {
     const out = 20 + i * 13;
-    wallAlong(terraces, ground, [[121 + out, 452], [118 + out, 486], [100 + out, 560], [80 + out, 640], [66 + out * 0.8, 690]], { thickness: 0.9, height: 1.15, tint: TINT.rubble, step: 6.5, foot: 1 });
+    wallAlong(terraces, ground, [[62 + out * 0.8, 470], [50 + out * 0.8, 520], [66 + out * 0.45, 575], [52 + out * 0.45, 640], [40 + out * 0.45, 690]], { thickness: 0.9, height: 1.15, tint: TINT.rubble, step: 6.5, foot: 1 });
   }
   terraces.emit(city, 'rishon-kidron-terraces', stone, { ...infill, tier: 2 });
   return city;
@@ -606,8 +606,8 @@ export const NECHEMYAH_GATES = [
   { id: 'hatanurim', he: 'מגדל התנורים', verse: '3:11', at: [-44, 156], yaw: -PI / 2, tower: true },
   { id: 'hagai', he: 'שער הגיא', verse: '3:13', at: [-44, 194.2], yaw: -PI / 2, tower: false },
   { id: 'haashpos', he: 'שער האשפות', verse: '3:14', at: [-22, 656], yaw: 0, tower: false },
-  { id: 'haayin', he: 'שער העין', verse: '3:15', at: [40, 650.7], yaw: 0.15, tower: false },
-  { id: 'hamayim', he: 'שער המים', verse: '3:26', at: [106.4, 422], yaw: PI / 2 - 0.05, tower: false },
+  { id: 'haayin', he: 'שער העין', verse: '3:15', at: [7.6, 654], yaw: 0.51, tower: false },
+  { id: 'hamayim', he: 'שער המים', verse: '3:26', at: [84, 381], yaw: 0.88, tower: false },
   { id: 'hasusim', he: 'שער הסוסים', verse: '3:28', at: [84.2, 188], yaw: PI / 2 - 0.05, tower: false },
   { id: 'hamifkad', he: 'שער המפקד', verse: '3:31', at: [124.5, -150], yaw: PI / 2 + 0.44, tower: false },
 ] as const satisfies readonly { id: string; he: string; verse: string; at: Pt; yaw: number; tower: boolean }[];
@@ -619,7 +619,7 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
   const city = new CityExpansion('city-ezra');
   const rand = seededRandom(52000);
   const rects: readonly Rect[] = [
-    [52, 130, 266, 350], [111, 156, 388, 434], [-34, 9, 603, 649], [-161, -111, 345, 395], [58, 112, 350, 396], [-712, -660, 208, 262],
+    [52, 130, 266, 350], [28, 68, 538, 578], [-34, 9, 603, 649], [-161, -111, 345, 395], [-8, 34, 432, 476], [-712, -660, 208, 262],
   ];
   const lines: readonly (readonly [readonly Pt[], number])[] = [
     [[[0, 218], [0, 310], [-10, 420], [-13, 608.6]], 4.8], [EZRA_WALL, 4], [EZRA_CROSS_WALL, 4], [BROAD_WALL, 3.4], [BROAD_WALL_DUG, 5.2],
@@ -670,7 +670,7 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
       return true;
     });
   };
-  broken([[-42, 402], [98, 402], [96, 470], [66, 640], [-34, 648]], PI / 2, 0.035);
+  broken([[-42, 402], [60, 402], [12, 440], [8, 552], [18, 606], [18, 640], [-34, 648]], PI / 2, 0.035);
   broken([[-500, 262], [-420, 232], [-268, 222], [-60, 230], [-66, 470], [-280, 456], [-470, 416]], 0.7, 0.012);
   city.scatter('ezra-houses-of-the-returned', returneesHouse(), stone, homes, { ...few, tier: 1 });
   city.scatter('ezra-houses-not-built', ruinedHouse(), stone, ruins, { ...few, tier: 1 });
@@ -708,7 +708,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
     [-568, -502, 84, 168],
   ];
   // The street on the ridge of Ir David. The pool of the First Temple beside it was no longer in use.
-  const ridge: readonly Pt[] = [[-6, 384], [-10, 420], [-10, 564], [-14, 640], [-22, 720], [-24, 790]];
+  const ridge: readonly Pt[] = [[-6, 384], [-10, 420], [-10, 564], [-14, 640], [-22, 720], [-34, 790]];
   const open = (x: number, z: number): boolean => (site.clear(x, z, 1.2) || (inRect([-40, 16, 392, 648], x, z) && distanceToLine(ridge, x, z) > 5)) && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half);
   const plot = new Plot(open, site.trees);
   const life = { source: 'sheni_yerushalayim_houses', layer: 'estimated' } as const;
@@ -729,7 +729,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
 
   // --- Public mikvaos on the way up to the southern gates -------------------------------------------------------------
   const pools = new CellSolids();
-  for (const [x, z, yaw] of [[-88, 404, 0.1], [-30, 392, 0], [22, 402, -0.1], [-90, 560, 0], [-70, 700, 0.15], [40, 540, 0]] as const) {
+  for (const [x, z, yaw] of [[-88, 404, 0.1], [-30, 392, 0], [22, 402, -0.1], [-90, 560, 0], [-70, 700, 0.15], [0, 520, 0]] as const) {
     if (plot.claim(x, z, 11.4, 14.4, yaw)) publicMikveh(...stand(pools, x, z, 10, 13, yaw, 1.9));
   }
   pools.emit(city, 'sheni-public-mikvaos', stone, { ...life, tier: 2 });
@@ -763,7 +763,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   houses('sheni-upper-city-houses', life, housePair('tiled'), [{ ...terraced, bend: 4, area: upper, yaw: 0.72, lane: 4 }], 0.7);
   houses('sheni-lower-city-houses', life, housePair('court'), [
     { ...terraced, area: [[-142, 330], [-15.6, 330], [-15.6, 600], [-20, 640], [-28, 720], [-30, 796], [-50, 868], [-56, 800], [-100, 780], [-118, 600], [-134, 420]], yaw: PI / 2, front: -15.4 + 3.7 },
-    { ...terraced, area: [[0, 330], [62, 330], [128, 392], [121, 480], [87, 678], [28, 814], [-20, 850], [-18, 790], [-16, 720], [-8, 640], [-4, 600], [-4, 420]], yaw: PI / 2, front: -4.2 },
+    { ...terraced, area: [[0, 330], [62, 330], [122, 334], [90, 376], [36, 420], [8, 466], [8, 540], [12, 590], [18, 640], [8, 684], [-8, 728], [-16, 720], [-8, 640], [-4, 600], [-4, 420]], yaw: PI / 2, front: -4.2 },
     { ...terraced, area: [[-204, 440], [-196, 330], [-160, 330], [-150, 420], [-136, 520], [-130, 640], [-118, 760], [-116, 800], [-118, 884], [-150, 850], [-196, 690], [-204, 520]], yaw: 1.66 },
   ], 0.8);
   // The new quarter in the north stays strictly inside the Third Wall (no houses crossing or extending outside the wall).

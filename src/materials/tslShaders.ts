@@ -2058,7 +2058,9 @@ export function createTslSceneBridge(options: {
       const layer = (h: Node<'float'>) => exp(max(h.add(78), -20).div(-24));
       const end = layer(positionWorld.y);
       const fall = ray.y.div(24);
-      const depth = dist.mul(select(abs(fall).lessThan(0.01), end, layer(cameraPosition.y).sub(end).div(fall)));
+      // Clear below the lower limit of the layer, as in `useAerialHaze`.
+      const level = select(positionWorld.y.lessThan(-98), float(0), end);
+      const depth = dist.mul(select(abs(fall).lessThan(0.01), level, layer(cameraPosition.y).sub(end).div(fall)));
       const mistLuma = dot(uMist.rgb, vec3(0.2126, 0.7152, 0.0722));
       const night = float(1).sub(smoothstep(0.05, 0.25, mistLuma));
       const bankNoise = fbm2Fast(positionWorld.xz.mul(0.0046).add(vec2(0.0035, 0.0012).mul(uTime)), true);

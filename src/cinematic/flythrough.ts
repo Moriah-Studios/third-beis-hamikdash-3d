@@ -13,7 +13,7 @@
  * Data in src/data/dimensions.ts is in amos; this file converts to metres once.
  */
 import * as THREE from 'three';
-import { chizkiyahuTunnelInfo, clampChannelCamera, earlyBasinHeight, hasChizkiyahuTunnel, shiloachLanding, springApproach, TUNNEL_WALK_RADIUS, type ChannelSection } from '../data/chizkiyahuTunnel';
+import { chizkiyahuTunnelInfo, clampChannelCamera, earlyBasinHeight, hasChizkiyahuTunnel, leavesAtSpring, shiloachLanding, springhouseBlocks, TUNNEL_WALK_RADIUS, type ChannelSection } from '../data/chizkiyahuTunnel';
 export { chizkiyahuTunnelInfo } from '../data/chizkiyahuTunnel';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
@@ -2991,9 +2991,7 @@ export class WalkGround {
 
   cityFloor(x: number, z: number): number | null {
     if (this.presentOnly || !hasChizkiyahuTunnel(this.era)) return null;
-    if (this.era === 'bayis_sheni' && z < 809.6) return pilgrimageFloor(x, z) ?? springApproach(x, z);
-    if (z < 424 && !(this.era === 'bayis_shlishi' && this.existingPlatform)) return springApproach(x, z);
-    const landing = shiloachLanding(x, z, this.era);
+    const landing = (this.era === 'bayis_sheni' ? pilgrimageFloor(x, z) : null) ?? shiloachLanding(x, z, this.era);
     if (landing !== null || this.era === 'bayis_shlishi' || this.era === 'bayis_sheni') return landing;
     const shelf = earlyBasinHeight(x, z);
     return Number.isFinite(shelf) ? Math.max(shelf, terrainHeightAt(x, z)) : null;
@@ -3083,11 +3081,7 @@ export class WalkGround {
     const channel = this.channel(x, z, feet);
     if (channel) return channel.offset > TUNNEL_WALK_RADIUS + 1e-6;
     const wz = z * this.amahMeters;
-    if (!this.presentOnly && wz >= 423.35 && wz < 431.4 && hasChizkiyahuTunnel(this.era)
-        && !(this.era === 'bayis_shlishi' && this.existingPlatform)) {
-      const wx = this.worldX(x);
-      if (wx >= 144 && wx <= 152 && (Math.abs(wx - 148) > 0.72 || wz >= 424)) return true;
-    }
+    if (!this.presentOnly && springhouseBlocks(this.worldX(x), wz, feet * this.amahMeters, this.era)) return true;
     if (!this.presentOnly && this.era === 'givon') {
       const scale = this.amahMeters / AMAH;
       const [hillX, hillZ] = [this.worldX(x) / AMAH, z * scale];
@@ -4465,8 +4459,9 @@ export class CinematicFlythrough {
     if (prior && prior.offset <= TUNNEL_WALK_RADIUS + 1e-6 && Number.isFinite(prior.ceiling)) {
       // An orbit can cross a whole wall in a single event. Stay in the
       // last valid section even if the proposed eye is beyond the rock.
+      // Only the open pool of the spring lets it out.
       channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era);
-      if (!channel) {
+      if (!channel && !leavesAtSpring(cam, prior)) {
         cam.copy(prev);
         channel = prior;
       }

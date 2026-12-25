@@ -111,6 +111,7 @@ const STYLE_CSS = `
 }
 /* Below the Horizon Compass while it shows. */
 body:has(.vc-horizon-compass:not([hidden])) .vc-legend.vc-certainty { --vc-top: calc(max(88px, env(safe-area-inset-top) + 78px) + 56px); }
+body:has(.vc-horizon-compass:not([hidden])):has(.hud[data-camera="explore"][data-mode="full"]) .vc-legend.vc-certainty { --vc-top: calc(max(10px, env(safe-area-inset-top, 0px)) + 152px + var(--hud-vv-top, 0px)); }
 /* Beside the open drawer, as the map is. The wide drawer leaves no room. */
 body:has(.hud.has-drawer) .vc-legend.vc-certainty {
   --vc-beside: calc(var(--hud-edge, 12px) + var(--hud-rail-w, 78px) + var(--hud-drawer, 430px) + 16px);

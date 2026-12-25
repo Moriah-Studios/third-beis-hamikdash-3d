@@ -20,17 +20,20 @@ import { AMAH, INNER_GATES, KIYOR, MENORAH, ulamTopAt } from '../data/dimensions
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, SECOND_TEMPLE_GALLERY, secondTempleUlamTopAt } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
+import { COPING_INSIDE, COURT_SLABS, earlyBasinHeight, INLET_HALF, INLET_WALK, POOLSIDE, poolCourse, SHILOACH_FOOT, SHILOACH_INLET, SHILOACH_POOL, SHILOACH_STEPS, shiloachLanding } from '../data/chizkiyahuTunnel';
 import { inspectionOnShabbos } from '../data/sequences';
 import { isFestivalStagedInEra } from '../data/sequencesMeta';
+import { SACRED_POINT_X } from '../data/units';
 import { FESTIVAL_SITES, getEventForEra, SHENI_WATCH } from '../data/events';
 import { givonGround } from '../data/givonGround';
 import { sheniWatchPost } from '../data/harHabayisLife';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
 import { WalkGround, setHakhelPlatformActive } from '../cinematic/flythrough';
 import { EZRAS_NASHIM_THIRD, HAKHEL_PLATFORM, NASHIM_STEPS } from '../specs/shittos';
-import { terrainHeightAt } from '../engine/scene';
+import { drawnTerrainHeightAt, isGroundCoarse, terrainHeightAt } from '../engine/scene';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
+import { PILGRIMAGE_PATH, pilgrimageFloor, pilgrimageTreads, ROAD_FOOT_Z } from '../engine/steppedRoad';
 import { GLSL_BILLBOARD, GLSL_NOISE, createAltarFireSystem, createPropheticWaterMaterial } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { applyBoxUV } from '../materials/textures';
@@ -1939,6 +1942,8 @@ interface Piece {
   readonly unless?: readonly EventStagingKey[];
   /** What stands in the Temple and gives way to this piece, such as the loaves that it exchanges. */
   readonly hides?: readonly Standing[];
+  /** It stands on ground that was surveyed in metres, and keeps its place and size at every length of the amah. */
+  readonly surveyed?: boolean;
   /** `since` is the time since the stage began, for what happens once and then stays as it is. */
   update?(elapsed: number, since: number): void;
 }
@@ -2343,7 +2348,7 @@ class Kit {
 }
 
 /** A piece from its meshes. */
-function piece(keys: readonly EventStagingKey[], meshes: readonly THREE.Object3D[], more: Pick<Piece, 'lamps' | 'unless' | 'hides' | 'update'> = {}): Piece {
+function piece(keys: readonly EventStagingKey[], meshes: readonly THREE.Object3D[], more: Pick<Piece, 'lamps' | 'unless' | 'hides' | 'surveyed' | 'update'> = {}): Piece {
   const group = new THREE.Group();
   group.name = keys.join('+');
   group.add(...meshes);
@@ -2563,6 +2568,158 @@ function drawLadle(m: Model): void {
   m.inMetal(() => {
     m.limb([v3(0, 0.1, 0), v3(0, -0.6, 0.01), v3(0, -0.96, 0.04)], [0.03, 0.026, 0.024], 6, GOLD);
     m.turned([[0, -1.1], [0.07, -1.1], [0.14, -1.05], [0.17, -0.97], [0.15, -0.92], [0.13, -0.95], [0.1, -1.02], [0, -1.04]], 10, { color: GOLD });
+  });
+}
+
+/**
+ * "He filled a golden flask of three log from the Shiloach" (Sukkah 4:9). The people stand on the stone that the city and the
+ * tunnel draw there, in world metres, so the piece does not grow with the amah. Bayis Rishon and Ezra have the pool behind the
+ * dam, and he draws from the channel that feeds it. Bayis Sheni has the great pool. The city does not build that one again in
+ * Bayis Shlishi, so its steps, its court, its water and the foot of the Stepped Road come from here.
+ */
+function drawFromShiloach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece {
+  const great = era === 'bayis_sheni' || era === 'bayis_shlishi';
+  const { x0, x1, z0, z1, rim, water: level, floor: bed, coping } = SHILOACH_POOL;
+  /** The stone under a place, or else the ground as it is drawn, in its fine or its coarse form. */
+  const floor = (x: number, z: number, coarse = false): number =>
+    (great ? pilgrimageFloor(x, z) : null) ?? shiloachLanding(x, z, great ? 'bayis_sheni' : era)
+    ?? Math.max(great ? -Infinity : earlyBasinHeight(x, z), drawnTerrainHeightAt(x, z, coarse));
+  const amos = (x: number, z: number): Vec3 => [x / AMAH, floor(x, z) / AMAH, z / AMAH];
+  const [kx, kz] = [site.shiloach[0] * AMAH, site.shiloach[2] * AMAH];
+  /** How far the middle of a water step lies from the edge of the pool, and how wide the step is. */
+  const treads = SHILOACH_STEPS.map(({ run }, i) => ({
+    run, middle: SHILOACH_STEPS.slice(0, i).reduce((sum, step) => sum + step.run, COPING_INSIDE) + run / 2,
+  }));
+  const west = (step: number): number => x0 + treads[step]!.middle;
+
+  const { man, woman, child, praying, hooded } = people(kit);
+  const elder = elderWithStaff(kit);
+  const near: readonly (readonly [shape: THREE.BufferGeometry, x: number, z: number, size?: number])[] = great
+    ? [[man, west(12), kz - 1.7], [elder, west(9) - 0.4, kz + 1.9], [praying, west(9) + 0.3, kz - 3.3], [woman, west(9) + 0.3, kz + 3.9, 0.94], [child, west(12), kz + 2.8, 0.62]]
+    : [[man, kx + 0.4, kz - 2.6], [elder, kx - 2.7, kz - 1.3], [praying, kx - 4.6, kz - 2.9], [woman, kx - 5.4, kz - 0.7, 0.94], [child, kx - 4.3, kz + 0.1, 0.62]];
+  const guests = kit.still('people at the pool', 'har_habayis',
+    near.map(([shape, x, z, size = 1], i): Part => ({ shape, at: amos(x, z), turn: heading(kx - x, kz - z), size, color: dyeOf(i + 1) })));
+
+  // "And the people go up with him." The six nearest go round on level stone, or on the even slope to the dam: up on the left
+  // side of the way, and down on its right side.
+  const loop: readonly (readonly [x: number, z: number])[] = great
+    ? [[x0 - 1.7, kz - 1.6], [x0 - 1.7, 818.4], [x0 - 8.3, 818.4], [x0 - 8.3, 816.6], [x0 - 0.1, 816.6], [x0 - 0.1, kz - 1.6]]
+    : [[SHILOACH_INLET.x + 3.2, 839], [SHILOACH_INLET.x + 3.2, 812], [SHILOACH_INLET.x + 4.8, 812], [SHILOACH_INLET.x + 4.8, 839]];
+  const way = loop.map(([x, z]) => ({ at: amos(x, z) }));
+  const men = kit.living([
+    // Priestly garments are not worn outside the Mikdash (Yoma 69a).
+    { role: 'israelite', action: 'draw_water', at: site.shiloach, yaw: great ? EAST + 0.12 : WEST - 0.12, seed: 21, name: 'the Kohen with the golden flask', source: 'har_habayis' },
+    ...range(6).map((i): Living => ({
+      role: i === 1 ? 'levi' : 'israelite', action: 'stand', way, closed: true, speed: 0.8, phase: 9, behind: i * 1.45, seed: 31 + i, detail: 0.025, name: `one who goes up ${i + 1}`, source: 'har_habayis',
+    })),
+  ]);
+
+  /** Not in the channel, in the way of those who go up, or on top of someone who stands there already. */
+  const taken = (x: number, z: number): boolean => Math.abs(x - SHILOACH_INLET.x) < INLET_HALF + INLET_WALK + 0.6
+    || Math.hypot(x - kx, z - kz) < 1.6 || near.some(([, px, pz]) => Math.hypot(x - px, z - pz) < 0.85)
+    || (great ? x < x0 + 0.7 && z < kz - 0.8 : Math.abs(x - SHILOACH_INLET.x - 4) < 1.7)
+    || (era === 'bayis_sheni' && POOLSIDE.some(([px, pz]) => Math.hypot(x - px, z - pz) < 0.9));
+  const places: Vec3[] = [];
+  const box = great ? [x0 - 2.5, x0 + 36, z0 - 2.5, z0 + 42] as const : [-115.5, -66, 816, 841.2] as const;
+  for (let [x, z] of scatter(19, 600, box, 0.74, taken)) {
+    if (great) {
+      // Each one on the middle of a narrow step or clear of the edge of a wide one, and nobody below the last dry step or in the
+      // corner where two flights meet.
+      const [a, b] = [x - x0, z - z0];
+      const into = Math.min(a, b);
+      const step = treads.find(({ run, middle }) => Math.abs(into - middle) <= run / 2);
+      if (step ? step === treads.at(-1) || Math.abs(a - b) < 0.6 : into > COPING_INSIDE - 0.25) continue;
+      if (step) {
+        const free = Math.max(0, step.run / 2 - 0.25);
+        const move = THREE.MathUtils.clamp(into, step.middle - free, step.middle + free) - into;
+        if (a < b) x += move;
+        else z += move;
+      }
+    }
+    places.push(amos(x, z));
+    if (places.length === 152) break;
+  }
+  const pilgrims = multitude(kit, 'har_habayis', places, site.shiloach, 'families', 14, 'pilgrims by the pool');
+
+  // Those who went before them are already on the way to the Mount: on the Stepped Road, or up the slope beside the tunnel.
+  const points = great ? [[x0 - 7, 817.4], ...PILGRIMAGE_PATH.slice(1, 4), [-145, 762]] as const : [[-92, 815], [-85, 811], [-81, 806], [-80.5, 800], [-78, 791], [-75.5, 780], [-75.4, 770], [-75.2, 762]] as const;
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+  const length = curve.getLength();
+  // On the road the height comes from its courses. On the ground it comes from here, so there the points lie close together.
+  const parts = Math.round(length * (great ? 2 : 10));
+  const trail = curve.getSpacedPoints(parts);
+  /** The four files keep to the right half of the road. Each holds the height of the ground at the points of the trail. */
+  const filesOn = (coarse: boolean) => [-1.2, -0.4, 0.4, 1.2].map((side) => {
+    const line = trail.map((point, i) => {
+      const along = trail[Math.min(parts, i + 1)]!.clone().sub(trail[Math.max(0, i - 1)]!).normalize();
+      return point.clone().addScaledVector(v3(-along.z, 0, along.x), side + (great ? 1.5 : 0));
+    });
+    for (const point of line) point.y = floor(point.x, point.z, coarse);
+    return line;
+  });
+  const fine = filesOn(false);
+  const rough = great ? fine : filesOn(true);
+  const crowd = kit.many('people who go up', 'har_habayis', hooded, range(88).map((i) => ({ at: amos(trail[0]!.x, trail[0]!.z), color: dyeOf(i + 4) })), {
+    reach: new THREE.Box3().setFromPoints(fine.flat()).applyMatrix4(new THREE.Matrix4().makeScale(1 / AMAH, 1 / AMAH, 1 / AMAH)).expandByScalar(5),
+  });
+  const climber = { at: [0, 0, 0] as [number, number, number], turn: 0, size: 1 };
+
+  const restored: THREE.Object3D[] = [];
+  if (era === 'bayis_shlishi') {
+    const block = (left: number, right: number, foot: number, top: number, north: number, south: number): THREE.BufferGeometry =>
+      new THREE.BoxGeometry((right - left) / AMAH, (top - foot) / AMAH, (south - north) / AMAH)
+        .translate((left + right) / 2 / AMAH, (foot + top) / 2 / AMAH, (north + south) / 2 / AMAH);
+    // The channel of this era goes down through the northern steps, with a walk on each side of it.
+    const course = (inset: number, run: number, y: number): THREE.BufferGeometry[] =>
+      poolCourse(inset, run, INLET_HALF + INLET_WALK).map(([a, b, c, d]) => block(a, b, bed, y, c, d));
+    const runnel = [-1, 1].map((side) => SHILOACH_INLET.x + side * (INLET_HALF + INLET_WALK));
+    const last = treads.at(-1)!;
+    const inside = last.middle + last.run / 2;
+    // The courses of the road, mitred at its bends as in the city of Bayis Sheni, up to where the people go out of sight.
+    const road = pilgrimageTreads().filter(({ mz }) => mz > ROAD_FOOT_Z).map(({ mx, mz, yaw, len, y, half, start, end }) => {
+      const course = new THREE.BoxGeometry(len, 12, 2 * half);
+      const at = course.getAttribute('position');
+      for (let i = 0; i < at.count; i++) at.setX(i, at.getX(i) + at.getZ(i) * (at.getX(i) < 0 ? start : end));
+      course.computeVertexNormals();
+      return course.rotateY(yaw).translate(mx, y - 6, mz).scale(1 / AMAH, 1 / AMAH, 1 / AMAH);
+    });
+    restored.push(kit.solid('pool of the Shiloach', 'shiloach_pilgrimage', 'jerusalemLimestone', [
+      ...road,
+      // Under the channel the foundation starts 1 cm farther in, so that it does not lie in the plane of its first step.
+      ...[[x0 - coping, runnel[0], 0], [runnel[0], runnel[1], 0.01], [runnel[1], x1 + coping, 0]].map(([a, b, back]) => block(a!, b!, SHILOACH_FOOT, bed, z0 - coping + back!, z1 + coping)),
+      ...course(-coping, coping + COPING_INSIDE, rim),
+      ...SHILOACH_STEPS.flatMap(({ y, run }, i) => course(treads[i]!.middle - run / 2, run, y)),
+      ...COURT_SLABS.map(([a, b, c, d]) => block(a, b, SHILOACH_FOOT, rim, c, d)),
+    ]));
+    const clear = kit.liquid({ mapping: 'world', scale: [0.55, 0.55], flow: [0.12, 0.05], ripple: 0.32, foam: 0.03, deepColor: '#0d4f5a', shallowColor: '#5fb0b4', clarity: 0.84 });
+    const surface = new THREE.Mesh(kit.own(new THREE.PlaneGeometry((x1 - x0 - 2 * inside) / AMAH, (z1 - z0 - 2 * inside) / AMAH)
+      .rotateX(-Math.PI / 2).translate((x0 + x1) / 2 / AMAH, level / AMAH, (z0 + z1) / 2 / AMAH)), clear);
+    surface.name = 'water of the Shiloach';
+    surface.renderOrder = 4;
+    restored.push(surface);
+  }
+
+  return piece(['sukkos_shiloach'], [...restored, guests, ...pilgrims, men.group, crowd], {
+    surveyed: true,
+    update: (t) => {
+      men.update(t);
+      const files = isGroundCoarse() ? rough : fine;
+      for (let i = 0; i < crowd.count; i++) {
+        const share = (Math.floor(i / 4) / 22 + (i % 4) * 0.013 + t / 52) % 1;
+        const file = files[i % 4]!;
+        const at = Math.min(share * parts, parts - 1e-3);
+        const [a, b] = [file[Math.floor(at)]!, file[Math.floor(at) + 1]!];
+        const [x, z] = [lerp(a.x, b.x, at % 1), lerp(a.z, b.z, at % 1)];
+        // The courses of the road are level, so the height on them comes from the course that he is on.
+        const y = (great ? floor(x, z) : lerp(a.y, b.y, at % 1)) + 0.03 * Math.abs(Math.sin(t * 2.9 + i * 1.7));
+        [climber.at[0], climber.at[1], climber.at[2]] = [x / AMAH, y / AMAH, z / AMAH];
+        climber.turn = heading(b.x - a.x, b.z - a.z);
+        // They come into view behind the last of the men, and go out of it farther up.
+        climber.size = (0.95 + (i % 3) * 0.04) * smoothstep(share, 0, 0.03) * (1 - smoothstep(share, 0.97, 1)) + 1e-3;
+        crowd.setMatrixAt(i, spotMatrix(climber, scratch.matrix));
+      }
+      crowd.instanceMatrix.needsUpdate = true;
+    },
   });
 }
 
@@ -2837,13 +2994,14 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   }
 
   // --- The pool of the Shiloach -----------------------------------------------
-  {
+  if (!tent) pieces.push(drawFromShiloach(kit, era, site));
+  else {
     const [x, w, z] = site.shiloach;
-    const [hx, hz, rim] = tent ? [4.2, 2.7, 1.8] : [7.2, 4.4, 2.6];
+    const [hx, hz, rim] = [4.2, 2.7, 1.8];
     const top = w + 0.35;
     const slab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): THREE.BufferGeometry =>
       new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate(x + (x0 + x1) / 2, w + (y0 + y1) / 2, z + (z0 + z1) / 2);
-    const foot = tent ? -1.2 : -2.4;
+    const foot = -1.2;
     /** A step all round the water, between two distances from its edge. */
     const ring = (a: number, b: number, y: number): THREE.BufferGeometry[] => [
       slab(-hx - b, hx + b, foot, y, -hz - b, -hz - a), slab(-hx - b, hx + b, foot, y, hz + a, hz + b),
@@ -2870,60 +3028,32 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     water.name = 'water of the Shiloach';
     water.renderOrder = 4;
 
-    const { man, woman, child, praying, hooded } = people(kit);
-    const round: readonly (readonly [shape: THREE.BufferGeometry, dx: number, dz: number, size?: number])[] = tent
-      ? [[man, -2.4, -hz - 0.8], [elderWithStaff(kit), 2, -hz - 1], [child, 3.1, -hz - 0.7, 0.62]]
-      : [[man, -3.1, -hz - 0.9], [elderWithStaff(kit), 2.4, -hz - 1.1], [praying, 4.3, -hz - 1.5], [woman, 6.2, -hz - 1, 0.94], [child, 5.4, -hz - 0.7, 0.62]];
+    const { man, child } = people(kit);
+    const round: readonly (readonly [shape: THREE.BufferGeometry, dx: number, dz: number, size?: number])[] =
+      [[man, -2.4, -hz - 0.8], [elderWithStaff(kit), 2, -hz - 1], [child, 3.1, -hz - 0.7, 0.62]];
     const guests = kit.still('people at the pool', 'har_habayis',
       round.map(([shape, dx, dz, size = 1], i): Part => ({ shape, at: [x + dx, top, z + dz], turn: heading(-dx * 0.7, 2 - dz), size, color: dyeOf(i + 1) })));
     // "And the people go up with him", towards the Azarah.
-    const floor = (px: number, pz: number): number => (tent ? gathering[1] : groundAt(px, pz));
+    const floor = gathering[1];
     /** A point of the way, `t` of it up from the pool, and `side` amos beside its middle. */
-    const up = (t: number, side: number, out: [number, number, number] = [0, 0, 0]): [number, number, number] => {
-      // In the Mishkan they turn back a little before the two trumpets at the gate.
-      out[0] = tent ? x - 2 - t * 13.4 - side * 0.2 : x + 4 - t * 16 + side;
-      out[2] = tent ? z - 7.9 - t * 2.4 + side : z - hz - 7 - t * 44 - t * t * 30;
-      out[1] = floor(out[0], out[2]);
-      return out;
-    };
+    // In the Mishkan they turn back a little before the two trumpets at the gate.
+    const up = (t: number, side: number): [number, number, number] => [x - 2 - t * 13.4 - side * 0.2, floor, z - 7.9 - t * 2.4 + side];
     // They go up on the left side of the way, and come down on its right side for the next ones.
-    const far = tent ? 1 : 0.52;
-    const steps = tent ? 5 : 9;
-    const lane = tent ? 1 : 1.7;
-    const way = [...range(steps + 1).map((i) => ({ at: up((i / steps) * far, -lane) })), ...range(steps + 1).map((i) => ({ at: up((1 - i / steps) * far, lane) }))];
+    const way = [...range(6).map((i) => ({ at: up(i / 5, -1) })), ...range(6).map((i) => ({ at: up(1 - i / 5, 1) }))];
     const men = kit.living([
       // "He filled a golden flask of three log from the Shiloach." Sukkah 4:9. Priestly garments are not worn outside the Mikdash (Yoma 69a).
       { role: 'israelite', action: 'draw_water', at: [x - 0.2, w + 0.02, z - hz + 0.5], yaw: SOUTH + 0.12, seed: 21, name: 'the Kohen with the golden flask', source: 'har_habayis' },
-      ...range(tent ? 4 : 6).map((i): Living => ({
-        role: i === 1 ? 'levi' : 'israelite', action: 'stand', way, closed: true, speed: 0.8, phase: 9, behind: i * (tent ? 1.3 : 1.45), seed: 31 + i, detail: 0.025, name: `one who goes up ${i + 1}`, source: 'har_habayis',
+      ...range(4).map((i): Living => ({
+        role: i === 1 ? 'levi' : 'israelite', action: 'stand', way, closed: true, speed: 0.8, phase: 9, behind: i * 1.3, seed: 31 + i, detail: 0.025, name: `one who goes up ${i + 1}`, source: 'har_habayis',
       })),
     ]);
-    // Those who went before them are already far up.
-    const poolside = scatter(19, tent ? 100 : 152, tent ? [-13, 14, -12, 11] : [-19, 19, -20, 12], 1.5, (dx, dz) =>
-      (Math.abs(dx) < hx + rim + 2.6 && Math.abs(dz) < hz + rim + 2.6)
-      || (tent ? dx < 1 && dz < -4 : dz < 0 && Math.abs(dx - 4 - (dz + hz + 7) * 0.33) < 5))
-      .map(([dx, dz]): Vec3 => [x + dx, floor(x + dx, z + dz), z + dz]);
+    const poolside = scatter(19, 100, [-13, 14, -12, 11], 1.5, (dx, dz) =>
+      (Math.abs(dx) < hx + rim + 2.6 && Math.abs(dz) < hz + rim + 2.6) || (dx < 1 && dz < -4))
+      .map(([dx, dz]): Vec3 => [x + dx, floor, z + dz]);
     const pilgrims = multitude(kit, 'har_habayis', poolside, site.shiloach, 'families', 14, 'pilgrims by the pool');
-    const ahead = range(tent ? 0 : 88);
-    const crowd = kit.many('people who go up', 'har_habayis', hooded, ahead.map((i) => ({ at: up(1, 0), color: dyeOf(i + 4) })), {
-      reach: new THREE.Box3().setFromPoints([up(far, -4), up(far, 4), up(1.1, -4), up(1.1, 4)].map(toV3)).expandByScalar(5),
-    });
-    const climber = { at: [0, 0, 0] as [number, number, number], turn: NORTH + 0.2, size: 1 };
-    pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, ...pilgrims, men.group, ...(tent ? [] : [crowd])], {
-      update: (t) => {
-        men.update(t);
-        for (const i of ahead) {
-          const share = (Math.floor(i / 4) / 22 + (i % 4) * 0.013 + t / 52) % 1;
-          up(far + 0.06 + share * (1 - far), ((i % 4) - 1.5) * 1.65 + Math.sin(i * 2.3) * 0.16, climber.at);
-          climber.at[1] += 0.06 * Math.abs(Math.sin(t * 2.9 + i * 1.7));
-          // They come into view behind the last of the men, and go out of it at the top of the hill.
-          climber.size = (0.95 + (i % 3) * 0.04) * smoothstep(share, 0, 0.03) * (1 - smoothstep(share, 0.97, 1)) + 1e-3;
-          crowd.setMatrixAt(i, spotMatrix(climber, scratch.matrix));
-        }
-        crowd.instanceMatrix.needsUpdate = true;
-      },
-    }));
-
+    pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, ...pilgrims, men.group], { update: (t) => men.update(t) }));
+  }
+  {
     const blower = kit.figure('chatzotzros', 'tiny', KOHEN, { right: [-0.1, 2.98, 0.9], left: [0.12, 2.9, 0.62], nod: -0.1 }, (m, { mouth }) => { drawTrumpet(m, mouth, v3(0, 0.14, 1), 'far', 1.4); });
     const [gx, gy, gz] = site.waterGate;
     const east = tent || era === 'bayis_rishon';
@@ -11074,9 +11204,21 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     look(temples);
   };
 
+  /** Take the scale of the Temple away from the pieces on surveyed ground. The inverse of `templeAmosToWorldMeters`. */
+  const seatSurveyed = (): void => {
+    const scale = temples?.scale.x ?? 1;
+    for (let i = 0; i < shown.length; i++) {
+      const { surveyed, group: part } = shown[i]!;
+      if (!surveyed) continue;
+      part.scale.setScalar(1 / scale);
+      part.position.x = SACRED_POINT_X * (scale - 1) / scale;
+    }
+  };
+
   /** Put all that moves in its place for the time now. */
   const pose = (): void => {
     if (!active || !kit || !group.visible) return;
+    seatSurveyed();
     const glow = air?.lampGlow ?? 1;
     const since = began === null ? 0 : elapsedNow - began;
     kit.update(elapsedNow);

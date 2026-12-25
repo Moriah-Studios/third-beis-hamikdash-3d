@@ -4419,6 +4419,8 @@ async function boot(): Promise<Temple> {
 
   // One transform for the whole app: units.ts, the same as `temples.position` and `temples.scale` below.
   const templeMeters = ([x, y, z]: Vec3): Vec3 => templeAmosToWorldMeters(x, y, z, temples.scale.x);
+  /** The same for the camera of a stage, which can be at a surveyed place. */
+  const stageMeters = (point: Vec3, { surveyedCamera }: SequenceStage): Vec3 => storyGlideToWorldMeters(point, temples.scale.x, surveyedCamera);
   const templeAmos = ({ x, y, z }: THREE.Vector3): [number, number, number] =>
     worldMetersToTempleAmos(x, y, z, temples.scale.x);
 
@@ -4745,7 +4747,8 @@ async function boot(): Promise<Temple> {
     }
     if (sequence?.id !== id && !fromStory && !playthroughCtrl?.active) track?.('avodah', id);
     const stage = stageIndex(id, index, era);
-    const { id: stageId, sceneState, cameraAmos } = stageOf({ id, stage });
+    const shown = stageOf({ id, stage });
+    const { id: stageId, sceneState, cameraAmos } = shown;
     const { pos, target, fov } = era === 'bayis_shlishi' && stageId === 'daily_terumas_hadeshen' && shittah.keveshDirection === 'east'
       ? { pos: [27.5, 6.8, -15.5] as Vec3, target: [28.5, 6.2, -5.0] as Vec3, fov: 54 }
       : cameraAmos;
@@ -4757,10 +4760,10 @@ async function boot(): Promise<Temple> {
     if (!vr?.isPresenting) {
       // Playthroughs and Guided Tours own the camera (onMoveCamera / storyCamera); do not clobber them when a lazy sequence loads.
       if (!playthroughCtrl?.active && !guidedTour?.active) {
-        if (deterministic) film.setCamera(templeMeters(pos), templeMeters(target), fov);
-        else film.flyTo(templeMeters(pos), templeMeters(target), fov);
+        if (deterministic) film.setCamera(stageMeters(pos, shown), stageMeters(target, shown), fov);
+        else film.flyTo(stageMeters(pos, shown), stageMeters(target, shown), fov);
       }
-    } else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false);
+    } else if (!playthroughCtrl?.active && !storyTheater?.active) teleportVrToAmos(pos, target, false, shown.surveyedCamera);
     if (!preserveTime) {
       timelapseOn = false;
       film.setLighting(following ? moment!.lighting : sceneState.lighting);
@@ -6137,8 +6140,9 @@ async function boot(): Promise<Temple> {
   /** True when the viewer has left the camera of the stage, by drag, key or a flight elsewhere. */
   const strayed = (): boolean => {
     if (!sequence) return false;
-    const { pos, target } = stageOf(sequence).cameraAmos;
-    const [eye, aim] = [new THREE.Vector3(...templeMeters(pos)), new THREE.Vector3(...templeMeters(target))];
+    const stage = stageOf(sequence);
+    const { pos, target } = stage.cameraAmos;
+    const [eye, aim] = [new THREE.Vector3(...stageMeters(pos, stage)), new THREE.Vector3(...stageMeters(target, stage))];
     const { position, target: look } = film.view;
     return position.distanceTo(eye) > 0.1 || look.clone().sub(position).angleTo(aim.sub(eye)) > 0.01;
   };
@@ -7130,8 +7134,8 @@ async function boot(): Promise<Temple> {
   };
   const teleportVrToStage = (): void => {
     if (!vr?.isPresenting || !sequence) return;
-    const { pos, target } = stageOf(sequence).cameraAmos;
-    teleportVrToAmos(pos, target, false);
+    const { cameraAmos: { pos, target }, surveyedCamera } = stageOf(sequence);
+    teleportVrToAmos(pos, target, false, surveyedCamera);
   };
   const enterVR = async (): Promise<boolean> => {
     if (engine.activeBackend === 'webgpu') {

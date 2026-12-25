@@ -899,7 +899,7 @@ function buildBayisRishonAxis(b: OverlayBuilder): THREE.Group {
   const gihonGroup = new THREE.Group();
   gihonGroup.name = 'rishon-gihon-ophel-bearing';
   tagSource(gihonGroup, 'warrens_shaft_gihon');
-  const gihon: readonly [number, number, number] = [132, -16, 411];
+  const gihon: readonly [number, number, number] = [56, -88, 552];
   const ophel: readonly [number, number, number] = [18, -4, 225];
   const gihonMat = b.stdMat({
     color: 0x58c9d4,

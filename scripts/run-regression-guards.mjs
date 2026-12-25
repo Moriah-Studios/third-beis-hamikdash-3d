@@ -21,6 +21,7 @@ const GUARDS = [
   ['scripts/test-esrog-story.mjs'],
   ['scripts/test-givon-tunnel-and-large-amah.mjs'],
   ['scripts/test-halacha-audit-fixes.mjs'],
+  ['scripts/test-ir-david-gihon-sculpt.mjs'],
   ['scripts/test-kedushah-korbanos-fixes.mjs'],
   ['scripts/test-keilim-craft.mjs'],
   ['scripts/test-loader-interactive.mjs'],

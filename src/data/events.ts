@@ -12,7 +12,8 @@
  * one in another era, `eraNote` quotes it. Where none does, `eraNote` and the narration say so.
  * Where the sources give no measurement, the note of the citation says that the model chose one.
  */
-import { MENORAH, MOUNTAIN_PYRE, SHULCHAN, type Vec3 } from './dimensions'
+import { LOWER_BASIN_WATER, SHILOACH_INLET, SHILOACH_POOL } from './shiloachPool'
+import { AMAH, MENORAH, MOUNTAIN_PYRE, SHULCHAN, type Vec3 } from './dimensions'
 import { ERA_LAYOUT, type TempleEraId } from './eras'
 import type { SequenceSceneState, SequenceStage } from './sequences'
 import type { TorahCitation } from './sources'
@@ -344,7 +345,7 @@ export interface FestivalSite {
   barrel: Vec3
   /** Between the two trumpets at the Water Gate. */
   waterGate: Vec3
-  /** The pool of the Shiloach, at the height of its water. */
+  /** Where the Kohen with the golden flask stands at the Shiloach. In the era of the tents: the middle of the pool, at the height of its water. */
   shiloach: Vec3
   /** The barley field, on the ground. */
   field: Vec3
@@ -390,14 +391,23 @@ const barrelBeside = ({ center: [x, y, z], rampHalf, foot }: FestivalAltar, tent
 
 const CAUSEWAY_END = { x1: MOUNTAIN_PYRE[0] - 13, y1: MOUNTAIN_PYRE[1] }
 
+const surveyed = (x: number, y: number, z: number): Vec3 => [x / AMAH, y / AMAH, z / AMAH]
 /**
- * Places in the land round Jerusalem. The pool lies in the valley south of Har HaBayis at true 1-to-1 scale,
- * about 600 metres from the SW corner ([-85.1, -88.3, 841.5] m = [-177, -184, 1753] amos). The field is in
- * the valley of Kidron: the Omer comes "from what is near", and no source names this valley. The land of the
- * model is not a map, so the other mountains stand where its ridges are.
+ * The real Shiloach. It was surveyed in metres and does not grow with the amah, so these are amos of 48 cm at every length of it.
+ * `great` is the lowest of the western steps of the pool of Bayis Sheni, level with the water. `dam` is the walk beside the
+ * channel that feeds the earlier pool, behind the dam.
+ */
+const SHILOACH_PLACES = {
+  great: surveyed(SHILOACH_POOL.x0 + 9.85, SHILOACH_POOL.water, 828),
+  dam: surveyed(SHILOACH_INLET.x + 1.15, LOWER_BASIN_WATER + 0.14, 840.8),
+}
+/**
+ * Places in the land round Jerusalem. The Shiloach lies in the valley south of Har HaBayis, about 600 metres from the south-western
+ * corner. The field is in the valley of Kidron: the Omer comes "from what is near", and no source names this valley. The land
+ * of the model is not a map, so the other mountains stand where its ridges are.
  */
 const JERUSALEM = {
-  shiloach: [-177, -184, 1753], field: [524, -130.2, 25], market: [924, -33, -36], beacon: [1574, 148, -415],
+  shiloach: SHILOACH_PLACES.great, field: [524, -130.2, 25], market: [924, -33, -36], beacon: [1574, 148, -415],
 } as const satisfies Partial<Record<keyof FestivalSite, Vec3>>
 
 /** The Mishkan and Shiloh share one plan. The court is 50 amos wide, so every set piece is smaller. */
@@ -558,6 +568,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       // Flush with the Square approach terrace's axial East parapet opening (x = 134 m = 279.17 amos, y = -3.5 amos).
       causeway: { x0: 278.5, y0: -3.5, ...CAUSEWAY_END, z: 0 },
       ...JERUSALEM,
+      shiloach: SHILOACH_PLACES.dam,
       // Moshe's Shulchan and Menorah stand between the ten tables and the ten lamps. Menachos 98b–99a.
       table: [R.vesselsX, 0.08, R.shulchanZ],
       menorah: [R.vesselsX, 0.08, R.menorahZ],
@@ -582,7 +593,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
   bayis_sheni_ezra: (() => {
     const site = secondTemple()
     const sanhedrin: Vec3 = [60, site.gathering[1], 44]
-    return { ...site, sanhedrin, shofar: add(sanhedrin, 0, 0, -6.5), gateSteps: [27.2, 13.54, 0], waterGate: [-14, site.waterGate[1], site.waterGate[2]] }
+    return { ...site, shiloach: SHILOACH_PLACES.dam, sanhedrin, shofar: add(sanhedrin, 0, 0, -6.5), gateSteps: [27.2, 13.54, 0], waterGate: [-14, site.waterGate[1], site.waterGate[2]] }
   })(),
   // Here Beis HaMoked stands with its hearth in the north, and two chambers stand beside the gate of Nikanor.
   bayis_sheni: (() => {
@@ -803,6 +814,8 @@ interface StageDraft extends Scene {
   shots?: Partial<Record<'tent' | TempleEraId, Shot>>
   /** A picture of the land, or of a room. It has the same size in every era. */
   fixed?: boolean
+  /** The place was surveyed in Yerushalayim, in metres. */
+  surveyed?: boolean
   eras?: Partial<Record<TempleEraId, SceneChange>>
 }
 
@@ -1044,8 +1057,11 @@ const SUKKOS: EventDraft = {
     {
       id: 'sukkos_shiloach_drawing', durationSec: 16, lighting: 'tamid_morning', audioCue: 'water',
       props: ['sukkos_shiloach', 'sukkos_water_gate'],
-      look: (site) => site.shiloach, fixed: true, shot: [[3.6, 4.3, 9.2], [0, 3, -5], 50],
-      shots: { tent: [[5.6, 4.2, 8.2], [-1.6, 1.9, -3], 48] },
+      look: (site) => site.shiloach, fixed: true, surveyed: true, shot: [[14.5, 6.2, 11.5], [-6, 4, -5], 50],
+      shots: {
+        tent: [[5.6, 4.2, 8.2], [-1.6, 1.9, -3], 48],
+        bayis_rishon: [[-10.5, 5.8, 15], [2, 2.6, -5], 50], bayis_sheni_ezra: [[-10.5, 5.8, 15], [2, 2.6, -5], 50],
+      },
       title: ['Drawing water from the Shiloach', 'שאיבת המים מן השילוח'],
       subtitle: ['“You shall draw water with joy”', '״ושאבתם מים בששון״'],
       badge: ['Early morning', 'עם שחר'],
@@ -6176,6 +6192,7 @@ function stageFor(draft: StageDraft, era: TempleEraId, site: FestivalSite): Fest
     id: draft.id,
     durationSec: draft.durationSec,
     cameraAmos: { pos: point(pos), target: point(target), fov },
+    ...(draft.surveyed && era !== 'mishkan' && era !== 'shiloh' && era !== 'givon' ? { surveyedCamera: true } : {}),
     sceneState: {
       lighting: draft.lighting,
       kohenGadolGarments: draft.garments ?? 'bigdei_zahav',

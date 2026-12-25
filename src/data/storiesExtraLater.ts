@@ -1885,8 +1885,8 @@ export const LATER_EXTRA_STORIES = {
         sourceId: 'asarah_beteves_siege',
         glide: [
           // From the east side of the court, high enough to see the siege bank over the south wall and the roofs of the Ophel.
-          { t: 0, pos: [40, 18.5, 192], target: [5, 2, 232], fov: 50 },
-          { t: 10, pos: [35, 19, 196], target: [2, 3.5, 232], fov: 42 },
+          { t: 0, pos: [40, 20, 192], target: [4, 2, 231], fov: 49 },
+          { t: 10, pos: [35, 20, 196], target: [2, 3.5, 232], fov: 42 },
         ],
       },
       {
@@ -3436,8 +3436,8 @@ export const LATER_EXTRA_STORIES = {
         },
         sourceId: 'tzidkiyahu_escape_cave',
         glide: [
-          { t: 0, pos: [166.8, -130.8, 1400.2], target: [119.0, -141.2, 1374.4], fov: 56 },
-          { t: 11, pos: [155.0, -132.8, 1394.4], target: [126.0, -140.2, 1372.6], fov: 52 },
+          { t: 0, pos: [25.0, -140.8, 1434.0], target: [-22.9, -151.2, 1408.2], fov: 56 },
+          { t: 11, pos: [13.2, -142.8, 1428.2], target: [-15.9, -150.2, 1406.4], fov: 52 },
         ],
       },
       {

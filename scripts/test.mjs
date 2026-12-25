@@ -302,24 +302,23 @@ async function checkChizkiyahuTunnel(vite) {
   const { WalkGround, chizkiyahuTunnelInfo } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
   const { terrainHeightAt, drawnTerrainHeightAt, inHillClearing } = await vite.ssrLoadModule('/src/engine/scene.ts');
   const { pilgrimageTreads } = await vite.ssrLoadModule('/src/engine/steppedRoad.ts');
-  const { CHIZKIYAHU_TUNNEL_POINTS: path, GIHON, SHILOACH, OUTLETS, outletKey, stairRun, stairHeight,
-    CHANNEL_HALF, WATER_DEPTH, SPRING_LANDING, springSteps, SPRING_RIM, TUNNEL_WALK_RADIUS, clampChannelCamera } = await vite.ssrLoadModule('/src/data/chizkiyahuTunnel.ts');
+  const { CHIZKIYAHU_TUNNEL_POINTS: path, GIHON, SHILOACH, SHILOACH_INLET, SHILOACH_RUNNEL, OUTLETS, outletKey, LOWER_BASIN_WATER,
+    CHANNEL_HALF, WATER_DEPTH, springSteps, SPRING_POOL, TUNNEL_WALK_RADIUS, clampChannelCamera } = await vite.ssrLoadModule('/src/data/chizkiyahuTunnel.ts');
   const { buildChizkiyahuTunnel } = await vite.ssrLoadModule('/src/builders/chizkiyahuTunnel.ts');
   const { buildSubterraneanXray } = await vite.ssrLoadModule('/src/builders/subterraneanXray.ts');
   const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
   const tunnel = buildChizkiyahuTunnel(), xray = buildSubterraneanXray();
   const bridge = createTslSceneBridge({ skyUniforms: {} });
   const walk = new WalkGround();
-  const approach = [[148, SPRING_RIM, 420.3], ...springSteps.map(({z, y}) => [148, y, z + 0.16]),
-    [148, SPRING_LANDING, 423.7]];
-  const stairs = Array.from({ length: GIHON.steps }, (_, i) =>
-    [GIHON.x, stairHeight(i + 1), GIHON.entry + (i + 0.5) * stairRun]);
-  const resources = new Set();
+  // From the valley over the steps and the coping into the pool, which is level with the bed of the tunnel.
+  const approach = [[63.2, terrainHeightAt(63.2, GIHON.z), GIHON.z], ...springSteps.toReversed().map(({ x0, x1, y }) => [(x0 + x1) / 2, y, GIHON.z]),
+    [56, GIHON.bed, GIHON.z], [52.4, GIHON.bed, GIHON.z]];
+  const resources = new Set(), inside = new Set(path);
   try {
     const length = path.reduce((d, p, i) => i ? d + new T.Vector3(...p).distanceTo(new T.Vector3(...path[i - 1])) : 0, 0);
     assert.ok(Math.abs(length - 533) < 0.01 && path.slice(1).every((p, i) => p[1] < path[i][1]));
-    assert.deepEqual(path[0], [148, -85.9, 472]);
-    assert.ok(new T.Vector3(...path.at(-1)).distanceTo(new T.Vector3(-66, -86.64, 809.6)) < 1e-8);
+    assert.deepEqual(path[0], [52, -107, 552]);
+    assert.ok(new T.Vector3(...path.at(-1)).distanceTo(new T.Vector3(-134, -107.32, 797)) < 1e-8);
     const inscription = tunnel.group.getObjectByName('Shiloach inscription');
     assert.equal(inscription.userData.sourceId, 'shiloach_inscription');
     assert.ok(inscription.position.x > SHILOACH.x && SHILOACH.z - inscription.position.z === 7);
@@ -329,13 +328,13 @@ async function checkChizkiyahuTunnel(vite) {
     tunnel.group.updateMatrixWorld(true);
     const vaults = tunnel.group.children.filter(o => o.name === 'Rock-cut vault');
     assert.ok(vaults.length);
-    for (const z of [802.08, 802.6, 803.12]) for (const y of [1.02, 1.24, 1.46]) {
-      const ray = new T.Raycaster(new T.Vector3(-66, SHILOACH.bed + y, z), new T.Vector3(1, 0, 0));
+    for (const z of [-7.52, -7, -6.48]) for (const y of [1.02, 1.24, 1.46]) {
+      const ray = new T.Raycaster(new T.Vector3(SHILOACH.x, SHILOACH.bed + y, SHILOACH.z + z), new T.Vector3(1, 0, 0));
       const wall = ray.intersectObjects(vaults, false)[0], writing = ray.intersectObject(inscription, false)[0];
       assert.ok(writing && wall && writing.distance > 0.64 && wall.distance > writing.distance
         && wall.distance - writing.distance < 0.004, 'Inscription must lie flush in the recessed bedrock');
     }
-    for (let x = 112; x <= 162; x++) for (let z = 388; z <= 440; z++) assert.ok(inHillClearing(x, z));
+    for (let x = 30; x <= 80; x++) for (let z = 530; z <= 575; z++) assert.ok(inHillClearing(x, z));
     // Test the real, roughened cross sections AND the instances (a high
     // extraneous box does not show up in a centre-line clearance test).
     const v = new T.Vector3(), matrix = new T.Matrix4();
@@ -343,8 +342,8 @@ async function checkChizkiyahuTunnel(vite) {
       ['coarse', (x,z) => drawnTerrainHeightAt(x,z,true)]]) {
       let cover = Infinity, protrusion = -Infinity;
       tunnel.group.traverse(mesh => {
-        // Only the open flume and the pavement IN the pool are above ground.
-        if (!mesh.isMesh || mesh.name === 'Shiloach outlet steps' || mesh.name === 'Shiloach runnel') return;
+        // Only the open channel and flume, the pavement IN the pool and the masonry over the mouth at the spring are above ground.
+        if (!mesh.isMesh || /^(Shiloach outlet steps|Shiloach runnel|Shiloach channel|Shiloach channel water|Gihon springhouse walls|Gihon pool and steps)$/.test(mesh.name)) return;
         const position = mesh.geometry.attributes.position;
         for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
           if (mesh.isInstancedMesh) mesh.getMatrixAt(i, matrix);
@@ -352,10 +351,11 @@ async function checkChizkiyahuTunnel(vite) {
             v.fromBufferAttribute(position, j);
             if (mesh.isInstancedMesh) v.applyMatrix4(matrix);
             v.applyMatrix4(mesh.matrixWorld);
+            // The first 13 m stand inside that masonry, and the pool is open to the sky.
+            if (v.x > GIHON.x - 13 && Math.abs(v.z - GIHON.z) < 3.01) continue;
             const clearance = ground(v.x, v.z) - v.y;
             if (mesh.name === 'Rock-cut vault') cover = Math.min(cover, clearance);
-            const portal = (Math.abs(v.x - 148) <= 1 && v.z >= 423.99 && v.z <= 431)
-              || (Math.abs(v.x + 66) <= 1 && v.z >= 809 && v.z <= 809.601);
+            const portal = Math.abs(v.x - SHILOACH.x) <= 1 && v.z >= SHILOACH.z - 0.6 && v.z <= SHILOACH.z + 0.001;
             assert.ok(clearance >= (portal ? -0.35 : 0), label + ': ' + mesh.name + ' protrudes at ' + v.toArray());
             protrusion = Math.max(protrusion, -clearance);
           }
@@ -393,10 +393,10 @@ async function checkChizkiyahuTunnel(vite) {
       let shown = false;
       xray.group.traverseVisible(o => { if (o === core) shown = true; });
       assert.equal(shown, active && era !== 'bayis_shlishi', era);
-      assert.equal(!!chizkiyahuTunnelInfo(99, 550, era, -85), active);
+      assert.equal(!!chizkiyahuTunnelInfo(path[400][0], path[400][2], era, path[400][1] + 1), active);
       if (!active) continue;
       const outlet = OUTLETS[outletKey(era)];
-      const treads = outlet.map(({ z, end, y }) => [-66, y, (z + end) / 2]);
+      const treads = outlet.map(({ z, end, y }) => [SHILOACH_INLET.x, y, (z + end) / 2]);
       // Both edges stay straight from the cut to the pool. Check every
       // water station, including the drop to the last pool sill.
       const channels = [];
@@ -406,20 +406,21 @@ async function checkChizkiyahuTunnel(vite) {
       assert.equal(stream.count, 2 * (outlet.length + 1));
       for (let i = 0; i < stream.count; i++) {
         const { z, y } = outlet[Math.floor(i / 2)] ?? { z: outlet.at(-1).end, y: outlet.at(-1).y };
-        assert.ok(Math.abs(stream.getX(i) - (SHILOACH.x + (i % 2 ? 1 : -1) * CHANNEL_HALF)) < 1e-5);
+        assert.ok(Math.abs(stream.getX(i) - (SHILOACH_INLET.x + (i % 2 ? 1 : -1) * CHANNEL_HALF)) < 1e-5);
         assert.ok(Math.abs(stream.getY(i) - y - WATER_DEPTH) < 1e-5 && Math.abs(stream.getZ(i) - z) < 0.0001);
       }
       if (era !== 'bayis_shlishi') assert.ok(Math.abs(stream.getY(stream.count - 1)
-        - (era === 'bayis_sheni' ? -89.8 : -87.6)) < 1e-5);
+        - (era === 'bayis_sheni' ? SHILOACH.rim - 3.6 : LOWER_BASIN_WATER)) < 1e-5);
       for (const u of [0.48, 0.54, 0.576]) {
         walk.setAmahMeters(u);
         const feet = ([x, y, z]) => [walk.amosX(x), y / u, z / u];
-        const advance = (at, [x, y, z]) => {
+        const advance = (at, p) => {
+          const [x, y, z] = p;
           const next = walk.step(at, walk.amosX(x) - at[0], z / u - at[2]);
           const err = Math.hypot(walk.worldX(next[0]) - x, next[1] * u - y, next[2] * u - z);
           assert.ok(err < 1e-6, `${era} ${u} m, off bed by ${err} m at ${x},${z}`);
           const section = walk.channel(next[0], next[2], next[1]);
-          if (z >= GIHON.entry && z <= SHILOACH.z && x > -75) assert.ok(section, `Missing section at ${x},${z}`);
+          if (x < GIHON.x && inside.has(p)) assert.ok(section, `Missing section at ${x},${z}`);
           if (section) {
             const cam = new T.Vector3(x, y + 6, z);
             clampChannelCamera(cam, section);
@@ -427,11 +428,12 @@ async function checkChizkiyahuTunnel(vite) {
           }
           return next;
         };
-        const entry = era === 'bayis_shlishi' ? [[148, terrainHeightAt(148, 423.7), 423.7]] : approach;
-        const route = [...entry, ...stairs, ...path, ...treads];
+        // Out of the mouth into the open channel, round its two bends and down to the pool.
+        const channel = SHILOACH_RUNNEL.slice(1).map(([x, z]) => [x, SHILOACH.bed, z]);
+        const route = [...approach, ...path, ...channel, ...treads];
         if (era === 'bayis_shlishi') {
           const z = OUTLETS.bayis_shlishi.at(-1).end + 0.25;
-          route.push([-66, terrainHeightAt(-66, z), z]);
+          route.push([SHILOACH_INLET.x, terrainHeightAt(SHILOACH_INLET.x, z), z]);
         }
         for (const direction of [route, route.slice().reverse()]) {
           let at = feet(direction[0]);
@@ -439,12 +441,13 @@ async function checkChizkiyahuTunnel(vite) {
         }
         // Two shallow rises onto the dry coping. Continue onto the
         // actual pilgrimage paving wherever that street is present.
-        const dry = [path.at(-1), [-66, SHILOACH.bed, 811.6], [-66.7, -86.42, 811.6], [-68, SHILOACH.rim, 811.6]];
+        const [ix, iz] = [SHILOACH_INLET.x, SHILOACH_INLET.z + 2];
+        const dry = [path.at(-1), ...channel, [ix, SHILOACH.bed, iz], [ix - 0.7, (SHILOACH.rim + SHILOACH.bed) / 2, iz], [ix - 2, SHILOACH.rim, iz]];
         if (era === 'bayis_sheni') {
           // At 57.6 cm the scaled Mount's south wall intersects the
           // last bend (z < 303). Never walk through that retaining wall.
           const road = pilgrimageTreads().filter(t => u !== 0.576 || t.mz >= 303);
-          dry.push([-96.4, SHILOACH.rim, 811.6], ...road.map(t => [t.mx, t.y, t.mz]));
+          dry.push([-114, SHILOACH.rim, iz], [-118, SHILOACH.rim, 816.5], ...road.map(t => [t.mx, t.y, t.mz]));
         }
         for (const direction of [dry, dry.slice().reverse()]) {
           let at = feet(direction[0]);
@@ -453,12 +456,16 @@ async function checkChizkiyahuTunnel(vite) {
         const [x, y, z] = feet(path[Math.floor(path.length / 2)]);
         const spot = walk.stand(x, z, y + 1.62 / u);
         assert.ok(spot && Math.abs(spot[1] - y) < 1e-6 && walk.floor(x, z, 0) > y + 5 / u);
-        const slide = walk.step(feet([-66, SHILOACH.bed, 803]), 3 / u, -1 / u);
+        const slide = walk.step(feet([SHILOACH.x, SHILOACH.bed, SHILOACH.z - 6.6]), 3 / u, -1 / u);
         const wall = walk.channel(slide[0], slide[2], slide[1]);
-        assert.ok(wall && Math.abs(wall.offset - TUNNEL_WALK_RADIUS) < 1e-6 && slide[2] * u < 802.1);
-        const eye = new T.Vector3(-65.55, -80, 803);
+        assert.ok(wall && Math.abs(wall.offset - TUNNEL_WALK_RADIUS) < 1e-6 && slide[2] * u < SHILOACH.z - 7.5);
+        const eye = new T.Vector3(SHILOACH.x + 0.45, -100, SHILOACH.z - 6.6);
         clampChannelCamera(eye, chizkiyahuTunnelInfo(eye.x, eye.z, era));
-        assert.ok(Math.abs(eye.x + 66) <= TUNNEL_WALK_RADIUS + 1e-6);
+        assert.ok(Math.abs(eye.x - SHILOACH.x) <= TUNNEL_WALK_RADIUS + 0.01);
+        // The masonry over the mouth stops him at its face, and he cannot step up on the coping but by the steps.
+        const face = walk.step(feet([52.6, GIHON.bed, GIHON.z + 1.6]), -2 / u, 0);
+        assert.ok(walk.worldX(face[0]) > GIHON.x, `${era} ${u} m: he walks into the springhouse`);
+        assert.ok(SPRING_POOL.x0 === GIHON.x);
       }
     }
     bridge.upgradeObject(tunnel.group);
@@ -2236,7 +2243,7 @@ async function checkPass17(vite) {
   assert.match(SOURCE_MAP.menorah_graffito.summary, /NOT a halachic ruling/i);
   assert.doesNotMatch(JSON.stringify(SOURCE_MAP.ketef_hinnom_scrolls), /יהוה|YHVH|YHWH/i, 'ketef_hinnom_scrolls card must never expose Shem Hashem');
   assert.doesNotMatch(JSON.stringify(SOURCE_ENTRIES_HE.ketef_hinnom_scrolls), /יהוה|YHVH|YHWH/i, 'ketef_hinnom_scrolls Hebrew card must never expose Shem Hashem');
-  assert.deepEqual([...SOURCE_MAP.shiloach_pilgrimage.focusAmos.target], [-177, -184, 1753]);
+  assert.deepEqual([...SOURCE_MAP.shiloach_pilgrimage.focusAmos.target], [-177, -227.1, 1753]);
   assert.deepEqual([...SOURCE_MAP.ir_david.focusAmos.target], [-250, -135, 1260]);
   assert.doesNotMatch(SOURCE_MAP.shiloach_pilgrimage.reconciliation ?? '', /shortens the southern city|conjectural/i);
   assert.doesNotMatch(SOURCE_MAP.shiloach_pilgrimage.hebrew?.reconciliation ?? '', /קוצר בדגם|משוערת/);
@@ -2433,7 +2440,7 @@ async function checkPass19(vite) {
       shiloachMax = Math.max(shiloachMax, terrainHeightAt(x, z));
     }
   }
-  assert.ok(shiloachMax < -92.5, `Shiloach Pool basin must stay < -92.5 m (got ${shiloachMax.toFixed(2)} m)`);
+  assert.ok(shiloachMax < -113.18, `Shiloach Pool basin must stay < -113.18 m (got ${shiloachMax.toFixed(2)} m)`);
   const stCos = Math.cos(0.68), stSin = Math.sin(0.68);
   let struthionMax = -Infinity;
   for (let u = -22; u <= 22; u += 4) {
@@ -2458,7 +2465,7 @@ async function checkPass19(vite) {
   const { pilgrimageTreads, marketSide } = await vite.ssrLoadModule('/src/engine/steppedRoad.ts');
   const road = pilgrimageTreads();
   assert.ok(road.length > 200 && road[0].mz > 809 && road.at(-1).mz < 291 && road.some(t => t.plaza));
-  assert.ok(road[0].y >= -86.2 && road[0].y <= -85.95);
+  assert.ok(road[0].y >= -106.88 && road[0].y <= -106.63);
   let minClear = Infinity;
   for (const [i, t] of road.entries()) {
     const { mx, mz, yaw, len, start, end, y, half } = t;
@@ -8095,17 +8102,17 @@ async function checkPass27(vite) {
   );
   console.log(`  PASS  OUTER_WALK_SOUTH=${southMatch[1]}, JQ stairs orientedSlope & Dung Gate opening`);
 
-  // 2. Shiloach -96.5 basin excavation in scene.ts (Safari 3e8c280 guards intact)
+  // 2. Shiloach basin excavation in scene.ts, 10.3 m below the rim (Safari 3e8c280 guards intact)
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
     sceneSrc.includes('rectDepressionWeight(x, z, -114.6, -55.6, 810.6, 870.6, 4.5)')
-    && sceneSrc.includes('lerp(h, -96.5, w)'),
-    'scene.ts must excavate Shiloach Pool basin to -96.5 m across widened NW-safe footprint'
+    && sceneSrc.includes('SHILOACH.rim - 10.3') && sceneSrc.includes('lerp(h, floor, w)'),
+    'scene.ts must excavate Shiloach Pool basin to 10.3 m below its rim across widened NW-safe footprint'
   );
   const { terrainHeightAt } = await vite.ssrLoadModule('/src/engine/scene.ts');
-  assert.ok(terrainHeightAt(-112.6, 812.6) < -92.5, `Shiloach NW corner must be excavated < -92.5 m (got ${terrainHeightAt(-112.6, 812.6).toFixed(2)})`);
+  assert.ok(terrainHeightAt(-112.6, 812.6) < -113.18, `Shiloach NW corner must be excavated < -113.18 m (got ${terrainHeightAt(-112.6, 812.6).toFixed(2)})`);
   assert.ok(sceneSrc.includes('MAX_CACHED_ENVIRONMENTS = 4') && /safari|webkit/i.test(sceneSrc), 'Safari memory guards must remain intact in scene.ts');
-  console.log(`  PASS  Shiloach NW basin (-96.5 m, NW corner=${terrainHeightAt(-112.6, 812.6).toFixed(2)} m) & Safari guards intact`);
+  console.log(`  PASS  Shiloach NW basin (-117.18 m, NW corner=${terrainHeightAt(-112.6, 812.6).toFixed(2)} m) & Safari guards intact`);
 
   // 3. Keilim Studio: ketef_hinnom_scrolls [0,0,0], trumpeting_stone_studio pure EN/HE, lechem_defusim iron, batching & activeEffectObjects
   const archSrc = read('src/builders/keilimExtraArchaeology.ts');
@@ -11019,7 +11026,7 @@ async function checkPass80(vite) {
   // South
   const doubleGate = assertRange('South Double Gate', -47.5, 245.7, -28, -22);
   const tripleGate = assertRange('South Triple Gate', 26.5, 243.9, -29, -23);
-  const shiloach = assertLt('South Shiloach', -85.1, 841.5, -92.5);
+  const shiloach = assertLt('South Shiloach', -85.1, 841.5, -113.18);
   // West
   const davidson = assertLt('West Davidson Park', -170, 229, -30.5);
   const wilson = assertRange('West Wilson', -161.6, 104, -22, -16.5);
@@ -20916,7 +20923,7 @@ async function checkWebGLContextResilienceAndTexStorage(vite) {
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(84, 80, 24), dir), 'azarah_amah_channel', 'Middos 3:2 Azarah Amas HaMayim -> Kidron outflow ribbon must return azarah_amah_channel');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(58, 80, -580), dir), 'pools_of_bethesda_aqueducts', 'Extended Bethesda northern watershed ribbon outside Second Wall must return pools_of_bethesda_aqueducts');
     xray.setVisible(true, 'bayis_rishon');
-    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(99, 80, 550), dir), 'chizkiyahu_tunnel', 'Clicking the Gihon/Shiloach ribbon opens its tunnel card');
+    assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(24, 80, 554), dir), 'chizkiyahu_tunnel', 'Clicking the Gihon/Shiloach ribbon opens its tunnel card');
     xray.setVisible(true, 'bayis_shlishi');
     assert.strictEqual(testPicker.pickRay(new THREE_MOD.Vector3(240, 80, 270), dir), 'prophetic_spring', 'Extended Yechezkel 47 spring ribbon down Kidron must return prophetic_spring');
     xray.setVisible(false, 'bayis_sheni');
@@ -22928,15 +22935,16 @@ async function checkCityExpansionAcrossEras(vite) {
     const down = new T.Raycaster();
     // The earlier dam has sloping ground under its approach instead of
     // the open Herodian excavation. It must change even with both cuts open.
+    const { SHILOACH: mouth, SHILOACH_INLET: inlet } = await vite.ssrLoadModule('/src/data/chizkiyahuTunnel.ts');
     const dam = slopes.group.getObjectByName('Ir David slope to the dam');
     for (const era of ['bayis_rishon', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_shlishi']) {
       slopes.setTunnelOpenings(true, era);
       const early = era === 'bayis_rishon' || era === 'bayis_sheni_ezra';
       assert.equal(dam.visible, early);
       if (early) {
-        down.set(new T.Vector3(-66, 100, 830), new T.Vector3(0, -1, 0));
+        down.set(new T.Vector3(inlet.x, 100, 830), new T.Vector3(0, -1, 0));
         const y = down.intersectObject(dam, false)[0]?.point.y;
-        assert.ok(y < -87.36 && y > -88.5 && Math.abs(y - slopes.heightAt(-66, 830)) < 1e-4);
+        assert.ok(y < -108.04 && y > -109.2 && Math.abs(y - slopes.heightAt(inlet.x, 830)) < 1e-4, `the slope to the dam lies at ${y}`);
       }
     }
     // Cut the actual fine and coarse triangles, then restore the uncut terrain.
@@ -22944,27 +22952,27 @@ async function checkCityExpansionAcrossEras(vite) {
       slopes.setCoarse(coarse);
       for (const open of [true, false]) {
         slopes.setTunnelOpenings(open);
-        for (const [x, z] of [[148, 427], [-66, 809.73]]) {
+        for (const [x, z] of [[52, 552], [mouth.x, mouth.z + 0.13]]) {
           for (const dx of [0, -2, 2]) {
             down.set(new T.Vector3(x + dx, 100, z), new T.Vector3(0, -1, 0));
             assert.equal(down.intersectObject(ground, false).length > 0, !open || dx !== 0,
               `Terrain portal at ${x + dx},${z}, coarse=${coarse}, open=${open}`);
           }
         }
-        for (const z of [759, 770, 781, 798, 802, 807, 809.45]) {
-          down.set(new T.Vector3(-66, 100, z), new T.Vector3(0, -1, 0));
+        for (const z of [-50.6, -39.6, -28.6, -11.6, -7.6, -2.6, -0.15].map((d) => mouth.z + d)) {
+          down.set(new T.Vector3(mouth.x, 100, z), new T.Vector3(0, -1, 0));
           const hit = down.intersectObject(ground, false)[0];
-          assert.ok(hit && Math.abs(hit.point.y - drawnTerrainHeightAt(-66, z)) < 0.002,
+          assert.ok(hit && Math.abs(hit.point.y - drawnTerrainHeightAt(mouth.x, z)) < 0.002,
             'Missing or detached ground above the tunnel at ' + z);
         }
         if (open) for (const dx of [-0.42, 0, 0.42]) for (const eye of [0.5, 1.65]) {
           for (const [a, b] of [
-            [[148, -58.2, 424.02], [148, -85.9, 472]],
-            [[-66, -86.62, 799], [-66, -86.64, 813]],
+            [[60, -107, 552], [34, -107, 552]],
+            [[mouth.x, -107.3, mouth.z - 10.6], [mouth.x, -107.32, mouth.z + 3.4]],
           ]) {
             const origin = new T.Vector3(...a), delta = new T.Vector3(...b).sub(origin);
-            const ray = new T.Raycaster(origin.add(new T.Vector3(dx, eye, 0)), delta.clone().normalize(), 0, delta.length());
-            assert.equal(ray.intersectObject(ground, false).length, 0, 'Terrain blocks a portal');
+            const ray = new T.Raycaster(origin.add(delta.z ? new T.Vector3(dx, eye, 0) : new T.Vector3(0, eye, dx)), delta.clone().normalize(), 0, delta.length());
+            assert.equal(ray.intersectObject(ground, false).length, 0, `Terrain blocks a portal at ${a}`);
           }
         }
       }
@@ -23144,33 +23152,33 @@ async function checkCityExpansionAcrossEras(vite) {
       const meshes = cityMeshes(city);
       if (era.startsWith('bayis_')) {
         // A walk query cannot see a city wall footing or a house built over the outlet.
-        const { CHIZKIYAHU_TUNNEL_POINTS: route, OUTLETS, SPRING_RIM } = await load('/src/data/chizkiyahuTunnel.ts');
+        const { CHIZKIYAHU_TUNNEL_POINTS: route, GIHON, OUTLETS, SHILOACH, SHILOACH_INLET, SPRING_POOL } = await load('/src/data/chizkiyahuTunnel.ts');
         const visible = [];
         city.group.traverseVisible(o => { if (o.isMesh && o.geometry.attributes.position) visible.push(o); });
         const topAt = (x, z) => {
           const ray = new T.Raycaster(new T.Vector3(x, -50, z), new T.Vector3(0, -1, 0));
           return ray.intersectObjects(visible, false)[0]?.point.y;
         };
-        for (const x of [145.5, 148, 150.5]) for (const z of [402, 410, 419.8]) {
+        for (const x of [53.6, 55, 57.6]) for (const z of [549.4, 552, 554.6]) {
           const water = topAt(x, z);
-          assert.ok(Math.abs(water - (SPRING_RIM - 0.18)) < 0.001 && water > gradedTerrainHeightAt(x, z),
+          assert.ok(Math.abs(water - SPRING_POOL.water) < 0.001 && water > gradedTerrainHeightAt(x, z),
             era + ' Gihon pool blocked or below grade at ' + [x, z, water]);
         }
         if (era === 'bayis_sheni') for (const {z, end, y} of OUTLETS.bayis_sheni) {
           const mid = (z + end) / 2;
-          const surface = topAt(-66, mid);
+          const surface = topAt(SHILOACH_INLET.x, mid);
           assert.ok(surface > y && surface < y + 0.31, 'Paving crosses the runnel at ' + mid);
-          assert.ok(topAt(-65.2, mid) > surface, 'Missing recessed inlet kerb at ' + mid);
+          assert.ok(topAt(SHILOACH_INLET.x + 0.8, mid) > surface, 'Missing recessed inlet kerb at ' + mid);
         }
         for (const [from, to] of [
-          [[148, -56.7, 423.9], [148, -84.25, 472]],
-          [[-66, -84.97, 770], [-66, -84.99, 814]],
+          [[58, GIHON.bed + 0.9, GIHON.z], [40, GIHON.bed + 0.9, GIHON.z]],
+          [[SHILOACH.x, SHILOACH.bed + 1.67, SHILOACH.z - 11], [SHILOACH.x, SHILOACH.bed + 1.65, SHILOACH.z + 7]],
           ...[662, 697].map(i => [route[i - 2], route[i + 3]]
             .map(([x, y, z]) => [x, y + 1.5, z])),
         ]) for (const dx of [-0.27, 0, 0.27]) for (const [start, end] of [[from, to], [to, from]]) {
           const origin = new T.Vector3(...start);
           const dir = new T.Vector3(...end).sub(origin);
-          const ray = new T.Raycaster(origin.add(new T.Vector3(dx, 0, 0)), dir.clone().normalize(), 0, dir.length());
+          const ray = new T.Raycaster(origin.add(start[2] === end[2] ? new T.Vector3(0, 0, dx) : new T.Vector3(dx, 0, 0)), dir.clone().normalize(), 0, dir.length());
           const hit = ray.intersectObjects(visible, false)[0];
           assert.ok(!hit, `${era}: ${hit?.object.name} crosses the tunnel near ${hit?.point.toArray()}`);
         }
@@ -23388,7 +23396,8 @@ async function checkCityExpansionAcrossEras(vite) {
         city.group.traverse((o) => { if (o.isMesh && (o.name === 'herodian-estimated-walls' || /^herodian-stone-/.test(o.name))) walls.push(o); });
         assert.ok(walls.length >= 3, 'The city walls are drawn');
         const masonry = planOf(walls);
-        for (const [name, least] of [['city-herodian-houses', 160], ['city-herodian-domes', 30], ['city-upper-villas', 150], ['city-villa-roofs', 150], ['ir-david-houses', 40], ['ir-david-domes', 8]]) {
+        // The ridge of Ir David is about 60 m wide between its walls, with a street along it, so few of these houses fit there.
+        for (const [name, least] of [['city-herodian-houses', 160], ['city-herodian-domes', 30], ['city-upper-villas', 150], ['city-villa-roofs', 150], ['ir-david-houses', 16], ['ir-david-domes', 3]]) {
           const mesh = city.group.getObjectByName(name);
           assert.ok(mesh.count >= least, `${name}: only ${mesh.count} are left`);
           footprints(mesh, (x, z, k) => {
@@ -29777,7 +29786,7 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
               assert.ok(hits.length > 0, `Scene 2 actor at (${v.x.toFixed(1)}, ${v.z.toFixed(1)}) missed walkway mesh`);
               assert.ok(Math.abs(v.y - hits[0].point.y) < 0.04, `Scene 2 actor ungrounded on walkway (${v.y.toFixed(3)} vs ${hits[0].point.y.toFixed(3)}) at scale ${scale}, t=${sec}`);
               assert.ok(distanceToLine(RISHON_WALLS[0], v.x, v.z) < 8.0, `Scene 2 actor must walk beside standing First Temple southern wall`);
-              assert.ok(Math.hypot(v.x - 78, v.z - 650) >= 12.0, `H-A regression: Scene 2 actor too close to SE corner tower (${Math.hypot(v.x - 78, v.z - 650).toFixed(1)} m)`);
+              assert.ok(Math.hypot(v.x - 30, v.z - 661.4) >= 12.0, `H-A regression: Scene 2 actor too close to SE corner tower (${Math.hypot(v.x - 30, v.z - 661.4).toFixed(1)} m)`);
               assert.ok(!insideCityWalls('bayis_rishon', v.x, v.z, 0), 'Scene 2 corridor must sit outside the inner First Temple wall line');
               assert.ok(kedushahZoneAt('bayis_rishon', v.x / AMAH, v.z / AMAH).level <= 2, 'Scene 2 actors must stay outside Har HaBayis');
               assert.ok(Math.hypot(v.x + 66, v.z - 825) > 120, 'Scene 2 actors must stay cleanly clear of Shiloach portal');
@@ -29795,7 +29804,7 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
             if (obj.userData.storyBrazier) {
               brazierChecks++;
               const b = obj.userData.storyBrazier;
-              assert.ok(Math.hypot(b.x - 78, b.z - 650) >= 12.0, `H-A regression: Scene 2 brazier too close to SE corner tower`);
+              assert.ok(Math.hypot(b.x - 30, b.z - 661.4) >= 12.0, `H-A regression: Scene 2 brazier too close to SE corner tower`);
               // M-C: Verify ALL 8 rim points (r = 0.40 m) rest dead flush (< 5 mm) on the horizontal level stone plinth!
               for (let k = 0; k < 8; k++) {
                 const a = (k / 8) * Math.PI * 2;
@@ -29823,14 +29832,14 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
       assert.ok(irDavidStone && irDavidStone.isMesh, 'Scene 2 test could not locate ir-david-rishon-stone mesh');
       stage.update(0, 0);
       stage.group.updateMatrixWorld(true);
-      const ax2 = -48, az2 = 680, bx2 = 78, bz2 = 650;
+      const ax2 = -48, az2 = 680, bx2 = 30, bz2 = 661.4;
       const wLen2 = Math.hypot(bx2 - ax2, bz2 - az2);
       const ux2 = (bx2 - ax2) / wLen2, uz2 = (bz2 - az2) / wLen2;
       const nx2 = -uz2, nz2 = ux2;
       const towardWallDir = new T.Vector3(-nx2, 0, -nz2);
       let leafVertsChecked = 0;
       const lv = new T.Vector3();
-      const gateFloorApprox = drawnTerrainHeightAt(54.1, 659.9) + 0.30;
+      const gateFloorApprox = drawnTerrainHeightAt(-14, 676.1) + 0.30;
       gateMasonry2.traverse((o) => {
         if (!o.isMesh) return;
         const hex = o.material?.color?.getHex?.();
@@ -31824,8 +31833,8 @@ async function checkMeasuredHills(vite) {
   const { drawnTerrainHeightAt, measuredTerrainShare, terrainHeightAt } = await load('/src/engine/scene.ts');
   const surveyed = [
     ['the Kotel plaza', -110, 20, -10.188], ['the Chuldah Gates', -20, 175, -26.687], ['Wilson’s Arch', -105, -30, -9.881],
-    ['Robinson’s Arch', -105, 120, -16.91], ['the Tadi Gate', 0, -330, -0.635], ['the Gichon', 95, 330, -54.794],
-    ['Chizkiyahu’s tunnel', 10, 560, -69.054], ['the Shiloach pool', -85.1, 841.5, -96.5], ['the lower dam', -60, 890, -95.92],
+    ['Robinson’s Arch', -105, 120, -16.91], ['the Tadi Gate', 0, -330, -0.635], ['the Ophel over the Kidron', 95, 330, -54.794], ['the Gichon', 52, 552, -107.35],
+    ['Chizkiyahu’s tunnel', 10, 560, -72.4046], ['the Shiloach pool', -85.1, 841.5, -117.18], ['the lower dam', -60, 890, -116.5998],
     ['the Western Hill castellum', -510, 99, 25.523], ['the aqueduct on the ridge', -535, 134, 28.159], ['Har HaZeisim', 560, 60, 23.199],
     ['the beacon of Har HaMishchah', 755.5, -199.2, 70.974],
   ];

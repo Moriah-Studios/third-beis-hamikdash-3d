@@ -45,7 +45,8 @@ let city;
 try {
   const load = (file) => vite.ssrLoadModule(file);
   const cityModule = await load('/src/builders/jerusalemCity.ts');
-  const { terrainHeightAt, drawnTerrainHeightAt } = await load('/src/engine/scene.ts');
+  const scene = await load('/src/engine/scene.ts');
+  const { terrainHeightAt, drawnTerrainHeightAt } = scene;
   const moatModule = await load('/src/builders/firstTempleArchaeology.ts');
   const tunnelData = await load('/src/data/chizkiyahuTunnel.ts');
   const { buildChizkiyahuTunnel } = await load('/src/builders/chizkiyahuTunnel.ts');
@@ -150,13 +151,15 @@ try {
     assert.equal(glacis.length, 1);
     assert.equal(glacis[0].userData.sourceId, 'area_g_house_of_bullae');
     const { min, max } = boxOf(glacis[0]);
-    assert.ok(min.x > 55 && max.x < 125 && min.z > 358 && max.z < 394);
+    // The real place: 31.7738° N, 35.2360° E, on the crest south of the Givati dig.
+    assert.ok(min.x > -10 && max.x < 40 && min.z > 450 && max.z < 505, `It covers x ${min.x.toFixed(0)}..${max.x.toFixed(0)}, z ${min.z.toFixed(0)}..${max.z.toFixed(0)}`);
+    assert.ok(terrainHeightAt(min.x + 2, 478) - terrainHeightAt(max.x, 478) > 15, 'It must lie on the steep eastern slope');
   });
   await check('One Spring Tower, about 16 × 16 m, with its own source', () => {
-    const cells = tall(monuments(rishon).filter((mesh) => mesh.name !== 'ir-david-rishon-stone'), [106, 158], [386, 438], 5);
+    const cells = tall(monuments(rishon).filter((mesh) => !/^ir-david-(rishon|springhouse)-/.test(mesh.name)), [30, 60], [540, 564], 5);
     assert.ok(cells.length, 'There is no tower at the Gihon');
     const names = [...new Set(cells.map((c) => c.name))];
-    assert.deepEqual(names, ['ir-david-gihon-spring-tower'], 'Another tower stands at the Gihon');
+    assert.deepEqual(names, ['ir-david-gihon-spring-tower'], `Another tower stands at the Gihon: ${names}`);
     const [w, d] = [span(cells, 'x') + 1, span(cells, 'z') + 1];
     assert.ok(w >= 15 && w <= 18 && d >= 15 && d <= 18, `The tower is ${w} × ${d} m`);
     assert.ok(cells.length > w * d * 0.9, 'The tower is not one solid block');
@@ -231,23 +234,32 @@ try {
 
   // -------------------------------------------------------------------------
   console.log('\nThe core of Ir David in every era');
+  // The pool, its steps and the masonry over the mouth belong to the tunnel, which stands in every era of the Beis HaMikdash.
+  const spring = buildChizkiyahuTunnel();
+  spring.group.updateMatrixWorld(true);
+  const springParts = spring.group.children.flatMap((o) => (o.isMesh ? [o] : o.children)).filter((o) => /^Gihon/.test(o.name));
   for (const era of ERAS) {
     const meshes = await visit(era);
     await check(`${era}: the spring, its water and the way in are there`, () => {
-      const { SPRING_RIM, SHILOACH } = tunnelData;
-      for (const x of [145.6, 148, 150.4]) for (const z of [402, 410, 419.8]) {
-        const water = hits(meshes, x, z, -50)[0];
-        assert.ok(water && Math.abs(water.point.y - (SPRING_RIM - 0.18)) < 0.001, `The pool is covered at (${x}, ${z})`);
+      const { GIHON, SPRING_POOL, SPRING_RIM, SHILOACH, SHILOACH_DROP, springSteps } = tunnelData;
+      // Over the mouth the cornice stands out 1.5 m, so the open water begins east of it.
+      const spring = [...meshes, ...springParts];
+      for (const x of [53.6, 55, 57.6]) for (const z of [549.4, 552, 554.6]) {
+        const water = hits(spring, x, z, -50)[0];
+        assert.ok(water && Math.abs(water.point.y - SPRING_POOL.water) < 0.001, `The pool is covered at (${x}, ${z}) by ${water?.object.name} at ${water?.point.y}`);
         assert.ok(water.point.y > highGround(x, z), `The pool is under the ground at (${x}, ${z})`);
       }
-      // The west kerb of the pool is dry stone at the rim, not water and not a slope. It must not hang over the ground.
-      const kerb = hits(meshes, 144.6, 410, -50)[0];
-      assert.ok(kerb && kerb.point.y >= SPRING_RIM - 0.01, 'The west kerb of the pool is missing');
-      const steps = new THREE.Raycaster(new THREE.Vector3(148, -50, 421.5), new THREE.Vector3(0, -1, 0)).intersectObjects(meshes, false)[0];
-      assert.ok(steps && steps.point.y < SPRING_RIM && steps.point.y > -58.3, 'The steps to the tunnel are missing');
+      for (const z of [548.4, 555.6]) {
+        const kerb = hits(spring, 55, z, -50)[0];
+        assert.ok(kerb && Math.abs(kerb.point.y - SPRING_RIM) < 0.001, 'The coping of the pool is missing');
+      }
+      for (const { x0, x1, y } of springSteps.slice(1)) {
+        const tread = hits(spring, (x0 + x1) / 2, GIHON.z, -50)[0];
+        assert.ok(tread && Math.abs(tread.point.y - y) < 0.001, 'The steps to the pool are missing');
+      }
       // The dressed face over the mouth of the tunnel at the Shiloach.
       const y = SHILOACH.rim + 1.2;
-      const face = new THREE.Raycaster(new THREE.Vector3(-72, y, shiloachFaceZ(y) + 1), new THREE.Vector3(0, 0, -1), 0, 1.2);
+      const face = new THREE.Raycaster(new THREE.Vector3(SHILOACH.x - 4, y, shiloachFaceZ(y - SHILOACH_DROP) + 1), new THREE.Vector3(0, 0, -1), 0, 1.2);
       assert.ok(face.intersectObjects(meshes, false).length, 'The face over the Shiloach exit is missing');
     });
     if (era === 'bayis_rishon') continue;
@@ -255,7 +267,7 @@ try {
       const old = meshes.filter((mesh) => /rishon|spring-tower|millo|area-g|channel-ii|solomonic/.test(mesh.name));
       assert.deepEqual(old.map((mesh) => mesh.name), []);
       assert.deepEqual(meshes.filter((mesh) => mesh.userData.sourceId === 'gihon_spring_tower_channel_ii').map((mesh) => mesh.name), []);
-      const tower = tall(monuments(meshes), [112, 156], [388, 436], 6);
+      const tower = tall(monuments(meshes), [30, 60], [538, 566], 8);
       assert.equal(tower.length, 0, `A tower stands at the Gihon: ${JSON.stringify(tower[0])}`);
       // The wall of Nechemyah runs (90, 272) → (110, 350). The rest of the old glacis is open slope.
       const glacis = tall(monuments(meshes), [56, 126], [280, 344], 0.6, 2).filter(({ x, z }) => Math.abs(x - (90 + (z - 272) * (20 / 78))) > 6 && x > 12);
@@ -271,11 +283,11 @@ try {
     assert.ok(tower, 'The tower has no mesh of its own');
     assert.equal(tower.userData.sourceId, 'nehemiah_wall_northern_tower');
     const { min, max } = boxOf(tower);
-    assert.ok(min.x >= 56 && max.x <= 112 && min.z >= 346 && max.z <= 396, `It covers x ${min.x.toFixed(0)}..${max.x.toFixed(0)}, z ${min.z.toFixed(0)}..${max.z.toFixed(0)}`);
+    assert.ok(min.x >= -4 && max.x <= 20 && min.z >= 436 && max.z <= 474, `It covers x ${min.x.toFixed(0)}..${max.x.toFixed(0)}, z ${min.z.toFixed(0)}..${max.z.toFixed(0)}`);
     const cells = tall([tower], [min.x, max.x], [min.z, max.z], 8);
     assert.ok(cells.length > 60, 'No tower rises there');
     const middle = [cells.reduce((s, c) => s + c.x, 0) / cells.length, cells.reduce((s, c) => s + c.z, 0) / cells.length];
-    assert.ok(middle[0] >= 60 && middle[0] <= 84 && middle[1] >= 363 && middle[1] <= 388, `The tower stands at (${middle.map((v) => v.toFixed(0))})`);
+    assert.ok(middle[0] >= 2 && middle[0] <= 14 && middle[1] >= 440 && middle[1] <= 462, `The tower stands at (${middle.map((v) => v.toFixed(0))})`);
     // The old block stood at x 75..92, z 224..240 on the Ophel. Only the line of the wall itself may be there.
     const block = tall(monuments(ezra), [74, 83], [226, 240], 9);
     assert.equal(block.length, 0, 'The old tower on the Ophel is still there');
@@ -446,6 +458,8 @@ try {
       let cover = Infinity;
       for (const { geometry } of vaults) for (let i = 0; i < geometry.attributes.position.count; i++) {
         v.fromBufferAttribute(geometry.attributes.position, i);
+        // The first 13 m run through the masonry at the spring.
+        if (v.x > tunnelData.GIHON.x - 13 && Math.abs(v.z - tunnelData.GIHON.z) < 2) continue;
         cover = Math.min(cover, lowGround(v.x, v.z) - v.y);
       }
       assert.ok(cover > 0.8, `Only ${cover.toFixed(2)} m of rock is left over the vault`);
@@ -503,8 +517,8 @@ try {
   };
   const layers = {
     bayis_rishon: {
-      estimated: { 'mishneh-four-room-houses': 'broad_wall' },
-      attested: { 'ir-david-rishon-area-g-stone': 'area_g_house_of_bullae', 'ir-david-gihon-spring-tower': 'gihon_spring_tower_channel_ii' },
+      estimated: { 'mishneh-four-room-houses': 'broad_wall', 'ir-david-warrens-shaft-entrance-stone': 'warrens_shaft_gihon' },
+      attested: { 'ir-david-rishon-area-g-stone': 'area_g_house_of_bullae', 'ir-david-warrens-shaft': 'warrens_shaft_gihon', 'ir-david-gihon-spring-tower': 'gihon_spring_tower_channel_ii' },
     },
     bayis_sheni_ezra: {
       estimated: { 'ir-david-ezra-stone': 'nehemiah_wall_northern_tower', 'givati-seleucid-acra': 'givati_seleucid_acra_chanukah' },
@@ -533,7 +547,7 @@ try {
       assert.ok(arc.max.z < -430, 'The arc comes down to the Antonia');
     });
   }
-  await check('The tunnel is a find, and its stair, jambs, lamps and ledges are not', () => {
+  await check('The tunnel is a find, and its pool, jambs, lamps and ledges are not', () => {
     const parts = [];
     tunnel.group.traverse((o) => { if (o.isMesh) parts.push(o); });
     assert.ok(parts.every((mesh) => mesh.userData.cityLayer === undefined), 'A mesh of the tunnel would count as a part of CityExpansion');
@@ -542,7 +556,7 @@ try {
       assert.ok(found.length, `The tunnel has no ${name}`);
       return found;
     };
-    for (const name of ['Gihon descent and portal jambs', 'Recessed olive oil lamps', 'Wicks', 'Hewn lamp ledges', 'Shiloach outlet steps']) {
+    for (const name of ['Gihon springhouse walls', 'Gihon pool and steps', 'Shiloach portal jambs', 'Recessed olive oil lamps', 'Wicks', 'Hewn lamp ledges', 'Shiloach outlet steps']) {
       for (const mesh of of(name)) {
         assert.equal(layerOf(mesh), 'estimated', name);
         assert.equal(sourceIdOf(mesh), 'chizkiyahu_tunnel', name);
@@ -552,6 +566,67 @@ try {
       for (const mesh of of(name)) assert.equal(layerOf(mesh), 'attested', name);
     }
   });
+
+  // -------------------------------------------------------------------------
+  console.log('\nThe people on the way up');
+  // The Stepped Road is laid out with Bayis Sheni, and it is not drawn in Bayis Shlishi.
+  await visit('bayis_sheni');
+  await visit('bayis_shlishi');
+  const paint = new THREE.MeshStandardMaterial();
+  const land = scene.buildJerusalemTerrain(new Proxy({}, { get: (_, key) => (key === 'createLinkedVariant' ? () => ({ material: paint, dispose() {} }) : key === 'syncLinked' ? () => {} : paint) }),
+    new Proxy({}, { get: () => ({ value: new THREE.Vector3(0, 1, 0) }) }), {});
+  // As in the app without the photograph, the ground is raised to the modern road.
+  land.setModernAerial(null, null, true);
+  for (const coarse of [false, true]) await check(`bayis_shlishi: every step on the way up has something under the shoe, on the ${coarse ? 'coarse' : 'fine'} ground and on the modern road`, () => {
+    land.setCoarse(coarse);
+    const meshes = shown();
+    const [legs] = meshes.filter(({ name }) => name === 'aliyah-laregel-legs');
+    const bodies = meshes.filter(({ name }) => /^aliyah-laregel-(man|woman|child|elder)$/.test(name));
+    assert.ok(legs && bodies.length, 'Nobody walks up');
+    const modernRoad = scene.modernPerimeter(false);
+    const road = near(meshes.filter(({ parent }) => parent?.name === 'modern-perimeter'), [-160, -110], [345, 390]);
+    assert.ok(road.length >= 2, 'The road or its kerbs are missing');
+    const [at, sole] = [new THREE.Matrix4(), new THREE.Vector3()];
+    let [pairs, onRoad, highest] = [0, 0, -Infinity];
+    // How far the lower side of a shoe is over what is drawn below it. The kerb stands a metre high, so the ray starts well above it.
+    const clearance = (i) => {
+      legs.getMatrixAt(i, at);
+      if (at.getMaxScaleOnAxis() < 0.3) return null;
+      sole.set(0, -0.88, 0.042).applyMatrix4(at);
+      const earth = drawnTerrainHeightAt(sole.x, sole.z, coarse);
+      // A shoe is 24 cm long. Within 1 cm of the edge of a kerb its middle may count for either side.
+      const [low, high] = sole.z > 345 && sole.z < 390
+        ? [-0.01, 0.01].map((d) => hits(road, sole.x, sole.z + d, sole.y + 4)[0]?.point.y ?? -Infinity).sort((a, b) => a - b) : [-Infinity, -Infinity];
+      return { off: sole.y - Math.max(high, earth), inStone: low - sole.y, stone: high > earth, x: sole.x, z: sole.z };
+    };
+    for (let time = 0; time < 700; time += 0.25) {
+      city.update(time, 0.016);
+      // On a slope a stretched shoe in front goes into the earth and the one behind lifts off, so there the middle of the body counts.
+      for (const body of bodies) for (let i = 0; i < body.count; i++) {
+        body.getMatrixAt(i, at);
+        const { x, y, z } = sole.setFromMatrixPosition(at);
+        const over = y - drawnTerrainHeightAt(x, z, coarse);
+        assert.ok(Math.abs(over) < 0.02 || modernRoad.nearest(x, z, 5.2), `A body is ${over.toFixed(3)} m over the ground at (${x.toFixed(2)}, ${z.toFixed(2)}) after ${time} s`);
+      }
+      for (let i = 0; i < legs.count; i += 2) {
+        const shoes = [clearance(i), clearance(i + 1)];
+        if (!shoes[0] || !shoes[1]) continue;
+        const { off, x, z } = shoes[0].off < shoes[1].off ? shoes[0] : shoes[1];
+        const where = `(${x.toFixed(2)}, ${z.toFixed(2)}) after ${time} s`;
+        // A leg that is stretched forward or back lifts its shoe by up to 9 cm.
+        assert.ok(off < 0.13, `Both shoes are ${off.toFixed(3)} m or more over what is drawn at ${where}`);
+        for (const shoe of shoes) assert.ok(shoe.inStone < 0.03, `A shoe is ${shoe.inStone.toFixed(3)} m in the stone of the road at ${where}`);
+        if (shoes[0].stone || shoes[1].stone) onRoad++;
+        highest = Math.max(highest, off);
+        pairs++;
+      }
+    }
+    assert.ok(onRoad > 100, 'Nobody crosses the modern road');
+    return `${pairs} pairs of shoes, ${onRoad} of them on the road; the lower shoe at most ${highest.toFixed(3)} m over it`;
+  });
+  land.setCoarse(false);
+  land.setModernAerial(null, null, false);
+  land.dispose();
 
   // -------------------------------------------------------------------------
   console.log('\nThe words on the pins');
@@ -570,7 +645,7 @@ try {
   await says('sheni-western-stone', [/250–300 tonnes/, /radar/i, /550–600/], [/250–300 טון/, /מכ״ם/, /550–600/], /570/);
   await says('sheni-trumpeting', [/trumpet/i, /chatzotzros/i, /Shabbos/, /Sukkah 53b/], [/חצוצרות/, /שבת/, /סוכה נ״ג/], /shofar/i);
   await says('shlishi-ritmeyer', [/large ashlar stones/, /lowest step/], [/אבני גזית גדולות/, /המדרגה התחתונה/], /scarp|מדרגת סלע/);
-  await says('rishon-gihon', [/schematic/i, /stair/i, /walk/i], [/סכמטי/, /מדרגות/]);
+  await says('rishon-gihon', [/108 m below/, /walk/i], [/108 מ׳ מתחת/, /הולכים/], /schematic|stair|סכמטי/i);
   await says('ezra-nehemiah-tower', [/Area G/], [/שטח ג׳/], /שטח ז׳/);
   await says('rishon-bullae', [/Area G/], [/שטח ג׳/], /שטח ז׳/);
 } finally {
