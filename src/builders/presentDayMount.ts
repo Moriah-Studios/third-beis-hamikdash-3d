@@ -4,11 +4,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AMAH, AZARAH, HAR_HABAYIS, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import {
-  EAST_WALL_SURVEY, HERODIAN_OFFSETS, HERODIAN_SURVEY, MOUNT_DECK, WESTERN_GATE_OPENING, WILSON_ARCH, mountLevels, photoOffset,
+  EAST_WALL_SURVEY, HERODIAN_OFFSETS, HERODIAN_SURVEY, TODAY_MOUNT, WESTERN_GATE_OPENING, WILSON_ARCH, courtStairTop, mountLevels, photoOffset,
+  prayerCourtLevel,
 } from '../data/herodianMount'
 import { terrainHeightAt } from '../engine/scene'
 import { tagSource } from '../engine/sourceTags'
-import { chuldahSteps } from './huldahInteriors'
+import { southernSteps } from './huldahInteriors'
 import { GLSL_NOISE } from '../materials/shaders'
 
 export type PresentDayMode = 'off' | 'overlay' | 'present_only'
@@ -33,22 +34,11 @@ const photo = photoOffset
 
 // World heights in metres. The esplanade lies just below the approach terrace
 // of the model, so the opaque Temple platform covers it without any blending.
-const esplanade = MOUNT_DECK.presentDay
+const { esplanade, court: terrace, plaza, raisedCourt, prayerCourt, courtStairs, courtSteps, excavations } = TODAY_MOUNT
 const LEVEL = mountLevels(esplanade)
-const terrace = esplanade + 3.5
-const plaza = esplanade - 16.8
 const foundation = HERODIAN_SURVEY.foundationMeters
 
 const { nw, ne, se, sw, bend, perimeter, goldenGate } = HERODIAN_OFFSETS
-// The western stair is cut into the raised court.
-const raisedCourt = [
-  photo(767, 678), photo(1335, 686), photo(1257, 1278), photo(782, 1278),
-  photo(771, 1098), photo(842, 1098), photo(842, 1040), photo(770, 1040),
-]
-const prayerCourt = [
-  photo(304, 1452), photo(607.2, 1452), photo(609.7, 1670), photo(492, 1660),
-  photo(452, 1668), photo(436, 1748), photo(308, 1748),
-]
 
 function view([x, z]: Point, y: number, [dx, dy, dz]: Vec3, fov: number) {
   const target: Vec3 = [stoneX + x / AMAH, y / AMAH, z / AMAH]
@@ -620,9 +610,8 @@ const glassFill = (camera: THREE.Camera) =>
 // The courts
 // ---------------------------------------------------------------------------
 
-const groundAt = (x: number, z: number) => terrainHeightAt(x + originX, z) + 1.1
-/** The prayer court falls gently away from the wall. */
-const prayerLevel = (x: number) => plaza - 2.4 * THREE.MathUtils.clamp((bend[0] - x) / 84, 0, 1)
+const groundAt = (x: number, z: number) => terrainHeightAt(x + originX, z) + TODAY_MOUNT.rise
+const prayerLevel = prayerCourtLevel
 
 class Court {
   private readonly position: number[] = []
@@ -1438,12 +1427,12 @@ function westernWall(stone: Masonry) {
   stone.orient()
 }
 
-function southernSteps(stone: Masonry) {
+function southernGates(stone: Masonry) {
   const yaw = bearing(sw, se), length = distance(sw, se)
-  const gate = (x: number, arches: number, width: number) => {
-    const u = (x - sw[0]) / Math.cos(yaw)
-    const [px, pz] = between(sw, se, u / length)
-    const landing = LEVEL.huldahSill
+  const gate = ([px, pz]: Point, arches: 2 | 3) => {
+    // The walker stands on the same steps.
+    const steps = southernSteps('presentDay', arches, terrainHeightAt)
+    const { landing, start } = steps
     stone.orient(px, pz, yaw)
     for (let i = 0; i < arches; i++) {
       const at = (i - (arches - 1) / 2) * 5.4
@@ -1452,18 +1441,14 @@ function southernSteps(stone: Masonry) {
       for (const side of [-2.45, 2.45]) stone.box(at + side, landing, 0.3, 0.5, 7.9, 0.7)
     }
     // Narrow treads alternate with broad ones, as they do on the site. They end on the ground, at most 18.4 m from the wall.
-    const terraceD = 1.5
-    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
-    const hillside = (d: number) => Math.max(...[-0.5, 0, 0.5].map((s) => groundAt(px + s * width * cos + d * sin, pz - s * width * sin + d * cos))) + 0.1
-    const treads = chuldahSteps(landing, hillside, terraceD, 16.9)
-    const foot = treads.at(-1)!.y
-    stone.use(DRESSED, 0xddcda9).box(0, foot - 4, terraceD / 2, width, landing - (foot - 4), terraceD)
-    for (const { d0, d1, y } of treads) {
-      stone.box(0, foot - 4, (d0 + d1) / 2, width, y - (foot - 4), d1 - d0)
+    stone.use(DRESSED, 0xddcda9)
+    for (const { d0, d1, y } of [{ d0: 0, d1: start, y: landing }, ...steps.treads]) {
+      const bottom = Math.min(steps.base(d0), steps.base(d1))
+      stone.box(0, bottom, (d0 + d1) / 2, steps.width, y - bottom, d1 - d0)
     }
   }
-  gate(12, 2, 62)
-  gate(86, 3, 24)
+  gate(HERODIAN_OFFSETS.doubleGate, 2)
+  gate(HERODIAN_OFFSETS.tripleGate, 3)
   for (const u of [68, 77, 156]) {
     const [x, z] = between(sw, se, u / length)
     excavatedBath(stone, [x + 11 * Math.sin(yaw), z + 11 * Math.cos(yaw)], yaw)
@@ -1736,38 +1721,28 @@ function innerCourt(stone: Masonry) {
     const b = raisedCourt[(i + 1) % raisedCourt.length]!
     stone.orient().use(ASHLAR, LIMESTONE).face(b, a, esplanade - 0.2, terrace + 0.02)
     const length = distance(a, b)
-    stone.orient(a[0], a[1], bearing(a, b)).use(DRESSED, PALE).box(length / 2, terrace - 0.22, 0.3, length, 0.4, 0.9)
+    stone.orient(a[0], a[1], bearing(a, b)).use(DRESSED, PALE).box(length / 2, terrace - 0.38, 0.3, length, 0.4, 0.9)
   })
-  function stair([x, z]: Point, yaw: number, bays: number, run: number, inset = 0) {
+  // The walker climbs the same treads (`TODAY_MOUNT.courtStairs`).
+  for (const { at: [x, z], yaw, bays, run } of courtStairs) {
     const bay = 3.5, width = bays * bay + 1
     // +Z runs down and away from the court.
     stone.orient(x, z, yaw)
-    const steps = 9
-    for (let i = 0; i < steps; i++) {
-      const drop = ((i + 1) * 3.5) / (steps + 1)
-      stone.use(DRESSED, i % 2 ? 0xdccdab : PALE).box(0, esplanade - 0.1, ((i + 0.5) * run) / steps, width, 3.6 - drop, run / steps)
+    for (let i = 0; i < courtSteps; i++) {
+      stone.use(DRESSED, i % 2 ? 0xdccdab : PALE).box(0, esplanade - 0.1, ((i + 0.5) * run) / courtSteps, width, courtStairTop(i) - esplanade + 0.1, run / courtSteps)
     }
     stone.use(DRESSED, PALE)
     for (let i = 0; i <= bays; i++) {
       const u = (i - bays / 2) * bay
       const pier = i === 0 || i === bays
-      stone.box(u, terrace, -0.8 - inset, pier ? 1.05 : 0.5, 4.2, pier ? 1.1 : 0.5)
-      if (!pier) stone.box(u, terrace + 3.8, -0.8 - inset, 0.8, 0.4, 0.8)
-      if (i < bays) stone.arch(u + bay / 2, terrace + 4.2, -0.8 - inset, 1.42, 0.95, 0, 2.1, 7)
+      stone.box(u, terrace, -0.8, pier ? 1.05 : 0.5, 4.2, pier ? 1.1 : 0.5)
+      if (!pier) stone.box(u, terrace + 3.8, -0.8, 0.8, 0.4, 0.8)
+      if (i < bays) stone.arch(u + bay / 2, terrace + 4.2, -0.8, 1.42, 0.95, 0, 2.1, 7)
     }
-    for (let i = 1; i < bays; i++) stone.box((i - bays / 2) * bay, terrace + 4.2, -0.8 - inset, 0.7, 2.1, 0.95)
-    stone.use(ASHLAR, LIMESTONE).box(0, terrace + 6.3, -0.8 - inset, width + 0.1, 0.75, 1)
-    stone.use(DRESSED, PALE).box(0, terrace + 7.05, -0.8 - inset, width + 0.7, 0.3, 1.5)
+    for (let i = 1; i < bays; i++) stone.box((i - bays / 2) * bay, terrace + 4.2, -0.8, 0.7, 2.1, 0.95)
+    stone.use(ASHLAR, LIMESTONE).box(0, terrace + 6.3, -0.8, width + 0.1, 0.75, 1)
+    stone.use(DRESSED, PALE).box(0, terrace + 7.05, -0.8, width + 0.7, 0.3, 1.5)
   }
-  const [north, south, east, west] = [Math.PI, 0, Math.PI / 2, -Math.PI / 2]
-  stair(photo(1002, 681), north, 3, 10)
-  stair(photo(1157, 683), north, 3, 10)
-  stair(photo(1002, 1278), south, 4, 9)
-  stair(photo(1152, 1278), south, 3, 9)
-  stair(photo(1287, 1048), east, 5, 11)
-  stair(photo(842, 1069), west, 4, 19)
-  stair(photo(768, 720), west, 3, 8)
-  stair(photo(778, 1200), west, 3, 8)
   stone.orient()
 }
 
@@ -2236,7 +2211,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const outer = new Masonry()
     retainingWalls(outer)
     westernWall(outer)
-    southernSteps(outer)
+    southernGates(outer)
     gateOfMercy(outer)
     lowerKerbs(outer)
     const walls = add(alignmentGroup, outer.finish(), stone, 'Herodian walls, arches and gates')
@@ -2283,8 +2258,8 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const courts = new Court()
     courts.polygon(perimeter, () => esplanade)
     courts.polygon(prayerCourt, prayerLevel)
-    courts.drape([photo(440, 1957), photo(1636, 1931.5), photo(1590, 2042), photo(440, 2042)], 60, 5)
-    courts.drape([photo(486, 1700), photo(611, 1692), photo(613, 1957), photo(440, 1957)], 7, 14)
+    courts.drape(excavations[0], 60, 5)
+    courts.drape(excavations[1], 7, 14)
     const ground = add(alignmentGroup, courts.finish(), court, 'Esplanade, prayer court and southern excavations')
     ground.castShadow = false
     ground.renderOrder = 2

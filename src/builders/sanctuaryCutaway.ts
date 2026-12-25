@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, LEVELS, MIZBEACH_HAZAHAV } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
-import { MOUNT_SURVEY_DROP } from '../data/herodianMount';
+import { HULDAH_SLOPE_DEG, MOUNT_SURVEY_DROP } from '../data/herodianMount';
 import { evenHashtiyahDxFor } from '../data/sequencesMeta';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
@@ -487,15 +487,16 @@ function svgHuldahSection(lang: Lang): string {
     <text x="196" y="53" text-anchor="middle" fill="#f5e9ce" font-size="10">${yi?.royalStoa ?? (isHe ? 'הסטיו המלכותי' : 'Royal Stoa')}</text>
     <!-- Herodian retaining platform fill -->
     <path d="M 132 60 L 360 60 L 360 152 L 132 152 Z" fill="rgba(166,143,108,0.22)" stroke="#9a835a" stroke-width="1.3"/>
-    <!-- Vaulted ascending subterranean tunnel carved through platform -->
-    <path d="M 132 132 L 265 110 L 330 60 L 352 60 L 278 128 L 132 148 Z" fill="rgba(18,14,10,0.92)" stroke="#f3c96b" stroke-width="1.3"/>
+    <!-- Tunnel through the platform: a level hall at the sill, then one even climb of about 12° to the court -->
+    <path d="M 132 118 L 172 118 L 309 60 L 352 60 L 172 136 L 132 136 Z" fill="rgba(18,14,10,0.92)" stroke="#f3c96b" stroke-width="1.3"/>
     <!-- Pilgrim climb arrow -->
-    <path d="M 105 142 L 148 139 L 268 119 L 336 67" fill="none" stroke="#f3c96b" stroke-width="2.1" stroke-dasharray="5 3" marker-end="url(#tbClimbArr)"/>
+    <path d="M 104 128 L 172 128 L 319 66" fill="none" stroke="#f3c96b" stroke-width="2.1" stroke-dasharray="5 3" marker-end="url(#tbClimbArr)"/>
+    <text x="292" y="103" fill="#f3c96b" font-size="9" direction="ltr">≈${HULDAH_SLOPE_DEG}°</text>
     <!-- Southern Steps + Stepped Mikvaos at left -->
     <path d="M 22 152 L 56 152 L 56 144 L 84 144 L 84 136 L 132 136 L 132 152 Z" fill="rgba(185,165,130,0.34)" stroke="#b39a70"/>
     <rect x="28" y="143" width="22" height="9" fill="rgba(78,150,185,0.55)" stroke="#7cc2e0" stroke-width="1"/>
     <!-- Dimension callout: vertical rise (not tunnel length), existing and reconstructed -->
-    <line x1="366" y1="60" x2="366" y2="146" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
+    <line x1="366" y1="60" x2="366" y2="136" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
     <text x="390" y="88" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `${HULDAH_RISE_M} מ׳` : `${HULDAH_RISE_M} m`}</text>
     <text x="390" y="99" text-anchor="middle" fill="#e6dac2" font-size="8.2">${yi?.existingLabel ?? (isHe ? 'קיים' : 'existing')}</text>
     <text x="390" y="116" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `${HULDAH_RISE_M} מ׳` : `${HULDAH_RISE_M} m`}</text>

@@ -477,16 +477,24 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     addBoxChamber(cisternsGroup, w, h, d, x, h / 2 - floor, z, cisternMat, cisternEdgeMat, name);
   };
 
+  /** A solid drawn once from its outline, so that no face of it lies inside it. */
+  const extruded = (parent: THREE.Object3D, shape: THREE.Shape, depth: number, at: readonly [number, number, number], upright: boolean, body: THREE.MeshStandardMaterial, edge: THREE.LineBasicMaterial, name: string): void => {
+    const geo = trackGeo(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 }));
+    // An outline in plan is drawn in x and -z, and is raised from its floor. A section stays in x and y, and runs along z.
+    if (upright) geo.rotateX(-Math.PI / 2);
+    else geo.translate(0, 0, -depth / 2);
+    const mesh = disableRaycast(new THREE.Mesh(geo, body));
+    mesh.name = name;
+    mesh.position.set(...at);
+    mesh.renderOrder = 2;
+    parent.add(mesh);
+    addEdgeOutline(parent, geo, edge, ...at);
+  };
+
   // #1: a vaulted passage north of the Rock, 130 × 24 ft (39.6 × 7.3 m), running north to south
   const c1X = originX + 8, c1Z = -65.6;
   const c1Section = new THREE.Shape().moveTo(-3.65, 0).lineTo(3.65, 0).lineTo(3.65, 3.35).absarc(0, 3.35, 3.65, 0, Math.PI, false).lineTo(-3.65, 0);
-  const c1Geo = trackGeo(new THREE.ExtrudeGeometry(c1Section, { depth: 39.6, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -19.8));
-  const c1 = disableRaycast(new THREE.Mesh(c1Geo, cisternMat));
-  c1.name = 'Cistern_1';
-  c1.position.set(c1X, -12.2, c1Z);
-  c1.renderOrder = 2;
-  cisternsGroup.add(c1);
-  addEdgeOutline(cisternsGroup, c1Geo, cisternEdgeMat, c1X, -12.2, c1Z);
+  extruded(cisternsGroup, c1Section, 39.6, [c1X, -12.2, c1Z], false, cisternMat, cisternEdgeMat, 'Cistern_1');
 
   // #3: NW zone twin-bay gallery
   chamber(18, 6.2, 6.5, originX - 28, 14, -56, 'Cistern_3');
@@ -494,7 +502,12 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   // #5: south-east of the Rock (~54 m, Bor HaGolah candidate). The passage runs west to east, with stairs at its east end.
   const c5W = originX + 24, c5E = originX + 72, c5Z = 42;
   chamber(c5E - c5W, 5.6, 6, (c5W + c5E) / 2, 14.8, c5Z, 'Cistern_5');
-  for (let i = 0; i < 4; i++) chamber(1.5, 5.6, 3.2, c5E + 0.75 + i * 1.5, 12.2 - i * 2.6, c5Z, 'Cistern_5_Stairs');
+  // The stairs climb in four stages of 2.6 m. Their roof follows them until it is 1.5 m below the court, and stays there.
+  const c5Section: [number, number][] = [];
+  for (let i = 0; i < 4; i++) c5Section.push([i * 1.5, i * 2.6], [(i + 1) * 1.5, i * 2.6]);
+  c5Section.push([6, 10.7], [3, 10.7], [3, 8.2], [1.5, 8.2], [1.5, 5.6], [0, 5.6]);
+  const c5Stairs = new THREE.Shape(c5Section.map(([x, y]) => new THREE.Vector2(x, y)));
+  extruded(cisternsGroup, c5Stairs, 3.2, [c5E, -12.2, c5Z], false, cisternMat, cisternEdgeMat, 'Cistern_5_Stairs');
 
   // #11: beside the old Triple Gate passage. Three tanks of 26 × 40 ft on one spine, ~3,180 m³ in all.
   const c11Z = 163.2;
@@ -522,7 +535,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   // #36: T-shaped basin south of the raised platform, near el-Kas
   const c36X = originX - 22, c36Z = 86;
   chamber(18.0, 6.4, 5.8, c36X, 15, c36Z, 'Cistern_36_Bar');
-  chamber(6.0, 6.4, 12.0, c36X, 15, c36Z + 8.5, 'Cistern_36_Stem');
+  chamber(6.0, 6.4, 12.0, c36X, 15, c36Z + 8.9, 'Cistern_36_Stem'); // it starts at the south face of the bar
 
   // #8: "The Great Sea" — cruciform rock-cut chamber (separately tagged)
   const cistern8Group = new THREE.Group();
@@ -533,22 +546,17 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const c8EdgeMat = makeLineMat('Cistern8GreatSeaEdge', 0xa6f3ff, 0.96);
   const c8X = (CISTERN_8.x0 + CISTERN_8.x1) / 2;
   const c8Z = (CISTERN_8.z0 + CISTERN_8.z1) / 2;
-  const c8Y = -(CISTERN_8.roof + CISTERN_8.depth) / 2;
-  const c8High = CISTERN_8.depth - CISTERN_8.roof;
-  const c8Arm = 17; // the two arms together hold ~9,100 m³
-  addBoxChamber(cistern8Group, c8Arm, c8High, CISTERN_8.z1 - CISTERN_8.z0, c8X, c8Y, c8Z, c8Mat, c8EdgeMat, 'Cistern_8_NS_Arm');
-  addBoxChamber(cistern8Group, CISTERN_8.x1 - CISTERN_8.x0, c8High, c8Arm, c8X, c8Y, c8Z, c8Mat, c8EdgeMat, 'Cistern_8_EW_Arm');
-  // Subtle corner vault shoulders accentuating the cruciform rock-cut plan
-  const c8ShoulderGeo = trackGeo(new THREE.CylinderGeometry(2.2, 2.6, c8High, 8));
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const pier = disableRaycast(new THREE.Mesh(c8ShoulderGeo, c8Mat));
-      pier.name = 'Cistern_8_CornerPier';
-      pier.position.set(c8X + sx * (c8Arm / 2 + 0.6), c8Y, c8Z + sz * (c8Arm / 2 + 0.6));
-      pier.renderOrder = 2;
-      cistern8Group.add(pier);
-    }
+  const c8Arm = 9; // half the width of an arm
+  // One cross with four piers of the native rock left standing where the arms meet. It holds 900 m² × 10.1 m = 9,090 m³.
+  const [c8Wide, c8Long] = [(CISTERN_8.x1 - CISTERN_8.x0) / 2, (CISTERN_8.z1 - CISTERN_8.z0) / 2];
+  const c8Plan = new THREE.Shape(([
+    [c8Wide, -c8Arm], [c8Wide, c8Arm], [c8Arm, c8Arm], [c8Arm, c8Long], [-c8Arm, c8Long], [-c8Arm, c8Arm],
+    [-c8Wide, c8Arm], [-c8Wide, -c8Arm], [-c8Arm, -c8Arm], [-c8Arm, -c8Long], [c8Arm, -c8Long], [c8Arm, -c8Arm],
+  ] as const).map(([x, z]) => new THREE.Vector2(x, z)));
+  for (const sx of [-5, 5]) for (const sz of [-5, 5]) {
+    c8Plan.holes.push(new THREE.Path().moveTo(sx - 1.5, sz - 1.5).lineTo(sx - 1.5, sz + 1.5).lineTo(sx + 1.5, sz + 1.5).lineTo(sx + 1.5, sz - 1.5).closePath());
   }
+  extruded(cistern8Group, c8Plan, CISTERN_8.depth - CISTERN_8.roof, [c8X, -CISTERN_8.depth, c8Z], true, c8Mat, c8EdgeMat, 'Cistern_8');
   cisternsGroup.add(cistern8Group);
 
   // Connecting aqueduct conduits between cisterns

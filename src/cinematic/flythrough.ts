@@ -28,14 +28,24 @@ import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../
 import { ERA_FILMS, ERA_LAYOUT, classifyEraZone, secondTempleUlamTreads, walkSpotForEraZone } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import {
+  GREAT_STREET,
   HERODIAN_AMOS,
   HERODIAN_SURVEY,
   HERODIAN_WALLS_AMOS,
   HERODIAN_WORLD_METERS,
+  TODAY_MOUNT,
+  courtStairTop,
+  lowerStreetRuns,
+  offsetToAmos,
+  photoAmos,
   pointDist,
   pointInPolygon,
+  prayerCourtLevel,
   segmentBearing,
-  MOUNT_DECK, type Point2,
+  todayGroundRise,
+  upperStreetRuns,
+  westernGateStair,
+  MOUNT_DECK, type Point2, type StreetRun,
 } from '../data/herodianMount';
 import { EZRA_MOKED_ROOMS, MOKED_TURN, RISHON_VEIL_X } from '../data/eraLayout';
 import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
@@ -812,15 +822,14 @@ const SHENI_HULDAH_SPECS = [
     gate: HERODIAN_AMOS.doubleGate,
     arches: 2 as const,
     clearHalf: 0.5 * SHENI_BAY_PITCH + SHENI_ARCH_R,
-    landingY: huldahSill(false) / AMAH,
   },
   {
     gate: HERODIAN_AMOS.tripleGate,
     arches: 3 as const,
     clearHalf: SHENI_BAY_PITCH + SHENI_ARCH_R,
-    landingY: huldahSill(false) / AMAH,
   },
-].map((spec) => ({ ...spec, interior: huldahLayout(false, spec.arches), steps: southernSteps(false, spec.arches, terrainHeightAt) }));
+].map((spec) => ({ ...spec, interior: huldahLayout(false, spec.arches), steps: southernSteps('sheni', spec.arches, terrainHeightAt) }));
+const SHENI_SILL_Y = huldahSill('sheni') / AMAH;
 
 const SHENI_SHAFT_D = SHENI_HULDAH_SPECS[0]!.interior.shaft / AMAH;
 const SHENI_EXIT_D = SHENI_HULDAH_SPECS[0]!.interior.exit / AMAH;
@@ -830,7 +839,7 @@ const SHENI_HOOD_D = SHENI_SHAFT_D - 18.4;
 const EXISTING_ESPLANADE_Y = LEVELS.approach; // -3.5 amos = -1.68 m
 const EXISTING_ESPLANADE_BASE = (MOUNT_DECK.existing - 1.2) / AMAH; // -6.0 amos = -2.88 m
 const EXISTING_WALL_THICK = 3.2 / AMAH;
-const EXISTING_GATE_BOT_Y = huldahSill(true) / AMAH;
+const EXISTING_GATE_BOT_Y = huldahSill('existing') / AMAH;
 const EXISTING_GATE_TOP_Y = EXISTING_GATE_BOT_Y + 8 / AMAH;
 const { shaft: EXISTING_SHAFT, exit: EXISTING_EXIT } = huldahLayout(true, 2);
 const EXISTING_SHAFT_D = EXISTING_SHAFT / AMAH;
@@ -848,15 +857,21 @@ const EXISTING_HULDAH_SPECS = [
     bays: 3 as const,
     clearHalf: (4.4 + 1.55) / AMAH,
   },
-].map((spec) => ({ ...spec, interior: huldahLayout(true, spec.bays), steps: southernSteps(true, spec.bays, terrainHeightAt) }));
+].map((spec) => ({ ...spec, interior: huldahLayout(true, spec.bays), steps: southernSteps('existing', spec.bays, terrainHeightAt) }));
 
-/** Query whether `(xAmos, zAmos)` lies inside a navigable Huldah tunnel (and whether it's in the open exit stairwell). */
+/** The free camera stays this far under the vault of a Chuldah tunnel, in metres: clear of the ribs and of the near plane. */
+const VAULT_CLEARANCE = 0.55;
+
+/**
+ * Query whether `(xAmos, zAmos)` lies inside a navigable Huldah tunnel (and whether it's in the open exit stairwell).
+ * `ceilingAmos` is the underside of the vault there, and is infinite before the gate and in the open stairwell.
+ */
 function huldahTunnelInfo(
   xAmos: number,
   zAmos: number,
   era: TempleEraId,
   existingPlatformOn: boolean,
-): { floorAmos: number; openShaft: boolean } | null {
+): { floorAmos: number; ceilingAmos: number; openShaft: boolean } | null {
   const yaw = HERODIAN_WALLS_AMOS.southYaw;
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
   const specs = era === 'bayis_sheni' ? SHENI_HULDAH_SPECS
@@ -867,21 +882,78 @@ function huldahTunnelInfo(
     const u = (dx * cos - dz * sin) * AMAH;
     const d = (dx * sin + dz * cos) * AMAH;
     if (Math.abs(u) > interior.half + 0.24 || d < interior.exit - 0.24 || d > portalLimit) continue;
-    return { floorAmos: interior.floor(d) / AMAH, openShaft: d <= interior.shaft + 0.08 };
+    const ceiling = huldahCeiling(interior, THREE.MathUtils.clamp(u, -interior.half, interior.half), d);
+    return { floorAmos: interior.floor(d) / AMAH, ceilingAmos: ceiling / AMAH, openShaft: d <= interior.shaft + 0.08 };
   }
   return null;
 }
 
-/** The landing before a Chuldah gate and the treads of the Southern Steps, exactly as the builders lay them. */
-function southernStepSolids(gate: Point2, yaw: number, steps: ReturnType<typeof southernSteps>, landingY: number): Solid[] {
+/** The landing before a Chuldah gate, the treads of the Southern Steps and their parapets, exactly as the builders lay them. */
+function southernStepSolids(gate: Point2, yaw: number, steps: ReturnType<typeof southernSteps>, from = 0.1): Solid[] {
   const half = steps.width / AMAH / 2;
-  const [start, end, base] = [steps.start / AMAH, steps.end / AMAH, steps.foot / AMAH - 12];
+  const base = Math.min(steps.base(steps.start), steps.base(steps.end), steps.base(steps.last)) / AMAH;
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
-  const flight = orientedBox(gate, yaw, -half, half, start, end + 0.08, base, landingY, false);
-  const inside = flight.top;
-  flight.top = (x, z) => inside(x, z) === -Infinity ? -Infinity
-    : steps.floor(((x - gate[0]) * sin + (z - gate[1]) * cos) * AMAH) / AMAH;
-  return [orientedBox(gate, yaw, -half, half, 0.1, start + 0.05, base, landingY, false), flight];
+  const strip = (u0: number, u1: number, end: number, rise: number): Solid => {
+    const solid = orientedBox(gate, yaw, u0, u1, from, end / AMAH, base, steps.landing / AMAH + rise, rise > 0);
+    const inside = solid.top;
+    solid.top = (x, z) => inside(x, z) === -Infinity ? -Infinity
+      : steps.floor(((x - gate[0]) * sin + (z - gate[1]) * cos) * AMAH) / AMAH + rise;
+    return solid;
+  };
+  const { cheek } = steps;
+  return [strip(-half, half, steps.last, 0), ...(cheek ? [-1, 1].map((s) => {
+    const outer = s * (half + cheek.wide / AMAH);
+    return strip(Math.min(s * half, outer), Math.max(s * half, outer), steps.end, cheek.rise / AMAH);
+  }) : [])];
+}
+
+/**
+ * The Great Street under the Western Wall of Herod's Mount, with the stairs to Barclay's and Warren's Gates, exactly as the
+ * builders lay them. Each stretch is one solid: the carriageway lies a little lower than the sidewalks on both sides.
+ */
+function westernStreetSolids(): Solid[] {
+  const { robinson, bend } = HERODIAN_AMOS;
+  const [low, up] = [HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI, HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI];
+  const { east, west, sidewalk, carriageway, curb, curbWidth, wilson, wilsonNorth, north } = GREAT_STREET;
+  const along = (origin: Point2, yaw: number, from: number, { u0, u1, y, end }: Pick<StreetRun, 'u0' | 'u1' | 'y' | 'end'>): Solid => {
+    const solid = orientedBox(origin, yaw, u0, u1, from, end, y - 12, y, false);
+    const inside = solid.top;
+    solid.top = (x, z) => {
+      if (inside(x, z) === -Infinity) return -Infinity;
+      const d = (x - origin[0]) * Math.sin(yaw) + (z - origin[1]) * Math.cos(yaw);
+      if (d >= east && d <= west) return y + carriageway;
+      return y + (d >= east - curbWidth && d <= west + curbWidth ? curb : sidewalk);
+    };
+    return solid;
+  };
+  const runs = lowerStreetRuns(terrainHeightAt).reduce<StreetRun[]>((merged, run) => {
+    const prev = merged.at(-1);
+    if (prev && prev.y === run.y && prev.end === run.end) prev.u1 = run.u1;
+    else merged.push({ ...run });
+    return merged;
+  }, []);
+  const stairs = (['barclay', 'warren'] as const).flatMap((gate) => {
+    const { at, yaw, half, landing, foot, treads, wall, inner, outer, parapet } = westernGateStair(gate, terrainHeightAt);
+    const end = treads.at(-1)!.u0;
+    const box = (u0: number, u1: number, d0: number, d1: number, rise: number): Solid => {
+      const solid = orientedBox(at, yaw, u0, u1, d0, d1, foot - 4, landing + rise, rise > 0);
+      const inside = solid.top;
+      solid.top = (x, z) => {
+        if (inside(x, z) === -Infinity) return -Infinity;
+        const u = (x - at[0]) * Math.cos(yaw) - (z - at[1]) * Math.sin(yaw);
+        const step = u >= -half ? -1 : Math.min(treads.length - 1, Math.floor((-half - u) / (treads[0]!.u1 - treads[0]!.u0)));
+        return (step < 0 ? landing : treads[step]!.y) + rise;
+      };
+      return solid;
+    };
+    return [box(end, half, wall, inner, 0), box(end, half, inner, outer, parapet), box(half, half + 1.1, wall, outer, parapet)];
+  });
+  return [
+    ...runs.map((run) => along(robinson, low, 0.2, run)),
+    along(robinson, low, 0.2, { u0: wilsonNorth, u1: north, y: wilson, end: 29.6 }),
+    ...upperStreetRuns(terrainHeightAt).map((run) => along(bend, up, 0.25, run)),
+    ...stairs,
+  ];
 }
 
 /** Shared surveyed tunnel volumes. Rendering and movement use the same treads and pier bounds. */
@@ -1093,14 +1165,9 @@ function buildExistingPlatformGround(): readonly Solid[] {
 
     // Flush threshold & Southern Steps landing + descending steps + cheek parapets
     solids.push(
-      orientedBox(gate, southYaw, -clearHalf - 0.3, clearHalf + 0.3, -EXISTING_WALL_THICK - 0.15, 0.35, EXISTING_GATE_BOT_Y - 2.5, EXISTING_GATE_BOT_Y, false),
-      ...southernStepSolids(gate, southYaw, steps, EXISTING_GATE_BOT_Y),
+      orientedBox(gate, southYaw, -clearHalf - 0.3, clearHalf + 0.3, -EXISTING_WALL_THICK - 0.15, 0.35, EXISTING_GATE_BOT_Y - 2.5, steps.landing / AMAH, false),
+      ...southernStepSolids(gate, southYaw, steps, 0.1 / AMAH),
     );
-    for (const s of [-1, 1] as const) {
-      const cx0 = (s * (steps.width / 2 + 0.6) - 0.65) / AMAH;
-      const cx1 = cx0 + 1.3 / AMAH;
-      solids.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, steps.end / AMAH + 0.2, steps.foot / AMAH - 4, EXISTING_GATE_BOT_Y + 2.4, true));
-    }
 
     solids.push(...huldahInteriorSolids(gate, southYaw, spec.interior));
     const shaftY = spec.interior.profile(spec.interior.shaft) / AMAH;
@@ -2255,8 +2322,8 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...SHENI_HULDAH_SPECS.flatMap((sp) => {
       const u = projectOnEdge(sw, se, sp.gate);
       return [
-        orientedBox(sw, southYaw, u - sp.clearHalf, u + sp.clearHalf, -2.2, 0.2, sp.landingY + SHENI_PORTAL_H, 0.035, true),
-        orientedBox(sw, southYaw, u - sp.clearHalf, u + sp.clearHalf, -2.2, 0.2, foundation, sp.landingY - 0.15, true),
+        orientedBox(sw, southYaw, u - sp.clearHalf, u + sp.clearHalf, -2.2, 0.2, SHENI_SILL_Y + SHENI_PORTAL_H, 0.035, true),
+        orientedBox(sw, southYaw, u - sp.clearHalf, u + sp.clearHalf, -2.2, 0.2, foundation, SHENI_SILL_Y - 0.15, true),
       ];
     }),
   ];
@@ -2281,7 +2348,8 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   // Navigable Double & Triple Huldah Southern Steps + continuous vaulted subterranean tunnels + exit hoods (aligned to southYaw!).
   const chuldahTunnels: Solid[] = [];
   for (const spec of SHENI_HULDAH_SPECS) {
-    const { gate, arches, clearHalf, landingY, steps } = spec;
+    const { gate, arches, clearHalf, steps } = spec;
+    const landingY = SHENI_SILL_Y;
     const outerHalf = clearHalf + 2.0;
 
     // Facade dividing piers between portal arches (cannot walk through solid piers!)
@@ -2293,14 +2361,9 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
 
     // Flush portal threshold + broad Southern Steps landing + descending Ma'alos Har HaBayis steps + cheek parapets
     chuldahTunnels.push(
-      orientedBox(gate, southYaw, -clearHalf - 0.3, clearHalf + 0.3, -1.95, 2.1, landingY - 3, landingY, false),
-      ...southernStepSolids(gate, southYaw, steps, landingY),
+      orientedBox(gate, southYaw, -clearHalf - 0.3, clearHalf + 0.3, -1.95, 0.15, landingY - 3, steps.landing / AMAH, false),
+      ...southernStepSolids(gate, southYaw, steps),
     );
-    for (const s of [-1, 1] as const) {
-      const cx0 = s * (steps.width / AMAH / 2 + 1.2) - 1.2;
-      const cx1 = cx0 + 2.4;
-      chuldahTunnels.push(orientedBox(gate, southYaw, cx0, cx1, 0.1, steps.end / AMAH + 0.2, steps.foot / AMAH - 12, landingY + 2.2, true));
-    }
 
     chuldahTunnels.push(...huldahInteriorSolids(gate, southYaw, spec.interior));
 
@@ -2335,6 +2398,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   return [
     ...wilsonBridge,
     ...robinsonSteps,
+    ...westernStreetSolids(),
     ...chuldahTunnels,
     ...outerStairs,
     herodianEsplanade,
@@ -2615,6 +2679,75 @@ function groundOf(
   return solids;
 }
 
+/** The highest place on today's Mount where people walk: the raised court. In amos, with some room above it. */
+const TODAY_HIGHEST = TODAY_MOUNT.court / AMAH + 1;
+let todaySolids: readonly Solid[] | undefined;
+/**
+ * What carries or stops a walker while today's Mount stands alone, in amos: the esplanade with its walls, the raised court with
+ * its stairs, the prayer court, the Southern Steps before the closed Chuldah Gates, and the large buildings.
+ */
+function todayGround(): readonly Solid[] {
+  if (todaySolids) return todaySolids;
+  const { esplanade, court, plaza, parapet, raisedCourt, prayerCourt, courtStairs, courtSteps } = TODAY_MOUNT;
+  const { nw, ne, se, sw, bend, perimeter, goldenGate, doubleGate, tripleGate } = HERODIAN_AMOS;
+  const [floor, terrace] = [esplanade / AMAH, court / AMAH];
+  const deck = (outline: readonly Point2[], base: number, top: (x: number) => number, noFloor = false): Solid => {
+    const [xs, zs] = [outline.map(([x]) => x), outline.map(([, z]) => z)];
+    return {
+      x: [Math.min(...xs), Math.max(...xs)], z: [Math.min(...zs), Math.max(...zs)], base, noFloor,
+      top: (x, z) => (pointInPolygon(x, z, outline) ? top(x) : -Infinity),
+    };
+  };
+  const southYaw = HERODIAN_WALLS_AMOS.southYaw, eastYaw = HERODIAN_WALLS_AMOS.eastYaw;
+  // The octagon with its four porches, the southern hall with its wings, and the gatehouse of Sha'ar HaRachamim.
+  const octagon = Array.from({ length: 8 }, (_, i): Point2 => {
+    const a = (i + 0.5) * Math.PI / 4;
+    return [HERODIAN_SURVEY.stoneX + 27.6 * Math.sin(a) / AMAH, 27.6 * Math.cos(a) / AMAH];
+  });
+  const hall = ([[873, 1063, 1645.7, 1949], [1063, 1080, 1645.7, 1688], [616, 873, 1880, 1951], [641, 692, 1679, 1880], [1063, 1272, 1880, 1941]] as const)
+    .map(([u0, u1, v0, v1]) => {
+      const [[x0, z0], [x1, z1]] = [photoAmos(u0, v0), photoAmos(u1, v1)];
+      return { ...body(x0, x1, z0, z1, floor - 1, floor + 14), noFloor: true };
+    });
+  const gates = ([[doubleGate, 2], [tripleGate, 3]] as const).flatMap(([gate, bays]) => {
+    const steps = southernSteps('presentDay', bays, terrainHeightAt);
+    const jambs = Array.from({ length: bays * 2 }, (_, i) => ((i >> 1) - (bays - 1) / 2) * 5.4 + (i % 2 ? 2.45 : -2.45));
+    return [
+      ...southernStepSolids(gate, southYaw, steps, 0),
+      ...jambs.map((u) => orientedBox(gate, southYaw, (u - 0.25) / AMAH, (u + 0.25) / AMAH, 0, 0.65 / AMAH, steps.landing / AMAH, steps.landing / AMAH + 16)),
+    ];
+  });
+  const stairs = courtStairs.flatMap(({ at, yaw, bays, run }) => {
+    const origin = offsetToAmos(at), half = (bays * 3.5 + 1) / 2 / AMAH, tread = run / courtSteps;
+    const flight = orientedBox(origin, yaw, -half, half, 0, run / AMAH, floor - 1, terrace, false);
+    const inside = flight.top;
+    flight.top = (x, z) => {
+      if (inside(x, z) === -Infinity) return -Infinity;
+      const d = ((x - origin[0]) * Math.sin(yaw) + (z - origin[1]) * Math.cos(yaw)) * AMAH;
+      return courtStairTop(THREE.MathUtils.clamp(Math.ceil(d / tread) - 1, 0, courtSteps - 1)) / AMAH;
+    };
+    const piers = Array.from({ length: bays + 1 }, (_, i) => {
+      const [u, wide] = [(i - bays / 2) * 3.5, i === 0 || i === bays ? 0.55 : 0.4];
+      return orientedBox(origin, yaw, (u - wide) / AMAH, (u + wide) / AMAH, (-0.8 - wide) / AMAH, (-0.8 + wide) / AMAH, terrace, terrace + 14);
+    });
+    return [flight, ...piers];
+  });
+  const uGolden = projectOnEdge(ne, se, goldenGate);
+  return (todaySolids = [
+    deck(perimeter, HERODIAN_SURVEY.foundationAmos, () => floor),
+    ...([[nw, ne], [ne, se], [se, sw], [sw, bend], [bend, nw]] as const).flatMap(([a, b]) =>
+      edgeWallSolids(a, b, 0, parapet.depth / AMAH, floor - 1, floor + parapet.height / AMAH)),
+    deck(raisedCourt.map(offsetToAmos), floor - 1, () => terrace),
+    deck(prayerCourt.map(offsetToAmos), plaza / AMAH - 40, (x) => prayerCourtLevel((x - HERODIAN_SURVEY.stoneX) * AMAH) / AMAH),
+    ...gates,
+    ...stairs,
+    deck(octagon, terrace - 1, () => terrace + 24, true),
+    ...[0, 1, 2, 3].map((i) => orientedBox([HERODIAN_SURVEY.stoneX, 0], i * Math.PI / 2, -4.5 / AMAH, 4.5 / AMAH, 24.7 / AMAH, 27.3 / AMAH, terrace, terrace + 12)),
+    ...hall,
+    orientedBox(ne, eastYaw, uGolden - 9.3 / AMAH, uGolden + 9.3 / AMAH, -4.5 / AMAH, 20.5 / AMAH, floor - 25, floor + 12.5),
+  ]);
+}
+
 /**
  * Height of the ground in an era, in amos: the courts, the steps as even slopes, the ramp and the top of
  * the altar, and the floors of the House. Walls and vessels do not count as ground. `reading` is the one in view.
@@ -2679,6 +2812,7 @@ export class WalkGround {
   private reading: ShittahOptions = DEFAULT_SHITTAH;
   private existingPlatform = true;
   private rishonBroadWall = true;
+  private presentOnly = false;
   private solids: readonly Solid[] = [];
   private readonly grid = new Map<number, Map<number, number[]>>();
   private readonly largeSolids: number[] = [];
@@ -2758,6 +2892,8 @@ export class WalkGround {
   get activeReading(): ShittahOptions { return this.reading; }
   get existingPlatformOn(): boolean { return this.existingPlatform; }
   get rishonBroadWallOn(): boolean { return this.rishonBroadWall; }
+  /** The highest floor of this ground, in amos. */
+  get highest(): number { return this.presentOnly ? TODAY_HIGHEST : HIGHEST[this.era]; }
   get activeAmahMeters(): number { return this.amahMeters; }
   get eyeHeightAmos(): number { return EYE_HEIGHT_METERS / this.amahMeters; }
   get walkSpeedAmosPerSec(): number { return WALK_SPEED_METERS_PER_SEC / this.amahMeters; }
@@ -2780,14 +2916,14 @@ export class WalkGround {
   amosX(x: number): number { return this.amahMeters === BASE_AMAH_METERS ? x / AMAH : (x - this.xOffset) / this.amahMeters; }
 
   private refreshSolids(): void {
-    const solids = groundOf(this.era, this.reading, this.existingPlatform, this.rishonBroadWall);
+    const solids = this.presentOnly ? todayGround() : groundOf(this.era, this.reading, this.existingPlatform, this.rishonBroadWall);
     if (this.amahMeters === BASE_AMAH_METERS) {
       this.indexSolids(solids);
       return;
     }
     // The surveyed platform and common approaches are siblings of the scaled Temple root.
     // Read their fixed world coordinates through the current canonical frame.
-    const fixed = new Set(this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : SHARED_APPROACHES);
+    const fixed = new Set(this.presentOnly ? solids : this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : SHARED_APPROACHES);
     const scale = this.amahMeters / BASE_AMAH_METERS;
     const fromBaseX = (x: number) => this.amosX(x * AMAH);
     this.indexSolids(solids.map((solid) => fixed.has(solid) ? {
@@ -2800,7 +2936,7 @@ export class WalkGround {
   }
 
   cityFloor(x: number, z: number): number | null {
-    if (!hasChizkiyahuTunnel(this.era)) return null;
+    if (this.presentOnly || !hasChizkiyahuTunnel(this.era)) return null;
     if (this.era === 'bayis_sheni' && z < 809.6) return pilgrimageFloor(x, z) ?? springApproach(x, z);
     if (z < 424 && !(this.era === 'bayis_shlishi' && this.existingPlatform)) return springApproach(x, z);
     const landing = shiloachLanding(x, z, this.era);
@@ -2811,6 +2947,10 @@ export class WalkGround {
 
   private baseFloor(x: number, z: number, height = Infinity): number {
     const scale = this.amahMeters / BASE_AMAH_METERS;
+    if (this.presentOnly) {
+      const [wx, wz] = [this.worldX(x), z * this.amahMeters];
+      return (terrainHeightAt(wx, wz) + todayGroundRise(wx - HERODIAN_SURVEY.originX, wz)) / this.amahMeters;
+    }
     if (this.era === 'givon') return givonGround(this.worldX(x) / AMAH, z * scale, height * scale) / scale;
     const ground = scale === 1 ? baseGround(x, z) : baseGround(this.worldX(x) / AMAH, z * scale) / scale;
     // The Temple scales about the Even HaShtiyah, the surveyed hillside does not.
@@ -2846,6 +2986,14 @@ export class WalkGround {
     }
   }
 
+  /** Whether today's Mount stands alone on its hill. Then nothing of the model carries or stops the walker. */
+  get presentDayOnly(): boolean { return this.presentOnly; }
+  setPresentDayOnly(active: boolean): void {
+    if (this.presentOnly === active) return;
+    this.presentOnly = active;
+    this.refreshSolids();
+  }
+
   setRishonBroadWall(on: boolean): void {
     if (this.rishonBroadWall === on) return;
     this.rishonBroadWall = on;
@@ -2855,12 +3003,12 @@ export class WalkGround {
   }
 
   channel(x: number, z: number, height: number): ChannelSection | null {
-    return chizkiyahuTunnelInfo(this.worldX(x), z * this.amahMeters, this.era, height * this.amahMeters);
+    return this.presentOnly ? null : chizkiyahuTunnelInfo(this.worldX(x), z * this.amahMeters, this.era, height * this.amahMeters);
   }
 
   /** Only the two-amah exterior Tadi treads need a rise/drop greater than an ordinary step. */
   private stepHeight(x: number, z: number): number {
-    if (this.era === 'bayis_sheni' && z < HERODIAN_AMOS.tadi[1]) {
+    if (!this.presentOnly && this.era === 'bayis_sheni' && z < HERODIAN_AMOS.tadi[1]) {
       const d = tadiDistance(x, z);
       if (d >= 5.5 && d <= tadiStairs().foot + 0.5) return tadiStairs().rise + 1e-6;
     }
@@ -2873,19 +3021,19 @@ export class WalkGround {
     const channel = this.channel(x, z, feet);
     if (channel) return channel.offset > TUNNEL_WALK_RADIUS + 1e-6;
     const wz = z * this.amahMeters;
-    if (wz >= 423.35 && wz < 431.4 && hasChizkiyahuTunnel(this.era)
+    if (!this.presentOnly && wz >= 423.35 && wz < 431.4 && hasChizkiyahuTunnel(this.era)
         && !(this.era === 'bayis_shlishi' && this.existingPlatform)) {
       const wx = this.worldX(x);
       if (wx >= 144 && wx <= 152 && (Math.abs(wx - 148) > 0.72 || wz >= 424)) return true;
     }
-    if (this.era === 'givon') {
+    if (!this.presentOnly && this.era === 'givon') {
       const scale = this.amahMeters / AMAH;
       const [hillX, hillZ] = [this.worldX(x) / AMAH, z * scale];
       if (givonPoolBlocked(hillX, hillZ, feet * scale) || insideGivonHouse(hillX, hillZ, 0.5)) return true;
     }
     // The exit rises into the north gate below the esplanade. Keep deck traffic
     // on the upper level and test the lower route against its own side walls.
-    const underTadi = this.era === 'bayis_sheni' && feet < -1.8 && inTadiStairwell(x, z);
+    const underTadi = !this.presentOnly && this.era === 'bayis_sheni' && feet < -1.8 && inTadiStairwell(x, z);
     const ceilY = underTadi ? -2 : feet + BODY_HEIGHT_METERS / this.amahMeters;
     const stepY = feet + this.stepHeight(x, z);
     // Gently slim shoulder clearance inside the 1-amah Amah Traksin corridor (Yoma 5:1)
@@ -2929,7 +3077,7 @@ export class WalkGround {
   floor(x: number, z: number, feet: number, overhead = true): number {
     const channel = this.channel(x, z, feet);
     if (channel) return channel.floor / this.amahMeters;
-    const inMokedSub = this.era === 'bayis_sheni' && sheniMokedTunnelInfo(x, z, feet) !== null;
+    const inMokedSub = !this.presentOnly && this.era === 'bayis_sheni' && sheniMokedTunnelInfo(x, z, feet) !== null;
     const base = this.baseFloor(x, z, feet);
     const stepY = feet + this.stepHeight(x, z);
     let best = !inMokedSub && base <= stepY ? base : -Infinity;
@@ -2953,15 +3101,15 @@ export class WalkGround {
    * so interior views inside the Heichal, Devir, and Huldah Tunnels remain unobstructed.
    */
   cameraFloor(x: number, z: number, camY: number, clearanceAmos = 1.4): number | null {
-    if (this.era === 'bayis_sheni') {
+    if (!this.presentOnly && this.era === 'bayis_sheni') {
       const tunnel = sheniMokedTunnelInfo(x, z, camY);
       if (tunnel) return tunnel.floorAmos;
     }
     const channel = this.channel(x, z, camY);
     if (channel && channel.offset <= TUNNEL_WALK_RADIUS + 1e-6) return channel.floor / this.amahMeters;
-    const maxWalkTop = HIGHEST[this.era] + 0.5;
+    const maxWalkTop = this.highest + 0.5;
     let probeY = camY;
-    let best: number | null = this.era === 'givon' ? this.baseFloor(x, z, camY) : null;
+    let best: number | null = this.presentOnly || this.era === 'givon' ? this.baseFloor(x, z, camY) : null;
     const count = this.query(x, z, 0.35);
     // Each raise changes eligibility later in the same pass. Merge back
     // into original solid order without allocating a sorted slice.
@@ -3203,12 +3351,12 @@ export class WalkGround {
   stand(x: number, z: number, eye = -Infinity): Vec3 | null {
     const channel = this.channel(x, z, eye);
     if (channel && channel.offset <= TUNNEL_WALK_RADIUS + 1e-6) return [x, channel.floor / this.amahMeters, z];
-    const maxTop = HIGHEST[this.era];
+    const maxTop = this.highest;
     const hasEye = Number.isFinite(eye);
     // The Yom Kippur return walk starts at the preceding station, inside the
     // closed Devir. Place ordinary arrivals on the accessible face of the cloth.
     // An explicit eye height still permits inspection from inside the Devir.
-    if (!hasEye && (this.era === 'mishkan' || this.era === 'shiloh')
+    if (!hasEye && !this.presentOnly && (this.era === 'mishkan' || this.era === 'shiloh')
         && x >= tent.x0 && x <= tentCurtainFront && Math.abs(z) < tent.halfWidth) {
       x = tentCurtainFront + this.girthAmos + 0.05;
     }
@@ -3562,6 +3710,7 @@ export class CinematicFlythrough {
   }
 
   private tunnelInfo(worldX: number, worldZ: number): ReturnType<typeof huldahTunnelInfo> {
+    if (this.ground.presentDayOnly) return null;
     const unit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
     const x = this.era === 'bayis_sheni' ? this.ground.amosX(worldX) : worldX / AMAH;
     return huldahTunnelInfo(x, worldZ / unit, this.era, this.existingPlatformOn);
@@ -3756,6 +3905,7 @@ export class CinematicFlythrough {
     const cam = worldPos ?? (this.engine.renderer.xr.isPresenting
       ? this.engine.camera.getWorldPosition(this.tunnelProbe)
       : this.engine.camera.position);
+    if (this.ground.presentDayOnly) return false;
     const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
     if (this.era === 'bayis_sheni' && sheniMokedTunnelInfo(this.ground.amosX(cam.x), cam.z / this.amahMeters, cam.y / this.amahMeters)) return true;
     const channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era, cam.y);
@@ -3769,7 +3919,7 @@ export class CinematicFlythrough {
   }
   /** True while the walker's feet are inside a navigable tunnel vault. */
   isWalkerInTunnel(): boolean {
-    if (!this.isWalking) return false;
+    if (!this.isWalking || this.ground.presentDayOnly) return false;
     if (this.era === 'bayis_sheni' && this.feet[1] < 0 && sheniMokedTunnelInfo(this.feet[0], this.feet[2], this.feet[1])) return true;
     const channel = this.ground.channel(this.feet[0], this.feet[2], this.feet[1]);
     if (channel && Number.isFinite(channel.ceiling)) return true;
@@ -3788,7 +3938,7 @@ export class CinematicFlythrough {
     }
     // An aerial starting camera must not make rooftops into walkable floors.
     // A walker who has climbed the Mesibah stands on the Aliyah, above the usual limit.
-    const limit = this.isWalking && this.feet[1] > HIGHEST[this.era] ? UPPER_FLOOR[this.era] ?? HIGHEST[this.era] : HIGHEST[this.era];
+    const limit = this.isWalking && this.feet[1] > this.ground.highest ? UPPER_FLOOR[this.era] ?? this.ground.highest : this.ground.highest;
     const feet = this.ground.floor(px, pz, Math.min(y / this.amahMeters, limit - STEP));
     return this.ground.blocked(px, pz, feet) ? null : feet * this.amahMeters;
   }
@@ -3799,7 +3949,7 @@ export class CinematicFlythrough {
       return this.engine.terrain?.heightAt(x, z) ?? null;
     }
     // The ground, not a gallery above it: a spot under the gallery of Ezras Nashim is on the court.
-    const feet = this.ground.floor(px, pz, HIGHEST[this.era] - STEP, false);
+    const feet = this.ground.floor(px, pz, this.ground.highest - STEP, false);
     return this.ground.blocked(px, pz, feet) ? null : feet * this.amahMeters;
   }
   /** Return the closest unblocked walkable floor in world metres at or near `(x, z)`. */
@@ -4145,6 +4295,14 @@ export class CinematicFlythrough {
     }
   }
 
+  /** Inform the walker and the camera clamp that today's Mount stands alone, without the Temple or the platforms of the model. */
+  setPresentDayOnly(active: boolean): void {
+    if (this.ground.presentDayOnly === active) return;
+    this.ground.setPresentDayOnly(active);
+    this.lastClampEra = null;
+    if (this.isWalking && !this.ground.holds(this.feet)) this.setWalking(true);
+  }
+
   /** Let the experimental Blood kernel push the walker out of walls (../engine/bloodWasm.ts). Null keeps the standard path. */
   setExternalWallStepper(stepper: ExternalWallStepper | null): void {
     this.ground.setExternalWallStepper(stepper);
@@ -4170,6 +4328,19 @@ export class CinematicFlythrough {
     ) return;
     this.lastClampEra = this.era;
     this.lastClampPlatform = this.existingPlatformOn;
+    if (this.ground.presentDayOnly) {
+      const clearanceM = 1.55;
+      const floor = this.ground.cameraFloor(this.ground.amosX(cam.x), cam.z / this.amahMeters, cam.y / this.amahMeters, clearanceM / this.amahMeters + 0.05)!;
+      const lift = floor * this.amahMeters + clearanceM - cam.y;
+      if (lift > 0) {
+        cam.y += lift;
+        tgt.y += lift;
+        this.engine.camera.lookAt(tgt);
+      }
+      this.lastClampCam.copy(cam);
+      this.lastClampTarget.copy(tgt);
+      return;
+    }
     const prev = this.explorePrevCam;
     const prior = this.hasExplorePrevCam && chizkiyahuTunnelInfo(prev.x, prev.z, this.era, prev.y);
     let channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era, cam.y);
@@ -4191,7 +4362,7 @@ export class CinematicFlythrough {
     }
     const xAmos = this.ground.amosX(cam.x);
     const zAmos = cam.z / this.amahMeters;
-    const camYAmos = cam.y / this.amahMeters;
+    let camYAmos = cam.y / this.amahMeters;
     if (this.era === 'mishkan' || this.era === 'shiloh' || this.era === 'givon') {
       const clearanceM = 1.45;
       const solidTop = this.ground.cameraFloor(xAmos, zAmos, camYAmos, clearanceM / this.amahMeters + 0.05);
@@ -4229,10 +4400,20 @@ export class CinematicFlythrough {
     ) {
       const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
       const tunnel = this.tunnelInfo(cam.x, cam.z);
-      if (tunnel && (tunnel.openShaft || cam.y < esplanadeY)) {
+      // A view that was over the court stays there: a fast zoom does not carry it through the paving into the tunnel.
+      const before = this.hasExplorePrevCam && prev.y >= esplanadeY ? this.tunnelInfo(prev.x, prev.z) : null;
+      const overCourt = before !== null && !before.openShaft;
+      if (tunnel && (tunnel.openShaft || (cam.y < esplanadeY && !overCourt))) {
         // Inside the navigable Double or Triple Huldah tunnel (or open northern exit stairwell): follow tunnel steps!
         floorY = Math.max(floorY, tunnel.floorAmos * surveyUnit);
         inTunnel = true;
+        // Under the vault the eye also stays below the stone.
+        const maxY = tunnel.openShaft ? Infinity : tunnel.ceilingAmos * surveyUnit - VAULT_CLEARANCE;
+        if (cam.y > maxY) {
+          cam.y = maxY;
+          camYAmos = maxY / this.amahMeters;
+          this.engine.camera.lookAt(tgt);
+        }
       } else {
         // Outside tunnels or above the Herodian esplanade deck: stay above the esplanade.
         floorY = Math.max(floorY, esplanadeY);

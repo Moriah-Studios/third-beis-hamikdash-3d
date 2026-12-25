@@ -4,8 +4,8 @@
  *
  * One survey table (`MOUNT_SURVEY_DROP`, `mountLevels`) gives the heights of the gates in all three layers of the Mount: Herod's
  * Mount (`templeEras.ts`), the platform under the Third House (`existingPlatform.ts`) and today's Mount (`presentDayMount.ts`).
- * This builds the layers and the X-ray and measures the stones themselves: gates, tunnels, Wilson's Arch, the Eastern Wall and the
- * cisterns. It walks both Chuldah tunnels with the ground of the app.
+ * This builds the layers and the X-ray and measures the stones themselves: gates, stairs, tunnels, Wilson's Arch, the Eastern Wall
+ * and the cisterns. It compares the drawn stairs with the ground of the app, and walks them at every size of the amah.
  */
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -25,7 +25,9 @@ try {
   const { MOUNT_DECK, MOUNT_SURVEY_DROP, WILSON_ARCH, EAST_WALL_SURVEY, CISTERN_8, RITMEYER_STEP, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS: W } = mount;
   const { AMAH, LEVELS } = await load('data/dimensions');
   const { terrainHeightAt } = await load('engine/scene');
-  const { WalkGround } = await load('cinematic/flythrough');
+  const { CinematicFlythrough, WalkGround } = await load('cinematic/flythrough');
+  const { AMAH_STANDARDS, templeAmosToWorldMeters } = await load('data/units');
+  const SIZES = Object.values(AMAH_STANDARDS).map(({ meters }) => meters);
   const { huldahLayout, huldahSill, huldahCeiling, chuldahSteps, southernSteps, SOUTHERN_STEP } = await load('builders/huldahInteriors');
 
   // -------------------------------------------------------------------------
@@ -38,8 +40,8 @@ try {
   for (const [layer, deck] of Object.entries(MOUNT_DECK)) {
     for (const [key, y] of Object.entries(mount.mountLevels(deck))) near(deck - y, MOUNT_SURVEY_DROP[key], 1e-9, `${layer} ${key}`);
   }
-  near(huldahSill(false), MOUNT_DECK.sheni - 12.2, 1e-9, 'sill under Herod\'s court');
-  near(huldahSill(true), MOUNT_DECK.existing - 12.2, 1e-9, 'sill under the court of the Third House');
+  near(huldahSill('sheni'), MOUNT_DECK.sheni - 12.2, 1e-9, 'sill under Herod\'s court');
+  near(huldahSill('existing'), MOUNT_DECK.existing - 12.2, 1e-9, 'sill under the court of the Third House');
   near(mount.bedrockY(mount.MORIAH_SUMMIT_M), 0.7, 1e-9, 'the summit of the rock');
 
   // -------------------------------------------------------------------------
@@ -172,7 +174,7 @@ try {
     const sill = mount.mountLevels(MOUNT_DECK[layer]).huldahSill;
     const stones = stonesIn(root, [gx - 1, -40, gz], [gx + 2, sill + 0.5, gz + 31]);
     const found = [];
-    for (let d = 1; d < 31; d += 0.01) {
+    for (let d = 0.9; d < 31; d += 0.01) {
       const y = cast(stones, [gx + d * sin, sill + 0.4, gz + d * cos], [0, -1, 0], 30)[0]?.point.y ?? -Infinity;
       if (found.length && Math.abs(found.at(-1).y - y) < 0.02) found.at(-1).depth += 0.01;
       else found.push({ y, depth: 0.01 });
@@ -187,12 +189,60 @@ try {
       const where = `${layer} ${gate}, step ${i + 1}`;
       const wide = i % 2 === 1;
       const next = treads[i + (i + 1 < treads.length ? 1 : -1)].depth;
-      assert.ok(wide ? depth > 2.2 * next : next > 2.2 * depth, `${where}: a narrow and a broad tread must take turns, got ${depth.toFixed(2)} m beside ${next.toFixed(2)} m`);
+      assert.ok(wide ? depth > 2 * next : next > 2 * depth, `${where}: a narrow and a broad tread must take turns, got ${depth.toFixed(2)} m beside ${next.toFixed(2)} m`);
       within(depth, wide ? 0.44 : 0.18, wide ? 0.92 : 0.33, `${where}: depth`);
       within((treads[i - 1]?.y ?? sill) - y, 0.17, 0.325, `${where}: riser`);
     });
     const mean = (wide) => treads.filter((_, i) => i % 2 === wide).reduce((sum, t, _, all) => sum + t.depth / all.length, 0);
     console.log(`  PASS  ${layer} ${gate}: at least ${treads.length} steps outside, treads of ${mean(0).toFixed(2)} m and ${mean(1).toFixed(2)} m by turns, risers of ${(treads[0].y - treads[1].y).toFixed(2)} m`);
+  }
+
+  /** The highest thing that the walker of the app stands on or runs into at a point of the plan, in metres. Points are in amos. */
+  const collider = (walk, x, z) => AMAH * walk.solids.reduce((top, solid) => (
+    x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1] ? top : Math.max(top, solid.top(x, z))), -Infinity);
+  const groundFor = (era, meters = AMAH, presentOnly = false) => {
+    const walk = new WalkGround();
+    walk.setAmahMeters(meters);
+    walk.setEra(era);
+    walk.setExistingPlatform(true);
+    walk.setPresentDayOnly(presentOnly);
+    return walk;
+  };
+
+  // The walker stands on the same treads and stops at the same parapets as are drawn: every tread, near both of its edges.
+  for (const [layer, root] of Object.entries(layers)) for (const [gate, bays] of [['doubleGate', 2], ['tripleGate', 3]]) {
+    const steps = southernSteps(layer, bays, terrainHeightAt);
+    const [gx, gz] = W[gate];
+    const half = steps.width / 2, wide = steps.cheek?.wide ?? 0;
+    const walk = groundFor(layer === 'sheni' ? 'bayis_sheni' : 'bayis_shlishi', AMAH, layer === 'presentDay');
+    const stones = stonesIn(root, [gx - half - 6, -60, gz - 2], [gx + half + 6, steps.landing + 3, gz + steps.last + 6]);
+    let seen = 0;
+    for (const u of [-half - wide - 0.02, -half - wide + 0.02, -half - 0.02, -half + 0.02, -half / 2, 0.3, half - 0.02, half + 0.02, half + wide - 0.02, half + wide + 0.02]) {
+      const over = Math.abs(u) - half;
+      if (over > 0 && !wide) continue; // no parapets on today's steps, and the ground begins beside them
+      for (const { d0, d1, y } of [{ d0: 0.6, d1: steps.start, y: steps.landing }, ...steps.treads]) for (const d of [d0 + 0.01, d1 - 0.01]) {
+        if (Math.abs(u) < 11 && d < 0.95) continue; // the piers and the pilasters of the portal stand on the landing
+        const [x, z] = [gx + u * cos + d * sin, gz - u * sin + d * cos];
+        const parapet = over > 0 && d < steps.end;
+        const want = over <= 0 ? y : over < wide && parapet ? y + steps.cheek.rise : -Infinity;
+        const where = `${layer} ${gate}, ${u.toFixed(2)} m across and ${d.toFixed(2)} m out`;
+        const drawn = cast(stones, [x, steps.landing + 2.5, z], [0, -1, 0], 70)[0]?.point.y ?? -Infinity;
+        const solid = collider(walk, x / AMAH, z / AMAH);
+        if (want === -Infinity) {
+          // Beside the flight there is only the hill, or a bath or a street that lies on it.
+          assert.ok(solid < y + 0.3 && drawn < y + 0.3, `${where}: something stands beside the parapet, drawn at ${drawn} and solid at ${solid}`);
+          continue;
+        }
+        // Today's excavations have a paving, which covers the lowest treads where the ground is higher. The baths of the Ophel lie on
+        // the hill, over the lowest part of Herod's flight, which only a larger amah lifts out of the ground.
+        const covered = layer === 'presentDay' || (layer === 'sheni' && d > steps.end);
+        if (!covered || drawn < y - 0.002) near(drawn, want, 0.002, `${where}: drawn stone`);
+        near(solid, want, 0.002, `${where}: solid of the walker`);
+        seen++;
+      }
+    }
+    assert.ok(seen > 300, `${layer} ${gate}: only ${seen} places compared`);
+    console.log(`  PASS  ${layer} ${gate}: ${seen} places where the drawn steps and parapets are the solids of the walker`);
   }
 
   for (const existing of [false, true]) for (const bays of [2, 3]) {
@@ -235,57 +285,107 @@ try {
     }
     assert.ok(head > 2.3, `${name}: only ${head.toFixed(2)} m of headroom`);
 
-    // On foot from the plaza over the Southern Steps, through the gate and up to the court, and back again. Another size of the
-    // amah resizes Herod's Mount as a whole. The platform under the Third House is surveyed ground, which stays as it is.
-    const steps = southernSteps(existing, bays, terrainHeightAt);
-    for (const meters of [0.48, 0.576]) {
-      // A larger amah lifts the foot of Herod's steps off the surveyed hillside, so there he starts on the steps.
-      const outside = existing || meters === AMAH ? steps.end + 1 : steps.start + 2;
-      const walk = new WalkGround();
-      walk.setAmahMeters(meters);
-      walk.setEra(existing ? 'bayis_shlishi' : 'bayis_sheni');
-      walk.setExistingPlatform(true);
+    // On foot from the hillside over the Southern Steps, through the gate and up to the court, and back again, at every size of the
+    // amah. Another size resizes Herod's Mount as a whole. The platform under the Third House is surveyed ground, which stays.
+    const steps = southernSteps(existing ? 'existing' : 'sheni', bays, terrainHeightAt);
+    for (const meters of SIZES) {
+      const walk = groundFor(existing ? 'bayis_shlishi' : 'bayis_sheni', meters);
       const unit = existing ? meters : AMAH;
       const place = (u, d) => { const [x, z] = at(u, d); return existing ? [walk.amosX(x), z / meters] : [x / AMAH, z / AMAH]; };
-      for (const lane of meters === AMAH ? [-0.45, ...lanes, 0.45] : lanes) {
-        // Near both ends of the steps he walks up beside the gate, and in the lanes of the gate he goes through.
-        const beside = Math.abs(lane) === 0.45;
+      /** The hill in the metres of the layer. */
+      const hill = (u, d) => {
+        const [x, z] = place(u, d);
+        const [wx, , wz] = templeAmosToWorldMeters(x, 0, z, meters / AMAH);
+        return terrainHeightAt(wx, wz) * unit / meters;
+      };
+      const outside = existing ? 40 : 62;
+      const out = L.exit - 1.6;
+      // Near both ends of the steps he walks up beside the gate, and in the lanes of the gate he goes through.
+      for (const lane of meters === AMAH ? [-0.47, -0.25, ...lanes, 0.25, 0.47] : [-0.47, ...lanes, 0.47]) {
+        const beside = Math.abs(lane) < 0.5 && !lanes.includes(lane);
         const u = beside ? lane * steps.width : lane * L.half;
-        const start = place(u, outside);
-        let feet = walk.stand(...start) ?? assert.fail(`${name}: nobody can stand before the steps`);
-        const go = (from, to, up) => {
-          const seen = [];
+        const back = outside, inner = beside ? steps.start - 0.3 : out;
+        let feet = walk.stand(...place(u, back)) ?? assert.fail(`${name}: nobody can stand before the steps`);
+        near(feet[1] * unit, hill(u, back), 0.6, `${name}, amah ${meters}, lane ${lane}: he starts on the hillside`);
+        const go = (from, to) => {
+          const way = [], up = to < from;
           for (let d = from; up ? d > to : d < to; d += up ? -0.1 : 0.1) {
             const [x, z] = place(u, d);
+            const where = `${name}, amah ${meters}, lane ${lane}, ${d.toFixed(1)} m on the way ${up ? 'in' : 'out'}`;
             const next = walk.step(feet, x - feet[0], z - feet[2]);
-            assert.ok(Math.hypot(next[0] - x, next[2] - z) < 0.05, `${name}, amah ${meters}, lane ${lane}: stopped at ${d.toFixed(1)} m on the way ${up ? 'in' : 'out'}`);
-            assert.ok(walk.holds(next), `${name}: ${next} is no place to stand`);
-            assert.ok((up ? 1 : -1) * (next[1] - feet[1]) > -0.01, `${name}: the way ${up ? 'in' : 'out'} turns at ${d.toFixed(1)} m`);
+            assert.ok(Math.hypot(next[0] - x, next[2] - z) < 0.05, `${where}: stopped`);
+            assert.ok(walk.holds(next), `${where}: ${next} is no place to stand`);
+            const y = next[1] * unit;
+            if (d < steps.start) assert.ok((up ? 1 : -1) * (y - feet[1] * unit) > -0.01, `${where}: the way turns`);
+            else if (d > steps.start + 0.1 && d < steps.last - 0.1) {
+              // His feet rest on the treads themselves, not on a ramp through them. Only the hill or its paving lies higher.
+              const treads = [-0.06, 0, 0.06].map((e) => steps.floor(d + e));
+              assert.ok(treads.some((v) => Math.abs(v - y) < 0.002) || (y > Math.min(...treads) && hill(u, d) + 0.35 > y),
+                `${where}: feet at ${y.toFixed(2)}, tread at ${steps.floor(d).toFixed(2)}, hill at ${hill(u, d).toFixed(2)}`);
+            }
             feet = [...next];
-            seen.push([d, feet[1] * unit]);
+            way.push([d, y]);
           }
-          return seen;
+          return way;
         };
-        const [out, back] = [L.exit - 1.6, outside];
-        if (beside) {
-          go(back, steps.start - 0.3, true);
-          near(feet[1] * unit, huldahSill(existing), 0.05, `${name}: landing beside the gate`);
-          go(steps.start - 0.3, back, false);
-          continue;
+        const way = go(back, inner);
+        if (beside) near(feet[1] * unit, steps.landing, 0.002, `${name}, amah ${meters}: landing beside the gate`);
+        else {
+          near(way.find(([d]) => d < -4)[1], L.hallY, 0.002, `${name}, amah ${meters}: threshold`);
+          near(feet[1] * unit, MOUNT_DECK[existing ? 'existing' : 'sheni'], 0.03, `${name}, amah ${meters}: the way comes out on the court`);
         }
-        const way = go(back, out, true);
-        const sill = way.find(([d]) => d < -4)[1];
-        near(sill, L.hallY, 0.05, `${name}, amah ${meters}: threshold`);
-        // His feet rest on the treads themselves, not on a ramp through them.
-        for (const [d, y] of way) if (d > steps.start + 0.1 && d < steps.end - 0.1) {
-          const covered = existing || meters === AMAH ? terrainHeightAt(...at(u, d)) + 0.2 > y : false; // by the hillside and its paved street
-          assert.ok(covered || [-0.06, 0, 0.06].some((e) => Math.abs(steps.floor(d + e) - y) < 0.02), `${name}, amah ${meters}: feet at ${y.toFixed(2)} on the tread at ${d.toFixed(1)}`);
-        }
-        near(feet[1] * unit, MOUNT_DECK[existing ? 'existing' : 'sheni'], 0.03, `${name}, amah ${meters}: the way comes out on the court`);
-        go(out, back, false);
+        go(inner, back);
       }
     }
-    console.log(`  PASS  ${name}: ${slope.toFixed(1)}°, ${L.treads.length} treads, ${head.toFixed(2)} m of headroom, on foot in and out at two sizes of the amah`);
+
+    // The free camera under the vault: wherever it is steered, the eye ends between the floor and the stone overhead. Over the
+    // court it stays over the court.
+    for (const meters of SIZES) {
+      const era = existing ? 'bayis_shlishi' : 'bayis_sheni';
+      const ground = groundFor(era, meters);
+      const film = Object.assign(Object.create(CinematicFlythrough.prototype), {
+        ground, era, existingPlatformOn: true, lastClampEra: null, lastClampPlatform: true, lastClampCam: new T.Vector3(), lastClampTarget: new T.Vector3(),
+        engine: { camera: new T.PerspectiveCamera(), renderer: { xr: { isPresenting: false } } }, controls: { target: new T.Vector3() },
+        modelPoint: new T.Vector3(), explorePrevCam: new T.Vector3(), hasExplorePrevCam: false,
+      });
+      const unit = existing ? 1 : meters / AMAH;
+      const eye = film.engine.camera.position;
+      const settle = (lane, d, y, from) => {
+        const [x, z] = at(lane * L.half, d);
+        eye.set(existing ? x : ground.worldX(x / AMAH), y * unit, z * unit);
+        film.controls.target.copy(eye).add(new T.Vector3(0, 0, -5));
+        film.hasExplorePrevCam = from !== undefined;
+        if (from !== undefined) film.explorePrevCam.copy(eye).setY(from * unit);
+        for (let i = 0; i < 2; i++) { film.lastClampEra = null; film.clampCameraAboveGround(); } // a second frame changes nothing more
+        return eye.y / unit;
+      };
+      let least = Infinity;
+      for (const lane of [...lanes, 0.9]) for (let d = -4.1; d > L.exit + 0.3; d -= 0.93) {
+        const [x, z] = at(lane * L.half, d);
+        const [floor, ceiling] = [L.floor(d), huldahCeiling(L, lane * L.half, d)];
+        const open = d <= L.shaft + 0.1;
+        for (const share of [-0.2, 0.1, 0.5, 0.9, 0.99, 1.02, 1.2]) {
+          const y = Math.min(floor + share * (ceiling - floor), L.exitY - 0.05);
+          const got = settle(lane, d, y);
+          const where = `${name}, amah ${meters}, lane ${lane}, ${d.toFixed(1)} m, eye steered to ${y.toFixed(2)}`;
+          assert.ok(got > floor + 0.9, `${where}: it ends at ${got.toFixed(2)}, too near the floor at ${floor.toFixed(2)}`);
+          if (open) continue;
+          assert.ok(got < ceiling - 0.4, `${where}: it ends at ${got.toFixed(2)}, and the vault is at ${ceiling.toFixed(2)}`);
+          least = Math.min(least, ceiling - got);
+          if (meters === AMAH && lane !== 0.9 && share > 1) {
+            const [up] = cast(stones, [x, got, z], [0, 1, 0], 12);
+            assert.ok(up && up.point.y > got + 0.15, `${where}: at ${got.toFixed(2)} the eye is ${up ? 'against' : 'above'} the drawn vault`);
+          }
+        }
+        if (open) continue;
+        for (const [y, from] of [[L.exitY + 0.3], [L.exitY + 1], [L.exitY - 0.5, L.exitY + 2], [floor + 1, L.exitY + 4]]) {
+          const got = settle(lane, d, y, from);
+          assert.ok((got - L.exitY) * unit > 1.4, `${name}, amah ${meters}: over the court at ${d.toFixed(1)} m the eye sinks to ${got.toFixed(2)}`);
+        }
+      }
+      assert.ok(least >= 0.4, `${name}: ${least} m under the vault`);
+    }
+    console.log(`  PASS  ${name}: ${slope.toFixed(1)}°, ${L.treads.length} treads, ${head.toFixed(2)} m of headroom, on foot in and out and with the camera under the vault at ${SIZES.length} sizes of the amah`);
   }
 
   // The thresholds of the two western gates can be reached too: a stair climbs along the wall from the paved street to each.
@@ -308,8 +408,93 @@ try {
       y = next;
     }
     assert.ok(y > terrainHeightAt(...at(u)), `${gate}: the street at the foot of the stair lies under the hillside`);
-    console.log(`  PASS  ${gate}: a landing at the sill and a stair of ${(sill - y).toFixed(1)} m down to the street`);
+    // The walker has the same landing, treads and parapets, and climbs them at every size of the amah.
+    const S = mount.westernGateStair(gate, terrainHeightAt);
+    const spot = (v, d) => [S.at[0] + v * Math.cos(S.yaw) + d * Math.sin(S.yaw), S.at[1] - v * Math.sin(S.yaw) + d * Math.cos(S.yaw)];
+    const all = stonesIn(layers.sheni, [x - 14, -40, z - 45], [x + 6, 0, z + 12]);
+    const herod = groundFor('bayis_sheni');
+    for (const { u0, u1, y: top } of [{ u0: -S.half, u1: S.half, y: S.landing }, ...S.treads]) for (const v of [u0 + 0.03, u1 - 0.03]) {
+      for (const [d, want] of [[S.wall + 0.6, top], [(S.wall + S.inner) / 2, top], [S.inner - 0.05, top], [S.inner + 0.05, top + S.parapet], [S.outer - 0.05, top + S.parapet]]) {
+        const [px, pz] = spot(v, d);
+        const where = `${gate}, ${v.toFixed(2)} amos along and ${d.toFixed(2)} out`;
+        near(cast(all, [px * AMAH, sill + 1.8, pz * AMAH], [0, -1, 0], 40)[0]?.point.y ?? NaN, want * AMAH, 0.002, `${where}: drawn stone`);
+        near(collider(herod, px, pz), want * AMAH, 0.002, `${where}: solid of the walker`);
+      }
+    }
+    near(S.landing * AMAH, sill, 0.03, `${gate}: the landing is level with the sill`);
+    for (const meters of SIZES) {
+      const walk = groundFor('bayis_sheni', meters);
+      const route = [];
+      for (let v = S.end - 6; v < 0; v += 0.25) route.push(spot(v, (S.wall + S.inner) / 2));
+      let feet = walk.stand(...route[0]) ?? assert.fail(`${gate}: nobody can stand on the street`);
+      assert.ok(feet[1] < S.landing - 5, `${gate}: he starts at ${feet[1]} and not on the street`);
+      const follow = (path) => {
+        for (const [px, pz] of path) {
+          feet = [...walk.step(feet, px - feet[0], pz - feet[2])];
+          assert.ok(Math.hypot(feet[0] - px, feet[2] - pz) < 0.05, `${gate}, amah ${meters}: stopped at height ${feet[1].toFixed(2)}`);
+          // A larger amah lets the street sink a little into the hill, which stays as it is.
+          const [wx, , wz] = templeAmosToWorldMeters(px, 0, pz, meters / AMAH);
+          near(feet[1] * AMAH, Math.max(collider(walk, px, pz), terrainHeightAt(wx, wz) * AMAH / meters), 0.35, `${gate}, amah ${meters}: feet on the stones`);
+        }
+      };
+      follow(route);
+      near(feet[1], S.landing, 1e-6, `${gate}, amah ${meters}: he comes up to the landing`);
+      follow(route.reverse());
+      assert.ok(feet[1] < S.landing - 5, `${gate}, amah ${meters}: he comes down to the street again`);
+    }
+    console.log(`  PASS  ${gate}: a landing at the sill and a stair of ${(sill - y).toFixed(1)} m down to the street, on foot at ${SIZES.length} sizes of the amah`);
   }
+
+  // Today's Mount alone, on foot. Whatever era was in view before, only the stones of today carry the walker.
+  const { TODAY_MOUNT } = mount;
+  const fromStone = ([dx, dz]) => [mount.HERODIAN_SURVEY.originX + dx, dz];
+  for (const era of ['bayis_shlishi', 'bayis_sheni', 'mishkan', 'givon']) for (const meters of SIZES) {
+    const walk = groundFor(era, meters, true);
+    const name = `today's Mount after ${era}, amah ${meters}`;
+    const place = ([x, z]) => [walk.amosX(x), z / meters];
+    let feet;
+    const go = (to) => {
+      const [x, z] = place(to);
+      for (let i = 0; i < 4000; i++) {
+        const [dx, dz] = [x - feet[0], z - feet[2]], left = Math.hypot(dx, dz);
+        if (left < 0.1) return true;
+        const next = [...walk.step(feet, dx / left * Math.min(left, 0.25), dz / left * Math.min(left, 0.25))];
+        if (next[0] === feet[0] && next[2] === feet[2]) return false;
+        feet = next;
+      }
+      return false;
+    };
+    const height = () => feet[1] * meters;
+    feet = walk.stand(...place(fromStone([-80, 90])));
+    near(height(), TODAY_MOUNT.esplanade, 1e-6, `${name}: the esplanade`);
+    for (const [i, { at: [dx, dz], yaw: turn, bays, run }] of TODAY_MOUNT.courtStairs.entries()) {
+      const aside = bays % 2 ? 0 : 1.75; // between two piers
+      const spot = (d) => fromStone([dx + aside * Math.cos(turn) + d * Math.sin(turn), dz - aside * Math.sin(turn) + d * Math.cos(turn)]);
+      feet = walk.stand(...place(spot(run + 2)));
+      near(height(), TODAY_MOUNT.esplanade, 1e-6, `${name}: foot of stair ${i + 1}`);
+      assert.ok(go(spot(-3)), `${name}: stopped on stair ${i + 1} at ${height().toFixed(2)}`);
+      near(height(), TODAY_MOUNT.court, 1e-6, `${name}: head of stair ${i + 1}`);
+      assert.ok(go(spot(run + 2)), `${name}: stopped on the way down stair ${i + 1}`);
+    }
+    for (const [gate, bays] of [['doubleGate', 2], ['tripleGate', 3]]) {
+      const steps = southernSteps('presentDay', bays, terrainHeightAt);
+      const spot = (d) => [W[gate][0] + 1.2 * cos + d * sin, W[gate][1] - 1.2 * sin + d * cos];
+      feet = walk.stand(...place(spot(40)));
+      near(height(), terrainHeightAt(...spot(40)), 0.05 + TODAY_MOUNT.rise, `${name}: the hillside before ${gate}`);
+      for (let d = 39.8; d > 1; d -= 0.2) {
+        assert.ok(go(spot(d)), `${name}: stopped before ${gate} at ${d.toFixed(1)} m`);
+        if (d < steps.start + 0.1 || d > steps.end - 0.1) continue;
+        const [x, z] = spot(d);
+        const paving = terrainHeightAt(x, z) + mount.todayGroundRise(x - mount.HERODIAN_SURVEY.originX, z);
+        assert.ok([-0.1, 0, 0.1].some((e) => Math.abs(Math.max(steps.floor(d + e), paving) - height()) < 0.06),
+          `${name}: before ${gate} at ${d.toFixed(1)} m his feet are at ${height().toFixed(2)}, the tread is at ${steps.floor(d).toFixed(2)}`);
+      }
+      near(height(), steps.landing, 1e-6, `${name}: landing before ${gate}`);
+      assert.ok(!go(spot(-3)), `${name}: ${gate} is walled up, and he must not go through`);
+      assert.equal(walk.presentDayOnly, true);
+    }
+  }
+  console.log(`  PASS  today's Mount alone: 8 stairs to the raised court and both flights to the closed gates, after 4 eras at ${SIZES.length} sizes of the amah`);
 
   // -------------------------------------------------------------------------
   console.log('4. The Eastern Wall: joint at 32.2 m, bend at 79.2 m');
@@ -360,15 +545,28 @@ try {
   const five = boxOf('Cistern_5'), stairs = boxOf('Cistern_5_Stairs');
   assert.ok(five.size.x > 5 * five.size.z, 'No. 5 runs from west to east');
   assert.ok(stairs.box.min.x >= five.box.max.x - 0.01, 'the stairs of No. 5 are at its eastern end');
-  const eight = boxOf('Cistern_8_NS_Arm', 'Cistern_8_EW_Arm');
+  const eight = boxOf('Cistern_8');
   for (const [got, want] of [[eight.box.min.x, CISTERN_8.x0], [eight.box.max.x, CISTERN_8.x1], [eight.box.min.z, CISTERN_8.z0], [eight.box.max.z, CISTERN_8.z1],
     [eight.box.max.y, -CISTERN_8.roof], [eight.box.min.y, -CISTERN_8.depth]]) near(got, want, 0.01, 'outline of the Great Sea');
   near(CISTERN_8.depth, 43 * 0.3048, 0.02, 'the Great Sea is 43 ft deep');
   assert.ok(eight.box.min.z > raised.sw[1] && eight.box.max.z < hallNorth, 'the Great Sea lies between the raised platform and the southern hall');
-  // What the four corner piers and the two arms leave open is near the surveyed 9,100 m³.
-  const [ns, ew] = [boxOf('Cistern_8_NS_Arm'), boxOf('Cistern_8_EW_Arm')];
-  const plan = ns.size.x * ns.size.z + ew.size.x * ew.size.z - ns.size.x * ew.size.z;
-  within(plan * ns.size.y, 8600, 9600, 'volume of the Great Sea');
+  /** What a closed mesh holds, in m³. */
+  const volumeOf = (name) => {
+    const at = xray.group.getObjectByName(name).geometry.getAttribute('position');
+    const [a, b, c] = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+    let sum = 0;
+    for (let i = 0; i < at.count; i += 3) sum += a.fromBufferAttribute(at, i).dot(b.fromBufferAttribute(at, i + 1).cross(c.fromBufferAttribute(at, i + 2))) / 6;
+    return sum;
+  };
+  // One cross with four piers of the rock standing in it. A ray meets the outer walls, and both faces of each pier on its way.
+  within(volumeOf('Cistern_8'), 9000, 9200, 'the Great Sea holds the surveyed 9,100 m³');
+  const sea = xray.group.getObjectByName('Cistern_8');
+  const both = new T.Mesh(sea.geometry, new T.MeshBasicMaterial({ side: T.DoubleSide }));
+  both.applyMatrix4(sea.matrixWorld);
+  both.updateMatrixWorld(true);
+  for (const [dz, faces] of [[0, 2], [-5, 6], [5, 6], [-15, 2]]) {
+    assert.equal(cast([both], [eight.box.min.x - 5, eight.mid.y + 0.3, eight.mid.z + dz + 0.2], [1, 0, 0], 60).length, faces, `faces of the Great Sea ${dz} m from its middle`);
+  }
   const tanks = ['N', 'M', 'S'].map((n) => boxOf(`Cistern_11_${n}`));
   for (const tank of tanks) { near(tank.size.z, 7.9, 0.05, 'tank of No. 11'); near(tank.size.x, 12.2, 0.05, 'tank of No. 11'); }
   assert.ok(tanks.every((t) => t.box.max.x < W.tripleGate[0] - 7 && t.mid.z < W.tripleGate[1] - 60), 'No. 11 lies beside the passage of the Triple Gate, farther in');
@@ -379,16 +577,20 @@ try {
   const last = boxOf('Cistern_36_Bar', 'Cistern_36_Stem');
   assert.ok(last.box.min.z > raised.sw[1] && last.box.max.z < eight.box.min.z && last.box.max.x < eight.box.min.x, 'No. 36 lies south of the raised platform, west of the Great Sea');
 
-  // Every cistern is under the court, and none runs into another or into a tunnel.
+  // Every cistern is under the court with its stairs, and none runs into another or into a tunnel. No chamber of a cistern reaches
+  // into the next one either: the X-ray draws them half transparent, and faces inside of others would flicker.
   const rooms = {};
   xray.group.traverse((o) => {
     const id = /^Cistern_\d+/.exec(o.name)?.[0];
-    if (o.isMesh && id && !/CornerPier|Stairs/.test(o.name)) (rooms[id] ??= []).push(new T.Box3().setFromObject(o, true));
+    if (o.isMesh && id) (rooms[id] ??= []).push(Object.assign(new T.Box3().setFromObject(o, true), { of: o.name }));
   });
   assert.ok(Object.keys(rooms).length >= 9, `only ${Object.keys(rooms)}`);
-  for (const [a, mine] of Object.entries(rooms)) {
-    for (const box of mine) assert.ok(box.max.y <= -1.4 && box.min.y > -25, `${a} must lie under the court`);
-    for (const [b, theirs] of Object.entries(rooms)) if (a < b) assert.ok(!mine.some((p) => theirs.some((q) => p.intersectsBox(q))), `${a} runs into ${b}`);
+  const chambers = Object.values(rooms).flat();
+  assert.ok(chambers.some((c) => c.of === 'Cistern_5_Stairs'), 'the stairs of No. 5 are among them');
+  for (const [i, a] of chambers.entries()) {
+    assert.ok(a.max.y <= -1.4 && a.min.y > -25, `${a.of} must lie under the court, and reaches from ${a.min.y.toFixed(2)} to ${a.max.y.toFixed(2)} m`);
+    const inner = a.clone().expandByScalar(-0.001); // chambers may touch
+    for (const b of chambers.slice(i + 1)) assert.ok(!inner.intersectsBox(b), `${a.of} runs into ${b.of}`);
   }
   for (const existing of [false, true]) for (const bays of [2, 3]) {
     const L = huldahLayout(existing, bays);

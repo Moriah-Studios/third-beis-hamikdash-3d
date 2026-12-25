@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
+import { AMAH_STANDARDS, templeAmosToWorldMeters } from '../data/units';
 import {
   HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS, HULDAH_SLOPE_DEG, MOUNT_DECK, mountLevels, type Point2,
 } from '../data/herodianMount';
@@ -17,14 +18,18 @@ const VAULT_SPRING = 3.25;
 const VAULT_RISE = 1.85;
 const RIB = 0.18;
 
-/** Sill of both gates in world metres, for the platform under the Third House or for Herod's Mount. */
-export const huldahSill = (existing: boolean): number => mountLevels(existing ? MOUNT_DECK.existing : MOUNT_DECK.sheni).huldahSill;
+export type MountLayer = keyof typeof MOUNT_DECK;
 
-/** A tread of a stair, in metres. It reaches from `d0` to `d1`. */
+/** Sill of both gates in world metres, for one of the three layers of the Mount. */
+export const huldahSill = (layer: MountLayer): number => mountLevels(MOUNT_DECK[layer]).huldahSill;
+
+/** A tread of a stair, in metres. It reaches from `d0` to `d1`, and people walk at `y`. */
 type Tread = { d0: number; d1: number; y: number };
 
 /** The Southern Steps as excavated, in metres. A narrow tread and a broad one take turns, so nobody can run up to the gates. */
 export const SOUTHERN_STEP = { narrow: 0.3, broad: 0.9, riser: 0.2 } as const;
+/** The steepest pair of treads that people can still walk on. */
+const STEEPEST = { narrow: 0.2, broad: 0.6, riser: 0.32 } as const;
 
 /**
  * The Southern Steps before a gate, from the landing at `top` down to the `hillside`, which gives the height of the ground at a
@@ -43,11 +48,11 @@ export function chuldahSteps(top: number, hillside: (d: number) => number, start
   let length = pairs * real;
   if (drop(length) > pairs * 2 * riser * 1.1) {
     length = room;
-    pairs = Math.max(Math.round(Math.sqrt(drop(room) / (2 * riser) * room / real)), Math.ceil(drop(room) / 0.64));
+    pairs = Math.max(Math.round(Math.sqrt(drop(room) / (2 * riser) * room / real)), Math.ceil(drop(room) / (2 * STEEPEST.riser)));
   }
   const foot = top - drop(length);
   const pair = length / pairs;
-  const first = Math.max(pair * narrow / real, 0.2);
+  const first = Math.max(pair * narrow / real, STEEPEST.narrow);
   return Array.from({ length: pairs * 2 }, (_, i) => {
     const d0 = start + Math.floor(i / 2) * pair + (i % 2) * first;
     return { d0, d1: d0 + (i % 2 ? pair - first : first), y: lerp(top, foot, (i + 1) / (pairs * 2)) };
@@ -55,25 +60,60 @@ export function chuldahSteps(top: number, hillside: (d: number) => number, start
 }
 
 /**
- * The Southern Steps of Herod's Mount or of the platform under the Third House, for the builders and for the ground of the
- * walker. In metres, with `d` out from the wall.
+ * Where the Southern Steps of each layer lie, in metres out from the wall. `top` is how far people walk above the sill, on
+ * the paving. `ground` is how far the drawn ground lies above the hillside: today's excavations have a paving of their own.
+ * The parapets reach from the edge of the steps to `cheek.wide` beyond it, and `cheek.rise` above each tread.
  */
-export function southernSteps(existing: boolean, bays: GateBays, terrain: (x: number, z: number) => number) {
+const SOUTHERN_STEPS: Record<MountLayer, {
+  width: Record<GateBays, number>; start: number; room: number; top: number; ground: number; cheek: { wide: number; rise: number } | null;
+}> = {
+  // On Herod's Mount the flight ends before the mikva'os of the Ophel.
+  sheni: { width: { 2: 62, 3: 24 }, start: 2 * AMAH, room: 18.2, top: 0.02 * AMAH, ground: 0, cheek: { wide: 2.4 * AMAH, rise: 2.05 * AMAH } },
+  existing: { width: { 2: 56, 3: 28 }, start: 3.2, room: 26, top: 0.02, ground: 0, cheek: { wide: 1.25, rise: 1.05 } },
+  presentDay: { width: { 2: 62, 3: 24 }, start: 1.5, room: 16.9, top: 0, ground: 1.1, cheek: null },
+};
+
+/**
+ * The Southern Steps of one layer, in metres, with `d` out from the wall. The builders lay exactly these stones, and the walker,
+ * the camera and the figures stand on them: `floor` is the finished surface, and nothing stands out over a tread.
+ *
+ * Herod's Mount grows with the amah, but the hill stays as it is. Below the real flight (`end`) the steps therefore go on, as steep
+ * as people can walk, until they reach the hill at every amah (`last`). At 48 cm that part lies in the ground.
+ */
+export function southernSteps(layer: MountLayer, bays: GateBays, terrain: (x: number, z: number) => number) {
+  const { width: widths, start, room, top, ground, cheek } = SOUTHERN_STEPS[layer];
+  const width = widths[bays];
   const [x, z] = HERODIAN_WORLD_METERS[bays === 2 ? 'doubleGate' : 'tripleGate'];
-  const width = existing ? (bays === 2 ? 56 : 28) : (bays === 2 ? 62 : 24);
-  const start = existing ? 3.2 : 2 * AMAH;
   const cos = Math.cos(HERODIAN_WALLS_AMOS.southYaw), sin = Math.sin(HERODIAN_WALLS_AMOS.southYaw);
+  /** Lowest and highest ground across the flight and its parapets, in the metres of the layer at `scale`. */
+  const across = (d: number, scale: number): [number, number] => {
+    const half = width / 2 + (cheek?.wide ?? 0);
+    const heights = [-1, -0.5, 0, 0.5, 1].map((s) => {
+      const [wx, , wz] = templeAmosToWorldMeters((x + s * half * cos + d * sin) / AMAH, 0, (z - s * half * sin + d * cos) / AMAH, scale);
+      return (terrain(wx, wz) + ground) / scale;
+    });
+    return [Math.min(...heights), Math.max(...heights)];
+  };
   // The flight goes down to the lowest ground along its width, so nobody meets a riser that stands clear of the ground. Where
   // the ground is higher, it covers the lowest treads.
-  const hillside = (d: number): number => {
-    const ground = [-0.5, -0.25, 0, 0.25, 0.5].map((s) => terrain(x + s * width * cos + d * sin, z - s * width * sin + d * cos));
-    return Math.max(Math.min(...ground), Math.max(...ground) - 1.2) + 0.09;
+  const hillside = (d: number, scale = 1): number => {
+    const [low, high] = across(d, scale);
+    return Math.max(low, high - 1.2) + 0.09;
   };
-  // On Herod's Mount the flight ends before the mikva'os of the Ophel.
-  const treads = chuldahSteps(huldahSill(existing), hillside, start, existing ? 26 : 18.2);
+  const landing = huldahSill(layer) + top;
+  const treads = chuldahSteps(landing, hillside, start, room);
+  const { d1: end, y: foot } = treads.at(-1)!;
+  const scales = layer === 'sheni' ? Object.values(AMAH_STANDARDS).map(({ meters }) => meters / AMAH) : [1];
+  const reached = ({ d1, y }: Tread): boolean => scales.every((scale) => scale === 1 || y <= across(d1, scale)[0]);
+  while (!reached(treads.at(-1)!) && treads.length < 400) {
+    const { d1, y } = treads.at(-1)!;
+    const long = treads.length % 2 ? STEEPEST.broad : STEEPEST.narrow;
+    treads.push({ d0: d1, d1: d1 + long, y: y - STEEPEST.riser });
+  }
   const last = treads.at(-1)!;
-  /** Height of the tread at `d`. */
+  /** Finished height of the landing or of the tread at `d`. */
   const floor = (d: number): number => {
+    if (d <= start) return landing;
     let lo = 0, hi = treads.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
@@ -82,7 +122,9 @@ export function southernSteps(existing: boolean, bays: GateBays, terrain: (x: nu
     }
     return treads[lo]!.y;
   };
-  return { width, start, end: last.d1, foot: last.y, treads, floor };
+  /** Underside of the masonry at `d`: under the ground at every amah, and under the tread. */
+  const base = (d: number): number => Math.min(floor(d), ...scales.map((scale) => across(d, scale)[0])) - 3;
+  return { width, landing, start, end, last: last.d1, foot, treads, floor, base, cheek };
 }
 
 /**
@@ -99,7 +141,8 @@ export function huldahLayout(existing: boolean, bays: GateBays) {
   const hallEnd = -12.5;
   const exitY = existing ? MOUNT_DECK.existing : 0.015 * AMAH;
   const deckBase = exitY - (existing ? 1.2 : 1.55 * AMAH);
-  const hallY = huldahSill(existing) + (existing ? 0.02 : 0.02 * AMAH);
+  const layer = existing ? 'existing' : 'sheni';
+  const hallY = huldahSill(layer) + SOUTHERN_STEPS[layer].top;
   const rise = exitY - hallY;
   const slope = Math.tan(THREE.MathUtils.degToRad(HULDAH_SLOPE_DEG));
   // On Herod's Mount the climb begins at the hall. Under the Third House the stairs come up farther north, by the way to the

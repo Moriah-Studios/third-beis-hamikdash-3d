@@ -27,7 +27,7 @@ import {
   segmentBearing,
   type Point2,
 } from '../data/herodianMount';
-import { APPROACH_LEVEL, PLATFORM_HALF, gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
+import { APPROACH_LEVEL, PLATFORM_HALF, terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { markShadowOnly } from '../engine/visibility';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
@@ -1450,60 +1450,22 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       addSegmentBox(stoneParts, sw, se, bu - 2.15, bu + 2.15, gateTopY + 1.05, gateTopY + 1.55, -0.25, 1.08, 4);
     }
     // Flush stone threshold floor bridging Southern Steps landing cleanly through the open gate bays
-    addSegmentBox(stoneParts, sw, se, u - halfClear - 0.3, u + halfClear + 0.3, gateBotY - 1.4, gateBotY - 0.06, -WALL_THICK - 0.1, 0.25, 4.8);
-    addSegmentBox(paveParts, sw, se, u - halfClear - 0.2, u + halfClear + 0.2, gateBotY - 0.06, gateBotY + 0.02, -WALL_THICK - 0.1, 0.25, 3.6);
+    addSegmentBox(stoneParts, sw, se, u - halfClear - 0.3, u + halfClear + 0.3, gateBotY - 1.4, gateBotY - 0.06, -WALL_THICK - 0.1, 0.1, 4.8);
+    addSegmentBox(paveParts, sw, se, u - halfClear - 0.2, u + halfClear + 0.2, gateBotY - 0.06, gateBotY + 0.02, -WALL_THICK - 0.1, 0.1, 3.6);
 
-    // Broad paved landing terrace flush in front of the gate bays before the steps descend
-    const steps = southernSteps(true, bays, terrainHeightAt);
-    const landC = steps.start;
-    const stairWidth = steps.width;
-    const footY = steps.foot;
-    // Sample minimum terrain elevation across the full stair width & run so no flank hovers over the descending Ophel slope.
-    let minTerrainY = Infinity;
-    const uMin = u - stairWidth * 0.5 - 2;
-    const uMax = u + stairWidth * 0.5 + 2;
-    const cMax = steps.end + 2;
-    for (let su = uMin; su <= uMax; su += 4) {
-      for (let sc = landC; sc <= cMax; sc += 4) {
-        const wx = sw[0] + cosS * su + sinS * sc;
-        const wz = sw[1] - sinS * su + cosS * sc;
-        minTerrainY = Math.min(minTerrainY, terrainHeightAt(wx, wz), gradedTerrainHeightAt(wx, wz));
-      }
-    }
-    for (const su of [uMin, u, uMax]) {
-      const wx = sw[0] + cosS * su + sinS * cMax;
-      const wz = sw[1] - sinS * su + cosS * cMax;
-      minTerrainY = Math.min(minTerrainY, terrainHeightAt(wx, wz), gradedTerrainHeightAt(wx, wz));
-    }
-    const stairBaseY = Math.max(FOOTING_Y, Math.min(footY - 6, minTerrainY - 3));
-    addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, stairBaseY, gateBotY - 0.08, 0.1, landC + 0.12, 4.8);
-    addSegmentBox(paveParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, gateBotY - 0.08, gateBotY + 0.02, 0.15, landC + 0.08, 3.6);
-    // Landing cheek parapets
-    for (const s of [-1, 1] as const) {
-      const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
-      const cx1 = cx0 + 1.3;
-      addSegmentBox(stoneParts, sw, se, cx0, cx1, stairBaseY, gateBotY + 1.05, 0.1, landC + 0.12);
-    }
-    // Monumental Southern Steps, narrow and broad by turns, descending into the Ophel plaza
-    for (const { d0: c0, d1, y: sy } of steps.treads) {
-      const c1 = d1 + 0.15;
-      addSegmentBox(stoneParts, sw, se, u - stairWidth * 0.5, u + stairWidth * 0.5, stairBaseY, sy, c0, c1, 4.8);
+    // The paved landing before the gate bays and the Southern Steps, narrow and broad by turns, down into the Ophel plaza. The
+    // walker stands on the same `southernSteps`, so no stone reaches out over a tread or past a parapet.
+    const steps = southernSteps('existing', bays, terrainHeightAt);
+    const { landing, start, treads, cheek } = steps;
+    const half = steps.width * 0.5;
+    for (const { d0, d1, y } of [{ d0: 0.1, d1: start, y: landing }, ...treads]) {
+      const bottom = Math.max(FOOTING_Y, Math.min(steps.base(d0), steps.base(d1)));
+      const paved = y === landing ? 0.1 : 0;
+      addSegmentBox(stoneParts, sw, se, u - half, u + half, bottom, y - paved, d0, d1, 4.8);
+      if (paved) addSegmentBox(paveParts, sw, se, u - half, u + half, y - paved, y, d0, d1, 3.6);
       for (const s of [-1, 1] as const) {
-        const cx0 = u + s * (stairWidth * 0.5 + 0.6) - 0.65;
-        const cx1 = cx0 + 1.3;
-        addSegmentBox(stoneParts, sw, se, cx0, cx1, stairBaseY, sy + 1.05, c0, c1);
-        // Outward stepped footing plinth hugging each Huldah stair cheek base cleanly into the Ophel slope.
-        const fx0 = s < 0 ? cx0 - 0.5 : cx1;
-        const fx1 = s < 0 ? cx0 : cx1 + 0.5;
-        const cm = (c0 + c1) * 0.5;
-        const um = (fx0 + fx1) * 0.5;
-        const wx = sw[0] + cosS * um + sinS * cm;
-        const wz = sw[1] - sinS * um + cosS * cm;
-        const ty = Math.min(terrainHeightAt(wx, wz), gradedTerrainHeightAt(wx, wz));
-        const fTop = Math.min(sy + 0.35, ty + 1.45);
-        if (fTop > stairBaseY + 0.5) {
-          addSegmentBox(stoneParts, sw, se, fx0, fx1, stairBaseY, fTop, c0, c1, [7.2, 7.2]);
-        }
+        const outer = s * (half + cheek!.wide);
+        addSegmentBox(stoneParts, sw, se, u + Math.min(s * half, outer), u + Math.max(s * half, outer), bottom, y + cheek!.rise, d0, d1);
       }
     }
 

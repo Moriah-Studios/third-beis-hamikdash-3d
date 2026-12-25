@@ -180,6 +180,12 @@ export const HERODIAN_WALLS_AMOS = {
   eastYaw: segmentBearing(HERODIAN_AMOS.ne, HERODIAN_AMOS.se),
 } as const;
 
+/** Metres from the line of the Southern Wall to a world point: positive out over the Ophel, negative inside the Mount. */
+export function southOfWall(x: number, z: number): number {
+  const [x0, z0] = HERODIAN_WORLD_METERS.sw;
+  return (x - x0) * Math.sin(HERODIAN_WALLS_AMOS.southYaw) + (z - z0) * Math.cos(HERODIAN_WALLS_AMOS.southYaw);
+}
+
 // ---------------------------------------------------------------------------
 // Heights: one surveyed table for every layer of the Mount
 // ---------------------------------------------------------------------------
@@ -244,7 +250,7 @@ export const EAST_WALL_SURVEY = { joint: 32.2, bend: 79.2, bendOut: 0.35 * AMAH 
 
 /**
  * Cistern 8, "the Great Sea", between the southern hall and the raised platform. Plan in world metres. It is 43 ft deep. The
- * Second Temple and the X-ray both draw it from here. Its outline is illustrative, sized for the surveyed 9,100 m³.
+ * Second Temple and the X-ray both draw it from here. Its outline is illustrative, sized for the surveyed 9,100 m³ (two million gallons).
  */
 export const CISTERN_8 = { x0: -61, x1: -27, z0: 121.2, z1: 157.2, roof: 3, depth: 13.1 } as const;
 
@@ -263,3 +269,162 @@ export const RITMEYER_STEP: { north: Point2; south: Point2; mid: Point2 } = (() 
     mid,
   };
 })();
+
+// ---------------------------------------------------------------------------
+// The Great Street under the Western Wall, and the stairs from it to the two western gates
+// ---------------------------------------------------------------------------
+
+type Ground = (x: number, z: number) => number;
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** One stretch of the street in amos. `u` runs south along the wall and `d` out from it. The paving lies at `y` up to `end`. */
+export interface StreetRun { u0: number; u1: number; y: number; end: number; gMin: number; gWest: number }
+
+/**
+ * Plan and heights of the street in amos, in the frames of the lower wall (`robinson`, sw to bend) and of the upper wall (`bend`,
+ * bend to nw). The carriageway lies between two raised sidewalks and stays clear of the shops and stairs on them.
+ */
+export const GREAT_STREET = {
+  level: -63, low: -70, wilson: -63 + Math.ceil((-38 - -244) / 4) * 0.54,
+  east: (8.5 - 4.3) / AMAH, west: (8.5 + 4.3) / AMAH, end: 31.5,
+  sidewalk: 0.4, carriageway: 0.08, curb: 0.54, curbWidth: 0.52,
+  south: 126, north: -244, wilsonNorth: -274, upperStart: -22.5, upperEnd: -714, plaza: -674, plazaWidth: 42,
+} as const;
+
+const WEST_LOW = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI, WEST_UP = HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI;
+/** Height of the ground in amos at `(u, d)` in the frame of a point on the wall. */
+const groundFrom = ([x, z]: Point2, yaw: number, terrain: Ground) => (u: number, d: number): number =>
+  terrain((x + u * Math.cos(yaw) + d * Math.sin(yaw)) * AMAH, (z - u * Math.sin(yaw) + d * Math.cos(yaw)) * AMAH) / AMAH;
+/** The street climbs in steps of 0.54 amah. */
+const streetCourse = (need: number, from: number): number => need <= from ? from : from + Math.ceil((need - from) / 0.54) * 0.54;
+
+/** The street along the lower wall, two amos at a time from north to south, in the frame of Robinson's Arch. */
+export function lowerStreetRuns(terrain: Ground): StreetRun[] {
+  const { level, low, end, south, north } = GREAT_STREET;
+  const ground = groundFrom(HERODIAN_AMOS.robinson, WEST_LOW, terrain);
+  const runs: StreetRun[] = [];
+  for (let u = north; u < south; u += 2) {
+    const heights = [0.2, 8.5 / AMAH, end].map((d) => ground(u + 1, d));
+    const need = Math.max(...heights) + 0.85;
+    const y = u < -38 ? Math.max(level + Math.ceil((-38 - u) / 4) * 0.54, streetCourse(need, level))
+      : u < 46 ? level : Math.max(lerp(level, low, Math.min(1, (u - 44) / 64)), need);
+    runs.push({ u0: u, u1: u + 2, y, end: u >= 110 ? 50 : end, gMin: Math.min(...heights), gWest: heights[2]! });
+  }
+  return runs;
+}
+
+/** The street along the upper wall, from Wilson's Arch north to the plaza before Antonia, in the frame of the bend. */
+export function upperStreetRuns(terrain: Ground): StreetRun[] {
+  const { wilson, end: edge, upperStart, upperEnd, plaza, plazaWidth } = GREAT_STREET;
+  const ground = groundFrom(HERODIAN_AMOS.bend, WEST_UP, terrain);
+  const runs: StreetRun[] = [];
+  for (let u1: number = upperStart; u1 > upperEnd; u1 -= 4) {
+    const u0 = Math.max(upperEnd, u1 - 4);
+    const end = u0 < plaza ? plazaWidth : edge;
+    const heights = [u1, u0].map((u) => [0.25, (0.25 + end) * 0.5, end].map((d) => ground(u, d)));
+    const y = Math.max(...heights.map((row) => streetCourse(Math.max(...row) + 0.85, wilson)));
+    const gMin = Math.min(...heights.flat()), gWest = Math.min(...heights.map((row) => row[2]!));
+    const prev = runs.at(-1);
+    if (prev && prev.y === y && prev.end === end) {
+      prev.u0 = u0;
+      prev.gMin = Math.min(prev.gMin, gMin);
+      prev.gWest = Math.min(prev.gWest, gWest);
+    } else runs.push({ u0, u1, y, end, gMin, gWest });
+  }
+  return runs;
+}
+
+/**
+ * The landing before a gate high in the Western Wall, and the stair that comes down from it northward (-u) along the foot of the
+ * wall to the east sidewalk, in amos in the frame of the gate. The builder and the walker both take it from here. The landing lies
+ * at the surveyed sill. The stair ends on the sidewalk that lies at its foot.
+ */
+export function westernGateStair(gate: 'barclay' | 'warren', terrain: Ground) {
+  const lower = gate === 'barclay';
+  const [origin, at] = [HERODIAN_AMOS[lower ? 'robinson' : 'bend'], HERODIAN_AMOS[gate]];
+  const yaw = lower ? WEST_LOW : WEST_UP;
+  const along = (at[0] - origin[0]) * Math.cos(yaw) - (at[1] - origin[1]) * Math.sin(yaw);
+  const runs = (lower ? lowerStreetRuns : upperStreetRuns)(terrain);
+  /** Finished height of the sidewalk at `u`. */
+  const sidewalk = (u: number): number => runs.find(({ u0, u1 }) => u + along >= u0 && u + along <= u1)!.y + GREAT_STREET.sidewalk;
+  const landing = mountLevels(MOUNT_DECK.sheni)[lower ? 'barclaySill' : 'warrenSill'] / AMAH + 0.04;
+  const half = (lower ? 5.06 / 2 : 3) / AMAH + (lower ? 1.25 : 1.15);
+  const tread = 0.7;
+  let foot = sidewalk(-half), steps = 0;
+  for (let i = 0; i < 8; i++) {
+    steps = Math.ceil((landing - foot) / 0.42);
+    const next = sidewalk(-half - (steps - 1) * tread - 0.2);
+    if (next === foot) break;
+    foot = next;
+  }
+  const treads = Array.from({ length: steps - 1 }, (_, i) => (
+    { u0: -half - (i + 1) * tread, u1: -half - i * tread, y: lerp(landing, foot, (i + 1) / steps) }));
+  return { at, yaw, half, landing, foot, treads, end: treads.at(-1)!.u0, wall: 0.58, inner: 7.05, outer: 8.15, parapet: 2.36 };
+}
+
+// ---------------------------------------------------------------------------
+// Today's Mount, for `presentDayMount.ts` and for the walker while it stands alone
+// ---------------------------------------------------------------------------
+
+const [NORTH, SOUTH, EAST, WEST] = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
+
+/**
+ * The courts of today's Mount. Plans are in metres from Even HaShtiyah and heights in world metres.
+ * `excavations` are the two patches south and west of the south-west corner whose paving lies `rise` above the hillside.
+ */
+export const TODAY_MOUNT = {
+  esplanade: MOUNT_DECK.presentDay,
+  /** The parapet on the retaining walls: depth inside the wall line, and height. */
+  parapet: { depth: 1.7, height: 1.78 },
+  court: MOUNT_DECK.presentDay + 3.5,
+  plaza: MOUNT_DECK.presentDay - 16.8,
+  // The western stair is cut into the raised court.
+  raisedCourt: [
+    photoOffset(767, 678), photoOffset(1335, 686), photoOffset(1257, 1278), photoOffset(782, 1278),
+    photoOffset(771, 1098), photoOffset(842, 1098), photoOffset(842, 1040), photoOffset(770, 1040),
+  ],
+  prayerCourt: [
+    photoOffset(304, 1452), photoOffset(607.2, 1452), photoOffset(609.7, 1670), photoOffset(492, 1660),
+    photoOffset(452, 1668), photoOffset(436, 1748), photoOffset(308, 1748),
+  ],
+  /** The eight stairs up to the raised court. Each runs down and away from it, with a pier between every two bays of its arcade. */
+  courtSteps: 10,
+  courtStairs: [
+    { at: photoOffset(1002, 681), yaw: NORTH, bays: 3, run: 10 },
+    { at: photoOffset(1157, 683), yaw: NORTH, bays: 3, run: 10 },
+    { at: photoOffset(1002, 1278), yaw: SOUTH, bays: 4, run: 9 },
+    { at: photoOffset(1152, 1278), yaw: SOUTH, bays: 3, run: 9 },
+    { at: photoOffset(1287, 1048), yaw: EAST, bays: 5, run: 11 },
+    { at: photoOffset(842, 1069), yaw: WEST, bays: 4, run: 19 },
+    { at: photoOffset(768, 720), yaw: WEST, bays: 3, run: 8 },
+    { at: photoOffset(778, 1200), yaw: WEST, bays: 3, run: 8 },
+  ],
+  excavations: [
+    [photoOffset(440, 1957), photoOffset(1636, 1931.5), photoOffset(1590, 2042), photoOffset(440, 2042)],
+    [photoOffset(486, 1700), photoOffset(611, 1692), photoOffset(613, 1957), photoOffset(440, 1957)],
+  ],
+  rise: 1.1,
+} as const satisfies {
+  raisedCourt: readonly Point2[]; prayerCourt: readonly Point2[]; excavations: readonly (readonly Point2[])[];
+  [key: string]: unknown;
+};
+
+/** Height of tread `i` of a stair to the raised court, from the top. */
+export const courtStairTop = (i: number): number =>
+  TODAY_MOUNT.court - ((i + 1) * (TODAY_MOUNT.court - TODAY_MOUNT.esplanade)) / (TODAY_MOUNT.courtSteps + 1);
+/** The prayer court falls gently away from the wall. */
+export const prayerCourtLevel = (x: number): number => TODAY_MOUNT.plaza - 2.4 * Math.min(1, Math.max(0, (bendOff[0] - x) / 84));
+
+/** How far the ground of today lies above the hillside: `rise` in the excavations, and nothing 3 m beyond their edge. */
+export function todayGroundRise(x: number, z: number): number {
+  let share = 0;
+  for (const patch of TODAY_MOUNT.excavations) {
+    if (pointInPolygon(x, z, patch)) return TODAY_MOUNT.rise;
+    for (let i = 0; i < patch.length; i++) {
+      const [a, b] = [patch[i]!, patch[(i + 1) % patch.length]!];
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+      share = Math.max(share, 1 - Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) / 3);
+    }
+  }
+  return TODAY_MOUNT.rise * share;
+}
