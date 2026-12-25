@@ -14,6 +14,24 @@ import { checkNativeAuth, checkPlatformLayer, fakeAndroid, withGlobals } from '.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HAS_LATIN = /[A-Za-z]/;
+const SPLIT_MODULES = {
+  'src/builders/templeEras.ts': [
+    'src/builders/chambers/rishon.ts',
+    'src/builders/chambers/sheniCourt.ts',
+    'src/builders/chambers/sheniUpper.ts',
+  ],
+  'src/cinematic/flythrough.ts': [
+    'src/cinematic/chamberGround/rishon.ts',
+    'src/cinematic/chamberGround/sheniCourt.ts',
+    'src/cinematic/chamberGround/sheniUpper.ts',
+    'src/cinematic/chamberGround/shlishi.ts',
+  ],
+};
+function readModuleBundle(rel) {
+  return [rel, ...(SPLIT_MODULES[rel] ?? [])]
+    .map((p) => fs.readFileSync(path.join(ROOT, p), 'utf8'))
+    .join('\n');
+}
 
 function walkFiles(dir, exts, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -685,7 +703,7 @@ function sourceBetween(src, from, until) {
 async function checkKodeshDevirKeruvimGuardrails(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const archSrc = read('src/builders/templeArchitecture.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const vesselsSrc = read('src/builders/sacredVessels.ts');
   const rishonSrc = functionSource(erasSrc, 'buildRishon');
   const ezraSrc = functionSource(erasSrc, 'buildEzra');
@@ -829,7 +847,7 @@ async function checkKodeshDevirKeruvimGuardrails(vite) {
 async function checkArchitecturalPass2Guardrails(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const archSrc = read('src/builders/templeArchitecture.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const archCode = stripComments(archSrc);
   const erasCode = stripComments(erasSrc);
   const sheniCode = stripComments(functionSource(erasSrc, 'buildSheni'));
@@ -2214,7 +2232,7 @@ async function checkPass17(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   // 2. Removed conjectural 4-sided Shiloach colonnade & single Open-Sky Struthion Pool (deduped)
   const citySrc = read('src/builders/jerusalemCity.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(!citySrc.includes('shiloach-stoa-and-spring'), 'Conjectural 4-sided shiloach-stoa-and-spring must be removed');
   assert.ok(!erasSrc.includes('shiloach-stoa-and-spring'), 'Conjectural 4-sided shiloach-stoa-and-spring must not appear in templeEras.ts');
   assert.ok(citySrc.includes("flush('struthion-pool-basin', 'struthion_pool'"), 'Single Struthion Pool must live in jerusalemCity.ts');
@@ -2586,7 +2604,7 @@ async function checkPass19(vite) {
   console.log('  PASS  harHabayisLife.ts step-notch/circle clearance & SHENI_WATCH floor heights');
 
   // 9. Zero thin (< 0.25 amah) paving-over-subslab z-fighting pairs in buildSheni / herodianPlatformAndWalls
-  const erasSrc = fs.readFileSync(path.join(ROOT, 'src/builders/templeEras.ts'), 'utf8');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const checkThickness = (re, label) => {
     const m = erasSrc.match(re);
     assert.ok(m, `Missing expected slab pattern in templeEras.ts for ${label}`);
@@ -2676,7 +2694,7 @@ async function checkPass20(vite) {
 
   // 4. jerusalemCity.ts & templeEras.ts: Shiloach Pool, Azarah Amah & Beis HaMoked Mikveh use createPropheticWaterMaterial
   const citySrc = read('src/builders/jerusalemCity.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const cityWaterBlock = citySrc.match(/const waterMat = createPropheticWaterMaterial\(\{([\s\S]*?)\}\);/);
   assert.ok(cityWaterBlock, 'jerusalemCity.ts Shiloach waterMat must use createPropheticWaterMaterial');
   assert.ok(/doubleSide:\s*false/.test(cityWaterBlock[1]) && /noPointLights:\s*true/.test(cityWaterBlock[1]),
@@ -2739,7 +2757,7 @@ async function checkPass29(vite) {
   assert.ok(mainSrc.includes('get isNight()'), 'main.ts must expose isNight state getter');
 
   // 2. Era switching preserves active solar hour / live night / lighting preset
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   const setEraBlock = flySrc.match(/setEra\(era: TempleEraId\): void \{\s*if \(era === this\.era\) return;([\s\S]*?)if \(this\.isWalking\)/);
   assert.ok(setEraBlock, 'FlythroughController.setEra block not found');
   assert.ok(setEraBlock[1].includes('const prevHour = this.manualHour ?? this.litHour;'), 'setEra must save prevHour');
@@ -3007,7 +3025,7 @@ async function checkPass95(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. Track 95A: WalkGround spatial grid + sourcePicker broad-phase + cached cinematic segment cursor
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   const pickSrc = read('src/engine/sourcePicker.ts');
   const inspSrc = read('src/ui/sceneInspector.ts');
   assert.ok(flySrc.includes('queryStamp') && flySrc.includes('largeSolids'),
@@ -3028,7 +3046,7 @@ async function checkPass95(vite) {
   const kohanimSrc = read('src/builders/kohanim.ts');
   const lifeSrc = read('src/builders/harHabayisLife.ts');
   const keilimSrc = read('src/builders/keilimInspector.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const festSrc = read('src/builders/festivalStaging.ts');
   assert.ok(kohanimSrc.includes('ensureBatchCapacity') && kohanimSrc.includes('setDrawRange(') && !kohanimSrc.includes('lastBatchSignature'),
     'kohanim.ts must use capacity-managed BufferAttributes + setDrawRange without string signatures');
@@ -3077,7 +3095,7 @@ async function checkPass96(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. Track 96A: Bayis Sheni chamberStone, flat Ma'akeh roof on Beis HaTevilah (no dome), chamberArcade, sculpted Nikanor leaves
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('chamberStone') && erasSrc.includes('function chamberArcade(') && erasSrc.includes('function sculptedLeaves('),
     'templeEras.ts missing chamberStone, chamberArcade, or sculptedLeaves (Nikanor doors)');
   const tevilahFn = erasSrc.slice(erasSrc.indexOf('function beisHaTevilah('), erasSrc.indexOf('function courtFronts('));
@@ -3901,7 +3919,7 @@ async function checkPass30(vite) {
   console.log('  PASS  First Temple Ophel compacted-earth roofs');
 
   // 2. Track 30A: templeEras.ts — flush eastWay/southWay (249.5), stepped cheek walls & shifted Parvah bath
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('const eastWay: Area = [x1, 249.5, -8, 8];')
     && erasSrc.includes('const southWay: Area = [-10, 10, z1, 249.5];'),
     'templeEras.ts must end eastWay/southWay flush at 249.5');
@@ -4043,7 +4061,7 @@ async function checkPass31(vite) {
   console.log('  PASS  scene.ts OctahedronGeometry far olives/rocks & Safari 3e8c280 guards');
 
   // 6. Track 31A: templeEras.ts — Bayis Rishon Devir live-probe metallic gold clone (real room fill lights)
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('const cloneWarmGold = (')
     && erasSrc.includes('copy.name = `${src.name} (${tag})`;')
     && erasSrc.includes("const devirGold = cloneWarmGold(room.gold, 1.05, 0, 'rishon-devir', { maxMetalness: 0.90, maxRoughness: 0.42, flat: true });")
@@ -4110,7 +4128,7 @@ async function checkPass32(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. templeEras.ts — zero-NaN distantMan weights, Crowd.finish wSum guard, .toNonIndexed() guards, closed Paroches, baked loaves, SHADOW_CELL, stoa-columns frustumCulled
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(!erasSrc.includes('weight / (from.array instanceof Uint16Array ? 65535 : 255)'),
     'templeEras.ts distantMan() must not divide normalized integer skin weights by 255/65535');
   assert.ok(erasSrc.includes('if (wSum <= 1e-6) skinMat.copy(invInto);')
@@ -4303,7 +4321,7 @@ async function checkPass33(vite) {
     && avodahSrc.includes('function getLinenRoughnessMap(): THREE.DataTexture {')
     && avodahSrc.includes('roughnessMap: getLinenRoughnessMap(),'),
     'livingAvodah.ts must use discrete AVNET_BANDS/AVNET_TAIL_STRIPES and getLinenRoughnessMap');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('wallTop - 0.12, wallTop + 0.9')
     && erasSrc.includes('nashimTop - 0.12, nashimTop + 0.8')
     && erasSrc.includes('function getSatinGoldFloorMaps()')
@@ -4419,7 +4437,7 @@ async function checkPass34(vite) {
     && citySrc.includes('vec3(1.0, 0.58, 0.18)')
     && citySrc.includes('tbWinCol * tbWinGain'),
     'jerusalemCity.ts must include MergedCityMesh, post-fog night skyline clamp & warm window dots');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('face(w.floorGold.seam, x0, x1, floor + 2.58, floor + 2.86, 0.36);')
     && erasSrc.includes('k.slab(w.floorGold.seam, -133.8, -133.62, floor + 2.58, floor + 2.86, -9.7, 9.7);')
     && erasSrc.includes('const eastSeg = rail - gateHalf;')
@@ -4459,7 +4477,7 @@ async function checkPass35(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. Track 35A: templeEras.ts spatialZoneOf in coalesceStaticSolids & Shade.finish, split N/S nsSeg, simplified jars
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('function spatialZoneOf(box: THREE.Box3): string')
     && erasSrc.includes('const z = spatialZoneOf(p.box);')
     && erasSrc.includes('const nsSeg = span / 2 - gateHalf;')
@@ -4575,7 +4593,7 @@ async function checkPass36(vite) {
     && mainSrc.includes('let deferredEraUi = false;')
     && mainSrc.includes('deferredEraUi = true;'),
     'main.ts must include platform-riser in STORY_HIDDEN_DECK_NAMES and defer era UI switch with deferredEraUi');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('Boolean(group.userData.storyHidden)')
     && erasSrc.includes('!this.kohenGadol.userData.storyHidden')
     && erasSrc.includes('!this.straight.userData.storyHidden')
@@ -4584,7 +4602,7 @@ async function checkPass36(vite) {
   const dimSrc = read('src/data/dimensions.ts');
   assert.ok(dimSrc.includes('key(22.6, 47, 15, 1, 4, 14, 2)'),
     'dimensions.ts must route key 22.6 through [47, 15, 1] for East Gate clearance');
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.ok(flySrc.includes('if (this.engine.camera.position.distanceTo(this.position) > 120)'),
     'flythrough.ts must snap Walk Mode directly to eye level when > 120 m away');
   console.log('  PASS  main.ts platform-riser/deferredEraUi, templeEras.ts storyHidden, dimensions.ts [47,15,1] & flythrough.ts >120 snap');
@@ -4721,7 +4739,7 @@ async function checkPass37(vite) {
   assert.ok(pdSrc.includes("Robinson's Arch: coursed ASHLAR voussoir blocks")
     && pdSrc.includes('X-diagonal timber cross-braces stiffening each bent'),
     'src/builders/presentDayMount.ts must include coursed Robinson Arch voussoirs and X-braced Mughrabi piers');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('The cord and jamb anchor ring that hold the folds back')
     && erasSrc.includes('new THREE.TorusGeometry(0.14, 0.032, 6, 12).rotateY(Math.PI / 2).translate(x, y + 0.38, jambZ - s * 0.04)'),
     'src/builders/templeEras.ts drape() must include jamb-anchored torus ring clamps');
@@ -4950,7 +4968,7 @@ async function checkPass39(vite) {
     && shittahSrc.includes('for (const m of extraMaterials) m.dispose();'),
     'shittahVisuals.ts must upgrade ezrasNashimThird corner Lishkos with lathed cauldrons/amphorae/water plane & dispose extraMaterials'
   );
-  const erasBuilderSrc = read('src/builders/templeEras.ts');
+  const erasBuilderSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasBuilderSrc.includes("embers.name = 'moked-embers'")
     && erasBuilderSrc.includes('w.fire([hearth[0], hearth[1] + 0.68, hearth[2]], 1.45, { seed: 713 });'),
@@ -4997,7 +5015,7 @@ async function checkPass40(vite) {
     && !curtainSlice.includes('edge(clasp) - 0.42'),
     'shittahVisuals.ts foldedCurtain() must seat tie-back cuff flush at edge(clasp) + 0.08 without old - 0.42 offset'
   );
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const drapeStart = erasSrc.indexOf('function foldedDrape(');
   const drapeEnd = erasSrc.indexOf('\nfunction ', drapeStart + 10);
   assert.ok(drapeStart >= 0 && drapeEnd > drapeStart, 'Could not slice foldedDrape() in templeEras.ts');
@@ -5039,8 +5057,9 @@ async function checkPass40(vite) {
   assert.ok(
     erasSrc.includes('const half = ((arches - 1) * bayPitch) / 2 + archR;')
     && erasSrc.includes('return { a: u - half, b: u + half, y0, y1: y0 + archTop };')
-    && erasSrc.includes('f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.42, 14), hoodEndD - 0.42, hoodEndD + 0.02, 1);'),
-    'templeEras.ts Double Gate must remove +0.12 aperture margins and trim exit hood rib to 0.42 at hoodEndD - 0.42'
+    && erasSrc.includes('chuldahExitHood(f, m, hoodStone, {')
+    && erasSrc.includes('north: hoodEndD, south: shaftStartD + 1.35'),
+    'templeEras.ts Double/Triple Gate must remove +0.12 aperture margins and frame the exit hood via chuldahExitHood at north: hoodEndD'
   );
   console.log('  PASS  kiyor_washing lean/hipY & Double Gate rib/aperture seams verified');
 
@@ -5182,7 +5201,7 @@ async function checkPass41(vite) {
   console.log('  PASS  Kedushah legend swatches, Measure BiDi & Teacher Sheet serif verified');
 
   // 4. templeEras.ts cutaway doorframes, Nitzotz watch ledge, Mishkan ramp Kohanim, Double Gate arch & rolledEllipticalCuff
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const shittahSrc = read('src/builders/shittahVisuals.ts');
   assert.ok(
     erasSrc.includes("const jambHigh = Math.min(high, tall);")
@@ -5240,7 +5259,7 @@ async function checkPass42(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. templeEras.ts: gazis(), beisHaTevilah(), sheniChambers(), chamber(), buildSheni() wash-east
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const gazisSrc = functionSource(erasSrc, 'gazis');
   assert.ok(
     gazisSrc.includes('for (const [a, b] of [[x0 + t, inner - 2.7], [inner + 2.7, x1 - t]] as const)')
@@ -5458,7 +5477,7 @@ async function checkPass43(vite) {
   console.log('  PASS  dimensions.ts bayis_shlishi wash-east [-24, 4, 12.9] facing south verified');
 
   // 4. templeEras.ts: gazis podium jamb casing, North Azarah gold gate clamp & noReceiveShadow, HaParvah x=-13 pilaster
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, split }: GazisPlan, podiumBase = floor): void')
     && erasSrc.includes('box(m.shish, jx0, jx1, podiumBase, floor + 3.35, -deep - 0.22, -deep);')
@@ -5607,7 +5626,7 @@ async function checkPass44(_vite) {
   console.log('  PASS  kohanim.ts avodahActive/festivalHidden/storyHidden guards verified');
 
   // 3. templeEras.ts: syncAvodah checks festivalHidden, North Azarah goldGate jambs/moldings, HaParvah cap
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('group.userData.avodahActive = avodahActive;')
     && erasSrc.includes('const away = !avodahActive || Boolean(group.userData.storyHidden) || Boolean(group.userData.festivalHidden);')
@@ -5647,7 +5666,7 @@ async function checkPass44(_vite) {
     cssSrc.includes('.hud.has-stage .hud-live-day { display: none; }'),
     'main.css must hide .hud.has-stage .hud-live-day'
   );
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   const methodSource = (src, name) => {
     const match = new RegExp(`^\\s*(?:private\\s+)?${name}\\s*\\([^\\n]*\\)\\s*(?::\\s*void)?\\s*\\{`, 'm').exec(src);
     assert.ok(match, `method ${name} not found`);
@@ -5783,7 +5802,7 @@ async function checkPass45(vite) {
   console.log('  PASS  harHabayisLife.ts multi-ring Gaussian glow & fire polygonOffset verified');
 
   // 6. templeEras.ts & scene.ts: gaussianFloorGlow, addNightFloorGlow, era-night-floor-glow, north-approach-bridge, Ezra mats, Safari guards & 192x96 terrain
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
   assert.ok(pointLightAdds === 2, `templeEras.ts must not introduce extra PointLight instances beyond the 2 pre-existing helpers (found ${pointLightAdds})`);
   assert.ok(!functionSource(erasSrc, 'gaussianFloorGlow').includes('PointLight'), 'gaussianFloorGlow must not allocate PointLights');
@@ -6026,7 +6045,7 @@ async function checkPass46(vite) {
   console.log('  PASS  playthroughWorld.ts yk_segan_goats deduplication & shiloach-stone-curb verified');
 
   // 7. templeEras.ts: softened buildEzra Ezras Nashim glow (<= 0.14 R), batched addNashimLampStand, 0 new PointLights & Safari guards
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
   assert.equal(pointLightAdds, 2, `templeEras.ts must not introduce extra PointLight instances (found ${pointLightAdds})`);
   const ezraSrc = functionSource(erasSrc, 'buildEzra');
@@ -6147,7 +6166,7 @@ async function checkPass47(vite) {
   console.log('  PASS  playthroughWorld.ts slope beacons, cedar table frame, radial-alpha incense & roamer guards');
 
   // 6. templeEras.ts: 0 added PointLights, gold floor normalMap = null, live probe on cloneWarmGold
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const pointLightAdds = (erasSrc.match(/new THREE\.PointLight\(/g) ?? []).length;
   assert.equal(pointLightAdds, 2, `templeEras.ts must not add PointLights (expected 2, found ${pointLightAdds})`);
   assert.ok(erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;'),
@@ -6196,7 +6215,7 @@ async function checkPass48(vite) {
   console.log(`  PASS  SOURCE_CERTAINTY covers ${sourceIds.length}/${sourceIds.length} SOURCE_ENTRIES (${archCount} archaeology, 0 Latin in HE, 0 fallbacks)`);
 
   // 2. D48-01: Live-probe metallic gold, heichalRelief/devirRelief tuning, zero added PointLights, photoTextures ORM easing
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes('copy.emissive.setHex(0x000000);') && erasSrc.includes('copy.emissiveIntensity = 0;'), 'cloneWarmGold must drop fake emissive bounce now that live probes and room fill lights are active');
   const heichalReliefBlock = erasSrc.match(/const heichalRelief = cloneWarmGold\([\s\S]*?\}\);/);
   const devirReliefBlock = erasSrc.match(/const devirRelief = cloneWarmGold\([\s\S]*?\}\);/);
@@ -6325,7 +6344,7 @@ async function checkPass49(vite) {
   console.log(`  PASS  SOURCE_CERTAINTY covers ${libIds.length}/${libIds.length} SOURCE_LIBRARY (${archCount} archaeology framed, 0 extra, 0 unknownSource, 0 Latin in HE)`);
 
   // 2. templeEras.ts: cofferedDoubleDoor on Barclay's, Robinson's & Warren's; sealed warm Mishkan floor; zero added PointLights
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const cofferFn = erasSrc.match(/function cofferedDoubleDoor\([\s\S]*?\n\}/);
   assert.ok(cofferFn, 'templeEras.ts must define cofferedDoubleDoor');
   assert.ok(cofferFn[0].includes('TorusGeometry') && cofferFn[0].includes('strapLen = leafW * 0.20'),
@@ -6541,7 +6560,7 @@ async function checkPass50(vite) {
   );
   assert.equal((matSrc.match(/new THREE\.PointLight\(/g) ?? []).length, 0, 'matmoniyosCutaway.ts must add zero PointLights');
 
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;')
       && /const makeSheniFlatGold = [\s\S]*?registerInteriorEnvMaterial\(/.test(erasSrc)
@@ -7014,7 +7033,7 @@ async function checkPass54(vite) {
   console.log('  PASS  shiur.css opaque .shiur-actions footer, · separator & Hebrew-only Shiur fallback');
 
   // 5. templeEras.ts continuous southWall cut, ringOuter, colsPerRow = 40 (162 total), reach = 8.2 * SQRT1_2
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('const southWall = new THREE.Shape()')
       && erasSrc.includes('sf.cut(m.limestone, southWall, -1.6, 0, 1);')
@@ -7104,7 +7123,7 @@ async function checkPass55(vite) {
   console.log('  PASS  shaders.ts feathered night getSharedSootTexture (edgeFade)');
 
   // 5. templeEras.ts: wilson-arch-street-paving, shushanGate corbels, buildMishkan 0.052/0.055, harmonizeAvnet + dispose
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes("streetMesh.name = 'wilson-arch-street-paving';")
       && erasSrc.includes('sf.box(trim, -6.2, 6.2, -1.85, -1.05, 12.0, 12.58);')
@@ -7159,7 +7178,7 @@ async function checkPass56(vite) {
   console.log('  PASS  avodahSequences.ts first_viduy/azazel clearing & z + 1.25 stand-off');
 
   // 2. templeEras.ts: MAX_RESIDENT_ERAS bounded (1 mobile, <=2 desktop), washAvnetGeos + disposal, Kidron grate & balustrade, ezraRelief/w.fill, window trim & fifteenSteps apron
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     (erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 2;')
       || erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;'))
@@ -7288,7 +7307,7 @@ async function checkPass57(vite) {
   console.log('  PASS  photoTextures.ts disposeEraTextures() & eraLoadToken guard');
 
   // 2. templeEras.ts: MAX_RESIDENT_ERAS bounded, releaseEraStore(), Mats.dispose()/Store.dispose(), Man.parked, flat gold walls, -113.42 west relief, bakeLechemMaterial, devirContactAo, devir-chains anchors, Yachin & Boaz base collar
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     (erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 2;')
       || erasSrc.includes('const MAX_RESIDENT_ERAS = lowMemory() ? 1 : 1;'))
@@ -7625,7 +7644,7 @@ function checkPass22() {
   console.log('  PASS  Subterranean & Devir closed-interior culling wired');
 
   // 3. Lamp glow merging in templeEras.ts.
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes("'levite-vault-lamp-glows'"), 'templeEras.ts must merge levite-vault-lamp-glows');
   assert.ok(erasSrc.includes("'moked-tunnel-lamp-glows'"), 'templeEras.ts must merge moked-tunnel-lamp-glows');
   assert.ok(!erasSrc.includes("'levite-vault-lamp-glow'"), 'templeEras.ts must not revert to unmerged levite-vault-lamp-glow meshes');
@@ -7722,7 +7741,7 @@ async function checkPass23(vite) {
   // 4. Distant figure & outer crowd batching.
   const kohanimSrc = read('src/builders/kohanim.ts');
   const lifeSrc = read('src/builders/harHabayisLife.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(kohanimSrc.includes("'distant-figures-batch'"), 'kohanim.ts must merge distant-figures-batch');
   assert.ok(lifeSrc.includes('class FarBatch'), 'harHabayisLife.ts must batch far actors via FarBatch');
   assert.ok(erasSrc.includes("'distant-era-figures-batch'"), 'templeEras.ts must merge borrowed distant figures into distant-era-figures-batch');
@@ -7875,7 +7894,7 @@ async function checkPass24(vite) {
   const pdmSrc = read('src/builders/presentDayMount.ts');
   const archSrc = read('src/builders/templeArchitecture.ts');
   const lifeSrc = read('src/builders/harHabayisLife.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const cssSrc = read('src/styles/main.css');
 
   // 1. DEEP_NIGHT keyframe, terrain ring budget, preserved PRESETS.twilight & Safari LRU cap
@@ -8072,7 +8091,7 @@ async function checkPass26(vite) {
   console.log('  PASS  Simchas Beis HaShoevah festival-pool, sukkosLampGold & uSimchah TSL parity');
 
   // 5. wrapAvnet clearance, fromStory dismissal, seamless goldFloor & Chuldah teardrop sconces
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const huldahSrc = read('src/builders/huldahInteriors.ts');
   assert.ok(kohanimSrc.includes('envelope?: (theta: number, y: number) => number') && kohanimSrc.includes('sashEnvelope'),
     'kohanim.ts must apply wrapAvnet envelope clearance');
@@ -8090,7 +8109,7 @@ async function checkPass27(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. OUTER_WALK_SOUTH (>= 1900) & JQ stairs / Dung Gate orientedSlope colliders in flythrough.ts
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   const southMatch = flySrc.match(/const OUTER_WALK_SOUTH\s*=\s*(\d+)/);
   assert.ok(southMatch && Number(southMatch[1]) >= 1900, `OUTER_WALK_SOUTH must be >= 1900 (got ${southMatch?.[1]})`);
   assert.ok(
@@ -8156,7 +8175,7 @@ async function checkPass27(vite) {
   console.log('  PASS  sashEnvelope BLOUSE_HEM continuity & TB_NO_POINT_LIGHTS on distant-figure / levi-robe / levi-sash');
 
   // 5. templeEras.ts exitCollar/valveCollar & 3-step m.shish Nikanor corbels + events.ts sukkos_lampstands camera
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const eventsSrc = read('src/data/events.ts');
   assert.ok(
     erasSrc.includes('const exitCollar = collarAt(')
@@ -8426,7 +8445,7 @@ async function checkPass60(vite) {
 
   // 2. playthroughWorldData.ts & templeEras.ts: grounded oleh_regel_pesach Step 0, sukkos Step 0, deepened buildMikveh stairBase
   const ptDataSrc = read('src/data/playthroughWorldData.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     ptDataSrc.includes('storyCamera: { pos: [DG[0] + 5, -42.3, DG[1] + 68], target: [DG[0] + 5, -44.2, DG[1] + 50], fov: 58 },')
       && ptDataSrc.includes('spawnAmos: [DG[0] + 4, DG[1] + 54],')
@@ -8671,7 +8690,7 @@ async function checkPass61(vite) {
   console.log('  PASS  HULDAH_APPROACH (264.83) & huldahInteriors.ts flush Double Gate pilasters verified');
 
   // 3. flythrough.ts bestOverheadYaw & playthroughWorld.ts shiloach_spring tighter ringRadii + shifted basin (2.15)
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.ok(
     flySrc.includes('private bestOverheadYaw(')
       && flySrc.includes('this.overheadYaw = this.bestOverheadYaw(this.yaw);')
@@ -8865,7 +8884,7 @@ async function checkPass62(vite) {
   console.log('  PASS  SourcePicker CachedBox invalidates on scale 1.0 -> 1.2 -> 1.0 and InstancedMesh matrix update');
 
   // 2. templeEras.ts: Double Gate bottom steps (southernSteps), grounded mikveh apronTop, western mikveh u = -38
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes("const steps = southernSteps('sheni', arches, terrainHeightAt);")
       && erasSrc.includes('const apronTop = foot + 0.08;')
@@ -9047,7 +9066,7 @@ async function checkPass63(vite) {
   console.log('  PASS  guidedTour.css & main.css 44px mobile touch targets, .hud-walk-exit & .hud-amah-badge');
 
   // 7. flythrough.ts spawns EAST_GATE.bayis_shlishi at [248, 0, 0].
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.ok(
     /bayis_shlishi:\s*\[248,\s*0,\s*0\]/.test(flySrc),
     'flythrough.ts must spawn EAST_GATE.bayis_shlishi at [248, 0, 0]',
@@ -9135,7 +9154,7 @@ async function checkPass64(vite) {
   console.log('  PASS  keilimInspectorUi.ts .ki-amah-pill (0 Latin) & main.css 44px mobile Keilim touch targets');
 
   // 6. templeEras.ts disposes InstancedMeshes on evicted era subtrees (including cloned __eraShared subtrees safely).
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('function disposeInstancedMesh(')
       && erasSrc.includes('__eraSharedInstanceAttrs')
@@ -9151,7 +9170,7 @@ async function checkPass65(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. templeEras.ts copyMesh() only marks __eraSharedInstanceAttrs when sharedInstanceAttrs or source is shared.
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('function copyMesh(from: THREE.Mesh, sharedInstanceAttrs = false): THREE.Mesh {')
       && erasSrc.includes('if (sharedInstanceAttrs || Boolean(from.userData?.__eraShared || from.userData?.__eraSharedInstanceAttrs)) {')
@@ -9436,7 +9455,7 @@ async function checkPass67(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. templeEras.ts: closed ExtrudeGeometry top cap inside repeated(w, 'kerashim', ...)
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const kerashimStart = erasSrc.indexOf("repeated(w, 'kerashim',");
   const kerashimEnd = erasSrc.indexOf('const addBacking', kerashimStart);
   const kerashimBlock = kerashimStart >= 0
@@ -9570,7 +9589,7 @@ async function checkPass68(vite) {
   console.log('  PASS  storyStage.ts shimon_wool recessed crossbar (13.96 * AMAH, -51.6)');
 
   // 2. templeEras.ts: unified 6 PointLights, widened Mishkan socketSilver & ohelFloor, continuous Devir upper lintel slab, batched Heichal contact AO
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes("w.menorahs(menorahRows(), 'rishon_ten_menoros_shulchanos', [1]")
       && erasSrc.includes('for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, -0.25, by0, s * 5.5 - 0.50, s * 5.5 + 0.50);')
@@ -9662,7 +9681,7 @@ async function checkPass69() {
   console.log('  PASS  templeArchitecture.ts 16000 bake caps, Ulam shadow 0.16 & shader-pad PointLight');
 
   // 3. templeEras.ts: mishkan & shiloh shader pads, menorahs flame/halo disposal, noteSkeleton(o), Beis HaMoked/Avtinas/Nitzotz/Gazis/Golah polish
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes("w.fill('shader pad 1', [-123, 7.4], 0, 0.01, 2);")
       && erasSrc.includes("w.fill('shader pad 1', [-123, 7.2], 0, 0.01, 2);")
@@ -9799,7 +9818,7 @@ async function checkPass70(vite) {
   console.log('  PASS  sacredVessels.ts coalesceHeroAndShelfSections & NEVER_COALESCE_SECTIONS');
 
   // 6. templeEras.ts: chamber() cutaway coping c ± 2.0 & jambHigh = Math.min(high, tall)
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const chamberSrc = functionSource(erasSrc, 'chamber');
   assert.ok(
     chamberSrc.includes('a: c - 2.0, b: c + 2.0')
@@ -10141,7 +10160,7 @@ async function checkPass72(vite) {
   console.log('  PASS  storyStageExtraEarly/Later & shlomo_fire/yoshiyahu_descent/ezra_tears_joy cameras');
 
   // 7. templeEras.ts & scene.ts perf optimizations
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('noPointLights<T extends THREE.Material>(src: T): T {')
       && erasSrc.includes('const interiorMats = w.m;')
@@ -10235,7 +10254,7 @@ async function checkPass73(vite) {
   console.log('  PASS  playthroughWorldData.ts bayis_shlishi routes & cameras (all 5 playthroughs)');
 
   // 5. templeEras.ts & scene.ts: early 4 eras exterior noPointLights, stripPointLights, retaining-walls/platform-deck TB_NO_POINT_LIGHTS
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(
     erasSrc.includes('const stripPointLights = (root: THREE.Object3D): void => {')
@@ -10505,7 +10524,7 @@ function checkPass76() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. templeEras.ts & storyStageExtraLater.ts: sheni_nikanor_open_leaves hide & tammuz_tamid_ceases silent mourners
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const laterSrc = read('src/builders/storyStageExtraLater.ts');
   assert.ok(
     erasSrc.includes("leavesGroup.name = 'sheni_nikanor_open_leaves';")
@@ -10684,7 +10703,7 @@ function checkPass77() {
   console.log('  PASS  jerusalemCity.ts ↔ tslShaders.ts exact twilight tower parity & hero landmark materials');
 
   // 6. templeEras.ts: weathered-stone bevel & riser strips on Kidron stair + tapered Shiloh terrace endpoints
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('sf.box(m.old, 9.95, 22.05, -0.34, 0.03, 11.78, 12.26);')
       && erasSrc.includes('sf.box(m.old, 10.04, 21.96, y - 0.01, prevY - 0.05, d0 + 0.02, d0 + 0.14);')
@@ -10941,7 +10960,7 @@ async function checkPass79(vite) {
 
   // 6. Western Gate approaches & Great Road to Antonia
   const existingSrc = read('src/builders/existingPlatform.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     existingSrc.includes('const addWesternGateViaduct =')
       && existingSrc.includes('Leg 1: smooth continuous sloped deck')
@@ -11045,7 +11064,7 @@ async function checkPass80(vite) {
   );
 
   // 3. templeEras.ts: dynamic tadiGate stepDrop (no hardcoded stepDrop: 32) & dynamic kiponusGate bay count
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(!/stepDrop:\s*32\b/.test(erasSrc), 'templeEras.ts must not hardcode stepDrop: 32 for tadiGate');
   assert.ok(
     erasSrc.includes('stepDrop: Math.max(8, Math.round((-terrainHeightAt(HERODIAN_WORLD_METERS.tadi[0], HERODIAN_WORLD_METERS.tadi[1] - 18) + 1.0) / AMAH))')
@@ -11165,7 +11184,7 @@ async function checkPass81(vite) {
   assert.ok(Object.hasOwn(sourcesHeMod.SOURCE_ENTRIES_HE, 'shiloh_tel_archaeology'), 'Missing shiloh_tel_archaeology in SOURCE_ENTRIES_HE');
   assertPureHebrewValue(sourcesHeMod.SOURCE_ENTRIES_HE.shiloh_tel_archaeology, 'SOURCE_ENTRIES_HE.shiloh_tel_archaeology');
   assert.ok(Object.hasOwn(certaintyMod.SOURCE_CERTAINTY, 'shiloh_tel_archaeology'), 'Missing shiloh_tel_archaeology in SOURCE_CERTAINTY');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes("'tel-shiloh-cyclopean-wall'")
       && erasSrc.includes('Area C Iron I pillared storage rooms')
@@ -11284,7 +11303,7 @@ async function checkPass82(vite) {
     tslSrc.includes("if (cacheKey === 'tb-macro') {\n        nodeMat = createMacroStandardMaterial("),
     'tslShaders.ts missing tb-macro v2 dispatch wiring',
   );
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('gold.normalMap = gold.aoMap = gold.metalnessMap = null;'),
     'templeEras.ts goldFloor must keep normalMap = null',
@@ -11479,7 +11498,7 @@ async function checkPass84(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. Track 84A: 13 Bayis Sheni Parochos, 96 Pinchas niches, KG Tefillin & split Me'il, live garment Shittos, Shemen HaMishchah & Aron companions
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.equal((erasSrc.match(/w\.about\('thirteen_parochos'/g) ?? []).length, 2, 'Expected 2 Aliyah thirteen_parochos blocks in templeEras.ts');
   const { MISHMAROS } = await vite.ssrLoadModule('/src/builders/chalifos.ts');
   assert.equal(new Set(MISHMAROS).size, 24, '24 distinct Mishmar headers');
@@ -11676,7 +11695,7 @@ async function checkPass85(vite) {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   // 1. Track 85A: cross-era 3D Shittos, Shushan amah rods, silver Kevesh table, Yechezkel altar tiers & vessel setters
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const visualsSrc = read('src/builders/shittahVisuals.ts');
   const vesselsSrc = read('src/builders/sacredVessels.ts');
   const mainSrc = read('src/main.ts');
@@ -11913,7 +11932,7 @@ async function checkPass86(vite) {
 
     // Broad Wall defaults ON and gates Channel 4473 visuals, colliders, pins, and foliage clear.
     const mainBroadSrc = read('src/main.ts');
-    const templeErasBroadSrc = read('src/builders/templeEras.ts');
+    const templeErasBroadSrc = readModuleBundle('src/builders/templeEras.ts');
     const cityBroadSrc = read('src/builders/jerusalemCity.ts');
     const pinsBroadSrc = read('src/builders/contextPinsAndHorizon.ts');
     const sceneBroadSrc = read('src/engine/scene.ts');
@@ -12028,7 +12047,7 @@ async function checkPass87(vite) {
     assertPureHebrewValue(sourcesHeMod.SOURCE_TEXTS_HE[id], `SOURCE_TEXTS_HE.${id}`);
     assertPureHebrewValue(cert.he, `SOURCE_CERTAINTY.${id}.he`);
   }
-  const templeErasSrc = read('src/builders/templeEras.ts');
+  const templeErasSrc = readModuleBundle('src/builders/templeEras.ts');
   const existingPlatSrc = read('src/builders/existingPlatform.ts');
   const presentDaySrc = read('src/builders/presentDayMount.ts');
   for (const id of pack3) {
@@ -12639,7 +12658,7 @@ async function checkPass111HalachahAndOverlaps(vite) {
   const festSrc = read('src/builders/festivalStaging.ts');
   assert.ok(festSrc.includes('54.8') && festSrc.includes('-56.6, 56.6'),
     'festivalStaging.ts must clamp Bayis Sheni inner/outer court crowds clear of corner chambers and fixtures');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const { GREAT_STREET } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
   assert.ok(GREAT_STREET.low === -70 && erasSrc.includes('const stairDrop = 70;'),
     'templeEras.ts must keep Robinson lower street & stair foot above terrain (-70 amos, zero road gap)');
@@ -15287,7 +15306,7 @@ async function checkKorbanPesachWalk(vite) {
 
   // Each entrance of the Soreg is ten amos wide in the walls, the fence and the spec, and stops him at its posts.
   assert.equal(SOREG_PORTAL_HALF, 5);
-  const erasCode = fs.readFileSync(path.join(ROOT, 'src/builders/templeEras.ts'), 'utf8');
+  const erasCode = readModuleBundle('src/builders/templeEras.ts');
   for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
     assert.ok(erasCode.includes(`portals: SOREG_PORTALS.${era}`), `The fence of ${era} must be drawn from SOREG_PORTALS`);
     const { nashim } = ERA_LAYOUT[era];
@@ -15505,7 +15524,7 @@ async function checkPass113WaveA(vite) {
     assert.ok(festSrc.includes(`function ${fn}(`), `festivalStaging.ts missing ${fn}`);
   }
   assert.ok(read('src/engine/templeAudio.ts').includes("case 'fast_trumpets':"), 'templeAudio.ts missing fast_trumpets cue');
-  const templeSrc = read('src/builders/templeEras.ts');
+  const templeSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(templeSrc.includes('function einEitamAqueduct('), 'templeEras.ts missing einEitamAqueduct');
   assert.ok(!templeSrc.includes('einEitamAqueduct(w, -335'), 'templeEras.ts must not cut off einEitamAqueduct at x = -335');
   assert.ok(templeSrc.includes('tevilahY + 1.72'), 'templeEras.ts einEitamAqueduct must align waterY flush to beisHaTevilah spout (tevilahY + 1.72)');
@@ -15520,7 +15539,7 @@ async function checkPass113WaveA(vite) {
   assert.ok(citySrc.includes('[-566, -504, 102, 166]'), 'jerusalemCity.ts LANDMARK_BOUNDS must protect SW ridge contour feeder');
   assert.ok(citySrc.includes('silon avanim'), 'jerusalemCity.ts missing stone-block inverted siphon along Wilson north flank');
   assert.ok(read('src/builders/subterraneanXray.ts').includes("'BeisHaTevilahSiphonRibbon'"), 'subterraneanXray.ts missing BeisHaTevilahSiphonRibbon');
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.ok(flySrc.includes('orientedBox(wilson, HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI, -15.8, -11.4, -11.2, -5.6, 0, 5.0, true)'), 'flythrough.ts missing Sha’ar Kiponus water chamber collider');
   assert.ok(flySrc.includes('body(-165.0, -161.8, 70.5, 72.5, 0, 50.0), noFloor: true'), 'flythrough.ts missing noFloor SW Azarah siphon riser collider');
   const sceneSrc = read('src/engine/scene.ts');
@@ -17105,7 +17124,7 @@ async function checkQuest2WebXrPhase1(vite) {
   assert.ok(sceneSrc.includes('setVrPresenting(active: boolean): void') && sceneSrc.includes('this.activeViewportHeight(true)'),
     'scene.ts must shed composer targets in setVrPresenting and pass active XR eye height to updateForView');
 
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.ok(flySrc.includes('syncVrSurroundings(worldPos: THREE.Vector3Like): void')
     && flySrc.includes('this.engine.camera.getWorldPosition(this.tunnelProbe)'),
     'flythrough.ts must expose syncVrSurroundings and world-space XR isCameraInTunnel');
@@ -17374,7 +17393,7 @@ async function checkFeedbackDeviceAndVersion(vite) {
   const sceneSrc = read('src/engine/scene.ts');
   assert.ok(sceneSrc.includes('readonly rendererSummary: string;'), 'scene.ts missing rendererSummary');
   assert.equal((sceneSrc.match(/new THREE\.WebGLRenderer\(/g) ?? []).length, 1, 'scene.ts must keep exactly one WebGLRenderer context');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('target.vertexColors = false;')
       && erasSrc.includes('ROOM_RELIEF_KEY')
@@ -17658,7 +17677,7 @@ async function checkPass121ArchaeologyAndVisualContext(vite) {
 
   // 4. Per-era 3D archaeological landmark tags
   assert.ok(read('src/builders/huldahInteriors.ts').includes("'double_gate_herodian_domes'"), 'huldahInteriors missing double_gate_herodian_domes');
-  assert.ok(read('src/builders/templeEras.ts').includes("'shiloh_northern_plateau_area_h1'"), 'templeEras missing shiloh_northern_plateau_area_h1');
+  assert.ok(readModuleBundle('src/builders/templeEras.ts').includes("'shiloh_northern_plateau_area_h1'"), 'templeEras missing shiloh_northern_plateau_area_h1');
   const citySrc = read('src/builders/jerusalemCity.ts');
   for (const tag of [
     'ophel_solomonic_wall_gatehouse',
@@ -17689,7 +17708,7 @@ async function checkPass122SubmittedIssues(vite) {
 
   // Issue #10: cameraMoveKeysBlocked allows desktop side-drawer walking while preserving sceneKeysBlocked
   const flyMod = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.equal(typeof flyMod.cameraMoveKeysBlocked, 'function', 'flythrough.ts must export cameraMoveKeysBlocked');
   assert.ok(flySrc.includes("export function sceneKeysBlocked(event?: KeyboardEvent): boolean"), 'sceneKeysBlocked must remain unchanged');
   assert.ok(flySrc.includes("cameraMoveKeysBlocked(event)") && flySrc.includes("activeEl.closest('.hud-drawer')"),
@@ -17713,7 +17732,7 @@ async function checkPass122SubmittedIssues(vite) {
     assert.ok(loc.shittahControls.mishkanCourtyardMasach, `${expName} missing mishkanCourtyardMasach`);
   }
 
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(erasSrc.includes("w.variant('mishkan-masach-baraisa', true,") && erasSrc.includes("w.variant('mishkan-masach-inline', false,"),
     'templeEras.ts must define both mishkan-masach-baraisa (default true) and mishkan-masach-inline variants');
   assert.ok(erasSrc.includes('setMishkanCourtyardMasach'), 'templeEras.ts must expose setMishkanCourtyardMasach');
@@ -18112,7 +18131,7 @@ async function checkPass122StoryAccuracyInvariants(vite) {
 
   // 5. main.ts solitary Heichal + har_courts_23 lazy-load hide, templeEras.ts Muchni & Sha'ar HaMayim, early/later/humanFigures helpers
   const mainSrc = read('src/main.ts');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const hfSrc = read('src/builders/humanFigures.ts');
   assert.ok(
     mainSrc.includes("scene.id === 'yochanan_enters_kodesh'")
@@ -18186,7 +18205,7 @@ async function checkPass122StoryAccuracyInvariants(vite) {
   // 8. Frame sync & frame-rate-independent damping invariants
   const ptWorldSyncSrc = read('src/builders/playthroughWorld.ts');
   const mainSyncSrc = read('src/main.ts');
-  const flySyncSrc = read('src/cinematic/flythrough.ts');
+  const flySyncSrc = readModuleBundle('src/cinematic/flythrough.ts');
   const lifeSyncSrc = read('src/builders/harHabayisLife.ts');
   assert.ok(!ptWorldSyncSrc.includes('Math.max(dt, 0.016)'), 'playthroughWorld.ts must not clamp dt up to 0.016');
   assert.ok(!mainSyncSrc.includes('Math.max(dt, 0.016)'), 'main.ts must not clamp dt up to 0.016');
@@ -18342,7 +18361,7 @@ async function checkWalkingBiomechanics() {
       && ptSrc.includes('playerGaitCycles'),
     'playthroughWorld.ts missing applyDetailedWalkGait(), 4-phase roamer pauses/turns, player grade/bank, or distance-locked playerGaitCycles',
   );
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.ok(
     flySrc.includes('cadenceScale') && flySrc.includes('Math.pow(WALK_SPEED_METERS_PER_SEC / this.walkSpeed, 0.38)'),
     'flythrough.ts missing sublinear sprint cadence scaling',
@@ -19445,7 +19464,7 @@ async function checkPass126FullFrEsRuTranslationCoverage(vite) {
 async function checkPass132MishkanFullAccuracyCoverings(vite) {
   console.log('\nPass #132: Mishkan full-accuracy symmetrical coverings outside cutaway + Cutaway 4 Coverings layer reveal');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   const cutSrc = read('src/builders/sanctuaryCutaway.ts');
   const mainSrc = read('src/main.ts');
 
@@ -19613,7 +19632,7 @@ async function checkPass133MishkanCampDegalim(vite) {
   emblemTex.dispose();
   solidTex.dispose();
 
-  const erasSrc = read('src/builders/templeEras.ts');
+  const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   for (const marker of ["w.variant('mishkan-degalim-emblems', true,", "w.variant('mishkan-degalim-solid', false,", 'setMishkanDegalim', 'w.ownedTextures.push(emblemAtlas, solidAtlas)']) {
     assert.ok(erasSrc.includes(marker), `templeEras.ts missing Pass #133 marker: ${marker}`);
   }
@@ -19719,7 +19738,7 @@ async function checkPass127PinchZoomResilience(vite) {
   ]);
 
   // 6. Source invariants in flythrough.ts & main.ts
-  const flySrc = read('src/cinematic/flythrough.ts');
+  const flySrc = readModuleBundle('src/cinematic/flythrough.ts');
   assert.ok(flySrc.includes('this.controls.minDistance = 0.5;'), 'flythrough.ts must set controls.minDistance = 0.5');
   assert.ok(!flySrc.includes('this.controls.minDistance = 0.05;'), 'flythrough.ts must not leave minDistance = 0.05');
   const preWheelIdx = flySrc.indexOf("canvas.addEventListener('wheel'");
@@ -21276,7 +21295,7 @@ function checkPass142PerfGuardrails() {
   );
 
   // 5. Desktop MAX_RESIDENT_ERAS (>= 2 desktop, 1 lowMemory) & .dispose() in templeEras.ts
-  const erasSrc = stripComments(read('src/builders/templeEras.ts'));
+  const erasSrc = stripComments(readModuleBundle('src/builders/templeEras.ts'));
   const maxResMatch = erasSrc.match(/MAX_RESIDENT_ERAS\s*=\s*lowMemory\(\)\s*\?\s*(\d+)\s*:\s*(\d+)/);
   assert.ok(
     maxResMatch && Number(maxResMatch[1]) === 1 && Number(maxResMatch[2]) >= 2,
@@ -29102,7 +29121,7 @@ async function checkWebGpuHardwareGatingAndAdaptiveUltra(vite) {
 
   // Browser P1 Visual & Atmosphere Upgrades regression checks
   {
-    const erasSrc = read('src/builders/templeEras.ts');
+    const erasSrc = readModuleBundle('src/builders/templeEras.ts');
     const festSrc = read('src/builders/festivalStaging.ts');
     const tslSrcP1 = read('src/materials/tslShaders.ts');
     const mainSrcP1 = read('src/main.ts');
@@ -29472,7 +29491,7 @@ async function checkLazyHudDrawers(vite) {
   }
   console.log('  PASS  Track C: hudDrawers isolated async chunk, non-preloaded in index.html, pure HE copy & before/after load state machine verified');
 
-  assert.match(read('src/builders/templeEras.ts'), /if \(b - a < 1e-6\) continue;\s*wires\.push/);
+  assert.match(readModuleBundle('src/builders/templeEras.ts'), /if \(b - a < 1e-6\) continue;\s*wires\.push/);
 }
 
 async function checkSukkosEraGating(vite) {
