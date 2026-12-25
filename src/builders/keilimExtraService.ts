@@ -576,7 +576,7 @@ const sides = [-1, 1] as const;
 const origin: Vec3 = [0, 0, 0];
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
 
-const LETTER_FONT = '"Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
+export const LETTER_FONT = '"Frank Ruhl Libre Variable", "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", "Times New Roman", serif';
 
 /**
  * Keep the UVs of small turned pieces inside one plank panel of the cedar texture, away from its carved frame and seams.

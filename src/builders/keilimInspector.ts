@@ -30,6 +30,7 @@ import {
   type Vec3,
 } from '../data/dimensions';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue, type ShittahOptions } from '../data/shittos';
+import { CEDAR_ALTAR } from '../specs/shittos';
 import type { MaterialLibrary } from '../materials/textures';
 import {
   createAltarFireSystem,
@@ -107,10 +108,10 @@ import {
   turned,
 } from './sacredVessels';
 import { EXTRA_ARCH_KEILIM_IDS, EXTRA_ARCH_KEILIM_META, buildExtraArchVessel, type ExtraArchKliId } from './keilimExtraArchitecture';
-import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
+import { EXTRA_SERVICE_KEILIM_IDS, EXTRA_SERVICE_KEILIM_META, LETTER_FONT, buildExtraServiceVessel, type ExtraServiceKliId } from './keilimExtraService';
 import { EXTRA_SPECIALIST_KEILIM_IDS, EXTRA_SPECIALIST_KEILIM_META, buildExtraSpecialistVessel, type ExtraSpecialistKliId } from './keilimExtraSpecialist';
 import { ARCHAEOLOGY_KEILIM_IDS, ARCHAEOLOGY_KEILIM_META, buildArchaeologyArtifact, type ArchaeologyKliId } from './keilimExtraArchaeology';
-import type { BigdeiLavanGradeOption, ChoshenPouchOption, EphodSilhouetteOption, MachtahGoldHueOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
+import type { ArgamanOption, BigdeiLavanGradeOption, ChoshenPouchOption, EphodSilhouetteOption, MachtahGoldHueOption, MeilBellsPlacementOption, TzitzCordsOption } from './kohanim';
 
 // ---------------------------------------------------------------------------
 // Public Types & Metadata
@@ -487,11 +488,11 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
     id: 'ketores_machtah', sourceId: 'avodah_ketores',
     title: { en: 'Machtah, Kaf, Mezarek & Machavas', he: 'מחתה, כף, מזרק ומחבת' },
     shortTitle: { en: 'Ketores & Service', he: 'כלי הקטורת והשרת' },
-    subtitle: { en: 'Gold vs. copper/silver Machtah, pointed-bottom Mizrak, Kaf & Machavas cross-link', he: 'מחתת זהב מול נחושת וכסף, מזרק חד־תחתית, כף והקשר למחבת' },
-    measure: { en: 'Gold 3 kav · copper/silver 4 kav · pointed Mizrak', he: 'זהב 3 קבין · נחושת וכסף 4 קבין · מזרק מחודד' },
+    subtitle: { en: 'Gold vs. silver Machtah, pointed-bottom Mizrak, Kaf & Machavas cross-link', he: 'מחתת זהב מול מחתת כסף, מזרק חד־תחתית, כף והקשר למחבת' },
+    measure: { en: 'Gold 3 kav · silver 4 kav · pointed Mizrak', he: 'זהב 3 קבין · כסף 4 קבין · מזרק מחודד' },
     summary: {
-      en: 'Compare the thin-walled Yom Kippur golden Machtah (3 kav, zahav parvayim) with the daily copper/silver coal pan (4 kav), the pointed-bottom Mizrak resting upright only in its display cradle (so blood never congeals, Pesachim 64a–b), the incense Kaf and Bezech, and the reference Machavas griddle linked to the Chavitin Pans exhibit.',
-      he: 'השוו בין מחתת הזהב הדקה של יום הכיפורים (3 קבין, זהב פרוויים) למחתת הנחושת והכסף היומית (4 קבין), המזרק מחודד־התחתית הניצב רק במעמד התצוגה (שלא ייקרש הדם, פסחים ס״ד ע״א–ע״ב), כף הקטורת והבזך, ומחבת ההתייחסות המקשרת לתצוגת חביתי כהן גדול.',
+      en: 'Compare the golden Machtah (3 kav), heavy and pale on every day and thin and red on Yom Kippur, with the silver coal pan of every day (4 kav), the pointed-bottom Mizrak resting upright only in its display cradle (so blood never congeals, Pesachim 64a–b), the incense Kaf and Bezech, and the reference Machavas griddle linked to the Chavitin Pans exhibit.',
+      he: 'השוו בין מחתת הזהב (3 קבין), שהייתה כבדה וירוקה בכל יום ודקה ואדומה ביום הכיפורים, למחתת הכסף של כל יום (4 קבין), המזרק מחודד־התחתית הניצב רק במעמד התצוגה (שלא ייקרש הדם, פסחים ס״ד ע״א–ע״ב), כף הקטורת והבזך, ומחבת ההתייחסות המקשרת לתצוגת חביתי כהן גדול.',
     },
     citation: { en: 'Pesachim 64a–b · Yoma 43b–47a · Menachos 50b · Beis HaBechirah 1:18–19', he: 'פסחים ס״ד ע״א–ע״ב · יומא מ״ג ע״ב–מ״ז ע״א · מנחות נ׳ ע״ב · בית הבחירה א׳, י״ח–י״ט' },
   },
@@ -1034,10 +1035,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       id: 'choshen', name: { en: 'Choshen HaMishpat (12 Tribal Stones)', he: 'חושן המשפט (שתים עשרה אבני החושן)' },
       measure: { en: 'One span square · 4 rows × 3 stones', he: 'זרת על זרת · ארבעה טורים × שלוש אבנים' },
       detail: {
-        en: 'Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi). Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun). Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad). Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin).',
-        he: 'טור א׳: אדם (ראובן), פטדה (שמעון), ברקת (לוי). טור ב׳: נפך (יהודה), ספיר (יששכר), יהלום (זבולון). טור ג׳: לשם (דן), שבו (נפתלי), אחלמה (גד). טור ד׳: תרשיש (אשר), שהם (יוסף), ישפה (בנימין).',
+        en: 'Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi). Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun). Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad). Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin). The name of each tribe is cut into its stone “like the engravings of a seal”.',
+        he: 'טור א׳: אדם (ראובן), פטדה (שמעון), ברקת (לוי). טור ב׳: נפך (יהודה), ספיר (יששכר), יהלום (זבולון). טור ג׳: לשם (דן), שבו (נפתלי), אחלמה (גד). טור ד׳: תרשיש (אשר), שהם (יוסף), ישפה (בנימין). שם כל שבט חקוק באבנו «פִּתּוּחֵי חוֹתָם».',
       },
-      citation: { en: 'Shemos 28:17–20 · Klei HaMikdash 9:6–7', he: 'שמות כ״ח, י״ז–כ׳ · כלי המקדש ט׳, ו׳–ז׳' },
+      citation: { en: 'Shemos 28:17–21 · Klei HaMikdash 9:6–7', he: 'שמות כ״ח, י״ז–כ״א · כלי המקדש ט׳, ו׳–ז׳' },
       explodeOffset: [-0.91, 0.04, 0.38], xrayShell: true,
     },
     {
@@ -1050,8 +1051,11 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'ephod', name: { en: 'Ephod & Avnei Shoham', he: 'אפוד ואבני שוהם' },
       measure: { en: 'Two stones · six names apiece', he: 'שתי אבנים · שישה שמות על כל אחת' },
-      detail: { en: 'Gold is woven with blue, purple, scarlet and linen. The two shoulder stones bear the names of the sons of Yisrael.', he: 'זהב שזור בתכלת, ארגמן, תולעת שני ושש. שמות בני ישראל חקוקים בשתי אבני הכתפיים.' },
-      citation: { en: 'Shemos 28:6–14', he: 'שמות כ״ח, ו׳–י״ד' },
+      detail: {
+        en: 'Gold is woven with blue, purple, scarlet and linen. The names of the sons of Yisrael are cut into the two square shoulder stones, six on each. Yosef is written “Yehosef”, so that each stone has twenty-five letters (Sotah 36a–b). The stone with Reuven is on the right shoulder, and the stone with Shimon on the left (Rambam).',
+        he: 'זהב שזור בתכלת, ארגמן, תולעת שני ושש. שמות בני ישראל חקוקים בשתי אבני הכתפיים המרובעות, שישה בכל אחת. שם יוסף נכתב «יהוסף», ונמצאו עשרים וחמש אותיות בכל אבן (סוטה ל״ו ע״א–ע״ב). האבן שכתוב בה ראובן על הכתף הימנית, והאבן שכתוב בה שמעון על השמאלית (רמב״ם).',
+      },
+      citation: { en: 'Shemos 28:6–14 · Sotah 36a–b · Klei HaMikdash 9:9', he: 'שמות כ״ח, ו׳–י״ד · סוטה ל״ו ע״א–ע״ב · כלי המקדש ט׳, ט׳' },
       explodeOffset: [0.92, 0.10, -0.22],
     },
     {
@@ -1139,10 +1143,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       explodeOffset: [-0.23, 0.29, 0],
     },
     {
-      id: 'copper_machtah', name: { en: 'Daily Copper/Silver Machtah (Comparison)', he: 'מחתת נחושת וכסף יומית (להשוואה)' },
-      measure: { en: '4 kav · daily Tamid coal scoop', he: 'ארבעה קבים · מחתת הגחלים היומית' },
-      detail: { en: 'On ordinary days the Kohen scooped glowing coals in a heavier 4-kav silver/copper pan and poured them into the 3-kav golden pan (Yoma 43b–44b). No iron klei shareis were permitted (Rambam Beis HaBechirah 1:18–19).', he: 'בכל יום חתה הכהן גחלים במחתה כבדה בת ארבעה קבים ועירה אותן למחתת הזהב בת שלושה קבים (יומא מ״ג ע״ב–מ״ד ע״ב). אסור לעשות כלי שרת מברזל (רמב״ם בית הבחירה א׳, י״ח–י״ט).' },
-      citation: { en: 'Yoma 43b–44b · Tamid 5:5 · Beis HaBechirah 1:18–19', he: 'יומא מ״ג ע״ב–מ״ד ע״ב · תמיד ה׳, ה׳ · בית הבחירה א׳, י״ח–י״ט' },
+      id: 'copper_machtah', name: { en: 'Silver Machtah of Every Day (Comparison)', he: 'מחתת הכסף של כל יום (להשוואה)' },
+      measure: { en: '4 kav · silver · scoops the coals each day', he: 'ארבעה קבים · כסף · חותה את הגחלים בכל יום' },
+      detail: { en: 'On ordinary days the Kohen scooped glowing coals with a silver pan of 4 kav and poured them into the golden pan of 3 kav (Yoma 4:4). It is shown here at half its size. No iron klei shareis were permitted (Rambam Beis HaBechirah 1:18–19).', he: 'בכל יום חתה הכהן גחלים במחתת כסף בת ארבעה קבים ועירה אותן למחתת הזהב בת שלושה קבים (יומא ד׳, ד׳). היא מוצגת כאן בחצי גודלה. אסור לעשות כלי שרת מברזל (רמב״ם בית הבחירה א׳, י״ח–י״ט).' },
+      citation: { en: 'Yoma 4:4, 43b–44b · Tamid 5:5 · Beis HaBechirah 1:18–19', he: 'יומא ד׳, ד׳; מ״ג ע״ב–מ״ד ע״ב · תמיד ה׳, ה׳ · בית הבחירה א׳, י״ח–י״ט' },
       explodeOffset: [-0.46, 0.24, 0.26],
     },
     {
@@ -1183,6 +1187,140 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
   ],
 };
 
+/**
+ * What a part says when a reading gives it another form than the one described in `PARTS_BY_KLI`. The fields named here take the
+ * place of those of the part.
+ */
+const PARTS_OF_READING = {
+  curved_branches: {
+    name: { en: 'Six Curved Branches', he: 'ששת הקנים המעוגלים' },
+    detail: {
+      en: 'Maaseh Choshev (ch. 7) and Ibn Ezra’s short commentary describe rounded branches. Each pair leaves the shaft level and bends up to the height of the middle lamp, so that the two together form a half round. The goblets, knops and flowers keep their number and order. Rashi and the Rambam’s own drawing show straight branches.',
+      he: 'במעשה חושב (פרק ז׳) ובפירוש הקצר של אבן עזרא הקנים מעוגלים. כל זוג יוצא מן הקנה האמצעי במאוזן ועולה בקשת עד גובה הנר האמצעי, ושניהם יחד יוצרים חצי עיגול. מניין הגביעים, הכפתורים והפרחים וסדרם אינם משתנים. לפי רש״י וציור הרמב״ם הקנים ישרים.',
+    },
+    citation: { en: 'Shemos 25:32–33 · Maaseh Choshev 7 · Ibn Ezra (short commentary) 25:32, 37', he: 'שמות כ״ה, ל״ב–ל״ג · מעשה חושב ז׳ · אבן עזרא (הפירוש הקצר) כ״ה, ל״ב, ל״ז' },
+  },
+  bowls_on_stacks: {
+    detail: {
+      en: 'Two pure gold bowls of white frankincense (Levonah Zakah). The Chachamim answer Abba Shaul from the verse “you shall place pure frankincense on each stack”, so here one bowl stands on the uppermost loaf of each stack. Both are burned on the Outer Altar each Shabbos as the Azkarah. (Abba Shaul and the Rambam set the bowls on the table itself, between the two stacks.)',
+      he: 'שני בזיכי זהב טהור מלאים לבונה זכה. חכמים השיבו לאבא שאול מן הכתוב «וְנָתַתָּ עַל הַמַּעֲרֶכֶת לְבֹנָה זַכָּה», ולכן מונח כאן בזיך אחד על החלה העליונה של כל מערכה. שניהם מוקטרים על מזבח העולה בכל שבת לאזכרה. (לדעת אבא שאול והרמב״ם הבזיכים עומדים על השולחן עצמו, בין שתי המערכות.)',
+    },
+    citation: { en: 'Vayikra 24:7 · Menachos 11:5 · Rashi, Menachos 96a', he: 'ויקרא כ״ד, ז׳ · מנחות י״א, ה׳ · רש״י מנחות צ״ו ע״א' },
+  },
+  yechezkel_overlay: {
+    name: { en: 'Pure Gold Overlay of Yechezkel’s Altar', he: 'ציפוי הזהב של מזבח יחזקאל' },
+    measure: { en: '2 × 2 × 3 amos · 96 × 96 × 144 cm', he: '2 × 2 × 3 אמות · 96 × 96 × 144 ס״מ' },
+    detail: {
+      en: 'Yechezkel measures an altar of wood, three amos high and two amos square. Chagigah 27a asks how he can call it wood when it was overlaid with gold, so pure gold covers it here on every side and no wood is bare. The verse mentions neither rings nor poles, and none are shown. Switch on X-Ray to see the wooden core.',
+      he: 'יחזקאל מודד מזבח עץ שגובהו שלוש אמות ורוחבו שתי אמות על שתי אמות. בחגיגה כ״ז ע״א הקשו כיצד הוא קרוי עץ והלא מצופה זהב היה, ולכן הזהב הטהור מכסה אותו כאן מכל צדדיו ואין בו עץ גלוי. בפסוק לא נזכרו טבעות ובדים, ואף כאן אינם. הפעילו שקיפות מעטפת לצפייה בליבת העץ.',
+    },
+    citation: { en: 'Yechezkel 41:22 · Chagigah 27a · Radak & Malbim there', he: 'יחזקאל מ״א, כ״ב · חגיגה כ״ז ע״א · רד״ק ומלבי״ם שם' },
+    explodeOffset: [0, 0, 0.62],
+  },
+  yechezkel_core: {
+    name: { en: 'Wooden Core', he: 'ליבת העץ' },
+    measure: { en: '2 × 2 × 3 amos interior timber block', he: 'גוש עץ פנימי · 2 × 2 × 3 אמות' },
+    detail: {
+      en: '“The altar was of wood” (Yechezkel 41:22). The wood is the core under the gold. Reish Lakish learns from the golden altar, whose gold was the thickness of a dinar and yet the fire did not rule over it, that the fire of Gehinnom does not rule over the sinners of Yisrael (Chagigah 27a).',
+      he: '«הַמִּזְבֵּחַ עֵץ» (יחזקאל מ״א, כ״ב). העץ הוא הליבה שמתחת לזהב. ריש לקיש למד ממזבח הזהב, שעוביו כעובי דינר זהב ולא שלטה בו האור, שאין אור של גיהינום שולטת בפושעי ישראל (חגיגה כ״ז ע״א).',
+    },
+    citation: { en: 'Yechezkel 41:22 · Chagigah 27a', he: 'יחזקאל מ״א, כ״ב · חגיגה כ״ז ע״א' },
+    explodeOffset: [0, 0.14, -0.58],
+  },
+  yechezkel_horns: { explodeOffset: [0, 0.52, 0] },
+  yechezkel_hearth: {
+    measure: { en: '2 × 2 amos golden top · 11 spices', he: 'גג 2 × 2 אמות מזהב · 11 סממני הקטורת' },
+    explodeOffset: [0, 0.86, 0],
+  },
+  two_dadim: {
+    name: { en: 'Two Original Spouts (Dadim)', he: 'שני הדדים הראשונים' },
+    measure: { en: '2 bronze spigots · before Ben Katin', he: '2 ברזי נחושת · קודם תקנת בן קטין' },
+    detail: {
+      en: 'The Kiyor had only two spouts until Ben Katin made twelve for it. He also made the Muchni, so the original Kiyor stands here without one (Mishnah Yoma 3:10, Yoma 37a).',
+      he: 'לא היו לכיור אלא שני דדים, עד שעשה לו בן קטין שנים עשר. הוא עשה גם את המוכני, ולכן הכיור הראשון עומד כאן בלעדיו (משנה יומא ג׳, י׳; יומא ל״ז ע״א).',
+    },
+    citation: { en: 'Shemos 30:18–21 · Mishnah Yoma 3:10 · Yoma 37a', he: 'שמות ל׳, י״ח–כ״א · משנה יומא ג׳, י׳ · יומא ל״ז ע״א' },
+  },
+  eight_strings: {
+    measure: { en: '9 to unlimited · 8 strings · wood soundbox', he: '9 ומעלה ללא הגבלה · שמונה נימים' },
+    detail: {
+      en: 'Rabbi Yehudah says that the Kinnor of the days of Mashiach has eight strings, as it says “For the conductor, on the eighth” (Tehillim 12:1). The Kinnor of the Mikdash had seven, and that of the World to Come has ten.',
+      he: 'רבי יהודה אומר שכינור של ימות המשיח יש בו שמונה נימים, שנאמר «לַמְנַצֵּחַ עַל הַשְּׁמִינִית» (תהלים י״ב, א׳). בכינור של מקדש היו שבעה, ובשל העולם הבא עשרה.',
+    },
+    citation: { en: 'Arachin 13b · Tehillim 12:1', he: 'ערכין י״ג ע״ב · תהלים י״ב, א׳' },
+  },
+  ten_strings: {
+    measure: { en: '9 to unlimited · 10 strings · wood soundbox', he: '9 ומעלה ללא הגבלה · עשרה נימים' },
+    detail: {
+      en: 'Rabbi Yehudah says that the Kinnor of the World to Come has ten strings, as it says “on the asor and on the nevel” (Tehillim 92:4). The pegs stand here in two rows of five. The Kinnor of the Mikdash had seven strings, and that of the days of Mashiach has eight.',
+      he: 'רבי יהודה אומר שכינור של העולם הבא יש בו עשרה נימים, שנאמר «עֲלֵי עָשׂוֹר וַעֲלֵי נָבֶל» (תהלים צ״ב, ד׳). היתדות עומדות כאן בשתי שורות של חמש. בכינור של מקדש היו שבעה נימים, ובשל ימות המשיח שמונה.',
+    },
+    citation: { en: 'Arachin 13b · Tehillim 92:4', he: 'ערכין י״ג ע״ב · תהלים צ״ב, ד׳' },
+  },
+  daily_machtah: {
+    name: { en: 'Machtah shel Zahav (Every Day)', he: 'מחתה של זהב (בכל יום)' },
+    measure: { en: '3 kav · pale gold · heavy, with a short handle', he: 'שלושה קבים · זהב ירוק · כבדה וידה קצרה' },
+    detail: {
+      en: 'Every day the Kohen scooped the coals with a silver pan of four kavin and emptied them into this golden pan of three. It was heavy, its handle was short and its gold was pale (yarok). On Yom Kippur the pan was light, with a long handle and red gold.',
+      he: 'בכל יום היה חותה בשל כסף בת ארבעה קבים ומערה לתוך מחתה זו של זהב בת שלושה. היא הייתה כבדה, ידה קצרה וזהבה ירוק. ביום הכיפורים הייתה המחתה קלה, ידה ארוכה וזהבה אדום.',
+    },
+    citation: { en: 'Mishnah Yoma 4:4 · Yoma 43b–45a · Avodas Yom HaKippurim 2:5', he: 'משנה יומא ד׳, ד׳ · יומא מ״ג ע״ב–מ״ה ע״א · עבודת יום הכיפורים ב׳, ה׳' },
+  },
+} as const satisfies Readonly<Record<string, Partial<Omit<KliPartInfo, 'id'>>>>;
+
+/** The words on the card of a vessel that a chosen reading changes. */
+const CARD_OF_READING = {
+  curved_branches: {
+    summary: {
+      en: 'Beaten from one solid talent of pure gold with six rounded branches (Maaseh Choshev 7, Ibn Ezra’s short commentary), seven oil lamps angled toward the central Ner HaMa’aravi, and the three-step Even HaMa’alos.',
+      he: 'מקשה אחת מכיכר זהב טהור, שישה קנים מעוגלים (מעשה חושב ז׳, הפירוש הקצר של אבן עזרא), שבעה נרות הפונים אל הנר המערבי, ואבן המעלות בת שלוש מדרגות.',
+    },
+  },
+  bowls_on_stacks: {
+    summary: {
+      en: 'Stands on the north side of the Heichal bearing two six-loaf stacks of folded Lechem HaPanim separated by 28 split golden reeds for air circulation, with a bowl of frankincense on the uppermost loaf of each stack.',
+      he: 'עומד בצפון ההיכל ועליו שתי מערכות של שש חלות לחם הפנים, מופרדות ב־28 קנים חלולים לאוורור, ועל החלה העליונה של כל מערכה עומד בזיך של לבונה זכה.',
+    },
+  },
+  yechezkel_altar: {
+    subtitle: {
+      en: 'Yechezkel’s altar: a wooden core wholly overlaid with pure gold, crown molding, four horns & Ketores hearth',
+      he: 'מזבח יחזקאל: ליבת עץ המצופה כולה זהב טהור, זר זהב, ארבע קרנות וגג הקטורת',
+    },
+    measure: { en: '2 × 2 × 3 amos · 96 × 96 × 144 cm (1:1 scale)', he: '2 × 2 × 3 אמות · 96 × 96 × 144 ס״מ (קנה מידה מלא)' },
+    summary: {
+      en: 'The altar that Yechezkel measures in the Heichal, two amos square and three amos high. The verse calls it wood, and the gold covers all of it, so no wood is bare (Chagigah 27a).',
+      he: 'המזבח שיחזקאל מודד בהיכל, שתי אמות על שתי אמות וגובהו שלוש אמות. הכתוב קורא לו עץ, והזהב מכסה את כולו, ואין בו עץ גלוי (חגיגה כ״ז ע״א).',
+    },
+    citation: { en: 'Yechezkel 41:22 · Chagigah 27a', he: 'יחזקאל מ״א, כ״ב · חגיגה כ״ז ע״א' },
+  },
+  two_dadim: {
+    title: { en: 'Kiyor & Kano · Before Ben Katin', he: 'הכיור וכנו' },
+    subtitle: { en: 'Copper laver forged from the mirrors of the Tzov’os with its two original spouts', he: 'כיור נחושת ממראות הצובאות עם שני דדיו הראשונים' },
+    measure: { en: 'Basin 4 × 2 amos · 192 × 96 cm (1:1 scale)', he: 'אגן 4 × 2 אמות · 192 × 96 ס״מ (קנה מידה מלא)' },
+    summary: {
+      en: 'The Kiyor between the Ulam and the Outer Altar, as it was before Ben Katin. It had only two spouts. He made twelve for it, and the Muchni that kept its water from becoming unfit overnight.',
+      he: 'הכיור שבין האולם ולמזבח, כפי שהיה קודם בן קטין. לא היו לו אלא שני דדים. בן קטין עשה לו שנים עשר, ואף את המוכני שלא יהיו מימיו נפסלים בלינה.',
+    },
+  },
+} as const satisfies Readonly<Record<string, Partial<Omit<InspectableKliMeta, 'id' | 'sourceId'>>>>;
+
+/** The card of a vessel under the readings in force. */
+function cardOf(id: InspectableKliId | null): InspectableKliMeta {
+  const card = INSPECTABLE_KEILIM.find((k) => k.id === id) ?? INSPECTABLE_KEILIM[0]!;
+  const shittah = studioShittah();
+  const reading =
+    id === 'menorah' && shittah.menorahBranches === 'curved' ? CARD_OF_READING.curved_branches
+    : id === 'shulchan' && bowlsOnStacks(shittah) ? CARD_OF_READING.bowls_on_stacks
+    : id === 'mizbeach_hazahav' && shittah.incenseAltar === 'yechezkel_2x2x3' ? CARD_OF_READING.yechezkel_altar
+    : id === 'kiyor' && shittah.kiyorSpigots === 'original_2' ? CARD_OF_READING.two_dadim
+    : null;
+  return reading ? { ...card, ...reading } : card;
+}
+
+/** The bowls stand on the loaves by choice, and on a table that the loaves fill from end to end. */
+const bowlsOnStacks = (shittah: StudioShittah): boolean => shittah.shulchanDimensions === 'r_yehudah_10x5' || shittah.bazichimPlacement === 'rashi_atop';
+
 // ---------------------------------------------------------------------------
 // Internal Types & Helpers
 // ---------------------------------------------------------------------------
@@ -1219,8 +1357,13 @@ interface VesselBuildContext {
   ownTexture(tex: THREE.Texture): THREE.Texture;
 }
 
-/** The Shittos that the Studio follows: loaf shape, Me'il bells & placement, Techeiles hue, Aron poles, Menorah base/goblets/wicks, Shulchan Misgeres & dimensions, Yam shel Shlomo shape, and Tzitz cords. */
-type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells' | 'tzitzLines'> & {
+/**
+ * The Shittos that the Studio follows: loaf shape, Me'il bells & placement, Techeiles and Argaman hue, Aron poles, Menorah
+ * branches/base/goblets/wicks, Shulchan Misgeres & dimensions, place of the Bazichim, golden altar, Kiyor spouts, Yam shel Shlomo
+ * shape, and Tzitz cords.
+ */
+type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells' | 'tzitzLines' | 'menorahBranches' | 'kiyorSpigots' | 'incenseAltar' | 'bazichimPlacement'> & {
+  argamanHue: ArgamanOption;
   aronPoles: 'rashi_long' | 'ramban_short';
   menorahBase: 'rambam_tripod' | 'rashi_box';
   menorahEmergency?: MenorahEmergencyOption;
@@ -1248,10 +1391,16 @@ type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells' | 'tzitzLi
   kodsheiKodashimAltarTop?: KodsheiAltarTopOption;
 };
 let chosenShittah: Partial<StudioShittah> | null = null;
+/** Counts the calls of `setKeilimStudioShittah`, so that a stage knows when to look at the readings again. */
+let shittahEdition = 0;
+/** Each reading that a vessel asked for while it was built, with the answer it got. */
+type ReadingsUsed = Map<keyof StudioShittah, unknown>;
+let readingsUsed: ReadingsUsed | null = null;
 
 /** Tell the Studio which Shittos are in force. Pass null to read them again from the address and the browser storage. */
 export function setKeilimStudioShittah(options: (Partial<ShittahOptions> & Partial<StudioShittah>) | null): void {
   chosenShittah = options;
+  shittahEdition++;
 }
 
 let activeStudioStage: KeilimInspectorStage | null = null;
@@ -1266,8 +1415,19 @@ export function setKeilimStudioBottomFraction(fraction: number): void {
   activeStudioStage?.setViewportBottomFraction(pendingBottomFraction);
 }
 
-/** The Shittos in force when a vessel is built: the choice made with `setKeilimStudioShittah`, else the one the page remembers. */
+/** The Shittos in force, for the builder of a vessel. Every reading that it takes from here is noted in `readingsUsed`. */
 function studioShittah(): StudioShittah {
+  const used = readingsUsed;
+  return !used ? shittahInForce() : new Proxy(shittahInForce(), {
+    get(all, key: keyof StudioShittah) {
+      used.set(key, all[key]);
+      return all[key];
+    },
+  });
+}
+
+/** The choice made with `setKeilimStudioShittah`, else the one the page remembers. */
+function shittahInForce(): StudioShittah {
   let chosen: Partial<ShittahOptions> | null = chosenShittah;
   if (!chosen && typeof window !== 'undefined') {
     let text: string | null = new URLSearchParams(window.location.search).get('shittah');
@@ -1293,6 +1453,11 @@ function studioShittah(): StudioShittah {
   return {
     lechemShape: chosen?.lechemShape ?? DEFAULT_SHITTAH.lechemShape,
     meilBells: chosen?.meilBells ?? DEFAULT_SHITTAH.meilBells,
+    menorahBranches: chosen?.menorahBranches ?? DEFAULT_SHITTAH.menorahBranches,
+    kiyorSpigots: chosen?.kiyorSpigots ?? DEFAULT_SHITTAH.kiyorSpigots,
+    incenseAltar: chosen?.incenseAltar ?? DEFAULT_SHITTAH.incenseAltar,
+    bazichimPlacement: chosen?.bazichimPlacement ?? DEFAULT_SHITTAH.bazichimPlacement,
+    argamanHue: ext?.argamanHue ?? 'rambam_crimson',
     aronPoles: ext?.aronPoles ?? 'rashi_long',
     menorahBase: ext?.menorahBase ?? 'rambam_tripod',
     menorahEmergency: ext?.menorahEmergency ?? DEFAULT_SHITTAH.menorahEmergency,
@@ -1391,6 +1556,7 @@ function makeMachtahGoldMat(ctx: VesselBuildContext): THREE.MeshStandardMaterial
     metalness: isParvayim ? 0.92 : 0.90,
     roughness: isParvayim ? 0.22 : 0.26,
     side: THREE.FrontSide,
+    vertexColors: true,
   });
   mat.userData.machtahGold = true;
   return mat;
@@ -1998,7 +2164,7 @@ function dressFeet(base: THREE.Group, gold: THREE.Material, through: readonly Ve
     for (const f of [0.6, 0.86]) {
       const collar = at(leg, line.getPointAt(f).toArray());
       collar.quaternion.setFromUnitVectors(upVec, line.getTangentAt(f));
-      ring(collar, gold, origin, thick * 1.02, thick * 0.15, 'y', 6, 20);
+      ring(collar, gold, origin, thick * 1.02, thick * 0.15, 'y', 6, thick < 0.05 ? 14 : 20);
     }
     // A leaf bends over the back of the leg, from the upper collar towards the toe.
     const leaf = leafGeometry(true);
@@ -2173,24 +2339,207 @@ function bentBand(parent: THREE.Group, mat: THREE.Material, p: Vec3, section: Se
   return mesh(parent, mat, g, p);
 }
 
-/** A step-cut stone facing +Z: an oblong with cut corners, `w` by `h` from middle to edge, that rises in three tiers to its table. */
-function cutStone(w: number, h: number, high: number, color: THREE.Color): THREE.BufferGeometry {
-  const cut = Math.min(w, h) * 0.38;
-  const girdle = [[w, h - cut], [w - cut, h], [cut - w, h], [-w, h - cut], [-w, cut - h], [cut - w, -h], [w - cut, -h], [w, cut - h]] as const;
-  const tiers = [[1, 0], [1, 0.3], [0.86, 0.66], [0.68, 0.92], [0, 1]] as const;
-  const [position, index]: number[][] = [[], []];
+/** Where the table of a stone lies on the engraved sheet, as [left, bottom, right, top], and a plain white spot for its other faces. */
+interface CutFace { readonly table: readonly [number, number, number, number]; readonly blank: readonly [number, number] }
+
+/**
+ * A step-cut stone facing +Z: an oblong with cut corners, `w` by `h` from middle to edge, that rises in three tiers to its flat table.
+ * The sheet of `engravedStones` colours the table, where the name is cut. The colour of the stone lies on the corners elsewhere.
+ */
+function cutStone(w: number, h: number, high: number, color: THREE.Color, cut: CutFace | null): THREE.BufferGeometry {
+  const corner = Math.min(w, h) * 0.38;
+  const girdle = [[w, h - corner], [w - corner, h], [corner - w, h], [-w, h - corner], [-w, corner - h], [corner - w, -h], [w - corner, -h], [w, corner - h]] as const;
+  // The table has corners of its own, as it takes its colour from another place.
+  const tiers = [[1, 0], [1, 0.3], [0.91, 0.68], [0.8, 0.95], [0.8, 0.95]] as const;
+  const [position, uv, tint, index]: number[][] = [[], [], [], []];
   tiers.forEach(([f, up], t) => girdle.forEach(([x, y], i) => {
     // The tiers step in by one width on all sides.
     const inset = (1 - f) * Math.min(w, h);
-    position!.push(f ? x - Math.sign(x) * inset : 0, f ? y - Math.sign(y) * inset : 0, up * high);
+    const [px, py] = [x - Math.sign(x) * inset, y - Math.sign(y) * inset];
+    position!.push(px, py, up * high);
+    if (cut && t === 4) {
+      const [left, bottom, right, top] = cut.table;
+      uv!.push(mid(left, right) + ((px / (w - inset)) * (right - left)) / 2, mid(bottom, top) + ((py / (h - inset)) * (top - bottom)) / 2);
+      tint!.push(1, 1, 1);
+    } else {
+      uv!.push(...(cut?.blank ?? [0, 0]));
+      tint!.push(color.r, color.g, color.b);
+    }
     const [a, b] = [t * 8 + i, t * 8 + ((i + 1) % 8)];
     if (t < 3) index!.push(a, b, b + 8, a, b + 8, a + 8);
-    if (t === 3) index!.push(a, b, 32);
+    if (t === 4 && i > 0 && i < 7) index!.push(32, a, b);
   }));
-  const g = solidBody(position!, null, position!.flatMap((_, i) => (i % 3 ? [] : [position![i]!, position![i + 1]!])), Array(40).fill(1), index!);
-  const tint = g.getAttribute('color');
-  for (let i = 0; i < tint.count; i++) tint.setXYZ(i, color.r, color.g, color.b);
+  const g = solidBody(position!, null, uv!, Array(40).fill(1), index!);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tint!, 3));
   return g;
+}
+
+/**
+ * The names on the Choshen, one on each stone "like the engravings of a seal" (Shemos 28:21): Reuven on the Odem to Binyamin on the
+ * Yashfeh (Rambam, Klei HaMikdash 9:7), with the sons of Leah before those of the maidservants, as in the rows of `choshen` above.
+ */
+const NAMES_ON_CHOSHEN = ['ראובן', 'שמעון', 'לוי', 'יהודה', 'יששכר', 'זבולן', 'דן', 'נפתלי', 'גד', 'אשר', 'יוסף', 'בנימין'] as const;
+/**
+ * The names on the two Avnei Shoham, twenty-five letters to a stone, with Yosef written "Yehosef" (Sotah 36a-b). This is the order of
+ * the Rambam (Klei HaMikdash 9:9, quoted name by name in Or HaChaim on Shemos 28:10): the names go to the two stones in turn, Reuven's
+ * on the right shoulder and Shimon's on the left.
+ */
+const NAMES_ON_SHOHAM = {
+  right: ['ראובן', 'לוי', 'יששכר', 'נפתלי', 'גד', 'יהוסף'],
+  left: ['שמעון', 'יהודה', 'זבולן', 'דן', 'אשר', 'בנימן'],
+} as const;
+
+/**
+ * The faces of the engraved stones on one sheet: twelve oblong tables of the Choshen, then the two square Avnei Shoham. `map` holds the
+ * colour of the stone and its letters. `relief` holds the depth of the cut in red and the polish of the stone in green. Null where there
+ * is no canvas to draw on, and the stones then stay plain.
+ */
+function engravedStones(ctx: VesselBuildContext, stones: readonly { color: number; names: readonly string[] }[]): {
+  map: THREE.Texture; relief: THREE.Texture; faces: readonly CutFace[];
+} | null {
+  if (typeof document === 'undefined') return null;
+  const size = 1024;
+  const pens = [0, 1].map(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    return canvas.getContext('2d');
+  });
+  const [face, relief] = pens;
+  if (!face || !relief) return null;
+  const cells = stones.map((_, i) => (i < 12 ? [(i % 4) * 256, Math.floor(i / 4) * 156, 256, 156] as const : [(i - 12) * 512, 468, 512, 512] as const));
+  const [map, cut] = pens.map((pen) => {
+    const sheet = ctx.ownTexture(new THREE.CanvasTexture(pen!.canvas));
+    sheet.anisotropy = 8;
+    return sheet;
+  }) as [THREE.Texture, THREE.Texture];
+  map.name = 'Engraved stones';
+  map.colorSpace = THREE.SRGBColorSpace;
+  cut.name = 'Engraved stones, relief';
+  let freed = false;
+  map.addEventListener('dispose', () => { freed = true; });
+  const font = (px: number): string => `700 ${px}px ${LETTER_FONT}`;
+  const draw = (): void => {
+    if (freed) return;
+    face.fillStyle = '#ffffff';
+    face.fillRect(0, 0, size, size);
+    relief.fillStyle = 'rgb(255, 41, 0)';
+    relief.fillRect(0, 0, size, size);
+    for (const pen of [face, relief]) {
+      pen.textAlign = 'center';
+      pen.textBaseline = 'alphabetic';
+      pen.direction = 'rtl';
+      pen.lineJoin = 'round';
+    }
+    stones.forEach(({ color, names }, i) => {
+      const [x, y, w, h] = cells[i]!;
+      const stone = new THREE.Color(color);
+      face.fillStyle = `#${stone.getHexString()}`;
+      // The colour runs on below the square stones, so that the white strip does not show at their edge from afar.
+      face.fillRect(x, y, w, h + (i < 12 ? 0 : 24));
+      // A cut is frosted. It is pale in a dark stone, and rubbed dark in a pale one, whichever can be read better.
+      const bright = 0.2126 * stone.r + 0.7152 * stone.g + 0.0722 * stone.b;
+      const pale = 0.95 / (bright + 0.05) > (bright + 0.05) / 0.06;
+      const square = names.length > 1;
+      const row = (h * (square ? 0.88 : 1)) / names.length;
+      // Six rows on a square leave room to the sides, so the letters are cut broad there.
+      const broad = square ? 1.45 : 1;
+      names.forEach((name, k) => {
+        face.font = font(100);
+        const px = Math.min(square ? row * 1.08 : 92, (100 * w * (square ? 0.62 : 0.83)) / (broad * (face.measureText(name).width || 100)));
+        // The body of a Hebrew letter is a little over half of the size of the font.
+        const spot = [(x + w / 2) / broad, y + h / 2 + (k - (names.length - 1) / 2) * row + px * 0.28] as const;
+        face.font = relief.font = font(px);
+        for (const pen of [face, relief]) pen.setTransform(broad, 0, 0, 1, 0, 0);
+        // The upper edge of the cut lies in shade, and the lower one takes the light.
+        for (const [ink, off] of [['rgba(0, 0, 0, 0.55)', -0.022], ['rgba(255, 255, 255, 0.5)', 0.022], [pale ? '#fff6e0' : '#170f08', 0]] as const) {
+          face.fillStyle = ink;
+          face.fillText(name, spot[0] + off * px, spot[1] + off * px);
+        }
+        relief.strokeStyle = 'rgb(170, 90, 0)';
+        relief.lineWidth = px * 0.05;
+        relief.strokeText(name, ...spot);
+        relief.fillStyle = 'rgb(70, 150, 0)';
+        relief.fillText(name, ...spot);
+        for (const pen of [face, relief]) pen.setTransform(1, 0, 0, 1, 0, 0);
+      });
+    });
+    map.needsUpdate = cut.needsUpdate = true;
+  };
+  draw();
+  // Draw again once the Hebrew font of the page has arrived.
+  document.fonts?.load(font(100), NAMES_ON_CHOSHEN.join('')).then(draw, () => undefined);
+  return {
+    map, relief: cut,
+    // Each table keeps three pixels clear of the next stone.
+    faces: cells.map(([x, y, w, h]) => ({ table: [(x + 3) / size, 1 - (y + h - 3) / size, (x + w - 3) / size, 1 - (y + 3) / size], blank: [0.5, 8 / size] })),
+  };
+}
+
+/** The dyed wool under each reading. Argaman is a deep red for the Rambam, and a mixture that looks purple for the Raavad (Klei HaMikdash 8:13). */
+const ARGAMAN_WOOL: Readonly<Record<ArgamanOption, number>> = { rambam_crimson: 0x7f1a38, raavad_purple: 0x5e2688 };
+const RADZYN_INDIGO = 0x142654;
+
+/**
+ * A copy of a woven cloth of the library with its Techeiles and Argaman threads dyed as the readings say. The gold, scarlet and linen
+ * threads stay as they are. The copy does not follow the library, which would put the old threads back. Free it after the build.
+ */
+function dyedCloth(ctx: VesselBuildContext, cloth: THREE.MeshStandardMaterial, techeiles: TecheilesOption, argaman: ArgamanOption): THREE.MeshStandardMaterial {
+  const copy = (Object.getPrototypeOf(cloth) as THREE.MeshStandardMaterial).clone.call(cloth) as THREE.MeshStandardMaterial;
+  copy.onBeforeCompile = cloth.onBeforeCompile;
+  copy.customProgramCacheKey = cloth.customProgramCacheKey;
+  const woven = copy.map;
+  if (!woven) return copy;
+  // The hues, in degrees, between which the threads of each dye lie, and how bright their colour is in the cloth.
+  const dyes = [
+    { from: [262, 280], to: [342, 351], full: 107, wool: new THREE.Color(ARGAMAN_WOOL[argaman]) },
+    ...(techeiles === 'radzyn_indigo' ? [{ from: [186, 198], to: [240, 252], full: 140, wool: new THREE.Color(RADZYN_INDIGO) }] : []),
+  ].map(({ wool, ...dye }) => ({ ...dye, rgb: wool.convertLinearToSRGB().toArray().map((v) => v * 255) }));
+  const dye = (px: Uint8Array | Uint8ClampedArray): void => {
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b] = [px[i]!, px[i + 1]!, px[i + 2]!];
+      const most = Math.max(r, g, b);
+      const reach = most - Math.min(r, g, b);
+      if (reach < 14) continue;
+      const hue = 60 * (most === r ? ((g - b) / reach + 6) % 6 : most === g ? (b - r) / reach + 2 : (r - g) / reach + 4);
+      for (const { from, to, full, rgb } of dyes) {
+        const part = ease(from[0]!, from[1]!, hue) * ease(to[1]!, to[0]!, hue) * ease(0.12, 0.34, reach / most);
+        // The thread keeps its light and shade.
+        for (let k = 0; part && k < 3; k++) px[i + k] = Math.min(255, px[i + k]! * (1 - part) + ((rgb[k]! * most) / full) * part);
+      }
+    }
+  };
+  let dyed: THREE.Texture | null = null;
+  const { data, width, height } = woven.image as { data?: unknown; width: number; height: number };
+  if (data instanceof Uint8Array && data.length === width * height * 4) {
+    const threads = new Uint8Array(data);
+    dye(threads);
+    dyed = new THREE.DataTexture(threads, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  } else if (typeof document !== 'undefined' && !(woven as THREE.CompressedTexture).isCompressedTexture) {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [width, height];
+    const pen = canvas.getContext('2d', { willReadFrequently: true });
+    if (pen) {
+      pen.drawImage(woven.image as CanvasImageSource, 0, 0);
+      const threads = pen.getImageData(0, 0, width, height);
+      dye(threads.data);
+      pen.putImageData(threads, 0, 0);
+      dyed = new THREE.CanvasTexture(canvas);
+    }
+  }
+  if (dyed) {
+    for (const key of ['name', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'generateMipmaps', 'anisotropy', 'flipY', 'rotation'] as const) {
+      Object.assign(dyed, { [key]: woven[key] });
+    }
+    dyed.repeat.copy(woven.repeat);
+    dyed.offset.copy(woven.offset);
+    dyed.center.copy(woven.center);
+    dyed.needsUpdate = true;
+    copy.map = ctx.ownTexture(dyed);
+  } else if (argaman === 'raavad_purple') {
+    // A picture that only the graphics card can read is tinted as a whole, as on the figure of the Kohen Gadol.
+    copy.color.multiply(new THREE.Color().setRGB(0.87, 1.05, 1.32));
+  }
+  return copy;
 }
 
 /** A gold setting (mishbetzes, Shemos 28:11, 28:20) for a cut stone, lying on y = 0: a stepped bezel with a beaded edge around `w` by `d`. */
@@ -2691,6 +3040,18 @@ function buildSolomonCheruv(ctx: VesselBuildContext): KliCameraPreset {
   };
 }
 
+/**
+ * A rounded branch of the Menorah, as in the Heichal: one quarter of an ellipse, which leaves the shaft level and reaches the lamp
+ * upright (Maaseh Choshev, ch. 7).
+ */
+class CurvedBranch extends THREE.Curve<THREE.Vector3> {
+  constructor(private readonly from: Vec3, private readonly to: Vec3) { super(); }
+  override getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
+    const [[x, y, z], angle] = [this.from, (t * Math.PI) / 2];
+    return target.set(x, y + (this.to[1] - y) * (1 - Math.cos(angle)), z + (this.to[2] - z) * Math.sin(angle));
+  }
+}
+
 function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
   const { materials: m } = ctx;
   const gold = chasedGold(m);
@@ -2831,7 +3192,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       if (!isEmergencyPlain) {
         moulding(baseBox, menorahMat, [0, 0.134, 0], 0.56, 0.56, [[-0.01, 0, 0.4], [0.014, 0, 0.5], [0.014, 0.008], [0.007, 0.014, 0.6], [0.003, 0.018, 0.4], [-0.01, 0.018, 0.4]]);
         moulding(baseBox, menorahMat, [0, 0.176, 0], 0.56, 0.56, [[-0.01, 0, 0.3], [0.003, 0, 0.4], [0.009, 0.005], [0.009, 0.013], [0.001, 0.019], [-0.02, 0.0195]]);
-        beadRow(baseBox, menorahMat, 0.194, 0.52, 0.52, 0.0085, 0.036);
+        strew(baseBox, menorahMat, stud(6), rectangleRun(0.194, 0.52, 0.52, 0.036).map((bead) => put(bead, 0.0085)));
         dressFeet(baseBox, menorahMat, [[0, 0.125, 0.2], [0, 0.088, 0.25], [0, 0.052, 0.29], [0, 0.04, 0.315]], 0.044, [0, 0.036, 0.325], 0.064);
       }
     }
@@ -2888,10 +3249,14 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 4. Six Straight Diagonal Branches + their 18 goblets, 6 knops & 6 flowers (omitted in plain emergency Menorah)
+  // 4. Six branches, straight or curved, + their 18 goblets, 6 knops & 6 flowers (omitted in plain emergency Menorah)
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_branches'));
-    for (const arm of MENORAH.branches) {
+    const curved = shittah.menorahBranches === 'curved';
+    const { amosGroup: g } = addStaticPart(ctx, { ...infoOf('menorah_branches'), ...(curved ? PARTS_OF_READING.curved_branches : null) });
+    const curves = curved ? MENORAH.branches.map((arm) => new CurvedBranch(rel(arm.start), rel(arm.end))) : null;
+    // The three branches of a side go from the longest to the shortest.
+    curves?.forEach((curve, i) => wire(g, menorahMat, curve.getSpacedPoints([16, 13, 9][i % 3]!), (f) => 0.033 - 0.007 * f, 12));
+    for (const arm of curves ? [] : MENORAH.branches) {
       const a = rel(arm.start);
       const b = rel(arm.end);
       const stem = rod(g, menorahMat, a, b, 0.033, 0.026, 16);
@@ -2903,7 +3268,14 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       stem.geometry.computeVertexNormals();
     }
     if (!isEmergencyPlain) {
-      const orientOnBranch = (seat: THREE.Group, branchIdx: number) => {
+      // `f` counts along the branch. Both forms carry their ornaments at the same places.
+      const orientOnBranch = (seat: THREE.Group, branchIdx: number, f: number) => {
+        const curve = curves?.[branchIdx];
+        if (curve) {
+          seat.position.copy(curve.getPointAt(f));
+          seat.quaternion.setFromUnitVectors(upVec, curve.getTangentAt(f));
+          return;
+        }
         const arm = MENORAH.branches[branchIdx]!;
         const dir = new THREE.Vector3(
           arm.end[0] - arm.start[0],
@@ -2915,19 +3287,19 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       const nBranches = MENORAH.branches.length;
       for (let i = 4; i < MENORAH.goblets.length; i++) {
         const seat = at(g, rel(MENORAH.goblets[i]!));
-        orientOnBranch(seat, (i - 4) % nBranches);
+        orientOnBranch(seat, (i - 4) % nBranches, [0.44, 0.56, 0.68][Math.floor((i - 4) / nBranches)]!);
         seat.scale.setScalar(0.8);
         mesh(seat, menorahMat, gevia.clone());
       }
       for (let i = 5; i < MENORAH.knops.length; i++) {
         const seat = at(g, rel(MENORAH.knops[i]!));
-        orientOnBranch(seat, (i - 5) % nBranches);
+        orientOnBranch(seat, (i - 5) % nBranches, 0.8);
         seat.scale.setScalar(0.66);
         mesh(seat, menorahMat, kaftor.clone());
       }
       for (let i = 3; i < MENORAH.flowers.length; i++) {
         const seat = at(g, rel(MENORAH.flowers[i]!));
-        orientOnBranch(seat, (i - 3) % nBranches);
+        orientOnBranch(seat, (i - 3) % nBranches, 0.92);
         seat.scale.setScalar(0.85);
         mesh(seat, menorahMat, perach.clone());
         const reach = new THREE.Box3().setFromObject(seat, true).max.y - seat.position.y;
@@ -2991,7 +3363,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       surface.scale(lampScale, lampScale, lampScale);
       mesh(lamp, oil, surface);
       // Three strands of linen, plaited, with a burnt end where the flame sits.
-      const wick = plait(lamp, [linen, linen, linen], curvePoints([[0, 0.07, 0.012], [0, 0.111, 0.084], [0, 0.143, 0.156], [0, 0.18, 0.181]], 14), 0.0068, 0.0082, 3, 4);
+      const wick = plait(lamp, [linen, linen, linen], curvePoints([[0, 0.07, 0.012], [0, 0.111, 0.084], [0, 0.143, 0.156], [0, 0.18, 0.181]], 10), 0.0068, 0.0082, 2.2, 4);
       for (const { geometry: strand } of wick) {
         const burnt = strand.getAttribute('position');
         const colors: number[] = [];
@@ -3126,13 +3498,15 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 5. Bazichei Levonah (2 golden frankincense bowls; under R' Yehudah's zero-gap 10×5 table they rest atop the two 6th loaves)
+  // 5. Bazichei Levonah: 2 golden frankincense bowls, on the table between the stacks (Abba Shaul, Rambam) or on top of the two 6th
+  // loaves (Chachamim, Menachos 11:5). The stacks of R' Yehudah's 10 × 5 table leave no gap, so there they always rest on top.
   const resin = makeNoPointLightStd({ color: 0xf6e6c4, roughness: 0.4, flatShading: true });
   const amber = makeNoPointLightStd({ color: 0xd99a45, roughness: 0.3, flatShading: true });
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('bazichim'));
+    const atop = bowlsOnStacks(shittah);
+    const { amosGroup: g } = addStaticPart(ctx, { ...infoOf('bazichim'), ...(atop ? PARTS_OF_READING.bowls_on_stacks : null) });
     const cups: THREE.Group[] = [];
-    if (isRYehudah) {
+    if (atop) {
       for (const loaf of [SHULCHAN.loaves[5]!, SHULCHAN.loaves[11]!]) {
         const [rx, ry, rz] = rel(loaf.position);
         cups.push(at(g, [rx * stackPull, h + (ry - h + 0.065) * loafSy, rz]));
@@ -3163,62 +3537,89 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
   const gold = chasedGold(m);
   const acacia = makeAcaciaMat(m);
   const partsInfo = PARTS_BY_KLI.mizbeach_hazahav;
-  const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
+  // The altar of the Torah is 1 × 1 × 2 amos (Shemos 30:2). Yechezkel's is 2 × 2 × 3 (41:22), wood that is wholly overlaid with gold.
+  const yechezkel = studioShittah().incenseAltar === 'yechezkel_2x2x3';
+  const infoOf = (id: string, reading?: Partial<KliPartInfo>): KliPartInfo =>
+    ({ ...partsInfo.find((p) => p.id === id)!, ...(yechezkel ? reading : null) });
   const a = MIZBEACH_HAZAHAV;
-  const [w, h, d] = a.size; // 1 × 2 × 1 amos
+  const [w, h, d]: Vec3 = yechezkel ? [CEDAR_ALTAR.size, CEDAR_ALTAR.height, CEDAR_ALTAR.size] : a.size;
 
-  // 1. Outer Gold Overlay (hollow shell so X-Ray & cutaway clearly show Acacia core inside!)
+  // 1. Outer Gold Overlay (hollow shell so X-Ray & cutaway clearly show the wooden core inside!)
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold', PARTS_OF_READING.yechezkel_overlay));
     box(g, gold, [0, 0.028, 0], [w, 0.056, d], 0.014);
     frame(g, gold, mid(0.056, h - 0.055), w, d, h - 0.111, 0.044);
-    chasedWalls(g, gold, w, d, 0.2, h - 0.215);
-    // A stepped plinth with mitred corners, and a coved necking under the Zer.
-    moulding(g, gold, origin, w, d, [
-      [-0.02, 0, 0.3], [0.032, 0, 0.5], [0.032, 0.075], [0.026, 0.083], [0.02, 0.085, 0.5], [0.02, 0.098, 0.6], [0.024, 0.104], [0.024, 0.12],
-      [0.017, 0.127, 0.6], [0.009, 0.133, 0.3], [0.005, 0.146, 0.45], [0.01, 0.156], [0.014, 0.163], [0.01, 0.171], [0.002, 0.175, 0.5], [-0.02, 0.175, 0.4],
-    ]);
-    moulding(g, gold, [0, h - 0.185, 0], w, d, [
-      [-0.02, 0, 0.4], [0.004, 0, 0.5], [0.012, 0.007], [0.013, 0.015], [0.006, 0.022, 0.4], [0.006, 0.034, 0.35], [0.014, 0.05, 0.6], [0.026, 0.06],
-      [0.032, 0.066], [0.032, 0.079], [-0.02, 0.0795, 0.4],
-    ]);
-    const staves = 2.15 - 0.035; // The domed caps make up the full length.
-    altarRings(g, gold, 0.379, 1.61, 0.586, staves, 0.044);
-    for (const s of sides) {
-      dressRing(g, gold, [s * 0.379, 1.61, s * 0.586], 'x', s, 0.044);
-      for (const end of sides) staveEnd(g, gold, [s * 0.379 + (end * staves) / 2, 1.61, s * 0.586], 'x', end, 0.044);
+    if (yechezkel) {
+      // Two tiers of chased panels, as in the Heichal, with a moulded band between them and a second step on the plinth.
+      chasedWalls(g, gold, w, d, 0.35, 1.36);
+      chasedWalls(g, gold, w, d, 1.62, h - 0.27);
+      moulding(g, gold, [0, 1.4, 0], w, d, [
+        [-0.02, 0, 0.4], [0.008, 0, 0.5], [0.016, 0.012], [0.016, 0.026], [0.008, 0.036, 0.4], [0.03, 0.064, 0.7], [0.036, 0.09], [0.03, 0.116, 0.7],
+        [0.008, 0.144, 0.4], [0.016, 0.154], [0.016, 0.168], [0.008, 0.18, 0.5], [-0.02, 0.18, 0.4],
+      ]);
+      strew(g, gold, stud().rotateX(Math.PI / 2), [0, 1, 2, 3].flatMap((q) => Array.from({ length: 15 }, (_, i) =>
+        new THREE.Matrix4().makeRotationY((q * Math.PI) / 2).multiply(put([(i - 7) * 0.132, 1.49, w / 2 + 0.03], [0.026, 0.026, 0.02])))));
+      moulding(g, gold, origin, w, d, [
+        [-0.02, 0, 0.3], [0.085, 0, 0.5], [0.085, 0.1], [0.079, 0.11], [0.06, 0.113, 0.5], [0.054, 0.126, 0.4], [0.054, 0.15], [0.046, 0.16], [0.032, 0.163, 0.5],
+        [0.032, 0.2, 0.7], [0.02, 0.216, 0.4], [0.02, 0.232, 0.6], [0.026, 0.24], [0.026, 0.258], [0.014, 0.27, 0.5], [0.004, 0.292, 0.35], [0.01, 0.306], [0.002, 0.318, 0.5], [-0.02, 0.318, 0.4],
+      ]);
+      moulding(g, gold, [0, h - 0.24, 0], w, d, [
+        [-0.02, 0, 0.4], [0.006, 0, 0.5], [0.016, 0.01], [0.017, 0.022], [0.008, 0.032, 0.4], [0.008, 0.05, 0.35], [0.02, 0.074, 0.6], [0.042, 0.092],
+        [0.05, 0.1], [0.05, 0.124], [0.03, 0.134], [-0.02, 0.1345, 0.4],
+      ]);
+    } else {
+      chasedWalls(g, gold, w, d, 0.2, h - 0.215);
+      // A stepped plinth with mitred corners, and a coved necking under the Zer.
+      moulding(g, gold, origin, w, d, [
+        [-0.02, 0, 0.3], [0.032, 0, 0.5], [0.032, 0.075], [0.026, 0.083], [0.02, 0.085, 0.5], [0.02, 0.098, 0.6], [0.024, 0.104], [0.024, 0.12],
+        [0.017, 0.127, 0.6], [0.009, 0.133, 0.3], [0.005, 0.146, 0.45], [0.01, 0.156], [0.014, 0.163], [0.01, 0.171], [0.002, 0.175, 0.5], [-0.02, 0.175, 0.4],
+      ]);
+      moulding(g, gold, [0, h - 0.185, 0], w, d, [
+        [-0.02, 0, 0.4], [0.004, 0, 0.5], [0.012, 0.007], [0.013, 0.015], [0.006, 0.022, 0.4], [0.006, 0.034, 0.35], [0.014, 0.05, 0.6], [0.026, 0.06],
+        [0.032, 0.066], [0.032, 0.079], [-0.02, 0.0795, 0.4],
+      ]);
+      const staves = 2.15 - 0.035; // The domed caps make up the full length.
+      altarRings(g, gold, 0.379, 1.61, 0.586, staves, 0.044);
+      for (const s of sides) {
+        dressRing(g, gold, [s * 0.379, 1.61, s * 0.586], 'x', s, 0.044);
+        for (const end of sides) staveEnd(g, gold, [s * 0.379 + (end * staves) / 2, 1.61, s * 0.586], 'x', end, 0.044);
+      }
     }
   }
 
-  // 2. Acacia Wood Core (1 × 1 × 2 amos interior timber block)
+  // 2. Wood Core (interior timber block, inside the gold on every side)
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('acacia_core'));
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('acacia_core', PARTS_OF_READING.yechezkel_core));
     box(g, acacia, [0, h * 0.48, 0], [w - 0.11, h - 0.18, d - 0.11], 0.018);
   }
 
   // 3. Zer Zahav Crown & 4 Corner Horns
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('zer_and_karnos'));
-    zerZahav(g, gold, h - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
+    const { amosGroup: g } = addStaticPart(ctx, infoOf('zer_and_karnos', PARTS_OF_READING.yechezkel_horns));
+    const horn: Vec3 = yechezkel ? [0.27, 0.42, 0.27] : a.hornSize;
+    zerZahav(g, gold, h - (yechezkel ? 0.105 : 0.067), w + 0.025, d + 0.025, a.zerZahav.height * (yechezkel ? 1.4 : 1));
     // The four Kranot, each a collared shaft with a flared lip (Shemos 30:2), made as in the Heichal.
+    const corner = yechezkel ? w / 2 - horn[0] / 2 - 0.03 : 0.42;
     for (const i of sides) {
       for (const j of sides) {
-        const keren = at(g, [i * 0.42, h, j * 0.42]);
-        altarHorn(keren, gold, a.hornSize, 1);
-        dressAltarHorn(keren, gold, a.hornSize);
+        const keren = at(g, [i * corner, h, j * corner]);
+        altarHorn(keren, gold, horn, horn[0] / a.hornSize[0]);
+        dressAltarHorn(keren, gold, horn);
       }
     }
   }
 
   // 4. Golden Top Hearth (Gag), Coals & Rising Ketores Smoke (ZERO PointLights!)
   {
-    const { root, amosGroup: g } = addStaticPart(ctx, infoOf('hearth_ketores'));
+    const { root, amosGroup: g } = addStaticPart(ctx, infoOf('hearth_ketores', PARTS_OF_READING.yechezkel_hearth));
+    const spread = yechezkel ? 1.9 : 1;
     const top = at(g, [0, h, 0]);
+    top.scale.setScalar(spread);
     // The beaten coal pan with its rolled rim, sunk to the bed of the coals at -0.016 (tinted by machtahGoldHue: Zahav Yarok vs Zahav Parvayim).
     hearthPlate(top, makeMachtahGoldMat(ctx));
-    const incenseFX = createKetoresIncenseSystem({ height: 1.55, spread: 1, seed: 3 });
+    const incenseFX = createKetoresIncenseSystem({ height: 1.55, spread, seed: 3 });
     const coalsNode = incenseFX.object.getObjectByName('ketores-coals');
-    if (coalsNode) coalsNode.position.y = amah(-0.166);
+    if (coalsNode) coalsNode.position.y = amah(-0.15 - 0.016 * spread);
     incenseFX.object.position.set(0, (h + 0.15) * ctx.unitScale, 0);
     root.add(incenseFX.object);
     ctx.effects.push(incenseFX);
@@ -3226,10 +3627,12 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
 
   acacia.dispose();
 
+  // The larger altar is seen from as much farther away as it is larger.
+  const away = yechezkel ? 1.56 : 1;
   return {
-    pos: new THREE.Vector3(2.2, 1.56, 2.2),
-    target: new THREE.Vector3(0, 0.62, 0),
-    radius: 1.2,
+    pos: new THREE.Vector3(2.2, 1.56, 2.2).multiplyScalar(away),
+    target: new THREE.Vector3(0, 0.62, 0).multiplyScalar(away),
+    radius: 1.2 * away,
   };
 }
 
@@ -3376,10 +3779,11 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
     topWater.userData.noXray = true;
   }
 
-  // 3. Twelve Dadim with flowing streams
+  // 3. Dadim with flowing streams: the twelve of Ben Katin, or the two that the Kiyor had before him (Yoma 3:10), as in the Azarah
+  const original = studioShittah().kiyorSpigots === 'original_2';
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('dadim'));
-    for (const p of KIYOR.spigots) {
+    const { amosGroup: g } = addStaticPart(ctx, { ...infoOf('dadim'), ...(original ? PARTS_OF_READING.two_dadim : null) });
+    for (const p of original ? [KIYOR.spigots[0]!, KIYOR.spigots[6]!] : KIYOR.spigots) {
       const rp = rel(p);
       const tap = at(g, rp);
       tap.rotation.y = Math.atan2(rp[0], rp[2]);
@@ -3390,8 +3794,9 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 4. Muchni (Rashi wooden windlass wheel & rope over cistern vs. Rambam adjacent chulin holding reservoir + feed pipe)
-  {
+  // 4. Muchni (Rashi wooden windlass wheel & rope over cistern vs. Rambam adjacent chulin holding reservoir + feed pipe). Ben Katin made
+  // it together with the twelve spouts, so the original Kiyor has none.
+  if (!original) {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('muchni'));
     const shittah = studioShittah();
     const muchniRoot = at(g, rel(KIYOR.muchni.position));
@@ -3528,6 +3933,8 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
   }
   bronze.dispose();
 
+  // Without the Muchni the Kiyor stands alone in the middle, with one of its two spouts to either side of the view.
+  if (original) return { pos: new THREE.Vector3(0.9, 1.8, 4.8), target: new THREE.Vector3(0, 0.72, 0), radius: 1.6 };
   return {
     pos: new THREE.Vector3(3.32, 2.38, 4.02),
     target: new THREE.Vector3(-0.58, 0.78, 0),
@@ -3954,13 +4361,113 @@ function batchStudioGroup(group: THREE.Group): void {
   }
 }
 
-function studioParts(ctx: VesselBuildContext, id: BaseKliId) {
+/** The parts of a vessel, each with its own group. `readings` holds the texts and offsets of the parts that a chosen reading changes. */
+function studioParts(ctx: VesselBuildContext, id: BaseKliId, readings: Readonly<Record<string, Partial<Omit<KliPartInfo, 'id'>> | null>> = {}) {
   const groups = new Map(PARTS_BY_KLI[id].map((part) => {
-    const assembly = ctx.addPart(part);
+    const assembly = ctx.addPart({ ...part, ...readings[part.id] });
     assembly.amosGroup.userData.batchStatic = true;
     return [part.id, assembly] as const;
   }));
   return (name: string) => groups.get(name)!.amosGroup;
+}
+
+/** An oval between an ellipse (`n` = 2) and a rectangle, `w` by `d`, as `count` points at an even pitch. It widens by `flare` towards -Z. */
+function squaredOval(w: number, d: number, n: number, count: number, flare = 0): Vec3[] {
+  const bow = (v: number): number => Math.sign(v) * Math.abs(v) ** (2 / n);
+  const line = new THREE.CatmullRomCurve3(Array.from({ length: 96 }, (_, i) => {
+    const [x, z] = [bow(Math.sin((tau * i) / 96)), bow(Math.cos((tau * i) / 96))];
+    return point((x * w * (1 - flare * z)) / 2, 0, (z * d) / 2);
+  }), true);
+  line.arcLengthDivisions = 768;
+  return line.getSpacedPoints(count).slice(0, count).map((p) => p.toArray());
+}
+
+/**
+ * A body about the outline `shape` on the ground, as a lathe makes one about a circle. In `section`, `across` counts outward from the
+ * outline, and a point that stands twice makes a sharp edge. With `lids` a flat face closes the first ring and the last. `press` gives
+ * each point its place after the punches, from its place on the outline (0 to 1), its row in the section and the way it faces.
+ */
+function outlined(
+  parent: THREE.Group, mat: THREE.Material, p: Vec3, shape: readonly Vec3[], section: Section, lids = true,
+  press?: (f: number, row: number, faces: readonly [x: number, z: number]) => readonly [across: number, y: number],
+): THREE.Mesh {
+  const [tu, tv] = tileAmos(mat);
+  const [n, rows] = [shape.length, section.length];
+  const [position, uv, light, index]: number[][] = [[], [], [], []];
+  let along = 0;
+  for (let i = 0; i <= n; i++) {
+    const [x, , z] = shape[i % n]!;
+    const [before, after] = [shape[(i + n - 1) % n]!, shape[(i + 1) % n]!];
+    const span = Math.hypot(after[0] - before[0], after[2] - before[2]);
+    const faces = [(before[2] - after[2]) / span, (after[0] - before[0]) / span] as const;
+    if (i) along += Math.hypot(x - shape[i - 1]![0], z - shape[i - 1]![2]);
+    let run = 0;
+    section.forEach(([out, y, lit = 1], j) => {
+      const [across, up] = press?.(i / n, j, faces) ?? [out, y];
+      if (j) run += Math.hypot(out - section[j - 1]![0], y - section[j - 1]![1]);
+      position!.push(x + faces[0] * across, up, z + faces[1] * across);
+      uv!.push(along / tu, run / tv);
+      light!.push(lit);
+      const a = i * rows + j;
+      if (i === n || j === rows - 1 || (out === section[j + 1]![0] && y === section[j + 1]![1])) return;
+      index!.push(a, a + rows, a + 1, a + rows + 1, a + 1, a + rows);
+    });
+  }
+  for (const row of lids ? [0, rows - 1] : []) {
+    const first = light!.length;
+    const ring = Array.from({ length: n }, (_, i) => position!.slice((i * rows + row) * 3, (i * rows + row) * 3 + 3));
+    const middle = [0, 1, 2].map((k) => ring.reduce((sum, corner) => sum + corner[k]!, 0) / n);
+    for (const [x, y, z] of [middle, ...ring]) {
+      position!.push(x!, y!, z!);
+      uv!.push(x! / tu, z! / tv);
+      light!.push(section[row]![2] ?? 1);
+    }
+    for (let i = 0; i < n; i++) index!.push(first, ...(row ? [first + 1 + i, first + 1 + ((i + 1) % n)] : [first + 1 + ((i + 1) % n), first + 1 + i]));
+  }
+  const g = solidBody(position!, null, uv!, light!, index!);
+  // The first and the last column meet at a seam, and share their normals.
+  const normal = g.getAttribute('normal');
+  const [a, b] = [point(0, 0, 0), point(0, 0, 0)];
+  for (let j = 0; j < rows; j++) {
+    a.fromBufferAttribute(normal, j).add(b.fromBufferAttribute(normal, n * rows + j)).normalize();
+    for (const i of [j, n * rows + j]) normal.setXYZ(i, a.x, a.y, a.z);
+  }
+  return mesh(parent, mat, g, p);
+}
+
+/** The hollows of a chased body are brown, as in gold. In silver they are grey. */
+function inSilver(body: THREE.Mesh): THREE.Mesh {
+  const tones = body.geometry.getAttribute('color');
+  for (let i = 0; i < tones.count; i++) tones.setXYZ(i, tones.getX(i), tones.getX(i), tones.getX(i));
+  return body;
+}
+
+/** The marks of the hammer in beaten silver ("mikshah", Bamidbar 10:2): shallow dishes with a soft ridge between them, as a repeating bump map. */
+function hammerMarks(ctx: VesselBuildContext): THREE.DataTexture {
+  const [size, cells] = [128, 8];
+  const rand = seededRandom(102);
+  const blows = Array.from({ length: cells * cells * 2 }, () => 0.7 * (rand() - 0.5) + 0.5);
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let i = 0; i < size * size; i++) {
+    const [x, y] = [((i % size) + 0.5) * (cells / size), (Math.floor(i / size) + 0.5) * (cells / size)];
+    let near = 1;
+    for (let k = 0; k < 9; k++) {
+      const [cx, cy] = [Math.floor(x) + (k % 3) - 1, Math.floor(y) + Math.floor(k / 3) - 1];
+      const blow = (((cy + cells) % cells) * cells + ((cx + cells) % cells)) * 2;
+      near = Math.min(near, (cx + blows[blow]! - x) ** 2 + (cy + blows[blow + 1]! - y) ** 2);
+    }
+    data.fill(Math.round(255 * near), i * 4, i * 4 + 3);
+  }
+  const marks = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  marks.name = 'Hammer marks';
+  marks.wrapS = marks.wrapT = THREE.RepeatWrapping;
+  marks.magFilter = THREE.LinearFilter;
+  marks.minFilter = THREE.LinearMipmapLinearFilter;
+  marks.generateMipmaps = true;
+  marks.anisotropy = 4;
+  marks.repeat.set(4, 4);
+  marks.needsUpdate = true;
+  return ctx.ownTexture(marks) as THREE.DataTexture;
 }
 
 function studioInstances(
@@ -4111,10 +4618,13 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
 
 function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   const part = studioParts(ctx, 'bigdei_kehunah');
-  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: baseLinen, meilTecheiles: baseBlue,
-    ephodFabric: brocade, avnetFabric: sash } = ctx.materials;
+  const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: baseLinen, meilTecheiles: baseBlue } = ctx.materials;
   const goldwork = chasedGold(ctx.materials);
   const shittah = studioShittah();
+  // The Ephod and the Choshen are woven of the dyed wools, and the Avnet is embroidered with them, so they follow the hue of each dye.
+  const [brocade, sash] = (['ephodFabric', 'avnetFabric'] as const).map((name) =>
+    dyedCloth(ctx, ctx.materials[name], shittah.techeilesHue, shittah.argamanHue)) as [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
+  const argamanHex = ARGAMAN_WOOL[shittah.argamanHue];
   const lavanGrade = shittah.bigdeiLavanGrade ?? 'chachamim_18_maneh';
   const isPelusin = lavanGrade === 'r_meir_pelusin_12';
   const linen = ctx.finish({
@@ -4127,7 +4637,7 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     side: THREE.FrontSide,
   });
   linen.userData.bigdeiLavanGrade = lavanGrade;
-  const techeilesHex = shittah.techeilesHue === 'radzyn_indigo' ? 0x142654 : 0x234ca4;
+  const techeilesHex = shittah.techeilesHue === 'radzyn_indigo' ? RADZYN_INDIGO : 0x234ca4;
   const blue = ctx.finish({
     color: techeilesHex,
     map: baseBlue.map,
@@ -4186,7 +4696,7 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   ring(robe, blue, [0, 3.043, 0], 0.196, 0.021).scale.y = 0.86;
   // Alternating hollow bells with clappers and pomegranates woven of three colours of wool.
   const wool = ctx.finish({ vertexColors: true, roughness: 0.88, metalness: 0 });
-  const rimon = wovenPomegranate([techeilesHex, 0x852568, 0xc12340].map((hex) => new THREE.Color(hex)));
+  const rimon = wovenPomegranate([techeilesHex, argamanHex, 0xc12340].map((hex) => new THREE.Color(hex)));
   // The wall of the bell runs from the crown inside down to the lip, and up again outside. The clapper and the loop belong to it.
   const paamon = joined((bench) => {
     lathed(bench, gold, origin, 'y', [
@@ -4234,7 +4744,22 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   cloth(ephod, brocade, [[0.456, 2.08], [0.49, 2.08], [0.489, 2.244], [0.455, 2.244]], 0.76);
   for (const y of [2.083, 2.24]) ring(ephod, gold, [0, y, 0], 0.491, 0.009).scale.y = 0.76;
   const face = part('choshen');
-  const gems = ctx.finish({ vertexColors: true, roughness: 0.16, metalness: 0.16, flatShading: true });
+  // 12 Avnei HaChoshen mineral hues (Shemos 28:17–20; Rambam Klei HaMikdash 9:6–7)
+  const colors = [
+    0xa82028, 0x8da838, 0x247a4c, // Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi)
+    0x287c82, 0x1e3c8c, 0xdce3eb, // Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun)
+    0xc97828, 0x8c7d6e, 0x6c3b8c, // Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad)
+    0x429ca8, 0x3c4045, 0x9c563a, // Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin)
+  ];
+  const shohamHex = 0x0d2226;
+  const engraved = engravedStones(ctx, [
+    ...colors.map((color, i) => ({ color, names: [NAMES_ON_CHOSHEN[i]!] })),
+    { color: shohamHex, names: NAMES_ON_SHOHAM.right }, { color: shohamHex, names: NAMES_ON_SHOHAM.left },
+  ]);
+  const gems = ctx.finish({
+    name: 'Engraved stones', vertexColors: true, metalness: 0.16, flatShading: true,
+    ...(engraved ? { map: engraved.map, bumpMap: engraved.relief, bumpScale: 1.4, roughnessMap: engraved.relief, roughness: 1 } : { roughness: 0.16 }),
+  });
   const inner = part('urim');
   const isPouchPeek = (shittah.choshenPouchCutaway ?? 'closed_breastplate') === 'urim_parchment_peek';
   const pouchTilt = isPouchPeek ? 0.24 : 0;
@@ -4255,7 +4780,8 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     const shoulder = at(ephod, [x, 3.05, 0.09]);
     shoulder.rotation.x = 0.24;
     goldSetting(shoulder, goldwork, 0.158, 0.158, 1.25, 0.0176);
-    mesh(shoulder, gems, cutStone(0.075, 0.075, 0.04, new THREE.Color(0x0d2226)).rotateX(-Math.PI / 2), [0, 0.014, 0]);
+    // The right shoulder of the wearer, who faces +Z, is at -X. The names stand upright for whoever faces him.
+    mesh(shoulder, gems, cutStone(0.075, 0.075, 0.04, new THREE.Color(shohamHex), engraved?.faces[s < 0 ? 12 : 13] ?? null).rotateX(-Math.PI / 2), [0, 0.014, 0]);
     // The upper rings are on the border at the shoulder. The lower ones are on the inner edge that faces the Ephod,
     // behind the Choshen (Shemos 28:26 «עַל שְׂפָתוֹ אֲשֶׁר אֶל עֵבֶר הָאֵפוֹד בָּיְתָה»).
     ring(choshenFront, goldwork, [s * 0.257, upperRingDy, 0.002], 0.029, 0.007, 'z', 8, 28);
@@ -4296,19 +4822,13 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
   box(choshenFront, brocade, [0, 0.25, 0], [0.5, 0.5, 0.032], 0.015);
-  // 12 Avnei HaChoshen mineral hues (Shemos 28:17–20; Rambam Klei HaMikdash 9:6–7)
-  const colors = [
-    0xa82028, 0x8da838, 0x247a4c, // Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi)
-    0x287c82, 0x1e3c8c, 0xdce3eb, // Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun)
-    0xc97828, 0x8c7d6e, 0x6c3b8c, // Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad)
-    0x429ca8, 0x3c4045, 0x9c563a, // Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin)
-  ];
+  // The first stone of each row is on the right of the reader, as in Hebrew writing.
   for (const [i, color] of colors.entries()) {
     const x = (1 - i % 3) * 0.149, y = 0.25 + (1.5 - Math.floor(i / 3)) * 0.11;
     const seat = at(choshenFront, [x, y, 0.014]);
     seat.rotation.x = Math.PI / 2;
     goldSetting(seat, goldwork, 0.116, 0.079, 0.92, 0.023);
-    mesh(choshenFront, gems, cutStone(0.0545, 0.036, 0.036, new THREE.Color(color)), [x, y, 0.026]);
+    mesh(choshenFront, gems, cutStone(0.0545, 0.036, 0.036, new THREE.Color(color), engraved?.faces[i] ?? null), [x, y, 0.026]);
   }
 
   const turban = part('mitznefes');
@@ -4365,7 +4885,8 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   const flaxWhite = ctx.finish({ color: 0xefeae0, roughness: 0.88, metalness: 0 });
   const techeilesWool = ctx.finish({ color: techeilesHex, roughness: 0.86, metalness: 0 });
   techeilesWool.userData.isTecheiles = true;
-  const argamanWool = ctx.finish({ color: 0x6e244c, roughness: 0.86, metalness: 0 });
+  const argamanWool = ctx.finish({ color: argamanHex, roughness: 0.86, metalness: 0 });
+  argamanWool.userData.argamanHue = shittah.argamanHue;
   const shaniWool = ctx.finish({ color: 0xa82424, roughness: 0.86, metalness: 0 });
   const goldWire = ctx.finish({ color: 0xe6be4c, roughness: 0.24, metalness: 0.96 });
   // Plinth & angled weaver's board (0.56 × 0.28 × 0.04 m ≈ 1.17 × 0.58 × 0.08 amos)
@@ -4424,18 +4945,133 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     oval(board, swatchMat, [dx, 0.112, 0.135], [0.048, 0.018, 0.048], 14);
   });
 
+  brocade.dispose();
+  sash.dispose();
   return { pos: new THREE.Vector3(1.12, 1.6, 4.08), target: new THREE.Vector3(0.22, 0.94, 0), radius: 1.24 };
 }
 
 
+/** A pierced sound hole, seen from +Z: a dark opening in a stepped rim, crossed by eight petals about a boss. */
+function soundRose(parent: THREE.Group, rim: THREE.Material, dark: THREE.Material, p: Vec3, r: number): void {
+  const rose = at(parent, p);
+  mesh(rose, dark, new THREE.CircleGeometry(r * 0.96, 24), [0, 0, r * 0.012]);
+  lathed(rose, rim, origin, 'z', ([
+    [1.2, 0, 0.5], [1.2, 0.07], [1.12, 0.11], [1.05, 0.08, 0.5], [1, 0.12], [0.92, 0.1], [0.88, 0.02, 0.4],
+  ] as const).map(([a, y, light]) => [a * r, y * r, light ?? 1] as const), 28);
+  strew(rose, rim, leafGeometry(), Array.from({ length: 8 }, (_, i) =>
+    new THREE.Matrix4().makeRotationZ((tau * i) / 8).multiply(put([0, r * 0.16, r * 0.03], [r * 0.2, r * 0.78, r * 0.09]))));
+  lathed(rose, rim, origin, 'z', [[r * 0.24, r * 0.02, 0.4], [r * 0.23, r * 0.13], [r * 0.12, r * 0.19], [0, r * 0.2]], 12);
+}
+
+/**
+ * A lyre of the Levi'im, seen from +Z and standing on y = 0. The Kinnor has a flat wooden belly, a leaning yoke and `count` strings.
+ * The Nevel is round as a skin bottle, with a skin stretched over its front and held by tacks. The strings are of gut (Kinnim 3:6),
+ * and they thin out from the lowest note to the highest. Ten strings take two rows of pegs, and fewer take one.
+ */
+function buildLyre(lyre: THREE.Group, nevel: boolean, count: number, wood: {
+  body: THREE.Material; arms: THREE.Material; dark: THREE.Material; hole: THREE.Material; skin: THREE.Material; gold: THREE.Material; tack: THREE.Material; gut: THREE.Material;
+}): void {
+  const { gold, dark } = wood;
+  const [w, h] = nevel ? [1.14, 0.7] : [1.16, 0.68];
+  const shape = squaredOval(w, h, nevel ? 2.25 : 3, 56, nevel ? -0.05 : 0.09);
+  // The outline lies on the ground of this bench, and its +Y looks at the viewer.
+  const bench = at(lyre, [0, h / 2, 0]);
+  bench.rotation.x = Math.PI / 2;
+  const front = 0.2;
+  outlined(bench, wood.body, origin, shape, nevel
+    ? [[-0.19, -0.2, 0.75], [-0.12, -0.185, 0.8], [-0.05, -0.13, 0.9], [-0.012, -0.05], [0, 0.03], [0, 0.17], [-0.02, 0.18, 0.5]]
+    : [[-0.08, -0.17, 0.75], [-0.03, -0.158, 0.85], [-0.006, -0.13], [0, -0.1], [0, -0.1], [0, 0.128], [0, 0.128], [0.014, 0.134, 0.7], [0.018, 0.146], [0.018, 0.18],
+      [0.012, 0.194], [0, front], [0, front]]);
+  if (nevel) {
+    outlined(bench, wood.skin, origin, shape, [[0.004, 0.105, 0.6], [0.013, 0.108, 0.9], [0.015, 0.16], [0.006, 0.187], [-0.024, front - 0.002], [-0.06, front]]);
+    strew(bench, wood.tack, stud(6, 2), squaredOval(w + 0.028, h + 0.028, 2.25, 40, -0.05).map(([x, , z]) =>
+      new THREE.Matrix4().compose(point(x, 0.128, z), new THREE.Quaternion().setFromUnitVectors(point(0, 1, 0), point(x / w, 0, z / h).normalize()), point(0.0125, 0.0085, 0.0125))));
+  }
+  // The purfling, let into the belly along its edge: a strip of dark wood between two lines of gold.
+  const line = (from: number, to: number, high: number): Section => [
+    [from, front - 0.002, 0.7], [from, front + high], [from, front + high], [to, front + high], [to, front + high], [to, front - 0.002, 0.7],
+  ];
+  for (const [mat, from, to, high] of [[gold, -0.03, -0.037, 0.0045], [dark, -0.037, -0.055, 0.003], [gold, -0.055, -0.062, 0.0045]] as const) {
+    outlined(bench, mat, origin, shape, line(from, to, high), false);
+  }
+  for (const [x, y, r] of nevel ? [[-0.36, 0.41, 0.05], [0.36, 0.41, 0.05]] as const : [[0, 0.462, 0.092]] as const) soundRose(lyre, gold, wood.hole, [x, y, front], r);
+
+  // The arms rise from the shoulders to the yoke, each out of a gold socket and with a gold line down its face.
+  const yoke = (x: number): number => (nevel ? 1.583 + 0.11 * x : 1.56 + 0.51 * x + 0.25 * x * x);
+  const z = 0.16;
+  const twoRows = !nevel && count === 10;
+  const thick = twoRows ? 0.074 : 0.057;
+  for (const s of sides) {
+    const top = s * 0.531;
+    const arm = curvePoints(nevel
+      ? [[s * 0.36, 0.5, 0], [s * 0.49, 0.72, 0.04], [s * 0.575, 1.06, 0.1], [top, yoke(top), z]]
+      : [[s * 0.4, 0.5, 0], [s * 0.505, 0.69, 0.04], [s * 0.452, 1, 0.1], [top, yoke(top), z]], 26);
+    const girth = (f: number): number => 0.08 - 0.03 * f + 0.008 * Math.cos(tau * f);
+    wire(lyre, wood.arms, arm, girth, 12);
+    wire(lyre, gold, arm.slice(5, 25).map((p, i) => p.clone().add(point(0, 0, girth((i + 5) / 26) - 0.002))), 0.0085, 5);
+    const socket = at(lyre, arm[5]!.toArray());
+    socket.quaternion.setFromUnitVectors(point(0, 1, 0), arm[6]!.clone().sub(arm[4]!).normalize());
+    lathed(socket, gold, origin, 'y', [
+      [0.078, -0.05, 0.4], [0.092, -0.045], [0.095, -0.03], [0.086, -0.018, 0.5], [0.086, 0.012, 0.5], [0.095, 0.024], [0.091, 0.038], [0.07, 0.044, 0.4],
+    ], 20);
+  }
+  const reach = twoRows ? 0.63 : nevel ? 0.6 : 0.585;
+  const beam = Array.from({ length: 25 }, (_, i) => { const x = reach * (i / 12 - 1); return point(x, yoke(x), z); });
+  wire(lyre, wood.arms, beam, thick, 12);
+  for (const s of sides) {
+    const [end, inner] = s < 0 ? [beam[0]!, beam[1]!] : [beam[24]!, beam[23]!];
+    const cap = at(lyre, end.toArray());
+    cap.quaternion.setFromUnitVectors(point(0, 1, 0), end.clone().sub(inner).normalize());
+    const R = thick;
+    lathed(cap, gold, origin, 'y', ([
+      [1, -0.75, 0.4], [1.18, -0.7], [1.22, -0.45], [1.08, -0.28, 0.5], [1.08, 0, 0.5], [1.24, 0.12], [1.2, 0.34], [0.72, 0.5, 0.4], [0.7, 0.6, 0.4], [0.98, 0.86], [1, 1.12], [0.76, 1.4], [0.32, 1.56], [0, 1.6],
+    ] as const).map(([r, y, light]) => [r * R, y * R, light ?? 1] as const), 18);
+  }
+
+  // A tail bar holds the strings at the foot, and the bridge lifts them clear of the belly.
+  const [foot, saddle] = [0.105, 0.252];
+  const span = nevel ? 0.29 : 0.23 + 0.007 * count;
+  box(lyre, dark, [0, foot, front + 0.012], [2 * span + 0.05, 0.036, 0.03], 0.009);
+  box(lyre, dark, [0, saddle, front + 0.026], [2 * span + 0.07, 0.026, 0.045], 0.008);
+  for (const s of sides) box(lyre, dark, [s * (span + 0.012), saddle, front + 0.008], [0.055, 0.05, 0.024], 0.009);
+  rod(lyre, gold, [-span - 0.02, saddle, front + 0.049], [span + 0.02, saddle, front + 0.049], 0.0055, 0.0055, 6);
+  const [fan, hold] = [nevel ? 0.4 : twoRows ? 0.44 : 0.4, z + thick + 0.034];
+  const pegs: THREE.Matrix4[] = [];
+  const knots: THREE.Matrix4[] = [];
+  for (let i = 0; i < count; i++) {
+    const f = (2 * i) / (count - 1) - 1;
+    const x = f * fan;
+    const y = yoke(x) + (twoRows ? (i % 2 ? 0.034 : -0.034) : 0);
+    pegs.push(put([x, y, z]));
+    knots.push(put([f * span * 0.94, foot, front + 0.027], 0.0095));
+    wire(lyre, wood.gut, [point(f * span * 0.94, foot, front + 0.03), point(f * span, saddle, front + 0.055), point(x, y, hold)], 0.0068 - (0.0034 * i) / (count - 1), 5);
+  }
+  strew(lyre, gold, studOut(6, 2), knots);
+  // A turned peg goes through the yoke. Its button stands behind, and the string winds about its waist in front.
+  strew(lyre, dark, loose((spare) => lathed(spare, dark, origin, 'z', [
+    [0, -thick - 0.085], [0.024, -thick - 0.08], [0.028, -thick - 0.05], [0.013, -thick - 0.03], [0.013, thick - 0.01],
+    [0.019, thick + 0.008], [0.019, thick + 0.022], [0.0105, hold - z], [0.0185, thick + 0.047], [0.015, thick + 0.06], [0, thick + 0.063],
+  ], 9)), pegs);
+}
+
 function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
-  const part = studioParts(ctx, 'chatzotzros_instruments');
-  const { pureGold: gold, lebanonCedar: cedar, corinthianBronze: bronze, silverVessel: silver } = ctx.materials;
+  const kinnorEra = studioShittah().kinnorStringsEra ?? 'seven_strings_temple';
+  const strings = kinnorEra === 'ten_strings_asor' ? 10 : kinnorEra === 'eight_strings_mashiach' ? 8 : 7;
+  const part = studioParts(ctx, 'chatzotzros_instruments', {
+    kinnor: strings === 10 ? PARTS_OF_READING.ten_strings : strings === 8 ? PARTS_OF_READING.eight_strings : null,
+  });
+  const { pureGold: gold, lebanonCedar: cedar, corinthianBronze: bronze } = ctx.materials;
   // Burnished hammered silver tuned so concave trumpet bells do not catch a glazed blue sky/dome cast.
-  const trumpetSilver = ctx.finish({ color: 0xdfe0dc, metalness: 0.88, roughness: 0.3, envMapIntensity: 0.42 });
+  const trumpetSilver = ctx.finish({
+    color: 0xdfe0dc, metalness: 0.88, roughness: 0.3, envMapIntensity: 0.42, vertexColors: true, bumpMap: hammerMarks(ctx), bumpScale: 0.45,
+  });
   const stand = ctx.display;
   const ebony = ctx.finish({ color: 0x271714, roughness: 0.47 });
   const vellum = ctx.finish({ color: 0xe5be83, roughness: 0.77 });
+  const gut = ctx.finish({ color: 0xead9b0, roughness: 0.5 });
+  // King Shlomo made the Kinnoros and Nevalim of almug wood (I Melachim 10:12), which is a redder wood than the cedar here.
+  const almug = cedar.clone();
+  almug.color.multiply(new THREE.Color(0xc98a70));
   const horn = ctx.finish({ color: 0xc7894d, roughness: 0.38 });
   const reed = ctx.finish({ color: 0xc9a968, roughness: 0.68, metalness: 0 });
   const ferrule = ctx.finish({ color: 0xb88c42, roughness: 0.36, metalness: 0.84 });
@@ -4448,67 +5084,40 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
   box(stand, cedar, [0, 0.29, -0.353], [3.95, 0.14, 0.89], 0.042);
   frame(stand, gold, 0.32, 3.965, 0.906, 0.019, 0.021);
   for (const s of sides) {
-    const x = s * 0.293;
-    turned(stand, ebony, [x, 0.36, -0.36], [[0, 0], [0.2, 0], [0.19, 0.04], [0.11, 0.08], [0.06, 0.23], [0, 0.23]]);
-    ring(stand, gold, [x, 0.407, -0.36], 0.175, 0.013);
-    const trumpet = at(part('chatzotzros'), [x, 0.512, -0.36]);
-    trumpet.rotation.z = -s * 0.055;
-    trumpet.rotation.x = 0.117;
-    // A flared mouthpiece cup, a turned knop with beaded collars at the middle of the tube, a bell that flares out
-    // of the throat, and a rolled rim (Bamidbar 10:2: "two silver trumpets, hammered").
-    turned(trumpet, trumpetSilver, origin, [
-      [0.018, 0], [0.074, 0], [0.078, 0.014], [0.068, 0.03], [0.043, 0.108], [0.04, 0.95], [0.046, 1.2],
-      [0.063, 1.24], [0.052, 1.265], [0.063, 1.29], [0.05, 1.325],
-      [0.066, 1.51], [0.098, 1.71], [0.155, 1.86], [0.23, 1.95], [0.246, 1.975], [0.24, 1.99],
-      [0.217, 1.98], [0.14, 1.875], [0.086, 1.73], [0.052, 1.54], [0.028, 1.26], [0.018, 0],
-    ], 64);
-    for (const [y, r] of [[0.138, 0.043], [0.189, 0.043], [1.24, 0.064], [1.29, 0.064], [1.77, 0.121], [1.99, 0.242]]) {
-      ring(trumpet, trumpetSilver, [0, y, 0], r, y > 1.9 ? 0.012 : 0.009, 'y', 8, 40);
-    }
+    const x = s * 0.27;
+    turned(stand, ebony, [x, 0.36, -0.36], [[0, 0], [0.2, 0], [0.2, 0.012], [0.186, 0.032], [0.12, 0.046], [0.1, 0.06], [0.094, 0.086], [0, 0.086]]);
+    ring(stand, gold, [x, 0.4, -0.36], 0.168, 0.012);
+    // The trumpet leans on a peg that goes up its bore, so that the mouthpiece stands in view.
+    const [trumpet, seat] = [part('chatzotzros'), stand].map((parent) => {
+      const node = at(parent, [x, 0.448, -0.36]);
+      node.rotation.set(0.117, 0, -s * 0.012);
+      return node;
+    }) as [THREE.Group, THREE.Group];
+    lathed(seat, ebony, origin, 'y', [[0, -0.03], [0.088, -0.03], [0.088, -0.003], [0.08, 0.002], [0.018, 0.002], [0.015, 0.2], [0, 0.21]], 24);
+    // "Two silver trumpets, of beaten work shall you make them" (Bamidbar 10:2). Each is one piece of silver. The embossed cup of the
+    // mouthpiece, the rings of the grip, the knop and the rolled lip of the bell are all raised from the wall of the tube.
+    const grip = (y: number, r: number): Section => [[r, y - 0.018, 0.55], [r + 0.0115, y - 0.009], [r + 0.0115, y + 0.009], [r, y + 0.018, 0.55]];
+    const beaten = inSilver(lathed(trumpet, trumpetSilver, origin, 'y', [
+      [0.026, 0.012, 0.3], [0.048, 0.004, 0.8], [0.068, 0.003], [0.079, 0.012], [0.08, 0.026], [0.069, 0.04, 0.7], [0.053, 0.05, 0.4],
+      [0.06, 0.058], [0.06, 0.068], [0.052, 0.076, 0.45], [0.061, 0.096, 0.9], [0.064, 0.12], [0.058, 0.146, 0.9], [0.044, 0.168, 0.5], [0.05, 0.178], [0.05, 0.188], [0.041, 0.198, 0.5],
+      [0.0395, 0.3], ...grip(0.46, 0.04), ...grip(0.52, 0.04), ...grip(0.58, 0.04), [0.041, 0.86], ...grip(0.96, 0.042), ...grip(1.02, 0.042),
+      [0.044, 1.17], [0.057, 1.18, 0.9], [0.057, 1.19, 0.9], [0.047, 1.2, 0.4], [0.066, 1.216], [0.0745, 1.24], [0.066, 1.264], [0.047, 1.28, 0.4], [0.057, 1.29, 0.9], [0.057, 1.3, 0.9], [0.046, 1.31, 0.5],
+      [0.052, 1.42], [0.066, 1.55], [0.088, 1.67], [0.118, 1.77], [0.125, 1.778, 0.6], [0.133, 1.785], [0.136, 1.796], [0.134, 1.804, 0.6], [0.165, 1.87], [0.205, 1.925], [0.244, 1.962],
+      [0.256, 1.962], [0.268, 1.97], [0.272, 1.983], [0.266, 1.995], [0.254, 1.999], [0.242, 1.99], [0.236, 1.976, 0.7],
+      [0.2, 1.942, 0.92], [0.155, 1.88, 0.86], [0.115, 1.8, 0.74], [0.08, 1.69, 0.56], [0.054, 1.55, 0.36], [0.036, 1.4, 0.18], [0.026, 1.2, 0], [0.026, 0.012, 0],
+    ], 40)).geometry;
+    // The hammer marks go once about the tube and eight times about the bell, so that they keep their size.
+    const [uv, spot] = [beaten.getAttribute('uv'), beaten.getAttribute('position')];
+    for (let i = 0; i < uv.count; i++) if (spot.getY(i) < 1.285) uv.setX(i, uv.getX(i) / 8);
+    inSilver(strew(trumpet, trumpetSilver, studOut(6, 2), [...aboutAxis(12, 0.0725, 1.24, 0.0105), ...aboutAxis(10, 0.0625, 0.12, 0.0095)]));
+    // Leaves chased on the throat of the bell. They rise from the knop and lean out with the metal.
+    inSilver(strew(trumpet, trumpetSilver, leafGeometry(true), aboutAxis(9, 0.0465, 1.335, [0.0155, 0.27, 0.008], 0.113)));
   }
 
-  const kinnorEra = studioShittah().kinnorStringsEra ?? 'seven_strings_temple';
   for (const nevel of [false, true]) {
-    const instrument = at(part(nevel ? 'nevel' : 'kinnor'), [nevel ? 1.255 : -1.255, 0.362, -0.265]);
+    const instrument = at(part(nevel ? 'nevel' : 'kinnor'), [nevel ? 1.255 : -1.345, 0.362, -0.265]);
     instrument.rotation.y = nevel ? -0.18 : 0.18;
-    const count = nevel
-      ? 12
-      : kinnorEra === 'ten_strings_asor'
-        ? 10
-        : kinnorEra === 'eight_strings_mashiach'
-          ? 8
-          : 7;
-    const yoke = (x: number) => nevel ? 1.583 + 0.11 * x : 1.56 + 0.51 * x + 0.25 * x * x;
-    oval(instrument, cedar, [0, 0.345, 0], [0.598, 0.345, 0.229], 40);
-    oval(instrument, nevel ? vellum : cedar, [0, 0.355, 0.173], [0.55, 0.314, 0.082], 36);
-    const border = ring(instrument, gold, [0, 0.35, 0.21], 0.497, 0.013, 'z', 8, 52);
-    border.scale.y = 0.546;
-    box(instrument, ebony, [0, 0.283, 0.261], [0.624, 0.067, 0.035], 0.015);
-    for (const s of sides) {
-      const stem: Vec3[] = [[s * 0.32, 0.245, 0], [s * 0.51, 0.56, 0.075],
-        [s * (nevel ? 0.563 : 0.425), 0.938, 0.136], [s * 0.531, yoke(s * 0.531), 0.16]];
-      tube(instrument, cedar, stem, 0.081, 32);
-      tube(instrument, gold, stem.map(([x, y, z]) => [x, y, z + 0.077]), 0.013, 32);
-      oval(instrument, gold, [s * 0.531, yoke(s * 0.531), 0.16], [0.108, 0.109, 0.105], 18);
-      ring(instrument, gold, [s * 0.37, 0.413, 0.246], 0.065, 0.011, 'z');
-      oval(instrument, ebony, [s * 0.37, 0.413, 0.241], [0.06, 0.06, 0.008]);
-    }
-    const yokeHalf = !nevel && count === 10 ? 0.62 : !nevel && count === 8 ? 0.59 : 0.56;
-    tube(instrument, cedar, [-yokeHalf, -yokeHalf * 0.5, 0, yokeHalf * 0.5, yokeHalf].map((x) => [x, yoke(x), 0.16]), 0.066, 32);
-    if (!nevel && count === 10) {
-      for (const s of sides) {
-        ring(instrument, gold, [s * yokeHalf, yoke(s * yokeHalf), 0.16], 0.074, 0.015, 'x', 8, 20);
-      }
-    }
-    const stringSpread = nevel ? 0.397 : count === 10 ? 0.445 : count === 8 ? 0.418 : 0.397;
-    const bridgeSpread = nevel ? 0.28 : count === 10 ? 0.30 : 0.28;
-    for (let i = 0; i < count; i++) {
-      const f = 2 * i / (count - 1) - 1;
-      const x = f * stringSpread, y = yoke(x);
-      rod(instrument, gold, [x, y, 0.092], [x, y, 0.263], 0.022);
-      oval(instrument, gold, [x, y, 0.266], [0.029, 0.038, 0.018]);
-      rod(instrument, nevel ? silver : gold, [bridgeSpread * f, 0.28, 0.281], [x, y, 0.253], 0.006, 0.005, 6);
-    }
+    buildLyre(instrument, nevel, nevel ? 12 : strings, { body: cedar, arms: almug, dark: ebony, hole: holeDark, skin: vellum, gold, tack: bronze, gut });
   }
 
   // A gently rising, open ibex horn. Keep the very end of the mouthpiece bare.
@@ -4558,11 +5167,62 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
       mesh(flute, holeDark, new THREE.CylinderGeometry(0.0065, 0.0065, 0.006, 12).rotateX(Math.PI / 2), [0, hy, rBarrel - 0.001]);
     }
   }
+  almug.dispose();
   return { pos: new THREE.Vector3(0.68, 1.56, 3.68), target: new THREE.Vector3(0, 0.58, 0.08), radius: 1.24 };
 }
 
+/**
+ * A Machtah: a pan with fluted walls and a rolled rim, whose mouth is low towards -X so that it can go under the coals, and a chased
+ * round handle, `length` amos long, towards +X. `hung` ends the handle in a loose ring, as the pan of Yom Kippur had (Yoma 44b). The
+ * other pans end in a turned knob with ring collars. `metal` turns the tones of gold into those of the metal at hand.
+ */
+function buildMachtahPan(pan: THREE.Group, mat: THREE.Material, length: number, wall: number, hung: boolean, metal: (body: THREE.Mesh) => THREE.Mesh = (body) => body): void {
+  const lobes = 40;
+  const section: Section = [
+    [-0.034, 0, 0.4], [-0.012, 0.002, 0.6], [-0.002, 0.012], [-0.002, 0.026], [-0.012, 0.036, 0.4],
+    [-0.01, 0.05, 0.7], [-0.004, 0.1, 0.9], [0.006, 0.16], [0.016, 0.215], [0.018, 0.232, 0.6],
+    [0.024, 0.238, 0.5], [0.034, 0.244], [0.04, 0.256], [0.038, 0.27], [0.026, 0.28], [0.012, 0.278], [0.004, 0.268],
+    [0.018 - wall, 0.236, 0.8], [0.004 - wall, 0.14, 0.7], [-0.012 - wall, 0.06, 0.55], [-0.026 - wall, 0.034, 0.5], [-0.05 - wall, 0.026, 0.6],
+  ];
+  metal(outlined(pan, mat, origin, squaredOval(0.94, 0.97, 7, lobes * 4), section, true, (f, row, [toward]) => {
+    const [out, y] = section[row]!;
+    const mouth = ease(0.6, 0.98, -toward);
+    const flute = row > 4 && row < 9 ? 0.017 * Math.abs(Math.sin(Math.PI * lobes * f)) : 0;
+    const high = y > 0.036 ? 0.036 + (y - 0.036) * (1 - 0.52 * mouth) : y;
+    return [out + flute * (1 - 0.6 * mouth) + 0.16 * mouth * high, high];
+  }));
+  // A stepped plate lies against the back wall, and the handle springs from it along X, out of a cup of leaves.
+  const plate = at(pan, [0.466, 0.145, 0]);
+  plate.rotation.z = -0.12;
+  metal(lathed(plate, mat, origin, 'x', [[0, 0, 0.4], [0.098, 0, 0.5], [0.102, 0.022], [0.094, 0.034], [0.084, 0.036, 0.4], [0.078, 0.046], [0, 0.048, 0.6]], 24));
+  metal(strew(plate, mat, new THREE.SphereGeometry(1, 6, 4), Array.from({ length: 12 }, (_, i) => {
+    const a = (tau * i) / 12;
+    return put([0.033, 0.0885 * Math.cos(a), 0.0885 * Math.sin(a)], 0.008);
+  })));
+  const grip = at(pan, [0.47, 0.145, 0]);
+  grip.rotation.z = 0.092;
+  const tail = length - 0.17;
+  const twist = Array.from({ length: 13 }, (_, i): Section[number] => [0.047, 0.262 + ((tail - 0.282) * i) / 12, 0.86]);
+  metal(lathed(grip, mat, origin, 'x', [
+    [0, 0.01, 0.4], [0.06, 0.01, 0.4], [0.058, 0.06, 0.6], [0.064, 0.11, 0.8], [0.06, 0.17, 0.8],
+    [0.05, 0.2, 0.4], [0.062, 0.21], [0.066, 0.222], [0.062, 0.234], [0.049, 0.244, 0.4], ...twist, [0.049, tail, 0.4], [0.061, tail + 0.01], [0.065, tail + 0.022], [0.061, tail + 0.034], [0.05, tail + 0.044, 0.4],
+    ...(hung
+      ? [[0.054, tail + 0.06], [0.05, tail + 0.1], [0.036, tail + 0.12, 0.6], [0.024, tail + 0.13], [0, tail + 0.133]] as const
+      : [[0.05, tail + 0.056, 0.4], [0.074, tail + 0.066], [0.08, tail + 0.08], [0.074, tail + 0.094], [0.05, tail + 0.1, 0.4], [0.066, tail + 0.116], [0.07, tail + 0.134], [0.056, tail + 0.154], [0.024, tail + 0.168], [0, tail + 0.17]] as const),
+  ], 24, (angle, r, y) => [y > 0.25 && y < tail - 0.01 ? r + 0.0038 * Math.cos(6 * angle + (tau * (y - 0.25)) / 0.24) : r, y]));
+  metal(strew(grip, mat, leafGeometry(true).rotateZ(-Math.PI / 2).rotateX(-Math.PI / 2), Array.from({ length: 8 }, (_, i) =>
+    new THREE.Matrix4().makeRotationX((tau * i) / 8).multiply(put([0.036, 0, 0], 1).multiply(new THREE.Matrix4().makeTranslation(0, 0.0605, 0)).scale(point(0.15, 0.012, 0.021))))));
+  if (hung) {
+    // An eye at the end of the handle, and the ring that hangs from it.
+    const eye = tail + 0.156;
+    ring(grip, mat, [eye, 0, 0], 0.03, 0.0095, 'z', 8, 20);
+    ring(grip, mat, [eye + 0.006, -0.076, 0], 0.075, 0.0105, 'x', 8, 32);
+  }
+}
+
 function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
-  const part = studioParts(ctx, 'ketores_machtah');
+  const daily = (studioShittah().machtahGoldHue ?? 'zahav_yarok_daily') === 'zahav_yarok_daily';
+  const part = studioParts(ctx, 'ketores_machtah', { machtah: daily ? PARTS_OF_READING.daily_machtah : null });
   const { pureGold: gold, silverVessel: silver, corinthianBronze: bronze, avneiShish: marble } = ctx.materials;
   const tray = ctx.display;
   const top = 0.116;
@@ -4576,29 +5236,12 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
 
   const machtahGold = makeMachtahGoldMat(ctx);
   const pan = at(part('machtah'), [-1.114, top, -0.044]);
-  box(pan, machtahGold, [0, 0.027, 0], [0.939, 0.054, 0.97], 0.022);
-  for (const s of sides) {
-    box(pan, machtahGold, [0.463 * s, 0.146, 0], [0.039, 0.24, 0.963], 0.017).rotation.z = -s * 0.096;
-    box(pan, machtahGold, [0.477 * s, 0.263, 0], [0.053, 0.034, 0.99], 0.016);
-  }
-  box(pan, machtahGold, [0, 0.149, -0.471], [0.946, 0.244, 0.044], 0.02);
-  box(pan, machtahGold, [0, 0.109, 0.47], [0.924, 0.14, 0.038], 0.018).rotation.x = 0.17;
-  // A rolled rim over the lips of the sides and the back, with a small knop at each of the three corners.
-  for (const s of sides) rod(pan, machtahGold, [s * 0.481, 0.287, -0.495], [s * 0.481, 0.287, 0.495], 0.012, 0.012, 8);
-  rod(pan, machtahGold, [-0.481, 0.287, -0.495], [0.481, 0.287, -0.495], 0.012, 0.012, 8);
-  for (const s of sides) for (const k of sides) oval(pan, machtahGold, [s * 0.481, 0.287, k * 0.495], [0.02, 0.02, 0.02], 8);
-  // The socket and grip share a continuous open bore.
-  const grip = at(pan, [0.45, 0.169, -0.09]);
-  grip.rotation.z = -Math.PI / 2 + 0.092;
-  turned(grip, machtahGold, origin, [[0.036, 0], [0.104, 0], [0.105, 0.084], [0.063, 0.192],
-    [0.061, 1.046], [0.086, 1.106], [0.087, 1.2], [0.048, 1.2], [0.035, 1.05], [0.036, 0]], 40);
-  for (const y of [0.23, 0.27, 0.987, 1.027]) ring(grip, bronze, [0, y, 0], 0.063, 0.009);
-  // Beaded collars on the shaft and a clean finial at its end.
-  for (const y of [0.52, 0.76]) ring(grip, machtahGold, [0, y, 0], 0.066, 0.01, 'y', 6, 24);
-  ring(grip, machtahGold, [0, 1.13, 0], 0.088, 0.012, 'y', 6, 28);
-  oval(grip, machtahGold, [0, 1.23, 0], [0.07, 0.045, 0.07], 10);
+  // The pan of every day was heavy and its handle short. The pan of Yom Kippur was light and its handle long (Yoma 4:4).
+  buildMachtahPan(pan, machtahGold, daily ? 0.8 : 1.2, daily ? 0.03 : 0.016, !daily);
   const embers = ctx.finish({ color: 0x381716, emissive: 0xa02d0d, emissiveIntensity: 0.49, roughness: 0.95 });
-  oval(pan, embers, [0, 0.099, 0], [0.429, 0.082, 0.429], 32);
+  oval(pan, embers, [0, 0.099, 0], [0.36, 0.08, 0.36], 28);
+  // White ash lies about the live coals.
+  oval(pan, ctx.finish({ color: 0x6f665d, roughness: 0.98 }), [0, 0.05, 0], [0.425, 0.112, 0.425], 28);
   const incense = createKetoresIncenseSystem({ height: 1.04, spread: 1.046, seed: 31 });
   incense.object.traverse((node) => {
     if (node instanceof THREE.Mesh && isStandard(node.material)) {
@@ -4632,19 +5275,12 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
       top + 0.28 + 0.093 * Math.sqrt(1 - (r / 0.231) ** 2), bezech.position.z + r * Math.sin(a));
   });
 
-  // Copper/Silver daily 4-kav Machtah comparison pan (Yoma 43b–44b; Beis HaBechirah 1:18–19)
-  const copperPanMat = ctx.finish({ color: 0xb86d3c, metalness: 0.86, roughness: 0.32 });
-  const cpan = at(part('copper_machtah'), [-1.34, top, 0.84]);
-  cpan.rotation.y = -0.45;
-  box(cpan, copperPanMat, [0, 0.02, 0], [0.46, 0.036, 0.36], 0.012);
-  for (const s of sides) {
-    box(cpan, copperPanMat, [s * 0.225, 0.072, 0], [0.024, 0.12, 0.36], 0.009);
-  }
-  box(cpan, copperPanMat, [0, 0.072, -0.175], [0.46, 0.12, 0.024], 0.009);
-  box(cpan, copperPanMat, [0, 0.056, 0.175], [0.44, 0.072, 0.02], 0.008).rotation.x = 0.18;
-  const cgrip = at(cpan, [0.22, 0.09, -0.02]);
-  cgrip.rotation.z = -Math.PI / 2 + 0.08;
-  turned(cgrip, copperPanMat, origin, [[0.02, 0], [0.05, 0], [0.04, 0.06], [0.035, 0.53], [0.048, 0.56], [0.02, 0.56]], 28);
+  // The silver pan of four kavin that scoops the coals each day, at half its size (Yoma 4:4, Tamid 5:5).
+  const panSilver = ctx.finish({ color: 0xd9dad6, metalness: 0.9, roughness: 0.3, vertexColors: true, bumpMap: hammerMarks(ctx), bumpScale: 0.2 });
+  const silverPan = at(part('copper_machtah'), [-1.34, top, 0.84]);
+  silverPan.rotation.y = -0.45;
+  silverPan.scale.setScalar(0.5);
+  buildMachtahPan(silverPan, panSilver, 0.86, 0.03, false, inSilver);
 
   // Pointed-bottom Mizrak: unmistakably conical tip (radius 0.017 amos ≈ 0.008 m) that cannot stand flat (Pesachim 64a–b)
   const mezarek = at(part('mezarek'), [1.227, top, -0.226]);
@@ -5231,6 +5867,9 @@ export function createKeilimInspector(
   let xrayOn = false;
   let turntableOn = false;
   let selectedPartId: string | null = null;
+  let vesselReadings: ReadingsUsed = new Map();
+  let compareReadings: ReadingsUsed = new Map();
+  let editionSeen = shittahEdition;
   let baseCamera: KliCameraPreset | null = null;
   let lastAspect: number | undefined;
   let viewportBottomFraction = pendingBottomFraction;
@@ -5680,7 +6319,26 @@ export function createKeilimInspector(
     return shellFallbackId;
   }
 
+  function noteReadings<T>(used: ReadingsUsed, build: () => T): T {
+    readingsUsed = used;
+    try {
+      return build();
+    } finally {
+      readingsUsed = null;
+    }
+  }
+
+  function upToDate(used: ReadingsUsed): boolean {
+    const now = shittahInForce();
+    return [...used].every(([key, value]) => now[key] === value);
+  }
+
   function load(rawId: InspectableKliId, aspect?: number): KliInspectionState {
+    vesselReadings = new Map();
+    return noteReadings(vesselReadings, () => buildPrimary(rawId, aspect));
+  }
+
+  function buildPrimary(rawId: InspectableKliId, aspect?: number): KliInspectionState {
     const id = resolveInspectableKliId(rawId);
     if (id !== rawId) {
       console.warn(`[keilimInspector] Unknown or aliased kli id "${String(rawId)}" resolved to "${id}"`);
@@ -5946,15 +6604,19 @@ export function createKeilimInspector(
     applyMaterialStates();
 
     const camera = getCameraPreset(aspect, 0);
-    const kli = INSPECTABLE_KEILIM.find((k) => k.id === currentId) ?? INSPECTABLE_KEILIM[0]!;
     return {
-      kli,
+      kli: cardOf(currentId),
       camera,
       parts: parts.map(({ info }) => info),
     };
   }
 
   function setCompare(rawSecondaryId: InspectableKliId | null, aspect?: number): KliCameraPreset | null {
+    compareReadings = new Map();
+    return noteReadings(compareReadings, () => buildCompare(rawSecondaryId, aspect));
+  }
+
+  function buildCompare(rawSecondaryId: InspectableKliId | null, aspect?: number): KliCameraPreset | null {
     if (!currentId) return null;
     if (aspect !== undefined && Number.isFinite(aspect) && aspect > 0) lastAspect = aspect;
     if (!rawSecondaryId) {
@@ -6136,16 +6798,39 @@ export function createKeilimInspector(
     recomputeBounds();
     // Rewriting every material marks it for a new check, so do it only when something was changed.
     if (dirty) applyMaterialStates();
-    const kli = INSPECTABLE_KEILIM.find((k) => k.id === currentId)!;
     return {
-      kli,
+      kli: cardOf(currentId),
       camera: getCameraPreset(aspect, 0),
       parts: parts.map(({ info }) => info),
     };
   }
 
+  /** Whether the stage holds this vessel, built under the readings that are in force now. */
   function holds(id: InspectableKliId): boolean {
-    return currentId !== null && parts.length > 0 && resolveInspectableKliId(id) === currentId;
+    return currentId !== null && parts.length > 0 && resolveInspectableKliId(id) === currentId && upToDate(vesselReadings);
+  }
+
+  /** Build the vessels on show again when a reading that shaped them has changed, and leave the view as the visitor set it. */
+  function followShittah(): void {
+    if (editionSeen === shittahEdition || !currentId || !group.visible) return;
+    editionSeen = shittahEdition;
+    const second = compareId;
+    if (!upToDate(vesselReadings)) {
+      const [toward, now, turn, chosen, xray] = [targetExplode, currentExplode, vesselPivot.rotation.y, selectedPartId, xrayOn];
+      const cut = [cutawayAxis, cutawayNorm, cutawayFlip] as const;
+      load(currentId);
+      targetExplode = toward;
+      currentExplode = now;
+      vesselPivot.rotation.y = turn;
+      applyExplodePositions(now);
+      syncStageLift();
+      if (second) setCompare(second);
+      selectedPartId = parts.some(({ info }) => info.id === chosen) ? chosen : null;
+      xrayOn = xray;
+      setCutaway(...cut);
+    } else if (second && !upToDate(compareReadings)) {
+      setCompare(second);
+    }
   }
 
   function park(): void {
@@ -6237,6 +6922,7 @@ export function createKeilimInspector(
   }
 
   function update(dt: number, elapsed: number): void {
+    followShittah();
     // Smoothly interpolate explode factor
     const diff = targetExplode - currentExplode;
     if (Math.abs(diff) > 1e-4) {

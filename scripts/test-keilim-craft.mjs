@@ -3,8 +3,9 @@
  * Keilim 3D Studio craft check: builds every hero vessel without a browser, under each Shittah that changes its shape.
  *
  * For each build it checks the solids (finite corners, unit normals, faces that agree with their normals, no new flat triangles),
- * the triangle budget, the names of the parts, their measures, and that a click finds each part in view. It then switches between
- * the vessels and closes the studio, and checks that everything that reached the scene was freed.
+ * the triangle budget, the names of the parts, their measures, and that a click finds each part in view. It reads the names cut in
+ * the stones of the Choshen and the Ephod off a canvas that only notes what is drawn, and looks at single threads of the dyed cloth.
+ * It then switches between the vessels and closes the studio, and checks that everything that reached the scene was freed.
  *
  * Usage: node scripts/test-keilim-craft.mjs [--report]
  */
@@ -43,6 +44,153 @@ const hem = (pairs, inside) => ({ name, roots }) => {
   check(!tight.length, `${name}: ${tight.length} pieces of the hem touch their neighbours`);
 };
 
+/** The names on the twelve stones of the Choshen, and on the two Avnei Shoham of the Ephod, in the order of the Rambam (Klei HaMikdash 9:7, 9:9). */
+const ON_CHOSHEN = 'ראובן שמעון לוי יהודה יששכר זבולן דן נפתלי גד אשר יוסף בנימין'.split(' ');
+const ON_SHOHAM = [['ראובן', 'לוי', 'יששכר', 'נפתלי', 'גד', 'יהוסף'], ['שמעון', 'יהודה', 'זבולן', 'דן', 'אשר', 'בנימן']];
+
+/** A page without a screen: its canvases note the letters and the colours, and its font arrives when the test says so. */
+const canvases = [];
+let fontArrives = [];
+const page = {
+  createElement(kind) {
+    assert.equal(kind, 'canvas', 'only canvases are drawn on here');
+    const canvas = { width: 0, height: 0, letters: [], boxes: [], getContext: () => pen };
+    const state = { fillStyle: '#000000', font: '10px x', wide: 1 };
+    const own = {
+      canvas,
+      fillText: (text, x, y) => canvas.letters.push({ text, x: x * state.wide, y, ink: state.fillStyle }),
+      fillRect: (x, y, w, h) => canvas.boxes.push({ x, y, w, h, ink: state.fillStyle }),
+      setTransform: (a) => { state.wide = a; },
+      measureText: (text) => ({ width: text.length * 0.55 * Number(/([\d.]+)px/.exec(state.font)[1]) }),
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    };
+    const pen = new Proxy(own, {
+      get: (_, key) => own[key] ?? state[key] ?? (() => ({ addColorStop() {} })),
+      set: (_, key, value) => { state[key] = value; return true; },
+    });
+    canvases.push(canvas);
+    return canvas;
+  },
+  fonts: { load: () => new Promise((done) => { fontArrives.push(done); }) },
+};
+const onPage = (act) => {
+  globalThis.document = page;
+  try { return act(); } finally { delete globalThis.document; }
+};
+
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const materialsOf = (root) => {
+  const found = new Set();
+  root.traverse((node) => { if (node.isMesh) found.add(node.material); });
+  return [...found];
+};
+
+/** The names stand on the right stones, in order, the right way round, and can be read. */
+const engraved = ({ name, roots }) => {
+  const sheet = canvases.find(({ letters }) => letters.some(({ text }) => text === 'ראובן'));
+  check(sheet, `${name}: no names are cut in the stones`);
+  if (!sheet) return;
+  // The shade, the light and the ink are laid on one after the other.
+  const cut = sheet.letters.filter(({ ink }) => ink.startsWith('#'));
+  const cells = sheet.boxes.slice(1);
+  const inCell = ({ x, y, w, h }) => cut.filter((one) => one.x > x && one.x < x + w && one.y > y && one.y < y + h);
+  check(cells.length === 14, `${name}: ${cells.length} stones are painted, not 14`);
+  const read = cells.map((cell) => inCell(cell).sort((a, b) => a.y - b.y).map(({ text }) => text));
+  check(read.slice(0, 12).flat().join(' ') === ON_CHOSHEN.join(' '), `${name}: the Choshen reads ${read.slice(0, 12).flat().join(' ')}`);
+  check(JSON.stringify(read.slice(12)) === JSON.stringify(ON_SHOHAM), `${name}: the Avnei Shoham read ${JSON.stringify(read.slice(12))}`);
+  for (const list of read.slice(12)) check(list.join('').length === 25, `${name}: a Shoham stone has ${list.join('').length} letters, not 25 (Sotah 36a)`);
+  check(cut.every(({ text }) => /^[\u05d0-\u05ea]+$/.test(text)), `${name}: a name has a sign that is not a Hebrew letter`);
+  cells.forEach((cell, i) => {
+    const [a, b] = [luminance(cell.ink), luminance(inCell(cell)[0].ink)].sort((p, q) => q - p);
+    check((a + 0.05) / (b + 0.05) >= 4.5, `${name}: ${read[i][0]} stands out by only ${((a + 0.05) / (b + 0.05)).toFixed(1)}:1`);
+  });
+  // Where the table of each stone lies in the world, by the cell that it takes its picture from.
+  const tables = cells.map(() => ({ x: [], y: [], u: [], v: [] }));
+  for (const part of ['choshen', 'ephod']) {
+    roots[part].traverse((node) => {
+      if (!node.isMesh || node.material.name !== 'Engraved stones') return;
+      const { material, geometry: { attributes: { position, uv } } } = node;
+      check(material.map && material.bumpMap && material.roughnessMap === material.bumpMap, `${name}: the stones of the ${part} lack a sheet`);
+      const p = new THREE.Vector3();
+      for (let i = 0; i < uv.count; i++) {
+        const [u, v] = [uv.getX(i) * sheet.width, (1 - uv.getY(i)) * sheet.height];
+        const k = cells.findIndex(({ x, y, w, h }) => u > x && u < x + w && v > y && v < y + h);
+        if (k < 0) continue;
+        node.localToWorld(p.fromBufferAttribute(position, i));
+        // The Shoham stones lie on the shoulders, so their letters run away from the viewer.
+        tables[k].x.push(p.x); tables[k].y.push(k < 12 ? p.y : -p.z); tables[k].u.push(u); tables[k].v.push(v);
+      }
+    });
+  }
+  const middle = (list) => (Math.min(...list) + Math.max(...list)) / 2;
+  const together = (a, b) => a.reduce((sum, v, i) => sum + (v - middle(a)) * (b[i] - middle(b)), 0) > 0;
+  tables.forEach(({ x, y, u, v }, k) => {
+    check(x.length === 8, `${name}: the table of ${read[k][0]} has ${x.length} corners in the scene`);
+    check(together(x, u) && !together(y, v), `${name}: the name of ${read[k][0]} is mirrored or upside down`);
+    if (k % 3 && k < 12) check(middle(tables[k - 1].x) > middle(x), `${name}: ${read[k][0]} is not to the left of ${read[k - 1][0]}`);
+    if (k > 2 && k < 12) check(middle(tables[k - 3].y) > middle(y), `${name}: ${read[k][0]} is not below ${read[k - 3][0]}`);
+  });
+  // The Kohen looks along +Z, so his right shoulder is at -X.
+  check(middle(tables[12].x) < 0 && middle(tables[13].x) > 0, `${name}: Reuven is not on the right shoulder`);
+};
+
+/** One thread of each dye, of gold and of linen. */
+const THREADS = { argaman: [107, 30, 70], techeiles: [30, 90, 140], shani: [200, 40, 40], gold: [200, 160, 60], linen: [230, 230, 225] };
+const hueOf = ([r, g, b]) => { const c = new THREE.Color(r / 255, g / 255, b / 255).getHSL({}); return c.h * 360; };
+const dyed = (argaman, techeiles) => ({ name, roots }) => {
+  for (const part of ['ephod', 'choshen', 'linen']) {
+    const cloth = materialsOf(roots[part]).find(({ map }) => map?.image?.data?.length === Object.keys(THREADS).length * 4);
+    check(cloth, `${name}: the ${part} has no woven cloth`);
+    if (!cloth) continue;
+    const now = Object.fromEntries(Object.keys(THREADS).map((key, i) => [key, [...cloth.map.image.data.slice(i * 4, i * 4 + 3)]]));
+    const hue = hueOf(now.argaman);
+    check(hue > argaman[0] && hue < argaman[1], `${name}: the Argaman of the ${part} has a hue of ${hue.toFixed()}`);
+    check(techeiles ? now.techeiles.join() === THREADS.techeiles.join() : now.techeiles[2] < 110, `${name}: the Techeiles of the ${part} is ${now.techeiles}`);
+    for (const key of ['shani', 'gold', 'linen']) check(now[key].join() === THREADS[key].join(), `${name}: the ${key} of the ${part} changed to ${now[key]}`);
+  }
+  // The pomegranates carry their wool in the colours of their corners.
+  let wool = 0;
+  roots.meil.traverse((node) => {
+    const colours = node.isInstancedMesh && node.geometry.getAttribute('color');
+    if (!colours) return;
+    const c = new THREE.Color();
+    for (let i = 0; i < colours.count; i++) {
+      const hue = hueOf(c.fromBufferAttribute(colours, i).convertLinearToSRGB().toArray().map((v) => v * 255));
+      if (hue > argaman[0] && hue < argaman[1]) wool++;
+    }
+  });
+  check(wool > 20, `${name}: ${wool} corners of the pomegranates have the hue of Argaman`);
+};
+const strings = (kinnor) => ({ name, count }) => {
+  // A string is a wire over the bridge, with 26 triangles.
+  check(count('kinnor').get(26) === kinnor, `${name}: the Kinnor has ${count('kinnor').get(26)} strings, not ${kinnor}`);
+  check(count('nevel').get(26) === 12, `${name}: the Nevel has ${count('nevel').get(26)} strings, not 12`);
+};
+const menorahWork = ({ name, count }) => {
+  // Every goblet is one body, as is every knop and every flower, and each kind has its own number of triangles.
+  const all = new Map();
+  for (const part of ['menorah_base', 'menorah_shaft', 'menorah_branches']) for (const [tris, n] of count(part, 400)) all.set(tris, (all.get(tris) ?? 0) + n);
+  check([22, 11, 9].every((n) => has(all, n)), `${name}: the Menorah does not have 22 goblets, 11 knops and 9 flowers: ${JSON.stringify([...all])}`);
+  check(has(count('menorah_lamps', 300), 7), `${name}: the Menorah does not have seven lamps`);
+};
+/** How far up the outer branches are when they have gone four fifths of the way out: 0.8 for a straight branch and 0.4 for a quarter circle. */
+const rise = ({ roots, rows }) => {
+  const { min, max } = rows.menorah_branches;
+  const p = new THREE.Vector3();
+  let low = Infinity;
+  roots.menorah_branches.children[0].traverse((node) => {
+    if (!node.isMesh) return;
+    const { position } = node.geometry.attributes;
+    for (let i = 0; i < position.count; i++) if (node.localToWorld(p.fromBufferAttribute(position, i)).z > 0.8 * max[2]) low = Math.min(low, p.y);
+  });
+  return (low - min[1]) / (max[1] - min[1]);
+};
+const curved = (at) => { menorahWork(at); check(!/straight diagonal/.test(at.words) && /Maaseh Choshev/.test(at.words), `${at.name}: the card does not speak of curved branches`); check(rise(at) < 0.5, `${at.name}: the branches are not curved, as they have risen ${rise(at).toFixed(2)} of the way`); };
+
 /** `most` caps the triangles of the solids, and `against` the few that face away from their normals in work shared with the Heichal. */
 const CASES = [
   { id: 'aron_habris', most: 159000, against: 453, parts: PARTS.aron_habris, verify: (at) => {
@@ -53,13 +201,9 @@ const CASES = [
   } },
   { id: 'aron_habris', tag: 'short poles, flush lip', shittah: { aronPoles: 'ramban_short', aronZerCrown: 'flush_lip_band' }, most: 159000, against: 453, parts: PARTS.aron_habris, verify: poles(5.4) },
   { id: 'solomon_cheruvim', most: 90300, against: 869 },
-  { id: 'menorah', most: 60000, against: 340, verify: ({ name, count }) => {
-    // Every goblet is one body, as is every knop and every flower, and each kind has its own number of triangles.
-    const all = new Map();
-    for (const part of ['menorah_base', 'menorah_shaft', 'menorah_branches']) for (const [tris, n] of count(part, 400)) all.set(tris, (all.get(tris) ?? 0) + n);
-    check([22, 11, 9].every((n) => has(all, n)), `${name}: the Menorah does not have 22 goblets, 11 knops and 9 flowers: ${JSON.stringify([...all])}`);
-    check(has(count('menorah_lamps', 300), 7), `${name}: the Menorah does not have seven lamps`);
-  } },
+  { id: 'menorah', most: 60000, against: 340, verify: (at) => { menorahWork(at); check(rise(at) > 0.6, `${at.name}: the branches are not straight, as they have risen ${rise(at).toFixed(2)} of the way`); } },
+  { id: 'menorah', tag: 'curved branches', shittah: { menorahBranches: 'curved' }, most: 60000, against: 340, click: true, verify: curved },
+  { id: 'menorah', tag: 'curved, box base, upright cups', shittah: { menorahBranches: 'curved', menorahBase: 'rashi_box', menorahGoblets: 'upright' }, most: 60000, against: 340, verify: curved },
   { id: 'menorah', tag: 'box base, upright cups', shittah: { menorahBase: 'rashi_box', menorahGoblets: 'upright', nerMaaraviWicks: 'westernmost' }, most: 60000, against: 340 },
   { id: 'menorah', tag: 'plain emergency', shittah: { menorahEmergency: 'non_gold_hollow' }, most: 16000, verify: ({ name, count }) => {
     check(![...count('menorah_shaft', 400).keys()].length, `${name}: the plain Menorah has ornaments`);
@@ -72,20 +216,51 @@ const CASES = [
   } },
   { id: 'shulchan', tag: 'rim above, 10 x 5, boat', shittah: { shulchanMisgeres: 'rashi_above', shulchanDimensions: 'r_yehudah_10x5', lechemShape: 'rashi_boat' }, most: 60000, against: 16 },
   { id: 'shulchan', tag: 'rim above', shittah: { shulchanMisgeres: 'rashi_above' }, most: 60000 },
-  { id: 'mizbeach_hazahav', most: 25000, verify: ({ name, count }) => {
+  { id: 'shulchan', tag: 'bowls on the stacks', shittah: { bazichimPlacement: 'rashi_atop' }, most: 60000, click: true, verify: ({ name, rows, words }) => {
+    check(!/on the table beside the stacks/.test(words), `${name}: the card sets the bowls on the table`);
+    const [bowls, bread] = [rows.bazichim, rows.lechem_hapanim];
+    check(bowls.min[1] > bread.max[1] - 0.12 && bowls.max[1] > bread.max[1], `${name}: the bowls do not stand on the uppermost loaves`);
+  } },
+  { id: 'mizbeach_hazahav', most: 25000, verify: ({ name, count, size }) => {
     check(count('outer_gold').get(8 * 26 * 2) === 2, `${name}: the golden altar does not have two rings`);
+    check(size('acacia_core', 0) < 1 && size('acacia_core', 2) < 1, `${name}: the core is wider than an amah`);
+  } },
+  { id: 'mizbeach_hazahav', tag: 'Yechezkel, 2 x 2 x 3', shittah: { incenseAltar: 'yechezkel_2x2x3' }, most: 40000, click: true, verify: ({ name, count, size, rows, words }) => {
+    check(!/1 × 1 × 2|acacia wood/i.test(words), `${name}: the card speaks of the altar of the Torah`);
+    check(!count('outer_gold').has(8 * 26 * 2), `${name}: this altar has rings`);
+    const core = [0, 1, 2].map((axis) => size('acacia_core', axis));
+    check([2, 3, 2].every((amos, axis) => core[axis] < amos && core[axis] > amos - 0.24), `${name}: the core measures ${core.map((v) => v.toFixed(2))}, not about 2 x 3 x 2`);
+    check([0, 2].every((axis) => size('outer_gold', axis) >= 2 && size('outer_gold', axis) < 2.3), `${name}: the gold is not two amos wide`);
+    check(close(size('outer_gold', 1), 3, 0.08), `${name}: the gold is ${size('outer_gold', 1).toFixed(2)} amos high, not 3`);
+    // No wood is bare: the gold and the hearth reach past the core on every side.
+    check([0, 1, 2].every((axis) => rows.outer_gold.min[axis] <= rows.acacia_core.min[axis]) && [0, 2].every((axis) => rows.outer_gold.max[axis] >= rows.acacia_core.max[axis]), `${name}: the wood reaches out of the gold`);
   } },
   { id: 'kiyor', most: 60000, verify: ({ name, count }) => {
     check(has(count('dadim', 250), 12), `${name}: the Kiyor does not have twelve spouts`);
     check(has(count('kiyor_basin', 50), 24), `${name}: the Kiyor does not have its twenty-four mirrors`);
   } },
   { id: 'kiyor', tag: 'column, holding tank', shittah: { kiyorPedestalShape: 'cylindrical_column', kiyorMuchni: 'rambam_holding_tank' }, most: 48000 },
+  { id: 'kiyor', tag: 'two spouts', shittah: { kiyorSpigots: 'original_2' }, most: 60000, click: true, verify: ({ name, count, roots, words }) => {
+    check(!/twelve bronze|12 (bronze )?sp|Wheel/.test(words), `${name}: the card speaks of twelve spouts or of the wheel`);
+    check(has(count('dadim', 250), 2), `${name}: the first Kiyor does not have two spouts`);
+    check(!Object.keys(roots).some((part) => part.includes('muchni')), `${name}: the Muchni of Ben Katin stands beside the first Kiyor`);
+  } },
   { id: 'kiyor', tag: 'inverted bell', shittah: { kiyorPedestalShape: 'inverted_bell_rim' }, most: 60000 },
-  { id: 'bigdei_kehunah', most: 84000, verify: hem(72, false) },
+  { id: 'bigdei_kehunah', most: 84000, verify: (at) => { hem(72, false)(at); engraved(at); dyed([335, 350], true)(at); } },
+  { id: 'bigdei_kehunah', tag: 'purple Argaman, Radzyn', shittah: { argamanHue: 'raavad_purple', techeilesHue: 'radzyn_indigo' }, most: 84000, click: true, verify: (at) => { engraved(at); dyed([262, 290], false)(at); } },
   { id: 'bigdei_kehunah', tag: '36 bells, one line, vest', shittah: { meilBells: 'rashi_36', tzitzLines: 'one_line', ephodSilhouette: 'rambam_back_vest', tzitzCords: 'two_cords' }, most: 74000, verify: hem(36, false) },
   { id: 'bigdei_kehunah', tag: 'bells inside, pouch open', shittah: { meilBellsPlacement: 'inside_pomegranates', choshenPouchCutaway: 'urim_parchment_peek' }, most: 85000, verify: hem(72, true) },
-  { id: 'chatzotzros_instruments', most: 46000, against: 19 },
-  { id: 'ketores_machtah', most: 25000, against: 47 },
+  { id: 'chatzotzros_instruments', most: 48000, against: 19, click: true, verify: strings(7) },
+  { id: 'chatzotzros_instruments', tag: 'eight strings', shittah: { kinnorStringsEra: 'eight_strings_mashiach' }, most: 48000, against: 19, verify: strings(8) },
+  { id: 'chatzotzros_instruments', tag: 'ten strings', shittah: { kinnorStringsEra: 'ten_strings_asor' }, most: 48000, against: 19, click: true, verify: strings(10) },
+  { id: 'ketores_machtah', most: 42000, against: 47, click: true, verify: ({ name, count, size }) => {
+    check(!count('machtah').has(8 * 32 * 2), `${name}: the pan of every day has a loose ring (Yoma 44b)`);
+    check(size('machtah', 0) < 2, `${name}: the handle of every day is not short`);
+  } },
+  { id: 'ketores_machtah', tag: 'Yom Kippur', shittah: { machtahGoldHue: 'zahav_parvayim_yk' }, most: 42000, against: 47, click: true, verify: ({ name, count, size }) => {
+    check(count('machtah').get(8 * 32 * 2) === 1, `${name}: the pan of Yom Kippur has no loose ring (Yoma 44b)`);
+    check(size('machtah', 0) > 2.1, `${name}: the handle of Yom Kippur is not long`);
+  } },
 ];
 
 /** The parts that a visitor cannot click from the first view, as they lie inside the vessel or behind its steps. All others must answer. */
@@ -96,6 +271,8 @@ const OUT_OF_REACH = {
   mizbeach_hazahav: ['acacia_core'],
   kiyor: [],
   bigdei_kehunah: ['urim', 'breeches'],
+  chatzotzros_instruments: [],
+  ketores_machtah: [],
 };
 const viewer = new THREE.PerspectiveCamera(40, 1.6, 0.01, 100);
 
@@ -105,7 +282,14 @@ const library = new Map();
 const materials = new Proxy({}, {
   get(_, key) {
     if (key === 'tiled') return () => materials.jerusalemLimestone;
-    if (!library.has(key)) library.set(key, new THREE.MeshStandardMaterial({ name: String(key), metalness: /gold|bronze|silver/i.test(String(key)) ? 1 : 0 }));
+    if (!library.has(key)) {
+      const material = new THREE.MeshStandardMaterial({ name: String(key), metalness: /gold|bronze|silver/i.test(String(key)) ? 1 : 0 });
+      if (key === 'ephodFabric' || key === 'avnetFabric') {
+        const threads = Object.values(THREADS);
+        material.map = new THREE.DataTexture(new Uint8Array(threads.flatMap((rgb) => [...rgb, 255])), threads.length, 1);
+      }
+      library.set(key, material);
+    }
     return library.get(key);
   },
 });
@@ -197,7 +381,10 @@ function track(root, owner) {
     if (!node.isMesh && !node.isLine && !node.isPoints) return;
     note(node.geometry, 'geometry');
     if (node.isInstancedMesh) note(node, 'instances');
-    for (const material of [node.material].flat()) note(material, 'material');
+    for (const material of [node.material].flat()) {
+      note(material, 'material');
+      for (const thing of Object.values(material)) if (thing?.isTexture) note(thing, 'texture');
+    }
   });
 }
 
@@ -212,7 +399,8 @@ for (const entry of CASES) {
   const { id, shittah, most, against = 0, parts: names } = entry;
   const name = caseName(entry);
   setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...shittah });
-  const { parts, camera } = stage.load(id);
+  canvases.length = 0;
+  const { parts, camera, kli } = onPage(() => stage.load(id));
   const rows = {};
   const roots = Object.fromEntries(partRoots().map((root, i) => [parts[i].id, root]));
   for (const part of parts) {
@@ -228,7 +416,7 @@ for (const entry of CASES) {
   check(sum('dull') === 0, `${name}: ${sum('dull')} normals that are not of unit length`);
   check(sum('loose') === 0, `${name}: ${sum('loose')} solids without an index`);
   check(sum('against') <= against, `${name}: ${sum('against')} triangles face against their normals, over ${against}`);
-  if (!entry.tag && OUT_OF_REACH[id]) {
+  if ((!entry.tag || entry.click) && OUT_OF_REACH[id]) {
     viewer.position.copy(camera.pos);
     viewer.lookAt(camera.target);
     viewer.updateMatrixWorld(true);
@@ -237,7 +425,10 @@ for (const entry of CASES) {
     const silent = parts.map((part) => part.id).filter((part) => !answered.has(part) && !OUT_OF_REACH[id].includes(part));
     check(!silent.length, `${name}: a click does not reach ${silent.join(', ')}`);
   }
-  entry.verify?.({ name, rows, roots, size: (part, axis) => (rows[part].max[axis] - rows[part].min[axis]) / AMAH, count: (part, few = 0) => new Map([...bodies(roots[part])].filter(([tris]) => tris > few)) });
+  for (const text of [...Object.values(kli), ...parts.flatMap((part) => Object.values(part))].map((words) => words?.he).filter(Boolean)) {
+    check(!/[A-Za-z]/.test(text), `${name}: a Hebrew text has a Latin letter: ${text}`);
+  }
+  entry.verify?.({ name, rows, roots, words: JSON.stringify([kli, parts]), size: (part, axis) => (rows[part].max[axis] - rows[part].min[axis]) / AMAH, count: (part, few = 0) => new Map([...bodies(roots[part])].filter(([tris]) => tris > few)) });
 }
 
 for (const [name, rows] of REPORT ? Object.entries(report) : []) {
@@ -249,10 +440,59 @@ if (process.env.REPORT_FILE) {
   writeFileSync(process.env.REPORT_FILE, JSON.stringify(report, null, 1));
 }
 
+// The names are drawn again when the Hebrew font arrives, but not on a stone that has been freed.
+{
+  setKeilimStudioShittah({ ...DEFAULT_SHITTAH });
+  const settle = async () => { for (const done of fontArrives.splice(0)) done(); await new Promise((next) => setTimeout(next, 0)); };
+  await settle();
+  canvases.length = 0;
+  onPage(() => stage.load('bigdei_kehunah'));
+  const sheet = canvases.find(({ letters }) => letters.length);
+  const first = sheet?.letters.length;
+  await settle();
+  check(sheet?.letters.length === 2 * first, 'the names are not drawn again when the font arrives');
+  onPage(() => stage.load('bigdei_kehunah'));
+  const freedSheet = canvases.filter(({ letters }) => letters.length)[0];
+  onPage(() => stage.load('kiyor'));
+  const before = canvases.map(({ letters }) => letters.length).join();
+  await settle();
+  check(freedSheet && canvases.map(({ letters }) => letters.length).join() === before, 'a font that arrives late draws on stones that were freed');
+}
+
+// A new reading rebuilds the vessel that it shapes, and only that one. The visitor's view stays as it was.
+{
+  const flag = (id) => stage.group.getObjectByName('KeilimStudioPivot').children.find((root) => root.name === `kli-part-${id}`);
+  setKeilimStudioShittah({ ...DEFAULT_SHITTAH });
+  stage.load('menorah');
+  stage.setCompare('kiyor');
+  stage.setExplode(1);
+  stage.setXray(true);
+  for (let i = 0; i < 200; i++) stage.update(0.1, i / 10);
+  const [shaft, high] = [flag('menorah_shaft'), new THREE.Box3().setFromObject(flag('menorah_lamps')).max.y];
+  setKeilimStudioShittah({ ...DEFAULT_SHITTAH, kinnorStringsEra: 'ten_strings_asor' });
+  check(stage.holds('menorah'), 'the strings of the Kinnor make the Menorah out of date');
+  stage.update(0.016, 20);
+  check(flag('menorah_shaft') === shaft, 'the strings of the Kinnor rebuild the Menorah');
+  setKeilimStudioShittah({ ...DEFAULT_SHITTAH, menorahBranches: 'curved' });
+  check(!stage.holds('menorah'), 'a parked Menorah with straight branches passes for one with curved branches');
+  stage.update(0.016, 20);
+  check(stage.holds('menorah') && flag('menorah_shaft') && flag('menorah_shaft') !== shaft, 'the open Menorah does not follow its branches');
+  check(stage.compareId === 'kiyor', 'the comparison is lost when a reading changes');
+  check(close(new THREE.Box3().setFromObject(flag('menorah_lamps')).max.y, high, 0.02), 'the exploded view is lost when a reading changes');
+  const spouts = () => { let n = 0; stage.group.getObjectByName('KeilimComparePivot').traverse((node) => { if (node.isMesh) n += node.geometry.index?.count ?? 0; }); return n; };
+  const twelve = spouts();
+  setKeilimStudioShittah({ ...DEFAULT_SHITTAH, menorahBranches: 'curved', kiyorSpigots: 'original_2' });
+  stage.update(0.016, 20);
+  check(spouts() < twelve && stage.compareId === 'kiyor', 'the compared Kiyor does not follow its spouts');
+  stage.setCompare(null);
+}
+
 // Every solid and material that reached the scene is freed when the next vessel comes, or when a comparison ends, on every round.
-for (const material of library.values()) shared.add(material);
+for (const material of library.values()) for (const thing of [material, material.map]) if (thing) shared.add(thing);
+globalThis.document = page;
 setKeilimStudioShittah({ ...DEFAULT_SHITTAH });
 const ids = [...new Set(CASES.map(({ id }) => id))];
+let sheets = 0;
 const comparePivot = stage.group.getObjectByName('KeilimComparePivot');
 stage.load(ids.at(-1));
 let freed = 0;
@@ -266,13 +506,34 @@ for (let round = 0; round < 2; round++) {
     stage.setCompare(ids[(i + 1) % ids.length]);
     track(comparePivot, `${ids[(i + 1) % ids.length]} (compared)`);
     freed += live.size;
+    sheets += [...live.values()].filter((what) => what.includes('texture')).length;
     stage.setCompare(null);
     const left = [...live].filter(([thing]) => !primary.has(thing)).map(([, what]) => what);
     check(!left.length, `round ${round + 1}: ending the comparison beside ${id} left ${left.length} live, such as ${left.slice(0, 4).join('; ')}`);
     for (const thing of [...live.keys()]) if (!primary.has(thing)) live.delete(thing);
   });
 }
+check(sheets > 12, `only ${sheets} textures reached the scene`);
+// The other readings come and go as well, on both sides of a comparison.
+for (const { id, shittah, tag } of CASES) {
+  if (!tag) continue;
+  setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...shittah });
+  stage.load(id);
+  check(!live.size, `opening ${id} (${tag}) left ${live.size} live, such as ${[...live.values()].slice(0, 4).join('; ')}`);
+  live.clear();
+  track(pivot, `${id} (${tag})`);
+  const other = id === 'kiyor' ? 'bigdei_kehunah' : 'kiyor';
+  stage.setCompare(other);
+  track(comparePivot, `${other} (compared)`);
+  freed += live.size;
+  setKeilimStudioShittah({ ...DEFAULT_SHITTAH });
+  stage.update(0.016, 30);
+  check(!live.size, `leaving ${tag} of ${id} left ${live.size} live, such as ${[...live.values()].slice(0, 4).join('; ')}`);
+  live.clear();
+  track(pivot, id);
+}
 stage.dispose();
+delete globalThis.document;
 check(!live.size, `closing the studio left ${live.size} live, such as ${[...live.values()].slice(0, 4).join('; ')}`);
 
 await vite.close();
@@ -280,5 +541,5 @@ if (problems.length) {
   console.error(`FAIL  Keilim craft: ${problems.length} problems\n  - ${problems.join('\n  - ')}`);
   process.exit(1);
 }
-console.log(`PASS  Keilim craft: ${CASES.length} builds of ${ids.length} vessels (solids, budgets, parts, measures, clicks), and ${freed} solids and materials freed over two rounds of switching and comparing`);
+console.log(`PASS  Keilim craft: ${CASES.length} builds of ${ids.length} vessels (solids, budgets, parts, measures, clicks, names, dyes), and ${freed} solids, materials and textures freed over two rounds of switching and comparing`);
 process.exit(0);
