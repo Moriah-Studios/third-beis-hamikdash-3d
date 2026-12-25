@@ -103,7 +103,8 @@ function gazis(w: Workshop, line: number, floor: number, { side, inner, outer, s
       return shape.closePath();
     };
     if (!across) {
-      const [a, b] = [Math.acos(2 / r1), Math.acos(2 / r0)];
+      // The 0.02 keeps the ends of the benches out of the plane of the door posts.
+      const [a, b] = [Math.acos(2.02 / r1), Math.acos(2.02 / r0)];
       return [part(0, a, 0, b), part(Math.PI - a, Math.PI, Math.PI - b, Math.PI)];
     }
     const [near, far] = [13 - outer - 2, 13 - outer + 2];

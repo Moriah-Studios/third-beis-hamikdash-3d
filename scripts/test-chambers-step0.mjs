@@ -763,6 +763,10 @@ async function checkSouth({ load, check }) {
       follow(`from ${metre} m on the stairs to ${u} amos in the gate`, [...from, [u, 252], [u, 240], [u, z1 + 8], [u, z1 - 4], [u, inner + 10]], 0.03, tread[0][1]);
       count += 1;
     }
+    // Only these stairs have steps of 0.72 m. Beside them, above them and beyond their foot he steps no higher than elsewhere.
+    for (const [metre, z, high] of [[0, 180, true], [0, old.to + 0.5, true], [0, old.to + 2, false], [0, 400, false], [old.halfWidth + 1, 180, false], [0, old.from - 2, false]]) {
+      assert.equal(ground.stepHeight(ground.amosX(metre), z / meters) * meters > 0.7, high, `The height of a step at ${metre}, ${z} m`);
+    }
     if (way) {
       const { stairs, clear, east, thick, z: [, gate, landing, foot], base, steps, rise } = way;
       // The new flight lies on the old stairs from side to side, and its masonry comes from below the ground.

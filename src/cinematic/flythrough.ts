@@ -2921,7 +2921,9 @@ export class WalkGround {
       const d = tadiDistance(x, z);
       if (d >= 5.5 && d <= tadiStairs().foot + 0.5) return tadiStairs().rise + 1e-6;
     }
-    if (!this.presentOnly && this.era === 'bayis_rishon' && z * this.amahMeters > this.hillTreads && Math.abs(this.worldX(x) - SOUTH_STAIR.cross) < SOUTH_STAIR.halfWidth) {
+    const south = z * this.amahMeters;
+    // The last step, on to the apron at the foot of the stairs, is at the end of the last tread.
+    if (!this.presentOnly && this.era === 'bayis_rishon' && south > this.hillTreads && south < SOUTH_STAIR.to + 1 && Math.abs(this.worldX(x) - SOUTH_STAIR.cross) < SOUTH_STAIR.halfWidth) {
       return SOUTH_TREADS.rise / this.amahMeters + 1e-6;
     }
     return STEP;
