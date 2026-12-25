@@ -8884,8 +8884,8 @@ async function checkPass62(vite) {
       if (!extraIds.has(story.id)) coreSceneCount++;
     }
   }
-  assert.equal(coreSceneCount, 39, `Expected 39 core scenes in stories.ts, got ${coreSceneCount}`);
-  console.log(`  PASS  100% story sourceId coverage (${coreSceneCount}/39 core, ${allSceneCount}/${allSceneCount} total valid)`);
+  assert.equal(coreSceneCount, 41, `Expected 41 core scenes in stories.ts, got ${coreSceneCount}`);
+  console.log(`  PASS  100% story sourceId coverage (${coreSceneCount}/41 core, ${allSceneCount}/${allSceneCount} total valid)`);
 
   // 4. storyTheater.ts: no redundant playStoryCue in enterScene, initialSoundOn param, sc.id forwarded, dir follows isHe
   const stSrc = read('src/ui/storyTheater.ts');
