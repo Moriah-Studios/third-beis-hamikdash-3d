@@ -146,6 +146,7 @@ html[lang='he'], html[lang='yi'] {
   z-index: 60;
   padding: max(var(--loader-edge), env(safe-area-inset-top, 0px)) max(var(--loader-edge), env(safe-area-inset-right, 0px)) max(1rem, env(safe-area-inset-bottom, 0px)) max(var(--loader-edge), env(safe-area-inset-left, 0px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(226, 182, 90, 0.35) transparent;
   text-align: center;
@@ -231,6 +232,7 @@ html:lang(he) .loader-state-badge, html:lang(yi) .loader-state-badge {
   text-transform: none;
 }
 #loader .status { margin: 0; font: 400 1.06rem/1.35 var(--font-serif); color: var(--parchment); }
+#loader .loader-status-row.is-queued .status { color: #f6e1a8; }
 html:lang(he) #loader .status, html:lang(yi) #loader .status { font-family: var(--font-hebrew); }
 .loader-progress {
   width: min(260px, 68vw);
@@ -318,6 +320,7 @@ body.is-failed #loader .status { color: #ffb4a0; max-width: 46rem; }
   color: #f6e7c1;
   font: 500 0.9rem/1.2 var(--font-ui, sans-serif);
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 0.16s ease, border-color 0.16s ease;
 }
 .loader-ultra-low-btn:hover { background: rgba(212, 175, 55, 0.26); border-color: #d4af37; }
@@ -378,7 +381,8 @@ body.is-ready .loader-lang { opacity: 0; visibility: hidden; pointer-events: non
   justify-items: center;
   gap: 3px;
   min-height: 50px;
-  min-width: 17.5rem;
+  min-width: min(17.5rem, 100%);
+  max-width: 100%;
   padding: 8px 32px;
   border: 1px solid var(--gold);
   border-radius: 999px;
@@ -386,6 +390,7 @@ body.is-ready .loader-lang { opacity: 0; visibility: hidden; pointer-events: non
   color: #130f07;
   font: 600 1rem/1.2 var(--font-ui);
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 400ms ease, color 400ms ease;
 }
 .loader-enter-btn:hover { background: #efc973; }
@@ -393,7 +398,11 @@ html:lang(he) .loader-enter-btn, html:lang(yi) .loader-enter-btn { font-family: 
 /* It fills with gold when the scene is ready. Until then a press only chooses it. */
 body:not(.is-loaded, .is-failed) .loader-enter-btn { background: rgba(226, 182, 90, 0.1); color: var(--gold); }
 body:not(.is-loaded, .is-failed) .loader-enter-btn:hover { background: rgba(226, 182, 90, 0.18); }
-body:not(.is-loaded, .is-failed) .loader-enter-btn[aria-pressed='true'] { background: rgba(226, 182, 90, 0.24); color: var(--parchment); }
+body:not(.is-loaded, .is-failed) .loader-enter-btn[aria-pressed='true'] {
+  background: rgba(226, 182, 90, 0.24);
+  color: var(--parchment);
+  box-shadow: inset 0 0 0 1px rgba(226, 182, 90, 0.65);
+}
 
 .loader-options { display: grid; justify-items: center; width: 100%; margin-top: 1.1rem; }
 body.is-loaded .loader-inner { padding-top: clamp(2rem, 22vh, 14rem); padding-top: clamp(2rem, 22dvh, 14rem); }
@@ -416,6 +425,7 @@ body.is-loaded .loader-actions { margin-top: 1.6rem; }
   color: var(--parchment);
   text-align: center;
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 180ms ease, border-color 180ms ease;
 }
 .loader-opt[aria-expanded='true'] { background: rgba(226, 182, 90, 0.1); }
@@ -423,6 +433,7 @@ body.is-loaded .loader-actions { margin-top: 1.6rem; }
 @media (hover: hover) { .loader-opt:hover { background: rgba(226, 182, 90, 0.1); } }
 /* A closed menu still shows that the choice is inside it. */
 .loader-opt[aria-pressed='true'], .loader-quick:has(+ .loader-menu [aria-pressed='true']) [data-loader-menu] { border-color: var(--gold); background: rgba(226, 182, 90, 0.14); }
+.loader-opt[aria-pressed='true'] .loader-opt-sub { color: #f3d98d; }
 .loader-opt-title { font: 600 0.96rem/1.3 var(--font-ui); }
 .loader-opt-sub { font: 400 0.82rem/1.4 var(--font-ui); color: var(--parchment-dim); }
 html:lang(he) .loader-opt-title, html:lang(yi) .loader-opt-title { font-family: var(--font-hebrew); font-size: 1.12rem; }
@@ -432,6 +443,7 @@ html:lang(he) .loader-opt-sub, html:lang(yi) .loader-opt-sub { font-family: var(
   align-content: center;
   justify-items: center;
   gap: 2px;
+  min-height: 44px;
   max-width: min(460px, 100%);
   margin-top: 0.9rem;
   padding: 9px 20px;
@@ -440,6 +452,7 @@ html:lang(he) .loader-opt-sub, html:lang(yi) .loader-opt-sub { font-family: var(
   background: rgba(230, 184, 76, 0.12);
   color: #f6d878;
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 180ms ease, border-color 180ms ease;
 }
 .loader-featured-btn:hover,
@@ -547,8 +560,12 @@ html:lang(he) .loader-play-label, html:lang(yi) .loader-play-label { font-family
 }
 #loader-menu-play { width: min(690px, 100%); margin-top: 8px; }
 @keyframes loader-menu-in { from { opacity: 0; transform: translateY(-6px); } }
-.loader-more-btn { margin-top: 0.35rem; }
-.loader-more-btn:has(+ .loader-menu [aria-pressed='true']) { color: var(--gold); }
+.loader-more-btn { margin-top: 0.35rem; touch-action: manipulation; }
+.loader-more-btn:has(+ .loader-menu [aria-pressed='true']) {
+  color: var(--gold);
+  border-color: rgba(226, 182, 90, 0.72);
+  background: rgba(226, 182, 90, 0.14);
+}
 #loader .is-narrow { display: none; }
 
 .loader-engine-bar[hidden] { display: none; }
@@ -576,6 +593,7 @@ html:lang(he) .loader-play-label, html:lang(yi) .loader-play-label { font-family
   color: var(--parchment-dim);
   font: 500 0.78rem/1.2 var(--font-ui);
   cursor: pointer;
+  touch-action: manipulation;
   backdrop-filter: var(--panel-blur-sm);
   -webkit-backdrop-filter: var(--panel-blur-sm);
   transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
@@ -664,6 +682,7 @@ html:lang(he) .loader-engine-label, html:lang(yi) .loader-engine-label {
   color: var(--parchment-dim);
   font: 500 0.78rem/1.2 var(--font-ui);
   cursor: pointer;
+  touch-action: manipulation;
   white-space: nowrap;
   transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
 }
@@ -740,7 +759,11 @@ html:lang(he) .loader-license, html:lang(yi) .loader-license { font-family: var(
   .loader-quick .loader-opt { min-height: 60px; padding-block: 6px; }
   .loader-quick, .loader-menu { width: min(420px, 100%); }
   .loader-menu { grid-auto-flow: row; grid-template-columns: 1fr; margin-top: 4px; }
-  .loader-menu-grid > .loader-opt { grid-column: auto; }
+  .loader-menu-grid { grid-template-columns: 1fr; }
+  .loader-menu-grid > .loader-opt,
+  .loader-menu-grid > .loader-opt:has(~ .loader-play-group),
+  .loader-menu-grid > .loader-play-group ~ .loader-opt { grid-column: 1 / -1; }
+  .loader-menu-grid > .loader-featured-btn { width: 100%; border-radius: 12px; }
   .loader-play-row { grid-template-columns: 1fr; }
   .loader-more-btn { margin-top: 0; }
   .loader-more-btn:has(+ .loader-menu [aria-pressed='true']) { color: var(--gold); }
@@ -849,7 +872,7 @@ body:not(.is-ready) .skip-link { display: none; }
   .loader-progress { border: 1px solid CanvasText; }
   .loader-progress > i { background: Highlight; forced-color-adjust: none; }
   .loader-featured-dot { forced-color-adjust: none; background: CanvasText; border: 1px solid CanvasText; }
-  .loader-enter-btn, .loader-lang-btn, .loader-more-btn, .loader-opt, .loader-engine-toggle, .loader-engine-group, .loader-engine-btn { border: 1px solid ButtonText; }
-  .loader-opt[aria-pressed='true'], .loader-enter-btn[aria-pressed='true'], .loader-engine-btn[aria-pressed='true'], .loader-engine-toggle[aria-expanded='true'] { border: 2px solid Highlight; }
+  .loader-enter-btn, .loader-lang-btn, .loader-more-btn, .loader-opt, .loader-featured-btn, .loader-ultra-low-btn, .loader-engine-toggle, .loader-engine-group, .loader-engine-btn { border: 1px solid ButtonText; }
+  .loader-opt[aria-pressed='true'], .loader-featured-btn[aria-pressed='true'], .loader-enter-btn[aria-pressed='true'], .loader-engine-btn[aria-pressed='true'], .loader-engine-toggle[aria-expanded='true'] { border: 2px solid Highlight; }
   .skip-link { border: 2px solid Highlight; }
 }
