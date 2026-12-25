@@ -203,8 +203,10 @@ html:lang(he) .loader-depth :is(span, i), html:lang(yi) .loader-depth :is(span, 
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   justify-content: center;
   gap: 0.45rem 0.6rem;
+  min-height: 3.4rem;
   margin: 1.7rem 0 0;
 }
 .loader-spinner {
@@ -807,7 +809,7 @@ html:lang(he) .loader-license, html:lang(yi) .loader-license { font-family: var(
   #loader h1 { margin-top: 0.1rem; }
   .loader-depth { flex-direction: row; min-height: 1.6em; margin-top: 0.35rem; }
   .loader-depth-break { display: inline; }
-  .loader-status-row { margin-top: 0.4rem; }
+  .loader-status-row { min-height: 1.8rem; margin-top: 0.4rem; }
   .loader-progress { margin-top: 0.3rem; }
   .loader-actions { margin-top: 0.5rem; }
   .loader-options { margin-top: 0.35rem; }

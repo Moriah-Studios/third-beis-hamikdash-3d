@@ -309,8 +309,8 @@ async function main() {
         }
       });
 
-      // 2b: Real Mobile 390x844 CDP touchStart on Live -> liveSchedule resolves -> touchEnd queues Live (NOT featured_story).
-      await withTestPage('SplitTap_mobile_touch_promo', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page, _snap, context) => {
+      // 2b: Real Mobile 390x844 CDP 2.75s touch hold on Live -> liveSchedule resolves -> touchEnd queues Live (NOT featured_story).
+      await withTestPage('SplitTap_mobile_touch_promo_long_hold', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page, _snap, context) => {
         const liveGate = createRouteGate(page, LIVE_SCHEDULE_RE);
         const ifaceGate = createRouteGate(page, INTERFACE_RE);
         await Promise.all([liveGate.ready, ifaceGate.ready]);
@@ -334,13 +334,14 @@ async function main() {
             touchPoints: [{ x: tx, y: ty, id: 1 }],
           });
           liveGate.release();
-          await page.waitForTimeout(350);
+          // Hold for 2.75s (well past the former 2.5s timeout): promo must stay deferred for the entire hold!
+          await page.waitForTimeout(2750);
           const whileHeld = await page.evaluate(() => ({
             hasPromo: Boolean(document.querySelector('[data-loader-opt="featured_story"]')),
             liveTop: document.querySelector('[data-loader-opt="live"]')?.getBoundingClientRect().top ?? -1,
           }));
-          assert.equal(whileHeld.hasPromo, false, 'Mobile touch hold must defer featured_story insertion');
-          assert.ok(Math.abs(whileHeld.liveTop - liveBox.y) <= 0.5, `Mobile Live shifted while held: ${liveBox.y} -> ${whileHeld.liveTop}`);
+          assert.equal(whileHeld.hasPromo, false, '2.75s mobile touch hold must keep featured_story deferred for entire hold');
+          assert.ok(Math.abs(whileHeld.liveTop - liveBox.y) <= 0.5, `Mobile Live shifted during 2.75s hold: ${liveBox.y} -> ${whileHeld.liveTop}`);
 
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
           await page.waitForSelector('[data-loader-opt="featured_story"]', { state: 'visible' });
@@ -349,13 +350,86 @@ async function main() {
             promoPressed: document.querySelector('[data-loader-opt="featured_story"]')?.getAttribute('aria-pressed'),
             statusText: document.getElementById('loader-status')?.textContent?.trim() ?? '',
           }));
-          assert.equal(afterTouch.livePressed, 'true', 'Mobile touch split-tap must queue Live');
-          assert.equal(afterTouch.promoPressed, 'false', 'Mobile touch split-tap must NOT accidentally select featured_story');
+          assert.equal(afterTouch.livePressed, 'true', '2.75s mobile touch hold must queue Live on release');
+          assert.equal(afterTouch.promoPressed, 'false', '2.75s mobile touch hold must NOT accidentally select featured_story');
           assert.ok(afterTouch.statusText.includes('Happening Right Now'), `Expected Live queued status on touch, got "${afterTouch.statusText}"`);
         } finally {
           liveGate.release();
           ifaceGate.release();
           await cdp.detach().catch(() => {});
+        }
+      });
+
+      // 2b-fr: Real Mobile 390x844 FR locale pack hydration arriving between touchStart and touchEnd on Live + idle FR loading->is-loaded 0px shift.
+      await withTestPage('SplitTap_mobile_fr_locale_hydration', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page, _snap, context) => {
+        const frGate = createRouteGate(page, FR_LOCALE_RE);
+        const liveGate = createRouteGate(page, LIVE_SCHEDULE_RE);
+        const ifaceGate = createRouteGate(page, INTERFACE_RE);
+        await Promise.all([frGate.ready, liveGate.ready, ifaceGate.ready]);
+        const cdp = await context.newCDPSession(page);
+        try {
+          await page.goto(`${url}?lang=fr&quality=ultra_low&liveDate=${encodeURIComponent(PROMO_DATE)}`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-menu="more"]', { state: 'visible' });
+          await frGate.waitForHit();
+          await page.tap('[data-loader-menu="more"]');
+          await page.waitForSelector('[data-loader-opt="live"]', { state: 'visible' });
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(280);
+
+          const liveBox = await page.locator('[data-loader-opt="live"]').boundingBox();
+          assert.ok(liveBox, 'Expected mobile FR bounding box for live option');
+          const tx = Math.round(liveBox.x + liveBox.width / 2);
+          const ty = Math.round(liveBox.y + liveBox.height / 2);
+
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [{ x: tx, y: ty, id: 1 }],
+          });
+          // Release French locale pack while touch is held down on Live.
+          frGate.release();
+          await page.waitForTimeout(450);
+          const whileHeld = await page.evaluate(() => ({
+            liveTop: document.querySelector('[data-loader-opt="live"]')?.getBoundingClientRect().top ?? -1,
+          }));
+          assert.ok(Math.abs(whileHeld.liveTop - liveBox.y) <= 0.5,
+            `FR locale hydration shifted Live while held: ${liveBox.y} -> ${whileHeld.liveTop}`);
+
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await page.waitForFunction(() => document.querySelector('[data-loader-opt="live"]')?.getAttribute('aria-pressed') === 'true');
+          const afterFrTouch = await page.evaluate(() => ({
+            livePressed: document.querySelector('[data-loader-opt="live"]')?.getAttribute('aria-pressed'),
+            statusText: document.getElementById('loader-status')?.textContent?.trim() ?? '',
+          }));
+          assert.equal(afterFrTouch.livePressed, 'true', 'FR locale hydration split-tap must queue Live');
+          assert.ok(
+            afterFrTouch.statusText.includes('En ce moment au Temple') && afterFrTouch.statusText.includes('S’ouvre dès que c’est prêt'),
+            `Expected pure FR Live queued status, got "${afterFrTouch.statusText}"`,
+          );
+        } finally {
+          frGate.release();
+          liveGate.release();
+          ifaceGate.release();
+          await cdp.detach().catch(() => {});
+        }
+      });
+
+      // Idle FR loading -> body.is-loaded at 390x844 must keep Enter at 0px vertical shift (even across 1-line/2-line FR status).
+      await withTestPage('Idle_mobile_fr_loading_to_loaded', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page) => {
+        const ifaceGate = createRouteGate(page, INTERFACE_RE);
+        await ifaceGate.ready;
+        try {
+          await page.goto(`${url}?lang=fr&quality=ultra_low`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-enter]', { state: 'visible' });
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForFunction(() => Number(document.getElementById('loader-progress')?.getAttribute('aria-valuenow') ?? '0') >= 70);
+          const loadingTop = await page.evaluate(() => document.querySelector('[data-loader-enter]')?.getBoundingClientRect().top ?? -1);
+          ifaceGate.release();
+          await page.waitForFunction(() => document.body.classList.contains('is-loaded'));
+          const loadedTop = await page.evaluate(() => document.querySelector('[data-loader-enter]')?.getBoundingClientRect().top ?? -1);
+          assert.ok(Math.abs(loadedTop - loadingTop) <= 0.5,
+            `FR 390x844 Enter jumped on loading->is-loaded: ${loadingTop} -> ${loadedTop}`);
+        } finally {
+          ifaceGate.release();
         }
       });
 

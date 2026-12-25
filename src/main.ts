@@ -924,10 +924,9 @@ const setLoaderPanelOpen = (panel: LoaderPanelId, open: boolean): void => {
 };
 
 // Track active pointer/touch gestures on #loader so layout-shifting async updates
-// (featured promo insertion, slow-load prompt reveal, loading->ready collapse) wait until the tap finishes.
+// (featured promo insertion, locale hydration, slow-load prompt reveal, loading->ready) wait until the tap finishes.
 const activeLoaderPointers = new Set<number>();
 let activeLoaderTouch = false;
-let loaderPointerSafetyTimer: number | undefined;
 let loaderLayoutFlushTimer: number | undefined;
 const deferredLoaderLayoutTasks: Array<() => void> = [];
 
@@ -963,19 +962,7 @@ const runWhenLoaderPointerIdle = (task: () => void): void => {
 const clearLoaderPointerState = (flushDelayMs = 80): void => {
   activeLoaderPointers.clear();
   activeLoaderTouch = false;
-  if (loaderPointerSafetyTimer !== undefined) {
-    window.clearTimeout(loaderPointerSafetyTimer);
-    loaderPointerSafetyTimer = undefined;
-  }
   scheduleLoaderLayoutFlush(flushDelayMs);
-};
-
-const armLoaderPointerSafety = (): void => {
-  if (loaderPointerSafetyTimer !== undefined) window.clearTimeout(loaderPointerSafetyTimer);
-  loaderPointerSafetyTimer = window.setTimeout(() => {
-    loaderPointerSafetyTimer = undefined;
-    clearLoaderPointerState(0);
-  }, 2500);
 };
 
 function parseCutawayParam(raw: string | null): { on: boolean; tab: CutawayTab | null } {
@@ -1592,20 +1579,14 @@ function initLoaderPicker(): void {
     if (document.body.classList.contains('is-ready')) return;
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     activeLoaderPointers.add(ev.pointerId);
-    armLoaderPointerSafety();
   }, { capture: true, passive: true });
   loader.addEventListener('touchstart', () => {
     if (document.body.classList.contains('is-ready')) return;
     activeLoaderTouch = true;
-    armLoaderPointerSafety();
   }, { capture: true, passive: true });
   const endLoaderPointer = (ev: PointerEvent): void => {
     if (!activeLoaderPointers.delete(ev.pointerId)) return;
     if (!isLoaderPointerActive()) {
-      if (loaderPointerSafetyTimer !== undefined) {
-        window.clearTimeout(loaderPointerSafetyTimer);
-        loaderPointerSafetyTimer = undefined;
-      }
       // Wait past browser click dispatch before flushing deferred layout shifts.
       scheduleLoaderLayoutFlush(80);
     }
@@ -1614,18 +1595,18 @@ function initLoaderPicker(): void {
     if (!activeLoaderTouch || ev.touches.length > 0) return;
     activeLoaderTouch = false;
     if (!isLoaderPointerActive()) {
-      if (loaderPointerSafetyTimer !== undefined) {
-        window.clearTimeout(loaderPointerSafetyTimer);
-        loaderPointerSafetyTimer = undefined;
-      }
       scheduleLoaderLayoutFlush(80);
     }
   };
   window.addEventListener('pointerup', endLoaderPointer, { capture: true, passive: true });
   window.addEventListener('pointercancel', endLoaderPointer, { capture: true, passive: true });
+  window.addEventListener('lostpointercapture', endLoaderPointer, { capture: true, passive: true });
   window.addEventListener('touchend', endLoaderTouch, { capture: true, passive: true });
   window.addEventListener('touchcancel', endLoaderTouch, { capture: true, passive: true });
   window.addEventListener('blur', () => clearLoaderPointerState(0));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearLoaderPointerState(0);
+  });
   const ultraBtn = document.getElementById('loader-ultra-low');
   if (ultraBtn && !slowLoaderBound) {
     slowLoaderBound = true;
@@ -1649,11 +1630,14 @@ function initLoaderPicker(): void {
     };
     const finish = (): void => {
       if (lang !== next) return;
-      paint();
-      syncLoaderLanguage?.(next);
-      if (!loader.contains(document.activeElement)) {
-        loader.querySelector<HTMLElement>('[data-loader-lang-select], [data-loader-lang]')?.focus({ preventScroll: true });
-      }
+      runWhenLoaderPointerIdle(() => {
+        if (lang !== next) return;
+        paint();
+        syncLoaderLanguage?.(next);
+        if (!loader.contains(document.activeElement)) {
+          loader.querySelector<HTMLElement>('[data-loader-lang-select], [data-loader-lang]')?.focus({ preventScroll: true });
+        }
+      });
     };
     paint();
     const tasks: Promise<unknown>[] = [];
@@ -1813,6 +1797,8 @@ if (isNativeApp()) {
 }
 
 let lastProgressPct = 8;
+let deferredStatusText: string | null = null;
+let deferredStatusScheduled = false;
 function status(message: string, progressPct?: number, opts?: { force?: boolean }): void {
   const node = document.getElementById('loader-status');
   const failed = document.body.classList.contains('is-failed');
@@ -1820,7 +1806,24 @@ function status(message: string, progressPct?: number, opts?: { force?: boolean 
   const keepQueued = Boolean(pendingStartOption) && !sceneLoadedForPicker && !failed && !opts?.force;
   if (node) {
     const nextText = keepQueued ? queuedStatusMessage(pendingStartOption!) : message;
-    if (node.textContent !== nextText) node.textContent = nextText;
+    if (!opts?.force && !failed && isLoaderPointerActive()) {
+      deferredStatusText = nextText;
+      if (!deferredStatusScheduled) {
+        deferredStatusScheduled = true;
+        runWhenLoaderPointerIdle(() => {
+          deferredStatusScheduled = false;
+          const pending = deferredStatusText;
+          deferredStatusText = null;
+          if (pending === null || document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+          const cur = document.getElementById('loader-status');
+          const resolved = (pendingStartOption && !sceneLoadedForPicker) ? queuedStatusMessage(pendingStartOption) : pending;
+          if (cur && cur.textContent !== resolved) cur.textContent = resolved;
+        });
+      }
+    } else {
+      deferredStatusText = null;
+      if (node.textContent !== nextText) node.textContent = nextText;
+    }
   }
   if (progressPct !== undefined) {
     lastProgressPct = Math.max(0, Math.min(100, Math.round(progressPct)));
@@ -2207,12 +2210,19 @@ async function boot(): Promise<Temple> {
   document.body.classList.toggle('deterministic', deterministic);
   if (!isLocalePackLoaded(lang)) {
     await ensureLocalePack(lang).catch((error: unknown) => console.error(error));
-    labelPage();
-    renderLoaderOptions();
-    syncSlowLoaderText();
-    if (!document.body.classList.contains('is-failed')) {
-      status(pendingStartOption ? queuedStatusMessage(pendingStartOption) : t(lang, 'loading'), undefined, { force: true });
-    }
+    runWhenLoaderPointerIdle(() => {
+      if (document.body.classList.contains('is-ready')) return;
+      labelPage();
+      renderLoaderOptions();
+      syncSlowLoaderText();
+      if (document.body.classList.contains('is-failed')) {
+        renderBootErrorRecovery({ focusPrimary: false });
+      } else if (sceneLoadedForPicker) {
+        status(loaderTextOf('ready'), undefined, { force: true });
+      } else {
+        status(pendingStartOption ? queuedStatusMessage(pendingStartOption) : t(lang, 'loading'), undefined, { force: true });
+      }
+    });
   }
   const container = document.getElementById('app');
   const ui = document.getElementById('ui');
