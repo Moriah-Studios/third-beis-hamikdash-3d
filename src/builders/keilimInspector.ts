@@ -479,10 +479,10 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
     subtitle: { en: 'Silver trumpets, Levi’im orchestra (Kinnor, Nevel, Chalil, Tziltzal) and shofar', he: 'חצוצרות הכסף, תזמורת הלויים (כינור, נבל, חליל, צלצל) והשופר' },
     measure: { en: 'Chatzotzros 2–120 · Kinnor 9+ · Nevel 2–6 · Chalil 2–12 · Tziltzal 1', he: 'חצוצרות 2–120 · כינור 9+ · נבל 2–6 · חליל 2–12 · צלצל 1' },
     summary: {
-      en: 'Exact Mishnah and Rambam orchestra counts (Arachin 2:3–5, Sukkah 51a, Klei HaMikdash 3:3–6): 2–120 silver Chatzotzros, 9 to unlimited 7-string Kinnoros, 2–6 12-string Nevalim, 1 copper Tziltzal, and 2–12 reed Chalilim on the 12 festive days each year, alongside the ibex-horn Shofar.',
-      he: 'מניין כלי השיר לפי המשנה והרמב״ם (ערכין ב׳, ג׳–ה׳; סוכה נ״א ע״א; כלי המקדש ג׳, ג׳–ו׳): 2–120 חצוצרות כסף, 9 ומעלה כינורות בני 7 נימים, 2–6 נבלים בני 12 מיתרים, צלצל נחושת יחיד ו־2–12 חלילי קנה ב־12 ימי חג בשנה, לצד שופר היעל.',
+      en: 'Mishnah and Rambam orchestra counts (Arachin 2:3–5, 13b; Sukkah 51a; Klei HaMikdash 3:3–6): 2–120 silver Chatzotzros, 9 to unlimited 7-string Kinnoros, 2–6 Nevalim (shown with 12 strings after Josephus, Ant. 7.12.3; Chazal & Rambam do not assign 12 strings), 1 copper Tziltzal, and 2–12 reed Chalilim on the 12 festive days each year, alongside the ibex-horn Shofar.',
+      he: 'מניין כלי השיר לפי המשנה והרמב״ם (ערכין ב׳, ג׳–ה׳ וי״ג ע״ב; סוכה נ״א ע״א; כלי המקדש ג׳, ג׳–ו׳): 2–120 חצוצרות כסף, 9 ומעלה כינורות בני 7 נימים, 2–6 נבלים (מוצגים ב־12 מיתרים על פי יוסף בן מתתיהו, קדמוניות ז׳, י״ב, ג׳; חז״ל והרמב״ם אינם קובעים 12 מיתרים), צלצל נחושת יחיד ו־2–12 חלילי קנה ב־12 ימי חג בשנה, לצד שופר היעל.',
     },
-    citation: { en: 'Bamidbar 10:2, 8 · Arachin 2:3–6 · Sukkah 51a · Klei HaMikdash 3:3–6', he: 'במדבר י׳, ב׳ וח׳ · ערכין ב׳, ג׳–ו׳ · סוכה נ״א ע״א · כלי המקדש ג׳, ג׳–ו׳' },
+    citation: { en: 'Bamidbar 10:2, 8 · Arachin 2:3–6, 13b · Sukkah 51a · Klei HaMikdash 3:3–6 · Josephus Ant. 7.12.3', he: 'במדבר י׳, ב׳ וח׳ · ערכין ב׳, ג׳–ו׳ וי״ג ע״ב · סוכה נ״א ע״א · כלי המקדש ג׳, ג׳–ו׳ · יוסף בן מתתיהו קדמוניות ז׳, י״ב, ג׳' },
   },
   {
     id: 'ketores_machtah', sourceId: 'avodah_ketores',
@@ -547,10 +547,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Carrying Poles (Badim)', he: 'בדי הארון' },
       measure: { en: 'Acacia clad in gold · span 10 amos in Devir', he: 'עצי שיטים מצופי זהב · אורך 10 אמות בדביר' },
       detail: {
-        en: 'Two gold-overlaid acacia poles permanently locked in the four rings (lo yasuru mimenu — never removed), pressing visibly into the Paroches (Yoma 54a). Shittah variant switches between Rashi’s mounting along the 2½-amah long span and Ramban’s mounting on the opposite pair of faces along the 1½-amah short ends (Menachos 98b; Ramban on Shemos 25:15).',
-        he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו) ובולטים בפרוכת (יומא נ״ד ע״א). שיטות הראשונים חלוקות בכיוון הקביעה: לפי רש״י בצדדים הארוכים (שתי אמות ומחצה) ולפי הרמב״ן בצלעות הקצרות (אמה ומחצה) (מנחות צ״ח ע״ב; רמב״ן על שמות כ״ה, ט״ו).',
+        en: 'Two gold-overlaid acacia poles permanently locked in the four rings (lo yasuru mimenu — never removed), pressing visibly into the Paroches (Yoma 54a). Shittah variant switches between Rashi’s mounting on the two 1½-amah narrow ends at the upper corners (so the 2½-amah length spans between the poles; Menachos 98a–b, Rashi on Shemos 25:12) and Ramban’s mounting along the two 2½-amah long sides at the lower feet corners (Ramban on Shemos 25:12).',
+        he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו) ובולטים בפרוכת (יומא נ״ד ע״א). שיטות הראשונים חלוקות במיקום הטבעות: לפי רש״י על שני צדי הרוחב (אמה ומחצה) בזוויות העליונות, כך שאורך הארון (שתי אמות ומחצה) מפסיק בין הבדים (מנחות צ״ח ע״א–ע״ב; רש״י על שמות כ״ה, י״ב), ולפי הרמב״ן לאורך שתי צלעות האורך (שתי אמות ומחצה) בזוויות התחתונות (רמב״ן על שמות כ״ה, י״ב).',
       },
-      citation: { en: 'Shemos 25:13–15 · Yoma 54a · Menachos 98b · Beis HaBechirah 4:1', he: 'שמות כ״ה, י״ג–ט״ו · יומא נ״ד ע״א · מנחות צ״ח ע״ב · בית הבחירה ד׳, א׳' },
+      citation: { en: 'Shemos 25:12–15 · Yoma 54a · Menachos 98a–b · Beis HaBechirah 4:1', he: 'שמות כ״ה, י״ב–ט״ו · יומא נ״ד ע״א · מנחות צ״ח ע״א–ע״ב · בית הבחירה ד׳, א׳' },
       explodeOffset: [0, 0, 0.72],
     },
     {
@@ -567,13 +567,13 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'sefer_torah',
       name: { en: 'Moshe’s Sefer Torah Scroll', he: 'ספר התורה שכתב משה' },
-      measure: { en: 'Circumference 6 tefachim · width 2 tefachim', he: 'היקף 6 טפחים · רוחב 2 טפחים' },
+      measure: { en: 'Length 6 tefachim (1 amah) · diameter 2 tefachim', he: 'אורך 6 טפחים (אמה) · קוטר 2 טפחים' },
       detail: {
-        en: 'This model follows Rabbi Meir, who places Moshe’s Sefer Torah inside the Aron beside the Luchos. Rabbi Yehudah measures the Aron with a five-tefach amah and places the scroll outside on a projecting shelf (Bava Basra 14a–b).',
-        he: 'בדגם ספר התורה שכתב משה רבנו מונח בתוך הארון לצד הלוחות, כדעת רבי מאיר. רבי יהודה מודד את הארון באמה בת חמישה טפחים ולדעתו הספר מונח מבחוץ על דף הבולט מן הארון (בבא בתרא י״ד ע״א–ע״ב).',
+        en: 'This model follows Rabbi Meir, who places Moshe’s 6-tefach Sefer Torah inside the Aron in the 2-tefach bay beside the Luchos, oriented across the Ark’s width (Bava Basra 14a & Rashi). Rabbi Yehudah measures the Aron with a five-tefach amah and places the scroll outside on a projecting shelf (Bava Basra 14a–b).',
+        he: 'בדגם מונח ספר התורה בן ששת הטפחים שכתב משה רבנו בתוך הארון ברווח שני הטפחים לצד הלוחות, ואורכו לרוחב הארון, כדעת רבי מאיר (בבא בתרא י״ד ע״א ורש״י שם). רבי יהודה מודד את הארון באמה בת חמישה טפחים ולדעתו הספר מונח מבחוץ על דף הבולט מן הארון (בבא בתרא י״ד ע״א–ע״ב).',
       },
       citation: { en: 'Devarim 31:26 · Bava Basra 14a–b', he: 'דברים ל״א, כ״ו · בבא בתרא י״ד ע״א–ע״ב' },
-      explodeOffset: [0.42, 0.72, 0.18],
+      explodeOffset: [0, 0.72, 0.42],
     },
     {
       id: 'kapores',
@@ -708,12 +708,12 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'even_hamaalos',
       name: { en: 'Even HaMa’alos · Three-Step Stone & Tools', he: 'אבן המעלות וכלי ההטבה' },
-      measure: { en: '3 marble steps · tongs, scoop & oil jug', he: '3 מדרגות שיש · מלקחיים, מחתה וכוד שמן' },
+      measure: { en: '3 marble steps · tongs, scoop & golden Kuz', he: '3 מדרגות שיש · מלקחיים, מחתה וכוז זהב' },
       detail: {
-        en: 'A three-stepped stone stood before the Menorah. The Kohen stood on it to trim the wicks and pour fresh olive oil, and set his gold tongs (Melkachayim), scoop (Machtah) and oil jug (Kuz) on its second step.',
-        he: 'אבן בת שלוש מעלות עמדה לפני המנורה ועליה עמד הכהן להטיב את הנרות, ועל המדרגה השנייה הניח את המלקחיים, המחתה וכוד השמן.',
+        en: 'A three-stepped stone stood before the Menorah. The Kohen stood on it to clear spent wicks and leftover oil into the golden Kuz (Tamid 3:9; Rambam Temidin uMusafin 3:17) and set his gold tongs (Melkachayim), scoop (Machtah) and Kuz on its second step.',
+        he: 'אבן בת שלוש מעלות עמדה לפני המנורה ועליה עמד הכהן לפנות פתילות ישנות ושמן נותר אל כוז הזהב (תמיד ג׳, ט׳; רמב״ם תמידין ומוספין ג׳, י״ז), ועל המדרגה השנייה הניח את המלקחיים, המחתה והכוז.',
       },
-      citation: { en: 'Shemos 25:38 · Tamid 3:9 · Beis HaBechirah 3:11', he: 'שמות כ״ה, ל״ח · תמיד ג׳, ט׳ · בית הבחירה ג׳, י״א' },
+      citation: { en: 'Shemos 25:38 · Tamid 3:9 · Beis HaBechirah 3:11 · Temidin uMusafin 3:17', he: 'שמות כ״ה, ל״ח · תמיד ג׳, ט׳ · בית הבחירה ג׳, י״א · תמידין ומוספין ג׳, י״ז' },
       explodeOffset: [0.38, 0, 0],
     },
     {
@@ -732,8 +732,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Central Shaft (Kaneh HaEmtza’i)', he: 'הקנה האמצעי וגביעיו' },
       measure: { en: '18 tefachim total · 4 goblets, 5 knops, 2 upper flowers', he: 'גובה 18 טפחים · 4 גביעים, 5 כפתורים ו־2 פרחים עליונים' },
       detail: {
-        en: 'The vertical spine carries four inverted conical almond-embossed goblets (Gevi’im), five knops (Kaftorim) — three of which anchor the branch pairs — and two upper flowers.',
-        he: 'הקנה המרכזי נושא ארבעה גביעים משוקדים הפוכים כגביעי אלכסנדריה, חמישה כפתורים (שלושה מהם למוצא הקנים) ושני פרחים.',
+        en: 'The vertical spine carries four upright conical almond-embossed goblets (Gevi’im, Rashi & Menachos 28b), five knops (Kaftorim) — three of which anchor the branch pairs — and two upper flowers. Switching Menorah Goblets to Rambam turns all twenty-two goblets downward.',
+        he: 'הקנה המרכזי נושא ארבעה גביעים משוקדים זקופים כגביעי אלכסנדריה (רש״י ומנחות כ״ח ע״ב), חמישה כפתורים (שלושה מהם למוצא הקנים) ושני פרחים. במעבר לשיטת הרמב״ם פונים כל עשרים ושניים הגביעים כלפי מטה.',
       },
       citation: { en: 'Shemos 25:34–35 · Menachos 28b · Beis HaBechirah 3:9–10', he: 'שמות כ״ה, ל״ד–ל״ה · מנחות כ״ח ע״ב · בית הבחירה ג׳, ט׳–י׳' },
       explodeOffset: [0, 0.18, 0],
@@ -1035,10 +1035,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       id: 'choshen', name: { en: 'Choshen HaMishpat (12 Tribal Stones)', he: 'חושן המשפט (שתים עשרה אבני החושן)' },
       measure: { en: 'One span square · 4 rows × 3 stones', he: 'זרת על זרת · ארבעה טורים × שלוש אבנים' },
       detail: {
-        en: 'Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi). Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun). Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad). Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin). The name of each tribe is cut into its stone “like the engravings of a seal”.',
-        he: 'טור א׳: אדם (ראובן), פטדה (שמעון), ברקת (לוי). טור ב׳: נפך (יהודה), ספיר (יששכר), יהלום (זבולון). טור ג׳: לשם (דן), שבו (נפתלי), אחלמה (גד). טור ד׳: תרשיש (אשר), שהם (יוסף), ישפה (בנימין). שם כל שבט חקוק באבנו «פִּתּוּחֵי חוֹתָם».',
+        en: 'Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi). Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun). Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad). Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin). The name of each tribe is cut into its stone “like the engravings of a seal”. Tribal order is a machlokes: the engraved stones follow the Leah-first order of Bamidbar Rabbah 2:7, whereas Rambam (Klei HaMikdash 9:6–7; cf. Sotah 36a) rules chronological birth order (ke-toldosam: Yehudah, Dan, Naftali; Gad, Asher, Yissachar; Zevulun, Yosef, Binyamin).',
+        he: 'טור א׳: אדם (ראובן), פטדה (שמעון), ברקת (לוי). טור ב׳: נפך (יהודה), ספיר (יששכר), יהלום (זבולון). טור ג׳: לשם (דן), שבו (נפתלי), אחלמה (גד). טור ד׳: תרשיש (אשר), שהם (יוסף), ישפה (בנימין). שם כל שבט חקוק באבנו «פִּתּוּחֵי חוֹתָם». בסדר השבטים נחלקו המקורות: באבנים כאן מוצג סדר בני לאה תחילה שבבמדבר רבה ב׳, ז׳, ואילו הרמב״ם (כלי המקדש ט׳, ו׳–ז׳; סוטה ל״ו ע״א) פוסק כסדר תולדותם (יהודה, דן, נפתלי; גד, אשר, יששכר; זבולון, יוסף, בנימין).',
       },
-      citation: { en: 'Shemos 28:17–21 · Klei HaMikdash 9:6–7', he: 'שמות כ״ח, י״ז–כ״א · כלי המקדש ט׳, ו׳–ז׳' },
+      citation: { en: 'Shemos 28:17–21 · Bamidbar Rabbah 2:7 · Sotah 36a · Klei HaMikdash 9:6–7', he: 'שמות כ״ח, י״ז–כ״א · במדבר רבה ב׳, ז׳ · סוטה ל״ו ע״א · כלי המקדש ט׳, ו׳–ז׳' },
       explodeOffset: [-0.91, 0.04, 0.38], xrayShell: true,
     },
     {
@@ -1107,15 +1107,15 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     },
     {
       id: 'nevel', name: { en: 'Nevel', he: 'נבל' },
-      measure: { en: '2 to 6 · 12 strings · taut skin resonator', he: '2 עד 6 · שנים עשר מיתרים · עור מתוח' },
-      detail: { en: 'Between two and six Nevalim played in the orchestra, using a taut skin soundboard for a deeper resonant timbre than the Kinnor.', he: 'בין שני נבלים לשישה ניגנו בתזמורת המקדש, עם תיבת תהודה מצופה עור שהפיקה צליל עמוק יותר מן הכינור.' },
-      citation: { en: 'Arachin 2:3, 5–6 · Klei HaMikdash 3:4', he: 'ערכין ב׳, ג׳ וה׳–ו׳ · כלי המקדש ג׳, ד׳' },
+      measure: { en: '2 to 6 · 12 strings (Josephus) · taut skin resonator', he: '2 עד 6 · שנים עשר מיתרים (יוסף בן מתתיהו) · עור מתוח' },
+      detail: { en: 'Between two and six Nevalim played in the orchestra (Arachin 2:3, 5–6; Rambam Klei HaMikdash 3:3–4), using a taut skin soundboard for a deeper resonant timbre than the Kinnor. Chazal and Rambam do not assign twelve strings (Arachin 13b notes ten strings for the Asor); the 12-string form shown here follows Josephus (Antiquities 7.12.3).', he: 'בין שני נבלים לשישה ניגנו בתזמורת המקדש (ערכין ב׳, ג׳ וה׳–ו׳; רמב״ם כלי המקדש ג׳, ג׳–ד׳), עם תיבת תהודה מצופה עור שהפיקה צליל עמוק יותר מן הכינור. חז״ל והרמב״ם אינם קובעים שנים עשר מיתרים לנבל (בערכין י״ג ע״ב נזכר עשור בן עשרה נימים); המבנה בן שנים עשר המיתרים המוצג כאן הוא על פי יוסף בן מתתיהו (קדמוניות היהודים ז׳, י״ב, ג׳).' },
+      citation: { en: 'Arachin 2:3, 5–6 · Arachin 13b · Klei HaMikdash 3:3–4 · Josephus Ant. 7.12.3', he: 'ערכין ב׳, ג׳ וה׳–ו׳ · ערכין י״ג ע״ב · כלי המקדש ג׳, ג׳–ד׳ · יוסף בן מתתיהו קדמוניות ז׳, י״ב, ג׳' },
       explodeOffset: [0.31, 0.18, 0.12],
     },
     {
       id: 'shofar', name: { en: 'Shofar', he: 'שופר' },
-      measure: { en: 'Ibex horn · gold band', he: 'קרן יעל · ציפוי זהב' },
-      detail: { en: 'The Mishnah describes a straight ibex horn on Rosh Hashanah. The gold stops short of the place touched by the lips.', he: 'המשנה מתארת שופר פשוט של יעל בראש השנה. ציפוי הזהב אינו מגיע למקום הנחת הפה.' },
+      measure: { en: 'Ibex horn · gold plating at flared bell', he: 'קרן יעל · ציפוי זהב בשפה הרחבה' },
+      detail: { en: 'The Mishnah describes a straight ibex horn on Rosh Hashanah, plated with gold strictly at its wide flared bell — far from the mouthpiece, since gold where the lips touch invalidates the Shofar (Rosh Hashanah 27a).', he: 'המשנה מתארת שופר פשוט של יעל בראש השנה, מצופה זהב בשפתו הרחבה בלבד — הרחק ממקום הנחת הפה, שציפוי במקום הנחת פיו פוסל את השופר (ראש השנה כ״ז ע״א).' },
       citation: { en: 'Rosh Hashanah 3:3 · 27a', he: 'ראש השנה ג׳, ג׳ · כ״ז ע״א' },
       explodeOffset: [-0.35, 0.02, 0.35],
     },
@@ -1192,6 +1192,13 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
  * place of those of the part.
  */
 const PARTS_OF_READING = {
+  inverted_goblets: {
+    detail: {
+      en: 'The vertical spine carries four inverted conical almond-embossed goblets (Gevi’im, following Rambam’s handwritten diagram in Peirush HaMishnayos Menachos 3:7 and Beis HaBechirah 3:9–10), five knops (Kaftorim) — three of which anchor the branch pairs — and two upper flowers.',
+      he: 'הקנה המרכזי נושא ארבעה גביעים משוקדים הפוכים כגביעי אלכסנדריה (לפי ציור הרמב״ם בפירוש המשניות מנחות ג׳, ז׳ ובית הבחירה ג׳, ט׳–י׳), חמישה כפתורים (שלושה מהם למוצא הקנים) ושני פרחים.',
+    },
+    citation: { en: 'Shemos 25:34–35 · Menachos 28b · Rambam Menachos 3:7 · Beis HaBechirah 3:9–10', he: 'שמות כ״ה, ל״ד–ל״ה · מנחות כ״ח ע״ב · רמב״ם מנחות ג׳, ז׳ · בית הבחירה ג׳, ט׳–י׳' },
+  },
   curved_branches: {
     name: { en: 'Six Curved Branches', he: 'ששת הקנים המעוגלים' },
     detail: {
@@ -1461,7 +1468,7 @@ function shittahInForce(): StudioShittah {
     aronPoles: ext?.aronPoles ?? 'rashi_long',
     menorahBase: ext?.menorahBase ?? 'rambam_tripod',
     menorahEmergency: ext?.menorahEmergency ?? DEFAULT_SHITTAH.menorahEmergency,
-    menorahGoblets: ext?.menorahGoblets ?? 'inverted_rambam',
+    menorahGoblets: ext?.menorahGoblets ?? DEFAULT_SHITTAH.menorahGoblets,
     nerMaaraviWicks: ext?.nerMaaraviWicks ?? 'middle_inward',
     shulchanMisgeres: ext?.shulchanMisgeres ?? 'rambam_below',
     shulchanDimensions: ext?.shulchanDimensions ?? 'r_meir_12x6',
@@ -2081,11 +2088,17 @@ function aboutAxis(count: number, r: number, y: number, size: number | Vec3 = 1,
 function turnedStand(stand: THREE.Group, gold: THREE.Material, r: number, high: number, courses: readonly number[]): void {
   lathed(stand, gold, origin, 'y', [
     [0, 0, 0.4], [0.085, 0, 0.4], [0.087, 0.012], [0.083, 0.024], [0.068, 0.034, 0.6], [0.064, 0.046], [0.05, 0.066, 0.7], [0.036, 0.094, 0.4], [r + 0.012, 0.106], [r, 0.122, 0.7],
-    ...courses.flatMap((y) => ([
+    ...courses.flatMap((y, i) => ([
       [r, y - 0.23, 0.85], [0.052, y - 0.22, 0.8], [0.064, y - 0.208], [0.049, y - 0.192, 0.35], [0.049, y - 0.188, 0.35], [0.064, y - 0.172], [0.052, y - 0.16, 0.8], [r, y - 0.15, 0.85],
+      // Sculpted collar seat directly beneath the central middle reed on the lower 4 three-reed courses (Menachos 97a).
+      ...(i < 4
+        ? ([
+            [r, y - 0.026, 0.85], [0.058, y - 0.012], [r, y + 0.004, 0.85],
+          ] as const)
+        : []),
     ] as const)),
     [r, high - 0.12, 0.85], [0.054, high - 0.108], [0.036, high - 0.086, 0.3], [0.052, high - 0.06], [0.048, high - 0.026], [0.026, high - 0.005], [0, high],
-  ], 11);
+  ], 9);
   const tips: THREE.Matrix4[] = [];
   const nodes: THREE.Matrix4[] = [];
   courses.forEach((y, i) => {
@@ -2635,56 +2648,60 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
   const [x, y, z] = ARON.size; // 1.5 × 1.5 × 2.5 amos
 
   // 1. Outer Gold Ark (Aron Chitzon)
+  const poleYRashi = 1.20;
+  const poleYRamban = 0.20;
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold'));
     box(g, gold, [0, 0.024, 0], [x, 0.048, z], 0.014);
-    frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.032);
-    // Chased fields on all four walls, over a stepped foot with mitred corners. The Zer Zahav has its beaded gallery (Shemos 25:11).
+    frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.024);
+    // Chased fields on all four walls, over a stepped foot with mitred corners. The Zer Zahav rises cleanly above the 1-tefach Kapores (Yoma 72b; Rashi Shemos 25:11).
     chasedWalls(g, gold, x, z, 0.125, y - 0.09);
     moulding(g, gold, origin, x, z, [
       [-0.01, 0, 0.4], [0.034, 0, 0.6], [0.034, 0.05], [0.026, 0.058], [0.02, 0.06, 0.5], [0.014, 0.07, 0.4], [0.012, 0.084, 0.6], [0.018, 0.092], [0.016, 0.102], [-0.01, 0.106, 0.5],
     ]);
-    const zerCrown = at(g, [0, y + 0.31, 0], 'aron_zer_crown');
+    const zerCrown = at(g, [0, y, 0], 'aron_zer_crown');
     zerCrown.userData.aronZerCrown = true;
-    zerZahav(zerCrown, gold, -0.37, x + 0.09, z + 0.09, 0.108);
+    frame(zerCrown, gold, 0.084, x + 0.09, z + 0.09, 0.168, 0.038);
+    zerZahav(zerCrown, gold, 0.164, x + 0.11, z + 0.11, 0.145);
     setAronZerCrown(zerCrown, studioShittah().aronZerCrown ?? 'rashi_raised_crown');
     const aronMode = studioShittah().aronPoles;
     if (aronMode === 'rashi_long') {
       const ringsLong = at(g, origin, 'aron_rings_long');
       ringsLong.userData.aronPoles = 'rashi_long';
-      // Each ring is fixed on a cast Taba'as and the pole runs through a collared sleeve (Shemos 25:12–15).
-      poleRings(ringsLong, gold, 0.61, 0.55, 1.32, 0.05);
-      for (const s of sides) for (const end of sides) dressRing(ringsLong, gold, [end * 0.61, 0.55, s * 1.32], 'x', s, 0.05);
+      // Rashi (Shemos 25:12): four gold rings at the upper corners of the two 1½-amah narrow ends (y = 1.20 amos).
+      poleRings(ringsLong, gold, 0.61, poleYRashi, 1.32, 0.05);
+      for (const s of sides) for (const end of sides) dressRing(ringsLong, gold, [end * 0.61, poleYRashi, s * 1.32], 'x', s, 0.05);
     } else {
       const ringsShort = at(g, origin, 'aron_rings_short');
       ringsShort.userData.aronPoles = 'ramban_short';
-      aronShortRings(ringsShort, gold, x / 2 + 0.07, 0.55, 0.92, 0.05);
-      for (const s of sides) for (const end of sides) dressRing(ringsShort, gold, [s * (x / 2 + 0.07), 0.55, end * 0.92], 'z', s, 0.05);
+      // Ramban (Shemos 25:12): four gold rings at the lower feet corners along the two 2½-amah long sides (y = 0.20 amos).
+      aronShortRings(ringsShort, gold, x / 2 + 0.07, poleYRamban, 0.92, 0.05);
+      for (const s of sides) for (const end of sides) dressRing(ringsShort, gold, [s * (x / 2 + 0.07), poleYRamban, end * 0.92], 'z', s, 0.05);
     }
     setAronPoles(g, aronMode);
   }
 
-  // 2. Middle Acacia Wood Ark (Aron Etz Shittim)
+  // 2. Middle Acacia Wood Ark (Aron Etz Shittim) — ~½ tefach total 3-shell wall per Bava Basra 14a
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('acacia_core'));
-    const ax = x - 0.076;
-    const az = z - 0.076;
+    const ax = x - 0.056;
+    const az = z - 0.056;
     box(g, acacia, [0, 0.074, 0], [ax, 0.052, az], 0.01);
-    frame(g, acacia, mid(0.10, y - 0.012), ax, az, y - 0.112, 0.056);
+    frame(g, acacia, mid(0.10, y - 0.012), ax, az, y - 0.112, 0.034);
   }
 
   // 3. Inner Gold Ark (Aron Pnimi)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('inner_gold'));
-    const ix = x - 0.196;
-    const iz = z - 0.196;
+    const ix = x - 0.132;
+    const iz = z - 0.132;
     box(g, brightGold, [0, 0.12, 0], [ix, 0.04, iz], 0.008);
-    frame(g, brightGold, mid(0.14, y + 0.006), ix, iz, y - 0.134, 0.032);
+    frame(g, brightGold, mid(0.14, y + 0.006), ix, iz, y - 0.134, 0.020);
     // Raised gold lip capping the wood rim (Yoma 72b)
-    frame(g, brightGold, y - 0.002, x - 0.074, z - 0.074, 0.024, 0.078);
+    frame(g, brightGold, y - 0.002, x - 0.054, z - 0.054, 0.020, 0.058);
   }
 
-  // 4. Carrying Poles (Badim) — gold-clad acacia poles passing through the rings (Rashi long vs Ramban short)
+  // 4. Carrying Poles (Badim) — gold-clad acacia poles passing through the rings (Rashi upper ends vs Ramban lower long sides)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('poles'));
     const poleLen = 4.6;
@@ -2693,11 +2710,11 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
       const polesLong = at(g, origin, 'aron_poles_long');
       polesLong.userData.aronPoles = 'rashi_long';
       const shaft = poleLen - 0.04; // The two domed caps make up the full length.
-      poleRods(polesLong, gold, 0.55, 1.32, shaft, 0.05, 0);
-      for (const s of sides) for (const end of sides) staveEnd(polesLong, gold, [(end * shaft) / 2, 0.55, s * 1.32], 'x', end, 0.05);
+      poleRods(polesLong, gold, poleYRashi, 1.32, shaft, 0.05, 0);
+      for (const s of sides) for (const end of sides) staveEnd(polesLong, gold, [(end * shaft) / 2, poleYRashi, s * 1.32], 'x', end, 0.05);
       // Inner acacia core rods visible when sliced with cutaway
       for (const s of sides) {
-        rod(polesLong, acacia, [-poleLen / 2 + 0.06, 0.55, s * 1.32], [poleLen / 2 - 0.06, 0.55, s * 1.32], 0.036, 0.036, 16);
+        rod(polesLong, acacia, [-poleLen / 2 + 0.06, poleYRashi, s * 1.32], [poleLen / 2 - 0.06, poleYRashi, s * 1.32], 0.036, 0.036, 16);
       }
     } else {
       const polesShort = at(g, origin, 'aron_poles_short');
@@ -2705,31 +2722,31 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
       const shortSideX = x / 2 + 0.07;
       const shortLen = 5.4;
       for (const s of sides) {
-        rod(polesShort, gold, [s * shortSideX, 0.55, 0.02 - shortLen / 2], [s * shortSideX, 0.55, shortLen / 2 - 0.02], 0.05, 0.05, 24);
-        rod(polesShort, acacia, [s * shortSideX, 0.55, -shortLen / 2 + 0.06], [s * shortSideX, 0.55, shortLen / 2 - 0.06], 0.036, 0.036, 16);
-        for (const end of sides) staveEnd(polesShort, gold, [s * shortSideX, 0.55, end * (shortLen / 2 - 0.02)], 'z', end, 0.05);
+        rod(polesShort, gold, [s * shortSideX, poleYRamban, 0.02 - shortLen / 2], [s * shortSideX, poleYRamban, shortLen / 2 - 0.02], 0.05, 0.05, 24);
+        rod(polesShort, acacia, [s * shortSideX, poleYRamban, -shortLen / 2 + 0.06], [s * shortSideX, poleYRamban, shortLen / 2 - 0.06], 0.036, 0.036, 16);
+        for (const end of sides) staveEnd(polesShort, gold, [s * shortSideX, poleYRamban, end * (shortLen / 2 - 0.02)], 'z', end, 0.05);
       }
     }
     setAronPoles(g, aronMode);
   }
 
-  // 5. Luchos HaBris (Whole & Broken Tablets)
+  // 5. Luchos HaBris (Whole & Broken Tablets) — occupying 12 tefachim along the 15-tefach length (Bava Basra 14a)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('luchos'));
-    // Shivrei Luchos (Broken First Tablets resting beneath on the Ark floor)
+    // Shivrei Luchos (Broken First Tablets resting beneath on the Ark floor, clear of the south Sefer Torah bay)
     const shardSpecs: readonly [Vec3, Vec3, number][] = [
-      [[-0.30, 0.18, -0.45], [0.42, 0.07, 0.44], 0.14],
-      [[0.08, 0.18, -0.58], [0.34, 0.07, 0.36], -0.22],
-      [[-0.14, 0.18, 0.48], [0.46, 0.07, 0.40], 0.09],
-      [[0.14, 0.18, 0.14], [0.28, 0.07, 0.32], -0.34],
+      [[-0.22, 0.18, -0.68], [0.40, 0.07, 0.42], 0.14],
+      [[0.18, 0.18, -0.58], [0.34, 0.07, 0.36], -0.22],
+      [[-0.14, 0.18, 0.36], [0.42, 0.07, 0.38], 0.09],
+      [[0.20, 0.18, 0.14], [0.28, 0.07, 0.32], -0.34],
     ];
     for (const [pos, sz, rotY] of shardSpecs) {
       const shard = box(g, sapphire, pos, sz, 0.012);
       shard.rotation.y = rotY;
     }
-    // Two Whole Luchos (6 × 6 × 3 tefachim = 1 × 1 × 0.5 amos each)
-    for (const s of sides) {
-      const tablet = at(g, [-0.10, 0.25, s * 0.52]);
+    // Two Whole Luchos (6 × 6 × 3 tefachim = 1 × 1 × 0.5 amos each) pushed toward -Z to open the 2-tefach +Z bay
+    for (const zOff of [-0.66, 0.32] as const) {
+      const tablet = at(g, [0, 0.25, zOff]);
       box(tablet, sapphire, [0, 0.25, 0], [0.96, 0.50, 0.96], 0.022);
       // Engraved golden border & 5 commandment lines on top face
       frame(tablet, goldInk, 0.503, 0.84, 0.84, 0.008, 0.016);
@@ -2740,19 +2757,20 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 6. Rabbi Meir places the Sefer Torah inside the Aron (Bava Basra 14a–b).
+  // 6. Moshe's Sefer Torah (Bava Basra 14a & Rashi): 6 tefachim (1.0 amah) long along the E-W width axis,
+  // 2 tefachim diameter, resting cleanly in the 2-tefach length bay beside the Luchos.
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('sefer_torah'));
-    const scroll = at(g, [0.49, 0.15, 0]);
-    box(scroll, gold, [0, 0.012, 0], [0.22, 0.024, 1.17], 0.006);
-    box(scroll, vellum, [0, 0.114, 0], [0.14, 0.008, 0.87]);
+    const scroll = at(g, [0, 0.15, 0.985]);
+    box(scroll, gold, [0, 0.012, 0], [1.0, 0.024, 0.28], 0.006);
+    box(scroll, vellum, [0, 0.115, 0], [0.76, 0.008, 0.15]);
     for (const s of sides) {
-      const a = s * 0.064;
-      rod(scroll, acacia, [a, 0.11, -0.575], [a, 0.11, 0.575], 0.016);
-      rod(scroll, vellum, [a, 0.11, -0.432], [a, 0.11, 0.432], 0.062, 0.062, 28);
+      const a = s * 0.074;
+      rod(scroll, acacia, [-0.49, 0.115, a], [0.49, 0.115, a], 0.015);
+      rod(scroll, vellum, [-0.38, 0.115, a], [0.38, 0.115, a], 0.068, 0.068, 28);
       for (const k of sides) {
-        rod(scroll, gold, [a, 0.11, k * 0.433], [a, 0.11, k * 0.46], 0.069, 0.069, 20);
-        oval(scroll, gold, [a, 0.11, k * 0.55], [0.03, 0.03, 0.024]);
+        rod(scroll, gold, [k * 0.382, 0.115, a], [k * 0.408, 0.115, a], 0.074, 0.074, 20);
+        oval(scroll, gold, [k * 0.478, 0.115, a], [0.022, 0.028, 0.028]);
       }
     }
   }
@@ -3227,7 +3245,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 3. Central Shaft + its 4 goblets, 5 knops & 2 upper flowers (omitted in plain emergency Menorah per Beis HaBechirah 3:4–5)
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('menorah_shaft'));
+    const { amosGroup: g } = addStaticPart(ctx, { ...infoOf('menorah_shaft'), ...(menorahGobletsMode === 'inverted_rambam' ? PARTS_OF_READING.inverted_goblets : null) });
     rod(g, menorahMat, [0, baseH, 0], [0, MENORAH.height, 0], 0.043, 0.033, 20);
     if (!isEmergencyPlain) {
       for (let i = 0; i < 4; i++) {
@@ -3431,9 +3449,10 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     } else {
       const misgeresAbove = at(tbl, origin, 'shulchan_misgeres_above');
       misgeresAbove.userData.shulchanMisgeres = 'rashi_above';
-      frame(misgeresAbove, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
-      frame(misgeresAbove, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
-      beadedRim(misgeresAbove, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
+      // Clear inner span (w + 0.008, d + 0.008) = (2.008, 1.008) frames the 2 × 1 amah bottom loaves without clipping (Menachos 96b).
+      frame(misgeresAbove, gold, h + hand / 2, w + 0.072, d + 0.072, hand, 0.032);
+      frame(misgeresAbove, gold, h + hand + 0.011, w + 0.086, d + 0.086, 0.022, 0.039);
+      beadedRim(misgeresAbove, gold, h + hand + 0.024, w + 0.068, d + 0.068, 0.01, 0.058);
     }
     setShulchanMisgeres(tbl, misgeresMode);
     zerZahav(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
@@ -3474,7 +3493,8 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     for (const { position, size } of SHULCHAN.kanim) {
       const [rx, ry, rz] = rel(position);
       const across = Math.abs(Math.abs(rx) - SHULCHAN.stackOffset);
-      const reedLen = (across > 0.1 ? 1.22 : size[2] + 0.03) * sz;
+      // Outer reeds (1.22) rest in the lateral forks; all 8 middle reeds (1.10 -> z = ±0.55) seat flush onto the Senif shafts.
+      const reedLen = (across > 0.1 ? 1.22 : 1.10) * sz;
       const spot: Vec3 = [rx * stackPull, h + (ry - h) * loafSy, rz];
       halfReed(g, gold, size, reedLen, spot, 1);
       // The nodes of the reed: a raised collar around its back, near either end.
@@ -3582,7 +3602,7 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
       altarRings(g, gold, 0.379, 1.61, 0.586, staves, 0.044);
       for (const s of sides) {
         dressRing(g, gold, [s * 0.379, 1.61, s * 0.586], 'x', s, 0.044);
-        for (const end of sides) staveEnd(g, gold, [s * 0.379 + (end * staves) / 2, 1.61, s * 0.586], 'x', end, 0.044);
+        for (const end of sides) staveEnd(g, gold, [(end * staves) / 2, 1.61, s * 0.586], 'x', end, 0.044);
       }
     }
   }
@@ -5120,7 +5140,8 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
     buildLyre(instrument, nevel, nevel ? 12 : strings, { body: cedar, arms: almug, dark: ebony, hole: holeDark, skin: vellum, gold, tack: bronze, gut });
   }
 
-  // A gently rising, open ibex horn. Keep the very end of the mouthpiece bare.
+  // A gently rising, open ibex horn. Gold plating wraps strictly around the wide flared bell (y = 0.58..0.76),
+  // leaving the narrow mouthpiece (y = -0.75) completely bare horn per Rosh Hashanah 27a.
   const shofar = at(part('shofar'), [-1.01, 0.397, 0.497]);
   shofar.rotation.z = -Math.PI / 2;
   const shell = turned(shofar, horn, origin, [[0.018, -0.75], [0.049, -0.75], [0.067, -0.45], [0.082, -0.2],
@@ -5130,11 +5151,23 @@ function buildInstruments(ctx: VesselBuildContext): KliCameraPreset {
   const pos = shell.geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + curve(pos.getY(i)));
   shell.geometry.computeVertexNormals();
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 13; i++) {
     const y = -0.39 + i * 0.075;
     ring(shofar, horn, [curve(y), y, 0], 0.103 + 0.11 * y + 0.054 * y * y, 0.009);
   }
-  rod(shofar, gold, [curve(-0.69), -0.69, 0], [curve(-0.51), -0.51, 0], 0.059, 0.069);
+  const bellGold = turned(
+    shofar,
+    gold,
+    origin,
+    [
+      [0.186, 0.58], [0.195, 0.585], [0.205, 0.625], [0.215, 0.67], [0.226, 0.715], [0.235, 0.755],
+      [0.231, 0.762], [0.222, 0.758], [0.212, 0.715], [0.202, 0.67], [0.193, 0.625], [0.184, 0.586], [0.186, 0.58],
+    ],
+    48,
+  );
+  const bPos = bellGold.geometry.attributes.position;
+  for (let i = 0; i < bPos.count; i++) bPos.setX(i, bPos.getX(i) + curve(bPos.getY(i)));
+  bellGold.geometry.computeVertexNormals();
   for (const x of [-1.59, -0.69]) box(stand, ebony, [x, 0.294, 0.497], [0.1, 0.139, 0.17], 0.024);
   for (const s of sides) {
     const cymbal = at(part('tziltzal'), [0.878 + 0.406 * s, 0.528, 0.475]);

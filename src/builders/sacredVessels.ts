@@ -827,7 +827,7 @@ export function poleRods(g: Group, gold: Mat, y: number, z: number, length: numb
 /**
  * The two rings and two poles of the golden altar. Shemos 30:4 says "two golden rings", one on each of two sides under the
  * Zer, and Rashi reads these as two corners. They stand at opposite corners (south-east and north-west), each with its pole
- * running through it, so the altar is carried by one pole on each side. The Aron and the Shulchan keep four rings (`poles`).
+ * centered symmetrically on x = 0 so the altar is carried evenly by one pole on each side. The Aron and the Shulchan keep four rings (`poles`).
  */
 export function altarRings(g: Group, gold: Mat, x: number, y: number, z: number, length: number, radius: number) {
   for (const s of sides) {
@@ -835,8 +835,8 @@ export function altarRings(g: Group, gold: Mat, x: number, y: number, z: number,
     oval(g, gold, [s * x, y, s * (z - radius * 1.65)], [radius * 1.2, radius * 1.4, radius]);
     taba(g, gold, [s * x, y, s * (z - radius * 1.4)], 'z', s, radius);
     poleSleeve(g, gold, [s * x, y, s * z], radius);
-    rod(g, gold, [s * x - length / 2, y, s * z], [s * x + length / 2, y, s * z], radius, radius, 24);
-    for (const end of sides) ring(g, gold, [s * x + end * (length / 2 - radius), y, s * z], radius, radius * 0.22, 'x');
+    rod(g, gold, [-length / 2, y, s * z], [length / 2, y, s * z], radius, radius, 24);
+    for (const end of sides) ring(g, gold, [end * (length / 2 - radius), y, s * z], radius, radius * 0.22, 'x');
   }
 }
 
@@ -1574,8 +1574,10 @@ export function setAronZerCrown(root: THREE.Object3D, mode: AronZerCrownOption):
     const baseScaleY = (part.userData.aronZerBaseScaleY as number | undefined) ?? (part.scale.y || 1);
     part.userData.aronZerBaseY = baseY;
     part.userData.aronZerBaseScaleY = baseScaleY;
-    const targetY = flush ? baseY - 0.14 * baseScaleY : baseY;
-    const targetSY = flush ? baseScaleY * 0.65 : baseScaleY;
+    // In rashi_raised_crown (Yoma 72b), the outer golden box & Zer rise cleanly above the 1-tefach Kapores (y = 1.667 -> ~1.795-1.813).
+    // In flush_lip_band, the crown band drops flush with the 1.50-amah Aron box top directly beneath the Kapores.
+    const targetY = flush ? baseY - 0.125 * baseScaleY : baseY;
+    const targetSY = flush ? baseScaleY * 0.42 : baseScaleY;
     if (Math.abs(part.position.y - targetY) > 1e-6 || Math.abs(part.scale.y - targetSY) > 1e-6) {
       part.position.y = targetY;
       part.scale.y = targetSY;
@@ -2549,36 +2551,39 @@ function ark(w: Workshop) {
     frame(g, mat, mid(0.12, y), x - i * 0.032, z - i * 0.032, y - 0.12, 0.016);
   }
   panels(g, gold, x, y, z, true);
-  // Sibling pole & ring orientations (Menachos 98b; Rashi vs Ramban on Shemos 25:15):
-  // - Default 'rashi_long': E-W poles through rings on the 1.5-amah ends so the 2.5-amah length spans between them and presses the Paroches (Yoma 54a).
-  // - Alternate 'ramban_short': N-S poles with rings mounted along the 2.5-amah long E/W sides.
+  // Sibling pole & ring orientations and elevations (Menachos 98b; Rashi vs Ramban on Shemos 25:12, 15):
+  // - Default 'rashi_long': rings on the two 1.5-amah ends at the upper corners/upper third (y = 1.20 amos), E-W poles pressing the Paroches (Yoma 54a).
+  // - Alternate 'ramban_short': rings along the two 2.5-amah long E/W sides at the lower feet corners (y = 0.20 amos), N-S poles.
   const [pole] = ARON.poles;
-  const poleY = pole.position[1] - ARON.position[1] + 0.05;
+  const poleYRashi = 1.20;
+  const poleYRamban = 0.20;
   const ringsLong = section('Aron HaBris', 'aron_habris', ARON.position);
   ringsLong.userData.aronPoles = 'rashi_long';
   ringsLong.visible = true;
-  poleRings(ringsLong, gold, 0.61, poleY, Math.abs(pole.position[2]), 0.05);
+  poleRings(ringsLong, gold, 0.61, poleYRashi, Math.abs(pole.position[2]), 0.05);
   const polesLong = section('Aron poles', 'aron_habris', ARON.position);
   polesLong.userData.aronPoles = 'rashi_long';
   polesLong.visible = true;
-  poleRods(polesLong, gold, poleY, Math.abs(pole.position[2]), pole.size[0], 0.05, pole.position[0] - ARON.position[0]);
+  poleRods(polesLong, gold, poleYRashi, Math.abs(pole.position[2]), pole.size[0], 0.05, pole.position[0] - ARON.position[0]);
 
   const shortSideX = x / 2 + 0.07;
   const shortLen = 5.4;
   const ringsShort = section('Aron HaBris', 'aron_habris', ARON.position);
   ringsShort.userData.aronPoles = 'ramban_short';
   ringsShort.visible = false;
-  aronShortRings(ringsShort, gold, shortSideX, poleY, 0.92, 0.05);
+  aronShortRings(ringsShort, gold, shortSideX, poleYRamban, 0.92, 0.05);
   const polesShort = section('Aron poles', 'aron_habris', ARON.position);
   polesShort.userData.aronPoles = 'ramban_short';
   polesShort.visible = false;
   for (const s of sides) {
-    rod(polesShort, gold, [s * shortSideX, poleY, -shortLen / 2], [s * shortSideX, poleY, shortLen / 2], 0.05, 0.05, 24);
-    for (const end of sides) ring(polesShort, gold, [s * shortSideX, poleY, end * (shortLen / 2 - 0.05)], 0.05, 0.05 * 0.22, 'z');
+    rod(polesShort, gold, [s * shortSideX, poleYRamban, -shortLen / 2], [s * shortSideX, poleYRamban, shortLen / 2], 0.05, 0.05, 24);
+    for (const end of sides) ring(polesShort, gold, [s * shortSideX, poleYRamban, end * (shortLen / 2 - 0.05)], 0.05, 0.05 * 0.22, 'z');
   }
-  const zerCrown = section('Aron HaBris', 'aron_habris', [ARON.position[0], ARON.position[1] + y + 0.31, ARON.position[2]]);
+  // Yoma 72b & Rashi Shemos 25:11 ("עולה למעלה מן הכפורת משהו"): cradling golden wall + Zer crown rising above the 1-tefach Kapores (y = 1.667 -> ~1.795).
+  const zerCrown = section('Aron HaBris', 'aron_habris', [ARON.position[0], ARON.position[1] + y, ARON.position[2]]);
   zerCrown.userData.aronZerCrown = true;
-  crown(zerCrown, gold, -0.37, x + 0.09, z + 0.09, 0.108);
+  frame(zerCrown, gold, 0.084, x + 0.09, z + 0.09, 0.168, 0.038);
+  crown(zerCrown, gold, 0.164, x + 0.11, z + 0.11, 0.145);
   const lid = section('Kapores', 'aron_habris', ARON.kapores.position);
   // Warm satin-gold finish on the flat +Y lid bound to the live Devir reflection probe.
   const lidGold = gold.clone();
@@ -2596,24 +2601,25 @@ function ark(w: Workshop) {
   frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
   cheruvim(w);
 
-  // Bava Basra 14a–b. Rabbi Meir places the scroll inside beside the Luchos, as shown here.
-  // Rabbi Yehudah uses a five-tefach amah and places it on a shelf projecting outside.
+  // Bava Basra 14a–b & Rashi: along the 15-tefach (2.5-amah) N-S length, the two 6-tefach Luchos take 12 tefachim, leaving a 2-tefach
+  // bay at one end where Moshe's 6-tefach (1.0-amah) Sefer Torah (2 tefachim diameter) rests oriented across the E-W width axis.
   const contents = section('Luchos and Sefer Torah', 'aron_habris');
-  for (const tablet of ARON.luchos) {
-    const [a, b, c] = tablet.position;
-    box(contents, m.jerusalemLimestone, [a, b + tablet.size[1] / 2, c], tablet.size, 0.014);
-  }
-  const scroll = at(contents, ARON.seferTorah.position);
-  box(scroll, gold, [0, 0.012, 0], [0.3, 0.024, 1.17], 0.006);
+  const luchahZOffsets = [-0.67, 0.34] as const;
+  ARON.luchos.forEach((tablet, idx) => {
+    const [, b] = tablet.position;
+    box(contents, m.jerusalemLimestone, [ARON.position[0], b + tablet.size[1] / 2, ARON.position[2] + luchahZOffsets[idx]!], tablet.size, 0.014);
+  });
+  const scroll = at(contents, [ARON.position[0], ARON.position[1] + 0.12, ARON.position[2] + 1.015]);
+  box(scroll, gold, [0, 0.012, 0], [1.0, 0.024, 0.30], 0.006);
   const vellum = finish(0xffe9bf, 0.7, false, false);
-  box(scroll, vellum, [0, 0.114, 0], [0.16, 0.008, 0.87]);
+  box(scroll, vellum, [0, 0.115, 0], [0.76, 0.008, 0.16]);
   for (const s of sides) {
-    const a = s * 0.073;
-    rod(scroll, acacia, [a, 0.11, -0.575], [a, 0.11, 0.575], 0.018);
-    rod(scroll, vellum, [a, 0.11, -0.432], [a, 0.11, 0.432], 0.069, 0.069, 32);
+    const a = s * 0.076;
+    rod(scroll, acacia, [-0.49, 0.115, a], [0.49, 0.115, a], 0.016);
+    rod(scroll, vellum, [-0.38, 0.115, a], [0.38, 0.115, a], 0.072, 0.072, 32);
     for (const k of sides) {
-      rod(scroll, gold, [a, 0.11, k * 0.433], [a, 0.11, k * 0.46], 0.076, 0.076, 24);
-      oval(scroll, gold, [a, 0.11, k * 0.55], [0.032, 0.032, 0.025]);
+      rod(scroll, gold, [k * 0.382, 0.115, a], [k * 0.408, 0.115, a], 0.078, 0.078, 24);
+      oval(scroll, gold, [k * 0.478, 0.115, a], [0.022, 0.030, 0.030]);
     }
   }
   const jar = section('Tzintzenes HaMan', 'aron_habris', ARON.tzintzenesHaMan.position);
@@ -3311,13 +3317,10 @@ function menorahSteps({ m, section }: Workshop) {
   }
   rod(tongs, gold, [0, 0.018, -0.04], [0, 0.064, -0.04], 0.017);
   scoop(at(stairs, rel(MENORAH.scoop.position)), gold, 0.55, 0.22);
-  // Half-log oil measure and teni for the spent wicks, beside the kuz, on the top of the second step.
+  // Half-log fresh oil measure beside the golden kuz on the top of the second step; the Teni belongs beside the Golden Incense Altar (Tamid 3:9).
   const measure = at(stairs, rel(MENORAH.oilMeasure));
   turned(measure, gold, origin, [[0, 0], [0.09, 0], [0.11, 0.17], [0.105, 0.19], [0.08, 0.19], [0.075, 0.035], [0, 0.035]], 20);
-  const teni = at(stairs, rel(MENORAH.teni));
-  turned(teni, gold, origin, [[0, 0], [0.16, 0], [0.21, 0.23], [0.2, 0.25], [0.18, 0.25], [0.14, 0.035], [0, 0.035]], 20);
-  tube(teni, gold, [[-0.18, 0.2, 0], [-0.17, 0.38, 0], [0, 0.44, 0], [0.17, 0.38, 0], [0.18, 0.2, 0]], 0.015);
-  // The jug of oil is set down on the second step. Tamid 3:9.
+  // The golden Kuz is set down on the second step (Tamid 3:9); it receives burnt wicks and leftover oil per Rambam Temidin 3:17.
   const kuz = at(stairs, rel(MENORAH.kuz));
   turned(
     kuz,
@@ -3643,7 +3646,7 @@ export function forkedStand(stand: Group, gold: Mat, r: number, high: number, co
         [0.034, 0.09, 0.4],
         [r, 0.14],
         ...courses.flatMap(
-          (y) =>
+          (y, i) =>
             [
               [r, y - 0.226, 0.5],
               [0.05, y - 0.218],
@@ -3655,6 +3658,17 @@ export function forkedStand(stand: Group, gold: Mat, r: number, high: number, co
               [0.063, y - 0.17],
               [0.05, y - 0.162],
               [r, y - 0.154, 0.5],
+              // Sculpted collar seat directly beneath the central middle reed on the lower 4 three-reed courses (Menachos 97a).
+              ...(i < 4
+                ? ([
+                    [r, y - 0.036, 0.5],
+                    [0.054, y - 0.026],
+                    [0.060, y - 0.016],
+                    [0.060, y - 0.004],
+                    [0.050, y + 0.004],
+                    [r, y + 0.012, 0.5],
+                  ] as const)
+                : []),
             ] as const,
         ),
         [r, high - 0.12, 0.6],
@@ -3738,9 +3752,10 @@ function showbread({ m, section }: Workshop) {
   misgeresAbove.userData.shulchanMisgeres = 'rashi_above';
   misgeresAbove.userData.shulchanFrame = true;
   misgeresAbove.visible = false;
-  frame(misgeresAbove, gold, h + hand / 2, w + 0.02, d + 0.02, hand, 0.048);
-  frame(misgeresAbove, gold, h + hand, w + 0.036, d + 0.036, 0.022, 0.062);
-  beadedRim(misgeresAbove, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
+  // Clear inner span (w + 0.008, d + 0.008) = (2.008, 1.008) frames the 2 × 1 amah bottom loaves without clipping (Menachos 96b).
+  frame(misgeresAbove, gold, h + hand / 2, w + 0.072, d + 0.072, hand, 0.032);
+  frame(misgeresAbove, gold, h + hand + 0.011, w + 0.086, d + 0.086, 0.022, 0.039);
+  beadedRim(misgeresAbove, gold, h + hand + 0.024, w + 0.068, d + 0.068, 0.01, 0.058);
   crown(g, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
   poles(g, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
   // Four uprights, forked at each course (Mishnah Menachos 11:6; omitted per R' Yehudah, Menachos 96a & Tosefta Menachos 11:3).
@@ -3758,8 +3773,8 @@ function showbread({ m, section }: Workshop) {
   for (const { position, size } of SHULCHAN.kanim) {
     const [x, y, z] = position;
     const across = Math.abs(Math.abs(x - ox) - SHULCHAN.stackOffset);
-    // The outer ones reach past the loaves and lie in the forks. The one in the middle ends at the uprights.
-    halfReed(tubes, gold, size, across > 0.1 ? 1.22 : size[2] + 0.03, [x - ox, y - shulchanTopY, z - oz], 0);
+    // Outer reeds (1.22) rest in the lateral forks; all 8 middle reeds (1.10 -> z = ±0.55) seat flush onto the Senif shafts.
+    halfReed(tubes, gold, size, across > 0.1 ? 1.22 : 1.10, [x - ox, y - shulchanTopY, z - oz], 0);
   }
   const bread = crustMaterial();
   registerInteriorEnvMaterial(bread, 'heichal');
@@ -3856,6 +3871,19 @@ export function bazich(cup: Group, gold: Mat, resin: Mat, rng: () => number): vo
 function incense(w: Workshop) {
   buildGoldenAltar(w);
   buildIncenseHearth(w, MIZBEACH_HAZAHAV);
+}
+
+/** Golden Teni ash basket (2½ kav) set beside the Golden Incense Altar to receive its ashes (Tamid 3:6, 3:9). */
+function goldenAltarTeni({ m, section }: Workshop) {
+  const gold = m.pureGold;
+  const teni = section('Mizbeach HaZahav', 'mizbeach_hazahav', [
+    MIZBEACH_HAZAHAV.position[0] + 0.25,
+    MIZBEACH_HAZAHAV.position[1],
+    MIZBEACH_HAZAHAV.position[2] - 1.32,
+  ]);
+  teni.userData.goldenAltarTeni = true;
+  turned(teni, gold, origin, [[0, 0], [0.16, 0], [0.21, 0.23], [0.2, 0.25], [0.18, 0.25], [0.14, 0.035], [0, 0.035]], 20);
+  tube(teni, gold, [[-0.18, 0.2, 0], [-0.17, 0.38, 0], [0, 0.44, 0], [0.17, 0.38, 0], [0.18, 0.2, 0]], 0.015);
 }
 
 function buildGoldenAltar({ m, section }: Workshop) {
@@ -3973,7 +4001,7 @@ export interface RampForm {
   /** Turn about the centre of the altar, in radians. 0 = the ramp lies in the south. */
   readonly turn: number;
   readonly sideRamps: readonly { foot: Vec3; head: Vec3; width: number }[];
-  /** In the last course on local -X: the Ravuvah, or an arch at the pavement where the stream passes under the ramp. */
+  /** Both forms carve an open through-culvert at pavement level for the Yechezkel 47 spring; `'ravuvah'` also cuts the 1×1 western Ravuvah niche at z = 24. */
   readonly opening: 'ravuvah' | 'culvert';
 }
 
@@ -3984,26 +4012,43 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
   const lime = altarWhitewashMaterial(m);
   const { profile, foot, head } = KEVESH;
   const { width } = form;
-  const recess = form.opening === 'ravuvah' ? 0.48 : 1.6;
-  // Extrude from east to west. The last course has a through-hole backed
-  // by the main solid, leaving the Ravuvah open only toward the west.
-  const cross = new THREE.Shape(profile.map(([z, y]) => new THREE.Vector2(z, y)));
+  // Carve an open arched through-culvert directly into the pavement edge (y = 4) so the Yechezkel 47 prophetic spring flows
+  // unobstructed beneath the ramp in BOTH orientations (z = 20 for kevesh_south; local z = 24.2 -> world x = 24.2 for eastRamp).
+  // Half-width 1.65 clears both the default stream and devir_origin_wide's marble kerbs (1.24 + 0.36 = 1.60) with zero clipping.
+  const culvertZ = form.opening === 'ravuvah' ? 20 : 24.2;
+  const culvertR = 1.65;
+  const springY = 5.1;
+  const cross = new THREE.Shape();
+  const [firstZ, firstY] = profile[0]!;
+  cross.moveTo(firstZ, firstY);
+  for (let i = 1; i < profile.length; i++) {
+    cross.lineTo(profile[i]![0], profile[i]![1]);
+  }
+  // Along the bottom edge from altarYesodHalf + rampGap (16.04) toward rampFootZ (46.37), arch over the prophetic spring.
+  cross.lineTo(culvertZ - culvertR, 4);
+  cross.lineTo(culvertZ - culvertR, springY);
+  cross.absarc(culvertZ, springY, culvertR, Math.PI, 0, true);
+  cross.lineTo(culvertZ + culvertR, 4);
+  cross.closePath();
   function extrude(x: number, depth: number) {
     const geo = new THREE.ExtrudeGeometry(cross, { depth, bevelEnabled: false });
     geo.rotateY(-Math.PI / 2).translate(x, 0, 0);
     mesh(g, lime, mapped(geo, lime, origin));
   }
-  extrude(width / 2, width - recess);
-  const niche = new THREE.Path();
   if (form.opening === 'ravuvah') {
-    // One amah wide and one amah high (Middos 3:3: «אמה על אמה»), centred on the last course at z = 24.
+    // Extrude east-to-west with the open culvert running through the entire 16-amah width; the final 0.48-amah western course
+    // also cuts the 1 × 1 amah Ravuvah niche (Middos 3:3: «אמה על אמה») at z = 24, well south of the z = 20 culvert.
+    const recess = 0.48;
+    extrude(width / 2, width - recess);
+    const niche = new THREE.Path();
     niche.moveTo(23.5, 5.28).lineTo(24.5, 5.28).lineTo(24.5, 6.28).lineTo(23.5, 6.28).closePath();
+    cross.holes.push(niche);
+    extrude(-width / 2 + recess, recess);
+    box(g, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 1], 0.018);
   } else {
-    niche.moveTo(22.9, 4.02).lineTo(25.5, 4.02).lineTo(25.5, 5.1).absarc(24.2, 5.1, 1.3, 0, Math.PI, false).closePath();
+    // Single uninterrupted through-extrusion so the eastern ramp culvert is cleanly open from face to face.
+    extrude(width / 2, width);
   }
-  cross.holes.push(niche);
-  extrude(-width / 2 + recess, recess);
-  if (form.opening === 'ravuvah') box(g, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 1], 0.018);
   for (const s of sides) {
     const x = s * (width / 2 - 0.072);
     const rise = head[1] - foot[1];
@@ -4037,13 +4082,23 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
     const baseRel = foot[1] - a.y;
     const branch = at(g, ramp.foot);
     // Solid whitewashed masonry ramp resting flush on the Azarah floor (Zevachim 62b; Rambam Beis HaBechirah 2:14).
+    // On kevesh_south, cut a matching open arched culvert through the tall east Sovev side ramp where WATER_PATH crosses z = 20.
     const incline = new THREE.Shape();
-    incline
-      .moveTo(0, 0)
-      .lineTo(run, delta.y)
-      .lineTo(run, baseRel)
-      .lineTo(0, baseRel)
-      .closePath();
+    incline.moveTo(0, 0).lineTo(run, delta.y).lineTo(run, baseRel);
+    const sideArchCenter = ramp.foot[2] - culvertZ;
+    if (
+      form.opening === 'ravuvah'
+      && ramp.foot[0] > 0
+      && sideArchCenter - culvertR > 0.5
+      && sideArchCenter + culvertR < run - 0.5
+    ) {
+      const sideArchSpring = baseRel + (springY - foot[1]);
+      incline.lineTo(sideArchCenter + culvertR, baseRel);
+      incline.lineTo(sideArchCenter + culvertR, sideArchSpring);
+      incline.absarc(sideArchCenter, sideArchSpring, culvertR, 0, Math.PI, false);
+      incline.lineTo(sideArchCenter - culvertR, baseRel);
+    }
+    incline.lineTo(0, baseRel).closePath();
     const geo = new THREE.ExtrudeGeometry(incline, { depth: ramp.width, bevelEnabled: false });
     // Shear across X so the entire landing, including its corners, ends
     // at the specified Z gap with no intrusion into the altar.
@@ -5065,6 +5120,34 @@ function serviceAreas(workshop: Workshop) {
     mesh(fitting, mat, tapered(bend, 14, 6, (f) => (0.135 - 0.04 * f) * Math.min(1, 4.5 * (1 - f)) ** 0.8));
     relief(fitting, mat, [0, 0.02, -0.02], [0.24, 0.24, 0.16], 'z');
   }
+  /** Twin-pronged forked Shefatayim hook projecting 1 tefach along +Z (Yechezkel 40:43; Rashi & Radak ad loc.). */
+  function forkedHook(parent: Group, mat: Mat, p: Vec3, size: number, angle = 0) {
+    const fitting = at(parent, p);
+    fitting.rotation.y = angle;
+    fitting.scale.setScalar(size);
+    const shank = new THREE.CatmullRomCurve3(
+      [
+        [0, 0, -0.26],
+        [0, 0.02, 0.16],
+        [0, -0.06, 0.38],
+      ].map((q) => new THREE.Vector3(...q)),
+    );
+    mesh(fitting, mat, tapered(shank, 8, 6, (f) => 0.135 - 0.02 * f));
+    oval(fitting, mat, [0, -0.05, 0.36], [0.15, 0.13, 0.12]);
+    for (const side of sides) {
+      const prong = new THREE.CatmullRomCurve3(
+        [
+          [0, -0.05, 0.34],
+          [side * 0.28, -0.28, 0.50],
+          [side * 0.46, -0.82, 0.78],
+          [side * 0.50, -0.70, 1.10],
+          [side * 0.50, -0.34, 1.18],
+        ].map((q) => new THREE.Vector3(...q)),
+      );
+      mesh(fitting, mat, tapered(prong, 12, 6, (f) => (0.105 - 0.025 * f) * Math.min(1, 4.5 * (1 - f)) ** 0.8));
+    }
+    relief(fitting, mat, [0, 0.02, -0.02], [0.28, 0.24, 0.16], 'z');
+  }
   const posts = section('Nanasim and Ankalios', 'beis_hamitbachayim');
   crowd(posts, BEIS_HAMITBACHAYIM.nanasim.map(({ position }) => place(position)), (pier) => {
     const [post] = BEIS_HAMITBACHAYIM.nanasim;
@@ -5103,7 +5186,7 @@ function serviceAreas(workshop: Workshop) {
   for (const p of NORTH_GATE_SERVICE.hooks) {
     const s = Math.sign(p[0]);
     box(gate, bronze, [p[0] + s * 0.047, p[1], p[2]], [0.105, 0.25, 0.28], 0.023);
-    hook(gate, bronze, p, NORTH_GATE_SERVICE.hookLength, (-s * Math.PI) / 2);
+    forkedHook(gate, bronze, p, NORTH_GATE_SERVICE.hookLength, (-s * Math.PI) / 2);
   }
   const porch = section('Ulam bread tables', 'ulam_tables');
   for (const item of ULAM_TABLES) table(porch, item.material === 'gold' ? m.pureGold : marble, item, true);
@@ -6249,6 +6332,7 @@ function buildMainWorkshop(materials: MaterialLibrary): BuiltVessels {
   menorahSteps(workshop);
   showbread(workshop);
   workshop.named('incense_altar_shmos', () => incense(workshop));
+  goldenAltarTeni(workshop);
   exteriorAltar(workshop);
   basin(workshop);
   const dispose = serviceAreas(workshop);

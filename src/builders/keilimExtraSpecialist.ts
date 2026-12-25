@@ -368,7 +368,12 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
   const iron = b.metal(0x565a62, 0.42, 0.78);
   const ironEdge = b.metal(0x707580, 0.36, 0.82);
   const crust = b.crust();
-  const length = 1.8;
+  // Exact folded Lechem HaPanim dimensions (Menachos 94a–96a; Rambam Temidin uMusafin 5:9):
+  // 10 × 5 tefachim flat sheet folded to 5 tefachim wide (along X, open mold ends) × 6 tefachim across the folded U-walls (along Z) × 7 etzba'os high.
+  const loafW = 5 / 6;
+  const loafH = 7 / 24;
+  const loafD = 1.0;
+  const length = 0.9;
 
   // Marble baker's table
   const table = b.part(partInfo('baker_table',
@@ -392,18 +397,18 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
   // 1. Cold shaping mold: carved cedar bound with iron
   const cold = b.part(partInfo('cold_mold',
     label('Cold Shaping Mold', 'דפוס עיצוב הבצק'),
-    label('Open box · 10 × 5 tefachim before folding', 'תיבה פרוצה · עשרה על חמישה טפחים לפני הקיפול'),
+    label('Open box · 5 × 6 tefachim folded (10 × 5 flat)', 'תיבה פרוצה · 5 × 6 טפחים מקופל (10 × 5 לפני הקיפול)'),
     label('The kneaded dough is pressed here, before it meets the heat, into an open box with its ends folded up. The cedar body and iron bands are illustrative.',
       'את הבצק הלש מהדקים כאן, בטרם יגיע לחום, לצורת תיבה פרוצה שקרנותיה מקופלות. גוף הארז ורצועות הברזל להמחשה.'),
     label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [-0.55, 0.6, -0.5]));
   {
-    const c: Channel = { x: -1.15, y: TABLE_TOP, z: -0.8, length, inner: 0.62, height: 0.3, wall: 0.075, floor: 0.08 };
+    const c: Channel = { x: -1.15, y: TABLE_TOP, z: -0.78, length, inner: 1.02, height: 0.3, wall: 0.075, floor: 0.08 };
     channel(cold, cedar, cedar, c);
     for (const side of signs) {
       rod(cold, cedar, [c.x - length / 2, c.y + c.floor + 0.02, c.z + side * (c.inner / 2 - 0.02)],
         [c.x + length / 2, c.y + c.floor + 0.02, c.z + side * (c.inner / 2 - 0.02)], 0.03, 0.03, 8);
     }
-    for (const offset of [-0.62, 0, 0.62]) {
+    for (const offset of [-0.32, 0, 0.32]) {
       for (const side of signs) {
         const zFace = c.z + side * (c.inner / 2 + c.wall + 0.013);
         plank(cold, iron, [c.x + offset, c.y + (c.floor + c.height) / 2, zFace], [0.1, c.floor + c.height, 0.026], 0.008);
@@ -421,21 +426,21 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
   // 2. Iron oven mold with raised wall flanges
   const oven = b.part(partInfo('iron_mold',
     label('Iron Oven Mold', 'דפוס ברזל לאפייה'),
-    label('Fire-proof frame · raised wall flanges', 'מסגרת עמידה באש · אוגנים בולטים בדפנות'),
+    label('Fire-proof frame · 5 × 6 tefachim inner channel', 'מסגרת עמידה באש · חלל פנימי 5 × 6 טפחים'),
     label('In the oven the iron holds the walls upright while the dough sets, so the open box keeps its shape. Flanges and gussets are illustrative.',
       'בתנור הברזל מחזיק את הדפנות זקופות עד שהבצק מתייצב, וכך התיבה הפרוצה שומרת על צורתה. האוגנים והכתפיים להמחשה.'),
     label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [0.55, 0.6, -0.5]));
   {
-    const c: Channel = { x: 1.15, y: TABLE_TOP, z: -0.8, length, inner: 0.6, height: 0.32, wall: 0.03, floor: 0.035 };
+    const c: Channel = { x: 1.15, y: TABLE_TOP, z: -0.78, length, inner: 1.0, height: 0.32, wall: 0.03, floor: 0.035 };
     channel(oven, iron, iron, c);
     const topY = c.y + c.floor + c.height;
     for (const side of signs) {
-      plank(oven, iron, [c.x, topY - 0.015, c.z + side * (c.inner / 2 + c.wall + 0.085)], [length + 0.12, 0.03, 0.17], 0.008);
-      plank(oven, ironEdge, [c.x, topY + 0.02, c.z + side * (c.inner / 2 + c.wall + 0.16)], [length + 0.12, 0.05, 0.03], 0.008);
-      for (const offset of [-0.7, -0.35, 0, 0.35, 0.7]) {
+      plank(oven, iron, [c.x, topY - 0.015, c.z + side * (c.inner / 2 + c.wall + 0.085)], [length + 0.1, 0.03, 0.17], 0.008);
+      plank(oven, ironEdge, [c.x, topY + 0.02, c.z + side * (c.inner / 2 + c.wall + 0.16)], [length + 0.1, 0.05, 0.03], 0.008);
+      for (const offset of [-0.36, -0.18, 0, 0.18, 0.36]) {
         plank(oven, ironEdge, [c.x + offset, topY - 0.11, c.z + side * (c.inner / 2 + c.wall + 0.035)], [0.035, 0.18, 0.07], 0.008);
       }
-      for (const offset of [-0.8, 0.8]) {
+      for (const offset of [-0.42, 0.42]) {
         oval(oven, ironEdge, [c.x + offset, topY + 0.02, c.z + side * (c.inner / 2 + c.wall + 0.16)], [0.03, 0.03, 0.02], 8);
       }
     }
@@ -448,11 +453,11 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
   // 3. Gold cooling mold: an airy cradle that holds the baked loaf
   const cool = b.part(partInfo('gold_mold',
     label('Golden Cooling Mold', 'דפוס זהב להנחה'),
-    label('Pure gold · slotted cradle', 'זהב טהור · עריסה פרוצה'),
+    label('Pure gold · slotted 5 × 6 tefachim cradle', 'זהב טהור · עריסה פרוצה 5 × 6 טפחים'),
     label('After baking, the loaf is set in a gold mold so it keeps its shape while it cools. The slotted walls and beaded rim are illustrative.',
       'לאחר האפייה מניחים את הלחם בדפוס זהב כדי שישמור על צורתו עד שיצטנן. הדפנות הפרוצות והשפה המעוטרת להמחשה.'),
     label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [-0.55, 0.5, 0.5], true));
-  const goldMold: Channel = { x: -1.15, y: TABLE_TOP + 0.045, z: 0.8, length, inner: 0.66, height: 0.34, wall: 0.035, floor: 0.04 };
+  const goldMold: Channel = { x: -1.15, y: TABLE_TOP + 0.045, z: 0.78, length, inner: 1.04, height: 0.34, wall: 0.035, floor: 0.04 };
   {
     const c = goldMold;
     plank(cool, gold, [c.x, c.y + c.floor / 2, c.z], [length, c.floor, c.inner + 2 * c.wall], 0.012);
@@ -461,8 +466,8 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
       plank(cool, gold, [c.x, c.y + c.floor + 0.02, zWall], [length, 0.04, c.wall], 0.01);
       rod(cool, gold, [c.x - length / 2, c.y + c.floor + c.height, zWall], [c.x + length / 2, c.y + c.floor + c.height, zWall], 0.03, 0.03, 10);
       rod(cool, gold, [c.x - length / 2, c.y + c.floor, zWall], [c.x + length / 2, c.y + c.floor, zWall], 0.024, 0.024, 8);
-      for (const i of range(13)) {
-        const bx = c.x - length / 2 + 0.06 + (i * (length - 0.12)) / 12;
+      for (const i of range(7)) {
+        const bx = c.x - length / 2 + 0.06 + (i * (length - 0.12)) / 6;
         plank(cool, gold, [bx, c.y + c.floor + c.height / 2, zWall], [0.04, c.height - 0.02, c.wall], 0.01);
       }
       for (const end of signs) {
@@ -472,7 +477,7 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
     for (const end of signs) {
       rod(cool, gold, [c.x + end * length / 2, c.y + c.floor, c.z - c.inner / 2 - c.wall], [c.x + end * length / 2, c.y + c.floor, c.z + c.inner / 2 + c.wall], 0.024, 0.024, 8);
       for (const side of signs) {
-        oval(cool, gold, [c.x + end * 0.75, TABLE_TOP + 0.022, c.z + side * 0.3], [0.05, 0.03, 0.05], 10);
+        oval(cool, gold, [c.x + end * 0.36, TABLE_TOP + 0.022, c.z + side * 0.48], [0.05, 0.03, 0.05], 10);
       }
     }
   }
@@ -482,7 +487,7 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
   const loaf = b.part(partInfo('baked_loaf',
     label(isBoat ? 'Baked Lechem HaPanim Loaf (Sefinah Rokedet)' : 'Baked Lechem HaPanim Loaf (Teivah Perutzah)',
       isBoat ? 'חלת לחם הפנים האפויה (ספינה רוקדת)' : 'חלת לחם הפנים האפויה (תיבה פרוצה)'),
-    label('Folded envelope · ends turned up 7 etzbaos', 'מעטפת מקופלת · קרנותיה שבע אצבעות'),
+    label('5 × 6 tefachim folded · ends turned up 7 etzbaos', '5 × 6 טפחים מקופל · קרנותיה שבע אצבעות'),
     label(isBoat
       ? 'Currently showing the horned-boat profile (Sefinah Rokedet, R. Yochanan, Menachos 94b). Switch the Shittah setting to compare the open box, or inspect both side by side on the front comparison plinth.'
       : 'Currently showing the open rectangular box profile (Teivah Perutzah, R. Chanina / Rashi / Rambam). Switch the Shittah setting to compare the horned boat, or inspect both side by side on the front comparison plinth.',
@@ -490,24 +495,24 @@ function buildDefusim(b: SpecialistBuild, lechemShape: 'rambam_box' | 'rashi_boa
         ? 'כעת מוצגת צורת ספינה רוקדת (ר׳ יוחנן, מנחות צ״ד ע״ב). ניתן להחליף את השיטה לצורת תיבה פרוצה, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'
         : 'כעת מוצגת צורת תיבה פרוצה (ר׳ חנינא / רש״י / רמב״ם). ניתן להחליף את השיטה לצורת ספינה רוקדת, או להשוות בין שתי הצורות זו לצד זו על כן ההשוואה שבחזית.'),
     label('Menachos 11:4–5 · Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות י״א, ד׳–ה׳ · מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [-0.55, 1.05, 0.5]));
-  mesh(loaf, crust, loafGeometry([1.667, 0.292, 0.6], 3.1, isBoat), [goldMold.x, goldMold.y + goldMold.floor + 0.002, goldMold.z]);
+  mesh(loaf, crust, loafGeometry([loafW, loafH, loafD], 3.1, isBoat), [goldMold.x, goldMold.y + goldMold.floor + 0.002, goldMold.z]);
 
   // 4b. Side-by-side loaf profile comparison (Teivah Perutzah vs. Sefinah Rokedet)
   const cmp = b.part(partInfo('loaf_profile_comparison',
     label('Loaf Profile Comparison · Box vs. Horned Boat', 'השוואת צורות הלחם · תיבה פרוצה מול ספינה רוקדת'),
     label('R. Chanina / Rashi / Rambam vs. R. Yochanan', 'ר׳ חנינא, רש״י ורמב״ם מול ר׳ יוחנן'),
-    label('Left: Open Rectangular Box (Teivah Perutzah, R. Chanina / Rashi / Rambam) with flat 10 × 5 tefachim base and upright walls. Right: Horned Boat (Sefinah Rokedet, R. Yochanan) tapering upward to peaked corner horns.',
-      'משמאל: תיבה פרוצה (ר׳ חנינא, רש״י ורמב״ם) — בסיס שטוח עשרה על חמישה טפחים ודפנות זקופות. מימין: ספינה רוקדת (ר׳ יוחנן) — קצוותיה עולים ומתחדדים לקרנות.'),
+    label('Left: Open Rectangular Box (Teivah Perutzah, R. Chanina / Rashi / Rambam) with 5 × 6 tefachim folded footprint (10 × 5 flat) and 7-etzba upright walls. Right: Horned Boat (Sefinah Rokedet, R. Yochanan) tapering upward to peaked corner horns.',
+      'משמאל: תיבה פרוצה (ר׳ חנינא, רש״י ורמב״ם) — בסיס מקופל 5 × 6 טפחים (10 × 5 לפני הקיפול) ודפנות זקופות בגובה 7 אצבעות. מימין: ספינה רוקדת (ר׳ יוחנן) — קצוותיה עולים ומתחדדים לקרנות.'),
     label('Menachos 94a–96a · Rambam, Temidin uMusafin 5:8–9', 'מנחות צ״ד ע״א–צ״ו ע״א · רמב״ם, תמידין ומוספין ה׳, ח׳–ט׳'), [0, 0.35, 1.05]));
   {
     const plinthY = 0.14;
-    const plinthZ = 2.38;
-    plank(cmp, marble, [0, plinthY / 2, plinthZ], [3.55, plinthY, 1.08], 0.025);
-    plank(cmp, gold, [0, plinthY + 0.004, plinthZ], [3.38, 0.008, 0.94], 0.003);
-    // Left: Open Rectangular Box (Teivah Perutzah, false)
-    mesh(cmp, crust, loafGeometry([1.28, 0.25, 0.52], 3.1, false), [-0.88, plinthY + 0.01, plinthZ]);
-    // Right: Horned Boat (Sefinah Rokedet, true)
-    mesh(cmp, crust, loafGeometry([1.28, 0.25, 0.52], 5.7, true), [0.88, plinthY + 0.01, plinthZ]);
+    const plinthZ = 2.48;
+    plank(cmp, marble, [0, plinthY / 2, plinthZ], [3.55, plinthY, 1.28], 0.025);
+    plank(cmp, gold, [0, plinthY + 0.004, plinthZ], [3.38, 0.008, 1.14], 0.003);
+    // Left: Open Rectangular Box (Teivah Perutzah, false) — exact 5 × 6 tefachim folded footprint
+    mesh(cmp, crust, loafGeometry([loafW, loafH, loafD], 3.1, false), [-0.82, plinthY + 0.01, plinthZ]);
+    // Right: Horned Boat (Sefinah Rokedet, true) — exact 5 × 6 tefachim folded footprint
+    mesh(cmp, crust, loafGeometry([loafW, loafH, loafD], 5.7, true), [0.82, plinthY + 0.01, plinthZ]);
   }
 
   // 5. Shtei HaLechem mold: twin bays with horned corners
