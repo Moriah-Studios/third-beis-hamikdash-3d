@@ -178,10 +178,25 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
   - In VR canvas rendering (`vrController.ts`), set `ctx.direction = isHe ? 'rtl' : 'ltr'`, render panels with `depthTest: false`, and track UI press consumption between `selectstart` and `select` to prevent trigger-release click-through.
 - **Valid `sourceId` References:**
   - Every `sourceId` in `stories.ts`, `playthroughs.ts`, and `playthroughWorldData.ts` must exist in `SOURCE_ENTRIES` (`src/data/sources.ts`), automatically enforced by `scripts/test.mjs`.
+- **Boot-State Clickability & Pointer-Aware Copy (Rule P6):**
+  - Any fixed banner or control that can appear while `#loader` (`z-index: 60`) is visible (`body:not(.is-ready)`) MUST be styled in `src/styles/base.css` (not only lazy `main.css`), elevated above `#loader` while loading (`body:not(.is-ready) .sw-update-banner { z-index: 65; }`, dropping back to `--z-banner: 48` once `body.is-ready` hides `#loader`), and verified via `document.elementFromPoint()`.
+  - Every UI string telling the user to interact (`tap` vs. `click`) must be pointer-aware via `matchMedia('(pointer: coarse)')` across all 6 languages (`en`, `he`, `yi`, `fr`, `ru`, `es`).
 
 ---
 
-## 7. Required Verification Before Every Commit / Push
+## 7. Seven Anti-Rework Engineering Lessons (`P1`–`P7`, Cycles 7–10 Post-Mortem)
+
+1. **Zero unsourced architectural trim (`P1`):** Never add decorative lips/curbs to sacred vessels or the *Mizbeach* without an explicit primary source (*Middos* 3:3 / *Beis HaBechirah* 2:13–14 leave the *Kevesh* edges flush). Verify exact primary Hebrew texts (*Bava Kamma* 82b canonical 10 vs. *Rambam* 7:14 / *Tosefta*; *Hilchos Shofar* 1:1, 1:6) instead of coding from memory, and never append speculative rationales where *Chazal* state received tradition (*gemara*).
+2. **Global *tzni'us* & *kedushah* discipline (`P2`):** Women's figures across ALL builders (`harHabayisLife.ts`, `jerusalemPilgrims.ts`, `humanFigures.ts`) use loose, un-cinched, floor-length drapes with opaque dark non-leather stockings on *Har HaBayis* / closed modest shoes in city streets (zero bare female legs/feet). Zero church landmarks in Modern Jerusalem. Zero Azarah sitting/sleeping, N–S sleeper orientation (*Beis HaBechirah* 7:9), and floor bedding without bed frames (*Beis HaBechirah* 8:6).
+3. **3×2 rendered-triangle & 10 cm body clearance (`P3`):** Never duplicate coordinates across files (e.g., mikvaos + bathers + audio share one `mikvehSite()` helper). Always test rendered triangles honoring `geometry.drawRange`, picking the uppermost triangle with tunnel openings enabled across all **3 *Amah* sizes (`0.48`, `0.54`, `0.576 m`) × 2 terrain grids (`fine`, `coarse`)**, plus rotated OBB checks and 8-way full-body raycasts from **10 cm ankle height to 2.5 m headroom**.
+4. **Shared geometry ↔ collider parity (`P4`):** Rendered stairs, gates, landings, and Shittah variants must share dimension specs with `WalkGround` solids, include every layout-affecting Shittah key in `groundOf()`'s cache key AND pass it into the solid builder, test bidirectional `WalkGround.step()` across every Shittah option & *amah* size, and verify overhead portal culling never hides open stairwells (like the Huldah Triple Gate shaft).
+5. **Material luminance floor & non-overlapping exploded views (`P5`):** Keep photo-mapped stone tints at linear luminance `>= 0.55` (dark sRGB hexes turn stone pitch black), keep stone finishes matte and restrained, replace untextured flat placeholder slabs on hero masonry, and ensure every Keilim Studio exploded view cleanly separates nested parts without crashing walls together while preserving halachic unity (*Mikshah* *Kapores*+*Cheruvim*, *lo yasuru* *Badim*).
+6. **Boot-state hit-testing & pointer-aware copy (`P6`):** Verify `elementFromPoint()` while `#loader` is up and adapt `"click"` vs. `"tap"` strings to `(pointer: coarse)`.
+7. **Adversarial behavioral tests & cross-model sign-off (`P7`):** Never reuse a builder's own analytic helper to validate its geometry, never silently skip `NaN` ray hits or write `|| true`, prefer behavioral assertions over fragile single-line literal checks in `scripts/test.mjs`, require independent cross-model adversarial review before merge, and deploy to `staging` first.
+
+---
+
+## 8. Required Verification Before Every Commit / Push
 
 1. `npm run typecheck` — zero TypeScript errors.
 2. `npm test` — passes all pure-Hebrew, source-parity, `sourceId`, shittos, story/scene count, and scene-batch checks.
