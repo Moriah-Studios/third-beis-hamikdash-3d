@@ -17,7 +17,7 @@
  */
 import { buildDetailedHuman, HumanAssetBank } from './humanFigures';
 import { SHILOH_DEM, SINAI_DATUM_AT, SINAI_DEM } from '../data/earlyErasDem';
-import { GIVON_HOUSES, GIVON_POOL, GIVON_TERRACE_STEP, GIVON_TUNNEL, givonStairAngle, givonStepY, givonGround, givonHillside, givonPathDistance, givonRock, givonSummit, givonTerraceWall, insideGivonHouse } from '../data/givonGround';
+import { GIVON_HOUSES, GIVON_POOL, GIVON_TERRACE_STEP, GIVON_TUNNEL, givonTunnelHalf, givonVaultY, givonStairAngle, givonStepY, givonGround, givonHillside, givonPathDistance, givonRock, givonSummit, givonTerraceWall, insideGivonHouse } from '../data/givonGround';
 import { ironPlates } from './kolehOrev';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -53,7 +53,7 @@ import {
   AMAH_TRAKSIN, AZARAH_GATES, GALLERY, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, parochesEdgeAt,
 } from '../cinematic/flythrough';
 import type { GalleryPlan, SoregPortals } from '../cinematic/flythrough';
-import { terrainHeightAt } from '../engine/scene';
+import { gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
 import {
   SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, layCollar, layCollarCorner, laySocle, laySocleCorner,
 } from './mountMasonry';
@@ -6650,6 +6650,87 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
 }
 
 /**
+ * Archaeological Context · el-Jib, Pritchard, The Water System of Gibeon (1961).
+ * The lower stair of the Great Pool, distinct from the separate 93-step town
+ * tunnel. The section, light, bearing and shape of the drawing ledge are illustrative.
+ */
+function givonSpring(w: Workshop, rock: THREE.MeshStandardMaterial): void {
+  const p = GIVON_POOL, t = GIVON_TUNNEL;
+  const floor = p.rim - p.waterDepth;
+  const damp = w.ownMaterial(copyProgram(rock.clone(), rock));
+  damp.name = 'givon-spring-limestone';
+  damp.defines = { ...damp.defines, TB_NO_POINT_LIGHTS: '' };
+  damp.vertexColors = true;
+  damp.side = THREE.FrontSide;
+  damp.roughness = 0.53;
+  damp.emissive.setHex(0x381e0c);
+  damp.emissiveIntensity = 0.38;
+  const positions: number[] = [], colors: number[] = [];
+  // Bake warm reflected light onto the cut faces, cooling towards the waterline.
+  const vertex = (v: V3): void => {
+    const [x, y, z] = v;
+    const u = z - t.startZ;
+    const wash = Math.exp(-u / 6) + 0.7 * Math.max(0, Math.cos(0.53 * u + (x - p.x) * 0.45)) ** 3;
+    const wet = smoothstep(z, t.endZ, t.lipZ) * (1 - smoothstep(y, floor, floor + 4));
+    positions.push(x, y, z);
+    colors.push(0.33 + wash * 0.62 - wet * 0.18, 0.25 + wash * 0.34 + wet * 0.10, 0.19 + wash * 0.16 + wet * 0.21);
+  };
+  const face = (a: V3, b: V3, c: V3, d: V3): void => {
+    vertex(a); vertex(b); vertex(c);
+    vertex(a); vertex(c); vertex(d);
+  };
+  // A ring runs up the west face, across the crown and down the east
+  // face. Keep the first cut square so it meets the open shaft exactly.
+  const random = seededRandom(1957);
+  const section = (z: number, y: number): V3[] => {
+    const r = givonTunnelHalf(z), roof = givonVaultY(z);
+    const relief = z === t.startZ ? 0 : r * 0.11;
+    const side = (s: number): V3[] => [
+      [p.x + s * r, z >= t.lipZ ? floor - 2 : y - 1, z],
+      [p.x + s * r, y + 0.04, z],
+      ...[0.28, 0.55, 0.8].map(f => [p.x + s * (r + relief * random()), lerp(y, roof, f) + relief * random(), z] as V3),
+    ];
+    const crown = range(9).map(i => {
+      const u = i / 4 - 1;
+      return [p.x + r * u, roof + relief * (random() - 2.6 * u * u), z] as V3;
+    });
+    return [...side(-1), ...crown, ...side(1).reverse()];
+  };
+  let y = p.rim - p.depth;
+  let ring = section(t.startZ, y);
+  for (let i = p.spiralSteps, z = t.startZ; z < t.backZ; i++) {
+    const nextZ = i < p.steps ? t.startZ + (i - p.spiralSteps + 1) * p.tread : Math.min(z + 1, t.backZ);
+    const r = givonTunnelHalf(z), nextR = givonTunnelHalf(nextZ);
+    const h = i < p.steps ? givonStepY(i) : z < t.lipZ ? floor : floor - 2;
+    const left: V3 = [p.x - r, h, z], right: V3 = [p.x + r, h, z];
+    if (h < y) face([p.x - r, y, z], left, right, [p.x + r, y, z]);
+    face(left, [p.x - nextR, h, nextZ], [p.x + nextR, h, nextZ], right);
+    const next = section(nextZ, h);
+    for (let j = 1; j < ring.length; j++) face(ring[j - 1]!, ring[j]!, next[j]!, next[j - 1]!);
+    ring = next;
+    y = h;
+    z = nextZ;
+  }
+  for (let j = 1; j <= ring.length; j++) {
+    vertex([p.x, floor + 2, t.backZ + 0.62]);
+    vertex(ring[j - 1]!);
+    vertex(ring[j % ring.length]!);
+  }
+  const cut = new THREE.BufferGeometry();
+  cut.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  cut.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  cut.computeVertexNormals();
+  // Keep this small interior out of the exterior shadow batches.
+  const kit = new Kit(w.solids);
+  kit.about('givon_and_nov_mishkan_stations', () => {
+    kit.add(damp, applyBoxUV(cut, 6), false);
+    kit.add(w.water, new THREE.PlaneGeometry(2 * t.chamberHalf, t.backZ - t.lipZ + 0.62)
+      .rotateX(-Math.PI / 2).translate(p.x, floor - 0.18, mid(t.lipZ, t.backZ + 0.62)), false);
+  });
+  kit.flush(null, null);
+}
+
+/**
  * El-Jib on the ground that NASA measured (`data/givonGround.ts`): the summit of the court, the fields and groves below it, and the
  * lower town with the Great Pool. All distances on this layer stay in base amos, independently of the Sanctuary scale.
  */
@@ -6803,7 +6884,7 @@ function givonHill(w: Workshop): void {
     for (const [i, a] of angles.entries()) {
       const b = angles[i + 1] ?? p.start + TAU;
       const mouth = i === p.spiralSteps - 1;
-      wedge(a, b, p.radius, p.radius + 1.5, mouth ? givonStepY(p.spiralSteps) + tunnel.clearance + 0.7 : bottom - 0.2, p.rim - 0.01, bedrock);
+      wedge(a, b, p.radius, p.radius + 1.5, mouth ? givonVaultY(tunnel.startZ) : bottom - 0.2, p.rim - 0.01, bedrock);
       if (i < p.spiralSteps) {
         const y = givonStepY(i);
         if (!mouth) wedge(a, b, inner, p.radius, bottom - 0.14, y, i % 4 ? bedrock : limestone);
@@ -6819,25 +6900,7 @@ function givonHill(w: Workshop): void {
     for (let i = 0; i < 48; i++) wedge(lerp(curbStart, curbEnd, i / 48), lerp(curbStart, curbEnd, (i + 1) / 48),
       p.radius + 0.14, p.radius + 1.15, p.rim, p.rim + 1.7, limestone);
 
-    // The tunnel continues below the town. Leave the mouth and chamber open.
-    const left = p.x - p.width / 2, right = p.x + p.width / 2;
-    for (let i = p.spiralSteps; i < p.steps; i++) {
-      const z = tunnel.startZ + (i - p.spiralSteps) * p.tread;
-      const y = givonStepY(i), roof = y + tunnel.clearance;
-      k.slab(i % 4 ? bedrock : limestone, left, right, y - 0.9, y, z, z + p.tread);
-      k.slab(bedrock, left - 0.6, left, y - 0.6, roof + 0.7, z, z + p.tread);
-      k.slab(bedrock, right, right + 0.6, y - 0.6, roof + 0.7, z, z + p.tread);
-      k.slab(bedrock, left, right, roof, roof + 0.7, z, z + p.tread);
-    }
-    const z = tunnel.endZ, y = p.rim - p.waterDepth;
-    k.slab(bedrock, left, right, y - 0.9, y, z, z + 2);
-    // The ring grows outwards. Abut the last tread at the north face and
-    // let the landing run through the opening, with no second stone sill.
-    k.ring(bedrock, left - 1.8, right + 1.8, z + 0.6, z + 8, 0.6, y - 2, y + 6,
-      { n: [{ a: left, b: right, y0: y - 1, y1: y + tunnel.clearance }] });
-    k.slab(bedrock, left - 1.8, right + 1.8, y + 6, y + 6.6, z + 0.6, z + 8);
-    k.slab(bedrock, left - 1.8, right + 1.8, y - 2.4, y - 2, z + 0.6, z + 8);
-    k.add(w.water, new THREE.PlaneGeometry(p.width + 3.6, 7.4).rotateX(-Math.PI / 2).translate(p.x, y - 0.18, z + 4.3), false);
+    givonSpring(w, bedrock);
 
     // Archaeological Context (Pritchard, Gibeon / el-Jib 1956–1962): rock-cut Iron II industrial wine cellars
     // (bell-shaped underground vats with circular limestone stopper lids) and rock-cut pressing basins on the rock west of the Great Pool.
@@ -13680,6 +13743,7 @@ function herodianChuldahGates(w: Workshop): void {
     return sh.closePath();
   };
 
+  const flights = new Map<Point2, ReturnType<typeof southernSteps>>();
   const buildPortalAndSteps = (
     gateAmos: Point2, gateMeters: Point2, arches: 2 | 3,
   ): void => {
@@ -13735,6 +13799,7 @@ function herodianChuldahGates(w: Workshop): void {
     // The Southern Steps, Ma'alos Har HaBayis: narrow and broad treads by turns, down to the Ophel hillside. The walker stands on
     // the same `southernSteps`, so no stone reaches out over a tread or past a parapet.
     const steps = southernSteps('sheni', arches, terrainHeightAt);
+    flights.set(gateAmos, steps);
     const stepHalf = steps.width / AMAH / 2;
     const cheek = steps.cheek!;
     const course = (u0: number, u1: number, d0: number, d1: number, top: number, veneer: number): void => {
@@ -13824,7 +13889,7 @@ function herodianChuldahGates(w: Workshop): void {
   }));
   plaster.defines = { ...plaster.defines, TB_NO_POINT_LIGHTS: '' };
   water.defines = { ...water.defines, TB_NO_POINT_LIGHTS: '' };
-  const buildMikveh = (anchor: Point2, uOff: number, dOff: number, wide: number, long: number,
+  const bathBuilder = (kit: Kit, meters?: number) => (anchor: Point2, uOff: number, dOff: number, wide: number, long: number,
     kind: 'open' | 'pool' | 'vault' = 'open', angle = yaw): void => {
     const cosS = Math.cos(angle), sinS = Math.sin(angle);
     const wx = anchor[0] + uOff * cosS + dOff * sinS;
@@ -13833,8 +13898,12 @@ function herodianChuldahGates(w: Workshop): void {
     const hl = long / 2;
     const depth = 3.4;
     const rim = 0.65;
-    const grade = (u: number, d: number): number =>
-      terrainHeightAt((wx + u * cosS + d * sinS) * AMAH, (wz - u * sinS + d * cosS) * AMAH) / AMAH;
+    const grade = (u: number, d: number): number => {
+      const x = wx + u * cosS + d * sinS, z = wz - u * sinS + d * cosS;
+      if (!meters) return terrainHeightAt(x * AMAH, z * AMAH) / AMAH;
+      const [gx, , gz] = templeAmosToWorldMeters(x, 0, z, meters / AMAH);
+      return gradedTerrainHeightAt(gx, gz) / meters;
+    };
     // Seat the basin bed above the hillside. Its exposed downhill side is a rock terrace.
     let high = -Infinity;
     let low = Infinity;
@@ -13845,8 +13914,8 @@ function herodianChuldahGates(w: Workshop): void {
         low = Math.min(low, y);
       }
     }
-    // The baths grow with the amah and the hill does not, so the skirt goes under the ground at every amah.
-    for (const u of [-1, 1]) {
+    // Only the fixed pool, vault and western baths need one skirt for every scale.
+    if (!meters) for (const u of [-1, 1]) {
       for (const d of [-hl - rim - 1.1, hl + rim + 1.1, hl + rim + 12.3]) {
         const [x, z] = [wx + u * (hw + rim + 1.1) * cosS + d * sinS, wz - u * (hw + rim + 1.1) * sinS + d * cosS];
         for (const { meters } of Object.values(AMAH_STANDARDS)) {
@@ -13855,9 +13924,14 @@ function herodianChuldahGates(w: Workshop): void {
         }
       }
     }
-    const gy = high + depth + 0.15;
-    const skirt = gy - low + 3.0;
-    const mf = new Face(mk, [wx, gy, wz], angle);
+    // At 48 cm the extra treads are underground. Stop even the buried foundations
+    // short of their highest point under each footprint. The flight descends south.
+    const flight = meters === AMAH ? flights.get(anchor) : undefined;
+    const aboveStep = (d: number) => flight ? flight.floor((dOff + d) * AMAH) / AMAH + 0.06 : -Infinity;
+    const base = Math.max(low - 3, aboveStep(-hl - rim - 1.1));
+    const gy = Math.max(high, base) + depth + 0.15;
+    const skirt = gy - base;
+    const mf = new Face(kit, [wx, gy, wz], angle);
     // Paved rock-cut limestone terrace surround & deep foundation skirt into the Ophel slope
     mf.box(ophelStone, -hw - rim - 1.1, hw + rim + 1.1, -skirt, -depth, -hl - rim - 1.1, hl + rim + 1.1);
     mf.box(ophelStone, -hw - rim - 1.1, -hw, -depth, 0.05, -hl - rim - 1.1, hl + rim + 1.1);
@@ -13925,7 +13999,7 @@ function herodianChuldahGates(w: Workshop): void {
     ];
     const foot = Math.max(...footSamples) - gy;
     const footLow = Math.min(...apronSamples) - gy;
-    const stairBase = Math.min(-skirt, footLow - 3.5);
+    const stairBase = Math.max(Math.min(-skirt, footLow - 3.5), aboveStep(entry) - gy);
     const apronTop = foot + 0.08;
     const approachSteps = Math.max(1, Math.ceil((0.05 - apronTop) / 0.42));
     for (let i = 0; i < approachSteps; i++) {
@@ -13945,17 +14019,38 @@ function herodianChuldahGates(w: Workshop): void {
       .rotateX(-Math.PI / 2).translate(0, -1.65, (waterStart + waterEnd) / 2);
     mf.add(water, waterGeo, false);
   };
+  // The same flights extend down to meet the lowest hillside. At the two
+  // longer standards the extension emerges through the old bath sites. Keep
+  // the pilgrim routes open and seat each alternative on its own terrain.
+  for (const { meters } of Object.values(AMAH_STANDARDS)) {
+    const cluster = new THREE.Group();
+    cluster.name = `Ophel baths · ${meters} m`;
+    const baths = new Kit(cluster);
+    const buildMikveh = bathBuilder(baths, meters);
+    baths.about('ophel_beis_hamikvaos', () => {
+      if (meters === AMAH) {
+        buildMikveh(doubleGate, -38, 48, 6.2, 9.2);
+        buildMikveh(doubleGate, -10, 49, 6.6, 9.6);
+        buildMikveh(doubleGate, 18, 48, 6.2, 9.2);
+        buildMikveh(tripleGate, -16, 48, 6.0, 8.8);
+        buildMikveh(tripleGate, 15, 49, 6.2, 9.2);
+      } else {
+        buildMikveh(doubleGate, -91, 48, 6.2, 9.2);
+        buildMikveh(doubleGate, -76, 49, 6.6, 9.6);
+        buildMikveh(doubleGate, 76, 61, 6.2, 9.2);
+        buildMikveh(tripleGate, -36, 58, 6.0, 8.8);
+        buildMikveh(tripleGate, 36, 49, 6.2, 9.2);
+      }
+    });
+    baths.flush(null, null);
+    cluster.visible = false;
+    mikvaosGroup.add(cluster);
+    w.onShittah(({ amahStandard }) => { cluster.visible = AMAH_STANDARDS[amahStandard].meters === meters; });
+  }
+  const buildMikveh = bathBuilder(mk);
   mk.about('ophel_beis_hamikvaos', () => {
-    // Cluster A: 4 rock-cut pilgrim mikva'os along the Ophel plaza beneath & east of the Double Gate steps
-    // u = -38.0 matches u = -10's 2.85 m curb clearance symmetrically across HULDAH_APPROACH.
-    buildMikveh(doubleGate, -38, 48, 6.2, 9.2);
-    buildMikveh(doubleGate, -10, 49, 6.6, 9.6);
-    buildMikveh(doubleGate, 18, 48, 6.2, 9.2);
     buildMikveh(doubleGate, 88, 30, 25, 20, 'pool');
     buildMikveh(doubleGate, 111, 30, 6.2, 10.4, 'vault');
-    // Cluster B: 2 pilgrim mikva'os at the Triple Gate Ophel approach
-    buildMikveh(tripleGate, -16, 48, 6.0, 8.8);
-    buildMikveh(tripleGate, 15, 49, 6.2, 9.2);
   });
   // Western Wall baths. The stair arcade ends at d=48, the street at
   // d=31.5. These illustrative terrace positions leave both corridors clear.

@@ -29,7 +29,7 @@ export interface StoryScene {
   readonly sourceId?: string;
   /** Hide the standing Sanctuary (e.g. post-Churban ruined Har HaBayis in Makkos 24b). */
   readonly hideTemple?: boolean;
-  /** Keep camera glide coordinates in unscaled real-world metres (matching `Staging.surveyed()`) across all Amah standards. */
+  /** The cast, props and glide use surveyed ground (fixed 48 cm amos), independent of the Temple scale. */
   readonly surveyedCamera?: boolean;
   /** Optional festival/avodah sequence to animate live 3D actors during this scene. */
   readonly sequence?: { readonly id: GuideId; readonly stage: number };
@@ -854,6 +854,11 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
     ],
   },
 };
+
+/** Use one declaration for the camera and the complete cast, including instanced crowds and effects. */
+export const SURVEYED_STORY_SCENES: ReadonlySet<string> = new Set(
+  Object.values(TANACH_STORIES).flatMap(({ scenes }) => scenes.filter(s => s.surveyedCamera).map(s => s.id)),
+);
 
 /** Resolve any canonical or legacy story ID (e.g. `?story=chashmonaim_altar_stones` → `'chanukah_menorah'`). */
 export function resolveStoryId(id: string | null | undefined): StoryId | null {

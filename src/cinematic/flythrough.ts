@@ -51,7 +51,7 @@ import {
 import { EZRA_MOKED_ROOMS, MOKED_TURN, RISHON_VEIL_X } from '../data/eraLayout';
 import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
-import { givonPoolBlocked, givonGround, insideGivonHouse } from '../data/givonGround';
+import { GIVON_POOL, GIVON_TUNNEL, givonPoolBlocked, givonGround, givonTunnelFloor, givonTunnelHalf, givonVaultY, insideGivonHouse } from '../data/givonGround';
 import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/units';
 import type { AmahStandardId } from '../data/units';
 import { drawerCoversScene } from '../ui/drawerDock';
@@ -1320,6 +1320,29 @@ function heichalVessels(floor: number, stone: Span, turns: VesselTurns): Solid[]
   ];
 }
 
+// Surveyed solids in 48 cm amos, transformed with the hill by refreshSolids.
+// The two side cuts widen at the drawing ledge. Stop at the edge of deep water.
+const GIVON_SPRING_WALLS: Solid[] = (() => {
+  const { x, width, rim, waterDepth } = GIVON_POOL;
+  const { startZ, endZ, lipZ, chamberHalf } = GIVON_TUNNEL;
+  const low = rim - waterDepth - 2;
+  const walls = [body(x - chamberHalf, x + chamberHalf, lipZ, lipZ + 0.6, low, givonVaultY(lipZ))];
+  for (const sign of [-1, 1]) {
+    const edge = x + sign * width / 2;
+    const far = x + sign * (chamberHalf + 0.6);
+    const near = edge + sign * 0.6;
+    walls.push({
+      x: [Math.min(edge, near), Math.max(edge, near)], z: [startZ, endZ], base: low, noFloor: true,
+      top: (_, z) => givonVaultY(z),
+    });
+    walls.push({
+      x: [Math.min(edge, far), Math.max(edge, far)], z: [endZ, lipZ], base: low, noFloor: true,
+      top: (px, z) => Math.abs(px - x) >= givonTunnelHalf(z) ? givonVaultY(z) : -Infinity,
+    });
+  }
+  return walls;
+})();
+
 function mishkanGround(turns: VesselTurns, reading: ShittahOptions, givon = false): Solid[] {
   const { courtyard: c } = ERA_LAYOUT.mishkan;
   const floor = 0.04;
@@ -1336,7 +1359,7 @@ function mishkanGround(turns: VesselTurns, reading: ShittahOptions, givon = fals
       ...wall('z', -10.2, 10.2, c.x1 + 9.75, c.x1 + 10.25, floor, 4.9),
     ];
   return [
-    ...(givon ? [] : [...SHARED_APPROACHES, mount(floor)]),
+    ...(givon ? GIVON_SPRING_WALLS : [...SHARED_APPROACHES, mount(floor)]),
     ...wall('x', c.x0, c.x1, c.z0 - 0.2, c.z0 + 0.2, floor, 4.8), ...wall('x', c.x0, c.x1, c.z1 - 0.2, c.z1 + 0.2, floor, 4.8),
     ...wall('z', c.z0, c.z1, c.x0 - 0.2, c.x0 + 0.2, floor, 4.8),
     ...wall('z', c.z0, c.z1, c.x1 - 0.2, c.x1 + 0.2, floor, 4.8, [{ a: -10, b: 10 }]),
@@ -2953,7 +2976,7 @@ export class WalkGround {
     }
     // The surveyed platform and common approaches are siblings of the scaled Temple root.
     // Read their fixed world coordinates through the current canonical frame.
-    const fixed = new Set(this.presentOnly ? solids : this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : SHARED_APPROACHES);
+    const fixed = new Set(this.presentOnly ? solids : this.era === 'givon' ? GIVON_SPRING_WALLS : this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : SHARED_APPROACHES);
     const scale = this.amahMeters / BASE_AMAH_METERS;
     const fromBaseX = (x: number) => this.amosX(x * AMAH);
     this.indexSolids(solids.map((solid) => fixed.has(solid) ? {
@@ -3309,11 +3332,20 @@ export class WalkGround {
     const rayLen = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
     const samples = Math.max(16, Math.min(48, Math.ceil(rayLen / 0.35)));
     const pad = 0.75;
+    const scale = this.amahMeters / AMAH;
+    const spring = this.era === 'givon' && !this.presentOnly
+      && givonTunnelFloor(this.worldX(x0) / AMAH, z0 * scale, y0 * scale) !== null;
     for (let k = 1; k <= samples; k++) {
       const f = k / samples;
       const px = x0 + (x1 - x0) * f;
       const py = y0 + (y1 - y0) * f;
       const pz = z0 + (z1 - z0) * f;
+      if (spring && pz * scale >= GIVON_TUNNEL.startZ) {
+        const floor = givonTunnelFloor(this.worldX(px) / AMAH, pz * scale, py * scale);
+        if (floor === null || py * scale < floor + pad || py * scale > givonVaultY(pz * scale) - VAULT_CLEARANCE / AMAH) {
+          return (k - 1) / samples;
+        }
+      }
       for (let s = 0, n = this.query(px, pz, pad); s < n; s++) {
         const solid = this.solids[this.candidates[s]!]!;
         if (px < solid.x[0] - pad || px > solid.x[1] + pad || pz < solid.z[0] - pad || pz > solid.z[1] + pad) continue;
@@ -3422,7 +3454,9 @@ export class WalkGround {
           }
           if (top > bestAny && !this.blocked(px, pz, top)) bestAny = top;
         };
-        consider(this.baseFloor(px, pz));
+        // Switching from Explore to Walk below Givon must pick the tread
+        // under the eye. An arrival from the map still lands on the hillside.
+        consider(this.baseFloor(px, pz, hasEye ? eye : Infinity));
         for (let s = 0; s < this.solids.length; s++) {
           const solid = this.solids[s]!;
           if (solid.noFloor || px <= solid.x[0] || px >= solid.x[1] || pz <= solid.z[0] || pz >= solid.z[1]) continue;
@@ -3953,6 +3987,7 @@ export class CinematicFlythrough {
       ? this.engine.camera.getWorldPosition(this.tunnelProbe)
       : this.engine.camera.position);
     if (this.ground.presentDayOnly) return false;
+    if (this.era === 'givon') return givonTunnelFloor(cam.x / AMAH, cam.z / AMAH, cam.y / AMAH) !== null;
     const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
     if (this.era === 'bayis_sheni' && sheniMokedTunnelInfo(this.ground.amosX(cam.x), cam.z / this.amahMeters, cam.y / this.amahMeters)) return true;
     const channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era, cam.y);
@@ -3967,6 +4002,10 @@ export class CinematicFlythrough {
   /** True while the walker's feet are inside a navigable tunnel vault. */
   isWalkerInTunnel(): boolean {
     if (!this.isWalking || this.ground.presentDayOnly) return false;
+    if (this.era === 'givon') {
+      const scale = this.amahMeters / AMAH;
+      return givonTunnelFloor(this.ground.worldX(this.feet[0]) / AMAH, this.feet[2] * scale, this.feet[1] * scale) !== null;
+    }
     if (this.era === 'bayis_sheni' && this.feet[1] < 0 && sheniMokedTunnelInfo(this.feet[0], this.feet[2], this.feet[1])) return true;
     const channel = this.ground.channel(this.feet[0], this.feet[2], this.feet[1]);
     if (channel && Number.isFinite(channel.ceiling)) return true;
@@ -4389,6 +4428,25 @@ export class CinematicFlythrough {
       return;
     }
     const prev = this.explorePrevCam;
+    if (this.era === 'givon') {
+      const inside = this.hasExplorePrevCam && givonTunnelFloor(prev.x / AMAH, prev.z / AMAH, prev.y / AMAH) !== null;
+      // A single orbit event may overshoot the roof or the side cut. Follow the
+      // underground level until the eye returns through the open shaft.
+      if (inside && cam.z >= GIVON_TUNNEL.startZ * AMAH) {
+        cam.z = Math.min(cam.z, GIVON_TUNNEL.lipZ * AMAH - 0.2);
+        const r = givonTunnelHalf(cam.z / AMAH) - 0.45;
+        cam.x = THREE.MathUtils.clamp(cam.x, (GIVON_POOL.x - r) * AMAH, (GIVON_POOL.x + r) * AMAH);
+      }
+      const z = cam.z / AMAH;
+      const floor = givonTunnelFloor(cam.x / AMAH, z, inside ? -Infinity : cam.y / AMAH);
+      if (floor !== null) {
+        cam.y = THREE.MathUtils.clamp(cam.y, floor * AMAH + 1.45, givonVaultY(z) * AMAH - VAULT_CLEARANCE);
+        this.engine.camera.lookAt(tgt);
+        this.lastClampCam.copy(cam);
+        this.lastClampTarget.copy(tgt);
+        return;
+      }
+    }
     const prior = this.hasExplorePrevCam && chizkiyahuTunnelInfo(prev.x, prev.z, this.era, prev.y);
     let channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era, cam.y);
     if (prior && prior.offset <= TUNNEL_WALK_RADIUS + 1e-6 && Number.isFinite(prior.ceiling)) {
@@ -4516,8 +4574,10 @@ export class CinematicFlythrough {
       return;
     }
     if (!this.isWalking) return;
-    // Today's platform is surveyed in metres and does not scale with the Temple root.
-    if ((wasInTunnel && this.era === 'bayis_shlishi') || chizkiyahuTunnelInfo(worldX, z * previous, this.era, y * previous)) {
+    // The open shaft and lower passage are both fixed in surveyed metres.
+    const atPool = this.era === 'givon' && !this.ground.presentDayOnly && (wasInTunnel
+      || Math.hypot(worldX / AMAH - GIVON_POOL.x, z * previous / AMAH - GIVON_POOL.z) <= GIVON_POOL.radius + 1.55);
+    if (atPool || (wasInTunnel && this.era === 'bayis_shlishi') || chizkiyahuTunnelInfo(worldX, z * previous, this.era, y * previous)) {
       this.feet = [this.ground.amosX(worldX), y * previous / amahMeters, z * previous / amahMeters];
     }
     if (!this.ground.holds(this.feet)) this.feet = this.ground.stand(this.feet[0], this.feet[2], this.feet[1]) ?? this.feet;
@@ -4819,7 +4879,7 @@ export class CinematicFlythrough {
     this.overheadProbe.set(wx, wy + 1.05, wz);
     const surveyUnit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
     const esplanadeAmos = this.era === 'bayis_sheni' ? 0 : EXISTING_ESPLANADE_Y;
-    const inTunnel = wy / surveyUnit < esplanadeAmos - 0.5 && this.tunnelInfo(wx, wz) !== null;
+    const inTunnel = this.era === 'givon' ? this.isWalkerInTunnel() : wy / surveyUnit < esplanadeAmos - 0.5 && this.tunnelInfo(wx, wz) !== null;
     const indoors = inTunnel ? 1 : interiorAmount(this.modelMeters(this.overheadProbe), this.era);
     return [THREE.MathUtils.lerp(4.5, 2.8, indoors), THREE.MathUtils.lerp(32, 5.2, indoors)];
   }
@@ -4911,7 +4971,7 @@ export class CinematicFlythrough {
       this.target.set(wx, wy + 1.05, wz);
       const surveyUnit = this.era === 'bayis_sheni' ? this.amahMeters : AMAH;
       const esplanadeAmos = this.era === 'bayis_sheni' ? 0 : EXISTING_ESPLANADE_Y;
-      const inTunnel = wy / surveyUnit < esplanadeAmos - 0.5 && this.tunnelInfo(wx, wz) !== null;
+      const inTunnel = this.era === 'givon' ? this.isWalkerInTunnel() : wy / surveyUnit < esplanadeAmos - 0.5 && this.tunnelInfo(wx, wz) !== null;
       const indoors = inTunnel ? 1 : interiorAmount(this.modelMeters(this.target), this.era);
       const desiredDist = THREE.MathUtils.lerp(this.overheadDist, Math.min(this.overheadDist, 5.2), indoors);
       const elev = THREE.MathUtils.lerp(this.overheadPitch, Math.min(this.overheadPitch, 0.36), indoors);
@@ -4937,7 +4997,7 @@ export class CinematicFlythrough {
         anchorY + sVert,
         wz + Math.cos(this.overheadYaw) * sHoriz,
       );
-      const groundHere = terrainHeightAt(this.position.x, this.position.z);
+      const groundHere = this.era === 'givon' ? -Infinity : terrainHeightAt(this.position.x, this.position.z);
       const solidHere = this.ground.cameraFloor(this.ground.amosX(this.position.x), this.position.z / this.amahMeters, this.position.y / this.amahMeters, 0.65 / this.amahMeters + 0.05);
       const minOverY = Math.max(groundHere + 1.0, solidHere !== null ? solidHere * this.amahMeters + 0.65 : -Infinity);
       if (this.position.y < minOverY) this.position.y = minOverY;
@@ -4949,6 +5009,10 @@ export class CinematicFlythrough {
     }
     this.position.set(this.ground.worldX(this.feet[0]), this.eyeHeight * this.amahMeters, this.feet[2] * this.amahMeters);
     this.position.y += bob;
+    // During a fast descent the damped eye can trail the feet by several risers.
+    if (this.era === 'givon' && this.isWalkerInTunnel()) {
+      this.position.y = Math.min(this.position.y, givonVaultY(this.position.z / AMAH) * AMAH - VAULT_CLEARANCE);
+    }
     this.target.set(0, 0, -3).applyEuler(this.rotation.set(this.pitch, this.yaw, 0, 'YXZ')).add(this.position);
   }
 

@@ -1,0 +1,392 @@
+// node scripts/test-givon-tunnel-and-large-amah.mjs
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { createServer } from 'vite';
+import { findCoplanarOverlaps, isDrawn } from './audit-coplanar.mjs';
+
+const vite = await createServer({
+  configFile: false, server: { middlewareMode: true, watch: null, ws: false },
+  appType: 'custom', optimizeDeps: { noDiscovery: true },
+});
+const load = name => vite.ssrLoadModule('/src/' + name + '.ts');
+const near = (a, b, where, eps = 0.001) => assert.ok(Math.abs(a - b) < eps, where + ': ' + a + ' vs ' + b);
+const down = new T.Vector3(0, -1, 0);
+const cast = (meshes, origin, dir = down) => new T.Raycaster(origin, dir).intersectObjects(meshes, true)[0];
+const meshesOf = root => {
+  const out = [];
+  root.traverse(o => { if (o.isMesh && isDrawn(o)) out.push(o); });
+  return out;
+};
+
+try {
+  const { AMAH } = await load('data/dimensions');
+  const { AMAH_STANDARDS, templeAmosToWorldMeters, worldMetersToTempleAmos, storyGlideToWorldMeters } = await load('data/units');
+  const { DEFAULT_SHITTAH } = await load('data/shittos');
+  const { HERODIAN_AMOS: gates, HERODIAN_WALLS_AMOS: { southYaw }, EAST_WALL_SURVEY } = await load('data/herodianMount');
+  const { terrainHeightAt, drawnTerrainHeightAt, buildJerusalemTerrain } = await load('engine/scene');
+  const { southernSteps } = await load('builders/southernFlights');
+  const { WalkGround, CinematicFlythrough } = await load('cinematic/flythrough');
+  const { GIVON_POOL: p, GIVON_TUNNEL: t, givonStepCenter, givonGround, givonTunnelHalf } = await load('data/givonGround');
+  const { FESTIVAL_SITES } = await load('data/events');
+  const { TANACH_STORIES } = await load('data/stories');
+  const { createStoryStage } = await load('builders/storyStage');
+  const { withStoryDrift } = await load('ui/storyTheater');
+  const { kedushahZoneAt } = await load('data/kedushahZones');
+  const sizes = Object.entries(AMAH_STANDARDS);
+  const id = 'eastern_wall_straight_joint';
+  const badge = (await load('data/certainty')).SOURCE_CERTAINTY[id];
+  const i18n = await load('data/i18n');
+  await (await load('data/sourcesIndex')).ensureFullSources();
+  await i18n.ensureHebrewSources();
+  const terms = {
+    en: [/joint/i, /bend|turn/i], he: [/תפר/, /כיפוף|מתכופף|פונה/], yi: [/פֿאַרבינדונג/, /בייג/],
+    fr: [/joint/i, /inflexion|infléchit/i], es: [/junta/i, /quiebre|gira/i], ru: [/шов/, /изгиб|поворачивает/],
+  };
+  for (const lang of Object.keys(terms)) {
+    await i18n.ensureLocaleSources(lang);
+    const card = i18n.getLocalizedSource(id, lang);
+    const notes = card.citations.map(c => c.note.replaceAll(',', '.'));
+    assert.ok(notes[0].includes(String(EAST_WALL_SURVEY.joint)) && !notes[0].includes(String(EAST_WALL_SURVEY.bend)));
+    assert.ok(notes[1].includes(String(EAST_WALL_SURVEY.bend)) && !notes[1].includes(String(EAST_WALL_SURVEY.joint)));
+    for (const text of [card.dimension, card.summary, ...(badge[lang] ? [badge[lang].reason] : [])]) {
+      const line = text.replaceAll(',', '.');
+      const joint = line.indexOf(String(EAST_WALL_SURVEY.joint)), bend = line.indexOf(String(EAST_WALL_SURVEY.bend));
+      assert.ok(joint >= 0 && bend > joint, lang + ' ' + line);
+      assert.match(line.slice(0, bend), terms[lang][0]);
+      assert.match(line.slice(joint), terms[lang][1]);
+    }
+    if (lang === 'he' || lang === 'yi') {
+      const check = o => typeof o === 'string' ? assert.doesNotMatch(o, /\p{Script=Latin}/u) : o && Object.values(o).forEach(check);
+      check(card);
+      if (badge[lang]) check(badge[lang]);
+    }
+  }
+  console.log('PASS East Wall joint and bend, six languages');
+
+  // The app puts the stage at base scale for setup and updates, then restores
+  // the Temple transform about the Even HaShtiyah before each render.
+  const world = new T.Scene(), temple = new T.Group();
+  temple.name = 'Temple eras';
+  const blank = new Proxy({}, { get: (_, key) => key === 'createLinkedVariant'
+    ? () => ({ material: new T.MeshStandardMaterial(), dispose() {} })
+    : key === 'syncLinked' ? () => {} : new T.MeshStandardMaterial() });
+  const hills = buildJerusalemTerrain(blank, new Proxy({}, { get: () => ({ value: new T.Vector3(0, 1, 0) }) }), { vegetation: 0 });
+  const stage = createStoryStage();
+  stage.group.matrixAutoUpdate = false;
+  world.add(temple, stage.group);
+  const scenes = Object.values(TANACH_STORIES).flatMap(story => story.scenes);
+  for (const [key, expected] of Object.entries({
+    omer_kidron_reaping: 31, parah_sightline: 3, parah_ashes: 3, tzidkiyahu_two_walls_gate: 5,
+  })) {
+    const scene = scenes.find(s => s.id === key);
+    assert.equal(scene.surveyedCamera, true);
+    const glide = withStoryDrift(scene, scene.durationSec + 8).glide;
+    for (const coarse of [true, false]) for (const [, { meters }] of sizes) {
+      hills.setCoarse(coarse);
+      const scale = meters / AMAH;
+      temple.scale.setScalar(scale);
+      temple.position.set(...templeAmosToWorldMeters(0, 0, 0, scale));
+      world.updateMatrixWorld(true);
+      const ground = new WalkGround();
+      ground.setEra(scene.era);
+      ground.setAmahMeters(meters);
+      stage.group.matrix.identity();
+      stage.setScene(key, (x, z, y) => ground.stand(x, z, y));
+      const get = name => stage.group.getObjectByName(name);
+      const deck = get('Sha’ar Bein HaChomosayim paved walkway') ?? get('Har HaMishchah ritual terrace');
+      const surface = (x, z) => {
+        const terrain = drawnTerrainHeightAt(x, z);
+        if (!deck) return terrain;
+        const hit = cast([deck], new T.Vector3(x, 20, z));
+        assert.ok(hit && hit.point.y > terrain, key + ' missing deck above ground at ' + [x, z]);
+        return hit.point.y;
+      };
+      for (const time of [0, 1.64, 5, 8, scene.durationSec]) {
+        stage.group.matrix.identity();
+        stage.update(time, time);
+        stage.group.matrix.copy(temple.matrix);
+        world.updateMatrixWorld(true);
+        const at = new T.Vector3(), instance = new T.Matrix4();
+        const people = new Set();
+        stage.group.traverse(o => {
+          if (!o.userData.storyActor) return;
+          const { role, action } = o.userData.storyActor;
+          for (let i = 0; i < (o.isInstancedMesh ? o.count : 1); i++) {
+            if (o.isInstancedMesh) {
+              o.getMatrixAt(i, instance);
+              at.setFromMatrixPosition(instance).applyMatrix4(o.matrixWorld);
+            } else o.getWorldPosition(at);
+            const [x, y, z] = worldMetersToTempleAmos(...at.toArray(), scale);
+            const who = [key, meters, time, role, action, x, y, z].join(' ');
+            assert.ok(kedushahZoneAt(scene.era, x, z, DEFAULT_SHITTAH, y).level <= 2, who);
+            near(at.y, surface(at.x, at.z), who, 0.012);
+            people.add(at.toArray().join(','));
+          }
+        });
+        assert.equal(people.size, expected, key);
+        const surveyed = get('Surveyed story ground');
+        assert.ok(surveyed.matrixWorld.equals(new T.Matrix4()));
+        // Every independent prop (including all the instances) must be in the same
+        // world frame, with no additional scale or offset between it and the ground.
+        for (const o of surveyed.children) assert.ok(o.matrixWorld.equals(o.matrix), o.name);
+        if (key === 'omer_kidron_reaping') {
+          for (const name of ['Furrows', 'Ripening barley', 'Harvested barley sheaves']) {
+            const prop = get(name);
+            prop.getWorldPosition(at);
+            near(at.y, surface(at.x, at.z), name);
+            if (prop.isInstancedMesh) for (let i = 0; i < prop.count; i++) {
+              prop.getMatrixAt(i, instance);
+              at.setFromMatrixPosition(instance).applyMatrix4(prop.matrixWorld);
+              near(at.y, surface(at.x, at.z) + 0.08, name, 0.04);
+            }
+          }
+        } else if (key.startsWith('parah_')) {
+          for (const name of ['Cedarwood pyre', ...(key === 'parah_ashes'
+            ? ['Ash urns, cedar, hyssop and crimson wool', 'Amber flame', 'Yellow-white flame cores', 'Wood smoke of the pyre'] : [])]) {
+            get(name).getWorldPosition(at);
+            near(at.y, surface(at.x, at.z), name, 0.01);
+          }
+          const bridge = get('Kidron arches upon arches').getWorldPosition(at);
+          near(bridge.x, templeAmosToWorldMeters(FESTIVAL_SITES.bayis_sheni.causeway.x0, 0, 0, scale)[0], 'Shushan approach');
+        } else {
+          const garden = get('Gan HaMelech terraced grove');
+          for (const { x, y, z } of garden.userData.ganTrees) assert.ok(y >= drawnTerrainHeightAt(x, z));
+          let braziers = 0;
+          stage.group.traverse(o => {
+            if (!o.userData.storyBrazier) return;
+            const { x, y, z } = o.getWorldPosition(at);
+            const hit = cast([get('Sha’ar Bein HaChomosayim double-walled gatehouse')], new T.Vector3(x, y + 0.2, z));
+            near(hit?.point.y, y, 'brazier on stone');
+            braziers++;
+          });
+          assert.equal(braziers, 4);
+        }
+      }
+      for (const coord of ['pos', 'target']) for (let j = 1; j < glide.length; j++) {
+        const point = i => new T.Vector3(...storyGlideToWorldMeters(glide[i][coord], scale, scene.surveyedCamera));
+        for (let k = 0; k <= 100; k++) {
+          const { x, y, z } = point(j - 1).lerp(point(j), k / 100);
+          assert.ok(y > drawnTerrainHeightAt(x, z) + 0.2, key + ' ' + coord + ' below terrain at ' + [x, y, z]);
+        }
+      }
+      const owned = new Set();
+      for (const name of ['Furrows', 'Harvested barley sheaves', 'Ripening barley', 'Cedarwood pyre',
+        'Har HaMishchah ritual terrace', 'Kidron arches upon arches', 'Sha’ar Bein HaChomosayim paved walkway',
+        'Sha’ar Bein HaChomosayim double-walled gatehouse']) {
+        get(name)?.traverse(o => {
+          if (!o.isMesh) return;
+          for (const r of [o.geometry, ...[o.material].flat(), ...(o.isInstancedMesh ? [o] : [])]) {
+            owned.add(r);
+            r.addEventListener('dispose', () => owned.delete(r));
+          }
+        });
+      }
+      assert.ok(owned.size > 0);
+      stage.clear();
+      assert.equal(owned.size, 0, key + ' leaked prop resources');
+      assert.equal(stage.group.children.length, 0);
+    }
+    console.log('PASS', key, expected, 'people, props, terrain, camera drift and kedushah at all three scales');
+  }
+  stage.dispose();
+  hills.dispose();
+
+  // Only the paint operations of the offline builders require a canvas.
+  const pen = new Proxy({}, {
+    get: (_, key) => key === 'getImageData' || key === 'createImageData'
+      ? (...size) => ({ data: new Uint8ClampedArray(4 * size.at(-1) * size.at(-2)) })
+      : key === 'measureText' ? () => ({ width: 10 }) : () => new Proxy({}, { get: () => () => {} }),
+    set: () => true,
+  });
+  globalThis.ImageData ??= class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+  globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) };
+  const { createMaterialLibrary } = await load('materials/textures');
+  const lib = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+  const house = (await load('builders/templeArchitecture')).buildLentArchitecture(lib);
+  const vessels = (await load('builders/sacredVessels')).buildSacredVessels(lib);
+  const surveyRoot = new T.Group();
+  const eras = (await load('builders/templeEras')).buildTempleEras(lib, [house.group, vessels.group], {
+    persistentGeometryCache: false, surveyRoot, kohanimGroup: new T.Group(),
+  });
+  world.add(surveyRoot);
+  temple.add(eras.group);
+  const apply = (amahStandard, meters) => {
+    temple.scale.setScalar(meters / AMAH);
+    temple.position.set(...templeAmosToWorldMeters(0, 0, 0, meters / AMAH));
+    eras.applyShittah({ ...DEFAULT_SHITTAH, amahStandard });
+    world.updateMatrixWorld(true);
+  };
+  const disposed = new Set(), tracked = new Set();
+  const track = resource => {
+    if (tracked.has(resource)) return;
+    tracked.add(resource);
+    resource.addEventListener('dispose', () => disposed.add(resource));
+  };
+  try {
+    eras.setEra('givon');
+    for (const [standard, { meters }] of sizes) {
+      apply(standard, meters);
+      const pool = meshesOf(surveyRoot).filter(o => o.userData.sourceId === 'givon_and_nov_mishkan_stations');
+      for (const mesh of pool) assert.equal(mesh.material.defines.TB_NO_POINT_LIGHTS, '');
+      const rock = pool.find(o => o.material.name === 'givon-spring-limestone');
+      assert.ok(rock && !rock.castShadow && rock.material.side === T.FrontSide && rock.material.defines.TB_NO_POINT_LIGHTS === '');
+      assert.equal(findCoplanarOverlaps(pool).sites.length, 0);
+      track(rock.geometry);
+      track(rock.material);
+      const ground = new WalkGround();
+      ground.setEra('givon');
+      ground.setAmahMeters(meters);
+      const film = Object.assign(Object.create(CinematicFlythrough.prototype), {
+        ground, era: 'givon', lastClampCam: new T.Vector3(), lastClampTarget: new T.Vector3(),
+        engine: { camera: new T.PerspectiveCamera() }, controls: { target: new T.Vector3() },
+        explorePrevCam: new T.Vector3(), hasExplorePrevCam: true,
+        position: new T.Vector3(), target: new T.Vector3(), rotation: new T.Euler(),
+        currentMode: 'explore', isWalking: true, deterministic: true, pitch: 0, yaw: 0,
+      });
+      const steps = Array.from({ length: 79 }, (_, i) => givonStepCenter(i));
+      const bottom = steps.at(-1)[1];
+      steps.push([p.x, bottom, t.endZ + 1], [p.x, bottom, t.lipZ - 1], [p.x + 2, bottom, t.lipZ - 1]);
+      const place = ([x, y, z]) => worldMetersToTempleAmos(x * AMAH, y * AMAH, z * AMAH, meters / AMAH);
+      let feet = place(steps[0]);
+      for (const step of [...steps, ...steps.slice(0, -1).reverse()]) {
+        const [x, y, z] = place(step);
+        feet = [...ground.step(feet, x - feet[0], z - feet[2])];
+        near(Math.hypot(x - feet[0], y - feet[1], z - feet[2]), 0, 'walk to ' + step);
+        assert.ok(ground.holds(feet));
+        if (step[2] < t.startZ) continue;
+        near(ground.stand(x, z, y + ground.eyeHeightAmos)?.[1], y, 'enter Walk from the tunnel');
+        film.feet = feet;
+        assert.ok(film.isWalkerInTunnel());
+        const origin = new T.Vector3(...step).multiplyScalar(AMAH);
+        const eye = origin.clone().add(new T.Vector3(0, 1.65, 0));
+        near(cast(pool, eye)?.point.y, origin.y, 'stone under feet');
+        const roof = cast(pool, eye, new T.Vector3(0, 1, 0));
+        assert.ok(roof && roof.point.y > origin.y + 2, 'headroom at ' + step);
+        film.eyeHeight = y + ground.eyeHeightAmos + 3;
+        film.perspective = 'first_person';
+        film.walkView();
+        assert.ok(film.position.y < roof.point.y - 0.2 && film.position.y >= eye.y, 'descending eye clearance');
+        film.eyeHeight = y + ground.eyeHeightAmos;
+        film.perspective = 'overhead';
+        film.overheadDist = 8;
+        film.overheadPitch = 0.6;
+        for (const yaw of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+          film.overheadYaw = yaw;
+          film.walkView();
+          assert.ok(cast(pool, film.position, new T.Vector3(0, 1, 0)) || film.position.z < t.startZ * AMAH,
+            'overhead camera escaped at ' + [meters, step, yaw, film.position.toArray()]);
+        }
+        assert.equal(film.isCameraInTunnel(eye), true);
+        film.explorePrevCam.copy(eye);
+        const cam = film.engine.camera.position;
+        cam.copy(eye).setY(roof.point.y + 3);
+        film.lastClampEra = null;
+        film.clampCameraAboveGround();
+        assert.ok(cam.y >= origin.y + 1.45 - 1e-5 && cam.y < roof.point.y - 0.15, 'eye under roof');
+        const hill = givonGround(step[0], step[2]);
+        near(ground.cameraFloor(x, z, hill * AMAH / meters + 3) * meters, hill * AMAH, 'town above stair');
+        for (const sign of [-1, 1]) {
+          assert.ok(cast([rock], eye, new T.Vector3(sign, 0, 0)), 'missing side wall');
+          const [wallX] = place([p.x + sign * givonTunnelHalf(step[2]), step[1], step[2]]);
+          assert.ok(ground.blocked(wallX, z, y));
+          const hit = ground.step(feet, sign * 9, 0);
+          assert.ok(Math.abs(ground.worldX(hit[0]) / AMAH - p.x) < givonTunnelHalf(hit[2] * meters / AMAH));
+        }
+        assert.ok(ground.rayClearFraction(x, y + 2.8, z, x, y + 15, z) < 1);
+      }
+      const ledge = place([p.x, bottom, t.lipZ - 1]);
+      assert.ok(ground.step(ledge, 0, 10)[2] * meters < t.lipZ * AMAH);
+      const water = cast(pool, new T.Vector3(p.x, bottom + 1, t.lipZ + 2).multiplyScalar(AMAH));
+      near(water?.point.y, (bottom - 0.18) * AMAH, 'water surface');
+      track(water.object.geometry);
+      track(water.object.material);
+      film.perspective = 'first_person';
+      for (const at of [steps[p.spiralSteps - 1], steps[p.steps - 1], steps.at(-1)]) {
+        film.feet = place(at);
+        for (const [, size] of [...sizes, [standard, { meters }]]) {
+          film.setAmahMeters(size.meters);
+          const [x, y, z] = film.feet;
+          near(ground.worldX(x), at[0] * AMAH, 'switch amah, x');
+          near(y * size.meters, at[1] * AMAH, 'switch amah, y');
+          near(z * size.meters, at[2] * AMAH, 'switch amah, z');
+        }
+      }
+      console.log('PASS', meters, 'Givon stairs and ledge, headroom, both walls, camera, water and coplanar audit');
+    }
+
+    eras.setEra('bayis_sheni');
+    const baths = eras.group.getObjectByName('ophel-pilgrim-mikvaos');
+    const { resolveStepLayout, routeToStation } = await load('data/playthroughWorldData');
+    const c = Math.cos(southYaw), s = Math.sin(southYaw);
+    const flights = [2, 3].map(bays => {
+      const flight = southernSteps('sheni', bays, terrainHeightAt);
+      const [gx, gz] = bays === 2 ? gates.doubleGate : gates.tripleGate;
+      return { ...flight, gx, gz };
+    });
+    // Test the actual batch triangles in each gate's frame, including the
+    // foundations and approach stairs. At 48 cm only subsurface treads
+    // can share a footprint, below the entire triangle.
+    for (const [standard, { meters }] of [...sizes, sizes[0]]) {
+      apply(standard, meters);
+      const active = baths.children.filter(o => o.isGroup && o.visible);
+      assert.equal(active.length, 1);
+      const meshes = meshesOf(active[0]);
+      const water = meshes.find(o => o.material.transparent);
+      assert.equal(water.geometry.index.count, 5 * 6);
+      // Baths are decorative masonry, so the auto-walk collider check alone
+      // cannot catch a bath drawn across a pilgrim's path through the plaza.
+      for (const [route, k] of [
+        ['oleh_regel_pesach', 0], ['oleh_regel_pesach', 1], ['bikkurim_shavuos', 0],
+        ['bikkurim_shavuos', 1], ['sukkos_simchas_beis_hashoevah', 0],
+      ]) {
+        const layout = resolveStepLayout(route, k, 'bayis_sheni');
+        let [x, z] = layout.spawnAmos;
+        for (const [ex, ez] of routeToStation(layout, x, z)) {
+          const count = Math.max(1, Math.ceil(Math.hypot(ex - x, ez - z) / 0.5));
+          for (let i = 0; i <= count; i++) for (const dx of [-1, 0, 1]) {
+            const origin = new T.Vector3(...templeAmosToWorldMeters(x + dx + (ex - x) * i / count, 80,
+              z + (ez - z) * i / count, meters / AMAH));
+            assert.ok(!cast(meshes, origin), route + ' crosses a bath at ' + origin.toArray());
+          }
+          [x, z] = [ex, ez];
+        }
+      }
+      for (const mesh of meshes) {
+        track(mesh.geometry);
+        const { index, attributes } = mesh.geometry;
+        const vertex = new T.Vector3();
+        for (const f of flights) {
+          for (let i = 0; i < index.count; i += 3) {
+            let left = Infinity, right = -Infinity, nearD = Infinity, bottom = Infinity;
+            for (let j = 0; j < 3; j++) {
+              vertex.fromBufferAttribute(attributes.position, index.getX(i + j)).applyMatrix4(mesh.matrixWorld);
+              const [x, y, z] = worldMetersToTempleAmos(...vertex.toArray(), meters / AMAH);
+              const u = ((x - f.gx) * c - (z - f.gz) * s) * AMAH;
+              const d = ((x - f.gx) * s + (z - f.gz) * c) * AMAH;
+              left = Math.min(left, u);
+              right = Math.max(right, u);
+              nearD = Math.min(nearD, d);
+              bottom = Math.min(bottom, y * AMAH);
+            }
+            if (left > f.width / 2 + f.cheek.wide || right < -f.width / 2 - f.cheek.wide || nearD > f.last) continue;
+            assert.ok(meters === AMAH && nearD > f.end && bottom > f.floor(nearD - 1e-4) + 0.01,
+              'bath crossing flight ' + [meters, left, right, nearD, bottom, f.floor(nearD)]);
+          }
+        }
+      }
+      console.log('PASS', meters, 'five Ophel baths clear of both flights');
+    }
+  } finally {
+    eras.dispose();
+    house.dispose?.();
+    vessels.dispose?.();
+    lib.dispose();
+    delete globalThis.document;
+  }
+  assert.ok(tracked.size >= 4);
+  assert.equal(disposed.size, tracked.size, 'spring and bath resources released');
+  assert.equal(surveyRoot.children.length, 0);
+  console.log('PASS', disposed.size, 'resources released');
+} finally {
+  await vite.close();
+}

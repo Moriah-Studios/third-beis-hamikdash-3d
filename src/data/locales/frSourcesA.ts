@@ -237,9 +237,15 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   eastern_wall_straight_joint: {
     title: '« Joint droit » du mur oriental (la couture) et inflexion de maçonnerie · Contexte archéologique',
-    dimension: '~32 m au nord de l’angle sud-est · joint vertical et inflexion',
+    dimension: 'Au nord de l’angle sud-est · joint droit à 32,2 m · inflexion à 79,2 m',
     summary:
-      'À environ 32 m au nord de l’angle sud-est le long du mur oriental, un joint vertical net (« le joint droit ») et une légère inflexion d’alignement marquent l’endroit où l’extension méridionale hérodienne à feuillure plate jouxte des assises à bossage antérieures à Hérode (hasmonéennes ou plus anciennes). Présenté strictement comme contexte archéologique aux côtés du Har HaBayith de 500 × 500 coudées de Michna Midoth 2:1 ; il ne prévaut pas sur les sources primaires de la Torah ni de ‘Hazal.',
+      'À 32,2 m au nord de l’angle sud-est, le joint vertical du mur oriental (« la couture ») marque la jonction entre l’extension méridionale d’Hérode et les assises plus anciennes. Le mur reste rectiligne jusqu’à 79,2 m au nord du même angle, où il s’infléchit légèrement vers l’est. Ces observations archéologiques ne changent pas les dimensions du Har HaBayith données par la Michna Midoth 2:1, soit 500 × 500 coudées.',
+    citationNotes: [
+      { work: 'Charles Warren, The Recovery of Jerusalem', note: 'À 32,2 m au nord de l’angle sud-est, un joint vertical marque un changement dans la taille des pierres.' },
+      { work: 'Charles Warren et Claude Conder, Survey of Western Palestine', note: 'Le mur reste rectiligne sur 260 pieds (79,2 m) depuis cet angle, puis s’infléchit légèrement vers l’est.' },
+      { work: 'Michna Midoth', note: 'Le Har HaBayith mesure 500 coudées sur 500.' },
+      { work: 'Rambam, Hilkhoth Beith HaBe’hira', note: 'Donne les dimensions du Har HaBayith et décrit le mur qui l’entoure.' },
+    ],
   },
   se_herodian_vaults_stables: {
     title: 'Voûtes souterraines hérodiennes sud-est (« Écuries de Salomon ») · Contexte archéologique',
