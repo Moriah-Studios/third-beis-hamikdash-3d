@@ -617,9 +617,12 @@ try {
       const rc = new THREE.Raycaster();
       const local = new THREE.Matrix4(), world = new THREE.Matrix4();
       const pos = new THREE.Vector3();
+      const invSqrt2 = Math.SQRT1_2;
       const bodyRays = [
         new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
         new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
+        new THREE.Vector3(invSqrt2, 0, invSqrt2), new THREE.Vector3(-invSqrt2, 0, invSqrt2),
+        new THREE.Vector3(invSqrt2, 0, -invSqrt2), new THREE.Vector3(-invSqrt2, 0, -invSqrt2),
       ];
       let checked = 0;
       let maxErr = 0;
@@ -671,8 +674,8 @@ try {
             !downEnc,
             `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(1)}) is enclosed/intersecting solid ${downEnc?.object.name} at y=${downEnc?.point.y.toFixed(2)}`,
           );
-          // Horizontal torso clearance (0.28 m radius at knee/chest/head heights)
-          for (const hOff of [0.35, 1.0, 1.65]) {
+          // Horizontal lower-body & torso clearance (0.28 m radius at ankle/knee/chest/head heights, incl. bridge plank risers)
+          for (const hOff of [0.10, 0.22, 0.35, 1.0, 1.65]) {
             for (const dir of bodyRays) {
               rc.set(new THREE.Vector3(pos.x, pos.y + hOff, pos.z), dir);
               const sideHit = rc.intersectObjects(solidObstacles, false)[0];

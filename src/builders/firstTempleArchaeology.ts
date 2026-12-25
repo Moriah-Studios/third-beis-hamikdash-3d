@@ -72,7 +72,10 @@ export function firstTempleMoatBridgeSurfaceY(
   const zEnd = Math.min(southZM, z0 + BRIDGE_PLANK_STEP_M - 0.06);
   const zMid = (z0 + zEnd) * 0.5;
   const onWearTread = Math.abs(xM - xCenterM) <= widthM * 0.5 - 0.72;
-  const snappedZ = Math.max(z0 + 0.12, Math.min(zEnd - 0.12, zM));
+  // Center pilgrims along each timber plank so full rotated robe/ankle footprints (>= 0.32 m radius)
+  // clear both adjacent stepped plank risers cleanly.
+  const plankPad = Math.min(0.36, (zEnd - z0) * 0.48);
+  const snappedZ = Math.max(z0 + plankPad, Math.min(zEnd - plankPad, zM));
   const plankY = deckAt(zMid) + (onWearTread ? 0.09 : 0.06);
   if (sillY >= plankY) return { y: sillY, snappedZ: zM };
   return { y: plankY, snappedZ };

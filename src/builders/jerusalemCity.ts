@@ -4992,7 +4992,7 @@ export function buildJerusalemCity(
         pz = Math.max(245.0, pz);
         if (pz >= 319.2 && pz < FIRST_TEMPLE_MOAT_BRIDGE.northZM) pz = 318.2;
         if (pz >= FIRST_TEMPLE_MOAT_BRIDGE.northZM && pz <= FIRST_TEMPLE_MOAT_BRIDGE.southZM) {
-          px = FIRST_TEMPLE_MOAT_BRIDGE.xCenterM + (pilgrimRand() - 0.5) * (FIRST_TEMPLE_MOAT_BRIDGE.widthM - 1.8);
+          px = FIRST_TEMPLE_MOAT_BRIDGE.xCenterM + (pilgrimRand() - 0.5) * (FIRST_TEMPLE_MOAT_BRIDGE.widthM - 2.2);
           const surf = firstTempleMoatBridgeSurfaceY(px, pz, terrainHeightAt);
           pz = surf.snappedZ;
           py = surf.y;
