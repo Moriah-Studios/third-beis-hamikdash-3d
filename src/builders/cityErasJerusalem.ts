@@ -821,9 +821,9 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   market(plot, rand, stalls, streets, [[-262, 372], [-214, 402], [-160, 412]], 5, TINT.paving, 0.6);
   // East-West Tyropoeon Market Street running from the Second Wall opening (x = -398, z = 0) toward the Western Wall.
   market(plot, rand, stalls, streets, [[-408, 0], [-318, 0], [-216, 0]], 5.8, TINT.paving, 0.72);
-  // North-South Tyropoeon Valley lane split cleanly at the East-West Market curbs (z = ±3.05, zero coplanar intersection overlap).
-  drapedWay(streets, ground, [[-238, 78], [-238, 3.05]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
-  drapedWay(streets, ground, [[-238, -3.05], [-238, -192]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
+  // North-South Tyropoeon Valley lane split flush at the East-West Market edges (z = ±2.90, 0 gap & 0 coplanar overlap).
+  drapedWay(streets, ground, [[-238, 78], [-238, 2.90]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
+  drapedWay(streets, ground, [[-238, -2.90], [-238, -192]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
 
   drapedWay(streets, ground, ridge, 6.4, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
   for (let i = 1; i < ridge.length; i++) {

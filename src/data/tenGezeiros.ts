@@ -381,12 +381,12 @@ export const TEN_GEZEIROS: readonly TenGezeirahEntry[] = [
       es: 'Jerusalén no puede convertirse en una Ir HaNidajat',
     },
     halachah: {
-      en: 'Jerusalem can never be adjudicated or destroyed under the laws of an Ir HaNidachas (subverted city, Devarim 13:13–19; Bava Kamma 82b; Sanhedrin 16b).',
+      en: 'Jerusalem can never be adjudicated or destroyed under the laws of an Ir HaNidachas (subverted city, Devarim 13:13–19; Bava Kamma 82b).',
       he: 'אין ירושלים נעשית עיר הנדחת לעולם, ואינה נידונת בדין שריפת העיר ורכוש יושביה.',
       yi: 'ירושלים קען קיינמאל נישט ווערן קיין עיר הנדחת און ווערט נישט געמשפט מיטן דין פון עיר הנדחת.',
-      fr: 'Jérusalem ne peut jamais être condamnée selon les lois d’une ville subvertie (Devarim 13:13–19 ; Bava Kamma 82b ; Sanhedrin 16b).',
+      fr: 'Jérusalem ne peut jamais être condamnée selon les lois d’une ville subvertie (Devarim 13:13–19 ; Bava Kamma 82b).',
       ru: 'Иерусалим никогда не может быть осуждён по законам совращённого города (ир ха-нидахат; Дварим 13:13–19; Бава Кама 82б).',
-      es: 'Jerusalén nunca puede ser juzgada ni destruida bajo las leyes de una ciudad subvertida (Devarim 13:13–19; Bavá Kamá 82b; Sanhedrín 16b).',
+      es: 'Jerusalén nunca puede ser juzgada ni destruida bajo las leyes de una ciudad subvertida (Devarim 13:13–19; Bavá Kamá 82b).',
     },
     rationale: {
       en: 'The verse specifies "in one of your cities" (Devarim 13:13), referring to cities divided among the tribes, whereas Jerusalem belongs collectively to all Israel and was chosen as the eternal site of the Beis HaMikdash (Bava Kamma 82b; Rambam, Avodas Kochavim 4:4).',
@@ -406,7 +406,6 @@ export const TEN_GEZEIROS: readonly TenGezeirahEntry[] = [
     },
     citations: [
       { work: 'Bavli Bava Kamma', ref: '82b' },
-      { work: 'Bavli Sanhedrin', ref: '16b' },
       { work: 'Devarim', ref: '13:13–19' },
       { work: 'Rambam, Hilchos Avodas Kochavim', ref: '4:4' },
     ],
@@ -759,12 +758,12 @@ export const TEN_GEZEIROS: readonly TenGezeirahEntry[] = [
       es: 'No se dejaba pasar la noche a ningún difunto dentro de Jerusalén; se le daba sepultura el mismo día fuera de la ciudad consagrada.',
     },
     rationale: {
-      en: 'Preserves the heightened sanctity and ritual purity of the city surrounding the Beis HaMikdash and honors the Torah’s principle of prompt burial (Bava Kamma 82b; Rambam, Beis HaBechirah 7:14).',
-      he: 'משום קדושת העיר המקפת את בית המקדש וטהרתה, וכבוד המת בקבורה מידית.',
-      yi: 'צוליב דער קדושה און טהרה פון דער שטאט ארום דעם בית המקדש און כבוד המת.',
-      fr: 'Préserve la sainteté et la pureté rituelle de la cité entourant le Sanctuaire tout en honorant le défunt.',
-      ru: 'Оберегает особую святость и ритуальную чистоту города вокруг Храма и чтит предписание о незамедлительном погребении.',
-      es: 'Preserva la santidad y pureza ritual de la ciudad que rodea al Santuario y honra la sepultura inmediata.',
+      en: 'Bava Kamma 82b and Rashi transmit this prohibition as a received tradition (gemara) without stating an explicit reason (Rambam, Beis HaBechirah 7:14 likewise codifies the law without specifying a rationale); later commentators connect it with maintaining the heightened sanctity and ritual purity of the city surrounding the Beis HaMikdash.',
+      he: 'בבבא קמא פב ע״ב וברש״י מובא דין זה כגמרא מקובלת בלא טעם מפורש (וכן סתם הרמב״ם בית הבחירה ז:יד); המפרשים מקשרים זאת לשמירת קדושת העיר המקפת את בית המקדש וטהרתה.',
+      yi: 'אין בבא קמא פב ע״ב און אין רש״י ווערט דער דין איבערגעגעבן אלס א מקובלע גמרא אן אן אויסגעשפראכענעם טעם (און אויך דער רמב״ם ברענגט עס סתם); מפרשים פארבינדן עס מיט דער קדושה און טהרה פון ירושלים ארום דעם בית המקדש.',
+      fr: 'Bava Kamma 82b et Rashi transmettent cette règle comme une tradition reçue (guemara) sans énoncer de motif explicite (le Rambam, Beis HaBechirah 7:14, la codifie de même sans raison) ; des commentateurs la relient toutefois à la sainteté et à la pureté de la cité entourant le Sanctuaire.',
+      ru: 'Бава Кама 82б и Раши передают этот запрет как принятую традицию (гемара) без указания отдельной причины (Рамбам, Бейт ха-Бхира 7:14, также приводит его без обоснования); позднейшие комментаторы связывают его с сохранением особой святости и чистоты города вокруг Храма.',
+      es: 'Bavá Kamá 82b y Rashi transmiten esta norma como tradición recibida (guemará) sin enunciar un motivo explícito (el Rambám, Beit HaBejirá 7:14, también la codifica sin añadir razón); diversos comentaristas la vinculan con la santidad y pureza ritual de la ciudad que rodea al Santuario.',
     },
     visualDemo: {
       en: 'Extra-mural rock-cut burial caves on the Kidron and Hinnom slopes (plus northern cemeteries in Bayis Sheni) sit outside the city gates for same-day burial.',

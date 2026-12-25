@@ -65,17 +65,25 @@ function emitEntrySteps(
     site.x + u * cos + v * sin,
     site.z - u * sin + v * cos,
   ];
-  const [wx0, wz0] = toWorld(doorLocalX, doorLocalZ + 0.35);
-  const drop0 = floorY - ground.top(wx0, wz0);
-  if (drop0 <= 0.20) return;
+  // Sample the lowest of analytic, fine, and coarse rendered terrain across the threshold width so
+  // coarse/fine dips never leave an unstepped vertical drop (e.g. northern Tyropoeon court).
+  const minGroundSpan = (localZ: number): number => {
+    let lo = Infinity;
+    for (const du of [-doorHalfW * 0.75, 0, doorHalfW * 0.75]) {
+      const [wx, wz] = toWorld(doorLocalX + du, localZ);
+      lo = Math.min(lo, ground.top(wx, wz), ground.low(wx, wz));
+    }
+    return lo;
+  };
+  const drop0 = floorY - minGroundSpan(doorLocalZ + 0.35);
+  if (drop0 <= 0.18) return;
 
   const treadRun = 0.38;
   const maxRiser = 0.22;
   let steps = Math.min(12, Math.max(1, Math.ceil(drop0 / maxRiser)));
   // Re-sample ground at the projected bottom landing so sloping terrain outward is also met cleanly.
-  const [wxEnd, wzEnd] = toWorld(doorLocalX, doorLocalZ + steps * treadRun + 0.25);
-  const dropEnd = floorY - ground.top(wxEnd, wzEnd);
-  if (dropEnd > drop0 + 0.15) {
+  const dropEnd = floorY - minGroundSpan(doorLocalZ + steps * treadRun + 0.25);
+  if (dropEnd > drop0 + 0.12) {
     steps = Math.min(12, Math.max(steps, Math.ceil(dropEnd / maxRiser)));
   }
   const riser = Math.max(0.16, Math.min(0.24, Math.max(drop0, dropEnd) / steps));

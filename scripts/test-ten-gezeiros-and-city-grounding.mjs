@@ -234,14 +234,24 @@ function findSameMaterialCoplanarOverlaps(meshes, roi) {
     const v = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / det;
     return u > 1e-3 && v > 1e-3 && u + v < 1 - 1e-3;
   };
+  const segIntersect2 = ([ax, ay], [bx, by], [cx, cy], [dx, dy]) => {
+    const orient = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+    const d1 = orient(ax, ay, bx, by, cx, cy);
+    const d2 = orient(ax, ay, bx, by, dx, dy);
+    const d3 = orient(cx, cy, dx, dy, ax, ay);
+    const d4 = orient(cx, cy, dx, dy, bx, by);
+    return ((d1 > 1e-5 && d2 < -1e-5) || (d1 < -1e-5 && d2 > 1e-5))
+      && ((d3 > 1e-5 && d4 < -1e-5) || (d3 < -1e-5 && d4 > 1e-5));
+  };
   const findings = [];
   for (let i = 0; i < tris.length; i++) {
     const t1 = tris[i];
     for (let j = i + 1; j < tris.length; j++) {
       const t2 = tris[j];
-      if (t1.maxX <= t2.minX + 1e-3 || t2.maxX <= t1.minX + 1e-3) continue;
-      if (t1.maxY <= t2.minY + 1e-3 || t2.maxY <= t1.minY + 1e-3) continue;
-      if (t1.maxZ <= t2.minZ + 1e-3 || t2.maxZ <= t1.minZ + 1e-3) continue;
+      // Do NOT reject axis-aligned coplanar faces (where min === max on the plane's normal axis)!
+      if (t1.maxX < t2.minX - 0.005 || t2.maxX < t1.minX - 0.005) continue;
+      if (t1.maxY < t2.minY - 0.005 || t2.maxY < t1.minY - 0.005) continue;
+      if (t1.maxZ < t2.minZ - 0.005 || t2.maxZ < t1.minZ - 0.005) continue;
       const dot = t1.nx * t2.nx + t1.ny * t2.ny + t1.nz * t2.nz;
       if (dot < 0.999) continue; // same facing normal
       if (Math.abs(t1.d - t2.d) > 0.004) continue;
@@ -249,15 +259,27 @@ function findSameMaterialCoplanarOverlaps(meshes, roi) {
       const axis = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
       const p1 = [project2(t1.a, axis), project2(t1.b, axis), project2(t1.c, axis)];
       const p2 = [project2(t2.a, axis), project2(t2.b, axis), project2(t2.c, axis)];
-      // Sample 4 interior points of t1 in t2 and vice versa
+      // Reject non-overlapping 2D projections strictly on the in-plane axes
+      if (Math.max(p1[0][0], p1[1][0], p1[2][0]) <= Math.min(p2[0][0], p2[1][0], p2[2][0]) + 1e-3) continue;
+      if (Math.max(p2[0][0], p2[1][0], p2[2][0]) <= Math.min(p1[0][0], p1[1][0], p1[2][0]) + 1e-3) continue;
+      if (Math.max(p1[0][1], p1[1][1], p1[2][1]) <= Math.min(p2[0][1], p2[1][1], p2[2][1]) + 1e-3) continue;
+      if (Math.max(p2[0][1], p2[1][1], p2[2][1]) <= Math.min(p1[0][1], p1[1][1], p1[2][1]) + 1e-3) continue;
+      // Sample interior points + test strict 2D edge crossings so axis-aligned partial overlaps are always caught
       const samples = (p) => [
         [(p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3],
         [p[0][0] * 0.6 + p[1][0] * 0.2 + p[2][0] * 0.2, p[0][1] * 0.6 + p[1][1] * 0.2 + p[2][1] * 0.2],
         [p[0][0] * 0.2 + p[1][0] * 0.6 + p[2][0] * 0.2, p[0][1] * 0.2 + p[1][1] * 0.6 + p[2][1] * 0.2],
         [p[0][0] * 0.2 + p[1][0] * 0.2 + p[2][0] * 0.6, p[0][1] * 0.2 + p[1][1] * 0.2 + p[2][1] * 0.6],
       ];
-      const hit = samples(p1).some(([x, y]) => pointInTri2(x, y, p2[0], p2[1], p2[2]))
+      let hit = samples(p1).some(([x, y]) => pointInTri2(x, y, p2[0], p2[1], p2[2]))
         || samples(p2).some(([x, y]) => pointInTri2(x, y, p1[0], p1[1], p1[2]));
+      if (!hit) {
+        for (let e1i = 0; e1i < 3 && !hit; e1i++) {
+          for (let e2i = 0; e2i < 3 && !hit; e2i++) {
+            if (segIntersect2(p1[e1i], p1[(e1i + 1) % 3], p2[e2i], p2[(e2i + 1) % 3])) hit = true;
+          }
+        }
+      }
       if (hit) {
         findings.push(`${t1.mesh} vs ${t2.mesh} @ (${t1.a.map((v) => v.toFixed(1)).join(',')})`);
         if (findings.length >= 10) return findings;
@@ -494,31 +516,59 @@ try {
         assert.notEqual(hex, 0x5c5246, 'Old flat dark charcoal moat material must be replaced');
         assert.notEqual(hex, 0xb8aa8e, 'Old untextured plaster hillsideShoulder must be replaced');
       }
-      // Verify 0 coarse or fine carved terrain penetration into the moat floor across the entire trench
+      // Verify 0 coarse or fine carved terrain penetration into the moat floor across the entire trench + eastern seam
       const rc = new THREE.Raycaster();
+      const checkFloorPt = (x, z) => {
+        rc.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+        const hit = rc.intersectObjects(moatMeshes, false)[0];
+        assert.ok(hit, `Missing moat floor hit at (${x}, ${z})`);
+        const fy = fine(x, z), cy = coarse(x, z);
+        assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `Missing terrain lookup at (${x}, ${z})`);
+        assert.ok(fy <= hit.point.y + 0.02, `Fine terrain penetrates moat floor by ${(fy - hit.point.y).toFixed(3)} m at (${x}, ${z})`);
+        assert.ok(cy <= hit.point.y + 0.02, `Coarse terrain penetrates moat floor by ${(cy - hit.point.y).toFixed(3)} m at (${x}, ${z})`);
+      };
       let floorSamples = 0;
       for (let x = -56; x <= 57; x += 2) {
         for (let z = 334; z <= 350; z += 2) {
-          rc.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
-          const hit = rc.intersectObjects(moatMeshes, false)[0];
-          assert.ok(hit, `Missing moat floor hit at (${x}, ${z})`);
-          const fy = fine(x, z), cy = coarse(x, z);
-          assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `Missing terrain lookup at (${x}, ${z})`);
-          assert.ok(fy <= hit.point.y + 0.02, `Fine terrain penetrates moat floor by ${(fy - hit.point.y).toFixed(3)} m at (${x}, ${z})`);
-          assert.ok(cy <= hit.point.y + 0.02, `Coarse terrain penetrates moat floor by ${(cy - hit.point.y).toFixed(3)} m at (${x}, ${z})`);
+          checkFloorPt(x, z);
           floorSamples++;
         }
       }
-      // Verify outer north (z = 315) & south (z = 372) apron lips tuck cleanly BELOW BOTH fine and coarse terrain
-      for (const zLip of [315.1, 371.9]) {
-        for (let x = -54; x <= 56; x += 4) {
+      // High-resolution eastern cliff-foot seam checks (explicitly covering (55.58, 338.2) & (55.5, 341))
+      for (let x = 52; x <= 56; x += 0.5) {
+        for (let z = 334.7; z <= 349.3; z += 0.5) {
+          checkFloorPt(x, z);
+          floorSamples++;
+        }
+      }
+      for (const [ex, ez] of [[55.58, 338.2], [55.5, 341], [55.5, 341.5], [55.5, 342]]) {
+        checkFloorPt(ex, ez);
+        floorSamples++;
+      }
+      // Verify outer north (z = 315.1), south (z = 368.4, incl. (6, 368.4)), & east terminal rim (x = 75.999, incl. (75.999, 333.125))
+      // tuck cleanly BELOW BOTH fine and coarse terrain — FAIL (never skip!) on any missing hit!
+      let apronSamples = 0;
+      for (const zLip of [315.1, 368.4]) {
+        for (const x of [-68, -54, -40, -20, 0, 6, 20, 36, 54, 65, 74]) {
           rc.set(new THREE.Vector3(x, 200, zLip), new THREE.Vector3(0, -1, 0));
           const hit = rc.intersectObjects(moatMeshes, false)[0];
-          if (!hit) continue;
+          assert.ok(hit, `Missing moat apron hit at (${x}, ${zLip})`);
           const fy = fine(x, zLip), cy = coarse(x, zLip);
+          assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `Missing terrain lookup at (${x}, ${zLip})`);
           assert.ok(hit.point.y <= fy + 0.05, `Moat apron sticks ${(hit.point.y - fy).toFixed(2)} m above FINE terrain at (${x}, ${zLip})`);
           assert.ok(hit.point.y <= cy + 0.05, `Moat apron sticks ${(hit.point.y - cy).toFixed(2)} m above COARSE terrain at (${x}, ${zLip})`);
+          apronSamples++;
         }
+      }
+      for (const zRim of [326, 330, 333.125, 338, 342, 348, 355, 358]) {
+        rc.set(new THREE.Vector3(75.999, 200, zRim), new THREE.Vector3(0, -1, 0));
+        const hit = rc.intersectObjects(moatMeshes, false)[0];
+        assert.ok(hit, `Missing eastern terminal rim hit at (75.999, ${zRim})`);
+        const fy = fine(75.999, zRim), cy = coarse(75.999, zRim);
+        assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `Missing terrain lookup at (75.999, ${zRim})`);
+        assert.ok(hit.point.y <= fy + 0.05, `Eastern terminal rim sticks ${(hit.point.y - fy).toFixed(2)} m above FINE terrain at (75.999, ${zRim})`);
+        assert.ok(hit.point.y <= cy + 0.05, `Eastern terminal rim sticks ${(hit.point.y - cy).toFixed(2)} m above COARSE terrain at (75.999, ${zRim})`);
+        apronSamples++;
       }
       const { sites } = findCoplanarOverlaps(moatMeshes);
       assert.deepEqual(
@@ -526,13 +576,14 @@ try {
         [],
         'Givati Moat must have 0 coplanar overlaps',
       );
-      return `${moatMeshes.length} batches, ${floorSamples} floor samples (0 coarse/fine penetration), aprons tucked below fine & coarse, 0 coplanar`;
+      return `${moatMeshes.length} batches, ${floorSamples} floor + ${apronSamples} apron/rim samples (0 penetration, 0 exposed lips), 0 coplanar`;
     } finally {
       for (const d of arch.disposables) d.dispose();
     }
   });
 
-  await check('Bayis Rishon ridge pilgrims stand cleanly on actual bridge planks/sill, gatehouse, promenade & terrain (M2)', async () => {
+  await check('Bayis Rishon ridge pilgrims stand cleanly on actual bridge planks/sill, promenade & fine/coarse terrain (M2)', async () => {
+    const { fine, coarse } = getGroundLookups('bayis_rishon');
     city.setQuality('high');
     city.setEra('bayis_rishon');
     await city.ready;
@@ -563,22 +614,32 @@ try {
           mesh.getMatrixAt(k, local);
           world.multiplyMatrices(mesh.matrixWorld, local);
           pos.setFromMatrixPosition(world);
+          const fineY = fine(pos.x, pos.z);
+          const coarseY = coarse(pos.x, pos.z);
+          assert.ok(!Number.isNaN(fineY) && !Number.isNaN(coarseY), `Missing fine/coarse terrain under ${name} #${k} at (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)})`);
           // Raycast from just above the pilgrim's waist/chest down to the actual bridge/promenade surface
-          // (avoids hitting the overhead gatehouse lintel 4.2 m above the sill).
+          // (avoids hitting the overhead gatehouse lintel 4.2 m above the sill) AND compare against BOTH fine & coarse rendered terrain!
           rc.set(new THREE.Vector3(pos.x, pos.y + 2.2, pos.z), new THREE.Vector3(0, -1, 0));
           const hits = rc.intersectObjects(surfaces, false).filter((h) => h.point.y <= pos.y + 2.0);
-          const supportY = hits.length ? hits[0].point.y : terrainHeightAt(pos.x, pos.z);
-          const err = Math.abs(pos.y - supportY);
-          maxErr = Math.max(maxErr, err);
+          const builtY = hits.length ? hits[0].point.y : -Infinity;
+          const supportFine = Math.max(builtY, fineY);
+          const supportCoarse = Math.max(builtY, coarseY);
+          const errFine = pos.y - supportFine;
+          const errCoarse = pos.y - supportCoarse;
+          maxErr = Math.max(maxErr, Math.abs(errFine), Math.abs(errCoarse));
           assert.ok(
-            err <= 0.14,
-            `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}) has ${(pos.y - supportY).toFixed(3)} m vertical error vs support surface (${supportY.toFixed(2)})`,
+            Math.abs(errFine) <= 0.14,
+            `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}) has ${errFine.toFixed(3)} m vertical error vs FINE support (${supportFine.toFixed(2)})`,
+          );
+          assert.ok(
+            Math.abs(errCoarse) <= 0.14,
+            `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}) has ${errCoarse.toFixed(3)} m vertical error vs COARSE support (${supportCoarse.toFixed(2)})`,
           );
           checked++;
         }
       }
       assert.ok(checked === 140, `Expected 140 ridge pilgrims checked, got ${checked}`);
-      return `${checked} ridge pilgrims verified (max vertical error ${(maxErr * 100).toFixed(1)} cm)`;
+      return `${checked} ridge pilgrims verified on fine & coarse terrain (max error ${(maxErr * 100).toFixed(1)} cm, 0 buried, 0 floating)`;
     } finally {
       for (const d of arch.disposables) d.dispose();
     }
@@ -655,7 +716,7 @@ try {
     });
   }
 
-  await check('bayis_sheni: 0 frontage-vs-quarter SAT overlaps (H4), >= 4.6 m clear Tyropoeon lane & 0 intersection coplanar paving (H5)', async () => {
+  await check('bayis_sheni: 0 frontage-vs-quarter SAT overlaps (H4), full 5.2 m clear Tyropoeon lane & flush crossroads paving (H5)', async () => {
     city.setQuality('high');
     city.setEra('bayis_sheni');
     await city.ready;
@@ -670,14 +731,20 @@ try {
       if (!o.isInstancedMesh) return;
       if (o.name.startsWith('sheni-western-wall-frontage-houses')) {
         for (let k = 0; k < o.count; k++) frontageOBBs.push(obbFromInstance(o, k, 0.02));
-      } else if (/^sheni-(?:northern|lower|upper)-city-/.test(o.name)) {
+      } else if (/^sheni-(?:northern-quarter|lower-city|upper-city|western-valley)-/.test(o.name)) {
         for (let k = 0; k < o.count; k++) otherHouseOBBs.push(obbFromInstance(o, k, 0.02));
       } else if (o.name.startsWith('sheni-market-stalls')) {
         for (let k = 0; k < o.count; k++) stallOBBs.push(obbFromInstance(o, k, 0.02));
       }
     });
 
-    // H4: 0 SAT overlaps between frontage houses and Northern/Lower/Upper Quarter houses/mansions
+    // Guard against filter regression: Northern Quarter houses MUST be included!
+    assert.ok(
+      otherHouseOBBs.some((h) => h.name.startsWith('sheni-northern-quarter-houses')),
+      'H4 filter bug: sheni-northern-quarter-houses must be included in quarter OBB check',
+    );
+
+    // H4: 0 SAT overlaps between frontage houses and Northern/Lower/Upper/Western Valley houses & mansions
     for (const f of frontageOBBs) {
       for (const h of otherHouseOBBs) {
         assert.ok(
@@ -687,26 +754,36 @@ try {
       }
     }
 
-    // H5: >= 4.6 m clear corridor along the 5.2 m North-South Tyropoeon lane (x = -238, z ∈ [-192, 78])
-    const laneOBB = obbFromSegment(-238, -192, -238, 78, 2.3); // 4.6 m clear corridor
+    // H5: Full 5.2 m clear corridor along the North-South Tyropoeon lane (x = -238, z ∈ [-192, 78])
+    const laneOBB = obbFromSegment(-238, -192, -238, 78, 2.6); // full 5.2 m lane width
     for (const s of stallOBBs) {
       assert.ok(
         !obbIntersects(s, laneOBB),
-        `H5 stall obstruction: ${s.name}#${s.k} blocks North-South Tyropoeon lane at (${((s.x0 + s.x1) / 2).toFixed(1)}, ${((s.z0 + s.z1) / 2).toFixed(1)})`,
+        `H5 stall obstruction: ${s.name}#${s.k} blocks 5.2 m North-South Tyropoeon lane at (${((s.x0 + s.x1) / 2).toFixed(1)}, ${((s.z0 + s.z1) / 2).toFixed(1)})`,
       );
     }
     for (const h of [...frontageOBBs, ...otherHouseOBBs]) {
       assert.ok(
         !obbIntersects(h, laneOBB),
-        `H5 house obstruction: ${h.name}#${h.k} blocks North-South Tyropoeon lane at (${((h.x0 + h.x1) / 2).toFixed(1)}, ${((h.z0 + h.z1) / 2).toFixed(1)})`,
+        `H5 house obstruction: ${h.name}#${h.k} blocks 5.2 m North-South Tyropoeon lane at (${((h.x0 + h.x1) / 2).toFixed(1)}, ${((h.z0 + h.z1) / 2).toFixed(1)})`,
       );
+    }
+
+    // H5: 0 unpaved gaps across z ∈ [-4.0, +4.0] at the (-238, 0) crossroads (explicitly testing z = ±2.90, ±3.00)
+    const rcCross = new THREE.Raycaster();
+    for (const cx of [-238, -237.91]) {
+      for (let cz = -4.0; cz <= 4.01; cz += 0.1) {
+        rcCross.set(new THREE.Vector3(cx, 100, cz), new THREE.Vector3(0, -1, 0));
+        const hit = rcCross.intersectObjects(streetMeshes, false)[0];
+        assert.ok(hit, `H5 unpaved crossroads gap at (${cx.toFixed(2)}, ${cz.toFixed(2)})`);
+      }
     }
 
     // H5: 0 coplanar/duplicate paving faces at the (-238, 0) Tyropoeon crossroads
     const dupPaving = findSameMaterialCoplanarOverlaps(streetMeshes, [-255, -220, -18, 18]);
     assert.deepEqual(dupPaving, [], `Overlapping paving faces at (-238, 0) intersection: ${dupPaving.join('; ')}`);
 
-    return `${frontageOBBs.length} frontage × ${otherHouseOBBs.length} quarter OBBs (0 overlaps), ${stallOBBs.length} stalls clear of N-S lane, 0 intersection paving overlaps`;
+    return `${frontageOBBs.length} frontage × ${otherHouseOBBs.length} quarter OBBs (incl. Northern Quarter, 0 overlaps), ${stallOBBs.length} stalls clear of full 5.2 m lane, 0 gaps & 0 overlaps at crossroads`;
   });
 
   // =========================================================================
@@ -728,6 +805,14 @@ try {
     // H2: Tomb exception must NOT cite Bava Kamma 82b directly, and must cite Tosefta Bava Basra & Radvaz
     const graves = TEN_GEZEIROS_MAP.no_graves_except_david_chuldah;
     assert.ok(!graves.citations.some((c) => /Bava Kamma/i.test(c.work)), 'Tomb exception must not be attributed directly to Bava Kamma 82b');
+    // H2: Ir HaNidachas must cite Bava Kamma 82b directly (not Sanhedrin 16b); no_corpse_overnight transmits gemara without stated Bavli reason
+    const irNidachas = TEN_GEZEIROS_MAP.no_ir_hanidachas;
+    assert.ok(!irNidachas.citations.some((c) => /Sanhedrin/i.test(c.work)), 'Ir HaNidachas must not misapply Sanhedrin 16b');
+    assert.ok(!/Sanhedrin/i.test(irNidachas.halachah.en), 'Ir HaNidachas English halachah must cite Bava Kamma 82b, not Sanhedrin 16b');
+    const overnight = TEN_GEZEIROS_MAP.no_corpse_overnight;
+    assert.ok(/received tradition|gemara/i.test(overnight.rationale.en), 'no_corpse_overnight EN must state received tradition (gemara)');
+    assert.ok(overnight.rationale.he.includes('גמרא'), 'no_corpse_overnight HE must state גמרא');
+    assert.ok(overnight.rationale.yi.includes('גמרא'), 'no_corpse_overnight YI must state גמרא');
     assert.ok(graves.citations.some((c) => /Tosefta Bava Basra/i.test(c.work)), 'Tomb exception must cite Tosefta Bava Basra 1:11');
     assert.ok(graves.citations.some((c) => /Radvaz/i.test(c.work)), 'Tomb exception must reconcile Radvaz on Beis HaBechirah 7:14');
 
@@ -814,42 +899,80 @@ try {
     assert.deepEqual(sameMatDups, [], `Duplicate coplanar faces in Ten Gezeiros meshes: ${sameMatDups.join('; ')}`);
 
     // M3: Verify every intra-mural entrance (all 3 Pilgrim Courts + Kever Chuldah + Ginas Veradim + Kivrei Beis David)
-    // has grounded stone steps/threshold meeting terrain with <= 0.26 m final drop and <= 0.25 m step risers!
+    // meets BOTH fine and coarse rendered terrain with grounded stone steps (requiring non-missing stair hits on any drop > 0.22 m)!
+    const { fine: fineSheni, coarse: coarseSheni } = getGroundLookups('bayis_sheni');
     const rc = new THREE.Raycaster();
     const stoneMeshes = meshes.filter((m) => /stone|david|chuldah/.test(m.name));
     for (const site of [gv, TEN_GEZEIROS_SITES.kivreiBeisDavid, TEN_GEZEIROS_SITES.keverChuldah, ...courts]) {
       const cos = Math.cos(site.yaw), sin = Math.sin(site.yaw);
       const toW = (u, v) => [site.x + u * cos + v * sin, site.z - u * sin + v * cos];
-      // Walk outward from doorway threshold (d/2 - 0.1) every 0.35 m until meeting natural ground
-      let prevY = null;
-      let metGround = false;
-      for (let off = -0.1; off <= 5.0; off += 0.35) {
-        const [wx, wz] = toW(0, site.d / 2 + off);
-        const gy = gradedTerrainHeightAt(wx, wz);
-        rc.set(new THREE.Vector3(wx, gy + 30, wz), new THREE.Vector3(0, -1, 0));
-        const hit = rc.intersectObjects(stoneMeshes, false)[0];
-        const curY = hit ? Math.max(hit.point.y, gy) : gy;
-        if (prevY !== null) {
+      const [tx, tz] = toW(0, site.d / 2 - 0.15);
+      rc.set(new THREE.Vector3(tx, 300, tz), new THREE.Vector3(0, -1, 0));
+      const threshHit = rc.intersectObjects(stoneMeshes, false)[0];
+      assert.ok(threshHit, `M3 missing doorway threshold mesh hit on ${site.id} at (${tx.toFixed(1)}, ${tz.toFixed(1)})`);
+      const floorY = threshHit.point.y;
+      const [ox0, oz0] = toW(0, site.d / 2 + 0.15);
+      const fy0 = fineSheni(ox0, oz0), cy0 = coarseSheni(ox0, oz0);
+      assert.ok(!Number.isNaN(fy0) && !Number.isNaN(cy0), `M3 missing terrain lookup outside ${site.id}`);
+      const needsSteps = floorY - Math.min(fy0, cy0) > 0.22;
+      let sawExteriorStep = false;
+      for (const [gridLabel, gridFn] of [['FINE', fineSheni], ['COARSE', coarseSheni]]) {
+        let prevY = floorY;
+        let metGround = false;
+        for (let off = 0.15; off <= 5.2; off += 0.30) {
+          const [wx, wz] = toW(0, site.d / 2 + off);
+          const gy = gridFn(wx, wz);
+          assert.ok(!Number.isNaN(gy), `M3 missing ${gridLabel} terrain at (${wx.toFixed(1)}, ${wz.toFixed(1)})`);
+          rc.set(new THREE.Vector3(wx, gy + 30, wz), new THREE.Vector3(0, -1, 0));
+          const hit = rc.intersectObjects(stoneMeshes, false)[0];
+          if (hit && hit.point.y > gy + 0.05) sawExteriorStep = true;
+          const curY = hit ? Math.max(hit.point.y, gy) : gy;
           const drop = prevY - curY;
-          assert.ok(drop <= 0.32, `M3 doorway drop ${drop.toFixed(2)} m (> 0.32 m) outside ${site.id} at off=${off.toFixed(2)} (${wx.toFixed(1)}, ${wz.toFixed(1)})`);
+          assert.ok(drop <= 0.30, `M3 ${gridLabel} doorway drop ${drop.toFixed(2)} m (> 0.30 m) outside ${site.id} at off=${off.toFixed(2)} (${wx.toFixed(1)}, ${wz.toFixed(1)})`);
+          prevY = curY;
+          if (!hit || hit.point.y <= gy + 0.26) { metGround = true; break; }
         }
-        prevY = curY;
-        if (!hit || hit.point.y <= gy + 0.26) { metGround = true; break; }
+        assert.ok(metGround, `M3 entrance stairs of ${site.id} never reached ${gridLabel} terrain within 5.2 m`);
       }
-      assert.ok(metGround, `M3 entrance stairs of ${site.id} never reached natural terrain within 5 m`);
+      if (needsSteps) {
+        assert.ok(sawExteriorStep, `M3 ${site.id} has ${(floorY - Math.min(fy0, cy0)).toFixed(2)} m drop on rendered terrain but emitted NO exterior threshold steps`);
+      }
     }
 
-    // L3: Verify all extra-mural poultry touch the poultry farmstead podium floor (y = floorY, 0 floating birds)
+    // L3: Verify EVERY individual extra-mural poultry bird's feet rest directly on the podium floor (0 floating birds!)
     const poultryStone = city.group.getObjectByName('ten-gezeiros-outer-poultry-stone');
     const poultryProps = city.group.getObjectByName('ten-gezeiros-outer-poultry-props');
     assert.ok(poultryStone && poultryProps, 'Missing outer poultry meshes');
     const farm = TEN_GEZEIROS_SITES.outerPoultryFarmstead;
     rc.set(new THREE.Vector3(farm.x, 200, farm.z), new THREE.Vector3(0, -1, 0));
     const podiumY = rc.intersectObject(poultryStone, false)[0]?.point.y;
-    assert.ok(Number.isFinite(poultryProps.geometry.boundingBox?.min.y ?? NaN) || true);
-    poultryProps.geometry.computeBoundingBox();
-    const minPropY = poultryProps.geometry.boundingBox.min.y;
-    assert.ok(Math.abs(minPropY - podiumY) <= 0.03, `L3 poultry props float ${(minPropY - podiumY).toFixed(3)} m above podium (${podiumY.toFixed(2)})`);
+    assert.ok(Number.isFinite(podiumY), 'Missing poultry podium hit');
+    const birdLocalCoords = [
+      [1.8, -0.8], [2.9, -0.3], [3.7, -1.2], [1.2, 1.4],
+      [2.5, 1.9], [3.9, 1.1], [-1.4, 1.6], [-2.8, 2.2],
+    ];
+    const cosF = Math.cos(farm.yaw), sinF = Math.sin(farm.yaw);
+    const pAttr = poultryProps.geometry.attributes.position;
+    const vp = new THREE.Vector3();
+    for (let bi = 0; bi < birdLocalCoords.length; bi++) {
+      const [bx, bz] = birdLocalCoords[bi];
+      const wx = farm.x + bx * cosF + bz * sinF;
+      const wz = farm.z - bx * sinF + bz * cosF;
+      let birdMinY = Infinity;
+      let birdVerts = 0;
+      for (let vi = 0; vi < pAttr.count; vi++) {
+        vp.fromBufferAttribute(pAttr, vi).applyMatrix4(poultryProps.matrixWorld);
+        if (Math.hypot(vp.x - wx, vp.z - wz) <= 0.14) {
+          birdVerts++;
+          if (vp.y < birdMinY) birdMinY = vp.y;
+        }
+      }
+      assert.ok(birdVerts >= 8, `L3 missing feet geometry for poultry bird #${bi} at (${wx.toFixed(1)}, ${wz.toFixed(1)})`);
+      assert.ok(
+        Math.abs(birdMinY - podiumY) <= 0.02,
+        `L3 poultry bird #${bi} floats ${(birdMinY - podiumY).toFixed(3)} m above podium (${podiumY.toFixed(2)})`,
+      );
+    }
 
     // M3 + H4: Verify 0 houses overlap the FULL rotated footprint of any intra-mural Ten Gezeiros site + entry stairs
     const reservedOBBs = [gv, TEN_GEZEIROS_SITES.kivreiBeisDavid, TEN_GEZEIROS_SITES.keverChuldah, ...courts].flatMap((s) => {

@@ -699,10 +699,12 @@ export function buildFirstTempleArchaeology(
       }
       box(quarryLedge, mToAmah(ribX0M + 0.6), mToAmah(Math.min(bx1M - 0.8, ribX1M + 0.6)), bayFloor - mToAmah(0.04), bayFloor + mToAmah(0.14), mzToAmah(345.8), mzToAmah(347.6));
     }
-    // At the eastern rock-cut cliff foot (north of z = 342), raise a natural stepped quarry bench so the coarse
-    // stride-2 eastern slope triangle never penetrates the moat floor while preserving >= 9 m central depth at z = 342.
+    // At the eastern rock-cut cliff foot, raise a stepped quarry bench flush into the eastern scarp (x = 55.64)
+    // and a lower cliff-foot ledge east of x = 54.75 so the coarse stride-2 eastern slope triangle never penetrates
+    // the moat floor while preserving >= 9 m central depth along x <= 54.5 at z = 342.
     if (isEastEndBay) {
-      box(quarryLedge, mToAmah(52.2), mToAmah(55.56), bayFloor + mToAmah(0.01), bayFloor + mToAmah(1.22), zChasmN + mToAmah(0.02), mzToAmah(340.8));
+      box(quarryLedge, mToAmah(52.0), mToAmah(55.64), bayFloor + mToAmah(0.01), bayFloor + mToAmah(1.25), zChasmN + mToAmah(0.02), mzToAmah(341.8));
+      box(quarryLedge, mToAmah(54.75), mToAmah(55.66), bayFloor + mToAmah(0.02), bayFloor + mToAmah(0.55), mzToAmah(341.76), mzToAmah(343.6));
     }
 
     // Lower stepped quarry benches flanking the central chasm.
@@ -734,15 +736,15 @@ export function buildFirstTempleArchaeology(
     const nBrowR = terrainY(xR, mzToAmah(323.5)) + mToAmah(0.08);
     const sBrowL = terrainY(xL, mzToAmah(360.5)) + mToAmah(0.08);
     const sBrowR = terrainY(xR, mzToAmah(360.5)) + mToAmah(0.08);
-    // Slope outer rim aprons cleanly beneath BOTH fine and coarse carved terrain rims (0 exposed cliff edges).
-    const nOutL = terrainY(xL, mzToAmah(315)) - mToAmah(9.2);
-    const nOutR = terrainY(xR, mzToAmah(315)) - mToAmah(9.2);
-    const sOutL = terrainY(xL, mzToAmah(372)) - mToAmah(9.2);
-    const sOutR = terrainY(xR, mzToAmah(372)) - mToAmah(9.2);
+    // Slope outer rim aprons cleanly beneath BOTH fine and coarse carved terrain rims (0 exposed cliff edges or undersides).
+    const nOutL = terrainY(xL, mzToAmah(315)) - mToAmah(10.8);
+    const nOutR = terrainY(xR, mzToAmah(315)) - mToAmah(10.8);
+    const sOutL = terrainY(xL, mzToAmah(368.5)) - mToAmah(11.4);
+    const sOutR = terrainY(xR, mzToAmah(368.5)) - mToAmah(11.4);
     slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(315), mzToAmah(323.5), nOutL, nOutR, nBrowL, nBrowR, bayMin);
     slopedCollar(quarryLedge, ...layer(3), mzToAmah(323.5), mzToAmah(moatZ0M), nBrowL, nBrowR, nEdgeL, nEdgeR, bayMin);
     slopedCollar(quarryLedge, ...layer(3), mzToAmah(moatZ1M), mzToAmah(360.5), sEdgeL, sEdgeR, sBrowL, sBrowR, bayMin);
-    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(360.5), mzToAmah(372), sBrowL, sBrowR, sOutL, sOutR, bayMin);
+    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(360.5), mzToAmah(368.5), sBrowL, sBrowR, sOutL, sOutR, bayMin);
 
     // Staggered irregular quarried bedrock outcrop ledges breaking up both cliff brows (clear of bridge/gatehouse).
     for (let o = 0; o < 2; o++) {
@@ -800,16 +802,16 @@ export function buildFirstTempleArchaeology(
     const wxR = mToAmah(-59.5);
     slopedCollar(
       hillsideShoulder, wxL, wxR, mzToAmah(315), mzToAmah(325.5),
-      terrainY(wxL, mzToAmah(315)) - mToAmah(1.1), terrainY(wxR, mzToAmah(315)) - mToAmah(1.0),
+      terrainY(wxL, mzToAmah(315)) - mToAmah(10.8), terrainY(wxR, mzToAmah(315)) - mToAmah(10.8),
       terrainY(wxL, mzToAmah(325.5)) - mToAmah(1.4), wNorth - mToAmah(0.15), wMin,
     );
     slopedCollar(
-      hillsideShoulder, wxL, wxR, mzToAmah(358.5), mzToAmah(372),
+      hillsideShoulder, wxL, wxR, mzToAmah(358.5), mzToAmah(368.5),
       terrainY(wxL, mzToAmah(358.5)) - mToAmah(1.4), wSouth - mToAmah(0.15),
-      terrainY(wxL, mzToAmah(372)) - mToAmah(1.1), terrainY(wxR, mzToAmah(372)) - mToAmah(1.0), wMin,
+      terrainY(wxL, mzToAmah(368.5)) - mToAmah(11.4), terrainY(wxR, mzToAmah(368.5)) - mToAmah(11.4), wMin,
     );
     // The rock scarp of the eastern end, from the floor to the rim. The slope to the Kidron goes on behind it. The ground is
-    // carved as far as x = 74, so the rock lies over it there and goes under it at x = 76.
+    // carved as far as x = 74, so the rock lies over it there and slopes cleanly under both fine & coarse carved terrain at x = 76.
     const eSouth = terrainY(mToAmah(58), mzToAmah(358.5));
     const eFloor = eSouth - mToAmah(FIRST_TEMPLE_MOAT_DEPTH_M);
     const eMin = eFloor - mToAmah(8.5);
@@ -818,7 +820,8 @@ export function buildFirstTempleArchaeology(
     box(quarryLedge, mToAmah(56.8), mToAmah(58.3), eMin, eFloor + (eCrest - eFloor) * 0.58, mzToAmah(329.6), mzToAmah(354.4));
     const scarpX = [58, 63, 68, 72, 76];
     const scarpZ = [325.5, 330, 334, 338, 342, 347, 352, 358.5];
-    const scarpY = (x: number, z: number) => terrainY(mToAmah(x), mzToAmah(z)) + mToAmah(x < 76 ? 0.22 : -0.35);
+    const scarpY = (x: number, z: number) =>
+      terrainY(mToAmah(x), mzToAmah(z)) + mToAmah(x < 72 ? 0.22 : x < 76 ? -1.8 : -9.8);
     for (let i = 1; i < scarpX.length; i++) for (let j = 1; j < scarpZ.length; j++) {
       const [x0, x1, z0, z1] = [scarpX[i - 1]!, scarpX[i]!, scarpZ[j - 1]!, scarpZ[j]!];
       slopedCollar(i === 1 ? quarryLedge : hillsideShoulder, mToAmah(x0), mToAmah(x1), mzToAmah(z0), mzToAmah(z1),
@@ -828,13 +831,13 @@ export function buildFirstTempleArchaeology(
     const exR = mToAmah(76.0);
     slopedCollar(
       hillsideShoulder, exL, exR, mzToAmah(315), mzToAmah(325.5),
-      terrainY(exL, mzToAmah(315)) - mToAmah(9.2), terrainY(exR, mzToAmah(315)) - mToAmah(9.2),
-      terrainY(exL, mzToAmah(325.5)) + mToAmah(0.12), terrainY(exR, mzToAmah(325.5)) - mToAmah(0.4), eMin,
+      terrainY(exL, mzToAmah(315)) - mToAmah(10.8), terrainY(exR, mzToAmah(315)) - mToAmah(10.8),
+      terrainY(exL, mzToAmah(325.5)) + mToAmah(0.12), terrainY(exR, mzToAmah(325.5)) - mToAmah(9.8), eMin,
     );
     slopedCollar(
-      hillsideShoulder, exL, exR, mzToAmah(358.5), mzToAmah(372),
-      eSouth + mToAmah(0.12), terrainY(exR, mzToAmah(358.5)) - mToAmah(0.4),
-      terrainY(exL, mzToAmah(372)) - mToAmah(9.2), terrainY(exR, mzToAmah(372)) - mToAmah(9.2), eMin,
+      hillsideShoulder, exL, exR, mzToAmah(358.5), mzToAmah(368.5),
+      eSouth + mToAmah(0.12), terrainY(exR, mzToAmah(358.5)) - mToAmah(9.8),
+      terrainY(exL, mzToAmah(368.5)) - mToAmah(11.4), terrainY(exR, mzToAmah(368.5)) - mToAmah(11.4), eMin,
     );
   }
 

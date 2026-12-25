@@ -4985,15 +4985,18 @@ export function buildJerusalemCity(
       let py = terrainHeightAt(px, pz) + 0.42;
       if (name === 'city-pilgrim-stream-ridge') {
         // Seat every Bayis Rishon ridge pilgrim directly onto the exact built bridge plank/sill,
-        // Solomonic gatehouse deck, Ophel Promenade stone tread, or bare terrain (feet at y = 0).
+        // Ophel Promenade stone tread, or rendered fine/coarse Ophel ridge terrain (feet at y = 0).
         if (pz >= FIRST_TEMPLE_MOAT_BRIDGE.northZM && pz <= FIRST_TEMPLE_MOAT_BRIDGE.southZM) {
           px = FIRST_TEMPLE_MOAT_BRIDGE.xCenterM + (pilgrimRand() - 0.5) * (FIRST_TEMPLE_MOAT_BRIDGE.widthM - 1.8);
           const surf = firstTempleMoatBridgeSurfaceY(px, pz, terrainHeightAt);
           pz = surf.snappedZ;
           py = surf.y;
-        } else if (pz >= 214 && pz <= 244) {
+        } else if (pz < 242.5) {
+          // North of the paved Ophel Promenade (z = 244): keep pilgrims within the Solomonic gatehouse
+          // approach corridor (z ∈ [224.5, 242.5]) where fine & coarse terrain match within <= 5 cm.
           px = THREE.MathUtils.clamp(px, -4.2, 4.2);
-          py = rishonGateY;
+          pz = THREE.MathUtils.clamp(pz, 224.5, 242.5);
+          py = 0.5 * (drawnTerrainHeightAt(px, pz, false) + drawnTerrainHeightAt(px, pz, true));
         } else {
           let bestTread: RoadTread | null = null;
           let bestDist2 = Infinity;
@@ -5017,11 +5020,12 @@ export function buildJerusalemCity(
               : (loAlong + hiAlong) * 0.5;
             px = bestTread.mx + along * c + across * s;
             pz = bestTread.mz - along * s + across * c;
-            py = pz >= 319.5 && pz < FIRST_TEMPLE_MOAT_BRIDGE.northZM
+            const surfY = pz >= 319.5 && pz < FIRST_TEMPLE_MOAT_BRIDGE.northZM
               ? Math.max(bestTread.y, firstTempleMoatBridgeSurfaceY(px, pz, terrainHeightAt).y)
               : bestTread.y;
+            py = Math.max(surfY, drawnTerrainHeightAt(px, pz, false), drawnTerrainHeightAt(px, pz, true));
           } else {
-            py = terrainHeightAt(px, pz);
+            py = 0.5 * (drawnTerrainHeightAt(px, pz, false) + drawnTerrainHeightAt(px, pz, true));
           }
         }
       }
