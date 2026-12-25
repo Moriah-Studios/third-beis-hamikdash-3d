@@ -854,8 +854,8 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
       era: 'bayis_sheni',
       titleEn: 'Theodotus Synagogue Inscription · Archaeological Context',
       titleHe: 'כתובת בית הכנסת של תיאודוטוס · הקשר ארכאולוגי',
-      dimensionEn: '~75 × 41 cm limestone slab · pre-70 CE (Rockefeller Museum)',
-      dimensionHe: 'לוח אבן גיר כ־75 על 41 ס״מ · קודם ל־70 לספירה (מוזיאון רוקפלר)',
+      dimensionEn: '75 × 41 cm limestone slab · recessed field 63 × 31 cm · pre-70 CE (Rockefeller Museum)',
+      dimensionHe: 'לוח אבן גיר 75 על 41 ס״מ · שדה שקוע 63 על 31 ס״מ · קודם ל־70 לספירה (מוזיאון רוקפלר)',
       summaryEn:
         'Raymond Weill’s 1913–14 excavations in the City of David uncovered this Greek dedication. Theodotus son of Vettenus, a Kohen and third-generation synagogue head, built a synagogue for Torah reading and teaching mitzvos. He also provided lodging, rooms and water installations for visitors from abroad, likely including Olei Regel. Scholars have suggested mikva’os among the facilities. The Greek leaves their use open.',
       summaryHe:
@@ -864,10 +864,10 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         c(
           'R. Weill (1913–14), Rockefeller Museum S-842 (CIIP I.1, 9)',
           'Pre-70 CE',
-          '~75 × 41 cm Greek plaque naming Theodotus, priest and archisynagogos, Torah reading, a guest house and water facilities.',
+          'Ten lines of Greek, letters 2–3 cm high. A small iota above the last alpha ends line five. The Studio leaves gaps for damaged letters, following Inscriptions of Israel/Palestine, Jerusalem 591.',
           'חפירות וייל (1913–1914), מוזיאון רוקפלר ס־842',
           'לפני 70 לספירה',
-          'לוח כ־75 על 41 ס״מ המזכיר את תיאודוטוס הכהן וראש בית הכנסת, קריאה בתורה, אכסניה ומתקני מים.',
+          'עשר שורות ביוונית בגובה אותיות של 2–3 ס״מ. בסוף השורה החמישית נוספה יו״ד יוונית קטנה מעל האלפא האחרונה. בדגם הושארו רווחים לאותיות פגומות על פי מאגר כתובות ארץ ישראל, ירושלים 591.',
         ),
         c(
           'Bavli Kesubos',

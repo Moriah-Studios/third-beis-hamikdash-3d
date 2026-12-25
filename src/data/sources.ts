@@ -338,21 +338,6 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     },
   },
   {
-    id: 'theodotus_inscription', era: 'bayis_sheni', category: 'archaeology',
-    titleEn: 'Theodotus · the ten lines of the dedication · Archaeological Context', titleHe: 'תיאודוטוס · עשר שורות ההקדשה · הקשר ארכאולוגי',
-    dimension: '75 × 41 cm limestone · recessed field 63 × 31 cm · Rockefeller Museum',
-    summary: 'Raymond Weill found this plaque in a cistern in the City of David in the 1913–14 excavations. The ten Greek lines name Theodotus son of Vettenus, a Kohen and head of the synagogue. Lines 4–5 describe reading Torah and teaching mitzvos. Lines 6–8 list a hostel, rooms and water installations for guests from abroad, who likely included Olei Regel. The water facilities may have included mikva’os.',
-    citations: [
-      cite('Corpus Inscriptionum Iudaeae/Palaestinae', '1.1, 9', 'Rockefeller Museum, IAA S-842. Letters 2–3 cm high. A small iota above the last alpha ends line five. The Studio shows the damaged passages as gaps.'),
-      cite('R. Weill, La Cité de David', '1913–1914', 'Found south of the Temple Mount. The inscription dates to the late Second Temple period, before 70 CE.'),
-    ],
-    certainty: {
-      level: 'excavated',
-      en: 'Archaeological context. The inscription was excavated. Its reference to water installations leaves their precise use open.',
-      he: 'הקשר ארכאולוגי. הכתובת נחשפה בחפירה. ייעודם המדויק של מתקני המים הנזכרים בה אינו מפורש.',
-    },
-  },
-  {
     id: 'shiloh_archaeology', era: 'shiloh', category: 'archaeology',
     certainty: archaeologicalContext,
     titleEn: 'Tel Shiloh · Archaeological Context', titleHe: 'תל שילה · רקע ארכיאולוגי',

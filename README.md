@@ -22,7 +22,7 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
 | [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 8 playable first-person/overhead walkthroughs, 78 animated Tanach & Gemara stories (312 scenes), 8 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
 | [Shittos](#fifteen-shittos-and-142-controls) | 15 presets and 142 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 208 Torah & Chazal entries across six languages, with 118 separate Archaeological Context entries (326 total) |
+| [Torah sources](#torah-source-explorer) | 208 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (325 total) |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 

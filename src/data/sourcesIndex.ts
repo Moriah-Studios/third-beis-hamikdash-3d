@@ -127,7 +127,6 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["tyropoeon_gold_bell","archaeology","פעמון הזהב מתעלת הניקוז · רקע ארכיאולוגי","Gold Bell from the Drainage Channel · Archaeological Context",2,0,"bayis_sheni"],
   ["givon_jar_handle","archaeology","ידית קנקן יין מגבעון · גבען גדר · הקשר ארכאולוגי","Givon wine-jar handle · גבען גדר · Archaeological Context",4,0,"givon"],
   ["first_temple_officials_bullae","archaeology","טביעות חותם של שני שרים בספר ירמיהו · הקשר ארכאולוגי","Two officials named in Yirmiyahu · Archaeological Context",4,0,"bayis_rishon"],
-  ["theodotus_inscription","archaeology","תיאודוטוס · עשר שורות ההקדשה · הקשר ארכאולוגי","Theodotus · the ten lines of the dedication · Archaeological Context",2,0,"bayis_sheni"],
   ["shiloh_archaeology","archaeology","תל שילה · רקע ארכיאולוגי","Tel Shiloh · Archaeological Context",3,0,"shiloh"],
   ["shiloh_tel_archaeology","archaeology","תל שילה (חירבת סילון) · האתר והביצורים החפורים","Tel Shiloh (Khirbet Seilun) · Site & Excavated Perimeter",4,0,"shiloh"],
   ["house_of_bullae","archaeology","בית הבולות · רקע ארכיאולוגי","House of Bullae · Archaeological Context",5,0,"bayis_rishon"],

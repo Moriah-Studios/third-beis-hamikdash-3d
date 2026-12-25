@@ -9561,22 +9561,22 @@ async function checkPass68(vite) {
   assert.ok(
     readme.includes('78 animated Tanach & Gemara stories (312 scenes)')
       && readme.includes('78 Animated 3D Stories (312 scenes)')
-      && readme.includes('208 Torah & Chazal entries across six languages, with 118 separate Archaeological Context entries (326 total)')
+      && readme.includes('208 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (325 total)')
       && readme.includes('55 artifacts'),
-    'README.md counts out of sync (expected 78/312 stories, 208/118/326 sources, 55 artifacts)',
+    'README.md counts out of sync (expected 78/312 stories, 208/117/325 sources, 55 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
     torahSpec.includes('**Torah & Chazal Sources** (167 core entries, 208 total with addenda)')
-      && torahSpec.includes('**Archaeological Context** (46 core entries, 118 total with addenda)'),
+      && torahSpec.includes('**Archaeological Context** (45 core entries, 117 total with addenda)'),
     'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 326 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 326 entries)',
+    sourcesCatalog.includes('full in-app library of 325 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 325 entries)',
   );
-  console.log('  PASS  Synced docs & Unity counts (208/118/326 sources, 78/312 stories, 55 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (208/117/325 sources, 78/312 stories, 55 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -11506,8 +11506,8 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 213, `Expected 213 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 213, 'Expected 213 SOURCE_ENTRIES_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 212, `Expected 212 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 212, 'Expected 212 SOURCE_ENTRIES_HE');
   assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 304, `Expected >= 304 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
@@ -11691,9 +11691,9 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 213, 'Expected 213 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 213, 'Expected 213 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 213, 'Expected 213 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 212, 'Expected 212 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 212, 'Expected 212 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 212, 'Expected 212 SOURCE_TEXTS_HE');
   assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 304, `Expected >= 304 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
   assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
@@ -17495,7 +17495,7 @@ async function checkPass121AvodahComplete(vite) {
 }
 
 async function checkPass121ArchaeologyAndVisualContext(vite) {
-  console.log('\nPass #121: 68 New Archaeological Records (118 Total), 30 Keilim Studio Artifacts, Compare Mode, 5 Visual Context Overlays & Per-Era Landmarks');
+  console.log('\nPass #121: 68 New Archaeological Records (117 Total), 30 Keilim Studio Artifacts, Compare Mode, 5 Visual Context Overlays & Per-Era Landmarks');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const idxMod = await vite.ssrLoadModule('/src/data/sourcesIndex.ts');
@@ -19105,7 +19105,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
   const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
   const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
-  assert.equal(own.length, 248, `Expected 248 entries in sources.ts, got ${own.length}`);
+  assert.equal(own.length, 247, `Expected 247 entries in sources.ts, got ${own.length}`);
   await i18n.ensureHebrewSources();
   await i18n.ensureLocaleSources('yi');
   let inline = 0;

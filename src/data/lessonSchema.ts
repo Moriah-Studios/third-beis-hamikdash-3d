@@ -151,6 +151,7 @@ const sourceAliases: Partial<Record<InspectableKliId, string>> = {
   kelei_even_studio: 'jerusalem_stone_vessels',
   great_revolt_shekel_set: 'great_revolt_shekels_2025_coin',
   nikanor_ossuary: 'nikanor_ossuary_inscription',
+  theodotus_inscription: 'theodotus_synagogue_inscription',
 };
 export const KELI_TABLE = PASSPORT_CATALOG.keilim.map((item) => ({
   ...item, sourceId: sourceAliases[item.id] ?? item.id,

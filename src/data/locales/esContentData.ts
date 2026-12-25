@@ -1197,7 +1197,6 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   nikanor_ossuary_inscription: 'Inscripción del osario de Nikanor · Contexto arqueológico',
   givon_jar_handle: 'Asa de tinaja de vino de Guivón · גבען גדר · Contexto arqueológico',
   first_temple_officials_bullae: 'Dos funcionarios citados en Yirmiyahu · Contexto arqueológico',
-  theodotus_inscription: 'Teódoto · las diez líneas de la dedicatoria · Contexto arqueológico',
   simon_builder_ossuary: 'Osario de Shimón «Constructor del Santuario» · Contexto arqueológico',
   paris_akeson_pavement_stone: 'Lápida de pavimento de Paris hijo de Akesón · Contexto arqueológico',
   theodotus_synagogue_inscription: 'Inscripción de la sinagoga de Teódoto · Contexto arqueológico',

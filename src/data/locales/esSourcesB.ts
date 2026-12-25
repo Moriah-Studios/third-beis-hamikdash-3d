@@ -1,5 +1,5 @@
 /**
- * Traducciones al español formal (es) para SOURCE_LIBRARY (parte B, 166 entradas).
+ * Traducciones al español formal (es) para SOURCE_LIBRARY (parte B, 165 entradas).
  * Traducción directa de las fuentes canónicas en inglés (`src/data/sources.ts`),
  * con los mismos campos opcionales que cada entrada en inglés.
  * Convención reverente: se emplea siempre «Hashem», «Di-s» o «el Eterno».
@@ -817,11 +817,6 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Impronta de Guemaryahu de 9,5 × 6,5 mm · bula de Yehujal de unos 10 mm de ancho',
     summary: 'Estas dos piezas de arcilla sellaban documentos en la Ciudad de David. Yigal Shiloh halló la impronta de Guemaryahu hijo de Shafán en la Casa de las Bulas en 1982. En 2005 Eilat Mazar halló la de Yehujal hijo de Shelemyahu hijo de Shoví. Los nombres y patronímicos coinciden con los de dos funcionarios de Yirmiyahu. El texto paleohebreo añade el nombre del abuelo de Yehujal.',
   },
-  theodotus_inscription: {
-    title: 'Teódoto · las diez líneas de la dedicatoria · Contexto arqueológico',
-    dimension: 'Caliza de 75 × 41 cm · campo rebajado de 63 × 31 cm · Museo Rockefeller',
-    summary: 'Raymond Weill halló la placa en una cisterna de la Ciudad de David en 1913–1914. Las diez líneas griegas nombran a Teódoto hijo de Vetenos, kóhen y jefe de la sinagoga. Las líneas 4–5 hablan de leer la Torá y enseñar las mitzvot. Las líneas 6–8 enumeran un albergue, habitaciones e instalaciones de agua para visitantes de otros países, probablemente entre ellos peregrinos. Quizá hubiera mikvaot.',
-  },
   simon_builder_ossuary: {
     title: 'Osario de Shimón «Constructor del Santuario» · Contexto arqueológico',
     dimension: 'Osario de piedra caliza de 59 × 28 × 33 cm · IAA 1968-441 (Museo de Israel)',
@@ -834,8 +829,8 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   theodotus_synagogue_inscription: {
     title: 'Inscripción de la sinagoga de Teódoto · Contexto arqueológico',
-    dimension: 'Losa de piedra caliza de ~75 × 41 cm · anterior al 70 e. c. (Museo Rockefeller)',
-    summary: 'Raymond Weill encontró esta dedicatoria griega en la Ciudad de David en 1913–1914. Teódoto hijo de Vetenos, kóhen y jefe de la sinagoga como su padre y su abuelo, la construyó para leer la Torá y enseñar las mitzvot. También dispuso un albergue, habitaciones e instalaciones de agua para viajeros del extranjero, entre ellos probablemente peregrinos. Es posible que hubiera mikvaot, aunque el griego no especifica su uso.',
+    dimension: 'Caliza de 75 × 41 cm · campo rebajado de 63 × 31 cm · Museo Rockefeller',
+    summary: 'Raymond Weill encontró esta dedicatoria griega en la Ciudad de David en 1913–1914. Teódoto hijo de Vetenos, Kóhen y jefe de la sinagoga como su padre y su abuelo, la construyó para leer la Torá y enseñar las mitzvot. También dispuso un albergue, habitaciones e instalaciones de agua para viajeros del extranjero, entre ellos probablemente peregrinos. Es posible que hubiera mikvaot, aunque el griego no especifica su uso.',
   },
   caesarea_mishmaros_plaque: {
     title: 'Placa de mármol de las 24 Mishmarot en Cesarea · Contexto arqueológico',

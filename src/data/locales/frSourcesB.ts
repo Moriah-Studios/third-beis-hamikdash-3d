@@ -1,7 +1,7 @@
 import type { LocaleSourceEntry } from './types';
 
 /**
- * Idiomatic formal French translations for SOURCE_ENTRIES (part B, 174 entries).
+ * Idiomatic formal French translations for SOURCE_ENTRIES (part B, 173 entries).
  * Translated directly from canonical English SOURCE_ENTRIES in src/data/sources.ts,
  * mirroring the exact entry IDs and optional field shapes of YI_SOURCES_B.
  */
@@ -864,11 +864,6 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Empreinte de Guemaryahou de 9,5 × 6,5 mm · bulle de Yehoukhal d’environ 10 mm de large',
     summary: 'Ces deux morceaux d’argile scellaient des documents dans la Cité de David. En 1982, Yigal Shiloh a découvert l’empreinte de Guemaryahou fils de Chafan dans la Maison des bulles. En 2005, Eilat Mazar a trouvé celle de Yehoukhal fils de Chélémyahou fils de Chovi. Leurs noms et ceux de leurs pères correspondent à deux dignitaires cités par Yirmiyahou. L’inscription paléo-hébraïque ajoute le nom du grand-père de Yehoukhal.',
   },
-  theodotus_inscription: {
-    title: 'Théodotos · les dix lignes de la dédicace · Contexte archéologique',
-    dimension: 'Calcaire de 75 × 41 cm · champ en retrait de 63 × 31 cm · musée Rockefeller',
-    summary: 'Raymond Weill a découvert la plaque dans une citerne de la Cité de David en 1913–1914. Les dix lignes grecques nomment Théodotos fils de Vetténos, Cohen et chef de la synagogue. Les lignes 4–5 évoquent la lecture de la Torah et l’enseignement des mitsvot. Les lignes 6–8 énumèrent une auberge, des chambres et des installations d’eau pour les visiteurs étrangers, parmi lesquels figuraient sans doute des pèlerins. Il pouvait s’agir entre autres de mikvaot.',
-  },
   simon_builder_ossuary: {
     title: 'Ossuaire de Simon « bâtisseur du Sanctuaire » · Contexte archéologique',
     dimension: 'Ossuaire en calcaire de 59 × 28 × 33 cm · IAA 1968-441 (Musée d’Israël)',
@@ -881,8 +876,8 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   theodotus_synagogue_inscription: {
     title: 'Inscription de la synagogue de Théodotos · Contexte archéologique',
-    dimension: 'Dalle en calcaire d’environ 75 × 41 cm · avant 70 è.c. (Musée Rockefeller)',
-    summary: 'Raymond Weill a découvert cette dédicace grecque dans la Cité de David en 1913–1914. Théodotos fils de Vetténos, Cohen et chef de la synagogue comme son père et son grand-père, l’a bâtie pour lire la Torah et enseigner les mitsvot. Il a aussi prévu une auberge, des chambres et des installations d’eau pour les visiteurs venus de l’étranger, sans doute aussi des pèlerins. On a proposé d’y voir des mikvaot, mais le grec ne précise pas leur usage.',
+    dimension: 'Calcaire de 75 × 41 cm · champ en retrait de 63 × 31 cm · musée Rockefeller',
+    summary: 'Raymond Weill a découvert cette dédicace grecque dans la Cité de David en 1913–1914. Théodotos fils de Vetténos, Kohen et chef de la synagogue comme son père et son grand-père, l’a bâtie pour lire la Torah et enseigner les mitsvot. Il a aussi prévu une auberge, des chambres et des installations d’eau pour les visiteurs venus de l’étranger, sans doute aussi des pèlerins. On a proposé d’y voir des mikvaot, mais le grec ne précise pas leur usage.',
   },
   caesarea_mishmaros_plaque: {
     title: 'Plaque de marbre des 24 Michmaroth de Césarée · Contexte archéologique',

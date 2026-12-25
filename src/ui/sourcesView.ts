@@ -314,7 +314,7 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   paroches: ['paroches', 'thirteen_parochos', 'kodesh_hakodashim'],
   devirCeiling: ['kodesh_hakodashim', 'heichal', 'sanctuary_facade'],
   westernBuilding: ['binyan_achorai', 'gizrah'],
-  ezrasNashim: ['sheni_ezras_nashim', 'outer_court_ritzpah', 'azarah', 'har_habayis'],
+  ezrasNashim: ['shlishi_ezras_nashim', 'sheni_ezras_nashim', 'outer_court_ritzpah', 'azarah', 'har_habayis'],
   amahStandard: ['sacred_measures', 'shushan_amah_rods', 'har_habayis'],
   vesselOrientation: ['menorah', 'shulchan', 'heichal', 'rishon_ten_menoros_shulchanos'],
   seferTorahPosition: ['aron_habris', 'kodesh_hakodashim', 'klei_shareis_ketores_aron'],

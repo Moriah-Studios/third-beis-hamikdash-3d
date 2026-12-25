@@ -29,7 +29,7 @@ const ESTIMATES = {
 
 /** Finds of each kind. These must never fall back to "the artist supplied this". */
 const FINDS = [
-  'givon_jar_handle', 'simon_builder_ossuary', 'first_temple_officials_bullae', 'theodotus_inscription',
+  'givon_jar_handle', 'simon_builder_ossuary', 'first_temple_officials_bullae', 'theodotus_synagogue_inscription',
   'western_stone_tunnel', 'soreg_warning_stone', 'chizkiyahu_tunnel', 'shiloach_inscription', 'broad_wall', 'nikanor_ossuary_inscription',
   'ketef_hinnom_scrolls', 'siloam_first_temple_dam', 'givati_first_temple_moat', 'givati_first_temple_channel', 'wilsons_arch_public_building',
   'western_wall_plaza_70ce_mikveh', 'eastern_wall_straight_joint', 'se_herodian_vaults_stables', 'cistern_8_great_sea', 'magdala_stone',

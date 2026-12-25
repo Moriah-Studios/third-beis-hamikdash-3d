@@ -1191,7 +1191,6 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   nikanor_ossuary_inscription: 'Inscription de l’ossuaire de Nikanor · Contexte archéologique',
   givon_jar_handle: 'Anse de jarre à vin de Guivon · גבען גדר · Contexte archéologique',
   first_temple_officials_bullae: 'Deux dignitaires cités par Yirmiyahou · Contexte archéologique',
-  theodotus_inscription: 'Théodotos · les dix lignes de la dédicace · Contexte archéologique',
   simon_builder_ossuary: 'Ossuaire de Simon « bâtisseur du Sanctuaire » · Contexte archéologique',
   paris_akeson_pavement_stone: 'Plaque de dallage de Paris fils d’Akesson · Contexte archéologique',
   theodotus_synagogue_inscription: 'Inscription de la synagogue de Théodotos · Contexte archéologique',

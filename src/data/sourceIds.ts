@@ -9,7 +9,7 @@ export const SOURCE_IDS: ReadonlySet<string> = new Set(`
   siloam_first_temple_dam pilgrimage_road_measures pilgrimage_road_podium palatial_mansion upper_city_houses
   kidron_tombs jerusalem_citadel_reservoirs eitam_lower_aqueduct broad_wall soreg_warning_stone chizkiyahu_tunnel
   shiloach_inscription beqa_weight tyropoeon_gold_bell givon_jar_handle
-  first_temple_officials_bullae theodotus_inscription
+  first_temple_officials_bullae
   shiloh_archaeology shiloh_tel_archaeology house_of_bullae
   jerusalem_stone_vessels western_stone_tunnel magdala_stone givati_first_temple_channel givati_first_temple_moat
   givati_babylonian_destruction area_g_house_of_bullae warrens_shaft_gihon wilsons_arch_public_building

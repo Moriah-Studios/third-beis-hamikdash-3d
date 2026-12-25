@@ -334,7 +334,7 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     citation: lbl('Yirmiyahu 36:10, 37:3, 38:1 · Shiloh 1982 · Mazar 2005', 'ירמיהו ל״ו, י׳ · ל״ז, ג׳ · ל״ח, א׳ · שילה 1982 · מזר 2005'),
   },
   theodotus_inscription: {
-    id: 'theodotus_inscription', sourceId: 'theodotus_inscription',
+    id: 'theodotus_inscription', sourceId: 'theodotus_synagogue_inscription',
     title: lbl('Theodotus · Synagogue and Pilgrim Hostel', 'תיאודוטוס · בית כנסת ואכסניה לעולי רגל'),
     shortTitle: lbl('Theodotus Plaque', 'לוח תיאודוטוס'),
     subtitle: archSub('City of David · before 70 CE', 'עיר דוד · לפני חורבן בית שני'),
@@ -445,18 +445,19 @@ export const STUDIO_INSCRIPTIONS = {
   simonEnd: ['סמונ', 'בנא הכלה'],
   gemaryahu: ['לגמריהו', '## שפן'],
   yehuchal: ['ליהוכל ב', 'ן שלמיהו', 'בן שבי'],
-  // CIIP I.1, 9. Diplomatic transcription. # denotes a lacuna, as on the Shiloach panel.
+  // CIIP I.1, 9 with gaps for damaged letters after IIP jeru0591.
+  // Keep the nu visible on either side of the break between lines 4 and 5 in CIIP.
   theodotus: [
-    'ΘΕΟΔΟΤΟΣΟΥΕΤΤΗΝΟΥΙΕΡΕΥΣΚΑΙ',
-    'ΑΡΧΙΣΥΝΑΓΩΓΟΣΥΙΟΣΑΡΧΙΣΥΝ##',
-    'ΓΟΥΥΙΩΝΟΣΑΡΧΙΣΥΝ#ΓΩΓΟΥΩΚΟ',
-    'ΔΟΜΗΣΕΤΗΝΣΥΝΑΓΩΓΗΝΕΙΣΑΝΑ#ΝΩ',
+    'Θ#ΟΔΟΤΟΣΟΥΕΤΤΗΝΟΥΙΕΡΕΥΣΚΑΙ',
+    'Α#ΧΙΣΥΝΑΓΩΓΟΣΥΙΟΣΑΡΧΙΣΥΝ###',
+    'Γ#ΥΥΙΩΝΟΣΑΡΧΙΣΥΝ#ΓΩΓΟΥΩΚΟ',
+    'ΔΟΜΗΣΕΤΗΝΣΥΝΑΓΩΓΗΝΕΙΣΑΝ##ΝΩ',
     'Σ#ΝΝΟΜΟΥΚΑΙΕΙΣ#ΙΔΑΧ#ΝΕΝΤΟΛΩΝΚΑΙ',
-    'Τ#ΝΞΕΝΩΝΑΚΑ##ΔΩΜΑΤΑΚΑΙΤΑΧΡΗ',
+    'Τ#ΝΞΕΝΩΝΑΚΑ###ΔΩΜΑΤΑΚΑΙΤΑΧΡΗ',
     'Σ#ΗΡΙΑΤΩΝΥΔΑΤΩΝΕΙΣΚΑΤΑΛΥΜΑΤΟΙ',
     'Σ#ΡΗΖΟΥΣΙΝΑΠΟΤΗΣΞΕ#ΗΣΗΝΕΘΕΜΕ',
-    'Λ#ΩΣΑΝΟΙΠΑΤΕΡΕΣΑΥΤΟΥΚΑΙΟΙΠΡΕ',
-    'Σ#ΥΤΕΡΟΙΚΑΙΣΙΜΩΝΙΔΗΣ',
+    'Λ##ΣΑΝΟΙΠΑΤΕΡΕΣ#ΥΤΟΥΚΑΙΟΙΠΡΕ',
+    'Σ#ΥΤΕΡΟΙΚΑΙΣΙΜΩΝ#ΔΗΣ',
   ],
 } as const;
 
@@ -1794,7 +1795,18 @@ function buildGivonHandle(b: ArchaeologyBuild): Layout {
   const text = new Carving(896, 896);
   text.text(STUDIO_INSCRIPTIONS.givon, { glyphs: KTAV_IVRI, rtl: true, margin: 12, aspect: 0.92, tracking: 1.7, pen: 0.36,
     area: { x: 82, y: 335, w: 732, h: 226 } });
-  mesh(strap, b.carved(text, { tone: limestoneTone([0.76, 0.49, 0.34], 13), groove: [0.28, 0.13, 0.06] }, 1.6), indexedGeometry(pos, uv, indices));
+  const surface = indexedGeometry(pos, uv, indices);
+  // The UVs wrap from 1 to 0 at the back. Both copies of each vertex share
+  // one normal so grazing light passes smoothly over the clay.
+  const normals = surface.getAttribute('normal');
+  const seam = new THREE.Vector3(), other = new THREE.Vector3();
+  for (let i = 0; i <= along; i++) {
+    const start = i * (around + 1), end = start + around;
+    seam.fromBufferAttribute(normals, start).add(other.fromBufferAttribute(normals, end)).normalize();
+    normals.setXYZ(start, seam.x, seam.y, seam.z);
+    normals.setXYZ(end, seam.x, seam.y, seam.z);
+  }
+  mesh(strap, b.carved(text, { tone: limestoneTone([0.76, 0.49, 0.34], 13), groove: [0.28, 0.13, 0.06] }, 1.6), surface);
   const core = b.stone(0xa86e4e, 0.97);
   for (const side of [-1, 1]) {
     const vertices = [half * 0.96 * side, seat + radius, -0.046], tex = [0.5, 0.5], faces: number[] = [];
@@ -1822,21 +1834,32 @@ function stoneRim(width: number, height: number, insideW: number, insideH: numbe
     .translate(0, 0, bevel);
 }
 
-// 20 · CIIP I.1, 54. Polished, framed faces and a flat lid. The chest is hollow
-// so the lid can be lifted in exploded view. The lettering occupies 23 and 20 cm.
+// 20 · CIIP I.1, 54. The long walls rise above the ends to guide the sliding
+// cover. Feet, cover and walls together occupy the recorded 33 cm height.
 function buildSimonOssuary(b: ArchaeologyBuild): Layout {
   const meta = MORE_ARCHAEOLOGY_KEILIM_META.simon_builder_ossuary;
-  const [w, h, d, lidH] = [0.59, 0.33, 0.28, 0.027];
-  const chestH = h - lidH;
+  const [w, h, d] = [0.59, 0.33, 0.28];
+  const [footH, lidH, railH, wall] = [0.026, 0.024, 0.014, 0.023];
+  const base = seat + footH, chestH = h - lidH - footH;
+  const sill = base + chestH;
   const chest = b.part(partInfo('limestone_chest', label('Limestone chest', 'תיבת אבן גיר'), meta.measure,
-    label('Vassilios Tzaferis excavated the chest in 1968 at Giv’at HaMivtar. Incised lines frame all four polished sides. Wall and lid thicknesses are illustrative.',
-      'וסיליוס צפייריס חשף את התיבה בשנת 1968 בגבעת המבתר. קווים חרותים מקיפים את ארבע הדפנות המלוטשות. עובי הדפנות והמכסה להמחשה.'), meta.citation, [0, 0.06, 0]));
+    label('Vassilios Tzaferis excavated the chest in 1968 at Giv’at HaMivtar. Four short feet support it. Incised lines frame the polished sides. Foot height and the thickness of the walls and lid are illustrative.',
+      'וסיליוס צפייריס חשף את התיבה בשנת 1968 בגבעת המבתר. היא ניצבת על ארבע רגליים קצרות. קווים חרותים מקיפים את הדפנות המלוטשות. גובה הרגליים ועובי הדפנות והמכסה להמחשה.'), meta.citation, [0, 0.06, 0]));
   const stone = b.stone(0xddcdb0, 0.79);
-  mesh(chest, stone, stoneRim(w, d, w - 0.052, d - 0.052, chestH, 0.004).rotateX(-Math.PI / 2), [0, seat, 0]);
-  mesh(chest, stone, ashlar([w - 0.046, 0.022, d - 0.046], 0.002, 0, 0, 1), [0, seat + 0.012, 0]);
-  const lid = b.part(partInfo('flat_lid', label('Flat lid', 'מכסה שטוח'), label('Limestone', 'אבן גיר'),
-    label('Lift the flat cover to see the hollow chest.', 'הרימו את המכסה השטוח כדי לראות את חלל התיבה.'), meta.citation, [0, 0.25, 0]));
-  mesh(lid, stone, ashlar([w - 0.003, lidH + 0.0005, d - 0.003], 0.004, 0.001, 109, 3), [0, seat + chestH + lidH / 2 - 0.00025, 0]);
+  mesh(chest, stone, stoneRim(w, d, w - 0.052, d - 0.052, chestH, 0.004).rotateX(-Math.PI / 2), [0, base, 0]);
+  mesh(chest, stone, ashlar([w - 0.046, 0.022, d - 0.046], 0.002, 0, 0, 1), [0, base + 0.012, 0]);
+  for (const side of [-1, 1]) {
+    mesh(chest, stone, ashlar([w - 0.002, railH + 0.006, wall], 0.003, 0.0004, 104 + side, 2),
+      [0, sill + railH / 2 - 0.003, side * (d / 2 - wall / 2 - 0.0005)]);
+    for (const end of [-1, 1]) {
+      mesh(chest, stone, ashlar([0.055, footH + 0.005, 0.046], 0.006, 0.001, 106 + side + 2 * end, 2),
+        [end * (w / 2 - 0.03), seat + (footH + 0.005) / 2, side * (d / 2 - 0.025)]);
+    }
+  }
+  const lid = b.part(partInfo('flat_lid', label('Flat sliding lid', 'מכסה שטוח מחליק'), label('Limestone', 'אבן גיר'),
+    label('The lid slides lengthwise between the two raised walls. Open the exploded view to see inside.',
+      'המכסה מחליק לאורך התיבה בין שתי הדפנות המוגבהות. בתצוגת הפירוק אפשר לראות את חלל התיבה.'), meta.citation, [0.22, 0.06, 0]));
+  mesh(lid, stone, ashlar([w - 0.003, lidH + 0.0005, d - 2 * wall - 0.005], 0.005, 0.0008, 109, 3), [0, sill + lidH / 2 - 0.00025, 0]);
   const long = b.part(partInfo('long_inscription', label('Long side · one line', 'הדופן הארוכה · שורה אחת'),
     label('23 cm · letters 1–2 cm high', '23 ס״מ · גובה האותיות 1–2 ס״מ'),
     label('סמונ בנה הכלה. Simon’s name ends with the ordinary nun, even at the end of the word.', '״סמונ בנה הכלה״. בשם שמעון נכתבה נו״ן כפופה גם בסוף המילה.'),
@@ -1861,7 +1884,7 @@ function buildSimonOssuary(b: ArchaeologyBuild): Layout {
     const mat = b.carved(field, { tone: limestoneTone([0.87, 0.8, 0.69], 101 + side), groove: [0.27, 0.21, 0.14], feather: true }, 1.6);
     const offset = ((isEnd ? w : d) / 2 + 0.0006) * (side < 2 ? 1 : -1);
     const panel = mesh(side === 0 ? long : side === 1 ? end : chest, mat, face(width, chestH - 0.01),
-      [isEnd ? offset : 0, seat + chestH / 2, isEnd ? 0 : offset]);
+      [isEnd ? offset : 0, base + chestH / 2, isEnd ? 0 : offset]);
     panel.rotation.y = side * Math.PI / 2;
   }
   inscriptionStand(b, 0.71, 0.39);
@@ -1890,8 +1913,11 @@ function buildOfficialsBullae(b: ArchaeologyBuild): Layout {
     const [cx, cy] = [field.w / 2, field.h / 2];
     const [rx, ry] = first ? [0.00475 * scale, 0.00325 * scale] : [0.00445 * scale, 0.00418 * scale];
     const lines = first ? STUDIO_INSCRIPTIONS.gemaryahu : STUDIO_INSCRIPTIONS.yehuchal;
+    // Leave the vav and dot clear of the double oval. Yehuchal's impression
+    // has three unruled registers, with no oval surrounding them.
+    const insetX = first ? 124 : 99;
     const letters = field.text(lines, { glyphs: KTAV_IVRI, rtl: true, margin: 0, aspect: 1, pen: 0.44, tracking: 1.45, leading: 3.6,
-      area: { x: 99, y: first ? 64 : 70, w: 442, h: field.h - (first ? 128 : 140) }, seed });
+      area: { x: insetX, y: 70, w: field.w - 2 * insetX, h: field.h - 140 }, seed });
     if (first) {
       for (const inset of [12, 25]) field.path(range(97).map((i): Point2 =>
         [cx + (cx - inset) * Math.cos(tau * i / 96), cy + (cy - inset) * Math.sin(tau * i / 96)]), 4.2);
@@ -1944,13 +1970,6 @@ function buildTheodotus(b: ArchaeologyBuild): Layout {
   weather(rim, 0.0026, 19, 186);
   mesh(frame, stone, rim, [0, middle, 0.016]);
   const field = new Carving(1260, 620);
-  // A vertical scar cuts through the second letter in the last six lines.
-  // Vary the edges along its length so the losses read as one damaged strip.
-  for (let y = 0; y < 359; y++) {
-    const centre = 74 + 4 * fbm2(1, y / 36, 31);
-    for (let x = 49; x < 100; x++) field.loss[y * field.w + x] = clamp01(
-      (1 - Math.abs(x - centre) / 23) * (0.75 + 0.25 * fbm2(x / 5, y / 17, 53)));
-  }
   const glyphs = {
     ...GREEK,
     Ζ: '0 6 4 6 0 0 4 0',
@@ -1961,9 +1980,12 @@ function buildTheodotus(b: ArchaeologyBuild): Layout {
   // The final iota was squeezed above the preceding letter. Place it there
   // without making room for an extra letter at the end of the row.
   STUDIO_INSCRIPTIONS.theodotus.forEach((line, row) => {
+    // Broader letters on the shorter rows keep a common left margin.
+    // The final line ends about four fifths of the way across the field.
+    const aspect = row === 9 ? 0.76 : row < 3 ? 0.8 : 0.88;
     const letters = field.text([row === 4 ? line.slice(0, -1) : line], {
-      glyphs, rtl: false, margin: 0, pen: 0.37, tracking: 1.42, aspect: 0.91, ascent: 6.4, descent: 0.55,
-      area: { x: 28, y: 545 - row * 59, w: row === 9 ? 862 : 1204, h: 54 }, seed: 191 + row,
+      glyphs, rtl: false, margin: 0, pen: 0.37, tracking: 1.42, aspect, ascent: 6.4, descent: 0.55,
+      area: { x: 28, y: 545 - row * 59, w: row === 9 ? 960 : 1204, h: 54 }, seed: 191 + row,
     });
     if (row === 4) {
       const { x, y, w, h } = letters[letters.length - 1]!.box;
@@ -1971,6 +1993,18 @@ function buildTheodotus(b: ArchaeologyBuild): Layout {
       field.inscription[row] = line;
     }
   });
+  // Two vertical scars cross the entire field, including the spaces between
+  // rows. Retain the deeper losses in the places where letters are gone.
+  for (const [start, drift, width] of [[85, 10, 25], [800, 22, 17]] as const) {
+    for (let y = 0; y < field.h; y++) {
+      const centre = start + drift * y / field.h + 6 * fbm2(start, y / 41, 31);
+      for (let x = Math.floor(centre - width); x <= centre + width; x++) {
+        const index = y * field.w + x;
+        const depth = (1 - Math.abs(x - centre) / width) * (0.85 + 0.15 * fbm2(x / 5, y / 17, 53));
+        field.loss[index] = Math.max(field.loss[index]!, depth);
+      }
+    }
+  }
   mesh(panel, b.carved(field, { tone: limestoneTone([0.79, 0.72, 0.6], 187), groove: [0.25, 0.19, 0.12], loss: [0.7, 0.62, 0.49] }, 1.45),
     face(innerW + 0.003, innerH + 0.003), [0, middle, 0.022]);
   inscriptionStand(b, 0.84, 0.25);

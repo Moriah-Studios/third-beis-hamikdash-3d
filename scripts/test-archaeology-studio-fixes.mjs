@@ -27,20 +27,24 @@ const { createKeilimInspector } = await vite.ssrLoadModule('/src/builders/keilim
 
 // Follow the same catalogue and lazy locale lookups used by the Studio, lessons and pins.
 const newFinds = ['givon_jar_handle', 'simon_builder_ossuary', 'first_temple_officials_bullae', 'theodotus_inscription'];
+const cardId = (id) => id === 'theodotus_inscription' ? 'theodotus_synagogue_inscription' : id;
 const court = 'shlishi_ezras_nashim';
-const cards = [court, ...newFinds];
+const cards = [court, ...newFinds.map(cardId)];
 const load = (name) => vite.ssrLoadModule(`/src/data/${name}.ts`);
 const { SOURCE_LIBRARY, SOURCE_MAP } = await load('sources');
 const { SOURCE_INDEX, SOURCE_INDEX_MAP } = await load('sourcesIndex');
 const { SOURCE_IDS } = await load('sourceIds');
 const { SOURCE_CERTAINTY } = await load('certainty');
 const { KELI_TABLE } = await load('lessonSchema');
+const { ensureShittos } = await load('shittahDefaults');
+const { sourceDetail } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
 const { metricKey } = await vite.ssrLoadModule('/worker/visitorAnalytics.ts');
 const i18n = await load('i18n');
 const strings = (v) => typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [];
 const forbidden = /יהוה|YHVH|YHWH/i;
 same(SOURCE_LIBRARY.map((e) => e.id), [...SOURCE_IDS], 'source ids in the full catalogue');
 same(SOURCE_INDEX.map((e) => e.id), [...SOURCE_IDS], 'source ids in the slim index');
+check(!SOURCE_IDS.has('theodotus_inscription'), 'the Studio ID duplicates the Theodotus source');
 for (const id of cards) {
   const entry = SOURCE_MAP[id], index = SOURCE_INDEX_MAP[id];
   same([index.titleEn, index.titleHe, index.era, index.citationCount, index.focusAmos],
@@ -49,8 +53,10 @@ for (const id of cards) {
   if (id === court) continue;
   check(/archaeological context/i.test(SOURCE_CERTAINTY[id].en.reason) && SOURCE_CERTAINTY[id].he.reason.includes('הקשר ארכאולוגי'),
     `${id}: identify the archaeological context on both badges`);
-  same(base.ARCHAEOLOGY_KEILIM_META[id]?.sourceId, id, `${id}: Studio source`);
-  same(KELI_TABLE.find((item) => item.id === id)?.sourceId, id, `${id}: lesson and passport`);
+}
+for (const id of newFinds) {
+  same(base.ARCHAEOLOGY_KEILIM_META[id]?.sourceId, cardId(id), `${id}: Studio source`);
+  same(KELI_TABLE.find((item) => item.id === id)?.sourceId, cardId(id), `${id}: lesson and passport`);
   same(metricKey('vessel', id), id, `${id}: analytics`);
 }
 same(SOURCE_MAP[court].era, 'bayis_shlishi', 'the Third Temple court');
@@ -58,11 +64,13 @@ same(SOURCE_MAP.sheni_ezras_nashim.era, 'bayis_sheni', 'the Second Temple court'
 for (const [work, ref] of [['Yechezkel', '40:17–19, 23'], ['Rambam, Hilchos Beis HaBechirah', '5:7–9'], ['Likkutei Sichos', '18, 21']]) {
   check(SOURCE_MAP[court].citations.some((c) => c.work === work && c.ref === ref), `the Third Temple court lacks ${work} ${ref}`);
 }
-await i18n.ensureHebrewSources();
+await Promise.all([i18n.ensureHebrewSources(), ensureShittos()]);
 const summaries = new Map(cards.map((id) => [id, new Set()]));
 for (const lang of ['en', 'he', 'es', 'fr', 'ru', 'yi']) {
   await i18n.ensureLocalePack(lang);
   await i18n.ensureLocaleSources(lang);
+  const detail = sourceDetail(SOURCE_MAP[court], lang);
+  same(detail.match(/data-shittah="ezrasNashim"/g)?.length, 2, `${lang}: both live choices on the Third Temple court card`);
   const displayed = [];
   for (const id of cards) {
     const entry = i18n.getLocalizedSource(id, lang);
@@ -72,14 +80,24 @@ for (const lang of ['en', 'he', 'es', 'fr', 'ru', 'yi']) {
     if (id === court) {
       const dimensions = entry.dimension + ' ' + entry.reconciliation;
       for (const n of [100, 135, 86, 40, 22]) check(dimensions.includes(String(n)), `${lang}: court lacks ${n}`);
+      if (lang === 'ru') check(entry.summary.includes('мецора'), 'Russian court card lacks the term мецора');
+    }
+    if (id === 'theodotus_synagogue_inscription') {
+      for (const n of [75, 41, 63, 31]) check(entry.dimension.includes(String(n)), `${lang}: plaque lacks ${n}`);
+      if (lang === 'ru') check(entry.title.includes('Теодот') && entry.summary.includes('Теодот'), 'Russian Theodotus spelling');
+      if (lang === 'fr' || lang === 'es') check(entry.summary.includes(lang === 'fr' ? 'Kohen' : 'Kóhen'), `${lang}: priestly title`);
     }
     if (id === 'simon_builder_ossuary') for (const text of ['סמונ בנה הכלה', 'בנא הכלה']) check(entry.summary.includes(text), `${lang}: missing ${text}`);
   }
   if (lang !== 'en' && lang !== 'he') {
     const { contextPins: pins, scaleRef } = i18n.getLocaleContent(lang);
+    if (lang === 'ru') {
+      check(pins.pin_sheni_western_stone_note.includes('Котеля'), 'Russian Western Stone pin lacks the name of the Kotel');
+      check(i18n.getLocaleKeliName(lang, 'theodotus_inscription')?.includes('Теодот'), 'Russian Studio plaque spelling');
+    }
     for (const id of newFinds) {
       const name = i18n.getLocaleKeliName(lang, id);
-      check(name && i18n.getLocaleSourceTitle(lang, id), `${id}: missing ${lang} Studio name or title`);
+      check(name && i18n.getLocaleKeliTitle(lang, id) && i18n.getLocaleSourceTitle(lang, cardId(id)), `${id}: missing ${lang} Studio name or title`);
       displayed.push(name);
     }
     for (const value of [pins.pin_sheni_western_stone_note, scaleRef.stoneLabel]) {
@@ -142,9 +160,9 @@ const INSCRIPTIONS = [
   ['first_temple_officials_bullae', 'gemaryahu', ['לגמריהו', '## שפן']],
   ['first_temple_officials_bullae', 'yehuchal', ['ליהוכל ב', 'ן שלמיהו', 'בן שבי']],
   ['theodotus_inscription', 'greek_dedication', [
-    'ΘΕΟΔΟΤΟΣΟΥΕΤΤΗΝΟΥΙΕΡΕΥΣΚΑΙ', 'ΑΡΧΙΣΥΝΑΓΩΓΟΣΥΙΟΣΑΡΧΙΣΥΝ##', 'ΓΟΥΥΙΩΝΟΣΑΡΧΙΣΥΝ#ΓΩΓΟΥΩΚΟ',
-    'ΔΟΜΗΣΕΤΗΝΣΥΝΑΓΩΓΗΝΕΙΣΑΝΑ#ΝΩ', 'Σ#ΝΝΟΜΟΥΚΑΙΕΙΣ#ΙΔΑΧ#ΝΕΝΤΟΛΩΝΚΑΙ', 'Τ#ΝΞΕΝΩΝΑΚΑ##ΔΩΜΑΤΑΚΑΙΤΑΧΡΗ',
-    'Σ#ΗΡΙΑΤΩΝΥΔΑΤΩΝΕΙΣΚΑΤΑΛΥΜΑΤΟΙ', 'Σ#ΡΗΖΟΥΣΙΝΑΠΟΤΗΣΞΕ#ΗΣΗΝΕΘΕΜΕ', 'Λ#ΩΣΑΝΟΙΠΑΤΕΡΕΣΑΥΤΟΥΚΑΙΟΙΠΡΕ', 'Σ#ΥΤΕΡΟΙΚΑΙΣΙΜΩΝΙΔΗΣ',
+    'Θ#ΟΔΟΤΟΣΟΥΕΤΤΗΝΟΥΙΕΡΕΥΣΚΑΙ', 'Α#ΧΙΣΥΝΑΓΩΓΟΣΥΙΟΣΑΡΧΙΣΥΝ###', 'Γ#ΥΥΙΩΝΟΣΑΡΧΙΣΥΝ#ΓΩΓΟΥΩΚΟ',
+    'ΔΟΜΗΣΕΤΗΝΣΥΝΑΓΩΓΗΝΕΙΣΑΝ##ΝΩ', 'Σ#ΝΝΟΜΟΥΚΑΙΕΙΣ#ΙΔΑΧ#ΝΕΝΤΟΛΩΝΚΑΙ', 'Τ#ΝΞΕΝΩΝΑΚΑ###ΔΩΜΑΤΑΚΑΙΤΑΧΡΗ',
+    'Σ#ΗΡΙΑΤΩΝΥΔΑΤΩΝΕΙΣΚΑΤΑΛΥΜΑΤΟΙ', 'Σ#ΡΗΖΟΥΣΙΝΑΠΟΤΗΣΞΕ#ΗΣΗΝΕΘΕΜΕ', 'Λ##ΣΑΝΟΙΠΑΤΕΡΕΣ#ΥΤΟΥΚΑΙΟΙΠΡΕ', 'Σ#ΥΤΕΡΟΙΚΑΙΣΙΜΩΝ#ΔΗΣ',
   ]],
   ['nikanor_ossuary', 'bilingual_inscription', ['ΟΣΤΑ ΤΩΝ ΤΟΥ ΝΕΙΚΑ', 'ΝΟΡΟΣ ΑΛΕΞΑΝΔΡΕΩΣ', 'ΠΟΙΗΣΑΝΤΟΣ ΤΑΣ ΘΥΡΑΣ', 'נקנר אלכסא']],
   ['tmsp_immer_yedayah_bullae', 'bulla_immer', ['#ליהו', '# אמר']],
@@ -235,6 +253,44 @@ for (const [id, text] of Object.entries(MEASURES)) for (const lang of ['en', 'he
 /** True when a line of sight runs through a part without meeting it. */
 const clear = (id, part, from, along) => !new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...along)).intersectObjects(meshes(id, part), false).length;
 {
+  const id = 'simon_builder_ossuary';
+  const chest = meshes(id, 'limestone_chest');
+  const lid = new THREE.Box3().setFromObject(finds.get(id).parts.get('flat_lid').group);
+  const heightAt = (x, z, dir) => new THREE.Raycaster(
+    new THREE.Vector3(x, dir > 0 ? 0 : 1, z), new THREE.Vector3(0, dir, 0),
+  ).intersectObjects(chest, false)[0]?.point.y;
+  const floor = heightAt(0, 0, 1);
+  for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      const foot = heightAt(end * 0.265, side * 0.115, 1);
+      check(floor - foot > 0.01 && floor - foot < 0.04, 'the ossuary needs four short feet');
+    }
+    check(Math.abs(heightAt(0, side * 0.125, 1) - floor) < 0.005, 'the feet cannot be solid runners');
+    const top = heightAt(0, side * 0.128, -1);
+    check(top > lid.min.y + 0.005 && top < lid.max.y, 'the lid sits between raised long walls');
+    check(Math.abs(heightAt(side * 0.283, 0, -1) - lid.min.y) < 0.002, 'the sliding lid rests on both ends');
+  }
+  check(lid.min.z > -0.117 && lid.max.z < 0.117, 'the lid must clear the long walls');
+  const [dx, dy, dz] = finds.get(id).parts.get('flat_lid').info.explodeOffset;
+  check(dx > 0.1 && dy === finds.get(id).parts.get('limestone_chest').info.explodeOffset[1] && dz === 0,
+    'the lid should slide along the chest');
+}
+{
+  const { normal, uv } = lettered('givon_jar_handle')[0].geometry.attributes;
+  const seam = new Map();
+  let pairs = 0;
+  for (let i = 0; i < uv.count; i++) {
+    if (uv.getY(i) !== 0 && uv.getY(i) !== 1) continue;
+    const key = uv.getX(i);
+    const n = new THREE.Vector3().fromBufferAttribute(normal, i);
+    if (seam.has(key)) {
+      pairs++;
+      check(seam.get(key).dot(n) > 0.99999, 'Givon handle has a crease along its UV seam');
+    } else seam.set(key, n);
+  }
+  check(pairs && pairs === seam.size, 'missing pairs of UV seam vertices on the Givon handle');
+}
+{
   const id = 'shiloh_ceramic_pomegranate';
   const [whole, mm] = [new THREE.Box3().setFromObject(finds.get(id).parts.get('calyx_petals').group), 0.007];
   const eye = whole.min.y + 36.5 * mm;
@@ -297,6 +353,13 @@ const crossings = ({ width, at }, y, deep, from = 0, to = width - 1) => {
 const incised = (value) => value < 0.5;
 const standing = (value) => value > 0.6;
 {
+  // Cut the shared Paleo-Hebrew glyph by itself. Only its long right stem reaches the baseline.
+  const test = new carving.Carving(100, 100);
+  const [{ box: { x, y, w, h } }] = test.text(['ג'], { glyphs: carving.KTAV_IVRI, rtl: true, margin: 5, aspect: 1, pen: 0.4 });
+  const cut = (u, v) => test.cut[Math.round(y + v * h) * test.w + Math.round(x + u * w)] > 0.5;
+  check(cut(0.93, 0) && !cut(0.07, 0) && cut(0, 0.54), 'the Paleo-Hebrew gimel must have a long right stem and a short left arm');
+}
+{
   const star = relief(lettered('yehud_yrslm_stamp_handles', 'handle_yrslm')[0]);
   let centre = 0;
   for (let y = -52; y <= 52; y++) for (let x = -52; x <= 52; x++) if (Math.hypot(x, y) < 52 && standing(star.at(256 + x, 256 + y))) centre++;
@@ -326,6 +389,17 @@ for (const id of newFinds) for (const node of lettered(id)) {
     inside = ink;
   }
   same(rows, 10, 'Greek lines visible on the plaque');
+  for (const row of [0, 1, 2, 9]) {
+    const y = 572 - row * 59;
+    check(crossings(plaque, y, incised, 19, 57) > 0, `Greek line ${row + 1} must start at the left margin`);
+  }
+  for (const [left, right] of [[62, 118], [780, 844]]) {
+    // Sample the stone between the letter rows to distinguish scars from letter strokes.
+    const levels = [5, ...Array.from({ length: 9 }, (_, i) => 70 + i * 59), 610];
+    for (const y of levels) {
+      check(crossings(plaque, y, incised, left, right) > 0, `Greek panel: interrupted scar near x=${left}, y=${y}`);
+    }
+  }
   const id = 'first_temple_officials_bullae';
   const stamp = lettered(id, 'gemaryahu')[0];
   const size = new THREE.Box3().setFromObject(stamp).getSize(new THREE.Vector3()).multiplyScalar(1000 / 24);
@@ -339,6 +413,18 @@ for (const id of newFinds) for (const node of lettered(id)) {
     if (length > field.width * 0.7) rules.push(y);
   }
   check(rules.length && rules.filter((y, i) => !i || rules[i - 1] < y - 1).length === 2, 'double horizontal rule on Gemaryahu’s sealing');
+  for (let y = middle + 30; y < middle + 147; y++) {
+    const inside = 320 - 295 * Math.sqrt(1 - ((y - middle) / 194) ** 2);
+    check(!standing(field.at(inside + 9, y)), 'Gemaryahu’s final vav or dot meets the oval border');
+  }
+  const unruled = relief(lettered(id, 'yehuchal')[0]);
+  for (let y = 0; y < unruled.height; y++) {
+    let run = 0;
+    for (let x = 0; x < unruled.width; x++) {
+      run = standing(unruled.at(x, y)) ? run + 1 : 0;
+      if (run > unruled.width / 2) { check(false, 'an extra rule crosses Yehuchal’s bulla'); break; }
+    }
+  }
 }
 const facing = (node) => new THREE.Vector3().fromBufferAttribute(node.geometry.attributes.normal, 0).transformDirection(node.matrixWorld).toArray().map(Math.round);
 // Cast through each inset face. Its backing must be just behind it, without a

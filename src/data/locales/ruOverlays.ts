@@ -75,7 +75,7 @@ export const RU_KEILIM_NAMES: Readonly<Record<string, string>> = {
   givon_jar_handle: 'Ручка из Гивона',
   simon_builder_ossuary: 'Оссуарий Шимона',
   first_temple_officials_bullae: 'Буллы сановников',
-  theodotus_inscription: 'Плита Феодота',
+  theodotus_inscription: 'Плита Теодота',
   nikanor_ossuary: 'Оссуарий Никанора',
 };
 
@@ -406,7 +406,7 @@ export const RU_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_sheni_bethesda_title: 'Водоёмы Бейт-Хасда',
   pin_sheni_bethesda_note: 'Два высеченных в скале водоёма к северу от горы глубиной более 13 м. В южный ведут широкие ступени.',
   pin_sheni_western_stone_title: 'Западный камень',
-  pin_sheni_western_stone_note: 'Монолит длиной 13,55 м в туннелях Стены Плача к северу от арки Уилсона. По данным радара он весит около 250–300 тонн. Ранние оценки составляли 550–600 тонн.',
+  pin_sheni_western_stone_note: 'Монолит длиной 13,55 м в туннелях Котеля к северу от арки Уилсона. По данным радара он весит около 250–300 тонн. Ранние оценки составляли 550–600 тонн.',
   pin_sheni_straight_joint_title: 'Прямой шов Восточной стены',
   pin_sheni_straight_joint_note: 'Вертикальный стык примерно в 32 м к северу от юго-восточного угла, где кладка Ирода примыкает к более древним рядам камней.',
   // Pins — Bayis Shlishi

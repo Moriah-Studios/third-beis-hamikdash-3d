@@ -1203,7 +1203,6 @@ export const YI_SOURCE_TITLES: Readonly<Record<string, string>> = {
   nikanor_ossuary_inscription: 'אויפשריפט אויף ניקנור׳ס גלוסקמא · אַרכעאָלאָגישער הינטערגרונט',
   givon_jar_handle: 'אַ הענטל פון אַ וויין־קרוג פון גבעון · גבען גדר · אַרכעאָלאָגישער הינטערגרונט',
   first_temple_officials_bullae: 'צוויי שרים פון ספר ירמיהו · אַרכעאָלאָגישער הינטערגרונט',
-  theodotus_inscription: 'טעאָדאָטוס · די צען שורות פון דער הקדשה · אַרכעאָלאָגישער הינטערגרונט',
   simon_builder_ossuary: 'גלוסקמא פון שמעון ״בויער פונעם היכל״ · אַרכעאָלאָגישער הינטערגרונט',
   paris_akeson_pavement_stone: 'נדבה־שטיין פון פּאַריס בן אַקסאָן פאַרן פלאָר · אַרכעאָלאָגישער הינטערגרונט',
   theodotus_synagogue_inscription: 'אויפשריפט פון טעאָדאָטוס׳ס שול · אַרכעאָלאָגישער הינטערגרונט',
