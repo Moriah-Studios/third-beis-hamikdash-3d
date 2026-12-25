@@ -252,50 +252,72 @@ function buildPreviewHtml() {
       await city.flushPendingLoads();
       const loadedUltra = city.getStats().loadedChunks;
 
-      const measureAllRebuildFrames = (stepFn) => {
-        const times = [];
-        for (let f = 0; f < 400; f++) {
-          const t0 = performance.now();
-          stepFn();
-          const dt = performance.now() - t0;
-          times.push(dt);
-          // Once 4 consecutive frames drop under 0.4 ms, the incremental rebuild queue is fully drained
-          if (f >= 6 && times[f] < 0.4 && times[f - 1] < 0.4 && times[f - 2] < 0.4 && times[f - 3] < 0.4) {
-            break;
-          }
-        }
-        let maxMs = 0;
-        for (const t of times) if (t > maxMs) maxMs = t;
-        return {
-          frame0Ms: Number(times[0].toFixed(2)),
-          worstFrameMs: Number(maxMs.toFixed(2)),
-          frames: times.length,
-        };
-      };
+      // Measure REAL requestAnimationFrame intervals with live async fetches enabled until streaming & rebuilding settle!
+      const measureLiveRafTransition = (stepFn, targetMinLoaded = 0) =>
+        new Promise((resolve) => {
+          const updateTimes = [];
+          const rafIntervals = [];
+          let prevRafTs = performance.now();
+          let settledFrames = 0;
+          let frameCount = 0;
 
-      // 1. Sacred-boundary expansion (250 -> 1500 amos) on 107 loaded chunks across ALL rebuild frames (M2!)
-      const sacredBench = measureAllRebuildFrames(() => {
+          const tick = () => {
+            const rafNow = performance.now();
+            const rafDt = rafNow - prevRafTs;
+            prevRafTs = rafNow;
+            if (frameCount > 0) rafIntervals.push(rafDt);
+
+            const t0 = performance.now();
+            stepFn();
+            const updMs = performance.now() - t0;
+            updateTimes.push(updMs);
+            frameCount++;
+
+            const st = city.getStats();
+            if (st.loadingChunks === 0 && st.loadedChunks >= targetMinLoaded) {
+              settledFrames++;
+            } else {
+              settledFrames = 0;
+            }
+            if ((settledFrames >= 3 && frameCount >= 8) || frameCount >= 600) {
+              let worstUpdateMs = 0;
+              for (const t of updateTimes) if (t > worstUpdateMs) worstUpdateMs = t;
+              let worstRafMs = 0;
+              for (const t of rafIntervals) if (t > worstRafMs) worstRafMs = t;
+              resolve({
+                frame0Ms: Number(updateTimes[0].toFixed(2)),
+                worstUpdateMs: Number(worstUpdateMs.toFixed(2)),
+                worstRafMs: Number(worstRafMs.toFixed(2)),
+                frames: frameCount,
+                finalLoaded: st.loadedChunks,
+              });
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+
+      // 1. Sacred-boundary expansion (250 -> 1500 amos) on 107 loaded chunks via real rAF!
+      const sacredBench = await measureLiveRafTransition(() => {
         city.update(mount, 13.0, 'ultra', { mountHalfAmos: 1500, amahMeters: 0.48, clearanceMeters: 2.0 });
-      });
-      await city.flushPendingLoads();
+      }, loadedUltra);
 
       // Reset sacred boundary back to 250 amos
       city.update(mount, 13.0, 'ultra', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
       await city.flushPendingLoads();
 
-      // 2. Ultra -> Low tier drop (evict-before-rebuild + frame-0 stale terrain hide + resumable micro-slices!)
+      // 2. Ultra -> Low tier drop (evict-before-rebuild + frame-0 stale terrain hide + live rAF!)
       let chunksAfterDrop = 0;
-      const dropBench = measureAllRebuildFrames(() => {
+      const dropBench = await measureLiveRafTransition(() => {
         city.update(mount, 20.5, 'low');
         if (chunksAfterDrop === 0) chunksAfterDrop = city.getStats().loadedChunks;
-      });
-      await city.flushPendingLoads();
+      }, 21);
 
-      // 3. Low -> Medium tier upgrade (frame-0 stale terrain hide + resumable micro-slices across ALL rebuild frames!)
-      const upBench = measureAllRebuildFrames(() => {
+      // 3. Low -> Medium tier upgrade WITH REAL ASYNC HTTP FETCHES + RESUMABLE DECODE QUEUE via real rAF!
+      const upBench = await measureLiveRafTransition(() => {
         city.update(mount, 20.5, 'medium');
-      });
-      await city.flushPendingLoads();
+      }, 45);
 
       // Restore high quality for subsequent visual shots
       city.update(mount, 13.0, 'high');
@@ -1341,6 +1363,9 @@ async function runTests() {
         fakeNow += advanceMs;
         badCtrl.update(stationaryCam, 13.0, 'ultra_low');
         await flushMicrotasks();
+        // Process any newly fetched buffer on the next update() tick so malformed decode records its attempt cleanly
+        badCtrl.update(stationaryCam, 13.0, 'ultra_low');
+        await flushMicrotasks();
       }
       assert.equal(malformedHits, 3, `Malformed responses exceeded 3-attempt cap: got ${malformedHits}`);
       badCtrl.dispose();
@@ -1462,17 +1487,18 @@ async function runTests() {
         await page.goto(previewUrl, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => Boolean(window.__MODERN_FULL_TEST__), undefined, { timeout: 30000 });
 
-        // Live Chromium resumable multi-frame rebuild benchmark across ALL rebuild frames (M2!)
+        // Live Chromium real requestAnimationFrame transition benchmark WITH real async HTTP fetches enabled!
         const bench = await page.evaluate(() => window.__MODERN_FULL_TEST__.benchmarkTransitions());
         console.log(
-          `  Chromium resumable rebuilds (${bench.loadedUltra} chunks): ` +
-          `sacred expand f0=${bench.sacredExpand.frame0Ms} ms / worst=${bench.sacredExpand.worstFrameMs} ms (${bench.sacredExpand.frames}f) | ` +
-          `ultra->low f0=${bench.ultraToLow.frame0Ms} ms / worst=${bench.ultraToLow.worstFrameMs} ms (evicted to ${bench.chunksAfterDrop}, ${bench.ultraToLow.frames}f) | ` +
-          `low->medium f0=${bench.lowToMedium.frame0Ms} ms / worst=${bench.lowToMedium.worstFrameMs} ms (${bench.lowToMedium.frames}f)`,
+          `  Chromium live rAF transitions (${bench.loadedUltra} chunks): ` +
+          `sacred expand f0=${bench.sacredExpand.frame0Ms} ms / worstUpd=${bench.sacredExpand.worstUpdateMs} ms / worstRaf=${bench.sacredExpand.worstRafMs} ms (${bench.sacredExpand.frames}f) | ` +
+          `ultra->low f0=${bench.ultraToLow.frame0Ms} ms / worstUpd=${bench.ultraToLow.worstUpdateMs} ms / worstRaf=${bench.ultraToLow.worstRafMs} ms (evicted to ${bench.chunksAfterDrop}, ${bench.ultraToLow.frames}f) | ` +
+          `low->medium (+live fetch to ${bench.lowToMedium.finalLoaded} chunks) f0=${bench.lowToMedium.frame0Ms} ms / worstUpd=${bench.lowToMedium.worstUpdateMs} ms / worstRaf=${bench.lowToMedium.worstRafMs} ms (${bench.lowToMedium.frames}f)`,
         );
-        assert.ok(bench.sacredExpand.worstFrameMs < 25, `Chromium sacred-boundary worst rebuild frame stalled ${bench.sacredExpand.worstFrameMs} ms`);
-        assert.ok(bench.ultraToLow.worstFrameMs < 25, `Chromium ultra->low worst rebuild frame stalled ${bench.ultraToLow.worstFrameMs} ms`);
-        assert.ok(bench.lowToMedium.worstFrameMs < 25, `Chromium low->medium worst rebuild frame stalled ${bench.lowToMedium.worstFrameMs} ms`);
+        assert.ok(bench.sacredExpand.worstUpdateMs < 20 && bench.sacredExpand.worstRafMs < 40, `Chromium sacred-boundary rAF stalled: upd=${bench.sacredExpand.worstUpdateMs} ms, raf=${bench.sacredExpand.worstRafMs} ms`);
+        assert.ok(bench.ultraToLow.worstUpdateMs < 20 && bench.ultraToLow.worstRafMs < 40, `Chromium ultra->low rAF stalled: upd=${bench.ultraToLow.worstUpdateMs} ms, raf=${bench.ultraToLow.worstRafMs} ms`);
+        assert.ok(bench.lowToMedium.worstUpdateMs < 20 && bench.lowToMedium.worstRafMs < 40, `Chromium low->medium live-fetch rAF stalled: upd=${bench.lowToMedium.worstUpdateMs} ms, raf=${bench.lowToMedium.worstRafMs} ms`);
+        assert.ok(bench.lowToMedium.finalLoaded >= 45, `Low -> Medium live-fetch must stream all >= 45 chunks (got ${bench.lowToMedium.finalLoaded})`);
 
         const shots = [
           {

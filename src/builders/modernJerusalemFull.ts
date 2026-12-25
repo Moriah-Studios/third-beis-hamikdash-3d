@@ -1818,7 +1818,7 @@ function createJmchDecodeJob(
 
         scanOff += recLen;
         scanR++;
-        if (timed && (scanR & 7) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && (scanR & 3) === 0 && performance.now() >= deadlineMs) return false;
       }
 
       treesStartOff = scanOff;
@@ -2944,6 +2944,12 @@ interface ActiveRebuildJob {
   readonly entry: ModernChunkManifestEntry;
   readonly rawBuffer: ArrayBuffer;
   readonly job: JmchDecodeJob;
+  readonly isFreshFetch: boolean;
+}
+
+interface PendingFetchBuffer {
+  readonly entry: ModernChunkManifestEntry;
+  readonly rawBuffer: ArrayBuffer;
 }
 
 interface InFlightRecord {
@@ -3221,10 +3227,11 @@ export function createModernJerusalemFull(
 
   const loadedChunks = new Map<string, LoadedChunkRecord>();
   const inFlight = new Map<string, InFlightRecord>();
+  const pendingFetchBuffers = new Map<string, PendingFetchBuffer>();
   const failedChunks = new Map<string, FailureRecord>();
   let earliestRetryAt = Infinity;
 
-  // Monotonic incremental rebuild queue & resumable active job (reused scratch buffers, 0 per-frame allocations)
+  // Monotonic unified incremental decode queue (rebuilds + freshly fetched buffers share one frame budget)
   let rebuildGeneration = 0;
   let activeRebuildGen = 0;
   const rebuildQueueIds: string[] = [];
@@ -3562,18 +3569,6 @@ export function createModernJerusalemFull(
     opts.onChunkLoaded?.(entry.id, cGroup);
   };
 
-  const buildAndMountChunk = (entry: ModernChunkManifestEntry, rawBuffer: ArrayBuffer): void => {
-    if (disposed) return;
-    const budget = MODERN_TIER_BUDGETS[currentQuality];
-    const decoded = decodeJmchChunk(rawBuffer, {
-      coarseTerrain: budget.coarseTerrain,
-      sacredRect: activeSacredRect,
-      maxRoadClass: budget.maxRoadClass,
-      minBuildingAreaSqM: budget.minBuildingAreaSqM,
-    });
-    mountDecodedChunk(entry, rawBuffer, decoded);
-  };
-
   const evictOutOfRangeAndAbortInFlight = (cameraWorldPos: THREE.Vector3, quality: QualityPreset): void => {
     if (!manifest) return;
     const budget = MODERN_TIER_BUDGETS[quality];
@@ -3587,6 +3582,20 @@ export function createModernJerusalemFull(
         rec.controller.abort();
         inFlight.delete(id);
       }
+    }
+
+    for (const [id, pending] of pendingFetchBuffers) {
+      if (distToChunkXZ(camX, camZ, pending.entry, halfSize) > budget.evictRadiusM) {
+        pendingFetchBuffers.delete(id);
+      }
+    }
+
+    if (
+      activeRebuildJob &&
+      activeRebuildJob.isFreshFetch &&
+      distToChunkXZ(camX, camZ, activeRebuildJob.entry, halfSize) > budget.evictRadiusM
+    ) {
+      activeRebuildJob = null;
     }
 
     for (const [id, rec] of loadedChunks) {
@@ -3609,6 +3618,17 @@ export function createModernJerusalemFull(
     const camX = lastCamPos.x;
     const camZ = lastCamPos.z;
     const showStrips = currentNightFactor > 0.04;
+
+    // If a freshly fetched chunk was mid-decode under the previous tier/sacred boundary, return it to
+    // pendingFetchBuffers so it restarts cleanly under the new generation without re-fetching!
+    if (activeRebuildJob && activeRebuildJob.isFreshFetch && !loadedChunks.has(activeRebuildJob.id)) {
+      if (distToChunkXZ(camX, camZ, activeRebuildJob.entry, halfSize) <= budget.evictRadiusM) {
+        pendingFetchBuffers.set(activeRebuildJob.id, {
+          entry: activeRebuildJob.entry,
+          rawBuffer: activeRebuildJob.rawBuffer,
+        });
+      }
+    }
 
     rebuildGeneration += 1;
     activeRebuildGen = rebuildGeneration;
@@ -3704,18 +3724,22 @@ export function createModernJerusalemFull(
   };
 
   /**
-   * Advances resumable incremental chunk rebuilds strictly inside a tight per-frame budget
-   * (`<= 3.5 ms` total including any frame-0 transition work), yielding cleanly mid-chunk between
-   * building/road/tree batches so every single frame stays smooth even in headless Chromium (M2!).
+   * Unified resumable decode queue covering BOTH stale chunk rebuilds AND newly fetched chunk buffers
+   * inside one shared per-frame budget (`<= 3.5 ms` including frame-0 transition work), eliminating
+   * synchronous microtask decode/mount spikes during streaming (M2!).
    */
   const processRebuildQueueFrameBudget = (drainAll = false, frameStartMs?: number): void => {
-    if (disposed || (activeRebuildJob === null && rebuildQueueIds.length === 0)) return;
+    if (disposed || (activeRebuildJob === null && rebuildQueueIds.length === 0 && pendingFetchBuffers.size === 0)) {
+      return;
+    }
     const gen = activeRebuildGen;
     const startMs = frameStartMs ?? performance.now();
     const deadlineMs = drainAll ? Infinity : startMs + REBUILD_FRAME_BUDGET_MS;
+    const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
     let mountedAny = false;
+    let freedFetchSlot = false;
 
-    while (activeRebuildJob !== null || rebuildQueueIds.length > 0) {
+    while (activeRebuildJob !== null || rebuildQueueIds.length > 0 || pendingFetchBuffers.size > 0) {
       if (disposed || activeRebuildGen !== gen) {
         activeRebuildJob = null;
         break;
@@ -3725,35 +3749,96 @@ export function createModernJerusalemFull(
       }
 
       if (!activeRebuildJob) {
-        const id = rebuildQueueIds.pop()!;
-        if (!rebuildQueueSet.delete(id)) continue;
-        const rec = loadedChunks.get(id);
-        if (!rec) continue;
-
         const budget = MODERN_TIER_BUDGETS[currentQuality];
-        const stillStale =
-          rec.needsRebuild ||
-          rec.decodedCoarse !== budget.coarseTerrain ||
-          rec.decodedMaxRoadClass !== budget.maxRoadClass ||
-          rec.decodedMinBldgArea !== budget.minBuildingAreaSqM ||
-          rec.decodedSacredVersion !== activeSacredVersion;
-        if (!stillStale) continue;
+        // 1. Prioritize nearest stale loaded chunks awaiting rebuild
+        if (rebuildQueueIds.length > 0) {
+          const id = rebuildQueueIds.pop()!;
+          if (!rebuildQueueSet.delete(id)) continue;
+          const rec = loadedChunks.get(id);
+          if (!rec) continue;
 
-        activeRebuildJob = {
-          id,
-          gen,
-          entry: rec.entry,
-          rawBuffer: rec.rawBuffer,
-          job: createJmchDecodeJob(rec.rawBuffer, {
-            coarseTerrain: budget.coarseTerrain,
-            sacredRect: activeSacredRect,
-            maxRoadClass: budget.maxRoadClass,
-            minBuildingAreaSqM: budget.minBuildingAreaSqM,
-          }),
-        };
+          const stillStale =
+            rec.needsRebuild ||
+            rec.decodedCoarse !== budget.coarseTerrain ||
+            rec.decodedMaxRoadClass !== budget.maxRoadClass ||
+            rec.decodedMinBldgArea !== budget.minBuildingAreaSqM ||
+            rec.decodedSacredVersion !== activeSacredVersion;
+          if (!stillStale) continue;
+
+          activeRebuildJob = {
+            id,
+            gen,
+            entry: rec.entry,
+            rawBuffer: rec.rawBuffer,
+            job: createJmchDecodeJob(rec.rawBuffer, {
+              coarseTerrain: budget.coarseTerrain,
+              sacredRect: activeSacredRect,
+              maxRoadClass: budget.maxRoadClass,
+              minBuildingAreaSqM: budget.minBuildingAreaSqM,
+            }),
+            isFreshFetch: false,
+          };
+        } else if (pendingFetchBuffers.size > 0) {
+          // 2. Pick nearest freshly fetched chunk buffer from the pending queue
+          let bestId: string | null = null;
+          let bestDist = Infinity;
+          for (const [id, pending] of pendingFetchBuffers) {
+            const d = distToChunkXZ(lastCamPos.x, lastCamPos.z, pending.entry, halfSize);
+            if (d < bestDist) {
+              bestDist = d;
+              bestId = id;
+            }
+          }
+          if (!bestId) break;
+          const pending = pendingFetchBuffers.get(bestId)!;
+          pendingFetchBuffers.delete(bestId);
+          freedFetchSlot = true;
+
+          // Re-verify relevance before starting decode
+          if (loadedChunks.has(bestId) || bestDist > budget.evictRadiusM) {
+            continue;
+          }
+
+          try {
+            activeRebuildJob = {
+              id: bestId,
+              gen,
+              entry: pending.entry,
+              rawBuffer: pending.rawBuffer,
+              job: createJmchDecodeJob(pending.rawBuffer, {
+                coarseTerrain: budget.coarseTerrain,
+                sacredRect: activeSacredRect,
+                maxRoadClass: budget.maxRoadClass,
+                minBuildingAreaSqM: budget.minBuildingAreaSqM,
+              }),
+              isFreshFetch: true,
+            };
+          } catch (err) {
+            // Exact-once bounded failure accounting for malformed headers
+            recordFailure(bestId, false);
+            console.warn(`Modern Jerusalem chunk ${bestId} failed to decode:`, err);
+            continue;
+          }
+        } else {
+          break;
+        }
       }
 
-      const done = activeRebuildJob.job.step(deadlineMs);
+      let done = false;
+      try {
+        done = activeRebuildJob.job.step(deadlineMs);
+      } catch (err) {
+        const failedJob = activeRebuildJob;
+        activeRebuildJob = null;
+        if (failedJob.isFreshFetch) {
+          // Exact-once bounded failure accounting for malformed payloads discovered mid-decode
+          recordFailure(failedJob.id, false);
+          freedFetchSlot = true;
+        }
+        console.warn(`Modern Jerusalem chunk ${failedJob.id} failed to decode:`, err);
+        continue;
+      }
+
       if (!done) {
         // Yield cleanly mid-chunk right at the frame deadline; resumes next frame!
         break;
@@ -3761,7 +3846,16 @@ export function createModernJerusalemFull(
 
       const finishedJob = activeRebuildJob;
       activeRebuildJob = null;
-      if (disposed || activeRebuildGen !== gen || !loadedChunks.has(finishedJob.id)) {
+      const curBudget = MODERN_TIER_BUDGETS[currentQuality];
+      const stillValid = finishedJob.isFreshFetch
+        ? !disposed &&
+          visible &&
+          activeRebuildGen === gen &&
+          !loadedChunks.has(finishedJob.id) &&
+          distToChunkXZ(lastCamPos.x, lastCamPos.z, finishedJob.entry, halfSize) <= curBudget.evictRadiusM
+        : !disposed && activeRebuildGen === gen && loadedChunks.has(finishedJob.id);
+
+      if (!stillValid) {
         const staleDecoded = finishedJob.job.finish();
         staleDecoded.wallsGeo?.dispose();
         staleDecoded.flatRoofsGeo?.dispose();
@@ -3772,11 +3866,19 @@ export function createModernJerusalemFull(
       }
 
       mountDecodedChunk(finishedJob.entry, finishedJob.rawBuffer, finishedJob.job.finish());
+      if (finishedJob.isFreshFetch) {
+        // Clear retry record ONLY after final decode + mount succeeds!
+        failedChunks.delete(finishedJob.id);
+        freedFetchSlot = true;
+      }
       mountedAny = true;
     }
 
     if (mountedAny && visible && treeBudgetDirty) {
       syncTreeBudgetsAndLods();
+    }
+    if (freedFetchSlot && !disposed && visible && manifest) {
+      scheduleStreaming(lastCamPos, currentQuality, true);
     }
   };
 
@@ -3805,7 +3907,15 @@ export function createModernJerusalemFull(
   };
 
   const startChunkLoad = (entry: ModernChunkManifestEntry): void => {
-    if (disposed || loadedChunks.has(entry.id) || inFlight.has(entry.id)) return;
+    if (
+      disposed ||
+      loadedChunks.has(entry.id) ||
+      inFlight.has(entry.id) ||
+      pendingFetchBuffers.has(entry.id) ||
+      (activeRebuildJob !== null && activeRebuildJob.id === entry.id)
+    ) {
+      return;
+    }
     const fail = failedChunks.get(entry.id);
     if (fail && (fail.permanent || Date.now() < fail.nextRetryAt)) return;
 
@@ -3825,14 +3935,14 @@ export function createModernJerusalemFull(
         }
         const buf = await res.arrayBuffer();
         if (disposed || !visible || reqAbort.signal.aborted) return;
-        // Post-fetch relevance check: never decode or mount a chunk that fell out of range during flight
+        // Post-fetch relevance check: never queue a chunk that fell out of range during flight
         const curBudget = MODERN_TIER_BUDGETS[currentQuality];
         if (distToChunkXZ(lastCamPos.x, lastCamPos.z, entry, halfSize) > curBudget.evictRadiusM) return;
 
-        // Decode & mount BEFORE clearing failure state so malformed payloads still count toward retry ceiling (H2)
-        buildAndMountChunk(entry, buf);
-        failedChunks.delete(entry.id);
-        if (treeBudgetDirty && visible) syncTreeBudgetsAndLods();
+        // Route newly fetched buffer into the unified resumable decode queue processed inside update() —
+        // zero synchronous decode/mount spikes inside fetch microtasks!
+        // Failure record is cleared ONLY after decode + mount succeeds in processRebuildQueueFrameBudget().
+        pendingFetchBuffers.set(entry.id, { entry, rawBuffer: buf });
       } catch (err) {
         if (!disposed && !reqAbort.signal.aborted && !(err instanceof Error && err.name === 'AbortError')) {
           if (!recordedFailure) {
@@ -3847,7 +3957,10 @@ export function createModernJerusalemFull(
           inFlight.delete(entry.id);
         }
         if (!disposed && visible && manifest) {
-          scheduleStreaming(lastCamPos, currentQuality, true);
+          const curBudget = MODERN_TIER_BUDGETS[currentQuality];
+          if (inFlight.size + pendingFetchBuffers.size < curBudget.maxConcurrent) {
+            scheduleStreaming(lastCamPos, currentQuality, true);
+          }
         }
       }
     })();
@@ -3873,6 +3986,7 @@ export function createModernJerusalemFull(
       return;
     }
     const qualityChanged = quality !== lastScheduleQuality;
+    const cellChanged = cellX !== lastScheduleCellX || cellZ !== lastScheduleCellZ;
     lastScheduleCellX = cellX;
     lastScheduleCellZ = cellZ;
     lastScheduleQuality = quality;
@@ -3883,7 +3997,7 @@ export function createModernJerusalemFull(
     const camX = cameraWorldPos.x;
     const camZ = cameraWorldPos.z;
 
-    // 1. Cancel out-of-range fetches & evict out-of-range loaded chunks FIRST (prevents rebuilding evicted chunks on tier drop!)
+    // 1. Cancel out-of-range fetches & evict out-of-range loaded/pending chunks FIRST (prevents rebuilding evicted chunks!)
     evictOutOfRangeAndAbortInFlight(cameraWorldPos, quality);
 
     // 2. If tier changed, enqueue ONLY remaining in-range stale chunks for incremental frame-budgeted rebuild
@@ -3897,11 +4011,19 @@ export function createModernJerusalemFull(
         ? manifestFailure.nextRetryAt
         : Infinity;
 
+    const activeFetchPipeline = inFlight.size + pendingFetchBuffers.size;
     candidateEntries.length = 0;
     candidateDists.length = 0;
     for (let i = 0; i < manifest.chunks.length; i++) {
       const entry = manifest.chunks[i]!;
-      if (loadedChunks.has(entry.id) || inFlight.has(entry.id)) continue;
+      if (
+        loadedChunks.has(entry.id) ||
+        inFlight.has(entry.id) ||
+        pendingFetchBuffers.has(entry.id) ||
+        (activeRebuildJob !== null && activeRebuildJob.id === entry.id)
+      ) {
+        continue;
+      }
       const d = distToChunkXZ(camX, camZ, entry, halfSize);
       if (d > budget.loadRadiusM) continue;
       const fail = failedChunks.get(entry.id);
@@ -3912,7 +4034,7 @@ export function createModernJerusalemFull(
           continue;
         }
       }
-      if (inFlight.size < budget.maxConcurrent) {
+      if (activeFetchPipeline < budget.maxConcurrent) {
         // Insertion sort into pre-allocated scratch buffers (0 heap allocations)
         let pos = candidateDists.length;
         while (pos > 0 && candidateDists[pos - 1]! > d) {
@@ -3926,8 +4048,8 @@ export function createModernJerusalemFull(
     }
     earliestRetryAt = nextPendingRetryAt;
 
-    if (inFlight.size < budget.maxConcurrent && candidateEntries.length > 0) {
-      const slots = budget.maxConcurrent - inFlight.size;
+    if (activeFetchPipeline < budget.maxConcurrent && candidateEntries.length > 0) {
+      const slots = budget.maxConcurrent - activeFetchPipeline;
       const launchCount = Math.min(slots, candidateEntries.length);
       for (let i = 0; i < launchCount; i++) {
         startChunkLoad(candidateEntries[i]!);
@@ -3935,7 +4057,9 @@ export function createModernJerusalemFull(
     }
 
     syncOuterSkirtVisibility();
-    syncTreeBudgetsAndLods();
+    if (treeBudgetDirty || qualityChanged || cellChanged) {
+      syncTreeBudgetsAndLods();
+    }
   };
 
   const ensureManifest = (): void => {
@@ -4078,9 +4202,17 @@ export function createModernJerusalemFull(
       visible = nextVisible;
       group.visible = nextVisible;
       if (!nextVisible) {
-        // Cancel in-flight fetches cleanly while hidden
+        // Cancel in-flight fetches & queued raw fetches cleanly while hidden
         for (const rec of inFlight.values()) rec.controller.abort();
         inFlight.clear();
+        pendingFetchBuffers.clear();
+        if (activeRebuildJob) {
+          if (!activeRebuildJob.isFreshFetch && loadedChunks.has(activeRebuildJob.id) && !rebuildQueueSet.has(activeRebuildJob.id)) {
+            rebuildQueueIds.push(activeRebuildJob.id);
+            rebuildQueueSet.add(activeRebuildJob.id);
+          }
+          activeRebuildJob = null;
+        }
       }
       syncOuterSkirtVisibility();
       if (nextVisible) {
@@ -4097,7 +4229,14 @@ export function createModernJerusalemFull(
       while (!disposed && visible && guard++ < 64) {
         scheduleStreaming(lastCamPos, currentQuality, true);
         processRebuildQueueFrameBudget(true);
-        if (inFlight.size === 0 && rebuildQueueIds.length === 0 && activeRebuildJob === null) break;
+        if (
+          inFlight.size === 0 &&
+          pendingFetchBuffers.size === 0 &&
+          rebuildQueueIds.length === 0 &&
+          activeRebuildJob === null
+        ) {
+          break;
+        }
         if (inFlight.size > 0) {
           await Promise.all([...inFlight.values()].map((r) => r.promise));
         }
@@ -4158,7 +4297,7 @@ export function createModernJerusalemFull(
         manifestLoaded: manifest !== null,
         totalChunksInManifest: manifest?.chunks.length ?? 0,
         loadedChunks: loadedChunks.size,
-        loadingChunks: inFlight.size,
+        loadingChunks: inFlight.size + pendingFetchBuffers.size + (activeRebuildJob ? 1 : 0) + rebuildQueueIds.length,
         buildingsLoaded,
         roadKmLoaded: Number(roadKmLoaded.toFixed(2)),
         treesLoaded,
@@ -4187,6 +4326,7 @@ export function createModernJerusalemFull(
       manifestById.clear();
       for (const rec of inFlight.values()) rec.controller.abort();
       inFlight.clear();
+      pendingFetchBuffers.clear();
       failedChunks.clear();
       earliestRetryAt = Infinity;
       for (const id of [...loadedChunks.keys()]) {
