@@ -2778,9 +2778,6 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         m.take(LEATHER);
         for (const s of [-1, 1]) m.limb([mouth, mouth.clone().add(v3(s * 0.14, -0.72, 0.62))], [0.03, 0.045], 3, linear(0x9a6a3a));
       }),
-      kit.figure('trumpet', 'far', LEVI, { right: [-0.12, 2.95, 0.85], left: [0.16, 2.9, 0.72], nod: -0.12 }, (m, { mouth }) => {
-        drawTrumpet(m, mouth, v3(0, 0.16, 1), 'far');
-      }),
     ];
     const spots: (readonly [number, number, number, number])[] = [];
     if (tent) {
@@ -2820,7 +2817,8 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
         for (const z of [-11.6, -9, 9, 11.6]) spots.push([110.6, 0, z, EAST - z * 0.03]);
       }
     }
-    const order = [0, 1, 2, 0, 3, 1, 4, 0, 1, 2, 3, 0];
+    // No trumpet in this row. "The sons of Aharon, the Kohanim, shall blow the trumpets" (Bamidbar 10:8). The printed Mishnah (Sukkah 5:4) lists trumpets here, and the Rambam's version (Lulav 8:13) does not. The two Kohanim at the eastern gate below blow them.
+    const order = [0, 1, 2, 0, 3, 0, 1, 0, 1, 2, 3, 0];
     pieces.push(piece(['sukkos_musicians'], [
       kit.still('Leviim at night', tent ? 'musical_instruments' : 'sheni_nikanor_fifteen_steps',
         spots.map(([x, y, z, turn], i) => ({ shape: players[order[i % order.length]!]!, at: [x, y, z], turn }))),

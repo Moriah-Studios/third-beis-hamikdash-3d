@@ -132,7 +132,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Chaque coupelle d’encens repose au sommet de la sixième miche (la plus haute) de sa pile de Lé’hem HaPanim.',
   ],
   heichalVesselDepth: [
-    'La Ménora et le Choul’han se dressent au tiers de la distance allant de la Parokheth vers la porte (à environ 13⅓ coudées à l’intérieur du Héikhal de 40 coudées), l’autel d’or étant légèrement décalé vers l’est.',
+    'Le Rambam (Beith HaBé’hira 3:17) écrit que la Ménora, le Choul’han et l’autel d’or se trouvaient « à partir du tiers du Héikhal vers l’intérieur », face à la Parokheth, l’autel étant légèrement tiré vers l’extérieur. Il s’agit d’une zone. Le modèle y choisit un point, à environ 13⅓ coudées de la Parokheth.',
     'Une Baraïta (Mena’hoth 98b) dit que les ustensiles se trouvaient « à partir de la moitié de la Maison vers l’intérieur » et une autre « à partir d’un tiers ». Rachi explique que toutes deux désignent les vingt coudées intérieures du Héikhal, long de quarante. Le modèle les place à la limite extérieure de cet espace, à vingt coudées de la Parokheth.',
   ],
   argamanHue: [
@@ -189,8 +189,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Enveloppe compacte du Ram’hal de 334 × 329 coudées entourant un parvis de 317 × 312 coudées, avec une marge arrière de 11 coudées derrière la Maison, des corps de garde de 50 coudées et des piliers Éilim de 60 coudées.',
   ],
   yomKippurMusafOrder: [
-    'Après la lecture de la Torah et le retour aux Bigdei Zahav, le Kohen Gadol offre le bouc extérieur du Moussaf, son bélier, le bélier du peuple, les Émourim, puis le Tamid de l’après-midi.',
-    'Selon Rabbi Akiva (Yoma 70a) et Rachi, le taureau et les sept agneaux du Moussaf accompagnent le Tamid du matin, ne laissant pour l’après-midi que le bouc extérieur du Moussaf et les deux béliers.',
+    'Selon Rabbi Akiva dans la Tossefta citée par la Guémara (Yoma 70a–b), Rachi et le Rambam (Avodath Yom HaKippourim 4:1–2), le taureau et les sept agneaux du Moussaf accompagnent le Tamid du matin ; le bouc extérieur du Moussaf et les deux béliers restent pour après la lecture de la Torah. Dans la Michna (Yoma 7:3), Rabbi Akiva place le taureau avec le Tamid de l’après-midi.',
+    'Selon Rabbi Éliézer (Yoma 70a–b), le taureau et les sept agneaux du Moussaf sont reportés après la lecture de la Torah et offerts avec le bouc extérieur du Moussaf et les deux béliers, avant le Tamid de l’après-midi.',
   ],
   mikdashShofar: [
     'Une corne droite de bouquetin (yaël) recouverte d’or loin de l’embouchure, sonnée entre deux trompettes d’argent.',
@@ -214,10 +214,10 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   menorahHeight: [
     'La Ménora mesure dix-huit téfa’him (trois coudées entières) de haut depuis ses pieds jusqu’au rebord de ses sept lampes d’or.',
-    'Selon le décompte des segments du tronc établi par Rabbi Yéhouda, la Ménora mesure dix-sept téfa’him de haut.',
+    'Une tradition midrachique et kabbalistique citée par le Rema (Torat HaOla 1:17) compte dix-sept téfa’him et une fraction.',
   ],
   ezrasNashimGallery: [
-    'La galerie des femmes (Guézouztra) longe les murs nord, est et sud de l’Ezrat Nachim, laissant le mur occidental de Nikanor ouvert au-dessus des quinze marches.',
+    'Selon la Tossefta Soukka 4:1, la galerie des femmes (Guézouztra) longe les murs nord, est et sud de l’Ezrat Nachim, laissant le mur occidental de Nikanor ouvert au-dessus des quinze marches. Le Rambam (Beith HaBé’hira 5:9) dit seulement que la cour était entourée d’une galerie.',
     'Des ailes de galerie occidentales supplémentaires flanquent la porte de Nikanor au-dessus des quinze marches afin que la balustrade encercle l’Ezrat Nachim sur les quatre côtés.',
   ],
   kolehOrev: [
@@ -256,7 +256,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   nerMaaraviWicks: [
     'Selon Rabbi Élazar ben Rabbi Chimon (Mena’hoth 98b) et le Rambam (Beith HaBé’hira 3:7–8), les six lampes extérieures sont tournées vers la tige centrale, et la lampe centrale — le Ner HaMaaravi — fait face à l’ouest vers le Kodesh HaKodachim.',
     'Selon Rabbi, lorsque la Ménora est orientée d’est en ouest, la lampe la plus à l’ouest (la plus proche du Kodesh HaKodachim) est le Ner HaMaaravi qui brûlait miraculeusement en continu.',
-    'Selon le Sifra, Méguila 21b et Rachi (Mena’hoth 98b), sur une Ménora orientée d’est en ouest, c’est la deuxième lampe en partant de l’est qui porte le nom de Ner HaMaaravi et reste allumée en permanence.',
+    'Selon le Sifra et Rachi (Méguila 21b ; Mena’hoth 98b), sur une Ménora orientée d’est en ouest, c’est la deuxième lampe en partant de l’est qui porte le nom de Ner HaMaaravi et reste allumée en permanence. Dans Méguila 21b, la Guémara elle-même loue la lampe centrale.',
   ],
   menorahGoblets: [
     'Selon Rachi sur Chémoth 25:31 et le texte du Rambam (Beith HaBé’hira 3:2), les vingt-deux Guéviim ont la forme de coupes alexandrines droites, étroites à la base et évasées vers le haut.',
@@ -267,7 +267,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Ramban sur Chémoth 28:33–34, les grenades sont creuses et chaque clochette d’or est suspendue à l’intérieur de sa grenade.',
   ],
   soregMaterial: [
-    'Balustrade en pierre calcaire sculptée et ajourée haute de dix téfa’him bordant le ‘Héil (selon le Rambam, Beith HaBé’hira 5:3, et les stèles d’avertissement en pierre du Soreg).',
+    'La Michna (Middoth 2:3 ; Beith HaBé’hira 5:3) ne donne que la hauteur de dix téfa’him. La pierre suit Josèphe et l’archéologie du Second Temple (tandis que le Bartenoura et le Tiféreth Israël décrivent un treillis de bois).',
     'Selon le Bartenoura et le Tiféreth Israël sur Middoth 2:3, le Soreg était un treillis de dix téfa’him fait de lattes de bois disposées en diagonale et entrecroisées.',
   ],
   altarMaarachos: [
@@ -281,7 +281,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   sheniParochesCount: [
     'Selon le Tanna Kamma (Yoma 5:1 ; 51b–52b) et le Rambam (Beith HaBé’hira 4:2), deux voiles étaient suspendus à une coudée d’intervalle (Amah Traksin) en raison du doute sur son statut : l’extérieur replié au sud et l’intérieur au nord.',
-    'Selon Rabbi Yossé (Michna Yoma 5:1), il n’y avait au Second Temple qu’une seule Parokheth séparant le Kodesh du Kodesh HaKodachim, comme dans le Michkan.',
+    'Selon Rabbi Yossé (Michna Yoma 5:1), il n’y avait au Second Temple qu’une seule Parokheth entre le Kodesh et le Kodesh HaKodachim, comme dans le Michkan. Elle était attachée au nord (Yoma 51b, Rachi), et l’on entrait du côté nord.',
   ],
   mishkanRamTachash: [
     'Selon Rabbi Yéhouda (Chabbath 28a), les peaux de bélier teintes en rouge et les peaux de Ta’hach formaient deux couvertures distinctes superposées au-dessus de l’Ohel Moèd.',
@@ -479,16 +479,16 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Michna Yoma 3:9, Yéhochoua ben Gamla fit façonner les lots de Yom Kippour en or pur étincelant, ce qui lui valut un souvenir louable.',
   ],
   yomKippurHeichalRoute: [
-    'Selon R’ Yéhouda (Yoma 51b), le Cohen Gadol traversait le Héikhal à Yom Kippour côté sud, entre l’Autel d’or et la Ménora.',
-    'Selon R’ Méir (Yoma 51b), le Cohen Gadol avançait au centre du Héikhal, entre l’Autel d’or et le Choul’han.',
-    'Selon R’ Yossé (Yoma 51b), le Cohen Gadol longeait le côté nord, entre le Choul’han et le mur septentrional du Héikhal.',
+    'Selon R’ Yéhouda (Yoma 51b–52a), le Cohen Gadol traversait le Héikhal à Yom Kippour côté sud, entre l’Autel d’or et la Ménora, jusqu’à l’ouverture sud de la Parokheth extérieure. Rabbénou ‘Hananel a les noms dans l’ordre inverse : R’ Méir prend ce parcours, et R’ Yéhouda passe entre l’Autel et le Choul’han.',
+    'Selon R’ Méir (Yoma 51b–52a), le Cohen Gadol avançait au centre du Héikhal, entre l’Autel d’or et le Choul’han, puis tournait au nord vers l’ouverture du côté nord. Ce parcours va avec la Parokheth unique de R’ Yossé, qui s’ouvre au nord.',
+    'Selon R’ Yossé (Yoma 51b–52a), le Cohen Gadol passait entre le Choul’han et le mur septentrional, tout droit le long du mur nord jusqu’à l’ouverture du côté nord, sans aucun détour. Ce parcours va avec sa Parokheth unique, qui s’ouvre au nord.',
   ],
   yomKippurGoldenAltarSprinkling: [
     'Selon le Tanna Kamma (Yoma 5:5), le Cohen Gadol faisait le tour des quatre côtés de l’Autel d’or pour appliquer le sang sur chacune de ses cornes.',
     'Selon R’ Éliézer (Yoma 5:5), le Cohen Gadol demeurait immobile à sa place et appliquait le sang sur les quatre cornes sans faire le tour de l’Autel.',
   ],
   yomKippurUlamCrimsonStrip: [
-    'Selon R’ Ichmaël (Yoma 6:8), une bande de laine cramoisie attachée à la porte de l’Oulam blanchissait miraculeusement dès que le bouc atteignait le désert.',
+    'Selon R’ Ichmaël (Yoma 6:8), une bande de laine cramoisie blanchissait miraculeusement dès que le bouc atteignait le désert. Yoma 67a donne l’ordre : on l’attachait d’abord à l’extérieur de la porte de l’Oulam, puis à l’intérieur, et enfin une moitié au rocher et l’autre entre les cornes du bouc. La Michna 6:8 parle de la porte du Héikhal.',
     'Selon le Tanna Kamma et R’ Yéhouda (Yoma 6:8), aucun ruban ne pendait à l’Oulam : des guetteurs agitaient des fanions de colline en colline, ou l’on comptait le temps de marche de trois mil jusqu’à Beith ‘Hiddoudo.',
   ],
   birchasKohanimHeight: [
@@ -496,7 +496,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon R’ Yéhouda (Sota 38a), le Cohen Gadol élevait ses mains bien au-dessus du Tsits pendant Birkath Cohanim.',
   ],
   terumasHaDeshenGarments: [
-    'Selon R’ Yo’hanan (Yoma 23b–24a), le Cohen chargé de Téroumath HaDéchen revêtait l’ensemble des quatre vêtements sacerdotaux (Kétoneth, Mikhnasayim, Avnet et Migbaath).',
+    'Selon R’ Yo’hanan (Yoma 23b–24a) et le Rambam (Témidin 2:10), le Cohen chargé de Téroumath HaDéchen revêtait les quatre vêtements sacerdotaux (Kétoneth, Mikhnasayim, Avnet et Migbaath). Le Rambam ajoute qu’ils étaient inférieurs à ceux des autres Avodoth. Pour lui, l’Avnet d’un Cohen ordinaire est brodé de laine (Kléi HaMikdach 8:1) : tout n’est donc pas en lin.',
     'Selon Rech Lakich (Yoma 23b–24a), il n’endossait pour le prélèvement des cendres que deux vêtements de lin usagés : la tunique (Kétoneth) et le pantalon (Mikhnasayim).',
   ],
   bigdeiLavanGrade: [
@@ -572,7 +572,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   pesachDoorsClosing: [
     'Selon Abayé (Pessa’him 64b), la Michna se lit « nin’alou » : dès que l’Azara était pleine pour un groupe de Pessa’h, les portes se fermaient miraculeusement d’elles-mêmes.',
-    'Selon Rava (Pessa’him 64b), la Michna se lit « no’alin » : les préposés refermaient manuellement les portes de l’Azara une fois chaque groupe entré.',
+    'Selon Rava (Pessa’him 64b), la Michna se lit « no’alin » : les portes de l’Azara étaient refermées à la main une fois chaque groupe entré.',
   ],
   yomKippurMatzlifArc: [
     'Selon ‘Hiddouchéi HaGriz (Yoma 53b / 5:3), le Cohen Gadol exécutait un mouvement de fouet uniforme vers le bas (kéMatslif) pour l’ensemble des huit aspersions.',

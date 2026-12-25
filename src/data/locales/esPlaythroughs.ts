@@ -198,7 +198,7 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
         choices: {
           shem_meforash_one: {
             label: 'Como una sola bendición continua con el Nombre explícito (Shem HaMeforash) y las manos alzadas sobre la cabeza',
-            feedback: '¡Sí! En el Mikdash los Kohanim alzan las manos sobre sus cabezas, pronuncian el Nombre tal como está escrito y la nación responde: «¡Baruj Shem Kevod Maljutó leOlam vaEd!»',
+            feedback: '¡Sí! En el Mikdash los Kohanim alzan las manos sobre sus cabezas, y pronuncian una sola bendición. La Mishná describe el Nombre tal como está escrito. Después de Shimón HaTzaddik los Kohanim ya no lo pronunciaban (Yomá 39b). El pueblo responde «Baruj Shem Kevod Maljutó leOlam vaEd» (Rashi, Sotá 40b), o «Baruj Hashem Elokim Elokei Yisrael min haolam vead haolam» (Rambam, Tefilá 14:9).',
             badge: 'Birkat Kohanim',
           },
           three_blessings_amen: {
@@ -254,7 +254,7 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
       bikkurim_shoulder: {
         location: 'Cruzando Har HaBayit hacia la Azará',
         title: 'Alzar la cesta sobre su hombro',
-        narrative: 'Usted pisa Har HaBayit mismo, y el monumental Santuario de mármol de 100 amot se eleva frente a usted. La flauta continúa sonando hasta la propia puerta de la Azará.',
+        narrative: 'Usted pisa Har HaBayit mismo, y el monumental Santuario de mármol de 100 amot se eleva frente a usted. La flauta sonó ante usted hasta llegar a Har HaBayit. Aquí se detiene (Bikurim 3:4), y cada persona lleva su propia cesta hasta la Azará.',
         prompt: '¿Quién lleva la cesta de Bikkurim a través de Har HaBayit?',
         choices: {
           own_shoulder: {
@@ -354,7 +354,7 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
         choices: {
           yeshayahu_white: {
             label: '«Aunque vuestros pecados fueren como la grana, como la nieve serán emblanquecidos» (Yeshayahu 1:18)',
-            feedback: '¡Expiación sellada! Saliendo radiante como el lucero de la mañana en Bigdei Zahav, usted acompaña a la nación jubilosamente hacia la festividad de la noche de Yom Kipur.',
+            feedback: '¡Expiación sellada! Con su propia ropa sale usted en paz, y el pueblo lo acompaña a su casa. Hace una fiesta para sus amigos, porque salió en paz del Santuario.',
             badge: 'Kapará sellada',
           },
           no_sign: {
@@ -427,7 +427,7 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
       sukkos_torchlight: {
         location: 'Ezrat Nashim y los 15 escalones semicirculares',
         title: 'Vigilia nocturna de antorchas bajo las Menorot de 50 amot',
-        narrative: 'Cae la noche, pero cada patio de Jerusalén brilla como el mediodía por cuatro candelabros dorados de 50 amot que arden en la Ezrat Nashim. Jasidim hacen malabares con ocho antorchas encendidas mientras incontables instrumentos levíticos resuenan desde los 15 escalones.',
+        narrative: 'Cae la noche, pero cada patio de Jerusalén brilla como el mediodía por los candelabros dorados de 50 amot que arden en la Ezrat Nashim. La Mishná da a cada candelabro cuatro cuencos de oro y cuatro escaleras. No dice cuántos candelabros había, y el modelo muestra cuatro. Jasidim hacen malabares con ocho antorchas encendidas mientras incontables instrumentos levíticos resuenan desde los 15 escalones.',
         prompt: '¿Qué declararon nuestros Sabios acerca de Simjat Beit HaShoevá?',
         choices: {
           never_saw_joy: {
@@ -511,6 +511,10 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
           sing_early: {
             label: 'Comenzar a cantar tan pronto como suben el vino',
             feedback: 'No. El canto aguarda la señal. El Segán levanta los paños, resuena el platillo y solo entonces cantan los Leviím.',
+          },
+          help_gatekeepers: {
+            label: 'Dejar a los cantores y ayudar a los porteros a cerrar las puertas',
+            feedback: 'No. Un cantor no hace el trabajo de un portero. Rabí Yehoshúa ben Jananiá fue a ayudar a Rabí Yojanán ben Gudgueda a cerrar las puertas, y le dijeron: «Hijo mío, vuelve atrás. Eres de los cantores y no de los porteros» (Arajín 11b).',
           },
         },
       },

@@ -919,12 +919,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-82, 18.5, 0], target: [-96, 11.5, 0], fov: 66 },
     en: {
       title: 'Depth of vessels in the Heichal',
-      optionA: choice('Rambam · Inner third of the Heichal', 'The Menorah and Shulchan stand one-third of the way from the Paroches toward the doorway (at ~13⅓ amos inside the 40-amah Heichal), with the Golden Altar drawn slightly eastward.', 'Rambam, Hilchos Beis HaBechirah 3:17 · Tosefta Yoma ch. 2'),
+      optionA: choice('Rambam · From a third of the Heichal inward', 'Rambam writes that the Menorah, the Shulchan and the Golden Altar stood “from a third of the Heichal inward”, facing the Paroches, with the altar drawn slightly outward. This describes an area. The model picks one point in it, ~13⅓ amos from the Paroches.', 'Rambam, Hilchos Beis HaBechirah 3:17 · Tosefta Yoma ch. 2'),
       optionB: choice('Baraisa & Rashi · Inner half of the Heichal', 'One Baraisa says that the vessels stood “from half the House inward” and another “from a third”. Rashi explains that both mean the inner twenty amos of the forty-amah Heichal. The model places them at the outer limit of that space, twenty amos from the Paroches.', 'Bavli Menachos 98b · Rashi there'),
     },
     he: {
       title: 'מרחק כלי ההיכל מן הפרוכת',
-      optionA: choice('רמב״ם · שליש הפנימי של ההיכל', 'המנורה והשולחן ניצבים בשליש הפנימי של ארבעים אמות ההיכל מן הפרוכת ולחוץ, ומזבח הזהב משוך מעט מזרחה מהם.', 'רמב״ם הלכות בית הבחירה ג, יז · תוספתא יומא פרק ב'),
+      optionA: choice('רמב״ם · משליש ההיכל ולפנים', 'הרמב״ם כותב שהמנורה, השולחן ומזבח הזהב היו מונחים ״משליש ההיכל ולפנים״ כנגד הפרוכת, והמזבח משוך מעט כלפי חוץ. לשון זו מתארת שטח. הדגם בוחר בו נקודה אחת, כ־13⅓ אמות מן הפרוכת.', 'רמב״ם הלכות בית הבחירה ג, יז · תוספתא יומא פרק ב'),
       optionB: choice('ברייתא ורש״י · חצי ההיכל הפנימי', 'ברייתא אחת אומרת שהכלים היו מונחים ״מחצי בית ולפנים״ ואחרת ״משליש הבית ולפנים״. רש״י מפרש ששתיהן מכוונות לעשרים האמה הפנימיות של ההיכל, שאורכו ארבעים. בדגם הם עומדים בגבול החיצון של שטח זה, עשרים אמה מן הפרוכת.', 'בבלי מנחות צח ע״ב · רש״י שם'),
     },
   },
@@ -1117,12 +1117,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-1.5, 18.4, 14], target: [4, 14.6, 3.6], fov: 52 },
     en: {
       title: 'Yom Kippur Musaf Order',
-      optionA: choice('R’ Akiva, Rashi & Rambam · Bull & 7 lambs in morning', 'Per R’ Akiva (Yoma 70a–b), Rashi, and Rambam (Avodas Yom HaKippurim 4:1–2), the Musaf bull and seven lambs accompany the morning Tamid, leaving the outer Musaf goat and two rams for after Torah reading.', 'Bavli Yoma 70a–b · Rashi there · Rambam, Hilchos Avodas Yom HaKippurim 4:1–2 · Mishnah Yoma 7:3'),
+      optionA: choice('R’ Akiva, Rashi & Rambam · Bull & 7 lambs in morning', 'Per R’ Akiva in the Tosefta quoted in the Gemara (Yoma 70a–b), Rashi, and Rambam (Avodas Yom HaKippurim 4:1–2), the Musaf bull and seven lambs accompany the morning Tamid, leaving the outer Musaf goat and two rams for after Torah reading. In the Mishnah (Yoma 7:3) R’ Akiva puts the bull with the afternoon Tamid.', 'Tosefta quoted in Bavli Yoma 70a–b · Rashi there · Rambam, Hilchos Avodas Yom HaKippurim 4:1–2'),
       optionB: choice('R’ Eliezer · Bull & 7 lambs after Torah reading', 'Per R’ Eliezer (Yoma 70a–b), the Musaf bull and seven lambs are postponed until after Torah reading and offered alongside the outer Musaf goat and two rams before the afternoon Tamid.', 'Bavli Yoma 70a–b · Mishnah Yoma 7:3'),
     },
     he: {
       title: 'סדר מוסף יום הכיפורים',
-      optionA: choice('רבי עקיבא, רש״י ורמב״ם · פר ושבעה כבשים בשחרית', 'לפי רבי עקיבא (יומא ע ע״א–ע״ב), רש״י והרמב״ם (עבודת יום הכיפורים ד, א–ב), פר המוסף ושבעת הכבשים קרבים עם תמיד של שחר, ושעיר המוסף החיצון ושני האילים קרבים אחר קריאת התורה.', 'בבלי יומא ע ע״א–ע״ב · רש״י שם · רמב״ם הלכות עבודת יום הכיפורים ד, א–ב · משנה יומא ז, ג'),
+      optionA: choice('רבי עקיבא, רש״י ורמב״ם · פר ושבעה כבשים בשחרית', 'לפי רבי עקיבא בתוספתא המובאת בגמרא (יומא ע ע״א–ע״ב), רש״י והרמב״ם (עבודת יום הכיפורים ד, א–ב), פר המוסף ושבעת הכבשים קרבים עם תמיד של שחר, ושעיר המוסף החיצון ושני האילים קרבים אחר קריאת התורה. במשנה (יומא ז, ג) רבי עקיבא מצרף את הפר לתמיד של בין הערביים.', 'תוספתא המובאת בבבלי יומא ע ע״א–ע״ב · רש״י שם · רמב״ם הלכות עבודת יום הכיפורים ד, א–ב'),
       optionB: choice('רבי אליעזר · פר ושבעה כבשים אחר קריאת התורה', 'לפי רבי אליעזר (יומא ע ע״א–ע״ב), פר המוסף ושבעת הכבשים נדחים לאחר קריאת התורה וקרבים יחד עם שעיר המוסף החיצון ושני האילים קודם תמיד של בין הערביים.', 'בבלי יומא ע ע״א–ע״ב · משנה יומא ז, ג'),
     },
   },
@@ -1202,12 +1202,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Menorah Height (18 vs. 17+ Tefachim)',
       optionA: choice('Shmuel & Rambam · 18 tefachim (3 amos)', 'Per Shmuel in the name of an elder (Menachos 28b), Baraisa d’Meleches HaMishkan ch. 10, and Rambam, the Menorah stands eighteen tefachim (three full amos) high.', 'Bavli Menachos 28b · Baraisa d’Meleches HaMishkan ch. 10 · Rambam, Hilchos Beis HaBechirah 3:10'),
-      optionB: choice('Toras HaOlah & Arizal · 17 tefachim + fraction', 'Midrashic and Kabbalistic tradition cited by Rema (Toras HaOlah 1:17), the Arizal, and the Vilna Gaon counts seventeen tefachim and a fraction.', 'Rema, Toras HaOlah 1:17 · Arizal & Vilna Gaon'),
+      optionB: choice('Toras HaOlah · 17 tefachim + fraction', 'A Midrashic and Kabbalistic tradition cited by Rema (Toras HaOlah 1:17) counts seventeen tefachim and a fraction.', 'Rema, Toras HaOlah 1:17'),
     },
     he: {
       title: 'גובה המנורה (18 מול 17 טפחים ומשהו)',
       optionA: choice('שמואל ורמב״ם · 18 טפחים (3 אמות)', 'לדעת שמואל משמיה דסבא (מנחות כח ע״ב), ברייתא דמלאכת המשכן פרק י והרמב״ם, גובה המנורה שמונה עשר טפחים שהם שלוש אמות שלמות.', 'בבלי מנחות כח ע״ב · ברייתא דמלאכת המשכן פרק י · רמב״ם הלכות בית הבחירה ג, י'),
-      optionB: choice('תורת העולה והאר״י · 17 טפחים ומשהו', 'מסורת מדרשית וקבלית המובאת ברמ״א (תורת העולה א, יז), בכתבי האר״י ובגר״א מונה שבעה עשר טפחים ומשהו.', 'רמ״א תורת העולה א, יז · כתבי האר״י והגר״א'),
+      optionB: choice('תורת העולה · 17 טפחים ומשהו', 'מסורת מדרשית וקבלית המובאת ברמ״א (תורת העולה א, יז) מונה שבעה עשר טפחים ומשהו.', 'רמ״א תורת העולה א, יז'),
     },
   },
   {
@@ -1215,12 +1215,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [84, 34, 42], target: [42, 18, 0], fov: 54 },
     en: {
       title: 'Ezras Nashim G’zuztra Balcony Wrap',
-      optionA: choice('Tosefta Sukkah & Rambam · Three sides (N, E, S)', 'Per Tosefta Sukkah 4:1, the women’s balcony encircles the north, east, and south walls of Ezras Nashim, leaving the western Nikanor wall open above the fifteen steps.', 'Tosefta Sukkah 4:1 · Mishnah Middos 2:5 · Rambam, Hilchos Beis HaBechirah 5:9'),
+      optionA: choice('Tosefta Sukkah · Three sides (N, E, S)', 'Per Tosefta Sukkah 4:1, the women’s balcony runs along the north, east, and south walls of Ezras Nashim, leaving the western Nikanor wall open above the fifteen steps. Rambam (Beis HaBechirah 5:9) says only that the court was surrounded by a gallery.', 'Tosefta Sukkah 4:1 · Mishnah Middos 2:5'),
       optionB: choice('Rashi & Tiferes Yisrael · Full four-side perimeter', 'Additional western gallery wings flank the Nikanor Gate above the fifteen steps so the balcony surrounds Ezras Nashim on all four sides.', 'Bavli Sukkah 51b · Rashi there · Tiferes Yisrael on Middos 2:5'),
     },
     he: {
       title: 'היקף הגזוזטרה בעזרת נשים',
-      optionA: choice('תוספתא סוכה ורמב״ם · שלוש רוחות (צפון, מזרח ודרום)', 'על פי תוספתא סוכה ד, א מקיפה הגזוזטרה את עזרת הנשים מצפון, ממזרח ומדרום, וכותל שער ניקנור שבמערב נשאר פתוח מעל חמש עשרה המעלות.', 'תוספתא סוכה ד, א · משנה מדות ב, ה · רמב״ם הלכות בית הבחירה ה, ט'),
+      optionA: choice('תוספתא סוכה · שלוש רוחות (צפון, מזרח ודרום)', 'על פי תוספתא סוכה ד, א מקיפה הגזוזטרה את עזרת הנשים מצפון, ממזרח ומדרום, וכותל שער ניקנור שבמערב נשאר פתוח מעל חמש עשרה המעלות. הרמב״ם (בית הבחירה ה, ט) כותב רק שהעזרה הייתה מוקפת גזוזטרה.', 'תוספתא סוכה ד, א · משנה מדות ב, ה'),
       optionB: choice('רש״י ותפארת ישראל · ארבע רוחות סביב', 'אגפי גזוזטרה נוספים משני צדי שער ניקנור משלימים היקף מלא בארבע רוחות עזרת הנשים לשמחת בית השואבה.', 'בבלי סוכה נא ע״ב · רש״י שם · תפארת ישראל על מדות ב, ה'),
     },
   },
@@ -1345,13 +1345,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'Ner Maaravi & Menorah Wick Orientation',
       optionA: choice('R’ Elazar b’R’ Shimon & Rambam · Middle Lamp West, Six Inward', 'With the Menorah aligned north–south, the central shaft lamp faces west toward the Kodesh HaKodashim (Ner Maaravi), and the three lamps on either side angle inward toward the central shaft.', 'Bavli Menachos 98b · Bavli Shabbos 22b · Rambam, Hilchos Beis HaBechirah 3:8'),
       optionB: choice('Rebbi · Westernmost Lamp Perpetual', 'With the Menorah aligned east–west, the westernmost lamp at the end nearest the Paroches is the perpetual Ner Maaravi burning before Hashem.', 'Bavli Menachos 98b · Bamidbar 8:2'),
-      optionC: choice('Sifra Emor & Megillah 21b · Second Lamp from East Perpetual', 'Identifies the miraculous perpetual Ner Maaravi as the second lamp from the eastern end of the Menorah, from which the remaining lamps were kindled.', 'Sifra Emor 13:8 · Bavli Megillah 21b · Bavli Yoma 39a'),
+      optionC: choice('Sifra Emor & Rashi on Megillah 21b · Second Lamp from East Perpetual', 'Identifies the miraculous perpetual Ner Maaravi as the second lamp from the eastern end of the Menorah, from which the remaining lamps were kindled. In Megillah 21b this is Rashi’s explanation. The Gemara itself praises the middle lamp.', 'Sifra Emor 13:8 · Rashi on Megillah 21b · Bavli Yoma 39a'),
     },
     he: {
       title: 'נר מערבי וכיוון פתילות המנורה',
       optionA: choice('רבי אלעזר ברבי שמעון ורמב״ם · נר אמצעי למערב וששת הנרות כלפיו', 'כשהמנורה עומדת בין צפון לדרום, הנר האמצעי פונה כלפי מערב אל קודש הקודשים, וששת הנרות שמשני צדדיו פונים כלפי הקנה האמצעי.', 'בבלי מנחות צח ע״ב · בבלי שבת כב ע״ב · רמב״ם הלכות בית הבחירה ג, ח'),
       optionB: choice('רבי · הנר המערבי ביותר תדיר', 'כשהמנורה עומדת ממזרח למערב, הנר המערבי ביותר הסמוך לפרוכת הוא הנר המערבי שדלק בתמידות לפני ה׳.', 'בבלי מנחות צח ע״ב · במדבר ח, ב'),
-      optionC: choice('ספרא אמור ומגילה כא ע״ב · הנר השני מן המזרח תדיר', 'מזהה את הנר המערבי שדלק בנס כנר השני מן הצד המזרחי של המנורה, וממנו הדליקו את שאר הנרות.', 'ספרא אמור יג, ח · בבלי מגילה כא ע״ב · בבלי יומא לט ע״א'),
+      optionC: choice('ספרא אמור ורש״י על מגילה כא ע״ב · הנר השני מן המזרח תדיר', 'מזהה את הנר המערבי שדלק בנס כנר השני מן הצד המזרחי של המנורה, וממנו הדליקו את שאר הנרות. במגילה כא ע״ב זהו פירוש רש״י, והגמרא עצמה משבחת את הנר האמצעי.', 'ספרא אמור יג, ח · רש״י על מגילה כא ע״ב · בבלי יומא לט ע״א'),
     },
   },
   {
@@ -1387,12 +1387,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [193, 10, 22], target: [172, 2, 10], fov: 55 },
     en: {
       title: 'Soreg Lattice Material (Stone vs. Wooden Slats)',
-      optionA: choice('Pierced Limestone Balustrade', 'A ten-tefach-high carved pierced Jerusalem limestone lattice enclosing the Chel, matching the classical Herodian stone balustrade tradition.', 'Mishnah Middos 2:3 · Rambam, Hilchos Beis HaBechirah 5:3'),
+      optionA: choice('Pierced Limestone Balustrade', 'The Mishnah (Middos 2:3; Beis HaBechirah 5:3) specifies only the 10-tefach height; stone follows Josephus and Second Temple archaeology (while Bartenura & Tiferes Yisrael describe wooden lattice).', 'Height: Mishnah Middos 2:3 · Rambam, Hilchos Beis HaBechirah 5:3 · Stone: Josephus and archaeology'),
       optionB: choice('Bartenura, Tiferes Yisrael & Aruch HaShulchan HaAsid · Wooden Slats', 'Follows Bartenura, Tiferes Yisrael, and Aruch HaShulchan HaAsid reading Soreg (Middos 2:3) as diagonal woven wooden slats (dappei etz) interlaced like a lattice bed-frame.', 'Bartenura & Tiferes Yisrael on Middos 2:3 · Aruch HaShulchan HaAsid, Beis HaBechirah 14:4'),
     },
     he: {
       title: 'חומר הסורג (אבן מגולפת מול דפי עץ)',
-      optionA: choice('סורג אבן גיר מגולפת', 'מחיצת אבן גיר ירושלמית מסורגת בגובה עשרה טפחים המקיפה את החיל, כמסורת סורג האבן של בית שני.', 'משנה מדות ב, ג · רמב״ם הלכות בית הבחירה ה, ג'),
+      optionA: choice('סורג אבן גיר מגולפת', 'המשנה (מדות ב, ג; בית הבחירה ה, ג) מפרשת רק את הגובה, עשרה טפחים. האבן היא על פי יוספוס והממצא הארכאולוגי מימי בית שני (ואילו ברטנורא ותפארת ישראל מתארים סבכת עץ).', 'הגובה: משנה מדות ב, ג · רמב״ם הלכות בית הבחירה ה, ג · האבן: יוספוס וארכאולוגיה'),
       optionB: choice('ברטנורא, תפארת ישראל וערוך השולחן העתיד · דפי עץ שזורים', 'לפי הברטנורא, תפארת ישראל וערוך השולחן העתיד (מדות ב, ג) היה הסורג עשוי דפי עץ ארוגים באלכסון כמין מיטה מסורגת.', 'ברטנורא ותפארת ישראל על מדות ב, ג · ערוך השולחן העתיד, בית הבחירה יד, ד'),
     },
   },
@@ -1432,12 +1432,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Bayis Sheni Paroches (Two Offset Curtains vs. Single)',
       optionA: choice('Tanna Kamma & Rambam · Two Offset Curtains (Amah Traksin)', 'Because of the halachic doubt whether the one-amah Traksin wall belonged to the Heichal or the Devir, two curtains hung one amah apart — outer folded back on the south, inner on the north.', 'Mishnah Yoma 5:1 · Bavli Yoma 51b–52b · Rambam, Hilchos Beis HaBechirah 4:2'),
-      optionB: choice('R’ Yose · One Single Paroches', 'R’ Yose rules that only a single Paroches separated the Heichal from the Kodesh HaKodashim in the Second Temple, as written “and the Paroches shall divide for you” (Shemos 26:33).', 'Mishnah Yoma 5:1 · Bavli Yoma 51b · Shemos 26:33'),
+      optionB: choice('R’ Yose · One Single Paroches', 'R’ Yose rules that only a single Paroches separated the Heichal from the Kodesh HaKodashim in the Second Temple, as written “and the Paroches shall divide for you” (Shemos 26:33). It was fastened on the north (Yoma 51b, Rashi), so one entered on the north side.', 'Mishnah Yoma 5:1 · Bavli Yoma 51b · Rashi there · Shemos 26:33'),
     },
     he: {
       title: 'מספר הפרוכות בבית שני (שתיים מול אחת)',
       optionA: choice('תנא קמא ורמב״ם · שתי פרוכות (אמה טרקסין)', 'מפני הספק אם אמה טרקסין קדושתה כלפנים או כלחוץ תלו שתי פרוכות וביניהן אמה — החיצונה פרופה מן הדרום והפנימית מן הצפון.', 'משנה יומא ה, א · בבלי יומא נא ע״ב–נב ע״ב · רמב״ם הלכות בית הבחירה ד, ב'),
-      optionB: choice('רבי יוסי · פרוכת אחת בלבד', 'רבי יוסי אומר שלא הייתה שם אלא פרוכת אחת בלבד המבדילה בין ההיכל לקודש הקודשים, שנאמר ״והבדילה הפרוכת לכם״ (שמות כו, לג).', 'משנה יומא ה, א · בבלי יומא נא ע״ב · שמות כו, לג'),
+      optionB: choice('רבי יוסי · פרוכת אחת בלבד', 'רבי יוסי אומר שלא הייתה שם אלא פרוכת אחת בלבד המבדילה בין ההיכל לקודש הקודשים, שנאמר ״והבדילה הפרוכת לכם״ (שמות כו, לג). היא הייתה פרופה מן הצפון (יומא נא ע״ב, רש״י), ובצד צפון נכנסו.', 'משנה יומא ה, א · בבלי יומא נא ע״ב · רש״י שם · שמות כו, לג'),
     },
   },
   {
@@ -2123,15 +2123,15 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-78, 18, 0], target: [-102, 11.5, 0], fov: 66 },
     en: {
       title: 'Kohen Gadol’s Yom Kippur Path Through the Heichal',
-      optionA: choice('R’ Yehudah · South Aisle (Golden Altar–Menorah)', 'On Yom Kippur the Kohen Gadol walks westward through the Heichal along the southern aisle between the Golden Incense Altar and the Menorah to reach the outer Paroches opening on the south.', 'Bavli Yoma 51b (R’ Yehudah) · Mishnah Yoma 5:1 · Rambam, Hilchos Avodas Yom HaKippurim 4:1'),
-      optionB: choice('R’ Meir · Center Aisle (Golden Altar–Shulchan)', 'Walks through the central aisle between the Golden Altar and the Shulchan toward the inner sanctuary partition, then turns southward along the outer Paroches to its southern opening.', 'Bavli Yoma 51b (R’ Meir) · Mishnah Yoma 5:1'),
-      optionC: choice('R’ Yose · North Aisle (Shulchan–North Wall)', 'Walks along the northernmost aisle between the Shulchan and the northern Heichal wall, turning across the breadth of the Heichal before the Paroches.', 'Bavli Yoma 51b (R’ Yose) · Mishnah Yoma 5:1'),
+      optionA: choice('R’ Yehudah · South Aisle (Golden Altar–Menorah)', 'On Yom Kippur the Kohen Gadol walks westward through the Heichal along the southern aisle between the Golden Incense Altar and the Menorah to reach the outer Paroches opening on the south. Rabbeinu Chananel has the names the other way round: R’ Meir takes this route, and R’ Yehudah walks between the altar and the Shulchan.', 'Bavli Yoma 51b–52a (R’ Yehudah) · Rabbeinu Chananel there · Mishnah Yoma 5:1'),
+      optionB: choice('R’ Meir · Center Aisle (Golden Altar–Shulchan)', 'Walks through the central aisle between the Golden Altar and the Shulchan toward the Paroches, then turns north to the opening on the north side. This route goes with R’ Yose’s single Paroches, which opens on the north.', 'Bavli Yoma 51b–52a (R’ Meir) · Ritva there · Mishnah Yoma 5:1'),
+      optionC: choice('R’ Yose · North Aisle (Shulchan–North Wall)', 'Walks between the Shulchan and the northern Heichal wall, straight along the north wall to the opening on the north side, with no turn. This route goes with R’ Yose’s single Paroches, which opens on the north.', 'Bavli Yoma 51b–52a (R’ Yose) · Ritva there · Mishnah Yoma 5:1'),
     },
     he: {
       title: 'נתיב הילוך הכהן הגדול בהיכל ביום הכיפורים',
-      optionA: choice('רבי יהודה · בין מזבח הזהב למנורה (בדרום)', 'ביום הכיפורים מהלך הכהן הגדול מערבה בהיכל במסלול הדרומי שבין מזבח הקטורת למנורה, ישירות אל פתח הפרוכת החיצונה שבדרום.', 'בבלי יומא נא ע״ב (רבי יהודה) · משנה יומא ה, א · רמב״ם הלכות עבודת יום הכיפורים ד, א'),
-      optionB: choice('רבי מאיר · בין מזבח הזהב לשולחן (באמצע)', 'מהלך במסלול האמצעי שבין מזבח הזהב לשולחן כלפי מחיצת הדביר, ופונה דרומה על פני הפרוכת החיצונה עד פתחה שבדרום.', 'בבלי יומא נא ע״ב (רבי מאיר) · משנה יומא ה, א'),
-      optionC: choice('רבי יוסי · בין השולחן לכותל הצפוני (בצפון)', 'מהלך במסלול הצפוני שבין השולחן לכותל ההיכל הצפוני, ופונה לרוחב ההיכל לפני הפרוכת.', 'בבלי יומא נא ע״ב (רבי יוסי) · משנה יומא ה, א'),
+      optionA: choice('רבי יהודה · בין מזבח הזהב למנורה (בדרום)', 'ביום הכיפורים מהלך הכהן הגדול מערבה בהיכל במסלול הדרומי שבין מזבח הקטורת למנורה, ישירות אל פתח הפרוכת החיצונה שבדרום. רבנו חננאל גורס את השמות בהיפוך: רבי מאיר הולך בנתיב זה, ורבי יהודה בין המזבח לשולחן.', 'בבלי יומא נא ע״ב–נב ע״א (רבי יהודה) · רבנו חננאל שם · משנה יומא ה, א'),
+      optionB: choice('רבי מאיר · בין מזבח הזהב לשולחן (באמצע)', 'מהלך במסלול האמצעי שבין מזבח הזהב לשולחן כלפי הפרוכת, ופונה צפונה אל הפתח שבצד צפון. נתיב זה הולך עם הפרוכת האחת של רבי יוסי, שפתחה בצפון.', 'בבלי יומא נא ע״ב–נב ע״א (רבי מאיר) · ריטב״א שם · משנה יומא ה, א'),
+      optionC: choice('רבי יוסי · בין השולחן לכותל הצפוני (בצפון)', 'מהלך בין השולחן לכותל ההיכל הצפוני, ישר לאורך הכותל אל הפתח שבצד צפון, בלי לפנות. נתיב זה הולך עם הפרוכת האחת של רבי יוסי, שפתחה בצפון.', 'בבלי יומא נא ע״ב–נב ע״א (רבי יוסי) · ריטב״א שם · משנה יומא ה, א'),
     },
   },
   {
@@ -2153,12 +2153,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-26, 36, 12], target: [-51, 34, 0], fov: 56 },
     en: {
       title: 'Yom Kippur Crimson Wool Strip (Lashon Shel Zehoris) at the Ulam',
-      optionA: choice('R’ Ishmael · Crimson Wool Strip Tied Across the Ulam Door', 'A strip of crimson wool (lashon shel zehoris) was tied across the Ulam entrance; when the Azazel goat reached the desert cliff, it miraculously turned snow-white before all Israel.', 'Mishnah Yoma 6:8 (R’ Ishmael) · Bavli Yoma 67a, 68b · Yeshayahu 1:18'),
+      optionA: choice('R’ Ishmael · Crimson Wool Strip Tied Across the Ulam Door', 'A strip of crimson wool (lashon shel zehoris) miraculously turned snow-white when the Azazel goat reached the wilderness. Yoma 67a gives the order: at first it was tied outside the Ulam doorway, then inside it, and finally half was tied to the rock and half between the goat’s horns. Mishnah 6:8 speaks of the doorway of the Heichal.', 'Mishnah Yoma 6:8 (R’ Ishmael) · Bavli Yoma 67a, 68b · Yeshayahu 1:18'),
       optionB: choice('Tanna Kamma & R’ Yehudah · Hilltop Relay Flags (No Ulam Strip)', 'No crimson strip hung on the Ulam entrance: hilltop watchmen waved linen cloths (sudarin) in relay from the wilderness cliff back to Jerusalem — or timed a three-mil walk per R’ Yehudah.', 'Mishnah Yoma 6:8 (Tanna Kamma & R’ Yehudah) · Bavli Yoma 68b'),
     },
     he: {
       title: 'לשון של זהורית בפתח האולם ביום הכיפורים',
-      optionA: choice('רבי ישמעאל · לשון של זהורית קשורה על פתח האולם', 'לשון של צמר אדום הייתה קשורה על פתח האולם, ובהגיע השעיר למדבר הייתה מלבינה כנס לעיני כל ישראל.', 'משנה יומא ו, ח (רבי ישמעאל) · בבלי יומא סז ע״א, סח ע״ב · ישעיהו א, יח'),
+      optionA: choice('רבי ישמעאל · לשון של זהורית קשורה על פתח האולם', 'לשון של צמר אדום הייתה מלבינה בנס כשהגיע השעיר למדבר. ביומא סז ע״א מובא הסדר: בתחילה קשרו אותה על פתח האולם מבחוץ, אחר כך על פתח האולם מבפנים, ולבסוף קשרו חציה בסלע וחציה בין קרני השעיר. במשנה ו, ח נאמר שהייתה על פתחו של היכל.', 'משנה יומא ו, ח (רבי ישמעאל) · בבלי יומא סז ע״א, סח ע״ב · ישעיהו א, יח'),
       optionB: choice('תנא קמא ורבי יהודה · משואות וסודרין ללא לשון בפתח', 'לא הייתה לשון זהורית קשורה על פתח האולם: צופים עמדו על ראשי ההרים והניפו סודרין זה לזה מן המדבר ועד ירושלים, ולדעת רבי יהודה מדדו כדי הילוך שלושה מילין.', 'משנה יומא ו, ח (תנא קמא ורבי יהודה) · בבלי יומא סח ע״ב'),
     },
   },
@@ -2181,12 +2181,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [18, 19, 24], target: [2, 13.5, 4], fov: 50 },
     en: {
       title: 'Priestly Garments Worn for Pre-Dawn Terumas HaDeshen',
-      optionA: choice('R’ Yochanan & Rambam · All Four Bigdei Kehunah', 'Because Terumas HaDeshen is a full sacrificial Avodah atop the Outer Altar, the Kohen wears all four complete white linen Bigdei Kehunah (tunic, trousers, sash, and turban).', 'Bavli Yoma 23b–24a (R’ Yochanan) · Vayikra 6:3 · Rambam, Hilchos Temidin 2:10'),
+      optionA: choice('R’ Yochanan & Rambam · All Four Bigdei Kehunah', 'Because Terumas HaDeshen is a full Avodah atop the Outer Altar, the Kohen wears all four Bigdei Kehunah (tunic, trousers, sash, and turban). Rambam adds that these garments are lesser than those worn for the rest of the Avodah. For the Rambam the sash of an ordinary Kohen is embroidered with wool, so the four garments are not all linen.', 'Bavli Yoma 23b–24a (R’ Yochanan) · Vayikra 6:3 · Rambam, Hilchos Temidin UMusafin 2:10 & Klei HaMikdash 8:1'),
       optionB: choice('Reish Lakish · Two Worn Linen Garments (Shechakim)', 'Reading “mido bad u’michnesei bad” strictly, Reish Lakish holds the Kohen lifts the pre-dawn ashes wearing only two worn linen garments (kesones and michnasayim) so the ashes do not soil fresh vestments.', 'Bavli Yoma 23b–24a (Reish Lakish) · Vayikra 6:3 · Rashi on Yoma 23b'),
     },
     he: {
       title: 'בגדי הכהן בהרמת תרומת הדשן באשמורת הבוקר',
-      optionA: choice('רבי יוחנן ורמב״ם · ארבעה בגדי כהונה שלמים', 'מאחר שתרומת הדשן היא עבודה גמורה בראש המזבח, לובש הכהן את ארבעת בגדי הכהונה המלאים (כתונת, מכנסיים, אבנט ומגבעת).', 'בבלי יומא כג ע״ב–כד ע״א (רבי יוחנן) · ויקרא ו, ג · רמב״ם הלכות תמידין ומוספין ב, י'),
+      optionA: choice('רבי יוחנן ורמב״ם · ארבעה בגדי כהונה שלמים', 'מאחר שתרומת הדשן היא עבודה גמורה בראש המזבח, לובש הכהן את ארבעת בגדי הכהונה (כתונת, מכנסיים, אבנט ומגבעת). הרמב״ם מוסיף שבגדים אלה פחותים מן הבגדים שמשמשים בהם בשאר העבודות. לדעת הרמב״ם אבנטו של כהן הדיוט רקום בצמר, ולכן אין ארבעת הבגדים כולם של פשתן.', 'בבלי יומא כג ע״ב–כד ע״א (רבי יוחנן) · ויקרא ו, ג · רמב״ם הלכות תמידין ומוספין ב, י וכלי המקדש ח, א'),
       optionB: choice('ריש לקיש · שני בגדי פשתן שחוקים בלבד (כתונת ומכנסיים)', 'לדעת ריש לקיש מלשון הכתוב ״מדו בד ומכנסי בד״ משמש הכהן בתרומת הדשן בשני בגדי בד שחוקים בלבד כדי שלא יתלכלכו הבגדים החדשים באפר.', 'בבלי יומא כג ע״ב–כד ע״א (ריש לקיש) · ויקרא ו, ג · רש״י על יומא כג ע״ב'),
     },
   },
@@ -2196,12 +2196,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Weave & Value Grade of the Yom Kippur Bigdei Lavan',
       optionA: choice('R’ Meir · Morning Pelusin (12 Maneh) & Afternoon Indian Linen (800 Zuz)', 'In the morning the Kohen Gadol wears luminous Egyptian Pelusin linen valued at twelve maneh, and in the afternoon finely spun Indian (Hinduin) linen valued at eight hundred zuz (twenty maneh total).', 'Mishnah Yoma 3:7 (R’ Meir) · Bavli Yoma 34b–35a'),
-      optionB: choice('Chachamim & Rambam · Royal 18-Maneh Morning & 12-Maneh Afternoon (30 Maneh)', 'The Sages and Rambam rule the morning Bigdei Lavan were worth eighteen maneh and the afternoon set twelve maneh — thirty maneh total from public treasury funds.', 'Mishnah Yoma 3:7 (Chachamim) · Rambam, Hilchos Klei HaMikdash 8:3'),
+      optionB: choice('Chachamim & Rambam · Royal 18-Maneh Morning & 12-Maneh Afternoon (30 Maneh)', 'The Sages say the morning Bigdei Lavan were worth eighteen maneh and the afternoon set twelve maneh. Rambam (8:3) gives only the total, thirty maneh from public treasury funds.', 'Mishnah Yoma 3:7 (Chachamim) · Rambam, Hilchos Klei HaMikdash 8:3'),
     },
     he: {
       title: 'טיב ושווי בגדי הלבן של יום הכיפורים',
       optionA: choice('רבי מאיר · פילוסין בשחר (12 מנה) והינדוין בערב (800 זוז)', 'בשחרית לובש הכהן הגדול בגדי פשתן מפילוסין שבמצרים בשווי שנים עשר מנה, ובין הערביים בגדי הינדוין עדינים בשווי שמונה מאות זוז — עשרים מנה בסך הכול.', 'משנה יומא ג, ז (רבי מאיר) · בבלי יומא לד ע״ב–לה ע״א'),
-      optionB: choice('חכמים ורמב״ם · שמונה עשר מנה בשחר ושנים עשר בערב (30 מנה)', 'לדעת חכמים והרמב״ם היו בגדי הלבן של שחרית שווים שמונה עשר מנה ושל בין הערביים שנים עשר מנה — שלושים מנה בסך הכול מתרומת הלשכה.', 'משנה יומא ג, ז (חכמים) · רמב״ם הלכות כלי המקדש ח, ג'),
+      optionB: choice('חכמים ורמב״ם · שמונה עשר מנה בשחר ושנים עשר בערב (30 מנה)', 'לדעת חכמים היו בגדי הלבן של שחרית שווים שמונה עשר מנה ושל בין הערביים שנים עשר מנה. הרמב״ם (ח, ג) כותב רק את הסך הכול, שלושים מנה משל ציבור.', 'משנה יומא ג, ז (חכמים) · רמב״ם הלכות כלי המקדש ח, ג'),
     },
   },
   {
@@ -2440,12 +2440,12 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     en: {
       title: 'Closing the Azarah Doors for Each Korban Pesach Group',
       optionA: choice('Abaye · Miraculous Self-Closing Doors (Nin’alu)', 'Once the Azarah filled with each Korban Pesach group, the Azarah gates miraculously swung shut on their own (nin’alu).', 'Bavli Pesachim 64b (Abaye) · Mishnah Pesachim 5:5'),
-      optionB: choice('Rava · Kohanim & Levi’im Manually Shut the Doors (No’alin)', 'Reading no’alin, Rava holds that Kohanim and Levi’im manually pushed the Azarah doors closed for each Korban Pesach group.', 'Bavli Pesachim 64b (Rava) · Mishnah Pesachim 5:5 · Rambam, Hilchos Korban Pesach 1:11'),
+      optionB: choice('Rava · The Doors Were Shut by Hand (No’alin)', 'Reading no’alin, Rava holds that the Azarah doors were shut by hand for each Korban Pesach group.', 'Bavli Pesachim 64b (Rava) · Mishnah Pesachim 5:5 · Rambam, Hilchos Korban Pesach 1:11'),
     },
     he: {
       title: 'נעילת דלתות העזרה לכל כת בקרבן פסח',
       optionA: choice('אביי · ״ננעלו״ — נסגרו מאליהן בנס', 'משנתמלאה העזרה בכל כת של קרבן פסח, נסגרו דלתות העזרה מאליהן דרך נס (״ננעלו״).', 'בבלי פסחים סד ע״ב (אביי) · משנה פסחים ה, ה'),
-      optionB: choice('רבא · ״נועלין״ — הכהנים והלויים סגרו בידיהם', 'רבא גורס ״נועלין״ — הכהנים והלויים סגרו את דלתות העזרה בידיהם לכל כת.', 'בבלי פסחים סד ע״ב (רבא) · משנה פסחים ה, ה · רמב״ם הלכות קרבן פסח א, יא'),
+      optionB: choice('רבא · ״נועלין״ — הדלתות נסגרו בידי אדם', 'רבא גורס ״נועלין״ — את דלתות העזרה סגרו בידיים לכל כת.', 'בבלי פסחים סד ע״ב (רבא) · משנה פסחים ה, ה · רמב״ם הלכות קרבן פסח א, יא'),
     },
   },
   {

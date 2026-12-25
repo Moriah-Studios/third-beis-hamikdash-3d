@@ -335,7 +335,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   menorahHeight: {
     shmuel_18: { en: '18 tefachim (3 full amos) per Shmuel & Rambam', he: 'גובה שמונה עשר טפחים (שלוש אמות שלמות) כשמואל ורמב״ם' },
-    toras_haolah_17: { en: '17 tefachim + fraction per Toras HaOlah & Arizal', he: 'גובה שבעה עשר טפחים ומשהו כתורת העולה והאר״י' },
+    toras_haolah_17: { en: '17 tefachim + fraction per Toras HaOlah', he: 'גובה שבעה עשר טפחים ומשהו כתורת העולה' },
   },
   ezrasNashimGallery: {
     three_sides: { en: 'G’zuztra balcony on 3 walls (N, E, S — Tosefta Sukkah 4:1)', he: 'גזוזטרה בשלוש רוחות (צפון, מזרח ודרום — תוספתא סוכה ד, א)' },
@@ -377,7 +377,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   nerMaaraviWicks: {
     middle_inward: { en: 'Middle lamp faces west, outer 6 angled inward (R’ Elazar b’R’ Shimon & Rambam)', he: 'הנר האמצעי פונה למערב וששת הנרות כלפיו (רבי אלעזר ברבי שמעון ורמב״ם)' },
     westernmost: { en: 'Westernmost lamp perpetual (Rebbi)', he: 'הנר המערבי ביותר תדיר (רבי)' },
-    second_east: { en: 'Second lamp from east perpetual (Sifra Emor & Megillah 21b)', he: 'הנר השני מן המזרח תדיר (ספרא אמור ומגילה כא ע״ב)' },
+    second_east: { en: 'Second lamp from east perpetual (Sifra Emor & Rashi on Megillah 21b)', he: 'הנר השני מן המזרח תדיר (ספרא אמור ורש״י על מגילה כא ע״ב)' },
   },
   menorahGoblets: {
     upright: { en: '22 upright Alexandrian goblets (Rashi & Rambam text)', he: 'עשרים ושנים גביעים זקופים ככוסות אלכסנדריים (רש״י ולשון הרמב״ם)' },
@@ -402,7 +402,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   sheniParochesCount: {
     double_traksin: { en: 'Two offset curtains with 1-amah Amah Traksin (Tanna Kamma & Rambam)', he: 'שתי פרוכות פרופות וביניהן אמה טרקסין (תנא קמא ורמב״ם)' },
-    r_yose_single: { en: 'One single Paroches (R’ Yose)', he: 'פרוכת אחת בלבד (רבי יוסי)' },
+    r_yose_single: { en: 'One single Paroches, fastened on the north (R’ Yose)', he: 'פרוכת אחת בלבד, פרופה מן הצפון (רבי יוסי)' },
   },
   mishkanRamTachash: {
     two_coverings: { en: 'Two separate stacked upper coverings: ram skins beneath Tachash skins (R’ Yehudah)', he: 'שני מכסאות עליונים נפרדים זה על גבי זה: עורות אילים מתחת לעורות תחשים (רבי יהודה)' },
@@ -607,8 +607,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   yomKippurHeichalRoute: {
     south_altar_menorah: { en: 'South Heichal aisle between Golden Altar and Menorah directly to south outer Paroches opening (R’ Yehudah)', he: 'נתיב דרומי בין מזבח הזהב למנורה ישירות לפתח הפרוכת החיצונה בדרום (רבי יהודה)' },
-    center_altar_shulchan: { en: 'Center Heichal aisle between Golden Altar and Shulchan, turning south along the outer Paroches (R’ Meir)', he: 'נתיב אמצעי בין מזבח הזהב לשולחן ופנייה דרומה לאורך הפרוכת החיצונה (רבי מאיר)' },
-    north_shulchan_wall: { en: 'North Heichal aisle between Shulchan and north wall, turning across before the Paroches (R’ Yose)', he: 'נתיב צפוני בין השולחן לכותל הצפוני ופנייה לרוחב ההיכל לפני הפרוכת (רבי יוסי)' },
+    center_altar_shulchan: { en: 'Center Heichal aisle between Golden Altar and Shulchan, then a turn north to the opening on the north side (R’ Meir)', he: 'נתיב אמצעי בין מזבח הזהב לשולחן ופנייה צפונה אל הפתח שבצד צפון (רבי מאיר)' },
+    north_shulchan_wall: { en: 'North Heichal aisle between Shulchan and north wall, straight to the opening on the north side with no turn (R’ Yose)', he: 'נתיב צפוני בין השולחן לכותל הצפוני, ישר אל הפתח שבצד צפון בלי לפנות (רבי יוסי)' },
   },
   yomKippurGoldenAltarSprinkling: {
     tanna_kamma_circuits: { en: 'Kohen Gadol walks around all 4 sides of the Golden Altar sprinkling each horn in turn (Tanna Kamma & Rambam)', he: 'הכהן הגדול מקיף את ארבע צלעות מזבח הזהב ומחטא כל קרן בתורה (תנא קמא ורמב״ם)' },
@@ -623,7 +623,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     r_yehudah_above_tzitz: { en: 'Kohen Gadol raises hands high overhead even above the Tzitz (R’ Yehudah)', he: 'הכהן הגדול מגביה ידיו גבוה מעל ראשו ואף למעלה מן הציץ (רבי יהודה)' },
   },
   terumasHaDeshenGarments: {
-    four_bigdei_kehunah: { en: 'All 4 complete white linen Bigdei Kehunah worn for pre-dawn Terumas HaDeshen (R’ Yochanan & Rambam)', he: 'ארבעה בגדי כהונה שלמים בתרומת הדשן באשמורת הבוקר (רבי יוחנן ורמב״ם)' },
+    four_bigdei_kehunah: { en: 'All 4 Bigdei Kehunah, lesser than those of other Avodah, worn for pre-dawn Terumas HaDeshen (R’ Yochanan & Rambam)', he: 'ארבעה בגדי כהונה, פחותים מבגדי שאר העבודות, בתרומת הדשן באשמורת הבוקר (רבי יוחנן ורמב״ם)' },
     two_worn_linen: { en: '2 worn linen garments — kesones and michnasayim only — for pre-dawn Terumas HaDeshen (Reish Lakish)', he: 'שני בגדי בד שחוקים בלבד — כתונת ומכנסיים — בתרומת הדשן (ריש לקיש)' },
   },
   bigdeiLavanGrade: {
@@ -699,7 +699,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   pesachDoorsClosing: {
     abaye_miraculous_ninalu: { en: 'Azarah gates miraculously swung shut on their own once each Pesach group filled the court — nin’alu (Abaye)', he: 'דלתות העזרה ננעלו מאליהן בנס משנתמלאה העזרה בכל כת — ״ננעלו״ (אביי)' },
-    rava_manual_noalin: { en: 'Kohanim & Levi’im manually shut the Azarah doors for each Pesach group — no’alin (Rava)', he: 'הכהנים והלויים סגרו את דלתות העזרה בידיהם לכל כת — ״נועלין״ (רבא)' },
+    rava_manual_noalin: { en: 'The Azarah doors were shut by hand for each Pesach group — no’alin (Rava)', he: 'את דלתות העזרה סגרו בידי אדם לכל כת — ״נועלין״ (רבא)' },
   },
   yomKippurMatzlifArc: {
     griz_uniform_whip: { en: 'Uniform K’Matzlif downward whip arc for all 8 Yom Kippur Devir sprinklings (Chidushei HaGriz & Minchas Chinuch)', he: 'תנועת ״כמצליף״ אחידה כלפי מטה לכל 8 ההזאות בדביר ביום הכיפורים (חידושי הגרי״ז ומנחת חינוך)' },

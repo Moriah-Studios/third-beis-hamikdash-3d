@@ -154,7 +154,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       vestments_tzitz_forehead: {
         title: '«Kódesh LaHashem»',
-        narration: 'El Tzitz es una lámina de oro puro, de dos dedos de ancho, que se extiende de oreja a oreja. Las palabras «Kódesh LaHashem» sobresalen en ella con letras en relieve. Tres cordones de tejélet la sujetan detrás de la cabeza y sobre el Mitznefet. Descansa sobre la frente del Kóhen Gadol y expía por la desfachatez.',
+        narration: 'El Tzitz es una lámina de oro puro, de dos dedos de ancho, que se extiende de oreja a oreja. Las palabras «Kódesh LaHashem» sobresalen en ella con letras en relieve. Tres cordones de tejélet la sujetan detrás de la cabeza y sobre el Mitznefet (Rashi). El Rambam describe un solo cordón a través de sus dos extremos. Descansa sobre la frente del Kóhen Gadol y expía por la desfachatez.',
       },
       vestments_meil_bells: {
         title: 'El sonido de las campanillas de oro',
@@ -432,7 +432,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       hillel_lamps_glow: {
         title: 'Cada patio de Jerusalén está iluminado',
-        narration: 'Es una noche de Sukot en Ezrat Nashim. Cuatro candelabros de oro, de cincuenta amot de altura cada uno, arden sobre el patio, y no hay patio en Jerusalén que no reciba su luz. Debajo de ellos, hombres piadosos y hombres de buenas obras danzan con antorchas en las manos.',
+        narration: 'Es una noche de Sukot en Ezrat Nashim. Candelabros de oro, de cincuenta amot de altura cada uno, arden sobre el patio, y no hay patio en Jerusalén que no reciba su luz. Debajo de ellos, hombres piadosos y hombres de buenas obras danzan con antorchas en las manos.',
       },
       hillel_im_ani_kan: {
         title: '«Si yo estoy aquí, todos están aquí»',

@@ -929,7 +929,7 @@ export const LOCALE_ES = {
     heichalVesselDepth: {
       title: 'Profundidad de los recipientes en el Heijal',
       options: {
-        rambam_third: 'Rambam · Tercio interior del Heijal',
+        rambam_third: 'Rambam · Desde un tercio del Heijal hacia dentro',
         raavad_half: 'Baraita y Rashi · Mitad interior del Heijal',
       },
     },
@@ -1071,13 +1071,13 @@ export const LOCALE_ES = {
       title: 'Altura de la Menorá (18 frente a 17+ tefajim)',
       options: {
         shmuel_18: 'Shmuel y Rambam · 18 tefajim (3 amot)',
-        toras_haolah_17: 'Torat HaOlá y Arizal · 17 tefajim y fracción',
+        toras_haolah_17: 'Torat HaOlá · 17 tefajim y fracción',
       },
     },
     ezrasNashimGallery: {
       title: 'Galería Guezuztrá de Ezrat Nashim',
       options: {
-        three_sides: 'Tosefta Sucá y Rambam · Tres lados (N, E, S)',
+        three_sides: 'Tosefta Sucá · Tres lados (N, E, S)',
         four_sides: 'Rashi y Tiféret Israel · Los cuatro lados completos',
       },
     },
@@ -1143,7 +1143,7 @@ export const LOCALE_ES = {
       options: {
         middle_inward: 'R’ Elazar b’R’ Shimón y Rambam · Lámpara central al oeste, 6 hacia el centro',
         westernmost: 'Rabí · Lámpara más occidental perpetua',
-        second_east: 'Sifrá y Meguilá 21b · 2.ª lámpara desde el este perpetua',
+        second_east: 'Sifrá y Rashi sobre Meguilá 21b · 2.ª lámpara desde el este perpetua',
       },
     },
     menorahGoblets: {
@@ -1186,7 +1186,7 @@ export const LOCALE_ES = {
       title: 'Número de Parojot en el Segundo Templo',
       options: {
         double_traksin: 'Tana Kama · Dos cortinas desfasadas (Amá Traksín)',
-        r_yose_single: 'R’ Yosi · Una sola Parojet',
+        r_yose_single: 'R’ Yosi · Una sola Parojet, sujeta al norte',
       },
     },
     mishkanRamTachash: {
@@ -1526,11 +1526,11 @@ export const LOCALE_ES = {
       },
     },
     yomKippurHeichalRoute: {
-      title: 'Recorrido del Cohén Gadol por el Heijal en Yom Kipur (Yomá 51b)',
+      title: 'Recorrido del Cohén Gadol por el Heijal en Yom Kipur (Yomá 51b–52a)',
       options: {
         south_altar_menorah: 'R. Yehudá · Por el sur, entre el Altar de Oro y la Menorá',
         center_altar_shulchan: 'R. Meir · Por el centro, entre el Altar de Oro y el Shulján',
-        north_shulchan_wall: 'R. Yosé · Por el norte, entre el Shulján y el muro norte',
+        north_shulchan_wall: 'R. Yosé · Por el norte, recto junto al muro norte',
       },
     },
     yomKippurGoldenAltarSprinkling: {
@@ -1557,7 +1557,7 @@ export const LOCALE_ES = {
     terumasHaDeshenGarments: {
       title: 'Vestiduras para Terumat HaDeshen (Yomá 23b–24a)',
       options: {
-        four_bigdei_kehunah: 'R. Yojanán · Las cuatro vestiduras sacerdotales completas (Bigdei Kehuná)',
+        four_bigdei_kehunah: 'R. Yojanán y Rambam · Las cuatro vestiduras sacerdotales (Bigdei Kehuná)',
         two_worn_linen: 'Reish Lakish · Solo dos prendas usadas de lino (Ketónet y Mijnasayim)',
       },
     },
@@ -1687,7 +1687,7 @@ export const LOCALE_ES = {
       title: 'Cierre de las puertas de la Azará en Pésaj (Pesajim 64b)',
       options: {
         abaye_miraculous_ninalu: 'Abayé · «Nin’alú» — cierre milagroso por sí solas',
-        rava_manual_noalin: 'Rava · «Noalín» — cierre manual por los encargados',
+        rava_manual_noalin: 'Rava · «Noalín» — las puertas se cerraban a mano',
       },
     },
     yomKippurMatzlifArc: {

@@ -1322,10 +1322,10 @@ export const LATER_EXTRA_STORIES = {
         audioCue: 'ketores_hush',
         title: { en: '“Kodesh LaHashem”', he: '״קדש לה׳״' },
         narration: {
-          en: 'The Tzitz is a plate of pure gold, two fingers wide, that reaches from ear to ear. The words “Kodesh LaHashem” stand out on it in raised letters. Three cords of techeiles tie it behind his head and over the Mitznefes. It rests on the forehead of the Kohen Gadol and atones for brazenness.',
-          he: '״ועשית ציץ זהב טהור״. הציץ הוא ״כמין טס של זהב, ורוחב שתי אצבעות, ומוקף מאוזן לאוזן״. אותיותיו בולטות, והוא קשור בשלושה פתילי תכלת. ״והיה על מצח אהרן״, ״וציץ מכפר על עזות פנים״.',
+          en: 'The Tzitz is a plate of pure gold, two fingers wide, that reaches from ear to ear. The words “Kodesh LaHashem” stand out on it in raised letters. Three cords of techeiles tie it behind his head and over the Mitznefes (Rashi). The Rambam describes a single cord through its two ends. It rests on the forehead of the Kohen Gadol and atones for brazenness.',
+          he: '״ועשית ציץ זהב טהור״. הציץ הוא ״כמין טס של זהב, ורוחב שתי אצבעות, ומוקף מאוזן לאוזן״. אותיותיו בולטות. לפי רש״י הוא קשור בשלושה פתילי תכלת, והרמב״ם מתאר פתיל אחד העובר בשני קצותיו. ״והיה על מצח אהרן״, ״וציץ מכפר על עזות פנים״.',
         },
-        citation: { en: 'Shemos 28:36–38 · Shabbos 63b · Zevachim 88b · Rambam, Klei HaMikdash 9:1–2', he: 'שמות כ״ח, ל״ו–ל״ח · שבת ס״ג ע״ב · זבחים פ״ח ע״ב · רמב״ם הלכות כלי המקדש ט׳, א׳–ב׳' },
+        citation: { en: 'Shemos 28:36–38 · Rashi on Shemos 28:37 (three cords) · Shabbos 63b · Zevachim 88b · Rambam, Klei HaMikdash 9:1–2 (one cord)', he: 'שמות כ״ח, ל״ו–ל״ח · רש״י על שמות כ״ח, ל״ז (שלושה פתילים) · שבת ס״ג ע״ב · זבחים פ״ח ע״ב · רמב״ם הלכות כלי המקדש ט׳, א׳–ב׳ (פתיל אחד)' },
         sourceId: 'tzitz',
         glide: [
           { t: 0, pos: [15, 20.9, 31.5], target: [8, 19, 34], fov: 44 },
@@ -2557,8 +2557,8 @@ export const LATER_EXTRA_STORIES = {
         audioCue: 'bikkurim_flute',
         title: { en: 'Every Courtyard in Jerusalem Is Lit', he: '״לא הייתה חצר בירושלים שאינה מאירה״' },
         narration: {
-          en: 'It is a night of Sukkos in Ezras Nashim. Four golden lampstands, each fifty amos high, burn above the court, and no courtyard in Jerusalem is without their light. Below them, pious men and men of good deeds dance with torches in their hands.',
-          he: 'ליל חג הסוכות בעזרת נשים. ארבע מנורות של זהב, גובה כל אחת חמישים אמה, דולקות מעל העזרה, ״ולא הייתה חצר בירושלים שאינה מאירה מאור בית השואבה״. למטה מרקדים חסידים ואנשי מעשה באבוקות של אור שבידיהם.',
+          en: 'It is a night of Sukkos in Ezras Nashim. Golden lampstands, each fifty amos high, burn above the court, and no courtyard in Jerusalem is without their light. Below them, pious men and men of good deeds dance with torches in their hands.',
+          he: 'ליל חג הסוכות בעזרת נשים. מנורות של זהב, גובה כל אחת חמישים אמה, דולקות מעל העזרה, ״ולא הייתה חצר בירושלים שאינה מאירה מאור בית השואבה״. למטה מרקדים חסידים ואנשי מעשה באבוקות של אור שבידיהם.',
         },
         citation: { en: 'Mishnah Sukkah 5:2–4 · Sukkah 51a–b, 52b', he: 'משנה סוכה ה׳, ב׳–ד׳ · סוכה נ״א ע״א–ע״ב, נ״ב ע״ב' },
         sourceId: 'sheni_ezras_nashim',

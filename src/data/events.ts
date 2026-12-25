@@ -963,7 +963,8 @@ const SUKKOS: EventDraft = {
         'חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם. אמרו עליו על רבן שמעון בן גמליאל שהיה נוטל שמונה אבוקות, זורק אחת ונוטל אחת, ואין אחת נוגעת בחברתה. על חמש עשרה המעלות מנגנים הלויים בכינורות, בנבלים, במצלתיים, בחצוצרות ובכלי שיר בלא מספר.',
       ],
       sources: [
-        src('mSukkah', '5:4', 'ה, ד', 'The dancers with their torches, and the Levi’im on fifteen steps.', 'המרקדים באבוקות, והלויים על חמש עשרה מעלות.'),
+        src('mSukkah', '5:4', 'ה, ד', 'The dancers with their torches, and the Levi’im on fifteen steps. The printed text lists trumpets among the instruments.', 'המרקדים באבוקות, והלויים על חמש עשרה מעלות. בנוסח הנדפס נמנות החצוצרות בין כלי השיר.'),
+        src('lulav', '8:13', 'ח, יג', 'The Rambam’s version does not mention trumpets, which are for Kohanim.', 'בנוסח הרמב״ם לא נזכרות חצוצרות, שהן לכהנים.'),
         src('bSukkah', '53a', 'נג ע״א', 'Rabban Shimon ben Gamliel and the eight torches.', 'רבן שמעון בן גמליאל ושמונה האבוקות.'),
         src('mMiddos', '2:5', 'ב, ה', 'Fifteen steps, like the fifteen Songs of Ascents.', 'חמש עשרה מעלות כנגד חמישה עשר שיר המעלות שבתהלים.'),
         src('lulav', '8:12–14', 'ח, יב–יד', 'The great sages of Israel danced, and the people came to see and to hear.', 'גדולי חכמי ישראל היו מרקדים, וכל העם באים לראות ולשמוע.'),
@@ -2276,12 +2277,14 @@ const ROSH_CHODESH: EventDraft = {
       subtitle: ['From the steps of the Ulam', 'על מעלות האולם'],
       badge: ['Morning', 'שחרית'],
       narration: [
-        'After the incense the Kohanim stand on the steps of the Ulam. They raise their hands above their heads and say the three verses as one blessing, with the Name as it is written. The Kohen Gadol does not raise his hands above the Tzitz. Later, at every pause in the song of the Levi’im, the people bow.',
-        'לאחר הקטורת עומדים הכהנים על מעלות האולם. הם נושאים את ידיהם על גבי ראשיהם, מברכים את שלושת הפסוקים ברכה אחת, ואומרים את השם ככתבו. כהן גדול אינו מגביה את ידיו למעלה מן הציץ. אחר כך, בכל פרק שבשיר הלויים, משתחווה העם.',
+        'After the incense the Kohanim stand on the steps of the Ulam. They raise their hands above their heads and say the three verses as one blessing. The Mishnah describes the Name as written. After Shimon HaTzaddik the Kohanim no longer said it (Yoma 39b). The Kohen Gadol does not raise his hands above the Tzitz. Later, at every pause in the song of the Levi’im, the people bow.',
+        'לאחר הקטורת עומדים הכהנים על מעלות האולם. הם נושאים את ידיהם על גבי ראשיהם, ומברכים את שלושת הפסוקים ברכה אחת. המשנה מתארת את אמירת השם ככתבו. לאחר שמעון הצדיק שוב לא אמרוהו הכהנים (יומא לט ע״ב). כהן גדול אינו מגביה את ידיו למעלה מן הציץ. אחר כך, בכל פרק שבשיר הלויים, משתחווה העם.',
       ],
       sources: [
         blessingWords, templeBlessing,
-        src('tefillah', '14:9–10', 'יד, ט–י', 'The order of the blessing in the Mikdash.', 'סדר הברכה במקדש.'),
+        src('bYoma', '39b', 'לט ע״ב', 'After Shimon HaTzaddik died, his fellow Kohanim no longer blessed with the Name.', 'משמת שמעון הצדיק נמנעו אחיו הכהנים מלברך בשם.'),
+        src('bSotah', '40b', 'מ ע״ב', 'Rashi: the people answer “Baruch Shem Kevod Malchuso LeOlam VaEd”.', 'רש״י: העם עונים ״ברוך שם כבוד מלכותו לעולם ועד״.'),
+        src('tefillah', '14:9–10', 'יד, ט–י', 'The order of the blessing in the Mikdash. The people answer “Baruch Hashem Elokim Elokei Yisrael min haolam ve’ad haolam”.', 'סדר הברכה במקדש. העם עונים ״ברוך ה׳ אלוקים אלוקי ישראל מן העולם ועד העולם״.'),
       ],
       eras: {
         mishkan: {
@@ -5927,8 +5930,8 @@ const NESACHIM_CHOSAMOS: EventDraft = {
   subtitle: ['Libation seals, calibrated measures, wine pouring & Tapuach removal', 'חותמות, מידות יבש ולח, ניסוך ופינוי התפוח'],
   badge: ['Daily altar support', 'סדר המזבח והנסכים'],
   overview: [
-    'Every animal Olah and Shelamim comes with measured flour, olive oil, and wine purchased via stamped Chosamos seals in Lishkas HaShemanim. On the altar itself, accumulated ash at the central Tapuach is carried outside Jerusalem in worn sacred linen, and twice a year the stones are whitewashed with a cloth — never iron.',
-    'כל עולה ושלמים של בהמה מלווים בסולת, שמן זית ויין מדודים הנרכשים בחותמות בלשכת השמנים. על המזבח עצמו מפנים את אפר התפוח אל מחוץ לירושלים בבגדי כהונה פחותים, ופעמיים בשנה מסיידים אותו במפה — לעולם לא בברזל.',
+    'Every animal Olah and Shelamim comes with measured flour, olive oil, and wine. The owner buys a stamped seal (Chosam) from Yochanan, and Achiyah supplies the Nesachim for it. Tamid 3:3 names a chamber of the seals, Lishkas HaChosamos, in Beis HaMoked. On the altar itself, accumulated ash at the central Tapuach is carried outside Jerusalem in worn sacred linen, and twice a year the stones are whitewashed with a cloth — never iron.',
+    'כל עולה ושלמים של בהמה מלווים בסולת, שמן זית ויין מדודים. בעל הקרבן קונה חותם מיוחנן, ואחיה נותן לו את הנסכים כנגדו. במשנה (תמיד ג, ג) נזכרת לשכת החותמות שבבית המוקד. על המזבח עצמו מפנים את אפר התפוח אל מחוץ לירושלים בבגדי כהונה פחותים, ופעמיים בשנה מסיידים אותו במפה — לעולם לא בברזל.',
   ],
   notes: {
     mishkan: note('commanded', [

@@ -138,7 +138,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Cada copa de incienso descansa sobre la sexta (la más alta) pieza de su pila de Lejem HaPanim.',
   ],
   heichalVesselDepth: [
-    'La Menorah y el Shulján se sitúan a un tercio del camino desde la Parojet hasta la puerta (a ~13⅓ amot dentro del Heijal de 40 amot), con el Altar de Oro ligeramente desplazado hacia el este.',
+    'El Rambam (Beit HaBejirá 3:17) escribe que la Menorah, el Shulján y el Altar de Oro estaban «desde un tercio del Heijal hacia dentro», frente a la Parojet, con el Altar algo desplazado hacia fuera. Eso describe una zona. El modelo elige un punto de ella, a ~13⅓ amot de la Parojet.',
     'Una Baraita (Menajot 98b) dice que los utensilios estaban «desde la mitad de la Casa hacia dentro» y otra «desde un tercio». Rashi explica que ambas se refieren a las veinte amot interiores del Heijal de cuarenta. El modelo los pone en el límite exterior de ese espacio, a veinte amot de la Parojet.',
   ],
   argamanHue: [
@@ -195,8 +195,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'La envolvente compacta del Ramjal de 334 × 329 amot encierra un patio de 317 × 312 amot, con un margen posterior de 11 amot detrás de la Casa, casas de puerta de 50 amot y pilares Eilim de 60 amot.',
   ],
   yomKippurMusafOrder: [
-    'Tras la lectura de la Torá y el regreso a las Bigdei Zahav, el Kóhen Gadol ofrece el macho cabrío exterior de Musaf, su carnero, el carnero del pueblo, los Emurim y luego el Tamid de la tarde.',
-    'Según Rabí Akiva (Yomá 70a) y Rashi, el toro y los siete corderos de Musaf acompañan al Tamid matutino, dejando el macho cabrío exterior de Musaf y los dos carneros para la tarde.',
+    'Según Rabí Akiva en la Tosefta citada en la Guemará (Yomá 70a–b), Rashi y el Rambam (Avodat Yom HaKipurim 4:1–2), el toro y los siete corderos de Musaf acompañan al Tamid matutino, y el macho cabrío exterior de Musaf y los dos carneros quedan para después de la lectura de la Torá. En la Mishná (Yomá 7:3), Rabí Akiva pone el toro con el Tamid de la tarde.',
+    'Según Rabí Eliézer (Yomá 70a–b), el toro y los siete corderos de Musaf se posponen hasta después de la lectura de la Torá y se ofrecen junto con el macho cabrío exterior de Musaf y los dos carneros, antes del Tamid de la tarde.',
   ],
   mikdashShofar: [
     'Un cuerno recto de cabra montés (íbice) con revestimiento de oro apartado de la boquilla, tocado entre dos trompetas de plata.',
@@ -220,10 +220,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   menorahHeight: [
     'La Menorah mide dieciocho tefajim (tres amot completas) de alto desde sus pies hasta el borde de sus siete lámparas doradas.',
-    'Siguiendo el cómputo de Rabí Yehudá de los tramos del tallo, la Menorah mide diecisiete tefajim de altura.',
+    'Una tradición midráshica y cabalística citada por el Remá (Torat HaOlá 1:17) cuenta diecisiete tefajim y una fracción.',
   ],
   ezrasNashimGallery: [
-    'La galería para mujeres rodea los muros norte, este y sur de Ezrat Nashim, dejando abierto el muro occidental de Nikanor sobre los quince peldaños.',
+    'Según la Tosefta Sucá 4:1, la galería para mujeres recorre los muros norte, este y sur de Ezrat Nashim, dejando abierto el muro occidental de Nikanor sobre los quince peldaños. El Rambam (Beit HaBejirá 5:9) dice solo que el patio estaba rodeado por una galería.',
     'Alas occidentales adicionales de la galería flanquean Sháar Nikanor sobre los quince peldaños para que el balcón rodee Ezrat Nashim por sus cuatro lados.',
   ],
   kolehOrev: [
@@ -262,7 +262,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   nerMaaraviWicks: [
     'Según Rabí Elazar hijo de Rabí Shimón (Menajot 98b) y el Rambam (Beit HaBejirá 3:7–8), las seis lámparas exteriores miran hacia el tallo central, y la lámpara central —el Ner HaMaaraví— mira al oeste hacia el Kodesh HaKodashim.',
     'Según Rabí, con la Menorah dispuesta de este a oeste, la lámpara más occidental (la más cercana al Kodesh HaKodashim) es el Ner HaMaaraví que ardía milagrosamente sin apagarse.',
-    'Según el Sifrá, Meguilá 21b y Rashi (Menajot 98b), en una Menorah orientada de este a oeste, la segunda lámpara desde el este es el Ner HaMaaraví que permanecía encendida de continuo.',
+    'Según el Sifrá y Rashi (Meguilá 21b; Menajot 98b), en una Menorah orientada de este a oeste, la segunda lámpara desde el este es el Ner HaMaaraví que permanecía encendida de continuo. En Meguilá 21b, la propia Guemará elogia la lámpara central.',
   ],
   menorahGoblets: [
     'Según Rashi sobre Shemot 25:31 y el texto del Rambam (Beit HaBejirá 3:2), los veintidós Gueviím tienen forma de copas alejandrinas derechas, estrechas en la base y anchas arriba.',
@@ -273,7 +273,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Rambán sobre Shemot 28:33–34, las granadas son huecas y cada campanilla de oro cuelga en su interior.',
   ],
   soregMaterial: [
-    'Balaustrada de piedra caliza tallada y calada de diez tefajim de altura alrededor del Jeil (según el Rambam, Beit HaBejirá 5:3, y las inscripciones de piedra del Soreg).',
+    'La Mishná (Middot 2:3; Beit HaBejirá 5:3) indica solo la altura de diez tefajim. La piedra sigue a Josefo y a la arqueología del Segundo Templo (mientras que Bartenura y Tiféret Israel describen una celosía de madera).',
     'Según Bartenura y Tiféret Israel sobre Middot 2:3, el Soreg era una celosía de diez tefajim hecha de listones diagonales de madera entrecruzados.',
   ],
   altarMaarachos: [
@@ -287,7 +287,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   sheniParochesCount: [
     'Según el Tana Kama (Yomá 5:1; 51b–52b) y el Rambam (Beit HaBejirá 4:2), se colgaron dos cortinas separadas por una amá (Amá Traksín) debido a la duda sobre su santidad: la exterior recogida al sur y la interior al norte.',
-    'Según Rabí Yosi (Mishná Yomá 5:1), en el Segundo Templo solo hubo una única Parojet separando el Kodesh del Kodesh HaKodashim, al igual que en el Mishkán.',
+    'Según Rabí Yosi (Mishná Yomá 5:1), en el Segundo Templo solo hubo una única Parojet entre el Kodesh y el Kodesh HaKodashim, como en el Mishkán. Estaba sujeta al norte (Yomá 51b, Rashi), y por el lado norte se entraba.',
   ],
   mishkanRamTachash: [
     'Según Rabí Yehudá (Shabat 28a), las pieles de carnero teñidas de rojo y las pieles de tájash formaban dos cubiertas separadas superpuestas sobre el Óhel Moed.',
@@ -485,16 +485,16 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Mishná Yomá 3:9, Yehoshúa ben Gamla mandó fabricar las suertes de Yom Kipur en oro puro reluciente, por lo que fue recordado con elogio.',
   ],
   yomKippurHeichalRoute: [
-    'Según R. Yehudá (Yomá 51b), el Cohén Gadol cruzaba el Heijal en Yom Kipur por el lado sur, entre el Altar de Oro y la Menorá.',
-    'Según R. Meir (Yomá 51b), el Cohén Gadol avanzaba por el centro del Heijal, entre el Altar de Oro y el Shulján.',
-    'Según R. Yosé (Yomá 51b), el Cohén Gadol caminaba por el lado norte, entre el Shulján y el muro septentrional del Heijal.',
+    'Según R. Yehudá (Yomá 51b–52a), el Cohén Gadol cruzaba el Heijal en Yom Kipur por el lado sur, entre el Altar de Oro y la Menorá, hasta la abertura sur de la Parojet exterior. Rabenu Jananel trae los nombres al revés: R. Meir toma este recorrido y R. Yehudá pasa entre el Altar y el Shulján.',
+    'Según R. Meir (Yomá 51b–52a), el Cohén Gadol avanzaba por el centro del Heijal, entre el Altar de Oro y el Shulján, y luego giraba al norte hacia la abertura del lado norte. Este recorrido corresponde a la única Parojet de R. Yosé, que se abre al norte.',
+    'Según R. Yosé (Yomá 51b–52a), el Cohén Gadol caminaba entre el Shulján y el muro septentrional, recto a lo largo del muro norte hasta la abertura del lado norte, sin ningún giro. Este recorrido corresponde a su única Parojet, que se abre al norte.',
   ],
   yomKippurGoldenAltarSprinkling: [
     'Según el Tanna Kamma (Yomá 5:5), el Cohén Gadol rodeaba los cuatro lados del Altar de Oro para aplicar la sangre sobre cada uno de sus cuernos.',
     'Según R. Eliézer (Yomá 5:5), el Cohén Gadol permanecía inmóvil en su sitio y aplicaba la sangre sobre los cuatro cuernos sin rodear el Altar.',
   ],
   yomKippurUlamCrimsonStrip: [
-    'Según R. Ishmael (Yomá 6:8), una cinta de lana carmesí atada a la puerta del Ulam se tornaba blanca en cuanto el macho cabrío llegaba al desierto.',
+    'Según R. Ishmael (Yomá 6:8), una cinta de lana carmesí se tornaba blanca en cuanto el macho cabrío llegaba al desierto. Yomá 67a da el orden: primero se ataba por fuera de la puerta del Ulam, después por dentro, y al final la mitad en la roca y la mitad entre los cuernos del macho cabrío. La Mishná 6:8 habla de la puerta del Heijal.',
     'Según el Tanna Kamma y R. Yehudá (Yomá 6:8), no había cinta en el Ulam: centinelas agitaban banderines desde las colinas o se calculaba la caminata de tres mil hasta Beit Jidudo.',
   ],
   birchasKohanimHeight: [
@@ -502,7 +502,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según R. Yehudá (Sotá 38a), el Cohén Gadol elevaba sus manos bien por encima del Tzitz durante la bendición sacerdotal.',
   ],
   terumasHaDeshenGarments: [
-    'Según R. Yojanán (Yomá 23b–24a), el Cohén que realizaba Terumat HaDeshen vestía las cuatro prendas sacerdotales completas (Ketónet, Mijnasayim, Avnet y Migbáat).',
+    'Según R. Yojanán (Yomá 23b–24a) y el Rambam (Temidín 2:10), el Cohén que realizaba Terumat HaDeshen vestía las cuatro prendas sacerdotales (Ketónet, Mijnasayim, Avnet y Migbáat). El Rambam añade que eran inferiores a las del resto de la Avodá. Para él, el Avnet de un Cohén común lleva bordado de lana (Klei HaMikdash 8:1), así que no todo es lino.',
     'Según Reish Lakish (Yomá 23b–24a), para retirar las cenizas vestía únicamente dos prendas usadas de lino: la túnica (Ketónet) y los pantalones (Mijnasayim).',
   ],
   bigdeiLavanGrade: [
@@ -578,7 +578,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   pesachDoorsClosing: [
     'Según Abayé (Pesajim 64b), la Mishná se lee «nin’alú»: al llenarse la Azará con cada grupo de Pésaj, las puertas se cerraban milagrosamente por sí solas.',
-    'Según Rava (Pesajim 64b), la Mishná se lee «noalín»: los encargados cerraban manualmente las puertas de la Azará una vez completado el ingreso.',
+    'Según Rava (Pesajim 64b), la Mishná se lee «noalín»: las puertas de la Azará se cerraban a mano una vez completado el ingreso de cada grupo.',
   ],
   yomKippurMatzlifArc: [
     'Según Jidushei HaGriz (Yomá 53b / 5:3), el Cohén Gadol trazaba un movimiento de látigo uniforme hacia abajo (keMatzlif) en las ocho aspersiones.',

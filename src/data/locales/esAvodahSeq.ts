@@ -36,7 +36,7 @@ export const ES_AVODAH_SEQUENCES: Readonly<Record<string, LocaleSeqOverlay>> = {
       daily_menorah_dishun: {
         title: 'Hatavat HaNerot y el altar de oro',
         subtitle: 'Cinco luminarias y después dos',
-        narration: 'Un Kóhen recoge la ceniza del altar de oro en el Tení dorado. Otro limpia las luminarias de la Menorah y prepara aceite del Kuz de oro junto con mechas nuevas. Atiende cinco luminarias antes de arrojar la sangre del Tamid y las otras dos después — dejando encendida la Ner HaMaaraví para encender las demás a partir de ella. Es la segunda desde el este si la Menorah está orientada de este a oeste (Rabí, y el Ra’avad), o la luminaria central si está orientada de norte a sur (R’ Elazar b’R’ Shimón, y el Rambam).',
+        narration: 'Un Kóhen recoge la ceniza del altar de oro en el Tení dorado. Otro pasa las mechas y el aceite viejos de las luminarias de la Menorah al Kuz de oro, y pone aceite y mechas nuevos. Atiende cinco luminarias antes de arrojar la sangre del Tamid y las otras dos después — dejando encendida la Ner HaMaaraví para encender las demás a partir de ella. Es la segunda desde el este si la Menorah está orientada de este a oeste (Rabí, y el Ra’avad), o la luminaria central si está orientada de norte a sur (R’ Elazar b’R’ Shimón, y el Rambam).',
       },
       daily_shema_ketores_payis: {
         title: 'El Shemá y el sorteo del Ketóret',
@@ -51,7 +51,7 @@ export const ES_AVODAH_SEQUENCES: Readonly<Record<string, LocaleSeqOverlay>> = {
       daily_birkas_kohanim_shir: {
         title: 'Birkat Kohanim, el vino y el Shir Shel Yom',
         subtitle: 'Desde los escalones del Ulam hasta la esquina suroeste',
-        narration: 'Los Kohanim alzan las manos sobre sus cabezas y pronuncian una sola bendición, diciendo el Nombre tal como está escrito. Resuenan las Jatzotzrot de plata. Cuando se vierte el vino sobre el altar, el Segán agita sus paños (Sudarim), Ben Arza golpea el címbalo y los Leviím cantan el salmo del día. Aquí se muestran uno junto al otro.',
+        narration: 'Los Kohanim alzan las manos sobre sus cabezas y pronuncian una sola bendición. La Mishná describe el Nombre tal como está escrito. Después de Shimón HaTzaddik los Kohanim ya no lo pronunciaban (Yomá 39b). Resuenan las Jatzotzrot de plata. Cuando se vierte el vino sobre el altar, el Segán agita sus paños (Sudarim), Ben Arza golpea el címbalo y los Leviím cantan el salmo del día. Aquí se muestran uno junto al otro.',
       },
       daily_midday_korbanos: {
         title: 'Las ofrendas del pueblo',
@@ -138,7 +138,7 @@ export const ES_AVODAH_SEQUENCES: Readonly<Record<string, LocaleSeqOverlay>> = {
         title: 'El macho cabrío enviado a Azazel',
         subtitle: 'La tira carmesí se vuelve blanca',
         garmentBadge: 'Bigdei Lavan',
-        narration: 'Después de confesar por Israel, entrega el macho cabrío a su escolta (ish ití). Al mismo tiempo, los Emurim (grasas sacrificiales) del toro y del macho cabrío se colocan en una fuente para el altar exterior, mientras su carne es llevada fuera de los tres campamentos para ser quemada en Beit HaDeshen. Rabí Yishmael relata que una tira carmesí atada a la entrada del Santuario se volvió blanca cuando el macho cabrío llegó al desierto.',
+        narration: 'Después de confesar por Israel, entrega el macho cabrío a su escolta (ish ití). Al mismo tiempo, los Emurim (grasas sacrificiales) del toro y del macho cabrío se colocan en una fuente para el altar exterior, mientras su carne es llevada fuera de los tres campamentos para ser quemada en Beit HaDeshen. Rabí Yishmael relata que una tira carmesí atada a la entrada del Santuario se volvió blanca cuando el macho cabrío llegó al desierto. Yomá 67a da el orden: primero se ataba por fuera de la puerta del Ulam, después por dentro, y al final la mitad en la roca y la mitad entre los cuernos del macho cabrío.',
       },
       torah_musaf: {
         title: 'Lectura de la Torá y Musaf',

@@ -35,7 +35,7 @@ export const FR_AVODAH_SEQUENCES: Readonly<Record<string, LocaleSeqOverlay>> = {
       daily_menorah_dishun: {
         title: 'Hatavath HaNéroth et l’autel d’or',
         subtitle: 'Cinq lampes, puis deux',
-        narration: 'Un Kohen recueille les cendres de l’autel d’or dans le Téni en or. Un autre nettoie les lampes de la Ménora et prépare de l’huile tirée du Kouz en or ainsi que des mèches neuves. Il apprête cinq lampes avant que le sang du Tamid ne soit projeté, puis les deux autres ensuite — laissant le Ner HaMa’aravi allumé afin d’y rallumer les autres. C’est la deuxième lampe depuis l’est si la Ménora est orientée est-ouest (Rabbi, et le Raavad), ou la lampe centrale si elle est orientée nord-sud (R’ Elazar b’R’ Shimon, et le Rambam).',
+        narration: 'Un Kohen recueille les cendres de l’autel d’or dans le Téni en or. Un autre vide les vieilles mèches et l’huile restante des lampes de la Ménora dans le Kouz en or, et met de l’huile et des mèches neuves. Il apprête cinq lampes avant que le sang du Tamid ne soit projeté, puis les deux autres ensuite — laissant le Ner HaMa’aravi allumé afin d’y rallumer les autres. C’est la deuxième lampe depuis l’est si la Ménora est orientée est-ouest (Rabbi, et le Raavad), ou la lampe centrale si elle est orientée nord-sud (R’ Elazar b’R’ Shimon, et le Rambam).',
       },
       daily_shema_ketores_payis: {
         title: 'Chéma et le tirage au sort de la Kétoreth',
@@ -50,7 +50,7 @@ export const FR_AVODAH_SEQUENCES: Readonly<Record<string, LocaleSeqOverlay>> = {
       daily_birkas_kohanim_shir: {
         title: 'Birkath Kohanim, le vin et le Chir Chel Yom',
         subtitle: 'Des marches de l’Oulam à l’angle sud-ouest',
-        narration: 'Les Kohanim élèvent les mains au-dessus de leurs têtes et prononcent une unique bénédiction, en énonçant le Nom tel qu’il est écrit. Les ‘Hatsotsroth d’argent retentissent. Lorsque le vin est versé sur l’autel, le Ségan agite ses linges (soudarim), Ben Arza frappe la cymbale et les Léviim chantent le psaume du jour. Ils sont présentés ici côte à côte.',
+        narration: 'Les Kohanim élèvent les mains au-dessus de leurs têtes et prononcent une unique bénédiction. La Michna décrit le Nom tel qu’il est écrit. Après Chimon HaTsadik, les Kohanim ne le prononçaient plus (Yoma 39b). Les ‘Hatsotsroth d’argent retentissent. Lorsque le vin est versé sur l’autel, le Ségan agite ses linges (soudarim), Ben Arza frappe la cymbale et les Léviim chantent le psaume du jour. Ils sont présentés ici côte à côte.',
       },
       daily_midday_korbanos: {
         title: 'Les offrandes du peuple',
@@ -137,7 +137,7 @@ export const FR_AVODAH_SEQUENCES: Readonly<Record<string, LocaleSeqOverlay>> = {
         title: 'Le bouc envoyé vers Azazel',
         subtitle: 'Le ruban écarlate devient blanc',
         garmentBadge: 'Bigdei Lavan',
-        narration: 'Après s’être confessé pour Israël, il confie le bouc à son escorte (ich iti). Simultanément, les Émourim (graisses sacrificielles) du taureau et du bouc sont placés dans un récipient pour l’autel extérieur, tandis que leur chair est emportée hors des trois camps pour être brûlée au Beith HaDéchen. Rabbi Yichmaël rapporte qu’un ruban écarlate attaché à l’entrée du Sanctuaire devenait blanc lorsque le bouc atteignait le désert.',
+        narration: 'Après s’être confessé pour Israël, il confie le bouc à son escorte (ich iti). Simultanément, les Émourim (graisses sacrificielles) du taureau et du bouc sont placés dans un récipient pour l’autel extérieur, tandis que leur chair est emportée hors des trois camps pour être brûlée au Beith HaDéchen. Rabbi Yichmaël rapporte qu’un ruban écarlate attaché à l’entrée du Sanctuaire devenait blanc lorsque le bouc atteignait le désert. Yoma 67a donne l’ordre : on l’attachait d’abord à l’extérieur de la porte de l’Oulam, puis à l’intérieur, et enfin une moitié au rocher et l’autre entre les cornes du bouc.',
       },
       torah_musaf: {
         title: 'Lecture de la Torah et Moussaf',

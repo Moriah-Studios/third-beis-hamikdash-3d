@@ -199,7 +199,7 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
         choices: {
           shem_meforash_one: {
             label: 'En une seule bénédiction continue avec le Nom explicite (Chem HaMéforach), mains levées au-dessus de la tête',
-            feedback: 'Oui ! Dans le Mikdach, les Kohanim lèvent les mains au-dessus de la tête, prononcent le Nom tel qu’il est écrit, et le peuple répond : « Baroukh Chem Kevod Malkhouto LeOlam VaEd ! »',
+            feedback: 'Oui ! Dans le Mikdach, les Kohanim lèvent les mains au-dessus de la tête, et prononcent une seule bénédiction. La Michna décrit le Nom tel qu’il est écrit. Après Chimon HaTsadik, les Kohanim ne le prononçaient plus (Yoma 39b). Le peuple répond « Baroukh Chem Kevod Malkhouto LeOlam VaEd » (Rachi, Sota 40b), ou « Baroukh Hachem Elokim Elokei Israël min haolam véad haolam » (Rambam, Téfila 14:9).',
             badge: 'Birkath Kohanim',
           },
           three_blessings_amen: {
@@ -255,7 +255,7 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
       bikkurim_shoulder: {
         location: 'Traversée du Har HaBayith vers l’Azara',
         title: 'Lever le panier sur votre épaule',
-        narrative: 'Vous montez sur le Har HaBayith lui-même, et le monumental sanctuaire de marbre haut de 100 coudées se dresse devant vous. La flûte continue de jouer jusqu’à la porte de l’Azara.',
+        narrative: 'Vous montez sur le Har HaBayith lui-même, et le monumental sanctuaire de marbre haut de 100 coudées se dresse devant vous. La flûte a joué devant vous jusqu’au Har HaBayith. Ici elle s’arrête (Bikourim 3:4), et chacun porte son propre panier jusqu’à l’Azara.',
         prompt: 'Qui porte le panier des Bikourim à travers le Har HaBayith ?',
         choices: {
           own_shoulder: {
@@ -355,7 +355,7 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
         choices: {
           yeshayahu_white: {
             label: '« Si vos péchés sont comme l’écarlate, ils blanchiront comme la neige » (Yéchayaou 1, 18)',
-            feedback: 'Expiation scellée ! Rayonnant comme l’étoile du matin dans les Bigdei Zahav, vous raccompagnez le peuple en liesse vers le festin de Yom Tov du soir de Yom Kippour !',
+            feedback: 'Expiation scellée ! Dans vos propres vêtements vous sortez en paix, et le peuple vous raccompagne chez vous. Vous faites une fête pour vos amis, car vous êtes sorti en paix du Sanctuaire.',
             badge: 'Kappara scellée',
           },
           no_sign: {
@@ -428,7 +428,7 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
       sukkos_torchlight: {
         location: 'Ezrat Nachim et les 15 marches semi-circulaires',
         title: 'Toute la nuit aux flambeaux sous les candélabres de 50 coudées',
-        narrative: 'La nuit tombe — pourtant chaque cour de Jérusalem brille comme en plein midi grâce aux quatre candélabres en or hauts de 50 coudées allumés dans l’Ezrat Nachim ! Les ‘Hassidim jonglent avec huit torches enflammées tandis que d’innombrables instruments lévitiques résonnent depuis les 15 marches.',
+        narrative: 'La nuit tombe — pourtant chaque cour de Jérusalem brille comme en plein midi grâce aux candélabres en or hauts de 50 coudées allumés dans l’Ezrat Nachim ! La Michna donne à chaque candélabre quatre coupes d’or et quatre échelles. Elle ne dit pas combien il y en avait, et le modèle en montre quatre. Les ‘Hassidim jonglent avec huit torches enflammées tandis que d’innombrables instruments lévitiques résonnent depuis les 15 marches.',
         prompt: 'Que déclarèrent nos Sages à propos de la Sim’hath Beith HaChoéva ?',
         choices: {
           never_saw_joy: {
@@ -512,6 +512,10 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
           sing_early: {
             label: 'Commencer à chanter dès que le vin est apporté en haut',
             feedback: 'Non ! Le chant attend le signal. Le Ségan lève les linges, la cymbale retentit, et seulement alors les Léviim chantent.',
+          },
+          help_gatekeepers: {
+            label: 'Quitter les chanteurs et aider les portiers à fermer les portes',
+            feedback: 'Non ! Un chanteur ne fait pas le travail d’un portier. Rabbi Yéhochoua ben ‘Hananya alla aider Rabbi Yo’hanan ben Goudguéda à fermer les portes, et on lui dit : « Mon fils, retourne en arrière. Tu es des chanteurs et non des portiers » (Arakhin 11b).',
           },
         },
       },

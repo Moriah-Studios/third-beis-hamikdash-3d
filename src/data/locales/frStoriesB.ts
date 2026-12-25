@@ -153,7 +153,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
       vestments_tzitz_forehead: {
         title: '« Kodesh LaHachem »',
-        narration: 'Le Tsits est une plaque d’or pur, large de deux doigts, qui s’étend d’une oreille à l’autre. Les mots « Kodesh LaHachem » y apparaissent en relief. Trois cordons de tékheleth l’attachent derrière la tête et au-dessus de la Mitsnéfeth. Il repose sur le front du Kohen Gadol et expie l’impudence.',
+        narration: 'Le Tsits est une plaque d’or pur, large de deux doigts, qui s’étend d’une oreille à l’autre. Les mots « Kodesh LaHachem » y apparaissent en relief. Trois cordons de tékheleth l’attachent derrière la tête et au-dessus de la Mitsnéfeth (Rachi). Le Rambam décrit un seul cordon passant par ses deux extrémités. Il repose sur le front du Kohen Gadol et expie l’impudence.',
       },
       vestments_meil_bells: {
         title: 'Le tintement des clochettes d’or',
@@ -431,7 +431,7 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     scenes: {
       hillel_lamps_glow: {
         title: 'Chaque cour de Jérusalem est illuminée',
-        narration: 'C’est une nuit de Soukkoth dans l’Ezrat Nachim. Quatre candélabres d’or, hauts chacun de cinquante coudées, brûlent au-dessus du parvis, et aucune cour de Jérusalem n’échappe à leur clarté. En dessous, des hommes pieux et des hommes de bonnes actions dansent torches en main.',
+        narration: 'C’est une nuit de Soukkoth dans l’Ezrat Nachim. Des candélabres d’or, hauts chacun de cinquante coudées, brûlent au-dessus du parvis, et aucune cour de Jérusalem n’échappe à leur clarté. En dessous, des hommes pieux et des hommes de bonnes actions dansent torches en main.',
       },
       hillel_im_ani_kan: {
         title: '« Si Je suis ici, tous sont ici »',

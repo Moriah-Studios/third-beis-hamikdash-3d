@@ -461,7 +461,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
     },
     steps: [
       bi('Clear golden-altar ash into the golden Teni before any incense burns.', 'דישון מזבח הזהב אל הטני לפני הקטורת.'),
-      bi('Clean wicks and refill oil using the golden Kuz (5 lamps, then 2).', 'ניקוי הפתילות ומילוי שמן מן הכוז (חמישה ואחר כך שניים).'),
+      bi('Clear the old wicks and oil into the golden Kuz, and put in fresh oil and wicks (5 lamps, then 2).', 'נתינת הפתילות והשמן הישנים אל הכוז, ונתינת שמן ופתילות חדשים (חמישה נרות ואחר כך שניים).'),
       bi('Keep the Ner HaMa’aravi burning to rekindle the others at dusk.', 'הנר המערבי נשאר דולק להדליק ממנו.'),
     ],
     callouts: [
@@ -517,16 +517,16 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
   },
   daily_birkas_kohanim_shir: {
     headline: bi(
-      'Kohanim bless Israel with the explicit Name; trumpets sound, wine pours, and Levi’im sing the daily psalm.',
-      'הכהנים מברכים בשם המפורש, תוקעים בחצוצרות, מנסכים יין והלויים שרים שיר של יום.',
+      'Kohanim bless Israel in one blessing; trumpets sound, wine pours, and Levi’im sing the daily psalm.',
+      'הכהנים מברכים ברכה אחת, תוקעים בחצוצרות, מנסכים יין והלויים שרים שיר של יום.',
     ),
     facts: {
       who: bi('Kohanim, Segan, Ben Arza & Levi’im on Duchan', 'הכהנים, הסגן, בן ארזא והלויים על הדוכן'),
       where: bi('Ulam steps, Duchan & SW altar corner', 'מעלות האולם, הדוכן וקרן דרום־מערב'),
-      rule: bi('Raised hands above heads (Kohen Gadol no higher than the Tzitz); explicit Name pronounced.', 'נשיאת כפיים למעלה מן הראש והזכרת השם ככתבו.'),
+      rule: bi('Raised hands above heads (Kohen Gadol no higher than the Tzitz). The Mishnah describes the Name as written. After Shimon HaTzaddik the Kohanim no longer said it (Yoma 39b).', 'נשיאת כפיים למעלה מן הראש (כהן גדול לא למעלה מן הציץ). המשנה מתארת את אמירת השם ככתבו. לאחר שמעון הצדיק שוב לא אמרוהו הכהנים (יומא לט ע״ב).'),
     },
     steps: [
-      bi('Kohanim raise their hands and recite the three verses as one blessing.', 'ברכת כהנים כברכה אחת.'),
+      bi('Kohanim raise their hands and recite the three verses as one blessing. The people answer “Baruch Shem Kevod Malchuso” (Rashi, Sotah 40b) or “Baruch Hashem Elokim Elokei Yisrael” (Rambam, Tefillah 14:9).', 'ברכת כהנים כברכה אחת. העם עונים ״ברוך שם כבוד מלכותו״ (רש״י, סוטה מ ע״ב) או ״ברוך ה׳ אלוקים אלוקי ישראל״ (רמב״ם, תפילה יד, ט).'),
       bi('Segan waves cloths, Ben Arza strikes the cymbal, and trumpets sound over wine.', 'הנפת סודרים, צלצל, חצוצרות וניסוך היין.'),
       bi('Levi’im sing the designated Shir Shel Yom psalm.', 'שירת הלויים את מזמור היום.'),
     ],
@@ -1217,7 +1217,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       rule: bi('Double arches block hidden-grave impurity; Tevul Yom refutes the Sadducees.', 'כיפין מפני קבר התהום; טבול יום לאפוקי מצדוקים.'),
     },
     steps: [
-      bi('Children ride oxen to draw pure Shiloach water in stone jars.', 'תינוקות רכובים על שוורים שואבים מים.'),
+      bi('Children sit on doors laid across oxen, with cups of stone, to draw Shiloach water.', 'תינוקות יושבים על דלתות שעל גבי שוורים, וכוסות של אבן בידיהם, לשאוב מים מן השילוח.'),
       bi('Cross the arched causeway while elders walk ahead to the mount.', 'מעבר בכבש הכיפין להר המשחה.'),
     ],
     callouts: [

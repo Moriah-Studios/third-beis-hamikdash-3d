@@ -860,7 +860,7 @@ export const LOCALE_FR: LocalePack = {
     heichalVesselDepth: {
       title: 'Profondeur des ustensiles dans le Héikhal',
       options: [
-        'Rambam · Tiers intérieur du Héikhal',
+        'Rambam · À partir du tiers du Héikhal vers l’intérieur',
         'Baraïta et Rachi · Moitié intérieure du Héikhal',
       ],
     },
@@ -964,11 +964,11 @@ export const LOCALE_FR: LocalePack = {
     },
     menorahHeight: {
       title: 'Hauteur de la Ménora (18 vs 17+ téfa‘him)',
-      options: ['Chmouel et Rambam · 18 téfa‘him (3 coudées)', 'Torat HaOla et Arizal · 17 téfa‘him et plus'],
+      options: ['Chmouel et Rambam · 18 téfa‘him (3 coudées)', 'Torat HaOla · 17 téfa‘him et plus'],
     },
     ezrasNashimGallery: {
       title: 'Galerie Guezouztra d’Ezrat Nachim',
-      options: ['Tossefta Soukka et Rambam · Trois côtés (N, E, S)', 'Rachi et Tiféret Israël · Quatre côtés complets'],
+      options: ['Tossefta Soukka · Trois côtés (N, E, S)', 'Rachi et Tiféret Israël · Quatre côtés complets'],
     },
     kolehOrev: {
       title: 'Kolé Orev · fer du toit',
@@ -1020,7 +1020,7 @@ export const LOCALE_FR: LocalePack = {
       options: [
         'R’ Élazar b’R’ Chimon et Rambam · Lampe centrale vers l’ouest, 6 vers le centre',
         'Rabbi · Lampe la plus à l’ouest perpétuelle',
-        'Sifra et Méguila 21b · 2e lampe depuis l’est perpétuelle',
+        'Sifra et Rachi sur Méguila 21b · 2e lampe depuis l’est perpétuelle',
       ],
     },
     menorahGoblets: {
@@ -1052,7 +1052,7 @@ export const LOCALE_FR: LocalePack = {
     },
     sheniParochesCount: {
       title: 'Nombre de Parokhoth au Second Temple',
-      options: ['Tanna Kamma · Deux voiles décalés (Amah Traksin)', 'R’ Yossé · Une seule Parokheth'],
+      options: ['Tanna Kamma · Deux voiles décalés (Amah Traksin)', 'R’ Yossé · Une seule Parokheth, attachée au nord'],
     },
     mishkanRamTachash: {
       title: 'Couvertures en peaux de bélier et de Ta’hach (Michkan)',
@@ -1391,11 +1391,11 @@ export const LOCALE_FR: LocalePack = {
       ],
     },
     yomKippurHeichalRoute: {
-      title: 'Parcours du Cohen Gadol dans le Héikhal à Yom Kippour (Yoma 51b)',
+      title: 'Parcours du Cohen Gadol dans le Héikhal à Yom Kippour (Yoma 51b–52a)',
       options: [
         'R’ Yéhouda · Au sud, entre l’Autel d’or et la Ménora',
         'R’ Méir · Au centre, entre l’Autel d’or et le Choul’han',
-        'R’ Yossé · Au nord, entre le Choul’han et le mur septentrional',
+        'R’ Yossé · Au nord, tout droit le long du mur nord',
       ],
     },
     yomKippurGoldenAltarSprinkling: {
@@ -1422,7 +1422,7 @@ export const LOCALE_FR: LocalePack = {
     terumasHaDeshenGarments: {
       title: 'Vêtements sacerdotaux de Téroumath HaDéchen (Yoma 23b–24a)',
       options: [
-        'R’ Yo’hanan · Les quatre Bigdéi Kéhouna complets',
+        'R’ Yo’hanan et Rambam · Les quatre Bigdéi Kéhouna',
         'Rech Lakich · Seulement deux vêtements de lin usagés (Kétoneth et Mikhnasayim)',
       ],
     },
@@ -1552,7 +1552,7 @@ export const LOCALE_FR: LocalePack = {
       title: 'Fermeture des portes de l’Azara lors du Pessa’h (Pessa’him 64b)',
       options: [
         'Abayé · « Nin’alou » — fermeture miraculeuse d’elles-mêmes',
-        'Rava · « No’alin » — fermeture manuelle par les préposés',
+        'Rava · « No’alin » — les portes étaient fermées à la main',
       ],
     },
     yomKippurMatzlifArc: {
