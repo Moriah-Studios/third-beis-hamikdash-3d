@@ -1,28 +1,33 @@
-import { GIHON, OPEN_STAIRS, SHILOACH, stairRun } from '../data/chizkiyahuTunnel';
+import { GIHON, OPEN_STAIRS, SHILOACH, SHILOACH_INLET, SHILOACH_RUNNEL, stairRun } from '../data/chizkiyahuTunnel';
 
-// The excavated basin has a steep north face. The polar grid alone
-// spreads its drop over up to 64 m, cutting back through the hillside.
-// Describe the broad, gently descending eastern shoulder and the cut
-// face as planes. Intersect them with each LOD, so the height query and
-// the drawn surface have exactly the same breaks, even at the pool lip.
+// The mouth of the tunnel opens in a cut face, at the foot of a shoulder of
+// rock that covers the last 40 m of the vault. The polar grid alone is too
+// coarse for both. Describe the shoulder and the face as planes. Intersect
+// them with each LOD, so the height query and the drawn surface have exactly
+// the same breaks, even at the lip over the mouth.
 type Point = [number, number, number];
 type Plane = (x: number, z: number) => number;
 export const SHILOACH_OPENING_HALF = 0.64;
 const faceHeight = -82.6, faceSlope = 52;
 export const shiloachFaceZ = (y: number) => SHILOACH.z + (faceHeight - y) / faceSlope;
+// In metres over the rim of the pool (-86.2 here), `east` and `north` of the mouth.
+const plane = (up: number, east: number, north: number): Plane => (x, z) =>
+  -86.2 + up + (x - SHILOACH.x) * east + (SHILOACH.z - z) * north;
 const slopes: Plane[] = [
-  (x, z) => -83.38 + (SHILOACH.z - z) * 0.029 + (x + 66) * 0.023,
-  (x, z) => -83.72 + (x + 69) * 0.26 + (SHILOACH.z - z) * 0.018,
-  x => -86.5 + (x + 84) * 1.8,
-  (x, z) => -83.45 - (x + 64) * 0.12 + (SHILOACH.z - z) * 0.012,
-  x => -86.5 - (x + 36) * 1.1,
-  (x, z) => -86.5 + (x + 76) * 0.47 + (SHILOACH.z - z) * 0.34,
-  (x, z) => -86.5 - (x + 56) * 0.34 + (SHILOACH.z - z) * 0.13,
+  // The lip over the mouth and the rise behind it, then the flat back of the shoulder.
+  plane(2.82, -0.045, 0.2),
+  plane(3.2, 0.03, 0.155),
+  plane(6.5, -0.03, 0.01),
+  // Its western flank ends short of the Stepped Road. The eastern one is longer and breaks once.
+  plane(14.2, 2.4, 0.03),
+  plane(8.1, -0.36, 0.02),
+  plane(9.9, -0.52, -0.01),
   (_x, z) => faceHeight - (z - SHILOACH.z) * faceSlope,
 ];
+const [WEST, EAST, NORTH, SOUTH] = [SHILOACH.x - 7, SHILOACH.x + 26, SHILOACH.z - 62, SHILOACH.z + 0.4];
 
 export function shiloachTerrain(x: number, z: number, y: number) {
-  if (z < 740 || z > 810 || x < -91 || x > -24) return y;
+  if (z < NORTH || z > SOUTH || x < WEST || x > EAST) return y;
   let rock = Infinity;
   for (const plane of slopes) rock = Math.min(rock, plane(x, z));
   return Math.max(y, rock);
@@ -60,9 +65,9 @@ export function refinePoolRim(positions: Float32Array, layers: Uint32Array[][]) 
     for (let i = 0; i < tile.length; i += 3) {
       const a = tile[i]!, b = tile[i + 1]!, c = tile[i + 2]!;
       const za = positions[a * 3 + 2]!, zb = positions[b * 3 + 2]!, zc = positions[c * 3 + 2]!;
-      if (Math.max(za, zb, zc) < 740 || Math.min(za, zb, zc) > 810) continue;
+      if (Math.max(za, zb, zc) < NORTH || Math.min(za, zb, zc) > SOUTH) continue;
       const xa = positions[a * 3]!, xb = positions[b * 3]!, xc = positions[c * 3]!;
-      if (Math.max(xa, xb, xc) < -91 || Math.min(xa, xb, xc) > -24) continue;
+      if (Math.max(xa, xb, xc) < WEST || Math.min(xa, xb, xc) > EAST) continue;
       let low = [point(a), point(b), point(c)];
       const unchanged: Point[][] = [];
       for (const plane of slopes) {
@@ -91,13 +96,18 @@ export function refinePoolRim(positions: Float32Array, layers: Uint32Array[][]) 
   return refined;
 }
 
+// The ground is level just below the rim there, which is higher than the bed of the open channel. So it is cut away under the
+// whole channel, and the stone of the kerbs covers the edges of the cut.
+const [, [, bendZ]] = SHILOACH_RUNNEL;
 const openings = [
   [GIHON.x - 0.65, GIHON.x + 0.65, GIHON.entry, GIHON.entry + OPEN_STAIRS * stairRun],
-  [SHILOACH.x - SHILOACH_OPENING_HALF, SHILOACH.x + SHILOACH_OPENING_HALF, SHILOACH.z, SHILOACH.z + 0.32],
+  [SHILOACH.x - SHILOACH_OPENING_HALF, SHILOACH.x + SHILOACH_OPENING_HALF, SHILOACH.z, bendZ - SHILOACH_OPENING_HALF],
+  [SHILOACH.x - SHILOACH_OPENING_HALF, SHILOACH_INLET.x + SHILOACH_OPENING_HALF, bendZ - SHILOACH_OPENING_HALF, bendZ + SHILOACH_OPENING_HALF],
+  [SHILOACH_INLET.x - SHILOACH_OPENING_HALF, SHILOACH_INLET.x + SHILOACH_OPENING_HALF, bendZ + SHILOACH_OPENING_HALF, SHILOACH_INLET.z],
 ] as const;
 
 /**
- * Subtract the stairwell and outlet from the actual polar triangles. A vertex
+ * Subtract the stairwell and the open channel from the actual polar triangles. A vertex
  * mask would miss both on coarse ground. Keep the undisturbed tiles for eras
  * without the tunnel. New vertices interpolate the same edge on grade changes.
  */
@@ -117,34 +127,41 @@ export function cutTunnelOpenings(positions: Float32Array, fine: Uint32Array[], 
     for (let i = 0; i < tile.length; i += 3) {
       const a = tile[i]!, b = tile[i + 1]!, c = tile[i + 2]!;
       const za = positions[3 * a + 2]!, zb = positions[3 * b + 2]!, zc = positions[3 * c + 2]!;
-      if (Math.max(za, zb, zc) < GIHON.entry || Math.min(za, zb, zc) > SHILOACH.z + 0.32) continue;
+      if (Math.max(za, zb, zc) < GIHON.entry || Math.min(za, zb, zc) > SHILOACH_INLET.z) continue;
       const xa = positions[3 * a]!, xb = positions[3 * b]!, xc = positions[3 * c]!;
+      // One large triangle can lie over two stretches of the channel. What the first cut leaves goes through the next.
+      let parts: number[][] | undefined;
       for (const [left, right, north, south] of openings) {
         if (Math.max(xa, xb, xc) <= left || Math.min(xa, xb, xc) >= right ||
             Math.max(za, zb, zc) <= north || Math.min(za, zb, zc) >= south) continue;
-        out ??= [];
-        out.push(...tile.subarray(start, i));
-        start = i + 3;
-        // Emit the outside half after each cut. Only the last inside polygon is discarded.
-        let polygon = [a, b, c];
-        for (const [axis, limit, sign] of [[0, left, 1], [0, right, -1], [2, north, 1], [2, south, -1]] as const) {
-          const inside: number[] = [], outside: number[] = [];
-          for (let j = 0; j < polygon.length; j++) {
-            const p = polygon[j]!, q = polygon[(j + 1) % polygon.length]!;
-            const u = sign * (coord(3 * p + axis) - limit), v = sign * (coord(3 * q + axis) - limit);
-            if (u >= 0) inside.push(p);
-            if (u <= 0) outside.push(p);
-            if (u * v < 0) {
-              const id = intersect(p, q, u / (u - v));
-              inside.push(id);
-              outside.push(id);
+        const kept: number[][] = [];
+        for (let polygon of parts ?? [[a, b, c]]) {
+          // Keep the outside half after each cut. Only the last inside polygon is discarded.
+          for (const [axis, limit, sign] of [[0, left, 1], [0, right, -1], [2, north, 1], [2, south, -1]] as const) {
+            const inside: number[] = [], outside: number[] = [];
+            for (let j = 0; j < polygon.length; j++) {
+              const p = polygon[j]!, q = polygon[(j + 1) % polygon.length]!;
+              const u = sign * (coord(3 * p + axis) - limit), v = sign * (coord(3 * q + axis) - limit);
+              if (u >= 0) inside.push(p);
+              if (u <= 0) outside.push(p);
+              if (u * v < 0) {
+                const id = intersect(p, q, u / (u - v));
+                inside.push(id);
+                outside.push(id);
+              }
             }
+            if (outside.length > 2) kept.push(outside);
+            polygon = inside;
+            if (polygon.length < 3) break;
           }
-          for (let j = 2; j < outside.length; j++) out.push(outside[0]!, outside[j - 1]!, outside[j]!);
-          polygon = inside;
         }
-        break;
+        parts = kept;
       }
+      if (!parts) continue;
+      out ??= [];
+      out.push(...tile.subarray(start, i));
+      start = i + 3;
+      for (const polygon of parts) for (let j = 2; j < polygon.length; j++) out.push(polygon[0]!, polygon[j - 1]!, polygon[j]!);
     }
     return out ? Uint32Array.from(out.concat(Array.from(tile.subarray(start)))) : tile;
   }

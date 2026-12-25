@@ -9,7 +9,7 @@
  * Determinism: the picture depends only on `elapsed`, the preset and the
  * camera, plus any weather transition requested by the caller.
  */
-import { chizkiyahuTunnelInfo, EARLY_BASIN_X, EARLY_BASIN_Z, earlyBasinHeight } from '../data/chizkiyahuTunnel';
+import { chizkiyahuTunnelInfo, EARLY_BASIN_X, EARLY_BASIN_Z, earlyBasinHeight, GIHON, SHILOACH, SHILOACH_DROP, SPRING_GROUND, vaultHeight } from '../data/chizkiyahuTunnel';
 import { cutTunnelOpenings, refinePoolRim, shiloachTerrain } from './tunnelOpenings';
 import { createAzarahDustMotes } from '../builders/ambientAvodahFx';
 import { SHARED_WEATHER } from '../materials/textures';
@@ -139,7 +139,8 @@ export function nearWaterPath(x: number, z: number, radius: number, feetY?: numb
  * `buildJerusalemTerrain` adds `inMountExclusion` itself, so Har HaBayis stays clear whatever is passed here.
  */
 export function inHillClearing(x: number, z: number): boolean {
-  if (x >= 112 && x <= 162 && z >= 388 && z <= 440) return true;
+  // The spring pool, the way down to it and the foot of the slope over it.
+  if (x >= 30 && x <= 80 && z >= 530 && z <= 575) return true;
   // Keep olive crowns outside the 26 × 30 amah terrace and its approach.
   if (Math.abs(x - MOUNTAIN_PYRE[0] * AMAH) <= 26 * AMAH && Math.abs(z - MOUNTAIN_PYRE[2] * AMAH) <= 28 * AMAH) return true;
   if (nearWaterPath(x / AMAH, z / AMAH, 3.5 / AMAH)) return true;
@@ -1389,9 +1390,64 @@ function measuredShift(x: number, z: number, modelled?: number): number {
   return share * (JERUSALEM_DEM.heightAt(x, z) + spurs - (modelled ?? modelledHeight(x, z)));
 }
 
+/** North of this line, in metres south of the Even HaShtiyah, `irDavidRelief` leaves the ground as it is: the Mount, the Southern Steps and the road round the Old City all lie north of it. */
+export const IR_DAVID_RELIEF_NORTH = 380;
+const IR_DAVID_RELIEF_SOUTH = 1560;
+/**
+ * The bed of the Kidron and the eastern crest of Ir David, by distance south (z). The line of the bed follows the culvert of
+ * the stream on today's map, and its heights start from the spring: the bed of the Gichon is about 636 m above the sea.
+ * Columns: z, x of the bed, height of the bed, x of the crest, height of the crest.
+ */
+const KIDRON: readonly (readonly [z: number, bedX: number, bedY: number, crestX: number, crestY: number])[] = [
+  [380, 177, -56, 100, -54], [400, 150, -64, 62, -56], [422, 137, -72, 36, -58], [442, 126, -80, 16, -60],
+  [471, 112, -91, 3, -63], [500, 104, -100, 3, -64], [547, 92, -109.2, 4, -66], [620, 78, -112.4, 14, -68],
+  [703, 64, -115.6, 4, -75], [752, 54, -118, -12, -88], [800, 34, -120, -24, -101], [852, 12, -122, -36, -109],
+  [957, -40, -124.5, -100, -103], [1064, -89, -126.5, -160, -80], [1096, -84, -127, -160, -80], [1156, -52, -127.6, -130, -84],
+  [1240, -11, -128.4, -95, -92], [1302, 36, -129, -50, -98], [1430, 103, -130, 10, -98], [1560, 230, -131, 130, -98],
+];
+const kidronColumn = (k: 1 | 2 | 3 | 4) => curve(KIDRON.map((row) => [row[0], row[k]] as const));
+const [kidronX, kidronY, crestX, crestY] = [kidronColumn(1), kidronColumn(2), kidronColumn(3), kidronColumn(4)];
+/**
+ * How far the floor of the Tyropoeon lies below the curves of `rawNewBase`, as a share of `SHILOACH_DROP`, so its street falls
+ * evenly to the Shiloach. The drop itself may only be read in a function: in the built app this module can run before
+ * chizkiyahuTunnel.ts.
+ */
+const tyropoeonShare = curve([[410, 0], [474, 0.1838], [524, 0.3965], [574, 0.6093], [621, 0.735], [669, 0.8221], [719, 0.9091], [768, 0.9816], [796, 1], [950, 1], [1120, 0]]);
+
+/**
+ * The ground of Ir David. The curves of the four sides make one shallow bowl south of the Ophel; here the Tyropoeon and the
+ * Kidron are cut into it, with the ridge of Ir David between them, down to the real heights of the Gichon and the Shiloach.
+ * It only ever lowers the ground.
+ */
+function irDavidRelief(x: number, z: number, h: number): number {
+  if (z <= IR_DAVID_RELIEF_NORTH || z >= IR_DAVID_RELIEF_SOUTH || x <= -250 || x >= 420) return h;
+  const { smoothstep } = THREE.MathUtils;
+  const drop = SHILOACH_DROP * tyropoeonShare(z);
+  if (drop < 0 && x < 100) {
+    const valley = 1 - smoothstep(x, -92, -48);
+    const across = smoothstep(x, -250, -160) * (1 - smoothstep(x, 20, 100));
+    h += drop * across * (valley + (1 - valley) * smoothstep(z, 690, 796));
+  }
+  const bed = kidronY(z);
+  if (h <= bed) return h;
+  const out = Math.max(0, Math.abs(x - kidronX(z)) - 5);
+  // The western side is a long gentle foot under a steep crest, and the eastern side a plain slope.
+  const side = x < kidronX(z)
+    ? bed + (crestY(z) - bed) * Math.pow(out / (kidronX(z) - crestX(z) - 5), 2.6)
+    : bed + 0.085 * Math.pow(out, 1.4);
+  h = Math.min(h, lerp(side, h, smoothstep(z, 1430, IR_DAVID_RELIEF_SOUTH)));
+  // The hollow of the spring, at the foot of the slope.
+  const w = rectDepressionWeight(x, z, GIHON.x - 7, GIHON.x + 16, GIHON.z - 11, GIHON.z + 11, 5);
+  return w > 0 && h > SPRING_GROUND ? lerp(h, SPRING_GROUND, w) : h;
+}
+
 /** Elevation delta (m) between the drawn terrain and the legacy pre-Pass-80 baseline, used to re-seat pre-baked J3DB buildings. */
 export function terrainDeltaAt(x: number, z: number): number {
-  return rawNewBase(x, z) - rawLegacyBase(x, z) + measuredShift(x, z);
+  const shift = rawNewBase(x, z) - rawLegacyBase(x, z) + measuredShift(x, z);
+  if (z <= IR_DAVID_RELIEF_NORTH || z >= IR_DAVID_RELIEF_SOUTH) return shift;
+  const natural = modelledHeight(x, z);
+  const h = natural + measuredShift(x, z, natural);
+  return shift + irDavidRelief(x, z, h) - h;
 }
 
 /** Backwards-compatible alias for `terrainDeltaAt` (re-seats all 4 sides of pre-baked J3DB buildings). */
@@ -1428,19 +1484,32 @@ function rishonMoatCarveDelta(x: number, z: number): number {
 
 /** Ground height in metres at any point outside the platform. */
 export function terrainHeightAt(x: number, z: number): number {
-  return shiloachTerrain(x, z, terrainSample(x, z));
+  return poolRim(x, z, terrainSample(x, z));
 }
+
+/** `shiloachTerrain` describes the rock round the outlet at the height of an earlier pool. Move its planes down with the pool. */
+const poolRim = (x: number, z: number, y: number): number =>
+  z > IR_DAVID_RELIEF_NORTH ? shiloachTerrain(x, z, y - SHILOACH_DROP) + SHILOACH_DROP : y;
 
 function terrainSample(x: number, z: number): number {
   const modelled = modelledHeight(x, z);
-  let h = modelled + measuredShift(x, z, modelled);
+  let h = irDavidRelief(x, z, modelled + measuredShift(x, z, modelled));
 
-  // Excavate the 1-to-1 Shiloach Pool basin (floor -92.0 m, water -89.8 m, rim -86.2 m)
-  // smoothly below -96.5 m with widened inner flat footprint so coarse 288×128 polar triangles
+  // The ground round the open channel from the mouth of the tunnel to the great pool, and west of the pool, is cut level just
+  // below the rim. North of the mouth `shiloachTerrain` puts the rock back.
+  if (x > -148 && x < -88 && z > 783 && z < 831) {
+    const w = Math.max(rectDepressionWeight(x, z, -142, -94, 789, 810, 6), rectDepressionWeight(x, z, -134, -112, 808, 825, 6));
+    const court = SHILOACH.rim - 0.3;
+    if (w > 0 && h > court) h = lerp(h, court, w);
+  }
+
+  // Excavate the 1-to-1 Shiloach Pool basin (its floor lies 5.8 m below the rim)
+  // smoothly to 10.3 m below the rim, with widened inner flat footprint so coarse 288×128 polar triangles
   // stay strictly below water at all 4 corners (incl. NW), tapering over 4.5 m so zero Mount anchors drift.
   if (x > -119.5 && x < -51.0 && z > 806.0 && z < 875.5) {
     const w = rectDepressionWeight(x, z, -114.6, -55.6, 810.6, 870.6, 4.5);
-    if (w > 0 && h > -96.5) h = lerp(h, -96.5, w);
+    const floor = SHILOACH.rim - 10.3;
+    if (w > 0 && h > floor) h = lerp(h, floor, w);
   }
 
   // Excavate the Open-Sky Struthion Pool basin (NW of Antonia, yaw 0.68, floor ~-21.7 m, water ~-18.2 m)
@@ -1458,6 +1527,9 @@ function terrainSample(x: number, z: number): number {
   return h;
 }
 function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
+
+/** Half of the carriageway of the modern road that is drawn without the photograph, and its kerbs, in metres. */
+export const MODERN_ROAD = { half: 4, kerb: 0.62, rise: 0.23 } as const;
 
 // Approximate centreline traced in world metres from the bundled near aerial.
 // Follow Ma'ale HaShalom past Dung Gate, Ofel, Jericho, Sultan Suleiman,
@@ -1517,10 +1589,18 @@ function perimeterRoute(aerial: boolean) {
     const p = stations[index]!;
     const along = (x - p.x) * p.nz - (z - p.z) * p.nx;
     const rise = stations[(index + 1) % count]!.y - stations[(index + count - 1) % count]!.y;
-    return { distance: Math.sqrt(best), height: p.y + along * rise * count / (2 * length) };
+    const across = Math.abs((x - p.x) * p.nx + (z - p.z) * p.nz);
+    return { distance: Math.sqrt(best), across, height: p.y + along * rise * count / (2 * length) };
   }
   // Clearance includes the interpolation error of the stride-two terrain.
-  return { stations, nearest, deck: aerial ? 0 : 0.85 };
+  const deck = aerial ? 0 : 0.85;
+  /** The top of the road that is drawn without the photograph: the carriageway and its kerbs. Null beside it. */
+  function top(x: number, z: number): number | null {
+    const road = nearest(x, z, 5);
+    if (!road || road.across > MODERN_ROAD.half + MODERN_ROAD.kerb) return null;
+    return road.height + deck + (road.across > MODERN_ROAD.half ? MODERN_ROAD.rise : 0);
+  }
+  return { stations, nearest, top, deck };
 }
 const routes: Partial<Record<'photo' | 'model', ReturnType<typeof perimeterRoute>>> = {};
 export function modernPerimeter(aerial: boolean) {
@@ -1553,6 +1633,119 @@ const TERRAIN_RINGS = 96;
 const TERRAIN_INNER = 112;
 const TERRAIN_LOG_SPAN = Math.log(TERRAIN_RADIUS / TERRAIN_INNER);
 
+/**
+ * Ir David and the two valleys beside it, from the Stepped Stone Structure to where the valleys meet, in lines of the grid. One
+ * cell of the grid is 20 to 35 m wide there. That is too coarse for a crest 60 m wide over slopes of 40 m, which it cuts off by up
+ * to 10 m, so each side of its triangles is drawn in `parts`. The triangles of the coarse ground are twice as long, and get
+ * `coarseParts`: enough to keep the ground within about 1 m, with few triangles for slow devices.
+ */
+const FINE_SLOPE = { ring0: 34, ring1: 58, a0: 38, a1: 54, parts: 5, coarseParts: 6 } as const;
+type GridPoint = readonly [x: number, y: number, z: number, ring: number, a: number];
+
+/**
+ * A point inside a triangle of the grid, at `u`, `v` and `w` between its corners. On the border of `FINE_SLOPE` it stays on the
+ * edge of the large triangle, so no gap opens to the next one.
+ */
+function fineSlopePoint(p: GridPoint, q: GridPoint, r: GridPoint, u: number, v: number, w: number): [number, number, number] {
+  const mix = (k: 0 | 1 | 2 | 3 | 4) => p[k] * u + q[k] * v + r[k] * w;
+  const [x, z, ring, a] = [mix(0), mix(2), mix(3), mix(4)];
+  const { ring0, ring1, a0, a1 } = FINE_SLOPE;
+  const border = [ring - ring0, ring1 - ring, a - a0, a1 - a].some((d) => d < 1e-6);
+  return [x, border ? mix(1) : terrainSample(x, z), z];
+}
+
+/** The small triangles of one large triangle, as corners in steps of 1 / `parts` along its sides. */
+function fineSlopeSplit(parts: number): [number, number][][] {
+  const out: [number, number][][] = [];
+  for (let i = 0; i < parts; i++) for (let j = 0; i + j < parts; j++) {
+    out.push([[i, j], [i + 1, j], [i, j + 1]]);
+    if (i + j < parts - 1) out.push([[i + 1, j], [i + 1, j + 1], [i, j + 1]]);
+  }
+  return out;
+}
+
+/** Replace the large triangles of `FINE_SLOPE` in both levels of the ground. Returns the positions with the new points added. */
+function refineSlope(positions: Float32Array, layers: readonly (readonly [tiles: Uint32Array[], parts: number])[]): Float32Array<ArrayBuffer> {
+  const extra: number[] = [];
+  const corner = (i: number): GridPoint =>
+    [positions[3 * i]!, positions[3 * i + 1]!, positions[3 * i + 2]!, Math.floor(i / TERRAIN_AROUND), i % TERRAIN_AROUND];
+  const { ring0, ring1, a0, a1 } = FINE_SLOPE;
+  const inside = ([, , , ring, a]: GridPoint) => ring >= ring0 && ring <= ring1 && a >= a0 && a <= a1;
+  for (const [tiles, parts] of layers) tiles.forEach((tile, k) => {
+    const out: number[] = [];
+    let start = 0;
+    for (let i = 0; i < tile.length; i += 3) {
+      const [p, q, r] = [corner(tile[i]!), corner(tile[i + 1]!), corner(tile[i + 2]!)];
+      if (!inside(p) || !inside(q) || !inside(r)) continue;
+      for (const id of tile.subarray(start, i)) out.push(id);
+      start = i + 3;
+      const first = (positions.length + extra.length) / 3;
+      const ids = new Map<number, number>();
+      for (let u = parts; u >= 0; u--) for (let v = parts - u; v >= 0; v--) {
+        ids.set(u * 100 + v, first + ids.size);
+        extra.push(...fineSlopePoint(p, q, r, u / parts, v / parts, (parts - u - v) / parts));
+      }
+      for (const small of fineSlopeSplit(parts)) for (const [u, v] of small) out.push(ids.get(u * 100 + v)!);
+    }
+    if (start) {
+      for (const id of tile.subarray(start)) out.push(id);
+      tiles[k] = Uint32Array.from(out);
+    }
+  });
+  return Float32Array.from([...positions, ...extra]);
+}
+
+/**
+ * Open the ground where it crosses the mouth of the tunnel at the spring: the slope rises there through the passage, from below
+ * its floor to above its vault. Returns copies of both levels, for the eras that have the tunnel.
+ */
+function cutSpringPortal(positions: Float32Array, layers: readonly Uint32Array[][]) {
+  type P = [number, number, number];
+  const top = GIHON.bed + vaultHeight(0) + 0.35;
+  const sides: ((p: P) => number)[] = [
+    (p) => p[0] - (GIHON.x - 16), (p) => GIHON.x - 3 - p[0], (p) => p[2] - (GIHON.z - 0.68), (p) => GIHON.z + 0.68 - p[2], (p) => top - p[1],
+  ];
+  const extra: number[] = [];
+  const open = layers.map((tiles) => tiles.map((tile) => {
+    const out: number[] = [];
+    let start = 0;
+    for (let i = 0; i < tile.length; i += 3) {
+      const corners = [0, 1, 2].map((k): P => [0, 1, 2].map((axis) => positions[3 * tile[i + k]! + axis]!) as P);
+      if (sides.some((side) => corners.every((p) => side(p) <= 0))) continue;
+      const kept: P[][] = [];
+      let rest = corners;
+      for (const side of sides) {
+        const within: P[] = [], beyond: P[] = [];
+        rest.forEach((p, k) => {
+          const q = rest[(k + 1) % rest.length]!;
+          const [d, e] = [side(p), side(q)];
+          if (d >= 0) within.push(p);
+          if (d <= 0) beyond.push(p);
+          if (d * e < 0) {
+            const at = p.map((c, axis) => lerp(c, q[axis]!, d / (d - e))) as P;
+            within.push(at);
+            beyond.push(at);
+          }
+        });
+        if (beyond.length > 2) kept.push(beyond);
+        rest = within;
+      }
+      if (rest.length < 3) continue;
+      for (const id of tile.subarray(start, i)) out.push(id);
+      start = i + 3;
+      for (const polygon of kept) {
+        const first = (positions.length + extra.length) / 3;
+        for (const p of polygon) extra.push(...p);
+        for (let k = 2; k < polygon.length; k++) out.push(first, first + k - 1, first + k);
+      }
+    }
+    if (!start) return tile;
+    for (const id of tile.subarray(start)) out.push(id);
+    return Uint32Array.from(out);
+  }));
+  return { positions: Float32Array.from([...positions, ...extra]), open };
+}
+
 function polarGridHeight(
   grade: ReturnType<typeof modernPerimeter> | undefined,
   x: number,
@@ -1569,28 +1762,38 @@ function polarGridHeight(
   const ring = Math.min(TERRAIN_RINGS - stride, Math.floor(rf / stride) * stride);
   const a0 = (Math.floor(af / stride) * stride) % TERRAIN_AROUND;
   const a1 = (a0 + stride) % TERRAIN_AROUND;
-  const pt = (r: number, a: number): [number, number, number] => {
+  const pt = (r: number, a: number): GridPoint => {
     const rr = TERRAIN_INNER * Math.pow(TERRAIN_RADIUS / TERRAIN_INNER, r / TERRAIN_RINGS);
     const aa = (a / TERRAIN_AROUND) * Math.PI * 2;
     const px = Math.cos(aa) * rr;
     const pz = Math.sin(aa) * rr;
-    return [px, applyRoadGrade(grade, px, pz, terrainSample(px, pz)), pz];
+    return [px, applyRoadGrade(grade, px, pz, terrainSample(px, pz)), pz, r, a];
   };
   // Matches the exact triangle split in buildJerusalemTerrain: (i0, i1, i2) and (i1, i3, i2) for both fine (1) and coarse (2) LODs.
-  const triY = (a: [number, number, number], b: [number, number, number], c: [number, number, number]): number | null => {
+  const { ring0, ring1, a0: fine0, a1: fine1, parts, coarseParts } = FINE_SLOPE;
+  const fine = (r: number) => r >= ring0 && r < ring1 && a0 >= fine0 && a0 < fine1;
+  const triY = (a: GridPoint, b: GridPoint, c: GridPoint): number | null => {
     const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
     if (Math.abs(det) < 1e-9) return null;
     const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
     const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
     const w = 1 - u - v;
-    return u >= -1e-4 && v >= -1e-4 && w >= -1e-4 ? u * a[1] + v * b[1] + w * c[1] : null;
+    if (u < -1e-4 || v < -1e-4 || w < -1e-4) return null;
+    if (!fine(Math.min(a[3], c[3]))) return u * a[1] + v * b[1] + w * c[1];
+    // The small triangle of `fineSlopeSplit` that holds the point.
+    const n = stride === 1 ? parts : coarseParts;
+    const [i, j] = [THREE.MathUtils.clamp(Math.floor(u * n), 0, n - 1), THREE.MathUtils.clamp(Math.floor(v * n), 0, n - 1)];
+    const [fu, fv] = [u * n - i, v * n - j];
+    const at = (iu: number, iv: number) => fineSlopePoint(a, b, c, iu / n, iv / n, (n - iu - iv) / n)[1];
+    if (fu + fv <= 1 || i + j >= n - 1) return at(i, j) * (1 - fu - fv) + at(i + 1, j) * fu + at(i, j + 1) * fv;
+    return at(i + 1, j + 1) * (fu + fv - 1) + at(i + 1, j) * (1 - fv) + at(i, j + 1) * (1 - fu);
   };
   const cellY = (r0: number): number | null => {
     const v00 = pt(r0, a0), v01 = pt(r0, a1), v10 = pt(r0 + stride, a0), v11 = pt(r0 + stride, a1);
     return triY(v00, v01, v10) ?? triY(v01, v11, v10);
   };
   // The rings are drawn as chords, up to 0.4 m inside of their circles. A point between the two lies in the next cell.
-  return shiloachTerrain(x, z, cellY(ring) ?? (chords && ring + 2 * stride <= TERRAIN_RINGS ? cellY(ring + stride) : null) ?? applyRoadGrade(grade, x, z));
+  return poolRim(x, z, cellY(ring) ?? (chords && ring + 2 * stride <= TERRAIN_RINGS ? cellY(ring + stride) : null) ?? applyRoadGrade(grade, x, z));
 }
 
 /** Ground height in metres including the active Modern Jerusalem perimeter road embankment and coarse stride-2 LOD envelope (or pass `aerial` explicitly). */
@@ -1605,6 +1808,8 @@ export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): n
 
 /** The grid of the ground that is drawn now: every line of it, or every second line at the lower qualities. */
 let drawnGroundStride: 1 | 2 = 1;
+/** True while the ground is drawn with every second line only. */
+export const isGroundCoarse = (): boolean => drawnGroundStride === 2;
 
 /** Height in metres of the ground as it is drawn now, for what must stand on it far from the Mount, where the grid is coarse. */
 export function drawnTerrainHeightAt(x: number, z: number, coarse = drawnGroundStride === 2): number {
@@ -1680,7 +1885,9 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
         float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
         float tbEnd = exp(-max(vTbWorld.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
         float tbFall = tbRay.y / ${MIST_DEPTH.toFixed(1)};
-        float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd : (tbEye - tbEnd) / tbFall);
+        // Below its lower limit the layer counts as clear in every direction. Without step, an eye at the Shiloach sees a bright
+        // line at its own height.
+        float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd * step(${(MIST_FLOOR - 20).toFixed(1)}, vTbWorld.y) : (tbEye - tbEnd) / tbFall);
         // Slow drifting banks, and more light where the ray looks towards the glow.
         // Smooth bank contrast and peak opacity at night so dark slopes never show patchy bright mist blobs.
         float tbMistLuma = dot(uMist.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -2398,8 +2605,9 @@ export function buildJerusalemTerrain(
     shelfVertices.push(x, earlyBasinHeight(x, z), z);
     if (i >= columns && i % columns) shelfIndex.push(i - columns - 1, i - 1, i, i, i - columns, i - columns - 1);
   }
-  shelf.setAttribute('position', new THREE.Float32BufferAttribute(shelfVertices, 3));
-  shelf.setIndex(shelfIndex);
+  const feeder = cutTunnelOpenings(Float32Array.from(shelfVertices), [Uint32Array.from(shelfIndex)], []);
+  shelf.setAttribute('position', new THREE.BufferAttribute(feeder.expanded, 3));
+  shelf.setIndex(new THREE.BufferAttribute(feeder.tiles[0]!, 1));
   shelf.computeVertexNormals();
   const earlierBasin = new THREE.Mesh(shelf, ground.material);
   earlierBasin.name = 'Ir David slope to the dam';
@@ -2444,14 +2652,36 @@ export function buildJerusalemTerrain(
     }
   }
   const originalCount = positions.length / 3;
+  positions = refineSlope(positions, [[tiles, FINE_SLOPE.parts], [coarseTiles, FINE_SLOPE.coarseParts]]);
+  // `refinePoolRim` works at the height of the earlier pool, like `shiloachTerrain`.
+  const moveHeights = (by: number) => {
+    for (let i = 0; i < positions.length; i += 3) if (positions[i + 2]! > IR_DAVID_RELIEF_NORTH) positions[i + 1]! += by;
+  };
+  moveHeights(-SHILOACH_DROP);
   positions = refinePoolRim(positions, [tiles, coarseTiles]);
-  const cuts = cutTunnelOpenings(positions, tiles, coarseTiles);
+  moveHeights(SHILOACH_DROP);
+  // The new points of a tile can lie outside the bounds of its own corners.
+  tileBounds.forEach(({ box, spheres }, k) => {
+    for (const tile of [tiles[k]!, coarseTiles[k]!]) for (const i of tile) {
+      if (i < originalCount) continue;
+      box.expandByPoint(point.fromArray(positions, i * 3));
+      spheres[0]!.radius = Math.max(spheres[0]!.radius, spheres[0]!.center.distanceTo(point));
+    }
+  });
+  const portalStart = positions.length / 3;
+  const portal = cutSpringPortal(positions, [tiles, coarseTiles]);
+  positions = portal.positions;
+  const [openTiles, openCoarse] = portal.open as [Uint32Array[], Uint32Array[]];
+  const cuts = cutTunnelOpenings(positions, openTiles, openCoarse);
   whole.setAttribute('position', new THREE.BufferAttribute(cuts.expanded, 3));
   const normals = new Float32Array(cuts.expanded.length);
   whole.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  const capacity = cuts.tiles.reduce((n, tile) => n + tile.length, 0);
+  const drawn = (list: readonly Uint32Array[]) => list.reduce((n, tile) => n + tile.length, 0);
+  const capacity = Math.max(drawn(cuts.tiles), drawn(cuts.coarseTiles));
+  // Triangles that `tiles` does not hold, for the normals: the new ones of the coarse level, and those round the spring portal.
   const coarseRim: number[] = [];
   for (const tile of coarseTiles) for (const i of tile) if (i >= originalCount) coarseRim.push(i);
+  for (const tile of [...openTiles, ...openCoarse]) for (const i of tile) if (i >= portalStart) coarseRim.push(i);
   const normalCount = tiles.reduce((n, tile) => n + tile.length, coarseRim.length);
   index = new Uint32Array(Math.max(normalCount, capacity));
   whole.setIndex(new THREE.BufferAttribute(index, 1));
