@@ -5,7 +5,10 @@
  * The drawing helpers come from `templeEras.ts`, which imports this file. So use them only within functions, never while the module loads.
  */
 import * as THREE from 'three';
-import { MOKED_BEDDING } from '../../data/chamberCatalog';
+import { AZARAH_GATES } from '../../cinematic/flythrough';
+import { HAETZ_REAR, gazisWay } from '../../cinematic/chamberGround/sheniCourt';
+import type { CourtPlan } from '../../cinematic/chamberGround/sheniCourt';
+import { MOKED_BEDDING, MOKED_LAMBS } from '../../data/chamberCatalog';
 import { EZRA_MOKED_ROOMS, MOKED_TURN } from '../../data/eraLayout';
 import { HERODIAN_AMOS } from '../../data/herodianMount';
 import { tagSource } from '../../engine/sourceTags';
@@ -180,6 +183,43 @@ function gazisStairs(w: Workshop, line: number, floor: number, foot: number, { s
   }
 }
 
+/**
+ * A flight down to the west from the western terrace of Lishkas HaGazis, where the stairs of a gate or another chamber take the rest of the way down
+ * (`gazisWay`). By the Rambam the stairs of the gate at x = -20 end on this terrace, so it fills the corner before them. `line` is the outer face of
+ * the wall of the Azarah.
+ */
+function gazisWayDown(w: Workshop, plan: CourtPlan, line: number, foot: number, stone: THREE.Material, cap: THREE.Material): void {
+  const { kit: k, m } = w;
+  const { side, terraces: [[west, east]], flight } = gazisWay(plan);
+  if (!flight) return;
+  const { rail } = AZARAH_GATES;
+  const { head, steps, near, parapet, far } = flight;
+  const f = new Face(k, [0, 0, side * line], side > 0 ? SOUTH : NORTH);
+  const box = (mat: THREE.Material, a: number, b: number, lo: number, hi: number, d0: number, d1: number): void =>
+    f.box(mat, Math.min(side * a, side * b), Math.max(side * a, side * b), lo, hi, d0, d1);
+  // The 0.03 keeps the treads apart from the steps of the Chel, which lie at the same heights.
+  for (let i = 0; i < steps; i++) box(stone, head - (i + 1) / 2, head - i / 2, -0.1, foot - (i + 1) / 2 + 0.03, near, far - 0.02);
+  const [end, fall] = [head - steps / 2, steps / 2];
+  // It begins 0.02 within the terrace, so that its end does not share a plane with that of the steps.
+  const rise = (up: number, down: number): THREE.Shape =>
+    polygon([[side * (head + 0.02), foot + down], [side * (head + 0.02), foot + up], [side * end, foot + up - fall], [side * end, Math.max(-0.1, foot + down - fall)]]);
+  f.cut(stone, rise(rail, -1.1), parapet, far);
+  f.cut(cap, rise(rail + 0.25, rail), parapet - 0.1, far + 0.03);
+  for (const [x, lo, hi] of [[end + 0.3, -0.1, 2.5], [head - 0.1, foot - 0.3, foot + rail + 0.7]] as const) {
+    box(stone, x - 0.28, x + 0.28, lo, hi, mid(parapet, far) - 0.24, mid(parapet, far) + 0.24);
+    box(cap, x - 0.34, x + 0.34, hi, hi + 0.22, mid(parapet, far) - 0.26, mid(parapet, far) + 0.26);
+  }
+  if (plan !== 'rambam') return;
+  const { x0, deep } = GAZIS;
+  // From the top of the Chel to the cheek of the stairs before the door.
+  const [d0, d1] = [0.5, deep - 3 - 0.45];
+  box(stone, east, x0, 0, foot - 0.1, d0, d1);
+  box(m.pave, east, x0, foot - 0.1, foot, d0, d1);
+  // The edge of the terrace beside the head of the flight.
+  box(stone, west, west + 0.45, foot, foot + rail, far, deep - 3 + 3.2);
+  box(cap, west - 0.05, west + 0.55, foot + rail, foot + rail + 0.25, far + 0.04, deep - 3 + 3.25);
+}
+
 /** Five steps from Ezras Yisrael up to a door of the eastern chambers, whose floor is level with Ezras Kohanim. `z` is the face of the door. */
 function doorSteps(w: Workshop, x: number, z: number, s: 1 | -1, low: number, high: number): void {
   // The 0.02 keeps the treads apart from those of the Duchan, which some of them cross at the same heights.
@@ -219,6 +259,7 @@ export function azarahChambers(w: Workshop, half: number, levels: { kohanim: num
   k.slab(m.limestone, 11.5, 22.2, low, y - 0.35, ...otherInner);
   gazis(w, half, y, plan, low);
   gazisStairs(w, half, y, foot, plan);
+  if (side < 0) gazisWayDown(w, 'rambam', half + 3, foot, m.limestone, m.shish);
   doorSteps(w, plan.inner, side * (half - GAZIS.deep), side, low, y);
   room(3, 23, other); // HaMelach
   k.slab(m.pave, 3.8, 22.2, y - 0.35, y + 0.05, ...otherInner);
@@ -954,21 +995,18 @@ export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
       // SW Lishkas HaT'laim (Middos 1:6) vs. NW corner (Tamid 3:3) — stone watering trough, cedar lamb-pen rails & brass arch plaque.
       w.variant('sheni-moked-lambs-sw', true, () => {
         const sk = w.kit;
-        sk.ring(m.shish, west + 0.5, east - 0.85, d - 3.6, d - 0.35, 0.22, y, y + 1.4,
-          { n: [{ a: center - 1, b: center + 0.65, y0: y, y1: y + 1.4 }] });
-        sk.slab(m.limestone, west + 0.5, west + 1.7, y, y + 0.4, d - 3.6, d - 0.35);
+        const { pen, trough, rails, railZ: [rz0, rz1], railHigh } = MOKED_LAMBS.sw;
+        sk.ring(m.shish, ...pen.x, ...pen.z, pen.wall, y, y + pen.high, { n: [{ a: pen.gap[0], b: pen.gap[1], y0: y, y1: y + pen.high }] });
+        sk.slab(m.limestone, pen.x[0], pen.x[0] + 1.2, y, y + 0.4, ...pen.z);
         // Carved stone watering trough along the western stall wall with recessed water basin.
-        sk.slab(m.shish, west + 0.62, west + 1.52, y + 0.4, y + 0.96, d - 3.25, d - 0.85);
-        sk.slab(m.kachal, west + 0.76, west + 1.38, y + 0.88, y + 0.98, d - 3.08, d - 1.02, false);
+        sk.slab(m.shish, ...trough.x, y + 0.4, y + trough.high - 0.02, ...trough.z);
+        sk.slab(m.kachal, trough.x[0] + 0.14, trough.x[1] - 0.14, y + 0.88, y + trough.high, trough.z[0] + 0.17, trough.z[1] - 0.17, false);
         // Cedar lamb-pen rails & vertical corner posts topping the inspection stall.
-        for (const px of [west + 0.62, east - 0.96]) {
-          for (const pz of [d - 3.48, d - 0.48]) {
-            sk.slab(m.cedar, px - 0.08, px + 0.08, y + 1.4, y + 2.35, pz - 0.08, pz + 0.08);
-          }
-          sk.slab(m.cedar, px - 0.07, px + 0.07, y + 2.12, y + 2.26, d - 3.48, d - 0.48);
-          sk.slab(m.cedar, px - 0.07, px + 0.07, y + 1.72, y + 1.84, d - 3.48, d - 0.48);
+        for (const [r0, r1] of rails) {
+          for (const pz of [rz0, rz1 - 0.16]) sk.slab(m.cedar, r0, r1, y + pen.high, y + railHigh, pz, pz + 0.16);
+          for (const [lo, hi] of [[1.72, 1.84], [2.12, 2.26]] as const) sk.slab(m.cedar, r0 + 0.01, r1 - 0.01, y + lo, y + hi, rz0 + 0.08, rz1 - 0.08);
         }
-        sk.slab(m.cedar, west + 0.62, east - 0.96, y + 2.12, y + 2.26, d - 0.54, d - 0.40);
+        sk.slab(m.cedar, rails[0][0] + 0.08, rails[1][1] - 0.08, y + 2.12, y + 2.26, d - 0.54, d - 0.40);
         // Brass arch marker plaque crowning the SW Lishkas HaT'laim doorway facing the hearth.
         const swFace = new Face(sk, [center, y, front], NORTH);
         swFace.box(m.bronze, -1.55, 1.55, 6.52, 7.02, 0.24, 0.34);
@@ -978,16 +1016,13 @@ export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
         const nk = w.kit;
         const nwFront = middle - 3;
         // Carved stone watering trough tucked along the east wall of the NW chamber (clear of stairwell [-88.8, -86.2]).
-        nk.slab(m.shish, east - 1.05, east - 0.45, y, y + 0.94, c + 1.0, c + 4.4);
-        nk.slab(m.kachal, east - 0.94, east - 0.56, y + 0.86, y + 0.96, c + 1.18, c + 4.22, false);
+        const { trough, rails, railZ: [rz0, rz1], railHigh } = MOKED_LAMBS.nw;
+        nk.slab(m.shish, ...trough.x, y, y + trough.high - 0.02, ...trough.z);
+        nk.slab(m.kachal, trough.x[0] + 0.11, trough.x[1] - 0.11, y + 0.86, y + trough.high, trough.z[0] + 0.18, trough.z[1] - 0.18, false);
         // Cedar lamb-pen rails & stanchions along the NW chamber western & eastern flanks (preserving stairwell clearance).
-        for (const pz of [c + 1.1, c + 2.75, c + 4.4]) {
-          nk.slab(m.cedar, west + 0.22, west + 0.38, y, y + 2.15, pz - 0.08, pz + 0.08);
-          nk.slab(m.cedar, east - 1.14, east - 0.98, y, y + 2.15, pz - 0.08, pz + 0.08);
-        }
-        for (const hy of [1.15, 1.92]) {
-          nk.slab(m.cedar, west + 0.23, west + 0.37, y + hy, y + hy + 0.14, c + 1.1, c + 4.4);
-          nk.slab(m.cedar, east - 1.13, east - 0.99, y + hy, y + hy + 0.14, c + 1.1, c + 4.4);
+        for (const [r0, r1] of rails) {
+          for (const pz of [rz0, mid(rz0, rz1) - 0.08, rz1 - 0.16]) nk.slab(m.cedar, r0, r1, y, y + railHigh, pz, pz + 0.16);
+          for (const hy of [1.15, 1.92]) nk.slab(m.cedar, r0 + 0.01, r1 - 0.01, y + hy, y + hy + 0.14, rz0 + 0.08, rz1 - 0.08);
         }
         // Brass arch marker plaque crowning the NW Lishkas HaT'laim doorway facing the hearth (Tamid 3:3).
         const nwFace = new Face(nk, [center, y, nwFront], SOUTH);
@@ -1097,23 +1132,27 @@ export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
 /**
  * Abba Shaul (Middos 5:4): rear Lishkas HaEtz chamber extension behind HaGolah, and one stone roof over HaEtz, HaGolah and HaGazis.
  */
-export function rearLishkasHaEtz(w: Workshop, half: number, kohanim: number): void {
+export function rearLishkasHaEtz(w: Workshop, half: number, kohanim: number, foot: number): void {
   const { m } = w;
   const hk = w.kit;
   const y0 = kohanim;
   const h = 12;
   const zWall = half;
-  const zBack = half + GAZIS.deep; // 76.5, flush with HaGazis rear wall
+  const { x0, x1, deep } = HAETZ_REAR;
+  const zBack = half + deep; // 76.5, flush with HaGazis rear wall
   const t = 0.8;
   const stone = w.noPointLights(m.limestone);
   const shish = w.noPointLights(m.shish);
   const cedar = w.noPointLights(m.cedar);
   const pave = w.noPointLights(m.pave);
   // Rear Lishkas HaEtz chamber extension behind Lishkas HaGolah (x = -13..3, z = 67.5..76.5) seated on a limestone foundation.
-  hk.slab(stone, -13, 3, 0, y0, zWall, zBack);
+  // The 0.02 keeps its face apart from that of the cheek beside the stairs of HaGazis.
+  hk.slab(stone, x0, x1, 0, y0, zWall, zBack - 0.02);
+  // It stands on the way from the terrace of HaGazis to the Chel, so a flight goes down before it.
+  gazisWayDown(w, 'haetz_rear', half + 3, foot, stone, shish);
   hk.slab(pave, -12.2, 2.2, y0, y0 + 0.06, zWall + t, zBack - t);
-  hk.slab(stone, -13, -12.2, y0, y0 + h, zWall, zBack);
-  hk.wall(stone, 'x', -13, 3, zBack - t, zBack, y0, y0 + h, [{ a: -7, b: -3, y0, y1: y0 + 8.6 }]);
+  hk.slab(stone, x0, x0 + t, y0, y0 + h, zWall, zBack);
+  hk.wall(stone, 'x', x0 + t, x1, zBack - t, zBack, y0, y0 + h, [{ a: -7, b: -3, y0, y1: y0 + 8.6 }]);
   // Carved marble doorway surround & recessed cedar door on the south Chel face of rear Lishkas HaEtz.
   for (const e of signs) hk.slab(shish, -5 + e * 2.33 - 0.35, -5 + e * 2.33 + 0.35, y0, y0 + 8.6, zBack - 0.06, zBack + 0.24);
   hk.slab(shish, -7.8, -2.2, y0 + 8.58, y0 + 9.25, zBack - 0.06, zBack + 0.28);

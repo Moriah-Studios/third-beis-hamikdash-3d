@@ -42,7 +42,7 @@ import { ERA_LAYOUT, type TempleEraId } from '../data/eraLayout';
 import { huldahCeiling, huldahLayout } from '../builders/huldahInteriors';
 import { EZRAS_NASHIM_THIRD } from '../specs/shittos';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
-import { templeAmosToWorldMeters } from '../data/units';
+import { SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
 
 export const CELL_EXTERIOR_MOUNT = 0;
 export const CELL_HAR_HABAYIS = 1;
@@ -111,11 +111,19 @@ const MOKED_AMOS: readonly Bounds[] = [MOKED.hall, ...MOKED.mesibah, ...MOKED.te
 
 interface Tunnel {
   layout: ReturnType<typeof huldahLayout>;
+  /** The middle of the edge of the court over the foot of the open stairs. */
+  mouth: THREE.Vector3;
   inverse: THREE.Matrix4;
   shell: THREE.Box3;
   entry: PortalEdge;
   exit: PortalEdge;
 }
+
+/**
+ * A court whose walls can hide the open stairs of the Huldah Gates, in amos: its sides in the west and the east, half its width, the top of its walls,
+ * the sill of its gates, the middle of each gate in the north and the south, and half the opening in the west. The gate in the east is at z = 0.
+ */
+type Screen = readonly [x0: number, x1: number, deep: number, top: number, sill: number, gates: readonly number[], west?: number];
 
 /** From how far and how steeply (rise over run) one still sees into the tunnel of a Huldah Gate from the court, and the length of the hood before it. In metres. */
 const HULDAH_MOUTH = { reach: 250, steepest: Math.tan(THREE.MathUtils.degToRad(55)), hood: 18.4 * AMAH } as const;
@@ -364,6 +372,7 @@ export class PortalVisibilityGraph {
   private readonly local = new THREE.Vector3();
   private readonly localBox = new THREE.Box3();
   private readonly tunnels: Tunnel[] = [];
+  private screens: readonly Screen[] = [];
   private readonly mouthEye = new THREE.Vector3();
   private readonly moked: THREE.Box3[] = [];
   private readonly mokedShells: THREE.Box3[] = [];
@@ -511,7 +520,7 @@ export class PortalVisibilityGraph {
         const entry = opening(layout.start, CELL_EXTERIOR_MOUNT, 'south');
         const exit = opening(layout.shaft, CELL_HAR_HABAYIS, 'exit');
         const shell = new THREE.Box3().setFromPoints([...entry.polygon, ...exit.polygon]).expandByScalar(1.5 * scale);
-        this.tunnels.push({ layout, inverse: world.invert(), shell, entry, exit });
+        this.tunnels.push({ layout, mouth: point(0, layout.exitY, layout.shaft), inverse: world.invert(), shell, entry, exit });
         huldahBox.union(shell);
         addEdge(entry);
         addEdge(exit);
@@ -520,11 +529,14 @@ export class PortalVisibilityGraph {
 
     if (era === 'bayis_shlishi') {
       const nashimOn = this.ezrasNashimIncluded;
+      // The inner court is open to the building in the west.
+      this.screens = [[-50, 54, 54, 16, 4, [0], Infinity]];
       const harBox = amosBoxToWorld(
         { x: [-HAR_HABAYIS.half, HAR_HABAYIS.half], y: [LEVELS.approach, 115], z: [-HAR_HABAYIS.half, HAR_HABAYIS.half] },
         s,
       );
       const { x, half, height, eastGate } = EZRAS_NASHIM_THIRD;
+      if (nashimOn) this.screens = [...this.screens, [...x, half, height, 0, [], EZRAS_NASHIM_THIRD.westOpening]];
       const nashimBox = nashimOn ? amosBoxToWorld({ x, y: [0, height], z: [-half, half] }, s) : new THREE.Box3();
       const azarahBox = amosBoxToWorld(
         { x: [-50, 100], y: [0, 110], z: [-54, 54] },
@@ -640,6 +652,8 @@ export class PortalVisibilityGraph {
       const harMaxZ = isHerod ? Math.max(HERODIAN_AMOS.sw[1], HERODIAN_AMOS.se[1], 250) : 250;
 
       const harBox = amosBoxToWorld({ x: [harMinX, harMaxX], y: [-10, 118], z: [harMinZ, harMaxZ] }, s);
+      const { azarah: az, nashim: nz } = sheni;
+      this.screens = [[az.x0, az.x1, az.halfWidth, lv.kohanim + 18, lv.kohanim, [-80, -50, -20]], [nz.x0, nz.x1, nz.halfWidth, lv.nashim + 14, lv.nashim, [(nz.x0 + nz.x1) / 2]]];
       const nashimBox = amosBoxToWorld(
         { x: [sheni.nashim.x0, sheni.nashim.x1], y: [lv.nashim, lv.nashim + 22], z: [-sheni.nashim.halfWidth, sheni.nashim.halfWidth] },
         s,
@@ -906,12 +920,7 @@ export class PortalVisibilityGraph {
    * over the head of the stairs, through the open north end of the hood, and in under the edge of the court.
    */
   looksIntoHuldah(eye: THREE.Vector3, box: THREE.Box3): boolean {
-    // The walls of the two inner courts stand between.
-    for (const id of [CELL_AZARAH, CELL_EZRAS_NASHIM] as const) {
-      const { bounds, wallTopMeters } = this.cells[id]!;
-      if (eye.y < wallTopMeters && bounds.containsPoint(eye)) return false;
-    }
-    for (const { layout: { shaft, exit, exitY, deckBase, half, profile }, inverse, shell } of this.tunnels) {
+    for (const { layout: { shaft, exit, exitY, deckBase, half, profile }, mouth, inverse, shell } of this.tunnels) {
       if (!shell.intersectsBox(box)) continue;
       const { x, y, z } = this.mouthEye.copy(eye).applyMatrix4(inverse);
       const away = shaft - z;
@@ -919,7 +928,23 @@ export class PortalVisibilityGraph {
       // Too steep, and the hood hides the mouth. Too flat, and the court before the stairs hides it.
       if (y - profile(shaft) > away * HULDAH_MOUTH.steepest || (y - deckBase) * (shaft - exit) < (exitY - deckBase) * away) continue;
       // Between the side walls, at the end of the hood and at the mouth.
-      if (Math.abs(x) - half < 2 * half * (away / HULDAH_MOUTH.hood - 1)) return true;
+      if (Math.abs(x) - half < 2 * half * (away / HULDAH_MOUTH.hood - 1) && !this.courtsHide(eye, mouth, half)) return true;
+    }
+    return false;
+  }
+
+  /** Whether a wall of an inner court stands before the whole mouth of a stair, which is `half` metres wide on each side. */
+  private courtsHide(eye: THREE.Vector3, mouth: THREE.Vector3, half: number): boolean {
+    const unit = AMAH * this.amahScale, shift = SCALE_PIVOT_METERS[0] * (1 - this.amahScale);
+    const ex = (eye.x - shift) / unit, ez = eye.z / unit, dx = (mouth.x - eye.x) / unit, dz = mouth.z / unit - ez;
+    for (const [x0, x1, deep, top, sill, gates, west = 5] of this.screens) for (let side = 0; side < 4; side++) {
+      const t = side < 2 ? ((side ? x1 : x0) - ex) / dx : ((side < 3 ? -deep : deep) - ez) / dz;
+      const y = (eye.y + t * (mouth.y - eye.y)) / unit;
+      if (!(t > 0 && t < 1 && y < top)) continue;
+      const u = side < 2 ? ez + t * dz : ex + t * dx, wide = half * t / unit;
+      if (side < 2 ? Math.abs(u) + wide > deep : u - wide < x0 || u + wide > x1) continue;
+      // Not through an open gate, 10 amos wide.
+      if (y < sill || (side < 2 ? Math.abs(u) > (side ? 5 : west) + wide : gates.every((gate) => Math.abs(u - gate) > 5 + wide))) return true;
     }
     return false;
   }

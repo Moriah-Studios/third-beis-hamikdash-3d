@@ -57,7 +57,7 @@ import type { AmahStandardId } from '../data/units';
 import { drawerCoversScene } from '../ui/drawerDock';
 import { yatziaGround } from './chamberGround/rishon';
 import {
-  ezraMokedGround, ezraStoreRoomGround, inMokedFootprint, inTadiStairwell, mokedUndergroundSolids, sheniAzarahChambers, sheniMokedTunnelInfo, tadiX,
+  chelRampartGround, chelWrapGround, courtPlan, ezraMokedGround, ezraStoreRoomGround, inMokedFootprint, inTadiStairwell, mokedUndergroundSolids, sheniAzarahChambers, sheniMokedTunnelInfo, tadiX,
 } from './chamberGround/sheniCourt';
 import { ezraHouseSides, herodianHouse } from './chamberGround/sheniUpper';
 import { cornerKitchenGround, gateRoomGround, twoRowLishkosGround } from './chamberGround/shlishi';
@@ -884,6 +884,43 @@ function hillBySteps(x: number, z: number, away: number): number {
   if (away >= DRAWN_HILL.reach + DRAWN_HILL.fade) return smooth;
   return THREE.MathUtils.lerp(drawnTerrainHeightAt(x, z), smooth, THREE.MathUtils.clamp((away - DRAWN_HILL.reach) / DRAWN_HILL.fade, 0, 1));
 }
+
+/**
+ * The pilasters of the hood over the exit stairs of a Huldah Gate, in amos on the face of the gate: half their width, how far they stand out, and the
+ * same for the plinth under each. The base course runs along the walls between them. `builders/templeEras.ts` draws the stonework from this.
+ */
+export const HULDAH_HOOD = {
+  base: { out: 0.3, high: 1.1 },
+  post: { half: 0.62, out: 0.42, wider: 0.16, plinthOut: 0.6, plinthHigh: 1.15 },
+  portal: { half: 0.62, out: 0.46, wider: 0.18, plinthOut: 0.64, plinthHigh: 1.14 },
+  /** The post at the end of each balustrade, and the plinth under it. */
+  end: { long: 1.8, inner: 0.2, outer: 0.2, high: 4.02, plinth: { long: 1.92, inner: 0.24, outer: 0.32, high: 0.7 } },
+} as const;
+/** The middle of each pilaster, along the long sides, along the south gable, and beside the portal (on both sides of the axis). */
+export function huldahHoodPosts(clear: number, outer: number, north: number, south: number): { sides: number[]; gable: number[]; portal: number } {
+  const four = (from: number, to: number): number[] => Array.from({ length: 4 }, (_, i) => THREE.MathUtils.lerp(from + 0.75, to - 0.75, i / 3));
+  return { sides: four(north, south), gable: four(-outer, outer), portal: (clear + 0.3 + outer) / 2 };
+}
+/** Those stones as blocks for the ground. `u` runs along the face of the gate and `d` out from it, and `high` is above the court. */
+function huldahHoodStones(clear: number, outer: number, north: number, south: number, stairhead: number): { u: Span; d: Span; high: number }[] {
+  const { base, post, portal, end } = HULDAH_HOOD;
+  const { sides, gable, portal: beside } = huldahHoodPosts(clear, outer, north, south);
+  const tall = 12;
+  const stones: { u: Span; d: Span; high: number }[] = [{ u: [-outer - base.out, outer + base.out], d: [south, south + base.out], high: base.high }];
+  const pilaster = (c: number, { half, out, wider, plinthOut, plinthHigh }: typeof post | typeof portal, at: (along: Span, out: number) => { u: Span; d: Span }): void => {
+    stones.push({ ...at([c - half, c + half], out), high: tall }, { ...at([c - half - wider, c + half + wider], plinthOut), high: plinthHigh });
+  };
+  for (const u of gable) pilaster(u, post, (along, out) => ({ u: along, d: [south, south + out] }));
+  for (const s of [-1, 1]) {
+    const span = (from: number, to: number): Span => s < 0 ? [-to, -from] : [from, to];
+    stones.push({ u: span(outer, outer + base.out), d: [north, south], high: base.high });
+    for (const d of sides) pilaster(d, post, (along, out) => ({ u: span(outer, outer + out), d: along }));
+    pilaster(s * beside, portal, (along, out) => ({ u: along, d: [north - out, north] }));
+    for (const { long, inner, outer: past, high } of [end, end.plinth]) stones.push({ u: span(clear - inner, outer + past), d: [stairhead - long, stairhead], high });
+  }
+  return stones;
+}
+
 /** The distance in metres to the nearer flight of the Southern Steps, from a point in amos in the frame of the flights. */
 function southernStepsAway(x: number, z: number, specs: typeof SHENI_HULDAH_SPECS | typeof EXISTING_HULDAH_SPECS): number {
   const cos = Math.cos(HERODIAN_WALLS_AMOS.southYaw), sin = Math.sin(HERODIAN_WALLS_AMOS.southYaw);
@@ -1416,7 +1453,73 @@ const evenHashtiyahDx = (reading: ShittahOptions): number =>
 /** The gates in the south of Bayis Rishon, one over the stairs of the mount and one in the wall of the great court, on the axis x = 0. Both are drawn from this. */
 export const RISHON_SOUTH_GATE = { half: 8, high: 10, pier: 3.4 } as const;
 
-function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadWall = true): Solid[] {
+/**
+ * A gate in a wall along X or Z, as `courtGate` in `builders/templeEras.ts` draws it: two piers with the beams over them, and two leaves that stand
+ * open into the court. `inner` and `outer` are the faces of the wall. A leaf is 0.3 thick, with panels 0.16 proud.
+ */
+function rishonGate(along: 'x' | 'z', inner: number, outer: number, half: number, high: number): Solid[] {
+  const { pier } = RISHON_SOUTH_GATE;
+  const block = (a: Span, c: Span, top: number): Solid => along === 'x' ? body(...a, ...c, 0, top) : body(...c, ...a, 0, top);
+  return [
+    ...wall(along, -half - pier, half + pier, inner - 0.5, outer + 0.5, 0, high + 2, [{ a: -half, b: half, to: high }]),
+    ...[-1, 1].flatMap((s) => {
+      const beside = (from: number, to: number): Span => s < 0 ? [-to, -from] : [from, to];
+      return [block(beside(half, half + pier + 0.3), [inner - 0.8, outer + 0.8], 0.9), block(beside(half - 0.46, half), [inner - half, inner], high - 0.3)];
+    }),
+  ];
+}
+
+/**
+ * The way from the south stairs of the hill up to the gate of Bayis Rishon over them. The stairs belong to the hill and keep their place on the axis
+ * of the world. The gate belongs to the model of the Temple. With a longer amah it moves to the east of them, and out past the edge of the terrace.
+ * So a landing leads from the gate to the west, on masonry that rises from the hillside, and a flight as wide as the stairs comes down on to them,
+ * half an amah up and half an amah on for each step. The sources do not describe it. All measures are in amos of the model.
+ */
+export interface RishonSouthWay {
+  /** The outer edges of the stairs with their parapets, and the clear width between. */
+  readonly stairs: Span;
+  readonly clear: Span;
+  /** The east end of the landing, and the thickness of its own parapets. */
+  readonly east: number;
+  readonly thick: number;
+  /** From the edge of the terrace, under the gate, to the outer face of its wall, the edge of the landing, and the foot of the flight. */
+  readonly z: readonly [terrace: number, gate: number, edge: number, foot: number];
+  readonly steps: number;
+  readonly rail: number;
+  /** The foot of the masonry, within the hillside. */
+  readonly base: number;
+}
+export function rishonSouthWay(amahMeters: number): RishonSouthWay | null {
+  if (amahMeters === BASE_AMAH_METERS) return null;
+  const { from, to, cross, halfWidth, yFrom, yTo } = MOUNT_APPROACHES.find(({ id }) => id === 'south')!;
+  const shift = SCALE_PIVOT_AMOS[0] * (BASE_AMAH_METERS - amahMeters);
+  const spread = (half: number): Span => [(cross - half - shift) / amahMeters, (cross + half - shift) / amahMeters];
+  const [gate, edge] = [249.5, 254.5];
+  /** The even slope of the old stairs, on which people walk. */
+  const slope = (z: number): number => THREE.MathUtils.lerp(yFrom, yTo, (z * amahMeters - from) / (to - from)) / amahMeters;
+  let steps = 1;
+  while (-(steps + 1) / 2 > slope(edge + (steps + 1) / 2)) steps++;
+  // The new parapets take in the old ones, which are 0.7 m thick with a coping 0.1 m wider.
+  const [stairs, clear] = [spread(halfWidth + 0.96), spread(halfWidth - 0.18)];
+  const east = RISHON_SOUTH_GATE.half + RISHON_SOUTH_GATE.pier + 1.2;
+  const foot = edge + steps / 2;
+  let low = Infinity;
+  for (const x of [stairs[0], stairs[1], east]) for (const z of [from / amahMeters, gate, edge, foot]) low = Math.min(low, terrainHeightAt(x * amahMeters + shift, z * amahMeters));
+  return { stairs, clear, east, thick: 0.8, z: [from / amahMeters - 0.1, gate, edge, foot], steps, rail: 1.5, base: (low - 4) / amahMeters };
+}
+function rishonSouthWayGround(way: RishonSouthWay): Solid[] {
+  const { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, rail, base } = way;
+  const tread = (z: number): number => -0.5 * THREE.MathUtils.clamp(Math.ceil((z - edge) * 2), 1, steps);
+  return [
+    { x: [stairs[0], east], z: [terrace, edge], base, top: () => 0 },
+    { x: clear, z: [edge, foot], base, top: (_, z) => tread(z) },
+    ...([[stairs[0], clear[0]], [clear[1], stairs[1]]] as const).map((x): Solid => ({ x, z: [edge, foot], base, noFloor: true, top: (_, z) => tread(z) + rail })),
+    body(stairs[0], clear[0], gate, edge, 0, rail), body(clear[1], east, edge - thick, edge, 0, rail), body(east - thick, east, gate, edge, 0, rail),
+  ];
+}
+
+function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadWall = true, amahMeters: number = BASE_AMAH_METERS): Solid[] {
+  const southWay = rishonSouthWay(amahMeters);
   const dx = evenHashtiyahDx(reading);
   const { dais, shade, goldWork, innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, shulchanRowsZ, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
@@ -1426,14 +1529,15 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
     mount(0),
     // Outer gate steps descending from the 500×500 Har HaBayis plateau (y = 0) down to the Square approach terrace (y = -3.5)
     slab(249.5, 253.0, -8.5, 8.5, 0), slope('x', 260.8, 253.0, -3.5, 0, -8.5, 8.5),
-    slab(-8.5, 8.5, 249.5, 253.0, 0), slope('z', 260.8, 253.0, -3.5, 0, -8.5, 8.5),
+    ...(southWay ? rishonSouthWayGround(southWay) : [slab(-8.5, 8.5, 249.5, 253.0, 0), slope('z', 260.8, 253.0, -3.5, 0, -8.5, 8.5)]),
     slab(14.5, 25.5, -253.0, -249.5, 0), slope('z', -260.8, -253.0, -3.5, 0, 14.5, 25.5),
     slab(-253.0, -249.5, -5.5, 5.5, 0), slope('x', -260.8, -253.0, -3.5, 0, -5.5, 5.5),
     slab(oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4, 0.03), slab(ic.x0 - 3, ic.x1 + 3, ic.z0 - 3, ic.z1 + 3, court),
-    ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8, to: 7.5 }], s: [{ a: -south.half, b: south.half, to: 7.5 }] }),
-    // The piers of the gate over the south stairs of the mount, and the beams over them.
-    ...wall('x', -south.half - south.pier, south.half + south.pier, 246, 250, 0, south.high + 2, [{ a: -south.half, b: south.half, to: south.high }]),
-    ...enclosure(ic.x0, ic.x1, ic.z0, ic.z1, 3, 0, 6.9, { e: [{ a: -5, b: 5, to: 6 }] }),
+    ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8 }], s: [{ a: -south.half, b: south.half }] }),
+    // The two gates of the great court, that over the south stairs of the mount, and that of the inner court.
+    ...rishonGate('z', oc.x1, oc.x1 + 4, 8, 10), ...rishonGate('x', oc.z1, oc.z1 + 4, south.half, south.high),
+    ...rishonGate('x', 246.5, 249.5, south.half, south.high), ...rishonGate('z', ic.x1, ic.x1 + 3, 5, 8),
+    ...enclosure(ic.x0, ic.x1, ic.z0, ic.z1, 3, 0, 6.9, { e: [{ a: -5, b: 5 }] }),
     slab(dais.x - dais.half, dais.x + dais.half, dais.z - dais.half, dais.z + dais.half, court + dais.height),
     ...Array.from({ length: 5 }, (_, i) => slab(dais.x + dais.half + 0.6 * i, dais.x + dais.half + 0.6 * (i + 1), dais.z - 1.3, dais.z + 1.3, court + (5 - i) * 0.5)),
     ...[-6, 0, 6].flatMap(dx => [-3, 3].map(dz => drum(shade.x + dx, shade.z + dz, 0.35, court, court + 6.45))),
@@ -1531,8 +1635,11 @@ function soregSides(x0: number, x1: number, z: number, post: number, { n, s, e }
  * - `steps`: it goes on down over the steps of the Chel, so that one can walk on to it from below,
  * - `terrace`: there is no room for that, so its last step is a short floor at the top of the Chel,
  * - `joint`: it meets the flight of the next gate on a landing half way down. From there a second flight turns back outside the
- *   first and comes down toward the gate, beside the entrance through the Soreg before it.
- * Beis HaMoked, the third gate in the north, is a building of its own.
+ *   first and comes down toward the gate, beside the entrance through the Soreg before it,
+ * - `gazis`: it ends on the terrace of Lishkas HaGazis, from which a flight goes down (`gazisWay`),
+ * - `closed`: a chamber stands there, so the landing ends at its wall.
+ * Beis HaMoked, the third gate in the north, is a building of its own. The ends below are those in the order of the Mishnah.
+ * `azarahGates` gives them for every plan of the chambers.
  */
 export const AZARAH_GATES = {
   half: 5, high: 20,
@@ -1541,7 +1648,7 @@ export const AZARAH_GATES = {
   /** Half the width of the landing, the depth of landing and flights from the wall, and where their parapet begins and how high it is. */
   landing: 5.4, deep: 4.4, parapet: 3.95, rail: 1.5,
   /** Length of the floor past the last step of a flight that does not go on down. */
-  past: { steps: 0, terrace: 1, joint: 1.6 },
+  past: { steps: 0, terrace: 1, joint: 1.6, gazis: 0, closed: 1.65 },
   /**
    * The flight that turns back at a joint: the height of its landing above the ground, the number of its steps, how far it stands out
    * from the wall, and where its parapet begins. It ends 1.4 amos to the side of the entrance, and stays within the rampart of the Rambam.
@@ -1556,16 +1663,20 @@ export const AZARAH_GATES = {
   ],
 } as const;
 
+export type AzarahGateEnd = keyof typeof AZARAH_GATES.past;
+export interface AzarahGate { readonly x: number; readonly side: 1 | -1; readonly ends: readonly [west: AzarahGateEnd, east: AzarahGateEnd] }
+
 /** The steps of one flight: `main` as far as its parapet goes, half an amah above where it ends, and `all` with those over the Chel. `foot` is the top of the Chel. */
-export function azarahGateSteps(end: 'steps' | 'terrace' | 'joint', floor: number, foot: number): { main: number; all: number } {
+export function azarahGateSteps(end: AzarahGateEnd, floor: number, foot: number): { main: number; all: number } {
+  if (end === 'closed') return { main: 0, all: 0 };
   const main = Math.round((floor - (end === 'joint' ? AZARAH_GATES.turn.height : foot)) * 2) - 1;
   // At its outer edge the Chel lies `deep` below its top, so there the last step is level with a step of the Chel.
   return { main, all: end === 'steps' ? main + 1 + Math.floor(AZARAH_GATES.deep) * 2 : main };
 }
 
 /** Landings, flights, parapets and open leaves of those gates. `line` is the outer face of the wall and `inner` its inner face. */
-export function azarahGateGround(inner: number, line: number, floor: number, foot: number): Solid[] {
-  const { half, high, clear, inwards, landing, deep, parapet, rail, past, turn, gates } = AZARAH_GATES;
+export function azarahGateGround(inner: number, line: number, floor: number, foot: number, gates: readonly AzarahGate[]): Solid[] {
+  const { half, high, clear, inwards, landing, deep, parapet, rail, past, turn } = AZARAH_GATES;
   return gates.flatMap(({ x, side, ends }): Solid[] => {
     const span = (near: number, far: number): Span => side > 0 ? [near, far] : [-far, -near];
     const out = (e: number, near: number, far: number): Span => e > 0 ? [x + near, x + far] : [x - far, x - near];
@@ -1588,8 +1699,13 @@ export function azarahGateGround(inner: number, line: number, floor: number, foo
           ];
         };
         return [
-          { x: out(e, landing, landing + all / 2), z: span(line, line + deep), base: -1, top: tread },
-          { x: out(e, landing, landing + main / 2), z: span(line + parapet, line + deep), base: -1, noFloor: true, top: (px) => tread(px) + rail },
+          ...(end === 'closed' ? [
+            slab(...out(e, landing, landing + past.closed), ...span(line, line + deep), floor),
+            body(...out(e, landing, landing + past.closed), ...span(line + parapet, line + deep), foot, floor + rail),
+          ] : [
+            { x: out(e, landing, landing + all / 2), z: span(line, line + deep), base: -1, top: tread },
+            { x: out(e, landing, landing + main / 2), z: span(line + parapet, line + deep), base: -1, noFloor: true, top: (px: number) => tread(px) + rail },
+          ]),
           ...(end === 'terrace' ? [slab(...out(e, landing + all / 2, landing + all / 2 + past[end]), ...span(line, line + deep), foot)] : []),
           ...(end === 'joint' ? turnedFlight(landing + all / 2) : []),
           body(...out(e, clear, half), ...span(inner - inwards, line), floor, floor + high),
@@ -2132,6 +2248,9 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       orientedBox(gate, southYaw, -outerHalf, outerHalf, SHENI_SHAFT_D - 0.2, SHENI_SHAFT_D + 1.35, -1.55, 14.5, true),
       // Vaulted roof of the exit hood
       orientedBox(gate, southYaw, -outerHalf, outerHalf, SHENI_HOOD_D, SHENI_SHAFT_D + 0.05, 11.2, 14.5, true),
+      // What stands out from its walls: pilasters, their plinths and the base course.
+      ...huldahHoodStones(clearHalf, outerHalf, SHENI_HOOD_D, SHENI_SHAFT_D + 1.35, SHENI_EXIT_D - 1)
+        .map(({ u, d, high }) => orientedBox(gate, southYaw, ...u, ...d, -0.1, high, true)),
     );
   }
 
@@ -2160,6 +2279,8 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
       x: [w0 - 6, w1 + 6], z: [-out - 6, out + 6], base: -1,
       top: (x, z) => (inMokedFootprint(x, z) ? -Infinity : 6 - THREE.MathUtils.clamp(Math.max(w0 - x, x - w1, Math.abs(z) - out), 0, 6)),
     },
+    ...(reading.chelStepsWrap === 'three_side_wrap' ? chelWrapGround(reading.chelGeometry === 'rambam_rampart') : []),
+    ...(reading.chelGeometry === 'rambam_rampart' ? chelRampartGround(courtPlan(reading)) : []),
     // Ezras Nashim with its four gates, its chambers and the columns of the gallery.
     slab(nz.x0, w1, -out, out, nashim),
     // The north and south walls: whole below the gallery floor except at the gate, and above it pierced by the four doors of the stairs outside.
@@ -2199,7 +2320,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     }),
     ...duchanGround(yisrael, court, half, reading.duchanSteps === 'tanna_kamma'),
     { x: [w0, 10], z: [-out, out], base: -1, top: (x, z) => (inMokedFootprint(x, z) ? -Infinity : court) },
-    ...mokedUndergroundSolids(lv.kohanim),
+    ...mokedUndergroundSolids(lv.kohanim, reading.beisHaMokedLambsCorner),
     ...wall('z', -half, half, w0, az.x0, 0, 46),
     ...sheniAzarahChambers(reading),
     // The chambers of Pinchas HaMalbish and Osei Chavitin open towards the central passage.
@@ -2232,7 +2353,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   ];
 }
 
-const ERA_GROUNDS: Readonly<Record<EarlierEra, (turns: VesselTurns, reading: ShittahOptions, rishonBroadWall?: boolean) => Solid[]>> = {
+const ERA_GROUNDS: Readonly<Record<EarlierEra, (turns: VesselTurns, reading: ShittahOptions, rishonBroadWall?: boolean, amahMeters?: number) => Solid[]>> = {
   mishkan: (turns, reading) => mishkanGround(turns, reading), shiloh: shilohGround,
   givon: (turns, reading) => mishkanGround(turns, reading, true), bayis_rishon: rishonGround, bayis_sheni_ezra: ezraGround, bayis_sheni: sheniGround,
 };
@@ -2410,6 +2531,7 @@ function groundOf(
   reading: ShittahOptions = DEFAULT_SHITTAH,
   existingPlatformOn = true,
   rishonBroadWall = true,
+  amahMeters: number = BASE_AMAH_METERS,
 ): readonly Solid[] {
   if (era === 'bayis_shlishi') return thirdGround(reading, existingPlatformOn);
   // The close rows of vessels in Bayis Rishon have no room to turn, and stay as they are (see `applyToEra` in builders/shittahVisuals.ts).
@@ -2417,14 +2539,14 @@ function groundOf(
   const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
     ? `:${reading.heichalDoors}:${reading.ulamRovadin}:${reading.duchanSteps}:${reading.sheniParochesCount}:${reading.nikanorStepsCurve}:${reading.hakhelBimahLocation}`
     : '';
-  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}:${reading.ezrasNashimGallery}:${reading.lishkasHaEtzLayout}:${reading.beisHaMokedLambsCorner}` : '';
+  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}:${reading.ezrasNashimGallery}:${reading.lishkasHaEtzLayout}:${reading.beisHaMokedLambsCorner}:${reading.chelGeometry}:${reading.chelStepsWrap}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
   const mishkanExtra = era === 'mishkan' || era === 'givon' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
-  const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}:${reading.rishonYatziaStairs}` : '';
+  const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}:${reading.rishonYatziaStairs}:${amahMeters}` : '';
   const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanExtra}${rishonExtra}`;
   let solids = eraGrounds.get(key);
   if (!solids) {
-    solids = ERA_GROUNDS[era](vesselTurns(orientation), reading, rishonBroadWall);
+    solids = ERA_GROUNDS[era](vesselTurns(orientation), reading, rishonBroadWall, amahMeters);
     if (era === 'bayis_sheni' || era === 'bayis_sheni_ezra') solids = [...solids, ...hakhelPlatformGround(era, reading.hakhelBimahLocation)];
     eraGrounds.set(key, solids);
   }
@@ -2669,7 +2791,7 @@ export class WalkGround {
   amosX(x: number): number { return this.amahMeters === BASE_AMAH_METERS ? x / AMAH : (x - this.xOffset) / this.amahMeters; }
 
   private refreshSolids(): void {
-    const solids = this.presentOnly ? todayGround() : groundOf(this.era, this.reading, this.existingPlatform, this.rishonBroadWall);
+    const solids = this.presentOnly ? todayGround() : groundOf(this.era, this.reading, this.existingPlatform, this.rishonBroadWall, this.amahMeters);
     if (this.amahMeters === BASE_AMAH_METERS) {
       this.indexSolids(solids);
       return;

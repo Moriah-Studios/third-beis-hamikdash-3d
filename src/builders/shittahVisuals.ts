@@ -20,6 +20,8 @@ import type { Bounds, SoregKind, SoregRun, Vec3 } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { DEFAULT_SHITTAH } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
+import { AMAH_STANDARDS } from '../data/units';
+import { COURT_PLANS, courtPlan } from '../cinematic/chamberGround/sheniCourt';
 import { CEDAR_ALTAR as CEDAR_ALTAR_SIZE, EZRAS_NASHIM_THIRD, NASHIM_STEPS, STEP_EILIM, STEP_WINGS, vesselTurns } from '../specs/shittos';
 import { buildStepWings } from './stepWings';
 import { setShownMountHalf, terrainHeightAt } from '../engine/scene';
@@ -1010,6 +1012,8 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'sheni-lion-rambam-taper': ({ lionFootprint }) => lionFootprint === 'rambam_taper',
   'sheni-chambers-middos': ({ sheniChambersOrder }) => sheniChambersOrder === 'middos',
   'sheni-chambers-rambam': ({ sheniChambersOrder }) => sheniChambersOrder === 'rambam',
+  // The stairs beside the chambers of the Azarah, and the rampart before them, in each plan of these chambers.
+  ...Object.fromEntries(COURT_PLANS.flatMap((plan) => ['court', 'rampart'].map((part) => [`sheni-${part}-${plan}`, (options: ShittahOptions) => courtPlan(options) === plan]))),
   'sheni-ulam-landings': ({ ulamRovadin }) => ulamRovadin !== 'rambam_wall_bands',
   'sheni-ulam-wall-bands': ({ ulamRovadin }) => ulamRovadin === 'rambam_wall_bands',
   'sheni-ulam-steps-landings': ({ ulamRovadin }) => ulamRovadin === 'stair_landings',
@@ -1027,6 +1031,8 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'mishkan-hair-r-yehudah-raised': ({ mishkanYeriosSide }) => mishkanYeriosSide === 'r_yehudah_to_sockets',
   'mishkan-roof-flat': ({ mishkanRoof }) => mishkanRoof === 'rashi_flat',
   'mishkan-roof-raised': ({ mishkanRoof }) => mishkanRoof === 'netziv_raised_ohel',
+  // The way up to the south gate of the mount, for each length of the amah.
+  ...Object.fromEntries(Object.keys(AMAH_STANDARDS).map((id) => [`rishon-south-way-${id}`, ({ amahStandard }: ShittahOptions) => amahStandard === id])),
   'rishon-ten-active': ({ rishonTenVessels }) => rishonTenVessels === 'all_ten_active',
   'rishon-ten-moshe-only': ({ rishonTenVessels }) => rishonTenVessels === 'moshe_only',
   'sheni-soreg-limestone': ({ soregMaterial }) => soregMaterial === 'limestone_lattice',
@@ -1058,6 +1064,8 @@ const VARIANT_VISIBILITY: Readonly<Record<string, (options: ShittahOptions) => b
   'sheni-chel-rampart': ({ chelGeometry }) => chelGeometry === 'rambam_rampart',
   'rishon-jambs-chamfered': ({ rishonDevirDoorposts }) => rishonDevirDoorposts === 'rashi_chamfered_five',
   'rishon-jambs-rectangular': ({ rishonDevirDoorposts }) => rishonDevirDoorposts === 'ralbag_rectangular',
+  'sheni-chel-steps-free': ({ chelGeometry }) => chelGeometry !== 'rambam_rampart',
+  'sheni-chel-steps-rampart': ({ chelGeometry }) => chelGeometry === 'rambam_rampart',
   'sheni-chel-steps-wrap': ({ chelStepsWrap }) => chelStepsWrap === 'three_side_wrap',
   'sheni-amaltraos-projecting': ({ ulamAmaltraos }) => ulamAmaltraos === 'projecting_cedar',
   'sheni-raavad-timber': ({ sheniAzarahTimber }) => sheniAzarahTimber === 'raavad_wood_panel',

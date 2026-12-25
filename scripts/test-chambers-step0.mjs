@@ -4,7 +4,7 @@
  * chamber is in, and what shows in the stairs of the gates.
  *
  *   node scripts/test-chambers-step0.mjs                 # everything, about a minute
- *   node scripts/test-chambers-step0.mjs --part=mount    # one part: data, watch, mount, walk:<era>, planes:<era>
+ *   node scripts/test-chambers-step0.mjs --part=mount    # one part: data, watch, mount, court, court:<plan>, south, walk:<era>, planes:<era>
  *
  * The parts run in processes of their own, at most four at a time.
  */
@@ -19,7 +19,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const SELF = fileURLToPath(import.meta.url);
 const ERAS = ['bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
 const PARTS = [
-  'walk:bayis_shlishi', 'walk:bayis_sheni', 'watch', 'walk:bayis_sheni_ezra', 'walk:bayis_rishon', 'mount', 'data', ...ERAS.map((era) => `planes:${era}`),
+  'court:middos', 'court:haetz_rear', 'court:rambam', 'court:rambam_haetz_rear', 'court', 'walk:bayis_shlishi', 'walk:bayis_sheni', 'watch', 'south', 'walk:bayis_sheni_ezra', 'walk:bayis_rishon', 'mount', 'data', ...ERAS.map((era) => `planes:${era}`),
 ];
 
 const middle = ([a, b]) => (a + b) / 2;
@@ -78,6 +78,7 @@ async function runPart(part) {
   /** Names that the app keeps to itself, and that these checks look at. */
   const peek = {
     '/src/engine/visibility.ts': 'export { classifySubterranean as __classifySubterranean };',
+    '/src/builders/shittahVisuals.ts': 'export { VARIANT_VISIBILITY as __variants };',
     // Notes each figure and each thing that the festivals put down. `figure` tells whether it sits.
     '/src/builders/festivalStaging.ts': `
       { const made = new WeakMap(), { shape, figure, still, many } = Kit.prototype;
@@ -111,11 +112,11 @@ async function runPart(part) {
       console.log(`  PASS  ${name}${note ? ` — ${note}` : ''}`);
     } catch (error) {
       bad += 1;
-      console.log(`  FAIL  ${name}\n        ${String(error?.message ?? error).split('\n').slice(0, 14).join('\n        ')}`);
+      console.log(`  FAIL  ${name}\n        ${String(error?.message ?? error).split("\n").slice(0, 34).join('\n        ')}`);
     }
   };
   const [kind, era] = part.split(':');
-  await { data: checkData, watch: checkWatch, mount: checkMount, walk: checkWalk }[kind]({ load, check, era });
+  await { data: checkData, watch: checkWatch, mount: checkMount, court: checkCourt, south: checkSouth, walk: checkWalk }[kind]({ load, check, era });
   await vite.close();
   return bad ? 1 : 0;
 }
@@ -128,7 +129,8 @@ async function checkData({ load, check }) {
   const { SOURCE_ENTRIES } = await load('data/sources');
   const { CERTAINTY_META } = await load('data/certaintyLevels');
   const { WALL_COLLIDERS, validateBlueprint } = await load('data/dimensions');
-  const inReading = (row) => ({ ...DEFAULT_SHITTAH, ...Object.fromEntries(Object.entries(row.when ?? {}).map(([key, values]) => [key, values[0]])) });
+  const firstOf = ({ when }) => Object.fromEntries(Object.entries(when ?? {}).map(([key, values]) => [key, values[0]]));
+  const inReading = (row) => ({ ...DEFAULT_SHITTAH, ...firstOf(row) });
 
   await check('the catalog has 79 chambers, each with a box, a zone, a certainty and a source that exists', () => {
     assert.equal(CHAMBERS.length, 79);
@@ -156,9 +158,9 @@ async function checkData({ load, check }) {
     for (const row of CHAMBERS) {
       // The posts of the Levi'im are spread over the whole mount.
       if (!row.located || row.id === 'sheni-levite-posts') continue;
-      const reading = inReading(row);
-      assert.ok(chamberStands(row, reading));
-      for (const { box, zone } of row.rooms) {
+      for (const room of row.rooms) {
+        const { box, zone } = room, reading = { ...inReading(row), ...firstOf(room) };
+        assert.ok(chamberStands(row, reading) && chamberStands(room, reading));
         assert.equal(kedushahZoneAt(row.era, middle(box.x), middle(box.z), reading, box.y[0]).id, zone ?? row.kedushahZone, `${row.id}, at ${middle(box.x)}, ${box.y[0]}, ${middle(box.z)}`);
         rooms += 1;
       }
@@ -258,7 +260,17 @@ async function checkWatch({ load, check }) {
           if (era.startsWith('bayis_sheni')) assert.ok(pz < -67.5, `${key} at z = ${pz.toFixed(2)} is not in the outer half of Beis HaMoked`);
         }
       }
-      const sleepers = resting.filter(({ key }) => /^sleeper/.test(key)).length;
+      const asleep = resting.filter(({ key }) => /^sleeper/.test(key)), sleepers = asleep.length;
+      // "Between north and south", and never between east and west (Beis HaBechirah 7:9). In Ezra's time the two lie straight, with their garments, over an amah from the holy half.
+      for (const { at: [x, , z], turn } of asleep) {
+        assert.ok(Math.abs(Math.sin(turn)) < (era === 'bayis_sheni_ezra' ? 0.1 : 0.45), `The sleeper at (${x.toFixed(1)}, ${z.toFixed(1)}) lies between east and west`);
+        if (era === 'bayis_sheni_ezra') for (const [u, v] of [[-0.5, -1.75], [0.5, -1.75], [-0.5, 1.95], [0.5, 1.95]]) {
+          assert.ok(z - u * Math.sin(turn) + v * Math.cos(turn) < -68.5, 'A sleeper reaches the stones of the border');
+        }
+      }
+      if (era === 'bayis_sheni_ezra') assert.equal(sleepers, 2);
+      // The two elders at the north wall of Herod's hall sit on the ledge from x = -82.35 to -75.
+      if (era === 'bayis_sheni') for (const { at: [x] } of resting.filter(({ key, at }) => key.startsWith('elder') && at[2] < -75)) assert.ok(x > -82.35 + 0.7 && x < -75 - 0.7, `An elder at x = ${x} sits partly off the ledge`);
       if (era === 'bayis_rishon' || era === 'bayis_shlishi') assert.equal(resting.length, 0, 'No source tells of a Beis HaMoked here, so the watch stands');
       assert.ok(!staged.some(({ name }) => name === 'Beis HaMoked'), 'A second Beis HaMoked is built over the first');
       return `${watch.length} things by the fire, ${resting.length} at rest, ${sleepers} asleep`;
@@ -335,9 +347,24 @@ async function checkMount({ load, check }) {
     };
     for (const [gate, x] of [['doubleGate', -49], ['tripleGate', 25]]) {
       for (const eye of [[x, 6, 160], [x, 45, 140], [x + 15, 14, 165]]) assert.ok(sees(gate, ...eye), `${gate}: hidden from ${eye}`);
-      // From the south, from over the hood (30 m up it is just too steep), from beside the stairs, along the paving, and from within the walls of the Azarah and of Ezras Nashim.
-      for (const eye of [[x, 6, 240], [x, 30, 180], [x, 60, 195], [x + 40, 20, 195], [x, 2, 60], [-20, 9.5, -10], [50, 5, 0]]) assert.ok(!sees(gate, ...eye), `${gate}: drawn for ${eye}`);
+      // From the south, from over the hood (30 m up it is just too steep), from beside the stairs, along the paving, from within the Azarah, and from
+      // the north, where the walls of the Azarah stand between, also for whoever is higher than the man on its floor.
+      for (const eye of [[x, 6, 240], [x, 30, 180], [x, 60, 195], [x + 40, 20, 195], [x, 2, 60], [-20, 9.5, -10], [0, 12, -38], [-30, 14, -60], [60, 9, -45]]) assert.ok(!sees(gate, ...eye), `${gate}: drawn for ${eye}`);
+      // Over the walls he sees them again.
+      assert.ok(sees(gate, x, 34, 20), `${gate}: hidden from over the Azarah`);
     }
+    // From Ezras Nashim the line to the Triple Gate goes out through the open gate in the south, and that to the Double Gate meets the wall. The same in the Azarah with the gate at x = -50.
+    assert.ok(sees('tripleGate', 50, 5, 0) && !sees('doubleGate', 50, 5, 0));
+    assert.ok(sees('doubleGate', -18.7, 12, 0) && !sees('doubleGate', -10, 12, 0));
+    for (const { meters } of Object.values((await load('data/units')).AMAH_STANDARDS)) {
+      const scaled = new PortalVisibilityGraph({ era: 'bayis_sheni', amahScale: meters / 0.48 });
+      assert.ok(!scaled.looksIntoHuldah(new THREE.Vector3(0, 12, -44), new THREE.Box3(new THREE.Vector3(-90, -14, 120), new THREE.Vector3(60, -2, 260))), `Drawn from the north with an amah of ${meters} m`);
+    }
+    // The Third House, over today's platform: the inner court hides the stairs, and the open west beside it does not.
+    const third = new PortalVisibilityGraph({ era: 'bayis_shlishi', existingPlatform: true });
+    const all = new THREE.Box3(new THREE.Vector3(-90, -14, 120), new THREE.Vector3(60, -2, 260));
+    assert.ok(!third.looksIntoHuldah(new THREE.Vector3(12, 5, -20), all), 'Drawn from within the inner court of the Third House');
+    assert.ok(third.looksIntoHuldah(new THREE.Vector3(-49, 12, 60), all), 'Hidden from the outer court of the Third House');
   });
   await check('the ground outside the Herodian wall is as it was before this change', () => {
     for (const [x, z, ...before] of GROUND_BEFORE) {
@@ -348,9 +375,386 @@ async function checkMount({ load, check }) {
   });
 }
 
+/** Holds the forward key along the points at three paces, and back again. A wall stops him. `visit` hears of each place where he stood at the middle pace. */
+function walker(ground, visit) {
+  return (label, points, end, start = 0) => {
+    for (const pace of [0.06, 0.25, 1.2]) for (const way of [points, [...points].reverse()]) {
+      let at = [...ground.stand(...way[0], (way === points ? start : end) + 2)];
+      for (const [x, z] of way) for (let still = 0, left = Math.hypot(x - at[0], z - at[2]); left > 0.02;) {
+        const go = Math.min(left, pace) / left;
+        const next = [...ground.step(at, (x - at[0]) * go, (z - at[2]) * go)];
+        const now = Math.hypot(x - next[0], z - next[2]);
+        still = now > left - 1e-3 ? still + 1 : 0;
+        assert.ok(still < 12, `${label}, pace ${pace}: stopped at ${at.map((v) => v.toFixed(2))} on the way to ${[x, z].map((v) => v.toFixed(2))}`);
+        assert.ok(ground.holds(next), `${label}: ${next.map((v) => v.toFixed(2))} is not a place to stand`);
+        [at, left] = [next, now];
+        if (visit && pace === 0.25 && way === points) visit(at, label);
+      }
+      if (way === points) assert.ok(Math.abs(at[1] - end) < 0.12, `${label} ends at height ${at[1].toFixed(2)} and not at ${end}`);
+    }
+  };
+}
+
+/** One finished era as the visitor sees it, and what it draws in a box, in amos: triangles with their material and their normal. */
+async function drawnEra(load, era) {
+  const THREE = await import('three');
+  const { buildTempleEras } = await load('builders/templeEras');
+  const { buildTempleArchitecture } = await load('builders/templeArchitecture');
+  const { buildSacredVessels } = await load('builders/sacredVessels');
+  const { createMaterialLibrary } = await load('materials/textures');
+  const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
+  const materials = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+  const third = new THREE.Group().add(buildTempleArchitecture(materials).group, buildSacredVessels(materials).group);
+  const eras = buildTempleEras(materials, [third], { persistentGeometryCache: false });
+  eras.setEra(era);
+  const { __variants: variants } = await load('builders/shittahVisuals');
+  /** The app changes the parts of a reading in these two places. */
+  const show = (options) => {
+    const reading = { ...DEFAULT_SHITTAH, ...options };
+    eras.applyShittah(reading);
+    eras.group.traverse((o) => { if (Object.hasOwn(variants, o.name)) o.visible = variants[o.name](reading); });
+  };
+  show({});
+  const faces = ([x0, x1, y0, y1, z0, z1]) => {
+    const found = [];
+    const box = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)), own = new THREE.Box3();
+    const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], matrix = new THREE.Matrix4();
+    const toAmos = new THREE.Matrix4().makeScale(1 / 0.48, 1 / 0.48, 1 / 0.48);
+    eras.group.updateMatrixWorld(true);
+    eras.group.traverseVisible((mesh) => {
+      // The far level of detail and the body for the shadows repeat the stone that is seen.
+      if (!mesh.isMesh || !mesh.geometry.attributes.position || /-far$|^era-shadow/.test(mesh.name)) return;
+      const { geometry: { index, attributes: { position } } } = mesh;
+      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+      for (let k = 0; k < (mesh.isInstancedMesh ? mesh.count : 1); k++) {
+        if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, matrix); matrix.premultiply(mesh.matrixWorld); } else matrix.copy(mesh.matrixWorld);
+        matrix.premultiply(toAmos);
+        if (!own.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).intersectsBox(box)) continue;
+        for (let i = 0; i < (index ?? position).count; i += 3) {
+          for (let j = 0; j < 3; j++) points[j].fromBufferAttribute(position, index ? index.getX(i + j) : i + j).applyMatrix4(matrix);
+          if (!own.setFromPoints(points).intersectsBox(box)) continue;
+          const normal = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0]));
+          if (normal.length() < 1e-9) continue;
+          found.push({ at: points.map((p) => p.toArray()), normal: normal.normalize().toArray(), material: mesh.material.name || mesh.material.uuid, source: mesh.name });
+        }
+      }
+    });
+    return found;
+  };
+  /** Looks for each place where the walker stood whether the stone that is drawn carries him, and whether he stands within stone. */
+  const carries = (faces, tolerance = 0.56) => {
+    const cells = new Map();
+    for (const face of faces) {
+      if (face.normal[1] < 0.3) continue;
+      const [xs, zs] = [face.at.map((p) => p[0]), face.at.map((p) => p[2])];
+      for (let i = Math.floor(Math.min(...xs)); i <= Math.max(...xs); i++) for (let j = Math.floor(Math.min(...zs)); j <= Math.max(...zs); j++) {
+        const key = `${i},${j}`;
+        if (cells.has(key)) cells.get(key).push(face); else cells.set(key, [face]);
+      }
+    }
+    return ([x, y, z], label) => {
+      let nearest = Infinity;
+      for (const { at: [a, b, c], normal: n } of cells.get(`${Math.floor(x)},${Math.floor(z)}`) ?? []) {
+        const turn = (p, q) => (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0]);
+        const [d, e, f] = [turn(a, b), turn(b, c), turn(c, a)];
+        if (!((d >= 0 && e >= 0 && f >= 0) || (d <= 0 && e <= 0 && f <= 0))) continue;
+        const top = a[1] - (n[0] * (x - a[0]) + n[2] * (z - a[2])) / n[1];
+        assert.ok(top <= y + tolerance || top > y + 3.8, `${label}: at ${[x, y, z].map((v) => v.toFixed(2))} he stands within stone that reaches ${top.toFixed(2)}`);
+        if (Math.abs(top - y) < Math.abs(nearest)) nearest = top - y;
+      }
+      assert.ok(Math.abs(nearest) <= tolerance, `${label}: nothing is drawn under ${[x, y, z].map((v) => v.toFixed(2))} (the nearest is ${nearest.toFixed(2)} away)`);
+    };
+  };
+  return { THREE, show, faces, carries };
+}
+
+/** Pairs of faces of one material that lie in one plane, face the same way and cover each other. */
+function doubledFaces(faces, least = 0.01) {
+  const planes = new Map();
+  for (const { at, normal, material } of faces) {
+    const axis = normal.findIndex((v) => Math.abs(v) > 0.9999);
+    if (axis < 0) continue;
+    const [u, v] = [0, 1, 2].filter((i) => i !== axis);
+    const key = `${material}|${axis}|${Math.sign(normal[axis])}|${Math.round(at[0][axis] * 500)}`;
+    const flat = at.map((p) => [p[u], p[v]]);
+    const area = (p) => p.reduce((sum, [a, b], i) => sum + a * p[(i + 1) % p.length][1] - b * p[(i + 1) % p.length][0], 0) / 2;
+    if (area(flat) < 0) flat.reverse();
+    if (planes.has(key)) planes.get(key).push(flat); else planes.set(key, [flat]);
+  }
+  const doubled = [];
+  for (const [key, flats] of planes) for (let i = 0; i < flats.length; i++) for (let j = 0; j < i; j++) {
+    let shared = flats[i];
+    for (let k = 0; k < 3 && shared.length; k++) {
+      const [[ax, ay], [bx, by]] = [flats[j][k], flats[j][(k + 1) % 3]];
+      const side = ([x, y]) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      shared = shared.flatMap((p, n) => {
+        const q = shared[(n + 1) % shared.length], [s, t] = [side(p), side(q)];
+        const cut = [p[0] + (q[0] - p[0]) * s / (s - t), p[1] + (q[1] - p[1]) * s / (s - t)];
+        return s >= 0 ? (t >= 0 ? [p] : [p, cut]) : t >= 0 ? [cut] : [];
+      });
+    }
+    const covered = Math.abs(shared.reduce((sum, [a, b], n) => sum + a * shared[(n + 1) % shared.length][1] - b * shared[(n + 1) % shared.length][0], 0)) / 2;
+    if (covered > least) doubled.push(`${key} at ${shared[0].map((v) => v.toFixed(2))}, ${covered.toFixed(2)} square amos`);
+  }
+  return doubled;
+}
+
+/** The stairs and the walls outside the Azarah of Bayis Sheni, in every plan of the chambers, with and without the rampart and the marble steps of the Chel. */
+async function checkCourt({ load, check, era: only }) {
+  const { WalkGround, AZARAH_GATES, HULDAH_HOOD, huldahHoodPosts } = await load('cinematic/flythrough');
+  const { azarahGates, courtPlan, gazisWay, mokedUndergroundSolids } = await load('cinematic/chamberGround/sheniCourt');
+  const { MOKED_LAMBS } = await load('data/chamberCatalog');
+  const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
+  const { AMAH_STANDARDS } = await load('data/units');
+  const { ERA_LAYOUT } = await load('data/eras');
+  const { SHENI_WATCH } = await load('data/events');
+  const { huldahLayout } = await load('builders/huldahInteriors');
+  const { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } = await load('data/herodianMount');
+  const ground = new WalkGround();
+  ground.setEra('bayis_sheni');
+  const era = await drawnEra(load, 'bayis_sheni');
+  const { levels, azarah: { halfWidth } } = ERA_LAYOUT.bayis_sheni;
+  const line = halfWidth + 3, { turn, landing, deep, past } = AZARAH_GATES;
+  const say = (point) => point.map((v) => v.toFixed(2)).join(', ');
+
+  const plans = {
+    middos: ['the order of the Mishnah', {}], haetz_rear: ['the rear HaEtz', { lishkasHaEtzLayout: 'shared_roof_rear' }], rambam: ['the order of the Rambam', { sheniChambersOrder: 'rambam' }],
+    // No rear chamber is built in the order of the Rambam.
+    rambam_haetz_rear: ['the order of the Rambam, with the rear HaEtz asked for', { sheniChambersOrder: 'rambam', lishkasHaEtzLayout: 'shared_roof_rear' }],
+  };
+  const chel = [{}, { chelGeometry: 'rambam_rampart' }, { chelStepsWrap: 'three_side_wrap' }, { chelGeometry: 'rambam_rampart', chelStepsWrap: 'three_side_wrap' }];
+  if (only) {
+    const [name, order] = plans[only];
+    await check(`H1, H2, H4: ${name}: every flight of the five gates and of HaGazis, on foot over the stone that is drawn, with each form of the Chel`, () => {
+      let flights = 0;
+      for (const options of chel) {
+        const reading = { ...DEFAULT_SHITTAH, ...order, ...options };
+        ground.setShittah(reading);
+        era.show(reading);
+        const rampart = options.chelGeometry === 'rambam_rampart';
+        const stone = era.faces([-104, 102, -1, 24, -93, -50]).concat(era.faces([-104, 102, -1, 24, 50, 93]));
+        const on = era.carries(stone);
+        const follow = walker(ground, on);
+        const plan = courtPlan(reading), form = `${rampart ? 'rampart' : 'open'}${options.chelStepsWrap ? ', marble steps' : ''}`;
+        /** Where he walks along the wall: within the rampart, or before the posts of the marble steps. */
+        const lane = rampart ? 5.9 : 8.9;
+        for (const { x, side, ends } of azarahGates(plan)) for (const [i, end] of ends.entries()) {
+          const e = i ? 1 : -1, z = (d) => side * (line + d);
+          const label = `${form}: gate ${x} ${side < 0 ? 'north' : 'south'}, ${e < 0 ? 'west' : 'east'} (${end})`;
+          const from = [[x, side * 92], [x, z(8.9)]], into = [[x, z(1.9)], [x, side * 60]];
+          const foot = x + e * (landing + (levels.kohanim - levels.nashim) - 0.5);
+          if (end === 'closed') {
+            assert.ok(ground.holds(ground.stand(-13.7, z(1.9), levels.kohanim + 1)), `${label}: no landing before the wall of the chamber`);
+            assert.ok(ground.blocked(-12.6, z(1.9), levels.kohanim), `${label}: the wall of the chamber does not stop him`);
+            continue;
+          }
+          if (end === 'joint') {
+            const out = z((deep + turn.parapet) / 2), joint = x + e * (landing + (levels.kohanim - turn.height) - 0.5 + past.joint);
+            // The marble steps before the gate end beside the foot of the flight.
+            const come = rampart ? [[x, out]] : [[x + e * 5.5, z(8.9)], [x + e * 5.5, out]];
+            follow(label, [...from, ...come, [joint, out], [joint, z(1.9)], ...into], levels.kohanim);
+          } else if (end === 'gazis') {
+            const { flight } = gazisWay(plan), way = z((flight.near + flight.parapet) / 2), below = flight.head - flight.steps / 2 - 1;
+            follow(label, [...from, [x, z(lane)], [below, z(lane)], [below, way], [flight.head + 1.5, way], [flight.head + 1.5, z(1.9)], ...into], levels.kohanim);
+          } else {
+            const top = foot + e * past[end], beyond = top + e * (end === 'terrace' ? 1.1 : 5.4);
+            follow(label, [...from, [x, z(lane)], [beyond, z(lane)], [beyond, z(end === 'terrace' ? 0.4 : 1.9)], [top - e * 0.4, z(end === 'terrace' ? 0.4 : 1.9)], [foot, z(1.9)], ...into], levels.kohanim);
+          }
+          flights += 1;
+        }
+        // Up both stairs of HaGazis, in at its outer door, and as far as the inner one.
+        const { side, outer, terraces: [[west, near], [, east]], flight } = gazisWay(plan), z = (d) => side * (line + d);
+        const inner = plan === 'rambam' ? 18 : 13, court = levels.kohanim + 0.05;
+        // The seat of the Nasi stands in the middle of the first row, before the outer door, so he passes beside it.
+        const inside = plan === 'rambam' ? [[outer, z(7.4)], [outer, z(4)], [9.3, z(4)], [9.3, z(-3)], [13, z(-3)], [inner, z(-5)], [inner, z(-11)]]
+          : [[outer, z(7.4)], [outer, z(4.5)], [14.4, z(4.5)], [14.4, z(-5)], [inner, z(-7)], [inner, z(-11)]];
+        const above = [(west + near) / 2, z(7.4)];
+        follow(`${form}: HaGazis from the west`, plan === 'middos'
+          ? [[-20, side * 92], [-20, z(8.9)], [-20, z(lane)], [west - 1.3, z(lane)], [west - 1.3, z(0.5)], [above[0], z(0.5)], above, ...inside]
+          : plan === 'rambam' ? [[-20, side * 92], [-20, z(8.9)], [-20, z(lane)], [-13, z(lane)], [-12.5, z(5.5)], [west + 1.2, z(5.5)], above, ...inside]
+            : [[-20, side * 92], [-20, z(8.9)], [-11, z(8.9)], [flight.head - flight.steps / 2 - 1.2, z(7.4)], above, ...inside], court);
+        follow(`${form}: HaGazis from the east`, [[95.5, side * 92], [95.5, z(8.9)],
+        // With both, the marble steps fill the entrance of the rampart, and he turns aside where they are level with those along the wall.
+        ...(rampart && options.chelStepsWrap ? [[95.5, z(4.3)], [88.5, z(4.3)], [88.5, z(lane)]] : [[95.5, z(lane)]]), [east + 1.6, z(lane)], [east + 1.6, z(0.5)], [east - 1, z(0.5)], [east - 1, z(7.4)], ...inside], court);
+        flights += 2;
+        if (rampart) {
+          // The wall stands where it is drawn, and where it is open nothing of it is left on the stairs.
+          for (const [x, zz] of [[-32, 79], [40, -78.4], [140, 78.4], [-173, 0], [174, 40]]) assert.ok(ground.blocked(x, zz, 0.05), `${form}: one can walk into the rampart at ${say([x, zz])}`);
+          assert.ok(ground.blocked(-26.5, side < 0 ? 78.4 : -78.4, 0.05), `${form}: no pier beside the entrance`);
+          for (const u of [-10.7, 10.7]) assert.ok(Math.abs(ground.stand(outer + u, z(7.3), 9)[1] - 7) < 0.02, `${form}: the stairs of HaGazis are covered at x = ${outer + u}`);
+        } else assert.ok(!ground.blocked(-32, 79, 0.05));
+        if (options.chelStepsWrap) {
+          // The marble steps before Ezras Nashim carry him at the height at which they are drawn.
+          for (const s of [-1, 1]) for (const [d, y] of [[6.2, 1.6], [5.6, 2.1], [2.3, 4.6], [0.5, 6.1]]) {
+            const [, h] = ground.stand(95.5, s * (line + d), y + 1);
+            assert.ok(Math.abs(h - y) < 0.02, `${form}: the step at ${say([95.5, s * (line + d)])} is at ${h.toFixed(2)} and not at ${y}`);
+            on([95.5, h, s * (line + d)], form);
+          }
+        }
+        // The posts of the watch are on firm ground in this form too.
+        for (const { x, y, z: zz } of [...SHENI_WATCH.leviim, ...SHENI_WATCH.kohanim].filter((post) => typeof post.x === 'number' && post.y < 30)) assert.ok(ground.holds(ground.stand(x, zz, y + 2)));
+      }
+      ground.setShittah(DEFAULT_SHITTAH);
+      return `${flights} flights, up and down at three paces`;
+    });
+    return;
+  }
+
+  await check('H2: the rear HaEtz and the stall of the lambs stop the walker where they stand, before a change, after it, and after the change back', () => {
+    const { sw: { trough, pen, rails, railZ }, nw } = MOKED_LAMBS, floor = levels.kohanim + 0.05;
+    const inTrough = ({ x, z }) => [middle(x), floor, middle(z)];
+    /** What the walker meets at each place: whether he can stand there, and at what height. */
+    const seen = () => ({
+      foundation: [[-11, 75.5], [-5, 73], [2, 70.8]].map(([x, z]) => ground.stand(x, z, 3)[1].toFixed(2) + ground.blocked(x, z, 0.05)),
+      sw: !ground.holds(inTrough(trough)),
+      rail: ground.blocked(middle(rails[1]), middle(railZ), floor), wall: ground.blocked(-86.4, pen.z[0] - pen.wall / 2, floor),
+    });
+    const states = [{}, { lishkasHaEtzLayout: 'shared_roof_rear' }, { beisHaMokedLambsCorner: 'tamid_nw_corner' }, { lishkasHaEtzLayout: 'shared_roof_rear', beisHaMokedLambsCorner: 'tamid_nw_corner' }, {}];
+    const all = states.map((options) => { ground.setShittah({ ...DEFAULT_SHITTAH, ...options }); return [options, seen(), walkIn(options)]; });
+    /** From (-11, 77.5) toward the wall, and through the trough. */
+    function walkIn() {
+      let at = [...ground.stand(-11, 77.5, 0.5)];
+      for (let i = 0; i < 40; i++) at = [...ground.step(at, 0, -0.1)];
+      let by = [...ground.stand(-88.7, -63.6, floor + 1)];
+      for (let i = 0; i < 40; i++) by = [...ground.step(by, 0, 0.1)];
+      return [at[2], by[2]];
+    }
+    for (const [{ lishkasHaEtzLayout: rear, beisHaMokedLambsCorner: corner }, now, [reached, through]] of all) {
+      assert.equal(reached < 76.4, !rear, `He comes to z = ${reached.toFixed(2)} ${rear ? 'within the foundation' : 'where nothing stands'}`);
+      if (rear) assert.ok(now.foundation.every((place) => place.endsWith('true')), `One can stand in the foundation: ${now.foundation}`);
+      assert.deepEqual([now.sw, now.rail, now.wall], Array(3).fill(!corner), 'The stall in the south-west');
+      // The trough and the rails in the north-west stand so close to the walls that no one has room there in either reading, so look at the stone itself.
+      const solids = mokedUndergroundSolids(levels.kohanim, corner);
+      for (const [x, z, high] of [[...Object.values(nw.trough).slice(0, 2).map(middle), nw.trough.high], ...nw.rails.map((rail) => [middle(rail), middle(nw.railZ), nw.railHigh])]) {
+        assert.equal(solids.some((stone) => x > stone.x[0] && x < stone.x[1] && z > stone.z[0] && z < stone.z[1] && Math.abs(stone.top(x, z) - floor - high) < 1e-6),
+          !!corner, `The stall in the north-west at ${say([x, z])}`);
+      }
+      assert.equal(through > -62, !!corner, `He comes to z = ${through.toFixed(2)} at the trough`);
+    }
+    assert.deepEqual(all.at(-1).slice(1), all[0].slice(1), 'After the change back the ground is not what it was');
+    // The room of the lambs over the stairs keeps the way down free.
+    for (const [options] of all) {
+      ground.setShittah({ ...DEFAULT_SHITTAH, ...options });
+      walker(ground)('down from the hall through the corner room', [[-85, -70], [-87.4, -70], [-87.4, -76.8]], 12.45, floor);
+    }
+    ground.setShittah(DEFAULT_SHITTAH);
+  });
+
+  await check('L1: no two faces of one stone lie in one plane on the landings, the flights and the parapets of the gates of the Azarah', () => {
+    const found = [];
+    for (const [name, order] of Object.values(plans).slice(0, 3)) {
+      era.show(order);
+      // In the north, from the east wall of Beis HaMoked.
+      for (const [x0, z0, z1] of [[-67.3, -77.7, -70.7], [-103, 70.7, 77.7]]) {
+        // What looks down here lies on the stone below it.
+        const faces = era.faces([x0, 2.9, 1.2, 18, z0, z1]).filter(({ normal }) => normal[1] > -0.9);
+        assert.ok(faces.length > 400, 'The stairs were not found, so nothing is proved');
+        found.push(...doubledFaces(faces).map((text) => `${name}: ${text}`));
+      }
+    }
+    assert.deepEqual(found.slice(0, 30), []);
+    era.show({});
+  });
+
+  await check('M3: no one stands within the pilasters, the plinths and the posts of the two hoods, at all three lengths of the amah', () => {
+    let stones = 0;
+    for (const standard of Object.keys(AMAH_STANDARDS)) {
+      ground.setAmahStandard(standard);
+      for (const point of [[-88.474, 0.035, 426.281], [71.316, 0.035, 422.384]]) assert.ok(!ground.holds(point), `${standard}: he stands in the pilaster at ${say(point)}`);
+      for (const [bays, gate] of [[2, HERODIAN_AMOS.doubleGate], [3, HERODIAN_AMOS.tripleGate]]) {
+        const { half, shaft, exit } = huldahLayout(false, bays);
+        const [clear, d] = [half / 0.48, shaft / 0.48], [north, south, outer] = [d - 18.4, d + 1.35, clear + 2];
+        const { sides, gable, portal } = huldahHoodPosts(clear, outer, north, south);
+        const yaw = HERODIAN_WALLS_AMOS.southYaw;
+        const at = (u, v) => [gate[0] + u * Math.cos(yaw) + v * Math.sin(yaw), 0.035, gate[1] - u * Math.sin(yaw) + v * Math.cos(yaw)];
+        const { post, portal: front, base, end } = HULDAH_HOOD;
+        const within = [
+          ...[-1, 1].flatMap((s) => [...sides.map((v) => [s * (outer + post.out / 2), v]), [s * portal, north - front.out / 2], [s * (outer + base.out / 2), (sides[0] + sides[1]) / 2],
+            [s * (outer + end.plinth.outer / 2), exit / 0.48 - 1.9]]),
+          ...gable.map((u) => [u, south + post.out / 2]),
+        ];
+        for (const [u, v] of within) assert.ok(!ground.holds(at(u, v)), `${standard}: he stands in the stone of the hood at ${say(at(u, v))}`);
+        // Two amos away the court is free.
+        for (const [u, v] of [[outer + 2, sides[1]], [-outer - 2, sides[2]], [0, south + 2]]) assert.ok(ground.holds(at(u, v)), `${standard}: the court beside the hood is closed at ${say(at(u, v))}`);
+        stones += within.length;
+      }
+    }
+    ground.setAmahStandard('rav_chaim_naeh');
+    return `${stones} places`;
+  });
+}
+
+/** The way from the south stairs of the hill up through both south gates of Bayis Rishon, at each length of the amah. */
+async function checkSouth({ load, check }) {
+  const { WalkGround, RISHON_SOUTH_GATE, rishonSouthWay } = await load('cinematic/flythrough');
+  const { AMAH_STANDARDS } = await load('data/units');
+  const { ERA_LAYOUT } = await load('data/eras');
+  const { terrainHeightAt } = await load('engine/scene');
+  const era = await drawnEra(load, 'bayis_rishon');
+  const { outerCourt: { z1 }, innerCourt: { z1: inner } } = ERA_LAYOUT.bayis_rishon;
+  const ground = new WalkGround();
+  ground.setEra('bayis_rishon');
+  for (const [standard, { meters }] of Object.entries(AMAH_STANDARDS)) await check(`H3: from the south stairs through both south gates, with an amah of ${(meters * 100).toFixed(1)} cm`, () => {
+    ground.setAmahStandard(standard);
+    // What is drawn is read in amos of the era itself, before its scale.
+    era.show({ amahStandard: standard });
+    const way = rishonSouthWay(meters);
+    assert.equal(way === null, meters === 0.48);
+    const edge = way ? way.z[3] : 261, on = era.carries(era.faces([-45, 25, -30, 6, 84, 290]));
+    // The old stairs belong to the hill, and are not drawn with the era.
+    const follow = walker(ground, (at, label) => { if (at[2] < edge - 0.3) on(at, label); });
+    let count = 0;
+    for (const metre of [-6, 0, 6]) for (const u of [-7, 0, 7]) {
+      // Further down, the hill of the city rises over these stairs. That was so before, and is not part of the mount.
+      const x = ground.amosX(metre), start = [x, 180 / meters];
+      const from = way ? [start, [x, 252]] : [start, [x, 270], [u, 262]];
+      follow(`from ${metre} m on the stairs to ${u} amos in the gate`, [...from, [u, 252], [u, 240], [u, z1 + 8], [u, z1 - 4], [u, inner + 10]], 0.03, (-1.68 - (180 - 134) * 0.4039) / meters);
+      count += 1;
+    }
+    if (way) {
+      const { stairs, clear, east, thick, z: [, gate, landing, foot], base, steps } = way;
+      // The new flight lies on the old stairs from side to side, and its masonry comes from below the ground.
+      assert.ok(Math.abs(ground.worldX((clear[0] + clear[1]) / 2)) < 1e-6 && ground.worldX(clear[1]) > 6.5, 'The flight does not lie on the axis of the stairs');
+      for (const x of [...stairs, east]) for (const z of [gate, landing, foot]) assert.ok(base * meters < terrainHeightAt(ground.worldX(x), z * meters) - 1, `The masonry hangs over the hill at ${x.toFixed(1)}, ${z}`);
+      assert.ok(east > RISHON_SOUTH_GATE.half + RISHON_SOUTH_GATE.pier, 'The landing is narrower than the gate');
+      // Parapets guard the landing and the flight, and he cannot leave the landing but by the flight and the gate.
+      for (const [x, z] of [[(stairs[0] + clear[0]) / 2, 252], [east - thick / 2, 252], [(clear[1] + east) / 2 + 2, landing - thick / 2], [(stairs[0] + clear[0]) / 2, landing + 3], [(stairs[1] + clear[1]) / 2, landing + 3]]) {
+        assert.ok(ground.blocked(x, z, z > landing ? -3 : 0), `No parapet at ${x.toFixed(1)}, ${z}`);
+      }
+      return `${count} ways, up and down at three paces, over ${steps} new steps`;
+    }
+    return `${count} ways, up and down at three paces`;
+  });
+  await check('M2: nothing crosses the way through the gates of Bayis Rishon below their beams, and the leaves stand where the walker meets them', () => {
+    era.show({});
+    ground.setAmahStandard('rav_chaim_naeh');
+    const { outerCourt: oc, innerCourt: ic } = ERA_LAYOUT.bayis_rishon, { half, high } = RISHON_SOUTH_GATE;
+    // The rings of the leaves come 0.6 into the way.
+    const side = half - 0.62;
+    for (const [name, box] of [
+      ['great court, south', [-side, side, 0.1, high - 0.05, oc.z1 - 8, oc.z1 + 5]], ['mount, south', [-side, side, 0.1, high - 0.05, 238, 250]],
+      ['great court, east', [oc.x1 - 8, oc.x1 + 5, 0.1, high - 0.05, -side, side]], ['inner court, east', [ic.x1 - 5, ic.x1 + 4, 0.1, 7.95, -4.38, 4.38]],
+    ]) {
+      const [x0, x1, y0, y1, z0, z1] = box;
+      const crossing = era.faces(box).filter(({ at }) => [0, 1, 2].every((axis) => {
+        const v = at.map((p) => p[axis]), [lo, hi] = [[x0, x1], [y0, y1], [z0, z1]][axis];
+        return Math.max(...v) > lo && Math.min(...v) < hi;
+      }));
+      assert.deepEqual(crossing.slice(0, 3).map(({ source, material, at }) => [source, material, at[0].map((v) => v.toFixed(1)).join()]), [], `${name}: something stands in the way`);
+    }
+    // Each leaf is drawn where the ground has it.
+    for (const s of [-1, 1]) for (const z of [101, 242]) {
+      const front = era.faces([Math.min(s * 7.4, s * 7.95), Math.max(s * 7.4, s * 7.95), 3, 6, z - 0.5, z + 0.5])
+        .filter(({ at, normal }) => normal[0] * s < -0.99 && Math.abs(at[0][0]) < 7.95).map(({ at }) => Math.abs(at[0][0]).toFixed(2));
+      assert.ok(front.length, `No leaf is drawn at (${s * 7.8}, ${z})`);
+      assert.ok(ground.blocked(s * 7.85, z, 0.05));
+    }
+  });
+}
+
 /** On foot from the entrance of the mount into each room, and through the gates that were repaired. */
 async function checkWalk({ load, check, era }) {
-  const { WalkGround, AZARAH_GATES, RISHON_SOUTH_GATE } = await load('cinematic/flythrough');
+  const { WalkGround, RISHON_SOUTH_GATE } = await load('cinematic/flythrough');
   const { CHAMBERS, chamber, chamberStands } = await load('data/chamberCatalog');
   const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
   const { SHENI_WATCH } = await load('data/events');
@@ -359,28 +763,14 @@ async function checkWalk({ load, check, era }) {
   const ground = new WalkGround();
   ground.setEra(era);
 
-  /** Holds the forward key along the points at three paces, and back again. A wall stops him. */
-  const follow = (label, points, end) => {
-    for (const pace of [0.06, 0.25, 1.2]) for (const way of [points, [...points].reverse()]) {
-      let at = [...ground.stand(...way[0], (way === points ? 0 : end) + 2)];
-      for (const [x, z] of way) for (let still = 0, left = Math.hypot(x - at[0], z - at[2]); left > 0.02;) {
-        const go = Math.min(left, pace) / left;
-        const next = [...ground.step(at, (x - at[0]) * go, (z - at[2]) * go)];
-        const now = Math.hypot(x - next[0], z - next[2]);
-        still = now > left - 1e-3 ? still + 1 : 0;
-        assert.ok(still < 12, `${label}, pace ${pace}: stopped at ${at.map((v) => v.toFixed(2))} on the way to ${[x, z]}`);
-        assert.ok(ground.holds(next), `${label}: ${next.map((v) => v.toFixed(2))} is not a place to stand`);
-        [at, left] = [next, now];
-      }
-      if (way === points) assert.ok(Math.abs(at[1] - end) < 0.12, `${label} ends at height ${at[1].toFixed(2)} and not at ${end}`);
-    }
-  };
+  const follow = walker(ground);
 
   if (era === 'bayis_rishon') await check('Bayis Rishon: up the south stairs, through both south gates, and into the great court', () => {
     const { outerCourt: { z1 }, innerCourt: { x1, z1: inner } } = ERA_LAYOUT.bayis_rishon;
     for (const u of [-7, 0, 7]) {
       follow(`south gates at ${u}`, [[u, 262], [u, 252], [u, 240], [u, z1 + 8], [u, z1 - 4], [u, inner + 10]], 0.03);
-      follow('on to the gate of the inner court', [[u, z1 - 4], [40, z1 - 12], [40, 0], [x1 - 4, 0]], 0.06);
+      // Round the end of the leaf, which stands open into the court.
+      follow('on to the gate of the inner court', [[u, z1 - 4], [u, z1 - 12], [40, z1 - 12], [40, 0], [x1 - 4, 0]], 0.06);
     }
     // The openings are as wide as they are drawn, and the wall beside them is whole.
     for (const s of [-1, 1]) {
@@ -389,28 +779,12 @@ async function checkWalk({ load, check, era }) {
         assert.ok(ground.blocked(s * (RISHON_SOUTH_GATE.half + 1), z, 0.05), `The gate at z = ${z} has no pier`);
       }
       assert.ok(ground.blocked(s * 40, z1 + 2, 0.05));
-    }
-  });
-
-  if (era === 'bayis_sheni') await check('Bayis Sheni: from each entrance of the Soreg up the stairs beside it into the Azarah, and out again', () => {
-    const { levels, azarah: { halfWidth } } = ERA_LAYOUT.bayis_sheni;
-    const line = halfWidth + 3, { turn, landing, deep, past } = AZARAH_GATES;
-    let flights = 0;
-    for (const sheniChambersOrder of ['middos', 'rambam']) {
-      ground.setShittah({ ...DEFAULT_SHITTAH, sheniChambersOrder });
-      for (const { x, side, ends } of AZARAH_GATES.gates) for (const [i, end] of ends.entries()) {
-        if (end !== 'joint') continue;
-        const e = i ? 1 : -1, z = (d) => side * (line + d), [out, up] = [z((deep + turn.parapet) / 2), z(1.9)];
-        const joint = x + e * (landing + (levels.kohanim - turn.height) - 0.5 + past.joint);
-        follow(`gate ${x} ${side < 0 ? 'north' : 'south'}, ${e < 0 ? 'west' : 'east'}`, [[x, side * 92], [x, z(8.4)], [x, out], [joint, out], [joint, up], [x, up], [x, side * 60]], levels.kohanim);
-        flights += 1;
+      // The leaves of all four gates stand open against the sides of the way in. They are 0.3 thick, with panels on them.
+      for (const [x, z] of [[s * 7.8, 101], [s * 7.8, 242], [ERA_LAYOUT.bayis_rishon.outerCourt.x1 - 4, s * 7.8], [x1 - 2.5, s * 4.8]]) {
+        assert.ok(ground.blocked(x, z, 0.05), `One can walk through the leaf at (${x}, ${z})`);
       }
+      for (const z of [101, 242]) assert.ok(!ground.blocked(s * 7.1, z, 0.05));
     }
-    assert.equal(flights, 12);
-    // Each gate of the Azarah has a way down that ends beside its own entrance through the Soreg.
-    assert.ok(AZARAH_GATES.gates.every(({ ends }) => ends.includes('joint')));
-    ground.setShittah(DEFAULT_SHITTAH);
-    return `${flights} flights, up and down at three paces`;
   });
 
   await check(`${era}: on foot from the entrance into every chamber of the catalog that has a way in`, () => {
@@ -436,7 +810,9 @@ async function checkWalk({ load, check, era }) {
     const reached = new Map();
     for (const row of CHAMBERS) {
       if (row.era !== era || !row.located || row.id === 'sheni-levite-posts' || !chamberStands(row, reading)) continue;
-      for (const [i, { box: { x, y, z }, walkable = row.expectedWalkable }] of row.rooms.entries()) {
+      for (const [i, room] of row.rooms.entries()) {
+        if (!chamberStands(room, reading)) continue;
+        const { box: { x, y, z }, walkable = row.expectedWalkable } = room;
         const edge = 0.45;
         const got = x[1] - x[0] > 1.2
           ? places.some(([px, py, pz]) => px > x[0] + edge && px < x[1] - edge && pz > z[0] + edge && pz < z[1] - edge && py >= y[0] - 1 && py < y[1])

@@ -5,14 +5,14 @@
  * The solids come from `flythrough.ts`, which imports this file. So use its helpers only within functions, never while the module loads.
  */
 import * as THREE from 'three';
-import { MOKED_BEDDING } from '../../data/chamberCatalog';
+import { MOKED_BEDDING, MOKED_LAMBS } from '../../data/chamberCatalog';
 import { MOKED_TADI } from '../../data/chamberPlaces';
 import type { Bounds, Span } from '../../data/dimensions';
 import { EZRA_MOKED_ROOMS, MOKED_TURN } from '../../data/eraLayout';
 import { ERA_LAYOUT } from '../../data/eras';
 import type { ShittahOptions } from '../../data/shittahDefaults';
-import { AZARAH_GATES, azarahGateGround, body, drum, enclosure, flat, room, slab, slope, wall } from '../flythrough';
-import type { Solid } from '../flythrough';
+import { AZARAH_GATES, SOREG_PORTALS, azarahGateGround, body, drum, enclosure, flat, room, slab, slope, wall } from '../flythrough';
+import type { AzarahGate, Solid } from '../flythrough';
 
 export const inMokedFootprint = (x: number, z: number): boolean =>
   x >= -92 && x <= -68 && z >= -79.4 && z <= -57;
@@ -97,8 +97,22 @@ export function sheniMokedTunnelInfo(
   return null;
 }
 
+/** The stall and the trough of Lishkas HaTela'im, in the corner of Middos 1:6 or in that of Tamid 3:3. `y` is the floor of the hall. */
+function lambStallGround(corner: ShittahOptions['beisHaMokedLambsCorner'], y: number): Solid[] {
+  const { sw, nw } = MOKED_LAMBS;
+  const box = ({ x, z }: { readonly x: Span; readonly z: Span }, high: number): Solid => body(...x, ...z, y, y + high);
+  if (corner === 'tamid_nw_corner') return [box(nw.trough, nw.trough.high), ...nw.rails.map((x) => box({ x, z: nw.railZ }, nw.railHigh))];
+  const { pen, trough, railHigh } = sw;
+  return [
+    ...enclosure(...pen.x, ...pen.z, pen.wall, y, y + pen.high, { n: [{ a: pen.gap[0], b: pen.gap[1] }] }),
+    box(trough, trough.high),
+    // The rails over both side walls and the back wall of the stall.
+    ...sw.rails.map((x) => box({ x, z: sw.railZ }, railHigh)), box({ x: [sw.rails[0][0], sw.rails[1][1]], z: sw.backRailZ }, railHigh),
+  ];
+}
+
 /** Walkable thin floors, slopes, and explicit noFloor side-walls for Beis HaMoked + subterranean Beis HaTevilah (Middos 1:9). */
-export function mokedUndergroundSolids(floor: number): Solid[] {
+export function mokedUndergroundSolids(floor: number, lambs: ShittahOptions['beisHaMokedLambsCorner']): Solid[] {
   const y = floor + 0.05;
   const thinFloor = (x0: number, x1: number, z0: number, z1: number, topY: number): Solid =>
     ({ x: [x0, x1], z: [z0, z1], base: topY - 0.8, top: () => topY });
@@ -130,6 +144,7 @@ export function mokedUndergroundSolids(floor: number): Solid[] {
           y, y + 7, [{ a: center - 1.3, b: center + 1.3, to: y + 6 }]),
       ];
     })),
+    ...lambStallGround(lambs, y),
     drum(-80, -68.2, 2.6, y, y + 2),
     body(-89.8, -88.1, ...MOKED_BEDDING.ledges.stone, y, y + 0.8),
     body(-71.9, -70.2, ...MOKED_BEDDING.ledges.stone, y, y + 0.8),
@@ -183,20 +198,193 @@ export function mokedUndergroundSolids(floor: number): Solid[] {
   ];
 }
 
+// ---------------------------------------------------------------------------
+// The way outside the wall of the Azarah: the stairs, the chambers that take their room, and the rampart. The builders draw from this.
+// ---------------------------------------------------------------------------
+
+const signs = [-1, 1] as const;
+
+/**
+ * What stands outside the eastern part of the Azarah. In the order of the Mishnah Lishkas HaGazis is in the south (Middos 5:4), with or without
+ * the rear Lishkas HaEtz of Abba Shaul beside it. In that of the Rambam it is in the north (Beis HaBechirah 5:17), and no rear chamber is built.
+ */
+export const COURT_PLANS = ['middos', 'haetz_rear', 'rambam'] as const;
+export type CourtPlan = typeof COURT_PLANS[number];
+export const courtPlan = ({ sheniChambersOrder, lishkasHaEtzLayout }: Pick<ShittahOptions, 'sheniChambersOrder' | 'lishkasHaEtzLayout'>): CourtPlan =>
+  (sheniChambersOrder === 'rambam' ? 'rambam' : lishkasHaEtzLayout === 'shared_roof_rear' ? 'haetz_rear' : 'middos');
+
+/** The gates of the Azarah with the ends of their stairs in this plan. Only the east flights of the two gates at x = -20 come near the chambers. */
+export function azarahGates(plan: CourtPlan): readonly AzarahGate[] {
+  return AZARAH_GATES.gates.map(({ x, side, ends }): AzarahGate => {
+    const near = x === -20 && (side < 0 ? plan === 'rambam' && 'gazis' : plan === 'haetz_rear' && 'closed');
+    return { x, side, ends: near ? [ends[0], near] : ends };
+  });
+}
+
+/** The rear Lishkas HaEtz behind HaGolah (Middos 5:4), out from the inner face of the wall. */
+export const HAETZ_REAR = { x0: -13, x1: 3, deep: 9 } as const;
+
+/** A flight that goes down to the west from a terrace of HaGazis. The distances run out from the outer face of the wall. */
+interface TerraceFlight { readonly head: number; readonly steps: number; readonly near: number; readonly parapet: number; readonly far: number }
+export interface GazisWay {
+  readonly side: 1 | -1;
+  /** The middle of the outer door, from which both flights go down. */
+  readonly outer: number;
+  /** The terrace at the foot of each flight, west and east. It reaches from the wall to the edge of the stairs. */
+  readonly terraces: readonly [west: Span, east: Span];
+  /** Where nothing else leads down from the western terrace: a flight to the ground, half an amah for each step. */
+  readonly flight: TerraceFlight | null;
+}
+
+/** HaGazis and the stairs before its outer door, along X. They take 9.2 amos out from the wall of the Azarah. */
+const GAZIS_PLAN = { x0: 3, x1: 23, foot: 12, past: 2, out: 9.2 } as const;
+export function gazisWay(plan: CourtPlan): GazisWay {
+  const rambam = plan === 'rambam';
+  const outer = rambam ? 8 : 13;
+  const [west, east] = [outer - GAZIS_PLAN.foot, outer + GAZIS_PLAN.foot];
+  const [far0, far1] = [Math.min(west, GAZIS_PLAN.x0) - GAZIS_PLAN.past, Math.max(east, GAZIS_PLAN.x1) + GAZIS_PLAN.past];
+  return {
+    side: rambam ? -1 : 1, outer, terraces: [[far0, west], [east, far1]],
+    // By the Rambam the stairs of the gate end on this terrace, so the flight goes down beside them, as those that turn back from a joint.
+    // Beside the rear HaEtz it takes the whole width that is left.
+    flight: rambam ? { head: far0, steps: 11, near: AZARAH_GATES.deep, parapet: AZARAH_GATES.turn.parapet, far: AZARAH_GATES.turn.deep }
+      : plan === 'haetz_rear' ? { head: far0, steps: 11, near: 6, parapet: 8.75, far: GAZIS_PLAN.out } : null,
+  };
+}
+
+/** The flight from the western terrace of HaGazis, and the pavement and the parapet that the terrace has with it. `line` is the outer face of the wall. */
+function gazisWayGround(plan: CourtPlan, line: number, foot: number): Solid[] {
+  const { side, terraces: [[edge]], flight } = gazisWay(plan);
+  if (!flight) return [];
+  const span = (near: number, far: number): Span => side > 0 ? [line + near, line + far] : [-line - far, -line - near];
+  const x: Span = [flight.head - flight.steps / 2, flight.head];
+  const tread = (px: number): number => foot - 0.5 * THREE.MathUtils.clamp(Math.ceil((flight.head - px) * 2), 1, flight.steps);
+  return [
+    { x, z: span(flight.near, flight.far), base: -1, top: tread },
+    { x, z: span(flight.parapet, flight.far), base: -1, noFloor: true, top: (px) => tread(px) + AZARAH_GATES.rail },
+    ...(plan === 'rambam' ? [
+      // The terrace fills the corner between the two stairs and the chamber.
+      slab(edge, GAZIS_PLAN.x0, ...span(0, 5.57), foot),
+      body(edge, edge + 0.45, ...span(flight.parapet, GAZIS_PLAN.out), foot, foot + AZARAH_GATES.rail),
+    ] : []),
+  ];
+}
+
+/**
+ * The wall round the Chel in the reading of the Rambam (Beis HaBechirah 5:3): 10 amos high, a little within the Soreg. `outer` is its outer face in
+ * the north and the south. It is open before every entrance of the Soreg, along the stairs of HaGazis, and where Beis HaMoked stands.
+ */
+export const CHEL_RAMPART = { thick: 1.8, high: 10, coping: 0.47, x0: -173.8, x1: 174.8, outer: 79.3, eastWay: 10, pier: { half: 0.55, out: 0.18, tall: 11.1 }, eastPier: { at: 10.6, half: 0.65, out: 0.22, tall: 11.4 } } as const;
+export function chelRampartSide(plan: CourtPlan, side: 1 | -1): { openings: Span[]; piers: number[] } {
+  const way = 6, beside = 0.5 + way;
+  const portals = SOREG_PORTALS.bayis_sheni[side < 0 ? 'n' : 's'];
+  const openings = portals.map((x): Span => [x - way, x + way]);
+  const piers = portals.flatMap((x) => [x - beside, x + beside]);
+  if (side < 0) openings.push([-91.95, -68.05]);
+  const { side: gazis, terraces: [[west], [, east]] } = gazisWay(plan);
+  if (gazis === side) {
+    // Each pier stands 0.05 clear of the terrace beside it.
+    const [a, b] = [west - 0.6, east + 0.6];
+    piers.push(b);
+    if (plan === 'haetz_rear') {
+      // One amah is left between the rear HaEtz and the line of the rampart, so it stays open as far as the entrance in the west.
+      piers.splice(piers.indexOf(-20 + beside), 1);
+      openings.splice(openings.findIndex(([, to]) => to === -20 + way), 1, [-20 - way, b + 0.55]);
+    } else {
+      piers.push(a);
+      openings.push([a - 0.55, b + 0.55]);
+    }
+  }
+  return { openings: openings.sort((p, q) => p[0] - q[0]), piers };
+}
+export function chelRampartGround(plan: CourtPlan): Solid[] {
+  const { thick, high, coping, x0, x1, outer, eastWay, pier, eastPier } = CHEL_RAMPART;
+  const top = high + coping;
+  return [
+    ...signs.flatMap((s) => {
+      const [c0, c1] = s < 0 ? [-outer, -outer + thick] : [outer - thick, outer];
+      const { openings, piers } = chelRampartSide(plan, s);
+      return [
+        ...wall('x', x0, x1, c0, c1, 0, top, openings.map(([a, b]) => ({ a, b }))),
+        ...piers.map((x) => body(x - pier.half, x + pier.half, c0 - pier.out, c1 + pier.out, 0, pier.tall)),
+        body(x1 - thick - eastPier.out, x1 + eastPier.out, s * eastPier.at - eastPier.half, s * eastPier.at + eastPier.half, 0, eastPier.tall),
+      ];
+    }),
+    body(x0, x0 + thick, -outer + thick, outer - thick, 0, top),
+    ...wall('z', -outer + thick, outer - thick, x1 - thick, x1, 0, top, [{ a: -eastWay, b: eastWay }]),
+  ];
+}
+
+/** One stone of the marble steps of the Chel. `z` lies on its own side, and `row` counts the steps from the ground. */
+export interface ChelStone { readonly kind: 'course' | 'step' | 'cheek' | 'cap'; readonly row: number; readonly x: Span; readonly y: Span; readonly z: Span }
+/**
+ * The twelve steps of the Chel in the north and the south after the Tiferes Yisrael (Middos 2:3): courses of marble along the whole wall, and a wider
+ * flight on the axis of each gate, with cheeks. With the rampart there is no room to walk round the cheeks and the flights before the gates of the
+ * Azarah, so they give way to those who come down the stairs of these gates.
+ */
+export function chelWrap(rampart: boolean): ChelStone[] {
+  const { azarah, nashim } = ERA_LAYOUT.bayis_sheni;
+  const line = azarah.halfWidth + 3, west = azarah.x0 - 3, east = nashim.x1 + 3, middle = (nashim.x0 + nashim.x1) / 2;
+  return signs.flatMap((s) => {
+    const out = (near: number, far: number): Span => s < 0 ? [-line - far, -line - near] : [line + near, line + far];
+    const stones: ChelStone[] = [];
+    for (let row = 0; row < 12; row++) {
+      const far = 6.22 - 0.5 * row;
+      const y: Span = [Math.max(0.05, 0.5 * row + 0.04), 0.5 * (row + 1) + 0.06];
+      // They end at the walls of Beis HaMoked.
+      for (const x of (s < 0 ? [[west - far, -91.95], [-68.05, east + far]] : [[west - far, east + far]]) as Span[]) {
+        stones.push({ kind: 'course', row, x, y, z: out(Math.max(0.02, far - 0.58), far) });
+      }
+    }
+    const gates = AZARAH_GATES.gates.filter(({ side }) => side === s);
+    for (const x of rampart ? [middle] : [middle, ...gates.map((gate) => gate.x)]) {
+      const half = x === middle ? 5.8 : 5.4;
+      // Where the flight that turns back from a joint comes down beside these steps they have no cheek, and leave room to come to its foot.
+      const ends = gates.find((gate) => gate.x === x)?.ends;
+      const [to0, to1] = [0, 1].map((i) => (ends?.[i] === 'joint' ? AZARAH_GATES.clear : half)) as [number, number];
+      const flanks = rampart ? [] : signs.filter((e) => ends?.[e > 0 ? 1 : 0] !== 'joint');
+      for (let row = 0; row < 12; row++) {
+        const far = 7.43 - 0.6 * row, near = far - (row < 11 ? 0.6 : 0.64), top = 0.5 * (row + 1) + 0.1;
+        stones.push({ kind: 'step', row, x: [x - to0, x + to1], y: [0.04, top], z: out(near, far) });
+        for (const e of flanks) {
+          const c = x + e * (half + 0.35);
+          stones.push({ kind: 'cheek', row, x: [c - 0.35, c + 0.35], y: [0.04, top + 0.85], z: out(near, far) },
+            { kind: 'cap', row, x: [c - 0.41, c + 0.41], y: [top + 0.85, top + 1.02], z: out(near - 0.04, far + 0.04) });
+        }
+      }
+      // A post at the foot of each cheek.
+      for (const e of flanks) {
+        const c = x + e * (half + 0.38);
+        stones.push({ kind: 'cheek', row: 0, x: [c - 0.45, c + 0.45], y: [0.04, 1.85], z: out(7.1, 8) },
+          { kind: 'cap', row: 0, x: [c - 0.54, c + 0.54], y: [1.85, 2.08], z: out(7.01, 8.09) });
+      }
+    }
+    return stones;
+  });
+}
+export const chelWrapGround = (rampart: boolean): Solid[] => chelWrap(rampart).map(({ kind, x, y, z }) =>
+  (kind === 'course' || kind === 'step' ? slab(...x, ...z, y[1]) : body(...x, ...z, y[0], y[1])));
+
 export function sheniAzarahChambers(reading: ShittahOptions): Solid[] {
   const { levels: { kohanim: y, nashim }, azarah: { halfWidth: half, x0, x1 } } = ERA_LAYOUT.bayis_sheni;
-  const rambam = reading.sheniChambersOrder === 'rambam';
-  const side = rambam ? -1 : 1;
+  const plan = courtPlan(reading);
+  const rambam = plan === 'rambam';
+  const { side, outer, terraces } = gazisWay(plan);
   const span = (s: number, near: number, far: number): Span => s > 0 ? [near, far] : [-far, -near];
   const inner = rambam ? 18 : 13;
-  const outer = rambam ? 8 : 13;
   const door = (x: number) => [{ a: x - 2, b: x + 2, to: y + 9 }];
   const [z0, z1] = span(side, half - 9, half + 9);
   const [a, b] = span(side, half + 9, half + 12.2);
   /** The height of the stair outside HaGazis, at a distance along the wall from the middle of its landing. */
   const tread = (u: number): number => y - 0.5 * THREE.MathUtils.clamp(Math.ceil((u - 2) * 2), 0, 20);
   const solids: Solid[] = [
-    ...azarahGateGround(half, half + 3, y, nashim),
+    ...azarahGateGround(half, half + 3, y, nashim, azarahGates(plan)),
+    ...gazisWayGround(plan, half + 3, nashim),
+    // The rear Lishkas HaEtz on its foundation, with the one roof over it, HaGolah and HaGazis (Middos 5:4). It is locked.
+    ...(plan === 'haetz_rear' ? [
+      body(HAETZ_REAR.x0, HAETZ_REAR.x1, half, half + HAETZ_REAR.deep, 0, y + 12.35),
+      body(-13.45, 23.45, half - 12.45, half + HAETZ_REAR.deep + 0.45, y + 12.35, y + 15.3),
+    ] : []),
     // The piers under the two watch rooms, Beis HaNitzotz and Beis Avtinas, that stand over a gate.
     ...([[-1, -56, -55], [-1, -45, -44], [1, -25.6, -24.7], [1, -15.3, -14.4]] as const).map(([s, west, east]) =>
       body(west, east, ...span(s, half - 8, half), y, y + 20.5)),
@@ -252,10 +440,11 @@ export function sheniAzarahChambers(reading: ShittahOptions): Solid[] {
         top: (x) => tread(Math.abs(x - outer)) + 1.5,
       });
     }
-    // The offset Rambam door leaves the east foot beside the chamber. Continue past its side wall.
-    const foot = s > 0 ? Math.max(end, 23) : Math.min(end, 3);
-    if (foot !== end) solids.push(slab(end, foot, a, b, nashim));
-    solids.push(slab(Math.min(foot, foot + 2 * s), Math.max(foot, foot + 2 * s), ...span(side, half + 3, half + 12.2), nashim));
+    // The terrace goes on to the wall beyond the corner of the chamber. The rear HaEtz covers its inner part.
+    const [t0, t1] = terraces[s > 0 ? 1 : 0];
+    solids.push(slab(t0, t1, a, b, nashim));
+    const past: Span = s > 0 ? [Math.max(end, corner), t1] : [t0, Math.min(end, corner)];
+    solids.push(slab(...past, ...span(side, half + 3, half + 12.2), nashim));
   }
   return solids;
 }

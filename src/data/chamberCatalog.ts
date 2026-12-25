@@ -14,7 +14,7 @@ import {
 import { ERA_LAYOUT, EZRA_MOKED_ROOMS, MOKED_TURN, type TempleEraId } from './eraLayout'
 import { MATMONIYOS, MOKED, MOKED_TADI } from './chamberPlaces'
 import type { CertaintyLevel } from './certaintyLevels'
-import type { ShittahOptions } from './shittahDefaults'
+import { DEFAULT_SHITTAH, type ShittahOptions } from './shittahDefaults'
 
 export type ChamberEra = Extract<TempleEraId, 'bayis_rishon' | 'bayis_sheni_ezra' | 'bayis_sheni' | 'bayis_shlishi'>
 type At = readonly [x: number, y: number, z: number]
@@ -29,6 +29,8 @@ export interface ChamberRoom {
   readonly walkable?: boolean
   /** The heights at which its own zone applies, where they reach past the box. */
   readonly zoneY?: readonly [number, number]
+  /** The readings in which the chamber is this room, where they do not agree on the room. */
+  readonly when?: Readings
 }
 
 export interface Chamber {
@@ -37,7 +39,7 @@ export interface Chamber {
   readonly ref: string
   readonly era: ChamberEra
   readonly rooms: readonly ChamberRoom[]
-  /** The bounds of all its rooms. When `located` is false: the bounds of the area in which it stood. */
+  /** The bounds of all its rooms, or of those by the default reading. When `located` is false: the bounds of the area in which it stood. */
   readonly box: Bounds
   readonly door: At | null
   /** The id of its zone in `kedushahZones.ts`, by the default reading or by the reading in `when`. */
@@ -67,10 +69,14 @@ const around = (rooms: readonly ChamberRoom[]): Bounds => {
   return { x: span('x'), y: span('y'), z: span('z') }
 }
 
+/** Whether these readings hold. */
+const holds = ({ when }: { readonly when?: Readings }, options: ShittahOptions): boolean =>
+  !when || (Object.keys(when) as (keyof ShittahOptions)[]).every((key) => (when[key] as readonly unknown[]).includes(options[key]))
+
 type Rest = Partial<Pick<Chamber, 'when' | 'swapsSides' | 'located'>>
 const row = (era: ChamberEra, ref: string, id: string, rooms: readonly ChamberRoom[], kedushahZone: string, sourceId: string,
   certainty: CertaintyLevel, expectedWalkable: boolean, rest: Rest = {}): Chamber => ({
-  id, ref, era, rooms, box: around(rooms), door: rooms[0]!.door, kedushahZone, sourceId, certainty, expectedWalkable, located: true, ...rest,
+  id, ref, era, rooms, box: around(rooms.filter((r) => holds(r, DEFAULT_SHITTAH))), door: rooms[0]!.door, kedushahZone, sourceId, certainty, expectedWalkable, located: true, ...rest,
 })
 /** A chamber that is named in a source but has no room in the model. `area` is as near as the source brings us. */
 const unlocated = (era: ChamberEra, ref: string, id: string, area: Bounds, kedushahZone: string, sourceId: string, rest: Rest = {}): Chamber =>
@@ -98,6 +104,23 @@ export const MOKED_BEDDING = {
   /** Mats on the ground: x, z, and the turn of each. */
   floor: [[-81.5, -73.55, 2.7], [-78.5, -73.55, -2.8], [-84.1, -72.9, 0.1], [-75.9, -72.9, -0.1]],
   mat: { half: 0.5, long: 3, thick: 0.1 },
+} as const
+
+/**
+ * The stall of Lishkas HaTela'im, in amos, and the trough at which each lamb drank before it was slaughtered (Tamid 3:4). Its rooms follow the two Mishnayos:
+ * the south-western corner (Middos 1:6) and the north-western one (Tamid 3:3). Heights are above the floor. No source describes the stall.
+ */
+export const MOKED_LAMBS = {
+  sw: {
+    /** A low wall of marble, whose thickness grows outwards, with a gap in the north. */
+    pen: { x: [-89.3, -85.85], z: [-62.8, -59.55], wall: 0.22, high: 1.4, gap: [-88.4, -86.75] },
+    trough: { x: [-89.18, -88.28], z: [-62.45, -60.05], high: 0.98 },
+    rails: [[-89.26, -89.1], [-86.04, -85.88]], railZ: [-62.76, -59.6], backRailZ: [-59.76, -59.6], railHigh: 2.35,
+  },
+  nw: {
+    trough: { x: [-86.05, -85.45], z: [-76.2, -72.8], high: 0.96 },
+    rails: [[-89.58, -89.42], [-86.14, -85.98]], railZ: [-76.18, -72.72], railHigh: 2.15,
+  },
 } as const
 
 const moked = (ref: string, id: string, x: readonly [number, number], north: boolean, sourceId: string, y0 = court + 0.05): Chamber => {
@@ -140,11 +163,16 @@ const SHENI: readonly Chamber[] = [
     room({ ...MOKED.hall, z: [MOKED.hall.z[0], kodesh] }, [-80, 16.05, kodesh], { zone: 'cheil' }),
     room({ ...MOKED.hall, z: [kodesh, MOKED.hall.z[1]] }, [-80, 16.05, -59.2], { zone: 'ezras_kohanim' }),
   ], 'cheil', 'avodah_guards', 'explicit', true),
-  // The keys lie in the southern half, under a marble slab one amah square (Middos 1:8-9).
+  // The Mishnah tells of a place one amah square with a slab of marble over the keys, and gives no side of the hall for it (Middos 1:9). The model has it at
+  // z = -69.3 to -68.3, in the northern half, which is Chol, as those who kept the keys slept there (Tamid 1:1). The box is that of the model.
   row('bayis_sheni', 'A1.2', 'sheni-moked-keys', [room(box([-84.5, -83.5], [16.05, 17.1], [-69.3, -68.3]), [-84, 16.05, -67.9])], 'cheil', 'avodah_guards', 'explicit', true),
   moked('A1.3', 'sheni-moked-tevilah-stair', [-89.8, -85], true, 'moked_mikveh_tunnel', MOKED_TURN.landing),
   moked('A1.4', 'sheni-moked-avnei-hamizbeach', [-75, -70.2], true, 'avodah_guards'),
-  moked('A1.5', 'sheni-moked-telaim', [-89.8, -85], false, 'avodah_guards'),
+  // The south-western corner by Middos 1:6. The north-western one, over the stairs to the place of immersion, by Tamid 3:3.
+  row('bayis_sheni', 'A1.5', 'sheni-moked-telaim', [
+    room(box([-89.8, -85], [court + 0.05, 22], [-65.2, -59.2]), [-87.4, court + 0.05, -65.2], { when: { beisHaMokedLambsCorner: ['middos_sw_corner'] } }),
+    room(box([-89.8, -85], [MOKED_TURN.landing, 22], [-77.2, -71.2]), [-87.4, court + 0.05, -71.2], { zone: 'cheil', when: { beisHaMokedLambsCorner: ['tamid_nw_corner'] } }),
+  ], 'ezras_kohanim', 'avodah_guards', 'explicit', true),
   moked('A1.6', 'sheni-moked-lechem-hapanim', [-75, -70.2], false, 'sacred_craftsmen_avtinas_garmu'),
   // The Bartenura (Middos 1:6) has the seals in the room of the altar stones.
   moked('A1.7', 'sheni-moked-chosamos', [-75, -70.2], true, 'nesachim_chosamos_rite'),
@@ -180,7 +208,8 @@ const SHENI: readonly Chamber[] = [
   // Abba Shaul: Lishkas HaEtz was the chamber of the Kohen Gadol (Middos 5:4), called Parhedrin (Yoma 1:1).
   alongWall('A3.4', 'sheni-parhedrin', [-42, -26], 1, 'lishkas_parhedrin'),
   row('bayis_sheni', 'A3.5', 'sheni-haetz-rear', [room(box([-12.2, 2.2], [court, court + 12], [half + 0.8, half + 8.2]), [-5, court, half + 9])],
-    'cheil', 'sheni_azarah_six_chambers', 'locked', false, { swapsSides: true, when: { lishkasHaEtzLayout: ['shared_roof_rear'] } }),
+    // Abba Shaul speaks of the order of the Mishnah. The model has no rear chamber in that of the Rambam.
+    'cheil', 'sheni_azarah_six_chambers', 'locked', false, { when: { lishkasHaEtzLayout: ['shared_roof_rear'], sheniChambersOrder: ['middos'] } }),
   row('bayis_sheni', 'A3.6', 'sheni-gate-tevilah', [
     room(box([-25.4, -14.6], [46.9, 54.5], [half - 3.3, half + 6.3]), null, { zoneY: [roofs, Infinity] }),
   ], 'water_gate_roof', 'eitam_lower_aqueduct', 'explicit', false),
@@ -334,10 +363,8 @@ export function chamber(id: string): Chamber {
   return found
 }
 
-/** Whether the chamber stands in this reading. */
-export function chamberStands({ when }: Chamber, options: ShittahOptions): boolean {
-  return !when || (Object.keys(when) as (keyof ShittahOptions)[]).every((key) => (when[key] as readonly unknown[]).includes(options[key]))
-}
+/** Whether the chamber stands in this reading, or this is one of its rooms in it. */
+export const chamberStands = (of: Chamber | ChamberRoom, options: ShittahOptions): boolean => holds(of, options)
 
 /** True when the chamber stands on the other side of the axis in this reading. */
 export const chamberMirrored = ({ swapsSides }: Chamber, options: ShittahOptions): boolean =>

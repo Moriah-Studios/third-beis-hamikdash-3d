@@ -6160,18 +6160,19 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     if (moked) {
       // The elders sit on the ledges of stone, and the young Kohanim sleep on the floor. Tamid 1:1.
       parts.push(
-        { shape: elder, at: at(-8.7, -0.25, -0.2), turn: EAST }, { shape: elder, at: at(-2.6, -7.75, -0.2), turn: 0.1 }, { shape: elder, at: at(2.7, -7.75, -0.2), turn: -0.15 },
+        { shape: elder, at: at(-8.7, -0.25, -0.2), turn: EAST }, { shape: elder, at: at(-1.5, -7.75, -0.2), turn: 0.1 }, { shape: elder, at: at(2.7, -7.75, -0.2), turn: -0.15 },
         { shape: warming, at: at(-3.5, -0.9), turn: 1.32, color: dyeOf(4) }, { shape: warming, at: at(2.3, -3), turn: -0.65, color: dyeOf(7) },
         ...MOKED_BEDDING.floor.map(([bx, bz, turn], i): Part => ({ shape: sleeper, at: [bx, y + MOKED_BEDDING.mat.thick, bz], turn, color: dyeOf([2, 9, 5, 0][i]!) })),
       );
     } else if (ezra) {
-      // Two elders sit on a bench at the north wall. The two who sleep lie between the hearth and the stones that mark the holy half, at z = -67.5.
+      // Two elders sit on a bench at the north wall. The two who sleep lie beside the hearth, north and south, as one does not lie down there between east
+      // and west (Beis HaBechirah 7:9). They keep 1.1 amos north of the stones that mark the holy half, at z = -67.5, and leave the ways to the four rooms free.
       const bench = kit.shape('bench of the watch', () => model((m) => m.box(0, 0.5, 0, 4.2, 1, 1.1, linear(0xb9ab92), 'y')));
       parts.push(
         { shape: bench, at: at(0, -2.55) },
         { shape: elder, at: at(-1.05, -2.45), turn: 0.2 }, { shape: elder, at: at(1.05, -2.45), turn: -0.2, size: 0.98 },
-        { shape: warming, at: at(-1.95, 0.5), turn: 1.8, color: dyeOf(4) }, { shape: warming, at: at(1.95, 0.6), turn: -1.85, color: dyeOf(7) },
-        { shape: sleeper, at: at(-4.4, 2.8), turn: WEST, color: dyeOf(2) }, { shape: sleeper, at: at(4.4, 2.8), turn: EAST, color: dyeOf(9) },
+        { shape: warming, at: at(-1, 1.75), turn: 2.62, color: dyeOf(4) }, { shape: warming, at: at(1, 1.75), turn: -2.62, color: dyeOf(7) },
+        { shape: sleeper, at: at(-2.4, 0.9), turn: 0, color: dyeOf(2) }, { shape: sleeper, at: at(2.4, 0.9), turn: 0, color: dyeOf(9) },
       );
     } else if (tent) {
       // The camp of Moshe, Aharon and his sons, outside the court. Logs lie round the fire.
@@ -6184,7 +6185,8 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
       for (const [i, a] of [0.85, 2.3].entries()) parts.push({
         shape: warming, at: at(Math.sin(a) * (r - 0.9), Math.cos(a) * (r - 0.9)), turn: a + Math.PI, color: dyeOf(i * 3 + 4),
       });
-      for (const [i, a] of [1.35, 0.3].entries()) parts.push({ shape: sleeper, at: at(Math.sin(a) * (r + 1.3), Math.cos(a) * (r + 1.3)), turn: a + 0.4, color: dyeOf(i * 7 + 2) });
+      // They too lie north and south. Beis HaBechirah 7:9 forbids it between east and west in every place.
+      for (const [i, a] of [1.35, 0.3].entries()) parts.push({ shape: sleeper, at: at(Math.sin(a) * (r + 1.3), Math.cos(a) * (r + 1.3)), turn: i ? 0.12 : Math.PI - 0.1, color: dyeOf(i * 7 + 2) });
     } else {
       // The First and the Third House: Levi'im who keep the watch outside the holy court stand by the fire. The sources tell of the posts and not of a fire.
       const levi = kit.figure('Levi who warms himself', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: undefined, hat: 'turban', hatTint: LINEN }, {

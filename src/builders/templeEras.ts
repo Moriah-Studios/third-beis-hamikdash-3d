@@ -50,9 +50,11 @@ import { RISHON_VEIL_X } from '../data/eraLayout';
 import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import {
-  AMAH_TRAKSIN, AZARAH_GATES, GALLERY, RISHON_SOUTH_GATE, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, parochesEdgeAt,
+  AMAH_TRAKSIN, AZARAH_GATES, GALLERY, HULDAH_HOOD, RISHON_SOUTH_GATE, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, huldahHoodPosts, parochesEdgeAt,
+  rishonSouthWay,
 } from '../cinematic/flythrough';
-import type { GalleryPlan, SoregPortals } from '../cinematic/flythrough';
+import type { AzarahGate, GalleryPlan, RishonSouthWay, SoregPortals } from '../cinematic/flythrough';
+import { CHEL_RAMPART, COURT_PLANS, azarahGates, chelRampartSide, chelWrap, courtPlan } from '../cinematic/chamberGround/sheniCourt';
 import { mikvehSite } from './jerusalemPilgrims';
 import { polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import {
@@ -3878,8 +3880,16 @@ export class Workshop {
     if (options.shkufimAtumimGlazing !== undefined) {
       setVariant('rishon-windows-sealed', options.shkufimAtumimGlazing === 'ralbag_sealed');
     }
+    for (const id of Object.keys(AMAH_STANDARDS)) setVariant(`rishon-south-way-${id}`, options.amahStandard === id);
+    const rampart = options.chelGeometry === 'rambam_rampart';
     if (options.chelGeometry !== undefined) {
-      setVariant('sheni-chel-rampart', options.chelGeometry === 'rambam_rampart');
+      setVariant('sheni-chel-rampart', rampart);
+      setVariant('sheni-chel-steps-free', !rampart);
+      setVariant('sheni-chel-steps-rampart', rampart);
+    }
+    for (const plan of COURT_PLANS) {
+      setVariant(`sheni-court-${plan}`, courtPlan(options) === plan);
+      setVariant(`sheni-rampart-${plan}`, courtPlan(options) === plan);
     }
     if (options.evenHashtiyah !== undefined) {
       const west = options.evenHashtiyah === 'rambam_west';
@@ -9049,8 +9059,10 @@ function buildShiloh(store: Store): BuiltEra {
 type Gaps = { n?: readonly Hole[]; s?: readonly Hole[]; e?: readonly Hole[]; w?: readonly Hole[] };
 
 /** Three courses of dressed stone with a row of cedar beams on top, as in I Melachim 6:36. */
-function beamedWall(w: Workshop, x0: number, x1: number, z0: number, z1: number, t: number, rowH: number, gaps: Gaps): void {
+function beamedWall(w: Workshop, x0: number, x1: number, z0: number, z1: number, t: number, rowH: number, ways: Gaps): void {
   const { kit: k, m } = w;
+  // The courses end 0.1 within the piers of each gate (`courtGate`), so that no two faces share a plane beside the way through.
+  const gaps: Gaps = Object.fromEntries(Object.entries(ways).map(([side, holes]) => [side, holes?.map((hole) => ({ ...hole, a: hole.a - 0.1, b: hole.b + 0.1 }))]));
   for (let r = 0; r < 3; r++) {
     k.ring(m.limestone, x0, x1, z0, z1, t, r * rowH, (r + 1) * rowH - 0.08, gaps);
     // The bed joint stands back a little, so that each course reads as one row of stones.
@@ -9071,7 +9083,7 @@ function beamedWall(w: Workshop, x0: number, x1: number, z0: number, z1: number,
     }
   });
   // Flush cedar course atop three stone courses — no projecting wood into the Azarah (Tamid 28b; Rambam BHB 1:9).
-  w.about('lebanon_cedar', () => k.ring(m.cedar, x0, x1, z0, z1, t, 3 * rowH, 3 * rowH + 0.9));
+  w.about('lebanon_cedar', () => k.ring(m.cedar, x0, x1, z0, z1, t, 3 * rowH, 3 * rowH + 0.9, gaps));
 }
 
 /** A cast ox, about 4 amos from rump to muzzle, looking along +X. */
@@ -9699,10 +9711,39 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   // The gate over the stairs in the south. The Levi'im drew lots for gates on all four sides, and the south fell to Oved Edom, with the storehouses
   // (Beis HaAsuppim) to his sons (I Divrei HaYamim 26:14-18). They brought Yoash down to the king's house by the gate of the runners (II Melachim 11:19). No verse gives the form or the size of the gate, so it follows that of the great court.
   // Its piers stand 0.03 before the ends of the wall and the cheeks of the stairs, and take the place of the low jambs of the other three.
-  gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts, false);
+  for (const [id, { meters }] of Object.entries(AMAH_STANDARDS)) w.variant(`rishon-south-way-${id}`, meters === AMAH, () => {
+    const k = w.kit, way = rishonSouthWay(meters);
+    // The stairs of the hill lie before this gate at 48 cm to the amah, and beside it with a longer one.
+    if (way) return southWayDown(w, way);
+    gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts, false);
+  });
   courtGate(w, 246.5, 249.5, 0.03, RISHON_SOUTH_GATE.half - 0.03, RISHON_SOUTH_GATE.high, new SouthwardKit(k), m.cedar);
   gateSteps(new Face(k, [20, 0, -246.5], NORTH), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
   gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
+}
+
+/** The landing and the flight of `rishonSouthWay`, on masonry that comes up from the hillside. */
+function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, rail, base }: RishonSouthWay): void {
+  const { kit: k, m } = w;
+  const [stone, cap] = [m.drystone, m.limestone];
+  // On this face `u` is -z, and the depth runs to the east.
+  const f = new Face(k, [0, 0, 0], EAST);
+  k.slab(stone, stairs[0], east, base, -0.03, terrace, edge);
+  k.slab(m.fieldstone, stairs[0], east, -0.03, 0.03, gate, edge);
+  f.cut(stone, polygon([[-edge, base], ...range(steps).flatMap((i): UV[] => [[-edge - i / 2, -(i + 1) / 2], [-edge - (i + 1) / 2, -(i + 1) / 2]]), [-foot, base]]), ...clear);
+  // The parapets of the flight take in those of the old stairs, and go on along the landing.
+  const fall = steps / 2;
+  for (const [a, b] of [[stairs[0], clear[0]], [clear[1], stairs[1]]] as const) {
+    f.cut(stone, polygon([[-edge, base], [-edge, rail], [-foot, rail - fall], [-foot, base]]), a, b);
+    f.cut(cap, polygon([[-edge, rail], [-edge, rail + 0.25], [-foot - 0.1, rail + 0.25 - fall], [-foot - 0.1, rail - fall]]), a - 0.08, b + 0.08);
+  }
+  const wall = (x0: number, x1: number, z0: number, z1: number, over: number): void => {
+    k.slab(stone, x0, x1, -0.03, rail, z0, z1);
+    k.slab(cap, x0 - over, x1 + over, rail, rail + 0.25, z0 - (z0 > gate ? over : 0), z1 + (z0 > gate ? over : 0));
+  };
+  wall(stairs[0], clear[0], gate, edge, 0.08);
+  wall(clear[1], east, edge - thick, edge, 0.1);
+  wall(east - thick, east, gate, edge - thick, 0.08);
 }
 
 /** Gild the wooden frames on these copies only. The original meshes belong to the shared model. */
@@ -13262,7 +13303,8 @@ function chuldahExitHood(f: Face, m: Mats, stone: THREE.Material, { clear, outer
   /** The two ends of the hood, and the end of the balustrades at the head of the stairs. */
   north: number; south: number; stairhead: number;
 }): void {
-  const [plinth, frieze] = [foot + 1.1, top - 1.55];
+  const { base, post, portal: beside, end } = HULDAH_HOOD;
+  const [plinth, frieze] = [foot + base.high, top - 1.55];
   const rows = 5;
   const high = (frieze - plinth) / rows;
   /** Drafted stones in running bond over a stretch of wall. `lay` places one stone, from `a` to `b` along the wall. */
@@ -13274,35 +13316,36 @@ function chuldahExitHood(f: Face, m: Mats, stone: THREE.Material, { clear, outer
     }
   };
   /** A pilaster on the outside of a side wall, or on a gable. `box` turns its measures to the wall. */
-  const pilaster = (c: number, half: number, box: (a: number, b: number, y0: number, y1: number, out: number, mat: THREE.Material) => void): void => {
-    box(c - half, c + half, foot, frieze + 0.02, 0.42, stone);
-    box(c - half - 0.16, c + half + 0.16, foot, plinth + 0.05, 0.6, stone);
+  const pilaster = (c: number, box: (a: number, b: number, y0: number, y1: number, out: number, mat: THREE.Material) => void): void => {
+    const { half, out, wider, plinthOut, plinthHigh } = post;
+    box(c - half, c + half, foot, frieze + 0.02, out, stone);
+    box(c - half - wider, c + half + wider, foot, foot + plinthHigh, plinthOut, stone);
     box(c - half - 0.1, c + half + 0.1, frieze - 1.25, frieze - 1.02, 0.52, m.shish);
     box(c - half - 0.18, c + half + 0.18, frieze - 0.5, frieze + 0.03, 0.62, m.shish);
   };
 
   // The long sides.
-  const posts = range(4).map((i) => lerp(north + 0.75, south - 0.75, i / 3));
+  const { sides: posts, gable: across, portal } = huldahHoodPosts(clear, outer, north, south);
   for (const s of signs) {
     const side = (d0: number, d1: number, y0: number, y1: number, out: number, mat: THREE.Material): void =>
       f.box(mat, s < 0 ? -outer - out : outer - 0.03, s < 0 ? -outer + 0.03 : outer + out, y0, y1, d0, d1);
-    side(north + 0.02, south - 0.02, foot, plinth, 0.3, stone);
-    for (const d of posts) pilaster(d, 0.62, side);
+    side(north + 0.02, south - 0.02, foot, plinth, base.out, stone);
+    for (const d of posts) pilaster(d, side);
     for (let i = 0; i < 3; i++) courses(posts[i]! + 0.66, posts[i + 1]! - 0.66, (a, b, y0, y1) => side(a, b, y0, y1, 0.16, stone));
   }
   // The south gable.
   const gable = (u0: number, u1: number, y0: number, y1: number, out: number, mat: THREE.Material): void => f.box(mat, u0, u1, y0, y1, south - 0.03, south + out);
-  gable(-outer - 0.3, outer + 0.3, foot, plinth, 0.3, stone);
-  const across = range(4).map((i) => lerp(-outer + 0.75, outer - 0.75, i / 3));
-  for (const u of across) pilaster(u, 0.62, gable);
+  gable(-outer - base.out, outer + base.out, foot, plinth, base.out, stone);
+  for (const u of across) pilaster(u, gable);
   for (let i = 0; i < 3; i++) courses(across[i]! + 0.66, across[i + 1]! - 0.66, (a, b, y0, y1) => gable(a, b, y0, y1, 0.16, stone));
 
   // The north portal: a pilaster on each pier, and a stepped arch over the way down.
   const front = (u0: number, u1: number, y0: number, y1: number, out: number, mat: THREE.Material): void => f.box(mat, u0, u1, y0, y1, north - out, north + 0.03);
   for (const s of signs) {
-    const u = s * mid(clear + 0.3, outer);
-    front(u - 0.62, u + 0.62, foot, spring - 0.42, 0.46, stone);
-    front(u - 0.8, u + 0.8, foot, plinth + 0.04, 0.64, stone);
+    const u = s * portal;
+    const { half, out, wider, plinthOut, plinthHigh } = beside;
+    front(u - half, u + half, foot, spring - 0.42, out, stone);
+    front(u - half - wider, u + half + wider, foot, foot + plinthHigh, plinthOut, stone);
     front(u - 0.84, u + 0.84, spring - 0.42, spring + 0.04, 0.68, m.shish);
     front(u - 0.55, u + 0.55, spring + 0.04, frieze + 0.02, 0.34, stone);
   }
@@ -13341,8 +13384,9 @@ function chuldahExitHood(f: Face, m: Mats, stone: THREE.Material, { clear, outer
     for (let i = 0; i < n; i++) f.box(stone, ...span(outer - 0.03, outer + 0.12), foot + 0.72, rail - 0.12, stairhead + i * run + 0.09, stairhead + (i + 1) * run - 0.09);
     f.box(stone, ...span(clear - 0.1, outer + 0.18), rail, rail + 0.24, stairhead, north - 0.72);
     f.box(m.shish, ...span(clear + 0.06, outer + 0.04), rail + 0.24, rail + 0.45, stairhead, north - 0.72);
-    f.box(stone, ...span(clear - 0.2, outer + 0.2), foot, rail + 0.62, stairhead - 1.8, stairhead);
-    f.box(stone, ...span(clear - 0.24, outer + 0.32), foot, foot + 0.7, stairhead - 1.92, stairhead - 0.02);
+    const { plinth: under } = end;
+    f.box(stone, ...span(clear - end.inner, outer + end.outer), foot, foot + end.high, stairhead - end.long, stairhead);
+    f.box(stone, ...span(clear - under.inner, outer + under.outer), foot, foot + under.high, stairhead - under.long, stairhead - 0.02);
     f.box(m.shish, ...span(clear - 0.3, outer + 0.32), rail + 0.62, rail + 0.9, stairhead - 1.92, stairhead + 0.1);
   }
 }
@@ -16211,43 +16255,63 @@ function courtFronts(w: Workshop, half: number, foot: number, azarah: { x0: numb
     f.box(m.shish, -7.6, 7.6, 21.8, 22.5, 0, 1.1);
   };
   const { landing, deep, parapet, rail, past, turn } = AZARAH_GATES;
-  for (const { x, side, ends } of AZARAH_GATES.gates) {
-    const f = new Face(k, [x, azarah.floor, side * half], side > 0 ? SOUTH : NORTH);
+  /** The flight in the west (`i` is 0) or in the east of a gate, with what it comes down to. */
+  const flight = (kit: Kit, { x, side, ends }: AzarahGate, i: 0 | 1): void => {
+    const f = new Face(kit, [x, azarah.floor, side * half], side > 0 ? SOUTH : NORTH);
+    const end = ends[i];
+    // `u` runs along the wall away from the gate: to the west for the first flight, to the east for the second.
+    const e = (i ? 1 : -1) * side;
+    const { main, all } = azarahGateSteps(end, azarah.floor, foot);
+    const box = (mat: THREE.Material, u0: number, u1: number, lo: number, hi: number, d0: number, d1: number): void =>
+      f.box(mat, Math.min(e * u0, e * u1), Math.max(e * u0, e * u1), lo, hi, d0, d1);
+    // The stone under the treads stays 0.02 behind the outside of the parapet and short of its end, so that no two faces share a plane.
+    const block = (u0: number, u1: number, top: number): void => box(m.limestone, u0, u1, -azarah.floor + 1, top, 0, deep - 0.02);
+    if (end === 'closed') {
+      // The landing goes on as far as the wall of the chamber, and its parapet 0.05 into it.
+      block(landing, landing + past.closed - 0.05, 0);
+      box(m.limestone, landing, landing + past.closed, 0, rail, parapet, deep);
+      box(m.shish, landing, landing + past.closed, rail, rail + 0.25, parapet - 0.15, deep + 0.15);
+      return;
+    }
+    // What lies over the steps of the Chel is a hair higher than they are, so that their surfaces do not coincide.
+    for (let j = 0; j < all; j++) block(landing + 0.5 * j, landing + 0.5 * (j + 1), -0.5 * (j + 1) + (j < main ? 0 : 0.03));
+    if (end === 'terrace') block(landing + 0.5 * all, landing + 0.5 * all + past[end], foot - azarah.floor + 0.03);
+    // A parapet that follows the flight.
+    const [a, b, c] = [landing, landing + 0.5 * main, -0.5 * (main + 1)];
+    f.cut(m.limestone, polygon([[e * a, -0.5], [e * a, rail], [e * (b + 0.02), c + rail + 0.5], [e * (b + 0.02), c - 1]]), parapet, deep);
+    f.cut(m.shish, polygon([[e * a, rail], [e * a, rail + 0.25], [e * (b + 0.2), c + rail + 0.7], [e * (b + 0.2), c + rail + 0.45]]), parapet - 0.15, deep + 0.15);
+    if (end !== 'joint') return;
+    // The landing where the flights of two gates meet, and the flight that turns back from it toward the entrance in the Soreg.
+    const ground = -azarah.floor - 0.1, level = turn.height - azarah.floor, foot0 = b - 0.5 * turn.steps;
+    box(m.limestone, b, b + past.joint, ground, level, 0, turn.deep - 0.02);
+    for (let j = 0; j < turn.steps; j++) box(m.limestone, b - 0.5 * (j + 1), b - 0.5 * j, ground, level - 0.5 * (j + 1) + 0.03, deep - 0.02, turn.deep - 0.02);
+    // Its parapet, along the landing and down the flight, with a post at each end and one where the two flights part. Its two parts meet 0.02 beside the end of
+    // the steps, so that no two faces share a plane.
+    const joint = b - 0.02;
+    box(m.limestone, joint, b + past.joint, level, level + rail, turn.parapet, turn.deep);
+    box(m.shish, b, b + past.joint, level + rail, level + rail + 0.25, turn.parapet - 0.1, turn.deep + 0.03);
+    f.cut(m.limestone, polygon([[e * joint, level - 1.1], [e * joint, level + rail], [e * foot0, level + rail - 0.5 * turn.steps], [e * foot0, ground]]), turn.parapet, turn.deep);
+    f.cut(m.shish, polygon([[e * b, level + rail], [e * b, level + rail + 0.25], [e * foot0, level + rail + 0.25 - 0.5 * turn.steps], [e * foot0, level + rail - 0.5 * turn.steps]]), turn.parapet - 0.1, turn.deep + 0.03);
+    for (const [u, lo, hi, d] of [[foot0 + 0.3, ground, 2.5 - azarah.floor, mid(turn.parapet, turn.deep)], [b + 0.02, level - 0.3, level + rail + 0.95, mid(parapet, deep)]] as const) {
+      box(m.limestone, u - 0.28, u + 0.28, lo, hi, d - 0.24, d + 0.24);
+      box(m.shish, u - 0.34, u + 0.34, hi, hi + 0.22, d - 0.26, d + 0.26);
+    }
+  };
+  // The flights that end in the same way beside every plan of the chambers, and those that depend on it.
+  const plans = COURT_PLANS.map((plan) => ({ plan, gates: azarahGates(plan) }));
+  const settled = (g: number, i: 0 | 1): boolean => plans.every(({ gates }) => gates[g]!.ends[i] === AZARAH_GATES.gates[g]!.ends[i]);
+  for (const [g, gate] of AZARAH_GATES.gates.entries()) {
+    const f = new Face(k, [gate.x, azarah.floor, gate.side * half], gate.side > 0 ? SOUTH : NORTH);
     frame(f);
     // A landing before the gate, and half an amah up and half an amah on for each step, as for all steps of the Mikdash. Middos 2:3.
-    f.box(m.limestone, -landing, landing, -azarah.floor + 1, 0, 0, deep);
-    for (const [i, end] of ends.entries()) {
-      // `u` runs along the wall away from the gate: to the west for the first flight, to the east for the second.
-      const e = (i ? 1 : -1) * side;
-      const { main, all } = azarahGateSteps(end, azarah.floor, foot);
-      const block = (u0: number, u1: number, top: number): void => f.box(m.limestone, Math.min(e * u0, e * u1), Math.max(e * u0, e * u1), -azarah.floor + 1, top, 0, deep);
-      // What lies over the steps of the Chel is a hair higher than they are, so that their surfaces do not coincide.
-      for (let j = 0; j < all; j++) block(landing + 0.5 * j, landing + 0.5 * (j + 1), -0.5 * (j + 1) + (j < main ? 0 : 0.03));
-      if (end === 'terrace') block(landing + 0.5 * all, landing + 0.5 * all + past[end], foot - azarah.floor + 0.03);
-      // A parapet that follows the flight.
-      const [a, b, c] = [landing, landing + 0.5 * main, -0.5 * (main + 1)];
-      f.cut(m.limestone, polygon([[e * a, -0.5], [e * a, rail], [e * b, c + rail + 0.5], [e * b, c - 1]]), parapet, deep);
-      f.cut(m.shish, polygon([[e * a, rail], [e * a, rail + 0.25], [e * (b + 0.2), c + rail + 0.7], [e * (b + 0.2), c + rail + 0.45]]), parapet - 0.15, deep + 0.15);
-      if (end !== 'joint') continue;
-      // The landing where the flights of two gates meet, and the flight that turns back from it toward the entrance in the Soreg.
-      const ground = -azarah.floor - 0.1, level = turn.height - azarah.floor, foot0 = b - 0.5 * turn.steps;
-      const box = (mat: THREE.Material, u0: number, u1: number, lo: number, hi: number, d0: number, d1: number): void =>
-        f.box(mat, Math.min(e * u0, e * u1), Math.max(e * u0, e * u1), lo, hi, d0, d1);
-      box(m.limestone, b, b + past.joint, ground, level, 0, turn.deep - 0.02);
-      for (let j = 0; j < turn.steps; j++) box(m.limestone, b - 0.5 * (j + 1), b - 0.5 * j, ground, level - 0.5 * (j + 1) + 0.03, deep, turn.deep - 0.02);
-      // Its parapet, along the landing and down the flight, with a post at each end and one where the two flights part.
-      box(m.limestone, b, b + past.joint, level - 0.5, level + rail, turn.parapet, turn.deep);
-      box(m.shish, b, b + past.joint, level + rail, level + rail + 0.25, turn.parapet - 0.1, turn.deep + 0.03);
-      f.cut(m.limestone, polygon([[e * b, level - 1.1], [e * b, level + rail], [e * foot0, level + rail - 0.5 * turn.steps], [e * foot0, ground]]), turn.parapet, turn.deep);
-      f.cut(m.shish, polygon([[e * b, level + rail], [e * b, level + rail + 0.25], [e * foot0, level + rail + 0.25 - 0.5 * turn.steps], [e * foot0, level + rail - 0.5 * turn.steps]]), turn.parapet - 0.1, turn.deep + 0.03);
-      for (const [u, lo, hi, d] of [[foot0 + 0.3, ground, 2.5 - azarah.floor, mid(turn.parapet, turn.deep)], [b + 0.02, level - 0.3, level + rail + 0.95, mid(parapet, deep)]] as const) {
-        box(m.limestone, u - 0.28, u + 0.28, lo, hi, d - 0.24, d + 0.24);
-        box(m.shish, u - 0.34, u + 0.34, hi, hi + 0.22, d - 0.26, d + 0.26);
-      }
-    }
+    f.box(m.limestone, -landing, landing, -azarah.floor + 1, 0, 0, deep - 0.02);
     f.box(m.limestone, -landing, landing, 0, rail, parapet, deep);
-    f.box(m.shish, -landing - 0.2, landing + 0.2, rail, rail + 0.25, parapet - 0.15, deep + 0.15);
+    f.box(m.shish, -landing, landing, rail, rail + 0.25, parapet - 0.15, deep + 0.15);
+    for (const i of [0, 1] as const) if (settled(g, i)) flight(k, gate, i);
   }
+  for (const { plan, gates } of plans) w.variant(`sheni-court-${plan}`, plan === 'middos', () => {
+    for (const [g, gate] of gates.entries()) for (const i of [0, 1] as const) if (!settled(g, i)) flight(w.kit, gate, i);
+  });
   for (const s of signs) frame(new Face(k, [middle, foot, s * half], s > 0 ? SOUTH : NORTH));
   frame(new Face(k, [nashim.x1, foot, 0], EAST));
 }
@@ -16546,53 +16610,15 @@ function buildSheni(store: Store): BuiltEra {
     // Tiferes Yisrael (Middos 2:3): 12-step dressed marble flights wrapping along the North & South Chel terrace perimeter
     // ascending to the N & S Ezras Nashim and Azarah gate approaches with stepped cheek balustrades.
     w.variant('sheni-chel-steps-wrap', false, () => {
-      const ck = w.kit;
       const stepShish = w.noPointLights(m.shish);
       const stepMarmora = w.noPointLights(m.marmora);
-      const nashimGx = mid(nz.x0, nz.x1);
-      for (const s of signs) {
-        // Continuous 12-step marble cladding along the North & South Chel terrace perimeter (slightly proud to avoid z-fighting).
-        for (let i = 0; i < 12; i++) {
-          const dOuter = 6.22 - 0.5 * i;
-          const dInner = Math.max(0.02, dOuter - 0.58);
-          const yBot = Math.max(0.05, 0.5 * i + 0.04);
-          const yTop = 0.5 * (i + 1) + 0.06;
-          const z0 = s < 0 ? -wz - dOuter : wz + dInner;
-          const z1 = s < 0 ? -wz - dInner : wz + dOuter;
-          const mat = i % 4 === 3 ? stepMarmora : stepShish;
-          ck.slab(mat, wx0 - dOuter, wx1 + dOuter, yBot, yTop, z0, z1);
+      // One plan serves these stones and the ground under the walker (`chelWrap`).
+      for (const rampart of [false, true]) w.variant(rampart ? 'sheni-chel-steps-rampart' : 'sheni-chel-steps-free', !rampart, () => {
+        for (const { kind, row, x, y, z } of chelWrap(rampart)) {
+          const dark = kind === 'cap' || (kind === 'course' ? row % 4 === 3 : kind === 'step' && row % 3 === 2);
+          w.kit.slab(dark ? stepMarmora : stepShish, ...x, ...y, ...z);
         }
-        // Monumental projecting 12-step axial marble stair flights & stepped cheek walls at the N & S Nashim & Azarah gates.
-        const gateAxes = s < 0 ? [nashimGx, -50, -20] : [nashimGx, -80, -50, -20];
-        for (const gx of gateAxes) {
-          // No cheek wall where the flight that turns back from a joint comes down beside these steps.
-          const joints = AZARAH_GATES.gates.find((gate) => gate.x === gx && gate.side === s)?.ends;
-          const flanks = signs.filter((e) => joints?.[e > 0 ? 1 : 0] !== 'joint');
-          const halfW = gx === nashimGx ? 5.8 : 5.4;
-          for (let i = 0; i < 12; i++) {
-            const d0 = 7.43 - 0.6 * i;
-            const d1 = d0 - (i < 11 ? 0.6 : 0.64);
-            const yTop = 0.5 * (i + 1) + 0.10;
-            const z0 = s < 0 ? -wz - d0 : wz + d1;
-            const z1 = s < 0 ? -wz - d1 : wz + d0;
-            ck.slab(i % 3 === 2 ? stepMarmora : stepShish, gx - halfW, gx + halfW, 0.04, yTop, z0, z1);
-            // Stepped marble cheek walls following the tread slope cleanly on both flanks
-            for (const e of flanks) {
-              const cx0 = gx + e * (halfW + 0.35) - 0.35;
-              const cx1 = cx0 + 0.70;
-              ck.slab(stepShish, cx0, cx1, 0.04, yTop + 0.85, z0, z1);
-              ck.slab(stepMarmora, cx0 - 0.06, cx1 + 0.06, yTop + 0.85, yTop + 1.02, z0 - 0.04, z1 + 0.04);
-            }
-          }
-          // Terminal marble newel piers at the foot of each north/south Chel flight
-          for (const e of flanks) {
-            const nx = gx + e * (halfW + 0.38);
-            const nzFoot = s * (wz + 7.55);
-            ck.slab(stepShish, nx - 0.45, nx + 0.45, 0.04, 1.85, nzFoot - 0.45, nzFoot + 0.45);
-            ck.slab(stepMarmora, nx - 0.54, nx + 0.54, 1.85, 2.08, nzFoot - 0.54, nzFoot + 0.54);
-          }
-        }
-      }
+      });
     });
     w.variant('sheni-soreg-limestone', true, () => {
       soreg(w, sr.x0, sr.x1, -sr.halfWidth, sr.halfWidth, { mat: m.limestone, mesh: 0.9, bar: 0.1, post: 0.46, breaches: 'repaired', portals: SOREG_PORTALS.bayis_sheni });
@@ -16606,31 +16632,27 @@ function buildSheni(store: Store): BuiltEra {
       const rk = w.kit;
       const wallStone = w.noPointLights(m.limestone);
       const copingStone = w.noPointLights(m.shish);
-      const rT = 1.8;
-      const rH = 10;
-      const rx0 = sr.x0 + 1.2;
-      const rx1 = sr.x1 - 1.2;
-      const rz = sr.halfWidth - 1.2;
-      const eastOpen: Hole[] = [{ a: -10, b: 10, y0: 0, y1: rH + 2 }];
-      // North & South rampart runs
-      for (const s of signs) {
-        const [c0, c1] = s < 0 ? [-rz, -rz + rT] : [rz - rT, rz];
-        const ways = SOREG_PORTALS.bayis_sheni[s < 0 ? 'n' : 's'];
-        const nsOpen = ways.map((way): Hole => ({ a: way - 6, b: way + 6, y0: 0, y1: rH + 2 }));
-        rk.wall(wallStone, 'x', rx0, rx1, c0, c1, 0, rH, nsOpen);
-        // The 0.02 on its coping and battlements keeps them apart from the treads of the tunnel stair below them.
-        rk.wall(copingStone, 'x', rx0 - 0.12, rx1 + 0.12, c0 - 0.12, c1 + 0.12, rH, rH + 0.47, nsOpen);
-        // Dressed marble portal piers framing the N/S openings
-        for (const way of ways) for (const e of signs) {
-          const px = way + e * 6.5;
-          rk.slab(copingStone, px - 0.55, px + 0.55, 0, rH + 1.1, c0 - 0.18, c1 + 0.18);
+      const { thick: rT, high: rH, coping, x0: rx0, x1: rx1, outer: rz, eastWay, pier, eastPier } = CHEL_RAMPART;
+      const eastOpen: Hole[] = [{ a: -eastWay, b: eastWay, y0: 0, y1: rH + 2 }];
+      // The runs in the north and the south leave room for the stairs of Lishkas HaGazis, so they follow the plan of the chambers.
+      for (const plan of COURT_PLANS) w.variant(`sheni-rampart-${plan}`, plan === 'middos', () => {
+        const nk = w.kit;
+        for (const s of signs) {
+          const [c0, c1] = s < 0 ? [-rz, -rz + rT] : [rz - rT, rz];
+          const { openings, piers } = chelRampartSide(plan, s);
+          const nsOpen = openings.map(([a, b]): Hole => ({ a, b, y0: 0, y1: rH + 2 }));
+          nk.wall(wallStone, 'x', rx0, rx1, c0, c1, 0, rH, nsOpen);
+          // The 0.02 on its coping and battlements keeps them apart from the treads of the tunnel stair below them.
+          nk.wall(copingStone, 'x', rx0 - 0.12, rx1 + 0.12, c0 - 0.12, c1 + 0.12, rH, rH + coping, nsOpen);
+          // Dressed marble piers that frame the openings
+          for (const px of piers) nk.slab(copingStone, px - pier.half, px + pier.half, 0, pier.tall, c0 - pier.out, c1 + pier.out);
+          // Stepped battlements along the N/S crest
+          for (let x = rx0 + 2; x <= rx1 - 2; x += 3.2) {
+            if (openings.some(([a, b]) => x > a - 1.2 && x < b + 1.2)) continue;
+            nk.slab(wallStone, x - 0.84, x + 0.84, rH + 0.47, rH + 1.27, c0 + 0.15, c1 - 0.15);
+          }
         }
-        // Stepped battlements along the N/S crest
-        for (let x = rx0 + 2; x <= rx1 - 2; x += 3.2) {
-          if (ways.some((way) => Math.abs(x - way) < 7.2)) continue;
-          rk.slab(wallStone, x - 0.84, x + 0.84, rH + 0.47, rH + 1.27, c0 + 0.15, c1 - 0.15);
-        }
-      }
+      });
       // West rampart run (continuous behind Azarah)
       rk.slab(wallStone, rx0, rx0 + rT, 0, rH, -rz + rT, rz - rT);
       rk.slab(copingStone, rx0 - 0.12, rx0 + rT + 0.12, rH, rH + 0.45, -rz + rT, rz - rT);
@@ -16641,8 +16663,8 @@ function buildSheni(store: Store): BuiltEra {
       rk.wall(wallStone, 'z', -rz + rT, rz - rT, rx1 - rT, rx1, 0, rH, eastOpen);
       rk.wall(copingStone, 'z', -rz + rT, rz - rT, rx1 - rT - 0.12, rx1 + 0.12, rH, rH + 0.45, eastOpen);
       for (const s of signs) {
-        const pz = s * 10.6;
-        rk.slab(copingStone, rx1 - rT - 0.22, rx1 + 0.22, 0, rH + 1.4, pz - 0.65, pz + 0.65);
+        const pz = s * eastPier.at;
+        rk.slab(copingStone, rx1 - rT - eastPier.out, rx1 + eastPier.out, 0, eastPier.tall, pz - eastPier.half, pz + eastPier.half);
       }
       for (let z = -rz + 3.5; z <= rz - 3.5; z += 3.2) {
         if (Math.abs(z) < 11.4) continue;
@@ -17183,7 +17205,7 @@ function buildSheni(store: Store): BuiltEra {
     w.variant('sheni-chambers-middos', true, () => {
       azarahChambers(w, HALF, lv, wallTop, { side: 1, inner: 13, outer: 13, split: 'wall' });
       // Abba Shaul (Middos 5:4): rear Lishkas HaEtz chamber extension behind HaGolah & unified stone roof canopy spanning behind HaGolah & HaGazis.
-      w.variant('sheni-haetz-shared-roof', false, () => rearLishkasHaEtz(w, HALF, lv.kohanim));
+      w.variant('sheni-haetz-shared-roof', false, () => rearLishkasHaEtz(w, HALF, lv.kohanim, lv.nashim));
       // Aruch HaShulchan HaAsid: low carved limestone Kodesh/Chol divider curb with central opening + semicircular Sanhedrin marble bench arc inside Lishkas HaGazis.
       w.variant('sheni-gazis-low-divider', false, () => {
         const gk = w.kit;

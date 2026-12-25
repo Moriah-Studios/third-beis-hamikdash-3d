@@ -306,9 +306,10 @@ for (const row of CHAMBERS) for (const room of row.rooms) {
 
 /** The zone of the chamber that holds this point, or undefined outside the chambers that have a zone of their own. */
 function chamberZoneAt(era: TempleEraId, x: number, y: number, z: number, options: ShittahOptions): KedushahZone | undefined {
-  return ownRooms[era]?.find(({ row, room: { box, zoneY = box.y } }) => {
+  return ownRooms[era]?.find(({ row, room }) => {
+    const { box, zoneY = box.y } = room
     const side = chamberMirrored(row, options) ? -z : z
-    return y >= zoneY[0] && y < zoneY[1] && x >= box.x[0] && x <= box.x[1] && side >= box.z[0] && side <= box.z[1] && chamberStands(row, options)
+    return y >= zoneY[0] && y < zoneY[1] && x >= box.x[0] && x <= box.x[1] && side >= box.z[0] && side <= box.z[1] && chamberStands(row, options) && chamberStands(room, options)
   })?.zone
 }
 
