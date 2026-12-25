@@ -36,6 +36,20 @@ export const KORBAN_STAGE_KINDS: readonly KorbanStageKind[] = [
   'korban_bechor_maaser',
 ]
 
+/**
+ * The free floor of the court of the Kohanim east of the altar, on the level of the court, for each era: the place of the Tenufah
+ * (Menachos 5:6; Rambam, Ma'aseh HaKorbanos 9:6), of the table where the Kohanim eat, and of the Kodashim Kalim beside them.
+ */
+export const KORBAN_EAST_AMOS: Readonly<Record<TempleEraId, Vec3>> = {
+  mishkan: [-49.6, 0.04, -7],
+  shiloh: [-49.6, 0.06, -7],
+  givon: [-49.6, 0.04, -7],
+  bayis_rishon: [7.9, 0.06, -7],
+  bayis_sheni_ezra: [8.9, 16.04, -7],
+  bayis_sheni: [8.9, 16.04, -7],
+  bayis_shlishi: [24.4, 4, -7],
+}
+
 export const isKorbanStageKind = (id: string): id is KorbanStageKind => (KORBAN_STAGE_KINDS as readonly string[]).includes(id)
 
 /** Kodshei Kodashim are slaughtered in the north and eaten by male Kohanim in the Azarah. Kodashim Kalim anywhere and in all the city. */
@@ -74,12 +88,17 @@ export interface KorbanStageInfo {
 }
 
 const ashamLaw = {
-  en: 'The six Ashamos are Gezeilos, Me’ilos, Shifchah Charufah, Nazir, Metzora and Taluy. Slaughter and reception are in the north. Two gifts reach four faces, below the Chut HaSikra in Bayis Sheni. Male Kohanim eat the meat in the Azarah that day and the following night, until midnight.',
-  he: 'שישה אשמות הם: גזלות, מעילות, שפחה חרופה, נזיר, מצורע ותלוי. שחיטה וקבלת הדם בצפון. שתי מתנות שהן ארבע, ובבית שני למטה מחוט הסיקרא. זכרי כהונה אוכלים את הבשר בעזרה ליום ולילה עד חצות.',
+  en: 'The six Ashamos are Gezeilos, Me’ilos, Shifchah Charufah, Nazir, Metzora and Taluy. Slaughter and reception are in the north. Two gifts reach the four faces of the altar, on its lower half. Male Kohanim eat the meat within the curtains that day and the following night, until midnight.',
+  he: 'שישה אשמות הם: גזלות, מעילות, שפחה חרופה, נזיר, מצורע ותלוי. שחיטה וקבלת הדם בצפון. שתי מתנות שהן ארבע, בחציו התחתון של המזבח. זכרי כהונה אוכלים את הבשר לפנים מן הקלעים ליום ולילה עד חצות.',
+}
+/** Of the altar of the Second House only (Middos 3:1). */
+const noYesodInTheSouthEast = {
+  en: 'The south-eastern corner of the altar of the Second House had no Yesod.',
+  he: 'לקרן הדרומית מזרחית של מזבח הבית השני לא היה יסוד.',
 }
 const singleGiftLaw = {
-  en: 'Bechor, Ma’aser Beheimah and Pesach each require one pouring against the wall above the Yesod. The south-east corner in Bayis Sheni had no Yesod. At the pen, the owner marks every tenth animal with a rod dipped in red ochre and declares it holy.',
-  he: 'הבכור, מעשר הבהמה והפסח טעונים מתנה אחת בשפיכה על הקיר כנגד היסוד. לקרן הדרומית מזרחית בבית שני לא היה יסוד. בפתח הדיר הבעלים סוקר כל עשירי בשבט טבול בסיקרא ואומר ״הרי זה מעשר״.',
+  en: 'Bechor, Ma’aser Beheimah and Pesach each require one pouring against the wall above the Yesod. At the pen, the owner marks every tenth animal with a rod dipped in red ochre and declares it holy.',
+  he: 'הבכור, מעשר הבהמה והפסח טעונים מתנה אחת בשפיכה על הקיר כנגד היסוד. בפתח הדיר הבעלים סוקר כל עשירי בשבט טבול בסיקרא ואומר ״הרי זה מעשר״.',
 }
 
 export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo>> = {
@@ -101,19 +120,19 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
       he: 'תצוגה לימודית: שתי קשתות נקיות מראות את שתי הזריקות, וסימון מאיר את ארבעת כותלי המזבח שהן מגיעות אליהם.',
     },
     realisticNote: {
-      en: 'Realistic view: the blood is thrown from the bowl itself, not put on with a finger, and the remnant runs down the two holes at the south-western corner into the channel (Amah), which carries it out to Nachal Kidron.',
-      he: 'תצוגה מציאותית: הדם נזרק מן הכלי עצמו ולא באצבע, והשיריים יורדים בשני הנקבים שבקרן מערבית דרומית אל האמה, ומשם יוצאים לנחל קדרון.',
+      en: 'Realistic view: the blood is thrown from the bowl itself, not put on with a finger, and the remnant is poured at the base of the altar.',
+      he: 'תצוגה מציאותית: הדם נזרק מן הכלי עצמו ולא באצבע, והשיריים נשפכים אל יסוד המזבח.',
     },
   },
   korban_chatas_karnos: {
     kind: 'korban_chatas_karnos', classification: 'kodshei_kodashim', bloodMode: 'four_karnos_above', shirayim: 'sw_yesod', hasShirayim: true, slaughterZone: 'north',
     classroomNote: {
-      en: 'Classroom view: the four horns light up in the order of the Mishnah, with an arrow along the Sovev.',
-      he: 'תצוגה לימודית: ארבע הקרנות מוארות כסדר המשנה, וחץ מראה את הדרך על הסובב.',
+      en: 'Classroom view: the four horns light up in the order of the Mishnah, and an arrow shows the way round the altar.',
+      he: 'תצוגה לימודית: ארבע הקרנות מוארות כסדר המשנה, וחץ מראה את הדרך סביב המזבח.',
     },
     realisticNote: {
-      en: 'Realistic view: the Kohen dips his finger in the Mizrak for each horn and walks the Sovev turning to his right, with the altar on his left.',
-      he: 'תצוגה מציאותית: הכהן טובל את אצבעו במזרק לכל קרן והולך על הסובב דרך ימין, והמזבח לשמאלו.',
+      en: 'Realistic view: the Kohen dips his finger in the Mizrak for each horn and goes round turning to his right, with the altar on his left.',
+      he: 'תצוגה מציאותית: הכהן טובל את אצבעו במזרק לכל קרן ומקיף דרך ימין, והמזבח לשמאלו.',
     },
   },
   korban_chatas_pnimis: {
@@ -134,8 +153,8 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
       he: 'תצוגה לימודית: הקרבן מוצג כאברים נקיים שכבר נותחו, כדי שיהיה קל לעקוב אחר סדר העבודה.',
     },
     realisticNote: {
-      en: 'Realistic view: watch the live flaying (Hefsheit) on the iron hooks, joint-by-joint cutting (Nituach), triple rinsing on the marble tables, salting on the lower western Kevesh, and Kohanim carrying limbs up to place them on the burning Ma’arachah Gedolah.',
-      he: 'תצוגה מציאותית: צפייה חיה בהפשט על האונקליות, בניתוח לאברים, בהדחה משולשת על שולחנות השיש, במליחה מחצי הכבש ולמטה במערבו, ובכהנים המעלים את האברים ומניחים אותם על המערכה הגדולה.',
+      en: 'Realistic view: the flaying (Hefsheit), the cutting joint by joint (Nituach), the washing of the innards and the legs, the salting, and the Kohanim who carry the limbs up to the great fire (Ma’arachah Gedolah).',
+      he: 'תצוגה מציאותית: ההפשט, הניתוח לאברים, רחיצת הקרב והכרעיים, המליחה, והכהנים המעלים את האברים אל המערכה הגדולה.',
     },
   },
   korban_shelamim_todah: {
@@ -145,8 +164,8 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
       he: 'תצוגה לימודית: התנופה מוצגת בתנועה אחת איטית — מוליך ומביא, מעלה ומוריד.',
     },
     realisticNote: {
-      en: 'Realistic view: the owner and the Kohen wave together, the Kohen’s hands beneath the owner’s, and the meat then leaves the Azarah to be eaten in Yerushalayim.',
-      he: 'תצוגה מציאותית: הבעלים והכהן מניפים יחד וידי הכהן מתחת לידי הבעלים, ואחר כך הבשר יוצא מן העזרה ונאכל בירושלים.',
+      en: 'Realistic view: the owner and the Kohen wave together, the Kohen’s hands beneath the owner’s. The owner and his household then eat the meat.',
+      he: 'תצוגה מציאותית: הבעלים והכהן מניפים יחד וידי הכהן מתחת לידי הבעלים. אחר כך אוכלים הבעלים ובני ביתם את הבשר.',
     },
   },
   korban_menachos: {
@@ -167,8 +186,8 @@ export const KORBAN_STAGE_INFO: Readonly<Record<KorbanStageKind, KorbanStageInfo
       he: 'תצוגה לימודית: העופות מצוירים בפשטות, ושני סימנים מראים את הקרן העליונה של העולה ואת הקרן התחתונה של החטאת.',
     },
     realisticNote: {
-      en: 'Realistic view: the Kohen nips the neck from the back with his thumbnail, and the blood is pressed out against the stone wall of the altar.',
-      he: 'תצוגה מציאותית: הכהן מולק בציפורנו ממול העורף, והדם נמצה על קיר האבן של המזבח.',
+      en: 'Realistic view: the Kohen nips the neck from the back with his thumbnail, and the blood is pressed out against the wall of the altar.',
+      he: 'תצוגה מציאותית: הכהן מולק בציפורנו ממול העורף, והדם נמצה על קיר המזבח.',
     },
   },
   korban_asham: {
@@ -429,7 +448,7 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     durationSec: 20, sceneState: scene('korban_asham', { lighting: 'midday' }),
     en: {
       title: 'Asham: Guilt Offering', subtitle: 'Kodshei Kodashim · Slaughter in the north',
-      narration: 'The ram here is an Asham Gezeilos. The owner repays what he took and adds a fifth. ' + ashamLaw.en + ' The Kohen pours the remaining blood at the south-western Yesod.',
+      narration: 'The ram here is an Asham Gezeilos. The owner repays what he took and adds a fifth. ' + ashamLaw.en + ' The Kohen pours the remaining blood at the base (Yesod) of the altar, at the south-western corner.',
       citations: [
         vayikra('5:14–26', 'Restitution, the added fifth and the ram.'),
         vayikra('7:1–7', 'The place of slaughter and the portion of the Kohanim.'),
@@ -439,7 +458,7 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     },
     he: {
       title: 'אשם — קדשי קדשים', subtitle: 'שחיטה וקבלת הדם בצפון',
-      narration: 'האיל שלפנינו הוא אשם גזלות. הבעלים משיב את הגזלה ומוסיף חומש. ' + ashamLaw.he + ' הכהן שופך את שיירי הדם על היסוד בקרן המערבית דרומית.',
+      narration: 'האיל שלפנינו הוא אשם גזלות. הבעלים משיב את הגזלה ומוסיף חומש. ' + ashamLaw.he + ' הכהן שופך את שיירי הדם אל יסוד המזבח, בקרן מערבית דרומית.',
       citations: [
         vayikraHe('ה, יד–כו', 'השבת הקרן, תוספת חומש והבאת איל.'),
         vayikraHe('ז, א–ז', 'מקום השחיטה וחלק הכהנים.'),
@@ -452,7 +471,7 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     durationSec: 21, sceneState: scene('korban_bechor_maaser', { lighting: 'midday' }),
     en: {
       title: 'Bechor & Ma’aser Beheimah: Matanah Achas', subtitle: 'Kodashim Kalim · One pouring opposite the Yesod',
-      narration: '“Ha’asiri yihyeh kodesh” — the tenth shall be holy. ' + singleGiftLaw.en + ' Slaughter may take place anywhere in the Azarah. Kohanim eat the Bechor, the owner eats Ma’aser, and only the registered group eats Pesach.',
+      narration: '“Ha’asiri yihyeh kodesh” — the tenth shall be holy. ' + singleGiftLaw.en + ' ' + noYesodInTheSouthEast.en + ' Slaughter may take place anywhere in the Azarah. Kohanim eat the Bechor, the owner eats Ma’aser, and only the registered group eats Pesach.',
       citations: [
         cite('Bamidbar', '18:17–18', 'The blood and meat of the firstborn.'),
         vayikra('27:32', 'Every tenth animal passing under the rod is holy.'),
@@ -463,7 +482,7 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
     },
     he: {
       title: 'בכור ומעשר בהמה — מתנה אחת', subtitle: 'קדשים קלים · שפיכה כנגד היסוד',
-      narration: '״העשירי יהיה קדש״. ' + singleGiftLaw.he + ' שחיטתם בכל מקום בעזרה. הבכור נאכל לכהנים, המעשר לבעלים והפסח למנוייו בלבד.',
+      narration: '״העשירי יהיה קדש״. ' + singleGiftLaw.he + ' ' + noYesodInTheSouthEast.he + ' שחיטתם בכל מקום בעזרה. הבכור נאכל לכהנים, המעשר לבעלים והפסח למנוייו בלבד.',
       citations: [
         cite('במדבר', 'יח, יז–יח', 'דם הבכור ובשרו.'),
         vayikraHe('כז, לב', 'העשירי העובר תחת השבט קודש.'),
@@ -478,87 +497,139 @@ const STAGES: Readonly<Record<KorbanStageKind, StageBody>> = {
 // ---------------------------------------------------------------------------
 // The earlier eras
 // ---------------------------------------------------------------------------
-// The rings, the eight marble tables, the red line, the Sovev and the drain holes are known from the Mishnah of the Second House. The
-// earlier eras keep the Torah's order and do not borrow those installations.
+// The rings, the hooks, the marble tables, the red line, the Sovev and the drain holes are known from the Mishnah of the Second House. The
+// earlier eras keep the Torah's order, in words that fit their own altar and court, and do not borrow those installations.
 
 type StageChange = { en: Partial<StageText>; he: Partial<StageText> }
 type EraChanges = Partial<Record<KorbanStageKind, StageChange>>
+const shmos = (ref: string, note: string) => cite('Shmos', ref, note)
+const shmosHe = (ref: string, note: string) => cite('שמות', ref, note)
+const divreiHaYamim = (ref: string, note: string) => cite('Divrei HaYamim II', ref, note)
+const divreiHaYamimHe = (ref: string, note: string) => cite('דברי הימים ב׳', ref, note)
 
-const birdsOnTheWall: StageChange = {
+/** The words that differ between the tents and the First House, for texts that are otherwise the same. */
+interface EraWords {
+  /** The court, after `in`. The Hebrew carries its own prefix. */
+  readonly court: Bilingual
+  readonly altar: Bilingual
+  /** Where the lower and the upper blood are given. */
+  readonly below: Bilingual
+  readonly above: Bilingual
+  /** Where that division is learned from. */
+  readonly division: { readonly en: TorahCitation; readonly he: TorahCitation }
+}
+
+// The grating reached to the middle of the altar: from it Chazal learn the division between the upper and the lower blood. Zevachim 53a.
+const TENT_WORDS: EraWords = {
+  court: { en: 'the courtyard of the Ohel Moed', he: 'בחצר אוהל מועד' },
+  altar: { en: 'the copper altar', he: 'מזבח הנחושת' },
+  below: { en: 'below the middle of the altar, which the copper grating marks', he: 'למטה מחצי המזבח, שהמכבר מסמנו' },
+  above: { en: 'above the middle of the altar, which the copper grating marks', he: 'למעלה מחצי המזבח, שהמכבר מסמנו' },
+  division: {
+    en: cite('Shmos 27:5; Bavli Zevachim', '53a', 'The grating reaches to the middle of the altar: the Torah made it the partition between the upper and the lower blood.'),
+    he: cite('שמות כז, ה; בבלי זבחים', 'נג ע״א', '״והיתה הרשת עד חצי המזבח״: התורה נתנה מחיצה להבדיל בין דמים העליונים לדמים התחתונים.'),
+  },
+}
+const RISHON_WORDS: EraWords = {
+  court: { en: 'the Azarah', he: 'בעזרה' },
+  altar: { en: 'Shlomo’s bronze altar', he: 'מזבח הנחושת של שלמה' },
+  below: { en: 'below the middle of the altar', he: 'למטה מחצי המזבח' },
+  above: { en: 'above the middle of the altar', he: 'למעלה מחצי המזבח' },
+  division: {
+    en: cite('Bavli Zevachim', '53a', 'The Torah divides the upper from the lower blood at the middle of the altar, as the grating did on the altar of Moshe.'),
+    he: cite('בבלי זבחים', 'נג ע״א', 'התורה הבדילה בין דמים העליונים לדמים התחתונים בחצי המזבח, כמכבר שבמזבח משה.'),
+  },
+}
+
+const birdsOnTheWall = (w: EraWords): StageChange => ({
   en: {
     subtitle: 'Melikah, and draining on the wall of the altar',
-    narration: 'Bird offerings are not slaughtered with a knife: the Kohen nips the head with his thumbnail. The blood of the Olas HaOf is drained on the wall of the altar, and the crop with its feathers is cast beside the altar on the east, at the place of the ashes. Of the Chatas HaOf he sprinkles of the blood on the wall of the altar, and the rest is drained at its base. The red line that divides the upper and the lower blood is known from the altar of the Second House.',
+    narration: `Bird offerings are not slaughtered with a knife: the Kohen nips the head with his thumbnail. The blood of the Olas HaOf is drained on the wall ${w.above.en}, and the crop with its feathers is cast beside the altar on the east, at the place of the ashes. Of the Chatas HaOf he sprinkles of the blood on the wall ${w.below.en}, and the rest is drained at its base.`,
     citations: [
       vayikra('1:14–17', 'The Olah of a bird: the head nipped off, the blood drained on the wall, and the crop cast east beside the altar.'),
       vayikra('5:9', 'The Chatas of a bird: sprinkled on the wall, and the rest drained at the base.'),
+      w.division.en,
     ],
   },
   he: {
     subtitle: 'מליקה ומיצוי על קיר המזבח',
-    narration: 'קרבנות העוף אינם נשחטים בסכין: הכהן מולק את הראש בציפורנו. דם עולת העוף נמצה על קיר המזבח, והמוראה בנוצתה מושלכת אצל המזבח קדמה, אל מקום הדשן. מחטאת העוף הוא מזה מן הדם על קיר המזבח, והנשאר בדם נמצה אל יסודו. חוט הסיקרא המבדיל בין הדמים העליונים לתחתונים ידוע ממזבח הבית השני.',
+    narration: `קרבנות העוף אינם נשחטים בסכין: הכהן מולק את הראש בציפורנו. דם עולת העוף נמצה על הקיר ${w.above.he}, והמוראה בנוצתה מושלכת אצל המזבח קדמה, אל מקום הדשן. מחטאת העוף הוא מזה מן הדם על הקיר ${w.below.he}, והנשאר בדם נמצה אל יסודו.`,
     citations: [
       vayikraHe('א, יד–יז', 'עולת העוף: מליקת הראש, מיצוי הדם על הקיר, והשלכת המוראה אצל המזבח קדמה.'),
       vayikraHe('ה, ט', 'חטאת העוף: הזאה על הקיר, והנשאר נמצה אל היסוד.'),
+      w.division.he,
     ],
   },
-}
+})
 
 const tentChanges: EraChanges = {
   korban_olah_semichah: {
     en: {
       subtitle: 'North of the altar, at the entrance of the Ohel Moed',
-      narration: 'The owner leans his hands on the head of his Olah at the entrance of the Ohel Moed, and it is slaughtered on the north side of the altar, before Hashem. The sons of Aharon receive the blood. The rings of the later Azarah are not part of the courtyard of the Mishkan.',
+      narration: 'The owner leans his hands on the head of his Olah at the entrance of the Ohel Moed, and it is slaughtered on the north side of the altar, before Hashem. The sons of Aharon receive the blood in a holy vessel.',
       citations: [vayikra('1:3–5', 'Semichah at the entrance of the Ohel Moed, and the sons of Aharon who receive the blood.'), vayikra('1:11', 'The Olah is slaughtered on the north side of the altar.')],
     },
     he: {
       subtitle: 'בצפון המזבח, פתח אוהל מועד',
-      narration: 'הבעלים סומך את ידיו על ראש עולתו פתח אוהל מועד, והיא נשחטת על ירך המזבח צפונה לפני ה׳. בני אהרן מקבלים את הדם. הטבעות של העזרה המאוחרת אינן בחצר המשכן.',
+      narration: 'הבעלים סומך את ידיו על ראש עולתו פתח אוהל מועד, והיא נשחטת על ירך המזבח צפונה לפני ה׳. בני אהרן מקבלים את הדם בכלי שרת.',
       citations: [vayikraHe('א, ג–ה', 'הסמיכה פתח אוהל מועד, ובני אהרן המקבלים את הדם.'), vayikraHe('א, יא', 'העולה נשחטת על ירך המזבח צפונה.')],
     },
   },
   korban_olah_zerikah: {
     en: {
       subtitle: 'Round about the copper altar',
-      narration: 'The sons of Aharon throw the blood round about on the copper altar at the entrance of the Ohel Moed. The Mishnah teaches that “round about” means two gifts that are four, at two opposite corners.',
-      citations: [vayikra('1:5', 'The blood is thrown round about on the altar at the entrance of the Ohel Moed.'), zevachim('5:4', 'Two gifts that are four.')],
+      narration: `The sons of Aharon throw the blood round about on the copper altar at the entrance of the Ohel Moed. The Mishnah teaches that “round about” means two gifts that are four, at two opposite corners. The blood of the Olah is given ${TENT_WORDS.below.en}.`,
+      citations: [vayikra('1:5', 'The blood is thrown round about on the altar at the entrance of the Ohel Moed.'), zevachim('5:4', 'Two gifts that are four.'), TENT_WORDS.division.en],
     },
     he: {
       subtitle: 'סביב על מזבח הנחושת',
-      narration: 'בני אהרן זורקים את הדם על המזבח סביב, על מזבח הנחושת אשר פתח אוהל מועד. המשנה מלמדת ש״סביב״ הן שתי מתנות שהן ארבע, בשתי קרנות שזו כנגד זו.',
-      citations: [vayikraHe('א, ה', 'זריקת הדם על המזבח סביב אשר פתח אוהל מועד.'), zevachimHe('ה, ד', 'שתי מתנות שהן ארבע.')],
+      narration: `בני אהרן זורקים את הדם על המזבח סביב, על מזבח הנחושת אשר פתח אוהל מועד. המשנה מלמדת ש״סביב״ הן שתי מתנות שהן ארבע, בשתי קרנות שזו כנגד זו. דם העולה ניתן ${TENT_WORDS.below.he}.`,
+      citations: [vayikraHe('א, ה', 'זריקת הדם על המזבח סביב אשר פתח אוהל מועד.'), zevachimHe('ה, ד', 'שתי מתנות שהן ארבע.'), TENT_WORDS.division.he],
     },
   },
   korban_chatas_karnos: {
     en: {
       title: 'Outer Chatas · the four horns', subtitle: 'The horns of the copper altar',
-      narration: 'The Kohen takes of the blood with his finger and puts it on the horns of the copper altar, and pours the rest at its base. The Sovev and the red line of the stone altar of the later House are not shown here.',
-      citations: [vayikra('4:30', 'Blood on the horns with the finger, and the rest at the base.'), cite('Shmos', '27:1–2', 'The copper altar and its horns.')],
+      narration: `The Kohen takes of the blood with his finger and puts it on the horns of the copper altar, ${TENT_WORDS.above.en}, and pours the rest at its base.`,
+      citations: [vayikra('4:30', 'Blood on the horns with the finger, and the rest at the base.'), shmos('27:1–2', 'The copper altar and its horns.'), TENT_WORDS.division.en],
     },
     he: {
       title: 'חטאת חיצונה · ארבע הקרנות', subtitle: 'קרנות מזבח הנחושת',
-      narration: 'הכהן לוקח מן הדם באצבעו ונותן על קרנות מזבח הנחושת, ואת השאר שופך אל יסוד המזבח. הסובב וחוט הסיקרא של מזבח האבן שבבית המאוחר אינם מוצגים כאן.',
-      citations: [vayikraHe('ד, ל', 'מן הדם באצבע על הקרנות, והשאר אל היסוד.'), cite('שמות', 'כז, א–ב', 'מזבח הנחושת וקרנותיו.')],
+      narration: `הכהן לוקח מן הדם באצבעו ונותן על קרנות מזבח הנחושת, ${TENT_WORDS.above.he}, ואת השאר שופך אל יסוד המזבח.`,
+      citations: [vayikraHe('ד, ל', 'מן הדם באצבע על הקרנות, והשאר אל היסוד.'), shmosHe('כז, א–ב', 'מזבח הנחושת וקרנותיו.'), TENT_WORDS.division.he],
     },
   },
   korban_chatas_pnimis: {
     en: {
       title: 'Inner Chatas · within the Ohel Moed',
-      narration: 'The anointed Kohen brings the blood of the bull (or communal idolatry goats, Se’irei Avodah Zarah) into the Ohel Moed. He sprinkles it seven times before Hashem, toward the Paroches of the Kodesh, and puts it on the horns of the golden incense altar. All the rest he pours at the base of the altar of the Olah at the entrance of the Ohel Moed, and the flesh is burned outside the camp at Beis HaDeshen.',
+      narration: 'The anointed Kohen brings the blood of the bull (or communal idolatry goats, Se’irei Avodah Zarah) into the Ohel Moed. He sprinkles it seven times before Hashem, toward the Paroches of the Kodesh, and puts it on the horns of the golden incense altar. All the rest he pours at the base of the altar of the Olah at the entrance of the Ohel Moed, and the flesh is burned outside the camp, at the place of the ashes.',
+      citations: [
+        vayikra('4:5–7', 'Seven sprinklings toward the Paroches, the horns of the incense altar, and the rest at the base of the altar of the Olah.'),
+        vayikra('4:12, 4:21', 'The flesh is burned outside the camp, where the ashes are poured out.'),
+        cite('Bamidbar', '15:24–25', 'The goats of the community for avodah zarah.'),
+        zevachim('5:2', 'The inner Chatas: sprinkling toward the Paroches and on the golden altar, and the rest on the western base of the outer altar.'),
+      ],
     },
     he: {
       title: 'חטאת פנימית · בתוך אוהל מועד',
-      narration: 'הכהן המשיח מביא מדם הפר אל אוהל מועד, מזה ממנו שבע פעמים לפני ה׳ את פני פרוכת הקודש ונותן על קרנות מזבח קטורת הסמים. את כל הדם הוא שופך אל יסוד מזבח העולה אשר פתח אוהל מועד.',
+      narration: 'הכהן המשיח מביא מדם הפר (או מדם שעירי עבודה זרה של ציבור) אל אוהל מועד, מזה ממנו שבע פעמים לפני ה׳ את פני פרוכת הקודש ונותן על קרנות מזבח קטורת הסמים. את כל הדם הנותר הוא שופך אל יסוד מזבח העולה אשר פתח אוהל מועד, והבשר נשרף מחוץ למחנה, אל שפך הדשן.',
+      citations: [
+        vayikraHe('ד, ה–ז', 'שבע הזאות כלפי הפרוכת, קרנות מזבח הקטורת, ושאר הדם אל יסוד מזבח העולה.'),
+        vayikraHe('ד, יב וכן ד, כא', 'הבשר נשרף מחוץ למחנה, אל שפך הדשן.'),
+        cite('במדבר', 'טו, כד–כה', 'שעירי עבודה זרה של ציבור.'),
+        zevachimHe('ה, ב', 'חטאות הפנימיות: הזאה על הפרוכת ועל מזבח הזהב, והשיריים על יסוד מערבי של מזבח החיצון.'),
+      ],
     },
   },
   korban_hefsheit_tables: {
     en: {
       subtitle: 'Flaying, washing and arranging on the fire',
-      narration: 'The Olah is flayed and cut into its pieces. Its innards and legs are washed in water, and the Kohanim arrange the pieces on the wood on the fire of the altar. Every offering is salted. The hooks and marble tables of Beis HaMitbachayim belong to the later House.',
+      narration: 'The Olah is flayed and cut into its pieces. Its innards and legs are washed in water, and the Kohanim arrange the pieces on the wood on the fire of the altar. Every offering is salted.',
       citations: [vayikra('1:6–9', 'Flaying, cutting, washing, and arranging the pieces on the wood.'), vayikra('2:13', 'Salt on every offering.')],
     },
     he: {
       subtitle: 'הפשט, רחיצה ועריכה על האש',
-      narration: 'מפשיטים את העולה ומנתחים אותה לנתחיה. את הקרב והכרעיים רוחצים במים, והכהנים עורכים את הנתחים על העצים אשר על האש אשר על המזבח. על כל קרבן נותנים מלח. האונקליות ושולחנות השיש של בית המטבחיים שייכים לבית המאוחר.',
+      narration: 'מפשיטים את העולה ומנתחים אותה לנתחיה. את הקרב והכרעיים רוחצים במים, והכהנים עורכים את הנתחים על העצים אשר על האש אשר על המזבח. על כל קרבן נותנים מלח.',
       citations: [vayikraHe('א, ו–ט', 'הפשט, ניתוח, רחיצה ועריכת הנתחים על העצים.'), vayikraHe('ב, יג', 'על כל קרבנך תקריב מלח.')],
     },
   },
@@ -572,88 +643,106 @@ const tentChanges: EraChanges = {
       citations: [vayikraHe('ב, א–ג', 'סולת, שמן ולבונה, והקומץ מוקטר עם כל הלבונה.'), vayikraHe('ו, ז–ט', 'הגשה אל פני המזבח, והנותרת נאכלת מצות בחצר אוהל מועד.')],
     },
   },
-  korban_haof: birdsOnTheWall,
+  korban_haof: birdsOnTheWall(TENT_WORDS),
+  korban_bechor_maaser: {
+    en: { narration: '“Ha’asiri yihyeh kodesh” — the tenth shall be holy. ' + singleGiftLaw.en + ' Slaughter may take place anywhere in the courtyard of the Ohel Moed. Kohanim eat the Bechor, the owner eats Ma’aser, and only the registered group eats Pesach.' },
+    he: { narration: '״העשירי יהיה קדש״. ' + singleGiftLaw.he + ' שחיטתם בכל מקום בחצר אוהל מועד. הבכור נאכל לכהנים, המעשר לבעלים והפסח למנוייו בלבד.' },
+  },
 }
 
-/** Where Kodashim Kalim are eaten: in the desert in all the camp, at Shiloh in any place within sight of it. Zevachim 14:4–6. */
-const shelamimIn = (en: string, he: string, ref: string, refHe: string): StageChange => ({
-  en: {
-    subtitle: 'Kodashim Kalim, at the entrance of the Ohel Moed',
-    narration: 'Shelamim are slaughtered at the entrance of the Ohel Moed. The owner brings the fats with the breast in his own hands, and the breast is waved before Hashem. The fats are burned, the breast and the right thigh go to the Kohanim, and a Todah comes with its loaves. The owner eats the rest ' + en + '.',
-    citations: [
-      vayikra('3:1–2', 'Shelamim slaughtered at the entrance of the Ohel Moed.'),
-      vayikra('7:11–14, 7:30–34', 'The Todah and its loaves, the waving of the breast and the right thigh for the Kohen.'),
-      zevachim(ref, 'Where Kodashim Kalim were eaten in this period.'),
-    ],
-  },
-  he: {
-    subtitle: 'קדשים קלים, פתח אוהל מועד',
-    narration: 'השלמים נשחטים פתח אוהל מועד. ידי הבעלים מביאות את החלב על החזה, והחזה מונף לפני ה׳. החלב מוקטר, החזה ושוק הימין לכהנים, והתודה באה עם חלותיה. את השאר אוכלים הבעלים ' + he + '.',
-    citations: [
-      vayikraHe('ג, א–ב', 'השלמים נשחטים פתח אוהל מועד.'),
-      vayikraHe('ז, יא–יד וכן ז, ל–לד', 'התודה וחלותיה, תנופת החזה ושוק הימין לכהן.'),
-      zevachimHe(refHe, 'מקום אכילת קדשים קלים בתקופה זו.'),
-    ],
-  },
-})
+type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>
+type TentEra = 'mishkan' | 'shiloh' | 'givon'
+/** Where Kodashim Kalim are eaten: in the desert in all the camp, at Shiloh within sight of it, and in the days of Nov and Givon in every town. Zevachim 14:4–7. */
+const TENT_EATING: Readonly<Record<TentEra, Bilingual & { readonly ref: string; readonly refHe: string }>> = {
+  mishkan: { en: 'anywhere in the camp of Israel', he: 'בכל מחנה ישראל', ref: '14:4', refHe: 'יד, ד' },
+  shiloh: { en: 'in any place within sight of Shiloh', he: 'בכל מקום הרואה את שילה', ref: '14:6', refHe: 'יד, ו' },
+  givon: { en: 'in any town of Israel', he: 'בכל ערי ישראל', ref: '14:7', refHe: 'יד, ז' },
+}
+
+const shelamimIn = (era: TentEra): StageChange => {
+  const eaten = TENT_EATING[era]
+  return {
+    en: {
+      subtitle: 'Kodashim Kalim, at the entrance of the Ohel Moed',
+      narration: 'Shelamim are slaughtered at the entrance of the Ohel Moed. The owner brings the fats with the breast in his own hands, and the breast is waved before Hashem. The fats are burned, the breast and the right thigh go to the Kohanim, and a Todah comes with its loaves. The owner eats the rest ' + eaten.en + '.',
+      citations: [
+        vayikra('3:1–2', 'Shelamim slaughtered at the entrance of the Ohel Moed.'),
+        vayikra('7:11–14, 7:30–34', 'The Todah and its loaves, the waving of the breast and the right thigh for the Kohen.'),
+        zevachim(eaten.ref, 'Where Kodashim Kalim were eaten in this period.'),
+      ],
+    },
+    he: {
+      subtitle: 'קדשים קלים, פתח אוהל מועד',
+      narration: 'השלמים נשחטים פתח אוהל מועד. ידי הבעלים מביאות את החלב על החזה, והחזה מונף לפני ה׳. החלב מוקטר, החזה ושוק הימין לכהנים, והתודה באה עם חלותיה. את השאר אוכלים הבעלים ' + eaten.he + '.',
+      citations: [
+        vayikraHe('ג, א–ב', 'השלמים נשחטים פתח אוהל מועד.'),
+        vayikraHe('ז, יא–יד וכן ז, ל–לד', 'התודה וחלותיה, תנופת החזה ושוק הימין לכהן.'),
+        zevachimHe(eaten.refHe, 'מקום אכילת קדשים קלים בתקופה זו.'),
+      ],
+    },
+  }
+}
 
 const rishonChanges: EraChanges = {
   korban_olah_semichah: {
     en: {
       subtitle: 'North of the altar, in the court of Shlomo’s House',
-      narration: 'In the court of Shlomo’s House the owner leans his hands on the head of his Olah, and it is slaughtered on the north side of the altar, as the Torah requires. The rings in the floor of the Azarah are described only for the Second House.',
+      narration: 'In the court of Shlomo’s House the owner leans his hands on the head of his Olah, and it is slaughtered on the north side of the altar, as the Torah requires. A Kohen receives the blood in a holy Mizrak.',
       citations: [vayikra('1:4', 'Semichah on the head of the Olah.'), vayikra('1:11', 'The Olah is slaughtered on the north side of the altar.')],
     },
     he: {
       subtitle: 'בצפון המזבח, בעזרת בית שלמה',
-      narration: 'בעזרת בית שלמה הבעלים סומך את ידיו על ראש עולתו, והיא נשחטת בצפון המזבח כדין התורה. הטבעות שברצפת העזרה מתוארות רק בבית השני.',
+      narration: 'בעזרת בית שלמה הבעלים סומך את ידיו על ראש עולתו, והיא נשחטת בצפון המזבח כדין התורה. כהן מקבל את הדם במזרק של שרת.',
       citations: [vayikraHe('א, ד', 'הסמיכה על ראש העולה.'), vayikraHe('א, יא', 'העולה נשחטת על ירך המזבח צפונה.')],
     },
   },
   korban_olah_zerikah: {
     en: {
       subtitle: 'On Shlomo’s bronze altar',
-      narration: 'The Kohanim throw the blood on Shlomo’s bronze altar, twenty amos square and ten high, as two gifts that are four at two opposite corners. Where the red line ran on this altar is not recorded.',
-      citations: [cite('Divrei HaYamim II', '4:1', 'The bronze altar, twenty by twenty amos and ten high.'), vayikra('1:5', 'The blood is thrown round about on the altar.'), zevachim('5:4', 'Two gifts that are four.')],
+      narration: `The Kohanim throw the blood on Shlomo’s bronze altar, twenty amos square and ten high, as two gifts that are four at two opposite corners. The blood of Olah and Shelamim is given ${RISHON_WORDS.below.en}.`,
+      citations: [divreiHaYamim('4:1', 'The bronze altar, twenty by twenty amos and ten high.'), vayikra('1:5', 'The blood is thrown round about on the altar.'), zevachim('5:4', 'Two gifts that are four.'), RISHON_WORDS.division.en],
     },
     he: {
       subtitle: 'על מזבח הנחושת של שלמה',
-      narration: 'הכהנים זורקים את הדם על מזבח הנחושת של שלמה, עשרים אמה על עשרים אמה וקומתו עשר, שתי מתנות שהן ארבע בשתי קרנות שזו כנגד זו. מקום חוט הסיקרא במזבח זה אינו מפורש.',
-      citations: [cite('דברי הימים ב׳', 'ד, א', 'מזבח הנחושת, עשרים על עשרים אמה וקומתו עשר.'), vayikraHe('א, ה', 'זריקת הדם על המזבח סביב.'), zevachimHe('ה, ד', 'שתי מתנות שהן ארבע.')],
+      narration: `הכהנים זורקים את הדם על מזבח הנחושת של שלמה, עשרים אמה על עשרים אמה וקומתו עשר, שתי מתנות שהן ארבע בשתי קרנות שזו כנגד זו. דם העולה והשלמים ניתן ${RISHON_WORDS.below.he}.`,
+      citations: [divreiHaYamimHe('ד, א', 'מזבח הנחושת, עשרים על עשרים אמה וקומתו עשר.'), vayikraHe('א, ה', 'זריקת הדם על המזבח סביב.'), zevachimHe('ה, ד', 'שתי מתנות שהן ארבע.'), RISHON_WORDS.division.he],
     },
   },
   korban_chatas_karnos: {
     en: {
       title: 'Outer Chatas · the four horns', subtitle: 'The horns of the bronze altar',
-      narration: 'The Kohen puts the blood with his finger on the four horns of the bronze altar, in the order that the Mishnah gives, and pours the rest at its base. Where the red line ran on this altar is not recorded.',
-      citations: [vayikra('4:30', 'Blood on the horns with the finger, and the rest at the base.'), zevachim('5:3', 'The order of the four horns.')],
+      narration: `The Kohen puts the blood with his finger on the four horns of the bronze altar, ${RISHON_WORDS.above.en}, in the order that the Mishnah gives, and pours the rest at its base.`,
+      citations: [vayikra('4:30', 'Blood on the horns with the finger, and the rest at the base.'), zevachim('5:3', 'The order of the four horns.'), RISHON_WORDS.division.en],
     },
     he: {
       title: 'חטאת חיצונה · ארבע הקרנות', subtitle: 'קרנות מזבח הנחושת',
-      narration: 'הכהן נותן מן הדם באצבעו על ארבע קרנות מזבח הנחושת, כסדר שבמשנה, ואת השאר שופך אל יסודו. מקום חוט הסיקרא במזבח זה אינו מפורש.',
-      citations: [vayikraHe('ד, ל', 'מן הדם באצבע על הקרנות, והשאר אל היסוד.'), zevachimHe('ה, ג', 'סדר ארבע הקרנות.')],
+      narration: `הכהן נותן מן הדם באצבעו על ארבע קרנות מזבח הנחושת, ${RISHON_WORDS.above.he}, כסדר שבמשנה, ואת השאר שופך אל יסודו.`,
+      citations: [vayikraHe('ד, ל', 'מן הדם באצבע על הקרנות, והשאר אל היסוד.'), zevachimHe('ה, ג', 'סדר ארבע הקרנות.'), RISHON_WORDS.division.he],
     },
   },
   korban_hefsheit_tables: {
     en: {
       subtitle: 'The ten lavers of Shlomo',
-      narration: 'The Olah is flayed and cut into its limbs. In Shlomo’s House the parts of the Olah are rinsed in the ten lavers on their bronze stands, and every limb is salted before it goes on the fire. The hooks and marble tables of Beis HaMitbachayim are described for the Second House.',
-      citations: [vayikra('1:6–9', 'Flaying, cutting, and washing the innards and the legs.'), cite('Divrei HaYamim II', '4:6', 'Ten lavers to rinse in them the work of the Olah.'), vayikra('2:13', 'Salt on every offering.')],
+      narration: 'The Olah is flayed and cut into its limbs. In Shlomo’s House the parts of the Olah are rinsed in the ten lavers on their bronze stands, and every limb is salted before it goes on the fire.',
+      citations: [vayikra('1:6–9', 'Flaying, cutting, and washing the innards and the legs.'), divreiHaYamim('4:6', 'Ten lavers to rinse in them the work of the Olah.'), vayikra('2:13', 'Salt on every offering.')],
     },
     he: {
       subtitle: 'עשרת הכיורות של שלמה',
-      narration: 'מפשיטים את העולה ומנתחים אותה לאבריה. בבית שלמה מדיחים את מעשה העולה בעשרת הכיורות שעל המכונות, ועל כל אבר נותנים מלח לפני שהוא עולה לאש. האונקליות ושולחנות השיש של בית המטבחיים מתוארים בבית השני.',
-      citations: [vayikraHe('א, ו–ט', 'הפשט, ניתוח ורחיצת הקרב והכרעיים.'), cite('דברי הימים ב׳', 'ד, ו', 'עשרה כיורות להדיח בהם את מעשה העולה.'), vayikraHe('ב, יג', 'על כל קרבנך תקריב מלח.')],
+      narration: 'מפשיטים את העולה ומנתחים אותה לאבריה. בבית שלמה מדיחים את מעשה העולה בעשרת הכיורות שעל המכונות, ועל כל אבר נותנים מלח לפני שהוא עולה לאש.',
+      citations: [vayikraHe('א, ו–ט', 'הפשט, ניתוח ורחיצת הקרב והכרעיים.'), divreiHaYamimHe('ד, ו', 'עשרה כיורות להדיח בהם את מעשה העולה.'), vayikraHe('ב, יג', 'על כל קרבנך תקריב מלח.')],
     },
   },
-  korban_haof: birdsOnTheWall,
+  korban_haof: birdsOnTheWall(RISHON_WORDS),
+  korban_bechor_maaser: {
+    en: { narration: '“Ha’asiri yihyeh kodesh” — the tenth shall be holy. ' + singleGiftLaw.en + ' Slaughter may take place anywhere in the Azarah. Kohanim eat the Bechor, the owner eats Ma’aser, and only the registered group eats Pesach.' },
+    he: { narration: '״העשירי יהיה קדש״. ' + singleGiftLaw.he + ' שחיטתם בכל מקום בעזרה. הבכור נאכל לכהנים, המעשר לבעלים והפסח למנוייו בלבד.' },
+  },
 }
 
-type EarlierEra = Exclude<TempleEraId, 'bayis_shlishi'>
 const changesByEra: Readonly<Record<EarlierEra, EraChanges>> = {
-  mishkan: { ...tentChanges, korban_shelamim_todah: shelamimIn('anywhere in the camp of Israel', 'בכל מחנה ישראל', '14:4', 'יד, ד') },
-  givon: { ...tentChanges, korban_shelamim_todah: shelamimIn('in any town of Israel', 'בכל ערי ישראל', '14:7', 'יד, ז') },
-  shiloh: { ...tentChanges, korban_shelamim_todah: shelamimIn('in any place within sight of Shiloh', 'בכל מקום הרואה את שילה', '14:6', 'יד, ו') },
+  mishkan: { ...tentChanges, korban_shelamim_todah: shelamimIn('mishkan') },
+  givon: { ...tentChanges, korban_shelamim_todah: shelamimIn('givon') },
+  shiloh: { ...tentChanges, korban_shelamim_todah: shelamimIn('shiloh') },
   bayis_rishon: rishonChanges,
   bayis_sheni_ezra: {},
   bayis_sheni: {},
@@ -661,16 +750,16 @@ const changesByEra: Readonly<Record<EarlierEra, EraChanges>> = {
 
 const ERA_OVERVIEW: Readonly<Record<EarlierEra, Bilingual>> = {
   mishkan: {
-    en: 'The copper altar in the courtyard of the Ohel Moed. The stone altar, the rings and the tables of the later House are not shown.',
-    he: 'מזבח הנחושת בחצר אוהל מועד. מזבח האבן, הטבעות והשולחנות של הבית המאוחר אינם מוצגים.',
+    en: 'The copper altar in the courtyard of the Ohel Moed, with the ramp on its south and the grating round its middle.',
+    he: 'מזבח הנחושת בחצר אוהל מועד, הכבש בדרומו והמכבר סביב אמצעו.',
   },
   givon: {
     en: 'Betzalel’s bronze altar at Givon. Private altars were permitted during the years of Nov and Givon.',
     he: 'מזבח הנחושת של בצלאל בגבעון. בימי נוב וגבעון הותרו הבמות.',
   },
   shiloh: {
-    en: 'The copper altar of the Mishkan in its court at Shiloh. The stone altar, the rings and the tables of the later House are not shown.',
-    he: 'מזבח הנחושת של המשכן בחצרו בשילה. מזבח האבן, הטבעות והשולחנות של הבית המאוחר אינם מוצגים.',
+    en: 'The copper altar of the Mishkan in its courtyard at Shiloh, with the ramp on its south and the grating round its middle.',
+    he: 'מזבח הנחושת של המשכן בחצרו בשילה, הכבש בדרומו והמכבר סביב אמצעו.',
   },
   bayis_rishon: {
     en: 'Shlomo’s bronze altar of twenty amos, and ten lavers to rinse the Olah.',
@@ -698,8 +787,8 @@ const ERA_OVERVIEW: Readonly<Record<EarlierEra, Bilingual>> = {
 const view = (pos: Vec3, target: Vec3, fov: number): View => ({ pos, target, fov })
 
 const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card.
-  korban_olah_semichah: view([-64.6, 4.54, -0.2], [-57.4, 1.44, -7.4], 50),
+  // From the west: the face of the beast, and behind its head the owner who faces west with his hands on it.
+  korban_olah_semichah: view([-67.3, 4.3, -9.3], [-59.5, 1.9, -6.5], 48),
   // From the west, past the south-western corner, clear of the ramp and of the Kiyor.
   korban_olah_zerikah: view([-67.65, 5.79, -1.77], [-61.7, 1.4, 2.2], 50),
   // From the east, north of the ramp and above its edge, onto the east face of the south-eastern horn, past the Kohen who stands south of it.
@@ -707,35 +796,36 @@ const TENT_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   // Inside the tent, east of the golden altar, toward the Paroches. Between the Shulchan and the Menorah.
   korban_chatas_pnimis: view([-103.5, 4.3, -2.8], [-116, 2.4, 0], 58),
   korban_hefsheit_tables: view([-52.5, 4.6, -9], [-60, 1.2, -5.5], 50),
-  // `daily_midday_korbanos`.
-  korban_shelamim_todah: view([-51.87, 4.64, -15.61], [-64.1, 1.74, -14.28], 48),
-  korban_menachos: view([-66.5, 4.6, -1], [-61.3, 1, 2.2], 46),
-  // From the south-east of the south-eastern Kohen, who stands facing west with the dove in both hands, so that the east face of the altar shows.
-  korban_haof: view([-51.2, 4.3, 7], [-55.5, 2.6, 3.5], 48),
+  // From the east: the Tenufah on the free floor east of the altar, with the altar behind it (`KORBAN_EAST_AMOS`).
+  korban_shelamim_todah: view([-42.2, 4.3, -11.4], [-50.0, 1.8, -9.4], 46),
+  // From the north, along the western side of the altar: the face of the Kohen and what is in his two hands.
+  korban_menachos: view([-64.4, 4.5, -3.4], [-63.1, 2.0, 3.9], 44),
+  // From the north-east, on the side of his right hand, in which he holds the bird.
+  korban_haof: view([-50.6, 4.5, -1.6], [-55.8, 2.1, 3.3], 46),
   korban_asham: view([-65, 4.3, -4], [-59.6, 1.6, -7], 50),
   korban_bechor_maaser: view([-66, 4, 6], [-62.5, 1.6, 1.5], 50),
 }
 
 const RISHON_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card and 28×28 stepped altar (z <= -14).
-  korban_olah_semichah: view([-18.0, 4.56, -15.5], [-10.8, 1.46, -19.4], 50),
+  // From the west, clear of the 28×28 stepped altar (z <= -14).
+  korban_olah_semichah: view([-20.7, 4.4, -21.3], [-12.9, 2.0, -18.5], 48),
   korban_olah_zerikah: view([-33.0, 8.0, 20.0], [-26.5, 3.6, 13.5], 50),
   korban_chatas_karnos: view([3.6, 14.5, 17.4], [-2.2, 10.2, 11.0], 50),
   // East of the golden altar, between the rows of tables and lamps, toward the Devir.
   korban_chatas_pnimis: view([-88, 4.4, -3.4], [-104, 2.2, 0], 54),
   // The view of `rishon-mechonos` in eras.ts: the southern row of five Mechonos at z 28.
   korban_hefsheit_tables: view([-28, 9, 34], [-48, 3, 28], 55),
-  // `daily_midday_korbanos`.
-  korban_shelamim_todah: view([4.13, 4.66, -34.61], [-8.1, 1.76, -33.28], 48),
-  korban_menachos: view([-32.5, 7.5, 19.5], [-26.4, 2.8, 13.4], 48),
-  korban_haof: view([4.5, 13.8, 15.0], [-3.2, 10.6, 9.5], 50),
+  // From the east: the Tenufah on the free floor east of the altar, with the altar behind it (`KORBAN_EAST_AMOS`).
+  korban_shelamim_todah: view([15.3, 4.4, -11.4], [7.5, 1.9, -9.4], 46),
+  korban_menachos: view([-29.6, 4.7, 7.7], [-28.7, 2.1, 15.4], 44),
+  korban_haof: view([6.4, 9.8, 17.2], [-0.8, 7.8, 11.3], 38),
   korban_asham: view([-19, 4.3, -16], [-13, 1.6, -19], 50),
   korban_bechor_maaser: view([-31.5, 4.8, 18.0], [-26.6, 2.0, 13.0], 50),
 }
 
 const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card and altar north edge (z < -16.5).
-  korban_olah_semichah: view([-27.6, 20.54, -17.2], [-20.4, 17.44, -23.5], 50),
+  // From the west, clear of the northern edge of the altar (z < -16.5).
+  korban_olah_semichah: view([-28.2, 20.3, -23.7], [-20.4, 17.9, -20.9], 48),
   // South of the Ulam steps and east of the Kiyor, high enough to pass over the Kohen at the laver.
   korban_olah_zerikah: view([-35.68, 25.81, 24.6], [-28, 18.5, 15], 50),
   korban_chatas_karnos: view([8.5, 31.2, 21.5], [1.3, 25.4, 14.3], 50),
@@ -743,17 +833,18 @@ const SHENI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_chatas_pnimis: view([-88, 26.5, -3.4], [-103, 24, 0], 54),
   // From the south-east of Beis HaMitbachayim, above the rings.
   korban_hefsheit_tables: view([-7, 23, -22], [-14, 18, -34], 50),
-  // `daily_midday_korbanos`.
-  korban_shelamim_todah: view([4.13, 20.64, -47.61], [-8.1, 17.74, -46.28], 48),
-  korban_menachos: view([-31, 23.5, 26], [-28.6, 17.2, 15.5], 48),
-  korban_haof: view([9.0, 26.2, 19.6], [1.5, 23.6, 14.5], 50),
+  // From the east: the Tenufah on the free floor east of the altar, with the altar behind it (`KORBAN_EAST_AMOS`).
+  korban_shelamim_todah: view([16.3, 20.3, -11.4], [8.5, 17.8, -9.4], 46),
+  // From the south-east, between the corner and the Kevesh: his face, the pan in his left hand and the Kometz in his right.
+  korban_menachos: view([-24.2, 20.6, 20.9], [-30.9, 17.9, 17.4], 44),
+  korban_haof: view([8.4, 26.0, 19.2], [1.2, 23.9, 13.3], 38),
   korban_asham: view([-28, 20.3, -19], [-20.5, 17.6, -23], 50),
   korban_bechor_maaser: view([-31, 21, 21.5], [-29, 17.6, 14], 50),
 }
 
 const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
-  // `daily_morning_tamid_slaughter`. Framed clear of the bottom-right Temple map card and altar north edge (z < -16.5).
-  korban_olah_semichah: view([-14.6, 8.5, -17.2], [-7.4, 5.4, -23.5], 50),
+  // From the west, clear of the northern edge of the altar (z < -16.5).
+  korban_olah_semichah: view([-15.2, 8.3, -23.7], [-7.4, 5.9, -20.9], 48),
   // From the south-west, west of the Kevesh tables and south of the Kiyor.
   korban_olah_zerikah: view([-22.68, 9.9, 22.68], [-15, 6.2, 15], 50),
   // From the south-east, pulled back slightly so the background Kohen's mitznefes clears the top HUD bar.
@@ -762,13 +853,69 @@ const SHLISHI_VIEWS: Readonly<Record<KorbanStageKind, View>> = {
   korban_chatas_pnimis: view([-88, 14.6, -3.4], [-104, 12, 0], 54),
   // Above the rings, toward the pillars and the eight tables at z -34.
   korban_hefsheit_tables: view([4, 10.5, -22], [-1, 5.6, -34], 52),
-  // `daily_midday_korbanos`.
-  korban_shelamim_todah: view([17.13, 8.6, -44.61], [4.9, 5.7, -43.28], 48),
-  // ~45° SE of the SW corner (clear west of the Kevesh ramp) so the Kohen's Kli Shareis, SW corner, and remnant vessel show in 3/4 view.
-  korban_menachos: view([-11.5, 8.8, 25.5], [-16.8, 5.6, 16.5], 48),
-  korban_haof: view([22.1, 14.5, 19.6], [14.5, 11.8, 14.5], 50),
+  // From the east: the Tenufah on the free floor east of the altar, with the altar behind it (`KORBAN_EAST_AMOS`).
+  korban_shelamim_todah: view([31.8, 8.3, -11.4], [24.0, 5.8, -9.4], 46),
+  // From the north, along the western side of the altar and past the Kiyor: his face, the pan in his left hand and the Kometz in his right.
+  korban_menachos: view([-18.4, 8.7, 9.7], [-17.6, 6.0, 17.4], 44),
+  korban_haof: view([21.4, 14.0, 19.2], [14.2, 11.9, 13.3], 38),
   korban_asham: view([-15, 8.3, -19], [-7.5, 5.6, -23], 50),
   korban_bechor_maaser: view([-21, 8, 19], [-16, 5.6, 14], 50),
+}
+
+/** Scenes of the single Korbanos that are not at the place of the scene of their kind. */
+export type KorbanScenePlace = 'east_tenufah' | 'east_kalim' | 'east_eating' | 'west_yesod' | 'altar_fire'
+
+/** Where a stage of a single Korban is seen when that is not where the stage of its kind is. */
+export const KORBAN_STAGE_PLACE: Readonly<Partial<Record<string, KorbanScenePlace>>> = {
+  olah_4_haktarah: 'altar_fire',
+  chatas_3_eating: 'east_eating',
+  pnimis_3_burning: 'west_yesod',
+  asham_3_eating: 'east_eating',
+  shelamim_1_shechitah: 'east_kalim',
+  shelamim_3_tenufah_eating: 'east_tenufah',
+  todah_1_shechitah: 'east_kalim',
+  todah_3_loaves_feast: 'east_tenufah',
+}
+
+const HEFSHEIT_ALTAR_VIEWS: Readonly<Record<TempleEraId, View>> = {
+  mishkan: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
+  givon: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
+  shiloh: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
+  bayis_rishon: view([4.8, 17.2, 16.8], [-13.0, 10.2, 1.8], 48),
+  bayis_sheni_ezra: view([7.5, 34.8, 16.8], [-11.8, 26.0, 5.2], 48),
+  bayis_sheni: view([7.5, 34.8, 16.8], [-11.8, 26.0, 6.2], 48),
+  bayis_shlishi: view([20.5, 22.8, 16.8], [5.8, 14.0, 0.8], 48),
+}
+
+const placeViews = (tent: View, rishon: View, sheni: View, shlishi: View): Readonly<Record<TempleEraId, View>> => ({
+  mishkan: tent, givon: tent, shiloh: tent, bayis_rishon: rishon, bayis_sheni_ezra: sheni, bayis_sheni: sheni, bayis_shlishi: shlishi,
+})
+const PLACE_VIEWS: Readonly<Record<KorbanScenePlace, Readonly<Record<TempleEraId, View>>>> = {
+  // From the east, as in the scene of the kind.
+  east_tenufah: placeViews(TENT_VIEWS.korban_shelamim_todah, RISHON_VIEWS.korban_shelamim_todah, SHENI_VIEWS.korban_shelamim_todah, SHLISHI_VIEWS.korban_shelamim_todah),
+  // From the west, beside the eastern face of the altar: the owner east of the head, who faces west, and the table with the loaves.
+  east_kalim: placeViews(
+    view([-55.6, 4.6, -3.4], [-49.0, 1.5, -2.6], 52),
+    view([2.0, 4.6, -3.4], [8.5, 1.5, -2.6], 52),
+    view([4.0, 20.6, -3.4], [9.5, 17.5, -2.6], 54),
+    view([17.8, 8.6, -3.4], [25.0, 5.5, -2.6], 52),
+  ),
+  // From the south-east, onto the open side of the table.
+  east_eating: placeViews(
+    view([-46.0, 4.8, 1.4], [-49.7, 1.8, -7.4], 46),
+    view([11.5, 4.8, 1.4], [7.8, 1.8, -7.4], 46),
+    view([12.5, 20.8, 1.4], [8.8, 17.8, -7.4], 46),
+    view([28.0, 8.8, 1.4], [24.3, 5.8, -7.4], 46),
+  ),
+  // The fire and the head of the ramp, as in the close view of the scene of the kind.
+  altar_fire: HEFSHEIT_ALTAR_VIEWS,
+  // From the north-west, between the altar and the Ulam, clear of its steps.
+  west_yesod: placeViews(
+    view([-68.6, 4.6, -6.2], [-61.9, 1.4, 0.0], 42),
+    view([-34.6, 5.4, -7.6], [-27.8, 1.8, 0.0], 42),
+    view([-34.6, 22.0, -13.2], [-29.2, 17.8, 0.0], 36),
+    view([-23.4, 9.0, -8.2], [-16.6, 5.8, 0.0], 42),
+  ),
 }
 
 const VIEWS_BY_ERA: Readonly<Record<TempleEraId, Readonly<Record<KorbanStageKind, View>>>> = {
@@ -809,23 +956,13 @@ const HEFSHEIT_WASHING_VIEWS: Readonly<Record<TempleEraId, View>> = {
 }
 
 const HEFSHEIT_SALTING_VIEWS: Readonly<Record<TempleEraId, View>> = {
-  mishkan: view([-64.2, 3.8, 11.4], [-59.6, 1.4, 9.0], 46),
-  givon: view([-64.2, 3.8, 11.4], [-59.6, 1.4, 9.0], 46),
-  shiloh: view([-64.2, 3.8, 11.4], [-59.6, 1.4, 9.0], 46),
+  mishkan: view([-65.8, 3.9, 12.6], [-61.0, 1.5, 9.0], 46),
+  givon: view([-65.8, 3.9, 12.6], [-61.0, 1.5, 9.0], 46),
+  shiloh: view([-65.8, 3.9, 12.6], [-61.0, 1.5, 9.0], 46),
   bayis_rishon: view([-21.2, 5.4, 39.2], [-15.2, 2.7, 36.2], 46),
   bayis_sheni_ezra: view([-24.2, 21.2, 41.2], [-17.0, 18.7, 38.2], 46),
   bayis_sheni: view([-24.2, 21.2, 41.2], [-17.0, 18.7, 38.2], 46),
   bayis_shlishi: view([-11.2, 9.2, 41.2], [-4.0, 6.7, 38.2], 46),
-}
-
-const HEFSHEIT_ALTAR_VIEWS: Readonly<Record<TempleEraId, View>> = {
-  mishkan: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
-  givon: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
-  shiloh: view([-51.5, 6.6, 6.8], [-58.8, 3.2, 0.4], 48),
-  bayis_rishon: view([4.8, 17.2, 16.8], [-13.0, 10.2, 1.8], 48),
-  bayis_sheni_ezra: view([7.5, 34.8, 16.8], [-11.8, 26.0, 5.2], 48),
-  bayis_sheni: view([7.5, 34.8, 16.8], [-11.8, 26.0, 6.2], 48),
-  bayis_shlishi: view([20.5, 22.8, 16.8], [5.8, 14.0, 0.8], 48),
 }
 
 /** Optional instant close-up station views for multi-station rites across all seven eras. */
@@ -930,6 +1067,58 @@ const bamidbarHe = (ref: string, note: string) => cite('במדבר', ref, note)
 const maaseh = (ref: string, note: string) => cite('Rambam, Hilchos Ma’aseh HaKorbanos', ref, note)
 const maasehHe = (ref: string, note: string) => cite('רמב״ם הלכות מעשה הקרבנות', ref, note)
 
+/** The bull for an error of the community, with the elders who lean on it (Menachos 9:7; Rambam, Ma'aseh HaKorbanos 3:10). */
+const elderSemichah = (inside: Bilingual): StageChange => ({
+  en: {
+    title: 'Semichah of the elders & north slaughter',
+    subtitle: 'Par He’elem Davar · Par Kohen Mashiach · Se’irei Avodah Zarah',
+    narration: `The bull shown here is brought when most of Israel erred through a mistaken ruling of the Sanhedrin (Par He’elem Davar). Three elders of the Sanhedrin lean on it, one after another. On the bull for his own mistaken ruling the anointed Kohen Gadol leans himself. The Rambam rules that only two offerings of the community have Semichah: this bull, and the goat sent away on Yom Kippur. Rabbi Shimon adds the goats for avodah zarah. The bull is slaughtered in the north, and its blood is carried into ${inside.en}.`,
+    citations: [
+      vayikra('4:3–5, 13–16', 'The bull of the anointed Kohen and the bull of the community, on which the elders lean; the blood is brought inside.'),
+      menachos('9:7', 'No offering of the community has Semichah except this bull and the goat sent away. Rabbi Shimon adds the goats for avodah zarah.'),
+      maaseh('3:10', 'Rules like the first opinion; three of the Sanhedrin lean on the bull.'),
+      zevachim('5:2', 'The bulls and goats that are burned are slaughtered in the north, and their blood is received in the north.'),
+    ],
+  },
+  he: {
+    title: 'סמיכת הזקנים ושחיטה בצפון',
+    subtitle: 'פר העלם דבר · פר כהן משיח · שעירי עבודה זרה',
+    narration: `הפר שלפנינו בא כאשר שגגו רוב ישראל על פי הוראת בית דין (פר העלם דבר). שלושה מזקני הסנהדרין סומכים עליו, זה אחר זה. על הפר שמביא הכהן המשיח על הוראתו שלו הוא סומך בעצמו. הרמב״ם פוסק שרק שני קרבנות ציבור טעונים סמיכה: פר זה ושעיר המשתלח ביום הכיפורים. רבי שמעון מוסיף את שעירי עבודה זרה. שוחטים את הפר בצפון ומכניסים את דמו אל ${inside.he}.`,
+    citations: [
+      vayikraHe('ד, ג–ה, יג–טז', 'פר כהן משיח ופר הציבור, שהזקנים סומכים עליו, והבאת הדם פנימה.'),
+      menachosHe('ט, ז', 'כל קרבנות הציבור אין בהם סמיכה חוץ מפר זה ושעיר המשתלח. רבי שמעון מוסיף את שעירי עבודה זרה.'),
+      maasehHe('ג, י', 'הלכה כדעה הראשונה; שלושה מן הסנהדרין סומכים על הפר.'),
+      zevachimHe('ה, ב', 'פרים הנשרפים ושעירים הנשרפים שחיטתן בצפון וקבלת דמן בצפון.'),
+    ],
+  },
+})
+
+/** The four loaves that are waved with the breast and the thigh, and the feast of the rest (Rambam, Ma'aseh HaKorbanos 9:7). */
+const todahFeast = (place: Bilingual, where?: { readonly en: TorahCitation; readonly he: TorahCitation }): StageChange => ({
+  en: {
+    title: 'Four loaves to the Kohen & one-day feast',
+    subtitle: '1 day & 1 night until midnight · Inviting guests to give thanks',
+    narration: `One loaf of each of the four kinds, four in all, is laid with the breast and the right thigh and waved before Hashem. These four loaves go to the Kohen. The other thirty-six loaves and the meat are eaten ${place.en}, that day and the following night until midnight. So much food for so short a time leads the owner to invite many guests, and together they give thanks.`,
+    citations: [
+      vayikra('7:14–15', 'One of each offering-loaf to the Kohen; meat eaten on the day of offering, none left until morning.'),
+      maaseh('9:7', 'One loaf of every ten is laid with the breast and the thigh and waved.'),
+      zevachim('5:6', 'The Todah is eaten for one day and one night until midnight.'),
+      ...(where ? [where.en] : []),
+    ],
+  },
+  he: {
+    title: 'ארבע חלות לכהן וסעודת הודיה ליום ולילה',
+    subtitle: 'יום ולילה עד חצות · פרסום הנס ברבים',
+    narration: `חלה אחת מכל מין, ארבע חלות בסך הכול, מונחת עם החזה ושוק הימין ומונפת לפני ה׳. ארבע החלות האלה לכהן. שלושים ושש החלות הנותרות והבשר נאכלים ${place.he}, לאותו יום וללילה שלאחריו עד חצות. מאכל רב כל כך בזמן קצר כל כך מביא את הבעלים להזמין אורחים רבים, ויחד הם מודים ומפרסמים את הנס.`,
+    citations: [
+      vayikraHe('ז, יד–טו', 'אחד מכל קרבן תרומה לכהן ואכילת הבשר ביום קרבנו.'),
+      maasehHe('ט, ז', 'חלה אחת מכל עשר מונחת עם החזה והשוק ומונפת.'),
+      zevachimHe('ה, ו', 'התודה נאכלת ליום ולילה עד חצות.'),
+      ...(where ? [where.he] : []),
+    ],
+  },
+})
+
 const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, IndividualKorbanDef>> = {
   korban_olah: {
     id: 'korban_olah',
@@ -1018,7 +1207,6 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         id: 'olah_4_haktarah',
         durationSec: 11,
         korbanStage: 'korban_hefsheit_tables',
-        cameraKind: 'korban_olah_zerikah',
         en: {
           title: 'Salting & complete burning (Kalil)',
           subtitle: 'Kevesh salting · Wholly offered on the Great Pyre',
@@ -1104,7 +1292,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
       {
         id: 'chatas_3_eating',
         durationSec: 11,
-        korbanStage: 'korban_hefsheit_tables',
+        korbanStage: 'korban_chatas_karnos',
         en: {
           title: 'Emurim & eating by male Kohanim',
           subtitle: 'Kodshei Kodashim · Inside the Azarah · 1 day & 1 night',
@@ -1145,24 +1333,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         id: 'pnimis_1_shechitah',
         durationSec: 11,
         korbanStage: 'korban_olah_semichah',
-        en: {
-          title: 'North slaughter & entering the Heichal',
-          subtitle: 'Par Kohen Mashiach, Par He’elem Davar & Se’irei Avodah Zarah',
-          narration: 'When the anointed Kohen Gadol errs in a halachic ruling, or the majority of Israel follows an erroneous Sanhedrin ruling, a bull (or communal goat for idolatry) is brought. After Semichah (by the Kohen Gadol or Sanhedrin elders), it is slaughtered in the north and its blood is carried into the Heichal.',
-          citations: [
-            vayikra('4:3–5, 13–16', 'The bull of the anointed Kohen and of communal error; bringing the blood into the Sanctuary.'),
-            zevachim('5:1–2', 'Bulls and goats that are burned are slaughtered in the north and received in the north.'),
-          ],
-        },
-        he: {
-          title: 'שחיטה בצפון והולכת הדם להיכל',
-          subtitle: 'פר כהן משיח, פר העלם דבר ושעירי עבודה זרה',
-          narration: 'כאשר כהן משיח הורה בשגגה לעצמו או שרוב הקהל שגגו על פי הוראת בית דין, מביאים פר (או שעיר לעבודה זרה). לאחר הסמיכה שוחטים אותו בצפון ומכניסים את דמו במזרק אל תוך ההיכל.',
-          citations: [
-            vayikraHe('ד, ג–ה, יג–טז', 'פר כהן משיח ופר העלם דבר והבאת דמם אל ההיכל.'),
-            zevachimHe('ה, א–ב', 'פרים הנשרפים ושעירים הנשרפים שחיטתן בצפון וקבלת דמן בצפון.'),
-          ],
-        },
+        ...elderSemichah({ en: 'the Heichal', he: 'ההיכל' }) as { en: StageText; he: StageText },
       },
       {
         id: 'pnimis_2_heichal',
@@ -1190,7 +1361,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
       {
         id: 'pnimis_3_burning',
         durationSec: 11,
-        korbanStage: 'korban_olah_zerikah',
+        korbanStage: 'korban_chatas_pnimis',
         en: {
           title: 'Western Yesod & burning at Beis HaDeshen',
           subtitle: 'Never eaten · Burned outside the three camps',
@@ -1234,7 +1405,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         en: {
           title: 'The six Ashamos, Semichah & north slaughter',
           subtitle: 'Kodshei Kodashim · Restitution + fifth & Tzafon slaughter',
-          narration: 'Six specific cases require a male ram (or yearling lamb for Nazir and Metzora): theft with false oath (Gezeilos), misusing Temple property (Me’ilos), Shifchah Charufah, an impure Nazir, a purified Metzora, and a doubtful severe sin (Asham Taluy). After restitution plus a fifth where applicable, the owner performs Semichah and slaughters strictly in the north.',
+          narration: 'Six specific cases require a male ram (or yearling lamb for Nazir and Metzora): theft with false oath (Gezeilos), misusing consecrated property (Me’ilos), Shifchah Charufah, an impure Nazir, a purified Metzora, and a doubtful severe sin (Asham Taluy). After restitution plus a fifth where applicable, the owner performs Semichah and slaughters strictly in the north.',
           citations: [
             vayikra('5:14–26, 7:1–2', 'Asham Me’ilos, Taluy, Gezeilos, and north slaughter.'),
             zevachim('5:5', 'The six Ashamos are Kodshei Kodashim; slaughter and reception are in the north.'),
@@ -1276,7 +1447,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
       {
         id: 'asham_3_eating',
         durationSec: 11,
-        korbanStage: 'korban_hefsheit_tables',
+        korbanStage: 'korban_asham',
         en: {
           title: 'Emurim & eating by male Kohanim',
           subtitle: 'Kodshei Kodashim · Inside the Azarah · 1 day & 1 night',
@@ -1449,24 +1620,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         id: 'todah_3_loaves_feast',
         durationSec: 12,
         korbanStage: 'korban_shelamim_todah',
-        en: {
-          title: 'Four loaves to the Kohen & one-day feast',
-          subtitle: '1 day & 1 night until midnight · Inviting guests to give thanks',
-          narration: 'One loaf from each of the four kinds (four loaves total) is separated as Terumah for the Kohen alongside the waved breast and right thigh. The remaining thirty-six loaves and the entire animal must be eaten in Jerusalem within a single day and night — prompting the owner to invite many friends and family to celebrate G-d’s kindness.',
-          citations: [
-            vayikra('7:14–15', 'One of each offering-loaf to the Kohen; meat eaten on the day of offering, none left until morning.'),
-            zevachim('5:6', 'Eaten throughout Jerusalem for one day and one night until midnight.'),
-          ],
-        },
-        he: {
-          title: 'ארבע חלות לכהן וסעודת הודיה ליום ולילה',
-          subtitle: 'יום ולילה עד חצות · פרסום הנס ברבים בירושלים',
-          narration: 'חלה אחת מכל מין (ארבע חלות בסך הכול) מורמת לכהן יחד עם החזה והשוק שהונפו. שלושים ושש החלות הנותרות וכל בשר התודה חייבים להיאכל בירושלים ביום אחד ולילה אחד בלבד — וכך מזמין הבעלים רבים לסעודת הודיה ולפרסום הנס.',
-          citations: [
-            vayikraHe('ז, יד–טו', 'אחד מכל קרבן תרומה לכהן ואכילת הבשר ביום קרבנו.'),
-            zevachimHe('ה, ו', 'נאכלים בכל העיר לכל אדם ליום ולילה עד חצות.'),
-          ],
-        },
+        ...todahFeast({ en: 'anywhere in Jerusalem', he: 'בכל ירושלים' }) as { en: StageText; he: StageText },
       },
     ],
   },
@@ -1514,7 +1668,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         korbanStage: 'korban_menachos',
         en: {
           title: 'Hagashah at SW corner & three-finger Kemitzah',
-          subtitle: 'Exact handful · One of the most exacting Temple skills',
+          subtitle: 'Exact handful · One of the hardest services',
           narration: 'The Kohen touches the Kli Shareis to the southwest corner of the altar (Hagashah). He then scoops a Kometz by folding his three middle fingers over the palm and leveling off excess flour with his thumb above and little finger below, transferring the exact handful into a second sacred vessel.',
           citations: [
             vayikra('2:2, 8', 'Bringing the Minchah to the altar and scooping a full Kometz.'),
@@ -1638,7 +1792,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         id: 'chatas_haof_1_melikah',
         durationSec: 11,
         korbanStage: 'korban_haof',
-        cameraKind: 'korban_bechor_maaser',
+        cameraKind: 'korban_menachos',
         en: {
           title: 'Melikah & Haza’ah below the red line',
           subtitle: 'SW corner on Azarah floor · One pipe only (not severed)',
@@ -1662,7 +1816,7 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
         id: 'chatas_haof_2_mitzui_eating',
         durationSec: 11,
         korbanStage: 'korban_haof',
-        cameraKind: 'korban_bechor_maaser',
+        cameraKind: 'korban_menachos',
         en: {
           title: 'Mitzui at the Yesod & eating by male Kohanim',
           subtitle: 'Nothing burned on the fire · Wholly eaten in the Azarah',
@@ -1749,6 +1903,476 @@ const INDIVIDUAL_KORBAN_DEFS: Readonly<Record<IndividualKorbanSequenceId, Indivi
   },
 }
 
+// ---------------------------------------------------------------------------
+// The single Korbanos in the earlier eras
+// ---------------------------------------------------------------------------
+// The stages above describe the later House. In the tents and in the First House these texts take their place, so that no stage there
+// speaks of an installation of the Second House or of a place of eating that is not of its time (Zevachim 14:4–8).
+
+type HeadChange = { en: Partial<AvodahSequence['en']>; he: Partial<AvodahSequence['he']> }
+interface SingleChanges {
+  readonly heads: Readonly<Partial<Record<IndividualKorbanSequenceId, HeadChange>>>
+  /** By the id of the stage. */
+  readonly stages: Readonly<Record<string, StageChange>>
+}
+type Cited = { readonly en: TorahCitation; readonly he: TorahCitation }
+
+/** Two gifts that are four, for the Olah, the Asham, the Shelamim and the Todah. */
+const twoThrows = (w: EraWords, verse: Cited, mishnah: Cited, lead?: Bilingual): StageChange => ({
+  en: {
+    subtitle: 'Two opposite corners · On the lower half of the altar · The rest at its base',
+    narration: `${lead?.en ?? ''}The Kohen throws the blood from the Mizrak at one corner of ${w.altar.en} and then at the corner opposite it. Each throw wets the two walls that meet at its corner, so the blood reaches all four sides. It is given ${w.below.en}. The rest is poured at the base (Yesod) of the altar.`,
+    citations: [verse.en, mishnah.en, w.division.en],
+  },
+  he: {
+    subtitle: 'שתי קרנות שזו כנגד זו · בחציו התחתון של המזבח · השיריים אל היסוד',
+    narration: `${lead?.he ?? ''}הכהן זורק מן המזרק על קרן אחת של ${w.altar.he} ואחר כך על הקרן שכנגדה. כל זריקה מרטיבה את שני הכתלים הנפגשים בקרן, וכך הדם מגיע לארבע הרוחות. הדם ניתן ${w.below.he}. את השיריים שופכים אל יסוד המזבח.`,
+    citations: [verse.he, mishnah.he, w.division.he],
+  },
+})
+
+interface EatingWords extends Bilingual { readonly ref: string; readonly refHe: string }
+const eatenThere = (eaten: EatingWords): Cited => ({
+  en: zevachim(eaten.ref, 'Where Kodashim Kalim were eaten in this period.'),
+  he: zevachimHe(eaten.refHe, 'מקום אכילת קדשים קלים בתקופה זו.'),
+})
+
+/** What the tents and the First House have in common, each in its own words. */
+const earlierSingles = (w: EraWords, eaten: EatingWords): SingleChanges => ({
+  heads: {
+    korban_chatas: {
+      en: {
+        subtitle: 'Kodshei Kodashim · 3 stages · Blood on the four horns',
+        overview: `Trace the outer Chatas (the female goat or sheep of an individual, the he-goat of a Nasi, or the communal goat of a festival): slaughter in the north, four gifts with the finger on the horns of the altar, and eating by male Kohanim in ${w.court.en}.`,
+      },
+      he: {
+        subtitle: 'קדשי קדשים · שלושה שלבים · ארבע מתנות על ארבע הקרנות',
+        overview: `סדר החטאת החיצונה (חטאת יחיד, שעיר נשיא ושעירי מועדים): שחיטה בצפון, ארבע מתנות באצבע על קרנות המזבח, ואכילת הבשר לזכרי כהונה ${w.court.he}.`,
+      },
+    },
+    korban_asham: {
+      en: { overview: `Follow the six guilt offerings — Gezeilos, Me’ilos, Shifchah Charufah, Nazir, Metzora, and Taluy: restitution plus a fifth where required, Semichah and north slaughter, two opposite blood throws on the lower half of the altar, and eating by male Kohanim in ${w.court.en}.` },
+      he: { overview: `סדר ששת האשמות — גזלות, מעילות, שפחה חרופה, נזיר, מצורע ואשם תלוי: השבת קרן וחומש במקומן, סמיכה ושחיטה בצפון, שתי מתנות שהן ארבע בחציו התחתון של המזבח ואכילה לזכרי כהונה ${w.court.he}.` },
+    },
+    korban_shelamim: {
+      en: { overview: `Follow the private Shelamim (cattle, sheep, or goat, male or female): Semichah and slaughter anywhere in ${w.court.en}, two opposite blood throws, waving the breast and right thigh (Tenufah), and eating ${eaten.en} for two days and the night between.` },
+      he: { overview: `סדר שלמי יחיד (בקר, כבשים או עזים, זכר או נקבה): סמיכה ושחיטה בכל מקום ${w.court.he}, שתי מתנות שהן ארבע, תנופת חזה ושוק ואימורים, ואכילה ${eaten.he} לשני ימים ולילה אחד.` },
+    },
+    korban_olas_haof: {
+      en: {
+        subtitle: 'Kodshei Kodashim · 2 stages · South-eastern corner, on the upper half',
+        overview: 'Follow the bird Olah (turtledove or young pigeon): Melikah by thumbnail at the south-eastern corner, pressing the blood out on the upper half of the wall, casting the crop to the place of the ashes, and salting and burning the entire bird on the altar.',
+      },
+      he: {
+        subtitle: 'קדשי קדשים · שני שלבים · קרן דרום־מזרח, בחציו העליון של המזבח',
+        overview: 'סדר עולת העוף (תור או בן יונה): מליקה בציפורן בקרן דרום־מזרח, מיצוי הדם על חציו העליון של הקיר, השלכת המוראה למקום הדשן ומליחה והקטרה כליל על המזבח.',
+      },
+    },
+    korban_chatas_haof: {
+      en: {
+        subtitle: 'Kodshei Kodashim · 2 stages · South-western corner, on the lower half',
+        overview: 'Follow the bird Chatas (brought by a Yoledes, Zav, Zavah, or poor Oleh VeYored): standing on the ground at the south-western corner, Melikah of one pipe, sprinkling and pressing out the blood on the lower half of the wall, and eating wholly by male Kohanim.',
+      },
+      he: {
+        subtitle: 'קדשי קדשים · שני שלבים · קרן דרום־מערב, בחציו התחתון של המזבח',
+        overview: 'סדר חטאת העוף (ליולדת, זב, זבה ודל בקרבן עולה ויורד): בעמידה על הקרקע בקרן דרום־מערב, מליקת סימן אחד, הזאה ומיצוי על חציו התחתון של הקיר ואכילה כולה לזכרי כהונה.',
+      },
+    },
+  },
+  stages: {
+    olah_2_zerikah: twoThrows(w,
+      { en: vayikra('1:5', 'The sons of Aharon throw the blood round about on the altar.'), he: vayikraHe('א, ה', 'בני אהרן זורקים את הדם על המזבח סביב.') },
+      { en: zevachim('5:4', 'The Olah: two gifts that are four.'), he: zevachimHe('ה, ד', 'העולה: שתי מתנות שהן ארבע.') }),
+    asham_2_zerikah: twoThrows(w,
+      { en: vayikra('7:2', 'Its blood is thrown upon the altar all around.'), he: vayikraHe('ז, ב', '״ואת דמו יזרוק על המזבח סביב״.') },
+      { en: zevachim('5:5', 'The Asham: two gifts that are four.'), he: zevachimHe('ה, ה', 'האשם: שתי מתנות שהן ארבע.') },
+      { en: 'The blood of the Asham is given like that of the Olah, and not on the horns like that of the Chatas. ', he: 'דם האשם ניתן כדם העולה, ולא על הקרנות כדם החטאת. ' }),
+    shelamim_2_zerikah: twoThrows(w,
+      { en: vayikra('3:2, 8', 'Throwing the blood of the Shelamim upon the altar all around.'), he: vayikraHe('ג, ב, ח', 'זריקת דם השלמים על המזבח סביב.') },
+      { en: zevachim('5:7', 'Shelamim: two gifts that are four.'), he: zevachimHe('ה, ז', 'השלמים: שתי מתנות שהן ארבע.') },
+      { en: 'The blood of Shelamim is given like that of the Olah. ', he: 'דם השלמים ניתן כדם העולה. ' }),
+    todah_2_zerikah: twoThrows(w,
+      { en: vayikra('3:2, 7:14', 'The blood of Shelamim is thrown upon the altar all around; the Todah is one of them.'), he: vayikraHe('ג, ב; ז, יד', 'דם השלמים נזרק על המזבח סביב, והתודה מכללם.') },
+      { en: zevachim('5:6', 'The Todah: two gifts that are four.'), he: zevachimHe('ה, ו', 'התודה: שתי מתנות שהן ארבע.') },
+      { en: 'The blood of the Todah is given like that of other Shelamim. ', he: 'דם התודה ניתן כדם שאר השלמים. ' }),
+    chatas_2_karnos: {
+      en: {
+        title: 'The blood on the four horns',
+        subtitle: 'With the finger · Turning to the right · SE → NE → NW → SW',
+        narration: `The blood of an outer Chatas is not thrown from the bowl. The Kohen goes up to the altar, dips his right forefinger into the Mizrak for each horn, and puts the blood on all four in the order of the Mishnah: south-east, north-east, north-west and south-west. He always turns to his right. The blood of the Chatas is given ${w.above.en}. He pours the rest at the base (Yesod) of the altar.`,
+        citations: [
+          vayikra('4:30, 34', 'Applying blood by finger to the horns and pouring the rest at the base.'),
+          zevachim('5:3', 'Four gifts on the four horns, and their order.'),
+          w.division.en,
+        ],
+      },
+      he: {
+        title: 'מתן הדם על ארבע הקרנות',
+        subtitle: 'באצבע · דרך ימין · דרום־מזרח ← צפון־מזרח ← צפון־מערב ← דרום־מערב',
+        narration: `דם החטאת החיצונה אינו נזרק מן הכלי. הכהן עולה אל המזבח, טובל את אצבע ימינו במזרק לכל קרן ונותן על ארבע הקרנות כסדר המשנה: דרומית מזרחית, מזרחית צפונית, צפונית מערבית ומערבית דרומית, ופונה תמיד לימינו. דם החטאת ניתן ${w.above.he}. את השיריים הוא שופך אל יסוד המזבח.`,
+        citations: [
+          vayikraHe('ד, ל, לד', 'לקיחת הדם באצבע על הקרנות ושפיכת השיריים אל היסוד.'),
+          zevachimHe('ה, ג', 'ארבע מתנות על ארבע קרנות וסדרן.'),
+          w.division.he,
+        ],
+      },
+    },
+    olas_haof_1_melikah: {
+      en: {
+        title: 'Melikah & Mitzui on the upper half of the altar',
+        subtitle: 'South-eastern corner · Cutting both pipes by thumbnail',
+        narration: `At the south-eastern corner of the altar the Kohen holds the turtledove or young pigeon in one hand and performs Melikah: with his thumbnail he cuts from the back of the neck through both pipes. He then presses the blood out (Mitzui) on the wall ${w.above.en}.`,
+        citations: [
+          vayikra('1:14–15', 'Melikah of the bird Olah and pressing out its blood upon the altar wall.'),
+          zevachim('6:5', 'The Olah of a bird is done above, at the south-eastern corner, and both pipes are cut.'),
+          w.division.en,
+        ],
+      },
+      he: {
+        title: 'מליקה ומיצוי בחציו העליון של המזבח',
+        subtitle: 'קרן דרום־מזרח · חיתוך שני סימנים בציפורן',
+        narration: `בקרן דרום־מזרח של המזבח אוחז הכהן בידו האחת את התור או את בן היונה ומולק: הוא חותך בציפורנו ממול העורף את שני הסימנים. אחר כך הוא ממצה את הדם על הקיר ${w.above.he}.`,
+        citations: [
+          vayikraHe('א, יד–טו', 'מליקת עולת העוף ומיצוי דמה על קיר המזבח.'),
+          zevachimHe('ו, ה', 'עולת העוף נעשית למעלה בקרן דרום־מזרח בשני סימנים.'),
+          w.division.he,
+        ],
+      },
+    },
+    chatas_haof_1_melikah: {
+      en: {
+        title: 'Melikah & Haza’ah on the lower half of the altar',
+        subtitle: 'South-western corner, standing on the ground · One pipe only (not severed)',
+        narration: `The Kohen stands on the ground at the south-western corner of the altar. He performs Melikah and cuts only one pipe, the windpipe or the gullet, without severing the head. From the body of the bird he sprinkles of the blood (Haza’ah) on the wall ${w.below.en}.`,
+        citations: [
+          vayikra('5:8–9', 'Melikah without severing the head; sprinkling blood upon the wall of the altar.'),
+          zevachim('6:4', 'The Chatas of a bird is done below, at the south-western corner, and one pipe is cut.'),
+          w.division.en,
+        ],
+      },
+      he: {
+        title: 'מליקה והזאה בחציו התחתון של המזבח',
+        subtitle: 'קרן דרום־מערב, בעמידה על הקרקע · סימן אחד ולא יבדיל',
+        narration: `הכהן עומד על הקרקע בקרן דרום־מערב של המזבח. הוא מולק וחותך סימן אחד בלבד, הקנה או הוושט, ואינו מבדיל את הראש מן הגוף. מגוף העוף הוא מזה מן הדם על הקיר ${w.below.he}.`,
+        citations: [
+          vayikraHe('ה, ח–ט', 'מליקה ממול עורפו ולא יבדיל והזאת מדם החטאת על קיר המזבח.'),
+          zevachimHe('ו, ד', 'חטאת העוף נעשית למטה בקרן דרום־מערב בסימן אחד.'),
+          w.division.he,
+        ],
+      },
+    },
+    bechor_2_pouring_eating: {
+      en: {
+        subtitle: 'Matanah Achas · Bechor to the Kohanim, Ma’aser to its owners',
+        narration: `Instead of two throws at the corners there is one pouring (Matanah Achas): the Kohen tilts the Mizrak and pours the blood on a wall of the altar, opposite its base (Yesod). The Emurim are burned on the altar. The Kohanim and their families eat the Bechor, and the owners eat the Ma’aser, ${eaten.en}, for two days and the night between. The Pesach is eaten only on its own night, by those registered for it.`,
+        citations: [
+          bamidbar('18:17–18', 'Throwing the blood of the Bechor, burning its fats, and giving its meat to the Kohanim.'),
+          zevachim('5:8', 'One pouring opposite the Yesod; distinct eating rules for Bechor, Ma’aser, and Pesach.'),
+          eatenThere(eaten).en,
+        ],
+      },
+      he: {
+        subtitle: 'מתנה אחת · הבכור לכהנים והמעשר לבעלים',
+        narration: `במקום שתי זריקות בקרנות יש כאן שפיכה אחת (מתנה אחת): הכהן מטה את המזרק ושופך את הדם על קיר המזבח כנגד היסוד. האימורים מוקטרים על המזבח. הכהנים ובני ביתם אוכלים את הבכור, והבעלים אוכלים את המעשר, ${eaten.he}, לשני ימים ולילה אחד. הפסח נאכל בלילו בלבד, למנוייו.`,
+        citations: [
+          bamidbarHe('יח, יז–יח', 'זריקת דם הבכור, הקטרת חלבו ונתינת בשרו לכהנים.'),
+          zevachimHe('ה, ח', 'מתנה אחת ובלבד שייתן כנגד היסוד, והבדלי האכילה בין בכור, מעשר ופסח.'),
+          eatenThere(eaten).he,
+        ],
+      },
+    },
+  },
+})
+
+const tentSingles = (era: TentEra): SingleChanges => {
+  const eaten = TENT_EATING[era]
+  const shared = earlierSingles(TENT_WORDS, eaten)
+  return {
+    heads: {
+      ...shared.heads,
+      korban_olah: {
+        en: { overview: 'Follow the Olah from start to finish: Semichah and slaughter north of the altar, two opposite blood throws reaching all four sides, flaying, cutting and washing in water, and salting every part for complete burning on the fire of the altar.' },
+        he: { overview: 'ליווי קרבן העולה משלב לשלב: סמיכה ושחיטה בצפון המזבח, שתי מתנות שהן ארבע על ארבע הרוחות, הפשט, ניתוח ורחיצה במים, ומליחת כל הנתחים להקטרה כליל על אש המזבח.' },
+      },
+      korban_chatas_pnimis: {
+        en: {
+          subtitle: 'Kodshei Kodashim · 3 stages · Blood brought inside the Ohel Moed',
+          overview: 'Follow the inner sin offerings (Par Kohen Mashiach, Par He’elem Davar, and Se’irei Avodah Zarah): slaughter in the north, seven sprinklings toward the Paroches and four gifts on the horns of the golden altar inside the Ohel Moed, the rest at the western base of the copper altar, and burning outside the camp.',
+        },
+        he: {
+          subtitle: 'קדשי קדשים · שלושה שלבים · דמה נכנס אל אוהל מועד',
+          overview: 'סדר החטאות הפנימיות (פר כהן משיח, פר העלם דבר של ציבור ושעירי עבודה זרה): שחיטה בצפון, שבע הזאות כלפי הפרוכת וארבע מתנות על קרנות מזבח הזהב באוהל מועד, שיריים אל היסוד המערבי של מזבח הנחושת ושריפה מחוץ למחנה.',
+        },
+      },
+      korban_todah: {
+        en: {
+          overview: `Follow the Thanksgiving offering brought after surviving peril (sea, desert, illness, or prison): slaughter anywhere in the courtyard of the Ohel Moed, two opposite blood throws, and four loaves waved out of forty — thirty matzah and ten chametz — eaten ${eaten.en} within a single day and night.`,
+        },
+        he: {
+          overview: `סדר קרבן התודה המובא על הצלה מסכנה (יורדי הים, הולכי מדברות, חולה ואסיר): שחיטה בכל מקום בחצר אוהל מועד, שתי מתנות שהן ארבע, וארבעים חלות — שלושים מצה ועשר חמץ — הנאכלות ${eaten.he} ליום ולילה אחד בלבד.`,
+        },
+      },
+      korban_menachos: {
+        en: { overview: 'Follow the fine-flour meal offering (Soles, Machavas, Marcheshes, or Ma’afeh Tanur): measuring and mixing in a Kli Shareis, touching the southwest corner (Hagashah), scooping an exact three-finger Kometz, burning Kometz and Levonah, and eating the rest as matzah in the courtyard of the Ohel Moed.' },
+        he: { overview: 'סדר קרבן המנחה (סולת, מחבת, מרחשת ומאפה תנור): בלילת הסולת והשמן בכלי שרת, הגשה לקרן דרום־מערב, קמיצה מדויקת בשלוש אצבעות, הקטרת הקומץ והלבונה ואכילת השיריים מצות בחצר אוהל מועד.' },
+      },
+      korban_bechor_maaser: {
+        en: { overview: 'Follow the firstborn (Bechor) and animal tithe (Ma’aser Beheimah) — which share the single-pouring blood law with Korban Pesach: tithing every tenth animal under the ochre rod, slaughter anywhere in the courtyard of the Ohel Moed without Semichah, one pouring on the wall of the altar opposite its base, and their distinct eating laws.' },
+        he: { overview: 'סדר הבכור ומעשר הבהמה (השווים במתן דמם לקרבן הפסח): עישור כל עשירי בשבט צבוע בסיקרא, שחיטה בכל מקום בחצר אוהל מועד ללא סמיכה, שפיכה אחת על קיר המזבח כנגד היסוד ודיני אכילתם השונים.' },
+      },
+    },
+    stages: {
+      ...shared.stages,
+      olah_3_hefsheit: {
+        en: {
+          title: 'Flaying, cutting & washing',
+          subtitle: 'The skin to the Kohanim · The innards and legs washed in water',
+          narration: 'The Olah is flayed (Hefsheit), and its skin goes to the Kohanim. It is cut into its pieces (Nituach), and the innards and the legs are washed in water.',
+          citations: [
+            vayikra('1:6, 9', 'Flaying the Olah, cutting it into its pieces, and washing the innards and the legs.'),
+            vayikra('7:8', 'The skin of the Olah belongs to the Kohen.'),
+          ],
+        },
+        he: {
+          title: 'הפשט, ניתוח ורחיצה',
+          subtitle: 'העור לכהנים · הקרב והכרעיים נרחצים במים',
+          narration: 'מפשיטים את העולה, ועורה ניתן לכהנים. מנתחים אותה לנתחיה, ורוחצים את הקרב ואת הכרעיים במים.',
+          citations: [
+            vayikraHe('א, ו, ט', 'הפשטת העולה, ניתוחה לנתחיה ורחיצת הקרב והכרעיים.'),
+            vayikraHe('ז, ח', 'עור העולה לכהן.'),
+          ],
+        },
+      },
+      olah_4_haktarah: {
+        en: {
+          subtitle: 'Salt on every part · Wholly offered on the fire',
+          narration: 'Every part is salted, carried up the ramp and arranged on the wood on the fire of the copper altar. None of the meat of an Olah is eaten: all of it goes up to Hashem.',
+          citations: [
+            vayikra('1:8–9', 'The pieces arranged on the wood on the fire, and all of it burned on the altar.'),
+            vayikra('2:13', 'Salt on every offering.'),
+          ],
+        },
+        he: {
+          subtitle: 'מלח על כל נתח · כולה עולה על האש',
+          narration: 'כל נתח נמלח, מועלה בכבש ונערך על העצים אשר על אש מזבח הנחושת. אין אוכלים מבשר העולה כלל: כולה עולה כליל לה׳.',
+          citations: [
+            vayikraHe('א, ח–ט', 'עריכת הנתחים על העצים אשר על האש, והקטרת הכול המזבחה.'),
+            vayikraHe('ב, יג', 'על כל קרבנך תקריב מלח.'),
+          ],
+        },
+      },
+      chatas_3_eating: {
+        en: {
+          subtitle: 'Kodshei Kodashim · Within the curtains · 1 day & 1 night',
+          narration: 'The choicest fats and the kidneys (Emurim) are salted and burned on the altar. Male Kohanim eat the meat within the curtains, in the courtyard of the Ohel Moed, that day and the following night until midnight. Their eating completes the owner’s atonement.',
+          citations: [
+            vayikra('6:19–22', 'Eaten in a holy place, in the courtyard of the Ohel Moed, by every male among the Kohanim.'),
+            zevachim('5:3, ' + eaten.ref, 'Kodshei Kodashim are eaten within the curtains; the Chatas by male Kohanim until midnight.'),
+          ],
+        },
+        he: {
+          subtitle: 'קדשי קדשים · לפנים מן הקלעים ליום ולילה עד חצות',
+          narration: 'מולחים את האימורים ואת הכליות ומקטירים אותם על המזבח. זכרי כהונה אוכלים את הבשר לפנים מן הקלעים, בחצר אוהל מועד, לאותו יום וללילה שלאחריו עד חצות, ובאכילתם נגמרת כפרת הבעלים.',
+          citations: [
+            vayikraHe('ו, יט–כב', 'נאכלת במקום קדוש בחצר אוהל מועד לכל זכר בכהנים.'),
+            zevachimHe('ה, ג; ' + eaten.refHe, 'קודשי קודשים נאכלים לפנים מן הקלעים, והחטאת לזכרי כהונה עד חצות.'),
+          ],
+        },
+      },
+      pnimis_1_shechitah: elderSemichah({ en: 'the Ohel Moed', he: 'אוהל מועד' }),
+      pnimis_2_heichal: {
+        en: {
+          title: 'Seven Paroches sprinklings & the horns of the golden altar',
+          subtitle: 'Inside the Ohel Moed · Finger dipping for every sprinkling',
+          narration: 'In the Kodesh of the Ohel Moed, before the Paroches, the Kohen dips his right forefinger anew for each gift. He sprinkles seven times toward the Paroches and then puts blood on the four horns of the golden incense altar: eleven gifts in all. On Yom Kippur the Kohen Gadol adds those in the Kodesh HaKodashim.',
+        },
+        he: {
+          subtitle: 'בתוך אוהל מועד · טבילת אצבע לכל הזאה ומתנה',
+          narration: 'בקודש שבאוהל מועד, לפני הפרוכת, טובל הכהן את אצבע ימינו מחדש לכל מתנה. הוא מזה שבע פעמים כלפי הפרוכת, ואחר כך נותן מן הדם על ארבע קרנות מזבח הקטורת של זהב: אחת עשרה מתנות בסך הכול. ביום הכיפורים מוסיף הכהן הגדול את המתנות שבקודש הקודשים.',
+        },
+      },
+      pnimis_3_burning: {
+        en: {
+          title: 'The rest at the western base & burning outside the camp',
+          subtitle: 'Never eaten · Burned at the place of the ashes',
+          narration: 'When the Kohen comes out of the Ohel Moed, he pours the rest of the blood at the western base of the copper altar, the side that faces the entrance. The Emurim are burned on the altar. The skin and all the flesh are carried outside the camp, to the place where the ashes are poured out, and burned there.',
+          citations: [
+            vayikra('4:7–12, 6:23', 'Pouring the rest at the outer base, burning outside the camp, and the ban on eating an inner Chatas.'),
+            zevachim('5:2', 'The rest of the blood is poured on the western base of the outer altar.'),
+          ],
+        },
+        he: {
+          title: 'השיריים אל היסוד המערבי ושריפה מחוץ למחנה',
+          subtitle: 'אינה נאכלת · נשרפת אל שפך הדשן',
+          narration: 'בצאתו מאוהל מועד שופך הכהן את שירי הדם אל היסוד המערבי של מזבח הנחושת, שכנגד הפתח. האימורים מוקטרים על המזבח. את העור ואת כל הבשר מוציאים אל מחוץ למחנה, אל שפך הדשן, ושורפים אותם שם.',
+          citations: [
+            vayikraHe('ד, ז–יב; ו, כג', 'שפיכת השיריים ביסוד, שריפה מחוץ למחנה ואיסור אכילת חטאת פנימית.'),
+            zevachimHe('ה, ב', 'שיירי הדם נשפכים על יסוד מערבי של מזבח החיצון.'),
+          ],
+        },
+      },
+      asham_3_eating: {
+        en: {
+          subtitle: 'Kodshei Kodashim · Within the curtains · 1 day & 1 night',
+          narration: 'The Emurim — the tail fat, the inner fats and the kidneys — are salted and burned on the altar. Like the outer Chatas, the meat of the Asham is eaten only by male Kohanim, within the curtains, in the courtyard of the Ohel Moed, that day and the following night until midnight.',
+          citations: [
+            vayikra('7:3–7', 'Burning the Emurim; “Like the Chatas, so is the Asham” — eaten by male Kohanim in a holy place.'),
+            zevachim('5:5, ' + eaten.ref, 'Kodshei Kodashim are eaten within the curtains; the Asham by male Kohanim until midnight.'),
+          ],
+        },
+        he: {
+          subtitle: 'קדשי קדשים · לפנים מן הקלעים ליום ולילה עד חצות',
+          narration: 'האימורים — האליה, החלבים והכליות — נמלחים ומוקטרים על המזבח. כחטאת כאשם: בשרו נאכל לזכרי כהונה בלבד, לפנים מן הקלעים, בחצר אוהל מועד, לאותו יום וללילה שלאחריו עד חצות.',
+          citations: [
+            vayikraHe('ז, ג–ז', 'הקטרת האימורים ודין כחטאת כאשם לאכילת זכרי כהונה במקום קדוש.'),
+            zevachimHe('ה, ה; ' + eaten.refHe, 'קודשי קודשים נאכלים לפנים מן הקלעים, והאשם לזכרי כהונה עד חצות.'),
+          ],
+        },
+      },
+      shelamim_1_shechitah: {
+        en: {
+          title: 'Semichah & slaughter anywhere in the courtyard',
+          narration: 'Shelamim are brought as a vow or a gift, and they are Kodashim Kalim. The owner leans both hands on the head of the animal. It may be slaughtered anywhere in the courtyard of the Ohel Moed, also south of the altar, and a Kohen receives its blood in a Mizrak.',
+          citations: [
+            vayikra('3:1–2', 'Male or female unblemished animal; Semichah and slaughter at the entrance of the Ohel Moed.'),
+            zevachim('5:7', 'Shelamim are Kodashim Kalim, and need not be slaughtered in the north.'),
+          ],
+        },
+        he: {
+          title: 'סמיכה ושחיטה בכל מקום בחצר',
+          narration: 'השלמים באים בנדר או בנדבה, והם קדשים קלים. הבעלים סומך את שתי ידיו על ראש הבהמה. שחיטתם כשרה בכל מקום בחצר אוהל מועד, אף בדרום המזבח, וכהן מקבל את דמם במזרק.',
+          citations: [
+            vayikraHe('ג, א–ב', 'זכר או נקבה תמים, סמיכה ושחיטה פתח אוהל מועד.'),
+            zevachimHe('ה, ז', 'השלמים קדשים קלים ואינם טעונים צפון.'),
+          ],
+        },
+      },
+      shelamim_3_tenufah_eating: {
+        en: {
+          title: 'Tenufah, Emurim & eating',
+          subtitle: 'Breast & right thigh to the Kohanim · 2 days & the night between',
+          narration: `The Kohen places his hands beneath the owner’s hands, and together they wave the Emurim with the breast and the right thigh (Chazeh V’Shok): forward and back, up and down. The Emurim are burned on the altar, and the breast and the thigh go to the Kohanim and their families. The owner and the household eat the rest ${eaten.en}, for two days and the night between.`,
+          citations: [
+            vayikra('7:15–16, 29–34', 'Waving the Emurim, breast, and right thigh; eating for two days and one night.'),
+            zevachim('5:7', 'Shelamim are eaten by anyone who is pure, for two days and one night.'),
+            eatenThere(eaten).en,
+          ],
+        },
+        he: {
+          title: 'תנופה, אימורים ואכילה',
+          narration: `הכהן מניח את ידיו מתחת לידי הבעלים ומניפים יחד את האימורים עם החזה ושוק הימין: מוליך ומביא, מעלה ומוריד. האימורים מוקטרים על המזבח, והחזה והשוק ניתנים לכהנים ולמשפחותיהם. את השאר אוכלים הבעלים ובני ביתם ${eaten.he}, לשני ימים ולילה אחד.`,
+          citations: [
+            vayikraHe('ז, טו–טז, כט–לד', 'תנופת האימורים, החזה והשוק ואכילה לשני ימים ולילה.'),
+            zevachimHe('ה, ז', 'השלמים נאכלים לכל אדם טהור לשני ימים ולילה אחד.'),
+            eatenThere(eaten).he,
+          ],
+        },
+      },
+      todah_1_shechitah: {
+        en: {
+          subtitle: 'Kodashim Kalim · Semichah & slaughter anywhere in the courtyard',
+          narration: 'One saved from danger brings a Todah animal with forty loaves, ten of each kind: matzah challos, thin wafers (rekikin), scalded flour (revuchah), and leavened chametz. The owner leans both hands on the animal, and it is slaughtered anywhere in the courtyard of the Ohel Moed. The slaughter makes the loaves holy.',
+        },
+        he: {
+          narration: 'הניצול מסכנה מביא בהמת תודה ועימה ארבעים לחמים — עשר חלות מצה, עשרה רקיקים, עשר חלות רבוכה ועשר חלות חמץ. הבעלים סומך עליה, ושוחטים אותה בכל מקום בחצר אוהל מועד. בשחיטת התודה מתקדשים ארבעים הלחמים.',
+        },
+      },
+      todah_3_loaves_feast: todahFeast(eaten, eatenThere(eaten)),
+      menachos_3_haktarah_shirayim: {
+        en: {
+          title: 'Haktarah & eating the unleavened Shirayim',
+          subtitle: 'Kometz & all Levonah burned · Male Kohanim in the courtyard',
+          narration: 'All of the frankincense is gathered onto the Kometz, salted, and burned on the altar fire. Once the Kometz is burned, male Kohanim eat the remaining flour (Shirayim) as matzah in the courtyard of the Ohel Moed that day and night. (A Kohen’s own Minchah, such as the daily Chavitin, is wholly burned.)',
+        },
+        he: {
+          subtitle: 'הקומץ וכל הלבונה לאש · השיריים לזכרי כהונה בחצר',
+          narration: 'מלקטים את כל הלבונה אל תוך הקומץ, מולחים ומקטירים על האש. משהוקטר הקומץ מותרים השיריים באכילה כמצות לזכרי כהונה בחצר אוהל מועד, לאותו יום וללילה. (מנחת כהן, כגון החביתין שבכל יום, כולה כליל לאש.)',
+        },
+      },
+      olas_haof_2_haktarah: {
+        en: {
+          subtitle: 'The place of the ashes, east of the altar · Wholly burned on the fire',
+          narration: 'The Kohen removes the crop with its feathers and casts it beside the altar on the east, at the place of the ashes. He splits the bird by its wings without separating them, salts the head and the body, and burns the entire bird on the fire of the copper altar.',
+        },
+        he: {
+          subtitle: 'מקום הדשן ממזרח למזבח · כולה עולה לאש',
+          narration: 'הכהן מסיר את המוראה בנוצתה ומשליך אותה אצל המזבח קדמה, אל מקום הדשן. הוא משסע את העוף בכנפיו בלא להבדיל, מולח את הראש ואת הגוף ומקטיר את כולו על אש מזבח הנחושת.',
+        },
+      },
+      chatas_haof_2_mitzui_eating: {
+        en: {
+          title: 'Mitzui at the base & eating by male Kohanim',
+          subtitle: 'Nothing burned on the fire · Wholly eaten in the courtyard',
+          narration: 'The Kohen presses out the rest of the blood at the base of the altar (Mitzui). Unlike the Chatas of an animal, nothing of a Chatas HaOf is burned on the altar. Male Kohanim eat all of it within the curtains, in the courtyard of the Ohel Moed, that day and the following night until midnight.',
+        },
+        he: {
+          subtitle: 'אין ממנה כלום לאישים · נאכלת כולה לזכרי כהונה בחצר',
+          narration: 'הכהן ממצה את שאר הדם אל יסוד המזבח. בניגוד לחטאת בהמה, אין מחטאת העוף שום חלק המוקטר על האש. זכרי כהונה אוכלים את כולה לפנים מן הקלעים, בחצר אוהל מועד, לאותו יום וללילה עד חצות.',
+        },
+      },
+      bechor_1_tithing_shechitah: {
+        en: {
+          subtitle: 'Kodashim Kalim · Slaughtered anywhere in the courtyard',
+          narration: 'Every unblemished firstborn male calf, lamb, or kid (Bechor) is given to a Kohen, while every tenth newborn animal leaving the pen is touched with a red-ochre rod and declared Ma’aser. Neither Bechor, Ma’aser, nor Pesach requires Semichah; all three are Kodashim Kalim slaughtered anywhere in the courtyard of the Ohel Moed.',
+          citations: [
+            vayikra('27:32', 'Every tenth animal passing under the rod is holy to Hashem.'),
+            zevachim('5:8', 'Bechor, Ma’aser, and Pesach are Kodashim Kalim, and need not be slaughtered in the north.'),
+          ],
+        },
+        he: {
+          subtitle: 'קדשים קלים · שחיטה בכל מקום בחצר',
+          narration: 'כל בכור זכר תמים מן הבקר והצאן ניתן לכהן, וכל בהמה עשירית היוצאת מן הדיר מסומנת בשבט צבוע בסיקרא ונקראת מעשר. הבכור, המעשר והפסח אינם טעונים סמיכה, ושחיטתם כקדשים קלים בכל מקום בחצר אוהל מועד.',
+          citations: [
+            vayikraHe('כז, לב', 'כל אשר יעבור תחת השבט העשירי יהיה קודש לה׳.'),
+            zevachimHe('ה, ח', 'הבכור והמעשר והפסח קדשים קלים ואינם טעונים צפון.'),
+          ],
+        },
+      },
+    },
+  }
+}
+
+const rishonSingles = (): SingleChanges => {
+  const shared = earlierSingles(RISHON_WORDS, { en: 'anywhere within the walls of Jerusalem', he: 'בכל ירושלים לפנים מן החומה', ref: '14:8', refHe: 'יד, ח' })
+  return {
+    heads: {
+      ...shared.heads,
+      korban_olah: {
+        en: { overview: 'Follow the Olah from start to finish: Semichah and slaughter north of the altar, two opposite blood throws reaching all four sides, flaying, cutting and rinsing with the water of the ten lavers, and salting every limb for complete burning on the fire of the altar.' },
+        he: { overview: 'ליווי קרבן העולה משלב לשלב: סמיכה ושחיטה בצפון המזבח, שתי מתנות שהן ארבע על ארבע הרוחות, הפשט, ניתוח והדחה במי עשרת הכיורות, ומליחת כל האברים להקטרה כליל על אש המזבח.' },
+      },
+    },
+    stages: {
+      ...shared.stages,
+      olah_3_hefsheit: {
+        en: {
+          title: 'Flaying, cutting & rinsing',
+          subtitle: 'The ten lavers of Shlomo · The skin to the Kohanim',
+          narration: 'The Olah is flayed (Hefsheit), and its skin goes to the Kohanim. It is cut into its limbs (Nituach). In Shlomo’s House the parts of the Olah are rinsed in the ten lavers on their bronze stands, and the innards and the legs are washed.',
+          citations: [
+            vayikra('1:6, 9; 7:8', 'Flaying the Olah, cutting it into its limbs, washing the innards and the legs, and the skin that belongs to the Kohen.'),
+            divreiHaYamim('4:6', 'Ten lavers to rinse in them the work of the Olah.'),
+          ],
+        },
+        he: {
+          title: 'הפשט, ניתוח והדחה',
+          subtitle: 'עשרת הכיורות של שלמה · העור לכהנים',
+          narration: 'מפשיטים את העולה, ועורה ניתן לכהנים. מנתחים אותה לאבריה. בבית שלמה מדיחים את מעשה העולה בעשרת הכיורות שעל המכונות, ורוחצים את הקרב ואת הכרעיים.',
+          citations: [
+            vayikraHe('א, ו, ט; ז, ח', 'הפשטת העולה, ניתוחה לנתחיה, רחיצת הקרב והכרעיים, ועורה לכהן.'),
+            divreiHaYamimHe('ד, ו', 'עשרה כיורות להדיח בהם את מעשה העולה.'),
+          ],
+        },
+      },
+    },
+  }
+}
+
+/** The changes of the single Korbanos for an era. The later House and the Third have none. */
+const singlesByEra: Readonly<Partial<Record<TempleEraId, SingleChanges>>> = {
+  mishkan: tentSingles('mishkan'), shiloh: tentSingles('shiloh'), givon: tentSingles('givon'), bayis_rishon: rishonSingles(),
+}
+
 /** Classification of each dedicated individual Korban sequence for UI badges. */
 export const INDIVIDUAL_KORBAN_CLASSIFICATION: Readonly<Record<IndividualKorbanSequenceId, KorbanClassification>> =
   Object.fromEntries(
@@ -1763,23 +2387,20 @@ function buildIndividualKorbanSequence(id: IndividualKorbanSequenceId, era: Temp
   const temple = TEMPLE_ERA_MAP[era]
   const views = VIEWS_BY_ERA[era]
   const eraOverview = era === 'bayis_shlishi' ? null : ERA_OVERVIEW[era]
+  const changes = singlesByEra[era]
+  const en = { ...def.en, ...changes?.heads[id]?.en }
+  const he = { ...def.he, ...changes?.heads[id]?.he }
   return {
     id,
-    en: {
-      ...def.en,
-      overview: eraOverview ? `${temple.en.name} · ${eraOverview.en} ${def.en.overview}` : def.en.overview,
-    },
-    he: {
-      ...def.he,
-      overview: eraOverview ? `${temple.he.name} · ${eraOverview.he} ${def.he.overview}` : def.he.overview,
-    },
+    en: { ...en, overview: eraOverview ? `${temple.en.name} · ${eraOverview.en} ${en.overview}` : en.overview },
+    he: { ...he, overview: eraOverview ? `${temple.he.name} · ${eraOverview.he} ${he.overview}` : he.overview },
     stages: def.stages.map((s) => ({
       id: s.id,
       durationSec: s.durationSec,
-      cameraAmos: views[s.cameraKind ?? s.korbanStage],
+      cameraAmos: KORBAN_STAGE_PLACE[s.id] ? PLACE_VIEWS[KORBAN_STAGE_PLACE[s.id]!][era] : views[s.cameraKind ?? s.korbanStage],
       sceneState: scene(s.korbanStage, { lighting: s.lighting ?? 'midday' }),
-      en: s.en,
-      he: s.he,
+      en: { ...s.en, ...changes?.stages[s.id]?.en },
+      he: { ...s.he, ...changes?.stages[s.id]?.he },
     })),
   }
 }

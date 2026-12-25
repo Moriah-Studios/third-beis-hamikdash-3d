@@ -33,6 +33,8 @@ export type StationActorKind =
   | 'kiyor_basin'
   | 'payis_memuneh'
   | 'gate_watch_kohen'
+  /** The Ish Har HaBayis on his round of the night, with torches before him. */
+  | 'gate_watch_officer'
   | 'ketores_altar'
   | 'ulam_birkas'
   | 'bikkurim_stand'
@@ -52,7 +54,7 @@ export type StationActorKind =
   /** Two Kohanim, each with a loaf of the Lechem HaPanim. */
   | 'lechem_kohanim';
 
-export type BystanderKind = 'pilgrim' | 'woman' | 'kohen' | 'levi' | 'artisan' | 'tablet' | 'shofar_chest' | 'mikveh_pool' | 'trumpet_stand';
+export type BystanderKind = 'pilgrim' | 'woman' | 'kohen' | 'levi' | 'artisan' | 'tablet' | 'shofar_chest' | 'mikveh_pool';
 
 export type TactileEffectKind = 'water' | 'coin' | 'trumpet' | 'incense' | 'embers' | 'sparkle';
 
@@ -633,14 +635,16 @@ export const STEP_INTERACTIONS: Record<PlaythroughId, readonly StepInteractionMe
       actorName: { en: 'Chasidim & 50-Amah Golden Lamps', he: 'חסידים ואנשי מעשה תחת המנורות' },
       actionVerb: { en: 'Join the Torch Dance', he: 'הצטרף לשמחת בית השואבה' },
       greeting: {
-        en: '“Come dance beneath the four 50-amah golden lampstands! All Jerusalem shines like midday!”',
-        he: '״בוא ורקוד תחת ארבע המנורות בנות חמישים האמה! כל חצר בירושלים מאירה כאור היום!״',
+        // Mishnah Sukkah 5:2 counts four bowls and four ladders for each lampstand; it gives no number of lampstands.
+        en: '“Come dance beneath the 50-amah golden lampstands, each with its four golden bowls and four ladders! All Jerusalem shines like midday!”',
+        he: '״בוא ורקוד תחת מנורות הזהב בנות חמישים האמה, ארבעה ספלים של זהב וארבעה סולמות לכל אחת ואחת! כל חצר בירושלים מאירה כאור היום!״',
       },
     },
   ],
   levi_duchan_watch: [
     {
-      actorKind: 'gate_watch_kohen',
+      actorKind: 'gate_watch_officer',
+      // One name for every era. playthroughs.ts names the Ish Har HaBayis in the later Houses, where there is a Har HaBayis.
       actorName: { en: 'Officer of the night watch', he: 'ממונה על משמר הלילה' },
       actionVerb: { en: 'Greet the officer', he: 'קבל את פני הממונה' },
       greeting: {
@@ -812,12 +816,14 @@ const AMAH_TRAKSIN_OUT: readonly Waypoint[] = [[-118, 0], [-117.4, -8.6, 1.2], [
  */
 const KIYOR_TO_ULAM: readonly Waypoint[] = [[-30.5, 8], [-30.5, 0]];
 /**
- * Second Temple Bikkurim: the Kohen stands on the south side of the altar's southwest horn, where the basket is set down (Rambam,
- * Bikkurim 3:12). The Yisrael comes from the south between the low side ramp and the marble tables and stops at x > -29, so he
- * never enters the place between the Ulam and the altar.
+ * Second Temple Bikkurim: the basket is set down at the south-western corner of the altar, on its south side (Rambam, Bikkurim 3:12).
+ * The Kohen stands south of that corner and the Yisrael comes to him from the south, between the low side ramp and the marble tables.
+ * The altar begins at x = -29, so both of them stay out of the place between the Ulam and the altar, where no Yisrael may be.
  */
-const BIKKURIM_AT_ALTAR: Pt = [-30.2, 20.5];
-const BIKKURIM_TO_ALTAR: readonly Waypoint[] = [[24, 0], [18, 0], [16, 10], [6, 47.5], [-27, 48], [-28.2, 36], [-28.1, 22.6, 1.2]];
+const BIKKURIM_AT_ALTAR: Pt = [-28.3, 23.2];
+const BIKKURIM_TO_ALTAR: readonly Waypoint[] = [[24, 0], [18, 0], [16, 10], [6, 47.5], [-27, 48], [-28.2, 36], BIKKURIM_AT_ALTAR];
+/** What the Yisrael sees as he comes from the south. The view is not west of the altar either: a visitor in VR stands where it is. */
+const BIKKURIM_VIEW = camAt(-26, 34, -29, 19, 16);
 /**
  * Second Temple, from the court east of the Kevesh to the foot of the Ulam flight: round the south end of the ramp (z 45), west of
  * its low side ramp and of the marble tables, then between the Kiyor and the altar's base.
@@ -896,7 +902,8 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
     ],
     bayis_rishon: [
       lay([16, 36], [6, 28], [[6, 28]], 10, camAt(16, 30, -13, 0, 0.06)),
-      lay([-50, 0], [-103, 0], [[6, 28], [-5, 45], [-21, 45], [-50, 0], [-68, 0], [-85, 0], ...aroundIncense(-96, 'inward'), [-103, 0]], 8, camAt(-94, 2, -110, 0, 0.08)),
+      // From the east, along the lane between the tables of Shlomo, where the eight stand at the table of Moshe.
+      lay([-50, 0], [-103, 0], [[6, 28], [-5, 45], [-21, 45], [-50, 0], [-68, 0], [-85, 0], ...aroundIncense(-96, 'inward'), [-103, 0]], 8, { pos: [-97.8, 5.6, -5], target: [-103.6, 1.6, -4.4], fov: 58 }),
       lay([-103, 0], [-58, 0], [...aroundIncense(-96, 'outward'), [-85, 0], [-70, 0], [-58, 0]], 10, { pos: [-66, 4.8, 2.5], target: [-40, 2.8, -1], fov: 58 }),
       lay([-58, 0], [-31, 46], [[-50, 0], [-36, 12], [-31, 46]], 10, YAM_VIEW),
     ],
@@ -920,8 +927,9 @@ const NEW_JOURNEY_LAYOUTS: Record<NewJourneyId, Record<NewJourneyEraGroup, reado
     ],
     bayis_shlishi: [
       lay([34, 38], [27, 30], [[27, 30]], 10, { pos: [33, 9.4, 23], target: [25, 5, 32], fov: 58 }),
-      lay([-26, 2], [-84, 0], [[27, 30], [10, 47.5], [-14, 47.5], [-21, 43], [-21, 12], [-26, 2], [-44, 0], [-66, 0], [-84, 0]], 8, camAt(-76, 2, -94, 0, 10)),
-      lay([-84, 0], [-58, 0], [[-64, 0], [-58, 0]], 10, { pos: [-52, 14, 0], target: [-64, 11.6, 0], fov: 60 }, FACE_EAST),
+      // East of the Shulchan, as in the Second Temple.
+      lay([-26, 2], [-97, -5.8], [[27, 30], [10, 47.5], [-14, 47.5], [-21, 43], [-21, 12], [-26, 2], [-44, 0], [-66, 0], [-88, -5], [-97, -5.8]], 8, { pos: [-87, 13.8, -7.5], target: [-103.5, 11.6, -4.5], fov: 58 }, FACE_WEST),
+      lay([-97, -5.8], [-58, 0], [[-88, -5], [-66, 0], [-58, 0]], 10, { pos: [-52, 14, 0], target: [-64, 11.6, 0], fov: 60 }, FACE_EAST),
       lay([-58, 0], [-20, 26.5], [[-42, 0], [-26, 2], [-20.8, 7, 1.2], [-21, 24], [-20, 26.5]], 10, camAt(-14, 30, -22, 24, 4)),
     ],
   },
@@ -1132,7 +1140,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         { spawnAmos: [212, 12], stationAmos: [204, 8], autoWalkVia: [[204, 8]], interactRadius: 12, storyCamera: camAt(224, 16, 204, 8, 0.04) },
         { spawnAmos: [204, 8], stationAmos: [140, 10], autoWalkVia: [[164, 0], [140, 10]], interactRadius: 10, storyCamera: camAt(156, 8, 140, 10, 6) },
         { spawnAmos: [140, 10], stationAmos: [36, 0], autoWalkVia: [[36, 0]], interactRadius: 10, storyCamera: camAt(52, 4, 24, 0, 6) },
-        { spawnAmos: [36, 0], stationAmos: BIKKURIM_AT_ALTAR, autoWalkVia: BIKKURIM_TO_ALTAR, interactRadius: 11, storyCamera: camAt(-38, 28, -28, 17, 16) },
+        { spawnAmos: [36, 0], stationAmos: BIKKURIM_AT_ALTAR, autoWalkVia: BIKKURIM_TO_ALTAR, interactRadius: 11, storyCamera: BIKKURIM_VIEW },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
@@ -1141,7 +1149,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         { spawnAmos: [262, 24], stationAmos: [258, 16], autoWalkVia: [[258, 16]], interactRadius: 12, storyCamera: camAt(262, 24, 258, 16, -3.5) },
         { spawnAmos: [258, 16], stationAmos: [174, 12], autoWalkVia: [[258, 0], [224, 0], [174, 0], [174, 12]], interactRadius: 11, storyCamera: camAt(177, 18, 173, 12, 0) },
         { spawnAmos: [174, 12], stationAmos: [82, 0], autoWalkVia: [[174, 0], [82, 0]], interactRadius: 11, storyCamera: camAt(96, 4, 70, 0, 4) },
-        { spawnAmos: [82, 0], stationAmos: [-17.2, 20.5], autoWalkVia: [[60, 0], [28, 0], [28, 49], [-14, 49], [-15, 36], [-15, 22.6, 1.2]], interactRadius: 11, storyCamera: camAt(-25, 28, -15, 17, 4) },
+        // On the south side of the south-western corner of the altar, not west of it (Rambam, Bikkurim 3:12).
+        { spawnAmos: [82, 0], stationAmos: [-15.3, 23.2], autoWalkVia: [[60, 0], [28, 0], [28, 49], [-14, 49], [-15.2, 36], [-15.3, 23.2]], interactRadius: 11, storyCamera: camAt(-12.5, 34, -16.5, 19, 4) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }
@@ -1177,7 +1186,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: BIKKURIM_AT_ALTAR,
         autoWalkVia: BIKKURIM_TO_ALTAR,
         interactRadius: 11,
-        storyCamera: camAt(-38, 28, -28, 17, 16),
+        storyCamera: BIKKURIM_VIEW,
       },
     ];
     return steps[stepIdx] ?? steps[0]!;
@@ -1270,7 +1279,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       { spawnAmos: [112, 22], stationAmos: [104, 18], autoWalkVia: [[104, 18]], interactRadius: 12, storyCamera: camAt(120, 26, 104, 18, 0) },
       { spawnAmos: [104, 18], stationAmos: [20, 26], autoWalkVia: [[85, 0], [23.2, 0, 1.2], [23, 24], [20, 26]], interactRadius: 11, storyCamera: camAt(22, 28, -10, 14, 0) },
       { spawnAmos: [20, 26], stationAmos: [-18, 9], autoWalkVia: [[-5, 43], [-13, 43], [-13, 18], [-13, 9], [-18, 9]], interactRadius: 9, storyCamera: { pos: [-24, 14, 16], target: [-16, 11, 6], fov: 58 } },
-      { spawnAmos: [-18, 9], stationAmos: [18.5, 14], autoWalkVia: [[-13, 9], [-13, 18], [-13, 43], [-5, 43], [14, 30], [14, 14], [18.5, 14]], interactRadius: 12, storyCamera: camAt(13, 14, 20, 14, 0) },
+      // The people rejoice in the great court, where the women see from their place (Sukkah 5:2, 51b), and not in the Azarah beside the altar.
+      { spawnAmos: [-18, 9], stationAmos: [54, 14], autoWalkVia: [[-13, 9], [-13, 18], [-13, 43], [-5, 43], [14, 30], [20, 26], [23, 24], [23.2, 0, 1.2], [34, 0], [54, 14]], interactRadius: 12, storyCamera: camAt(42, 22, 56, 12, 0) },
     ];
     return steps[stepIdx] ?? steps[0]!;
   }
@@ -1323,7 +1333,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       stationAmos: [106, 24],
       autoWalkVia: [[-20, 12.5], [-13, 12.5], [-13, 24], [-13, 46.5], [8, 48], [8, 30], [8, 0], [26, 0], [106, 24]],
       interactRadius: 12,
-      // Clear open Ezras Nashim vantage between the 4 lampstands at x={75.5, 115.5}, z=±20.
+      // Clear open Ezras Nashim vantage between the 4 modelled lampstands at x={75.5, 115.5}, z=±20.
       storyCamera: { pos: [102, 22, 10], target: [68, 22, 0], fov: 62 },
     },
   ];
@@ -1511,7 +1521,8 @@ export function getJourneyBystanders(id: PlaythroughId, era: TempleEraId): reado
         kind: 'kohen',
         name: { en: 'Kohen of the Azarah Watch', he: 'כהן ממשמר העזרה' },
         role: { en: 'Ezras Kohanim', he: 'עזרת הכהנים' },
-        posAmos: [16, 10],
+        // Ezras Kohanim begins west of the Duchan, whose lowest step is at x = 14. Middos 2:6.
+        posAmos: [8.5, 10],
         ambientCallout: { en: '“All Israel awaits your Avodah!”', he: '״כל ישראל מצפים לעבודתך!״' },
         speech: {
           en: '“Here in the Azarah, the Kohanim keep the bull’s blood stirred and watch the Ulam entrance in hushed awe.”',
@@ -2211,6 +2222,7 @@ function stationTopics(kind: StationActorKind, era: TempleEraId = 'bayis_sheni')
           he: 'בתחילה היו לו שני דדים. בן קטין עשה לו שנים עשר, כדי שכהנים רבים יקדשו ידיים ורגליים יחד. הוא עשה גם את המוכני המשקיע את הכיור בבור, כדי שלא יהיו מימיו נפסלים בלינה.',
         },
         { en: 'Yoma 3:10', he: 'משנה יומא ג׳, י׳' });
+    case 'gate_watch_officer':
     case 'gate_watch_kohen':
       if (tent || era === 'bayis_rishon') {
         return about('tamid_times',

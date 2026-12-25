@@ -1010,7 +1010,7 @@ export const FR_STEP_INTERACTIONS: Readonly<Record<string, readonly {
     {
       actorName: '‘Hassidim et candélabres d’or de 50 coudées',
       actionVerb: 'Rejoindre la danse aux flambeaux',
-      greeting: '« Venez danser sous les quatre candélabres d’or de 50 coudées ! Tout Jérusalem resplendit comme en plein midi ! »',
+      greeting: '« Venez danser sous les candélabres d’or de 50 coudées, chacun muni de quatre coupes d’or et de quatre échelles ! Tout Jérusalem resplendit comme en plein midi ! »',
     },
   ],
   levi_duchan_watch: [

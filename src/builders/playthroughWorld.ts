@@ -11,19 +11,20 @@
  *    true curved-horn Yom Kippur goats with crimson wool ribbons; gilded-horn Bikkurim ox
  *    with olive wreath & flute player.
  *  - Interactive surroundings (13 Shofar donation chests, Mikveh pools, Soreg tablet,
- *    Levitical trumpets & harps), roaming ambient Temple pilgrims, pooled 3D particle bursts
+ *    lyres & cymbals of the Levi'im), roaming ambient Temple pilgrims, pooled 3D particle bursts
  *    (water droplets, silver coins, sound-wave rings, incense cloud, golden sparkles), and
  *    3D-to-screen projected floating ambient speech bubbles.
  *  - Pooled geometries & materials with TB_NO_POINT_LIGHTS and zero per-frame allocations.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AMAH } from '../data/dimensions';
+import { AMAH, SHULCHAN } from '../data/dimensions';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS } from '../data/herodianMount';
 import { terrainHeightAt } from '../engine/scene';
 import { mergeRigidParts } from '../engine/visibility';
 import type { Vec3 } from '../data/dimensions';
-import type { TempleEraId } from '../data/eras';
+import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
+import { kedushahZoneAt } from '../data/kedushahZones';
 import { WalkGround, type WalkerState } from '../cinematic/flythrough';
 import { bystanderVerb } from '../data/i18n';
 import type { BilingualText, PlaythroughId } from '../data/playthroughs';
@@ -365,7 +366,7 @@ class GeoPool {
 // Sculpted Anatomical Human Figures (Halachic + Era-Accurate Dress)
 // ---------------------------------------------------------------------------
 
-type CharacterDress =
+export type CharacterDress =
   | 'kohen'
   | 'kohen_gadol_zahav'
   | 'kohen_gadol_lavan'
@@ -846,10 +847,14 @@ function buildPanimLoaf(mats: WorldMats, geo: GeoPool): THREE.Group {
   return g;
 }
 
+/** Strings of a lyre: the Kinnor of the Mikdash has seven, and that of the days of Mashiach has eight (Arachin 13b). The Nevel has ten (Tehillim 33:2). */
+export const lyreStrings = (kind: 'kinnor' | 'nevel', era: TempleEraId): number => (kind === 'nevel' ? 10 : era === 'bayis_shlishi' ? 8 : 7);
+
 /** The lyre of a Levi: a sound box, two arms, a yoke and the strings. It stands upright on its box. The Nevel is the larger one. */
-function buildLyre(mats: WorldMats, geo: GeoPool, kind: 'kinnor' | 'nevel'): THREE.Group {
+function buildLyre(mats: WorldMats, geo: GeoPool, kind: 'kinnor' | 'nevel', era: TempleEraId): THREE.Group {
   const g = new THREE.Group();
-  const [half, tall, strings] = kind === 'nevel' ? [0.17, 0.5, 8] as const : [0.12, 0.34, 6] as const;
+  const [half, tall] = kind === 'nevel' ? [0.17, 0.5] as const : [0.12, 0.34] as const;
+  const strings = lyreStrings(kind, era);
   const box = new THREE.Mesh(geo.box(half * 2, tall * 0.34, 0.07), mats.wood);
   box.position.y = tall * 0.17;
   g.add(box);
@@ -868,7 +873,63 @@ function buildLyre(mats: WorldMats, geo: GeoPool, kind: 'kinnor' | 'nevel'): THR
     string.position.set((i / (strings - 1) - 0.5) * half * 1.5, tall * 0.66, 0.012);
     g.add(string);
   }
-  geo.batch(g, `lyre:${kind}`);
+  geo.batch(g, `lyre:${kind}:${strings}`);
+  return g;
+}
+
+export interface LechemPlace {
+  /** In amos. */
+  readonly at: readonly [x: number, z: number];
+  readonly yaw: number;
+  /** He brings the new ones, or takes the old ones away. */
+  readonly task: 'bring' | 'remove';
+  readonly holds: 'loaves' | 'bazich';
+}
+
+/**
+ * The eight Kohanim who change the Lechem HaPanim. Four come in with it and stand in the north, facing south: two of them have the two rows of loaves and
+ * two have the two Bazichim. Four have come before them to take away the old ones, two and two, and stand in the south, facing north. The hands of the
+ * one are beside the hands of the other, so that the table is never bare. Menachos 11:7; Rambam, Temidin UMusafin 5:4.
+ */
+export function lechemPlaces(era: TempleEraId): LechemPlace[] {
+  const tent = era === 'mishkan' || era === 'shiloh' || era === 'givon';
+  const { mishkan, bayis_rishon: rishon } = ERA_LAYOUT;
+  // The last two numbers are the lines of the two rows, clear of the walls. In the House of Shlomo each row stands in the lane between the table of
+  // Moshe and the tables beside it, so that nothing is between them and the bread.
+  const [x, z, north, south] = tent ? [mishkan.vesselsX, mishkan.shulchanZ, -1.9, 1.5]
+    : era === 'bayis_rishon' ? [rishon.vesselsX, rishon.shulchanZ, -1, 0.98]
+      : [SHULCHAN.position[0], SHULCHAN.position[2], -1.7, 1.7];
+  // Those with the loaves are at the middle of the table. In the south the Kohen of the model has the middle place in some eras. In the tent the Menorah and the golden altar are near.
+  const along = { north: [-1.5, -0.5, 0.5, 1.5], south: tent ? [-2.6, -1.6, -0.6, 0.4] : era === 'bayis_rishon' ? [-1.5, -0.5, 0.5, 1.5] : [-2, -1, 1, 2] };
+  return (['north', 'south'] as const).flatMap((side) => along[side].map((dx, i): LechemPlace => ({
+    at: [x + dx, z + (side === 'north' ? north : south)],
+    yaw: side === 'north' ? 0 : Math.PI,
+    task: side === 'north' ? 'bring' : 'remove',
+    holds: i === 1 || i === 2 ? 'loaves' : 'bazich',
+  })));
+}
+
+/** The change of the loaves. `origin` is the place of the station in amos. One loaf stands here for the six of a row. */
+function buildLechemChange(mats: WorldMats, geo: GeoPool, era: TempleEraId, origin: Vec3): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'eight Kohanim at the Shulchan';
+  for (const [i, { at, yaw, task, holds }] of lechemPlaces(era).entries()) {
+    const k = buildCharacter(mats, geo, 'kohen', i % 5 === 1, i * 5 + 2);
+    k.root.name = `lechem ${task} ${holds}`;
+    k.root.position.set((at[0] - origin[0]) * AMAH, 0, (at[1] - origin[2]) * AMAH);
+    k.root.rotation.y = yaw;
+    // Those who take away the old ones have empty hands over the table.
+    const [upper, fore] = task === 'remove' ? [-1, -0.45] as const : [-0.72, -0.7] as const;
+    k.leftArm.rotation.x = k.rightArm.rotation.x = upper;
+    k.leftForearm.rotation.x = k.rightForearm.rotation.x = fore;
+    if (task === 'bring' && holds === 'loaves') k.root.add(buildPanimLoaf(mats, geo));
+    if (task === 'bring' && holds === 'bazich') {
+      const bazich = new THREE.Mesh(geo.cyl(0.07, 0.045, 0.07, 12), mats.gold);
+      bazich.position.set(0, 1.15, 0.4);
+      k.root.add(bazich);
+    }
+    g.add(k.root);
+  }
   return g;
 }
 
@@ -876,7 +937,7 @@ function buildLyre(mats: WorldMats, geo: GeoPool, kind: 'kinnor' | 'nevel'): THR
 const DUCHAN_PARTS: readonly ('cymbal' | 'nevel' | 'kinnor')[] = ['cymbal', 'nevel', 'nevel', ...Array.from({ length: 9 }, () => 'kinnor' as const)];
 
 /** The Levi'im on the Duchan, who face the altar in the west. `spots` and `origin` are places in amos. */
-function buildDuchanChoir(mats: WorldMats, geo: GeoPool, spots: readonly Vec3[], origin: Vec3): THREE.Group {
+function buildDuchanChoir(mats: WorldMats, geo: GeoPool, spots: readonly Vec3[], origin: Vec3, era: TempleEraId): THREE.Group {
   const choir = new THREE.Group();
   const fromMiddle = [...spots].sort((a, b) => Math.abs(a[2]) - Math.abs(b[2]));
   for (const [i, spot] of fromMiddle.entries()) {
@@ -897,7 +958,7 @@ function buildDuchanChoir(mats: WorldMats, geo: GeoPool, spots: readonly Vec3[],
       }
     } else {
       // Upright in the left hand, whatever the arm does.
-      const lyre = buildLyre(mats, geo, part);
+      const lyre = buildLyre(mats, geo, part, era);
       lyre.rotation.x = -(upper + fore);
       levi.leftHandHold.add(lyre);
     }
@@ -1508,6 +1569,8 @@ function buildStationActor(
       break;
     }
     case 'lechem_kohanim': {
+      // At the table itself `buildLechemChange` shows all eight.
+      if (suppressSequenceDuplicate) break;
       for (const [x, z, yaw] of [[0, 0, 0], [-1.2, -0.45, 0.3]] as const) {
         const k = buildCharacter(mats, geo, 'kohen');
         k.root.position.set(x, 0, z);
@@ -1548,6 +1611,29 @@ function buildStationActor(
         k.root.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
         k.rightArm.rotation.x = -0.95;
         g.add(k.root);
+      }
+      break;
+    }
+    case 'gate_watch_officer': {
+      // The Ish Har HaBayis goes round to every post, with torches burning before him. He is not in Bigdei Kehunah. Middos 1:2; Rambam, Beis HaBechirah 8:10.
+      const officer = buildCharacter(mats, geo, 'levi', true);
+      officer.rightArm.rotation.x = -0.7;
+      g.add(officer.root);
+      for (const side of [-1, 1]) {
+        const bearer = buildCharacter(mats, geo, 'levi', false, 11 + side);
+        bearer.root.position.set(side * 1.05, 0, 0.55);
+        bearer.root.rotation.y = -side * 0.25;
+        const [upper, fore] = [-0.95, -0.75];
+        bearer.rightArm.rotation.x = upper;
+        bearer.rightForearm.rotation.x = fore;
+        const torch = new THREE.Mesh(geo.cyl(0.03, 0.02, 0.5, 6), mats.wood);
+        // Upright, whatever the arm does.
+        torch.rotation.x = -(upper + fore);
+        const flame = new THREE.Mesh(geo.sphere(0.11, 7, 5), mats.flameGlow);
+        flame.position.y = 0.28;
+        torch.add(flame);
+        bearer.handHold.add(torch);
+        g.add(bearer.root);
       }
       break;
     }
@@ -1653,16 +1739,18 @@ function buildStationActor(
     }
     case 'yk_lavan_screen': {
       // Pleated FrontSide linen screen hung between two vertical cedar side poles held by flanking Kohanim (Yoma 3:4).
-      const sheetGeo = new THREE.BoxGeometry(1.8, 2.02, 0.024, 24, 1, 1);
-      const sheetPos = sheetGeo.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < sheetPos.count; i++) {
-        const sx = sheetPos.getX(i);
-        const pleat = Math.sin((sx / 0.9) * Math.PI * 5) * 0.022 * (1 - Math.pow(Math.abs(sx) / 0.92, 4));
-        sheetPos.setZ(i, sheetPos.getZ(i) + pleat);
-      }
-      sheetPos.needsUpdate = true;
-      sheetGeo.computeVertexNormals();
-      const screen = new THREE.Mesh(sheetGeo, mats.linenWhite);
+      const pleated = geo.get('yk-lavan-screen', () => {
+        const sheetGeo = new THREE.BoxGeometry(1.8, 2.02, 0.024, 24, 1, 1);
+        const sheetPos = sheetGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < sheetPos.count; i++) {
+          const sx = sheetPos.getX(i);
+          const pleat = Math.sin((sx / 0.9) * Math.PI * 5) * 0.022 * (1 - Math.pow(Math.abs(sx) / 0.92, 4));
+          sheetPos.setZ(i, sheetPos.getZ(i) + pleat);
+        }
+        sheetGeo.computeVertexNormals();
+        return sheetGeo;
+      });
+      const screen = new THREE.Mesh(pleated, mats.linenWhite);
       screen.position.set(0, 1.09, 0);
       g.add(screen);
       const poleGeo = geo.cyl(0.026, 0.028, 2.24, 8);
@@ -1814,7 +1902,7 @@ function buildBystanderMesh(mats: WorldMats, geo: GeoPool, kind: BystanderKind, 
   const dress: CharacterDress =
     kind === 'woman' ? dressForWoman(era) :
       kind === 'kohen' ? 'kohen' :
-        kind === 'levi' || kind === 'trumpet_stand' ? 'levi' :
+        kind === 'levi' ? 'levi' :
           dressForCivilian(era);
   const rig = buildCharacter(mats, geo, dress, kind === 'artisan', seed);
   return { root: rig.root, rig };
@@ -1852,6 +1940,87 @@ const GREET_REPLIES: readonly BilingualText[] = [
   { en: '“Chag Sameach!”', he: '״חג שמח!״' },
 ];
 
+/** One who walks to and fro near a station while the player is there. `from` and `to` are in amos. */
+export interface RoamerPlan {
+  readonly index: number;
+  readonly dress: CharacterDress;
+  readonly from: Vec3;
+  readonly to: Vec3;
+  readonly pace: number;
+}
+
+export interface RoamerScene {
+  readonly specId: PlaythroughId;
+  readonly era: TempleEraId;
+  readonly role: PlayerRole;
+  readonly actorKind: StationActorKind | null;
+  readonly station: Vec3;
+  readonly standAt: (xAmos: number, zAmos: number) => Vec3;
+  /** Whether a wall leaves no room for one whose feet are at that height. */
+  readonly blocked: (xAmos: number, zAmos: number, feetAmos: number) => boolean;
+}
+
+/** Someone who only walks past does not go so far in: a Kohen stays before the place between the Ulam and the altar, and all others before Ezras Kohanim. Keilim 1:8-9. */
+export const roamerLimit = (dress: CharacterDress): number => (dress === 'kohen' ? 8 : 7);
+/** Amos between the points at which a way is tried, and how far the ground may lie from the straight line that he follows. */
+const ROAMER_STRIDE = 0.4;
+const ROAMER_GROUND = 0.55;
+
+/**
+ * Those who walk about near a station, with every one left out whose way comes to a wall, off the ground, or past the place where he may be.
+ * On Yom Kippur nobody walks about: the people stand in the court, and no man may be in the House while the Kohen Gadol serves (Vayikra 16:17).
+ * The same holds for every station inside the Heichal.
+ */
+export function planRoamers({ specId, era, role, actorKind, station: stationAnchor, standAt, blocked }: RoamerScene): RoamerPlan[] {
+  const isSolitarySanctuary = actorKind === 'ketores_altar' || actorKind === 'yk_devir_stone'
+    || specId === 'yom_kippur_kohen_gadol' || kedushahZoneAt(era, stationAnchor[0], stationAnchor[2]).level >= 9;
+  if (isSolitarySanctuary) return [];
+  const hitsAzarahObstacle = (ax: number, az: number): boolean =>
+    // Mizbeach, Ulam steps & Kiyor zone, plus the Kevesh ramp corridor
+    (ax >= -48 && ax <= 8 && az >= -20 && az <= 24)
+    || (ax >= -15 && ax <= 5 && az >= 15 && az <= 49);
+  const stationY = stationAnchor[1];
+  const roamerDress: CharacterDress =
+    role === 'pilgrim' ? dressForCivilian(era)
+      : role === 'levi' ? 'levi'
+        : 'kohen';
+  /** Every step of the way: he may be there, he has room, and there is ground under him. */
+  const mayWalk = (dress: CharacterDress, from: Vec3, to: Vec3): boolean => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[2] - from[2]) / ROAMER_STRIDE));
+    for (let i = 0; i <= steps; i++) {
+      const [x, y, z] = from.map((v, k) => THREE.MathUtils.lerp(v, to[k]!, i / steps)) as [number, number, number];
+      if (kedushahZoneAt(era, x, z).level >= roamerLimit(dress)) return false;
+      const ground = standAt(x, z);
+      // `standAt` gives a place beside this one when there is no room here.
+      if (Math.hypot(ground[0] - x, ground[2] - z) > 0.05 || Math.abs(ground[1] - y) > ROAMER_GROUND || blocked(x, z, ground[1])) return false;
+    }
+    return true;
+  };
+  const offsets: readonly [readonly [number, number], readonly [number, number], number][] = [
+    [[14, 10], [-10, 14], 0.14],
+    [[-16, -8], [10, -14], 0.11],
+    [[18, -14], [14, 12], 0.12],
+  ];
+  const plans: RoamerPlan[] = [];
+  for (let i = 0; i < offsets.length; i++) {
+    const [d0, d1, pace] = offsets[i]!;
+    const p0: readonly [number, number] = [stationAnchor[0] + d0[0], stationAnchor[2] + d0[1]];
+    const p1: readonly [number, number] = [stationAnchor[0] + d1[0], stationAnchor[2] + d1[1]];
+    const midX = (p0[0] + p1[0]) * 0.5;
+    const midZ = (p0[1] + p1[1]) * 0.5;
+    const s0 = standAt(p0[0], p0[1]);
+    const s1 = standAt(p1[0], p1[1]);
+    const sm = standAt(midX, midZ);
+    if (Math.abs(s0[1] - stationY) > 1.1 || Math.abs(s1[1] - stationY) > 1.1 || Math.abs(sm[1] - stationY) > 1.1) continue;
+    if (Math.abs(s0[1] - s1[1]) > 1.1) continue;
+    if (hitsAzarahObstacle(s0[0], s0[2]) || hitsAzarahObstacle(s1[0], s1[2]) || hitsAzarahObstacle(sm[0], sm[2])) continue;
+    const dress = i === 1 && role === 'pilgrim' ? 'levi' : roamerDress;
+    if (!mayWalk(dress, s0, s1)) continue;
+    plans.push({ index: i, dress, from: s0, to: s1, pace });
+  }
+  return plans;
+}
+
 export function createPlaythroughWorld(): PlaythroughWorld {
   const group = new THREE.Group();
   group.name = 'PlaythroughWorld';
@@ -1860,6 +2029,7 @@ export function createPlaythroughWorld(): PlaythroughWorld {
 
   const actorsGroup = new THREE.Group();
   const roamGroup = new THREE.Group();
+  roamGroup.name = 'roamers';
   const crumbsGroup = new THREE.Group();
   const fxGroup = new THREE.Group();
   const playerGroup = new THREE.Group();
@@ -2242,7 +2412,8 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       root.position.set(posAmos[0] * AMAH, posAmos[1] * AMAH, posAmos[2] * AMAH);
 
       const hasTempleSeq = state.era === 'bayis_sheni' || state.era === 'bayis_sheni_ezra' || state.era === 'bayis_shlishi';
-      const suppressSeqProp =
+      const atTheTable = interact.actorKind === 'lechem_kohanim' && state.stepIdx === 1;
+      const suppressSeqProp = atTheTable ||
         (state.specId === 'yom_kippur_kohen_gadol' && (
           (state.stepIdx === 1 && interact.actorKind === 'yk_segan_goats')
           || (state.stepIdx === 2 && interact.actorKind === 'yk_devir_stone')
@@ -2252,8 +2423,9 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const actor = buildStationActor(mats, geo, interact.actorKind, state.era, state.props, suppressSeqProp, registerSceneAnimal);
       actor.rotation.y = layout.actorYaw ?? 0;
       root.add(actor);
+      if (atTheTable) root.add(buildLechemChange(mats, geo, state.era, posAmos));
       const singers = state.specId === 'levi_duchan_watch' && state.stepIdx >= 2 ? DUCHAN_SINGERS[state.era] : undefined;
-      if (singers) root.add(buildDuchanChoir(mats, geo, singers.map(([x, z]) => standAt(x, z)), posAmos));
+      if (singers) root.add(buildDuchanChoir(mats, geo, singers.map(([x, z]) => standAt(x, z)), posAmos, state.era));
 
       const animalHeads: THREE.Object3D[] = [];
       actor.traverse((obj) => { if (obj.name === 'animalHead') animalHeads.push(obj); });
@@ -2261,9 +2433,10 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       const ringRadii: readonly [number, number] | undefined =
         interact.actorKind === 'shiloach_spring' ? [0.62, 0.78]
           : interact.actorKind === 'gate_watch_kohen' ? [0.36, 0.46]
-            : interact.actorKind === 'kiyor_basin' ? [0.56, 0.70]
-              : interact.actorKind === 'yk_lavan_screen' ? [0.72, 0.90]
-                : undefined;
+            : interact.actorKind === 'gate_watch_officer' ? [0.36, 0.46]
+              : interact.actorKind === 'kiyor_basin' ? [0.56, 0.70]
+                : interact.actorKind === 'yk_lavan_screen' ? [0.72, 0.90]
+                  : undefined;
       const beacon = buildBeaconMarker(mats, geo, true, posAmos, standAt, 0, ringRadii);
       root.add(beacon.group);
 
@@ -2330,36 +2503,14 @@ export function createPlaythroughWorld(): PlaythroughWorld {
       });
     }
 
-    // Spawn living strolling pilgrims/Kohanim nearby, skipping solitary Sanctuary scenes & validating terrain/obstacle clearance.
-    const isSolitarySanctuary = activeActorKind === 'ketores_altar' || activeActorKind === 'yk_devir_stone';
-    const hitsAzarahObstacle = (ax: number, az: number): boolean =>
-      // Mizbeach, Ulam steps & Kiyor zone, plus the Kevesh ramp corridor
-      (ax >= -48 && ax <= 8 && az >= -20 && az <= 24)
-      || (ax >= -15 && ax <= 5 && az >= 15 && az <= 49);
-    if (stationAnchor && !isSolitarySanctuary) {
-      const stationY = stationAnchor[1];
-      const roamerDress: CharacterDress =
-        role === 'pilgrim' ? dressForCivilian(state.era)
-          : role === 'levi' ? 'levi'
-            : 'kohen';
-      const offsets: readonly [readonly [number, number], readonly [number, number], number][] = [
-        [[14, 10], [-10, 14], 0.14],
-        [[-16, -8], [10, -14], 0.11],
-        [[18, -14], [14, 12], 0.12],
-      ];
-      for (let i = 0; i < offsets.length; i++) {
-        const [d0, d1, spd] = offsets[i]!;
-        const p0: readonly [number, number] = [stationAnchor[0] + d0[0], stationAnchor[2] + d0[1]];
-        const p1: readonly [number, number] = [stationAnchor[0] + d1[0], stationAnchor[2] + d1[1]];
-        const midX = (p0[0] + p1[0]) * 0.5;
-        const midZ = (p0[1] + p1[1]) * 0.5;
-        const s0 = standAt(p0[0], p0[1]);
-        const s1 = standAt(p1[0], p1[1]);
-        const sm = standAt(midX, midZ);
-        if (Math.abs(s0[1] - stationY) > 1.1 || Math.abs(s1[1] - stationY) > 1.1 || Math.abs(sm[1] - stationY) > 1.1) continue;
-        if (Math.abs(s0[1] - s1[1]) > 1.1) continue;
-        if (hitsAzarahObstacle(s0[0], s0[2]) || hitsAzarahObstacle(s1[0], s1[2]) || hitsAzarahObstacle(sm[0], sm[2])) continue;
-        const rig = buildCharacter(mats, geo, i === 1 && role === 'pilgrim' ? 'levi' : roamerDress, i === 2);
+    if (stationAnchor) {
+      const plans = planRoamers({
+        specId: state.specId, era: state.era, role, actorKind: activeActorKind, station: stationAnchor, standAt,
+        blocked: (x, z, y) => eraGround.blocked(x, z, y),
+      });
+      for (const { index: i, dress, from: s0, to: s1, pace: spd } of plans) {
+        const rig = buildCharacter(mats, geo, dress, i === 2);
+        rig.root.name = `roamer ${dress}`;
         rig.root.position.set(s0[0] * AMAH, s0[1] * AMAH, s0[2] * AMAH);
         roamGroup.add(rig.root);
         const lengthM = Math.max(0.5, Math.hypot(s1[0] - s0[0], s1[2] - s0[2]) * AMAH);

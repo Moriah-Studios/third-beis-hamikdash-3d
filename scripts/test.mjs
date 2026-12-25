@@ -10165,7 +10165,7 @@ async function checkPass73(vite) {
   const bikSteps = [1, 2, 3].map((i) => resolveStepLayout('bikkurim_shavuos', i, 'bayis_shlishi'));
   assert.deepStrictEqual(bikSteps[0].autoWalkVia, [[258, 0], [224, 0], [174, 0], [174, 12]]);
   assert.deepStrictEqual(bikSteps[1].autoWalkVia, [[174, 0], [82, 0]]);
-  assert.deepStrictEqual(bikSteps[2].stationAmos, [-17.2, 20.5]);
+  assert.deepStrictEqual(bikSteps[2].stationAmos, [-15.3, 23.2]);
   const ykSteps = [0, 2, 3].map((i) => resolveStepLayout('yom_kippur_kohen_gadol', i, 'bayis_shlishi'));
   assert.deepStrictEqual(ykSteps[0].autoWalkVia, [[24.3, -38], [-26, -38], [-26, 6]]);
   assert.ok(Math.abs(ykSteps[1].storyCamera.pos[1] - 13.44) < 1e-6, `yom_kippur s2 camera y expected 13.44 (floor 10 + eye), got ${ykSteps[1].storyCamera.pos[1]}`);

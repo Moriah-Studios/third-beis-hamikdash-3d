@@ -1009,7 +1009,7 @@ export const ES_STEP_INTERACTIONS: Readonly<Record<string, readonly {
     {
       actorName: 'Jasidim y lámparas doradas de 50 amot',
       actionVerb: 'Unirse a la danza de las antorchas',
-      greeting: '«¡Venga a danzar bajo los cuatro candelabros dorados de 50 amot! ¡Toda Jerusalén resplandece como el mediodía!»',
+      greeting: '«¡Venga a danzar bajo los candelabros dorados de 50 amot, cada uno con sus cuatro cuencos de oro y cuatro escaleras! ¡Toda Jerusalén resplandece como el mediodía!»',
     },
   ],
   levi_duchan_watch: [

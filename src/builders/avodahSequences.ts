@@ -22,6 +22,7 @@ import { AMAH, MIZBEACH_HAOLAH, ULAM, amah, meters } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
 import type { DailyAvodahSlotId } from '../data/liveSchedule';
+import { KORBAN_STAGE_PLACE } from '../data/korbanos';
 import type { KorbanStageKind } from '../data/korbanos';
 import type { ShittahOptions } from '../data/shittos';
 import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getLeviteWatchPostAmos, getSequenceForEra, isHolyDayNow, isKorbanSequenceId } from '../data/sequences';
@@ -38,7 +39,7 @@ import type { MaterialLibrary } from '../materials/textures';
 import { createSculptedAnimalManager, type SculptedAnimalAsset } from './sculptedAnimalLoader';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
-import { buildKorbanosStage } from './korbanosStage';
+import { buildKorbanosStage, turnHeadWest } from './korbanosStage';
 import type { KorbanosStage } from './korbanosStage';
 import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
 import type { LivingCast } from './livingAvodah';
@@ -2427,12 +2428,6 @@ function semichahOfTheOwner(t: Troupe, era: TempleEraId): void {
   t.person(x, z, towards(x, z, SEMICHAH.lamb[0], SEMICHAH.lamb[1]), pilgrimForEra(era, 0), { right: [-0.13, 1.66, 0.82], left: [0.13, 1.66, 0.82], palms: { right: [0, -1, 0.1], left: [0, -1, 0.1] }, curl: 0.3, lean: 0.4, nod: 0.18 });
 }
 
-/** The fire at the gate of the evening. Tamid 1:1. */
-function fireAtTheGate(p: Prop, stock: RiteMaterials, vessel: Vessel): void {
-  vessel(2.75, 0, 1.15, () => hearth(p, stock, 3, 0.75), 0, 0.72);
-  p.pool(-0.9, 0.06, 0.6, 6.2, 0.55);
-}
-
 /** Limbs of the afternoon lie on the glowing bed until morning. Vayikra 6:2. */
 function eveningEmbers(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel): void {
   vessel(0, 0, 0, () => {
@@ -2639,9 +2634,12 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return together(stand('ketores', ketoresOnTheFloor()), stand('lambLate', borrowed(beasts.lamb())));
     }
     case 'daily_evening_neilah': {
-      people(() => fireAtTheGate(p, stock, vessel));
-      const gate = stand('gate', p.finish('eish_beshaar_haazarah', era === 'bayis_sheni' ? 'sheni_beis_hamoked' : 'avodah_guards'));
-      return together(gate, another('logs', 'eivarim_shel_erev', 'avodah_mizbeach', (t, q) => eveningEmbers(q, stock, t, vesselOf(q))));
+      // The Kohanim of the watch have their fire in Beis HaMoked, and none burns on the open pavement of the Azarah. Middos 1:8, Tamid 1:1.
+      // The model of Bayis Sheni has that hearth. In the tents the fire of the watch is in the camp, outside the court.
+      const fire = tent ? [another('hearth', 'medurah', 'avodah_guards', (_, q) => {
+        vesselOf(q)(0, 0, 0, () => hearth(q, stock, 5, 0.9));
+      })] : [];
+      return together(...fire, another('logs', 'eivarim_shel_erev', 'avodah_mizbeach', (t, q) => eveningEmbers(q, stock, t, vesselOf(q))));
     }
     default:
       return null;
@@ -2652,7 +2650,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
 // The people in the courts
 // ---------------------------------------------------------------------------
 
-type Assembly = 'standing' | 'bowing' | 'bowing_inside' | 'maamad' | 'blessing';
+export type Assembly = 'standing' | 'bowing' | 'bowing_inside' | 'maamad' | 'blessing';
 
 function assemblyAt(state: SequenceSceneState, stage: string): Assembly | null {
   if (!state.active || !stage) return null;
@@ -2665,12 +2663,14 @@ function assemblyAt(state: SequenceSceneState, stage: string): Assembly | null {
   return stage === 'daily_birkas_kohanim_shir' ? 'blessing' : 'maamad';
 }
 
-/** Local +Z faces the House. The garment, headwear and two sleeves take 30 + 12 + 8 triangles. */
-function worshiper(bowing: boolean, modern = false): THREE.BufferGeometry {
+/** Local +Z faces the House. The garment, headwear and two sleeves take 30 + 12 + 8 triangles. `kohen`: with the Avnet round his waist. */
+function worshiper(bowing: boolean, modern = false, kohen = false): THREE.BufferGeometry {
   const shape = new Sculpt();
   // A section through the garment. In prostration the legs extend behind the hips and the
   // shoulders slope down to the forehead and hands resting on the pavement.
-  const robe = bowing ? [
+  const robe = bowing && kohen ? [
+    [-1.72, 0, 0.055], [-1.42, 0.29, 0.22], [-0.12, 0.4, 0.53], [0.18, 0.43, 0.51], [0.18, 0.445, 0.525], [0.38, 0.46, 0.51], [0.38, 0.445, 0.495], [0.74, 0.47, 0.46], [1.04, 0, 0.15],
+  ] : bowing ? [
     [-1.72, 0, 0.055], [-1.42, 0.29, 0.22], [-0.12, 0.4, 0.53], [0.74, 0.47, 0.46], [1.04, 0, 0.15],
   ] : modern ? [
     [0.06, 0.38, 0.30], [1.65, 0.36, 0.27], [2.62, 0.45, 0.29], [2.96, 0.16, 0.15],
@@ -2686,6 +2686,10 @@ function worshiper(bowing: boolean, modern = false): THREE.BufferGeometry {
     const shirtV = modern && !bowing && i >= 2 && j % 5 === 0;
     if (shirtV) {
       [o.r, o.g, o.b] = SHIRT_WHITE;
+      o.u = 0;
+    } else if (bowing && kohen && (i === 4 || i === 5)) {
+      // The Avnet, of techeiles, argaman, tola'as shani and white linen (Shemos 39:29).
+      [o.r, o.g, o.b] = AVNET[j % AVNET.length]!;
       o.u = 0;
     } else {
       o.r = o.g = o.b = (i === 0 ? 0.63 : i === 1 ? 0.78 : 1) * (j % 5 === 0 ? 0.82 : 1);
@@ -2744,24 +2748,27 @@ const WEEKDAY_MODERN = [0x16171d, 0x1c263d, 0x262f3d, 0xf2f0e8, 0xc89a40, 0x1415
 const WEEKDAY_SHENI = [0xe4dcc8, 0x4d627d, 0x6e3645, 0x6d7754, 0xd9ceb5, 0xc4a87e, 0x7a4854, 0x536e7a, 0xdfd2b4].map((c) => new THREE.Color(c));
 // Biblical wool/linen earth palette: natural fleece cream, ochre, terracotta, cedar brown, desert sage, techeiles indigo.
 const WEEKDAY_BIBLICAL = [0xa8553a, 0xc29346, 0x3c5f8a, 0x75825b, 0xe2d5ba, 0x7b563c, 0x945238, 0x664935, 0xd2be94].map((c) => new THREE.Color(c));
+/** The four white garments of a Kohen, with no dye. */
+const KOHANIM_WHITES = [0xffffff, 0xfdfbf5].map((c) => new THREE.Color(c));
 const weekdayDyesForEra = (era: TempleEraId): readonly THREE.Color[] =>
   era === 'bayis_shlishi' ? WEEKDAY_MODERN : era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? WEEKDAY_SHENI : WEEKDAY_BIBLICAL;
 
-type Plot = readonly [west: number, east: number, north: number, south: number];
-interface PrayerCourt {
+export type PrayerPlot = readonly [west: number, east: number, north: number, south: number];
+export interface PrayerCourt {
   source: string;
   floor: number;
   /** Standing, bowing, and the much smaller Ma'amad. The number on the Mount stays the same as the rows spread out. */
   numbers: readonly [standing: number, bowing: number, daily: number];
-  plots: readonly Plot[];
-  /** The Kohanim also bow at the confession (Yoma 6:2). Only they occupy this strip near the Ulam. */
-  kohanim?: Plot;
+  plots: readonly PrayerPlot[];
+  /** The Kohanim also bow at the confession (Yoma 6:2). Only they occupy this strip near the Ulam, in linen, with a mesh of their own. */
+  kohanim?: PrayerPlot;
 }
 
 /** Clear strips of pavement in templeEras and templeArchitecture, inset for the whole figure.
- * Each pair leaves the gate approach open. Only the inner strips receive the daily worshipers. */
-function prayerCourts(era: TempleEraId): PrayerCourt[] {
-  const sides = (x0: number, x1: number, near: number, far: number): Plot[] => [[x0, x1, near, far], [x0, x1, -far, -near]];
+ * Each pair leaves the gate approach open. Only the inner strips receive the daily worshipers.
+ * The people stay in Ezras Yisrael. A Yisrael enters Ezras Kohanim only for his own offering (Rambam, Beis HaBechirah 7:19). */
+export function prayerCourts(era: TempleEraId): PrayerCourt[] {
+  const sides = (x0: number, x1: number, near: number, far: number): PrayerPlot[] => [[x0, x1, near, far], [x0, x1, -far, -near]];
   switch (era) {
     case 'mishkan':
     case 'givon':
@@ -2772,19 +2779,19 @@ function prayerCourts(era: TempleEraId): PrayerCourt[] {
         plots: [...sides(-53.8, -44, 6, edge), [-92.5, -54, 6.5, edge], [-92.5, -54, -20.8, -9]] }];
     }
     case 'bayis_rishon':
-      // Beyond the ends of the choir platform, then the great court between the two eastern walls.
+      // Beyond the ends of the choir platform, then the great court between the two eastern walls. Ezras Yisrael begins at x=14.
       return [
-        { source: 'azarah', floor: 0.06, numbers: [360, 100, 160], plots: sides(11.8, 22.9, 23, 52.5), kohanim: [-51, -42, -22, -4] },
-        { source: 'har_habayis', floor: 0.03, numbers: [960, 1220, 0], plots: sides(33, 81, 11, 96) },
+        { source: 'azarah', floor: 0.06, numbers: [256, 68, 160], plots: sides(14.5, 22.9, 23, 52.5), kohanim: [-51, -42, -22, -4] },
+        { source: 'har_habayis', floor: 0.03, numbers: [1064, 1252, 0], plots: sides(33, 81, 11, 96) },
       ];
     case 'bayis_sheni_ezra':
     case 'bayis_sheni': {
       const { levels } = ERA_LAYOUT[era];
       const ezra = era === 'bayis_sheni_ezra';
       return [
-        // The Duchan ends at x=14. In the later House the rooms beside Nikanor reach |z|=25, and corner Azarah chambers reach |z|=55.5.
+        // The Kohanim bow north of the flight of the Ulam (|z| ≤ 12). The Duchan ends at x=14. In the later House the rooms beside Nikanor reach |z|=25, and corner Azarah chambers reach |z|=55.5.
         { source: 'azarah', floor: levels.yisrael + 0.04, numbers: ezra ? [400, 160, 172] : [320, 120, 208],
-          plots: sides(15.5, 23.35, ezra ? 10 : 26.8, ezra ? 62.5 : 54.8), kohanim: [-37, -31.8, -28, -9] },
+          plots: sides(15.5, 23.35, ezra ? 10 : 26.8, ezra ? 62.5 : 54.8), kohanim: [-37, -31.8, -28, -13.4] },
         // Clear of the fifteen steps, the four 40-amah chambers and the gallery columns.
         { source: 'sheni_ezras_nashim', floor: levels.nashim + 0.04, numbers: ezra ? [900, 1140, 0] : [1240, 1120, 0],
           plots: ezra ? sides(40, 149, 6.5, 55) : [...sides(43, 151, 5, 25), ...sides(70, 121, 26, 55)] },
@@ -2793,27 +2800,31 @@ function prayerCourts(era: TempleEraId): PrayerCourt[] {
       ];
     }
     case 'bayis_shlishi':
-      // East of the Duchan and around its ends. The southern chamber faces west from x=41.
-      // Leave both readings of the Kevesh free, and the stream, the inner gate and the optional Chel.
+      // East of the Duchan and beyond its northern end, all in Ezras Yisrael, which begins at x=39. No row stands before the southern
+      // chamber of the Kohanim (x 30 to 48, z 41 to 50), whose door faces north. Leave the inner gate and the optional Chel free.
       return [
-        { source: 'azarah', floor: ERA_LAYOUT.bayis_shlishi.azarahLevel, numbers: [340, 120, 228],
-          plots: [...sides(42, 46.8, 9, 18.4), ...sides(29.5, 38, 22, 45), [38.5, 47, -45, -22]],
+        { source: 'azarah', floor: ERA_LAYOUT.bayis_shlishi.azarahLevel, numbers: [160, 50, 104],
+          plots: [...sides(42, 46.8, 9, 18.4), [39.5, 47, -45, -22]],
           // North of the twelve Ulam steps and their cheek walls (x = -31 to -50, |z| ≤ 14.3), which the Kohanim bow beside.
           kohanim: [-37, -34, -24, -15] },
-        { source: 'har_habayis', floor: 0, numbers: [1860, 2080, 0], plots: [...sides(58, 101, 16, 88), ...sides(125, 185, 9, 87)] },
+        { source: 'har_habayis', floor: 0, numbers: [2040, 2150, 0], plots: [...sides(58, 101, 16, 88), ...sides(125, 185, 9, 87)] },
       ];
   }
 }
 
-interface Rows { matrices: Float32Array; colors: Float32Array; count: number; bounds: THREE.Box3 }
+export interface PrayerRows { matrices: Float32Array; colors: Float32Array; count: number; bounds: THREE.Box3 }
+
+/** As many Kohanim as the strip beside the Ulam may hold when they bow at the confession. */
+const KOHANIM_AT_PRAYER = 24;
 
 /** Avos 5:5. One place per cell, with a little freedom within it. The key is unique over the
  * 500-amah Mount. Mark the camera and service clearances once, then visit each cell at most once. */
-function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows {
+export function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly, group: 'people' | 'kohanim' = 'people'): PrayerRows {
   const bowing = pose === 'bowing' || pose === 'bowing_inside';
   const daily = pose === 'maamad' || pose === 'blessing';
   const pitch = daily ? 1.56 : bowing ? 2.3 : 1.28;
-  const limit = court.numbers[daily ? 2 : bowing ? 1 : 0];
+  const priests = group === 'kohanim';
+  const limit = priests ? KOHANIM_AT_PRAYER : court.numbers[daily ? 2 : bowing ? 1 : 0];
   const matrices = new Float32Array(limit * 16);
   const colors = new Float32Array(limit * 3);
   const occupied = new Set<number>();
@@ -2839,15 +2850,22 @@ function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows 
     if (era === 'shiloh') for (const x of [-92, -80, -68]) reserve(x, -20, 4.4, 3.5); // tables and benches
   }
   if (era === 'bayis_shlishi') reserve(-24, -10, 3.1, 1.8); // Magrefah
+  if (era === 'bayis_rishon') {
+    // The bronze platform of Shlomo with its steps, and the posts of the shade beside it. Divrei HaYamim II 6:13.
+    const { dais, shade } = ERA_LAYOUT.bayis_rishon;
+    reserve(dais.x + 1.5, dais.z, dais.half + 2.2, dais.half + 0.8);
+    for (const dx of [-6, 0, 6]) for (const dz of [-3, 3]) reserve(shade.x + dx, shade.z + dz, 1, 1);
+  }
 
   const [bx, , bz] = getEraRitePlaceAmos('blessing', era).pos;
   const random = seededRandom(610 + limit);
-  const dyes = daily ? weekdayDyesForEra(era) : WHITES;
+  const dyes = priests ? KOHANIM_WHITES : daily ? weekdayDyesForEra(era) : WHITES;
   const matrix = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   let count = 0;
-  const plots = daily && tent ? court.plots.slice(0, 2)
-    : pose === 'bowing' && court.kohanim ? [court.kohanim, ...court.plots] : court.plots;
+  // The Kohanim bow only at the confession, so in every other pose their strip is empty.
+  const plots = priests ? (pose === 'bowing' && court.kohanim ? [court.kohanim] : [])
+    : daily && tent ? court.plots.slice(0, 2) : court.plots;
   const bounds = new THREE.Box3();
   const at = new THREE.Vector3();
   // Grow the rows together from the west and from either side of the central aisle.
@@ -2875,7 +2893,7 @@ function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows 
         const height = 0.95 + random() * 0.09;
         const girth = 0.94 + random() * 0.11;
         scale.set(girth, height, girth);
-        at.set(x, plot === court.kohanim ? kohanimFloor : court.floor, z).multiplyScalar(AMAH);
+        at.set(x, priests ? kohanimFloor : court.floor, z).multiplyScalar(AMAH);
         bounds.expandByPoint(at);
         matrix.makeRotationY(turn).scale(scale).setPosition(at);
         matrix.toArray(matrices, count * 16);
@@ -2892,9 +2910,10 @@ function prayerRows(era: TempleEraId, court: PrayerCourt, pose: Assembly): Rows 
 /** One mesh per court, even after seeking through both sequences. Keep the GPU attributes in place
  * and copy the cached rows only on a change of posture. The two shapes share one material. */
 function congregationOf(era: TempleEraId, root: THREE.Object3D, clock: Clock) {
-  const batches: { court: PrayerCourt; mesh?: THREE.InstancedMesh; layouts: Partial<Record<Assembly, Rows>> }[] = [];
+  const batches: { court: PrayerCourt; group: 'people' | 'kohanim'; mesh?: THREE.InstancedMesh; layouts: Partial<Record<Assembly, PrayerRows>> }[] = [];
   let standing: THREE.BufferGeometry | undefined;
   let bowing: THREE.BufferGeometry | undefined;
+  let kohanimBowing: THREE.BufferGeometry | undefined;
   let cloth: THREE.MeshStandardMaterial | undefined;
   let shown: Assembly | null = null;
   return {
@@ -2903,18 +2922,25 @@ function congregationOf(era: TempleEraId, root: THREE.Object3D, clock: Clock) {
       shown = pose;
       for (const { mesh } of batches) if (mesh) mesh.visible = false;
       if (!pose) return;
-      if (!batches.length) for (const court of prayerCourts(era)) batches.push({ court, layouts: {} });
+      if (!batches.length) for (const court of prayerCourts(era)) {
+        batches.push({ court, group: 'people', layouts: {} });
+        // The Kohanim wear linen in every era, so they never share the coats and hats of the congregation of the Third House.
+        if (court.kohanim) batches.push({ court, group: 'kohanim', layouts: {} });
+      }
       const modern = era === 'bayis_shlishi';
-      const shape = pose === 'bowing' || pose === 'bowing_inside' ? (bowing ??= worshiper(true, modern)) : (standing ??= worshiper(false, modern));
+      const people = pose === 'bowing' || pose === 'bowing_inside' ? (bowing ??= worshiper(true, modern)) : (standing ??= worshiper(false, modern));
       for (const batch of batches) {
-        const { court, layouts } = batch;
+        const { court, group, layouts } = batch;
+        const priests = group === 'kohanim';
+        if (priests && pose !== 'bowing') continue;
         if (!court.numbers[2] && (pose === 'maamad' || pose === 'blessing')) continue;
-        const layout = pose === 'bowing_inside' && !court.kohanim ? 'bowing' : pose;
-        const rows = layouts[layout] ??= prayerRows(era, court, layout);
+        const shape = priests ? (kohanimBowing ??= worshiper(true, false, true)) : people;
+        const layout = pose === 'bowing_inside' ? 'bowing' : pose;
+        const rows = layouts[layout] ??= prayerRows(era, court, layout, group);
         let mesh = batch.mesh;
         if (!mesh) {
-          const capacity = Math.max(...court.numbers);
-          mesh = tagSource(new THREE.InstancedMesh(shape, cloth ??= congregationMaterial(clock), capacity), court.source);
+          const capacity = priests ? KOHANIM_AT_PRAYER : Math.max(...court.numbers);
+          mesh = tagSource(new THREE.InstancedMesh(shape, cloth ??= congregationMaterial(clock), capacity), priests ? 'kohen_hedyot' : court.source);
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
           mesh.castShadow = false;
           mesh.receiveShadow = true;
@@ -2923,7 +2949,7 @@ function congregationOf(era: TempleEraId, root: THREE.Object3D, clock: Clock) {
           mesh.boundingSphere = new THREE.Sphere();
           batch.mesh = mesh;
         }
-        mesh.name = `congregation: ${pose} · ${court.source}`;
+        mesh.name = `congregation: ${pose} · ${priests ? 'kohanim' : court.source}`;
         mesh.geometry = shape;
         mesh.count = rows.count;
         mesh.boundingBox!.copy(rows.bounds).getBoundingSphere(mesh.boundingSphere!);
@@ -2943,8 +2969,9 @@ function congregationOf(era: TempleEraId, root: THREE.Object3D, clock: Clock) {
       batches.length = 0;
       standing?.dispose();
       bowing?.dispose();
+      kohanimBowing?.dispose();
       cloth?.dispose();
-      standing = bowing = cloth = undefined;
+      standing = bowing = kohanimBowing = cloth = undefined;
       shown = null;
     },
   };
@@ -3014,7 +3041,9 @@ const MAKE_WAY: Partial<Record<string, readonly string[]>> = {
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol', 'kohen_gadol_'],
   korban_olah_semichah: ['service-'],
+  korban_asham: ['service-'],
   korban_hefsheit_tables: ['service-', 'vessels-', 'ramp-', 'wood'],
+  korban_shelamim_todah: ['silver-', 'music-', 'court-', 'service-', 'embers'],
 } satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'oath_of_kohen_gadol' | 'azazel' | 'first_viduy', readonly string[]>>;
 /** The ramp of the Third House is wide enough for its own men and the cast except at Terumas HaDeshen (Tamid 1:4); locked-Heichal stages hide lights, bread, and gadol (Middos 1:1–2; Tamid 1:1–4, 3:6); Dishun hides Bigdei Zahav Gadol (Tamid 3:6, 3:9); Ketores and Birkas Kohanim always supersede their static stations; Korbanos stages clear conflicting static Kohanim. */
 const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
@@ -3029,8 +3058,21 @@ const MAKE_WAY_THIRD: Partial<Record<string, readonly string[]>> = {
   korban_chatas_karnos: ['ramp-', 'wood', 'embers', 'watch-fire'],
   korban_chatas_pnimis: ['gadol'],
   korban_olah_semichah: ['service-'],
+  korban_asham: ['service-'],
   korban_hefsheit_tables: ['service-', 'vessels-', 'ramp-', 'wood'],
+  korban_shelamim_todah: ['silver-', 'music-', 'court-', 'service-', 'embers'],
 } satisfies Partial<Record<DailyAvodahSlotId | KorbanStageKind | 'oath_of_kohen_gadol', readonly string[]>>;
+
+/**
+ * Who makes way for a stage of a single Korban. Those stages have names of their own, so they take the list of the kind of rite that they
+ * show, and the men of the eastern court make way when the scene is there.
+ */
+function korbanClearing(state: SequenceSceneState, stage: string, third: boolean): readonly string[] {
+  const kind = state.korbanStage;
+  if (!kind || kind === stage) return [];
+  const map = third ? MAKE_WAY_THIRD : MAKE_WAY;
+  return [...(map[kind] ?? []), ...(KORBAN_STAGE_PLACE[stage]?.startsWith('east_') ? map.korban_shelamim_todah ?? [] : [])];
+}
 
 /** The names of the models in ./templeEras.ts. */
 const MODELS: Readonly<Record<EarlierEra, string>> = {
@@ -3378,7 +3420,7 @@ export function buildAvodahSequences(
             : baseAnchors;
           cast = buildDailyAvodahCast(stage as DailyAvodahSlotId, anchors, materials, holyDay, true);
           if (stage === 'daily_evening_neilah' && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')) {
-            // Separate the key-holding Kohen forward from the rear patrol lane and clear of warm_hands at the brazier (Tamid 1:1).
+            // The Kohen with the keys stands a step nearer to the gate that he shuts (Tamid 1:1).
             const keysActor = cast.group.children.find((c) => c.name === 'kohen: patrol_torch');
             if (keysActor) {
               const yaw = anchors.gate.yaw;
@@ -3422,21 +3464,47 @@ export function buildAvodahSequences(
     placeCloudForShift(cloudMaster, 'bayis_shlishi');
     return cloudMaster;
   };
+  /** The beasts whose heads are turned to the west for the Semichah, with the geometries of the bent necks. */
+  interface TurnedBeast { kind: 'bull' | 'lamb'; frame: THREE.Group; root: THREE.Group; sculpt: THREE.Object3D | null; bent: THREE.BufferGeometry[] }
+  const turnedBeasts: TurnedBeast[] = [];
+  /** The detailed sculpt of a beast comes later than the beast itself, with its head as it was modelled. Turn that head too, once. */
+  const turnSculptedHeads = (): void => {
+    for (const beast of turnedBeasts) {
+      const sculpt = beast.root.children.find((child) => child.name.startsWith('sculpted-animal-')) ?? null;
+      if (sculpt === beast.sculpt) continue;
+      for (const geometry of beast.bent) geometry.dispose();
+      beast.bent = sculpt ? turnHeadWest(beast.frame, sculpt, beast.kind) : [];
+      beast.sculpt = sculpt;
+    }
+  };
+  const korbanBeast = (kind: 'bull' | 'lamb', headWest: boolean): THREE.Group => {
+    const root = kind === 'bull'
+      ? sculptBeast('korban_olah_bull', YOUNG_BULL, beastMaterials, 17)
+      : sculptBeast('korban_lamb', LAMB, beastMaterials, 33);
+    registerAnimalsIn(root, korbanAnimalUnregs);
+    if (!headWest) return root;
+    const frame = new THREE.Group();
+    frame.name = `${root.name}: head to the west`;
+    // The lamb looks a little to its left at rest. Mirrored, it looks a little to the west, and its neck bends less.
+    if (kind === 'lamb') root.scale.x = -1;
+    frame.add(root);
+    const straight: THREE.BufferGeometry[] = [];
+    root.traverse((o) => { if ((o as THREE.Mesh).isMesh) straight.push((o as THREE.Mesh).geometry); });
+    // The bent geometries of the beast itself are freed with it, by the stage.
+    turnHeadWest(frame, root, kind);
+    for (const geometry of straight) geometry.dispose();
+    turnedBeasts.push({ kind, frame, root, sculpt: null, bent: [] });
+    return frame;
+  };
   /** The animals of Seder HaKorbanos: new ones each time, which the stage frees with its rite. */
   const korbanBeasts = {
-    bull: () => {
-      const b = sculptBeast('korban_olah_bull', YOUNG_BULL, beastMaterials, 17);
-      registerAnimalsIn(b, korbanAnimalUnregs);
-      return b;
-    },
-    lamb: () => {
-      const l = sculptBeast('korban_lamb', LAMB, beastMaterials, 33);
-      registerAnimalsIn(l, korbanAnimalUnregs);
-      return l;
-    },
+    bull: (headWest = false) => korbanBeast('bull', headWest),
+    lamb: (headWest = false) => korbanBeast('lamb', headWest),
     onClear: () => {
       for (const unreg of korbanAnimalUnregs) unreg();
       korbanAnimalUnregs.length = 0;
+      for (const { bent } of turnedBeasts) for (const geometry of bent) geometry.dispose();
+      turnedBeasts.length = 0;
     },
   };
   const thirdRites = ritesOf('bayis_shlishi', group);
@@ -3493,7 +3561,7 @@ export function buildAvodahSequences(
     const figureFor = (state: SequenceSceneState): BuiltKohanim | null => {
       const { kohenGadolGarments: garments, kohenGadolSpot: spot } = state;
       const stage = stageOf(state, era);
-      if (garments === 'bigdei_zahav' && spot === 'default_heichal' && MAKE_WAY[stage]?.some((prefix) => prefix === 'gadol' || prefix === 'kohen_gadol_')) return null;
+      if (garments === 'bigdei_zahav' && spot === 'default_heichal' && [...(MAKE_WAY[stage] ?? []), ...korbanClearing(state, stage, false)].some((prefix) => prefix === 'gadol' || prefix === 'kohen_gadol_')) return null;
       const own = stationFor(stage, spot, era);
       const key = `${garments}_${own ? stage : spot}`;
       let figure = cast.get(key);
@@ -3703,7 +3771,10 @@ export function buildAvodahSequences(
     const goats = scene.goats;
     if (thread?.group.visible) thread.update(elapsed);
     if (cloud?.group.visible) cloud.update(elapsed);
-    if (korban?.group.visible) korban.update(elapsed);
+    if (korban?.group.visible) {
+      turnSculptedHeads();
+      korban.update(elapsed);
+    }
     // A calm breath, at most a few millimetres.
     if (bull?.visible) bull.scale.x = 1 + 0.008 * Math.sin(elapsed * 1.5);
     if (goats?.visible) for (let i = 0; i < goats.children.length; i++) goats.children[i]!.scale.x = 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
@@ -3769,8 +3840,8 @@ export function buildAvodahSequences(
     setKohenGadolTefillinVisible(eraGroup.parent ?? main, wearTefillin);
     if (shown) setKohenGadolTefillinVisible(shown.group, wearTefillin);
     if (active) scene.congregation.show(assemblyAt(state, stage));
-    const extraClearing =
-      (era === 'mishkan' || era === 'shiloh' || era === 'givon') && (stage === 'daily_maarachah_kiyor' || stage === 'daily_evening_neilah')
+    const extraClearing = state.korbanStage ? korbanClearing(state, stage, scene === third)
+      : (era === 'mishkan' || era === 'shiloh' || era === 'givon') && (stage === 'daily_maarachah_kiyor' || stage === 'daily_evening_neilah')
         ? ['watch-fire']
         : era === 'bayis_sheni' && stage === 'daily_shema_ketores_payis'
           ? ['north-1']
