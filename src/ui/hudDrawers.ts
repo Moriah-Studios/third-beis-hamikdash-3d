@@ -1106,7 +1106,9 @@ export class HudDrawers {
       if (previous === 'detail' && source) {
         source.focus({ preventScroll: true });
         scrollIntoLocalScrollParent(source, this.drawer, { block: 'nearest' });
-      } else void this.loadLearning();
+      } else if (!(previous === 'daily' && this.ref('dailyPanel').querySelector('[role="tablist"]'))) {
+        void this.loadLearning();
+      }
     }
     if (tab === 'eras') this.loadComparison();
     if (tab === 'sources') this.listSources();
@@ -2423,6 +2425,8 @@ export class HudDrawers {
     loading.textContent = copy.loading;
     panel.replaceChildren(loading);
     panel.scrollTop = 0;
+    const win = typeof window !== 'undefined' ? (window as unknown as { __mikdashInlineRetryImports?: number }) : null;
+    if (win) win.__mikdashInlineRetryImports = (win.__mikdashInlineRetryImports ?? 0) + 1;
     try {
       // Keep both the calendar and its UI out of drawer prefetch and command search.
       const [schedule, { mountLearning }] = await Promise.all([
@@ -2444,6 +2448,7 @@ export class HudDrawers {
       loading.setAttribute('role', 'alert');
       loading.textContent = copy.failed;
       const retry = document.createElement('button');
+      retry.type = 'button';
       retry.className = 'hud-button daily-retry';
       retry.textContent = copy.retry;
       retry.onclick = () => {
@@ -2451,6 +2456,8 @@ export class HudDrawers {
         void this.loadLearning();
       };
       panel.append(retry);
+    } finally {
+      if (win) win.__mikdashInlineRetryImports = Math.max(0, (win.__mikdashInlineRetryImports ?? 1) - 1);
     }
   }
 

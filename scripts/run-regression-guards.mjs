@@ -16,6 +16,7 @@ const GUARDS = [
   ['scripts/test-blood-shittos.mjs'],
   ['scripts/test-css-blur-mobile-hud.mjs'],
   ['scripts/test-daily-learning.mjs'],
+  ['scripts/test-daily-learning-ui.mjs'],
   ['scripts/test-early-eras-paroches-fixes.mjs'],
   ['scripts/test-esrog-story.mjs'],
   ['scripts/test-givon-tunnel-and-large-amah.mjs'],

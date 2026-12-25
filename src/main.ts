@@ -47,8 +47,10 @@ if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
     // Optional chunks can be filtered by the network. Leave the viewer running.
     const preloadMsg = String((event as { payload?: { message?: unknown } }).payload?.message ?? '');
-    // The study drawer has an inline retry. An unavailable calendar must not reload the viewer.
-    if (preloadMsg.includes('dailyLearning')) return;
+    // The study drawer has an inline retry. An unavailable calendar (including WebKit's generic
+    // "Importing a module script failed.") must not reload the viewer while an inline-retry load is active.
+    const inlineRetries = (window as unknown as { __mikdashInlineRetryImports?: number }).__mikdashInlineRetryImports ?? 0;
+    if (inlineRetries > 0 || preloadMsg.includes('dailyLearning')) return;
     if (pendingOptionalImports > 0 || preloadMsg.includes('eraTransitionVeil') || preloadMsg.includes('visitorAnalytics')) {
       event.preventDefault();
       return;
@@ -998,7 +1000,8 @@ const initialCutaway = parseCutawayParam(params.get('cutaway'));
 type DrawerTabId = 'play' | 'tour' | 'daily' | 'sources' | 'shittos' | 'eras' | 'avodah';
 const DRAWER_TABS = new Set<DrawerTabId>(['play', 'tour', 'daily', 'sources', 'shittos', 'eras', 'avodah']);
 const SOURCE_CAT_FILTERS = new Set<SourceCategory | 'all'>(['all', 'architecture', 'materials', 'vessels', 'garments', 'avodah', 'archaeology']);
-const rawTabParam = params.has('daily') ? 'daily' : params.get('tab');
+const rawDailyParam = params.get('daily');
+const rawTabParam = params.has('daily') && rawDailyParam !== '0' && rawDailyParam !== 'false' ? 'daily' : params.get('tab');
 const startTab = rawTabParam && DRAWER_TABS.has(rawTabParam as DrawerTabId) ? (rawTabParam as DrawerTabId) : null;
 const rawCatParam = params.get('cat');
 const startSourceCat = rawCatParam && SOURCE_CAT_FILTERS.has(rawCatParam as SourceCategory | 'all') ? (rawCatParam as SourceCategory | 'all') : null;

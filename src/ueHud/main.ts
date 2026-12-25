@@ -830,7 +830,10 @@ async function boot(): Promise<void> {
           case 'lens_stratigraphy': actions.setVisualContextLens?.('stratigraphy', !lenses.stratigraphy); break;
           case 'lens_stations_journey': actions.setVisualContextLens?.('stationsJourney', !lenses.stationsJourney); break;
           case 'present_day_overlay': actions.setPresentDay(today === 'off' ? 'overlay' : 'off'); break;
-          case 'daily_learning': hud.openTab('daily'); break;
+          case 'daily_learning':
+            if (hud.mode === 'hidden') hud.setMode('full');
+            hud.openTab('daily');
+            break;
           case 'learning_passport': void openPassportModal(); break;
           case 'offline_classroom': void openPassportModal({ focusOffline: true }); break;
           case 'classroom_mode': void setClassroomInternal(!(classroomCtrl?.enabled ?? false)); break;
