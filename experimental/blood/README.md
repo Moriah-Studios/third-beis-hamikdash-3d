@@ -10,10 +10,39 @@ Install the repository dependencies with `npm ci`. Put Blood 0.0.21, Clang 19 an
 node scripts/sync-blood-specs.mjs --check
 npm run build:blood
 node experimental/blood/verify.mjs
+npm run build
+node scripts/test-blood-shittos.mjs
 node experimental/blood/bench_geometry.mjs
 ```
 
-The build regenerates `dimensions.blood` from `src/data/dimensions.ts`, runs `blood check`, `blood lint`, `blood test`, and compiles `blood build --target wasm32-unknown-unknown --emit cdylib --release --opt 3`. The compiler exports linear memory automatically. Only after Node verifies the candidate does the script replace `public/wasm/mikdash-blood.wasm`. `verify.mjs` independently checks the committed binary with no compiler: size limits, zero imports, all v1 and Phase 2 exports, 44,016 Kedushah parity comparisons across six eras, exact JS parity for welding and LOD simplification, terrain heightfield winding/normals, and detailed parametric masonry.
+The build regenerates `dimensions.blood` from `src/data/dimensions.ts` and `shittos_gen.blood` from the specs of the Shittos, runs `blood check`, `blood lint`, `blood test`, and compiles `blood build --target wasm32-unknown-unknown --emit cdylib --release --opt 3`. The compiler exports linear memory automatically. Only after Node verifies the candidate does the script replace `public/wasm/mikdash-blood.wasm`. `verify.mjs` independently checks the committed binary with no compiler: size limits, zero imports, all v1 and Phase 2 exports, 44,016 Kedushah parity comparisons across six eras, exact JS parity for welding and LOD simplification, terrain heightfield winding/normals, detailed parametric masonry, and every reading alone and in pairs. The binary may take up to 160,000 bytes, or 45,000 with gzip. It takes 144,185 and 38,614 (`gzip -9`).
+
+## Compiled Shittos
+
+`scripts/sync-blood-specs.mjs` compiles the declarative specs into tables of numbers in `shittos_gen.blood`. Without an argument it writes both generated files. With `--check` it writes nothing, and exits with 1 when a file differs from its source. Do not edit the generated files.
+
+| Source | Table |
+| --- | --- |
+| `SHITTAH_SPECS.devir_40` in `src/specs/shittos.ts` | `DEVIR_40_PLAN` |
+| `SHITTAH_SPECS.ritzpah_on_columns` in `src/specs/shittos.ts` | `RITZPAH_COLUMNS_PLAN` |
+| `RAMCHAL_334_SPEC` in `src/specs/ramchalMasterPlan.ts` | `RAMCHAL_334_PLAN` |
+| `LISHKOS_RAMCHAL` in `src/data/dimensions.ts` | `LISHKOS_PILLARS_PLAN` |
+| The steps and the kitchens in `src/data/dimensions.ts` | `STEP_WINGS`, `NORTH_KITCHEN`, `NORTH_KITCHEN_COMPACT` |
+
+A row is `[kind, x0, x1, y0, y1, z0, z1, copies, dx, dz]` in canonical amos. `kind` is the bucket of the material, plus 8 for a round shaft. A row with more than one copy stands for an even run. A wall with holes becomes the boxes around the holes. The compiler stops with an error at a primitive or a material that it does not know.
+
+| Material | Bucket |
+| --- | --- |
+| `jerusalemLimestone` | limestone |
+| `avneiShish`, `avneiKachal` | marble |
+| `pureGold`, `goldCheruvimRelief` | gold |
+| `courtyardPavement` | pavement |
+| `corinthianBronze` | bronze |
+| `lebanonCedar` | cedar |
+
+The other readings (`ezras_nashim_third`, `soreg_chel`, `open_yard`, `gate_eilim_60`) were written by hand before this compiler and stay as they are, so that masks 0 to 1023 keep every bit.
+
+`scripts/test-blood-shittos.mjs` compares the boxes and shafts of each spec with the built masonry, builds the plan of all 15 presets, checks masks 0 to 1023 against a digest of the first ABI, and switches through the readings in Chromium. `--no-browser` leaves out the last part. `--screenshots <folder>` keeps a picture of each reading.
 
 ## Linear-Memory Scratch Allocator Protocol
 
@@ -66,3 +95,14 @@ Zero selects the default v1 plan. Flags may be combined with bitwise OR. Keeping
 | 128 | Sixty-amah gate pillars |
 | 256 | Western Foundation Stone placement |
 | 512 | Detailed Parametric Masonry: ashlar pilasters & corner quoins, 4-wing 16-faceted fluted double colonnades with bases/capitals, straight-jambed Ulam portal under 5 *Amaltraos* beams, Golden Vine (*Gefen*) on *klonsaos* poles at the Heichal doorway, gold Heichal & Devir coffered ceilings, bare dressed limestone patch behind inner Heichal doors (*Middos* 4:1), plain 3-amah *Ma'akeh* parapet + 1-amah dark iron *Koleh Orev* strip, flat court wall parapets, stepped Ulam stair cheek walls, crossed diagonal *Soreg* lattice, 38 three-story *Tza'os* chambers, and clean isotropic `[0, 1]` flat-UV Sanctuary floor bays |
+| 1024 | Devir of 40 amos |
+| 2048 | Sacred chambers of the Ramchal: two blocks with pillars |
+| 4096 | The Ramchal's whole plan, *Mishkanei Elyon*. It has its own Outer Court, so it clears bits 2, 4, 128, 8192 and 32768 |
+| 8192 | Slats of cedar in the Soreg. Includes bit 2 |
+| 16384 | Steps across the whole women's court (*Tiferes Yisrael*): a straight wing on each side of the half round. Includes bit 1 |
+| 32768 | Floor of the Outer Court on columns |
+| 65536 | Roof without the blade, for the iron plates of Rashi. The host lays the plates |
+| 131072 | Roof without the blade, and nothing in its place. No reading uses it |
+| 262144 | No sacred chambers, for the stepped ones of the Malbim. The host builds them |
+
+`bloodPlan(shittah)` in `src/engine/bloodWasm.ts` turns the choices of a viewer into a mask. It returns `null` only for a choice that it does not know. The host keeps the fine trim of the Ramchal plan (arches, reeds, palms), which no spec describes.

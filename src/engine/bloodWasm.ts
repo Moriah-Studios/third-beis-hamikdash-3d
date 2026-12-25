@@ -20,6 +20,7 @@ import { LEVELS } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 import { registerInteriorEnvMaterial } from '../builders/templeArchitecture';
+import { ironPlates } from '../builders/kolehOrev';
 
 export type BloodMode = 'off' | 'kernel' | 'full';
 
@@ -91,6 +92,24 @@ export const BLOOD_FLAGS = {
   evenHashtiyahWest: 256,
   /** Rich architectural detail: fluted colonnades, pilasters, 38 Tza'os, flat parapets, iron Koleh Orev, Heichal Golden Vine & flat Sanctuary UV. */
   detailedMasonry: 512,
+  // From here on the plans come from src/specs through scripts/sync-blood-specs.mjs, in shittos_gen.blood.
+  /** The upper half of the Kodesh HaKodashim, open to the ceiling at 40 amos. */
+  devirCeiling40: 1 << 10,
+  /** Ramchal's Lishkos HaKodesh: one block on pillars on each side. */
+  lishkosRamchal: 1 << 11,
+  /** The 334 × 329 plan of Mishkanei Elyon in place of the Outer Court. The kernel then ignores the other readings of that court. */
+  masterRamchal: 1 << 12,
+  /** Wooden slats in the Soreg. Its posts and rail stay stone. */
+  soregCedar: 1 << 13,
+  /** Tiferes Yisrael: straight steps on both sides of the half round, which stays. */
+  straightNikanorSteps: 1 << 14,
+  ritzpahOnColumns: 1 << 15,
+  /** Rashi: iron plates with nails on the roof. The kernel leaves out the blade, and `layRoofPlates` lays the plates. */
+  kolehOrevPlates: 1 << 16,
+  /** A roof without either. No reading asks for it. */
+  kolehOrevNone: 1 << 17,
+  /** Malbim's Lishkos stand in shittahVisuals.ts. The kernel only leaves their place free. */
+  lishkosMalbim: 1 << 18,
 } as const;
 export type BloodFlag = keyof typeof BLOOD_FLAGS;
 
@@ -320,6 +339,18 @@ function makeForgedIronMaterial(): THREE.MeshStandardMaterial {
   return iron;
 }
 
+/** Rashi's nail plates, as kolehOrev.ts makes them, on the two roofs of the kernel: inside the parapet, from U+100 up. */
+function layRoofPlates(iron: THREE.Material, amahMeters: number): THREE.InstancedMesh[] {
+  const roof = SANCTUARY_LEVEL + 100;
+  // The parapet is 1.2 amos thick. The front roof is as wide as the Ulam, and the one behind it as wide as the storey over the Heichal.
+  return [ironPlates(iron, roof, -65, -51, () => 48.8), ironPlates(iron, roof, -139, -63, () => 12.8)].map((plates) => {
+    plates.scale.setScalar(amahMeters);
+    plates.updateMatrix();
+    plates.computeBoundingSphere();
+    return plates;
+  });
+}
+
 function emitSplitMeshes(
   bucketName: string,
   vertexCount: number,
@@ -541,9 +572,12 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
       const geometries: THREE.BufferGeometry[] = [];
       const ownedMaterials: THREE.Material[] = [];
       const cleanups: (() => void)[] = [];
+      const roofPlates: THREE.InstancedMesh[] = [];
       let sanctuaryFloorMat: THREE.MeshStandardMaterial | undefined;
       const dispose = (): void => {
         group.removeFromParent();
+        for (const plates of roofPlates) plates.dispose();
+        roofPlates.length = 0;
         for (const cleanup of cleanups) cleanup();
         cleanups.length = 0;
         for (const geometry of geometries) geometry.dispose();
@@ -689,6 +723,15 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
           mesh.castShadow = mesh.receiveShadow = true;
           group.add(mesh);
         }
+        if (flags & BLOOD_FLAGS.kolehOrevPlates) {
+          const iron = makeForgedIronMaterial();
+          ownedMaterials.push(iron);
+          for (const plates of layRoofPlates(iron, a)) {
+            geometries.push(plates.geometry);
+            roofPlates.push(plates);
+            group.add(plates);
+          }
+        }
       } catch (error) {
         dispose();
         throw error;
@@ -712,7 +755,7 @@ function createRuntime(kernel: BloodWasmExports): BloodRuntime {
 interface BloodText {
   readonly title: string;
   readonly kernel: string;
-  /** Full mode, while the standard House stands: another era, the cutaway, or a reading that the kernel does not build. */
+  /** Full mode, while the standard House stands: another era, the cutaway, or a choice of reading that the kernel does not know. */
   readonly waiting: string;
   readonly loading: string;
   readonly exit: string;
@@ -776,22 +819,46 @@ export function bloodStatusLine(lang: Lang, phase: BloodPhase, stats?: Pick<Bloo
 // The live scene
 // ---------------------------------------------------------------------------
 
-/** What the readings in view ask of the kernel, or null when it cannot build them and the standard House must stay. */
+/**
+ * Every reading that changes the masonry of Bayis Shlishi, with the bits that each choice asks for. The type demands an
+ * entry for every choice, so a new opinion cannot be added to `ShittahOptions` without a decision here.
+ */
+const READING_BITS = {
+  masterLayout: { yechezkel_500: 0, ramchal_334x329: BLOOD_FLAGS.masterRamchal },
+  lishkosHakodesh: { two_rows: 0, ramchal_pillars: BLOOD_FLAGS.lishkosRamchal, malbim_stepped_setbacks: BLOOD_FLAGS.lishkosMalbim },
+  devirCeiling: { amos_20: 0, amos_40: BLOOD_FLAGS.devirCeiling40 },
+  westernBuilding: { binyan: 0, open_yard: BLOOD_FLAGS.openYard },
+  ritzpah: { on_ground: 0, on_columns: BLOOD_FLAGS.ritzpahOnColumns },
+  gateEilim: { gatehouse: 0, sixty_amos: BLOOD_FLAGS.gateEilim60 },
+  outerCourt: { yechezkel_open: 0, soreg_chel: BLOOD_FLAGS.soregChel },
+  soregMaterial: { limestone_lattice: 0, wooden_slats: BLOOD_FLAGS.soregCedar },
+  ezrasNashim: { omitted: 0, included: BLOOD_FLAGS.ezrasNashimThird },
+  nikanorStepsCurve: { convex_drum: 0, tiferes_full_width: BLOOD_FLAGS.straightNikanorSteps },
+  keveshDirection: { south: 0, east: BLOOD_FLAGS.eastRamp },
+  shlishiUlamPortalWidth: { radak_14_amos: 0, rambam_20_amos: BLOOD_FLAGS.ulamPortal20 },
+  evenHashtiyah: { center: 0, rambam_west: BLOOD_FLAGS.evenHashtiyahWest },
+  kolehOrev: { rambam_blade: 0, rashi_plates: BLOOD_FLAGS.kolehOrevPlates },
+} as const satisfies { readonly [K in keyof ShittahOptions]?: Readonly<Record<ShittahOptions[K], number>> };
+
+/** The readings of the Outer Court that the plan of Mishkanei Elyon replaces, here as in shittahVisuals.ts. */
+const OUTER_COURT_BITS = BLOOD_FLAGS.openYard | BLOOD_FLAGS.ritzpahOnColumns | BLOOD_FLAGS.gateEilim60 | BLOOD_FLAGS.soregChel | BLOOD_FLAGS.soregCedar;
+
+/**
+ * What the readings in view ask of the kernel. The kernel builds every reading of Bayis Shlishi. Null is only for a choice
+ * that nobody knows, such as one from a newer version: then the standard House stays, not a wrong opinion.
+ */
 export function bloodPlan(shittah: Readonly<ShittahOptions>): number | null {
-  // These put other masonry in the place of what the kernel always builds, so its House would show the wrong opinion.
-  if (shittah.masterLayout !== 'yechezkel_500' || shittah.lishkosHakodesh !== 'two_rows' || shittah.devirCeiling !== 'amos_20') return null;
-  return bloodFlags({
-    omitAltar: true,
-    detailedMasonry: true,
-    // The kernel knows the round steps and the stone lattice. For the other opinions the parts of shittahVisuals.ts stay.
-    ezrasNashimThird: shittah.ezrasNashim === 'included' && shittah.nikanorStepsCurve === 'convex_drum',
-    soregChel: shittah.outerCourt === 'soreg_chel' && shittah.soregMaterial === 'limestone_lattice',
-    openYard: shittah.westernBuilding === 'open_yard',
-    eastRamp: shittah.keveshDirection === 'east',
-    ulamPortal20: shittah.shlishiUlamPortalWidth === 'rambam_20_amos',
-    gateEilim60: shittah.gateEilim === 'sixty_amos',
-    evenHashtiyahWest: shittah.evenHashtiyah === 'rambam_west',
-  });
+  let bits = BLOOD_FLAGS.omitAltar | BLOOD_FLAGS.detailedMasonry;
+  for (const [name, choices] of Object.entries(READING_BITS) as [keyof typeof READING_BITS, Readonly<Record<string, number>>][]) {
+    const choice = shittah[name];
+    if (!Object.hasOwn(choices, choice)) return null;
+    bits |= choices[choice]!;
+  }
+  if (bits & BLOOD_FLAGS.masterRamchal) bits &= ~OUTER_COURT_BITS;
+  // The material of a Soreg that is not there, and the steps of a court that is not there.
+  if (!(bits & BLOOD_FLAGS.soregChel)) bits &= ~BLOOD_FLAGS.soregCedar;
+  if (!(bits & BLOOD_FLAGS.ezrasNashimThird)) bits &= ~BLOOD_FLAGS.straightNikanorSteps;
+  return bits;
 }
 
 /** The readings that move a boundary of kedushah. */
@@ -803,13 +870,26 @@ export const kedushahFlags = (shittah: Readonly<ShittahOptions>): number => bloo
   eastRamp: shittah.keveshDirection === 'east',
 });
 
-/** Parts of shittahVisuals.ts that the kernel builds itself, by the flag that asks for them. */
-const READING_PARTS: readonly (readonly [flag: number, names: readonly string[]])[] = [
-  [BLOOD_FLAGS.ezrasNashimThird, ['ezras_nashim_third']],
-  [BLOOD_FLAGS.soregChel, ['soreg_chel', 'soreg_chel_nashim', 'soreg_chel_rear']],
-  [BLOOD_FLAGS.openYard, ['open_yard']],
-  [BLOOD_FLAGS.ulamPortal20, ['ulam_portal_20']],
-  [BLOOD_FLAGS.gateEilim60, ['gate_eilim_60']],
+type PartsOf = (readings: THREE.Object3D) => readonly THREE.Object3D[];
+/** All that stands in these areas. The areas stay visible, because the culling reads from one whether the Ezras Nashim stands. */
+const inAreas = (...names: readonly string[]): PartsOf => (readings) => names.flatMap((name) => readings.getObjectByName(name)?.children ?? []);
+
+/** Parts of shittahVisuals.ts that the kernel builds itself, by the flags that ask for them. */
+const READING_PARTS: readonly (readonly [flags: number, parts: PartsOf])[] = [
+  [BLOOD_FLAGS.ezrasNashimThird, inAreas('ezras_nashim_third', 'ezras_nashim_steps_convex')],
+  [BLOOD_FLAGS.straightNikanorSteps, inAreas('ezras_nashim_steps_full_width')],
+  [BLOOD_FLAGS.soregChel, inAreas('soreg_chel', 'soreg_chel_nashim', 'soreg_chel_rear')],
+  [BLOOD_FLAGS.openYard, inAreas('open_yard')],
+  [BLOOD_FLAGS.ulamPortal20, inAreas('ulam_portal_20')],
+  [BLOOD_FLAGS.gateEilim60, inAreas('gate_eilim_60')],
+  [BLOOD_FLAGS.ritzpahOnColumns, inAreas('ritzpah_on_columns')],
+  [BLOOD_FLAGS.devirCeiling40, inAreas('devir_40')],
+  [BLOOD_FLAGS.lishkosRamchal, inAreas('lishkos_ramchal', 'lishkos_ramchal_compact')],
+  // Not the inner group: it has the arches, reeds, palms and braces that dress the masonry of either engine.
+  [BLOOD_FLAGS.masterRamchal, (readings) => inAreas('ramchal_master_plan_334')(readings).filter((part) => part instanceof THREE.Mesh)],
+  // The nameless floors under the outer gates of the other plan. The paving of the kernel has no holes there.
+  [BLOOD_FLAGS.masterRamchal, (readings) => readings.children.filter((part) => part instanceof THREE.Mesh && !part.name && part.userData.sourceId === 'har_habayis')],
+  [BLOOD_FLAGS.kolehOrevPlates, (readings) => readings.getObjectByName('koleh-orev-nail-plates')?.parent?.children ?? []],
 ];
 
 /**
@@ -902,10 +982,8 @@ export function createBloodController(host: BloodHost, load: () => Promise<Blood
   };
   const hideStandard = (flags: number): void => {
     hidden.push(...standardMasonry(host.house));
-    // The root of a reading stays visible, because the culling reads from it whether the Ezras Nashim stands.
-    for (const [flag, names] of READING_PARTS) {
-      if (!(flags & flag)) continue;
-      for (const name of names) for (const part of host.readings?.getObjectByName(name)?.children ?? []) if (part.visible) hidden.push(part);
+    for (const [flag, partsOf] of READING_PARTS) {
+      if (flags & flag && host.readings) hidden.push(...partsOf(host.readings).filter((part) => part.visible));
     }
     for (const part of hidden) part.visible = false;
     hiding = true;

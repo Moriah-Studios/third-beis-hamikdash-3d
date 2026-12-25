@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * Compiles canonical TypeScript Temple dimension specs (`src/data/dimensions.ts`)
- * into `experimental/blood/dimensions.blood` so Blood WASM and TypeScript share
- * one single source of truth with zero halachic/geometric drift.
+ * Compiles the TypeScript plans into Blood source, so that Blood WASM and TypeScript share one source of truth with
+ * zero halachic/geometric drift:
+ *
+ * - `dimensions.blood`  from `src/data/dimensions.ts`
+ * - `shittos_gen.blood` from the specs of the Shittos (`src/specs/shittos.ts`, `src/specs/ramchalMasterPlan.ts`)
  *
  * Usage:
- *   node scripts/sync-blood-specs.mjs          # regenerate experimental/blood/dimensions.blood
- *   node scripts/sync-blood-specs.mjs --check  # exit 1 if out of sync with src/data/dimensions.ts
+ *   node scripts/sync-blood-specs.mjs          # regenerate both files in experimental/blood
+ *   node scripts/sync-blood-specs.mjs --check  # exit 1 if either is out of sync with TypeScript
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   AMAH,
@@ -21,6 +23,7 @@ import {
 } from '../src/data/dimensions.ts';
 
 const TARGET = new URL('../experimental/blood/dimensions.blood', import.meta.url);
+const SHITTOS_TARGET = new URL('../experimental/blood/shittos_gen.blood', import.meta.url);
 
 export function renderBloodDimensions() {
   const mount = Math.round(HAR_HABAYIS.size);
@@ -99,18 +102,218 @@ pub fn blood_verify_blueprint() -> u32 {
 `;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const generated = renderBloodDimensions();
-  const check = process.argv.includes('--check');
-  if (check) {
-    const current = readFileSync(TARGET, 'utf8');
-    if (current !== generated) {
-      console.error('experimental/blood/dimensions.blood is out of sync with src/data/dimensions.ts. Run: npm run sync:blood');
-      process.exit(1);
-    }
-    console.log('OK: experimental/blood/dimensions.blood matches src/data/dimensions.ts');
-  } else {
-    writeFileSync(TARGET, generated, 'utf8');
-    console.log('Synced experimental/blood/dimensions.blood from src/data/dimensions.ts');
+/** The new bits of the plan. Bits 0 to 9 are in dimensions.blood and builder.blood, and never change. */
+const READING_FLAGS = [
+  ['DEVIR_40', 1 << 10, 'Kodesh HaKodashim as high as the Heichal, 40 amos'],
+  ['LISHKOS_PILLARS', 1 << 11, 'Ramchal: one block on three pillars on each side of the House'],
+  ['MASTER_RAMCHAL', 1 << 12, 'Mishkanei Elyon: the 334 x 329 plan in place of the Outer Court'],
+  ['SOREG_CEDAR', 1 << 13, 'the Soreg with a cedar lattice'],
+  ['FULL_STEPS', 1 << 14, 'Tiferes Yisrael: the fifteen steps go on beside the half round'],
+  ['RITZPAH_COLUMNS', 1 << 15, 'the Ritzpah as a deck on two rows of columns'],
+  ['ROOF_PLATES', 1 << 16, 'Rashi: iron plates on the roof in place of the blade. bloodWasm.ts lays them'],
+  ['NO_BLADE', 1 << 17, 'the masonry of the roof alone. No reading asks for it'],
+  ['LISHKOS_ELSEWHERE', 1 << 18, 'Malbim: shittahVisuals.ts builds the Lishkos, so their place stays free'],
+];
+
+/** The bucket of the kernel for each material of a spec. An unknown material stops the build. */
+const BUCKETS = {
+  jerusalemLimestone: 0,
+  avneiShish: 1,
+  avneiKachal: 1,
+  goldCheruvimRelief: 2,
+  pureGold: 2,
+  courtyardPavement: 3,
+  corinthianBronze: 4,
+  lebanonCedar: 5,
+};
+/** Added to the bucket of a round shaft. `Plan.table` in builder.blood reads it. */
+const SHAFT = 8;
+
+/** Amos to nine places. That hides the noise of a sum, and is far finer than the 32-bit numbers of a mesh. */
+const round = (value) => {
+  const at = Number(value.toFixed(9));
+  return at === 0 ? 0 : at;
+};
+const literal = (value) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+/** A box, or a shaft with its square envelope, as [kind, x0, x1, y0, y1, z0, z1]. */
+function piece(id, kind, x, y, z) {
+  const row = [kind];
+  for (const span of [x, y, z]) {
+    const [a, b] = [round(Math.min(...span)), round(Math.max(...span))];
+    if (!Number.isFinite(a) || !(b - a > 1e-6)) throw new Error(`${id} has no size: ${a}..${b}`);
+    row.push(a, b);
   }
+  return row;
+}
+
+/** Cut the openings out of a wall, as `wallPieces` in specCompiler.ts does. */
+function wallPieces({ axis, bounds, holes = [] }, amos) {
+  const across = axis === 'x' ? 'z' : 'x';
+  let parts = [{ a: bounds[axis].map(amos), y: bounds.y.map(amos) }];
+  for (const hole of holes) {
+    const [start, end, bottom, top] = [hole.start, hole.end, hole.y0, hole.y1].map(amos);
+    parts = parts.flatMap(({ a: [a0, a1], y: [y0, y1] }) => {
+      const [h0, h1] = [Math.max(start, a0), Math.min(end, a1)];
+      const [v0, v1] = [Math.max(bottom, y0), Math.min(top, y1)];
+      if (h0 >= h1 || v0 >= v1) return [{ a: [a0, a1], y: [y0, y1] }];
+      return [
+        { a: [a0, h0], y: [y0, y1] }, { a: [h1, a1], y: [y0, y1] },
+        { a: [h0, h1], y: [y0, v0] }, { a: [h0, h1], y: [v1, y1] },
+      ].filter(({ a, y }) => a[1] > a[0] && y[1] > y[0]);
+    });
+  }
+  return parts.map(({ a, y }) => ({ [axis]: a, [across]: bounds[across].map(amos), y }));
+}
+
+/** Every box and shaft of a spec, in its order. */
+export function flattenSpec({ id: specId, defaultUnit, primitives }, toCanonicalAmos, amahMeters) {
+  const amos = (measure) => toCanonicalAmos(measure, amahMeters, defaultUnit);
+  return primitives.flatMap((primitive) => {
+    const { kind, material, when } = primitive;
+    const id = `${specId}/${primitive.id}`;
+    if (primitive.collisionOnly) return [];
+    const bucket = BUCKETS[material];
+    if (bucket === undefined) throw new Error(`${id}: no bucket for the material "${material}"`);
+    if (when || primitive.openings || primitive.cutout) throw new Error(`${id}: conditions, hatches and round openings are not compiled`);
+    if (kind === 'slab') {
+      const { x, y, z } = primitive.bounds;
+      return [piece(id, bucket, x.map(amos), y.map(amos), z.map(amos))];
+    }
+    if (kind === 'wall') return wallPieces(primitive, amos).map(({ x, y, z }) => piece(id, bucket, x, y, z));
+    if (kind === 'colonnade') {
+      const r = amos(primitive.radius);
+      return primitive.centers.map((center) => {
+        const [x, z] = center.map(amos);
+        return piece(id, bucket + SHAFT, [x - r, x + r], primitive.y.map(amos), [z - r, z + r]);
+      });
+    }
+    throw new Error(`${id}: a primitive of kind "${kind}" is not compiled`);
+  });
+}
+
+/**
+ * Rows of [kind, x0, x1, y0, y1, z0, z1, copies, dx, dz]. Posts and columns stand at even distances, so a run of equal
+ * pieces becomes one row. The order between different pieces does not matter to the kernel: it sorts by bucket.
+ */
+export function foldRows(pieces) {
+  const alike = new Map();
+  for (const row of pieces) {
+    const [kind, x0, x1, y0, y1, z0, z1] = row;
+    const key = [kind, round(x1 - x0).toFixed(6), y0, y1, round(z1 - z0).toFixed(6)].join();
+    if (!alike.has(key)) alike.set(key, []);
+    alike.get(key).push(row);
+  }
+  const step = (a, b) => [b[1] - a[1], b[5] - a[5]];
+  const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-8 && Math.abs(p[1] - q[1]) < 1e-8;
+  const rows = [];
+  for (const run of alike.values()) {
+    for (let from = 0; from < run.length;) {
+      let to = from + 1;
+      if (from + 2 < run.length && same(step(run[from], run[from + 1]), step(run[from + 1], run[from + 2]))) {
+        while (to < run.length && same(step(run[to - 1], run[to]), step(run[from], run[from + 1]))) to++;
+      }
+      const copies = to - from;
+      const last = run[to - 1];
+      // From the two ends, so that the rounding of one step does not add up along the run.
+      const [dx, dz] = copies > 1 ? step(run[from], last).map((whole) => whole / (copies - 1)) : [0, 0];
+      rows.push([...run[from], copies, dx, dz]);
+      from = to;
+    }
+  }
+  return rows;
+}
+
+const table = (name, note, rows) => {
+  const values = rows.flat();
+  return `// ${note}
+priv const ${name}: [f64; ${values.length}] = [
+${rows.map((row) => `    ${row.map(literal).join(', ')},`).join('\n')}
+]
+`;
+};
+
+/**
+ * The optional readings of Bayis Shlishi, from src/specs/shittos.ts, src/specs/ramchalMasterPlan.ts and dimensions.ts.
+ * Those files import each other without extensions, which Node alone cannot follow, so Vite loads them.
+ */
+export async function renderBloodShittos() {
+  const { createServer } = await import('vite');
+  const vite = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    configFile: false,
+    logLevel: 'error',
+    server: { middlewareMode: true, hmr: false, ws: false },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const { SHITTAH_SPECS, STEP_WINGS } = await vite.ssrLoadModule('/src/specs/shittos.ts');
+    const { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } = await vite.ssrLoadModule('/src/specs/ramchalMasterPlan.ts');
+    const { LISHKOS_HAKODESH, LISHKOS_RAMCHAL } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+    const { BASE_AMAH_METERS, toCanonicalAmos } = await vite.ssrLoadModule('/src/data/units.ts');
+    const rowsOf = (spec) => foldRows(flattenSpec(spec, toCanonicalAmos, BASE_AMAH_METERS));
+
+    // The spec of these Lishkos is only the plot that stops a walker. The storeys and pillars are in dimensions.ts.
+    const slab = (id, material, bounds) => ({ kind: 'slab', id, material, bounds });
+    const lishkos = {
+      id: 'lishkos_ramchal',
+      primitives: LISHKOS_RAMCHAL.flatMap(({ side, lower, upper, pillars, lane }) => [
+        slab(`${side}-lower`, 'jerusalemLimestone', lower), slab(`${side}-upper`, 'jerusalemLimestone', upper),
+        slab(`${side}-lane`, 'courtyardPavement', lane), ...pillars.map((bounds, i) => slab(`${side}-pillar-${i}`, 'avneiShish', bounds)),
+      ]),
+    };
+    // Only the north has a kitchen in this reading. In the smaller court it moves, as `showCompactLishkos` has it.
+    const { kitchen } = LISHKOS_HAKODESH.find(({ side }) => side === 'north');
+    const [kx, ky, kz] = RAMCHAL_MASTER_DIMS.kitchenOffset;
+    const moved = { x: kitchen.x.map((v) => v + kx), y: kitchen.y.map((v) => v + ky), z: kitchen.z.map((v) => v + kz) };
+    const kitchenAt = (id, bounds) => rowsOf({ id, primitives: [slab('north', 'jerusalemLimestone', bounds)] });
+
+    const { gateX, faceX, end, foot, steps, doors } = STEP_WINGS.bayis_shlishi;
+    if (gateX !== 100 || doors.length) throw new Error('Plan.step_wings knows only the plain wings beside the gate at x = 100');
+
+    return `// GENERATED by scripts/sync-blood-specs.mjs from src/specs/shittos.ts, src/specs/ramchalMasterPlan.ts and
+// src/data/dimensions.ts — do not edit by hand.
+namespace mikdash
+
+${READING_FLAGS.map(([name, bit, note]) => `// ${note[0].toUpperCase()}${note.slice(1)}.\npub const ${name}: u32 = ${bit}`).join('\n')}
+
+// Each row is one box or round shaft, in amos: bucket (+ ${SHAFT} for a shaft), x0, x1, y0, y1, z0, z1, copies, and the
+// step between two copies in x and z. Plan.table in builder.blood reads them.
+
+${[
+    table('DEVIR_40_PLAN', 'SHITTAH_SPECS.devir_40', rowsOf(SHITTAH_SPECS.devir_40)),
+    table('RITZPAH_COLUMNS_PLAN', 'SHITTAH_SPECS.ritzpah_on_columns', rowsOf(SHITTAH_SPECS.ritzpah_on_columns)),
+    table('LISHKOS_PILLARS_PLAN', 'LISHKOS_RAMCHAL: storeys, pillars and lanes', rowsOf(lishkos)),
+    table('NORTH_KITCHEN', 'The kitchen beside those Lishkos', kitchenAt('kitchen', kitchen)),
+    table('NORTH_KITCHEN_COMPACT', 'The same kitchen, moved by RAMCHAL_MASTER_DIMS.kitchenOffset', kitchenAt('kitchen-compact', moved)),
+    table('RAMCHAL_334_PLAN', 'RAMCHAL_334_SPEC', rowsOf(RAMCHAL_334_SPEC)),
+    table('STEP_WINGS', 'STEP_WINGS.bayis_shlishi, from the top step down: top, radius of the half round, front of the wing',
+      steps.map(({ top, radius, front }) => [top, radius, front].map(round))),
+  ].join('\n')}
+priv const WING_FACE: f64 = ${literal(faceX)}
+priv const WING_END: f64 = ${literal(end)}
+priv const WING_FOOT: f64 = ${literal(foot)}
+`;
+  } finally {
+    await vite.close();
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const check = process.argv.includes('--check');
+  let stale = false;
+  for (const [target, generated, source] of [
+    [TARGET, renderBloodDimensions(), 'src/data/dimensions.ts'],
+    [SHITTOS_TARGET, await renderBloodShittos(), 'src/specs/shittos.ts and src/specs/ramchalMasterPlan.ts'],
+  ]) {
+    const name = `experimental/blood/${target.pathname.split('/').pop()}`;
+    if (!check) {
+      writeFileSync(target, generated, 'utf8');
+      console.log(`Synced ${name} from ${source}`);
+    } else if (!existsSync(target) || readFileSync(target, 'utf8') !== generated) {
+      console.error(`${name} is out of sync with ${source}. Run: npm run sync:blood`);
+      stale = true;
+    } else console.log(`OK: ${name} matches ${source}`);
+  }
+  if (stale) process.exit(1);
 }

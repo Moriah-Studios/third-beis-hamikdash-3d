@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 
+/** ROOF_PLATES and NO_BLADE of shittos_gen.blood. */
+const BLADELESS = 65536 | 131072;
 const eras = ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'];
 
 async function verifyZonesAndGeometryParity(e, alloc, release) {
@@ -211,7 +213,8 @@ async function verifyZonesAndGeometryParity(e, alloc, release) {
   }
 }
 
-function verifyMesh(e, alloc, flags, scale) {
+/** Build one mask and check its buffers, normals, winding and buckets, and what the sources fix about the detailed House. */
+export function verifyMesh(e, alloc, flags, scale, { quiet = false } = {}) {
   const counts = alloc(Uint32Array, 2);
   assert.equal(e.blood_build_bayis_shlishi_counts(flags, ...counts.args), 6);
   const [vertices, indices] = counts.view();
@@ -306,7 +309,9 @@ function verifyMesh(e, alloc, flags, scale) {
       const ay = pos[v * 3 + 1] / scale;
       if (ay >= 112.95 && ay <= 114.05) kolehVerts++;
     }
-    assert.ok(kolehVerts >= 192, `B5: expected continuous 1-amah Koleh Orev blade perimeter, got ${kolehVerts} verts`);
+    // Rashi's plates come from bloodWasm.ts, so the kernel leaves the roof without a blade.
+    if (flags & BLADELESS) assert.equal(kolehVerts, 0, 'The blade must make room for the plates');
+    else assert.ok(kolehVerts >= 192, `B5: expected continuous 1-amah Koleh Orev blade perimeter, got ${kolehVerts} verts`);
     // Tier 2 (Middos 4:1): bare dressed STONE patch behind inner Heichal doors.
     const [sVo, sVc] = buckets.slice(0, 2);
     let bareNorth = 0, bareSouth = 0;
@@ -320,7 +325,7 @@ function verifyMesh(e, alloc, flags, scale) {
     assert.ok(bareNorth >= 160 && bareSouth >= 160,
       `Middos 4:1 bare stone patch behind inner Heichal doors incomplete (N=${bareNorth}, S=${bareSouth})`);
   }
-  console.log(`flags=${flags}, ${scale} m, ${vertices} vertices, ${indices/3} triangles, ${elapsed.toFixed(2)} ms`);
+  if (!quiet) console.log(`flags=${flags}, ${scale} m, ${vertices} vertices, ${indices/3} triangles, ${elapsed.toFixed(2)} ms`);
 }
 
 function verifyTerrainMesh(e, alloc, release, gridN, halfExtent) {
@@ -361,7 +366,7 @@ function verifyTerrainMesh(e, alloc, release, gridN, halfExtent) {
 
 export async function verifyBlood(bytes) {
   const gzip = gzipSync(bytes).length;
-  assert.ok(bytes.length <= 128_000 && gzip <= 35_000, `WASM size exceeded budget: ${bytes.length} raw, ${gzip} gzip`);
+  assert.ok(bytes.length <= 160_000 && gzip <= 45_000, `WASM size exceeded budget: ${bytes.length} raw, ${gzip} gzip`);
   const { module, instance: { exports: e } } = await WebAssembly.instantiate(bytes);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   console.log(`mikdash-blood.wasm ${bytes.length} bytes, ${gzip} gzip, no host imports`);
@@ -397,10 +402,20 @@ export async function verifyBlood(bytes) {
     for (const [flags, scale] of [
       [0, 0.48], [1, 0.54], [3, 0.576], [8, 0.48], [503, 0.48],
       [512, 0.48], [512 | 1 | 2 | 8, 0.48], [512 | 3 | 64 | 256, 0.576],
+      // The readings of shittos_gen.blood, one at a time and then the whole plan of Mishkanei Elyon.
+      ...Array.from({ length: 9 }, (_, i) => [520 | 1024 << i, 0.48]), [520 | 1024 | 2048 | 4096, 0.576],
     ]) {
       verifyMesh(e, alloc, flags, scale);
       release();
     }
+    // Together: every pair, alone and over all the older bits. Counting and building must agree in each.
+    let pairs = 0;
+    for (const base of [0, 520, 511]) for (let i = 0; i < 9; i++) for (let j = 0; j < i; j++) {
+      verifyMesh(e, alloc, base | 1024 << i | 1024 << j, 0.48, { quiet: true });
+      release();
+      pairs++;
+    }
+    console.log(`${pairs} pairs of readings hold`);
     verifyTerrainMesh(e, alloc, release, 32, 600);
     verifyTerrainMesh(e, alloc, release, 128, 1000);
   } finally {

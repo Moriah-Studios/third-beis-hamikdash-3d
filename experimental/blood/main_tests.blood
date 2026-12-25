@@ -427,3 +427,37 @@ test "build_terrain_mesh emits CCW heightfield with unit normals" (seed: u64, mu
     let short_idx: Vec<u32> = [0]
     assert blood_build_terrain_mesh(n, half, mut pos, mut norm, mut uv, mut short_idx, mut counts) == 2
 }
+
+test "every reading changes the plan by what its table holds" {
+    let house = count_faces(DETAILED_MASONRY | LIVE_ALTAR)
+    // Kodesh HaKodashim of forty amos: the lining, the shell and the piers in place of the low ceiling.
+    assert count_faces(DETAILED_MASONRY | LIVE_ALTAR | DEVIR_40) > house
+    // On each side two storeys, six pillars and a lane, and one kitchen in all: 19 boxes for the 12 tiers and 2 kitchens.
+    assert count_faces(LIVE_ALTAR | LISHKOS_PILLARS) == count_faces(LIVE_ALTAR) + 6 * (2 * 9 + 1) - 6 * 14
+    assert count_faces(LIVE_ALTAR | LISHKOS_ELSEWHERE) == count_faces(LIVE_ALTAR) - 6 * 14
+    // Without the blade nothing else changes, whichever reading takes it away.
+    assert count_faces(DETAILED_MASONRY | LIVE_ALTAR | ROOF_PLATES) == count_faces(DETAILED_MASONRY | LIVE_ALTAR | NO_BLADE)
+    assert count_faces(DETAILED_MASONRY | LIVE_ALTAR | NO_BLADE) < house
+    // Sixteen steps with a tread in three parts, a riser and an end, on two sides.
+    assert count_faces(NASHIM | FULL_STEPS) == count_faces(NASHIM) + 16 * 5 * 2
+}
+
+test "cedar changes the lattice of the Soreg and not its shape" {
+    let stone: u32 = DETAILED_MASONRY | SOREG
+    assert count_faces(stone | SOREG_CEDAR) == count_faces(stone)
+    // A reading that only adds to another one brings it along.
+    assert count_faces(DETAILED_MASONRY | SOREG_CEDAR) == count_faces(stone)
+    assert count_faces(FULL_STEPS) == count_faces(NASHIM | FULL_STEPS)
+}
+
+test "the Ramchal plan takes the place of every reading of the Outer Court" {
+    let plan = count_faces(MASTER_RAMCHAL)
+    assert plan != count_faces(0)
+    assert count_faces(MASTER_RAMCHAL | OPEN_YARD | SOREG | SOREG_CEDAR | TALL_EILIM | RITZPAH_COLUMNS) == plan
+    assert count_faces(MASTER_RAMCHAL | DEVIR_40) != plan
+    assert count_faces(MASTER_RAMCHAL | NASHIM) != plan
+}
+
+test "masks of the first ABI pass through settle unchanged" {
+    for flags in 0..1024u32 { assert settle(flags) == flags }
+}

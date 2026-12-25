@@ -162,6 +162,51 @@ priv fn Plan.fluted_column(mut m: Plan, k: u32, trim: u32, x: f64, z: f64, base:
     }
 }
 
+// A round shaft of a spec: sixteen fluted sides and a lid. It stands on a slab or on the paving.
+@inline(never)
+priv fn Plan.shaft(mut m: Plan, k: u32, x: f64, z: f64, y0: f64, y1: f64, r: f64) {
+    if m.measure {
+        m.count += 24
+        return
+    }
+    let a = p(x + r, y0, z)
+    let rim = p(a.x, y1, a.z)
+    for j in 1..=16 {
+        let angle = j.to_f64() * PI / 8.0
+        let rad = if j % 2 == 0 { r } else { r * 0.91 }
+        let b = p(x + rad * std.f64.cos(angle), y0, z + rad * std.f64.sin(angle))
+        let top_a = p(a.x, y1, a.z)
+        let top_b = p(b.x, y1, b.z)
+        m.face(k, a, top_a, top_b, b)
+        if j % 2 == 0 {
+            m.face(k, p(x, y1, z), top_b, top_a, rim)
+            rim = top_b
+        }
+        a = b
+    }
+}
+
+// The rows of shittos_gen.blood: kind, x0, x1, y0, y1, z0, z1, copies, dx, dz.
+// A kind of 8 or more is a round shaft in the bucket kind - 8.
+@inline(never)
+priv fn Plan.table(mut m: Plan, rows: [f64]) {
+    let at: u64 = 0
+    while at < rows.len() {
+        let kind = rows[at].to_u32()
+        for i in 0..rows[at+7].to_u64() {
+            let x = rows[at+8] * i.to_f64()
+            let z = rows[at+9] * i.to_f64()
+            if kind < 8 {
+                m.box(kind, rows[at+1] + x, rows[at+2] + x, rows[at+3], rows[at+4], rows[at+5] + z, rows[at+6] + z)
+            } else {
+                let r = (rows[at+2] - rows[at+1]) * 0.5
+                m.shaft(kind - 8, rows[at+1] + r + x, rows[at+5] + r + z, rows[at+3], rows[at+4], r)
+            }
+        }
+        at += 10
+    }
+}
+
 // d measures outward from the altar. q runs south on the east gate and
 // east on the north/south gates (Yechezkel 40:6–37).
 @inline(never)
@@ -633,8 +678,9 @@ priv fn Plan.strut(mut m: Plan, k: u32, side: u64, line: f64, half_t: f64,
     }
 }
 
+// With `tower` a storey of RAMCHAL_334_PLAN stands on the gatehouse in place of its parapet.
 @inline(never)
-priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: bool) {
+priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: bool, tower: bool) {
     let face = if inner { 100.0 } else { 250.0 }
     let floor = if inner { 4.0 } else { 0.0 }
     let count: u64 = if inner { 8 } else { 7 }
@@ -717,6 +763,7 @@ priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: boo
             m.rosette(BRONZE, along_z, rf, rout, s * 9.6, floor + 22.4, 0.74)
         }
     }
+    if tower { return }
     // Clean continuous flat stone parapet with marble coping around the gatehouse roof.
     let y0 = floor + 25.6
     let y1 = floor + 27.1
@@ -730,54 +777,73 @@ priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: boo
     }
 }
 
+// Half of one side of the Outer Court: the paving, five of the thirty outer chambers on the
+// Ritzpah, and the two rows of supports. RITZPAH_COLUMNS_PLAN has its own rows and deck.
+@inline(never)
+priv fn Plan.outer_wing(mut m: Plan, side: u64, s: f64, detailed: bool, on_columns: bool) {
+    let edge = if side == 0 { 200.0 } else { 214.0 }
+    m.span(PAVING, side, 200.0, 244.0, 0.0, 0.1, s*12.5, s*edge)
+    // The deck and the roofs of the chambers are level, so the eaves stop where the deck begins.
+    let eaves = if on_columns { 217.7 } else { 217.5 }
+    for i in 0..5 {
+        let q = 27.0+i.to_f64()*35.0
+        m.span(STONE, side, 218.0, 244.0, 0.1, 13.2, s*q, s*(q+28.0))
+        m.span(MARBLE, side, eaves, 244.0, 13.2, 14.0, s*(q-0.4), s*(q+28.4))
+        m.span(BRONZE, side, 217.8, 218.0, 0.1, 8.0, s*(q+11.5), s*(q+16.5))
+    }
+    if on_columns { return }
+    for row in 0..2 {
+        let d = 202.0 + row.to_f64()*12.0
+        for i in 0..16 {
+            let q = s*(18.0+i.to_f64()*11.8)
+            let cx = if side == 0 { d } else { q }
+            let cz = if side == 0 { q } else { sign(side-1)*d }
+            if detailed {
+                m.fluted_column(MARBLE, GOLD, cx, cz, 0.1, 12.0, 0.85)
+            } else {
+                m.column(MARBLE, cx, cz, 0.1, 12.0, 0.85)
+            }
+        }
+    }
+    m.span(MARBLE, side, 200.0, 218.0, 12.0, 13.0, s*12.5, s*200.0)
+}
+
+priv fn Plan.azarah_quoins(mut m: Plan, s: f64) {
+    m.quoins(54.0, s * 54.0, -1.0, -s, 0.0, 16.2, 10)
+    m.quoins(-50.0, s * 54.0, 1.0, -s, 0.0, 16.2, 10)
+}
+
 priv fn Plan.mount(mut m: Plan, flags: u32) {
     let detailed = flags & DETAILED_MASONRY != 0
     let half = MOUNT.to_f64() * 0.5
     m.box(PAVING, -half, half, -3.5, 0.0, -half, half)
+    // The 334 by 329 plan has its own Outer Court, so everything outside the inner court stays out.
+    let ramchal = flags & MASTER_RAMCHAL != 0
+    let on_columns = flags & RITZPAH_COLUMNS != 0
     // The west wall is continuous in this plan. No opening through the rear building.
-    m.box(STONE, -250.0, -244.0, 0.0, 6.0, -250.0, 250.0)
-    if flags & OPEN_YARD == 0 {
+    if !ramchal { m.box(STONE, -250.0, -244.0, 0.0, 6.0, -250.0, 250.0) }
+    if flags & OPEN_YARD == 0 && !ramchal {
         m.box(STONE, -250.0, -170.0, 0.0, 36.0, -50.0, 50.0)
         m.box(MARBLE, -250.3, -169.7, 34.0, 35.0, -50.3, 50.3)
     }
     m.box(PAVING, -50.0, 50.0, 0.0, 4.0, -50.0, 50.0)
     for side in 0..3 {
-        m.gate(side, false, flags & TALL_EILIM != 0, detailed)
-        m.gate(side, true, flags & TALL_EILIM != 0, detailed)
+        if !ramchal { m.gate(side, false, flags & TALL_EILIM != 0, detailed, false) }
+        m.gate(side, true, flags & TALL_EILIM != 0, detailed, ramchal)
         for j in 0..2 {
             let s = sign(j)
             let outside = if side == 0 { 250.0 } else { 244.0 }
             let inside = if side == 0 { 54.0 } else { 50.0 }
-            m.span(STONE, side, 244.0, 250.0, 0.0, 6.0, s*12.5, s*outside)
+            if !ramchal { m.span(STONE, side, 244.0, 250.0, 0.0, 6.0, s*12.5, s*outside) }
             m.span(STONE, side, 50.0, 54.0, 0.0, 15.5, s*12.5, s*inside)
             m.span(MARBLE, side, 49.8, 54.2, 15.5, 16.2, s*12.5, s*inside)
-            // Thirty outer chambers on the Ritzpah and the two rows of supports.
-            let edge = if side == 0 { 200.0 } else { 214.0 }
-            m.span(PAVING, side, 200.0, 244.0, 0.0, 0.1, s*12.5, s*edge)
-            for i in 0..5 {
-                let q = 27.0+i.to_f64()*35.0
-                m.span(STONE, side, 218.0, 244.0, 0.1, 13.2, s*q, s*(q+28.0))
-                m.span(MARBLE, side, 217.5, 244.0, 13.2, 14.0, s*(q-0.4), s*(q+28.4))
-                m.span(BRONZE, side, 217.8, 218.0, 0.1, 8.0, s*(q+11.5), s*(q+16.5))
-            }
-            for row in 0..2 {
-                let d = 202.0 + row.to_f64()*12.0
-                for i in 0..16 {
-                    let q = s*(18.0+i.to_f64()*11.8)
-                    let cx = if side == 0 { d } else { q }
-                    let cz = if side == 0 { q } else { sign(side-1)*d }
-                    if detailed {
-                        m.fluted_column(MARBLE, GOLD, cx, cz, 0.1, 12.0, 0.85)
-                    } else {
-                        m.column(MARBLE, cx, cz, 0.1, 12.0, 0.85)
-                    }
-                }
-            }
-            m.span(MARBLE, side, 200.0, 218.0, 12.0, 13.0, s*12.5, s*200.0)
-            if detailed {
+            if !ramchal { m.outer_wing(side, s, detailed, on_columns) }
+            if detailed && !ramchal {
                 // Architrave frieze + cornice along the outer colonnade entablature.
-                m.span(STONE, side, 199.5, 200.5, 11.7, 13.4, s * 12.5, s * 200.0)
-                m.span(GOLD, side, 199.3, 199.6, 12.8, 13.15, s * 12.5, s * 200.0)
+                if !on_columns {
+                    m.span(STONE, side, 199.5, 200.5, 11.7, 13.4, s * 12.5, s * 200.0)
+                    m.span(GOLD, side, 199.3, 199.6, 12.8, 13.15, s * 12.5, s * 200.0)
+                }
                 // Moulded coping & ashlar pilasters along Har HaBayis outer wall.
                 m.span(MARBLE, side, 243.7, 250.3, 6.0, 6.65, s * 12.5, s * outside)
                 for p_i in 0..10 {
@@ -785,6 +851,8 @@ priv fn Plan.mount(mut m: Plan, flags: u32) {
                     m.span(MARBLE, side, 249.8, 250.55, 0.0, 6.2, pq - 0.9, pq + 0.9)
                     m.span(MARBLE, side, 243.45, 244.2, 0.0, 6.2, pq - 0.9, pq + 0.9)
                 }
+            }
+            if detailed {
                 // Ashlar pilasters, carved relief rosettes, and clean flat coping parapets along the Azarah walls.
                 for a_i in 0..3 {
                     let aq = s * (20.0 + a_i.to_f64() * 13.0)
@@ -811,7 +879,7 @@ priv fn Plan.mount(mut m: Plan, flags: u32) {
             }
         }
     }
-    if detailed {
+    if detailed && !ramchal {
         // 4th (West) outer wing double colonnade + entablature + outer wall pilasters.
         m.box(MARBLE, -250.3, -243.7, 6.0, 6.65, -250.0, 250.0)
         let open_west = flags & OPEN_YARD != 0
@@ -835,28 +903,47 @@ priv fn Plan.mount(mut m: Plan, flags: u32) {
                 let pz = s * (62.0 + p_i.to_f64() * 24.0)
                 m.box(MARBLE, -250.55, -249.8, 0.0, 6.2, pz - 0.9, pz + 0.9)
             }
-            // Corner quoins on Har HaBayis outer corners and Azarah corners.
+            // Corner quoins on Har HaBayis outer corners.
             for i in 0..2 {
                 let t = sign(i)
                 m.quoins(t * 250.0, s * 250.0, -t, -s, 0.0, 6.6, 5)
             }
-            m.quoins(54.0, s * 54.0, -1.0, -s, 0.0, 16.2, 10)
-            m.quoins(-50.0, s * 54.0, 1.0, -s, 0.0, 16.2, 10)
+            m.azarah_quoins(s)
         }
+    } else if detailed {
+        for j in 0..2 { m.azarah_quoins(sign(j)) }
     }
+    if ramchal { m.table(RAMCHAL_334_PLAN) } else if on_columns { m.table(RITZPAH_COLUMNS_PLAN) }
+    let pillars = flags & LISHKOS_PILLARS != 0
+    let two_rows = !pillars && flags & LISHKOS_ELSEWHERE == 0
     for j in 0..2 {
         let s = sign(j)
         for i in 0..2 {
             let t = sign(i)
-            m.box(STONE, t*214.0, t*244.0, 0.0, 12.0, s*204.0, s*244.0)
+            if !ramchal { m.box(STONE, t*214.0, t*244.0, 0.0, 12.0, s*204.0, s*244.0) }
         }
         // Three receding tiers, flanking the ten-amah walk (Yechezkel 42).
-        for tier in 0..3 {
-            let y = tier.to_f64()*8.0
-            m.box(STONE, -150.0, -50.0, y, y+8.0, s*50.0, s*(70.0-y/4.0))
-            m.box(STONE, -125.0, -75.0, y, y+8.0, s*(80.0+y/4.0), s*100.0)
+        if two_rows {
+            for tier in 0..3 {
+                let y = tier.to_f64()*8.0
+                m.box(STONE, -150.0, -50.0, y, y+8.0, s*50.0, s*(70.0-y/4.0))
+                m.box(STONE, -125.0, -75.0, y, y+8.0, s*(80.0+y/4.0), s*100.0)
+            }
+            // The rear wall of the smaller court runs through the place of the kitchens.
+            if !ramchal { m.box(STONE, -190.0, -150.0, 0.0, 14.0, s*55.0, s*85.0) }
         }
-        m.box(STONE, -190.0, -150.0, 0.0, 14.0, s*55.0, s*85.0)
+    }
+    if pillars {
+        m.table(LISHKOS_PILLARS_PLAN)
+        if ramchal { m.table(NORTH_KITCHEN_COMPACT) } else { m.table(NORTH_KITCHEN) }
+        if detailed {
+            // String courses under the upper storey and under the roof.
+            for j in 0..2 {
+                let s = sign(j)
+                m.box(MARBLE, -150.3, -49.7, 7.3, 7.9, s*55.7, s*104.3)
+                m.box(MARBLE, -150.3, -49.7, 23.0, 24.2, s*57.6, s*102.4)
+            }
+        }
     }
     m.box(STONE, -44.0, -20.0, 4.0, 16.0, -50.0, -41.0)
     m.box(STONE, 41.0, 50.0, 4.0, 16.0, 20.0, 44.0)
@@ -914,7 +1001,7 @@ priv fn Plan.window(mut m: Plan, z: f64) {
 }
 
 // Twelve treads and five projecting cedar lintels (Middos 3:6–7).
-priv fn Plan.front(mut m: Plan, door: f64, detailed: bool) {
+priv fn Plan.front(mut m: Plan, door: f64, detailed: bool, blade: bool) {
     let x = -31.0
     for i in 0..STEPS {
         let next = x - tread(i).to_f64()
@@ -1036,15 +1123,15 @@ priv fn Plan.front(mut m: Plan, door: f64, detailed: bool) {
         // Ulam East, North, South, and West-wing parapet walls + flat coping (non-overlapping corners).
         m.box(MARBLE, -51.2, -50.0, p0, yc, -50.0, 50.0)
         m.box(MARBLE, -51.28, -49.92, yc, p1, -50.08, 50.08)
-        m.iron_blade(false, -50.6, -49.53, 49.53, p1, p1 + 1.0)
+        if blade { m.iron_blade(false, -50.6, -49.53, 49.53, p1, p1 + 1.0) }
         for j in 0..2 {
             let s = sign(j)
             m.box(MARBLE, -64.8, -51.2, p0, yc, s * 48.8, s * 50.0)
             m.box(MARBLE, -64.72, -51.28, yc, p1, s * 48.72, s * 50.08)
-            m.iron_blade(true, s * 49.4, -65.27, -50.73, p1, p1 + 1.0)
+            if blade { m.iron_blade(true, s * 49.4, -65.27, -50.73, p1, p1 + 1.0) }
             m.box(MARBLE, -66.0, -64.8, p0, yc, s * 14.0, s * 50.0)
             m.box(MARBLE, -66.08, -64.72, yc, p1, s * 14.08, s * 50.08)
-            m.iron_blade(false, -65.4, s * 13.53, s * 49.53, p1, p1 + 1.0)
+            if blade { m.iron_blade(false, -65.4, s * 13.53, s * 49.53, p1, p1 + 1.0) }
         }
     }
 }
@@ -1056,7 +1143,7 @@ priv fn Plan.front(mut m: Plan, door: f64, detailed: bool) {
 // - Carved paneled folding Heichal & Devir double doors folded cleanly back against
 //   their jambs/walls (100% unobstructed doorways!).
 @inline(never)
-priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
+priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64, high: bool) {
     // 1. Heichal N & S walls: stepped gold plinth, lower dado (floor+3.8), upper frieze
     //    band (floor+23.8), crown cornice (floor+36.9), rhythmic pilasters & window frames.
     for j in 0..2 {
@@ -1099,7 +1186,7 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
         m.box(GOLD, -134.0, -114.0, floor + 0.45, floor + 1.15, w - s * 0.22, w)
         m.box(GOLD, -134.0, -114.0, floor + 3.70, floor + 3.92, w - s * 0.18, w)
         m.box(GOLD, -134.0, -114.0, U + 17.85, U + 18.45, w - s * 0.38, w)
-        m.box(GOLD, -134.0, -114.0, U + 18.45, U + 19.05, w - s * 0.64, w)
+        if !high { m.box(GOLD, -134.0, -114.0, U + 18.45, U + 19.05, w - s * 0.64, w) }
         for dp in 0..3 {
             let dx = -133.2 + dp.to_f64() * 9.2
             m.box(GOLD, dx - 0.50, dx + 0.50, floor + 1.15, U + 17.85, w - s * 0.32, w)
@@ -1121,9 +1208,9 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
     m.box(GOLD, -134.0, -133.78, floor + 0.45, floor + 1.15, -10.0, 10.0)
     m.box(GOLD, -134.0, -133.82, floor + 3.70, floor + 3.92, -10.0, 10.0)
     m.box(GOLD, -134.0, -133.62, U + 17.85, U + 18.45, -10.0, 10.0)
-    m.box(GOLD, -134.0, -133.36, U + 18.45, U + 19.05, -10.0, 10.0)
+    if !high { m.box(GOLD, -134.0, -133.36, U + 18.45, U + 19.05, -10.0, 10.0) }
     m.box(GOLD, -114.38, -114.0, U + 17.85, U + 18.45, -10.0, 10.0)
-    m.box(GOLD, -114.64, -114.0, U + 18.45, U + 19.05, -10.0, 10.0)
+    if high { m.upper_devir() } else { m.box(GOLD, -114.64, -114.0, U + 18.45, U + 19.05, -10.0, 10.0) }
     for wp in 0..2 {
         let s = sign(wp)
         for slot in 0..2 {
@@ -1147,14 +1234,16 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
         m.box(GOLD, -111.9, -72.1, U + 38.86, U + 39.63, cz - 0.36, cz + 0.36)
     }
     // Devir coffered ceiling: recessed GOLD panel at [U+19.68..U+19.94] + GOLD beams to U+19.12.
-    m.box(GOLD, -133.9, -114.1, U + 19.68, U + 19.94, -9.9, 9.9)
+    // At 40 amos the ceiling slab of DEVIR_40_PLAN is the panel, at U+38.2, and the beams hang from it.
+    if !high { m.box(GOLD, -133.9, -114.1, U + 19.68, U + 19.94, -9.9, 9.9) }
+    let ceiling = if high { U + 38.21 } else { U + 19.70 }
     for bx in 0..5 {
         let cx = -133.6 + bx.to_f64() * 4.8
-        m.box(GOLD, cx - 0.32, cx + 0.32, U + 19.12, U + 19.70, -9.9, 9.9)
+        m.box(GOLD, cx - 0.32, cx + 0.32, ceiling - 0.58, ceiling, -9.9, 9.9)
     }
     for bz in 0..5 {
         let cz = -9.6 + bz.to_f64() * 4.8
-        m.box(GOLD, -133.9, -114.1, U + 19.17, U + 19.69, cz - 0.32, cz + 0.32)
+        m.box(GOLD, -133.9, -114.1, ceiling - 0.53, ceiling - 0.01, cz - 0.32, cz + 0.32)
     }
     // Ulam coffered ceiling: recessed CEDAR panel at [U+39.62..U+39.94] + GOLD beams to U+38.80.
     m.box(CEDAR, -65.95, -55.05, U + 39.62, U + 39.94, -9.9, 9.9)
@@ -1239,12 +1328,39 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64) {
     m.golden_vine_heichal(floor)
 }
 
+// Above twenty amos: the piers of the lower walls go on up to a cornice under the high ceiling.
+priv fn Plan.upper_devir(mut m: Plan) {
+    let foot = U + 18.45
+    let head = U + 36.4
+    for j in 0..2 {
+        let s = sign(j)
+        let w = s * 10.0
+        for i in 0..3 {
+            let x = -133.2 + i.to_f64() * 9.2
+            m.box(GOLD, x - 0.50, x + 0.50, foot, head, w - s * 0.32, w)
+        }
+        for i in 0..2 {
+            let z = s * (if i == 0 { 4.8 } else { 9.2 })
+            m.box(GOLD, -134.0, -133.68, foot, head, z - 0.48, z + 0.48)
+        }
+        m.box(GOLD, -134.0, -114.0, head, U + 37.0, w - s * 0.38, w)
+        m.box(GOLD, -134.0, -114.0, U + 37.0, U + 37.6, w - s * 0.64, w)
+    }
+    m.box(GOLD, -134.0, -133.62, head, U + 37.0, -10.0, 10.0)
+    m.box(GOLD, -134.0, -133.36, U + 37.0, U + 37.6, -10.0, 10.0)
+    m.box(GOLD, -114.38, -114.0, head, U + 37.0, -10.0, 10.0)
+    m.box(GOLD, -114.64, -114.0, U + 37.0, U + 37.6, -10.0, 10.0)
+}
+
 // Heichal and Devir. Side rooms widen by one amah on each of the three
 // levels (Yechezkel 41:5–11). The gold lining ends at the interior bounds.
 priv fn Plan.house(mut m: Plan, flags: u32) {
     let detailed = flags & DETAILED_MASONRY != 0
     m.box(STONE, -150.0, -50.0, 0.0, U, -50.0, 50.0)
-    m.front(if flags & WIDE_PORTAL != 0 { 10.0 } else { 7.0 }, detailed)
+    // Rashi's plates take the place of the blade.
+    let blade = flags & (ROOF_PLATES | NO_BLADE) == 0
+    let high = flags & DEVIR_40 != 0
+    m.front(if flags & WIDE_PORTAL != 0 { 10.0 } else { 7.0 }, detailed, blade)
     let floor = U+0.08
     if detailed {
         // Split the Heichal & Devir gold floor into clean isotropic [0, 1] flat-UV bays
@@ -1259,8 +1375,9 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
     }
     let stone = if flags & WESTERN_STONE != 0 { -129.0 } else { -124.0 }
     m.box(STONE, stone-1.25, stone+1.25, floor, floor+3.0/24.0, -2.0, 2.0)
-    m.box(GOLD, -134.0, -114.0, U+20.0, U+20.2, -10.0, 10.0)
-    m.box(GOLD, -114.0, -112.0, U+20.0, U+40.0, -10.0, 10.0)
+    if !high { m.box(GOLD, -134.0, -114.0, U+20.0, U+20.2, -10.0, 10.0) }
+    // The high Devir brings its own lining for this wall, 0.3 thick.
+    m.box(GOLD, if high { -113.7 } else { -114.0 }, -112.0, U+20.0, U+40.0, -10.0, 10.0)
     m.box(GOLD, -112.0, -72.0, U+40.0, U+40.2, -10.0, 10.0)
     m.box(GOLD, -72.0, -66.0, U+20.0, U+40.2, -10.0, 10.0)
     m.box(GOLD, -134.2, -134.0, U, U+20.0, -10.0, 10.0)
@@ -1329,11 +1446,18 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
             m.box(MARBLE, -149.4, -148.9, y + 6.0, y + 6.9, -25.35, 25.35)
         }
     }
-    m.box(MARBLE, -140.0, -114.0, U+20.2, U+40.2, -10.0, 10.0)
+    if high {
+        // The gold walls and ceiling of the upper Devir, inside a marble shell up to the roof storey.
+        m.table(DEVIR_40_PLAN)
+        m.box(MARBLE, -140.0, -134.3, U+20.2, U+40.2, -11.0, 11.0)
+        for j in 0..2 { m.box(MARBLE, -134.3, -112.0, U+21.0, U+40.2, sign(j)*10.3, sign(j)*11.0) }
+    } else {
+        m.box(MARBLE, -140.0, -114.0, U+20.2, U+40.2, -10.0, 10.0)
+    }
     m.box(MARBLE, -140.0, -66.0, U+40.2, U+100.0, -14.0, 14.0)
     m.box(GOLD, -140.4, -66.0, U+94.0, U+95.5, -14.4, 14.4)
     if detailed {
-        m.sanctuary_interior(floor)
+        m.sanctuary_interior(floor, high)
         // Sanctuary main-roof plain 3-amah marble Ma'akeh parapet (U+100..U+103) +
         // continuous 1-amah Koleh Orev iron blade strip (U+103..U+104; Middos 4:6; Rambam 4:3).
         let p0 = U + 100.0
@@ -1343,11 +1467,11 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
             let s = sign(j)
             m.box(MARBLE, -138.8, -64.8, p0, yc, s * 12.8, s * 14.0)
             m.box(MARBLE, -138.72, -64.72, yc, p1, s * 12.72, s * 14.08)
-            m.iron_blade(true, s * 13.4, -139.27, -65.53, p1, p1 + 1.0)
+            if blade { m.iron_blade(true, s * 13.4, -139.27, -65.53, p1, p1 + 1.0) }
         }
         m.box(MARBLE, -140.0, -138.8, p0, yc, -14.0, 14.0)
         m.box(MARBLE, -140.08, -138.72, yc, p1, -14.08, 14.08)
-        m.iron_blade(false, -139.4, -13.53, 13.53, p1, p1 + 1.0)
+        if blade { m.iron_blade(false, -139.4, -13.53, 13.53, p1, p1 + 1.0) }
     }
 }
 
@@ -1387,7 +1511,7 @@ priv fn Plan.altar(mut m: Plan, east: bool) {
 // The optional Soreg and ten-amah Chel follow the walks around the gate
 // approaches, extending east only when the women's court is present.
 @inline(never)
-priv fn Plan.fence(mut m: Plan, side: u64, line: f64, inward: f64, a: f64, b: f64, detailed: bool) {
+priv fn Plan.fence(mut m: Plan, side: u64, line: f64, inward: f64, a: f64, b: f64, detailed: bool, lattice: u32) {
     let edge = line+inward*0.34
     let start = if a == -202.0 { a+0.34 } else { a }
     let end = if side == 0 {
@@ -1407,10 +1531,10 @@ priv fn Plan.fence(mut m: Plan, side: u64, line: f64, inward: f64, a: f64, b: f6
             if q_hi - q_lo > 0.35 {
                 let q_mid = (q_lo + q_hi) * 0.5
                 // Crossed diagonal lattice bars (Middos 2:3) inside each Soreg bay.
-                m.strut(STONE, side, line, 0.09, q_lo, 0.32, q_mid, 1.44, 0.065)
-                m.strut(STONE, side, line, 0.09, q_lo, 1.44, q_mid, 0.32, 0.065)
-                m.strut(STONE, side, line, 0.09, q_mid, 0.32, q_hi, 1.44, 0.065)
-                m.strut(STONE, side, line, 0.09, q_mid, 1.44, q_hi, 0.32, 0.065)
+                m.strut(lattice, side, line, 0.09, q_lo, 0.32, q_mid, 1.44, 0.065)
+                m.strut(lattice, side, line, 0.09, q_lo, 1.44, q_mid, 0.32, 0.065)
+                m.strut(lattice, side, line, 0.09, q_mid, 0.32, q_hi, 1.44, 0.065)
+                m.strut(lattice, side, line, 0.09, q_mid, 1.44, q_hi, 0.32, 0.065)
             }
         }
     }
@@ -1423,15 +1547,17 @@ priv fn Plan.fence(mut m: Plan, side: u64, line: f64, inward: f64, a: f64, b: f6
 
 priv fn Plan.chel(mut m: Plan, flags: u32) {
     let detailed = flags & DETAILED_MASONRY != 0
+    // Wooden slats change only the lattice. The kerb, the posts and the rail stay stone.
+    let lattice = if flags & SOREG_CEDAR != 0 { CEDAR } else { STONE }
     let east = if flags & NASHIM != 0 { 197.0 } else { 121.0 }
     for i in 0..2 {
         let s = sign(i)
-        m.fence(i+1, 121.0, -1.0, -202.0, -12.5, detailed)
-        m.fence(i+1, 121.0, -1.0, 12.5, east, detailed)
-        m.fence(0, east, -1.0, s*12.5, s*121.0, detailed)
-        m.fence(0, -202.0, 1.0, s*51.5, s*121.0, detailed)
+        m.fence(i+1, 121.0, -1.0, -202.0, -12.5, detailed, lattice)
+        m.fence(i+1, 121.0, -1.0, 12.5, east, detailed, lattice)
+        m.fence(0, east, -1.0, s*12.5, s*121.0, detailed, lattice)
+        m.fence(0, -202.0, 1.0, s*51.5, s*121.0, detailed, lattice)
     }
-    if flags & OPEN_YARD != 0 { m.fence(0, -202.0, 1.0, -51.5, 51.5, detailed) }
+    if flags & OPEN_YARD != 0 { m.fence(0, -202.0, 1.0, -51.5, 51.5, detailed, lattice) }
 }
 
 priv fn arc(r: f64, y: f64, i: u64) -> Point {
@@ -1462,6 +1588,49 @@ priv fn Plan.half_round(mut m: Plan) {
             if j > 0 { m.face(finish, arc(r-0.62, y, i), arc(r-0.62, y, i+1), b, a) }
         }
     }
+}
+
+// On both sides of the half round the same fifteen steps go on along the wall, as Tiferes
+// Yisrael has them. Each one shows a tread from the step above, a riser and an end.
+priv fn Plan.step_wings(mut m: Plan) {
+    let back = WING_FACE
+    for i in 0..16u64 {
+        // A millimetre lower than the half round, so that the joint never flickers.
+        let top = STEP_WINGS[3*i] - 0.002
+        let below = if i == 15 { WING_FOOT } else { STEP_WINGS[3*i+3] - 0.002 }
+        let radius = STEP_WINGS[3*i+1] - 0.02
+        let front = STEP_WINGS[3*i+2]
+        let finish = if i > 0 && i % 5 == 0 { GOLD } else { MARBLE }
+        for j in 0..2 {
+            let s = sign(j)
+            let ring = p(back, top, s * wing_seam(radius, back))
+            for k in 1..=3 {
+                let x = back + (front - back) * k.to_f64() / 3.0
+                let next = p(x, top, s * wing_seam(radius, x))
+                let end = p(x, top, s * WING_END)
+                let end0 = p(ring.x, top, s * WING_END)
+                if j == 0 { m.face(finish, ring, next, end, end0) } else { m.face(finish, ring, end0, end, next) }
+                ring = next
+            }
+            let foot = p(front, below, ring.z)
+            let far = p(front, top, s * WING_END)
+            let far_foot = p(front, below, s * WING_END)
+            let rear = p(WING_FACE, top, s * WING_END)
+            let rear_foot = p(WING_FACE, below, s * WING_END)
+            if j == 0 {
+                m.face(MARBLE, foot, far_foot, far, ring)
+                m.face(MARBLE, far_foot, rear_foot, rear, far)
+            } else {
+                m.face(MARBLE, foot, ring, far, far_foot)
+                m.face(MARBLE, far_foot, far, rear, rear_foot)
+            }
+        }
+        back = front
+    }
+}
+
+priv fn wing_seam(radius: f64, x: f64) -> f64 {
+    std.f64.sqrt(radius * radius - (x - 100.0) * (x - 100.0))
 }
 
 // Optional Third House adaptation in specs/shittos.ts. Keep both side
@@ -1532,10 +1701,24 @@ priv fn Plan.nashim(mut m: Plan, detailed: bool) {
     m.half_round()
 }
 
-priv fn architecture(mut m: Plan, flags: u32) {
+// Readings that only add to another one bring it along, and the Ramchal plan takes the place of
+// every reading of the Outer Court. Masks below 1024 pass unchanged.
+priv fn settle(asked: u32) -> u32 {
+    let flags = asked
+    if flags & SOREG_CEDAR != 0 { flags = flags | SOREG }
+    if flags & FULL_STEPS != 0 { flags = flags | NASHIM }
+    if flags & MASTER_RAMCHAL != 0 {
+        flags = flags & ~(OPEN_YARD | SOREG | SOREG_CEDAR | TALL_EILIM | RITZPAH_COLUMNS)
+    }
+    flags
+}
+
+priv fn architecture(mut m: Plan, asked: u32) {
+    let flags = settle(asked)
     m.mount(flags)
     if flags & SOREG != 0 { m.chel(flags) }
     if flags & NASHIM != 0 { m.nashim(flags & DETAILED_MASONRY != 0) }
+    if flags & FULL_STEPS != 0 { m.step_wings() }
     m.house(flags)
     if flags & LIVE_ALTAR == 0 { m.altar(flags & EAST_RAMP != 0) }
 }
