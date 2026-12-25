@@ -31,7 +31,8 @@ import { APPROACH_LEVEL, PLATFORM_HALF, terrainHeightAt } from '../engine/scene'
 import { tagSource } from '../engine/sourceTags';
 import { markShadowOnly } from '../engine/visibility';
 import { applyBoxUV, type MaterialLibrary } from '../materials/textures';
-import { buildHuldahInterior, huldahLayout, southernSteps } from './huldahInteriors';
+import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
+import { southernSteps } from './southernFlights';
 import {
   FLAG_TILE,
   PAVE_BAND,
@@ -1463,6 +1464,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       const paved = y === landing ? 0.1 : 0;
       addSegmentBox(stoneParts, sw, se, u - half, u + half, bottom, y - paved, d0, d1, 4.8);
       if (paved) addSegmentBox(paveParts, sw, se, u - half, u + half, y - paved, y, d0, d1, 3.6);
+      if (d0 > steps.end - 1e-6) continue; // the parapets stop where the real flight ends
       for (const s of [-1, 1] as const) {
         const outer = s * (half + cheek!.wide);
         addSegmentBox(stoneParts, sw, se, u + Math.min(s * half, outer), u + Math.max(s * half, outer), bottom, y + cheek!.rise, d0, d1);

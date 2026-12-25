@@ -70,7 +70,8 @@ import { buildArea, registerInteriorEnvMaterial } from './templeArchitecture';
 import { addMacroVariation, applyBoxUV, disposeMaps } from '../materials/textures';
 import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
 import { buildSecondTempleArchaeology } from './secondTempleArchaeology';
-import { buildHuldahInterior, huldahLayout, huldahSill, southernSteps } from './huldahInteriors';
+import { buildHuldahInterior, huldahLayout, huldahSill } from './huldahInteriors';
+import { southernSteps } from './southernFlights';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
   GLSL_NOISE,

@@ -9,7 +9,7 @@ import {
 } from '../data/herodianMount'
 import { terrainHeightAt } from '../engine/scene'
 import { tagSource } from '../engine/sourceTags'
-import { southernSteps } from './huldahInteriors'
+import { southernSteps } from './southernFlights'
 import { GLSL_NOISE } from '../materials/shaders'
 
 export type PresentDayMode = 'off' | 'overlay' | 'present_only'
@@ -1440,7 +1440,7 @@ function southernGates(stone: Masonry) {
       stone.use(DRESSED, PALE).arch(at, landing + 5.2, 0.3, 2.2, 0.7, 0, 2.7)
       for (const side of [-2.45, 2.45]) stone.box(at + side, landing, 0.3, 0.5, 7.9, 0.7)
     }
-    // Narrow treads alternate with broad ones, as they do on the site. They end on the ground, at most 18.4 m from the wall.
+    // Narrow treads alternate with broad ones, as they do on the site. They end on the ground, about 19 m from the wall.
     stone.use(DRESSED, 0xddcda9)
     for (const { d0, d1, y } of [{ d0: 0, d1: start, y: landing }, ...steps.treads]) {
       const bottom = Math.min(steps.base(d0), steps.base(d1))

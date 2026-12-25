@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import { AMAH_STANDARDS, templeAmosToWorldMeters } from '../data/units';
 import {
-  HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS, HULDAH_SLOPE_DEG, MOUNT_DECK, mountLevels, type Point2,
+  HERODIAN_SURVEY, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS, HULDAH_SLOPE_DEG, MOUNT_DECK, mountLevels, todayPaving, type Point2,
 } from '../data/herodianMount';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV } from '../materials/textures';
@@ -77,21 +77,30 @@ const SOUTHERN_STEPS: Record<MountLayer, {
  * The Southern Steps of one layer, in metres, with `d` out from the wall. The builders lay exactly these stones, and the walker,
  * the camera and the figures stand on them: `floor` is the finished surface, and nothing stands out over a tread.
  *
- * Herod's Mount grows with the amah, but the hill stays as it is. Below the real flight (`end`) the steps therefore go on, as steep
- * as people can walk, until they reach the hill at every amah (`last`). At 48 cm that part lies in the ground.
+ * The real flight ends (`end`) on the smooth hillside. The hill is drawn as a net of large flat triangles, with half as many lines
+ * at the low quality, and in places that ground lies more than a metre lower. Herod's Mount also grows with the amah, while the
+ * hill stays as it is. The steps therefore go on until the last one (`last`) is no more than a riser above the lowest ground that
+ * is drawn, at every quality and every amah. Where the ground is higher, it covers that part. The parapets stop at `end`.
+ *
+ * `terrain` is the smooth hillside and `lowest` the lowest ground that is drawn, both in metres of the world. The builders and the
+ * walker use `southernSteps` of `southernFlights.ts`, which knows both. Without `lowest` only the part below `end` differs.
  */
-export function southernSteps(layer: MountLayer, bays: GateBays, terrain: (x: number, z: number) => number) {
+export function southernSteps(
+  layer: MountLayer, bays: GateBays, terrain: (x: number, z: number) => number, lowest: (x: number, z: number) => number = terrain,
+) {
   const { width: widths, start, room, top, ground, cheek } = SOUTHERN_STEPS[layer];
   const width = widths[bays];
   const [x, z] = HERODIAN_WORLD_METERS[bays === 2 ? 'doubleGate' : 'tripleGate'];
   const cos = Math.cos(HERODIAN_WALLS_AMOS.southYaw), sin = Math.sin(HERODIAN_WALLS_AMOS.southYaw);
+  /** A place in the world: `u` across and `d` out from the gate, in the metres of the layer at `scale`. */
+  const place = (u: number, d: number, scale: number): Point2 => {
+    const [wx, , wz] = templeAmosToWorldMeters((x + u * cos + d * sin) / AMAH, 0, (z - u * sin + d * cos) / AMAH, scale);
+    return [wx, wz];
+  };
   /** Lowest and highest ground across the flight and its parapets, in the metres of the layer at `scale`. */
   const across = (d: number, scale: number): [number, number] => {
     const half = width / 2 + (cheek?.wide ?? 0);
-    const heights = [-1, -0.5, 0, 0.5, 1].map((s) => {
-      const [wx, , wz] = templeAmosToWorldMeters((x + s * half * cos + d * sin) / AMAH, 0, (z - s * half * sin + d * cos) / AMAH, scale);
-      return (terrain(wx, wz) + ground) / scale;
-    });
+    const heights = [-1, -0.5, 0, 0.5, 1].map((s) => (terrain(...place(s * half, d, scale)) + ground) / scale);
     return [Math.min(...heights), Math.max(...heights)];
   };
   // The flight goes down to the lowest ground along its width, so nobody meets a riser that stands clear of the ground. Where
@@ -103,12 +112,27 @@ export function southernSteps(layer: MountLayer, bays: GateBays, terrain: (x: nu
   const landing = huldahSill(layer) + top;
   const treads = chuldahSteps(landing, hillside, start, room);
   const { d1: end, y: foot } = treads.at(-1)!;
-  const scales = layer === 'sheni' ? Object.values(AMAH_STANDARDS).map(({ meters }) => meters / AMAH) : [1];
-  const reached = ({ d1, y }: Tread): boolean => scales.every((scale) => scale === 1 || y <= across(d1, scale)[0]);
+  // The largest amah comes first, since its flight is the last one to reach the hill.
+  const scales = layer === 'sheni' ? Object.values(AMAH_STANDARDS).map(({ meters }) => meters / AMAH).sort((p, q) => q - p) : [1];
+  /** The lowest ground under a walker at a place. Today's paving lies over the hill. */
+  const lowestFooting = (wx: number, wz: number): number => {
+    const hill = lowest(wx, wz);
+    if (layer !== 'presentDay') return hill;
+    const { originX } = HERODIAN_SURVEY;
+    const { away, height } = todayPaving(wx - originX, wz, (px, pz) => terrain(px + originX, pz));
+    return lerp(Math.max(hill, height), hill, Math.min(1, away / 3));
+  };
+  /** Whether people can step from this tread on to the ground, all along its width. */
+  const reached = ({ d1, y }: Tread): boolean => scales.every((scale) => {
+    for (let i = 0; i <= 24; i++) if (y > lowestFooting(...place((i / 24 - 0.5) * width, d1, scale)) / scale + SOUTHERN_STEP.riser) return false;
+    return true;
+  });
+  // Herod's flight goes on as steep as people can walk, and the others at their own pace.
+  const [narrow, broad] = treads as [Tread, Tread];
+  const pace = layer === 'sheni' ? STEEPEST : { narrow: narrow.d1 - narrow.d0, broad: broad.d1 - broad.d0, riser: landing - narrow.y };
   while (!reached(treads.at(-1)!) && treads.length < 400) {
     const { d1, y } = treads.at(-1)!;
-    const long = treads.length % 2 ? STEEPEST.broad : STEEPEST.narrow;
-    treads.push({ d0: d1, d1: d1 + long, y: y - STEEPEST.riser });
+    treads.push({ d0: d1, d1: d1 + (treads.length % 2 ? pace.broad : pace.narrow), y: y - pace.riser });
   }
   const last = treads.at(-1)!;
   /** Finished height of the landing or of the tread at `d`. */

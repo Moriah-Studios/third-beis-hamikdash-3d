@@ -18,7 +18,8 @@ export { chizkiyahuTunnelInfo } from '../data/chizkiyahuTunnel';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
-import { huldahCeiling, huldahColumn, huldahLayout, huldahSill, southernSteps } from '../builders/huldahInteriors';
+import { huldahCeiling, huldahColumn, huldahLayout, huldahSill } from '../builders/huldahInteriors';
+import { southernSteps } from '../builders/southernFlights';
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_PORTAL_CHEEKS, ULAM_TABLES,

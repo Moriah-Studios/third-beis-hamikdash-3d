@@ -8,6 +8,7 @@
  * and the cisterns. It compares the drawn stairs with the ground of the app, and walks them at every size of the amah.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { createServer } from 'vite';
 
@@ -28,7 +29,8 @@ try {
   const { CinematicFlythrough, WalkGround } = await load('cinematic/flythrough');
   const { AMAH_STANDARDS, templeAmosToWorldMeters } = await load('data/units');
   const SIZES = Object.values(AMAH_STANDARDS).map(({ meters }) => meters);
-  const { huldahLayout, huldahSill, huldahCeiling, chuldahSteps, southernSteps, SOUTHERN_STEP } = await load('builders/huldahInteriors');
+  const { huldahLayout, huldahSill, huldahCeiling, chuldahSteps, SOUTHERN_STEP } = await load('builders/huldahInteriors');
+  const { southernSteps } = await load('builders/southernFlights');
 
   // -------------------------------------------------------------------------
   console.log('1. The survey table');
@@ -221,6 +223,9 @@ try {
     return walk;
   };
 
+  // The scene needs this file through `engine/portalCells.ts`. If it imports the scene in turn, the built app does not start.
+  assert.doesNotMatch(readFileSync(new URL('../src/builders/huldahInteriors.ts', import.meta.url), 'utf8'), /from '\.\.\/engine\/scene'/, 'huldahInteriors.ts must not import the scene');
+
   // The walker stands on the same treads and stops at the same parapets as are drawn: every tread, near both of its edges.
   for (const [layer, root] of Object.entries(layers)) for (const [gate, bays] of [['doubleGate', 2], ['tripleGate', 3]]) {
     const steps = southernSteps(layer, bays, terrainHeightAt);
@@ -247,7 +252,7 @@ try {
         }
         // Today's excavations have a paving, which covers the lowest treads where the ground is higher. The baths of the Ophel lie on
         // the hill, over the lowest part of Herod's flight, which only a larger amah lifts out of the ground.
-        const covered = layer === 'presentDay' || (layer === 'sheni' && d > steps.end);
+        const covered = layer === 'presentDay' || d > steps.end;
         if (!covered || drawn < y - 0.002) near(drawn, want, 0.002, `${where}: drawn stone`);
         near(solid, want, 0.002, `${where}: solid of the walker`);
         seen++;
@@ -570,7 +575,7 @@ try {
     for (const coarse of [false, true]) {
       hills.setCoarse(coarse);
       const quality = coarse ? 'low quality' : 'high quality';
-      let places = 0, off = 0;
+      let places = 0, off = 0, crossings = 0;
       for (const layer of Object.keys(layers)) for (const [gate, bays] of [['doubleGate', 2], ['tripleGate', 3]]) {
         const steps = southernSteps(layer, bays, terrainHeightAt);
         const half = steps.width / 2;
@@ -595,10 +600,35 @@ try {
             for (let d = steps.last + 0.02; d < steps.last + 4; d += 0.33) check(u, d);
           }
           if (layer === 'presentDay' && bays === 2) check(-9.3, 18.46158); // where he once stood 0.7 m over the paving
+          // Without a stop from the hill up to the top tread and down again, in 14 lines from one edge of the flight to the other. The
+          // piers of the gate stand on the landing.
+          for (const u of [...[-1, -0.83, -0.67, -0.5, -0.33, -0.17, 0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].map((s) => s * (half - 0.4)), 1.68]) for (const down of [false, true]) {
+            const way = [];
+            for (let d = steps.start + 0.15; d < steps.last + 6; d += 0.1) way.push(d);
+            if (!down) way.reverse();
+            const spot = (d) => {
+              const [x, , z] = templeAmosToWorldMeters((W[gate][0] + u * cos + d * sin) / AMAH, 0, (W[gate][1] - u * sin + d * cos) / AMAH, scale);
+              return [walk.amosX(x), z / meters];
+            };
+            let feet = walk.stand(...spot(way[0]));
+            for (const d of way) {
+              const [x, z] = spot(d);
+              const where = `${layer} ${gate}, amah ${meters}, ${quality}, ${u.toFixed(2)} m across, on the way ${down ? 'down' : 'up'}`;
+              const next = [...walk.step(feet, x - feet[0], z - feet[2])];
+              near(Math.hypot(next[0] - x, next[2] - z), 0, 1e-6, `${where}: stopped ${d.toFixed(2)} m out, at ${(feet[1] * meters).toFixed(2)} m, before ground at ${(walk.floor(x, z, feet[1] + 3) * meters).toFixed(2)} m`);
+              // Where the steps end he goes down no more than a riser, and a little for the slope of the hill.
+              if (Math.abs(d - steps.last) < 0.15) within((next[1] - feet[1]) * meters / scale, -SOUTHERN_STEP.riser - 0.12, SOUTHERN_STEP.riser + 0.12, `${where}: the last step on to the ground`);
+              feet = next;
+            }
+            if (!down) near(feet[1] * meters / scale, steps.treads[0].y, 1e-6, `${layer} ${gate}, amah ${meters}, ${quality}: he comes up to the top tread`);
+            crossings++;
+          }
         }
       }
       assert.ok(places > 3000 && off > 0.4, `${quality}: only ${places} places, up to ${off.toFixed(2)} m from the smooth hill`);
       console.log(`  PASS  ${quality}: ${places} places at the foot of 6 flights, where the drawn ground is up to ${off.toFixed(2)} m off the smooth hill`);
+      assert.equal(crossings, 6 * SIZES.length * 14 * 2);
+      console.log(`  PASS  ${quality}: ${crossings} walks up and down 6 flights without a stop, at ${SIZES.length} sizes of the amah`);
     }
   } finally {
     hills.setCoarse(false);
