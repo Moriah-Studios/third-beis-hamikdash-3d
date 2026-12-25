@@ -715,7 +715,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   maasehChoshevWeave: {
     rashi_lion_eagle: { en: 'Two contrasting figures on opposite faces: lion on one side, eagle on the reverse in four matte yarns (Rashi, Gur Aryeh, Mizrachi & Sifsei Chachamim)', he: 'שתי צורות שונות משני הצדדים: ארי מצד זה ונשר מצד זה בארבעה מינים ללא זהב (רש״י, גור אריה, מזרחי ושפתי חכמים)' },
-    rambam_matched_faces: { en: 'Same woven keruv figure visible on both front and back faces — lion on both sides in four matte yarns (Rambam, Kesef Mishneh, Mishneh LaMelech & Malbim)', he: 'אותה צורה ארוגה נראית משני צדדין פנים ואחור — ארי מכאן וארי מכאן בארבעה מינים ללא זהב (רמב״ם, כסף משנה, משנה למלך ומלבי״ם)' },
+    rambam_matched_faces: { en: 'Same woven figure visible on both front and back faces — illustrated with matching four-yarn lion weave on both sides (Rambam, Kesef Mishneh, Mishneh LaMelech & Malbim)', he: 'אותה צורה ארוגה נראית משני צדדין פנים ואחור — מומחשת בדגם באריג ארי תואם משני הצדדים (רמב״ם, כסף משנה, משנה למלך ומלבי״ם)' },
   },
 };
 

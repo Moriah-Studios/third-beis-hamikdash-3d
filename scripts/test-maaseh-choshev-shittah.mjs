@@ -90,12 +90,20 @@ try {
   assertCleanContent([ctrl.en, ctrl.he], 'SHITTAH_CONTROLS.maasehChoshevWeave');
   assertNoRambanAttribution([ctrl.en, ctrl.he], 'SHITTAH_CONTROLS.maasehChoshevWeave');
 
-  // Verify halachic accuracy of both options (C1)
+  // Verify halachic accuracy of both options (C1, H-A, L-B)
   assert.match(ctrl.en.optionA.label, /Rashi.*Gur Aryeh.*Mizrachi/i, 'optionA must align Gur Aryeh & Mizrachi with Rashi');
+  assert.doesNotMatch(ctrl.en.optionA.description, /single-sided needlework/i, 'H-A: Rashi rokem is NOT single-sided needlework');
+  assert.match(ctrl.en.optionA.description, /needlework that shows the same figure on both sides/i, 'H-A: must state Rashi Yoma 72b same-figure-both-sides rokem');
+  assert.doesNotMatch(ctrl.he.optionA.description, /מעשה מחט הנראה מצד אחד בלבד/, 'H-A: HE Rashi rokem must not be single-sided');
+  assert.match(ctrl.he.optionA.description, /שכצורתו מכאן כך צורתו מכאן/, 'H-A: HE must quote Rashi Yoma 72b same-figure-both-sides rokem');
   assert.match(ctrl.en.optionB.description, /ba’arigah|woven on the loom/i, 'optionB must reflect Rambam 8:15 woven rokem');
-  assert.match(ctrl.en.optionB.description, /same woven keruv figure on both front and back faces/i);
+  assert.match(ctrl.en.optionB.description, /naming no specific animal/i, 'L-B: must note Rambam names no specific animal');
+  assert.match(ctrl.en.optionB.description, /same woven figure on both front and back faces/i);
+  assert.match(ctrl.en.optionB.description, /illustrative.*lion/i, 'L-B: must label rendered lion as illustrative');
   assert.match(ctrl.he.optionB.description, /באריגה/, 'HE optionB must mention באריגה for Rambam 8:15');
   assert.match(ctrl.he.optionB.description, /ארי מכאן וארי מכאן/, 'HE optionB must cite Malbim/Mishneh LaMelech');
+  assert.match(ctrl.he.optionB.description, /בלי לפרש.*בעל חי/, 'L-B: HE must note Rambam names no specific animal');
+  assert.match(ctrl.he.optionB.description, /ההמחשה/, 'L-B: HE must label rendered lion as illustrative');
 
   // Presets wired cleanly: rambam_rebbe -> rambam_matched_faces, ramban_mishkan -> default (no Ramban override!)
   const rambamRebbe = shittos.SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe');
@@ -143,7 +151,7 @@ try {
   assertCleanContent([enEntry, heEntry], 'maaseh_choshev_weave');
   assertNoRambanAttribution([enEntry, heEntry], 'maaseh_choshev_weave');
 
-  // Verify C1/M4/L2 specifics on maaseh_choshev_weave
+  // Verify C1/H-A/H-B/M4/L-B/L-C/L2 specifics on maaseh_choshev_weave
   assert.doesNotMatch(enEntry.summary, /Rishonim/i, 'L2: must not call Gur Aryeh / Mizrachi Rishonim');
   assert.doesNotMatch(heEntry.summary, /בראשונים/, 'L2: must not call Gur Aryeh / Mizrachi ראשונים');
   assert.match(enEntry.summary, /by weaving \(ba’arigah\)/i, 'C1: must state Rambam 8:15 woven rokem');
@@ -151,6 +159,32 @@ try {
   assert.match(heEntry.citations[4].note, /משני צדדין פנים ואחור/, 'C1: HE Rambam 8:15 citation must quote פנים ואחור');
   assert.match(enEntry.reconciliation, /single double-sided sheet/i, 'M4: must note single double-sided Yerios canopy honestly');
   assert.match(heEntry.reconciliation, /כיריעה דו־צדדית אחת/, 'M4: HE must note single double-sided Yerios canopy honestly');
+
+  // H-A: Rashi's ma'aseh rokem is same-figure-both-sides needlework (NOT single-sided); Yoma 72b not glossed as one-sided
+  const enCardBlob = flatStrings(enEntry).join(' ');
+  const heCardBlob = flatStrings(heEntry).join(' ');
+  assert.doesNotMatch(enCardBlob, /single-sided needlework|one-sided ma’aseh rokem/i, 'H-A: EN must never describe Rashi rokem or Yoma 72b partzuf echad as one-sided');
+  assert.doesNotMatch(heCardBlob, /מעשה מחט הנראה מצד אחד בלבד/, 'H-A: HE must never describe Rashi rokem as single-sided');
+  assert.match(enEntry.summary, /needlework that shows the same figure on both sides/i, 'H-A: EN summary must state Rashi same-figure-both-sides rokem');
+  assert.match(enEntry.citations[2].note, /needlework that shows the same figure on both sides/i, 'H-A: EN Rashi citation must state same-figure-both-sides rokem');
+  assert.match(heEntry.summary, /שכצורתו מכאן כך צורתו מכאן/, 'H-A: HE summary must quote Rashi Yoma 72b');
+  assert.match(heEntry.citations[2].note, /שכצורתו מכאן כך צורתו מכאן/, 'H-A: HE Rashi citation must quote Yoma 72b');
+
+  // H-B: Kesef Mishneh 8:15 only explains Rambam reads Gemara literally while Rashi interprets differently
+  assert.doesNotMatch(enEntry.citations[5].note, /woven rather than needlework|underscores/i, 'H-B: Kesef Mishneh does not underscore woven rokem');
+  assert.match(enEntry.citations[5].note, /reads the Gemara literally.*Rashi interprets it differently/i, 'H-B: Kesef Mishneh must state literal reading vs Rashi');
+  assert.doesNotMatch(heEntry.citations[5].note, /באריגה ולא במחט|ומדגיש/, 'H-B: HE Kesef Mishneh must not claim woven-rokem emphasis');
+  assert.match(heEntry.citations[5].note, /כפשטה.*בעניין אחר/, 'H-B: HE Kesef Mishneh must quote כפשטה vs בעניין אחר');
+
+  // L-B & L-C: Rambam names no specific animal (illustrative lion); Mizrachi lav davka vs Sifsei Chachamim davka (no Yechezkel 1:10 attribution to Sifsei Chachamim)
+  assert.match(enEntry.reconciliation, /illustrative.*lion/i, 'L-B: EN reconciliation must label lion weave as illustrative');
+  assert.match(heEntry.reconciliation, /ההמחשה/, 'L-B: HE reconciliation must label lion weave as illustrative');
+  assert.match(enEntry.citations[3].note, /Mizrachi.*lav davka.*Sifsei Chachamim.*davka/i, 'L-C: EN must distinguish Mizrachi lav davka vs Sifsei Chachamim davka');
+  assert.match(heEntry.citations[3].note, /מזרחי.*לאו דווקא.*שפתי חכמים.*דווקא/, 'L-C: HE must distinguish Mizrachi לאו דווקא vs Sifsei Chachamim דווקא');
+  assert.doesNotMatch(enCardBlob, /Sifsei Chachamim.*Yechezkel/i, 'L-C: do not claim Sifsei Chachamim cites Yechezkel 1:10');
+  assert.doesNotMatch(heCardBlob, /שפתי חכמים.*יחזקאל/, 'L-C: HE do not claim Sifsei Chachamim cites Yechezkel 1:10');
+  assert.doesNotMatch(flatStrings(sourcesMod.SOURCE_MAP.paroches).join(' '), /Sifsei Chachamim citing Yechezkel/i, 'L-C: paroches EN must not attribute Yechezkel 1:10 to Sifsei Chachamim');
+  assert.doesNotMatch(flatStrings(sourcesHeMod.SOURCE_ENTRIES_HE.paroches).join(' '), /שפתי חכמים על פי יחזקאל/, 'L-C: paroches HE must not attribute Yechezkel 1:10 to Sifsei Chachamim');
 
   // L2: Divrei HaYamim II 1:3-6 citation note in givon_bamah_gedolah must stay concise (no padded weave dispute)
   const givonEn = sourcesMod.SOURCE_MAP.givon_bamah_gedolah;
@@ -219,6 +253,13 @@ try {
 
     assertCleanContent([locCtrl, sums, title], `${lang}.maasehChoshevWeave`);
     assertNoRambanAttribution([locCtrl, sums, title], `${lang}.maasehChoshevWeave`);
+    // H-A across all 4 extra locales: reject one-sided needlework wording for Rashi's rokem
+    const locBlob = flatStrings([sums, sourcesPack.maaseh_choshev_weave]).join(' ');
+    assert.doesNotMatch(
+      locBlob,
+      /aguja de una sola cara|aiguille d’une seule face|односторонней вышивки иглой|מעשה מחט אויף איין זייט/i,
+      `H-A (${lang}): Rashi rokem must not be described as single-sided needlework`,
+    );
     if (lang === 'yi') {
       assertZeroLatin([locCtrl, sums, title], 'yi.maasehChoshevWeave');
     }
@@ -402,7 +443,19 @@ try {
   assert.doesNotMatch(choshevSrc, /CanvasTexture|drawWovenStar|drawWovenRosette/i, 'M1: must use vetted tapestry textures, not synthetic stars/rosettes');
   const mainSrc = readFileSync(resolve(ROOT, 'src/main.ts'), 'utf8');
   assert.doesNotMatch(mainSrc, /restoreMaasehChoshevOriginals/, 'M2: main.ts must never pre-restore before async photo downloads');
-  console.log('  PASS  choshevTextures.ts vetted mirror, zero-flicker reload, L1 guards, 0-leak disposal & static guardrails verified.');
+  assert.match(
+    mainSrc,
+    /reloadPhotorealisticTextures\(\s*materials,\s*engine\.renderer,\s*toMaterialQuality\(quality\),\s*maps,\s*syncMaasehChoshevWeave,?\s*\)/,
+    'L-A: main.ts must pass syncMaasehChoshevWeave callback into reloadPhotorealisticTextures',
+  );
+  const photoSrc = readFileSync(resolve(ROOT, 'src/materials/photoTextures.ts'), 'utf8');
+  const reloadIdx = photoSrc.indexOf('export async function reloadPhotorealisticTextures');
+  const reloadBody = photoSrc.slice(reloadIdx);
+  const applyIdx = reloadBody.indexOf('applyBaseUpgrades(materials, photos');
+  const cbIdx = reloadBody.indexOf('onBaseUpgradesApplied?.()');
+  const charAwaitIdx = reloadBody.indexOf('await Promise.all(lastCharacterTargets');
+  assert.ok(applyIdx > 0 && cbIdx > applyIdx && cbIdx < charAwaitIdx, 'L-A: onBaseUpgradesApplied must run synchronously after applyBaseUpgrades and before awaiting character photos');
+  console.log('  PASS  choshevTextures.ts vetted mirror, zero-flicker reload, L1/L-A guards, 0-leak disposal & static guardrails verified.');
 
   console.log('\nALL MA’ASEH CHOSHEV SHITTAH & SOURCES CHECKS PASSED.');
 } finally {

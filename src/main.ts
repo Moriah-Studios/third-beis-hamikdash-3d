@@ -6501,7 +6501,13 @@ async function boot(): Promise<Temple> {
         setShowPeople(true);
       }
       void ensureSkinMaps().then(async (maps) => {
-        const reloaded = await reloadPhotorealisticTextures(materials, engine.renderer, toMaterialQuality(quality), maps);
+        const reloaded = await reloadPhotorealisticTextures(
+          materials,
+          engine.renderer,
+          toMaterialQuality(quality),
+          maps,
+          syncMaasehChoshevWeave,
+        );
         syncMaasehChoshevWeave();
         if (reloaded) {
           architecture.syncMaterials();

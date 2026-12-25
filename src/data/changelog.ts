@@ -26,7 +26,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     date: { en: 'December 25, 2026', he: '25 בדצמבר 2026' },
     title: { en: 'Ma’aseh Choshev tapestry views & sources', he: 'שיטות אריגת מעשה חושב והמקורות' },
     en: [
-      'Compare the two classical halachic readings of the four-yarn keruvim ma’aseh choshev tapestry on the 3D Paroches across all seven eras: Rashi (with Gur Aryeh, Mizrachi and Sifsei Chachamim — lion on one face and eagle on the reverse) versus Rambam (Hilchos Klei HaMikdash 8:15, Kesef Mishneh, Mishneh LaMelech and Malbim — the same woven lion figure on both front and back faces).',
+      'Compare the two classical halachic readings of the four-yarn keruvim ma’aseh choshev tapestry on the 3D Paroches across all seven eras: Rashi (with Gur Aryeh, Mizrachi and Sifsei Chachamim — lion on one face and eagle on the reverse) versus Rambam (Hilchos Klei HaMikdash 8:15, Kesef Mishneh, Mishneh LaMelech and Malbim — the same woven figure on both front and back faces, illustrated with matching lion weave on both sides).',
       'Read the new Ma’aseh Choshev source guide and expanded notes across the Paroches, Mishkan, and Givon cards in all six languages.',
     ],
     he: [
