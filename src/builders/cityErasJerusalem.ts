@@ -19,14 +19,19 @@
 import * as THREE from 'three';
 import { AMAH, WATER_PATH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
+import { HERODIAN_WORLD_METERS } from '../data/herodianMount';
+import { reservedIntraMuralGezeirosSites } from '../data/tenGezeiros';
 import { SCALE_PIVOT_METERS } from '../data/units';
-import { MOUNT_APPROACHES, gradedTerrainHeightAt, modernPerimeter, polarGridMinHeightAt } from '../engine/scene';
+import {
+  MOUNT_APPROACHES, drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, polarGridMinHeightAt, terrainHeightAt,
+} from '../engine/scene';
 import { seededRandom } from '../materials/shaders';
 import {
-  CellSolids, CityExpansion, FOUR_ROOM, FOOT, Solids, TINT, distanceToLine, drapedWay, fourRoomHouse, inside, lotOn, seatOn, wallAlong,
+  CellSolids, CityExpansion, FOUR_ROOM, Solids, TINT, distanceToLine, drapedWay, inside, lotOn, seatOn, wallAlong,
   type CityMaterials, type Ground, type Lot, type Rgb,
 } from './cityErasKit';
 import { BROAD_WALL, EZRA_CROSS_WALL, EZRA_NORTH_WALL, EZRA_WALL, FIRST_WALL, RISHON_WALLS, SECOND_WALL, THIRD_WALL } from './jerusalemWalls';
+import { buildTenGezeirosCityFeatures } from './tenGezeiros';
 
 type Pt = readonly [number, number];
 type Rect = readonly [x0: number, x1: number, z0: number, z1: number];
@@ -45,7 +50,33 @@ export interface CitySite {
   mountHalf: number;
 }
 
-const ground: Ground = { top: gradedTerrainHeightAt, low: polarGridMinHeightAt };
+/** Deep foundation skirt depth (m) extending cleanly beneath both fine and coarse terrain triangles on steep slopes. */
+const DEEP_FOOT = 9.2;
+
+const minRenderedGroundAt = (x: number, z: number): number => min(
+  polarGridMinHeightAt(x, z),
+  terrainHeightAt(x, z),
+  drawnTerrainHeightAt(x, z, false),
+  drawnTerrainHeightAt(x, z, true),
+);
+
+/** Conservative coarse-grid depression envelope around the Bayis Rishon Givati Moat carve (`z ∈ [318, 366]`, bleeding on stride-2 triangles to `z ≈ 392`). */
+const rishonMoatCoarseMargin = (x: number, z: number): number => {
+  if (x <= -94 || x >= 94 || z <= 302 || z >= 394) return 0;
+  const dx = max(0, -68 - x, x - 68);
+  const dz = max(0, 322 - z, z - 362);
+  const dist = hypot(dx, dz);
+  if (dist >= 32) return 0;
+  const t = dist / 32;
+  const w = 1 - t * t * (3 - 2 * t);
+  return 16.5 * w;
+};
+
+const ground: Ground = { top: gradedTerrainHeightAt, low: minRenderedGroundAt };
+const rishonGround: Ground = {
+  top: gradedTerrainHeightAt,
+  low: (x, z) => minRenderedGroundAt(x, z) - rishonMoatCoarseMargin(x, z),
+};
 
 // ---------------------------------------------------------------------------------------------------
 // Ground plan
@@ -74,12 +105,17 @@ class Plot {
   isOpen(x: number, z: number): boolean { return this.open(x, z); }
 
   free(x: number, z: number, w: number, d: number, yaw: number): boolean {
-    return Plot.sweep(x, z, w, d, yaw, 2.6, this.open)
-      && Plot.sweep(x, z, w - 0.6, d - 0.6, yaw, 0.9, (px, pz) => !this.used.has(Plot.key(px, pz)));
+    return this.freeWith(this.open, x, z, w, d, yaw);
+  }
+
+  /** Checks both a custom openness predicate and this plot's shared occupied cells across the full rotated footprint. */
+  freeWith(open: (x: number, z: number) => boolean, x: number, z: number, w: number, d: number, yaw: number): boolean {
+    return Plot.sweep(x, z, w, d, yaw, 2.0, open)
+      && Plot.sweep(x, z, w - 0.2, d - 0.2, yaw, 0.85, (px, pz) => !this.used.has(Plot.key(px, pz)));
   }
 
   take(x: number, z: number, w: number, d: number, yaw: number): void {
-    Plot.sweep(x, z, w, d, yaw, 0.9, (px, pz) => { this.used.add(Plot.key(px, pz)); return true; });
+    Plot.sweep(x, z, w, d, yaw, 0.85, (px, pz) => { this.used.add(Plot.key(px, pz)); return true; });
   }
 
   /** `take`, when the place is free. */
@@ -121,7 +157,14 @@ function stoneTone(rand: () => number, weight = 1): Rgb {
 }
 
 /** Places the houses of a quarter. `use` receives every lot, and may refuse it. The result is the lanes that have doors. */
-function houseRows(plot: Plot, rand: () => number, q: Quarter, use: (lot: Lot, w: number, d: number) => boolean): Pt[][] {
+function houseRows(
+  plot: Plot,
+  rand: () => number,
+  q: Quarter,
+  use: (lot: Lot, w: number, d: number) => boolean,
+  g: Ground = ground,
+  customOpen?: (x: number, z: number) => boolean,
+): Pt[][] {
   const [c, s] = [cos(q.yaw), sin(q.yaw)];
   const across = q.area.map(([x, z]) => x * s + z * c);
   const along = q.area.map(([x, z]) => x * c - z * s);
@@ -145,10 +188,11 @@ function houseRows(plot: Plot, rand: () => number, q: Quarter, use: (lot: Lot, w
         const [x, z] = at(u + w / 2, lane + side * (q.lane / 2 + d / 2));
         if (rand() < 0.045) { u += 4.5; continue; }
         const along = q.yaw - turn(u + w / 2);
-        if (inside(q.area, x, z) && plot.free(x, z, w, d, along)) {
+        const isFree = customOpen ? plot.freeWith(customOpen, x, z, w, d, along) : plot.free(x, z, w, d, along);
+        if (inside(q.area, x, z) && isFree) {
           // The door looks to the lane.
           const yaw = side > 0 ? along + PI : along;
-          const lot = lotOn(ground, x, z, w, d, yaw, stoneTone(rand), { fall: q.fall, lift: q.lift ?? 0.12 });
+          const lot = lotOn(g, x, z, w, d, yaw, stoneTone(rand), { fall: q.fall, lift: q.lift ?? 0.12 });
           if (lot && use({ ...lot, scale: [w / q.unit.w, 0.94 + rand() * 0.16, d / q.unit.d] }, w, d)) {
             plot.take(x, z, w, d, yaw);
             doors.push([u, u + w]);
@@ -179,15 +223,46 @@ function houseRows(plot: Plot, rand: () => number, q: Quarter, use: (lot: Lot, w
 }
 
 /** Paves lanes, and leaves them out where a street, a landmark or a house already lies. */
-function paveLanes(out: CellSolids, plot: Plot, lanes: readonly Pt[][], width: number, tint: Rgb): void {
+function paveLanes(out: CellSolids, plot: Plot, lanes: readonly Pt[][], width: number, tint: Rgb, edge = 2.4): void {
   for (const lane of lanes) {
     let run: Pt[] = [];
     for (const point of [...lane, null]) {
       if (point && plot.free(...point, 1.2, 1.2, 0)) { run.push(point); continue; }
-      if (run.length > 1) drapedWay(out, ground, run, width, tint, { step: 8, lift: 0.13, edge: 0.5 });
+      if (run.length > 1) drapedWay(out, ground, run, width, tint, { step: 5, lift: 0.13, edge });
       run = [];
     }
   }
+}
+
+/**
+ * Iron Age four-room house with deep stone foundation skirt (`-DEEP_FOOT`) so steep Ir David
+ * and Western Hill slopes never expose floating corners on either fine or coarse terrain grids.
+ */
+function deepFourRoomHouse(upper: boolean, wall: Rgb = TINT.fieldstone): THREE.BufferGeometry {
+  const s = new Solids([2.6, 2.1]);
+  const [w, d] = [FOUR_ROOM.w / 2, FOUR_ROOM.d / 2];
+  const back = -d + 3.5;
+  s.box(-w, w, -DEEP_FOOT, 0.05, -d, d, [0.88, 0.82, 0.72], 'd', TINT.packedEarth);
+  s.room(-w, w, 0.05, 2.75, -d, back, wall, TINT.earthRoof, upper ? 0.1 : 0.85);
+  s.opening('s', back, 0, 0.05, 1.1, 1.95);
+  if (upper) {
+    s.room(-w + 0.05, w - 2.6, 2.8, 5.4, -d + 0.05, back - 0.02, wall, TINT.earthRoof);
+    s.opening('s', back - 0.02, -0.9, 2.85, 1, 1.9);
+    for (const x of [-3.6, 1.4]) s.opening('n', -d + 0.05, x, 3.8, 0.55, 0.8);
+  } else for (const x of [-2.6, 2.4]) s.opening('n', -d, x, 1.6, 0.5, 0.6);
+  for (const side of [-1, 1]) {
+    const [a, b] = side < 0 ? [-w, -w + 0.55] : [w - 0.55, w];
+    const [ra, rb] = side < 0 ? [-w, -w + 2.8] : [w - 2.8, w];
+    s.box(a, b, 0.05, 2.35, back, d, wall, 'dnu');
+    s.box(ra, rb, 2.35, 2.62, back, d - 0.55, TINT.timber, 'n', TINT.earthRoof);
+    for (let i = 0; i < 3; i++) {
+      const z = back + 1.5 + i * 2.1;
+      const x = side * (w - 2.62);
+      s.box(x - 0.22, x + 0.22, 0.05, 2.35, z - 0.24, z + 0.24, TINT.ashlar, 'du');
+    }
+  }
+  s.box(-w, -0.7, 0.05, 2.3, d - 0.55, d, wall).box(0.7, w, 0.05, 2.3, d - 0.55, d, wall).box(-0.72, 0.72, 2.0, 2.32, d - 0.5, d - 0.05, TINT.timber, '');
+  return s.build();
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -202,7 +277,7 @@ const HOUSE_PAIR = { w: 24, d: 11 } as const;
  * on part of the roof. Without it, the house has two floors beside its court.
  */
 function courtHouse(row: boolean, s: Solids): Solids {
-  s.box(-6, 6, -FOOT, 0.05, -5.5, 5.5, TINT.rubble, 'd', TINT.paving);
+  s.box(-6, 6, -DEEP_FOOT, 0.05, -5.5, 5.5, TINT.rubble, 'd', TINT.paving);
   if (row) {
     s.room(-6, 6, 0.05, 3.05, -5.5, -1.2, TINT.plaster, TINT.earthRoof);
     s.room(-6, -1.8, 0.05, 2.75, -1.2, 5.5, TINT.plaster, TINT.earthRoof);
@@ -228,7 +303,7 @@ function courtHouse(row: boolean, s: Solids): Solids {
 
 /** A house of two floors under a roof of clay tiles, behind a front court. */
 function tiledHouse(s: Solids): Solids {
-  s.box(-6, 6, -FOOT, 0.05, -5.5, 5.5, TINT.fieldstone, 'd', TINT.paving);
+  s.box(-6, 6, -DEEP_FOOT, 0.05, -5.5, 5.5, TINT.fieldstone, 'd', TINT.paving);
   s.box(-6, 6, 0.05, 5.7, -5.5, 2.4, TINT.ashlar, 'du').hipRoof(-6 - EAVE, 6 + EAVE, 5.7, -5.5 - EAVE, 2.75, 1.5, TINT.tile);
   s.box(-6, -1, 0.05, 2.2, 5.15, 5.5, TINT.ashlar).box(0.4, 6, 0.05, 2.2, 5.15, 5.5, TINT.ashlar);
   s.box(-6, -5.65, 0.05, 2.2, 2.4, 5.15, TINT.ashlar, 'dns').box(5.65, 6, 0.05, 2.2, 2.4, 5.15, TINT.ashlar, 'dns');
@@ -248,10 +323,10 @@ function housePair(kind: 'court' | 'mixed' | 'tiled'): THREE.BufferGeometry {
 }
 
 /** Footprint of `mansion` in metres, and how far its base goes below its floor. */
-const MANSION = { w: 25, d: 22, foot: 8.4 } as const;
+const MANSION = { w: 25, d: 22, foot: 11.2 } as const;
 
-/** How far an eave, a lintel or an awning stands out over a street, in metres. It is less than a tefach (8 cm) at the largest scale of a lot. */
-export const EAVE = 0.07;
+/** How far an eave, a lintel or an awning stands out over a street, in metres. Scaled instances (<= 1.08×) stay strictly <= 0.070 m (< 1 tefach). */
+export const EAVE = 0.062;
 
 /**
  * A mansion of the Upper City: two floors round a paved court with columns, and a mikveh with steps in the court. The
@@ -324,7 +399,7 @@ const SMALL_HOUSE = { w: 8.4, d: 8 } as const;
 /** A small house of the returned exiles: two low rooms of field stones beside a yard. */
 function returneesHouse(): THREE.BufferGeometry {
   const s = new Solids([2.2, 1.8]);
-  s.box(-4.2, 4.2, -FOOT, 0.05, -4, 4, TINT.rubble, 'd', TINT.packedEarth);
+  s.box(-4.2, 4.2, -DEEP_FOOT, 0.05, -4, 4, TINT.rubble, 'd', TINT.packedEarth);
   s.room(-4.2, 4.2, 0.05, 2.55, -4, -0.4, TINT.fieldstone, TINT.earthRoof, 0.7);
   s.room(-4.2, -0.9, 0.05, 2.3, -0.4, 4, TINT.fieldstone, TINT.earthRoof, 0.7);
   s.opening('s', -0.4, 1.4, 0.05, 0.95, 1.8).opening('e', -0.9, 1.6, 0.05, 0.9, 1.75).opening('n', -4, 1.8, 1.5, 0.5, 0.55);
@@ -335,7 +410,7 @@ function returneesHouse(): THREE.BufferGeometry {
 /** A house of the destroyed city: broken walls without a roof, and stones that fell from them. */
 function ruinedHouse(): THREE.BufferGeometry {
   const s = new Solids([2.2, 1.8]);
-  s.box(-5, 5, -FOOT, 0.03, -5.2, 5.2, TINT.rubble, 'd', TINT.packedEarth);
+  s.box(-5, 5, -DEEP_FOOT, 0.03, -5.2, 5.2, TINT.rubble, 'd', TINT.packedEarth);
   const wall = (x0: number, x1: number, z0: number, z1: number, high: number): void => {
     s.box(x0, x1, 0, high, z0, z1, TINT.rubble);
   };
@@ -360,7 +435,7 @@ const STALL = { w: 4, d: 2.8 } as const;
 function stall(): THREE.BufferGeometry {
   const s = new Solids();
   const [post, cloth]: [Rgb, Rgb] = [TINT.timber, [0.56, 0.47, 0.34]];
-  s.box(-2, 2, -FOOT, 0.06, -1.4, 1.4, TINT.rubble, 'd', TINT.packedEarth);
+  s.box(-2, 2, -DEEP_FOOT, 0.06, -1.4, 1.4, TINT.rubble, 'd', TINT.packedEarth);
   for (const x of [-1.85, 1.85]) for (const [z, y] of [[-1.25, 2.75], [1.2, 2.3]] as const) s.box(x - 0.06, x + 0.06, 0, y, z - 0.06, z + 0.06, post, 'du');
   s.face(cloth, [-2, 2.22, 1.4], [2, 2.22, 1.4], [2, 2.76, -1.4], [-2, 2.76, -1.4]).face(cloth, [-2, 2.7, -1.4], [2, 2.7, -1.4], [2, 2.16, 1.4], [-2, 2.16, 1.4]);
   s.face([0.4, 0.2, 0.13], [-2, 1.92, 1.42], [2, 1.92, 1.42], [2, 2.22, 1.4], [-2, 2.22, 1.4]);
@@ -425,7 +500,7 @@ function stand(out: CellSolids, x: number, z: number, w: number, d: number, yaw:
 
 /** Stalls on both sides of a street, and the street between them. */
 function market(plot: Plot, rand: () => number, stalls: Lot[], street: CellSolids, path: readonly Pt[], width: number, tint: Rgb, share = 0.8): void {
-  drapedWay(street, ground, path, width, tint, { step: 6, lift: 0.14, edge: 0.6 });
+  drapedWay(street, ground, path, width, tint, { step: 5, lift: 0.14, edge: 2.2 });
   for (let i = 1; i < path.length; i++) {
     const [[ax, az], [bx, bz]] = [path[i - 1]!, path[i]!];
     const run = hypot(bx - ax, bz - az);
@@ -476,6 +551,12 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
       return Math.abs(dx * cos(turn) - dz * sin(turn)) < 32.5 && Math.abs(dx * sin(turn) + dz * cos(turn)) < 33;
     });
   const plot = new Plot(open, site.trees);
+  // Reserve intra-mural Ten Gezeiros sites (Ginas Veradim, Kivrei Beis David, Kever Chuldah) + exterior entry stair approaches.
+  for (const s of reservedIntraMuralGezeirosSites('bayis_rishon')) {
+    plot.take(s.x, s.z, s.w + 2.4, s.d + 2.4, s.yaw);
+    const stepOff = s.d / 2 + 1.8;
+    plot.take(s.x + stepOff * sin(s.yaw), s.z + stepOff * cos(s.yaw), 4.6, 3.6, s.yaw);
+  }
   const infill = { source: 'city_estimated_infill', layer: 'estimated' } as const;
   const mishneh = { source: 'rishon_mishneh_makhtesh', layer: 'estimated', gate: 'broad-wall' } as const;
 
@@ -492,16 +573,17 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
       paveLanes(out, plot, houseRows(plot, rand, q, (lot) => {
         (rand() < share ? upper : low).push(lot);
         return true;
-      }), q.lane - 0.9, TINT.packedEarth);
+      }, rishonGround), q.lane - 0.9, TINT.packedEarth, 2.8);
     }
     for (const [lots, high] of [[low, false], [upper, true]] as const) {
-      city.scatter(`${name}-${high ? 'upper' : 'low'}`, fourRoomHouse(high), stone, lots, { ...info, tier: 1 });
+      city.scatter(`${name}-${high ? 'upper' : 'low'}`, deepFourRoomHouse(high), stone, lots, { ...info, tier: 1 });
     }
   };
-  const iron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 3.7, alley: 5, bend: 3 } as const;
+  const iron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 2.5, alley: 5, bend: 2.6 } as const;
+  const eastSlopeIron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 1.95, alley: 5, bend: 1.8 } as const;
   house('rishon-ir-david-houses', infill, lanes, 0.38, [
-    { ...iron, area: [[-54, 371], [-15, 371], [-15, 604], [-35, 650], [-43, 673], [-59, 480]], yaw: PI / 2, lane: 3.6, front: -12.3 },
-    { ...iron, area: [[-1, 371], [104, 371], [88, 400], [54, 438], [36, 476], [32, 512], [30, 600], [27, 646], [10, 658], [10, 602], [-1, 602]], yaw: PI / 2, lane: 3.6, front: 0.4 },
+    { ...iron, area: [[-54, 378], [-15, 378], [-15, 604], [-35, 650], [-43, 673], [-59, 480]], yaw: PI / 2, lane: 3.6, front: -12.3 },
+    { ...eastSlopeIron, area: [[-1, 378], [94, 378], [72, 404], [36, 438], [26, 476], [24, 512], [24, 600], [22, 646], [10, 658], [10, 602], [-1, 602]], yaw: PI / 2, lane: 3.6, front: 0.4 },
   ]);
   house('rishon-mishneh-houses', mishneh, ways, 0.3, [
     { ...iron, area: [[-252, 224], [-158, 232], [-158, 268], [-151, 328], [-144, 370], [-139, 418], [-134, 472], [-160, 474], [-252, 460]], yaw: 1.72, lane: 3.6, front: -197.1 + 3.6 },
@@ -575,11 +657,14 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
 
   // --- Terraces on the slope to the Kidron, below the wall ------------------------------------------------
   const terraces = new CellSolids();
-  for (let i = 0; i < 5; i++) {
-    const out = 20 + i * 13;
-    wallAlong(terraces, ground, [[62 + out * 0.8, 470], [50 + out * 0.8, 520], [66 + out * 0.45, 575], [52 + out * 0.45, 640], [40 + out * 0.45, 690]], { thickness: 0.9, height: 1.15, tint: TINT.rubble, step: 6.5, foot: 1 });
+  for (let i = 0; i < 4; i++) {
+    const out = 22 + i * 14;
+    wallAlong(terraces, ground, [[62 + out * 0.72, 474], [52 + out * 0.72, 520], [64 + out * 0.45, 575], [52 + out * 0.45, 640], [40 + out * 0.45, 686]], { thickness: 0.85, height: 0.65, tint: TINT.rubble, step: 4.5, foot: 2.8 });
   }
   terraces.emit(city, 'rishon-kidron-terraces', stone, { ...infill, tier: 2 });
+
+  // --- Ten Gezeiros of Jerusalem (Ginas Veradim, Kivrei Beis David, Kever Chuldah, extra-mural kilns/tombs/refuse) ---
+  buildTenGezeirosCityFeatures('bayis_rishon', city, rishonGround, { stone, cloth: plain, plain });
   return city;
 }
 
@@ -627,6 +712,11 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
   const open = (x: number, z: number): boolean => z > 146 && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
     && !NECHEMYAH_GATES.some(({ at }) => hypot(x - at[0], z - at[1]) < 9);
   const plot = new Plot(open, site.trees);
+  for (const s of reservedIntraMuralGezeirosSites('bayis_sheni_ezra')) {
+    plot.take(s.x, s.z, s.w + 2.4, s.d + 2.4, s.yaw);
+    const stepOff = s.d / 2 + 1.8;
+    plot.take(s.x + stepOff * sin(s.yaw), s.z + stepOff * cos(s.yaw), 4.6, 3.6, s.yaw);
+  }
 
   // --- The wall north of Har HaBayis, open where the viaduct crosses it, and the gates and towers ---------------
   // The verses give the names and the order. No excavation fixes the place of a gate, so the layer is an estimate.
@@ -687,6 +777,7 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
     wallAlong(breach, ground, stretch, { thickness, height: 3.2, tint: TINT.rubble, step: 6, ruin: 0.9, foot: 1.4 }, rand);
   }
   breach.emit(city, 'ezra-broken-outer-wall', stone, { ...few, tier: 2 });
+  buildTenGezeirosCityFeatures('bayis_sheni_ezra', city, ground, { stone, cloth: plain, plain });
   return city;
 }
 
@@ -711,17 +802,30 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   const ridge: readonly Pt[] = [[-6, 384], [-10, 420], [-10, 564], [-14, 640], [-22, 720], [-34, 790]];
   const open = (x: number, z: number): boolean => (site.clear(x, z, 1.2) || (inRect([-40, 16, 392, 648], x, z) && distanceToLine(ridge, x, z) > 5)) && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half);
   const plot = new Plot(open, site.trees);
+  // Reserve intra-mural Ten Gezeiros sites (Ginas Veradim, Kivrei Beis David, Kever Chuldah, Pilgrim Hospitality Courts) + entry steps.
+  for (const s of reservedIntraMuralGezeirosSites('bayis_sheni')) {
+    plot.take(s.x, s.z, s.w + 2.6, s.d + 2.6, s.yaw);
+    const stepOff = s.d / 2 + 1.9;
+    plot.take(s.x + stepOff * sin(s.yaw), s.z + stepOff * cos(s.yaw), 5.2, 3.6, s.yaw);
+  }
   const life = { source: 'sheni_yerushalayim_houses', layer: 'estimated' } as const;
   const infill = { source: 'city_estimated_infill', layer: 'estimated' } as const;
   const walls = { source: 'jerusalem_city_walls_circuit', layer: 'estimated' } as const;
 
-  // --- Streets with stalls: the upper market, and a lane that goes down to the great street --------------------------
+  // --- Streets with stalls: Upper Market, Tyropoeon Lower Market, and East-West Market Thoroughfare -----------------
   const stalls: Lot[] = [];
   const streets = new CellSolids();
+  // Reserve the North-South Tyropoeon Valley lane BEFORE placing market stalls so stalls never obstruct the 5.2 m street.
+  for (let z = -192; z <= 78; z += 2) plot.take(-238, z, 6.8, 6.8, 0);
   market(plot, rand, stalls, streets, [[-470, 372], [-402, 303], [-330, 262]], 6, TINT.paving);
   market(plot, rand, stalls, streets, [[-262, 372], [-214, 402], [-160, 412]], 5, TINT.paving, 0.6);
+  // East-West Tyropoeon Market Street running from the Second Wall opening (x = -398, z = 0) toward the Western Wall.
+  market(plot, rand, stalls, streets, [[-408, 0], [-318, 0], [-216, 0]], 5.8, TINT.paving, 0.72);
+  // North-South Tyropoeon Valley lane split flush at the East-West Market edges (z = ±2.90, 0 gap & 0 coplanar overlap).
+  drapedWay(streets, ground, [[-238, 78], [-238, 2.90]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
+  drapedWay(streets, ground, [[-238, -2.90], [-238, -192]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
 
-  drapedWay(streets, ground, ridge, 6.4, TINT.paving, { step: 6, lift: 0.14, edge: 0.6 });
+  drapedWay(streets, ground, ridge, 6.4, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
   for (let i = 1; i < ridge.length; i++) {
     const [[ax, az], [bx, bz]] = [ridge[i - 1]!, ridge[i]!];
     for (let k = 0; k <= 40; k++) plot.take(ax + ((bx - ax) * k) / 40, az + ((bz - az) * k) / 40, 7.6, 7.6, 0);
@@ -766,12 +870,69 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
     { ...terraced, area: [[0, 330], [62, 330], [122, 334], [90, 376], [36, 420], [8, 466], [8, 540], [12, 590], [18, 640], [8, 684], [-8, 728], [-16, 720], [-8, 640], [-4, 600], [-4, 420]], yaw: PI / 2, front: -4.2 },
     { ...terraced, area: [[-204, 440], [-196, 330], [-160, 330], [-150, 420], [-136, 520], [-130, 640], [-118, 760], [-116, 800], [-118, 884], [-150, 850], [-196, 690], [-204, 520]], yaw: 1.66 },
   ], 0.8);
-  // The new quarter in the north stays strictly inside the Third Wall (no houses crossing or extending outside the wall).
+  // The new quarter in the north stays strictly inside the Third Wall (no houses crossing or extending outside the wall),
+  // and fills the Western Valley / Tyropoeon Street gap north of Wilson's Arch across all 3 amah standards (0.48, 0.54, 0.576 m).
+  const tyropoeon = { unit: HOUSE_PAIR, size: [0.80, 1.00], fall: 4.5, alley: 2, lane: 3.4, bend: 2.2 } as const;
   houses('sheni-northern-quarter-houses', infill, housePair('mixed'), [
     { ...terraced, area: [[24, -474], [108, -484], [136, -366], [122, -346], [24, -346]], yaw: -0.1 },
     { ...terraced, area: [[-24, -474], [-24, -298], [-190, -298], [-264, -330], [-334, -424]], yaw: -0.13 },
     { ...terraced, area: [[-390, -26], [-208, -26], [-208, -210], [-278, -254], [-350, -200], [-388, -116]], yaw: 1.4 },
+    // Tyropoeon Central / Lower Market Quarter directly north of Wilson's Arch (x ∈ [-392, -206], z ∈ [-26, +84]).
+    { ...tyropoeon, area: [[-392, -26], [-206, -26], [-206, 84], [-392, 84]], yaw: 1.52, share: 1.0 },
+    // Western Valley Quarter west of Second Wall & north of Xystus / First Wall, strictly inside Third Wall (open suburban plots per Josephus War 5.4.2).
+    { ...tyropoeon, area: [[-608, -180], [-404, -180], [-404, -38], [-488, -38], [-488, 108], [-682, 108], [-652, -45]], yaw: 0.12, lane: 4.8, share: 0.24 },
   ]);
+
+  // Western Wall Colonnade Frontage Strip (x ∈ [-208, -182], z ∈ [-200, +78]): populates the Tyropoeon strip immediately
+  // west of the 0.48 m Herodian Great Street while hiding synchronously at 0.54 m / 0.576 m via gate `'amah-48-strip'`.
+  {
+    const { bend, nw, wilson } = HERODIAN_WORLD_METERS;
+    const dx = nw[0] - bend[0];
+    const dz = nw[1] - bend[1];
+    const len = hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    const nx = -uz;
+    const nz = ux;
+    const uWil = (wilson[0] - bend[0]) * ux + (wilson[1] - bend[1]) * uz;
+    const gateLanes = [48, 86, 138, 196, 258].map((off): readonly [Pt, Pt] => {
+      const u = uWil + off;
+      const gx = bend[0] + ux * u;
+      const gz = bend[1] + uz * u;
+      const dir = nx < 0 ? 1 : -1;
+      return [[gx, gz], [gx + dir * nx * 24, gz + dir * nz * 24]];
+    });
+    const wallX48 = (z: number): number => bend[0] + ((nw[0] - bend[0]) * (bend[1] - z)) / (bend[1] - nw[1]);
+    const frontageOpen = (x: number, z: number): boolean => (
+      z >= -205 && z <= 78
+      && x >= -214 && x <= wallX48(z) - 18.8
+      && !rects.some((r) => inRect(r, x, z))
+      && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
+      && !gateLanes.some((seg) => distanceToLine(seg, x, z) < 6.8)
+    );
+    const frontageLots: Lot[] = [];
+    const frontageQ: Quarter = {
+      unit: HOUSE_PAIR,
+      size: [0.80, 0.94],
+      fall: 4.5,
+      alley: 2,
+      lane: 3.8,
+      bend: 0.6,
+      area: [[-212, -200], [-182, -200], [-182, 76], [-212, 76]],
+      yaw: PI / 2,
+    };
+    // Share `plot` so frontage lots validate against already-placed Northern Quarter & Tyropoeon footprints (0 overlaps).
+    houseRows(plot, rand, frontageQ, (lot) => {
+      frontageLots.push(lot);
+      return true;
+    }, ground, frontageOpen);
+    city.scatter('sheni-western-wall-frontage-houses', housePair('court'), stone, frontageLots, {
+      ...life,
+      tier: 1,
+      gate: 'amah-48-strip',
+    });
+  }
+
   city.scatter('sheni-market-stalls', stall(), plain, stalls, { ...life, tier: 2 });
   streets.emit(city, 'sheni-streets', stone, { ...life, tier: 3 });
 
@@ -814,6 +975,9 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   for (let i = 0; i < 10; i++) royal.box(-4, 4, -seat.fall - 1.6, -0.36 * i - 0.02, hd + i * 0.5, hd + (i + 1) * 0.5, TINT.paving, 'dn');
   royal.box(-15, -4, 0, 1.1, hd - 0.6, hd, TINT.ashlar).box(4, 15, 0, 1.1, hd - 0.6, hd, TINT.ashlar).box(-15, 15, 0, 1.1, -hd, -hd + 0.6, TINT.ashlar);
   city.solid('sheni-western-palace', royal, stone, { source: 'jerusalem_citadel_reservoirs', layer: 'estimated', tier: 2, receiveShadow: true });
+
+  // --- Ten Gezeiros of Jerusalem (Ginas Veradim, Kivrei Beis David, Kever Chuldah, Pilgrim Courts, outer kilns/tombs/refuse/poultry) ---
+  buildTenGezeirosCityFeatures('bayis_sheni', city, ground, { stone, cloth: plain, plain });
   return city;
 }
 
