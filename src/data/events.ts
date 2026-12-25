@@ -2044,7 +2044,7 @@ export const SHENI_WATCH = {
   ],
   leviim: [
     [258, 0.035, 8.5, -Math.PI / 2], [-324, 0.035, 224, Math.PI / 2], [8.5, 0.035, -472, 0],
-    [-99, 0.035, 408, Math.PI], [55, 0.035, 405, Math.PI],
+    [-102.5, 0.035, 359, Math.PI], [51.5, 0.035, 357, Math.PI],
     [256, 0.035, -445, -0.8], [225, 0.035, 452, -2.35], [-330, 0.035, -470, 0.8], [-306, 0.035, 456, 2.35],
     // Nikanor, Korban, then the three southern gates. The side landings are level with the Azarah.
     [27, 13.52, 0, Math.PI / 2], [-20, 16, -72.5, Math.PI], [-20, 16, 72.5, 0], [-50, 16, 72.5, 0], [-80, 16, 72.5, 0],

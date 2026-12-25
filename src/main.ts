@@ -3486,11 +3486,7 @@ async function boot(): Promise<Temple> {
         const stage = storyStage;
         overlayAtBase(stage.group, () => stage.setScene(storyTheater!.currentSceneId!, standAt));
       }
-      if (playthroughCtrl?.active && playthroughWorld && lastPlaythroughWorldState) {
-        const ptWorld = playthroughWorld;
-        const ptState = lastPlaythroughWorldState;
-        overlayAtBase(ptWorld.group, () => ptWorld.sync(ptState, standAt));
-      }
+      seatPlaythrough();
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       trackAssets(controller.ready);
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
@@ -4025,6 +4021,7 @@ async function boot(): Promise<Temple> {
     const ciSkirt = architecture.group.getObjectByName('chazon-ish-foundation-skirt');
     if (ciSkirt) ciSkirt.visible = era === 'bayis_shlishi' && temples.scale.x > 1.01 && today !== 'present_only' && !storyHidingTemple;
     film.setExistingPlatform(existingPlatformOn);
+    film.setPresentDayOnly(today === 'present_only');
     film.setRishonBroadWall(rishonBroadWall);
     earlier?.setRishonBroadWall(rishonBroadWall);
     festival?.setExistingPlatform?.(existingPlatformOn);
@@ -4404,6 +4401,13 @@ async function boot(): Promise<Temple> {
   const templeAmos = ({ x, y, z }: THREE.Vector3): [number, number, number] =>
     worldMetersToTempleAmos(x, y, z, temples.scale.x);
 
+  /** Put the people of the open playthrough on the ground as it is now. */
+  const seatPlaythrough = (): void => {
+    if (!playthroughCtrl?.active || !playthroughWorld || !lastPlaythroughWorldState) return;
+    const [ptWorld, ptState] = [playthroughWorld, lastPlaythroughWorldState];
+    overlayAtBase(ptWorld.group, () => ptWorld.sync(ptState, standAt, BASE_AMAH_METERS * temples.scale.x));
+  };
+
   /** Give the Temple the length of this amah, with the Even HaShtiyah in its place and without new geometry. */
   const scaleTo = (id: AmahStandardId): void => {
     const scale = AMAH_STANDARDS[id].meters / BASE_AMAH_METERS;
@@ -4422,6 +4426,7 @@ async function boot(): Promise<Temple> {
     // and measuring again at the base scale keeps their room bits exact.
     if (scale === 1) remeasure();
     film.setAmahStandard(id);
+    seatPlaythrough(); // the hill keeps its height, so people outside of the Mount stand on other treads
     cutaway?.setAmahStandard(id);
     keilimUi?.setAmahStandard(id);
     guidedTour?.setAmahStandard(id);
@@ -4809,14 +4814,12 @@ async function boot(): Promise<Temple> {
         if (audioEngine?.enabled) void ensureSfx().then((sfx) => sfx.playAweSwell(id));
         const rawPts = momentSpec.glideByEra(era, existingPlatformOn);
         if (vr?.isPresenting && rawPts.length) {
-          teleportVrToAmos(rawPts[0]!.pos, rawPts[0]!.target, true);
+          teleportVrToAmos(rawPts[0]!.pos, rawPts[0]!.target, true, momentSpec.existingPlatform || rawPts[0]!.surveyed);
         } else {
-          const pts = rawPts.map((w) => ({
-            t: w.t,
-            pos: place(w.pos),
-            target: place(w.target),
-            fov: w.fov,
-          }));
+          const pts = rawPts.map((w) => {
+            const at = w.surveyed ? meters : place;
+            return { t: w.t, pos: at(w.pos), target: at(w.target), fov: w.fov };
+          });
           film.playGlide(pts);
         }
       } else if (momentSpec.cameraByEra) {
@@ -5274,7 +5277,7 @@ async function boot(): Promise<Temple> {
                     film.pause();
                     film.setLighting(step.lighting);
                     lastPlaythroughWorldState = worldState;
-                    playthroughWorld?.sync(worldState, standAt);
+                    playthroughWorld?.sync(worldState, standAt, BASE_AMAH_METERS * temples.scale.x);
                     setSolitaryHeichal(step.id === 'kohen_ketores' || step.id === 'yk_devir');
                     if (vr?.isPresenting) {
                       if (mode === 'story') {

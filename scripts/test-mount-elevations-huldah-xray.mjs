@@ -842,6 +842,246 @@ try {
     within(box.max.z, -428, -325, name);
   }
   console.log('  PASS  the pools of Bethesda are where the city has them');
+
+  // -------------------------------------------------------------------------
+  console.log('6. People and cameras on the ground outside of the Mount');
+  const { TANACH_STORIES } = await load('data/stories');
+  const { AWE_MOMENTS } = await load('data/grandeur');
+  const { withStoryDrift } = await load('ui/storyTheater');
+  const stage = (await load('builders/storyStage')).createStoryStage();
+  const around = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+  /** Height of the hill in metres of the model, where the Mount has grown to this amah and the hill has not: the higher one of the two nets that are drawn. */
+  const hillAt = (x, z, meters) => {
+    const [wx, , wz] = templeAmosToWorldMeters(x / AMAH, 0, z / AMAH, meters / AMAH);
+    return Math.max(...[false, true].map((coarse) => drawnTerrainHeightAt(wx, wz, coarse))) * AMAH / meters;
+  };
+  const levels = {};
+  const baths = [];
+  layers.sheni.getObjectByName('ophel-pilgrim-mikvaos').traverse((o) => { if (o.isMesh) baths.push(o); });
+  const inBath = (x, z) => cast(baths, [x, 20, z], [0, -1, 0], 60).length > 0;
+  for (const [x, z] of [[-107.8, 561], [-79.8, 559]]) assert.ok(inBath(x * AMAH, z * AMAH), `a mikveh of the Ophel at (${x}, ${z})`);
+  /**
+   * Every shoe, hoof and gown of the people and the ox on the Southern Steps, twenty times a second. Section 3 has shown that
+   * `southernSteps` gives the treads as they are drawn, within 2 mm.
+   */
+  const climbOfThePilgrims = (under) => {
+    const steps = southernSteps('sheni', 2, terrainHeightAt);
+    const [gx, gz] = W.doubleGate;
+    const out = ({ x, z }) => (x - gx) * sin + (z - gz) * cos;
+    const treadAt = (p) => steps.treads.find(({ d1 }) => out(p) <= d1);
+    const v = new T.Vector3();
+    for (const meters of SIZES) {
+      const walk = groundFor('bayis_sheni', meters);
+      stage.setScene('agrippas_steps', (x, z) => walk.stand(x, z));
+      stage.update(0, 0);
+      const cast = [];
+      stage.group.traverse((o) => {
+        const { storyActor } = o.userData;
+        const ox = o.name === 'story-bikkurim-ox';
+        if (!storyActor && !ox) return;
+        // The vertices of each shoe or hoof, and of the gown below the knee.
+        const feet = [], gown = [];
+        o.traverse((mesh) => {
+          const at = mesh.geometry?.getAttribute('position');
+          if (!at) return;
+          if (ox) {
+            const low = Array.from({ length: at.count }, (_, i) => i);
+            if (mesh.name === 'story-ox-shank') feet.push(low.map((i) => [mesh, i]));
+            else gown.push(...low.map((i) => [mesh, i]));
+            return;
+          }
+          const bone = mesh.isSkinnedMesh && mesh.geometry.getAttribute('skinIndex');
+          if (!bone) return;
+          for (const shin of [9, 10]) {
+            const shoe = [];
+            for (let i = 0; i < at.count; i++) if (bone.getX(i) === shin && at.getY(i) < 0.12) shoe.push([mesh, i]);
+            if (shoe.length) feet.push(shoe);
+          }
+          for (let i = 0; i < at.count; i++) if (bone.getX(i) < 7 && at.getY(i) < 0.4) gown.push([mesh, i]);
+        });
+        assert.equal(feet.length, ox ? 4 : 2, `${storyActor?.role ?? 'ox'}: its feet`);
+        cast.push({ o, ox, feet, gown, name: `${storyActor ? `${storyActor.role} ${storyActor.action}` : 'the ox'} ${cast.length}`, from: o.position.clone(), stood: [] });
+      });
+      const king = cast.find(({ name }) => name.startsWith('king_agrippas')), ox = cast.find((one) => one.ox);
+      assert.equal(cast.length, 9, 'the ox, the king, the flutist, four pilgrims and two artisans');
+      const climbers = cast.filter(({ name }) => !/idle|speak_joy/.test(name));
+      const gone = ({ o, from }) => Math.hypot(o.position.x - from.x, o.position.z - from.z);
+      const lift = [];
+      for (let time = 0; time <= 11; time += 0.05) {
+        stage.update(time, time);
+        stage.group.updateMatrixWorld(true);
+        for (const one of cast) {
+          const where = `agrippas_steps, amah ${meters}, ${one.name} after ${time.toFixed(2)} s`;
+          const over = ([mesh, i]) => {
+            mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+            return v.y - steps.floor(out(v));
+          };
+          const soles = one.feet.map((foot, k) => {
+            const gaps = foot.map(over);
+            const gap = Math.min(...gaps);
+            assert.ok(gap > -0.007, `${where}: foot ${k + 1} is ${(-gap).toFixed(3)} m in the stone`);
+            // Where a foot stands, it stays.
+            const low = foot[gaps.indexOf(gap)];
+            over(low);
+            const [here, before] = [gap < 0.003 ? { low, at: v.clone() } : null, one.stood[k]];
+            if (here && before && before.low === low) assert.ok(here.at.distanceTo(before.at) < 0.02, `${where}: foot ${k + 1} slides by ${here.at.distanceTo(before.at).toFixed(3)} m`);
+            one.stood[k] = here;
+            return gap;
+          });
+          const standing = soles.filter((gap) => gap < 0.013).length;
+          assert.ok(standing >= (one.ox ? 2 : 1), `${where}: he floats, ${soles.map((gap) => gap.toFixed(3))} m over the steps`);
+          const hem = Math.min(...one.gown.map(over));
+          assert.ok(hem > (one.ox ? 0.02 : -0.002), `${where}: ${one.ox ? 'the body or the tail' : 'the gown'} is ${hem.toFixed(3)} m over the steps`);
+          lift.push(Math.max(0, ...one.feet.map((foot) => Math.min(...foot.map(over)))));
+        }
+        // The ox keeps pace with the king.
+        near(gone(ox), gone(king), 0.02, `agrippas_steps, amah ${meters}: the way of the ox and of the king after ${time.toFixed(2)} s`);
+      }
+      for (const { o, from, name } of climbers) within(o.position.y - from.y, 2.4, 2.6, `${name}: ten steps up`);
+      assert.ok(Math.max(...lift) > 0.2, 'the feet swing over the edges of the treads');
+      // Both feet of an artisan stand on the one broad tread, flat, with the middle of the body over the middle of it.
+      for (const { o, feet, name } of cast.filter((one) => !climbers.includes(one))) {
+        const { d0, d1, y } = treadAt(o.position);
+        assert.ok(d1 - d0 > 0.7, `${name}: a broad tread, not one of ${(d1 - d0).toFixed(2)} m`);
+        near(out(o.position), (d0 + d1) / 2, 0.01, `${name}: the middle of the tread`);
+        for (const [mesh, i] of feet.flat()) {
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+          within(out(v), d0 + 0.05, d1 - 0.05, `${name}: a shoe over an edge`);
+          assert.ok(v.y > y - 0.002, `${name}: a shoe ${(y - v.y).toFixed(3)} m in the stone`);
+        }
+        near(under(o.position.x, o.position.y + 1.5, o.position.z), y, 0.002, `${name}: the drawn tread`);
+      }
+    }
+    console.log(`  PASS  agrippas_steps: every shoe and hoof on its tread at 221 moments of the climb, and both artisans on broad treads, at ${SIZES.length} sizes of the amah`);
+  };
+
+  /** Every stone of the pile under the Kotel by its corners: those of the first tier are flush with the street, the others lie on them. */
+  const fallenStones = (under) => {
+    for (const meters of SIZES) {
+      const walk = groundFor('bayis_sheni', meters);
+      stage.setScene('av_kotel_endures', (x, z) => walk.stand(x, z));
+      stage.group.updateMatrixWorld(true);
+      const boxes = [];
+      const pile = stage.group.getObjectByName('Fallen Herodian stones');
+      pile.traverse((mesh) => {
+        const at = mesh.geometry?.getAttribute('position');
+        if (!at) return;
+        assert.equal(at.count % 72, 0, 'a stone is a block and its boss');
+        for (let k = 0; k < at.count; k += 72) {
+          // The eight corners of the block, in the order of their height.
+          const corners = new Map();
+          for (let i = k; i < k + 36; i++) {
+            const p = new T.Vector3().fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld);
+            corners.set(p.toArray().map((c) => c.toFixed(3)).join(), p);
+          }
+          assert.equal(corners.size, 8, 'the corners of a stone');
+          const sorted = [...corners.values()].sort((a, b) => a.y - b.y);
+          boxes.push({ foot: sorted.slice(0, 4), middle: sorted.reduce((sum, p) => sum.addScaledVector(p, 1 / 8), new T.Vector3()) });
+        }
+      });
+      const seat = 0.04 * AMAH;
+      let first = 0, upper = 0;
+      for (const [i, { foot, middle }] of boxes.entries()) {
+        const where = `av_kotel_endures, amah ${meters}, fallen stone ${i + 1} at (${(middle.x / AMAH).toFixed(1)}, ${(middle.z / AMAH).toFixed(1)})`;
+        // Under the middle and under every corner, a little inwards.
+        const spots = [middle, ...foot.map((p) => p.clone().lerp(middle, 0.04))].map(({ x, z }, k) => ({ x, z, y: k ? foot[k - 1].y : foot.reduce((sum, p) => sum + p.y / 4, 0) }));
+        // Two rays side by side, since one can fall into a joint of the paving.
+        const gaps = spots.map(({ x, y, z }) => y - Math.max(under(x, middle.y + 3, z), under(x + 0.05, middle.y + 3, z + 0.03)));
+        for (const { x, y, z } of spots) assert.ok(y > hillAt(x, z, meters), `${where}: the hill covers it`);
+        if (gaps.every((gap) => Math.abs(gap + seat) < 0.004)) { first++; continue; }
+        assert.ok(Math.min(...gaps) > 0.4, `${where}: it neither lies flush on the street nor on other stones, ${gaps.map((gap) => gap.toFixed(3))} m`);
+        // An upper stone touches others on both sides of its middle.
+        const [short, long] = foot.slice(1).map((p) => p.clone().sub(foot[0])).sort((a, b) => a.length() - b.length());
+        const borne = [0, 1].map((end) => {
+          let least = Infinity;
+          for (let a = 0.02; a <= 0.5; a += 0.04) for (let b = 0.04; b < 1; b += 0.115) {
+            const p = foot[0].clone().addScaledVector(long, end ? 1 - a : a).addScaledVector(short, b);
+            const hit = cast(pile.children, [p.x, p.y + 0.06, p.z], [0, -1, 0], 6)[0];
+            if (hit) least = Math.min(least, p.y - hit.point.y);
+          }
+          return least;
+        });
+        assert.ok(borne.every((gap) => gap < 0.02), `${where}: nothing bears it, ${borne.map((gap) => gap.toFixed(3))} m`);
+        upper++;
+      }
+      assert.deepEqual([first, upper], [17, 5], `av_kotel_endures, amah ${meters}: stones on the street and on other stones`);
+    }
+    console.log(`  PASS  av_kotel_endures: 17 fallen stones flush with the terraces of the street and 5 upon them, at ${SIZES.length} sizes of the amah`);
+  };
+
+  for (const [id, low, high] of [['agrippas_steps', [-62, -45, 245], [-32, 5, 290]], ['av_kotel_endures', [-185, -45, 120], [-140, 5, 205]]]) {
+    const scene = Object.values(TANACH_STORIES).flatMap(({ scenes }) => scenes).find((s) => s.id === id);
+    const all = stonesIn(layers.sheni, low, high);
+    const under = (x, y, z) => cast(all, [x, y, z], [0, -1, 0], 60)[0]?.point.y ?? -Infinity;
+    let people = 0;
+    for (const meters of SIZES) {
+      const walk = groundFor('bayis_sheni', meters);
+      stage.setScene(id, (x, z) => walk.stand(x, z));
+      for (const part of [0, 0.25, 0.5, 0.75, 1]) {
+        stage.update(part * scene.durationSec, part * scene.durationSec);
+        stage.group.updateMatrixWorld(true);
+        let nth = 0;
+        stage.group.traverse((o) => {
+          const ox = o.name === 'story-bikkurim-ox';
+          if (!o.userData.storyActor && !ox) return;
+          // Who climbs the steps moves evenly over the edges of the treads. His feet are measured below.
+          const climbs = id === 'agrippas_steps' && part > 0 && part < 1;
+          const [x, y, z] = o.getWorldPosition(new T.Vector3()).toArray();
+          const where = `${id}, amah ${meters}, ${o.userData.storyActor?.role ?? o.name} at (${(x / AMAH).toFixed(1)}, ${(z / AMAH).toFixed(1)}) after ${part * scene.durationSec} s`;
+          if (!climbs) near(y, Math.max(under(x, y + 1.5, z), hillAt(x, z, meters)), id === 'agrippas_steps' ? 0.002 : 0.1, `${where}: feet on the ground`);
+          for (const [dx, dz] of around) {
+            const [px, pz] = [x + dx * 0.2, z + dz * 0.2];
+            near(Math.max(under(px, y + 1.5, pz), hillAt(px, pz, meters)), y, climbs ? 0.65 : 0.45, `${where}: no edge under the feet`);
+            assert.ok(!inBath(x + dx * 0.4, z + dz * 0.4), `${where}: inside of a mikveh`);
+            assert.ok(!cast(all, [x, y + 1, z], [dx, 0, dz], 0.35).length, `${where}: a body in the stone`);
+          }
+          // The hill keeps its height when the amah grows. Whoever stood on it would leave the picture.
+          const spot = `${id} ${part} ${nth++}`;
+          near(y, (levels[spot] ??= y), 1e-6, `${where}: the same height as at the first size of the amah`);
+          people++;
+        });
+      }
+      // The way of the camera as the app flies it: a scene that outlasts its glide goes on with a slow drift.
+      const flown = withStoryDrift(scene, scene.durationSec + 10).glide;
+      const curve = flown.length > 2
+        ? new T.CatmullRomCurve3(flown.map(({ pos }) => new T.Vector3(...pos)), false, 'centripetal')
+        : new T.LineCurve3(...flown.map(({ pos }) => new T.Vector3(...pos)));
+      for (let t = 0; t <= 1; t += 0.02) {
+        const [x, y, z] = curve.getPoint(t).multiplyScalar(AMAH).toArray();
+        const where = `${id}, amah ${meters}, camera at ${t.toFixed(2)} of its way`;
+        assert.ok(y - Math.max(under(x, y, z), hillAt(x, z, meters)) > 1.2, `${where}: ${(y - under(x, y, z)).toFixed(2)} m over the stones, ${(y - hillAt(x, z, meters)).toFixed(2)} m over the hill`);
+        for (const [dx, dz] of around) assert.ok(!cast(all, [x, y, z], [dx, 0, dz], 0.5).length, `${where}: in the stone`);
+      }
+      for (const { pos, target } of flown) {
+        const [eye, way] = [pos.map((v) => v * AMAH), target.map((v, i) => (v - pos[i]) * AMAH)];
+        assert.ok(!cast(all, eye, way, 0.9 * Math.hypot(...way)).length, `${id}, amah ${meters}: stone before the camera at ${pos}`);
+        for (let t = 0; t <= 0.9; t += 0.05) assert.ok(eye[1] + way[1] * t > hillAt(eye[0] + way[0] * t, eye[2] + way[2] * t, meters), `${id}, amah ${meters}: the hill before the camera at ${pos}`);
+      }
+    }
+    if (id === 'agrippas_steps') climbOfThePilgrims(under);
+    else fallenStones(under);
+    console.log(`  PASS  ${id}: ${people} places of the people, and the way of the camera, at ${SIZES.length} sizes of the amah`);
+  }
+  stage.dispose();
+
+  const scale = AWE_MOMENTS.find(({ id }) => id === 'southern_wall_scale').cameraByEra('bayis_sheni');
+  const south = stonesIn(layers.sheni, [-80, -45, 235], [-34, 15, 285]);
+  for (const meters of SIZES) {
+    const seat = groundFor('bayis_sheni', meters).stand(scale.pos[0], scale.pos[2]);
+    assert.ok(Math.hypot(seat[0] - scale.pos[0], seat[2] - scale.pos[2]) < 0.01, 'nothing stands in the place of the camera');
+    const from = scale.pos.map((v) => v * AMAH);
+    const ground = Math.max(hillAt(from[0], from[2], meters), cast(south, from, [0, -1, 0], 60)[0]?.point.y ?? -Infinity);
+    within(from[1] - ground, 1.4, 2.2, `southern wall, amah ${meters}: height of the eye over the ground`);
+    const way = scale.target.map((v, i) => v * AMAH - from[i]);
+    for (let t = 0; t <= 0.95; t += 0.01) {
+      assert.ok(from[1] + way[1] * t > hillAt(from[0] + way[0] * t, from[2] + way[2] * t, meters) + 1, `southern wall, amah ${meters}: the hill stands before the camera at ${t.toFixed(2)} of the way`);
+    }
+    // The first stone in view is the wall itself.
+    const hit = cast(south, from, way, Math.hypot(...way))[0]?.point ?? assert.fail(`southern wall, amah ${meters}: the camera looks past the wall`);
+    const outOfWall = (hit.x - W.sw[0]) * Math.sin(HERODIAN_WALLS_AMOS.southYaw) + (hit.z - W.sw[1]) * Math.cos(HERODIAN_WALLS_AMOS.southYaw);
+    within(outOfWall, -1.5, 1.5, `southern wall, amah ${meters}: from the first stone before the camera to the wall`);
+  }
+  console.log(`  PASS  southern_wall_scale: a person on the Southern Steps with a clear view of the wall, at ${SIZES.length} sizes of the amah`);
   console.log('ALL CHECKS PASSED');
 } finally {
   [console.warn, console.error] = quiet;

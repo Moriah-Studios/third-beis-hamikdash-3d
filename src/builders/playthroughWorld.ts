@@ -19,8 +19,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, SHULCHAN } from '../data/dimensions';
-import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS } from '../data/herodianMount';
-import { terrainHeightAt } from '../engine/scene';
 import { mergeRigidParts } from '../engine/visibility';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras';
@@ -81,7 +79,8 @@ export type PlayerGestureKind = 'greet' | 'bow' | 'use_item';
 
 export interface PlaythroughWorld {
   readonly group: THREE.Group;
-  sync(state: PlaythroughWorldState, standAt: (xAmos: number, zAmos: number) => Vec3): void;
+  /** `amahMeters` is the length of the amah that `standAt` measures at. */
+  sync(state: PlaythroughWorldState, standAt: (xAmos: number, zAmos: number) => Vec3, amahMeters?: number): void;
   update(elapsed: number, dt: number, walker: WalkerState, standAt: (xAmos: number, zAmos: number) => Vec3): void;
   pickInteractable(ndcX: number, ndcY: number, camera: THREE.Camera): InteractableInfo | null;
   pickInteractableRay(origin: THREE.Vector3, direction: THREE.Vector3): InteractableInfo | null;
@@ -2342,57 +2341,19 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   };
 
   const eraGround = new WalkGround();
-  const southTreads = Array.from({ length: 20 }, (_, idx) => ((idx + 1) % 2 ? 0.68 : 1.14) / AMAH);
-  const southStepFootD = 2.0 + southTreads.reduce((sum, tread) => sum + tread, 0);
-  const southYaw = HERODIAN_WALLS_AMOS.southYaw;
-  const southCos = Math.cos(southYaw);
-  const southSin = Math.sin(southYaw);
-  const doubleGateHalfW = (62 / AMAH) / 2;
-  const doubleGateLandingY = (terrainHeightAt(HERODIAN_WORLD_METERS.doubleGate[0], HERODIAN_WORLD_METERS.doubleGate[1] + 12) + 1.1 + 6.5) / AMAH;
-  const sampleDoubleGateFootLocalY = (u: number): number =>
-    terrainHeightAt(
-      (HERODIAN_AMOS.doubleGate[0] + u * southCos + southStepFootD * southSin) * AMAH,
-      (HERODIAN_AMOS.doubleGate[1] - u * southSin + southStepFootD * southCos) * AMAH,
-    ) / AMAH - doubleGateLandingY;
-  const doubleGateFootLocalY = Math.max(
-    sampleDoubleGateFootLocalY(-doubleGateHalfW),
-    sampleDoubleGateFootLocalY(0),
-    sampleDoubleGateFootLocalY(doubleGateHalfW),
-  ) + 0.18;
-  /** Exact visual flat tread top Y on Herod's Double Gate Southern Steps so figures never sink behind risers. */
-  const southernStepsSurfaceY = (xAmos: number, zAmos: number): number | null => {
-    const dx = xAmos - HERODIAN_AMOS.doubleGate[0];
-    const dz = zAmos - HERODIAN_AMOS.doubleGate[1];
-    const u = dx * southCos - dz * southSin;
-    const d = dx * southSin + dz * southCos;
-    if (Math.abs(u) > doubleGateHalfW || d < 0.1 || d > southStepFootD) return null;
-    if (d <= 2.0) return doubleGateLandingY + 0.02;
-    let cursor = 2.0;
-    for (let i = 1; i <= southTreads.length; i++) {
-      const tread = southTreads[i - 1]!;
-      if (d <= cursor + tread) {
-        return doubleGateLandingY + (i / southTreads.length) * doubleGateFootLocalY + 0.02;
-      }
-      cursor += tread;
-    }
-    return null;
-  };
-  const sync = (state: PlaythroughWorldState, rawStandAt: (xAmos: number, zAmos: number) => Vec3): void => {
+  const sync = (state: PlaythroughWorldState, rawStandAt: (xAmos: number, zAmos: number) => Vec3, amahMeters = AMAH): void => {
     clearActors();
     // Guard against cold-start async era loading (bayis_shlishi -> bayis_sheni) where the caller's
     // WalkGround still holds the previous era's Southern Steps slope heights until templeEras finishes loading.
     eraGround.setEra(state.era);
     eraGround.setExistingPlatform(true);
+    // Its Southern Steps are the finished treads of `southernSteps`, as drawn, and at a larger amah they stand higher over the hill.
+    eraGround.setAmahMeters(amahMeters);
     const standAt = (xAmos: number, zAmos: number): Vec3 => {
       const caller = rawStandAt(xAmos, zAmos);
       if (state.era === 'bayis_shlishi') return caller;
       const expected = eraGround.stand(xAmos, zAmos);
-      const base = expected && Math.abs(caller[1] - expected[1]) > 0.5 ? expected : caller;
-      if (state.era === 'bayis_sheni') {
-        const stepTop = southernStepsSurfaceY(base[0], base[2]);
-        if (stepTop !== null) return [base[0], stepTop, base[2]];
-      }
-      return base;
+      return expected && Math.abs(caller[1] - expected[1]) > 0.5 ? expected : caller;
     };
     const role = playerRoleForStep(state.specId, state.stepIdx);
     rebuildPlayer(role, state.era, state.props);

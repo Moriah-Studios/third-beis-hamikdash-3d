@@ -210,7 +210,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'Which animal do you acquire for your Korban Pesach?', he: 'איזה קרבן תבחר לקרבן הפסח?' },
         lighting: 'midday',
-        camera: { pos: [-176, -78 + PILGRIM_EYE, 612], target: [-82, -10, 495], fov: 60 },
+        camera: { pos: [-176, -64 + PILGRIM_EYE, 612], target: [-82, -10, 495], fov: 60 },
         choices: [
           {
             id: 'lamb_valid',
@@ -256,7 +256,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'How do you prepare and enter Har HaBayis?', he: 'כיצד תיכנס להר הבית בקדושה ובכבוד?' },
         lighting: 'midday',
-        camera: { pos: [-102, -62 + PILGRIM_EYE, 524], target: [-99, -24, 488], fov: 62 },
+        camera: { pos: [-102, -31 + PILGRIM_EYE, 524], target: [-99, -24, 488], fov: 62 },
         choices: [
           {
             id: 'enter_right_clean',
@@ -653,7 +653,7 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
         },
         prompt: { en: 'How do Jerusalem’s artisans greet the Bikkurim pilgrims?', he: 'כיצד מקבלים בעלי האומנויות שבירושלים את מביאי הביכורים?' },
         lighting: 'midday',
-        camera: { pos: [-165, -72 + PILGRIM_EYE, 570], target: [-85, -18, 495], fov: 60 },
+        camera: { pos: [-165, -48.5 + PILGRIM_EYE, 570], target: [-85, -18, 495], fov: 60 },
         choices: [
           {
             id: 'artisans_rise',

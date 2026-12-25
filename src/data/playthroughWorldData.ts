@@ -766,9 +766,10 @@ const DG = HERODIAN_AMOS.doubleGate; // Approx [-99, 491]
 type Pt = readonly [number, number];
 /**
  * Up through the Double Gate by the eastern lane of its tunnel. A row of piers stands on the middle line (x = DG[0]), and the walls
- * of the tunnel go on to the end of the balustrade at DG[1] - 100, so he turns off only after it.
+ * of the tunnel go on to the end of the balustrade at DG[1] - 149, so he turns off only after it. The tunnel stands square to the
+ * wall, so the lane drifts a little to the west.
  */
-const DOUBLE_GATE_LANE: readonly Waypoint[] = [[DG[0] + 4, DG[1] + 6], [DG[0] + 4, DG[1] - 58], [DG[0] + 4, DG[1] - 103]];
+const DOUBLE_GATE_LANE: readonly Waypoint[] = [[DG[0] + 4.5, DG[1] + 6], [DG[0] + 3, DG[1] - 86], [DG[0] + 1.5, DG[1] - 153]];
 
 function camAt(sx: number, sz: number, tx: number, tz: number, floorY: number, fov = 58): { pos: Vec3; target: Vec3; fov: number } {
   return {
@@ -1020,32 +1021,33 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
     // Default: Herodian bayis_sheni (Southern Steps -> Chuldah -> Herodian Esplanade -> Azarah -> Exit)
     // Stage 1 sits on the flat open southern plaza at DG[0] + 5, clear of both Ophel mikva'os (u = -10 ends at
     // DG[0] - 3.8; u = +18 starts at DG[0] + 14.3) and HULDAH_APPROACH (DG[0] - 22.9 ± 3.1).
-    // Terrain height verified via terrainHeightAt (~ -90.5 to -93.7 amos).
+    // Terrain height verified via terrainHeightAt (~ -45.9 to -48.4 amos).
     const steps: StepWorldLayout[] = [
       {
         spawnAmos: [DG[0] + 5, DG[1] + 64],
         stationAmos: [DG[0] + 5, DG[1] + 50],
         autoWalkVia: [[DG[0] + 5, DG[1] + 50]],
         interactRadius: 12,
-        // Grounded Bayis Sheni Ophel terrain: station y ≈ -91.09, spawn y ≈ -93.26.
-        storyCamera: { pos: [DG[0] + 5, -87.0, DG[1] + 68], target: [DG[0] + 5, -89.4, DG[1] + 50], fov: 58 },
+        // Grounded Bayis Sheni Ophel terrain: station y ≈ -45.9, spawn y ≈ -48.4.
+        storyCamera: { pos: [DG[0] + 5, -42.3, DG[1] + 68], target: [DG[0] + 5, -44.2, DG[1] + 50], fov: 58 },
       },
       {
         spawnAmos: [DG[0] + 5, DG[1] + 50],
         stationAmos: [DG[0], DG[1] + 10],
         autoWalkVia: [[DG[0] + 5, DG[1] + 34], [DG[0], DG[1] + 34], [DG[0], DG[1] + 10]],
         interactRadius: 10,
-        // Verified Southern Steps heights: landingY = -70.18, d=10 step = -75.07, d=28 step = -83.85, portal top = -53.72.
-        storyCamera: { pos: [DG[0] - 6, -78.5, DG[1] + 28], target: [DG[0] - 2, -70.5, DG[1] + 8], fov: 60 },
+        // Verified Southern Steps heights: landing = -25.4, d=10 step = -29.5, d=28 step = -38.8, portal top = -9.0.
+        storyCamera: { pos: [DG[0] - 6, -33.4, DG[1] + 28], target: [DG[0] - 2, -25.7, DG[1] + 8], fov: 60 },
       },
       {
-        spawnAmos: [DG[0], DG[1] - 66],
-        stationAmos: [DG[0] + 16, DG[1] - 98],
+        // On the open part of the stairs, north of the hood.
+        spawnAmos: [DG[0] + 2.5, DG[1] - 108],
+        stationAmos: [DG[0] + 16, DG[1] - 152],
         // Up the eastern lane of the double tunnel, then round the end of the balustrade.
-        autoWalkVia: [...DOUBLE_GATE_LANE, [DG[0] + 16, DG[1] - 98]],
+        autoWalkVia: [...DOUBLE_GATE_LANE, [DG[0] + 16, DG[1] - 152]],
         interactRadius: 11,
-        // Clear of the Double Gate exit hood & east balustrade/pier (|u| <= 12.46, d = -97.8..-82.0).
-        storyCamera: camAt(DG[0] + 26, DG[1] - 84, DG[0] + 14, DG[1] - 98, 0.04, 58),
+        // Clear of the Double Gate exit hood & east balustrade/pier (|u| <= 12.46, d = -148.4..-85.1).
+        storyCamera: camAt(DG[0] + 26, DG[1] - 138, DG[0] + 14, DG[1] - 152, 0.04, 58),
       },
       {
         spawnAmos: [15.5, 11.5],
@@ -1164,7 +1166,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         stationAmos: [DG[0] + 2, DG[1] + 46],
         autoWalkVia: [[DG[0] + 2, DG[1] + 46]],
         interactRadius: 12,
-        storyCamera: { pos: [DG[0] + 2, -85.41, DG[1] + 63], target: [DG[0] + 2, -87.12, DG[1] + 46], fov: 58 },
+        storyCamera: { pos: [DG[0] + 2, -40.5, DG[1] + 63], target: [DG[0] + 2, -41.7, DG[1] + 46], fov: 58 },
       },
       {
         spawnAmos: [DG[0] + 2, DG[1] + 58],
@@ -1172,7 +1174,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
         autoWalkVia: [[DG[0] + 2, DG[1] + 46]],
         interactRadius: 10,
         // Gentle open Southern Plaza south of the steps foot (d ≈ 39.9), clear of both Ophel mikva'os.
-        storyCamera: { pos: [DG[0] + 2, -88.2, DG[1] + 59], target: [DG[0] + 2, -87.8, DG[1] + 46], fov: 58 },
+        storyCamera: { pos: [DG[0] + 2, -43.1, DG[1] + 59], target: [DG[0] + 2, -42.4, DG[1] + 46], fov: 58 },
       },
       {
         spawnAmos: [54, 4],
@@ -1312,7 +1314,7 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       stationAmos: [DG[0] + 4, DG[1] + 46],
       autoWalkVia: [[DG[0] + 4, DG[1] + 46]],
       interactRadius: 12,
-      storyCamera: { pos: [DG[0] + 4, -83.5, DG[1] + 64], target: [DG[0] + 4, -86.5, DG[1] + 46], fov: 58 },
+      storyCamera: { pos: [DG[0] + 4, -38.6, DG[1] + 64], target: [DG[0] + 4, -41.1, DG[1] + 46], fov: 58 },
     },
     {
       spawnAmos: [-4, 42],

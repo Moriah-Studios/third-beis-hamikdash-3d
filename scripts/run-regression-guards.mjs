@@ -23,6 +23,7 @@ const GUARDS = [
   ['scripts/test-render-polish-traa.mjs', '--math'],
   ['scripts/test-sacred-vessels-halacha.mjs'],
   ['scripts/test-shlishi-coplanar.mjs'],
+  ['scripts/test-mount-elevations-huldah-xray.mjs'],
   ['scripts/test-shlishi-parapets-lintels-nashim.mjs'],
   ['scripts/test-ui-polish-hardening.mjs'],
   ['scripts/test-visitor-analytics.mjs'],

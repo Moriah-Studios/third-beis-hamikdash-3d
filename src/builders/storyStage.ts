@@ -14,12 +14,15 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import { putHakhelPlatformAway } from '../cinematic/flythrough';
-import { gradedTerrainHeightAt, shownMountHalf } from '../engine/scene';
+import { gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
+import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
 import {
   applyDetailedWalkGait, applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y,
   SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank,
 } from './humanFigures';
+import { southernSteps } from './huldahInteriors';
+import { CLIMB_LEAN, climbHeight, climbing, poseClimbingLeg, stairHoof, stairLine, type StairFoot, type StairWay } from './stairClimb';
 import { setupEarlyExtraScene } from './storyStageExtraEarly';
 import { setupLaterExtraScene } from './storyStageExtraLater';
 
@@ -114,6 +117,8 @@ interface StoryActorRig {
   walkPath?: { from: Vec3; to: Vec3; dur: number; /** Ground heights (amos) sampled evenly along the path, so a walker follows slopes and steps. */ heights?: readonly number[];
     /** Optional corner points (amos x,z) the walker follows in order, e.g. through a gate lane. */
     route?: { readonly xz: readonly (readonly [number, number])[]; readonly cum: readonly number[] } };
+  /** The treads under `walkPath`, for someone who climbs a flight of steps foot by foot. */
+  climb?: { way: StairWay; rightFirst: boolean; shadow?: THREE.Object3D };
   /** Fixed facing yaw (radians) when stationary. */
   baseYaw: number;
 }
@@ -689,17 +694,52 @@ function buildBikkurimBasketProp(mats: StageMats, geo: GeoPool, isGold: boolean)
 interface StoryOxOptions {
   gildedHorns?: boolean;
   garland?: boolean;
+  /** Leave out the legs and the shadow on the ground, for an ox on a flight of steps (`buildClimbingOx`). */
+  body?: boolean;
+}
+
+const OX_COAT = 0x6b3e22, OX_COAT_DARK = 0x452614, OX_HOOF = 0x231710;
+
+/** Upper and lower part of a leg, on the side `s`, with the shoulder or hip and the knee or hock that they turn about. */
+function oxLeg(geo: GeoPool, front: boolean, s: -1 | 1, shoulder = OX_COAT_DARK) {
+  if (front) {
+    const x = s * 0.225;
+    return {
+      joints: [[x, 0.90, 0.41], [x, 0.44, 0.43], [x, 0, 0.44]] as const,
+      upper: () => [
+        coloredPart(geo.sphere(0.115, 8, 6), shoulder, [x, 0.90, 0.41], undefined, [0.88, 1.15, 1.05]),
+        coloredPart(geo.cyl(0.095, 0.068, 0.46, 8), OX_COAT, [x, 0.66, 0.42]),
+      ],
+      lower: () => [
+        coloredPart(geo.sphere(0.064, 7, 5), OX_COAT_DARK, [x, 0.44, 0.43]),
+        coloredPart(geo.cyl(0.060, 0.050, 0.355, 8), OX_COAT_DARK, [x, 0.262, 0.43]),
+        coloredPart(geo.cyl(0.055, 0.067, 0.085, 8), OX_HOOF, [x, 0.0425, 0.44]),
+      ],
+    };
+  }
+  const x = s * 0.22;
+  return {
+    joints: [[x, 0.86, -0.46], [x, 0.38, -0.54], [x, 0, -0.50]] as const,
+    upper: () => [
+      coloredPart(geo.sphere(0.135, 8, 6), OX_COAT, [x, 0.86, -0.46], undefined, [0.88, 1.25, 1.08]),
+      coloredPart(geo.cyl(0.094, 0.066, 0.44, 8), OX_COAT, [x, 0.60, -0.50], [0.18, 0, 0]),
+    ],
+    lower: () => [
+      coloredPart(geo.sphere(0.062, 7, 5), OX_COAT_DARK, [x, 0.38, -0.54]),
+      coloredPart(geo.cyl(0.058, 0.048, 0.305, 8), OX_COAT_DARK, [x, 0.232, -0.52], [-0.10, 0, 0]),
+      coloredPart(geo.cyl(0.054, 0.066, 0.085, 8), OX_HOOF, [x, 0.0425, -0.50]),
+    ],
+  };
 }
 
 function buildStoryOx(mats: StageMats, geo: GeoPool, options?: StoryOxOptions): THREE.Group {
   const gilded = Boolean(options?.gildedHorns);
   const garland = Boolean(options?.garland);
-  const COAT = 0x6b3e22;
-  const COAT_DARK = 0x452614;
+  const COAT = OX_COAT;
+  const COAT_DARK = OX_COAT_DARK;
   const COAT_WARM = 0x7a4829;
   const MUZZLE = 0xc9ab8b;
   const NOSTRIL = 0x24150d;
-  const HOOF = 0x231710;
   const HORN_BASE = 0xdccbb0;
   const HORN_TIP = 0x6b543f;
   const WREATH = 0x4d6b36;
@@ -728,7 +768,7 @@ function buildStoryOx(mats: StageMats, geo: GeoPool, options?: StoryOxOptions): 
     return out;
   };
 
-  const bodyKey = `merged:story-ox-body:${garland ? 'garland' : 'collar'}:${gilded ? 'gh' : 'nh'}`;
+  const bodyKey = `merged:story-ox-body:${garland ? 'garland' : 'collar'}:${gilded ? 'gh' : 'nh'}${options?.body ? ':no-legs' : ''}`;
   const bodyGeo = geo.get(bodyKey, () => {
     const parts: THREE.BufferGeometry[] = [
       // Main barrel torso, chest brisket, shoulder hump, and hindquarters
@@ -756,24 +796,11 @@ function buildStoryOx(mats: StageMats, geo: GeoPool, options?: StoryOxOptions): 
         coloredPart(geo.sphere(0.020, 6, 5), NOSTRIL, [s * 0.145, 1.30, 0.955]),
         coloredPart(geo.sphere(0.068, 7, 5), COAT_DARK, [s * 0.22, 1.32, 0.80], [0.15, -s * 0.35, -s * 0.35], [1.35, 0.42, 0.65]),
       );
-      // Front legs (flush at y = 0 with hooves)
-      const fx = s * 0.225;
-      parts.push(
-        coloredPart(geo.sphere(0.115, 8, 6), COAT_DARK, [fx, 0.90, 0.41], undefined, [0.88, 1.15, 1.05]),
-        coloredPart(geo.cyl(0.095, 0.068, 0.46, 8), COAT, [fx, 0.66, 0.42]),
-        coloredPart(geo.sphere(0.064, 7, 5), COAT_DARK, [fx, 0.44, 0.43]),
-        coloredPart(geo.cyl(0.060, 0.050, 0.355, 8), COAT_DARK, [fx, 0.262, 0.43]),
-        coloredPart(geo.cyl(0.055, 0.067, 0.085, 8), HOOF, [fx, 0.0425, 0.44]),
-      );
-      // Hind legs (angled hock, flush at y = 0 with hooves)
-      const hx = s * 0.22;
-      parts.push(
-        coloredPart(geo.sphere(0.135, 8, 6), COAT, [hx, 0.86, -0.46], undefined, [0.88, 1.25, 1.08]),
-        coloredPart(geo.cyl(0.094, 0.066, 0.44, 8), COAT, [hx, 0.60, -0.50], [0.18, 0, 0]),
-        coloredPart(geo.sphere(0.062, 7, 5), COAT_DARK, [hx, 0.38, -0.54]),
-        coloredPart(geo.cyl(0.058, 0.048, 0.305, 8), COAT_DARK, [hx, 0.232, -0.52], [-0.10, 0, 0]),
-        coloredPart(geo.cyl(0.054, 0.066, 0.085, 8), HOOF, [hx, 0.0425, -0.50]),
-      );
+      // The legs stand with their hooves flush at y = 0.
+      if (!options?.body) for (const front of [true, false]) {
+        const { upper, lower } = oxLeg(geo, front, s);
+        parts.push(...upper(), ...lower());
+      }
     }
 
     if (garland) {
@@ -799,16 +826,79 @@ function buildStoryOx(mats: StageMats, geo: GeoPool, options?: StoryOxOptions): 
   });
 
   const g = new THREE.Group();
-  const sh = new THREE.Mesh(geo.circle(0.95, 14), mats.contactShadow);
-  sh.rotation.x = -Math.PI / 2;
-  sh.position.set(0, 0.015, 0.05);
-  sh.scale.set(0.68, 1.22, 1);
-  g.add(sh, new THREE.Mesh(bodyGeo, mats.propVertexColor));
+  if (!options?.body) {
+    const sh = new THREE.Mesh(geo.circle(0.95, 14), mats.contactShadow);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.set(0, 0.015, 0.05);
+    sh.scale.set(0.68, 1.22, 1);
+    g.add(sh);
+  }
+  g.add(new THREE.Mesh(bodyGeo, mats.propVertexColor));
   if (gilded) {
     const hornsGeo = geo.get('merged:story-ox-horns-gold', () => mergeAndDispose(hornParts(null, null)));
     g.add(new THREE.Mesh(hornsGeo, mats.satinGold));
   }
   return g;
+}
+
+/** The ox leans this far up a flight of steps. For the rest of the slope its shoulders give way by up to `give`, and then its knees bend. */
+const OX_CLIMB = { pitch: 0.35, sink: 0.02, give: 0.16 };
+
+/** An ox that climbs a flight of steps, hoof by hoof. `climb` puts it `d` metres along the way of its middle. It faces +Z, up the steps. */
+function buildClimbingOx(mats: StageMats, geo: GeoPool, front: StairWay, hind: StairWay, options: StoryOxOptions): { ox: THREE.Group; climb(d: number): void } {
+  const ox = new THREE.Group();
+  ox.name = 'story-bikkurim-ox';
+  const body = buildStoryOx(mats, geo, { ...options, body: true });
+  body.rotation.x = -OX_CLIMB.pitch;
+  // It leans about a point in the middle of the barrel.
+  body.position.set(0, 0.95 - 0.95 * Math.cos(OX_CLIMB.pitch) - OX_CLIMB.sink, 0.95 * Math.sin(OX_CLIMB.pitch));
+  ox.add(body);
+  const middleY = (d: number): number => (stairLine(front, d) + stairLine(hind, d)) / 2;
+  // Near hind, near fore, off hind, off fore: the walk of cattle.
+  const legs = ([[false, 1, 0], [true, 1, 0.22], [false, -1, 0.47], [true, -1, 0.7]] as const).map(([fore, side, turn]) => {
+    const { joints: [top, knee, sole], upper, lower } = oxLeg(geo, fore, side, OX_COAT);
+    const part = (name: string, parts: () => THREE.BufferGeometry[], [x, y, z]: readonly [number, number, number]) => {
+      const mesh = new THREE.Mesh(geo.get(`merged:story-ox-${name}-${fore ? 'fore' : 'hind'}:${side}`, () => mergeAndDispose(parts()).translate(-x, -y, -z)), mats.propVertexColor);
+      mesh.name = `story-ox-${name}`;
+      ox.add(mesh);
+      return mesh;
+    };
+    const bones = [[knee, top], [sole, knee]].map(([a, b]) => ({ long: Math.hypot(a![1] - b![1], a![2] - b![2]), rest: Math.atan2(a![2] - b![2], b![1] - a![1]) }));
+    return { fore, turn, way: fore ? front : hind, reach: sole[2], x: top[0], top: new THREE.Vector3(...top).applyMatrix4((body.updateMatrix(), body.matrix)), upper: part('thigh', upper, top), lower: part('shank', lower, knee), bones };
+  });
+  const hoof: StairFoot = { along: 0, y: 0, swing: 1 };
+  return {
+    ox,
+    climb(d) {
+      const y = middleY(d);
+      for (const { fore, turn, way, reach, x, top, upper, lower, bones: [thigh, shank] } of legs) {
+        stairHoof(way, d, turn, hoof);
+        // From the shoulder or hip to the hoof. The hoof stands on its edge when the shank turns.
+        let [dz, dy, tilt] = [0, 0, shank!.rest];
+        let [topZ, topY] = [top.z, top.y];
+        let [bend, line] = [0, 0];
+        for (let i = 0; i < 8; i++) {
+          [dz, dy] = [reach + hoof.along - d - top.z, top.y - (hoof.y - y + 0.067 * Math.abs(Math.sin(shank!.rest - tilt)))];
+          // An upright leg moves a little into the body or out of it.
+          const far = Math.hypot(dz, dy);
+          const slide = Math.max(-OX_CLIMB.give, far - 0.985 * (thigh!.long + shank!.long));
+          topZ = top.z + (dz * slide) / far;
+          topY = top.y - (dy * slide) / far;
+          const span = far - slide;
+          line = Math.atan2(dz, dy);
+          bend = Math.acos(THREE.MathUtils.clamp((thigh!.long ** 2 + span ** 2 - shank!.long ** 2) / (2 * thigh!.long * span), -1, 1));
+          const kneeAt = line + (fore ? bend : -bend);
+          const next = Math.atan2(dz * (span / far) - thigh!.long * Math.sin(kneeAt), dy * (span / far) - thigh!.long * Math.cos(kneeAt));
+          tilt = i ? (tilt + next) / 2 : next;
+        }
+        const kneeAt = line + (fore ? bend : -bend);
+        upper.position.set(x, topY, topZ);
+        upper.rotation.x = thigh!.rest - kneeAt;
+        lower.position.set(x, topY - thigh!.long * Math.cos(kneeAt), topZ + thigh!.long * Math.sin(kneeAt));
+        lower.rotation.x = shank!.rest - tilt;
+      }
+    },
+  };
 }
 
 /** Sculpted Yom Kippur goat (Se'ir) ported from playthroughWorld.ts: slender barrel, curved horns, goatee, eyes, hooves, tail & crimson wool ribbon (Yoma 4:2). */
@@ -1924,6 +2014,28 @@ function routeCoord(xz: readonly (readonly [number, number])[], cum: readonly nu
   const f = seg > 1e-9 ? (clamped - cum[i - 1]!) / seg : 1;
   return from + (to - from) * f;
 }
+/** Share of a walk of `dur` seconds that is done after `t`, and its rate. Everyone starts and stops softly, within 0.65 s. */
+const eased = { u: 0, uRate: 0 };
+function walkEase(t: number, dur: number): Readonly<typeof eased> {
+  const soft = Math.min(0.65, dur * 0.22);
+  const vMax = dur > soft ? 1 / (dur - soft) : 1 / Math.max(0.01, dur);
+  const tCl = Math.max(0, Math.min(dur, t));
+  if (soft <= 1e-4) {
+    eased.u = tCl / Math.max(0.01, dur);
+    eased.uRate = t < dur ? 1 / Math.max(0.01, dur) : 0;
+  } else if (tCl < soft) {
+    eased.u = (0.5 * vMax * tCl * tCl) / soft;
+    eased.uRate = vMax * (tCl / soft);
+  } else if (tCl > dur - soft) {
+    const rem = dur - tCl;
+    eased.u = 1 - (0.5 * vMax * rem * rem) / soft;
+    eased.uRate = vMax * (rem / soft);
+  } else {
+    eased.u = vMax * (tCl - soft * 0.5);
+    eased.uRate = vMax;
+  }
+  return eased;
+}
 /** Height of the ground in amos at fraction `uf` of a walk. `onSheniRamp`: the walk is on the ramp of the Second Temple altar. */
 function walkHeightAt(wp: NonNullable<StoryActorRig['walkPath']>, onSheniRamp: boolean, uf: number): number {
   if (onSheniRamp) {
@@ -2021,6 +2133,47 @@ export function createStoryStage(): StoryStageController {
     currentScene = sceneId;
     putHakhelPlatformsAway();
 
+    /**
+     * The gown of a figure hides that it has feet and no legs. On steep steps the legs show. The gown then falls over the thighs and
+     * the knees, in its own colour, and the shins below are bare like the feet.
+     */
+    const addLegs = (rig: StoryActorRig): void => {
+      // The shades of one cloth fall into one bin, and the bin that is met most often is the cloth: a border is not.
+      const seen = { bare: new Map<number, [THREE.Color, number]>(), cloth: new Map<number, [THREE.Color, number]>() };
+      const tint = new THREE.Color();
+      rig.root.traverse((o) => {
+        if (!(o instanceof THREE.SkinnedMesh)) return;
+        const { position, skinIndex, color } = o.geometry.attributes;
+        for (let i = 0; position && skinIndex && color && i < position.count; i++) {
+          const bone = skinIndex.getX(i), y = position.getY(i);
+          const found = bone === 9 ? seen.bare : bone === 1 && y > 0.32 && y < 0.6 && position.getZ(i) > 0.05 ? seen.cloth : null;
+          if (!found) continue;
+          const bin = tint.fromBufferAttribute(color, i).getHex() & 0xc0c0c0;
+          const [sum, n] = found.get(bin) ?? [new THREE.Color(0, 0, 0), 0];
+          found.set(bin, [sum.add(tint), n + 1]);
+        }
+      });
+      const [bare, cloth] = [seen.bare, seen.cloth].map((found) => {
+        const most = [...found.values()].sort((a, b) => b[1] - a[1])[0];
+        return most ? most[0].multiplyScalar(1 / most[1]).getHex() : 0xffffff;
+      }) as [number, number];
+      const thigh = geo.get(`climb-thigh:${cloth}`, () => mergeAndDispose([
+        coloredPart(geo.sphere(0.092, 10, 7), cloth), coloredPart(geo.cyl(0.092, 0.078, 0.41, 10), cloth, [0, -0.205, 0]),
+      ]));
+      const shin = geo.get(`climb-shin:${cloth}:${bare}`, () => mergeAndDispose([
+        coloredPart(geo.sphere(0.079, 10, 7), cloth),
+        coloredPart(geo.cyl(0.078, 0.074, 0.2, 10), cloth, [0, -0.1, 0]),
+        coloredPart(geo.cyl(0.05, 0.036, 0.16, 9), bare, [0, -0.25, 0]),
+      ]));
+      for (const [bone, part] of [[rig.leftLeg, thigh], [rig.rightLeg, thigh], [rig.leftShin, shin], [rig.rightShin, shin]] as const) {
+        const mesh = new THREE.Mesh(part, mats.propVertexColor);
+        mesh.name = 'climbing-leg';
+        bone.add(mesh);
+      }
+    };
+    /** The soft round shadow under someone's feet. */
+    const contactDisc = (rig: StoryActorRig): THREE.Object3D | undefined =>
+      rig.root.children.find((o) => o instanceof THREE.Mesh && o.material === humanBank.contactShadow);
     const place = (
       role: ActorRole,
       xA: number,
@@ -2044,6 +2197,8 @@ export function createStoryStage(): StoryStageController {
         dress?: DetailedDress;
         /** Deterministic complexion/hair/palette variety seed for crowds. */
         seed?: number;
+        /** The treads under the walk, which he climbs foot by foot. */
+        climb?: StairWay;
       } = {},
     ): StoryActorRig => {
       const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9, opts.elder, opts.dress, opts.seed);
@@ -2065,7 +2220,11 @@ export function createStoryStage(): StoryStageController {
         for (let i = 1; i < xz.length; i++) cum.push(cum[i - 1]! + Math.hypot(xz[i]![0] - xz[i - 1]![0], xz[i]![1] - xz[i - 1]![1]));
         const route = opts.via?.length ? { xz, cum } : undefined;
         let heights: number[] | undefined;
-        if (opts.fixedY === undefined) {
+        if (opts.climb) {
+          // The flat shadow under him would cut into the steps, so it goes while he climbs.
+          rig.climb = { way: opts.climb, rightFirst: (opts.seed ?? 0) % 2 === 0, shadow: contactDisc(rig) };
+          addLegs(rig);
+        } else if (opts.fixedY === undefined) {
           heights = [];
           for (let i = 0; i <= WALK_GROUND_SAMPLES; i++) {
             const [sx, sz] = pointAlongRoute(xz, cum, i / WALK_GROUND_SAMPLES);
@@ -2905,13 +3064,37 @@ export function createStoryStage(): StoryStageController {
     // STORY 4: KING AGRIPPAS CARRYING HIS BIKKURIM BASKET (Herodian Bayis Sheni)
     // =========================================================================
     if (sceneId === 'agrippas_steps') {
-      // Vibrant Bikkurim procession halting cleanly south of the bottom Southern Steps riser (d=39.9, z≈553.3 at u=5)
-      // and clear east of the u=-10 Ophel mikveh curb!
-      const ox = buildStoryOx(mats, geo, { gildedHorns: true, garland: true });
-      const oxStart = standAt(-98, 568);
-      const oxEnd = standAt(-98, 556);
-      ox.position.set(oxStart[0] * AMAH, oxStart[1] * AMAH, oxStart[2] * AMAH);
-      ox.rotation.y = Math.PI; // facing north (-Z)
+      // Vibrant Bikkurim procession climbing the Southern Steps. These treads have the same height in amos at every size of the amah,
+      // and the mikva'os of the Ophel begin farther south. The hill below keeps its height when the amah grows.
+      const { treads } = southernSteps('sheni', 2, terrainHeightAt);
+      const [stepCos, stepSin] = [Math.cos(HERODIAN_WALLS_AMOS.southYaw), Math.sin(HERODIAN_WALLS_AMOS.southYaw)];
+      /** A place in amos, `u` metres east of the middle of the flight and on the middle of a tread. Broad treads have odd numbers. */
+      const onTread = (u: number, tread: number): readonly [number, number] => {
+        const d = (treads[tread]!.d0 + treads[tread]!.d1) / 2;
+        return [HERODIAN_AMOS.doubleGate[0] + (u * stepCos + d * stepSin) / AMAH, HERODIAN_AMOS.doubleGate[1] + (d * stepCos - u * stepSin) / AMAH];
+      };
+      const CLIMB = 10;
+      /** The way up from a tread, for a foot that reaches `toe` forward. `back`: how far it moves back on a narrow tread. */
+      const wayUp = (tread: number, toe: number, back = 0): StairWay => {
+        const way = treads.slice(tread - CLIMB, tread + 1).reverse();
+        const middle = ({ d0, d1 }: typeof way[number]): number => (d0 + d1) / 2;
+        const at = way.map((t) => middle(way[0]!) - middle(t));
+        const deep = way.map(({ d0, d1 }) => d1 - d0);
+        return { at, toe, y: way.map(({ y }) => y), foot: at.map((d, i) => d - (deep[i]! < 0.4 ? back : 0)), edge: at.map((d, i) => d - deep[i]! / 2) };
+      };
+
+      // The hooves of the ox stand on the treads before and behind its middle.
+      const { ox, climb: leadOx } = buildClimbingOx(mats, geo, wayUp(29, 0.07), wayUp(31, 0.07), { gildedHorns: true, garland: true });
+      const [oxFrom, oxTo] = [onTread(0.12, 30), onTread(0.12, 30 - CLIMB)];
+      const oxWay = wayUp(30, 0);
+      ox.rotation.y = Math.PI + HERODIAN_WALLS_AMOS.southYaw; // facing up the steps
+      const walkOx = (seconds: number): void => {
+        const d = walkEase(seconds, 10).u * oxWay.at.at(-1)!;
+        const part = d / oxWay.at.at(-1)!;
+        ox.position.set(THREE.MathUtils.lerp(oxFrom[0], oxTo[0], part) * AMAH, stairLine(oxWay, d), THREE.MathUtils.lerp(oxFrom[1], oxTo[1], part) * AMAH);
+        leadOx(d);
+      };
+      walkOx(0);
       group.add(ox);
       labels.push({
         id: 'bikkurim-ox',
@@ -2920,41 +3103,32 @@ export function createStoryStage(): StoryStageController {
         yOffsetM: 2.1,
       });
 
-      const flutist = place('pilgrim_herodian', -94.5, 566, -98, 520, 'play_flute', {
+      /** Someone who climbs ten steps in the procession, from a tread `u` metres east of the middle. */
+      const climber = (role: ActorRole, u: number, tread: number, action: ActorAction, opts: { label?: BilingualText; seed?: number; walkDur: number }): StoryActorRig =>
+        place(role, ...onTread(u, tread), ...onTread(u, 0), action, { ...opts, walkTo: onTread(u, tread - CLIMB), climb: wayUp(tread, 0.165, 0.048) });
+      const flutist = climber('pilgrim_herodian', 1.9, 27, 'play_flute', {
         label: { en: 'Flute Player (Chalil)', he: 'החליל המכה לפניהם' },
-        walkTo: [-94.5, 554.5],
         walkDur: 10,
         seed: 1,
       });
       flutist.head.add(buildLipFluteProp());
 
-      const agrippas = place('king_agrippas', -100, 573, -98, 520, 'carry_shoulder', {
+      const agrippas = climber('king_agrippas', -1.6, 33, 'carry_shoulder', {
         label: { en: 'King Agrippas', he: 'אגריפס המלך' },
-        walkTo: [-100, 561],
         walkDur: 10,
       });
       attachShoulderBasket(agrippas, true);
 
-      for (const [idx, [px, pz]] of ([[-103, 575], [-94, 574], [-101, 579], [-95.5, 579]] as const).entries()) {
-        const p = place('pilgrim_herodian', px, pz, -98, 520, 'carry_shoulder', {
-          walkTo: [px, pz - 12],
-          walkDur: 10,
-          seed: idx + 2,
-        });
-        attachShoulderBasket(p, false);
+      for (const [idx, [u, tread, walkDur]] of ([[0.9, 35, 10.3], [2.7, 33, 9.8], [-3.1, 35, 10], [4.2, 35, 10.5]] as const).entries()) {
+        attachShoulderBasket(climber('pilgrim_herodian', u, tread, 'carry_shoulder', { walkDur, seed: idx + 2 }), false);
       }
       // Jerusalem artisans rising beside the approach to greet the pilgrims (Bikkurim 3:3)
-      place('pilgrim_herodian', -91, 560, -98, 560, 'speak_joy', { seed: 10 });
-      place('pilgrim_herodian', -105, 560, -98, 560, 'idle', { seed: 11 });
+      for (const artisan of [
+        place('pilgrim_herodian', ...onTread(4.6, 19), -98, 536, 'speak_joy', { seed: 10 }),
+        place('pilgrim_herodian', ...onTread(-3.8, 17), -98, 536, 'idle', { seed: 11 }),
+      ]) contactDisc(artisan)?.scale.setScalar(0.94); // a broad tread is 0.72 m deep
 
-      fxUpdate = (_elapsed, sceneElapsed) => {
-        const u = Math.min(1, sceneElapsed / 10);
-        ox.position.set(
-          THREE.MathUtils.lerp(oxStart[0], oxEnd[0], u) * AMAH,
-          THREE.MathUtils.lerp(oxStart[1], oxEnd[1], u) * AMAH,
-          THREE.MathUtils.lerp(oxStart[2], oxEnd[2], u) * AMAH,
-        );
-      };
+      fxUpdate = (_elapsed, sceneElapsed) => walkOx(sceneElapsed);
       return;
     }
 
@@ -4461,25 +4635,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         const totalM = wp.route
           ? wp.route.cum[wp.route.cum.length - 1]! * AMAH
           : Math.hypot(wp.to[0] - wp.from[0], wp.to[2] - wp.from[2]) * AMAH;
-        const soft = Math.min(0.65, wp.dur * 0.22);
-        const vMax = wp.dur > soft ? 1 / (wp.dur - soft) : 1 / Math.max(0.01, wp.dur);
-        const tCl = Math.max(0, Math.min(wp.dur, sceneElapsed));
-        let u = 0;
-        let uRate = 0;
-        if (soft <= 1e-4) {
-          u = tCl / Math.max(0.01, wp.dur);
-          uRate = sceneElapsed < wp.dur ? 1 / Math.max(0.01, wp.dur) : 0;
-        } else if (tCl < soft) {
-          u = (0.5 * vMax * tCl * tCl) / soft;
-          uRate = vMax * (tCl / soft);
-        } else if (tCl > wp.dur - soft) {
-          const rem = wp.dur - tCl;
-          u = 1 - (0.5 * vMax * rem * rem) / soft;
-          uRate = vMax * (rem / soft);
-        } else {
-          u = vMax * (tCl - soft * 0.5);
-          uRate = vMax;
-        }
+        const { u, uRate } = walkEase(sceneElapsed, wp.dur);
         walking = sceneElapsed < wp.dur && uRate > 0.002;
         walkDistM = u * totalM;
         walkSpeedMps = uRate * totalM;
@@ -4498,7 +4654,9 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
             routeCoord(xz, cum, d + look, 1) - routeCoord(xz, cum, d - look, 1),
           );
         }
-        const curY = currentScene === 'shimon_fire'
+        const curY = a.climb
+          ? climbHeight(a.climb.way, walkDistM) / AMAH
+          : currentScene === 'shimon_fire'
           ? sheniRampY(wz)
           : wp.heights
             ? sampleHeights(wp.heights, u)
@@ -4531,7 +4689,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
       a.leftForearm.rotation.set(-0.18, 0, 0);
       a.rightForearm.rotation.set(-0.18, 0, 0);
 
-      if (walking) {
+      if (walking && !a.climb) {
         applyDetailedWalkGait(
           a,
           walkDistM / (1.12 * Math.max(0.55, a.root.scale.y)) + a.phase * 0.15,
@@ -4820,6 +4978,21 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
             a.torso.position.y = 0.82 + Math.sin(t * 1.8) * 0.012;
           }
           break;
+      }
+
+      if (a.climb) {
+        const { way, rightFirst, shadow } = a.climb;
+        const share = climbing(way, walkDistM);
+        const [bodyY, scale] = [a.root.position.y, a.root.scale.y];
+        a.torso.rotation.x += CLIMB_LEAN * share;
+        a.head.rotation.x -= 0.6 * CLIMB_LEAN * share;
+        poseClimbingLeg(a.leftLeg, a.leftShin, way, walkDistM, bodyY, !rightFirst, scale);
+        poseClimbingLeg(a.rightLeg, a.rightShin, way, walkDistM, bodyY, rightFirst, scale);
+        if (shadow) {
+          const wide = Math.max(0, 0.9 - 4 * share);
+          shadow.visible = wide > 0.05;
+          shadow.scale.setScalar(Math.max(0.05, wide));
+        }
       }
       if (a.action !== 'prostrate' && a.action !== 'shield_recoil') {
         const speaking = (a.action === 'consoling' || a.action === 'hold_flask_high') ? 0.55 : 0;

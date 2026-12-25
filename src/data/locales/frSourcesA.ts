@@ -249,9 +249,9 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   cistern_8_great_sea: {
     title: 'Citerne souterraine n° 8 (« La Grande Mer ») · Contexte archéologique',
-    dimension: 'Caverne taillée dans le roc de ~10 000–12 000 m³ · piliers en roche mère',
+    dimension: 'Caverne taillée dans le roc de ~9 100 m³ · piliers en roche mère',
     summary:
-      'Plus vaste citerne taillée dans la roche mère relevée sous la partie sud du Mont du Temple par Charles Wilson et Charles Warren (Fonds d’exploration de la Palestine, XIXe siècle) : d’une capacité d’environ 10 000 à 12 000 m³, creusée directement dans le socle rocheux avec de massifs piliers naturels soutenant la voûte, elle était historiquement alimentée par l’aqueduc inférieur depuis Ein Éitam aux côtés des citernes du Temple (Bor HaGola et Bor HaGadol ; Michna Érouvin 10:14 ; Bavli Yoma 31a). Présenté strictement comme contexte archéologique sans prévaloir sur les sources primaires de la Torah ni de ‘Hazal.',
+      'Plus vaste citerne taillée dans la roche mère relevée sous la partie sud du Mont du Temple par Charles Wilson et Charles Warren (Fonds d’exploration de la Palestine, XIXe siècle) : d’une capacité d’environ 9 100 m³, creusée directement dans le socle rocheux avec de massifs piliers naturels soutenant la voûte, elle était historiquement alimentée par l’aqueduc inférieur depuis Ein Éitam aux côtés des citernes du Temple (Bor HaGola et Bor HaGadol ; Michna Érouvin 10:14 ; Bavli Yoma 31a). Présenté strictement comme contexte archéologique sans prévaloir sur les sources primaires de la Torah ni de ‘Hazal.',
   },
   har_habayis: {
     title: 'Har HaBayith · Mont du Temple',

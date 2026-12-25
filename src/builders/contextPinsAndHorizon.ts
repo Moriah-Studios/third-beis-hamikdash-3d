@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
+import { EAST_WALL_SURVEY, HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
 import { baseLang, getLocaleContent, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
 import { BETHESDA_COORDS } from './jerusalemCity';
@@ -91,7 +91,7 @@ const HW_ROBINSON = offToWorld(HERODIAN_OFFSETS.robinson);
 const HW_WILSON = offToWorld(HERODIAN_OFFSETS.wilson);
 
 const EAST_LEN = Math.hypot(HW_NE[0] - HW_SE[0], HW_NE[1] - HW_SE[1]);
-const STRAIGHT_JOINT_M = 32.0; // Matches `easternWallStraightJoint` in presentDayMount.ts
+const STRAIGHT_JOINT_M = EAST_WALL_SURVEY.joint;
 const HW_STRAIGHT_JOINT = lerp2(HW_SE, HW_NE, STRAIGHT_JOINT_M / EAST_LEN);
 const HW_WESTERN_STONE = lerp2(HW_WILSON, HW_NW, 20.8 / Math.hypot(HW_NW[0] - HW_WILSON[0], HW_NW[1] - HW_WILSON[1]));
 
@@ -553,20 +553,20 @@ export const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'shlishi-cistern-8',
       sourceId: 'cistern_8_great_sea',
-      posM: [-11, -2.5, 188],
-      camPosM: [45, 28, 224],
+      posM: [-44, -2.5, 139],
+      camPosM: [12, 28, 175],
       fov: 50,
       title: { en: 'Cistern #8 · Great Sea', he: 'בור מס׳ 8 · הים הגדול' },
       note: {
-        en: 'Immense ~10,000–12,000 m³ rock-cut reservoir between Double and Triple Huldah Gates.',
-        he: 'מאגר מים תת־קרקעי עצום בין שערי חולדה הכפול והמשולש.',
+        en: 'Immense ~9,100 m³ rock-cut reservoir under the southern court, between the southern hall and the raised platform.',
+        he: 'מאגר מים תת־קרקעי עצום מתחת לחלק הדרומי של הר הבית, בין המבנה הדרומי לרחבה המוגבהת.',
       },
     },
     {
       id: 'shlishi-ritmeyer',
       sourceId: 'ritmeyer_500_amah_step',
-      posM: [-140, 2.0, -112],
-      camPosM: [-222, 48, -170],
+      posM: [-125.5, 2.0, -89.6],
+      camPosM: [-207, 48, -148],
       fov: 50,
       title: { en: 'Ritmeyer 500-Amah Step', he: 'מדרגת ה־500 אמה (ריטמאייר)' },
       note: {

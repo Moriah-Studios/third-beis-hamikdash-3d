@@ -249,9 +249,9 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   cistern_8_great_sea: {
     title: 'Cisterna subterránea n.º 8 («El Gran Mar») · Contexto arqueológico',
-    dimension: 'Caverna excavada en roca de ~10,000–12,000 m³ · pilares portantes de roca natural',
+    dimension: 'Caverna excavada en roca de ~9,100 m³ · pilares portantes de roca natural',
     summary:
-      'Es la mayor cisterna excavada en la roca madre relevada bajo el sector sur del Monte del Templo por Charles Wilson y Charles Warren (Palestine Exploration Fund, siglo XIX): posee una capacidad de ~10,000–12,000 m³ tallada directamente en la roca, con enormes pilares de roca natural que sostienen el techo, alimentada históricamente por el Acueducto Inferior desde Ein Eitam junto a las cisternas del Templo (Bor HaGolá y Bor HaGadol; Mishná Eruvín 10:14; Bavli Yomá 31a). Se ofrece estrictamente como contexto arqueológico y no prevalece sobre las fuentes primarias de la Torá ni de Jazal.',
+      'Es la mayor cisterna excavada en la roca madre relevada bajo el sector sur del Monte del Templo por Charles Wilson y Charles Warren (Palestine Exploration Fund, siglo XIX): posee una capacidad de ~9,100 m³ tallada directamente en la roca, con enormes pilares de roca natural que sostienen el techo, alimentada históricamente por el Acueducto Inferior desde Ein Eitam junto a las cisternas del Templo (Bor HaGolá y Bor HaGadol; Mishná Eruvín 10:14; Bavli Yomá 31a). Se ofrece estrictamente como contexto arqueológico y no prevalece sobre las fuentes primarias de la Torá ni de Jazal.',
   },
   har_habayis: {
     title: 'Har HaBayit · Monte del Templo',

@@ -1333,6 +1333,8 @@ export interface GlideWaypointAmos {
   readonly pos: Vec3;
   readonly target: Vec3;
   readonly fov: number;
+  /** The place is on the surveyed Mount of today or before it, which keeps its size. All other places grow with the amah. */
+  readonly surveyed?: boolean;
 }
 
 export interface AweMomentSpec {
@@ -1375,24 +1377,33 @@ export const PILGRIM_EYE = 3.44;
  */
 const pilgrimsAscentWaypoints = (era: TempleEraId, existingPlatformOn = true): readonly GlideWaypointAmos[] => {
   if (era === 'bayis_sheni') {
-    // 22-second eye-level ascent: Southern Steps (y -93 → -70) → east bay of the Double Huldah Gate (hall at y -70, then the
-    // flights and the exit stair to the esplanade at y 0.035) → across Har HaBayis → through the south gate of Ezras Nashim
+    // 22-second eye-level ascent: Southern Steps (y -48 → -25) → east bay of the Double Huldah Gate (hall at y -25.4, then one
+    // even climb of 12° to the esplanade at y 0.035) → across Har HaBayis → through the south gate of Ezras Nashim
     // (floor 6) → the 15 Maalos up to the Azarah (floor 16) → Bein HaUlam VeLaMizbeach looking up the 100-amah Heichal.
     return [
-      { t: 0, pos: [-96.2, -89.4, 575], target: [-94, -62, 518], fov: 62 },
-      { t: 0.8, pos: [-94.8, -81.04, 541.6], target: [-94, -57, 484], fov: 62 },
-      { t: 1.52, pos: [-94.2, -66.74, 513.8], target: [-94, -32, 464], fov: 61 },
-      { t: 1.75, pos: [-94.2, -66.72, 503.8], target: [-94, -25, 458], fov: 61 },
-      { t: 2.16, pos: [-94.2, -65.94, 485.8], target: [-94, -12, 448], fov: 61 },
-      { t: 2.23, pos: [-94.2, -63.8, 483.8], target: [-94, -10, 446], fov: 61 },
-      { t: 2.3, pos: [-94.2, -61.11, 481.8], target: [-94, -7, 444], fov: 61 },
-      { t: 2.37, pos: [-94.2, -58.65, 479.8], target: [-94, -4, 442], fov: 61 },
-      { t: 2.52, pos: [-94.2, -53.71, 475.8], target: [-94, 0, 438], fov: 61 },
-      { t: 2.74, pos: [-94.2, -46.31, 469.8], target: [-94, 8, 432], fov: 60 },
-      { t: 3.17, pos: [-94.2, -31.06, 457.8], target: [-95, 11, 413], fov: 60 },
-      { t: 4.13, pos: [-94.2, 1.42, 431.8], target: [-95, 10, 373], fov: 60 },
-      { t: 4.19, pos: [-94.2, 3.46, 429.8], target: [-95, 11, 369], fov: 60 },
-      { t: 4.24, pos: [-94.2, 3.48, 427.8], target: [-95, 10, 367], fov: 60 },
+      { t: 0, pos: [-92.4, -44.85, 575], target: [-93.6, -15.1, 525], fov: 62 },
+      { t: 0.35, pos: [-92.7, -42.24, 562], target: [-93.9, -12, 512], fov: 62 },
+      { t: 0.59, pos: [-92.9, -41.11, 553], target: [-94.1, -12, 503], fov: 62 },
+      { t: 0.7, pos: [-93, -39.59, 549], target: [-94.2, -12, 499], fov: 62 },
+      { t: 0.81, pos: [-93.1, -37.52, 545], target: [-94.3, -12, 495], fov: 62 },
+      { t: 1, pos: [-93.3, -34.4, 538], target: [-94.5, -12, 488], fov: 62 },
+      { t: 1.21, pos: [-93.5, -30.25, 530], target: [-94.7, -10.5, 480], fov: 62 },
+      { t: 1.48, pos: [-93.7, -25.07, 520], target: [-94.9, -8.4, 470], fov: 62 },
+      { t: 1.63, pos: [-93.8, -21.96, 514.5], target: [-95.1, -5.2, 464.5], fov: 62 },
+      { t: 1.8, pos: [-94, -21.96, 508], target: [-95.2, -9.2, 458], fov: 61 },
+      { t: 2.02, pos: [-94.2, -21.96, 500], target: [-95.4, -6.1, 450], fov: 61 },
+      { t: 2.34, pos: [-94.5, -21.96, 488], target: [-95.7, -2.9, 438], fov: 61 },
+      { t: 2.55, pos: [-94.7, -20.54, 480], target: [-95.9, -2.9, 430], fov: 61 },
+      { t: 2.82, pos: [-94.9, -18.42, 470], target: [-96.1, 0.3, 420], fov: 61 },
+      { t: 3.23, pos: [-95.3, -15.25, 455], target: [-96.5, 3.5, 405], fov: 61 },
+      { t: 3.63, pos: [-95.6, -12.07, 440], target: [-96.9, 6.6, 390], fov: 61 },
+      { t: 4.03, pos: [-96, -8.89, 425], target: [-97.2, 8.7, 375], fov: 61 },
+      { t: 4.44, pos: [-96.4, -5.71, 410], target: [-97.6, 9.5, 360], fov: 61 },
+      { t: 4.84, pos: [-96.7, -2.54, 395], target: [-98, 9.5, 345], fov: 61 },
+      { t: 5.24, pos: [-97.1, 0.63, 380], target: [-98.3, 9.5, 330], fov: 61 },
+      { t: 5.51, pos: [-97.4, 2.75, 370], target: [-98.6, 9.5, 320], fov: 61 },
+      { t: 5.67, pos: [-97.5, 3.48, 364], target: [-98.7, 9.5, 314], fov: 60 },
+      { t: 5.84, pos: [-97.6, 3.48, 358], target: [-98.9, 9.5, 308], fov: 60 },
       { t: 6.07, pos: [-93.3, 3.48, 349.3], target: [-41, 10, 326], fov: 59 },
       { t: 6.89, pos: [-67, 3.48, 326], target: [-15, 10, 301], fov: 58 },
       { t: 7.57, pos: [-37.9, 3.48, 323.9], target: [6, 10, 280], fov: 58 },
@@ -1507,32 +1518,39 @@ const pilgrimsAscentWaypoints = (era: TempleEraId, existingPlatformOn = true): r
   }
   if (existingPlatformOn) {
     // Bayis Shlishi seated on today's existing Herodian platform:
-    // Southern Steps → east bay of the open Double Huldah Tunnel (hall at y -42.7, flights to the exit at y -3.5) →
+    // Southern Steps → east bay of the open Double Huldah Tunnel (hall at y -28.9, then one climb of 12° to the exit at y -3.5) →
     // Herodian esplanade → straight through Outer South Gate (x=0, z=250→200) → Inner South Gate (x=0, z=100→50) →
     // Bein HaUlam VeLaMizbeach gazing straight up the 100-amah Sanctuary!
+    // The steps, the tunnel and the esplanade keep their surveyed size at every amah. The gates of the Temple grow with it.
     return [
-      { t: 0, pos: [-96.5, -90.6, 582], target: [-97, -48, 534], fov: 62 },
-      { t: 0.6, pos: [-96.5, -86.47, 566], target: [-97, -36, 522], fov: 62 },
-      { t: 0.8, pos: [-96.5, -82.49, 562], target: [-97, -33, 518], fov: 62 },
-      { t: 0.9, pos: [-96.5, -80.5, 560], target: [-97, -33, 516], fov: 61 },
-      { t: 1.21, pos: [-96.5, -74.53, 554], target: [-97, -33, 508], fov: 61 },
-      { t: 1.81, pos: [-96.5, -62.6, 542], target: [-97, -33, 490], fov: 61 },
-      { t: 2.92, pos: [-96.5, -40.72, 520], target: [-96, -27, 460], fov: 60 },
-      { t: 3.01, pos: [-96.5, -39.27, 518], target: [-96, -26, 458], fov: 60 },
-      { t: 4.45, pos: [-95.9, -37.36, 478.1], target: [-97, -18, 418], fov: 59 },
-      { t: 4.67, pos: [-96.1, -35.96, 472.1], target: [-98, -16, 412], fov: 59 },
-      { t: 4.89, pos: [-96.2, -34.56, 466.1], target: [-98, -15, 406], fov: 59 },
-      { t: 5.84, pos: [-96.8, -28.95, 440.1], target: [-98, -10, 380], fov: 59 },
-      { t: 6.64, pos: [-97.4, -24.28, 418.1], target: [-99, -3, 358], fov: 58 },
-      { t: 7.6, pos: [-98, -19.01, 392.1], target: [-99, 5, 334], fov: 58 },
-      { t: 8.25, pos: [-98.5, -14.94, 374.1], target: [-100, 7, 317], fov: 58 },
-      { t: 9.92, pos: [-99.5, -0.53, 330.1], target: [-76, 7, 289], fov: 58 },
-      { t: 10.12, pos: [-100.5, -0.06, 324.5], target: [-71, 7, 284], fov: 58 },
-      { t: 10.62, pos: [-95.9, -0.06, 312.4], target: [-57, 7, 284], fov: 58 },
-      { t: 11.12, pos: [-94.5, -0.06, 299], target: [-43, 7, 284], fov: 58 },
-      { t: 11.38, pos: [-90, -0.06, 302], target: [-35, 7, 284], fov: 58 },
-      { t: 12.44, pos: [-67.4, -0.06, 284], target: [-9, 7, 276], fov: 58 },
-      { t: 14.37, pos: [-14.5, -0.06, 281.5], target: [1, 10, 228], fov: 57 },
+      { t: 0, pos: [-93.3, -46.05, 582], target: [-94.5, -19.4, 532], fov: 62, surveyed: true },
+      { t: 0.31, pos: [-93.5, -44.65, 574], target: [-94.7, -16.3, 524], fov: 62, surveyed: true },
+      { t: 0.55, pos: [-93.7, -42.79, 568], target: [-94.9, -15.4, 518], fov: 62, surveyed: true },
+      { t: 0.79, pos: [-93.8, -40.56, 562], target: [-95, -15.4, 512], fov: 62, surveyed: true },
+      { t: 1.26, pos: [-94.1, -36.56, 550], target: [-95.3, -15.4, 500], fov: 62, surveyed: true },
+      { t: 1.65, pos: [-94.4, -33, 540], target: [-95.6, -15.4, 490], fov: 62, surveyed: true },
+      { t: 2.04, pos: [-94.6, -29.44, 530], target: [-95.8, -15.4, 480], fov: 62, surveyed: true },
+      { t: 2.4, pos: [-94.8, -26.32, 521], target: [-96, -15.4, 471], fov: 62, surveyed: true },
+      { t: 2.59, pos: [-94.9, -25.43, 516], target: [-96.2, -15.4, 466], fov: 62, surveyed: true },
+      { t: 2.75, pos: [-95, -25.43, 512], target: [-96.3, -19.4, 462], fov: 62, surveyed: true },
+      { t: 3.03, pos: [-95.2, -25.43, 505], target: [-96.4, -19.4, 455], fov: 61, surveyed: true },
+      { t: 3.62, pos: [-95.6, -25.43, 490], target: [-96.8, -16.6, 440], fov: 61, surveyed: true },
+      { t: 4.4, pos: [-96.1, -25.43, 470], target: [-97.3, -13.4, 420], fov: 61, surveyed: true },
+      { t: 4.99, pos: [-96.4, -25.43, 455], target: [-97.6, -10.2, 405], fov: 61, surveyed: true },
+      { t: 5.31, pos: [-96.6, -25.08, 447], target: [-97.8, -7, 397], fov: 61, surveyed: true },
+      { t: 5.78, pos: [-96.9, -22.59, 435], target: [-98.1, -3.9, 385], fov: 61, surveyed: true },
+      { t: 6.37, pos: [-97.3, -19.39, 420], target: [-98.5, -0.7, 370], fov: 61, surveyed: true },
+      { t: 6.96, pos: [-97.6, -16.19, 405], target: [-98.9, 2.8, 355], fov: 61, surveyed: true },
+      { t: 7.55, pos: [-98, -13.01, 390], target: [-99.2, 4.9, 340], fov: 61, surveyed: true },
+      { t: 8.14, pos: [-98.4, -9.86, 375], target: [-99.6, 5.9, 325], fov: 61, surveyed: true },
+      { t: 8.72, pos: [-98.7, -6.71, 360], target: [-100, 5.9, 310], fov: 61, surveyed: true },
+      { t: 9.31, pos: [-99.1, -3.21, 345], target: [-100.3, 5.9, 295], fov: 61, surveyed: true },
+      { t: 9.71, pos: [-99.4, -1.11, 335], target: [-100.6, 5.9, 285], fov: 61, surveyed: true },
+      { t: 9.98, pos: [-99.5, -0.06, 328], target: [-100.7, 5.9, 278], fov: 60, surveyed: true },
+      { t: 10.06, pos: [-99.6, -0.06, 326], target: [-100.8, 5.9, 276], fov: 60, surveyed: true },
+      { t: 10.37, pos: [-97, -0.06, 319], target: [-60, 7, 290], fov: 59, surveyed: true },
+      { t: 10.8, pos: [-88, -0.06, 314], target: [-36, 7, 284], fov: 58, surveyed: true },
+      { t: 13.53, pos: [-40, -0.06, 268], target: [1, 9, 226], fov: 57 },
       { t: 15.23, pos: [1, -0.06, 263.9], target: [0, 10, 204], fov: 56 },
       { t: 15.82, pos: [1, 3.44, 247.9], target: [0, 10, 188], fov: 56 },
       { t: 20.91, pos: [0, 4.41, 106.3], target: [-5, 14, 49], fov: 59 },
@@ -1656,7 +1674,8 @@ export const AWE_MOMENTS: readonly AweMomentSpec[] = [
     switchFromEras: ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_shlishi'],
     lighting: 'tamid_afternoon',
     cameraByEra: () => ({
-      pos: [-182, -78 + PILGRIM_EYE, 616],
+      // On a low tread of the Southern Steps, which has the same height in amos at every size of the amah. The hillside has not.
+      pos: [-156, -42 + PILGRIM_EYE, 546],
       target: [-76, 12, 495],
       fov: 62,
     }),

@@ -1447,7 +1447,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
       titleHe: 'המדרגה הקדם־הרודיאנית הצפון־מערבית (כ־262.5 מ׳) · הקשר ארכאולוגי',
       dimensionEn: '~262.5 m parallel to Eastern Wall · NW upper platform edge',
       dimensionHe: 'מרוחקת כ־262.5 מ׳ במקביל לכותל המזרחי · שפת הרחבה העליונה בצפון־מערב',
-      focusAmos: view([-315, 32, -295], [-235, 2, -230], 54),
+      focusAmos: view([-341, 32, -252], [-261, 2, -187], 54),
       summaryEn:
         'Along the northwestern edge of the raised upper platform, a lowest exposed line of massive pre-Herodian ashlar stones/rock-cut step runs closely parallel to the Eastern Wall at an east–west span of approximately 262.5 m. Leen Ritmeyer proposed this represents the western line of the pre-Herodian 500 × 500 cubit Har HaBayis enclosure (assuming a ~52.5 cm cubit). Explicitly labeled as Archaeological Context: this scholarly metrological proposal does NOT override or replace the project’s halachic amah toggles (48 cm Grach Na’eh / 57.6 cm Chazon Ish).',
       summaryHe:

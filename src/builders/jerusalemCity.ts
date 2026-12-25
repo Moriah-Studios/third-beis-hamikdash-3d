@@ -1107,7 +1107,7 @@ function buildHorizonHills(own: <T extends { dispose(): void }>(x: T) => T): THR
     const home = new THREE.Matrix4();
     let moved = false;
     mesh.onBeforeRender = (_renderer, scene, camera) => {
-      if (scene.fog instanceof THREE.FogExp2) hazeOf(scene.fog.density);
+      if (scene.fog && (scene.fog as THREE.FogExp2).isFogExp2) hazeOf((scene.fog as THREE.FogExp2).density);
       const lens = camera as THREE.PerspectiveCamera;
       const { elements: e } = camera.matrixWorld;
       const [x, y, z] = [e[12]!, e[13]!, e[14]!];

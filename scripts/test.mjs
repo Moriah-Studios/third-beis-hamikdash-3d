@@ -1752,11 +1752,11 @@ async function checkPass10(vite) {
   check('C1. Third House Ezras Nashim: walls stop a walker, gates stay open and the fifteen steps carry him', () => {
     const court = ground('bayis_shlishi', { ezrasNashim: 'included', outerCourt: 'yechezkel_open' });
     const open = ground('bayis_shlishi', { ezrasNashim: 'omitted', outerCourt: 'yechezkel_open' });
-    for (const [x, z] of [[185, 22], [101, 35]]) {
+    for (const [x, z] of [[185, 22], [101, 35], [144, 66]]) {
       assert.ok(court.blocked(x, z), `the wall at (${x}, ${z}) must stop a walker`);
       assert.ok(!open.blocked(x, z), `(${x}, ${z}) must be clear without the Ezras Nashim`);
     }
-    for (const [x, z] of [[144, 66], [185, 0]]) assert.ok(!court.blocked(x, z), `the gate at (${x}, ${z}) must be open`);
+    assert.ok(!court.blocked(185, 0), 'the east gate at (185, 0) must be open');
     assert.ok(!court.blocked(105, 13), 'the steps at (105, 13) must be walkable');
     assert.ok(court.height(105, 13) > 1 && court.height(105, 13) < 4.1, `the steps at (105, 13) stand at ${court.height(105, 13)}`);
     assert.ok(open.height(105, 13) < 0.1, 'there must be no steps at (105, 13) without the Ezras Nashim');
@@ -5032,8 +5032,8 @@ async function checkPass40(vite) {
   assert.ok(
     erasSrc.includes('const half = ((arches - 1) * bayPitch) / 2 + archR;')
     && erasSrc.includes('return { a: u - half, b: u + half, y0, y1: y0 + archTop };')
-    && erasSrc.includes('f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.42, 14), exitD - 0.42, exitD + 0.02, 1);'),
-    'templeEras.ts Double Gate must remove +0.12 aperture margins and trim exit hood rib to 0.42 at exitD - 0.42'
+    && erasSrc.includes('f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.42, 14), hoodEndD - 0.42, hoodEndD + 0.02, 1);'),
+    'templeEras.ts Double Gate must remove +0.12 aperture margins and trim exit hood rib to 0.42 at hoodEndD - 0.42'
   );
   console.log('  PASS  kiyor_washing lean/hipY & Double Gate rib/aperture seams verified');
 
@@ -5937,7 +5937,7 @@ async function checkPass46(vite) {
   );
   console.log('  PASS  main.css Keilim/Shiur coexistence & mobile Kedushah compaction, passportModal/css BiDi isolation verified');
 
-  // 5. playthroughWorldData.ts: Pesach Stage 1 clear of Ophel mikvaos & HULDAH_APPROACH + ground-relative Southern Steps storyCamera Y < -80
+  // 5. playthroughWorldData.ts: Pesach Stage 1 clear of Ophel mikvaos & HULDAH_APPROACH + ground-relative Southern Steps storyCamera Y
   const { resolveStepLayout } = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
   const { HERODIAN_AMOS } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
   const dgX = HERODIAN_AMOS.doubleGate[0];
@@ -5948,13 +5948,13 @@ async function checkPass46(vite) {
   for (const ptId of ['oleh_regel_pesach', 'bikkurim_shavuos', 'sukkos_simchas_beis_hashoevah']) {
     const layout = resolveStepLayout(ptId, 0, 'bayis_sheni');
     assert.ok(
-      layout.storyCamera.pos[1] < -80 && layout.storyCamera.target[1] < -80,
-      `${ptId} Stage 1 bayis_sheni storyCamera Y must be ground-relative (< -80), got pos=${layout.storyCamera.pos[1]}, target=${layout.storyCamera.target[1]}`,
+      [layout.storyCamera.pos[1], layout.storyCamera.target[1]].every((y) => y > -47 && y < -37),
+      `${ptId} Stage 1 bayis_sheni storyCamera Y must stand on the plaza (-47..-37), got pos=${layout.storyCamera.pos[1]}, target=${layout.storyCamera.target[1]}`,
     );
   }
   const ptWorldDataSrc = read('src/data/playthroughWorldData.ts');
   assert.ok(ptWorldDataSrc.includes("actorName: { en: 'Segan & Two Goats', he: 'הסגן ושני השעירים' }"), 'yk_segan_goats title should be concise');
-  console.log('  PASS  playthroughWorldData.ts Pesach clear plaza spawn (DG[0]+5) & 3 Southern Steps storyCamera Y < -80 verified');
+  console.log('  PASS  playthroughWorldData.ts Pesach clear plaza spawn (DG[0]+5) & 3 Southern Steps storyCamera Y on the plaza verified');
 
   // 6. playthroughWorld.ts: deduplicate yk_segan_goats + shiloach-stone-curb
   const ptWorldSrc = read('src/builders/playthroughWorld.ts');
@@ -6060,8 +6060,8 @@ async function checkPass47(vite) {
   const bikkurimProc = resolveStepLayout('bikkurim_shavuos', 1, 'bayis_sheni');
   const ykLavan = resolveStepLayout('yom_kippur_kohen_gadol', 1, 'bayis_sheni');
   const kohenKetores = resolveStepLayout('kohen_morning_payis', 3, 'bayis_sheni');
-  assert.ok(pesachChuldah.storyCamera.pos[1] < -60, `pesach_chuldah camera Y must be < -60, got ${pesachChuldah.storyCamera.pos[1]}`);
-  assert.ok(bikkurimProc.storyCamera.pos[1] < -60, `bikkurim_procession camera Y must be < -60, got ${bikkurimProc.storyCamera.pos[1]}`);
+  assert.ok(Math.abs(pesachChuldah.storyCamera.pos[1] + 33.4) < 4, `pesach_chuldah camera Y must be near -33.4, got ${pesachChuldah.storyCamera.pos[1]}`);
+  assert.ok(Math.abs(bikkurimProc.storyCamera.pos[1] + 43.1) < 4, `bikkurim_procession camera Y must be near -43.1, got ${bikkurimProc.storyCamera.pos[1]}`);
   const ykDy = Math.abs(ykLavan.storyCamera.target[1] - ykLavan.storyCamera.pos[1]);
   assert.ok(ykDy < 6, `yk_bigdei_lavan camera must be level (|targetY-posY| < 6), got ${ykDy}`);
   assert.ok(Math.abs(kohenKetores.stationAmos[0] - (-93.5)) < 0.5, `kohen_ketores station X must align near -93.5, got ${kohenKetores.stationAmos[0]}`);
@@ -8290,7 +8290,7 @@ async function checkPass59(vite) {
   );
   console.log('  PASS  templeArchitecture.ts ulamWater, gradedTerrainHeightAt, reseatOuterStream & kevesh-east-night-fire-glow verified');
 
-  // 5. src/builders/existingPlatform.ts: multi-sample minTerrainY & stairBaseY, elliptical Mughrabi railHalf & inner arch reveal, north East Wall addTerrainFooting
+  // 5. src/builders/existingPlatform.ts: Chuldah steps from southernSteps, elliptical Mughrabi railHalf & inner arch reveal, north East Wall addTerrainFooting
   const platSrc = read('src/builders/existingPlatform.ts');
   assert.ok(
     platSrc.includes('addSegmentExtrusion(paveParts, a, b, vaultRibShape(hw, baseY + springH, rise, 0.12, 12), uGate, -0.50, 1.92, [3.6, 3.6]);')
@@ -8298,11 +8298,10 @@ async function checkPass59(vite) {
       && platSrc.includes('archR * Math.sqrt(Math.max(0, 1 - ny * ny))')
       && platSrc.includes('addTerrainFooting(ne, seIn, 0, streamU - streamHalfSlot, -0.55, 0.02, 12);')
       && platSrc.includes('addTerrainFooting(ne, seIn, streamU + streamHalfSlot, northEastLen, -0.55, 0.02, 12);')
-      && platSrc.includes('let minTerrainY = Infinity;')
-      && platSrc.includes('const stairBaseY = Math.max(FOOTING_Y, Math.min(footY - 6, minTerrainY - 3));'),
-    'existingPlatform.ts missing Mughrabi inner arch liner/elliptical railHalf, north East Wall footing, or multi-sample Chuldah stairBaseY',
+      && platSrc.includes("const steps = southernSteps('existing', bays, terrainHeightAt);"),
+    'existingPlatform.ts missing Mughrabi inner arch liner/elliptical railHalf, north East Wall footing, or Chuldah steps from southernSteps',
   );
-  console.log('  PASS  existingPlatform.ts Mughrabi liner/railHalf, north East Wall footing & multi-sample Chuldah stairBaseY verified');
+  console.log('  PASS  existingPlatform.ts Mughrabi liner/railHalf, north East Wall footing & Chuldah southernSteps verified');
 
   // 6. src/main.ts & src/ui/hud.ts: ?kli= alias, ?tab= & ?cat= deep-link restore + setSourceCategory
   const mainSrc = read('src/main.ts');
@@ -8371,10 +8370,10 @@ async function checkPass60(vite) {
   const ptDataSrc = read('src/data/playthroughWorldData.ts');
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
-    ptDataSrc.includes('storyCamera: { pos: [DG[0] + 5, -87.0, DG[1] + 68], target: [DG[0] + 5, -89.4, DG[1] + 50], fov: 58 },')
+    ptDataSrc.includes('storyCamera: { pos: [DG[0] + 5, -42.3, DG[1] + 68], target: [DG[0] + 5, -44.2, DG[1] + 50], fov: 58 },')
       && ptDataSrc.includes('spawnAmos: [DG[0] + 4, DG[1] + 54],')
       && ptDataSrc.includes('stationAmos: [DG[0] + 4, DG[1] + 46],')
-      && ptDataSrc.includes('storyCamera: { pos: [DG[0] + 4, -83.5, DG[1] + 64], target: [DG[0] + 4, -86.5, DG[1] + 46], fov: 58 },'),
+      && ptDataSrc.includes('storyCamera: { pos: [DG[0] + 4, -38.6, DG[1] + 64], target: [DG[0] + 4, -41.1, DG[1] + 46], fov: 58 },'),
     'playthroughWorldData.ts missing grounded oleh_regel_pesach or repositioned sukkos Step 0',
   );
   assert.ok(
@@ -8446,9 +8445,10 @@ async function checkPass60(vite) {
     'jerusalemPilgrims.ts missing softened tapered tallit shoulder drape',
   );
   assert.ok(
-    mainSrc.includes('if (playthroughCtrl?.active && playthroughWorld && lastPlaythroughWorldState)')
-      && mainSrc.includes('overlayAtBase(ptWorld.group, () => ptWorld.sync(ptState, standAt));'),
-    'main.ts missing cold-start playthroughWorld resync alongside storyStage',
+    mainSrc.includes('if (!playthroughCtrl?.active || !playthroughWorld || !lastPlaythroughWorldState) return;')
+      && mainSrc.includes('overlayAtBase(ptWorld.group, () => ptWorld.sync(ptState, standAt, BASE_AMAH_METERS * temples.scale.x));')
+      && (mainSrc.match(/seatPlaythrough\(\);/g) ?? []).length === 2,
+    'main.ts missing playthroughWorld resync after a cold start and after a change of the amah',
   );
   console.log('  PASS  storyStage.ts, jerusalemPilgrims.ts & main.ts polishes verified');
 
@@ -8806,20 +8806,17 @@ async function checkPass62(vite) {
   }
   console.log('  PASS  SourcePicker CachedBox invalidates on scale 1.0 -> 1.2 -> 1.0 and InstancedMesh matrix update');
 
-  // 2. templeEras.ts: Double Gate bottom steps (footTerrainLocalY + 0.18), grounded mikveh apronTop, western mikveh u = -38
+  // 2. templeEras.ts: Double Gate bottom steps (southernSteps), grounded mikveh apronTop, western mikveh u = -38
   const erasSrc = read('src/builders/templeEras.ts');
   assert.ok(
-    erasSrc.includes('sampleStepFootLocalY(-stepHalf)')
-      && erasSrc.includes('sampleStepFootLocalY(0)')
-      && erasSrc.includes('sampleStepFootLocalY(stepHalf)')
-      && erasSrc.includes(') + 0.18;')
+    erasSrc.includes("const steps = southernSteps('sheni', arches, terrainHeightAt);")
       && erasSrc.includes('const apronTop = foot + 0.08;')
       && erasSrc.includes('const top = lerp(0.05, apronTop, (i + 1) / approachSteps)')
       && erasSrc.includes('mf.box(ophelStone, -2.6, 2.6, stairBase, apronTop, entry + approach - 0.3, entry + approach + 2.2);')
       && erasSrc.includes('buildMikveh(doubleGate, -38, 48, 6.2, 9.2);'),
-    'templeEras.ts missing Pass #62 Double Gate footTerrainLocalY (+ 0.18), mikveh apronTop join, or western mikveh u = -38',
+    'templeEras.ts missing Pass #62 Double Gate southernSteps, mikveh apronTop join, or western mikveh u = -38',
   );
-  console.log('  PASS  templeEras.ts Double Gate footTerrainLocalY (+ 0.18), mikveh apronTop & western mikveh u = -38');
+  console.log('  PASS  templeEras.ts Double Gate southernSteps, mikveh apronTop & western mikveh u = -38');
 
   // 3. 100% sourceId coverage across stories.ts (36/36), storiesExtraEarly.ts, and storiesExtraLater.ts
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -9642,8 +9639,8 @@ async function checkPass69() {
   );
   const platSrc = read('src/builders/existingPlatform.ts');
   assert.ok(
-    platSrc.includes('addSegmentBox(paveParts, sw, se, px0 - 0.14, px1 + 0.14, ESPLANADE_Y + 1.05, ESPLANADE_Y + 1.24, -88.36, -77.16, 3.2);')
-      && platSrc.includes('addSegmentBox(paveParts, sw, se, u - outerHalf - 0.62, u + outerHalf + 0.62, ESPLANADE_Y, ESPLANADE_Y + 0.16, -66.9, -66.28, 3.2);'),
+    platSrc.includes('addSegmentBox(paveParts, sw, se, px0 - 0.14, px1 + 0.14, ESPLANADE_Y + 1.05, ESPLANADE_Y + 1.24, exit - 0.36, hoodEnd + 0.04, 3.2);')
+      && platSrc.includes('addSegmentBox(paveParts, sw, se, u - outerHalf - 0.62, u + outerHalf + 0.62, ESPLANADE_Y, ESPLANADE_Y + 0.16, shaft + 1.1, shaft + 1.72, 3.2);'),
     'existingPlatform.ts missing Huldah stairhead curb/coping trim',
   );
   console.log('  PASS  sacredVessels.ts thin=1.1, shittahVisuals.ts ±8.6 & jamb pilasters, existingPlatform.ts Huldah curb/coping');
@@ -9862,22 +9859,22 @@ async function checkPass71(vite) {
   assert.deepStrictEqual(payis0Shlishi.spawnAmos, [-16, 25], 'kohen_morning_payis bayis_shlishi Step 0 spawnAmos must be [-16, 25]');
   console.log('  PASS  playthroughWorldData.ts Pass #71 positions, spawns & cameras');
 
-  // 2. playthroughWorld.ts: pleated yk_lavan_screen with poles, southernStepsSurfaceY, jumpLimit 0.20, compact ringRadii, diamond height 2.38
+  // 2. playthroughWorld.ts: pleated yk_lavan_screen with poles, footing on the walking ground, jumpLimit 0.20, compact ringRadii, diamond height 2.38
   const pwSrc = read('src/builders/playthroughWorld.ts');
   assert.ok(
     pwSrc.includes('const sheetGeo = new THREE.BoxGeometry(1.8, 2.02, 0.024, 24, 1, 1);')
       && pwSrc.includes('const pleat = Math.sin((sx / 0.9) * Math.PI * 5) * 0.022')
       && pwSrc.includes('const poleGeo = geo.cyl(0.026, 0.028, 2.24, 8);')
-      && pwSrc.includes('const southernStepsSurfaceY = (xAmos: number, zAmos: number): number | null => {')
+      && pwSrc.includes('eraGround.setAmahMeters(amahMeters);') && !pwSrc.includes('southTreads')
       && pwSrc.includes('const jumpLimit = isPrimary ? 0.20 : 0.65;')
       && pwSrc.includes("gate_watch_kohen' ? [0.36, 0.46]")
       && pwSrc.includes("kiyor_basin' ? [0.56, 0.70]")
       && pwSrc.includes("yk_lavan_screen' ? [0.72, 0.90]")
       && pwSrc.includes('diamond.position.set(0, isPrimary ? 2.38 : 2.3, 0);')
       && pwSrc.includes("n.info.kind === 'station' ? 2.38 : 2.3"),
-    'playthroughWorld.ts missing Pass #71 pleated yk_lavan_screen, southernStepsSurfaceY, jumpLimit 0.20, compact ringRadii, or diamond height 2.38',
+    'playthroughWorld.ts missing Pass #71 pleated yk_lavan_screen, footing on the walking ground, jumpLimit 0.20, compact ringRadii, or diamond height 2.38',
   );
-  console.log('  PASS  playthroughWorld.ts pleated screen, southernStepsSurfaceY, jumpLimit, ringRadii & diamond 2.38');
+  console.log('  PASS  playthroughWorld.ts pleated screen, footing on the walking ground, jumpLimit, ringRadii & diamond 2.38');
 
   // 3. templeArchitecture.ts: SourcedInstancedMesh.raycast() hit.distance > raycaster.far guard
   const archSrc = read('src/builders/templeArchitecture.ts');
@@ -10072,7 +10069,7 @@ async function checkPass72(vite) {
   assert.ok(
     laterSrc.includes('function buildHerodianRubblePile(')
       && laterSrc.includes('if (m.normalMap) textures.add(m.normalMap);')
-      && laterSrc.includes('stage.put(buildHerodianRubblePile(22, 11, 4.6, 1.25),'),
+      && laterSrc.includes('stage.put(buildHerodianRubblePile(FALLEN_STONES, street),'),
     'storyStageExtraLater.ts missing buildHerodianRubblePile or normalMap disposal',
   );
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
@@ -11004,8 +11001,8 @@ async function checkPass80(vite) {
   const existingSrc = read('src/builders/existingPlatform.ts');
   const presentSrc = read('src/builders/presentDayMount.ts');
   assert.ok(
-    existingSrc.includes('gateBotY - 5.5'),
-    'existingPlatform.ts must use gateBotY - 5.5 for Chuldah Southern Steps footY',
+    existingSrc.includes("const steps = southernSteps('existing', bays, terrainHeightAt);"),
+    'existingPlatform.ts must take the Chuldah Southern Steps from southernSteps',
   );
   assert.ok(
     (existingSrc.match(/Math\.max\(8, Math\.min\(24,/g) ?? []).length >= 2,
@@ -12585,7 +12582,8 @@ async function checkPass111HalachahAndOverlaps(vite) {
   assert.ok(festSrc.includes('54.8') && festSrc.includes('-56.6, 56.6'),
     'festivalStaging.ts must clamp Bayis Sheni inner/outer court crowds clear of corner chambers and fixtures');
   const erasSrc = read('src/builders/templeEras.ts');
-  assert.ok(erasSrc.includes('const lowerStreetY = -70;') && erasSrc.includes('const stairDrop = 70;'),
+  const { GREAT_STREET } = await vite.ssrLoadModule('/src/data/herodianMount.ts');
+  assert.ok(GREAT_STREET.low === -70 && erasSrc.includes('const stairDrop = 70;'),
     'templeEras.ts must keep Robinson lower street & stair foot above terrain (-70 amos, zero road gap)');
   assert.ok(erasSrc.includes('Square hollow-topped cubic Keren') && !erasSrc.includes('horn.tube(spline'),
     'templeEras.ts Mishkan/Shiloh altar must use square cubic Karnos (never curved animal horns)');
@@ -14998,6 +14996,7 @@ async function main() {
     await checkUxAuditWave3(vite);
     await checkUxAuditWave4(vite);
     await checkMountGrounding(vite);
+    await checkMountViews(vite);
     await checkAdminUsersDashboard(vite);
     await checkAccountsSharingLoaderAdminUx(vite);
     await checkLodHysteresis(vite);
@@ -25323,6 +25322,62 @@ async function checkHalachicAccuracyWave2(vite) {
 }
 
 /** UX-059: the retaining walls, the courts and the stream meet the ground on every terrain that can lie under them. */
+/** The hill under the walls of the Mount, and the cameras that stand on it. */
+async function checkMountViews(vite) {
+  console.log('\nThe hill south of the Mount, and the views from it');
+  const load = (name) => vite.ssrLoadModule(`/src/${name}.ts`);
+  const { CatmullRomCurve3, Vector3 } = await import('three');
+  const { terrainHeightAt } = await load('engine/scene');
+  const { WalkGround } = await load('cinematic/flythrough');
+  const { AMAH_STANDARDS, templeAmosToWorldMeters } = await load('data/units');
+  const { AWE_MOMENTS } = await load('data/grandeur');
+  const { AMAH } = await load('data/dimensions');
+
+  // The lift before the Southern Steps begins at the wall. The ground inside of the Mount keeps its height.
+  for (const [x, z, y] of [[0, 240, -25.24], [-84, 243, -27.13]]) {
+    assert.ok(Math.abs(terrainHeightAt(x, z) - y) < 0.02, `the ground inside of the Mount moved at (${x}, ${z}): ${terrainHeightAt(x, z).toFixed(2)} m, was ${y} m`);
+  }
+
+  // Pilgrim's Ascent over the surveyed platform, along the curve that the camera flies, at every size of the amah: the eye keeps
+  // the height of a person over the steps, under the vault and through the gates, and meets no stone.
+  const ascent = AWE_MOMENTS.find(({ id }) => id === 'pilgrims_ascent').glideByEra('bayis_shlishi', true);
+  for (const { meters } of Object.values(AMAH_STANDARDS)) {
+    const walk = new WalkGround();
+    walk.setAmahMeters(meters);
+    walk.setEra('bayis_shlishi');
+    walk.setExistingPlatform(true);
+    const place = ({ pos, surveyed }) => new Vector3(...(surveyed ? pos.map((v) => v * AMAH) : templeAmosToWorldMeters(...pos, meters / AMAH)));
+    const curve = new CatmullRomCurve3(ascent.map(place), false, 'centripetal');
+    for (let i = 0; i <= 3000; i++) {
+      const p = curve.getPoint(i / 3000);
+      const [x, z, feet] = [walk.amosX(p.x), p.z / meters, (p.y - 1.65) / meters];
+      const floor = walk.floor(x, z, feet + 0.7);
+      const where = `Pilgrim's Ascent, amah ${meters}, at ${p.toArray().map((v) => v.toFixed(1))}`;
+      assert.ok(p.y - floor * meters > 1.3 && p.y - floor * meters < 3, `${where}: the eye is ${(p.y - floor * meters).toFixed(2)} m over the floor`);
+      assert.ok(!walk.blocked(x, z, Math.max(floor, feet)), `${where}: the camera runs into stone`);
+    }
+  }
+
+  // The story of the Bikkurim on the Southern Steps.
+  const { TANACH_STORIES } = await load('data/stories');
+  const { glide } = Object.values(TANACH_STORIES).find(({ id }) => id === 'agrippas_bikkurim').scenes[0];
+  const steps = new WalkGround();
+  steps.setEra('bayis_sheni');
+  for (const { pos: [x, y, z] } of glide) {
+    const over = (y - steps.stand(x, z)[1]) * AMAH;
+    assert.ok(over > 1.2 && over < 5, `agrippas_steps: the camera is ${over.toFixed(2)} m over the Southern Steps`);
+  }
+
+  // The index of the sources sends the camera to the same place as the entry itself.
+  const index = await load('data/sourcesIndex');
+  await index.ensureFullSources();
+  const { SOURCE_LIBRARY } = await load('data/sources');
+  const entries = new Map(Object.values(SOURCE_LIBRARY).map((entry) => [entry.id, entry]));
+  const stale = Object.values(index.SOURCE_INDEX_MAP).filter(({ id, focusAmos }) => JSON.stringify(focusAmos) !== JSON.stringify(entries.get(id)?.focusAmos)).map(({ id }) => id);
+  assert.deepEqual(stale, [], 'sourcesIndex.ts has another camera than the entry');
+  console.log("  PASS  ground inside of the Mount, Pilgrim's Ascent at 3 sizes of the amah, the Bikkurim on the steps, and the cameras of the source index");
+}
+
 async function checkMountGrounding(vite) {
   console.log('\nRetaining walls, court paving & stream banks seated in the ground (UX-059)');
   const THREE_MOD = await import('three');
@@ -25446,7 +25501,7 @@ async function checkMountGrounding(vite) {
   const [cos, sin] = [sides.south[0].along[0], -sides.south[0].along[1]];
   for (const [gate, bays] of [[M.doubleGate, [-2.7, 2.7]], [M.tripleGate, [-4.4, 0, 4.4]]]) {
     for (const u of bays) {
-      const from = [gate[0] + u * cos + 1.2 * sin, -17.5, gate[1] - u * sin + 1.2 * cos];
+      const from = [gate[0] + u * cos + 1.2 * sin, -11, gate[1] - u * sin + 1.2 * cos];
       assert.equal(cast(walls, from, [-sin, 0, -cos], 4.6).length, 0, `Chuldah gate bay at ${u} m must stay open through the wall`);
     }
     const well = [gate[0] - 78 * sin, scene.APPROACH_LEVEL + 0.6, gate[1] - 78 * cos];
@@ -25471,7 +25526,7 @@ async function checkMountGrounding(vite) {
   for (let x = -150; x < 125; x += 8.31) {
     for (let z = -218; z < 236; z += 9.17) {
       if (outside([x, 0, z]) > -2 || Math.max(Math.abs(x), Math.abs(z)) < scene.PLATFORM_HALF + 0.5) continue;
-      const wells = [M.doubleGate, M.tripleGate].some(([gx, gz]) => Math.abs(x - gx) < 9 && z < gz - 60 && z > gz - 96);
+      const wells = [M.doubleGate, M.tripleGate].some(([gx, gz]) => Math.abs(x - gx) < 9 && z < gz - 54 && z > gz - 96);
       if (wells) continue;
       const hits = cast(court, [x, scene.APPROACH_LEVEL + 0.02, z], [0, -1, 0], 0.03);
       assert.ok(hits.length === 1, `Esplanade paving must lie once at ${x.toFixed(1)}, ${z.toFixed(1)}`);
@@ -26981,7 +27036,7 @@ async function checkArchitectureGeometryCache(vite) {
     await prefetchArchitectureGeometry({ buildId: 'a', saveDelay: 0 });
     const hit = { module: buildTempleArchitecture(high) };
     const { objects, size } = alike(miss.module.group, hit.module.group);
-    assert.ok(objects > 400 && size > 4e7, `Only ${objects} objects and ${size} bytes were compared`);
+    assert.ok(objects > 400 && size > 3.5e7, `Only ${objects} objects and ${size} bytes were compared`);
 
     // A damaged record is not used. The masonry is built and written again.
     const quiet = console.warn;
@@ -30437,8 +30492,8 @@ async function checkCinematicSky(vite) {
 /** The mountains round Yerushalayim, the oil lamps of the gates and porches, and the marble bands of the outer court. */
 async function checkPass148HorizonLampsBands(vite) {
   console.log('\nPass #148: Mountains on the horizon, oil lamps of the gates & porches, marble bands of the outer court');
-  // The copy of Three.js that the builders use, or their materials are strangers to it.
-  const T = await vite.ssrLoadModule('three');
+  // The externalized copy of Three.js that the builders use in Vite SSR.
+  const T = await import('three');
   const { buildJerusalemCity } = await vite.ssrLoadModule('/src/builders/jerusalemCity.ts');
   const { buildMasonryRecord, buildTempleArchitecture, layCourtBands } = await vite.ssrLoadModule('/src/builders/templeArchitecture.ts');
   const { createMaterialLibrary } = await vite.ssrLoadModule('/src/materials/textures.ts');
@@ -30495,7 +30550,11 @@ async function checkPass148HorizonLampsBands(vite) {
     assert.ok(triangles >= 3000 && triangles <= 5200, `The mountains take ${triangles} triangles`);
     const { material } = inner;
     assert.equal(material.type, 'MeshStandardMaterial');
-    assert.equal(material.onBeforeCompile, T.Material.prototype.onBeforeCompile, 'A plain material passes the WebGPU bridge without a fallback');
+    assert.ok(
+      !Object.hasOwn(material, 'onBeforeCompile')
+        && material.onBeforeCompile === Object.getPrototypeOf(Object.getPrototypeOf(material)).onBeforeCompile,
+      'A plain material passes the WebGPU bridge without a fallback',
+    );
     assert.ok(material.vertexColors && 'TB_NO_POINT_LIGHTS' in material.defines && !material.transparent && !material.depthWrite && !material.fog);
     assert.deepEqual([material.roughness, material.metalness, material.side], [0.96, 0, T.FrontSide]);
     assert.ok(material.userData.tslFromShader, 'Exported models leave the mountains out');

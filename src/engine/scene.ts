@@ -46,6 +46,7 @@ import {
 } from './studioEnvironment';
 import { ERA_SANCTUARY_RADIOSITY_SH, type SanctuaryRadiositySet } from '../data/sanctuaryRadiosity';
 import type { TempleEraId } from '../data/eras';
+import { southOfWall } from '../data/herodianMount';
 import {
   createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
@@ -1322,9 +1323,14 @@ function rawNewBase(x: number, z: number): number {
   const ew = (x * x) / r2;
   let base = ew * (x >= 0 ? EAST(s) : WEST(s)) + (1 - ew) * (z >= 0 ? SOUTH(s) : NORTH(s));
 
-  // South Ophel Saddle lift (Double & Triple Chuldah Gates) so landingY aligns with existingPlatform.ts gateBotY = -20.5 m.
+  // South Ophel Saddle lift (Double & Triple Chuldah Gates). The second lift gives the Southern Steps about their real size: it
+  // raises the hill before them to the foot of a flight from the surveyed sills (`MOUNT_SURVEY_DROP.huldahSill` in
+  // herodianMount.ts), and reaches past the western end of the steps. It begins at the line of the Southern Wall and grows over
+  // the next 22 m, so the ground inside of the Mount keeps its height.
   if (x > -116 && x < 120 && z > 172 && z < 336) {
     base += rectDepressionWeight(x, z, -64, 68, 224, 284, 52) * 13.5;
+    const out = THREE.MathUtils.clamp(southOfWall(x, z) / 22, 0, 1);
+    base += rectDepressionWeight(x, z, -84, 68, 200, 284, 26) * 7.3 * (out < 0.5 ? 2 * out * out : 1 - 2 * (1 - out) ** 2);
   }
   // NE Bethesda / Birket Israel valley dip so NE corner stays around -21..-23 m (real Birket Israel).
   if (x > 34 && x < 213 && z > -316 && z < -150) {

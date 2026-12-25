@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, HEICHAL, ULAM, INNER_GATES, KIYOR, MIZBEACH_HAOLAH, OUTER_GATES, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, secondTempleUlamTopAt } from '../data/eras';
 import { FESTIVAL_SITES } from '../data/events';
-import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
+import { GREAT_STREET, HERODIAN_AMOS, HERODIAN_WALLS_AMOS, lowerStreetRuns, type StreetRun } from '../data/herodianMount';
 import type { BilingualText } from '../data/playthroughs';
 import { drawnTerrainHeightAt, gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
 import { createVolumePlume } from '../materials/volumePlume';
@@ -3286,33 +3286,17 @@ function avKeysHeavenward(stage: Staging): void {
     { at: [x!, SHENI_ROOF + 1, z!], height: 48, radius: 17 })), 14, 0x5c504b, 0.28);
 }
 
-/** Exact top surface of the paved street below the Kotel matching `robinsonsArch()` in `templeEras.ts`. */
+let kotelRuns: readonly StreetRun[] | undefined;
+/** A place on the Great Street under the Kotel in amos, `u` south of Robinson's Arch and `d` out from the wall, on the paving as `templeEras.ts` lays it. */
 const kotelStreet = (u: number, d: number): Vec3 => {
+  const { north, east, west, curb, curbWidth, sidewalk, carriageway } = GREAT_STREET;
+  kotelRuns ??= lowerStreetRuns(terrainHeightAt);
+  const { y } = kotelRuns[THREE.MathUtils.clamp(Math.floor((u - north) / 2), 0, kotelRuns.length - 1)]!;
+  const paving = d >= east && d <= west ? carriageway : d >= east - curbWidth && d <= west + curbWidth ? curb : sidewalk;
   const yaw = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI;
-  const [rx, rz] = HERODIAN_AMOS.robinson;
+  const [x, z] = HERODIAN_AMOS.robinson;
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
-  const southGround = (uu: number, dd: number): number =>
-    terrainHeightAt((rx + uu * cos + dd * sin) * AMAH, (rz - uu * sin + dd * cos) * AMAH) / AMAH;
-  const centre = 8.5 / AMAH;
-  const east = centre - 4.3 / AMAH;
-  const upperStreetY = -63;
-  const lowerStreetY = -70;
-  const course = -244 + Math.floor((u + 244) / 2) * 2;
-  let y: number;
-  if (course < -38) {
-    const baseY = upperStreetY + Math.ceil((-38 - course) / 4) * 0.54;
-    const gMax = Math.max(southGround(course + 1, 0.2), southGround(course + 1, centre), southGround(course + 1, 31.5));
-    const need = gMax + 0.85;
-    y = need <= baseY ? baseY : upperStreetY + Math.ceil((need - upperStreetY) / 0.54) * 0.54;
-  } else if (course < 46) {
-    y = upperStreetY;
-  } else {
-    const slopeY = lerp(upperStreetY, lowerStreetY, Math.min(1, (course - 44) / 64));
-    const gMax = Math.max(southGround(course + 1, 0.2), southGround(course + 1, centre), southGround(course + 1, 31.5));
-    y = Math.max(slopeY, gMax + 0.85);
-  }
-  const topY = d < east ? y + 0.40 : y + 0.08;
-  return [rx + u * cos + d * sin, topY, rz - u * sin + d * cos];
+  return [x + u * cos + d * sin, y + paving, z - u * sin + d * cos];
 };
 
 function makeHerodianRubbleTextures(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } | null {
@@ -3386,7 +3370,22 @@ function makeHerodianRubbleTextures(): { map: THREE.CanvasTexture; normalMap: TH
   return { map, normalMap };
 }
 
-function buildHerodianRubblePile(count: number, wide: number, deep: number, size: number): THREE.Group {
+/**
+ * The fallen stones: place in metres north and east of the middle of the pile, turn, and size. The first ones lie on the street,
+ * each within one of its terraces. The last five lie across those.
+ */
+const FALLEN_STONES: readonly (readonly [x: number, z: number, yaw: number, size: number])[] = [
+  [-4.3, -1.73, 1.96, 0.8], [2.65, 0.24, 1.21, 1.05], [-2.01, -2.32, 1.21, 1.3], [-0.29, 2.06, 1.23, 1.18], [-4.04, -3.07, 2.77, 0.8],
+  [3.43, 1.49, 1.09, 1.05], [4.84, -2.65, 1.39, 0.93], [1.71, 2.19, 1.24, 1.18], [-2.41, -0.11, 1.18, 0.8], [-0.74, -1.62, 1.18, 1.3],
+  [-4.25, 0.35, 1.91, 0.93], [3.14, -2.8, 2.78, 1.18], [4.4, 2.16, 1.11, 1.05], [1.83, -1.33, 1.22, 1.3], [-4.02, 2.16, 1.94, 0.93],
+  [-1.5, 0.18, 1.17, 0.8], [4.58, -0.17, 1.98, 1.05],
+  [-1.37, -1.97, 2.85, 1.22], [2.24, -0.55, 2.2, 1.12], [3.92, 1.82, 2.75, 1], [-1.95, 0.04, 2.6, 0.95], [-4.17, -2.4, 1.1, 0.9],
+];
+/** Every stone is let into what it lies on by 0.04 amah, so that no light shows under it. */
+const STONE_SEAT = 0.04 * AMAH;
+
+/** `surface` is the height of the ground under a point of the pile. Everything is in metres. */
+function buildHerodianRubblePile(stones: typeof FALLEN_STONES, surface: (x: number, z: number) => number): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Fallen Herodian stones';
   const tex = makeHerodianRubbleTextures();
@@ -3414,29 +3413,40 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.14, 0.09, 0.04);`,
   const paleMat = makeMat(0xdccbaf, 0.78);
   const stoneGeos: THREE.BufferGeometry[] = [];
   const paleGeos: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < count; i++) {
-    const u = (i * 0.618034) % 1, v = (i * 0.414214 + 0.21) % 1;
-    const s = size * (0.72 + ((i * 7) % 5) * 0.13);
-    const lift = i % 4 === 3 ? s * 0.86 : 0;
+  const laid: ((x: number, z: number) => number)[] = [];
+  stones.forEach(([x, z, yaw, s], i) => {
     const w = s * 1.78, h = s * 0.84, d = s * 1.04;
     const bevel = Math.min(0.08, s * 0.06);
-    const rx = ((i % 3) - 1) * 0.04;
-    const ry = i * 1.9;
-    const rz = ((i % 5) - 2) * 0.095;
-    const tx = (u - 0.5) * wide;
-    const ty = h * 0.45 + lift;
-    const tz = (v - 0.5) * deep;
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    // What bears it along its length: the ground, and the stones that already lie there.
+    const bearing = Array.from({ length: 25 }, (_, k) => {
+      const along = (k / 24 - 0.5) * w * 0.98;
+      const heights = [-0.49, -0.25, 0, 0.25, 0.49].map((v) => {
+        const [px, pz] = [x + along * cos + v * d * sin, z - along * sin + v * d * cos];
+        return laid.reduce((top, stone) => Math.max(top, stone(px, pz)), surface(px, pz));
+      });
+      return [along, Math.max(...heights)] as const;
+    });
+    // It comes to rest on one point on either side of its middle.
+    let [rest, slope] = [-Infinity, 0];
+    for (const [a, ya] of bearing) for (const [b, yb] of bearing) {
+      if (a >= 0 || b < 0) continue;
+      const y = ya - (a * (yb - ya)) / (b - a);
+      if (y > rest) [rest, slope] = [y, (yb - ya) / (b - a)];
+    }
+    const pitch = Math.atan(slope);
+    const lay = (geo: THREE.BufferGeometry): THREE.BufferGeometry => geo.translate(0, h / 2, 0).rotateZ(pitch).rotateY(yaw).translate(x, rest - STONE_SEAT, z);
+    laid.push((px, pz) => {
+      const along = (px - x) * cos - (pz - z) * sin, across = (px - x) * sin + (pz - z) * cos;
+      return Math.abs(along) <= w / 2 && Math.abs(across) <= d / 2 ? rest - STONE_SEAT + slope * along + h / Math.cos(pitch) : -Infinity;
+    });
     const target = i % 3 ? stoneGeos : paleGeos;
     // Chamfered core + raised Herodian dressed boss slab so each fallen block catches twilight highlights cleanly.
-    const core = new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(tx, ty, tz);
-    const coreOut = core.index ? core.toNonIndexed() : core;
-    if (coreOut !== core) core.dispose();
-    target.push(coreOut);
-    const boss = new THREE.BoxGeometry(w - bevel * 2.4, h - bevel * 2.1, d + bevel * 0.45).rotateX(rx).rotateY(ry).rotateZ(rz).translate(tx, ty, tz);
-    const bossOut = boss.index ? boss.toNonIndexed() : boss;
-    if (bossOut !== boss) boss.dispose();
-    target.push(bossOut);
-  }
+    for (const box of [new THREE.BoxGeometry(w, h, d), new THREE.BoxGeometry(w - bevel * 2.4, h - bevel * 2.1, d + bevel * 0.45)]) {
+      target.push(lay(box).toNonIndexed());
+      box.dispose();
+    }
+  });
   if (stoneGeos.length) {
     const m = mergeGeometries(stoneGeos, false)!;
     for (const g of stoneGeos) g.dispose();
@@ -3484,15 +3494,17 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.15, 0.07);`,
       obj.material = Array.isArray(obj.material) ? next : next[0]!;
     });
   };
+  // Between the stair to Barclay's Gate and Robinson's Arch, by the fallen stones. Here the paving lies above the hillside at every
+  // size of the amah. North and south of this stretch a larger amah lets the street sink into the hill, which stays as it is.
   const worshippers: readonly (readonly [Role, number, number, Action, number, number])[] = [
-    ['pilgrim_herodian', -164.2, 2.0, 'daven', 0.96, 0.18],
-    ['tanna_sage', -159.4, 2.9, 'weep', 1.03, 0.26],
-    ['pilgrim_herodian', -156.1, 1.9, 'daven', 0.94, 0.08],
-    ['pilgrim_herodian', -151.3, 3.6, 'idle', 1.05, 0.12],
-    ['tanna_sage', -147.8, 2.1, 'daven', 0.98, 0.30],
-    ['pilgrim_herodian', -158.0, 5.8, 'weep', 1.02, 0.22],
-    ['pilgrim_herodian', -150.1, 6.2, 'daven', 0.93, 0.14],
-    ['tanna_sage', -143.8, 4.9, 'daven', 1.01, 0.20],
+    ['pilgrim_herodian', -111, 2.0, 'daven', 0.96, 0.18],
+    ['tanna_sage', -106.2, 2.9, 'weep', 1.03, 0.26],
+    ['pilgrim_herodian', -102.9, 1.9, 'daven', 0.94, 0.08],
+    ['pilgrim_herodian', -98.1, 3.6, 'idle', 1.05, 0.12],
+    ['tanna_sage', -94.6, 2.1, 'daven', 0.98, 0.30],
+    ['pilgrim_herodian', -104.8, 5.8, 'weep', 1.02, 0.22],
+    ['pilgrim_herodian', -96.9, 6.2, 'daven', 0.93, 0.14],
+    ['tanna_sage', -90.6, 4.9, 'daven', 1.01, 0.20],
   ];
   worshippers.forEach(([role, u, d, action, scale, bowBias], i) => {
     const wall = kotelStreet(u, 0);
@@ -3516,7 +3528,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.15, 0.07);`,
       }
     });
   });
-  [-136, -133, -130.4, -127.5].forEach((u, i) => {
+  [-85.4, -82.5, -79.9, -77.1].forEach((u, i) => {
     const at = kotelStreet(u, 2.4 + (i % 2) * 1.5);
     const wall = kotelStreet(u, 0);
     const action: Action = i % 2 ? 'weep' : 'daven';
@@ -3532,9 +3544,11 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.15, 0.07);`,
       rig.head.rotation.x = (action === 'daven' ? 0.08 : 0.28) + 0.05 * sway;
     });
   });
-  // Great fallen Herodian stones seated flush on the exact paving top (embedded 0.04 amos so zero blocks float).
-  const rubbleAt = kotelStreet(-137, 16.5);
-  stage.put(buildHerodianRubblePile(22, 11, 4.6, 1.25), [rubbleAt[0], rubbleAt[1] - 0.04, rubbleAt[2]], HERODIAN_WALLS_AMOS.westLowerYaw);
+  // Great fallen Herodian stones, each flush on the terrace of the street under it.
+  const [pileU, pileD] = [-88.5, 16.5];
+  const pile = kotelStreet(pileU, pileD);
+  const street = (x: number, z: number): number => (kotelStreet(pileU - x / AMAH, pileD - z / AMAH)[1] - pile[1]) * AMAH;
+  stage.put(buildHerodianRubblePile(FALLEN_STONES, street), pile, HERODIAN_WALLS_AMOS.westLowerYaw);
 }
 
 function avJoy(stage: Staging): void {

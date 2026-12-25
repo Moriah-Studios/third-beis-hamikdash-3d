@@ -2066,8 +2066,8 @@ export const LATER_EXTRA_STORIES = {
         citation: { en: 'Shemos Rabbah 2:2 · Rambam, Beis HaBechirah 6:16', he: 'שמות רבה ב׳, ב׳ · רמב״ם הלכות בית הבחירה ו׳, ט״ז' },
         sourceId: 'tishah_beav_churban',
         glide: [
-          { t: 0, pos: [-355.5, -30, 302.5], target: [-339, -42, 323], fov: 56 },
-          { t: 10, pos: [-337.7, -38.9, 305.5], target: [-337.7, -40.4, 317.7], fov: 46 },
+          { t: 0, pos: [-352, -38.5, 354], target: [-338.8, -43, 376.2], fov: 50 },
+          { t: 10, pos: [-337, -40.9, 358.7], target: [-337, -42.4, 370.9], fov: 46 },
         ],
       },
       {
