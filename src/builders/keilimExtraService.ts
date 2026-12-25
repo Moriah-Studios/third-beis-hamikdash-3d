@@ -225,8 +225,8 @@ export const EXTRA_SERVICE_PARTS: Readonly<Record<ExtraServiceKliId, readonly Kl
       name: { en: 'Curved Narrow-Neck Horn', he: 'גוף השופר העקום' },
       measure: { en: 'Mouth about 8 cm · base about 40 cm wide', he: 'רוחב הפה כ־8 ס״מ · רוחב התחתית כ־40 ס״מ' },
       detail: {
-        en: 'The Yerushalmi teaches that the chests were curved, narrow above and wide below because of cheats. The Rambam explains that money could be dropped in but not easily taken out. These were non-sacred treasury chests (not klei shareis); the sources do not name their material, and the bronze horn, gold bands, and decorative foliage are illustrative.',
-        he: 'בירושלמי שנינו שהשופרות היו עקומות, צרות מלמעלן ורחבות מלמטן מפני הרמאין. הרמב״ם מסביר שכך ישליכו לתוכן ולא יהיה אפשר לקחת מהן בנחת. היו אלו תיבות צדקה ואוצר של חול (לא כלי שרת); החומר לא פורש, והנחושת, פסי הזהב ועיטורי העלים להמחשה.',
+        en: 'The Yerushalmi teaches that the chests were curved, narrow above and wide below because of cheats. The Rambam explains that money could be dropped in but not easily taken out. The sources describe their curved, narrow-necked shape and dedicated treasury designations (Shekalim 6:1, 5; Rambam, Shekalim 2:1–4) without specifying their material or ornament; the bronze horn, gold bands, and decorative foliage are illustrative.',
+        he: 'בירושלמי שנינו שהשופרות היו עקומות, צרות מלמעלן ורחבות מלמטן מפני הרמאין. הרמב״ם מסביר שכך ישליכו לתוכן ולא יהיה אפשר לקחת מהן בנחת. המקורות מתארים את צורתם העקומה וצרת הפה ואת ייעודי התרומה של כל שופר (שקלים ו׳, א׳, ה׳; רמב״ם שקלים ב׳, א׳–ד׳) בלי לפרש את חומרם או עיטוריהם; הנחושת, פסי הזהב ועיטורי העלים להמחשה.',
       },
       citation: { en: 'Yerushalmi Shekalim 6:1 · Rambam, Shekalim 2:1', he: 'ירושלמי שקלים ו׳, א׳ · רמב״ם שקלים ב׳, א׳' },
       explodeOffset: [0, 0.74, 0],
@@ -494,8 +494,8 @@ export const EXTRA_SERVICE_PARTS: Readonly<Record<ExtraServiceKliId, readonly Kl
       name: { en: 'One-Hin Pure Olive Oil Amphora', he: 'כד ההין של שמן זית' },
       measure: { en: '1 Hin = 12 log · ~4.15 L', he: 'הין אחד = 12 לוג · כ־4.15 ליטר' },
       detail: {
-        en: 'A full Hin of clear first-press olive oil (Shemen Zayis Zach) was poured over the steeped spices. The same Hin vessel remained preserved in the Mikdash from the days of Moshe. The amphora shape shown here is illustrative.',
-        he: 'הין שלם של שמן זית זך נוצק על הסממנים השלוקים. כלי ההין עצמו נשמר במקדש מימי משה רבנו. צורת הכד המוצגת כאן להמחשה.',
+        en: 'A full Hin of pure olive oil (Shemen Zayis, Shemos 30:24; Klei HaMikdash 1:2) was poured over the steeped spices. The same Hin vessel remained preserved in the Mikdash from the days of Moshe. The amphora shape shown here is illustrative.',
+        he: 'הין שלם של שמן זית (שמות ל׳, כ״ד; כלי המקדש א׳, ב׳) נוצק על הסממנים השלוקים. כלי ההין עצמו נשמר במקדש מימי משה רבנו. צורת הכד המוצגת כאן להמחשה.',
       },
       citation: { en: 'Shemos 30:24 · Menachos 9:2 · Klei HaMikdash 1:2', he: 'שמות ל׳, כ״ד · מנחות ט׳, ב׳ · כלי המקדש א׳, ב׳' },
       explodeOffset: [-0.34, 0.14, 0.14],

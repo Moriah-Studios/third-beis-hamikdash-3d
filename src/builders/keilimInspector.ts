@@ -683,8 +683,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Philistine Tribute Chest (Argaz Plishtim)', he: 'ארגז פלשתים' },
       measure: { en: 'Return chest beside the Aron · form illustrative', he: 'ארגז לצד הארון · העיצוב והחומרים להמחשה' },
       detail: {
-        en: 'The chest sent beside the Ark by the Philistines holding their golden guilt-offering objects (I Shmuel 6:8). Chazal preserve a tradition that it was later concealed together with the Ark (Tosefta Sotah 13:1; Yoma 52b; Rashi on I Shmuel 6:8). Scripture does not specify the chest’s materials or dimensions; the cedar-and-gold coffer shown here is a reconstruction.',
-        he: 'הארגז ששלחו הפלשתים לצד הארון ובו כלי הזהב שהשיבו לו אשם (שמואל א׳ ו׳, ח׳). בחז״ל נמסר שנגנז לימים עם הארון (תוספתא סוטה י״ג, א׳; יומא נ״ב ע״ב; רש״י שמואל א׳ ו׳, ח׳). המקרא אינו מפרש את מידות הארגז וחומריו, ותיבת הארז והזהב המוצגת כאן היא שחזור להמחשה.',
+        en: 'The chest sent beside the Ark by the Philistines holding their golden guilt-offering objects (I Shmuel 6:8). Chazal preserve a tradition that it was later concealed together with the Ark (Tosefta Sotah 13:1; Yoma 52b; Rashi on Yoma 52b). Scripture does not specify the chest’s materials or dimensions; the cedar-and-gold coffer shown here is a reconstruction.',
+        he: 'הארגז ששלחו הפלשתים לצד הארון ובו כלי הזהב שהשיבו לו אשם (שמואל א׳ ו׳, ח׳). בחז״ל נמסר שנגנז לימים עם הארון (תוספתא סוטה י״ג, א׳; יומא נ״ב ע״ב; רש״י יומא נ״ב ע״ב). המקרא אינו מפרש את מידות הארגז וחומריו, ותיבת הארז והזהב המוצגת כאן היא שחזור להמחשה.',
       },
       citation: { en: 'I Shmuel 6:8 · Tosefta Sotah 13:1 · Yoma 52b', he: 'שמואל א׳ ו׳, ח׳ · תוספתא סוטה י״ג, א׳ · יומא נ״ב ע״ב' },
       explodeOffset: [0.55, 0.02, 0],
@@ -769,8 +769,8 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Base (Yerech) & Base Flower', he: 'ירך המנורה והפרח התחתון' },
       measure: { en: '3 tefachim tall · 24 cm', he: 'גובה 3 טפחים · 24 ס״מ' },
       detail: {
-        en: 'The lowest three handbreadths anchor the Menorah above the ribbed chased bell and foundational almond flower (Perach). Shittah variant switches between Rambam’s three sculpted tripod legs (Beis HaBechirah 3:2, 10) and Rashi’s stepped box-like pedestal Yerech (Baraisa d’Meleches HaMishkan).',
-        he: 'שלושה טפחים תחתונים הנושאים את פעמון המנורה והפרח התחתון. שיטות הראשונים חלוקות בצורת הירך: לפי הרמב״ם שלוש רגליים מעוצבות (בית הבחירה ג׳, ב׳, י׳) ולפי רש״י וברייתא דמלאכת המשכן בסיס תיבתי מדורג.',
+        en: 'The lowest three handbreadths anchor the Menorah above the ribbed chased bell and foundational almond flower (Perach). Shittah variant switches between Rambam’s three sculpted tripod legs (Beis HaBechirah 3:2, 10) and Rashi’s box-like pedestal Yerech with three descending legs (Rashi on Shemos 25:31; Baraisa d’Meleches HaMishkan).',
+        he: 'שלושה טפחים תחתונים הנושאים את פעמון המנורה והפרח התחתון. שיטות הראשונים חלוקות בצורת הירך: לפי הרמב״ם שלוש רגליים מעוצבות (בית הבחירה ג׳, ב׳, י׳) ולפי רש״י (שמות כ״ה, ל״א; ברייתא דמלאכת המשכן) בסיס כמין תיבה ושלוש רגליים יוצאות הימנה למטה.',
       },
       citation: { en: 'Shemos 25:31 · Menachos 28b · Beis HaBechirah 3:2, 10 · Rashi', he: 'שמות כ״ה, ל״א · מנחות כ״ח ע״ב · בית הבחירה ג׳, ב׳, י׳ · רש״י' },
       explodeOffset: [0, 0, 0],
@@ -896,21 +896,21 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'zer_and_karnos',
       name: { en: 'Zer Zahav Crown & Four Corner Horns', he: 'זר הזהב וארבע הקרנות' },
-      measure: { en: 'Integral corner horns · crown of Kehunah', he: 'קרנות ממנו יהיו בפינות · זר המסמל כתר כהונה' },
+      measure: { en: 'Integral corner horns · crown of Kehunah', he: 'קרנות ״ממנו קרנתיו״ בפינות · זר המסמל כתר כהונה' },
       detail: {
-        en: 'Four integral corner horns (mimenu yihyu — Shemos 30:2) receiving blood applications on Yom Kippur and inner Chatas offerings, framed by the Zer Zahav symbolizing the Crown of Priesthood (Yoma 72b). The horns remain joined to the gold-clad altar body in Exploded View to preserve their commanded unity.',
-        he: 'ארבע קרנות ממנו יהיו (שמות ל׳, ב׳) להזאות הדם ביום הכיפורים ובחטאות פנימיות, וזר זהב סביב המסמל כתר כהונה (יומא ע״ב ע״ב). הקרנות נשארות מחוברות לגוף המזבח גם בתצוגה המפורקת לשמירת אחדותן.',
+        en: 'Four integral corner horns (mimenu karnosav — Shemos 30:2) receiving blood applications on Yom Kippur and inner Chatas offerings, framed by the Zer Zahav symbolizing the Crown of Priesthood (Yoma 72b). The horns remain joined to the gold-clad altar body in Exploded View to preserve their commanded unity.',
+        he: 'ארבע קרנות ״ממנו קרנתיו״ (שמות ל׳, ב׳) להזאות הדם ביום הכיפורים ובחטאות פנימיות, וזר זהב סביב המסמל כתר כהונה (יומא ע״ב ע״ב). הקרנות נשארות מחוברות לגוף המזבח גם בתצוגה המפורקת לשמירת אחדותן.',
       },
       citation: { en: 'Shemos 30:2–3, 10 · Yoma 72b', he: 'שמות ל׳, ב׳–ג׳, י׳ · יומא ע״ב ע״ב' },
       explodeOffset: [0, 0, 0],
     },
     {
       id: 'hearth_ketores',
-      name: { en: 'Incense Hearth Pan, Coals & Rising Ketores', he: 'מערת הגחלים וענן הקטורת מעל הגג' },
+      name: { en: 'Illustrative Coal Pan, Embers & Rising Ketores', he: 'קערת הגחלים (להמחשה) וענן הקטורת מעל הגג' },
       measure: { en: '1 × 1 amah golden hearth · 11 spices', he: 'גג 1 × 1 אמה מזהב · 11 סממני הקטורת' },
       detail: {
-        en: 'Unlike the Ark and Shulchan, the Torah explicitly commands overlaying its top (Gago) with gold. Morning and afternoon, a Kohen spread embers from the Outer Altar and burned a half-maneh of Ketores. In Exploded View, the illustrative coal pan and rising incense lift cleanly above the sealed golden altar roof.',
-        he: 'שלא כשאר הכלים, התורה מצווה בפירוש לצפות את גגו בזהב. שחרית ובין הערביים היו מקטירים עליו פרס קטורת מ־11 סממנים על גחלי אש. בתצוגה המפורקת מתרוממים קערת הגחלים וענן הקטורת מעל גג הזהב האטום של המזבח.',
+        en: 'Unlike the Ark and Shulchan, the Torah explicitly commands overlaying its top (Gago) with gold. Morning and afternoon, a Kohen spread embers from the Outer Altar directly onto its roof (Tamid 6:2) and burned a half-maneh of Ketores. In Exploded View, the illustrative coal pan and rising incense lift cleanly above the sealed golden altar roof.',
+        he: 'שלא כשאר הכלים, התורה מצווה בפירוש לצפות את גגו בזהב. שחרית ובין הערביים היו מפזרים עליו גחלי אש מן המזבח החיצון (תמיד ו׳, ב׳) ומקטירים פרס קטורת מ־11 סממנים. בתצוגה המפורקת מתרוממים קערת הגחלים (להמחשה) וענן הקטורת מעל גג הזהב האטום של המזבח.',
       },
       citation: { en: 'Shemos 30:3, 7–8 · Kerisos 6a · Tamid 6:2–3', he: 'שמות ל׳, ג׳, ז׳–ח׳ · כריתות ו׳ ע״א · תמיד ו׳, ב׳–ג׳' },
       explodeOffset: [0, 0.62, 0],
@@ -1250,6 +1250,20 @@ const PARTS_OF_READING = {
       he: 'במעשה חושב (פרק ז׳) ובפירוש הקצר של אבן עזרא הקנים מעוגלים. כל זוג יוצא מן הקנה האמצעי במאוזן ועולה בקשת עד גובה הנר האמצעי, ושניהם יחד יוצרים חצי עיגול. מניין הגביעים, הכפתורים והפרחים וסדרם אינם משתנים. לפי רש״י וציור הרמב״ם הקנים ישרים.',
     },
     citation: { en: 'Shemos 25:32–33 · Maaseh Choshev 7 · Ibn Ezra (short commentary) 25:32, 37', he: 'שמות כ״ה, ל״ב–ל״ג · מעשה חושב ז׳ · אבן עזרא (הפירוש הקצר) כ״ה, ל״ב, ל״ז' },
+  },
+  emergency_metal_lamps: {
+    detail: {
+      en: 'Seven pinched-spout oil lamps of alternate emergency metal (such as tin, iron, or lead — Menachos 28b; Beis HaBechirah 3:4–5) holding clear beaten olive oil (Shemen Zayis Zach). An alternate-metal Menorah omits ornamental goblets, knops, and flowers and did not require Mikshah (single beaten ingot), though its branches and lamps stay assembled together here for unobstructed comparison with Even HaMa’alos. Menachos 88b discusses whether lamps were fixed/tilting or removable cups for servicing. The six outer wicks incline toward the Ner HaMa’aravi, which burned miraculously continuously throughout the forty years of Shimon HaTzaddik, while in later periods it sometimes went out (Yoma 39a).',
+      he: 'שבעה נרות ממתכת שעת דחק (כגון בדיל, ברזל או עופרת — מנחות כ״ח ע״ב; בית הבחירה ג׳, ד׳–ה׳) ובהם שמן זית זך כתית למאור. במנורה משאר מתכות אין עושים גביעים, כפתורים ופרחים ואין חובת מקשה, וכאן הם נשארים מחוברים יחד בתצוגה לשם השוואה נוחה מול אבן המעלות. במסכת מנחות פ״ח ע״ב נחלקו הדעות אם הנרות היו קבועים ומיטים אותם להטבה או נשלפים לניקוי. ששת הנרות החיצוניים פונים אל הנר המערבי, שדלק בנס ברציפות כל ארבעים שנות שמעון הצדיק, ואילו בדורות שאחריו לעיתים כבה (יומא ל״ט ע״א).',
+    },
+    citation: { en: 'Menachos 28b, 88b · Yoma 39a · Beis HaBechirah 3:4–5', he: 'מנחות כ״ח ע״ב, פ״ח ע״ב · יומא ל״ט ע״א · בית הבחירה ג׳, ד׳–ה׳' },
+  },
+  emergency_wood_lamps: {
+    detail: {
+      en: 'Seven pinched-spout oil lamps on the emergency Hasmonean-era Menorah (wood or tin-sheathed iron spits per Menachos 28b and R’ Yose bar Yehudah) holding clear beaten olive oil (Shemen Zayis Zach). An emergency non-gold Menorah omits goblets, knops, and flowers and did not require Mikshah, though its assembly stays joined here beside Even HaMa’alos. Menachos 88b discusses fixed/tilting vs. removable lamps; the six outer wicks incline toward the Ner HaMa’aravi, which burned miraculously continuously throughout the forty years of Shimon HaTzaddik, while in later periods it sometimes went out (Yoma 39a).',
+      he: 'שבעה נרות על מנורת שעת הדחק (של עץ או שפודין של ברזל מחופים בבדיל, מנחות כ״ח ע״ב ושיטת רבי יוסי בר יהודה) ובהם שמן זית זך כתית למאור. במנורת שעת דחק שאינה של זהב אין גביעים, כפתורים ופרחים ואין חובת מקשה, וכאן היא נשארת מחוברת יחד לצד אבן המעלות. במסכת מנחות פ״ח ע״ב נחלקו הדעות אם הנרות היו קבועים או נשלפים; ששת הנרות החיצוניים פונים אל הנר המערבי, שדלק בנס ברציפות כל ארבעים שנות שמעון הצדיק, ואילו בדורות שאחריו לעיתים כבה (יומא ל״ט ע״א).',
+    },
+    citation: { en: 'Menachos 28b, 88b · Yoma 39a · Beis HaBechirah 3:4–5', he: 'מנחות כ״ח ע״ב, פ״ח ע״ב · יומא ל״ט ע״א · בית הבחירה ג׳, ד׳–ה׳' },
   },
   bowls_on_stacks: {
     detail: {
@@ -2084,7 +2098,8 @@ function dressRing(parent: THREE.Group, mat: THREE.Material, p: Vec3, axis: 'x' 
   strew(parent, mat, axis === 'x' ? studOut(6).rotateY(side < 0 ? Math.PI : 0) : stud(6).rotateZ((-side * Math.PI) / 2), studs.map((q) => put(q, 0.15 * R)));
   ring(parent, mat, p, 1.48 * R, 0.41 * R, axis, 8, 26);
   for (const k of sides) {
-    lathed(parent, mat, spot(-1.44 * R, k * 0.66 * R), axis, ([
+    // Seat clasping knuckles on the outer flange face (-1.05 R) so they stay strictly outside inner acacia/gold shells.
+    lathed(parent, mat, spot(-1.05 * R, k * 0.66 * R), axis, ([
       [0, -0.24, 0.5], [0.46, -0.24, 0.5], [0.56, -0.12], [0.56, 0.12], [0.46, 0.24, 0.5], [0, 0.24, 0.5],
     ] as const).map(([r, y, light]) => [r * R, y * R, light ?? 1] as const), 10);
     ring(parent, mat, spot(0, k * 0.68 * R), 1.2 * R, 0.13 * R, axis, 4, 18);
@@ -3411,7 +3426,12 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   // 5. Seven Lamps + Olive Oil + Wicks + Animated Flames (ZERO PointLights!)
   {
-    const { root, amosGroup: g } = addStaticPart(ctx, infoOf('menorah_lamps'));
+    const lampsReading = isEmergencyMetal
+      ? PARTS_OF_READING.emergency_metal_lamps
+      : isEmergencyWood
+        ? PARTS_OF_READING.emergency_wood_lamps
+        : null;
+    const { root, amosGroup: g } = addStaticPart(ctx, { ...infoOf('menorah_lamps'), ...lampsReading });
     const oil = lampOilMaterial();
     const linen = lampLinenMaterial();
     const bowl = chased(
@@ -3646,9 +3666,9 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold', PARTS_OF_READING.yechezkel_overlay));
     box(g, gold, [0, 0.028, 0], [w, 0.056, d], 0.014);
-    frame(g, gold, mid(0.056, h - 0.055), w, d, h - 0.111, 0.044);
-    // Overlaid pure gold roof slab (Gago, Shemos 30:3) seated cleanly below the separate hearth pan & above the wood core
-    box(g, gold, [0, yechezkel ? h - 0.126 : h - 0.076, 0], [w - 0.02, 0.032, d - 0.02], 0.008);
+    frame(g, gold, mid(0.056, h - 0.028), w, d, h - 0.084, 0.044);
+    // Overlaid pure gold roof slab (Gago, Shemos 30:3) seated flush up to y = h, strictly above the wood core & beneath the coal pan
+    box(g, gold, [0, h - 0.022, 0], [w, 0.044, d], 0.008);
     if (yechezkel) {
       // Two tiers of chased panels, as in the Heichal, with a moulded band between them and a second step on the plinth.
       chasedWalls(g, gold, w, d, 0.35, 1.36);
@@ -3687,40 +3707,42 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
 
-  // 2. Wood Core (interior timber block, inside the gold on every side)
+  // 2. Wood Core (interior timber block, strictly inside the gold casing on every side including base y >= 0.064 > 0.056 & roof y <= h - 0.052 < h - 0.044)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('acacia_core', PARTS_OF_READING.yechezkel_core));
-    box(g, acacia, [0, h * 0.48, 0], [w - 0.11, h - 0.18, d - 0.11], 0.018);
+    box(g, acacia, [0, mid(0.064, h - 0.052), 0], [w - 0.108, h - 0.116, d - 0.108], 0.014);
   }
 
-  // 3. Zer Zahav Crown & 4 Corner Horns
+  // 3. Zer Zahav Crown & 4 Corner Horns (seated flush on the y = h gold roof & continuous crown, 0 mm floating gap)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('zer_and_karnos', PARTS_OF_READING.yechezkel_horns));
     const horn: Vec3 = yechezkel ? [0.27, 0.42, 0.27] : a.hornSize;
-    zerZahav(g, gold, h - (yechezkel ? 0.105 : 0.067), w + 0.025, d + 0.025, a.zerZahav.height * (yechezkel ? 1.4 : 1));
-    // The four Kranot, each a collared shaft with a flared lip (Shemos 30:2), made as in the Heichal.
+    zerZahav(g, gold, h - (yechezkel ? 0.098 : 0.067), w + 0.025, d + 0.025, a.zerZahav.height * (yechezkel ? 1.4 : 1));
+    // The four Kranot, each a collared shaft with a flared lip (Shemos 30:2), seated flush into the y = h gold roof.
     const corner = yechezkel ? w / 2 - horn[0] / 2 - 0.03 : 0.42;
     for (const i of sides) {
       for (const j of sides) {
-        const keren = at(g, [i * corner, h, j * corner]);
+        const keren = at(g, [i * corner, h - 0.002, j * corner]);
         altarHorn(keren, gold, horn, horn[0] / a.hornSize[0]);
         dressAltarHorn(keren, gold, horn);
       }
     }
   }
 
-  // 4. Golden Top Hearth (Gag), Coals & Rising Ketores Smoke (ZERO PointLights!)
+  // 4. Illustrative Coal Pan, Embers & Rising Ketores Smoke (ZERO PointLights!)
+  // Circular beaten pan fits strictly inside the 4 corner horns & rests cleanly atop the sealed y = h gold roof so vertical lift has 0 crossings at all t.
   {
     const { root, amosGroup: g } = addStaticPart(ctx, infoOf('hearth_ketores', PARTS_OF_READING.yechezkel_hearth));
-    const spread = yechezkel ? 1.9 : 1;
-    const top = at(g, [0, h, 0]);
+    const spread = yechezkel ? 1.85 : 0.96;
+    const panLift = 0.060 * spread;
+    const top = at(g, [0, h + panLift, 0]);
     top.scale.setScalar(spread);
-    // The beaten coal pan with its rolled rim, sunk to the bed of the coals at -0.016 (tinted by machtahGoldHue: Zahav Yarok vs Zahav Parvayim).
-    hearthPlate(top, makeMachtahGoldMat(ctx));
+    // Beaten circular coal pan (without the outer under-horn square frame) resting cleanly on the sealed gold roof.
+    hearthPlate(top, makeMachtahGoldMat(ctx), false);
     const incenseFX = createKetoresIncenseSystem({ height: 1.55, spread, seed: 3 });
     const coalsNode = incenseFX.object.getObjectByName('ketores-coals');
     if (coalsNode) coalsNode.position.y = amah(-0.15 - 0.016 * spread);
-    incenseFX.object.position.set(0, (h + 0.15) * ctx.unitScale, 0);
+    incenseFX.object.position.set(0, (h + 0.15 + panLift) * ctx.unitScale, 0);
     root.add(incenseFX.object);
     ctx.effects.push(incenseFX);
   }
@@ -4132,7 +4154,14 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
   // 3. Top Hearth Deck (Ma'arachah, 28⅔×28⅔ amos) & 4 Hollow Karnos + Internal Unhewn Stones Core
   {
     const { root: hearthRoot, amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
-    slab(g, lime, shiftBounds(a.top), 0.023);
+    const topB = shiftBounds(a.top);
+    const topW = topB.x[1] - topB.x[0];
+    const topD = topB.z[1] - topB.z[0];
+    const deckThick = 0.45;
+    const wallTop = topB.y[1] - deckThick;
+    // Open-bottomed perimeter shell (inner half-span 13.533 > poured_core 13.40) + solid top hearth deck slab so poured_core slides cleanly out with 0 crossings.
+    frame(at(g, [0, 0, zOff]), lime, mid(topB.y[0], wallTop), topW, topD, wallTop - topB.y[0], 0.80);
+    slab(g, lime, { x: topB.x, y: [wallTop, topB.y[1]], z: topB.z }, 0.023);
     // Makom HaMa'arachah (BHB 2:7–8, Middos 3:1): the 24⅔ × 24⅔ fire zone inside the 1-amah walk of the Kohanim and horns.
     // Flush linked whitewashed surface with spatial vertex-color soot darkening (zero unsourced raised kerb; base luminance >= 0.55).
     const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
@@ -4153,13 +4182,13 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
       polygonOffsetUnits: -1,
     });
     soot.name = 'Makom HaMa’arachah soot';
-    if (typeof m.linkClone === 'function') {
-      m.linkClone('altarWhitewash', soot, {
-        preserveColor: true,
-        preserveRoughness: true,
-        onSync: (c, s) => { c.color.copy(s.color).multiplyScalar(0.88); },
-      });
-    }
+    // Propagated onto every live isolated Studio clone in buildPrimary / buildCompare so materials.syncLinked('altarWhitewash') updates live meshes.
+    soot.userData.linkedMaterialSpec = {
+      sourceName: 'altarWhitewash',
+      preserveColor: true,
+      preserveRoughness: true,
+      colorMultiply: 0.88,
+    };
     const sootGeo = flushSootHearthGeometry(fx1 - fx0, fz1 - fz0, a.maarachos, a.tapuach, mid(fx0, fx1), mid(fz0, fz1));
     mesh(g, soot, sootGeo, [mid(fx0, fx1), a.topY - yOff + 0.002, mid(fz0, fz1) + zOff]);
     const shittah = studioShittah();
@@ -4253,9 +4282,10 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     }), 25, (i) => {
       const x = (i % 5 - 2) * 4.4;
       const z = (Math.floor(i / 5) - 2) * 4.4;
-      stone.position.set(x + (innerRng() - 0.5) * 0.9, base + 1.62, z + zOff + (innerRng() - 0.5) * 0.9);
+      // Keep every unhewn stone strictly below the hollow maarachah_karnos ceiling (base + 2.55) so exploded separation has 0 crossings.
+      stone.position.set(x + (innerRng() - 0.5) * 0.9, base + 1.66, z + zOff + (innerRng() - 0.5) * 0.9);
       stone.rotation.set(innerRng() * 0.18, innerRng() * Math.PI, innerRng() * 0.18);
-      stone.scale.set(1.4 + innerRng() * 0.48, 0.82 + innerRng() * 0.36, 1.26 + innerRng() * 0.42);
+      stone.scale.set(1.36 + innerRng() * 0.42, 0.52 + innerRng() * 0.22, 1.22 + innerRng() * 0.38);
       stone.updateMatrix();
       return stone.matrix;
     });
@@ -5957,6 +5987,7 @@ export function createKeilimInspector(
   let compareOwnedMats: THREE.Material[] = [];
   let compareOwnedTex: THREE.Texture[] = [];
   let disposeVesselExtras: (() => void) | undefined;
+  let primaryLinkedUnlinks: (() => void)[] = [];
   let parts: PartRuntime[] = [];
   let effects: AnimatedEffect[] = [];
   let animatedMats: { update(elapsed: number): void }[] = [];
@@ -5989,11 +6020,34 @@ export function createKeilimInspector(
   const arkLuchosXrayEmissive = new THREE.Color(0x245eb8);
   const arkScrollXrayEmissive = new THREE.Color(0x46361c);
 
+  function registerLinkedClone(src: THREE.Material, rec: ClonedMatRecord, bucket: (() => void)[]): void {
+    const spec = src.userData?.linkedMaterialSpec as {
+      readonly sourceName: Parameters<MaterialLibrary['linkClone']>[0];
+      readonly preserveColor?: boolean;
+      readonly preserveRoughness?: boolean;
+      readonly colorMultiply?: number;
+    } | undefined;
+    if (!spec || typeof materials.linkClone !== 'function' || !isStandard(rec.material)) return;
+    const unlink = materials.linkClone(spec.sourceName, rec.material, {
+      preserveColor: spec.preserveColor,
+      preserveRoughness: spec.preserveRoughness,
+      onSync: (c, s) => {
+        if (spec.colorMultiply !== undefined) {
+          c.color.copy(s.color).multiplyScalar(spec.colorMultiply);
+        }
+        if (rec.origColor) rec.origColor.copy(c.color);
+      },
+    });
+    if (typeof unlink === 'function') bucket.push(unlink);
+  }
+
   function clearCompare(): void {
     const ownsInstances = !(compareId && inPack(EXTRA_SERVICE_KEILIM_IDS, compareId));
     compareId = null;
     primaryOffsetX = 0;
     compareRadiusExtra = 0;
+    for (const fn of compareDisposers) fn();
+    compareDisposers = [];
     for (const fx of compareEffects) fx.dispose();
     compareEffects = [];
     compareAnimatedMats = [];
@@ -6019,8 +6073,6 @@ export function createKeilimInspector(
         if (!disposedG.has(g)) { disposedG.add(g); g.dispose(); }
       }
     });
-    for (const fn of compareDisposers) fn();
-    compareDisposers = [];
     comparePivot.clear();
     comparePivot.position.set(0, 0, 0);
     comparePivot.scale.setScalar(1);
@@ -6031,6 +6083,8 @@ export function createKeilimInspector(
   function clearCurrentVessel(): void {
     clearCompare();
     compareDisplayRef = null;
+    for (const fn of primaryLinkedUnlinks) fn();
+    primaryLinkedUnlinks = [];
     const effectObjs = activeEffectObjects;
     activeEffectObjects = new WeakSet<THREE.Object3D>();
     for (const fx of effects) fx.dispose();
@@ -6273,10 +6327,36 @@ export function createKeilimInspector(
     contactAoFootprint.cz = THREE.MathUtils.clamp((minZ + maxZ) * 0.5, -basePlinthRadius * 0.45, basePlinthRadius * 0.45);
   }
 
+  function partExplodeOffset(kliId: InspectableKliId | null, part: PartRuntime, factor: number): Vec3 {
+    const [dx, dy, dz] = part.info.explodeOffset;
+    if (factor <= 0) return [0, 0, 0];
+    if (factor >= 1) return [dx, dy, dz];
+    if (kliId === 'shulchan') {
+      const arch = Math.sin(Math.PI * factor);
+      switch (part.info.id) {
+        case 'senifim': {
+          // Lift Senifim cleanly above tabletop/rashi_above Misgeres and slide clear of loaves/poles before settling at [1.315, 0, 0.42].
+          const uX = 1 - Math.pow(1 - factor, 5);
+          return [dx * uX, 1.25 * arch, dz * factor];
+        }
+        case 'kanim': {
+          // Draw ventilation reeds smoothly back (-Z) out from between the loaves first, then swing left to [-0.94, 0.44, -0.48].
+          const uX = 1 - Math.pow(1 - factor, 2);
+          return [dx * uX, dy * factor, dz * factor - 0.64 * arch];
+        }
+        case 'bazichim': {
+          // Arch frankincense bowls cleanly above Misgeres & forward clear of loaves before settling at [0, 0.34, 0.38].
+          return [dx * factor, dy * factor + 0.16 * arch, dz * factor + 0.48 * arch];
+        }
+      }
+    }
+    return [dx * factor, dy * factor, dz * factor];
+  }
+
   function applyExplodePositions(factor: number): void {
     for (const part of parts) {
-      const [dx, dy, dz] = part.info.explodeOffset;
-      part.root.position.set(primaryOffsetX + dx * factor, dy * factor, dz * factor);
+      const [dx, dy, dz] = partExplodeOffset(currentId, part, factor);
+      part.root.position.set(primaryOffsetX + dx, dy, dz);
     }
     if (compareDisplayRef) compareDisplayRef.position.x = primaryOffsetX;
     const plinthScale = (basePlinthRadius + compareRadiusExtra) * (1 + factor * 0.22);
@@ -6377,9 +6457,10 @@ export function createKeilimInspector(
       // The view is 42 degrees tall, so the canvas shows 2 tan 21° = 0.77 of the distance. Shift aim to centre the vessel between header and dock.
       target.y += 0.5 * (topCovered - bottomCovered) * 0.77 * offset.length();
     }
-    if (exp > 0 && currentId === 'aron_habris' && !compareId && parts.length > 0) {
-      // Exact projected-box camera fit for the 4.30 m vertical Aron telescoping stack across desktop (1280×800)
-      // and mobile portrait (390×844), working for both Rashi long-pole and Ramban short-pole / flush-lip variants.
+    if (currentId === 'aron_habris' && !compareId && parts.length > 0) {
+      // Unified closed-form 8-corner projected-box camera fit across ALL t in [0, 1] (zero jump at t = 0.01),
+      // centering the Aron stack strictly inside the open viewport band above the mobile dock & below the header
+      // across desktop (1280×800) and mobile portrait (390×844) for both Rashi long-pole and Ramban short-pole variants.
       const savedYaw = vesselPivot.rotation.y;
       if (savedYaw !== 0) vesselPivot.rotation.y = 0;
       vesselPivot.updateMatrixWorld(true);
@@ -6389,11 +6470,11 @@ export function createKeilimInspector(
       for (const p of parts) {
         partBox.setFromObject(p.root);
         if (partBox.isEmpty()) continue;
-        const [dx, dy, dz] = p.info.explodeOffset;
+        const [dx, dy, dz] = partExplodeOffset(currentId, p, exp);
         partBox.translate(new THREE.Vector3(
-          primaryOffsetX + dx * exp - p.root.position.x,
-          dy * exp - p.root.position.y - liftY,
-          dz * exp - p.root.position.z,
+          primaryOffsetX + dx - p.root.position.x,
+          dy - p.root.position.y - liftY,
+          dz - p.root.position.z,
         ));
         stackBox.union(partBox);
       }
@@ -6403,45 +6484,48 @@ export function createKeilimInspector(
       }
       if (!stackBox.isEmpty()) {
         const stackCenter = stackBox.getCenter(new THREE.Vector3());
-        const stackTarget = base.target.clone().lerp(stackCenter, exp);
         const baseVec = base.pos.clone().sub(base.target);
         const baseDist = baseVec.length();
         const baseDir = baseVec.normalize();
-        const tallDir = new THREE.Vector3(1, 0.2, 0.68).normalize();
-        const viewDir = baseDir.lerp(tallDir, exp).normalize();
+        // Same horizontal azimuth as baseDir (55.8°), lowering elevation smoothly as the vertical stack grows.
+        const tallDir = new THREE.Vector3(1, 0.20, 0.68).normalize();
+        const viewDir = baseDir.clone().lerp(tallDir, exp).normalize();
         const worldUp = new THREE.Vector3(0, 1, 0);
         const camRight = new THREE.Vector3().crossVectors(worldUp, viewDir).normalize();
         const camUp = new THREE.Vector3().crossVectors(viewDir, camRight).normalize();
         const fitAspect = effAspect !== undefined && effAspect > 0 ? effAspect : 1.6;
         const { topFrac } = getViewportMetrics();
-        const widthFrac = portrait ? 0.88 : 0.72;
-        const heightFrac = portrait
-          ? THREE.MathUtils.clamp(openFrac * 0.80, 0.44, 0.60)
-          : THREE.MathUtils.clamp(1 - topFrac - 0.12, 0.58, 0.72);
+        const effTopFrac = Math.max(topFrac, 0.225);
+        const visTop = 1 - 2 * effTopFrac - 0.04;
+        const visBot = -1 + 2 * viewportBottomFraction + (viewportBottomFraction > 0.05 ? 0.04 : 0.08);
+        const ndcMid = 0.5 * (visBot + visTop);
+        const halfNdcY = Math.max(0.18, 0.5 * (visTop - visBot));
+        const maxNdcX = portrait ? 0.88 : 0.80;
         const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(21));
         const corner = new THREE.Vector3();
         let reqDist = baseDist;
         for (const cx of [stackBox.min.x, stackBox.max.x]) {
           for (const cy of [stackBox.min.y, stackBox.max.y]) {
             for (const cz of [stackBox.min.z, stackBox.max.z]) {
-              corner.set(cx - stackTarget.x, cy - stackTarget.y, cz - stackTarget.z);
+              corner.set(cx - stackCenter.x, cy - stackCenter.y, cz - stackCenter.z);
               const px = Math.abs(corner.dot(camRight));
-              const py = Math.abs(corner.dot(camUp));
+              const py = corner.dot(camUp);
               const pz = corner.dot(viewDir);
-              const dCorner = 1.07 * (pz + Math.max(px / (fitAspect * widthFrac), py / heightFrac) / tanHalfFov);
+              const dX = pz + px / (maxNdcX * fitAspect * tanHalfFov);
+              const dTop = (py / tanHalfFov + visTop * pz) / halfNdcY;
+              const dBot = (-py / tanHalfFov - visBot * pz) / halfNdcY;
+              const dCorner = 1.03 * Math.max(dX, dTop, dBot);
               if (dCorner > reqDist) reqDist = dCorner;
             }
           }
         }
-        const fitDist = THREE.MathUtils.clamp(THREE.MathUtils.lerp(baseDist, reqDist, exp), baseDist, 17.4);
-        // On desktop, gently lift aim above stack center so the 4.30 m column sits centered below .ki-header and above .ki-dock.
-        if (!portrait && viewportBottomFraction <= 0.05) {
-          stackTarget.y += exp * 0.5 * Math.max(0, topFrac - 0.07) * 2 * fitDist * tanHalfFov;
-        }
+        const fitDist = THREE.MathUtils.clamp(reqDist, baseDist, 17.4);
+        // Shift camera aim along camUp (orthogonal to viewDir) to center stackCenter exactly at ndcMid.
+        const camTarget = stackCenter.clone().addScaledVector(camUp, -ndcMid * fitDist * tanHalfFov);
         const stackRadius = stackBox.getSize(new THREE.Vector3()).length() * 0.5;
         return {
-          pos: stackTarget.clone().addScaledVector(viewDir, fitDist),
-          target: stackTarget,
+          pos: camTarget.clone().addScaledVector(viewDir, fitDist),
+          target: camTarget,
           radius: Math.max(base.radius, stackRadius),
         };
       }
@@ -6450,9 +6534,9 @@ export function createKeilimInspector(
       target.y += exp * maxUp * 0.34;
       offset.y += exp * maxUp * 0.12;
       if (!compareId && (currentId === 'shulchan' || currentId === 'mishkan_bronze_altar')) {
-        const extraZoom = currentId === 'mishkan_bronze_altar' ? 1.16 : 1.12;
+        const extraZoom = currentId === 'mishkan_bronze_altar' ? 1.24 : 1.12;
         offset.multiplyScalar(1 + exp * (extraZoom - 1));
-        target.y += exp * (currentId === 'mishkan_bronze_altar' ? 0.36 : 0.28);
+        target.y += exp * (currentId === 'mishkan_bronze_altar' ? 0.48 : 0.28);
       }
     }
     if (compareId) {
@@ -6749,6 +6833,7 @@ export function createKeilimInspector(
           // Key by (src, isXrayTarget, hasVC) so vertex-colored and plain meshes never clash.
           if ((!isXrayTarget && part.info.xrayShell) || (src.vertexColors && !hasVC)) {
             const rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC, frontOnly);
+            registerLinkedClone(src, rec, primaryLinkedUnlinks);
             part.mats.push(rec);
             if (!isShaderDriven(rec.material)) ownedMaterials.push(rec.material);
             return rec.material;
@@ -6756,6 +6841,7 @@ export function createKeilimInspector(
           let rec = partMap.get(src);
           if (!rec) {
             rec = cloneIsolatedMaterial(src, isXrayTarget, hasVC, frontOnly);
+            registerLinkedClone(src, rec, primaryLinkedUnlinks);
             partMap.set(src, rec);
             part.mats.push(rec);
             if (!isShaderDriven(rec.material)) ownedMaterials.push(rec.material);
@@ -6900,7 +6986,9 @@ export function createKeilimInspector(
           const key = `${node.material.uuid}/${hasColor}/${frontOnly}`;
           let copy = copies.get(key);
           if (!copy) {
-            copy = cloneIsolatedMaterial(node.material, false, hasColor, frontOnly).material;
+            const copyRec = cloneIsolatedMaterial(node.material, false, hasColor, frontOnly);
+            registerLinkedClone(node.material, copyRec, compareDisposers);
+            copy = copyRec.material;
             copies.set(key, copy);
             if (!isShaderDriven(copy)) compareOwnedMats.push(copy);
           }
@@ -7085,8 +7173,8 @@ export function createKeilimInspector(
 
     // Compute target center at the destination exploded offset so camera frames accurately immediately
     const savedPos = part.root.position.clone();
-    const [dx, dy, dz] = part.info.explodeOffset;
-    part.root.position.set(dx * targetExplode, dy * targetExplode, dz * targetExplode);
+    const [dx, dy, dz] = partExplodeOffset(currentId, part, targetExplode);
+    part.root.position.set(primaryOffsetX + dx, dy, dz);
     part.root.updateMatrixWorld(true);
 
     const box3 = new THREE.Box3().setFromObject(part.root);

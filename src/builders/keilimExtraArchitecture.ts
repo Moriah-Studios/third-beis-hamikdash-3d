@@ -40,7 +40,7 @@ export const EXTRA_ARCH_KEILIM_META: Record<ExtraArchKliId, ExtraArchKliMeta> = 
     shortTitle: label('Mishkan Altar', 'מזבח המשכן'),
     subtitle: label('Copper-clad acacia · earth-filled hearth', 'עצי שיטים מצופים נחושת · מילוי אדמה'),
     measure: label('5 × 5 amos · 3 amos to the hearth rim in this exhibit (10-amah R’ Yose/Rashi reading in Shittos)', 'חמש על חמש אמות · שלוש אמות עד שפת המערכה בתצוגה (שיטת רבי יוסי ורש״י של 10 אמות בשיטות)'),
-    summary: label('The Torah gives the altar’s dimensions as five by five by three amos (shown here at 3 amos height; Shittos also offers Rabbi Yose and Rashi’s 10-amah reading, Zevachim 59b–60a). The exhibit shows the packed earth fill described by Rashbam while keeping the copper-plated frame, integral horns (Shemos 27:2), and Michbar grating united in Exploded View; use Cutaway or X-Ray to inspect the acacia walls.', 'בתורה נמסרו חמש אמות לאורך ולרוחב ושלוש אמות לגובה (כאן מוצג גובה שלוש אמות; בשיטות ניתן לבחור גם בשיטת רבי יוסי ורש״י של עשר אמות, זבחים נ״ט ע״ב–ס׳ ע״א). התצוגה מראה את מילוי העפר לפי הרשב״ם, ומשאירה את הציפוי, הקרנות ממנו יהיו (שמות כ״ז, ב׳) והמכבר מאוחדים בתצוגה המפורקת; להצצה בלוחות עצי השיטים השתמשו בחתך או בשקיפות.'),
+    summary: label('The Torah gives the altar’s dimensions as five by five by three amos (shown here at 3 amos height; Shittos also offers Rabbi Yose and Rashi’s 10-amah reading, Zevachim 59b–60a). The exhibit shows the packed earth fill described by Rashbam while keeping the copper-plated frame, integral horns (mimenu tihyena karnosav, Shemos 27:2), and Michbar grating united in Exploded View as the hollow bottomless shell lifts cleanly off the earth mound; use Cutaway or X-Ray to inspect the acacia walls.', 'בתורה נמסרו חמש אמות לאורך ולרוחב ושלוש אמות לגובה (כאן מוצג גובה שלוש אמות; בשיטות ניתן לבחור גם בשיטת רבי יוסי ורש״י של עשר אמות, זבחים נ״ט ע״ב–ס׳ ע״א). התצוגה מראה את מילוי העפר לפי הרשב״ם, ומשאירה את הציפוי, הקרנות ״ממנו תהיין קרנתיו״ (שמות כ״ז, ב׳) והמכבר מאוחדים בתצוגה המפורקת כשהמעטפת החלולה מתרוממת נקייה מעל מילוי העפר; להצצה בלוחות עצי השיטים השתמשו בחתך או בשקיפות.'),
     citation: altarText,
   },
   yachin_boaz: {
@@ -427,8 +427,8 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
 
   const plating = studio.part(part('copper_plating', label('Outer Copper Plating', 'ציפוי הנחושת החיצוני'),
     label('Five-amah square casing', 'מעטפת מרובעת של חמש אמות'),
-    label('Hammered copper sheets cover the acacia walls (staying united with the frame, integral horns, and Michbar in Exploded View; use Cutaway/X-Ray for the wood core). The seams and fasteners are illustrative.', 'לוחות נחושת מרוקעת מצפים את עצי השיטים (נשארים מאוחדים עם המסגרת, הקרנות והמכבר בתצוגה המפורקת; השתמשו בחתך או בשקיפות לעיון בליבת העץ). התפרים והחיבורים להמחשה.'),
-    altarText, [0, 0, 0], true));
+    label('Hammered copper sheets cover the acacia walls (staying united with the frame, integral horns, and Michbar in Exploded View as the hollow bottomless shell lifts off the earth fill; use Cutaway/X-Ray for the wood core). The seams and fasteners are illustrative.', 'לוחות נחושת מרוקעת מצפים את עצי השיטים (נשארים מאוחדים עם המסגרת, הקרנות והמכבר בתצוגה המפורקת כשהמעטפת החלולה מתרוממת מעל מילוי העפר; השתמשו בחתך או בשקיפות לעיון בליבת העץ). התפרים והחיבורים להמחשה.'),
+    altarText, [0, 1.98, 0], true));
   for (const i of range(4)) {
     const face = at(plating, origin);
     face.rotation.y = i * Math.PI / 2;
@@ -446,8 +446,8 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
 
   const planks = studio.part(part('acacia_frame', label('Inner Acacia Plank Frame', 'לוחות עצי השיטים'),
     label('Nevuv luchos · hollow between its walls', 'נבוב לוחות · חלול בין הדפנות'),
-    label('The four acacia walls form the hollow portable frame inside the copper plating (inspect via Cutaway or X-Ray). Their joinery is reconstructed for the exhibit.', 'ארבע דפנות מעצי שיטים יוצרות מסגרת חלולה בתוך ציפוי הנחושת (עיינו בהן בחתך או בשקיפות). פרטי החיבורים משוחזרים להמחשה.'),
-    altarText, [0, 0, 0], true));
+    label('The four acacia walls form the hollow bottomless portable frame inside the copper plating (inspect via Cutaway or X-Ray). Their joinery is reconstructed for the exhibit.', 'ארבע דפנות מעצי שיטים יוצרות מסגרת חלולה ופתוחה מתחתיה בתוך ציפוי הנחושת (עיינו בהן בחתך או בשקיפות). פרטי החיבורים משוחזרים להמחשה.'),
+    altarText, [0, 1.98, 0], true));
   for (const i of range(4)) {
     const face = at(planks, origin);
     face.rotation.y = i * Math.PI / 2;
@@ -457,23 +457,25 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
     for (const y of [0.21, 2.79]) box(face, acacia, [0, y, 2.312], [4.55, 0.146, 0.071], 0.02);
   }
 
+  // Per Shemos 27:8 & Rashi on Shemos 20:21 ("nevuv luchos"), the altar was a hollow bottomless shell set directly over earth;
+  // keeping earth_core grounded at [0, 0, 0] while lifting the intact plated shell upward clears the inner acacia rails & hearth with 0 crossings.
   const earth = studio.part(part('earth_core', label('Packed Earth Core', 'מילוי אדמה מהודקת'),
     label('Earth added when encamped', 'עפר שמילאו בשעת החנייה'),
-    label('Rashbam explains that the empty frame was filled with earth when the Mishkan was set up. In Exploded View, the illustrative packed earth fill lifts cleanly clear of the altar body. The layered section and stone inclusions are illustrative.', 'הרשב״ם מבאר שמילאו את המסגרת בעפר בשעת החנייה. בתצוגה המפורקת מילוי העפר מתרומם בצורה נקייה מעל גוף המזבח. שכבות העפר והאבנים בחתך להמחשה.'),
-    label('Shemos 20:21, 27:8 · Rashbam to 27:8', 'שמות כ׳, כ״א וכ״ז, ח׳ · רשב״ם לשמות כ״ז, ח׳'), [0, 1.98, 0]));
+    label('Rashbam and Rashi (Shemos 20:21, 27:8) explain that the hollow bottomless frame stood directly on the ground and was filled with earth when encamped. In Exploded View, the intact altar shell lifts cleanly upward off the grounded earth mound. The layered section and stone inclusions are illustrative.', 'רש״י והרשב״ם (שמות כ׳, כ״א; כ״ז, ח׳) מבארים שהמזבח היה חלול ופתוח מתחתיו ומילאו אותו בעפר בשעת החנייה. בתצוגה המפורקת מתרוממת מעטפת המזבח השלמה כלפי מעלה מעל תל העפר שנותר במקומו. שכבות העפר והאבנים בחתך להמחשה.'),
+    label('Shemos 20:21, 27:8 · Rashi & Rashbam', 'שמות כ׳, כ״א וכ״ז, ח׳ · רש״י ורשב״ם'), [0, 0, 0]));
   const earthColors = [0x594033, 0x6d4d37, 0x806044, 0x684932, 0x886950, 0x554437];
   for (const [index, color] of earthColors.entries()) {
     const soil = studio.metal(color, 0.99, 0);
-    const base = index * 0.49;
-    box(earth, soil, [0, base + 0.25, 0], [4.54, 0.51, 4.54], 0.022);
+    const base = index * 0.47;
+    box(earth, soil, [0, base + 0.24, 0], [4.38, 0.48, 4.38], 0.022);
   }
   const earthPebbles = studio.metal(0x91755a, 0.95, 0);
   const rand = seededRandom(271);
   const rocks: THREE.Matrix4[] = [];
   for (const i of range(230)) {
     const a = (i % 4) * Math.PI / 2;
-    const radius = 0.021 + rand() * 0.065;
-    const local = new THREE.Vector3((rand() - 0.5) * 4.43, 0.1 + rand() * 2.83, 2.25);
+    const radius = 0.02 + rand() * 0.05;
+    const local = new THREE.Vector3((rand() - 0.5) * 4.24, 0.1 + rand() * 2.66, 2.13);
     local.applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
     const rock = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rand(), rand() * tau, rand()));
     rocks.push(rock.scale(new THREE.Vector3(radius, radius * 0.52, radius * 0.83)).setPosition(local));
@@ -483,7 +485,7 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
   const net = studio.part(part('michbar', label('Michbar Grating & Carrying Poles', 'מכבר הנחושת ובדי הנשיאה'),
     label('Halfway up · four rings · two poles', 'עד חצי המזבח · ארבע טבעות · שני בדים'),
     label('The copper net rises to the midpoint below the ledge. Two copper-sheathed acacia poles pass through its four rings.', 'רשת הנחושת מגיעה עד חצי המזבח מתחת לכרכוב. שני בדי עצי שיטים מצופים נחושת עוברים בארבע הטבעות.'),
-    altarText, [0, 0, 0]));
+    altarText, [0, 1.98, 0]));
   const wireZ = 2.565;
   const low = 0.31;
   const high = 1.5;
@@ -513,9 +515,9 @@ function buildMishkanAltar(studio: ArchitectureBuild): void {
   }
 
   const hearth = studio.part(part('hearth', label('Corner Horns & Hearth', 'קרנות המזבח והמערכה'),
-    label('Four integral horns above the hearth rim (3-amah exhibit; 10-amah R’ Yose/Rashi in Shittos)', 'ארבע קרנות ממנו יהיו מעל שפת המערכה (תצוגת 3 אמות; 10 אמות לרבי יוסי ורש״י בשיטות)'),
-    label('The four corner horns are integral to the altar body (mimenu yihyu, Shemos 27:2) and remain united with the plated frame in Exploded View. The fire burns over the exposed earthen bed inside the copper rim.', 'ארבע הקרנות הן מגוף המזבח (ממנו יהיו, שמות כ״ז, ב׳) ונשארות מאוחדות עם המסגרת המצופה בתצוגה המפורקת. אש המערכה בוערת מעל מצע העפר שבתוך שפת הנחושת.'),
-    altarText, [0, 0, 0], false, [0, -0.08, 0]));
+    label('Four integral horns above the hearth rim (3-amah exhibit; 10-amah R’ Yose/Rashi in Shittos)', 'ארבע קרנות ״ממנו תהיין קרנתיו״ מעל שפת המערכה (תצוגת 3 אמות; 10 אמות לרבי יוסי ורש״י בשיטות)'),
+    label('The four corner horns are integral to the altar body (mimenu tihyena karnosav, Shemos 27:2) and remain united with the plated frame in Exploded View. The fire burns over the exposed earthen bed inside the copper rim.', 'ארבע הקרנות הן מגוף המזבח (״ממנו תהיין קרנתיו״, שמות כ״ז, ב׳) ונשארות מאוחדות עם המסגרת המצופה בתצוגה המפורקת. אש המערכה בוערת מעל מצע העפר שבתוך שפת הנחושת.'),
+    altarText, [0, 1.98, 0], false, [0, -0.08, 0]));
   frame(hearth, copper, 2.95, 5, 5, 0.1, 0.221);
   for (const x of signs) for (const z of signs) {
     box(hearth, copper, [x * 2.19, 3.23, z * 2.19], [0.62, 0.50, 0.62], 0.042);

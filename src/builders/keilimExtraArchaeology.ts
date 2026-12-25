@@ -153,8 +153,8 @@ export const BASE_ARCHAEOLOGY_KEILIM_META: Record<BaseArchaeologyKliId, Archaeol
     subtitle: label('Archaeological Context · incised ancient wall sketch, NOT a halachic ruling', 'הקשר ארכאולוגי · שרטוט עתיק חרוט בטיח, אינו פסיקה הלכתית'),
     measure: label('True size 32 × 32 cm (shown ×2.5 in studio)', 'מידה מקורית 32 × 32 ס״מ (מוצגת בהגדלה פי 2.5 בסטודיו)'),
     summary: label(
-      'Archaeological Context — Incised ancient wall sketch, NOT a halachic ruling. Excavated in 1969 by N. Avigad in the Herodian Quarter of the Jewish Quarter (Jerusalem), this 32 × 32 cm lime-plaster fragment bears a stylized 7-branched Menorah (~20 cm tall) with a flared triangular base, flanked by rough sketches of the Shulchan and Mizbeach HaZahav. Halachic authorities differ on the Menorah’s branch geometry and base: Rashi (Shemos 25:32) and Rambam’s handwritten diagram (Peirush HaMishnayos Menachos 3:7; Hilchos Beis HaBechirah 3:1–10) describe straight diagonal branches (b’alachson), whereas Maaseh Choshev (ch. 7) and Ibn Ezra’s short commentary describe curved branches (and Rambam’s three-legged base vs. Rashi’s stepped box base). Ancient sketches provide historical witness without deciding halachah.',
-      'הקשר ארכאולוגי — שרטוט קיר עתיק חרוט בטיח, אינו פסיקה הלכתית. שבר טיח סיד זה (32 × 32 ס״מ), שנחשף בשנת 1969 בחפירות נחמן אביגד ברובע ההרודיאני בירושלים, נושא חריטת חרט של מנורת שבעת הקנים (כ־20 ס״מ גובהה) עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של השולחן ומזבח הזהב. פוסקי ההלכה חלוקים בצורת קני המנורה ובסיסה: רש״י (שמות כ״ה, ל״ב) וציור הרמב״ם בכתב ידו (פירוש המשניות מנחות ג׳, ז׳; הלכות בית הבחירה ג׳, א׳–י׳) מתארים קנים ישרים באלכסון, לעומת מעשה חושב (פרק ז׳) ופירוש אבן עזרא הקצר המתארים קנים מעוגלים (וכן בסיס תלת־רגלי לרמב״ם לעומת בסיס תיבתי לרש״י). רישומים עתיקים מהווים עדות היסטורית בלבד ואינם מכריעים בהלכה.',
+      'Archaeological Context — Incised ancient wall sketch, NOT a halachic ruling. Excavated in 1969 by N. Avigad in the Herodian Quarter of the Jewish Quarter (Jerusalem), this 32 × 32 cm lime-plaster fragment bears a stylized 7-branched Menorah (~20 cm tall) with a flared triangular base, flanked by rough sketches of the Shulchan and Mizbeach HaZahav. Halachic authorities differ on the Menorah’s branch geometry and base: Rashi (Shemos 25:32) and Rambam’s handwritten diagram (Peirush HaMishnayos Menachos 3:7; Hilchos Beis HaBechirah 3:1–10) describe straight diagonal branches (b’alachson), whereas Maaseh Choshev (ch. 7) and Ibn Ezra’s short commentary describe curved branches (while Rambam describes a three-legged base and Rashi on Shemos 25:31 describes a box-like base with three descending legs, in contrast to the graffito’s flared triangular tripod base). Ancient sketches provide historical witness without deciding halachah.',
+      'הקשר ארכאולוגי — שרטוט קיר עתיק חרוט בטיח, אינו פסיקה הלכתית. שבר טיח סיד זה (32 × 32 ס״מ), שנחשף בשנת 1969 בחפירות נחמן אביגד ברובע ההרודיאני בירושלים, נושא חריטת חרט של מנורת שבעת הקנים (כ־20 ס״מ גובהה) עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של השולחן ומזבח הזהב. פוסקי ההלכה חלוקים בצורת קני המנורה ובסיסה: רש״י (שמות כ״ה, ל״ב) וציור הרמב״ם בכתב ידו (פירוש המשניות מנחות ג׳, ז׳; הלכות בית הבחירה ג׳, א׳–י׳) מתארים קנים ישרים באלכסון, לעומת מעשה חושב (פרק ז׳) ופירוש אבן עזרא הקצר המתארים קנים מעוגלים (וכן בסיס תלת־רגלי לרמב״ם ובסיס כמין תיבה ושלוש רגליים יוצאות הימנה למטה לרש״י על שמות כ״ה, ל״א, לעומת הבסיס המשולש המתרחב שבחריטה זו). רישומים עתיקים מהווים עדות היסטורית בלבד ואינם מכריעים בהלכה.',
     ),
     citation: menorahGraffitoCitation,
   },
@@ -435,8 +435,9 @@ export class ArchaeologyBuild {
   stone(color: number, roughness = 0.88): THREE.MeshStandardMaterial {
     const mat = this.std({ color, roughness, metalness: 0 });
     const linearY = 0.2126 * mat.color.r + 0.7152 * mat.color.g + 0.0722 * mat.color.b;
-    // Give artifact limestone, plaster, clay, and paving subtle mineral texture variation while keeping dark display mounts plain.
-    if (linearY >= 0.14) this.applyMineralGrain(mat, 0.004);
+    // Give artifact limestone, plaster, and paving subtle mineral texture variation (strictly Y >= 0.55 on mapped stone),
+    // while keeping dark display mounts, wood, and fired terracotta clay authentic without limestone grain overlays.
+    if (linearY >= 0.55) this.applyMineralGrain(mat, 0.004);
     return mat;
   }
 
@@ -670,8 +671,9 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
 function buildShiloach(b: ArchaeologyBuild): Layout {
   const rockColour: RGB = [0.8, 0.73, 0.6];
   const bedrock = b.std({ color: 0xa48d6b, roughness: 0.95, metalness: 0, flatShading: false });
+  bedrock.color.setHex(0xd4c5a8);
   b.applyMineralGrain(bedrock, 0.012);
-  const tablet = b.stone(0xcfbd99, 0.86);
+  const tablet = b.stone(0xd9cab0, 0.86);
   const frameStone = b.std({ color: 0x3b3a38, roughness: 0.76, metalness: 0.08 });
   const iron = b.metal(0x34302c, 0.62, 0.7);
   const haft = b.std({ color: 0x6e4c2c, roughness: 0.8, metalness: 0 });
@@ -867,7 +869,7 @@ function buildGoldBell(b: ArchaeologyBuild): Layout {
   const gold = b.metal(0xe3b34c, 0.24, 1);
   const goldDark = b.metal(0xb7862d, 0.34, 1);
   const brass = b.metal(0x6b6258, 0.4, 0.8);
-  const base = b.stone(0x8f8270, 0.92);
+  const base = b.stone(0xd4c6aa, 0.92);
   const pad = b.stone(0x2d2a28, 0.7);
 
   const HANG = 0.62;
@@ -939,8 +941,8 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
   // Exact normalized sRGB match to surrounding dressed boss limestone (0xdcc9a4) so no dark patch appears.
   const stoneColour: RGB = [220 / 255, 201 / 255, 164 / 255];
   const limestone = b.stone(0xdcc9a4, 0.86);
-  const niche = b.stone(0xc9b58e, 0.92);
-  const paving = b.stone(0xbfae8f, 0.9);
+  const niche = b.stone(0xd5c5a6, 0.92);
+  const paving = b.stone(0xd2c4a6, 0.9);
   const joint = b.stone(0x6b5f50, 1);
 
   const carving = new Carving(1536, 240);
@@ -1086,9 +1088,9 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
 // Relief depths and the profiles of individual carvings are illustrative.
 // Keep each decorated surface together when the visitor separates the parts.
 function buildMagdalaStone(b: ArchaeologyBuild): Layout {
-  const stone = b.stone(0xc3ad8d);
-  const raised = b.stone(0xe5d1ac);
-  const field = b.stone(0x9c8569);
+  const stone = b.stone(0xd9cab0);
+  const raised = b.stone(0xe7d7b8);
+  const field = b.stone(0xd2c2a3);
   const find = label('Migdal · 2009', 'מגדל · 2009');
   const body = b.part(partInfo('block', label('Limestone block', 'גוש אבן גיר'),
     ARCHAEOLOGY_KEILIM_META.magdala_stone_studio.measure,
@@ -1179,7 +1181,9 @@ function buildMagdalaStone(b: ArchaeologyBuild): Layout {
 
 function buildMenorahGraffito(b: ArchaeologyBuild): Layout {
   const plaster = b.std({ color: 0xe9e2d3, roughness: 0.88, metalness: 0 });
-  const mortar = b.std({ color: 0xb89578, roughness: 0.94, metalness: 0 });
+  b.applyMineralGrain(plaster, 0.004);
+  const mortar = b.std({ color: 0xd8c3a5, roughness: 0.94, metalness: 0 });
+  b.applyMineralGrain(mortar, 0.008);
   const steel = b.metal(0x2a2a2d, 0.48, 0.78);
   const slate = b.std({ color: 0x353538, roughness: 0.76, metalness: 0.06 });
   const easelBaseY = 0.08;

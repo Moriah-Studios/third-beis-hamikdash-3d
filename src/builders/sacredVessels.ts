@@ -749,7 +749,8 @@ export function poleRings(g: Group, gold: Mat, x: number, y: number, z: number, 
   for (const s of sides) {
     for (const end of sides) {
       ring(g, gold, [end * x, y, s * z], radius * 1.48, radius * 0.39, 'x');
-      oval(g, gold, [end * x, y, s * (z - radius * 1.65)], [radius * 1.2, radius * 1.4, radius]);
+      // Keep the cast mounting boss seated flush in the outer gold wall (strictly outside inner acacia/gold shells).
+      oval(g, gold, [end * x, y, s * (z - radius * 1.34)], [radius * 1.2, radius * 1.4, radius * 0.36]);
       taba(g, gold, [end * x, y, s * (z - radius * 1.4)], 'z', s, radius);
       poleSleeve(g, gold, [end * x, y, s * z], radius);
     }
@@ -761,7 +762,7 @@ export function aronShortRings(g: Group, gold: Mat, sideX: number, y: number, z:
   for (const s of sides) {
     for (const end of sides) {
       ring(g, gold, [s * sideX, y, end * z], radius * 1.48, radius * 0.39, 'z');
-      oval(g, gold, [s * (sideX - radius * 1.65), y, end * z], [radius, radius * 1.4, radius * 1.2]);
+      oval(g, gold, [s * (sideX - radius * 1.34), y, end * z], [radius * 0.36, radius * 1.4, radius * 1.2]);
       taba(g, gold, [s * (sideX - radius * 1.4), y, end * z], 'x', s, radius);
       poleSleeve(g, gold, [s * sideX, y, end * z], radius, 'z');
     }
@@ -3954,8 +3955,8 @@ export function altarHorn(horn: Group, gold: Mat, size: Vec3, r: number) {
  * The beaten plate of the hearth, with the Zer of the top about it. The rim is rolled over a bead and sinks in two steps to the
  * bed of the coals, which lies at -0.016 (the coals sit on it). `g` is centred on the top of the altar and one amah wide.
  */
-export function hearthPlate(g: Group, gold: Mat) {
-  frame(g, gold, -0.024, 1, 1, 0.054, 0.092);
+export function hearthPlate(g: Group, gold: Mat, includeOuterFrame = true) {
+  if (includeOuterFrame) frame(g, gold, -0.024, 1, 1, 0.054, 0.092);
   turned(
     g,
     gold,

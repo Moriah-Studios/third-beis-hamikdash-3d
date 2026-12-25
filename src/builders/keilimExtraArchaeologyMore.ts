@@ -579,8 +579,8 @@ function buildCopperMirror(b: ArchaeologyBuild): Layout {
 
 function buildQeiyafaShrine(b: ArchaeologyBuild): Layout {
   const stone = b.stone(0xe2d6be, 0.86);
-  const shaded = b.stone(0xb7a88b, 0.92);
-  const ground = b.stone(0x857659, 0.94);
+  const shaded = b.stone(0xd6c8ac, 0.92);
+  const ground = b.stone(0xd2c3a5, 0.94);
   const darkRecess = b.stone(0x3a3228, 0.96);
   const plinthMat = b.stone(0x33353b, 0.9);
   const y0 = 0.06;
@@ -609,7 +609,7 @@ function buildQeiyafaShrine(b: ArchaeologyBuild): Layout {
     label('Melachim I 6:31 · Archaeological Context', 'מלכים א׳ ו׳, ל״א · הקשר ארכאולוגי'), [0, 0.09, 0.18]));
   // The wall face and the three frames behind it: each is an arch of stone, open at the foot.
   // Each frame is a shade darker than the one around it, as less light reaches it.
-  const depths = [stone, b.stone(0xd6c9ae, 0.88), b.stone(0xc8bba0, 0.9), b.stone(0xbaac91, 0.92)] as const;
+  const depths = [stone, b.stone(0xdccfb4, 0.88), b.stone(0xd6c8ac, 0.9), b.stone(0xd2c3a4, 0.92)] as const;
   for (const i of [0, 1, 2, 3] as const) {
     const [half, top] = [0.08 - i * 0.01, 0.23 - i * 0.01];
     const outer = i === 0 ? W / 2 - 0.005 : half + 0.014;
@@ -1964,7 +1964,7 @@ function buildTheodotus(b: ArchaeologyBuild): Layout {
       'הכתובת נפתחת בשם תיאודוטוס בן וטנוס. בסוף השורה החמישית נוספה יו״ד יוונית קטנה מעל האלפא. הרווחים מציינים פגיעות באבן. שורות שש עד שמונה מתארות את צורכי האורחים.'), meta.citation, [0, 0.065, 0.15]));
   const [w, h, innerW, innerH] = [0.75, 0.41, 0.63, 0.31];
   const middle = seat + h / 2;
-  const stone = b.stone(0xcbb897, 0.9);
+  const stone = b.stone(0xd6c6a8, 0.9);
   mesh(frame, stone, ashlar([w - 0.002, h - 0.002, 0.064], 0.006, 0.0025, 179, 3), [0, middle, -0.011]);
   const rim = stoneRim(w, h, innerW, innerH, 0.024, 0.004);
   weather(rim, 0.0026, 19, 186);
