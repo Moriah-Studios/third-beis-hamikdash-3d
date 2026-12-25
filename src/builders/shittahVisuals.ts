@@ -155,8 +155,10 @@ function yesodAllRound(w: Workshop): void {
   const [bottom, top] = MIZBEACH_HAOLAH.yesod[0]!.y;
   const inner = MIZBEACH_HAOLAH.sovev.x[1];
   const outer = MIZBEACH_HAOLAH.yesod[MIZBEACH_HAOLAH.yesod.length - 1]!.z[1];
-  const y = (bottom + top) / 2;
-  const h = top - bottom;
+  // Its foot stands a little way into the floor, below the foot of the Kevesh.
+  const foot = bottom - 0.02;
+  const y = (foot + top) / 2;
+  const h = top - foot;
   const returnEnd = -inner + 1;
   box(g, w.m.altarWhitewash, [(inner + outer) / 2, y, (returnEnd + outer) / 2], [outer - inner, h, outer - returnEnd]);
   box(g, w.m.altarWhitewash, [(returnEnd + inner) / 2, y, (inner + outer) / 2], [inner - returnEnd, h, outer - inner]);
@@ -389,8 +391,8 @@ function galleryRun(kit: Kit, axis: 'x' | 'z', s: number, a0: number, a1: number
     const a = a0 + 0.3 + (i * (a1 - a0 - 0.6)) / joists;
     kit.slab('cedar', axis, [a - 0.24, a + 0.24], [soffit + 1.35, soffit + 2], through(front + 0.5, back));
   }
-  kit.slab('cedar', axis, [a0, a1], [soffit + 2, soffit + 2.2], through(front + 0.4, back));
-  kit.slab('pave', axis, [a0, a1], [soffit + 2.2, deck], through(front + 0.2, back));
+  kit.slab('cedar', axis, [a0, a1], [soffit + 2, soffit + 2.2], through(front + 0.5, back));
+  kit.slab('pave', axis, [a0 + 0.02, a1 - 0.02], [soffit + 2.2, deck], through(front + 0.2, back));
   // Cornice and rail along the court.
   kit.slab('shish', axis, [a0, a1], [soffit + 1.35, soffit + 2.2], through(front + 0.02, front + 0.5));
   kit.slab('shish', axis, [a0, a1], [soffit + 2.2, deck - 0.12], through(front - 0.35, front + 0.2));
@@ -652,7 +654,7 @@ function openYard(kit: Kit): void {
   const { x, y, z } = GIZRAH;
   kit.about('gizrah', () => {
     kit.bounds('pave', GIZRAH);
-    for (const at of [x[1] - 1, x[0] + 0.3]) kit.box('kachal', at, at + 0.7, 0, y[1] + 0.06, ...z);
+    for (const at of [x[1] - 1, x[0] + 0.3]) kit.box('kachal', at, at + 0.7, 0, y[1] + 0.06, z[0] + 0.05, z[1] - 0.05);
   });
   // Bands in the paving, as in the rest of the court.
   kit.about('outer_court_ritzpah', () => {
@@ -816,7 +818,8 @@ function soregAndChel(kit: Kit, bays: THREE.Matrix4[], kind: SoregKind = 'ring')
       if (i === count) continue;
       const m = new THREE.Matrix4().makeRotationY(axis === 'x' ? 0 : Math.PI / 2);
       const mid = u + pitch / 2;
-      m.scale(new THREE.Vector3((pitch - 0.4) / (bay - 0.4), 1, 1)).setPosition(...meters(axis === 'x' ? [mid, foot, at] : [at, foot, mid]));
+      // Its last openings end 0.02 clear of the posts, and 0.01 clear of the wider side of a corner post.
+      m.scale(new THREE.Vector3((pitch - 0.42) / (bay - 0.4), 1, 1)).setPosition(...meters(axis === 'x' ? [mid, foot, at] : [at, foot, mid]));
       bays.push(m);
     }
   }
@@ -1134,10 +1137,11 @@ function ezrasNashimStepsConvex(kit: Kit): void {
       band(gold, r + 0.04, top, r + 0.04, lip);
       band(gold, r + 0.04, lip, r, lip);
     } else band(marble, inner, y, r, y);
-    // Close both western ends flush against the courtyard wall.
+    // Close both western ends just within the courtyard wall.
     for (const z of signs) {
-      const a: Vec3 = [x0, 0.02, z * inner], b: Vec3 = [x0, 0.02, z * r];
-      const c: Vec3 = [x0, top, z * r], d: Vec3 = [x0, top, z * inner];
+      const west = x0 - 0.02;
+      const a: Vec3 = [west, 0.02, z * inner], b: Vec3 = [west, 0.02, z * r];
+      const c: Vec3 = [west, top, z * r], d: Vec3 = [west, top, z * inner];
       kit.quad('shish', [a, b, c, d], [x0 - 1, 0, 0]);
       if (z > 0) caster.push(...a, ...b, ...c, ...a, ...c, ...d);
       else caster.push(...a, ...c, ...b, ...a, ...d, ...c);
@@ -1519,7 +1523,7 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     kit.crenels('limestone', 'x', [x0 + 2, x1 - 2], (zs0 + zs1) / 2, 1.3, wallH + 0.45, 1.1);
   }
   // Eastern wall with central gate portal facing outer-east gate.
-  kit.wall('limestone', 'z', [-half, half], [0, wallH], [x1 - wallT, x1], [{ a: [-eastGate.half, eastGate.half], y: [0, eastGate.top] }]);
+  kit.wall('limestone', 'z', [-half, half], [0, wallH], [x1 - wallT, x1], [{ a: [-eastGate.half, eastGate.half], y: [0, eastGate.top + 0.02] }]); // up into the lintel
   kit.box('cedar', x1 - wallT - 0.15, x1 + 0.15, 11, 12.1, -7.2, 7.2);
   kit.box('gold', x1 - 0.18, x1 + 0.24, 11.4, 11.75, -6.5, 6.5);
   kit.box('shish', x1 - wallT - 0.15, x1 + 0.15, wallH, wallH + 0.45, -half - 0.15, half + 0.15);
@@ -1532,6 +1536,9 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
   // Elevated Women's Balcony (Gzoshtra) along North, South, and East walls between corner chambers.
   const deckY1 = 6.6;
   const railH = 8.4; // 1.8 amos (10.8 tefachim >= halachic 10-tefach Ma'akeh, Devarim 22:8; Rotzeiach 11:3)
+  // The marble ends inside the blue cap, which stands out 0.05 on every free side.
+  const railTop = railH - 0.02;
+  const lap = 0.05;
   for (const s of signs) {
     const [zIn, zOut] = s < 0 ? [-61, -half + wallT] : [half - wallT, 61];
     const [zLo, zHi] = zIn < zOut ? [zIn, zOut] : [zOut, zIn];
@@ -1539,13 +1546,13 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     // Split north & south balconies clear of the arched sideGate opening & flanking marble pilasters (x ∈ [139.34, 148.66]).
     for (const [bx0, bx1] of [[125, 139.2], [148.8, 161]] as const) {
       kit.box('cedar', bx0, bx1, deckY0, deckY1, zIn, zOut);
-      kit.box('shish', bx0, bx1, deckY1, railH, railZ[0]!, railZ[1]!);
-      kit.box('kachal', bx0, bx1, railH - 0.3, railH, railZ[0]! - 0.05, railZ[1]! + 0.05);
+      kit.box('shish', bx0, bx1, deckY1, railTop, railZ[0]!, railZ[1]!);
+      kit.box('kachal', bx0 - lap, bx1 + lap, railH - 0.3, railH, railZ[0]! - lap, railZ[1]! + lap);
       // Halachic return guard rails closing both exposed side ends of each balcony bay (zero open drop-offs over gate portals).
       const [retZ0, retZ1] = s < 0 ? [zLo, railZ[0]!] : [railZ[1]!, zHi];
       for (const [rx0, rx1] of [[bx0, bx0 + 0.45], [bx1 - 0.45, bx1]] as const) {
-        kit.box('shish', rx0, rx1, deckY1, railH, retZ0, retZ1);
-        kit.box('kachal', rx0 - 0.05, rx1 + 0.05, railH - 0.3, railH, retZ0, retZ1);
+        kit.box('shish', rx0, rx1, deckY1, railTop, retZ0, retZ1);
+        kit.box('kachal', rx0 - lap, rx1 + lap, railH - 0.3, railH, retZ0, retZ1);
       }
     }
     for (const x of sidePosts.x) kit.box('shish', x - postHalf, x + postHalf, floor, deckY0, s * sidePosts.z - postHalf, s * sidePosts.z + postHalf);
@@ -1553,12 +1560,12 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     // Stop east balcony clear of the arched east gate opening & flanking marble pilasters (|z| <= 8.3).
     const [ze0, ze1] = s < 0 ? [-42.5, -8.6] : [8.6, 42.5];
     kit.box('cedar', 179.5, x1 - wallT, deckY0, deckY1, ze0, ze1);
-    kit.box('shish', 179.5, 179.95, deckY1, railH, ze0, ze1);
-    kit.box('kachal', 179.45, 180.0, railH - 0.3, railH, ze0, ze1);
+    kit.box('shish', 179.5, 179.95, deckY1, railTop, ze0, ze1);
+    kit.box('kachal', 179.45, 180.0, railH - 0.3, railH, ze0 - lap, ze1 + lap);
     // Halachic return guard rails closing both exposed side ends of the east balcony (gate-side & chamber-side).
     for (const [rz0, rz1] of [[ze0, ze0 + 0.45], [ze1 - 0.45, ze1]] as const) {
-      kit.box('shish', 179.95, x1 - wallT, deckY1, railH, rz0, rz1);
-      kit.box('kachal', 179.95, x1 - wallT, railH - 0.3, railH, rz0 - 0.05, rz1 + 0.05);
+      kit.box('shish', 179.95, x1 - wallT, deckY1, railTop, rz0, rz1);
+      kit.box('kachal', 179.95, x1 - wallT, railH - 0.3, railH, rz0 - lap, rz1 + lap);
     }
     for (const z of eastPosts.z) kit.box('shish', eastPosts.x - postHalf, eastPosts.x + postHalf, floor, deckY0, s * z - postHalf, s * z + postHalf);
   }
@@ -1581,7 +1588,7 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
   for (const [ci, x] of [170, 177].entries()) {
     const cz = 59.5;
     const yaw = ci * 1.15;
-    kit.quiet(() => kit.add('dark', new THREE.CylinderGeometry(1.22, 1.38, 0.06, 14).translate(x, floor + 0.03, cz)));
+    kit.quiet(() => kit.add('dark', new THREE.CylinderGeometry(1.22, 1.38, 0.08, 14).translate(x, floor + 0.02, cz)));
     for (let i = 0; i < 3; i++) {
       const a = yaw + (i / 3) * Math.PI * 2;
       kit.add('limestone', new THREE.BoxGeometry(0.86, 0.84, 0.72).translate(0, 0.42, 1.18).rotateY(a).translate(x, floor, cz));
@@ -2398,8 +2405,61 @@ export function buildShittahVisuals(
   let master: ReturnType<typeof buildRamchalMasterLayout> | undefined;
   let masterPaving: THREE.Mesh | undefined;
   const restorePerimeter: (() => void)[] = [];
+  const setAside = new Set<THREE.Object3D>();
+  const hide = (object: THREE.Object3D) => {
+    if (setAside.has(object)) return;
+    setAside.add(object);
+    const was = object.visible;
+    object.visible = false;
+    restorePerimeter.push(() => { object.visible = was; });
+  };
+  const FLOOR_ONLY = 'floor';
+  /**
+   * Kit batches the outer masonry together: the mount plinth, the paving, the perimeter and the Lishkos. This takes some
+   * of its sources out until `restoreLayout`. It keeps the original face numbers for Merged.raycast and every LOD.
+   */
+  const thinOuterPool = (keep: (source: string) => boolean | typeof FLOOR_ONLY) => {
+    for (const area of refs.architecture.children) {
+      if (area.name !== 'Har HaBayis: outer-coalesced') continue;
+      area.traverse(mesh => {
+        if (!(mesh instanceof THREE.Mesh)) return;
+        const original: THREE.BufferGeometry = mesh.geometry;
+        const spans = (mesh as unknown as { spans?: { end: number; source: string }[] }).spans;
+        const pos = original.getAttribute('position');
+        const count = original.index?.count ?? pos.count;
+        const sources = spans ?? [{ end: count / 3, source: mesh.userData.sourceId }];
+        if (sources.every(span => keep(span.source) === true)) return;
+        if (!sources.some(span => keep(span.source))) {
+          // The visibility manager chooses a child of a detail group each frame.
+          const level = mesh.parent;
+          hide(level?.userData.detailErrors ? level : mesh);
+          return;
+        }
+        const indices = new Uint32Array(count);
+        let i = 0;
+        for (const { end, source } of sources) {
+          const kept = keep(source);
+          for (; i < end * 3; i += 3) {
+            const a = original.index?.getX(i) ?? i;
+            const b = original.index?.getX(i + 1) ?? i + 1;
+            const c = original.index?.getX(i + 2) ?? i + 2;
+            if (kept === true || (kept === FLOOR_ONLY && Math.max(pos.getY(a), pos.getY(b), pos.getY(c)) <= .001)) {
+              indices[i] = a;
+              indices[i + 1] = b;
+              indices[i + 2] = c;
+            }
+          }
+        }
+        const filtered = original.clone();
+        filtered.setIndex(new THREE.BufferAttribute(indices, 1));
+        mesh.geometry = filtered;
+        restorePerimeter.push(() => { mesh.geometry = original; filtered.dispose(); });
+      });
+    }
+  };
   const restoreLayout = () => {
     for (const undo of restorePerimeter.splice(0)) undo();
+    setAside.clear();
     if (master) master.group.visible = false;
     if (masterPaving) masterPaving.visible = false;
   };
@@ -2421,58 +2481,14 @@ export function buildShittahVisuals(
     }
     master.group.visible = true;
     if (masterPaving) masterPaving.visible = true;
-    const hidden = new Set<THREE.Object3D>();
-    const hide = (object: THREE.Object3D) => {
-      if (hidden.has(object)) return;
-      hidden.add(object);
-      const was = object.visible;
-      object.visible = false;
-      restorePerimeter.push(() => { object.visible = was; });
-    };
     for (const area of refs.architecture.children) {
       if (/^outer-(east|north|south) gate$/.test(area.name) || area.name === 'Ezras HaChitzonah') hide(area);
       if (area.name === 'Har HaBayis') {
         for (const part of area.children) if (part.name === 'Har HaBayis: shadow') hide(part);
       }
-      if (area.name !== 'Har HaBayis: outer-coalesced') continue;
-      // Kit batches the mount plinth, paving and perimeter together. Keep
-      // the original face numbers for Merged.raycast and every LOD.
-      area.traverse(mesh => {
-        if (!(mesh instanceof THREE.Mesh)) return;
-        const original: THREE.BufferGeometry = mesh.geometry;
-        const spans = (mesh as unknown as { spans?: { end: number; source: string }[] }).spans;
-        const pos = original.getAttribute('position');
-        const count = original.index?.count ?? pos.count;
-        const sources = spans ?? [{ end: count / 3, source: mesh.userData.sourceId }];
-        const keep = (source: string) => source === 'har_habayis' || (!pillars && source === 'lishkos_hakodesh');
-        if (sources.every(span => keep(span.source))) return;
-        if (!sources.some(span => keep(span.source) || span.source === 'outer_court_ritzpah')) {
-          // The visibility manager chooses a child of a detail group each frame.
-          const level = mesh.parent;
-          hide(level?.userData.detailErrors ? level : mesh);
-          return;
-        }
-        const indices = new Uint32Array(count);
-        let i = 0;
-        for (const { end, source } of sources) {
-          for (; i < end * 3; i += 3) {
-            const a = original.index?.getX(i) ?? i;
-            const b = original.index?.getX(i + 1) ?? i + 1;
-            const c = original.index?.getX(i + 2) ?? i + 2;
-            if (keep(source) || (source === 'outer_court_ritzpah' &&
-                Math.max(pos.getY(a), pos.getY(b), pos.getY(c)) <= .001)) {
-              indices[i] = a;
-              indices[i + 1] = b;
-              indices[i + 2] = c;
-            }
-          }
-        }
-        const filtered = original.clone();
-        filtered.setIndex(new THREE.BufferAttribute(indices, 1));
-        mesh.geometry = filtered;
-        restorePerimeter.push(() => { mesh.geometry = original; filtered.dispose(); });
-      });
     }
+    thinOuterPool((source) => source === 'har_habayis' || (!pillars && source === 'lishkos_hakodesh')
+      || (source === 'outer_court_ritzpah' && FLOOR_ONLY));
   };
 
   const showDuchanTannaKamma = lazyArea('duchan_tanna_kamma', 'duchan', (kit) => {
@@ -2609,7 +2625,9 @@ export function buildShittahVisuals(
       const goldMat = getYkRouteMat();
       const redParts: THREE.BufferGeometry[] = [];
       const goldParts: THREE.BufferGeometry[] = [];
-      const addBox = (list: THREE.BufferGeometry[], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
+      // Every strip is let into the floor, the gold deeper than the crimson, so that no two undersides share a plane.
+      const addBox = (list: THREE.BufferGeometry[], x0: number, x1: number, floor: number, y1: number, z0: number, z1: number, sink = list === goldParts ? 0.05 : 0.03): void => {
+        const y0 = floor - sink;
         list.push(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
       };
       // 1. Ulam portal sill threshold strip (x = -54.0..-51.0, z = -9.8..9.8, y = LEVELS.sanctuary).
@@ -2630,7 +2648,7 @@ export function buildShittahVisuals(
         addBox(goldParts, -50.2, -31.0, yA, yA + 0.068, zb + 0.34, zb + 0.50);
         for (const px of [-49.8, -31.6]) {
           addBox(redParts, px - 0.34, px + 0.34, yA, yA + 0.58, zb - 0.34, zb + 0.34);
-          addBox(goldParts, px - 0.40, px + 0.40, yA + 0.58, yA + 0.72, zb - 0.40, zb + 0.40);
+          addBox(goldParts, px - 0.40, px + 0.40, yA + 0.58, yA + 0.72, zb - 0.40, zb + 0.40, 0);
         }
       }
       for (const [parts, mat, suffix] of [[redParts, redMat, 'crimson'], [goldParts, goldMat, 'gold']] as const) {
@@ -2673,7 +2691,9 @@ export function buildShittahVisuals(
       const wIn = 0.14;
       const inset = 0.72;
       const parts: THREE.BufferGeometry[] = [];
-      const addBar = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => {
+      // The bars are let into the floor, so their undersides are not in the plane of the foot of the Kevesh.
+      const addBar = (x0: number, x1: number, floor: number, y1: number, z0: number, z1: number): void => {
+        const y0 = floor - 0.03;
         parts.push(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
       };
       // North, West, and East continuous perimeter rules + subtle inner parallel hairline.
@@ -3031,11 +3051,13 @@ export function buildShittahVisuals(
     // Harmonize Soreg & Chel with both Ezras Nashim (eastern expansion) and open_yard (rear closure).
     const ramchal = options.masterLayout === 'ramchal_334x329';
     const changed = options.masterLayout !== prev.masterLayout;
-    if (changed || (ramchal && options.lishkosHakodesh !== prev.lishkosHakodesh)) {
+    if (changed || options.lishkosHakodesh !== prev.lishkosHakodesh) {
       restoreLayout();
       if (ramchal) replacePerimeter(options.lishkosHakodesh !== 'two_rows');
-    }
-    if (changed || options.lishkosHakodesh !== prev.lishkosHakodesh) {
+      // The other two readings have their own chambers and kitchen, and the masonry of the default ones is in the pool.
+      else if (options.lishkosHakodesh !== 'two_rows') {
+        thinOuterPool((source) => source !== 'lishkos_hakodesh' && source !== 'priestly_kitchens');
+      }
       const pillars = options.lishkosHakodesh === 'ramchal_pillars';
       const malbim = options.lishkosHakodesh === 'malbim_stepped_setbacks';
       if (options.lishkosHakodesh !== prev.lishkosHakodesh) {
