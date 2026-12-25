@@ -260,19 +260,23 @@ html:lang(he) #loader .status, html:lang(yi) #loader .status { font-family: var(
   0% { transform: translateX(-110%); }
   100% { transform: translateX(310%); }
 }
-body.is-loaded .loader-progress { opacity: 0; }
+body.is-loaded .loader-progress { opacity: 0; visibility: hidden; pointer-events: none; }
 body.is-static-preview .loader-progress { display: none; transition: none; }
 body.is-static-preview #loader {
   background: radial-gradient(circle at 50% 26%, rgba(72, 54, 24, 0.48), var(--obsidian) 70%);
 }
-body.is-loaded:not(.is-static-preview) .loader-depth { display: none; }
+/* Fade out without collapsing vertical height so #loader-actions never jumps under a held press when boot completes. */
+body.is-loaded:not(.is-static-preview) .loader-depth {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 350ms ease, visibility 0s linear 350ms;
+}
 body.is-loaded .loader-status-row {
   opacity: 0;
-  height: 0;
-  min-height: 0;
-  margin: 0;
-  overflow: hidden;
+  visibility: hidden;
   pointer-events: none;
+  transition: opacity 350ms ease, visibility 0s linear 350ms;
 }
 body.is-failed .loader-spinner,
 body.is-failed .loader-state-badge,
@@ -405,8 +409,6 @@ body:not(.is-loaded, .is-failed) .loader-enter-btn[aria-pressed='true'] {
 }
 
 .loader-options { display: grid; justify-items: center; width: 100%; margin-top: 1.1rem; }
-body.is-loaded .loader-inner { padding-top: clamp(2rem, 22vh, 14rem); padding-top: clamp(2rem, 22dvh, 14rem); }
-body.is-loaded .loader-actions { margin-top: 1.6rem; }
 .loader-quick, .loader-menu {
   display: grid;
   grid-auto-flow: column;
@@ -734,6 +736,28 @@ html:lang(he) .loader-license, html:lang(yi) .loader-license { font-family: var(
   text-underline-offset: 3px;
 }
 .loader-license a:hover { color: var(--parchment); }
+@media (pointer: coarse) {
+  .loader-license {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 0.25rem;
+    padding-block: 0;
+  }
+  .loader-license a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 4px;
+    touch-action: manipulation;
+  }
+}
+@media (pointer: coarse) and (min-width: 768px) and (min-height: 501px) {
+  .loader-license a { min-width: 48px; min-height: 48px; }
+}
 
 /* A phone shows one action, one shortcut and one menu that holds the rest. */
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {

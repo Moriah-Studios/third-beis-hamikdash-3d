@@ -123,7 +123,7 @@ import {
 import { ERA_FILM_SECONDS, TEMPLE_ERA_IDS } from './data/eraLayout';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { STORY_COUNT } from './data/openingCounts';
-import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
+import { STORY_ID_ALIASES, type AweMomentId, type PlaythroughMenuId, type StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalEventSpec, FestivalStage } from './data/events';
 import {
   FESTIVAL_IDS,
@@ -811,13 +811,55 @@ const LOADER_DEPTH: readonly (readonly LoaderText[])[] = [
   ],
 ];
 
-const LOADER_TEXT: Readonly<Record<'loadingBadge' | 'loadingEnter' | 'enter' | 'ready' | 'chosen' | 'opensSoon', { readonly en: string; readonly he: string }>> = {
-  loadingBadge: { en: 'Loading…', he: 'טוען…' },
-  loadingEnter: { en: 'Loading the Beis HaMikdash…', he: 'טוען את בית המקדש…' },
-  enter: { en: 'Enter the Beis HaMikdash', he: 'כניסה לבית המקדש' },
-  ready: { en: 'Ready when you are', he: 'הכול מוכן' },
-  chosen: { en: 'Selected — launching as soon as ready…', he: 'נבחר — ייפתח מיד עם סיום הטעינה…' },
-  opensSoon: { en: 'Opens as soon as it is ready', he: 'ייפתח מיד עם סיום הטעינה' },
+const LOADER_TEXT: Readonly<Record<'loadingBadge' | 'loadingEnter' | 'enter' | 'ready' | 'chosen' | 'opensSoon', LoaderText>> = {
+  loadingBadge: {
+    en: 'Loading…',
+    he: 'טוען…',
+    yi: 'לאָדט…',
+    fr: 'Chargement…',
+    ru: 'Загрузка…',
+    es: 'Cargando…',
+  },
+  loadingEnter: {
+    en: 'Loading the Beis HaMikdash…',
+    he: 'טוען את בית המקדש…',
+    yi: 'לאָדט דעם בית המקדש…',
+    fr: 'Chargement du Beith HaMikdach…',
+    ru: 'Загрузка Бейт а-Микдаша…',
+    es: 'Cargando el Beit HaMikdash…',
+  },
+  enter: {
+    en: 'Enter the Beis HaMikdash',
+    he: 'כניסה לבית המקדש',
+    yi: 'קומט אַריין אין בית המקדש',
+    fr: 'Entrer dans le Beith HaMikdach',
+    ru: 'Войти в Бейт а-Микдаш',
+    es: 'Entrar al Beit HaMikdash',
+  },
+  ready: {
+    en: 'Ready when you are',
+    he: 'הכול מוכן',
+    yi: 'אַלץ איז גרייט',
+    fr: 'Prêt quand vous l’êtes',
+    ru: 'Всё готово к входу',
+    es: 'Listo cuando usted lo esté',
+  },
+  chosen: {
+    en: 'Selected — launching as soon as ready…',
+    he: 'נבחר — ייפתח מיד עם סיום הטעינה…',
+    yi: 'אויסגעקליבן — וועט זיך עפענען גלייך ווען עס איז פאַרטיג…',
+    fr: 'Sélectionné — lancement dès que possible…',
+    ru: 'Выбрано — откроется сразу после загрузки…',
+    es: 'Seleccionado — se abrirá en cuanto esté listo…',
+  },
+  opensSoon: {
+    en: 'Opens as soon as it is ready',
+    he: 'ייפתח מיד עם סיום הטעינה',
+    yi: 'וועט זיך עפענען גלייך ווען עס איז פאַרטיג',
+    fr: 'S’ouvre dès que c’est prêt',
+    ru: 'Откроется сразу после загрузки',
+    es: 'Se abrirá en cuanto esté listo',
+  },
 };
 
 const WEBGPU_FALLBACK_MSG: Readonly<Record<Lang, string>> = {
@@ -862,7 +904,7 @@ const loaderTextOf = (
       case 'opensSoon': return misc.loaderOpensSoon;
     }
   }
-  return LOADER_TEXT[key][baseLang(targetLang)];
+  return LOADER_TEXT[key][targetLang];
 };
 
 let pendingStartOption: LoaderChoice | null = null;
@@ -871,6 +913,70 @@ let sceneLoadedForPicker = false;
 let launchStartOption: ((id: LoaderChoice) => void) | null = null;
 let syncLoaderLanguage: ((next: Lang) => void) | null = null;
 let loaderFeaturedPromo: FeaturedStoryPromo | null = null;
+let bootErrorState: { rawMsg: string; isWebGlErr: boolean } | null = null;
+
+type LoaderPanelId = 'engine' | 'more';
+const loaderPanelStack: LoaderPanelId[] = [];
+const setLoaderPanelOpen = (panel: LoaderPanelId, open: boolean): void => {
+  const idx = loaderPanelStack.indexOf(panel);
+  if (idx >= 0) loaderPanelStack.splice(idx, 1);
+  if (open) loaderPanelStack.push(panel);
+};
+
+// Track active pointer/touch gestures on #loader so layout-shifting async updates
+// (featured promo insertion, slow-load prompt reveal, loading->ready collapse) wait until the tap finishes.
+const activeLoaderPointers = new Set<number>();
+let activeLoaderTouch = false;
+let loaderPointerSafetyTimer: number | undefined;
+let loaderLayoutFlushTimer: number | undefined;
+const deferredLoaderLayoutTasks: Array<() => void> = [];
+
+const isLoaderPointerActive = (): boolean => activeLoaderPointers.size > 0 || activeLoaderTouch;
+
+const flushDeferredLoaderLayout = (): void => {
+  if (loaderLayoutFlushTimer !== undefined) {
+    window.clearTimeout(loaderLayoutFlushTimer);
+    loaderLayoutFlushTimer = undefined;
+  }
+  if (isLoaderPointerActive() || !deferredLoaderLayoutTasks.length) return;
+  const tasks = deferredLoaderLayoutTasks.splice(0, deferredLoaderLayoutTasks.length);
+  for (const task of tasks) task();
+};
+
+const scheduleLoaderLayoutFlush = (delayMs: number): void => {
+  if (isLoaderPointerActive() || !deferredLoaderLayoutTasks.length) return;
+  if (loaderLayoutFlushTimer !== undefined) window.clearTimeout(loaderLayoutFlushTimer);
+  loaderLayoutFlushTimer = window.setTimeout(() => {
+    loaderLayoutFlushTimer = undefined;
+    flushDeferredLoaderLayout();
+  }, delayMs);
+};
+
+const runWhenLoaderPointerIdle = (task: () => void): void => {
+  if (!isLoaderPointerActive()) {
+    task();
+    return;
+  }
+  deferredLoaderLayoutTasks.push(task);
+};
+
+const clearLoaderPointerState = (flushDelayMs = 80): void => {
+  activeLoaderPointers.clear();
+  activeLoaderTouch = false;
+  if (loaderPointerSafetyTimer !== undefined) {
+    window.clearTimeout(loaderPointerSafetyTimer);
+    loaderPointerSafetyTimer = undefined;
+  }
+  scheduleLoaderLayoutFlush(flushDelayMs);
+};
+
+const armLoaderPointerSafety = (): void => {
+  if (loaderPointerSafetyTimer !== undefined) window.clearTimeout(loaderPointerSafetyTimer);
+  loaderPointerSafetyTimer = window.setTimeout(() => {
+    loaderPointerSafetyTimer = undefined;
+    clearLoaderPointerState(0);
+  }, 2500);
+};
 
 function parseCutawayParam(raw: string | null): { on: boolean; tab: CutawayTab | null } {
   if (!raw) return { on: false, tab: null };
@@ -1157,7 +1263,10 @@ function renderLoaderEngineBar(): void {
 function syncLoaderEngineBar(noteKey?: 'rendererWebgpuUnsupported' | 'bloodFailed' | null): void {
   if (noteKey !== undefined) {
     loaderEngineNoteKey = noteKey;
-    if (noteKey !== null) loaderEngineOpen = true;
+    if (noteKey !== null) {
+      loaderEngineOpen = true;
+      setLoaderPanelOpen('engine', true);
+    }
   }
   const bar = document.getElementById('loader-engine-bar');
   if (!bar || bar.hidden) return;
@@ -1210,26 +1319,78 @@ function queuedStatusMessage(choice: LoaderChoice, targetLang: Lang = lang): str
 }
 
 function createFeaturedLoaderButton(promo: FeaturedStoryPromo): HTMLButtonElement {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'loader-featured-btn';
-  btn.dataset.loaderOpt = 'featured_story';
+  const tpl = document.createElement('template');
+  tpl.innerHTML = '<button type="button" class="loader-featured-btn" data-loader-opt="featured_story" aria-pressed="false">'
+    + '<span class="loader-featured-title"><i class="loader-featured-dot" aria-hidden="true"></i><span data-loader-featured-label></span></span>'
+    + '<span class="loader-featured-sub"></span></button>';
+  const btn = tpl.content.firstElementChild as HTMLButtonElement;
   btn.dataset.timing = promo.timing;
-  btn.setAttribute('aria-pressed', 'false');
-  const title = document.createElement('span');
-  title.className = 'loader-featured-title';
-  const dot = document.createElement('i');
-  dot.className = 'loader-featured-dot';
-  dot.setAttribute('aria-hidden', 'true');
-  const label = document.createElement('span');
-  label.dataset.loaderFeaturedLabel = '';
-  label.textContent = promo.loaderTitle[lang];
-  title.append(dot, label);
-  const sub = document.createElement('span');
-  sub.className = 'loader-featured-sub';
-  sub.textContent = promo.loaderSub[lang];
-  btn.append(title, sub);
+  const label = btn.querySelector<HTMLElement>('[data-loader-featured-label]');
+  if (label) label.textContent = promo.loaderTitle[lang];
+  const sub = btn.querySelector<HTMLElement>('.loader-featured-sub');
+  if (sub) sub.textContent = promo.loaderSub[lang];
   return btn;
+}
+
+function renderBootErrorRecovery(opts?: { focusPrimary?: boolean }): void {
+  if (!bootErrorState || !document.body.classList.contains('is-failed')) return;
+  const { rawMsg, isWebGlErr } = bootErrorState;
+  // The text of an error is in English, so non-English pages leave the raw error to the console.
+  const reason = isWebGlErr
+    ? ` — ${t(lang, 'webglContextHelp')}`
+    : (lang === 'en' ? `: ${rawMsg}` : '');
+  status(t(lang, 'loadingFailed') + reason, 100, { force: true });
+  const optsEl = document.getElementById('loader-options');
+  const acts = document.getElementById('loader-actions');
+  if (optsEl) optsEl.hidden = true;
+  if (!acts) return;
+  acts.hidden = false;
+  const existingHint = acts.querySelector<HTMLParagraphElement>('[data-loader-error-hint]');
+  const existingReload = acts.querySelector<HTMLButtonElement>('[data-loader-error-reload]');
+  const existingSafe = acts.querySelector<HTMLButtonElement>('[data-loader-error-safe]');
+  let reloadBtn: HTMLButtonElement;
+  if (existingHint && existingReload && (!isWebGlErr || existingSafe)) {
+    existingHint.textContent = WEBGL_HW_HINT[lang];
+    existingReload.textContent = t(lang, 'reloadPage');
+    if (existingSafe) existingSafe.textContent = t(lang, 'trySafeMode');
+    reloadBtn = existingReload;
+  } else {
+    const hint = document.createElement('p');
+    hint.className = 'loader-error-hint';
+    hint.dataset.loaderErrorHint = '';
+    hint.textContent = WEBGL_HW_HINT[lang];
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'loader-enter-btn';
+    reload.dataset.loaderErrorReload = '';
+    reload.textContent = t(lang, 'reloadPage');
+    reload.addEventListener('click', () => window.location.reload());
+    if (isWebGlErr) {
+      const safeBtn = document.createElement('button');
+      safeBtn.type = 'button';
+      safeBtn.className = 'loader-more-btn';
+      safeBtn.dataset.loaderErrorSafe = '';
+      safeBtn.textContent = t(lang, 'trySafeMode');
+      safeBtn.addEventListener('click', () => {
+        try {
+          window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
+          window.localStorage.removeItem('mikdash-renderer');
+        } catch { /* ignore */ }
+        const url = new URL(window.location.href);
+        url.searchParams.set('q', 'ultra_low');
+        url.searchParams.set('renderer', 'webgl');
+        window.location.assign(url.toString());
+      });
+      acts.replaceChildren(hint, reload, safeBtn);
+    } else {
+      acts.replaceChildren(hint, reload);
+    }
+    reloadBtn = reload;
+  }
+  const loader = document.getElementById('loader');
+  if (opts?.focusPrimary || !loader?.contains(document.activeElement)) {
+    reloadBtn.focus({ preventScroll: true });
+  }
 }
 
 /** Writes the opening screen in the current language. Existing buttons update in place, so clicks and focus survive async hydration. */
@@ -1274,6 +1435,13 @@ function renderLoaderMenus(): void {
         featuredEl.dataset.timing = loaderFeaturedPromo.timing;
         const label = featuredEl.querySelector<HTMLElement>('[data-loader-featured-label]');
         if (label) label.textContent = loaderFeaturedPromo.loaderTitle[lang];
+      } else if (isLoaderPointerActive()) {
+        // Never prepend above sibling buttons during an active press/tap (would shift targets mid-gesture).
+        runWhenLoaderPointerIdle(() => {
+          if (!document.body.classList.contains('is-ready') && !document.body.classList.contains('is-failed')) {
+            renderLoaderMenus();
+          }
+        });
       } else {
         existingMenu.prepend(createFeaturedLoaderButton(loaderFeaturedPromo));
       }
@@ -1357,13 +1525,30 @@ const syncSlowLoaderText = (): void => {
   if (btn) btn.textContent = t(lang, 'loaderSlowBtn');
 };
 
-const clearSlowLoaderPrompt = (): void => {
+const cancelSlowLoaderTimer = (): void => {
   if (slowLoaderTimer !== undefined) {
     window.clearTimeout(slowLoaderTimer);
     slowLoaderTimer = undefined;
   }
+};
+
+const clearSlowLoaderPrompt = (): void => {
+  cancelSlowLoaderTimer();
   const box = document.getElementById('loader-slow');
   if (box) box.hidden = true;
+};
+
+const revealSlowLoaderPrompt = (): void => {
+  if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-loaded') || document.body.classList.contains('is-failed')) {
+    return;
+  }
+  if (isLoaderPointerActive()) {
+    runWhenLoaderPointerIdle(revealSlowLoaderPrompt);
+    return;
+  }
+  const box = document.getElementById('loader-slow');
+  if (box) box.hidden = false;
+  syncSlowLoaderText();
 };
 
 const readStoredQuality = (): QualityPreset | undefined => {
@@ -1403,6 +1588,44 @@ function switchToUltraLowFromLoader(): void {
 function initLoaderPicker(): void {
   const loader = document.getElementById('loader');
   if (!loader) return;
+  loader.addEventListener('pointerdown', (ev) => {
+    if (document.body.classList.contains('is-ready')) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    activeLoaderPointers.add(ev.pointerId);
+    armLoaderPointerSafety();
+  }, { capture: true, passive: true });
+  loader.addEventListener('touchstart', () => {
+    if (document.body.classList.contains('is-ready')) return;
+    activeLoaderTouch = true;
+    armLoaderPointerSafety();
+  }, { capture: true, passive: true });
+  const endLoaderPointer = (ev: PointerEvent): void => {
+    if (!activeLoaderPointers.delete(ev.pointerId)) return;
+    if (!isLoaderPointerActive()) {
+      if (loaderPointerSafetyTimer !== undefined) {
+        window.clearTimeout(loaderPointerSafetyTimer);
+        loaderPointerSafetyTimer = undefined;
+      }
+      // Wait past browser click dispatch before flushing deferred layout shifts.
+      scheduleLoaderLayoutFlush(80);
+    }
+  };
+  const endLoaderTouch = (ev: TouchEvent): void => {
+    if (!activeLoaderTouch || ev.touches.length > 0) return;
+    activeLoaderTouch = false;
+    if (!isLoaderPointerActive()) {
+      if (loaderPointerSafetyTimer !== undefined) {
+        window.clearTimeout(loaderPointerSafetyTimer);
+        loaderPointerSafetyTimer = undefined;
+      }
+      scheduleLoaderLayoutFlush(80);
+    }
+  };
+  window.addEventListener('pointerup', endLoaderPointer, { capture: true, passive: true });
+  window.addEventListener('pointercancel', endLoaderPointer, { capture: true, passive: true });
+  window.addEventListener('touchend', endLoaderTouch, { capture: true, passive: true });
+  window.addEventListener('touchcancel', endLoaderTouch, { capture: true, passive: true });
+  window.addEventListener('blur', () => clearLoaderPointerState(0));
   const ultraBtn = document.getElementById('loader-ultra-low');
   if (ultraBtn && !slowLoaderBound) {
     slowLoaderBound = true;
@@ -1416,9 +1639,12 @@ function initLoaderPicker(): void {
       labelPage();
       renderLoaderOptions();
       syncSlowLoaderText();
-      if (!document.body.classList.contains('is-failed')) {
-        if (sceneLoadedForPicker) status(loaderTextOf('ready', next), undefined, { force: true });
-        else status(pendingStartOption ? queuedStatusMessage(pendingStartOption, next) : t(next, 'loading'), undefined, { force: true });
+      if (document.body.classList.contains('is-failed')) {
+        renderBootErrorRecovery({ focusPrimary: false });
+      } else if (sceneLoadedForPicker) {
+        status(loaderTextOf('ready', next), undefined, { force: true });
+      } else {
+        status(pendingStartOption ? queuedStatusMessage(pendingStartOption, next) : t(next, 'loading'), undefined, { force: true });
       }
     };
     const finish = (): void => {
@@ -1442,40 +1668,6 @@ function initLoaderPicker(): void {
     if (!sel || !isLang(sel.value)) return;
     applyLoaderLang(sel.value);
   });
-  loader.addEventListener('click', (ev) => {
-    const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
-    if (!btn) return;
-    if ('loaderEngineToggle' in btn.dataset) {
-      loaderEngineOpen = !loaderEngineOpen;
-      syncLoaderEngineBar();
-      if (loaderEngineOpen) scrollIntoContainer(document.getElementById('loader-engine-panel'), loader, { block: 'nearest', pad: 12 });
-      return;
-    }
-    if (btn.dataset.loaderRenderer === 'webgl' || btn.dataset.loaderRenderer === 'webgpu') {
-      const next = btn.dataset.loaderRenderer;
-      if (next === 'webgl' || next !== readLoaderRendererMode() || (typeof navigator === 'undefined' || !('gpu' in navigator))) {
-        switchRendererChoice(next);
-      }
-      return;
-    }
-    if (btn.dataset.loaderBlood === 'off' || btn.dataset.loaderBlood === 'kernel' || btn.dataset.loaderBlood === 'full') {
-      switchLoaderBloodChoice(btn.dataset.loaderBlood);
-      return;
-    }
-    if (btn.dataset.loaderLang && isLang(btn.dataset.loaderLang)) {
-      applyLoaderLang(btn.dataset.loaderLang);
-      return;
-    }
-  });
-  renderLoaderOptions();
-  if (bypassLoaderPicker) return;
-  void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
-    if (document.body.classList.contains('is-ready')) return;
-    const promo = featuredStoryForDate(gregorianToHebrew(liveNow(), true, liveTimeZone));
-    if (!promo) return;
-    loaderFeaturedPromo = promo;
-    renderLoaderOptions();
-  }).catch(() => {});
   const choose = (choice: LoaderChoice): void => {
     if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
     if (sceneLoadedForPicker) {
@@ -1488,36 +1680,92 @@ function initLoaderPicker(): void {
   };
   loader.addEventListener('click', (ev) => {
     const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
-    if (!btn) return;
-    if (btn.dataset.loaderMenu) {
-      const menu = btn.dataset.loaderMenu as LoaderMenuId;
-      openLoaderMenu = openLoaderMenu === menu ? null : menu;
-      syncLoaderOptions();
-      if (openLoaderMenu) scrollIntoContainer(document.getElementById(`loader-menu-${menu}`), loader, { block: 'nearest', pad: 12 });
+    if (!btn) {
+      scheduleLoaderLayoutFlush(0);
       return;
     }
-    if ('loaderEnter' in btn.dataset) choose('default');
-    else if (btn.dataset.loaderOpt) choose(btn.dataset.loaderOpt as LoaderOptionId);
+    if ('loaderEngineToggle' in btn.dataset) {
+      loaderEngineOpen = !loaderEngineOpen;
+      setLoaderPanelOpen('engine', loaderEngineOpen);
+      syncLoaderEngineBar();
+      if (loaderEngineOpen) scrollIntoContainer(document.getElementById('loader-engine-panel'), loader, { block: 'nearest', pad: 12 });
+      scheduleLoaderLayoutFlush(0);
+      return;
+    }
+    if (btn.dataset.loaderRenderer === 'webgl' || btn.dataset.loaderRenderer === 'webgpu') {
+      const next = btn.dataset.loaderRenderer;
+      if (next === 'webgl' || next !== readLoaderRendererMode() || (typeof navigator === 'undefined' || !('gpu' in navigator))) {
+        switchRendererChoice(next);
+      }
+      scheduleLoaderLayoutFlush(0);
+      return;
+    }
+    if (btn.dataset.loaderBlood === 'off' || btn.dataset.loaderBlood === 'kernel' || btn.dataset.loaderBlood === 'full') {
+      switchLoaderBloodChoice(btn.dataset.loaderBlood);
+      scheduleLoaderLayoutFlush(0);
+      return;
+    }
+    if (btn.dataset.loaderLang && isLang(btn.dataset.loaderLang)) {
+      applyLoaderLang(btn.dataset.loaderLang);
+      scheduleLoaderLayoutFlush(0);
+      return;
+    }
+    if (!bypassLoaderPicker) {
+      if (btn.dataset.loaderMenu) {
+        const menu = btn.dataset.loaderMenu as LoaderMenuId;
+        openLoaderMenu = openLoaderMenu === menu ? null : menu;
+        setLoaderPanelOpen('more', openLoaderMenu === 'more');
+        syncLoaderOptions();
+        if (openLoaderMenu) scrollIntoContainer(document.getElementById(`loader-menu-${menu}`), loader, { block: 'nearest', pad: 12 });
+        scheduleLoaderLayoutFlush(0);
+        return;
+      }
+      if ('loaderEnter' in btn.dataset) choose('default');
+      else if (btn.dataset.loaderOpt) choose(btn.dataset.loaderOpt as LoaderOptionId);
+    }
+    scheduleLoaderLayoutFlush(0);
   });
   window.addEventListener('keydown', (ev) => {
     if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
-    if (ev.key === 'Escape' && loaderEngineOpen) {
-      const toggle = loader.querySelector<HTMLElement>('[data-loader-engine-toggle]');
-      loaderEngineOpen = false;
-      syncLoaderEngineBar();
-      toggle?.focus({ preventScroll: true });
-      ev.preventDefault();
-      return;
+    if (ev.key === 'Escape') {
+      // Close the most recently opened loader panel first (works on deep links too).
+      while (loaderPanelStack.length) {
+        const top = loaderPanelStack.pop()!;
+        if (top === 'more' && openLoaderMenu) {
+          const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
+          openLoaderMenu = null;
+          syncLoaderOptions();
+          toggle?.focus({ preventScroll: true });
+          ev.preventDefault();
+          return;
+        }
+        if (top === 'engine' && loaderEngineOpen) {
+          const toggle = loader.querySelector<HTMLElement>('[data-loader-engine-toggle]');
+          loaderEngineOpen = false;
+          syncLoaderEngineBar();
+          toggle?.focus({ preventScroll: true });
+          ev.preventDefault();
+          return;
+        }
+      }
+      if (openLoaderMenu) {
+        const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
+        openLoaderMenu = null;
+        syncLoaderOptions();
+        toggle?.focus({ preventScroll: true });
+        ev.preventDefault();
+        return;
+      }
+      if (loaderEngineOpen) {
+        const toggle = loader.querySelector<HTMLElement>('[data-loader-engine-toggle]');
+        loaderEngineOpen = false;
+        syncLoaderEngineBar();
+        toggle?.focus({ preventScroll: true });
+        ev.preventDefault();
+        return;
+      }
     }
-    if (ev.key === 'Escape' && openLoaderMenu) {
-      const toggle = loader.querySelector<HTMLElement>(`[data-loader-menu="${openLoaderMenu}"]`);
-      openLoaderMenu = null;
-      syncLoaderOptions();
-      toggle?.focus({ preventScroll: true });
-      ev.preventDefault();
-      return;
-    }
-    if (ev.key === 'Enter' || (ev.key === 'Escape' && sceneLoadedForPicker)) {
+    if (!bypassLoaderPicker && (ev.key === 'Enter' || (ev.key === 'Escape' && sceneLoadedForPicker))) {
       // A focused control keeps both keys: Enter presses it, and Escape closes the language menu.
       const focused = (ev.target as HTMLElement | null)?.closest?.('button, a, select');
       if (focused && loader.contains(focused)) return;
@@ -1525,6 +1773,15 @@ function initLoaderPicker(): void {
       choose(pendingStartOption ?? 'default');
     }
   });
+  renderLoaderOptions();
+  if (bypassLoaderPicker) return;
+  void import('./data/liveSchedule').then(({ featuredStoryForDate, gregorianToHebrew }) => {
+    if (document.body.classList.contains('is-ready')) return;
+    const promo = featuredStoryForDate(gregorianToHebrew(liveNow(), true, liveTimeZone));
+    if (!promo) return;
+    loaderFeaturedPromo = promo;
+    renderLoaderOptions();
+  }).catch(() => {});
 }
 initLoaderPicker();
 
@@ -2022,10 +2279,7 @@ async function boot(): Promise<Temple> {
     }
     slowLoaderTimer = window.setTimeout(() => {
       slowLoaderTimer = undefined;
-      if (document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
-      const box = document.getElementById('loader-slow');
-      if (box) box.hidden = false;
-      syncSlowLoaderText();
+      revealSlowLoaderPrompt();
     }, 5500);
   }
 
@@ -2142,6 +2396,7 @@ async function boot(): Promise<Temple> {
       // pointer, click, and keyboard input on #loader dispatches immediately rather than starving.
       const fallback = window.setTimeout(finish, 24);
       window.requestAnimationFrame(() => {
+        if (done) return;
         window.clearTimeout(fallback);
         yieldToInput();
       });
@@ -8356,8 +8611,7 @@ async function boot(): Promise<Temple> {
     await waitForScene();
   }
   const rawStoryParam = params.get('story');
-  const storyAliases = rawStoryParam ? (await import('./data/grandeur')).STORY_ID_ALIASES : null;
-  const storyParam = (rawStoryParam ? (storyAliases?.[rawStoryParam] ?? rawStoryParam) : null) as StoryId | null;
+  const storyParam = (rawStoryParam ? (STORY_ID_ALIASES[rawStoryParam] ?? rawStoryParam) : null) as StoryId | null;
   if (!shiurStudio?.active && !keilimUi?.active && storyParam && STORY_MENU.some((s) => s.id === storyParam)) {
     const rawScene = Number(params.get('scene') ?? 0);
     const sceneIdx = Number.isFinite(rawScene) && rawScene > 0 ? Math.floor(rawScene) : 0;
@@ -8595,6 +8849,7 @@ async function boot(): Promise<Temple> {
   };
   const enterExperience = (choice: LoaderChoice): void => {
     if (loaderNavigating || document.body.classList.contains('is-ready')) return;
+    clearSlowLoaderPrompt();
     if (choice !== 'live' && !(choice === 'default' && startLive)) deferredLiveCancelled = true;
     openUi();
     flushWebgpuFallbackToast();
@@ -8624,7 +8879,7 @@ async function boot(): Promise<Temple> {
     triggerStage2?.();
   };
   launchStartOption = enterExperience;
-  clearSlowLoaderPrompt();
+  cancelSlowLoaderTimer();
   if (!deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
     const runStage2A = (): Promise<unknown> => {
       if (document.body.classList.contains('is-failed')) return Promise.resolve();
@@ -8772,29 +9027,37 @@ async function boot(): Promise<Temple> {
   if (readLoaderBloodMode() !== 'off') setBloodMode?.(loaderBloodChoice ?? undefined);
 
   if (bypassLoaderPicker) {
+    clearSlowLoaderPrompt();
     openUi();
     focusLinkedSurface();
     flushWebgpuFallbackToast();
     offerWalkthrough();
     triggerStage2?.();
   } else if (pendingStartOption) {
+    clearSlowLoaderPrompt();
     enterExperience(pendingStartOption);
   } else {
     sceneLoadedForPicker = true;
-    document.body.classList.add('is-loaded');
-    syncLoaderOptions();
-    status(loaderTextOf('ready'), 100);
-    if (triggerStage2 && !deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
-      const startIdleStage2 = () => {
-        stage2IdleHandle = null;
-        if (!document.body.classList.contains('is-failed')) triggerStage2?.();
-      };
-      if (typeof window.requestIdleCallback === 'function') {
-        stage2IdleHandle = { kind: 'idle', id: window.requestIdleCallback(startIdleStage2, { timeout: 1500 }) };
-      } else {
-        stage2IdleHandle = { kind: 'timeout', id: window.setTimeout(startIdleStage2, 400) };
+    const revealLoadedUi = (): void => {
+      if (loaderNavigating || document.body.classList.contains('is-ready') || document.body.classList.contains('is-failed')) return;
+      clearSlowLoaderPrompt();
+      document.body.classList.add('is-loaded');
+      syncLoaderOptions();
+      status(loaderTextOf('ready'), 100);
+      if (triggerStage2 && !deterministic && engine.quality !== 'ultra_low' && !isSoftwareRenderer) {
+        const startIdleStage2 = () => {
+          stage2IdleHandle = null;
+          if (!document.body.classList.contains('is-failed')) triggerStage2?.();
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          stage2IdleHandle = { kind: 'idle', id: window.requestIdleCallback(startIdleStage2, { timeout: 1500 }) };
+        } else {
+          stage2IdleHandle = { kind: 'timeout', id: window.setTimeout(startIdleStage2, 400) };
+        }
       }
-    }
+    };
+    if (isLoaderPointerActive()) runWhenLoaderPointerIdle(revealLoadedUi);
+    else revealLoadedUi();
   }
 
   if (!deterministic) {
@@ -9306,44 +9569,9 @@ const startBoot = (): Promise<void> => {
       }
       const rawMsg = error instanceof Error ? error.message : String(error);
       const isWebGlErr = /WebGL context/i.test(rawMsg);
-      // The text of an error is in English, so the Hebrew page leaves it to the console.
-      const reason = isWebGlErr
-        ? ` — ${t(lang, 'webglContextHelp')}`
-        : (lang === 'en' ? `: ${rawMsg}` : '');
-      status(t(lang, 'loadingFailed') + reason, 100);
-      const opts = document.getElementById('loader-options');
-      const acts = document.getElementById('loader-actions');
-      if (opts) opts.hidden = true;
-      if (acts) {
-        acts.hidden = false;
-        const hint = document.createElement('p');
-        hint.className = 'loader-error-hint';
-        hint.textContent = WEBGL_HW_HINT[lang];
-        const reload = document.createElement('button');
-        reload.type = 'button';
-        reload.className = 'loader-enter-btn';
-        reload.textContent = t(lang, 'reloadPage');
-        reload.addEventListener('click', () => window.location.reload());
-        if (isWebGlErr) {
-          const safeBtn = document.createElement('button');
-          safeBtn.type = 'button';
-          safeBtn.className = 'loader-more-btn';
-          safeBtn.textContent = t(lang, 'trySafeMode');
-          safeBtn.addEventListener('click', () => {
-            try {
-              window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
-              window.localStorage.removeItem('mikdash-renderer');
-            } catch { /* ignore */ }
-            const url = new URL(window.location.href);
-            url.searchParams.set('q', 'ultra_low');
-            url.searchParams.set('renderer', 'webgl');
-            window.location.assign(url.toString());
-          });
-          acts.replaceChildren(hint, reload, safeBtn);
-        } else {
-          acts.replaceChildren(hint, reload);
-        }
-      }
+      bootErrorState = { rawMsg, isWebGlErr };
+      renderBootErrorRecovery({ focusPrimary: true });
+      syncLoaderEngineBar();
       console.error(error);
       throw error;
     },

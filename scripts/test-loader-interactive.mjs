@@ -3,21 +3,22 @@
  * Playwright regression test for interactive loading-screen buttons mid-load.
  *
  * Verifies against the built `dist/` bundle while the app is actively loading:
- *  1. Desktop EN (1280x800): clicking a secondary start option mid-load registers on the first
- *     click, preserves DOM node identity (`===`) and keyboard focus across async `liveSchedule`
- *     hydration, is never overwritten by subsequent `status(msg, pct)` progress updates, supports
- *     changing selection mid-load, and auto-enters the chosen mode with zero second click.
- *  2. Desktop EN (1280x800): clicking primary Enter and pressing keyboard `Enter` mid-load both
- *     queue entry on the first press and auto-enter cleanly when loading finishes.
- *  3. Desktop EN (1280x800): `#loader-engine-bar` controls work mid-load (including `Escape`
- *     focus return), `#loader-slow-live` appears strictly BELOW `#loader-actions` with zero
- *     vertical shift (`bdc84377`), and clicking `#loader-ultra-low` mid-load navigates immediately.
- *  4. Desktop HE RTL (1280x800): RTL direction, pure Hebrew queued feedback (0 Latin), DOM
- *     identity & focus preserved across `liveSchedule`, and clean mid-load auto-entry.
- *  5. Mobile Portrait (390x844, touch, `?lang=fr`): mid-load tap BEFORE locale pack &
- *     `liveSchedule` hydration survives both with strict DOM identity (`===`), `>= 44x44 px` touch
- *     targets, `>= 11 px` font floor, `0` horizontal overflow, and auto-enters Playthrough.
- *  6. Zero uncaught `pageerror`s and zero `console.error` messages across every run.
+ *  1. Desktop EN (1280x800): secondary option mid-load first click, DOM node identity (`===`) &
+ *     focus preserved across `liveSchedule` hydration, status non-overwrite, mind-change & auto-entry.
+ *  2. Split-tap mid-gesture layout stability (Desktop mouse + real Mobile 390x844 CDP touch):
+ *     - `pointerdown` on Live -> `liveSchedule` resolves -> `pointerup` queues Live (never wrong mode!)
+ *     - `pointerdown` on Explore -> `#loader-slow` timer fires -> `pointerup` opens Explore cleanly
+ *     - `touchstart` on Enter (390x844) -> `boot()` completes loading->ready -> `touchend` enters cleanly (0px jump!)
+ *     - Idle loading -> `body.is-loaded` transition keeps `#loader-actions` at 0px vertical shift.
+ *  3. Primary Enter click, keyboard `Enter`, single-layer LIFO `Escape` stack (Engine -> Explore),
+ *     and deep-link `Escape` for Engine panel (`bypassLoaderPicker === true`).
+ *  4. Engine bar mid-load, `#loader-slow-live` strictly below `#loader-actions` (`bdc84377`),
+ *     `#loader-ultra-low` immediate switch, and WebGL failure recovery focus + FR->HE re-localization.
+ *  5. Desktop HE RTL (1280x800): pure Hebrew queued feedback (0 Latin), DOM identity & auto-entry.
+ *  6. Mobile 390x844 (`?lang=fr`) + Tablet 768x1024 (LTR & RTL coarse touch): pure target-language
+ *     queued feedback BEFORE locale pack hydration, single-column mobile menu, `>= 44x44 px` touch
+ *     targets including legal footer `<a>` links, `>= 11 px` font floor, `0` overflow & auto-entry.
+ *  7. Zero uncaught `pageerror`s and zero `console.error` messages across every non-failure run.
  *
  * Usage:
  *   npm run build && node scripts/test-loader-interactive.mjs
@@ -104,6 +105,23 @@ async function checkMinFont(page, label) {
   assert.deepEqual(tiny, [], `${label}: visible loader text below 11px:\n${tiny.join('\n')}`);
 }
 
+async function checkTouchTargets(page, label, minPx = 43.5) {
+  const smallTargets = await page.evaluate((minSize) => {
+    const bad = [];
+    for (const el of document.querySelectorAll('#loader button, #loader select, #loader a')) {
+      if (el.closest('[hidden], [inert]')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < minSize || r.height < minSize) {
+        bad.push(`${el.tagName}.${el.className || el.id || el.getAttribute('href') || ''}: ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
+      }
+    }
+    return bad;
+  }, minPx);
+  assert.deepEqual(smallTargets, [], `${label}: loader touch targets < ${minPx}px:\n${smallTargets.join('\n')}`);
+}
+
 async function main() {
   if (saveDir) await mkdir(saveDir, { recursive: true });
 
@@ -114,22 +132,24 @@ async function main() {
     });
     const errors = [];
 
-    async function withTestPage(label, contextOpts, fn) {
+    async function withTestPage(label, contextOpts, fn, { allowErrors = false } = {}) {
       const context = await browser.newContext(contextOpts);
       await context.addInitScript(() => {
         try { window.localStorage.setItem('mikdash_walkthrough_v1', 'done'); } catch {}
       });
       const page = await context.newPage();
       page.setDefaultTimeout(60_000);
-      page.on('pageerror', (err) => errors.push(`${label} [pageerror]: ${err.message}`));
-      page.on('console', (msg) => {
-        if (msg.type() === 'error') errors.push(`${label} [console.error]: ${msg.text()}`);
-      });
+      if (!allowErrors) {
+        page.on('pageerror', (err) => errors.push(`${label} [pageerror]: ${err.message}`));
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') errors.push(`${label} [console.error]: ${msg.text()}`);
+        });
+      }
       const snap = async (name) => {
         if (saveDir) await page.screenshot({ path: join(saveDir, `${name}.png`) });
       };
       try {
-        await fn(page, snap);
+        await fn(page, snap, context);
       } finally {
         await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
         await context.close();
@@ -137,7 +157,7 @@ async function main() {
     }
 
     try {
-      console.log('1/5 Desktop EN (1280x800): secondary option mid-load, liveSchedule DOM identity & focus, status non-overwrite, mind-change & auto-entry...');
+      console.log('1/6 Desktop EN (1280x800): secondary option mid-load, liveSchedule DOM identity & focus, status non-overwrite, mind-change & auto-entry...');
       await withTestPage('EN_secondary', { viewport: { width: 1280, height: 800 } }, async (page, snap) => {
         const liveGate = createRouteGate(page, LIVE_SCHEDULE_RE);
         const ifaceGate = createRouteGate(page, INTERFACE_RE);
@@ -148,7 +168,6 @@ async function main() {
           await page.waitForSelector('[data-loader-menu="more"]', { state: 'visible' });
           await liveGate.waitForHit();
 
-          // Confirm still actively loading before clicking.
           const preState = await page.evaluate(() => ({
             loaded: document.body.classList.contains('is-loaded'),
             ready: document.body.classList.contains('is-ready'),
@@ -156,7 +175,6 @@ async function main() {
           assert.equal(preState.loaded, false, 'Expected app to still be loading before click');
           assert.equal(preState.ready, false, 'Expected app not ready yet before click');
 
-          // Open secondary options menu mid-load and snapshot DOM references.
           await page.click('[data-loader-menu="more"]');
           await page.waitForSelector('#loader-menu-more:not([hidden])');
           await page.evaluate(() => {
@@ -172,7 +190,6 @@ async function main() {
             };
           });
 
-          // First click on secondary option while loading.
           await page.click('[data-loader-opt="oleh_regel"]');
           const afterFirstClick = await page.evaluate(() => ({
             olehPressed: document.querySelector('[data-loader-opt="oleh_regel"]')?.getAttribute('aria-pressed'),
@@ -191,7 +208,6 @@ async function main() {
           assert.equal(afterFirstClick.activeIsOleh, true, 'Focus must be on clicked oleh_regel button');
           await snap('01_desktop_en_queued');
 
-          // Release liveSchedule while boot continues toward interface gate; promo inserts and status ticks advance.
           liveGate.release();
           await page.waitForSelector('[data-loader-opt="featured_story"]', { state: 'visible' });
           await page.waitForFunction(() => Number(document.getElementById('loader-progress')?.getAttribute('aria-valuenow') ?? '0') >= 70);
@@ -226,7 +242,6 @@ async function main() {
             `Subsequent status(msg, pct) overwrote queued feedback: "${afterHydration.statusText}"`,
           );
 
-          // Change mind mid-load to Keilim 3D Studio.
           await page.click('[data-loader-opt="keilim_studio"]');
           const afterSwitch = await page.evaluate(() => ({
             olehPressed: document.querySelector('[data-loader-opt="oleh_regel"]')?.getAttribute('aria-pressed'),
@@ -240,7 +255,6 @@ async function main() {
             `Expected updated queued status for Keilim 3D Studio, got: "${afterSwitch.statusText}"`,
           );
 
-          // Finish boot and verify automatic entry with zero second click.
           ifaceGate.release();
           await page.waitForFunction(() => document.body.classList.contains('is-ready') && document.body.classList.contains('keilim-studio-active'));
         } finally {
@@ -249,15 +263,236 @@ async function main() {
         }
       });
 
-      console.log('2/5 Desktop EN (1280x800): primary Enter click & keyboard Enter key mid-load auto-entry...');
-      await withTestPage('EN_enter_click', { viewport: { width: 1280, height: 800 } }, async (page) => {
+      console.log('2/6 Split-tap mid-gesture immunity (Desktop mouse + Mobile 390x844 real touch: promo, slow prompt, loading->ready)...');
+      // 2a: Desktop mouse pointerdown on Live -> liveSchedule resolves -> pointerup queues Live (NOT featured_story).
+      await withTestPage('SplitTap_desktop_promo', { viewport: { width: 1280, height: 800 } }, async (page) => {
+        const liveGate = createRouteGate(page, LIVE_SCHEDULE_RE);
+        const ifaceGate = createRouteGate(page, INTERFACE_RE);
+        await Promise.all([liveGate.ready, ifaceGate.ready]);
+        try {
+          await page.goto(`${url}?lang=en&quality=ultra_low&liveDate=${encodeURIComponent(PROMO_DATE)}`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-menu="more"]', { state: 'visible' });
+          await liveGate.waitForHit();
+          await page.click('[data-loader-menu="more"]');
+          await page.waitForSelector('[data-loader-opt="live"]', { state: 'visible' });
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(280);
+
+          const liveBox = await page.locator('[data-loader-opt="live"]').boundingBox();
+          assert.ok(liveBox, 'Expected bounding box for live option');
+          await page.mouse.move(liveBox.x + liveBox.width / 2, liveBox.y + liveBox.height / 2);
+          await page.mouse.down();
+
+          // Release liveSchedule while mouse button is held down on Live.
+          liveGate.release();
+          await page.waitForTimeout(350);
+          const whileHeld = await page.evaluate(() => ({
+            hasPromo: Boolean(document.querySelector('[data-loader-opt="featured_story"]')),
+            liveTop: document.querySelector('[data-loader-opt="live"]')?.getBoundingClientRect().top ?? -1,
+          }));
+          assert.equal(whileHeld.hasPromo, false, 'featured_story must defer insertion while pointer is held down');
+          assert.ok(Math.abs(whileHeld.liveTop - liveBox.y) <= 0.5, `Live shifted while held: ${liveBox.y} -> ${whileHeld.liveTop}`);
+
+          await page.mouse.up();
+          await page.waitForSelector('[data-loader-opt="featured_story"]', { state: 'visible' });
+          const afterUp = await page.evaluate(() => ({
+            livePressed: document.querySelector('[data-loader-opt="live"]')?.getAttribute('aria-pressed'),
+            promoPressed: document.querySelector('[data-loader-opt="featured_story"]')?.getAttribute('aria-pressed'),
+            statusText: document.getElementById('loader-status')?.textContent?.trim() ?? '',
+          }));
+          assert.equal(afterUp.livePressed, 'true', 'Desktop split-tap must queue Live on pointerup');
+          assert.equal(afterUp.promoPressed, 'false', 'Desktop split-tap must NOT click deferred featured_story');
+          assert.ok(afterUp.statusText.includes('Happening Right Now'), `Expected Live queued status, got "${afterUp.statusText}"`);
+        } finally {
+          liveGate.release();
+          ifaceGate.release();
+        }
+      });
+
+      // 2b: Real Mobile 390x844 CDP touchStart on Live -> liveSchedule resolves -> touchEnd queues Live (NOT featured_story).
+      await withTestPage('SplitTap_mobile_touch_promo', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page, _snap, context) => {
+        const liveGate = createRouteGate(page, LIVE_SCHEDULE_RE);
+        const ifaceGate = createRouteGate(page, INTERFACE_RE);
+        await Promise.all([liveGate.ready, ifaceGate.ready]);
+        const cdp = await context.newCDPSession(page);
+        try {
+          await page.goto(`${url}?lang=en&quality=ultra_low&liveDate=${encodeURIComponent(PROMO_DATE)}`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-menu="more"]', { state: 'visible' });
+          await liveGate.waitForHit();
+          await page.tap('[data-loader-menu="more"]');
+          await page.waitForSelector('[data-loader-opt="live"]', { state: 'visible' });
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(280);
+
+          const liveBox = await page.locator('[data-loader-opt="live"]').boundingBox();
+          assert.ok(liveBox, 'Expected mobile bounding box for live option');
+          const tx = Math.round(liveBox.x + liveBox.width / 2);
+          const ty = Math.round(liveBox.y + liveBox.height / 2);
+
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [{ x: tx, y: ty, id: 1 }],
+          });
+          liveGate.release();
+          await page.waitForTimeout(350);
+          const whileHeld = await page.evaluate(() => ({
+            hasPromo: Boolean(document.querySelector('[data-loader-opt="featured_story"]')),
+            liveTop: document.querySelector('[data-loader-opt="live"]')?.getBoundingClientRect().top ?? -1,
+          }));
+          assert.equal(whileHeld.hasPromo, false, 'Mobile touch hold must defer featured_story insertion');
+          assert.ok(Math.abs(whileHeld.liveTop - liveBox.y) <= 0.5, `Mobile Live shifted while held: ${liveBox.y} -> ${whileHeld.liveTop}`);
+
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await page.waitForSelector('[data-loader-opt="featured_story"]', { state: 'visible' });
+          const afterTouch = await page.evaluate(() => ({
+            livePressed: document.querySelector('[data-loader-opt="live"]')?.getAttribute('aria-pressed'),
+            promoPressed: document.querySelector('[data-loader-opt="featured_story"]')?.getAttribute('aria-pressed'),
+            statusText: document.getElementById('loader-status')?.textContent?.trim() ?? '',
+          }));
+          assert.equal(afterTouch.livePressed, 'true', 'Mobile touch split-tap must queue Live');
+          assert.equal(afterTouch.promoPressed, 'false', 'Mobile touch split-tap must NOT accidentally select featured_story');
+          assert.ok(afterTouch.statusText.includes('Happening Right Now'), `Expected Live queued status on touch, got "${afterTouch.statusText}"`);
+        } finally {
+          liveGate.release();
+          ifaceGate.release();
+          await cdp.detach().catch(() => {});
+        }
+      });
+
+      // 2c: Desktop pointerdown on Explore -> 5.5s slow prompt fires -> pointerup still opens Explore, then slow prompt reveals.
+      await withTestPage('SplitTap_slow_prompt_explore', { viewport: { width: 1280, height: 800 } }, async (page) => {
+        const ifaceGate = createRouteGate(page, INTERFACE_RE);
+        await ifaceGate.ready;
+        try {
+          const startedAt = Date.now();
+          await page.goto(`${url}?lang=en&quality=low`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-menu="more"]', { state: 'visible' });
+          await page.evaluate(() => document.fonts.ready);
+          // Wait until ~4.0s from navigation, confirm #loader-slow has not appeared yet, then hold Explore past the 5.5s timer.
+          const waitUntil4s = Math.max(0, 4000 - (Date.now() - startedAt));
+          if (waitUntil4s > 0) await page.waitForTimeout(waitUntil4s);
+          assert.equal(await page.evaluate(() => Boolean(document.getElementById('loader-slow')?.hidden)), true,
+            'Expected #loader-slow still hidden before starting held press at ~4s');
+          const moreBox = await page.locator('[data-loader-menu="more"]').boundingBox();
+          assert.ok(moreBox, 'Expected bounding box for Explore button');
+          await page.mouse.move(moreBox.x + moreBox.width / 2, moreBox.y + moreBox.height / 2);
+          await page.mouse.down();
+          await page.waitForTimeout(1900);
+          const whileHeld = await page.evaluate(() => ({
+            slowHidden: Boolean(document.getElementById('loader-slow')?.hidden),
+            moreTop: document.querySelector('[data-loader-menu="more"]')?.getBoundingClientRect().top ?? -1,
+          }));
+          assert.equal(whileHeld.slowHidden, true, '#loader-slow must defer reveal while user holds Explore button');
+          assert.ok(Math.abs(whileHeld.moreTop - moreBox.y) <= 0.5, `Explore button shifted while held: ${moreBox.y} -> ${whileHeld.moreTop}`);
+
+          await page.mouse.up();
+          await page.waitForSelector('#loader-menu-more:not([hidden])');
+          await page.waitForSelector('#loader-slow:not([hidden])');
+          assert.equal(
+            await page.evaluate(() => document.querySelector('[data-loader-menu="more"]')?.getAttribute('aria-expanded')),
+            'true',
+            'Held press on Explore across 5.5s timer must still open Explore menu',
+          );
+        } finally {
+          ifaceGate.release();
+        }
+      });
+
+      // 2d: Mobile 390x844 portrait touchStart on Enter -> boot finishes loading->ready -> touchEnd enters cleanly (0px shift!),
+      // plus idle loading -> body.is-loaded vertical stability check.
+      await withTestPage('SplitTap_mobile_loading_to_ready', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page, snap, context) => {
+        const ifaceGate = createRouteGate(page, INTERFACE_RE);
+        await ifaceGate.ready;
+        const cdp = await context.newCDPSession(page);
+        try {
+          await page.goto(`${url}?lang=en&quality=ultra_low`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-enter]', { state: 'visible' });
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForFunction(() => Number(document.getElementById('loader-progress')?.getAttribute('aria-valuenow') ?? '0') >= 70);
+
+          const enterBox = await page.locator('[data-loader-enter]').boundingBox();
+          assert.ok(enterBox, 'Expected mobile bounding box for Enter button');
+          const tx = Math.round(enterBox.x + enterBox.width / 2);
+          const ty = Math.round(enterBox.y + enterBox.height / 2);
+
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [{ x: tx, y: ty, id: 1 }],
+          });
+          // Release interface gate so boot finishes while touch is held down on Enter.
+          ifaceGate.release();
+          await page.evaluate(() => window.__TEMPLE_APP__.ready);
+          await page.waitForTimeout(150);
+
+          const whileHeld = await page.evaluate(() => ({
+            enterTop: document.querySelector('[data-loader-enter]')?.getBoundingClientRect().top ?? -1,
+            ready: document.body.classList.contains('is-ready'),
+          }));
+          assert.equal(whileHeld.ready, false, 'App should wait for touch release before entering');
+          assert.ok(Math.abs(whileHeld.enterTop - enterBox.y) <= 0.5,
+            `Mobile Enter shifted during held loading->ready: ${enterBox.y} -> ${whileHeld.enterTop}`);
+
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await page.waitForFunction(() => document.body.classList.contains('is-ready'));
+        } finally {
+          ifaceGate.release();
+          await cdp.detach().catch(() => {});
+        }
+      });
+
+      // Also verify idle loading -> body.is-loaded produces 0px Enter shift on portrait 390x844.
+      await withTestPage('Idle_mobile_loading_to_loaded', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page, snap) => {
+        const ifaceGate2 = createRouteGate(page, INTERFACE_RE);
+        await ifaceGate2.ready;
+        try {
+          await page.goto(`${url}?lang=en&quality=ultra_low`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-enter]', { state: 'visible' });
+          await page.evaluate(() => document.fonts.ready);
+          const loadingTop = await page.evaluate(() => document.querySelector('[data-loader-enter]')?.getBoundingClientRect().top ?? -1);
+          ifaceGate2.release();
+          await page.waitForFunction(() => document.body.classList.contains('is-loaded'));
+          const loadedTop = await page.evaluate(() => document.querySelector('[data-loader-enter]')?.getBoundingClientRect().top ?? -1);
+          assert.ok(Math.abs(loadedTop - loadingTop) <= 0.5,
+            `Mobile Enter jumped on loading->is-loaded: ${loadingTop} -> ${loadedTop}`);
+          await snap('05_mobile_390_loaded');
+        } finally {
+          ifaceGate2.release();
+        }
+      });
+
+      console.log('3/6 Desktop EN (1280x800): primary Enter click, keyboard Enter, LIFO Escape stack & deep-link Escape...');
+      await withTestPage('EN_enter_and_escape', { viewport: { width: 1280, height: 800 } }, async (page) => {
         const ifaceGate = createRouteGate(page, INTERFACE_RE);
         await ifaceGate.ready;
         try {
           await page.goto(`${url}?lang=en&quality=ultra_low`, { waitUntil: 'domcontentloaded' });
           await page.waitForSelector('[data-loader-enter]', { state: 'visible' });
-          assert.equal(await page.evaluate(() => document.body.classList.contains('is-loaded')), false);
 
+          // Open Engine FIRST, then Explore SECOND -> Escape must close Explore first, then Engine.
+          await page.click('[data-loader-engine-toggle]');
+          await page.waitForSelector('#loader-engine-panel:not([hidden])');
+          await page.click('[data-loader-menu="more"]');
+          await page.waitForSelector('#loader-menu-more:not([hidden])');
+
+          await page.keyboard.press('Escape');
+          const afterEsc1 = await page.evaluate(() => ({
+            moreHidden: Boolean(document.getElementById('loader-menu-more')?.hidden),
+            engineHidden: Boolean(document.getElementById('loader-engine-panel')?.hidden),
+            focusOnMore: document.activeElement === document.querySelector('[data-loader-menu="more"]'),
+          }));
+          assert.equal(afterEsc1.moreHidden, true, '1st Escape must close most recently opened panel (Explore)');
+          assert.equal(afterEsc1.engineHidden, false, '1st Escape must leave earlier Engine panel open');
+          assert.equal(afterEsc1.focusOnMore, true, '1st Escape must restore focus to Explore toggle');
+
+          await page.keyboard.press('Escape');
+          const afterEsc2 = await page.evaluate(() => ({
+            engineHidden: Boolean(document.getElementById('loader-engine-panel')?.hidden),
+            focusOnEngine: document.activeElement === document.querySelector('[data-loader-engine-toggle]'),
+          }));
+          assert.equal(afterEsc2.engineHidden, true, '2nd Escape must close Engine panel');
+          assert.equal(afterEsc2.focusOnEngine, true, '2nd Escape must restore focus to Engine toggle');
+
+          // Primary Enter click mid-load.
           await page.click('[data-loader-enter]');
           await page.waitForFunction(() => Number(document.getElementById('loader-progress')?.getAttribute('aria-valuenow') ?? '0') >= 54);
           const mid = await page.evaluate(() => ({
@@ -296,7 +531,6 @@ async function main() {
           assert.equal(mid.loaded, false);
           assert.equal(mid.pressed, 'true', 'Pressing Enter mid-load must queue primary entry immediately');
           assert.ok(mid.statusText.includes('Selected'), `Expected queued status on Enter key, got: "${mid.statusText}"`);
-
           ifaceGate.release();
           await page.waitForFunction(() => document.body.classList.contains('is-ready'));
         } finally {
@@ -304,7 +538,28 @@ async function main() {
         }
       });
 
-      console.log('3/5 Desktop EN (1280x800): engine bar mid-load, #loader-slow-live layout stability (bdc84377) & Ultra-Low switch...');
+      // Deep-link Escape (bypassLoaderPicker === true) must still close #loader-engine-panel
+      await withTestPage('EN_deeplink_escape', { viewport: { width: 1280, height: 800 } }, async (page) => {
+        const ifaceGateDeep = createRouteGate(page, INTERFACE_RE);
+        await ifaceGateDeep.ready;
+        try {
+          await page.goto(`${url}?era=mishkan&quality=ultra_low`, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('[data-loader-engine-toggle]', { state: 'visible' });
+          await page.click('[data-loader-engine-toggle]');
+          await page.waitForSelector('#loader-engine-panel:not([hidden])');
+          await page.keyboard.press('Escape');
+          const deepEsc = await page.evaluate(() => ({
+            panelHidden: Boolean(document.getElementById('loader-engine-panel')?.hidden),
+            focusOnToggle: document.activeElement === document.querySelector('[data-loader-engine-toggle]'),
+          }));
+          assert.equal(deepEsc.panelHidden, true, 'Deep-link Escape must close Engine panel');
+          assert.equal(deepEsc.focusOnToggle, true, 'Deep-link Escape must restore focus to Engine toggle');
+        } finally {
+          ifaceGateDeep.release();
+        }
+      });
+
+      console.log('4/6 Desktop EN (1280x800): engine bar, #loader-slow-live (bdc84377) + Ultra-Low switch & WebGL failure recovery focus/re-localization...');
       await withTestPage('EN_slow_and_engine', { viewport: { width: 1280, height: 800 } }, async (page, snap) => {
         const ifaceGate = createRouteGate(page, INTERFACE_RE);
         await ifaceGate.ready;
@@ -315,7 +570,6 @@ async function main() {
           const beforeRect = await page.evaluate(() => document.getElementById('loader-actions')?.getBoundingClientRect().toJSON());
           assert.ok(beforeRect && beforeRect.height > 0, 'Expected visible #loader-actions before slow prompt');
 
-          // Exercise #loader-engine-bar controls mid-load.
           await page.click('[data-loader-engine-toggle]');
           await page.waitForSelector('#loader-engine-panel:not([hidden])');
           await page.click('[data-loader-blood="kernel"]');
@@ -335,16 +589,7 @@ async function main() {
             assert.ok(noteText.length > 0, 'Expected immediate unsupported WebGPU feedback note mid-load');
           }
 
-          // Escape closes engine panel cleanly and returns focus to toggle.
           await page.keyboard.press('Escape');
-          const afterEsc = await page.evaluate(() => ({
-            panelHidden: Boolean(document.getElementById('loader-engine-panel')?.hidden),
-            focusedToggle: document.activeElement === document.querySelector('[data-loader-engine-toggle]'),
-          }));
-          assert.equal(afterEsc.panelHidden, true, 'Escape must collapse engine panel mid-load');
-          assert.equal(afterEsc.focusedToggle, true, 'Escape must restore focus to engine toggle');
-
-          // Wait for 5.5 s slow-load prompt to appear while interface chunk stays gated.
           await page.waitForSelector('#loader-slow:not([hidden])', { timeout: 15_000 });
           const afterLayout = await page.evaluate(() => ({
             actions: document.getElementById('loader-actions')?.getBoundingClientRect().toJSON(),
@@ -363,7 +608,6 @@ async function main() {
           assert.ok(afterLayout.btnText.length > 0, 'Expected localized label on #loader-ultra-low button');
           await snap('02_desktop_en_slow_prompt');
 
-          // Click #loader-ultra-low mid-load and confirm immediate navigation to ultra_low WebGL.
           const navPromise = page.waitForURL((u) => u.searchParams.get('quality') === 'ultra_low' && u.searchParams.get('renderer') === 'webgl');
           await page.click('#loader-ultra-low');
           await navPromise;
@@ -376,7 +620,61 @@ async function main() {
         }
       });
 
-      console.log('4/5 Desktop HE RTL (1280x800): pure Hebrew queued feedback, DOM identity & auto-entry...');
+      // Medium #4: WebGL boot failure recovery focus + FR -> HE live re-localization.
+      await withTestPage('Failure_recovery_focus_and_i18n', { viewport: { width: 1280, height: 800 } }, async (page, snap) => {
+        await page.addInitScript(() => {
+          const orig = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+            if (type === 'webgl2' || type === 'webgl' || type === 'experimental-webgl') return null;
+            return orig.call(this, type, ...rest);
+          };
+        });
+        await page.goto(`${url}?lang=fr&quality=ultra_low`, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => document.body.classList.contains('is-failed'), undefined, { timeout: 20_000 });
+
+        const frFailed = await page.evaluate(() => {
+          window.__errNodes = {
+            reload: document.querySelector('[data-loader-error-reload]'),
+            safe: document.querySelector('[data-loader-error-safe]'),
+          };
+          return {
+            focusOnReload: document.activeElement === window.__errNodes.reload,
+            statusText: document.getElementById('loader-status')?.textContent?.trim() ?? '',
+            hintText: document.querySelector('[data-loader-error-hint]')?.textContent?.trim() ?? '',
+            reloadText: window.__errNodes.reload?.textContent?.trim() ?? '',
+          };
+        });
+        assert.equal(frFailed.focusOnReload, true, 'WebGL failure recovery must focus primary recovery button instead of BODY');
+        assert.ok(frFailed.hintText.includes('accélération matérielle'), `Expected French error hint, got: "${frFailed.hintText}"`);
+
+        // Switch language from FR -> HE while body.is-failed is active.
+        await page.selectOption('[data-loader-lang-select]', 'he');
+        await page.waitForFunction(() => document.documentElement.lang === 'he' && document.documentElement.dir === 'rtl');
+        const heFailed = await page.evaluate(() => ({
+          reloadSame: document.querySelector('[data-loader-error-reload]') === window.__errNodes.reload,
+          safeSame: document.querySelector('[data-loader-error-safe]') === window.__errNodes.safe,
+          focusInLoader: Boolean(document.getElementById('loader')?.contains(document.activeElement)),
+          statusText: document.getElementById('loader-status')?.textContent?.trim() ?? '',
+          hintText: document.querySelector('[data-loader-error-hint]')?.textContent?.trim() ?? '',
+          reloadText: document.querySelector('[data-loader-error-reload]')?.textContent?.trim() ?? '',
+          safeText: document.querySelector('[data-loader-error-safe]')?.textContent?.trim() ?? '',
+        }));
+        assert.equal(heFailed.reloadSame, true, 'Failure reload button must re-localize in place');
+        assert.equal(heFailed.safeSame, true, 'Failure safe-mode button must re-localize in place');
+        assert.equal(heFailed.focusInLoader, true, 'Focus must stay inside #loader after failure language switch');
+        assert.ok(heFailed.statusText.length > 0 && !/[A-Za-z]/.test(heFailed.statusText),
+          `HE failure status must be pure Hebrew, got: "${heFailed.statusText}"`);
+        assert.ok(heFailed.hintText.length > 0 && !/[A-Za-z]/.test(heFailed.hintText),
+          `HE failure hint must be pure Hebrew, got: "${heFailed.hintText}"`);
+        assert.ok(heFailed.reloadText.length > 0 && !/[A-Za-z]/.test(heFailed.reloadText),
+          `HE reload button must be pure Hebrew, got: "${heFailed.reloadText}"`);
+        if (heFailed.safeText) {
+          assert.ok(!/[A-Za-z]/.test(heFailed.safeText), `HE safe-mode button must be pure Hebrew, got: "${heFailed.safeText}"`);
+        }
+        await snap('06_desktop_he_failed_recovery');
+      }, { allowErrors: true });
+
+      console.log('5/6 Desktop HE RTL (1280x800): pure Hebrew queued feedback, DOM identity & auto-entry...');
       await withTestPage('HE_rtl_midload', { viewport: { width: 1280, height: 800 } }, async (page, snap) => {
         const liveGate = createRouteGate(page, LIVE_SCHEDULE_RE);
         const ifaceGate = createRouteGate(page, INTERFACE_RE);
@@ -429,7 +727,7 @@ async function main() {
         }
       });
 
-      console.log('5/5 Mobile Portrait (390x844, touch, ?lang=fr): locale + liveSchedule hydration mid-load, >=44px targets, >=11px fonts & auto-entry...');
+      console.log('6/6 Mobile 390x844 (?lang=fr eager pure-FR pre-hydration) & Tablet 768x1024 (LTR/RTL >=44px incl. legal footer)...');
       await withTestPage('Mobile_390_fr', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page, snap) => {
         const frGate = createRouteGate(page, FR_LOCALE_RE);
         const liveGate = createRouteGate(page, LIVE_SCHEDULE_RE);
@@ -453,21 +751,26 @@ async function main() {
             };
           });
           await page.tap('[data-loader-opt="oleh_regel"]');
-          assert.equal(
-            await page.evaluate(() => document.querySelector('[data-loader-opt="oleh_regel"]')?.getAttribute('aria-pressed')),
-            'true',
-            'Mobile tap before locale pack load must immediately mark selection queued',
+          // Medium #6: Even BEFORE frGate resolves, queued feedback must be pure French (no mixed English).
+          const preHydrationFr = await page.evaluate(() => ({
+            pressed: document.querySelector('[data-loader-opt="oleh_regel"]')?.getAttribute('aria-pressed'),
+            statusText: document.getElementById('loader-status')?.textContent?.trim() ?? '',
+            subText: document.querySelector('[data-loader-opt="oleh_regel"] .loader-opt-sub')?.textContent?.trim() ?? '',
+            badgeText: document.getElementById('loader-state-badge')?.textContent?.trim() ?? '',
+          }));
+          assert.equal(preHydrationFr.pressed, 'true', 'Mobile tap before locale pack load must immediately mark selection queued');
+          assert.ok(
+            preHydrationFr.statusText.includes('Pèlerin à Pessa’h') && preHydrationFr.statusText.includes('S’ouvre dès que c’est prêt'),
+            `Pre-hydration FR queued status must not mix English, got: "${preHydrationFr.statusText}"`,
           );
+          assert.equal(preHydrationFr.subText, 'S’ouvre dès que c’est prêt', `Pre-hydration FR sub must be pure French, got: "${preHydrationFr.subText}"`);
+          assert.ok(preHydrationFr.badgeText.includes('Chargement'), `Pre-hydration FR badge must be French, got: "${preHydrationFr.badgeText}"`);
 
           // Release locale pack + liveSchedule while boot continues toward interface gate.
           frGate.release();
           liveGate.release();
           await page.waitForSelector('[data-loader-opt="featured_story"]', { state: 'visible' });
-          await page.waitForFunction(() => {
-            const txt = document.getElementById('loader-status')?.textContent ?? '';
-            const pct = Number(document.getElementById('loader-progress')?.getAttribute('aria-valuenow') ?? '0');
-            return txt.includes('Pèlerin à Pessa’h') && txt.includes('S’ouvre dès que c’est prêt') && pct >= 70;
-          });
+          await page.waitForFunction(() => Number(document.getElementById('loader-progress')?.getAttribute('aria-valuenow') ?? '0') >= 70);
 
           const mobMid = await page.evaluate(() => ({
             enterSame: document.querySelector('[data-loader-enter]') === window.__mobNodes.enter,
@@ -480,29 +783,14 @@ async function main() {
           assert.equal(mobMid.enterSame && mobMid.moreSame && mobMid.olehSame && mobMid.engineSame, true,
             `Mobile DOM nodes were replaced across fr locale + liveSchedule hydration: ${JSON.stringify(mobMid)}`);
           assert.equal(mobMid.olehPressed, 'true', 'Mobile queued selection lost after locale hydration');
+          assert.ok(mobMid.statusText.includes('Pèlerin à Pessa’h') && mobMid.statusText.includes('S’ouvre dès que c’est prêt'));
 
-          // Expand engine panel too so touch target audit covers every interactive loader control.
           await page.tap('[data-loader-engine-toggle]');
           await page.waitForSelector('#loader-engine-panel:not([hidden])');
           await checkNoOverflow(page, 'Mobile_390_fr');
           await checkMinFont(page, 'Mobile_390_fr');
+          await checkTouchTargets(page, 'Mobile_390_fr');
 
-          const smallTargets = await page.evaluate(() => {
-            const bad = [];
-            for (const el of document.querySelectorAll('#loader button, #loader select')) {
-              if (el.closest('[hidden], [inert]')) continue;
-              const cs = getComputedStyle(el);
-              if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-              const r = el.getBoundingClientRect();
-              if (r.width < 43.5 || r.height < 43.5) {
-                bad.push(`${el.className || el.id || el.tagName}: ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
-              }
-            }
-            return bad;
-          });
-          assert.deepEqual(smallTargets, [], `Mobile loader touch targets < 44x44px:\n${smallTargets.join('\n')}`);
-
-          // Verify mobile menu grid stays single-column (no implicit multi-column squeeze).
           const menuWidths = await page.evaluate(() => {
             const menu = document.getElementById('loader-menu-more');
             const menuW = menu?.getBoundingClientRect().width ?? 0;
@@ -516,7 +804,6 @@ async function main() {
           assert.deepEqual(menuWidths.narrow, [], `Mobile loader menu items squeezed below single-column width: ${JSON.stringify(menuWidths)}`);
           await snap('04_mobile_390_fr_queued');
 
-          // Release interface gate and verify automatic Playthrough entry with zero second tap.
           ifaceGate.release();
           await page.waitForFunction(() => document.body.classList.contains('is-ready') && Boolean(document.querySelector('.pt-compass:not([hidden])')));
         } finally {
@@ -525,6 +812,26 @@ async function main() {
           ifaceGate.release();
         }
       });
+
+      // Medium #7: Tablet 768x1024 coarse pointer (LTR & RTL) — all controls including footer legal links >= 44x44px.
+      for (const tabletLang of ['en', 'he']) {
+        await withTestPage(`Tablet_768_${tabletLang}`, { viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true }, async (page, snap) => {
+          const ifaceGate = createRouteGate(page, INTERFACE_RE);
+          await ifaceGate.ready;
+          try {
+            await page.goto(`${url}?lang=${tabletLang}&quality=ultra_low`, { waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('[data-loader-enter]', { state: 'visible' });
+            await page.tap('[data-loader-engine-toggle]');
+            await page.waitForSelector('#loader-engine-panel:not([hidden])');
+            await checkNoOverflow(page, `Tablet_768_${tabletLang}`);
+            await checkMinFont(page, `Tablet_768_${tabletLang}`);
+            await checkTouchTargets(page, `Tablet_768_${tabletLang}`);
+            if (tabletLang === 'he') await snap('07_tablet_768_he');
+          } finally {
+            ifaceGate.release();
+          }
+        });
+      }
 
       assert.equal(errors.length, 0, `Console/page errors detected:\n${errors.join('\n')}`);
       console.log('ALL INTERACTIVE LOADER MID-LOAD TESTS PASSED (0 errors).');
