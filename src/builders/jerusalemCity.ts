@@ -28,7 +28,7 @@
  *    The tower, the glacis and the halls of Bayis Rishon stand in Bayis Rishon alone: the city fell, and the slope buried them
  */
 import * as THREE from 'three';
-import { GIHON, INLET_HALF, OUTLETS, SHILOACH, SHILOACH_STEPS, SPRING_LANDING, SPRING_RIM, springSteps } from '../data/chizkiyahuTunnel';
+import { GIHON, INLET_HALF, LOWER_BASIN_WATER, OUTLETS, SHILOACH, SHILOACH_DROP, SHILOACH_STEPS } from '../data/chizkiyahuTunnel';
 import { buildChizkiyahuTunnel } from './chizkiyahuTunnel';
 import { SHILOACH_OPENING_HALF, shiloachFaceZ, shiloachTerrain } from '../engine/tunnelOpenings';
 import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetYaw, type RoadTread } from '../engine/steppedRoad';
@@ -50,6 +50,7 @@ import {
   MODERN_AERIAL_WIDE_RECT,
   MOUNT_APPROACHES,
   getSharedHorizonUniforms,
+  gradedTerrainHeightAt,
   modernPerimeter,
   polarGridMinHeightAt,
   setTreelessGround,
@@ -159,10 +160,11 @@ const KISHLE_WALL = [[-705.8, 214.3], [-667.1, 254.8]] as const;
 
 const LANDMARK_BOUNDS = [
   [52, 152, 258, 358], // Eastern wall of Ir David between the Ophel and the moat, and the slope under it
-  [110, 156, 388, 436], // Gihon Spring Tower and outlet
+  [28, 68, 538, 578], // Gihon Spring Tower, the pool of the spring and the way down to it
+  [-3, 5, 529, 539], // House over the way down to Warren's Shaft
   [-58, 98, 174, 274], // Solomonic Ophel wall and Royal Palace
   [-72, 48, 272, 320], // Ophel Mikva'os Plaza
-  [-73, -59, 739, 804], // Shallow rock above the tall outlet vault
+  [-102, -59, 726, 804], // Shallow rock above the tall outlet vault
   [-118, -52, 804, 876], // 1-to-1 Stepped Shiloach Pool & northern Gihon outlet
   [-28, 4, 608, 644], // Ezra rock-cut Shiloach reservoir
   [-118, -52, 858, 878], // First Temple Siloam Dam and southern retaining wall
@@ -178,7 +180,7 @@ const LANDMARK_BOUNDS = [
   [-204, -190, 152, 164], // Western Wall Plaza 70 CE Destruction-Sealed Mikveh
   [-70, 24, 324, 362], // First Temple Rock-Cut Defensive Moat (Givati Parking Lot)
   [-74, 76, 314, 376], // Full-ridge Givati Moat, its eastern scarp & sloped bedrock rim collars
-  [56, 126, 358, 394], // Area G Stepped Stone glacis & House of Ahiel / Bullae terrace
+  [-8, 38, 440, 502], // Area G Stepped Stone glacis, House of Ahiel / Bullae terraces & the Northern Tower
   [-524, -496, 86, 112], // Ein Eitam Upper City Siphon Header Chamber (Castellum)
   [-566, -504, 102, 166], // Ein Eitam SW ridge contour aqueduct approach
 ] as const;
@@ -731,12 +733,11 @@ function ancientOuterWallGeometries(): { west: THREE.BufferGeometry; south: THRE
   west.computeVertexNormals();
   // Ophel & eastern Ir David ridge fortifications descending from Herod's SE corner to the Siloam Dam & Shiloach
   const southParts: THREE.BufferGeometry[] = [];
-  const [dam, shiloach, spur, gihon, ophel, corner] = FIRST_WALL.east;
-  addWallSegment(southParts, ...corner, ...ophel, 2.8, 8.5, tile);
-  addWallSegment(southParts, ...ophel, ...gihon, 2.8, 8.5, tile);
-  addWallSegment(southParts, ...gihon, ...spur, 2.8, 8.5, tile);
-  addWallSegment(southParts, ...spur, ...shiloach, 2.6, 8.5, tile);
-  addWallSegment(southParts, ...shiloach, ...dam, 2.6, 8.5, tile);
+  const crest: readonly (readonly [number, number])[] = FIRST_WALL.east;
+  for (let i = crest.length - 1; i > 0; i--) {
+    const [from, to] = [crest[i]!, crest[i - 1]!];
+    addWallSegment(southParts, ...from, ...to, to[1] > 681 ? 2.6 : 2.8, 8.5, tile);
+  }
   const south = mergeGeometries(southParts, false)!;
   for (const p of southParts) p.dispose();
   south.computeVertexNormals();
@@ -755,8 +756,9 @@ function ancientEstimatedWallGeometry(): THREE.BufferGeometry {
   // The Third Wall across Bezetha ridge tying cleanly down to Herod's NE corner (clear of Struthion & Breichas Yisrael).
   // The Second Wall is the inner loop, and `cityErasJerusalem.ts` draws it.
   trace(THIRD_WALL.slice(1), 2.4);
-  // Projected inner First Wall east-west cross-line from Citadel (Hippicus) south of Xystus to the Western Wall
-  for (const line of FIRST_WALL.north) trace(line, 2.4);
+  // Projected inner First Wall east-west cross-line from Citadel (Hippicus) south of Xystus towards the Western Wall. It stops
+  // west of the public building beside Wilson's Arch: the building and the paved street under the arch were found with no wall.
+  for (const line of FIRST_WALL.north) trace(line.map(([x, z]) => [Math.min(x, -208), z] as const), 2.4);
   const merged = mergeGeometries(parts, false)!;
   for (const p of parts) p.dispose();
   merged.computeVertexNormals();
@@ -1155,6 +1157,8 @@ interface CityRoads {
 
 const SHILOACH_RIM = SHILOACH.rim;
 const SHILOACH_COPING = 1.5;
+/** Width in metres of `marketBayGeometry`. */
+const MARKET_BAY_WIDTH = 4.8;
 
 function openCurb(z: number, side: number): boolean {
   return side === marketSide(z)
@@ -1277,73 +1281,51 @@ function buildArchaeologicalLandmarks(
   const setCore = lazyGroup('ir-david-core', (core) => {
     const stone: THREE.BufferGeometry[] = [];
     const shish: THREE.BufferGeometry[] = [];
-    const water: THREE.BufferGeometry[] = [];
 
-    // West side of the springhouse. In Bayis Rishon the Spring Tower stands against it.
-    const gx1 = 144;
-    // Reconstructed springhouse.
-    // Step the downhill retaining courses into both polar meshes and stop
-    // the approach at the stair cut, with no foundation across the stairs.
-    const foot = Math.min(...[144, 148, 153].flatMap(x => [399, 421, 432].map(z => polarGridMinHeightAt(x, z)))) - 2;
+    // The front of the springhouse, west of the pool. The tunnel brings the rock-cut mouth, the pool and its steps
+    // (`buildChizkiyahuTunnel`). In Bayis Rishon the Spring Tower stands over the back of this front.
     const ashlar = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
       addBoxMeshPart(stone, x0, x1, y0, y1, z0, z1, stoneTile);
-    const floor = SPRING_RIM - 0.4;
-    ashlar(gx1, 152, foot, floor, 400, 420.6);
-    for (let i = 0; i < 3; i++) {
-      const edge = 152.6 - i * 0.2;
-      ashlar(152, edge, foot, floor - 0.88 + 0.31 * i, 400, 420.6);
+    const { x: gx, z: gz, bed } = GIHON;
+    const [front, foot, top] = [gx + 0.6, bed - 2.4, bed + 5.9];
+    const [spring, archR] = [bed + 1.36, 0.9];
+    for (const side of [-1, 1] as const) {
+      ashlar(gx, front, foot, top, side < 0 ? gz - 5.7 : gz + archR, side < 0 ? gz - archR : gz + 5.7);
+      // Two buttresses at the corners, each in two stages.
+      const z = gz + side * 4.95;
+      ashlar(front, front + 0.5, foot, top - 0.9, z - 0.7, z + 0.7);
+      ashlar(front + 0.5, front + 0.85, foot, top - 2.7, z - 0.7, z + 0.7);
     }
-    for (const [left, right] of [[gx1, 145.3], [150.7, 152]]) {
-      ashlar(left, right, floor, SPRING_RIM, 400, 420.6);
-    }
-    ashlar(145.3, 150.7, floor, SPRING_RIM, 400, 401.6);
-    ashlar(145.3, 150.7, floor, SPRING_RIM, 420, 420.6);
-    addWaterPlanePart(water, 145.3, 150.7, SPRING_RIM - 0.18, 401.6, 420, paveTile);
-    for (const { z, y } of springSteps) ashlar(gx1, 152, foot, y, z, z + 0.32);
-    ashlar(gx1, 149, foot, SPRING_LANDING, 422.52, GIHON.entry);
-    ashlar(149, 152, foot, -57.88, 422.52, GIHON.entry);
-
-    const spring = SPRING_LANDING + 1.96, top = spring + 1.38;
+    // `ExtrudeGeometry` goes along z. The quarter turn makes it go east, from the mouth of the tunnel to the front.
+    const facingEast = (shape: THREE.Shape, depth: number, x: number) =>
+      new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 }).rotateY(Math.PI / 2).translate(x, spring, gz);
     const arch = new THREE.Shape();
-    arch.moveTo(-1, 0);
-    arch.absarc(0, 0, 1, Math.PI, 0, true);
-    arch.lineTo(1, top - spring);
-    arch.lineTo(-1, top - spring);
+    arch.moveTo(-archR, 0);
+    arch.absarc(0, 0, archR, Math.PI, 0, true);
+    arch.lineTo(archR, top - spring);
+    arch.lineTo(-archR, top - spring);
     arch.closePath();
-    stone.push(applyBoxUV(new THREE.ExtrudeGeometry(arch, { depth: 0.84, bevelEnabled: false, curveSegments: 10 })
-      .translate(GIHON.x, spring, 423.35), stoneTile));
-    for (const [left, right] of [[gx1, 147], [149, 152]]) {
-      ashlar(left, right, foot, top, 423.35, 431.4);
-    }
+    stone.push(applyBoxUV(facingEast(arch, front - gx, gx), stoneTile));
     // Stone dressings frame the opening on the pool side.
-    for (const side of [-1, 1]) {
-      const x = GIHON.x + side * 1.18;
-      ashlar(x - 0.18, x + 0.18, SPRING_LANDING, spring, 423.21, 423.35);
-    }
     for (let i = 0; i < 11; i++) {
       const wedge = new THREE.Shape();
       const a = (i + 0.018) * Math.PI / 11, b = (i + 0.982) * Math.PI / 11;
-      const outer = i === 5 ? 1.37 : 1.32;
-      wedge.moveTo(Math.cos(a), Math.sin(a));
+      const inner = archR + 0.01, outer = i === 5 ? 1.3 : 1.24;
+      wedge.moveTo(inner * Math.cos(a), inner * Math.sin(a));
       wedge.lineTo(outer * Math.cos(a), outer * Math.sin(a));
       wedge.lineTo(outer * Math.cos(b), outer * Math.sin(b));
-      wedge.lineTo(Math.cos(b), Math.sin(b));
+      wedge.lineTo(inner * Math.cos(b), inner * Math.sin(b));
       wedge.closePath();
-      shish.push(applyBoxUV(new THREE.ExtrudeGeometry(wedge, { depth: 0.16, bevelEnabled: false })
-        .translate(GIHON.x, spring, 423.2), shishTile));
+      shish.push(applyBoxUV(facingEast(wedge, 0.16, front), shishTile));
     }
-    ashlar(147, 149, GIHON.grade - 0.16, top, 430.4, 431.4);
-    ashlar(gx1, 152.18, top, top + 0.33, 423.15, 431.6);
-    ashlar(gx1, 152, top + 0.33, top + 0.61, 423.35, 431.4);
-    for (const z of [423.5, 429.65]) {
-      ashlar(152, 152.55, foot, top - 0.4, z, z + 1.55);
-      ashlar(152.55, 152.85, foot, top - 1.86, z, z + 1.55);
-    }
+    ashlar(gx - 0.1, front + 0.2, top, top + 0.33, gz - 5.9, gz + 5.9);
+    ashlar(gx - 0.1, front, top + 0.33, top + 0.61, gz - 5.7, gz + 5.7);
 
     // Face the retaining cut with the city's dressed limestone. Follow
     // the actual break in grade and stop at both reveals of the arch.
     const face: number[] = [];
-    const at = (x: number, y: number) => [x, y, shiloachFaceZ(y) + 0.003];
+    // `shiloachTerrain` and `shiloachFaceZ` describe the rock at the height of an earlier pool (`SHILOACH_DROP`).
+    const at = (x: number, y: number) => [x, y + SHILOACH_DROP, shiloachFaceZ(y) + 0.003];
     const mouth = SHILOACH_OPENING_HALF;
     for (const [start, end] of [[-87, SHILOACH.x - mouth], [SHILOACH.x + mouth, -45]]) {
       const n = Math.ceil(end - start);
@@ -1359,7 +1341,6 @@ function buildArchaeologicalLandmarks(
 
     register(core, makeMergedMesh('ir-david-springhouse-stone', stone, mats.limestone, 'ir_david'));
     register(core, makeMergedMesh('ir-david-springhouse-trim', shish, mats.shish, 'ir_david'));
-    register(core, makeMergedMesh('ir-david-gihon-water', water, mats.water, 'ir_david'));
   });
 
   // 2. Solomonic Ophel Wall, Four-Chambered Gatehouse & Royal Ophel Palace (Bayis Rishon ONLY)
@@ -1490,11 +1471,14 @@ function buildArchaeologicalLandmarks(
     addWallSegment(stone, 92, 222, 92, 268, 3.0, 9.5, stoneTile, 60);
     // Down the slope from the Ophel, past the end of the moat, to Ir David. Short pieces follow the steep ground.
     addWallSegment(stone, 92, 268, 125, 350, 3.0, 9.0, stoneTile, 0, 16, 9);
-    addWallSegment(stone, 125, 350, 120, 480, 3.0, 9.0, stoneTile, 72);
     addWallSegment(stone, 58.5, 359.0, 125, 350, 3.0, 9.0, stoneTile, 72);
-    addWallSegment(stone, 120, 480, 78, 650, 2.8, 8.5, stoneTile, 80);
+    // Along the eastern slope, under the Stepped Stone Structure and past the back of the Spring Tower to the south.
+    ([[125, 350], [92, 402], [58, 440], [39, 476], [35, 512], [33, 552], [33, 600], [30, 661.4]] as const).forEach(([bx, bz], i, line) => {
+      // The tunnel passes under the tower at (33, 552), so the foot there stays in the rock over its vault.
+      if (i) addWallSegment(stone, line[i - 1]![0], line[i - 1]![1], bx, bz, 3.0, 8.5, stoneTile, i % 2 ? 72 : 0, bz === 552 || bz === 600 ? 5 : 12, 12);
+    });
     // The southern curtain crosses the tunnel. Key the foot into rock above its crown.
-    addWallSegment(stone, 78, 650, -48, 680, 2.8, 8.0, stoneTile, 75, 4);
+    addWallSegment(stone, 30, 661.4, -48, 680, 2.8, 8.0, stoneTile, 75, 4, 16);
     addWallSegment(stone, -48, 680, -64, 480, 2.8, 8.5, stoneTile, 80);
     // Split western Solomonic city wall cleanly at the Givati defensive moat rims with twin flanking corner bastions
     // and an SE moat corner bastion, all anchored deeply below the carved moat floor.
@@ -1609,55 +1593,75 @@ function buildArchaeologicalLandmarks(
     addOphelComplex(12, 50, 275, 290, 5.2, 'south');   // Upper East Ophel Chancery Courtyard
     addOphelComplex(12, 50, 294, 309, 5.0, 'west');    // Lower East Ophel Royal Treasury Wing
 
-    // The Stepped Stone Structure, in Area G south-east of the Givati moat (z = 361..390): the glacis, and the houses on it.
+    // The Stepped Stone Structure, in Area G on the eastern crest of Ir David (31.7738° N, 35.2360° E): a mantle of stone courses
+    // over the slope, about 18 m high. The House of Ahiel and the House of the Bullae were built later on terraces cut into it.
     // It is one find, so nothing else in the city is built or named after it.
     {
       const agStone: THREE.BufferGeometry[] = [];
       const agRoof: THREE.BufferGeometry[] = [];
       const agCedar: THREE.BufferGeometry[] = [];
       const agPave: THREE.BufferGeometry[] = [];
+      const box = (parts: THREE.BufferGeometry[], tile: readonly [number, number]) =>
+        (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => addBoxMeshPart(parts, x0, x1, y0, y1, z0, z1, tile);
+      const [agS, agC] = [box(agStone, stoneTile), box(agCedar, cedarTile)];
       const addAgRoof = (x0: number, x1: number, z0: number, z1: number, y0: number): void => {
         const pt = 0.52, ph = 0.65;
-        addBoxMeshPart(agRoof, x0 + pt * 0.4, x1 - pt * 0.4, y0, y0 + 0.26, z0 + pt * 0.4, z1 - pt * 0.4, paveTile);
-        addBoxMeshPart(agStone, x0, x1, y0, y0 + ph, z0, z0 + pt, stoneTile);
-        addBoxMeshPart(agStone, x0, x1, y0, y0 + ph, z1 - pt, z1, stoneTile);
-        addBoxMeshPart(agStone, x0, x0 + pt, y0, y0 + ph, z0 + pt, z1 - pt, stoneTile);
-        addBoxMeshPart(agStone, x1 - pt, x1, y0, y0 + ph, z0 + pt, z1 - pt, stoneTile);
+        addBoxMeshPart(agRoof, x0 + pt * 0.4, x1 - pt * 0.4, y0 + 0.01, y0 + 0.26, z0 + pt * 0.4, z1 - pt * 0.4, paveTile);
+        agS(x0, x1, y0, y0 + ph, z0, z0 + pt);
+        agS(x0, x1, y0, y0 + ph, z1 - pt, z1);
+        agS(x0, x0 + pt, y0, y0 + ph, z0 + pt, z1 - pt);
+        agS(x1 - pt, x1, y0, y0 + ph, z0 + pt, z1 - pt);
       };
-      // 6 cascading stepped limestone retaining glacis terraces dropping down the eastern Kidron slope.
-      const glacisSteps = 6;
-      const gTopBase = terrainHeightAt(80, 376) + 2.8;
-      const gBotBase = terrainHeightAt(118, 376) + 0.4;
-      for (let i = 0; i < glacisSteps; i++) {
-        const f0 = i / glacisSteps;
-        const xA = 80 + i * 6.3;
-        const xB = xA + 6.9;
-        const top = THREE.MathUtils.lerp(gTopBase, gBotBase, f0);
-        const foot = footprintTerrainMin(xA, xB, 362, 390) - 16;
-        addBoxMeshPart(agStone, xA, xB, foot, top, 362, 390, stoneTile);
-      }
-      // The podium on the crest above the glacis (x = 60..84, z = 363..388), where the find that is named the Large Stone
-      // Structure lies. Here it carries the House of Ahiel and the House of Bullae.
-      const podY = terrainHeightAt(72, 375) + 1.8;
-      const podFoot = footprintTerrainMin(60, 84, 363, 388) - 12;
-      addBoxMeshPart(agStone, 60, 84, podFoot, podY - 0.18, 363, 388, stoneTile);
-      addBoxMeshPart(agPave, 60.5, 83.5, podY - 0.18, podY, 363.5, 387.5, paveTile);
-      // Classic First Temple four-room stone-pillar house (House of Ahiel, north terrace z = 364.5..375.5).
-      addBoxMeshPart(agStone, 62, 79, podY, podY + 4.4, 364.5, 367.2, stoneTile); // rear transverse room
-      addBoxMeshPart(agStone, 62, 65.2, podY, podY + 3.9, 367.2, 375.2, stoneTile); // west side room
-      addBoxMeshPart(agStone, 75.8, 79, podY, podY + 3.9, 367.2, 375.2, stoneTile); // east side room
-      // Four monolithic limestone courtyard roof pillars framing the central court.
-      for (const px of [68.2, 72.8]) {
-        for (const pz of [369.0, 373.4]) {
-          addBoxMeshPart(agStone, px - 0.32, px + 0.32, podY, podY + 3.6, pz - 0.32, pz + 0.32, stoneTile);
+      const [north, south, crest, courses, run] = [457, 499, -4.4, 26, 1.42];
+      const head = Math.max(...[460, 470, 478, 486, 496].map((z) => terrainHeightAt(crest + 3, z))) + 2.4;
+      const toe = terrainHeightAt(crest + courses * run, 478) + 0.8;
+      // The first courses are nearly level, like the crest. Then the mantle falls evenly to the wall of the city.
+      const topOf = (i: number) => THREE.MathUtils.lerp(head, toe, Math.max(0, i - 3) / (courses - 4));
+      const footOf = (x0: number, x1: number, z0: number, z1: number) => footprintTerrainMin(x0, x1, z0, z1) - 9;
+      /** Courses `from` to `to` of the mantle between two lines. */
+      const mantle = (from: number, to: number, z0: number, z1: number) => {
+        for (let i = from; i < to; i++) {
+          const x0 = crest + i * run;
+          agS(x0, x0 + run, footOf(x0, x0 + run, z0, z1), topOf(i), z0, z1);
         }
+      };
+      mantle(0, courses, 470, 486);
+      /**
+       * On each side of the open mantle a terrace is cut into it for one house, where the slope begins. The back of the house
+       * stands in the slope, and its floor is level with the ground in front of that. Returns the west side and the floor.
+       */
+      const terrace = (from: number, z0: number, z1: number): readonly [number, number] => {
+        const [x0, x1] = [crest + from * run, crest + (from + 9) * run];
+        const y = Math.max(...[0, 0.5, 1].flatMap((f) => [z0, (z0 + z1) / 2, z1].map((z) => gradedTerrainHeightAt(x0 + 3.7 + f * (x1 - x0 - 3.7), z)))) + 0.12;
+        mantle(0, from, z0, z1);
+        agS(x0, x1, footOf(x0, x1, z0, z1), y - 0.18, z0, z1);
+        addBoxMeshPart(agPave, x0, x1 - 0.6, y - 0.18, y, z0 + 0.6, z1 - 0.6, paveTile);
+        agS(x1 - 0.6, x1, y - 0.18, y + 0.9, z0, z1);
+        mantle(from + 9, courses, z0, z1);
+        return [x0, y];
+      };
+      // The House of Ahiel, a four-room house of the days of Bayis Rishon: a room across the back, a room on each side, and a
+      // court with four pillars that hold the roof.
+      {
+        const [x, y] = terrace(9, north, 470);
+        const [ax0, ax1, az0, az1] = [x + 0.6, x + 11.4, 458.2, 468.8];
+        agS(ax0, ax0 + 2.8, y - 0.1, y + 4.4, az0, az1);
+        agS(ax0 + 2.8, ax1, y - 0.1, y + 3.9, az0, az0 + 2.9);
+        agS(ax0 + 2.8, ax1, y - 0.1, y + 3.9, az1 - 2.9, az1);
+        for (const px of [ax0 + 5.4, ax0 + 8.8]) for (const pz of [az0 + 3.9, az1 - 3.9]) {
+          agS(px - 0.32, px + 0.32, y - 0.1, y + 3.9, pz - 0.32, pz + 0.32);
+        }
+        agC(ax0 + 2.8, ax1 + 0.1, y + 3.9, y + 4.4, az0 - 0.1, az1 + 0.1);
+        addAgRoof(ax0, ax1, az0, az1, y + 4.4);
       }
-      addBoxMeshPart(agCedar, 61.9, 79.1, podY + 3.9, podY + 4.4, 367.0, 375.3, cedarTile);
-      addAgRoof(62.0, 79.0, 364.5, 375.2, podY + 4.4);
-      // Adjacent House of Bullae archive hall overlooking Kidron & Gihon (south terrace z = 378..386.5).
-      addBoxMeshPart(agStone, 62.5, 81.5, podY, podY + 4.2, 378.0, 386.5, stoneTile);
-      addBoxMeshPart(agCedar, 62.3, 81.7, podY + 4.2, podY + 4.65, 377.8, 386.7, cedarTile);
-      addAgRoof(62.5, 81.5, 378.0, 386.5, podY + 4.65);
+      // The House of the Bullae, over the Kidron and the Gichon.
+      {
+        const [x, y] = terrace(6, 486, south);
+        const [ax0, ax1, bz0, bz1] = [x + 0.6, x + 11.4, 487.4, 497.6];
+        agS(ax0, ax1, y - 0.1, y + 4.2, bz0, bz1);
+        agC(ax0 - 0.2, ax1 + 0.2, y + 4.2, y + 4.65, bz0 - 0.2, bz1 + 0.2);
+        addAgRoof(ax0, ax1, bz0, bz1, y + 4.65);
+      }
 
       register(rishonOphel, makeMergedMesh('ir-david-rishon-area-g-stone', agStone, mats.limestone, 'area_g_house_of_bullae'));
       register(rishonOphel, makeMergedMesh('ir-david-rishon-area-g-roof', agRoof, mats.earthRoof, 'area_g_house_of_bullae'));
@@ -1708,44 +1712,126 @@ function buildArchaeologicalLandmarks(
     addWallSegment(ophelGateGeo, 19, 220, 88, 220, 3.6, 10.8, stoneTile, 24);
     register(rishonOphel, makeMergedMesh('ir-david-solomonic-tower-b', ophelGateGeo, mats.limestone, 'ophel_solomonic_wall_gatehouse'));
 
-    // The Spring Tower over the Gihon, 16 × 16 m of very large stones (Reich & Shukron), and Channel II. It stands against the
-    // west side of the pool, 15 cm over the kerb, and inside it the ground rises.
+    // The Spring Tower over the Gihon, 16 × 16 m of very large stones (Reich & Shukron), and Channel II. It stands on the west
+    // side of the pool, over the mouth of the tunnel, and its back is cut into the slope.
     const gihonGeo: THREE.BufferGeometry[] = [];
     const gihonWaterGeo: THREE.BufferGeometry[] = [];
     {
-      const [x0, x1, z0, z1] = [128.15, 144.15, 402.6, 418.6];
-      const foot = footprintTerrainMin(x0 - 1, x1, z0 - 1, z1 + 1) - 12;
-      const ground = terrainHeightAt((x0 + x1) / 2, (z0 + z1) / 2);
-      const top = ground + 13.5;
-      addBoxMeshPart(gihonGeo, x0, x1, foot, top, z0, z1, stoneTile);
+      const [x0, x1, z0, z1] = [GIHON.x - 15.85, GIHON.x + 0.15, GIHON.z - 8, GIHON.z + 8];
+      const foot = GIHON.bed - 6;
+      const top = GIHON.bed + 15.5;
+      // Two halves with the passage of the tunnel between them, and the rest of the tower over its vault.
+      const [passage, over] = [0.76, GIHON.bed + 6.6];
+      addBoxMeshPart(gihonGeo, x0, x1, foot, over, z0, GIHON.z - passage, stoneTile);
+      addBoxMeshPart(gihonGeo, x0, x1, foot, over, GIHON.z + passage, z1, stoneTile);
+      addBoxMeshPart(gihonGeo, x0, x1, over, top, z0, z1, stoneTile);
       // Three courses at the foot stand out, each less than the one under it. The side to the pool is plumb.
       for (let i = 0; i < 3; i++) {
         const out = 0.9 - i * 0.3;
-        addBoxMeshPart(gihonGeo, x0 - out, x1 - 0.2, foot, ground + 1.4 + i * 1.3, z0 - out, z1 + out, stoneTile);
+        const h = GIHON.bed + 1.4 + i * 1.3;
+        addBoxMeshPart(gihonGeo, x0, x1 - 0.2, foot, h, z0 - out, z0, stoneTile);
+        addBoxMeshPart(gihonGeo, x0, x1 - 0.2, foot, h, z1, z1 + out, stoneTile);
       }
       // A breastwork round the roof.
       for (const [a, b, c, d] of [[x0, x1, z0, z0 + 1.1], [x0, x1, z1 - 1.1, z1], [x0, x0 + 1.1, z0 + 1.1, z1 - 1.1], [x1 - 1.1, x1, z0 + 1.1, z1 - 1.1]] as const) {
         addBoxMeshPart(gihonGeo, a, b, top, top + 1.3, c, d, stoneTile);
       }
-      // The channel leaves the tower under its south side and goes under the city wall.
-      const [ax, az, bx, bz] = [131.5, z1 - 0.5, 117.2, 431.4];
-      const [run, yaw] = [Math.hypot(bx - ax, bz - az), Math.atan2(az - bz, bx - ax)];
-      for (let i = 0; i < 4; i++) {
-        const [x, z] = [ax + ((bx - ax) * (i + 0.5)) / 4, az + ((bz - az) * (i + 0.5)) / 4];
-        const [half, y] = [run / 8 + 0.1, terrainHeightAt(x, z) + 0.15];
-        addBoxMeshPart(gihonGeo, x - half, x + half, y - 3.5, y + 0.65, z - 1.7, z + 1.7, stoneTile, yaw);
-        addBoxMeshPart(gihonWaterGeo, x - half, x + half, y, y + 0.7, z - 1.1, z + 1.1, paveTile, yaw);
-      }
     }
-    // Open rock-cut Channel II trace running southward toward the Siloam lower slope
-    for (let i = 0; i < 14; i++) {
-      const cz0 = 430 + i * 11;
-      const cy = terrainHeightAt(118 - i * 4.2, cz0) + 0.15;
-      addBoxMeshPart(gihonGeo, 115 - i * 4.2, 118.4 - i * 4.2, cy - 3.5, cy + 0.65, cz0, cz0 + 11.2, stoneTile);
-      addBoxMeshPart(gihonWaterGeo, 115.6 - i * 4.2, 117.8 - i * 4.2, cy - 0.1, cy + 0.45, cz0, cz0 + 11.2, paveTile);
+    // Channel II leaves the tower on its south side and follows the foot of the slope towards the Shiloach. It falls 1 cm in
+    // each metre, so its line is that of the ground at that height.
+    {
+      const length = 11;
+      const level = (i: number) => GIHON.bed + 4.4 - i * length * 0.01;
+      const line = Array.from({ length: 15 }, (_, i) => {
+        const z = GIHON.z + 7.6 + i * length;
+        let [west, east] = [16, 62];
+        for (let k = 0; k < 24; k++) {
+          const x = (west + east) / 2;
+          if (terrainHeightAt(x, z) > level(i)) west = x; else east = x;
+        }
+        return [west, z] as const;
+      });
+      for (let i = 0; i < line.length - 1; i++) {
+        const [[ax, az], [bx, bz]] = [line[i]!, line[i + 1]!];
+        const [x, z, half] = [(ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) / 2 + 0.12];
+        const yaw = Math.atan2(az - bz, bx - ax);
+        const y = level(i);
+        // The bed of the channel with a kerb on each side, and the water between them.
+        addBoxMeshPart(gihonGeo, x - half, x + half, y - 4.5, y - 0.35, z - 1.7, z + 1.7, stoneTile, yaw);
+        for (const side of [-1, 1]) {
+          const [kx, kz] = [x + side * 1.4 * Math.sin(yaw), z + side * 1.4 * Math.cos(yaw)];
+          addBoxMeshPart(gihonGeo, kx - half, kx + half, y - 0.35, y + 0.65, kz - 0.3, kz + 0.3, stoneTile, yaw);
+        }
+        addBoxMeshPart(gihonWaterGeo, x - half, x + half, y - 0.35, y + 0.1, z - 1.1, z + 1.1, paveTile, yaw);
+      }
     }
     register(rishonOphel, makeMergedMesh('ir-david-gihon-spring-tower', gihonGeo, mats.limestone, 'gihon_spring_tower_channel_ii'));
     register(rishonOphel, makeMergedMesh('ir-david-gihon-channel-ii-water', gihonWaterGeo, mats.water, 'gihon_spring_tower_channel_ii', true));
+
+    // Warren's Shaft: a natural opening in the rock, 12.3 m deep, beside the first bend of the tunnel, and the stepped passage of
+    // about 45 m that leads down to its top from the slope inside the wall. All of it lies under the ground, seen from below or in
+    // a section. The passage is drawn in the rock of the model, so its line and its steps only follow the real ones in length.
+    {
+      const shaft: THREE.BufferGeometry[] = [];
+      const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => addBoxMeshPart(shaft, x0, x1, y0, y1, z0, z1, stoneTile);
+      // Its middle, 30 m west of the spring, half its width, and the heights of its foot and its top.
+      const [x, z, half, bottom, top] = [22, 557.6, 0.95, GIHON.bed + 0.2, GIHON.bed + 12.5];
+      const wall = 0.3;
+      box(x - half - wall, x - half, bottom, top, z - half - wall, z + half + wall);
+      box(x + half, x + half + wall, bottom, top + 2.5, z - half - wall, z + half + wall);
+      box(x - half, x + half, bottom, top, z - half - wall, z - half);
+      box(x - half, x + half, bottom, top, z + half, z + half + wall);
+      // The short feeder from the tunnel to the foot of the shaft is not drawn, because it would open into the walk.
+      const [entryX, entryZ] = [1.5, 533];
+      const entryY = terrainHeightAt(entryX - 3.2, entryZ - 3) + 0.15;
+      // First south along the slope, then east to the shaft.
+      const [south, east] = [z - entryZ, x - half - entryX];
+      const steps = 64;
+      const run = (south + east) / steps;
+      const [w, high] = [0.85, 2.4];
+      for (let i = 0; i < steps; i++) {
+        const from = i * run;
+        const y = THREE.MathUtils.lerp(entryY, top, (i + 1) / steps);
+        if (from + run <= south - w) box(entryX - w, entryX + w, y - 0.9, y, entryZ + from, entryZ + from + run);
+        else if (from >= south - w && from < south + w) {
+          if (from - run < south - w) box(entryX - w, entryX + w, y - 0.9, y, entryZ + from, z + w);
+        } else if (from >= south + w) box(entryX + from - south, entryX + from - south + run, y - 0.9, y, z - w, z + w);
+        // The rock on both sides and over the head, in lengths of four steps.
+        if (i % 4 || (from > south - w - 4 * run && from < south + w)) continue;
+        const [a, b, y0, y1] = [from, from + 4 * run, y - 3 * (entryY - top) / steps - 0.9, y + high];
+        if (from < south) {
+          box(entryX - w - wall, entryX - w, y0, y1, entryZ + a, entryZ + b);
+          box(entryX + w, entryX + w + wall, y0, y1, entryZ + a, entryZ + b);
+          if (i > 7) box(entryX - w, entryX + w, y1 - wall, y1, entryZ + a, entryZ + b);
+        } else {
+          const end = Math.min(entryX + b - south, x - half - wall);
+          box(entryX + a - south, end, y0, y1, z - w - wall, z - w);
+          box(entryX + a - south, end, y0, y1, z + w, z + w + wall);
+          box(entryX + a - south, end, y1 - wall, y1, z - w, z + w);
+        }
+      }
+      register(rishonOphel, makeMergedMesh('ir-david-warrens-shaft', shaft, mats.limestone, 'warrens_shaft_gihon'));
+
+      // The house over the head of the steps is an estimate. Its door looks west, to the street on the crest.
+      const entrance = estimatedParts(rishonOphel, 'warrens_shaft_gihon');
+      const house: THREE.BufferGeometry[] = [];
+      const [hx0, hx1, hz0, hz1] = [entryX - 3.6, entryX + 2.6, entryZ - 3.2, entryZ + 5.2];
+      const foot = footprintTerrainMin(hx0, hx1, hz0, hz1) - 2;
+      const roofY = entryY + 3.1;
+      const part = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => addBoxMeshPart(house, x0, x1, y0, y1, z0, z1, stoneTile);
+      part(hx0 + 0.6, hx1 - 0.6, foot, entryY, hz0 + 0.6, entryZ);
+      part(hx0 + 0.6, entryX - w - wall, foot, entryY, entryZ, hz1 - 0.6);
+      part(entryX + w + wall, hx1 - 0.6, foot, entryY, entryZ, hz1 - 0.6);
+      part(hx1 - 0.6, hx1, foot, roofY, hz0, hz1);
+      part(hx0, hx1 - 0.6, foot, roofY, hz0, hz0 + 0.6);
+      part(hx0, hx1 - 0.6, foot, roofY, hz1 - 0.6, hz1);
+      part(hx0, hx0 + 0.6, foot, roofY, hz0 + 0.6, entryZ - 1.9);
+      part(hx0, hx0 + 0.6, foot, roofY, entryZ - 0.7, hz1 - 0.6);
+      part(hx0, hx0 + 0.6, foot, entryY, entryZ - 1.9, entryZ - 0.7);
+      part(hx0, hx0 + 0.6, entryY + 2.1, roofY, entryZ - 1.9, entryZ - 0.7);
+      part(hx0 - 0.15, hx1 + 0.15, roofY, roofY + 0.4, hz0 - 0.15, hz1 + 0.15);
+      register(entrance, makeMergedMesh('ir-david-warrens-shaft-entrance-stone', house, mats.limestone));
+    }
   });
 
   // 3. Nehemiah's Reduced Eastern-Crest Wall & Northern Tower (Bayis Sheni Ezra/Nechemyah ONLY)
@@ -1759,17 +1845,22 @@ function buildArchaeologicalLandmarks(
     addWallSegment(stone, 82, 148, 86, 222, 2.5, 7.5, stoneTile, 65);
     addWallSegment(stone, 86, 222, 90, 272, 2.4, 7.5, stoneTile, 55);
     addWallSegment(stone, 90, 272, 110, 350, 2.4, 7.4, stoneTile, 0, 16, 9);
-    addWallSegment(stone, 110, 350, 104, 470, 2.4, 7.2, stoneTile, 65);
-    addWallSegment(stone, 104, 470, 72, 646, 2.4, 7.0, stoneTile, 65);
-    addWallSegment(stone, 72, 646, 4, 656, 2.4, 7.0, stoneTile, 55, 4);
+    // Along the crest over the Kidron. The Northern Tower and the wall beside it stand between the second and the third stretch.
+    addWallSegment(stone, 110, 350, 62, 408, 2.4, 7.2, stoneTile, 65);
+    addWallSegment(stone, 62, 408, 17.5, 438, 2.4, 7.2, stoneTile, 0);
+    addWallSegment(stone, 14, 470, 10, 552, 2.4, 7.0, stoneTile, 65);
+    addWallSegment(stone, 10, 552, 21, 606, 2.4, 7.0, stoneTile, 0);
+    addWallSegment(stone, 21, 606, 22, 646, 2.4, 7.0, stoneTile, 0);
+    addWallSegment(stone, 22, 646, 4, 656, 2.4, 7.0, stoneTile, 0, 4);
     addWallSegment(stone, 4, 656, -40, 656, 2.4, 7.0, stoneTile, 55);
     addWallSegment(stone, -40, 656, -48, 460, 2.4, 7.2, stoneTile, 75);
     addWallSegment(stone, -48, 460, -44, 222, 2.4, 7.5, stoneTile, 75);
-    // The Northern Tower on the crest of Area G, and the wall that abuts it: 30 m long and 5 m thick (E. Mazar, 2007–2008).
+    // The Northern Tower on the crest of Area G, at the northern edge of the Stepped Stone Structure, and the wall that abuts
+    // it: 30 m long and 5 m thick (E. Mazar, 2007–2008).
     const northernTower: THREE.BufferGeometry[] = [];
     {
-      const [x0, x1, z0, z1] = [68, 80, 364, 376];
-      const ground = terrainHeightAt(74, 370);
+      const [x0, x1, z0, z1] = [0, 12, 440, 452];
+      const ground = terrainHeightAt(6, 446);
       const foot = footprintTerrainMin(x0, x1, z0, z1) - 8;
       const top = ground + 12.5;
       addBoxMeshPart(northernTower, x0 - 0.6, x1, foot, ground + 1.6, z0 - 0.6, z1 + 0.6, stoneTile);
@@ -1777,7 +1868,7 @@ function buildArchaeologicalLandmarks(
       for (const [a, b, c, d] of [[x0, x1, z0, z0 + 0.9], [x0, x1, z1 - 0.9, z1], [x0, x0 + 0.9, z0 + 0.9, z1 - 0.9], [x1 - 0.9, x1, z0 + 0.9, z1 - 0.9]] as const) {
         addBoxMeshPart(northernTower, a, b, top, top + 1.2, c, d, stoneTile);
       }
-      addWallSegment(northernTower, x1 + 2.45, 363.4, x1 + 2.45, 393.4, 5, 6.2, stoneTile, 0, 8, 7.5);
+      addWallSegment(northernTower, x1 + 2.45, z0 - 0.6, x1 + 2.45, z0 + 29.4, 5, 6.2, stoneTile, 0, 8, 7.5);
     }
     // Short courses keep the uphill edge clear of the terrain on the steep Ezra ridge.
     addRoadStrip(pave, stone, steppedRoad(EZRA_PROMENADE_PATH, 6.0, 2, 0.35, { 3: SHILOACH_FIRST_RIM_Y }),
@@ -1891,15 +1982,16 @@ function buildArchaeologicalLandmarks(
   // belongs to the dam builder. Keep its open north inlet in Ezra too.
   const setEzraCatchment = lazyGroup('ir-david-ezra-catchment', (basin) => {
     const stone: THREE.BufferGeometry[] = [], water: THREE.BufferGeometry[] = [];
-    const north = OUTLETS.earlier.at(-1)!.end;
+    // 1 cm behind the last step of the outlet, so that the two faces do not lie in one plane.
+    const north = OUTLETS.earlier.at(-1)!.end - 0.01;
     const side = (left: number, right: number, from: number, to: number) =>
-      addBoxMeshPart(stone, left, right, -97, -87.216, from, to, stoneTile);
+      addBoxMeshPart(stone, left, right, SHILOACH.rim - 10.8, SHILOACH.rim - 1.016, from, to, stoneTile);
     side(-112, -111.04, 842, 864);
     side(-58.96, -58, 842, 864);
     side(-111.04, SHILOACH.x - INLET_HALF, 842, north);
     side(SHILOACH.x + INLET_HALF, -58.96, 842, north);
     side(-112, -58, 864, 866);
-    addWaterPlanePart(water, -111.04, -58.96, -87.6, north, 864, paveTile);
+    addWaterPlanePart(water, -111.04, -58.96, LOWER_BASIN_WATER, north, 864, paveTile);
     register(basin, makeMergedMesh('ezra-lower-basin', stone, mats.limestone, 'chizkiyahu_tunnel'));
     register(basin, makeMergedMesh('ezra-lower-water', water, mats.water, 'chizkiyahu_tunnel'));
   });
@@ -1914,9 +2006,9 @@ function buildArchaeologicalLandmarks(
     // Three flights of five wide steps with two resting landings (Reich & Shukron 2004-2009).
     // Open-air monumental basin at true 1-to-1 scale centered near [-85.1, 840.6] m.
     const px0 = -112.6, px1 = -57.6, pz0 = 812.6, pz1 = 868.6;
-    const rimY = SHILOACH_RIM, waterY = rimY - 3.6, floorY = -92.0;
+    const rimY = SHILOACH_RIM, waterY = rimY - 3.6, floorY = rimY - 5.8;
     const inletEnd = OUTLETS.bayis_sheni.at(-1)!.end + 1.8;
-    addBoxMeshPart(stone, px0 - 3, px1 + 3, -96.5, floorY, pz0 - 3, pz1 + 3, stoneTile);
+    addBoxMeshPart(stone, px0 - 3, px1 + 3, rimY - 10.3, floorY, pz0 - 3, pz1 + 3, stoneTile);
     const ring = (inset: number, run: number, y: number, parts: THREE.BufferGeometry[], tile: readonly [number, number]) => {
       const left = px0 + inset, right = px1 - inset, north = pz0 + inset, south = pz1 - inset;
       // Leave the full waterway and both stone linings out of every course.
@@ -1993,16 +2085,23 @@ function buildArchaeologicalLandmarks(
       prevStepY = treadY;
     }
     register(shiloachHerodian, makeMergedMesh('lower-plaza-and-side-street', plazaParts, mats.pave, 'pilgrimage_road_measures'));
-    for (let i = 1; i < roads.herodian.length; i++) {
-      const a = roads.herodian[i - 1], b = roads.herodian[i];
+    for (let i = 0; i < roads.herodian.length; i++) {
+      const a = roads.herodian[i]!;
       const side = marketSide(a.mz);
-      if (!side || side !== marketSide(b.mz)) continue;
+      if (!side) continue;
+      // As many courses as one stall is wide, so that no stall stands in the next one or beyond its own pavement.
+      let last = i;
+      while ((last - i + 1) * a.len < MARKET_BAY_WIDTH && roads.herodian[last + 1]?.yaw === a.yaw
+        && marketSide(roads.herodian[last + 1]!.mz) === side) last++;
+      const pitch = (last - i + 1) * a.len;
+      if (pitch < MARKET_BAY_WIDTH) continue;
+      const b = roads.herodian[last]!;
       const yaw = a.yaw + (side > 0 ? Math.PI : 0);
       const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(
         (a.mx + b.mx) / 2 - 7.55 * Math.sin(yaw), Math.max(a.y, b.y) + 0.11,
         (a.mz + b.mz) / 2 - 7.55 * Math.cos(yaw));
-      roads.markets.push({ frame, pitch: a.len + b.len });
-      i++;
+      roads.markets.push({ frame, pitch });
+      i = last;
     }
     // Under Robinson's stair, the street is flat south of u=108 amos.
     // Use its eastern sidewalk, clear of the stair foot and cistern mouths.
@@ -3263,7 +3362,8 @@ export function buildJerusalemCity(
       }
     }
     const groundY = terrainHeightAt(x, z);
-    if (groundY < -98) return null;
+    // Not on the floor of the Kidron or in the basin of the Shiloach.
+    if (groundY < SHILOACH.rim - 1.5) return null;
     const key = hashKey(cx, cz);
     const cell = ancientGrid.get(key);
     if (cell) cell.push([x, z, rad]);
@@ -3299,11 +3399,11 @@ export function buildJerusalemCity(
     const ridgeDomeMats: THREE.Matrix4[] = [];
     const ridgeDomeCols: THREE.Color[] = [];
 
-    // A. Historic Ir David Eastern Spur houses (z = 275..605, narrow ridge -52..+96)
-    for (let tries = 0; tries < 1400 && ridgeMatrices.length < 130; tries++) {
-      const z = 278 + Math.pow(ancientRand(), 0.9) * 320;
+    // A. Historic Ir David Eastern Spur houses (z = 278..672): from the Ophel (-52..+94) down the narrow ridge (-40..+12)
+    for (let tries = 0; tries < 2400 && ridgeMatrices.length < 130; tries++) {
+      const z = 278 + Math.pow(ancientRand(), 0.9) * 394;
       const westEdge = -52 + (z - 278) * 0.04;
-      const eastEdge = 94 - Math.max(0, (z - 360) * 0.14);
+      const eastEdge = 94 - Math.min(82, Math.max(0, z - 360));
       const x = westEdge + ancientRand() * (eastEdge - westEdge);
       const w = 6.2 + ancientRand() * 5.6;
       const d = 6.0 + ancientRand() * 5.6;
@@ -4408,10 +4508,9 @@ export function buildJerusalemCity(
     const roofColors: THREE.Color[] = [];
 
     // B. Broader Herodian Lower City houses outside the narrow Solomonic spur
-    for (let tries = 0; tries < 1500 && lowerMatrices.length < 160; tries++) {
-      const x = -145 + ancientRand() * 275;
-      const z = 305 + Math.pow(ancientRand(), 0.85) * 420;
-      if (z > 520 && x > 115 - (z - 520) * 0.18) continue;
+    for (let tries = 0; tries < 9000 && lowerMatrices.length < 160; tries++) {
+      const z = 305 + Math.pow(ancientRand(), 0.85) * 450;
+      const x = -145 + ancientRand() * (275 - Math.min(118, Math.max(0, z - 350)));
       const w = 6.5 + ancientRand() * 6.5;
       const d = 6.5 + ancientRand() * 6.5;
       const h = 4.5 + ancientRand() * 5.2;

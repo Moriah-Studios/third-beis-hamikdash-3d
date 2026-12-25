@@ -289,13 +289,13 @@ export const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'rishon-gihon',
       sourceId: 'gihon_spring_tower_channel_ii',
-      posM: [136, -36, 411],
-      camPosM: [208, -4, 435],
+      posM: [44, -86, 552],
+      camPosM: [122, -72, 588],
       fov: 48,
       title: { en: 'Gihon Spring Tower', he: 'מגדל מעיין הגיחון' },
       note: {
-        en: 'Tower guarding the spring and Channel II. The spring’s place here and the 150-step stair down to the tunnel are schematic, so that you can walk it.',
-        he: 'מגדל השומר על המעיין ועל תעלה 2. מקום המעיין כאן ו־150 המדרגות היורדות אל הנקבה סכמטיים, כדי שאפשר יהיה ללכת בה.',
+        en: 'Tower of very large stones over the spring, at the foot of the slope, 108 m below the Even HaShtiyah. Wade in from the pool to walk Chizkiyahu’s Tunnel to the Shiloach.',
+        he: 'מגדל מאבנים גדולות מאוד על המעיין, בתחתית המדרון, 108 מ׳ מתחת לאבן השתייה. מן הבריכה נכנסים במים אל נקבת חזקיהו והולכים בה עד השילוח.',
       },
     },
     {
@@ -314,13 +314,13 @@ export const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'rishon-bullae',
       sourceId: 'house_of_bullae',
-      posM: [42, -32, 368],
-      camPosM: [110, 6, 398],
+      posM: [9, -62, 492],
+      camPosM: [82, -44, 520],
       fov: 46,
       title: { en: 'House of Bullae', he: 'בית הבולות' },
       note: {
-        en: 'Area G archive burnt in 586 BCE preserving dozens of Hebrew seal impressions including Gemaryahu ben Shafan.',
-        he: 'ארכיון שטח ג׳ שנשרף בחורבן הבית ושימר עשרות טביעות חותם עבריות ובהן גמריהו בן שפן.',
+        en: 'Archive on a terrace of the Stepped Stone Structure (Area G), burnt in 586 BCE. It held dozens of Hebrew seal impressions, including Gemaryahu ben Shafan.',
+        he: 'ארכיון על מדרגה במבנה האבן המדורג (שטח ג׳), שנשרף בחורבן הבית. נמצאו בו עשרות טביעות חותם עבריות ובהן גמריהו בן שפן.',
       },
     },
     {
@@ -366,8 +366,8 @@ export const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'ezra-nehemiah-tower',
       sourceId: 'nehemiah_wall_northern_tower',
-      posM: [73, -34, 375],
-      camPosM: [152, 6, 422],
+      posM: [8, -46, 448],
+      camPosM: [88, -24, 492],
       fov: 48,
       title: { en: 'Nehemiah Northern Tower', he: 'מגדל נחמיה הצפוני' },
       note: {
@@ -491,8 +491,8 @@ export const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'sheni-shiloach',
       sourceId: 'shiloach_pilgrimage',
-      posM: [-85, -82, 840],
-      camPosM: [-25, -36, 755],
+      posM: [-85, -102.7, 840],
+      camPosM: [-25, -62, 755],
       fov: 50,
       title: { en: 'Pool of Shiloach', he: 'בריכת השילוח' },
       note: {
@@ -738,6 +738,12 @@ const JOURNEY_STATIONS: readonly JourneyStation[] = [
 
 const STYLE_ID = 'vc-context-overlays-style';
 
+/**
+ * The three rows of text on the Horizon Compass, in px from its top edge, each `line` px high: the directions, the landmarks
+ * and the degrees. No row reaches into the next, so the degrees never lie on the name of a landmark.
+ */
+export const COMPASS_ROWS = { height: 48, line: 12, directions: 3, landmarks: 18, degrees: 32 } as const;
+
 const OVERLAY_CSS = `
 .vc-root[hidden] { display: none !important; }
 
@@ -875,7 +881,7 @@ const OVERLAY_CSS = `
   left: 50%;
   transform: translateX(-50%);
   width: min(380px, calc(100vw - 32px));
-  height: 48px;
+  height: ${COMPASS_ROWS.height}px;
   z-index: var(--z-hud-ambient, 10);
   pointer-events: none;
   border: 1px solid var(--hud-hair, rgba(224, 190, 90, 0.42));
@@ -899,7 +905,7 @@ const OVERLAY_CSS = `
   left: 50%;
   top: 0;
   width: 2px;
-  height: 9px;
+  height: 4px;
   transform: translateX(-50%);
   background: var(--hud-gold, #e0be5a);
   border-radius: 0 0 2px 2px;
@@ -908,9 +914,10 @@ const OVERLAY_CSS = `
 .vc-compass-deg {
   position: absolute;
   left: 50%;
-  bottom: 3px;
+  top: ${COMPASS_ROWS.degrees}px;
   transform: translateX(-50%);
   font-size: 11px;
+  line-height: ${COMPASS_ROWS.line}px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   color: var(--hud-gold, #e0be5a);
@@ -919,44 +926,43 @@ const OVERLAY_CSS = `
 .vc-compass-tick {
   position: absolute;
   left: 50%;
-  top: 4px;
+  top: ${COMPASS_ROWS.directions - 3}px;
   display: flex;
   flex-direction: column;
   align-items: center;
   color: var(--hud-ivory, #f6efe0);
   font-size: 11px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: ${COMPASS_ROWS.line}px;
   white-space: nowrap;
   will-change: transform, opacity;
 }
 .vc-compass-tick[hidden] { display: none !important; }
 .vc-compass-tick-bar {
   width: 1px;
-  height: 6px;
-  margin-bottom: 2px;
+  height: 2px;
+  margin-bottom: 1px;
   background: rgba(246, 239, 224, 0.55);
 }
 .vc-compass-mark {
   position: absolute;
   left: 50%;
-  top: 5px;
+  top: ${COMPASS_ROWS.landmarks - 3}px;
   display: flex;
   flex-direction: column;
   align-items: center;
   color: #f3d283;
   font-size: 11px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: ${COMPASS_ROWS.line}px;
   white-space: nowrap;
   will-change: transform, opacity;
 }
 .vc-compass-mark[hidden] { display: none !important; }
 .vc-compass-mark-dot {
-  width: 4px;
-  height: 4px;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
-  margin-bottom: 2px;
   background: var(--hud-gold, #e0be5a);
 }
 
@@ -2077,7 +2083,7 @@ export function createContextPinsController(cb: ContextPinsCallbacks): ContextPi
             }
             if (node.el.hidden) node.el.hidden = false;
             const px = diff * COMPASS_PX_PER_DEG;
-            node.el.style.transform = `translate3d(${px.toFixed(1)}px, 21px, 0) translateX(-50%)`;
+            node.el.style.transform = `translate3d(${px.toFixed(1)}px, 0, 0) translateX(-50%)`;
             node.el.style.opacity = String(Math.max(0.2, 1 - Math.abs(diff) / COMPASS_HALF_FOV_DEG).toFixed(2));
           }
         }
