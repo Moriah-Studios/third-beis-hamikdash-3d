@@ -25581,7 +25581,7 @@ async function checkAccountsSharingLoaderAdminUx(vite) {
   order(mainSrc, 'function langPickedBeforeBoot()', 'option.defaultSelected', 'const picked = langPickedBeforeBoot();');
   order(mainSrc, "eraStatusEl.setAttribute('role', 'status');", 'ui.appendChild(eraStatusEl);');
   assert.equal(mainSrc.split('return toastAccountError(').length - 1, 3, 'Each quick save must show why it failed');
-  order(read('index.html'), 'id="loader-slow-live"', 'role="status"', 'id="loader-slow"');
+  order(read('index.html'), 'id="loader-actions"', 'id="loader-slow-live"', 'role="status"', 'id="loader-slow"');
   const baseCss = read('src/styles/base.css');
   assert.match(baseCss, /\.loader-top\s*\{[^}]*minmax\(0, 1fr\)/, 'The opening screen must not be wider than a phone');
   assert.match(baseCss, /\.loader-ultra-low-btn\s*\{[^}]*max-width: 100%/);
