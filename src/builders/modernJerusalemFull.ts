@@ -3,13 +3,13 @@
  *
  * Streams Greater Jerusalem (`±6.5 km` around Even HaShtiyah) from compact `JMCH` v1 binary chunks
  * generated from free OpenFreeMap Z14 open data:
- *   - 30,000–50,000 unthinned 3D Jerusalem buildings (flat limestone, pitched terracotta, civic & towers)
- *   - Hundreds of km of draped OSM avenues, streets, paths & Jerusalem Light Rail with warm night accent strips
- *   - Tens of thousands of instanced city trees (Mediterranean cypress + rounded olive/Aleppo pine)
+ *   - 35,000–48,000 deduplicated 3D Jerusalem buildings (flat limestone, star-shaped terracotta roofs, civic & towers)
+ *   - ~2,200+ km of runtime-draped OSM avenues, streets, paths, Jerusalem Light Rail & heavy rail
+ *   - Tens of thousands of per-chunk spatially culled instanced trees with 2-level distance LODs
  *   - 5 new hero modern landmarks complementing (never duplicating) the 17 landmarks in `jerusalemCity.ts`:
  *       1. Mahane Yehuda Shuk
  *       2. Mamilla Avenue (Alrov Promenade)
- *       3. Waldorf Astoria / Historic Palace Hotel
+ *       3. Waldorf Astoria / Historic Palace Hotel (exact OSM 26–28 Agron St footprint)
  *       4. Teddy Stadium & Pais Arena (Malha)
  *       5. Notre Dame de France & David Citadel Crescent (facing New Gate)
  *
@@ -19,11 +19,26 @@
  *   - `0` `THREE.PointLight` constructors, `TB_NO_POINT_LIGHTS: ''` on every material
  *   - `THREE.FrontSide` on every material (`0` `DoubleSide`)
  *   - 100% indexed `BufferGeometry` (zero non-indexed conversions), exact-sized typed arrays (zero oversized subarray pinning)
- *   - Clean `.dispose()` releasing every geometry, material, texture, and aborting in-flight chunk fetches
+ *   - Dynamic sacred-boundary filtering (`shownMountHalf()` + `amahStandard` 48 / 54 / 57.6 cm)
+ *   - Per-request AbortController cancellation, bounded backoff / permanent 4xx give-up, and leak-free `.dispose()`
  */
 import * as THREE from 'three';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
-import { drawnTerrainHeightAt, terrainHeightAt, type QualityPreset } from '../engine/scene';
+import {
+  drawnTerrainHeightAt,
+  shownMountHalf,
+  terrainHeightAt,
+  type MountApproachSpec,
+  type QualityPreset,
+} from '../engine/scene';
+import {
+  HERODIAN_WALLS_AMOS,
+  HERODIAN_WORLD_METERS,
+  TODAY_MOUNT,
+  offsetToWorldMeters,
+  type Point2,
+} from '../data/herodianMount';
+import { BASE_AMAH_METERS, SACRED_POINT_X } from '../data/units';
 
 // ---------------------------------------------------------------------------
 // Public Types & Manifest Schema
@@ -70,6 +85,43 @@ export interface ModernCityManifest {
   readonly chunks: readonly ModernChunkManifestEntry[];
 }
 
+export interface SacredBoundaryOptions {
+  /** Half-side of Har HaBayis in canonical amos (250 for 500x500 amah, 1500 for 500-reed). */
+  readonly mountHalfAmos?: number;
+  /** Length of one amah in meters (0.48, 0.54, or 0.576). */
+  readonly amahMeters?: number;
+  /** Additional horizontal safety margin beyond the sacred boundary wall (m). Default 2.0. */
+  readonly clearanceMeters?: number;
+}
+
+export interface Rect2 {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export interface ExclusionZone {
+  readonly id: string;
+  readonly poly: readonly Point2[];
+  readonly pad: number;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export interface DecodeJmchOptions {
+  /** True when scene terrain renders coarse stride-2 polar triangles (`low` / `ultra_low`). */
+  readonly coarseTerrain?: boolean;
+  /** Active sacred Har HaBayis exclusion rectangle in world meters. */
+  readonly sacredRect?: Rect2 | null;
+  /** Maximum road class code to emit (`0..7`). Defaults to `7` (all). */
+  readonly maxRoadClass?: number;
+  /** Minimum building footprint area (m^2) to keep on ultra-lean mobile tiers. Defaults to `0`. */
+  readonly minBuildingAreaSqM?: number;
+}
+
 export interface ModernJerusalemFullOptions {
   /** Base URL ending with `/` where `manifest.json` and `chunks/*.bin` live. */
   readonly baseUrl?: string;
@@ -77,9 +129,11 @@ export interface ModernJerusalemFullOptions {
   readonly fetcher?: (url: string, signal?: AbortSignal) => Promise<Response>;
   /** Initial quality tier (updated dynamically via `update()`). */
   readonly quality?: QualityPreset;
+  /** Optional initial active sacred boundary (`harHabayis` Shittah & `amahStandard`). */
+  readonly sacredBoundary?: SacredBoundaryOptions;
   /** Optional callback fired whenever a streamed chunk mounts into the scene graph. */
   readonly onChunkLoaded?: (chunkId: string, chunkGroup: THREE.Group) => void;
-  /** Include the outer 4.55–6.8 km hillside skirt supporting Malha/Gilo/Ramot/Pisgat Ze'ev. Default `true`. */
+  /** Include the outer 4.54–6.90 km hillside skirt supporting Malha/Gilo/Ramot/Pisgat Ze'ev. Default `true`. */
   readonly includeOuterTerrainSkirt?: boolean;
 }
 
@@ -93,10 +147,14 @@ export interface ModernJerusalemFullStats {
   readonly treesLoaded: number;
   readonly activeTreeInstances: number;
   readonly totalTriangles: number;
+  readonly drawCalls: number;
+  readonly bufferBytes: number;
+  readonly bufferMiB: number;
   readonly visible: boolean;
   readonly quality: QualityPreset;
   readonly nightFactor: number;
   readonly landmarksCount: number;
+  readonly treePoolBuilds: number;
 }
 
 export interface ModernJerusalemFullController {
@@ -105,7 +163,13 @@ export interface ModernJerusalemFullController {
   readonly chunksGroup: THREE.Group;
   readonly treesGroup: THREE.Group;
   readonly manifestReady: Promise<void> | null;
-  update(cameraWorldPos: THREE.Vector3, solarHour: number, quality: QualityPreset): void;
+  update(
+    cameraWorldPos: THREE.Vector3,
+    solarHour: number,
+    quality: QualityPreset,
+    sacredBoundary?: SacredBoundaryOptions,
+  ): void;
+  setSacredBoundary(boundary: SacredBoundaryOptions): void;
   setVisible(visible: boolean): void;
   flushPendingLoads(): Promise<void>;
   getStats(): ModernJerusalemFullStats;
@@ -116,6 +180,7 @@ export interface DecodedJmchChunk {
   readonly originX: number;
   readonly originZ: number;
   readonly buildingCount: number;
+  readonly keptBuildings: number;
   readonly roadPolyCount: number;
   readonly treeCount: number;
   readonly wallsGeo: THREE.BufferGeometry | null;
@@ -123,13 +188,606 @@ export interface DecodedJmchChunk {
   readonly pitchedRoofsGeo: THREE.BufferGeometry | null;
   readonly roadsGeo: THREE.BufferGeometry | null;
   readonly roadNightGeo: THREE.BufferGeometry | null;
-  /** Packed stride-5 array: `[x, y, z, scale, kindByte]` per tree. */
+  /** Packed stride-5 array: `[x, y, z, scale, kindByte]` per filtered, terrain-grounded tree. */
   readonly treeRecords: Float32Array;
   readonly triangles: number;
+  readonly bufferBytes: number;
 }
 
 // ---------------------------------------------------------------------------
-// Constants & Tier Budgets
+// Single-Source-of-Truth Outer Terrain Skirt Geometry & Barycentric Height
+// ---------------------------------------------------------------------------
+
+/**
+ * Polar outer hillside skirt bridging `TERRAIN_RADIUS = 4600 m` out to `6900 m`
+ * so Malha, Gilo, Ramot, and Pisgat Ze'ev sit on continuous sculpted Judean hills.
+ */
+export const OUTER_SKIRT_SPEC = {
+  angularSegs: 192,
+  radialSegs: 34,
+  rTuck: 4540,
+  rJoin: 4600,
+  rOuter: 6900,
+} as const;
+
+function outerSkirtRadiusAtRing(r: number): number {
+  const { radialSegs, rTuck, rJoin, rOuter } = OUTER_SKIRT_SPEC;
+  if (r <= 0) return rTuck;
+  if (r === 1) return rJoin;
+  const t = (r - 1) / (radialSegs - 1);
+  return rJoin + (rOuter - rJoin) * t;
+}
+
+function outerSkirtVertexHeight(r: number, a: number): [number, number, number] {
+  const { angularSegs } = OUTER_SKIRT_SPEC;
+  const rad = outerSkirtRadiusAtRing(r);
+  const ang = ((a % angularSegs) / angularSegs) * Math.PI * 2;
+  const wx = Math.cos(ang) * rad;
+  const wz = Math.sin(ang) * rad;
+  // Ring 0 tucks -1.2 m cleanly underneath scene.ts's 4600 m edge; ring 1 sits -0.15 m to prevent seam z-fighting; rings 2..N sit exact.
+  const dip = r === 0 ? -1.2 : r === 1 ? -0.15 : 0;
+  return [wx, terrainHeightAt(wx, wz) + dip, wz];
+}
+
+function triBarycentricY(
+  x: number,
+  z: number,
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  c: readonly [number, number, number],
+): number | null {
+  const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+  if (Math.abs(det) < 1e-9) return null;
+  const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+  const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+  const w = 1 - u - v;
+  return u >= -1e-4 && v >= -1e-4 && w >= -1e-4 ? u * a[1] + v * b[1] + w * c[1] : null;
+}
+
+/**
+ * Exact barycentric elevation of the rendered `outerHillsideSkirt` triangle at world `(x, z)`.
+ * Matches the exact vertex grid and `(i0, i1, i2) / (i1, i3, i2)` split of `buildOuterHillsideSkirt()`.
+ */
+export function outerSkirtHeightAt(x: number, z: number): number {
+  const { angularSegs, radialSegs, rTuck, rJoin, rOuter } = OUTER_SKIRT_SPEC;
+  const rad = Math.hypot(x, z);
+  if (rad <= rTuck || rad >= rOuter) return terrainHeightAt(x, z);
+
+  let ang = Math.atan2(z, x);
+  if (ang < 0) ang += Math.PI * 2;
+  const af = (ang / (Math.PI * 2)) * angularSegs;
+  const a0 = Math.floor(af) % angularSegs;
+  const a1 = (a0 + 1) % angularSegs;
+
+  let r0: number;
+  if (rad < rJoin) {
+    r0 = 0;
+  } else {
+    const t = (rad - rJoin) / (rOuter - rJoin);
+    r0 = Math.min(radialSegs - 1, 1 + Math.floor(t * (radialSegs - 1)));
+  }
+
+  const testRing = (ri: number): number | null => {
+    if (ri < 0 || ri >= radialSegs) return null;
+    const v00 = outerSkirtVertexHeight(ri, a0);
+    const v01 = outerSkirtVertexHeight(ri, a1);
+    const v10 = outerSkirtVertexHeight(ri + 1, a0);
+    const v11 = outerSkirtVertexHeight(ri + 1, a1);
+    return triBarycentricY(x, z, v00, v01, v10) ?? triBarycentricY(x, z, v01, v11, v10);
+  };
+
+  return (
+    testRing(r0) ??
+    testRing(r0 + 1) ??
+    testRing(r0 - 1) ??
+    terrainHeightAt(x, z)
+  );
+}
+
+/**
+ * Exact elevation of the rendered terrain surface (either `scene.ts` polar terrain inside 4.6 km
+ * or `outerHillsideSkirt` beyond 4.6 km) for fine (`coarse=false`) or coarse (`coarse=true`) quality tiers.
+ * Bridges the narrow `4575..4620 m` polar-chord seam continuously so coarse stride-2 chord edges
+ * never trigger a step discontinuity when draping roads across `TERRAIN_RADIUS = 4600 m`.
+ */
+export function renderedTerrainHeightAt(x: number, z: number, coarse = false): number {
+  const rad = Math.hypot(x, z);
+  if (rad <= 4575) return drawnTerrainHeightAt(x, z, coarse);
+  if (rad >= 4620) return outerSkirtHeightAt(x, z);
+  const inv = 1 / rad;
+  const yIn = drawnTerrainHeightAt(x * 4575 * inv, z * 4575 * inv, coarse);
+  const yOut = outerSkirtHeightAt(x * 4620 * inv, z * 4620 * inv);
+  const t = (rad - 4575) / 45;
+  return yIn + (yOut - yIn) * t;
+}
+
+/** Exact min/max terrain elevation across continuous, fine polar, coarse polar, and outer skirt triangles. */
+export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; max: number } {
+  const rad = Math.hypot(x, z);
+  const cont = terrainHeightAt(x, z);
+  const rf = renderedTerrainHeightAt(x, z, false);
+  const rc = renderedTerrainHeightAt(x, z, true);
+  if (rad < 4540) {
+    return {
+      min: Math.min(cont, rf, rc),
+      max: Math.max(cont, rf, rc),
+    };
+  }
+  const skirt = outerSkirtHeightAt(x, z);
+  if (rad > 4620) {
+    return { min: Math.min(cont, rf, rc, skirt), max: Math.max(cont, rf, rc, skirt) };
+  }
+  const fine = drawnTerrainHeightAt(x, z, false);
+  const coarse = drawnTerrainHeightAt(x, z, true);
+  return {
+    min: Math.min(cont, rf, rc, fine, coarse, skirt),
+    max: Math.max(cont, rf, rc, fine, coarse, skirt),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 2D Computational Geometry Helpers (Shared by Builder, Runtime & Test Suite)
+// ---------------------------------------------------------------------------
+
+/**
+ * Converts a local axis-aligned rectangle `[-hx..+hx] x [-hz..+hz]` centered at `(cx, cz)`
+ * rotated by Three.js `Matrix4.makeRotationY(yaw)` into its exact 4 world XZ corners.
+ * Note Three.js Y-rotation: `worldX = cx + lx*cos(yaw) + lz*sin(yaw)`, `worldZ = cz - lx*sin(yaw) + lz*cos(yaw)`.
+ */
+export function rectToWorldPoly(
+  cx: number,
+  cz: number,
+  hx: number,
+  hz: number,
+  yaw = 0,
+): readonly Point2[] {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const pt = (lx: number, lz: number): Point2 => [cx + lx * c + lz * s, cz - lx * s + lz * c];
+  return [pt(-hx, -hz), pt(hx, -hz), pt(hx, hz), pt(-hx, hz)];
+}
+
+export function pointInPolyXZ(px: number, pz: number, poly: readonly Point2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i]![0];
+    const zi = poly[i]![1];
+    const xj = poly[j]![0];
+    const zj = poly[j]![1];
+    const intersect =
+      (zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / ((zj - zi) || 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function pointToSegDistSq(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-10) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  const ddx = px - (ax + t * dx);
+  const ddz = pz - (az + t * dz);
+  return ddx * ddx + ddz * ddz;
+}
+
+export function segmentsIntersect(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  dx: number,
+  dz: number,
+): boolean {
+  const orient = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number): number =>
+    (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  const onSeg = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number): boolean =>
+    rx >= Math.min(px, qx) - 1e-9 &&
+    rx <= Math.max(px, qx) + 1e-9 &&
+    rz >= Math.min(pz, qz) - 1e-9 &&
+    rz <= Math.max(pz, qz) + 1e-9;
+
+  const o1 = orient(ax, az, bx, bz, cx, cz);
+  const o2 = orient(ax, az, bx, bz, dx, dz);
+  const o3 = orient(cx, cz, dx, dz, ax, az);
+  const o4 = orient(cx, cz, dx, dz, bx, bz);
+
+  if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) {
+    return true;
+  }
+  if (Math.abs(o1) <= 1e-9 && onSeg(ax, az, bx, bz, cx, cz)) return true;
+  if (Math.abs(o2) <= 1e-9 && onSeg(ax, az, bx, bz, dx, dz)) return true;
+  if (Math.abs(o3) <= 1e-9 && onSeg(cx, cz, dx, dz, ax, az)) return true;
+  if (Math.abs(o4) <= 1e-9 && onSeg(cx, cz, dx, dz, bx, bz)) return true;
+  return false;
+}
+
+export function pointToPolyDistance(px: number, pz: number, poly: readonly Point2[]): number {
+  if (pointInPolyXZ(px, pz, poly)) return 0;
+  let minD2 = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const d2 = pointToSegDistSq(px, pz, poly[j]![0], poly[j]![1], poly[i]![0], poly[i]![1]);
+    if (d2 < minD2) minD2 = d2;
+  }
+  return Math.sqrt(minD2);
+}
+
+export function segmentToPolyDistance(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  poly: readonly Point2[],
+): number {
+  if (pointInPolyXZ(ax, az, poly) || pointInPolyXZ(bx, bz, poly)) return 0;
+  let minD2 = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const px = poly[j]![0];
+    const pz = poly[j]![1];
+    const qx = poly[i]![0];
+    const qz = poly[i]![1];
+    if (segmentsIntersect(ax, az, bx, bz, px, pz, qx, qz)) return 0;
+    const d1 = pointToSegDistSq(ax, az, px, pz, qx, qz);
+    const d2 = pointToSegDistSq(bx, bz, px, pz, qx, qz);
+    const d3 = pointToSegDistSq(px, pz, ax, az, bx, bz);
+    if (d1 < minD2) minD2 = d1;
+    if (d2 < minD2) minD2 = d2;
+    if (d3 < minD2) minD2 = d3;
+  }
+  return Math.sqrt(minD2);
+}
+
+export function polyToPolyDistance(polyA: readonly Point2[], polyB: readonly Point2[]): number {
+  for (const p of polyA) {
+    if (pointInPolyXZ(p[0], p[1], polyB)) return 0;
+  }
+  for (const q of polyB) {
+    if (pointInPolyXZ(q[0], q[1], polyA)) return 0;
+  }
+  let minD2 = Infinity;
+  for (let i = 0, pi = polyA.length - 1; i < polyA.length; pi = i++) {
+    const ax = polyA[pi]![0];
+    const az = polyA[pi]![1];
+    const bx = polyA[i]![0];
+    const bz = polyA[i]![1];
+    for (let j = 0, pj = polyB.length - 1; j < polyB.length; pj = j++) {
+      const cx = polyB[pj]![0];
+      const cz = polyB[pj]![1];
+      const dx = polyB[j]![0];
+      const dz = polyB[j]![1];
+      if (segmentsIntersect(ax, az, bx, bz, cx, cz, dx, dz)) return 0;
+      const d1 = pointToSegDistSq(ax, az, cx, cz, dx, dz);
+      const d2 = pointToSegDistSq(cx, cz, ax, az, bx, bz);
+      if (d1 < minD2) minD2 = d1;
+      if (d2 < minD2) minD2 = d2;
+    }
+  }
+  return Math.sqrt(minD2);
+}
+
+/** True area-weighted 2D polygon centroid (stays strictly inside convex/star-shaped footprints). */
+export function polygonAreaCentroid(ring: readonly Point2[]): { cx: number; cz: number; area: number } {
+  let twiceArea = 0;
+  let cxSum = 0;
+  let czSum = 0;
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % n]!;
+    const cross = a[0] * b[1] - b[0] * a[1];
+    twiceArea += cross;
+    cxSum += (a[0] + b[0]) * cross;
+    czSum += (a[1] + b[1]) * cross;
+  }
+  if (Math.abs(twiceArea) < 1e-6) {
+    let sx = 0;
+    let sz = 0;
+    for (const p of ring) {
+      sx += p[0];
+      sz += p[1];
+    }
+    return { cx: sx / Math.max(1, n), cz: sz / Math.max(1, n), area: 0 };
+  }
+  return {
+    cx: cxSum / (3 * twiceArea),
+    cz: czSum / (3 * twiceArea),
+    area: Math.abs(twiceArea) * 0.5,
+  };
+}
+
+/**
+ * Verifies a ring is strictly star-shaped about its area-weighted centroid with positive upward (+Y)
+ * winding on EVERY fan sector and centroid strictly inside the polygon (>= 0.9 m from every edge).
+ * Prevents folded/inverted fan sectors and external apexes on L/U-shaped footprints.
+ */
+export function isStarShapedPitchedRoof(ring: readonly Point2[]): { ok: boolean; cx: number; cz: number } {
+  const n = ring.length;
+  if (n < 3) return { ok: false, cx: 0, cz: 0 };
+  const { cx, cz, area } = polygonAreaCentroid(ring);
+  if (area < 24 || !pointInPolyXZ(cx, cz, ring)) return { ok: false, cx, cz };
+
+  for (let i = 0; i < n; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % n]!;
+    // Edge-to-centroid clearance
+    if (pointToSegDistSq(cx, cz, a[0], a[1], b[0], b[1]) < 0.81) {
+      return { ok: false, cx, cz };
+    }
+    // Upward (+Y) fan triangle cross product: (b - a) × (centroid - a) -> Y = (bz - az)*(cx - ax) - (bx - ax)*(cz - az)
+    const ny = (b[1] - a[1]) * (cx - a[0]) - (b[0] - a[0]) * (cz - a[1]);
+    if (ny <= 0.25) {
+      return { ok: false, cx, cz };
+    }
+  }
+  return { ok: true, cx, cz };
+}
+
+function makeExclusionZone(id: string, poly: readonly Point2[], pad: number): ExclusionZone {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const p of poly) {
+    if (p[0] < minX) minX = p[0];
+    if (p[0] > maxX) maxX = p[0];
+    if (p[1] < minZ) minZ = p[1];
+    if (p[1] > maxZ) maxZ = p[1];
+  }
+  return { id, poly, pad, minX, maxX, minZ, maxZ };
+}
+
+// ---------------------------------------------------------------------------
+// Active Sacred Boundary Calculation (`harHabayis` Shittah & `amahStandard`)
+// ---------------------------------------------------------------------------
+
+/**
+ * Exact world-meter bounding box of the active Har HaBayis sacred boundary,
+ * pivoted on Even HaShtiyah (`SACRED_POINT_X = -124 amos`) per `templeAmosToWorldMeters`.
+ */
+export function computeSacredBoundaryRect(
+  mountHalfAmos: number,
+  amahMeters = BASE_AMAH_METERS,
+  clearanceMeters = 2.0,
+): Rect2 {
+  const scale = amahMeters / BASE_AMAH_METERS;
+  const pivotShiftX = BASE_AMAH_METERS * SACRED_POINT_X * (1 - scale);
+  const halfM = mountHalfAmos * amahMeters;
+  return {
+    minX: pivotShiftX - halfM - clearanceMeters,
+    maxX: pivotShiftX + halfM + clearanceMeters,
+    minZ: -halfM - clearanceMeters,
+    maxZ: halfM + clearanceMeters,
+  };
+}
+
+function rectToPoly(r: Rect2): readonly Point2[] {
+  return [
+    [r.minX, r.minZ],
+    [r.maxX, r.minZ],
+    [r.maxX, r.maxZ],
+    [r.minX, r.maxZ],
+  ];
+}
+
+function rectIntersectsRect(a: Rect2, b: Rect2): boolean {
+  return a.minX <= b.maxX && a.maxX >= b.minX && a.minZ <= b.maxZ && a.maxZ >= b.minZ;
+}
+
+// ---------------------------------------------------------------------------
+// Single-Source-of-Truth Landmark Footprints (17 Existing + 5 New Complexes)
+// ---------------------------------------------------------------------------
+
+/** David Citadel Hotel curved crescent segments (shared by builder geometry AND exclusion polygons). */
+const DAVID_CITADEL_CENTER = { x: -1218.0, z: 132.0, arcSegs: 7, arcRadius: 78, baseYaw: -0.30 } as const;
+
+function getDavidCitadelSegments(): Array<{ sx: number; sz: number; yaw: number }> {
+  const { x: dx, z: dz, arcSegs, arcRadius, baseYaw } = DAVID_CITADEL_CENTER;
+  const out: Array<{ sx: number; sz: number; yaw: number }> = [];
+  for (let i = 0; i < arcSegs; i++) {
+    const a = -0.52 + (i / (arcSegs - 1)) * 1.04 + baseYaw;
+    const sx = dx + Math.cos(a) * arcRadius - Math.cos(baseYaw) * arcRadius;
+    const sz = dz + Math.sin(a) * arcRadius - Math.sin(baseYaw) * arcRadius;
+    out.push({ sx, sz, yaw: -a });
+  }
+  return out;
+}
+
+/** Exact coordinates of the 5 new hero landmark complexes (true OSM locations). */
+export const NEW_HERO_LANDMARKS = {
+  mahaneYehuda: { id: 'mahane_yehuda_shuk', name: 'Mahane Yehuda Shuk', cx: -2204.0, cz: -746.0, hx: 66, hz: 32, yaw: -1.32 },
+  mamilla: { id: 'mamilla_avenue', name: 'Mamilla Avenue', cx: -1140.0, cz: 52.0, hx: 92, hz: 22, yaw: -0.22 },
+  // True OSM Waldorf Astoria Jerusalem (26–28 Agron St / Historic Palace Hotel, OSM way 157551044)
+  waldorfAstoria: { id: 'waldorf_astoria', name: 'Waldorf Astoria (Palace Hotel)', cx: -1360.0, cz: 79.5, hx: 36, hz: 28, yaw: 0.54 },
+  teddyStadium: { id: 'teddy_stadium', name: 'Teddy Stadium', cx: -4276.1, cz: 3000.8, hx: 98, hz: 78, yaw: 0.0 },
+  paisArena: { id: 'pais_arena', name: 'Pais Arena', cx: -3966.3, cz: 2983.3, hx: 60, hz: 48, yaw: -0.16 },
+  notreDame: { id: 'notre_dame', name: 'Notre Dame de France', cx: -938.0, cz: -218.0, hx: 58, hz: 22, yaw: -0.70 },
+  davidCitadel: { id: 'david_citadel', name: 'David Citadel Hotel', cx: DAVID_CITADEL_CENTER.x, cz: DAVID_CITADEL_CENTER.z },
+} as const;
+
+export const MODERN_HERO_LANDMARK_IDS = [
+  'mahane_yehuda_shuk',
+  'mamilla_avenue',
+  'waldorf_astoria',
+  'teddy_stadium_pais_arena',
+  'notre_dame_david_citadel',
+] as const;
+
+/** Exact transformed exclusion footprints for ALL 17 existing landmarks in `src/builders/jerusalemCity.ts:2547-2785`. */
+export const EXISTING_LANDMARK_EXCLUSIONS: readonly ExclusionZone[] = [
+  makeExclusionZone('existing:hurva', rectToWorldPoly(-439.4, 307.0, 12, 12, 0), 2.5),
+  makeExclusionZone('existing:tiferet_yisrael', rectToWorldPoly(-347.2, 244.5, 13, 13, 0), 2.5),
+  makeExclusionZone('existing:tower_of_david_phasael', rectToWorldPoly(-727.6, 166.7 - 15.0, 14, 13, 0), 2.5),
+  makeExclusionZone('existing:tower_of_david_keep', rectToWorldPoly(-727.6 - 2.0, 166.7 + 10.0, 20, 16, 0), 2.5),
+  makeExclusionZone('existing:damascus_gate', rectToWorldPoly(-524.2, -393.4, 24, 10, 0), 2.5),
+  makeExclusionZone('existing:dormition_abbey', rectToWorldPoly(-675.6, 662.4, 16, 16, 0), 2.5),
+  makeExclusionZone('existing:dormition_tower', rectToWorldPoly(-655.6, 674.4, 7, 7, 0), 2.0),
+  makeExclusionZone('existing:montefiore_windmill', rectToWorldPoly(-1110.9, 711.3, 8, 8, 0), 2.5),
+  makeExclusionZone('existing:king_david_hotel', rectToWorldPoly(-1268.9, 409.0, 16, 58, 0), 3.0),
+  makeExclusionZone('existing:ymca_tower', rectToWorldPoly(-1392.9, 398.5, 7, 7, 0), 2.5),
+  makeExclusionZone('existing:great_synagogue', rectToWorldPoly(-1808.3, 244.5, 24, 21, 0), 3.0),
+  makeExclusionZone('existing:knesset', rectToWorldPoly(-2901.3, 154.5, 54, 44, 0), 3.5),
+  makeExclusionZone('existing:shrine_of_the_book', rectToWorldPoly(-3135.1, 545.7, 26, 24, 0), 3.0),
+  makeExclusionZone('existing:belz_great_synagogue', rectToWorldPoly(-2724.4, -1882.6, 34, 28, 0), 3.0),
+  makeExclusionZone('existing:chords_bridge', rectToWorldPoly(-3455.9, -1226.8, 110, 10, -0.35), 2.5),
+  makeExclusionZone('existing:mt_scopus_tower', rectToWorldPoly(710.8, -1632.5, 20, 18, 0), 3.0),
+  makeExclusionZone('existing:augusta_victoria', rectToWorldPoly(1228.4, -948.5, 8, 8, 0), 2.5),
+  makeExclusionZone('existing:mary_magdalene', rectToWorldPoly(450.5, -98.9, 15, 13, 0), 2.5),
+  makeExclusionZone('existing:yad_avshalom', rectToWorldPoly(277.4, 106.7, 6, 6, 0), 2.5),
+];
+
+/** Exact transformed exclusion footprints for ALL 5 new hero landmark complexes in `modernJerusalemFull.ts`. */
+export const NEW_HERO_LANDMARK_EXCLUSIONS: readonly ExclusionZone[] = (() => {
+  const L = NEW_HERO_LANDMARKS;
+  const zones: ExclusionZone[] = [
+    makeExclusionZone('hero:mahane_yehuda', rectToWorldPoly(L.mahaneYehuda.cx, L.mahaneYehuda.cz, L.mahaneYehuda.hx, L.mahaneYehuda.hz, L.mahaneYehuda.yaw), 3.0),
+    makeExclusionZone('hero:mamilla_avenue', rectToWorldPoly(L.mamilla.cx, L.mamilla.cz, L.mamilla.hx, L.mamilla.hz, L.mamilla.yaw), 3.0),
+    makeExclusionZone('hero:waldorf_astoria', rectToWorldPoly(L.waldorfAstoria.cx, L.waldorfAstoria.cz, L.waldorfAstoria.hx, L.waldorfAstoria.hz, L.waldorfAstoria.yaw), 3.0),
+    makeExclusionZone('hero:teddy_stadium', rectToWorldPoly(L.teddyStadium.cx, L.teddyStadium.cz, L.teddyStadium.hx, L.teddyStadium.hz, L.teddyStadium.yaw), 4.0),
+    makeExclusionZone('hero:pais_arena', rectToWorldPoly(L.paisArena.cx, L.paisArena.cz, L.paisArena.hx, L.paisArena.hz, L.paisArena.yaw), 4.0),
+    // Notre Dame central pavilion + flanking wings extend +22 m forward along local +Z
+    makeExclusionZone(
+      'hero:notre_dame',
+      rectToWorldPoly(
+        L.notreDame.cx + 4.5 * Math.sin(L.notreDame.yaw),
+        L.notreDame.cz + 4.5 * Math.cos(L.notreDame.yaw),
+        L.notreDame.hx,
+        L.notreDame.hz,
+        L.notreDame.yaw,
+      ),
+      3.5,
+    ),
+  ];
+  // Individual exact boxes for every arc segment of the David Citadel Hotel crescent
+  const dcSegs = getDavidCitadelSegments();
+  for (let i = 0; i < dcSegs.length; i++) {
+    const seg = dcSegs[i]!;
+    zones.push(makeExclusionZone(`hero:david_citadel_${i}`, rectToWorldPoly(seg.sx, seg.sz, 12.2, 9.8, seg.yaw), 3.0));
+  }
+  return zones;
+})();
+
+const ARCHAEOLOGICAL_BOXES: readonly (readonly [string, number, number, number, number])[] = [
+  ['arch:ir_david_east_wall', 52, 152, 258, 358],
+  ['arch:gihon_spring_tower', 110, 156, 388, 436],
+  ['arch:ophel_royal_palace', -58, 98, 174, 274],
+  ['arch:ophel_mikvaos', -72, 48, 272, 320],
+  ['arch:chizkiyahu_outlet', -73, -59, 739, 804],
+  ['arch:shiloach_pool_dam', -118, -52, 804, 878],
+  ['arch:ezra_shiloach', -46, 22, 594, 666],
+  ['arch:palatial_mansion', -380, -354, 308, 336],
+  ['arch:lower_plaza_podium', -142, -110, 582, 624],
+  ['arch:breichas_yisrael', 23, 109, -319, -275],
+  ['arch:bethesda_pools', 36, 98, -430, -322],
+  ['arch:struthion_pool', -264, -204, -280, -220],
+  ['arch:wilson_hall_kotel_mikveh', -206, -180, 112, 164],
+  ['arch:givati_moat', -74, 76, 314, 376],
+  ['arch:area_g_stepped_stone', 56, 126, 358, 394],
+  ['arch:pilgrimage_road_corridor', -154, -18, 268, 610],
+];
+
+/**
+ * Builds the complete exact 2D polygon exclusion list used by BOTH the open-data builder
+ * and the independent verification suite (Herodian platform + 11 m retaining-wall collar,
+ * Chazon Ish 57.6 cm 500-amah square, Kotel Plaza, Davidson Park/Street, Double & Triple Gate
+ * Southern Steps, Wilson's Arch western viaduct, 5 Northern Western Wall gate viaducts,
+ * all 4 MOUNT_APPROACHES, Ir David/Ophel archaeological zones, and all 17 + 5 landmarks).
+ */
+export function buildAllExclusionZones(
+  mountApproaches: readonly MountApproachSpec[],
+): readonly ExclusionZone[] {
+  const zones: ExclusionZone[] = [];
+
+  // 1. Exact Herodian Temple Mount retaining enclosure + 11.0 m collar (strictly covers 9.6 m retaining-wall collar)
+  zones.push(makeExclusionZone('mount:herodian_perimeter_collar', HERODIAN_WORLD_METERS.perimeter, 11.0));
+
+  // 2. Har HaBayis 500-amah square up through Chazon Ish 57.6 cm ([-132.1..+155.9] x [-144..+144] + margin)
+  zones.push(makeExclusionZone('mount:har_habayis_500amah_576', [[-150, -152], [164, -152], [164, 152], [-150, 152]], 2.0));
+
+  // 3. Exact Kotel Prayer Plaza (TODAY_MOUNT.prayerCourt + western stairs)
+  const kotelPoly = TODAY_MOUNT.prayerCourt.map(offsetToWorldMeters);
+  zones.push(makeExclusionZone('mount:kotel_plaza', kotelPoly, 5.5));
+
+  // 4. Exact Southern Steps (Double & Triple Gate) & Southern Archaeological Park (TODAY_MOUNT.excavations[0])
+  const southernStepsPoly = TODAY_MOUNT.excavations[0].map(offsetToWorldMeters);
+  zones.push(makeExclusionZone('mount:southern_steps_excavation', southernStepsPoly, 6.0));
+
+  // 5. Exact Davidson Archaeological Park / Robinson's Arch / Herodian Great Street (TODAY_MOUNT.excavations[1])
+  const davidsonPoly = TODAY_MOUNT.excavations[1].map(offsetToWorldMeters);
+  zones.push(makeExclusionZone('mount:davidson_park_street', davidsonPoly, 6.0));
+
+  // 6. Exact Wilson's Arch & Chain Gate western stepped viaduct approach (0..-64 m west of Wilson's Arch)
+  {
+    const [wx, wz] = HERODIAN_WORLD_METERS.wilson;
+    const yaw = HERODIAN_WALLS_AMOS.westLowerYaw;
+    // Local frame in presentDayMount: +X north along wall, -Z west outward; makeRotationY(yaw) maps (lx, lz) -> world
+    const cx = wx - 32 * Math.sin(yaw);
+    const cz = wz - 32 * Math.cos(yaw);
+    zones.push(makeExclusionZone('mount:wilsons_arch_approach', rectToWorldPoly(cx, cz, 14, 34, yaw), 4.0));
+  }
+
+  // 7. 5 Northern Western Wall gate viaduct approaches (Ablution, Cotton, Iron, Inspector, Ghawanima)
+  {
+    const { bend, nw, wilson } = HERODIAN_WORLD_METERS;
+    const yawUp = HERODIAN_WALLS_AMOS.westUpperYaw;
+    const dx = nw[0] - bend[0];
+    const dz = nw[1] - bend[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    const uWil = (wilson[0] - bend[0]) * ux + (wilson[1] - bend[1]) * uz;
+    for (const [name, off] of [
+      ['ablution', 48],
+      ['cotton', 86],
+      ['iron', 138],
+      ['inspector', 196],
+      ['ghawanima', 258],
+    ] as const) {
+      const gx = bend[0] + ux * (uWil + off);
+      const gz = bend[1] + uz * (uWil + off);
+      const cx = gx - 24 * Math.sin(yawUp);
+      const cz = gz - 24 * Math.cos(yawUp);
+      zones.push(makeExclusionZone(`mount:west_gate_${name}`, rectToWorldPoly(cx, cz, 7.5, 25, yawUp), 3.0));
+    }
+  }
+
+  // 8. All 4 permanent MOUNT_APPROACHES (south, north, west, east)
+  for (const spec of mountApproaches) {
+    const lo = Math.min(spec.from, spec.to) - 16;
+    const hi = Math.max(spec.from, spec.to) + 16;
+    const hw = spec.halfWidth + 14;
+    const poly: readonly Point2[] =
+      spec.axis === 'x'
+        ? [[lo, spec.cross - hw], [hi, spec.cross - hw], [hi, spec.cross + hw], [lo, spec.cross + hw]]
+        : [[spec.cross - hw, lo], [spec.cross + hw, lo], [spec.cross + hw, hi], [spec.cross - hw, hi]];
+    zones.push(makeExclusionZone(`mount:approach_${spec.id}`, poly, 2.0));
+  }
+
+  // 9. Archaeological excavations & Ir David / Ophel boxes
+  for (const [id, x0, x1, z0, z1] of ARCHAEOLOGICAL_BOXES) {
+    zones.push(makeExclusionZone(id, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], 2.0));
+  }
+
+  // 10. All 17 existing landmarks in jerusalemCity.ts
+  for (const z of EXISTING_LANDMARK_EXCLUSIONS) zones.push(z);
+
+  // 11. All 5 new hero landmark complexes in modernJerusalemFull.ts
+  for (const z of NEW_HERO_LANDMARK_EXCLUSIONS) zones.push(z);
+
+  return zones;
+}
+
+// ---------------------------------------------------------------------------
+// Tier Budgets & Road Styling Constants (Class 6 = Light Rail, Class 7 = Heavy Rail)
 // ---------------------------------------------------------------------------
 
 interface TierBudget {
@@ -137,19 +795,67 @@ interface TierBudget {
   readonly evictRadiusM: number;
   readonly maxConcurrent: number;
   readonly maxTrees: number;
-  readonly showOuterSkirt: boolean;
+  readonly treeLod0DistM: number;
+  readonly maxRoadClass: number;
+  readonly minBuildingAreaSqM: number;
+  readonly coarseTerrain: boolean;
 }
 
-const TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
-  ultra_low: { loadRadiusM: 2100, evictRadiusM: 2700, maxConcurrent: 3, maxTrees: 3500, showOuterSkirt: false },
-  low:       { loadRadiusM: 2500, evictRadiusM: 3200, maxConcurrent: 4, maxTrees: 8000, showOuterSkirt: false },
-  medium:    { loadRadiusM: 4500, evictRadiusM: 5300, maxConcurrent: 5, maxTrees: 24000, showOuterSkirt: false },
-  high:      { loadRadiusM: 7000, evictRadiusM: 8200, maxConcurrent: 6, maxTrees: 55000, showOuterSkirt: true },
-  ultra:     { loadRadiusM: 7500, evictRadiusM: 9000, maxConcurrent: 8, maxTrees: 90000, showOuterSkirt: true },
+export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
+  ultra_low: {
+    loadRadiusM: 1250,
+    evictRadiusM: 1750,
+    maxConcurrent: 3,
+    maxTrees: 1800,
+    treeLod0DistM: 0,
+    maxRoadClass: 3,
+    minBuildingAreaSqM: 45,
+    coarseTerrain: true,
+  },
+  low: {
+    loadRadiusM: 2000,
+    evictRadiusM: 2600,
+    maxConcurrent: 4,
+    maxTrees: 5000,
+    treeLod0DistM: 900,
+    maxRoadClass: 4,
+    minBuildingAreaSqM: 24,
+    coarseTerrain: true,
+  },
+  medium: {
+    loadRadiusM: 3800,
+    evictRadiusM: 4600,
+    maxConcurrent: 5,
+    maxTrees: 18000,
+    treeLod0DistM: 1400,
+    maxRoadClass: 7,
+    minBuildingAreaSqM: 0,
+    coarseTerrain: false,
+  },
+  high: {
+    loadRadiusM: 7000,
+    evictRadiusM: 8200,
+    maxConcurrent: 6,
+    maxTrees: 48000,
+    treeLod0DistM: 1800,
+    maxRoadClass: 7,
+    minBuildingAreaSqM: 0,
+    coarseTerrain: false,
+  },
+  ultra: {
+    loadRadiusM: 7500,
+    evictRadiusM: 9000,
+    maxConcurrent: 8,
+    maxTrees: 75000,
+    treeLod0DistM: 2200,
+    maxRoadClass: 7,
+    minBuildingAreaSqM: 0,
+    coarseTerrain: false,
+  },
 };
 
-// Half-widths & sRGB tones matching `classifyRoad` in `scripts/build-modern-jerusalem.mjs`
-const ROAD_HALF_WIDTHS = [5.6, 4.8, 3.8, 3.0, 2.1, 1.35, 2.2] as const;
+export const ROAD_HALF_WIDTHS = [5.6, 4.8, 3.8, 3.0, 2.1, 1.35, 2.2, 2.4] as const;
+const ROAD_Y_OFFSETS = [0.42, 0.40, 0.36, 0.32, 0.28, 0.24, 0.44, 0.34] as const;
 const ROAD_COLORS_RGB: readonly (readonly [number, number, number])[] = [
   [0.18, 0.19, 0.21], // 0 motorway / trunk asphalt
   [0.21, 0.22, 0.24], // 1 primary avenue asphalt
@@ -158,17 +864,8 @@ const ROAD_COLORS_RGB: readonly (readonly [number, number, number])[] = [
   [0.37, 0.36, 0.34], // 4 minor / residential street
   [0.64, 0.59, 0.50], // 5 pedestrian / limestone walkway
   [0.44, 0.43, 0.41], // 6 Jerusalem Light Rail trackbed
+  [0.29, 0.27, 0.25], // 7 heavy rail ballast / trackbed (distinct from Light Rail)
 ];
-
-const HERO_LANDMARKS_META = [
-  { id: 'mahane_yehuda_shuk', name: 'Mahane Yehuda Shuk', x: -2218.0, z: -730.0 },
-  { id: 'mamilla_avenue', name: 'Mamilla Avenue', x: -1156.3, z: 53.4 },
-  { id: 'waldorf_astoria', name: 'Waldorf Astoria (Palace Hotel)', x: -1638.9, z: 53.4 },
-  { id: 'teddy_stadium_pais_arena', name: 'Teddy Stadium & Pais Arena', x: -4298.1, z: 3003.0 },
-  { id: 'notre_dame_david_citadel', name: 'Notre Dame de France & David Citadel', x: -955.8, z: -208.8 },
-] as const;
-
-export const MODERN_HERO_LANDMARK_IDS = HERO_LANDMARKS_META.map((m) => m.id);
 
 // ---------------------------------------------------------------------------
 // Math & Procedural Texture Helpers (Pure RGBA DataTextures — WebGL2/WebGPU/Node Safe)
@@ -190,7 +887,6 @@ function defaultBaseUrl(): string {
 
 function computeNightFactor(solarHour: number): number {
   const h = ((solarHour % 24) + 24) % 24;
-  // Bright midday 7.0..17.0 => 0; sunset 17.2..19.6 => 0..1; night 19.6..4.8 => 1; dawn 4.8..7.0 => 1..0
   if (h >= 7.0 && h <= 17.2) return 0;
   if (h > 17.2 && h < 19.6) {
     const t = (h - 17.2) / 2.4;
@@ -203,18 +899,12 @@ function computeNightFactor(solarHour: number): number {
   return 1;
 }
 
-/**
- * Generates paired 512×512 Jerusalem-stone facade ashlar/window albedo + warm night-window emissive
- * `THREE.DataTexture`s. Works identically across WebGL2, WebGPU TSL, and headless Node tests.
- */
 function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.DataTexture } {
   const size = 512;
   const albedoData = new Uint8Array(size * size * 4);
   const emissiveData = new Uint8Array(size * size * 4);
-
-  // Tile covers 4 floors vertically (128 px/floor ≈ 3.2 m) × 4 bays horizontally (128 px/bay ≈ 3.2 m)
   const cell = 128;
-  const courseH = 16; // 8 ashlar limestone courses per floor (~0.40 m each)
+  const courseH = 16;
 
   for (let y = 0; y < size; y++) {
     const floorIdx = Math.floor(y / cell);
@@ -228,7 +918,6 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
       const fx = x % cell;
       const o = (y * size + x) * 4;
 
-      // Running-bond Jerusalem stone ashlar courses
       const blockW = 32;
       const stagger = (courseIdx & 1) * 16;
       const bx = (x + stagger) % blockW;
@@ -245,15 +934,12 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
         g -= 21;
         b -= 19;
       }
-
-      // Floor slab stringcourse band & stone window sill/lintel
       if (fy < 7) {
         r -= 14;
         g -= 14;
         b -= 12;
       }
 
-      // Recessed window opening per bay: fx in [30..98], fy in [28..96]
       const inFrame = fx >= 25 && fx <= 103 && fy >= 23 && fy <= 101;
       const inGlass = fx >= 31 && fx <= 97 && fy >= 30 && fy <= 94;
       const isMullion = inGlass && (Math.abs(fx - 64) <= 2 || Math.abs(fy - 62) <= 1);
@@ -264,13 +950,11 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
 
       if (inGlass && !isMullion) {
         const winSeed = hash2d(bayIdx * 13.7 + 3.1, floorIdx * 29.3 + 7.7);
-        // Dark reflective Jerusalem daytime glass with subtle sky-top gradient
         const grad = (fy - 30) / 64;
         r = 56 + grad * 20 + (winSeed - 0.5) * 12;
         g = 66 + grad * 22 + (winSeed - 0.5) * 10;
         b = 78 + grad * 24 + (winSeed - 0.5) * 12;
 
-        // Warm lit residential/office windows at twilight & night (~44% of panes)
         if (winSeed > 0.56) {
           const cxDist = Math.abs((fx - 64) / 33);
           const cyDist = Math.abs((fy - 62) / 32);
@@ -288,7 +972,6 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
           }
         }
       } else if (inFrame) {
-        // Dressed Jerusalem-stone window surround, lintel & sill shadow
         const sillBoost = fy > 95 ? 16 : fy < 29 ? -18 : -8;
         r += sillBoost;
         g += sillBoost;
@@ -328,7 +1011,6 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
   return { albedo, emissive };
 }
 
-/** Subtle weathered rooftop limestone/gravel DataTexture (`256×256`). */
 function createRoofTexture(): THREE.DataTexture {
   const size = 256;
   const data = new Uint8Array(size * size * 4);
@@ -356,7 +1038,6 @@ function createRoofTexture(): THREE.DataTexture {
   return tex;
 }
 
-/** Subtle draped street asphalt & dashed centerline lane markings (`256×256`). */
 function createRoadTexture(): THREE.DataTexture {
   const size = 256;
   const data = new Uint8Array(size * size * 4);
@@ -405,15 +1086,28 @@ function makeStandardMat(params: THREE.MeshStandardMaterialParameters): THREE.Me
   return mat;
 }
 
+function geometryByteSize(geo: THREE.BufferGeometry | null): number {
+  if (!geo) return 0;
+  let bytes = geo.index ? geo.index.array.byteLength : 0;
+  for (const attr of Object.values(geo.attributes)) {
+    bytes += attr.array.byteLength;
+  }
+  return bytes;
+}
+
 // ---------------------------------------------------------------------------
-// JMCH v1 Chunk Binary Decoder (100% Indexed, Exact-Sized BufferAttributes)
+// JMCH v1 Strict Binary Validator & Runtime Terrain-Draping Decoder
 // ---------------------------------------------------------------------------
 
-export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
-  const dv = new DataView(buffer);
-  if (buffer.byteLength < 48) {
-    throw new Error(`JMCH chunk too small (${buffer.byteLength} bytes)`);
+export function decodeJmchChunk(
+  buffer: ArrayBuffer,
+  options: DecodeJmchOptions = {},
+): DecodedJmchChunk {
+  const byteLen = buffer.byteLength;
+  if (byteLen < 48) {
+    throw new Error(`JMCH chunk too small (${byteLen} bytes)`);
   }
+  const dv = new DataView(buffer);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== 'JMCH') throw new Error(`Invalid JMCH magic: ${magic}`);
   const version = dv.getUint32(4, true);
@@ -427,8 +1121,27 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
   const roadPolyCount = dv.getUint32(36, true);
   const treeCount = dv.getUint32(44, true);
 
-  // Pass 1: Fast exact vertex/index pre-count so every BufferAttribute is allocated at exact final size
-  // (zero reallocations, zero `.subarray()` views pinning oversized buffers).
+  // Strict M9 header validation BEFORE allocating any TypedArrays
+  if (!Number.isFinite(originX) || !Number.isFinite(originZ)) {
+    throw new Error(`Invalid JMCH origin: (${originX}, ${originZ})`);
+  }
+  if (!Number.isFinite(localScale) || localScale <= 0 || localScale > 10) {
+    throw new Error(`Invalid JMCH localScale: ${localScale}`);
+  }
+  if (!Number.isFinite(yScale) || yScale <= 0 || yScale > 10) {
+    throw new Error(`Invalid JMCH yScale: ${yScale}`);
+  }
+  if (buildingCount > 250_000 || roadPolyCount > 250_000 || treeCount > 500_000) {
+    throw new Error(`JMCH counts out of bounds: b=${buildingCount}, r=${roadPolyCount}, t=${treeCount}`);
+  }
+
+  const coarseTerrain = options.coarseTerrain ?? false;
+  const sacredRect = options.sacredRect ?? null;
+  const sacredPoly = sacredRect ? rectToPoly(sacredRect) : null;
+  const maxRoadClass = options.maxRoadClass ?? 7;
+  const minBuildingArea = options.minBuildingAreaSqM ?? 0;
+
+  // Pass 1: Strict byte-level structural validation & exact vertex/index sizing
   let scanOff = 48;
   let wallVertsTotal = 0;
   let wallIdxTotal = 0;
@@ -436,67 +1149,254 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
   let flatIdxTotal = 0;
   let pitchedVertsTotal = 0;
   let pitchedIdxTotal = 0;
+  let keptBuildings = 0;
+
+  const bldgKeepFlags = new Uint8Array(buildingCount); // 0=skip, 1=flat, 2=pitched, 3=stepped
+  const tmpRing: Point2[] = [];
 
   for (let b = 0; b < buildingCount; b++) {
+    if (scanOff + 12 > byteLen) {
+      throw new Error(`JMCH truncated at building #${b} header`);
+    }
     const n = dv.getUint8(scanOff);
     const triCount = dv.getUint8(scanOff + 1);
-    const flags = dv.getUint8(scanOff + 11);
-    const roofType = flags & 0x03;
+    if (n < 3 || n > 128) throw new Error(`JMCH invalid building #${b} vertex count: ${n}`);
+    if (triCount < 1 || triCount > 126) throw new Error(`JMCH invalid building #${b} triangle count: ${triCount}`);
+    const recLen = 12 + n * 4 + triCount * 3;
+    if (scanOff + recLen > byteLen) {
+      throw new Error(`JMCH truncated at building #${b} payload`);
+    }
 
-    wallVertsTotal += n * 4;
-    wallIdxTotal += n * 6;
-    if (roofType === 1) {
-      // Hipped/pyramidal terracotta roof: 3 verts per sloped facet
-      pitchedVertsTotal += n * 3;
-      pitchedIdxTotal += n * 3;
-    } else if (roofType === 2) {
-      // Flat roof + stepped civic penthouse crown (extra ring of n verts + n side quads + triCount cap)
-      flatVertsTotal += n + n;
-      flatIdxTotal += triCount * 3 + triCount * 3;
+    // Validate all roof triangle indices strictly within [0, n - 1]
+    const triOff = scanOff + 12 + n * 4;
+    for (let t = 0; t < triCount * 3; t++) {
+      const idxVal = dv.getUint8(triOff + t);
+      if (idxVal >= n) {
+        throw new Error(`JMCH building #${b} roof index ${idxVal} out of range [0..${n - 1}]`);
+      }
+    }
+
+    const flags = dv.getUint8(scanOff + 11);
+    const visibleH = dv.getUint16(scanOff + 6, true) / 16;
+    let roofType = flags & 0x03;
+
+    // Reconstruct ring for sacred boundary, ultra_low area filter, and star-shaped roof check
+    tmpRing.length = 0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    let pOff = scanOff + 12;
+    for (let i = 0; i < n; i++) {
+      const wx = originX + dv.getInt16(pOff, true) * localScale;
+      const wz = originZ + dv.getInt16(pOff + 2, true) * localScale;
+      pOff += 4;
+      tmpRing.push([wx, wz]);
+      if (wx < minX) minX = wx;
+      if (wx > maxX) maxX = wx;
+      if (wz < minZ) minZ = wz;
+      if (wz > maxZ) maxZ = wz;
+    }
+
+    let keep = true;
+    if (sacredRect && sacredPoly) {
+      if (maxX >= sacredRect.minX && minX <= sacredRect.maxX && maxZ >= sacredRect.minZ && minZ <= sacredRect.maxZ) {
+        if (polyToPolyDistance(tmpRing, sacredPoly) <= 0.01) keep = false;
+      }
+    }
+    if (keep && minBuildingArea > 0 && visibleH < 10) {
+      const { area } = polygonAreaCentroid(tmpRing);
+      if (area < minBuildingArea) keep = false;
+    }
+
+    if (keep) {
+      if (roofType === 1 && !isStarShapedPitchedRoof(tmpRing).ok) {
+        roofType = 0;
+      }
+      keptBuildings++;
       wallVertsTotal += n * 4;
       wallIdxTotal += n * 6;
-    } else {
-      flatVertsTotal += n;
-      flatIdxTotal += triCount * 3;
+      if (roofType === 1) {
+        bldgKeepFlags[b] = 2;
+        pitchedVertsTotal += n * 3;
+        pitchedIdxTotal += n * 3;
+      } else if (roofType === 2) {
+        bldgKeepFlags[b] = 3;
+        flatVertsTotal += n * 2;
+        flatIdxTotal += triCount * 6;
+        wallVertsTotal += n * 4;
+        wallIdxTotal += n * 6;
+      } else {
+        bldgKeepFlags[b] = 1;
+        flatVertsTotal += n;
+        flatIdxTotal += triCount * 3;
+      }
     }
-    scanOff += 12 + n * 4 + triCount * 3;
+
+    scanOff += recLen;
   }
 
   const roadsStartOff = scanOff;
-  let roadVertsTotal = 0;
-  let roadIdxTotal = 0;
-  let nightVertsTotal = 0;
-  let nightIdxTotal = 0;
+  // Validate road records strictly & collect subdivided terrain-draped segments
+  interface DrapedSeg {
+    ax: number;
+    ayL: number;
+    ayR: number;
+    az: number;
+    bx: number;
+    byL: number;
+    byR: number;
+    bz: number;
+    ux: number;
+    uz: number;
+    halfW: number;
+    v0: number;
+    v1: number;
+    cr: number;
+    cg: number;
+    cb: number;
+    night: boolean;
+    roadClass: number;
+  }
+  const drapedSegs: DrapedSeg[] = [];
+  let nightSegCount = 0;
 
   for (let r = 0; r < roadPolyCount; r++) {
+    if (scanOff + 4 > byteLen) {
+      throw new Error(`JMCH truncated at road #${r} header`);
+    }
+    const roadClass = dv.getUint8(scanOff);
     const rFlags = dv.getUint8(scanOff + 1);
     const pCount = dv.getUint16(scanOff + 2, true);
-    const count = Math.min(pCount, 260);
-    if (count >= 2) {
-      let segDist = 0;
+    if (roadClass > 7) throw new Error(`JMCH invalid road #${r} class: ${roadClass}`);
+    if (pCount < 2) throw new Error(`JMCH invalid road #${r} point count: ${pCount}`);
+    const recLen = 4 + pCount * 6;
+    if (scanOff + recLen > byteLen) {
+      throw new Error(`JMCH truncated at road #${r} payload`);
+    }
+
+    const wantClass = roadClass <= maxRoadClass || roadClass === 6 || roadClass === 7;
+    if (wantClass) {
+      const halfW = ROAD_HALF_WIDTHS[roadClass]!;
+      const yOff = ROAD_Y_OFFSETS[roadClass]!;
+      const rgb = ROAD_COLORS_RGB[roadClass]!;
+      const cr = srgbToLinear(rgb[0]);
+      const cg = srgbToLinear(rgb[1]);
+      const cb = srgbToLinear(rgb[2]);
+      const litAtNight = (rFlags & 1) !== 0 && roadClass !== 7;
+
+      let distAccum = 0;
       let prevX = originX + dv.getInt16(scanOff + 4, true) * localScale;
       let prevZ = originZ + dv.getInt16(scanOff + 8, true) * localScale;
-      for (let k = 1; k < count; k++) {
+
+      for (let k = 1; k < pCount; k++) {
         const pOff = scanOff + 4 + k * 6;
-        const px = originX + dv.getInt16(pOff, true) * localScale;
-        const pz = originZ + dv.getInt16(pOff + 4, true) * localScale;
-        const len = Math.hypot(px - prevX, pz - prevZ);
-        if (len > 0.25) {
-          roadVertsTotal += 4;
-          roadIdxTotal += 6;
-          if ((rFlags & 1) !== 0 && len > 0.5 && (Math.floor(segDist / 18) & 1) === 0) {
-            nightVertsTotal += 4;
-            nightIdxTotal += 6;
+        const nextX = originX + dv.getInt16(pOff, true) * localScale;
+        const nextZ = originZ + dv.getInt16(pOff + 4, true) * localScale;
+        const fullDx = nextX - prevX;
+        const fullDz = nextZ - prevZ;
+        const fullLen = Math.hypot(fullDx, fullDz);
+
+        if (fullLen > 0.25) {
+          const ux = fullDx / fullLen;
+          const uz = fullDz / fullLen;
+          const rx = -uz * halfW;
+          const rz = ux * halfW;
+
+          // Subdivide long segments to <= 12 m so draped ribbons follow fine/coarse/outer-skirt triangles tightly
+          const maxStep = coarseTerrain ? 14 : 11;
+          const subSteps = Math.max(1, Math.ceil(fullLen / maxStep));
+          const stepLen = fullLen / subSteps;
+
+          for (let s = 0; s < subSteps; s++) {
+            const t0 = s / subSteps;
+            const t1 = (s + 1) / subSteps;
+            const ax = prevX + fullDx * t0;
+            const az = prevZ + fullDz * t0;
+            const bx = prevX + fullDx * t1;
+            const bz = prevZ + fullDz * t1;
+            const segLen = stepLen;
+            const capPad = Math.min(halfW * 0.35, segLen * 0.2);
+
+            let blocked = false;
+            if (sacredRect && sacredPoly) {
+              const sMinX = Math.min(ax, bx) - halfW - capPad;
+              const sMaxX = Math.max(ax, bx) + halfW + capPad;
+              const sMinZ = Math.min(az, bz) - halfW - capPad;
+              const sMaxZ = Math.max(az, bz) + halfW + capPad;
+              if (
+                sMaxX >= sacredRect.minX &&
+                sMinX <= sacredRect.maxX &&
+                sMaxZ >= sacredRect.minZ &&
+                sMinZ <= sacredRect.maxZ
+              ) {
+                if (segmentToPolyDistance(ax, az, bx, bz, sacredPoly) <= halfW + capPad + 0.5) {
+                  blocked = true;
+                }
+              }
+            }
+            if (!blocked) {
+              const cA = renderedTerrainHeightAt(ax, az, coarseTerrain);
+              const lA = renderedTerrainHeightAt(ax - rx, az - rz, coarseTerrain);
+              const rA = renderedTerrainHeightAt(ax + rx, az + rz, coarseTerrain);
+              const cB = renderedTerrainHeightAt(bx, bz, coarseTerrain);
+              const lB = renderedTerrainHeightAt(bx - rx, bz - rz, coarseTerrain);
+              const rB = renderedTerrainHeightAt(bx + rx, bz + rz, coarseTerrain);
+              const mx = (ax + bx) * 0.5;
+              const mz = (az + bz) * 0.5;
+              const cM = renderedTerrainHeightAt(mx, mz, coarseTerrain);
+              // Gentle crest lift if midpoint hill crest rises slightly above the chord
+              const midChord = (cA + cB) * 0.5;
+              const crestLift = Math.min(0.85, Math.max(0, cM - midChord));
+              const crossCrestA = Math.min(0.75, Math.max(0, cA - (lA + rA) * 0.5));
+              const crossCrestB = Math.min(0.75, Math.max(0, cB - (lB + rB) * 0.5));
+
+              const ayL = lA + crossCrestA + crestLift + yOff;
+              const ayR = rA + crossCrestA + crestLift + yOff;
+              const byL = lB + crossCrestB + crestLift + yOff;
+              const byR = rB + crossCrestB + crestLift + yOff;
+
+              const isNightDash = litAtNight && segLen > 0.5 && (Math.floor(distAccum / 18) & 1) === 0;
+              if (isNightDash) nightSegCount++;
+
+              drapedSegs.push({
+                ax,
+                ayL,
+                ayR,
+                az,
+                bx,
+                byL,
+                byR,
+                bz,
+                ux,
+                uz,
+                halfW,
+                v0: distAccum / 12.0,
+                v1: (distAccum + segLen) / 12.0,
+                cr,
+                cg,
+                cb,
+                night: isNightDash,
+                roadClass,
+              });
+            }
+            distAccum += segLen;
           }
         }
-        segDist += len;
-        prevX = px;
-        prevZ = pz;
+        prevX = nextX;
+        prevZ = nextZ;
       }
     }
-    scanOff += 4 + pCount * 6;
+
+    scanOff += recLen;
   }
+
   const treesStartOff = scanOff;
+  const expectedByteLen = treesStartOff + treeCount * 8;
+  if (expectedByteLen !== byteLen) {
+    throw new Error(`JMCH exact byte length mismatch: expected ${expectedByteLen}, got ${byteLen}`);
+  }
+  void roadsStartOff;
 
   // Allocate exact-sized output typed arrays
   const wallPos = new Float32Array(wallVertsTotal * 3);
@@ -517,7 +1417,7 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
   const pitchCol = new Float32Array(pitchedVertsTotal * 3);
   const pitchIdx = pitchedVertsTotal < 65536 ? new Uint16Array(pitchedIdxTotal) : new Uint32Array(pitchedIdxTotal);
 
-  // Pass 2: Populate building walls, flat/stepped roofs, and pitched terracotta roofs
+  // Pass 2: Populate buildings with guaranteed terrain-rooted foundations & strictly valid pitched roofs
   let off = 48;
   let wv = 0;
   let wi = 0;
@@ -574,33 +1474,44 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
   for (let b = 0; b < buildingCount; b++) {
     const n = dv.getUint8(off++);
     const triCount = dv.getUint8(off++);
-    const botY = dv.getInt16(off, true) * yScale; off += 2;
-    const topY = dv.getInt16(off, true) * yScale; off += 2;
+    const keepKind = bldgKeepFlags[b]!;
+    if (keepKind === 0) {
+      off += 10 + n * 4 + triCount * 3;
+      continue;
+    }
+
+    let botY = dv.getInt16(off, true) * yScale; off += 2;
+    let topY = dv.getInt16(off, true) * yScale; off += 2;
     const visibleH = dv.getUint16(off, true) / 16; off += 2;
     const rByte = dv.getUint8(off++);
     const gByte = dv.getUint8(off++);
     const bByte = dv.getUint8(off++);
     const flags = dv.getUint8(off++);
-    const roofType = flags & 0x03;
+    const origRoofType = flags & 0x03;
 
     const rLin = srgbToLinear(rByte / 255);
     const gLin = srgbToLinear(gByte / 255);
     const bLin = srgbToLinear(bByte / 255);
 
-    let cx = 0;
-    let cz = 0;
+    tmpRing.length = 0;
+    let minRenderedY = Infinity;
+    let maxRenderedY = -Infinity;
     for (let i = 0; i < n; i++) {
       const wx = originX + dv.getInt16(off, true) * localScale; off += 2;
       const wz = originZ + dv.getInt16(off, true) * localScale; off += 2;
       ringX[i] = wx;
       ringZ[i] = wz;
-      cx += wx;
-      cz += wz;
+      tmpRing.push([wx, wz]);
+      const ry = renderedTerrainHeightAt(wx, wz, coarseTerrain);
+      if (ry < minRenderedY) minRenderedY = ry;
+      if (ry > maxRenderedY) maxRenderedY = ry;
     }
-    cx /= n;
-    cz /= n;
+    // Guarantee every single building corner is deeply grounded into the active rendered triangles
+    if (botY > minRenderedY - 3.5) botY = minRenderedY - 3.5;
+    if (topY < maxRenderedY + 3.2) topY = maxRenderedY + 3.2;
 
-    // Emit main vertical facade walls (outward normals for negative signed-area XZ rings)
+    const { cx, cz } = polygonAreaCentroid(tmpRing);
+
     let uMeters = 0;
     const vTopUv = visibleH / 12.8;
     const vBotUv = (visibleH - (topY - botY)) / 12.8;
@@ -622,8 +1533,8 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
       emitWallQuad(ax, az, bx, bz, nx, nz, botY, topY, u0, u1, vBotUv, vTopUv, rLin, gLin, bLin, 0.68, 1.0);
     }
 
-    if (roofType === 1) {
-      // Hipped/pyramid Jerusalem terracotta tile roof rising above eaves
+    if (keepKind === 2) {
+      // Verified strictly star-shaped hipped/pyramid terracotta roof about true area centroid
       const ridgeH = 1.7 + hash2d(cx * 0.17, cz * 0.23) * 1.1;
       const apexY = topY + ridgeH;
       const toneVar = 0.88 + hash2d(cx * 0.31 + 5.1, cz * 0.19 - 2.3) * 0.24;
@@ -637,33 +1548,23 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
         const az = ringZ[i]!;
         const bx = ringX[j]!;
         const bz = ringZ[j]!;
-
-        // Winding: (a, b, apex) -> normal = (b - a) × (apex - a) pointing outward & upward (+Y)
         const e1x = bx - ax;
-        const e1y = 0;
         const e1z = bz - az;
         const e2x = cx - ax;
         const e2y = apexY - topY;
         const e2z = cz - az;
-        let fnx = e1y * e2z - e1z * e2y;
+        let fnx = -e1z * e2y;
         let fny = e1z * e2x - e1x * e2z;
-        let fnz = e1x * e2y - e1y * e2x;
-        // Ensure upward normal (if ring edge inverted, flip winding cleanly)
-        const flip = fny < 0;
-        if (flip) {
-          fnx = -fnx;
-          fny = -fny;
-          fnz = -fnz;
-        }
+        let fnz = e1x * e2y;
         const fLen = Math.hypot(fnx, fny, fnz) || 1;
         fnx /= fLen;
         fny /= fLen;
         fnz /= fLen;
 
         const base = pv;
-        const pxs = flip ? [ax, cx, bx] : [ax, bx, cx];
-        const pys = flip ? [topY, apexY, topY] : [topY, topY, apexY];
-        const pzs = flip ? [az, cz, bz] : [az, bz, cz];
+        const pxs = [ax, bx, cx];
+        const pys = [topY, topY, apexY];
+        const pzs = [az, bz, cz];
         for (let k = 0; k < 3; k++) {
           const p3 = pv * 3;
           const p2 = pv * 2;
@@ -675,7 +1576,7 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
           pitchNorm[p3 + 2] = fnz;
           pitchUv[p2] = pxs[k]! / 10;
           pitchUv[p2 + 1] = pzs[k]! / 10;
-          const shade = k === (flip ? 1 : 2) ? 1.06 : 0.90;
+          const shade = k === 2 ? 1.06 : 0.90;
           pitchCol[p3] = tr * shade;
           pitchCol[p3 + 1] = tg * shade;
           pitchCol[p3 + 2] = tb * shade;
@@ -687,8 +1588,7 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
       }
       off += triCount * 3;
     } else {
-      // Flat Jerusalem limestone roof (slightly darker cool stone on modern towers)
-      const roofTone = roofType === 3 ? 0.72 : 0.88;
+      const roofTone = origRoofType === 3 ? 0.78 : 0.88;
       const rr = rLin * roofTone;
       const rg = gLin * roofTone;
       const rb = bLin * roofTone;
@@ -710,8 +1610,7 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
         fv++;
       }
 
-      if (roofType === 2) {
-        // Stepped institutional / civic crown inset 22% toward centroid (+1.8 m)
+      if (keepKind === 3) {
         const crownY = topY + 1.8;
         const cBase = fv;
         for (let i = 0; i < n; i++) {
@@ -792,7 +1691,12 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
     }
   }
 
-  // Pass 3: Build draped road ribbon mesh + glowing twilight arterial/Light Rail strips
+  // Pass 3: Build exact-sized terrain-draped road ribbon & twilight arterial/Light Rail strip meshes
+  const roadVertsTotal = drapedSegs.length * 4;
+  const roadIdxTotal = drapedSegs.length * 6;
+  const nightVertsTotal = nightSegCount * 4;
+  const nightIdxTotal = nightSegCount * 6;
+
   const roadPos = new Float32Array(roadVertsTotal * 3);
   const roadNorm = new Float32Array(roadVertsTotal * 3);
   const roadUv = new Float32Array(roadVertsTotal * 2);
@@ -804,170 +1708,113 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
   const nightCol = new Float32Array(nightVertsTotal * 3);
   const nightIdx = nightVertsTotal < 65536 ? new Uint16Array(nightIdxTotal) : new Uint32Array(nightIdxTotal);
 
-  off = roadsStartOff;
   let rv = 0;
   let ri = 0;
   let nv = 0;
   let ni = 0;
 
-  const rPtsX = new Float32Array(260);
-  const rPtsY = new Float32Array(260);
-  const rPtsZ = new Float32Array(260);
-
-  for (let r = 0; r < roadPolyCount; r++) {
-    const roadClass = dv.getUint8(off++);
-    const rFlags = dv.getUint8(off++);
-    const pCount = dv.getUint16(off, true); off += 2;
-    const clampedClass = Math.min(ROAD_HALF_WIDTHS.length - 1, roadClass);
-    const halfW = ROAD_HALF_WIDTHS[clampedClass]!;
-    const rgb = ROAD_COLORS_RGB[clampedClass]!;
-    const cr = srgbToLinear(rgb[0]);
-    const cg = srgbToLinear(rgb[1]);
-    const cb = srgbToLinear(rgb[2]);
-    const litAtNight = (rFlags & 1) !== 0;
-
-    for (let k = 0; k < pCount; k++) {
-      const lx = originX + dv.getInt16(off, true) * localScale; off += 2;
-      const ly = dv.getInt16(off, true) * yScale; off += 2;
-      const lz = originZ + dv.getInt16(off, true) * localScale; off += 2;
-      if (k < 260) {
-        rPtsX[k] = lx;
-        rPtsY[k] = ly;
-        rPtsZ[k] = lz;
-      }
+  for (let i = 0; i < drapedSegs.length; i++) {
+    const s = drapedSegs[i]!;
+    const rx = -s.uz * s.halfW;
+    const rz = s.ux * s.halfW;
+    const rBase = rv;
+    const xs = [s.ax - rx, s.ax + rx, s.bx - rx, s.bx + rx];
+    const ys = [s.ayL, s.ayR, s.byL, s.byR];
+    const zs = [s.az - rz, s.az + rz, s.bz - rz, s.bz + rz];
+    const us = [0, 1, 0, 1];
+    const vs = [s.v0, s.v0, s.v1, s.v1];
+    for (let q = 0; q < 4; q++) {
+      const p3 = rv * 3;
+      const p2 = rv * 2;
+      roadPos[p3] = xs[q]!;
+      roadPos[p3 + 1] = ys[q]!;
+      roadPos[p3 + 2] = zs[q]!;
+      roadNorm[p3] = 0;
+      roadNorm[p3 + 1] = 1;
+      roadNorm[p3 + 2] = 0;
+      roadUv[p2] = us[q]!;
+      roadUv[p2 + 1] = vs[q]!;
+      roadCol[p3] = s.cr;
+      roadCol[p3 + 1] = s.cg;
+      roadCol[p3 + 2] = s.cb;
+      rv++;
     }
-    const count = Math.min(pCount, 260);
-    if (count < 2) continue;
+    roadIdx[ri++] = rBase;
+    roadIdx[ri++] = rBase + 1;
+    roadIdx[ri++] = rBase + 2;
+    roadIdx[ri++] = rBase + 1;
+    roadIdx[ri++] = rBase + 3;
+    roadIdx[ri++] = rBase + 2;
 
-    // Emit clean per-segment quads with subtle joint overlap caps so tight switchbacks/hairpins
-    // can never fold inside-out or produce downward-wound bow-tie triangles.
-    let distAccum = 0;
-    for (let k = 1; k < count; k++) {
-      const ax = rPtsX[k - 1]!;
-      const ay = rPtsY[k - 1]!;
-      const az = rPtsZ[k - 1]!;
-      const bx = rPtsX[k]!;
-      const by = rPtsY[k]!;
-      const bz = rPtsZ[k]!;
-      const dx = bx - ax;
-      const dz = bz - az;
-      const len = Math.hypot(dx, dz);
-      if (len <= 0.25) {
-        distAccum += len;
-        continue;
-      }
-      const ux = dx / len;
-      const uz = dz / len;
-      // Right-hand perpendicular in XZ (+Y up): left = a - r, right = a + r
-      const rx = -uz * halfW;
-      const rz = ux * halfW;
-      const capA = k > 1 ? Math.min(halfW * 0.42, len * 0.25) : 0;
-      const capB = k + 1 < count ? Math.min(halfW * 0.42, len * 0.25) : 0;
-      const sAx = ax - ux * capA;
-      const sAz = az - uz * capA;
-      const sBx = bx + ux * capB;
-      const sBz = bz + uz * capB;
-      const v0 = distAccum / 12.0;
-      const v1 = (distAccum + len) / 12.0;
-      distAccum += len;
-
-      const rBase = rv;
-      const xs = [sAx - rx, sAx + rx, sBx - rx, sBx + rx];
-      const ys = [ay, ay, by, by];
-      const zs = [sAz - rz, sAz + rz, sBz - rz, sBz + rz];
-      const us = [0, 1, 0, 1];
-      const vs = [v0, v0, v1, v1];
+    if (s.night) {
+      const stripHalfW = s.roadClass === 6 ? 0.85 : s.roadClass <= 1 ? 0.80 : 0.60;
+      const sx = -s.uz * stripHalfW;
+      const sz = s.ux * stripHalfW;
+      const lr = 1.0;
+      const lg = s.roadClass === 6 ? 0.88 : 0.70;
+      const lb = s.roadClass === 6 ? 0.62 : 0.28;
+      const ayM = (s.ayL + s.ayR) * 0.5 + 0.08;
+      const byM = (s.byL + s.byR) * 0.5 + 0.08;
+      const nBase = nv;
+      const nxs = [s.ax - sx, s.ax + sx, s.bx - sx, s.bx + sx];
+      const nys = [ayM, ayM, byM, byM];
+      const nzs = [s.az - sz, s.az + sz, s.bz - sz, s.bz + sz];
       for (let q = 0; q < 4; q++) {
-        const p3 = rv * 3;
-        const p2 = rv * 2;
-        roadPos[p3] = xs[q]!;
-        roadPos[p3 + 1] = ys[q]!;
-        roadPos[p3 + 2] = zs[q]!;
-        roadNorm[p3] = 0;
-        roadNorm[p3 + 1] = 1;
-        roadNorm[p3 + 2] = 0;
-        roadUv[p2] = us[q]!;
-        roadUv[p2 + 1] = vs[q]!;
-        roadCol[p3] = cr;
-        roadCol[p3 + 1] = cg;
-        roadCol[p3 + 2] = cb;
-        rv++;
+        const p3 = nv * 3;
+        nightPos[p3] = nxs[q]!;
+        nightPos[p3 + 1] = nys[q]!;
+        nightPos[p3 + 2] = nzs[q]!;
+        nightNorm[p3] = 0;
+        nightNorm[p3 + 1] = 1;
+        nightNorm[p3 + 2] = 0;
+        nightCol[p3] = lr;
+        nightCol[p3 + 1] = lg;
+        nightCol[p3 + 2] = lb;
+        nv++;
       }
-      // Strictly positive (+Y) counter-clockwise winding: ny = +2 * halfW * (len + capA + capB) > 0
-      roadIdx[ri++] = rBase;
-      roadIdx[ri++] = rBase + 1;
-      roadIdx[ri++] = rBase + 2;
-      roadIdx[ri++] = rBase + 1;
-      roadIdx[ri++] = rBase + 3;
-      roadIdx[ri++] = rBase + 2;
-    }
-
-    // Night streetlamp / Light Rail glowing center strips
-    if (litAtNight) {
-      const stripHalfW = roadClass === 6 ? 0.90 : roadClass <= 1 ? 0.85 : 0.62;
-      // Light Rail: crisp warm-pearl glow; Arterial avenues: warm sodium-amber streetlight glow
-      const lr = roadClass === 6 ? 1.0 : 1.0;
-      const lg = roadClass === 6 ? 0.88 : 0.70;
-      const lb = roadClass === 6 ? 0.62 : 0.28;
-      let segDist = 0;
-      for (let k = 1; k < count; k++) {
-        const ax = rPtsX[k - 1]!;
-        const ay = rPtsY[k - 1]! + 0.08;
-        const az = rPtsZ[k - 1]!;
-        const bx = rPtsX[k]!;
-        const by = rPtsY[k]! + 0.08;
-        const bz = rPtsZ[k]!;
-        const dx = bx - ax;
-        const dz = bz - az;
-        const len = Math.hypot(dx, dz);
-        if (len > 0.5 && (Math.floor(segDist / 18) & 1) === 0 && nv + 4 <= nightVertsTotal) {
-          const sx = (-dz / len) * stripHalfW;
-          const sz = (dx / len) * stripHalfW;
-          const nBase = nv;
-          const xs = [ax - sx, ax + sx, bx - sx, bx + sx];
-          const ys = [ay, ay, by, by];
-          const zs = [az - sz, az + sz, bz - sz, bz + sz];
-          for (let q = 0; q < 4; q++) {
-            const p3 = nv * 3;
-            nightPos[p3] = xs[q]!;
-            nightPos[p3 + 1] = ys[q]!;
-            nightPos[p3 + 2] = zs[q]!;
-            nightNorm[p3] = 0;
-            nightNorm[p3 + 1] = 1;
-            nightNorm[p3 + 2] = 0;
-            nightCol[p3] = lr;
-            nightCol[p3 + 1] = lg;
-            nightCol[p3 + 2] = lb;
-            nv++;
-          }
-          nightIdx[ni++] = nBase;
-          nightIdx[ni++] = nBase + 1;
-          nightIdx[ni++] = nBase + 2;
-          nightIdx[ni++] = nBase + 1;
-          nightIdx[ni++] = nBase + 3;
-          nightIdx[ni++] = nBase + 2;
-        }
-        segDist += len;
-      }
+      nightIdx[ni++] = nBase;
+      nightIdx[ni++] = nBase + 1;
+      nightIdx[ni++] = nBase + 2;
+      nightIdx[ni++] = nBase + 1;
+      nightIdx[ni++] = nBase + 3;
+      nightIdx[ni++] = nBase + 2;
     }
   }
 
-  // Pass 4: Decode compact tree records `[x, y, z, scale, kindByte]`
-  const treeRecords = new Float32Array(treeCount * 5);
+  // Pass 4: Decode trees, filter against active sacred boundary + crown clearance, and ground to active terrain
+  const rawTreeBuf = new Float32Array(treeCount * 5);
+  let keptTrees = 0;
   off = treesStartOff;
   for (let t = 0; t < treeCount; t++) {
     const tx = originX + dv.getInt16(off, true) * localScale; off += 2;
-    const ty = dv.getInt16(off, true) * yScale; off += 2;
+    off += 2; // baked y superseded by live active rendered terrain height for exact fine/coarse/skirt alignment
     const tz = originZ + dv.getInt16(off, true) * localScale; off += 2;
     const scaleByte = dv.getUint8(off++);
     const kindByte = dv.getUint8(off++);
-    const o = t * 5;
-    treeRecords[o] = tx;
-    treeRecords[o + 1] = ty;
-    treeRecords[o + 2] = tz;
-    treeRecords[o + 3] = 0.55 + (scaleByte / 255) * 1.35;
-    treeRecords[o + 4] = kindByte;
+    const scale = 0.55 + (scaleByte / 255) * 1.35;
+    const crownRadius = (kindByte & 1) === 0 ? 1.1 * scale + 0.6 : 2.6 * scale + 0.6;
+
+    if (sacredRect) {
+      if (
+        tx >= sacredRect.minX - crownRadius &&
+        tx <= sacredRect.maxX + crownRadius &&
+        tz >= sacredRect.minZ - crownRadius &&
+        tz <= sacredRect.maxZ + crownRadius
+      ) {
+        continue;
+      }
+    }
+
+    const ty = renderedTerrainHeightAt(tx, tz, coarseTerrain);
+    const o = keptTrees * 5;
+    rawTreeBuf[o] = tx;
+    rawTreeBuf[o + 1] = ty;
+    rawTreeBuf[o + 2] = tz;
+    rawTreeBuf[o + 3] = scale;
+    rawTreeBuf[o + 4] = kindByte;
+    keptTrees++;
   }
+  const treeRecords = keptTrees === treeCount ? rawTreeBuf : rawTreeBuf.slice(0, keptTrees * 5);
 
   const finalizeGeo = (
     pos: Float32Array,
@@ -1004,13 +1851,20 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
   const roadNightGeo = finalizeGeo(nightPos, nightNorm, null, nightCol, nightIdx, nv, ni);
 
   const triangles = Math.round((wi + fi + pi + ri + ni) / 3);
+  const bufferBytes =
+    geometryByteSize(wallsGeo) +
+    geometryByteSize(flatRoofsGeo) +
+    geometryByteSize(pitchedRoofsGeo) +
+    geometryByteSize(roadsGeo) +
+    geometryByteSize(roadNightGeo);
 
   return {
     originX,
     originZ,
     buildingCount,
+    keptBuildings,
     roadPolyCount,
-    treeCount,
+    treeCount: keptTrees,
     wallsGeo,
     flatRoofsGeo,
     pitchedRoofsGeo,
@@ -1018,82 +1872,91 @@ export function decodeJmchChunk(buffer: ArrayBuffer): DecodedJmchChunk {
     roadNightGeo,
     treeRecords,
     triangles,
+    bufferBytes,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Indexed Mediterranean Tree Prototypes (Rooted `-1.2 m` Below Anchor)
+// Lean 2-Level LOD Indexed Mediterranean Tree Prototypes (Rooted `-1.8 m`)
 // ---------------------------------------------------------------------------
 
-function buildCypressTreeGeometry(cache: IndexedTemplateCache): THREE.BufferGeometry {
-  const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 96, initialIndices: 192 });
+function buildCypressTreeLod0(cache: IndexedTemplateCache): THREE.BufferGeometry {
+  const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 64, initialIndices: 128 });
   const m = new THREE.Matrix4();
-  const trunkColor = new THREE.Color(0.18, 0.12, 0.08);
-  const lowCanopy = new THREE.Color(0.14, 0.27, 0.14);
-  const midCanopy = new THREE.Color(0.18, 0.34, 0.17);
-  const topCanopy = new THREE.Color(0.24, 0.42, 0.21);
+  const trunk = cache.getCylinder(0.16, 0.24, 3.4, 4, 1, false);
+  m.makeTranslation(0, -0.1, 0); // extends down to y = -1.8 m
+  b.addTemplate(trunk, m, new THREE.Color(0.18, 0.12, 0.08));
 
-  // Rooted trunk extending -1.2 m underground so sloped terrain never exposes floating bases
-  const trunk = cache.getCylinder(0.16, 0.24, 3.0, 5, 1, false);
-  m.makeTranslation(0, 0.3, 0);
-  b.addTemplate(trunk, m, trunkColor);
+  const lower = cache.getCylinder(0.55, 0.90, 3.8, 5, 1, false);
+  m.makeTranslation(0, 3.1, 0);
+  b.addTemplate(lower, m, new THREE.Color(0.16, 0.30, 0.15));
 
-  // 3 stacked slender Mediterranean Italian cypress tiers (~8.6 m tall at scale 1.0)
-  const tier1 = cache.getCylinder(0.72, 0.92, 2.8, 6, 1, false);
-  m.makeTranslation(0, 2.5, 0);
-  b.addTemplate(tier1, m, lowCanopy);
-
-  const tier2 = cache.getCylinder(0.48, 0.80, 2.9, 6, 1, false);
-  m.makeTranslation(0, 4.9, 0);
-  b.addTemplate(tier2, m, midCanopy);
-
-  const tier3 = cache.getCylinder(0.06, 0.54, 2.5, 6, 1, false);
-  m.makeTranslation(0, 7.3, 0);
-  b.addTemplate(tier3, m, topCanopy);
+  const upper = cache.getCylinder(0.05, 0.62, 3.8, 5, 1, false);
+  m.makeTranslation(0, 6.6, 0);
+  b.addTemplate(upper, m, new THREE.Color(0.23, 0.40, 0.20));
 
   return b.build({ copy: true });
 }
 
-function buildOlivePineTreeGeometry(cache: IndexedTemplateCache): THREE.BufferGeometry {
-  const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 128, initialIndices: 256 });
+function buildCypressTreeLod1(cache: IndexedTemplateCache): THREE.BufferGeometry {
+  const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 32, initialIndices: 64 });
+  const m = new THREE.Matrix4();
+  const trunk = cache.getCylinder(0.18, 0.24, 3.4, 4, 1, false);
+  m.makeTranslation(0, -0.1, 0);
+  b.addTemplate(trunk, m, new THREE.Color(0.18, 0.12, 0.08));
+
+  const cone = cache.getCylinder(0.04, 0.92, 7.2, 4, 1, false);
+  m.makeTranslation(0, 4.9, 0);
+  b.addTemplate(cone, m, new THREE.Color(0.19, 0.35, 0.17));
+
+  return b.build({ copy: true });
+}
+
+function buildOlivePineTreeLod0(cache: IndexedTemplateCache): THREE.BufferGeometry {
+  const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 64, initialIndices: 128 });
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
   const p = new THREE.Vector3();
 
-  const trunkColor = new THREE.Color(0.24, 0.19, 0.14);
-  const shadeFoliage = new THREE.Color(0.23, 0.34, 0.19);
-  const mainFoliage = new THREE.Color(0.30, 0.42, 0.24);
-  const sunlitCrown = new THREE.Color(0.38, 0.50, 0.29);
+  const trunk = cache.getCylinder(0.22, 0.32, 3.8, 4, 1, false);
+  m.makeTranslation(0, 0.1, 0); // extends down to y = -1.8 m
+  b.addTemplate(trunk, m, new THREE.Color(0.24, 0.19, 0.14));
 
-  // Rooted trunk extending -1.2 m underground
-  const trunk = cache.getCylinder(0.22, 0.32, 3.4, 5, 1, false);
-  m.makeTranslation(0, 0.5, 0);
-  b.addTemplate(trunk, m, trunkColor);
+  const lobe = cache.getSphere(1.0, 5, 3);
+  m.compose(p.set(0.25, 3.75, 0.2), q.identity(), s.set(2.35, 1.50, 2.25));
+  b.addTemplate(lobe, m, new THREE.Color(0.29, 0.41, 0.23));
 
-  // 3 overlapping Mediterranean olive / Aleppo pine rounded crown lobes
-  const lobe = cache.getSphere(1.0, 7, 5);
-  m.compose(p.set(0, 3.9, 0), q.identity(), s.set(2.35, 1.55, 2.25));
-  b.addTemplate(lobe, m, mainFoliage);
+  m.compose(p.set(-0.65, 4.55, -0.35), q.identity(), s.set(1.75, 1.22, 1.70));
+  b.addTemplate(lobe, m, new THREE.Color(0.37, 0.49, 0.28));
 
-  m.compose(p.set(1.05, 3.4, 0.72), q.identity(), s.set(1.55, 1.15, 1.50));
-  b.addTemplate(lobe, m, shadeFoliage);
+  return b.build({ copy: true });
+}
 
-  m.compose(p.set(-0.85, 4.75, -0.45), q.identity(), s.set(1.65, 1.18, 1.58));
-  b.addTemplate(lobe, m, sunlitCrown);
+function buildOlivePineTreeLod1(cache: IndexedTemplateCache): THREE.BufferGeometry {
+  const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 32, initialIndices: 64 });
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const s = new THREE.Vector3();
+  const p = new THREE.Vector3();
+
+  const trunk = cache.getCylinder(0.24, 0.32, 3.8, 4, 1, false);
+  m.makeTranslation(0, 0.1, 0);
+  b.addTemplate(trunk, m, new THREE.Color(0.24, 0.19, 0.14));
+
+  const crown = cache.getSphere(1.0, 4, 3);
+  m.compose(p.set(0, 4.0, 0), q.identity(), s.set(2.45, 1.65, 2.40));
+  b.addTemplate(crown, m, new THREE.Color(0.32, 0.44, 0.25));
 
   return b.build({ copy: true });
 }
 
 // ---------------------------------------------------------------------------
-// Outer Greater Jerusalem Hillside Skirt (`4540 m – 6850 m`, Indexed Polar Ring)
+// Outer Greater Jerusalem Hillside Skirt (`4540 m – 6900 m`, Exact Polar Mesh)
 // ---------------------------------------------------------------------------
 
-function buildOuterHillsideSkirt(): THREE.BufferGeometry {
-  const angularSegs = 192;
-  const radialSegs = 28;
-  const rInner = 4540;
-  const rOuter = 6850;
+export function buildOuterHillsideSkirt(): THREE.BufferGeometry {
+  const { angularSegs, radialSegs } = OUTER_SKIRT_SPEC;
   const vCount = angularSegs * (radialSegs + 1);
   const iCount = angularSegs * radialSegs * 6;
 
@@ -1102,22 +1965,14 @@ function buildOuterHillsideSkirt(): THREE.BufferGeometry {
   const idx = new Uint16Array(iCount);
 
   for (let r = 0; r <= radialSegs; r++) {
-    const t = r / radialSegs;
-    const rad = rInner + (rOuter - rInner) * t;
-    // Tuck cleanly below terrainHeightAt so draped outer roads stay crisp with zero chord poke-through
-    const seamDip = r === 0 ? -1.8 : -1.5;
     for (let a = 0; a < angularSegs; a++) {
-      const ang = (a / angularSegs) * Math.PI * 2;
-      const wx = Math.cos(ang) * rad;
-      const wz = Math.sin(ang) * rad;
-      const wy = terrainHeightAt(wx, wz) + seamDip;
+      const [wx, wy, wz] = outerSkirtVertexHeight(r, a);
       const vi = r * angularSegs + a;
       const p3 = vi * 3;
       pos[p3] = wx;
       pos[p3 + 1] = wy;
       pos[p3 + 2] = wz;
 
-      // Subtle Judean limestone hillside + dry olive-scrub mottling
       const n = hash2d(Math.floor(wx / 220), Math.floor(wz / 220));
       const slopeShade = 0.88 + 0.18 * n;
       col[p3] = srgbToLinear(0.62 * slopeShade);
@@ -1134,7 +1989,6 @@ function buildOuterHillsideSkirt(): THREE.BufferGeometry {
       const i1 = r * angularSegs + b;
       const i2 = i0 + angularSegs;
       const i3 = i1 + angularSegs;
-      // Upward (+Y) counter-clockwise winding matching buildJerusalemTerrain in scene.ts
       idx[io++] = i0;
       idx[io++] = i1;
       idx[io++] = i2;
@@ -1155,7 +2009,7 @@ function buildOuterHillsideSkirt(): THREE.BufferGeometry {
 }
 
 // ---------------------------------------------------------------------------
-// 5 New Hero Modern Jerusalem Landmarks (Complementing the 17 in `jerusalemCity.ts`)
+// 5 New Hero Modern Jerusalem Landmarks (Grounded Below Both Fine & Coarse Terrain)
 // ---------------------------------------------------------------------------
 
 interface HeroLandmarkMats {
@@ -1167,18 +2021,52 @@ interface HeroLandmarkMats {
   readonly floodlight: THREE.MeshStandardMaterial;
 }
 
+interface BuiltLandmarkGroup {
+  readonly id: string;
+  readonly group: THREE.Group;
+  readonly bounds: Rect2;
+  readonly geometries: THREE.BufferGeometry[];
+  readonly triangles: number;
+  readonly bufferBytes: number;
+}
+
+/**
+ * Samples fine, coarse, continuous, and outer-skirt terrain across an oriented landmark footprint
+ * so every foundation plinth extends below `minY - 8 m` (0 floating corners on ANY quality tier).
+ */
+function sampleFootprintTerrainRange(
+  cx: number,
+  cz: number,
+  hx: number,
+  hz: number,
+  yaw: number,
+): { minGround: number; maxGround: number; centerGround: number } {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  let minGround = Infinity;
+  let maxGround = -Infinity;
+  const centerR = renderedTerrainMinMaxAt(cx, cz);
+  minGround = Math.min(minGround, centerR.min);
+  maxGround = Math.max(maxGround, centerR.max);
+  for (let ix = -2; ix <= 2; ix++) {
+    const lx = (ix / 2) * hx;
+    for (let iz = -2; iz <= 2; iz++) {
+      const lz = (iz / 2) * hz;
+      const wx = cx + lx * c + lz * s;
+      const wz = cz - lx * s + lz * c;
+      const r = renderedTerrainMinMaxAt(wx, wz);
+      if (r.min < minGround) minGround = r.min;
+      if (r.max > maxGround) maxGround = r.max;
+    }
+  }
+  return { minGround, maxGround, centerGround: terrainHeightAt(cx, cz) };
+}
+
 function buildNewHeroLandmarks(
   parent: THREE.Group,
   mats: HeroLandmarkMats,
   cache: IndexedTemplateCache,
-): { geometries: THREE.BufferGeometry[]; triangles: number } {
-  const stoneB = new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 1024, initialIndices: 2048 });
-  const trimB = new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 1024, initialIndices: 2048 });
-  const metalB = new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 1024, initialIndices: 2048 });
-  const glassB = new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 512, initialIndices: 1024 });
-  const pitchB = new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 64, initialIndices: 128 });
-  const lightB = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: false, initialVertices: 256, initialIndices: 512 });
-
+): BuiltLandmarkGroup[] {
   const unitBox = cache.getBox(1, 1, 1);
   const unitCyl12 = cache.getCylinder(1, 1, 1, 12, 1, false);
   const unitCyl24 = cache.getCylinder(1, 1, 1, 24, 1, false);
@@ -1192,7 +2080,14 @@ function buildNewHeroLandmarks(
   const tmpScale = new THREE.Vector3();
   const tmpEuler = new THREE.Euler();
 
-  const groundY = (x: number, z: number): number => Math.min(terrainHeightAt(x, z), drawnTerrainHeightAt(x, z, false));
+  const makeBuilders = () => ({
+    stoneB: new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 256, initialIndices: 512 }),
+    trimB: new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 256, initialIndices: 512 }),
+    metalB: new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 256, initialIndices: 512 }),
+    glassB: new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 128, initialIndices: 256 }),
+    pitchB: new IndexedGeometryBuilder({ includeNormal: true, includeUv: true, includeColor: false, initialVertices: 32, initialIndices: 64 }),
+    lightB: new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: false, initialVertices: 128, initialIndices: 256 }),
+  });
 
   const addLocalBox = (
     builder: IndexedGeometryBuilder,
@@ -1203,6 +2098,17 @@ function buildNewHeroLandmarks(
     mLocal.compose(tmpPos.set(lx, ly, lz), tmpQuat.identity(), tmpScale.set(sx, sy, sz));
     mOut.multiplyMatrices(frame, mLocal);
     builder.addTemplate(unitBox, mOut);
+  };
+
+  /** Add a box spanning vertically from `yBot` up to `yTop` in the landmark frame. */
+  const addGroundedBox = (
+    builder: IndexedGeometryBuilder,
+    frame: THREE.Matrix4,
+    lx: number, yBot: number, yTop: number, lz: number,
+    sx: number, sz: number,
+  ): void => {
+    const h = Math.max(0.2, yTop - yBot);
+    addLocalBox(builder, frame, lx, yBot + h * 0.5, lz, sx, h, sz);
   };
 
   const addLocalCyl = (
@@ -1219,285 +2125,373 @@ function buildNewHeroLandmarks(
     builder.addTemplate(cyl, mOut);
   };
 
+  const finalizeComplex = (
+    id: string,
+    b: ReturnType<typeof makeBuilders>,
+    polyList: readonly (readonly Point2[])[],
+  ): BuiltLandmarkGroup => {
+    const grp = new THREE.Group();
+    grp.name = `modern-hero-${id}`;
+    const geometries: THREE.BufferGeometry[] = [];
+    let triangles = 0;
+    let bufferBytes = 0;
+
+    const mount = (suffix: string, builder: IndexedGeometryBuilder, mat: THREE.Material): void => {
+      if (builder.indexCount === 0) return;
+      const geo = builder.build({ copy: true });
+      geometries.push(geo);
+      triangles += Math.round(builder.indexCount / 3);
+      bufferBytes += geometryByteSize(geo);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = `${id}-${suffix}`;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      grp.add(mesh);
+    };
+
+    mount('limestone', b.stoneB, mats.limestone);
+    mount('trim', b.trimB, mats.trim);
+    mount('metal', b.metalB, mats.metalRoof);
+    mount('windows', b.glassB, mats.glassWindow);
+    mount('pitch', b.pitchB, mats.stadiumPitch);
+    mount('lights', b.lightB, mats.floodlight);
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const poly of polyList) {
+      for (const p of poly) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minZ) minZ = p[1];
+        if (p[1] > maxZ) maxZ = p[1];
+      }
+    }
+
+    parent.add(grp);
+    return {
+      id,
+      group: grp,
+      bounds: { minX, maxX, minZ, maxZ },
+      geometries,
+      triangles,
+      bufferBytes,
+    };
+  };
+
+  const results: BuiltLandmarkGroup[] = [];
+  const L = NEW_HERO_LANDMARKS;
+
   // -------------------------------------------------------------------------
-  // 1. Mahane Yehuda Shuk (`[-2218.0, -730.0]`, iconic covered market alleys)
+  // 1. Mahane Yehuda Shuk (`[-2204, -746]`, exact OSM market alley axis)
   // -------------------------------------------------------------------------
   {
-    const sx = -2218.0;
-    const sz = -730.0;
-    const sy = groundY(sx, sz);
-    mWorld.makeRotationY(-0.32).setPosition(sx, sy, sz);
+    const b = makeBuilders();
+    const spec = L.mahaneYehuda;
+    const tr = sampleFootprintTerrainRange(spec.cx, spec.cz, spec.hx, spec.hz, spec.yaw);
+    const floorY = tr.centerGround + 0.4;
+    const footRel = tr.minGround - 8.0 - floorY;
+    mWorld.makeRotationY(spec.yaw).setPosition(spec.cx, floorY, spec.cz);
 
-    // Grounded market podium slab
-    addLocalBox(stoneB, mWorld, 0, -2.2, 0, 128, 5.2, 60);
-    // Flanking 2-story Jerusalem-stone market storefronts along Jaffa St. (N) & Agrippas St. (S)
-    addLocalBox(stoneB, mWorld, 0, 4.5, -24.5, 126, 9.5, 10.5);
-    addLocalBox(stoneB, mWorld, 0, 4.5, 24.5, 126, 9.5, 10.5);
-    addLocalBox(trimB, mWorld, 0, 9.5, -24.5, 127.5, 0.9, 11.2);
-    addLocalBox(trimB, mWorld, 0, 9.5, 24.5, 127.5, 0.9, 11.2);
-    // Central dividing stall spine between Etz Chaim & Mahane Yehuda alleys
-    addLocalBox(stoneB, mWorld, 0, 3.6, 0, 120, 7.6, 8.2);
-    addLocalBox(trimB, mWorld, 0, 7.6, 0, 121, 0.7, 8.8);
+    addGroundedBox(b.stoneB, mWorld, 0, footRel, 0.4, 0, 128, 60);
+    addGroundedBox(b.stoneB, mWorld, 0, footRel, 9.4, -24.5, 126, 10.5);
+    addGroundedBox(b.stoneB, mWorld, 0, footRel, 9.4, 24.5, 126, 10.5);
+    addLocalBox(b.trimB, mWorld, 0, 9.6, -24.5, 127.5, 0.9, 11.2);
+    addLocalBox(b.trimB, mWorld, 0, 9.6, 24.5, 127.5, 0.9, 11.2);
+    addGroundedBox(b.stoneB, mWorld, 0, footRel, 7.6, 0, 120, 8.2);
+    addLocalBox(b.trimB, mWorld, 0, 7.8, 0, 121, 0.7, 8.8);
 
-    // Twin iconic arched corrugated-metal barrel roofs over both parallel market alleys
     for (const alleyZ of [-12.0, 12.0]) {
-      // Rhythmic barrel-vault roof bays along the 120 m alley length (local X = 4.4 m arch rise, Y = 122 m length, Z = 7.6 m half-span)
-      addLocalCyl(metalB, mWorld, barrelArch, 0, 7.6, alleyZ, 4.4, 122, 7.6, 0, 0, Math.PI * 0.5);
+      addLocalCyl(b.metalB, mWorld, barrelArch, 0, 7.6, alleyZ, 4.4, 122, 7.6, 0, 0, Math.PI * 0.5);
       for (let x = -54; x <= 54; x += 12) {
-        addLocalBox(trimB, mWorld, x, 8.4, alleyZ - 7.3, 0.75, 4.2, 0.75);
-        addLocalBox(trimB, mWorld, x, 8.4, alleyZ + 7.3, 0.75, 4.2, 0.75);
-        // Warm glowing market clerestory & stall arcade strip inside the shuk
-        addLocalBox(glassB, mWorld, x, 3.2, alleyZ - 5.2, 8.4, 3.0, 0.45);
-        addLocalBox(glassB, mWorld, x, 3.2, alleyZ + 5.2, 8.4, 3.0, 0.45);
+        addGroundedBox(b.trimB, mWorld, x, 0.2, 10.2, alleyZ - 7.3, 0.75, 0.75);
+        addGroundedBox(b.trimB, mWorld, x, 0.2, 10.2, alleyZ + 7.3, 0.75, 0.75);
+        addLocalBox(b.glassB, mWorld, x, 3.2, alleyZ - 5.2, 8.4, 3.0, 0.45);
+        addLocalBox(b.glassB, mWorld, x, 3.2, alleyZ + 5.2, 8.4, 3.0, 0.45);
       }
-      // Glowing dusk interior market canopy accent
-      addLocalBox(lightB, mWorld, 0, 7.4, alleyZ, 118, 0.45, 2.2);
+      addLocalBox(b.lightB, mWorld, 0, 7.4, alleyZ, 118, 0.45, 2.2);
     }
-    // Jaffa St. & Agrippas St. arched facade window bays
     for (let x = -56; x <= 56; x += 11.2) {
-      addLocalBox(glassB, mWorld, x, 5.2, -29.9, 4.6, 3.8, 0.4);
-      addLocalBox(glassB, mWorld, x, 5.2, 29.9, 4.6, 3.8, 0.4);
+      addLocalBox(b.glassB, mWorld, x, 5.2, -29.9, 4.6, 3.8, 0.4);
+      addLocalBox(b.glassB, mWorld, x, 5.2, 29.9, 4.6, 3.8, 0.4);
     }
+    results.push(finalizeComplex('mahane_yehuda_shuk', b, [rectToWorldPoly(spec.cx, spec.cz, spec.hx, spec.hz, spec.yaw)]));
   }
 
   // -------------------------------------------------------------------------
-  // 2. Mamilla Avenue (Alrov Promenade) (`[-1156.3, +53.4]` outside Jaffa Gate)
+  // 2. Mamilla Avenue (Alrov Promenade) (`[-1140, +52]` outside Jaffa Gate)
   // -------------------------------------------------------------------------
   {
-    const mx = -1156.3;
-    const mz = 53.4;
-    const yaw = -0.24;
-    const cosY = Math.cos(yaw);
-    const sinY = Math.sin(yaw);
+    const b = makeBuilders();
+    const spec = L.mamilla;
+    const cosY = Math.cos(spec.yaw);
+    const sinY = Math.sin(spec.yaw);
     const segCount = 6;
     const segLen = 30;
 
-    // 6 stepped limestone promenade terraces climbing westward along the real grade
     for (let s = 0; s < segCount; s++) {
       const along = (s - (segCount - 1) * 0.5) * segLen;
-      const px = mx + cosY * along;
-      const pz = mz - sinY * along;
-      const py = groundY(px, pz);
-      mWorld.makeRotationY(yaw).setPosition(px, py, pz);
+      const px = spec.cx + cosY * along;
+      const pz = spec.cz - sinY * along;
+      const tr = sampleFootprintTerrainRange(px, pz, segLen * 0.55, 21, spec.yaw);
+      const deckY = tr.centerGround + 0.4;
+      const footRel = tr.minGround - 8.0 - deckY;
+      mWorld.makeRotationY(spec.yaw).setPosition(px, deckY, pz);
 
-      // Stepped limestone pedestrian deck
-      addLocalBox(trimB, mWorld, 0, -2.5, 0, segLen + 1.2, 5.8, 16.5);
-      // Flanking 3-story historic reconstructed Jerusalem-stone promenade arcades
+      addGroundedBox(b.trimB, mWorld, 0, footRel, 0.4, 0, segLen + 1.2, 16.5);
       for (const side of [-1, 1] as const) {
         const az = side * 14.2;
-        addLocalBox(stoneB, mWorld, 0, 5.8, az, segLen + 0.6, 15.6, 11.5);
-        addLocalBox(trimB, mWorld, 0, 13.9, az, segLen + 1.2, 1.0, 12.2);
-        // Arcade piers & warm-lit promenade gallery storefronts
-        for (let b = -10; b <= 10; b += 10) {
-          addLocalBox(trimB, mWorld, b, 3.6, side * 8.2, 1.25, 7.6, 1.25);
+        addGroundedBox(b.stoneB, mWorld, 0, footRel, 13.6, az, segLen + 0.6, 11.5);
+        addLocalBox(b.trimB, mWorld, 0, 14.0, az, segLen + 1.2, 1.0, 12.2);
+        for (let k = -10; k <= 10; k += 10) {
+          addGroundedBox(b.trimB, mWorld, k, footRel, 7.6, side * 8.2, 1.25, 1.25);
         }
-        addLocalBox(glassB, mWorld, 0, 3.8, side * 8.3, segLen - 3.2, 4.4, 0.45);
-        addLocalBox(glassB, mWorld, 0, 9.6, side * 8.3, segLen - 4.4, 3.2, 0.45);
+        addLocalBox(b.glassB, mWorld, 0, 3.8, side * 8.3, segLen - 3.2, 4.4, 0.45);
+        addLocalBox(b.glassB, mWorld, 0, 9.6, side * 8.3, segLen - 4.4, 3.2, 0.45);
       }
-      // Subtle dusk promenade lantern accent strip
-      addLocalBox(lightB, mWorld, 0, 0.65, 0, segLen - 4, 0.25, 1.4);
+      addLocalBox(b.lightB, mWorld, 0, 0.65, 0, segLen - 4, 0.25, 1.4);
     }
+    results.push(finalizeComplex('mamilla_avenue', b, [rectToWorldPoly(spec.cx, spec.cz, spec.hx, spec.hz, spec.yaw)]));
   }
 
   // -------------------------------------------------------------------------
-  // 3. Waldorf Astoria / Historic Palace Hotel (`[-1638.9, +53.4]`, Agron/King David)
+  // 3. Waldorf Astoria Jerusalem (True OSM 26–28 Agron St / Palace Hotel, M10)
   // -------------------------------------------------------------------------
   {
-    const wx = -1638.9;
-    const wz = 53.4;
-    const wy = groundY(wx, wz);
-    mWorld.makeRotationY(-0.18).setPosition(wx, wy, wz);
+    const b = makeBuilders();
+    const spec = L.waldorfAstoria;
+    const tr = sampleFootprintTerrainRange(spec.cx, spec.cz, spec.hx, spec.hz, spec.yaw);
+    const baseY = tr.maxGround + 0.3;
+    const footRel = tr.minGround - 8.5 - baseY;
+    mWorld.makeRotationY(spec.yaw).setPosition(spec.cx, baseY, spec.cz);
 
-    // Deeply grounded limestone podium & main 5-story 1929 palace block
-    addLocalBox(stoneB, mWorld, 0, 10.5, 0, 64, 29, 48);
-    addLocalBox(trimB, mWorld, 0, 25.4, 0, 66.2, 1.6, 50.2);
-    // Setback upper 8-story hotel crown & glass-roofed central courtyard atrium
-    addLocalBox(stoneB, mWorld, 0, 30.2, 0, 48, 9.2, 34);
-    addLocalBox(trimB, mWorld, 0, 35.1, 0, 49.6, 1.1, 35.6);
-    addLocalBox(glassB, mWorld, 0, 36.0, 0, 22, 1.8, 16);
+    // Deep grounded foundation plinth & main 5-story 1929 palace block (0 floating pavilion corners on fine or coarse terrain!)
+    addGroundedBox(b.stoneB, mWorld, 0, footRel, 25.0, 0, 64, 48);
+    addLocalBox(b.trimB, mWorld, 0, 25.6, 0, 66.2, 1.6, 50.2);
+    addGroundedBox(b.stoneB, mWorld, 0, 25.0, 34.8, 0, 48, 34);
+    addLocalBox(b.trimB, mWorld, 0, 35.2, 0, 49.6, 1.1, 35.6);
+    addLocalBox(b.glassB, mWorld, 0, 36.2, 0, 22, 1.8, 16);
 
-    // Signature corner pavilions with projecting cornice brackets
+    // Signature corner pavilions grounded all the way down to `footRel` (fixes 5.93 m coarse-terrain corner float)
     for (const cx of [-29, 29]) {
       for (const cz of [-21, 21]) {
-        addLocalBox(stoneB, mWorld, cx, 14.5, cz, 10.5, 32.5, 10.5);
-        addLocalBox(trimB, mWorld, cx, 31.1, cz, 11.4, 1.4, 11.4);
+        addGroundedBox(b.stoneB, mWorld, cx, footRel, 30.8, cz, 10.5, 10.5);
+        addLocalBox(b.trimB, mWorld, cx, 31.3, cz, 11.4, 1.4, 11.4);
       }
     }
 
-    // Ornate triple-arched loggia pilasters & warm recessed hotel window bays
     for (let x = -22; x <= 22; x += 7.3) {
-      addLocalBox(trimB, mWorld, x, 13.0, -24.4, 1.25, 23.0, 1.2);
-      addLocalBox(trimB, mWorld, x, 13.0, 24.4, 1.25, 23.0, 1.2);
+      addGroundedBox(b.trimB, mWorld, x, Math.max(footRel, -2.0), 24.8, -24.4, 1.25, 1.2);
+      addGroundedBox(b.trimB, mWorld, x, Math.max(footRel, -2.0), 24.8, 24.4, 1.25, 1.2);
     }
     for (const fz of [-24.1, 24.1]) {
-      addLocalBox(glassB, mWorld, 0, 8.2, fz, 48, 3.6, 0.45);
-      addLocalBox(glassB, mWorld, 0, 14.8, fz, 48, 3.6, 0.45);
-      addLocalBox(glassB, mWorld, 0, 20.8, fz, 48, 3.2, 0.45);
+      addLocalBox(b.glassB, mWorld, 0, 8.2, fz, 48, 3.6, 0.45);
+      addLocalBox(b.glassB, mWorld, 0, 14.8, fz, 48, 3.6, 0.45);
+      addLocalBox(b.glassB, mWorld, 0, 20.8, fz, 48, 3.2, 0.45);
     }
     for (const fx of [-32.1, 32.1]) {
-      addLocalBox(glassB, mWorld, fx, 11.5, 0, 0.45, 9.5, 34);
+      addLocalBox(b.glassB, mWorld, fx, 11.5, 0, 0.45, 9.5, 34);
     }
+    results.push(finalizeComplex('waldorf_astoria', b, [rectToWorldPoly(spec.cx, spec.cz, spec.hx, spec.hz, spec.yaw)]));
   }
 
   // -------------------------------------------------------------------------
-  // 4. Teddy Stadium & Pais Arena (Malha SW ridge)
+  // 4. Teddy Stadium (Supported Bowl & Piers — M11) & Pais Arena (Malha)
   // -------------------------------------------------------------------------
-  // 4a. Teddy Stadium (`[-4298.1, +3003.0]`)
   {
-    const tx = -4298.1;
-    const tz = 3003.0;
-    const ty = groundY(tx, tz);
-    mWorld.makeRotationY(0.08).setPosition(tx, ty, tz);
+    const b = makeBuilders();
+    // 4a. Teddy Stadium
+    const tSpec = L.teddyStadium;
+    const tRange = sampleFootprintTerrainRange(tSpec.cx, tSpec.cz, tSpec.hx, tSpec.hz, tSpec.yaw);
+    const tBaseY = tRange.maxGround + 0.5;
+    const tFootRel = tRange.minGround - 9.0 - tBaseY;
+    mWorld.makeRotationY(tSpec.yaw).setPosition(tSpec.cx, tBaseY, tSpec.cz);
 
-    // Solid perimeter podium grounding stadium bowl deeply into Malha slope
-    addLocalBox(stoneB, mWorld, 0, -4.5, 0, 188, 12, 148);
-    // Verdant green football pitch inset + crisp white touchline frame
-    addLocalBox(pitchB, mWorld, 0, 2.0, 0, 108, 0.7, 70);
-    addLocalBox(trimB, mWorld, 0, 2.42, -34.2, 108, 0.14, 0.8);
-    addLocalBox(trimB, mWorld, 0, 2.42, 34.2, 108, 0.14, 0.8);
-    addLocalBox(trimB, mWorld, -53.2, 2.42, 0, 0.8, 0.14, 69);
-    addLocalBox(trimB, mWorld, 53.2, 2.42, 0, 0.8, 0.14, 69);
-    addLocalBox(trimB, mWorld, 0, 2.42, 0, 0.7, 0.14, 69);
+    // Deep continuous perimeter podium rooting the entire bowl below steep Malha slopes
+    addGroundedBox(b.stoneB, mWorld, 0, tFootRel, 2.2, 0, 190, 150);
+    // Verdant green pitch + touchlines
+    addLocalBox(b.pitchB, mWorld, 0, 2.5, 0, 108, 0.7, 70);
+    addLocalBox(b.trimB, mWorld, 0, 2.92, -34.2, 108, 0.14, 0.8);
+    addLocalBox(b.trimB, mWorld, 0, 2.92, 34.2, 108, 0.14, 0.8);
+    addLocalBox(b.trimB, mWorld, -53.2, 2.92, 0, 0.8, 0.14, 69);
+    addLocalBox(b.trimB, mWorld, 53.2, 2.92, 0, 0.8, 0.14, 69);
+    addLocalBox(b.trimB, mWorld, 0, 2.92, 0, 0.7, 0.14, 69);
 
-    // 3 stepped rectangular grandstand seating tiers on all 4 sides
-    const tiers: readonly [number, number, number, number][] = [
-      [5.5, 5.5, 16, 12],
-      [11.5, 6.2, 24, 18],
-      [17.8, 6.6, 32, 24],
+    // 3 solid stepped grandstand seating tiers grounded all the way down to `tFootRel` (ZERO floating tiers!)
+    const tiers: readonly [number, number, number][] = [
+      [8.4, 16, 12],
+      [14.8, 24, 18],
+      [21.4, 32, 24],
     ];
-    for (const [hY, hThick, ewOff, nsOff] of tiers) {
-      // North & South grandstands
-      addLocalBox(stoneB, mWorld, 0, hY, -(38 + nsOff), 130 + ewOff * 2, hThick, 12);
-      addLocalBox(stoneB, mWorld, 0, hY, 38 + nsOff, 130 + ewOff * 2, hThick, 12);
-      // West & East grandstands
-      addLocalBox(stoneB, mWorld, -(56 + ewOff), hY, 0, 14, hThick, 80 + nsOff * 2);
-      addLocalBox(stoneB, mWorld, 56 + ewOff, hY, 0, 14, hThick, 80 + nsOff * 2);
+    for (const [topY, ewOff, nsOff] of tiers) {
+      addGroundedBox(b.stoneB, mWorld, 0, tFootRel, topY, -(38 + nsOff), 130 + ewOff * 2, 13);
+      addGroundedBox(b.stoneB, mWorld, 0, tFootRel, topY, 38 + nsOff, 130 + ewOff * 2, 13);
+      addGroundedBox(b.stoneB, mWorld, -(56 + ewOff), tFootRel, topY, 0, 14, 80 + nsOff * 2);
+      addGroundedBox(b.stoneB, mWorld, 56 + ewOff, tFootRel, topY, 0, 14, 80 + nsOff * 2);
     }
 
-    // Sweeping cantilevered white steel stadium roof canopies + warm night floodlight fascia
-    addLocalBox(metalB, mWorld, 0, 25.5, -57, 178, 2.2, 34);
-    addLocalBox(metalB, mWorld, 0, 25.5, 57, 178, 2.2, 34);
-    addLocalBox(metalB, mWorld, -76, 25.5, 0, 34, 2.2, 146);
-    addLocalBox(metalB, mWorld, 76, 25.5, 0, 34, 2.2, 146);
-    // Warm stadium floodlight rim strips glowing over the pitch at night
-    addLocalBox(lightB, mWorld, 0, 24.1, -41.5, 124, 0.9, 1.4);
-    addLocalBox(lightB, mWorld, 0, 24.1, 41.5, 124, 0.9, 1.4);
-    addLocalBox(lightB, mWorld, -60.5, 24.1, 0, 1.4, 0.9, 86);
-    addLocalBox(lightB, mWorld, 60.5, 24.1, 0, 1.4, 0.9, 86);
-  }
+    // Continuous outer concourse enclosure wall tying all 4 grandstands together around the perimeter
+    addGroundedBox(b.stoneB, mWorld, 0, tFootRel, 22.8, -73.0, 190, 4.5);
+    addGroundedBox(b.stoneB, mWorld, 0, tFootRel, 22.8, 73.0, 190, 4.5);
+    addGroundedBox(b.stoneB, mWorld, -93.0, tFootRel, 22.8, 0, 4.5, 148);
+    addGroundedBox(b.stoneB, mWorld, 93.0, tFootRel, 22.8, 0, 4.5, 148);
 
-  // 4b. Pais Arena (`[-3968.5, +2982.6]`, exact Malha OSM footprint)
-  {
-    const px = -3968.5;
-    const pz = 2982.6;
-    const py = groundY(px, pz);
-    mWorld.makeRotationY(-0.16).setPosition(px, py, pz);
+    // 4 monumental corner structural pylons & 36 perimeter concrete/steel canopy piers grounding the roof canopies cleanly!
+    for (const cx of [-91, 91]) {
+      for (const cz of [-71, 71]) {
+        addGroundedBox(b.trimB, mWorld, cx, tFootRel, 28.0, cz, 7.5, 7.5);
+      }
+    }
+    for (let x = -76; x <= 76; x += 19) {
+      for (const side of [-1, 1] as const) {
+        addGroundedBox(b.trimB, mWorld, x, tFootRel, 26.2, side * 72.5, 2.8, 3.6);
+        // Cantilever roof truss beam tying outer pier cleanly into inner canopy edge
+        addLocalBox(b.metalB, mWorld, x, 24.4, side * 56.5, 1.4, 2.2, 33.5);
+      }
+    }
+    for (let z = -54; z <= 54; z += 18) {
+      for (const side of [-1, 1] as const) {
+        addGroundedBox(b.trimB, mWorld, side * 92.5, tFootRel, 26.2, z, 3.6, 2.8);
+        addLocalBox(b.metalB, mWorld, side * 76.5, 24.4, z, 33.5, 2.2, 1.4);
+      }
+    }
 
-    // Terraced stone podium + elliptical modern arena drum
-    addLocalCyl(stoneB, mWorld, unitCyl24, 0, 2.0, 0, 56, 16, 44);
-    // Illuminated concourse glass band wrapping the arena
-    addLocalCyl(glassB, mWorld, unitCyl24, 0, 13.5, 0, 54.5, 7.2, 42.8);
-    // Upper structural fascia + sweeping curved white roof shell
-    addLocalCyl(trimB, mWorld, unitCyl24, 0, 19.2, 0, 57, 4.4, 45);
-    addLocalCyl(metalB, mWorld, unitCyl24, 0, 23.2, 0, 52, 4.8, 40.5);
-    addLocalCyl(metalB, mWorld, unitCyl24, 0, 26.2, 0, 34, 2.8, 26);
-    // Architectural radial vertical rib fins around perimeter
+    // Supported sweeping white steel stadium roof canopies + warm night floodlight fascia
+    addLocalBox(b.metalB, mWorld, 0, 26.4, -57, 186, 2.0, 35);
+    addLocalBox(b.metalB, mWorld, 0, 26.4, 57, 186, 2.0, 35);
+    addLocalBox(b.metalB, mWorld, -76, 26.4, 0, 35, 2.0, 148);
+    addLocalBox(b.metalB, mWorld, 76, 26.4, 0, 35, 2.0, 148);
+    addLocalBox(b.lightB, mWorld, 0, 25.0, -40.5, 124, 0.9, 1.4);
+    addLocalBox(b.lightB, mWorld, 0, 25.0, 40.5, 124, 0.9, 1.4);
+    addLocalBox(b.lightB, mWorld, -59.5, 25.0, 0, 1.4, 0.9, 86);
+    addLocalBox(b.lightB, mWorld, 59.5, 25.0, 0, 1.4, 0.9, 86);
+
+    // 4b. Pais Arena
+    const pSpec = L.paisArena;
+    const pRange = sampleFootprintTerrainRange(pSpec.cx, pSpec.cz, pSpec.hx, pSpec.hz, pSpec.yaw);
+    const pBaseY = pRange.maxGround + 0.4;
+    const pFootRel = pRange.minGround - 9.0 - pBaseY;
+    mWorld.makeRotationY(pSpec.yaw).setPosition(pSpec.cx, pBaseY, pSpec.cz);
+
+    const drumH = 10.5 - pFootRel;
+    addLocalCyl(b.stoneB, mWorld, unitCyl24, 0, pFootRel + drumH * 0.5, 0, 56, drumH, 44);
+    addLocalCyl(b.glassB, mWorld, unitCyl24, 0, 14.0, 0, 54.5, 7.2, 42.8);
+    addLocalCyl(b.trimB, mWorld, unitCyl24, 0, 19.6, 0, 57, 4.4, 45);
+    addLocalCyl(b.metalB, mWorld, unitCyl24, 0, 23.6, 0, 52, 4.8, 40.5);
+    addLocalCyl(b.metalB, mWorld, unitCyl24, 0, 26.6, 0, 34, 2.8, 26);
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2;
-      addLocalBox(trimB, mWorld, Math.cos(a) * 55.2, 13.5, Math.sin(a) * 43.4, 1.6, 14.5, 1.6);
+      addGroundedBox(b.trimB, mWorld, Math.cos(a) * 55.2, pFootRel, 21.5, Math.sin(a) * 43.4, 1.8, 1.8);
     }
-    addLocalCyl(lightB, mWorld, unitCyl12, 0, 21.6, 0, 56.2, 0.7, 44.2);
+    addLocalCyl(b.lightB, mWorld, unitCyl12, 0, 22.0, 0, 56.2, 0.7, 44.2);
+
+    results.push(
+      finalizeComplex('teddy_stadium_pais_arena', b, [
+        rectToWorldPoly(tSpec.cx, tSpec.cz, tSpec.hx, tSpec.hz, tSpec.yaw),
+        rectToWorldPoly(pSpec.cx, pSpec.cz, pSpec.hx, pSpec.hz, pSpec.yaw),
+      ]),
+    );
   }
 
   // -------------------------------------------------------------------------
   // 5. Notre Dame de France (New Gate) & David Citadel Hotel Crescent
   // -------------------------------------------------------------------------
-  // 5a. Notre Dame de France (`[-955.8, -208.8]`, symmetrical twin-wing limestone facade facing New Gate)
   {
-    const nx = -955.8;
-    const nz = -208.8;
-    const ny = groundY(nx, nz);
-    mWorld.makeRotationY(-0.68).setPosition(nx, ny, nz);
+    const b = makeBuilders();
+    // 5a. Notre Dame de France
+    const nSpec = L.notreDame;
+    const nRange = sampleFootprintTerrainRange(nSpec.cx, nSpec.cz, nSpec.hx, nSpec.hz, nSpec.yaw);
+    const nBaseY = nRange.maxGround + 0.3;
+    const nFootRel = nRange.minGround - 8.5 - nBaseY;
+    mWorld.makeRotationY(nSpec.yaw).setPosition(nSpec.cx, nBaseY, nSpec.cz);
 
-    // Monumental twin-wing Jerusalem-stone facade + recessed central courtyard
-    addLocalBox(stoneB, mWorld, 0, 8.5, 0, 108, 25, 22);
-    addLocalBox(trimB, mWorld, 0, 21.4, 0, 110, 1.5, 23.5);
-    // Projecting central neoclassical pavilion & flanking end wings
-    addLocalBox(stoneB, mWorld, 0, 11.5, 4.5, 26, 30, 26);
-    addLocalBox(trimB, mWorld, 0, 26.8, 4.5, 27.6, 1.4, 27.4);
+    addGroundedBox(b.stoneB, mWorld, 0, nFootRel, 21.0, 0, 108, 22);
+    addLocalBox(b.trimB, mWorld, 0, 21.6, 0, 110, 1.5, 23.5);
+    addGroundedBox(b.stoneB, mWorld, 0, nFootRel, 26.5, 4.5, 26, 26);
+    addLocalBox(b.trimB, mWorld, 0, 27.1, 4.5, 27.6, 1.4, 27.4);
     for (const side of [-1, 1] as const) {
-      addLocalBox(stoneB, mWorld, side * 44, 10.5, 5.5, 22, 28, 28);
-      addLocalBox(trimB, mWorld, side * 44, 24.8, 5.5, 23.4, 1.4, 29.2);
+      addGroundedBox(b.stoneB, mWorld, side * 44, nFootRel, 24.5, 5.5, 22, 28);
+      addLocalBox(b.trimB, mWorld, side * 44, 25.1, 5.5, 23.4, 1.4, 29.2);
     }
-    // Rhythmic stone pilasters & warm arched loggia windows along the twin wings
     for (let x = -48; x <= 48; x += 8) {
-      addLocalBox(trimB, mWorld, x, 10.5, 11.4, 1.1, 20.5, 1.1);
+      addGroundedBox(b.trimB, mWorld, x, Math.max(nFootRel, -2.0), 20.8, 11.4, 1.1, 1.1);
     }
-    addLocalBox(glassB, mWorld, -24, 9.0, 11.2, 30, 3.6, 0.45);
-    addLocalBox(glassB, mWorld, -24, 15.4, 11.2, 30, 3.4, 0.45);
-    addLocalBox(glassB, mWorld, 24, 9.0, 11.2, 30, 3.6, 0.45);
-    addLocalBox(glassB, mWorld, 24, 15.4, 11.2, 30, 3.4, 0.45);
-    addLocalBox(glassB, mWorld, 0, 12.8, 17.6, 16, 9.2, 0.45);
+    addLocalBox(b.glassB, mWorld, -24, 9.0, 11.2, 30, 3.6, 0.45);
+    addLocalBox(b.glassB, mWorld, -24, 15.4, 11.2, 30, 3.4, 0.45);
+    addLocalBox(b.glassB, mWorld, 24, 9.0, 11.2, 30, 3.6, 0.45);
+    addLocalBox(b.glassB, mWorld, 24, 15.4, 11.2, 30, 3.4, 0.45);
+    addLocalBox(b.glassB, mWorld, 0, 12.8, 17.6, 16, 9.2, 0.45);
+
+    // 5b. David Citadel Hotel curved crescent
+    const dcSegs = getDavidCitadelSegments();
+    const dcPolys: (readonly Point2[])[] = [
+      rectToWorldPoly(nSpec.cx, nSpec.cz, nSpec.hx, nSpec.hz, nSpec.yaw),
+    ];
+    let dcMinGround = Infinity;
+    let dcMaxGround = -Infinity;
+    for (const seg of dcSegs) {
+      const r = sampleFootprintTerrainRange(seg.sx, seg.sz, 12, 10, seg.yaw);
+      if (r.minGround < dcMinGround) dcMinGround = r.minGround;
+      if (r.maxGround > dcMaxGround) dcMaxGround = r.maxGround;
+    }
+    const dcBaseY = dcMaxGround + 0.3;
+    const dcFootRel = dcMinGround - 8.5 - dcBaseY;
+    for (const seg of dcSegs) {
+      mWorld.makeRotationY(seg.yaw).setPosition(seg.sx, dcBaseY, seg.sz);
+      addGroundedBox(b.stoneB, mWorld, 0, dcFootRel, 24.8, 0, 22, 17.5);
+      addLocalBox(b.trimB, mWorld, 0, 25.4, 0, 23, 1.3, 18.4);
+      addGroundedBox(b.stoneB, mWorld, -2.2, 24.8, 30.2, 0, 16, 16.5);
+      addLocalBox(b.glassB, mWorld, 11.1, 9.5, 0, 0.45, 3.6, 14.5);
+      addLocalBox(b.glassB, mWorld, 11.1, 16.5, 0, 0.45, 3.6, 14.5);
+      addLocalBox(b.glassB, mWorld, 11.1, 22.0, 0, 0.45, 2.8, 14.5);
+      dcPolys.push(rectToWorldPoly(seg.sx, seg.sz, 12, 10, seg.yaw));
+    }
+
+    results.push(finalizeComplex('notre_dame_david_citadel', b, dcPolys));
   }
 
-  // 5b. David Citadel Hotel (`[-1288.8, +142.5]`, curved stepped limestone crescent facing Old City)
-  {
-    const dx = -1288.8;
-    const dz = 142.5;
-    const dy = groundY(dx, dz);
-    const arcSegs = 7;
-    const arcRadius = 78;
-    for (let i = 0; i < arcSegs; i++) {
-      const a = -0.58 + (i / (arcSegs - 1)) * 1.16 - 0.35;
-      const sx = dx + Math.cos(a) * arcRadius - Math.cos(-0.35) * arcRadius;
-      const sz = dz + Math.sin(a) * arcRadius - Math.sin(-0.35) * arcRadius;
-      mWorld.makeRotationY(-a).setPosition(sx, dy, sz);
-      addLocalBox(stoneB, mWorld, 0, 10.5, 0, 22, 29, 17.5);
-      addLocalBox(trimB, mWorld, 0, 25.4, 0, 23, 1.3, 18.4);
-      // Stepped upper penthouse setback & warm loggia windows facing east toward Old City
-      addLocalBox(stoneB, mWorld, -2.2, 28.5, 0, 16, 5.2, 16.5);
-      addLocalBox(glassB, mWorld, 11.1, 9.5, 0, 0.45, 3.6, 14.5);
-      addLocalBox(glassB, mWorld, 11.1, 16.5, 0, 0.45, 3.6, 14.5);
-      addLocalBox(glassB, mWorld, 11.1, 22.0, 0, 0.45, 2.8, 14.5);
-    }
-  }
-
-  const geometries: THREE.BufferGeometry[] = [];
-  let triangles = 0;
-  const mountBatch = (name: string, builder: IndexedGeometryBuilder, mat: THREE.Material): void => {
-    if (builder.indexCount === 0) return;
-    const geo = builder.build({ copy: true });
-    geometries.push(geo);
-    triangles += Math.round(builder.indexCount / 3);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = name;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    parent.add(mesh);
-  };
-
-  mountBatch('modern-full-hero-limestone', stoneB, mats.limestone);
-  mountBatch('modern-full-hero-trim', trimB, mats.trim);
-  mountBatch('modern-full-hero-metal', metalB, mats.metalRoof);
-  mountBatch('modern-full-hero-windows', glassB, mats.glassWindow);
-  mountBatch('modern-full-hero-pitch', pitchB, mats.stadiumPitch);
-  mountBatch('modern-full-hero-lights', lightB, mats.floodlight);
-
-  return { geometries, triangles };
+  return results;
 }
 
 // ---------------------------------------------------------------------------
-// Controller Factory
+// Controller Factory (Per-Chunk Spatial Tree Patches, Abortable Fetches, Sacred Boundary)
 // ---------------------------------------------------------------------------
 
 interface LoadedChunkRecord {
   readonly entry: ModernChunkManifestEntry;
+  readonly rawBuffer: ArrayBuffer;
   readonly group: THREE.Group;
   readonly geometries: THREE.BufferGeometry[];
   readonly treeRecords: Float32Array;
   readonly treeCount: number;
   readonly triangles: number;
+  readonly bufferBytes: number;
+  readonly keptBuildings: number;
+  cypressMesh: THREE.InstancedMesh | null;
+  oliveMesh: THREE.InstancedMesh | null;
+  cypressTotal: number;
+  oliveTotal: number;
+  isNearLod: boolean;
+  decodedCoarse: boolean;
+  decodedMaxRoadClass: number;
+  decodedMinBldgArea: number;
+  decodedSacredKey: string;
 }
+
+interface InFlightRecord {
+  readonly controller: AbortController;
+  readonly promise: Promise<void>;
+}
+
+interface FailureRecord {
+  attempts: number;
+  nextRetryAt: number;
+  permanent: boolean;
+}
+
+const MAX_TRANSIENT_RETRIES = 3;
+const BASE_RETRY_DELAY_MS = 500;
 
 export function createModernJerusalemFull(
   opts: ModernJerusalemFullOptions = {},
@@ -1643,16 +2637,19 @@ export function createModernJerusalemFull(
   };
 
   const templateCache = own(new IndexedTemplateCache());
-  const cypressGeo = own(buildCypressTreeGeometry(templateCache));
-  const olivePineGeo = own(buildOlivePineTreeGeometry(templateCache));
+  const cypressLod0Geo = own(buildCypressTreeLod0(templateCache));
+  const cypressLod1Geo = own(buildCypressTreeLod1(templateCache));
+  const oliveLod0Geo = own(buildOlivePineTreeLod0(templateCache));
+  const oliveLod1Geo = own(buildOlivePineTreeLod1(templateCache));
 
-  // Build the 5 new hero landmarks once
-  const heroBuilt = buildNewHeroLandmarks(landmarksGroup, heroMats, templateCache);
-  for (const g of heroBuilt.geometries) own(g);
+  const builtLandmarks = buildNewHeroLandmarks(landmarksGroup, heroMats, templateCache);
+  for (const lm of builtLandmarks) {
+    for (const g of lm.geometries) own(g);
+  }
 
-  // Optional outer hillside skirt (`4.54–6.85 km`) so outer Greater Jerusalem chunks sit on continuous hills
   let outerSkirtMesh: THREE.Mesh | null = null;
   let outerSkirtTris = 0;
+  let outerSkirtBytes = 0;
   if (includeOuterSkirt) {
     const skirtGeo = own(buildOuterHillsideSkirt());
     const skirtMat = own(makeStandardMat({
@@ -1668,79 +2665,99 @@ export function createModernJerusalemFull(
     outerSkirtMesh.receiveShadow = false;
     outerSkirtMesh.visible = false;
     outerSkirtTris = Math.round((skirtGeo.index?.count ?? 0) / 3);
+    outerSkirtBytes = geometryByteSize(skirtGeo);
     group.add(outerSkirtMesh);
   }
 
-  // Mutable streaming & instanced tree pool state
+  // Mutable streaming, sacred boundary, and retry state
   let disposed = false;
   let visible = true;
   let currentQuality: QualityPreset = opts.quality ?? 'high';
-  let currentNightFactor = 0;
+  let currentNightFactor = -1;
   let manifest: ModernCityManifest | null = null;
   let manifestPromise: Promise<void> | null = null;
-  const loadedChunks = new Map<string, LoadedChunkRecord>();
-  const inFlight = new Map<string, Promise<void>>();
-  const abortController = new AbortController();
+  let manifestAbort: AbortController | null = null;
+  const manifestFailure: FailureRecord = { attempts: 0, nextRetryAt: 0, permanent: false };
 
-  let cypressPool: THREE.InstancedMesh | null = null;
-  let olivePool: THREE.InstancedMesh | null = null;
-  let activeTreeInstances = 0;
-  let treesDirty = false;
-  let lastTreeTier: QualityPreset | null = null;
+  let explicitMountHalf: number | undefined = opts.sacredBoundary?.mountHalfAmos;
+  let activeAmahMeters = opts.sacredBoundary?.amahMeters ?? BASE_AMAH_METERS;
+  let activeSacredClearance = opts.sacredBoundary?.clearanceMeters ?? 2.0;
+  let activeMountHalf = explicitMountHalf ?? shownMountHalf();
+  let activeSacredRect = computeSacredBoundaryRect(activeMountHalf, activeAmahMeters, activeSacredClearance);
+  let activeSacredKey = `${activeMountHalf}|${activeAmahMeters}|${activeSacredClearance}`;
+
+  const loadedChunks = new Map<string, LoadedChunkRecord>();
+  const inFlight = new Map<string, InFlightRecord>();
+  const failedChunks = new Map<string, FailureRecord>();
+
+  let treePoolBuilds = 0;
+  let treeBudgetDirty = false;
+  let lastScheduleCellX = Number.NaN;
+  let lastScheduleCellZ = Number.NaN;
+  let lastScheduleQuality: QualityPreset | null = null;
+  let lastScheduleSacredKey = '';
   const lastCamPos = new THREE.Vector3(-59.52, 80, 0);
 
+  // Reusable scratch objects (0 per-frame heap allocations in update())
   const tmpMatrix = new THREE.Matrix4();
   const tmpPos = new THREE.Vector3();
   const tmpQuat = new THREE.Quaternion();
   const tmpScale = new THREE.Vector3();
   const tmpAxisY = new THREE.Vector3(0, 1, 0);
   const tmpColor = new THREE.Color();
+  const candidateEntries: ModernChunkManifestEntry[] = [];
+  const candidateDists: number[] = [];
+  const sortedLoaded: LoadedChunkRecord[] = [];
 
-  const disposeTreePools = (): void => {
-    if (cypressPool) {
-      treesGroup.remove(cypressPool);
-      cypressPool.dispose();
-      cypressPool = null;
-    }
-    if (olivePool) {
-      treesGroup.remove(olivePool);
-      olivePool.dispose();
-      olivePool = null;
-    }
-    activeTreeInstances = 0;
+  const distToChunkXZ = (camX: number, camZ: number, entry: ModernChunkManifestEntry, halfSize: number): number => {
+    const dx = Math.max(0, Math.abs(camX - entry.originX) - halfSize);
+    const dz = Math.max(0, Math.abs(camZ - entry.originZ) - halfSize);
+    return Math.hypot(dx, dz);
   };
 
-  const rebuildTreePools = (): void => {
-    treesDirty = false;
-    lastTreeTier = currentQuality;
-    disposeTreePools();
-
-    const budget = TIER_BUDGETS[currentQuality];
-    let totalAvailTrees = 0;
-    for (const rec of loadedChunks.values()) totalAvailTrees += rec.treeCount;
-    if (totalAvailTrees === 0 || budget.maxTrees <= 0) return;
-
-    const stride = totalAvailTrees > budget.maxTrees ? totalAvailTrees / budget.maxTrees : 1;
-
-    // Count exact cypress vs olive/pine instances for exact-sized InstancedMesh buffers
-    let cypressCount = 0;
-    let oliveCount = 0;
-    let globalIdx = 0;
-    let nextPick = 0;
-    for (const rec of loadedChunks.values()) {
-      const arr = rec.treeRecords;
-      for (let i = 0; i < rec.treeCount; i++) {
-        if (globalIdx >= Math.floor(nextPick)) {
-          const kindByte = arr[i * 5 + 4]!;
-          if ((kindByte & 1) === 0) cypressCount++;
-          else oliveCount++;
-          nextPick += stride;
+  const syncOuterSkirtVisibility = (): void => {
+    if (!outerSkirtMesh) return;
+    if (!visible) {
+      outerSkirtMesh.visible = false;
+      return;
+    }
+    // Always show outer hillside skirt when camera or ANY loaded chunk approaches or crosses TERRAIN_RADIUS = 4600 m (fixes H4 on low/ultra_low!)
+    let needsOuter = lastCamPos.length() > 2600 || currentQuality === 'high' || currentQuality === 'ultra';
+    if (!needsOuter) {
+      for (const rec of loadedChunks.values()) {
+        if (rec.entry.maxDistFromMount > 4200) {
+          needsOuter = true;
+          break;
         }
-        globalIdx++;
       }
     }
+    outerSkirtMesh.visible = needsOuter;
+  };
 
-    const createPool = (name: string, geo: THREE.BufferGeometry, count: number): THREE.InstancedMesh | null => {
+  const syncLandmarkSacredVisibility = (): void => {
+    for (const lm of builtLandmarks) {
+      lm.group.visible = !rectIntersectsRect(lm.bounds, activeSacredRect);
+    }
+  };
+  syncLandmarkSacredVisibility();
+
+  const buildChunkTreePatches = (
+    entry: ModernChunkManifestEntry,
+    treeRecords: Float32Array,
+    treeCount: number,
+    isNearLod: boolean,
+  ): { cypressMesh: THREE.InstancedMesh | null; oliveMesh: THREE.InstancedMesh | null; cypressTotal: number; oliveTotal: number } => {
+    if (treeCount === 0) {
+      return { cypressMesh: null, oliveMesh: null, cypressTotal: 0, oliveTotal: 0 };
+    }
+    let cypressCount = 0;
+    let oliveCount = 0;
+    for (let i = 0; i < treeCount; i++) {
+      if ((treeRecords[i * 5 + 4]! & 1) === 0) cypressCount++;
+      else oliveCount++;
+    }
+
+    const createMesh = (name: string, geo: THREE.BufferGeometry, count: number): THREE.InstancedMesh | null => {
       if (count <= 0) return null;
       const im = new THREE.InstancedMesh(geo, treeMat, count);
       im.name = name;
@@ -1750,90 +2767,164 @@ export function createModernJerusalemFull(
       return im;
     };
 
-    cypressPool = createPool('modern-full-trees-cypress', cypressGeo, cypressCount);
-    olivePool = createPool('modern-full-trees-olive-pine', olivePineGeo, oliveCount);
-
-    let ci = 0;
-    let oi = 0;
+    const cypressMesh = createMesh(`${entry.id}-trees-cypress`, isNearLod ? cypressLod0Geo : cypressLod1Geo, cypressCount);
+    const oliveMesh = createMesh(`${entry.id}-trees-olive`, isNearLod ? oliveLod0Geo : oliveLod1Geo, oliveCount);
     const cBox = new THREE.Box3();
     const oBox = new THREE.Box3();
-    globalIdx = 0;
-    nextPick = 0;
+    let ci = 0;
+    let oi = 0;
 
-    for (const rec of loadedChunks.values()) {
-      const arr = rec.treeRecords;
-      for (let i = 0; i < rec.treeCount; i++) {
-        if (globalIdx >= Math.floor(nextPick)) {
-          const base = i * 5;
-          const x = arr[base]!;
-          const y = arr[base + 1]!;
-          const z = arr[base + 2]!;
-          const sc = arr[base + 3]!;
-          const kindByte = arr[base + 4]!;
-          const isOlive = (kindByte & 1) === 1;
-          const variant = (kindByte >>> 1) / 127;
+    for (let i = 0; i < treeCount; i++) {
+      const base = i * 5;
+      const x = treeRecords[base]!;
+      const y = treeRecords[base + 1]!;
+      const z = treeRecords[base + 2]!;
+      const sc = treeRecords[base + 3]!;
+      const kindByte = treeRecords[base + 4]!;
+      const isOlive = (kindByte & 1) === 1;
+      const variant = (kindByte >>> 1) / 127;
 
-          tmpPos.set(x, y, z);
-          tmpQuat.setFromAxisAngle(tmpAxisY, variant * Math.PI * 2);
-          const hScale = sc * (0.90 + variant * 0.22);
-          const xzScale = sc * (0.92 + (1 - variant) * 0.18);
-          tmpScale.set(xzScale, hScale, xzScale);
-          tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
+      tmpPos.set(x, y, z);
+      tmpQuat.setFromAxisAngle(tmpAxisY, variant * Math.PI * 2);
+      const hScale = sc * (0.90 + variant * 0.22);
+      const xzScale = sc * (0.92 + (1 - variant) * 0.18);
+      tmpScale.set(xzScale, hScale, xzScale);
+      tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
 
-          if (!isOlive && cypressPool && ci < cypressCount) {
-            cypressPool.setMatrixAt(ci, tmpMatrix);
-            const shade = 0.80 + variant * 0.36;
-            tmpColor.setRGB(shade * 0.92, shade * 1.02, shade * 0.88);
-            cypressPool.setColorAt(ci, tmpColor);
-            cBox.expandByPoint(tmpPos);
-            ci++;
-          } else if (isOlive && olivePool && oi < oliveCount) {
-            olivePool.setMatrixAt(oi, tmpMatrix);
-            const shade = 0.80 + variant * 0.38;
-            const warm = variant * 0.12;
-            tmpColor.setRGB(shade * (0.94 + warm), shade * (1.02 + warm * 0.4), shade * (0.86 - warm * 0.3));
-            olivePool.setColorAt(oi, tmpColor);
-            oBox.expandByPoint(tmpPos);
-            oi++;
-          }
-          nextPick += stride;
-        }
-        globalIdx++;
+      if (!isOlive && cypressMesh && ci < cypressCount) {
+        cypressMesh.setMatrixAt(ci, tmpMatrix);
+        const shade = 0.80 + variant * 0.36;
+        tmpColor.setRGB(shade * 0.92, shade * 1.02, shade * 0.88);
+        cypressMesh.setColorAt(ci, tmpColor);
+        cBox.expandByPoint(tmpPos);
+        ci++;
+      } else if (isOlive && oliveMesh && oi < oliveCount) {
+        oliveMesh.setMatrixAt(oi, tmpMatrix);
+        const shade = 0.80 + variant * 0.38;
+        const warm = variant * 0.12;
+        tmpColor.setRGB(shade * (0.94 + warm), shade * (1.02 + warm * 0.4), shade * (0.86 - warm * 0.3));
+        oliveMesh.setColorAt(oi, tmpColor);
+        oBox.expandByPoint(tmpPos);
+        oi++;
       }
     }
 
-    if (cypressPool) {
-      cypressPool.count = ci;
-      cypressPool.instanceMatrix.needsUpdate = true;
-      if (cypressPool.instanceColor) cypressPool.instanceColor.needsUpdate = true;
-      cBox.expandByScalar(14);
-      cypressPool.boundingBox = cBox;
-      cypressPool.boundingSphere = cBox.getBoundingSphere(new THREE.Sphere());
-      treesGroup.add(cypressPool);
+    if (cypressMesh) {
+      cypressMesh.count = ci;
+      cypressMesh.instanceMatrix.needsUpdate = true;
+      if (cypressMesh.instanceColor) cypressMesh.instanceColor.needsUpdate = true;
+      cBox.expandByScalar(12);
+      cypressMesh.boundingBox = cBox;
+      cypressMesh.boundingSphere = cBox.getBoundingSphere(new THREE.Sphere());
+      treePoolBuilds++;
     }
-    if (olivePool) {
-      olivePool.count = oi;
-      olivePool.instanceMatrix.needsUpdate = true;
-      if (olivePool.instanceColor) olivePool.instanceColor.needsUpdate = true;
-      oBox.expandByScalar(14);
-      olivePool.boundingBox = oBox;
-      olivePool.boundingSphere = oBox.getBoundingSphere(new THREE.Sphere());
-      treesGroup.add(olivePool);
+    if (oliveMesh) {
+      oliveMesh.count = oi;
+      oliveMesh.instanceMatrix.needsUpdate = true;
+      if (oliveMesh.instanceColor) oliveMesh.instanceColor.needsUpdate = true;
+      oBox.expandByScalar(12);
+      oliveMesh.boundingBox = oBox;
+      oliveMesh.boundingSphere = oBox.getBoundingSphere(new THREE.Sphere());
+      treePoolBuilds++;
     }
-    activeTreeInstances = ci + oi;
+
+    return { cypressMesh, oliveMesh, cypressTotal: ci, oliveTotal: oi };
+  };
+
+  /**
+   * Enforces exact integer `<= budget.maxTrees` across per-chunk spatial tree patches
+   * and updates distance LOD geometry references (`O(loadedChunks)`, 0 buffer allocations!).
+   */
+  const syncTreeBudgetsAndLods = (): void => {
+    treeBudgetDirty = false;
+    const budget = MODERN_TIER_BUDGETS[currentQuality];
+    const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
+    const camX = lastCamPos.x;
+    const camZ = lastCamPos.z;
+
+    sortedLoaded.length = 0;
+    let totalAvail = 0;
+    for (const rec of loadedChunks.values()) {
+      sortedLoaded.push(rec);
+      totalAvail += rec.cypressTotal + rec.oliveTotal;
+    }
+    sortedLoaded.sort(
+      (a, b) => distToChunkXZ(camX, camZ, a.entry, halfSize) - distToChunkXZ(camX, camZ, b.entry, halfSize),
+    );
+
+    const scaleRatio = totalAvail > budget.maxTrees && totalAvail > 0 ? budget.maxTrees / totalAvail : 1;
+    let remaining = budget.maxTrees;
+
+    for (let i = 0; i < sortedLoaded.length; i++) {
+      const rec = sortedLoaded[i]!;
+      const dist = distToChunkXZ(camX, camZ, rec.entry, halfSize);
+      const wantNearLod = budget.treeLod0DistM > 0 && dist <= budget.treeLod0DistM;
+
+      if (rec.isNearLod !== wantNearLod) {
+        rec.isNearLod = wantNearLod;
+        if (rec.cypressMesh) rec.cypressMesh.geometry = wantNearLod ? cypressLod0Geo : cypressLod1Geo;
+        if (rec.oliveMesh) rec.oliveMesh.geometry = wantNearLod ? oliveLod0Geo : oliveLod1Geo;
+      }
+
+      const chunkTotal = rec.cypressTotal + rec.oliveTotal;
+      if (chunkTotal === 0) continue;
+
+      const targetChunkTrees = Math.min(remaining, Math.floor(chunkTotal * scaleRatio));
+      remaining -= targetChunkTrees;
+
+      // Split exact integer allocation proportionally between cypress & olive/pine
+      const wantCypress =
+        chunkTotal > 0 ? Math.min(rec.cypressTotal, Math.floor((targetChunkTrees * rec.cypressTotal) / chunkTotal)) : 0;
+      const wantOlive = Math.min(rec.oliveTotal, targetChunkTrees - wantCypress);
+      const extraCypress = Math.min(rec.cypressTotal - wantCypress, targetChunkTrees - wantCypress - wantOlive);
+      const finalCypress = wantCypress + extraCypress;
+
+      if (rec.cypressMesh) {
+        rec.cypressMesh.count = finalCypress;
+        rec.cypressMesh.visible = finalCypress > 0;
+      }
+      if (rec.oliveMesh) {
+        rec.oliveMesh.count = wantOlive;
+        rec.oliveMesh.visible = wantOlive > 0;
+      }
+    }
+  };
+
+  const disposeChunkRecord = (rec: LoadedChunkRecord): void => {
+    chunksGroup.remove(rec.group);
+    if (rec.cypressMesh) {
+      treesGroup.remove(rec.cypressMesh);
+      rec.cypressMesh.dispose();
+      rec.cypressMesh = null;
+    }
+    if (rec.oliveMesh) {
+      treesGroup.remove(rec.oliveMesh);
+      rec.oliveMesh.dispose();
+      rec.oliveMesh = null;
+    }
+    for (const geo of rec.geometries) geo.dispose();
   };
 
   const evictChunk = (id: string): void => {
     const rec = loadedChunks.get(id);
     if (!rec) return;
-    chunksGroup.remove(rec.group);
-    for (const geo of rec.geometries) geo.dispose();
+    disposeChunkRecord(rec);
     loadedChunks.delete(id);
-    if (rec.treeCount > 0) treesDirty = true;
+    treeBudgetDirty = true;
   };
 
-  const mountChunk = (entry: ModernChunkManifestEntry, decoded: DecodedJmchChunk): void => {
-    if (disposed || loadedChunks.has(entry.id)) {
+  const buildAndMountChunk = (entry: ModernChunkManifestEntry, rawBuffer: ArrayBuffer): void => {
+    if (disposed) return;
+    const budget = MODERN_TIER_BUDGETS[currentQuality];
+    const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
+    const decoded = decodeJmchChunk(rawBuffer, {
+      coarseTerrain: budget.coarseTerrain,
+      sacredRect: activeSacredRect,
+      maxRoadClass: budget.maxRoadClass,
+      minBuildingAreaSqM: budget.minBuildingAreaSqM,
+    });
+
+    if (disposed) {
       decoded.wallsGeo?.dispose();
       decoded.flatRoofsGeo?.dispose();
       decoded.pitchedRoofsGeo?.dispose();
@@ -1841,9 +2932,17 @@ export function createModernJerusalemFull(
       decoded.roadNightGeo?.dispose();
       return;
     }
+
+    const existing = loadedChunks.get(entry.id);
+    if (existing) {
+      disposeChunkRecord(existing);
+      loadedChunks.delete(entry.id);
+    }
+
     const cGroup = new THREE.Group();
     cGroup.name = `modern-chunk-${entry.id}`;
     const geos: THREE.BufferGeometry[] = [];
+    const showStrips = currentNightFactor > 0.04;
 
     const addPart = (name: string, geo: THREE.BufferGeometry | null, mat: THREE.Material, nightOnly = false): void => {
       if (!geo) return;
@@ -1853,7 +2952,7 @@ export function createModernJerusalemFull(
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       if (nightOnly) {
-        mesh.visible = currentNightFactor > 0.04;
+        mesh.visible = showStrips;
         mesh.userData.nightStrip = true;
       }
       cGroup.add(mesh);
@@ -1865,115 +2964,252 @@ export function createModernJerusalemFull(
     addPart(`${entry.id}-roads`, decoded.roadsGeo, roadMat);
     addPart(`${entry.id}-roads-night`, decoded.roadNightGeo, roadNightMat, true);
 
+    const isNearLod = budget.treeLod0DistM > 0 && distToChunkXZ(lastCamPos.x, lastCamPos.z, entry, halfSize) <= budget.treeLod0DistM;
+    const trees = buildChunkTreePatches(entry, decoded.treeRecords, decoded.treeCount, isNearLod);
+    if (trees.cypressMesh) treesGroup.add(trees.cypressMesh);
+    if (trees.oliveMesh) treesGroup.add(trees.oliveMesh);
+
     chunksGroup.add(cGroup);
     loadedChunks.set(entry.id, {
       entry,
+      rawBuffer,
       group: cGroup,
       geometries: geos,
       treeRecords: decoded.treeRecords,
       treeCount: decoded.treeCount,
       triangles: decoded.triangles,
+      bufferBytes: decoded.bufferBytes,
+      keptBuildings: decoded.keptBuildings,
+      cypressMesh: trees.cypressMesh,
+      oliveMesh: trees.oliveMesh,
+      cypressTotal: trees.cypressTotal,
+      oliveTotal: trees.oliveTotal,
+      isNearLod,
+      decodedCoarse: budget.coarseTerrain,
+      decodedMaxRoadClass: budget.maxRoadClass,
+      decodedMinBldgArea: budget.minBuildingAreaSqM,
+      decodedSacredKey: activeSacredKey,
     });
-    if (decoded.treeCount > 0) treesDirty = true;
+    treeBudgetDirty = true;
+    syncOuterSkirtVisibility();
     opts.onChunkLoaded?.(entry.id, cGroup);
+  };
+
+  /** Re-decode only loaded chunks whose active terrain LOD, tier filter, or sacred boundary overlap changed. */
+  const refreshStaleLoadedChunks = (prevSacredRect: Rect2 | null): void => {
+    const budget = MODERN_TIER_BUDGETS[currentQuality];
+    const toRedecode: LoadedChunkRecord[] = [];
+    for (const rec of loadedChunks.values()) {
+      const tierChanged =
+        rec.decodedCoarse !== budget.coarseTerrain ||
+        rec.decodedMaxRoadClass !== budget.maxRoadClass ||
+        rec.decodedMinBldgArea !== budget.minBuildingAreaSqM;
+      let sacredChanged = false;
+      if (rec.decodedSacredKey !== activeSacredKey) {
+        const cb: Rect2 = {
+          minX: rec.entry.bounds.minX - 10,
+          maxX: rec.entry.bounds.maxX + 10,
+          minZ: rec.entry.bounds.minZ - 10,
+          maxZ: rec.entry.bounds.maxZ + 10,
+        };
+        if (rectIntersectsRect(cb, activeSacredRect) || (prevSacredRect && rectIntersectsRect(cb, prevSacredRect))) {
+          sacredChanged = true;
+        } else {
+          rec.decodedSacredKey = activeSacredKey;
+        }
+      }
+      if (tierChanged || sacredChanged) {
+        toRedecode.push(rec);
+      }
+    }
+    for (const rec of toRedecode) {
+      buildAndMountChunk(rec.entry, rec.rawBuffer);
+    }
+    if (treeBudgetDirty && visible) syncTreeBudgetsAndLods();
+  };
+
+  const recordFailure = (id: string, isPermanent: boolean): void => {
+    const prev = failedChunks.get(id) ?? { attempts: 0, nextRetryAt: 0, permanent: false };
+    prev.attempts += 1;
+    if (isPermanent || prev.attempts >= MAX_TRANSIENT_RETRIES) {
+      prev.permanent = true;
+      prev.nextRetryAt = Infinity;
+    } else {
+      prev.nextRetryAt = Date.now() + BASE_RETRY_DELAY_MS * Math.pow(2, prev.attempts - 1);
+    }
+    failedChunks.set(id, prev);
   };
 
   const startChunkLoad = (entry: ModernChunkManifestEntry): void => {
     if (disposed || loadedChunks.has(entry.id) || inFlight.has(entry.id)) return;
-    const p = (async () => {
+    const fail = failedChunks.get(entry.id);
+    if (fail && (fail.permanent || Date.now() < fail.nextRetryAt)) return;
+
+    const reqAbort = new AbortController();
+    const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
+
+    const promise = (async () => {
       try {
-        const res = await fetchFn(`${normalizedBase}${entry.file}`, abortController.signal);
-        if (!res.ok) throw new Error(`HTTP ${res.status} loading ${entry.file}`);
+        const res = await fetchFn(`${normalizedBase}${entry.file}`, reqAbort.signal);
+        if (disposed || reqAbort.signal.aborted) return;
+        if (!res.ok) {
+          const is4xx = res.status >= 400 && res.status < 500;
+          recordFailure(entry.id, is4xx);
+          throw new Error(`HTTP ${res.status} loading ${entry.file}`);
+        }
         const buf = await res.arrayBuffer();
-        if (disposed) return;
-        const decoded = decodeJmchChunk(buf);
-        mountChunk(entry, decoded);
-        if (treesDirty && visible) rebuildTreePools();
+        if (disposed || !visible || reqAbort.signal.aborted) return;
+        // Post-fetch relevance check: never decode or mount a chunk that fell out of range during flight
+        const curBudget = MODERN_TIER_BUDGETS[currentQuality];
+        if (distToChunkXZ(lastCamPos.x, lastCamPos.z, entry, halfSize) > curBudget.evictRadiusM) return;
+
+        failedChunks.delete(entry.id);
+        buildAndMountChunk(entry, buf);
+        if (treeBudgetDirty && visible) syncTreeBudgetsAndLods();
       } catch (err) {
-        if (!disposed && !(err instanceof Error && err.name === 'AbortError')) {
+        if (!disposed && !reqAbort.signal.aborted && !(err instanceof Error && err.name === 'AbortError')) {
+          if (!failedChunks.has(entry.id)) {
+            recordFailure(entry.id, false);
+          }
           console.warn(`Modern Jerusalem chunk ${entry.id} failed to load:`, err);
         }
       } finally {
-        inFlight.delete(entry.id);
+        const cur = inFlight.get(entry.id);
+        if (cur && cur.controller === reqAbort) {
+          inFlight.delete(entry.id);
+        }
         if (!disposed && visible && manifest) {
-          scheduleStreaming(lastCamPos, currentQuality);
+          scheduleStreaming(lastCamPos, currentQuality, true);
         }
       }
     })();
-    inFlight.set(entry.id, p);
+
+    inFlight.set(entry.id, { controller: reqAbort, promise });
   };
 
-  const distToChunkXZ = (camX: number, camZ: number, entry: ModernChunkManifestEntry, halfSize: number): number => {
-    const dx = Math.max(0, Math.abs(camX - entry.originX) - halfSize);
-    const dz = Math.max(0, Math.abs(camZ - entry.originZ) - halfSize);
-    return Math.hypot(dx, dz);
-  };
-
-  const scheduleStreaming = (cameraWorldPos: THREE.Vector3, quality: QualityPreset): void => {
+  const scheduleStreaming = (cameraWorldPos: THREE.Vector3, quality: QualityPreset, force = false): void => {
     if (disposed || !visible || !manifest) return;
-    const budget = TIER_BUDGETS[quality];
+    const cellX = Math.round(cameraWorldPos.x / 64);
+    const cellZ = Math.round(cameraWorldPos.z / 64);
+    if (
+      !force &&
+      cellX === lastScheduleCellX &&
+      cellZ === lastScheduleCellZ &&
+      quality === lastScheduleQuality &&
+      activeSacredKey === lastScheduleSacredKey &&
+      !treeBudgetDirty
+    ) {
+      return;
+    }
+    lastScheduleCellX = cellX;
+    lastScheduleCellZ = cellZ;
+    lastScheduleQuality = quality;
+    lastScheduleSacredKey = activeSacredKey;
+
+    const budget = MODERN_TIER_BUDGETS[quality];
     const halfSize = manifest.chunkSizeMeters * 0.5;
     const camX = cameraWorldPos.x;
     const camZ = cameraWorldPos.z;
+    const now = Date.now();
 
-    // 1. Evict chunks cleanly beyond hysteresis radius
+    // 1. Cancel any in-flight fetches that fell outside evictRadiusM (camera jump / tier drop!)
+    for (const [id, rec] of inFlight) {
+      const entry = manifest.chunks.find((c) => c.id === id);
+      if (!entry || distToChunkXZ(camX, camZ, entry, halfSize) > budget.evictRadiusM) {
+        rec.controller.abort();
+        inFlight.delete(id);
+      }
+    }
+
+    // 2. Evict loaded chunks beyond hysteresis radius
     for (const [id, rec] of loadedChunks) {
-      const d = distToChunkXZ(camX, camZ, rec.entry, halfSize);
-      if (d > budget.evictRadiusM) {
+      if (distToChunkXZ(camX, camZ, rec.entry, halfSize) > budget.evictRadiusM) {
         evictChunk(id);
       }
     }
 
-    // 2. Prioritize nearest unloaded chunks within loadRadiusM
+    // 3. Re-decode loaded chunks whose tier/coarse/sacred filters changed
+    refreshStaleLoadedChunks(null);
+
+    // 4. Prioritize nearest unloaded chunks within loadRadiusM (zero scratch array allocation!)
     if (inFlight.size < budget.maxConcurrent) {
-      const candidates: Array<{ entry: ModernChunkManifestEntry; dist: number }> = [];
-      for (const entry of manifest.chunks) {
+      candidateEntries.length = 0;
+      candidateDists.length = 0;
+      for (let i = 0; i < manifest.chunks.length; i++) {
+        const entry = manifest.chunks[i]!;
         if (loadedChunks.has(entry.id) || inFlight.has(entry.id)) continue;
+        const fail = failedChunks.get(entry.id);
+        if (fail && (fail.permanent || now < fail.nextRetryAt)) continue;
         const d = distToChunkXZ(camX, camZ, entry, halfSize);
         if (d <= budget.loadRadiusM) {
-          candidates.push({ entry, dist: d });
+          // Insertion sort into small pre-allocated scratch buffers (zero object allocations)
+          let pos = candidateDists.length;
+          while (pos > 0 && candidateDists[pos - 1]! > d) {
+            candidateDists[pos] = candidateDists[pos - 1]!;
+            candidateEntries[pos] = candidateEntries[pos - 1]!;
+            pos--;
+          }
+          candidateDists[pos] = d;
+          candidateEntries[pos] = entry;
         }
       }
-      candidates.sort((a, b) => a.dist - b.dist);
       const slots = budget.maxConcurrent - inFlight.size;
-      for (let i = 0; i < Math.min(slots, candidates.length); i++) {
-        startChunkLoad(candidates[i]!.entry);
+      const launchCount = Math.min(slots, candidateEntries.length);
+      for (let i = 0; i < launchCount; i++) {
+        startChunkLoad(candidateEntries[i]!);
       }
     }
 
-    if (outerSkirtMesh) {
-      outerSkirtMesh.visible = visible && budget.showOuterSkirt;
-    }
-
-    if (treesDirty || lastTreeTier !== quality) {
-      rebuildTreePools();
-    }
+    syncOuterSkirtVisibility();
+    syncTreeBudgetsAndLods();
   };
 
   const ensureManifest = (): void => {
-    if (disposed || manifestPromise) return;
+    if (disposed || manifest || manifestPromise) return;
+    if (manifestFailure.permanent || Date.now() < manifestFailure.nextRetryAt) return;
+    const reqAbort = new AbortController();
+    manifestAbort = reqAbort;
     manifestPromise = (async () => {
       try {
-        const res = await fetchFn(`${normalizedBase}manifest.json`, abortController.signal);
-        if (!res.ok) throw new Error(`HTTP ${res.status} loading modern jerusalem manifest.json`);
+        const res = await fetchFn(`${normalizedBase}manifest.json`, reqAbort.signal);
+        if (disposed || reqAbort.signal.aborted) return;
+        if (!res.ok) {
+          manifestFailure.attempts += 1;
+          if ((res.status >= 400 && res.status < 500) || manifestFailure.attempts >= MAX_TRANSIENT_RETRIES) {
+            manifestFailure.permanent = true;
+            manifestFailure.nextRetryAt = Infinity;
+          } else {
+            manifestFailure.nextRetryAt = Date.now() + BASE_RETRY_DELAY_MS * Math.pow(2, manifestFailure.attempts - 1);
+          }
+          throw new Error(`HTTP ${res.status} loading modern jerusalem manifest.json`);
+        }
         const json = (await res.json()) as ModernCityManifest;
-        if (disposed) return;
+        if (disposed || reqAbort.signal.aborted) return;
         if (json.format !== 'JMCH' || !Array.isArray(json.chunks)) {
+          manifestFailure.permanent = true;
           throw new Error('Invalid modern jerusalem manifest format');
         }
         manifest = json;
-        if (visible) scheduleStreaming(lastCamPos, currentQuality);
+        manifestFailure.attempts = 0;
+        if (visible) scheduleStreaming(lastCamPos, currentQuality, true);
       } catch (err) {
-        if (!disposed && !(err instanceof Error && err.name === 'AbortError')) {
+        if (!disposed && !reqAbort.signal.aborted && !(err instanceof Error && err.name === 'AbortError')) {
+          if (manifestFailure.attempts === 0) {
+            manifestFailure.attempts = 1;
+            manifestFailure.nextRetryAt = Date.now() + BASE_RETRY_DELAY_MS;
+          }
           manifestPromise = null;
           console.warn('Modern Jerusalem manifest failed to load:', err);
         }
+      } finally {
+        if (manifestAbort === reqAbort) manifestAbort = null;
       }
     })();
   };
 
   const applySolarGlow = (solarHour: number): void => {
     const night = computeNightFactor(solarHour);
+    if (Math.abs(night - currentNightFactor) < 1e-4) return;
     currentNightFactor = night;
     wallMat.emissiveIntensity = night * 1.25;
     roadNightMat.emissiveIntensity = night * 1.95;
@@ -1990,6 +3226,24 @@ export function createModernJerusalemFull(
     }
   };
 
+  const applySacredBoundary = (boundary?: SacredBoundaryOptions): void => {
+    if (boundary) {
+      if (boundary.mountHalfAmos !== undefined) explicitMountHalf = boundary.mountHalfAmos;
+      if (boundary.amahMeters !== undefined) activeAmahMeters = boundary.amahMeters;
+      if (boundary.clearanceMeters !== undefined) activeSacredClearance = boundary.clearanceMeters;
+    }
+    const nextHalf = explicitMountHalf ?? shownMountHalf();
+    const nextKey = `${nextHalf}|${activeAmahMeters}|${activeSacredClearance}`;
+    if (nextKey === activeSacredKey) return;
+
+    const prevRect = activeSacredRect;
+    activeMountHalf = nextHalf;
+    activeSacredKey = nextKey;
+    activeSacredRect = computeSacredBoundaryRect(activeMountHalf, activeAmahMeters, activeSacredClearance);
+    syncLandmarkSacredVisibility();
+    refreshStaleLoadedChunks(prevRect);
+  };
+
   const controller: ModernJerusalemFullController = {
     group,
     landmarksGroup,
@@ -1999,26 +3253,40 @@ export function createModernJerusalemFull(
       return manifestPromise;
     },
 
-    update(cameraWorldPos: THREE.Vector3, solarHour: number, quality: QualityPreset): void {
+    setSacredBoundary(boundary: SacredBoundaryOptions): void {
+      if (disposed) return;
+      applySacredBoundary(boundary);
+    },
+
+    update(
+      cameraWorldPos: THREE.Vector3,
+      solarHour: number,
+      quality: QualityPreset,
+      sacredBoundary?: SacredBoundaryOptions,
+    ): void {
       if (disposed) return;
       currentQuality = quality;
       lastCamPos.copy(cameraWorldPos);
+      applySacredBoundary(sacredBoundary);
       applySolarGlow(solarHour);
       if (!visible) return;
       ensureManifest();
-      scheduleStreaming(cameraWorldPos, quality);
+      scheduleStreaming(cameraWorldPos, quality, false);
     },
 
     setVisible(nextVisible: boolean): void {
       if (disposed) return;
       visible = nextVisible;
       group.visible = nextVisible;
-      if (outerSkirtMesh) {
-        outerSkirtMesh.visible = nextVisible && TIER_BUDGETS[currentQuality].showOuterSkirt;
+      if (!nextVisible) {
+        // Cancel in-flight fetches cleanly while hidden
+        for (const rec of inFlight.values()) rec.controller.abort();
+        inFlight.clear();
       }
+      syncOuterSkirtVisibility();
       if (nextVisible) {
         ensureManifest();
-        scheduleStreaming(lastCamPos, currentQuality);
+        scheduleStreaming(lastCamPos, currentQuality, true);
       }
     },
 
@@ -2028,30 +3296,57 @@ export function createModernJerusalemFull(
       if (manifestPromise) await manifestPromise;
       let guard = 0;
       while (!disposed && visible && guard++ < 64) {
-        scheduleStreaming(lastCamPos, currentQuality);
+        scheduleStreaming(lastCamPos, currentQuality, true);
         if (inFlight.size === 0) break;
-        await Promise.all([...inFlight.values()]);
+        await Promise.all([...inFlight.values()].map((r) => r.promise));
       }
-      if (!disposed && treesDirty && visible) rebuildTreePools();
+      if (!disposed && visible) syncTreeBudgetsAndLods();
     },
 
     getStats(): ModernJerusalemFullStats {
       let buildingsLoaded = 0;
       let roadKmLoaded = 0;
       let treesLoaded = 0;
-      let totalTriangles = heroBuilt.triangles + (outerSkirtMesh?.visible ? outerSkirtTris : 0);
+      let activeTreeInstances = 0;
+      let totalTriangles = outerSkirtMesh?.visible ? outerSkirtTris : 0;
+      let drawCalls = outerSkirtMesh?.visible ? 1 : 0;
+      let bufferBytes = outerSkirtMesh?.visible ? outerSkirtBytes : 0;
+
+      for (const lm of builtLandmarks) {
+        if (!lm.group.visible) continue;
+        totalTriangles += lm.triangles;
+        drawCalls += lm.group.children.length;
+        bufferBytes += lm.bufferBytes;
+      }
+
+      const cLod0Tris = Math.round((cypressLod0Geo.index?.count ?? 0) / 3);
+      const cLod1Tris = Math.round((cypressLod1Geo.index?.count ?? 0) / 3);
+      const oLod0Tris = Math.round((oliveLod0Geo.index?.count ?? 0) / 3);
+      const oLod1Tris = Math.round((oliveLod1Geo.index?.count ?? 0) / 3);
+
       for (const rec of loadedChunks.values()) {
-        buildingsLoaded += rec.entry.buildings;
+        buildingsLoaded += rec.keptBuildings;
         roadKmLoaded += rec.entry.roadKm;
         treesLoaded += rec.treeCount;
         totalTriangles += rec.triangles;
+        bufferBytes += rec.bufferBytes;
+        for (const child of rec.group.children) {
+          if (child.visible) drawCalls++;
+        }
+        if (rec.cypressMesh && rec.cypressMesh.visible && rec.cypressMesh.count > 0) {
+          activeTreeInstances += rec.cypressMesh.count;
+          totalTriangles += (rec.isNearLod ? cLod0Tris : cLod1Tris) * rec.cypressMesh.count;
+          drawCalls++;
+          bufferBytes += rec.cypressMesh.instanceMatrix.array.byteLength + (rec.cypressMesh.instanceColor?.array.byteLength ?? 0);
+        }
+        if (rec.oliveMesh && rec.oliveMesh.visible && rec.oliveMesh.count > 0) {
+          activeTreeInstances += rec.oliveMesh.count;
+          totalTriangles += (rec.isNearLod ? oLod0Tris : oLod1Tris) * rec.oliveMesh.count;
+          drawCalls++;
+          bufferBytes += rec.oliveMesh.instanceMatrix.array.byteLength + (rec.oliveMesh.instanceColor?.array.byteLength ?? 0);
+        }
       }
-      if (cypressPool) {
-        totalTriangles += Math.round((cypressGeo.index?.count ?? 0) / 3) * cypressPool.count;
-      }
-      if (olivePool) {
-        totalTriangles += Math.round((olivePineGeo.index?.count ?? 0) / 3) * olivePool.count;
-      }
+
       return {
         manifestLoaded: manifest !== null,
         totalChunksInManifest: manifest?.chunks.length ?? 0,
@@ -2062,22 +3357,28 @@ export function createModernJerusalemFull(
         treesLoaded,
         activeTreeInstances,
         totalTriangles,
+        drawCalls,
+        bufferBytes,
+        bufferMiB: Number((bufferBytes / (1024 * 1024)).toFixed(2)),
         visible,
         quality: currentQuality,
-        nightFactor: Number(currentNightFactor.toFixed(3)),
-        landmarksCount: HERO_LANDMARKS_META.length,
+        nightFactor: Number(Math.max(0, currentNightFactor).toFixed(3)),
+        landmarksCount: MODERN_HERO_LANDMARK_IDS.length,
+        treePoolBuilds,
       };
     },
 
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      abortController.abort();
+      manifestAbort?.abort();
+      manifestAbort = null;
+      for (const rec of inFlight.values()) rec.controller.abort();
       inFlight.clear();
+      failedChunks.clear();
       for (const id of [...loadedChunks.keys()]) {
         evictChunk(id);
       }
-      disposeTreePools();
       for (let i = owned.length - 1; i >= 0; i--) {
         owned[i]!.dispose();
       }

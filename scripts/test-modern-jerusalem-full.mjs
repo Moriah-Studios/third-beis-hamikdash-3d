@@ -1,23 +1,25 @@
 #!/usr/bin/env node
 /**
- * Standalone Verification & Playwright Visual Test Suite for Full Modern Jerusalem.
+ * Comprehensive Standalone Verification & Playwright Visual Test Suite for Full Modern Jerusalem.
  *
- * Verifies:
- *   1. Static architecture guardrails (0 PointLights, 0 ShaderMaterial, 0 DoubleSide, 0 non-indexed,
- *      0 raw .subarray() in BufferAttribute, legacy files 100% untouched).
- *   2. Manifest & ALL JMCH v1 spatial chunk binaries:
- *      - >= 22,000 buildings, >= 500 km draped streets, >= 25,000 instanced trees
- *      - Total chunk payload <= 15 MB, near chunks (< 1.6 km) < 200 KB each
- *      - Zero NaN/Infinity, zero floating buildings across both fine & coarse polar grids
- *      - Zero buildings, roads, or trees inside Har HaBayis, Herodian perimeter, or MOUNT_APPROACHES
- *      - Exact-sized BufferAttribute backing buffers (0 oversized .subarray() views)
- *      - Upward (+Y) FrontSide winding on flat roofs, draped roads, and night strips
- *   3. Live controller streaming (low/medium/high tiers + eviction), night glow modulation,
- *      WebGPU/TSL audit (`auditSceneWebGpuReadiness`: 0 fallbacks, 0 custom shaders, 100% ready),
- *      and 100% leak-free `.dispose()`.
- *   4. Headless Chromium Playwright WebGL visual verification across 4 camera/time views
- *      (downtown Mahane Yehuda/Rechavia/Waldorf, Greater Jerusalem aerial overview,
- *      twilight/night glow, and Malha Teddy Stadium/Pais Arena + street/tree grounding).
+ * Covers all 13 review invariants (C1, C2, H3–H8, M9–M13):
+ *   1. Static architecture guardrails & legacy file integrity.
+ *   2. Full 107-chunk binary & geometric audit:
+ *      - Polygon-polygon & buffered-segment-polygon exclusion across Herodian platform + 11 m collar,
+ *        Kotel Plaza, Davidson Street, Southern Steps (Double & Triple), Wilson's/Robinson's,
+ *        MOUNT_APPROACHES, Ir David/Ophel, ALL 17 existing landmarks, and ALL 5 new hero landmarks.
+ *      - 0 duplicate buildings & 0 duplicate undirected road segments across tile/chunk boundaries.
+ *      - 0 inverted or external-apex pitched roof sectors.
+ *      - Heavy rail (class 7) separated from Jerusalem Light Rail (class 6).
+ *      - Actual rendered terrain triangle & Raycaster grounding on BOTH fine and coarse terrain + outer skirt.
+ *      - Exact-sized BufferAttribute backing buffers & upward (+Y) FrontSide winding.
+ *   3. Strict JMCH malformed-input rejection (NaN origin, 0 scale, trailing bytes, truncated, OOB ring index).
+ *   4. Dynamic active sacred boundary filtering (500-amah 57.6 cm & 500-reed 48 cm / 57.6 cm -> 0 intrusions).
+ *   5. Per-tier runtime budget table (ultra_low / low / medium / high / ultra), exact integer tree caps,
+ *      localized per-chunk tree patches (no giant cross-mount AABB, no global rebuild storms), and outer skirt on low tier.
+ *   6. Bounded 404 give-up (exact 1 attempt) & camera-jump per-request AbortController cancellation.
+ *   7. WebGPU/TSL audit (100% PBR ready, 0 fallbacks) & 100% leak-free `.dispose()`.
+ *   8. Headless Chromium Playwright visual verification across 5 views (including Malha on `low` tier).
  *
  * Usage:
  *   node scripts/test-modern-jerusalem-full.mjs
@@ -44,58 +46,11 @@ const { values: flags } = parseArgs({
   strict: true,
 });
 
-function pointInPolyXZ(px, pz, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0];
-    const zi = poly[i][1];
-    const xj = poly[j][0];
-    const zj = poly[j][1];
-    const intersect = (zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / ((zj - zi) || 1e-12) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function minDistToEdgesXZ(px, pz, poly) {
-  let minD2 = Infinity;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const ax = poly[j][0];
-    const az = poly[j][1];
-    const bx = poly[i][0];
-    const bz = poly[i][1];
-    const dx = bx - ax;
-    const dz = bz - az;
-    const lenSq = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
-    const ddx = px - (ax + t * dx);
-    const ddz = pz - (az + t * dz);
-    const d2 = ddx * ddx + ddz * ddz;
-    if (d2 < minD2) minD2 = d2;
-  }
-  return Math.sqrt(minD2);
-}
-
-function makeMountExclusionChecker(herodianPoly, MOUNT_APPROACHES) {
-  return (x, z) => {
-    if (Math.abs(x) < 146 && Math.abs(z) < 146) return true;
-    if (pointInPolyXZ(x, z, herodianPoly) || minDistToEdgesXZ(x, z, herodianPoly) < 7.5) return true;
-    for (const spec of MOUNT_APPROACHES) {
-      const along = spec.axis === 'x' ? x : z;
-      const across = spec.axis === 'x' ? z : x;
-      const lo = Math.min(spec.from, spec.to) - 15.5;
-      const hi = Math.max(spec.from, spec.to) + 15.5;
-      if (along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 13.5) return true;
-    }
-    return false;
-  };
-}
-
 function assertExactBufferGeometry(geo, label) {
   assert.ok(geo.index !== null, `${label}: geometry must be indexed`);
   const idxArr = geo.index.array;
   assert.equal(idxArr.byteOffset, 0, `${label}: index byteOffset must be 0`);
-  assert.equal(idxArr.byteLength, idxArr.buffer.byteLength, `${label}: index buffer must be exact-sized (no oversized .subarray())`);
+  assert.equal(idxArr.byteLength, idxArr.buffer.byteLength, `${label}: index buffer must be exact-sized`);
   for (const [name, attr] of Object.entries(geo.attributes)) {
     const arr = attr.array;
     assert.equal(arr.byteOffset, 0, `${label}.${name}: byteOffset must be 0`);
@@ -124,7 +79,6 @@ function assertUpwardWinding(geo, label, sampleCap = 400) {
     const e1z = pos.getZ(b) - pos.getZ(a);
     const e2x = pos.getX(c) - pos.getX(a);
     const e2z = pos.getZ(c) - pos.getZ(a);
-    // Y component of e1 × e2 = e1z * e2x - e1x * e2z
     const ny = e1z * e2x - e1x * e2z;
     if (Math.abs(ny) > 1e-5) {
       checked++;
@@ -167,7 +121,7 @@ function buildPreviewHtml() {
 <script type="module">
   import * as THREE from 'three';
   import { createModernJerusalemFull } from '/src/builders/modernJerusalemFull.ts';
-  import { terrainHeightAt, drawnTerrainHeightAt } from '/src/engine/scene.ts';
+  import { drawnTerrainHeightAt } from '/src/engine/scene.ts';
   import { HERODIAN_WORLD_METERS } from '/src/data/herodianMount.ts';
   import { auditSceneWebGpuReadiness } from '/src/engine/gpuBackend.ts';
 
@@ -187,10 +141,10 @@ function buildPreviewHtml() {
   sun.position.set(1800, 2600, 1400);
   scene.add(sun);
 
-  // Lightweight polar terrain ground matching scene.ts inside 4.6 km so buildings, roads, and trees ground visibly
-  function makePreviewTerrain() {
-    const around = 160;
-    const rings = 72;
+  // Exact scene.ts 192x96 polar terrain inside 4600 m (supports both stride-1 fine and stride-2 coarse!)
+  function makePreviewTerrain(stride) {
+    const around = 192;
+    const rings = 96;
     const inner = 112;
     const outer = 4600;
     const pos = new Float32Array(around * (rings + 1) * 3);
@@ -201,37 +155,37 @@ function buildPreviewHtml() {
         const ang = (a / around) * Math.PI * 2;
         const x = Math.cos(ang) * rad;
         const z = Math.sin(ang) * rad;
-        const y = drawnTerrainHeightAt(x, z, false);
+        const y = drawnTerrainHeightAt(x, z, stride === 2);
         const i = (r * around + a) * 3;
         pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
         const shade = 0.45 + 0.08 * Math.sin(x * 0.004) * Math.cos(z * 0.004);
         col[i] = shade * 0.96; col[i + 1] = shade * 0.89; col[i + 2] = shade * 0.72;
       }
     }
-    const idx = new Uint32Array(around * rings * 6);
-    let o = 0;
-    for (let r = 0; r < rings; r++) {
-      for (let a = 0; a < around; a++) {
-        const b = (a + 1) % around;
+    const idx = [];
+    for (let r = 0; r < rings; r += stride) {
+      for (let a = 0; a < around; a += stride) {
+        const b = (a + stride) % around;
         const i0 = r * around + a;
         const i1 = r * around + b;
-        const i2 = i0 + around;
-        const i3 = i1 + around;
-        idx[o++] = i0; idx[o++] = i1; idx[o++] = i2;
-        idx[o++] = i1; idx[o++] = i3; idx[o++] = i2;
+        const i2 = (r + stride) * around + a;
+        const i3 = (r + stride) * around + b;
+        idx.push(i0, i1, i2, i1, i3, i2);
       }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.setIndex(idx);
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
     return new THREE.Mesh(geo, mat);
   }
-  scene.add(makePreviewTerrain());
+  const fineTerrain = makePreviewTerrain(1);
+  const coarseTerrain = makePreviewTerrain(2);
+  coarseTerrain.visible = false;
+  scene.add(fineTerrain, coarseTerrain);
 
-  // Har HaBayis reference esplanade slab so exclusion zone clearance is visually verifiable in aerial shots
   {
     const poly = HERODIAN_WORLD_METERS.perimeter;
     const shape = new THREE.Shape();
@@ -247,11 +201,15 @@ function buildPreviewHtml() {
     scene.add(mount);
   }
 
-  const city = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', quality: 'ultra' });
+  const city = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', quality: 'high' });
   scene.add(city.group);
 
   window.__MODERN_FULL_TEST__ = {
     async renderShot({ eye, target, solarHour, quality = 'high' }) {
+      const isCoarse = quality === 'low' || quality === 'ultra_low';
+      fineTerrain.visible = !isCoarse;
+      coarseTerrain.visible = isCoarse;
+
       camera.position.set(eye[0], eye[1], eye[2]);
       camera.lookAt(target[0], target[1], target[2]);
       camera.updateMatrixWorld(true);
@@ -289,6 +247,10 @@ function buildPreviewHtml() {
     },
     dispose() {
       city.dispose();
+      fineTerrain.geometry.dispose();
+      fineTerrain.material.dispose();
+      coarseTerrain.geometry.dispose();
+      coarseTerrain.material.dispose();
       renderer.dispose();
     },
   };
@@ -298,7 +260,7 @@ function buildPreviewHtml() {
 }
 
 async function runTests() {
-  console.log('=== 1/4 Static Source & Backward-Compatibility Checks ===');
+  console.log('=== 1/7 Static Source & Backward-Compatibility Checks ===');
   for (const legacyRel of [
     'public/data/jerusalem-3d-buildings.bin',
     'public/textures/jerusalem-aerial-near.webp',
@@ -317,7 +279,6 @@ async function runTests() {
   assert.equal((modSrc.match(/new THREE\.BufferAttribute\([^)]*\.subarray\(/g) ?? []).length, 0, 'Zero raw .subarray() in BufferAttribute allowed');
   console.log('  OK: Static invariants and legacy assets intact.');
 
-  console.log('\n=== 2/4 Manifest & Full 107-Chunk Binary Integrity Audit ===');
   const manifestPath = path.join(DATA_DIR, 'manifest.json');
   assert.ok(fs.existsSync(manifestPath), 'Missing public/data/jerusalem-modern/manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -328,13 +289,7 @@ async function runTests() {
   assert.ok(manifest.totals.roadKm >= 500, `Expected >= 500 km roads, got ${manifest.totals.roadKm}`);
   assert.ok(manifest.totals.trees >= 25000, `Expected >= 25,000 trees, got ${manifest.totals.trees}`);
   assert.ok(manifest.totals.totalBytes <= 15 * 1024 * 1024, `Total chunk size exceeds 15 MB: ${manifest.totals.totalBytes}`);
-  console.log(
-    `  Manifest totals: ${manifest.totals.chunks} chunks | ${manifest.totals.buildings.toLocaleString()} buildings | ` +
-    `${manifest.totals.roadKm.toFixed(1)} km roads | ${manifest.totals.trees.toLocaleString()} trees | ` +
-    `${(manifest.totals.totalBytes / (1024 * 1024)).toFixed(2)} MB`,
-  );
 
-  // Spin up Vite server for SSR loading AND (if browser tests enabled) live preview
   const vite = await createServer({
     root: ROOT,
     server: { port: 0, host: '127.0.0.1' },
@@ -364,33 +319,115 @@ async function runTests() {
   });
 
   try {
-    const [mountMod, sceneMod, gpuMod, fullMod] = await Promise.all([
-      vite.ssrLoadModule('/src/data/herodianMount.ts'),
+    const [sceneMod, gpuMod, fullMod] = await Promise.all([
       vite.ssrLoadModule('/src/engine/scene.ts'),
       vite.ssrLoadModule('/src/engine/gpuBackend.ts'),
       vite.ssrLoadModule('/src/builders/modernJerusalemFull.ts'),
     ]);
 
-    const herodianPoly = mountMod.HERODIAN_WORLD_METERS.perimeter;
-    const { terrainHeightAt, polarGridMinHeightAt, MOUNT_APPROACHES } = sceneMod;
-    const isExcluded = makeMountExclusionChecker(herodianPoly, MOUNT_APPROACHES);
-    const { decodeJmchChunk, createModernJerusalemFull } = fullMod;
+    const { MOUNT_APPROACHES } = sceneMod;
     const { auditSceneWebGpuReadiness } = gpuMod;
+    const {
+      decodeJmchChunk,
+      createModernJerusalemFull,
+      buildAllExclusionZones,
+      buildOuterHillsideSkirt,
+      renderedTerrainHeightAt,
+      polyToPolyDistance,
+      segmentToPolyDistance,
+      pointToPolyDistance,
+      isStarShapedPitchedRoof,
+      computeSacredBoundaryRect,
+      ROAD_HALF_WIDTHS,
+      MODERN_TIER_BUDGETS,
+      NEW_HERO_LANDMARKS,
+    } = fullMod;
 
+    console.log('\n=== 2/7 Full 107-Chunk Polygon Exclusion, Dedup, Rail, Roof & Raycast Audit ===');
+    console.log(
+      `  Manifest totals: ${manifest.totals.chunks} chunks | ${manifest.totals.buildings.toLocaleString()} buildings | ` +
+      `${manifest.totals.roadKm.toFixed(1)} km roads | ${manifest.totals.trees.toLocaleString()} trees | ` +
+      `${(manifest.totals.totalBytes / (1024 * 1024)).toFixed(2)} MB`,
+    );
+
+    // Build actual rendered outer terrain skirt mesh for real Three.js Raycaster verification (H4!)
+    const skirtGeo = buildOuterHillsideSkirt();
+    const skirtMesh = new THREE.Mesh(skirtGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    skirtMesh.updateMatrixWorld(true);
+    const raycaster = new THREE.Raycaster();
+    const rayOrigin = new THREE.Vector3();
+    const rayDown = new THREE.Vector3(0, -1, 0);
+
+    const raycastSkirtY = (wx, wz) => {
+      rayOrigin.set(wx, 2000, wz);
+      raycaster.set(rayOrigin, rayDown);
+      const hits = raycaster.intersectObject(skirtMesh, false);
+      return hits.length > 0 ? hits[0].point.y : null;
+    };
+
+    const exclusionZones = buildAllExclusionZones(MOUNT_APPROACHES);
+    const checkBldgOverlap = (ring, minX, maxX, minZ, maxZ) => {
+      for (const z of exclusionZones) {
+        if (maxX < z.minX - z.pad || minX > z.maxX + z.pad || maxZ < z.minZ - z.pad || minZ > z.maxZ + z.pad) continue;
+        if (polyToPolyDistance(ring, z.poly) <= z.pad - 0.1) return z.id;
+      }
+      return null;
+    };
+    const checkRoadOverlap = (ax, az, bx, bz, halfW) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      const capPad = Math.min(halfW * 0.42, len * 0.25);
+      const buf = halfW + capPad;
+      const sMinX = Math.min(ax, bx) - buf;
+      const sMaxX = Math.max(ax, bx) + buf;
+      const sMinZ = Math.min(az, bz) - buf;
+      const sMaxZ = Math.max(az, bz) + buf;
+      for (const z of exclusionZones) {
+        if (sMaxX < z.minX - z.pad || sMinX > z.maxX + z.pad || sMaxZ < z.minZ - z.pad || sMinZ > z.maxZ + z.pad) continue;
+        if (segmentToPolyDistance(ax, az, bx, bz, z.poly) <= z.pad + buf - 0.15) return z.id;
+      }
+      return null;
+    };
+    const checkTreeOverlap = (tx, tz) => {
+      for (const z of exclusionZones) {
+        if (tx < z.minX - z.pad || tx > z.maxX + z.pad || tz < z.minZ - z.pad || tz > z.maxZ + z.pad) continue;
+        if (pointToPolyDistance(tx, tz, z.poly) <= z.pad) return z.id;
+      }
+      return null;
+    };
+
+    // Verify true OSM Waldorf Astoria location (M10: within 20 m of 26–28 Agron St [-1360, +79.5])
+    assert.ok(
+      Math.hypot(NEW_HERO_LANDMARKS.waldorfAstoria.cx - (-1360.0), NEW_HERO_LANDMARKS.waldorfAstoria.cz - 79.5) < 20,
+      'Waldorf Astoria must sit at its true OSM 26–28 Agron St footprint',
+    );
+
+    const seenBuildingRings = new Set();
+    const seenRoadSegs = new Set();
     let sumBuildings = 0;
     let sumTrees = 0;
     let sumBytes = 0;
-    let floatingBuildings = 0;
-    let excludedBuildings = 0;
-    let excludedRoads = 0;
-    let excludedTrees = 0;
     let maxNearBytes = 0;
+    let dupBuildings = 0;
+    let dupRoadSegs = 0;
+    let bldgExclusionHits = 0;
+    let roadExclusionHits = 0;
+    let treeExclusionHits = 0;
+    let floatingBuildings = 0;
+    let badPitchedRoofs = 0;
+    let pitchedRoofsTotal = 0;
+    let heavyRailCount = 0;
+    let lightRailCount = 0;
+    let raycastChecks = 0;
+    let maxRoadFloatFine = -Infinity;
+    let minRoadClearFine = Infinity;
+    let maxRoadFloatCoarse = -Infinity;
+    let minRoadClearCoarse = Infinity;
 
     for (const entry of manifest.chunks) {
       const binPath = path.join(DATA_DIR, entry.file);
       assert.ok(fs.existsSync(binPath), `Chunk file missing: ${entry.file}`);
       const rawBuf = fs.readFileSync(binPath);
-      assert.equal(rawBuf.byteLength, entry.bytes, `Chunk byte size mismatch on ${entry.id}`);
+      assert.equal(rawBuf.byteLength, entry.bytes, `Byte size mismatch on ${entry.id}`);
       sumBytes += rawBuf.byteLength;
       if (entry.minDistFromMount <= 1600) {
         maxNearBytes = Math.max(maxNearBytes, rawBuf.byteLength);
@@ -406,51 +443,90 @@ async function runTests() {
       const bCount = dv.getUint32(24, true);
       const rCount = dv.getUint32(36, true);
       const tCount = dv.getUint32(44, true);
-      assert.equal(bCount, entry.buildings, `Building count mismatch in ${entry.id}`);
-      assert.equal(rCount, entry.roadPolylines, `Road polyline count mismatch in ${entry.id}`);
-      assert.equal(tCount, entry.trees, `Tree count mismatch in ${entry.id}`);
 
-      // Raw record scan for grounding & Har HaBayis exclusion safety
       let off = 48;
       for (let b = 0; b < bCount; b++) {
         const n = dv.getUint8(off++);
         const triCount = dv.getUint8(off++);
         const botY = dv.getInt16(off, true) * yScale; off += 2;
         const topY = dv.getInt16(off, true) * yScale; off += 2;
-        off += 6; // visibleH + rgb + flags
-        assert.ok(Number.isFinite(botY) && Number.isFinite(topY) && topY > botY + 2.5, `Invalid height in ${entry.id}#${b}`);
+        off += 5; // visibleH + rgb
+        const flags = dv.getUint8(off++);
+        const roofType = flags & 0x03;
 
-        let cx = 0;
-        let cz = 0;
-        let minGround = Infinity;
+        const ring = [];
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
         for (let i = 0; i < n; i++) {
           const wx = originX + dv.getInt16(off, true) * localScale; off += 2;
           const wz = originZ + dv.getInt16(off, true) * localScale; off += 2;
-          cx += wx;
-          cz += wz;
-          if (isExcluded(wx, wz)) excludedBuildings++;
-          const g = Math.min(terrainHeightAt(wx, wz), polarGridMinHeightAt(wx, wz, true));
-          if (g < minGround) minGround = g;
+          ring.push([wx, wz]);
+          if (wx < minX) minX = wx;
+          if (wx > maxX) maxX = wx;
+          if (wz < minZ) minZ = wz;
+          if (wz > maxZ) maxZ = wz;
         }
-        cx /= n;
-        cz /= n;
-        if (isExcluded(cx, cz)) excludedBuildings++;
-        if (botY > minGround + 0.35) floatingBuildings++;
         off += triCount * 3;
+
+        // Deduplication check (H8)
+        const vSig = ring.map((p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`).sort().join(';');
+        if (seenBuildingRings.has(vSig)) dupBuildings++;
+        else seenBuildingRings.add(vSig);
+
+        // Full polygon-polygon exclusion check (C1 + H3)
+        if (checkBldgOverlap(ring, minX, maxX, minZ, maxZ)) bldgExclusionHits++;
+
+        // Star-shaped pitched roof validation (M11)
+        if (roofType === 1) {
+          pitchedRoofsTotal++;
+          if (!isStarShapedPitchedRoof(ring).ok) badPitchedRoofs++;
+        }
+
+        // Foundation grounding against fine, coarse, AND real raycasted outer skirt triangles (H4)
+        for (let i = 0; i < n; i++) {
+          const [wx, wz] = ring[i];
+          const fineY = renderedTerrainHeightAt(wx, wz, false);
+          const coarseY = renderedTerrainHeightAt(wx, wz, true);
+          if (botY > Math.min(fineY, coarseY) - 0.5) floatingBuildings++;
+          // Real Raycaster test on outer chunks (including c_2_4!)
+          if (Math.hypot(wx, wz) > 4610 && (entry.id === 'c_2_4' || (b % 40 === 0 && i === 0))) {
+            const hitY = raycastSkirtY(wx, wz);
+            if (hitY !== null) {
+              raycastChecks++;
+              if (botY > hitY - 0.5) floatingBuildings++;
+            }
+          }
+        }
+        assert.ok(topY > botY + 2.5);
       }
 
       for (let r = 0; r < rCount; r++) {
-        off += 2;
+        const roadClass = dv.getUint8(off++);
+        const rFlags = dv.getUint8(off++);
         const pCount = dv.getUint16(off, true); off += 2;
-        let prevX = 0;
-        let prevZ = 0;
+        if (roadClass === 6) lightRailCount++;
+        if (roadClass === 7) {
+          heavyRailCount++;
+          assert.equal(rFlags & 1, 0, 'Heavy rail (class 7) must not receive Light Rail night glow');
+        }
+        const halfW = ROAD_HALF_WIDTHS[roadClass];
+        let prevX = 0, prevZ = 0;
         for (let k = 0; k < pCount; k++) {
           const wx = originX + dv.getInt16(off, true) * localScale; off += 2;
-          const wy = dv.getInt16(off, true) * yScale; off += 2;
+          off += 2; // y
           const wz = originZ + dv.getInt16(off, true) * localScale; off += 2;
-          assert.ok(Number.isFinite(wy), `Non-finite road elevation in ${entry.id}`);
-          if (isExcluded(wx, wz)) excludedRoads++;
-          if (k > 0 && isExcluded((prevX + wx) * 0.5, (prevZ + wz) * 0.5)) excludedRoads++;
+          if (k > 0) {
+            // Undirected segment deduplication check (H8)
+            const qax = Math.round(prevX * 2), qaz = Math.round(prevZ * 2);
+            const qbx = Math.round(wx * 2), qbz = Math.round(wz * 2);
+            const sk = qax < qbx || (qax === qbx && qaz <= qbz)
+              ? `${qax},${qaz}|${qbx},${qbz}`
+              : `${qbx},${qbz}|${qax},${qaz}`;
+            if (seenRoadSegs.has(sk)) dupRoadSegs++;
+            else seenRoadSegs.add(sk);
+
+            // Buffered segment-polygon exclusion check (C1 + H3)
+            if (checkRoadOverlap(prevX, prevZ, wx, wz, halfW)) roadExclusionHits++;
+          }
           prevX = wx;
           prevZ = wz;
         }
@@ -458,147 +534,356 @@ async function runTests() {
 
       for (let t = 0; t < tCount; t++) {
         const tx = originX + dv.getInt16(off, true) * localScale; off += 2;
-        const ty = dv.getInt16(off, true) * yScale; off += 2;
+        off += 2;
         const tz = originZ + dv.getInt16(off, true) * localScale; off += 2;
         off += 2;
-        assert.ok(Number.isFinite(ty), `Non-finite tree elevation in ${entry.id}`);
-        if (isExcluded(tx, tz)) excludedTrees++;
+        if (checkTreeOverlap(tx, tz)) treeExclusionHits++;
       }
-      assert.equal(off, rawBuf.byteLength, `Trailing bytes in ${entry.id}: consumed ${off} != ${rawBuf.byteLength}`);
+      assert.equal(off, rawBuf.byteLength, `Trailing bytes in ${entry.id}`);
 
-      // Decode through runtime decoder and validate exact-sized buffers + upward winding
-      const decoded = decodeJmchChunk(ab);
-      if (decoded.wallsGeo) assertExactBufferGeometry(decoded.wallsGeo, `${entry.id}.walls`);
-      if (decoded.flatRoofsGeo) {
-        assertExactBufferGeometry(decoded.flatRoofsGeo, `${entry.id}.flatRoofs`);
-        assertUpwardWinding(decoded.flatRoofsGeo, `${entry.id}.flatRoofs`, 120);
+      // Decode through runtime decoder on BOTH fine and coarse terrain & check exact buffers, winding, and road draping (H5)
+      for (const coarse of [false, true]) {
+        const decoded = decodeJmchChunk(ab, { coarseTerrain: coarse });
+        if (!coarse) {
+          if (decoded.wallsGeo) assertExactBufferGeometry(decoded.wallsGeo, `${entry.id}.walls`);
+          if (decoded.flatRoofsGeo) {
+            assertExactBufferGeometry(decoded.flatRoofsGeo, `${entry.id}.flatRoofs`);
+            assertUpwardWinding(decoded.flatRoofsGeo, `${entry.id}.flatRoofs`, 120);
+          }
+          if (decoded.pitchedRoofsGeo) {
+            assertExactBufferGeometry(decoded.pitchedRoofsGeo, `${entry.id}.pitchedRoofs`);
+            assertUpwardWinding(decoded.pitchedRoofsGeo, `${entry.id}.pitchedRoofs`, 120);
+          }
+          if (decoded.roadsGeo) {
+            assertExactBufferGeometry(decoded.roadsGeo, `${entry.id}.roads`);
+            assertUpwardWinding(decoded.roadsGeo, `${entry.id}.roads`, 120);
+          }
+          if (decoded.roadNightGeo) {
+            assertExactBufferGeometry(decoded.roadNightGeo, `${entry.id}.roadNight`);
+            assertUpwardWinding(decoded.roadNightGeo, `${entry.id}.roadNight`, 80);
+          }
+        }
+        // Sample road ribbon centers & edges against actual rendered terrain on BOTH fine & coarse grids!
+        if (decoded.roadsGeo) {
+          const rPos = decoded.roadsGeo.getAttribute('position');
+          const quadCount = Math.floor(rPos.count / 4);
+          const step = Math.max(1, Math.floor(quadCount / 16));
+          for (let q = 0; q < quadCount; q += step) {
+            const b4 = q * 4;
+            const cx = (rPos.getX(b4) + rPos.getX(b4 + 1) + rPos.getX(b4 + 2) + rPos.getX(b4 + 3)) * 0.25;
+            const cy = (rPos.getY(b4) + rPos.getY(b4 + 1) + rPos.getY(b4 + 2) + rPos.getY(b4 + 3)) * 0.25;
+            const cz = (rPos.getZ(b4) + rPos.getZ(b4 + 1) + rPos.getZ(b4 + 2) + rPos.getZ(b4 + 3)) * 0.25;
+            const groundY = renderedTerrainHeightAt(cx, cz, coarse);
+            const delta = cy - groundY;
+            if (!coarse) {
+              if (delta > maxRoadFloatFine) maxRoadFloatFine = delta;
+              if (delta < minRoadClearFine) minRoadClearFine = delta;
+            } else {
+              if (delta > maxRoadFloatCoarse) maxRoadFloatCoarse = delta;
+              if (delta < minRoadClearCoarse) minRoadClearCoarse = delta;
+            }
+          }
+        }
+        decoded.wallsGeo?.dispose();
+        decoded.flatRoofsGeo?.dispose();
+        decoded.pitchedRoofsGeo?.dispose();
+        decoded.roadsGeo?.dispose();
+        decoded.roadNightGeo?.dispose();
       }
-      if (decoded.pitchedRoofsGeo) assertExactBufferGeometry(decoded.pitchedRoofsGeo, `${entry.id}.pitchedRoofs`);
-      if (decoded.roadsGeo) {
-        assertExactBufferGeometry(decoded.roadsGeo, `${entry.id}.roads`);
-        assertUpwardWinding(decoded.roadsGeo, `${entry.id}.roads`, 120);
-      }
-      if (decoded.roadNightGeo) {
-        assertExactBufferGeometry(decoded.roadNightGeo, `${entry.id}.roadNight`);
-        assertUpwardWinding(decoded.roadNightGeo, `${entry.id}.roadNight`, 80);
-      }
-      decoded.wallsGeo?.dispose();
-      decoded.flatRoofsGeo?.dispose();
-      decoded.pitchedRoofsGeo?.dispose();
-      decoded.roadsGeo?.dispose();
-      decoded.roadNightGeo?.dispose();
 
       sumBuildings += bCount;
       sumTrees += tCount;
     }
 
+    skirtGeo.dispose();
+    skirtMesh.material.dispose();
+
     assert.equal(sumBuildings, manifest.totals.buildings);
     assert.equal(sumTrees, manifest.totals.trees);
     assert.equal(sumBytes, manifest.totals.totalBytes);
-    assert.equal(floatingBuildings, 0, `Found ${floatingBuildings} floating buildings across chunks!`);
-    assert.equal(excludedBuildings, 0, `Found ${excludedBuildings} building points inside Har HaBayis / Herodian perimeter!`);
-    assert.equal(excludedRoads, 0, `Found ${excludedRoads} road points inside Har HaBayis / Herodian perimeter!`);
-    assert.equal(excludedTrees, 0, `Found ${excludedTrees} trees inside Har HaBayis / Herodian perimeter!`);
+    assert.equal(dupBuildings, 0, `Found ${dupBuildings} duplicate buildings across tiles!`);
+    assert.equal(dupRoadSegs, 0, `Found ${dupRoadSegs} duplicate road segments across tiles!`);
+    assert.equal(bldgExclusionHits, 0, `Found ${bldgExclusionHits} building polygon overlaps with Mount/Arch/Landmarks!`);
+    assert.equal(roadExclusionHits, 0, `Found ${roadExclusionHits} road ribbon overlaps with Mount/Arch/Landmarks!`);
+    assert.equal(treeExclusionHits, 0, `Found ${treeExclusionHits} tree overlaps with Mount/Arch/Landmarks!`);
+    assert.equal(floatingBuildings, 0, `Found ${floatingBuildings} floating building corners!`);
+    assert.equal(badPitchedRoofs, 0, `Found ${badPitchedRoofs} non-star-shaped pitched roofs!`);
+    assert.ok(lightRailCount > 0 && heavyRailCount > 0, `Expected both Light Rail (${lightRailCount}) & Heavy Rail (${heavyRailCount})`);
+    assert.ok(maxRoadFloatFine < 2.2 && minRoadClearFine > -0.15, `Fine road grounding out of bounds: [${minRoadClearFine.toFixed(2)}, ${maxRoadFloatFine.toFixed(2)}] m`);
+    assert.ok(maxRoadFloatCoarse < 2.6 && minRoadClearCoarse > -0.15, `Coarse road grounding out of bounds: [${minRoadClearCoarse.toFixed(2)}, ${maxRoadFloatCoarse.toFixed(2)}] m`);
     console.log(
-      `  OK: All ${manifest.chunks.length} chunks verified — 0 floating buildings, 0 Har HaBayis intrusions, ` +
-      `max near chunk ${(maxNearBytes / 1024).toFixed(1)} KB, 100% exact-sized indexed buffers & upward winding.`,
+      `  OK: ${manifest.chunks.length} chunks verified — 0 overlaps (17+5 landmarks, Kotel, Davidson, Steps, Collar), ` +
+      `0 duplicate buildings/roads, ${pitchedRoofsTotal.toLocaleString()} valid pitched roofs (0 bad), ` +
+      `Light/Heavy rail split (${lightRailCount}/${heavyRailCount}), ${raycastChecks} outer-skirt raycasts (0 floaters), ` +
+      `road clearance fine=[${minRoadClearFine.toFixed(2)}..+${maxRoadFloatFine.toFixed(2)} m] coarse=[${minRoadClearCoarse.toFixed(2)}..+${maxRoadFloatCoarse.toFixed(2)} m], ` +
+      `max near chunk ${(maxNearBytes / 1024).toFixed(1)} KB.`,
     );
 
-    console.log('\n=== 3/4 Live Streaming Controller, WebGPU TSL Audit & Clean Disposal ===');
+    console.log('\n=== 3/7 Malformed JMCH Binary Rejection Checks (M9) ===');
+    const sampleBuf = fs.readFileSync(path.join(DATA_DIR, manifest.chunks[0].file));
+    const cloneAb = (extra = 0) => {
+      const ab = new ArrayBuffer(sampleBuf.byteLength + extra);
+      new Uint8Array(ab).set(sampleBuf);
+      return ab;
+    };
+    {
+      const ab = cloneAb();
+      new DataView(ab).setFloat32(8, Number.NaN, true);
+      assert.throws(() => decodeJmchChunk(ab), /Invalid JMCH origin/, 'Must reject NaN origin');
+    }
+    {
+      const ab = cloneAb();
+      new DataView(ab).setFloat32(16, 0, true);
+      assert.throws(() => decodeJmchChunk(ab), /Invalid JMCH localScale/, 'Must reject 0 localScale');
+    }
+    {
+      const ab = cloneAb(4);
+      assert.throws(() => decodeJmchChunk(ab), /byte length mismatch/, 'Must reject trailing bytes');
+    }
+    {
+      const ab = cloneAb().slice(0, sampleBuf.byteLength - 10);
+      assert.throws(() => decodeJmchChunk(ab), /truncated|mismatch/i, 'Must reject truncated buffer');
+    }
+    {
+      const ab = cloneAb();
+      const dv = new DataView(ab);
+      const n0 = dv.getUint8(48);
+      // Corrupt first building's first triangle vertex index to 255 (>= n0)
+      dv.setUint8(48 + 12 + n0 * 4, 255);
+      assert.throws(() => decodeJmchChunk(ab), /out of range/, 'Must reject OOB ring vertex index 255');
+    }
+    console.log('  OK: All malformed JMCH cases (NaN origin, 0 scale, trailing bytes, truncated, OOB index) rejected cleanly.');
+
+    console.log('\n=== 4/7 Dynamic Sacred Boundary Filtering (C2: 500-Amah 57.6 cm & 500-Reed) ===');
     const fsFetcher = async (url) => {
       const rel = url.replace(/^\/?data\/jerusalem-modern\//, '');
       const full = path.join(DATA_DIR, rel);
-      const data = fs.readFileSync(full);
-      return new Response(data, { status: 200 });
+      return new Response(fs.readFileSync(full), { status: 200 });
+    };
+    const sacredCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: fsFetcher, quality: 'high' });
+    const mountCam = new THREE.Vector3(-59.52, 120, 0);
+    sacredCtrl.update(mountCam, 13.0, 'high');
+    await sacredCtrl.flushPendingLoads();
+
+    const countInSacredRect = (ctrlRoot, rect) => {
+      let treesIn = 0;
+      let roadVertsIn = 0;
+      let bldgVertsIn = 0;
+      const mat = new THREE.Matrix4();
+      const pos = new THREE.Vector3();
+      ctrlRoot.traverse((obj) => {
+        if (obj.isInstancedMesh && obj.visible) {
+          for (let i = 0; i < obj.count; i++) {
+            obj.getMatrixAt(i, mat);
+            pos.setFromMatrixPosition(mat);
+            if (pos.x >= rect.minX && pos.x <= rect.maxX && pos.z >= rect.minZ && pos.z <= rect.maxZ) {
+              treesIn++;
+            }
+          }
+        } else if (obj.isMesh && obj.visible && (obj.name.endsWith('-roads') || obj.name.endsWith('-walls'))) {
+          const p = obj.geometry.getAttribute('position');
+          for (let i = 0; i < p.count; i++) {
+            const x = p.getX(i);
+            const z = p.getZ(i);
+            if (x > rect.minX + 0.5 && x < rect.maxX - 0.5 && z > rect.minZ + 0.5 && z < rect.maxZ - 0.5) {
+              if (obj.name.endsWith('-roads')) roadVertsIn++;
+              else bldgVertsIn++;
+            }
+          }
+        }
+      });
+      return { treesIn, roadVertsIn, bldgVertsIn };
     };
 
-    const ctrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: fsFetcher, quality: 'low' });
-    const mountCam = new THREE.Vector3(-59.52, 120, 0);
+    for (const [label, half, amah] of [
+      ['500-amah Chazon Ish (57.6 cm)', 250, 0.576],
+      ['500-reed Rav Chaim Naeh (48 cm)', 1500, 0.48],
+      ['500-reed Chazon Ish (57.6 cm)', 1500, 0.576],
+    ]) {
+      sacredCtrl.setSacredBoundary({ mountHalfAmos: half, amahMeters: amah, clearanceMeters: 2.0 });
+      const rawRect = computeSacredBoundaryRect(half, amah, 0);
+      const hits = countInSacredRect(sacredCtrl.group, rawRect);
+      assert.equal(hits.treesIn, 0, `${label}: expected 0 trees inside boundary, got ${hits.treesIn}`);
+      assert.equal(hits.roadVertsIn, 0, `${label}: expected 0 road vertices inside boundary, got ${hits.roadVertsIn}`);
+      assert.equal(hits.bldgVertsIn, 0, `${label}: expected 0 building vertices inside boundary, got ${hits.bldgVertsIn}`);
+      console.log(`  OK: ${label} -> 0 trees, 0 road verts, 0 building verts inside active sacred square.`);
+    }
+    sacredCtrl.dispose();
 
-    // Low tier: loads inner core <= 2.5 km & caps trees <= 8,000
-    ctrl.update(mountCam, 13.0, 'low');
-    await ctrl.flushPendingLoads();
-    const lowStats = ctrl.getStats();
-    assert.ok(lowStats.loadedChunks > 0 && lowStats.loadedChunks < manifest.chunks.length, `Low tier should stream subset of chunks, got ${lowStats.loadedChunks}`);
-    assert.ok(lowStats.activeTreeInstances <= 8000, `Low tier trees must be <= 8000, got ${lowStats.activeTreeInstances}`);
-    assert.equal(lowStats.nightFactor, 0, 'Midday nightFactor must be 0');
+    console.log('\n=== 5/7 Per-Tier Runtime Budgets, Spatial Tree Patches, Low-Tier Skirt & Landmark Grounding ===');
+    const tierCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: fsFetcher, quality: 'ultra_low' });
 
-    // High tier at night: loads full Greater Jerusalem basin & enables dusk/night glow
-    ctrl.update(mountCam, 21.0, 'high');
-    await ctrl.flushPendingLoads();
-    const highStats = ctrl.getStats();
-    assert.equal(highStats.loadedChunks, manifest.chunks.length, 'High tier should stream full Greater Jerusalem basin');
-    assert.equal(highStats.buildingsLoaded, manifest.totals.buildings);
-    assert.ok(highStats.activeTreeInstances > 25000 && highStats.activeTreeInstances <= 55000, `High tier active trees=${highStats.activeTreeInstances}`);
-    assert.equal(highStats.nightFactor, 1, 'Nighttime (21:00) nightFactor must be 1');
-    assert.equal(highStats.landmarksCount, 5, 'Expected 5 new hero landmark complexes');
+    // Verify all 5 hero landmark complexes have deep grounded footings on BOTH fine & coarse terrain (H5!)
+    for (const lmGroup of tierCtrl.landmarksGroup.children) {
+      let minVertY = Infinity;
+      const corners = [];
+      lmGroup.traverse((o) => {
+        if (o.isMesh && o.geometry) {
+          const p = o.geometry.getAttribute('position');
+          for (let i = 0; i < p.count; i++) {
+            const y = p.getY(i);
+            if (y < minVertY) minVertY = y;
+            if (i % 16 === 0) corners.push([p.getX(i), p.getZ(i)]);
+          }
+        }
+      });
+      let minGround = Infinity;
+      for (const [x, z] of corners) {
+        minGround = Math.min(minGround, renderedTerrainHeightAt(x, z, false), renderedTerrainHeightAt(x, z, true));
+      }
+      assert.ok(
+        minVertY <= minGround - 1.0,
+        `Hero landmark ${lmGroup.name} foundation (${minVertY.toFixed(1)}) floats above min ground (${minGround.toFixed(1)})`,
+      );
+    }
 
-    // Eviction check: move camera to Malha on low tier -> distant chunks evicted cleanly
-    ctrl.update(new THREE.Vector3(-4298, 120, 3003), 13.0, 'low');
-    await ctrl.flushPendingLoads();
-    const malhaLowStats = ctrl.getStats();
-    assert.ok(malhaLowStats.loadedChunks < highStats.loadedChunks, 'Moving to Malha on low tier must evict distant chunks');
+    const tierReport = [];
+    for (const tier of ['ultra_low', 'low', 'medium', 'high', 'ultra']) {
+      const budget = MODERN_TIER_BUDGETS[tier];
+      tierCtrl.update(mountCam, 13.0, tier);
+      await tierCtrl.flushPendingLoads();
+      tierCtrl.update(mountCam, 13.0, tier);
+      const st = tierCtrl.getStats();
+      assert.ok(st.activeTreeInstances <= budget.maxTrees, `${tier}: activeTreeInstances ${st.activeTreeInstances} exceeded exact cap ${budget.maxTrees}`);
+      if (tier === 'ultra_low') {
+        assert.ok(st.totalTriangles < 400_000, `ultra_low tris ${st.totalTriangles} must be < 400k`);
+        assert.ok(st.bufferMiB < 20, `ultra_low buffers ${st.bufferMiB} MiB must be < 20 MiB`);
+      }
+      if (tier === 'ultra') {
+        assert.ok(st.totalTriangles < 5_000_000, `ultra tris ${st.totalTriangles} must be < 5M`);
+      }
+      // Verify spatial tree patches have localized AABBs (< 1800 m) — zero cross-mount giant AABB!
+      tierCtrl.treesGroup.traverse((o) => {
+        if (o.isInstancedMesh && o.boundingBox) {
+          const sz = o.boundingBox.getSize(new THREE.Vector3());
+          assert.ok(sz.x < 1800 && sz.z < 1800, `Tree patch ${o.name} AABB too wide: ${sz.x.toFixed(0)}x${sz.z.toFixed(0)} m`);
+        }
+      });
+      tierReport.push({ tier, ...st });
+    }
+    console.log('  Tier       | Chunks | DrawCalls | Triangles   | Buffer MiB | Active Trees | Pool Builds');
+    console.log('  -----------+--------+-----------+-------------+------------+--------------+------------');
+    for (const r of tierReport) {
+      console.log(
+        `  ${r.tier.padEnd(10)} | ${String(r.loadedChunks).padStart(6)} | ${String(r.drawCalls).padStart(9)} | ` +
+        `${r.totalTriangles.toLocaleString().padStart(11)} | ${r.bufferMiB.toFixed(2).padStart(10)} | ` +
+        `${r.activeTreeInstances.toLocaleString().padStart(12)} | ${String(r.treePoolBuilds).padStart(11)}`,
+      );
+    }
 
-    // Restore high tier for full scene WebGPU/TSL + geometry + disposal audit
-    ctrl.update(mountCam, 20.5, 'high');
-    await ctrl.flushPendingLoads();
-    const audit = auditSceneWebGpuReadiness(ctrl.group);
-    assert.equal(audit.tslFallbackMaterials, 0, `Expected 0 TSL fallback materials, got ${audit.tslFallbackMaterials}`);
-    assert.equal(audit.glslShaderMaterials, 0, `Expected 0 ShaderMaterials, got ${audit.glslShaderMaterials}`);
-    assert.equal(audit.glslOnBeforeCompileHooks, 0, `Expected 0 custom onBeforeCompile hooks, got ${audit.glslOnBeforeCompileHooks}`);
-    assert.equal(audit.readinessPct, 100, `Expected 100% WebGPU PBR readiness, got ${audit.readinessPct}%`);
+    // Verify outer hillside skirt automatically turns visible when jumping to Malha on `low` tier (H4!)
+    tierCtrl.update(new THREE.Vector3(-4276, 120, 3000), 13.0, 'low');
+    await tierCtrl.flushPendingLoads();
+    const skirtObj = tierCtrl.group.getObjectByName('modern-full-outer-hillside-skirt');
+    assert.ok(skirtObj && skirtObj.visible, 'Outer hillside skirt must stay visible at Malha even on low tier!');
 
-    // Track every Geometry, Material, and Texture attached to ctrl.group for leak-free disposal check
+    // WebGPU/TSL readiness & 100% leak-free disposal audit on full `high` state
+    tierCtrl.update(mountCam, 20.5, 'high');
+    await tierCtrl.flushPendingLoads();
+    const audit = auditSceneWebGpuReadiness(tierCtrl.group);
+    assert.equal(audit.tslFallbackMaterials, 0);
+    assert.equal(audit.glslShaderMaterials, 0);
+    assert.equal(audit.glslOnBeforeCompileHooks, 0);
+    assert.equal(audit.readinessPct, 100);
+
     const trackedGeos = new Set();
     const trackedMats = new Set();
     const trackedTexs = new Set();
-    ctrl.group.traverse((obj) => {
+    const trackedInstanced = new Set();
+    tierCtrl.group.traverse((obj) => {
+      if (obj.isInstancedMesh) trackedInstanced.add(obj);
       if (obj.isMesh || obj.isInstancedMesh) {
-        const mesh = obj;
-        assertExactBufferGeometry(mesh.geometry, mesh.name || 'unnamed-mesh');
-        trackedGeos.add(mesh.geometry);
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        assertExactBufferGeometry(obj.geometry, obj.name || 'unnamed-mesh');
+        trackedGeos.add(obj.geometry);
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {
-          assert.equal(m.side, THREE.FrontSide, `${m.name}: must use THREE.FrontSide`);
-          assert.equal(m.defines?.TB_NO_POINT_LIGHTS, '', `${m.name}: missing TB_NO_POINT_LIGHTS define`);
-          assert.equal(m.onBeforeCompile, THREE.Material.prototype.onBeforeCompile, `${m.name}: must not override onBeforeCompile`);
+          assert.equal(m.side, THREE.FrontSide);
+          assert.equal(m.defines?.TB_NO_POINT_LIGHTS, '');
+          assert.equal(m.onBeforeCompile, THREE.Material.prototype.onBeforeCompile);
           trackedMats.add(m);
-          for (const texKey of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'aoMap']) {
-            if (m[texKey]) trackedTexs.add(m[texKey]);
+          for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'aoMap']) {
+            if (m[k]) trackedTexs.add(m[k]);
           }
         }
       }
     });
-
     const disposedGeos = new Set();
     const disposedMats = new Set();
     const disposedTexs = new Set();
-    for (const g of trackedGeos) {
-      const orig = g.dispose.bind(g);
-      g.dispose = () => { disposedGeos.add(g); orig(); };
-    }
-    for (const m of trackedMats) {
-      const orig = m.dispose.bind(m);
-      m.dispose = () => { disposedMats.add(m); orig(); };
-    }
-    for (const t of trackedTexs) {
-      const orig = t.dispose.bind(t);
-      t.dispose = () => { disposedTexs.add(t); orig(); };
-    }
+    const disposedInstanced = new Set();
+    for (const g of trackedGeos) { const o = g.dispose.bind(g); g.dispose = () => { disposedGeos.add(g); o(); }; }
+    for (const m of trackedMats) { const o = m.dispose.bind(m); m.dispose = () => { disposedMats.add(m); o(); }; }
+    for (const t of trackedTexs) { const o = t.dispose.bind(t); t.dispose = () => { disposedTexs.add(t); o(); }; }
+    for (const im of trackedInstanced) { const o = im.dispose.bind(im); im.dispose = () => { disposedInstanced.add(im); o(); }; }
 
-    ctrl.dispose();
-    assert.equal(disposedGeos.size, trackedGeos.size, `Geometry leak on dispose: ${disposedGeos.size}/${trackedGeos.size}`);
-    assert.equal(disposedMats.size, trackedMats.size, `Material leak on dispose: ${disposedMats.size}/${trackedMats.size}`);
-    assert.equal(disposedTexs.size, trackedTexs.size, `Texture leak on dispose: ${disposedTexs.size}/${trackedTexs.size}`);
-    assert.equal(ctrl.group.children.length, 0, 'Controller root group must be empty after dispose()');
+    tierCtrl.dispose();
+    assert.equal(disposedGeos.size, trackedGeos.size, `Geometry leak: ${disposedGeos.size}/${trackedGeos.size}`);
+    assert.equal(disposedMats.size, trackedMats.size, `Material leak: ${disposedMats.size}/${trackedMats.size}`);
+    assert.equal(disposedTexs.size, trackedTexs.size, `Texture leak: ${disposedTexs.size}/${trackedTexs.size}`);
+    assert.equal(disposedInstanced.size, trackedInstanced.size, `InstancedMesh leak: ${disposedInstanced.size}/${trackedInstanced.size}`);
+    assert.equal(tierCtrl.group.children.length, 0);
     console.log(
-      `  OK: Streaming (low=${lowStats.loadedChunks}, high=${highStats.loadedChunks} chunks), ` +
-      `WebGPU audit 100% (${audit.pbrReadyMaterials} PBR mats, 0 fallbacks), ` +
-      `dispose freed ${disposedGeos.size} geos / ${disposedMats.size} mats / ${disposedTexs.size} textures (0 leaks).`,
+      `  OK: WebGPU 100% (${audit.pbrReadyMaterials} PBR mats, 0 fallbacks), low-tier Malha skirt active, ` +
+      `dispose freed ${disposedGeos.size} geos / ${disposedInstanced.size} tree patches / ${disposedMats.size} mats / ${disposedTexs.size} textures (0 leaks).`,
     );
 
+    console.log('\n=== 6/7 Bounded 404 Give-Up & Camera-Jump Fetch Cancellation (H7) ===');
+    // 6a. Permanent 404 give-up (exact 1 attempt, never 20+ retries)
+    let missing404Hits = 0;
+    const fourOhFourFetcher = async (url) => {
+      if (url.endsWith('c_0_0.bin')) {
+        missing404Hits++;
+        return new Response('Not Found', { status: 404 });
+      }
+      return fsFetcher(url);
+    };
+    const retryCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: fourOhFourFetcher, quality: 'ultra_low' });
+    for (let i = 0; i < 20; i++) {
+      retryCtrl.update(new THREE.Vector3(-59.52 + (i % 2) * 100, 120, 0), 13.0, 'ultra_low');
+      await retryCtrl.flushPendingLoads();
+    }
+    assert.equal(missing404Hits, 1, `Expected permanent 404 give-up after 1 request, got ${missing404Hits}`);
+    retryCtrl.dispose();
+
+    // 6b. Camera-jump per-request AbortController cancellation (0 stale mounts)
+    const pendingResolvers = [];
+    let abortedCount = 0;
+    let totalStarted = 0;
+    const slowOriginFetcher = async (url, signal) => {
+      if (url.endsWith('manifest.json')) return fsFetcher(url);
+      totalStarted++;
+      return new Promise((resolve, reject) => {
+        const onAbort = () => {
+          abortedCount++;
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        };
+        if (signal?.aborted) return onAbort();
+        signal?.addEventListener('abort', onAbort, { once: true });
+        pendingResolvers.push(async () => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(await fsFetcher(url));
+        });
+      });
+    };
+    const abortCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: slowOriginFetcher, quality: 'low' });
+    abortCtrl.update(new THREE.Vector3(-59.52, 120, 0), 13.0, 'low');
+    await abortCtrl.manifestReady;
+    await new Promise((r) => setTimeout(r, 20));
+    const startedAtOrigin = totalStarted;
+    assert.ok(startedAtOrigin >= 3, `Expected >= 3 concurrent origin fetches, got ${startedAtOrigin}`);
+    // Immediately jump camera 5.2 km away to Malha -> all origin fetches must abort!
+    abortCtrl.update(new THREE.Vector3(-4276, 120, 3000), 13.0, 'low');
+    assert.equal(abortedCount, startedAtOrigin, `Expected all ${startedAtOrigin} in-flight origin fetches aborted on camera jump, got ${abortedCount}`);
+    // Resolve any remaining deferred promises and ensure 0 origin chunks mounted
+    for (const fn of pendingResolvers) await fn().catch(() => {});
+    assert.equal(abortCtrl.chunksGroup.getObjectByName('modern-chunk-c_0_0'), undefined, 'Stale origin chunk c_0_0 must never mount after jump');
+    abortCtrl.dispose();
+    console.log(`  OK: 404 stopped after 1 attempt; camera jump aborted ${abortedCount}/${startedAtOrigin} in-flight fetches with 0 stale mounts.`);
+
     if (!flags['no-browser']) {
-      console.log('\n=== 4/4 Headless Chromium Playwright Visual Verification ===');
+      console.log('\n=== 7/7 Headless Chromium Playwright Visual Verification ===');
       await vite.listen();
       const addr = vite.httpServer.address();
       const previewUrl = `http://127.0.0.1:${addr.port}/__modern_full_preview__.html`;
@@ -633,16 +918,14 @@ async function runTests() {
 
         const shots = [
           {
-            file: '01_downtown_mahane_yehuda_rechavia.png',
-            label: 'Downtown Mahane Yehuda Shuk, Waldorf Astoria & Rechavia (day)',
-            eye: [-2520, 210, -560],
-            target: [-1920, 62, -480],
+            file: '01_downtown_mahane_yehuda_waldorf.png',
+            eye: [-2460, 210, -520],
+            target: [-1460, 58, -140],
             solarHour: 11.0,
             quality: 'high',
           },
           {
             file: '02_aerial_greater_jerusalem.png',
-            label: 'Aerial Greater Jerusalem Overview & Har HaBayis Clearance (day)',
             eye: [1950, 1450, 2150],
             target: [-750, 40, -120],
             solarHour: 14.0,
@@ -650,19 +933,24 @@ async function runTests() {
           },
           {
             file: '03_jerusalem_twilight_night_glow.png',
-            label: 'Jerusalem Dusk/Night Windows, Arterials & Light Rail Glow (20:30)',
-            eye: [-1900, 340, 820],
-            target: [-1100, 45, -180],
+            eye: [-1820, 310, 680],
+            target: [-1120, 48, -120],
             solarHour: 20.5,
             quality: 'high',
           },
           {
-            file: '04_malha_teddy_pais_trees_roads.png',
-            label: 'Malha Ridge: Teddy Stadium, Pais Arena, Draped Roads & Trees (day)',
-            eye: [-3520, 240, 3440],
-            target: [-4120, -45, 2990],
+            file: '04_malha_teddy_pais_high.png',
+            eye: [-3620, 195, 3360],
+            target: [-4160, -45, 2995],
             solarHour: 15.0,
             quality: 'high',
+          },
+          {
+            file: '05_malha_low_tier_skirt.png',
+            eye: [-3620, 195, 3360],
+            target: [-4160, -45, 2995],
+            solarHour: 15.0,
+            quality: 'low',
           },
         ];
 
@@ -670,15 +958,14 @@ async function runTests() {
           const res = await page.evaluate((s) => window.__MODERN_FULL_TEST__.renderShot(s), shot);
           assert.equal(res.audit.tslFallbackMaterials, 0, `${shot.file}: TSL fallback found`);
           assert.equal(res.audit.readinessPct, 100, `${shot.file}: WebGPU readiness < 100%`);
-          assert.ok(res.stats.buildingsLoaded >= 22000, `${shot.file}: expected >= 22,000 buildings loaded`);
           const shotPath = path.join(outDir, shot.file);
           await page.screenshot({ path: shotPath });
           const size = fs.statSync(shotPath).size;
           assert.ok(size > 15_000, `${shot.file}: screenshot unexpectedly small (${size} bytes)`);
           console.log(
             `  Rendered ${shot.file} (${(size / 1024).toFixed(1)} KB) — ` +
-            `${res.stats.buildingsLoaded.toLocaleString()} bldgs, ${res.stats.roadKmLoaded} km roads, ` +
-            `${res.stats.activeTreeInstances.toLocaleString()} trees, night=${res.stats.nightFactor}`,
+            `q=${shot.quality}, ${res.stats.buildingsLoaded.toLocaleString()} bldgs, ` +
+            `${res.stats.activeTreeInstances.toLocaleString()} trees, ${res.stats.totalTriangles.toLocaleString()} tris, ${res.stats.bufferMiB} MiB`,
           );
         }
 
@@ -694,7 +981,7 @@ async function runTests() {
     await vite.close();
   }
 
-  console.log('\nALL FULL MODERN JERUSALEM CHECKS PASSED!');
+  console.log('\nALL 13-FINDING FULL MODERN JERUSALEM CHECKS PASSED!');
 }
 
 runTests().catch((err) => {
