@@ -10,12 +10,18 @@
  *   - Rambam 3-Perakim: 339-day cycle from 1984-04-29 (27 Nissan 5744), 4 introduction
  *     days + 1,005 units (83 Hilchos = 1,000 chapters + 5 Order of Prayer units; Chametz
  *     u'Matzah Ch. 8 includes Text of the Haggadah).
- *   - Rambam 1-Perek: 1,017-day cycle from 1984-04-29, 12 introduction days + 1,005 units
- *     (4 Order of Prayer days with 4-5 combined + 9 Chametz u'Matzah days with Ch. 9 Text
- *     of the Haggadah).
+ *   - Rambam 1-Perek: 1,017-day cycle from 1984-04-29, 12 introduction days (matching
+ *     Hebcal intro splits) + 1,005 units (4 Order of Prayer days with 4-5 combined + 9
+ *     Chametz u'Matzah days with Day 9 = Text of the Haggadah).
  *   - Daily Chumash (Chitas): Exact Orach Chaim 428:4 weekly Parashah (all 14 Keviyos,
- *     Diaspora default with optional Israel flag) + all 427 verified Aliyah verse ranges
+ *     Diaspora default with optional Israel flag), Badatz Chitas Vezos HaBerachah /
+ *     Simchas Torah / Isru Chag transition schedule, and all 427 verified Aliyah spans
  *     across all 54 single and 7 combined double Parashiyos.
+ * - Civil date resolution defaults to the caller's `'local'` calendar date for JS `Date`
+ *   inputs (preventing evening Diaspora learners from jumping ahead to tomorrow), with
+ *   optional `'jerusalem'` / `'Asia/Jerusalem'` override.
+ * - Three-tier relevance (`'direct' | 'related' | 'contextual'`): `'direct'` is reserved
+ *   strictly for specific daf/chapter/aliyah Sanctuary matches.
  * - All 6 UI languages (`en`, `he`, `yi`, `fr`, `ru`, `es`): 100% pure Hebrew in `he` and
  *   100% pure Yiddish in `yi` (zero Latin `[A-Za-z]` characters), reverent Divine references
  *   only, and 100% verified referential integrity against repository registries.
@@ -62,9 +68,11 @@ export interface CivilDate {
 
 export type DailyDateInput = Date | CivilDate | string;
 
+export type DailyLearningTimeZone = 'local' | 'jerusalem' | LiveTimeZone;
+
 export interface DailyLearningOptions {
-  /** Timezone used when `date` is a JS `Date` instance. Defaults to `'Asia/Jerusalem'`. */
-  readonly timeZone?: LiveTimeZone;
+  /** Timezone used when `date` is a JS `Date` instance. Defaults to `'local'` so evening Diaspora learners stay on their current civil day. */
+  readonly timeZone?: DailyLearningTimeZone;
   /** Eretz Yisrael vs. Diaspora Torah reading schedule for Chumash. Defaults to `false` (standard Diaspora Chitas). */
   readonly israel?: boolean;
 }
@@ -104,14 +112,16 @@ export interface DailyLearningAction {
   readonly shittahKeys: readonly ShittahKey[];
 }
 
+export type HighlightRelevance = 'direct' | 'related' | 'contextual';
+
 export interface DailyLearningHighlight {
   readonly id: string;
   readonly track: DailyLearningTrack;
   readonly citation: LocalizedText;
   readonly title: LocalizedText;
   readonly summary: LocalizedText;
-  /** `'direct'` when the exact daf/chapter/aliyah directly addresses a Mikdash topic; `'contextual'` for broader Torah connections. */
-  readonly relevance: 'direct' | 'contextual';
+  /** `'direct'` for exact daf/chapter/aliyah Mikdash hits; `'related'` for broader Temple-section or parashah fallbacks; `'contextual'` for thematic Torah links. */
+  readonly relevance: HighlightRelevance;
   readonly action: DailyLearningAction;
 }
 
@@ -342,6 +352,18 @@ export type WeeklyParshaKey = ParshaId | DoubleParshaId;
 
 export type AliyahNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
+export interface ChumashSecondaryReading {
+  readonly sefer: SeferTorahId;
+  readonly seferName: LocalizedText;
+  readonly parshaKey: WeeklyParshaKey;
+  readonly parshaName: LocalizedText;
+  readonly aliyahStart: AliyahNumber;
+  readonly aliyahEnd: AliyahNumber;
+  readonly aliyahName: LocalizedText;
+  readonly versesEn: string;
+  readonly versesHe: string;
+}
+
 export interface ChumashReading {
   readonly track: 'chumash';
   readonly date: CivilDate;
@@ -353,12 +375,17 @@ export interface ChumashReading {
   readonly parshaIds: readonly ParshaId[];
   readonly isDoubleParsha: boolean;
   readonly parshaName: LocalizedText;
+  /** Starting Aliyah (`1..7`). Equals `aliyahEnd` on ordinary days; spans multiple aliyos on Simchas Torah & Isru Chag. */
   readonly aliyah: AliyahNumber;
+  /** Ending Aliyah (`1..7`, inclusive). */
+  readonly aliyahEnd: AliyahNumber;
   readonly aliyahName: LocalizedText;
-  /** Standard verse span, e.g. `"49:27–50:20"`. */
+  /** Standard verse span, e.g. `"49:27–50:20"` or `"33:1–34:12"`. */
   readonly versesEn: string;
   /** Pure Hebrew numeral verse span, e.g. `"מ״ט:כ״ז–נ׳:כ׳"`. */
   readonly versesHe: string;
+  /** Present on Simchas Torah when Chitas concludes Vezos HaBerachah and immediately begins Bereishis. */
+  readonly secondaryReading?: ChumashSecondaryReading;
   /** Non-null when the upcoming Shabbos has a special Yom Tov or Chol HaMoed reading. */
   readonly festivalShabbos: FestivalShabbosId | null;
   readonly citation: LocalizedText;
@@ -465,7 +492,7 @@ export function addCivilDays(d: CivilDate, deltaDays: number): CivilDate {
 
 export function parseCivilDate(
   input?: DailyDateInput,
-  timeZone: LiveTimeZone = 'Asia/Jerusalem',
+  timeZone: DailyLearningTimeZone = 'local',
 ): CivilDate {
   if (input === undefined) {
     return parseCivilDate(new Date(), timeZone);
@@ -485,14 +512,14 @@ export function parseCivilDate(
     if (Number.isNaN(input.getTime())) {
       throw new RangeError('Invalid Date passed to dailyLearning');
     }
-    if (timeZone === 'local') {
-      return {
-        year: input.getFullYear(),
-        month: input.getMonth() + 1,
-        day: input.getDate(),
-      };
+    if (timeZone === 'jerusalem' || timeZone === 'Asia/Jerusalem') {
+      return getJerusalemCivilDate(input);
     }
-    return getJerusalemCivilDate(input);
+    return {
+      year: input.getFullYear(),
+      month: input.getMonth() + 1,
+      day: input.getDate(),
+    };
   }
   validateCivilDate(input.year, input.month, input.day);
   return { year: input.year, month: input.month, day: input.day };
@@ -883,29 +910,52 @@ const RAMBAM_3_INTRO_DAYS: readonly RambamChapterSegment[] = [
     startChapter: 1,
     endChapter: 14,
     isIntro: true,
-    rangeLabel: l6('1:1–14:10', 'א׳–י״ד', 'א׳–י״ד', '1:1–14:10', '1:1–14:10', '1:1–14:10'),
+    rangeLabel: l6('1:1–14:10', 'א׳:א׳–י״ד:י׳', 'א׳:א׳–י״ד:י׳', '1:1–14:10', '1:1–14:10', '1:1–14:10'),
   },
 ];
 
 const RAMBAM_1_INTRO_DAYS: readonly RambamChapterSegment[] = [
-  { seferId: 'intro', hilchosId: 'intro_transmission', hilchosName: RAMBAM_3_INTRO_DAYS[0]!.hilchosName, startChapter: 1, endChapter: 15, isIntro: true, rangeLabel: l6('1–15', 'א׳–ט״ו', 'א׳–ט״ו', '1–15', '1–15', '1–15') },
-  { seferId: 'intro', hilchosId: 'intro_transmission', hilchosName: RAMBAM_3_INTRO_DAYS[0]!.hilchosName, startChapter: 16, endChapter: 30, isIntro: true, rangeLabel: l6('16–30', 'ט״ז–ל׳', 'ט״ז–ל׳', '16–30', '16–30', '16–30') },
-  { seferId: 'intro', hilchosId: 'intro_transmission', hilchosName: RAMBAM_3_INTRO_DAYS[0]!.hilchosName, startChapter: 31, endChapter: 45, isIntro: true, rangeLabel: l6('31–45', 'ל״א–מ״ה', 'ל״א–מ״ה', '31–45', '31–45', '31–45') },
+  { seferId: 'intro', hilchosId: 'intro_transmission', hilchosName: RAMBAM_3_INTRO_DAYS[0]!.hilchosName, startChapter: 1, endChapter: 21, isIntro: true, rangeLabel: l6('1–21', 'א׳–כ״א', 'א׳–כ״א', '1–21', '1–21', '1–21') },
+  { seferId: 'intro', hilchosId: 'intro_transmission', hilchosName: RAMBAM_3_INTRO_DAYS[0]!.hilchosName, startChapter: 22, endChapter: 33, isIntro: true, rangeLabel: l6('22–33', 'כ״ב–ל״ג', 'כ״ב–ל״ג', '22–33', '22–33', '22–33') },
+  { seferId: 'intro', hilchosId: 'intro_transmission', hilchosName: RAMBAM_3_INTRO_DAYS[0]!.hilchosName, startChapter: 34, endChapter: 45, isIntro: true, rangeLabel: l6('34–45', 'ל״ד–מ״ה', 'ל״ד–מ״ה', '34–45', '34–45', '34–45') },
   { seferId: 'intro', hilchosId: 'intro_positive', hilchosName: RAMBAM_3_INTRO_DAYS[1]!.hilchosName, startChapter: 1, endChapter: 83, isIntro: true, rangeLabel: l6('1–83', 'א׳–פ״ג', 'א׳–פ״ג', '1–83', '1–83', '1–83') },
   { seferId: 'intro', hilchosId: 'intro_positive', hilchosName: RAMBAM_3_INTRO_DAYS[1]!.hilchosName, startChapter: 84, endChapter: 166, isIntro: true, rangeLabel: l6('84–166', 'פ״ד–קס״ו', 'פ״ד–קס״ו', '84–166', '84–166', '84–166') },
   { seferId: 'intro', hilchosId: 'intro_positive', hilchosName: RAMBAM_3_INTRO_DAYS[1]!.hilchosName, startChapter: 167, endChapter: 248, isIntro: true, rangeLabel: l6('167–248', 'קס״ז–רמ״ח', 'קס״ז–רמ״ח', '167–248', '167–248', '167–248') },
   { seferId: 'intro', hilchosId: 'intro_negative', hilchosName: RAMBAM_3_INTRO_DAYS[2]!.hilchosName, startChapter: 1, endChapter: 122, isIntro: true, rangeLabel: l6('1–122', 'א׳–קכ״ב', 'א׳–קכ״ב', '1–122', '1–122', '1–122') },
-  { seferId: 'intro', hilchosId: 'intro_negative', hilchosName: RAMBAM_3_INTRO_DAYS[2]!.hilchosName, startChapter: 123, endChapter: 244, isIntro: true, rangeLabel: l6('123–244', 'קכ״ג–רמ״ד', 'קכ״ג–רמ״ד', '123–244', '123–244', '123–244') },
-  { seferId: 'intro', hilchosId: 'intro_negative', hilchosName: RAMBAM_3_INTRO_DAYS[2]!.hilchosName, startChapter: 245, endChapter: 365, isIntro: true, rangeLabel: l6('245–365', 'רמ״ה–שס״ה', 'רמ״ה–שס״ה', '245–365', '245–365', '245–365') },
-  { seferId: 'intro', hilchosId: 'intro_overview', hilchosName: RAMBAM_3_INTRO_DAYS[3]!.hilchosName, startChapter: 1, endChapter: 5, isIntro: true, rangeLabel: l6('1–5', 'א׳–ה׳', 'א׳–ה׳', '1–5', '1–5', '1–5') },
-  { seferId: 'intro', hilchosId: 'intro_overview', hilchosName: RAMBAM_3_INTRO_DAYS[3]!.hilchosName, startChapter: 6, endChapter: 10, isIntro: true, rangeLabel: l6('6–10', 'ו׳–י׳', 'ו׳–י׳', '6–10', '6–10', '6–10') },
-  { seferId: 'intro', hilchosId: 'intro_overview', hilchosName: RAMBAM_3_INTRO_DAYS[3]!.hilchosName, startChapter: 11, endChapter: 14, isIntro: true, rangeLabel: l6('11–14', 'י״א–י״ד', 'י״א–י״ד', '11–14', '11–14', '11–14') },
+  { seferId: 'intro', hilchosId: 'intro_negative', hilchosName: RAMBAM_3_INTRO_DAYS[2]!.hilchosName, startChapter: 123, endChapter: 245, isIntro: true, rangeLabel: l6('123–245', 'קכ״ג–רמ״ה', 'קכ״ג–רמ״ה', '123–245', '123–245', '123–245') },
+  { seferId: 'intro', hilchosId: 'intro_negative', hilchosName: RAMBAM_3_INTRO_DAYS[2]!.hilchosName, startChapter: 246, endChapter: 365, isIntro: true, rangeLabel: l6('246–365', 'רמ״ו–שס״ה', 'רמ״ו–שס״ה', '246–365', '246–365', '246–365') },
+  { seferId: 'intro', hilchosId: 'intro_overview', hilchosName: RAMBAM_3_INTRO_DAYS[3]!.hilchosName, startChapter: 1, endChapter: 4, isIntro: true, rangeLabel: l6('1:1–4:8', 'א׳:א׳–ד׳:ח׳', 'א׳:א׳–ד׳:ח׳', '1:1–4:8', '1:1–4:8', '1:1–4:8') },
+  { seferId: 'intro', hilchosId: 'intro_overview', hilchosName: RAMBAM_3_INTRO_DAYS[3]!.hilchosName, startChapter: 5, endChapter: 9, isIntro: true, rangeLabel: l6('5:1–9:9', 'ה׳:א׳–ט׳:ט׳', 'ה׳:א׳–ט׳:ט׳', '5:1–9:9', '5:1–9:9', '5:1–9:9') },
+  { seferId: 'intro', hilchosId: 'intro_overview', hilchosName: RAMBAM_3_INTRO_DAYS[3]!.hilchosName, startChapter: 10, endChapter: 14, isIntro: true, rangeLabel: l6('10:1–14:10', 'י׳:א׳–י״ד:י׳', 'י׳:א׳–י״ד:י׳', '10:1–14:10', '10:1–14:10', '10:1–14:10') },
 ];
+
+const CHAMETZ_HAGGADAH_DAY9_LABEL = l6(
+  '— Text of the Haggadah',
+  '— נוסח ההגדה',
+  '— נוסח ההגדה',
+  '— Texte de la Haggada',
+  '— Текст Агады',
+  '— Texto de la Hagadá',
+);
+
+function formatChametzWithHaggadahLabel(startChapter: number, endChapter: number): LocalizedText {
+  const numEn = startChapter === endChapter ? `${startChapter}` : `${startChapter}–${endChapter}`;
+  const numHe = formatChapterRangeHe(startChapter, endChapter);
+  return l6(
+    `${numEn} & Text of the Haggadah`,
+    `${numHe} ונוסח ההגדה`,
+    `${numHe} און נוסח ההגדה`,
+    `${numEn} et Texte de la Haggada`,
+    `${numEn} и Текст Агады`,
+    `${numEn} y Texto de la Hagadá`,
+  );
+}
 
 interface RambamFlatChapter {
   readonly spec: RambamHilchosSpec;
   readonly chapter: number;
   readonly endChapter: number;
+  readonly rangeLabel?: LocalizedText;
 }
 
 const RAMBAM_3_FLAT: readonly RambamFlatChapter[] = (() => {
@@ -924,7 +974,8 @@ const RAMBAM_1_FLAT: readonly RambamFlatChapter[] = (() => {
     for (let ch = 1; ch <= spec.chapters1; ch += 1) {
       // In 1-chapter-a-day, day 4 of Order of Prayer combines sections 4-5 so Shabbat 1 lands on exact Chabad/Hebcal day.
       const endChapter = spec.id === 'order_of_prayer' && ch === 4 ? 5 : ch;
-      out.push({ spec, chapter: ch, endChapter });
+      const rangeLabel = spec.id === 'chametz_umatzah' && ch === 9 ? CHAMETZ_HAGGADAH_DAY9_LABEL : undefined;
+      out.push({ spec, chapter: ch, endChapter, rangeLabel });
     }
   }
   return out;
@@ -992,6 +1043,12 @@ export function getRambam3(
         });
       }
     }
+    // In 3-chapters-a-day, Hilchos Chametz u'Matzah Ch. 8 concludes with Text of the Haggadah.
+    segments = segments.map((seg) => (
+      seg.hilchosId === 'chametz_umatzah' && seg.endChapter === 8
+        ? { ...seg, rangeLabel: formatChametzWithHaggadahLabel(seg.startChapter, seg.endChapter) }
+        : seg
+    ));
   }
 
   const citation = formatRambamSegments(segments);
@@ -1035,6 +1092,7 @@ export function getRambam1(
       hilchosName: item.spec.name,
       startChapter: item.chapter,
       endChapter: item.endChapter,
+      ...(item.rangeLabel ? { rangeLabel: item.rangeLabel } : {}),
     };
   }
 
@@ -1076,6 +1134,61 @@ export const ALIYAH_NAMES: Readonly<Record<AliyahNumber, LocalizedText>> = {
   6: l6('Shishi (6th Aliyah)', 'שישי', 'שישי', 'Chichi (6e aliya)', 'Шиши (6-я алия)', 'Shishí (6.ª aliá)'),
   7: l6('Shevi’i (7th Aliyah)', 'שביעי', 'שביעי', 'Chévi’i (7e aliya)', 'Швии (7-я алия)', 'Shevií (7.ª aliá)'),
 };
+
+const ALIYAH_SHORT_NAMES: Readonly<Record<AliyahNumber, LocalizedText>> = {
+  1: l6('Rishon', 'ראשון', 'ראשון', 'Richon', 'Ришон', 'Rishón'),
+  2: l6('Sheini', 'שני', 'שני', 'Chéni', 'Шени', 'Shení'),
+  3: l6('Shelishi', 'שלישי', 'שלישי', 'Chélichi', 'Шлиши', 'Shelishí'),
+  4: l6('Revi’i', 'רביעי', 'רביעי', 'Révi’i', 'Ревии', 'Revií'),
+  5: l6('Chamishi', 'חמישי', 'חמישי', 'Hamichi', 'Хамиши', 'Jamishí'),
+  6: l6('Shishi', 'שישי', 'שישי', 'Chichi', 'Шиши', 'Shishí'),
+  7: l6('Shevi’i', 'שביעי', 'שביעי', 'Chévi’i', 'Швии', 'Shevií'),
+};
+
+function formatAliyahRangeName(start: AliyahNumber, end: AliyahNumber): LocalizedText {
+  if (start === end) return ALIYAH_NAMES[start];
+  const s = ALIYAH_SHORT_NAMES[start];
+  const e = ALIYAH_SHORT_NAMES[end];
+  return l6(
+    `${s.en}–${e.en}`,
+    `${s.he}–${e.he}`,
+    `${s.yi}–${e.yi}`,
+    `${s.fr}–${e.fr}`,
+    `${s.ru}–${e.ru}`,
+    `${s.es}–${e.es}`,
+  );
+}
+
+function spanAliyahVerses(spec: ParshaAliyosSpec, start: AliyahNumber, end: AliyahNumber): string {
+  const firstSpan = spec.aliyos[start - 1]!;
+  if (start === end) return firstSpan;
+  const lastSpan = spec.aliyos[end - 1]!;
+  const [startRef] = firstSpan.split('–');
+  const [lastStartRef, lastEndRaw] = lastSpan.split('–');
+  const startChap = startRef!.split(':')[0]!;
+  const lastStartChap = lastStartRef!.split(':')[0]!;
+  const endRef = lastEndRaw!.includes(':')
+    ? lastEndRaw!
+    : (lastStartChap === startChap ? lastEndRaw! : `${lastStartChap}:${lastEndRaw!}`);
+  return `${startRef}–${endRef}`;
+}
+
+function formatChumashCitationPart(
+  parshaName: LocalizedText,
+  aliyahName: LocalizedText,
+  seferName: LocalizedText,
+  versesEn: string,
+  versesHe: string,
+): LocalizedText {
+  return {
+    en: `Parashas ${parshaName.en} · ${aliyahName.en} (${seferName.en} ${versesEn})`,
+    he: `פרשת ${parshaName.he} · ${aliyahName.he} (${seferName.he} ${versesHe})`,
+    yi: `פרשת ${parshaName.yi} · ${aliyahName.yi} (${seferName.yi} ${versesHe})`,
+    fr: `Parachath ${parshaName.fr} · ${aliyahName.fr} (${seferName.fr} ${versesEn})`,
+    ru: `Недельная глава ${parshaName.ru} · ${aliyahName.ru} (${seferName.ru} ${versesEn})`,
+    es: `Parashat ${parshaName.es} · ${aliyahName.es} (${seferName.es} ${versesEn})`,
+  };
+}
 
 export interface ParshaAliyosSpec {
   readonly key: WeeklyParshaKey;
@@ -1171,7 +1284,7 @@ export const CHUMASH_PARASHIYOS: Readonly<Record<WeeklyParshaKey, ParshaAliyosSp
   vezos_haberachah: { key: 'vezos_haberachah', sefer: 'devarim', parshaIds: ['vezos_haberachah'], name: l6('Vezos HaBerachah', 'וזאת הברכה', 'וזאת הברכה', 'Vézoth HaBérakha', 'Везот а-Браха', 'Vezot HaBerajá'), aliyos: ['33:1–7', '33:8–12', '33:13–17', '33:18–21', '33:22–26', '33:27–29', '34:1–12'] },
   // --- 7 Combined Double Parashiyos ---
   vayakhel_pekudei: { key: 'vayakhel_pekudei', sefer: 'shemos', parshaIds: ['vayakhel', 'pekudei'], name: l6('Vayakhel–Pekudei', 'ויקהל–פקודי', 'ויקהל–פקודי', 'Vayakhel–Pékoudéi', 'Ваякгель–Пкудей', 'Vaiakel–Pekudei'), aliyos: ['35:1–29', '35:30–37:16', '37:17–29', '38:1–39:1', '39:2–21', '39:22–43', '40:1–38'] },
-  tazria_metzora: { key: 'tazria_metzora', sefer: 'vayikra', parshaIds: ['tazria', 'metzora'], name: l6('Tazria–Metzora', 'תזריע–מצורע', 'תזריע–מצורע', 'Tazria–Métsora', 'Тазриа–Мецора', 'Tazría–Metzorá'), aliyos: ['12:1–13:5', '13:6–17', '13:18–28', '13:29–59', '14:1–20', '14:21–57', '15:1–33'] },
+  tazria_metzora: { key: 'tazria_metzora', sefer: 'vayikra', parshaIds: ['tazria', 'metzora'], name: l6('Tazria–Metzora', 'תזריע–מצורע', 'תזריע–מצורע', 'Tazria–Métsora', 'Тазриа–Мецора', 'Tazría–Metzorá'), aliyos: ['12:1–13:23', '13:24–39', '13:40–54', '13:55–14:20', '14:21–32', '14:33–15:15', '15:16–33'] },
   acharei_mos_kedoshim: { key: 'acharei_mos_kedoshim', sefer: 'vayikra', parshaIds: ['acharei_mos', 'kedoshim'], name: l6('Acharei Mos–Kedoshim', 'אחרי מות–קדושים', 'אחרי מות–קדושים', 'A’haréi Moth–Kédochim', 'Ахарей Мот–Кдошим', 'Ajarei Mot–Kedoshim'), aliyos: ['16:1–24', '16:25–17:7', '17:8–18:21', '18:22–19:14', '19:15–32', '19:33–20:7', '20:8–27'] },
   behar_bechukosai: { key: 'behar_bechukosai', sefer: 'vayikra', parshaIds: ['behar', 'bechukosai'], name: l6('Behar–Bechukosai', 'בהר–בחוקותי', 'בהר–בחוקותי', 'Béhar–Bé’houkothai', 'Беар–Бехукотай', 'Behar–Bejukotai'), aliyos: ['25:1–18', '25:19–28', '25:29–38', '25:39–26:9', '26:10–46', '27:1–15', '27:16–34'] },
   chukas_balak: { key: 'chukas_balak', sefer: 'bamidbar', parshaIds: ['chukas', 'balak'], name: l6('Chukas–Balak', 'חוקת–בלק', 'חוקת–בלק', 'Houkath–Balak', 'Хукат–Балак', 'Jukat–Balak'), aliyos: ['19:1–20:6', '20:7–21', '20:22–21:20', '21:21–22:12', '22:13–38', '22:39–23:26', '23:27–25:9'] },
@@ -1288,10 +1401,17 @@ export function getDailyChumash(
   const festivalShabbos = resolveFestivalShabbosKey(shabbosHd, israel);
 
   let parshaKey: WeeklyParshaKey;
-  let effectiveAliyah: AliyahNumber = aliyah;
+  let aliyahStart: AliyahNumber = aliyah;
+  let aliyahEnd: AliyahNumber = aliyah;
+  let secondaryReading: ChumashSecondaryReading | undefined;
 
-  // Tishrei up through Simchas Torah: once Shabbos Ha'azinu has passed, Chitas reads Vezos HaBerachah until Simchas Torah.
+  // Tishrei Chitas schedule (Badatz Chitas guide pp. 107-108):
+  // - After Shabbos Ha'azinu, follow the weekday's aliyah of Vezos HaBerachah across all weeks up to Simchas Torah.
+  // - On Simchas Torah (23 Tishrei Diaspora / 22 Tishrei Israel): read Vezos HaBerachah from that weekday's aliyah
+  //   through the end (Aliyah 7, 34:12) PLUS Bereishis from 1:1 through that weekday's aliyah (or Aliyah 1 when ST falls on Shabbos in Israel).
+  // - On Isru Chag (24 Tishrei Diaspora / 23 Tishrei Israel): read Bereishis from 1:1 through that weekday's aliyah.
   const simchasTorahDay = israel ? 22 : 23;
+  const isruChagDay = simchasTorahDay + 1;
   const regularThisWeek = resolveRegularShabbosParsha(shabbosDay, shabbosHd, israel);
   if (hd.month === TISHREI_M && hd.day <= simchasTorahDay) {
     if (regularThisWeek === 'vayeilech' || regularThisWeek === 'haazinu') {
@@ -1314,10 +1434,30 @@ export function getDailyChumash(
         parshaKey = upcomingEarlyTishrei;
       } else {
         parshaKey = 'vezos_haberachah';
-        const daysUntilSt = simchasTorahDay - hd.day;
-        effectiveAliyah = (Math.max(1, 7 - daysUntilSt)) as AliyahNumber;
+        if (hd.day === simchasTorahDay) {
+          aliyahStart = aliyah;
+          aliyahEnd = 7;
+          const berSpec = CHUMASH_PARASHIYOS.bereishis;
+          const berEnd: AliyahNumber = dow === 6 ? 1 : aliyah;
+          const berVersesEn = spanAliyahVerses(berSpec, 1, berEnd);
+          secondaryReading = {
+            sefer: berSpec.sefer,
+            seferName: SEFER_TORAH_NAMES[berSpec.sefer],
+            parshaKey: 'bereishis',
+            parshaName: berSpec.name,
+            aliyahStart: 1,
+            aliyahEnd: berEnd,
+            aliyahName: formatAliyahRangeName(1, berEnd),
+            versesEn: berVersesEn,
+            versesHe: formatVerseRangeHe(berVersesEn),
+          };
+        }
       }
     }
+  } else if (hd.month === TISHREI_M && hd.day === isruChagDay) {
+    parshaKey = 'bereishis';
+    aliyahStart = 1;
+    aliyahEnd = aliyah;
   } else {
     let regular = regularThisWeek;
     // During festival Shabbosos (Pesach, Shavuos), Chitas follows the upcoming regular Shabbos's Parashah.
@@ -1330,19 +1470,31 @@ export function getDailyChumash(
   }
 
   const spec = CHUMASH_PARASHIYOS[parshaKey];
-  const versesEn = spec.aliyos[effectiveAliyah - 1]!;
+  const versesEn = spanAliyahVerses(spec, aliyahStart, aliyahEnd);
   const versesHe = formatVerseRangeHe(versesEn);
   const seferName = SEFER_TORAH_NAMES[spec.sefer];
-  const aliyahName = ALIYAH_NAMES[effectiveAliyah];
+  const aliyahName = formatAliyahRangeName(aliyahStart, aliyahEnd);
 
-  const citation: LocalizedText = {
-    en: `Parashas ${spec.name.en} · ${aliyahName.en} (${seferName.en} ${versesEn})`,
-    he: `פרשת ${spec.name.he} · ${aliyahName.he} (${seferName.he} ${versesHe})`,
-    yi: `פרשת ${spec.name.yi} · ${aliyahName.yi} (${seferName.yi} ${versesHe})`,
-    fr: `Parachath ${spec.name.fr} · ${aliyahName.fr} (${seferName.fr} ${versesEn})`,
-    ru: `Недельная глава ${spec.name.ru} · ${aliyahName.ru} (${seferName.ru} ${versesEn})`,
-    es: `Parashat ${spec.name.es} · ${aliyahName.es} (${seferName.es} ${versesEn})`,
-  };
+  const primaryCitation = formatChumashCitationPart(spec.name, aliyahName, seferName, versesEn, versesHe);
+  const citation: LocalizedText = secondaryReading
+    ? (() => {
+        const secCitation = formatChumashCitationPart(
+          secondaryReading.parshaName,
+          secondaryReading.aliyahName,
+          secondaryReading.seferName,
+          secondaryReading.versesEn,
+          secondaryReading.versesHe,
+        );
+        return {
+          en: `${primaryCitation.en}; ${secCitation.en}`,
+          he: `${primaryCitation.he}; ${secCitation.he}`,
+          yi: `${primaryCitation.yi}; ${secCitation.yi}`,
+          fr: `${primaryCitation.fr}; ${secCitation.fr}`,
+          ru: `${primaryCitation.ru}; ${secCitation.ru}`,
+          es: `${primaryCitation.es}; ${secCitation.es}`,
+        };
+      })()
+    : primaryCitation;
 
   return {
     track: 'chumash',
@@ -1355,15 +1507,23 @@ export function getDailyChumash(
     parshaIds: spec.parshaIds,
     isDoubleParsha: spec.parshaIds.length > 1,
     parshaName: spec.name,
-    aliyah: effectiveAliyah,
+    aliyah: aliyahStart,
+    aliyahEnd,
     aliyahName,
     versesEn,
     versesHe,
+    ...(secondaryReading ? { secondaryReading } : {}),
     festivalShabbos,
     citation,
-    highlight: resolveChumashHighlight(parshaKey, effectiveAliyah, festivalShabbos, citation),
+    highlight: resolveChumashHighlight(parshaKey, aliyahStart, aliyahEnd, festivalShabbos, citation),
   };
 }
+
+const RELEVANCE_ORDER: Readonly<Record<HighlightRelevance, number>> = {
+  direct: 0,
+  related: 1,
+  contextual: 2,
+};
 
 // ---------------------------------------------------------------------------
 // Unified Daily Learning Report & Lookahead API
@@ -1390,11 +1550,10 @@ export function getDailyLearningDay(
     chumash.highlight,
   ].filter((h): h is DailyLearningHighlight => h !== null);
 
-  // Order direct Mikdash hits ahead of contextual connections while preserving track order.
-  const highlights = [
-    ...rawHighlights.filter((h) => h.relevance === 'direct'),
-    ...rawHighlights.filter((h) => h.relevance === 'contextual'),
-  ];
+  // Order direct -> related -> contextual while preserving track order within each tier.
+  const highlights = [...rawHighlights].sort(
+    (a, b) => RELEVANCE_ORDER[a.relevance] - RELEVANCE_ORDER[b.relevance],
+  );
 
   return {
     date: civil,
@@ -1434,7 +1593,7 @@ export interface DafYomiHighlightRule {
   readonly tractateId: BavliTractateId;
   readonly startDaf: number;
   readonly endDaf: number;
-  readonly relevance: 'direct' | 'contextual';
+  readonly relevance: HighlightRelevance;
   readonly title: LocalizedText;
   readonly summary: LocalizedText;
   readonly action: DailyLearningAction;
@@ -1615,12 +1774,12 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       'Excedentes de ofrendas y cofres para el Altar',
     ),
     summary: l6(
-      'Surplus Pesach, Asham, and Chatas funds flow into the six freewill Shofar chests in the Azarah for communal Olah offerings.',
-      'מותר פסח, אשם וחטאת נופלים לששת שופרות הנדבה בעזרה לקניית עולות ציבור לקיץ המזבח.',
-      'מותר פסח, אשם און חטאת פאַלן אַריין אין די זעקס נדבה־שופרות אין עזרה אויף עולות פאַר קיץ המזבח.',
-      'Les excédents de Pessa’h, Acham et Hatath rejoignent les six troncs du parvis pour les holocaustes publics.',
-      'Остатки средств на Песах, Ашам и Хатат поступают в шесть шофаров Азары для общественных всесожжений.',
-      'Los fondos sobrantes de Pesaj, Asham y Jatat pasan a los seis cofres del atrio para holocaustos públicos.',
+      'Surplus Chatas and Asham funds flow into the six freewill Shofar chests in the Azarah for communal Olah offerings (Kayitz HaMizbeach), whereas surplus Pesach funds are dedicated to Shelamim (Shekalim 2:5).',
+      'מותר חטאת ואשם נופלים לששת שופרות הנדבה בעזרה לקניית עולות ציבור לקיץ המזבח, ואילו מותר הפסח קרב שלמים (שקלים ב׳, ה׳).',
+      'מותר חטאת און אשם פאַלן אַריין אין די זעקס נדבה־שופרות אין עזרה אויף עולות פאַר קיץ המזבח, און מותר פסח גייט צו שלמים (שקלים ב׳, ה׳).',
+      'Les excédents de Hatath et d’Acham rejoignent les six troncs du parvis pour les holocaustes publics, tandis que le surplus de Pessa’h est consacré aux Chélamim (Chekalim 2:5).',
+      'Остатки средств на Хатат и Ашам поступают в шесть шофаров Азары для общественных всесожжений, тогда как излишек Песаха идёт на жертву Шламим (Шкалим 2:5).',
+      'Los fondos sobrantes de Jatat y Asham pasan a los seis cofres del atrio para holocaustos públicos, mientras que el sobrante de Pesaj se destina a Shelamim (Shekalim 2:5).',
     ),
     action: {
       era: 'bayis_sheni',
@@ -2646,33 +2805,63 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
     },
   },
   {
-    id: 'daf_menachos_30_62',
+    id: 'daf_menachos_30_44',
     tractateId: 'menachos',
     startDaf: 30,
+    endDaf: 44,
+    relevance: 'related',
+    title: l6(
+      'Menachos 30–44 — Techeiles Dye & Sacred Scribal Laws (Tefillin, Mezuzah, Tzitzis)',
+      'מנחות ל׳–מ״ד — תכלת החילזון, כתיבת סת״ם וקדושת הבגדים',
+      'מנחות ל׳–מ״ד — תכלת, תפילין, מזוזה און ציצית',
+      'Ména’hoth 30–44 : teinture de Tékéleth, Téfilin et Tsitsith',
+      'Менахот 30–44: нить Тхелет, Тфилин, Мезуза и Цицит',
+      'Menajot 30–44: tinte Tejelet, Tefilín, Mezuzá y Tzitzit',
+    ),
+    summary: l6(
+      'HaKometz Rabbah’s classic section on Tefillin, Mezuzah, and Chilazon Techeiles — the same sacred sky-blue dye woven into the Sanctuary Paroches and Kohen Gadol’s Meil.',
+      'סוגיות תפילין, מזוזה ותכלת החילזון בפרק הקומץ רבה — אותו צבע תכלת הנארג בפרוכת המקדש ובמעיל הכהן הגדול.',
+      'די סוגיות פון תפילין, מזוזה און תכלת — דער זעלבער תכלת־פאַרב פון דער פרוכת און דעם כהן גדולס מעיל.',
+      'Section classique sur les Téfilin, la Mézouza et le Tékéleth — la même teinture bleu ciel que le Parokheth et le Mé’il.',
+      'Раздел о Тфилин, Мезузе и красителе Тхелет — том же небесно-голубом цвете завесы Парохет и ризы Меиль.',
+      'Sección clásica sobre Tefilín, Mezuzá y el Tejelet — el mismo tinte azul celeste del Parójet y el manto Meil.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'heichal',
+      keliId: 'bigdei_kehunah',
+      sourceId: 'paroches',
+      shittahKeys: ['techeilesHue'],
+    },
+  },
+  {
+    id: 'daf_menachos_45_62',
+    tractateId: 'menachos',
+    startDaf: 45,
     endDaf: 62,
     relevance: 'direct',
     title: l6(
-      'Menachos 30–62 — Chavitin of the Kohen Gadol, Shtei HaLechem & Todah',
-      'מנחות ל׳–ס״ב — חביתי כהן גדול, שתי הלחם ולחמי תודה',
-      'מנחות ל׳–ס״ב — חביתי כהן גדול, שתי הלחם און לחמי תודה',
-      'Ména’hoth 30–62 : Havitin du Kohen Gadol, deux pains et Toda',
-      'Менахот 30–62: Хавитин первосвященника, два хлеба и Тода',
-      'Menajot 30–62: Javitín del Kohén Gadol, dos panes y Todá',
+      'Menachos 45–62 — Shtei HaLechem, Kohen Gadol’s Chavitin & Minchah Baking',
+      'מנחות מ״ה–ס״ב — שתי הלחם, חביתי כהן גדול והכנת המנחות',
+      'מנחות מ״ה–ס״ב — שתי הלחם, חביתי כהן גדול און הכנת המנחות',
+      'Ména’hoth 45–62 : deux pains de Chavou’oth, Havitin et préparation des Ména’hoth',
+      'Менахот 45–62: два хлеба Шавуота, Хавитин первосвященника и Минха',
+      'Menajot 45–62: dos panes de Shavuot, Javitín del Kohén Gadol y Menajot',
     ),
     summary: l6(
-      'Includes the daily twelve baked Chavitin loaves of the Kohen Gadol (Lishkas Osei Chavitin), Shavuos Shtei HaLechem, and forty Todah loaves.',
-      'כולל את חביתי כהן גדול האפויים מדי יום בלשכת עושי חביתין, שתי הלחם של שבועות וארבעים לחמי תודה.',
-      'נעמט אַריין חביתי כהן גדול פון לשכת עושי חביתין, שתי הלחם פון שבועות און פערציג לחמי תודה.',
-      'Inclut les douze galettes quotidiennes du Kohen Gadol, les deux pains de Chavou’oth et les quarante pains de Toda.',
-      'Включает ежедневные лепёшки Хавитин первосвященника, два хлеба Шавуота и сорок хлебов жертвы Тода.',
-      'Incluye los doce panes diarios Javitín del Kohén Gadol, los dos panes de Shavuot y los cuarenta panes de Todá.',
+      'Covers the Shavuos Shtei HaLechem (45b–46b), the Kohen Gadol’s daily twelve baked Chavitin loaves (50b–52b, Lishkas Osei Chavitin), and flour, oil, and baking laws (53–62).',
+      'עוסק בשתי הלחם של שבועות (מ״ה–מ״ו), בחביתי כהן גדול האפויים מדי יום בלשכת עושי חביתין (נ׳–נ״ב) ובאפיית המנחות ולישתן.',
+      'באַהאַנדלט שתי הלחם (מ״ה–מ״ו), חביתי כהן גדול פון לשכת עושי חביתין (נ׳–נ״ב) און די הלכות פון אָפּבאַקן מנחות.',
+      'Traite des deux pains de Chavou’oth (45b–46b), des douze galettes Havitin du Kohen Gadol (50b–52b) et de la préparation des Ména’hoth.',
+      'Рассматривает два хлеба Шавуота (45б–46б), ежедневные лепёшки Хавитин первосвященника (50б–52б) и выпекание хлебных приношений.',
+      'Abarca los dos panes de Shavuot (45b–46b), los doce panes diarios Javitín del Kohén Gadol (50b–52b) y la preparación de Menajot.',
     ),
     action: {
       era: 'bayis_sheni',
       cameraPreset: 'chambers',
       keliId: 'chavitin_pans',
-      sequenceId: 'korban_todah',
-      stageId: 'todah_3_loaves_feast',
+      sequenceId: 'korban_menachos',
+      stageId: 'menachos_1_mixing',
       sourceId: 'sacred_craftsmen_avtinas_garmu',
       shittahKeys: ['pinchasChavitinPlacement'],
     },
@@ -2710,26 +2899,57 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
     },
   },
   {
-    id: 'daf_menachos_73_93',
+    id: 'daf_menachos_73_83',
     tractateId: 'menachos',
     startDaf: 73,
+    endDaf: 83,
+    relevance: 'direct',
+    title: l6(
+      'Menachos 73–83 — Forty-Loaf Korban Todah & Nazir Breads',
+      'מנחות ע״ג–פ״ג — ארבעים לחמי התודה ולחמי איל הנזיר',
+      'מנחות ע״ג–פ״ג — די פערציג לחמי תודה און לחמי נזיר',
+      'Ména’hoth 73–83 : quarante pains de Toda et pains du Nazir',
+      'Менахот 73–83: сорок хлебов жертвы Тода и хлебы назорея',
+      'Menajot 73–83: cuarenta panes de Todá y panes del Nazir',
+    ),
+    summary: l6(
+      'Details the forty leavened and matzah loaves baked for every Korban Todah thanksgiving feast (77a–83a), alongside the Nazir’s loaves and priestly waving.',
+      'מפרט את ארבעים לחמי החמץ והמצה האפויים לכל קרבן תודה (ע״ז–פ״ג) לצד רקיקי איל הנזיר ותנופת הכהן.',
+      'שילדערט די פערציג חמץ און מצה ברויטן פון קרבן תודה (ע״ז–פ״ג) צוזאַמען מיט די נזיר־ברויטן.',
+      'Détaille les quarante pains de reconnaissance du Korban Toda (77a–83a) ainsi que les pains du Nazir et leur balancement.',
+      'Излагает законы сорока хлебов благодарственной жертвы Тода (77а–83а), хлебов назорея и их возношения.',
+      'Detalla los cuarenta panes leudados y ázimos del Korbán Todá (77a–83a), los panes del Nazir y su mecimiento.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'altar',
+      sequenceId: 'korban_todah',
+      stageId: 'todah_3_loaves_feast',
+      sourceId: 'korban_shelamim_todah',
+      shittahKeys: ['sacredLiquidMeasures'],
+    },
+  },
+  {
+    id: 'daf_menachos_84_93',
+    tractateId: 'menachos',
+    startDaf: 84,
     endDaf: 93,
     relevance: 'direct',
     title: l6(
-      'Menachos 73–93 — Sacred Liquid & Dry Measures (Hin, Log, Issaron)',
-      'מנחות ע״ג–צ״ג — מידות היבש והלח במקדש (הין, לוג ועשרון)',
-      'מנחות ע״ג–צ״ג — די מידות היבש והלח אין בית המקדש',
-      'Ména’hoth 73–93 : mesures sacrées des liquides et farines',
-      'Менахот 73–93: священные меры жидкостей и сыпучих веществ',
-      'Menajot 73–93: medidas sagradas de líquidos y harinas',
+      'Menachos 84–93 — Choice Wheat & Oil, Sacred Liquid & Dry Measures (Hin, Log, Issaron)',
+      'מנחות פ״ד–צ״ג — סולת, שמן, ומידות היבש והלח במקדש (הין, לוג ועשרון)',
+      'מנחות פ״ד–צ״ג — סולת, אויל און די מידות היבש והלח אין מקדש',
+      'Ména’hoth 84–93 : blé, huile et mesures sacrées des liquides et farines',
+      'Менахот 84–93: отборная пшеница, елей и священные меры жидкостей и сыпучих',
+      'Menajot 84–93: trigo, aceite y medidas sagradas de líquidos y harinas',
     ),
     summary: l6(
-      'Detailed specs for the seven golden liquid measures and two dry Issaron vessels used in Minchas Nesachim and Chosamos seals.',
-      'מידות הלח (הין, חצי, שלישית, רביעית ולוג) ושתי מידות היבש לנסכי הקרבנות בלשכת החותמות.',
-      'די זיבן מידות הלח און צוויי מידות היבש פאַר מנחת נסכים אין לשכת החותמות.',
-      'Spécifications des sept mesures de liquides et des deux mesures sèches employées pour les libations.',
-      'Устройство семи золотых мер жидкостей и двух сухих мер для хлебных и винных приношений.',
-      'Detalles de las siete medidas líquidas y dos medidas secas empleadas en las libaciones y sellos.',
+      'Specifications for the finest flour, oil, and wine, plus the seven golden liquid measures and two dry Issaron vessels used in Minchas Nesachim and Chosamos seals (87a–93b).',
+      'מבחר הסולת, השמן והיין ומידות הלח (הין, חצי, שלישית, רביעית ולוג) ושתי מידות היבש לנסכי הקרבנות בלשכת החותמות.',
+      'דאָס בעסטע מעל, אויל און וויין, מיט די זיבן מידות הלח און צוויי מידות היבש אין לשכת החותמות.',
+      'Qualité du blé, de l’huile et du vin, et spécifications des sept mesures de liquides et des deux mesures sèches pour les libations.',
+      'Требования к муке, маслу и вину, а также устройство семи золотых мер жидкостей и двух сухих мер в Лишкат а-Хотамот.',
+      'Calidad de harina, aceite y vino, junto con las siete medidas líquidas y dos secas para las libaciones y sellos.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -2756,12 +2976,12 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       'Menajot cap. 11: el Shulján y los doce panes de la Proposición',
     ),
     summary: l6(
-      'The classic Machlokes over the Lechem HaPanim shape (Rambam open-box vs. Rashi boat), golden Kaneh tubes, Senifim forks, and frankincense bowls.',
-      'המחלוקת המפורסמת בצורת לחם הפנים (תיבה פתוחה לרמב״ם מול ספינה רוקדת לרש״י), קנים, סניפים ובזיכי לבונה.',
-      'די באַרימטע מחלוקת וועגן דער פאָרעם פון לחם הפנים (רמב״ם קעגן רש״י), די קנים, סניפים און בזיכין.',
-      'Le débat classique sur la forme des pains (boîte selon Rambam ou barque selon Rachi), les tubes d’or et les coupes d’encens.',
-      'Классический спор о форме Хлебов Предложения (Рамбам и Раши), золотых трубках и чашах ладана.',
-      'El célebre debate sobre la forma del pan (caja según Rambam o barca según Rashi), tubos de oro y cuencos.',
+      'The classic Machlokes over the Lechem HaPanim shape — Rabbi Yochanan’s rocking boat vs. Rabbi Chanina’s open box (cited by Rashi on Chumash and Rambam) — plus golden Kaneh tubes, Senifim forks, and frankincense bowls.',
+      'המחלוקת המפורסמת בצורת לחם הפנים — ספינה רוקדת לרבי יוחנן מול תיבה פתוחה לרבי חנינא (כרש״י בחומש ורמב״ם) — עם קנים, סניפים ובזיכי לבונה.',
+      'די באַרימטע מחלוקת וועגן דער פאָרעם פון לחם הפנים — רבי יוחננס שיפל קעגן רבי חנינאס אָפענע קעסטל (ווי רש״י אין חומש און רמב״ם) — מיט קנים, סניפים און בזיכין.',
+      'Le débat classique sur la forme des pains — barque selon Rabbi Yo’hanan ou boîte ouverte selon Rabbi ’Hanina (Rachi sur le Houmach et Rambam) — avec les tubes d’or et les coupes d’encens.',
+      'Классический спор о форме Хлебов Предложения — лодка по рабби Йоханану или открытый ящик по рабби Ханине (Раши на Хумаш и Рамбам), золотые трубки и чаши ладана.',
+      'El célebre debate sobre la forma del pan — barca según Rabí Yojanán o caja abierta según Rabí Janiná (Rashi en el Jumash y Rambam) — junto con tubos de oro y cuencos.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -2869,32 +3089,92 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
 
   // === BECHOROS (2–61) — Complete coverage ===
   {
-    id: 'daf_bechoros_2_61',
+    id: 'daf_bechoros_2_42',
     tractateId: 'bechoros',
     startDaf: 2,
-    endDaf: 61,
+    endDaf: 42,
     relevance: 'direct',
     title: l6(
-      'Bechoros — Firstborn Offerings (Bechor) & Animal Tithe (Ma’aser Behemah)',
-      'בכורות — קדושת הבכור, מומי בכור ומעשר בהמה בעזרה',
-      'בכורות — קדושת הבכור, מומי בכור און מעשר בהמה אין עזרה',
-      'Békhoroth : offrandes des premiers-nés et dîme du bétail',
-      'Бхорот: жертвы первенцев и десятина скота (Маасер Беэма)',
-      'Bejorot: ofrendas de primogénitos y diezmo del ganado',
+      'Bechoros Ch. 1–6 (2–42) — Firstborn Animal Offerings & Altar Blemishes',
+      'בכורות פרקים א׳–ו׳ — קדושת הבכור, הקרבתו על המזבח ומומי בהמה',
+      'בכורות פרקים א׳–ו׳ — קדושת הבכור, הקרבה אויפן מזבח און מומי בכור',
+      'Békhoroth chap. 1–6 : offrandes des premiers-nés et défauts de l’Autel',
+      'Бхорот гл. 1–6: жертвы первенцев скота и пороки жертвенных животных',
+      'Bejorot caps. 1–6: ofrendas de primogénitos y defectos del Altar',
     ),
     summary: l6(
-      'Unblemished Bechor and Ma’aser Behemah are offered on the Mizbeach with one blood pouring at the base; their flesh is eaten in Jerusalem.',
-      'בכור ומעשר בהמה תמימים קרבים על המזבח במתנה אחת כנגד היסוד ובשרם נאכל בתוך חומות ירושלים.',
-      'בכור און מעשר בהמה תמימים ווערן מקריב אויפן מזבח מיט איין מתנה ביים יסוד און געגעסן אין ירושלים.',
-      'Le Békhor et la dîme du bétail sont offerts avec une seule effusion de sang à la base et consommés à Jérusalem.',
-      'Непорочный первенец и десятина скота приносятся с одним возлиянием крови к основанию, а мясо едят в Иерусалиме.',
-      'El Bejor y el diezmo sin defecto se ofrecen con un derramamiento en la base y se comen en Jerusalén.',
+      'Unblemished Bechor animals are offered on the Mizbeach with one blood pouring at the base and eaten by Kohanim inside Jerusalem.',
+      'בכור בהמה טהורה תמים קרב על המזבח במתנה אחת כנגד היסוד ובשרו נאכל לכהנים בתוך חומות ירושלים.',
+      'בכור בהמה טהורה ווערט מקריב אויפן מזבח מיט איין מתנה ביים יסוד און געגעסן דורך כהנים אין ירושלים.',
+      'Le premier-né parfait est offert avec une seule effusion de sang à la base et consommé par les Kohanim à Jérusalem.',
+      'Непорочный первенец приносится с одним возлиянием крови к основанию, а его мясо едят коэны в Иерусалиме.',
+      'El Bejor sin defecto se ofrece con un derramamiento en la base y lo comen los Kohanim en Jerusalén.',
     ),
     action: {
       era: 'bayis_sheni',
       cameraPreset: 'altar',
       sequenceId: 'korban_bechor_maaser',
       stageId: 'bechor_1_tithing_shechitah',
+      sourceId: 'korbanos_seder',
+      shittahKeys: ['altarYesod'],
+    },
+  },
+  {
+    id: 'daf_bechoros_43_52',
+    tractateId: 'bechoros',
+    startDaf: 43,
+    endDaf: 52,
+    relevance: 'related',
+    title: l6(
+      'Bechoros Ch. 7–8 (43–52) — Priestly Blemishes & Pidyon HaBen',
+      'בכורות פרקים ז׳–ח׳ — מומי כהנים לעבודה ופדיון בכור אדם',
+      'בכורות פרקים ז׳–ח׳ — מומי כהנים צו עבודה און פדיון הבן',
+      'Békhoroth chap. 7–8 : défauts des Kohanim et rachat du premier-né',
+      'Бхорот гл. 7–8: телесные изъяны коэнов и выкуп первенца',
+      'Bejorot caps. 7–8: defectos sacerdotales y redención del primogénito',
+    ),
+    summary: l6(
+      'Defines physical qualifications for Kohanim serving in the Azarah (Ch. 7) alongside Pidyon HaBen and firstborn inheritance laws (Ch. 8).',
+      'מגדיר את מומי הכהנים הפוסלים לעבודה במקדש (פרק ז׳) לצד הלכות פדיון הבן וירושת הבכור (פרק ח׳).',
+      'באַשטימט מומי כהנים פאַר דער עבודה אין מקדש (פרק ז׳) צוזאַמען מיט פדיון הבן (פרק ח׳).',
+      'Définit les critères d’aptitude des Kohanim au service (chap. 7) ainsi que le rachat du premier-né (chap. 8).',
+      'Определяет требования к пригодности коэнов для служения (гл. 7) наряду с законами выкупа первенца (гл. 8).',
+      'Define la aptitud física de los Kohanim para el servicio (cap. 7) junto con la redención del primogénito (cap. 8).',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      sourceId: 'mishmaros_hierarchy',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'daf_bechoros_53_61',
+    tractateId: 'bechoros',
+    startDaf: 53,
+    endDaf: 61,
+    relevance: 'direct',
+    title: l6(
+      'Bechoros Ch. 9 (53–61) — Animal Tithe (Ma’aser Behemah) Offered on the Mizbeach',
+      'בכורות פרק ט׳ — מעשר בהמה, המנייה בשבט והקרבתו בעזרה',
+      'בכורות פרק ט׳ — מעשר בהמה און זיין הקרבה אויפן מזבח',
+      'Békhoroth chap. 9 : dîme du bétail (Ma’asser Béhéma) offerte à l’Autel',
+      'Бхорот гл. 9: десятина скота (Маасер Беэма) на Жертвеннике',
+      'Bejorot cap. 9: diezmo del ganado (Maaser Behemá) en el Altar',
+    ),
+    summary: l6(
+      'Every tenth newborn sheep, goat, or calf passes beneath the shepherd’s red-ochre staff and is offered on the Mizbeach and eaten in Jerusalem.',
+      'כל עשירי בצאן ובבקר עובר תחת השבט, נסמן בסיקרא, קרב על המזבח במתנה אחת ונאכל לבעלים בירושלים.',
+      'יעדע צענטע בהמה גייט דורך אונטערן שטעקן, ווערט מקריב אויפן מזבח און געגעסן אין ירושלים.',
+      'Chaque dixième animal passe sous le bâton marqué d’ocre, est offert sur l’Autel et consommé à Jérusalem.',
+      'Каждое десятое животное проходит под посохом, приносится на Жертвеннике и съедается в Иерусалиме.',
+      'Cada décimo animal pasa bajo la vara, se ofrece sobre el Altar y se consume en Jerusalén.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'altar',
+      sequenceId: 'korban_bechor_maaser',
+      stageId: 'bechor_2_pouring_eating',
       sourceId: 'korbanos_seder',
       shittahKeys: ['altarYesod'],
     },
@@ -2954,7 +3234,7 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       'Redención de campos consagrados según el Jubileo y toque del Shofar de Iovel por el Sanedrín en Iom Kipur.',
     ),
     action: {
-      era: 'bayis_sheni',
+      era: 'bayis_rishon',
       cameraPreset: 'chambers',
       eventId: 'yovel',
       stepId: 'yovel_shofar',
@@ -3094,36 +3374,66 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
     },
   },
   {
-    id: 'daf_yoma_69_88',
+    id: 'daf_yoma_69_73',
     tractateId: 'yoma',
     startDaf: 69,
-    endDaf: 88,
+    endDaf: 73,
     relevance: 'direct',
     title: l6(
-      'Yoma Ch. 7–8 (69–88) — Bigdei Zahav, Four Yarns & Urim VeTumim',
-      'יומא פרקים ז׳–ח׳ — בגדי זהב, ארבעת המינים בפרוכת ואורים ותומים',
-      'יומא פרקים ז׳–ח׳ — בגדי זהב, אַרבעה מינים אין פרוכת און אורים ותומים',
-      'Yoma chap. 7–8 : habits d’or, quatre fils et Ourim véToummim',
-      'Йома гл. 7–8: золотые облачения, четыре нити и Урим ве-Тумим',
-      'Yoma caps. 7–8: vestiduras doradas, cuatro hilos y Urim veTumim',
+      'Yoma Ch. 7 (69–73) — Bigdei Zahav, Four Yarns, Torah Reading & Urim VeTumim',
+      'יומא פרק ז׳ (ס״ט–ע״ג) — בגדי זהב, ארבעת המינים בפרוכת ואורים ותומים',
+      'יומא פרק ז׳ — בגדי זהב, אַרבעה מינים אין פרוכת און אורים ותומים',
+      'Yoma chap. 7 (69–73) : habits d’or, quatre fils et Ourim véToummim',
+      'Йома гл. 7 (69–73): золотые облачения, четыре нити и Урим ве-Тумим',
+      'Yoma cap. 7 (69–73): vestiduras doradas, cuatro hilos y Urim veTumim',
     ),
     summary: l6(
-      'Yoma 71b–73b explains the four natural yarns of the Paroches and vestments, the Kohen Gadol’s Torah reading, and Urim VeTumim consultation.',
-      'יומא ע״א–ע״ג מבארות את ארבעת המינים הטוויים, קריאת הכהן הגדול בעזרת נשים ושאילת אורים ותומים בחושן.',
-      'יומא ע״א–ע״ג דערקלערט די פיר מינים פאָדעם, דעם כהן גדולס קריאת התורה און שאילת אורים ותומים.',
-      'Yoma 71b–73b explique les quatre fils naturels, la lecture du Kohen Gadol et la consultation des Ourim véToummim.',
-      'Йома 71б–73б объясняет четыре нити завесы и одежд, чтение Торы первосвященником и вопрошание Урим ве-Тумим.',
-      'Yoma 71b–73b explica los cuatro hilos naturales, la lectura del Kohén Gadol y la consulta de los Urim veTumim.',
+      'Yoma 69a–73b details the Kohen Gadol’s Yom Kippur Torah reading in Ezras Nashim, the four natural yarns of the Paroches and vestments, and the laws of the Urim VeTumim.',
+      'יומא ס״ט–ע״ג מפרטות את קריאת הכהן הגדול בעזרת נשים, ארבעת המינים הטוויים בפרוכת ובבגדים והלכות אורים ותומים.',
+      'יומא ס״ט–ע״ג שילדערט דעם כהן גדולס קריאת התורה, די פיר מינים פאָדעם אין דער פרוכת און די הלכות פון אורים ותומים.',
+      'Yoma 69a–73b décrit la lecture du Kohen Gadol, les quatre fils naturels du Parokheth et les lois des Ourim véToummim.',
+      'Йома 69а–73б описывает чтение Торы первосвященником, четыре нити завесы и одежд и законы Урим ве-Тумим.',
+      'Yoma 69a–73b detalla la lectura del Kohén Gadol, los cuatro hilos naturales del Parójet y las leyes de Urim veTumim.',
     ),
     action: {
       era: 'bayis_sheni',
       cameraPreset: 'heichal',
       sequenceId: 'yom_kippur',
       stageId: 'torah_musaf',
-      storyId: 'urim_vetumim_inquiry',
       keliId: 'bigdei_kehunah',
       sourceId: 'urim_vetumim_protocol',
       shittahKeys: ['choshenUrimMode', 'bigdeiLavanGrade', 'yomKippurMusafOrder'],
+    },
+  },
+  {
+    id: 'daf_yoma_74_88',
+    tractateId: 'yoma',
+    startDaf: 74,
+    endDaf: 88,
+    relevance: 'related',
+    title: l6(
+      'Yoma Ch. 8 (74–88) — Yom Kippur Afflictions, Teshuvah & Sanctuary Atonement',
+      'יומא פרק ח׳ (ע״ד–פ״ח) — חמישה עינויים, תשובה וכפרת היום',
+      'יומא פרק ח׳ — חמישה עינויים, תשובה און כפרת יום כיפור',
+      'Yoma chap. 8 (74–88) : jeûne de Yom Kippour, Téchouva et pardon',
+      'Йома гл. 8 (74–88): пост Йом Кипура, Тшува и искупление дня',
+      'Yoma cap. 8 (74–88): ayuno de Iom Kipur, Teshuvá y expiación',
+    ),
+    summary: l6(
+      'Concludes Tractate Yoma with the five afflictions of Yom Kippur and the towering power of Teshuvah joining the Sanctuary’s atonement.',
+      'חותם את מסכת יומא בחמשת העינויים ובכוחה העצום של התשובה המצטרפת לעבודת היום הקדוש.',
+      'פאַרענדיגט מסכת יומא מיט די פינף עינויים און דעם כוח פון תשובה צוזאַמען מיט עבודת יום כיפור.',
+      'Clôt le traité Yoma sur les cinq privations du jeûne et la puissance de la Téchouva unie au service du Sanctuaire.',
+      'Завершает трактат Йома законами пяти ограничений поста и силой Тшувы, соединяющейся с храмовым искуплением.',
+      'Concluye el tratado Yoma con las cinco aflicciones del ayuno y el poder de la Teshuvá unido al Santuario.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'ark',
+      sequenceId: 'yom_kippur',
+      stageId: 'white_linen',
+      sourceId: 'kodesh_hakodashim',
+      shittahKeys: ['bigdeiLavanGrade'],
     },
   },
   {
@@ -3153,7 +3463,7 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       cameraPreset: 'court',
       eventId: 'sukkos',
       stepId: 'sukkos_lampstands',
-      storyId: 'esrog_nisuch',
+      storyId: 'rabban_gamliel_shohevah',
       keliId: 'shohevah_lampstands',
       sourceId: 'shohevah_lampstands',
       shittahKeys: ['sukkosAravahCircuit', 'sukkosChantFormulas', 'nisuchSefalimMaterial'],
@@ -3182,7 +3492,7 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       'En víspera de Pesaj tres grupos llenan el atrio mientras los Kohanim pasan cuencos de oro y plata cantando Halel.',
     ),
     action: {
-      era: 'bayis_sheni',
+      era: 'bayis_sheni_ezra',
       cameraPreset: 'inner',
       eventId: 'pesach',
       stepId: 'pesach_mizrakim',
@@ -3225,26 +3535,88 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
     },
   },
   {
-    id: 'daf_chagigah_2_27',
+    id: 'daf_chagigah_2_11',
     tractateId: 'chagigah',
     startDaf: 2,
+    endDaf: 11,
+    relevance: 'direct',
+    title: l6(
+      'Chagigah Ch. 1 (2–11) — Three Pilgrimages: Re’iyah, Chagigah & Simchah',
+      'חגיגה פרק א׳ — עולת ראייה, שלמי חגיגה ושמחה בשלוש הרגלים',
+      'חגיגה פרק א׳ — עולת ראייה, חגיגה און שמחה אויף שלוש רגלים',
+      'Haguiga chap. 1 : pèlerinage des trois fêtes, offrandes de présence et joie',
+      'Хагига гл. 1: паломничество, жертвы Реия, Хагига и Симха',
+      'Jaguigá cap. 1: peregrinaciones, ofrendas de presencia y alegría',
+    ),
+    summary: l6(
+      'Pilgrims ascend to the Azarah for Pesach, Shavuos, and Sukkos bringing Olas Re’iyah, Shalmei Chagigah, and festive peace offerings.',
+      'עולי הרגל באים לעזרה בשלוש הרגלים ומביאים עולת ראייה, שלמי חגיגה ושלמי שמחה.',
+      'עולי רגלים קומען אויף שלוש רגלים מיט עולת ראייה, שלמי חגיגה און שלמי שמחה.',
+      'Les pèlerins montent à la Azara aux trois fêtes avec leurs offrandes de présence, de Haguiga et de joie.',
+      'Паломники восходят в Азару на три праздника с жертвами Реия, Хагига и праздничными мирными жертвами.',
+      'Los peregrinos ascienden a la Azará en las tres fiestas con ofrendas de presencia, Jaguigá y alegría.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'court',
+      eventId: 'shalosh_regalim',
+      stepId: 'regalim_aliya_reiyah',
+      sourceId: 'shalosh_regalim_reiyah',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'daf_chagigah_12_19',
+    tractateId: 'chagigah',
+    startDaf: 12,
+    endDaf: 19,
+    relevance: 'related',
+    title: l6(
+      'Chagigah Ch. 2 (12–19) — Semichah on Yom Tov & Grades of Sacred Purity',
+      'חגיגה פרק ב׳ — סמיכה ביום טוב ומעלות הטהרה לקודש',
+      'חגיגה פרק ב׳ — סמיכה יום טוב און מדרגות פון טהרה לקודש',
+      'Haguiga chap. 2 : Sémikha les jours de fête et degrés de pureté',
+      'Хагига гл. 2: Смиха в праздник и ступени святой чистоты',
+      'Jaguigá cap. 2: Semijá en festividad y grados de pureza sagrada',
+    ),
+    summary: l6(
+      'Debates Semichah leaning on festival offerings alongside Ma’aseh Merkavah and the heightened purity required for Sanctuary sacrifices.',
+      'דן במחלוקת הזוגות בסמיכה ביום טוב לצד מעשה מרכבה ומעלות הטהרה לקדשים.',
+      'די מחלוקת פון די זוגות וועגן סמיכה יום טוב און די הויכע מדרגות פון טהרה פאַר קדשים.',
+      'Débat des Couples sur la Sémikha des fêtes et degrés supérieurs de pureté requis pour les offrandes.',
+      'Спор Пар о возложении рук в праздник и высшие ступени чистоты, требуемые для храмовых жертв.',
+      'Debate de las Parejas sobre Semijá festiva y los grados elevados de pureza exigidos para las ofrendas.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'altar',
+      eventId: 'shalosh_regalim',
+      stepId: 'regalim_aliya_reiyah',
+      sourceId: 'shalosh_regalim_reiyah',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'daf_chagigah_20_27',
+    tractateId: 'chagigah',
+    startDaf: 20,
     endDaf: 27,
     relevance: 'direct',
     title: l6(
-      'Chagigah — Three Pilgrimages, Lifting the Shulchan & Tevilas Keilim',
-      'חגיגה — עולת ראייה, הגבהת השולחן לעולי רגלים וטבילת כלים',
-      'חגיגה — עולת ראייה, אויפהייבן דעם שולחן פאַר עולי רגלים און טבילת כלים',
-      'Haguiga : pèlerinages, élévation du Choul’han et immersion des vases',
-      'Хагига: паломничество, поднятие Шулхана и окунание сосудов',
-      'Jaguigá: peregrinaciones, elevación del Shulján e inmersión de utensilios',
+      'Chagigah Ch. 3 (20–27) — Lifting the Golden Shulchan & Immersion of Vessels',
+      'חגיגה פרק ג׳ — הגבהת השולחן לעולי רגלים וטבילת כלי המקדש',
+      'חגיגה פרק ג׳ — אויפהייבן דעם שולחן פאַר עולי רגלים און טבילת כלים',
+      'Haguiga chap. 3 : élévation du Choul’han et immersion des vases',
+      'Хагига гл. 3: поднятие золотого Шулхана и окунание сосудов Храма',
+      'Jaguigá cap. 3: elevación del Shulján e inmersión de los utensilios',
     ),
     summary: l6(
-      'Pilgrims ascend for Pesach, Shavuos, and Sukkos; Kohanim lift the golden Shulchan to display the miraculous warm Lechem HaPanim (Chagigah 26b).',
-      'עולי הרגל באים בשלוש הרגלים, והכהנים מגביהים את השולחן להראות להם את לחם הפנים חם כביום סידורו (חגיגה כ״ו ע״ב).',
-      'עולי רגלים קומען אויף שלוש רגלים און די כהנים הייבן אויף דעם שולחן צו ווייזן דעם וואַרעמען לחם הפנים.',
-      'Les pèlerins montent aux trois fêtes ; les Kohanim soulèvent le Choul’han pour montrer le miracle des pains encore chauds.',
-      'Паломники восходят на три праздника, а коэны поднимают золотой Шулхан, показывая чудо тёплых Хлебов Предложения.',
-      'Los peregrinos ascienden en las tres fiestas y los Kohanim alzan el Shulján mostrando los panes milagrosamente cálidos.',
+      'Kohanim lift the golden Shulchan to show pilgrims the miraculous warm Lechem HaPanim, followed by post-festival vessel immersion (Chagigah 26b).',
+      'הכהנים מגביהים את השולחן להראות לעולי הרגל את לחם הפנים חם כביום סידורו, ולאחר הרגל מטבילים את כלי המקדש (כ״ו ע״ב).',
+      'די כהנים הייבן אויף דעם שולחן צו ווייזן דעם וואַרעמען לחם הפנים און טובלן די כלים נאָך יום טוב.',
+      'Les Kohanim soulèvent le Choul’han pour montrer le miracle des pains chauds, puis immergent les vases après la fête (26b).',
+      'Коэны поднимают Шулхан, показывая паломникам чудо тёплых хлебов, а после праздника окунают сосуды (26б).',
+      'Los Kohanim alzan el Shulján mostrando los panes cálidos y sumergen los vasos tras la festividad (26b).',
     ),
     action: {
       era: 'bayis_sheni',
@@ -3311,7 +3683,7 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       'Las 24 delegaciones Maamadot asisten en la puerta de Nikanor y nueve familias llevan leña al Altar hasta Tu BeAv.',
     ),
     action: {
-      era: 'bayis_sheni',
+      era: 'bayis_sheni_ezra',
       cameraPreset: 'inner',
       eventId: 'maamad_taanis',
       stepId: 'maamad_nikanor_stand',
@@ -3352,26 +3724,26 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
     },
   },
   {
-    id: 'daf_sotah_2_49',
+    id: 'daf_sotah_2_23',
     tractateId: 'sotah',
     startDaf: 2,
-    endDaf: 49,
+    endDaf: 23,
     relevance: 'direct',
     title: l6(
-      'Sotah — Sha’ar Nikanor, Kiyor Water, Helene’s Gold Tablet & Hakhel',
-      'סוטה — שער ניקנור, מי הכיור, טבלת הלני המלכה ומעמד הקהל',
-      'סוטה — שער ניקנור, מי הכיור, די גאָלדענע טאָוול פון הלני המלכה און הקהל',
-      'Sota : porte de Nikanor, eau du Kiyor, tablette d’Hélène et Hakhel',
-      'Сота: ворота Никанора, вода Кийора, табличка царицы Элени и Акэль',
-      'Sotá: puerta de Nikanor, agua del Kiyor, tablilla de Helena y Hakhel',
+      'Sotah Ch. 1–3 (2–23) — Sha’ar Nikanor, Kiyor Water & Sanctuary Earth',
+      'סוטה פרקים א׳–ג׳ — שער ניקנור, מי הכיור ועפר המשכן',
+      'סוטה פרקים א׳–ג׳ — שער ניקנור, מי הכיור און עפר המשכן',
+      'Sota chap. 1–3 : porte de Nikanor, eau du Kiyor et terre du Sanctuaire',
+      'Сота гл. 1–3: ворота Никанора, вода Кийора и земля Святилища',
+      'Sotá caps. 1–3: puerta de Nikanor, agua del Kiyor y tierra sagrada',
     ),
     summary: l6(
-      'Covers Seder HaSotah at Sha’ar Nikanor using Kiyor water and sanctuary earth, Queen Helene’s golden tablet, and the King’s Hakhel reading (Sotah 41a).',
-      'סדר הסוטה בשער ניקנור ממי הכיור ועפר המשכן, טבלת הזהב של הלני המלכה ומעמד הקהל של המלך (סוטה מ״א ע״א).',
-      'סדר הסוטה ביים שער ניקנור מיט מי הכיור, הלני המלכהס גאָלדענע טאָוול און מעמד הקהל (סוטה מ״א ע״א).',
-      'Le rituel de la Sota à Nikanor avec l’eau du Kiyor, la tablette d’or d’Hélène et la lecture royale du Hakhel (41a).',
-      'Обряд Соты у ворот Никанора с водой Кийора, золотая табличка царицы Элени и чтение Торы царём в Акэль (41а).',
-      'El ritual de Sotá en Nikanor con agua del Kiyor, la tablilla de oro de Helena y la lectura real de Hakhel (41a).',
+      'Details Seder HaSotah at Sha’ar Nikanor using Kiyor water, marble-tile earth from the Heichal floor, and barley Minchas Kena’os.',
+      'סדר הסוטה בשער ניקנור ממי הכיור, עפר תחת הטבלה בהיכל ומנחת השעורים להשבת שלום בית.',
+      'סדר הסוטה ביים שער ניקנור מיט מי הכיור, ערד פון היכל און מנחת קנאות.',
+      'Détaille le rituel de la Sota à Nikanor avec l’eau du Kiyor, la terre du Héikhal et l’offrande d’orge.',
+      'Излагает обряд Соты у ворот Никанора с водой Кийора, землёй из-под плиты Хейхала и ячменным приношением.',
+      'Detalla el ritual de Sotá en Nikanor con agua del Kiyor, tierra del Heijal y ofrenda de cebada.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -3380,22 +3752,85 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       stepId: 'sotah_kiyor_and_earth',
       storyId: 'helene_golden_nivreshes',
       sourceId: 'seder_hasotah_rite',
-      shittahKeys: ['hakhelBimahLocation'],
+      shittahKeys: [],
     },
   },
   {
-    id: 'daf_sanhedrin_2_88',
-    tractateId: 'sanhedrin',
-    startDaf: 2,
-    endDaf: 88,
+    id: 'daf_sotah_32_41',
+    tractateId: 'sotah',
+    startDaf: 32,
+    endDaf: 41,
     relevance: 'direct',
     title: l6(
-      'Sanhedrin — The Great Court of 71 in Lishkas HaGazis & Three Batei Din',
-      'סנהדרין — סנהדרין גדולה בלשכת הגזית ושלושה בתי דין בהר הבית',
-      'סנהדרין — די סנהדרין גדולה אין לשכת הגזית און די דריי בתי דין',
-      'Sanhédrin : la Cour suprême des 71 à la Lichkath HaGazith',
-      'Сангедрин: Великий суд из 71 мудреца в Лишкат а-Газит',
-      'Sanedrín: el Gran Tribunal de 71 en Lishkat HaGazit',
+      'Sotah Ch. 7 (32–41) — Birkas Kohanim, Queen Helene’s Gold Tablet & Hakhel',
+      'סוטה פרק ז׳ (ל״ב–מ״א) — ברכת כהנים, טבלת הלני המלכה ומעמד הקהל',
+      'סוטה פרק ז׳ — ברכת כהנים, הלני המלכהס טאָוול און מעמד הקהל',
+      'Sota chap. 7 : Birkath Kohanim, tablette d’Hélène et Hakhel',
+      'Сота гл. 7: Биркат Коаним, золотая табличка царицы Элени и Акэль',
+      'Sotá cap. 7: Birkat Kohanim, tablilla de Helena y Hakhel',
+    ),
+    summary: l6(
+      'Covers the Temple’s Birkas Kohanim on the Ulam steps (38a), Queen Helene’s golden tablet above the Ulam portal (37b), and the King’s Hakhel reading (41a).',
+      'ברכת כהנים על מעלות האולם (ל״ח ע״א), טבלת הזהב של הלני המלכה ומעמד הקהל של המלך אגריפס (מ״א ע״א).',
+      'ברכת כהנים אויף די מעלות האולם (ל״ח ע״א), הלני המלכהס גאָלדענע טאָוול און מעמד הקהל (מ״א ע״א).',
+      'Birkath Kohanim sur les marches de l’Oulam (38a), tablette d’or d’Hélène et lecture royale du Hakhel (41a).',
+      'Биркат Коаним на ступенях Улама (38а), золотая табличка царицы Элени и чтение Торы царём в Акэль (41а).',
+      'Birkat Kohanim en las gradas del Ulam (38a), tablilla dorada de Helena y la lectura real de Hakhel (41a).',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'court',
+      eventId: 'hakhel',
+      stepId: 'hakhel_king_reads',
+      storyId: 'hakhel_king',
+      sourceId: 'hakhel_bimah',
+      shittahKeys: ['hakhelBimahLocation', 'birchasKohanimHeight'],
+    },
+  },
+  {
+    id: 'daf_sotah_24_49_related',
+    tractateId: 'sotah',
+    startDaf: 24,
+    endDaf: 49,
+    relevance: 'related',
+    title: l6(
+      'Sotah — Sanctuary Purity, Priest of War & Passing of the Temple Miracles',
+      'סוטה — קדושת המקדש, משוח מלחמה וזכר ניסי בית המקדש',
+      'סוטה — קדושת המקדש, משוח מלחמה און זכר פון די ניסים אין מקדש',
+      'Sota : sainteté du Temple, prêtre oint et mémoire des miracles',
+      'Сота: святость Храма, помазанный коэн и память о храмовых чудесах',
+      'Sotá: santidad del Templo, sacerdote ungido y memoria de los milagros',
+    ),
+    summary: l6(
+      'Includes the anointed war Kohen, Eglah Arufah, and the Mishnah’s moving lament over the cessation of the Urim VeTumim and Temple miracles (48a–49b).',
+      'כולל פרשת משוח מלחמה, עגלה ערופה וקינת המשנה על ביטול האורים ותומים, השמיר וניסי המקדש (מ״ח–מ״ט).',
+      'נעמט אַריין משוח מלחמה, עגלה ערופה און די משנה וועגן בטל ווערן פון אורים ותומים און די ניסים (מ״ח–מ״ט).',
+      'Inclut le prêtre oint pour la guerre et la lamentation de la Michna sur la fin des Ourim véToummim et des miracles (48a–49b).',
+      'Охватывает законы помазанного коэна и скорбь Мишны о прекращении Урим ве-Тумим и храмовых чудес (48а–49б).',
+      'Incluye al sacerdote ungido y el lamento de la Mishná por el cese de los Urim veTumim y milagros del Templo (48a–49b).',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'inner',
+      eventId: 'seder_hasotah',
+      stepId: 'sotah_nikanor_stand',
+      sourceId: 'seder_hasotah_rite',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'daf_sanhedrin_2_17',
+    tractateId: 'sanhedrin',
+    startDaf: 2,
+    endDaf: 17,
+    relevance: 'direct',
+    title: l6(
+      'Sanhedrin Ch. 1 (2–17) — The Great Court of 71 in Lishkas HaGazis & Three Batei Din',
+      'סנהדרין פרק א׳ — סנהדרין גדולה בלשכת הגזית ושלושה בתי דין בהר הבית',
+      'סנהדרין פרק א׳ — די סנהדרין גדולה אין לשכת הגזית און די דריי בתי דין',
+      'Sanhédrin chap. 1 : la Cour suprême des 71 à la Lichkath HaGazith',
+      'Сангедрин гл. 1: Великий суд из 71 мудреца в Лишкат а-Газит',
+      'Sanedrín cap. 1: el Gran Tribunal de 71 en Lishkat HaGazit',
     ),
     summary: l6(
       'Seventy-one sages sit in a semicircle in the non-sacred half of Lishkas HaGazis, with courts of 23 at the Har HaBayis and Azarah gates.',
@@ -3411,6 +3846,68 @@ export const DAF_YOMI_HIGHLIGHT_RULES: readonly DafYomiHighlightRule[] = [
       storyId: 'sanhedrin_gazis',
       eventId: 'sanhedrin_urim',
       stepId: 'sanhedrin_lineage',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: ['gazisPartitionSeating'],
+    },
+  },
+  {
+    id: 'daf_sanhedrin_86_89',
+    tractateId: 'sanhedrin',
+    startDaf: 86,
+    endDaf: 89,
+    relevance: 'direct',
+    title: l6(
+      'Sanhedrin 86–89 — Three Har HaBayis Courts & Supreme Rulings From Lishkas HaGazis',
+      'סנהדרין פ״ו–פ״ט — שלושת בתי הדין בהר הבית והוראת לשכת הגזית',
+      'סנהדרין פ״ו–פ״ט — די דריי בתי דין אויפן הר הבית און לשכת הגזית',
+      'Sanhédrin 86–89 : les trois cours du Mont du Temple et la Lichkath HaGazith',
+      'Сангедрин 86–89: три суда Храмовой горы и верховные решения Лишкат а-Газит',
+      'Sanedrín 86–89: los tres tribunales del Monte y Lishkat HaGazit',
+    ),
+    summary: l6(
+      'Sanhedrin 86b–88b maps the exact three-stage judicial ascent from the Har HaBayis gate to the Azarah gate to the Great Sanhedrin of 71 in Lishkas HaGazis.',
+      'סנהדרין פ״ו–פ״ח מפרטות את עליית ההוראה מפתח הר הבית אל פתח העזרה ועד סנהדרין גדולה בלשכת הגזית.',
+      'סנהדרין פ״ו–פ״ח באַשרייבט די דריי שטאַפּלען בתי דין אויפן הר הבית ביז לשכת הגזית.',
+      'Sanhédrin 86b–88b trace l’ascension judiciaire des portes du Mont jusqu’au Grand Sanhédrin de la Lichkath HaGazith.',
+      'Сангедрин 86б–88б описывает три ступени судов на Храмовой горе вплоть до Великого Сангедрина в Лишкат а-Газит.',
+      'Sanedrín 86b–88b traza el ascenso judicial de las puertas del Monte hasta el Gran Sanedrín en Lishkat HaGazit.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      storyId: 'sanhedrin_gazis',
+      eventId: 'sanhedrin_urim',
+      stepId: 'sanhedrin_lineage',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: ['gazisPartitionSeating'],
+    },
+  },
+  {
+    id: 'daf_sanhedrin_18_85',
+    tractateId: 'sanhedrin',
+    startDaf: 18,
+    endDaf: 85,
+    relevance: 'related',
+    title: l6(
+      'Sanhedrin 18–85 — Kohen Gadol, King’s Torah Scroll & Judicial Procedure',
+      'סנהדרין י״ח–פ״ה — דיני מלך וכהן גדול, ספר התורה וסדרי בית דין',
+      'סנהדרין י״ח–פ״ה — דיני מלך, כהן גדול און סדרי סנהדרין',
+      'Sanhédrin 18–85 : Kohen Gadol, Séfer Torah royal et procédure judiciaire',
+      'Сангедрин 18–85: первосвященник, царский свиток и судопроизводство',
+      'Sanedrín 18–85: Kohén Gadol, rollo real y procedimiento judicial',
+    ),
+    summary: l6(
+      'Covers the laws of the Kohen Gadol and King (Ch. 2, including checking the King’s Torah against the Azarah scroll) and the judicial procedures anchored in Lishkas HaGazis.',
+      'עוסק בדיני מלך וכהן גדול (פרק ב׳, כולל הגהת ספר המלך מספר העזרה) ובסדרי הדין היוצאים מלשכת הגזית.',
+      'באַהאַנדלט דינים פון מלך און כהן גדול (פרק ב׳) און די סדרי בית דין פון לשכת הגזית.',
+      'Traite du Kohen Gadol, du roi vérifiant son rouleau sur celui de la Azara (chap. 2) et de la procédure du Sanhédrin.',
+      'Охватывает законы царя и первосвященника (гл. 2) и судебный порядок, исходящий из Лишкат а-Газит.',
+      'Trata del Kohén Gadol, el rollo real cotejado con el de la Azará (cap. 2) y el procedimiento del Sanedrín.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      storyId: 'sanhedrin_gazis',
       sourceId: 'sanhedrin_lineage_urim_rite',
       shittahKeys: ['gazisPartitionSeating'],
     },
@@ -3606,20 +4103,25 @@ function resolveDafYomiHighlight(
   daf: number,
   citation: LocalizedText,
 ): DailyLearningHighlight | null {
+  let best: DafYomiHighlightRule | null = null;
   for (const rule of DAF_YOMI_HIGHLIGHT_RULES) {
     if (rule.tractateId === tractateId && daf >= rule.startDaf && daf <= rule.endDaf) {
-      return {
-        id: rule.id,
-        track: 'daf_yomi',
-        citation,
-        title: rule.title,
-        summary: rule.summary,
-        relevance: rule.relevance,
-        action: rule.action,
-      };
+      if (!best || RELEVANCE_ORDER[rule.relevance] < RELEVANCE_ORDER[best.relevance]) {
+        best = rule;
+        if (best.relevance === 'direct') break;
+      }
     }
   }
-  return null;
+  if (!best) return null;
+  return {
+    id: best.id,
+    track: 'daf_yomi',
+    citation,
+    title: best.title,
+    summary: best.summary,
+    relevance: best.relevance,
+    action: best.action,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -3631,7 +4133,7 @@ export interface RambamHighlightRule {
   readonly hilchosId: RambamHilchosId;
   readonly startChapter: number;
   readonly endChapter: number;
-  readonly relevance: 'direct' | 'contextual';
+  readonly relevance: HighlightRelevance;
   readonly title: LocalizedText;
   readonly summary: LocalizedText;
   readonly action: DailyLearningAction;
@@ -3654,12 +4156,12 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       'Beit HaBejirá cap. 1: precepto de construir el Santuario y sus vasos',
     ),
     summary: l6(
-      'Rambam opens Sefer Avodah with the positive commandment to construct a House for Hashem with unhewn stones, sacred gold, and zero planted trees.',
-      'הרמב״ם פותח את ספר עבודה במצוות עשה לעשות בית לה׳ מאבנים שלמות וזהב טהור ובאיסור נטיעת אילן במקדש.',
-      'דער רמב״ם הייבט אָן ספר עבודה מיט דער מצוה צו בויען אַ בית לה׳ פון שלמותדיגע שטיינער אָן ביימער.',
-      'Rambam ouvre le Séfer Avoda par la mitsva de bâtir la Maison d’Hachem en pierres intactes, sans aucun arbre planté.',
-      'Рамбам открывает Сефер Авода заповедью построить Дом Вс-вышнему из цельных камней и запретом сажать деревья.',
-      'Rambam abre Sefer Avodá con el precepto de edificar la Casa de Hashem con piedras intactas y sin árboles.',
+      'Rambam opens Sefer Avodah with the positive commandment to construct a House for Hashem with unhewn stones without iron, sacred gold, and its essential vessels.',
+      'הרמב״ם פותח את ספר עבודה במצוות עשה לעשות בית לה׳ מאבנים שלמות בלא ברזל, מזהב טהור ועם כליו העיקריים.',
+      'דער רמב״ם הייבט אָן ספר עבודה מיט דער מצוה צו בויען אַ בית לה׳ פון שלמותדיגע שטיינער אָן אייזן מיט זיינע כלים.',
+      'Rambam ouvre le Séfer Avoda par la mitsva de bâtir la Maison d’Hachem en pierres intactes sans fer, avec ses ustensiles essentiels.',
+      'Рамбам открывает Сефер Авода заповедью построить Дом Вс-вышнему из цельных камней без железа и с его главными сосудами.',
+      'Rambam abre Sefer Avodá con el precepto de edificar la Casa de Hashem con piedras intactas sin hierro y sus vasos esenciales.',
     ),
     action: {
       era: 'bayis_shlishi',
@@ -3809,7 +4311,7 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       'Ampliar Jerusalén exige rey, profeta, Urim veTumim y Sanedrín; la consagración de Shlomó perdura para siempre.',
     ),
     action: {
-      era: 'bayis_sheni',
+      era: 'bayis_rishon',
       cameraPreset: 'mount',
       storyId: 'jerusalem_expansion',
       sourceId: 'kedushah_rishonah_eternal',
@@ -3823,20 +4325,20 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     endChapter: 7,
     relevance: 'direct',
     title: l6(
-      'Beis HaBechirah Ch. 7 — Mora Mikdash & The Ten Grades of Kedushah',
-      'בית הבחירה פרק ז׳ — מורא מקדש ועשר מדרגות הקדושה',
-      'בית הבחירה פרק ז׳ — מורא מקדש און די צען מדרגות פון קדושה',
-      'Beith HaBé’hira chap. 7 : révérence du Temple et dix degrés de sainteté',
-      'Бейт а-Бхира гл. 7: трепет перед Храмом и десять ступеней святости',
-      'Beit HaBejirá cap. 7: reverencia al Templo y diez grados de santidad',
+      'Beis HaBechirah Ch. 7 — Mora Mikdash, Lo Ta’asun Iti (7:10) & Ten Grades of Kedushah',
+      'בית הבחירה פרק ז׳ — מורא מקדש, איסור תבנית המקדש (ז׳, י׳) ועשר קדושות',
+      'בית הבחירה פרק ז׳ — מורא מקדש, איסור תבנית המקדש (ז׳, י׳) און צען קדושות',
+      'Beith HaBé’hira chap. 7 : révérence du Temple, unicité de ses formes (7:10) et dix degrés',
+      'Бейт а-Бхира гл. 7: трепет перед Храмом, запрет копирования форм (7:10) и десять ступеней',
+      'Beit HaBejirá cap. 7: reverencia, prohibición de réplicas (7:10) y diez grados de santidad',
     ),
     summary: l6(
-      'Maps the ten concentric zones of holiness rising from Eretz Yisrael and walled Jerusalem to Har HaBayis, Ezras Kohanim, Heichal, and Kodesh HaKodashim.',
-      'עשר קדושות עולות זו לפנים מזו מארץ ישראל וירושלים המוקפת חומה עד הר הבית, עזרת כהנים, ההיכל וקודש הקודשים.',
-      'צען מדרגות פון קדושה איינע אינעווייניג פון דער צווייטער, פון ארץ ישראל ביז קודש הקודשים.',
-      'Décrit les dix cercles concentriques de sainteté, de la Terre d’Israël jusqu’au Saint des Saints.',
-      'Описывает десять концентрических ступеней святости — от Земли Израиля до Святая Святых.',
-      'Traza los diez grados concéntricos de santidad desde la Tierra de Israel hasta el Kódesh HaKodashim.',
+      'Codifies Mora Mikdash, the ban on replicating the Sanctuary or its seven-branched Menorah (7:10), and the ten concentric zones of holiness ascending to Kodesh HaKodashim.',
+      'מבאר את מצוות מורא מקדש, איסור עשיית תבנית ההיכל והמנורה (ז׳, י׳) ועשר קדושות העולות מארץ ישראל עד קודש הקודשים.',
+      'דינים פון מורא מקדש, דער איסור צו מאַכן אַ תבנית פונעם היכל און מנורה (ז׳, י׳) און די צען מדרגות פון קדושה.',
+      'Codifie la révérence du Temple, l’interdiction d’en reproduire les formes ou la Ménorah (7:10) et les dix degrés de sainteté.',
+      'Излагает трепет перед Храмом, запрет воспроизводить Хейхал и семисвечную Менору (7:10) и десять ступеней святости.',
+      'Codifica la reverencia al Templo, la prohibición de replicar el Santuario o la Menorá (7:10) y los diez grados de santidad.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -3860,12 +4362,12 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       'Beit HaBejirá cap. 8: los veinticuatro puestos de guardia nocturna',
     ),
     summary: l6(
-      'Guarding the Sanctuary is a mitzvah of honor: Kohanim watch at 3 elevated sites and Levi’im at 21 posts while the Ish Har HaBayis makes torchlit rounds.',
-      'שמירת המקדש היא לכבודו ותפארתו: הכהנים בשלושה מקומות והלויים בעשרים ואחד ואיש הר הבית מחזר באבוקות.',
-      'שמירת המקדש איז פאַר כבוד: כהנים אין דריי פּלעצער, לויים אין כ״א און איש הר הבית גייט אַרום מיט אבוקות.',
-      'La garde nocturne honore le Sanctuaire : trois postes de Kohanim, vingt et un de Léviim et la ronde aux flambeaux.',
-      'Охрана Храма — заповедь почёта: три поста коэнов, 21 пост левитов и обход с факелами Иш Ар а-Баит.',
-      'La guardia nocturna honra al Santuario: tres puestos de Kohanim, veintiuno de Leviim y ronda con antorchas.',
+      'Guarding the Sanctuary is a mitzvah of honor: Kohanim watch at 3 sites — two upper chambers (Beis Avtinas and Beis HaNitzotz) and vaulted Beis HaMoked (8:5) — and Levi’im at 21 posts while the Ish Har HaBayis makes torchlit rounds.',
+      'שמירת המקדש היא לכבודו ותפארתו: הכהנים בשלושה מקומות — שתי עליות (בית אבטינס ובית הניצוץ) ובית המוקד (ח׳, ה׳) — והלויים בעשרים ואחד ואיש הר הבית מחזר באבוקות.',
+      'שמירת המקדש איז פאַר כבוד: כהנים אין דריי פּלעצער — צוויי עליות (בית אבטינס און בית הניצוץ) און בית המוקד (ח׳, ה׳) — לויים אין כ״א און איש הר הבית גייט אַרום מיט אבוקות.',
+      'La garde nocturne honore le Sanctuaire : trois postes de Kohanim — deux chambres hautes (Beith Avtinas et Beith HaNitsots) et le Beith HaMoked (8:5) — vingt et un de Léviim et la ronde aux flambeaux.',
+      'Охрана Храма — заповедь почёта: три поста коэнов — две верхние палаты (Бейт Автинас и Бейт а-Ницоц) и Бейт а-Мокед (8:5), — 21 пост левитов и обход с факелами.',
+      'La guardia nocturna honra al Santuario: tres puestos de Kohanim — dos cámaras superiores (Beit Avtinás y Beit HaNitzotz) y Beit HaMoked (8:5) — veintiuno de Leviim y ronda con antorchas.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -3915,50 +4417,50 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     endChapter: 4,
     relevance: 'direct',
     title: l6(
-      'Klei HaMikdash Ch. 3–4 — Levitical Choir, 24 Mishmaros & 15 Memunim',
-      'כלי המקדש פרקים ג׳–ד׳ — שיר הלויים, כ״ד משמרות וט״ו הממונים',
-      'כלי המקדש פרקים ג׳–ד׳ — שיר הלויים, כ״ד משמרות און ט״ו ממונים',
-      'Kléi HaMikdach chap. 3–4 : chant des Léviim, 24 gardes et officiers',
-      'Клей а-Микдаш гл. 3–4: пение левитов, 24 череды и 15 распорядителей',
-      'Klei HaMikdash caps. 3–4: coro de Leviim, 24 turnos y 15 oficiales',
+      'Klei HaMikdash Ch. 3–4 — Levitical Choir, Gatekeepers & 24 Priestly Mishmaros',
+      'כלי המקדש פרקים ג׳–ד׳ — שיר הלויים, השוערים וכ״ד משמרות הכהונה',
+      'כלי המקדש פרקים ג׳–ד׳ — שיר הלויים, שוערים און כ״ד משמרות כהונה',
+      'Kléi HaMikdach chap. 3–4 : chant des Léviim, portiers et 24 gardes',
+      'Клей а-Микдаш гл. 3–4: пение левитов, привратники и 24 череды коэнов',
+      'Klei HaMikdash caps. 3–4: coro de Leviim, porteros y 24 turnos sacerdotales',
     ),
     summary: l6(
-      'Organizes the Levi’im’s five-year vocal and instrumental training, the 24 weekly priestly Mishmaros, and the 15 permanent Temple officers.',
-      'חמש שנות לימוד הלויים לשיר ולכלי נגינה, סדר עשרים וארבע משמרות הכהונה וחמישה עשר הממונים במקדש.',
-      'פינף יאָר הכנה פון די לויים צום שיר, די כ״ד משמרות כהונה און די ט״ו שטענדיגע ממונים.',
-      'Formation des Léviim au chant et aux instruments, rotation des vingt-quatre gardes sacerdotales et quinze officiers.',
-      'Пятилетняя подготовка левитов к пению, 24 еженедельные череды коэнов и 15 постоянных храмовых распорядителей.',
-      'Formación de los Leviim para el canto, rotación de los 24 turnos sacerdotales y los 15 oficiales del Templo.',
+      'Organizes the Levi’im’s five-year vocal and instrumental training, gatekeeping divisions, and the weekly rotation of the 24 priestly Mishmaros and Batei Av.',
+      'חמש שנות לימוד הלויים לשיר ולכלי נגינה, משמרות השוערים וסדר עשרים וארבע משמרות הכהונה ובתי האב.',
+      'פינף יאָר הכנה פון די לויים צום שיר, שוערים און די כ״ד וואָכנטליכע משמרות כהונה.',
+      'Formation des Léviim au chant et aux instruments, service des portiers et rotation hebdomadaire des vingt-quatre gardes sacerdotales.',
+      'Пятилетняя подготовка левитов к пению, служба привратников и еженедельная смена 24 черед коэнов.',
+      'Formación de los Leviim para el canto, servicio de porteros y rotación semanal de los 24 turnos sacerdotales.',
     ),
     action: {
       era: 'bayis_sheni',
       cameraPreset: 'inner',
       keliId: 'chatzotzros_instruments',
-      sourceId: 'fifteen_memunim',
+      sourceId: 'mishmaros_hierarchy',
       shittahKeys: ['ikkarShirahFocus', 'kinnorStringsEra'],
     },
   },
   {
-    id: 'rambam_klei_5_7',
+    id: 'rambam_klei_5_6',
     hilchosId: 'klei_hamikdash',
     startChapter: 5,
-    endChapter: 7,
+    endChapter: 6,
     relevance: 'direct',
     title: l6(
-      'Klei HaMikdash Ch. 5–7 — Kohen Gadol Investiture & Temple Hierarchy',
-      'כלי המקדש פרקים ה׳–ז׳ — מינוי כהן גדול, גדולתו ומעמדות ישראל',
-      'כלי המקדש פרקים ה׳–ז׳ — מינוי כהן גדול און די סדרים פון מקדש',
-      'Kléi HaMikdach chap. 5–7 : investiture du Kohen Gadol et hiérarchie',
-      'Клей а-Микдаш гл. 5–7: посвящение первосвященника и иерархия',
-      'Klei HaMikdash caps. 5–7: investidura del Kohén Gadol y jerarquía',
+      'Klei HaMikdash Ch. 5–6 — Kohen Gadol Investiture, Precedence & Ma’amados',
+      'כלי המקדש פרקים ה׳–ו׳ — מינוי כהן גדול, גדולתו ומעמדות ישראל',
+      'כלי המקדש פרקים ה׳–ו׳ — מינוי כהן גדול און די מעמדות פון ישראל',
+      'Kléi HaMikdach chap. 5–6 : investiture du Kohen Gadol et Ma’amadoth',
+      'Клей а-Микдаш гл. 5–6: посвящение первосвященника и Маамадот',
+      'Klei HaMikdash caps. 5–6: investidura del Kohén Gadol y Maamadot',
     ),
     summary: l6(
-      'Anointing or investing the Kohen Gadol in eight garments, his precedence in every Avodah, and the roles of the Segan and Ma’amados.',
-      'משיחת הכהן הגדול וריבוי בגדים, קדימתו בכל עבודה ותפקידי הסגן, הקתוליקין והמעמדות.',
-      'משיחת כהן גדול אָדער מרובה בגדים, זיין קדימה אין יעדער עבודה און די ראָלע פונעם סגן.',
-      'Onction ou investiture du Kohen Gadol dans les huit vêtements, sa préséance et le rôle du Ségan.',
-      'Помазание и облачение первосвященника в восемь одежд, его первенство в служении и обязанности Сегана.',
-      'Unción o investidura del Kohén Gadol con las ocho vestiduras, su precedencia y función del Segán.',
+      'Anointing or investing the Kohen Gadol in eight garments, his precedence in every Avodah, and the 24 lay Ma’amados standing by the communal offerings.',
+      'משיחת הכהן הגדול וריבוי בגדים, קדימתו בכל עבודה ועמידת עשרים וארבעה מעמדות ישראל על קרבנות הציבור.',
+      'משיחת כהן גדול אָדער מרובה בגדים, זיין קדימה אין יעדער עבודה און די כ״ד מעמדות.',
+      'Onction ou investiture du Kohen Gadol dans les huit vêtements, sa préséance et les 24 délégations de Ma’amadoth.',
+      'Помазание и облачение первосвященника в восемь одежд, его первенство в служении и 24 делегации Маамадот.',
+      'Unción o investidura del Kohén Gadol con las ocho vestiduras, su precedencia y las 24 delegaciones Maamadot.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -3966,6 +4468,35 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       eventId: 'kohen_gadol_investiture',
       stepId: 'kg_vestments',
       sourceId: 'kohen_gadol_special_laws',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'rambam_klei_7',
+    hilchosId: 'klei_hamikdash',
+    startChapter: 7,
+    endChapter: 7,
+    relevance: 'direct',
+    title: l6(
+      'Klei HaMikdash Ch. 7 — The Fifteen Permanent Memunim & Temple Administration',
+      'כלי המקדש פרק ז׳ — חמישה עשר הממונים (ז׳, א׳), הסגן והגזברים',
+      'כלי המקדש פרק ז׳ — די ט״ו ממונים (ז׳, א׳), דער סגן און גזברים',
+      'Kléi HaMikdach chap. 7 : les quinze officiers Memounim (7:1) et l’administration',
+      'Клей а-Микдаш гл. 7: пятнадцать распорядителей Мемуним (7:1) и казначеи',
+      'Klei HaMikdash cap. 7: los quince oficiales Memunim (7:1) y administración',
+    ),
+    summary: l6(
+      'Lists the 15 permanent Temple officers (7:1) — over lots, seals, libations, incense, curtains, and music — alongside the Segan, Katholikin, Amarkalin, and Gizbarin.',
+      'מונה את חמישה עשר הממונים הקבועים במקדש (ז׳, א׳) — על הפייסות, החותמות, הנסכים, הקטורת והשיר — לצד הסגן, הקתוליקין והגזברים.',
+      'ציילט אויס די ט״ו שטענדיגע ממונים אין מקדש (ז׳, א׳) צוזאַמען מיטן סגן, קתוליקין, אמרכלין און גזברים.',
+      'Énumère les quinze officiers permanents du Temple (7:1) — tirages au sort, sceaux, libations, encens et chant — aux côtés du Ségan et des trésoriers.',
+      'Перечисляет пятнадцать постоянных храмовых распорядителей (7:1) — по жребиям, печатям, возлияниям, благовониям и пению — наряду с Сеганом и казначеями.',
+      'Enumera los quince oficiales permanentes del Templo (7:1) — sorteos, sellos, libaciones, incienso y canto — junto con el Segán y los tesoreros.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      sourceId: 'fifteen_memunim',
       shittahKeys: [],
     },
   },
@@ -4068,20 +4599,20 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     endChapter: 11,
     relevance: 'direct',
     title: l6(
-      'Ma’aseh HaKorbanos Ch. 1–11 — Olah, Chatas, Asham, Shelamim & Todah Rites',
-      'מעשה הקרבנות פרקים א׳–י״א — סדר העולה, החטאת, האשם, השלמים והתודה',
-      'מעשה הקרבנות פרקים א׳–י״א — די סדרים פון עולה, חטאת, אשם און שלמים',
-      'Ma’assé HaKorbanoth chap. 1–11 : rites des offrandes animales',
-      'Маасе а-Корбанот гл. 1–11: порядок жертвоприношений животных',
-      'Maasé HaKorbanot caps. 1–11: ritos de las ofrendas animales',
+      'Ma’aseh HaKorbanos Ch. 1–11 — Animal & Bird Offerings, Blood Rites & Priestly Portions',
+      'מעשה הקרבנות פרקים א׳–י״א — סדר העולה, החטאת, העופות, השלמים והתודה',
+      'מעשה הקרבנות פרקים א׳–י״א — עולה, חטאת, עופות, אשם און שלמים',
+      'Ma’assé HaKorbanoth chap. 1–11 : rites des offrandes animales et d’oiseaux',
+      'Маасе а-Корбанот гл. 1–11: порядок жертв скота и птиц',
+      'Maasé HaKorbanot caps. 1–11: ritos de ofrendas animales y de aves',
     ),
     summary: l6(
-      'Step-by-step halachah of Semichah, northern vs. courtyard Shechitah, blood sprinkling, flaying at the tables, and priestly portions.',
-      'הלכה למעשה בכל שלבי הקרבן: סמיכה, שחיטה, זריקת דמים, הפשט וניתוח על שולחנות השיש ואכילת הכהנים.',
-      'אַלע טריט פון די קרבנות: סמיכה, שחיטה, זריקת הדם, הפשט וניתוח אויף די מירמלשטיין־טישן.',
-      'Halakha pas à pas : Sémikha, abattage, aspersion du sang, dépeçage sur les tables de marbre et parts sacerdotales.',
-      'Пошаговая галаха: Смиха, заклание, окропление кровью, разделка на мраморных столах и доли коэнов.',
-      'Halajá paso a paso: Semijá, degüello, aspersión de sangre, desollado en las mesas de mármol y porciones.',
+      'Step-by-step halachah of Semichah, northern vs. courtyard Shechitah, bird Melikah (Ch. 6–7), blood sprinkling, flaying at the tables, and priestly portions.',
+      'הלכה למעשה בכל שלבי הקרבן: סמיכה, שחיטה, מליקת העוף (פרקים ו׳–ז׳), זריקת דמים, הפשט וניתוח על שולחנות השיש ואכילת הכהנים.',
+      'אַלע טריט פון די קרבנות: סמיכה, שחיטה, מליקת העוף (פרקים ו׳–ז׳), זריקת הדם און הפשט וניתוח אויף די טישן.',
+      'Halakha pas à pas : Sémikha, abattage, Mélika des oiseaux (chap. 6–7), aspersion du sang, dépeçage et parts sacerdotales.',
+      'Пошаговая галаха: Смиха, заклание, мелика птиц (гл. 6–7), окропление кровью, разделка на столах и доли коэнов.',
+      'Halajá paso a paso: Semijá, degüello, meliká de aves (caps. 6–7), aspersión, desollado en las mesas y porciones.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -4099,20 +4630,20 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     endChapter: 19,
     relevance: 'direct',
     title: l6(
-      'Ma’aseh HaKorbanos Ch. 12–19 — Menachos, Chavitin, Bird Offerings & Bamah Laws',
-      'מעשה הקרבנות פרקים י״ב–י״ט — מנחות, חביתין, עופות ואיסור במות',
-      'מעשה הקרבנות פרקים י״ב–י״ט — מנחות, חביתין, עופות און איסור במות',
-      'Ma’assé HaKorbanoth chap. 12–19 : Ména’hoth, oiseaux et Bama',
-      'Маасе а-Корбанот гл. 12–19: хлебные приношения, птицы и запрет Бамот',
-      'Maasé HaKorbanot caps. 12–19: ofrendas de harina, aves y Bamot',
+      'Ma’aseh HaKorbanos Ch. 12–19 — Menachos, Chavitin, Vows & Bamah Laws',
+      'מעשה הקרבנות פרקים י״ב–י״ט — מנחות, חביתין, נדרים ואיסור במות',
+      'מעשה הקרבנות פרקים י״ב–י״ט — מנחות, חביתין, נדרים און איסור במות',
+      'Ma’assé HaKorbanoth chap. 12–19 : Ména’hoth, Havitin, vœux et Bama',
+      'Маасе а-Корбанот гл. 12–19: хлебные приношения, Хавитин, обеты и запрет Бамот',
+      'Maasé HaKorbanot caps. 12–19: ofrendas de harina, Javitín, votos y Bamot',
     ),
     summary: l6(
-      'Mixing and waving meal offerings, baking the Kohen Gadol’s Chavitin, offering vows, and the absolute prohibition of offering outside the Sanctuary.',
-      'לישת המנחות והגשתן, אפיית חביתי כהן גדול, נדרים ונדבות ואיסור שחוטי חוץ לאחר בניין בית הבחירה.',
-      'מישן און מקריב זיין מנחות, באַקן חביתי כהן גדול און דער איסור פון שחוטי חוץ.',
-      'Préparation des Ména’hoth, galettes du Kohen Gadol, offrandes votives et interdiction des autels privés.',
-      'Приготовление хлебных приношений, Хавитин первосвященника и строгий запрет жертв вне Храма.',
-      'Preparación de Menajot, panes Javitín del Kohén Gadol y la prohibición de altares fuera del Santuario.',
+      'Mixing and waving meal offerings (Ch. 12–13), baking the Kohen Gadol’s Chavitin, pledged vows (Ch. 14–17), and the prohibition of offering outside the Sanctuary (Ch. 18–19).',
+      'לישת המנחות והגשתן (י״ב–י״ג), אפיית חביתי כהן גדול, נדרים ונדבות (י״ד–י״ז) ואיסור שחוטי חוץ לאחר בניין בית הבחירה (י״ח–י״ט).',
+      'מישן און מקריב זיין מנחות (י״ב–י״ג), באַקן חביתי כהן גדול, נדרים ונדבות (י״ד–י״ז) און דער איסור פון שחוטי חוץ (י״ח–י״ט).',
+      'Préparation des Ména’hoth (12–13), galettes du Kohen Gadol, offrandes votives (14–17) et interdiction des autels privés (18–19).',
+      'Приготовление хлебных приношений (12–13), Хавитин первосвященника, обеты (14–17) и запрет жертв вне Храма (18–19).',
+      'Preparación de Menajot (12–13), panes Javitín, ofrendas votivas (14–17) y prohibición de altares privados (18–19).',
     ),
     action: {
       era: 'bayis_sheni',
@@ -4307,7 +4838,7 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       'Tres grupos llenan el atrio, los Kohanim pasan los cuencos en cadena y los impedidos cumplen Pesaj Shení.',
     ),
     action: {
-      era: 'bayis_sheni',
+      era: 'bayis_sheni_ezra',
       cameraPreset: 'inner',
       eventId: 'pesach',
       stepId: 'pesach_three_groups',
@@ -4601,11 +5132,43 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
+    id: 'rambam_tzaraas_11',
+    hilchosId: 'tumas_tzaraas',
+    startChapter: 11,
+    endChapter: 11,
+    relevance: 'direct',
+    title: l6(
+      'Tumas Tzara’as Ch. 11 — Two Birds, Cedar, Hyssop & Lishkas HaMetzora’im',
+      'הלכות טומאת צרעת פרק י״א — ציפורי טהרה, עץ ארז, אזוב ולשכת המצורעים',
+      'הלכות טומאת צרעת פרק י״א — צוויי פייגל, אַרז, אזוב און לשכת המצורעים',
+      'Toumath Tsara’ath chap. 11 : rite des oiseaux et chambre des Métsora’im',
+      'Законы Цараат гл. 11: обряд двух птиц, кедр, иссоп и палата Мецораим',
+      'Tumat Tzaraat cap. 11: rito de aves, cedro, hisopo y Lishkat HaMetzoraim',
+    ),
+    summary: l6(
+      'Chapter 11 details the healed Metzora’s two-bird cedar-and-hyssop purification rite and immersion in Lishkas HaMetzora’im ahead of the day-eight Azarah ceremony.',
+      'פרק י״א מפרט את טהרת המצורע בשתי הציפורים, עץ הארז והאזוב והטבילה בלשכת המצורעים לקראת מעמד היום השמיני.',
+      'פרק י״א שילדערט די טהרה מיט צוויי פייגל, אַרז־האָלץ, אזוב און טבילה אין לשכת המצורעים.',
+      'Le chapitre 11 décrit le rite des deux oiseaux, cèdre et hysope et l’immersion dans la chambre des Métsora’im.',
+      'Глава 11 описывает обряд двух птиц, кедра и иссопа и омовение в Лишкат а-Мецораим перед восьмым днём.',
+      'El capítulo 11 detalla el rito de dos aves, cedro e hisopo y la inmersión en Lishkat HaMetzoraim.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'court',
+      eventId: 'taharas_hametzora',
+      stepId: 'metzora_tzipporim',
+      storyId: 'nikanor_metzora_threshold',
+      sourceId: 'taharas_hametzora_rite',
+      shittahKeys: ['metzoraExtraImmersion'],
+    },
+  },
+  {
     id: 'rambam_tzaraas_1_16',
     hilchosId: 'tumas_tzaraas',
     startChapter: 1,
     endChapter: 16,
-    relevance: 'direct',
+    relevance: 'related',
     title: l6(
       'Tumas Tzara’as — Priestly Examination & Lishkas HaMetzora’im',
       'הלכות טומאת צרעת — ראיית הכהן, ציפורי טהרה ולשכת המצורעים',
@@ -4647,12 +5210,12 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       'Hiljot Mikvaot: mikvaot del Templo y Beit HaTevilá subterráneo',
     ),
     summary: l6(
-      'Forty-se’ah living-water Mikva’os serve Kohanim beneath Beis HaMoked, above Sha’ar HaMayim, and along the Ophel pilgrimage steps.',
-      'מקוואות בני ארבעים סאה משרתים את הכהנים במנהרת בית הטבילה תחת בית המוקד, על שער המים ובמעלות העופל.',
-      'מקוואות פון מ׳ סאה דינען די כהנים אונטערן בית המוקד, אויפן שער המים און אויף די מעלות.',
-      'Des mikva’oth de quarante sé’ah servent les Kohanim sous le Beith HaMoked, au-dessus de la Porte des Eaux et sur l’Ophel.',
-      'Миквы объёмом 40 сеа служат коэнам под Бейт а-Мокед, над Водными вратами и на ступенях Офеля.',
-      'Mikvaot de cuarenta seá sirven a los Kohanim bajo Beit HaMoked, sobre la Puerta del Agua y en las gradas.',
+      'Distinguishes natural spring water (Mayim Chayim) from forty-se’ah gathered rainwater Mikva’os — like those serving Kohanim beneath Beis HaMoked, above Sha’ar HaMayim, and along the Ophel pilgrimage steps.',
+      'מבחין בין מעיין של מים חיים לבין מקווה מים מכונסים בני ארבעים סאה — כמקוואות הכהנים במנהרת בית הטבילה תחת בית המוקד, על שער המים ובמעלות העופל.',
+      'מאַכט דעם חילוק צווישן אַ מעיין פון מים חיים און אַ כשרע מקווה פון מ׳ סאה — ווי די מקוואות אונטערן בית המוקד, אויפן שער המים און אויף די מעלות.',
+      'Distingue l’eau de source vive (Mayim ’Hayim) des mikva’oth d’eau de pluie de quarante sé’ah servant les Kohanim sous le Beith HaMoked et sur l’Ophel.',
+      'Различает живую родниковую воду (Маим Хаим) и миквы объёмом 40 сеа собранной дождевой воды, служившие коэнам под Бейт а-Мокед и у Водных врат.',
+      'Distingue el agua viva de manantial (Mayim Jayim) de las mikvaot de cuarenta seá de agua de lluvia que sirven a los Kohanim bajo Beit HaMoked y en el Ofel.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -4664,26 +5227,26 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
 
   // === SEFER HAFLA'AH (including active Nedarim, upcoming Nezirus & Arachin!) ===
   {
-    id: 'rambam_nedarim_1_13',
+    id: 'rambam_nedarim_1_2',
     hilchosId: 'nedarim',
     startChapter: 1,
-    endChapter: 13,
+    endChapter: 2,
     relevance: 'direct',
     title: l6(
-      'Hilchos Nedarim — Vows Linking Everyday Objects to the Korban & Mizbeach',
-      'הלכות נדרים — התפסת נדר בדבר הנדור: כקרבן, כמזבח וכהיכל',
-      'הלכות נדרים — מתפיס זיין אַ נדר ווי אַ קרבן, מזבח אָדער היכל',
-      'Hilkhot Nédarim : vœux rattachés à l’offrande et à l’Autel',
-      'Законы Недарим: обеты, связывающие вещи с жертвой и Жертвенником',
-      'Hiljot Nedarim: votos vinculados a la ofrenda y al Altar',
+      'Hilchos Nedarim Ch. 1–2 — Vows Invoking the Korban, Mizbeach & Heichal',
+      'הלכות נדרים פרקים א׳–ב׳ — התפסת נדר בדבר הנדור: כקרבן, כמזבח וכהיכל',
+      'הלכות נדרים פרקים א׳–ב׳ — מתפיס זיין אַ נדר ווי אַ קרבן, מזבח אָדער היכל',
+      'Hilkhot Nédarim chap. 1–2 : vœux rattachés à l’offrande, à l’Autel et au Héikhal',
+      'Законы Недарим гл. 1–2: обеты, связывающие вещи с жертвой и Жертвенником',
+      'Hiljot Nedarim caps. 1–2: votos vinculados a la ofrenda, al Altar y al Heijal',
     ),
     summary: l6(
-      'Nedarim (esp. Ch. 1–2) defines binding vows by invoking “like a Korban,” “like the Altar,” or “like the Heichal” — grounding everyday speech in the sanctity of the Sanctuary.',
-      'הלכות נדרים (ובייחוד פרקים א׳–ב׳) מבררות התפסת נדר בלשונות ״כקרבן״, ״כמזבח״ ו״כהיכל״ — מתוך קדושת המקדש.',
-      'הלכות נדרים (בפרט פרקים א׳–ב׳) באַהאַנדלען לשונות פון נדרים ווי ״כקרבן״ און ״כמזבח״ — געבויט אויף קדושת המקדש.',
-      'Les lois de Nédarim (chap. 1–2) fondent la force des vœux sur la sainteté de l’offrande, de l’Autel et du Héikhal.',
-      'Законы Недарим (особенно гл. 1–2) строятся на святости жертвы, Жертвенника и Хейхала («как корбан»).',
-      'Hiljot Nedarim (caps. 1–2) fundamenta los votos en la santidad de la ofrenda, el Altar y el Heijal.',
+      'Chapters 1–2 define binding vows through Hatfasah — linking an object to “a Korban,” “the Altar,” or “the Heichal” — rooted directly in Sanctuary sanctity.',
+      'פרקים א׳–ב׳ מבררים את דיני התפסת הנדר בלשונות ״כקרבן״, ״כמזבח״ ו״כהיכל״ — מתוך קדושת המקדש.',
+      'פרקים א׳–ב׳ באַהאַנדלען לשונות פון נדרים ווי ״כקרבן״, ״כמזבח״ און ״כהיכל״ — געבויט אויף קדושת המקדש.',
+      'Les chapitres 1–2 fondent la force contraignante des vœux sur la sainteté de l’offrande, de l’Autel et du Héikhal.',
+      'Главы 1–2 строят силу обетов на святости жертвы, Жертвенника и Хейхала («как корбан»).',
+      'Los capítulos 1–2 fundamentan los votos en la santidad de la ofrenda, el Altar y el Heijal.',
     ),
     action: {
       era: 'bayis_sheni',
@@ -4694,26 +5257,87 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
+    id: 'rambam_nedarim_3_13',
+    hilchosId: 'nedarim',
+    startChapter: 3,
+    endChapter: 13,
+    relevance: 'related',
+    title: l6(
+      'Hilchos Nedarim Ch. 3–13 — Scope & Annulment of Sanctuary-Rooted Vows',
+      'הלכות נדרים פרקים ג׳–י״ג — פירוש נדרים, התרה והפרה בהשוואה לקדשים',
+      'הלכות נדרים פרקים ג׳–י״ג — פירוש נדרים און התרת נדרים',
+      'Hilkhot Nédarim chap. 3–13 : portée et annulation des vœux',
+      'Законы Недарим гл. 3–13: толкование и разрешение обетов',
+      'Hiljot Nedarim caps. 3–13: alcance y anulación de los votos',
+    ),
+    summary: l6(
+      'Expands the laws of vows whose verbal sanctity mirrors consecrated Altar offerings (Ch. 1–2), covering interpretation, sage annulment, and household responsibility.',
+      'מרחיב את דיני הנדרים ששורשם בקדושת הקרבן והמזבח (פרקים א׳–ב׳), כולל לשונות בני אדם והתרת נדרים.',
+      'ברייטערט אויס די הלכות פון נדרים וואָס שטאַמען פון קדושת קרבן און מזבח (פרקים א׳–ב׳) און התרת נדרים.',
+      'Développe les lois des vœux issus de la sainteté des offrandes (chap. 1–2), leur interprétation et leur annulation.',
+      'Развивает законы обетов, корнями уходящих в святость жертвоприношения (гл. 1–2), их толкования и отмены.',
+      'Desarrolla las leyes de votos arraigados en la santidad sacrificial (caps. 1–2), su interpretación y anulación.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'altar',
+      keliId: 'mizbeach_haolah',
+      sourceId: 'korbanos_seder',
+      shittahKeys: ['altarYesod'],
+    },
+  },
+  {
+    id: 'rambam_nezirus_8',
+    hilchosId: 'nezirus',
+    startChapter: 8,
+    endChapter: 8,
+    relevance: 'direct',
+    title: l6(
+      'Hilchos Nezirus Ch. 8 — Lishkas HaNezirim & Concluding Hair-Shaving Rite',
+      'הלכות נזירות פרק ח׳ — לשכת הנזירים, שלושת הקרבנות ותגלחת טהרה',
+      'הלכות נזירות פרק ח׳ — לשכת הנזירים, דריי קרבנות און תגלחת הנזיר',
+      'Hilkhot Nézirouth chap. 8 : chambre des Nazirim et offrandes de clôture',
+      'Законы Незирут гл. 8: палата назореев и обряд завершения обета',
+      'Hiljot Nezirut cap. 8: cámara de los Nazirim y ofrendas de conclusión',
+    ),
+    summary: l6(
+      'Chapter 8 details the Nazir’s concluding Temple ritual: bringing Olah, Chatas, and Shelamim to the Azarah and cooking the ram in Lishkas HaNezirim.',
+      'פרק ח׳ מפרט את מעמד סיום הנזירות במקדש: הבאת עולה, חטאת ושלמים ובישול האיל בלשכת הנזירים שבעזרת נשים.',
+      'פרק ח׳ שילדערט דעם סיום פון נזירות אין מקדש: עולה, חטאת און שלמים און קאָכן דעם איל אין לשכת הנזירים.',
+      'Le chapitre 8 décrit le rituel final du Nazir : Ola, Hatath et Chélamim et cuisson du bélier dans la chambre des Nazirim.',
+      'Глава 8 описывает завершение обета назорея в Храме: Ола, Хатат, Шламим и варка барана в палате назореев.',
+      'El capítulo 8 detalla el rito final del Nazir: Olá, Jatat y Shelamim y cocción del carnero en Lishkat HaNezirim.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'court',
+      eventId: 'tiglachas_hanazir',
+      stepId: 'nazir_three_offerings',
+      sourceId: 'tiglachas_hanazir_rite',
+      shittahKeys: [],
+    },
+  },
+  {
     id: 'rambam_nezirus_1_10',
     hilchosId: 'nezirus',
     startChapter: 1,
     endChapter: 10,
-    relevance: 'direct',
+    relevance: 'related',
     title: l6(
-      'Hilchos Nezirus — Lishkas HaNezirim & Concluding Hair-Shaving Rite',
-      'הלכות נזירות — לשכת הנזירים, שלושת הקרבנות ותגלחת טהרה',
-      'הלכות נזירות — לשכת הנזירים, דריי קרבנות און תגלחת הנזיר',
-      'Hilkhot Nézirouth : chambre des Nazirim et offrandes de clôture',
-      'Законы Незирут: палата назореев и обряд завершения обета',
-      'Hiljot Nezirut: cámara de los Nazirim y ofrendas de conclusión',
+      'Hilchos Nezirus — Nazir Vows Leading to Lishkas HaNezirim',
+      'הלכות נזירות — קדושת הנזיר המסתיימת בלשכת הנזירים בעזרה',
+      'הלכות נזירות — די הלכות פון נזירות און לשכת הנזירים',
+      'Hilkhot Nézirouth : lois du vœu de Nazir menant au Sanctuaire',
+      'Законы Незирут: законы назорейства, ведущие в палату назореев',
+      'Hiljot Nezirut: votos de Nazir que culminan en Lishkat HaNezirim',
     ),
     summary: l6(
-      'Upon completing his vow of abstinence, the Nazir brings Olah, Chatas, and Shelamim to the Azarah and cooks the ram in Lishkas HaNezirim.',
-      'במלאת ימי נזרו מביא הנזיר עולה, חטאת ושלמים בעזרה ומבשל את האיל בלשכת הנזירים שבעזרת נשים.',
-      'ביי דער ענדע פון זיין נזירות ברענגט דער נזיר עולה, חטאת און שלמים און קאָכט דעם איל אין לשכת הנזירים.',
-      'Au terme de son vœu, le Nazir offre Ola, Hatath et Chélamim et cuit son bélier dans la chambre des Nazirim.',
-      'По завершении обета назорей приносит Олу, Хатат и Шламим и варит барана в палате назореев.',
-      'Al concluir su voto, el Nazir ofrece Olá, Jatat y Shelamim y cocina el carnero en Lishkat HaNezirim.',
+      'Governs the vows, grape prohibitions, and corpse-purity laws of the Nazir — all culminating in his offerings and shaving at Lishkas HaNezirim (Ch. 8).',
+      'הלכות נדרי הנזירות, איסור היין ושמירת הטהרה המסתיימות בקרבנות ובתגלחת בלשכת הנזירים (פרק ח׳).',
+      'הלכות נזירות, איסור וויין און טומאה וואָס ענדיגן זיך מיט קרבנות אין לשכת הנזירים (פרק ח׳).',
+      'Régit les vœux, l’abstinence et la pureté du Nazir, culminant dans ses offrandes à la chambre des Nazirim (chap. 8).',
+      'Излагает законы обета, воздержания и чистоты назорея, завершающиеся жертвами в палате назореев (гл. 8).',
+      'Rige los votos, abstinencia y pureza del Nazir, culminando con sus ofrendas en Lishkat HaNezirim (cap. 8).',
     ),
     action: {
       era: 'bayis_sheni',
@@ -4787,18 +5411,18 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
-    id: 'rambam_bikkurim_1_12',
+    id: 'rambam_bikkurim_1_4',
     hilchosId: 'bikkurim',
     startChapter: 1,
-    endChapter: 12,
+    endChapter: 4,
     relevance: 'direct',
     title: l6(
-      'Hilchos Bikkurim — Golden-Horned Ox, Flute Procession & Mikra Bikkurim',
-      'הלכות ביכורים — השור שקרניו מצופות זהב, החליל ומקרא ביכורים בעזרה',
-      'הלכות ביכורים — דער אָקס מיט גאָלדענע הערנער, חליל און מקרא ביכורים',
-      'Hilkhot Bikkourim : cortège des prémices et récitation à l’Autel',
-      'Законы Бикурим: шествие с первинками и чтение у Жертвенника',
-      'Hiljot Bikurim: procesión de primicias y recitación ante el Altar',
+      'Hilchos Bikkurim Ch. 1–4 — Golden-Horned Ox, Flute Procession & Mikra Bikkurim',
+      'הלכות ביכורים פרקים א׳–ד׳ — השור, החליל ומקרא ביכורים בעזרה',
+      'הלכות ביכורים פרקים א׳–ד׳ — דער אָקס, חליל און מקרא ביכורים',
+      'Hilkhot Bikkourim chap. 1–4 : cortège des prémices et récitation à l’Autel',
+      'Законы Бикурим гл. 1–4: шествие с первинками и чтение у Жертвенника',
+      'Hiljot Bikurim caps. 1–4: procesión de primicias y recitación ante el Altar',
     ),
     summary: l6(
       'Pilgrims march behind the olive-crowned ox and flute players into Jerusalem, shoulder their Seven-Species baskets, and recite Arami Oved Avi before the Altar.',
@@ -4819,29 +5443,118 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
-    id: 'rambam_shemitah_1_13',
-    hilchosId: 'shemitah_veyovel',
-    startChapter: 1,
-    endChapter: 13,
-    relevance: 'direct',
+    id: 'rambam_bikkurim_5_12',
+    hilchosId: 'bikkurim',
+    startChapter: 5,
+    endChapter: 12,
+    relevance: 'related',
     title: l6(
-      'Shemitah VeYovel — Sanhedrin’s Yovel Shofar & Levitical Dedication',
-      'הלכות שמיטה ויובל — שופר היובל בסנהדרין וייעוד שבט לוי',
-      'הלכות שמיטה ויובל — דער יובל־שופר און די מדרגה פון שבט לוי',
-      'Chémita véYovel : Chofar du Jubilé et consécration de Lévi',
-      'Шмита ве-Йовель: шофар Юбилейного года и служение колена Леви',
-      'Shemitá y Iovel: Shofar del Jubileo y consagración de Leví',
+      'Hilchos Bikkurim Ch. 5–12 — Challah, Priestly Gifts & Sustaining the Kohanim',
+      'הלכות ביכורים פרקים ה׳–י״ב — חלה, מתנות כהונה ופדיון הבן',
+      'הלכות ביכורים פרקים ה׳–י״ב — חלה, מתנות כהונה און פדיון הבן',
+      'Hilkhot Bikkourim chap. 5–12 : Halla et dons aux Kohanim',
+      'Законы Бикурим гл. 5–12: Хала и дары коэнам',
+      'Hiljot Bikurim caps. 5–12: Jalá y dones sacerdotales',
     ),
     summary: l6(
-      'Covers the Jubilee Shofar sounded by the Great Sanhedrin on Yom Kippur and ends with the famed praise of every soul who dedicates itself to Hashem like the tribe of Levi.',
-      'כולל תקיעת שופר היובל בידי הסנהדרין ביום הכיפורים וחותם במעלת שבט לוי וכל איש שנדבה רוחו לעמוד לפני ה׳.',
-      'שופר היובל דורך דער סנהדרין יום כיפור, און דער באַרימטער סיום וועגן שבט לוי און יעדן וואָס גיט זיך איבער צו ה׳.',
-      'Traite du Chofar du Yovel sonné par le Sanhédrin et conclut par la vocation spirituelle de la tribu de Lévi.',
-      'Охватывает трубление Сангедрина в шофар Йовеля и завершается словами о служении колена Леви и всякого праведника.',
-      'Abarca el Shofar de Iovel del Sanedrín y concluye con la elevada vocación de la tribu de Leví.',
+      'Codifies Challah, Zeroa/Lechayayim/Keivah, Reishis HaGez, and Pidyon HaBen — the priestly gifts sustaining the Kohanim who serve in the Sanctuary.',
+      'מפרט את מצוות החלה, הזרוע הלחיים והקיבה, ראשית הגז ופדיון הבן — מתנות הכהונה המקיימות את משרתי המקדש.',
+      'חלה, זרוע לחיים וקיבה, ראשית הגז און פדיון הבן — די מתנות כהונה וואָס האַלטן אויס די כהנים.',
+      'Codifie la Halla et les dons sacerdotaux qui soutiennent les Kohanim attachés au service du Sanctuaire.',
+      'Излагает законы Халы и даров, поддерживающих коэнов, служащих в Святилище.',
+      'Codifica la Jalá y los dones sacerdotales que sostienen a los Kohanim del Santuario.',
     ),
     action: {
       era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      sourceId: 'mishmaros_hierarchy',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'rambam_shemitah_10',
+    hilchosId: 'shemitah_veyovel',
+    startChapter: 10,
+    endChapter: 10,
+    relevance: 'direct',
+    title: l6(
+      'Shemitah VeYovel Ch. 10 — Sanhedrin’s First-Temple Yovel Shofar',
+      'הלכות שמיטה ויובל פרק י׳ — שופר היובל בבית דין הגדול בימי בית ראשון',
+      'הלכות שמיטה ויובל פרק י׳ — דער יובל־שופר אין בית ראשון',
+      'Chémita véYovel chap. 10 : Chofar du Jubilé au Premier Temple',
+      'Шмита ве-Йовель гл. 10: шофар Юбилейного года в Первом Храме',
+      'Shemitá y Iovel cap. 10: Shofar del Jubileo en el Primer Templo',
+    ),
+    summary: l6(
+      'Chapter 10 details the Jubilee Shofar sounded by the Great Sanhedrin on Yom Kippur during the First Temple era (10:8 notes Yovel ceased after the tribes’ exile).',
+      'פרק י׳ מתאר את תקיעת שופר היובל בידי הסנהדרין ביום הכיפורים בימי בית ראשון (וב־י׳, ח׳ מבואר שבבית שני לא נהג יובל).',
+      'פרק י׳ שילדערט דעם יובל־שופר דורך דער סנהדרין יום כיפור אין בית ראשון (אין בית שני האָט יובל ניט געגאָלטן).',
+      'Le chapitre 10 décrit la sonnerie du Chofar du Yovel par le Sanhédrin à l’époque du Premier Temple (10:8).',
+      'Глава 10 описывает трубление Сангедрина в шофар Йовеля в эпоху Первого Храма (10:8 отмечает, что во Втором Храме Йовель не действовал).',
+      'El capítulo 10 detalla el toque del Shofar de Iovel por el Sanedrín durante el Primer Templo (10:8).',
+    ),
+    action: {
+      era: 'bayis_rishon',
+      cameraPreset: 'chambers',
+      eventId: 'yovel',
+      stepId: 'yovel_shofar',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: ['mikdashShofar'],
+    },
+  },
+  {
+    id: 'rambam_shemitah_13',
+    hilchosId: 'shemitah_veyovel',
+    startChapter: 13,
+    endChapter: 13,
+    relevance: 'direct',
+    title: l6(
+      'Shemitah VeYovel Ch. 13 — Cities of the Levi’im & Eternal Dedication to Hashem',
+      'הלכות שמיטה ויובל פרק י״ג — ערי הלויים וייעוד שבט לוי למקדש',
+      'הלכות שמיטה ויובל פרק י״ג — ערי הלויים און די מדרגה פון שבט לוי',
+      'Chémita véYovel chap. 13 : villes lévitiques et consécration de Lévi',
+      'Шмита ве-Йовель гл. 13: города левитов и посвящение колена Леви',
+      'Shemitá y Iovel cap. 13: ciudades levíticas y consagración de Leví',
+    ),
+    summary: l6(
+      'Closes Sefer Zeraim with the 48 Levite cities and the celebrated declaration that every soul who dedicates itself to Hashem becomes Kodesh Kodashim like the tribe of Levi.',
+      'חותם את ספר זרעים במ״ח ערי הלויים ובמעלת שבט לוי וכל איש שנדבה רוחו לעמוד לפני ה׳ לשרתו ולהיות קודש קודשים.',
+      'פאַרענדיגט ספר זרעים מיט די 48 ערי הלויים און דעם באַרימטן סיום וועגן שבט לוי און יעדן וואָס גיט זיך איבער צו ה׳.',
+      'Clôt le Séfer Zéra’im sur les 48 villes lévitiques et la haute vocation spirituelle de la tribu de Lévi.',
+      'Завершает Сефер Зраим законами 48 городов левитов и знаменитыми словами о служении колена Леви и каждого праведника.',
+      'Concluye Sefer Zeraim con las 48 ciudades levíticas y la elevada vocación de la tribu de Leví.',
+    ),
+    action: {
+      era: 'bayis_rishon',
+      cameraPreset: 'chambers',
+      sourceId: 'leviim_roles_training',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'rambam_shemitah_1_12',
+    hilchosId: 'shemitah_veyovel',
+    startChapter: 1,
+    endChapter: 12,
+    relevance: 'related',
+    title: l6(
+      'Shemitah VeYovel — Sabbatical Rest & Jubilee Covenant of the Land',
+      'הלכות שמיטה ויובל — שבת הארץ, שמיטת כספים ושנת היובל',
+      'הלכות שמיטה ויובל — שבת הארץ און דער יובל־שופר',
+      'Chémita véYovel : repos sabbatique de la terre et Jubilé',
+      'Шмита ве-Йовель: субботний покой земли и Юбилейный год',
+      'Shemitá y Iovel: descanso sabático de la tierra y Jubileo',
+    ),
+    summary: l6(
+      'Governs the seven-year Shemitah cycle and the First-Temple Jubilee restoration proclaimed by the Sanhedrin’s Yom Kippur Shofar (Ch. 10).',
+      'הלכות שנת השמיטה והיובל שנהג בימי בית ראשון והוכרז בתקיעת שופר הסנהדרין ביום הכיפורים (פרק י׳).',
+      'הלכות שמיטה און דער יובל פון בית ראשון מיטן שופר פון דער סנהדרין יום כיפור (פרק י׳).',
+      'Régit le cycle sabbatique et le Jubilé proclamé par le Sanhédrin à l’époque du Premier Temple (chap. 10).',
+      'Излагает законы Шмиты и Йовеля эпохи Первого Храма, провозглашаемого шофаром Сангедрина (гл. 10).',
+      'Rige el ciclo sabático y el Jubileo proclamado por el Sanedrín durante el Primer Templo (cap. 10).',
+    ),
+    action: {
+      era: 'bayis_rishon',
       cameraPreset: 'chambers',
       eventId: 'yovel',
       stepId: 'yovel_shofar',
@@ -4914,26 +5627,91 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
-    id: 'rambam_shofar_sukkah_1_8',
+    id: 'rambam_shofar_sukkah_1',
     hilchosId: 'shofar_sukkah_lulav',
     startChapter: 1,
+    endChapter: 1,
+    relevance: 'direct',
+    title: l6(
+      'Shofar, Sukkah v’Lulav Ch. 1 — Gold-Rimmed Temple Shofar & Silver Trumpets',
+      'הלכות שופר וסוכה ולולב פרק א׳ — שופר המקדש המצופה זהב וחצוצרות הכסף',
+      'הלכות שופר, סוכה ולולב פרק א׳ — דער מקדש־שופר און חצוצרות',
+      'Chofar, Soukka et Loulav chap. 1 : Chofar d’or du Temple et trompettes',
+      'Шофар, Сукка и Лулав гл. 1: храмовый шофар в золоте и серебряные трубы',
+      'Shofar, Sucá y Lulav cap. 1: Shofar del Templo y trompetas de plata',
+    ),
+    summary: l6(
+      'Chapter 1 specifies the straight gold-mouthed ibex Shofar sounded on Rosh Hashanah in the Mikdash flanked by two silver trumpets.',
+      'פרק א׳ מפרט את שופר היעל הפשוט שפיו מצופה זהב התוקעים בו בראש השנה במקדש בין שתי חצוצרות כסף.',
+      'פרק א׳ שילדערט דעם מקדש־שופר באַצירט מיט גאָלד צווישן צוויי זילבערנע חצוצרות אום ראש השנה.',
+      'Le chapitre 1 décrit le Chofar à embouchure d’or sonné à Roch Hachana au Temple entre deux trompettes d’argent.',
+      'Глава 1 описывает прямой храмовый шофар с золотым мундштуком между двумя серебряными трубами в Рош а-Шана.',
+      'El capítulo 1 describe el Shofar con boquilla de oro tocado en Rosh Hashaná entre dos trompetas de plata.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'inner',
+      eventId: 'rosh_hashanah',
+      stepId: 'rh_shofar_trumpets',
+      keliId: 'chatzotzros_instruments',
+      sourceId: 'avodah_chatzotzros',
+      shittahKeys: ['mikdashShofar'],
+    },
+  },
+  {
+    id: 'rambam_shofar_sukkah_7_8',
+    hilchosId: 'shofar_sukkah_lulav',
+    startChapter: 7,
     endChapter: 8,
     relevance: 'direct',
     title: l6(
-      'Shofar, Sukkah v’Lulav — Temple Shofar, Seven-Day Lulav & Simchas Beis HaSho’evah',
-      'הלכות שופר וסוכה ולולב — שופר המקדש, לולב כל שבעה ושמחת בית השואבה',
-      'הלכות שופר, סוכה ולולב — מקדש־שופר, לולב כל שבעה און בית השואבה',
-      'Chofar, Soukka et Loulav : Chofar du Temple et Sim’hath Beith HaChoéva',
-      'Шофар, Сукка и Лулав: храмовый шофар, Лулав семь дней и Симхат Бейт а-Шоэва',
-      'Shofar, Sucá y Lulav: Shofar del Templo, Lulav siete días y Simjat Beit HaShoevá',
+      'Shofar, Sukkah v’Lulav Ch. 7–8 — Seven-Day Lulav, Aravah & Simchas Beis HaSho’evah',
+      'הלכות שופר וסוכה ולולב פרקים ז׳–ח׳ — לולב כל שבעה, ערבה ושמחת בית השואבה',
+      'הלכות שופר, סוכה ולולב פרקים ז׳–ח׳ — לולב כל שבעה און בית השואבה',
+      'Chofar, Soukka et Loulav chap. 7–8 : Loulav sept jours et Sim’hath Beith HaChoéva',
+      'Шофар, Сукка и Лулав гл. 7–8: Лулав семь дней, ива и Симхат Бейт а-Шоэва',
+      'Shofar, Sucá y Lulav caps. 7–8: Lulav siete días y Simjat Beit HaShoevá',
     ),
     summary: l6(
-      'Covers the gold-rimmed Temple Shofar, taking the Four Species all seven days in the Mikdash, and Chapter 8’s soaring description of Simchas Beis HaSho’evah.',
-      'כולל שופר המקדש המצופה זהב, נטילת לולב שבעה ימים במקדש ותיאור שמחת בית השואבה המרוממת בפרק ח׳.',
-      'דער מקדש־שופר, נטילת לולב אַלע זיבן טעג אין בית המקדש און די גרויסע שמחת בית השואבה אין פרק ח׳.',
-      'Inclut le Chofar du Temple, les Quatre Espèces pendant sept jours et la joie de Sim’hath Beith HaChoéva (chap. 8).',
-      'Описывает храмовый шофар, заповедь Лулава все семь дней в Храме и ликование Симхат Бейт а-Шоэва в гл. 8.',
-      'Incluye el Shofar del Templo, las Cuatro Especies durante siete días y el júbilo de Simjat Beit HaShoevá.',
+      'Chapters 7–8 detail taking the Four Species all seven days in the Mikdash, the willow Altar circuits, and the soaring joy of Simchas Beis HaSho’evah.',
+      'פרקים ז׳–ח׳ מפרטים נטילת לולב שבעה ימים במקדש, הקפת המזבח בערבה ושמחת בית השואבה המרוממת.',
+      'פרקים ז׳–ח׳ באַשרייבן לולב אַלע זיבן טעג אין מקדש, ערבה ביים מזבח און שמחת בית השואבה.',
+      'Les chapitres 7–8 décrivent les Quatre Espèces sept jours au Temple, les tours d’Autel et Sim’hath Beith HaChoéva.',
+      'Главы 7–8 описывают Лулав все семь дней в Храме, обходы с ивами вокруг Жертвенника и Симхат Бейт а-Шоэва.',
+      'Los capítulos 7–8 detallan las Cuatro Especies siete días en el Templo, circuitos con sauces y Simjat Beit HaShoevá.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'court',
+      eventId: 'sukkos',
+      stepId: 'sukkos_torch_dance',
+      storyId: 'rabban_gamliel_shohevah',
+      keliId: 'shohevah_lampstands',
+      sourceId: 'shohevah_lampstands',
+      shittahKeys: ['mikdashShofar', 'sukkosAravahCircuit'],
+    },
+  },
+  {
+    id: 'rambam_shofar_sukkah_2_6',
+    hilchosId: 'shofar_sukkah_lulav',
+    startChapter: 2,
+    endChapter: 6,
+    relevance: 'related',
+    title: l6(
+      'Shofar, Sukkah v’Lulav Ch. 2–6 — Festival Shofar & Sukkah Rejoicing in Jerusalem',
+      'הלכות שופר וסוכה ולולב פרקים ב׳–ו׳ — מצוות השופר והסוכה ברגל',
+      'הלכות שופר, סוכה ולולב פרקים ב׳–ו׳ — שופר און סוכה אום יום טוב',
+      'Chofar, Soukka et Loulav chap. 2–6 : lois du Chofar et de la Soukka',
+      'Шофар, Сукка и Лулав гл. 2–6: законы шофара и сукки в праздники',
+      'Shofar, Sucá y Lulav caps. 2–6: leyes del Shofar y la Sucá festiva',
+    ),
+    summary: l6(
+      'Covers Shofar blasts and building kosher Sukkos for the pilgrimage crowds filling Jerusalem ahead of Simchas Beis HaSho’evah (Ch. 7–8).',
+      'הלכות תקיעת שופר ובניין הסוכה להמוני עולי הרגל בירושלים לקראת שמחת בית השואבה (פרקים ז׳–ח׳).',
+      'הלכות שופר און סוכה פאַר די עולי רגלים אין ירושלים צו שמחת בית השואבה (פרקים ז׳–ח׳).',
+      'Lois du Chofar et de la Soukka pour les pèlerins réunis à Jérusalem autour du Sanctuaire (chap. 7–8).',
+      'Законы трубления в шофар и устройства сукки для паломников Иерусалима к Симхат Бейт а-Шоэва (гл. 7–8).',
+      'Leyes del Shofar y la Sucá para los peregrinos reunidos en Jerusalén ante Simjat Beit HaShoevá (caps. 7–8).',
     ),
     action: {
       era: 'bayis_sheni',
@@ -4980,18 +5758,18 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
-    id: 'rambam_kiddush_1_19',
+    id: 'rambam_kiddush_1_5',
     hilchosId: 'kiddush_hachodesh',
     startChapter: 1,
-    endChapter: 19,
+    endChapter: 5,
     relevance: 'direct',
     title: l6(
-      'Kiddush HaChodesh — Sanhedrin New Moon Court & Olive-Wood Beacons',
-      'הלכות קידוש החודש — בית דין הגדול, עדות החודש והמשואות',
-      'הלכות קידוש החודש — דער בית דין, עדות החודש און די משואות',
-      'Kiddouch Ha’Hodech : tribunal de la nouvelle lune et signaux de feu',
-      'Кидуш а-Ходеш: суд новолуния и сигнальные костры на вершинах',
-      'Kidush HaJodesh: tribunal de luna nueva y antorchas de señalización',
+      'Kiddush HaChodesh Ch. 1–5 — Sanhedrin New Moon Court & Olive-Wood Beacons',
+      'הלכות קידוש החודש פרקים א׳–ה׳ — בית דין הגדול, עדות החודש והמשואות',
+      'הלכות קידוש החודש פרקים א׳–ה׳ — דער בית דין, עדות החודש און משואות',
+      'Kiddouch Ha’Hodech chap. 1–5 : tribunal de la nouvelle lune et signaux de feu',
+      'Кидуш а-Ходеш гл. 1–5: суд новолуния и сигнальные костры на вершинах',
+      'Kidush HaJodesh caps. 1–5: tribunal de luna nueva y antorchas de señalización',
     ),
     summary: l6(
       'The Great Sanhedrin cross-examines crescent-moon witnesses in Jerusalem, proclaims “Mekudash!”, and sends fire beacons from Har HaMishchah to Babylon.',
@@ -5011,50 +5789,141 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
-    id: 'rambam_taaniyos_1_5',
-    hilchosId: 'taaniyos',
-    startChapter: 1,
-    endChapter: 5,
-    relevance: 'direct',
+    id: 'rambam_kiddush_6_19',
+    hilchosId: 'kiddush_hachodesh',
+    startChapter: 6,
+    endChapter: 19,
+    relevance: 'related',
     title: l6(
-      'Hilchos Ta’aniyos — Fast Trumpets & The Four Fasts of the Churban',
-      'הלכות תעניות — חצוצרות התענית וארבעת צומות החורבן',
-      'הלכות תעניות — די חצוצרות ביי אַ תענית און די פיר צומות פונעם חורבן',
-      'Hilkhot Ta’anioth : trompettes de jeûne et quatre jeûnes du Temple',
-      'Законы Таанийот: трубы постов и четыре поста разрушения Храма',
-      'Hiljot Taaniot: trompetas de ayuno y los cuatro ayunos del Templo',
+      'Kiddush HaChodesh Ch. 6–19 — Astronomical Calculations Supporting the Sanhedrin Court',
+      'הלכות קידוש החודש פרקים ו׳–י״ט — חשבון המולדות וראיית הלבנה לבית דין',
+      'הלכות קידוש החודש פרקים ו׳–י״ט — חשבונות הלבנה פאַרן בית דין הגדול',
+      'Kiddouch Ha’Hodech chap. 6–19 : calculs astronomiques du calendrier sacré',
+      'Кидуш а-Ходеш гл. 6–19: астрономические расчёты календаря Сангедрина',
+      'Kidush HaJodesh caps. 6–19: cálculos astronómicos del calendario del Sanedrín',
     ),
     summary: l6(
-      'Silver trumpets summon prayer in times of distress, while Chapter 5 codifies the four fasts mourning the siege, breach, and destruction of the Beis HaMikdash.',
-      'חצוצרות הכסף קוראות לתפילה בעת צרה, ופרק ה׳ קובע את ארבעת הצומות על המצור, הבקעת העיר וחורבן הבית.',
-      'זילבערנע חצוצרות רופן צו תפילה אין אַן עת צרה, און פרק ה׳ שילדערט די פיר צומות פונעם חורבן.',
-      'Les trompettes d’argent appellent à la prière et le chapitre 5 codifie les quatre jeûnes du deuil du Temple.',
-      'Серебряные трубы призывают к молитве в беде, а 5-я глава излагает законы четырёх постов о разрушении Храма.',
-      'Las trompetas de plata convocan a la plegaria y el capítulo 5 codifica los cuatro ayunos por el Templo.',
+      'Mathematical astronomy used by the Great Sanhedrin to verify crescent sightings and fix the calendar of Sanctuary Rosh Chodesh and festival offerings.',
+      'חשבונות התכונה שבהם בדקה הסנהדרין את עדי הלבנה וקבעה את מועדי קרבנות המוספין במקדש.',
+      'די אסטראָנאָמישע חשבונות מיט וועלכע די סנהדרין האָט געפּרופט די עדי החודש פאַר די מועדים.',
+      'Calculs astronomiques employés par le Sanhédrin pour vérifier les témoins et fixer le calendrier des offrandes.',
+      'Астрономические расчёты, которыми Сангедрин проверял свидетелей и устанавливал календарь храмовых праздников.',
+      'Cálculos astronómicos empleados por el Sanedrín para verificar testigos y fijar el calendario de ofrendas.',
     ),
     action: {
       era: 'bayis_sheni',
-      cameraPreset: 'mount',
+      cameraPreset: 'chambers',
+      eventId: 'kiddush_hachodesh',
+      stepId: 'kh_mekudash',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'rambam_taaniyos_1',
+    hilchosId: 'taaniyos',
+    startChapter: 1,
+    endChapter: 1,
+    relevance: 'direct',
+    title: l6(
+      'Hilchos Ta’aniyos Ch. 1 — Silver Trumpets Summoning Prayer in Distress',
+      'הלכות תעניות פרק א׳ — תקיעת חצוצרות הכסף במקדש בעת צרה',
+      'הלכות תעניות פרק א׳ — זילבערנע חצוצרות בעת צרה אין בית המקדש',
+      'Hilkhot Ta’anioth chap. 1 : trompettes d’argent en temps de détresse',
+      'Законы Таанийот гл. 1: серебряные трубы в час бедствия',
+      'Hiljot Taaniot cap. 1: trompetas de plata en tiempos de aflicción',
+    ),
+    summary: l6(
+      'Chapter 1 codifies the Torah command (Bamidbar 10:9) to sound the silver Chatzotzros trumpets and cry out before Hashem whenever distress befalls Israel.',
+      'פרק א׳ קובע את מצוות העשה מהתורה לזעוק ולהריע בחצוצרות הכסף (במדבר י׳, ט׳) על כל צרה שתבוא על הציבור.',
+      'פרק א׳ באַפעלט צו שרייען און בלאָזן אין די זילבערנע חצוצרות (במדבר י׳, ט׳) ביי יעדער צרה.',
+      'Le chapitre 1 codifie le commandement de sonner des trompettes d’argent (Nombres 10:9) et de prier en temps d’épreuve.',
+      'Глава 1 излагает заповедь трубить в серебряные трубы (Бамидбар 10:9) и взывать в молитве при общественном бедствии.',
+      'El capítulo 1 codifica el precepto de tocar las trompetas de plata (Bamidbar 10:9) y clamar ante la aflicción.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'inner',
       eventId: 'maamad_taanis',
       stepId: 'maamad_fast_trumpets',
+      sourceId: 'avodah_chatzotzros',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'rambam_taaniyos_5',
+    hilchosId: 'taaniyos',
+    startChapter: 5,
+    endChapter: 5,
+    relevance: 'direct',
+    title: l6(
+      'Hilchos Ta’aniyos Ch. 5 — The Four Fasts of the Churban & Remembrance of Jerusalem (5:12)',
+      'הלכות תעניות פרק ה׳ — ארבעת צומות החורבן וזכר ירושלים (ה׳, י״ב)',
+      'הלכות תעניות פרק ה׳ — די פיר צומות פונעם חורבן און זכר לחורבן (ה׳, י״ב)',
+      'Hilkhot Ta’anioth chap. 5 : les quatre jeûnes du Temple et le souvenir de Jérusalem (5:12)',
+      'Законы Таанийот гл. 5: четыре поста разрушения Храма и память об Иерусалиме (5:12)',
+      'Hiljot Taaniot cap. 5: los cuatro ayunos del Templo y el recuerdo de Jerusalén (5:12)',
+    ),
+    summary: l6(
+      'Chapter 5 codifies the four fasts mourning the siege, breach, and destruction of the Beis HaMikdash, plus the timeless customs remembering Jerusalem (5:12–14).',
+      'פרק ה׳ קובע את ארבעת הצומות על המצור, הבקעת העיר וחורבן שני בתי המקדש, ותקנות זכר לחורבן בירושלים (ה׳, י״ב–י״ד).',
+      'פרק ה׳ שילדערט די פיר צומות אויפן חורבן בית המקדש און די תקנות פון זכר לחורבן (ה׳, י״ב–י״ד).',
+      'Le chapitre 5 codifie les quatre jeûnes du deuil du Temple ainsi que les coutumes perpétuant le souvenir de Jérusalem (5:12).',
+      'Глава 5 излагает законы четырёх постов о разрушении Храма и обычаи вечной памяти об Иерусалиме (5:12–14).',
+      'El capítulo 5 codifica los cuatro ayunos por la destrucción del Templo y las costumbres en memoria de Jerusalén (5:12).',
+    ),
+    action: {
+      era: 'bayis_rishon',
+      cameraPreset: 'mount',
       storyId: 'tishah_beav',
       sourceId: 'tishah_beav_churban',
       shittahKeys: [],
     },
   },
   {
-    id: 'rambam_megillah_chanukah_1_4',
+    id: 'rambam_taaniyos_2_4',
+    hilchosId: 'taaniyos',
+    startChapter: 2,
+    endChapter: 4,
+    relevance: 'related',
+    title: l6(
+      'Hilchos Ta’aniyos Ch. 2–4 — Public Fast Orders & Shofar/Trumpet Responses',
+      'הלכות תעניות פרקים ב׳–ד׳ — סדר התעניות, השופרות ותפילת הציבור',
+      'הלכות תעניות פרקים ב׳–ד׳ — סדר התעניות און תפילת הציבור',
+      'Hilkhot Ta’anioth chap. 2–4 : ordre des jeûnes publics et prières',
+      'Законы Таанийот гл. 2–4: порядок общественных постов и молитв',
+      'Hiljot Taaniot caps. 2–4: orden de los ayunos públicos y plegarias',
+    ),
+    summary: l6(
+      'Outlines communal fasts for rain and deliverance, distinguishing Temple trumpet responses from public square Shofar blasts.',
+      'מפרט את סדר התעניות על הגשמים והצרות ומבחין בין תקיעות החצוצרות במקדש לשופרות ברחובה של עיר.',
+      'שילדערט די תעניות על הגשמים און דעם חילוק צווישן חצוצרות אין מקדש און שופרות אין שטאָט.',
+      'Décrit les jeûnes publics pour la pluie et distingue les sonneries de trompettes du Temple des Chofaroth publics.',
+      'Описывает общественные посты о дожде и различает храмовые трубы от шофаров на городской площади.',
+      'Describe los ayunos públicos por lluvia y distingue las trompetas del Templo de los shofarot en la plaza.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'inner',
+      eventId: 'maamad_taanis',
+      stepId: 'maamad_fast_trumpets',
+      sourceId: 'maamados_delegations',
+      shittahKeys: [],
+    },
+  },
+  {
+    id: 'rambam_megillah_chanukah_3_4',
     hilchosId: 'megillah_chanukah',
-    startChapter: 1,
+    startChapter: 3,
     endChapter: 4,
     relevance: 'direct',
     title: l6(
-      'Megillah v’Chanukah — Rededicating the Second Temple & Menorah Miracle',
-      'הלכות מגילה וחנוכה — טיהור בית שני ונס המנורה בימי החשמונאים',
-      'הלכות מגילה וחנוכה — טיהור בית שני און דער נס פון דער מנורה',
-      'Méguila et Hanouka : purification du Second Temple et Ménorah',
-      'Мегила и Ханука: очищение Второго Храма и чудо Меноры',
-      'Meguilá y Janucá: purificación del Segundo Templo y Menorá',
+      'Megillah v’Chanukah Ch. 3–4 — Rededicating the Second Temple & Menorah Miracle',
+      'הלכות מגילה וחנוכה פרקים ג׳–ד׳ — טיהור בית שני ונס המנורה בימי החשמונאים',
+      'הלכות מגילה וחנוכה פרקים ג׳–ד׳ — טיהור בית שני און דער נס פון דער מנורה',
+      'Méguila et Hanouka chap. 3–4 : purification du Second Temple et Ménorah',
+      'Мегила и Ханука гл. 3–4: очищение Второго Храма и чудо Меноры',
+      'Meguilá y Janucá caps. 3–4: purificación del Segundo Templo y Menorá',
     ),
     summary: l6(
       'Chapters 3–4 celebrate the Hasmonean victory on 25 Kislev, the rededication of the Mizbeach, and the eight-day miracle of the pure olive oil.',
@@ -5073,6 +5942,35 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       keliId: 'menorah',
       sourceId: 'ezra_hasmonean_menorah',
       shittahKeys: ['menorahEmergency'],
+    },
+  },
+  {
+    id: 'rambam_megillah_chanukah_1_2',
+    hilchosId: 'megillah_chanukah',
+    startChapter: 1,
+    endChapter: 2,
+    relevance: 'related',
+    title: l6(
+      'Megillah v’Chanukah Ch. 1–2 — Reading Megillas Esther & Walled Jerusalem',
+      'הלכות מגילה וחנוכה פרקים א׳–ב׳ — מקרא מגילה וקדושת ירושלים המוקפת חומה',
+      'הלכות מגילה וחנוכה פרקים א׳–ב׳ — מגילת אסתר און ירושלים מוקפת חומה',
+      'Méguila et Hanouka chap. 1–2 : lecture de la Méguila et Jérusalem fortifiée',
+      'Мегила и Ханука гл. 1–2: чтение Мегилы и окружённый стеной Иерусалим',
+      'Meguilá y Janucá caps. 1–2: lectura de Meguilá y Jerusalén amurallada',
+    ),
+    summary: l6(
+      'Chapters 1–2 establish Purim reading rules distinguishing walled cities like Jerusalem — celebrating Israel’s deliverance ahead of the Second Temple’s rebuilding.',
+      'פרקים א׳–ב׳ קובעים את הלכות קריאת המגילה וייחודה של ירושלים המוקפת חומה ערב השלמת בניין בית שני.',
+      'פרקים א׳–ב׳ שטעלן פעסט די הלכות פון מגילה און דעם ייחוס פון ירושלים המוקפת חומה.',
+      'Les chapitres 1–2 fixent la lecture de Pourim et le statut des villes fortifiées telle Jérusalem avant l’achèvement du Second Temple.',
+      'Главы 1–2 излагают законы чтения Мегилы и особый статус Иерусалима, окружённого стеной со времён Йеошуа.',
+      'Los capítulos 1–2 rigen la lectura de Purim y el estatus de ciudades amuralladas como Jerusalén.',
+    ),
+    action: {
+      era: 'bayis_sheni_ezra',
+      cameraPreset: 'mount',
+      sourceId: 'ten_laws_jerusalem',
+      shittahKeys: [],
     },
   },
 
@@ -5136,7 +6034,6 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
       cameraPreset: 'ulam',
       sequenceId: 'tamid',
       stageId: 'daily_birkas_kohanim_shir',
-      storyId: 'kibbutz_galuyos_birkas_kohanim',
       sourceId: 'avodah_birchas_kohanim',
       shittahKeys: ['birchasKohanimHeight'],
     },
@@ -5144,18 +6041,18 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
 
   // === SEFER SHOFTIM (100% of all 5 Hilchos — active Dec 2026 & Jan 2027!) ===
   {
-    id: 'rambam_sanhedrin_1_26',
+    id: 'rambam_sanhedrin_1',
     hilchosId: 'sanhedrin',
     startChapter: 1,
-    endChapter: 26,
+    endChapter: 1,
     relevance: 'direct',
     title: l6(
-      'Hilchos Sanhedrin — The Great Court of 71 in Lishkas HaGazis',
-      'הלכות סנהדרין — בית דין הגדול של ע״א בלשכת הגזית ושלושת בתי הדין',
-      'הלכות סנהדרין — די סנהדרין גדולה אין לשכת הגזית און די דריי בתי דין',
-      'Hilkhot Sanhédrin : le Grand Sanhédrin à la Lichkath HaGazith',
-      'Законы Сангедрина: Великий суд из 71 судьи в Лишкат а-Газит',
-      'Hiljot Sanedrín: el Gran Tribunal de 71 en Lishkat HaGazit',
+      'Hilchos Sanhedrin Ch. 1 — The Great Court of 71 in Lishkas HaGazis & Three Batei Din',
+      'הלכות סנהדרין פרק א׳ — בית דין הגדול של ע״א בלשכת הגזית ושלושת בתי הדין',
+      'הלכות סנהדרין פרק א׳ — די סנהדרין גדולה אין לשכת הגזית און די דריי בתי דין',
+      'Hilkhot Sanhédrin chap. 1 : le Grand Sanhédrin à la Lichkath HaGazith',
+      'Законы Сангедрина гл. 1: Великий суд из 71 судьи в Лишкат а-Газит',
+      'Hiljot Sanedrín cap. 1: el Gran Tribunal de 71 en Lishkat HaGazit',
     ),
     summary: l6(
       'Three tiered courts preside on Har HaBayis: 23 judges at the Mount entrance, 23 at the Azarah gate, and the Supreme Sanhedrin of 71 in Lishkas HaGazis.',
@@ -5176,11 +6073,75 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
+    id: 'rambam_sanhedrin_14',
+    hilchosId: 'sanhedrin',
+    startChapter: 14,
+    endChapter: 14,
+    relevance: 'direct',
+    title: l6(
+      'Hilchos Sanhedrin Ch. 14 — Capital Jurisdiction Tied Exclusively to Lishkas HaGazis',
+      'הלכות סנהדרין פרק י״ד — דיני נפשות תלויים בישיבת הסנהדרין בלשכת הגזית',
+      'הלכות סנהדרין פרק י״ד — דיני נפשות נאָר ווען סנהדרין זיצט אין לשכת הגזית',
+      'Hilkhot Sanhédrin chap. 14 : juridiction liée à la Lichkath HaGazith',
+      'Законы Сангедрина гл. 14: судебная власть связана с Лишкат а-Газит',
+      'Hiljot Sanedrín cap. 14: jurisdicción vinculada a Lishkat HaGazit',
+    ),
+    summary: l6(
+      'Chapter 14:11–13 rules that capital cases may be tried anywhere in Israel only while the Great Sanhedrin is seated in Lishkas HaGazis beside the Altar.',
+      'פרק י״ד (י״א–י״ג) פוסק שאין דנים דיני נפשות אלא בזמן שהסנהדרין יושבת במקומה בלשכת הגזית סמוך למזבח.',
+      'פרק י״ד פּסקנט אַז דיני נפשות מעג מען דן זיין נאָר ווען די סנהדרין זיצט אין לשכת הגזית לעבן מזבח.',
+      'Le chapitre 14 statue que les causes capitales ne se jugent que tant que le Grand Sanhédrin siège à la Lichkath HaGazith.',
+      'Глава 14 постановляет, что дела о смертной казни рассматриваются лишь пока Сангедрин заседает в Лишкат а-Газит.',
+      'El capítulo 14 dictamina que las causas capitales solo se juzgan mientras el Gran Sanedrín sesiona en Lishkat HaGazit.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      storyId: 'sanhedrin_gazis',
+      eventId: 'sanhedrin_urim',
+      stepId: 'sanhedrin_lineage',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: ['gazisPartitionSeating'],
+    },
+  },
+  {
+    id: 'rambam_sanhedrin_2_26',
+    hilchosId: 'sanhedrin',
+    startChapter: 2,
+    endChapter: 26,
+    relevance: 'related',
+    title: l6(
+      'Hilchos Sanhedrin — Judicial Procedure Anchored in Lishkas HaGazis',
+      'הלכות סנהדרין — סדרי המשפט ודייני ישראל הנמשכים מלשכת הגזית',
+      'הלכות סנהדרין — סדרי המשפט הנמשכים פון לשכת הגזית',
+      'Hilkhot Sanhédrin : procédure judiciaire ancrée dans la Lichkath HaGazith',
+      'Законы Сангедрина: судопроизводство, опирающееся на Лишкат а-Газит',
+      'Hiljot Sanedrín: procedimiento judicial anclado en Lishkat HaGazit',
+    ),
+    summary: l6(
+      'Codifies judicial qualifications, courtroom procedure, and penalties deriving authority from the Great Sanhedrin seated alongside the Azarah (Ch. 1, 14).',
+      'מפרט את תכונות הדיינים, סדרי הדין והעונשים השואבים את סמכותם מהסנהדרין הגדולה בלשכת הגזית (פרקים א׳ וי״ד).',
+      'דינים פון דיינים און סדרי משפט וואָס ציען זייער כוח פון דער סנהדרין אין לשכת הגזית (פרקים א׳ וי״ד).',
+      'Codifie les qualités des juges et la procédure judiciaire puisant son autorité au Grand Sanhédrin (chap. 1, 14).',
+      'Излагает требования к судьям и судебный порядок, основанный на власти Великого Сангедрина у Азары (гл. 1, 14).',
+      'Codifica las cualidades de los jueces y el procedimiento judicial emanado del Gran Sanedrín (caps. 1 y 14).',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      storyId: 'sanhedrin_gazis',
+      eventId: 'sanhedrin_urim',
+      stepId: 'sanhedrin_lineage',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: ['gazisPartitionSeating'],
+    },
+  },
+  {
     id: 'rambam_eidus_1_22',
     hilchosId: 'eidus',
     startChapter: 1,
     endChapter: 22,
-    relevance: 'direct',
+    relevance: 'related',
     title: l6(
       'Hilchos Eidus — Witness Cross-Examination Before the Har HaBayis Courts',
       'הלכות עדות — דרישה וחקירה של העדים בפני בתי הדין שבהר הבית',
@@ -5206,26 +6167,26 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
-    id: 'rambam_mamrim_1_7',
+    id: 'rambam_mamrim_1',
     hilchosId: 'mamrim',
     startChapter: 1,
-    endChapter: 7,
+    endChapter: 1,
     relevance: 'direct',
     title: l6(
-      'Hilchos Mamrim — Supreme Legislative Seat in Lishkas HaGazis',
-      'הלכות ממרים — מרכז ההוראה העליון בלשכת הגזית ״מן המקום ההוא״',
-      'הלכות ממרים — דער העכסטער בית דין אין לשכת הגזית',
-      'Hilkhot Mamrim : autorité suprême de la Lichkath HaGazith',
-      'Законы Мамрим: верховная власть Сангедрина в Лишкат а-Газит',
-      'Hiljot Mamrim: autoridad legislativa suprema en Lishkat HaGazit',
+      'Hilchos Mamrim Ch. 1 — Supreme Legislative Seat in Lishkas HaGazis',
+      'הלכות ממרים פרק א׳ — מרכז ההוראה העליון בלשכת הגזית ״מן המקום ההוא״',
+      'הלכות ממרים פרק א׳ — דער העכסטער בית דין אין לשכת הגזית',
+      'Hilkhot Mamrim chap. 1 : autorité suprême de la Lichkath HaGazith',
+      'Законы Мамрим гл. 1: верховная власть Сангедрина в Лишкат а-Газит',
+      'Hiljot Mamrim cap. 1: autoridad legislativa suprema en Lishkat HaGazit',
     ),
     summary: l6(
-      'The Great Sanhedrin in Lishkas HaGazis is the root of Oral Law: “You shall ascend to the place that Hashem chooses” (Devarim 17:8–11).',
-      'בית דין הגדול שבלשכת הגזית הוא עיקר תורה שבעל פה — ״וקמת ועלית אל המקום אשר יבחר ה׳״ (דברים י״ז, ח׳).',
-      'דער בית דין הגדול אין לשכת הגזית איז דער יסוד פון תורה שבעל פה — ״אל המקום אשר יבחר ה׳״.',
-      'Le Grand Sanhédrin de la Lichkath HaGazith est le pilier de la Loi orale : « Tu monteras au lieu qu’Hachem choisira ».',
-      'Великий Сангедрин в Лишкат а-Газит — основа Устной Торы: «Взойди к месту, которое изберёт Вс-вышний».',
-      'El Gran Sanedrín de Lishkat HaGazit es el pilar de la Ley Oral: «Subirás al lugar que Hashem elija».',
+      'Chapter 1 opens with the Great Sanhedrin in Lishkas HaGazis as the root of Oral Law: “You shall ascend to the place that Hashem chooses” (Devarim 17:8–11).',
+      'פרק א׳ פותח בבית דין הגדול שבלשכת הגזית כעיקר תורה שבעל פה — ״וקמת ועלית אל המקום אשר יבחר ה׳״ (דברים י״ז, ח׳).',
+      'פרק א׳ הייבט אָן מיטן בית דין הגדול אין לשכת הגזית אַלס יסוד פון תורה שבעל פה — ״אל המקום אשר יבחר ה׳״.',
+      'Le chapitre 1 place le Grand Sanhédrin de la Lichkath HaGazith au cœur de la Loi orale : « Tu monteras au lieu qu’Hachem choisira ».',
+      'Глава 1 открывается Великим Сангедрином в Лишкат а-Газит как основой Устной Торы: «Взойди к месту, которое изберёт Вс-вышний».',
+      'El capítulo 1 sitúa al Gran Sanedrín de Lishkat HaGazit como raíz de la Ley Oral: «Subirás al lugar que Hashem elija».',
     ),
     action: {
       era: 'bayis_sheni',
@@ -5238,31 +6199,123 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
+    id: 'rambam_mamrim_3',
+    hilchosId: 'mamrim',
+    startChapter: 3,
+    endChapter: 3,
+    relevance: 'direct',
+    title: l6(
+      'Hilchos Mamrim Ch. 3 — Zaken Mamrei & Three Har HaBayis Courts',
+      'הלכות ממרים פרק ג׳ — זקן ממרא ושלושת בתי הדין שבהר הבית',
+      'הלכות ממרים פרק ג׳ — זקן ממרא און די דריי בתי דין אויפן הר הבית',
+      'Hilkhot Mamrim chap. 3 : l’Ancien rebelle et les trois cours du Mont du Temple',
+      'Законы Мамрим гл. 3: непокорный старейшина и три суда Храмовой горы',
+      'Hiljot Mamrim cap. 3: el anciano rebelde y los tres tribunales del Monte',
+    ),
+    summary: l6(
+      'Chapter 3:8 details the exact three-court ascent on Har HaBayis to Lishkas HaGazis when resolving a halachic dispute of a Zaken Mamrei.',
+      'פרק ג׳ (ח׳) מפרט את שלושת בתי הדין בהר הבית — מפתח הר הבית לפתח העזרה ועד לשכת הגזית — בבירור הלכה.',
+      'פרק ג׳ (ח׳) שילדערט די דריי בתי דין אויפן הר הבית ביז לשכת הגזית ביים בירור הלכה.',
+      'Le chapitre 3:8 décrit les trois cours successives du Mont du Temple jusqu’à la Lichkath HaGazith.',
+      'Глава 3:8 описывает три ступени судов на Храмовой горе вплоть до Лишкат а-Газит при разрешении спора.',
+      'El capítulo 3:8 detalla los tres tribunales del Monte del Templo hasta Lishkat HaGazit.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      storyId: 'sanhedrin_gazis',
+      eventId: 'sanhedrin_urim',
+      stepId: 'sanhedrin_lineage',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: ['gazisPartitionSeating'],
+    },
+  },
+  {
+    id: 'rambam_mamrim_2_7',
+    hilchosId: 'mamrim',
+    startChapter: 2,
+    endChapter: 7,
+    relevance: 'related',
+    title: l6(
+      'Hilchos Mamrim — Authority of the Great Court & Honor of Parents',
+      'הלכות ממרים — סמכות בית דין הגדול, כיבוד אב ואם ושרשרת המסורה',
+      'הלכות ממרים — סמכות בית דין הגדול און כיבוד אב ואם',
+      'Hilkhot Mamrim : autorité du Grand Sanhédrin et honneur des parents',
+      'Законы Мамрим: полномочия Великого суда и почитание родителей',
+      'Hiljot Mamrim: autoridad del Gran Tribunal y honra a los padres',
+    ),
+    summary: l6(
+      'Expands the legislative authority of the Great Sanhedrin in Lishkas HaGazis (Ch. 1–3) alongside honoring parents and upholding Torah tradition.',
+      'מרחיב את סמכות בית דין הגדול בלשכת הגזית (פרקים א׳–ג׳) לצד מצוות כיבוד אב ואם ושמירת המסורה.',
+      'ברייטערט אויס די סמכות פון דער סנהדרין אין לשכת הגזית (פרקים א׳–ג׳) און כיבוד אב ואם.',
+      'Développe l’autorité législative du Grand Sanhédrin de la Lichkath HaGazith (chap. 1–3) et l’honneur des parents.',
+      'Развивает законодательную власть Сангедрина в Лишкат а-Газит (гл. 1–3) и заповедь почитания родителей.',
+      'Desarrolla la autoridad del Gran Sanedrín de Lishkat HaGazit (caps. 1–3) y la honra a los padres.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'chambers',
+      storyId: 'sanhedrin_gazis',
+      eventId: 'sanhedrin_urim',
+      stepId: 'sanhedrin_lineage',
+      sourceId: 'sanhedrin_lineage_urim_rite',
+      shittahKeys: ['gazisPartitionSeating'],
+    },
+  },
+  {
+    id: 'rambam_aveilus_3',
+    hilchosId: 'aveilus',
+    startChapter: 3,
+    endChapter: 3,
+    relevance: 'direct',
+    title: l6(
+      'Hilchos Aveilus Ch. 3 — Kohen & Kohen Gadol Corpse-Tumah Sanctity Laws',
+      'הלכות אבל פרק ג׳ — איסור טומאת מת לכהן הדיוט ולכהן גדול במקדש',
+      'הלכות אבל פרק ג׳ — איסור טומאת מת פאַר כהנים און כהן גדול',
+      'Hilkhot Ével chap. 3 : pureté sacerdotale des Kohanim et du Kohen Gadol',
+      'Законы Авелут гл. 3: запрет ритуальной нечистоты коэнов и первосвященника',
+      'Hiljot Avelut cap. 3: leyes de pureza sacerdotal del Kohén y del Kohén Gadol',
+    ),
+    summary: l6(
+      'Chapter 3 codifies the Torah’s strict corpse-Tumah prohibitions for ordinary Kohanim (restricted to seven close relatives) and the Kohen Gadol, guarding their readiness for Sanctuary Avodah.',
+      'פרק ג׳ מפרט את איסור טומאת מת לכהן הדיוט (המותר רק לשבעה קרובים) ואיסורו המוחלט של הכהן הגדול, לשמירת קדושת העבודה במקדש.',
+      'פרק ג׳ באַהאַנדלט דעם איסור פון טומאת מת פאַר אַ כהן הדיוט און דעם שטרענגן איסור פאַרן כהן גדול צוליב דער עבודה.',
+      'Le chapitre 3 codifie l’interdiction d’impureté rituelle pour les Kohanim et le Kohen Gadol, préservant leur aptitude au service du Temple.',
+      'Глава 3 кодифицирует строгие запреты нечистоты от умершего для коэнов и первосвященника ради святости храмового служения.',
+      'El capítulo 3 codifica las prohibiciones de impureza ritual para los Kohanim y el Kohén Gadol, resguardando el servicio del Santuario.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'heichal',
+      sourceId: 'kohen_gadol_special_laws',
+      shittahKeys: [],
+    },
+  },
+  {
     id: 'rambam_aveilus_1_14',
     hilchosId: 'aveilus',
     startChapter: 1,
     endChapter: 14,
     relevance: 'contextual',
     title: l6(
-      'Hilchos Aveilus — Priestly Purity Restrictions & Mourning for the Churban',
-      'הלכות אבל — דיני טומאת כהנים, אונן במקדש ואבלות על החורבן',
-      'הלכות אבל — דיני טומאת כהנים און אבלות אויפן חורבן',
-      'Hilkhot Ével : lois des Kohanim endeuillés et deuil du Temple',
-      'Законы Авелут: траур коэнов в Храме и скорбь о разрушении',
-      'Hiljot Avelut: leyes de duelo sacerdotal y duelo por el Templo',
+      'Hilchos Aveilus — Priestly Sanctity (Ch. 3) & Rending Garments Over Jerusalem (Ch. 9)',
+      'הלכות אבל — קדושת הכהנים (פרק ג׳) וקריעה על חורבן ירושלים והמקדש (פרק ט׳)',
+      'הלכות אבל — קדושת כהנים (פרק ג׳) און קריעה אויף ירושלים ובית המקדש (פרק ט׳)',
+      'Hilkhot Ével : pureté des Kohanim (chap. 3) et deuil de Jérusalem (chap. 9)',
+      'Законы Авелут: чистота коэнов (гл. 3) и скорбь о разрушенном Храме (гл. 9)',
+      'Hiljot Avelut: pureza sacerdotal (cap. 3) y duelo por Jerusalén (cap. 9)',
     ),
     summary: l6(
-      'Chapters 2–3 set the sanctity rules of a Kohen and Kohen Gadol regarding corpse Tumah and service as an Onen, while Ch. 5 recalls mourning for Jerusalem.',
-      'פרקים ב׳–ג׳ מבררים איסור טומאת כהנים ועבודת כהן גדול אונן במקדש, ופרק ה׳ עוסק בזכר לחורבן.',
-      'פרקים ב׳–ג׳ באַהאַנדלען דינים פון כהנים און כהן גדול ביי טומאה, און פרק ה׳ — זכר לחורבן.',
-      'Les chapitres 2–3 fixent les règles de pureté du Kohen Gadol et le chapitre 5 évoque le deuil du Sanctuaire.',
-      'Главы 2–3 определяют законы чистоты коэнов и первосвященника в трауре, а 5-я глава — память о разрушении Храма.',
-      'Los capítulos 2–3 rigen la pureza del Kohén Gadol en duelo y el capítulo 5 recuerda el duelo por el Templo.',
+      'Codifies Kohen and Kohen Gadol Tumah restrictions (Ch. 3) and rending garments upon seeing the ruined cities of Judea, Jerusalem, and the Mikdash (Aveilus 9:16; cf. Ta’aniyos 5:12).',
+      'מבאר דיני טומאת כהנים וכהן גדול (פרק ג׳) וקריעה על ערי יהודה, ירושלים ובית המקדש בחורבנם (אבל ט׳, ט״ז; השווה תעניות ה׳, י״ב).',
+      'באַהאַנדלט דיני טומאת כהנים וכהן גדול (פרק ג׳) און קריעה ביים זען ירושלים ובית המקדש בחורבנם (אבל ט׳, ט״ז; עיין תעניות ה׳, י״ב).',
+      'Codifie les lois d’impureté des Kohanim (chap. 3) et le déchirement des vêtements devant Jérusalem et le Temple en ruines (9:16 ; cf. Ta’anioth 5:12).',
+      'Излагает законы чистоты коэнов и первосвященника (гл. 3) и надрыв одежд при виде Иерусалима и Храма в запустении (9:16; ср. Таанийот 5:12).',
+      'Codifica las leyes de pureza del Kohén Gadol (cap. 3) y el rasgado de vestiduras ante Jerusalén y el Templo destruidos (9:16; cf. Taaniot 5:12).',
     ),
     action: {
       era: 'bayis_sheni',
-      cameraPreset: 'mount',
-      storyId: 'tishah_beav',
+      cameraPreset: 'heichal',
       sourceId: 'kohen_gadol_special_laws',
       shittahKeys: [],
     },
@@ -5275,19 +6328,19 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     relevance: 'direct',
     title: l6(
       'Melachim Ch. 1–4 — Appointing a King, Building the Mikdash & King’s Torah',
-      'הלכות מלכים פרקים א׳–ד׳ — מצוות בניין הבית, ספר תורה של מלך והקהל',
-      'הלכות מלכים פרקים א׳–ד׳ — בויען דעם מקדש און דעם מלכס ספר תורה',
-      'Mélakhim chap. 1–4 : bâtir le Temple et Séfer Torah du roi',
+      'הלכות מלכים פרקים א׳–ד׳ — מינוי מלך, מחיית עמלק, בניין הבית וספר המלך',
+      'הלכות מלכים פרקים א׳–ד׳ — מינוי מלך, עמלק, בנין בית הבחירה און דעם מלכס ספר תורה',
+      'Mélakhim chap. 1–4 : nommer un roi, bâtir le Temple et Séfer Torah royal',
       'Мелахим гл. 1–4: три заповеди царя, строительство Храма и свиток царя',
-      'Melajim caps. 1–4: edificar el Templo y el Sefer Torá del rey',
+      'Melajim caps. 1–4: nombrar rey, edificar el Templo y el Sefer Torá real',
     ),
     summary: l6(
-      'Rambam opens Melachim with Israel’s three national mitzvos upon entering the Land — culminating in building the Beis HaBechirah — and the King’s Sefer Torah checked against the Azarah scroll.',
-      'שלוש מצוות נצטוו ישראל בכניסתם לארץ ובראשן בניין בית הבחירה, וכתיבת ספר התורה של המלך המוגה מספר העזרה.',
-      'דריי מצוות ביים אַריינגיין אין ארץ ישראל מיטן בנין בית הבחירה, און דעם מלכס ספר תורה.',
-      'Trois commandements nationaux culminant dans l’édification du Temple, et le Séfer Torah du roi vérifié sur celui de la Azara.',
-      'Три общенациональные заповеди при входе в Землю, венчаемые постройкой Храма, и царский свиток Торы.',
-      'Tres preceptos nacionales que culminan en construir el Templo, y el Sefer Torá del rey revisado con el de la Azará.',
+      'Rambam opens Melachim (1:1) with Israel’s three national mitzvos in order — appointing a King, blotting out Amalek, and lastly building the Beis HaBechirah — plus the King’s Sefer Torah checked against the Azarah scroll.',
+      'שלוש מצוות נצטוו ישראל בכניסתם לארץ על הסדר (א׳, א׳): למנות מלך, להכרית זרע עמלק ולבסוף לבנות בית הבחירה — וכתיבת ספר התורה של המלך המוגה מספר העזרה.',
+      'דריי מצוות ביים אַריינגיין אין ארץ ישראל לויטן סדר (א׳, א׳): שטעלן אַ מלך, אויסמעקן עמלק און צום סוף בויען דעם בית הבחירה — און דעם מלכס ספר תורה.',
+      'Rambam ouvre Mélakhim (1:1) par les trois mitsvoth nationales dans l’ordre — nommer un roi, effacer Amalek et enfin bâtir le Temple — et le Séfer Torah royal vérifié sur celui de la Azara.',
+      'Рамбам открывает Мелахим (1:1) тремя заповедями по порядку — поставить царя, истребить Амалека и наконец построить Храм — и законом о царском свитке Торы.',
+      'Rambam abre Melajim (1:1) con los tres preceptos nacionales en orden — nombrar rey, borrar a Amalek y por último edificar el Templo — y el Sefer Torá real revisado con el de la Azará.',
     ),
     action: {
       era: 'bayis_rishon',
@@ -5422,33 +6475,61 @@ export const RAMBAM_HIGHLIGHT_RULES: readonly RambamHighlightRule[] = [
     },
   },
   {
+    id: 'rambam_avodas_kochavim_6',
+    hilchosId: 'avodas_kochavim',
+    startChapter: 6,
+    endChapter: 6,
+    relevance: 'direct',
+    title: l6(
+      'Avodas Kochavim Ch. 6 (6:9) — Prohibition of Planting Trees on Har HaBayis or Beside the Altar',
+      'הלכות עבודה זרה פרק ו׳ (ו׳, ט׳) — איסור נטיעת אילן בהר הבית ואצל המזבח',
+      'הלכות עבודה זרה פרק ו׳ (ו׳, ט׳) — איסור צו פלאַנצן ביימער אויפן הר הבית',
+      'Avodath Kokhavim chap. 6 (6:9) : interdiction de planter un arbre près de l’Autel',
+      'Авода Зара гл. 6 (6:9): запрет сажать деревья на Храмовой горе и у Жертвенника',
+      'Avodat Kojavim cap. 6 (6:9): prohibición de plantar árboles junto al Altar',
+    ),
+    summary: l6(
+      'Chapter 6:9 codifies Devarim 16:21 — forbidding planting any tree or wooden portico near the Mizbeach or anywhere on the Temple Mount, keeping Har HaBayis pure stone.',
+      'פרק ו׳, הלכה ט׳ קובע את איסור התורה ״לא תטע לך אשרה כל עץ אצל מזבח ה׳״ (דברים ט״ז, כ״א) — אין נוטעים אילן ואין בונים אכסדרה של עץ במקדש.',
+      'פרק ו׳, ט׳ פאַרווערט צו פלאַנצן אַ בוים אָדער בויען הילצערנע גאַלעריעס ביים מזבח אָדער אויפן הר הבית (דברים ט״ז, כ״א).',
+      'Le chapitre 6:9 codifie Deutéronome 16:21 : interdiction de planter tout arbre ou portique de bois sur le Mont du Temple ou près de l’Autel.',
+      'Глава 6:9 кодифицирует Дварим 16:21: запрет сажать любое дерево или ставить деревянные галереи на Храмовой горе и у Жертвенника.',
+      'El capítulo 6:9 codifica Devarim 16:21: prohibición de plantar árboles o pórticos de madera junto al Altar o en el Monte del Templo.',
+    ),
+    action: {
+      era: 'bayis_sheni',
+      cameraPreset: 'mount',
+      sourceId: 'building_mikdash_laws',
+      shittahKeys: ['harHaBayisScale'],
+    },
+  },
+  {
     id: 'rambam_avodas_kochavim_1_12',
     hilchosId: 'avodas_kochavim',
     startChapter: 1,
     endChapter: 12,
     relevance: 'contextual',
     title: l6(
-      'Avodas Kochavim — Lo Ta’asun Iti & Purity of Sanctuary Form',
-      'הלכות עבודה זרה — איסור ״לא תעשון אתי״ וטהרת צורת המקדש',
-      'הלכות עבודה זרה — איסור ״לא תעשון אתי״ און ריינקייט פון מקדש',
-      'Avodath Kokhavim : « Vous ne ferez rien avec Moi » et pureté du Temple',
-      'Авода Зара: запрет «Ло таасун ити» и уникальность форм Храма',
-      'Avodat Kojavim: «No haréis conmigo» y pureza de las formas sagradas',
+      'Avodas Kochavim — Exclusive Service of Hashem & Keeping Har HaBayis Pure',
+      'הלכות עבודה זרה — ייחוד עבודת ה׳ ושמירת טהרת הר הבית מכל עץ ופסל',
+      'הלכות עבודה זרה — ריינע עבודת ה׳ אָן קיין אילנות און פסלים',
+      'Avodath Kokhavim : culte exclusif d’Hachem et pureté du Mont du Temple',
+      'Авода Зара: чистота служения Вс-вышнему и Храмовой горы',
+      'Avodat Kojavim: servicio exclusivo a Hashem y pureza del Monte del Templo',
     ),
     summary: l6(
-      'Prohibits replicating the exact Temple House, Ulam, Menorah, or Shulchan for secular use — guarding the uniqueness of the Sanctuary.',
-      'אוסר לבנות תבנית היכל, אולם, מנורה בת שבעה קנים או שולחן לחול — לשמירת ייחוד בית המקדש.',
-      'פאַרווערט צו מאַכן אַן ענליכע תבנית פונעם היכל, מנורה אָדער שולחן פאַר חול.',
-      'Interdit de reproduire à l’identique le Héikhal, la Ménorah à sept branches ou le Choul’han pour un usage profane.',
-      'Запрещает воспроизводить точные пропорции Хейхала, семисвечной Меноры или Шулхана в обычных целях.',
-      'Prohíbe replicar el Heijal, la Menorá de siete brazos o el Shulján para uso profano.',
+      'Safeguards Israel’s pure monotheistic worship of Hashem alone — including barring any planted tree or idolatrous pillar near the Altar (6:6–9).',
+      'שומר על טהרת עבודת ה׳ לבדו ומבאר איסור מצבה ואיסור נטיעת כל עץ בהר הבית ובסמוך למזבח (ו׳, ו׳–ט׳).',
+      'היט אָפּ די ריינע עבודת ה׳, כולל דעם איסור פון מצבה און נטיעת אילן אויפן הר הבית (ו׳, ו׳–ט׳).',
+      'Préserve le culte monothéiste exclusif d’Hachem, notamment l’interdiction des stèles et arbres sur le Mont du Temple (6:6–9).',
+      'Оберегает чистоту единобожия и запрещает возводить стелы и сажать деревья у Жертвенника и на Храмовой горе (6:6–9).',
+      'Resguarda el culto exclusivo a Hashem, prohibiendo estelas y árboles plantados cerca del Altar (6:6–9).',
     ),
     action: {
-      era: 'bayis_shlishi',
-      cameraPreset: 'menorah',
-      keliId: 'menorah',
-      sourceId: 'lo_taasun_iti',
-      shittahKeys: ['menorahBranches'],
+      era: 'bayis_sheni',
+      cameraPreset: 'mount',
+      sourceId: 'building_mikdash_laws',
+      shittahKeys: [],
     },
   },
 ];
@@ -5458,7 +6539,7 @@ function resolveRambamHighlight(
   segments: readonly RambamChapterSegment[],
   citation: LocalizedText,
 ): DailyLearningHighlight | null {
-  let contextualMatch: RambamHighlightRule | null = null;
+  let best: RambamHighlightRule | null = null;
   for (const seg of segments) {
     for (const rule of RAMBAM_HIGHLIGHT_RULES) {
       if (
@@ -5466,33 +6547,33 @@ function resolveRambamHighlight(
         && seg.startChapter <= rule.endChapter
         && seg.endChapter >= rule.startChapter
       ) {
-        if (rule.relevance === 'direct') {
-          return {
-            id: `${track}_${rule.id}`,
-            track,
-            citation,
-            title: rule.title,
-            summary: rule.summary,
-            relevance: 'direct',
-            action: rule.action,
-          };
+        if (!best || RELEVANCE_ORDER[rule.relevance] < RELEVANCE_ORDER[best.relevance]) {
+          best = rule;
+          if (best.relevance === 'direct') {
+            return {
+              id: `${track}_${best.id}`,
+              track,
+              citation,
+              title: best.title,
+              summary: best.summary,
+              relevance: best.relevance,
+              action: best.action,
+            };
+          }
         }
-        if (!contextualMatch) contextualMatch = rule;
       }
     }
   }
-  if (contextualMatch) {
-    return {
-      id: `${track}_${contextualMatch.id}`,
-      track,
-      citation,
-      title: contextualMatch.title,
-      summary: contextualMatch.summary,
-      relevance: 'contextual',
-      action: contextualMatch.action,
-    };
-  }
-  return null;
+  if (!best) return null;
+  return {
+    id: `${track}_${best.id}`,
+    track,
+    citation,
+    title: best.title,
+    summary: best.summary,
+    relevance: best.relevance,
+    action: best.action,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -5503,7 +6584,7 @@ export interface ChumashAliyahRule {
   readonly id: string;
   readonly parshaKey: WeeklyParshaKey;
   readonly aliyos: readonly AliyahNumber[];
-  readonly relevance: 'direct' | 'contextual';
+  readonly relevance: HighlightRelevance;
   readonly title: LocalizedText;
   readonly summary: LocalizedText;
   readonly action: DailyLearningAction;
@@ -5511,7 +6592,8 @@ export interface ChumashAliyahRule {
 
 export interface ChumashParshaFallback {
   readonly id: string;
-  readonly relevance: 'direct' | 'contextual';
+  /** Whole-parashah fallbacks are never marked `'direct'`; `'direct'` is reserved strictly for Aliyah-specific rules. */
+  readonly relevance: 'related' | 'contextual';
   readonly title: LocalizedText;
   readonly summary: LocalizedText;
   readonly action: DailyLearningAction;
@@ -5533,12 +6615,12 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
       'Even HaShtiyá: la piedra fundacional de la Creación',
     ),
     summary: l6(
-      'Yoma 54b teaches that creation expanded outward from Even HaShtiyah in the Kodesh HaKodashim, and Adam was formed from the earth of the Altar.',
-      'יומא נ״ד ע״ב מלמדת שמאבן השתייה שבקודש הקודשים הושתת העולם ומעפר מקום המזבח נברא אדם הראשון.',
-      'יומא נ״ד ע״ב לערנט אַז פון אבן השתייה איז די וועלט באַשאַפן געוואָרן און פון מקום המזבח — אדם הראשון.',
-      'Yoma 54b enseigne que le monde fut fondé à partir d’Éven HaChtiya et qu’Adam fut façonné de la terre de l’Autel.',
-      'Йома 54б учит, что мир начал твориться от Эвен а-Штия, а Адам был создан из праха места Жертвенника.',
-      'Yoma 54b enseña que la creación surgió desde Even HaShtiyá y que Adam fue formado de la tierra del Altar.',
+      'Yoma 54b teaches that creation expanded outward from Even HaShtiyah in the Kodesh HaKodashim, and Bereishis Rabbah 14:8 (Rambam, Beis HaBechirah 2:2) teaches that Adam was formed from the earth of the Altar.',
+      'יומא נ״ד ע״ב מלמדת שמאבן השתייה שבקודש הקודשים הושתת העולם, ובראשית רבה י״ד, ח׳ (רמב״ם בית הבחירה ב׳, ב׳) שמעפר מקום המזבח נברא אדם הראשון.',
+      'יומא נ״ד ע״ב לערנט אַז פון אבן השתייה איז די וועלט באַשאַפן געוואָרן, און בראשית רבה י״ד, ח׳ — אַז אדם הראשון איז באַשאַפן פון עפר המזבח.',
+      'Yoma 54b enseigne que le monde fut fondé depuis Éven HaChtiya, et Béréchith Rabba 14:8 (Rambam, Beith HaBé’hira 2:2) qu’Adam fut façonné de la terre de l’Autel.',
+      'Йома 54б учит, что мир начал твориться от Эвен а-Штия, а Брейшит Раба 14:8 (Рамбам, Бейт а-Бхира 2:2) — что Адам был создан из праха места Жертвенника.',
+      'Yoma 54b enseña que la creación surgió desde Even HaShtiyá, y Bereshit Rabá 14:8 (Rambam, Beit HaBejirá 2:2) que Adam fue formado de la tierra del Altar.',
     ),
     action: { era: 'bayis_shlishi', cameraPreset: 'ark', sourceId: 'even_hashtiyah', shittahKeys: ['evenHashtiyah'] },
   },
@@ -5812,12 +6894,12 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
       'Terumá Revií: 48 tablas de acacia doradas y 96 basas de plata',
     ),
     summary: l6(
-      'Ten-amah upright acacia boards plated in gold stand in ninety-six talent-weight silver sockets, locked by five gilded cedar bars.',
-      'קרשי עצי שטים בגובה עשר אמות מצופים זהב עומדים בצ״ו אדני כסף ואחוזים בחמישה בריחים ובבריח התיכון.',
-      'מ״ח גאָלד־באַדעקטע קרשים שטייען אין צ״ו זילבערנע אדנים, פאַרבונדן מיטן בריח התיכון.',
-      'Quarante-huit planches d’acacia hautes de dix coudées, posées dans quatre-vingt-seize socles d’argent et reliées par cinq barres.',
-      'Сорок восемь десятиамовых позолоченных брусьев в девяноста шести серебряных подножиях, скреплённых пятью засовами.',
-      'Cuarenta y ocho tablas doradas de diez amot sobre noventa y seis basas de plata unidas por cinco barras.',
+      'Ten-amah upright acacia boards plated in gold stand in ninety-six talent-weight silver sockets, locked by five gilded acacia bars (Shemos 26:26).',
+      'קרשי עצי שטים בגובה עשר אמות מצופים זהב עומדים בצ״ו אדני כסף ואחוזים בחמישה בריחי עצי שטים ובבריח התיכון.',
+      'מ״ח גאָלד־באַדעקטע קרשים פון עצי שטים שטייען אין צ״ו זילבערנע אדנים, פאַרבונדן מיטן בריח התיכון.',
+      'Quarante-huit planches d’acacia hautes de dix coudées, posées dans quatre-vingt-seize socles d’argent et reliées par cinq barres d’acacia dorées.',
+      'Сорок восемь десятиамовых позолоченных брусьев акации в девяноста шести серебряных подножиях, скреплённых пятью засовами из акации.',
+      'Cuarenta y ocho tablas de acacia doradas de diez amot sobre noventa y seis basas de plata unidas por cinco barras de acacia.',
     ),
     action: { era: 'mishkan', cameraPreset: 'heichal', storyId: 'mishkan_betzalel', sourceId: 'mishkan_kerashim_coverings', shittahKeys: ['mishkanKerashim', 'mishkanCornerKetzoos'] },
   },
@@ -5842,7 +6924,7 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
       'Соткана из четырёх натуральных нитей (без золотой нити) с изображением льва с одной стороны и орла с другой.',
       'Tejida con los cuatro hilos naturales (sin hilo de oro), con un león en una cara y un águila en la otra.',
     ),
-    action: { era: 'mishkan', cameraPreset: 'curtain', keliId: 'double_paroches', sourceId: 'paroches', shittahKeys: ['parochesThickness', 'mishkanMasachPattern'] },
+    action: { era: 'mishkan', cameraPreset: 'curtain', sourceId: 'paroches', shittahKeys: ['parochesThickness', 'mishkanMasachPattern'] },
   },
   {
     id: 'chumash_terumah_a6',
@@ -5935,7 +7017,7 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
       'Четыре ряда из двенадцати драгоценных камней с именами колен на груди первосвященника вместе с Урим ве-Тумим.',
       'Cuatro filas de doce piedras preciosas grabadas sobre el corazón del Kohén Gadol junto a los Urim veTumim.',
     ),
-    action: { era: 'mishkan', cameraPreset: 'heichal', keliId: 'bigdei_kehunah', storyId: 'tzitz_choshen_vestments', sourceId: 'choshen_mishpat', shittahKeys: ['choshenTribeOrder', 'choshenUrimMode', 'choshenPouchCutaway'] },
+    action: { era: 'mishkan', cameraPreset: 'heichal', keliId: 'bigdei_kehunah', sourceId: 'choshen_mishpat', shittahKeys: ['choshenTribeOrder', 'choshenUrimMode', 'choshenPouchCutaway'] },
   },
   {
     id: 'chumash_tetzaveh_a3',
@@ -6143,7 +7225,7 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
       'Золотые листы расковывают в нити и ткут вместе с четырьмя священными пряжами для Эфода, Хошена и Меиля.',
       'Se baten láminas de oro en hilos finos tejidos con los cuatro textiles para el Efod, el Joshen y el Meil.',
     ),
-    action: { era: 'mishkan', cameraPreset: 'heichal', keliId: 'bigdei_kehunah', storyId: 'tzitz_choshen_vestments', sourceId: 'kohen_gadol', shittahKeys: ['meilBells', 'choshenTribeOrder'] },
+    action: { era: 'mishkan', cameraPreset: 'heichal', keliId: 'bigdei_kehunah', sourceId: 'kohen_gadol', shittahKeys: ['meilBells', 'choshenTribeOrder'] },
   },
   {
     id: 'chumash_pekudei_a5_7',
@@ -6407,45 +7489,68 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
     aliyos: [1, 2],
     relevance: 'direct',
     title: l6(
-      'Shemini Rishon–Sheini — The Eighth Day: Heavenly Fire Consumes the Altar',
-      'שמיני ראשון–שני — היום השמיני, ברכת אהרן ואש מן השמים על המזבח',
-      'שמיני ראשון–שני — יום השמיני ווען הימלישע פייער קומט אַראָפּ אויפן מזבח',
-      'Chémini Richon–Chéni : le Huitième Jour, le feu céleste descend',
-      'Шмини Ришон–Шени: Восьмой день и небесный огонь на Жертвеннике',
-      'Sheminí Rishón–Shení: el Octavo Día desciende el fuego celestial',
+      'Shemini Rishon–Sheini — The Eighth Day: Aharon’s Inaugural Offerings & Blessing',
+      'שמיני ראשון–שני — היום השמיני, קרבנות אהרן, ברכת העם וגילוי כבוד ה׳',
+      'שמיני ראשון–שני — יום השמיני, אהרנס ערשטע קרבנות און ברכת העם',
+      'Chémini Richon–Chéni : le Huitième Jour, offrandes d’Aaron et Gloire divine',
+      'Шмини Ришон–Шени: Восьмой день, первые жертвы Аарона и явление Славы',
+      'Sheminí Rishón–Shení: el Octavo Día, ofrendas de Aharón y Gloria divina',
     ),
     summary: l6(
-      'On 1 Nissan, Aharon offers his first sacrifices, blesses Israel with lifted hands, and heavenly fire descends onto the Bronze Altar amid joyous song.',
-      'בא׳ בניסן מקריב אהרן את קרבנותיו, נושא כפיו לעם ואש יוצאת מלפני ה׳ ואוכלת על המזבח לקול רינה.',
-      'א׳ ניסן מקריב אהרן זיינע ערשטע קרבנות, בענטשט דאָס פאָלק און אַ פייער קומט אַראָפּ פונעם הימל.',
-      'Le 1er Nissan, Aaron offre ses premiers sacrifices, bénit le peuple et le feu céleste descend sur l’Autel.',
-      '1 Нисана Аарон приносит первые жертвы, благословляет народ, и небесный огонь нисходит на Жертвенник.',
-      'El 1 de Nisán Aharón presenta sus primeras ofrendas, bendice al pueblo y desciende fuego celestial al Altar.',
+      'On 1 Nissan (Vayikra 9:1–23), Aharon offers his inaugural sacrifices, lifts his hands to bless Israel, and enters Ohel Moed with Moshe as the Glory of Hashem appears to the nation.',
+      'בא׳ בניסן (ויקרא ט׳, א׳–כ״ג) מקריב אהרן את קרבנותיו הראשונים, נושא כפיו לעם ונכנס עם משה לאוהל מועד בגילוי כבוד ה׳.',
+      'א׳ ניסן (ויקרא ט׳, א׳–כ״ג) מקריב אהרן זיינע ערשטע קרבנות, בענטשט דאָס פאָלק און כבוד ה׳ באַווייזט זיך.',
+      'Le 1er Nissan (Lév. 9:1–23), Aaron offre ses premiers sacrifices, bénit le peuple et entre avec Moïse tandis que la Gloire apparaît.',
+      '1 Нисана (Ваикра 9:1–23) Аарон приносит первые жертвы, благословляет народ и входит с Моше в Шатёр при явлении Славы Вс-вышнего.',
+      'El 1 de Nisán (Vaikrá 9:1–23), Aharón presenta sus primeras ofrendas, bendice al pueblo y entra con Moshé al revelarse la Gloria.',
     ),
     action: { era: 'mishkan', cameraPreset: 'altar', storyId: 'mishkan_eighth_day', sourceId: 'mishkan_bronze_altar', shittahKeys: ['mishkanAltarHeight'] },
   },
   {
-    id: 'chumash_shemini_a3_5',
+    id: 'chumash_shemini_a3',
     parshaKey: 'shemini',
-    aliyos: [3, 4, 5],
+    aliyos: [3],
     relevance: 'direct',
     title: l6(
-      'Shemini Shelishi–Chamishi — Nadav & Avihu and the Silence of Aharon',
-      'שמיני שלישי–חמישי — נדב ואביהוא, שתיקת אהרן ואיסור שתויי יין',
-      'שמיני שלישי–חמישי — נדב ואביהוא און ״וידום אהרן״',
-      'Chémini Chélichi–Hamichi : Nadav, Avihou et le silence d’Aaron',
-      'Шмини Шлиши–Хамиши: Надав и Авиу и молчание Аарона',
-      'Sheminí Shelishí–Jamishí: Nadav, Avihú y el silencio de Aharón',
+      'Shemini Shelishi — Heavenly Fire (9:24), Nadav & Avihu & Silence of Aharon',
+      'שמיני שלישי — ירידת אש מן השמים (ט׳, כ״ד), נדב ואביהוא ושתיקת אהרן',
+      'שמיני שלישי — הימלישע פייער (ט׳, כ״ד), נדב ואביהוא און ״וידום אהרן״',
+      'Chémini Chélichi : feu céleste (9:24), Nadav, Avihou et silence d’Aaron',
+      'Шмини Шлиши: небесный огонь (9:24), Надав и Авиу и молчание Аарона',
+      'Sheminí Shelishí: fuego celestial (9:24), Nadav, Avihú y el silencio de Aharón',
     ),
     summary: l6(
-      'When Nadav and Avihu bring unauthorized fire in their censers, Aharon responds with awe-filled silence (“Vayidom Aharon”), followed by the law barring wine before service.',
-      'בהקריב נדב ואביהוא אש זרה במחיתותיהם שותק אהרן בקבלת הדין וזוכה לציווי המיוחד נגד כניסת שתויי יין למקדש.',
-      'ווען נדב ואביהוא ברענגען אש זרה, שווייגט אהרן מיט מסירות נפש (״וידום אהרן״) און זוכה צו פרשת שתויי יין.',
-      'Face à la perte de Nadav et Avihou, Aaron garde un silence sublime et reçoit l’interdiction du vin avant le service.',
-      'После гибели Надава и Авиу Аарон хранит возвышенное молчание и получает запрет вина перед служением.',
-      'Ante el fuego extraño de Nadav y Avihú, Aharón guarda un silencio sublime y recibe la prohibición de vino al servir.',
+      'Opens with heavenly fire consuming the Altar offerings amid joyous song (Vayikra 9:24), followed by Nadav and Avihu’s unauthorized incense, Aharon’s awe-filled silence, and the ban on serving after wine.',
+      'פותחת בירידת האש מן השמים האוכלת את העולה על המזבח (ט׳, כ״ד), ובהמשך אש זרה של נדב ואביהוא, שתיקת אהרן ואיסור שתויי יין.',
+      'הייבט אָן מיטן הימלישן פייער אויפן מזבח (ט׳, כ״ד), נאָכדעם נדב ואביהוא, ״וידום אהרן״ און איסור שתויי יין.',
+      'S’ouvre sur le feu céleste consumant l’offrande (Lév. 9:24), suivi de Nadav et Avihou, du silence d’Aaron et de l’interdiction du vin avant le service.',
+      'Открывается нисхождением небесного огня на Жертвенник (9:24), за чем следуют гибель Надава и Авиу, молчание Аарона и запрет вина перед служением.',
+      'Abre con el fuego celestial sobre el Altar (Vaikrá 9:24), seguido de Nadav y Avihú, el silencio de Aharón y la prohibición de vino al servir.',
     ),
     action: { era: 'mishkan', cameraPreset: 'heichal', storyId: 'nadav_avihu_silence', keliId: 'ketores_machtah', sourceId: 'avodah_ketores', shittahKeys: [] },
+  },
+  {
+    id: 'chumash_shemini_a4_5',
+    parshaKey: 'shemini',
+    aliyos: [4, 5],
+    relevance: 'direct',
+    title: l6(
+      'Shemini Revi’i–Chamishi — Eating Priestly Portions & Aharon’s Onen Ruling',
+      'שמיני רביעי–חמישי — אכילת המנחה והחטאת בעזרה ודין אונן בקדשים',
+      'שמיני רביעי–חמישי — עסן מנחה וחטאת אין עזרה און דין אונן',
+      'Chémini Révi’i–Hamichi : parts sacerdotales et loi du Kohen endeuillé (Onen)',
+      'Шмини Ревии–Хамиши: вкушение долей коэнов и закон Онена о жертвах',
+      'Sheminí Revií–Jamishí: porciones sacerdotales y fallo de Aharón sobre el Onén',
+    ),
+    summary: l6(
+      'Moshe instructs Aharon, Elazar, and Isamar on eating the Minchah and Shelamim portions in the sacred courtyard, and accepts Aharon’s halachic insight on burning the Rosh Chodesh Chatas while an Onen.',
+      'משה מדריך את אהרן, אלעזר ואיתמר באכילת המנחה והחזה והשוק במקום קדוש, ומודה לאהרן בדין חטאת ראש חודש לאונן.',
+      'משה לערנט אהרן מיט זיינע זין דינים פון אכילת קדשים און איז מודה צו אהרן וועגן דער חטאת ראש חודש פאַר אַן אונן.',
+      'Moïse précise l’endroit où consommer la Min’ha et les parts, et approuve la décision d’Aaron concernant le Hatath du néoménie pour un Onen.',
+      'Моше наставляет Аарона, Эльазара и Итамара о вкушении Минхи и соглашается с решением Аарона о жертве Хатат в день траура.',
+      'Moshé instruye sobre el consumo de la Minjá en el atrio y acepta el fallo de Aharón respecto a la Jatat de Rosh Jódesh en duelo.',
+    ),
+    action: { era: 'mishkan', cameraPreset: 'altar', storyId: 'nadav_avihu_silence', sourceId: 'korbanos_seder', shittahKeys: [] },
   },
   // --- TAZRIA, METZORA, ACHAREI MOS, EMOR, BEHAR, BECHUKOSAI ---
   {
@@ -6485,37 +7590,83 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
       'Metzorá Jamishí–Shevií: ofrendas de aves del zav y la zavá',
     ),
     summary: l6(
-      'After seven clean days and immersion in living water, Zav and Zavah bring two turtledoves or pigeons to the Kohen at Ohel Moed.',
-      'לאחר שבעת ימי נקיים וטבילה במים חיים מביאים הזב והזבה שתי תורים או בני יונה אל הכהן בפתח אוהל מועד.',
-      'נאָך זיבן ריינע טעג און טבילה ברענגען דער זב און זבה צוויי טויבן צום כהן ביים בית המקדש.',
-      'Après sept jours purs et l’immersion, le Zav et la Zava présentent deux tourterelles ou colombes au Kohen.',
-      'После семи чистых дней и омовения зав и зава приносят двух горлиц или голубей коэну к Шатру Откровения.',
-      'Tras siete días puros e inmersión, el zav y la zavá presentan dos tórtolas o pichones al Kohén.',
+      'After seven clean days — with natural spring water (Mayim Chayim) required specifically for the Zav and a standard Mikveh for the Zavah (Mikva’os 1:5) — each brings two turtledoves or pigeons to Ohel Moed.',
+      'לאחר שבעת ימי נקיים — בטבילת מים חיים לזב ובמקווה כשר לזבה (מקואות א׳, ה׳) — מביא כל אחד שתי תורים או בני יונה אל פתח אוהל מועד.',
+      'נאָך זיבן ריינע טעג — מיט מים חיים פאַרן זב און אַ כשרע מקווה פאַר דער זבה (מקואות א׳, ה׳) — ברענגט יעדער צוויי טויבן צום אוהל מועד.',
+      'Après sept jours purs — immersion en eau vive pour le Zav uniquement et mikvé ordinaire pour la Zava (Mikva’oth 1:5) — chacun offre deux tourterelles ou colombes.',
+      'После семи чистых дней — с погружением в живую родниковую воду только для зава и в обычную микву для завы (Микваот 1:5) — каждый приносит двух горлиц или голубей.',
+      'Tras siete días puros — con agua de manantial únicamente para el zav y mikvé regular para la zavá (Mikvaot 1:5) — cada uno lleva dos tórtolas o pichones a Ohel Moed.',
     ),
     action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'mechusrei_kapparah', stepId: 'mk_zav_zavah', sourceId: 'mechusrei_kapparah_rite', shittahKeys: ['shofarosBirdChests'] },
   },
   {
-    id: 'chumash_tm_a5_6',
+    id: 'chumash_tm_a1',
     parshaKey: 'tazria_metzora',
-    aliyos: [5, 6],
+    aliyos: [1],
     relevance: 'direct',
     title: l6(
-      'Tazria–Metzora Chamishi–Shishi — Taharas HaMetzora at Sha’ar Nikanor',
-      'תזריע–מצורע חמישי–שישי — טהרת המצורע בשער ניקנור',
-      'תזריע–מצורע חמישי–שישי — טהרת המצורע ביים שער ניקנור',
-      'Tazria–Métsora Hamichi–Chichi : purification du Métsora à Nikanor',
-      'Тазриа–Мецора Хамиши–Шиши: очищение Мецоры у ворот Никанора',
-      'Tazría–Metzorá Jamishí–Shishí: purificación del Metzorá en Nikanor',
+      'Tazria–Metzora Rishon — Yoledes Offering & Priestly Tzara’as Diagnosis',
+      'תזריע–מצורע ראשון — קרבן היולדת וראיית נגעים בידי הכהן',
+      'תזריע–מצורע ראשון — קרבן יולדת און בדיקת נגעים דורך אַ כהן',
+      'Tazria–Métsora Richon : offrande de l’accouchée et examen sacerdotal',
+      'Тазриа–Мецора Ришон: жертва роженицы и осмотр коэна',
+      'Tazría–Metzorá Rishón: ofrenda de la parturienta y examen sacerdotal',
     ),
     summary: l6(
-      'Purification of the healed Metzora through birds, cedar, crimson wool, hyssop, and the day-eight Asham and oil ceremony at Sha’ar Nikanor.',
-      'טהרת המצורע בשתי הציפורים, עץ ארז, שני תולעת ואזוב ומתן דם האשם והשמן בשער ניקנור.',
-      'טהרת המצורע מיט צוויי פייגל, אַרז, אזוב און דער טקס ביים שער ניקנור.',
-      'Purification du Métsora par les oiseaux, cèdre et hysope, culminant à la porte de Nikanor.',
-      'Очищение Мецоры птицами, кедром и иссопом, завершающееся у ворот Никанора.',
-      'Purificación del Metzorá con aves, cedro e hisopo, culminando en la puerta de Nikanor.',
+      'Opens combined Tazria–Metzora (Vayikra 12:1–13:23) with the new mother’s Olah and bird Chatas at Ohel Moed and the Kohen’s halachic examination of Tzara’as.',
+      'פותחת את תזריע–מצורע (ויקרא י״ב, א׳–י״ג, כ״ג) בקרבן עולה וחטאת העוף של היולדת ובדיקת הנגעים בידי הכהן.',
+      'הייבט אָן תזריע–מצורע מיטן קרבן יולדת און דער בדיקת נגעים דורך אַ כהן.',
+      'Ouvre Tazria–Métsora (Lév. 12:1–13:23) par l’offrande de la jeune mère et le diagnostic sacerdotal.',
+      'Открывает Тазриа–Мецора (Ваикра 12:1–13:23) жертвой роженицы и осмотром коэна.',
+      'Abre Tazría–Metzorá (Vaikrá 12:1–13:23) con la ofrenda de la parturienta y el examen del Kohén.',
+    ),
+    action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'mechusrei_kapparah', stepId: 'mk_yoledes', sourceId: 'mechusrei_kapparah_rite', shittahKeys: ['shofarosBirdChests'] },
+  },
+  {
+    id: 'chumash_tm_a4_5',
+    parshaKey: 'tazria_metzora',
+    aliyos: [4, 5],
+    relevance: 'direct',
+    title: l6(
+      'Tazria–Metzora Revi’i–Chamishi — Taharas HaMetzora at Sha’ar Nikanor',
+      'תזריע–מצורע רביעי–חמישי — טהרת המצורע וקרבנותיו בשער ניקנור',
+      'תזריע–מצורע רביעי–חמישי — טהרת המצורע ביים שער ניקנור',
+      'Tazria–Métsora Révi’i–Hamichi : purification du Métsora à Nikanor',
+      'Тазриа–Мецора Ревии–Хамиши: очищение Мецоры у ворот Никанора',
+      'Tazría–Metzorá Revií–Jamishí: purificación del Metzorá en Nikanor',
+    ),
+    summary: l6(
+      'Aliyos 4–5 (Vayikra 13:55–14:32) cover the healed Metzora’s two-bird, cedar, crimson wool, and hyssop rite plus the day-eight Asham and sliding-scale offerings at Sha’ar Nikanor.',
+      'עליות ד׳–ה׳ (י״ג, נ״ה–י״ד, ל״ב) כוללות את טהרת המצורע בשתי הציפורים, עץ ארז ואזוב, אשם מצורע וקרבנות הדל בשער ניקנור.',
+      'עליות ד׳–ה׳ (י״ג, נ״ה–י״ד, ל״ב) שילדערן טהרת המצורע מיט צוויי פייגל, אַרז, אזוב און דעם טקס ביים שער ניקנור.',
+      'Les aliyoth 4–5 (13:55–14:32) couvrent le rite des oiseaux, cèdre et hysope ainsi que l’offrande du Métsora à Nikanor.',
+      'Алии 4–5 (13:55–14:32) охватывают обряд двух птиц, кедра и иссопа и очищение Мецоры у ворот Никанора.',
+      'Las aliot 4–5 (13:55–14:32) abarcan el rito de aves, cedro e hisopo y las ofrendas del Metzorá en Nikanor.',
     ),
     action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'taharas_hametzora', stepId: 'metzora_nikanor_behonos', storyId: 'nikanor_metzora_threshold', sourceId: 'taharas_hametzora_rite', shittahKeys: ['metzoraExtraImmersion'] },
+  },
+  {
+    id: 'chumash_tm_a6',
+    parshaKey: 'tazria_metzora',
+    aliyos: [6],
+    relevance: 'direct',
+    title: l6(
+      'Tazria–Metzora Shishi — House Tzara’as & Zav Spring-Water Bird Offerings',
+      'תזריע–מצורע שישי — נגעי בתים וטהרת הזב במים חיים ובשתי תורים',
+      'תזריע–מצורע שישי — נגעי בתים און טהרת הזב מיט מים חיים און טויבן',
+      'Tazria–Métsora Chichi : maisons atteintes et purification en eau vive du Zav',
+      'Тазриа–Мецора Шиши: цараат домов и очищение зава в родниковой воде',
+      'Tazría–Metzorá Shishí: casas afectadas y purificación en agua viva del zav',
+    ),
+    summary: l6(
+      'Shishi (Vayikra 14:33–15:15) pairs priestly house-Tzara’as purification with the Zav’s immersion in spring water (Mayim Chayim) and two bird atonement offerings.',
+      'עליית שישי (י״ד, ל״ג–ט״ו, ט״ו) מחברת את טהרת הבית עם טבילת הזב במים חיים והבאת שתי תורים או בני יונה לעזרה.',
+      'שישי (י״ד, ל״ג–ט״ו, ט״ו) פאַרבינדט נגעי בתים מיטן זבס טבילה אין מים חיים און זיינע עופות־קרבנות.',
+      'La sixième aliya (14:33–15:15) unit la purification des maisons à l’immersion du Zav en eau vive et ses deux oiseaux.',
+      'Шестая алия (14:33–15:15) объединяет очищение домов с омовением зава в живой родниковой воде и жертвой двух птиц.',
+      'La sexta aliá (14:33–15:15) une la purificación de las casas con la inmersión del zav en agua de manantial y sus dos aves.',
+    ),
+    action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'mechusrei_kapparah', stepId: 'mk_zav_zavah', sourceId: 'mechusrei_kapparah_rite', shittahKeys: ['shofarosBirdChests'] },
   },
   {
     id: 'chumash_tm_a7',
@@ -6523,20 +7674,20 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
     aliyos: [7],
     relevance: 'direct',
     title: l6(
-      'Tazria–Metzora Shevi’i — Zav & Zavah Purification Offerings',
-      'תזריע–מצורע שביעי — טהרת הזב והזבה וקרבנות העוף',
-      'תזריע–מצורע שביעי — טהרת זב און זבה מיט עופות־קרבנות',
-      'Tazria–Métsora Chévi’i : purification du Zav et de la Zava',
-      'Тазриа–Мецора Швии: очищение зава и завы',
-      'Tazría–Metzorá Shevií: purificación del zav y la zavá',
+      'Tazria–Metzora Shevi’i — Zavah Bird Offerings & Sanctuary Purity Guardrails',
+      'תזריע–מצורע שביעי — קרבנות העוף של הזבה ושמירת טהרת המשכן',
+      'תזריע–מצורע שביעי — קרבנות העוף פון דער זבה און טהרת המשכן',
+      'Tazria–Métsora Chévi’i : offrandes d’oiseaux de la Zava et pureté du Sanctuaire',
+      'Тазриа–Мецора Швии: птичьи жертвы завы и чистота Святилища',
+      'Tazría–Metzorá Shevií: ofrendas de aves de la zavá y pureza del Santuario',
     ),
     summary: l6(
-      'Concludes combined Tazria–Metzora with the bird atonement offerings completing Zav and Zavah purity for the Sanctuary.',
-      'חותמת את פרשת תזריע–מצורע בקרבנות העוף המשלימים את טהרת הזב והזבה למקדש.',
-      'פאַרענדיגט תזריע–מצורע מיט די עופות־קרבנות פון זב און זבה אין בית המקדש.',
-      'Clôt Tazria–Métsora par les offrandes d’oiseaux achevant la purification pour le Sanctuaire.',
-      'Завершает главу Тазриа–Мецора птичьими жертвами, допускающими к Святилищу.',
-      'Concluye Tazría–Metzorá con las ofrendas de aves que completan la pureza ante el Santuario.',
+      'Concludes combined Tazria–Metzora (Vayikra 15:16–33) with the Zavah’s Mikveh immersion and two bird atonement offerings, warning Israel to guard the Mishkan from Tumah.',
+      'חותמת את פרשת תזריע–מצורע (ט״ו, ט״ז–ל״ג) בטבילת הזבה במקווה ובקרבנות העוף שלה, ובאזהרה ״והזרתם את בני ישראל מטומאתם״ לשמירת המשכן.',
+      'פאַרענדיגט תזריע–מצורע (ט״ו, ט״ז–ל״ג) מיט דער זבהס מקווה־טבילה, אירע עופות־קרבנות און היטן די טהרה פונעם משכן.',
+      'Clôt Tazria–Métsora (15:16–33) par l’immersion de la Zava au mikvé et ses deux oiseaux, rappelant de préserver la pureté du Michkan.',
+      'Завершает Тазриа–Мецора (15:16–33) омовением завы в микве и её птичьими жертвами с предостережением хранить чистоту Мишкана.',
+      'Concluye Tazría–Metzorá (15:16–33) con la inmersión de la zavá en mikvé y sus ofrendas de aves, resguardando la pureza del Mishkán.',
     ),
     action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'mechusrei_kapparah', stepId: 'mk_zav_zavah', sourceId: 'mechusrei_kapparah_rite', shittahKeys: ['shofarosBirdChests'] },
   },
@@ -6676,7 +7827,7 @@ export const CHUMASH_ALIYAH_RULES: readonly ChumashAliyahRule[] = [
       'Праздники Тишрея в Храме: шофар, Йом Кипур, радость с Лулавом семь дней и Шмини Ацерет.',
       'Las fiestas de Tishrei en el Templo: Shofar, Iom Kipur, regocijo del Lulav siete días y Sheminí Atzéret.',
     ),
-    action: { era: 'bayis_sheni', cameraPreset: 'court', eventId: 'sukkos', stepId: 'sukkos_hoshanos', storyId: 'esrog_nisuch', sourceId: 'shohevah_lampstands', shittahKeys: ['sukkosAravahCircuit', 'mikdashShofar'] },
+    action: { era: 'bayis_sheni', cameraPreset: 'court', eventId: 'sukkos', stepId: 'sukkos_hoshanos', storyId: 'rabban_gamliel_shohevah', sourceId: 'shohevah_lampstands', shittahKeys: ['sukkosAravahCircuit', 'mikdashShofar'] },
   },
   {
     id: 'chumash_emor_a7',
@@ -7242,7 +8393,7 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   },
   vayeira: {
     id: 'chumash_p_vayeira',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Har HaMoriah — Site of the Akeidah & Eternal Altar', 'הר המוריה — מקום העקידה ומזבח העולה לדורות', 'הר המוריה — דער אָרט פון דער עקידה און דעם מזבח', 'Mont Moriah : site de la Akéda et de l’Autel', 'Гора Мориа: место Акеды и вечного Жертвенника', 'Monte Moriá: sitio de la Akedá y del Altar eterno'),
     summary: l6('Avraham’s ascent to Mount Moriah in Parashas Vayeira fixes the eternal location of the Mizbeach HaOlah.', 'עליית אברהם ויצחק אל הר המוריה קובעת את מקום המזבח המכוון ביותר.', 'אברהם און יצחק אויפן הר המוריה באַשטימען דעם אייביגן מקום המזבח.', 'L’ascension d’Abraham au Mont Moriah fixe l’emplacement éternel de l’Autel.', 'Восхождение Авраама на гору Мориа навсегда закрепляет место Жертвенника.', 'El ascenso de Abraham al Monte Moriá fija para siempre el lugar del Altar.'),
     action: { era: 'bayis_sheni', cameraPreset: 'altar', keliId: 'mizbeach_haolah', sourceId: 'mizbeach_haolah', shittahKeys: ['altarYesod'] },
@@ -7263,7 +8414,7 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   },
   vayeitzei: {
     id: 'chumash_p_vayeitzei',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Yaakov’s Ladder & Gate of Heaven on Har HaMoriah', 'סולם יעקב ושער השמים בהר המוריה', 'יעקבס לייטער און שער השמים אויפן הר המוריה', 'L’échelle de Jacob et la Porte des cieux au Mont Moriah', 'Лестница Яакова и Врата небес на горе Мориа', 'La escalera de Yaakov y la Puerta del cielo en Moriá'),
     summary: l6('Yaakov’s prophetic vision on Mount Moriah reveals the alignment between the earthly Beis HaMikdash and the Heavenly Sanctuary.', 'חלום הסולם בהר המוריה מגלה את הכיוון המדויק שבין בית המקדש של מטה למקדש של מעלה.', 'דער חלום אויפן הר המוריה ווייזט די פאַרבינדונג צווישן בית המקדש של מטה און של מעלה.', 'La vision de Jacob au Mont Moriah révèle l’axe reliant le Sanctuaire terrestre au Sanctuaire céleste.', 'Видение Яакова на горе Мориа раскрывает духовную ось между земным и Небесным Храмами.', 'La visión de Yaakov en el Monte Moriá revela el eje entre el Santuario terrenal y el celestial.'),
     action: { era: 'bayis_shlishi', cameraPreset: 'mount', sourceId: 'har_habayis', shittahKeys: [] },
@@ -7298,7 +8449,7 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   },
   vayechi: {
     id: 'chumash_p_vayechi',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Yaakov’s Blessings — Yehudah’s Royalty & Binyamin’s Sanctuary', 'ברכות יעקב — מלכות יהודה ובית המקדש בחלק בנימין', 'יעקבס ברכות — מלכות יהודה און דאָס בית המקדש אין בנימינס חלק', 'Bénédictions de Jacob : royauté de Juda et Temple de Benjamin', 'Благословения Яакова: царство Йеуды и Храм в наделе Биньямина', 'Bendiciones de Yaakov: realeza de Yehudá y Santuario en Binyamín'),
     summary: l6('Yaakov’s deathbed blessings foretell David’s Jerusalem kingship in Yehudah and the Beis HaMikdash Altar standing in Binyamin’s portion.', 'ברכות יעקב מבשרות את מלכות בית דוד מיהודה ואת בניין המקדש והמזבח בחלקו של בנימין.', 'יעקב אבינוס ברכות זאָגן אָן מלכות בית דוד און דעם בית המקדש אין בנימינס חלק.', 'Les bénédictions de Jacob annoncent la royauté de David et l’Autel du Temple dans le territoire de Benjamin.', 'Благословения Яакова предвещают царство Давида и храмовый Жертвенник в наделе Биньямина.', 'Las bendiciones de Yaakov profetizan el reinado de David y el Altar del Templo en Binyamín.'),
     action: { era: 'bayis_sheni', cameraPreset: 'altar', keliId: 'mizbeach_haolah', sourceId: 'mizbeach_haolah', shittahKeys: ['altarYesod'] },
@@ -7320,63 +8471,63 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   },
   bo: {
     id: 'chumash_p_bo',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Kiddush HaChodesh & Korban Pesach', 'קידוש החודש וקרבן הפסח בעזרה', 'קידוש החודש און קרבן פסח אין עזרה', 'Kiddouch Ha’Hodech et Korban Pessa’h', 'Кидуш а-Ходеш и пасхальная жертва Корбан Песах', 'Kidush HaJodesh y Korbán Pesaj'),
     summary: l6('Parashas Bo introduces the very first mitzvah given to Israel — sanctifying the New Moon — alongside the Korban Pesach.', 'פרשת בא פותחת במצווה הראשונה לישראל — קידוש החודש — ובקרבן הפסח לדורות.', 'פרשת בא הייבט אָן מיט קידוש החודש און קרבן פסח.', 'Parachath Bo inaugure la sanctification du mois et l’offrande pascale.', 'Глава Бо вводит первую заповедь — освящение нового месяца — и пасхальную жертву.', 'Parashat Bo inaugura la santificación del mes y la ofrenda pascual.'),
     action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'pesach', stepId: 'pesach_three_groups', sourceId: 'avodah_mizrak', shittahKeys: [] },
   },
   beshalach: {
     id: 'chumash_p_beshalach',
-    relevance: 'direct',
-    title: l6('Shiras HaYam & Jar of Manna Preserved Before the Aron', 'שירת הים וצנצנת המן השמורה לפני הארון', 'שירת הים און צנצנת המן פאַרן ארון הברית', 'Cantique de la Mer et coupe de manne devant l’Arche', 'Песнь на море и сосуд с манной перед Ковчегом', 'Cántico del Mar y vasija del maná ante el Arca'),
-    summary: l6('Singing of “the Sanctuary Your hands established,” Israel also fills a golden Omer jar of Manna placed forever beside the Aron HaBris.', 'לצד שירת ״מקדש ה׳ כוננו ידיך״ נשמרת צנצנת המן מזהב לדורות לפני ארון העדות.', 'לעבן שירת הים ווערט באַהאַלטן די צנצנת המן פאַרן ארון הברית אויף דורות.', 'Aux côtés du Cantique de la Mer, une coupe de manne est conservée à jamais devant l’Arche.', 'Наряду с Песнью о Храме, сосуд с манной хранится перед Ковчегом Завета.', 'Junto al Cántico del Templo, la vasija de maná se conserva ante el Arca del Pacto.'),
+    relevance: 'related',
+    title: l6('Shiras HaYam & Earthenware Jar of Manna Preserved Before the Aron', 'שירת הים וצלוחית המן של חרס השמורה לפני הארון', 'שירת הים און די ערדענע צלוחית המן פאַרן ארון הברית', 'Cantique de la Mer et cruche de manne en terre cuite devant l’Arche', 'Песнь на море и глиняный сосуд с манной перед Ковчегом', 'Cántico del Mar y vasija de barro con maná ante el Arca'),
+    summary: l6('Singing of “the Sanctuary Your hands established,” Israel also fills an earthenware Omer jar of Manna (Rashi, Shemos 16:33) preserved before the Aron HaBris.', 'לצד שירת ״מקדש ה׳ כוננו ידיך״ נשמרת צלוחית של חרס מלאה עומר מן (רש״י שמות ט״ז, ל״ג) לדורות לפני ארון העדות.', 'לעבן שירת הים ווערט באַהאַלטן אַן ערדענע פלעשל (צלוחית של חרס, רש״י שמות ט״ז, ל״ג) מיט מן פאַרן ארון הברית.', 'Aux côtés du Cantique de la Mer, une cruche en terre cuite remplie de manne (Rachi, Ex. 16:33) est conservée devant l’Arche.', 'Наряду с Песнью о Храме, глиняный сосуд с омером манны (Раши, Шмот 16:33) хранится перед Ковчегом Завета.', 'Junto al Cántico del Templo, una vasija de barro con un ómer de maná (Rashi, Shemot 16:33) se conserva ante el Arca.'),
     action: { era: 'bayis_rishon', cameraPreset: 'ark', keliId: 'aron_habris', sourceId: 'aron_habris', shittahKeys: [] },
   },
   yisro: {
     id: 'chumash_p_yisro',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Sinai Tablets & Unhewn Altar Stones', 'לוחות הברית, אבני המזבח השלמות והכבש', 'לוחות הברית, גאַנצע שטיינער פונעם מזבח און דער כבש', 'Tables du Sinaï et Autel de pierres intactes', 'Скрижали Синая и Жертвенник из цельных камней', 'Tablas del Sinaí y Altar de piedras intactas'),
     summary: l6('The Two Tablets given at Sinai rest inside the Aron HaBris, followed immediately by the laws of the unhewn stone Altar and smooth Kevesh.', 'לוחות העדות שניתנו בסיני נשמרים בארון הברית, ומיד אחריהם ציווי מזבח האבנים השלמות והכבש.', 'די לוחות פון הר סיני ליגן אין ארון הברית, און גלייך דערנאָך די הלכות פונעם מזבח און כבש.', 'Les Tables du Sinaï reposent dans l’Arche, suivies aussitôt des lois de l’Autel de pierres intactes et de la rampe.', 'Скрижали Синая хранятся в Ковчеге, а следом идут законы Жертвенника из цельных камней и пандуса.', 'Las Tablas del Sinaí reposan en el Arca, seguidas por las leyes del Altar de piedras intactas y la rampa.'),
     action: { era: 'bayis_sheni', cameraPreset: 'ramp', keliId: 'mizbeach_haolah', sourceId: 'kevesh', shittahKeys: ['keveshDirection'] },
   },
   mishpatim: {
     id: 'chumash_p_mishpatim',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Shalosh Regalim, Bikkurim & Sanhedrin Beside the Altar', 'שלוש רגלים, ביכורים וסנהדרין סמוך למזבח', 'שלוש רגלים, ביכורים און סנהדרין לעבן מזבח', 'Trois pèlerinages, prémices et Sanhédrin près de l’Autel', 'Три паломничества, первинки и Сангедрин у Жертвенника', 'Tres peregrinaciones, primicias y Sanedrín junto al Altar'),
-    summary: l6('Mishpatim seats the Supreme Sanhedrin beside the Altar (Shemos 21:14, Rashi) and commands the three pilgrimage festivals and Bikkurim.', 'משפטים מושיבה את הסנהדרין אצל המזבח ומצווה על שלוש הרגלים וראשית הביכורים.', 'משפטים זעצט די סנהדרין לעבן מזבח און באַפעלט שלוש רגלים און ביכורים.', 'Michpatim place le Sanhédrin à côté de l’Autel et prescrit les trois pèlerinages et les Bikkourim.', 'Мишпатим располагает Сангедрин рядом с Жертвенником и предписывает три праздника и Бикурим.', 'Mishpatim ubica al Sanedrín junto al Altar y prescribe las tres fiestas y los Bikurim.'),
+    summary: l6('Mishpatim seats the Supreme Sanhedrin beside the Altar (Rashi, Shemos 21:1) and commands the three pilgrimage festivals and Bikkurim.', 'משפטים מושיבה את הסנהדרין אצל המזבח (רש״י שמות כ״א, א׳) ומצווה על שלוש הרגלים וראשית הביכורים.', 'משפטים זעצט די סנהדרין לעבן מזבח (רש״י שמות כ״א, א׳) און באַפעלט שלוש רגלים און ביכורים.', 'Michpatim place le Sanhédrin à côté de l’Autel (Rachi, Ex. 21:1) et prescrit les trois pèlerinages et les Bikkourim.', 'Мишпатим располагает Сангедрин рядом с Жертвенником (Раши, Шмот 21:1) и предписывает три праздника и Бикурим.', 'Mishpatim ubica al Sanedrín junto al Altar (Rashi, Shemot 21:1) y prescribe las tres fiestas y los Bikurim.'),
     action: { era: 'bayis_sheni', cameraPreset: 'chambers', storyId: 'sanhedrin_gazis', sourceId: 'sanhedrin_lineage_urim_rite', shittahKeys: [] },
   },
   terumah: {
     id: 'chumash_p_terumah',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Blueprint of the Mishkan & Sacred Vessels', 'תבנית המשכן וכלי הקודש', 'דער פּלאַן פונעם משכן און די הייליגע כלים', 'Plan du Michkan et des ustensiles sacrés', 'План Мишкана и священных сосудов', 'Plano del Mishkán y sus utensilios sagrados'),
     summary: l6('Every cubit of the Aron, Shulchan, Menorah, Kerashim, Paroches, Bronze Altar, and Courtyard is revealed directly at Sinai.', 'כל אמה בארון, בשולחן, במנורה, בקרשים, בפרוכת ובמזבח הנחושת נמסרת בתבנית ההר.', 'יעדע אמה פונעם ארון, שולחן, מנורה, קרשים, פרוכת און מזבח ווערט אָנגעזאָגט אין פרשת תרומה.', 'Chaque coudée de l’Arche, du Choul’han, de la Ménorah, des planches et de l’Autel est révélée au Sinaï.', 'Каждый локоть Ковчега, Шулхана, Меноры, брусьев и Жертвенника дан на горе Синай.', 'Cada amá del Arca, Shulján, Menorá, tablas y Altar se revela en el Sinaí.'),
     action: { era: 'mishkan', cameraPreset: 'heichal', keliId: 'aron_habris', sourceId: 'aron_habris', shittahKeys: ['aronPoles', 'menorahBranches'] },
   },
   tetzaveh: {
     id: 'chumash_p_tetzaveh',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Bigdei Kehunah, Daily Tamid & Golden Incense Altar', 'בגדי כהונה, קרבן התמיד ומזבח הזהב', 'בגדי כהונה, קרבן התמיד און מזבח הזהב', 'Habits sacerdotaux, Tamid et Autel d’or', 'Облачения коэнов, Тамид и Золотой жертвенник', 'Vestiduras sacerdotales, Tamid y Altar de oro'),
     summary: l6('Tetzaveh crafts the eight garments of glory and splendor, inaugurates Aharon, and commands the daily Tamid and golden incense altar.', 'תצוה מפרטת את שמונה בגדי הכבוד והתפארת, ימי המילואים, התמיד ומזבח הזהב.', 'תצוה שילדערט בגדי כהונה, ימי המילואים, תמיד און דעם גאָלדענעם מזבח.', 'Tétsavé détaille les huit vêtements sacerdotaux, l’investiture d’Aaron, le Tamid et l’Autel d’or.', 'Тецаве описывает восемь облачений, посвящение Аарона, Тамид и Золотой жертвенник.', 'Tetzavé detalla las ocho vestiduras, la investidura de Aharón, el Tamid y el Altar de oro.'),
     action: { era: 'mishkan', cameraPreset: 'heichal', keliId: 'bigdei_kehunah', sourceId: 'kohen_gadol', shittahKeys: ['meilBells', 'choshenTribeOrder'] },
   },
   ki_sisa: {
     id: 'chumash_p_ki_sisa',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Half-Shekel, Copper Kiyor, Ketores & Second Tablets', 'מחצית השקל, כיור הנחושת, פיטום הקטורת והלוחות השניים', 'מחצית השקל, כיור, קטורת און די צווייטע לוחות', 'Demi-chekel, Kiyor, encens et Secondes Tables', 'Полшекеля, Кийор, Кеторет и Вторые Скрижали', 'Medio shékel, Kiyor, Ketóret y Segundas Tablas'),
     summary: l6('Ki Sisa pairs the Sanctuary’s cleansing Kiyor, anointing oil, and incense formula with atonement and the Second Tablets.', 'כי תשא מחברת את הכיור, שמן המשחה והקטורת עם כפרת יום הכיפורים והלוחות השניים.', 'כי תשא פאַרבינדט דעם כיור, שמן המשחה און קטורת מיט די צווייטע לוחות.', 'Ki Tissa associe le Kiyor, l’huile d’onction et l’encens au pardon et aux Secondes Tables.', 'Ки Тиса соединяет Кийор, елей и Кеторет с прощением и Вторыми Скрижалями.', 'Ki Tisá une el Kiyor, el aceite y el incienso con el perdón y las Segundas Tablas.'),
     action: { era: 'mishkan', cameraPreset: 'basin', keliId: 'kiyor', sourceId: 'shemen_hamishchah', shittahKeys: ['kiyorSpigots'] },
   },
   vayakhel: {
     id: 'chumash_p_vayakhel',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Betzalel & Oholiav Build the Mishkan & Its Vessels', 'בצלאל ואהליאב בונים את המשכן וכליו', 'בצלאל און אהליאב בויען דעם משכן און אַלע כלים', 'Betsalel et Oholiav bâtissent le Michkan et ses vases', 'Бецалель и Оолиав строят Мишкан и его сосуды', 'Betzalel y Oholiav construyen el Mishkán y sus vasos'),
     summary: l6('Israel brings such generous donations that Moshe halts the collection while Betzalel crafts the Sanctuary and its golden vessels.', 'ישראל מנדבים בשפע עצום ובצלאל ואהליאב בונים את המשכן וכלי הזהב והנחושת.', 'כלל ישראל ברענגט נדבות בשפע און בצלאל בויט דעם גאַנצן משכן.', 'Les offrandes affluent avec abondance tandis que Betsalel réalise le Michkan et ses ustensiles.', 'Народ приносит дары в изобилии, а Бецалель изготавливает Мишкан и его священные сосуды.', 'El pueblo dona con abundancia mientras Betzalel fabrica el Mishkán y sus vasos.'),
     action: { era: 'mishkan', cameraPreset: 'heichal', storyId: 'mishkan_betzalel', sourceId: 'mishkan_kerashim_coverings', shittahKeys: ['mishkanKerashim'] },
   },
   pekudei: {
     id: 'chumash_p_pekudei',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Full Accounting, Bigdei Kehunah & Erecting the Mishkan', 'חשבון מלאכת המשכן, בגדי כהונה והשראת השכינה בא׳ בניסן', 'דער חשבון פונעם משכן, בגדי כהונה און א׳ ניסן', 'Compte rendu du Michkan, habits et Nuée de Gloire', 'Отчёт о дарах, облачения и воздвижение Мишкана', 'Rendición de cuentas, vestiduras y erección del Mishkán'),
     summary: l6('Moshe gives a transparent accounting of every gold, silver, and copper talent and raises the Mishkan on 1 Nissan.', 'משה מוסר חשבון מדויק של כל הזהב, הכסף והנחושת ומקים את המשכן בא׳ בניסן.', 'משה גיט אַ גענויעם חשבון און שטעלט אויף דעם משכן א׳ ניסן.', 'Moïse rend un compte précis de chaque métal et dresse le Michkan le 1er Nissan.', 'Моше даёт точный отчёт о каждом таланте металла и воздвигает Мишкан 1 Нисана.', 'Moshé presenta cuentas exactas de cada metal y erige el Mishkán el 1 de Nisán.'),
     action: { era: 'mishkan', cameraPreset: 'mount', storyId: 'mishkan_betzalel', keliId: 'bigdei_kehunah', sourceId: 'mishkan_kerashim_coverings', shittahKeys: [] },
@@ -7384,70 +8535,70 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   // --- Vayikra (10) ---
   vayikra: {
     id: 'chumash_p_vayikra',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Seder HaKorbanos — Olah, Minchah, Shelamim, Chatas & Asham', 'סדר הקרבנות — עולה, מנחה, שלמים, חטאת ואשם', 'סדר הקרבנות — עולה, מנחה, שלמים, חטאת און אשם', 'Sédèr HaKorbanoth : Ola, Min’ha, Chélamim, Hatath et Acham', 'Седер а-Корбанот: Ола, Минха, Шламим, Хатат и Ашам', 'Seder HaKorbanot: Olá, Minjá, Shelamim, Jatat y Asham'),
     summary: l6('All five fundamental categories of Sanctuary offerings unfold in Parashas Vayikra, drawing humanity near to Hashem.', 'חמשת סוגי הקרבנות המרכזיים נפרשים בפרשת ויקרא ומקרבים את האדם אל ה׳.', 'אַלע פינף יסודותדיגע מיני קרבנות ווערן דערקלערט אין פרשת ויקרא.', 'Les cinq catégories fondamentales d’offrandes se déploient dans Vayikra pour rapprocher l’homme d’Hachem.', 'Пять основных видов жертвоприношений раскрываются в главе Ваикра, приближая человека к Вс-вышнему.', 'Las cinco categorías fundamentales de ofrendas se despliegan en Vaikrá acercando al ser humano a Hashem.'),
     action: { era: 'bayis_sheni', cameraPreset: 'altar', sequenceId: 'korbanos', stageId: 'korban_olah_semichah', sourceId: 'korbanos_seder', shittahKeys: [] },
   },
   tzav: {
     id: 'chumash_p_tzav',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Perpetual Altar Fire, Chavitin, Todah & Milu’im', 'אש תמיד על המזבח, חביתין, תודה וימי המילואים', 'אש תמיד אויפן מזבח, חביתין, תודה און מילואים', 'Feu perpétuel, Havitin, Toda et investiture', 'Вечный огонь, Хавитин, Тода и дни посвящения', 'Fuego perpetuo, Javitín, Todá e investidura'),
     summary: l6('Priestly procedures for Terumas HaDeshen, the perpetual Altar fire, Kohen Gadol Chavitin, Todah loaves, and Milu’im.', 'הלכות הכהנים בתרומת הדשן, אש התמיד, חביתין, לחמי תודה ושבעת ימי המילואים.', 'די כהנים־הלכות פון תרומת הדשן, אש תמיד, חביתין, תודה און מילואים.', 'Rites sacerdotaux des cendres, du feu perpétuel, des galettes Havitin, de Toda et de l’investiture.', 'Законы коэнов: уборка пепла, вечный огонь, Хавитин, Тода и семь дней посвящения.', 'Ritos sacerdotales de cenizas, fuego perpetuo, Javitín, Todá y siete días de investidura.'),
     action: { era: 'bayis_sheni', cameraPreset: 'altar', sequenceId: 'tamid', stageId: 'daily_terumas_hadeshen', sourceId: 'avodah_mizbeach', shittahKeys: ['altarMaarachos'] },
   },
   shemini: {
     id: 'chumash_p_shemini',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Yom HaShemini — Dedication of the Mishkan & Heavenly Fire', 'היום השמיני — חנוכת המשכן וירידת אש מן השמים', 'יום השמיני — חנוכת המשכן און הימלישע פייער', 'Le Huitième Jour : inauguration du Michkan et feu céleste', 'Восьмой день: освящение Мишкана и небесный огонь', 'El Octavo Día: dedicación del Mishkán y fuego celestial'),
     summary: l6('Heavenly fire descends onto the Bronze Altar on 1 Nissan, paired with the sobering awe of Nadav and Avihu and purity laws.', 'אש מן השמים יורדת על המזבח בא׳ בניסן לצד יראת הקודש של נדב ואביהוא ודיני טהרה.', 'הימלישע פייער קומט אַראָפּ א׳ ניסן צוזאַמען מיטן מוסר פון נדב ואביהוא.', 'Le feu céleste descend sur l’Autel le 1er Nissan, accompagné de la crainte sacrée et des lois de pureté.', 'Небесный огонь сходит на Жертвенник 1 Нисана вместе с трепетом святости и законами чистоты.', 'Fuego celestial desciende al Altar el 1 de Nisán junto al temor sagrado y las leyes de pureza.'),
     action: { era: 'mishkan', cameraPreset: 'altar', storyId: 'mishkan_eighth_day', sourceId: 'mishkan_bronze_altar', shittahKeys: [] },
   },
   tazria: {
     id: 'chumash_p_tazria',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Yoledes Offering & Priestly Tzara’as Examination', 'קרבן יולדת וראיית נגעים בידי הכהן', 'קרבן יולדת און בדיקת נגעים דורך אַ כהן', 'Offrande de l’accouchée et examen sacerdotal', 'Жертва роженицы и осмотр коэна при Цараат', 'Ofrenda de la parturienta y examen sacerdotal'),
     summary: l6('New mothers bring an Olah and bird Chatas to the Azarah, and only a Kohen may pronounce on Tzara’as blemishes.', 'היולדת מביאה עולה וחטאת העוף לעזרה, ורק הכהן מכריע בדיני הנגעים והטהרה.', 'די יולדת ברענגט עולה וחטאת העוף אין עזרה, און נאָר אַ כהן פּסקנט אויף נגעים.', 'La jeune mère apporte Ola et Hatath au Temple et seul le Kohen statue sur la pureté.', 'Роженица приносит Олу и Хатат в Азару, и лишь коэн выносит решение о чистоте.', 'La parturienta lleva Olá y Jatat al atrio y solo el Kohén dictamina sobre la pureza.'),
     action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'mechusrei_kapparah', stepId: 'mk_yoledes', sourceId: 'mechusrei_kapparah_rite', shittahKeys: [] },
   },
   metzora: {
     id: 'chumash_p_metzora',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Taharas HaMetzora at Sha’ar Nikanor', 'טהרת המצורע ולשכת המצורעים בשער ניקנור', 'טהרת המצורע ביים שער ניקנור', 'Purification du Métsora à la porte de Nikanor', 'Очищение Мецоры у ворот Никанора', 'Purificación del Metzorá en la puerta de Nikanor'),
     summary: l6('Covers the purification birds, Lishkas HaMetzora’im immersion, and Asham blood and oil rite at Sha’ar Nikanor.', 'טהרת המצורע בציפורים, טבילה בלשכת המצורעים ומתן הדם והשמן בשער ניקנור.', 'טהרת המצורע מיט פייגל, לשכת המצורעים און מתן דם און אויל ביים שער ניקנור.', 'Rite des oiseaux, immersion dans la chambre des Métsora’im et cérémonie à Nikanor.', 'Обряд птиц, омовение в палате Мецораим и завершение очищения у ворот Никанора.', 'Rito de aves, inmersión en Lishkat HaMetzoraim y ceremonia en la puerta de Nikanor.'),
     action: { era: 'bayis_sheni', cameraPreset: 'inner', eventId: 'taharas_hametzora', stepId: 'metzora_nikanor_behonos', storyId: 'nikanor_metzora_threshold', sourceId: 'taharas_hametzora_rite', shittahKeys: ['metzoraExtraImmersion'] },
   },
   acharei_mos: {
     id: 'chumash_p_acharei_mos',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Avodas Yom HaKippurim in the Kodesh HaKodashim', 'עבודת יום הכיפורים בקודש הקודשים', 'עבודת יום כיפור אין קודש הקודשים', 'Avodath Yom HaKippourim au Saint des Saints', 'Служение Йом Кипура в Святая Святых', 'Avodat Iom HaKipurim en el Kódesh HaKodashim'),
     summary: l6('The Kohen Gadol enters the innermost Sanctuary on 10 Tishrei in pure white linen to atone for all Israel.', 'הכהן הגדול נכנס לפני ולפנים בעשירי בתשרי בבגדי לבן לכפר על כל ישראל.', 'דער כהן גדול גייט אַריין אין קודש הקודשים י׳ תשרי אין בגדי לבן.', 'Le Kohen Gadol pénètre en lin blanc dans le Saint des Saints le 10 Tichri.', 'Первосвященник входит в белом льне в Святая Святых 10 Тишрея.', 'El Kohén Gadol entra en lino blanco al Kódesh HaKodashim el 10 de Tishrei.'),
     action: { era: 'bayis_sheni', cameraPreset: 'ark', sequenceId: 'yom_kippur', stageId: 'inner_ketores', sourceId: 'kodesh_hakodashim', shittahKeys: ['yomKippurHeichalRoute'] },
   },
   kedoshim: {
     id: 'chumash_p_kedoshim',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('“Revere My Sanctuary” — Mora Mikdash (Vayikra 19:30)', '״ומקדשי תיראו״ — מצוות מורא מקדש (ויקרא י״ט, ל׳)', '״ומקדשי תיראו״ — מצוות מורא מקדש (ויקרא י״ט, ל׳)', '« Vous craindrez Mon Sanctuaire » : Mora Mikdach', '«И Святилища Моего трепещите»: заповедь Мора Микдаш', '«Y Mi Santuario reverenciaréis»: precepto de Morá Mikdash'),
     summary: l6('Vayikra 19:30 pairs Shabbos with eternal reverence for Har HaBayis — entering barefoot in awe of the Shechinah.', 'ויקרא י״ט, ל׳ סומך שמירת שבת למורא מקדש — כניסה להר הבית ביראה ובלא מנעלים.', 'ויקרא י״ט, ל׳ פאַרבינדט שמירת שבת מיט מורא מקדש אויפן הר הבית.', 'Lévitique 19:30 associe le Chabbath à la révérence éternelle envers le Mont du Temple.', 'Ваикра 19:30 соединяет Шаббат с вечным трепетом перед Храмовой горой.', 'Vaikrá 19:30 une el Shabat con la reverencia eterna hacia el Monte del Templo.'),
     action: { era: 'bayis_sheni', cameraPreset: 'mount', sourceId: 'mora_mikdash_laws', shittahKeys: [] },
   },
   emor: {
     id: 'chumash_p_emor',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Priestly Sanctity, Festival Calendar, Menorah & Lechem HaPanim', 'קדושת הכהנים, מועדי ה׳, המנורה ולחם הפנים', 'קדושת כהנים, מועדים, מנורה און לחם הפנים', 'Sainteté sacerdotale, fêtes, Ménorah et pains de proposition', 'Святость коэнов, праздники, Менора и Хлебы Предложения', 'Santidad sacerdotal, festividades, Menorá y panes'),
     summary: l6('Emor weaves together the sanctity of Kohanim, the entire festival cycle of the Mikdash, the perpetual Menorah, and weekly Lechem HaPanim.', 'אמור משלבת קדושת הכהונה, מועדי המקדש, המנורה וסידור לחם הפנים בשבת.', 'אמור פאַרבינדט קדושת כהונה, ימים טובים, מנורה און לחם הפנים.', 'Émor unit la sainteté des Kohanim, le cycle des fêtes, la Ménorah et les douze pains.', 'Эмор объединяет святость коэнов, годовой цикл праздников, Менору и Хлебы Предложения.', 'Emor entrelaza la santidad sacerdotal, el ciclo festivo, la Menorá y los panes semanales.'),
     action: { era: 'bayis_sheni', cameraPreset: 'table', eventId: 'shabbos_lechem', keliId: 'shulchan', sourceId: 'avodah_shulchan', shittahKeys: ['lechemShape'] },
   },
   behar: {
     id: 'chumash_p_behar',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('The Yovel Shofar Proclaiming Liberty From the Sanhedrin', 'שופר היובל בבית דין הגדול ״וקראתם דרור בארץ״', 'דער יובל־שופר פון דער סנהדרין', 'Le Chofar du Jubilé proclamant la liberté depuis le Sanhédrin', 'Шофар Юбилейного года в Великом Сангедрине', 'El Shofar del Jubileo proclamando libertad desde el Sanedrín'),
     summary: l6('On Yom Kippur of the fiftieth year the Great Sanhedrin sounds the Yovel Shofar, proclaiming freedom across the Land of Israel.', 'ביום הכיפורים של שנת החמישים תוקעת הסנהדרין בשופר היובל ומכריזה דרור לכל יושבי הארץ.', 'יום כיפור פונעם פופציגסטן יאָר בלאָזט די סנהדרין דעם יובל־שופר.', 'À Yom Kippour de la cinquantième année, le Sanhédrin sonne le Chofar du Yovel proclamant la liberté.', 'В Йом Кипур пятидесятого года Сангедрин трубит в шофар Йовеля, провозглашая свободу по всей Земле.', 'En Iom Kipur del quincuagésimo año el Sanedrín toca el Shofar de Iovel proclamando libertad.'),
-    action: { era: 'bayis_sheni', cameraPreset: 'chambers', eventId: 'yovel', stepId: 'yovel_shofar', sourceId: 'sanhedrin_lineage_urim_rite', shittahKeys: ['mikdashShofar'] },
+    action: { era: 'bayis_rishon', cameraPreset: 'chambers', eventId: 'yovel', stepId: 'yovel_shofar', sourceId: 'sanhedrin_lineage_urim_rite', shittahKeys: ['mikdashShofar'] },
   },
   bechukosai: {
     id: 'chumash_p_bechukosai',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('“I Will Place My Mishkan Among You” & Arachin Valuations', '״ונתתי משכני בתוככם״ ונדרי ערכין לבדק הבית', '״ונתתי משכני בתוככם״ און ערכין פאַר בדק הבית', '« J’établirai Ma demeure parmi vous » et évaluations Arakhin', '«И поставлю Обитель Мою среди вас» и обеты Арахин', '«Pondré Mi Morada en medio de vosotros» y tasaciones Arajín'),
     summary: l6('Promises the Shechinah dwelling in Israel’s midst and closes Sefer Vayikra with Arachin vows dedicated to Bedek HaBayis.', 'מבטיחה את השראת השכינה בתוך ישראל וחותמת את ספר ויקרא בנדרי ערכין לבדק הבית.', 'זאָגט צו השראת השכינה און ענדיגט ספר ויקרא מיט ערכין פאַר בדק הבית.', 'Promet la présence de la Chékhina et clôt le Lévitique sur les vœux Arakhin pour le Temple.', 'Обещает пребывание Шхины среди Израиля и завершает книгу Ваикра обетами Арахин для Храма.', 'Promete la morada de la Shejiná y concluye Vaikrá con votos Arajín para el Templo.'),
     action: { era: 'bayis_sheni', cameraPreset: 'court', eventId: 'arachin_bedek_habayis', stepId: 'ab_arachin_vow', sourceId: 'arachin_bedek_habayis_rite', shittahKeys: [] },
@@ -7455,42 +8606,42 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   // --- Bamidbar (10) ---
   bamidbar: {
     id: 'chumash_p_bamidbar',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Encampment of Israel & Levitical Watch Around the Mishkan', 'מחנה ישראל, ארבעת הדגלים ומשמרות הלויים סביב המשכן', 'מחנה ישראל און משמרות הלויים ארום דעם משכן', 'Camp d’Israël et garde lévitique autour du Michkan', 'Стан Израиля и стража левитов вокруг Мишкана', 'Campamento de Israel y guardia levita en torno al Mishkán'),
     summary: l6('Twelve tribes arrayed around Ohel Moed in four Degalim while the Levite clans transport and guard every board, tapestry, and sacred vessel.', 'שנים עשר השבטים חונים סביב אוהל מועד ובני לוי נושאים ושומרים את המשכן וכליו.', 'די צוועלף שבטים לאַגערן ארום אוהל מועד און די לויים היטן דעם משכן.', 'Les douze tribus entourent la Tente tandis que les Léviim portent et gardent chaque ustensile.', 'Двенадцать колен стоят вокруг Шатра Откровения, а левиты несут и охраняют Мишкан.', 'Las doce tribus rodean Ohel Moed mientras los Leviim portan y custodian el Mishkán.'),
     action: { era: 'mishkan', cameraPreset: 'mount', sourceId: 'mishkan_courtyard_pillars', shittahKeys: ['mishkanDegalim'] },
   },
   naso: {
     id: 'chumash_p_naso',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Sotah, Nazir, Birkas Kohanim & The Twelve Nesi’im', 'סוטה, נזיר, ברכת כהנים וחנוכת המזבח של שנים עשר הנשיאים', 'סוטה, נזיר, ברכת כהנים און די צוועלף נשיאים', 'Sota, Nazir, Birkath Kohanim et les douze princes', 'Сота, Назир, Биркат Коаним и дары двенадцати глав колен', 'Sotá, Nazir, Birkat Kohanim y los doce príncipes'),
     summary: l6('Naso brings together the Sotah and Nazir rites, Birkas Kohanim, and the twelve-day Altar dedication by the tribal Nesi’im.', 'נשא מאחדת את סדר הסוטה והנזיר, ברכת כהנים וחנוכת המזבח בקרבנות הנשיאים.', 'נשא פאַרבינדט סוטה, נזיר, ברכת כהנים און קרבנות הנשיאים.', 'Nasso réunit les rites de Sota et Nazir, la Birkath Kohanim et l’inauguration de l’Autel.', 'Насо объединяет обряды Соты и назорея, Биркат Коаним и освящение Жертвенника главами колен.', 'Nasó reúne los ritos de Sotá y Nazir, Birkat Kohanim y la dedicación del Altar por los príncipes.'),
     action: { era: 'mishkan', cameraPreset: 'court', storyId: 'mishkan_nesiim', sourceId: 'mishkan_nesiim_wagons', shittahKeys: [] },
   },
   behaaloscha: {
     id: 'chumash_p_behaaloscha',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Kindling the Menorah, Pesach Sheni & Silver Trumpets', 'העלאת נרות המנורה, פסח שני וחצוצרות הכסף', 'אָנצינדן די מנורה, פסח שני און זילבערנע חצוצרות', 'Allumage de la Ménorah, Pessa’h Chéni et trompettes d’argent', 'Зажигание Меноры, Песах Шени и серебряные трубы', 'Encendido de la Menorá, Pesaj Shení y trompetas de plata'),
     summary: l6('Beha’aloscha illuminates Aharon’s Menorah, inaugurates Pesach Sheni, commands the Kohanim’s silver trumpets, and gathers the seventy elders.', 'בהעלותך מאירה את מנורת אהרן, מייסדת את פסח שני, מצווה על חצוצרות הכסף ואוצלת רוח על שבעים הזקנים.', 'בהעלותך באַלייכט די מנורה, פסח שני, זילבערנע חצוצרות און די שבעים זקנים.', 'Béha’alothkha éclaire la Ménorah, institue Pessa’h Chéni, les trompettes d’argent et les soixante-dix anciens.', 'Беаалотха освещает Менору, вводит Песах Шени, серебряные трубы и семьдесят старейшин.', 'Behaalotejá ilumina la Menorá, instituye Pesaj Shení, las trompetas de plata y los setenta ancianos.'),
     action: { era: 'mishkan', cameraPreset: 'menorah', keliId: 'menorah', sourceId: 'avodah_menorah', shittahKeys: ['nerMaaraviWicks'] },
   },
   shelach: {
     id: 'chumash_p_shelach',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Minchas Nesachim, Techeiles & Tishah BeAv’s Origin', 'מנחת הנסכים, תכלת הציצית ומקור בכיית תשעה באב', 'מנחת נסכים, תכלת און דער אָנהייב פון תשעה באב', 'Libations Nésakhim, Tékéleth et origine du 9 Av', 'Возлияния Несахим, Тхелет и исток Девятого ава', 'Libaciones Nesajim, Tejelet y origen de Tishá BeAv'),
     summary: l6('Shelach teaches the flour and wine libations of every Altar sacrifice, Techeiles dye, and the night of 9 Av fixed for tears until the Third Temple.', 'שלח מלמדת את מנחת הנסכים, פתיל התכלת וליל ט׳ באב שנקבע לבכייה עד בניין הבית השלישי.', 'שלח לערנט מנחת נסכים, תכלת און די נאַכט פון תשעה באב ביזן דריטן בית המקדש.', 'Chéla’h enseigne les libations, le fil de Tékéleth et la nuit du 9 Av jusqu’au Troisième Temple.', 'Шлах учит о возлияниях, нити Тхелет и ночи 9 Ава до возведения Третьего Храма.', 'Shelaj enseña las libaciones, el hilo de Tejelet y la noche del 9 de Av hasta el Tercer Templo.'),
     action: { era: 'bayis_sheni', cameraPreset: 'altar', eventId: 'nesachim_chosamos', keliId: 'sacred_measures', sourceId: 'nesachim_chosamos_rite', shittahKeys: ['techeilesHue', 'sacredLiquidMeasures'] },
   },
   korach: {
     id: 'chumash_p_korach',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('250 Censers, Ketores & Aharon’s Blossoming Almond Staff', 'ר״נ המחתות, הקטורת ומטה אהרן הפורח שקדים', '250 מחתות, קטורת און מטה אהרן', '250 encensoirs, encens et bâton fleuri d’Aaron', '250 кадильниц, Кеторет и расцветший посох Аарона', '250 incensarios, Ketóret y la vara florecida de Aharón'),
     summary: l6('Hashem confirms Aharon’s eternal priesthood through the life-saving Ketores, the blossoming almond staff, and the 24 priestly gifts.', 'ה׳ מקיים את כהונת אהרן לדורות בקטורת עוצרת המגפה, במטה השקדים הפורח ובכ״ד מתנות כהונה.', 'ה׳ באַשטעטיגט אהרנס כהונה מיטן קטורת, מטה אהרן און די כ״ד מתנות כהונה.', 'Hachem confirme le sacerdoce d’Aaron par l’encens salvateur, le bâton d’amandier et les vingt-quatre dons.', 'Вс-вышний утверждает священство Аарона спасительным Кеторет, расцветшим посохом и 24 дарами.', 'Hashem confirma el sacerdocio de Aharón con el Ketóret salvador, la vara florecida y los 24 dones.'),
     action: { era: 'mishkan', cameraPreset: 'altar', storyId: 'korach_censers', sourceId: 'avodah_ketores', shittahKeys: [] },
   },
   chukas: {
     id: 'chumash_p_chukas',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Parah Adumah — The Red Heifer & Causeway to the Mount of Olives', 'פרה אדומה — הכבש הכפול והשריפה בהר המשחה', 'פרה אדומה — די בריק און הר הזיתים', 'Para Adouma : la Vache rousse et le viaduc vers le Mont des Oliviers', 'Пара Адума: Рыжая корова и мост на Масличную гору', 'Pará Adumá: la Vaca Roja y el viaducto al Monte de los Olivos'),
     summary: l6('The supra-rational statute of the Red Heifer purifies Israel to enter the Beis HaMikdash in holiness.', 'חוקת הפרה האדומה מטהרת את ישראל מטומאת מת לכניסה אל מקדש ה׳ בקדושה.', 'די חוקה פון פרה אדומה רייניגט אידן צו מעגן אַריינגיין אין בית המקדש.', 'Le statut de la Vache rousse purifie Israël pour entrer dans le Sanctuaire en sainteté.', 'Закон Рыжей коровы очищает Израиль для входа в Святилище в чистоте.', 'El estatuto de la Vaca Roja purifica a Israel para ingresar en santidad al Santuario.'),
     action: { era: 'bayis_sheni', cameraPreset: 'mount', eventId: 'parah_adumah', storyId: 'parah_adumah', sourceId: 'parah_adumah_causeway', shittahKeys: [] },
@@ -7499,12 +8650,12 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
     id: 'chumash_p_balak',
     relevance: 'contextual',
     title: l6('“How Goodly Are Your Tents, O Yaakov” — Sanctuaries of Israel', '״מה טובו אהליך יעקב משכנותיך ישראל״ — משכן שילה ובית עולמים', '״מה טובו אהליך יעקב״ — משכן שילה און בית המקדש', '« Qu’elles sont belles tes tentes, Jacob » : les Sanctuaires d’Israël', '«Как прекрасны шатры твои, Яаков»: Святилища Израиля', '«Cuán bellas son tus tiendas, Yaakov»: los Santuarios de Israel'),
-    summary: l6('Rashi on Bamidbar 24:5 interprets “Your dwellings, O Israel” as the Mishkan of Shiloh and the eternal Beis HaMikdash in Jerusalem.', 'רש״י על במדבר כ״ד, ה׳ מפרש ״משכנותיך ישראל״ על משכן שילה ובית עולמים.', 'רש״י אויף במדבר כ״ד, ה׳ טייטשט ״משכנותיך ישראל״ אויף משכן שילה און בית המקדש.', 'Rachi interprète « tes demeures, Israël » comme le sanctuaire de Silo et le Temple éternel.', 'Раши толкует слова «обители твои, Израиль» как Мишкан в Шило и вечный Иерусалимский Храм.', 'Rashi interpreta «tus moradas, Israel» como el Santuario de Shiló y el Templo eterno.'),
+    summary: l6('Rashi on Bamidbar 24:5 interprets “Your tents (Ohalecha), O Yaakov” as the Mishkan of Shiloh and the eternal Beis HaMikdash in Jerusalem.', 'רש״י על במדבר כ״ד, ה׳ מפרש ״אהליך יעקב״ על משכן שילה ובית עולמים בירושלים.', 'רש״י אויף במדבר כ״ד, ה׳ טייטשט ״אהליך יעקב״ אויף משכן שילה און בית המקדש אין ירושלים.', 'Rachi sur Nombres 24:5 interprète « tes tentes (Ohalékha), Jacob » comme le sanctuaire de Silo et le Temple éternel.', 'Раши к Бамидбар 24:5 толкует слова «шатры твои, Яаков» как Мишкан в Шило и вечный Иерусалимский Храм.', 'Rashi sobre Bamidbar 24:5 interpreta «tus tiendas, Yaakov» como el Santuario de Shiló y el Templo eterno.'),
     action: { era: 'shiloh', cameraPreset: 'mount', sourceId: 'shiloh_stone_walls_curtains', shittahKeys: [] },
   },
   pinchas: {
     id: 'chumash_p_pinchas',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Covenant of Priesthood, Tzelofchad’s Daughters & Festival Musafim', 'ברית כהונת עולם, בנות צלפחד ומוספי כל השנה', 'ברית כהונת עולם, בנות צלפחד און אַלע מוספים', 'Alliance sacerdotale, filles de Tselof’had et offrandes Moussaf', 'Завет священства, дочери Цлофхада и праздничные Мусафы', 'Pacto sacerdotal, hijas de Tzelofjad y ofrendas Musaf'),
     summary: l6('Pinchas receives the eternal covenant of Kehunah, Tzelofchad’s daughters stand at Ohel Moed, and chapters 28–29 map every Tamid and Musaf offering.', 'פנחס זוכה לברית כהונת עולם, בנות צלפחד ניצבות בפתח אוהל מועד ופרקים כ״ח–כ״ט מפרטים כל תמיד ומוסף.', 'פנחס באַקומט ברית כהונת עולם, בנות צלפחד ביים אוהל מועד און אַלע מוספים פונעם יאָר.', 'Pin’has reçoit l’alliance éternelle du sacerdoce et les chapitres 28–29 détaillent chaque Tamid et Moussaf.', 'Пинхас удостаивается вечного завета священства, а главы 28–29 излагают все жертвы Тамид и Мусаф.', 'Pinjás recibe el pacto eterno del sacerdocio y los capítulos 28–29 detallan cada Tamid y Musaf.'),
     action: { era: 'bayis_sheni', cameraPreset: 'altar', sequenceId: 'tamid', stageId: 'daily_morning_tamid_slaughter', sourceId: 'shemini_atzeres_musaf', shittahKeys: [] },
@@ -7547,14 +8698,14 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   },
   reeh: {
     id: 'chumash_p_reeh',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('The Chosen Sanctuary & Three Pilgrimage Festivals', 'המקום אשר יבחר ה׳ ומצוות שלוש הרגלים', 'המקום אשר יבחר ה׳ און שלוש רגלים', 'Le Lieu choisi par Hachem et les trois pèlerinages', 'Избранное Место и три праздника паломничества', 'El Lugar elegido por Hashem y las tres peregrinaciones'),
     summary: l6('Re’eh establishes the exclusive sanctity of Jerusalem’s Temple Mount and the joyful pilgrimage festivals.', 'ראה מייחדת את קדושת הר הבית בירושלים ומצווה על השמחה בשלוש הרגלים.', 'ראה באַשטימט די איינציגע קדושה פון ירושלים און די שמחה פון שלוש רגלים.', 'Ré’é consacre l’unicité du Mont du Temple à Jérusalem et la joie des trois pèlerinages.', 'Рээ утверждает единственность Храмовой горы в Иерусалиме и радость паломнических праздников.', 'Reé consagra la exclusividad del Monte del Templo en Jerusalén y la alegría de las tres fiestas.'),
     action: { era: 'bayis_sheni', cameraPreset: 'court', eventId: 'shalosh_regalim', sourceId: 'shalosh_regalim_reiyah', shittahKeys: [] },
   },
   shoftim: {
     id: 'chumash_p_shoftim',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Sanhedrin of 71 in Lishkas HaGazis & The King’s Sefer Torah', 'סנהדרין גדולה בלשכת הגזית וספר התורה של המלך', 'סנהדרין אין לשכת הגזית און דעם מלכס ספר תורה', 'Grand Sanhédrin à la Lichkath HaGazith et Séfer Torah royal', 'Великий Сангедрин в Лишкат а-Газит и царский свиток Торы', 'Gran Sanedrín en Lishkat HaGazit y Sefer Torá real'),
     summary: l6('Shoftim establishes the supreme court in Lishkas HaGazis, bars planting trees on Har HaBayis, and guides Israel’s King and Kohanim.', 'שופטים מייסדת את הסנהדרין בלשכת הגזית, אוסרת נטיעת עץ במקדש ומדריכה את המלך והכהנים.', 'שופטים שטעלט איין די סנהדרין אין לשכת הגזית, פאַרווערט ביימער אויפן הר הבית און פירט דעם מלך.', 'Chofetim fonde le Sanhédrin de la Lichkath HaGazith, interdit les arbres près de l’Autel et guide le roi.', 'Шофтим учреждает Сангедрин в Лишкат а-Газит, запрещает деревья у Жертвенника и наставляет царя.', 'Shoftim funda el Sanedrín en Lishkat HaGazit, prohíbe árboles junto al Altar y guía al rey.'),
     action: { era: 'bayis_sheni', cameraPreset: 'chambers', storyId: 'sanhedrin_gazis', sourceId: 'sanhedrin_lineage_urim_rite', shittahKeys: ['gazisPartitionSeating'] },
@@ -7568,7 +8719,7 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   },
   ki_savo: {
     id: 'chumash_p_ki_savo',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Bikkurim Procession & Unhewn Stone Altar', 'תהלוכת הביכורים, מקרא ביכורים ומזבח אבנים שלמות', 'עליית ביכורים און דער מזבח פון גאַנצע שטיינער', 'Cortège des Bikkourim et Autel de pierres intactes', 'Шествие Бикурим и Жертвенник из цельных камней', 'Procesión de Bikurim y Altar de piedras intactas'),
     summary: l6('Ki Savo opens with joyous Bikkurim ascending to the Azarah and commands erecting an unhewn-stone Altar upon entering the Land.', 'כי תבוא פותחת בשמחת הביכורים העולים לעזרה ובבניית מזבח אבנים שלמות בכניסה לארץ.', 'כי תבוא הייבט אָן מיט שמחת הביכורים אין עזרה און דעם מזבח פון שלמותדיגע שטיינער.', 'Ki Tavo s’ouvre sur la joie des Bikkourim montant à la Azara et l’Autel de pierres intactes.', 'Ки Таво открывается радостью Бикурим в Азаре и возведением Жертвенника из цельных камней.', 'Ki Tavó abre con la alegría de los Bikurim en la Azará y el Altar de piedras sin labrar.'),
     action: { era: 'bayis_sheni', cameraPreset: 'altar', eventId: 'shavuos', stepId: 'shavuos_mikra_bikkurim', storyId: 'agrippas_bikkurim', sourceId: 'azarah', shittahKeys: ['bikkurimBasketTiming'] },
@@ -7582,50 +8733,84 @@ export const CHUMASH_PARASHAH_FALLBACKS: Readonly<Record<ParshaId, ChumashParsha
   },
   vayeilech: {
     id: 'chumash_p_vayeilech',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Hakhel & Placing Moshe’s Sefer Torah Beside the Aron', 'מצוות הקהל והנחת ספר התורה מצד ארון הברית', 'מצוות הקהל און לייגן דעם ספר תורה לעבן ארון הברית', 'Hakhel et dépôt du Séfer Torah à côté de l’Arche', 'Акэль и помещение свитка Торы рядом с Ковчегом', 'Hakhel y colocación del Sefer Torá junto al Arca'),
     summary: l6('Vayeilech pairs the septennial Hakhel assembly in the Mikdash with placing Moshe’s scroll beside (or inside) the Aron HaBris.', 'וילך מאחדת את מעמד הקהל במקדש עם הנחת ספר התורה שכתב משה מצד ארון הברית.', 'וילך פאַרבינדט מעמד הקהל מיט משהס ספר תורה לעבן ארון הברית.', 'Vayélekh unit le rassemblement de Hakhel au dépôt du rouleau de Moïse auprès de l’Arche.', 'Ваелех объединяет собрание Акэль с помещением свитка Моше у Ковчега Завета.', 'Vaielej une la asamblea de Hakhel con la colocación del rollo de Moshé junto al Arca.'),
     action: { era: 'bayis_sheni', cameraPreset: 'court', eventId: 'hakhel', storyId: 'hakhel_king', sourceId: 'hakhel_bimah', shittahKeys: ['hakhelBimahLocation', 'seferTorahPosition'] },
   },
   haazinu: {
     id: 'chumash_p_haazinu',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Shiras Ha’azinu — Sung by the Levi’im Over Six Shabbos Musafim', 'שירת האזינו — שירת הלויים על הדוכן במוספי השבת (ראש השנה ל״א ע״א)', 'שירת האזינו — דאָס געזאַנג פון די לויים אום שבת ביים מוסף', 'Cantique Ha’azinou : chanté par les Léviim lors du Moussaf du Chabbath', 'Песнь Аазину: песнопение левитов на субботнем Мусафе', 'Cántico Haazinu: entonado por los Leviim en el Musaf de Shabat'),
     summary: l6('Rosh Hashanah 31a records that the Levi’im sang Ha’azinu in six weekly sections (HaZiv Lach) on the Duchan during every Shabbos Musaf.', 'ראש השנה ל״א ע״א מלמדת שהלויים שרו את שירת האזינו על הדוכן בשישה חלקים (הזי״ו ל״ך) במוספי השבת.', 'ראש השנה ל״א ע״א דערציילט אַז די לויים האָבן געזונגען האזינו אין זעקס טיילן ביים שבת־מוסף.', 'Roch Hachana 31a rapporte que les Léviim chantaient Ha’azinou en six sections lors du Moussaf du Chabbath.', 'Рош а-Шана 31а сообщает, что левиты пели Аазину шестью частями на Духане во время субботнего Мусафа.', 'Rosh Hashaná 31a relata que los Leviim cantaban Haazinu en seis secciones en el Musaf de Shabat.'),
     action: { era: 'bayis_sheni', cameraPreset: 'inner', keliId: 'chatzotzros_instruments', sourceId: 'leviim_choir', shittahKeys: ['ikkarShirahFocus'] },
   },
   vezos_haberachah: {
     id: 'chumash_p_vezos_haberachah',
-    relevance: 'direct',
+    relevance: 'related',
     title: l6('Blessings of Levi & Binyamin — Eternal Sanctuary Service', 'ברכת לוי ובנימין — עבודת הקטורת והשראת השכינה במקדש', 'די ברכות פון לוי און בנימין — קטורת און שכינה אין בית המקדש', 'Bénédictions de Lévi et Benjamin : encens et présence divine', 'Благословения Леви и Биньямина: Кеторет и обитель Шхины', 'Bendiciones de Leví y Binyamín: Ketóret y morada de la Shejiná'),
     summary: l6('Moshe’s final blessings crown Levi with the Ketores and Altar service and Binyamin with the Shechinah dwelling between his shoulders.', 'ברכות משה האחרונות מכתירות את לוי בקטורת ועולה ואת בנימין בהשראת השכינה בין כתפיו.', 'משה רבינוס לעצטע ברכות קרוינען לוי מיטן קטורת און בנימין מיטן בית המקדש.', 'Les dernières bénédictions de Moïse couronnent Lévi par l’encens et Benjamin par la demeure de la Chékhina.', 'Прощальные благословения Моше венчают Леви служением Кеторет, а Биньямина — пребыванием Шхины.', 'Las bendiciones finales de Moshé coronan a Leví con el Ketóret y a Binyamín con la Shejiná.'),
     action: { era: 'bayis_shlishi', cameraPreset: 'ark', keliId: 'aron_habris', sourceId: 'even_hashtiyah', shittahKeys: ['evenHashtiyah'] },
   },
 };
 
+/**
+ * First Aliyah number (1..7) where the second Parashah predominates in each combined double Parashah,
+ * derived directly from the 7 Tikkun Korim / Hebcal verse spans in `CHUMASH_PARASHIYOS`.
+ */
+const DOUBLE_PARSHA_SECOND_HALF_START: Readonly<Record<DoubleParshaId, AliyahNumber>> = {
+  vayakhel_pekudei: 4,      // A4 = 38:1–39:1 enters Pekudei (38:21); A5–7 are pure Pekudei
+  tazria_metzora: 4,        // A4 = 13:55–14:20 is predominantly Metzora (14:1–20); A5–7 are pure Metzora
+  acharei_mos_kedoshim: 4,  // A4 = 18:22–19:14 is predominantly Kedoshim (19:1–14); A5–7 are pure Kedoshim
+  behar_bechukosai: 5,      // A4 = 25:39–26:9 is mostly Behar (19 vs 7 vv); A5–7 are pure Bechukosai
+  chukas_balak: 5,          // A4 = 21:21–22:12 is mostly Chukas (15 vs 11 vv); A5–7 are pure Balak
+  matos_masei: 4,           // A4 = 32:20–33:49 is predominantly Masei (49 vs 23 vv); A5–7 are pure Masei
+  nitzavim_vayeilech: 4,    // A4 = 30:15–31:6 enters Vayeilech (31:1–6); A5–7 are pure Vayeilech
+};
+
 function resolveChumashHighlight(
   parshaKey: WeeklyParshaKey,
-  aliyah: AliyahNumber,
+  aliyahStart: AliyahNumber,
+  aliyahEnd: AliyahNumber,
   _festivalShabbos: FestivalShabbosId | null,
   citation: LocalizedText,
 ): DailyLearningHighlight {
+  let bestRule: ChumashAliyahRule | null = null;
   for (const rule of CHUMASH_ALIYAH_RULES) {
-    if (rule.parshaKey === parshaKey && rule.aliyos.includes(aliyah)) {
-      return {
-        id: rule.id,
-        track: 'chumash',
-        citation,
-        title: rule.title,
-        summary: rule.summary,
-        relevance: rule.relevance,
-        action: rule.action,
-      };
+    if (rule.parshaKey !== parshaKey) continue;
+    let matchesRange = false;
+    for (let a = aliyahStart; a <= aliyahEnd; a += 1) {
+      if (rule.aliyos.includes(a as AliyahNumber)) {
+        matchesRange = true;
+        break;
+      }
+    }
+    if (!matchesRange) continue;
+    if (!bestRule || RELEVANCE_ORDER[rule.relevance] < RELEVANCE_ORDER[bestRule.relevance]) {
+      bestRule = rule;
+      if (bestRule.relevance === 'direct') break;
     }
   }
-  const primaryParsha = CHUMASH_PARASHIYOS[parshaKey].parshaIds[0]!;
-  const fallback = CHUMASH_PARASHAH_FALLBACKS[primaryParsha];
+  if (bestRule) {
+    return {
+      id: bestRule.id,
+      track: 'chumash',
+      citation,
+      title: bestRule.title,
+      summary: bestRule.summary,
+      relevance: bestRule.relevance,
+      action: bestRule.action,
+    };
+  }
+  const spec = CHUMASH_PARASHIYOS[parshaKey];
+  const fallbackParsha: ParshaId = spec.parshaIds.length > 1
+    && aliyahStart >= DOUBLE_PARSHA_SECOND_HALF_START[parshaKey as DoubleParshaId]
+    ? spec.parshaIds[1]!
+    : spec.parshaIds[0]!;
+  const fallback = CHUMASH_PARASHAH_FALLBACKS[fallbackParsha];
+  const suffix = aliyahStart === aliyahEnd ? `a${aliyahStart}` : `a${aliyahStart}_${aliyahEnd}`;
   return {
-    id: `${fallback.id}_a${aliyah}`,
+    id: `${fallback.id}_${suffix}`,
     track: 'chumash',
     citation,
     title: fallback.title,
