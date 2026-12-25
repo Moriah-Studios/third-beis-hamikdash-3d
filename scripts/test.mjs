@@ -8469,7 +8469,7 @@ async function checkPass60(vite) {
       && citySrc.includes('tbRoofTex = mix(tbRoofTex, max(tbRoofTex * 1.45, vec3(0.24, 0.21, 0.17)), tbShadowLift * 0.62);')
       && citySrc.includes('addBoxMeshPart(limestone, kx - 13.5, kx + 13.5, kyGround - 2.0, ky + 7.6, kz - 55, kz + 55, stoneTile);')
       && citySrc.includes('addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy - 2.0, yy + 46, yz - 4.2, yz + 4.2, shishTile);')
-      && citySrc.includes('addBoxMeshPart(religiousStone, ax - 4.8, ax + 4.8, ay - 2.0, ay + 54, az - 4.8, az + 4.8, stoneTile);'),
+      && !citySrc.includes('Augusta Victoria'),
     'jerusalemCity.ts missing aWallTop roof-parapet window mask, anchored vBot, softened roof shadow lift, or hero foundation skirts',
   );
   assert.ok(
@@ -10315,15 +10315,15 @@ async function checkPass74(vite) {
   const dressEnd = hfSrc.indexOf('if (!seated) {\n        for (const s of [-1, 1]) {', dressStart);
   assert.ok(dressStart >= 0 && dressEnd > dressStart, 'humanFigures.ts missing outer-garment presets section');
   const dressBody = hfSrc.slice(dressStart, dressEnd);
-  assert.equal((dressBody.match(/from:\s*1\.476,/g) ?? []).length, 6, 'Expected 6 outer-garment presets starting at from: 1.476');
-  assert.equal((dressBody.match(/cols:\s*36,/g) ?? []).length, 7, 'Expected 7 outer-garment sheets using cols: 36 (incl. Ephod)');
+  assert.equal((dressBody.match(/from:\s*1\.476,/g) ?? []).length, 7, 'Expected 7 outer-garment presets starting at from: 1.476');
+  assert.equal((dressBody.match(/cols:\s*36,/g) ?? []).length, 8, 'Expected 8 outer-garment sheets using cols: 36 (incl. Ephod & woman shawl)');
   assert.ok(
     hfSrc.includes('72 bells & pomegranates:')
       && hfSrc.includes('seed: 1,\n            out: 0.022,')
       && hfSrc.includes('seed: 1, out: 0.032, theta: [0.58, TAU - 0.58], cols: 36')
       && hfSrc.includes('seed: 3,\n            out: 0.032,\n            theta: [0.48, TAU - 0.48],')
-      && hfSrc.includes('seed: 2,\n            out: 0.020,\n            theta: [0.24, TAU - 0.24],')
-      && hfSrc.includes('seed: 2,\n            out: 0.032,\n            theta: [0.32, TAU - 0.32],')
+      && hfSrc.includes('seed: 2,\n            out: 0.046,\n            theta: [0.18, TAU - 0.18],')
+      && hfSrc.includes('seed: 2,\n            out: 0.048,\n            theta: [0.22, TAU - 0.22],')
       && hfSrc.includes('seed: 2,\n            out: 0.032,\n            theta: [0.34, TAU - 0.34],')
       && hfSrc.includes('Math.abs(theta - 0.44) < 0.08 || Math.abs(theta - (TAU - 0.44)) < 0.08'),
     'humanFigures.ts missing aligned outer-garment seed/cols/from, symmetric tallit opening, or 72 bells & pomegranates comment',

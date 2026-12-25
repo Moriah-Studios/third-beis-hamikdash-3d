@@ -32,6 +32,7 @@ const GUARDS = [
   ['scripts/test-mount-elevations-huldah-xray.mjs'],
   ['scripts/test-shlishi-parapets-lintels-nashim.mjs'],
   ['scripts/test-staging-config.mjs'],
+  ['scripts/test-ten-gezeiros-and-city-grounding.mjs'],
   ['scripts/test-ui-polish-hardening.mjs'],
   ['scripts/test-visitor-analytics.mjs'],
   ['scripts/test-walkability-gedalyah-fixes.mjs'],
