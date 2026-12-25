@@ -22,7 +22,7 @@ import { huldahCeiling, huldahColumn, huldahLayout } from '../builders/huldahInt
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
   MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, NORTH_GATE_SERVICE, OUTER_FOUNDATIONS, PARTITION, POI_LIST, SANCTUARY, SHULCHAN, ULAM, ULAM_PORTAL_CHEEKS, ULAM_TABLES,
-  WALL_COLLIDERS, chelStrips, meters, rampY,
+  CORNER_KITCHENS, INNER_GATES, OUTER_CHAMBERS, OUTER_GATES, OUTER_WALLS, WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../data/dimensions';
 import { ERA_FILMS, ERA_LAYOUT, classifyEraZone, secondTempleUlamTreads, walkSpotForEraZone } from '../data/eras';
@@ -44,7 +44,9 @@ import { AMAH_STANDARDS, BASE_AMAH_METERS, SCALE_PIVOT_AMOS } from '../data/unit
 import type { AmahStandardId } from '../data/units';
 import { drawerCoversScene } from '../ui/drawerDock';
 import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
+import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { pilgrimageFloor } from '../engine/steppedRoad';
+import { GIVON_PAROCHES_HALF, MOKED_TADI } from '../engine/portalCells';
 import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
@@ -658,8 +660,7 @@ function kevesh(from: ShittahOptions['keveshDirection']): readonly Solid[] {
   ];
 }
 
-const FLIGHTS: readonly (readonly Bounds[])[] = [...GATES.map((g) => g.steps), ULAM.stairs];
-const STEPS = new Set<Bounds>(FLIGHTS.flat());
+const STEPS = new Set<Bounds>([...GATES.flatMap(g => g.steps), ...ULAM.stairs]);
 /** Walkable floor/plinth entries inside WALL_COLLIDERS; all other WALL_COLLIDERS are vertical walls/roofs (`noFloor: true`). */
 const FLOOR_COLLIDERS = new Set<Bounds>([
   ...GATE_FOUNDATIONS,
@@ -670,14 +671,19 @@ const FLOOR_COLLIDERS = new Set<Bounds>([
   ...GATES.flatMap((g) => (g.plinth ? [g.plinth] : [])),
 ]);
 /** Colliders that some reading takes away. See `thirdGround`. */
-/** What the pillared chambers of Ramchal replace: both plots, and the kitchen in the south. He has one in the north only. */
-const TWO_ROW_LISHKOS: readonly Bounds[] = LISHKOS_HAKODESH.flatMap((l) => (l.side === 'south' ? [l.plot, l.kitchen] : [l.plot]));
+const TWO_ROW_LISHKOS: readonly Bounds[] = LISHKOS_HAKODESH.flatMap(l => [l.plot, l.kitchen]);
+const NORTH_KITCHEN = LISHKOS_HAKODESH.find(l => l.side === 'north')!.kitchen;
 const DISPUTED = new Set<Bounds>([...TWO_ROW_LISHKOS, BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches, ...HEICHAL.doors, ...ULAM_PORTAL_CHEEKS]);
+// replacePerimeter in shittahVisuals keeps the Har HaBayis paving and the inner gate storeys.
+const DEFAULT_PERIMETER = new Set<Bounds>([
+  ...OUTER_WALLS, ...OUTER_FOUNDATIONS, ...GATE_FOUNDATIONS, ...OUTER_CHAMBERS, ...CORNER_KITCHENS,
+  ...OUTER_GATES.flatMap(g => [g.roof, ...g.cheeks]),
+]);
 const FIXED_TEMPLE: readonly Solid[] = [
   // The sacred 500×500 amah platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
-  ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
-  ...FLIGHTS.flatMap((steps) => steps === ULAM.stairs ? steps.map(flat) : [flight(steps)]),
+  ...WALL_COLLIDERS.filter((b) => !STEPS.has(b) && !DISPUTED.has(b) && !DEFAULT_PERIMETER.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
+  ...INNER_GATES.map(g => flight(g.steps)), ...ULAM.stairs.map(flat),
   ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings].map(flat),
   // The fires and the mound of ash, so that nobody walks into them.
   ...MIZBEACH_HAOLAH.maarachos.map(({ position: [x, y, z], radius: r }): Solid =>
@@ -1172,11 +1178,13 @@ const vesselBody = (x: number, z: number, hx: number, hz: number, y0: number, y1
 const menorahBody = (x: number, z: number, y: number, turned = false): Solid => vesselBody(x, z, 0.6, 1.05, y, y + 3.4, turned);
 const shulchanBody = (x: number, z: number, y: number, turned = false): Solid => vesselBody(x, z, 1.05, 0.58, y, y + 2.5, turned);
 const censerBody = (x: number, y: number): Solid => body(x - 0.55, x + 0.55, -0.55, 0.55, y, y + 2.2);
+const tentCurtainFront = ERA_LAYOUT.mishkan.parochesX + 0.6;
 /** The Paroches, the vessels, the altar and the Kiyor. They stand in the same places in the Mishkan and at Shiloh. */
 function vesselsOfMoshe(floor: number, turns: VesselTurns, tallAltar = false, givon = false): Solid[] {
   const { parochesX, aron, altar: [ax], kiyor, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.mishkan;
   return [
-    ...[-1, 1].map((s) => body(parochesX - 0.4, parochesX + 0.6, Math.min(s * 1.45, s * 5), Math.max(s * 1.45, s * 5), floor, 9)),
+    ...wall('z', -5, 5, parochesX - 0.4, tentCurtainFront, floor, 9,
+      givon ? [{ a: -GIVON_PAROCHES_HALF, b: GIVON_PAROCHES_HALF }] : []),
     // The Menorah in the south and the Shulchan in the north stand at `vesselsX`, the golden altar at `incenseX` (`buildMishkan`).
     // When the Shulchan turns north–south, slide it 0.75 amos north (matching `shittahVisuals.ts`) so the aisle past the golden altar stays 1.15 amos wide.
     menorahBody(vesselsX, menorahZ, floor, turns.menorah), shulchanBody(vesselsX, shulchanZ - (turns.shulchan ? 0.75 : 0), floor, turns.shulchan), censerBody(incenseX, floor),
@@ -1463,6 +1471,7 @@ export interface GalleryRun {
   readonly aisles: readonly Span[];
   /** The stretches of the open edge that the columns stand along. */
   readonly posts: readonly Span[];
+  readonly postSpacing?: number;
   /** A rail along the back, above the seats, where it is the open top of a chamber. */
   readonly back: Span | null;
 }
@@ -1489,7 +1498,7 @@ export interface GalleryPlan {
   readonly top: number;
 }
 
-export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: number): GalleryPlan {
+export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: number, fourSides = false): GalleryPlan {
   const { deep, corner, gateHalf, lift, board, doorOffset, doorHalf, stairWidth, tread, risers, footTreads, wall, aisle } = GALLERY;
   const gx = (x0 + x1) / 2;
   const [west, east] = [x0 + corner, x1 - corner];
@@ -1512,8 +1521,8 @@ export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: 
     runs.push(
       // North (south) wall, west of the gate, with the corner cell of the west chamber.
       { id: `west-wall-${s}`, length: edge, yaw: 0, chamber: false, at: (u, d) => [west + u, s * (half - d)], rail: [inset - join, edge], free: [false, true], aisles: [cut(doorWest, west)], posts: [[inset, edge - 1]], back: null },
-      // Along the east face of the west chamber. The gallery ends there, so that the west stays open for the steps and the gate of Nikanor.
-      { id: `west-chamber-${s}`, length: wing, yaw: Math.PI / 2, chamber: true, at: (u, d) => [west + d, s * (lane - u)], rail: [-0.15 - join, wing], free: [false, true], aisles: [], posts: [[-0.15, wing - 1]], back: [0, wing] },
+      // At the west chamber, return the rail only if the gallery ends here.
+      { id: `west-chamber-${s}`, length: wing, yaw: Math.PI / 2, chamber: true, at: (u, d) => [west + d, s * (lane - u)], rail: [-0.15 - join, fourSides ? wing + deep : wing], free: [false, !fourSides], aisles: [], posts: [[-0.15, wing - 1]], back: [0, wing] },
       // The same wall east of the gate, round the corner, and down the west face of the east chamber.
       { id: `east-wall-${s}`, length: gap, yaw: 0, chamber: false, at: (u, d) => [gx + gateHalf + u, s * (half - d)], rail: [0, east - inset - (gx + gateHalf) + join], free: [true, false], aisles: [cut(doorEast, gx + gateHalf)], posts: [[1, east - inset - (gx + gateHalf)]], back: null },
       { id: `east-chamber-${s}`, length: wing, yaw: Math.PI / 2, chamber: true, at: (u, d) => [east - d, s * (lane - u)], rail: [-0.15 - join, lane - (north - inset) + join], free: [false, false], aisles: [], posts: [[-0.15, lane - north + inset + 0.25]], back: [0, wing] },
@@ -1521,6 +1530,19 @@ export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: 
       { id: `east-south-${s}`, length: southEnd, yaw: 0, chamber: true, at: (u, d) => [east - deep + u, s * (north - d)], rail: [deep - inset - join, x1 - inset - (east - deep) + join], free: [false, false], aisles: [[0, deep]], posts: [[deep + 0.6, (east + x1) / 2 - 4 - (east - deep)], [(east + x1) / 2 + 4 - (east - deep), x1 - inset - (east - deep)]], back: [deep, southEnd] },
       { id: `east-wall-end-${s}`, length: north - deep - gateHalf, yaw: Math.PI / 2, chamber: false, at: (u, d) => [x1 - d, s * (north - deep - u)], rail: [-0.15 - join, north - deep - gateHalf], free: [false, true], aisles: [], posts: [[-0.15, north - deep - gateHalf - 1]], back: null },
     );
+    if (fourSides) {
+      // sheni-nashim-west-gallery turns around each Lishkah, leaving the door below and Nikanor steps clear.
+      const length = west + deep - x0;
+      const door = length - corner / 2;
+      const end = north - deep - 14.5;
+      runs.push(
+        { id: `west-turn-${s}`, length, yaw: 0, chamber: true, at: (u, d) => [west + deep - u, s * (north - d)],
+          rail: [0, length - inset], free: [false, false], aisles: [[0, deep]], back: [deep, length],
+          posts: [[deep + 0.8, door - 4.2], [door + 4.2, length - inset]], postSpacing: 8.5 },
+        { id: `west-end-${s}`, length: end, yaw: Math.PI / 2, chamber: false, at: (u, d) => [x0 + d, s * (north - deep - u)],
+          rail: [0, end], free: [false, true], aisles: [], back: null, posts: [[0.5, end - 1]], postSpacing: 8.5 },
+      );
+    }
     for (const door of [doorWest, doorEast]) doors.push({ x: door, side: s });
     for (const dir of [-1, 1] as const) {
       const door = dir < 0 ? doorWest : doorEast;
@@ -1539,7 +1561,7 @@ export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: 
     }
   }
   for (const run of runs) for (const [a, b] of run.posts) {
-    const n = Math.max(1, Math.round((b - a) / 7));
+    const n = Math.max(1, Math.round((b - a) / (run.postSpacing ?? 7)));
     for (let i = 0; i <= n; i++) {
       const [x, z] = run.at(a + (i * (b - a)) / n, inset);
       const key = `${x.toFixed(2)},${z.toFixed(2)}`;
@@ -1554,9 +1576,9 @@ export function ezrasNashimGallery(x0: number, x1: number, half: number, floor: 
 }
 
 /** Walkable floor, rails, seats, columns, doors and stairs of that plan, for `sheniGround`. */
-function galleryGround(x0: number, x1: number, half: number, floor: number): Solid[] {
+function galleryGround(x0: number, x1: number, half: number, floor: number, fourSides: boolean): Solid[] {
   const { deep, doorHalf } = GALLERY;
-  const plan = ezrasNashimGallery(x0, x1, half, floor);
+  const plan = ezrasNashimGallery(x0, x1, half, floor, fourSides);
   const deck = plan.top;
   const solids: Solid[] = [];
   const span = (a: number, b: number): Span => (a < b ? [a, b] : [b, a]);
@@ -1760,9 +1782,9 @@ function ezraGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...wall('z', -22, 22, -73, -67, lv.ulam, 76, [{ a: -5, b: 5, to: 42 }]), body(h.x0 - 0.6, -133.8, -10, 10, lv.kohanim, 76),
     // Paroches separating Heichal and Devir (Yoma 5:1):
     // Default: opposite-folded Double Parochos (Amah Traksin — outer open SOUTH +Z, inner open NORTH -Z beyond `AMAH_TRAKSIN.clearEdge`).
-    // R' Yose: single central curtain at x = -113.5, open on the SOUTH (+Z, blocking z < 6.5).
+    // R' Yose: the south fold is widest at the hem. blocked() adds shoulder clearance.
     ...(reading.sheniParochesCount === 'r_yose_single'
-      ? [body(-113.65, -113.35, -10, 6.5, lv.ulam, 52)]
+      ? [body(-113.65, -113.35, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 52)]
       : [
         body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 52),
         body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 52),
@@ -1859,6 +1881,36 @@ function herodianHouse(
 const inMokedFootprint = (x: number, z: number): boolean =>
   x >= -92 && x <= -68 && z >= -79.4 && z <= -57;
 
+const { x: tadiX, end: tadiEnd, bend: tadiBend, half: tadiHalf, floor: passageY } = MOKED_TADI;
+const stairStart = MOKED_TADI.stairStart;
+const inTadiStairwell = (x: number, z: number) =>
+  z >= tadiEnd && z <= stairStart && Math.abs(x - tadiX) <= tadiHalf;
+const passageSlab = (x0: number, x1: number, z0: number, z1: number, top: number): Bounds =>
+  ({ x: [x0, x1], z: [z0, z1], y: [top - 0.6, top] });
+// Highest first so the camera and feet find the same tread at a shared edge.
+const tadiPassage: Bounds[] = [
+  ...Array.from({ length: MOKED_TADI.steps }, (_, i) => {
+    const n = MOKED_TADI.steps - i;
+    const back = stairStart - (n - 1) * MOKED_TADI.tread;
+    // Carry the eighth tread across the remaining 0.8 amah to the north-wall threshold.
+    return passageSlab(tadiX - tadiHalf, tadiX + tadiHalf, i ? back - MOKED_TADI.tread : tadiEnd, back, passageY + n * MOKED_TADI.rise);
+  }),
+  passageSlab(-91, -87.4, tadiBend - 3.6, -99.6, passageY),
+  passageSlab(-87.4, tadiX + tadiHalf, tadiBend - 3.6, tadiBend, passageY),
+  passageSlab(tadiX - tadiHalf, tadiX + tadiHalf, stairStart, tadiBend - 3.6, passageY),
+];
+const mikveh: Bounds[] = [
+  ...Array.from({ length: 4 }, (_, i) => {
+    const east = -101.5 - i * 0.5;
+    return passageSlab(east - 0.5, east, -100.5, -97.5, passageY - (i + 1) * 0.48);
+  }),
+  passageSlab(-106.5, -101.5, -101.5, -96.5, -10.55),
+];
+function passageHeight(slabs: readonly Bounds[], x: number, z: number): number | null {
+  for (const b of slabs) if (x >= b.x[0] && x <= b.x[1] && z >= b.z[0] && z <= b.z[1]) return b.y[1];
+  return null;
+}
+
 /** Check whether `(xAmos, zAmos, camYAmos)` sits inside the subterranean Beis HaMoked / Beis HaTevilah passage. */
 export function sheniMokedTunnelInfo(
   xAmos: number,
@@ -1890,6 +1942,10 @@ export function sheniMokedTunnelInfo(
       return { floorAmos: -8.55, openShaft: false };
     }
   }
+  if (zAmos <= -99.6 && (camYAmos < -1.8 || (camYAmos < 0.5 && inTadiStairwell(xAmos, zAmos)))) {
+    const floorAmos = passageHeight(tadiPassage, xAmos, zAmos);
+    if (floorAmos !== null) return { floorAmos, openShaft: false };
+  }
   // North of Moked podium (camYAmos < -1.8): Corridor N, L-Turn W, Beis HaTevilah
   if (camYAmos < -1.8) {
     if (xAmos >= -91.2 && xAmos <= -87.2 && zAmos >= -96.2 && zAmos <= -76.0) {
@@ -1899,7 +1955,7 @@ export function sheniMokedTunnelInfo(
       return { floorAmos: -8.55, openShaft: false };
     }
     if (xAmos >= -108.2 && xAmos <= -95.8 && zAmos >= -106.2 && zAmos <= -91.8) {
-      return { floorAmos: -8.55, openShaft: false };
+      return { floorAmos: passageHeight(mikveh, xAmos, zAmos) ?? passageY, openShaft: false };
     }
   }
   return null;
@@ -1958,8 +2014,12 @@ function mokedUndergroundSolids(floor: number): Solid[] {
     // Corridor N, L-Turn W, Beis HaTevilah floor, Mikveh steps, and Medurah hearth drum.
     thinFloor(-91.0, -87.4, -96.0, -76.2, -8.55),
     thinFloor(-98.0, -87.4, -99.6, -96.0, -8.55),
-    thinFloor(-108.0, -96.0, -106.0, -92.0, -8.55),
-    { ...slope('x', -101.5, -103.5, -8.55, -9.5, -100.5, -97.5), base: -10.8 },
+    ...tadiPassage.map(flat),
+    thinFloor(-108, -106.5, -106, -92, passageY),
+    thinFloor(-101.5, -96, -106, -92, passageY),
+    thinFloor(-106.5, -101.5, -106, -101.5, passageY),
+    thinFloor(-106.5, -101.5, -96.5, -92, passageY),
+    ...mikveh.map(flat),
     drum(-98.5, -103.2, 1.5, -8.55, -7.65),
     // Explicit noFloor side-wall colliders along every flight, landing, corridor, and chamber edge.
     body(-89.2, -88.8, -79.2, -71.75, 11.8, floor),
@@ -1970,7 +2030,15 @@ function mokedUndergroundSolids(floor: number): Solid[] {
     body(-91.2, -70.4, -73.6, -73.2, -9.2, 9.0),
     body(-91.5, -91.0, -96.0, -73.4, -9.15, -2.0),
     body(-87.4, -86.9, -99.6, -76.2, -9.15, -2.0),
-    body(-96.0, -86.9, -100.1, -99.6, -9.15, -2.0),
+    body(-96, -91, -100.1, -99.6, -9.15, -2),
+    body(-87.4, -86.9, -100.1, -99.6, -9.15, -2),
+    // North, east, then north under Tadi. Leave a full corridor width at both turns.
+    body(-91.5, -91, tadiBend - 4.1, -99.6, -9.15, -2),
+    body(-87.4, -86.9, tadiBend, -99.6, -9.15, -2),
+    body(-91, tadiX - tadiHalf, tadiBend - 4.1, tadiBend - 3.6, -9.15, -2),
+    body(-87.4, tadiX + 2.3, tadiBend, tadiBend + 0.5, -9.15, -2),
+    body(tadiX - 2.3, tadiX - tadiHalf, tadiEnd, tadiBend - 3.6, -9.15, 0),
+    body(tadiX + tadiHalf, tadiX + 2.3, tadiEnd, tadiBend + 0.5, -9.15, 0),
     body(-96.0, -91.0, -96.0, -95.5, -9.15, -2.0),
     body(-108.5, -108.0, -106.5, -91.5, -11.2, -2.0),
     body(-108.5, -95.5, -106.5, -106.0, -11.2, -2.0),
@@ -2069,6 +2137,44 @@ function lionFlanks(reading: ShittahOptions, floor: number): Solid[] {
   }));
 }
 
+// The exterior stairs are in the gate's rotated frame, unlike the tunnel below.
+const tadiYaw = HERODIAN_WALLS_AMOS.northYaw + Math.PI;
+const tadiCos = Math.cos(tadiYaw), tadiSin = Math.sin(tadiYaw);
+const tadiWidth = 9.5;
+let tadiProfile: { drop: number; count: number; foot: number; rise: number } | undefined;
+function tadiStairs() {
+  if (!tadiProfile) {
+    const [x, z] = HERODIAN_WORLD_METERS.tadi;
+    const drop = Math.max(8, Math.round((-terrainHeightAt(x, z - 18) + 1) / AMAH));
+    const count = THREE.MathUtils.clamp(Math.round(drop * 0.85), 10, 22);
+    tadiProfile = { drop, count, foot: 6 + 2 * count + 0.06, rise: drop / count };
+  }
+  return tadiProfile;
+}
+function tadiDistance(x: number, z: number): number {
+  const dx = x - tadiX, dz = z - HERODIAN_AMOS.tadi[1];
+  if (dz > 1 || Math.abs(dx * tadiCos - dz * tadiSin) > tadiWidth) return -Infinity;
+  return dx * tadiSin + dz * tadiCos;
+}
+function tadiGateSolids(): Solid[] {
+  const { drop, count, rise } = tadiStairs();
+  const box = (u0: number, u1: number, d0: number, d1: number, y0: number, y1: number, noFloor = true) =>
+    orientedBox(HERODIAN_AMOS.tadi, tadiYaw, u0, u1, d0, d1, y0, y1, noFloor);
+  const solids = [box(-tadiWidth, tadiWidth, 0, 6, -drop - 6, 0, false)];
+  for (const u of [-5.75, 5.75]) {
+    solids.push(box(u - 0.75, u + 0.75, -6.7, 0.85, 0, 9.4),
+      box(u - 0.95, u + 0.95, -6.85, 1.05, 0, 0.9));
+  }
+  for (let i = 0; i < count; i++) {
+    const y = -(i + 1) * rise;
+    const d = 6 + i * 2;
+    solids.push(box(-tadiWidth, tadiWidth, d, d + 2.06, -drop - 6, y, false),
+      box(-tadiWidth - 1.2, -tadiWidth, d, d + 2.06, y, y + 1.8),
+      box(tadiWidth, tadiWidth + 1.2, d, d + 2.06, y, y + 1.8));
+  }
+  return solids;
+}
+
 function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   const { soreg, azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
   const half = az.halfWidth;
@@ -2112,7 +2218,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   const uWilLow = projectOnEdge(sw, bend, wilson);
   const uWilUp = projectOnEdge(bend, nw, wilson);
   const herodianUpperWalls: Solid[] = [
-    ...edgeWallSolids(nw, ne, 0.1, 6.22, 0, 12.9, [[uTadi - 9.4, uTadi + 9.4]]),
+    ...edgeWallSolids(nw, ne, 0.1, 6.22, 0, 12.9, [[uTadi - 5, uTadi + 5]]),
     ...edgeWallSolids(ne, se, 0.1, 6.22, 0, 7.2, [[uShushan - 9.9, uShushan + 9.9]]),
     ...edgeWallSolids(se, sw, 0.1, 6.22, 0, 12.9),
     ...edgeWallSolids(sw, bend, 0.1, 6.22, 0, 12.9, [
@@ -2128,7 +2234,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     return [u - sp.clearHalf, u + sp.clearHalf] as const;
   });
   const herodianRetainingSkirts: Solid[] = [
-    ...edgeWallSolids(nw, ne, 0, 3.0, foundation, 0.035),
+    ...edgeWallSolids(nw, ne, 0, 3.0, foundation, 0.035, [[uTadi - 2, uTadi + 2]]),
     ...edgeWallSolids(ne, se, 0, 3.0, foundation, 0.035),
     ...edgeWallSolids(sw, bend, 0, 3.0, foundation, 0.035),
     ...edgeWallSolids(bend, nw, 0, 3.0, foundation, 0.035),
@@ -2211,8 +2317,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   const outerStairs: Solid[] = [
     slab(shushan[0] - 2, shushan[0] + 12, -22, 10, 0),
     slope('x', shushan[0] + 12, shushan[0] + 117.6, 0, -shushanDrop, -22, -10),
-    slab(-9.5, 9.5, tadi[1] - 6, tadi[1] + 2, 0),
-    slope('z', tadi[1] - 6, tadi[1] - 50, 0, -32, -9.5, 9.5),
+    ...tadiGateSolids(),
   ];
 
   return [
@@ -2240,7 +2345,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...wall('z', -half, half, nz.x1, w1, 0, 31, [{ a: -5, b: 5, to: 26 }]),
     ...[nz.x1 - 40, nz.x0].flatMap((x) => [...room(x, x + 40, -half, -half + 40, lv.nashim, 10.4, 's'), ...room(x, x + 40, half - 40, half, lv.nashim, 10.4, 'n')]),
     body(nz.x1 - 34, nz.x1 - 8, -half + 12, -half + 16.5, nashim, 9),
-    ...galleryGround(nz.x0, nz.x1, half, lv.nashim),
+    ...galleryGround(nz.x0, nz.x1, half, lv.nashim, reading.ezrasNashimGallery === 'four_sides'),
     // Half a round threshing floor of fifteen steps.
     nikanorSteps(nz.x0, lv.nashim),
     ...(reading.nikanorStepsCurve === 'tiferes_full_width' ? stepWingGround(STEP_WINGS.bayis_sheni) : []),
@@ -2291,9 +2396,9 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...herodianHouse(reading.taimPlan, reading.lionFootprint), ...lionFlanks(reading, lv.kohanim),
     // Paroches separating Heichal and Devir (Yoma 5:1):
     // Default: opposite-folded Double Parochos (Amah Traksin — outer open SOUTH +Z, inner open NORTH -Z beyond `AMAH_TRAKSIN.clearEdge`).
-    // R' Yose: single central curtain at x = -113.5, open on the SOUTH (+Z, blocking z < 6.5).
+    // R' Yose: the south fold is widest at the hem. blocked() adds shoulder clearance.
     ...(reading.sheniParochesCount === 'r_yose_single'
-      ? [body(-113.65, -113.35, -10, 6.5, lv.ulam, 62)]
+      ? [body(-113.65, -113.35, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 62)]
       : [
         body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, lv.ulam, 62),
         body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, lv.ulam, 62),
@@ -2309,16 +2414,44 @@ const ERA_GROUNDS: Readonly<Record<EarlierEra, (turns: VesselTurns, reading: Shi
 /** Cache only the readings that move solids in this era. */
 const eraGrounds = new Map<string, readonly Solid[]>();
 
+function compiledGround(spec: Parameters<typeof compileToSolids>[0]): Solid[] {
+  return compileToSolids(spec).map((solid): Solid => ({
+    x: [solid.x0, solid.x1], z: [solid.z0, solid.z1], base: solid.y0,
+    top: (x, z) => solidTop(solid, x, z),
+    ...(solid.noFloor ? { noFloor: true } : {}),
+  }));
+}
+
 // Compile each once, when it is first asked for. Shittah changes only select which canonical solids to use.
 const shittahGrounds = new Map<keyof typeof SHITTAH_SPECS, readonly Solid[]>();
 function shittahGround(id: keyof typeof SHITTAH_SPECS): readonly Solid[] {
   let solids = shittahGrounds.get(id);
-  if (!solids) shittahGrounds.set(id, solids = compileToSolids(SHITTAH_SPECS[id]).map((solid): Solid => ({
-    x: [solid.x0, solid.x1], z: [solid.z0, solid.z1], base: solid.y0,
-    top: (x, z) => solidTop(solid, x, z),
-    ...(solid.noFloor ? { noFloor: true } : {}),
-  })));
+  if (!solids) shittahGrounds.set(id, solids = compiledGround(SHITTAH_SPECS[id]));
   return solids;
+}
+
+const perimeters = new Map<ShittahOptions['masterLayout'], readonly Solid[]>();
+function perimeterGround(layout: ShittahOptions['masterLayout']): readonly Solid[] {
+  let solids = perimeters.get(layout);
+  if (!solids) {
+    solids = layout === 'ramchal_334x329' ? compiledGround({
+      ...RAMCHAL_334_SPEC,
+      // The continuous rails close each Soreg bay, leaving its specified gate clear.
+      primitives: RAMCHAL_334_SPEC.primitives.map(p => p.collider === 'none' && (p.kind === 'wall' || p.id.includes('-soreg-'))
+        ? { ...p, collider: 'noFloor' } : p),
+    }) : [
+      ...Array.from(DEFAULT_PERIMETER, b => FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b)),
+      ...OUTER_GATES.map(g => flight(g.steps)),
+    ];
+    perimeters.set(layout, solids);
+  }
+  return solids;
+}
+
+function compactKitchen(): Solid {
+  const { x, y, z } = NORTH_KITCHEN;
+  const [dx, , dz] = RAMCHAL_MASTER_DIMS.kitchenOffset;
+  return body(x[0] + dx, x[1] + dx, z[0] + dz, z[1] + dz, ...y);
 }
 
 const SOREG_SPECS = { ring: 'soreg_chel', nashim: 'soreg_chel_nashim', rear: 'soreg_chel_rear' } as const satisfies Record<SoregKind, keyof typeof SHITTAH_SPECS>;
@@ -2377,11 +2510,28 @@ function thirdVessels(reading: ShittahOptions): Solid[] {
   ];
 }
 
+function outerCourtGround(reading: ShittahOptions): readonly Solid[] {
+  const ramchal = reading.masterLayout === 'ramchal_334x329';
+  const perimeter = perimeterGround(reading.masterLayout);
+  const chambers = reading.lishkosHakodesh === 'ramchal_pillars'
+    ? [...shittahGround('lishkos_ramchal'), ramchal ? compactKitchen() : wallBlock(NORTH_KITCHEN)]
+    : ramchal && reading.lishkosHakodesh === 'two_rows'
+      ? LISHKOS_HAKODESH.map(l => wallBlock(l.plot))
+      : TWO_ROW_LISHKOS.map(wallBlock);
+  if (ramchal) return [...perimeter, ...chambers];
+  return [
+    ...perimeter, ...chambers, ...chelOf(reading),
+    ...(reading.westernBuilding === 'binyan' ? [wallBlock(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
+    ...(reading.ritzpah === 'on_columns' ? shittahGround('ritzpah_on_columns') : []),
+    ...(reading.gateEilim === 'sixty_amos' ? shittahGround('gate_eilim_60') : []),
+  ];
+}
+
 const thirdGround = (
   reading: ShittahOptions,
   existingPlatformOn = true,
 ): readonly Solid[] => [
-  ...chelOf(reading),
+  ...outerCourtGround(reading),
   ...(existingPlatformOn ? existingPlatformGround() : SHARED_APPROACHES),
   ...FIXED_TEMPLE,
   ...(reading.duchanSteps === 'tanna_kamma'
@@ -2397,17 +2547,13 @@ const thirdGround = (
   ...(reading.heichalDoors === 'rabbi_yehudah' ? HEICHAL.doorsArtzmita : HEICHAL.doors).map(wallBlock),
   ...thirdVessels(reading),
   ...kevesh(reading.keveshDirection),
-  ...(reading.westernBuilding === 'binyan' ? [wallBlock(BINYAN_ACHORAI.bounds), flat(BINYAN_ACHORAI.plinth)] : []),
   ...(reading.altarYesod === 'all_round' ? shittahGround('yesod_all_round') : []),
   ...(reading.paroches === 'offset' ? shittahGround('paroches_offset') : PARTITION.paroches.map(wallBlock)),
-  ...(reading.ritzpah === 'on_columns' ? shittahGround('ritzpah_on_columns') : []),
   ...(reading.shlishiUlamPortalWidth === 'radak_14_amos' ? ULAM_PORTAL_CHEEKS.map(wallBlock) : []),
   ...(reading.ezrasNashim === 'included' ? shittahGround('ezras_nashim_third') : []),
   ...(reading.ezrasNashim === 'included' && reading.nikanorStepsCurve === 'tiferes_full_width' ? stepWingGround(STEP_WINGS.bayis_shlishi) : []),
-  ...(reading.gateEilim === 'sixty_amos' ? shittahGround('gate_eilim_60') : []),
   ...(reading.shlishiCourtElevations === 'malbim_step_eilim' ? shittahGround('malbim_step_eilim') : []),
   ...(reading.shlishiCourtElevations === 'malbim_step_eilim' && reading.ezrasNashim !== 'included' ? shittahGround('malbim_step_eilim_inner_east') : []),
-  ...(reading.lishkosHakodesh === 'ramchal_pillars' ? shittahGround('lishkos_ramchal') : TWO_ROW_LISHKOS.map(wallBlock)),
 ];
 
 /** The wooden Hakhel Bimah stands only during the Hakhel assembly — never on ordinary days. */
@@ -2443,7 +2589,7 @@ function groundOf(
   const entrance = era === 'bayis_sheni' || era === 'bayis_sheni_ezra'
     ? `:${reading.heichalDoors}:${reading.ulamRovadin}:${reading.duchanSteps}:${reading.sheniParochesCount}:${reading.nikanorStepsCurve}:${reading.hakhelBimahLocation}`
     : '';
-  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}` : '';
+  const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}:${reading.ezrasNashimGallery}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
   const mishkanExtra = era === 'mishkan' || era === 'givon' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
   const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}` : '';
@@ -2655,6 +2801,13 @@ export class WalkGround {
     const scale = this.amahMeters / BASE_AMAH_METERS;
     if (this.era === 'givon') return givonGround(this.worldX(x) / AMAH, z * scale) / scale;
     const ground = scale === 1 ? baseGround(x, z) : baseGround(this.worldX(x) / AMAH, z * scale) / scale;
+    // The Temple scales about the Even HaShtiyah, the surveyed hillside does not.
+    // Keep it below the treads and grade back to it beyond the last riser.
+    if (this.era === 'bayis_sheni' && z < HERODIAN_AMOS.tadi[1]) {
+      const d = tadiDistance(x, z);
+      const { foot, drop } = tadiStairs();
+      if (d >= 5 && d < foot + 12) return THREE.MathUtils.lerp(-drop, ground, THREE.MathUtils.clamp((d - foot) / 12, 0, 1));
+    }
     const landing = this.cityFloor(this.worldX(x), z * this.amahMeters);
     return landing === null ? ground : landing / this.amahMeters;
   }
@@ -2689,6 +2842,15 @@ export class WalkGround {
     return chizkiyahuTunnelInfo(this.worldX(x), z * this.amahMeters, this.era, height * this.amahMeters);
   }
 
+  /** Only the two-amah exterior Tadi treads need a rise/drop greater than an ordinary step. */
+  private stepHeight(x: number, z: number): number {
+    if (this.era === 'bayis_sheni' && z < HERODIAN_AMOS.tadi[1]) {
+      const d = tadiDistance(x, z);
+      if (d >= 5.5 && d <= tadiStairs().foot + 0.5) return tadiStairs().rise + 1e-6;
+    }
+    return STEP;
+  }
+
   /** True when a walker whose feet are at that height has no room there. */
   blocked(x: number, z: number, feet: number): boolean {
     if (Math.abs(x) > OUTER_WALK || z < -OUTER_WALK || z > OUTER_WALK_SOUTH) return true;
@@ -2708,8 +2870,11 @@ export class WalkGround {
       // The shaft stays open to view. Keep shoulders off the inner drop and out of the cut rock.
       if (r < p.radius - p.width + 0.45 || (r < p.radius && feet * this.amahMeters < (p.rim - 1) * AMAH && r > p.radius - 0.42)) return true;
     }
-    const ceilY = feet + BODY_HEIGHT_METERS / this.amahMeters;
-    const stepY = feet + STEP;
+    // The exit rises into the north gate below the esplanade. Keep deck traffic
+    // on the upper level and test the lower route against its own side walls.
+    const underTadi = this.era === 'bayis_sheni' && feet < -1.8 && inTadiStairwell(x, z);
+    const ceilY = underTadi ? -2 : feet + BODY_HEIGHT_METERS / this.amahMeters;
+    const stepY = feet + this.stepHeight(x, z);
     // Gently slim shoulder clearance inside the 1-amah Amah Traksin corridor (Yoma 5:1)
     // so walkers get ±0.17 amos of steering margin while all curtain faces stay 100% blocked.
     const inTraksin = (this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra')
@@ -2753,7 +2918,8 @@ export class WalkGround {
     if (channel) return channel.floor / this.amahMeters;
     const inMokedSub = this.era === 'bayis_sheni' && sheniMokedTunnelInfo(x, z, feet) !== null;
     const base = this.baseFloor(x, z);
-    let best = !inMokedSub && base <= feet + STEP ? base : -Infinity;
+    const stepY = feet + this.stepHeight(x, z);
+    let best = !inMokedSub && base <= stepY ? base : -Infinity;
     // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
     const count = this.query(x, z, 0.1);
     for (const [dx, dz] of FOOT_PROBES) {
@@ -2761,7 +2927,7 @@ export class WalkGround {
         const solid = this.solids[this.candidates[s]!]!;
         if (solid.noFloor || (!overhead && solid.overhead) || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
         const top = solid.top(x + dx, z + dz);
-        if (top <= feet + STEP && top > best) best = top;
+        if (top <= stepY && top > best) best = top;
       }
     }
     return best > -Infinity ? best : base;
@@ -2774,6 +2940,7 @@ export class WalkGround {
    * so interior views inside the Heichal, Devir, and Huldah Tunnels remain unobstructed.
    */
   cameraFloor(x: number, z: number, camY: number, clearanceAmos = 1.4): number | null {
+    if (this.era === 'bayis_sheni' && inTadiStairwell(x, z) && camY < 0.5) return passageHeight(tadiPassage, x, z);
     const channel = this.channel(x, z, camY);
     if (channel && channel.offset <= TUNNEL_WALK_RADIUS + 1e-6) return channel.floor / this.amahMeters;
     const maxWalkTop = HIGHEST[this.era] + 0.5;
@@ -2846,7 +3013,8 @@ export class WalkGround {
     const at = this.externalAt;
     const ahead = this.floor(x + dx, z + dz, y);
     at[0] = x;
-    at[1] = ahead <= y + STEP && ahead >= y - DROP ? ahead : y;
+    const rise = this.stepHeight(x + dx, z + dz);
+    at[1] = ahead <= y + rise && ahead >= y - Math.max(rise, DROP) ? ahead : y;
     at[2] = z;
     const to = this.externalStepper!(at, dx, dz, this.girthAmos, this.wallsForStepper());
     if (!to) return false;
@@ -2854,7 +3022,8 @@ export class WalkGround {
     const reach = Math.hypot(nx - x, nz - z);
     if (!(reach > 1e-9 && reach <= Math.hypot(dx, dz) + 1e-6)) return false;
     const feet = this.floor(nx, nz, y);
-    if (!(feet <= y + STEP && feet >= y - DROP) || this.blocked(nx, nz, feet)) return false;
+    const limit = this.stepHeight(nx, nz);
+    if (!(feet <= y + limit && feet >= y - Math.max(limit, DROP)) || this.blocked(nx, nz, feet)) return false;
     at[0] = nx;
     at[1] = feet;
     at[2] = nz;
@@ -2905,7 +3074,8 @@ export class WalkGround {
         }
         const nx = cx + mx, nz = cz + mz;
         const to = this.floor(nx, nz, cy);
-        if (to <= cy + STEP && to >= cy - DROP && !this.blocked(nx, nz, to)) {
+        const rise = this.stepHeight(nx, nz);
+        if (to <= cy + rise && to >= cy - Math.max(rise, DROP) && !this.blocked(nx, nz, to)) {
           cx = nx;
           cy = to;
           cz = nz;
@@ -3019,6 +3189,13 @@ export class WalkGround {
     if (channel && channel.offset <= TUNNEL_WALK_RADIUS + 1e-6) return [x, channel.floor / this.amahMeters, z];
     const maxTop = HIGHEST[this.era];
     const hasEye = Number.isFinite(eye);
+    // The Yom Kippur return walk starts at the preceding station, inside the
+    // closed Devir. Place ordinary arrivals on the accessible face of the cloth.
+    // An explicit eye height still permits inspection from inside the Devir.
+    if (!hasEye && (this.era === 'mishkan' || this.era === 'shiloh')
+        && x >= tent.x0 && x <= tentCurtainFront && Math.abs(z) < tent.halfWidth) {
+      x = tentCurtainFront + this.girthAmos + 0.05;
+    }
     for (let ring = 0; ring <= 60; ring++) {
       const points = ring ? Math.min(48, ring * 8) : 1;
       for (let i = 0; i < points; i++) {
@@ -3564,6 +3741,7 @@ export class CinematicFlythrough {
       ? this.engine.camera.getWorldPosition(this.tunnelProbe)
       : this.engine.camera.position);
     const esplanadeY = this.era === 'bayis_sheni' ? 0 : -1.68;
+    if (this.era === 'bayis_sheni' && sheniMokedTunnelInfo(this.ground.amosX(cam.x), cam.z / this.amahMeters, cam.y / this.amahMeters)) return true;
     const channel = chizkiyahuTunnelInfo(cam.x, cam.z, this.era, cam.y);
     if (channel && channel.offset < 0.55 && Number.isFinite(channel.ceiling)) return true;
     const info = this.tunnelInfo(cam.x, cam.z);
@@ -3576,6 +3754,7 @@ export class CinematicFlythrough {
   /** True while the walker's feet are inside a navigable tunnel vault. */
   isWalkerInTunnel(): boolean {
     if (!this.isWalking) return false;
+    if (this.era === 'bayis_sheni' && this.feet[1] < 0 && sheniMokedTunnelInfo(this.feet[0], this.feet[2], this.feet[1])) return true;
     const channel = this.ground.channel(this.feet[0], this.feet[2], this.feet[1]);
     if (channel && Number.isFinite(channel.ceiling)) return true;
     const info = this.tunnelInfo(this.ground.worldX(this.feet[0]), this.feet[2] * this.amahMeters);

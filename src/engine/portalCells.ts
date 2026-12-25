@@ -53,6 +53,9 @@ export const CELL_DEVIR = 6;
 export const CELL_HULDAH_TUNNELS = 7;
 export const CELL_MATMONIYOS_MOKED = 8;
 
+/** Only Givon's empty Devir has a parted curtain in the tent eras. */
+export const GIVON_PAROCHES_HALF = 1.45;
+
 export type PortalCellId =
   | typeof CELL_EXTERIOR_MOUNT
   | typeof CELL_HAR_HABAYIS
@@ -111,6 +114,11 @@ const MATMONIYOS_AMOS: Bounds = {
 // Keep the vault, Moked hall, winding stairs, mikveh and Tadi legs
 // separate. Their enclosing AABB also contains courtyards and the Heichal.
 const [tadiX, tadiZ] = HERODIAN_AMOS.tadi;
+// Shared with WalkGround. The last eight treads climb above the level vault.
+export const MOKED_TADI = {
+  x: tadiX, end: tadiZ + 2, stairStart: tadiZ + 10, bend: -246, floor: -8.55, half: 1.8,
+  steps: 8, tread: 0.9, rise: 0.65,
+} as const;
 const MOKED_AMOS: Bounds[] = [
   { x: [-89.8, -70.2], y: [16.05, 49], z: [-77.2, -59.2] },
   { x: [-88.8, -86.2], y: [12.45, 15.2], z: [-79, -71.75] },
@@ -120,9 +128,11 @@ const MOKED_AMOS: Bounds[] = [
   { x: [-91, -87.4], y: [-8.55, -2.2], z: [-249.6, -76.2] },
   { x: [-98, -87.4], y: [-8.55, -2.2], z: [-99.6, -96] },
   { x: [-108, -96], y: [-8.55, -2.2], z: [-106, -92] },
+  { x: [-106.5, -101.5], y: [-10.55, -8.55], z: [-101.5, -96.5] },
   { x: [-106, -103], y: [-8.55, -2.6], z: [-109.6, -106] },
   { x: [-87.4, tadiX + 1.8], y: [-8.55, -2.2], z: [-249.6, -246] },
   { x: [tadiX - 1.8, tadiX + 1.8], y: [-8.55, -2.2], z: [tadiZ + 2, -249.6] },
+  { x: [tadiX - 1.8, tadiX + 1.8], y: [-2.2, 0.5], z: [MOKED_TADI.end, MOKED_TADI.stairStart] },
 ];
 
 interface Tunnel {
@@ -806,7 +816,7 @@ export class PortalVisibilityGraph {
         });
         addEdge({
           id: 'sheni-moked-tadi', a: CELL_EXTERIOR_MOUNT, b: CELL_MATMONIYOS_MOKED, enabled: true,
-          polygon: makeXYPortal(tadiX - 2, tadiX + 2, -9, -1.8, tadiZ + 2, s),
+          polygon: makeXYPortal(tadiX - 2, tadiX + 2, -9, 0.5, MOKED_TADI.end, s),
         });
       }
     } else if (era === 'bayis_rishon') {
@@ -873,7 +883,7 @@ export class PortalVisibilityGraph {
         enabled: true,
       });
     } else {
-      // Mishkan / Shiloh
+      // Mishkan / Shiloh / Givon
       const plan = era === 'shiloh' ? ERA_LAYOUT.shiloh : ERA_LAYOUT.mishkan;
       const c = plan.courtyard;
       const t = plan.tent;
@@ -912,8 +922,8 @@ export class PortalVisibilityGraph {
         id: `${era}-paroches`,
         a: CELL_HEICHAL,
         b: CELL_DEVIR,
-        polygon: makeYZPortal(plan.parochesX, 0, t.height, -1.85, 1.85, s),
-        enabled: true,
+        polygon: makeYZPortal(plan.parochesX, 0, t.height, -GIVON_PAROCHES_HALF, GIVON_PAROCHES_HALF, s),
+        enabled: era === 'givon',
       });
     }
 

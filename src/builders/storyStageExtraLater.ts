@@ -1181,9 +1181,10 @@ const MOURNING_DYES: readonly (readonly [number, number, number])[] = [
 /** Remap garment & crimson/argaman-panel vertex colors on cloned mourning rigs so rows read as varied ash/umber wool (disposed on teardown). */
 function dyeMourningGarment(stage: Staging, rig: DetailedHumanRig, idx: number): void {
   const tint = MOURNING_DYES[idx % MOURNING_DYES.length]!;
-  const clothMat = getSharedHumanAssetBank().clothMat;
+  const bank = getSharedHumanAssetBank();
+  stage.cleanup(() => bank.dispose());
   rig.root.traverse((obj) => {
-    if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== clothMat) return;
+    if (!(obj instanceof THREE.SkinnedMesh) || obj.material !== bank.clothMat) return;
     const colorAttr = obj.geometry.getAttribute('color');
     if (!colorAttr) return;
     const cloned = obj.geometry.clone();

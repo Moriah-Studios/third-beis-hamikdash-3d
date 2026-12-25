@@ -304,8 +304,8 @@ function buildScaleForEra(era: TempleEraId, lang: Lang, amah: AmahStandardId): {
     seg([wx + dx, wy, wz + dz], [wx + dx, wy + 3.3, wz + dz], GOLD);
     labels.push({
       pos: [wx - 4, wy + 5.2, wz],
-      en: 'Single Herodian Stone · 13.6 m (~570 tons)',
-      he: 'אבן הורדוסית אחת · 13.6 מ׳ (כ־570 טון)',
+      en: 'Western Stone · 13.6 m · radar ~250–300 tonnes (earlier ~550–600)',
+      he: 'האבן המערבית · 13.6 מ׳ · לפי מכ״ם כ־250–300 טון (אומדן קודם כ־550–600)',
       loc: locScale?.stoneLabel,
       color: '#ffcf6b',
       scale: 0.95,
