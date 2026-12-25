@@ -183,6 +183,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["heichal","architecture","היכל הקודש","Heichal · Holy Place",9,0,"","heichal",[-75,15,1,-101,16,0,64]],
   ["clerestory_windows","architecture","חלוני שקופים אטומים","High, outward-splayed windows",4,0,"","",[-88,30,2,-93,42,-10,56]],
   ["paroches","architecture","פרוכת","Paroches · woven partition",8,0,"","curtain",[-103,16,1,-113,17,0,67]],
+  ["maaseh_choshev_weave","materials","מעשה חושב · אריגת הכרובים (הפרוכת ויריעות המשכן)","Ma’aseh Choshev · Woven Keruvim Tapestry (Paroches & Yerios)",8,0,"","",[-122,16,-1,-113,17,0,67]],
   ["kodesh_hakodashim","architecture","קודש הקודשים","Kodesh HaKodashim · Devir",3,0,"","",[-115,15,0,-125,16,0,76]],
   ["even_hashtiyah","architecture","אבן השתייה","Even HaShtiyah · Foundation Stone",3,0,"","",[-120,11.25,2.9,-123.6,10.1,1.35,38]],
   ["even_hashtiyah_west","architecture","אבן השתייה במערב קודש הקודשים","Even HaShtiyah · Rambam western placement",2,0,"","",[-118.8,13.6,2.8,-126.5,11.4,0,58]],

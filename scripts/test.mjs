@@ -151,7 +151,7 @@ async function checkRambamPass(vite) {
   const era = 'bayis_sheni';
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `Expected ${b}, got ${a}`);
 
-  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 142);
+  assert.equal(new Set(SHITTAH_CONTROLS.map(c => c.key)).size, 143);
   for (const control of SHITTAH_CONTROLS) assertPureHebrewValue(control.he, control.key);
   for (const key of ['heichalDoors', 'lionFootprint', 'sheniChambersOrder', 'ulamRovadin']) {
     assert.ok(SHITTAH_CONTROLS.some(c => c.key === key) && readingShownIn(key, era) && sharedReadingView(key, era), key);
@@ -7843,12 +7843,12 @@ async function checkPass16(vite) {
     }
   }
   const expectedEraCounts = {
-    mishkan: 42,
-    shiloh: 31,
-    bayis_rishon: 40,
-    bayis_sheni_ezra: 62,
-    bayis_sheni: 90,
-    bayis_shlishi: 92,
+    mishkan: 43,
+    shiloh: 32,
+    bayis_rishon: 41,
+    bayis_sheni_ezra: 63,
+    bayis_sheni: 91,
+    bayis_shlishi: 93,
   };
   for (const [era, expected] of Object.entries(expectedEraCounts)) {
     const count = SHITTAH_CONTROLS.filter(({ key }) => readingShownIn(key, era)).length;
@@ -9636,22 +9636,22 @@ async function checkPass68(vite) {
   assert.ok(
     readme.includes('77 animated Tanach & Gemara stories (313 scenes)')
       && readme.includes('77 Animated 3D Stories (313 scenes)')
-      && readme.includes('208 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (325 total)')
+      && readme.includes('209 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (326 total)')
       && readme.includes('55 artifacts'),
-    'README.md counts out of sync (expected 77/313 stories, 208/117/325 sources, 55 artifacts)',
+    'README.md counts out of sync (expected 77/313 stories, 209/117/326 sources, 55 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
-    torahSpec.includes('**Torah & Chazal Sources** (167 core entries, 208 total with addenda)')
+    torahSpec.includes('**Torah & Chazal Sources** (168 core entries, 209 total with addenda)')
       && torahSpec.includes('**Archaeological Context** (45 core entries, 117 total with addenda)'),
     'docs/TORAH_SPEC.md counts out of sync with live catalog',
   );
   const sourcesCatalog = read('docs/SOURCES_CATALOG.md');
   assert.ok(
-    sourcesCatalog.includes('full in-app library of 325 entries'),
-    'docs/SOURCES_CATALOG.md count out of sync (expected 325 entries)',
+    sourcesCatalog.includes('full in-app library of 326 entries'),
+    'docs/SOURCES_CATALOG.md count out of sync (expected 326 entries)',
   );
-  console.log('  PASS  Synced docs & Unity counts (208/117/325 sources, 77/313 stories, 55 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (209/117/326 sources, 77/313 stories, 55 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -11536,7 +11536,7 @@ async function checkPass84(vite) {
 
   // 2. Track 84B: 35 ShittahOptions controls, raavad_hasagos sub-preset, 5-lang parity, bazichimPlacement/emergency menorah/54-amah altar/HEICHAL_HALF_DX
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 142, 'Expected 142 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 143, 'Expected 143 SHITTAH_CONTROLS');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
   const raavadPreset = shittosMod.SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos');
   assert.ok(raavadPreset && raavadPreset.parent === 'rambam_yechezkel', 'Missing raavad_hasagos sub-preset under rambam_yechezkel');
@@ -11580,8 +11580,8 @@ async function checkPass84(vite) {
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
   const kedushahMod = await vite.ssrLoadModule('/src/data/kedushahZones.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 212, `Expected 212 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 212, 'Expected 212 SOURCE_ENTRIES_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 213, `Expected 213 SOURCE_ENTRIES, got ${sourcesMod.SOURCE_ENTRIES.length}`);
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 213, 'Expected 213 SOURCE_ENTRIES_HE');
   assert.ok(Object.keys(certaintyMod.SOURCE_CERTAINTY).length >= 304, `Expected >= 304 SOURCE_CERTAINTY entries, got ${Object.keys(certaintyMod.SOURCE_CERTAINTY).length}`);
   const meilEntry = sourcesMod.SOURCE_ENTRIES.find((s) => s.id === 'meil');
   assert.ok(meilEntry && /72 gold bells/.test(meilEntry.summary), 'meil source entry must describe 72 gold bells');
@@ -11719,7 +11719,7 @@ async function checkPass85(vite) {
   const sourcesViewSrc = read('src/ui/sourcesView.ts');
   const { readingShownIn } = await vite.ssrLoadModule('/src/ui/sourcesView.ts');
   assert.equal(shittosMod.SHITTAH_PRESETS.length, 15, 'Expected 15 SHITTAH_PRESETS');
-  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 142, 'Expected 142 SHITTAH_CONTROLS');
+  assert.equal(shittosMod.SHITTAH_CONTROLS.length, 143, 'Expected 143 SHITTAH_CONTROLS');
   assert.ok(sourcesViewSrc.includes('const READING_ERAS:'), 'sourcesView.ts missing READING_ERAS');
   const erasList = ['mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
   for (const c of shittosMod.SHITTAH_CONTROLS) {
@@ -11765,9 +11765,9 @@ async function checkPass85(vite) {
   const sourcesMod = await vite.ssrLoadModule('/src/data/sources.ts');
   const sourcesHeMod = await vite.ssrLoadModule('/src/data/sourcesHe.ts');
   const certaintyMod = await vite.ssrLoadModule('/src/data/certainty.ts');
-  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 212, 'Expected 212 SOURCE_ENTRIES');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 212, 'Expected 212 SOURCE_ENTRIES_HE');
-  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 212, 'Expected 212 SOURCE_TEXTS_HE');
+  assert.equal(sourcesMod.SOURCE_ENTRIES.length, 213, 'Expected 213 SOURCE_ENTRIES');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_ENTRIES_HE).length, 213, 'Expected 213 SOURCE_ENTRIES_HE');
+  assert.equal(Object.keys(sourcesHeMod.SOURCE_TEXTS_HE).length, 213, 'Expected 213 SOURCE_TEXTS_HE');
   assert.ok(sourcesMod.SOURCE_LIBRARY.length >= 304, `Expected >= 304 SOURCE_LIBRARY, got ${sourcesMod.SOURCE_LIBRARY.length}`);
   assert.equal(Object.keys(certaintyMod.SOURCE_CERTAINTY).length, sourcesMod.SOURCE_LIBRARY.length, 'Expected 1:1 SOURCE_CERTAINTY and SOURCE_LIBRARY');
   const newIds = [
@@ -14716,7 +14716,7 @@ async function main() {
     await checkVisibilityAndWallClamping(vite);
     const defaultKeys = Object.keys(shittosMod.DEFAULT_SHITTAH).sort();
     const controlKeys = shittosMod.SHITTAH_CONTROLS.map((c) => c.key).sort();
-    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 142, 'Expected 142 Shittos controls');
+    assert.equal(shittosMod.SHITTAH_CONTROLS.length, 143, 'Expected 143 Shittos controls');
     assert.deepEqual(controlKeys, defaultKeys, 'SHITTAH_CONTROLS keys do not match DEFAULT_SHITTAH');
     assert.ok(!('ulamSteps' in shittosMod.DEFAULT_SHITTAH), 'ulamSteps must not exist in DEFAULT_SHITTAH');
     assert.equal(shittosMod.DEFAULT_SHITTAH.ezrasNashim, 'omitted', 'DEFAULT_SHITTAH.ezrasNashim must default to omitted');
@@ -16962,7 +16962,7 @@ async function checkPass117ShittahCompare(vite) {
   const shittosMod = await vite.ssrLoadModule('/src/data/shittos.ts');
   const pair1 = diffMod.diffShittahPresets('rambam_yechezkel', 'rashi_middos');
   const pair2 = diffMod.diffShittahPresets('rambam_rebbe', 'raavad_hasagos');
-  assert.equal(pair1.totalControls, 142, `Expected 142 totalControls, got ${pair1.totalControls}`);
+  assert.equal(pair1.totalControls, 143, `Expected 143 totalControls, got ${pair1.totalControls}`);
   assert.ok(pair1.rows.length >= 4, `Expected >=4 diffs for rambam_yechezkel vs rashi_middos, got ${pair1.rows.length}`);
   assert.ok(pair2.rows.length >= 10, `Expected >=10 diffs for rambam_rebbe vs raavad_hasagos, got ${pair2.rows.length}`);
   for (const row of [...pair1.rows, ...pair2.rows]) {
@@ -17503,7 +17503,7 @@ async function checkPass121AvodahComplete(vite) {
 
   assert.equal(FESTIVAL_EVENTS.length, 28, `Expected 28 FESTIVAL_EVENTS, got ${FESTIVAL_EVENTS.length}`);
   assert.equal(FESTIVAL_IDS.length, 28, `Expected 28 FESTIVAL_IDS, got ${FESTIVAL_IDS.length}`);
-  assert.equal(SHITTAH_CONTROLS.length, 142, `Expected 142 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
+  assert.equal(SHITTAH_CONTROLS.length, 143, `Expected 143 SHITTAH_CONTROLS, got ${SHITTAH_CONTROLS.length}`);
   assert.equal(SHITTAH_ZONES.length, 7, `Expected 7 SHITTAH_ZONES, got ${SHITTAH_ZONES.length}`);
   assert.equal(YOM_KIPPUR_SEQUENCE.stages.length, 13, 'Yom Kippur stage count must stay 13');
   assert.equal(TAMID_SEQUENCE.stages.length, 11, 'Tamid stage count must stay 11');
@@ -17857,7 +17857,7 @@ async function checkPass123YiddishInlineReviewAndFirstSignIn(vite) {
     checkYi(`shittahPresets.${p.id}.name`, LOCALE_YI.shittahPresets[p.id]?.name);
     checkYi(`shittahPresets.${p.id}.summary`, LOCALE_YI.shittahPresets[p.id]?.summary);
   }
-  assert.equal(shMod.SHITTAH_CONTROLS.length, 142);
+  assert.equal(shMod.SHITTAH_CONTROLS.length, 143);
   for (const c of shMod.SHITTAH_CONTROLS) {
     const loc = LOCALE_YI.shittahControls[c.key];
     assert.ok(loc, `LOCALE_YI missing control ${c.key}`);
@@ -19199,7 +19199,7 @@ async function checkBystanderAndYiddishSourceLocalization(vite) {
   // The sources whose text is written in sources.ts itself. The archaeology and Har HaBayis lists have files of their own.
   const elsewhere = new Set([...HAR_HABAYIS_SOURCE_ENTRIES, ...ARCHAEOLOGY_EXPANSION_ENTRIES].map((e) => e.id));
   const own = sources.SOURCE_LIBRARY.filter((e) => !elsewhere.has(e.id));
-  assert.equal(own.length, 247, `Expected 247 entries in sources.ts, got ${own.length}`);
+  assert.equal(own.length, 248, `Expected 248 entries in sources.ts, got ${own.length}`);
   await i18n.ensureHebrewSources();
   await i18n.ensureLocaleSources('yi');
   let inline = 0;

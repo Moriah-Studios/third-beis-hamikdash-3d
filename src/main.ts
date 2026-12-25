@@ -2702,12 +2702,17 @@ async function boot(): Promise<Temple> {
     vessels = (await vesselsModTask).buildSacredVessels(materials);
     await yieldPaint();
   }
+  type ChoshevTexturesMod = typeof import('./materials/choshevTextures');
+  let choshevMod: ChoshevTexturesMod | null = null;
+  let choshevModTask: Promise<ChoshevTexturesMod> | null = null;
+  let syncMaasehChoshevWeave = (): void => {};
   skinMaps = deterministic && photos ? await photos : createPlaceholderSkinMaps();
   if (!deterministic && photos) {
     void photos.then((maps) => {
       if (document.body.classList.contains('is-failed')) return;
       realSkinMaps = maps;
       skinMaps = maps;
+      syncMaasehChoshevWeave();
       materials.syncLinked();
       architecture.syncMaterials();
       if (started) draw(false);
@@ -3271,6 +3276,33 @@ async function boot(): Promise<Temple> {
     // Resolving a module may have started another load.
     while (pending.size) await Promise.all(pending);
   };
+  syncMaasehChoshevWeave = (): void => {
+    const mode = shittah.maasehChoshevWeave;
+    if (mode === 'rashi_lion_eagle' && !choshevMod) return;
+    if (choshevMod) {
+      choshevMod.applyMaasehChoshevWeave(temples, materials, mode);
+      materials.syncLinked();
+      architecture.syncMaterials();
+      if (started) draw(false);
+      return;
+    }
+    if (!choshevModTask) {
+      const task = import('./materials/choshevTextures').then((mod) => {
+        choshevMod = mod;
+        mod.applyMaasehChoshevWeave(temples, materials, shittah.maasehChoshevWeave);
+        materials.syncLinked();
+        architecture.syncMaterials();
+        if (keilimUi?.active) reloadKeilimStudioForShittah?.(['double_paroches']);
+        if (started) draw(false);
+        return mod;
+      }).catch((err: unknown) => {
+        choshevModTask = null;
+        throw err;
+      });
+      choshevModTask = task;
+      trackAssets(task.then(() => {}));
+    }
+  };
   function onDemand<T>(load: () => Promise<T>, apply: (controller: T) => void, onFailure?: () => void) {
     let controller: T | undefined;
     let loading: Promise<void> | undefined;
@@ -3447,6 +3479,7 @@ async function boot(): Promise<Temple> {
       }
     }
     builtEra = era;
+    syncMaasehChoshevWeave();
     tintCertainty();
     if (!deferredEraUi) return;
     deferredEraUi = false;
@@ -3518,6 +3551,13 @@ async function boot(): Promise<Temple> {
       seatPlaythrough();
       if (cutawayOn) cutaway?.setEra(era, [temples], shittah.evenHashtiyah);
       trackAssets(controller.ready);
+      trackAssets(controller.ready.then(async () => {
+        if (shittah.maasehChoshevWeave !== 'rashi_lion_eagle' || choshevMod) {
+          syncMaasehChoshevWeave();
+          if (choshevModTask) await choshevModTask;
+          syncMaasehChoshevWeave();
+        }
+      }));
       // Some set pieces of a festival take the place of a Kohen or a vessel of this era, which is here only now.
       if (openFestival()) syncFestival(false);
     },
@@ -4515,6 +4555,7 @@ async function boot(): Promise<Temple> {
     const prevTzitzLines = shittah.tzitzLines;
     const prevKiyorSpigots = shittah.kiyorSpigots;
     const prevIncenseAltar = shittah.incenseAltar;
+    const prevMaasehChoshev = shittah.maasehChoshevWeave;
     const next: ShittahOptions = { ...shittah, ...options };
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
@@ -4559,6 +4600,9 @@ async function boot(): Promise<Temple> {
     // The length of the amah scales the whole Temple and needs no other geometry.
     syncShittah(changedShittahKeys(shittah).some((key) => key !== 'amahStandard'));
     syncEra(inEarlierEra());
+    if (shittah.maasehChoshevWeave !== prevMaasehChoshev || shittah.maasehChoshevWeave !== 'rashi_lion_eagle') {
+      syncMaasehChoshevWeave();
+    }
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
     life?.setSheniChambersOrder(shittah.sheniChambersOrder);
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
@@ -4577,7 +4621,7 @@ async function boot(): Promise<Temple> {
     const studioDirty: InspectableKliId[] = [];
     if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres || shittah.shulchanDimensions !== prevShulchanDimensions || shittah.bazichimPlacement !== prevBazichimPlacement) studioDirty.push('shulchan');
     if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.argamanHue !== prevArgamanHue || shittah.tzitzLines !== prevTzitzLines || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette || shittah.choshenTribeOrder !== prevChoshenTribeOrder || shittah.choshenUrimMode !== prevChoshenUrimMode || shittah.choshenPouchCutaway !== prevChoshenPouch || shittah.bigdeiLavanGrade !== prevBigdeiLavanGrade) studioDirty.push('bigdei_kehunah');
-    if (shittah.techeilesHue !== prevTecheiles) studioDirty.push('double_paroches');
+    if (shittah.techeilesHue !== prevTecheiles || shittah.maasehChoshevWeave !== prevMaasehChoshev) studioDirty.push('double_paroches');
     if (shittah.aronPoles !== prevAronPoles || shittah.aronZerCrown !== prevAronZerCrown) studioDirty.push('aron_habris');
     if (shittah.menorahBase !== prevMenorahBase || shittah.menorahBranches !== prevMenorahBranches || shittah.menorahEmergency !== prevMenorahEmergency || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi || shittah.evenHaMaalosPlacement !== prevEvenHaMaalos) studioDirty.push('menorah');
     if (shittah.altarMaarachos !== prevAltarMaarachos || shittah.altarHornsHollow !== prevAltarHorns || shittah.altarWhitewashCadence !== prevAltarWhitewash || shittah.kodsheiKodashimAltarTop !== prevKodsheiAltarTop) studioDirty.push('mizbeach_haolah');
@@ -4596,7 +4640,7 @@ async function boot(): Promise<Temple> {
       || options.shulchanMisgeres !== undefined || options.shulchanDimensions !== undefined || options.aronPoles !== undefined
       || options.taimPlan !== undefined || options.devirCeiling !== undefined
       || options.sheniParochesCount !== undefined || options.yomKippurHeichalRoute !== undefined || options.mishkanYeriosSide !== undefined
-      || options.rishonTenVessels !== undefined || options.techeilesHue !== undefined
+      || options.rishonTenVessels !== undefined || options.techeilesHue !== undefined || options.maasehChoshevWeave !== undefined
       || options.shlishiWallFinish !== undefined || options.shkufimAtumimGlazing !== undefined
     )) {
       invalidateInteriorReflection();
@@ -6457,7 +6501,14 @@ async function boot(): Promise<Temple> {
         setShowPeople(true);
       }
       void ensureSkinMaps().then(async (maps) => {
-        const reloaded = await reloadPhotorealisticTextures(materials, engine.renderer, toMaterialQuality(quality), maps);
+        const reloaded = await reloadPhotorealisticTextures(
+          materials,
+          engine.renderer,
+          toMaterialQuality(quality),
+          maps,
+          syncMaasehChoshevWeave,
+        );
+        syncMaasehChoshevWeave();
         if (reloaded) {
           architecture.syncMaterials();
           tintCertainty();
@@ -8518,6 +8569,9 @@ async function boot(): Promise<Temple> {
     personHaloGeo.dispose();
     personHaloMat.dispose();
     personHaloMesh.removeFromParent();
+    choshevMod?.disposeMaasehChoshevTextures();
+    choshevMod = null;
+    choshevModTask = null;
     dropKeilimStage();
     // Synchronously release the WebGL2 context slot on reload/navigation so browsers never hit their context cap.
     engine.dispose();
@@ -9004,6 +9058,7 @@ async function boot(): Promise<Temple> {
       if (document.body.classList.contains('is-failed')) return;
       void skinMaps.loadInteriorPhotos().then(() => {
         if (document.body.classList.contains('is-failed')) return;
+        syncMaasehChoshevWeave();
         architecture.syncMaterials();
         if (deferInterior) engine.bakeInteriorReflection();
         if (started) draw(false);

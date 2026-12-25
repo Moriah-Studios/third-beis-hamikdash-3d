@@ -26,6 +26,7 @@ const GUARDS = [
   ['scripts/test-kedushah-korbanos-fixes.mjs'],
   ['scripts/test-keilim-craft.mjs'],
   ['scripts/test-loader-interactive.mjs'],
+  ['scripts/test-maaseh-choshev-shittah.mjs'],
   ['scripts/test-modern-jerusalem-full.mjs'],
   ['scripts/test-render-polish-traa.mjs', '--math'],
   ['scripts/test-sacred-vessels-halacha.mjs'],

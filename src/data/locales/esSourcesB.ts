@@ -174,7 +174,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   mishkan_kerashim_coverings: {
     title: 'Ohel Moed · Kerashim y cubiertas',
     dimension: '30 × 10 × 10 amot · 48 tablones · 96 basas de plata',
-    summary: 'El oro recubre tanto los tablones de acacia como sus Berijim. Encima reposan las cortinas tejidas de Keruvim, las Yeri’ot Izim de pelo de cabra, las pieles de carnero teñidas de rojo y la cubierta exterior de Tajash.',
+    summary: 'El oro recubre tanto los tablones de acacia como sus Berijim. Encima reposan las Yeri’ot HaMishkán tejidas como keruvim Ma’asé Joshev en cuatro hilos mates sin hilo de oro (Shemot 26:1; Yomá 71b–72b), bajo las Yeri’ot Izim de pelo de cabra, las pieles de carnero teñidas de rojo y la cubierta exterior de Tajash. Rashi (con Gur Arié, Mizraji y Siftei Jajamim) enseña dos figuras distintas en caras opuestas (león y águila), mientras que el Rambam (Klei HaMikdash 8:15, Késef Mishné, Mishné LaMélej y Malbim) enseña la misma figura tejida en ambas caras («león de un lado y león del otro»), mostrado en vivo en las dos caras de la Parojet 3D (mientras el dosel de las Yeri’ot se muestra como una sola tela de doble cara).',
   },
   mishkan_bronze_altar: {
     title: 'Mizbéaj HaNejoshet · el altar portátil',
@@ -185,7 +185,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   givon_bamah_gedolah: {
     title: 'Bamá Guedolá · Guivón',
     dimension: '13 años en Nov y 44 en Guivón',
-    summary: 'Tablas doradas en basas de plata sostienen las cubiertas de la tienda de 30 × 10 codos. El altar de bronce de Betzalel, hueco y relleno de tierra, mide 5 × 5 × 3 codos. Shlomó ofreció mil holocaustos en Guivón. En un sueño pidió un corazón que supiera escuchar.',
+    summary: 'Tablas doradas en basas de plata sostienen las cubiertas de la tienda de 30 × 10 codos y la Parojet de Shemot 26, tejidas como keruvim Ma’asé Joshev en cuatro hilos mates sin hilo de oro (Yomá 71b–72b). Véase la guía Ma’asé Joshev y el panel de Shitot que compara a Rashi (con Gur Arié, Mizraji y Siftei Jajamim: león y águila en caras opuestas) frente al Rambam (Klei HaMikdash 8:15, Késef Mishné, Mishné LaMélej y Malbim: la misma figura tejida en ambas caras, demostrada en vivo en las dos caras de la Parojet 3D mientras el dosel de las Yeri’ot es una sola tela de doble cara). El altar de bronce de Betzalel, hueco y relleno de tierra, mide 5 × 5 × 3 codos. Shlomó ofreció mil holocaustos en Guivón y en un sueño pidió un corazón que supiera escuchar.',
   },
   givon_empty_devir: {
     title: 'Guivón · ¿Por qué está vacía la cámara?',

@@ -21,8 +21,8 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | [Everyday life on Har HaBayis](#everyday-life-on-har-habayis) | Ten stations with pilgrims, courts, offerings, Torah study and the watch, by day and by night |
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
 | [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 8 playable first-person/overhead walkthroughs, 77 animated Tanach & Gemara stories (313 scenes), 8 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
-| [Shittos](#fifteen-shittos-and-142-controls) | 15 presets and 142 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 208 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (325 total) |
+| [Shittos](#fifteen-shittos-and-143-controls) | 15 presets and 143 separate controls that change the 3D model (persisted locally and in share links) |
+| [Torah sources](#torah-source-explorer) | 209 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (326 total) |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -130,11 +130,11 @@ Stages change with the era in view. A note for each era says how it kept the day
 - **77 Animated 3D Stories (313 scenes)**: Guided cinematic gliders with live animated 3D casts and audio cues, including *Chanah at Shiloh*, *Shlomo’s Dedication*, *Shimon HaTzaddik*, *King Agrippas & Bikkurim*, and *Rabbi Akiva’s Promise*.
 - **Awe & Grandeur, Matmoniyos & Scale Reference**: 8 curated awe moments, a subterranean cutaway of the *Matmoniyos* vault beneath *Even HaShtiyah* (`?matmoniyos=1`), and toggleable real-world scale benchmarks (15-story ruler, human silhouette and 100 m field).
 
-### Fifteen shittos and 142 controls
+### Fifteen shittos and 143 controls
 
 Choose a preset, or change one reading at a time. The 3D model changes at once. In Walk mode, the floors and obstacles follow the reading that you chose.
 
-**Presets** include Rambam and Yechezkel · Rambam & The Rebbe (Beis HaBechirah) · Ra’avad (Hasagos on Rambam) · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim · Ramchal · Mishkanei Elyon (optional) · Tiferes Yisrael · Rosh & R’ Shemayah · Ramban (Chumash & Mishkan Synthesis) · Vilna Gaon (Yechezkel 40–48 & Eliyahu Rabbah) · Abarbanel (Yechezkel 40–48 & Shemos 26). A preset is a starting point for study. It is not a ruling by the named author on all 142 controls. The table below highlights representative controls.
+**Presets** include Rambam and Yechezkel · Rambam & The Rebbe (Beis HaBechirah) · Ra’avad (Hasagos on Rambam) · Rashi and Middos · Tosefos Yom Tov and Middos · Study of measures · reeds and amos (URL id `gra_chazon_ish`, kept for old links) · Radak · Metzudos · Malbim · Ramchal · Mishkanei Elyon (optional) · Tiferes Yisrael · Rosh & R’ Shemayah · Ramban (Chumash & Mishkan Synthesis) · Vilna Gaon (Yechezkel 40–48 & Eliyahu Rabbah) · Abarbanel (Yechezkel 40–48 & Shemos 26). A preset is a starting point for study. It is not a ruling by the named author on all 143 controls. The table below highlights representative controls.
 
 | Control | First reading | Other readings |
 |---|---|---|
@@ -312,7 +312,7 @@ The [station list](src/data/dimensions.ts) has 25 ordinary Kohanim, one Kohen Ga
 |---|---|
 | [Kohen Hedyot](docs/SOURCES_CATALOG.md#kohen_hedyot) | Kesones, Michnasayim, Migbaas and embroidered Avnet (Shmos 28:40–43, 39:27–29, Klei HaMikdash 8:1, 16–19). Bare feet touch the pavement (Zevachim 24a). |
 | [Kohen Gadol](docs/SOURCES_CATALOG.md#kohen_gadol) | The patterned Kesones, Michnasayim, Mitznefes and Avnet accompany the four additional garments below (Shmos 28:2–5, 39–43, Yoma 71b–72a, Klei HaMikdash 8:1–3). Vayikra 16:4 describes the separate white garments. |
-| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#fifteen-shittos-and-142-controls) can show. |
+| [Me’il](docs/SOURCES_CATALOG.md#meil) | Blue robe with 72 bells, 36 on each side, between three-colour pomegranates (Shmos 28:31–35, 39:22–26, Klei HaMikdash 9:3–4). Zevachim 88b also records a count of 36, which the [shittos controls](#fifteen-shittos-and-143-controls) can show. |
 | [Ephod](docs/SOURCES_CATALOG.md#ephod) | Woven gold threads and two shoham shoulder stones with six names each (Shmos 28:6–14, 39:2–7, Klei HaMikdash 9:5, 9–11). |
 | [Choshen Mishpat](docs/SOURCES_CATALOG.md#choshen_mishpat) | A folded half-amah square (0.24 × 0.24 m), gold settings, chains, rings and blue ties (Shmos 28:15–30, Klei HaMikdash 9:6–8). |
 | [Tzitz](docs/SOURCES_CATALOG.md#tzitz) | The forehead plate is two fingerbreadths wide (0.04 m), with blue ties and the abbreviated one-line inscription קדש לה׳, spelled without the vav (Shmos 28:36–38, Shabbos 63b, Klei HaMikdash 9:1–2). |

@@ -775,7 +775,7 @@ export default defineConfig(({ command, mode }): UserConfig => ({
             { name: 'i18n', test: /\/src\/(data\/(i18n|sourceIds)|ui\/words)\.ts$/ },
             // Small modules that the start needs. One request in place of twelve. Only list a module that `main.ts` reaches without
             // import(): any other one would be downloaded before the first frame.
-            { name: 'boot-data', test: /\/src\/(data\/(shittahDefaults|certaintyLevels|units|herodianMount|sequencesMeta|eraLayout|openingCounts)|engine\/sourceTags|materials\/plumeSettings|ui\/(heldFocus|scrollGuard|dateLocales))\.ts$/ },
+            { name: 'boot-data', test: /\/src\/(data\/(shittahDefaults|certaintyLevels|units|herodianMount|sequencesMeta|eraLayout|openingCounts|shiloachPool|chamberPlaces|avodahSchedule)|engine\/(sourceTags|consoleCapture|gpuClassifier)|materials\/plumeSettings|ui\/(heldFocus|scrollGuard|dateLocales))\.ts$/ },
             { name: 'sources-en', test: /\/src\/data\/sources\.ts$/ },
             { name: 'sources-he', test: /\/src\/data\/sourcesHe\.ts$/ },
             { name: 'kohanim', test: /\/src\/builders\/kohanim\.ts$/ },

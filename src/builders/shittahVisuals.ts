@@ -3055,6 +3055,7 @@ export function buildShittahVisuals(
       setTamidMenorahInterleave(refs.vessels, v);
       setTamidMenorahInterleave(group, v);
     },
+    maasehChoshevWeave: () => {},
   };
 
   let current: ShittahOptions = { ...DEFAULT_SHITTAH };

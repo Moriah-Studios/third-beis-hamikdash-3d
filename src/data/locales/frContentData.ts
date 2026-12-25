@@ -586,6 +586,10 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Tiféreth Israël (Tamid 3:9, 6:1–3 ; Yoma 33a–b), le Cohen nettoyait cinq lampes de la Ménora, marquait une pause pour l’aspersion du sang du Tamid, puis revenait achever les deux dernières lampes.',
     'Selon ‘Hiddouchéi HaGriz (Yoma 33a–b), l’achèvement des deux lampes et la remise de l’encens (Kétoreth) s’enchaînaient dans un relais étroitement imbriqué au sein du Héikhal.',
   ],
+  maasehChoshevWeave: [
+    'Selon Rachi sur Chémoth 26:1 et Yoma 72b (avec les commentateurs classiques de Rachi : Gour Aryé, Mizra’hi et Siftéi ‘Hakhamim), Maassé ‘Hochev est tissé de quatre fils mats sans fil d’or (tékhélèth, argaman, tolaath chani et chèch ; Yoma 71b–72b), portant deux figures contrastées sur des faces opposées : lion d’un côté et aigle de l’autre, à la différence de Maassé Rokem, broderie à l’aiguille qui présente la même figure des deux côtés (Rachi sur Chémoth 26:36 et Yoma 72b). Sur la Parokheth 3D, la face est montre un lion et la face ouest un aigle (le dais des Yéri’oth est rendu comme une seule toile recto-verso).',
+    'Selon le Rambam (Hilkhot Kléi HaMikdach 8:15, sans nommer d’animal particulier ; Késsef Michné, Michné LaMélekh et Malbim sur Chémoth 26:1, avec Yérouchalmi Chékalim 8:2), Maassé Rokem et Maassé ‘Hochev sont tous deux exécutés par tissage au métier : Rokem n’apparaît que d’un seul côté, tandis que ‘Hochev montre la même figure tissée sur les deux faces, endroit et envers (illustrée par « lion d’un côté et lion de l’autre » chez le Malbim citant le Michné LaMélekh, avec forme de kérouvim là où le verset précise kérouvim). Sur la Parokheth 3D, les deux faces présentent le tissage illustratif du lion du modèle en quatre fils mats.',
+  ],
 };
 
 export const FR_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {
@@ -954,6 +958,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   heichal: 'Héikhal · Lieu Saint',
   clerestory_windows: 'Hautes fenêtres évasées vers l’extérieur',
   paroches: 'Parokheth · cloison tissée',
+  maaseh_choshev_weave: 'Maassé ‘Hochev · Tapisserie tissée aux Kérouvim (Parokheth et Yéri’oth)',
   kodesh_hakodashim: 'Kodesh HaKodachim · Dvir',
   even_hashtiyah: 'Even HaChtiya · Pierre de Fondation',
   even_hashtiyah_west: 'Even HaChtiya · emplacement occidental selon le Rambam',

@@ -4,7 +4,7 @@
 
 Follow the approach through the gates, then compare the fittings, clothes and actions at each station. Each citation explains what the passage contributes. Links open at the first verse, mishnah, halachah or folio named. The link for Rambam’s Menorah drawing leads to a discussion of his reading.
 
-**What this catalog covers.** This page documents the curated highlights of the source catalog: the main features, their measures and the readings chosen. The full in-app library of 325 entries, in English and Hebrew, lives in the [explorer data](../src/data/sources.ts), and the **Explore** panel of the model shows all of them.
+**What this catalog covers.** This page documents the curated highlights of the source catalog: the main features, their measures and the readings chosen. The full in-app library of 326 entries, in English and Hebrew, lives in the [explorer data](../src/data/sources.ts), and the **Explore** panel of the model shows all of them.
 
 **How to weigh the evidence.** Rambam, Hilchos Beis HaBechirah 1:4 explains why details of the future House remain uncertain. Yechezkel supplies the vision. The Mishkan, Solomon’s House and the Second Temple supply precedents from different periods. A source for an object does not by itself establish its future appearance or location. These studies give no ruling on construction, access or service.
 

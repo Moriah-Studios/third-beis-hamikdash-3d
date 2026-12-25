@@ -21,6 +21,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.42.0',
+    released: '2026-12-25',
+    date: { en: 'December 25, 2026', he: '25 בדצמבר 2026' },
+    title: { en: 'Ma’aseh Choshev tapestry views & sources', he: 'שיטות אריגת מעשה חושב והמקורות' },
+    en: [
+      'Compare the two classical halachic readings of the four-yarn keruvim ma’aseh choshev tapestry on the 3D Paroches across all seven eras: Rashi (with Gur Aryeh, Mizrachi and Sifsei Chachamim — lion on one face and eagle on the reverse) versus Rambam (Hilchos Klei HaMikdash 8:15, Kesef Mishneh, Mishneh LaMelech and Malbim — the same woven figure on both front and back faces, illustrated with matching lion weave on both sides).',
+      'Read the new Ma’aseh Choshev source guide and expanded notes across the Paroches, Mishkan, and Givon cards in all six languages.',
+    ],
+    he: [
+      'השוו בשני עברי הפרוכת בתלת־ממד בכל שבע התקופות בין שתי השיטות העיקריות באריגת הכרובים מעשה חושב בארבעה מינים ללא זהב: רש״י (גור אריה, מזרחי ושפתי חכמים — ארי מצד זה ונשר מצד זה) לעומת הרמב״ם (כלי המקדש ח, טו; כסף משנה, משנה למלך ומלבי״ם — אותה צורה ארוגה משני צדדין פנים ואחור).',
+      'עיינו בכרטיסיית המקורות החדשה על אריגת מעשה חושב ובהרחבות בכרטיסיות הפרוכת, המשכן וגבעון בכל שש השפות.',
+    ],
+  },
+  {
     version: '1.41.0',
     released: '2026-12-25',
     date: { en: 'December 25, 2026', he: '25 בדצמבר 2026' },

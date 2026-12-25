@@ -290,6 +290,7 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   pesachDoorsClosing: SECOND_HOUSE,
   yomKippurMatzlifArc: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
   tamidMenorahInterleave: ['bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'],
+  maasehChoshevWeave: EVERY_ERA,
 };
 const readingEras = (key: string): readonly TempleEraId[] => READING_ERAS[key as keyof ShittahOptions];
 
@@ -443,6 +444,7 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   pesachDoorsClosing: ['thirteen_azarah_gates', 'sheni_nikanor_doors'],
   yomKippurMatzlifArc: ['aron_habris', 'even_hashtiyah', 'paroches'],
   tamidMenorahInterleave: ['avodah_menorah', 'avodah_ketores'],
+  maasehChoshevWeave: ['maaseh_choshev_weave', 'paroches', 'mishkan_kerashim_coverings', 'mishkan_roof_drapery', 'givon_bamah_gedolah'],
 };
 
 const SHITTAH_KEYS_BY_SOURCE = new Map<string, (keyof ShittahOptions)[]>();
@@ -625,6 +627,10 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'pesachDoorsClosing': return { pos: [55, 19, 9], target: [28, 19, 0], fov: 56 };
     case 'yomKippurMatzlifArc': return { pos: [-116, 25.8, 3.2], target: [-123.5, 23.4, 0], fov: 54 };
     case 'tamidMenorahInterleave': return { pos: [-90.5, 26.5, 4.5], target: [-97, 23.8, 3.2], fov: 56 };
+    case 'maasehChoshevWeave':
+      if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-126.5, 4.8, 1.2], target: [-119, 4.8, 0], fov: 62 };
+      if (era === 'bayis_rishon') return { pos: [-122, 7.2, 1.5], target: [-114, 7.5, 0], fov: 60 };
+      return { pos: [-122, 28, -1.5], target: [-113.5, 29.5, 0], fov: 60 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;
@@ -640,12 +646,12 @@ const LAMP_SOURCES: readonly string[] = ['menorah', 'avodah_menorah'];
 /** General sources by the highlight of the era that shows their subject. The Menorah and the Kohen Gadol have views of their own. */
 const SHARED_SOURCES: Readonly<Record<EarlierEra, Readonly<Record<string, readonly string[]>>>> = {
   mishkan: {
-    'mishkan-kodesh': ['shulchan', 'mizbeach_hazahav', 'paroches', 'avodah_shulchan', 'four_sacred_dyes'],
+    'mishkan-kodesh': ['shulchan', 'mizbeach_hazahav', 'paroches', 'maaseh_choshev_weave', 'avodah_shulchan', 'four_sacred_dyes'],
     'mishkan-aron': ['aron_habris'],
     'mishkan-altar-kiyor': ['mizbeach_haolah', 'kiyor', 'avodah_mizbeach', 'avodah_ramp', 'avodah_kiyor', 'kohen_hedyot'],
   },
   givon: {
-    'givon-kodesh': ['shulchan', 'mizbeach_hazahav', 'paroches', 'avodah_shulchan', 'four_sacred_dyes'],
+    'givon-kodesh': ['shulchan', 'mizbeach_hazahav', 'paroches', 'maaseh_choshev_weave', 'avodah_shulchan', 'four_sacred_dyes'],
     'givon-altar': ['mizbeach_haolah', 'kiyor', 'avodah_mizbeach', 'avodah_ramp', 'avodah_kiyor', 'kohen_hedyot', 'mishkan_bronze_altar'],
     'givon-tent': ['mishkan_kerashim_coverings', 'mishkan_courtyard_pillars'],
     'givon-pool': ['givon_and_nov_mishkan_stations'],
@@ -656,7 +662,7 @@ const SHARED_SOURCES: Readonly<Record<EarlierEra, Readonly<Record<string, readon
   bayis_rishon: {
     'rishon-yachin-boaz': ['yachin_boaz'],
     'rishon-altar': ['mizbeach_haolah', 'avodah_mizbeach', 'avodah_ramp', 'kohen_hedyot'],
-    'rishon-heichal': ['shulchan', 'mizbeach_hazahav', 'avodah_shulchan'],
+    'rishon-heichal': ['shulchan', 'mizbeach_hazahav', 'avodah_shulchan', 'maaseh_choshev_weave'],
     'rishon-cheruvim': ['aron_habris', 'solomon_cheruvim', 'even_hashtiyah'],
   },
   bayis_sheni_ezra: {
@@ -669,7 +675,7 @@ const SHARED_SOURCES: Readonly<Record<EarlierEra, Readonly<Record<string, readon
     'sheni-azarah': ['mizbeach_haolah', 'kevesh', 'beis_hamitbachayim', 'avodah_mizbeach', 'avodah_ramp', 'kohen_hedyot'],
     'sheni-kiyor': ['kiyor', 'avodah_kiyor'],
     'sheni-facade': ['golden_vine'],
-    'sheni-heichal': ['shulchan', 'mizbeach_hazahav', 'avodah_shulchan', 'paroches'],
+    'sheni-heichal': ['shulchan', 'mizbeach_hazahav', 'avodah_shulchan', 'paroches', 'maaseh_choshev_weave'],
     'sheni-kodesh-hakodashim': ['even_hashtiyah'],
   },
 };

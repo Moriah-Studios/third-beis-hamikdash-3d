@@ -5,7 +5,7 @@ import { DEFAULT_SHITTAH, registerShittos } from './shittahDefaults'
 import type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
 export { DEFAULT_SHITTAH, SHITTAH_COUPLINGS, coupledShittah } from './shittahDefaults'
-export type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
+export type { MaasehChoshevWeaveOption, ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
 interface PresetText {
   name: string
@@ -57,6 +57,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       evenHaMaalosPlacement: 'compact_plinth',
       pinchasChavitinPlacement: 'nikanor_gatehouse_bays',
       shlishiUlamPortalWidth: 'rambam_20_amos',
+      maasehChoshevWeave: 'rambam_matched_faces',
     },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
@@ -2488,6 +2489,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'שילוב הטבת חמש ושתי נרות המנורה עם הקטורת בשחר',
       optionA: choice('תפארת ישראל · הטבת חמש נרות, הפסקה לזריקת התמיד, ואז שתי נרות', 'הטבת חמש נרות בשחר מפסיקה לזריקת דם התמיד לפני הטבת שתי הנרות הנותרות.', 'משנה תמיד ג, ט; ו, א–ג · תפארת ישראל על תמיד ג, ט ופרק ו, א · בבלי יומא לג ע״א–ע״ב'),
       optionB: choice('חידושי הגרי״ז · שילוב הדוק עם הכנסת הגחלים והקטורת בהיכל', 'לפי חידושי הגרי״ז משתלבת הטבת שתי הנרות האחרונות ברצף הדוק עם הכנסת הגחלים והקטורת בהיכל.', 'חידושי הגרי״ז על יומא לג ע״א–ע״ב · בבלי יומא לג ע״א–ע״ב · רמב״ם הלכות תמידין ומוספין ג, טז–יז'),
+    },
+  },
+  {
+    key: 'maasehChoshevWeave', zone: 'sanctuary', values: ['rashi_lion_eagle', 'rambam_matched_faces'],
+    focusAmos: { pos: [-122, 16, -1], target: [-113, 17, 0], fov: 67 },
+    en: {
+      title: 'Ma’aseh Choshev Tapestry Weave (Paroches & Yerios)',
+      optionA: choice('Rashi, Gur Aryeh, Mizrachi & Sifsei Chachamim · Lion on One Face, Eagle on the Reverse', 'Woven in four matte yarns (techeiles, argaman, tola’as shani, shesh) without gold thread, bearing two contrasting figures on opposite faces (shnei partzufim) — lion on one side and eagle on the other — unlike ma’aseh rokem, needlework that shows the same figure on both sides (Rashi, Shmos 26:36 & Yoma 72b). On the 3D Paroches the east face shows a lion and the west face an eagle (the Yerios ceiling canopy renders as a single double-sided sheet).', 'Shmos 26:1, 31, 36 · Rashi on Shmos 26:1, 36 & Yoma 72b · Gur Aryeh, Mizrachi & Sifsei Chachamim'),
+      optionB: choice('Rambam, Kesef Mishneh, Mishneh LaMelech & Malbim · Same Woven Figure on Both Faces', 'Rambam (naming no specific animal) holds that both ma’aseh rokem and ma’aseh choshev are woven on the loom (ba’arigah): rokem shows its figure on one side only, while choshev displays the same woven figure on both front and back faces (panim ve’achor — illustrated as “lion on one side and lion on the other” by Malbim citing Mishneh LaMelech, with keruvim where the verse specifies keruvim). On the 3D Paroches both faces display the model’s illustrative four-yarn lion weave.', 'Rambam, Hilchos Klei HaMikdash 8:15 · Kesef Mishneh & Mishneh LaMelech · Malbim on Shmos 26:1 · Yerushalmi Shekalim 8:2'),
+    },
+    he: {
+      title: 'אריגת מעשה חושב (הפרוכת ויריעות המשכן)',
+      optionA: choice('רש״י, גור אריה, מזרחי ושפתי חכמים · ארי מצד זה ונשר מצד זה', 'אריג בארבעה מינים ללא חוט זהב (תכלת, ארגמן, תולעת שני ושש משזר), ובו שתי צורות שונות משני עבריו (שני פרצופים) — ארי מצד אחד ונשר מצד השני — בשונה ממעשה רוקם שהוא מעשה מחט, שכצורתו מכאן כך צורתו מכאן (רש״י שמות כו, לו ויומא עב ע״ב). בפרוכת בתלת־ממד נראה ארי במזרח ונשר במערב (ויריעות התקרה מוצגות כיריעה דו־צדדית אחת).', 'שמות כו, א, לא ולו · רש״י על שמות כו, א, לו ויומא עב ע״ב · גור אריה, מזרחי ושפתי חכמים'),
+      optionB: choice('רמב״ם, כסף משנה, משנה למלך ומלבי״ם · אותה צורה ארוגה משני הצדדים', 'הרמב״ם (בלי לפרש צורת בעל חי מסוימת) פוסק שגם מעשה רוקם וגם מעשה חושב נעשים באריגה: רוקם נראה מצד אחד בלבד, ואילו מעשה חושב מציג אותה צורה משני צדדין פנים ואחור (והמשנה למלך והמלבי״ם מדגימים ״ארי מכאן וארי מכאן״, וצורת כרובים במקום שפירש הכתוב כרובים). בפרוכת בתלת־ממד מציגים שני הצדדים אריג ארי תואם בארבעת המינים כדמות ההמחשה של הדגם.', 'רמב״ם הלכות כלי המקדש ח, טו · כסף משנה ומשנה למלך · מלבי״ם על שמות כו, א · ירושלמי שקלים ח, ב'),
     },
   },
 ]

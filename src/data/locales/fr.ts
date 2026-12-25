@@ -1574,6 +1574,13 @@ export const LOCALE_FR: LocalePack = {
         '‘Hiddouchéi HaGriz · Relais étroitement imbriqué avec l’offrande de la Kétoreth',
       ],
     },
+    maasehChoshevWeave: {
+      title: 'Tissage Maassé ‘Hochev (Parokheth et Yéri’oth HaMichkan)',
+      options: [
+        'Rachi, Gour Aryé, Mizra’hi et Siftéi ‘Hakhamim · Lion sur une face, aigle au revers',
+        'Rambam, Késsef Michné, Michné LaMélekh et Malbim · Même figure tissée sur les deux faces',
+      ],
+    },
   },
   stories: {
     chanah_shiloh: 'La prière silencieuse de ‘Hanna à Chilo',

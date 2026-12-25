@@ -1956,6 +1956,7 @@ export async function reloadPhotorealisticTextures(
   renderer: THREE.WebGLRenderer,
   quality: MaterialQuality,
   existingSkinMaps?: PhotorealisticSkinMaps | null,
+  onBaseUpgradesApplied?: () => void,
 ): Promise<boolean> {
   const sig = photoSignatureFor(quality);
   if (loadedPhotoSignature === sig) return false;
@@ -2045,6 +2046,8 @@ export async function reloadPhotorealisticTextures(
   applyDetailMaps(details, detailSize, bakedNormals);
   applyBaseUpgrades(materials, photos, derivedSize, ormAnisotropy, true, bakedPairs);
   interiorPhotosLoaded = includeInterior;
+  // Notify listeners synchronously before awaiting character photos so alternate Paroches weaves never flash eagle for a frame.
+  onBaseUpgradesApplied?.();
 
   // 3. Upgrade tashbetz & already-loaded character photos in-place (keeps existing mesh references valid).
   if (existingSkinMaps && photos.tashbetz && lastTashbetzRef) {

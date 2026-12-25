@@ -592,6 +592,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Tiféret Israel (Tamid 3:9, 6:1–3; Yomá 33a–b), el Cohén limpiaba cinco lámparas de la Menorah, hacía una pausa para la aspersión de la sangre del Tamid y regresaba luego a las dos lámparas restantes.',
     'Según Jidushei HaGriz (Yomá 33a–b), la atención de las dos últimas lámparas y el relevo del incienso (Ketóret) se entrelazaban en una secuencia continua dentro del Heijal.',
   ],
+  maasehChoshevWeave: [
+    'Según Rashi sobre Shemot 26:1 y Yomá 72b (con los comentaristas clásicos de Rashi: Gur Arié, Mizraji y Siftei Jajamim), Ma’asé Joshev se teje con cuatro hilos mates sin hilo de oro (tejélet, argamán, toláat shaní y shesh; Yomá 71b–72b), mostrando dos figuras distintas en caras opuestas: león de un lado y águila del otro, a diferencia de Ma’asé Rokem, bordado con aguja que muestra la misma figura en ambos lados (Rashi sobre Shemot 26:36 y Yomá 72b). En la Parojet 3D la cara oriental muestra un león y la occidental un águila (el dosel de las Yeri’ot se muestra como una sola tela de doble cara).',
+    'Según el Rambam (Hiljot Klei HaMikdash 8:15, sin nombrar ningún animal específico; Késef Mishné, Mishné LaMélej y Malbim sobre Shemot 26:1, con Yerushalmi Shekalim 8:2), tanto Ma’asé Rokem como Ma’asé Joshev se hacen tejiendo en telar: Rokem es visible en una sola cara, mientras que Joshev muestra la misma figura tejida en ambas caras, frente y reverso (ilustrada como «león de un lado y león del otro» por el Malbim citando al Mishné LaMélej, con forma de keruvim donde el versículo especifica keruvim). En la Parojet 3D ambas caras muestran el tejido ilustrativo de león del modelo en cuatro hilos mates.',
+  ],
 };
 
 export const ES_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {
@@ -960,6 +964,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   heichal: 'Heijal · Lugar Santo',
   clerestory_windows: 'Ventanas altas abocinadas hacia el exterior',
   paroches: 'Parojet · división tejida',
+  maaseh_choshev_weave: 'Ma’asé Joshev · Tapiz tejido de Keruvim (Parojet y Yeri’ot)',
   kodesh_hakodashim: 'Kodesh HaKodashim · Devir',
   even_hashtiyah: 'Even HaShtiyah · Piedra Fundamental',
   even_hashtiyah_west: 'Even HaShtiyah · ubicación occidental según el Rambam',
