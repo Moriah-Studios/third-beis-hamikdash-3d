@@ -100,6 +100,9 @@ export function buildChizkiyahuTunnel() {
   const unit = own(new THREE.BoxGeometry());
   const lamps: XYZ[] = [];
   const ledges: XYZ[] = [];
+  // Everything built from boxes on the way is a reconstruction: the stair, the jambs and the lamps. The Certainty Lens goes up
+  // from a mesh and reads the mark, so only the rock-cut tunnel, its water and the inscription show as excavated. The mark is on
+  // a group, because a mesh with `cityLayer` counts as a part of a `CityExpansion`.
   const boxes = (parent: THREE.Group, name: string, geo: THREE.BufferGeometry, mat: THREE.Material) => {
     const transforms: THREE.Matrix4[] = [];
     return {
@@ -109,7 +112,10 @@ export function buildChizkiyahuTunnel() {
       flush() {
         const mesh = new THREE.InstancedMesh(geo, mat, transforms.length);
         transforms.forEach((m, i) => mesh.setMatrixAt(i, m));
-        add(parent, name, mesh);
+        const estimate = new THREE.Group();
+        estimate.userData.cityLayer = 'estimated';
+        parent.add(estimate);
+        add(estimate, name, mesh);
       },
     };
   };

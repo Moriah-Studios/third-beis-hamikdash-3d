@@ -52,6 +52,7 @@ try {
   const { ERA_PINS } = await load('/src/builders/contextPinsAndHorizon.ts');
   const { shiloachFaceZ } = await load('/src/engine/tunnelOpenings.ts');
   const { SOURCE_MAP } = await load('/src/data/sources.ts');
+  const { sourceIdOf } = await load('/src/engine/sourceTags.ts');
 
   const paints = new Map();
   const materials = new Proxy({}, { get(_, key) {
@@ -405,10 +406,17 @@ try {
     const { map, bumpMap } = panel.material;
     assert.ok(map?.isDataTexture && bumpMap?.isDataTexture, 'The letters are not carved');
     // The bump map is dark where a letter is cut. Three lines of letters cover a good part of the stone.
-    const { data } = bumpMap.image;
+    const { data, width } = bumpMap.image;
     let cut = 0;
     for (let i = 0; i < data.length; i += 4) if (data[i] < 120) cut++;
     assert.ok(cut > data.length / 4 * 0.02, 'The panel is blank');
+    // The longest line ends in a final nun, so the leftmost letter of the stone is one. It is a plain nun if it has no tail.
+    const columns = Array.from({ length: width }, () => []);
+    for (let i = 0; i < data.length; i += 4) if (data[i] < 120) columns[(i / 4) % width].push(Math.floor(i / 4 / width));
+    const left = columns.findIndex((rows) => rows.length);
+    const rows = columns.slice(left, left + 16).flat();
+    const tall = Math.max(...rows) - Math.min(...rows);
+    assert.ok(tall > 44, `The final nun is only ${tall} texels high`);
     assert.ok(!fonts.some((font) => /\b47px\b/.test(font)), 'It still asks the browser for a book font');
     assert.equal(panel.material.side, THREE.FrontSide);
   });
@@ -457,7 +465,8 @@ try {
   const { OUTLETS } = tunnelData;
   assert.ok(OUTLETS);
   for (const era of ERAS) {
-    const own = new Set(tunnel.group.children.map((o) => o.name));
+    const own = new Set();
+    tunnel.group.traverse((o) => { if (o.isMesh) own.add(o.name); });
     const meshes = (await visit(era)).filter((mesh) => !mesh.isInstancedMesh && !own.has(mesh.name));
     await check(`${era}: no footing of the city comes through the vault`, () => {
       const up = new THREE.Raycaster();
@@ -478,6 +487,71 @@ try {
       }
     });
   }
+
+  // -------------------------------------------------------------------------
+  console.log('\nWhat was dug up, and what is an estimate');
+  /**
+   * Goes up from a mesh as `certaintyLens.ts` does: the first object with `cityLayer` or a source decides. The parts here are
+   * marked on a group, because `scripts/test.mjs` takes a mesh with `cityLayer` for a part of `CityExpansion`.
+   */
+  const layerOf = (mesh) => {
+    for (let at = mesh; at; at = at.parent) {
+      if (at.userData.cityLayer !== undefined) return at.userData.cityLayer;
+      if (at.userData.sourceId !== undefined) return 'attested';
+    }
+    return undefined;
+  };
+  const layers = {
+    bayis_rishon: {
+      estimated: { 'mishneh-four-room-houses': 'broad_wall' },
+      attested: { 'ir-david-rishon-area-g-stone': 'area_g_house_of_bullae', 'ir-david-gihon-spring-tower': 'gihon_spring_tower_channel_ii' },
+    },
+    bayis_sheni_ezra: {
+      estimated: { 'ir-david-ezra-stone': 'nehemiah_wall_northern_tower', 'givati-seleucid-acra': 'givati_seleucid_acra_chanukah' },
+      attested: { 'ir-david-ezra-northern-tower': 'nehemiah_wall_northern_tower', 'kishle-hasmonean-first-wall': 'kishle_hasmonean_first_wall_2025' },
+    },
+    bayis_sheni: {
+      estimated: { 'herodian-tabernae': 'pilgrimage_road_measures', 'third-wall-northern-arc': 'second_temple_ashlar_quarries_walls' },
+      attested: { 'antonia-rock-scarp': 'second_temple_ashlar_quarries_walls', 'bethesda-twin-pools': 'pools_of_bethesda_aqueducts' },
+    },
+  };
+  for (const [era, wanted] of Object.entries(layers)) {
+    const meshes = await visit(era);
+    await check(`${era}: a part that no excavation found says so, and a find does not`, () => {
+      for (const [layer, parts] of Object.entries(wanted)) for (const [name, source] of Object.entries(parts)) {
+        const found = meshes.filter((mesh) => mesh.name === name);
+        assert.equal(found.length, 1, `${found.length} meshes are named ${name}`);
+        assert.equal(layerOf(found[0]), layer, name);
+        assert.equal(found[0].userData.cityLayer, undefined, `${name} would count as a part of CityExpansion`);
+        assert.equal(sourceIdOf(found[0]), source, `${name} opens the wrong card`);
+      }
+      return Object.keys(wanted.estimated).join(', ');
+    });
+    if (era === 'bayis_sheni') await check('The rock scarp of the Antonia and the arc of the Third Wall are two meshes', () => {
+      const [scarp, arc] = ['antonia-rock-scarp', 'third-wall-northern-arc'].map((name) => boxOf(meshes.find((mesh) => mesh.name === name)));
+      assert.ok(scarp.min.z > -290 && scarp.max.z < -250 && scarp.min.x > -225 && scarp.max.x < -100, 'The scarp holds more than the rock at the Antonia');
+      assert.ok(arc.max.z < -430, 'The arc comes down to the Antonia');
+    });
+  }
+  await check('The tunnel is a find, and its stair, jambs, lamps and ledges are not', () => {
+    const parts = [];
+    tunnel.group.traverse((o) => { if (o.isMesh) parts.push(o); });
+    assert.ok(parts.every((mesh) => mesh.userData.cityLayer === undefined), 'A mesh of the tunnel would count as a part of CityExpansion');
+    const of = (name) => {
+      const found = parts.filter((mesh) => mesh.name === name);
+      assert.ok(found.length, `The tunnel has no ${name}`);
+      return found;
+    };
+    for (const name of ['Gihon descent and portal jambs', 'Recessed olive oil lamps', 'Wicks', 'Hewn lamp ledges', 'Shiloach outlet steps']) {
+      for (const mesh of of(name)) {
+        assert.equal(layerOf(mesh), 'estimated', name);
+        assert.equal(sourceIdOf(mesh), 'chizkiyahu_tunnel', name);
+      }
+    }
+    for (const name of ['Rock-cut vault', 'Rock-cut threshold', 'Gihon water', 'Shiloach inscription']) {
+      for (const mesh of of(name)) assert.equal(layerOf(mesh), 'attested', name);
+    }
+  });
 
   // -------------------------------------------------------------------------
   console.log('\nThe words on the pins');

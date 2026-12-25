@@ -428,6 +428,18 @@ function makeMergedMesh(
   return mesh;
 }
 
+/**
+ * A group for parts that fill in what no excavation found. The Certainty Lens goes up from a mesh to the first object with
+ * a source and reads `cityLayer` on the way, so such a part does not take the colour of the find. The source and the mark
+ * are both on the group, not on the mesh: a mesh with `cityLayer` counts as a part of a `CityExpansion`.
+ */
+function estimatedParts(parent: THREE.Group, sourceId: string): THREE.Group {
+  const group = tagSource(new THREE.Group(), sourceId);
+  group.userData.cityLayer = 'estimated';
+  parent.add(group);
+  return group;
+}
+
 // ---------------------------------------------------------------------------
 // Facade textures & unit building geometries
 // ---------------------------------------------------------------------------
@@ -1771,7 +1783,8 @@ function buildArchaeologicalLandmarks(
     addRoadStrip(pave, stone, steppedRoad(EZRA_PROMENADE_PATH, 6.0, 2, 0.35, { 3: SHILOACH_FIRST_RIM_Y }),
       paveTile, stoneTile, 0.45, 12, roads.ezra);
 
-    register(ezraOphel, makeMergedMesh('ir-david-ezra-stone', stone, mats.limestone, 'nehemiah_wall_northern_tower'));
+    // Of this circuit only the Northern Tower and the wall beside it were dug up. The rest follows the verses.
+    register(estimatedParts(ezraOphel, 'nehemiah_wall_northern_tower'), makeMergedMesh('ir-david-ezra-stone', stone, mats.limestone));
     register(ezraOphel, makeMergedMesh('ir-david-ezra-northern-tower', northernTower, mats.limestone, 'nehemiah_wall_northern_tower'));
     register(ezraOphel, makeMergedMesh('ir-david-ezra-pave', pave, mats.pave, 'nehemiah_wall_northern_tower'));
 
@@ -1785,7 +1798,7 @@ function buildArchaeologicalLandmarks(
       addBoxMeshPart(acraGeo, tx - 4.2, tx + 4.2, acraFoot, acraG + 17.5, tz - 4.2, tz + 4.2, stoneTile);
     }
     addBoxMeshPart(acraGeo, -158, -114, acraFoot, acraG + 4.8, 348, 392, stoneTile);
-    register(ezraOphel, makeMergedMesh('givati-seleucid-acra', acraGeo, mats.limestone, 'givati_seleucid_acra_chanukah'));
+    register(estimatedParts(ezraOphel, 'givati_seleucid_acra_chanukah'), makeMergedMesh('givati-seleucid-acra', acraGeo, mats.limestone));
 
     // Hasmonean Baris citadel NW of Mount + 80 m rock-cut NW aqueduct
     const barisGeo: THREE.BufferGeometry[] = [];
@@ -3413,8 +3426,7 @@ export function buildJerusalemCity(
         colors.push(new THREE.Color().setHSL(0.095 + rand() * 0.025, 0.26, 0.76 + rand() * 0.2));
       }
     }
-    const homes = makeBatch(district, 'mishneh-four-room-houses', house, landmarkMats.limestone, houses, colors)!;
-    tagSource(homes, 'broad_wall');
+    makeBatch(estimatedParts(district, 'broad_wall'), 'mishneh-four-room-houses', house, landmarkMats.limestone, houses, colors);
     pickable.add(district);
     registerLazySubtree(district);
     return district;
@@ -3440,12 +3452,12 @@ export function buildJerusalemCity(
       if (mapped !== g) g.dispose();
       into.push(mapped);
     };
-    const flush = (name: string, source: string, parts = stone, material = landmarkMats.limestone) => {
-      const mesh = makeMergedMesh(name, parts, material, source, true);
+    const flush = (name: string, source: string, parts = stone, material = landmarkMats.limestone, estimated = false) => {
+      const mesh = makeMergedMesh(name, parts, material, estimated ? undefined : source, true);
       parts.length = 0;
       if (!mesh) return;
       own(mesh.geometry);
-      herodianDetails.add(mesh);
+      (estimated ? estimatedParts(herodianDetails, source) : herodianDetails).add(mesh);
     };
     const stash = (src: THREE.BufferGeometry[], dst: THREE.BufferGeometry[]) => {
       if (!src.length) return;
@@ -3481,10 +3493,10 @@ export function buildJerusalemCity(
       block(x + dx / 2, z + dz / 2, Math.abs(dx) + 0.9, Math.abs(dz) + 0.9, y + h, y + h + 0.54);
     };
     const batch = (name: string, source: string, geometry: THREE.BufferGeometry, material: THREE.Material,
-      matrices: THREE.Matrix4[], colors = [0xffffff]) => {
-      const mesh = makeBatch(herodianDetails, name, geometry, material, matrices,
+      matrices: THREE.Matrix4[], colors = [0xffffff], estimated = false) => {
+      const mesh = makeBatch(estimated ? estimatedParts(herodianDetails, source) : herodianDetails, name, geometry, material, matrices,
         matrices.map((_, i) => new THREE.Color(colors[i % colors.length])));
-      if (mesh) tagSource(mesh, source);
+      if (mesh && !estimated) tagSource(mesh, source);
     };
     const shaft = own(new THREE.CylinderGeometry(0.79, 1, 1, 8, 1, true));
     const flushColumns = (source: string) => {
@@ -3495,7 +3507,7 @@ export function buildJerusalemCity(
     // Paved market landings. The offset to the outside of the curb is
     // 7.55 - 5.20 = 2.35 m from the counters; all props stay behind it.
     batch('herodian-tabernae', 'pilgrimage_road_measures', own(marketBayGeometry()), landmarkMats.limestone, roads.markets.map(b => b.frame),
-      [0xfff8e9, 0xf2e6ce, 0xfffdf8]);
+      [0xfff8e9, 0xf2e6ce, 0xfffdf8], true);
     const point = new THREE.Vector3();
     for (const { frame: bay, pitch } of roads.markets) {
       point.set(0, 0, -0.84).applyMatrix4(bay);
@@ -3650,14 +3662,16 @@ export function buildJerusalemCity(
       stash(water, allWater);
     }
 
-    // Antonia NW rock-cut bedrock scarp & northern Third Wall arc (illustrative ashlar trace)
+    // Antonia NW rock-cut bedrock scarp, which is still there, and the northern arc of the Third Wall, whose line is an estimate
     {
       const quarryGeo: THREE.BufferGeometry[] = [];
       const aqY = terrainHeightAt(-168, -268);
       addBoxMeshPart(quarryGeo, -220, -108, aqY - 12, aqY + 4.8, -278, -266, tile);
-      addWallSegment(quarryGeo, -245, -455, -40, -490, 4.2, 8.2, tile, 28);
-      addWallSegment(quarryGeo, -40, -490, 155, -445, 4.2, 8.2, tile, 28);
-      flush('antonia-scarp-and-third-wall', 'second_temple_ashlar_quarries_walls', quarryGeo, landmarkMats.limestone);
+      flush('antonia-rock-scarp', 'second_temple_ashlar_quarries_walls', quarryGeo);
+      const arc: THREE.BufferGeometry[] = [];
+      addWallSegment(arc, -245, -455, -40, -490, 4.2, 8.2, tile, 28);
+      addWallSegment(arc, -40, -490, 155, -445, 4.2, 8.2, tile, 28);
+      flush('third-wall-northern-arc', 'second_temple_ashlar_quarries_walls', arc, landmarkMats.limestone, true);
     }
 
     // Upper City. Open stone peristyles with four separately hipped wings
@@ -4253,8 +4267,12 @@ export function buildJerusalemCity(
     {
       // Transcription with illustrative line breaks, not a facsimile. The letters are cut in the square script of the
       // Second Temple that the Keilim Studio uses. Its table comes with the studio, so the stone is blank until it loads.
+      // `Carving` writes a final letter as its plain form, which is right for Ktav Ivri. So the three finals of this text go
+      // in under digits, with strokes of their own.
+      const finals: Readonly<Record<string, string>> = { ם: '1', ן: '2', ף: '3' };
       const lines = ['זה הקבר והנפש שלאלעזר חניה יועזר יהודה שמעון יוחנן',
-        'בני יוסף בן עובד יוסף ואלעזר בני חניה', 'כהנים מבני חזיר'];
+        'בני יוסף בן עובד יוסף ואלעזר בני חניה', 'כהנים מבני חזיר'].map((line) => line.replace(/[םןף]/g, (letter) => finals[letter]!));
+      const finalStrokes = { 1: '0.4 0.2 0.4 5 3.6 5 3.6 0.2 0.4 0.2', 2: '1 5 2.4 5 2.4 -1.6', 3: '0.4 2.6 0.4 4.6 1.2 5 3.4 5 3.6 4.2 3.6 -1.6' };
       const carving = new Carving(1536, 268);
       const look = { tone: limestoneTone([0.83, 0.745, 0.61], 31, 0.05), groove: [0.25, 0.18, 0.13] as [number, number, number] };
       const { map, bump } = carving.textures(look);
@@ -4268,7 +4286,7 @@ export function buildJerusalemCity(
       herodianDetails.add(panel);
       inscriptionLoad = import('./keilimExtraArchaeology').then(({ SQUARE_HEBREW }) => {
         if (disposed) return;
-        carving.text(lines, { glyphs: SQUARE_HEBREW, rtl: true, margin: 24, aspect: 1.05, pen: 0.36, tracking: 1, ascent: 7.2, descent: 1.8, leading: 0.8, seed: 31 });
+        carving.text(lines, { glyphs: { ...SQUARE_HEBREW, ...finalStrokes }, rtl: true, margin: 24, aspect: 1.05, pen: 0.36, tracking: 1, ascent: 7.2, descent: 1.8, leading: 0.8, seed: 31 });
         const cut = carving.textures(look);
         for (const [shown, next] of [[map, cut.map], [bump, cut.bump]] as const) {
           (shown.image.data as Uint8Array).set(next.image.data as Uint8Array);
