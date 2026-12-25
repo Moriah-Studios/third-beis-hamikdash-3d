@@ -28,7 +28,7 @@ const pass = (message) => console.log(`  PASS  ${message}`);
 // The first digest is from the original binary. Only detailed plans with the
 // Ezras Nashim flag (mask & 1) changed for the galleries, square portal and coping.
 const V1_DIGEST = 'd0a17eed35a2173183938d79e49004dc1bac632eda9e1e44a0ea0b28f4295fd1';
-const DETAILED_DIGEST = '7959e8aef40e4c405f7643ef6250d06d17a9ef6001011f718449f2d3f50cd9ea';
+const DETAILED_DIGEST = '5b82ebda15fcdc4ac242a40d3d95c7f80919af42d909cf6be426b8732759d057';
 
 // ---------------------------------------------------------------------------
 // Without a browser
@@ -129,11 +129,19 @@ function checkClerestory({ position, normal, buckets }, heichal, high) {
 }
 
 /** Measure the actual front-facing quads in amos. The two triangles of a box face share diagonal 0–2. */
-function checkNashim({ position, normal, buckets }) {
+function checkNashim({ position, normal, buckets }, { sidePosts, deck }) {
   const stone = 0, marble = 1, cedar = 5;
   const faces = new Set();
   const supports = [];
   const tops = new Map([10.55, 14.45, 15.25, 14 + 10 / 6].map((y) => [Math.fround(y), []]));
+  const westFaces = [];
+  const checkOverlap = (plane, rectangles, u0, u1, v0, v1) => {
+    for (const [a, b, c, d] of rectangles) {
+      assert.ok(u1 <= a || u0 >= b || v1 <= c || v0 >= d,
+        `Overlapping faces at ${plane}, spans ${u0}..${u1}, ${v0}..${v1}`);
+    }
+    rectangles.push([u0, u1, v0, v1]);
+  };
   for (const bucket of [stone, marble, cedar]) {
     const [first, count] = buckets.slice(4 * bucket, 4 * bucket + 2);
     for (let i = first * 3; i < (first + count) * 3; i += 12) {
@@ -144,15 +152,13 @@ function checkNashim({ position, normal, buckets }) {
         assert.fail('The 12 × 11 east portal must stay clear to the flat lintel');
       }
       faces.add([bucket, ...normal.slice(i, i + 3), x0, x1, y0, y1, z0, z1].join());
-      if (bucket === marble && normal[i + 1] === 1 && y0 === Math.fround(6.2) && x0 >= 125 && x1 <= 161) {
-        supports.push([Math.fround((x0 + x1) / 2), Math.sign(z0)]);
+      if (bucket === marble && normal[i + 1] === 1 && y0 === Math.fround(deck) && x0 >= 125 && x1 <= 161) {
+        supports.push([Math.fround((x0 + x1) / 2), Math.fround((z0 + z1) / 2)]);
       }
+      // The gate piers and the projecting marble band share the same west-facing plane.
+      if (normal[i] === -1 && x0 === Math.fround(99.9)) checkOverlap('x=99.9', westFaces, y0, y1, z0, z1);
       const level = tops.get(y0);
-      if (normal[i + 1] !== 1 || !level) continue;
-      for (const [a, b, c, d] of level) {
-        assert.ok(x1 <= a || x0 >= b || z1 <= c || z0 >= d, `Overlapping copings at y=${y0}, x=${x0}..${x1}, z=${z0}..${z1}`);
-      }
-      level.push([x0, x1, z0, z1]);
+      if (normal[i + 1] === 1 && level) checkOverlap(`y=${y0}`, level, x0, x1, z0, z1);
     }
   }
   const face = (bucket, nx, ny, nz, ...bounds) => {
@@ -174,13 +180,17 @@ function checkNashim({ position, normal, buckets }) {
   for (const s of [-1, 1]) {
     const z = (a, b) => s < 0 ? [-b, -a] : [a, b];
     face(marble, 0, 1, 0, 99.9, 186.1, 14.45, 14.45, ...z(64.9, 67.6));
-    face(marble, 0, 1, 0, 99.9, 102.6, 14.45, 14.45, ...z(12.5, 64.9));
+    face(stone, -1, 0, 0, 99.9, 99.9, 4, 24, ...z(11.4, 12.8));
+    face(marble, -1, 0, 0, 99.9, 99.9, 14, 14.45, ...z(12.8, 64.9));
+    face(marble, 0, 1, 0, 99.9, 102.6, 14.45, 14.45, ...z(12.8, 64.9));
+    face(marble, 0, 1, 0, 100.65, 102.6, 14.45, 14.45, ...z(12.5, 12.8));
     face(stone, 0, 0, s, 100, 186, 0, 14, s * 67.5, s * 67.5);
     face(stone, 0, 0, -s, 100, 186, 0, 14, s * 65, s * 65);
     face(cedar, 0, -1, 0, 125, 161, 6.2, 6.2, ...z(61, 65));
     face(cedar, 0, 1, 0, 125, 161, 6.6, 6.6, ...z(61, 65));
-    const posts = supports.filter(([, side]) => side === s).map(([x]) => x).sort((a, b) => a - b);
-    assert.deepEqual(posts, [128, 138, 148, 158], 'Evenly spaced columns must reach the underside of the gallery');
+    const posts = supports.filter(([, depth]) => Math.sign(depth) === s).sort(([a], [b]) => a - b);
+    assert.deepEqual(posts, sidePosts.x.map((x) => [x, Math.fround(s * sidePosts.z)]),
+      'The gallery columns must stand on the walking colliders and reach the deck');
     face(marble, 0, 0, -s, 125, 161, 6.6, 8.4, s * 60.95, s * 60.95);
     for (const x of [125, 160.55]) face(marble, 0, 1, 0, x, x + 0.45, 8.4, 8.4, ...z(61.4, 65));
   }
@@ -227,7 +237,7 @@ async function checkKernel() {
     const { SHITTAH_CONTROLS, SHITTAH_PRESETS } = await load('/src/data/shittos.ts');
     const { kedushahAreas, kedushahZoneAt } = await load('/src/data/kedushahZones.ts');
     const { BASE_AMAH_METERS, toCanonicalAmos } = await load('/src/data/units.ts');
-    const { SHITTAH_SPECS } = await load('/src/specs/shittos.ts');
+    const { SHITTAH_SPECS, EZRAS_NASHIM_THIRD } = await load('/src/specs/shittos.ts');
     const { RAMCHAL_334_SPEC } = await load('/src/specs/ramchalMasterPlan.ts');
     const { LISHKOS_RAMCHAL, HEICHAL } = await load('/src/data/dimensions.ts');
     const T = await load('three');
@@ -235,7 +245,7 @@ async function checkKernel() {
 
     const rebbe = bloodPlan(SHITTAH_PRESETS.find(({ id }) => id === 'rambam_rebbe').options);
     assert.equal(rebbe, 843);
-    checkNashim(buildRaw(kernel, rebbe));
+    checkNashim(buildRaw(kernel, rebbe), EZRAS_NASHIM_THIRD);
     pass('Ezras Nashim: continuous coping without corner overlaps, square east gate, closed side walls and unbroken galleries');
 
     const folding = BLOOD_FLAGS.heichalDoorsRabbiYehudah;
@@ -486,7 +496,7 @@ async function checkBrowser() {
       if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`);
     });
     page.on('pageerror', (error) => problems.push(`page error: ${error.stack ?? error.message}`));
-    // The static test server has no visitor analytics endpoint.
+    // Keep the test server deterministic without analytics traffic.
     await page.goto(`http://127.0.0.1:${server.address().port}/?blood=1&test=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
     await page.evaluate(() => window.__TEMPLE_APP__.ready);

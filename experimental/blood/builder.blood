@@ -686,6 +686,9 @@ priv fn Plan.strut(mut m: Plan, k: u32, side: u64, line: f64, half_t: f64,
     }
 }
 
+priv const GATE_PIER_EDGE: f64 = 12.8
+priv const GATE_PIER_PROJECTION: f64 = 0.65
+
 // With `tower` a storey of RAMCHAL_334_PLAN stands on the gatehouse in place of its parapet.
 @inline(never)
 priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: bool, tower: bool) {
@@ -740,7 +743,8 @@ priv fn Plan.gate(mut m: Plan, side: u64, inner: bool, tall: bool, detailed: boo
             let s = sign(j)
             m.span(MARBLE, side, d0, d1, floor, floor + 15.4, s * 5.0, s * 6.35)
             m.span(GOLD, side, d0, d + out_sign * 1.15, floor + 14.9, floor + 15.5, s * 4.9, s * 6.55)
-            m.span(STONE, side, d - out_sign * 0.1, d + out_sign * 0.65, floor, floor + 20.0, s * 11.4, s * 12.8)
+            m.span(STONE, side, d - out_sign * 0.1, d + out_sign * GATE_PIER_PROJECTION,
+                floor, floor + 20.0, s * 11.4, s * GATE_PIER_EDGE)
         }
         m.span(MARBLE, side, d0, d + out_sign * 1.05, floor + 20.0, floor + 21.3, -7.2, 7.2)
         m.span(GOLD, side, d0, d + out_sign * 1.25, floor + 19.8, floor + 21.6, -0.7, 0.7)
@@ -1715,11 +1719,17 @@ priv fn wing_seam(radius: f64, x: f64) -> f64 {
 // crosses the lintel, and the west returns stop at the inner gatehouse.
 priv fn Plan.nashim_course(mut m: Plan, k: u32, y: f64, top: f64, inset: f64) {
     let joint = 65.0 + inset
+    let west_start = if inset < 0.0 { GATE_PIER_EDGE } else { 12.5 }
     m.box(k, 183.5 + inset, 186.0 - inset, y, top, -joint, joint)
     for j in 0..2 {
         let s = sign(j)
         m.box(k, 100.0 + inset, 186.0 - inset, y, top, s * joint, s * (67.5 - inset))
-        m.box(k, 100.0 + inset, 102.5 - inset, y, top, s * 12.5, s * joint)
+        m.box(k, 100.0 + inset, 102.5 - inset, y, top, s * west_start, s * joint)
+        if inset < 0.0 {
+            // The pier owns the west face at x=99.9 through |z|=12.8. Carry the
+            // rest of the band to the opening so the parapet stays seated.
+            m.box(k, 100.0 + GATE_PIER_PROJECTION, 102.5 - inset, y, top, s * 12.5, s * west_start)
+        }
     }
 }
 
@@ -1751,7 +1761,8 @@ priv fn Plan.nashim(mut m: Plan, detailed: bool) {
         m.box(CEDAR, 179.5, 183.5, 6.2, 6.6, s*8.6, s*42.5)
         m.box(MARBLE, 179.5, 179.95, 6.6, 8.4, s*8.6, s*42.5)
         for i in 0..4 {
-            let x = if detailed || i < 2 { 128.0+10.0*i.to_f64() } else { 134.0+8.0*i.to_f64() }
+            // Match the walking colliders in EZRAS_NASHIM_THIRD.sidePosts.
+            let x = if i < 2 { 128.0+10.0*i.to_f64() } else { 134.0+8.0*i.to_f64() }
             let z = if i == 3 { 40.0 } else { 11.0+10.0*i.to_f64() }
             if detailed {
                 m.fluted_column(MARBLE, GOLD, x, s * 61.3, 0.07, 6.2, 0.34)
