@@ -1798,13 +1798,13 @@ let hudStyles: Promise<unknown> | null = null;
 const loadHudStyles = (): Promise<unknown> => (hudStyles ??= import('./styles/main.css'));
 
 async function boot(): Promise<Temple> {
+  // Exact capture runs the modules in one fixed order. Any other start goes on while these load.
+  if (deterministic) await loadInterface();
+  else void loadInterface().catch(() => {});
   // A shared story or vessel may open before the first draw. Only catalogue IDs wait here.
   type Track = import('./engine/visitorAnalytics').Track;
   const early: Parameters<Track>[] = [];
   let track: Track | undefined = countUsage ? (...event) => { if (early.length < 25) early.push(event); } : undefined;
-  // Exact capture runs the modules in one fixed order. Any other start goes on while these load.
-  if (deterministic) await loadInterface();
-  else void loadInterface().catch(() => {});
   const askedEra = TEMPLE_ERA_IDS.find((id) => id === params.get('era'));
   const rawStartEra = askedEra ?? (startSource ? (await loadInterface()).SOURCE_INDEX_MAP[startSource]?.era : undefined) ?? 'bayis_shlishi';
   const rawEventParam = !startLive && !params.get('seq') ? FESTIVAL_IDS.find((id) => id === params.get('event')) ?? null : null;
@@ -4030,6 +4030,12 @@ async function boot(): Promise<Temple> {
     const prevChoshenPouch = shittah.choshenPouchCutaway;
     const prevBigdeiLavanGrade = shittah.bigdeiLavanGrade;
     const prevKodsheiAltarTop = shittah.kodsheiKodashimAltarTop;
+    const prevMenorahBranches = shittah.menorahBranches;
+    const prevBazichimPlacement = shittah.bazichimPlacement;
+    const prevArgamanHue = shittah.argamanHue;
+    const prevTzitzLines = shittah.tzitzLines;
+    const prevKiyorSpigots = shittah.kiyorSpigots;
+    const prevIncenseAltar = shittah.incenseAltar;
     const next: ShittahOptions = { ...shittah, ...options };
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
@@ -4082,14 +4088,15 @@ async function boot(): Promise<Temple> {
       startSequence(sequence.id, sequence.stage, sequence.playing);
     }
     const studioDirty: InspectableKliId[] = [];
-    if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres || shittah.shulchanDimensions !== prevShulchanDimensions) studioDirty.push('shulchan');
-    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette || shittah.choshenPouchCutaway !== prevChoshenPouch || shittah.bigdeiLavanGrade !== prevBigdeiLavanGrade) studioDirty.push('bigdei_kehunah');
+    if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres || shittah.shulchanDimensions !== prevShulchanDimensions || shittah.bazichimPlacement !== prevBazichimPlacement) studioDirty.push('shulchan');
+    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.argamanHue !== prevArgamanHue || shittah.tzitzLines !== prevTzitzLines || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette || shittah.choshenPouchCutaway !== prevChoshenPouch || shittah.bigdeiLavanGrade !== prevBigdeiLavanGrade) studioDirty.push('bigdei_kehunah');
     if (shittah.techeilesHue !== prevTecheiles) studioDirty.push('double_paroches');
     if (shittah.aronPoles !== prevAronPoles || shittah.aronZerCrown !== prevAronZerCrown) studioDirty.push('aron_habris');
-    if (shittah.menorahBase !== prevMenorahBase || shittah.menorahEmergency !== prevMenorahEmergency || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi || shittah.evenHaMaalosPlacement !== prevEvenHaMaalos) studioDirty.push('menorah');
+    if (shittah.menorahBase !== prevMenorahBase || shittah.menorahBranches !== prevMenorahBranches || shittah.menorahEmergency !== prevMenorahEmergency || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi || shittah.evenHaMaalosPlacement !== prevEvenHaMaalos) studioDirty.push('menorah');
     if (shittah.altarMaarachos !== prevAltarMaarachos || shittah.altarHornsHollow !== prevAltarHorns || shittah.altarWhitewashCadence !== prevAltarWhitewash || shittah.kodsheiKodashimAltarTop !== prevKodsheiAltarTop) studioDirty.push('mizbeach_haolah');
-    if (shittah.kiyorMuchni !== prevKiyorMuchni || shittah.kiyorPedestalShape !== prevKiyorPedestal) studioDirty.push('kiyor');
-    if (shittah.machtahGoldHue !== prevMachtahGoldHue) studioDirty.push('mizbeach_hazahav');
+    if (shittah.kiyorMuchni !== prevKiyorMuchni || shittah.kiyorPedestalShape !== prevKiyorPedestal || shittah.kiyorSpigots !== prevKiyorSpigots) studioDirty.push('kiyor');
+    if (shittah.machtahGoldHue !== prevMachtahGoldHue || shittah.incenseAltar !== prevIncenseAltar) studioDirty.push('mizbeach_hazahav');
+    if (shittah.machtahGoldHue !== prevMachtahGoldHue) studioDirty.push('ketores_machtah');
     if (shittah.yamShelShlomoShape !== prevYamShape) studioDirty.push('yam_shel_shlomo');
     if (shittah.sacredLiquidMeasures !== prevLiquidMeasures) studioDirty.push('sacred_measures');
     if (shittah.magrefahForm !== prevMagrefahForm) studioDirty.push('magrefah');

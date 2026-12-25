@@ -1708,7 +1708,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Ba’al HaTurim on Shmos', '28:17–21', 'Highlights the tribal stone counts and the gematria links across the four rows of the Choshen.'),
     ],
     subDetails: stoneDetails,
-    reconciliation: 'The Hebrew names and order follow the verses. English mineral labels are tentative glosses. Cuts, colours and reflections are illustrative. Tribe labels explain the tradition without claiming legible engravings on the mesh.',
+    reconciliation: 'The Hebrew names and order follow the verses. English mineral labels are tentative glosses. Cuts, colours and reflections are illustrative; the twelve tribe names are engraved on the close-up Keilim Studio breastplate stones.',
   },
   {
     id: 'ephod', category: 'garments', titleEn: 'Ephod and shoulder stones', titleHe: 'אפוד ואבני שוהם',

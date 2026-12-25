@@ -18,13 +18,13 @@
   "coplanarOverlaps": {
     "description": "Coplanar faces that flicker, for each era and for all Shittah readings together. `npm run audit:coplanar` checks these ceilings and `npm run audit:coplanar -- --lower` lowers them. It builds every era, which takes minutes, so `npm run ratchet` does not run it.",
     "ceilings": {
-      "bayis_shlishi": 4,
-      "bayis_sheni": 251,
-      "bayis_sheni_ezra": 38,
-      "bayis_rishon": 55,
-      "shiloh": 16,
-      "mishkan": 2,
-      "shittahReadings": 105
+      "bayis_shlishi": 0,
+      "bayis_sheni": 0,
+      "bayis_sheni_ezra": 0,
+      "bayis_rishon": 16,
+      "shiloh": 0,
+      "mishkan": 0,
+      "shittahReadings": 0
     }
   }
 }
