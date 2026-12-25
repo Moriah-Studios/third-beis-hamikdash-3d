@@ -507,7 +507,7 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   bigdeiLavanGrade: [
     'Según R. Meir (Yomá 3:7), las vestiduras blancas de lino de la mañana (Pelusín) valían doce mané y las de la tarde (Hinduín) ochocientos zuz.',
-    'Según los Jajamim (Yomá 3:7), las vestiduras blancas de la mañana valían dieciocho mané y las de la tarde doce mané, sumando treinta mané en total.',
+    'Según los Jajamim (Yomá 3:7), las vestiduras blancas de la mañana valían dieciocho mané y las de la tarde doce mané, sumando treinta mané en total. El Rambam (Klei HaMikdash 8:3) da solo el total, treinta mané.',
   ],
   hakhelBimahLocation: [
     'Rav Jisdá explica que el rey podía sentarse porque la tarima estaba en Ezrat Nashim. El Rambam dictamina que se traía una gran tarima de madera y se colocaba en medio de Ezrat Nashim, donde el rey subía y se sentaba. El modelo la muestra en el centro durante el Hakhel; los demás días está junto al camino hacia la puerta de Nikanor.',

@@ -153,6 +153,7 @@ try {
     ['menorahHeight', 'toras_haolah_17', 'per Toras HaOlah', 'כתורת העולה'],
     ['terumasHaDeshenGarments', 'four_bigdei_kehunah', 'lesser than those of other Avodah', 'פחותים מבגדי שאר העבודות'],
     ['pesachDoorsClosing', 'rava_manual_noalin', 'shut by hand', 'סגרו בידי אדם'],
+    ['bigdeiLavanGrade', 'chachamim_18_maneh', 'afternoon Bigdei Lavan (Chachamim) — 30 maneh total', '12 מנה בערב (חכמים) — 30 מנה סך הכול'],
     ['nerMaaraviWicks', 'second_east', 'Rashi on Megillah 21b', 'רש״י על מגילה כא ע״ב'],
   ]) {
     const { text } = diffLine(key, value);
@@ -368,7 +369,7 @@ try {
   fix('3.7 the lampstands of the night', scene('hillel_simchas_hashoevah', 'hillel_lamps_glow'), { en: [/Golden lampstands/], he: [/מנורות של זהב/], es: [/Candelabros de oro/], fr: [/candélabres d’or/], ru: [/Золотые светильники/], yi: [/גאָלדענע מנורות/] },
     { en: /\bfour\b/i, he: /ארבע/, es: /cuatro/i, fr: /quatre/i, ru: /четыр/i, yi: /פיר(?![\u0590-\u05FF])/ });
   fix('3.7 the lampstands in the commentaries', pairs(STORY_COMMENTARIES.hillel_simchas_hashoevah), { en: [/each with four golden oil bowls and four ladders/, /does not give the number of candelabra/], he: [/ארבעה סולמות/, /אינו מפורש במשנה/] });
-  fix('3.8 the doors of the Azarah on Erev Pesach', reading('pesachDoorsClosing', 'rava_manual_noalin'), { en: [/shut by hand/], he: [/בידי אדם|בידיים/], es: [/a mano/], fr: [/à la main/], ru: [/вручную/], yi: [/מיט די הענט/] }, { en: /Kohanim & Levi/, he: /כהנים ולויים/ });
+  fix('3.8 the doors of the Azarah on Erev Pesach', reading('pesachDoorsClosing', 'rava_manual_noalin'), { en: [/shut by hand/], he: [/בידי אדם|בידיים/], es: [/a mano/], fr: [/à la main/], ru: [/вручную/], yi: [/מיט די הענט/] }, { en: /Kohanim & Levi/, he: /כהנים ולויים/, es: /encargados/, fr: /préposés/, ru: /служители/, yi: /שמשים|ממונים/ });
   fix('3.9 the flight of Tzidkiyahu', source('tzidkiyahu_escape_cave'), {
     en: [/academic dating: ~586 BCE/, /academic dating: ~701 BCE/], he: [/התיארוך האקדמי/], es: [/datación académica: hacia 586/, /datación académica: hacia 701/], fr: [/datation académique : vers 586/, /datation académique : vers 701/],
     ru: [/академическая датировка: около 586/, /академическая датировка: около 701/], yi: [/אַקאַדעמישע דאַטירונג: סביב 586/, /אַקאַדעמישע דאַטירונג: סביב 701/],
@@ -383,7 +384,9 @@ try {
   fix('3.10 the trumpets of the Mishnah and of the Rambam', eventStage('sukkos', 'sukkos_torch_dance'), {
     en: [/The printed text lists trumpets among the instruments/, /The Rambam’s version does not mention trumpets, which are for Kohanim/, /8:13/], he: [/בנוסח הנדפס נמנות החצוצרות/, /בנוסח הרמב״ם לא נזכרות חצוצרות, שהן לכהנים/],
   });
-  fix('3.11 the thirty maneh', reading('bigdeiLavanGrade', control('bigdeiLavanGrade').values[1]), { en: [/Rambam \(8:3\) gives only the total, thirty maneh/], he: [/ח, ג\) כותב רק את הסך הכול/] });
+  fix('3.11 the thirty maneh', reading('bigdeiLavanGrade', control('bigdeiLavanGrade').values[1]), { en: [/Rambam \(8:3\) gives only the total, thirty maneh/], he: [/ח, ג\) כותב רק את הסך הכול/],
+    es: [/El Rambam \(Klei HaMikdash 8:3\) da solo el total/], fr: [/Le Rambam \(Kléi HaMikdach 8:3\) ne donne que le total/], ru: [/Рамбам \(Клей а-Микдаш 8:3\) приводит только общую сумму/], yi: [/רמב״ם \(כלי המקדש ח, ג\) שרייבט נאָר דעם סך־הכל/],
+  });
   fix('3.12 the garments of Terumas HaDeshen', reading('terumasHaDeshenGarments', 'four_bigdei_kehunah'), {
     en: [/lesser than those worn for the rest of the Avodah/, /embroidered with wool/, /2:10/], he: [/פחותים מן הבגדים/, /רקום בצמר/], es: [/inferiores/, /bordado de lana/], fr: [/inférieurs/, /brodé de laine/], ru: [/скромнее/, /вышит шерстью/], yi: [/פּשוטער/, /אויסגענייט מיט וואָל/],
   });

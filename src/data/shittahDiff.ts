@@ -628,7 +628,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
   },
   bigdeiLavanGrade: {
     r_meir_pelusin_12: { en: 'Morning Pelusin linen (12 maneh) & afternoon Indian linen (800 zuz) — 20 maneh total (R’ Meir)', he: 'פילוסין של 12 מנה בשחרית והינדוין של 800 זוז בערב — 20 מנה סך הכול (רבי מאיר)' },
-    chachamim_18_maneh: { en: 'Royal 18-maneh morning & 12-maneh afternoon Bigdei Lavan — 30 maneh total (Chachamim & Rambam)', he: 'בגדי לבן של 18 מנה בשחרית ו־12 מנה בערב — 30 מנה סך הכול (חכמים ורמב״ם)' },
+    chachamim_18_maneh: { en: 'Royal 18-maneh morning & 12-maneh afternoon Bigdei Lavan (Chachamim) — 30 maneh total (Chachamim & Rambam)', he: 'בגדי לבן של 18 מנה בשחרית ו־12 מנה בערב (חכמים) — 30 מנה סך הכול (חכמים ורמב״ם)' },
   },
   hakhelBimahLocation: {
     ezras_nashim: { en: 'Wooden platform of the king in Ezras Nashim (Rav Chisda & Rambam)', he: 'בימת העץ של המלך בעזרת הנשים (רב חסדא ורמב״ם)' },

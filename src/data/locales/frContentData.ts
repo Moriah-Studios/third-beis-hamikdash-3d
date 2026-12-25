@@ -501,7 +501,7 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
   ],
   bigdeiLavanGrade: [
     'Selon R’ Méir (Yoma 3:7), les vêtements de lin blanc du matin (Pélousin) valaient douze manés et ceux de l’après-midi (Hindouïn) huit cents zouz.',
-    'Selon les ‘Hakhamim (Yoma 3:7), les vêtements blancs du matin valaient dix-huit manés et ceux de l’après-midi douze manés, soit trente manés en tout.',
+    'Selon les ‘Hakhamim (Yoma 3:7), les vêtements blancs du matin valaient dix-huit manés et ceux de l’après-midi douze manés, soit trente manés en tout. Le Rambam (Kléi HaMikdach 8:3) ne donne que le total, trente manés.',
   ],
   hakhelBimahLocation: [
     'Rav ‘Hisda explique que le roi pouvait s’asseoir parce que l’estrade se trouvait dans l’Ezrat Nachim. Le Rambam tranche que l’on apportait une grande estrade de bois, que l’on dressait au milieu de l’Ezrat Nachim, et que le roi y montait et s’y asseyait. Le modèle la montre au milieu pendant le Hakhel ; les autres jours, elle se tient à côté du chemin vers la porte de Nikanor.',
