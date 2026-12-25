@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { TempleEraId } from '../data/eras';
 import {
-  CHIZKIYAHU_TUNNEL_POINTS as points, CHANNEL_HALF, INLET_HALF, INLET_WALK, GIHON, OUTLETS, SHILOACH, SPRING_COPING, SPRING_POOL, SPRING_RIM,
+  CHIZKIYAHU_TUNNEL_POINTS as points, CHANNEL_HALF, INLET_HALF, INLET_WALK, GIHON, OUTLETS, RUNNEL_LENGTH, SHILOACH, SHILOACH_INLET, SHILOACH_RUNNEL, SPRING_COPING, SPRING_POOL, SPRING_RIM,
   SPRING_STEP_HALF, TUNNEL_INTERVALS, TUNNEL_LENGTH, WATER_DEPTH, hasChizkiyahuTunnel, outletKey, springSteps, vaultHeight,
 } from '../data/chizkiyahuTunnel';
 import { tagSource } from '../engine/sourceTags';
@@ -270,6 +270,40 @@ export function buildChizkiyahuTunnel() {
     }),
   ]);
 
+  // The open channel from the mouth to the great pool: three level stretches, a kerb on each side and a walk outside it.
+  // Where one stretch turns into the next, the outer side runs round the corner and the inner side stops short of it.
+  {
+    const channel = new THREE.Group();
+    channel.userData.cityLayer = 'estimated';
+    group.add(channel);
+    const paving = boxes(channel, 'Shiloach channel', unit, dressed);
+    const [[west, north], , [east, middle], [, south]] = SHILOACH_RUNNEL;
+    const [c, k, w] = [CHANNEL_HALF, INLET_HALF, INLET_HALF + INLET_WALK];
+    const bottom = SHILOACH.rim - 8;
+    const lay = (x0: number, x1: number, z0: number, z1: number, top: number) =>
+      paving.put((x0 + x1) / 2, (bottom + top) / 2, (z0 + z1) / 2, x1 - x0, top - bottom, z1 - z0);
+    lay(west - c, west + c, north, middle - c, SHILOACH.bed);
+    lay(west - c, east + c, middle - c, middle + c, SHILOACH.bed);
+    lay(east - c, east + c, middle + c, south, SHILOACH.bed);
+    for (const [a, b, top] of [[c, k, SHILOACH.rim + 0.045], [k, w, SHILOACH.rim]] as const) {
+      lay(west - b, west - a, north, middle + b, top);
+      lay(west - a, east - a, middle + a, middle + b, top);
+      lay(east - b, east - a, middle + b, south, top);
+      lay(west + a, west + b, north, middle - b, top);
+      lay(west + a, east + a, middle - b, middle - a, top);
+      lay(east + a, east + b, middle - b, south, top);
+    }
+    paving.flush();
+    // One sheet of water, mitred at the two bends.
+    const sheet = strip();
+    let along = 0;
+    for (const [i, [x, z]] of SHILOACH_RUNNEL.entries()) {
+      if (i) along += Math.abs(x - SHILOACH_RUNNEL[i - 1]![0]) + Math.abs(z - SHILOACH_RUNNEL[i - 1]![1]);
+      for (const side of [-1, 1]) sheet.point([x + side * c, SHILOACH.bed + WATER_DEPTH, i % 3 ? z - side * c : z], (side + 1) / 2, (TUNNEL_LENGTH + along) / 2);
+    }
+    add(channel, 'Shiloach channel water', new THREE.Mesh(sheet.geometry(2), water));
+  }
+
   const exits = new Map<string, THREE.Group>();
   for (const [key, treads] of Object.entries(OUTLETS)) {
     const exit = new THREE.Group();
@@ -283,36 +317,36 @@ export function buildChizkiyahuTunnel() {
       const bottom = SHILOACH.rim - (key === 'bayis_sheni' ? 5.8 : 10.8);
       const mid = (z + end) / 2;
       const top = key === 'bayis_sheni' && i === treads.length - 1 ? y + WATER_DEPTH : y + depth;
-      coping.put(SHILOACH.x, (bottom + y) / 2, mid, CHANNEL_HALF * 2, y - bottom, end - z);
+      coping.put(SHILOACH_INLET.x, (bottom + y) / 2, mid, CHANNEL_HALF * 2, y - bottom, end - z);
       // The earlier feeders have no surrounding Herodian pavement. Seat
       // their flanking walks on the descending terraces of the lower basin.
       if (key !== 'bayis_sheni') {
         for (const side of [-1, 1]) {
-          coping.put(SHILOACH.x + side * (INLET_HALF + INLET_WALK / 2), (bottom + top) / 2,
+          coping.put(SHILOACH_INLET.x + side * (INLET_HALF + INLET_WALK / 2), (bottom + top) / 2,
             mid, INLET_WALK, top - bottom, end - z);
         }
       }
       for (const side of [-1, 1]) {
         const kerb = (from: number, to: number, h: number) => {
-          coping.put(SHILOACH.x + side * (CHANNEL_HALF + width / 2), (h + bottom) / 2, (from + to) / 2,
+          coping.put(SHILOACH_INLET.x + side * (CHANNEL_HALF + width / 2), (h + bottom) / 2, (from + to) / 2,
             width, h - bottom, to - from);
         };
         if (side < 0 && !i) {
-          kerb(z, 810.4, top + 0.045);
-          kerb(810.4, 812.8, (top + y) / 2);
-          kerb(812.8, end, top + 0.045);
+          kerb(z, z + 0.8, top + 0.045);
+          kerb(z + 0.8, z + 3.2, (top + y) / 2);
+          kerb(z + 3.2, end, top + 0.045);
         } else kerb(z, end, top + 0.045);
       }
       // A continuous sheet between the kerbs, descending over each sill
       // and meeting the pool at its water level without a second surface.
       for (const side of [-1, 1]) {
-        runnel.point([SHILOACH.x + side * CHANNEL_HALF, y + WATER_DEPTH, z],
-          (side + 1) / 2, (TUNNEL_LENGTH + z - SHILOACH.z) / 2);
+        runnel.point([SHILOACH_INLET.x + side * CHANNEL_HALF, y + WATER_DEPTH, z],
+          (side + 1) / 2, (TUNNEL_LENGTH + RUNNEL_LENGTH + z - SHILOACH_INLET.z) / 2);
       }
     }
     const last = treads.at(-1)!;
-    for (const side of [-1, 1]) runnel.point([SHILOACH.x + side * CHANNEL_HALF, last.y + WATER_DEPTH, last.end],
-      (side + 1) / 2, (TUNNEL_LENGTH + last.end - SHILOACH.z) / 2);
+    for (const side of [-1, 1]) runnel.point([SHILOACH_INLET.x + side * CHANNEL_HALF, last.y + WATER_DEPTH, last.end],
+      (side + 1) / 2, (TUNNEL_LENGTH + RUNNEL_LENGTH + last.end - SHILOACH_INLET.z) / 2);
     coping.flush();
     add(exit, 'Shiloach runnel', new THREE.Mesh(runnel.geometry(2), water));
   }

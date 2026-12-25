@@ -28,7 +28,9 @@
  *    The tower, the glacis and the halls of Bayis Rishon stand in Bayis Rishon alone: the city fell, and the slope buried them
  */
 import * as THREE from 'three';
-import { GIHON, INLET_HALF, LOWER_BASIN_WATER, OUTLETS, SHILOACH, SHILOACH_DROP, SHILOACH_STEPS } from '../data/chizkiyahuTunnel';
+import {
+  COPING_INSIDE, COURT_SLABS, GIHON, INLET_HALF, LOWER_BASIN_WATER, OUTLETS, poolCourse, SHILOACH, SHILOACH_DROP, SHILOACH_INLET, SHILOACH_POOL, SHILOACH_STEPS,
+} from '../data/chizkiyahuTunnel';
 import { buildChizkiyahuTunnel } from './chizkiyahuTunnel';
 import { SHILOACH_OPENING_HALF, shiloachFaceZ, shiloachTerrain } from '../engine/tunnelOpenings';
 import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetYaw, type RoadTread } from '../engine/steppedRoad';
@@ -164,7 +166,8 @@ const LANDMARK_BOUNDS = [
   [-3, 5, 529, 539], // House over the way down to Warren's Shaft
   [-58, 98, 174, 274], // Solomonic Ophel wall and Royal Palace
   [-72, 48, 272, 320], // Ophel Mikva'os Plaza
-  [-102, -59, 726, 804], // Shallow rock above the tall outlet vault
+  [-140, -60, 744, 774], // Shallow rock above the tall outlet vault
+  [-142, -94, 774, 826], // Rock at the mouth of Chizkiyahu's tunnel, the open channel and the paved court
   [-118, -52, 804, 876], // 1-to-1 Stepped Shiloach Pool & northern Gihon outlet
   [-28, 4, 608, 644], // Ezra rock-cut Shiloach reservoir
   [-118, -52, 858, 878], // First Temple Siloam Dam and southern retaining wall
@@ -1155,8 +1158,6 @@ interface CityRoads {
   markets: MarketBay[];
 }
 
-const SHILOACH_RIM = SHILOACH.rim;
-const SHILOACH_COPING = 1.5;
 /** Width in metres of `marketBayGeometry`. */
 const MARKET_BAY_WIDTH = 4.8;
 
@@ -1327,7 +1328,7 @@ function buildArchaeologicalLandmarks(
     // `shiloachTerrain` and `shiloachFaceZ` describe the rock at the height of an earlier pool (`SHILOACH_DROP`).
     const at = (x: number, y: number) => [x, y + SHILOACH_DROP, shiloachFaceZ(y) + 0.003];
     const mouth = SHILOACH_OPENING_HALF;
-    for (const [start, end] of [[-87, SHILOACH.x - mouth], [SHILOACH.x + mouth, -45]]) {
+    for (const [start, end] of [[SHILOACH.x - 5.8, SHILOACH.x - mouth], [SHILOACH.x + mouth, SHILOACH.x + 19]]) {
       const n = Math.ceil(end - start);
       for (let i = 0; i < n; i++) {
         const a = THREE.MathUtils.lerp(start, end, i / n), b = THREE.MathUtils.lerp(start, end, (i + 1) / n);
@@ -1784,32 +1785,36 @@ function buildArchaeologicalLandmarks(
       // The short feeder from the tunnel to the foot of the shaft is not drawn, because it would open into the walk.
       const [entryX, entryZ] = [1.5, 533];
       const entryY = terrainHeightAt(entryX - 3.2, entryZ - 3) + 0.15;
-      // First south along the slope, then east to the shaft.
-      const [south, east] = [z - entryZ, x - half - entryX];
-      const steps = 64;
-      const run = (south + east) / steps;
+      // First south along the slope, then round a level landing and east to the edge of the shaft, in 64 equal drops.
       const [w, high] = [0.85, 2.4];
-      for (let i = 0; i < steps; i++) {
-        const from = i * run;
-        const y = THREE.MathUtils.lerp(entryY, top, (i + 1) / steps);
-        if (from + run <= south - w) box(entryX - w, entryX + w, y - 0.9, y, entryZ + from, entryZ + from + run);
-        else if (from >= south - w && from < south + w) {
-          if (from - run < south - w) box(entryX - w, entryX + w, y - 0.9, y, entryZ + from, z + w);
-        } else if (from >= south + w) box(entryX + from - south, entryX + from - south + run, y - 0.9, y, z - w, z + w);
-        // The rock on both sides and over the head, in lengths of four steps.
-        if (i % 4 || (from > south - w - 4 * run && from < south + w)) continue;
-        const [a, b, y0, y1] = [from, from + 4 * run, y - 3 * (entryY - top) / steps - 0.9, y + high];
-        if (from < south) {
-          box(entryX - w - wall, entryX - w, y0, y1, entryZ + a, entryZ + b);
-          box(entryX + w, entryX + w + wall, y0, y1, entryZ + a, entryZ + b);
-          if (i > 7) box(entryX - w, entryX + w, y1 - wall, y1, entryZ + a, entryZ + b);
-        } else {
-          const end = Math.min(entryX + b - south, x - half - wall);
-          box(entryX + a - south, end, y0, y1, z - w - wall, z - w);
-          box(entryX + a - south, end, y0, y1, z + w, z + w + wall);
-          box(entryX + a - south, end, y1 - wall, y1, z - w, z + w);
+      const legs = [z - w - entryZ, x - half - wall - w - entryX] as const;
+      const steps = 64;
+      const turn = Math.round((steps - 1) * legs[0] / (legs[0] + legs[1]));
+      const level = (step: number) => THREE.MathUtils.lerp(entryY, top, (step + 1) / steps);
+      // From `a` to `b` metres along a leg, and from `left` to `right` across it.
+      const lay = (leg: 0 | 1, a: number, b: number, y0: number, y1: number, left: number, right: number) => (leg
+        ? box(entryX + w + a, entryX + w + b, y0, y1, z + left, z + right)
+        : box(entryX + left, entryX + right, y0, y1, entryZ + a, entryZ + b));
+      for (const [leg, first, count] of [[0, 0, turn], [1, turn + 1, steps - turn - 1]] as const) {
+        const run = legs[leg] / count;
+        for (let i = 0; i < count; i++) {
+          const y = level(first + i);
+          lay(leg, i * run, (i + 1) * run, y - 0.9, y, -w, w);
+          // The rock on both sides and over the head, in lengths of four steps.
+          if (i % 4) continue;
+          const next = Math.min(i + 4, count);
+          const [y0, y1] = [level(first + next - 1) - 0.9, y + high];
+          // The eastern side of the first leg already closes the corner.
+          lay(leg, i * run + (leg && !i ? wall : 0), next * run, y0, y1, -w - wall, -w);
+          lay(leg, i * run, next * run, y0, y1, w, w + wall);
+          if (leg || i > 7) lay(leg, i * run, next * run, y1 - wall, y1, -w, w);
         }
       }
+      const landing = level(turn);
+      box(entryX - w, entryX + w, landing - 0.9, landing, z - w, z + w);
+      box(entryX - w - wall, entryX - w, landing - 0.9, landing + high, z - w, z + w + wall);
+      box(entryX - w, entryX + w, landing - 0.9, landing + high, z + w, z + w + wall);
+      box(entryX - w, entryX + w, landing + high - wall, landing + high, z - w, z + w);
       register(rishonOphel, makeMergedMesh('ir-david-warrens-shaft', shaft, mats.limestone, 'warrens_shaft_gihon'));
 
       // The house over the head of the steps is an estimate. Its door looks west, to the street on the crest.
@@ -1988,8 +1993,8 @@ function buildArchaeologicalLandmarks(
       addBoxMeshPart(stone, left, right, SHILOACH.rim - 10.8, SHILOACH.rim - 1.016, from, to, stoneTile);
     side(-112, -111.04, 842, 864);
     side(-58.96, -58, 842, 864);
-    side(-111.04, SHILOACH.x - INLET_HALF, 842, north);
-    side(SHILOACH.x + INLET_HALF, -58.96, 842, north);
+    side(-111.04, SHILOACH_INLET.x - INLET_HALF, 842, north);
+    side(SHILOACH_INLET.x + INLET_HALF, -58.96, 842, north);
     side(-112, -58, 864, 866);
     addWaterPlanePart(water, -111.04, -58.96, LOWER_BASIN_WATER, north, 864, paveTile);
     register(basin, makeMergedMesh('ezra-lower-basin', stone, mats.limestone, 'chizkiyahu_tunnel'));
@@ -2004,35 +2009,28 @@ function buildArchaeologicalLandmarks(
     const water: THREE.BufferGeometry[] = [];
 
     // Three flights of five wide steps with two resting landings (Reich & Shukron 2004-2009).
-    // Open-air monumental basin at true 1-to-1 scale centered near [-85.1, 840.6] m.
-    const px0 = -112.6, px1 = -57.6, pz0 = 812.6, pz1 = 868.6;
-    const rimY = SHILOACH_RIM, waterY = rimY - 3.6, floorY = rimY - 5.8;
-    const inletEnd = OUTLETS.bayis_sheni.at(-1)!.end + 1.8;
+    // Open-air monumental basin at true 1-to-1 scale, where it was dug.
+    const { x0: px0, x1: px1, z0: pz0, z1: pz1, rim: rimY, water: waterY, floor: floorY } = SHILOACH_POOL;
     addBoxMeshPart(stone, px0 - 3, px1 + 3, rimY - 10.3, floorY, pz0 - 3, pz1 + 3, stoneTile);
+    // Leave the full waterway and both stone linings out of every course.
     const ring = (inset: number, run: number, y: number, parts: THREE.BufferGeometry[], tile: readonly [number, number]) => {
-      const left = px0 + inset, right = px1 - inset, north = pz0 + inset, south = pz1 - inset;
-      // Leave the full waterway and both stone linings out of every course.
-      addBoxMeshPart(parts, left, SHILOACH.x - INLET_HALF, floorY, y, north, north + run, tile);
-      if (right > SHILOACH.x + INLET_HALF) {
-        addBoxMeshPart(parts, SHILOACH.x + INLET_HALF, right, floorY, y, north, north + run, tile);
-      }
-      addBoxMeshPart(parts, left, right, floorY, y, south - run, south, tile);
-      addBoxMeshPart(parts, left, left + run, floorY, y, north + run, south - run, tile);
-      const belowInlet = right - run < SHILOACH.x + INLET_HALF ? inletEnd : north + run;
-      if (belowInlet > north + run && right > SHILOACH.x + INLET_HALF) {
-        addBoxMeshPart(parts, SHILOACH.x + INLET_HALF, right, floorY, y, north + run, belowInlet, tile);
-      }
-      addBoxMeshPart(parts, right - run, right, floorY, y, belowInlet, south - run, tile);
+      for (const [x0, x1, z0, z1] of poolCourse(inset, run)) addBoxMeshPart(parts, x0, x1, floorY, y, z0, z1, tile);
     };
-    ring(-3, 3 + SHILOACH_COPING, rimY, pave, paveTile);
-    let inset = SHILOACH_COPING;
+    ring(-3, 3 + COPING_INSIDE, rimY, pave, paveTile);
+    let inset = COPING_INSIDE;
     for (const { y, run } of SHILOACH_STEPS) {
       ring(inset, run, y, shish, shishTile);
       inset += run;
     }
     addWaterPlanePart(water, px0 + inset, px1 - inset, waterY, pz0 + inset, pz1 - inset, paveTile);
-    addWaterPlanePart(water, px1 - inset, SHILOACH.x + INLET_HALF, waterY, pz0 + inset, inletEnd, paveTile);
-    // Stepped Pilgrimage Road climbing ~530 m from Shiloach north landing up the western slope to Tyropoeon Street.
+    // The court between the mouth of the tunnel, the road and the pool. The tunnel brings the channel through it and the walk on
+    // both sides of the channel (`buildChizkiyahuTunnel`). The court is an estimate: the ground there is not dug.
+    {
+      const court: THREE.BufferGeometry[] = [];
+      for (const [x0, x1, z0, z1] of COURT_SLABS) addBoxMeshPart(court, x0, x1, rimY - 8, rimY, z0, z1, paveTile);
+      register(estimatedParts(shiloachHerodian, 'shiloach_pilgrimage'), makeMergedMesh('shiloach-paved-court', court, mats.pave));
+    }
+    // Stepped Pilgrimage Road climbing ~530 m from the court of the Shiloach up the western slope to Tyropoeon Street.
     // Lower Plaza terrace (s=5, z=596..622) sits gently sloped ~210 m north of the pool, computed strictly
     // above sampled terrain across its entire ±8 m width and 26 m length (+0.55 m minimum clearance).
     const plazaParts: THREE.BufferGeometry[] = [];

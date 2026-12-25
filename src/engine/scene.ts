@@ -1495,6 +1495,14 @@ function terrainSample(x: number, z: number): number {
   const modelled = modelledHeight(x, z);
   let h = irDavidRelief(x, z, modelled + measuredShift(x, z, modelled));
 
+  // The ground round the open channel from the mouth of the tunnel to the great pool, and west of the pool, is cut level just
+  // below the rim. North of the mouth `shiloachTerrain` puts the rock back.
+  if (x > -148 && x < -88 && z > 783 && z < 831) {
+    const w = Math.max(rectDepressionWeight(x, z, -142, -94, 789, 810, 6), rectDepressionWeight(x, z, -134, -112, 808, 825, 6));
+    const court = SHILOACH.rim - 0.3;
+    if (w > 0 && h > court) h = lerp(h, court, w);
+  }
+
   // Excavate the 1-to-1 Shiloach Pool basin (its floor lies 5.8 m below the rim)
   // smoothly to 10.3 m below the rim, with widened inner flat footprint so coarse 288×128 polar triangles
   // stay strictly below water at all 4 corners (incl. NW), tapering over 4.5 m so zero Mount anchors drift.
@@ -1684,7 +1692,7 @@ function cutSpringPortal(positions: Float32Array, layers: readonly Uint32Array[]
   type P = [number, number, number];
   const top = GIHON.bed + vaultHeight(0) + 0.35;
   const sides: ((p: P) => number)[] = [
-    (p) => p[0] - (GIHON.x - 16), (p) => GIHON.x - 4 - p[0], (p) => p[2] - (GIHON.z - 0.68), (p) => GIHON.z + 0.68 - p[2], (p) => top - p[1],
+    (p) => p[0] - (GIHON.x - 16), (p) => GIHON.x - 3 - p[0], (p) => p[2] - (GIHON.z - 0.68), (p) => GIHON.z + 0.68 - p[2], (p) => top - p[1],
   ];
   const extra: number[] = [];
   const open = layers.map((tiles) => tiles.map((tile) => {
@@ -1789,6 +1797,8 @@ export function gradedTerrainHeightAt(x: number, z: number, aerial?: boolean): n
 
 /** The grid of the ground that is drawn now: every line of it, or every second line at the lower qualities. */
 let drawnGroundStride: 1 | 2 = 1;
+/** True while the ground is drawn with every second line only. */
+export const isGroundCoarse = (): boolean => drawnGroundStride === 2;
 
 /** Height in metres of the ground as it is drawn now, for what must stand on it far from the Mount, where the grid is coarse. */
 export function drawnTerrainHeightAt(x: number, z: number, coarse = drawnGroundStride === 2): number {
@@ -1864,7 +1874,9 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
         float tbEye = exp(-max(cameraPosition.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
         float tbEnd = exp(-max(vTbWorld.y - ${MIST_FLOOR.toFixed(1)}, -20.0) / ${MIST_DEPTH.toFixed(1)});
         float tbFall = tbRay.y / ${MIST_DEPTH.toFixed(1)};
-        float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd : (tbEye - tbEnd) / tbFall);
+        // Below its lower limit the layer counts as clear in every direction. Without step, an eye at the Shiloach sees a bright
+        // line at its own height.
+        float tbDepth = tbDist * (abs(tbFall) < 0.01 ? tbEnd * step(${(MIST_FLOOR - 20).toFixed(1)}, vTbWorld.y) : (tbEye - tbEnd) / tbFall);
         // Slow drifting banks, and more light where the ray looks towards the glow.
         // Smooth bank contrast and peak opacity at night so dark slopes never show patchy bright mist blobs.
         float tbMistLuma = dot(uMist.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -2582,8 +2594,9 @@ export function buildJerusalemTerrain(
     shelfVertices.push(x, earlyBasinHeight(x, z), z);
     if (i >= columns && i % columns) shelfIndex.push(i - columns - 1, i - 1, i, i, i - columns, i - columns - 1);
   }
-  shelf.setAttribute('position', new THREE.Float32BufferAttribute(shelfVertices, 3));
-  shelf.setIndex(shelfIndex);
+  const feeder = cutTunnelOpenings(Float32Array.from(shelfVertices), [Uint32Array.from(shelfIndex)], []);
+  shelf.setAttribute('position', new THREE.BufferAttribute(feeder.expanded, 3));
+  shelf.setIndex(new THREE.BufferAttribute(feeder.tiles[0]!, 1));
   shelf.computeVertexNormals();
   const earlierBasin = new THREE.Mesh(shelf, ground.material);
   earlierBasin.name = 'Ir David slope to the dam';

@@ -881,6 +881,8 @@ const OVERLAY_CSS = `
   left: 50%;
   transform: translateX(-50%);
   width: min(380px, calc(100vw - 32px));
+  overflow: hidden;
+  overflow: clip;
   height: ${COMPASS_ROWS.height}px;
   z-index: var(--z-hud-ambient, 10);
   pointer-events: none;
@@ -890,8 +892,6 @@ const OVERLAY_CSS = `
   backdrop-filter: var(--panel-blur-md);
   -webkit-backdrop-filter: var(--panel-blur-md);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
-  overflow: hidden;
-  overflow: clip;
 }
 .vc-compass-mask {
   position: relative;
