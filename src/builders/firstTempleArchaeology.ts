@@ -13,6 +13,13 @@ const FIRST_TEMPLE_Z_SHIFT_M = 15;
 
 export { FIRST_TEMPLE_GIVATI_CHANNEL };
 
+/**
+ * Depth of the moat in metres under the higher ground of its south rim. The excavators give at least 9 m
+ * (`givati_first_temple_moat`). The rim falls by up to 0.7 m within one bay, and the floor of a bay is level, so 9.8 m keeps
+ * 9 m everywhere. The bridge, its piers and the wall across the mouth stand on the same floor.
+ */
+export const FIRST_TEMPLE_MOAT_DEPTH_M = 9.8;
+
 /** Shared geometry for the First Temple Givati rock-cut defensive moat & guarded timber crossing (world metres). */
 export const FIRST_TEMPLE_MOAT_BRIDGE = {
   xCenterM: -3,
@@ -33,7 +40,7 @@ export function firstTempleMoatBridgeGrades(
     for (const z of [320, 323, 325.5]) northRim = Math.max(northRim, terrainM(x, z));
     for (const z of [357.5, 359.5, 361]) southRim = Math.max(southRim, terrainM(x, z));
   }
-  const floorY = southRim - 6.8;
+  const floorY = southRim - FIRST_TEMPLE_MOAT_DEPTH_M;
   const northY = northRim + 0.35;
   const southY = southRim + 0.35;
   return { northY, southY, floorY };
@@ -593,8 +600,8 @@ export function buildFirstTempleArchaeology(
   flush(SOURCE_ID, channelGroup, true);
 
   // First Temple Givati dry rock-cut defensive moat sunken directly into the carved terrain ridge.
-  // Spans x ∈ [-59.5, 58.0] m from the Solomonic western blocking curtain wall straight to HaMillo's
-  // deepened western podium, with flush bedrock rim collars, northern acropolis parapet, western
+  // Spans x ∈ [-59.5, 58.0] m from the Solomonic western blocking curtain wall to the rock scarp of its
+  // eastern end, with flush bedrock rim collars, northern acropolis parapet, western
   // Tyropoeon rock-cut chute, and an Iron Age guarded cedar-timber trestle crossing.
   const moatGroup = new THREE.Group();
   moatGroup.name = 'givatiFirstTempleMoat';
@@ -626,7 +633,7 @@ export function buildFirstTempleArchaeology(
       for (const zm of [357.5, 359.5]) southRim = Math.max(southRim, terrainY(x, mzToAmah(zm)));
     }
 
-    const bayFloor = southRim - mToAmah(6.8);
+    const bayFloor = southRim - mToAmah(FIRST_TEMPLE_MOAT_DEPTH_M);
     const bayMin = bayFloor - mToAmah(6.5);
     const northCrest = northRim + mToAmah(0.25);
     const southCrest = southRim + mToAmah(0.20);
@@ -729,7 +736,7 @@ export function buildFirstTempleArchaeology(
   {
     const wNorth = terrainY(mToAmah(-60), mzToAmah(325.5));
     const wSouth = terrainY(mToAmah(-60), mzToAmah(358.5));
-    const wFloor = wSouth - mToAmah(6.8);
+    const wFloor = wSouth - mToAmah(FIRST_TEMPLE_MOAT_DEPTH_M);
     const wMin = wFloor - mToAmah(6.5);
     for (let s = 0; s < 4; s++) {
       const xA = mToAmah(-59.5 - (s + 1) * 2.5);
@@ -749,13 +756,24 @@ export function buildFirstTempleArchaeology(
       terrainY(wxL, mzToAmah(358.5)) - mToAmah(1.4), wSouth - mToAmah(0.15),
       terrainY(wxL, mzToAmah(372)) - mToAmah(1.1), terrainY(wxR, mzToAmah(372)) - mToAmah(1.0), wMin,
     );
-    // Low eastern abutment bedrock floor closing the seam between HaMillo (z=340) and SE curtain wall (z=354).
+    // The rock scarp of the eastern end, from the floor to the rim. The slope to the Kidron goes on behind it. The ground is
+    // carved as far as x = 74, so the rock lies over it there and goes under it at x = 76.
     const eSouth = terrainY(mToAmah(58), mzToAmah(358.5));
-    const eFloor = eSouth - mToAmah(6.8);
+    const eFloor = eSouth - mToAmah(FIRST_TEMPLE_MOAT_DEPTH_M);
     const eMin = eFloor - mToAmah(6.5);
-    box(darkBedrock, mToAmah(58.0), mToAmah(68.0), eMin, eFloor, mzToAmah(326), mzToAmah(359));
+    const eCrest = terrainY(mToAmah(58), mzToAmah(342));
+    box(darkBedrock, mToAmah(55.6), mToAmah(58.0), eMin, eFloor + (eCrest - eFloor) * 0.3, mzToAmah(330.4), mzToAmah(353.6));
+    box(quarryLedge, mToAmah(56.8), mToAmah(58.0), eMin, eFloor + (eCrest - eFloor) * 0.58, mzToAmah(329.6), mzToAmah(354.4));
+    const scarpX = [58, 63, 68, 72, 76];
+    const scarpZ = [325.5, 330, 334, 338, 342, 347, 352, 358.5];
+    const scarpY = (x: number, z: number) => terrainY(mToAmah(x), mzToAmah(z)) + mToAmah(x < 76 ? 0.22 : -0.35);
+    for (let i = 1; i < scarpX.length; i++) for (let j = 1; j < scarpZ.length; j++) {
+      const [x0, x1, z0, z1] = [scarpX[i - 1]!, scarpX[i]!, scarpZ[j - 1]!, scarpZ[j]!];
+      slopedCollar(i === 1 ? quarryLedge : hillsideShoulder, mToAmah(x0), mToAmah(x1), mzToAmah(z0), mzToAmah(z1),
+        scarpY(x0, z0), scarpY(x1, z0), scarpY(x0, z1), scarpY(x1, z1), eMin);
+    }
     const exL = mToAmah(58.0);
-    const exR = mToAmah(70.0);
+    const exR = mToAmah(76.0);
     slopedCollar(
       hillsideShoulder, exL, exR, mzToAmah(315), mzToAmah(325.5),
       terrainY(exL, mzToAmah(315)) - mToAmah(0.85), terrainY(exR, mzToAmah(315)) - mToAmah(0.85),

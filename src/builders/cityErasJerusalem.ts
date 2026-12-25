@@ -612,14 +612,17 @@ export const NECHEMYAH_GATES = [
   { id: 'hamifkad', he: 'שער המפקד', verse: '3:31', at: [124.5, -150], yaw: PI / 2 + 0.44, tower: false },
 ] as const satisfies readonly { id: string; he: string; verse: string; at: Pt; yaw: number; tower: boolean }[];
 
+/** The stretch of the Broad Wall that Nachman Avigad dug up, 65 m long: from the fourth to the fifth point of its line. */
+const BROAD_WALL_DUG = BROAD_WALL.slice(3, 5);
+
 function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansion {
   const city = new CityExpansion('city-ezra');
   const rand = seededRandom(52000);
   const rects: readonly Rect[] = [
-    [52, 130, 266, 350], [111, 156, 388, 434], [-34, 9, 603, 649], [-161, -111, 345, 395], [72, 95, 221, 243], [-522, -474, 221, 271],
+    [52, 130, 266, 350], [111, 156, 388, 434], [-34, 9, 603, 649], [-161, -111, 345, 395], [58, 112, 350, 396], [-712, -660, 208, 262],
   ];
   const lines: readonly (readonly [readonly Pt[], number])[] = [
-    [[[0, 218], [0, 310], [-10, 420], [-13, 608.6]], 4.8], [EZRA_WALL, 4], [EZRA_CROSS_WALL, 4], [BROAD_WALL, 3.4],
+    [[[0, 218], [0, 310], [-10, 420], [-13, 608.6]], 4.8], [EZRA_WALL, 4], [EZRA_CROSS_WALL, 4], [BROAD_WALL, 3.4], [BROAD_WALL_DUG, 5.2],
   ];
   const open = (x: number, z: number): boolean => z > 146 && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
     && !NECHEMYAH_GATES.some(({ at }) => hypot(x - at[0], z - at[1]) < 9);
@@ -676,8 +679,13 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
   // --- The broken wall of the city before the exile (Nechemyah 1:3, 2:13) ------------------------------------------
   // The builders "left Yerushalayim as far as the Broad Wall", and the procession passed it (Nechemyah 3:8, 12:38). So part
   // of it still stood as a landmark.
+  // The 65 m that were dug up are 7 m wide, as in Bayis Rishon. The line on both sides of them is an estimate.
   const breach = new CellSolids();
-  wallAlong(breach, ground, BROAD_WALL.slice(1, -1).filter(([x]) => x > -480), { thickness: 3.4, height: 3.2, tint: TINT.rubble, step: 6, ruin: 0.9, foot: 1.4 }, rand);
+  const line = BROAD_WALL.slice(1, -1).filter(([x]) => x > -480);
+  const dug = line.indexOf(BROAD_WALL_DUG[0]!);
+  for (const [stretch, thickness] of [[line.slice(0, dug + 1), 3.4], [BROAD_WALL_DUG, 7], [line.slice(dug + 1), 3.4]] as const) {
+    wallAlong(breach, ground, stretch, { thickness, height: 3.2, tint: TINT.rubble, step: 6, ruin: 0.9, foot: 1.4 }, rand);
+  }
   breach.emit(city, 'ezra-broken-outer-wall', stone, { ...few, tier: 2 });
   return city;
 }

@@ -14,6 +14,7 @@ import type { TempleEraId } from '../data/eras';
 import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
 import { baseLang, getLocaleContent, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
+import { BETHESDA_COORDS } from './jerusalemCity';
 
 export interface ContextPinsCallbacks {
   onFlyTo(posM: readonly [number, number, number], targetM: readonly [number, number, number], fov?: number): void;
@@ -141,7 +142,7 @@ const UI_TEXT = {
 // Curated Per-Era Archaeological Findspot Pins (world metres)
 // ---------------------------------------------------------------------------
 
-const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
+export const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
   mishkan: [
     {
       id: 'mishkan-dyes',
@@ -274,15 +275,27 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
       },
     },
     {
+      id: 'rishon-beis-hamelech',
+      sourceId: 'rishon_beis_yaar_halevanon',
+      posM: [52, 1, 246],
+      camPosM: [140, 22, 306],
+      fov: 48,
+      title: { en: 'Beis HaMelech (reconstruction)', he: 'בית המלך (שחזור)' },
+      note: {
+        en: 'Shlomo’s own house (I Melachim 7:1–8). The verses name it. Its place and form here are reconstructed, and it is not an excavated find.',
+        he: 'בית המלך שבנה שלמה (מלכים א׳ ז׳, א׳–ח׳). הבניין מפורש בפסוקים. מקומו וצורתו כאן משוחזרים, ואינו ממצא מחפירה.',
+      },
+    },
+    {
       id: 'rishon-gihon',
       sourceId: 'gihon_spring_tower_channel_ii',
-      posM: [133, -46, 412],
+      posM: [136, -36, 411],
       camPosM: [208, -4, 435],
       fov: 48,
       title: { en: 'Gihon Spring Tower', he: 'מגדל מעיין הגיחון' },
       note: {
-        en: 'Cyclopean fortification guarding Jerusalem’s perennial Kidron spring and Channel II conduit.',
-        he: 'מגדל ביצור ענקי השומר על מעיין הגיחון ותעלה 2 באפיק הקדרון.',
+        en: 'Tower guarding the spring and Channel II. The spring’s place here and the 150-step stair down to the tunnel are schematic, so that you can walk it.',
+        he: 'מגדל השומר על המעיין ועל תעלה 2. מקום המעיין כאן ו־150 המדרגות היורדות אל הנקבה סכמטיים, כדי שאפשר יהיה ללכת בה.',
       },
     },
     {
@@ -307,7 +320,7 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
       title: { en: 'House of Bullae', he: 'בית הבולות' },
       note: {
         en: 'Area G archive burnt in 586 BCE preserving dozens of Hebrew seal impressions including Gemaryahu ben Shafan.',
-        he: 'ארכיון שטח ז׳ שנשרף בחורבן הבית ושימר עשרות טביעות חותם עבריות ובהן גמריהו בן שפן.',
+        he: 'ארכיון שטח ג׳ שנשרף בחורבן הבית ושימר עשרות טביעות חותם עבריות ובהן גמריהו בן שפן.',
       },
     },
     {
@@ -353,13 +366,13 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'ezra-nehemiah-tower',
       sourceId: 'nehemiah_wall_northern_tower',
-      posM: [36, -24, 342],
-      camPosM: [98, 12, 385],
+      posM: [73, -34, 375],
+      camPosM: [152, 6, 422],
       fov: 48,
       title: { en: 'Nehemiah Northern Tower', he: 'מגדל נחמיה הצפוני' },
       note: {
         en: 'Persian-period fortification line repaired atop the eastern crest of the City of David (Area G).',
-        he: 'קו הביצורים והמגדל מהתקופה הפרסית בראש המורד המזרחי של עיר דוד (שטח ז׳).',
+        he: 'קו הביצורים והמגדל מהתקופה הפרסית בראש המורד המזרחי של עיר דוד (שטח ג׳).',
       },
     },
     {
@@ -377,8 +390,8 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'ezra-baris',
       sourceId: 'hasmonean_mount_baris_aqueduct',
-      posM: [-126, 12, -172],
-      camPosM: [-238, 56, -238],
+      posM: [-175, 9, -238],
+      camPosM: [-262, 44, -300],
       fov: 50,
       title: { en: 'Hasmonean Baris', he: 'מצודת הבירה החשמונאית' },
       note: {
@@ -389,8 +402,8 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'ezra-kishle',
       sourceId: 'kishle_hasmonean_first_wall_2025',
-      posM: [-445, 16, 145],
-      camPosM: [-338, 72, 232],
+      posM: [-690, 52, 234],
+      camPosM: [-618, 88, 300],
       fov: 50,
       title: { en: 'Kishle First Wall', he: 'החומה הראשונה בקישלה' },
       note: {
@@ -434,8 +447,8 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
       fov: 46,
       title: { en: 'Trumpeting Stone', he: 'אבן בית התקיעה' },
       note: {
-        en: 'SW pinnacle inscription “To the Place of Trumpeting” marking Shabbos shofar blasts.',
-        he: 'הכתובת ״לבית התקיעה לה…״ מהפינה הדרומית־מערבית לתקיעות השבת.',
+        en: 'Inscribed stone from the SW corner, “To the Place of Trumpeting”. Trumpets (chatzotzros) announced Shabbos from here (Sukkah 53b).',
+        he: 'הכתובת ״לבית התקיעה לה…״ מן הפינה הדרומית־מערבית, מקום התקיעה בחצוצרות להכריז על השבת (סוכה נ״ג ע״ב).',
       },
     },
     {
@@ -490,13 +503,13 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
     {
       id: 'sheni-bethesda',
       sourceId: 'pools_of_bethesda_aqueducts',
-      posM: [120, -6, -296],
-      camPosM: [204, 48, -360],
+      posM: [BETHESDA_COORDS.x, BETHESDA_COORDS.north.rimY + 9, BETHESDA_COORDS.z],
+      camPosM: [BETHESDA_COORDS.x + 84, BETHESDA_COORDS.north.rimY + 62, BETHESDA_COORDS.z + 74],
       fov: 50,
       title: { en: 'Pools of Bethesda', he: 'בריכות בית חסדא' },
       note: {
-        en: 'Twin northern rock-cut reservoirs supplying the Mount and eastern quarters via high aqueducts.',
-        he: 'צמד הבריכות החצובות מצפון להר שסיפקו מים בסיוע אמות המים הגבוהות.',
+        en: 'Twin rock-cut reservoirs north of the Mount, more than 13 m deep. Broad steps go down into the southern one.',
+        he: 'צמד בריכות חצובות בסלע מצפון להר, בעומק של יותר מ־13 מ׳. אל הדרומית יורדות מדרגות רחבות.',
       },
     },
     {
@@ -507,8 +520,8 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
       fov: 46,
       title: { en: 'Western Stone', he: 'האבן המערבית' },
       note: {
-        en: '13.55 m monolith in the Western Wall Tunnels north of Wilson’s Arch weighing ~570 metric tons.',
-        he: 'אבן ענק באורך 13.55 מ׳ במנהרות הכותל צפונה מקשת וילסון במשקל מוערך של כ־570 טון.',
+        en: '13.55 m monolith in the Western Wall Tunnels north of Wilson’s Arch, about 250–300 tonnes by radar. Older estimates gave ~550–600.',
+        he: 'אבן ענק באורך 13.55 מ׳ במנהרות הכותל צפונה מקשת וילסון, במשקל של כ־250–300 טון לפי מדידת מכ״ם. אומדנים ישנים נקבו בכ־550–600 טון.',
       },
     },
     {
@@ -557,8 +570,8 @@ const ERA_PINS: Readonly<Record<TempleEraId, readonly FindspotPin[]>> = {
       fov: 50,
       title: { en: 'Ritmeyer 500-Amah Step', he: 'מדרגת ה־500 אמה (ריטמאייר)' },
       note: {
-        en: 'Rock-cut scarp on the NW esplanade interpreted by Leen Ritmeyer as a pre-Herodian 500-amah wall line.',
-        he: 'מדרגת סלע בצפון־מערב הרחבה המזוהה במחקר ריטמאייר עם תוואי קיר ה־500 אמה הקדום.',
+        en: 'A line of large ashlar stones forming the lowest step at the NW of the platform. Leen Ritmeyer reads it as the western line of the older 500-amah square.',
+        he: 'שורה של אבני גזית גדולות היוצרת את המדרגה התחתונה בצפון־מערב הרחבה. לין ריטמאייר רואה בה את הקו המערבי של ריבוע ה־500 אמה הקדום.',
       },
     },
     {

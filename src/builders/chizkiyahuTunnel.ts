@@ -117,6 +117,9 @@ export function buildChizkiyahuTunnel() {
   // Ring order along the inward face: west to east across the bed, up
   // the east wall, over the crown and down the west. Share boundary rings
   // exactly across short batches for frustum culling.
+  // From 320 m on the vault is tall, and its walls have three more rows. The first of those rings keeps the straight edge of
+  // its neighbour, so no gap opens between them.
+  const tallFrom = 800;
   for (let start = 0; start < TUNNEL_INTERVALS; start += 100) {
     const wall = strip(), surface = strip();
     let count = 0;
@@ -138,7 +141,8 @@ export function buildChizkiyahuTunnel() {
       }
       const ring: [number, number][] = [[-0.56, 0], [0, 0], [0.56, 0]];
       for (const s of [1, -1]) {
-        const ys = [0.29, 0.52, 0.9, 1.12, 1.16, 1.4, 1.5, 1.58, height - 0.46];
+        const ys = [0.29, 0.52, 0.9, 1.12, 1.16, 1.4, 1.5, 1.58,
+          ...(start >= tallFrom ? [0.25, 0.5, 0.75].map((t) => THREE.MathUtils.lerp(1.58, height - 0.46, t)) : []), height - 0.46];
         for (const h of s > 0 ? ys : ys.reverse()) ring.push([0.56 * s, h]);
         if (s === 1) for (let j = 1; j < 8; j++) {
           ring.push([0.56 * Math.cos(j * Math.PI / 8), height - 0.46 + 0.46 * Math.sin(j * Math.PI / 8)]);
@@ -149,7 +153,10 @@ export function buildChizkiyahuTunnel() {
       let u = 0;
       for (let j = 0; j < count; j++) {
         const [r, h] = ring[j]!;
-        const n = fbm2(d * 3.8, h * 4.5, r > 0 ? 13 : 21);
+        const roughness = (y: number) => fbm2(d * 3.8, y * 4.5, r > 0 ? 13 : 21);
+        const along = (h - 1.58) / (height - 0.46 - 1.58);
+        const n = i === tallFrom && start === tallFrom && along > 0 && along < 1
+          ? THREE.MathUtils.lerp(roughness(1.58), roughness(height - 0.46), along) : roughness(h);
         // Dress a flat panel directly in the east wall. The surrounding
         // rings form its bevel, with the lettering just inside this plane.
         const niche = r > 0 && Math.abs(SHILOACH.z - z - 7) < 1.1 && h >= 0.9 && h <= 1.58;

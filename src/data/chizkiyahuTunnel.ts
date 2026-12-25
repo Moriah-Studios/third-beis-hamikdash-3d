@@ -4,6 +4,9 @@ import type { TempleEraId } from './eras';
 // The city and the excavation layer use metres, irrespective of the Temple's amah.
 // Plan after Shimron, Gutkin & Uvarov (2022), fig. 1b, adapted to the model's
 // spring and lower basin. These are reconstruction stations, not survey fixes.
+// The spring lies on the slope of the model, about 130 m from its true place in the Kidron and far too high, so a stair of
+// 150 steps goes down to the bed of the tunnel. No such stair was found. Both are schematic, to keep the whole way open to
+// walkers, and the pin of the spring says so (`rishon-gihon` in contextPinsAndHorizon.ts).
 // The inscription's 1,200 amos is a reading, not a scale factor for this layer.
 export const GIHON = { x: 148, z: 472, bed: -85.9, entry: 424, grade: -58.2, steps: 150 };
 // The inlet is cut 44 cm below the coping. With 30 cm of water that
@@ -43,8 +46,15 @@ function stations() {
 
 export const CHIZKIYAHU_TUNNEL_POINTS = stations();
 
+/**
+ * Height of the vault over the bed. The diggers from the south began high, and the real tunnel reaches about 5 m there. The
+ * hill of the model is lower than the real one at the exit, and at least 80 cm of rock must stay over the vault. So the
+ * ceiling rises from 340 m on, stands at 4.9 m some 70 to 85 m before the exit, and comes down to the mouth.
+ */
 export function vaultHeight(distance: number): number {
-  return 2.15 + 0.1 * MathUtils.smoothstep(distance, TUNNEL_LENGTH - 116, TUNNEL_LENGTH);
+  const { smoothstep } = MathUtils;
+  return 2.15 + 0.1 * smoothstep(distance, TUNNEL_LENGTH - 116, TUNNEL_LENGTH)
+    + 2.71 * smoothstep(distance, 340, 450) * (1 - smoothstep(distance, 466, 496));
 }
 
 export const stairRun = (GIHON.z - GIHON.entry) / GIHON.steps;
