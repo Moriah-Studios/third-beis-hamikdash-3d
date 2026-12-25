@@ -1454,7 +1454,7 @@ class StaticEraBatch {
   }
 }
 
-export class Kit {
+class Kit {
   /** Geometry by source entry and material. */
   private readonly parts = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>();
   private entry = '';
@@ -9698,7 +9698,7 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   // (Beis HaAsuppim) to his sons (I Divrei HaYamim 26:14-18). The king's house lay on this side (Yechezkel 43:8 with Rashi), and they brought Yoash down
   // to it by the gate of the runners (II Melachim 11:19). No verse gives the form or the size of the gate, so it follows that of the great court.
   // Its piers stand 0.03 before the ends of the wall and the cheeks of the stairs, and take the place of the low jambs of the other three.
-  gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8, 3, 3.5, () => 1.3, { ...gateOpts, jambs: false });
+  gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts, false);
   courtGate(w, 246.5, 249.5, 0.03, RISHON_SOUTH_GATE.half - 0.03, RISHON_SOUTH_GATE.high, new SouthwardKit(k), m.cedar);
   gateSteps(new Face(k, [20, 0, -246.5], NORTH), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
   gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
@@ -12874,7 +12874,7 @@ export function carvedFrieze(f: Face, stone: THREE.Material, half: number, y0: n
   }
 }
 
-/** Steps that go down from the gate to the ground outside, 3½ amos below. `tread` gives the width of each. */
+/** Steps that go down from the gate to the ground outside, 3½ amos below. `tread` gives the width of each. A gate with a frame of its own has no `jambs` here. */
 function gateSteps(
   f: Face,
   stone: THREE.Material,
@@ -12882,7 +12882,8 @@ function gateSteps(
   from: number,
   landing: number,
   tread: (i: number) => number,
-  options?: { cheeks?: boolean; jambs?: boolean; jambMaterial?: THREE.Material },
+  options?: { cheeks?: boolean; jambMaterial?: THREE.Material },
+  jambs = true,
 ): number {
   let d = from + landing;
   const cheeks = options?.cheeks ?? false;
@@ -12893,7 +12894,7 @@ function gateSteps(
       const [u0, u1] = s < 0 ? [-half - 0.85, -half] : [half, half + 0.85];
       const [j0, j1] = s < 0 ? [-half - 1.15, -half] : [half, half + 1.15];
       // Flanking drafted stone piers/jambs framing the gate opening flush with the wall.
-      if (options?.jambs !== false) {
+      if (jambs) {
         f.box(jambMat, j0, j1, -3.5, 4.25, from - 0.25, from + 0.65);
         f.box(jambMat, j0 - 0.12, j1 + 0.12, 4.25, 4.5, from - 0.35, from + 0.78);
       }

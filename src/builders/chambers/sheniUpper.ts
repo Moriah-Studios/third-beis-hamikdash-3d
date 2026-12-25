@@ -8,10 +8,12 @@ import * as THREE from 'three';
 import { AMAH_TRAKSIN } from '../../cinematic/flythrough';
 import { ERA_LAYOUT } from '../../data/eras';
 import {
-  Face, Kit, NORTH, SOUTH, WEST, Workshop, archRing, archedOutline, ceilingAssembly, chamber, fine, foldedDrape, grown, mid, pierced,
+  Face, NORTH, SOUTH, WEST, Workshop, archRing, archedOutline, ceilingAssembly, chamber, fine, foldedDrape, grown, mid, pierced,
   polygon, signs,
 } from '../templeEras';
 import type { Bay, Hole, Mats, Sheet, V3 } from '../templeEras';
+
+type Kit = Workshop['kit'];
 
 /**
  * The open side of an upper room, above its low front wall: a pier at each corner, two slender columns on the posts of the
