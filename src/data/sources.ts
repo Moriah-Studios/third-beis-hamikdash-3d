@@ -669,10 +669,10 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     titleHe: 'התפר האנכי בכותל המזרחי וכיפוף הנדבכים · רקע ארכיאולוגי',
     dimension: 'Straight Joint 32.2 m · bend 79.2 m north of the southeast corner',
     focusAmos: view([330, 12, 465], [253, -10, 437], 52),
-    summary: 'At 32.2 m north of the southeast corner, the Eastern Wall’s vertical Straight Joint (“The Seam”) marks where Herod’s southern extension meets earlier masonry. The wall continues straight to 79.2 m north of the same corner, where it turns slightly east. These archaeological observations leave the 500 × 500 amah measure of Har HaBayis in Mishnah Middos 2:1 unchanged.',
+    summary: 'At 32.2 m north of the southeast corner, the Eastern Wall’s vertical Straight Joint (“The Seam”) marks where Herod’s southern extension meets earlier masonry. The model places the slight northeast bend 79.2 m north of the same corner. These archaeological observations leave the 500 × 500 amah measure of Har HaBayis in Mishnah Middos 2:1 unchanged.',
     citations: [
       cite('Charles Warren, The Recovery of Jerusalem', '1871', 'Documents the sharp vertical masonry seam and shift in stone dressing 32.2 m north of the southeastern corner along the Eastern Wall.'),
-      cite('Charles Warren & Claude Conder, Survey of Western Palestine', '1884', 'The wall runs straight for 260 feet (79.2 m) north of the southeast corner before bending slightly east.'),
+      cite('Charles Warren & Claude Conder, Survey of Western Palestine', '1884', 'Warren and Conder (p. 146) judged that below ground the wall probably ran straight for 260 feet (79.2 m) before bending northeast. Simons (p. 370) placed the bend at 240 feet.'),
       middos('2:1', 'States the primary halachic 500 × 500 amah measure of Har HaBayis, providing Torah and Chazal context that the masonry seam does not override.'),
       house('5:1', 'Records the 500 × 500 amah Temple Mount enclosure and surrounding wall as primary halachic specification.'),
     ],

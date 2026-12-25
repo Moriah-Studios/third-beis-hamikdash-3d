@@ -7,6 +7,12 @@ import { findCoplanarOverlaps, isDrawn } from './audit-coplanar.mjs';
 const vite = await createServer({
   configFile: false, server: { middlewareMode: true, watch: null, ws: false },
   appType: 'custom', optimizeDeps: { noDiscovery: true },
+  plugins: [{
+    name: 'inspect-ophel-road',
+    transform(code, id) {
+      if (id.endsWith('/src/builders/jerusalemCity.ts')) return code + '\nexport { OPHEL_SPUR_PATH, HULDAH_APPROACH };';
+    },
+  }],
 });
 const load = name => vite.ssrLoadModule('/src/' + name + '.ts');
 const near = (a, b, where, eps = 0.001) => assert.ok(Math.abs(a - b) < eps, where + ': ' + a + ' vs ' + b);
@@ -34,7 +40,10 @@ try {
   const { kedushahZoneAt } = await load('data/kedushahZones');
   const sizes = Object.entries(AMAH_STANDARDS);
   const id = 'eastern_wall_straight_joint';
-  const badge = (await load('data/certainty')).SOURCE_CERTAINTY[id];
+  const { SOURCE_CERTAINTY } = await load('data/certainty');
+  const badge = SOURCE_CERTAINTY[id];
+  assert.match(badge.en.reason, /^Archaeological context/);
+  assert.match(badge.he.reason, /^הקשר ארכאולוגי/);
   const i18n = await load('data/i18n');
   await (await load('data/sourcesIndex')).ensureFullSources();
   await i18n.ensureHebrewSources();
@@ -42,12 +51,19 @@ try {
     en: [/joint/i, /bend|turn/i], he: [/תפר/, /כיפוף|מתכופף|פונה/], yi: [/פֿאַרבינדונג/, /בייג/],
     fr: [/joint/i, /inflexion|infléchit/i], es: [/junta/i, /quiebre|gira/i], ru: [/шов/, /изгиб|поворачивает/],
   };
+  const readings = {
+    en: /below ground.*probably.*260.*Simons.*240/, he: /מתחת לפני הקרקע.*כנראה.*260.*סימונס.*240/,
+    yi: /אונטער דער ערד.*מסתּמא.*260.*סימאָנס.*240/, fr: /sous terre.*probablement.*260.*Simons.*240/,
+    es: /bajo tierra.*probablemente.*260.*Simons.*240/, ru: /под землёй.*вероятно.*260.*Симонс.*240/,
+  };
   for (const lang of Object.keys(terms)) {
     await i18n.ensureLocaleSources(lang);
     const card = i18n.getLocalizedSource(id, lang);
+    if (lang === 'yi') assert.match(card.title, terms.yi[0]);
     const notes = card.citations.map(c => c.note.replaceAll(',', '.'));
     assert.ok(notes[0].includes(String(EAST_WALL_SURVEY.joint)) && !notes[0].includes(String(EAST_WALL_SURVEY.bend)));
     assert.ok(notes[1].includes(String(EAST_WALL_SURVEY.bend)) && !notes[1].includes(String(EAST_WALL_SURVEY.joint)));
+    assert.match(notes[1], readings[lang]);
     for (const text of [card.dimension, card.summary, ...(badge[lang] ? [badge[lang].reason] : [])]) {
       const line = text.replaceAll(',', '.');
       const joint = line.indexOf(String(EAST_WALL_SURVEY.joint)), bend = line.indexOf(String(EAST_WALL_SURVEY.bend));
@@ -224,12 +240,34 @@ try {
   };
   try {
     eras.setEra('givon');
+    const { sourceIdOf } = await load('engine/sourceTags');
+    const { GIVON_HOUSES } = await load('data/givonGround');
+    let houses = 0;
+    surveyRoot.traverse(o => {
+      if (o.name !== 'houses of Givon' || !o.isLOD) return;
+      const homes = o.levels[0].object.children[0];
+      assert.equal(sourceIdOf(homes), 'city_estimated_infill');
+      assert.equal(SOURCE_CERTAINTY[sourceIdOf(homes)].level, 'reconstruction');
+      houses += homes.count;
+    });
+    assert.equal(houses, GIVON_HOUSES.length);
+    console.log('PASS', houses, 'houses tagged as reconstruction');
     for (const [standard, { meters }] of sizes) {
       apply(standard, meters);
       const pool = meshesOf(surveyRoot).filter(o => o.userData.sourceId === 'givon_and_nov_mishkan_stations');
       for (const mesh of pool) assert.equal(mesh.material.defines.TB_NO_POINT_LIGHTS, '');
       const rock = pool.find(o => o.material.name === 'givon-spring-limestone');
       assert.ok(rock && !rock.castShadow && rock.material.side === T.FrontSide && rock.material.defines.TB_NO_POINT_LIGHTS === '');
+      assert.equal(SOURCE_CERTAINTY[sourceIdOf(rock)].level, 'excavated');
+      const { position, color } = rock.geometry.attributes;
+      let entryLight = 0, innerLight = 0;
+      for (let i = 0; i < position.count; i++) {
+        const z = position.getZ(i);
+        const light = color.getX(i) + color.getY(i) + color.getZ(i);
+        if (z < t.startZ + 1) entryLight = Math.max(entryLight, light);
+        if (z > t.startZ + 10 && z < t.endZ) innerLight = Math.max(innerLight, light);
+      }
+      assert.ok(innerLight > 0 && innerLight < entryLight * 0.30, 'covered passage should be dimmer than the mouth');
       assert.equal(findCoplanarOverlaps(pool).sites.length, 0);
       track(rock.geometry);
       track(rock.material);
@@ -238,7 +276,7 @@ try {
       ground.setAmahMeters(meters);
       const film = Object.assign(Object.create(CinematicFlythrough.prototype), {
         ground, era: 'givon', lastClampCam: new T.Vector3(), lastClampTarget: new T.Vector3(),
-        engine: { camera: new T.PerspectiveCamera() }, controls: { target: new T.Vector3() },
+        engine: { camera: new T.PerspectiveCamera(66, 16 / 9, 0.35) }, controls: { target: new T.Vector3() },
         explorePrevCam: new T.Vector3(), hasExplorePrevCam: true,
         position: new T.Vector3(), target: new T.Vector3(), rotation: new T.Euler(),
         currentMode: 'explore', isWalking: true, deterministic: true, pitch: 0, yaw: 0,
@@ -286,7 +324,22 @@ try {
         const hill = givonGround(step[0], step[2]);
         near(ground.cameraFloor(x, z, hill * AMAH / meters + 3) * meters, hill * AMAH, 'town above stair');
         for (const sign of [-1, 1]) {
-          assert.ok(cast([rock], eye, new T.Vector3(sign, 0, 0)), 'missing side wall');
+          const side = new T.Vector3(sign, 0, 0);
+          assert.ok(cast([rock], eye, side), 'missing side wall');
+          // Force an orbit beyond either wall. Check the centre and corners
+          // of the near plane against the actual splayed interior.
+          const camera = film.engine.camera;
+          cam.copy(eye).addScaledVector(side, 4);
+          film.controls.target.copy(eye).addScaledVector(side, 6);
+          film.clampCameraAboveGround();
+          assert.ok(cast([rock], cam, side)?.distance >= 0.38, 'free-explore wall margin');
+          camera.updateMatrixWorld();
+          for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) {
+            const ray = new T.Vector3(u, v, -1).unproject(camera).sub(cam);
+            const length = ray.length();
+            const hit = cast([rock], cam, ray.normalize());
+            assert.ok(!hit || hit.distance > length, 'rock clips the near plane at ' + step);
+          }
           const [wallX] = place([p.x + sign * givonTunnelHalf(step[2]), step[1], step[2]]);
           assert.ok(ground.blocked(wallX, z, y));
           const hit = ground.step(feet, sign * 9, 0);
@@ -317,6 +370,30 @@ try {
     eras.setEra('bayis_sheni');
     const baths = eras.group.getObjectByName('ophel-pilgrim-mikvaos');
     const { resolveStepLayout, routeToStation } = await load('data/playthroughWorldData');
+    // In plan, include the same mitres and both 0.9 m curbs as addRoadStrip.
+    const { OPHEL_SPUR_PATH, HULDAH_APPROACH } = await load('builders/jerusalemCity');
+    const { steppedRoad } = await load('engine/steppedRoad');
+    const spur = steppedRoad(OPHEL_SPUR_PATH, 7.2, 2.8, 0.42,
+      { 3: terrainHeightAt(...HULDAH_APPROACH[0]) + 0.7 }).flatMap(tread => {
+      const corner = (end, sign) => {
+        const z = sign * (tread.half + 0.9);
+        const x = end * tread.len / 2 + z * (end < 0 ? tread.start : tread.end);
+        return new T.Vector3(x, 0, z).applyAxisAngle(new T.Vector3(0, 1, 0), tread.yaw)
+          .add(new T.Vector3(tread.mx, 0, tread.mz));
+      };
+      const a = corner(-1, -1), b = corner(-1, 1), c = corner(1, 1), d = corner(1, -1);
+      return [new T.Triangle(a, b, c), new T.Triangle(a, c, d)];
+    });
+    const { TempleAudio } = await load('engine/templeAudio');
+    const ctx = { currentTime: 0, state: 'running' }, waterPanner = {};
+    const soundAt = new T.Vector3();
+    const audio = new TempleAudio({
+      enabled: true, ctx, onChange: () => () => {}, setDuck() {}, setReverbPreset() {},
+      setPannerPosition(node, x, y, z) { if (node === waterPanner) soundAt.set(x, y, z); },
+    });
+    const knob = { setTargetAtTime() {} };
+    const unused = { frequency: knob, Q: knob, gain: knob };
+    audio.graph = new Proxy({ waterPanner, sources: [], nodes: [] }, { get: (o, k) => o[k] ?? unused });
     const c = Math.cos(southYaw), s = Math.sin(southYaw);
     const flights = [2, 3].map(bays => {
       const flight = southernSteps('sheni', bays, terrainHeightAt);
@@ -333,6 +410,51 @@ try {
       const meshes = meshesOf(active[0]);
       const water = meshes.find(o => o.material.transparent);
       assert.equal(water.geometry.index.count, 5 * 6);
+      const waters = meshesOf(baths).filter(o => o.material.transparent && o.userData.sourceId === 'ophel_beis_hamikvaos');
+      audio.setAmahScale(meters / AMAH);
+      let emitters = 0, samples = 0;
+      for (const plane of waters) {
+        const { index, attributes } = plane.geometry;
+        for (let i = 0; i < index.count; i += 6) {
+          const bounds = new T.Box3();
+          for (let j = i; j < i + 6; j++) {
+            bounds.expandByPoint(new T.Vector3().fromBufferAttribute(attributes.position, index.getX(j)).applyMatrix4(plane.matrixWorld));
+          }
+          const centre = bounds.getCenter(new T.Vector3());
+          ctx.currentTime += 0.1;
+          audio.update(centre, { era: 'bayis_sheni', studioActive: true });
+          near(soundAt.distanceTo(centre), 0, 'water panner at ' + centre.toArray());
+          emitters++;
+          if (plane !== water) continue;
+          // Cast from below to find the bottom of the actual skirt, stairs
+          // and apron, including the narrow strip along the northern edge.
+          const up = new T.Vector3(0, 1, 0);
+          for (let u = -5; u <= 5; u += 0.5) for (let d = -5.5; d <= 19.5; d += 0.25) {
+            const x = centre.x + (u * c + d * s) * meters, z = centre.z + (d * c - u * s) * meters;
+            const hit = cast(meshes, new T.Vector3(x, -120, z), up);
+            if (!hit) continue;
+            for (const coarse of [false, true]) {
+              const gap = hit.point.y - drawnTerrainHeightAt(x, z, coarse);
+              assert.ok(gap <= 0, 'floating bath ' + [meters, x, z, coarse, gap]);
+              samples++;
+            }
+          }
+        }
+      }
+      assert.equal(emitters, 7);
+      assert.ok(samples > 10000, 'expected samples across all five foundations');
+      const box = new T.Box3(), point = new T.Vector3();
+      for (const { geometry, matrixWorld } of meshes) {
+        for (let i = 0; i < geometry.index.count; i += 3) {
+          box.makeEmpty();
+          for (let j = i; j < i + 3; j++) {
+            point.fromBufferAttribute(geometry.attributes.position, geometry.index.getX(j)).applyMatrix4(matrixWorld);
+            box.expandByPoint(point.setY(0));
+          }
+          assert.ok(!spur.some(tri => box.intersectsTriangle(tri)), 'bath overlaps Ophel spur road at ' + point.toArray());
+        }
+      }
+      console.log('PASS', meters, samples, 'fine/coarse footing samples, spur road and', emitters, 'water panners');
       // Baths are decorative masonry, so the auto-walk collider check alone
       // cannot catch a bath drawn across a pilgrim's path through the plaza.
       for (const [route, k] of [
@@ -376,6 +498,7 @@ try {
       }
       console.log('PASS', meters, 'five Ophel baths clear of both flights');
     }
+    audio.dispose();
   } finally {
     eras.dispose();
     house.dispose?.();

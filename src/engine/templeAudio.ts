@@ -1,11 +1,11 @@
 import { AMAH, DUCHAN, HEICHAL, INSTRUMENTS, KIYOR, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, WATER_PATH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount'
-import { terrainHeightAt } from './scene'
+import { gradedTerrainHeightAt, terrainHeightAt } from './scene'
 import { FESTIVAL_SITES, type FestivalAudioCue } from '../data/events'
 import { isHolyDayNow } from '../data/sequences'
 import type { AudioBusName, AudioEngine, ReverbPreset } from './audioEngine'
-import { templeAmosToWorldMeters, worldMetersToTempleAmos } from '../data/units'
+import { AMAH_STANDARDS, templeAmosToWorldMeters, worldMetersToTempleAmos } from '../data/units'
 
 export type CameraPosition = { x: number; y: number; z: number }
 
@@ -123,7 +123,9 @@ const KOTEL_X = -346
 const KOTEL_Y = (-2 - 16.8 - 2.4 * clamp01((HERODIAN_AMOS.bend[0] - KOTEL_X) * AMAH / 84)) / AMAH
 
 // Match templeEras.buildMikveh: the terrace sits above the highest sampled grade.
-function ophelBasin(anchor: readonly [number, number], u: number, d: number, width: number, length: number): Vec3 {
+function ophelBasin(anchor: readonly [number, number], u: number, d: number, width: number, length: number,
+  scale?: number, pool = false): Vec3 {
+  if (scale === 1 && anchor === HERODIAN_AMOS.doubleGate) d += 3.5
   const c = Math.cos(HERODIAN_WALLS_AMOS.southYaw)
   const s = Math.sin(HERODIAN_WALLS_AMOS.southYaw)
   const x = anchor[0] + u * c + d * s
@@ -133,23 +135,38 @@ function ophelBasin(anchor: readonly [number, number], u: number, d: number, wid
     for (let col = 0; col <= 10; col++) {
       const du = (col / 5 - 1) * (width / 2 + 1.75)
       const dd = (row / 6 - 1) * (length / 2 + 1.75)
-      high = Math.max(high, terrainHeightAt((x + du * c + dd * s) * AMAH, (z - du * s + dd * c) * AMAH))
+      const [wx, , wz] = templeAmosToWorldMeters(x + du * c + dd * s, 0, z - du * s + dd * c, scale)
+      high = Math.max(high, scale ? gradedTerrainHeightAt(wx, wz) / scale : terrainHeightAt(wx, wz))
     }
   }
-  return [x, high / AMAH + 3.4 + 0.15 - 1.65, z]
+  // The open and vaulted baths have steps at one end. Centre the sound
+  // over the water rectangle, clear of the exposed upper treads.
+  const offset = pool ? 0 : (0.09 - 0.33 * length) / 2
+  return [x + offset * s, high / AMAH + 3.4 + 0.15 - 1.65, z + offset * c]
 }
 
-let ophelBasins: Vec3[] | undefined
-function mikvaos(): Vec3[] {
+let ophelBasins: { scale: number; points: Vec3[] } | undefined
+function mikvaos(scale: number): Vec3[] {
+  if (ophelBasins?.scale === scale) return ophelBasins.points
   const { doubleGate, tripleGate } = HERODIAN_AMOS
-  return ophelBasins ??= [
-    ophelBasin(doubleGate, -38, 48, 6.2, 9.2),
-    ophelBasin(doubleGate, -10, 49, 6.6, 9.6),
-    ophelBasin(doubleGate, 18, 48, 6.2, 9.2),
-    ophelBasin(doubleGate, 84, 49, 7.2, 10.4),
-    ophelBasin(tripleGate, -16, 48, 6, 8.8),
-    ophelBasin(tripleGate, 15, 49, 6.2, 9.2),
+  const large = scale === AMAH_STANDARDS.chazon_ish.meters / AMAH
+  const points = scale === 1 ? [
+    ophelBasin(doubleGate, -38, 48, 6.2, 9.2, scale),
+    ophelBasin(doubleGate, -10, 49, 6.6, 9.6, scale),
+    ophelBasin(doubleGate, 18, 48, 6.2, 9.2, scale),
+    ophelBasin(tripleGate, -16, 48, 6, 8.8, scale),
+    ophelBasin(tripleGate, 15, 49, 6.2, 9.2, scale),
+  ] : [
+    ophelBasin(doubleGate, -91, large ? 64 : 98, 6.2, 9.2, scale),
+    ophelBasin(doubleGate, -76, large ? 54 : 87, 6.6, 9.6, scale),
+    ophelBasin(doubleGate, 76, 61, 6.2, 9.2, scale),
+    ophelBasin(tripleGate, -36, 58, 6, 8.8, scale),
+    ophelBasin(tripleGate, 36, 49, 6.2, 9.2, scale),
   ]
+  // The large pool and vaulted mikveh share one geometry across all scales.
+  points.push(ophelBasin(doubleGate, 88, 30, 25, 20, undefined, true), ophelBasin(doubleGate, 111, 30, 6.2, 10.4))
+  ophelBasins = { scale, points }
+  return points
 }
 
 type SpringSample = { point: [number, number, number]; distance: number; progress: number }
@@ -1422,6 +1439,7 @@ export class TempleAudio {
 
     // 2b. Kiyor / Yam Shel Shlomo / Ezekiel 47 Living Spring / Southern Steps Mikva'os water
     let waterPos: Vec3 = WATER_POINTS[era]
+    let waterLift = 1
     let waterDist = Math.hypot(x - waterPos[0], y - waterPos[1], z - waterPos[2])
     let springProgress = 0.4
     let waterTargetFreq = 1680
@@ -1450,10 +1468,11 @@ export class TempleAudio {
       waterTargetQ = 1.15
     } else if (era === 'bayis_sheni') {
       // Southern Steps mikva'os water proximity when south of the Hulda Gates.
-      for (const basin of mikvaos()) {
+      for (const basin of mikvaos(this.amahScale)) {
         const distance = Math.hypot(x - basin[0], y - basin[1], z - basin[2])
         if (distance >= waterDist) continue
         waterPos = basin
+        waterLift = 0
         waterDist = distance
         waterTargetFreq = 1320
         waterTargetQ = 1.1
@@ -1461,7 +1480,7 @@ export class TempleAudio {
       }
     }
 
-    this.place(1, graph.waterPanner, waterPos[0], waterPos[1] + 1, waterPos[2], 0.08)
+    this.place(1, graph.waterPanner, waterPos[0], waterPos[1] + waterLift, waterPos[2], 0.08)
     const springVolumeScale = era === 'bayis_shlishi' ? 0.22 + springProgress * 0.85 : 1
     const waterProximity = falloff(waterDist, era === 'bayis_shlishi' ? 16 + springProgress * 18 : 16)
 

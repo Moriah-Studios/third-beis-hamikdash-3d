@@ -53,7 +53,7 @@ import {
   AMAH_TRAKSIN, AZARAH_GATES, GALLERY, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, parochesEdgeAt,
 } from '../cinematic/flythrough';
 import type { GalleryPlan, SoregPortals } from '../cinematic/flythrough';
-import { gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
+import { gradedTerrainHeightAt, polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import {
   SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, layCollar, layCollarCorner, laySocle, laySocleCorner,
 } from './mountMasonry';
@@ -6673,7 +6673,14 @@ function givonSpring(w: Workshop, rock: THREE.MeshStandardMaterial): void {
     const wash = Math.exp(-u / 6) + 0.7 * Math.max(0, Math.cos(0.53 * u + (x - p.x) * 0.45)) ** 3;
     const wet = smoothstep(z, t.endZ, t.lipZ) * (1 - smoothstep(y, floor, floor + 4));
     positions.push(x, y, z);
-    colors.push(0.33 + wash * 0.62 - wet * 0.18, 0.25 + wash * 0.34 + wet * 0.10, 0.19 + wash * 0.16 + wet * 0.21);
+    // Daylight falls off quickly under the rock. Keep the reflected pools of
+    // light visible on the risers without lighting the entire passage like the shaft.
+    const shade = 1 - 0.68 * smoothstep(u, 0, 10);
+    colors.push(
+      shade * (0.33 + wash * 0.62 - wet * 0.18),
+      shade * (0.25 + wash * 0.34 + wet * 0.10),
+      shade * (0.19 + wash * 0.16 + wet * 0.21),
+    );
   };
   const face = (a: V3, b: V3, c: V3, d: V3): void => {
     vertex(a); vertex(b); vertex(c);
@@ -6847,6 +6854,7 @@ function givonHill(w: Workshop): void {
     return smoothstep(givonPathDistance(x, z), 2.6, 5) * (0.35 + 0.65 * smoothstep(field(x / 2700 + 0.5, z / 2700 + 0.5), 0.25, 0.55));
   }, sown, givonGround);
 
+  const cellarDark = w.noPointLights(m.dark);
   w.about('givon_and_nov_mishkan_stations', () => {
     // The bare rock round the pool and the cellars, with an uneven edge and a real opening for the shaft.
     const shelf = new THREE.Shape();
@@ -6904,7 +6912,6 @@ function givonHill(w: Workshop): void {
 
     // Archaeological Context (Pritchard, Gibeon / el-Jib 1956–1962): rock-cut Iron II industrial wine cellars
     // (bell-shaped underground vats with circular limestone stopper lids) and rock-cut pressing basins on the rock west of the Great Pool.
-    const cellarDark = w.noPointLights(m.dark);
     const terracotta = w.noPointLights(m.earth);
     /** East and south of the middle of the pool, and whether its stopper is on. */
     const cellarSpots: readonly (readonly [number, number, boolean])[] = [
@@ -6943,7 +6950,9 @@ function givonHill(w: Workshop): void {
       k.add(terracotta, jarLathe.clone().translate(p.x + dx, p.rim, p.z + dz), false);
     }
     jarLathe.dispose();
+  });
 
+  w.about('city_estimated_infill', () => {
     // The town of Yehoshua 10:2 on the slope below: small houses of field stones laid dry, with flat roofs of beams and beaten lime. Their number and places are illustrative.
     const masonry = w.noPointLights(m.drystone);
     masonry.userData.tileMeters = (m.drystone.userData.tileMeters as readonly number[]).map((size) => size * 0.62);
@@ -13891,6 +13900,9 @@ function herodianChuldahGates(w: Workshop): void {
   water.defines = { ...water.defines, TB_NO_POINT_LIGHTS: '' };
   const bathBuilder = (kit: Kit, meters?: number) => (anchor: Point2, uOff: number, dOff: number, wide: number, long: number,
     kind: 'open' | 'pool' | 'vault' = 'open', angle = yaw): void => {
+    // Keep the three Double Gate bays aligned with the plaza, but set their
+    // north foundations just beyond the treads that emerge on the coarse hill.
+    if (meters === AMAH && anchor === doubleGate) dOff += 3.5;
     const cosS = Math.cos(angle), sinS = Math.sin(angle);
     const wx = anchor[0] + uOff * cosS + dOff * sinS;
     const wz = anchor[1] - uOff * sinS + dOff * cosS;
@@ -13898,20 +13910,21 @@ function herodianChuldahGates(w: Workshop): void {
     const hl = long / 2;
     const depth = 3.4;
     const rim = 0.65;
-    const grade = (u: number, d: number): number => {
+    const grade = (u: number, d: number, underside = false): number => {
       const x = wx + u * cosS + d * sinS, z = wz - u * sinS + d * cosS;
       if (!meters) return terrainHeightAt(x * AMAH, z * AMAH) / AMAH;
       const [gx, , gz] = templeAmosToWorldMeters(x, 0, z, meters / AMAH);
-      return gradedTerrainHeightAt(gx, gz) / meters;
+      return (underside ? polarGridMinHeightAt(gx, gz) : gradedTerrainHeightAt(gx, gz)) / meters;
     };
     // Seat the basin bed above the hillside. Its exposed downhill side is a rock terrace.
     let high = -Infinity;
     let low = Infinity;
     for (let row = 0; row <= 12; row++) {
       for (let column = 0; column <= 10; column++) {
-        const y = grade((column / 5 - 1) * (hw + rim + 1.1), (row / 6 - 1) * (hl + rim + 1.1));
+        const u = (column / 5 - 1) * (hw + rim + 1.1), d = (row / 6 - 1) * (hl + rim + 1.1);
+        const y = grade(u, d);
         high = Math.max(high, y);
-        low = Math.min(low, y);
+        low = Math.min(low, meters ? grade(u, d, true) : y);
       }
     }
     // Only the fixed pool, vault and western baths need one skirt for every scale.
@@ -13991,15 +14004,13 @@ function herodianChuldahGates(w: Workshop): void {
       grade(0, entry + approach),
       grade(2.6, entry + approach),
     ];
-    const apronSamples = [
-      ...footSamples,
-      grade(-2.6, entry + approach + 2.2),
-      grade(0, entry + approach + 2.2),
-      grade(2.6, entry + approach + 2.2),
-    ];
+    const apronSamples = [-2.6, 0, 2.6].flatMap(u =>
+      [-0.6, 0, 2.2].map(d => grade(u, entry + approach + d, true)));
     const foot = Math.max(...footSamples) - gy;
-    const footLow = Math.min(...apronSamples) - gy;
-    const stairBase = Math.max(Math.min(-skirt, footLow - 3.5), aboveStep(entry) - gy);
+    // Limit the apron embedment to the space above the buried extension.
+    // The terrace skirt is already bounded by the higher tread to its north.
+    const footLow = Math.max(Math.min(...apronSamples), aboveStep(entry) + 3.5) - gy;
+    const stairBase = Math.min(-skirt, footLow - 3.5);
     const apronTop = foot + 0.08;
     const approachSteps = Math.max(1, Math.ceil((0.05 - apronTop) / 0.42));
     for (let i = 0; i < approachSteps; i++) {
@@ -14035,8 +14046,11 @@ function herodianChuldahGates(w: Workshop): void {
         buildMikveh(tripleGate, -16, 48, 6.0, 8.8);
         buildMikveh(tripleGate, 15, 49, 6.2, 9.2);
       } else {
-        buildMikveh(doubleGate, -91, 48, 6.2, 9.2);
-        buildMikveh(doubleGate, -76, 49, 6.6, 9.6);
+        // The spur is fixed in surveyed metres. Keep both terraces just
+        // south of its paving and curbs at either scale.
+        const large = meters === AMAH_STANDARDS.chazon_ish.meters;
+        buildMikveh(doubleGate, -91, large ? 64 : 98, 6.2, 9.2);
+        buildMikveh(doubleGate, -76, large ? 54 : 87, 6.6, 9.6);
         buildMikveh(doubleGate, 76, 61, 6.2, 9.2);
         buildMikveh(tripleGate, -36, 58, 6.0, 8.8);
         buildMikveh(tripleGate, 36, 49, 6.2, 9.2);

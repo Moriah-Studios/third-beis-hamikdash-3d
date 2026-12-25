@@ -239,10 +239,10 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: '« Joint droit » du mur oriental (la couture) et inflexion de maçonnerie · Contexte archéologique',
     dimension: 'Au nord de l’angle sud-est · joint droit à 32,2 m · inflexion à 79,2 m',
     summary:
-      'À 32,2 m au nord de l’angle sud-est, le joint vertical du mur oriental (« la couture ») marque la jonction entre l’extension méridionale d’Hérode et les assises plus anciennes. Le mur reste rectiligne jusqu’à 79,2 m au nord du même angle, où il s’infléchit légèrement vers l’est. Ces observations archéologiques ne changent pas les dimensions du Har HaBayith données par la Michna Midoth 2:1, soit 500 × 500 coudées.',
+      'À 32,2 m au nord de l’angle sud-est, le joint vertical du mur oriental (« la couture ») marque la jonction entre l’extension méridionale d’Hérode et les assises plus anciennes. Dans le modèle, le mur s’infléchit légèrement vers le nord-est à 79,2 m au nord du même angle. Ces observations archéologiques ne changent pas les dimensions du Har HaBayith données par la Michna Midoth 2:1, soit 500 × 500 coudées.',
     citationNotes: [
       { work: 'Charles Warren, The Recovery of Jerusalem', note: 'À 32,2 m au nord de l’angle sud-est, un joint vertical marque un changement dans la taille des pierres.' },
-      { work: 'Charles Warren et Claude Conder, Survey of Western Palestine', note: 'Le mur reste rectiligne sur 260 pieds (79,2 m) depuis cet angle, puis s’infléchit légèrement vers l’est.' },
+      { work: 'Charles Warren et Claude Conder, Survey of Western Palestine', note: 'Selon Warren et Conder (p. 146), sous terre, le mur suivait probablement une ligne droite sur 260 pieds (79,2 m) avant de s’infléchir vers le nord-est. Simons (p. 370) situe cette inflexion à 240 pieds.' },
       { work: 'Michna Midoth', note: 'Le Har HaBayith mesure 500 coudées sur 500.' },
       { work: 'Rambam, Hilkhoth Beith HaBe’hira', note: 'Donne les dimensions du Har HaBayith et décrit le mur qui l’entoure.' },
     ],

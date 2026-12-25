@@ -4432,14 +4432,17 @@ export class CinematicFlythrough {
       const inside = this.hasExplorePrevCam && givonTunnelFloor(prev.x / AMAH, prev.z / AMAH, prev.y / AMAH) !== null;
       // A single orbit event may overshoot the roof or the side cut. Follow the
       // underground level until the eye returns through the open shaft.
-      if (inside && cam.z >= GIVON_TUNNEL.startZ * AMAH) {
-        cam.z = Math.min(cam.z, GIVON_TUNNEL.lipZ * AMAH - 0.2);
-        const r = givonTunnelHalf(cam.z / AMAH) - 0.45;
-        cam.x = THREE.MathUtils.clamp(cam.x, (GIVON_POOL.x - r) * AMAH, (GIVON_POOL.x + r) * AMAH);
-      }
-      const z = cam.z / AMAH;
-      const floor = givonTunnelFloor(cam.x / AMAH, z, inside ? -Infinity : cam.y / AMAH);
-      if (floor !== null) {
+      if (cam.z >= GIVON_TUNNEL.startZ * AMAH && (inside || this.isCameraInTunnel(cam))) {
+        // The near plane is 0.35 m from the eye. Allow for its corners as
+        // the eye turns, including the narrower cut behind the splayed jamb.
+        const { near, fov, aspect } = this.engine.camera;
+        const halfHeight = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+        const margin = THREE.MathUtils.clamp(near * Math.hypot(1, halfHeight, halfHeight * aspect), 0.40, 0.68);
+        cam.z = Math.min(cam.z, GIVON_TUNNEL.lipZ * AMAH - margin);
+        const r = givonTunnelHalf((cam.z - margin) / AMAH) * AMAH - margin;
+        cam.x = THREE.MathUtils.clamp(cam.x, GIVON_POOL.x * AMAH - r, GIVON_POOL.x * AMAH + r);
+        const z = cam.z / AMAH;
+        const floor = givonTunnelFloor(cam.x / AMAH, z, -Infinity)!;
         cam.y = THREE.MathUtils.clamp(cam.y, floor * AMAH + 1.45, givonVaultY(z) * AMAH - VAULT_CLEARANCE);
         this.engine.camera.lookAt(tgt);
         this.lastClampCam.copy(cam);
