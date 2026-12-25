@@ -20,6 +20,7 @@ const GUARDS = [
   'scripts/test-keilim-craft.mjs',
   'scripts/test-sacred-vessels-halacha.mjs',
   'scripts/test-shlishi-coplanar.mjs',
+  'scripts/test-shlishi-parapets-lintels-nashim.mjs',
   'scripts/test-ui-polish-hardening.mjs',
   'scripts/test-visitor-analytics.mjs',
   'scripts/test-walkability-gedalyah-fixes.mjs',

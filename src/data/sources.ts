@@ -733,7 +733,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Rashi on Yechezkel', '40:5', 'Reads the breadth as wall thickness and the unit as six handbreadths per amah.'),
       cite('Radak on Yechezkel', '40:5', 'Explains the low wall surrounding the Mount.'),
     ],
-    reconciliation: 'Retaining courses below pavement, buttresses, corner towers, capstones and battlements complete the rendered silhouette.',
+    reconciliation: 'Retaining courses below pavement, buttresses, corner towers, capstones and smooth continuous parapets complete the rendered silhouette.',
   },
   {
     id: 'outer_gates', category: 'architecture', titleEn: 'Outer gates · east, north and south', titleHe: 'שערי החצר החיצונה',
@@ -850,7 +850,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       vision('40:47', 'Gives the square and places the altar before the House.'),
       house('5:12–15', 'Records the earlier 187 × 135 court and the service areas north of its altar.'),
     ],
-    reconciliation: 'The scene adopts the prophetic square. The centred altar, arcaded enclosure, palm panels, battlements and inlaid paving bands complete this plan.',
+    reconciliation: 'The scene adopts the prophetic square. The centred altar, arcaded enclosure, palm panels, smooth continuous parapets and inlaid paving bands complete this plan.',
   },
   {
     id: 'kohanim_chambers', category: 'architecture', titleEn: 'Priests’ duty chambers', titleHe: 'לשכות הכהנים',

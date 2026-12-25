@@ -267,7 +267,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'Una caña de medir fija tanto el espesor como la altura por encima del pavimento exterior.',
     reconciliation:
-      'Hiladas de contención bajo el pavimento, contrafuertes, torres de esquina, remates y almenas completan la silueta representada.',
+      'Hiladas de contención bajo el pavimento, contrafuertes, torres de esquina, remates y parapetos continuos lisos completan la silueta representada.',
   },
   outer_gates: {
     title: 'Puertas exteriores · este, norte y sur',
@@ -355,7 +355,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'El patio cuadrado sitúa el altar delante de la Casa. Su centro a nivel del pavimento, directamente bajo el altar, define el origen de la escena.',
     reconciliation:
-      'La escena adopta el cuadrado profético. El altar centrado, el recinto con arcadas, los paneles de palmeras, las almenas y las franjas incrustadas en el pavimento completan este plano.',
+      'La escena adopta el cuadrado profético. El altar centrado, el recinto con arcadas, los paneles de palmeras, los parapetos continuos lisos y las franjas incrustadas en el pavimento completan este plano.',
   },
   kohanim_chambers: {
     title: 'Cámaras de guardia de los sacerdotes',

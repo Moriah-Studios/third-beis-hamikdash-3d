@@ -71,7 +71,7 @@ One measuring reed sets both thickness and height above the outer pavement.
 - Rashi on Yechezkel 40:5 — Reads the breadth as wall thickness and the unit as six handbreadths per amah.
 - Radak on Yechezkel 40:5 — Explains the low wall surrounding the Mount.
 
-**Reading used here.** Retaining courses below pavement, buttresses, corner towers, capstones and battlements complete the rendered silhouette.
+**Reading used here.** Retaining courses below pavement, buttresses, corner towers, capstones and smooth continuous parapets complete the rendered silhouette.
 
 <a id="outer_gates"></a>
 
@@ -198,7 +198,7 @@ The square court places the altar before the House. Its centre at pavement level
 - Yechezkel 40:47 — Gives the square and places the altar before the House.
 - Rambam, Hilchos Beis HaBechirah 5:12–15 — Records the earlier 187 × 135 court and the service areas north of its altar.
 
-**Reading used here.** The scene adopts the prophetic square. The centred altar, arcaded enclosure, palm panels, battlements and inlaid paving bands complete this plan.
+**Reading used here.** The scene adopts the prophetic square. The centred altar, arcaded enclosure, palm panels, smooth continuous parapets and inlaid paving bands complete this plan.
 
 <a id="kohanim_chambers"></a>
 

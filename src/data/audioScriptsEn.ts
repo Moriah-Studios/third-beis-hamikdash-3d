@@ -718,7 +718,7 @@ const GAZIS_IN_NORTH = place([13, 18.6, -70], [22, 23, -70], [9, 17.6, -70], 72,
 
 /** The two scenes that stand elsewhere when Ezras Nashim is drawn in Bayis Shlishi. */
 const THIRD_EZRAS_NASHIM_PLACES: Readonly<Record<string, AudioPlace>> = {
-  beis_din_azarah: place([112.5, 2.6, -31], [129, 9, -40], [112.5, 1.4, -31], 48),
+  beis_din_azarah: place([143, 2.6, -49.6], [143, 8.5, -34], [143, 1.4, -49.6], 52),
   thirteen_shofaros: place([175, 2.6, -24.8], [160, 9, -10], [175.5, 1.2, -25], 56),
 };
 

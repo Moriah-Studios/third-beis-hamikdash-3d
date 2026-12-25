@@ -2117,9 +2117,9 @@ export function buildShittahVisuals(
     tiersGroup.scale.setScalar(AMAH);
     group.add(tiersGroup);
   }
-  const showNashim = lazyArea('ezras_nashim_third', 'sheni_ezras_nashim', (kit) => ezrasNashimThird(kit, extraMaterials));
-  const showNashimStepsConvex = lazyArea('ezras_nashim_steps_convex', 'sheni_ezras_nashim', ezrasNashimStepsConvex);
-  const showNashimStepWings = lazyArea('ezras_nashim_steps_full_width', 'sheni_ezras_nashim', ezrasNashimStepWings);
+  const showNashim = lazyArea('ezras_nashim_third', 'shlishi_ezras_nashim', (kit) => ezrasNashimThird(kit, extraMaterials));
+  const showNashimStepsConvex = lazyArea('ezras_nashim_steps_convex', 'shlishi_ezras_nashim', ezrasNashimStepsConvex);
+  const showNashimStepWings = lazyArea('ezras_nashim_steps_full_width', 'shlishi_ezras_nashim', ezrasNashimStepWings);
   const showChelRampart = lazyArea('chel_rampart', 'outer_court_ritzpah', (kit) => chelRampartWall(kit, 'ring'), true);
   const showChelRampartNashim = lazyArea('chel_rampart_nashim', 'outer_court_ritzpah', (kit) => chelRampartWall(kit, 'nashim'), true);
   const showChelRampartRear = lazyArea('chel_rampart_rear', 'outer_court_ritzpah', (kit) => chelRampartWall(kit, 'rear'), true);
@@ -2576,7 +2576,7 @@ export function buildShittahVisuals(
     }
   });
   // Wave 6 — Bayis Shlishi Ezras Nashim dual-bay interior carved stone partitions (Ezras Kohanim on Middos 2:5).
-  const showNashimDualBaysThird = lazyArea('nashim_dual_bays_third', 'sheni_ezras_nashim', (kit) => {
+  const showNashimDualBaysThird = lazyArea('nashim_dual_bays_third', 'shlishi_ezras_nashim', (kit) => {
     const floor = EZRAS_NASHIM_THIRD.floor;
     const h = 8.6;
     const t = 0.8;

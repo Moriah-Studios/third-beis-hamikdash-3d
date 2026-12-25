@@ -9637,8 +9637,8 @@ async function checkPass69() {
   const shittahSrc = read('src/builders/shittahVisuals.ts');
   assert.ok(
     shittahSrc.includes('const [ze0, ze1] = s < 0 ? [-42.5, -8.6] : [8.6, 42.5];')
-      && shittahSrc.includes('for (const sx of [sideGate.x[0] - 0.32, sideGate.x[1] + 0.32]) {'),
-    'shittahVisuals.ts missing ±8.6 east balcony clearance or side-gate jamb pilasters',
+      && shittahSrc.includes("lazyArea('ezras_nashim_third', 'shlishi_ezras_nashim'"),
+    'shittahVisuals.ts missing ±8.6 east balcony clearance or shlishi_ezras_nashim source tag',
   );
   const platSrc = read('src/builders/existingPlatform.ts');
   assert.ok(
@@ -9698,17 +9698,18 @@ async function checkPass70(vite) {
   console.log('\nPass #70: Track 70A/70B/70C Performance, Shittos, Playthroughs, Korbanos, UI & Guards');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-  // 1. shittahVisuals.ts & specs/shittos.ts: split Ezras Nashim balconies, sidePosts, east balcony collider |z|=8.6
+  // 1. shittahVisuals.ts & specs/shittos.ts: unbroken Ezras Nashim balconies [125, 161], closed N/S walls, sidePosts, east balcony collider |z|=8.6 & spring bridge
   const shittahVisSrc = read('src/builders/shittahVisuals.ts');
   const specShittosSrc = read('src/specs/shittos.ts');
   assert.ok(
-    shittahVisSrc.includes('for (const [bx0, bx1] of [[125, 139.2], [148.8, 161]] as const)')
+    shittahVisSrc.includes('const [bx0, bx1] = [125, 161];')
       && specShittosSrc.includes('sidePosts: { x: [128, 138, 150, 158], z: 61.3 }')
-      && specShittosSrc.includes('([[125, 139.2], [148.8, 161]] as const).flatMap')
+      && specShittosSrc.includes("slab(`court-side-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [125, 161], y: [6.2, 6.6], z: side(s, 61, 65) })")
+      && specShittosSrc.includes("slab('spring-bridge', nashimSource, 'avneiShish'")
       && specShittosSrc.includes("z: side(s, 8.6, 42.5)"),
-    'shittahVisuals.ts / specs/shittos.ts must split north/south ezrasNashimThird balconies ([125,139.2],[148.8,161]), shift sidePosts.x to [128,138,150,158], and set east balcony collider |z|=8.6',
+    'shittahVisuals.ts / specs/shittos.ts must keep unbroken north/south ezrasNashimThird balconies ([125,161]), sidePosts [128,138,150,158], spring-bridge slab, and east balcony collider |z|=8.6',
   );
-  console.log('  PASS  ezrasNashimThird split balconies, sidePosts & east balcony |z|=8.6');
+  console.log('  PASS  ezrasNashimThird unbroken balconies, closed N/S walls, spring bridge, sidePosts & east balcony |z|=8.6');
 
   // 2. harHabayisLife.ts: THIRD_EZRAS_NASHIM.chests at x=176.8, z=-24.8, turn WEST
   const harLifeSrc = read('src/builders/harHabayisLife.ts');
@@ -17342,6 +17343,7 @@ async function checkItemShittosAndTourLocation(vite) {
     kohen_gadol: ['meilBells', 'meilCut', 'tzitzLines', 'choshenTribeOrder', 'choshenUrimMode'],
     har_habayis: ['harHaBayisScale', 'masterLayout', 'amahStandard'],
     sheni_ezras_nashim: ['ezrasNashim'],
+    shlishi_ezras_nashim: ['ezrasNashim'],
   };
   for (const [id, keys] of Object.entries(expectedByItem)) {
     const foundKeys = sv.shittahControlsForSource(id).map((c) => c.key);

@@ -114,7 +114,7 @@ const yard = spec('open_yard', [
     { x: [-236 + i * 9.6, -235 + i * 9.6], y: [-0.05, 0.05], z: [-5.6, 5.6] })),
 ]);
 
-const nashimSource = 'sheni_ezras_nashim';
+const nashimSource = 'shlishi_ezras_nashim';
 /**
  * The optional Ezras Nashim of the Third House, in amos. Shared by the picture (`ezrasNashimThird` in shittahVisuals.ts)
  * and by the walkers' ground, so the two cannot drift apart.
@@ -124,7 +124,6 @@ export const EZRAS_NASHIM_THIRD = {
   /** Half the width left open in the west wall, where the inner east gate stands. */
   westOpening: 12.5,
   eastGate: { half: 6, top: 11 },
-  sideGate: { x: [140, 148], top: 10 },
   /** The posts under the balconies: along the north and south walls (by x), and along the east wall (by |z|). */
   sidePosts: { x: [128, 138, 150, 158], z: 61.3 },
   eastPosts: { x: 179.85, z: [11, 21, 31, 40] },
@@ -222,6 +221,10 @@ const nashimParts: readonly SpecPrimitive[] = [
     },
   },
   ...nashimFlights(),
+  // Level stone bridge carrying walkers cleanly over the arched prophetic spring conduit at step 11.
+  slab('spring-bridge', nashimSource, 'avneiShish', {
+    x: [116.5, 120.93], y: [0.02, NASHIM_STEPS.treads[11]!.top + 0.02], z: [0.68, 5.32],
+  }, 'walkable'),
   slab('court-paving', nashimSource, 'courtyardPavement', {
     x: [courtWest + 0.2, courtInnerEast], y: [0, courtFloor], z: [-courtInnerHalf, courtInnerHalf],
   }, 'walkable'),
@@ -232,13 +235,10 @@ const nashimParts: readonly SpecPrimitive[] = [
     wall(`court-west-${s}`, nashimSource, 'jerusalemLimestone', 'z',
       { x: [courtWest, courtWest + courtWall], y: courtWallHeight, z: side(s, EZRAS_NASHIM_THIRD.westOpening, courtHalf) }),
     wall(`court-side-${s}`, nashimSource, 'jerusalemLimestone', 'x',
-      { x: [courtWest, courtEast], y: courtWallHeight, z: side(s, courtInnerHalf, courtHalf) },
-      [{ start: EZRAS_NASHIM_THIRD.sideGate.x[0], end: EZRAS_NASHIM_THIRD.sideGate.x[1], y0: 0, y1: EZRAS_NASHIM_THIRD.sideGate.top }]),
+      { x: [courtWest, courtEast], y: courtWallHeight, z: side(s, courtInnerHalf, courtHalf) }),
     ...balconyPosts(s),
-    ...([[125, 139.2], [148.8, 161]] as const).flatMap(([bx0, bx1], i) => [
-      slab(`court-side-balcony-${s}-${i}`, nashimSource, 'lebanonCedar', { x: [bx0, bx1], y: [6.2, 6.6], z: side(s, 61, 65) }),
-      wall(`court-side-balustrade-${s}-${i}`, nashimSource, 'avneiShish', 'x', { x: [bx0, bx1], y: [6.6, 8.4], z: side(s, 60.95, 61.4) }),
-    ]),
+    slab(`court-side-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [125, 161], y: [6.2, 6.6], z: side(s, 61, 65) }),
+    wall(`court-side-balustrade-${s}`, nashimSource, 'avneiShish', 'x', { x: [125, 161], y: [6.6, 8.4], z: side(s, 60.95, 61.4) }),
     slab(`court-east-balcony-${s}`, nashimSource, 'lebanonCedar', { x: [179.5, courtInnerEast], y: [6.2, 6.6], z: side(s, 8.6, 42.5) }),
     wall(`court-east-balustrade-${s}`, nashimSource, 'avneiShish', 'z', { x: [179.5, 179.95], y: [6.6, 8.4], z: side(s, 8.6, 42.5) }),
     ...[[102.5, 124.5], [161.5, 183.5]].flatMap(([x0, x1], i) => {

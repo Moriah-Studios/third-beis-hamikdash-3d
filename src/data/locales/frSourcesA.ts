@@ -267,7 +267,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'Un unique roseau de mesure fixe à la fois l’épaisseur et la hauteur au-dessus du dallage extérieur.',
     reconciliation:
-      'Les assises de soutènement sous le dallage, les contreforts, les tours d’angle, les dalles de couronnement et les créneaux complètent la silhouette rendue.',
+      'Les assises de soutènement sous le dallage, les contreforts, les tours d’angle, les dalles de couronnement et les parapets continus lisses complètent la silhouette rendue.',
   },
   outer_gates: {
     title: 'Portes extérieures · est, nord et sud',
@@ -355,7 +355,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     summary:
       'Le parvis carré place l’autel devant la Maison. Son centre, au niveau du dallage directement sous l’autel, définit l’origine de la scène.',
     reconciliation:
-      'La scène adopte le carré prophétique. L’autel centré, l’enceinte à arcades, les panneaux de palmiers, les créneaux et les bandes incrustées dans le dallage complètent ce plan.',
+      'La scène adopte le carré prophétique. L’autel centré, l’enceinte à arcades, les panneaux de palmiers, les parapets continus lisses et les bandes incrustées dans le dallage complètent ce plan.',
   },
   kohanim_chambers: {
     title: 'Chambres de garde des Kohanim',

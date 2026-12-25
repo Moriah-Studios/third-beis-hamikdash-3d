@@ -548,7 +548,7 @@ export class PortalVisibilityGraph {
         { x: [-HAR_HABAYIS.half, HAR_HABAYIS.half], y: [LEVELS.approach, 115], z: [-HAR_HABAYIS.half, HAR_HABAYIS.half] },
         s,
       );
-      const { x, half, height, eastGate, sideGate } = EZRAS_NASHIM_THIRD;
+      const { x, half, height, eastGate } = EZRAS_NASHIM_THIRD;
       const nashimBox = nashimOn ? amosBoxToWorld({ x, y: [0, height], z: [-half, half] }, s) : new THREE.Box3();
       const azarahBox = amosBoxToWorld(
         { x: [-50, 100], y: [0, 110], z: [-54, 54] },
@@ -599,20 +599,6 @@ export class PortalVisibilityGraph {
           a: CELL_HAR_HABAYIS,
           b: CELL_EZRAS_NASHIM,
           polygon: makeYZPortal(x[1], 0, eastGate.top, -eastGate.half, eastGate.half, s),
-          enabled: true,
-        });
-        addEdge({
-          id: 'shlishi-nashim-north',
-          a: CELL_HAR_HABAYIS,
-          b: CELL_EZRAS_NASHIM,
-          polygon: makeXYPortal(...sideGate.x, 0, sideGate.top, -half, s),
-          enabled: true,
-        });
-        addEdge({
-          id: 'shlishi-nashim-south',
-          a: CELL_HAR_HABAYIS,
-          b: CELL_EZRAS_NASHIM,
-          polygon: makeXYPortal(...sideGate.x, 0, sideGate.top, half, s),
           enabled: true,
         });
       }
