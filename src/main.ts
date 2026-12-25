@@ -351,8 +351,24 @@ const startShiur = Boolean(window.location.hash) && await import('./data/lessonS
   .catch(() => false);
 const deterministic = params.get('deterministic') === '1';
 const countUsage = import.meta.env.MODE !== 'native' && !navigator.webdriver && navigator.doNotTrack !== '1'
-  && !(navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl
   && !['deterministic', 'test', 'capture'].some(flag => params.getAll(flag).includes('1'));
+let tabHiddenDuringBoot = typeof document !== 'undefined' && document.hidden;
+if (typeof document !== 'undefined') {
+  const onBootVisibility = (): void => {
+    if (document.hidden) tabHiddenDuringBoot = true;
+  };
+  document.addEventListener('visibilitychange', onBootVisibility, { passive: true });
+  window.addEventListener('pagehide', () => document.removeEventListener('visibilitychange', onBootVisibility), { once: true });
+}
+// Fire a tiny cookieless landing counter immediately on page open so mobile loader drop-off is visible.
+if (countUsage && typeof fetch === 'function') {
+  try {
+    const landingBody = new Blob(['{"events":[{"kind":"landing"}]}'], { type: 'text/plain' });
+    void fetch('/api/t', {
+      method: 'POST', body: landingBody, keepalive: true, credentials: 'omit', referrerPolicy: 'origin', mode: 'same-origin',
+    }).catch(() => {});
+  } catch { /* Delivery is best effort. */ }
+}
 const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const autoplay = params.has('autoplay') ? params.get('autoplay') !== '0' : !prefersReducedMotion;
 const startTime = Number(params.get('t') ?? 0) || 0;
@@ -8674,10 +8690,11 @@ async function boot(): Promise<Temple> {
   }
   if (countUsage) {
     const bootMs = performance.now();
+    const backgroundBoot = tabHiddenDuringBoot;
     void optionalImport(() => import('./engine/visitorAnalytics')).then(({ startVisitorAnalytics }) => {
       if (loopListeners.signal.aborted) return;
       const renderer = readLoaderBloodMode() !== 'off' ? 'blood' : engine.activeBackend;
-      track = startVisitorAnalytics({ lang, renderer, tier: engine.quality, era: startEra, bootMs });
+      track = startVisitorAnalytics({ lang, renderer, tier: engine.quality, era: startEra, bootMs, backgroundBoot });
       for (const event of early) track?.(...event);
       early.length = 0;
     }).catch(() => { track = undefined; });
@@ -8733,12 +8750,17 @@ async function boot(): Promise<Temple> {
   /** Settles once the page has opened. Until then #ui is inert: nobody sees a toast, and nothing in a window can take the focus. */
   let markUiReady = (): void => {};
   const uiReady = new Promise<void>((resolve) => { markUiReady = resolve; });
+  let enteredUsageTracked = false;
   const openUi = (): void => {
     document.body.classList.add('is-ready');
     ui.inert = false;
     if (loaderEl) loaderEl.inert = true;
     markUiReady();
     warmEraVeil();
+    if (!enteredUsageTracked) {
+      enteredUsageTracked = true;
+      track?.('enter');
+    }
   };
   if (isNativeApp()) {
     showSignInResult = (error) => {

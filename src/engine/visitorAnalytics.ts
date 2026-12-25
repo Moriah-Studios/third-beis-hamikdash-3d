@@ -2,8 +2,8 @@
 import { SOURCE_IDS } from '../data/sourceIds';
 
 export type VisitMetric =
-  | 'visit' | 'session' | 'country' | 'referrer' | 'utm' | 'lang' | 'device' | 'renderer' | 'tier'
-  | 'boot_ms' | 'boot_err' | 'webgl_lost' | 'era' | 'story_start' | 'story_done'
+  | 'landing' | 'visit' | 'enter' | 'session' | 'country' | 'hour' | 'referrer' | 'utm' | 'lang' | 'device' | 'renderer' | 'tier'
+  | 'boot_ms' | 'boot_bucket' | 'stay' | 'boot_err' | 'webgl_lost' | 'era' | 'story_start' | 'story_done'
   | 'playthrough_start' | 'playthrough_step' | 'playthrough_done' | 'avodah' | 'vessel'
   | 'shittah_preset' | 'shittah_toggle' | 'source' | 'mode' | 'search_zero';
 
@@ -64,7 +64,9 @@ export function visitorKey(kind: string, raw: unknown): string {
 
 function optedOut(forceAutomation: boolean): boolean {
   const params = new URLSearchParams(location.search);
-  return navigator.doNotTrack === '1' || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true
+  // Honor explicit Do Not Track and automated test/capture runs.
+  // Sec-GPC ("do not sell/share personal data") does not apply to cookieless, IP-free aggregate counters.
+  return navigator.doNotTrack === '1'
     || (navigator.webdriver && !forceAutomation)
     || ['deterministic', 'test', 'capture'].some(flag => params.getAll(flag).includes('1'));
 }
@@ -87,11 +89,29 @@ interface Frame {
   tier: string;
   era: string;
   bootMs: number;
+  backgroundBoot?: boolean;
+}
+
+function bootBucketOf(bootMs: number, backgroundBoot?: boolean): string {
+  if (backgroundBoot) return 'bg_tab';
+  if (bootMs < 2000) return 'lt_2s';
+  if (bootMs < 5000) return '2_5s';
+  if (bootMs < 10_000) return '5_10s';
+  if (bootMs < 20_000) return '10_20s';
+  return '20s_plus';
+}
+
+function stayBucketOf(elapsedMs: number): string {
+  if (elapsedMs < 15_000) return 'lt_15s';
+  if (elapsedMs < 60_000) return '15_60s';
+  if (elapsedMs < 300_000) return '1_5m';
+  return '5m_plus';
 }
 
 /** The second parameter is for in-process tests only. No URL can enable collection. */
 export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Track | undefined {
   if (optedOut(forceAutomation)) return;
+  const startedAt = Date.now();
   const shortEdge = Math.min(window.innerWidth, window.innerHeight);
   const initial: Record<Dimension, string> = {
     lang: frame.lang, renderer: frame.renderer, tier: frame.tier, era: frame.era,
@@ -109,7 +129,16 @@ export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Tr
     }
   };
   let step = '';
+  let enterSent = false;
+  let staySent = false;
   const track: Track = (kind, key) => {
+    if (kind === 'enter') {
+      if (enterSent) return;
+      enterSent = true;
+      queue.push({ kind: 'enter' });
+      flush();
+      return;
+    }
     if (kind === 'playthrough_start') step = '';
     if (kind === 'playthrough_step') {
       if (!key || step === key) return;
@@ -131,7 +160,10 @@ export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Tr
     }
   } catch { /* Storage denied. Count visits only. */ }
   for (const kind of Object.keys(initial) as Dimension[]) track(kind, initial[kind]);
-  queue.push({ kind: 'boot_ms', ms: Math.round(frame.bootMs) });
+  if (!frame.backgroundBoot && Number.isFinite(frame.bootMs) && frame.bootMs > 0) {
+    queue.push({ kind: 'boot_ms', ms: Math.round(frame.bootMs) });
+  }
+  queue.push({ kind: 'boot_bucket', key: bootBucketOf(frame.bootMs, frame.backgroundBoot) });
   try {
     const ref = new URL(document.referrer);
     if (/^https?:$/.test(ref.protocol) && ref.hostname !== location.hostname) track('referrer', ref.hostname);
@@ -141,9 +173,17 @@ export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Tr
   if (tags.some(Boolean)) track('utm', tags.join('/'));
 
   const stopObserving = observeViewer(track);
+  // Flush the initial visit/session/dimensions batch right away so quick mobile exits are never lost.
+  flush();
   const timer = window.setInterval(flush, 10_000);
+  const recordStayOnce = () => {
+    if (staySent) return;
+    staySent = true;
+    queue.push({ kind: 'stay', key: stayBucketOf(Math.max(0, Date.now() - startedAt)) });
+  };
   const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
   const onHide = (event: PageTransitionEvent) => {
+    recordStayOnce();
     flush();
     if (event.persisted) return;
     window.clearInterval(timer);

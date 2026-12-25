@@ -83,30 +83,38 @@ async function testWorker() {
   await post([visit], { Origin: 'null' });
   const noOrigin = () => new Request(site + '/api/t', { method: 'POST', body: JSON.stringify([visit]) });
   assert.equal((await worker.fetch(noOrigin(), env)).status, 204);
-  await post([visit], { 'Sec-GPC': '1' });
   await post([visit], { DNT: '1' });
   await post([visit], { 'Content-Type': 'text/html' });
   await post(Array(26).fill(visit));
   await post(JSON.stringify({ events: [visit], padding: 'א'.repeat(2050) }));
   await post('not JSON');
   assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='analytics_daily'").get(), undefined);
+  // Sec-GPC ("do not sell/share personal data", sent by Brave by default) must be counted on our cookieless aggregate endpoint.
+  await post([{ kind: 'landing' }], { 'Sec-GPC': '1' });
+  assert.equal(db.prepare("SELECT count FROM analytics_daily WHERE kind='landing' AND key='all'").get()?.count, 1);
 
   const points = [];
   env.ANALYTICS = { writeDataPoint: point => points.push(point) };
   const pending = [];
   await post({ events: [
-    visit, { kind: 'session' }, { kind: 'lang', key: ' HE ' }, { kind: 'country', key: 'us' },
+    visit, { kind: 'landing' }, { kind: 'enter' }, { kind: 'session' }, { kind: 'lang', key: ' HE ' }, { kind: 'country', key: 'us' },
+    { kind: 'hour', key: '99' },
     { kind: 'boot_ms', ms: -5 }, { kind: 'boot_ms', ms: 1100 }, { kind: 'boot_ms', ms: 1300 },
+    { kind: 'boot_bucket', key: 'lt_2s' }, { kind: 'boot_bucket', key: '20s_plus' },
+    { kind: 'stay', key: '1_5m' }, { kind: 'stay', key: '5m_plus' },
     { kind: 'boot_err', key: 'sensitive error' }, { kind: 'webgl_lost' }, { kind: 'era', key: 'mishkan' },
     { kind: 'story_start', key: 'mishkan_betzalel' }, { kind: 'playthrough_step', key: 'oleh_regel_pesach:2' },
     { kind: 'referrer', key: ' WWW.Example.org ' }, { kind: 'utm', key: 'newsletter/email/winter' },
     { kind: 'search_zero', key: ' Temple  Ark ' }, { kind: 'foo', key: 'bar' }, { kind: 'constructor', key: 'attack' },
-    { kind: 'search_zero', key: 'private@example.com' }, { kind: 'search_zero', key: '123 Fake St' },
+    { kind: 'search_zero', key: 'private@example.com' },
+  ], context: { device: 'phone', tier: 'medium', renderer: 'webgpu', lang: 'alice@example.org' } },
+  { 'Content-Type': 'text/plain;charset=UTF-8', 'Sec-Fetch-Site': 'same-origin' }, 'IL', { waitUntil: p => pending.push(p) });
+  await post({ events: [
+    { kind: 'search_zero', key: '123 Fake St' },
     { kind: 'utm', key: 'Bearer eyJ0eXAiOiJKV1QiLCJ' }, { kind: 'referrer', key: '192.0.2.1' },
     { kind: 'referrer', key: 'a'.repeat(64) + '.com' }, { kind: 'source', key: 'alice' },
     { kind: 'search_zero', key: 'salt\u0000token' }, { kind: 'mode', key: 'mailto:user@example.org' },
-  ], context: { device: 'phone', tier: 'medium', renderer: 'webgpu', lang: 'alice@example.org' } },
-  { 'Content-Type': 'text/plain;charset=UTF-8', 'Sec-Fetch-Site': 'same-origin' }, 'IL', { waitUntil: p => pending.push(p) });
+  ] }, { 'Content-Type': 'text/plain;charset=UTF-8', 'Sec-Fetch-Site': 'same-origin' }, 'IL');
   assert.equal(pending.length, 1);
   await Promise.all(pending);
   assert.deepEqual(points.find(p => p.indexes[0] === 'boot_ms'), {
@@ -181,8 +189,12 @@ async function testWorker() {
   const json = await res.json();
   assert.equal(json.daily.length, 7);
   assert.deepEqual(json.daily.at(-1), {
-    day: day(0), visits: 3, sessions: 2, bootSamples: 2, bootMsAvg: 850, bootErrors: 1, webglLost: 1,
+    day: day(0), landings: 2, visits: 3, enters: 1, sessions: 2, bootSamples: 2, bootMsAvg: 850, bootErrors: 1, webglLost: 1,
   });
+  assert.equal(json.hourly.length, 24);
+  assert.equal(json.hourly.reduce((n, h) => n + h.count, 0), 3, 'server-derived UTC hourly visits match total visits');
+  assert.deepEqual(json.bootBuckets, [{ key: 'lt_2s', count: 1 }]);
+  assert.deepEqual(json.stayBuckets, [{ key: '1_5m', count: 1 }]);
   assert.equal(json.bootMsAvg, 1233, 'load time is weighted by samples, not days');
   assert.deepEqual(json.countries, [{ key: 'il', count: 1 }, { key: 'xk', count: 1 }]);
   assert.deepEqual(json.shittahToggles, [{ key: 'keveshDirection', count: 2 }]);
@@ -191,6 +203,7 @@ async function testWorker() {
   assert.deepEqual(json.storiesStarted, [{ key: 'mishkan_betzalel', count: 1 }]);
   assert.equal(json.referrers[0].key, 'other');
   assert.equal((await admin('?days=999', owner)).status, 400);
+  assert.equal((await (await admin('?days=1', owner)).json()).daily.length, 1);
   assert.equal((await (await admin('?days=90', owner)).json()).daily.length, 90);
   const csv = await admin('/export.csv?days=30', owner);
   assert.match(csv.headers.get('Cache-Control'), /no-store/);
@@ -271,7 +284,7 @@ async function testCollector() {
     },
   }, async () => {
     const hide = () => win.dispatchEvent(new Event('pagehide'));
-    for (const [key, value] of [['doNotTrack', '1'], ['globalPrivacyControl', true], ['webdriver', true]]) {
+    for (const [key, value] of [['doNotTrack', '1'], ['webdriver', true]]) {
       nav[key] = value;
       assert.equal(startVisitorAnalytics(frame), undefined);
       reportBootError();
@@ -284,39 +297,59 @@ async function testCollector() {
     }
     assert.equal(storage.size + sent.length + timers.size, 0);
     location.search = '?utm_source=school&utm_medium=email&utm_campaign=student%40example.com&token=secret';
+    // Brave sets globalPrivacyControl=true; cookieless aggregate analytics still runs while respecting DNT.
+    nav.globalPrivacyControl = true;
     nav.webdriver = true;
     const track = startVisitorAnalytics(frame, true);
+    // Startup visit/session/boot batch flushes immediately so mobile exits before 10s are captured.
+    assert.equal(sent.length, 1);
+    assert.deepEqual([...storage], [['mikdash_s', '1']]);
+    const startupBody = await sent[0].text();
+    assert.doesNotMatch(startupBody, /jane|doe|secret|example.com|token|path|@/i);
+    const startupEvents = JSON.parse(startupBody).events;
+    assert.equal(startupEvents.filter(event => event.kind === 'session').length, 1);
+    assert.equal(startupEvents.find(e => e.kind === 'device').key, 'phone');
+    assert.equal(startupEvents.find(e => e.kind === 'referrer').key, 'school.org');
+    assert.equal(startupEvents.find(e => e.kind === 'boot_ms').ms, 543);
+    assert.equal(startupEvents.find(e => e.kind === 'boot_bucket').key, 'lt_2s');
+    // Subsequent activity batches on timer / threshold / visibility / pagehide; 'enter' flushes once immediately.
     track('search_zero', 'Jane Doe');
     track('playthrough_start', 'oleh_regel_pesach');
     track('playthrough_step', 'oleh_regel_pesach:1');
     track('playthrough_step', 'oleh_regel_pesach:1');
-    assert.equal(sent.length, 0);
-    timers.forEach(fn => fn());
-    timers.forEach(fn => fn());
     assert.equal(sent.length, 1);
-    assert.deepEqual([...storage], [['mikdash_s', '1']]);
-    const body = await sent[0].text();
+    timers.forEach(fn => fn());
+    timers.forEach(fn => fn());
+    assert.equal(sent.length, 2);
+    const body = await sent[1].text();
     assert.doesNotMatch(body, /jane|doe|secret|example.com|token|path|@/i);
     const events = JSON.parse(body).events;
-    assert.equal(events.filter(event => event.kind === 'session').length, 1);
     assert.equal(events.filter(event => event.kind === 'playthrough_step').length, 1);
-    assert.equal(events.find(e => e.kind === 'device').key, 'phone');
-    assert.equal(events.find(e => e.kind === 'referrer').key, 'school.org');
-    assert.equal(events.find(e => e.kind === 'boot_ms').ms, 543);
+    track('enter');
+    track('enter');
+    assert.equal(sent.length, 3);
+    assert.match(await sent[2].text(), /"kind":"enter"/);
     for (let i = 0; i < 26; i++) track('vessel', 'menorah');
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 4);
     doc.visibilityState = 'hidden';
     doc.dispatchEvent(new Event('visibilitychange'));
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 5);
     hide();
+    assert.equal(sent.length, 6);
+    assert.match(await sent[5].text(), /"kind":"stay","key":"lt_15s"/);
     assert.equal(timers.size, 0);
+    // Backgrounded tab boot skips boot_ms (so idle/backgrounded mobile tabs don't skew average) and tags bg_tab.
     nav.webdriver = false;
-    startVisitorAnalytics(frame);
+    startVisitorAnalytics({ ...frame, bootMs: 95_000, backgroundBoot: true });
+    assert.equal(sent.length, 7);
+    const bgStartup = await sent[6].text();
+    assert.doesNotMatch(bgStartup, /session|boot_ms/);
+    assert.match(bgStartup, /"kind":"boot_bucket","key":"bg_tab"/);
     hide();
-    assert.equal(sent.length, 4);
-    assert.doesNotMatch(await sent[3].text(), /session/);
+    assert.equal(sent.length, 8);
     reportBootError();
-    assert.match(await sent[4].text(), /boot_err/);
+    assert.match(await sent[8].text(), /boot_err/);
+    delete nav.globalPrivacyControl;
     assert.equal(beacons, 0, 'never send sign-in cookies via beacon');
     for (const { url, opts } of requests) {
       assert.equal(url, '/api/t');
