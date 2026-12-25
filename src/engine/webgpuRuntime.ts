@@ -14,7 +14,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
-import { ACES_SHOULDER, AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS, SHARED_WEATHER } from '../materials/shaders';
+import { ACES_LOOK, ACES_SHOULDER, AGX_LOOK, CONTACT_REACH, GOLD_REFLECTANCE, SHARED_FIRE_LIGHTS, SHARED_WEATHER } from '../materials/shaders';
 import { HouseLampNode, HouseSunNode, createTslSceneBridge, type SkyUniformRefs, type TslSceneBridge } from '../materials/tslShaders';
 import { createStudioEnvironmentScene } from './studioEnvironment';
 import type { GpuAdapterReport } from './gpuBackend';
@@ -144,6 +144,14 @@ const agxLookToneMapping = Fn(([color, exposure]: [Node<'vec3'>, Node<'float'>])
   const shoulder = float(1).sub(smoothstep(0.92, 1, luma).mul(AGX_LOOK.shoulder));
   const display = pow(max(outset.mul(rich.mul(shoulder)) as Node<'vec3'>, vec3(0)), vec3(2.2));
   return clamp(toSrgb.mul(display) as Node<'vec3'>, vec3(0), vec3(1));
+});
+
+/** The look on top of ACES: the same steps as `ACES_LOOK_GLSL`. `mapped` has been through the curve and lies in 0..1. */
+const acesLook = Fn(([mapped]: [Node<'vec3'>]) => {
+  const weights = vec3(0.2126, 0.7152, 0.0722);
+  const deep = mapped.mul(pow(dot(mapped, weights).add(ACES_LOOK.toe).div(ACES_LOOK.pivot + ACES_LOOK.toe), float(ACES_LOOK.contrast))).toVar();
+  const pale = min(deep.x, min(deep.y, deep.z)).div(max(max(deep.x, max(deep.y, deep.z)), 1e-4));
+  return max(mix(vec3(dot(deep, weights)), deep, pale.mul(pale).mul(ACES_LOOK.depth).add(1)), vec3(0));
 });
 
 /** A share from the address, for comparisons: `?rcas=0..1` sets the sharpness and `?bounce=0..1` scales the light from the paving. */
@@ -653,6 +661,7 @@ export function createPostProcessing(
           ssgiNode?.beautyNode as unknown as Resizable | undefined, ssgiDenoiseNode as Resizable | null, ssrNode, godraysNode,
           aa as unknown as Resizable,
           'textureNode' in aa ? aa.textureNode as unknown as Resizable : null,
+          'beautyNode' in aa ? aa.beautyNode as unknown as Resizable : null,
           smoothed as unknown as Resizable | null,
         ];
         for (const item of sized) {
@@ -664,6 +673,8 @@ export function createPostProcessing(
         finish.dispose();
         smoothed?.dispose();
         if ('textureNode' in aa && aa.textureNode) (aa.textureNode as { dispose(): void }).dispose();
+        // TRAA wraps the picture that it smooths in a private target as well, and frees only its own two.
+        if ('beautyNode' in aa && aa.beautyNode) (aa.beautyNode as unknown as { dispose(): void }).dispose();
         aa.dispose();
         godraysNode?.dispose();
         ssrNode?.dispose();
@@ -910,7 +921,7 @@ export async function initWebGpuRuntime(options: {
       const rgb = color as Node<'vec3'>;
       const peak = max(rgb.r, max(rgb.g, rgb.b)).mul(exposure as Node<'float'>);
       const excess = max(peak.sub(ACES_SHOULDER.knee), 0);
-      return aces(rgb.div(excess.div(ACES_SHOULDER.range).add(1)), exposure);
+      return acesLook(aces(rgb.div(excess.div(ACES_SHOULDER.range).add(1)), exposure) as Node<'vec3'>);
     });
     // The light chunk of scene.ts changes how lamps and the sun light a surface. These nodes do the same in TSL.
     THREE.PointLight.registerNode(HouseLampNode);

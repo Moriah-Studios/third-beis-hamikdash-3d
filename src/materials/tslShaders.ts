@@ -20,7 +20,9 @@ import {
   MeshBasicNodeMaterial,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
+  NodeMaterial,
   PMREMNode,
+  ReferenceAttributeNode,
 } from 'three/webgpu';
 import {
   Break, Discard, Fn, If, Loop, rtt, cameraNear, cameraFar, linearDepth, viewportDepthTexture,
@@ -78,6 +80,7 @@ import {
   modelWorldMatrixInverse,
   materialColor,
   positionGeometry,
+  positionPrevious,
   reflect,
   referenceAttribute,
   select,
@@ -104,10 +107,10 @@ import {
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
 import {
-  CLOUD_LAYER, GOLD_REFLECTANCE, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
+  AERIAL_LIGHT, CLOUD_LAYER, GOLD_REFLECTANCE, GROUND_LOOK, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
   getSharedCrackleTexture, getSharedNoise2D,
 } from './shaders';
-import { STONE_TONES, STREAK_DEPTH, stoneLatticeOf, stonePlainShareOf } from './textures';
+import { CARVED_GOLD, CREVICE_SHADE, DRY_POLISH, STONE_TONES, STREAK_DEPTH, stoneLatticeOf, stonePlainShareOf } from './textures';
 
 // ---------------------------------------------------------------------------
 // Public contracts
@@ -203,6 +206,87 @@ function bindUniform(src: Ref, fallback: number | THREE.Vector2 | THREE.Vector3 
 
 // r187 referenceAttribute is typed as a generic Node, even with an explicit matrix type.
 const instanceMatrix = () => referenceAttribute('instanceMatrix', 'mat4') as unknown as Node<'mat4'>;
+
+/** The fourth column of the instance matrices, as a view of the buffer that three.js already binds for them. */
+const instanceOrigins = new WeakMap<THREE.InstancedBufferAttribute, THREE.InterleavedBufferAttribute>();
+
+/**
+ * Where an instance stands, in the space of its mesh. WebGPU allows 16 vertex inputs. three.js reads the instance matrix
+ * (4), and with motion vectors (`?traa=1`) also the matrix of the frame before (4). A material that reads the whole
+ * matrix once more takes another 4, and that made 17 on the trees and rocks of the hills: WebGPU then refuses the
+ * pipeline. The origin alone is one input, in a buffer that is bound anyway.
+ */
+class InstanceOriginNode extends ReferenceAttributeNode {
+  static get type() { return 'InstanceOriginNode'; }
+
+  constructor() { super('instanceMatrix', 'vec4'); }
+
+  getValueFromReference(object: THREE.InstancedMesh): THREE.InterleavedBufferAttribute {
+    const matrices = object.instanceMatrix;
+    let origin = instanceOrigins.get(matrices);
+    if (!origin) {
+      origin = new THREE.InterleavedBufferAttribute(matrices as unknown as THREE.InterleavedBuffer, 4, 12);
+      instanceOrigins.set(matrices, origin);
+    }
+    return origin;
+  }
+}
+const instanceOrigin = () => new InstanceOriginNode() as unknown as Node<'vec4'>;
+
+/**
+ * WebGPU promises 8 vertex buffers. A mesh with instances that needs more, as the crowds do, gets a build of its own in
+ * three.js r188, tied to the buffers that it had on the first draw. But the crowds get longer lists when another era
+ * needs more people. The old lists are then too short for the draw, WebGPU refuses the frame, and the picture is empty.
+ */
+const MAX_VERTEX_BUFFERS = 8;
+type InstanceLists = { matrix: THREE.InstancedBufferAttribute; color: THREE.InstancedBufferAttribute | null };
+/** The meshes with a build of their own, and the lists that it is tied to. */
+const ownBuilds = new Map<THREE.InstancedMesh, InstanceLists>();
+const forgetBuild = ({ target }: { target: THREE.InstancedMesh }): void => {
+  ownBuilds.delete(target);
+  target.removeEventListener('dispose', forgetBuild);
+};
+/** Let three.js drop the builds of meshes that have other lists now. It makes them again in the next draw. */
+function dropStaleBuilds(): void {
+  for (const [mesh, { matrix, color }] of ownBuilds) {
+    if (mesh.instanceMatrix !== matrix || mesh.instanceColor !== color) mesh.dispatchEvent({ type: 'dispose' });
+  }
+}
+
+/**
+ * The number of matrices of such a mesh when three.js copied them for the motion vectors (`?traa=1`). It copies them
+ * only once, and fills the copy after each frame. A longer list ends that with a RangeError.
+ */
+const copiedMatrices = new WeakMap<THREE.Object3D, number>();
+
+/**
+ * Keep track of those builds. A mesh that has outgrown the copy of its matrices counts as standing still from then on:
+ * what moves it on the screen is the camera alone. This sits on the class, since three.js makes the node materials of
+ * plain materials itself.
+ */
+const { setupPosition } = NodeMaterial.prototype;
+NodeMaterial.prototype.setupPosition = function trackInstances(this: NodeMaterial, builder: NodeBuilder): Node {
+  const own = builder as unknown as { object: THREE.InstancedMesh; geometry: THREE.BufferGeometry; needsPreviousData(): boolean };
+  const { object, geometry } = own;
+  const moving = object.isInstancedMesh && own.needsPreviousData();
+  const buffers = object.isInstancedMesh
+    ? Object.keys(geometry.attributes).length + 1 + Number(object.instanceColor !== null) + Number(moving) : 0;
+  if (buffers > MAX_VERTEX_BUFFERS) {
+    if (!ownBuilds.has(object)) {
+      ownBuilds.set(object, { matrix: object.instanceMatrix, color: object.instanceColor });
+      object.addEventListener('dispose', forgetBuild);
+    }
+    const { count } = object.instanceMatrix;
+    if (moving && !copiedMatrices.has(object)) copiedMatrices.set(object, count);
+    if (moving && copiedMatrices.get(object) !== count) {
+      own.needsPreviousData = () => false;
+      const position = setupPosition.call(this, builder);
+      (positionPrevious as unknown as { assign(value: Node): void }).assign(positionLocal);
+      return position;
+    }
+  }
+  return setupPosition.call(this, builder);
+};
 
 // Run the known hooks' uniform registration without a renderer. Festival film
 // wraps the water hook and checks that the opaque output marker exists.
@@ -1126,10 +1210,13 @@ class RoomProbeNode extends PMREMNode {
 
 /** What a light may add to while a surface is set up, next to the direct light that it returns. */
 type LightingState = {
-  material: THREE.Material & { tbLamps?: string; tbCloudShadow?: Node<'float'> };
+  material: THREE.Material & { aoMap?: THREE.Texture | null; tbLamps?: string; tbCloudShadow?: Node<'float'>; tbCrevice?: Node<'float'> };
   context: { irradiance: Node<'vec3'>; radiance: Node<'vec3'> };
 };
 const upInView = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+/** The share of the sun or of a lamp that reaches into the joints of this material. See CREVICE_SHADE in textures.ts. */
+const inCrevice = (material: LightingState['material'], light: Node<'vec3'>): Node<'vec3'> =>
+  material.tbCrevice && material.aoMap ? light.mul(material.tbCrevice) : light;
 
 /**
  * The lamps as the light chunk of scene.ts has them: no lamp is stronger than `LAMP_LIGHT.nearest`, a fill light of a
@@ -1156,11 +1243,11 @@ export class HouseLampNode extends PointLightNode {
       const low = float(1).sub(smoothstep(-0.75, 0, dot(mirrored, upInView)));
       light.irradiance.addAssign(room.mul(side.mul(LAMP_LIGHT.diffuse[1]).add(LAMP_LIGHT.diffuse[0])));
       light.radiance.addAssign(room.mul(vec3(...LAMP_LIGHT.floor).mul(low).add(lobe.pow(3).mul(LAMP_LIGHT.gloss[1])).add(LAMP_LIGHT.gloss[0])));
-      return { lightDirection: toLamp, lightColor: shine.mul(LAMP_LIGHT.direct) };
+      return { lightDirection: toLamp, lightColor: inCrevice(material, shine.mul(LAMP_LIGHT.direct)) };
     }
     const below = dot(this.getLightVector(builder) as Node<'vec3'>, upInView);
     const hidden = smoothstep(2.6, 3.4, below).mul(smoothstep(0.30, 0.66, dot(toLamp, upInView)));
-    return { lightDirection: toLamp, lightColor: shine.mul(select(raw.z.equal(0), float(1).sub(hidden), float(1))) };
+    return { lightDirection: toLamp, lightColor: inCrevice(material, shine.mul(select(raw.z.equal(0), float(1).sub(hidden), float(1)))) };
   }
 }
 
@@ -1180,7 +1267,7 @@ export class HouseSunNode extends DirectionalLightNode {
     const strength = min(dot(own.baseColorNode ?? own.colorNode, vec3(0.2126, 0.7152, 0.0722)), SUN_BOUNCE.most);
     light.irradiance.addAssign(vec3(...SUN_BOUNCE.color).mul(facing.mul(strength).mul(SUN_BOUNCE.share)));
     if (material.tbCloudShadow) {
-      return { ...direct, lightColor: (direct.lightColor as Node<'vec3'>).mul(material.tbCloudShadow) };
+      return { ...direct, lightColor: inCrevice(material, (direct.lightColor as Node<'vec3'>).mul(material.tbCloudShadow)) };
     }
     return direct;
   }
@@ -1377,6 +1464,26 @@ export function createTslSceneBridge(options: {
   const horizonColorNode = (dir: Node<'vec3'>, skyNodes: ReturnType<typeof makeSkyNodes>) => {
     const g = horizonCosine(dir, skyNodes);
     return mix(skyNodes.uHorizonAnti, skyNodes.uHorizonSun, pow(g.mul(0.5).add(0.5), float(3.5)));
+  };
+  /** The colour of open land from its painted colour. Twin of `tbLandLook`. */
+  const landLook = (painted: Node<'vec3'>): Node<'vec3'> => {
+    const light = max(dot(painted, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+    return max(mix(vec3(light), painted, GROUND_LOOK.depth), vec3(0)).mul(min(pow(light.div(GROUND_LOOK.mean), GROUND_LOOK.relief), GROUND_LOOK.most));
+  };
+  /** 0 away from the glow, 1 towards it. Twin of `tbSunward`. */
+  const sunwardNode = (dir: Node<'vec3'>) => pow(horizonCosine(dir, mainSkyNodes).mul(0.5).add(0.5), float(2));
+  /** How much air lies in the way. Twin of `tbAirDepth`. */
+  const airDepthNode = (dist: Node<'float'>, thin: Node<'float'>): Node<'float'> => {
+    const reach = density.mul(dist);
+    return reach.mul(reach).add(max(reach.sub(AERIAL_LIGHT.clear), 0).mul(AERIAL_LIGHT.near)).mul(thin);
+  };
+  /** The colour of what stands behind an optical depth of air. Twin of `tbAerial`; both use AERIAL_LIGHT. */
+  const aerialNode = (seen: Node<'vec3'>, dir: Node<'vec3'>, air: Node<'vec3'>, optical: Node<'float'>): Node<'vec3'> => {
+    const toSun = sunwardNode(dir).toVar();
+    const left = exp(mix(vec3(...AERIAL_LIGHT.away), vec3(...AERIAL_LIGHT.toward), toSun).mul(optical).negate()).toVar();
+    const day = smoothstep(AERIAL_LIGHT.day[0], AERIAL_LIGHT.day[1], dot(air, vec3(0.2126, 0.7152, 0.0722)));
+    const tint = mix(vec3(...AERIAL_LIGHT.slate), vec3(...AERIAL_LIGHT.gold), toSun);
+    return mix(air.mul(mix(vec3(1), tint, left.y.mul(day).mul(AERIAL_LIGHT.tint))), seen, left);
   };
 
   // -------------------------------------------------------------------------
@@ -1724,6 +1831,9 @@ export function createTslSceneBridge(options: {
     weathering = 0.8,
     isGold = false,
     stones = false,
+    polish = 0,
+    burnish = 0,
+    land = false,
   ): MeshStandardNodeMaterial => {
     const mat = new MeshStandardNodeMaterial();
     copyStandardProps(src, mat);
@@ -1745,15 +1855,29 @@ export function createTslSceneBridge(options: {
       }) as unknown as Node<T>
       : node);
     const mapColor = convert(atStone(materialColor as unknown as Node<'vec4'>), 'vec4') as Node<'vec4'>;
-    const surfaceColor = isGold ? vec4(goldFloor(mapColor.rgb), mapColor.a) : mapColor;
-    const surfaceRoughness = atStone(materialRoughness as Node<'float'>);
+    const plainGold = goldFloor(mapColor.rgb);
+    const goldLuma = max(dot(plainGold, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+    // Carved gold: burnished where it is raised, matt and darker in the hollows. See CARVED_GOLD.
+    const goldColor = burnish > 0
+      ? plainGold.mul(mix(float(1), min(pow(goldLuma.div(CARVED_GOLD.mean), CARVED_GOLD.power).mul(CARVED_GOLD.gain), float(CARVED_GOLD.most).div(goldLuma)), burnish))
+      : plainGold;
+    const surfaceColor = isGold ? vec4(goldColor, mapColor.a) : mapColor;
+    const mapRoughness = atStone(materialRoughness as Node<'float'>);
+    const surfaceRoughness = isGold && burnish > 0
+      ? mapRoughness.mul(mix(float(1), mix(float(CARVED_GOLD.matt), float(CARVED_GOLD.bright), smoothstep(0.18, 0.62, goldLuma)), burnish))
+      : mapRoughness;
     if (stone) {
       mat.metalnessNode = atStone(materialMetalness as Node<'float'>);
       mat.aoNode = atStone(materialAO as Node<'float'>);
     }
     const invMetres = 1 / Math.max(0.1, metres);
     const indoor = Boolean(src.defines && 'TB_INDOOR_SURFACE' in src.defines);
-    if (!isGold && !indoor) Object.assign(mat, { tbCloudShadow: select(sheltered(positionWorld), float(1), cloudShadow) });
+    if (!isGold && !indoor) {
+      Object.assign(mat, {
+        tbCloudShadow: select(sheltered(positionWorld), float(1), cloudShadow),
+        tbCrevice: mix(float(1), atStone(materialAO as Node<'float'>), CREVICE_SHADE),
+      });
+    }
     const receivesRain = !isGold && !indoor && src.name !== 'lebanonCedar';
     const microTex = isGold ? beatenGoldTex : stoneMicroTex;
     const microScale = isGold ? 3.2 : 4.2;
@@ -1791,7 +1915,12 @@ export function createTslSceneBridge(options: {
       const grainRate = max(length(dFdx(grainP)), length(dFdy(grainP)));
       const grainFade = float(1.0).sub(smoothstep(0.25, 0.85, grainRate));
       const micro = sampleNoise2(grainP);
-      let rgb = col.rgb.mul(tone).mul(float(1.0).add(micro.sub(0.5).mul(0.03 * roughAmount).mul(grainFade)));
+      let rgb: Node<'vec3'> = col.rgb.mul(tone);
+      if (stone && !indoor) {
+        const face = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+        rgb = max(mix(vec3(face), rgb, STONE_TONES.depth), vec3(0)).mul(min(pow(max(face, 1e-4).div(STONE_TONES.face), STONE_TONES.relief), 1));
+      }
+      rgb = rgb.mul(float(1.0).add(micro.sub(0.5).mul(0.03 * roughAmount).mul(grainFade)));
       // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.
       const up = smoothstep(0.65, 0.96, normalWorldGeometry.y);
       const dustNoise = clamp(pair.x.mul(1.15).sub(0.15), 0.0, 1.0);
@@ -1820,6 +1949,12 @@ export function createTslSceneBridge(options: {
       const tapD = length(positionWorld.xz.sub(vec2(-0.96, 0.96)));
       const ash = smoothstep(float(0.9), float(1.65), tapD).mul(float(1.0).sub(smoothstep(float(2.5), float(3.45).add(stoch.mul(0.35)), tapD))).mul(inAltarDeck);
       rgb = mix(rgb, vec3(0.54, 0.52, 0.49), ash.mul(0.46));
+      if (land) {
+        // Three multiplies the colour of the corners in after this node, so work on the product and take it out again.
+        const corner = max(attribute('color', 'vec3') as Node<'vec3'>, vec3(1e-3));
+        const painted = rgb.mul(corner);
+        rgb = mix(painted, landLook(painted), smoothstep(0.35, 0.8, normalWorldGeometry.y)).div(corner);
+      }
       if (receivesRain) {
         const color = rgb.toVar();
         If(wetness.greaterThan(0.001), () => { color.mulAssign(mix(float(1), float(0.64), wetAmount())); });
@@ -1838,7 +1973,13 @@ export function createTslSceneBridge(options: {
       const wet = evalWetFactor(positionWorld, up, stoch, weathering);
       const wear = evalWearFactor(positionWorld, up, weathering);
       const baseR = max(float(0.04), surfaceRoughness.add(rMicro.sub(0.5).mul(0.09 * roughAmount).mul(rFade)).sub(wear.mul(0.14)));
-      const rBreakup = mix(clamp(baseR, 0.04, 1.0), min(surfaceRoughness, float(0.14)), wet);
+      let dryR = clamp(baseR, 0.04, 1.0);
+      if (polish > 0) {
+        // Dry polish: worn stone mirrors the sky where the eye grazes it, and stays matt seen from above.
+        const graze = float(1).sub(abs(dot(normalWorldGeometry, normalize(positionWorld.sub(cameraPosition)))));
+        dryR = mix(dryR, min(dryR, max(dryR.mul(DRY_POLISH.share), DRY_POLISH.floor)), graze.mul(graze).mul(polish));
+      }
+      const rBreakup = mix(dryR, min(surfaceRoughness, float(0.14)), wet);
       // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
       const geoN = normalViewGeometry;
       const ndx = dFdx(geoN);
@@ -1902,8 +2043,8 @@ export function createTslSceneBridge(options: {
         const dir = ray.div(max(dist, 1e-6));
         const air = horizonColorNode(dir, mainSkyNodes);
         const alt = exp(max(positionWorld.y.add(30.0), 0.0).mul(-0.0045));
-        const haze = float(1.0).sub(exp(density.mul(density).mul(dist).mul(dist).mul(mix(float(0.65), float(1.0), alt)).negate()));
-        return vec4(mix(rgba.rgb, air, haze.mul(smoothstep(60.0, 220.0, dist))), rgba.a);
+        const airDepth = airDepthNode(dist, mix(float(0.65), float(1.0), alt)).mul(smoothstep(60.0, 220.0, dist));
+        return vec4(aerialNode(rgba.rgb, dir, air, airDepth), rgba.a);
       };
     }
 
@@ -1942,12 +2083,13 @@ export function createTslSceneBridge(options: {
         const valleyDepth = float(1).sub(smoothstep(-95, 65, positionWorld.y));
         const blueDepth = float(1).sub(aerialBlend).mul(smoothstep(240, 1050, dist))
           .mul(float(1).sub(smoothstep(1250, 3350, dist))).mul(valleyDepth.mul(0.22).add(0.10));
-        land = mix(land, mix(mainSkyNodes.uHorizonAnti, mainSkyNodes.uMiddle, 0.62), blueDepth);
+        const dustAir = mix(mix(mainSkyNodes.uHorizonAnti, mainSkyNodes.uMiddle, 0.62),
+          mainSkyNodes.uHorizonSun.mul(vec3(...AERIAL_LIGHT.gold)), sunwardNode(dir));
+        land = mix(land, dustAir, blueDepth);
       }
       const valley = mix(land, gold, select(uMist.w.greaterThan(0.0005), min(mist, mix(float(0.8), float(0.48), night)), float(0)));
       const altFade = exp(max(positionWorld.y.add(30), 0).mul(-0.0045));
-      const opticalDepth = density.mul(dist);
-      return vec4(mix(air, valley, exp(opticalDepth.mul(opticalDepth).mul(mix(float(0.68), float(1), altFade)).negate())), rgba.a);
+      return vec4(aerialNode(valley, dir, air, airDepthNode(dist, mix(float(0.68), float(1), altFade))), rgba.a);
     };
   };
 
@@ -2115,7 +2257,7 @@ export function createTslSceneBridge(options: {
       col = mix(col, vec3(0.64, 0.54, 0.39).mul(stones), wall.mul(0.65));
       col = col.mul(float(1.0).sub(terraced.mul(smoothstep(float(0.82), float(1.0), stepVal)).mul(0.26)));
       // Dry earth and scrub throw back a fifth to a third of the light, much less than dressed stone does.
-      col = max(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, float(1.18)), vec3(0.0));
+      col = landLook(col);
       col = col.mul(float(0.56).add(fine.mul(0.42)));
 
       if (nearMap && wideMap) {
@@ -2176,8 +2318,7 @@ export function createTslSceneBridge(options: {
       mat.positionNode = Fn(() => {
         // r187 applies instancing before positionNode. Test the instance origin,
         // then collapse the whole instance to a point, including in shadow draws.
-        const matrix = instanceMatrix();
-        const p = modelWorldMatrix.mul(matrix.mul(vec4(0, 0, 0, 1))).xz;
+        const p = modelWorldMatrix.mul(vec4(instanceOrigin().xyz, 1)).xz;
         const inside = (x0: number, z0: number, x1: number, z1: number) =>
           p.x.greaterThan(x0).and(p.x.lessThan(x1)).and(p.y.greaterThan(z0)).and(p.y.lessThan(z1));
         const enclosure = inside(-190, -286, 152, 286)
@@ -4913,7 +5054,7 @@ export function createTslSceneBridge(options: {
       }
     } else if (src instanceof THREE.MeshStandardMaterial) {
       const cacheKey = typeof src.customProgramCacheKey === 'function' ? src.customProgramCacheKey() : '';
-      const tslMeta = src.userData?.tsl as { amount?: number; metres?: number; roughAmount?: number; weathering?: number; isGold?: boolean } | undefined;
+      const tslMeta = src.userData?.tsl as { amount?: number; metres?: number; roughAmount?: number; weathering?: number; isGold?: boolean; polish?: number; burnish?: number; land?: boolean } | undefined;
 
       if (cacheKey === 'tb-macro') {
         nodeMat = createMacroStandardMaterial(
@@ -4923,6 +5064,10 @@ export function createTslSceneBridge(options: {
           tslMeta?.roughAmount ?? 1.0,
           tslMeta?.weathering ?? 0.8,
           false,
+          false,
+          tslMeta?.polish,
+          0,
+          Boolean(tslMeta?.land) && src.vertexColors && geometry.hasAttribute('color'),
         );
       } else if (cacheKey === 'tb-macro-stone') {
         nodeMat = createMacroStandardMaterial(
@@ -4933,6 +5078,7 @@ export function createTslSceneBridge(options: {
           tslMeta?.weathering ?? 0.8,
           false,
           geometry.hasAttribute('uv'),
+          tslMeta?.polish,
         );
       } else if (cacheKey === 'tb-gate-sway') {
         const mat = createGenericStandardNodeMaterial(src);
@@ -4950,6 +5096,9 @@ export function createTslSceneBridge(options: {
           tslMeta?.roughAmount ?? 0.35,
           tslMeta?.weathering ?? 0.0,
           true,
+          false,
+          0,
+          tslMeta?.burnish,
         );
       } else if (cacheKey === 'tb-ground' || src.name === 'jerusalem-ground') {
         nodeMat = createGroundMaterial(src);
@@ -5073,6 +5222,7 @@ export function createTslSceneBridge(options: {
   const exactSync = typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1';
   let sweepPhase = 0;
   const syncFrame = (): void => {
+    dropStaleBuilds();
     for (const sync of textureUpdates) sync();
     const phase = sweepPhase;
     sweepPhase = (sweepPhase + 1) % MAP_SWEEP_FRAMES;

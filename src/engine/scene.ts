@@ -22,7 +22,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  ACES_SHOULDER, AGX_LOOK_GLSL, CLOUD_LAYER, CONTACT_REACH, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
+  ACES_LOOK_GLSL, ACES_SHOULDER, AERIAL_LIGHT, AGX_LOOK_GLSL, CLOUD_LAYER, CONTACT_REACH, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
   createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
@@ -203,6 +203,31 @@ patchChunk('lights_fragment_begin',
   `if ( directLight.color.r + directLight.color.g + directLight.color.b > 0.0 ) {
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }`);
+
+/**
+ * Three's lit shader adds fog last, after the tone map and the sRGB curve. That suits the plain fog of three, which
+ * hands over a colour that is encoded already. The haze of the hills, the city and the stone is light of the scene, so
+ * it must be mixed in before. On the fast tiers, which tone-map in the material, it used to land after them and laid a
+ * grey sheet over the land. So the place where materials put their haze stands before the tone map here. A material
+ * without a haze of its own keeps the fog of three, at its old place.
+ */
+const PLAIN_FOG = THREE.ShaderChunk.fog_fragment;
+for (const lit of [THREE.ShaderLib.standard, THREE.ShaderLib.physical]) {
+  const [before, after, ...more] = lit.fragmentShader.split('#include <fog_fragment>');
+  if (!before!.includes('#include <tonemapping_fragment>') || after === undefined || more.length) {
+    throw new Error('The end of the lit shader of three.js has changed');
+  }
+  lit.fragmentShader = `${before!.replace('#include <tonemapping_fragment>', `#define TB_LIT_FOG
+  #include <fog_fragment>
+  #include <tonemapping_fragment>`)}#ifdef TB_PLAIN_FOG
+    ${PLAIN_FOG}
+  #endif${after}`;
+}
+THREE.ShaderChunk.fog_fragment = `#ifdef TB_LIT_FOG
+  #define TB_PLAIN_FOG
+#else
+  ${PLAIN_FOG}
+#endif`;
 
 /** GLSL text of a list of numbers from the shared constants. */
 const glslVec3 = (v: readonly [number, number, number]): string => `vec3( ${v.map((n) => n.toFixed(3)).join(', ')} )`;
@@ -411,6 +436,7 @@ patchChunk('tonemapping_pars_fragment', 'color *= toneMappingExposure / 0.6;',
   `float tbPeak = max( color.r, max( color.g, color.b ) ) * toneMappingExposure;
   float tbExcess = max( tbPeak - ${ACES_SHOULDER.knee}, 0.0 );
   color *= (toneMappingExposure / 0.6) / (1.0 + tbExcess / ${ACES_SHOULDER.range.toFixed(1)});`);
+patchChunk('tonemapping_pars_fragment', 'color = ACESOutputMat * color;', ACES_LOOK_GLSL);
 // Safe finite clamp compatible with 16-bit half-float GPUs (max 65504) — avoids 1e6 overflow turning pixels black.
 THREE.ShaderChunk.opaque_fragment = `
 outgoingLight = vec3(
@@ -568,6 +594,14 @@ const SKYLIGHT_CHROMA_DAY = 0.52;
 const SKYLIGHT_CHROMA_NIGHT = 0.66;
 const skylightChroma = (stars: number): number =>
   lerp(SKYLIGHT_CHROMA_DAY, SKYLIGHT_CHROMA_NIGHT, THREE.MathUtils.clamp(stars, 0, 1));
+
+/**
+ * Light from sunlit limestone on the fast tiers: `fromSky` is the share that it takes from the light of the sky, `gain`
+ * how much stronger the hemisphere light gets for it, each under a high sun and under a low one. A low sun leaves most
+ * of a court in shade and shines full on the walls, so shade needs more of both. `high` is the elevation in degrees
+ * over which it goes from low to high. `warm` is how far that light goes to the colour `tint` (luma 1).
+ */
+const STONE_FILL = { fromSky: [0.3, 0.1], gain: [3.2, 4.4], high: [20, 55], warm: 0.85, tint: [1.22, 0.98, 0.58] } as const;
 
 export function keepChroma(color: THREE.Color, keep: number): THREE.Color {
   const luma = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
@@ -1624,16 +1658,16 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
       float tbDist = length(tbRay);
       vec3 tbDir = tbRay / max(tbDist, 1e-6);
       float tbAlt = exp(-max(vTbWorld.y + 30.0, 0.0) * 0.0045);
-      float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbDist * tbDist * mix(0.68, 1.0, tbAlt));
       vec3 tbMie = uGlow * pow(max(dot(tbDir, uGlowDirection), 0.0), 6.0) * 0.18;
       vec3 tbAir = tbHorizon(tbDir) + tbMie;
       ${ground ? `
-      // Cool suspended dust gathers below the ridges, then gives way to the common horizon colour.
+      // Suspended dust gathers below the ridges, then gives way to the common horizon colour. It is cool away from the
+      // sun, and holds the light of the horizon towards it.
       float tbValley = 1.0 - smoothstep(-95.0, 65.0, vTbWorld.y);
       float tbDepthBlue = (1.0 - uAerialBlend) * smoothstep(240.0, 1050.0, tbDist)
         * (1.0 - smoothstep(1250.0, 3350.0, tbDist)) * (0.10 + 0.22 * tbValley);
-      vec3 tbBlueAir = mix(uHorizonAnti, uMiddle, 0.62);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbBlueAir, tbDepthBlue);
+      vec3 tbDustAir = mix(mix(uHorizonAnti, uMiddle, 0.62), uHorizonSun * ${glslVec3(AERIAL_LIGHT.gold)}, tbSunward(tbDir));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbDustAir, tbDepthBlue);
       ` : ''}
       if (uMist.w > 0.0005) {
         // Exact amount of an exponential layer between the eye and the ground.
@@ -1653,7 +1687,7 @@ function useAerialHaze(shader: THREE.WebGLProgramParametersWithUniforms, sky: Sk
         tbGold = mix(tbGold, tbAir, smoothstep(900.0, 3600.0, tbDist));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, tbGold, min(tbMist, mix(0.80, 0.48, tbNight)));
       }
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, tbAir, tbHaze);
+      gl_FragColor.rgb = tbAerial(gl_FragColor.rgb, tbDir, tbAir, tbAirDepth(fogDensity * tbDist, mix(0.68, 1.0, tbAlt)));
     #endif`);
 }
 
@@ -1715,7 +1749,7 @@ uniform sampler2D uTerrainErosion;
 uniform vec4 uTerrainErosionRect;
 #define TB_CLOUD_WORLD vTbWorld
 ${GLSL_SAMPLE_NOISE_2D}
-${GLSL_CLOUD_SHADOW}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
+${GLSL_CLOUD_SHADOW}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}\n${GLSL_LAND_LOOK}
         float tbFbm2Fast(vec2 p) {
           float a = 0.5, s = 0.0;
           for (int i = 0; i < 3; i++) { s += a * tbTexNoise2(p); p = tbTexRot * p * 2.03 + 17.3; a *= 0.5; }
@@ -1790,7 +1824,7 @@ ${GLSL_CLOUD_SHADOW}\n${GLSL_HORIZON}\n${GLSL_NEAR_SHADOW}
         tbCol = mix(tbCol, vec3(0.64, 0.54, 0.39) * tbStones, tbWall * 0.65);
         tbCol *= 1.0 - 0.26 * tbTerraced * smoothstep(0.82, 1.0, tbStep);
         // Dry earth and scrub throw back a fifth to a third of the light, much less than dressed stone does.
-        tbCol = max(mix(vec3(dot(tbCol, vec3(0.2126, 0.7152, 0.0722))), tbCol, 1.18), vec3(0.0));
+        tbCol = tbLandLook(tbCol);
         diffuseColor.rgb = tbCol * (0.56 + 0.42 * tbFine);
         if (uAerialBlend > 0.001) {
           vec2 tbUvNear = (tbP - uAerialNearRect.xy) * uAerialNearRect.zw;
@@ -3306,7 +3340,7 @@ export function toneProfileFor(preset: QualityPreset, night = 0, agx = USE_AGX):
       : { mapping: THREE.ACESFilmicToneMapping, exposure: 1, ambient: 1 };
   }
   const dark = THREE.MathUtils.clamp(night, 0, 1);
-  return { mapping: THREE.ACESFilmicToneMapping, exposure: lerp(0.93, 1.18, dark), ambient: lerp(0.8, 1, dark) };
+  return { mapping: THREE.ACESFilmicToneMapping, exposure: lerp(0.9, 1.7, dark), ambient: lerp(0.8, 1, dark) };
 }
 
 /**
@@ -4944,6 +4978,9 @@ export class TempleEngine {
   /** The sun, or the moon at twilight. */
   readonly sun: THREE.DirectionalLight;
   readonly hemisphere: THREE.HemisphereLight;
+  /** The colour of the upper half of `hemisphere` before the light from sunlit stone goes in, and a scratch colour. */
+  private readonly skyFill = new THREE.Color();
+  private readonly stoneFill = new THREE.Color();
   readonly terrain: JerusalemTerrain | null;
   /** Decides what each frame has to draw. Add every static or bounded group to it. */
   readonly visibility: VisibilitySet;
@@ -5883,6 +5920,7 @@ export class TempleEngine {
     if (SHARED_WEATHER.uRain.value) this.applyWeatherLight();
     this.hemisphere.color.copy(u.uMiddle.value).lerp(haze, 0.4);
     keepChroma(this.hemisphere.color, skylightChroma(p.stars));
+    this.skyFill.copy(this.hemisphere.color);
     // Warm sunlit Jerusalem limestone bounce: prevent cool midday sky haze from draining underside warmth.
     this.sunTint.copy(u.uSunRadiance.value).multiplyScalar(0.18).add(haze);
     this.sunTint.setRGB(
@@ -6129,8 +6167,15 @@ export class TempleEngine {
     const p = this.light;
     const tone = this.toneProfile();
     const dim = lerp(tone.ambient, 0.34, this.interior);
-    this.scene.environmentIntensity = p.environment * dim;
-    this.hemisphere.intensity = p.hemisphere * dim;
+    // The fast tiers have no bounce pass. There, by day and out of doors, a part of the light of the sky comes as light
+    // from sunlit limestone instead, so that shade is warm and not a muddy grey.
+    const stone = isFastPreset(this.qualityPreset) ? (1 - THREE.MathUtils.clamp(p.stars, 0, 1)) * (1 - this.interior) : 0;
+    const low = 1 - THREE.MathUtils.smoothstep(p.elevation, ...STONE_FILL.high);
+    this.scene.environmentIntensity = p.environment * dim * (1 - lerp(...STONE_FILL.fromSky, low) * stone);
+    this.hemisphere.intensity = p.hemisphere * dim * (1 + lerp(...STONE_FILL.gain, low) * stone);
+    this.hemisphere.color.copy(this.skyFill);
+    const luma = this.skyFill.r * 0.2126 + this.skyFill.g * 0.7152 + this.skyFill.b * 0.0722;
+    this.hemisphere.color.lerp(this.stoneFill.setRGB(...STONE_FILL.tint).multiplyScalar(luma), STONE_FILL.warm * stone);
     this.targetExposure = lerp(p.exposure, p.exposureIndoors, this.interior) * tone.exposure;
     if (!this.exposureSnapped || isCapture()) {
       this.currentExposure = this.targetExposure;

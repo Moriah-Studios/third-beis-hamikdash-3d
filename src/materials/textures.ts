@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_CLOUD_SHADOW, GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
+import { GLSL_CLOUD_SHADOW, GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -275,6 +275,13 @@ export interface MacroVariationOptions {
    * stone of it (see STONE_LATTICES). It takes effect only while the photograph is on the material (default false).
    */
   stones?: boolean;
+  /**
+   * Dry polish, 0 to 1: how far the stone smooths out where the eye grazes it (default 0). Stone that feet and hands
+   * have worn mirrors the sky there, and stays matt seen from above. It never gets as smooth as wet stone.
+   */
+  polish?: number;
+  /** Carved gold only: burnish the raised parts and leave the hollows matt and darker, 0 to 1 (see CARVED_GOLD, default 0). */
+  burnish?: number;
 }
 
 /**
@@ -305,10 +312,29 @@ export function stoneLatticeOf(map: THREE.Texture | null | undefined, out: THREE
 export const stonePlainShareOf = (map: THREE.Texture | null | undefined): number =>
   STONE_LATTICES[map?.userData.tbStoneLattice as StoneLattice]?.plain ?? 0;
 
-/** Tones of cut stone from one quarry, darkest to lightest and rose to honey: how far each stone strays. */
-export const STONE_TONES = { light: 0.195, warm: 0.09, blue: 0.175 } as const;
+/**
+ * Tones of cut stone from one quarry, darkest to lightest and rose to honey: how far each stone strays. `depth` is the
+ * colour that sun and air have brought out in it, as a multiple of the colour in the photograph. The photographs were
+ * taken in flat light. `relief` darkens what is darker than `face`, the brightness of a clean stone face, so that the
+ * joints and the tooling show under the noon sun.
+ */
+export const STONE_TONES = { light: 0.3, warm: 0.13, blue: 0.25, depth: 1.3, relief: 0.7, face: 0.7 } as const;
 /** How much light the darkest rain streak takes from a wall. */
 export const STREAK_DEPTH = 0.2;
+/** The smoothest that dry stone gets, and the share of its roughness that a full polish leaves at a grazing angle. */
+export const DRY_POLISH = { floor: 0.32, share: 0.48 } as const;
+/**
+ * The photograph of the carved gold holds less than half of the light that gold throws back, so whole walls looked like
+ * clay. `gain` lifts it, `power` sets the raised parts apart from the hollows around `mean`, and `most` is the light that
+ * beaten gold throws back. Hollows are `matt` times as rough as the photograph says, and raised parts `bright` times.
+ */
+export const CARVED_GOLD = { gain: 1.6, power: 0.65, mean: 0.43, most: 0.78, matt: 1.25, bright: 0.76 } as const;
+/**
+ * Hollows and joints lie in the shade of their own edges, in full sun too. The cavity map dims the light of the sky in
+ * them, and this is the share of it that dims the sun and the lamps as well. It draws the joints of the stones on a
+ * phone, which has no contact shade.
+ */
+export const CREVICE_SHADE = 0.75;
 
 /**
  * `tbStoneMove`: how far to move the texture coordinate `at`, so that its place shows another stone. `cell` gets the
@@ -359,6 +385,10 @@ export function addMacroVariation(
   const pomStrength = options?.pom ? 0.022 : 0.0;
   const isGold = options?.isGold === true;
   const stones = options?.stones === true && !isGold;
+  const polish = isGold ? 0 : options?.polish ?? 0;
+  /** The land of the eras (sand, hills, fields) comes without options, and brings its colour in the corners of the mesh. */
+  const land = !isGold && options === undefined;
+  const burnish = isGold ? options?.burnish ?? 0 : 0;
   const noiseTex = getSharedNoise2D();
   material.onBeforeCompile = function (this: THREE.MeshStandardMaterial | undefined, shader) {
     if (stones) {
@@ -377,6 +407,11 @@ export function addMacroVariation(
     shader.uniforms.uTbMacro = { value: new THREE.Vector2(amount, 1 / metres) };
     shader.uniforms.uTbMacroOpt = { value: new THREE.Vector2(roughAmount, weathering) };
     shader.uniforms.uTbPom = { value: pomStrength };
+    if (isGold) shader.uniforms.uTbBurnish = { value: burnish };
+    else {
+      shader.uniforms.uTbPolish = { value: polish };
+      shader.uniforms.uTbLand = { value: land && (this ?? material).vertexColors ? 1 : 0 };
+    }
     shader.uniforms.uTbMicroScale = { value: isGold ? 3.2 : 4.2 };
     shader.uniforms.uTbMicroNormal = isGold ? SHARED_DETAIL_MAPS.beatenGoldNormal : SHARED_DETAIL_MAPS.stoneMicroNormal;
     shader.uniforms.uTbDetailReady = SHARED_DETAIL_MAPS.ready;
@@ -412,7 +447,7 @@ export function addMacroVariation(
     let frag = shader.fragmentShader
       .replace('#include <common>',
         `#include <common>\nvarying vec3 vTbMacro;\nvarying vec3 vTbMacroN;\nuniform float uTbWeatherRain, uTbWeatherWet, uTbWeatherTime;\nuniform vec2 uTbMacro;\nuniform vec2 uTbMacroOpt;\nuniform float uTbPom;\nuniform float uTbPomScale;\nuniform float uTbMicroScale;\nuniform sampler2D uTbMicroNormal;\nuniform float uTbDetailReady;\n${GLSL_SAMPLE_NOISE_2D}
-${isGold ? '' : '#define TB_CLOUD_WORLD vTbMacro\n#define TB_CLOUD_MASONRY\n' + GLSL_CLOUD_SHADOW}
+${isGold ? 'uniform float uTbBurnish;' : 'uniform float uTbPolish;\nuniform float uTbLand;\n' + GLSL_LAND_LOOK + '\n#define TB_CLOUD_WORLD vTbMacro\n#define TB_CLOUD_MASONRY\n' + GLSL_CLOUD_SHADOW}
 ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE_LATTICE : ''}`);
 
     // Read a map at the moved place. Next to a joint the move jumps, so the mip level must come from the plain
@@ -480,7 +515,9 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
     frag = frag
       .replace('#include <map_fragment>', /* glsl */ `${pomHeader}
         ${sampleStone(THREE.ShaderChunk.map_fragment, 'map', 'vMapUv')}
-        ${isGold ? GLSL_GOLD_FLOOR : ''}
+        ${isGold ? `${GLSL_GOLD_FLOOR}
+        float tbGoldLuma = max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+        diffuseColor.rgb *= mix(1.0, min(${CARVED_GOLD.gain.toFixed(3)} * pow(tbGoldLuma / ${CARVED_GOLD.mean.toFixed(3)}, ${CARVED_GOLD.power.toFixed(3)}), ${CARVED_GOLD.most.toFixed(3)} / tbGoldLuma), uTbBurnish);` : ''}
         // Fast 2-tap texture macro noise + stochastic per-patch anti-tiling across huge Har HaBayis courts.
         vec2 tbMp = (vTbMacro.xz + vec2(vTbMacro.y * 0.61, -vTbMacro.y * 0.47)) * uTbMacro.y;
         vec2 tbPair = tbTexNoise2Pair(tbMp);
@@ -509,6 +546,9 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
             float tbRun = tbTexNoise2(vec2(tbAcross * 1.35, vTbMacro.y * 0.11 + 3.7)) * tbTexNoise2(vec2(tbAcross * 0.31 + 9.1, vTbMacro.y * 0.07));
             diffuseColor.rgb *= 1.0 - vec3(0.72, 0.86, 1.0) * (smoothstep(0.16, 0.62, tbRun) * tbWall * ${STREAK_DEPTH.toFixed(3)} * uTbMacroOpt.y);
           }
+          float tbFace = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          diffuseColor.rgb = max(mix(vec3(tbFace), diffuseColor.rgb, ${STONE_TONES.depth.toFixed(3)}), vec3(0.0))
+            * min(pow(max(tbFace, 1e-4) * ${(1 / STONE_TONES.face).toFixed(3)}, ${STONE_TONES.relief.toFixed(3)}), 1.0);
         }
         #endif` : ''}
         // Phase 2: distance-faded micro-grain mineral depth (zero moiré at distance).
@@ -571,11 +611,19 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
           float tbAsh = smoothstep(0.9, 1.65, tbTapD) * (1.0 - smoothstep(2.5, 3.45 + tbStoch * 0.35, tbTapD)) * tbUp;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.52, 0.49), tbAsh * 0.46);
         }`)
+      .replace('#include <color_fragment>', isGold ? '#include <color_fragment>' : /* glsl */ `#include <color_fragment>
+        if (uTbLand > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, tbLandLook(diffuseColor.rgb), smoothstep(0.35, 0.8, tbWorldN.y));`)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `${sampleStone(THREE.ShaderChunk.roughnessmap_fragment, 'roughnessMap', 'vRoughnessMapUv')}
         // Phase 2: distance-faded micro-roughness breakup (reuses tbMicro/tbGrainFade from map_fragment).
         roughnessFactor = clamp(roughnessFactor + (tbMicro - 0.5) * 0.09 * tbGrainFade * uTbMacroOpt.x, 0.04, 1.0);
         // Phase 6: wet stone drops roughness sharply for realistic specular sheen near Kiyor & water channel; worn steps subtly polish.
         roughnessFactor = max(0.04, roughnessFactor - tbWear * 0.14);
+        ${isGold ? `roughnessFactor *= mix(1.0, mix(${CARVED_GOLD.matt.toFixed(3)}, ${CARVED_GOLD.bright.toFixed(3)}, smoothstep(0.18, 0.62, tbGoldLuma)), uTbBurnish);` : `if (uTbPolish > 0.0) {
+          // Dry polish: worn stone mirrors the sky where the eye grazes it, and stays matt seen from above.
+          float tbGraze = 1.0 - abs(dot(tbWorldN, tbCamVec / max(tbCamDist, 1e-4)));
+          float tbSmooth = min(roughnessFactor, max(roughnessFactor * ${DRY_POLISH.share.toFixed(3)}, ${DRY_POLISH.floor.toFixed(3)}));
+          roughnessFactor = mix(roughnessFactor, tbSmooth, tbGraze * tbGraze * uTbPolish);
+        }`}
         roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.14), tbWet);
         // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
         #ifdef FLAT_SHADED
@@ -602,7 +650,6 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
           roughnessFactor = mix(roughnessFactor, 0.09, tbPool);
         }
         #endif`}`)
-      .replace('#include <aomap_fragment>', sampleStone(THREE.ShaderChunk.aomap_fragment, 'aoMap', 'vAoMapUv'))
       .replace('#include <metalnessmap_fragment>', sampleStone(THREE.ShaderChunk.metalnessmap_fragment, 'metalnessMap', 'vMetalnessMapUv'))
       .replace('#include <normal_fragment_maps>', /* glsl */ `${sampleStone(THREE.ShaderChunk.normal_fragment_maps, 'normalMap', 'vNormalMapUv')
         .replace(
@@ -646,7 +693,13 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
           directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
         #endif`,
       ))
-      .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+      .replace('#include <aomap_fragment>', /* glsl */ `${sampleStone(THREE.ShaderChunk.aomap_fragment, 'aoMap', 'vAoMapUv')}
+        ${isGold ? '' : `
+        #if defined( USE_AOMAP ) && !defined( TB_INDOOR_SURFACE )
+          float tbCrevice = mix(1.0, ambientOcclusion, ${CREVICE_SHADE.toFixed(3)});
+          reflectedLight.directDiffuse *= tbCrevice;
+          reflectedLight.directSpecular *= tbCrevice;
+        #endif`}
         #ifndef TB_INDOOR_SURFACE
         {
           vec3 tbFireView = -tbCamVec / max(tbCamDist, 1e-4);
@@ -662,15 +715,15 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
             float tbFogDist = length(tbFogRay);
             vec3 tbFogDir = tbFogRay / max(tbFogDist, 1e-6);
             float tbAlt = exp(-max(vTbMacro.y + 30.0, 0.0) * 0.0045);
-            float tbHaze = 1.0 - exp(-fogDensity * fogDensity * tbFogDist * tbFogDist * mix(0.65, 1.0, tbAlt));
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, tbHorizon(tbFogDir), tbHaze * smoothstep(60.0, 220.0, tbFogDist));
+            float tbDepthOfAir = tbAirDepth(fogDensity * tbFogDist, mix(0.65, 1.0, tbAlt)) * smoothstep(60.0, 220.0, tbFogDist);
+            gl_FragColor.rgb = tbAerial(gl_FragColor.rgb, tbFogDir, tbHorizon(tbFogDir), tbDepthOfAir);
           #endif
         #endif`);
 
     shader.fragmentShader = frag;
   };
   material.customProgramCacheKey = () => (stones ? 'tb-macro-stone' : isGold ? 'tb-macro-gold' : 'tb-macro');
-  material.userData.tsl = { kind: 'macro', amount, metres, roughAmount, weathering, pom: pomStrength > 0, isGold, stones };
+  material.userData.tsl = { kind: 'macro', amount, metres, roughAmount, weathering, pom: pomStrength > 0, isGold, stones, polish, burnish, land };
 }
 
 // ---------------------------------------------------------------------------
@@ -2047,12 +2100,12 @@ const parochesRecipe: Recipe = {
 };
 
 const RECIPES: Record<MaterialName, Recipe> = {
-  avneiShish: { size: 1024, bump: 9, painter: () => marblePainter(SHISH, 0.11), macro: [0.05, 9], macroOpt: { roughAmount: 0.65, weathering: 0.25 } },
-  avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
-  avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35 } },
-  marbleWaveWall: { size: 1024, bump: 10, cavity: 1.22, painter: marbleWaveWallPainter, macro: [0.08, 14], macroOpt: { roughAmount: 0.85, weathering: 0.65 } },
-  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0, pom: true, stones: true } },
-  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.11, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65, pom: true, stones: true } },
+  avneiShish: { size: 1024, bump: 9, painter: () => marblePainter(SHISH, 0.11), macro: [0.05, 9], macroOpt: { roughAmount: 0.65, weathering: 0.25, polish: 0.75 } },
+  avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35, polish: 0.75 } },
+  avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35, polish: 0.75 } },
+  marbleWaveWall: { size: 1024, bump: 10, cavity: 1.22, painter: marbleWaveWallPainter, macro: [0.08, 14], macroOpt: { roughAmount: 0.85, weathering: 0.65, polish: 0.7 } },
+  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0, pom: true, stones: true, polish: 0.35 } },
+  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.15, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65, pom: true, stones: true, polish: 0.8 } },
   altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5], macroOpt: { roughAmount: 0.6, weathering: 0.2, pom: true } },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {
@@ -2062,14 +2115,14 @@ const RECIPES: Record<MaterialName, Recipe> = {
       metal: 0.97, rough: 0.2, cells: 38, dent: 0.2, patinaAmount: 0.28, seed: 61,
     }),
   },
-  goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024), macro: [0.04, 8], macroOpt: { roughAmount: 0.35, weathering: 0.0, pom: true, isGold: true } },
+  goldCheruvimRelief: { size: 1024, bump: 24, cavity: 0.9, painter: () => reliefPainter(1024), macro: [0.04, 8], macroOpt: { roughAmount: 0.35, weathering: 0.0, pom: true, isGold: true, burnish: 1 } },
   corinthianBronze: {
     size: 512, bump: 7.6, cavity: 0.36,
     painter: () => metalPainter(hex('#CFA05A'), hex('#764D24'), {
       metal: 0.94, rough: 0.27, cells: 20, dent: 0.52, patinaAmount: 0.52, seed: 67, burnish: 0.75, oxidize: 0.65,
     }),
   },
-  lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4], macroOpt: { roughAmount: 0.85, weathering: 0.3, pom: true } },
+  lebanonCedar: { size: 1024, bump: 11, cavity: 1.0, painter: cedarPainter, macro: [0.10, 4], macroOpt: { roughAmount: 0.85, weathering: 0.3, pom: true, polish: 0.3 } },
   parochesTapestry: parochesRecipe,
   parochesBackTapestry: parochesRecipe,
   tashbetzLinen: { size: 1024, bump: 3.2, cavity: 0.45, painter: tashbetzPainter, cloth: { sheen: [1, 0.98, 0.94], amount: 0.25 } },

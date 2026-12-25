@@ -271,6 +271,17 @@ export const AGX_LOOK_GLSL = /* glsl */ `color = pow( max( color, vec3( 0.0 ) ),
 
 /** Compress only brilliant reflections before the ACES fit clamps them, retaining their colour ratios. */
 export const ACES_SHOULDER = { knee: 1.2, range: 6 } as const;
+/**
+ * The look on top of ACES, which the fast tiers use (AgX has `AGX_LOOK`). Those tiers have no contact shade, no bounce
+ * pass and no grade, so noon looked pale and flat on a phone. `contrast` deepens what is darker than `pivot`, and `toe`
+ * keeps the darkest shade open. `depth` adds colour to pale colours only: limestone turns honey, and the sky and the
+ * gold, which are deep already, stay as they are. `ACES_LOOK_GLSL` and `acesLook` in webgpuRuntime.ts both use it.
+ */
+export const ACES_LOOK = { contrast: 0.24, toe: 0.14, pivot: 0.74, depth: 0.6 } as const;
+export const ACES_LOOK_GLSL = /* glsl */ `color = clamp( ACESOutputMat * color, 0.0, 1.0 );
+	color *= pow( ( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) + ${ACES_LOOK.toe.toFixed(3)} ) / ${(ACES_LOOK.pivot + ACES_LOOK.toe).toFixed(3)}, ${ACES_LOOK.contrast.toFixed(3)} );
+	float tbPale = min( color.r, min( color.g, color.b ) ) / max( max( color.r, max( color.g, color.b ) ), 1e-4 );
+	color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.0 + ${ACES_LOOK.depth.toFixed(3)} * tbPale * tbPale ), vec3( 0.0 ) );`;
 
 /**
  * Polished gold throws back all of the red light, 77% of the green and 34% of the blue (measured, linear). The
@@ -448,6 +459,41 @@ export const SHARED_HORIZON_UNIFORMS: {
   uHorizonAnti: { value: new THREE.Color(0.68, 0.78, 0.92) },
 };
 
+/**
+ * The air between the eye and a far hill. Air does not cover every colour alike. Away from the sun it scatters blue
+ * first, so the ridges turn to slate. Towards the sun the coarse dust passes the low, golden light on.
+ * `away` and `toward` are how fast red, green and blue fade. `slate` and `gold` tint the light of the air at middle
+ * distance. The tint is gone where the land has faded fully, so the last hills still meet the sky in the colour of the
+ * horizon. `day` is the brightness of the horizon over which the tint comes in: at night the air is only dark.
+ * Fog that grows with the square of the distance leaves the near ridges bare and drowns the last ones. `near` adds a
+ * part that grows evenly, from `clear` on (both in units of fog density times metres), so each ridge stands apart.
+ * `GLSL_HORIZON` and `aerialNode` in tslShaders.ts both use these numbers.
+ */
+export const AERIAL_LIGHT = {
+  away: [0.92, 1, 1.12],
+  toward: [1.12, 1.02, 0.86],
+  slate: [0.68, 0.76, 0.88],
+  gold: [1.12, 0.94, 0.66],
+  tint: 0.85,
+  day: [0.1, 0.38],
+  near: 0.7,
+  clear: 0.045,
+} as const;
+/**
+ * Open land: `depth` is how much colour the soil, the straw and the scrub have, `relief` how far patches that are darker
+ * or lighter than `mean` (the brightness of dry earth) stand apart from it, `most` the brightest that they may get.
+ */
+export const GROUND_LOOK = { depth: 1.2, relief: 0.6, mean: 0.36, most: 1.25 } as const;
+/** `tbLandLook`: the colour of open land from its painted colour. The TSL twin is `landLook` in tslShaders.ts. */
+export const GLSL_LAND_LOOK = /* glsl */ `
+vec3 tbLandLook(vec3 painted) {
+  float tbLight = max(dot(painted, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+  return max(mix(vec3(tbLight), painted, ${GROUND_LOOK.depth.toFixed(3)}), vec3(0.0))
+    * min(pow(tbLight / ${GROUND_LOOK.mean.toFixed(3)}, ${GROUND_LOOK.relief.toFixed(3)}), ${GROUND_LOOK.most.toFixed(3)});
+}
+`;
+const glslVec3 = (v: readonly [number, number, number]): string => `vec3(${v.map((n) => n.toFixed(3)).join(', ')})`;
+
 /** Horizon colour. Sky and distance haze share it, so hills and distant masonry fade into the sky without a line. */
 export const GLSL_HORIZON = /* glsl */ `
 uniform vec3 uGlowDirection;
@@ -463,6 +509,23 @@ float tbHorizonCosine(vec3 d) {
 vec3 tbHorizon(vec3 d) {
   float g = tbHorizonCosine(d);
   return mix(uHorizonAnti, uHorizonSun, pow(g * 0.5 + 0.5, 3.5));
+}
+// 0 away from the glow, 1 towards it.
+float tbSunward(vec3 d) {
+  float g = tbHorizonCosine(d) * 0.5 + 0.5;
+  return g * g;
+}
+// How much air lies in the way. \`reach\` is the fog density times the distance, \`thin\` the share left at that height.
+float tbAirDepth(float reach, float thin) {
+  return (reach * reach + ${AERIAL_LIGHT.near.toFixed(3)} * max(reach - ${AERIAL_LIGHT.clear.toFixed(3)}, 0.0)) * thin;
+}
+// The colour of what stands behind an optical depth of air. See AERIAL_LIGHT.
+vec3 tbAerial(vec3 seen, vec3 d, vec3 air, float optical) {
+  float toSun = tbSunward(d);
+  vec3 left = exp(-optical * mix(${glslVec3(AERIAL_LIGHT.away)}, ${glslVec3(AERIAL_LIGHT.toward)}, toSun));
+  float day = smoothstep(${AERIAL_LIGHT.day[0].toFixed(3)}, ${AERIAL_LIGHT.day[1].toFixed(3)}, dot(air, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 tint = mix(${glslVec3(AERIAL_LIGHT.slate)}, ${glslVec3(AERIAL_LIGHT.gold)}, toSun);
+  return mix(air * mix(vec3(1.0), tint, left.g * day * ${AERIAL_LIGHT.tint.toFixed(3)}), seen, left);
 }
 `;
 
