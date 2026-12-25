@@ -1442,68 +1442,68 @@ const modernSleeveShape = (detail: MeshDetail): THREE.BufferGeometry =>
     })
     .build();
 
-/** Modern Bayis Shlishi modest ankle/floor-length Yom Tov dress: gentle A-line skirt flare, waist seam, modest bodice & jewel neckline (no tzitzis). */
+/** Modern Bayis Shlishi modest floor-length Yom Tov dress/coat: loose straight/A-line drape covering the form and ankles (zero pinched hourglass waist or exposed form, no tzitzis). */
 function modernWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
-  const skirtRipple = (ring: number, a: number): number => 1 + (0.044 * (1 - ring / 4.2)) * cos(8 * a + ring * 0.24);
+  const skirtRipple = (ring: number, a: number): number => 1 + (0.040 * (1 - ring / 4.2)) * cos(8 * a + ring * 0.24);
   const shape = new Shape()
     .loft([
-      { y: 0.10, w: 0.54, d: 0.48, c: shade(WHITE, 0.78) },
-      { y: 0.58, w: 0.475, d: 0.415, c: shade(WHITE, 0.86) },
-      { y: 1.06, w: 0.415, d: 0.355, c: shade(WHITE, 0.91) },
-      { y: 1.52, w: 0.368, d: 0.30, c: shade(WHITE, 0.93) },
-      { y: 1.92, w: 0.285, d: 0.225, c: shade(WHITE, 0.90) },
+      { y: 0.04, w: 0.56, d: 0.50, c: shade(WHITE, 0.78) },
+      { y: 0.56, w: 0.50, d: 0.44, c: shade(WHITE, 0.86) },
+      { y: 1.08, w: 0.45, d: 0.39, c: shade(WHITE, 0.91) },
+      { y: 1.54, w: 0.405, d: 0.345, c: shade(WHITE, 0.93) },
+      { y: 1.92, w: 0.368, d: 0.308, c: shade(WHITE, 0.91) },
     ], sides, { paint: folds(0.11), ripple: skirtRipple })
-    // Subtle tailored waist seam / fabric belt
+    // Gentle loose fabric seam (un-cinched, preserving modest straight/A-line silhouette)
     .loft([
-      { y: 1.90, w: 0.296, d: 0.236, c: shade(WHITE, 0.68) },
-      { y: 1.96, w: 0.304, d: 0.244, c: shade(WHITE, 0.60) },
-      { y: 2.02, w: 0.296, d: 0.236, c: shade(WHITE, 0.68) },
-    ], sides, { color: shade(WHITE, 0.64) })
-    // Modest tailored bodice with jewel/round neckline
+      { y: 1.90, w: 0.372, d: 0.312, c: shade(WHITE, 0.76) },
+      { y: 1.96, w: 0.374, d: 0.314, c: shade(WHITE, 0.72) },
+      { y: 2.02, w: 0.372, d: 0.312, c: shade(WHITE, 0.76) },
+    ], sides, { color: shade(WHITE, 0.74) })
+    // Loose modest upper coat/dress drape with high jewel neckline (zero chest/form contour)
     .loft([
-      { y: 2.00, w: 0.288, d: 0.228, c: shade(WHITE, 0.92) },
-      { y: 2.38, w: 0.352, d: 0.258, z: 0.015, c: shade(WHITE, 0.98) },
-      { y: 2.66, w: 0.372, d: 0.232, z: 0.005 },
-      { y: 2.86, w: 0.218, d: 0.168, z: 0.01, c: shade(WHITE, 0.95) },
-    ], sides, { paint: folds(0.05), top: 3.03, topAt: 0.01 })
-    // Modest jewel/round neckline collar trim (clears sloped bodice cone without z-fighting)
+      { y: 2.00, w: 0.368, d: 0.306, c: shade(WHITE, 0.93) },
+      { y: 2.38, w: 0.372, d: 0.284, z: 0.002, c: shade(WHITE, 0.97) },
+      { y: 2.66, w: 0.378, d: 0.254, z: 0.002 },
+      { y: 2.86, w: 0.224, d: 0.176, z: 0.006, c: shade(WHITE, 0.95) },
+    ], sides, { paint: folds(0.05), top: 3.03, topAt: 0.006 })
+    // High modest jewel/round neckline collar trim
     .loft([
-      { y: 2.84, w: 0.232, d: 0.180, z: 0.012, c: shade(SHIRT_WHITE, 0.92) },
-      { y: 2.91, w: 0.208, d: 0.164, z: 0.012, c: shade(SHIRT_WHITE, 0.97) },
-    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 2.93, topAt: 0.012 });
+      { y: 2.84, w: 0.236, d: 0.186, z: 0.008, c: shade(SHIRT_WHITE, 0.92) },
+      { y: 2.91, w: 0.212, d: 0.170, z: 0.008, c: shade(SHIRT_WHITE, 0.97) },
+    ], detailSides(detail, 6, 10, 16), { color: SHIRT_WHITE, dye: 0, top: 2.93, topAt: 0.008 });
   return shape.build();
 }
 
-/** Biblical & Second Temple women's attire: full-length pleated tunic, knotted woven sash, neckline collar hem & softly draped outer shawl/mantle (radid / himation) with indigo border stripe. */
+/** Biblical & Second Temple women's attire: loose floor-length pleated robe, relaxed woven girdle, high neckline & full outer shawl/mantle (radid) preserving tzni'us. */
 function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
-  const skirtRipple = (ring: number, a: number): number => 1 + (0.048 * (1 - ring / 4.2)) * cos(9 * a + ring * 0.28);
+  const skirtRipple = (ring: number, a: number): number => 1 + (0.044 * (1 - ring / 4.2)) * cos(9 * a + ring * 0.28);
   const shape = new Shape()
     .loft([
-      { y: 0.08, w: 0.52, d: 0.46, c: shade(WHITE, 0.74) },
-      { y: 0.56, w: 0.46, d: 0.40, c: shade(WHITE, 0.85) },
-      { y: 1.06, w: 0.41, d: 0.35, c: shade(WHITE, 0.90) },
-      { y: 1.54, w: 0.37, d: 0.30, c: shade(WHITE, 0.91) },
-      { y: 1.94, w: 0.30, d: 0.24, c: shade(WHITE, 0.88) },
+      { y: 0.04, w: 0.55, d: 0.49, c: shade(WHITE, 0.74) },
+      { y: 0.56, w: 0.49, d: 0.43, c: shade(WHITE, 0.85) },
+      { y: 1.08, w: 0.445, d: 0.385, c: shade(WHITE, 0.90) },
+      { y: 1.54, w: 0.405, d: 0.345, c: shade(WHITE, 0.91) },
+      { y: 1.94, w: 0.372, d: 0.312, c: shade(WHITE, 0.89) },
     ], sides, { paint: folds(0.13), ripple: skirtRipple })
-    // Woven waist girdle
+    // Relaxed woven waist band (loose, un-cinched)
     .loft([
-      { y: 1.90, w: 0.315, d: 0.252, c: shade(TURBAN, 0.86) },
-      { y: 1.98, w: 0.322, d: 0.258, c: TURBAN },
-      { y: 2.06, w: 0.315, d: 0.252, c: shade(TURBAN, 0.86) },
+      { y: 1.90, w: 0.378, d: 0.318, c: shade(TURBAN, 0.86) },
+      { y: 1.98, w: 0.382, d: 0.322, c: TURBAN },
+      { y: 2.06, w: 0.378, d: 0.318, c: shade(TURBAN, 0.86) },
     ], sides, { color: TURBAN, dye: 0.32 })
-    // Upper pleated tunic bodice
+    // Loose upper pleated robe (zero form-fitting contour)
     .loft([
-      { y: 2.04, w: 0.305, d: 0.245, c: shade(WHITE, 0.92) },
-      { y: 2.40, w: 0.356, d: 0.262, z: 0.012, c: shade(WHITE, 0.96) },
-      { y: 2.66, w: 0.378, d: 0.238, z: 0.005 },
-      { y: 2.86, w: 0.225, d: 0.175, z: 0.01, c: shade(WHITE, 0.94) },
-    ], sides, { paint: folds(0.06), top: 3.03, topAt: 0.01 })
+      { y: 2.04, w: 0.372, d: 0.310, c: shade(WHITE, 0.92) },
+      { y: 2.40, w: 0.376, d: 0.288, z: 0.002, c: shade(WHITE, 0.96) },
+      { y: 2.66, w: 0.382, d: 0.258, z: 0.002 },
+      { y: 2.86, w: 0.228, d: 0.180, z: 0.006, c: shade(WHITE, 0.94) },
+    ], sides, { paint: folds(0.06), top: 3.03, topAt: 0.006 })
     // Clean woven neckline collar hem
     .loft([
-      { y: 2.84, w: 0.232, d: 0.182, z: 0.011, c: shade(TURBAN, 0.90) },
-      { y: 2.91, w: 0.204, d: 0.164, z: 0.011, c: TURBAN },
+      { y: 2.84, w: 0.236, d: 0.188, z: 0.008, c: shade(TURBAN, 0.90) },
+      { y: 2.91, w: 0.208, d: 0.170, z: 0.008, c: TURBAN },
     ], detailSides(detail, 6, 10, 16), { color: TURBAN, dye: 0.28 });
 
   if (detail !== 'far') {
@@ -1512,12 +1512,12 @@ function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
       { y: 1.92, w: 0.044, d: 0.036, c: shade(TURBAN, 0.90) },
       { y: 1.98, w: 0.056, d: 0.044, c: TURBAN },
       { y: 2.04, w: 0.042, d: 0.034, c: shade(TURBAN, 0.92) },
-    ], 6, { color: TURBAN, dye: 0.30, base: true, top: 2.06, at: spot(0.11, 0, 0.254) });
+    ], 6, { color: TURBAN, dye: 0.30, base: true, top: 2.06, at: spot(0.11, 0, 0.318) });
     for (const [dx, yEnd] of [[-0.020, 1.46], [0.022, 1.36]] as const) {
       shape.loft([
         { y: yEnd, w: 0.026, d: 0.016, c: shade(TURBAN, 0.88) },
         { y: 1.95, w: 0.022, d: 0.014, c: TURBAN },
-      ], 6, { color: TURBAN, dye: 0.30, base: true, at: spot(0.11 + dx, 0, 0.262) });
+      ], 6, { color: TURBAN, dye: 0.30, base: true, at: spot(0.11 + dx, 0, 0.324) });
     }
   }
 
@@ -2784,8 +2784,12 @@ class Person {
       stage.slot('sleeve', dye, altColor);
       stage.slot('sleeve', dye, altColor);
     }
-    this.feet = walks ? stage.slot('foot', skin, skin) : -1;
-    if (walks) stage.slot('foot', skin, skin);
+    // Women wear opaque dark non-leather stockings/socks on Har HaBayis (halachically permitted cloth, tzni'us feet coverage).
+    const footColor: RGB = meta.isWoman
+      ? (stage.era === 'bayis_shlishi' ? linear(0x231f20) : linear(0x3a322a))
+      : skin;
+    this.feet = walks ? stage.slot('foot', footColor, footColor) : -1;
+    if (walks) stage.slot('foot', footColor, footColor);
   }
 }
 

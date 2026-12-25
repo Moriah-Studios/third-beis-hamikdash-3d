@@ -179,13 +179,18 @@ function buildSculptedTorsoHead(
   const sashC = opts.modern ? rgbOf(0x14151a) : rgbOf(0x7c412b);
   const waist = opts.seated ? 0.50 : 0.88;
 
-  // Contoured torso + shoulders (or skirt down to ankles when wearing robe/dress)
+  // Contoured torso + shoulders (loose floor-sweeping skirt when wearing modest dress/robe)
   const coatDye = opts.tzitzis === undefined ? 0 : 1;
   if (!opts.seated && (!opts.modern || opts.dress)) {
+    const hemY = opts.dress ? 0.05 : 0.14;
+    const hemRx = opts.dress ? 0.245 : 0.23;
+    const hemRz = opts.dress ? 0.21 : 0.19;
+    const waistRx = opts.dress ? 0.205 : 0.175;
+    const waistRz = opts.dress ? 0.175 : 0.14;
     loft.loft([
-      { y: 0.14, rx: 0.23, rz: 0.19, c: shadeRgb(coat, 0.78), wave: 0.045 },
-      { y: 0.52, rx: 0.20, rz: 0.165, c: shadeRgb(coat, 0.88), wave: 0.03 },
-      { y: waist, rx: 0.175, rz: 0.14, c: shadeRgb(coat, 0.92) },
+      { y: hemY, rx: hemRx, rz: hemRz, c: shadeRgb(coat, 0.78), wave: 0.045 },
+      { y: 0.50, rx: opts.dress ? 0.225 : 0.20, rz: opts.dress ? 0.19 : 0.165, c: shadeRgb(coat, 0.88), wave: 0.03 },
+      { y: waist, rx: waistRx, rz: waistRz, c: shadeRgb(coat, 0.92) },
     ], 10, { dye: coatDye });
   }
   if (opts.modern && !opts.dress) {
@@ -212,8 +217,16 @@ function buildSculptedTorsoHead(
       { y: waist + 0.36, rx: 0.056, rz: 0.025, z: 0.128, c: rgbOf(wool) },
       { y: waist + 0.56, rx: 0.068, rz: 0.030, z: 0.105, c: rgbOf(wool) },
     ], 6);
+  } else if (opts.dress) {
+    // Loose modest floor-length dress/overcoat with zero pinched waist or form definition
+    loft.loft([
+      { y: waist - 0.02, rx: 0.206, rz: 0.176, c: shadeRgb(coat, 0.90) },
+      { y: waist + 0.34, rx: 0.208, rz: 0.166, c: shadeRgb(coat, 0.96) },
+      { y: waist + 0.50, rx: 0.212, rz: 0.142, c: coat },
+      { y: waist + 0.58, rx: 0.120, rz: 0.098, c: shadeRgb(coat, 0.95) },
+    ], 10, { top: waist + 0.62, topColor: shadeRgb(coat, 0.9), dye: coatDye });
   } else {
-    // Ancient Judean tunic / modest dress + woven sash + tapered tallit shoulder drape
+    // Ancient Judean tunic + woven sash + tapered tallit shoulder drape
     loft.loft([
       { y: waist - 0.03, rx: 0.178, rz: 0.145, c: shadeRgb(sashC, 0.9) },
       { y: waist + 0.04, rx: 0.180, rz: 0.146, c: sashC },
@@ -224,7 +237,7 @@ function buildSculptedTorsoHead(
       { y: waist + 0.50, rx: 0.212, rz: 0.130, c: coat },
       { y: waist + 0.58, rx: 0.118, rz: 0.094, c: shadeRgb(coat, 0.95) },
     ], 10, { top: waist + 0.62, topColor: shadeRgb(coat, 0.9), dye: coatDye });
-    if (!opts.modern && !opts.dress) {
+    if (!opts.modern) {
       loft.drape(coat, linenC, stripeC);
     }
   }
@@ -606,8 +619,9 @@ export function buildJerusalemPilgrims(
     rArm.translate(-0.22, waist + 0.50, 0);
     armGeo.dispose();
 
-    const footHex = barefoot ? skinHex : 0x3b2a1e;
-    const legHex = modern && !dress ? ink : skinHex;
+    // Women always wear opaque dark modest stockings & closed footwear in the city (never bare skin legs).
+    const footHex = dress ? (modern ? 0x241d18 : 0x4a3525) : barefoot ? skinHex : 0x3b2a1e;
+    const legHex = dress ? (modern ? 0x242022 : 0x3a3028) : modern ? ink : skinHex;
     const legGeo = buildSculptedLeg(legHex, footHex);
     const lLeg = legGeo.clone();
     if (seated) { lLeg.rotateX(-1.35); lLeg.translate(0.095, waist, 0.04); }
@@ -740,7 +754,8 @@ export function buildJerusalemPilgrims(
         ? (dress ? MODERN_WOMEN[(idx >> 2) % MODERN_WOMEN.length]! : groupStyle === 6 ? YERUSHALMI_GOLD : MODERN_SUITS[(groupStyle + idx) % MODERN_SUITS.length]!)
         : ANCIENT_COATS[(groupStyle + idx) % ANCIENT_COATS.length]!;
       const sleeveHex = modern && !dress && groupStyle === 1 ? wool : coat;
-      const legHex = modern && !dress ? ink : SKIN_PALETTE[idx % SKIN_PALETTE.length]!;
+      // Women always wear opaque dark modest tights/stockings beneath floor-length dresses (never bare skin legs).
+      const legHex = dress ? (modern ? 0x242022 : 0x3a3028) : modern ? ink : SKIN_PALETTE[idx % SKIN_PALETTE.length]!;
       pendingWalkers.push({ w, archetype, coat, legHex, sleeveHex });
     }
 

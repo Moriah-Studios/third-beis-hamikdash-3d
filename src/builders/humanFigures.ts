@@ -1804,13 +1804,14 @@ function buildDressSet(
       ),
     );
   } else {
-    // Full-length gravity-draped pleated robe (`plainSheet` — identical anatomical contour to `kohanim.ts`!)
+    // Full-length gravity-draped pleated robe (`plainSheet` — women's garments drape loosely to the floor for tzni'us)
     torsoClothParts.push(
       addClothWeave(
         plainSheet({
           from: 1.476,
-          to: seated ? 0.78 : 0.065,
+          to: seated ? 0.78 : isWoman ? 0.032 : 0.065,
           seed: isKohen ? 1 : isKing ? 3 : 2,
+          out: isWoman ? 0.028 : 0,
           rows: seated ? 10 : 13,
           cols: 36,
           edges: seated ? [] : isLevi ? [0.185, 0.15, 0.125, 0.11, 1.452] : isWoman ? [0.16, 0.11] : [0.145, 0.105],
@@ -1968,86 +1969,61 @@ function buildDressSet(
         plainSheet({ from: 1.09, to: 0.99, seed: 0, out: 0.018, rows: 4, cols: 24, flat: true, tint: () => GOLD_RGB }),
       );
     } else if (dress === 'woman_modern') {
-      // Contemporary modest Yom Tov tailored cardigan/jacket bodice & clean waist belt
+      // Contemporary modest Yom Tov loose long overcoat/cardigan (un-cinched, covering form cleanly past knees)
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
             from: 1.476,
-            to: seated ? 0.88 : 0.92,
+            to: seated ? 0.78 : 0.48,
             seed: 2,
-            out: 0.020,
-            theta: [0.24, TAU - 0.24],
-            rows: 7,
+            out: 0.046,
+            theta: [0.18, TAU - 0.18],
+            rows: 10,
             cols: 36,
             tint: (y, theta) => {
-              const nearLapel = theta < 0.34 || theta > TAU - 0.34;
-              return nearLapel ? shade(modernWomanPal.jacket, 0.86) : y < 0.96 ? modernWomanPal.belt : modernWomanPal.jacket;
+              const nearLapel = theta < 0.28 || theta > TAU - 0.28;
+              return nearLapel ? shade(modernWomanPal.jacket, 0.88) : y < 0.54 ? shade(modernWomanPal.jacket, 0.90) : modernWomanPal.jacket;
             },
           }),
           0.03,
         ),
-        plainSheet({ from: 1.04, to: 0.97, seed: 0, out: 0.019, rows: 4, cols: 24, flat: true, tint: () => modernWomanPal.belt }),
       );
     } else if (dress === 'woman_sheni') {
-      // Second Temple Judean woman: draped outer mantle/shawl with woven hem band + modest waist sash
+      // Second Temple Judean woman: loose draped outer mantle/shawl with woven hem band (un-cinched tzni'us silhouette)
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
             from: 1.476,
-            to: seated ? 0.78 : 0.42,
+            to: seated ? 0.78 : 0.38,
             seed: 2,
-            out: 0.032,
-            theta: [0.32, TAU - 0.32],
+            out: 0.048,
+            theta: [0.22, TAU - 0.22],
             rows: 10,
             cols: 36,
             tint: (y, theta) => {
-              const border = y < 0.49 || theta < 0.44 || theta > TAU - 0.44;
+              const border = y < 0.45 || theta < 0.36 || theta > TAU - 0.36;
               return border ? sheniWomanPal.trim : sheniWomanPal.mantle;
             },
           }),
           0.04,
         ),
-        plainSheet({ from: 1.07, to: 0.98, seed: 0, out: 0.016, rows: 4, cols: 24, flat: true, tint: () => sheniWomanPal.sash }),
       );
-      if (!seated) {
-        const wKnot = new THREE.SphereGeometry(0.022, 8, 6);
-        wKnot.scale(1.1, 0.88, 0.76);
-        wKnot.translate(0.068, 1.015, 0.148);
-        torsoClothParts.push(normalizeGeo(wKnot, sheniWomanPal.sash));
-        for (const [dx, len] of [[-0.014, 0.24], [0.014, 0.29]] as const) {
-          const wTail = new THREE.CylinderGeometry(0.011, 0.015, len, 6);
-          wTail.translate(0.068 + dx, 1.00 - len * 0.5, 0.152);
-          torsoClothParts.push(normalizeGeo(wTail, shade(sheniWomanPal.sash, dx < 0 ? 0.94 : 1.02)));
-        }
-      }
     } else if (isWoman) {
-      // Draped modest shawl over shoulders & gold waist sash (Biblical / Shiloh)
+      // Loose draped modest shawl/radid over shoulders & torso (Biblical / Shiloh)
       torsoClothParts.push(
         addClothWeave(
           plainSheet({
             from: 1.476,
-            to: 1.10,
+            to: seated ? 0.78 : 0.62,
             seed: 2,
-            out: 0.032,
-            rows: 7,
+            out: 0.048,
+            rows: 9,
             cols: 36,
-            tint: (y) => (y < 1.15 ? GOLD_RGB : LINEN_WARM),
+            tint: (y) => (y < 0.68 ? GOLD_RGB : LINEN_WARM),
           }),
           0.035,
         ),
-        plainSheet({ from: 1.08, to: 0.99, seed: 0, out: 0.016, rows: 4, cols: 24, flat: true, tint: () => GOLD_RGB }),
       );
-      if (!seated) {
-        const wKnot = new THREE.SphereGeometry(0.022, 8, 6);
-        wKnot.scale(1.1, 0.88, 0.76);
-        wKnot.translate(0.068, 1.025, 0.148);
-        torsoClothParts.push(normalizeGeo(wKnot, GOLD_RGB));
-        for (const [dx, len] of [[-0.013, 0.23], [0.013, 0.28]] as const) {
-          const wTail = new THREE.CylinderGeometry(0.011, 0.014, len, 6);
-          wTail.translate(0.068 + dx, 1.01 - len * 0.5, 0.152);
-          torsoClothParts.push(normalizeGeo(wTail, GOLD_RGB));
-        }
-      }
     } else {
       // Tannaim & historical pilgrims: draped Tallit mantle with crisp paired Techeiles/dark-indigo border stripes + knotted waist sash + 4 corner tzitzis!
       const tallitRgb = isSage || dress === 'civilian_sheni'
@@ -2291,8 +2267,13 @@ function buildDressSet(
   rightHand.translate(0, -MAN.foreArm, 0);
 
   // `plainFoot` has sole at y = 0; translate relative to knee joint (y = TORSO_PIVOT_Y - KNEE_DROP) and bind to shin bones 9/10.
-  const leftFoot = tagSurf(plainFoot(true, skin), SURF_SKIN);
-  const rightFoot = tagSurf(plainFoot(false, skin), SURF_SKIN);
+  // Women wear opaque dark non-leather stockings/socks (tzni'us feet coverage, halachically permitted on Har HaBayis).
+  const footRgb: RGB = isWoman
+    ? (dress === 'woman_modern' ? linear(0x221f22) : linear(0x3b3129))
+    : skin;
+  const footSurf = isWoman ? SURF_CLOTH : SURF_SKIN;
+  const leftFoot = tagSurf(plainFoot(true, footRgb), footSurf);
+  const rightFoot = tagSurf(plainFoot(false, footRgb), footSurf);
   if (seated) {
     leftFoot.rotateY(0.12);
     leftFoot.translate(0, -(TORSO_PIVOT_Y - KNEE_DROP), 0.48);
