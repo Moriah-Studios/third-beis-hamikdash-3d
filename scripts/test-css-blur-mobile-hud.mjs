@@ -717,6 +717,107 @@ async function main() {
           if (pill) pill.hidden = false;
         });
 
+        // 5b2. Portrait 390x844 OPEN DRAWER checks (EN & HE RTL):
+        //      .ir-pill must hide via display:none (never opacity:0 alone), never cover Explore cards,
+        //      and never intercept taps on Settings [data-ref="langSelect"].
+        {
+          // Explore bottom sheet
+          await page.click('[data-rail="explore"]');
+          await page.waitForSelector('.hud.has-drawer .hud-drawer', { state: 'visible', timeout: 10_000 });
+          await page.waitForTimeout(300);
+
+          const exploreCheck = await page.evaluate(() => {
+            const pill = document.querySelector('.ir-pill');
+            const drawer = document.querySelector('.hud-drawer');
+            const head = drawer?.querySelector('.hud-drawer-head');
+            const pillCs = pill ? getComputedStyle(pill) : null;
+            const pillRect = pill ? pill.getBoundingClientRect() : null;
+            const drawerRect = drawer ? drawer.getBoundingClientRect() : null;
+            const clipTop = head ? head.getBoundingClientRect().bottom + 4 : (drawerRect?.top ?? 0) + 4;
+            const clipBottom = (drawerRect?.bottom ?? window.innerHeight) - 4;
+            const cards = [...document.querySelectorAll('.hud-drawer .awe-card[data-awe]')];
+            const testedCards = [];
+            for (const card of cards) {
+              const r = card.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0) continue;
+              const visTop = Math.max(r.top, clipTop);
+              const visBottom = Math.min(r.bottom, clipBottom);
+              if (visBottom - visTop < 24) continue;
+              const cx = r.left + r.width / 2;
+              const cy = (visTop + visBottom) / 2;
+              const topEl = document.elementFromPoint(cx, cy);
+              const ok = Boolean(topEl && (topEl === card || card.contains(topEl)));
+              testedCards.push({
+                id: card.getAttribute('data-awe'),
+                rect: { top: Math.round(r.top), bottom: Math.round(r.bottom) },
+                ok,
+                hit: topEl ? `${topEl.tagName}.${topEl.className}` : 'null',
+              });
+            }
+            return {
+              pillDisplay: pillCs?.display ?? 'missing',
+              pillWidth: pillRect ? Math.round(pillRect.width) : 0,
+              pillHeight: pillRect ? Math.round(pillRect.height) : 0,
+              testedCards,
+            };
+          });
+          assert.equal(exploreCheck.pillDisplay, 'none', `portrait-${locale.lang} Explore drawer: expected .ir-pill display:none`);
+          assert.equal(exploreCheck.pillWidth, 0, `portrait-${locale.lang} Explore drawer: expected .ir-pill width 0`);
+          assert.equal(exploreCheck.pillHeight, 0, `portrait-${locale.lang} Explore drawer: expected .ir-pill height 0`);
+          assert.ok(exploreCheck.testedCards.length >= 1, `portrait-${locale.lang} Explore drawer: expected >= 1 visible Explore .awe-card[data-awe] card`);
+          for (const card of exploreCheck.testedCards) {
+            assert.ok(
+              card.ok,
+              `portrait-${locale.lang} Explore drawer card "${card.id}" (${card.rect.top}..${card.rect.bottom}) covered by ${card.hit}`,
+            );
+          }
+          await takeShot(page, `03b_mobile_portrait_390x844_${locale.lang}_explore_drawer`);
+
+          // Settings bottom sheet: verify language selector is unobstructed & hit-testable (never intercepted by .ir-pill)
+          await page.click('[data-rail="settings"]');
+          await page.waitForSelector('.hud-drawer [data-ref="langSelect"]', { state: 'visible', timeout: 10_000 });
+          await page.waitForTimeout(300);
+
+          const settingsPill = await page.evaluate(() => {
+            const pill = document.querySelector('.ir-pill');
+            const sel = document.querySelector('.hud-drawer [data-ref="langSelect"]');
+            const drawer = document.querySelector('.hud-drawer');
+            const head = drawer?.querySelector('.hud-drawer-head');
+            if (sel && drawer) {
+              const sr = sel.getBoundingClientRect();
+              const clipTop = head ? head.getBoundingClientRect().bottom + 4 : drawer.getBoundingClientRect().top + 4;
+              const clipBottom = drawer.getBoundingClientRect().bottom - 4;
+              if (sr.top < clipTop || sr.bottom > clipBottom) {
+                sel.scrollIntoView({ block: 'center', behavior: 'instant' });
+              }
+            }
+            const cs = pill ? getComputedStyle(pill) : null;
+            const r = pill ? pill.getBoundingClientRect() : null;
+            return {
+              display: cs?.display ?? 'missing',
+              width: r ? Math.round(r.width) : 0,
+              height: r ? Math.round(r.height) : 0,
+            };
+          });
+          assert.equal(settingsPill.display, 'none', `portrait-${locale.lang} Settings drawer: expected .ir-pill display:none`);
+          assert.equal(settingsPill.width, 0, `portrait-${locale.lang} Settings drawer: expected .ir-pill width 0`);
+          assert.equal(settingsPill.height, 0, `portrait-${locale.lang} Settings drawer: expected .ir-pill height 0`);
+          await assertHitTestable(page, '.hud-drawer [data-ref="langSelect"]', `portrait-${locale.lang} Settings language selector`);
+          await takeShot(page, `03c_mobile_portrait_390x844_${locale.lang}_settings_drawer`);
+
+          // Close drawer and verify .ir-pill returns cleanly to visible
+          await page.click('[data-ref="inspectorClose"]');
+          await page.waitForTimeout(250);
+          const restoredPill = await page.evaluate(() => {
+            const pill = document.querySelector('.ir-pill');
+            const cs = pill ? getComputedStyle(pill) : null;
+            const r = pill ? pill.getBoundingClientRect() : null;
+            return { display: cs?.display ?? 'missing', width: r ? Math.round(r.width) : 0, height: r ? Math.round(r.height) : 0 };
+          });
+          assert.notEqual(restoredPill.display, 'none', `portrait-${locale.lang}: expected .ir-pill to reappear after closing drawer`);
+          assert.ok(restoredPill.width > 0 && restoredPill.height > 0, `portrait-${locale.lang}: expected non-zero .ir-pill rect after closing drawer`);
+        }
+
         // 5c. Mobile blur gating on real mobile DOM (incl. bottom-sheet .hud-drawer & compact .temple-minimap)
         if (locale.testBlur) {
           const preDrawerSels = [

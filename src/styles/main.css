@@ -8484,6 +8484,10 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   body:has(.hud.is-walking:not(.has-stage):not(.has-drawer)) .ir-pill:not(.is-moved) {
     bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 124px);
   }
+  /* Portrait bottom-sheet drawers occupy the lower viewport: hide .ir-pill via display:none so it never covers drawer cards or Settings controls. */
+  body:has(.hud.has-drawer) .ir-pill {
+    display: none;
+  }
   /* When stage / story / walkthrough occupies the bottom, mobile hides .hud-live-row so top-start is free. */
   body:has(.hud.has-stage, .story-theater:not([hidden]), .playthrough-bar:not([hidden]), .story-bar:not([hidden])) .ir-pill:not(.is-moved) {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 56px + var(--hud-vv-top, 0px));
