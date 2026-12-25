@@ -17340,7 +17340,7 @@ async function checkItemShittosAndTourLocation(vite) {
     aron_habris: ['cheruvimFacing', 'seferTorahPosition', 'aronPoles'],
     mizbeach_haolah: ['keveshDirection', 'altarYesod', 'outerAltarHeight'],
     kodesh_hakodashim: ['paroches', 'devirCeiling', 'evenHashtiyah'],
-    kohen_gadol: ['meilBells', 'meilCut', 'tzitzLines', 'choshenUrimMode'],
+    kohen_gadol: ['meilBells', 'meilCut', 'tzitzLines', 'choshenTribeOrder', 'choshenUrimMode'],
     har_habayis: ['harHaBayisScale', 'masterLayout', 'amahStandard'],
     sheni_ezras_nashim: ['ezrasNashim'],
   };

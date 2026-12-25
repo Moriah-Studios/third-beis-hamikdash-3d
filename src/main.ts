@@ -4058,6 +4058,8 @@ async function boot(): Promise<Temple> {
     const prevMagrefahForm = shittah.magrefahForm;
     const prevGoralosMaterial = shittah.yomKippurGoralosMaterial;
     const prevKinnorStrings = shittah.kinnorStringsEra;
+    const prevChoshenTribeOrder = shittah.choshenTribeOrder;
+    const prevChoshenUrimMode = shittah.choshenUrimMode;
     const prevChoshenPouch = shittah.choshenPouchCutaway;
     const prevBigdeiLavanGrade = shittah.bigdeiLavanGrade;
     const prevKodsheiAltarTop = shittah.kodsheiKodashimAltarTop;
@@ -4128,7 +4130,7 @@ async function boot(): Promise<Temple> {
     }
     const studioDirty: InspectableKliId[] = [];
     if (shittah.lechemShape !== prevLechem || shittah.shulchanMisgeres !== prevShulchanMisgeres || shittah.shulchanDimensions !== prevShulchanDimensions || shittah.bazichimPlacement !== prevBazichimPlacement) studioDirty.push('shulchan');
-    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.argamanHue !== prevArgamanHue || shittah.tzitzLines !== prevTzitzLines || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette || shittah.choshenPouchCutaway !== prevChoshenPouch || shittah.bigdeiLavanGrade !== prevBigdeiLavanGrade) studioDirty.push('bigdei_kehunah');
+    if (shittah.meilBells !== prevBells || shittah.meilBellsPlacement !== prevBellsPlacement || shittah.techeilesHue !== prevTecheiles || shittah.argamanHue !== prevArgamanHue || shittah.tzitzLines !== prevTzitzLines || shittah.tzitzCords !== prevTzitzCords || shittah.ephodSilhouette !== prevEphodSilhouette || shittah.choshenTribeOrder !== prevChoshenTribeOrder || shittah.choshenUrimMode !== prevChoshenUrimMode || shittah.choshenPouchCutaway !== prevChoshenPouch || shittah.bigdeiLavanGrade !== prevBigdeiLavanGrade) studioDirty.push('bigdei_kehunah');
     if (shittah.techeilesHue !== prevTecheiles) studioDirty.push('double_paroches');
     if (shittah.aronPoles !== prevAronPoles || shittah.aronZerCrown !== prevAronZerCrown) studioDirty.push('aron_habris');
     if (shittah.menorahBase !== prevMenorahBase || shittah.menorahBranches !== prevMenorahBranches || shittah.menorahEmergency !== prevMenorahEmergency || shittah.menorahGoblets !== prevMenorahGoblets || shittah.nerMaaraviWicks !== prevNerMaaravi || shittah.evenHaMaalosPlacement !== prevEvenHaMaalos) studioDirty.push('menorah');
