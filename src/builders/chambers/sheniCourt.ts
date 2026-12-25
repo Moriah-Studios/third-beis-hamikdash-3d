@@ -5,6 +5,7 @@
  * The drawing helpers come from `templeEras.ts`, which imports this file. So use them only within functions, never while the module loads.
  */
 import * as THREE from 'three';
+import { MOKED_BEDDING } from '../../data/chamberCatalog';
 import { EZRA_MOKED_ROOMS, MOKED_TURN } from '../../data/eraLayout';
 import { HERODIAN_AMOS } from '../../data/herodianMount';
 import { tagSource } from '../../engine/sourceTags';
@@ -722,7 +723,7 @@ function mokedUndergroundPassage(w: Workshop, floor: number): void {
 }
 
 /**
- * Beis HaMoked, the great domed chamber of the fire, where the Kohanim slept on stone ledges round the wall. Four small
+ * Beis HaMoked, the great domed chamber of the fire, where the elders of the watch slept on ledges of stone and the young Kohanim on the floor. Four small
  * chambers open into it, and a row of stones marks where the holy half ends. Middos 1:6-9, Tamid 1:1.
  */
 export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
@@ -1029,11 +1030,23 @@ export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
     }
   }
   fine(w, 'moked-rooms', 70, (kit) => {
-    // Stone ledges along the walls, on which the elders of the watch slept. Each is one block of pale marble
-    // down to the floor, set off from the courses of the wall. Their bedding lies on them.
+    // The elders of the watch slept on ledges of stone, and each of the young Kohanim had his bedding on the floor (Tamid 1:1). They had no beds, like all
+    // who guard the courts of kings (Beis HaBechirah 8:6). Nobody sleeps in the Azarah, so all of it lies in the outer half, short of the line at z = -67.5.
+    // They slept in clothes of their own. The garments of service lie folded: under their heads (Tamid 1:1), or by their heads (Beis HaBechirah 8:6), as here.
+    const { ledges, floor: places } = MOKED_BEDDING;
     for (const [e, n] of [[a, a + 1.7], [b - 1.7, b]] as const) {
-      kit.slab(m.shish, e, n, y, y + 0.8, middle - 2.7, middle + 2.7);
-      for (const z of [-1.7, 1.2]) kit.slab(m.linen, e + 0.25, n - 0.2, y + 0.78, y + 0.98, middle + z - 0.9, middle + z + 0.9);
+      // Each ledge is one block of pale marble down to the floor, set off from the courses of the wall.
+      kit.slab(m.shish, e, n, y, y + 0.8, ...ledges.stone);
+      kit.slab(m.goat, e + 0.25, n - 0.2, y + 0.78, y + 0.94, ...ledges.bedding);
+      kit.slab(m.linen, e + 0.45, n - 0.4, y + 0.92, y + 1.08, ledges.bedding[0] + 0.1, ledges.bedding[0] + 0.5);
+    }
+    for (const [px, pz, turn] of places) {
+      const { half, long, thick } = MOKED_BEDDING.mat;
+      const lay = (mat: THREE.Material, w: number, lo: number, hi: number, d0: number, d1: number): void =>
+        kit.add(mat, new THREE.BoxGeometry(2 * w, hi - lo, d1 - d0).translate(0, mid(lo, hi), mid(d0, d1)).rotateY(turn).translate(px, y, pz));
+      lay(m.goat, half, 0, thick, -long / 2, long / 2);
+      lay(m.linen, 0.36, 0, 0.12, long / 2 + 0.05, long / 2 + 0.45);
+      lay(m.linen, 0.3, 0.12, 0.2, long / 2 + 0.09, long / 2 + 0.4);
     }
     kit.slab(m.shish, stairHoles[1][1], x + 5, y, y + 0.8, c, c + 1.7);
     kit.slab(m.shish, stairHoles[1][1], x + 5, y + 0.8, y + 1.6, c, c + 0.8);

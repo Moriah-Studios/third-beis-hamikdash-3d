@@ -97,7 +97,7 @@ export type EventStagingKey =
   // Rosh Chodesh
   | 'night_torches' // the twenty-four posts
   | 'night_officer' // Ish Har HaBayis with torches before him
-  | 'night_hearth' // the fire of Beis HaMoked
+  | 'night_hearth' // the fire of Beis HaMoked in the Second Temple; by the watch outside the holy court in the other eras
   | 'night_inspection' // two groups of Kohanim before dawn
   | 'rosh_chodesh_trumpets' // trumpets and song over the Musaf
   | 'birkas_kohanim' // Kohanim with their hands raised
@@ -323,6 +323,10 @@ export interface FestivalSite {
   /** The servants who go free. */
   freedom: Vec3
   /** The fire that warms the Kohanim on watch. */
+  /**
+   * The fire of the watch by night. Men sit and sleep only by a fire that burns on Chol: in the outer half of Beis HaMoked (Middos 1:6–8,
+   * Tamid 1:1), or outside the court of the Mishkan. There is no sitting in the Azarah (Beis HaBechirah 7:6, 8:8).
+   */
   hearth: Vec3
   /** The officer on his round. */
   officer: Vec3
@@ -494,8 +498,9 @@ const secondTemple = (eastWallX = 278.5, eastWallY = -3.5): FestivalSite => {
     sanhedrin: [13, S.levels.kohanim + 0.05, S.azarah.halfWidth],
     shofar: [13, S.levels.kohanim + 0.05, S.azarah.halfWidth - 6.5],
     freedom: gathering,
-    hearth: [-93, secondFloor.court, -60.5],
-    officer: [-90, secondFloor.court, -50.5],
+    // Within the outer half of Beis HaMoked, which was Chol: the line runs at z = -67.5 in both Houses.
+    hearth: [-80, secondFloor.court, -71.5],
+    officer: [-84, secondFloor.court, -50.5],
     meeting: [17.6, secondFloor.yisrael, 0],
     // The top landing of the Ulam flight (x = -51 to -47, top at 22). Later rows stand on the treads below it.
     blessing: [-48.5, S.levels.ulam + 0.04, 0],
@@ -559,8 +564,9 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       sanhedrin: [gathering[0], outer, 44],
       shofar: [gathering[0], outer, 37.5],
       freedom: gathering,
-      hearth: [-93, inner, -58],
-      officer: [-90, inner, -48],
+      // No source tells of a Beis HaMoked here, so the watchmen stand by a fire in the outer court, near the post at its eastern gate.
+      hearth: [73, outer, -31.5],
+      officer: [76, outer, -21.5],
       meeting: [16.4, inner, 0],
       blessing: [R.pillarX + 4.5, inner, 0],
       pyre: MOUNTAIN_PYRE,
@@ -603,7 +609,7 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
     // Both chambers are 17.8 to 24.2 in x on the inside, and the doorway of each is 19 to 23, so x = 21 is the middle.
     const yisrael = site.meeting[1]
     return {
-      ...site, hearth: [-80, court, -68.2], officer: [-84, court, -50.5], meeting: [20, yisrael, 9],
+      ...site, hearth: [-80, court, -68.2], meeting: [20, yisrael, 9],
       pinchas: [21, yisrael, -16.5], chavitin: [21, yisrael, 16.5],
     }
   })(),
@@ -634,8 +640,9 @@ export const FESTIVAL_SITES: Readonly<Record<TempleEraId, FestivalSite>> = {
       sanhedrin: [140, 0, 46],
       shofar: [140, 0, 39.5],
       freedom: [150, 0, -12],
-      hearth: [-33, floor, -35],
-      officer: [-30, floor, -25],
+      // No source tells of a Beis HaMoked here, so the watchmen stand by a fire on Har HaBayis, near the post at its eastern gate.
+      hearth: [190, 0, -22.5],
+      officer: [193, 0, -12.5],
       meeting: [28, floor, 0],
       // The top landing of the twelve Ulam steps (x = -50 to -46, top at 10). Later rows stand on the treads below it.
       blessing: [-48.95, 10, 0],
@@ -2138,7 +2145,7 @@ const ROSH_CHODESH: EventDraft = {
       id: 'rc_night_watch', durationSec: 16, lighting: 'twilight', audioCue: 'night_fire',
       props: ['night_torches', 'night_officer', 'night_hearth'],
       look: (site) => site.officer, shot: [[2.5, 4.4, 10.5], [-1.5, 2, -9.5], 55],
-      shots: { tent: [[15, 4.6, -9], [-2, 2.2, -15.5], 52], bayis_sheni: [[4.5, 4.6, 11.5], [1.5, 2, -12], 55] },
+      shots: { tent: [[15, 4.6, -9], [-2, 2.2, -15.5], 52], bayis_sheni_ezra: [[4.5, 4.6, 11.5], [1.5, 2, -12], 55], bayis_sheni: [[4.5, 4.6, 11.5], [1.5, 2, -12], 55] },
       title: ['The night watch', 'משמר הלילה'],
       subtitle: ['Guards in twenty-four places', 'שומרים בעשרים וארבעה מקומות'],
       badge: ['Night', 'לילה'],

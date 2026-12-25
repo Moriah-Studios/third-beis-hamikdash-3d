@@ -37,7 +37,8 @@ import {
   ULAM,
   type Bounds,
 } from '../data/dimensions';
-import { ERA_LAYOUT, MOKED_TURN, type TempleEraId } from '../data/eraLayout';
+import { MOKED_TADI, chamber } from '../data/chamberCatalog';
+import { ERA_LAYOUT, type TempleEraId } from '../data/eraLayout';
 import { huldahCeiling, huldahLayout } from '../builders/huldahInteriors';
 import { EZRAS_NASHIM_THIRD } from '../specs/shittos';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
@@ -105,36 +106,14 @@ const TRAKSIN_CLEAR_EDGE = 6.2;
 const TRAKSIN_GATHER = 0.27;
 
 /** Subterranean Matmoniyos vault bounds in amos (matches `MATMONIYOS_BOUNDS`). */
-const MATMONIYOS_AMOS: Bounds = {
-  x: [-130.6, -109.5],
-  y: [-12.4, -5.6],
-  z: [-6.8, 13.5],
-};
+const MATMONIYOS_AMOS: Bounds = chamber('sheni-matmoniyos').box;
 
-// Keep the vault, Moked hall, winding stairs, mikveh and Tadi legs
-// separate. Their enclosing AABB also contains courtyards and the Heichal.
-const [tadiX, tadiZ] = HERODIAN_AMOS.tadi;
-// Shared with WalkGround. The last eight treads climb above the level vault.
-export const MOKED_TADI = {
-  x: tadiX, end: tadiZ + 2, stairStart: tadiZ + 10, bend: -246, floor: -8.55, half: 1.8,
-  steps: 8, tread: 0.9, rise: 0.65,
-} as const;
-const MOKED_AMOS: Bounds[] = [
-  { x: [-89.8, -70.2], y: [16.05, 49], z: [-77.2, -59.2] },
-  ...MOKED_TURN.holes.map(([west, east, north, south], i): Bounds => ({
-    x: [west, east], y: [i ? 2.85 : MOKED_TURN.landing, i ? MOKED_TURN.soffit : 23], z: [north, south],
-  })),
-  { x: [-86.2, -73], y: [2.85, 14.8], z: [-79, -76.4] },
-  { x: [-73, -70.4], y: [2.85, 8.8], z: [-79, -73.6] },
-  { x: [-91, -73], y: [-8.55, 8.8], z: [-76.2, -73.6] },
-  { x: [-91, -87.4], y: [-8.55, -2.2], z: [-249.6, -76.2] },
-  { x: [-98, -87.4], y: [-8.55, -2.2], z: [-99.6, -96] },
-  { x: [-108, -96], y: [-8.55, -2.2], z: [-106, -92] },
-  { x: [-106.5, -101.5], y: [-10.55, -8.55], z: [-101.5, -96.5] },
-  { x: [-106, -103], y: [-8.55, -2.6], z: [-109.6, -106] },
-  { x: [-87.4, tadiX + 1.8], y: [-8.55, -2.2], z: [-249.6, -246] },
-  { x: [tadiX - 1.8, tadiX + 1.8], y: [-8.55, -2.2], z: [tadiZ + 2, -249.6] },
-  { x: [tadiX - 1.8, tadiX + 1.8], y: [-2.2, 0.5], z: [MOKED_TADI.end, MOKED_TADI.stairStart] },
+// The Moked hall, winding stairs, mikveh and Tadi legs, each with its own box. Their enclosing AABB also contains
+// courtyards and the Heichal. The hall comes first: its shell reaches up over the dome.
+const MOKED_AMOS: readonly Bounds[] = [
+  chamber('sheni-moked').box,
+  ...['sheni-moked-mesibah', 'sheni-moked-tevilah', 'sheni-moked-kisei', 'sheni-moked-tadi']
+    .flatMap((id) => chamber(id).rooms.map((room) => room.box)),
 ];
 
 interface Tunnel {
@@ -804,7 +783,7 @@ export class PortalVisibilityGraph {
         });
         addEdge({
           id: 'sheni-moked-tadi', a: CELL_EXTERIOR_MOUNT, b: CELL_MATMONIYOS_MOKED, enabled: true,
-          polygon: makeXYPortal(tadiX - 2, tadiX + 2, -9, 0.5, MOKED_TADI.end, s),
+          polygon: makeXYPortal(MOKED_TADI.x - 2, MOKED_TADI.x + 2, -9, 0.5, MOKED_TADI.end, s),
         });
       }
     } else if (era === 'bayis_rishon') {

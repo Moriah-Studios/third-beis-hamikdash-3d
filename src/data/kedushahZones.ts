@@ -3,6 +3,7 @@ import {
   LEVELS, MIZBEACH_HAOLAH, SANCTUARY, ULAM,
 } from './dimensions'
 import { ERA_LAYOUT, type TempleEraId } from './eras'
+import { CHAMBERS, chamberMirrored, chamberStands, type Chamber, type ChamberRoom } from './chamberCatalog'
 import { DEFAULT_SHITTAH, type ShittahOptions } from './shittahDefaults'
 
 export type KedushahAccess = 'permitted' | 'conditional' | 'restricted'
@@ -94,6 +95,18 @@ const parvahRoof = zone('parvah_roof', 5, 'Lishkas HaParvah · rooftop mikveh', 
   he: 'בדגם הגג מוגבה וחל עליו דין גג שאינו שווה לקרקע העזרה, שהוא חול (בית הבחירה ו, ז). במשנה ארבע הטבילות האחרונות בבית הפרווה היו בקודש (יומא ג, ג).',
 })
 const waterGateRoof = zone('water_gate_roof', 5, 'Above Sha’ar HaMayim', 'על גבי שער המים', 'sheni_beis_hatevilah', roofRule)
+const upperRooms = zone('azarah_upper_rooms', 5, 'Upper room over a gate of the Azarah', 'עלייה שעל שער העזרה', 'avodah_guards', {
+  en: 'The young Kohanim keep watch in Beis Avtinas and Beis HaNitzotz (Tamid 1:1). The upper stories were not sanctified, so this room is Chol. No eating Kodshei Kodashim or slaughtering Kodashim Kalim here (Pesachim 85b · Beis HaBechirah 6:7).',
+  he: 'הרובים שומרים בבית אבטינס ובבית הניצוץ (תמיד א, א). העליות לא נתקדשו, ולכן החדר חול. אין אוכלים בו קדשי קדשים ואין שוחטים בו קדשים קלים (פסחים פה ע״ב · בית הבחירה ו, ז).',
+})
+const parhedrin = zone('lishkas_parhedrin', 5, 'Lishkas Parhedrin', 'לשכת פרהדרין', 'sheni_azarah_six_chambers', {
+  en: 'The Kohen Gadol lives here for seven days before Yom Kippur (Yoma 1:1). By Tosafos the chamber was built in Kodesh and open to Chol, so its inside is Chol. Otherwise he could not sit or sleep in it (Tosafos, Yoma 8b).',
+  he: 'כאן מתגורר הכהן הגדול שבעת ימים קודם יום הכיפורים (יומא א, א). לדעת התוספות הלשכה בנויה בקודש ופתוחה לחול, ולכן תוכה חול. אילולא כן לא היה יכול לשבת או לישון בה (תוספות יומא ח ע״ב).',
+})
+const lishkosHakodesh = zone('lishkos_hakodesh', 7, 'Lishkos HaKodesh', 'לשכות הקודש', 'lishkos_hakodesh', {
+  en: 'Holy chambers. Here the Kohanim eat the Kodshei Kodashim, and here they leave the garments of their service before they go out to the people (Yechezkel 42:13–14).',
+  he: 'לשכות הקודש. כאן אוכלים הכהנים את קדשי הקדשים, וכאן הם מניחים את בגדי השירות קודם שייצאו אל העם (יחזקאל מב, יג–יד).',
+})
 const aliyah = zone('aliyah_above_devir', 10, 'Aliyah above the Devir', 'העלייה שמעל הדביר', 'sheni_lion_sanctuary', {
   en: 'Inspectors enter above the Devir once in seven years to check for needed repairs. Where possible, workmen descend in crates through openings in the floor (Beis HaBechirah 7:23 · Middos 4:5).',
   he: 'נכנסים לעלייה שמעל הדביר פעם אחת בשבע שנים לבדוק מה טעון תיקון. ככל האפשר משלשלים את האומנים בתיבות דרך הלולין שברצפה (בית הבחירה ז, כג · מדות ד, ה).',
@@ -280,27 +293,33 @@ export function areaAt(areas: readonly KedushahArea[], x: number, z: number): Ke
   }
 }
 
-/** Omitting height gives the paving plan. Height is measured from the Mount in amos. */
+/** The zones that belong to a chamber and not to the ground it stands on. */
+const CHAMBER_ZONES = new Map([leviteVaults, parvahRoof, waterGateRoof, upperRooms, parhedrin, lishkosHakodesh, aliyah].map((z) => [z.id, z]))
+interface OwnRoom { row: Chamber; room: ChamberRoom; zone: KedushahZone }
+const ownRooms: Partial<Record<TempleEraId, OwnRoom[]>> = {}
+for (const row of CHAMBERS) for (const room of row.rooms) {
+  const own = CHAMBER_ZONES.get(room.zone ?? row.kedushahZone)
+  if (!own) continue
+  // The roof over the gate is Chol in the days of Ezra as well.
+  for (const era of own === waterGateRoof ? [row.era, 'bayis_sheni_ezra'] as const : [row.era]) (ownRooms[era] ??= []).push({ row, room, zone: own })
+}
+
+/** The zone of the chamber that holds this point, or undefined outside the chambers that have a zone of their own. */
+function chamberZoneAt(era: TempleEraId, x: number, y: number, z: number, options: ShittahOptions): KedushahZone | undefined {
+  return ownRooms[era]?.find(({ row, room: { box, zoneY = box.y } }) => {
+    const side = chamberMirrored(row, options) ? -z : z
+    return y >= zoneY[0] && y < zoneY[1] && x >= box.x[0] && x <= box.x[1] && side >= box.z[0] && side <= box.z[1] && chamberStands(row, options)
+  })?.zone
+}
+
+/**
+ * Omitting height gives the paving plan. Height is measured from the Mount in amos. With a height, a chamber that has a status of
+ * its own (chamberCatalog.ts) comes before the ground on which it stands.
+ */
 export function kedushahZoneAt(era: TempleEraId, xAmos: number, zAmos: number,
   options: ShittahOptions = DEFAULT_SHITTAH, yAmos?: number): KedushahZone {
-  if (yAmos !== undefined && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra')) {
-    const { levels, azarah } = ERA_LAYOUT[era]
-    const { halfWidth } = azarah
-    // The two instrument rooms span nine amos behind the east wall, on either side of Nikanor (Bayis Sheni only).
-    if (era === 'bayis_sheni' && yAmos < levels.yisrael && xAmos >= azarah.x1 - 9 && xAmos <= azarah.x1 &&
-        Math.abs(zAmos) >= 15 && Math.abs(zAmos) <= 26) return leviteVaults
-    if (yAmos >= levels.kohanim + 12) {
-      // HaParvah stands in the eastern Azarah, north by the Mishnah and south by the Rambam (Middos 5:3). Ezra's court has no such chamber.
-      const inward = halfWidth - zAmos * (options.sheniChambersOrder === 'rambam' ? 1 : -1)
-      if (era === 'bayis_sheni' && xAmos >= -13 && xAmos <= 3 && inward >= 0 && inward <= 12) return parvahRoof
-      // beisHaTevilah is centered above the three-amah southern wall.
-      if (Math.abs(xAmos + 20) <= 5.4 && Math.abs(zAmos - (halfWidth + 1.5)) <= 4.8) return waterGateRoof
-    }
-    const { x, z } = KODESH_HAKODASHIM.interior
-    if (yAmos >= ERA_LAYOUT.bayis_sheni.mesibah.aliyahY &&
-        xAmos >= x[0] && xAmos <= x[1] && zAmos >= z[0] && zAmos <= z[1]) return aliyah
-  }
-  return zoneAt(kedushahAreas(era, options), xAmos, zAmos)
+  return (yAmos === undefined ? undefined : chamberZoneAt(era, xAmos, yAmos, zAmos, options))
+    ?? zoneAt(kedushahAreas(era, options), xAmos, zAmos)
 }
 
 /** Pass a fifth argument for the selected role. Overview imposes no role filter. */
@@ -492,6 +511,15 @@ const courtLaw: KorbanosZoneLaw = {
   },
   source: { en: 'Vayikra 1:11 · Zevachim 5:3–8 · Keilim 1:8–9', he: 'ויקרא א, יא · זבחים ה, ג–ח · כלים א, ח–ט' },
 }
+const holyRoomLaw: KorbanosZoneLaw = {
+  badge: courtLaw.badge,
+  slaughter: { en: 'Slaughter takes place in the Azarah.', he: 'השחיטה בעזרה.' },
+  eating: {
+    en: 'The Kohanim eat the Kodshei Kodashim here: the Minchah, the Chatas and the Asham.',
+    he: 'כאן אוכלים הכהנים את קדשי הקדשים: המנחה, החטאת והאשם.',
+  },
+  source: { en: 'Yechezkel 42:13', he: 'יחזקאל מב, יג' },
+}
 const wallLaw: KorbanosZoneLaw = {
   ...courtLaw,
   slaughter: cholLaw.slaughter,
@@ -563,7 +591,10 @@ export function korbanosLawForZone(zone: KedushahZone, xAmos?: number, zAmos?: n
     case 'azarah_east_wall': return wallLaw
     case 'sheni_levite_vaults':
     case 'parvah_roof':
-    case 'water_gate_roof': return cholLaw
+    case 'water_gate_roof':
+    case 'azarah_upper_rooms':
+    case 'lishkas_parhedrin': return cholLaw
+    case 'lishkos_hakodesh': return holyRoomLaw
     case 'aliyah_above_devir': return aliyahLaw
     case 'machaneh_yisrael':
     case 'machaneh_leviyah': return era === 'givon' ? givonLaw : era === 'shiloh' ? shilohLaw : campLaw

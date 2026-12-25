@@ -5,11 +5,11 @@
  * The solids come from `flythrough.ts`, which imports this file. So use its helpers only within functions, never while the module loads.
  */
 import * as THREE from 'three';
+import { MOKED_BEDDING, MOKED_TADI } from '../../data/chamberCatalog';
 import type { Bounds, Span } from '../../data/dimensions';
 import { EZRA_MOKED_ROOMS, MOKED_TURN } from '../../data/eraLayout';
 import { ERA_LAYOUT } from '../../data/eras';
 import type { ShittahOptions } from '../../data/shittahDefaults';
-import { MOKED_TADI } from '../../engine/portalCells';
 import { AZARAH_GATES, azarahGateGround, body, drum, enclosure, flat, room, slab, slope, wall } from '../flythrough';
 import type { Solid } from '../flythrough';
 
@@ -130,8 +130,8 @@ export function mokedUndergroundSolids(floor: number): Solid[] {
       ];
     })),
     drum(-80, -68.2, 2.6, y, y + 2),
-    body(-89.8, -88.1, -70.9, -65.5, y, y + 0.8),
-    body(-71.9, -70.2, -70.9, -65.5, y, y + 0.8),
+    body(-89.8, -88.1, ...MOKED_BEDDING.ledges.stone, y, y + 0.8),
+    body(-71.9, -70.2, ...MOKED_BEDDING.ledges.stone, y, y + 0.8),
     // Stairwell east curb balustrade.
     body(-86.2, -85.95, -76.15, -71.75, y, y + 1.6),
     body(-86.2, -85.4, -76.4, -76.15, y, y + 1.6),

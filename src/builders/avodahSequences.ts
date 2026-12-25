@@ -2579,7 +2579,8 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       const watch = p.finish('shemiras_hamikdash', 'avodah_guards');
       watch.position.set(...meters(post.pos));
       watch.rotation.y = post.yaw;
-      // In Bayis Shlishi the Medurah burns inside Beis HaMoked, never as an open campfire on the Azarah marble floor.
+      // The fire of the camp burns only by the tents. In the Second House the watch warmed itself in Beis HaMoked (Tamid 1:1), and no fire burns on the
+      // pavement of the Azarah. No source was found for a Beis HaMoked in the Third House, so none is claimed there.
       if (!tent) return watch;
       return together(watch, another('hearth', 'medurah', 'avodah_guards', (_, q) => {
         vesselOf(q)(0, 0, 0, () => hearth(q, stock, 5, 0.9));
