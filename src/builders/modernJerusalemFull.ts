@@ -6,12 +6,12 @@
  *   - 35,000–48,000 deduplicated 3D Jerusalem buildings (flat limestone, star-shaped terracotta roofs, civic & towers)
  *   - ~2,200+ km of runtime-draped OSM avenues, streets, paths, Jerusalem Light Rail & heavy rail
  *   - Tens of thousands of per-chunk spatially culled instanced trees with 2-level distance LODs
- *   - 5 new hero modern landmarks complementing (never duplicating) the 17 landmarks in `jerusalemCity.ts`:
+ *   - 5 new hero modern landmarks complementing (never duplicating) the landmarks in `jerusalemCity.ts`:
  *       1. Mahane Yehuda Shuk
  *       2. Mamilla Avenue (Alrov Promenade)
  *       3. Waldorf Astoria / Historic Palace Hotel (exact OSM 26–28 Agron St footprint)
  *       4. Teddy Stadium & Pais Arena (Malha)
- *       5. Notre Dame de France & David Citadel Crescent (facing New Gate)
+ *       5. David Citadel Hotel Crescent (King David Street)
  *
  * Strict engine & WebGPU guardrails:
  *   - Dynamically imported ONLY when Modern Jerusalem is active (`0` cold-boot cost)
@@ -799,7 +799,7 @@ function getDavidCitadelSegments(): Array<{ sx: number; sz: number; yaw: number 
   return out;
 }
 
-/** Exact coordinates of the 5 new hero landmark complexes (true OSM locations). */
+/** Exact coordinates of the 5 new hero landmark complexes (true OSM locations; zero church landmarks). */
 export const NEW_HERO_LANDMARKS = {
   mahaneYehuda: { id: 'mahane_yehuda_shuk', name: 'Mahane Yehuda Shuk', cx: -2204.0, cz: -746.0, hx: 66, hz: 32, yaw: -1.32 },
   mamilla: { id: 'mamilla_avenue', name: 'Mamilla Avenue', cx: -1140.0, cz: 52.0, hx: 92, hz: 22, yaw: -0.22 },
@@ -807,7 +807,6 @@ export const NEW_HERO_LANDMARKS = {
   waldorfAstoria: { id: 'waldorf_astoria', name: 'Waldorf Astoria (Palace Hotel)', cx: -1360.0, cz: 79.5, hx: 36, hz: 28, yaw: 0.54 },
   teddyStadium: { id: 'teddy_stadium', name: 'Teddy Stadium', cx: -4276.1, cz: 3000.8, hx: 98, hz: 78, yaw: 0.0 },
   paisArena: { id: 'pais_arena', name: 'Pais Arena', cx: -3966.3, cz: 2983.3, hx: 60, hz: 48, yaw: -0.16 },
-  notreDame: { id: 'notre_dame', name: 'Notre Dame de France', cx: -938.0, cz: -218.0, hx: 58, hz: 22, yaw: -0.70 },
   davidCitadel: { id: 'david_citadel', name: 'David Citadel Hotel', cx: DAVID_CITADEL_CENTER.x, cz: DAVID_CITADEL_CENTER.z },
 } as const;
 
@@ -816,18 +815,16 @@ export const MODERN_HERO_LANDMARK_IDS = [
   'mamilla_avenue',
   'waldorf_astoria',
   'teddy_stadium_pais_arena',
-  'notre_dame_david_citadel',
+  'david_citadel',
 ] as const;
 
-/** Exact transformed exclusion footprints for ALL 17 existing landmarks in `src/builders/jerusalemCity.ts:2547-2785`. */
+/** Exact transformed exclusion footprints for existing landmarks in `src/builders/jerusalemCity.ts` (zero church landmarks). */
 export const EXISTING_LANDMARK_EXCLUSIONS: readonly ExclusionZone[] = [
   makeExclusionZone('existing:hurva', rectToWorldPoly(-439.4, 307.0, 12, 12, 0), 2.5),
   makeExclusionZone('existing:tiferet_yisrael', rectToWorldPoly(-347.2, 244.5, 13, 13, 0), 2.5),
   makeExclusionZone('existing:tower_of_david_phasael', rectToWorldPoly(-727.6, 166.7 - 15.0, 14, 13, 0), 2.5),
   makeExclusionZone('existing:tower_of_david_keep', rectToWorldPoly(-727.6 - 2.0, 166.7 + 10.0, 20, 16, 0), 2.5),
   makeExclusionZone('existing:damascus_gate', rectToWorldPoly(-524.2, -393.4, 24, 10, 0), 2.5),
-  makeExclusionZone('existing:dormition_abbey', rectToWorldPoly(-675.6, 662.4, 16, 16, 0), 2.5),
-  makeExclusionZone('existing:dormition_tower', rectToWorldPoly(-655.6, 674.4, 7, 7, 0), 2.0),
   makeExclusionZone('existing:montefiore_windmill', rectToWorldPoly(-1110.9, 711.3, 8, 8, 0), 2.5),
   makeExclusionZone('existing:king_david_hotel', rectToWorldPoly(-1268.9, 409.0, 16, 58, 0), 3.0),
   makeExclusionZone('existing:ymca_tower', rectToWorldPoly(-1392.9, 398.5, 7, 7, 0), 2.5),
@@ -837,8 +834,6 @@ export const EXISTING_LANDMARK_EXCLUSIONS: readonly ExclusionZone[] = [
   makeExclusionZone('existing:belz_great_synagogue', rectToWorldPoly(-2724.4, -1882.6, 34, 28, 0), 3.0),
   makeExclusionZone('existing:chords_bridge', rectToWorldPoly(-3455.9, -1226.8, 110, 10, -0.35), 2.5),
   makeExclusionZone('existing:mt_scopus_tower', rectToWorldPoly(710.8, -1632.5, 20, 18, 0), 3.0),
-  makeExclusionZone('existing:augusta_victoria', rectToWorldPoly(1228.4, -948.5, 8, 8, 0), 2.5),
-  makeExclusionZone('existing:mary_magdalene', rectToWorldPoly(450.5, -98.9, 15, 13, 0), 2.5),
   makeExclusionZone('existing:yad_avshalom', rectToWorldPoly(277.4, 106.7, 6, 6, 0), 2.5),
 ];
 
@@ -851,18 +846,6 @@ export const NEW_HERO_LANDMARK_EXCLUSIONS: readonly ExclusionZone[] = (() => {
     makeExclusionZone('hero:waldorf_astoria', rectToWorldPoly(L.waldorfAstoria.cx, L.waldorfAstoria.cz, L.waldorfAstoria.hx, L.waldorfAstoria.hz, L.waldorfAstoria.yaw), 3.0),
     makeExclusionZone('hero:teddy_stadium', rectToWorldPoly(L.teddyStadium.cx, L.teddyStadium.cz, L.teddyStadium.hx, L.teddyStadium.hz, L.teddyStadium.yaw), 4.0),
     makeExclusionZone('hero:pais_arena', rectToWorldPoly(L.paisArena.cx, L.paisArena.cz, L.paisArena.hx, L.paisArena.hz, L.paisArena.yaw), 4.0),
-    // Notre Dame central pavilion + flanking wings extend +22 m forward along local +Z
-    makeExclusionZone(
-      'hero:notre_dame',
-      rectToWorldPoly(
-        L.notreDame.cx + 4.5 * Math.sin(L.notreDame.yaw),
-        L.notreDame.cz + 4.5 * Math.cos(L.notreDame.yaw),
-        L.notreDame.hx,
-        L.notreDame.hz,
-        L.notreDame.yaw,
-      ),
-      3.5,
-    ),
   ];
   // Individual exact boxes for every arc segment of the David Citadel Hotel crescent
   const dcSegs = getDavidCitadelSegments();
@@ -2853,39 +2836,12 @@ function buildNewHeroLandmarks(
   }
 
   // -------------------------------------------------------------------------
-  // 5. Notre Dame de France (New Gate) & David Citadel Hotel Crescent
+  // 5. David Citadel Hotel Crescent (King David Street)
   // -------------------------------------------------------------------------
   {
     const b = makeBuilders();
-    // 5a. Notre Dame de France
-    const nSpec = L.notreDame;
-    const nRange = sampleFootprintTerrainRange(nSpec.cx, nSpec.cz, nSpec.hx, nSpec.hz, nSpec.yaw);
-    const nBaseY = nRange.maxGround + 0.3;
-    const nFootRel = nRange.minGround - 8.5 - nBaseY;
-    mWorld.makeRotationY(nSpec.yaw).setPosition(nSpec.cx, nBaseY, nSpec.cz);
-
-    addGroundedBox(b.stoneB, mWorld, 0, nFootRel, 21.0, 0, 108, 22);
-    addLocalBox(b.trimB, mWorld, 0, 21.6, 0, 110, 1.5, 23.5);
-    addGroundedBox(b.stoneB, mWorld, 0, nFootRel, 26.5, 4.5, 26, 26);
-    addLocalBox(b.trimB, mWorld, 0, 27.1, 4.5, 27.6, 1.4, 27.4);
-    for (const side of [-1, 1] as const) {
-      addGroundedBox(b.stoneB, mWorld, side * 44, nFootRel, 24.5, 5.5, 22, 28);
-      addLocalBox(b.trimB, mWorld, side * 44, 25.1, 5.5, 23.4, 1.4, 29.2);
-    }
-    for (let x = -48; x <= 48; x += 8) {
-      addGroundedBox(b.trimB, mWorld, x, Math.max(nFootRel, -2.0), 20.8, 11.4, 1.1, 1.1);
-    }
-    addLocalBox(b.glassB, mWorld, -24, 9.0, 11.2, 30, 3.6, 0.45);
-    addLocalBox(b.glassB, mWorld, -24, 15.4, 11.2, 30, 3.4, 0.45);
-    addLocalBox(b.glassB, mWorld, 24, 9.0, 11.2, 30, 3.6, 0.45);
-    addLocalBox(b.glassB, mWorld, 24, 15.4, 11.2, 30, 3.4, 0.45);
-    addLocalBox(b.glassB, mWorld, 0, 12.8, 17.6, 16, 9.2, 0.45);
-
-    // 5b. David Citadel Hotel curved crescent
     const dcSegs = getDavidCitadelSegments();
-    const dcPolys: (readonly Point2[])[] = [
-      rectToWorldPoly(nSpec.cx, nSpec.cz, nSpec.hx, nSpec.hz, nSpec.yaw),
-    ];
+    const dcPolys: (readonly Point2[])[] = [];
     let dcMinGround = Infinity;
     let dcMaxGround = -Infinity;
     for (const seg of dcSegs) {
@@ -2906,7 +2862,7 @@ function buildNewHeroLandmarks(
       dcPolys.push(rectToWorldPoly(seg.sx, seg.sz, 12, 10, seg.yaw));
     }
 
-    results.push(finalizeComplex('notre_dame_david_citadel', b, dcPolys));
+    results.push(finalizeComplex('david_citadel', b, dcPolys));
   }
 
   return results;

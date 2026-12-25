@@ -2181,7 +2181,6 @@ async function main() {
       const landmarks = [
         ['Hurva Synagogue', 31.7754, 35.2312],
         ['Chords Bridge', 31.7891, 35.1995],
-        ['Augusta Victoria', 31.7866, 35.2490],
         ['YMCA Tower', 31.7745, 35.2213],
       ].map(([name, lat, lon]) => {
         const [wx, wz] = normToWorld(lonToNormX(lon), latToNormY(lat));

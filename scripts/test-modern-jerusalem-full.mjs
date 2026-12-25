@@ -587,6 +587,19 @@ async function runTests() {
       Math.hypot(NEW_HERO_LANDMARKS.waldorfAstoria.cx - (-1360.0), NEW_HERO_LANDMARKS.waldorfAstoria.cz - 79.5) < 20,
       'Waldorf Astoria must sit at its true OSM 26–28 Agron St footprint',
     );
+    // Verify zero church/abbey/monastery hero landmarks in either modernJerusalemFull.ts or jerusalemCity.ts
+    const churchRe = /\b(?:notre_?dame|dormition|augusta_?victoria|mary_?magdalene|church|cathedral|basilica|monastery|abbey)\b/i;
+    for (const [key, spec] of Object.entries(NEW_HERO_LANDMARKS)) {
+      assert.ok(!churchRe.test(`${key} ${spec.id} ${spec.name}`), `Church landmark forbidden in NEW_HERO_LANDMARKS: ${key}`);
+    }
+    for (const z of exclusionZones) {
+      assert.ok(!churchRe.test(z.id), `Church landmark forbidden in exclusionZones: ${z.id}`);
+    }
+    const citySrc = fs.readFileSync(path.join(ROOT, 'src/builders/jerusalemCity.ts'), 'utf8');
+    const heroFnStart = citySrc.indexOf('function buildModernHeroAccents(');
+    const heroFnEnd = citySrc.indexOf('\nfunction ', heroFnStart + 1);
+    const heroBlock = citySrc.slice(heroFnStart, heroFnEnd > heroFnStart ? heroFnEnd : heroFnStart + 12000);
+    assert.ok(!churchRe.test(heroBlock), 'Church landmark forbidden in jerusalemCity.ts buildModernHeroAccents()');
 
     const seenBuildingRings = new Set();
     const seenRoadSegs = new Set();

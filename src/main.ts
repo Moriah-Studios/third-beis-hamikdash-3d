@@ -3765,7 +3765,7 @@ async function boot(): Promise<Temple> {
   };
 
   /**
-   * Today's churches and minarets belong only to the explicit "Today only" comparison, never to the overlay or to a
+   * Present-day Ottoman minaret accents belong only to the explicit "Today only" comparison, never to the overlay or to a
    * Temple scene. The city may not offer the switch yet, so it is called only when the city has it.
    */
   const syncPresentDayReligiousLandmarks = (city: object | undefined): void => {

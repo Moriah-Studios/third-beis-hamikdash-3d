@@ -2713,23 +2713,7 @@ function buildModernHeroAccents(
     addBoxMeshPart(trim, gx - 22.5, gx + 22.5, gy + 16.2, gy + 18.0, gz - 8.4, gz + 8.4, shishTile);
   }
 
-  // 5. Dormition Abbey on Mount Zion (Conical Dark Dome & Tall Square Bell Tower) at [-675.6, +662.4]
-  {
-    const bx = -675.6, bz = 662.4;
-    const by = terrainHeightAt(bx, bz);
-    // Circular sandstone rotunda & iconic steep dark-slate conical dome
-    religiousStone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(13.5, 14.2, 18, 16).translate(bx, by + 6, bz), stoneTile));
-    religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(14.6, 14.6, 1.2, 16).translate(bx, by + 15.2, bz), shishTile));
-    religiousSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.6, 14.2, 14.5, 16).translate(bx, by + 22.8, bz), shishTile));
-    religiousWhiteDomes.push(nonIndexedBoxUV(new THREE.CylinderGeometry(1.8, 2.0, 3.6, 10).translate(bx, by + 31.2, bz), shishTile));
-    // Adjacent tall square bell tower with pyramidal dark-slate roof
-    const tx = bx + 20, tz = bz + 12;
-    addBoxMeshPart(religiousStone, tx - 4.6, tx + 4.6, by - 6, by + 33, tz - 4.6, tz + 4.6, stoneTile);
-    addBoxMeshPart(religiousTrim, tx - 5.2, tx + 5.2, by + 32.6, by + 34.0, tz - 5.2, tz + 5.2, shishTile);
-    religiousSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.3, 6.2, 9.5, 4).rotateY(Math.PI / 4).translate(tx, by + 38.7, tz), shishTile));
-  }
-
-  // 6. Montefiore Windmill (Yemin Moshe) White Stone Tower, Cap & 4 Slatted Sails at [-1110.9, +711.3]
+  // 5. Montefiore Windmill (Yemin Moshe) White Stone Tower, Cap & 4 Slatted Sails at [-1110.9, +711.3]
   {
     const wx = -1110.9, wz = 711.3;
     const wy = terrainHeightAt(wx, wz);
@@ -2867,39 +2851,7 @@ function buildModernHeroAccents(
     whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.6, 5.2, 4.0, 12).translate(ux, uy + 57, uz), shishTile));
   }
 
-  // 15. Augusta Victoria Bell Tower Spire on Mount Scopus / Olive Ridge at [1228.4, -948.5]
-  {
-    const ax = 1228.4, az = -948.5;
-    const ay = terrainHeightAt(ax, az);
-    addBoxMeshPart(religiousStone, ax - 4.8, ax + 4.8, ay - 2.0, ay + 54, az - 4.8, az + 4.8, stoneTile);
-    addBoxMeshPart(religiousTrim, ax - 5.4, ax + 5.4, ay + 53.5, ay + 55.2, az - 5.4, az + 5.4, shishTile);
-    religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.5, 4.2, 13, 8).translate(ax, ay + 61.5, az), shishTile));
-  }
-
-  // 16. Church of Mary Magdalene (7 Gleaming Golden Onion Domes on Mount of Olives) at [+450.5, -98.9]
-  {
-    const mx = 450.5, mz = -98.9;
-    const my = terrainHeightAt(mx, mz);
-    const roofY = Math.max(-2.5, my + 12.5);
-    addBoxMeshPart(religiousStone, mx - 13, mx + 13, my - 10, roofY, mz - 11, mz + 11, stoneTile);
-    addBoxMeshPart(religiousTrim, mx - 13.6, mx + 13.6, roofY - 0.5, roofY + 0.8, mz - 11.6, mz + 11.6, shishTile);
-    // Central tall golden onion dome + 6 flanking golden onion cupolas
-    const cupolas: readonly [number, number, number, number, number][] = [
-      [0, 0, 5.5, 3.6, 6.2],
-      [-7.2, -5.8, 3.8, 2.3, 4.1],
-      [7.2, -5.8, 3.8, 2.3, 4.1],
-      [-7.2, 5.8, 3.8, 2.3, 4.1],
-      [7.2, 5.8, 3.8, 2.3, 4.1],
-      [0, -7.8, 3.2, 1.9, 3.5],
-      [0, 7.8, 3.2, 1.9, 3.5],
-    ];
-    for (const [ox, oz, drumH, rad, domeH] of cupolas) {
-      religiousTrim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(rad * 0.65, rad * 0.72, drumH, 12).translate(mx + ox, roofY + drumH * 0.5, mz + oz), shishTile));
-      religiousGoldDomes.push(makeOnionDome(mx + ox, roofY + drumH, mz + oz, rad, domeH, 12));
-    }
-  }
-
-  // 17. Yad Avshalom (Pillar of Absalom) Rock-Cut Monument & Conical Spire in Kidron Valley at [+277.4, +106.7]
+  // 14. Yad Avshalom (Pillar of Absalom) Rock-Cut Monument & Conical Spire in Kidron Valley at [+277.4, +106.7]
   {
     const vx = 277.4, vz = 106.7;
     const vy = terrainHeightAt(vx, vz);
