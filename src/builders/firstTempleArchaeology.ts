@@ -699,11 +699,11 @@ export function buildFirstTempleArchaeology(
       }
       box(quarryLedge, mToAmah(ribX0M + 0.6), mToAmah(Math.min(bx1M - 0.8, ribX1M + 0.6)), bayFloor - mToAmah(0.04), bayFloor + mToAmah(0.14), mzToAmah(345.8), mzToAmah(347.6));
     }
-    // At the eastern rock-cut cliff foot, raise a stepped quarry bench flush into the eastern scarp (x = 55.64)
-    // and a lower cliff-foot ledge east of x = 54.75 so the coarse stride-2 eastern slope triangle never penetrates
-    // the moat floor while preserving >= 9 m central depth along x <= 54.5 at z = 342.
+    // At the eastern rock-cut cliff foot, raise a stepped quarry bench flush into the eastern scarp (x ∈ [51.5, 55.64])
+    // and a lower cliff-foot ledge east of x = 54.75 so the coarse stride-2 eastern slope triangle has 0.000 m penetration
+    // into the moat floor while preserving >= 9 m central depth along x <= 54.5 at z = 342.
     if (isEastEndBay) {
-      box(quarryLedge, mToAmah(52.0), mToAmah(55.64), bayFloor + mToAmah(0.01), bayFloor + mToAmah(1.25), zChasmN + mToAmah(0.02), mzToAmah(341.8));
+      box(quarryLedge, mToAmah(51.5), mToAmah(55.64), bayFloor + mToAmah(0.01), bayFloor + mToAmah(1.25), zChasmN + mToAmah(0.02), mzToAmah(341.8));
       box(quarryLedge, mToAmah(54.75), mToAmah(55.66), bayFloor + mToAmah(0.02), bayFloor + mToAmah(0.55), mzToAmah(341.76), mzToAmah(343.6));
     }
 
@@ -803,11 +803,11 @@ export function buildFirstTempleArchaeology(
     slopedCollar(
       hillsideShoulder, wxL, wxR, mzToAmah(315), mzToAmah(325.5),
       terrainY(wxL, mzToAmah(315)) - mToAmah(10.8), terrainY(wxR, mzToAmah(315)) - mToAmah(10.8),
-      terrainY(wxL, mzToAmah(325.5)) - mToAmah(1.4), wNorth - mToAmah(0.15), wMin,
+      terrainY(wxL, mzToAmah(325.5)) - mToAmah(10.4), wNorth - mToAmah(0.15), wMin,
     );
     slopedCollar(
       hillsideShoulder, wxL, wxR, mzToAmah(358.5), mzToAmah(368.5),
-      terrainY(wxL, mzToAmah(358.5)) - mToAmah(1.4), wSouth - mToAmah(0.15),
+      terrainY(wxL, mzToAmah(358.5)) - mToAmah(4.4), wSouth - mToAmah(0.15),
       terrainY(wxL, mzToAmah(368.5)) - mToAmah(11.4), terrainY(wxR, mzToAmah(368.5)) - mToAmah(11.4), wMin,
     );
     // The rock scarp of the eastern end, from the floor to the rim. The slope to the Kidron goes on behind it. The ground is

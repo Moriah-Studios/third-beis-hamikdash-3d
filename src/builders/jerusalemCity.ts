@@ -117,11 +117,14 @@ function nearSegment(px: number, pz: number, ax: number, az: number, bx: number,
 }
 
 const OPHEL_RIDGE_PATH: readonly [number, number][] = [
-  [-14, 598],
+  [-13, 602],
+  [-10, 564],
   [-10, 420],
-  [0, 310],
-  [0, 236],
-  [0, 214],
+  [-5.5, 382],
+  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.southZM],
+  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.northZM],
+  [-2.5, 308],
+  [0, 246.5],
 ];
 
 const [robinsonX, robinsonZ] = HERODIAN_WORLD_METERS.robinson;
@@ -4984,19 +4987,15 @@ export function buildJerusalemCity(
       let pz = THREE.MathUtils.lerp(a[1], b[1], frac) + (pilgrimRand() - 0.5) * 4.2;
       let py = terrainHeightAt(px, pz) + 0.42;
       if (name === 'city-pilgrim-stream-ridge') {
-        // Seat every Bayis Rishon ridge pilgrim directly onto the exact built bridge plank/sill,
-        // Ophel Promenade stone tread, or rendered fine/coarse Ophel ridge terrain (feet at y = 0).
+        // Keep all 140 Bayis Rishon ridge pilgrims strictly on the open-air paved Ophel Promenade &
+        // Givati Moat timber crossing (z >= 245.0, clear of Solomonic Gatehouse solids & low north bridge lintel step).
+        pz = Math.max(245.0, pz);
+        if (pz >= 319.2 && pz < FIRST_TEMPLE_MOAT_BRIDGE.northZM) pz = 318.2;
         if (pz >= FIRST_TEMPLE_MOAT_BRIDGE.northZM && pz <= FIRST_TEMPLE_MOAT_BRIDGE.southZM) {
           px = FIRST_TEMPLE_MOAT_BRIDGE.xCenterM + (pilgrimRand() - 0.5) * (FIRST_TEMPLE_MOAT_BRIDGE.widthM - 1.8);
           const surf = firstTempleMoatBridgeSurfaceY(px, pz, terrainHeightAt);
           pz = surf.snappedZ;
           py = surf.y;
-        } else if (pz < 242.5) {
-          // North of the paved Ophel Promenade (z = 244): keep pilgrims within the Solomonic gatehouse
-          // approach corridor (z ∈ [224.5, 242.5]) where fine & coarse terrain match within <= 5 cm.
-          px = THREE.MathUtils.clamp(px, -4.2, 4.2);
-          pz = THREE.MathUtils.clamp(pz, 224.5, 242.5);
-          py = 0.5 * (drawnTerrainHeightAt(px, pz, false) + drawnTerrainHeightAt(px, pz, true));
         } else {
           let bestTread: RoadTread | null = null;
           let bestDist2 = Infinity;
@@ -5010,11 +5009,12 @@ export function buildJerusalemCity(
             const c = Math.cos(bestTread.yaw);
             const s = Math.sin(bestTread.yaw);
             const halfLim = pz >= 319.0 && pz < FIRST_TEMPLE_MOAT_BRIDGE.northZM
-              ? Math.min(bestTread.half - 0.85, FIRST_TEMPLE_MOAT_BRIDGE.widthM * 0.5 - 0.9)
-              : bestTread.half - 0.85;
+              ? Math.min(bestTread.half - 0.95, FIRST_TEMPLE_MOAT_BRIDGE.widthM * 0.5 - 0.95)
+              : bestTread.half - 0.95;
             const across = THREE.MathUtils.clamp(dx * s + dz * c, -halfLim, halfLim);
-            const loAlong = -bestTread.len * 0.5 + across * bestTread.start + 0.12;
-            const hiAlong = bestTread.len * 0.5 + across * bestTread.end - 0.12;
+            const riserPad = Math.min(0.42, bestTread.len * 0.35);
+            const loAlong = -bestTread.len * 0.5 + across * bestTread.start + riserPad;
+            const hiAlong = bestTread.len * 0.5 + across * bestTread.end - riserPad;
             const along = loAlong < hiAlong
               ? THREE.MathUtils.clamp(dx * c - dz * s, loAlong, hiAlong)
               : (loAlong + hiAlong) * 0.5;

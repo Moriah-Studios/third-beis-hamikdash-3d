@@ -758,12 +758,12 @@ export const TEN_GEZEIROS: readonly TenGezeirahEntry[] = [
       es: 'No se dejaba pasar la noche a ningún difunto dentro de Jerusalén; se le daba sepultura el mismo día fuera de la ciudad consagrada.',
     },
     rationale: {
-      en: 'Bava Kamma 82b and Rashi transmit this prohibition as a received tradition (gemara) without stating an explicit reason (Rambam, Beis HaBechirah 7:14 likewise codifies the law without specifying a rationale); later commentators connect it with maintaining the heightened sanctity and ritual purity of the city surrounding the Beis HaMikdash.',
-      he: 'בבבא קמא פב ע״ב וברש״י מובא דין זה כגמרא מקובלת בלא טעם מפורש (וכן סתם הרמב״ם בית הבחירה ז:יד); המפרשים מקשרים זאת לשמירת קדושת העיר המקפת את בית המקדש וטהרתה.',
-      yi: 'אין בבא קמא פב ע״ב און אין רש״י ווערט דער דין איבערגעגעבן אלס א מקובלע גמרא אן אן אויסגעשפראכענעם טעם (און אויך דער רמב״ם ברענגט עס סתם); מפרשים פארבינדן עס מיט דער קדושה און טהרה פון ירושלים ארום דעם בית המקדש.',
-      fr: 'Bava Kamma 82b et Rashi transmettent cette règle comme une tradition reçue (guemara) sans énoncer de motif explicite (le Rambam, Beis HaBechirah 7:14, la codifie de même sans raison) ; des commentateurs la relient toutefois à la sainteté et à la pureté de la cité entourant le Sanctuaire.',
-      ru: 'Бава Кама 82б и Раши передают этот запрет как принятую традицию (гемара) без указания отдельной причины (Рамбам, Бейт ха-Бхира 7:14, также приводит его без обоснования); позднейшие комментаторы связывают его с сохранением особой святости и чистоты города вокруг Храма.',
-      es: 'Bavá Kamá 82b y Rashi transmiten esta norma como tradición recibida (guemará) sin enunciar un motivo explícito (el Rambám, Beit HaBejirá 7:14, también la codifica sin añadir razón); diversos comentaristas la vinculan con la santidad y pureza ritual de la ciudad que rodea al Santuario.',
+      en: 'Bava Kamma 82b and Rashi transmit this prohibition as a received tradition (gemara) without stating an explicit reason; Rambam (Beis HaBechirah 7:14) likewise codifies the law without specifying a rationale.',
+      he: 'בבבא קמא פב ע״ב וברש״י מובא דין זה כגמרא מקובלת בלא טעם מפורש, וכן סתם הרמב״ם (בית הבחירה ז:יד) בלא לפרש טעם.',
+      yi: 'אין בבא קמא פב ע״ב און אין רש״י ווערט דער דין איבערגעגעבן אלס א מקובלע גמרא אן אן אויסגעשפראכענעם טעם, און אויך דער רמב״ם (בית הבחירה ז:יד) ברענגט עס סתם אן א טעם.',
+      fr: 'Bava Kamma 82b et Rashi transmettent cette règle comme une tradition reçue (guemara) sans énoncer de motif explicite ; le Rambam (Beis HaBechirah 7:14) la codifie de même sans indiquer de raison.',
+      ru: 'Бава Кама 82б и Раши передают этот запрет как принятую традицию (гемара) без указания отдельной причины; Рамбам (Бейт ха-Бхира 7:14) также приводит этот закон без объяснения причины.',
+      es: 'Bavá Kamá 82b y Rashi transmiten esta norma como tradición recibida (guemará) sin enunciar un motivo explícito; el Rambám (Beit HaBejirá 7:14) también la codifica sin especificar una razón.',
     },
     visualDemo: {
       en: 'Extra-mural rock-cut burial caves on the Kidron and Hinnom slopes (plus northern cemeteries in Bayis Sheni) sit outside the city gates for same-day burial.',

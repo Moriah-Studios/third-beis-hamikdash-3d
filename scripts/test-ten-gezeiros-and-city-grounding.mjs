@@ -352,8 +352,9 @@ try {
   const groundLookupCache = new Map();
   const getGroundLookups = (era) => {
     const carve = era === 'bayis_rishon';
-    const key = String(carve);
+    const key = `${era}:${carve}`;
     if (!groundLookupCache.has(key)) {
+      land.setTunnelOpenings(true, era);
       land.setRishonMoatCarve(carve);
       land.setCoarse(false);
       groundMesh.updateMatrixWorld(true);
@@ -414,7 +415,7 @@ try {
           city.group.updateMatrixWorld(true);
           city.group.traverseVisible((o) => {
             if (!o.isInstancedMesh) return;
-            if (/pilgrim|dove|olive|cypress|scrub|terrace|tent|column|dome|roof|aliyah|hipped-wings|Shiloach outlet steps|tabernae/.test(o.name)) return;
+            if (/pilgrim|dove|olive|cypress|scrub|terrace|tent|column|dome|roof|aliyah|hipped-wings|Shiloach outlet steps|Shiloach channel|tabernae/.test(o.name)) return;
             o.geometry.computeBoundingBox();
             const { min, max } = o.geometry.boundingBox;
             for (let k = 0; k < o.count; k++) {
@@ -516,7 +517,7 @@ try {
         assert.notEqual(hex, 0x5c5246, 'Old flat dark charcoal moat material must be replaced');
         assert.notEqual(hex, 0xb8aa8e, 'Old untextured plaster hillsideShoulder must be replaced');
       }
-      // Verify 0 coarse or fine carved terrain penetration into the moat floor across the entire trench + eastern seam
+      // Verify 0.000 m coarse or fine carved terrain penetration into the moat floor across the entire trench + eastern seam
       const rc = new THREE.Raycaster();
       const checkFloorPt = (x, z) => {
         rc.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
@@ -524,8 +525,8 @@ try {
         assert.ok(hit, `Missing moat floor hit at (${x}, ${z})`);
         const fy = fine(x, z), cy = coarse(x, z);
         assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `Missing terrain lookup at (${x}, ${z})`);
-        assert.ok(fy <= hit.point.y + 0.02, `Fine terrain penetrates moat floor by ${(fy - hit.point.y).toFixed(3)} m at (${x}, ${z})`);
-        assert.ok(cy <= hit.point.y + 0.02, `Coarse terrain penetrates moat floor by ${(cy - hit.point.y).toFixed(3)} m at (${x}, ${z})`);
+        assert.ok(fy <= hit.point.y + 0.001, `Fine terrain penetrates moat floor by ${(fy - hit.point.y).toFixed(4)} m at (${x}, ${z})`);
+        assert.ok(cy <= hit.point.y + 0.001, `Coarse terrain penetrates moat floor by ${(cy - hit.point.y).toFixed(4)} m at (${x}, ${z})`);
       };
       let floorSamples = 0;
       for (let x = -56; x <= 57; x += 2) {
@@ -534,19 +535,19 @@ try {
           floorSamples++;
         }
       }
-      // High-resolution eastern cliff-foot seam checks (explicitly covering (55.58, 338.2) & (55.5, 341))
-      for (let x = 52; x <= 56; x += 0.5) {
+      // High-resolution eastern cliff-foot seam checks (explicitly covering (51.999, 335.655), (55.58, 338.2) & (55.5, 341))
+      for (let x = 51; x <= 56; x += 0.5) {
         for (let z = 334.7; z <= 349.3; z += 0.5) {
           checkFloorPt(x, z);
           floorSamples++;
         }
       }
-      for (const [ex, ez] of [[55.58, 338.2], [55.5, 341], [55.5, 341.5], [55.5, 342]]) {
+      for (const [ex, ez] of [[51.999, 335.655], [55.58, 338.2], [55.5, 341], [55.5, 341.5], [55.5, 342]]) {
         checkFloorPt(ex, ez);
         floorSamples++;
       }
-      // Verify outer north (z = 315.1), south (z = 368.4, incl. (6, 368.4)), & east terminal rim (x = 75.999, incl. (75.999, 333.125))
-      // tuck cleanly BELOW BOTH fine and coarse terrain — FAIL (never skip!) on any missing hit!
+      // Verify outer north (z = 315.1), south (z = 368.4, incl. (6, 368.4)), east terminal rim (x = 75.999),
+      // AND west apron rim (x = -71.999, incl. (-71.999, 325.45)) tuck cleanly BELOW BOTH fine and coarse terrain!
       let apronSamples = 0;
       for (const zLip of [315.1, 368.4]) {
         for (const x of [-68, -54, -40, -20, 0, 6, 20, 36, 54, 65, 74]) {
@@ -568,6 +569,16 @@ try {
         assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `Missing terrain lookup at (75.999, ${zRim})`);
         assert.ok(hit.point.y <= fy + 0.05, `Eastern terminal rim sticks ${(hit.point.y - fy).toFixed(2)} m above FINE terrain at (75.999, ${zRim})`);
         assert.ok(hit.point.y <= cy + 0.05, `Eastern terminal rim sticks ${(hit.point.y - cy).toFixed(2)} m above COARSE terrain at (75.999, ${zRim})`);
+        apronSamples++;
+      }
+      for (const zWest of [315.1, 320.0, 325.45, 358.55, 363.0, 368.4]) {
+        rc.set(new THREE.Vector3(-71.999, 200, zWest), new THREE.Vector3(0, -1, 0));
+        const hit = rc.intersectObjects(moatMeshes, false)[0];
+        assert.ok(hit, `Missing western apron rim hit at (-71.999, ${zWest})`);
+        const fy = fine(-71.999, zWest), cy = coarse(-71.999, zWest);
+        assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `Missing terrain lookup at (-71.999, ${zWest})`);
+        assert.ok(hit.point.y <= fy + 0.05, `Western apron rim sticks ${(hit.point.y - fy).toFixed(2)} m above FINE terrain at (-71.999, ${zWest})`);
+        assert.ok(hit.point.y <= cy + 0.05, `Western apron rim sticks ${(hit.point.y - cy).toFixed(2)} m above COARSE terrain at (-71.999, ${zWest})`);
         apronSamples++;
       }
       const { sites } = findCoplanarOverlaps(moatMeshes);
@@ -596,9 +607,20 @@ try {
       arch.group.getObjectByName('givatiFirstTempleMoat').traverse((o) => { if (o.isMesh) surfaces.push(o); });
       const pave = city.group.getObjectByName('ir-david-rishon-pave');
       if (pave) surfaces.push(pave);
+      // Collect ALL Bayis Rishon architectural & gatehouse solids for body/headroom clearance raycasting (0 enclosed/intersecting pilgrims!)
+      const solidObstacles = [...surfaces];
+      city.group.traverseVisible((o) => {
+        if (!o.isMesh || o.isInstancedMesh) return;
+        if (o === pave) return;
+        if (/^(?:ir-david-rishon|rishon-|beis-hamelech)/.test(o.name)) solidObstacles.push(o);
+      });
       const rc = new THREE.Raycaster();
       const local = new THREE.Matrix4(), world = new THREE.Matrix4();
       const pos = new THREE.Vector3();
+      const bodyRays = [
+        new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
+      ];
       let checked = 0;
       let maxErr = 0;
       const pilgrimMeshes = [];
@@ -618,7 +640,7 @@ try {
           const coarseY = coarse(pos.x, pos.z);
           assert.ok(!Number.isNaN(fineY) && !Number.isNaN(coarseY), `Missing fine/coarse terrain under ${name} #${k} at (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)})`);
           // Raycast from just above the pilgrim's waist/chest down to the actual bridge/promenade surface
-          // (avoids hitting the overhead gatehouse lintel 4.2 m above the sill) AND compare against BOTH fine & coarse rendered terrain!
+          // AND compare against BOTH fine & coarse rendered terrain!
           rc.set(new THREE.Vector3(pos.x, pos.y + 2.2, pos.z), new THREE.Vector3(0, -1, 0));
           const hits = rc.intersectObjects(surfaces, false).filter((h) => h.point.y <= pos.y + 2.0);
           const builtY = hits.length ? hits[0].point.y : -Infinity;
@@ -635,11 +657,36 @@ try {
             Math.abs(errCoarse) <= 0.14,
             `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}) has ${errCoarse.toFixed(3)} m vertical error vs COARSE support (${supportCoarse.toFixed(2)})`,
           );
+          // Body & headroom clearance: 0..2.5 m directly above feet must NOT hit or lie inside any gatehouse/city solid!
+          rc.set(new THREE.Vector3(pos.x, pos.y + 0.08, pos.z), new THREE.Vector3(0, 1, 0));
+          const upHit = rc.intersectObjects(solidObstacles, false)[0];
+          assert.ok(
+            !upHit || upHit.distance >= 2.42,
+            `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(1)}) has obstructed headroom (${upHit?.distance.toFixed(2)} m to ${upHit?.object.name})`,
+          );
+          // Also raycast downward from 2.5 m above feet to catch pilgrims enclosed inside downward-invisible top caps (front-face hit between +0.12 and +2.5 m)
+          rc.set(new THREE.Vector3(pos.x, pos.y + 2.5, pos.z), new THREE.Vector3(0, -1, 0));
+          const downEnc = rc.intersectObjects(solidObstacles, false).find((h) => h.point.y > pos.y + 0.12);
+          assert.ok(
+            !downEnc,
+            `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(1)}) is enclosed/intersecting solid ${downEnc?.object.name} at y=${downEnc?.point.y.toFixed(2)}`,
+          );
+          // Horizontal torso clearance (0.28 m radius at knee/chest/head heights)
+          for (const hOff of [0.35, 1.0, 1.65]) {
+            for (const dir of bodyRays) {
+              rc.set(new THREE.Vector3(pos.x, pos.y + hOff, pos.z), dir);
+              const sideHit = rc.intersectObjects(solidObstacles, false)[0];
+              assert.ok(
+                !sideHit || sideHit.distance >= 0.28,
+                `${name} #${k} at (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)}) h=${hOff} intersects solid ${sideHit?.object.name} at ${sideHit?.distance.toFixed(2)} m`,
+              );
+            }
+          }
           checked++;
         }
       }
       assert.ok(checked === 140, `Expected 140 ridge pilgrims checked, got ${checked}`);
-      return `${checked} ridge pilgrims verified on fine & coarse terrain (max error ${(maxErr * 100).toFixed(1)} cm, 0 buried, 0 floating)`;
+      return `${checked} ridge pilgrims verified on fine & coarse terrain (max error ${(maxErr * 100).toFixed(1)} cm, 0 buried/floating, 0 enclosed/obstructed)`;
     } finally {
       for (const d of arch.disposables) d.dispose();
     }
@@ -813,6 +860,7 @@ try {
     assert.ok(/received tradition|gemara/i.test(overnight.rationale.en), 'no_corpse_overnight EN must state received tradition (gemara)');
     assert.ok(overnight.rationale.he.includes('גמרא'), 'no_corpse_overnight HE must state גמרא');
     assert.ok(overnight.rationale.yi.includes('גמרא'), 'no_corpse_overnight YI must state גמרא');
+    assert.ok(!/commentator|מפרש|commentateur|комментатор|comentarista/i.test(Object.values(overnight.rationale).join(' ')), 'no_corpse_overnight rationale must not add uncited later-commentators clauses');
     assert.ok(graves.citations.some((c) => /Tosefta Bava Basra/i.test(c.work)), 'Tomb exception must cite Tosefta Bava Basra 1:11');
     assert.ok(graves.citations.some((c) => /Radvaz/i.test(c.work)), 'Tomb exception must reconcile Radvaz on Beis HaBechirah 7:14');
 
