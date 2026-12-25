@@ -19,6 +19,7 @@ const MANIFEST = 'offline-manifest.json';
 /** Files that are left out of the offline list on purpose. */
 export const LEFT_OUT = [
   { pattern: /^wasm\/mikdash-blood\.wasm$/, why: 'optional experimental ?blood=1 WebAssembly kernel (lazy-loaded on demand)' },
+  { pattern: /^data\/jerusalem-modern\//, why: 'streamed on-demand Full Modern Jerusalem spatial chunks (107 files, 3.7 MB)' },
   { pattern: /^assets\/(?:admin|translate|review)-[\w-]+\.(?:js|css)$/, why: 'staff pages need the network' },
   { pattern: /^assets\/visitorAnalytics-[\w-]+\.js$/, why: 'optional usage counters require a network connection' },
   { pattern: /\.map$/, why: 'source map' },

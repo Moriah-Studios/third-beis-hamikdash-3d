@@ -68,9 +68,14 @@ import { createPropheticWaterMaterial, seededRandom } from '../materials/shaders
 import { TILE_METERS, anisotropyFor, applyBoxUV, textureCap, textureQuality, type MaterialLibrary } from '../materials/textures';
 import { loadCappedPhoto } from '../materials/photoTextures';
 
+import type { ModernJerusalemFullController, SacredBoundaryOptions } from './modernJerusalemFull';
+
 export interface JerusalemCityOptions {
   onModernAerial?: (near: THREE.Texture | null, wide: THREE.Texture | null, enabled: boolean) => void;
   onModernReady?: (modernSubtree: THREE.Group) => void;
+  getCameraPosition?: () => THREE.Vector3;
+  getSolarHour?: () => number;
+  getSacredBoundary?: () => SacredBoundaryOptions;
 }
 
 export interface JerusalemCityController {
@@ -4621,6 +4626,8 @@ export function buildJerusalemCity(
   let modernAerialReloadToken = 0;
   let modernLoadPromise: Promise<void> | null = null;
   let modernLoaded = false;
+  let fullModernCity: ModernJerusalemFullController | null = null;
+  const defaultModernCamPos = new THREE.Vector3(0, 60, 180);
 
   const configureAerialTex = (tex: THREE.Texture): THREE.Texture => {
     tex.flipY = false;
@@ -4669,12 +4676,12 @@ export function buildJerusalemCity(
       let wideRaw: THREE.Texture | null = null;
       let transferred = false;
       try {
-        const quality = textureQuality();
-        const loadedCap = textureCap(quality, true);
-        const [nearRes, wideRes, binRes] = await Promise.allSettled([
-          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-near.webp'), quality, true),
-          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-wide.webp'), quality, true),
-          fetch(assetUrl('data/jerusalem-3d-buildings.bin')),
+        const matQuality = textureQuality();
+        const loadedCap = textureCap(matQuality, true);
+        const [nearRes, wideRes, fullModRes] = await Promise.allSettled([
+          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-near.webp'), matQuality, true),
+          loadCappedPhoto(assetUrl('textures/jerusalem-aerial-wide.webp'), matQuality, true),
+          import('./modernJerusalemFull'),
         ]);
         if (nearRes.status === 'fulfilled') nearRaw = nearRes.value;
         if (wideRes.status === 'fulfilled') wideRaw = wideRes.value;
@@ -4682,37 +4689,71 @@ export function buildJerusalemCity(
         if (disposed) return;
         if (nearRes.status === 'rejected') throw nearRes.reason;
         if (wideRes.status === 'rejected') throw wideRes.reason;
-        if (binRes.status === 'rejected') throw binRes.reason;
-
-        const binResp = binRes.value;
-        if (!binResp.ok) throw new Error(`HTTP ${binResp.status} loading jerusalem-3d-buildings.bin`);
-        const binBuf = await binResp.arrayBuffer();
-        if (disposed) return;
-
-        const { roofGeo, wallGeo } = decodeJ3dbV2(binBuf);
-        own(roofGeo);
-        own(wallGeo);
 
         modernNearTex = configureAerialTex(nearRaw!);
         modernWideTex = configureAerialTex(wideRaw!);
         modernAerialCap = loadedCap;
         transferred = true;
 
-        const aerialRoofMat = own(createAerialRoofMaterial(modernNearTex, modernWideTex));
-        modernAerialMat = aerialRoofMat;
-        const aerialWallMat = own(createAerialWallMaterial());
+        // Prefer lazy spatial chunk-streamed Full Modern Jerusalem (47k+ buildings, 2,200+ km streets, 73k+ trees & 5 new landmarks).
+        // Fall back seamlessly to the cached legacy J3DB v2 prism file if the chunked manifest is unavailable (e.g. offline pack).
+        let streamedMounted = false;
+        if (fullModRes.status === 'fulfilled') {
+          const fullCtrl = fullModRes.value.createModernJerusalemFull({
+            baseUrl: assetUrl('data/jerusalem-modern/'),
+            quality,
+            sacredBoundary: opts.getSacredBoundary?.(),
+            onChunkLoaded: (_chunkId, chunkGroup) => {
+              if (!disposed) opts.onModernReady?.(chunkGroup);
+            },
+          });
+          if (fullCtrl.manifestReady) await fullCtrl.manifestReady;
+          if (disposed) {
+            fullCtrl.dispose();
+            return;
+          }
+          if (fullCtrl.getStats().manifestLoaded) {
+            fullModernCity = fullCtrl;
+            modernGroup.add(fullCtrl.group);
+            fullCtrl.setVisible(modernGroup.visible);
+            fullCtrl.update(
+              opts.getCameraPosition?.() ?? defaultModernCamPos,
+              opts.getSolarHour?.() ?? 10,
+              quality,
+              opts.getSacredBoundary?.(),
+            );
+            streamedMounted = true;
+          } else {
+            fullCtrl.dispose();
+          }
+        }
 
-        const roofMesh = new THREE.Mesh(roofGeo, aerialRoofMat);
-        roofMesh.name = 'modern-jerusalem-roofs';
-        roofMesh.castShadow = false;
-        roofMesh.receiveShadow = false;
-        modernGroup.add(roofMesh);
+        if (!streamedMounted) {
+          const binResp = await fetch(assetUrl('data/jerusalem-3d-buildings.bin'));
+          if (!binResp.ok) throw new Error(`HTTP ${binResp.status} loading jerusalem-3d-buildings.bin`);
+          const binBuf = await binResp.arrayBuffer();
+          if (disposed) return;
 
-        const wallMesh = new THREE.Mesh(wallGeo, aerialWallMat);
-        wallMesh.name = 'modern-jerusalem-walls';
-        wallMesh.castShadow = false;
-        wallMesh.receiveShadow = false;
-        modernGroup.add(wallMesh);
+          const { roofGeo, wallGeo } = decodeJ3dbV2(binBuf);
+          own(roofGeo);
+          own(wallGeo);
+
+          const aerialRoofMat = own(createAerialRoofMaterial(modernNearTex, modernWideTex));
+          modernAerialMat = aerialRoofMat;
+          const aerialWallMat = own(createAerialWallMaterial());
+
+          const roofMesh = new THREE.Mesh(roofGeo, aerialRoofMat);
+          roofMesh.name = 'modern-jerusalem-roofs';
+          roofMesh.castShadow = false;
+          roofMesh.receiveShadow = false;
+          modernGroup.add(roofMesh);
+
+          const wallMesh = new THREE.Mesh(wallGeo, aerialWallMat);
+          wallMesh.name = 'modern-jerusalem-walls';
+          wallMesh.castShadow = false;
+          wallMesh.receiveShadow = false;
+          modernGroup.add(wallMesh);
+        }
 
         // Soften modern landmark limestone/trim reflectance so King David Hotel & Great Synagogue blend naturally at twilight.
         const heroLimestoneMat = own(landmarkMats.limestone.clone());
@@ -5152,9 +5193,10 @@ export function buildJerusalemCity(
     }
     if (ridgePilgrims) ridgePilgrims.visible = showRidgePilgrims;
 
-    // Modern-Day Jerusalem in Bayis Shlishi (gated by existingPlatformOn)
-    const showModern = show && isShlishi && existingPlatformOn && aerialActive;
+    // Modern-Day Jerusalem in Bayis Shlishi (gated by existingPlatformOn) & Present-Day Only
+    const showModern = (show && isShlishi && existingPlatformOn && aerialActive) || (presentOnly && aerialActive);
     modernGroup.visible = showModern;
+    fullModernCity?.setVisible(showModern);
     if (aerialActive) ensureModernLoaded();
     syncRoad();
 
@@ -5238,12 +5280,22 @@ export function buildJerusalemCity(
       waterMat.update(elapsed);
       pilgrims.update(elapsed);
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;
+      if (fullModernCity && modernGroup.visible) {
+        fullModernCity.update(
+          opts.getCameraPosition?.() ?? defaultModernCamPos,
+          opts.getSolarHour?.() ?? 10,
+          quality,
+          opts.getSacredBoundary?.(),
+        );
+      }
     },
     dispose() {
       disposed = true;
       setTreelessGround(undefined);
       modernAerialReloadToken++;
       opts.onModernAerial?.(null, null, false);
+      fullModernCity?.dispose();
+      fullModernCity = null;
       modernNearTex?.dispose();
       modernNearTex = null;
       modernWideTex?.dispose();

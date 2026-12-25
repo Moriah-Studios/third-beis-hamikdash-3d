@@ -140,6 +140,8 @@ function offlineManifest(): Plugin {
       }
       for (const subdir of ['icons', 'audio', 'data', 'basis']) {
         for (const rel of await collectPublicAssets(this.fs, `${publicDir}/${subdir}`, subdir)) {
+          // Streamed on-demand Full Modern Jerusalem spatial chunks (107 files, 3.7 MB) stay out of core offline precache.
+          if (rel.startsWith('data/jerusalem-modern/')) continue;
           shared.add(rel);
         }
       }

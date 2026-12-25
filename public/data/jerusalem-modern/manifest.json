@@ -11,11 +11,11 @@
   "chunkSizeMeters": 1200,
   "totals": {
     "chunks": 107,
-    "buildings": 47304,
-    "roadPolylines": 21321,
-    "roadKm": 2232.64,
+    "buildings": 47299,
+    "roadPolylines": 21320,
+    "roadKm": 2232.59,
     "trees": 73471,
-    "totalBytes": 3857221
+    "totalBytes": 3856900
   },
   "chunks": [
     {
@@ -27,15 +27,15 @@
       "originZ": 0,
       "minDistFromMount": 0,
       "maxDistFromMount": 849,
-      "bytes": 126015,
-      "buildings": 1925,
+      "bytes": 125885,
+      "buildings": 1922,
       "roadPolylines": 570,
       "roadKm": 37.533,
       "trees": 892,
       "bounds": {
         "minX": -675.2,
         "maxX": 554.8,
-        "minY": -75.4,
+        "minY": -117.7,
         "maxY": 75.6,
         "minZ": -615.2,
         "maxZ": 608.3
@@ -96,10 +96,10 @@
       "originZ": 1200,
       "minDistFromMount": 600,
       "maxDistFromMount": 1897,
-      "bytes": 80222,
-      "buildings": 1322,
-      "roadPolylines": 260,
-      "roadKm": 30.51,
+      "bytes": 80031,
+      "buildings": 1320,
+      "roadPolylines": 259,
+      "roadKm": 30.457,
       "trees": 445,
       "bounds": {
         "minX": -670.1,
@@ -1001,8 +1001,8 @@
       "bounds": {
         "minX": -3069.7,
         "maxX": -1824,
-        "minY": -53,
-        "maxY": 69.6,
+        "minY": -54.7,
+        "maxY": 71.1,
         "minZ": 2965.8,
         "maxZ": 4212.6
       }
@@ -1300,7 +1300,7 @@
       "bounds": {
         "minX": 536.1,
         "maxX": 1748.8,
-        "minY": -185.4,
+        "minY": -187.8,
         "maxY": -33.2,
         "minZ": 4190.2,
         "maxZ": 5407.4

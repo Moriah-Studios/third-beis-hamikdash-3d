@@ -23,6 +23,7 @@
  *   - Per-request AbortController cancellation, bounded backoff / permanent 4xx give-up, and leak-free `.dispose()`
  */
 import * as THREE from 'three';
+import { SHILOACH } from '../data/chizkiyahuTunnel';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
 import {
   drawnTerrainHeightAt,
@@ -304,8 +305,8 @@ function triBarycentricYFlat(
 export function mainTerrainTriHeightAt(x: number, z: number, coarse = false): number | null {
   const rad = Math.hypot(x, z);
   if (rad < MAIN_TERRAIN_INNER * 0.999 || rad > MAIN_TERRAIN_OUTER + 0.05) return null;
-  // Tiny Ir David Shiloach rock-cut ledge applies post-interpolation clamping inside scene.ts
-  if (x >= -95 && x <= -20 && z >= 735 && z <= 815) {
+  // Tiny Ir David Shiloach rock-cut ledge applies post-interpolation clamping inside scene.ts (refinePoolRim)
+  if (x >= SHILOACH.x - 10 && x <= SHILOACH.x + 28 && z >= SHILOACH.z - 65 && z <= SHILOACH.z + 5) {
     return drawnTerrainHeightAt(x, z, coarse);
   }
 
@@ -875,10 +876,11 @@ export const NEW_HERO_LANDMARK_EXCLUSIONS: readonly ExclusionZone[] = (() => {
 const ARCHAEOLOGICAL_BOXES: readonly (readonly [string, number, number, number, number])[] = [
   ['arch:ir_david_east_wall', 52, 152, 258, 358],
   ['arch:gihon_spring_tower', 110, 156, 388, 436],
+  ['arch:gihon_spring_pool', 38, 68, 538, 566],
   ['arch:ophel_royal_palace', -58, 98, 174, 274],
   ['arch:ophel_mikvaos', -72, 48, 272, 320],
-  ['arch:chizkiyahu_outlet', -73, -59, 739, 804],
-  ['arch:shiloach_pool_dam', -118, -52, 804, 878],
+  ['arch:chizkiyahu_outlet', SHILOACH.x - 10, SHILOACH.x + 30, SHILOACH.z - 62, SHILOACH.z + 18],
+  ['arch:shiloach_pool_dam', -138, -52, 804, 878],
   ['arch:ezra_shiloach', -46, 22, 594, 666],
   ['arch:palatial_mansion', -380, -354, 308, 336],
   ['arch:lower_plaza_podium', -142, -110, 582, 624],

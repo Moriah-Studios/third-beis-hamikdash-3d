@@ -507,7 +507,7 @@ async function discoverClassroomAssetsWithMeta(
     : { version: null, urls: [], loaded: false, hasManifestTextures: false };
   manifestVersion = manifest.version;
   for (const url of manifest.urls) {
-    if (!includeModern && (url.includes('jerusalem-aerial-') || url.includes('har-habayis-today-aerial') || url.includes('jerusalem-3d-buildings.bin'))) {
+    if (!includeModern && (url.includes('jerusalem-aerial-') || url.includes('har-habayis-today-aerial') || url.includes('jerusalem-3d-buildings.bin') || url.includes('jerusalem-modern/'))) {
       continue;
     }
     add(url);

@@ -3788,6 +3788,12 @@ async function boot(): Promise<Temple> {
           tintCertainty();
           if (!deterministic && started) draw(false);
         },
+        getCameraPosition: () => engine.camera.position,
+        getSolarHour: () => film.solarHour,
+        getSacredBoundary: () => ({
+          mountHalfAmos: shittah.harHaBayisScale === 'kanim_500' ? 1500 : 250,
+          amahMeters: AMAH_STANDARDS[shittah.amahStandard].meters,
+        }),
       });
       engine.terrain?.setTunnelOpenings(hasChizkiyahuTunnel(era) && today !== 'present_only', era);
       jerusalemCity.setQuality(engine.quality);

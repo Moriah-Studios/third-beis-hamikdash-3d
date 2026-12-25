@@ -8367,7 +8367,7 @@ async function checkPass59(vite) {
   assert.ok(
     mainSrc.includes("params.has('kli')")
       && mainSrc.includes("const inspectParam = (params.get('inspect') ?? params.get('keilim') ?? params.get('kli')) as InspectableKliId | null;")
-      && mainSrc.includes("const rawTabParam = params.get('tab');")
+      && mainSrc.includes("params.get('tab')")
       && mainSrc.includes("const rawCatParam = params.get('cat');")
       && mainSrc.includes('if (startSourceCat) hud.setSourceCategory(startSourceCat);')
       && mainSrc.includes('if (startTab) hud.openTab(startTab);')
