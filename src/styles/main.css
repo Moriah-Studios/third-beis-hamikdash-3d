@@ -2372,15 +2372,26 @@ body.has-walkthrough .hud-walk-exit,
     transform: none;
     min-height: 44px;
     max-width: calc(100vw - 2 * var(--hud-edge) - 56px);
+    white-space: normal;
+    text-align: start;
   }
   .hud[data-mode='full']:is(.has-live, .has-live-promo, .has-night-hint) .hud-today-pill:not([hidden]),
-  .hud[data-mode='full']:has(.hud-blood) .hud-today-pill:not([hidden]) {
+  .hud[data-mode='full'].has-live:is(.has-live-promo, .has-night-hint) .hud-today-pill:not([hidden]),
+  .hud[data-mode='full']:has(.hud-blood) .hud-today-pill:not([hidden]),
+  .hud[data-mode='full']:not(.has-live, .has-live-promo, .has-night-hint):has(.hud-blood) .hud-today-pill:not([hidden]) {
     top: calc(var(--hud-top-y, max(6px, env(safe-area-inset-top))) + var(--hud-bar-h, 48px) + 8px + var(--hud-live-row-h, 46px) + 8px + var(--hud-vv-top, 0px));
+    max-width: calc(100vw - 2 * var(--hud-edge));
   }
 }
 @media (max-height: 500px) {
   .hud[data-mode='full'] .hud-today-pill:not([hidden]) {
     max-width: calc(100vw - var(--hud-rail-w) - 2 * var(--hud-edge) - 64px);
+  }
+  .hud[data-mode='full']:is(.has-live, .has-live-promo, .has-night-hint) .hud-today-pill:not([hidden]),
+  .hud[data-mode='full'].has-live:is(.has-live-promo, .has-night-hint) .hud-today-pill:not([hidden]),
+  .hud[data-mode='full']:has(.hud-blood) .hud-today-pill:not([hidden]),
+  .hud[data-mode='full']:not(.has-live, .has-live-promo, .has-night-hint):has(.hud-blood) .hud-today-pill:not([hidden]) {
+    max-width: calc(100vw - var(--hud-rail-w) - 2 * var(--hud-edge) - 14px);
   }
 }
 body.pt-active .hud-today-pill,
@@ -8423,7 +8434,7 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   body:has(.hud.has-stage:is(.has-live, .has-live-promo, .has-night-hint), .hud.has-stage .hud-blood) .ir-pill:not(.is-moved) {
     top: calc(max(10px, env(safe-area-inset-top, 0px)) + 98px + var(--hud-vv-top, 0px));
   }
-  /* Keep Horizon Compass below desktop .hud-help (Explore hint) and .hud-live-row. */
+  /* Keep Horizon Compass below desktop .hud-help (Explore hint), .hud-live-row, and .hud-today-pill, and clear of desktop drawer. */
   body:has(.hud[data-camera='explore'][data-mode='full']) .vc-horizon-compass {
     top: calc(max(10px, env(safe-area-inset-top, 0px)) + 96px + var(--hud-vv-top, 0px));
   }
@@ -8434,91 +8445,188 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   body:has(.hud[data-camera='explore'][data-mode='full'] .hud-blood) .vc-horizon-compass {
     top: calc(max(10px, env(safe-area-inset-top, 0px)) + 134px + var(--hud-vv-top, 0px));
   }
+  body:has(.hud[data-mode='full'] .hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(10px, env(safe-area-inset-top, 0px)) + 142px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud[data-mode='full']:is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud[data-mode='full'] .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(10px, env(safe-area-inset-top, 0px)) + 178px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud[data-mode='full'].has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(10px, env(safe-area-inset-top, 0px)) + 214px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud.has-drawer:not(.has-wide-drawer)) .vc-horizon-compass {
+    left: calc((100vw - var(--hud-rail-w) - var(--hud-drawer) - 3 * var(--hud-edge)) / 2);
+    width: min(360px, calc(100vw - var(--hud-rail-w) - var(--hud-drawer) - 4 * var(--hud-edge)));
+  }
+  html[dir='rtl'] body:has(.hud.has-drawer:not(.has-wide-drawer)) .vc-horizon-compass {
+    left: calc(var(--hud-rail-w) + var(--hud-drawer) + 3 * var(--hud-edge) + (100vw - var(--hud-rail-w) - var(--hud-drawer) - 3 * var(--hud-edge)) / 2);
+  }
+  body:has(.hud.has-drawer.has-wide-drawer) .vc-horizon-compass {
+    display: none !important;
+  }
 }
 @media (max-width: 820px) and (min-height: 501px) {
+  /* Portrait: dock inline reviewer bar cleanly above the bottom mode pill so it never covers Live Now, Blood WASM, or Present-Day Exit. */
   .ir-pill:not(.is-moved) {
+    top: auto;
+    bottom: calc(var(--hud-dock-h) + 74px);
+    inset-inline-start: max(8px, var(--safe-inline-start, 0px));
+    inset-inline-end: auto;
+    max-width: calc(100vw - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
+  }
+  body:has(.hud[data-camera='cinematic']:not(.has-stage):not(.has-drawer)) .ir-pill:not(.is-moved) {
+    bottom: calc(var(--hud-dock-h) + 144px);
+  }
+  body:has(.hud.has-now-playing[data-camera='cinematic']:not(.has-stage):not(.has-drawer)) .ir-pill:not(.is-moved) {
+    bottom: calc(var(--hud-dock-h) + 236px);
+  }
+  body:has(.hud.is-walking:not(.has-stage):not(.has-drawer)) .ir-pill:not(.is-moved) {
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 124px);
+  }
+  /* When stage / story / walkthrough occupies the bottom, mobile hides .hud-live-row so top-start is free. */
+  body:has(.hud.has-stage, .story-theater:not([hidden]), .playthrough-bar:not([hidden]), .story-bar:not([hidden])) .ir-pill:not(.is-moved) {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 56px + var(--hud-vv-top, 0px));
     bottom: auto;
-    inset-inline-start: max(8px, var(--safe-inline-start, 0px));
     max-width: calc(100vw - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)) - 56px);
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)) .ir-pill:not(.is-moved) {
+  body:has(.hud.has-stage .hud-today-pill:not([hidden])) .ir-pill:not(.is-moved) {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 110px + var(--hud-vv-top, 0px));
-    max-width: calc(100vw - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
-  }
-  body:has(.hud:not(.has-stage) .hud-blood) .ir-pill:not(.is-moved) {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 122px + var(--hud-vv-top, 0px));
-    max-width: calc(100vw - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
-  }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood) .ir-pill:not(.is-moved),
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)) .ir-pill:not(.is-moved) {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 174px + var(--hud-vv-top, 0px));
-    max-width: calc(100vw - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
-  }
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint) .hud-blood) .ir-pill:not(.is-moved) {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 226px + var(--hud-vv-top, 0px));
+    bottom: auto;
     max-width: calc(100vw - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
   }
   body.pt-active .ir-pill:not(.is-moved) {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 168px + var(--hud-vv-top, 0px));
+    bottom: auto;
     max-width: calc(100vw - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
   }
-  /* Keep Horizon Compass clear below header, compass badge, live/Blood WASM pills, and reviewer bar. */
+  /* Keep Horizon Compass clear below header, compass badge, live/Blood WASM pills, and Present-Day Exit pill (guest & reviewer). */
   body .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 110px + var(--hud-vv-top, 0px));
   }
-  body:has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass,
   body:has(.hud:not(.has-stage) .hud-blood) .vc-horizon-compass {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 122px + var(--hud-vv-top, 0px));
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 124px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage) .hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 116px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 168px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud:not(.has-stage) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 180px + var(--hud-vv-top, 0px));
+  }
   body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood) .vc-horizon-compass,
   body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)) .vc-horizon-compass {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 174px + var(--hud-vv-top, 0px));
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 176px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage) .hud-blood):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 186px + var(--hud-vv-top, 0px));
+  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint) .hud-blood) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 228px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass,
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 236px + var(--hud-vv-top, 0px));
+  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 232px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint) .hud-blood):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 288px + var(--hud-vv-top, 0px));
+  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 284px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud.has-stage):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 122px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud.has-stage .hud-today-pill:not([hidden])):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 176px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud.has-drawer:is(.sheet-top, [data-sheet='tall'])) .vc-horizon-compass {
+    display: none !important;
   }
 }
 @media (max-height: 500px) {
+  /* Landscape: park inline reviewer bar at bottom-end (left of rail) so wrapped Blood WASM / Live Now / Present-Day Exit never collide. */
   .ir-pill:not(.is-moved) {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    inset-inline-start: auto;
+    inset-inline-end: calc(var(--hud-rail-w) + max(8px, var(--safe-inline-end, 0px)) + 8px);
+    max-width: calc(100vw - var(--hud-rail-w) - 246px - var(--safe-inline-start, 0px) - var(--safe-inline-end, 0px));
+  }
+  body:has(.hud[data-camera='cinematic']:not(.has-stage):not(.has-drawer)) .ir-pill:not(.is-moved) {
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 52px);
+  }
+  body:has(.hud.has-now-playing[data-camera='cinematic']:not(.has-stage):not(.has-drawer)) .ir-pill:not(.is-moved) {
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 82px);
+  }
+  html[dir='rtl'] body:has(.hud.is-walking:not(.has-stage):not(.has-drawer)) .ir-pill:not(.is-moved) {
+    bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 168px);
+  }
+  /* With landscape drawer open on inline-end, place .ir-pill at bottom-start clear of wrapped top banners & drawer. */
+  body:has(.hud.has-drawer) .ir-pill:not(.is-moved) {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    inset-inline-start: max(8px, var(--safe-inline-start, 0px));
+    inset-inline-end: auto;
+    max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge));
+  }
+  body:has(.hud.has-stage, .story-theater:not([hidden]), .playthrough-bar:not([hidden]), .story-bar:not([hidden])) .ir-pill:not(.is-moved) {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 56px + var(--hud-vv-top, 0px));
     bottom: auto;
     inset-inline-start: max(8px, var(--safe-inline-start, 0px));
+    inset-inline-end: auto;
     max-width: calc(100vw - var(--hud-rail-w) - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)) - 64px);
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)) .ir-pill:not(.is-moved),
-  body:has(.hud:not(.has-stage) .hud-blood) .ir-pill:not(.is-moved) {
+  body:has(.hud.has-stage .hud-today-pill:not([hidden])) .ir-pill:not(.is-moved) {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 110px + var(--hud-vv-top, 0px));
-    max-width: calc(100vw - var(--hud-rail-w) - 2 * max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)) - 14px);
+    bottom: auto;
   }
   body.pt-active .ir-pill:not(.is-moved) {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 72px + var(--hud-vv-top, 0px));
+    bottom: auto;
+    inset-inline-start: max(8px, var(--safe-inline-start, 0px));
+    inset-inline-end: auto;
   }
+  /* Landscape Horizon Compass: clears top chrome + wrapped Live/Blood rows + Present-Day Exit pill, and hides while landscape drawer is open. */
   body .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 56px + var(--hud-vv-top, 0px));
     width: min(320px, calc(100vw - 240px));
   }
   body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)) .vc-horizon-compass,
   body:has(.hud:not(.has-stage) .hud-blood) .vc-horizon-compass,
-  body:has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 110px + var(--hud-vv-top, 0px));
+  body:has(.hud[data-mode='full'] .hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 112px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass,
-  body:has(.hud:not(.has-stage) .hud-blood):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
-    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 170px + var(--hud-vv-top, 0px));
+  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 164px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 166px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 216px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud.has-drawer) .vc-horizon-compass {
+    display: none !important;
   }
 }
-@media (max-height: 500px) and (min-width: 600px) {
+@media (max-height: 500px) and (max-width: 780px) {
+  /* Narrow landscape (e.g. 667x375): Blood WASM may wrap a second line inside the 2-row .hud-live-row. */
+  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 228px + var(--hud-vv-top, 0px));
+  }
   body:has(.hud.has-drawer) .ir-pill:not(.is-moved) {
-    max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge));
+    max-width: calc(100vw - var(--hud-rail-w) - 310px - 4 * var(--hud-edge));
+    flex-wrap: wrap;
+    border-radius: 16px;
+  }
+}
+@media (max-height: 500px) and (min-width: 821px) {
+  body:has(.hud.has-drawer) .ir-pill:not(.is-moved) {
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 64px);
+  }
+  body:has(.hud.has-drawer[data-camera='cinematic']) .ir-pill:not(.is-moved) {
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 114px);
   }
 }
 @media (max-width: 820px), (max-height: 500px) {
@@ -10614,6 +10722,26 @@ body:is(.story-active, .pt-active, .keilim-studio-active, .is-classroom, .shiur-
     max-width: calc(100vw - var(--hud-rail-w) - 2 * var(--hud-edge) - 64px);
   }
   .hud.has-drawer .hud-live-row { max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge)); }
+}
+@media (max-height: 500px) and (min-width: 781px) {
+  .hud.has-drawer .hud-top { max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge)); }
+  .hud.has-drawer :is(.hud-brand, .hud-brand-trigger, .hud-brand-he) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-height: 500px) and (max-width: 780px) {
+  .hud .hud-drawer,
+  .hud.sheet-top .hud-drawer,
+  .hud[data-sheet='tall'] .hud-drawer,
+  .hud[data-sheet='peek'] .hud-drawer {
+    top: calc(var(--hud-top-y, max(6px, env(safe-area-inset-top, 0px))) + var(--hud-bar-h, 48px) + 8px + var(--hud-vv-top, 0px));
+    width: min(310px, calc(100vw - var(--hud-rail-w) - 24px - var(--safe-inline-start) - var(--safe-inline-end)));
+  }
+  .hud.has-drawer .hud-live-row {
+    max-width: calc(100vw - var(--hud-rail-w) - 310px - 4 * var(--hud-edge));
+  }
 }
 /* On an upright phone the open sheet covers the card, as it covers the timeline: the card must not show through it or take the focus.
    The film sets the visibility of the card in its style attribute, hence the !important. */

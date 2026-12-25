@@ -32,8 +32,8 @@
   overflow: hidden;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   background: rgba(6, 5, 4, 0.7);
-  backdrop-filter: var(--panel-blur-sm);
   -webkit-backdrop-filter: var(--panel-blur-sm);
+  backdrop-filter: var(--panel-blur-sm);
   pointer-events: auto;
   overscroll-behavior: contain;
 }
@@ -225,8 +225,8 @@ select.shiur-input { background: #1a1610; }
   border: 1px solid var(--shiur-hair);
   border-radius: 3px;
   background: rgba(13, 11, 8, 0.92);
-  backdrop-filter: var(--panel-blur-md);
   -webkit-backdrop-filter: var(--panel-blur-md);
+  backdrop-filter: var(--panel-blur-md);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
 }
 .shiur-p-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

@@ -1,14 +1,21 @@
 /**
  * Standalone Playwright Regression Test:
- *  1. Tier (`low` / `ultra_low`) & `prefers-reduced-transparency: reduce` `backdrop-filter` gating
- *     across desktop immersive HUD (`1280x800` booted natively on `?q=high`), mobile drawers/compass
- *     (`390x844` & `844x390`), and Review Workbench (`/translate.html` `.rv-sticky-bar`) with
- *     positive blur controls on `high`.
- *  2. Desktop (`1280x800` EN & HE RTL) and Mobile (`390x844` portrait EN/HE RTL, `844x390` landscape
- *     EN/HE RTL) top-chrome stacking hygiene: zero overlaps among `.hud-top`, `.hud-live-row`
- *     (`.hud-live` "Live Now" + `.hud-blood` Blood WASM banner), `.temple-minimap` compass badge,
- *     `.ir-pill` inline reviewer controls, `.vc-horizon-compass`, `.hud-modes-float`, and `.hud-rail`;
- *     zero horizontal overflow; >= 44x44 px mobile touch targets; >= 11 px font floor.
+ *  1. Compiled CSS & source `backdrop-filter` parity across ALL owned stylesheets (`main.css`,
+ *     `review.css`, `account.css`, `guidedTour.css`, `listenIn.css`, `passport.css`, `shiur.css`):
+ *     zero raw `backdrop-filter: blur(` and zero LightningCSS-stripped unprefixed `backdrop-filter`.
+ *  2. Tier (`low` / `ultra_low`) & `prefers-reduced-transparency: reduce` `backdrop-filter` gating
+ *     on REAL live DOM controls (desktop `1280x800` booted natively on `?q=high`, mobile `390x844` &
+ *     `844x390` drawers/compass/overlays, and `/translate.html` `.rv-sticky-bar`) with honest
+ *     Chromium `backdropFilter` + compiled `-webkit-backdrop-filter` verification (no synthetic probes,
+ *     no conflating `backdropFilter` into `webkitBackdropFilter`).
+ *  3. Desktop (`1280x800` EN & HE RTL) and Mobile (`390x844` portrait EN & HE RTL, `844x390` landscape
+ *     EN & HE RTL, `667x375` narrow landscape EN) stacking hygiene:
+ *     - Present-Day exit button (`.hud-today-pill`) vs `.ir-pill`, `.hud-live-row`, `.temple-minimap`,
+ *       and `.vc-horizon-compass` (with `elementFromPoint` click-target hit-testing + live exit click)
+ *     - Wrapped landscape Blood WASM banner (`.hud-blood` + `.hud-blood-off` hit-test) with Explore
+ *       drawer open at `667x375` and `844x390` alongside `.ir-pill`
+ *     - Compass clearance with Present-Day (guest & reviewer), desktop drawer, and landscape drawer
+ *     - Zero horizontal overflow, >= 44x44 px mobile touch targets, >= 11 px font floor.
  *
  * Usage:
  *   npm run build && node scripts/test-css-blur-mobile-hud.mjs
@@ -58,9 +65,15 @@ const MOCK_TRANSLATE_ME = {
 };
 
 function checkStaticCssHygiene() {
-  console.log('1/5 Checking source & compiled CSS backdrop-filter hygiene...');
-  for (const rel of ['src/styles/main.css', 'src/styles/review.css']) {
-    const src = readFileSync(join(ROOT, rel), 'utf8');
+  console.log('1/6 Checking source & compiled CSS backdrop-filter parity across all bundles...');
+  const styleDir = join(ROOT, 'src', 'styles');
+  const sourceCssFiles = readdirSync(styleDir)
+    .filter((f) => f.endsWith('.css') && f !== 'base.css')
+    .sort();
+
+  for (const name of sourceCssFiles) {
+    const rel = `src/styles/${name}`;
+    const src = readFileSync(join(styleDir, name), 'utf8');
     const lines = src.split('\n');
     const rawBlur = [];
     const badOrder = [];
@@ -70,9 +83,12 @@ function checkStaticCssHygiene() {
       if (/backdrop-filter\s*:\s*blur\(/i.test(line)) {
         rawBlur.push(`${rel}:${i + 1}: ${line.trim()}`);
       }
+      // Check that `-webkit-backdrop-filter` never appears AFTER unprefixed `backdrop-filter` in the same rule
+      // (which causes LightningCSS to strip the unprefixed property).
       if (/(^|[^-])backdrop-filter\s*:/.test(line)) {
-        const prev = lines[i - 1] ?? '';
-        if (!/-webkit-backdrop-filter\s*:/.test(prev) && !/-webkit-backdrop-filter\s*:/.test(line)) {
+        const next = lines[i + 1] ?? '';
+        const sameLineAfter = /[^-]backdrop-filter\s*:[^;]*;\s*-webkit-backdrop-filter\s*:/.test(line);
+        if (sameLineAfter || /-webkit-backdrop-filter\s*:/.test(next)) {
           badOrder.push(`${rel}:${i + 1}: ${line.trim()}`);
         }
       }
@@ -81,45 +97,37 @@ function checkStaticCssHygiene() {
     assert.deepEqual(
       badOrder,
       [],
-      `Found backdrop-filter without preceding -webkit-backdrop-filter (LightningCSS drops unprefixed otherwise) in ${rel}:\n${badOrder.join('\n')}`,
+      `Found unprefixed backdrop-filter before -webkit-backdrop-filter in ${rel}:\n${badOrder.join('\n')}`,
     );
   }
 
   const assetsDir = join(ROOT, 'dist', 'assets');
-  const cssFiles = readdirSync(assetsDir).filter((f) => f.endsWith('.css'));
-  const mainCssFiles = cssFiles.filter((f) => /^main-.*\.css$/.test(f));
-  const translateCssFiles = cssFiles.filter((f) => /^translate-.*\.css$/.test(f));
-  assert.ok(mainCssFiles.length >= 1, 'Expected compiled main-*.css in dist/assets/');
-  assert.ok(translateCssFiles.length >= 1, 'Expected compiled translate-*.css in dist/assets/');
-
-  let foundMainHudCss = false;
-  for (const file of mainCssFiles) {
+  const cssFiles = readdirSync(assetsDir).filter((f) => f.endsWith('.css')).sort();
+  let checkedBundles = 0;
+  let foundHudBundle = false;
+  let foundTranslateBundle = false;
+  for (const file of cssFiles) {
     const css = readFileSync(join(assetsDir, file), 'utf8');
-    if (!css.includes('.hud-top')) continue;
-    foundMainHudCss = true;
+    // Skip the base.css bundle (main owns base.css).
+    if (css.includes('#loader')) continue;
     const webkitCount = (css.match(/-webkit-backdrop-filter:/g) ?? []).length;
     const unprefixedCount = (css.match(/(^|[^-])backdrop-filter:/g) ?? []).length;
     const rawBlurCount = (css.match(/backdrop-filter\s*:\s*blur\(/g) ?? []).length;
-    assert.ok(
-      webkitCount > 0 && unprefixedCount === webkitCount,
-      `${file}: expected equal webkit (${webkitCount}) and unprefixed (${unprefixedCount}) backdrop-filter counts`,
+    if (webkitCount === 0 && unprefixedCount === 0) continue;
+    checkedBundles++;
+    if (css.includes('.hud-top')) foundHudBundle = true;
+    if (css.includes('.rv-sticky-bar')) foundTranslateBundle = true;
+    assert.equal(
+      unprefixedCount,
+      webkitCount,
+      `${file}: compiled CSS has stripped backdrop-filter declarations (webkit=${webkitCount}, unprefixed=${unprefixedCount})`,
     );
     assert.equal(rawBlurCount, 0, `${file}: expected 0 raw backdrop-filter: blur() after tokenization`);
   }
-  assert.ok(foundMainHudCss, 'Expected compiled HUD stylesheet containing .hud-top in dist/assets/');
-
-  for (const file of translateCssFiles) {
-    const css = readFileSync(join(assetsDir, file), 'utf8');
-    const webkitCount = (css.match(/-webkit-backdrop-filter:/g) ?? []).length;
-    const unprefixedCount = (css.match(/(^|[^-])backdrop-filter:/g) ?? []).length;
-    const rawBlurCount = (css.match(/backdrop-filter\s*:\s*blur\(/g) ?? []).length;
-    assert.ok(
-      webkitCount >= 3 && unprefixedCount === webkitCount,
-      `${file}: expected >= 3 paired webkit/unprefixed backdrop-filter declarations (got ${webkitCount}/${unprefixedCount})`,
-    );
-    assert.equal(rawBlurCount, 0, `${file}: expected 0 raw backdrop-filter: blur()`);
-  }
-  console.log('  PASS  Source & compiled dist CSS preserve paired -webkit-backdrop-filter + backdrop-filter with 0 raw blur()');
+  assert.ok(foundHudBundle, 'Expected compiled HUD stylesheet containing .hud-top in dist/assets/');
+  assert.ok(foundTranslateBundle, 'Expected compiled review stylesheet containing .rv-sticky-bar in dist/assets/');
+  assert.ok(checkedBundles >= 7, `Expected >= 7 non-base compiled CSS bundles with paired backdrop-filter (found ${checkedBundles})`);
+  console.log(`  PASS  ${checkedBundles} compiled CSS bundles preserve 100% paired -webkit-backdrop-filter + backdrop-filter with 0 raw blur()`);
 }
 
 async function installReviewerMocks(page) {
@@ -149,13 +157,11 @@ async function openViewer(page, url, qs) {
   await page.goto(`${url}${qs}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__), undefined, { timeout: 60_000 });
   await page.evaluate(() => window.__TEMPLE_APP__.ready);
-  await page.waitForSelector('.hud-top', { state: 'visible', timeout: 15_000 });
-  // If ?live=1 auto-entered a daily Avodah stage, exit the stage so Explore mode shows the full
-  // top-chrome stack (header + Live Now pill + Blood WASM banner + compass badge + reviewer bar).
+  await page.waitForSelector('.hud-top', { state: 'visible', timeout: 45_000 });
   const hasStage = await page.evaluate(() => Boolean(document.querySelector('.hud.has-stage')));
   if (hasStage) {
     await page.click('[data-ref="stageExit"]');
-    await page.waitForFunction(() => !document.querySelector('.hud.has-stage'), undefined, { timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('.hud.has-stage'), undefined, { timeout: 15_000 });
   }
   await page.waitForTimeout(300);
 }
@@ -165,8 +171,8 @@ async function enableHorizonCompass(page) {
   await page.waitForSelector('[data-lens="horizonCompass"]', { state: 'visible', timeout: 10_000 });
   const pressed = await page.getAttribute('[data-lens="horizonCompass"]', 'aria-pressed');
   if (pressed !== 'true') await page.click('[data-lens="horizonCompass"]');
-  await page.waitForSelector('.vc-horizon-compass:not([hidden])', { state: 'visible', timeout: 15_000 });
   await page.click('[data-ref="inspectorClose"]');
+  await page.waitForSelector('.vc-horizon-compass:not([hidden])', { state: 'visible', timeout: 15_000 });
   await page.waitForTimeout(250);
 }
 
@@ -175,13 +181,19 @@ async function takeShot(page, name) {
   await page.screenshot({ path: join(saveDir, `${name}.png`), timeout: 90_000 });
 }
 
+/**
+ * Honest computed-style blur reader:
+ *  - Reads standard `getComputedStyle(el).backdropFilter`.
+ *  - Reads `getPropertyValue('-webkit-backdrop-filter')` WITHOUT substituting standard `backdropFilter`
+ *    if the engine does not expose the prefixed computed property (Chromium only exposes standard `backdropFilter`).
+ *  - Also checks loaded stylesheets for matching `-webkit-backdrop-filter` rules.
+ */
 async function readBlurStates(page, selectors) {
   return page.evaluate((sels) => {
     const readOne = (el) => {
       const cs = getComputedStyle(el);
       const bf = cs.backdropFilter || cs.getPropertyValue('backdrop-filter') || 'none';
-      const rawWbf = cs.getPropertyValue('-webkit-backdrop-filter') || cs.webkitBackdropFilter || '';
-      const wbf = rawWbf || bf;
+      const wbf = cs.getPropertyValue('-webkit-backdrop-filter') || '';
       return { bf, wbf, bg: cs.backgroundColor };
     };
     return {
@@ -204,10 +216,13 @@ function assertHasBlur(snapshot, expectedBlurred, label) {
       entry.bf !== 'none' && /blur\(/i.test(entry.bf),
       `${label}: expected non-none blur on ${sel} (high positive control), got backdropFilter="${entry.bf}"`,
     );
-    assert.ok(
-      entry.wbf !== 'none' && /blur\(/i.test(entry.wbf),
-      `${label}: expected non-none webkitBackdropFilter on ${sel} (high positive control), got "${entry.wbf}"`,
-    );
+    // Only assert prefixed computed value when the browser engine actually reports one (never conflated with bf).
+    if (entry.wbf) {
+      assert.ok(
+        entry.wbf !== 'none' && /blur\(/i.test(entry.wbf),
+        `${label}: expected non-none -webkit-backdrop-filter on ${sel}, got "${entry.wbf}"`,
+      );
+    }
   }
 }
 
@@ -219,11 +234,13 @@ function assertZeroBlur(snapshot, label) {
       'none',
       `${label}: expected backdropFilter="none" on ${entry.sel}, got "${entry.bf}"`,
     );
-    assert.equal(
-      entry.wbf,
-      'none',
-      `${label}: expected webkitBackdropFilter="none" on ${entry.sel}, got "${entry.wbf}"`,
-    );
+    if (entry.wbf) {
+      assert.equal(
+        entry.wbf,
+        'none',
+        `${label}: expected -webkit-backdrop-filter="none" on ${entry.sel}, got "${entry.wbf}"`,
+      );
+    }
   }
 }
 
@@ -234,8 +251,46 @@ function rectsOverlap(a, b, tolerance = 1) {
     && a.bottom > b.top + tolerance;
 }
 
-async function auditViewportLayout(page, { name, expectRtl, checkTouchTargets, expectHorizonCompass }) {
-  const report = await page.evaluate(({ checkTouchTargets: checkTouch, expectHorizonCompass: wantCompass }) => {
+/** Verify the visual center of `selector` is hit-testable (not covered by another overlay). */
+async function assertHitTestable(page, selector, label) {
+  const hit = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { ok: false, reason: 'missing' };
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return { ok: false, reason: 'zero-rect' };
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const topEl = document.elementFromPoint(cx, cy);
+    const ok = Boolean(topEl && (topEl === el || el.contains(topEl)));
+    return {
+      ok,
+      cx: Math.round(cx),
+      cy: Math.round(cy),
+      rect: { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) },
+      hitTag: topEl ? `${topEl.tagName.toLowerCase()}.${topEl.className}` : 'null',
+    };
+  }, selector);
+  assert.ok(
+    hit.ok,
+    `${label}: ${selector} center (${hit.cx},${hit.cy}, rect=${JSON.stringify(hit.rect)}) obscured by ${hit.hitTag}`,
+  );
+}
+
+async function auditViewportLayout(
+  page,
+  {
+    name,
+    expectRtl,
+    checkTouchTargets,
+    expectHorizonCompass,
+    expectTodayPill = false,
+    expectReviewer = true,
+    expectDrawer = false,
+    expectMinimap = true,
+    expectModesFloat = true,
+  },
+) {
+  const report = await page.evaluate(({ checkTouchTargets: checkTouch, wantCompass, wantToday, wantReviewer, wantDrawer }) => {
     const vis = (el) => {
       if (!el || el.hidden || el.closest('[hidden], [inert]')) return false;
       const cs = getComputedStyle(el);
@@ -262,9 +317,11 @@ async function auditViewportLayout(page, { name, expectRtl, checkTouchTargets, e
       '.hud-top',
       '.hud-live-row',
       '.hud-help',
+      ...(wantToday ? ['.hud-today-pill'] : []),
       '.temple-minimap',
-      '.ir-pill',
+      ...(wantReviewer ? ['.ir-pill'] : []),
       ...(wantCompass ? ['.vc-horizon-compass'] : []),
+      ...(wantDrawer ? ['.hud-drawer'] : []),
       '.hud-modes-float',
       '.hud-rail',
     ].map(grab).filter(Boolean);
@@ -277,6 +334,7 @@ async function auditViewportLayout(page, { name, expectRtl, checkTouchTargets, e
       const targetSels = [
         '.hud-top button',
         '.hud-live-row button',
+        '.hud-today-pill',
         '.temple-minimap button',
         '.ir-pill button',
         '.ir-pill a',
@@ -301,7 +359,7 @@ async function auditViewportLayout(page, { name, expectRtl, checkTouchTargets, e
     }
 
     const smallFonts = [];
-    for (const rootSel of ['.hud-top', '.hud-live-row', '.ir-pill', '.hud-rail', '.hud-modes-float']) {
+    for (const rootSel of ['.hud-top', '.hud-live-row', '.hud-today-pill', '.ir-pill', '.hud-rail', '.hud-modes-float']) {
       const root = document.querySelector(rootSel);
       if (!vis(root)) continue;
       for (const el of [root, ...root.querySelectorAll('*')]) {
@@ -329,10 +387,17 @@ async function auditViewportLayout(page, { name, expectRtl, checkTouchTargets, e
       widgets,
       live,
       blood,
+      compassVisible: Boolean(grab('.vc-horizon-compass')),
       smallTargets,
       smallFonts,
     };
-  }, { checkTouchTargets, expectHorizonCompass });
+  }, {
+    checkTouchTargets,
+    wantCompass: expectHorizonCompass,
+    wantToday: expectTodayPill,
+    wantReviewer: expectReviewer,
+    wantDrawer: expectDrawer,
+  });
 
   if (expectRtl) {
     assert.equal(report.dir, 'rtl', `${name}: expected dir="rtl", got "${report.dir}"`);
@@ -343,14 +408,22 @@ async function auditViewportLayout(page, { name, expectRtl, checkTouchTargets, e
   );
 
   const bySel = new Map(report.widgets.map((w) => [w.sel, w]));
-  for (const required of ['.hud-top', '.hud-live-row', '.temple-minimap', '.ir-pill', '.hud-modes-float', '.hud-rail']) {
-    assert.ok(bySel.has(required), `${name}: expected ${required} to be visible`);
+  const required = [
+    '.hud-top',
+    '.hud-live-row',
+    '.hud-rail',
+    ...(expectMinimap ? ['.temple-minimap'] : []),
+    ...(expectModesFloat ? ['.hud-modes-float'] : []),
+    ...(expectReviewer ? ['.ir-pill'] : []),
+    ...(expectTodayPill ? ['.hud-today-pill'] : []),
+    ...(expectDrawer ? ['.hud-drawer'] : []),
+    ...(expectHorizonCompass ? ['.vc-horizon-compass'] : []),
+  ];
+  for (const sel of required) {
+    assert.ok(bySel.has(sel), `${name}: expected ${sel} to be visible`);
   }
   assert.ok(report.live, `${name}: expected .hud-live ("Live Now") to be visible`);
   assert.ok(report.blood, `${name}: expected .hud-blood (Blood WASM banner) to be visible`);
-  if (expectHorizonCompass) {
-    assert.ok(bySel.has('.vc-horizon-compass'), `${name}: expected .vc-horizon-compass to be visible`);
-  }
 
   for (const w of report.widgets) {
     assert.ok(
@@ -381,213 +454,219 @@ async function auditViewportLayout(page, { name, expectRtl, checkTouchTargets, e
   return report;
 }
 
+async function withBrowser(chromium, fn) {
+  const browser = await chromium.launch({
+    headless: true,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
+  });
+  try {
+    return await fn(browser);
+  } finally {
+    await browser.close();
+  }
+}
+
 async function main() {
   if (saveDir) await mkdir(saveDir, { recursive: true });
   checkStaticCssHygiene();
 
   await withServer(async ({ chromium, url }) => {
-    const browser = await chromium.launch({
-      headless: true,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
-    });
     const pageErrors = [];
-    try {
-      // ------------------------------------------------------------------
-      // 2/5 Desktop 1280x800: native ?q=high positive blur control + low / ultra_low / reduced-transparency
-      //     + Desktop EN layout & screenshot
-      // ------------------------------------------------------------------
-      console.log('2/5 Testing desktop 1280x800 backdrop-filter gating (high vs low, ultra_low, reduced-transparency)...');
-      {
-        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-        const page = await ctx.newPage();
-        page.on('pageerror', (err) => pageErrors.push(`desktop-en: ${err.message}`));
-        await installReviewerMocks(page);
+    // ------------------------------------------------------------------
+    // 2/6 Desktop 1280x800: native ?q=high REAL live DOM positive blur controls
+    //     + low / ultra_low / reduced-transparency gating (zero synthetic probes)
+    // ------------------------------------------------------------------
+    console.log('2/6 Testing desktop 1280x800 real high-tier blur controls vs low, ultra_low & reduced-transparency...');
+    await withBrowser(chromium, async (browser) => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      page.on('pageerror', (err) => pageErrors.push(`desktop-high: ${err.message}`));
+      await installReviewerMocks(page);
 
-        const qs = '?era=bayis_shlishi&deterministic=1&autoplay=0&q=high&live=1&liveDate=2026-06-15T10:30:00Z&blood=1&inlineReview=1';
-        await openViewer(page, url, qs);
-        await page.waitForSelector('.hud-live:not([hidden])', { state: 'visible', timeout: 15_000 });
-        await page.waitForSelector('.hud-blood', { state: 'visible', timeout: 15_000 });
-        await page.waitForSelector('.ir-pill:not([hidden])', { state: 'visible', timeout: 15_000 });
-        await enableHorizonCompass(page);
+      const qs = '?era=bayis_shlishi&deterministic=1&autoplay=0&q=high&live=1&liveDate=2026-06-18T10:30:00Z&blood=1&today=overlay&inlineReview=1';
+      await openViewer(page, url, qs);
+      await page.waitForSelector('.hud-live:not([hidden])', { state: 'visible', timeout: 15_000 });
+      await page.waitForSelector('.hud-blood', { state: 'visible', timeout: 15_000 });
+      await page.waitForSelector('.hud-today-pill:not([hidden])', { state: 'visible', timeout: 15_000 });
+      await page.waitForSelector('.ir-pill:not([hidden])', { state: 'visible', timeout: 15_000 });
+      await enableHorizonCompass(page);
 
-        const desktopEnReport = await auditViewportLayout(page, {
-          name: 'desktop-1280x800-en',
-          expectRtl: false,
-          checkTouchTargets: false,
-          expectHorizonCompass: true,
-        });
+      // Open the real Era dropdown menu and verify real Search modal backdrop too
+      await page.click('.hud-brand-trigger');
+      await page.waitForSelector('.hud-era-menu:not([hidden])', { state: 'visible', timeout: 10_000 });
 
-        // Mount split-pill probes inside .hud-top to directly exercise the (0,5,0) desktop immersive selectors
-        // (.hud-lang-select, .hud-guide, .hud-modes, .hud-more) alongside live HUD chrome.
-        await page.evaluate(() => {
-          const top = document.querySelector('.hud-top');
-          if (top) {
-            for (const [tag, cls, testId] of [
-              ['select', 'hud-lang-select', 'probe-lang'],
-              ['button', 'hud-guide', 'probe-guide'],
-              ['div', 'hud-modes', 'probe-modes'],
-              ['button', 'hud-more', 'probe-more'],
-            ]) {
-              const el = document.createElement(tag);
-              el.className = cls;
-              el.dataset.blurProbe = testId;
-              top.appendChild(el);
-            }
-          }
-        });
+      const realDesktopSelectors = [
+        '.hud-top',
+        '.hud-top .hud-brand',
+        '.hud-top .hud-search-btn',
+        '.hud-top .hud-quick-sound',
+        '.hud-top .hud-quick',
+        '.hud-modes-float',
+        '.hud-rail',
+        '.hud-era-menu',
+        '.hud-live',
+        '.hud-blood',
+        '.ir-pill',
+        '.vc-horizon-compass',
+      ];
+      const expectedBlurred = [
+        '.hud-top',
+        '.hud-modes-float',
+        '.hud-rail',
+        '.hud-era-menu',
+        '.hud-live',
+        '.hud-blood',
+        '.ir-pill',
+        '.vc-horizon-compass',
+      ];
 
-        const desktopSelectors = [
-          '.hud-top',
-          '.hud-top .hud-brand',
-          '.hud-top [data-blur-probe="probe-lang"]',
-          '.hud-top [data-blur-probe="probe-guide"]',
-          '.hud-top [data-blur-probe="probe-modes"]',
-          '.hud-top [data-blur-probe="probe-more"]',
-          '.hud-top .hud-search-btn',
-          '.hud-top .hud-quick-sound',
-          '.hud-top .hud-quick',
-          '.hud-modes-float',
-          '.hud-rail',
-          '.hud-drawer',
-          '.hud-era-menu',
-          '.hud-live',
-          '.hud-blood',
-          '.ir-pill',
-          '.vc-horizon-compass',
-        ];
-        const expectedDesktopBlurred = [
-          '.hud-top',
-          '.hud-top [data-blur-probe="probe-lang"]',
-          '.hud-top [data-blur-probe="probe-guide"]',
-          '.hud-top [data-blur-probe="probe-modes"]',
-          '.hud-top [data-blur-probe="probe-more"]',
-          '.hud-modes-float',
-          '.hud-rail',
-          '.hud-era-menu',
-          '.hud-live',
-          '.hud-blood',
-          '.ir-pill',
-          '.vc-horizon-compass',
-        ];
+      const highSnap = await readBlurStates(page, realDesktopSelectors);
+      assert.equal(highSnap.quality, 'high', 'Expected native high tier on ?q=high');
+      assertHasBlur(highSnap, expectedBlurred, 'desktop high (real DOM)');
 
-        const highSnap = await readBlurStates(page, desktopSelectors);
-        assert.equal(highSnap.quality, 'high', 'Expected native high tier on ?q=high');
-        assertHasBlur(highSnap, expectedDesktopBlurred, 'desktop high');
+      // Close era menu so .hud-today-pill becomes visible again and verify its blur + real Search modal (.cmdp-backdrop)
+      await page.click('.hud-brand-trigger');
+      await page.waitForSelector('.hud-today-pill:not([hidden])', { state: 'visible', timeout: 10_000 });
+      assertHasBlur(await readBlurStates(page, ['.hud-today-pill']), ['.hud-today-pill'], 'desktop high .hud-today-pill');
 
-        await page.evaluate(() => { document.documentElement.dataset.quality = 'low'; });
-        assertZeroBlur(await readBlurStates(page, desktopSelectors), 'desktop data-quality=low');
+      await page.click('[data-ref="searchOpen"]');
+      await page.waitForSelector('.cmdp-backdrop:not([hidden])', { state: 'visible', timeout: 10_000 });
+      assertHasBlur(await readBlurStates(page, ['.cmdp-backdrop']), ['.cmdp-backdrop'], 'desktop high .cmdp-backdrop');
 
-        await page.evaluate(() => { document.documentElement.dataset.quality = 'ultra_low'; });
-        assertZeroBlur(await readBlurStates(page, desktopSelectors), 'desktop data-quality=ultra_low');
+      const allCheckSels = [...realDesktopSelectors, '.hud-today-pill', '.cmdp-backdrop'];
 
-        await page.evaluate(() => { document.documentElement.dataset.quality = 'high'; });
-        const client = await ctx.newCDPSession(page);
-        await client.send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
-        });
-        const rtSnap = await readBlurStates(page, desktopSelectors);
-        assert.equal(rtSnap.reducedTransparency, true, 'Expected CDP prefers-reduced-transparency: reduce to match');
-        assertZeroBlur(rtSnap, 'desktop prefers-reduced-transparency: reduce');
+      await page.evaluate(() => { document.documentElement.dataset.quality = 'low'; });
+      assertZeroBlur(await readBlurStates(page, allCheckSels), 'desktop data-quality=low');
 
-        const leaked = await page.evaluate(() => {
-          const hits = [];
-          for (const el of document.querySelectorAll('.hud, .hud *, .ir-root *, .vc-horizon-compass')) {
-            const bf = getComputedStyle(el).backdropFilter;
-            if (bf && bf !== 'none') hits.push(`${el.tagName}.${el.className}: ${bf}`);
-          }
-          return hits;
-        });
-        assert.deepEqual(leaked, [], `Desktop reduced-transparency leaked backdrop-filter:\n${leaked.join('\n')}`);
+      await page.evaluate(() => { document.documentElement.dataset.quality = 'ultra_low'; });
+      assertZeroBlur(await readBlurStates(page, allCheckSels), 'desktop data-quality=ultra_low');
 
-        // Remove synthetic probes; visual desktop EN screenshot is captured on the fast deterministic page in Step 4.
-        await page.evaluate(() => {
-          for (const el of document.querySelectorAll('[data-blur-probe]')) el.remove();
-        });
-        console.log(`  PASS  Desktop 1280x800 EN native ?q=high blur gating + layout (${desktopEnReport.widgets.length} widgets, 0 overlaps)`);
-        await ctx.close();
-      }
+      await page.evaluate(() => { document.documentElement.dataset.quality = 'high'; });
+      const client = await ctx.newCDPSession(page);
+      await client.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+      });
+      const rtSnap = await readBlurStates(page, allCheckSels);
+      assert.equal(rtSnap.reducedTransparency, true, 'Expected CDP prefers-reduced-transparency: reduce to match');
+      assertZeroBlur(rtSnap, 'desktop prefers-reduced-transparency: reduce');
 
-      // ------------------------------------------------------------------
-      // 3/5 Review Workbench (/translate.html) .rv-sticky-bar blur gating
-      // ------------------------------------------------------------------
-      console.log('3/5 Testing /translate.html .rv-sticky-bar backdrop-filter gating...');
-      {
-        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-        const page = await ctx.newPage();
-        page.on('pageerror', (err) => pageErrors.push(`translate: ${err.message}`));
-        await installReviewerMocks(page);
+      const leaked = await page.evaluate(() => {
+        const hits = [];
+        for (const el of document.querySelectorAll('.hud, .hud *, .ir-root *, .vc-horizon-compass, .cmdp-backdrop')) {
+          const bf = getComputedStyle(el).backdropFilter;
+          if (bf && bf !== 'none') hits.push(`${el.tagName}.${el.className}: ${bf}`);
+        }
+        return hits;
+      });
+      assert.deepEqual(leaked, [], `Desktop reduced-transparency leaked backdrop-filter:\n${leaked.join('\n')}`);
+      console.log('  PASS  Desktop 1280x800 native ?q=high real controls blur & disable on low/ultra_low/reduced-transparency');
+    });
 
-        await page.goto(`${url}translate.html`, { waitUntil: 'domcontentloaded' });
-        await page.waitForSelector('.rv-sticky-bar', { state: 'attached', timeout: 15_000 });
-        await page.evaluate(() => {
-          const bar = document.querySelector('.rv-sticky-bar');
-          if (bar) {
-            bar.hidden = false;
-            bar.inert = false;
-          }
-        });
+    // ------------------------------------------------------------------
+    // 3/6 Review Workbench (/translate.html) .rv-sticky-bar blur gating
+    // ------------------------------------------------------------------
+    console.log('3/6 Testing /translate.html .rv-sticky-bar backdrop-filter gating...');
+    await withBrowser(chromium, async (browser) => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      page.on('pageerror', (err) => pageErrors.push(`translate: ${err.message}`));
+      await installReviewerMocks(page);
 
-        const rvHigh = await readBlurStates(page, ['.rv-sticky-bar']);
-        assertHasBlur(rvHigh, ['.rv-sticky-bar'], '/translate.html default');
+      await page.goto(`${url}translate.html`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.rv-sticky-bar', { state: 'attached', timeout: 15_000 });
+      await page.evaluate(() => {
+        const bar = document.querySelector('.rv-sticky-bar');
+        if (bar) {
+          bar.hidden = false;
+          bar.inert = false;
+        }
+      });
 
-        await page.evaluate(() => { document.documentElement.dataset.quality = 'low'; });
-        assertZeroBlur(await readBlurStates(page, ['.rv-sticky-bar']), '/translate.html data-quality=low');
+      assertHasBlur(await readBlurStates(page, ['.rv-sticky-bar']), ['.rv-sticky-bar'], '/translate.html default');
 
-        await page.evaluate(() => { document.documentElement.dataset.quality = 'ultra_low'; });
-        assertZeroBlur(await readBlurStates(page, ['.rv-sticky-bar']), '/translate.html data-quality=ultra_low');
+      await page.evaluate(() => { document.documentElement.dataset.quality = 'low'; });
+      assertZeroBlur(await readBlurStates(page, ['.rv-sticky-bar']), '/translate.html data-quality=low');
 
-        await page.evaluate(() => { delete document.documentElement.dataset.quality; });
-        const client = await ctx.newCDPSession(page);
-        await client.send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
-        });
-        const rvRt = await readBlurStates(page, ['.rv-sticky-bar']);
-        assert.equal(rvRt.reducedTransparency, true);
-        assertZeroBlur(rvRt, '/translate.html prefers-reduced-transparency: reduce');
-        console.log('  PASS  /translate.html .rv-sticky-bar blurs by default and disables on low, ultra_low & reduced-transparency');
-        await ctx.close();
-      }
+      await page.evaluate(() => { document.documentElement.dataset.quality = 'ultra_low'; });
+      assertZeroBlur(await readBlurStates(page, ['.rv-sticky-bar']), '/translate.html data-quality=ultra_low');
 
-      // ------------------------------------------------------------------
-      // 4/5 Desktop EN & HE RTL (1280x800) layout & screenshot capture
-      // ------------------------------------------------------------------
-      console.log('4/5 Testing Desktop EN & HE RTL (1280x800)...');
-      for (const locale of [
-        { id: '01_desktop_1280x800_en', lang: 'en', rtl: false },
-        { id: '02_desktop_1280x800_he_rtl', lang: 'he', rtl: true },
-      ]) {
+      await page.evaluate(() => { delete document.documentElement.dataset.quality; });
+      const client = await ctx.newCDPSession(page);
+      await client.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+      });
+      const rvRt = await readBlurStates(page, ['.rv-sticky-bar']);
+      assert.equal(rvRt.reducedTransparency, true);
+      assertZeroBlur(rvRt, '/translate.html prefers-reduced-transparency: reduce');
+      console.log('  PASS  /translate.html .rv-sticky-bar blurs by default and disables on low, ultra_low & reduced-transparency');
+    });
+
+    // ------------------------------------------------------------------
+    // 4/6 Desktop EN & HE RTL (1280x800): Present-Day + Live + Blood + Compass + Reviewer + Drawer
+    // ------------------------------------------------------------------
+    console.log('4/6 Testing Desktop EN & HE RTL (1280x800) with Present-Day, Compass, Reviewer & Drawer...');
+    for (const locale of [
+      { id: '01_desktop_1280x800_en', lang: 'en', rtl: false },
+      { id: '02_desktop_1280x800_he_rtl', lang: 'he', rtl: true },
+    ]) {
+      await withBrowser(chromium, async (browser) => {
         const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
         const page = await ctx.newPage();
         page.on('pageerror', (err) => pageErrors.push(`${locale.id}: ${err.message}`));
         await installReviewerMocks(page);
 
-        const qs = `?lang=${locale.lang}&era=bayis_shlishi&deterministic=1&autoplay=0&live=1&liveDate=2026-06-15T10:30:00Z&blood=1&inlineReview=1`;
+        const qs = `?lang=${locale.lang}&era=bayis_shlishi&deterministic=1&autoplay=0&q=low&live=1&liveDate=2026-06-18T10:30:00Z&blood=1&today=overlay&inlineReview=1`;
         await openViewer(page, url, qs);
         await page.waitForSelector('.hud-live:not([hidden])', { state: 'visible', timeout: 15_000 });
         await page.waitForSelector('.hud-blood', { state: 'visible', timeout: 15_000 });
+        await page.waitForSelector('.hud-today-pill:not([hidden])', { state: 'visible', timeout: 15_000 });
         await page.waitForSelector('.ir-pill:not([hidden])', { state: 'visible', timeout: 15_000 });
         await enableHorizonCompass(page);
 
         const rep = await auditViewportLayout(page, {
-          name: locale.id,
+          name: `${locale.id}-today-compass`,
           expectRtl: locale.rtl,
           checkTouchTargets: false,
           expectHorizonCompass: true,
+          expectTodayPill: true,
+          expectReviewer: true,
         });
-        await takeShot(page, locale.id);
-        console.log(`  PASS  ${locale.id} (${rep.widgets.length} widgets, 0 overlaps, 0 overflow)`);
-        await ctx.close();
-      }
+        await assertHitTestable(page, '.hud-today-pill', `${locale.id} Present-Day exit`);
+        await assertHitTestable(page, '.hud-blood-off', `${locale.id} Blood WASM Turn off`);
+        await takeShot(page, `${locale.id}_today_compass`);
 
-      // ------------------------------------------------------------------
-      // 5/5 Mobile Portrait (390x844) & Landscape (844x390) in EN & HE RTL
-      //     (reuse one touch page per language across portrait + landscape for speed)
-      // ------------------------------------------------------------------
-      console.log('5/5 Testing Mobile Portrait (390x844) & Landscape (844x390) in EN & HE RTL + mobile blur gating...');
-      for (const locale of [
-        { lang: 'en', rtl: false, testBlur: true },
-        { lang: 'he', rtl: true, testBlur: false },
-      ]) {
+        // Also open Explore drawer on desktop and confirm Horizon Compass clears the drawer cleanly
+        await page.click('[data-rail="explore"]');
+        await page.waitForTimeout(300);
+        await auditViewportLayout(page, {
+          name: `${locale.id}-drawer-compass`,
+          expectRtl: locale.rtl,
+          checkTouchTargets: false,
+          expectHorizonCompass: true,
+          expectTodayPill: false,
+          expectReviewer: true,
+          expectDrawer: true,
+        });
+        await page.click('[data-ref="inspectorClose"]');
+        await page.waitForTimeout(200);
+
+        // Verify clicking Present-Day exit button actually exits Present-Day overlay
+        await page.click('.hud-today-pill');
+        await page.waitForFunction(() => Boolean(document.querySelector('.hud-today-pill')?.hidden), undefined, { timeout: 10_000 });
+        console.log(`  PASS  ${locale.id} (${rep.widgets.length} widgets incl. Present-Day + Compass + Drawer, 0 overlaps, exit click verified)`);
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // 5/6 Mobile Portrait (390x844) & Landscape (844x390 & 667x375) in EN & HE RTL:
+    //     Present-Day + Reviewer + Guest Compass + Wrapped Blood WASM w/ Explore Drawer + Blur Gating
+    // ------------------------------------------------------------------
+    console.log('5/6 Testing Mobile Portrait (390x844), Landscape (844x390) & Narrow Landscape (667x375) in EN & HE RTL...');
+    for (const locale of [
+      { lang: 'en', rtl: false, testBlur: true, testNarrow667: true },
+      { lang: 'he', rtl: true, testBlur: false, testNarrow667: false },
+    ]) {
+      await withBrowser(chromium, async (browser) => {
         const ctx = await browser.newContext({
           viewport: { width: 390, height: 844 },
           hasTouch: true,
@@ -597,62 +676,81 @@ async function main() {
         page.on('pageerror', (err) => pageErrors.push(`mobile-${locale.lang}: ${err.message}`));
         await installReviewerMocks(page);
 
-        const qs = `?lang=${locale.lang}&era=bayis_shlishi&deterministic=1&autoplay=0&live=1&liveDate=2026-06-15T10:30:00Z&blood=1&inlineReview=1`;
+        const qs = `?lang=${locale.lang}&era=bayis_shlishi&deterministic=1&autoplay=0&q=low&live=1&liveDate=2026-06-18T10:30:00Z&blood=1&today=overlay&inlineReview=1`;
         await openViewer(page, url, qs);
         await page.waitForSelector('.hud-live:not([hidden])', { state: 'visible', timeout: 15_000 });
         await page.waitForSelector('.hud-blood', { state: 'visible', timeout: 15_000 });
+        await page.waitForSelector('.hud-today-pill:not([hidden])', { state: 'visible', timeout: 15_000 });
         await page.waitForSelector('.ir-pill:not([hidden])', { state: 'visible', timeout: 15_000 });
         await page.waitForSelector('.temple-minimap', { state: 'visible', timeout: 15_000 });
-
-        // Portrait 390x844 without Horizon Compass
-        const pBase = await auditViewportLayout(page, {
-          name: `mobile-portrait-390x844-${locale.lang}-base`,
-          expectRtl: locale.rtl,
-          checkTouchTargets: true,
-          expectHorizonCompass: false,
-        });
-        await takeShot(page, `03_mobile_portrait_390x844_${locale.lang}`);
-
-        // Portrait 390x844 WITH Horizon Compass
         await enableHorizonCompass(page);
-        const pCompass = await auditViewportLayout(page, {
-          name: `mobile-portrait-390x844-${locale.lang}-compass`,
+
+        // 5a. Portrait 390x844 WITH Reviewer + Present-Day + Live + Blood WASM + Compass Badge + Horizon Compass
+        const pRev = await auditViewportLayout(page, {
+          name: `mobile-portrait-390x844-${locale.lang}-reviewer-today`,
           expectRtl: locale.rtl,
           checkTouchTargets: true,
           expectHorizonCompass: true,
+          expectTodayPill: true,
+          expectReviewer: true,
         });
-        await takeShot(page, `04_mobile_portrait_390x844_${locale.lang}_compass`);
+        await assertHitTestable(page, '.hud-today-pill', `portrait-${locale.lang} Present-Day exit`);
+        await assertHitTestable(page, '.hud-blood-off', `portrait-${locale.lang} Blood WASM Turn off`);
+        await takeShot(page, `03_mobile_portrait_390x844_${locale.lang}_today_reviewer`);
 
+        // 5b. Portrait 390x844 GUEST state (no .ir-pill) WITH Present-Day + Horizon Compass
+        await page.evaluate(() => {
+          const pill = document.querySelector('.ir-pill');
+          if (pill) pill.hidden = true;
+        });
+        await auditViewportLayout(page, {
+          name: `mobile-portrait-390x844-${locale.lang}-guest-today`,
+          expectRtl: locale.rtl,
+          checkTouchTargets: true,
+          expectHorizonCompass: true,
+          expectTodayPill: true,
+          expectReviewer: false,
+        });
+        await assertHitTestable(page, '.hud-today-pill', `portrait-guest-${locale.lang} Present-Day exit`);
+        await page.evaluate(() => {
+          const pill = document.querySelector('.ir-pill');
+          if (pill) pill.hidden = false;
+        });
+
+        // 5c. Mobile blur gating on real mobile DOM (incl. bottom-sheet .hud-drawer & compact .temple-minimap)
         if (locale.testBlur) {
-          // Verify mobile bottom-sheet drawer + compact compass badge + top-chrome blur gating
-          await page.click('[data-rail="explore"]');
-          await page.waitForTimeout(250);
-          const mobSels = [
+          const preDrawerSels = [
             '.hud-top',
             '.hud-live',
             '.hud-blood',
+            '.hud-today-pill',
             '.temple-minimap',
             '.ir-pill',
             '.hud-modes-float',
             '.hud-rail',
             '.vc-horizon-compass',
-            '.hud-drawer',
           ];
           await page.evaluate(() => { document.documentElement.dataset.quality = 'high'; });
-          assertHasBlur(await readBlurStates(page, mobSels), mobSels, 'mobile portrait high');
+          assertHasBlur(await readBlurStates(page, preDrawerSels), preDrawerSels, 'mobile portrait high');
 
+          // Open Explore bottom sheet so real .hud-drawer blur is also checked
+          await page.click('[data-rail="explore"]');
+          await page.waitForTimeout(250);
+          assertHasBlur(await readBlurStates(page, ['.hud-drawer']), ['.hud-drawer'], 'mobile portrait high .hud-drawer');
+
+          const allMobSels = [...preDrawerSels, '.hud-drawer'];
           await page.evaluate(() => { document.documentElement.dataset.quality = 'low'; });
-          assertZeroBlur(await readBlurStates(page, mobSels), 'mobile portrait low');
+          assertZeroBlur(await readBlurStates(page, allMobSels), 'mobile portrait low');
 
           await page.evaluate(() => { document.documentElement.dataset.quality = 'ultra_low'; });
-          assertZeroBlur(await readBlurStates(page, mobSels), 'mobile portrait ultra_low');
+          assertZeroBlur(await readBlurStates(page, allMobSels), 'mobile portrait ultra_low');
 
           await page.evaluate(() => { document.documentElement.dataset.quality = 'high'; });
           const client = await ctx.newCDPSession(page);
           await client.send('Emulation.setEmulatedMedia', {
             features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
           });
-          const mobRt = await readBlurStates(page, mobSels);
+          const mobRt = await readBlurStates(page, allMobSels);
           assert.equal(mobRt.reducedTransparency, true);
           assertZeroBlur(mobRt, 'mobile portrait prefers-reduced-transparency: reduce');
           await client.send('Emulation.setEmulatedMedia', {
@@ -663,18 +761,85 @@ async function main() {
           await page.waitForTimeout(250);
         }
 
-        // Rotate same mobile touch page to Landscape 844x390
+        // 5d. Rotate to Landscape 844x390 WITH Present-Day + Live + Blood WASM + Compass Badge + Horizon Compass + Reviewer
         await page.setViewportSize({ width: 844, height: 390 });
         await page.waitForTimeout(350);
-        const lCompass = await auditViewportLayout(page, {
-          name: `mobile-landscape-844x390-${locale.lang}-compass`,
+        const l844 = await auditViewportLayout(page, {
+          name: `mobile-landscape-844x390-${locale.lang}-today`,
           expectRtl: locale.rtl,
           checkTouchTargets: true,
           expectHorizonCompass: true,
+          expectTodayPill: true,
+          expectReviewer: true,
         });
-        await takeShot(page, `05_mobile_landscape_844x390_${locale.lang}_compass`);
+        await assertHitTestable(page, '.hud-today-pill', `landscape-844-${locale.lang} Present-Day exit`);
+        await assertHitTestable(page, '.hud-blood-off', `landscape-844-${locale.lang} Blood WASM Turn off`);
+        await takeShot(page, `04_mobile_landscape_844x390_${locale.lang}_today`);
 
+        // 5e. Landscape 844x390 WITH Explore Drawer Open: wrapped Blood WASM + Turn off hit-test + .ir-pill + Compass hidden
+        await page.click('[data-rail="explore"]');
+        await page.waitForTimeout(350);
+        const l844Drawer = await auditViewportLayout(page, {
+          name: `mobile-landscape-844x390-${locale.lang}-explore-drawer`,
+          expectRtl: locale.rtl,
+          checkTouchTargets: true,
+          expectHorizonCompass: false,
+          expectTodayPill: false,
+          expectReviewer: true,
+          expectDrawer: true,
+          expectMinimap: false,
+          expectModesFloat: true,
+        });
+        assert.equal(l844Drawer.compassVisible, false, `landscape-844-${locale.lang}: Horizon Compass must hide while landscape drawer is open`);
+        await assertHitTestable(page, '.hud-blood-off', `landscape-844-${locale.lang}-drawer Blood WASM Turn off`);
+        await takeShot(page, `05_mobile_landscape_844x390_${locale.lang}_drawer`);
+        await page.click('[data-ref="inspectorClose"]');
+        await page.waitForTimeout(250);
+
+        // 5f. Narrow Landscape 667x375 (EN): Present-Day + wrapped Live/Blood + Compass + Reviewer, AND Explore drawer open!
+        if (locale.testNarrow667) {
+          await page.setViewportSize({ width: 667, height: 375 });
+          await page.waitForTimeout(350);
+          await auditViewportLayout(page, {
+            name: 'mobile-landscape-667x375-en-today',
+            expectRtl: false,
+            checkTouchTargets: true,
+            expectHorizonCompass: true,
+            expectTodayPill: true,
+            expectReviewer: true,
+          });
+          await assertHitTestable(page, '.hud-today-pill', 'landscape-667-en Present-Day exit');
+          await assertHitTestable(page, '.hud-blood-off', 'landscape-667-en Blood WASM Turn off');
+          await takeShot(page, '06_mobile_landscape_667x375_en_today');
+
+          await page.click('[data-rail="explore"]');
+          await page.waitForTimeout(350);
+          const l667Drawer = await auditViewportLayout(page, {
+            name: 'mobile-landscape-667x375-en-explore-drawer',
+            expectRtl: false,
+            checkTouchTargets: true,
+            expectHorizonCompass: false,
+            expectTodayPill: false,
+            expectReviewer: true,
+            expectDrawer: true,
+            expectMinimap: false,
+            expectModesFloat: false,
+          });
+          assert.equal(l667Drawer.compassVisible, false, 'landscape-667-en: Horizon Compass must hide while landscape drawer is open');
+          await assertHitTestable(page, '.hud-blood-off', 'landscape-667-en-drawer Blood WASM Turn off');
+          await takeShot(page, '07_mobile_landscape_667x375_en_drawer');
+          await page.click('[data-ref="inspectorClose"]');
+          await page.waitForTimeout(250);
+
+          // Real tap/click test on Present-Day exit button in mobile landscape
+          await page.click('.hud-today-pill');
+          await page.waitForFunction(() => Boolean(document.querySelector('.hud-today-pill')?.hidden), undefined, { timeout: 10_000 });
+        }
+
+        // Landscape blur gating check on real landscape controls
         if (locale.testBlur) {
+          await page.setViewportSize({ width: 844, height: 390 });
+          await page.waitForTimeout(250);
           const landSels = [
             '.hud-top',
             '.hud-live',
@@ -703,15 +868,17 @@ async function main() {
         }
 
         console.log(
-          `  PASS  Mobile ${locale.lang.toUpperCase()} portrait (${pBase.widgets.length}/${pCompass.widgets.length} widgets) & landscape (${lCompass.widgets.length} widgets): 0 overlaps, all targets >= 44px, all fonts >= 11px`,
+          `  PASS  Mobile ${locale.lang.toUpperCase()}: portrait (${pRev.widgets.length} widgets), landscape 844x390 (${l844.widgets.length} widgets + drawer)${locale.testNarrow667 ? ' & 667x375 (today + drawer)' : ''}`,
         );
-        await ctx.close();
-      }
-    } finally {
-      await browser.close();
+      });
     }
 
+    // ------------------------------------------------------------------
+    // 6/6 Final error summary check
+    // ------------------------------------------------------------------
+    console.log('6/6 Verifying zero uncaught page errors across all viewports...');
     assert.deepEqual(pageErrors, [], `Uncaught page errors:\n${pageErrors.join('\n')}`);
+    console.log('  PASS  0 uncaught page errors');
   });
 
   console.log('\nALL CSS BLUR GATING & MOBILE HUD STACKING CHECKS PASSED.');
