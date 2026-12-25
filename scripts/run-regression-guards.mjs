@@ -11,29 +11,30 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const GUARDS = [
-  'scripts/test-archaeology-city-fixes.mjs',
-  'scripts/test-archaeology-studio-fixes.mjs',
-  'scripts/test-blood-shittos.mjs',
-  'scripts/test-early-eras-paroches-fixes.mjs',
-  'scripts/test-halacha-audit-fixes.mjs',
-  'scripts/test-kedushah-korbanos-fixes.mjs',
-  'scripts/test-keilim-craft.mjs',
-  'scripts/test-sacred-vessels-halacha.mjs',
-  'scripts/test-shlishi-coplanar.mjs',
-  'scripts/test-shlishi-parapets-lintels-nashim.mjs',
-  'scripts/test-ui-polish-hardening.mjs',
-  'scripts/test-visitor-analytics.mjs',
-  'scripts/test-walkability-gedalyah-fixes.mjs',
-  'scripts/test-yechezkel-arch-fixes.mjs',
+  ['scripts/test-archaeology-city-fixes.mjs'],
+  ['scripts/test-archaeology-studio-fixes.mjs'],
+  ['scripts/test-blood-shittos.mjs'],
+  ['scripts/test-early-eras-paroches-fixes.mjs'],
+  ['scripts/test-halacha-audit-fixes.mjs'],
+  ['scripts/test-kedushah-korbanos-fixes.mjs'],
+  ['scripts/test-keilim-craft.mjs'],
+  ['scripts/test-render-polish-traa.mjs', '--math'],
+  ['scripts/test-sacred-vessels-halacha.mjs'],
+  ['scripts/test-shlishi-coplanar.mjs'],
+  ['scripts/test-shlishi-parapets-lintels-nashim.mjs'],
+  ['scripts/test-ui-polish-hardening.mjs'],
+  ['scripts/test-visitor-analytics.mjs'],
+  ['scripts/test-walkability-gedalyah-fixes.mjs'],
+  ['scripts/test-yechezkel-arch-fixes.mjs'],
 ];
 
 const started = Date.now();
 for (let i = 0; i < GUARDS.length; i++) {
-  const script = GUARDS[i];
-  const label = `[${i + 1}/${GUARDS.length}] ${script}`;
+  const [script, ...args] = GUARDS[i];
+  const label = `[${i + 1}/${GUARDS.length}] ${[script, ...args].join(' ')}`;
   const t0 = Date.now();
   process.stdout.write(`\n=== ${label} ===\n`);
-  const res = spawnSync(process.execPath, [resolve(script)], {
+  const res = spawnSync(process.execPath, [resolve(script), ...args], {
     stdio: 'inherit',
     env: process.env,
   });
