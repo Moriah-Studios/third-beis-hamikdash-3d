@@ -2576,8 +2576,10 @@ export function buildJerusalemTerrain(
   if (riserGeo !== riserRaw) riserGeo.dispose();
   const rishonRiserVariant = own(materials.createLinkedVariant('jerusalemLimestone', {
     name: 'jerusalem-limestone-rishon',
-    color: '#b8a485',
-    roughness: 0.94,
+    // Multiplicative sRGB tint over the limestone photo (~0.4 linear): keep high enough that
+    // sRGB->linear conversion produces weathered Judean stone rather than dark brown.
+    color: '#e4d7c0',
+    roughness: 0.92,
     metalness: 0,
     side: THREE.FrontSide,
     noPointLights: true,
@@ -2585,8 +2587,9 @@ export function buildJerusalemTerrain(
   const rishonRiserMat = rishonRiserVariant.material;
   const ezraWallVariant = own(materials.createLinkedVariant('jerusalemLimestone', {
     name: 'jerusalem-limestone-ezra',
-    color: '#8a7d68',
-    roughness: 0.96,
+    // Weathered pre-Herodian limestone harmonizing with `m.old` (linear ~0.74, 0.65, 0.53).
+    color: '#dfd3c0',
+    roughness: 0.94,
     metalness: 0,
     side: THREE.FrontSide,
     noPointLights: true,
@@ -2796,8 +2799,8 @@ export function buildJerusalemTerrain(
 
   const rishonTerraceVariant = own(materials.createLinkedVariant('courtyardPavement', {
     name: 'approach-terrace-rishon',
-    color: '#b49f7d',
-    roughness: 0.96,
+    color: '#e2d5be',
+    roughness: 0.93,
     metalness: 0,
     side: THREE.FrontSide,
     noPointLights: true,
@@ -2806,8 +2809,8 @@ export function buildJerusalemTerrain(
 
   const ezraTerraceVariant = own(materials.createLinkedVariant('courtyardPavement', {
     name: 'approach-terrace-ezra',
-    color: '#7d6f5b',
-    roughness: 0.97,
+    color: '#dbd0bc',
+    roughness: 0.95,
     metalness: 0,
     side: THREE.FrontSide,
     noPointLights: true,
