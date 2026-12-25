@@ -1621,7 +1621,7 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
     }
     for (const x of sidePosts.x) kit.box('shish', x - postHalf, x + postHalf, floor, deckY0, s * sidePosts.z - postHalf, s * sidePosts.z + postHalf);
 
-    // Stop east balcony clear of the arched east gate opening & flanking marble pilasters (|z| <= 8.3).
+    // Stop east balcony clear of the flat-lintel east gate opening & flanking marble pilasters (|z| <= 8.3).
     const [ze0, ze1] = s < 0 ? [-42.5, -8.6] : [8.6, 42.5];
     kit.box('cedar', 179.5, x1 - wallT, deckY0, deckY1, ze0, ze1);
     kit.box('shish', 179.5, 179.95, deckY1, railTop, ze0, ze1);

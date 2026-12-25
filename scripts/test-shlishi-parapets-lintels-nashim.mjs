@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Regression checks for the Third House: smooth ma'akeh parapets instead of battlements, flat stepped lintels on the six
- * gatehouses, and the Ezras Nashim reading with its closed side walls, unbroken galleries, spring conduit and court of 23.
+ * gatehouses, ma'akehs that stand on their roofs, and the Ezras Nashim reading with its closed side walls, unbroken galleries, spring conduit and court of 23.
  *
  * It builds the real geometry through Vite SSR and measures that, together with the walkers and the walk colliders.
  * Usage: node scripts/test-shlishi-parapets-lintels-nashim.mjs
@@ -93,11 +93,19 @@ try {
   const { EZRAS_NASHIM_THIRD, NASHIM_STEPS } = await load('/src/specs/shittos.ts');
   const { HAR_HABAYIS_STATIONS } = await load('/src/data/harHabayisLife.ts');
   const { createMaterialLibrary } = await load('/src/materials/textures.ts');
-  const { buildTempleArchitecture } = await load('/src/builders/templeArchitecture.ts');
+  const { Kit, buildTempleArchitecture } = await load('/src/builders/templeArchitecture.ts');
   const { buildSacredVessels } = await load('/src/builders/sacredVessels.ts');
   const { buildShittahVisuals } = await load('/src/builders/shittahVisuals.ts');
   const { buildHarHabayisLife, createFirelight } = await load('/src/builders/harHabayisLife.ts');
   const { WalkGround } = await load('/src/cinematic/flythrough.ts');
+
+  // Note where every parapet around a roof is built, so that all of them can be measured, and not only a few.
+  const parapets = [];
+  const buildParapet = Kit.prototype.parapet;
+  Kit.prototype.parapet = function parapet(mat, rect, y, tall, thickness = 0.9, ...rest) {
+    parapets.push({ rect, y, tall, thickness, frame: this.frame?.clone() ?? new THREE.Matrix4(), group: this.group, source: this.source });
+    return buildParapet.call(this, mat, rect, y, tall, thickness, ...rest);
+  };
 
   const materials = createMaterialLibrary(stubRenderer, 'low');
   const arch = buildTempleArchitecture(materials);
@@ -167,6 +175,79 @@ try {
   assert.ok(nashimTop - height >= TEN_TEFACHIM - 1e-3, 'Ezras Nashim: the ma\'akeh must rise ten tefachim above its wall');
   pass('Six gatehouses, the inner court walls and the Ezras Nashim walls have one unbroken level coping');
 
+  // Every ma'akeh around a roof stands on that roof, and rises ten tefachim above what one sees there as its floor.
+  const measured = new Map();
+  const shown = (group) => { for (let o = group; o; o = o.parent) { if (!o.visible) return false; if (roots.includes(o)) return true; } return false; };
+  for (const options of [{}, { lishkosHakodesh: 'malbim_stepped_setbacks' }, { lishkosHakodesh: 'ramchal_pillars' }]) {
+    read(options);
+    for (const one of parapets) {
+      const { rect: [x0, x1, z0, z1], y, tall, thickness, frame, group, source } = one;
+      // Around the open court of a corner kitchen it crowns a wall, and there is no roof behind it.
+      if (source === 'corner_kitchens' || measured.has(one) || !shown(group)) continue;
+      const place = (x, z) => new THREE.Vector3(x, y, z).applyMatrix4(frame);
+      const crest = place(0, 0).y + tall;
+      const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      for (const [x, z, dx, dz] of [[x0, mz, 1, 0], [x1, mz, -1, 0], [mx, z0, 0, 1], [mx, z1, 0, -1]]) {
+        for (const along of [-0.31, 0.02, 0.29]) {
+          const [px, pz] = dx ? [x, z + along * (z1 - z0)] : [x + along * (x1 - x0), z];
+          const wallAt = place(px + (dx * thickness) / 2, pz + (dz * thickness) / 2);
+          const top = heightsAt(inBox([wallAt.x - 0.05, wallAt.x + 0.05, crest - 1, crest + 6, wallAt.z - 0.05, wallAt.z + 0.05]), wallAt.x, wallAt.z)[0];
+          const at = `${group.name}, ${source} at (${wallAt.x.toFixed(1)}, ${wallAt.z.toFixed(1)})`;
+          assert.ok(top > crest - 0.02, `${at}: the parapet ends at ${top?.toFixed(2)}, not at ${crest.toFixed(2)}`);
+          const floorAt = place(px + dx * (thickness + 0.4), pz + dz * (thickness + 0.4));
+          const deck = heightsAt(inBox([floorAt.x - 0.05, floorAt.x + 0.05, crest - 9, crest + 9, floorAt.z - 0.05, floorAt.z + 0.05]), floorAt.x, floorAt.z)[0];
+          assert.ok(crest - deck >= TEN_TEFACHIM, `${at}: the ma'akeh rises only ${(crest - deck).toFixed(3)} amos above the roof`);
+          // A thin box across its inner face, just above that floor, must meet the wall.
+          const face = place(px + dx * thickness, pz + dz * thickness);
+          const seat = inBox([face.x - 0.04, face.x + 0.04, deck + 0.02, deck + 0.05, face.z - 0.04, face.z + 0.04]);
+          assert.ok(seat.length > 0, `${at}: the ma'akeh hangs above the roof`);
+        }
+      }
+      measured.set(one, source);
+    }
+  }
+  const count = (source) => [...measured.values()].filter((id) => id === source).length;
+  assert.equal(count('outer_lishkos'), 30, `${count('outer_lishkos')} of the thirty chambers were measured`);
+  assert.equal(count('kohanim_chambers') + count('north_inner_gate_porch'), 3, 'the two chambers of the Kohanim and the wash room were not all measured');
+  assert.ok(count('priestly_kitchens') >= 4 && count('outer_wall') === 4 && count('outer_gates') === 3 && count('inner_gates') === 3, `only these were measured: ${[...measured.values()].join(', ')}`);
+  pass(`On ${measured.size} roofs, with the thirty chambers and the kitchens of the Kohanim, the ma'akeh stands on the roof and rises ten tefachim above it`);
+
+  // The mouldings that follow an open line are whole bodies with every face outward, their two ends as well.
+  const body = (method, ...args) => {
+    const kit = new Kit('probe', 'har_habayis', {}, () => []);
+    const made = [];
+    kit.add = (mat, geometry) => made.push(geometry);
+    kit[method]('limestone', ...args);
+    return made.map(({ attributes: { position } }) => Array.from({ length: position.count / 3 }, (_, t) => {
+      const corners = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(position, t * 3 + k));
+      return { corners, normal: new THREE.Triangle(...corners).getNormal(new THREE.Vector3()) };
+    }));
+  };
+  const profile = [[0.5, 0], [0.5, 2], [-0.5, 2], [-0.5, 0]];
+  for (const [axis, line] of [['x', [[-3, 7], [9, 7]]], ['x', [[9, 7], [-3, 7]]], ['z', [[7, -3], [7, 9]]], ['z', [[7, 9], [7, -3]]]]) {
+    for (const triangles of [...body('course', line, 5, profile), ...body('maakeh', line, 5, 1.7)]) {
+      for (const [end, out] of [[-3, -1], [9, 1]]) {
+        const cap = triangles.filter(({ corners }) => corners.every((c) => Math.abs(c[axis] - end) < 0.05));
+        assert.ok(cap.length >= 2, `a course along ${axis} has no end at ${end}`);
+        for (const { normal } of cap) assert.ok(normal[axis] * out > 0.999, `the end of a course at ${axis} = ${end} looks inward: ${normal.toArray()}`);
+      }
+    }
+  }
+  for (const line of [[[0, 0], [10, 0], [10, 10]], [[0, 0], [0, 10], [-10, 10], [-10, 3]]]) {
+    for (const triangles of [...body('course', line, 5, profile), ...body('maakeh', line, 5, 1.7)]) {
+      // Each edge is walked once in each direction, so no face is turned against its neighbours.
+      const edges = new Map();
+      const id = (c) => c.toArray().map((v) => v.toFixed(3)).join();
+      for (const { corners } of triangles) for (let k = 0; k < 3; k++) {
+        const [a, b] = [id(corners[k]), id(corners[(k + 1) % 3])];
+        edges.set(`${a} ${b}`, (edges.get(`${a} ${b}`) ?? 0) + 1);
+      }
+      for (const [edge, n] of edges) assert.equal(edges.get(edge.split(' ').reverse().join(' ')), n, `a course with corners is not closed at ${edge}`);
+      assert.ok(triangles.reduce((sum, { corners: [a, b, c] }) => sum + a.dot(b.clone().cross(c)), 0) > 0, 'a course with corners is inside out');
+    }
+  }
+  pass('A course and a ma\'akeh along an open line are closed bodies, with both ends facing outward');
+
   // ── 2. Flat lintels, and nothing in the clear passage of 10 × 20 amos ─────────────────────────────────────────
   console.log('2. Gatehouse portals...');
   const inGate = ({ side, face, floor: y }, [d0, d1], [y0, y1], [w0, w1]) => {
@@ -190,6 +271,11 @@ try {
           const soffit = heightsAt(slab, ...(gate.side === 'east' ? [at, w] : [w, at])).at(-1) - gate.floor;
           assert.ok(Math.abs(soffit - 20) < 0.03, `${gateEilim}, ${gate.id}: the lintel is ${soffit?.toFixed(2)} amos high at depth ${depth}, ${w} from the middle`);
         }
+      }
+      // The shafts of the pillars of sixty amos end 0.86 before the front. No course of the lintel stands out past them.
+      for (const front of [[-1.6, -0.87], [50.87, 51.6]]) {
+        const proud = inBox(inGate(gate, front, [19.95, 22.15], [-8.7, 8.7]), (mesh) => /palm/.test(mesh.name));
+        assert.equal(proud.length, 0, `${gateEilim}, ${gate.id}: ${names(proud)} stands out before the Eilim at the height of the lintel`);
       }
     }
   }
@@ -319,6 +405,38 @@ try {
   }
   assert.equal(troubles.size, 0, `${troubles.size} people out of place in Ezras Nashim:\n    ${[...troubles.values()].slice(0, 40).join('\n    ')}`);
 
+  // The canopy over the court that sits in the open: every rod lies on the caps of its stone posts, and none is elsewhere.
+  const post = { bays: 6, rows: [[6.7, 5], [9.2, 5.5]] };
+  for (const [nashim, [cx, cy, cz], turn] of [[false, [108, 0, -31], -Math.PI / 2], [true, [143, 0.07, -49.6], Math.PI]]) {
+    life.setEra('bayis_shlishi');
+    life.setEzrasNashim(nashim);
+    life.setTimeOfDay('midday');
+    life.setHolyDay(false);
+    life.update(1);
+    life.group.updateMatrixWorld(true);
+    const at = `the canopy${nashim ? ' with Ezras Nashim' : ''}`;
+    const [bronze, stone] = ['bronze', 'stone'].map((name) => life.group.getObjectByName(`har-habayis: ${name}`));
+    assert.ok(bronze?.material === materials.corinthianBronze && bronze.visible && stone?.visible, `${at}: no bronze or no stone is drawn`);
+    const { position } = bronze.geometry.attributes;
+    const metal = Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(bronze.matrixWorld).divideScalar(AMAH));
+    // The Mizbeach stands at the middle of the world. The rods once lay there.
+    assert.equal(metal.filter(({ x, z }) => Math.hypot(x, z) < 20).length, 0, `${at}: bronze of Har HaBayis at the Mizbeach`);
+    const near = metal.filter(({ x, y, z }) => Math.hypot(x - cx, z - cz) < 9.6 && y > cy + 4.5);
+    const posts = [];
+    for (const [r, y] of post.rows) for (let i = 0; i <= post.bays; i++) {
+      const [lx, lz] = [r * Math.cos((i / post.bays) * Math.PI), r * Math.sin((i / post.bays) * Math.PI)];
+      posts.push([cx + lx * Math.cos(turn) + lz * Math.sin(turn), cy + y, cz - lx * Math.sin(turn) + lz * Math.cos(turn)]);
+    }
+    assert.ok(near.every(({ x, y, z }) => y < cy + 5.6 && Math.hypot(x - cx, z - cz) < 9.3), `${at}: a rod stands out from it`);
+    for (const [x, y, z] of posts) {
+      const cap = heightsAt(trianglesIn([stone], [x - 0.05, x + 0.05, y - 1, y + 1, z - 0.05, z + 0.05], AMAH), x + 0.013, z + 0.017)[0];
+      const ends = near.filter((v) => Math.hypot(v.x - x, v.z - z) < 0.09);
+      const low = Math.min(...ends.map((v) => v.y));
+      assert.ok(ends.length >= 15 && low <= cap + 1e-3 && low > cap - 0.05, `${at}: over the post at (${x.toFixed(1)}, ${z.toFixed(1)}), whose cap ends at ${cap?.toFixed(3)}, the rods begin at ${low.toFixed(3)}`);
+    }
+  }
+  pass('In both plans the bronze rods of the canopy lie on the caps of its fourteen posts, and no bronze is left at the Mizbeach');
+
   // The seats of all three courts: whole half rings, clear of the steps, the chambers and the walls.
   life.setTimeOfDay('midday');
   life.setHolyDay(false);
@@ -439,9 +557,37 @@ try {
       if (where) best[where] = Math.max(best[where], color.getX(i));
     }
     assert.ok(best.near > 0.4 && best.low < best.near / 3 && best.away < best.near / 6, `light on the sculpted watchman: ${JSON.stringify(best)}`);
+    // A new person gets another hat, beard or staff. The light on the old one goes with it, also if it hangs in a group.
+    const beard = new THREE.Group();
+    const hair = new THREE.Mesh(body, new THREE.MeshStandardMaterial());
+    figure.add(beard.add(hair));
+    light.begin(1.5);
+    light.hero('watchman', torch, true);
+    const glow = hair.children[0];
+    assert.ok(glow?.visible && skin.visible, 'no light on the beard of the sculpted watchman');
+    let freed = 0;
+    glow.material.addEventListener('dispose', () => { freed++; });
+    beard.removeFromParent();
     light.begin(2);
     light.end();
+    assert.ok(freed === 1 && !glow.parent && hair.children.length === 0, 'the light on a beard that was taken off is kept');
+    assert.ok(robe.children.includes(skin), 'the light on the robe was thrown away with the beard');
     assert.ok(!skin.visible, 'the light stays on a figure that carries no torch');
+    // Parts that are drawn many times have both masks. The hair and the trim take their own colour in this light, each by its mask.
+    const plain = (hairMask, trimMask) => {
+      const part = new THREE.SphereGeometry(0.4, 8, 6);
+      const n = part.attributes.position.count;
+      for (const [name, value, size] of [['color', 1, 3], ['aDye', 0, 1], ['aHairMask', hairMask, 1], ['aTrimMask', trimMask, 1]]) part.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(n * size).fill(value), size));
+      part.setAttribute('aAltColor', new THREE.InstancedBufferAttribute(new Float32Array([0.1, 0.1, 0.1]), 3));
+      light.begin(3);
+      light.part(part, new THREE.Matrix4().makeTranslation(20, 3, -7).elements, 0, null, torch);
+      light.end();
+      const { color, position } = mount.getObjectByName('har-habayis-firelight').geometry.attributes;
+      for (const { array } of [color, position]) assert.equal(array.length % 3, 0, 'a buffer of the firelight ends in the middle of a corner');
+      return Math.max(...color.array.slice(0, n * 3));
+    };
+    const [bare, dark, trimmed] = [plain(0, 0), plain(1, 0), plain(0, 1)];
+    assert.ok(bare > 0.05 && Math.abs(dark / bare - 0.1) < 1e-3 && Math.abs(trimmed / bare - 0.1) < 1e-3, `light on bare, on hair and on trim: ${[bare, dark, trimmed]}`);
     light.dispose();
     assert.ok(!robe.children.includes(skin) && body.attributes.position, 'the light was not taken off');
   }

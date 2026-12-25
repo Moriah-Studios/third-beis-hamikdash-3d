@@ -463,9 +463,11 @@ class Shape {
   }
 
   /** A round piece of wood between two points. */
-  log(a: P3, b: P3, r: number, color: RGB, sides = 5): this {
+  /** A round pole from `a` to `b`. `to` brings both into place, if they are given in the frame of a group. */
+  log(a: P3, b: P3, r: number, color: RGB, sides = 5, to?: THREE.Matrix4): this {
     const way = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const at = new THREE.Matrix4().compose(new THREE.Vector3(...a), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()), new THREE.Vector3(1, 1, 1));
+    if (to) at.premultiply(to);
     const l = way.length();
     this.loft([{ y: 0, w: r }, { y: l, w: r * 0.94 }], sides, { color, at });
     const ends = (y: number, up: boolean): void => {
@@ -3568,10 +3570,11 @@ function courtShade(stone: Shape, bronze: Shape, wares: Shape, at: Place): void 
       const [x, , z] = on(r, y, i);
       stone.block(x - 0.2, x + 0.2, 0, 0.3, z - 0.2, z + 0.2, WHITE, to);
       stone.block(x - 0.12, x + 0.12, 0.3, y - 0.1, z - 0.12, z + 0.12, WHITE, to);
-      stone.block(x - 0.17, x + 0.17, y - 0.24, y - 0.06, z - 0.17, z + 0.17, WHITE, to, true);
-      if (i < bays) bronze.log(on(r, y, i), on(r, y, i + 1), 0.055, WHITE);
+      // The rods are let a hair into the caps that carry them.
+      stone.block(x - 0.17, x + 0.17, y - 0.22, y - 0.04, z - 0.17, z + 0.17, WHITE, to, true);
+      if (i < bays) bronze.log(on(r, y, i), on(r, y, i + 1), 0.055, WHITE, 5, to);
     }
-    bronze.log(on(front.r, front.y, i), on(back.r, back.y, i), 0.055, WHITE);
+    bronze.log(on(front.r, front.y, i), on(back.r, back.y, i), 0.055, WHITE, 5, to);
     if (i === bays) continue;
     // The linen hangs a little between the rods and falls over the front one as a hem.
     const strips = 4;
@@ -4490,7 +4493,8 @@ export function createFirelight(group: THREE.Group) {
   const idxRange = { start: 0, count: 0 };
   const grown = (old: THREE.BufferAttribute, used: number, need: number): THREE.BufferAttribute => {
     const Numbers = old.array.constructor as Float32ArrayConstructor | Uint32ArrayConstructor;
-    const array = new Numbers(Math.ceil(need * 1.5));
+    // Whole corners only: a length that `itemSize` does not divide would leave half a corner at the end.
+    const array = new Numbers(Math.ceil((need * 1.5) / old.itemSize) * old.itemSize);
     array.set(old.array.slice(0, used));
     return new THREE.BufferAttribute(array, old.itemSize).setUsage(THREE.DynamicDrawUsage);
   };
@@ -4606,11 +4610,16 @@ export function createFirelight(group: THREE.Group) {
     skin.material.color.copy(under.color).multiply(FIRE_COLOR).multiplyScalar(strength);
   };
 
+  const drop = (skin: Skin): void => {
+    skin.mesh.removeFromParent();
+    skin.material.dispose();
+  };
   const takeOff = (worn: Map<THREE.Mesh, Skin>): void => {
-    for (const skin of worn.values()) {
-      skin.mesh.removeFromParent();
-      skin.material.dispose();
-    }
+    for (const skin of worn.values()) drop(skin);
+  };
+  const isPartOf = (node: THREE.Object3D, whole: THREE.Object3D): boolean => {
+    for (let o: THREE.Object3D | null = node; o; o = o.parent) if (o === whole) return true;
+    return false;
   };
   /** Take every second skin off, and forget the light of every shape. For another quality, whose people have other shapes. */
   const reset = (): void => {
@@ -4635,8 +4644,16 @@ export function createFirelight(group: THREE.Group) {
       time = t;
       corners = indices = 0;
       for (const [one, worn] of skins) {
-        if (one.parent) for (const skin of worn.values()) skin.mesh.visible = false;
-        else {
+        if (one.parent) {
+          for (const [source, skin] of worn) {
+            skin.mesh.visible = false;
+            // A figure gets another hat, beard or staff with each new person. What it no longer wears gives its light back.
+            if (!isPartOf(source, one)) {
+              drop(skin);
+              worn.delete(source);
+            }
+          }
+        } else {
           takeOff(worn);
           skins.delete(one);
         }
@@ -4663,7 +4680,6 @@ export function createFirelight(group: THREE.Group) {
       makeRoom(n, index.count);
       const at = pos.array, light = col.array, faces = idx.array;
       const p = position.array, q = normal.array, c = color.array;
-      const mask = aTrimMask ?? aHairMask;
       const o = slot * 16;
       const ax = matrices[o]!, ay = matrices[o + 1]!, az = matrices[o + 2]!;
       const bx = matrices[o + 4]!, by = matrices[o + 5]!, bz = matrices[o + 6]!;
@@ -4684,7 +4700,8 @@ export function createFirelight(group: THREE.Group) {
         const l = 1 / (long(nx, ny, nz) || 1);
         const lit = strong * firelightOn(fire.flames, x, y, z, nx * l, ny * l, nz * l);
         const dyed = tint && aDye ? aDye.array[v]! : 0;
-        const trim = mask && aAltColor ? mask.array[v]! : 0;
+        // Every shape has both masks. Clothes use the one for the trim, and heads the one for the hair and the beard.
+        const trim = aAltColor ? max(aTrimMask ? aTrimMask.array[v]! : 0, aHairMask ? aHairMask.array[v]! : 0) : 0;
         for (let i = 0; i < 3; i++) {
           const cloth = 1 + ((dyed ? tint!.array[slot * 3 + i]! : 1) - 1) * dyed;
           const dye = trim ? cloth + (aAltColor!.array[slot * 3 + i]! - cloth) * trim : cloth;
