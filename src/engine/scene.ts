@@ -1528,6 +1528,9 @@ function terrainSample(x: number, z: number): number {
 }
 function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
 
+/** Half of the carriageway of the modern road that is drawn without the photograph, and its kerbs, in metres. */
+export const MODERN_ROAD = { half: 4, kerb: 0.62, rise: 0.23 } as const;
+
 // Approximate centreline traced in world metres from the bundled near aerial.
 // Follow Ma'ale HaShalom past Dung Gate, Ofel, Jericho, Sultan Suleiman,
 // then the western perimeter. The square reconstruction needs room for its
@@ -1586,10 +1589,18 @@ function perimeterRoute(aerial: boolean) {
     const p = stations[index]!;
     const along = (x - p.x) * p.nz - (z - p.z) * p.nx;
     const rise = stations[(index + 1) % count]!.y - stations[(index + count - 1) % count]!.y;
-    return { distance: Math.sqrt(best), height: p.y + along * rise * count / (2 * length) };
+    const across = Math.abs((x - p.x) * p.nx + (z - p.z) * p.nz);
+    return { distance: Math.sqrt(best), across, height: p.y + along * rise * count / (2 * length) };
   }
   // Clearance includes the interpolation error of the stride-two terrain.
-  return { stations, nearest, deck: aerial ? 0 : 0.85 };
+  const deck = aerial ? 0 : 0.85;
+  /** The top of the road that is drawn without the photograph: the carriageway and its kerbs. Null beside it. */
+  function top(x: number, z: number): number | null {
+    const road = nearest(x, z, 5);
+    if (!road || road.across > MODERN_ROAD.half + MODERN_ROAD.kerb) return null;
+    return road.height + deck + (road.across > MODERN_ROAD.half ? MODERN_ROAD.rise : 0);
+  }
+  return { stations, nearest, top, deck };
 }
 const routes: Partial<Record<'photo' | 'model', ReturnType<typeof perimeterRoute>>> = {};
 export function modernPerimeter(aerial: boolean) {

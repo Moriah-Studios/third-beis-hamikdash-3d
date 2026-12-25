@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 import type { TempleEraId } from './eras';
-import { LOWER_BASIN_WATER, SHILOACH, SHILOACH_INLET, SHILOACH_POOL } from './shiloachPool';
-export { LOWER_BASIN_WATER, SHILOACH, SHILOACH_INLET, SHILOACH_POOL };
+import { LOWER_BASIN_WATER, SHILOACH, SHILOACH_FOOT, SHILOACH_INLET, SHILOACH_POOL } from './shiloachPool';
+export { LOWER_BASIN_WATER, SHILOACH, SHILOACH_FOOT, SHILOACH_INLET, SHILOACH_POOL };
 
 // The city and the excavation layer use metres, irrespective of the Temple's amah.
 // The spring and the pool stand at their surveyed places and heights: the Gichon is at about 31.7731° N, 35.2366° E, and its bed

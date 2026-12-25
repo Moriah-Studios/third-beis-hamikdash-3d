@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { TempleEraId } from '../data/eras';
 import {
-  CHIZKIYAHU_TUNNEL_POINTS as points, CHANNEL_HALF, INLET_HALF, INLET_WALK, GIHON, OUTLETS, RUNNEL_LENGTH, SHILOACH, SHILOACH_INLET, SHILOACH_RUNNEL, SPRING_COPING, SPRING_POOL, SPRING_RIM,
+  CHIZKIYAHU_TUNNEL_POINTS as points, CHANNEL_HALF, INLET_HALF, INLET_WALK, GIHON, OUTLETS, RUNNEL_LENGTH, SHILOACH, SHILOACH_FOOT, SHILOACH_INLET, SHILOACH_RUNNEL, SPRING_COPING, SPRING_POOL, SPRING_RIM,
   SPRING_STEP_HALF, TUNNEL_INTERVALS, TUNNEL_LENGTH, WATER_DEPTH, hasChizkiyahuTunnel, outletKey, springSteps, vaultHeight,
 } from '../data/chizkiyahuTunnel';
 import { tagSource } from '../engine/sourceTags';
@@ -279,9 +279,8 @@ export function buildChizkiyahuTunnel() {
     const paving = boxes(channel, 'Shiloach channel', unit, dressed);
     const [[west, north], , [east, middle], [, south]] = SHILOACH_RUNNEL;
     const [c, k, w] = [CHANNEL_HALF, INLET_HALF, INLET_HALF + INLET_WALK];
-    const bottom = SHILOACH.rim - 8;
     const lay = (x0: number, x1: number, z0: number, z1: number, top: number) =>
-      paving.put((x0 + x1) / 2, (bottom + top) / 2, (z0 + z1) / 2, x1 - x0, top - bottom, z1 - z0);
+      paving.put((x0 + x1) / 2, (SHILOACH_FOOT + top) / 2, (z0 + z1) / 2, x1 - x0, top - SHILOACH_FOOT, z1 - z0);
     lay(west - c, west + c, north, middle - c, SHILOACH.bed);
     lay(west - c, east + c, middle - c, middle + c, SHILOACH.bed);
     lay(east - c, east + c, middle + c, south, SHILOACH.bed);
@@ -314,7 +313,8 @@ export function buildChizkiyahuTunnel() {
     const width = INLET_HALF - CHANNEL_HALF;
     const depth = SHILOACH.rim - SHILOACH.bed;
     for (const [i, { z, end, y }] of treads.entries()) {
-      const bottom = SHILOACH.rim - (key === 'bayis_sheni' ? 5.8 : 10.8);
+      // In Bayis Sheni the steps rest on the floor of the great pool.
+      const bottom = key === 'bayis_sheni' ? SHILOACH.rim - 5.8 : SHILOACH_FOOT;
       const mid = (z + end) / 2;
       const top = key === 'bayis_sheni' && i === treads.length - 1 ? y + WATER_DEPTH : y + depth;
       coping.put(SHILOACH_INLET.x, (bottom + y) / 2, mid, CHANNEL_HALF * 2, y - bottom, end - z);

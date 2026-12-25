@@ -16,5 +16,7 @@ export const SHILOACH_POOL = {
 } as const;
 /** Where the water crosses the northern coping of the great pool. */
 export const SHILOACH_INLET = { x: -100, z: SHILOACH_POOL.z0 - SHILOACH_POOL.coping } as const;
+/** The foundations at the Shiloach go down to here, at least 2.8 m below every net of the ground. */
+export const SHILOACH_FOOT = -120;
 /** Water level of the small basin behind the dam, before the great pool was cut. */
 export const LOWER_BASIN_WATER = SHILOACH.rim - 1.4;

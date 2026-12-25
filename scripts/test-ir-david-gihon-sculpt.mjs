@@ -491,6 +491,54 @@ try {
     }
   });
 
+  /**
+   * The foundations go down into the earth, so that nobody sees under the stone. Every underside is looked at from below, on
+   * its edges and in its middle, against both nets of the ground. Returns how deep the shallowest one lies in the earth.
+   */
+  const grounded = (stone) => {
+    const [a, b, c, normal, centre, at] = Array.from({ length: 6 }, () => new THREE.Vector3());
+    const up = new THREE.Vector3(0, 1, 0);
+    let least = Infinity;
+    const places = stone.flatMap((mesh) => Array.from({ length: mesh.isInstancedMesh ? mesh.count : 1 }, (_, k) => {
+      const place = new THREE.Matrix4();
+      if (mesh.isInstancedMesh) mesh.getMatrixAt(k, place);
+      return [mesh, place.premultiply(mesh.matrixWorld)];
+    }));
+    for (const [mesh, place] of places) {
+      const { index, attributes: { position } } = mesh.geometry;
+      for (let i = 0; i < (index ?? position).count; i += 3) {
+        [a, b, c].forEach((p, k) => p.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(place));
+        normal.crossVectors(at.subVectors(b, a), centre.subVectors(c, a));
+        if (normal.y > -0.9 * normal.length() || !normal.length()) continue;
+        centre.copy(a).add(b).add(c).divideScalar(3);
+        const points = [centre.clone()];
+        for (const [from, to] of [[a, b], [b, c], [c, a]]) {
+          const n = Math.ceil(from.distanceTo(to));
+          for (let k = 0; k < n; k++) points.push(from.clone().lerp(to, k / n).lerp(centre, Math.min(0.5, 0.01 / Math.max(0.02, from.distanceTo(centre)))));
+        }
+        for (const { x, z } of points) {
+          if (z < SHILOACH.z || z > 880 || x < -150 || x > -40) continue;
+          down.set(at.set(x, -200, z), up);
+          const foot = down.intersectObjects(stone, false)[0];
+          for (const [net, earth] of [['fine', GROUNDS.fine(x, z)], ['coarse', GROUNDS.coarse(x, z)]]) {
+            assert.ok(foot.point.y < earth - 0.3, `${foot.object.name} ends ${(foot.point.y - earth).toFixed(2)} m over the ${net} ground at (${x.toFixed(2)}, ${z.toFixed(2)})`);
+            least = Math.min(least, earth - foot.point.y);
+          }
+        }
+      }
+    }
+    assert.ok(least < Infinity, 'No underside was found');
+    return `${least.toFixed(2)} m or more in the earth`;
+  };
+  const AT_THE_POOL = /^(Shiloach channel|Shiloach outlet steps|shiloach-paved-court|ir-david-shiloach|ir-david-herodian|pool of the Shiloach|ezra-lower-basin)/;
+  // The patch moves the lower end of the Stepped Road, which is part of the same stone in Bayis Sheni.
+  if (!patched) console.log('  SKIP  bayis_sheni: the stone at the Shiloach in the earth, because the patch is not applied');
+  for (const era of ERAS.filter((name) => patched || name !== 'bayis_sheni')) await check(`${era}: the stone at the Shiloach goes down into the earth, near and far`, async () => {
+    const stone = (await visit(era)).filter(({ name }) => AT_THE_POOL.test(name) && !/water|first/.test(name));
+    for (const name of ['Shiloach channel', 'Shiloach outlet steps', ...(era === 'bayis_sheni' ? ['shiloach-paved-court'] : [])]) assert.ok(stone.some((mesh) => mesh.name.startsWith(name)), `There is no ${name}`);
+    return grounded(stone);
+  });
+
   // -------------------------------------------------------------------------
   console.log('\nThe interface and the built app');
   await check('The rows of the Horizon Compass do not touch', () => {
@@ -530,7 +578,7 @@ try {
   });
 
   // -------------------------------------------------------------------------
-  console.log('\nThe edits that go with this change (followup-ir-david-v2.patch)');
+  console.log('\nThe edits that go with this change (followup-ir-david-v3.patch)');
   if (!patched) {
     console.log('  SKIP  the walls, the walker, the cameras and the people at the Shiloach: the patch is not applied');
   } else {
@@ -683,6 +731,25 @@ try {
         assert.ok(!block, `${block?.object.name} stands before the camera`);
       }
       return `${count} pairs of feet, ${low.toFixed(3)} to ${high.toFixed(3)} m over it`;
+    });
+    await check('bayis_shlishi: the pool of the drawing of water goes down into the earth, and no face of it lies in another, at every amah', async () => {
+      const meshes = (await visit('bayis_shlishi')).filter((mesh) => { const { min, max } = boxOf(mesh); return !PEOPLE.test(mesh.name) && max.z > 740 && min.z < 880 && max.x > -170 && min.x < -40; });
+      let note = '';
+      for (const unit of SIZES) {
+        const scale = unit / AMAH;
+        temples.scale.setScalar(scale);
+        temples.position.set(...SCALE_PIVOT_METERS.map((v) => v * (1 - scale)));
+        festival.setStage('sukkos', 'sukkos_shiloach_drawing', 'bayis_shlishi');
+        festival.update(1);
+        temples.updateMatrixWorld(true);
+        const own = [];
+        festival.group.traverseVisible((o) => { if (o.isMesh && /of the Shiloach$/.test(o.name)) own.push(o); });
+        assert.deepEqual(own.map(({ name }) => name).sort(), ['pool of the Shiloach', 'water of the Shiloach']);
+        const { sites } = findCoplanarOverlaps([...meshes, ...own]);
+        assert.deepEqual(sites.map(({ area, meshes: [a, b], plane, at }) => `an amah of ${unit} m: ${a.name} and ${b.name}, ${(area * 1e4).toFixed(0)} cm² at ${plane}, ${at.map((v) => v.toFixed(1))}`), []);
+        note = grounded([...meshes, ...own].filter(({ name }) => AT_THE_POOL.test(name) && !/water|first/.test(name)));
+      }
+      return note;
     });
     await check('bayis_sheni: the daily visitors of the pool stand on its coping, and their baskets too', async () => {
       const meshes = (await visit('bayis_sheni')).filter(({ name }) => PEOPLE.test(name) || /tabernae-and-shulchanim/.test(name));

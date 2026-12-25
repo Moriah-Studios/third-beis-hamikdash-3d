@@ -29,7 +29,7 @@
  */
 import * as THREE from 'three';
 import {
-  COPING_INSIDE, COURT_SLABS, GIHON, INLET_HALF, LOWER_BASIN_WATER, OUTLETS, poolCourse, SHILOACH, SHILOACH_DROP, SHILOACH_INLET, SHILOACH_POOL, SHILOACH_STEPS,
+  COPING_INSIDE, COURT_SLABS, GIHON, INLET_HALF, LOWER_BASIN_WATER, OUTLETS, poolCourse, SHILOACH, SHILOACH_DROP, SHILOACH_FOOT, SHILOACH_INLET, SHILOACH_POOL, SHILOACH_STEPS,
 } from '../data/chizkiyahuTunnel';
 import { buildChizkiyahuTunnel } from './chizkiyahuTunnel';
 import { SHILOACH_OPENING_HALF, shiloachFaceZ, shiloachTerrain } from '../engine/tunnelOpenings';
@@ -50,6 +50,7 @@ import {
   GLSL_HORIZON,
   MODERN_AERIAL_NEAR_RECT,
   MODERN_AERIAL_WIDE_RECT,
+  MODERN_ROAD,
   MOUNT_APPROACHES,
   getSharedHorizonUniforms,
   gradedTerrainHeightAt,
@@ -1990,7 +1991,7 @@ function buildArchaeologicalLandmarks(
     // 1 cm behind the last step of the outlet, so that the two faces do not lie in one plane.
     const north = OUTLETS.earlier.at(-1)!.end - 0.01;
     const side = (left: number, right: number, from: number, to: number) =>
-      addBoxMeshPart(stone, left, right, SHILOACH.rim - 10.8, SHILOACH.rim - 1.016, from, to, stoneTile);
+      addBoxMeshPart(stone, left, right, SHILOACH_FOOT, SHILOACH.rim - 1.016, from, to, stoneTile);
     side(-112, -111.04, 842, 864);
     side(-58.96, -58, 842, 864);
     side(-111.04, SHILOACH_INLET.x - INLET_HALF, 842, north);
@@ -2011,7 +2012,7 @@ function buildArchaeologicalLandmarks(
     // Three flights of five wide steps with two resting landings (Reich & Shukron 2004-2009).
     // Open-air monumental basin at true 1-to-1 scale, where it was dug.
     const { x0: px0, x1: px1, z0: pz0, z1: pz1, rim: rimY, water: waterY, floor: floorY } = SHILOACH_POOL;
-    addBoxMeshPart(stone, px0 - 3, px1 + 3, rimY - 10.3, floorY, pz0 - 3, pz1 + 3, stoneTile);
+    addBoxMeshPart(stone, px0 - 3, px1 + 3, SHILOACH_FOOT, floorY, pz0 - 3, pz1 + 3, stoneTile);
     // Leave the full waterway and both stone linings out of every course.
     const ring = (inset: number, run: number, y: number, parts: THREE.BufferGeometry[], tile: readonly [number, number]) => {
       for (const [x0, x1, z0, z1] of poolCourse(inset, run)) addBoxMeshPart(parts, x0, x1, floorY, y, z0, z1, tile);
@@ -2027,7 +2028,7 @@ function buildArchaeologicalLandmarks(
     // both sides of the channel (`buildChizkiyahuTunnel`). The court is an estimate: the ground there is not dug.
     {
       const court: THREE.BufferGeometry[] = [];
-      for (const [x0, x1, z0, z1] of COURT_SLABS) addBoxMeshPart(court, x0, x1, rimY - 8, rimY, z0, z1, paveTile);
+      for (const [x0, x1, z0, z1] of COURT_SLABS) addBoxMeshPart(court, x0, x1, SHILOACH_FOOT, rimY, z0, z1, paveTile);
       register(estimatedParts(shiloachHerodian, 'shiloach_pilgrimage'), makeMergedMesh('shiloach-paved-court', court, mats.pave));
     }
     // Stepped Pilgrimage Road climbing ~530 m from the court of the Shiloach up the western slope to Tyropoeon Street.
@@ -2298,13 +2299,14 @@ function roadSurface(photo: boolean, pavement: boolean): THREE.BufferGeometry {
       indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
     }
   };
-  if (pavement) strip(-4, deck, 4, deck);
+  const { half, kerb, rise } = MODERN_ROAD;
+  if (pavement) strip(-half, deck, half, deck);
   else {
-    const edge = photo ? 5.6 : 4;
-    const top = photo ? 0.55 : deck + 0.23;
+    const edge = photo ? 5.6 : half;
+    const top = photo ? 0.55 : deck + rise;
     for (const side of photo ? [1] : [-1, 1]) {
-      const left = side < 0 ? -edge - 0.62 : edge;
-      const right = left + 0.62;
+      const left = side < 0 ? -edge - kerb : edge;
+      const right = left + kerb;
       strip(left, -5, left, top);
       strip(left, top, right, top);
       strip(right, top, right, -5);
