@@ -52,19 +52,14 @@ import {
   box,
   chased,
   chasedGold,
-  crown,
   crustMaterial,
   flowerGeometry,
-  forkedStand,
   frame,
-  gobletGeometry,
   halfReed,
   heapProfile,
   hearthPlate,
   kaporesCheruv,
   kiyorPedestal,
-  kiyorSpout,
-  knopGeometry,
   lampLinenMaterial,
   lampOilMaterial,
   loafGeometry,
@@ -95,7 +90,6 @@ import {
   mapped,
   mesh,
   oval,
-  panels,
   poleRings,
   poleRods,
   poles,
@@ -108,6 +102,7 @@ import {
   solomonCheruvWingCore,
   spout,
   table,
+  tone,
   tube,
   turned,
 } from './sacredVessels';
@@ -1225,7 +1220,7 @@ interface VesselBuildContext {
 }
 
 /** The Shittos that the Studio follows: loaf shape, Me'il bells & placement, Techeiles hue, Aron poles, Menorah base/goblets/wicks, Shulchan Misgeres & dimensions, Yam shel Shlomo shape, and Tzitz cords. */
-type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells'> & {
+type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells' | 'tzitzLines'> & {
   aronPoles: 'rashi_long' | 'ramban_short';
   menorahBase: 'rambam_tripod' | 'rashi_box';
   menorahEmergency?: MenorahEmergencyOption;
@@ -1309,6 +1304,7 @@ function studioShittah(): StudioShittah {
     techeilesHue: ext?.techeilesHue ?? 'murex_sky',
     meilBellsPlacement: ext?.meilBellsPlacement ?? 'between_pomegranates',
     tzitzCords: ext?.tzitzCords ?? 'three_cords',
+    tzitzLines: chosen?.tzitzLines ?? DEFAULT_SHITTAH.tzitzLines,
     ephodSilhouette: ext?.ephodSilhouette ?? 'rashi_apron',
     altarHornsHollow: ext?.altarHornsHollow ?? 'rambam_hollow',
     kiyorMuchni: ext?.kiyorMuchni ?? 'rashi_winch_wheel',
@@ -1484,6 +1480,779 @@ function cloneIsolatedMaterial(src: THREE.Material, isXrayTarget: boolean, hasVe
 }
 
 // ---------------------------------------------------------------------------
+// Goldsmith's Kit: the finer solids of the Studio close-ups (all in amos)
+// ---------------------------------------------------------------------------
+
+/** One corner of a section: its place across, its height, and its tone (1 is bright gold, 0 the bottom of a hollow). */
+type Section = readonly (readonly [across: number, y: number, light?: number])[];
+
+const point = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const axisX = new THREE.Vector3(1, 0, 0);
+
+/** The size of one repeat of the material's texture, in amos. */
+function tileAmos(mat: THREE.Material): readonly [number, number] {
+  const tile = mat.userData.tileMeters as readonly [number, number] | undefined;
+  return tile ? [tile[0] / AMAH, tile[1] / AMAH] : [1, 1];
+}
+
+/** An indexed body from plain lists. Without `normal`, the normals are smoothed over the shared corners. */
+function solidBody(position: number[], normal: number[] | null, uv: number[], light: number[], index: number[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  if (normal) g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  else g.computeVertexNormals();
+  return tone(g, (i) => light[i]!);
+}
+
+/**
+ * A moulding run around a rectangle of `w` by `d` with true mitres at its four corners. In `section`, `across` counts outward from
+ * the edge of the rectangle. A section is a closed ring of metal. With `filled` it runs open from the bottom to the top, and a flat
+ * lid closes the middle at either end, which makes a slab with moulded edges. Bends under about 37 degrees are rounded.
+ */
+function moulding(parent: THREE.Group, mat: THREE.Material, p: Vec3, w: number, d: number, section: Section, filled = false): THREE.Mesh {
+  const turn = section.reduce((sum, [a, h], i) => {
+    const [b, k] = section[(i + 1) % section.length]!;
+    return sum + a * k - b * h;
+  }, 0);
+  const s = (filled ? section[0]![1] > section.at(-1)![1] : turn < 0) ? [...section].reverse() : section;
+  const [tu, tv] = tileAmos(mat);
+  const count = filled ? s.length - 1 : s.length;
+  const faces: { a: Section[number]; b: Section[number]; n: readonly [number, number]; from: number; to: number }[] = [];
+  let run = 0;
+  for (let i = 0; i < count; i++) {
+    const [a, b] = [s[i]!, s[(i + 1) % s.length]!];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 1e-7) continue;
+    faces.push({ a, b, n: [(b[1] - a[1]) / length, (a[0] - b[0]) / length], from: run, to: (run += length) });
+  }
+  const bend = (i: number, j: number): readonly [number, number] => {
+    const [n, m] = [faces[i]!.n, faces[j]?.n];
+    if (!m || n[0] * m[0] + n[1] * m[1] < 0.8) return n;
+    const length = Math.hypot(n[0] + m[0], n[1] + m[1]);
+    return [(n[0] + m[0]) / length, (n[1] + m[1]) / length];
+  };
+  const [position, normal, uv, light, index]: number[][] = [[], [], [], [], []];
+  for (let q = 0; q < 4; q++) {
+    const [c, z] = [[1, 0], [0, 1], [-1, 0], [0, -1]][q]!;
+    const [reach, half] = q % 2 ? [d / 2, w / 2] : [w / 2, d / 2];
+    faces.forEach(({ a, b, from, to }, i) => {
+      const last = filled ? -1 : faces.length - 1;
+      const na = bend(i, i ? i - 1 : last);
+      const nb = bend(i, i < faces.length - 1 ? i + 1 : filled ? -1 : 0);
+      const first = light!.length;
+      for (const [corner, n, v, e] of [[a, na, from, -1], [b, nb, to, -1], [b, nb, to, 1], [a, na, from, 1]] as const) {
+        const [out, along] = [reach + corner[0], e * (half + corner[0])];
+        position!.push(c! * out - z! * along, corner[1], z! * out + c! * along);
+        normal!.push(c! * n[0], n[1], z! * n[0]);
+        uv!.push(along / tu, v / tv);
+        light!.push(corner[2] ?? 1);
+      }
+      index!.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    });
+  }
+  if (filled) {
+    for (const [corner, up] of [[s[0]!, -1], [s.at(-1)!, 1]] as const) {
+      const first = light!.length;
+      const [x, z] = [w / 2 + corner[0], d / 2 + corner[0]];
+      for (const [i, j] of [[-1, -1], [-1, 1], [1, 1], [1, -1]] as const) {
+        position!.push(i * x, corner[1], j * z);
+        normal!.push(0, up, 0);
+        uv!.push((i * x) / tu, (j * z) / tv);
+        light!.push(corner[2] ?? 1);
+      }
+      const [k, l] = up > 0 ? [1, 2] : [2, 1];
+      index!.push(first, first + k, first + l, first, first + k + 1, first + l + 1);
+    }
+  }
+  return mesh(parent, mat, solidBody(position!, normal!, uv!, light!, index!), p);
+}
+
+/** Many copies of one small piece, set as one indexed body. The piece itself is freed. */
+function strew(parent: THREE.Group, mat: THREE.Material, piece: THREE.BufferGeometry, places: readonly THREE.Matrix4[]): THREE.Mesh {
+  const from = piece.index!;
+  const corners = piece.getAttribute('position').count;
+  const out = new THREE.BufferGeometry();
+  const turn = new THREE.Matrix3();
+  const v = new THREE.Vector3();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
+    const source = piece.getAttribute(name);
+    const data = new Float32Array(corners * places.length * size).fill(1);
+    if (source) {
+      places.forEach((place, k) => {
+        turn.getNormalMatrix(place);
+        for (let i = 0; i < corners; i++) {
+          const spot = (k * corners + i) * size;
+          v.set(source.getX(i), source.getY(i), size > 2 ? source.getZ(i) : 0);
+          if (name === 'position') v.applyMatrix4(place);
+          if (name === 'normal') v.applyMatrix3(turn).normalize();
+          data[spot] = v.x;
+          data[spot + 1] = v.y;
+          if (size > 2) data[spot + 2] = v.z;
+        }
+      });
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(data, size));
+  }
+  const index = new Uint32Array(from.count * places.length);
+  for (let k = 0; k < places.length; k++) for (let i = 0; i < from.count; i++) index[k * from.count + i] = from.getX(i) + k * corners;
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  piece.dispose();
+  return mesh(parent, mat, out);
+}
+
+/** A place for `strew`: where the piece stands, its size, and its turn about Z (or about the given axis). */
+function put(p: Vec3, size: number | Vec3 = 1, angle = 0, axis: 'x' | 'y' | 'z' = 'z'): THREE.Matrix4 {
+  const scale = typeof size === 'number' ? point(size, size, size) : point(...size);
+  return new THREE.Matrix4().compose(point(...p), new THREE.Quaternion().setFromAxisAngle(point(+(axis === 'x'), +(axis === 'y'), +(axis === 'z')), angle), scale);
+}
+
+/** Points at an even pitch around a rectangle, with one on every corner. */
+function rectangleRun(y: number, w: number, d: number, pitch: number): Vec3[] {
+  const [nx, nz] = [Math.max(1, Math.round(w / pitch)), Math.max(1, Math.round(d / pitch))];
+  const spots: Vec3[] = [];
+  for (const s of sides) {
+    for (let i = 0; i < nx; i++) spots.push([s * w * (i / nx - 0.5), y, (s * d) / 2]);
+    for (let i = 0; i < nz; i++) spots.push([(-s * w) / 2, y, s * d * (i / nz - 0.5)]);
+  }
+  return spots;
+}
+
+/** A round stud that rises along +Y. It leaves out the foot of the ball, which is sunk in its bed. */
+const stud = (around = 8, rows = 2): THREE.BufferGeometry => new THREE.SphereGeometry(1, around, rows, 0, tau, 0, 0.62 * Math.PI);
+/** The same stud, facing +Z. */
+const studOut = (around = 8, rows = 2): THREE.BufferGeometry => stud(around, rows).rotateX(Math.PI / 2);
+
+/** A row of round beads about a rectangle. A bead sits on each corner, and the others fall at an even pitch between them. */
+function beadRow(parent: THREE.Group, mat: THREE.Material, y: number, w: number, d: number, r: number, pitch: number): void {
+  strew(parent, mat, stud(), rectangleRun(y, w, d, pitch).map((p) => put(p, r)));
+}
+
+/** A round wire along `path`, with a flat end on either side. `r` may change on the way, from f = 0 to f = 1. */
+function wire(
+  parent: THREE.Group, mat: THREE.Material, path: readonly THREE.Vector3[], r: number | ((f: number) => number),
+  around = 6, light: (f: number) => number = () => 1,
+): THREE.Mesh {
+  const [tu, tv] = tileAmos(mat);
+  const [position, normal, uv, tones, index]: number[][] = [[], [], [], [], []];
+  const radius = typeof r === 'number' ? () => r : r;
+  const [along, side, up, out] = [point(0, 0, 0), point(0, 0, 0), point(0, 0, 0), point(0, 0, 0)];
+  const last = path.length - 1;
+  let run = 0;
+  path.forEach((p, i) => {
+    along.subVectors(path[Math.min(last, i + 1)]!, path[Math.max(0, i - 1)]!).normalize();
+    if (!i) side.set(Math.abs(along.y) < 0.9 ? 0 : 1, Math.abs(along.y) < 0.9 ? 1 : 0, 0);
+    else run += p.distanceTo(path[i - 1]!);
+    // Carry the frame from the point before, so that the wire does not twist.
+    side.addScaledVector(along, -side.dot(along)).normalize();
+    up.crossVectors(along, side);
+    const [f, first] = [i / last, tones!.length];
+    for (let j = 0; j <= around; j++) {
+      const a = (tau * j) / around;
+      out.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+      position!.push(p.x + out.x * radius(f), p.y + out.y * radius(f), p.z + out.z * radius(f));
+      normal!.push(out.x, out.y, out.z);
+      uv!.push(run / tu, (j / around) * Math.max(1, Math.round((tau * radius(f)) / tv)));
+      tones!.push(light(f));
+      if (i < last && j < around) {
+        const next = first + around + 1;
+        index!.push(first + j, first + j + 1, next + j, first + j + 1, next + j + 1, next + j);
+      }
+    }
+  });
+  for (const [ring, way] of [[0, -1], [last * (around + 1), 1]] as const) {
+    if (radius(ring ? 1 : 0) < 1e-6) continue;
+    const first = tones!.length;
+    along.subVectors(path[ring ? last : 1]!, path[ring ? last - 1 : 0]!).normalize().multiplyScalar(way);
+    for (let j = 0; j < around; j++) {
+      position!.push(...position!.slice((ring + j) * 3, (ring + j) * 3 + 3));
+      normal!.push(along.x, along.y, along.z);
+      uv!.push(0, 0);
+      tones!.push(light(ring ? 1 : 0));
+      if (j > 1) index!.push(first, ...(way > 0 ? [first + j - 1, first + j] : [first + j, first + j - 1]));
+    }
+  }
+  return mesh(parent, mat, solidBody(position!, normal!, uv!, tones!, index!));
+}
+
+/** `steps` + 1 even points on a smooth curve through `through`. */
+const curvePoints = (through: readonly Vec3[], steps: number): THREE.Vector3[] =>
+  new THREE.CatmullRomCurve3(through.map((p) => point(...p))).getSpacedPoints(steps);
+
+/** Strands plaited about a common line, as a cord of twisted gold wire or wool. `flat` presses the plait to a ribbon. */
+function plait(
+  parent: THREE.Group, mats: readonly THREE.Material[], line: readonly THREE.Vector3[], reach: number, r: number, turns: number, around = 5, flat = 1,
+): THREE.Mesh[] {
+  const last = line.length - 1;
+  return mats.map((mat, k) => {
+    const [along, side, up] = [point(0, 0, 0), point(0, 0, 0), point(0, 0, 0)];
+    return wire(parent, mat, line.map((p, i) => {
+      along.subVectors(line[Math.min(last, i + 1)]!, line[Math.max(0, i - 1)]!).normalize();
+      if (!i) side.set(Math.abs(along.x) < 0.9 ? 1 : 0, 0, Math.abs(along.x) < 0.9 ? 0 : 1);
+      side.addScaledVector(along, -side.dot(along)).normalize();
+      up.crossVectors(along, side);
+      const a = tau * ((turns * i) / last + k / mats.length);
+      return p.clone().addScaledVector(side, reach * Math.cos(a)).addScaledVector(up, reach * flat * Math.sin(a));
+    }), r, around);
+  });
+}
+
+/**
+ * A chased leaf of unit size: it lies on the ground z = 0, runs from the stem at y = 0 to its tip at y = 1, is 2 wide, and rises
+ * to 1 along a sharp midrib. `veined` rounds the blade to either side of the rib and costs 32 triangles, not 16.
+ */
+function leafGeometry(veined = false): THREE.BufferGeometry {
+  const across: readonly (readonly [number, number, number])[] = veined
+    ? [[-1, -0.12, 0.35], [-0.5, 0.62, 0.8], [0, 1, 1], [0.5, 0.62, 0.8], [1, -0.12, 0.35]]
+    : [[-1, -0.12, 0.35], [0, 1, 1], [1, -0.12, 0.35]];
+  const rows = [[0.2, 0.62, 0.62], [0.42, 1, 1], [0.66, 0.84, 0.86], [0.86, 0.42, 0.5]] as const;
+  const n = across.length;
+  const [position, uv, light, index]: number[][] = [[0, 0, 0], [0, 0], [0.4], []];
+  for (const [y, width, high] of rows) {
+    for (const [x, z, lit] of across) {
+      position!.push(x * width, y, z * high);
+      uv!.push(x * width * 0.1, y * 0.1);
+      light!.push(lit);
+    }
+  }
+  position!.push(0, 1, 0.05);
+  uv!.push(0, 0.1);
+  light!.push(0.8);
+  const tip = light!.length - 1;
+  for (let j = 0; j < n - 1; j++) {
+    index!.push(0, 2 + j, 1 + j, tip, tip - n + j, tip - n + j + 1);
+    for (let i = 0; i < rows.length - 1; i++) {
+      const a = 1 + i * n + j;
+      index!.push(a, a + 1, a + n + 1, a, a + n + 1, a + n);
+    }
+  }
+  return solidBody(position!, null, uv!, light!, index!);
+}
+
+/** A turned solid along `axis`, whose texture keeps its true size. A point that stands twice in the profile makes a sharp edge. */
+function lathed(
+  parent: THREE.Group, mat: THREE.Material, p: Vec3, axis: 'x' | 'y' | 'z', profile: Section, segments: number,
+  press?: Parameters<typeof chased>[2], way = 1,
+): THREE.Mesh {
+  const g = chased(profile, segments, press);
+  const [tu, tv] = tileAmos(mat);
+  const [uv, n] = [g.getAttribute('uv'), profile.length];
+  const turns = Math.max(1, Math.round((tau * Math.max(...profile.map(([r]) => r))) / tu));
+  const run = [0];
+  for (let i = 1; i < n; i++) run.push(run[i - 1]! + Math.hypot(profile[i]![0] - profile[i - 1]![0], profile[i]![1] - profile[i - 1]![1]));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * turns, run[i % n]! / tv);
+  if (axis === 'z') g.rotateX((way * Math.PI) / 2);
+  if (axis === 'x') g.rotateZ((-way * Math.PI) / 2);
+  if (axis === 'y' && way < 0) g.rotateX(Math.PI);
+  return mesh(parent, mat, g, p);
+}
+
+/**
+ * The Zer Zahav in goldsmith's work, `h` high from `y` (Shemos 25:11, 25:24, 30:3). A stepped and coved band runs around the rim with
+ * mitred corners. A frieze in its face carries a scroll of gold wire with a grain in every bend, a boss covers each mitre, and a row of
+ * beads stands on the lip.
+ */
+function zerZahav(parent: THREE.Group, gold: THREE.Material, y: number, w: number, d: number, h: number): void {
+  const scaled = (list: Section): Section => list.map(([a, k, light = 1]) => [a * h, k * h, light] as const);
+  moulding(parent, gold, [0, y, 0], w, d, scaled([
+    [-0.4, 0, 0.4], [0.16, 0, 0.6], [0.16, 0.1], [0.07, 0.13, 0.35], [0, 0.2, 0.3], [0.02, 0.28, 0.45], [0.1, 0.35, 0.9], [0.16, 0.38],
+    [0.16, 0.46], [0.09, 0.48, 0.5], [0.02, 0.5, 0.25], [0.02, 0.76, 0.25], [0.09, 0.78, 0.6], [0.13, 0.8], [0.13, 0.87], [0.02, 0.91], [-0.4, 0.91],
+  ]));
+  beadRow(parent, gold, y + 0.9 * h, w - 0.16 * h, d - 0.16 * h, 0.125 * h, 0.72 * h);
+  const [face, middle, swing] = [0.045 * h, y + 0.63 * h, 0.08 * h];
+  const grains: THREE.Matrix4[] = [];
+  for (const across of [true, false]) {
+    const [span, reach] = across ? [w, d / 2 + face] : [d, w / 2 + face];
+    const waves = Math.round(span / (1.2 * h));
+    for (const s of sides) {
+      const spot = (u: number, k: number): THREE.Vector3 => (across ? point(u, k, s * reach) : point(s * reach, k, u));
+      const steps = waves * 6;
+      wire(parent, gold, Array.from({ length: steps + 1 }, (_, i) => spot(span * (i / steps - 0.5), middle + swing * Math.sin((tau * waves * i) / steps))), 0.026 * h, 4);
+      for (let i = 0; i < waves * 2; i++) {
+        grains.push(put(spot(span * ((i + 0.5) / (waves * 2) - 0.5), middle - (i % 2 ? -1 : 1) * swing * 0.42).toArray(), 0.044 * h));
+      }
+    }
+  }
+  strew(parent, gold, new THREE.SphereGeometry(1, 4, 2), grains);
+  strew(parent, gold, new THREE.SphereGeometry(1, 10, 6), rectangleRun(middle, w + 0.03 * h, d + 0.03 * h, 1e9).map((p) => put(p, 0.135 * h)));
+}
+
+/**
+ * One chased field on the wall of a gold-clad vessel, seen from +Z. A moulded border steps down to a sunk ground, a little browner
+ * than the work that stands on it but still plainly gold: a double rosette in a ring, with paired leaves above and below it.
+ */
+function chasedField(field: THREE.Group, gold: THREE.Material, width: number, height: number): void {
+  // The moulding runs around +Y, so lay it down with its top towards +Z.
+  const lying = at(field, origin);
+  lying.rotation.x = Math.PI / 2;
+  moulding(lying, gold, origin, width, height, [
+    [0, -0.01, 0.4], [0, 0.026, 0.7], [-0.006, 0.034], [-0.018, 0.034], [-0.023, 0.027, 0.7], [-0.027, 0.012, 0.3],
+    [-0.031, 0.018, 0.7], [-0.037, 0.021], [-0.043, 0.018, 0.7], [-0.048, 0.0075, 0.3], [-0.066, 0.006, 0.62],
+  ], true);
+  const ground = 0.006;
+  const r = width * 0.235;
+  const petals: THREE.Matrix4[] = [];
+  const leaves: THREE.Matrix4[] = [];
+  for (let i = 0; i < 8; i++) {
+    petals.push(new THREE.Matrix4().makeRotationZ((tau * i) / 8).multiply(put([0, r * 0.16, ground], [r * 0.2, r * 0.7, 0.024])));
+    leaves.push(new THREE.Matrix4().makeRotationZ((tau * (i + 0.5)) / 8).multiply(put([0, r * 0.2, ground], [r * 0.1, r * 0.64, 0.013])));
+  }
+  lathed(field, gold, [0, 0, ground], 'z', [
+    [r * 1.05, -0.004, 0.3], [r * 1.03, 0.008], [r * 0.99, 0.013], [r * 0.95, 0.008], [r * 0.93, -0.004, 0.3],
+  ], 36);
+  lathed(field, gold, [0, 0, ground], 'z', [[r * 0.27, 0, 0.3], [r * 0.26, 0.02, 0.5], [r * 0.19, 0.029], [r * 0.15, 0.027, 0.5], [r * 0.1, 0.035], [0, 0.038]], 16);
+  const stem = height / 2 - 0.075 - r * 1.05;
+  const pairs = Math.max(2, Math.round(stem / 0.11));
+  for (const k of sides) {
+    const spot = (x: number, up: number, z: number): Vec3 => [x, k * (r * 1.05 + up), z];
+    wire(field, gold, [0, 0.35, 0.7, 1].map((f) => point(...spot(0, stem * 0.84 * f, ground + 0.004))), (f) => 0.0085 - 0.004 * f, 6);
+    for (let i = 0; i < pairs; i++) {
+      const f = i / pairs;
+      for (const j of sides) {
+        const lean = -j * k * (0.86 - 0.2 * f);
+        leaves.push(put(spot(0, stem * (0.06 + 0.72 * f), ground), [r * (0.135 - 0.03 * f), (stem / pairs) * (1.12 - 0.2 * f), 0.016], (k < 0 ? Math.PI : 0) + lean));
+      }
+    }
+    leaves.push(put(spot(0, stem * 0.76, ground), [r * 0.13, stem * 0.24, 0.018], k < 0 ? Math.PI : 0));
+  }
+  strew(field, gold, leafGeometry(true), petals);
+  strew(field, gold, leafGeometry(), leaves);
+}
+
+/** The chased fields on the four walls of a vessel of `w` by `h` by `d`, between the heights `low` and `high`. */
+function chasedWalls(g: THREE.Group, gold: THREE.Material, w: number, d: number, low: number, high: number): void {
+  for (let q = 0; q < 4; q++) {
+    const [span, reach] = q % 2 ? [d, w / 2] : [w, d / 2];
+    const face = at(g, origin);
+    face.rotation.y = (q * Math.PI) / 2;
+    const count = Math.max(1, Math.round(span / 0.84));
+    const width = (span - 0.1) / count;
+    for (let j = 0; j < count; j++) chasedField(at(face, [(j - (count - 1) / 2) * width, mid(low, high), reach]), gold, width - 0.034, high - low);
+  }
+}
+
+/**
+ * The end of a carrying pole: grooved collars and a domed cap. The cap is a little thicker than the pole, so the pole slides in its
+ * rings but does not slip out of them ("mispar'kin ve'ein nishmatin", Yoma 72a). It reaches 0.4 of the radius past `p`.
+ */
+function staveEnd(parent: THREE.Group, mat: THREE.Material, p: Vec3, axis: 'x' | 'z', way: number, radius: number): void {
+  const R = radius;
+  lathed(parent, mat, p, axis, ([
+    [1.01, -2.86, 0.6], [1.24, -2.7], [1.22, -2.54], [1.05, -2.38, 0.3], [1.05, -2.12, 0.3], [1.34, -1.9],
+    [1.4, -1.64], [1.28, -1.4], [1.08, -1.26, 0.35], [1.12, -1.1, 0.35], [1.32, -0.88], [1.3, -0.46], [0.98, 0.02], [0.5, 0.31], [0, 0.4],
+  ] as const).map(([r, y, light]) => [r * R, y * R, light ?? 1] as const), 16, undefined, way);
+}
+
+/**
+ * Finer work over a cast ring of `poleRings`, `aronShortRings` or `altarRings`: a stepped flange on the wall, two knuckles that
+ * clasp the ring at its root, the ring itself in full round, and beaded lips on the sleeve. `p` is the middle of the pole, which
+ * runs along `axis`, and the wall lies 1.4 radii behind it, away from `side`.
+ */
+function dressRing(parent: THREE.Group, mat: THREE.Material, p: Vec3, axis: 'x' | 'z', side: number, radius: number): void {
+  const R = radius;
+  const out = axis === 'x' ? 'z' : 'x';
+  const spot = (away: number, along = 0): Vec3 => (axis === 'x' ? [p[0] + along, p[1], p[2] + side * away] : [p[0] + side * away, p[1], p[2] + along]);
+  lathed(parent, mat, spot(-1.42 * R), out, ([
+    [2.42, 0, 0.5], [2.46, 0.12], [2.32, 0.24], [2.06, 0.26, 0.4], [2.02, 0.34, 0.5], [1.96, 0.46], [1.74, 0.52], [1.5, 0.5, 0.5], [0, 0.5, 0.5],
+  ] as const).map(([r, y, light]) => [r * R, y * R, light ?? 1] as const), 20, undefined, side);
+  const studs = Array.from({ length: 10 }, (_, i): Vec3 => {
+    const a = (tau * (i + 0.5)) / 10;
+    const [u, v] = [2.24 * R * Math.cos(a), 2.24 * R * Math.sin(a)];
+    const base = spot(-1.18 * R, u);
+    return [base[0], base[1] + v, base[2]];
+  });
+  strew(parent, mat, axis === 'x' ? studOut(6).rotateY(side < 0 ? Math.PI : 0) : stud(6).rotateZ((-side * Math.PI) / 2), studs.map((q) => put(q, 0.15 * R)));
+  ring(parent, mat, p, 1.48 * R, 0.41 * R, axis, 8, 26);
+  for (const k of sides) {
+    lathed(parent, mat, spot(-1.44 * R, k * 0.66 * R), axis, ([
+      [0, -0.24, 0.5], [0.46, -0.24, 0.5], [0.56, -0.12], [0.56, 0.12], [0.46, 0.24, 0.5], [0, 0.24, 0.5],
+    ] as const).map(([r, y, light]) => [r * R, y * R, light ?? 1] as const), 10);
+    ring(parent, mat, spot(0, k * 0.68 * R), 1.2 * R, 0.13 * R, axis, 4, 18);
+  }
+}
+
+/** Finer work over a Keren of `altarHorn`: a coved neck above its plinth and a mitred cornice about its hollow top (Shemos 30:2). */
+function dressAltarHorn(horn: THREE.Group, gold: THREE.Material, [w, y, d]: Vec3): void {
+  const [plinth, cap] = [Math.min(0.055, y * 0.24), Math.min(0.042, y * 0.18)];
+  const [sw, sd] = [w * 0.88, d * 0.88];
+  moulding(horn, gold, origin, w, d, [[-0.03, 0, 0.4], [0.008, 0, 0.5], [0.008, 0.018], [0.001, 0.026, 0.6], [0.001, plinth - 0.008], [-0.006, plinth + 0.001], [-0.03, plinth + 0.001]]);
+  moulding(horn, gold, [0, plinth, 0], sw, sd, [[-0.01, 0, 0.3], [0.007, 0, 0.3], [0.009, 0.006], [0.006, 0.012, 0.8], [0.001, 0.02, 0.4], [-0.01, 0.02, 0.4]]);
+  // A sunk panel on each of the four faces of the shaft.
+  const [low, high] = [plinth + 0.03, y - cap - 0.022];
+  for (let q = 0; q < 4; q++) {
+    const face = at(horn, origin);
+    face.rotation.y = (q * Math.PI) / 2;
+    const lying = at(face, [0, mid(low, high), (q % 2 ? sw : sd) / 2]);
+    lying.rotation.x = Math.PI / 2;
+    moulding(lying, gold, origin, (q % 2 ? sd : sw) - 0.03, high - low, [
+      [0, -0.004, 0.4], [0, 0.003, 0.8], [-0.004, 0.006], [-0.009, 0.006], [-0.013, 0.002, 0.3], [-0.019, 0.0015, 0.62],
+    ], true);
+  }
+  moulding(horn, gold, [0, y - cap, 0], sw, sd, [
+    [-0.01, -0.016, 0.3], [0.001, -0.016, 0.4], [0.005, -0.006, 0.7], [0.011, 0.001], [0.011, 0.007], [0.007, 0.011, 0.5], [0.013, 0.018],
+    [0.014, cap - 0.008], [0.009, cap + 0.0015], [-0.03, cap + 0.0015], [-0.034, cap - 0.003, 0.6], [-0.036, cap - 0.02, 0.2], [-0.02, cap - 0.024, 0.2],
+  ]);
+}
+
+/** The solid that `make` builds, without a parent, for `strew`. */
+const loose = (make: (bench: THREE.Group) => THREE.Mesh): THREE.BufferGeometry => make(new THREE.Group()).geometry;
+
+/** Points on a circle about the Y axis. The first and the last are the same. */
+const circlePoints = (r: number, y: number, steps: number): THREE.Vector3[] =>
+  Array.from({ length: steps + 1 }, (_, i) => point(r * Math.sin((tau * i) / steps), y, r * Math.cos((tau * i) / steps)));
+
+/** `count` places around the Y axis for `strew`. Each piece faces outward from a radius of `r`, leaning back by `lean`. */
+function aboutAxis(count: number, r: number, y: number, size: number | Vec3 = 1, lean = 0, start = 0): THREE.Matrix4[] {
+  return Array.from({ length: count }, (_, i) =>
+    new THREE.Matrix4().makeRotationY((tau * (i + start)) / count).multiply(put([0, y, r], size, lean, 'x')));
+}
+
+/**
+ * One of the four Senifim (Shemos 25:29, Menachos 94b): a turned upright on a spreading foot. At every course a double collar
+ * carries two arms, and each arm ends in a fork that holds the end of a reed.
+ */
+function turnedStand(stand: THREE.Group, gold: THREE.Material, r: number, high: number, courses: readonly number[]): void {
+  lathed(stand, gold, origin, 'y', [
+    [0, 0, 0.4], [0.085, 0, 0.4], [0.087, 0.012], [0.083, 0.024], [0.068, 0.034, 0.6], [0.064, 0.046], [0.05, 0.066, 0.7], [0.036, 0.094, 0.4], [r + 0.012, 0.106], [r, 0.122, 0.7],
+    ...courses.flatMap((y) => ([
+      [r, y - 0.23, 0.85], [0.052, y - 0.22, 0.8], [0.064, y - 0.208], [0.049, y - 0.192, 0.35], [0.049, y - 0.188, 0.35], [0.064, y - 0.172], [0.052, y - 0.16, 0.8], [r, y - 0.15, 0.85],
+    ] as const)),
+    [r, high - 0.12, 0.85], [0.054, high - 0.108], [0.036, high - 0.086, 0.3], [0.052, high - 0.06], [0.048, high - 0.026], [0.026, high - 0.005], [0, high],
+  ], 11);
+  const tips: THREE.Matrix4[] = [];
+  const nodes: THREE.Matrix4[] = [];
+  courses.forEach((y, i) => {
+    const spread = i === 4 ? 0.14 : 0.28;
+    for (const k of sides) {
+      wire(stand, gold, curvePoints([[k * 0.03, y - 0.19, 0], [k * spread * 0.6, y - 0.158, 0], [k * spread, y - 0.07, 0], [k * spread, y - 0.014, 0]], 7), (f) => 0.019 - 0.004 * f, 6);
+      wire(stand, gold, curvePoints([[-0.052, 0.085], [-0.044, 0.03], [0, -0.014], [0.044, 0.03], [0.052, 0.085]].map(([x, up]): Vec3 => [k * spread + x!, y + up!, 0]), 8),
+        (f) => 0.0095 + 0.004 * Math.sin(Math.PI * f), 5);
+      nodes.push(put([k * spread, y - 0.034, 0], [0.024, 0.0105, 0.024]));
+      for (const tip of sides) tips.push(put([k * spread + tip * 0.052, y + 0.089, 0], [0.0145, 0.018, 0.0145]));
+    }
+  });
+  strew(stand, gold, stud(5, 2), tips);
+  strew(stand, gold, new THREE.CylinderGeometry(0.62, 0.62, 2, 6, 2, true), nodes);
+}
+
+/** Chased leaves about the cup of a `bazich`, a beaded lip, and some darker tears among the pale resin (Vayikra 24:7). */
+function dressBazich(cup: THREE.Group, gold: THREE.Material, amber: THREE.Material): void {
+  strew(cup, gold, leafGeometry(), aboutAxis(12, 0.0635, 0.052, [0.0155, 0.105, 0.0065], 0.13));
+  strew(cup, gold, studOut(6), aboutAxis(26, 0.0965, 0.2085, 0.0082));
+  strew(cup, amber, new THREE.OctahedronGeometry(1, 0).setIndex([...Array(24).keys()]), Array.from({ length: 16 }, (_, i) => {
+    const r = 0.064 * Math.sqrt((i + 0.6) / 16);
+    return put([r * Math.cos(2.4 * i + 0.9), 0.211 + 0.088 * (1 - (r / 0.08) ** 1.6), r * Math.sin(2.4 * i + 0.9)], [0.0105, 0.0135, 0.0095], 1.7 * i, 'x');
+  }));
+}
+
+/** A spout of the Kiyor: a beaded flange on the bowl, a curved neck between turned collars, and the valve with its cross-handle. */
+function turnedSpout(tap: THREE.Group, bronze: THREE.Material): void {
+  const y = 0.124;
+  lathed(tap, bronze, [0, y, 0], 'z', [
+    [0.205, -0.7, 0.4], [0.205, -0.474], [0.194, -0.456], [0.172, -0.45, 0.5], [0.164, -0.436], [0.142, -0.42], [0.112, -0.416, 0.4], [0.07, -0.37, 0.7],
+  ], 18);
+  strew(tap, bronze, studOut(5), Array.from({ length: 10 }, (_, i) => put([0.182 * Math.cos((tau * i) / 10), y + 0.182 * Math.sin((tau * i) / 10), -0.452], 0.017)));
+  wire(tap, bronze, curvePoints([[0, y, -0.42], [0, 0.123, -0.3], [0, 0.117, -0.16], [0, 0.084, -0.036], [0, 0.034, -0.002], [0, 0, 0]], 9), (f) => 0.074 - 0.012 * f, 11);
+  // The lip.
+  lathed(tap, bronze, origin, 'y', [[0.05, 0.012, 0.3], [0.066, -0.008, 0.8], [0.087, 0.002], [0.087, 0.02], [0.07, 0.036, 0.6], [0.075, 0.05], [0.06, 0.062, 0.6]], 13);
+  // The valve: a turned body across the neck, two collars, the stem, and the handle.
+  lathed(tap, bronze, [0, 0.122, -0.206], 'z', [[0.06, -0.066, 0.4], [0.088, -0.054], [0.084, -0.036, 0.5], [0.102, -0.02], [0.102, 0.02], [0.084, 0.036, 0.5], [0.088, 0.054], [0.06, 0.066, 0.4]], 12);
+  lathed(tap, bronze, [0, 0, -0.206], 'y', [[0.05, 0.19, 0.4], [0.058, 0.22], [0.04, 0.236, 0.5], [0.044, 0.248], [0.027, 0.262, 0.6], [0.026, 0.312], [0, 0.334]], 10);
+  lathed(tap, bronze, [0, 0.291, -0.206], 'x', [[0, -0.128], [0.03, -0.12], [0.034, -0.1], [0.02, -0.086, 0.6], [0.026, 0], [0.02, 0.086, 0.6], [0.034, 0.1], [0.03, 0.12], [0, 0.128]], 8);
+}
+
+/** Darken the furrows between pressed lobes. Each lobe takes `span` segments, and the furrow lies in the middle of them. */
+function shadeLobes(lobes: THREE.Mesh, rows: number, span: number): void {
+  tone(lobes.geometry, (i) => {
+    const [row, k] = [i % rows, Math.floor(i / rows) % span];
+    const deep = Math.sin((Math.PI * row) / (rows - 1));
+    return 1 - deep * Math.max(0, 1 - Math.abs(k - span / 2) / 1.5) * 0.85;
+  });
+}
+
+/** Finer castings over each of the three pedestals of `kiyorPedestal`: smooth rings, a beaded step and a gadrooned shoulder. */
+function dressPedestal(parent: THREE.Group, bronze: THREE.Material, mode: KiyorPedestalOption): void {
+  const work = {
+    flared_trumpet: { rings: [[1.32, 0.226], [1.13, 0.33], [0.69, 0.58], [0.92, 0.83]], beads: [1.395, 0.2, 52], skin: [[1.1, 0.332], [0.85, 0.42], [0.68, 0.55]] },
+    cylindrical_column: { rings: [[1.16, 0.12], [0.9, 0.5], [1.04, 0.89]], beads: [1.105, 0.945, 44], skin: null },
+    inverted_bell_rim: { rings: [[1.85, 0.36], [0.82, 0.42], [0.96, 0.84]], beads: [1.76, 0.168, 60], skin: [[0.98, 0.182], [0.82, 0.36], [0.76, 0.56]] },
+  }[mode];
+  for (const [r, y] of work.rings) ring(parent, bronze, [0, y!, 0], r!, 0.047, 'y', 6, 48);
+  const [r, y, count] = work.beads;
+  strew(parent, bronze, stud().rotateX(Math.PI / 4), aboutAxis(count!, r!, y!, 0.036));
+  if (!work.skin) return;
+  // Raised lobes on the concave shoulder, fading out at both ends.
+  const line = new THREE.CatmullRomCurve3(work.skin.map(([a, b]) => point(a!, b!, 0))).getPoints(7);
+  const lobes = lathed(parent, bronze, origin, 'y', line.map((p) => [p.x, p.y] as const), 96, (a, radius, up) => {
+    const f = clamp01((up - work.skin[0]![1]!) / (work.skin[2]![1]! - work.skin[0]![1]!));
+    return [radius + 0.034 * Math.sin(Math.PI * Math.min(1, f * 1.02)) * (Math.abs(Math.cos(12 * a)) - 0.12), up];
+  });
+  shadeLobes(lobes, line.length, 4);
+}
+
+/** Collars and a chased leaf on each of the three legs of the Menorah, and a moulded pad under its toe. */
+function dressFeet(base: THREE.Group, gold: THREE.Material, through: readonly Vec3[], thick: number, toe: Vec3, pad: number): void {
+  const line = new THREE.CatmullRomCurve3(through.map((p) => point(...p)));
+  around(base, 3, (leg) => {
+    for (const f of [0.6, 0.86]) {
+      const collar = at(leg, line.getPointAt(f).toArray());
+      collar.quaternion.setFromUnitVectors(upVec, line.getTangentAt(f));
+      ring(collar, gold, origin, thick * 1.02, thick * 0.15, 'y', 6, 20);
+    }
+    // A leaf bends over the back of the leg, from the upper collar towards the toe.
+    const leaf = leafGeometry(true);
+    const spots = leaf.getAttribute('position');
+    const [spine, along, out] = [point(0, 0, 0), point(0, 0, 0), point(0, 0, 0)];
+    for (let i = 0; i < spots.count; i++) {
+      const f = 0.61 + 0.24 * spots.getY(i);
+      line.getPointAt(f, spine);
+      line.getTangentAt(f, along);
+      const turn = spots.getX(i) * 0.62;
+      const reach = thick * (1.01 + 0.13 * spots.getZ(i));
+      out.crossVectors(along, axisX).normalize().multiplyScalar(-Math.cos(turn) * reach);
+      if (out.y < 0) out.negate();
+      spots.setXYZ(i, Math.sin(turn) * reach, spine.y + out.y, spine.z + out.z);
+    }
+    leaf.computeVertexNormals();
+    mesh(leg, gold, leaf);
+    lathed(leg, gold, [toe[0], 0, toe[2]], 'y', [[0, 0, 0.4], [pad * 1.12, 0, 0.5], [pad * 1.14, 0.009], [pad * 1.08, 0.018], [pad * 0.98, 0.021, 0.4], [pad * 0.96, 0.03, 0.4]], 20);
+  });
+}
+
+/** The pieces laid out on one bench, joined into one solid. */
+function joined(make: (bench: THREE.Group) => void): THREE.BufferGeometry {
+  const bench = new THREE.Group();
+  make(bench);
+  const pieces = (bench.children as THREE.Mesh[]).map((piece) => {
+    piece.updateMatrix();
+    const g = piece.geometry.applyMatrix4(piece.matrix);
+    return g.getAttribute('color') ? g : tone(g, () => 1);
+  });
+  const whole = mergeGeometries(pieces)!;
+  for (const piece of pieces) piece.dispose();
+  return whole;
+}
+
+/**
+ * A goblet (gevia) of the Menorah for the close view: a wide mouth with a rolled lip, a narrow foot (Menachos 28b), and six pointed
+ * almonds in high relief (meshukadim, Shemos 25:33). It fills the same space as the goblet in the Heichal, with the mouth below.
+ */
+function finelyChasedGevia(mat: THREE.Material): THREE.BufferGeometry {
+  return joined((bench) => {
+    lathed(bench, mat, origin, 'y', [
+      [0.03, -0.034, 0], [0.074, -0.044, 0.5], [0.086, -0.0455], [0.088, -0.04], [0.0795, -0.034, 0.35],
+      [0.0665, -0.017, 0.55], [0.05, 0.008, 0.45], [0.0395, 0.027, 0.35], [0.042, 0.0325, 0.4], [0.052, 0.037], [0.052, 0.0425], [0.03, 0.048, 0.6],
+    ], 20);
+    strew(bench, mat, leafGeometry(true), aboutAxis(6, 0.0765, -0.035, [0.0215, 0.079, 0.0155], -0.56));
+  });
+}
+
+/** A knop (kaftor) for the close view: a round fruit in nine lobes with a moulded band about its middle and a collar at either end. */
+function finelyChasedKaftor(mat: THREE.Material): THREE.BufferGeometry {
+  return joined((bench) => {
+    const half = [[0.0772, 0.0145, 0.25], [0.0815, 0.019, 0.9], [0.0805, 0.034], [0.071, 0.058], [0.055, 0.079, 0.8], [0.043, 0.0875, 0.25], [0.053, 0.096], [0.034, 0.108, 0.5]] as const;
+    const lobes = lathed(bench, mat, origin, 'y', [
+      ...[...half].reverse().map(([r, y, light = 1]) => [r, -y, light] as const), [0.0855, -0.01], [0.0875, 0], [0.0855, 0.01], ...half,
+    ], 36, (a, r, y) => {
+      const lift = Math.sin(Math.PI * clamp01((Math.abs(y) - 0.016) / 0.07)) ** 0.7;
+      return [r + 0.0095 * lift * (Math.abs(Math.cos(4.5 * a)) - 0.45), y];
+    });
+    // The furrows between the lobes are browner than the lobes.
+    const rows = half.length * 2 + 3;
+    const [colors, heights] = [lobes.geometry.getAttribute('color'), lobes.geometry.getAttribute('position')];
+    for (let i = 0; i < colors.count; i++) {
+      const height = Math.abs(heights.getY(i));
+      if (Math.floor(i / rows) % 4 === 2 && height > 0.017 && height < 0.082) colors.setXYZ(i, 0.52, 0.34, 0.19);
+    }
+  });
+}
+
+/**
+ * The letters of the Tzitz in strokes: the width of each stroke, then its points. The body of a letter is 1 high, x runs to the right,
+ * and only the Lamed rises above it and the Kuf falls below it. A blank is the space between the two words.
+ */
+const TZITZ_LETTERS: Readonly<Record<string, { wide: number; strokes: readonly (readonly [number, ...(readonly [number, number])[]])[] }>> = {
+  'ק': { wide: 0.82, strokes: [[0.21, [-0.03, 0.9], [0.82, 0.9]], [0.2, [0.71, 0.93], [0.71, 0.52], [0.5, 0.16]], [0.19, [0.13, 0.58], [0.13, -0.34]]] },
+  'ד': { wide: 0.82, strokes: [[0.21, [-0.03, 0.9], [0.82, 0.9]], [0.2, [0.63, 0.92], [0.61, 0]]] },
+  'ש': { wide: 1.04, strokes: [[0.19, [0.09, 1.02], [0.14, 0.5], [0.23, 0.09]], [0.19, [0.15, 0.09], [0.84, 0.09]], [0.17, [0.52, 1.02], [0.48, 0.64], [0.2, 0.34]], [0.19, [0.95, 1.02], [0.92, 0.5], [0.79, 0.09]]] },
+  'ל': { wide: 0.7, strokes: [[0.18, [0.1, 1.42], [0.1, 0.9]], [0.21, [0.01, 0.9], [0.7, 0.9]], [0.2, [0.6, 0.92], [0.56, 0.55], [0.26, 0]]] },
+  'ה': { wide: 0.82, strokes: [[0.21, [-0.03, 0.9], [0.82, 0.9]], [0.2, [0.71, 0.92], [0.71, 0]], [0.18, [0.14, 0.56], [0.11, 0]]] },
+  '׳': { wide: 0.24, strokes: [[0.17, [0.2, 1.02], [0.05, 0.68]]] },
+  ' ': { wide: 0.3, strokes: [] },
+};
+
+/**
+ * A line of raised letters bent around the Y axis at radius `R`, with its middle at +Z. The letters stand out of the plate, as they
+ * did when they were struck from behind (Rambam, Klei HaMikdash 9:2). `size` is the height of a letter, and `y` the foot of the line.
+ * A thin dark line lies around the foot of each letter, so that it can be read on the bright gold.
+ */
+function raisedLetters(plate: THREE.Group, mat: THREE.Material, text: string, size: number, y: number, R: number, stretch = 1): void {
+  const letters = [...text].map((letter) => TZITZ_LETTERS[letter]!);
+  const gap = 0.2;
+  const [bevel, lift, rim, low] = [0.045, 0.0042, 0.085, 0.0006];
+  let right = (letters.reduce((sum, { wide }) => sum + wide, 0) + gap * (letters.length - 1)) / 2;
+  const [position, normal, uv, tones, index]: number[][] = [[], [], [], [], []];
+  const [side, along, face, out] = [point(0, 0, 0), point(0, 0, 0), point(0, 0, 0), point(0, 0, 0)];
+  for (const { wide, strokes } of letters) {
+    const left = right - wide;
+    const seat = ([u, v]: readonly [number, number], high: number): THREE.Vector3 => {
+      const a = ((left + u) * size * stretch) / R;
+      return point((R + high) * Math.sin(a), y + v * size, (R + high) * Math.cos(a));
+    };
+    const quad = (corners: readonly THREE.Vector3[], light: readonly number[]): void => {
+      const first = tones!.length;
+      face.crossVectors(side.subVectors(corners[1]!, corners[0]!), along.subVectors(corners[3]!, corners[0]!)).normalize();
+      const flip = face.dot(out.set(corners[0]!.x, 0, corners[0]!.z)) < 0;
+      if (flip) face.negate();
+      corners.forEach((corner, i) => {
+        position!.push(...corner.toArray());
+        normal!.push(...face.toArray());
+        uv!.push(corner.x, corner.y);
+        tones!.push(light[i]!);
+      });
+      index!.push(...(flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]).map((i) => first + i));
+    };
+    for (const [width, ...points] of strokes) {
+      // Cut the long strokes, so that they follow the curve of the plate.
+      const line: [number, number][] = [];
+      points.forEach((to, i) => {
+        const from = points[i - 1];
+        const cuts = from ? Math.ceil(Math.abs(to[0] - from[0]) / 0.3) || 1 : 1;
+        for (let k = 1; k <= cuts; k++) line.push(from ? [from[0] + ((to[0] - from[0]) * k) / cuts, from[1] + ((to[1] - from[1]) * k) / cuts] : [to[0], to[1]]);
+      });
+      const last = line.length - 1;
+      const edges = line.map((p, i) => {
+        const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(last, i + 1)]!];
+        const reach = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [dx, dy] = [(b[0] - a[0]) / reach, (b[1] - a[1]) / reach];
+        const inset = i === 0 ? bevel : i === last ? -bevel : 0;
+        const spot = (off: number, on: number, high: number): THREE.Vector3 => seat([p[0] - dy * off + dx * on, p[1] + dx * off + dy * on], high);
+        const beyond = i === 0 ? -rim : i === last ? rim : 0;
+        return [
+          spot(-width / 2, 0, 0), spot(-width / 2 + bevel, inset, lift), spot(width / 2 - bevel, inset, lift), spot(width / 2, 0, 0),
+          spot(-width / 2 - rim, beyond, low), spot(width / 2 + rim, beyond, low),
+        ] as const;
+      });
+      for (let i = 0; i < last; i++) {
+        const [a, b] = [edges[i]!, edges[i + 1]!];
+        for (let j = 0; j < 3; j++) quad([a[j]!, b[j]!, b[j + 1]!, a[j + 1]!], [j ? 1 : 0.2, j ? 1 : 0.2, j < 2 ? 1 : 0.2, j < 2 ? 1 : 0.2]);
+        quad([a[4], b[4], b[5], a[5]], [0, 0, 0, 0]);
+      }
+      for (const end of [edges[0]!, edges[last]!]) quad(end.slice(0, 4), [0.2, 1, 1, 0.2]);
+    }
+    right = left - gap;
+  }
+  mesh(plate, mat, solidBody(position!, normal!, uv!, tones!, index!));
+}
+
+/** A solid band bent around the Y axis from -`angle` to `angle`. `section` runs around the cut of the band, up its outer face. */
+function bentBand(parent: THREE.Group, mat: THREE.Material, p: Vec3, section: Section, angle: number, segments: number): THREE.Mesh {
+  const g = new THREE.LatheGeometry([...section, section[0]!].map(([r, y]) => new THREE.Vector2(r, y)), segments, -angle, 2 * angle);
+  const n = section.length;
+  tone(g, (i) => section[(i % (n + 1)) % n]![2] ?? 1);
+  const cap = (way: number): THREE.BufferGeometry => {
+    const [position, normal, uv, light, index]: number[][] = [[], [], [], [], []];
+    const [sin, cos] = [Math.sin(way * angle), Math.cos(angle)];
+    // Level strips run from a line within the plate to each stretch of its edge, so that hollows in the edge stay open.
+    const radii = section.map(([r]) => r);
+    const core = Math.min(...radii) * 0.65 + Math.max(...radii) * 0.35;
+    section.forEach(([edge, y], i) => {
+      for (const r of [core, edge]) {
+        position!.push(r * sin, y, r * cos);
+        normal!.push(way * cos, 0, -way * sin);
+        uv!.push(r, y);
+        light!.push(0.8);
+      }
+      const [a, b] = [2 * i, 2 * ((i + 1) % n)];
+      index!.push(...(way > 0 ? [a, b, b + 1, a, b + 1, a + 1] : [a, b + 1, b, a, a + 1, b + 1]));
+    });
+    return solidBody(position!, normal!, uv!, light!, index!);
+  };
+  for (const way of sides) mesh(parent, mat, cap(way), p);
+  return mesh(parent, mat, g, p);
+}
+
+/** A step-cut stone facing +Z: an oblong with cut corners, `w` by `h` from middle to edge, that rises in three tiers to its table. */
+function cutStone(w: number, h: number, high: number, color: THREE.Color): THREE.BufferGeometry {
+  const cut = Math.min(w, h) * 0.38;
+  const girdle = [[w, h - cut], [w - cut, h], [cut - w, h], [-w, h - cut], [-w, cut - h], [cut - w, -h], [w - cut, -h], [w, cut - h]] as const;
+  const tiers = [[1, 0], [1, 0.3], [0.86, 0.66], [0.68, 0.92], [0, 1]] as const;
+  const [position, index]: number[][] = [[], []];
+  tiers.forEach(([f, up], t) => girdle.forEach(([x, y], i) => {
+    // The tiers step in by one width on all sides.
+    const inset = (1 - f) * Math.min(w, h);
+    position!.push(f ? x - Math.sign(x) * inset : 0, f ? y - Math.sign(y) * inset : 0, up * high);
+    const [a, b] = [t * 8 + i, t * 8 + ((i + 1) % 8)];
+    if (t < 3) index!.push(a, b, b + 8, a, b + 8, a + 8);
+    if (t === 3) index!.push(a, b, 32);
+  }));
+  const g = solidBody(position!, null, position!.flatMap((_, i) => (i % 3 ? [] : [position![i]!, position![i + 1]!])), Array(40).fill(1), index!);
+  const tint = g.getAttribute('color');
+  for (let i = 0; i < tint.count; i++) tint.setXYZ(i, color.r, color.g, color.b);
+  return g;
+}
+
+/** A gold setting (mishbetzes, Shemos 28:11, 28:20) for a cut stone, lying on y = 0: a stepped bezel with a beaded edge around `w` by `d`. */
+function goldSetting(parent: THREE.Group, gold: THREE.Material, w: number, d: number, k: number, beads: number): void {
+  moulding(parent, gold, origin, w, d, ([
+    [0.012, 0, 0.4], [0.012, 0.01, 0.8], [0.009, 0.014, 0.6], [0.002, 0.015, 0.35], [0, 0.022, 0.6], [0, 0.03], [-0.004, 0.034], [-0.0085, 0.031, 0.7], [-0.01, 0.012, 0.2],
+  ] as const).map(([a, y, light = 1]) => [a * k, y * k, light] as const), true);
+  beadRow(parent, gold, 0.0155 * k, w + 0.0115 * k, d + 0.0115 * k, 0.0052 * k, beads);
+}
+
+/** A wool pomegranate of the Me'il, 0.1 long below y = 0, woven of three colours. Its mouth has not opened (Zevachim 88b). */
+function wovenPomegranate(yarns: readonly THREE.Color[]): THREE.BufferGeometry {
+  const profile = [[0, -0.098], [0.0075, -0.09], [0.006, -0.083], [0.0225, -0.074], [0.0355, -0.055], [0.036, -0.038], [0.025, -0.02], [0.009, -0.011], [0.0045, 0.002]] as const;
+  const around = 9;
+  const [position, normal, uv, light, index]: number[][] = [[], [], [], [], []];
+  const colors: number[] = [];
+  for (let row = 0; row < profile.length - 1; row++) {
+    for (let j = 0; j < around; j++) {
+      const first = light!.length;
+      const yarn = yarns[j % yarns.length]!;
+      for (const [up, turn] of [[0, 0], [0, 1], [1, 1], [1, 0]] as const) {
+        const [r, y] = profile[row + up]!;
+        const [below, above] = [profile[Math.max(0, row + up - 1)]!, profile[Math.min(profile.length - 1, row + up + 1)]!];
+        // Each row is turned a little on the one below, so that the strands wind around the fruit.
+        const a = (tau * (j + turn + 0.55 * (row + up))) / around;
+        const [dr, dy] = [above[0] - below[0], above[1] - below[1]];
+        const reach = Math.hypot(dr, dy);
+        position!.push(r * Math.sin(a), y, r * Math.cos(a));
+        normal!.push((dy / reach) * Math.sin(a), -dr / reach, (dy / reach) * Math.cos(a));
+        uv!.push(j + turn, row + up);
+        light!.push(1);
+        colors.push(yarn.r, yarn.g, yarn.b);
+      }
+      index!.push(...(row ? [first, first + 1, first + 2] : []), first, first + 2, first + 3);
+    }
+  }
+  const g = solidBody(position!, normal!, uv!, light!, index!);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return g;
+}
+
+/** Places at an even pitch along the oval hem of the Me'il, as [x, z, angle]. `start` counts in steps. */
+function hemPlaces(count: number, rx: number, rz: number, start: number): [number, number, number][] {
+  const fine = 1440;
+  const run = [0];
+  const spot = (i: number): [number, number] => [rx * Math.sin((tau * i) / fine), rz * Math.cos((tau * i) / fine)];
+  for (let i = 1; i <= fine; i++) run.push(run[i - 1]! + Math.hypot(spot(i)[0] - spot(i - 1)[0], spot(i)[1] - spot(i - 1)[1]));
+  let i = 0;
+  return Array.from({ length: count }, (_, k) => {
+    const goal = (run[fine]! * (k + start)) / count;
+    while (run[i + 1]! < goal) i++;
+    const f = i + (goal - run[i]!) / (run[i + 1]! - run[i]!);
+    // The piece faces straight out from the cloth.
+    const a = (tau * f) / fine;
+    return [rx * Math.sin(a), rz * Math.cos(a), Math.atan2(Math.sin(a) / rx, Math.cos(a) / rz)];
+  });
+}
+
+/** A link of cast chain, 1 long and 0.62 wide, that lies in the plane z = 0 with its length along Y. */
+const chainLink = (): THREE.BufferGeometry => new THREE.TorusGeometry(0.31, 0.105, 4, 8).scale(1, 1.28, 1);
+
+// ---------------------------------------------------------------------------
 // Vessel Builders (All 6 Sacred Keilim)
 // ---------------------------------------------------------------------------
 
@@ -1521,11 +2290,14 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold'));
     box(g, gold, [0, 0.024, 0], [x, 0.048, z], 0.014);
     frame(g, gold, mid(0.048, y), x, z, y - 0.048, 0.032);
-    // Recessed fields with chamfered frames on all four walls; the Zer Zahav has its beaded gallery (Shemos 25:11).
-    panels(g, gold, x, y, z, true);
+    // Chased fields on all four walls, over a stepped foot with mitred corners. The Zer Zahav has its beaded gallery (Shemos 25:11).
+    chasedWalls(g, gold, x, z, 0.125, y - 0.09);
+    moulding(g, gold, origin, x, z, [
+      [-0.01, 0, 0.4], [0.034, 0, 0.6], [0.034, 0.05], [0.026, 0.058], [0.02, 0.06, 0.5], [0.014, 0.07, 0.4], [0.012, 0.084, 0.6], [0.018, 0.092], [0.016, 0.102], [-0.01, 0.106, 0.5],
+    ]);
     const zerCrown = at(g, [0, y + 0.31, 0], 'aron_zer_crown');
     zerCrown.userData.aronZerCrown = true;
-    crown(zerCrown, gold, -0.37, x + 0.09, z + 0.09, 0.108);
+    zerZahav(zerCrown, gold, -0.37, x + 0.09, z + 0.09, 0.108);
     setAronZerCrown(zerCrown, studioShittah().aronZerCrown ?? 'rashi_raised_crown');
     const aronMode = studioShittah().aronPoles;
     if (aronMode === 'rashi_long') {
@@ -1533,10 +2305,12 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
       ringsLong.userData.aronPoles = 'rashi_long';
       // Each ring is fixed on a cast Taba'as and the pole runs through a collared sleeve (Shemos 25:12–15).
       poleRings(ringsLong, gold, 0.61, 0.55, 1.32, 0.05);
+      for (const s of sides) for (const end of sides) dressRing(ringsLong, gold, [end * 0.61, 0.55, s * 1.32], 'x', s, 0.05);
     } else {
       const ringsShort = at(g, origin, 'aron_rings_short');
       ringsShort.userData.aronPoles = 'ramban_short';
       aronShortRings(ringsShort, gold, x / 2 + 0.07, 0.55, 0.92, 0.05);
+      for (const s of sides) for (const end of sides) dressRing(ringsShort, gold, [s * (x / 2 + 0.07), 0.55, end * 0.92], 'z', s, 0.05);
     }
     setAronPoles(g, aronMode);
   }
@@ -1569,7 +2343,9 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     if (aronMode === 'rashi_long') {
       const polesLong = at(g, origin, 'aron_poles_long');
       polesLong.userData.aronPoles = 'rashi_long';
-      poleRods(polesLong, gold, 0.55, 1.32, poleLen, 0.05, 0);
+      const shaft = poleLen - 0.04; // The two domed caps make up the full length.
+      poleRods(polesLong, gold, 0.55, 1.32, shaft, 0.05, 0);
+      for (const s of sides) for (const end of sides) staveEnd(polesLong, gold, [(end * shaft) / 2, 0.55, s * 1.32], 'x', end, 0.05);
       // Inner acacia core rods visible when sliced with cutaway
       for (const s of sides) {
         rod(polesLong, acacia, [-poleLen / 2 + 0.06, 0.55, s * 1.32], [poleLen / 2 - 0.06, 0.55, s * 1.32], 0.036, 0.036, 16);
@@ -1580,9 +2356,9 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
       const shortSideX = x / 2 + 0.07;
       const shortLen = 5.4;
       for (const s of sides) {
-        rod(polesShort, gold, [s * shortSideX, 0.55, -shortLen / 2], [s * shortSideX, 0.55, shortLen / 2], 0.05, 0.05, 24);
+        rod(polesShort, gold, [s * shortSideX, 0.55, 0.02 - shortLen / 2], [s * shortSideX, 0.55, shortLen / 2 - 0.02], 0.05, 0.05, 24);
         rod(polesShort, acacia, [s * shortSideX, 0.55, -shortLen / 2 + 0.06], [s * shortSideX, 0.55, shortLen / 2 - 0.06], 0.036, 0.036, 16);
-        for (const end of sides) ring(polesShort, gold, [s * shortSideX, 0.55, end * (shortLen / 2 - 0.05)], 0.05, 0.05 * 0.22, 'z');
+        for (const end of sides) staveEnd(polesShort, gold, [s * shortSideX, 0.55, end * (shortLen / 2 - 0.02)], 'z', end, 0.05);
       }
     }
     setAronPoles(g, aronMode);
@@ -1636,8 +2412,12 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('kapores'));
     const lid = at(g, [0, y, 0]);
-    box(lid, gold, [0, hand / 2, 0], ARON.kapores.size, 0.026);
-    frame(lid, gold, 0.11, x + 0.012, z + 0.012, 0.025, 0.018);
+    // One slab of pure gold, exactly 2½ by 1½ amos and a tefach thick (Shemos 25:17, Sukkah 5a). Its mouldings are cut into the edge.
+    moulding(lid, gold, origin, x, z, [
+      [-0.016, 0, 0.5], [-0.004, 0.006], [0, 0.012], [0, 0.034], [-0.006, 0.039, 0.6], [-0.013, 0.046, 0.3], [-0.013, 0.094, 0.3], [-0.006, 0.101, 0.6],
+      [0, 0.106], [0, 0.132], [-0.004, 0.142], [-0.013, 0.149, 0.7], [-0.02, 0.151, 0.35], [-0.024, 0.156, 0.5], [-0.03, 0.163], [-0.044, hand],
+    ], true);
+    beadRow(lid, gold, 0.07, x - 0.028, z - 0.028, 0.0135, 0.058);
   }
 
   // 8. Two Beaten-Gold Cheruvim (exact close-up sculpt from sacredVessels.ts)
@@ -2026,10 +2806,14 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
 
   const baseH = 3 * hand;
   const menorahGobletsMode = studioShittah().menorahGoblets;
-  const gevia = gobletGeometry();
+  const gevia = finelyChasedGevia(menorahMat);
   if (menorahGobletsMode === 'upright') gevia.rotateX(Math.PI);
-  const kaftor = knopGeometry();
-  const perach = flowerGeometry();
+  const kaftor = finelyChasedKaftor(menorahMat);
+  // The flower of the Heichal, with a ring of golden stamens about the stem.
+  const perach = joined((bench) => {
+    mesh(bench, menorahMat, flowerGeometry());
+    strew(bench, menorahMat, stud(6), aboutAxis(10, 0.0625, 0.0285, 0.0062));
+  });
 
   // 2. Menorah Base (Rambam 3-legged tripod vs Rashi stepped box pedestal + ribbed bell & flower)
   {
@@ -2039,10 +2823,17 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       const baseTripod = at(g, origin, 'menorah_base_tripod');
       baseTripod.userData.menorahBase = 'rambam_tripod';
       menorahFeet(baseTripod, menorahMat);
+      if (!isEmergencyPlain) dressFeet(baseTripod, menorahMat, [[0, 0.268, 0.045], [0, 0.22, 0.185], [0, 0.081, 0.27], [0, 0.062, 0.32]], 0.061, [0, 0.05, 0.323], 0.078);
     } else {
       const baseBox = at(g, origin, 'menorah_base_box');
       baseBox.userData.menorahBase = 'rashi_box';
       menorahBoxBase(baseBox, menorahMat);
+      if (!isEmergencyPlain) {
+        moulding(baseBox, menorahMat, [0, 0.134, 0], 0.56, 0.56, [[-0.01, 0, 0.4], [0.014, 0, 0.5], [0.014, 0.008], [0.007, 0.014, 0.6], [0.003, 0.018, 0.4], [-0.01, 0.018, 0.4]]);
+        moulding(baseBox, menorahMat, [0, 0.176, 0], 0.56, 0.56, [[-0.01, 0, 0.3], [0.003, 0, 0.4], [0.009, 0.005], [0.009, 0.013], [0.001, 0.019], [-0.02, 0.0195]]);
+        beadRow(baseBox, menorahMat, 0.194, 0.52, 0.52, 0.0085, 0.036);
+        dressFeet(baseBox, menorahMat, [[0, 0.125, 0.2], [0, 0.088, 0.25], [0, 0.052, 0.29], [0, 0.04, 0.315]], 0.044, [0, 0.036, 0.325], 0.064);
+      }
     }
     setMenorahBase(g, menorahBaseMode);
     mesh(
@@ -2063,7 +2854,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
           [0.049, baseH],
         ],
         48,
-        (angle, r, y) => [r * (1 + 0.06 * ease(0.25, 0.3, y) * ease(0.45, 0.34, y) * Math.cos(12 * angle)), y],
+        (angle, r, y) => [r * (1 + 0.06 * ease(0.25, 0.29, y) * ease(0.37, 0.3, y) * Math.cos(12 * angle)), y],
       ),
     );
     if (!isEmergencyPlain) {
@@ -2173,9 +2964,13 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
         [0.098, 0.05, 0.4],
         [0, 0.042, 0.35],
       ],
-      30,
+      34,
       spout,
     );
+    // Chased leaves rise around the bowl and leave the spout plain.
+    const chasing = isEmergencyPlain ? null : loose((bench) => strew(bench, menorahMat, leafGeometry(), aboutAxis(16, 0.1235, 0.043, [0.0185, 0.058, 0.0115], 0.5)
+      .filter((_, k) => k > 1 && k < 15)));
+    chasing?.scale(MENORAH.lampScale, MENORAH.lampScale, MENORAH.lampScale);
     const lampScale = MENORAH.lampScale;
     bowl.scale(lampScale, lampScale, lampScale);
     const wickMode = studioShittah().nerMaaraviWicks;
@@ -2189,33 +2984,24 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       const dx = isPerpetual ? -1 : 0;
       lamp.rotation.y = Math.atan2(dx, dz);
       mesh(lamp, menorahMat, bowl.clone());
-      const surface = new THREE.CircleGeometry(0.1335, 30, Math.PI / 2).rotateX(-Math.PI / 2);
-      const pos = surface.getAttribute('position');
-      for (let k = 1; k < pos.count; k++) {
-        const angle = Math.atan2(pos.getX(k), pos.getZ(k));
-        const [r] = spout(angle, 0.1335, 0.102);
-        pos.setXYZ(k, r * Math.sin(angle), 0, r * Math.cos(angle));
-      }
+      if (chasing) mesh(lamp, menorahMat, chasing.clone());
+      // The oil climbs a little where it meets the wall and the wick.
+      const surface = chased([[0.1345, 0.1055], [0.129, 0.102], [0.114, 0.1005], [0, 0.1]], 30, spout);
+      surface.deleteAttribute('color');
       surface.scale(lampScale, lampScale, lampScale);
-      mesh(lamp, oil, surface, [0, 0.102 * lampScale, 0]);
-      const path = new THREE.CatmullRomCurve3(
-        [
-          [0, 0.07, 0.012],
-          [0, 0.111, 0.084],
-          [0, 0.143, 0.156],
-          [0, 0.18, 0.181],
-        ].map((q) => new THREE.Vector3(...q)),
-      );
-      const wick = new THREE.TubeGeometry(path, 8, 0.0135, 6);
-      const burnt = wick.getAttribute('position');
-      const colors: number[] = [];
-      for (let k = 0; k < burnt.count; k++) {
-        const pale = 1 - ease(0.132, 0.163, burnt.getY(k));
-        colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
+      mesh(lamp, oil, surface);
+      // Three strands of linen, plaited, with a burnt end where the flame sits.
+      const wick = plait(lamp, [linen, linen, linen], curvePoints([[0, 0.07, 0.012], [0, 0.111, 0.084], [0, 0.143, 0.156], [0, 0.18, 0.181]], 14), 0.0068, 0.0082, 3, 4);
+      for (const { geometry: strand } of wick) {
+        const burnt = strand.getAttribute('position');
+        const colors: number[] = [];
+        for (let k = 0; k < burnt.count; k++) {
+          const pale = 1 - ease(0.132, 0.163, burnt.getY(k));
+          colors.push(0.03 + 0.72 * pale, 0.022 + 0.62 * pale, 0.018 + 0.44 * pale);
+        }
+        strand.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        strand.scale(lampScale, lampScale, lampScale);
       }
-      wick.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      wick.scale(lampScale, lampScale, lampScale);
-      mesh(lamp, linen, wick);
 
       // Zero PointLight shader flame positioned in meters on the lamps part root so it moves during explode
       const flame = createMenorahFlame(isPerpetual ? 1.06 : 0.88, {
@@ -2234,6 +3020,7 @@ function buildMenorah(ctx: VesselBuildContext): KliCameraPreset {
       ctx.effects.push(flame);
     });
     bowl.dispose();
+    chasing?.dispose();
   }
 
   return {
@@ -2277,8 +3064,15 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
       beadedRim(misgeresAbove, gold, h + hand + 0.004, w + 0.036 - 0.02, d + 0.036 - 0.02, 0.01, 0.058);
     }
     setShulchanMisgeres(tbl, misgeresMode);
-    crown(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
-    poles(tbl, gold, 0.864, h - 0.22, 0.574, 3.5, 0.043);
+    zerZahav(tbl, gold, h - 0.086, w + 0.055, d + 0.055, 0.083);
+    const staves = 3.5 - 0.034; // The domed caps make up the full length.
+    poles(tbl, gold, 0.864, h - 0.22, 0.574, staves, 0.043);
+    for (const s of sides) {
+      for (const end of sides) {
+        dressRing(tbl, gold, [end * 0.864, h - 0.22, s * 0.574], 'x', s, 0.043);
+        staveEnd(tbl, gold, [(end * staves) / 2, h - 0.22, s * 0.574], 'x', end, 0.043);
+      }
+    }
     // Inner acacia core slab inside tabletop (remains opaque when X-Ray turns outer gold translucent!)
     const coreMesh = box(tbl, acacia, [0, h - 0.081, 0], [w - 0.09, 0.095, d - 0.09], 0.012);
     coreMesh.userData.noXray = true;
@@ -2291,13 +3085,12 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     for (const { position, size } of SHULCHAN.senifim) {
       const [rx, ry, rz] = rel(position);
       // The same forked uprights as the Heichal, with notched collars and a knop on each prong.
-      forkedStand(
+      turnedStand(
         at(g, [rx * sx, ry, rz * sz]),
         gold,
         size[0] / 2,
         isRYehudah ? h + (size[1] - h) * loafSy : size[1],
         SHULCHAN.courses.map((y) => h + y * loafSy),
-        1,
       );
     }
   }
@@ -2305,12 +3098,18 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   // 3. Kanim (28 split gold half-reeds)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('kanim'));
+    const nodes: THREE.Matrix4[] = [];
     for (const { position, size } of SHULCHAN.kanim) {
       const [rx, ry, rz] = rel(position);
       const across = Math.abs(Math.abs(rx) - SHULCHAN.stackOffset);
       const reedLen = (across > 0.1 ? 1.22 : size[2] + 0.03) * sz;
-      halfReed(g, gold, size, reedLen, [rx * stackPull, h + (ry - h) * loafSy, rz], 1);
+      const spot: Vec3 = [rx * stackPull, h + (ry - h) * loafSy, rz];
+      halfReed(g, gold, size, reedLen, spot, 1);
+      // The nodes of the reed: a raised collar around its back, near either end.
+      for (const s of sides) nodes.push(put([spot[0], spot[1] + size[1], rz + s * (reedLen / 2 - 0.075)], [size[0] / 2, size[1], 1]));
     }
+    const collar = [[1, -0.0095], [1.1, -0.004], [1.1, 0.004], [1, 0.0095]].map(([r, along]) => new THREE.Vector2(r, along));
+    strew(g, gold, new THREE.LatheGeometry(collar, 6, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2), nodes);
   }
 
   // 4. Lechem HaPanim (12 folded loaves in two 6-loaf stacks): open box (R. Chanina / Rashi / Rambam) or horned boat (R. Yochanan), as the Shittah chooses
@@ -2328,22 +3127,29 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   }
 
   // 5. Bazichei Levonah (2 golden frankincense bowls; under R' Yehudah's zero-gap 10×5 table they rest atop the two 6th loaves)
-  const resin = makeNoPointLightStd({ color: 0xfff6e4, roughness: 0.42, flatShading: true });
+  const resin = makeNoPointLightStd({ color: 0xf6e6c4, roughness: 0.4, flatShading: true });
+  const amber = makeNoPointLightStd({ color: 0xd99a45, roughness: 0.3, flatShading: true });
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('bazichim'));
+    const cups: THREE.Group[] = [];
     if (isRYehudah) {
       for (const loaf of [SHULCHAN.loaves[5]!, SHULCHAN.loaves[11]!]) {
         const [rx, ry, rz] = rel(loaf.position);
-        bazich(at(g, [rx * stackPull, h + (ry - h + 0.065) * loafSy, rz]), gold, resin, rng);
+        cups.push(at(g, [rx * stackPull, h + (ry - h + 0.065) * loafSy, rz]));
       }
     } else {
-      for (const { position } of SHULCHAN.bazichim) bazich(at(g, rel(position)), gold, resin, rng);
+      for (const { position } of SHULCHAN.bazichim) cups.push(at(g, rel(position)));
+    }
+    for (const cup of cups) {
+      bazich(cup, gold, resin, rng);
+      dressBazich(cup, gold, amber);
     }
   }
 
   acacia.dispose();
   bread.dispose();
   resin.dispose();
+  amber.dispose();
 
   return {
     pos: new THREE.Vector3(2.35, 2.22, 3.55),
@@ -2366,11 +3172,22 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold'));
     box(g, gold, [0, 0.028, 0], [w, 0.056, d], 0.014);
     frame(g, gold, mid(0.056, h - 0.055), w, d, h - 0.111, 0.044);
-    panels(g, gold, w, h, d);
-    for (const fy of [0.054, 0.134, h - 0.145]) {
-      frame(g, gold, fy, w + 0.064, d + 0.064, 0.079, 0.059);
+    chasedWalls(g, gold, w, d, 0.2, h - 0.215);
+    // A stepped plinth with mitred corners, and a coved necking under the Zer.
+    moulding(g, gold, origin, w, d, [
+      [-0.02, 0, 0.3], [0.032, 0, 0.5], [0.032, 0.075], [0.026, 0.083], [0.02, 0.085, 0.5], [0.02, 0.098, 0.6], [0.024, 0.104], [0.024, 0.12],
+      [0.017, 0.127, 0.6], [0.009, 0.133, 0.3], [0.005, 0.146, 0.45], [0.01, 0.156], [0.014, 0.163], [0.01, 0.171], [0.002, 0.175, 0.5], [-0.02, 0.175, 0.4],
+    ]);
+    moulding(g, gold, [0, h - 0.185, 0], w, d, [
+      [-0.02, 0, 0.4], [0.004, 0, 0.5], [0.012, 0.007], [0.013, 0.015], [0.006, 0.022, 0.4], [0.006, 0.034, 0.35], [0.014, 0.05, 0.6], [0.026, 0.06],
+      [0.032, 0.066], [0.032, 0.079], [-0.02, 0.0795, 0.4],
+    ]);
+    const staves = 2.15 - 0.035; // The domed caps make up the full length.
+    altarRings(g, gold, 0.379, 1.61, 0.586, staves, 0.044);
+    for (const s of sides) {
+      dressRing(g, gold, [s * 0.379, 1.61, s * 0.586], 'x', s, 0.044);
+      for (const end of sides) staveEnd(g, gold, [s * 0.379 + (end * staves) / 2, 1.61, s * 0.586], 'x', end, 0.044);
     }
-    altarRings(g, gold, 0.379, 1.61, 0.586, 2.15, 0.044);
   }
 
   // 2. Acacia Wood Core (1 × 1 × 2 amos interior timber block)
@@ -2382,14 +3199,20 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
   // 3. Zer Zahav Crown & 4 Corner Horns
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('zer_and_karnos'));
-    crown(g, gold, h - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
+    zerZahav(g, gold, h - 0.067, w + 0.025, d + 0.025, a.zerZahav.height);
     // The four Kranot, each a collared shaft with a flared lip (Shemos 30:2), made as in the Heichal.
-    for (const i of sides) for (const j of sides) altarHorn(at(g, [i * 0.42, h, j * 0.42]), gold, a.hornSize, 1);
+    for (const i of sides) {
+      for (const j of sides) {
+        const keren = at(g, [i * 0.42, h, j * 0.42]);
+        altarHorn(keren, gold, a.hornSize, 1);
+        dressAltarHorn(keren, gold, a.hornSize);
+      }
+    }
   }
 
   // 4. Golden Top Hearth (Gag), Coals & Rising Ketores Smoke (ZERO PointLights!)
   {
-    const { root, amosGroup: g } = ctx.addPart(infoOf('hearth_ketores'));
+    const { root, amosGroup: g } = addStaticPart(ctx, infoOf('hearth_ketores'));
     const top = at(g, [0, h, 0]);
     // The beaten coal pan with its rolled rim, sunk to the bed of the coals at -0.016 (tinted by machtahGoldHue: Zahav Yarok vs Zahav Parvayim).
     hearthPlate(top, makeMachtahGoldMat(ctx));
@@ -2412,7 +3235,13 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
 
 function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
   const { materials: m } = ctx;
-  const bronze = m.corinthianBronze;
+  // The hollows of the castings are browner, as in the chased gold.
+  const bronze = m.corinthianBronze.clone();
+  bronze.onBeforeCompile = m.corinthianBronze.onBeforeCompile;
+  bronze.customProgramCacheKey = m.corinthianBronze.customProgramCacheKey;
+  bronze.vertexColors = true;
+  // The burnished faces of the mirrors, whose copper went into the Kiyor (Shemos 38:8).
+  const mirror = ctx.finish({ color: 0xffd9ae, metalness: 1, roughness: 0.1, envMapIntensity: 2.2 });
   const partsInfo = PARTS_BY_KLI.kiyor;
   const infoOf = (id: string) => partsInfo.find((p) => p.id === id)!;
   const [ox, oy, oz] = KIYOR.kano.position; // [-29, 4, 7]
@@ -2440,6 +3269,7 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
     const pedestalGroup = at(g, origin, `kiyor_pedestal_${pedestalMode}`);
     pedestalGroup.userData.kiyorPedestal = pedestalMode;
     kiyorPedestal(pedestalGroup, bronze, pedestalMode, pool);
+    dressPedestal(pedestalGroup, bronze, pedestalMode);
     turned(
       g,
       m.avneiShish,
@@ -2493,29 +3323,29 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       ],
       64,
     );
-    for (const [r, y] of [
-      [1.76, 0.95],
-      [1.835, 1.31],
-      [1.854, 1.55],
-      [1.936, 1.85],
+    for (const [r, y, thick] of [
+      [1.156, 0.055, 0.03],
+      [1.772, 0.955, 0.034],
+      [1.846, 1.545, 0.03],
+      [1.94, 1.86, 0.034],
     ]) {
-      ring(bowl, bronze, [0, y!, 0], r!, 0.033, 'y', 6, 32);
+      ring(bowl, bronze, [0, y!, 0], r!, thick!, 'y', 6, 64);
     }
-    around(bowl, 32, (rib) => {
-      tube(
-        rib,
-        bronze,
-        [
-          [0, 0.054, 1.12],
-          [0, 0.28, 1.417],
-          [0, 0.61, 1.645],
-          [0, 0.965, 1.748],
-        ],
-        0.033,
-        8,
-      );
-      oval(rib, bronze, [0, 1.435, 1.845], [0.068, 0.108, 0.029], 8).rotateZ(0.51);
-    });
+    // Thirty-two raised lobes rise from the foot of the bowl to its waist.
+    const waist = [[1.13, 0.06], [1.21, 0.08], [1.42, 0.28], [1.61, 0.57], [1.76, 0.94]] as const;
+    const line = new THREE.CatmullRomCurve3(waist.map(([r, y]) => point(r, y, 0))).getSpacedPoints(8);
+    shadeLobes(lathed(bowl, bronze, origin, 'y', line.map((p) => [p.x, p.y] as const), 128, (a, radius, y) =>
+      [radius + 0.012 + 0.066 * Math.sin(Math.PI * clamp01((y - 0.06) / 0.88)) ** 0.6 * (Math.abs(Math.cos(16 * a)) - 0.12), y]), line.length, 4);
+    // A cable moulding above the mirrors.
+    plait(bowl, [bronze, bronze], circlePoints(1.886, 1.68, 168), 0.02, 0.025, 24, 5);
+    // The band of the mirrors: polished ovals, each in its own moulded rim, with a stud between each two.
+    const lean = 0.115;
+    const upright = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.scale(0.145, 0.19, 1);
+    strew(bowl, bronze, upright(loose((bench) => lathed(bench, bronze, origin, 'z', [
+      [1.2, -0.03, 0.3], [1.15, 0.024], [1.02, 0.022], [0.96, -0.004, 0.3],
+    ], 20))), aboutAxis(24, 1.822, 1.25, 1, lean));
+    strew(bowl, mirror, upright(loose((bench) => lathed(bench, mirror, origin, 'z', [[1, -0.004], [0.55, 0.0245], [0, 0.025]], 20))), aboutAxis(24, 1.822, 1.25, 1, lean));
+    for (const y of [1.08, 1.42]) strew(bowl, bronze, studOut(), aboutAxis(24, 1.822 + (y - 1.25) * 0.12, y, [0.03, 0.03, 0.022], 0, 0.5));
     // Interior shimmering water reservoir (stays clearly visible in X-Ray mode!)
     const waterBodyMat = makeNoPointLightStd({
       color: 0x3eb8c8,
@@ -2553,10 +3383,10 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       const rp = rel(p);
       const tap = at(g, rp);
       tap.rotation.y = Math.atan2(rp[0], rp[2]);
-      kiyorSpout(tap, bronze);
+      turnedSpout(tap, bronze);
       const drop = rp[1] - 0.124;
       tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
-      for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
+      for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012, 'y', 3, 18);
     }
   }
 
@@ -2632,13 +3462,22 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       const wheel = muchniRoot;
       const r = KIYOR.muchni.size[1] / 2;
       const timber = m.lebanonCedar;
-      const ropeMat = ctx.finish({ color: 0x9a825e, roughness: 0.92 });
-      ring(wheel, bronze, [0, r, 0], r - 0.085, 0.085, 'x');
-      ring(wheel, bronze, [0, r, 0], r - 0.24, 0.039, 'x');
-      for (let i = 0; i < 12; i++) {
-        const a = (i * tau) / 12;
-        rod(wheel, bronze, [0, r, 0], [0, r + (r - 0.1) * Math.cos(a), (r - 0.1) * Math.sin(a)], 0.051, 0.037);
-      }
+      // The rim has a moulded section, with a stud over the end of each turned spoke.
+      lathed(wheel, bronze, [0, r, 0], 'x', [
+        [r - 0.17, -0.05, 0.5], [r - 0.13, -0.085], [r - 0.1, -0.085], [r - 0.085, -0.066, 0.5], [r - 0.05, -0.066, 0.7], [r - 0.028, -0.085], [r, -0.05],
+        [r, 0.05], [r - 0.028, 0.085], [r - 0.05, 0.066, 0.7], [r - 0.085, 0.066, 0.5], [r - 0.1, 0.085], [r - 0.13, 0.085], [r - 0.17, 0.05, 0.5], [r - 0.17, -0.05, 0.5],
+      ], 64);
+      ring(wheel, bronze, [0, r, 0], r - 0.3, 0.036, 'x', 6, 48);
+      const about = (radius: number, x: number, start = 0): THREE.Matrix4[] => Array.from({ length: 12 }, (_, i) =>
+        new THREE.Matrix4().makeTranslation(x, r, 0).multiply(new THREE.Matrix4().makeRotationX((tau * (i + start)) / 12)).multiply(new THREE.Matrix4().makeTranslation(0, radius, 0)));
+      strew(wheel, bronze, loose((bench) => lathed(bench, bronze, origin, 'y', [
+        [0.05, 0.16, 0.5], [0.066, 0.25], [0.042, 0.33, 0.7], [0.055, 0.62], [0.042, 0.9, 0.7], [0.066, 0.95], [0.038, 1, 0.6], [0.034, 1.38, 0.7], [0.058, 1.46], [0.044, 1.52, 0.5], [0.044, r - 0.14, 0.5],
+      ], 8)), about(0, 0));
+      for (const s of sides) strew(wheel, bronze, stud(8, 2).rotateZ((-s * Math.PI) / 2), about(r - 0.068, s * 0.068, 0.5).map((q) => q.multiply(put(origin, [0.024, 0.034, 0.034]))));
+      // The hub, on the end of the axle.
+      lathed(wheel, bronze, [0, r, 0], 'x', [
+        [0.13, -0.24, 0.4], [0.19, -0.235], [0.205, -0.2], [0.19, -0.165, 0.5], [0.235, -0.13], [0.25, 0], [0.235, 0.13], [0.19, 0.165, 0.5], [0.2, 0.2], [0.17, 0.235], [0.1, 0.25, 0.6], [0.09, 0.275], [0, 0.29],
+      ], 24);
       rod(wheel, bronze, [-1.85, r, 0], [0.235, r, 0], 0.13, 0.13, 24);
       rod(wheel, bronze, [0.06, r + 0.68, 0], [0.38, r + 0.68, 0], 0.052, 0.048, 12);
       for (const x of [-1.75, -0.36]) {
@@ -2668,15 +3507,26 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       );
       mesh(well, pool, new THREE.CircleGeometry(0.575, 24).rotateX(-Math.PI / 2), [0, 0.074, 0]);
       rod(well, timber, [-0.26, r, 0], [0.26, r, 0], 0.234, 0.234, 24);
-      for (const s of sides) {
-        ring(well, bronze, [s * 0.24, r, 0], 0.272, 0.042, 'x');
-        for (let k = -2; k <= 2; k++) {
-          ring(well, ropeMat, [k * 0.068, r, 0], 0.248, 0.024, 'x', 6, 20);
-        }
-        rod(well, ropeMat, [s * 0.11, r, s * 0.244], [s * 0.11, 0.14, s * 0.244], 0.026, 0.026, 10);
+      for (const s of sides) ring(well, bronze, [s * 0.24, r, 0], 0.272, 0.042, 'x', 8, 36);
+      // The chain lies in three turns on the drum, and both of its ends hang into the well. Each link stands across the one before it.
+      const links: THREE.Matrix4[] = [];
+      const pitch = 0.082;
+      const turns = 3;
+      const [wound, reach] = [Math.round((tau * 0.258 * turns) / pitch), 0.258];
+      const flat = (k: number): THREE.Matrix4 => new THREE.Matrix4().makeRotationY(((k % 2 ? 1 : -1) * Math.PI) / 4).multiply(new THREE.Matrix4().makeScale(0.116, 0.116, 0.116));
+      for (let k = 0; k < wound; k++) {
+        const f = k / (wound - 1);
+        const a = tau * turns * f;
+        links.push(new THREE.Matrix4().makeTranslation(0.19 * (2 * f - 1), r, 0).multiply(new THREE.Matrix4().makeRotationX(a))
+          .multiply(new THREE.Matrix4().makeTranslation(0, 0, -reach)).multiply(flat(k)));
       }
+      for (const s of sides) {
+        for (let k = 0; r - 0.04 - k * pitch > 0.05; k++) links.push(new THREE.Matrix4().makeTranslation(s * 0.19, r - 0.04 - k * pitch, s * reach).multiply(flat(k)));
+      }
+      strew(well, bronze, chainLink(), links);
     }
   }
+  bronze.dispose();
 
   return {
     pos: new THREE.Vector3(3.32, 2.38, 4.02),
@@ -3010,6 +3860,33 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
 
 // Static pieces are built in amos. Bake their local transforms once per selectable
 // part so the entire relief, including chains and embroidery, shares draw calls.
+/** Drop the triangles without a surface (at the poles of turned bodies), and give any corner without a normal that of its faces. */
+function cleanSolid(g: THREE.BufferGeometry): void {
+  const [position, normal, index] = [g.getAttribute('position'), g.getAttribute('normal'), g.index];
+  if (!index || !normal) return;
+  const dull = new Set<number>();
+  for (let i = 0; i < normal.count; i++) if (normal.getX(i) ** 2 + normal.getY(i) ** 2 + normal.getZ(i) ** 2 < 0.25) dull.add(i);
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)] as const;
+    a.fromBufferAttribute(position, corners[0]);
+    b.fromBufferAttribute(position, corners[1]).sub(a);
+    c.fromBufferAttribute(position, corners[2]).sub(a);
+    if (b.cross(c).length() < 1e-10) continue;
+    kept.push(...corners);
+    if (!dull.size) continue;
+    for (const k of corners) if (dull.has(k)) normal.setXYZ(k, normal.getX(k) + b.x, normal.getY(k) + b.y, normal.getZ(k) + b.z);
+  }
+  for (const k of dull) {
+    a.fromBufferAttribute(normal, k);
+    if (a.lengthSq() < 1e-20) a.set(0, 1, 0);
+    a.normalize();
+    normal.setXYZ(k, a.x, a.y, a.z);
+  }
+  if (kept.length < index.count) g.setIndex(kept);
+}
+
 function batchStudioGroup(group: THREE.Group): void {
   // Meshes flagged `noXray` (water, solid cores) stay in their own batch so X-Ray still leaves them opaque.
   const batches = new Map<THREE.Material, { pieces: THREE.BufferGeometry[]; noXray: boolean }[]>();
@@ -3069,6 +3946,7 @@ function batchStudioGroup(group: THREE.Group): void {
           geometry = mergeGeometries(list) ?? geometry;
           for (const piece of list) if (piece !== geometry) piece.dispose();
         }
+        cleanSolid(geometry);
         const batch = mesh(group, material, geometry);
         if (noXray) batch.userData.noXray = true;
       }
@@ -3235,6 +4113,7 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   const part = studioParts(ctx, 'bigdei_kehunah');
   const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: baseLinen, meilTecheiles: baseBlue,
     ephodFabric: brocade, avnetFabric: sash } = ctx.materials;
+  const goldwork = chasedGold(ctx.materials);
   const shittah = studioShittah();
   const lavanGrade = shittah.bigdeiLavanGrade ?? 'chachamim_18_maneh';
   const isPelusin = lavanGrade === 'r_meir_pelusin_12';
@@ -3259,7 +4138,6 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   blue.name = 'studio-meil-techeiles';
   blue.userData.isTecheiles = true;
   const dark = ctx.finish({ color: 0x372020, metalness: 0.23, roughness: 0.55 });
-  const onyx = ctx.finish({ color: 0x10272c, roughness: 0.12, metalness: 0.18 });
   const stand = ctx.display;
   turned(stand, bronze, origin, [[0, 0], [0.56, 0], [0.56, 0.04], [0.51, 0.07], [0.4, 0.1], [0.11, 0.16], [0, 0.16]]);
   ring(stand, gold, [0, 0.07, 0], 0.51, 0.012);
@@ -3306,36 +4184,34 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     [0.54, 1.08], [0.49, 1.69], [0.441, 2.13], [0.477, 2.57], [0.53, 2.9],
     [0.464, 2.987], [0.21, 3.044], [0.184, 3.025]], 0.705, 0.047);
   ring(robe, blue, [0, 3.043, 0], 0.196, 0.021).scale.y = 0.86;
-  const scarlet = ctx.finish({ color: 0xc12340, roughness: 0.8 });
-  const purple = ctx.finish({ color: 0x852568, roughness: 0.8 });
-  // Alternating hollow bells with clappers and three-colour wool pomegranates.
-  const motifs = [new THREE.Group(), new THREE.Group()];
-  turned(motifs[0], gold, origin, [[0.025, -0.082], [0.038, -0.082], [0.03, -0.049], [0.028, -0.028], [0.018, -0.013], [0, 0]], 16);
-  oval(motifs[0], gold, [0, -0.087, 0], [0.013, 0.018, 0.013]);
-  ring(motifs[0], gold, [0, 0, 0], 0.011, 0.005, 'z');
-  for (let i = 0; i < 6; i++) {
-    const a = tau * i / 6;
-    oval(motifs[1], [scarlet, purple, blue][i % 3], [0.019 * Math.sin(a), -0.051, 0.019 * Math.cos(a)], [0.019, 0.046, 0.019], 8);
-  }
+  // Alternating hollow bells with clappers and pomegranates woven of three colours of wool.
+  const wool = ctx.finish({ vertexColors: true, roughness: 0.88, metalness: 0 });
+  const rimon = wovenPomegranate([techeilesHex, 0x852568, 0xc12340].map((hex) => new THREE.Color(hex)));
+  // The wall of the bell runs from the crown inside down to the lip, and up again outside. The clapper and the loop belong to it.
+  const paamon = joined((bench) => {
+    lathed(bench, gold, origin, 'y', [
+      [0, -0.022, 0.1], [0.024, -0.052, 0.15], [0.031, -0.083, 0.4], [0.0365, -0.085], [0.0365, -0.079], [0.03, -0.066, 0.7], [0.0285, -0.048], [0.0265, -0.03], [0.016, -0.0135], [0.005, -0.006, 0.7],
+    ], 9);
+    mesh(bench, gold, new THREE.SphereGeometry(0.0125, 6, 3), [0, -0.086, 0]);
+    ring(bench, gold, origin, 0.0095, 0.0035, 'z', 3, 8);
+  });
   // 72 bells and 72 pomegranates (Rambam, Klei HaMikdash 9:4) or 36 of each (Rashi). Zevachim 88b.
   const pairs = shittah.meilBells === 'rashi_36' ? 36 : 72;
   const bellsInside = shittah.meilBellsPlacement === 'inside_pomegranates';
-  // At 72 the motifs are scaled down, as in the Third House, so that they do not touch.
-  const hemSize = pairs === 72 ? 0.72 : 1;
-  for (const [index, motif] of motifs.entries()) {
-    batchStudioGroup(motif);
-    for (const piece of motif.children) {
-      if (!(piece instanceof THREE.Mesh)) continue;
-      studioInstances(robe, piece.geometry, piece.material, pairs, (i) => {
-        // Under Ramban ('inside_pomegranates'), nest each bell inside its pomegranate with the golden clapper glinting beneath.
-        const a = (bellsInside ? i + 0.5 : i + index / 2) * tau / pairs;
-        const scaleX = (index === 0 && bellsInside ? 0.38 : 0.53) * hemSize;
-        const scaleY = (index === 0 && bellsInside ? 0.96 : 0.83) * hemSize;
-        const yPos = index === 0 && bellsInside ? 0.706 : 0.726;
-        return new THREE.Matrix4().makeRotationY(a).scale(new THREE.Vector3(scaleX, scaleY, scaleX)).setPosition(0.548 * Math.sin(a), yPos, 0.385 * Math.cos(a));
-      });
-    }
-    motif.clear();
+  const [hemX, hemZ] = [0.548, 0.385];
+  // They hang at an even pitch, and are as large as they can be without touching.
+  const pitch = 2.968 / (bellsInside ? pairs : pairs * 2);
+  const width = Math.min(0.62, (0.94 * pitch) / 0.074);
+  const height = Math.min(0.62, width * 1.55);
+  for (const [index, [piece, mat]] of ([[paamon, gold], [rimon, wool]] as const).entries()) {
+    // Under Ramban ('inside_pomegranates'), nest each bell inside its pomegranate with the golden clapper glinting beneath.
+    const nested = index === 0 && bellsInside;
+    const places = hemPlaces(pairs, hemX, hemZ, bellsInside ? 0.5 : index / 2);
+    studioInstances(robe, piece, mat, pairs, (i) => {
+      const [x, z, a] = places[i]!;
+      const across = nested ? width * 0.72 : width;
+      return new THREE.Matrix4().makeRotationY(a).scale(new THREE.Vector3(across, height, across)).setPosition(x, nested ? 0.726 - 0.032 * height : 0.726, z);
+    });
   }
 
   // Ephod silhouette: Rambam full shoulder-to-heels rectangular back vest (Klei HaMikdash 9:9) vs. Rashi waist-down curved riding apron (Shemos 28:6).
@@ -3358,6 +4234,7 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   cloth(ephod, brocade, [[0.456, 2.08], [0.49, 2.08], [0.489, 2.244], [0.455, 2.244]], 0.76);
   for (const y of [2.083, 2.24]) ring(ephod, gold, [0, y, 0], 0.491, 0.009).scale.y = 0.76;
   const face = part('choshen');
+  const gems = ctx.finish({ vertexColors: true, roughness: 0.16, metalness: 0.16, flatShading: true });
   const inner = part('urim');
   const isPouchPeek = (shittah.choshenPouchCutaway ?? 'closed_breastplate') === 'urim_parchment_peek';
   const pouchTilt = isPouchPeek ? 0.24 : 0;
@@ -3374,23 +4251,29 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     ribbon.rotation.z = Math.PI / 2;
     ribbon.scale.x = 0.61;
     for (const z of [-0.235, 0.235]) box(strap, brocade, [0, -0.33, z], [0.18, 0.701, 0.039], 0.018);
-    oval(ephod, gold, [x, 3.045, 0.093], [0.104, 0.044, 0.142], 24);
-    oval(ephod, onyx, [x, 3.067, 0.093], [0.087, 0.048, 0.12], 24);
+    // The square Shoham in its house of gold (Rambam, Klei HaMikdash 9:9), as on the figure of the Kohen Gadol.
+    const shoulder = at(ephod, [x, 3.05, 0.09]);
+    shoulder.rotation.x = 0.24;
+    goldSetting(shoulder, goldwork, 0.158, 0.158, 1.25, 0.0176);
+    mesh(shoulder, gems, cutStone(0.075, 0.075, 0.04, new THREE.Color(0x0d2226)).rotateX(-Math.PI / 2), [0, 0.014, 0]);
     // The upper rings are on the border at the shoulder. The lower ones are on the inner edge that faces the Ephod,
     // behind the Choshen (Shemos 28:26 «עַל שְׂפָתוֹ אֲשֶׁר אֶל עֵבֶר הָאֵפוֹד בָּיְתָה»).
-    ring(choshenFront, gold, [s * 0.257, upperRingDy, 0.002], 0.029, 0.008, 'z');
-    ring(face, gold, [s * 0.257, 2.33, 0.42], 0.029, 0.008, 'z');
-    for (let i = 0; i <= 17; i++) {
-      const t = i / 17;
-      const cz = upperRingZ + (0.169 - upperRingZ) * t * t;
-      const cy = upperRingY + 0.019 + (3.05 - (upperRingY + 0.019)) * t;
-      ring(face, gold, [s * (0.257 + t * 0.095), cy, cz],
-        0.015, 0.005, i % 2 ? 'x' : 'z', 5, 10);
-    }
-    tube(face, blue, [[s * 0.257, 2.33, 0.42], [s * 0.322, 2.26, 0.34], [s * 0.342, 2.195, 0.253]], 0.014);
-    box(choshenFront, gold, [s * 0.24, 0.25, 0.020], [0.014, 0.474, 0.016], 0.004);
-    box(choshenFront, gold, [0, 0.25 + s * 0.24, 0.019], [0.486, 0.014, 0.019], 0.004);
+    ring(choshenFront, goldwork, [s * 0.257, upperRingDy, 0.002], 0.029, 0.007, 'z', 8, 28);
+    ring(face, goldwork, [s * 0.257, 2.33, 0.42], 0.029, 0.007, 'z', 8, 28);
+    // The Sharsheros: cords of gold wire, plaited and not made of links (Rashi, Shemos 28:14), from the upper rings to the settings.
+    const cord = curvePoints([
+      [s * 0.257, upperRingY + 0.026, upperRingZ], [s * 0.283, mid(upperRingY + 0.026, 2.95), mid(upperRingZ, 0.335)], [s * 0.316, 2.95, 0.308], [s * 0.341, 3.002, 0.24], [s * 0.348, 3.028, 0.192],
+    ], 44);
+    plait(face, [goldwork, goldwork, goldwork], cord, 0.0082, 0.0088, 8, 5);
+    for (const end of [cord[0]!, cord[44]!]) lathed(face, goldwork, end.toArray(), 'y', [[0, -0.017, 0.5], [0.014, -0.014], [0.019, -0.004], [0.019, 0.004], [0.014, 0.014], [0, 0.017, 0.5]], 14);
+    const lace = curvePoints([[s * 0.257, 2.33, 0.42], [s * 0.322, 2.26, 0.34], [s * 0.342, 2.195, 0.253]], 14);
+    plait(face, [blue, blue], lace, 0.007, 0.0085, 3, 5);
   }
+  // A moulded gold border with mitred corners, and a line of grains inside it.
+  const border = at(choshenFront, [0, 0.25, 0.012]);
+  border.rotation.x = Math.PI / 2;
+  moulding(border, goldwork, origin, 0.488, 0.488, [[0.005, 0, 0.5], [0.006, 0.008], [0.002, 0.014], [-0.004, 0.011, 0.5], [-0.009, 0.015], [-0.014, 0.011], [-0.016, 0, 0.4]]);
+  beadRow(border, goldwork, 0.0055, 0.444, 0.444, 0.0038, 0.0148);
   box(inner, brocade, [0, 2.55, 0.366], [0.5, 0.5, 0.028], 0.013);
   const parchment = ctx.finish({
     color: 0xffecb2,
@@ -3413,7 +4296,6 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     }
   }
   box(choshenFront, brocade, [0, 0.25, 0], [0.5, 0.5, 0.032], 0.015);
-  const gems = ctx.finish({ vertexColors: true, roughness: 0.19, metalness: 0.16, flatShading: true });
   // 12 Avnei HaChoshen mineral hues (Shemos 28:17–20; Rambam Klei HaMikdash 9:6–7)
   const colors = [
     0xa82028, 0x8da838, 0x247a4c, // Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi)
@@ -3423,41 +4305,20 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   ];
   for (const [i, color] of colors.entries()) {
     const x = (1 - i % 3) * 0.149, y = 0.25 + (1.5 - Math.floor(i / 3)) * 0.11;
-    box(choshenFront, gold, [x, y, 0.024], [0.133, 0.097, 0.028], 0.013);
-    const stone = new THREE.DodecahedronGeometry(1, 1).scale(0.058, 0.041, 0.032);
-    const rgb = new THREE.Color(color);
-    const tint = new THREE.BufferAttribute(new Float32Array(stone.attributes.position.count * 3), 3);
-    for (let j = 0; j < tint.count; j++) tint.setXYZ(j, rgb.r, rgb.g, rgb.b);
-    stone.setAttribute('color', tint);
-    mesh(choshenFront, gems, stone, [x, y, 0.041]);
+    const seat = at(choshenFront, [x, y, 0.014]);
+    seat.rotation.x = Math.PI / 2;
+    goldSetting(seat, goldwork, 0.116, 0.079, 0.92, 0.023);
+    mesh(choshenFront, gems, cutStone(0.0545, 0.036, 0.036, new THREE.Color(color)), [x, y, 0.026]);
   }
 
   const turban = part('mitznefes');
   oval(turban, linen, [0, 3.608, 0], [0.244, 0.186, 0.265], 32);
   for (let i = 0; i < 8; i++) {
-    const wrap = ring(turban, linen, [0, 3.502 + i * 0.037, 0], 0.22 - 0.0021 * i * i, 0.043, 'y', 12, 48);
+    const wrap = ring(turban, linen, [0, 3.502 + i * 0.037, 0], 0.22 - 0.0021 * i * i, 0.043, 'y', 9, 44);
     wrap.scale.y = 1.097;
     wrap.rotateY((i % 2 ? -1 : 1) * 0.126);
   }
   const plate = part('tzitz');
-  // The relief remains usable in geometry-only exports without a browser canvas.
-  let chasedPlate: THREE.Material = gold;
-  if (typeof document !== 'undefined') {
-    const label = document.createElement('canvas');
-    label.width = 512;
-    label.height = 96;
-    const ink = label.getContext('2d')!;
-    ink.fillStyle = '#ffda73';
-    ink.fillRect(0, 0, 512, 96);
-    ink.direction = 'rtl';
-    ink.font = 'bold 76px serif';
-    ink.textAlign = 'center';
-    ink.fillStyle = '#612c0b';
-    ink.fillText('קדש לה׳', 256, 74);
-    const engraving = ctx.ownTexture(new THREE.CanvasTexture(label));
-    engraving.colorSpace = THREE.SRGBColorSpace;
-    chasedPlate = ctx.finish({ map: engraving, metalness: 0.56, roughness: 0.28, emissive: 0x3b2606, emissiveIntensity: 0.22 });
-  }
   // Slightly softer natural dyed-wool cord so the golden Tzitz gleams clearly beneath the Mitznefes.
   const tzitzCord = ctx.finish({ color: shittah.techeilesHue === 'radzyn_indigo' ? 0x142654 : 0x3b6088, roughness: 0.9, metalness: 0 });
   tzitzCord.userData.isTecheiles = true;
@@ -3465,23 +4326,37 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   const tzitzY = 3.392;
   const tzitzIn = 0.223;
   const tzitzOut = 0.231;
-  // Back the engraving with a solid curved band seated on the forehead below the Mitznefes (Zevachim 19a).
-  const backing = new THREE.LatheGeometry(
-    [[tzitzIn, -1 / 24], [tzitzOut, -1 / 24], [tzitzOut, 1 / 24], [tzitzIn, 1 / 24], [tzitzIn, -1 / 24]]
-      .map(([x, y]) => new THREE.Vector2(x, y)), 48, -angle, 2 * angle);
-  mesh(plate, gold, backing, [0, tzitzY, 0]);
-  mesh(plate, chasedPlate, new THREE.CylinderGeometry(tzitzOut + 0.001, tzitzOut + 0.001, 2 / 24, 48, 1, true, -angle, 2 * angle), [0, tzitzY, 0]);
+  const edge = 1 / 24;
+  // One solid plate, two fingers high, bent to the forehead below the Mitznefes (Shabbos 63b, Zevachim 19a). A moulded rim runs along
+  // both of its edges, above a narrow groove.
+  bentBand(plate, goldwork, [0, tzitzY, 0], [
+    [tzitzIn, -edge], [tzitzOut + 0.002, -edge], [tzitzOut + 0.0052, -edge + 0.0018], [tzitzOut + 0.0052, -edge + 0.0044], [tzitzOut + 0.0012, -edge + 0.0062, 0.3], [tzitzOut, -edge + 0.0075, 0.6], [tzitzOut, -edge + 0.0095, 0.86],
+    [tzitzOut, edge - 0.0095, 0.86], [tzitzOut, edge - 0.0075, 0.6], [tzitzOut + 0.0012, edge - 0.0062, 0.3], [tzitzOut + 0.0052, edge - 0.0044], [tzitzOut + 0.0052, edge - 0.0018], [tzitzOut + 0.002, edge], [tzitzIn, edge],
+  ], angle, 48);
+  const burnished = ctx.finish({ color: 0xffdf8c, vertexColors: true, metalness: 0.9, roughness: 0.2, emissive: 0x4a3208, emissiveIntensity: 0.35 });
+  if (shittah.tzitzLines === 'one_line') {
+    raisedLetters(plate, burnished, 'קדש לה׳', 0.0355, tzitzY - 0.0193, tzitzOut, 1.1);
+  } else {
+    // The Name above, and "holy" below it (Shabbos 63b, Sukkah 5a).
+    raisedLetters(plate, burnished, 'לה׳', 0.0212, tzitzY + 0.0028, tzitzOut, 1.45);
+    raisedLetters(plate, burnished, 'קדש', 0.0212, tzitzY - 0.0243, tzitzOut, 1.45);
+  }
+  // Twisted cords of Techeiles run from an eyelet at either end of the plate to the back of the head.
   for (const s of sides) {
-    const line = Array.from({ length: 28 }, (_, i): Vec3 => {
-      const a = angle * (i / 13.5 - 1);
-      return [(tzitzOut + 0.001) * Math.sin(a), tzitzY + s / 24, (tzitzOut + 0.001) * Math.cos(a)];
-    });
-    tube(plate, gold, line, 0.007, 40);
-    tube(plate, tzitzCord, [[s * 0.221, tzitzY - 0.002, 0.065], [s * 0.198, tzitzY + 0.004, -0.108], [0, tzitzY - 0.012, -0.22]], 0.016);
+    const on = (a: number, r: number): Vec3 => [s * r * Math.sin(a), tzitzY - 0.002, r * Math.cos(a)];
+    const eyelet = at(plate, on(1.13, tzitzOut + 0.001));
+    eyelet.rotation.y = s * 1.13;
+    ring(eyelet, goldwork, origin, 0.0115, 0.0036, 'z', 6, 20);
+    plait(plate, [tzitzCord, tzitzCord], curvePoints([on(1.12, tzitzOut - 0.002), on(1.18, 0.2425), on(1.3, 0.243), [s * 0.228, tzitzY, 0.005], [s * 0.198, tzitzY + 0.004, -0.108], [0, tzitzY - 0.012, -0.22]], 40), 0.006, 0.0078, 8, 5);
   }
   if ((shittah.tzitzCords ?? 'three_cords') !== 'two_cords') {
-    tube(plate, tzitzCord, [[0, tzitzY + 0.038, tzitzOut], [0, 3.57, 0.299], [0, 3.786, 0.159], [0, 3.815, 0], [0, 3.71, -0.249], [0, tzitzY - 0.012, -0.22]], 0.014, 40);
+    // The third cord goes over the head from a loop on the upper edge.
+    ring(plate, goldwork, [0, tzitzY + edge + 0.006, tzitzOut], 0.0095, 0.0034, 'z', 6, 20);
+    plait(plate, [tzitzCord, tzitzCord], curvePoints([[0, tzitzY + edge + 0.008, tzitzOut + 0.002], [0, 3.464, 0.276], [0, 3.505, 0.303], [0, 3.57, 0.305], [0, 3.786, 0.161], [0, 3.817, 0], [0, 3.71, -0.251], [0, tzitzY - 0.012, -0.22]], 60), 0.0062, 0.0082, 13, 5);
   }
+  // The knot behind the head, and its loose ends.
+  oval(plate, tzitzCord, [0, tzitzY - 0.012, -0.226], [0.021, 0.017, 0.016], 12);
+  for (const s of sides) plait(plate, [tzitzCord, tzitzCord], curvePoints([[0, tzitzY - 0.014, -0.23], [s * 0.016, tzitzY - 0.065, -0.24], [s * 0.026, tzitzY - 0.15, -0.226]], 14), 0.0052, 0.0068, 3, 5);
 
   // Thread-Ply & Natural Dye Swatch Board (6 / 12 / 24 / 28-ply, Yoma 71b–72a; Klei HaMikdash 8–9)
   const board = at(part('thread_ply_board'), [1.3, 0, 0.26]);
@@ -3751,7 +4626,7 @@ function buildKetoresTools(ctx: VesselBuildContext): KliCameraPreset {
   const bits = ctx.finish({ color: 0xe49949, roughness: 0.82 });
   oval(bezech, spice, [0, 0.28, 0], [0.231, 0.093, 0.231], 28);
   const rand = seededRandom(121);
-  studioInstances(part('bezech'), new THREE.IcosahedronGeometry(0.009), bits, 184, (i) => {
+  studioInstances(part('bezech'), new THREE.IcosahedronGeometry(0.009).setIndex([...Array(60).keys()]), bits, 184, (i) => {
     const a = i * 2.39996, r = Math.sqrt(rand()) * 0.22;
     return new THREE.Matrix4().makeRotationY(a).setPosition(bezech.position.x + r * Math.cos(a),
       top + 0.28 + 0.093 * Math.sqrt(1 - (r / 0.231) ** 2), bezech.position.z + r * Math.sin(a));
@@ -4370,6 +5245,7 @@ export function createKeilimInspector(
   const arkScrollXrayEmissive = new THREE.Color(0x46361c);
 
   function clearCompare(): void {
+    const ownsInstances = !(compareId && inPack(EXTRA_SERVICE_KEILIM_IDS, compareId));
     compareId = null;
     primaryOffsetX = 0;
     compareRadiusExtra = 0;
@@ -4392,6 +5268,7 @@ export function createKeilimInspector(
     }
     compareOwnedTex = [];
     comparePivot.traverse((node) => {
+      if (ownsInstances && node instanceof THREE.InstancedMesh) node.dispose();
       if ((node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points) && node.geometry) {
         const g = node.geometry as THREE.BufferGeometry;
         if (!disposedG.has(g)) { disposedG.add(g); g.dispose(); }
@@ -5160,6 +6037,28 @@ export function createKeilimInspector(
         case 'mizbeach_haolah': buildMizbeachHaOlah(secCtx); break;
       }
       if (secDisplay.children.length) secWrap.add(secDisplay);
+      // Batch the still parts and give each its own copies of the materials, as for the primary vessel. The copies are freed when the
+      // comparison ends, and the shared originals stay untouched.
+      const effectObjects = new Set<THREE.Object3D>();
+      for (const effect of compareEffects) effect.object.traverse((node) => effectObjects.add(node));
+      const copies = new Map<string, THREE.Material>();
+      for (const solids of [secDisplay, ...secParts.map(({ amosGroup }) => amosGroup)]) {
+        const still = solids === secDisplay || solids.userData.batchStatic === true;
+        if (still) batchStudioGroup(solids);
+        const frontOnly = still && solids.userData.keepSides !== true;
+        solids.traverse((node) => {
+          if (!(node instanceof THREE.Mesh) || effectObjects.has(node) || Array.isArray(node.material)) return;
+          const hasColor = Boolean(node.geometry.getAttribute('color'));
+          const key = `${node.material.uuid}/${hasColor}/${frontOnly}`;
+          let copy = copies.get(key);
+          if (!copy) {
+            copy = cloneIsolatedMaterial(node.material, false, hasColor, frontOnly).material;
+            copies.set(key, copy);
+            if (!isShaderDriven(copy)) compareOwnedMats.push(copy);
+          }
+          node.material = copy;
+        });
+      }
     } else {
       const reg = (info: KliPartInfo, obj: THREE.Object3D) => {
         const solids = obj.children[0];
