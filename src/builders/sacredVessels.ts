@@ -4049,31 +4049,7 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
     // Single uninterrupted through-extrusion so the eastern ramp culvert is cleanly open from face to face.
     extrude(width / 2, width);
   }
-  for (const s of sides) {
-    const x = s * (width / 2 - 0.072);
-    const rise = head[1] - foot[1];
-    const slopeAngle = Math.atan2(rise, KEVESH.length);
-    // Leave clean walkways through the edge curb wherever a side ramp branches off this edge.
-    const gaps = form.sideRamps
-      .filter((r) => Math.sign(r.foot[0]) === s)
-      .map((r): [number, number] => [r.foot[2] - 1.15, r.foot[2] + 1.15])
-      .sort((a, b) => a[0] - b[0]);
-    const spans: [number, number][] = [];
-    let zStart = head[2] + 0.016;
-    const zEnd = foot[2] - 0.016;
-    for (const [g0, g1] of gaps) {
-      if (g0 > zStart + 0.2) spans.push([zStart, Math.min(g0, zEnd)]);
-      zStart = Math.max(zStart, g1);
-    }
-    if (zStart < zEnd - 0.2) spans.push([zStart, zEnd]);
-    for (const [z0, z1] of spans) {
-      const y0 = foot[1] + ((foot[2] - z0) * rise) / KEVESH.length;
-      const y1 = foot[1] + ((foot[2] - z1) * rise) / KEVESH.length;
-      const segLen = Math.hypot(z1 - z0, y0 - y1);
-      const curb = box(g, lime, [x, mid(y0, y1) + 0.042, mid(z0, z1)], [0.142, 0.094, segLen], 0.014);
-      curb.rotateX(slopeAngle);
-    }
-  }
+  // Middos 3:3; Rambam, Beis HaBechirah 2:13-14: the Kevesh is a smooth, flush whitewashed incline with no raised side curbs.
   for (const ramp of form.sideRamps) {
     const a = vec(ramp.foot),
       b = vec(ramp.head);
