@@ -628,9 +628,9 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
     case 'yomKippurMatzlifArc': return { pos: [-116, 25.8, 3.2], target: [-123.5, 23.4, 0], fov: 54 };
     case 'tamidMenorahInterleave': return { pos: [-90.5, 26.5, 4.5], target: [-97, 23.8, 3.2], fov: 56 };
     case 'maasehChoshevWeave':
-      if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-104, 4.4, 0], target: [-119, 6.2, 0], fov: 62 };
-      if (era === 'bayis_rishon') return { pos: [-102, 7.2, 1.5], target: [-114, 7.5, 0], fov: 60 };
-      return { pos: [-98, 28, 3.2], target: [-113.5, 29.5, 0], fov: 60 };
+      if (era === 'mishkan' || era === 'shiloh' || era === 'givon') return { pos: [-126.5, 4.8, 1.2], target: [-119, 4.8, 0], fov: 62 };
+      if (era === 'bayis_rishon') return { pos: [-122, 7.2, 1.5], target: [-114, 7.5, 0], fov: 60 };
+      return { pos: [-122, 28, -1.5], target: [-113.5, 29.5, 0], fov: 60 };
     case 'vesselOrientation': return VESSEL_PAIR_VIEWS[era] ?? null;
     case 'seferTorahPosition': return aronFaceView(era === 'bayis_rishon' ? 0.2 : 0.04);
     default: return null;

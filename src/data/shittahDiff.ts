@@ -714,9 +714,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     griz_tight_ketores_handoff: { en: 'Final 2 lamps tightly interleaved with Ketores incense-coal handoff inside the Heichal (Chidushei HaGriz)', he: 'שילוב הדוק של 2 הנרות האחרונות עם הכנסת הגחלים והקטורת בהיכל (חידושי הגרי״ז)' },
   },
   maasehChoshevWeave: {
-    rashi_lion_eagle: { en: 'Two distinct faces: lion on one side and eagle on the reverse in four matte yarns (Rashi & Sifsei Chachamim)', he: 'שני פרצופים שונים: ארי מצד זה ונשר מצד זה בארבעה מינים ללא זהב (רש״י ושפתי חכמים)' },
-    rambam_unspecified_two_faces: { en: 'Two distinct unspecified four-yarn woven designs on opposite faces (Rambam, Gur Aryeh & Mizrachi)', he: 'שתי צורות אריגה שונות משני צדי הבד בארבעה מינים בלא קביעת חיה מסוימת (רמב״ם, גור אריה ומזרחי)' },
-    ramban_matched_faces: { en: 'Same clean matched four-yarn loom-woven design on both faces (Ramban)', he: 'אותה צורה ארוגה זהה ונקייה משני צדי הבד בארבעה מינים (רמב״ן)' },
+    rashi_lion_eagle: { en: 'Two contrasting figures on opposite faces: lion on one side, eagle on the reverse in four matte yarns (Rashi, Gur Aryeh, Mizrachi & Sifsei Chachamim)', he: 'שתי צורות שונות משני הצדדים: ארי מצד זה ונשר מצד זה בארבעה מינים ללא זהב (רש״י, גור אריה, מזרחי ושפתי חכמים)' },
+    rambam_matched_faces: { en: 'Same woven keruv figure visible on both front and back faces — lion on both sides in four matte yarns (Rambam, Kesef Mishneh, Mishneh LaMelech & Malbim)', he: 'אותה צורה ארוגה נראית משני צדדין פנים ואחור — ארי מכאן וארי מכאן בארבעה מינים ללא זהב (רמב״ם, כסף משנה, משנה למלך ומלבי״ם)' },
   },
 };
 

@@ -593,9 +593,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Jidushei HaGriz (Yomá 33a–b), la atención de las dos últimas lámparas y el relevo del incienso (Ketóret) se entrelazaban en una secuencia continua dentro del Heijal.',
   ],
   maasehChoshevWeave: [
-    'Según Rashi sobre Shemot 26:1 (y Siftei Jajamim, aludiendo a los rostros de la Merkavá en Yejezkel 1:10 y 10:14), Ma’asé Joshev se teje con cuatro hilos mates sin hilo de oro (tejélet, argamán, toláat shaní y shesh; Yomá 71b–72b), mostrando dos figuras distintas en caras opuestas: un león de un lado y un águila del otro.',
-    'Según el Rambam (Hiljot Klei HaMikdash 8:15), Yomá 72b, Gur Arié y Mizraji sobre Shemot 26:1, Ma’asé Joshev significa dos diseños tejidos contrastantes en las dos caras opuestas (shnei partzufim) sin prescribir animales concretos; el león y el águila de Rashi sirven de ejemplo de dos motivos distintos en cuatro hilos mates.',
-    'El Rambán sobre Shemot 26:1 discrepa de Rashi y enseña que Ma’asé Joshev es un tejido de telar integrado en urdimbre y trama de modo que ambas caras muestran exactamente el mismo diseño limpio e idéntico, a diferencia del bordado de aguja de una sola cara (Ma’asé Rokem).',
+    'Según Rashi sobre Shemot 26:1 y Yomá 72b (con los comentaristas clásicos de Rashi: Gur Arié, Mizraji y Siftei Jajamim), Ma’asé Joshev se teje con cuatro hilos mates sin hilo de oro (tejélet, argamán, toláat shaní y shesh; Yomá 71b–72b), mostrando dos figuras distintas en caras opuestas: león de un lado y águila del otro, a diferencia del bordado con aguja de una sola cara (Ma’asé Rokem). En la Parojet 3D la cara oriental muestra un león y la occidental un águila (el dosel de las Yeri’ot se muestra como una sola tela de doble cara).',
+    'Según el Rambam (Hiljot Klei HaMikdash 8:15; Késef Mishné, Mishné LaMélej y Malbim sobre Shemot 26:1, con Yerushalmi Shekalim 8:2), tanto Ma’asé Rokem como Ma’asé Joshev se hacen tejiendo en telar: Rokem es visible en una sola cara, mientras que Joshev muestra la misma figura tejida en ambas caras, frente y reverso («león de un lado y león del otro», según el Malbim citando al Mishné LaMélej). En la Parojet 3D ambas caras muestran el mismo tejido de león en cuatro hilos mates.',
   ],
 };
 

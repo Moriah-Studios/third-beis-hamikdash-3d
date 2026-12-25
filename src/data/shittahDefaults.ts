@@ -8,7 +8,7 @@
 import type { AmahStandardId } from './units'
 
 export type ChoshenTribeOrderOption = 'rambam_birth_order' | 'midrash_leah_first'
-export type MaasehChoshevWeaveOption = 'rashi_lion_eagle' | 'rambam_unspecified_two_faces' | 'ramban_matched_faces'
+export type MaasehChoshevWeaveOption = 'rashi_lion_eagle' | 'rambam_matched_faces'
 
 export type ShittahPresetId =
   | 'rambam_yechezkel'

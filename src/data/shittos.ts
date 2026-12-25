@@ -57,7 +57,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       evenHaMaalosPlacement: 'compact_plinth',
       pinchasChavitinPlacement: 'nikanor_gatehouse_bays',
       shlishiUlamPortalWidth: 'rambam_20_amos',
-      maasehChoshevWeave: 'rambam_unspecified_two_faces',
+      maasehChoshevWeave: 'rambam_matched_faces',
     },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
@@ -277,7 +277,6 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       meilCut: 'rambam_split',
       choshenUrimMode: 'rashi_yeshurun_glow',
       menorahBase: 'rashi_box',
-      maasehChoshevWeave: 'ramban_matched_faces',
     },
     en: {
       name: 'Ramban · Chumash & Mishkan Synthesis',
@@ -2493,19 +2492,17 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'maasehChoshevWeave', zone: 'sanctuary', values: ['rashi_lion_eagle', 'rambam_unspecified_two_faces', 'ramban_matched_faces'],
-    focusAmos: { pos: [-103, 16, 1], target: [-113, 17, 0], fov: 67 },
+    key: 'maasehChoshevWeave', zone: 'sanctuary', values: ['rashi_lion_eagle', 'rambam_matched_faces'],
+    focusAmos: { pos: [-122, 16, -1], target: [-113, 17, 0], fov: 67 },
     en: {
       title: 'Ma’aseh Choshev Tapestry Weave (Paroches & Yerios)',
-      optionA: choice('Rashi & Sifsei Chachamim · Lion on One Face, Eagle on the Reverse', 'Woven in four matte dyed yarns (techeiles, argaman, tola’as shani, shesh) without gold thread, bearing a lion on one face and an eagle on the reverse — two distinct double-sided figures aligning with the Merkavah.', 'Shmos 26:1, 31 · Rashi on Shmos 26:1 · Bavli Yoma 71b–72b · Sifsei Chachamim · Yechezkel 1:10, 10:14'),
-      optionB: choice('Rambam, Gur Aryeh & Mizrachi · Two Distinct Unspecified Woven Designs', 'Ma’aseh choshev means two contrasting woven designs on opposite faces (shnei partzufim) without specifying exact animals; Gur Aryeh and Mizrachi explain Rashi’s lion and eagle as an example of two distinct double-sided four-yarn motifs.', 'Rambam, Hilchos Klei HaMikdash 8:15 · Bavli Yoma 72b · Gur Aryeh & Mizrachi on Shmos 26:1'),
-      optionC: choice('Ramban · Same Matched Loom-Woven Design on Both Faces', 'Disputes Rashi’s two-figure reading: ma’aseh choshev means loom-woven figures integrated into warp and weft so both faces display the exact same clean matched design, unlike single-sided needlework (ma’aseh rokem).', 'Ramban on Shmos 26:1 · Shmos 26:1, 31 · Bavli Yoma 71b–72b'),
+      optionA: choice('Rashi, Gur Aryeh, Mizrachi & Sifsei Chachamim · Lion on One Face, Eagle on the Reverse', 'Woven in four matte yarns (techeiles, argaman, tola’as shani, shesh) without gold thread, bearing two contrasting figures on opposite faces (shnei partzufim) — lion on one side and eagle on the other — unlike single-sided needlework (ma’aseh rokem). On the 3D Paroches the east face shows a lion and the west face an eagle (the Yerios ceiling canopy renders as a single double-sided sheet).', 'Shmos 26:1, 31 · Rashi on Shmos 26:1 & Yoma 72b · Gur Aryeh, Mizrachi & Sifsei Chachamim · Yechezkel 1:10, 10:14'),
+      optionB: choice('Rambam, Kesef Mishneh, Mishneh LaMelech & Malbim · Same Woven Figure on Both Faces', 'Rambam holds that both ma’aseh rokem and ma’aseh choshev are woven on the loom (ba’arigah): rokem shows its figure on one side only, while choshev displays the same woven keruv figure on both front and back faces (panim ve’achor — “lion on one side and lion on the other,” per Malbim citing Mishneh LaMelech). On the 3D Paroches both faces display the matching four-yarn lion weave.', 'Rambam, Hilchos Klei HaMikdash 8:15 · Kesef Mishneh & Mishneh LaMelech · Malbim on Shmos 26:1 · Yerushalmi Shekalim 8:2'),
     },
     he: {
       title: 'אריגת מעשה חושב (הפרוכת ויריעות המשכן)',
-      optionA: choice('רש״י ושפתי חכמים · ארי מצד זה ונשר מצד זה', 'אריג בארבעה מינים ללא חוט זהב (תכלת, ארגמן, תולעת שני ושש משזר), ובו שני פרצופים שונים משני עבריו — ארי מצד אחד ונשר מצד השני, כדוגמת פני המרכבה.', 'שמות כו, א ול״א · רש״י על שמות כו, א · בבלי יומא עא ע״ב–עב ע״ב · שפתי חכמים · יחזקאל א, י; י, יד'),
-      optionB: choice('רמב״ם, גור אריה ומזרחי · שתי צורות אריגה שונות בלא קביעת חיה מסוימת', 'מעשה חושב הוא שתי צורות אריגה שונות משני צדי הבד (שני פרצופים) בלי לקבוע דמות חיה מסוימת; גור אריה והרא״ם מבארים שרש״י הביא ארי ונשר כמשל לשתי צורות שונות בארבעת המינים.', 'רמב״ם הלכות כלי המקדש ח, טו · בבלי יומא עב ע״ב · גור אריה ומזרחי על שמות כו, א'),
-      optionC: choice('רמב״ן · אותה צורה ארוגה זהה משני צדי היריעה', 'חולק על פירוש רש״י לשתי דמויות שונות: מעשה חושב הוא אריגה בנול המשולבת בשתי ובערב כך שאותה צורה נקייה וזהה נראית משני עברי הבד, בשונה ממעשה רוקם הנראה מצד אחד בלבד.', 'רמב״ן על שמות כו, א · שמות כו, א ול״א · בבלי יומא עא ע״ב–עב ע״ב'),
+      optionA: choice('רש״י, גור אריה, מזרחי ושפתי חכמים · ארי מצד זה ונשר מצד זה', 'אריג בארבעה מינים ללא חוט זהב (תכלת, ארגמן, תולעת שני ושש משזר), ובו שתי צורות שונות משני עבריו (שני פרצופים) — ארי מצד אחד ונשר מצד השני — בשונה ממעשה רוקם שהוא מעשה מחט הנראה מצד אחד בלבד. בפרוכת בתלת־ממד נראה ארי במזרח ונשר במערב (ויריעות התקרה מוצגות כיריעה דו־צדדית אחת).', 'שמות כו, א ול״א · רש״י על שמות כו, א ויומא עב ע״ב · גור אריה, מזרחי ושפתי חכמים · יחזקאל א, י; י, יד'),
+      optionB: choice('רמב״ם, כסף משנה, משנה למלך ומלבי״ם · אותה צורה ארוגה משני הצדדים', 'הרמב״ם פוסק שגם מעשה רוקם וגם מעשה חושב נעשים באריגה: רוקם נראה מצד אחד בלבד, ואילו מעשה חושב מציג אותה צורה משני צדדין פנים ואחור (״ארי מכאן וארי מכאן״, כדברי המלבי״ם בשם המשנה למלך). בפרוכת בתלת־ממד מציגים שני הצדדים אריג ארי תואם בארבעת המינים.', 'רמב״ם הלכות כלי המקדש ח, טו · כסף משנה ומשנה למלך · מלבי״ם על שמות כו, א · ירושלמי שקלים ח, ב'),
     },
   },
 ]

@@ -26,11 +26,11 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     date: { en: 'December 25, 2026', he: '25 בדצמבר 2026' },
     title: { en: 'Ma’aseh Choshev tapestry views & sources', he: 'שיטות אריגת מעשה חושב והמקורות' },
     en: [
-      'Compare three classical readings of the woven keruvim tapestry on the Paroches (all seven eras) and Yerios HaMishkan (Mishkan, Shiloh, and Givon): Rashi’s lion and eagle on opposite faces, Rambam, Gur Aryeh and Mizrachi’s two contrasting four-yarn designs, and Ramban’s matched identical weave on both sides.',
+      'Compare the two classical halachic readings of the four-yarn keruvim ma’aseh choshev tapestry on the 3D Paroches across all seven eras: Rashi (with Gur Aryeh, Mizrachi and Sifsei Chachamim — lion on one face and eagle on the reverse) versus Rambam (Hilchos Klei HaMikdash 8:15, Kesef Mishneh, Mishneh LaMelech and Malbim — the same woven lion figure on both front and back faces).',
       'Read the new Ma’aseh Choshev source guide and expanded notes across the Paroches, Mishkan, and Givon cards in all six languages.',
     ],
     he: [
-      'השוו בין שלוש שיטות הראשונים באריגת הכרובים מעשה חושב בפרוכת (בכל שבע התקופות) וביריעות המשכן (במשכן, בשילה ובגבעון): ארי ונשר משני צדי הבד לפי רש״י, שתי צורות אריגה שונות בארבעה מינים לפי הרמב״ם, גור אריה ומזרחי, ואותה צורה ארוגה זהה משני הצדדים לפי הרמב״ן.',
+      'השוו בשני עברי הפרוכת בתלת־ממד בכל שבע התקופות בין שתי השיטות העיקריות באריגת הכרובים מעשה חושב בארבעה מינים ללא זהב: רש״י (גור אריה, מזרחי ושפתי חכמים — ארי מצד זה ונשר מצד זה) לעומת הרמב״ם (כלי המקדש ח, טו; כסף משנה, משנה למלך ומלבי״ם — אותה צורה ארוגה משני צדדין פנים ואחור).',
       'עיינו בכרטיסיית המקורות החדשה על אריגת מעשה חושב ובהרחבות בכרטיסיות הפרוכת, המשכן וגבעון בכל שש השפות.',
     ],
   },

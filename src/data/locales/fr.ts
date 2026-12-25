@@ -1577,9 +1577,8 @@ export const LOCALE_FR: LocalePack = {
     maasehChoshevWeave: {
       title: 'Tissage Maassé ‘Hochev (Parokheth et Yéri’oth HaMichkan)',
       options: [
-        'Rachi et Siftéi ‘Hakhamim · Lion sur une face, aigle au revers',
-        'Rambam, Gour Aryé et Mizra’hi · Deux motifs tissés distincts sans animaux précisés',
-        'Ramban · Même motif tissé au métier identique sur les deux faces',
+        'Rachi, Gour Aryé, Mizra’hi et Siftéi ‘Hakhamim · Lion sur une face, aigle au revers',
+        'Rambam, Késsef Michné, Michné LaMélekh et Malbim · Même figure tissée sur les deux faces',
       ],
     },
   },

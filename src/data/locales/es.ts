@@ -1715,9 +1715,8 @@ export const LOCALE_ES = {
     maasehChoshevWeave: {
       title: 'Tejido Ma’asé Joshev (Parojet y Yeri’ot HaMishkán)',
       options: {
-        rashi_lion_eagle: 'Rashi y Siftei Jajamim · León en una cara y águila en el reverso',
-        rambam_unspecified_two_faces: 'Rambam, Gur Arié y Mizraji · Dos diseños tejidos distintos sin animales fijos',
-        ramban_matched_faces: 'Rambán · El mismo diseño tejido en telar idéntico en ambas caras',
+        rashi_lion_eagle: 'Rashi, Gur Arié, Mizraji y Siftei Jajamim · León en una cara y águila en el reverso',
+        rambam_matched_faces: 'Rambam, Késef Mishné, Mishné LaMélej y Malbim · Misma figura tejida en ambas caras',
       },
     },
   },

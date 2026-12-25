@@ -173,7 +173,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   mishkan_kerashim_coverings: {
     title: 'Ohel Moèd · Kérachim et couvertures',
     dimension: '30 × 10 × 10 coudées · 48 planches · 96 socles d’argent',
-    summary: 'L’or recouvre à la fois les planches d’acacia et leurs barres transversales (Béri’him). Au-dessus reposent les Yéri’oth HaMichkan tissées en kérouvim Maassé ‘Hochev avec quatre fils mats sans fil d’or (Chémoth 26:1 ; Yoma 71b–72b), sous les Yérioth Izim en poil de chèvre, les peaux de bélier teintes en rouge et la couverture extérieure en peau de Ta’hach. Le panneau des Chittoth bascule en direct entre Rachi et Siftéi ‘Hakhamim (lion et aigle sur faces opposées), Rambam (Kléi HaMikdach 8:15), Gour Aryé et Mizra’hi (deux motifs tissés distincts sans animaux précisés), et Ramban (le même motif tissé sur les deux faces).',
+    summary: 'L’or recouvre à la fois les planches d’acacia et leurs barres transversales (Béri’him). Au-dessus reposent les Yéri’oth HaMichkan tissées en kérouvim Maassé ‘Hochev avec quatre fils mats sans fil d’or (Chémoth 26:1 ; Yoma 71b–72b), sous les Yérioth Izim en poil de chèvre, les peaux de bélier teintes en rouge et la couverture extérieure en peau de Ta’hach. Rachi (avec Gour Aryé, Mizra’hi et Siftéi ‘Hakhamim) enseigne deux figures contrastées sur des faces opposées (lion et aigle), tandis que le Rambam (Kléi HaMikdach 8:15, Késsef Michné, Michné LaMélekh et Malbim) enseigne la même figure tissée sur les deux faces (« lion d’un côté et lion de l’autre »), montré en direct sur les deux faces de la Parokheth 3D (le dais des Yéri’oth est rendu comme une seule toile recto-verso).',
   },
   mishkan_bronze_altar: {
     title: 'Mizbéa’h HaNé’hocheth · l’autel portatif',
@@ -184,7 +184,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   givon_bamah_gedolah: {
     title: 'Bama Guédola · Guivon',
     dimension: '13 ans à Nov et 44 à Guivon',
-    summary: 'Des planches dorées dans des socles d’argent soutiennent les couvertures de la tente de 30 × 10 coudées et la Parokheth de Chémoth 26, tissées en kérouvim Maassé ‘Hochev avec quatre fils mats sans fil d’or (Yoma 71b–72b), avec bascule en direct entre Rachi et Siftéi ‘Hakhamim (lion et aigle sur faces opposées), Rambam, Gour Aryé et Mizra’hi (deux motifs tissés distincts), et Ramban (même motif tissé sur les deux faces). L’autel de bronze de Betsalel, creux et rempli de terre, mesure 5 × 5 × 3 coudées. Chélomo offrit mille holocaustes à Guivon et, en rêve, demanda un cœur attentif.',
+    summary: 'Des planches dorées dans des socles d’argent soutiennent les couvertures de la tente de 30 × 10 coudées et la Parokheth de Chémoth 26, tissées en kérouvim Maassé ‘Hochev avec quatre fils mats sans fil d’or (Yoma 71b–72b). Voir le guide des sources Maassé ‘Hochev et le panneau des Chittoth comparant Rachi (avec Gour Aryé, Mizra’hi et Siftéi ‘Hakhamim : lion et aigle sur faces opposées) au Rambam (Kléi HaMikdach 8:15, Késsef Michné, Michné LaMélekh et Malbim : la même figure tissée sur les deux faces, visible en direct sur les deux faces de la Parokheth 3D tandis que le dais des Yéri’oth est rendu comme une seule toile recto-verso). L’autel de bronze de Betsalel, creux et rempli de terre, mesure 5 × 5 × 3 coudées. Chélomo offrit mille holocaustes à Guivon et, en rêve, demanda un cœur attentif.',
   },
   givon_empty_devir: {
     title: 'Guivon · Pourquoi la chambre est-elle vide ?',

@@ -6501,13 +6501,8 @@ async function boot(): Promise<Temple> {
         setShowPeople(true);
       }
       void ensureSkinMaps().then(async (maps) => {
-        choshevMod?.restoreMaasehChoshevOriginals(temples, materials);
-        let reloaded = false;
-        try {
-          reloaded = await reloadPhotorealisticTextures(materials, engine.renderer, toMaterialQuality(quality), maps);
-        } finally {
-          syncMaasehChoshevWeave();
-        }
+        const reloaded = await reloadPhotorealisticTextures(materials, engine.renderer, toMaterialQuality(quality), maps);
+        syncMaasehChoshevWeave();
         if (reloaded) {
           architecture.syncMaterials();
           tintCertainty();
@@ -9055,11 +9050,9 @@ async function boot(): Promise<Temple> {
     };
     const runStage2Interior = (): void => {
       if (document.body.classList.contains('is-failed')) return;
-      choshevMod?.restoreMaasehChoshevOriginals(temples, materials);
-      void skinMaps.loadInteriorPhotos().finally(() => {
-        if (!document.body.classList.contains('is-failed')) syncMaasehChoshevWeave();
-      }).then(() => {
+      void skinMaps.loadInteriorPhotos().then(() => {
         if (document.body.classList.contains('is-failed')) return;
+        syncMaasehChoshevWeave();
         architecture.syncMaterials();
         if (deferInterior) engine.bakeInteriorReflection();
         if (started) draw(false);
