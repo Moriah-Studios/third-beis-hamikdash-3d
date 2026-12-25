@@ -315,10 +315,11 @@ export const stonePlainShareOf = (map: THREE.Texture | null | undefined): number
 /**
  * Tones of cut stone from one quarry, darkest to lightest and rose to honey: how far each stone strays. `depth` is the
  * colour that sun and air have brought out in it, as a multiple of the colour in the photograph. The photographs were
- * taken in flat light. `relief` darkens what is darker than `face`, the brightness of a clean stone face, so that the
- * joints and the tooling show under the noon sun.
+ * taken in flat light. It works on pale stone only, for stone with much colour of its own would turn to mustard: it comes
+ * in over `pale`, the darkest channel divided by the brightest. `relief` darkens what is darker than `face`, the
+ * brightness of a clean stone face, so that the joints and the tooling show under the noon sun.
  */
-export const STONE_TONES = { light: 0.3, warm: 0.13, blue: 0.25, depth: 1.3, relief: 0.7, face: 0.7 } as const;
+export const STONE_TONES = { light: 0.3, warm: 0.13, blue: 0.25, depth: 1.3, pale: [0.4, 0.62], relief: 0.7, face: 0.7 } as const;
 /** How much light the darkest rain streak takes from a wall. */
 export const STREAK_DEPTH = 0.2;
 /** The smoothest that dry stone gets, and the share of its roughness that a full polish leaves at a grazing angle. */
@@ -547,7 +548,9 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
             diffuseColor.rgb *= 1.0 - vec3(0.72, 0.86, 1.0) * (smoothstep(0.16, 0.62, tbRun) * tbWall * ${STREAK_DEPTH.toFixed(3)} * uTbMacroOpt.y);
           }
           float tbFace = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          diffuseColor.rgb = max(mix(vec3(tbFace), diffuseColor.rgb, ${STONE_TONES.depth.toFixed(3)}), vec3(0.0))
+          float tbPaleness = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)) / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 1e-4);
+          float tbDepth = mix(1.0, ${STONE_TONES.depth.toFixed(3)}, smoothstep(${STONE_TONES.pale[0].toFixed(3)}, ${STONE_TONES.pale[1].toFixed(3)}, tbPaleness));
+          diffuseColor.rgb = max(mix(vec3(tbFace), diffuseColor.rgb, tbDepth), vec3(0.0))
             * min(pow(max(tbFace, 1e-4) * ${(1 / STONE_TONES.face).toFixed(3)}, ${STONE_TONES.relief.toFixed(3)}), 1.0);
         }
         #endif` : ''}

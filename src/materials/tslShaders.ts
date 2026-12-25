@@ -1918,7 +1918,9 @@ export function createTslSceneBridge(options: {
       let rgb: Node<'vec3'> = col.rgb.mul(tone);
       if (stone && !indoor) {
         const face = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-        rgb = max(mix(vec3(face), rgb, STONE_TONES.depth), vec3(0)).mul(min(pow(max(face, 1e-4).div(STONE_TONES.face), STONE_TONES.relief), 1));
+        const paleness = min(rgb.x, min(rgb.y, rgb.z)).div(max(max(rgb.x, max(rgb.y, rgb.z)), 1e-4));
+        const depth = mix(float(1), STONE_TONES.depth, smoothstep(STONE_TONES.pale[0], STONE_TONES.pale[1], paleness));
+        rgb = max(mix(vec3(face), rgb, depth), vec3(0)).mul(min(pow(max(face, 1e-4).div(STONE_TONES.face), STONE_TONES.relief), 1));
       }
       rgb = rgb.mul(float(1.0).add(micro.sub(0.5).mul(0.03 * roughAmount).mul(grainFade)));
       // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.

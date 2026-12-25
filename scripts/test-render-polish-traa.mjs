@@ -125,7 +125,7 @@ async function checkMath() {
     const wgsl = emit(stoneMesh).fragmentShader;
     const { DRY_POLISH, STONE_TONES, CREVICE_SHADE } = textures;
     for (const [name, code] of [['the WebGL2 stone', program.fragmentShader], ['the WebGPU stone', wgsl]]) {
-      holds(code, [...airNumbers, DRY_POLISH.floor, DRY_POLISH.share, STONE_TONES.depth, STONE_TONES.relief, STONE_TONES.light], name);
+      holds(code, [...airNumbers, DRY_POLISH.floor, DRY_POLISH.share, STONE_TONES.depth, ...STONE_TONES.pale, STONE_TONES.relief, STONE_TONES.light], name);
     }
     holds(program.fragmentShader, [CREVICE_SHADE], 'the WebGL2 stone');
     assert.ok(stoneMesh.material.tbCrevice, 'the WebGPU sun needs the shade in the joints');
