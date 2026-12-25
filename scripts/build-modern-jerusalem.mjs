@@ -818,10 +818,1051 @@ function parseHexColour(hex) {
 }
 
 // ---------------------------------------------------------------------------
+// Multi-Layer MVT Decoder & Full Greater Jerusalem Chunked Builder (`JMCH` v1)
+// ---------------------------------------------------------------------------
+
+const FULL_RADIUS_M = 6500;
+const FULL_CHUNK_SIZE_M = 1200; // Clean 1.2 km cells -> near chunks < 200 KB each, crisp frustum culling
+const FULL_LOCAL_SCALE = 0.05; // 5 cm Int16 precision covering ±1638 m around chunk origin
+const FULL_Y_SCALE = 0.05;     // 5 cm Int16 vertical precision covering ±1638 m elevation
+
+// Extra archaeological boxes matching `LANDMARK_BOUNDS` in `src/builders/jerusalemCity.ts`
+// so zero buildings, roads, or trees intrude onto Har HaBayis or excavated Ir David / Ophel / Bethesda / Struthion.
+const ARCHAEOLOGICAL_BOXES = [
+  [52, 152, 258, 358],     // Ir David eastern wall & slope
+  [110, 156, 388, 436],    // Gihon Spring Tower
+  [-58, 98, 174, 274],     // Solomonic Ophel wall & Royal Palace
+  [-72, 48, 272, 320],     // Ophel Mikva'os Plaza
+  [-73, -59, 739, 804],    // Shallow rock above Chizkiyahu outlet
+  [-118, -52, 804, 878],   // Stepped Shiloach Pool & Siloam Dam
+  [-46, 22, 594, 666],     // Ezra rock-cut Shiloach reservoir
+  [-380, -354, 308, 336],  // Palatial Mansion
+  [-142, -110, 582, 624],  // Lower Plaza & stepped podium
+  [23, 109, -319, -275],   // Breichas Yisrael
+  [36, 98, -430, -322],    // Pools of Bethesda
+  [-264, -204, -280, -220],// Open-Sky Struthion Pool
+  [-206, -180, 112, 164],  // Wilson's Arch hall & Kotel Plaza Mikveh
+  [-74, 76, 314, 376],     // First Temple Givati rock-cut moat
+  [56, 126, 358, 394],     // Area G Stepped Stone glacis
+];
+
+// Tight footprints for the 5 new hero modern landmarks in `modernJerusalemFull.ts` so generic OSM blocks
+// don't z-fight through sculpted shuk roofs, Mamilla arcade, Waldorf Astoria, Teddy/Pais, or Notre Dame.
+const NEW_HERO_FOOTPRINTS = [
+  { name: 'Mahane Yehuda Shuk', cx: -2218.0, cz: -730.0, hx: 68, hz: 36, yaw: -0.32 },
+  { name: 'Mamilla Avenue', cx: -1156.3, cz: 53.4, hx: 98, hz: 24, yaw: -0.24 },
+  { name: 'Waldorf Astoria', cx: -1638.9, cz: 53.4, hx: 36, hz: 28, yaw: -0.18 },
+  { name: 'Teddy Stadium', cx: -4298.1, cz: 3003.0, hx: 102, hz: 82, yaw: 0.08 },
+  { name: 'Pais Arena', cx: -3968.5, cz: 2982.6, hx: 64, hz: 64, yaw: -0.16 },
+  { name: 'Notre Dame de France', cx: -955.8, cz: -208.8, hx: 62, hz: 54, yaw: -0.68 },
+  { name: 'David Citadel Hotel', cx: -1288.8, cz: 142.5, hx: 52, hz: 34, yaw: -0.35 },
+];
+
+function insideHeroFootprint(x, z, pad = 0) {
+  for (const h of NEW_HERO_FOOTPRINTS) {
+    const dx = x - h.cx;
+    const dz = z - h.cz;
+    if (Math.abs(dx) > h.hx + h.hz + pad || Math.abs(dz) > h.hx + h.hz + pad) continue;
+    const c = Math.cos(-h.yaw);
+    const s = Math.sin(-h.yaw);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    if (Math.abs(lx) <= h.hx + pad && Math.abs(lz) <= h.hz + pad) return true;
+  }
+  return false;
+}
+
+function decodeMvtGeometry(geom, isPolygon) {
+  const parts = [];
+  let cur = [];
+  let cx = 0;
+  let cy = 0;
+  let i = 0;
+  const minLen = isPolygon ? 3 : 2;
+  while (i < geom.length) {
+    const cmdInt = geom[i++];
+    const cmd = cmdInt & 7;
+    const count = cmdInt >>> 3;
+    if (cmd === 1 || cmd === 2) {
+      for (let k = 0; k < count && i + 1 < geom.length; k++) {
+        const dx = geom[i++];
+        const dy = geom[i++];
+        cx += (dx >>> 1) ^ -(dx & 1);
+        cy += (dy >>> 1) ^ -(dy & 1);
+        if (cmd === 1) {
+          if (cur.length >= minLen) parts.push(cur);
+          cur = [[cx, cy]];
+        } else {
+          cur.push([cx, cy]);
+        }
+      }
+    } else if (cmd === 7) {
+      if (cur.length >= 3) parts.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length >= minLen) parts.push(cur);
+  return parts;
+}
+
+function decodeMvtMultiLayers(rawBuf) {
+  const buf = rawBuf[0] === 0x1f && rawBuf[1] === 0x8b ? zlib.gunzipSync(rawBuf) : rawBuf;
+  const tileReader = makeReader(buf);
+  const buildings = [];
+  const roads = [];
+  const greens = [];
+
+  while (tileReader.pos < tileReader.end) {
+    const tag = tileReader.readVarint();
+    if ((tag >>> 3) !== 3 || (tag & 7) !== 2) {
+      tileReader.skip(tag & 7);
+      continue;
+    }
+    const [ls, le] = tileReader.readBytes();
+    const layerReader = makeReader(buf, ls, le);
+    let layerName = '';
+    let extent = 4096;
+    const keys = [];
+    const values = [];
+    const featureSlices = [];
+
+    while (layerReader.pos < layerReader.end) {
+      const ltag = layerReader.readVarint();
+      const lfield = ltag >>> 3;
+      const lwire = ltag & 7;
+      if (lfield === 1 && lwire === 2) {
+        const [s, e] = layerReader.readBytes();
+        layerName = buf.toString('utf8', s, e);
+      } else if (lfield === 2 && lwire === 2) {
+        featureSlices.push(layerReader.readBytes());
+      } else if (lfield === 3 && lwire === 2) {
+        const [s, e] = layerReader.readBytes();
+        keys.push(buf.toString('utf8', s, e));
+      } else if (lfield === 4 && lwire === 2) {
+        const [s, e] = layerReader.readBytes();
+        values.push(decodeMvtValue(buf, s, e));
+      } else if (lfield === 5 && lwire === 0) {
+        extent = layerReader.readVarint();
+      } else {
+        layerReader.skip(lwire);
+      }
+    }
+
+    if (layerName !== 'building' && layerName !== 'transportation' && layerName !== 'landcover' && layerName !== 'landuse') {
+      continue;
+    }
+
+    for (const [fsStart, fsEnd] of featureSlices) {
+      const fr = makeReader(buf, fsStart, fsEnd);
+      const tags = [];
+      let geomType = 0;
+      const geom = [];
+
+      while (fr.pos < fr.end) {
+        const ftag = fr.readVarint();
+        const ffield = ftag >>> 3;
+        const fwire = ftag & 7;
+        if (ffield === 2 && fwire === 2) {
+          const [s, e] = fr.readBytes();
+          const pr = makeReader(buf, s, e);
+          while (pr.pos < pr.end) tags.push(pr.readVarint());
+        } else if (ffield === 3 && fwire === 0) {
+          geomType = fr.readVarint();
+        } else if (ffield === 4 && fwire === 2) {
+          const [s, e] = fr.readBytes();
+          const pr = makeReader(buf, s, e);
+          while (pr.pos < pr.end) geom.push(pr.readVarint());
+        } else {
+          fr.skip(fwire);
+        }
+      }
+
+      if (geom.length === 0) continue;
+      const props = {};
+      for (let i = 0; i + 1 < tags.length; i += 2) {
+        const k = keys[tags[i]];
+        const v = values[tags[i + 1]];
+        if (k !== undefined) props[k] = v;
+      }
+
+      if (layerName === 'building' && geomType === 3) {
+        if (props.hide_3d) continue;
+        const rings = decodeMvtGeometry(geom, true);
+        const outerRings = [];
+        for (const ring of rings) {
+          let area2 = 0;
+          for (let r = 0; r < ring.length; r++) {
+            const a = ring[r];
+            const b = ring[(r + 1) % ring.length];
+            area2 += a[0] * b[1] - b[0] * a[1];
+          }
+          if (area2 > 0) outerRings.push(ring);
+        }
+        if (outerRings.length > 0) {
+          buildings.push({
+            extent,
+            rings: outerRings,
+            renderHeight: Number(props.render_height ?? 9),
+            renderMinHeight: Number(props.render_min_height ?? 0),
+            colour: typeof props.colour === 'string' ? props.colour : null,
+          });
+        }
+      } else if (layerName === 'transportation' && geomType === 2) {
+        if (props.brunnel === 'tunnel') continue;
+        const cls = String(props.class ?? '');
+        const sub = String(props.subclass ?? '');
+        if (!cls || cls.endsWith('_construction')) continue;
+        const lines = decodeMvtGeometry(geom, false);
+        if (lines.length > 0) {
+          roads.push({
+            extent,
+            lines,
+            cls,
+            sub,
+            isBridge: props.brunnel === 'bridge',
+          });
+        }
+      } else if ((layerName === 'landcover' || layerName === 'landuse') && geomType === 3) {
+        const cls = String(props.class ?? '');
+        const sub = String(props.subclass ?? '');
+        let kind = null;
+        if (layerName === 'landcover') {
+          if (cls === 'wood') kind = 'wood';
+          else if (sub === 'park' || sub === 'garden' || sub === 'recreation_ground' || sub === 'village_green') kind = 'park';
+          else if (sub === 'orchard') kind = 'orchard';
+          else if (sub === 'scrub' || sub === 'meadow' || sub === 'grassland') kind = 'scrub';
+        } else if (layerName === 'landuse') {
+          if (cls === 'cemetery' || cls === 'park' || cls === 'university' || cls === 'college') kind = 'park';
+        }
+        if (!kind) continue;
+        const rings = decodeMvtGeometry(geom, true);
+        const outerRings = [];
+        for (const ring of rings) {
+          let area2 = 0;
+          for (let r = 0; r < ring.length; r++) {
+            const a = ring[r];
+            const b = ring[(r + 1) % ring.length];
+            area2 += a[0] * b[1] - b[0] * a[1];
+          }
+          if (area2 > 0) outerRings.push(ring);
+        }
+        if (outerRings.length > 0) {
+          greens.push({ extent, rings: outerRings, kind });
+        }
+      }
+    }
+  }
+
+  return { buildings, roads, greens };
+}
+
+function classifyRoad(cls, sub) {
+  if (cls === 'transit' || cls === 'rail' || sub === 'light_rail' || sub === 'tram') {
+    return { code: 6, halfW: 2.2, yOff: 0.46, lit: 1, trees: true };
+  }
+  if (cls === 'motorway' || cls === 'trunk') {
+    return { code: 0, halfW: 5.6, yOff: 0.44, lit: 1, trees: false };
+  }
+  if (cls === 'primary') {
+    return { code: 1, halfW: 4.8, yOff: 0.42, lit: 1, trees: true };
+  }
+  if (cls === 'secondary') {
+    return { code: 2, halfW: 3.8, yOff: 0.36, lit: 1, trees: true };
+  }
+  if (cls === 'tertiary') {
+    return { code: 3, halfW: 3.0, yOff: 0.32, lit: 0, trees: true };
+  }
+  if (cls === 'minor' || cls === 'service') {
+    return { code: 4, halfW: 2.1, yOff: 0.26, lit: 0, trees: false };
+  }
+  if (cls === 'path' || cls === 'track') {
+    if (sub === 'pedestrian' || sub === 'footway' || sub === 'steps' || sub === 'cycleway') {
+      return { code: 5, halfW: 1.35, yOff: 0.22, lit: 0, trees: false };
+    }
+    return null;
+  }
+  return null;
+}
+
+function simplifyPolyline(pts, eps) {
+  if (pts.length <= 2) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = 1;
+  keep[pts.length - 1] = 1;
+  dpSlice(pts, 0, pts.length - 1, eps * eps, keep);
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (keep[i]) out.push(pts[i]);
+  }
+  return out.length >= 2 ? out : [pts[0], pts[pts.length - 1]];
+}
+
+function hashSeed(a, b) {
+  const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function createExclusionTester(herodianPoly, MOUNT_APPROACHES) {
+  return (x, z) => {
+    if (Math.abs(x) < 146 && Math.abs(z) < 146) return true;
+    if (pointInPolyXZ(x, z, herodianPoly) || minDistToEdgesXZ(x, z, herodianPoly) < 8) return true;
+    for (const spec of MOUNT_APPROACHES) {
+      const along = spec.axis === 'x' ? x : z;
+      const across = spec.axis === 'x' ? z : x;
+      const lo = Math.min(spec.from, spec.to) - 16;
+      const hi = Math.max(spec.from, spec.to) + 16;
+      if (along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 14) return true;
+    }
+    if (x > 62 && x < 154 && z > 268 && z < 430) return true;
+    if (x > -68 && x < 46 && z > 274 && z < 318) return true;
+    if (x > -46 && x < 22 && z > 594 && z < 666) return true;
+    if (x > -176 && x < -10 && z > 270 && z < 610 && Math.abs((x + 22) - (-0.43 * (z - 602))) < 14) return true;
+    for (const [x0, x1, z0, z1] of ARCHAEOLOGICAL_BOXES) {
+      if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
+    }
+    return false;
+  };
+}
+
+async function buildFullModernJerusalem({
+  herodianPoly,
+  terrainHeightAt,
+  gradedTerrainHeightAt,
+  polarGridMinHeightAt,
+  MOUNT_APPROACHES,
+}) {
+  const outRoot = path.join(ROOT, 'public/data/jerusalem-modern');
+  const chunksDir = path.join(outRoot, 'chunks');
+  fs.rmSync(chunksDir, { recursive: true, force: true });
+  fs.mkdirSync(chunksDir, { recursive: true });
+
+  console.log('\n[Full City] 1/5 Fetching OpenFreeMap Z14 planet TileJSON...');
+  const metadata = await fetchBuffer('https://tiles.openfreemap.org/planet', 'openfreemap', 1024 * 1024);
+  const tileJson = JSON.parse(metadata.toString('utf8'));
+  const pbfTemplate = tileJson.tiles?.[0];
+  if (typeof pbfTemplate !== 'string' || !pbfTemplate.endsWith('/{z}/{x}/{y}.pbf')) {
+    throw new Error('Invalid OpenFreeMap TileJSON template');
+  }
+  tileUrl(pbfTemplate, 'openfreemap');
+
+  // Expanded Z14 bounding box covering ±6.5 km around Even HaShtiyah (7x7 = 49 tiles)
+  const [nx0, ny0] = worldToNorm(X0 - FULL_RADIUS_M, Z0 - FULL_RADIUS_M);
+  const [nx1, ny1] = worldToNorm(X0 + FULL_RADIUS_M, Z0 + FULL_RADIUS_M);
+  const n14 = 1 << 14;
+  const txMin = Math.floor(nx0 * n14);
+  const txMax = Math.floor(nx1 * n14);
+  const tyMin = Math.floor(ny0 * n14);
+  const tyMax = Math.floor(ny1 * n14);
+  const tileCoords = [];
+  for (let ty = tyMin; ty <= tyMax; ty++) {
+    for (let tx = txMin; tx <= txMax; tx++) {
+      tileCoords.push({ z: 14, x: tx, y: ty });
+    }
+  }
+  console.log(`[Full City] 2/5 Fetching ${tileCoords.length} OpenFreeMap Z14 tiles (${txMin}..${txMax} x ${tyMin}..${tyMax})...`);
+
+  const decodedTiles = new Array(tileCoords.length);
+  await mapLimit(tileCoords, 6, async ({ z, x, y }, idx) => {
+    const url = pbfTemplate
+      .replace('{z}', String(z))
+      .replace('{x}', String(x))
+      .replace('{y}', String(y));
+    const pbf = await fetchBuffer(url, 'openfreemap', 8 * 1024 * 1024);
+    decodedTiles[idx] = { z, x, y, ...decodeMvtMultiLayers(pbf) };
+  });
+
+  const isExcludedPoint = createExclusionTester(herodianPoly, MOUNT_APPROACHES);
+  const chunkOf = (wx, wz) => [
+    Math.floor((wx - X0 + FULL_CHUNK_SIZE_M * 0.5) / FULL_CHUNK_SIZE_M),
+    Math.floor((wz - Z0 + FULL_CHUNK_SIZE_M * 0.5) / FULL_CHUNK_SIZE_M),
+  ];
+  const chunkOrigin = (gx, gz) => [X0 + gx * FULL_CHUNK_SIZE_M, Z0 + gz * FULL_CHUNK_SIZE_M];
+  const chunkMap = new Map();
+  const getChunk = (gx, gz) => {
+    const id = `c_${gx}_${gz}`;
+    let c = chunkMap.get(id);
+    if (!c) {
+      const [originX, originZ] = chunkOrigin(gx, gz);
+      c = {
+        id,
+        gx,
+        gz,
+        originX,
+        originZ,
+        buildings: [],
+        roads: [],
+        trees: [],
+        roadMeters: 0,
+        minX: Infinity,
+        maxX: -Infinity,
+        minY: Infinity,
+        maxY: -Infinity,
+        minZ: Infinity,
+        maxZ: -Infinity,
+      };
+      chunkMap.set(id, c);
+    }
+    return c;
+  };
+  const expandChunkBounds = (c, x, y, z) => {
+    if (x < c.minX) c.minX = x;
+    if (x > c.maxX) c.maxX = x;
+    if (y < c.minY) c.minY = y;
+    if (y > c.maxY) c.maxY = y;
+    if (z < c.minZ) c.minZ = z;
+    if (z > c.maxZ) c.maxZ = z;
+  };
+
+  // Fast 4 m occupancy grid covering ±6600 m around Even HaShtiyah (3300x3300 = 10.89 MB)
+  // bit 1 = building (+2.5 m), bit 2 = road (+halfW + 1.8 m), bit 4 = placed tree (+6.5 m)
+  const OCC_HALF = 6600;
+  const OCC_CELL = 4;
+  const OCC_DIM = Math.ceil((OCC_HALF * 2) / OCC_CELL);
+  const occGrid = new Uint8Array(OCC_DIM * OCC_DIM);
+  const occIndex = (wx, wz) => {
+    const ix = Math.floor((wx - (X0 - OCC_HALF)) / OCC_CELL);
+    const iz = Math.floor((wz - (Z0 - OCC_HALF)) / OCC_CELL);
+    if (ix < 0 || iz < 0 || ix >= OCC_DIM || iz >= OCC_DIM) return -1;
+    return iz * OCC_DIM + ix;
+  };
+  const markDisc = (wx, wz, radius, bit) => {
+    const rCells = Math.ceil(radius / OCC_CELL);
+    const cx = Math.floor((wx - (X0 - OCC_HALF)) / OCC_CELL);
+    const cz = Math.floor((wz - (Z0 - OCC_HALF)) / OCC_CELL);
+    const r2 = radius * radius;
+    for (let dz = -rCells; dz <= rCells; dz++) {
+      const iz = cz + dz;
+      if (iz < 0 || iz >= OCC_DIM) continue;
+      for (let dx = -rCells; dx <= rCells; dx++) {
+        const ix = cx + dx;
+        if (ix < 0 || ix >= OCC_DIM) continue;
+        if ((dx * OCC_CELL) ** 2 + (dz * OCC_CELL) ** 2 <= r2) {
+          occGrid[iz * OCC_DIM + ix] |= bit;
+        }
+      }
+    }
+  };
+
+  // Pre-mark hero landmark zones so no trees sprout inside Teddy Stadium or Mahane Yehuda halls.
+  for (const h of NEW_HERO_FOOTPRINTS) {
+    const rad = Math.hypot(h.hx, h.hz);
+    const step = OCC_CELL;
+    for (let x = h.cx - rad; x <= h.cx + rad; x += step) {
+      for (let z = h.cz - rad; z <= h.cz + rad; z += step) {
+        if (insideHeroFootprint(x, z, 4)) {
+          const idx = occIndex(x, z);
+          if (idx >= 0) occGrid[idx] |= 1;
+        }
+      }
+    }
+  }
+
+  console.log('[Full City] 3/5 Extracting unthinned 3D buildings & draped OSM street network...');
+  let keptBuildings = 0;
+  let skippedBldgMount = 0;
+  let skippedBldgSmall = 0;
+  let totalRoadMeters = 0;
+  let totalRoadPolys = 0;
+  const boulevardCandidates = [];
+
+  for (const tile of decodedTiles) {
+    const nTiles = 1 << tile.z;
+
+    // --- Layer 1: Buildings ---
+    for (const feat of tile.buildings) {
+      const ext = feat.extent || 4096;
+      for (const rawRing of feat.rings) {
+        const worldRing = rawRing.map(([lx, ly]) => {
+          const nx = (tile.x + lx / ext) / nTiles;
+          const ny = (tile.y + ly / ext) / nTiles;
+          return normToWorld(nx, ny);
+        });
+
+        let cx = 0;
+        let cz = 0;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (const p of worldRing) {
+          cx += p[0];
+          cz += p[1];
+          if (p[0] < minX) minX = p[0];
+          if (p[0] > maxX) maxX = p[0];
+          if (p[1] < minZ) minZ = p[1];
+          if (p[1] > maxZ) maxZ = p[1];
+        }
+        cx /= worldRing.length;
+        cz /= worldRing.length;
+
+        const distFromCenter = Math.hypot(cx - X0, cz - Z0);
+        if (distFromCenter > FULL_RADIUS_M) continue;
+
+        const rawArea = Math.abs(signedAreaXZ(worldRing));
+        if (rawArea < 14) {
+          skippedBldgSmall += 1;
+          continue;
+        }
+
+        let blocked = isExcludedPoint(cx, cz) || insideHeroFootprint(cx, cz, 0);
+        if (!blocked) {
+          for (let i = 0; i < worldRing.length; i++) {
+            const p = worldRing[i];
+            const q = worldRing[(i + 1) % worldRing.length];
+            if (
+              isExcludedPoint(p[0], p[1]) ||
+              isExcludedPoint((p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5) ||
+              insideHeroFootprint(p[0], p[1], 0)
+            ) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        if (blocked) {
+          skippedBldgMount += 1;
+          continue;
+        }
+
+        const eps = distFromCenter < 2000 ? 0.55 : distFromCenter < 4500 ? 0.90 : 1.35;
+        const ring = cleanAndSimplifyRing(worldRing, eps);
+        if (!ring || ring.length < 3 || ring.length > 128 || Math.abs(signedAreaXZ(ring)) < 10) {
+          skippedBldgSmall += 1;
+          continue;
+        }
+
+        const roofTris = triangulateUpwardXZ(ring);
+        if (roofTris.length === 0 || roofTris.length > 126) {
+          skippedBldgSmall += 1;
+          continue;
+        }
+
+        const h = Math.max(4.0, Math.min(185, feat.renderHeight || 9.0));
+        const minH = Math.max(0, Math.min(h - 2, feat.renderMinHeight || 0));
+
+        let minGroundY = terrainHeightAt(cx, cz);
+        let maxGroundY = minGroundY;
+        let minPolarLow = polarGridMinHeightAt(cx, cz, true);
+        let maxDrawnY = gradedTerrainHeightAt(cx, cz, true);
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i];
+          const q = ring[(i + 1) % ring.length];
+          const mx = (p[0] + q[0]) * 0.5;
+          const mz = (p[1] + q[1]) * 0.5;
+          const gy = terrainHeightAt(p[0], p[1]);
+          const pl = Math.min(polarGridMinHeightAt(p[0], p[1], true), polarGridMinHeightAt(mx, mz, true));
+          const dy = Math.max(gradedTerrainHeightAt(p[0], p[1], true), gradedTerrainHeightAt(mx, mz, true));
+          if (gy < minGroundY) minGroundY = gy;
+          if (gy > maxGroundY) maxGroundY = gy;
+          if (pl < minPolarLow) minPolarLow = pl;
+          if (dy > maxDrawnY) maxDrawnY = dy;
+        }
+
+        const botY = Math.min(minGroundY, minPolarLow) - 4.5;
+        const baseY = Math.max(maxGroundY, maxDrawnY) + minH;
+        const topY = Math.max(baseY + 3.6, maxGroundY + h);
+        const visibleH = Math.max(3.0, topY - baseY);
+
+        // Classify roof type & Jerusalem-stone warm color
+        const seed = hashSeed(cx * 0.071, cz * 0.093);
+        const seed2 = hashSeed(cx * 0.137 + 4.1, cz * 0.053 - 2.7);
+        const inHistoricWest = cx < -500 && cx > -3200 && cz > -1400 && cz < 1900;
+        let roofType = 0; // 0=flat limestone, 1=pitched terracotta, 2=institutional crown, 3=tower
+        if (h >= 28) {
+          roofType = 3;
+        } else if (h >= 4.8 && h <= 13.5 && rawArea >= 55 && rawArea <= 580 && ring.length <= 8 && (inHistoricWest ? seed < 0.36 : seed < 0.14)) {
+          roofType = 1;
+        } else if (rawArea >= 850 && h >= 11) {
+          roofType = 2;
+        }
+
+        const osmCol = parseHexColour(feat.colour);
+        // Warm authentic Jerusalem limestone spectrum (Meleke cream, golden Mizzi, rose-stone, tower limestone)
+        let wr = 224 + (seed - 0.5) * 24;
+        let wg = 208 + (seed - 0.5) * 22 + (seed2 - 0.5) * 8;
+        let wb = 178 + (seed - 0.5) * 22 + (seed2 - 0.5) * 10;
+        if (roofType === 3) {
+          // Modern Jerusalem skyline towers: sun-lit pale Jerusalem stone cladding & architectural glass
+          wr = 236 + (seed - 0.5) * 14;
+          wg = 228 + (seed - 0.5) * 14;
+          wb = 212 + (seed - 0.5) * 14;
+        } else if (roofType === 1) {
+          // Historic Rechavia/Talbiya/Baka/Yemin Moshe golden honey limestone
+          wr = 228 + (seed - 0.5) * 16;
+          wg = 206 + (seed - 0.5) * 16;
+          wb = 170 + (seed - 0.5) * 16;
+        }
+        if (osmCol) {
+          wr = wr * 0.62 + osmCol[0] * 0.38;
+          wg = wg * 0.62 + osmCol[1] * 0.38;
+          wb = wb * 0.62 + osmCol[2] * 0.38;
+        }
+        const rByte = Math.max(120, Math.min(250, Math.round(wr)));
+        const gByte = Math.max(110, Math.min(242, Math.round(wg)));
+        const bByte = Math.max(96, Math.min(228, Math.round(wb)));
+        const towerMix6 = Math.max(0, Math.min(63, Math.round(Math.max(0, Math.min(1, (h - 22) / 30)) * 63)));
+        const flags = (towerMix6 << 2) | (roofType & 0x03);
+
+        const [gx, gz] = chunkOf(cx, cz);
+        const chunk = getChunk(gx, gz);
+        // Ensure every ring vertex fits safely inside Int16 * FULL_LOCAL_SCALE (±1638 m)
+        let fitsChunk = true;
+        for (const p of ring) {
+          if (Math.abs(p[0] - chunk.originX) > 1580 || Math.abs(p[1] - chunk.originZ) > 1580) {
+            fitsChunk = false;
+            break;
+          }
+        }
+        if (!fitsChunk) continue;
+
+        chunk.buildings.push({
+          ring,
+          roofTris,
+          botY,
+          topY,
+          visibleH,
+          r: rByte,
+          g: gByte,
+          b: bByte,
+          flags,
+        });
+        for (const p of ring) {
+          expandChunkBounds(chunk, p[0], botY, p[1]);
+          expandChunkBounds(chunk, p[0], topY, p[1]);
+        }
+        keptBuildings += 1;
+
+        // Rasterize building footprint (+2.5 m pad) into occupancy grid for tree clearance
+        const bPad = 2.5;
+        const bx0 = Math.floor((minX - bPad - (X0 - OCC_HALF)) / OCC_CELL);
+        const bx1 = Math.ceil((maxX + bPad - (X0 - OCC_HALF)) / OCC_CELL);
+        const bz0 = Math.floor((minZ - bPad - (Z0 - OCC_HALF)) / OCC_CELL);
+        const bz1 = Math.ceil((maxZ + bPad - (Z0 - OCC_HALF)) / OCC_CELL);
+        const smallBox = (maxX - minX) <= 28 && (maxZ - minZ) <= 28;
+        for (let iz = Math.max(0, bz0); iz <= Math.min(OCC_DIM - 1, bz1); iz++) {
+          const wz = (Z0 - OCC_HALF) + (iz + 0.5) * OCC_CELL;
+          for (let ix = Math.max(0, bx0); ix <= Math.min(OCC_DIM - 1, bx1); ix++) {
+            const wx = (X0 - OCC_HALF) + (ix + 0.5) * OCC_CELL;
+            if (smallBox || pointInPolyXZ(wx, wz, ring) || minDistToEdgesXZ(wx, wz, ring) <= bPad) {
+              occGrid[iz * OCC_DIM + ix] |= 1;
+            }
+          }
+        }
+      }
+    }
+
+    // --- Layer 2: Draped OSM Streets, Avenues, Paths & Light Rail ---
+    for (const feat of tile.roads) {
+      const spec = classifyRoad(feat.cls, feat.sub);
+      if (!spec) continue;
+      const ext = feat.extent || 4096;
+
+      for (const rawLine of feat.lines) {
+        const worldPts = rawLine.map(([lx, ly]) => {
+          const nx = (tile.x + lx / ext) / nTiles;
+          const ny = (tile.y + ly / ext) / nTiles;
+          return normToWorld(nx, ny);
+        });
+        if (worldPts.length < 2) continue;
+
+        const midPt = worldPts[worldPts.length >> 1];
+        const approxDist = Math.hypot(midPt[0] - X0, midPt[1] - Z0);
+        if (approxDist > FULL_RADIUS_M + 300) continue;
+        // Keep pedestrian/footway paths crisp inside the 3.4 km urban core to stay lean on far hills
+        if (spec.code === 5 && approxDist > 3400) continue;
+
+        const simpEps = approxDist < 2600 ? 1.1 : 1.8;
+        const simplified = simplifyPolyline(worldPts, simpEps);
+        const maxStep = approxDist < 2800 ? 16 : 24;
+
+        // Subdivide long spans & split cleanly around excluded zones and out-of-radius ends
+        const cleanRuns = [];
+        let run = [];
+        for (let i = 0; i + 1 < simplified.length; i++) {
+          const a = simplified[i];
+          const b = simplified[i + 1];
+          const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (segLen < 0.4) continue;
+          const steps = Math.max(1, Math.ceil(segLen / maxStep));
+          for (let s = 0; s < steps; s++) {
+            const t0 = s / steps;
+            const t1 = (s + 1) / steps;
+            const p0x = a[0] + (b[0] - a[0]) * t0;
+            const p0z = a[1] + (b[1] - a[1]) * t0;
+            const p1x = a[0] + (b[0] - a[0]) * t1;
+            const p1z = a[1] + (b[1] - a[1]) * t1;
+            const mx = (p0x + p1x) * 0.5;
+            const mz = (p0z + p1z) * 0.5;
+            const outOfBounds =
+              Math.hypot(p0x - X0, p0z - Z0) > FULL_RADIUS_M ||
+              Math.hypot(p1x - X0, p1z - Z0) > FULL_RADIUS_M;
+            const excluded =
+              outOfBounds ||
+              isExcludedPoint(p0x, p0z) ||
+              isExcludedPoint(p1x, p1z) ||
+              isExcludedPoint(mx, mz);
+            if (excluded) {
+              if (run.length >= 2) cleanRuns.push(run);
+              run = [];
+              continue;
+            }
+            if (run.length === 0) run.push([p0x, p0z]);
+            run.push([p1x, p1z]);
+          }
+        }
+        if (run.length >= 2) cleanRuns.push(run);
+
+        for (const rPts of cleanRuns) {
+          // Mark road clearance on occupancy grid & record boulevard tree strips
+          let alongAccum = 0;
+          for (let i = 0; i + 1 < rPts.length; i++) {
+            const a = rPts[i];
+            const b = rPts[i + 1];
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            const stamps = Math.max(1, Math.ceil(len / 3));
+            const clearRad = spec.halfW + 1.8;
+            for (let k = 0; k <= stamps; k++) {
+              const t = k / stamps;
+              markDisc(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, clearRad, 2);
+            }
+            if (spec.trees && len > 0.5) {
+              const nx = -(b[1] - a[1]) / len;
+              const nz = (b[0] - a[0]) / len;
+              const spacing = spec.code <= 2 ? 26 : 34;
+              const prevStep = Math.floor(alongAccum / spacing);
+              alongAccum += len;
+              const nextStep = Math.floor(alongAccum / spacing);
+              for (let st = prevStep + 1; st <= nextStep; st++) {
+                const distAlong = st * spacing - (alongAccum - len);
+                const frac = Math.max(0, Math.min(1, distAlong / len));
+                const bx = a[0] + (b[0] - a[0]) * frac;
+                const bz = a[1] + (b[1] - a[1]) * frac;
+                const off = spec.halfW + 3.2;
+                const side = (st & 1) === 0 ? 1 : -1;
+                boulevardCandidates.push([bx + nx * off * side, bz + nz * off * side, spec.code === 6 ? 0 : 1]);
+                if (spec.code <= 2) {
+                  boulevardCandidates.push([bx - nx * off * side, bz - nz * off * side, 0]);
+                }
+              }
+            }
+          }
+
+          // Split polyline cleanly across chunk cells (duplicating the crossing edge for seamless continuity)
+          let curKey = null;
+          let curChunk = null;
+          let curSub = [];
+          const flushSub = () => {
+            if (!curChunk || curSub.length < 2) {
+              curSub = [];
+              return;
+            }
+            const sampled = curSub.map(([px, pz]) => {
+              const py = Math.max(terrainHeightAt(px, pz), gradedTerrainHeightAt(px, pz, true)) + spec.yOff;
+              expandChunkBounds(curChunk, px, py, pz);
+              return [px, py, pz];
+            });
+            let polyLen = 0;
+            for (let k = 1; k < sampled.length; k++) {
+              polyLen += Math.hypot(sampled[k][0] - sampled[k - 1][0], sampled[k][2] - sampled[k - 1][2]);
+            }
+            curChunk.roads.push({
+              roadClass: spec.code,
+              flags: (spec.lit ? 1 : 0) | (feat.isBridge ? 2 : 0),
+              points: sampled,
+            });
+            curChunk.roadMeters += polyLen;
+            totalRoadMeters += polyLen;
+            totalRoadPolys += 1;
+            curSub = [];
+          };
+
+          for (let i = 0; i < rPts.length; i++) {
+            const p = rPts[i];
+            const [gx, gz] = chunkOf(p[0], p[1]);
+            const key = `${gx},${gz}`;
+            if (curKey === null) {
+              curKey = key;
+              curChunk = getChunk(gx, gz);
+              curSub = [p];
+            } else if (key === curKey && curSub.length < 250) {
+              curSub.push(p);
+            } else {
+              // Add crossing vertex into closing chunk if within safe Int16 range
+              if (Math.abs(p[0] - curChunk.originX) <= 1550 && Math.abs(p[1] - curChunk.originZ) <= 1550) {
+                curSub.push(p);
+              }
+              const prevPt = rPts[i - 1];
+              flushSub();
+              curKey = key;
+              curChunk = getChunk(gx, gz);
+              curSub = [];
+              if (prevPt && Math.abs(prevPt[0] - curChunk.originX) <= 1550 && Math.abs(prevPt[1] - curChunk.originZ) <= 1550) {
+                curSub.push(prevPt);
+              }
+              curSub.push(p);
+            }
+          }
+          flushSub();
+        }
+      }
+    }
+  }
+
+  console.log(`[Full City] 4/5 Placing grounded OSM forest, park & boulevard trees...`);
+  let keptTrees = 0;
+
+  const tryPlaceTree = (tx, tz, preferCypressChance) => {
+    if (Math.hypot(tx - X0, tz - Z0) > FULL_RADIUS_M) return false;
+    if (
+      isExcludedPoint(tx, tz) ||
+      isExcludedPoint(tx + 5, tz) ||
+      isExcludedPoint(tx - 5, tz) ||
+      isExcludedPoint(tx, tz + 5) ||
+      isExcludedPoint(tx, tz - 5)
+    ) {
+      return false;
+    }
+    const idx = occIndex(tx, tz);
+    if (idx < 0 || occGrid[idx] !== 0) return false;
+
+    markDisc(tx, tz, 6.5, 4);
+    const [gx, gz] = chunkOf(tx, tz);
+    const chunk = getChunk(gx, gz);
+    if (Math.abs(tx - chunk.originX) > 1550 || Math.abs(tz - chunk.originZ) > 1550) return false;
+
+    const ty = Math.min(terrainHeightAt(tx, tz), gradedTerrainHeightAt(tx, tz, true));
+    const r1 = hashSeed(tx * 0.193, tz * 0.271);
+    const r2 = hashSeed(tx * 0.083 + 11.7, tz * 0.149 - 5.3);
+    const isOlivePine = r1 < preferCypressChance ? 0 : 1; // 0 = cypress, 1 = olive/pine
+    const variant7 = Math.floor(r2 * 128) & 0x7f;
+    const kindByte = (variant7 << 1) | isOlivePine;
+    const scaleNorm = isOlivePine === 0 ? 0.35 + r2 * 0.65 : 0.25 + r2 * 0.75;
+    const scaleByte = Math.max(0, Math.min(255, Math.round(scaleNorm * 255)));
+
+    chunk.trees.push([tx, ty, tz, scaleByte, kindByte]);
+    expandChunkBounds(chunk, tx, ty - 1.5, tz);
+    expandChunkBounds(chunk, tx, ty + 11.0, tz);
+    keptTrees += 1;
+    return true;
+  };
+
+  // 4a. OSM wood/forest, park/garden/orchard, and hillside greenway trees
+  for (const tile of decodedTiles) {
+    const nTiles = 1 << tile.z;
+    for (const feat of tile.greens) {
+      const ext = feat.extent || 4096;
+      const spacing = feat.kind === 'wood' ? 20 : feat.kind === 'park' || feat.kind === 'orchard' ? 19 : 36;
+      const cypressChance = feat.kind === 'park' ? 0.36 : feat.kind === 'wood' ? 0.24 : 0.18;
+
+      for (const rawRing of feat.rings) {
+        const ring = rawRing.map(([lx, ly]) => {
+          const nx = (tile.x + lx / ext) / nTiles;
+          const ny = (tile.y + ly / ext) / nTiles;
+          return normToWorld(nx, ny);
+        });
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (const p of ring) {
+          if (p[0] < minX) minX = p[0];
+          if (p[0] > maxX) maxX = p[0];
+          if (p[1] < minZ) minZ = p[1];
+          if (p[1] > maxZ) maxZ = p[1];
+        }
+        const cx = (minX + maxX) * 0.5;
+        const cz = (minZ + maxZ) * 0.5;
+        if (Math.hypot(cx - X0, cz - Z0) > FULL_RADIUS_M + 400) continue;
+        if (Math.abs(signedAreaXZ(ring)) < 120) continue;
+
+        const gx0 = Math.floor(minX / spacing) * spacing;
+        const gz0 = Math.floor(minZ / spacing) * spacing;
+        for (let z = gz0; z <= maxZ; z += spacing) {
+          for (let x = gx0; x <= maxX; x += spacing) {
+            const jx = (hashSeed(x * 0.11, z * 0.17) - 0.5) * spacing * 0.72;
+            const jz = (hashSeed(x * 0.23 + 3.1, z * 0.13 - 1.9) - 0.5) * spacing * 0.72;
+            const px = x + jx;
+            const pz = z + jz;
+            if (!pointInPolyXZ(px, pz, ring)) continue;
+            tryPlaceTree(px, pz, cypressChance);
+          }
+        }
+      }
+    }
+  }
+
+  // 4b. Boulevard street trees along primary, secondary, tertiary, and Light Rail avenues
+  for (const [bx, bz, preferCypress] of boulevardCandidates) {
+    tryPlaceTree(bx, bz, preferCypress ? 0.34 : 0.48);
+  }
+
+  console.log('[Full City] 5/5 Packing JMCH v1 spatial chunks & manifest...');
+  const chunksSorted = [...chunkMap.values()]
+    .filter((c) => c.buildings.length > 0 || c.roads.length > 0 || c.trees.length > 0)
+    .sort((a, b) => Math.hypot(a.originX - X0, a.originZ - Z0) - Math.hypot(b.originX - X0, b.originZ - Z0));
+
+  const qLocal = (val, origin) =>
+    Math.max(-32767, Math.min(32767, Math.round((val - origin) / FULL_LOCAL_SCALE)));
+  const qY = (val) =>
+    Math.max(-32767, Math.min(32767, Math.round(val / FULL_Y_SCALE)));
+
+  let totalBytes = 0;
+  let maxChunkBytes = 0;
+  let maxNearChunkBytes = 0;
+  const manifestChunks = [];
+
+  for (const c of chunksSorted) {
+    let totalRoofVerts = 0;
+    let totalRoofTris = 0;
+    let bldgBytes = 0;
+    for (const b of c.buildings) {
+      totalRoofVerts += b.ring.length;
+      totalRoofTris += b.roofTris.length;
+      bldgBytes += 12 + 4 * b.ring.length + 3 * b.roofTris.length;
+    }
+    let totalRoadVerts = 0;
+    let roadBytes = 0;
+    for (const r of c.roads) {
+      totalRoadVerts += r.points.length;
+      roadBytes += 4 + 6 * r.points.length;
+    }
+    const treeBytes = c.trees.length * 8;
+
+    const buf = Buffer.alloc(48 + bldgBytes + roadBytes + treeBytes);
+    buf.write('JMCH', 0, 'ascii');
+    buf.writeUInt32LE(1, 4);
+    buf.writeFloatLE(c.originX, 8);
+    buf.writeFloatLE(c.originZ, 12);
+    buf.writeFloatLE(FULL_LOCAL_SCALE, 16);
+    buf.writeFloatLE(FULL_Y_SCALE, 20);
+    buf.writeUInt32LE(c.buildings.length, 24);
+    buf.writeUInt32LE(totalRoofVerts, 28);
+    buf.writeUInt32LE(totalRoofTris, 32);
+    buf.writeUInt32LE(c.roads.length, 36);
+    buf.writeUInt32LE(totalRoadVerts, 40);
+    buf.writeUInt32LE(c.trees.length, 44);
+
+    let off = 48;
+    for (const b of c.buildings) {
+      const n = b.ring.length;
+      const triCount = b.roofTris.length;
+      buf.writeUInt8(n, off++);
+      buf.writeUInt8(triCount, off++);
+      buf.writeInt16LE(qY(b.botY), off); off += 2;
+      buf.writeInt16LE(qY(b.topY), off); off += 2;
+      buf.writeUInt16LE(Math.min(65535, Math.round(b.visibleH * 16)), off); off += 2;
+      buf.writeUInt8(b.r, off++);
+      buf.writeUInt8(b.g, off++);
+      buf.writeUInt8(b.b, off++);
+      buf.writeUInt8(b.flags, off++);
+      for (let i = 0; i < n; i++) {
+        buf.writeInt16LE(qLocal(b.ring[i][0], c.originX), off); off += 2;
+        buf.writeInt16LE(qLocal(b.ring[i][1], c.originZ), off); off += 2;
+      }
+      for (let t = 0; t < triCount; t++) {
+        const tri = b.roofTris[t];
+        buf.writeUInt8(tri[0], off++);
+        buf.writeUInt8(tri[1], off++);
+        buf.writeUInt8(tri[2], off++);
+      }
+    }
+
+    for (const r of c.roads) {
+      buf.writeUInt8(r.roadClass, off++);
+      buf.writeUInt8(r.flags, off++);
+      buf.writeUInt16LE(r.points.length, off); off += 2;
+      for (const pt of r.points) {
+        buf.writeInt16LE(qLocal(pt[0], c.originX), off); off += 2;
+        buf.writeInt16LE(qY(pt[1]), off); off += 2;
+        buf.writeInt16LE(qLocal(pt[2], c.originZ), off); off += 2;
+      }
+    }
+
+    for (const tr of c.trees) {
+      buf.writeInt16LE(qLocal(tr[0], c.originX), off); off += 2;
+      buf.writeInt16LE(qY(tr[1]), off); off += 2;
+      buf.writeInt16LE(qLocal(tr[2], c.originZ), off); off += 2;
+      buf.writeUInt8(tr[3], off++);
+      buf.writeUInt8(tr[4], off++);
+    }
+
+    const relFile = `chunks/${c.id}.bin`;
+    fs.writeFileSync(path.join(outRoot, relFile), buf);
+    totalBytes += buf.length;
+    if (buf.length > maxChunkBytes) maxChunkBytes = buf.length;
+
+    const half = FULL_CHUNK_SIZE_M * 0.5;
+    const dxNear = Math.max(0, Math.abs(c.originX - X0) - half);
+    const dzNear = Math.max(0, Math.abs(c.originZ - Z0) - half);
+    const minDistFromMount = Math.hypot(dxNear, dzNear);
+    const maxDistFromMount = Math.hypot(Math.abs(c.originX - X0) + half, Math.abs(c.originZ - Z0) + half);
+    if (minDistFromMount <= 1600 && buf.length > maxNearChunkBytes) {
+      maxNearChunkBytes = buf.length;
+    }
+
+    manifestChunks.push({
+      id: c.id,
+      file: relFile,
+      gx: c.gx,
+      gz: c.gz,
+      originX: Number(c.originX.toFixed(2)),
+      originZ: Number(c.originZ.toFixed(2)),
+      minDistFromMount: Math.round(minDistFromMount),
+      maxDistFromMount: Math.round(maxDistFromMount),
+      bytes: buf.length,
+      buildings: c.buildings.length,
+      roadPolylines: c.roads.length,
+      roadKm: Number((c.roadMeters / 1000).toFixed(3)),
+      trees: c.trees.length,
+      bounds: {
+        minX: Number(c.minX.toFixed(1)),
+        maxX: Number(c.maxX.toFixed(1)),
+        minY: Number(c.minY.toFixed(1)),
+        maxY: Number(c.maxY.toFixed(1)),
+        minZ: Number(c.minZ.toFixed(1)),
+        maxZ: Number(c.maxZ.toFixed(1)),
+      },
+    });
+  }
+
+  const manifest = {
+    version: 1,
+    format: 'JMCH',
+    anchor: { lat: LAT0, lon: LON0, x: X0, z: Z0 },
+    radiusMeters: FULL_RADIUS_M,
+    chunkSizeMeters: FULL_CHUNK_SIZE_M,
+    totals: {
+      chunks: manifestChunks.length,
+      buildings: keptBuildings,
+      roadPolylines: totalRoadPolys,
+      roadKm: Number((totalRoadMeters / 1000).toFixed(2)),
+      trees: keptTrees,
+      totalBytes,
+    },
+    chunks: manifestChunks,
+  };
+  const manifestPath = path.join(outRoot, 'manifest.json');
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  console.log('\n=== Full Modern Jerusalem Chunked Build Summary (JMCH v1) ===');
+  console.log(`  Chunks: ${manifestChunks.length} (${FULL_CHUNK_SIZE_M} m cells across ±${FULL_RADIUS_M / 1000} km)`);
+  console.log(`  Buildings: ${keptBuildings.toLocaleString()} (excluded Mount/Archaeology/Hero: ${skippedBldgMount}, tiny: ${skippedBldgSmall})`);
+  console.log(`  Streets & Light Rail: ${(totalRoadMeters / 1000).toFixed(1)} km across ${totalRoadPolys.toLocaleString()} polylines`);
+  console.log(`  Grounded City Trees: ${keptTrees.toLocaleString()} (forests, parks, orchards & boulevards)`);
+  console.log(`  Total raw size: ${(totalBytes / (1024 * 1024)).toFixed(2)} MB | max chunk: ${(maxChunkBytes / 1024).toFixed(1)} KB | max near chunk: ${(maxNearChunkBytes / 1024).toFixed(1)} KB`);
+}
+
+// ---------------------------------------------------------------------------
 // Main Pipeline
 // ---------------------------------------------------------------------------
 
 async function main() {
+  const args = new Set(process.argv.slice(2));
+  const fullOnly = args.has('--full-city');
+  const legacyOnly = args.has('--legacy');
+  const runLegacy = !fullOnly;
+  const runFull = fullOnly || !legacyOnly;
+
   fs.mkdirSync(path.join(ROOT, 'public/textures'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, 'public/data'), { recursive: true });
   const tmpDir = fs.mkdtempSync('/tmp/jlm_aerial_');
@@ -841,278 +1882,290 @@ async function main() {
       vite.ssrLoadModule('/src/engine/scene.ts'),
     ]);
     const herodianPoly = mountMod.HERODIAN_WORLD_METERS.perimeter;
-    const { terrainHeightAt, MOUNT_APPROACHES } = sceneMod;
+    const { terrainHeightAt, gradedTerrainHeightAt, polarGridMinHeightAt, MOUNT_APPROACHES } = sceneMod;
 
-    console.log('2/4 Building stitched Bing Aerial Z18 & Z15 WebP orthophotos...');
-    const nearRgb = await buildAerialOrthophoto({
-      label: 'NEAR',
-      zoom: 18,
-      spanMeters: NEAR_SPAN,
-      xMin: NEAR_XMIN,
-      zMin: NEAR_ZMIN,
-      outSize: NEAR_SIZE,
-      herodianPoly,
-      tmpDir,
-    });
-    const nearOutPath = path.join(ROOT, 'public/textures/jerusalem-aerial-near.webp');
-    await encodeRgbToWebp(nearRgb, NEAR_SIZE, NEAR_SIZE, nearOutPath, 70);
+    if (runLegacy) {
+      console.log('2/4 Building stitched Bing Aerial Z18 & Z15 WebP orthophotos...');
+      const nearRgb = await buildAerialOrthophoto({
+        label: 'NEAR',
+        zoom: 18,
+        spanMeters: NEAR_SPAN,
+        xMin: NEAR_XMIN,
+        zMin: NEAR_ZMIN,
+        outSize: NEAR_SIZE,
+        herodianPoly,
+        tmpDir,
+      });
+      const nearOutPath = path.join(ROOT, 'public/textures/jerusalem-aerial-near.webp');
+      await encodeRgbToWebp(nearRgb, NEAR_SIZE, NEAR_SIZE, nearOutPath, 70);
 
-    const wideRgb = await buildAerialOrthophoto({
-      label: 'WIDE',
-      zoom: 15,
-      spanMeters: WIDE_SPAN,
-      xMin: WIDE_XMIN,
-      zMin: WIDE_ZMIN,
-      outSize: WIDE_SIZE,
-      herodianPoly,
-      tmpDir,
-    });
-    const wideOutPath = path.join(ROOT, 'public/textures/jerusalem-aerial-wide.webp');
-    await encodeRgbToWebp(wideRgb, WIDE_SIZE, WIDE_SIZE, wideOutPath, 68);
+      const wideRgb = await buildAerialOrthophoto({
+        label: 'WIDE',
+        zoom: 15,
+        spanMeters: WIDE_SPAN,
+        xMin: WIDE_XMIN,
+        zMin: WIDE_ZMIN,
+        outSize: WIDE_SIZE,
+        herodianPoly,
+        tmpDir,
+      });
+      const wideOutPath = path.join(ROOT, 'public/textures/jerusalem-aerial-wide.webp');
+      await encodeRgbToWebp(wideRgb, WIDE_SIZE, WIDE_SIZE, wideOutPath, 68);
 
-    console.log(`  Wrote ${path.relative(ROOT, nearOutPath)} (${(fs.statSync(nearOutPath).size / 1024).toFixed(1)} KB)`);
-    console.log(`  Wrote ${path.relative(ROOT, wideOutPath)} (${(fs.statSync(wideOutPath).size / 1024).toFixed(1)} KB)`);
+      console.log(`  Wrote ${path.relative(ROOT, nearOutPath)} (${(fs.statSync(nearOutPath).size / 1024).toFixed(1)} KB)`);
+      console.log(`  Wrote ${path.relative(ROOT, wideOutPath)} (${(fs.statSync(wideOutPath).size / 1024).toFixed(1)} KB)`);
 
-    console.log('3/4 Fetching OpenFreeMap Z14 building vector tiles...');
-    const metadata = await fetchBuffer('https://tiles.openfreemap.org/planet', 'openfreemap', 1024 * 1024);
-    const tileJson = JSON.parse(metadata.toString('utf8'));
-    const pbfTemplate = tileJson.tiles?.[0];
-    if (typeof pbfTemplate !== 'string' || !pbfTemplate.endsWith('/{z}/{x}/{y}.pbf')) {
-      throw new Error('Invalid OpenFreeMap TileJSON template');
-    }
-    tileUrl(pbfTemplate, 'openfreemap');
-
-    const tileCoords = [];
-    for (let y = 6664; y <= 6666; y++) {
-      for (let x = 9793; x <= 9796; x++) {
-        tileCoords.push({ z: 14, x, y });
+      console.log('3/4 Fetching OpenFreeMap Z14 building vector tiles...');
+      const metadata = await fetchBuffer('https://tiles.openfreemap.org/planet', 'openfreemap', 1024 * 1024);
+      const tileJson = JSON.parse(metadata.toString('utf8'));
+      const pbfTemplate = tileJson.tiles?.[0];
+      if (typeof pbfTemplate !== 'string' || !pbfTemplate.endsWith('/{z}/{x}/{y}.pbf')) {
+        throw new Error('Invalid OpenFreeMap TileJSON template');
       }
-    }
+      tileUrl(pbfTemplate, 'openfreemap');
 
-    const rawFeatures = [];
-    await mapLimit(tileCoords, 6, async ({ z, x, y }) => {
-      const url = pbfTemplate
-        .replace('{z}', String(z))
-        .replace('{x}', String(x))
-        .replace('{y}', String(y));
-      const pbf = await fetchBuffer(url, 'openfreemap', 8 * 1024 * 1024);
-      const features = decodeMvtBuildingFeatures(pbf);
-      rawFeatures.push({ z, x, y, features });
-    });
-
-    const isExcludedPoint = (x, z) => {
-      if (Math.abs(x) < 146 && Math.abs(z) < 146) return true;
-      if (pointInPolyXZ(x, z, herodianPoly) || minDistToEdgesXZ(x, z, herodianPoly) < 8) return true;
-      for (const spec of MOUNT_APPROACHES) {
-        const along = spec.axis === 'x' ? x : z;
-        const across = spec.axis === 'x' ? z : x;
-        const lo = Math.min(spec.from, spec.to) - 16;
-        const hi = Math.max(spec.from, spec.to) + 16;
-        if (along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 14) return true;
-      }
-      if (x > 62 && x < 154 && z > 268 && z < 430) return true;
-      if (x > -68 && x < 46 && z > 274 && z < 318) return true;
-      if (x > -46 && x < 22 && z > 594 && z < 666) return true;
-      if (x > -176 && x < -10 && z > 270 && z < 610 && Math.abs((x + 22) - (-0.43 * (z - 602))) < 14) return true;
-      return false;
-    };
-
-    console.log('4/4 Packing J3DB v2 prism binary...');
-    const records = [];
-    let totalRingsRead = 0;
-    let totalRoofVerts = 0;
-    let totalRoofTris = 0;
-    let totalWallQuads = 0;
-    let rejectedMount = 0;
-    let rejectedLod = 0;
-    let maxWorldAbs = 0;
-    let hurvaHeight = null;
-
-    const quantize = (val) => {
-      maxWorldAbs = Math.max(maxWorldAbs, Math.abs(val));
-      return Math.max(-32767, Math.min(32767, Math.round(val / POS_SCALE)));
-    };
-
-    for (const tile of rawFeatures) {
-      const nTiles = 1 << tile.z;
-      for (const feat of tile.features) {
-        const ext = feat.extent || 4096;
-        for (const rawRing of feat.rings) {
-          totalRingsRead += 1;
-          const worldRing = rawRing.map(([lx, ly]) => {
-            const nx = (tile.x + lx / ext) / nTiles;
-            const ny = (tile.y + ly / ext) / nTiles;
-            return normToWorld(nx, ny);
-          });
-
-          let cx = 0;
-          let cz = 0;
-          for (const p of worldRing) {
-            cx += p[0];
-            cz += p[1];
-          }
-          cx /= worldRing.length;
-          cz /= worldRing.length;
-
-          const distFromCenter = Math.hypot(cx - X0, cz - Z0);
-          if (distFromCenter > 4150) {
-            rejectedLod += 1;
-            continue;
-          }
-
-          const rawArea = Math.abs(signedAreaXZ(worldRing));
-          if (rawArea < 12) {
-            rejectedLod += 1;
-            continue;
-          }
-
-          const h = Math.max(4.0, Math.min(185, feat.renderHeight || 9));
-          const minH = Math.max(0, Math.min(h - 2, feat.renderMinHeight || 0));
-
-          let eps = 0.7;
-          if (distFromCenter < 900) {
-            if (rawArea < 34 && h < 14) { rejectedLod += 1; continue; }
-            eps = 0.7;
-          } else if (distFromCenter < 1800) {
-            if (rawArea < 95 && h < 16) { rejectedLod += 1; continue; }
-            eps = 1.35;
-          } else {
-            if (rawArea < 280 && h < 20) { rejectedLod += 1; continue; }
-            eps = 2.1;
-          }
-
-          let blocked = isExcludedPoint(cx, cz);
-          if (!blocked) {
-            for (const p of worldRing) {
-              if (isExcludedPoint(p[0], p[1])) {
-                blocked = true;
-                break;
-              }
-            }
-          }
-          if (blocked) {
-            rejectedMount += 1;
-            continue;
-          }
-
-          const ring = cleanAndSimplifyRing(worldRing, eps);
-          if (!ring || ring.length < 3 || ring.length > 128 || Math.abs(signedAreaXZ(ring)) < 8) {
-            rejectedLod += 1;
-            continue;
-          }
-
-          const roofTris = triangulateUpwardXZ(ring);
-          if (roofTris.length === 0 || roofTris.length > 126) {
-            rejectedLod += 1;
-            continue;
-          }
-
-          let minGroundY = terrainHeightAt(cx, cz);
-          let maxGroundY = minGroundY;
-          for (const p of ring) {
-            const gy = terrainHeightAt(p[0], p[1]);
-            if (gy < minGroundY) minGroundY = gy;
-            if (gy > maxGroundY) maxGroundY = gy;
-          }
-          const botY = minGroundY - 4.0;
-          const baseY = maxGroundY + minH;
-          const topY = Math.max(baseY + 3.5, maxGroundY + h);
-
-          if (Math.hypot(cx - -456, cz - 297) < 35 && h >= 12) {
-            if (hurvaHeight === null || topY > hurvaHeight.topY) {
-              hurvaHeight = { cx, cz, topY, maxGroundY, h };
-            }
-          }
-
-          const osmCol = parseHexColour(feat.colour);
-          const aerialSample =
-            sampleBufferRGB(nearRgb, NEAR_SIZE, NEAR_XMIN, NEAR_ZMIN, NEAR_SPAN, cx, cz) ||
-            sampleBufferRGB(wideRgb, WIDE_SIZE, WIDE_XMIN, WIDE_ZMIN, WIDE_SPAN, cx, cz) ||
-            [218, 202, 174];
-          let wr = osmCol ? osmCol[0] * 0.55 + aerialSample[0] * 0.45 : aerialSample[0];
-          let wg = osmCol ? osmCol[1] * 0.55 + aerialSample[1] * 0.45 : aerialSample[1];
-          let wb = osmCol ? osmCol[2] * 0.55 + aerialSample[2] * 0.45 : aerialSample[2];
-          const lum = 0.299 * wr + 0.587 * wg + 0.114 * wb;
-          if (lum < 145) {
-            const lift = 145 / Math.max(36, lum);
-            wr *= lift;
-            wg *= lift;
-            wb *= lift;
-          }
-          const greenCast = !osmCol && wg > wr * 1.01 && wg > wb * 1.06;
-          const stoneMix = greenCast ? 0.88 : h >= 28 ? 0.28 : 0.48;
-          wr = Math.min(255, Math.round(wr * (1 - stoneMix) + 232 * stoneMix));
-          wg = Math.min(255, Math.round(wg * (1 - stoneMix) + 218 * stoneMix));
-          wb = Math.min(255, Math.round(wb * (1 - stoneMix) + 190 * stoneMix));
-          const towerMixByte = Math.max(0, Math.min(255, Math.round(Math.max(0, Math.min(1, (h - 24) / 28)) * 255)));
-
-          const n = ring.length;
-          const triCount = roofTris.length;
-          const recBytes = 12 + 4 * n + 3 * triCount;
-          const rec = Buffer.alloc(recBytes);
-          rec.writeUInt8(n, 0);
-          rec.writeUInt8(triCount, 1);
-          rec.writeInt16LE(quantize(botY), 2);
-          rec.writeInt16LE(quantize(topY), 4);
-          rec.writeUInt16LE(Math.min(65535, Math.round(Math.max(0.5, topY - baseY) * 16)), 6);
-          rec.writeUInt8(wr, 8);
-          rec.writeUInt8(wg, 9);
-          rec.writeUInt8(wb, 10);
-          rec.writeUInt8(towerMixByte, 11);
-
-          let pOff = 12;
-          for (let i = 0; i < n; i++) {
-            rec.writeInt16LE(quantize(ring[i][0]), pOff);
-            rec.writeInt16LE(quantize(ring[i][1]), pOff + 2);
-            pOff += 4;
-          }
-          for (let t = 0; t < triCount; t++) {
-            const tri = roofTris[t];
-            rec.writeUInt8(tri[0], pOff);
-            rec.writeUInt8(tri[1], pOff + 1);
-            rec.writeUInt8(tri[2], pOff + 2);
-            pOff += 3;
-          }
-
-          records.push(rec);
-          totalRoofVerts += n;
-          totalRoofTris += triCount;
-          totalWallQuads += n;
+      const tileCoords = [];
+      for (let y = 6664; y <= 6666; y++) {
+        for (let x = 9793; x <= 9796; x++) {
+          tileCoords.push({ z: 14, x, y });
         }
       }
+
+      const rawFeatures = [];
+      await mapLimit(tileCoords, 6, async ({ z, x, y }) => {
+        const url = pbfTemplate
+          .replace('{z}', String(z))
+          .replace('{x}', String(x))
+          .replace('{y}', String(y));
+        const pbf = await fetchBuffer(url, 'openfreemap', 8 * 1024 * 1024);
+        const features = decodeMvtBuildingFeatures(pbf);
+        rawFeatures.push({ z, x, y, features });
+      });
+
+      const isExcludedPoint = (x, z) => {
+        if (Math.abs(x) < 146 && Math.abs(z) < 146) return true;
+        if (pointInPolyXZ(x, z, herodianPoly) || minDistToEdgesXZ(x, z, herodianPoly) < 8) return true;
+        for (const spec of MOUNT_APPROACHES) {
+          const along = spec.axis === 'x' ? x : z;
+          const across = spec.axis === 'x' ? z : x;
+          const lo = Math.min(spec.from, spec.to) - 16;
+          const hi = Math.max(spec.from, spec.to) + 16;
+          if (along >= lo && along <= hi && Math.abs(across - spec.cross) <= spec.halfWidth + 14) return true;
+        }
+        if (x > 62 && x < 154 && z > 268 && z < 430) return true;
+        if (x > -68 && x < 46 && z > 274 && z < 318) return true;
+        if (x > -46 && x < 22 && z > 594 && z < 666) return true;
+        if (x > -176 && x < -10 && z > 270 && z < 610 && Math.abs((x + 22) - (-0.43 * (z - 602))) < 14) return true;
+        return false;
+      };
+
+      console.log('4/4 Packing J3DB v2 prism binary...');
+      const records = [];
+      let totalRingsRead = 0;
+      let totalRoofVerts = 0;
+      let totalRoofTris = 0;
+      let totalWallQuads = 0;
+      let rejectedMount = 0;
+      let rejectedLod = 0;
+      let maxWorldAbs = 0;
+      let hurvaHeight = null;
+
+      const quantize = (val) => {
+        maxWorldAbs = Math.max(maxWorldAbs, Math.abs(val));
+        return Math.max(-32767, Math.min(32767, Math.round(val / POS_SCALE)));
+      };
+
+      for (const tile of rawFeatures) {
+        const nTiles = 1 << tile.z;
+        for (const feat of tile.features) {
+          const ext = feat.extent || 4096;
+          for (const rawRing of feat.rings) {
+            totalRingsRead += 1;
+            const worldRing = rawRing.map(([lx, ly]) => {
+              const nx = (tile.x + lx / ext) / nTiles;
+              const ny = (tile.y + ly / ext) / nTiles;
+              return normToWorld(nx, ny);
+            });
+
+            let cx = 0;
+            let cz = 0;
+            for (const p of worldRing) {
+              cx += p[0];
+              cz += p[1];
+            }
+            cx /= worldRing.length;
+            cz /= worldRing.length;
+
+            const distFromCenter = Math.hypot(cx - X0, cz - Z0);
+            if (distFromCenter > 4150) {
+              rejectedLod += 1;
+              continue;
+            }
+
+            const rawArea = Math.abs(signedAreaXZ(worldRing));
+            if (rawArea < 12) {
+              rejectedLod += 1;
+              continue;
+            }
+
+            const h = Math.max(4.0, Math.min(185, feat.renderHeight || 9));
+            const minH = Math.max(0, Math.min(h - 2, feat.renderMinHeight || 0));
+
+            let eps = 0.7;
+            if (distFromCenter < 900) {
+              if (rawArea < 34 && h < 14) { rejectedLod += 1; continue; }
+              eps = 0.7;
+            } else if (distFromCenter < 1800) {
+              if (rawArea < 95 && h < 16) { rejectedLod += 1; continue; }
+              eps = 1.35;
+            } else {
+              if (rawArea < 280 && h < 20) { rejectedLod += 1; continue; }
+              eps = 2.1;
+            }
+
+            let blocked = isExcludedPoint(cx, cz);
+            if (!blocked) {
+              for (const p of worldRing) {
+                if (isExcludedPoint(p[0], p[1])) {
+                  blocked = true;
+                  break;
+                }
+              }
+            }
+            if (blocked) {
+              rejectedMount += 1;
+              continue;
+            }
+
+            const ring = cleanAndSimplifyRing(worldRing, eps);
+            if (!ring || ring.length < 3 || ring.length > 128 || Math.abs(signedAreaXZ(ring)) < 8) {
+              rejectedLod += 1;
+              continue;
+            }
+
+            const roofTris = triangulateUpwardXZ(ring);
+            if (roofTris.length === 0 || roofTris.length > 126) {
+              rejectedLod += 1;
+              continue;
+            }
+
+            let minGroundY = terrainHeightAt(cx, cz);
+            let maxGroundY = minGroundY;
+            for (const p of ring) {
+              const gy = terrainHeightAt(p[0], p[1]);
+              if (gy < minGroundY) minGroundY = gy;
+              if (gy > maxGroundY) maxGroundY = gy;
+            }
+            const botY = minGroundY - 4.0;
+            const baseY = maxGroundY + minH;
+            const topY = Math.max(baseY + 3.5, maxGroundY + h);
+
+            if (Math.hypot(cx - -456, cz - 297) < 35 && h >= 12) {
+              if (hurvaHeight === null || topY > hurvaHeight.topY) {
+                hurvaHeight = { cx, cz, topY, maxGroundY, h };
+              }
+            }
+
+            const osmCol = parseHexColour(feat.colour);
+            const aerialSample =
+              sampleBufferRGB(nearRgb, NEAR_SIZE, NEAR_XMIN, NEAR_ZMIN, NEAR_SPAN, cx, cz) ||
+              sampleBufferRGB(wideRgb, WIDE_SIZE, WIDE_XMIN, WIDE_ZMIN, WIDE_SPAN, cx, cz) ||
+              [218, 202, 174];
+            let wr = osmCol ? osmCol[0] * 0.55 + aerialSample[0] * 0.45 : aerialSample[0];
+            let wg = osmCol ? osmCol[1] * 0.55 + aerialSample[1] * 0.45 : aerialSample[1];
+            let wb = osmCol ? osmCol[2] * 0.55 + aerialSample[2] * 0.45 : aerialSample[2];
+            const lum = 0.299 * wr + 0.587 * wg + 0.114 * wb;
+            if (lum < 145) {
+              const lift = 145 / Math.max(36, lum);
+              wr *= lift;
+              wg *= lift;
+              wb *= lift;
+            }
+            const greenCast = !osmCol && wg > wr * 1.01 && wg > wb * 1.06;
+            const stoneMix = greenCast ? 0.88 : h >= 28 ? 0.28 : 0.48;
+            wr = Math.min(255, Math.round(wr * (1 - stoneMix) + 232 * stoneMix));
+            wg = Math.min(255, Math.round(wg * (1 - stoneMix) + 218 * stoneMix));
+            wb = Math.min(255, Math.round(wb * (1 - stoneMix) + 190 * stoneMix));
+            const towerMixByte = Math.max(0, Math.min(255, Math.round(Math.max(0, Math.min(1, (h - 24) / 28)) * 255)));
+
+            const n = ring.length;
+            const triCount = roofTris.length;
+            const recBytes = 12 + 4 * n + 3 * triCount;
+            const rec = Buffer.alloc(recBytes);
+            rec.writeUInt8(n, 0);
+            rec.writeUInt8(triCount, 1);
+            rec.writeInt16LE(quantize(botY), 2);
+            rec.writeInt16LE(quantize(topY), 4);
+            rec.writeUInt16LE(Math.min(65535, Math.round(Math.max(0.5, topY - baseY) * 16)), 6);
+            rec.writeUInt8(wr, 8);
+            rec.writeUInt8(wg, 9);
+            rec.writeUInt8(wb, 10);
+            rec.writeUInt8(towerMixByte, 11);
+
+            let pOff = 12;
+            for (let i = 0; i < n; i++) {
+              rec.writeInt16LE(quantize(ring[i][0]), pOff);
+              rec.writeInt16LE(quantize(ring[i][1]), pOff + 2);
+              pOff += 4;
+            }
+            for (let t = 0; t < triCount; t++) {
+              const tri = roofTris[t];
+              rec.writeUInt8(tri[0], pOff);
+              rec.writeUInt8(tri[1], pOff + 1);
+              rec.writeUInt8(tri[2], pOff + 2);
+              pOff += 3;
+            }
+
+            records.push(rec);
+            totalRoofVerts += n;
+            totalRoofTris += triCount;
+            totalWallQuads += n;
+          }
+        }
+      }
+
+      const header = Buffer.alloc(28);
+      header.write('J3DB', 0, 'ascii');
+      header.writeUInt32LE(2, 4);
+      header.writeUInt32LE(records.length, 8);
+      header.writeUInt32LE(totalRoofVerts, 12);
+      header.writeUInt32LE(totalRoofTris, 16);
+      header.writeUInt32LE(totalWallQuads, 20);
+      header.writeFloatLE(POS_SCALE, 24);
+
+      const bin = Buffer.concat([header, ...records]);
+      const binPath = path.join(ROOT, 'public/data/jerusalem-3d-buildings.bin');
+      fs.writeFileSync(binPath, bin);
+
+      const totalTris = totalRoofTris + totalWallQuads * 2;
+      const landmarks = [
+        ['Hurva Synagogue', 31.7754, 35.2312],
+        ['Chords Bridge', 31.7891, 35.1995],
+        ['Augusta Victoria', 31.7866, 35.2490],
+        ['YMCA Tower', 31.7745, 35.2213],
+      ].map(([name, lat, lon]) => {
+        const [wx, wz] = normToWorld(lonToNormX(lon), latToNormY(lat));
+        return `${name}: [${wx.toFixed(1)}, ${terrainHeightAt(wx, wz).toFixed(1)}, ${wz.toFixed(1)}]`;
+      });
+
+      console.log('\n=== Modern Jerusalem Asset Build Summary (J3DB v2) ===');
+      console.log(`  Input polygons: ${totalRingsRead} | Kept: ${records.length} | Excluded Mount/IrDavid: ${rejectedMount} | LOD skipped: ${rejectedLod}`);
+      console.log(`  Triangles: ${totalTris} (roof ${totalRoofTris}, wall ${totalWallQuads * 2}) | max |coord|=${maxWorldAbs.toFixed(1)} m`);
+      console.log(`  Binary size: ${(bin.length / 1024).toFixed(1)} KB raw (${(zlib.gzipSync(bin).length / 1024).toFixed(0)} KB gzip)`);
+      console.log('  Landmarks:', landmarks.join(' | '));
+      if (hurvaHeight) {
+        console.log('  Detected Hurva OSM footprint:', hurvaHeight);
+      }
     }
 
-    const header = Buffer.alloc(28);
-    header.write('J3DB', 0, 'ascii');
-    header.writeUInt32LE(2, 4);
-    header.writeUInt32LE(records.length, 8);
-    header.writeUInt32LE(totalRoofVerts, 12);
-    header.writeUInt32LE(totalRoofTris, 16);
-    header.writeUInt32LE(totalWallQuads, 20);
-    header.writeFloatLE(POS_SCALE, 24);
-
-    const bin = Buffer.concat([header, ...records]);
-    const binPath = path.join(ROOT, 'public/data/jerusalem-3d-buildings.bin');
-    fs.writeFileSync(binPath, bin);
-
-    const totalTris = totalRoofTris + totalWallQuads * 2;
-    const landmarks = [
-      ['Hurva Synagogue', 31.7754, 35.2312],
-      ['Chords Bridge', 31.7891, 35.1995],
-      ['Augusta Victoria', 31.7866, 35.2490],
-      ['YMCA Tower', 31.7745, 35.2213],
-    ].map(([name, lat, lon]) => {
-      const [wx, wz] = normToWorld(lonToNormX(lon), latToNormY(lat));
-      return `${name}: [${wx.toFixed(1)}, ${terrainHeightAt(wx, wz).toFixed(1)}, ${wz.toFixed(1)}]`;
-    });
-
-    console.log('\n=== Modern Jerusalem Asset Build Summary (J3DB v2) ===');
-    console.log(`  Input polygons: ${totalRingsRead} | Kept: ${records.length} | Excluded Mount/IrDavid: ${rejectedMount} | LOD skipped: ${rejectedLod}`);
-    console.log(`  Triangles: ${totalTris} (roof ${totalRoofTris}, wall ${totalWallQuads * 2}) | max |coord|=${maxWorldAbs.toFixed(1)} m`);
-    console.log(`  Binary size: ${(bin.length / 1024).toFixed(1)} KB raw (${(zlib.gzipSync(bin).length / 1024).toFixed(0)} KB gzip)`);
-    console.log('  Landmarks:', landmarks.join(' | '));
-    if (hurvaHeight) {
-      console.log('  Detected Hurva OSM footprint:', hurvaHeight);
+    if (runFull) {
+      await buildFullModernJerusalem({
+        herodianPoly,
+        terrainHeightAt,
+        gradedTerrainHeightAt,
+        polarGridMinHeightAt,
+        MOUNT_APPROACHES,
+      });
     }
   } finally {
     await vite.close();
