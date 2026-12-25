@@ -28236,7 +28236,7 @@ async function checkListenIn(vite) {
   const css = read('src/styles/listenIn.css');
   assert.ok(/\.listen-in \{[^}]*z-index: var\(--z-overlay-bar\)/.test(css) && !/z-index:\s*\d/.test(css), 'The panel stands at --z-overlay-bar');
   assert.ok(/prefers-reduced-transparency: reduce/.test(css) && /prefers-reduced-motion: reduce/.test(css) && /overscroll-behavior: contain/.test(css));
-  assert.ok(/html\[data-quality='ultra_low'\], html\[data-quality='low'\]\) \.listen-in \{ backdrop-filter: none/.test(css), 'No blur over WebGL on the low tiers');
+  assert.ok(/html\[data-quality='ultra_low'\], html\[data-quality='low'\]\) \.listen-in \{ (?:-webkit-backdrop-filter: none; )?backdrop-filter: none/.test(css), 'No blur over WebGL on the low tiers');
   assert.ok(!/@keyframes/.test(css));
   for (const [, vh] of css.matchAll(/(\d+)dvh/g)) assert.ok(css.includes(`${vh}vh`), `${vh}dvh needs a vh fallback`);
   const mainSrc = read('src/main.ts');
