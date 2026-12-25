@@ -3558,6 +3558,11 @@ const SHAFT_NORM = ((1 - Math.pow(0.91, 20)) / (1 - 0.91)) / ((1 - Math.pow(SHAF
 /** The brightest shaft the composite adds. The shaft target stores the light as a share of it. */
 const SHAFT_MAX = 0.24;
 
+/** Apply the same cutoff to the faded strength in both renderers. */
+export function shouldRenderGodrays(strength: number): boolean {
+  return strength > 0.002;
+}
+
 const shaftForward = new THREE.Vector3();
 /**
  * How much of the sun shafts a view shows, 0..1: none under a low sun, none with the sun at the back, and less the
@@ -3673,7 +3678,7 @@ class GodraysPass extends Pass {
    * composer runs: ContactShadePass draws and adds them only while this is enabled.
    */
   prepare(possible: boolean): void {
-    this.enabled = possible && this.updateStrength() > 0.002;
+    this.enabled = possible && shouldRenderGodrays(this.updateStrength());
   }
 
   private updateStrength(): number {
@@ -5354,7 +5359,11 @@ export class TempleEngine {
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     this.sun.castShadow = QUALITY[initialQuality].shadows;
     // `render` asks for a new map when the last one no longer holds (WebGPURenderer).
-    if (this.webgpu) this.sun.shadow.autoUpdate = false;
+    if (this.webgpu) {
+      this.sun.shadow.autoUpdate = false;
+      // Keep a handle to the same TSL node Three would create, so a resize can invalidate its bindings.
+      this.sun.shadow.shadowNode = this.webgpu.createShadowNode(this.sun);
+    }
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.08;
     this.sun.shadow.radius = 1.6;
@@ -5583,9 +5592,13 @@ export class TempleEngine {
       const size = Math.min(wanted, getRendererMaxTextureSize(this.renderer));
       if (shadow.mapSize.x !== size) {
         shadow.mapSize.set(size, size);
-        // WebGPU's ShadowNode owns and resizes the same target on its next
-        // pass. Only WebGL needs a fresh allocation when the size changes.
-        if (!this.webgpu) {
+        if (this.webgpu) {
+          // ShadowNode resizes its target on the next draw, destroying the old depth texture. In r188
+          // NodeMaterialObserver compares only the dimensions, so a cached draw that missed the intervening
+          // size would reuse a destroyed binding. LightsNode also keys on the shadow node's version.
+          if (shadow.map && shadow.shadowNode) shadow.shadowNode.needsUpdate = true;
+          shadow.needsUpdate = true;
+        } else {
           shadow.map?.dispose();
           shadow.map = null;
         }
@@ -5689,8 +5702,11 @@ export class TempleEngine {
     const { contactSamples } = QUALITY[this.qualityPreset];
     const post = this.activePostProfile();
     const contactOn = !stereo && contactSamples > 0 && post.contactShadeEnabled;
-    const godraysOn = !stereo && !isFastPreset(this.qualityPreset) && post.godraysEnabled
+    // Only the contact pipeline has a godray node, just as ContactShadePass owns the WebGL2 shafts.
+    const godraysOn = contactOn && post.godraysEnabled
       && this.visibility.exteriorVisible && this.interior < 0.25 && this.light.moon < 0.5;
+    const strength = godraysOn ? (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value)
+      * shaftFade(this.camera, this.skyUniforms.uSunDirection.value, this.shaftAt) : 0;
     this.webgpuPost?.setEffects({
       bloom: {
         enabled: !stereo && !isFastPreset(this.qualityPreset) && this.bloom.enabled,
@@ -5708,9 +5724,8 @@ export class TempleEngine {
       moon: this.light.moon,
       interior: this.interior,
       godrays: {
-        enabled: godraysOn,
-        strength: this.light.moon > 0.5 ? 0 : (0.14 + 0.16 * this.light.beams) * (1 - 0.55 * SHARED_WEATHER.uRain.value)
-          * shaftFade(this.camera, this.skyUniforms.uSunDirection.value, this.shaftAt),
+        enabled: shouldRenderGodrays(strength),
+        strength,
         resolutionScale: post.godraysScale,
       },
       ssr: {
