@@ -91,12 +91,18 @@ const CUE_REPEAT_SEC: Partial<Record<StoryAudioCue, number>> = {
   geulah_chorus: 4.4,
 };
 
-/** Staggered esrog-pelting barrage timestamps (s), leaving clean air around the 4.8s horn crack & 5.6s flask drop. */
-const ESROG_PELT_TIMES: readonly number[] = [
-  0.80, 1.18, 1.56, 1.94, 2.34, 2.74,
-  3.12, 3.52, 3.92, 4.30, 4.60,
-  5.12, 5.42, 6.04, 6.46, 6.88, 7.26, 7.50,
-];
+// The cast and the Foley share one scene clock. Each pair is a single release and flight in seconds.
+// The long throw at 2.44 meets the horn at 4.8. Short throws land on the paving beside the ramp.
+export const ESROG_VOLLEY = [
+  [0.68, 1.86], [0.94, 2.08], [1.06, 1.93], [1.59, 1.77], [1.83, 2.12],
+  [2.09, 1.87], [2.44, 2.36], [2.56, 1.73], [3.19, 2.09], [3.32, 1.83],
+  [3.78, 1.56], [4.05, 2.12], [4.25, 1.98], [4.94, 2.16], [5.16, 1.64],
+  [5.61, 1.91], [5.75, 1.84], [6.02, 2.21], [6.54, 1.72], [6.93, 2.02],
+  [7.19, 1.94], [7.73, 2.08], [8.38, 1.78], [9.36, 1.93],
+] as const;
+export const ESROG_HORN_THROW = 6;
+export const ESROG_CRACK = 4.8;
+export const ESROG_DROP = 5.6;
 
 function isAudioEngineLike(value: unknown): value is AudioEngine {
   return typeof value === 'object' && value !== null && 'ctx' in value && 'buses' in value;
@@ -645,7 +651,7 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
       attack: 0.025,
     });
     // 2. Crisp organic citron thud on contact
-    const impactDelay = 0.088 + (idx % 3) * 0.014;
+    const impactDelay = 0.1;
     playTone(eng, dest, {
       freq: 155 * jitter,
       endFreq: 56,
@@ -684,15 +690,11 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
 
   /** Ringing golden metallic clatter of the dropped 3-log libation flask (`esrog_pelted` t ≈ 5.6s). */
   const fxGoldenFlaskDrop = (eng: AudioEngine, dest: AudioNode): void => {
-    // Primary hollow golden vessel ring
-    playTone(eng, dest, { freq: 1680, delay: 0, dur: 0.68, gain: 0.068, type: 'triangle', cutoff: 3400, attack: 0.003 });
-    playTone(eng, dest, { freq: 2540, delay: 0.004, dur: 0.52, gain: 0.046, type: 'sine', attack: 0.003 });
-    playTone(eng, dest, { freq: 3920, delay: 0.008, dur: 0.34, gain: 0.032, type: 'sine', attack: 0.002 });
-    // Tumbling bounces across the limestone altar pavement
-    playTone(eng, dest, { freq: 1820, delay: 0.15, dur: 0.28, gain: 0.046, type: 'triangle', cutoff: 3200, attack: 0.003 });
-    playTone(eng, dest, { freq: 2910, delay: 0.155, dur: 0.22, gain: 0.030, type: 'sine', attack: 0.003 });
-    playTone(eng, dest, { freq: 1640, delay: 0.29, dur: 0.20, gain: 0.032, type: 'sine', attack: 0.003 });
-    playTone(eng, dest, { freq: 1750, delay: 0.41, dur: 0.14, gain: 0.020, type: 'sine', attack: 0.003 });
+    // A scrape as it slips, the ringing impact half a second later, then one smaller bounce.
+    playNoise(eng, dest, { color: 'white', dur: 0.13, freq: 1740, q: 1.4, gain: 0.031 });
+    playTone(eng, dest, { freq: 1680, delay: 0.52, dur: 0.68, gain: 0.068, type: 'triangle', cutoff: 3400, attack: 0.003 });
+    playTone(eng, dest, { freq: 2540, delay: 0.525, dur: 0.52, gain: 0.046, type: 'sine', attack: 0.003 });
+    playTone(eng, dest, { freq: 1820, delay: 0.81, dur: 0.28, gain: 0.046, type: 'triangle', cutoff: 3200, attack: 0.003 });
   };
 
   /** Gravel paw-scurry for the fox emerging from the ruined Kodesh HaKodashim (`akiva_twilight`). */
@@ -731,58 +733,69 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
       springMod.rushFilter.frequency.setTargetAtTime(440 + eased * 310, now, 0.22);
     }
 
+    if (springMod && (sceneId === 'esrog_feet_pour' || sceneId === 'esrog_hagbah_yadecha')) {
+      const at = sceneId === 'esrog_feet_pour' ? 4.5 : 3;
+      const flow = clamp01((elapsed - at) * 4) * clamp01((13 - elapsed) * 4);
+      springMod.sparkleGain.gain.setTargetAtTime(0.034 * flow, eng.ctx.currentTime, 0.06);
+      springMod.rushGain.gain.setTargetAtTime(0.031 * flow, eng.ctx.currentTime, 0.06);
+    }
+
     switch (sceneId) {
       // ================== ESROG NISUCH (HIGHEST PRIORITY) ==================
       case 'esrog_water_gate':
-        fireAt('ewg_pour_1', 0.25, () => {
-          playNoise(eng, dest, { color: 'white', dur: 0.65, freq: 1900, endFreq: 2550, q: 1.9, gain: 0.048, attack: 0.06 });
-          playTone(eng, dest, { freq: 980, endFreq: 1320, delay: 0.08, dur: 0.14, gain: 0.022, type: 'sine' });
-          playTone(eng, dest, { freq: 1180, endFreq: 1560, delay: 0.24, dur: 0.14, gain: 0.020, type: 'sine' });
-        });
         for (const [idx, t] of ([0.9, 2.5, 4.2, 5.9, 7.6, 9.2] as const).entries()) {
           fireAt(`ewg_lulav_${idx}`, t, () => fxLulavRustle(eng, dest, 0.040));
         }
         for (const [idx, t] of ([1.7, 5.2, 8.5] as const).entries()) {
           fireAt(`ewg_cheer_${idx}`, t, () => fxCrowdWave(eng, dest, { dur: 1.15, lowHz: 520, highHz: 1120, gain: 0.036 }));
         }
-        fireAt('ewg_trumpet_1', 3.7, () => {
-          playTone(eng, dest, { freq: 523.25, dur: 0.26, gain: 0.046, type: 'sawtooth', cutoff: 1700 });
-          playTone(eng, dest, { freq: 659.25, delay: 0.28, dur: 0.55, gain: 0.052, type: 'sawtooth', cutoff: 1850 });
-        });
-        fireAt('ewg_trumpet_2', 7.1, () => {
-          playTone(eng, dest, { freq: 523.25, dur: 0.12, gain: 0.042, type: 'sawtooth', cutoff: 1750 });
-          playTone(eng, dest, { freq: 523.25, delay: 0.15, dur: 0.12, gain: 0.042, type: 'sawtooth', cutoff: 1750 });
-          playTone(eng, dest, { freq: 783.99, delay: 0.30, dur: 0.65, gain: 0.048, type: 'triangle', cutoff: 2100 });
-        });
+        // Two silver trumpets in unison. One sustained note, nine broken notes, then a sustained note.
+        for (const [i, at] of [0.95, 2.32, 3.88].entries()) {
+          fireAt(`ewg_trumpet_${i}`, at, () => {
+            for (const freq of [523.25, 525]) {
+              for (let j = 0; j < (i === 1 ? 9 : 1); j++) {
+                playTone(eng, dest, { freq, delay: j * 0.14, dur: i === 1 ? 0.11 : 1.12,
+                  gain: 0.033, type: 'sawtooth', cutoff: 1980, attack: 0.016 });
+              }
+            }
+          });
+        }
+        break;
+
+      case 'esrog_kevesh_ascent':
+        for (let i = 0; i < 30; i++) {
+          fireAt(`eka_step_${i}`, 0.43 + i * 0.38, () => {
+            playNoise(eng, dest, { color: 'pink', dur: 0.16, freq: 370, endFreq: 135, q: 1, gain: 0.037 });
+            playNoise(eng, dest, { color: 'white', delay: 0.12, dur: 0.12, freq: 870, q: 1, gain: 0.014 });
+          });
+        }
+        fireAt('eka_turn', 8.9, () => playNoise(eng, dest, { color: 'pink', dur: 0.56, freq: 1180, endFreq: 680, q: 1, gain: 0.035 }));
         break;
 
       case 'esrog_feet_pour':
-        fireAt('efp_splash', 1.4, () => {
+        fireAt('efp_splash', 4.5, () => {
           // Loud splashing Shiloach water poured deliberately onto the stone floor
           playNoise(eng, dest, { color: 'white', dur: 0.72, freq: 1950, endFreq: 920, q: 1.3, gain: 0.095, attack: 0.015 });
           playNoise(eng, dest, { color: 'pink', dur: 0.55, freq: 480, endFreq: 260, q: 1.2, filterType: 'lowpass', gain: 0.082, attack: 0.01 });
           playTone(eng, dest, { freq: 640, endFreq: 420, delay: 0.12, dur: 0.14, gain: 0.028, type: 'sine' });
           playNoise(eng, dest, { color: 'white', delay: 0.34, dur: 0.38, freq: 2400, endFreq: 1300, q: 2.1, gain: 0.054, attack: 0.02 });
         });
-        fireAt('efp_gasp', 2.6, () => {
+        fireAt('efp_gasp', 4.88, () => {
           // Sudden shocked collective crowd gasp!
           playNoise(eng, dest, { color: 'pink', dur: 0.32, freq: 1250, endFreq: 2150, q: 2.1, gain: 0.072, attack: 0.03 });
           playNoise(eng, dest, { color: 'white', delay: 0.02, dur: 0.24, freq: 2200, endFreq: 3100, q: 2.6, gain: 0.036, attack: 0.025 });
         });
-        fireAt('efp_murmur_1', 3.2, () => {
+        fireAt('efp_murmur_1', 5.4, () => {
           fxCrowdWave(eng, dest, { dur: 1.5, lowHz: 390, highHz: 680, gain: 0.038 });
         });
-        fireAt('efp_trickle_2', 4.6, () => {
-          playNoise(eng, dest, { color: 'white', dur: 0.45, freq: 1750, endFreq: 1100, q: 1.8, gain: 0.048, attack: 0.02 });
-        });
-        fireAt('efp_murmur_2', 5.2, () => {
+        fireAt('efp_murmur_2', 6.8, () => {
           fxCrowdWave(eng, dest, { dur: 1.7, lowHz: 460, highHz: 840, gain: 0.052 });
         });
-        fireAt('efp_murmur_3', 7.3, () => {
+        fireAt('efp_murmur_3', 8.3, () => {
           fxCrowdWave(eng, dest, { dur: 1.8, lowHz: 520, highHz: 980, gain: 0.066 });
           playTone(eng, dest, { freq: 146.83, dur: 1.4, gain: 0.032, type: 'sawtooth', cutoff: 520, attack: 0.25 });
         });
-        fireAt('efp_murmur_4', 9.2, () => {
+        fireAt('efp_murmur_4', 10.3, () => {
           fxCrowdWave(eng, dest, { dur: 2.0, lowHz: 580, highHz: 1150, gain: 0.078 });
         });
         break;
@@ -791,49 +804,35 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
         fireAt('ep_roar_open', 0.12, () => {
           fxCrowdWave(eng, dest, { dur: 1.9, lowHz: 480, highHz: 1180, gain: 0.088, attack: 0.14 });
         });
-        for (const [idx, t] of ESROG_PELT_TIMES.entries()) {
-          fireAt(`ep_pelt_${idx}`, t, () => fxEsrogPelt(eng, dest, idx));
+        for (const [idx, [release, flight]] of ESROG_VOLLEY.entries()) {
+          fireAt(`ep_cast_${idx}`, release, () => fxLulavRustle(eng, dest, 0.021));
+          if (idx === ESROG_HORN_THROW) continue;
+          fireAt(`ep_pelt_${idx}`, release + flight - 0.1, () => fxEsrogPelt(eng, dest, idx));
         }
         for (const [idx, t] of ([1.9, 3.7, 5.9, 8.1] as const).entries()) {
           fireAt(`ep_roar_${idx}`, t, () => {
             fxCrowdWave(eng, dest, { dur: 1.55, lowHz: 460 + idx * 45, highHz: 1120 + idx * 60, gain: 0.078 });
           });
         }
-        fireAt('ep_horn_crack', 4.8, () => fxLimestoneCrack(eng, dest));
-        fireAt('ep_flask_drop', 5.6, () => fxGoldenFlaskDrop(eng, dest));
-        // Tapering fallen bounces after main barrage
-        fireAt('ep_tail_1', 8.2, () => fxEsrogPelt(eng, dest, 19));
-        fireAt('ep_tail_2', 9.1, () => fxEsrogPelt(eng, dest, 20));
+        fireAt('ep_horn_crack', ESROG_CRACK, () => fxLimestoneCrack(eng, dest));
+        fireAt('ep_flask_drop', ESROG_DROP, () => fxGoldenFlaskDrop(eng, dest));
         break;
 
       case 'esrog_salt_horn':
-        fireAt('esh_salt_press', 2.0, () => {
-          // Gritty Sodom salt block pressed firmly into the chipped limestone horn
+        fireAt('esh_salt_press', 2.5, () => {
+          // A block of salt pressed into the chip for the honor of the altar
           playNoise(eng, dest, { color: 'white', dur: 0.42, freq: 2750, endFreq: 1550, q: 2.1, gain: 0.068, attack: 0.025 });
           playNoise(eng, dest, { color: 'pink', delay: 0.06, dur: 0.36, freq: 680, endFreq: 320, q: 1.6, gain: 0.064, attack: 0.02 });
           playTone(eng, dest, { freq: 115, endFreq: 52, delay: 0.24, dur: 0.14, gain: 0.068, type: 'sine', attack: 0.005 });
         });
-        fireAt('esh_chord', 2.65, () => {
-          // Solemn resolute Levitical chord
-          const chord = [146.83, 220.0, 293.66, 369.99, 440.0];
-          chord.forEach((f, i) => {
-            playTone(eng, dest, {
-              freq: f,
-              delay: i * 0.06,
-              dur: 2.8,
-              gain: i < 2 ? 0.036 : 0.028,
-              type: i < 2 ? 'triangle' : 'sine',
-              cutoff: 1650,
-              attack: 0.35,
-            });
-          });
-        });
-        fireAt('esh_open_pour', 5.1, () => {
-          // Faithful Kohen pouring openly into the silver funnel ("Hagbah Yadecha!")
-          playNoise(eng, dest, { color: 'white', dur: 0.85, freq: 2150, endFreq: 2700, q: 2.2, gain: 0.044, attack: 0.08 });
-          playTone(eng, dest, { freq: 1046.5, endFreq: 1396.9, delay: 0.18, dur: 0.16, gain: 0.020, type: 'sine' });
-        });
-        fireAt('esh_lulav_unity', 6.4, () => fxLulavRustle(eng, dest, 0.032));
+        break;
+
+      case 'esrog_hagbah_yadecha':
+        fireAt('ehy_call', 0.22, () => fxCrowdWave(eng, dest, { dur: 2.1, lowHz: 450, highHz: 1040, gain: 0.058 }));
+        for (const [i, t] of [3.5, 5.3, 8.4, 10.7].entries()) {
+          fireAt(`ehy_rustle_${i}`, t, () => fxLulavRustle(eng, dest, 0.038));
+          fireAt(`ehy_joy_${i}`, t + 0.26, () => fxCrowdWave(eng, dest, { dur: 1.7, lowHz: 490, highHz: 1160, gain: 0.042 }));
+        }
         break;
 
       // ================== RABBI AKIVA'S PROMISE ==================
@@ -1038,7 +1037,7 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
 
     // 1. Web Audio clock lookahead for repeating musical motifs (zero setInterval drift)
     const repeatSec = CUE_REPEAT_SEC[cue];
-    if (repeatSec !== undefined && activeSceneId !== 'esrog_pelted') {
+    if (repeatSec !== undefined && !activeSceneId?.startsWith('esrog_')) {
       if (now + 0.09 >= nextRepeatAt) {
         // Clamp forward if tab was suspended so we never burst catch-up motifs
         if (now - nextRepeatAt > repeatSec) {
@@ -1198,6 +1197,13 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
       return;
     }
 
+    // Avoid an extra shofar under the trumpet sequence and music during the pause in the Avodah.
+    if (sceneId === 'esrog_water_gate' || sceneId === 'esrog_salt_horn') {
+      storyNoiseBed('pink', 'bandpass', 560, 1.4, 0.015, 0.24, 100);
+      startRafLoop();
+      return;
+    }
+
     // Standard musical cue beds + opening motifs
     switch (cue) {
       case 'shiloh_whisper': {
@@ -1283,7 +1289,12 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
     }
 
     // Dedicated scene-specific continuous layers
-    if (sceneId === 'akiva_spring') {
+    // The white noise sample lasts two seconds. Loop it under a scene-clock envelope for longer pours.
+    if (sceneId === 'esrog_feet_pour' || sceneId === 'esrog_hagbah_yadecha') {
+      const sparkle = storyNoiseBed('white', 'bandpass', 2140, 1.9, 0, 0.61, 320);
+      const rush = storyNoiseBed('pink', 'bandpass', sceneId === 'esrog_feet_pour' ? 590 : 820, 1.6, 0, 0.45, 98);
+      springMod = { sparkleFilter: sparkle.filter, sparkleGain: sparkle.gain, rushFilter: rush.filter, rushGain: rush.gain };
+    } else if (sceneId === 'akiva_spring') {
       const sparkle = storyNoiseBed('white', 'bandpass', 2450, 2.2, 0.008, 0.28, 340);
       const rush = storyNoiseBed('pink', 'bandpass', 440, 0.85, 0.002, 0.18, 95);
       springMod = {
@@ -1292,9 +1303,6 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
         rushFilter: rush.filter,
         rushGain: rush.gain,
       };
-    } else if (sceneId === 'esrog_water_gate') {
-      // Shimmering Shiloach spring water undertone beneath the joyful procession
-      storyNoiseBed('white', 'bandpass', 2100, 1.9, 0.012, 0.24, 380);
     }
 
     startRafLoop();
