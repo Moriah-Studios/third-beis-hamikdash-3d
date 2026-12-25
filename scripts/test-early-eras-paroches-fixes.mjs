@@ -17,11 +17,11 @@ const vite = await createServer({
 const load = name => vite.ssrLoadModule('/src/' + name + '.ts');
 const near = (a, b, where = '', eps = 1e-5) => assert.ok(Math.abs(a - b) < eps, where + ' expected ' + b + ', got ' + a);
 try {
-  const { WalkGround, sheniMokedTunnelInfo } = await load('cinematic/flythrough');
+  const { CinematicFlythrough, WalkGround, sheniMokedTunnelInfo } = await load('cinematic/flythrough');
   const { AMAH } = await load('data/dimensions');
   const { PortalVisibilityGraph, CELL_MATMONIYOS_MOKED } = await load('engine/portalCells');
   const { DEFAULT_SHITTAH, coupledShittah } = await load('data/shittos');
-  const { GIVON_POOL: p, GIVON_TUNNEL, givonStepCenter, givonStairAngle, givonGround } = await load('data/givonGround');
+  const { GIVON_POOL: p, GIVON_TUNNEL, GIVON_PATHS, givonStepCenter, givonStairAngle, givonGround } = await load('data/givonGround');
   const { ERA_LAYOUT, RISHON_VEIL_X } = await load('data/eraLayout');
   const second = ['bayis_sheni', 'bayis_sheni_ezra'];
   const routes = ['center_altar_shulchan', 'north_shulchan_wall'];
@@ -38,12 +38,21 @@ try {
     assert.equal(p.steps, 79);
     const a = givonStairAngle(0.5);
     assert.ok(Math.sin(a) < 0 && Math.cos(a) < 0);
-    const start = [p.x + (p.radius + 2) * Math.cos(a), p.rim, p.z + (p.radius + 2) * Math.sin(a)];
+    const path = GIVON_PATHS[0];
+    const [sx, sz] = path.at(-1);
+    near(Math.atan2(sz - p.z, sx - p.x), a, 'NW stair approach');
+    near(Math.hypot(sx - p.x, sz - p.z), p.radius, 'rim', 0.2);
+    const start = [sx, p.rim, sz];
     const place = ([x, y, z]) => [walk.amosX(x * AMAH), y * scale, z * scale];
     const steps = Array.from({ length: 79 }, (_, i) => givonStepCenter(i));
     assert.ok(steps.at(-1)[2] > GIVON_TUNNEL.startZ);
     near((p.rim - steps.at(-1)[1]) * AMAH, 24.6);
-    let at = place(start);
+    const approach = path.slice(-6).map(([x, z]) => place([x, givonGround(x, z), z]));
+    let at = approach[0];
+    for (const [x, y, z] of approach.slice(1)) {
+      at = walk.step(at, x - at[0], z - at[2]);
+      near(Math.hypot(x - at[0], y - at[1], z - at[2]), 0, 'around Givon rim');
+    }
     for (const next of [...steps, ...steps.slice(0, -1).reverse(), start]) {
       const [x, y, z] = place(next);
       at = walk.step(at, x - at[0], z - at[2]);
@@ -84,13 +93,28 @@ try {
       near(walk.floor(-60, z, 10), 10);
     }
     walk.setEra('bayis_rishon');
-    assert.ok(walk.blocked(-114.85, 0, 0.08));
-    assert.ok(!walk.blocked(-72, 3.5, 0.08));
-    walk.setShittah({ rishonDevirDoorposts: 'ralbag_rectangular' });
-    assert.ok(walk.blocked(-72, 3.5, 0.08) && !walk.blocked(-72, 0, 0.08));
+    for (const rishonDevirDoorposts of ['rashi_chamfered_five', 'ralbag_rectangular']) {
+      walk.setShittah({ rishonDevirDoorposts });
+      assert.ok(walk.blocked(-114.85, 0, 0.08));
+      for (const sign of [-1, 1]) {
+        assert.ok(!walk.blocked(-72, sign * 4.2, 0.08) && walk.blocked(-72, sign * 5.5, 0.08));
+        assert.ok(!walk.blocked(-113.5, sign * 2, 0.08) && walk.blocked(-113.5, sign * 3.5, 0.08));
+      }
+    }
     walk.setEra('bayis_sheni');
     const graph = new PortalVisibilityGraph({ era: 'bayis_sheni', amahScale: 1 / scale });
-    let point = [-87.5, 12.45, -77.7];
+    assert.ok(walk.blocked(-80, -77.6, 16.05), 'wall beyond the well');
+    assert.ok(walk.blocked(-85.7, -76.3, 16.05), 'return curb up to the partition');
+    let point = [-87.5, 16.05, -71.75];
+    for (let i = 0; i <= 119; i++) {
+      const z = -71.75 - i * 0.05;
+      point = walk.step(point, 0, z - point[2]);
+      near(point[2], z, 'Flight 1');
+      const eye = point[1] + 1.65 / meters;
+      near(sheniMokedTunnelInfo(point[0], z, eye)?.floorAmos, point[1], 'Flight 1 feet', 0.1);
+      near(walk.cameraFloor(point[0], z, eye), point[1], 'Flight 1 eye', 0.1);
+      if (meters === AMAH) passage.push([...point]);
+    }
     const samples = Array.from({ length: 59 }, (_, i) => -87.5 + 0.25 * i);
     for (const x of [...samples, ...samples.reverse()]) {
       point = walk.step(point, x - point[0], 0);
@@ -144,7 +168,7 @@ try {
   const pieces = [];
   Kit.prototype.add = function(mat, geo, ...rest) {
     if (['sheni_beis_hamoked', 'moked_mikveh_tunnel', 'eastern_wall_straight_joint', 'paroches', 'kodesh_hakodashim',
-      'givon_and_nov_mishkan_stations'].includes(this.source) || /rishon-jambs|sheni-yk-route/.test(this.root.name)) {
+      'givon_and_nov_mishkan_stations', 'mishkan_roof_drapery'].includes(this.source) || /rishon-jambs|sheni-yk-route/.test(this.root.name)) {
       geo.computeBoundingBox();
       pieces.push({ source: this.source, name: this.root.name, geo, mat, box: geo.boundingBox.clone() });
     }
@@ -190,13 +214,44 @@ try {
     assert.ok(strips('north').every(({ box }) => box.max.z < -8));
     const strip = root.getObjectByName('sheni-ulam-crimson-strip');
     assert.equal(strip.visible, false);
-    scene.userData.crimsonStripPlacement = true;
+    const relay = root.getObjectByName('sheni-ulam-relay-flag');
+    // Keep the view/era/reading logic intact while replacing DOM controls and rendering.
+    const film = Object.assign(Object.create(CinematicFlythrough.prototype), {
+      engine: { scene, visibility: { setEra() {} }, focusShadow() {} },
+      ground: new WalkGround(), feet: [0, 0, 0], keys: new Set(), deterministic: true,
+      clearExploreWallClamp() {}, setUndergroundVaultMode() {}, applyFilm() {},
+      currentMode: 'cinematic', era: 'bayis_shlishi', serial: 0, crimsonInspectionSerial: -1,
+      crimsonReading: DEFAULT_SHITTAH.yomKippurUlamCrimsonStrip,
+    });
+    film.setShittah(DEFAULT_SHITTAH);
+    film.setEra(era);
     eras.update(0);
-    assert.equal(strip.visible, true);
+    assert.ok(!strip.visible && !relay.visible, 'ordinary weekday');
+    film.setEra('bayis_shlishi');
+    const flags = { ...DEFAULT_SHITTAH, yomKippurUlamCrimsonStrip: 'relay_flags_no_strip' };
+    film.setShittah(flags);
+    assert.ok(!scene.userData.crimsonStripPlacement);
+    film.setEra(era);
+    eras.applyShittah(flags);
+    eras.update(0);
+    assert.ok(relay.visible && !strip.visible, 'deferred drawer selection');
+    film.setShittah(DEFAULT_SHITTAH);
+    eras.applyShittah(DEFAULT_SHITTAH);
+    eras.update(0);
+    assert.ok(strip.visible && !relay.visible, 'drawer toggle without camera focus');
     eras.setSequenceActive(true);
     assert.equal(strip.visible, false);
-    scene.userData.crimsonStripPlacement = false;
     eras.setSequenceActive(false);
+    film.serial++;
+    film.update(0);
+    eras.update(0);
+    assert.equal(strip.visible, false);
+    film.setShittah({ yomKippurUlamCrimsonStrip: DEFAULT_SHITTAH.yomKippurUlamCrimsonStrip });
+    eras.update(0);
+    assert.equal(strip.visible, true);
+    film.setEra('bayis_shlishi');
+    eras.update(0);
+    assert.equal(strip.visible, false);
     if (era === 'bayis_sheni_ezra') {
       for (const [duchanSteps, y] of [['r_eliezer', 15.5], ['tanna_kamma', 17.54], ['r_eliezer', 15.5]]) {
         eras.applyShittah({ ...DEFAULT_SHITTAH, duchanSteps });
@@ -241,11 +296,32 @@ try {
       const doors = root.getObjectByName('copy: Ulam: heichal_doors');
       near(doors.scale.z, 1);
       eras.applyShittah({ ...DEFAULT_SHITTAH, rishonDevirDoorposts: 'ralbag_rectangular' });
-      near(doors.scale.z, 0.5);
+      near(doors.scale.z, 1);
+      const contact = root.getObjectByName('rishon-veil-contact');
+      const free = root.getObjectByName('rishon-veil-free');
+      const poleY = poles.getCenter(new T.Vector3()).y / AMAH;
+      assert.ok(isDrawn(contact) && !isDrawn(free));
+      for (const side of [-1, 1]) {
+        const atTip = new T.Vector3(RISHON_VEIL_X + 1, poleY, side * 1.32);
+        const ray = new T.Raycaster(atTip, new T.Vector3(-1, 0, 0));
+        const hits = name => ray.intersectObjects(pieces.filter(p => p.name.startsWith(name))
+          .map(({ geo }) => new T.Mesh(geo)), false);
+        near(hits(contact.name)[0]?.point.x, RISHON_VEIL_X + 0.11, 'press at copied pole height', 0.01);
+        // Without a pressing pole, the ordinary fold continues across its former height.
+        const freeX = hits(free.name)[0].point.x;
+        for (const dy of [-0.5, 0.5]) {
+          ray.ray.origin.y = poleY + dy;
+          near(hits(free.name)[0].point.x, freeX, 'unpressed cloth', 0.01);
+        }
+      }
+      eras.applyShittah({ ...DEFAULT_SHITTAH, evenHashtiyah: 'rambam_west' });
+      assert.ok(!isDrawn(contact) && isDrawn(free));
+      eras.applyShittah(DEFAULT_SHITTAH);
+      assert.ok(isDrawn(contact) && !isDrawn(free));
       assert.ok(pieces.some(({ source, box }) => source === 'paroches' && Math.abs(box.min.x - RISHON_VEIL_X) < 0.3
         && box.min.z <= 0 && box.max.z >= 0 && box.min.y < 0.1));
       const rect = pieces.filter(p => p.name.startsWith('rishon-jambs-rectangular'));
-      for (const [x, half] of [[-113.5, 2], [-71, 2.5]]) {
+      for (const [x, half] of [[-114.06, 3], [-112.998, 3], [-71, 5]]) {
         const jambs = rect.filter(({ box: b }) => b.min.x < x && b.max.x > x && b.min.y < 1);
         assert.equal(jambs.length, 2);
         for (const { box: b } of jambs) near(Math.min(Math.abs(b.min.z), Math.abs(b.max.z)), half);
@@ -264,10 +340,29 @@ try {
         const positions = Array.from({ length: 50 }, (_, i) => {
           const m = new T.Matrix4();
           batch.getMatrixAt(i, m);
-          return new T.Vector3().setFromMatrixPosition(m);
+          const pos = new T.Vector3().setFromMatrixPosition(m);
+          if (Math.abs(pos.z) > 6) {
+            const arch = new T.Vector3(0, -1, 0).transformDirection(m);
+            near(arch.z, Math.sign(pos.z), 'outward linen clasp');
+          }
+          return pos;
         });
         for (const s of [-1, 1]) assert.ok(positions.filter(p => s * p.z > 6 && p.y < 10).length >= 14);
         assert.equal(positions.filter(p => Math.abs(p.z) < 5).length, 18);
+      }
+      const cut = root.getObjectByName('kersim-cutaway').levels[0].object.children[0];
+      assert.equal(cut.count, 50);
+      const roll = pieces.find(({ mat, box: b }) => mat.name === 'era-yerios' && b.min.y > 7 && b.max.y < 8.5 && b.min.z > 6);
+      assert.ok(roll);
+      const tube = new T.Mesh(roll.geo);
+      for (let i = 39; i < cut.count; i++) {
+        const m = new T.Matrix4();
+        cut.getMatrixAt(i, m);
+        const arch = new T.Vector3(0, -1, 0).transformDirection(m);
+        const origin = new T.Vector3().setFromMatrixPosition(m).addScaledVector(arch, 0.06);
+        const [hit] = new T.Raycaster(origin, arch.clone().negate()).intersectObject(tube);
+        near(hit?.distance, 0.08, 'rolled clasp on outer surface ' + i, 0.04);
+        assert.ok(hit.face.normal.dot(arch) > 0.8, 'rolled clasp faces out');
       }
     }
     console.log('PASS', era, 'built vessels and architecture');

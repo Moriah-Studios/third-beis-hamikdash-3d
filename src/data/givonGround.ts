@@ -55,10 +55,15 @@ export function givonTunnelFloor(x: number, z: number, height: number): number |
 }
 
 type Point = readonly [x: number, z: number]
+const stairApproach = (offset: number): Point => {
+  const a = givonStairAngle(0.5)
+  return [pool.x + (pool.radius + offset) * Math.cos(a), pool.z + (pool.radius + offset) * Math.sin(a)]
+}
 
 /** The beaten paths: from the gate of the Chatzer round to the head of the pool stairs, on into the town, and down the east slope. */
 export const GIVON_PATHS: readonly (readonly Point[])[] = [
-  [[-37, 0], [-8, 2], [16, 10], [31, 34], [22, 62], [-10, 84], [-50, 98], [-84, 111], [-101, 118]],
+  [[-37, 0], [-8, 2], [16, 10], [31, 34], [22, 62], [-10, 84], [-50, 98], [-84, 111], [-101, 118],
+    [-100, 106], [-112, 102], [-122, 102], stairApproach(3), stairApproach(0.1)],
   [[-101, 118], [-86, 138], [-104, 153], [-140, 155], [-168, 146], [-178, 122], [-200, 104]],
   [[-104, 153], [-108, 182], [-128, 214], [-120, 270]],
   [[16, 10], [48, 28], [80, 62], [112, 58], [140, 20], [196, 8], [262, 40], [340, 66]],

@@ -1278,7 +1278,6 @@ const evenHashtiyahDx = (reading: ShittahOptions): number =>
 function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadWall = true): Solid[] {
   const dx = evenHashtiyahDx(reading);
   const { dais, shade, goldWork, innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, shulchanRowsZ, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.bayis_rishon;
-  const doorHalf = reading.rishonDevirDoorposts === 'ralbag_rectangular' ? 2.5 : 5;
   const [court, floor] = [0.06, 0.08];
   return [
     ...SHARED_APPROACHES,
@@ -1299,8 +1298,8 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
     // The House with the Yatzi'a round it, then its rooms from the east.
     body(h.x0 - 7, -58, 10, 16, 0, 30), body(h.x0 - 7, -58, -16, -10, 0, 30),
     body(h.x0 - 7, h.x1, 16, 23, 0, 15), body(h.x0 - 7, h.x1, -23, -16, 0, 15), body(h.x0 - 7, -134, -10, 10, 0, 30),
-    ...wall('z', -10, 10, -74, h.x1, 0, 30, [{ a: -doorHalf, b: doorHalf, to: 20 }]),
-    body(-114, -113, -10, 10, 0, 30),
+    ...wall('z', -10, 10, -74, h.x1, 0, 30, [{ a: -5, b: 5, to: 20 }]),
+    ...wall('z', -10, 10, -114, -113, 0, 30, [{ a: -3, b: 3, to: 10 }]),
     body(RISHON_VEIL_X - 0.15, RISHON_VEIL_X + 0.17, -4.6, 4.6, floor, 10.2),
     slab(h.x1, -57, -10, 10, 0.12), slab(-134, h.x1, -10, 10, floor),
     ...[-7.6, 7.6].map((z) => drum(pillarX, z, 2.6, 0, 23)),
@@ -1983,9 +1982,8 @@ function mokedUndergroundSolids(floor: number): Solid[] {
     // Moked perimeter walls (south arch open at x ∈ [-85, -75]; north wall clears Landing 1 & Flight 2 headroom below y = 17.8).
     body(-92, -89.8, -79.4, -57, floor, 50),
     body(-70.2, -68, -79.4, -57, floor, 50),
-    body(-92, -89.0, -79.4, -77.2, floor, 50),
-    body(-89.0, -70.2, -79.4, -77.2, MOKED_TURN.soffit, 50),
-    body(-70.2, -68, -79.4, -77.2, floor, 50),
+    ...wall('x', -92, -68, -79.4, -77.2, floor, 50,
+      [{ a: MOKED_TURN.holes[0][0], b: MOKED_TURN.holes[1][1], to: MOKED_TURN.soffit }]),
     ...wall('x', -92, -68, -59.2, -57, floor, 50, [{ a: -85, b: -75, to: 34 }]),
     // Four corner kitonos partition walls (open 2.6-amah doorways), central hearth drum, and stone ledges.
     ...[-1, 1].flatMap((side) => [-1, 1].flatMap((half) => {
@@ -2007,7 +2005,8 @@ function mokedUndergroundSolids(floor: number): Solid[] {
     body(-89.8, -88.1, -70.9, -65.5, y, y + 0.8),
     body(-71.9, -70.2, -70.9, -65.5, y, y + 0.8),
     // Stairwell east curb balustrade.
-    body(-86.2, -85.95, -76.23, -71.75, y, y + 1.6),
+    body(-86.2, -85.95, -76.15, -71.75, y, y + 1.6),
+    body(-86.2, -85.4, -76.4, -76.15, y, y + 1.6),
     body(-85, MOKED_TURN.holes[1][1], -76.4, -76.15, y, y + 1.6),
     // Flight 1 (S->N), Landing 1, Flight 2 (W->E), Landing 2, Flight 3 (E->W), Landing 3.
     { ...slope('z', -71.75, -76.7, y, 12.45, -88.8, -86.2), base: 11.65 },
@@ -2597,7 +2596,7 @@ function groundOf(
   const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}:${reading.ezrasNashimGallery}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
   const mishkanExtra = era === 'mishkan' || era === 'givon' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
-  const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}:${reading.rishonDevirDoorposts}` : '';
+  const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}` : '';
   const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanExtra}${rishonExtra}`;
   let solids = eraGrounds.get(key);
   if (!solids) {
@@ -3905,6 +3904,17 @@ export class CinematicFlythrough {
   }
 
   private crimsonInspectionSerial = -1;
+  private crimsonReading = DEFAULT_SHITTAH.yomKippurUlamCrimsonStrip;
+
+  /** A drawer selection can arrive before the Second House finishes loading. */
+  private setCrimsonInspection(active: boolean): void {
+    this.crimsonInspectionSerial = active ? this.serial : -1;
+    if (active && (this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra')) {
+      this.engine.scene.userData.crimsonStripPlacement = true;
+    } else {
+      delete this.engine.scene.userData.crimsonStripPlacement;
+    }
+  }
 
   /** Fly to a point of interest. Returns false for an unknown id. */
   flyToPoi(poiId: string): boolean {
@@ -3925,14 +3935,9 @@ export class CinematicFlythrough {
     this.setMode('explore');
     this.isWalking = false;
     this.startFlight(position, target, fov);
-    // Match the Ulam strip study camera in shittos and sourcesView. The HUD
-    // retires its focus on the next view serial, as does the temporary exhibit.
-    if ((this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra')
-        && Math.abs(this.ground.amosX(target[0]) + 51) < 0.01
-        && Math.abs(target[1] / this.amahMeters - 34) < 0.01 && Math.abs(target[2]) < 0.01 && fov === 56) {
-      this.crimsonInspectionSerial = this.serial;
-      this.engine.scene.userData.crimsonStripPlacement = true;
-    }
+    // Sources can focus the Ulam without changing a reading, including during an era load.
+    this.setCrimsonInspection(Math.abs(this.ground.amosX(target[0]) + 51) < 0.01
+      && Math.abs(target[1] / this.amahMeters - 34) < 0.01 && Math.abs(target[2]) < 0.01 && fov === 56);
   }
 
   /** Play a multi-waypoint eye-level glide (e.g. Pilgrim's Ascent) in world metres. Any pointer/key input cancels it. */
@@ -4002,6 +4007,9 @@ export class CinematicFlythrough {
     ];
     this.era = era;
     this.ground.setEra(era);
+    if (this.crimsonInspectionSerial !== -1) {
+      this.setCrimsonInspection(this.crimsonInspectionSerial === this.serial && (era === 'bayis_sheni' || era === 'bayis_sheni_ezra'));
+    }
     this.engine.visibility.setEra(era);
     this.currentTime = 0;
     // The shadow map follows the rooms of the new era.
@@ -4287,6 +4295,11 @@ export class CinematicFlythrough {
   /** Walk on the ground that the scene shows. Options that are left out stay as they are. */
   setShittah(options: Partial<ShittahOptions>): void {
     this.ground.setShittah(options);
+    // The drawer also sends full snapshots for unrelated edits and on ordinary startup.
+    const reading = options.yomKippurUlamCrimsonStrip;
+    const inspecting = reading !== undefined && (reading !== this.crimsonReading || Object.keys(options).length === 1);
+    if (reading !== undefined) this.crimsonReading = reading;
+    if (inspecting || this.crimsonInspectionSerial !== -1) this.setCrimsonInspection(inspecting);
     this.lastClampEra = null;
     // Something new stands in his place, or the floor under him is gone.
     if (this.isWalking && !this.ground.holds(this.feet)) this.setWalking(true);
@@ -4786,8 +4799,7 @@ export class CinematicFlythrough {
   /** Advance the interactive loop. Frame capture uses `seek` instead. */
   update(dt: number, glideTime?: number): void {
     if (this.crimsonInspectionSerial !== -1 && this.crimsonInspectionSerial !== this.serial) {
-      this.crimsonInspectionSerial = -1;
-      delete this.engine.scene.userData.crimsonStripPlacement;
+      this.setCrimsonInspection(false);
     }
     if (this.keys.size && cameraMoveKeysBlocked()) this.keys.clear();
     if (this.currentMode === 'cinematic') {

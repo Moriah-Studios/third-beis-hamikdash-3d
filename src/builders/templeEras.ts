@@ -3863,6 +3863,11 @@ class Workshop {
     if (options.chelGeometry !== undefined) {
       setVariant('sheni-chel-rampart', options.chelGeometry === 'rambam_rampart');
     }
+    if (options.evenHashtiyah !== undefined) {
+      const west = options.evenHashtiyah === 'rambam_west';
+      setVariant('rishon-veil-contact', !west);
+      setVariant('rishon-veil-free', west);
+    }
     if (options.rishonDevirDoorposts !== undefined) {
       const rect = options.rishonDevirDoorposts === 'ralbag_rectangular';
       setVariant('rishon-jambs-chamfered', !rect);
@@ -4378,7 +4383,7 @@ function withDefaultCheruvPose(parts: readonly THREE.Object3D[], copy: () => THR
 }
 
 /** The Aron with the Luchos, the Kapores and its two winged Cheruvim. The poles run east to west. */
-function aron(w: Workshop, at: V3, inTent = false): void {
+function aron(w: Workshop, at: V3, inTent = false): THREE.Group {
   // The Luchos and the Sefer Torah are one part with the Aron, from the same anchor, so every Ark that stands has them.
   const parts = w.store.parts('Aron HaBris', 'Kapores', 'Kapores cheruv', 'Luchos and Sefer Torah');
   const ark = withDefaultCheruvPose(parts, () => w.exhibit(parts, ARON.position, { at }));
@@ -4395,6 +4400,7 @@ function aron(w: Workshop, at: V3, inTent = false): void {
   badim.name = 'copy: permanent Aron badim';
   badim.position.sub(ark.position);
   ark.add(badim);
+  return badim;
 }
 
 const SHULCHAN_PARTS = ['Shulchan', 'Senifim', 'Kanim', 'Lechem HaPanim', 'Bazichei Levonah'] as const;
@@ -4883,8 +4889,8 @@ function horns(w: Workshop, mat: THREE.Material, x0: number, x1: number, y: numb
  * `half` and an edge that leaves `open` amos free on each side of the middle. The woven picture runs
  * over the whole width once, and over the height `tiers` times.
  */
-function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: number, half: number, open: number, { tiers = 1, depth = 0.3, z0 = 0, badim = false } = {}): void {
-  const [cols, rows] = [72, badim ? 56 : 12];
+function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: number, half: number, open: number, { tiers = 1, depth = 0.3, z0 = 0, badimY = 0 } = {}): void {
+  const [cols, rows] = [72, badimY ? 56 : 12];
   const tall = (y1 - y0) / tiers;
   for (const s of signs) {
     for (const face of mat === w.m.tapestry ? signs : [1]) for (let tier = 0; tier < tiers; tier++) {
@@ -4896,8 +4902,8 @@ function drape(w: Workshop, mat: THREE.Material, x: number, y0: number, y1: numb
         o.y = y0 + (tier + v) * tall;
         o.z = z0 + s * (half + (open - half) * u);
         if (!open) o.x = lerp(x, o.x, Math.min(1, (1 - u) * 8));
-        if (badim) {
-          const r = Math.hypot(Math.abs(o.z) - 1.32, o.y - y0 - 0.675);
+        if (badimY) {
+          const r = Math.hypot(Math.abs(o.z) - 1.32, o.y - badimY);
           o.x = lerp(x + 0.11, o.x, THREE.MathUtils.smoothstep(r, 0.15, 0.44));
         }
         o.u = 0.5 - (face * s * (1 - u)) / 2;
@@ -5946,6 +5952,11 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
   const folds = (t: number, n: number): number => 0.5 + 0.5 * Math.sin(t * TAU * n + 0.9 * Math.sin(t * TAU * n * 0.23));
   const [west, east, half] = [x0 - 1.06, x1 + 1, 6.05];
 
+  const rollBays = 8;
+  const rollSag = (t: number): number => 0.09 * Math.abs(Math.sin(t * rollBays * Math.PI));
+  const rollRadius = (t: number, r: number): number => r * (1 - 0.2 * Math.abs(Math.cos(t * rollBays * Math.PI)) ** 6);
+  const linenRoll = { y: 8.12, z: half + 0.02 + within(linenTop - 8.16), radius: 0.2, a: x0 - 1.1, b: x1 + 0.4 };
+
   // --- The Yeri'os ------------------------------------------------------------------------
   const linen = ({ wool, woolBack }: Hang): void => {
     const k = w.kit;
@@ -5953,17 +5964,25 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
     // The plank tops consume one amah each with Rashi, none with the taper.
     const shoulder = wool === HANGS.rashi.wool ? 6 : 5;
     const seamX = ERA_LAYOUT.mishkan.parochesX;
+    const hemAt = (side: number): number => cutaway && side > 0 ? 8.16 : wool;
+    const dropZ = (drop: number, d: number, t: number): number => half - 0.02 + within(drop) + 0.05 * folds(t, 21) * d;
     const places = range(50).map(i => {
       const u = (i + 0.5) * 28 / 50 - 14;
       const side = Math.sign(u);
       const drop = Math.abs(u) - shoulder;
       if (drop <= 0) return mx([seamX, Math.abs(u) < 5 ? top - 0.08 : linenTop, u]);
-      // In the cutaway, gather the remainder into the rolled southern hem.
-      if (cutaway && side > 0 && drop > linenTop - 8.16) {
-        const turn = TAU * (drop - 2) / 6;
-        return mx([seamX, 8.12 + 0.22 * Math.cos(turn), half + 0.02 + within(linenTop - 8.16) + 0.22 * Math.sin(turn)], [turn, 0, 0]);
+      // The arch projects along local -Y. Turn it out through the loops on the cloth surface.
+      const height = linenTop - hemAt(side);
+      if (cutaway && side > 0 && drop > height) {
+        const { y, z, radius, a, b } = linenRoll;
+        const t = (seamX - a) / (b - a);
+        const turn = TAU * (drop - height) / (14 - shoulder - height);
+        const r = rollRadius(t, radius) + 0.02;
+        return mx([seamX, y - rollSag(t) + r * Math.cos(turn), z + r * Math.sin(turn)], [turn + Math.PI, 0, 0]);
       }
-      return mx([seamX, linenTop - 0.03 - drop, side * (half - 0.04 + within(drop))], [side * Math.PI / 2, 0, 0]);
+      const start = west - 0.04 - within(drop);
+      const t = (seamX - start) / (x1 + 0.4 - start);
+      return mx([seamX, linenTop - 0.03 - drop, side * (dropZ(drop, drop / height, t) + 0.02)], [-side * Math.PI / 2, 0, 0]);
     });
     repeated(w, cutaway ? 'kersim-cutaway' : 'kersim', places, (add) => {
       const clasp = new Sculpt();
@@ -5973,13 +5992,13 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
       for (const s of signs) add(m.wool, new THREE.TorusGeometry(0.085, 0.018, 5, 12).rotateX(Math.PI / 2).translate(s * 0.24, 0.02, 0));
     });
     for (const s of signs) {
-      const hem = cutaway && s > 0 ? 8.16 : wool;
+      const hem = hemAt(s);
       const cols = cutaway ? (s > 0 ? 60 : 24) : 40;
       k.add(m.yerios, sheetOf(5, cols, v3(0, 0, s), (d, t, o) => {
         const drop = d * (linenTop - hem);
         o.x = lerp(west - 0.04 - within(drop), x1 + 0.4, t);
         o.y = linenTop - 0.03 - drop;
-        o.z = s * (half - 0.02 + within(drop) + 0.05 * folds(t, 21) * d);
+        o.z = s * dropZ(drop, d, t);
         o.u = (o.x - x1) / YERIAH;
         o.v = (o.y - wool) / YERIAH;
       }), false);
@@ -6102,12 +6121,12 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
   if (cutaway) {
     const [k, roof] = [w.kit, linenTop];
     const roll = (mat: THREE.Material, y: number, z: number, r: number, [a, b]: readonly [number, number], turn: number): void => {
-      const bays = 8;
+      const bays = rollBays;
       const path = range(bays * 6 + 1).map((i) => {
         const t = i / (bays * 6);
-        return v3(lerp(a, b, t), y - 0.09 * Math.abs(Math.sin(t * bays * Math.PI)), z);
+        return v3(lerp(a, b, t), y - rollSag(t), z);
       });
-      k.add(mat, new Sculpt().tube(path, (t, q) => r * (1 - 0.2 * Math.abs(Math.cos(t * bays * Math.PI)) ** 6) * (1 + 0.07 * Math.sin(q * 3 + t * 40)), 12, {
+      k.add(mat, new Sculpt().tube(path, (t, q) => rollRadius(t, r) * (1 + 0.07 * Math.sin(q * 3 + t * 40)), 12, {
         uv: (t, q) => [(lerp(a, b, t) - x1) / YERIAH, turn + (q / TAU) * ((TAU * r) / YERIAH)],
       }).build(), false);
       for (const i of range(bays + 1)) {
@@ -6116,7 +6135,7 @@ function coverings(w: Workshop, x0: number, x1: number, top: number, cutaway = f
         k.rod(m.rope, [x, y - r * 0.8, z + r * 0.3], [x + 0.06, y - r * 0.8 - 0.4, z + r * 0.5], 0.025, 4);
       }
     };
-    roll(m.yerios, 8.12, half + 0.02 + within(roof - 8.16), 0.2, [x0 - 1.1, x1 + 0.4], 0.1);
+    roll(m.yerios, linenRoll.y, linenRoll.z, linenRoll.radius, [linenRoll.a, linenRoll.b], 0.1);
     roll(m.goat, 8.92, half + 0.16 + out(roof - 9), 0.24, [west - 0.35, east], 0);
   }
 
@@ -9586,11 +9605,6 @@ function hillOfMoriah(w: Workshop, court: Area): void {
 function gildedDoors(w: Workshop, at: V3, { source, gold = false }: { source?: string; gold?: boolean } = {}): void {
   const { room } = w.store;
   const doors = w.exhibit(w.store.parts('Ulam: heichal_doors'), [-66, 10, 0], { at }, 1, source);
-  if (gold) w.onShittah(({ rishonDevirDoorposts }) => {
-    // The door leaves and lintel fit Ralbag’s five-amah opening.
-    doors.scale.z = rishonDevirDoorposts === 'ralbag_rectangular' ? 0.5 : 1;
-    doors.updateMatrix();
-  });
   doors.traverse(o => {
     // Shlomo overlaid the whole House with gold (I Melachim 6:22). The bare stone behind the doors is told of the Second House.
     if (gold && o.name === 'heichal-wall-behind-doors') o.visible = false;
@@ -10123,15 +10137,16 @@ function buildRishon(store: Store): BuiltEra {
         vk.rod(heichalGold, [hx, 20, -5], [hx, 20, 5], 0.16, 8);
       }
     });
-    // Ralbag reads fractions of the twenty-amah wall. Fill the entire reveal.
+    // Ralbag and Malbim count doorways from outside. Plain posts preserve both clear widths.
     w.variant('rishon-jambs-rectangular', false, () => {
       const vk = w.kit;
       for (const side of signs) {
-        const [a, b] = side < 0 ? [-3.02, -2] : [2, 3.02];
-        const [c, d] = side < 0 ? [-5, -2.5] : [2.5, 5];
-        vk.slab(devirGold, -114.08, -112.995, floor, 10, a, b);
-        // The borrowed mouldings start at both wall faces. Stop the reveal flush with them.
-        vk.slab(heichalGold, -74, -68, floor - 0.04, 20.02, c, d);
+        const [a, b] = side < 0 ? [-3.18, -3] : [3, 3.18];
+        const [c, d] = side < 0 ? [-5.18, -5] : [5, 5.18];
+        vk.slab(devirGold, -114.12, -114, floor, 10, a, b);
+        vk.slab(devirGold, -113, -112.995, floor, 10, a, b);
+        // Join the gilded lips already framing the Heichal reveal.
+        vk.slab(heichalGold, -73.82, -68.02, floor, 20, c, d);
       }
       vk.slab(devirGold, -114.12, -112.96, 10, 10.72, -3, 3);
       vk.slab(heichalGold, -74.12, -67.88, 20.06, 20.75, -5, 5);
@@ -10139,9 +10154,13 @@ function buildRishon(store: Store): BuiltEra {
   });
   // The doors of the Heichal are 20 high, as in the Third model. The wall there is at x = -66.
   gildedDoors(w, [hx1, 0, 0], { gold: true });
+  const badim = aron(w, [-124, floor + 0.125, 0]);
+  badim.updateWorldMatrix(true, true);
+  const badimY = new THREE.Box3().setFromObject(badim, true).getCenter(new THREE.Vector3()).y / AMAH;
   w.about('paroches', () => {
-    // The closed veil rests against the two pole tips (I Melachim 8:8, Yoma 54a).
-    drape(w, m.tapestry, RISHON_VEIL_X, floor, 10.2, 4.6, 0, { depth: 0.28, badim: true });
+    // The poles press the closed veil (I Melachim 8:8, Yoma 54a) only at the central placement.
+    w.variant('rishon-veil-contact', true, () => drape(w, m.tapestry, RISHON_VEIL_X, floor, 10.2, 4.6, 0, { depth: 0.28, badimY }));
+    w.variant('rishon-veil-free', false, () => drape(w, m.tapestry, RISHON_VEIL_X, floor, 10.2, 4.6, 0, { depth: 0.28 }));
     k.rod(m.gold, [RISHON_VEIL_X, 10.35, -5], [RISHON_VEIL_X, 10.35, 5], 0.09, 10);
     for (const s of signs) {
       k.add(m.gold, new THREE.SphereGeometry(0.14, 10, 8).translate(RISHON_VEIL_X, 10.35, s * 5.04), false);
@@ -10177,7 +10196,6 @@ function buildRishon(store: Store): BuiltEra {
 
   // --- Devir: the Aron on the Even HaShtiyah, under the Cheruvim of Shlomo --------------------
   const evenStand = w.exhibit(store.parts('Kodesh HaKodashim: even_hashtiyah'), [-124, 10, 0], { at: [-124, floor, 0] });
-  aron(w, [-124, floor + 0.125, 0]);
   // The Luchos and the Sefer Torah are in the Aron (above). Only the other relics stand beside it.
   w.exhibit(store.parts('Tzintzenes HaMan', 'Mateh Aharon'), [-124, 10, 0], { at: [-124, floor, 0] });
   // Each Cheruv is ten amos from wing tip to wing tip and five from the middle. Together they span the 20 amos of the Devir, and the tips meet at z = 0.
@@ -16762,7 +16780,8 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   k.slab(m.dark, keyX - 0.5, keyX + 0.5, pit, y - 0.02, keyZ - 0.54, keyZ - 0.5);
   k.slab(m.dark, keyX - 0.5, keyX + 0.5, pit, y - 0.02, keyZ + 0.5, keyZ + 0.54);
   // Stone curb balustrade guarding the east and north sides of the stairwell cutout.
-  k.slab(m.shish, -86.2, -85.95, y, y + 1.6, -76.23, -71.75);
+  k.slab(m.shish, -86.2, -85.95, y, y + 1.6, -76.15, -71.75);
+  k.slab(m.shish, -86.2, -85.45, y, y + 1.6, -76.4, -76.15);
   k.slab(m.shish, -85, stairHoles[1][1], y, y + 1.6, -76.4, -76.15);
   mokedUndergroundPassage(w, floor);
   k.wall(m.limestone, 'x', x0, x1, z0, z0 + t, floor, top,
@@ -16936,7 +16955,8 @@ function beisHaMoked(w: Workshop, wall: number, floor: number): void {
     const [inLo, inHi] = northRoom ? [lo, hi - 0.4] : [lo + 0.4, hi];
     k.slab(shaded, inWest, inWest + (side < 0 ? 0.16 : 0.05), y, y + 7, inLo, inHi);
     k.slab(shaded, inEast - (side < 0 ? 0.05 : 0.16), inEast, y, y + 7, inLo, inHi);
-    k.slab(shaded, inWest, inEast, y, y + 7, northRoom ? inLo : inHi - 0.16, northRoom ? inLo + 0.16 : inHi);
+    // The NW room opens over Flight 1. A lining across its back would cut through the stairwell.
+    if (!northRoom || side > 0) k.slab(shaded, inWest, inEast, y, y + 7, northRoom ? inLo : inHi - 0.16, northRoom ? inLo + 0.16 : inHi);
     k.slab(shaded, inWest, inEast, y + 6.9, y + 7, inLo, inHi);
     if (northRoom && side < 0) {
       // NW doorway over the first flight toward Beis HaTevilah.
