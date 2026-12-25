@@ -37,7 +37,7 @@ import {
   ULAM,
   type Bounds,
 } from '../data/dimensions';
-import { ERA_LAYOUT, type TempleEraId } from '../data/eraLayout';
+import { ERA_LAYOUT, MOKED_TURN, type TempleEraId } from '../data/eraLayout';
 import { huldahCeiling, huldahLayout } from '../builders/huldahInteriors';
 import { EZRAS_NASHIM_THIRD } from '../specs/shittos';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
@@ -121,7 +121,9 @@ export const MOKED_TADI = {
 } as const;
 const MOKED_AMOS: Bounds[] = [
   { x: [-89.8, -70.2], y: [16.05, 49], z: [-77.2, -59.2] },
-  { x: [-88.8, -86.2], y: [12.45, 15.2], z: [-79, -71.75] },
+  ...MOKED_TURN.holes.map(([west, east, north, south], i): Bounds => ({
+    x: [west, east], y: [i ? 2.85 : MOKED_TURN.landing, i ? MOKED_TURN.soffit : 23], z: [north, south],
+  })),
   { x: [-86.2, -73], y: [2.85, 14.8], z: [-79, -76.4] },
   { x: [-73, -70.4], y: [2.85, 8.8], z: [-79, -73.6] },
   { x: [-91, -73], y: [-8.55, 8.8], z: [-76.2, -73.6] },
@@ -800,7 +802,7 @@ export class PortalVisibilityGraph {
           id: 'sheni-paroches-single',
           a: CELL_HEICHAL,
           b: CELL_DEVIR,
-          polygon: makeYZPortal(-113.5, lv.ulam, ceilTop, TRAKSIN_CLEAR_EDGE - TRAKSIN_GATHER, 10, s),
+          polygon: makeYZPortal(-113.5, lv.ulam, ceilTop, -10, -TRAKSIN_CLEAR_EDGE + TRAKSIN_GATHER, s),
           enabled: true,
         });
       }
@@ -875,13 +877,7 @@ export class PortalVisibilityGraph {
         id: `rishon-window-${side}-${i}`, a: CELL_AZARAH, b: CELL_HEICHAL, enabled: true,
         polygon: makeXYPortal(-111.5 + i * 8, -108.5 + i * 8, 20, 26, side * 10, s),
       });
-      addEdge({
-        id: 'rishon-devir-doors',
-        a: CELL_HEICHAL,
-        b: CELL_DEVIR,
-        polygon: makeYZPortal(-114, 0, 14, -2.5, 2.5, s),
-        enabled: true,
-      });
+      // The closed veil occludes the Devir even with both olivewood leaves open.
     } else {
       // Mishkan / Shiloh / Givon
       const plan = era === 'shiloh' ? ERA_LAYOUT.shiloh : ERA_LAYOUT.mishkan;

@@ -89,6 +89,21 @@ export function secondTempleUlamTopAt(x: number, reading: UlamRovadinReading = '
   }
   return null
 }
+// I Melachim 8:8. The hanging veil lies just west of the one-amah partition.
+export const RISHON_VEIL_X = -114.85
+
+// Middos 1:6, pre-Herodian corner chambers. Footprints are illustrative.
+export const EZRA_MOKED_ROOMS = [
+  [-89, -83, -74.5, -69.5, 's'], [-77, -71, -74.5, -69.5, 's'],
+  [-89, -83, -65.5, -60.5, 'n'], [-77, -71, -65.5, -60.5, 'n'],
+] as const
+
+// The open well turns east for seven more treads before the vault can safely start.
+export const MOKED_TURN = {
+  holes: [[-88.8, -86.2, -79, -71.75], [-86.2, -86.2 + 7 * 0.55, -79, -76.4]],
+  landing: 12.45, soffit: 17.8, openTreads: 7,
+} as const
+
 const secondTempleLevels = { chel: 0, nashim: 6, yisrael: 13.5, kohanim: 16, ulam: 22 } as const
 const secondTemplePlan = {
   levels: secondTempleLevels,
@@ -124,11 +139,11 @@ export const ERA_LAYOUT = {
     sea: [-38, 0, 46],
     // Menachos 98b–99a. Outer rows leave 2½ amos clear to the ±10 walls (Menorah span 2, Shulchan width 1).
     rowsX: [-111, -108, -105, -102, -99],
-    rowsZ: [3.05, 6.5],
+    rowsZ: [2.3, 6.5],
     shulchanRowsZ: [-3.05, -7],
     vesselsX: -103.5,
-    vesselsZ: 4.75,
-    menorahZ: 4.75,
+    vesselsZ: 4.4,
+    menorahZ: 4.4,
     shulchanZ: -5,
     incenseX: -96,
     pillarX: -55.5,

@@ -319,6 +319,21 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   tamidMenorahInterleave: 'tiferes_five_pause_two',
 }
 
+// Yoma 51b–52a. Both northern approaches presuppose R’ Yose’s single curtain.
+export const SHITTAH_COUPLINGS = {
+  yomKippurHeichalRoute: {
+    center_altar_shulchan: { sheniParochesCount: 'r_yose_single' },
+    north_shulchan_wall: { sheniParochesCount: 'r_yose_single' },
+  },
+} as const
+
+export function coupledShittah(reading: ShittahOptions): ShittahOptions {
+  const route = reading.yomKippurHeichalRoute
+  return route && route !== 'south_altar_menorah'
+    ? { ...reading, ...SHITTAH_COUPLINGS.yomKippurHeichalRoute[route] }
+    : reading
+}
+
 /** Every control, in the order of `SHITTAH_CONTROLS`. */
 export const SHITTAH_KEYS = Object.keys(DEFAULT_SHITTAH) as readonly (keyof ShittahOptions)[]
 

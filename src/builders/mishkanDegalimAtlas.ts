@@ -770,18 +770,21 @@ function drawEmblem(ctx: CanvasRenderingContext2D, id: TribalDegelSpec['id'], cx
       ctx.lineTo(-0.17, 0.02);
       ctx.closePath();
       outlineFill(ivory, darkInk, 0.016);
-      // Branching antlers
-      ctx.strokeStyle = gold;
-      ctx.lineWidth = 0.020;
+      // Naftali’s ayalah (Bereishis 49:21) is a hind. Taper the muzzle and ears.
       ctx.beginPath();
-      ctx.moveTo(-0.16, -0.14);
-      ctx.lineTo(-0.11, -0.27);
-      ctx.lineTo(-0.04, -0.29);
-      ctx.moveTo(-0.13, -0.21);
-      ctx.lineTo(-0.05, -0.22);
-      ctx.moveTo(-0.18, -0.13);
-      ctx.lineTo(-0.23, -0.24);
-      ctx.stroke();
+      ctx.moveTo(-0.21, -0.09);
+      ctx.quadraticCurveTo(-0.33, -0.12, -0.30, -0.16);
+      ctx.lineTo(-0.20, -0.19);
+      ctx.quadraticCurveTo(-0.18, -0.24, -0.19, -0.27);
+      ctx.quadraticCurveTo(-0.13, -0.24, -0.14, -0.19);
+      ctx.quadraticCurveTo(-0.10, -0.23, -0.055, -0.22);
+      ctx.quadraticCurveTo(-0.07, -0.17, -0.12, -0.16);
+      ctx.lineTo(-0.10, -0.13);
+      outlineFill(ivory, darkInk, 0.012);
+      ctx.beginPath();
+      ctx.arc(-0.21, -0.155, 0.011, 0, Math.PI * 2);
+      ctx.fillStyle = darkInk;
+      ctx.fill();
       break;
     }
     case 'asher': {

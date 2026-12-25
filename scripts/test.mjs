@@ -19786,7 +19786,8 @@ async function checkPass135Wave1Shittos(vite) {
   assert.ok(sheniWalk.blocked(-114.0, 8.2, 22.1), 'double_traksin must block inner curtain at south z=8.2');
   sheniWalk.setShittah({ ...DEFAULT_SHITTAH, sheniParochesCount: 'r_yose_single' });
   assert.ok(sheniWalk.blocked(-113.5, 0, 22.1), 'r_yose_single must block central curtain at x=-113.5, z=0');
-  assert.ok(!sheniWalk.blocked(-113.5, 8.2, 22.1), 'r_yose_single must leave south folded passage open at z=8.2');
+  assert.ok(!sheniWalk.blocked(-113.5, -8.2, 22.1), 'r_yose_single must leave north folded passage open at z=-8.2');
+  assert.ok(sheniWalk.blocked(-113.5, 8.2, 22.1), 'r_yose_single must close the south side');
   assert.ok(!sheniWalk.blocked(-114.0, 8.2, 22.1), 'r_yose_single must remove inner curtain at x=-114, z=8.2');
 
   // 5. Exported 3D setters present
@@ -27776,21 +27777,24 @@ async function checkGivonEraPass(load, { eras, kohanimGroup }) {
   for (const meters of [0.48, 0.54, 0.576]) {
     walk.setAmahMeters(meters);
     const scale = AMAH / meters;
-    const at = (i, r) => [walk.amosX((p.x + r * Math.cos(i * Math.PI * 2 / p.steps)) * AMAH), (p.z + r * Math.sin(i * Math.PI * 2 / p.steps)) * scale];
-    let [x, z] = at(0.5, p.radius + 1);
+    const a = givon.givonStairAngle(0.5);
+    const start = [walk.amosX((p.x + (p.radius + 2) * Math.cos(a)) * AMAH), (p.z + (p.radius + 2) * Math.sin(a)) * scale];
+    let [x, z] = start;
     let pos = [x, p.rim * scale, z];
     for (const sign of [1, -1]) for (let j = 0; j < p.steps; j++) {
       const i = sign === 1 ? j : p.steps - 1 - j;
-      [x, z] = at(i + 0.5, p.radius - p.width / 2);
+      const [bx, by, bz] = givon.givonStepCenter(i);
+      x = walk.amosX(bx * AMAH);
+      z = bz * scale;
       pos = walk.step(pos, x - pos[0], z - pos[2]);
       assert.ok(Math.hypot(x - pos[0], z - pos[2]) < 0.01, 'Blocked on pool step ' + i);
-      assert.ok(Math.abs(pos[1] - (p.rim - (i + 1) * p.depth / p.steps) * scale) < 1e-5, 'Wrong tread elevation ' + i);
+      assert.ok(Math.abs(pos[1] - by * scale) < 1e-5, 'Wrong tread elevation ' + i);
       assert.equal(walk.cameraFloor(x, z, pos[1] + 3), pos[1]);
     }
-    [x, z] = at(0.5, p.radius + 1);
+    [x, z] = start;
     pos = walk.step(pos, x - pos[0], z - pos[2]);
     assert.ok(Math.abs(pos[1] - p.rim * scale) < 1e-5, 'No exit from pool');
-    const across = walk.step(pos, -2 * p.radius * scale, 0);
+    const across = walk.step(pos, -2 * p.radius * scale * Math.cos(a), -2 * p.radius * scale * Math.sin(a));
     assert.ok(across[1] >= (p.rim - 1) * scale, 'A fast step may not fall into the shaft');
     checkGivonTownOnFoot(givon, walk, scale, AMAH);
   }

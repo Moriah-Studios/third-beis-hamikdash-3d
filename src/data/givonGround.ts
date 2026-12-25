@@ -9,10 +9,50 @@ import { GIVON_DEM } from './earlyErasDem'
  * the terraces of the fields. So is the place of the court on the summit: no source fixes it.
  */
 
-/** The Great Pool in its rock terrace, below the summit to the south. The lower tunnel is outside the reconstruction. */
+/**
+ * Pritchard (1957). Only the upper 10.8 m are open. The split of the 79
+ * steps, angular sweep and bearing of the lower passage are illustrative.
+ * All dimensions here stay in base amos, independent of the Temple scale.
+ */
 export const GIVON_POOL = {
-  x: -115, z: 118, rim: -8.6, radius: 5.65 / AMAH, width: 3.6, steps: 79, depth: 25 / AMAH,
+  x: -115, z: 118, rim: -8.6, radius: 5.65 / AMAH, width: 1.5 / AMAH, rail: 0.5 / AMAH,
+  steps: 79, spiralSteps: 35, depth: 10.8 / AMAH, waterDepth: 24.6 / AMAH,
+  start: -3 * Math.PI / 4, tread: 0.48 / AMAH,
 } as const
+const pool = GIVON_POOL
+const mouthAngle = Math.asin(pool.width / 2 / pool.radius)
+const turn = (Math.PI / 2 - mouthAngle - pool.start) / (pool.spiralSteps - 1)
+const mouth = Math.sqrt(pool.radius ** 2 - (pool.width / 2) ** 2)
+const run = pool.steps - pool.spiralSteps
+export const GIVON_TUNNEL = {
+  startZ: pool.z + mouth, endZ: pool.z + mouth + run * pool.tread, clearance: 5.4,
+} as const
+
+/** The last wedge is a landing. Its outer chord is the tunnel threshold. */
+export const givonStairAngle = (i: number): number =>
+  i === pool.spiralSteps ? Math.PI / 2 + mouthAngle : pool.start + i * turn
+
+export function givonStepY(i: number): number {
+  const n = i + 1
+  return pool.rim - (n <= pool.spiralSteps ? n * pool.depth / pool.spiralSteps
+    : pool.depth + (n - pool.spiralSteps) * (pool.waterDepth - pool.depth) / run)
+}
+
+/** Tread centers in world-space base amos, indexed from zero. */
+export function givonStepCenter(i: number): readonly [number, number, number] {
+  if (i >= pool.spiralSteps) return [pool.x, givonStepY(i), GIVON_TUNNEL.startZ + (i - pool.spiralSteps + 0.5) * pool.tread]
+  const a = (givonStairAngle(i) + givonStairAngle(i + 1)) / 2
+  const r = pool.radius - pool.width / 2
+  return [pool.x + r * Math.cos(a), givonStepY(i), pool.z + r * Math.sin(a)]
+}
+
+/** Select the underground level only below the roof. The town remains walkable overhead. */
+export function givonTunnelFloor(x: number, z: number, height: number): number | null {
+  const t = GIVON_TUNNEL
+  if (z < t.startZ || z >= t.endZ + 2 || Math.abs(x - pool.x) > pool.width / 2) return null
+  const floor = givonStepY(Math.min(pool.steps - 1, pool.spiralSteps + Math.floor((z - t.startZ) / pool.tread)))
+  return height <= floor + t.clearance ? floor : null
+}
 
 type Point = readonly [x: number, z: number]
 
@@ -110,16 +150,33 @@ export function givonTerraceWall(x: number, z: number): number {
   return 1.8 * reach * kept * near * smooth(givonSummit(x, z), 1.12, 1.3) * smooth(givonRock(x, z), 1.45, 1.75) * smooth(givonPathDistance(x, z), 4, 9)
 }
 
-/** Where people walk, with one turn of the pool stairs in plan. It starts on the east, and a rock face divides the last landing from the first. */
-export function givonGround(x: number, z: number): number {
-  const p = GIVON_POOL
+// Keep a shoulder clear of the rock rail, solid shaft wall and tunnel jambs.
+export function givonPoolBlocked(x: number, z: number, feet: number): boolean {
+  const p = pool
+  const dx = x - p.x, dz = z - p.z
+  if (givonTunnelFloor(x, z, feet) !== null) return Math.abs(dx) > p.width / 2 - 0.45
+  const r = Math.hypot(dx, dz)
+  if (r > p.radius + 1.55) return false
+  if (r < p.radius - p.width + 0.45) return true
+  const a = Math.atan2(dz, dx)
+  if (r >= p.radius - 0.42) {
+    if (Math.abs(a - givonStairAngle(0.5)) < 0.12 && feet >= p.rim - 1) return false
+    if (Math.abs(dx) < p.width / 2 - 0.45 && dz > 0 && feet <= p.rim - p.depth + 0.7) return false
+    return true
+  }
+  return a < p.start || a >= givonStairAngle(p.spiralSteps)
+}
+
+export function givonGround(x: number, z: number, height = Infinity): number {
+  const underground = givonTunnelFloor(x, z, height)
+  if (underground !== null) return underground
+  const p = pool
   const dx = x - p.x, dz = z - p.z
   const r2 = dx * dx + dz * dz
   if (r2 < p.radius ** 2) {
-    if (r2 < (p.radius - p.width) ** 2) return p.rim - p.depth
     const angle = Math.atan2(dz, dx)
-    const step = Math.floor((angle < 0 ? angle + 2 * Math.PI : angle) * p.steps / (2 * Math.PI))
-    return p.rim - (step + 1) * p.depth / p.steps
+    if (r2 < (p.radius - p.width) ** 2 || angle < p.start || angle >= givonStairAngle(p.spiralSteps)) return p.rim - p.depth
+    return givonStepY(Math.min(p.spiralSteps - 1, Math.floor((angle - p.start) / turn)))
   }
   const y = givonHillside(x, z)
   // Behind its wall a field is level until it meets the slope again.

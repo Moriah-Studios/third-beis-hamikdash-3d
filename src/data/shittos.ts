@@ -4,7 +4,7 @@ import type { Lang } from './i18n'
 import { DEFAULT_SHITTAH, registerShittos } from './shittahDefaults'
 import type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
-export { DEFAULT_SHITTAH } from './shittahDefaults'
+export { DEFAULT_SHITTAH, SHITTAH_COUPLINGS, coupledShittah } from './shittahDefaults'
 export type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
 interface PresetText {
