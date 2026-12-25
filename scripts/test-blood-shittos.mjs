@@ -25,8 +25,10 @@ const { values: args } = parseArgs({ options: {
 } });
 const pass = (message) => console.log(`  PASS  ${message}`);
 
-/** The digest of all 1,024 masks of the first ABI, as the kernel built them before it knew any other reading. */
-const V1_DIGEST = 'dce5136348fb8eba0a642144d0bb1a2da6608b6a9a07bc1712e19a9eb128f8ea';
+// The first digest is from the original binary. Keep the detailed plans separate:
+// their clerestory now has marble outer faces and gilding on the inside.
+const V1_DIGEST = 'd0a17eed35a2173183938d79e49004dc1bac632eda9e1e44a0ea0b28f4295fd1';
+const DETAILED_DIGEST = 'd1ea792e0a4e6a0bbde3f89d7173133663b6a939fc3b89cba9dfaaf8a8ee0977';
 
 // ---------------------------------------------------------------------------
 // Without a browser
@@ -56,18 +58,19 @@ function buildRaw(kernel, flags, amah = 1) {
   }
 }
 
-/** The masks 0 to 1023, vertex for vertex. A change here breaks what the first ABI promised. */
+/** Positions, normals, UVs, indices and buckets of every mask in both ranges. */
 function checkFirstAbi(kernel) {
-  const all = createHash('sha256');
+  const v1 = createHash('sha256'), detailed = createHash('sha256');
   for (let flags = 0; flags < 1024; flags++) {
     const { bytes, vertices, triangles } = buildRaw(kernel, flags, 0.48);
     if (flags === 0) assert.deepEqual([vertices, triangles], [36_360, 18_180]);
     const one = createHash('sha256');
     for (const part of bytes) one.update(part);
-    all.update(one.digest());
+    (flags < 512 ? v1 : detailed).update(one.digest());
   }
-  assert.equal(all.digest('hex'), V1_DIGEST, 'A mask below 1024 no longer builds what it built before');
-  pass('Masks 0 to 1023 are bit-identical to the first ABI (mask 0: 36,360 vertices, 18,180 triangles)');
+  assert.equal(v1.digest('hex'), V1_DIGEST, 'A frozen ABI v1 mask changed');
+  assert.equal(detailed.digest('hex'), DETAILED_DIGEST, 'A detailed mask changed');
+  pass('Masks 0 to 511 match ABI v1 (mask 0: 36,360 vertices, 18,180 triangles), masks 512 to 1023 match the detailed House');
 }
 
 /** Every corner of every box of a spec, and the size of every shaft, must be in the bucket of its material. */
@@ -88,6 +91,62 @@ function checkSpec(name, pieces, { position, buckets }) {
       ? [x0, x1].flatMap((a) => [y0, y1].flatMap((b) => [z0, z1].map((c) => [a, b, c])))
       : [y0, y1].flatMap((y) => [[x1, y, z], [x0, y, z], [x, y, z1], [x, y, z0]]);
     for (const [a, b, c] of wanted) assert.ok(has(kind % 8, a, b, c), `${name}: no corner at ${a}, ${b}, ${c} in bucket ${kind % 8}`);
+  }
+}
+
+/** Both faces of each wall must cover exactly the same bays, leaving five real openings. */
+function checkClerestory({ position, normal, buckets }, heichal, high) {
+  for (const side of [-1, 1]) {
+    const windows = heichal.windows.filter(({ z }) => Math.sign(z[0]) === side);
+    const [sill, head] = windows[0].y;
+    const [west, east] = heichal.interior.x;
+    const bays = [[west, east, 31, sill], [west, east, head, 50.2]];
+    let x = west;
+    for (const { x: [left, right] } of windows) {
+      bays.push([x, left, sill, head]);
+      x = right;
+    }
+    bays.push([x, east, sill, head]);
+    // Collect complete quads in the plane, including the adjoining walls over the partition and entrance.
+    const faces = (bucket, z, outward) => {
+      const [first, count] = buckets.slice(4 * bucket, 4 * bucket + 2);
+      const found = [];
+      for (let i = first * 3; i < (first + count) * 3; i += 12) {
+        if (position[i + 2] !== side * z || normal[i + 2] !== side * outward) continue;
+        const x0 = Math.min(position[i], position[i + 6]), x1 = Math.max(position[i], position[i + 6]);
+        const y0 = Math.min(position[i + 1], position[i + 7]), y1 = Math.max(position[i + 1], position[i + 7]);
+        if (x1 <= -140 || x0 >= -66 || y1 <= 31 || y0 >= Math.fround(50.2)) continue;
+        found.push([x0, x1, y0, y1]);
+      }
+      return found.sort();
+    };
+    const expected = (rects) => rects.map((rect) => rect.map(Math.fround)).sort();
+    assert.deepEqual(faces(2, 14, 1), [], 'Exterior gold above the Ta’im');
+    assert.deepEqual(faces(1, 14, 1), expected([...bays, [-140, west, 31, 50.2], [east, -66, 31, 50.2]]), 'Continuous marble around the openings');
+    const lining = high ? [...bays, [-134.3, -114, 30, 49.55]] : bays;
+    assert.deepEqual(faces(2, 10, -1), expected(lining), 'Gilding must face into the Heichal and upper Devir');
+  }
+}
+
+/** Compare the jambs and both thicknesses of each folded door with the canonical plan. */
+function checkArtzmita(mesh, heichal) {
+  const boxes = heichal.doorsArtzmita.map(({ kind, x, y, z, side }) => {
+    const outer = Math.max(...z.map(Math.abs));
+    const inner = Math.min(...z.map(Math.abs));
+    const foot = y[0] + 0.08;
+    if (kind === 'mezuzah') return [4, ...x, foot, y[1], side * (inner + 0.02), side * outer];
+    // buildArtzmitaDoors leaves 0.02 at the hinge and fold, and 0.012 between leaves.
+    // The front stiles are 0.04 behind the raised rails to leave room for the bronze knuckles.
+    const back = outer === 5;
+    return [2, x[0] + 0.02, x[1] - 0.02, foot, y[1] - 0.08, side * (inner + (back ? 0.012 : 0.04)), side * outer];
+  });
+  checkSpec('Artzmita', boxes, mesh);
+  const { position } = mesh;
+  for (let i = 0; i < position.length; i += 3) {
+    const x = position[i], y = position[i + 1], z = Math.abs(position[i + 2]);
+    if (y <= Math.fround(10.08) || y >= 30) continue;
+    assert.ok(!(x >= -72 && x <= -66 && z < 4.75), 'The passage must stay 9.5 amos wide');
+    assert.ok(!(x > -72.5 && x < -72 && z > 5.9 && z < 9.6), 'The Tanna Kamma’s inner doors or bare stone remained');
   }
 }
 
@@ -112,9 +171,20 @@ async function checkKernel() {
     const { BASE_AMAH_METERS, toCanonicalAmos } = await load('/src/data/units.ts');
     const { SHITTAH_SPECS } = await load('/src/specs/shittos.ts');
     const { RAMCHAL_334_SPEC } = await load('/src/specs/ramchalMasterPlan.ts');
-    const { LISHKOS_RAMCHAL } = await load('/src/data/dimensions.ts');
+    const { LISHKOS_RAMCHAL, HEICHAL } = await load('/src/data/dimensions.ts');
     const T = await load('three');
     const base = BLOOD_FLAGS.omitAltar | BLOOD_FLAGS.detailedMasonry;
+
+    const folding = BLOOD_FLAGS.heichalDoorsRabbiYehudah;
+    assert.equal(folding, 524288);
+    assert.equal(bloodPlan({ ...DEFAULT_SHITTAH, heichalDoors: 'tanna_kamma' }), base);
+    assert.equal(bloodPlan({ ...DEFAULT_SHITTAH, heichalDoors: 'rabbi_yehudah' }), base | folding);
+    for (const flags of [512, 520, 523, base | folding, base | folding | BLOOD_FLAGS.devirCeiling40]) {
+      const mesh = buildRaw(kernel, flags);
+      checkClerestory(mesh, HEICHAL, flags & BLOOD_FLAGS.devirCeiling40);
+      if (flags & folding) checkArtzmita(mesh, HEICHAL);
+    }
+    pass('Marble exterior and gold interior around all ten windows, four posts and eight folded half-leaves within the jambs');
 
     // 1. The kernel builds what the specs say, piece by piece, from the specs themselves and not from the generated file.
     const flat = (spec) => flattenSpec(spec, toCanonicalAmos, BASE_AMAH_METERS);
@@ -205,7 +275,7 @@ async function checkKernel() {
         asked += masks.length;
       }
     }
-    assert.deepEqual(Object.keys(choices).sort(), ['devirCeiling', 'evenHashtiyah', 'ezrasNashim', 'gateEilim', 'keveshDirection', 'kolehOrev', 'lishkosHakodesh', 'masterLayout',
+    assert.deepEqual(Object.keys(choices).sort(), ['devirCeiling', 'evenHashtiyah', 'ezrasNashim', 'gateEilim', 'heichalDoors', 'keveshDirection', 'kolehOrev', 'lishkosHakodesh', 'masterLayout',
       'nikanorStepsCurve', 'outerCourt', 'ritzpah', 'shlishiUlamPortalWidth', 'soregMaterial', 'westernBuilding'], 'The choices that change the plan');
     pass(`${SHITTAH_CONTROLS.length} choices of the panel, over the default and each preset: ${asked.toLocaleString('en')} masks, and none is null`);
     let every = [DEFAULT_SHITTAH];
@@ -224,6 +294,7 @@ async function checkKernel() {
     for (const name of Object.keys(choices)) assert.equal(bloodPlan({ ...DEFAULT_SHITTAH, [name]: 'none of the known' }), null, `An unknown ${name} must leave the standard House`);
     pass(`${every.length.toLocaleString('en')} combinations of readings give ${plans.size.toLocaleString('en')} plans, and none is null`);
     runtime.dispose();
+    for (const mat of Object.values(library)) mat.dispose();
   } finally {
     await vite.close();
   }
@@ -242,8 +313,12 @@ const TYPES = {
  * What the viewer switches through. `takes` are the areas of shittahVisuals.ts that the kernel takes over, so nothing in
  * them may be in view. `from` and `to` are the camera in amos.
  */
+const DOOR_VIEW = { from: [-83, 17, -4], to: [-70, 19, 2], fov: 78 };
 const VIEWS = [
   { name: 'default', set: {}, from: [330, 260, 300], to: [-40, 10, 0] },
+  { name: 'south-taim', set: {}, from: [-101, 46, 80], to: [-101, 36, 14] },
+  { name: 'heichal-tanna-kamma', ...DOOR_VIEW, set: { heichalDoors: 'tanna_kamma' }, takes: ['heichal-doors-tanna-kamma'] },
+  { name: 'heichal-rabbi-yehudah', ...DOOR_VIEW, set: { heichalDoors: 'rabbi_yehudah' }, takes: ['heichal-doors-rabbi-yehudah'] },
   { name: 'ramchal', preset: 'ramchal_mishkanei_elyon', takes: ['ramchal_master_plan_334', 'lishkos_ramchal_compact'], from: [300, 250, 260], to: [-10, 10, 0] },
   { name: 'ramchal-gate', preset: 'ramchal_mishkanei_elyon', takes: ['ramchal_master_plan_334'], from: [230, 24, 34], to: [130, 26, 0] },
   { name: 'devir-40', set: { devirCeiling: 'amos_40' }, takes: ['devir_40'], from: [-115, 15, 6], to: [-133, 40, -6], fov: 75 },
@@ -342,6 +417,9 @@ async function checkBrowser() {
     page.on('console', (message) => {
       if (message.type() === 'error' || /Blood/.test(message.text())) problems.push(`console ${message.type()}: ${message.text()}`);
     });
+    page.on('response', (response) => {
+      if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`);
+    });
     page.on('pageerror', (error) => problems.push(`page error: ${error.stack ?? error.message}`));
     await page.goto(`http://127.0.0.1:${server.address().port}/?blood=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
@@ -400,8 +478,14 @@ async function checkBrowser() {
       assert.equal(state.blood.names.includes('koleh-orev-nail-plates'), view.name === 'roof-plates', `${view.name}: the plates of the roof`);
       if (args.screenshots) await page.screenshot({ path: join(args.screenshots, `${view.name}.png`) });
     }
-    await show(VIEWS[0]);
+    // Switch off while the lazy Artzmita group is still selected. Changing the reading
+    // first could conceal a failure to restore its children.
+    const folding = VIEWS.find(({ set }) => set?.heichalDoors === 'rabbi_yehudah');
+    await show(folding);
     await mode('off');
+    await draw();
+    const restored = await page.evaluate(readScene, folding.takes);
+    assert.ok(restored.left.some((part) => part.includes('/')), 'Off must restore the folded doors');
     const after = await rest();
     if (args.screenshots) await page.screenshot({ path: join(args.screenshots, 'off.png') });
     assert.ok(after.shown >= VIEWS.length * 6);

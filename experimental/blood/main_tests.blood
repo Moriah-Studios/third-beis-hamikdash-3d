@@ -215,6 +215,9 @@ test "detailed masonry enforces Tier-1 halachic fixes and Middos 4:1 stone patch
         let px = pos[j * 3].to_f64()
         let py = pos[j * 3 + 1].to_f64()
         let pz = std.f64.abs(pos[j * 3 + 2].to_f64())
+        // The clerestory is gilded on the inside only. No gold reaches the
+        // exterior face or the reveals of the windows above the Ta'im.
+        assert !(px >= -140.0 && px <= -66.0 && py > U+21.0 && py < U+41.0 && pz > 10.01 && pz <= 14.01)
         // B5: No gold roof spikes or gold roof battlements above U+100.1.
         assert py <= U + 100.1
         // A2 & B6: No Ulam facade vine or arch keystone protruding east of -49.00 over the Ulam portal.
@@ -263,6 +266,27 @@ test "detailed masonry enforces Tier-1 halachic fixes and Middos 4:1 stone patch
         let pz = std.f64.abs(pos[j * 3 + 2].to_f64())
         assert !(px > -71.95 && px < -64.50 && pz < 4.20 && py > U + 0.14 && py < U + 19.95)
     }
+}
+
+test "Rabbi Yehudah keeps the four folded doors inside the six-amah wall" {
+    let plan = Plan { measure: false, count: 0, faces: [] }
+    architecture(mut plan, DETAILED_MASONRY | HEICHAL_DOORS_RABBI_YEHUDAH)
+    let leaves: u32 = 0
+    let posts: u32 = 0
+    for face in plan.faces {
+        let a = face.a
+        let c = face.c
+        if a.x >= -72.0 && a.x <= -66.0 && a.y > U + 0.08 && a.y < U + 20.0 {
+            assert std.f64.abs(a.z) >= 4.75
+        }
+        // One top face per full-width leaf or post.
+        if a.x >= -72.0 && c.x <= -66.0 && std.f64.abs(a.z) <= 5.0 && a.y == c.y && face.b.z > a.z {
+            if face.material == GOLD && a.y == U + 19.92 && c.x - a.x > 2.45 { leaves += 1 }
+            if face.material == BRONZE && a.y == U + 20.0 && c.x - a.x == 0.5 { posts += 1 }
+        }
+    }
+    assert leaves == 8 && posts == 4
+    assert count_faces(DETAILED_MASONRY | HEICHAL_DOORS_RABBI_YEHUDAH) != count_faces(DETAILED_MASONRY)
 }
 
 test "weld_indexed deduplicates bit-identical vertices and preserves winding" {

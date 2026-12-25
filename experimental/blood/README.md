@@ -15,7 +15,7 @@ node scripts/test-blood-shittos.mjs
 node experimental/blood/bench_geometry.mjs
 ```
 
-The build regenerates `dimensions.blood` from `src/data/dimensions.ts` and `shittos_gen.blood` from the specs of the Shittos, runs `blood check`, `blood lint`, `blood test`, and compiles `blood build --target wasm32-unknown-unknown --emit cdylib --release --opt 3`. The compiler exports linear memory automatically. Only after Node verifies the candidate does the script replace `public/wasm/mikdash-blood.wasm`. `verify.mjs` independently checks the committed binary with no compiler: size limits, zero imports, all v1 and Phase 2 exports, 44,016 Kedushah parity comparisons across six eras, exact JS parity for welding and LOD simplification, terrain heightfield winding/normals, detailed parametric masonry, and every reading alone and in pairs. The binary may take up to 160,000 bytes, or 45,000 with gzip. It takes 144,185 and 38,614 (`gzip -9`).
+The build regenerates `dimensions.blood` from `src/data/dimensions.ts` and `shittos_gen.blood` from the specs of the Shittos, runs `blood check`, `blood lint`, `blood test`, and compiles `blood build --target wasm32-unknown-unknown --emit cdylib --release --opt 3`. The compiler exports linear memory automatically. Only after Node verifies the candidate does the script replace `public/wasm/mikdash-blood.wasm`. `verify.mjs` independently checks the committed binary with no compiler: size limits, zero imports, all v1 and Phase 2 exports, 44,016 Kedushah parity comparisons across six eras, exact JS parity for welding and LOD simplification, terrain heightfield winding/normals, detailed parametric masonry, and every reading alone and in pairs. The binary may take up to 160,000 bytes, or 45,000 with gzip. It takes 147,671 and 39,476 (`gzip -9`).
 
 ## Compiled Shittos
 
@@ -40,9 +40,9 @@ A row is `[kind, x0, x1, y0, y1, z0, z1, copies, dx, dz]` in canonical amos. `ki
 | `corinthianBronze` | bronze |
 | `lebanonCedar` | cedar |
 
-The other readings (`ezras_nashim_third`, `soreg_chel`, `open_yard`, `gate_eilim_60`) were written by hand before this compiler and stay as they are, so that masks 0 to 1023 keep every bit.
+The readings `ezras_nashim_third`, `soreg_chel`, `open_yard` and `gate_eilim_60` predate the compiler. Their flag values are unchanged. The Heichal doors are also built directly in `builder.blood`.
 
-`scripts/test-blood-shittos.mjs` compares the boxes and shafts of each spec with the built masonry, builds the plan of all 15 presets, checks masks 0 to 1023 against a digest of the first ABI, and switches through the readings in Chromium. `--no-browser` leaves out the last part. `--screenshots <folder>` keeps a picture of each reading.
+`scripts/test-blood-shittos.mjs` compares the boxes and shafts of each spec with the built masonry, builds the plan of all 15 presets, checks separate digests for the frozen v1 masks (0–511) and detailed plans (512–1023), and switches through the readings in Chromium. It checks both sides of the clerestory, the ten window openings, the two door readings and restoration of the standard doors when Blood is turned off. `--no-browser` leaves out the last part. `--screenshots <folder>` keeps a picture of each reading.
 
 ## Linear-Memory Scratch Allocator Protocol
 
@@ -81,7 +81,7 @@ Each of the six contiguous builder buckets has four u32 values `[vertexOffset,ve
 
 The massing follows the Third House plan in `dimensions.ts` and `specs/shittos.ts`. Yechezkel 40–42 gives the 100-amah square inner court and east, north and south gates. The optional women's court spans x = 100–186. The blueprint separately checks the 187×135 and 135×135 courts and 38 cells of Middos. The twelve Ulam treads follow Middos 3:6. The interior finish is 0.08 amah above the structural floor, with the stone rising another 3/24 amah.
 
-Zero selects the default v1 plan. Flags may be combined with bitwise OR. Keeping bit `512` cleared preserves 100% bit-identical v1 output.
+Zero selects the default v1 plan. Flags may be combined with bitwise OR. Masks 0–511 preserve bit-identical v1 output.
 
 | Bit value | Option |
 | --- | --- |
@@ -94,7 +94,7 @@ Zero selects the default v1 plan. Flags may be combined with bitwise OR. Keeping
 | 64 | Twenty-amah Ulam portal |
 | 128 | Sixty-amah gate pillars |
 | 256 | Western Foundation Stone placement |
-| 512 | Detailed Parametric Masonry: ashlar pilasters & corner quoins, 4-wing 16-faceted fluted double colonnades with bases/capitals, straight-jambed Ulam portal under 5 *Amaltraos* beams, Golden Vine (*Gefen*) on *klonsaos* poles at the Heichal doorway, gold Heichal & Devir coffered ceilings, bare dressed limestone patch behind inner Heichal doors (*Middos* 4:1), plain 3-amah *Ma'akeh* parapet + 1-amah dark iron *Koleh Orev* strip, flat court wall parapets, stepped Ulam stair cheek walls, crossed diagonal *Soreg* lattice, 38 three-story *Tza'os* chambers, and clean isotropic `[0, 1]` flat-UV Sanctuary floor bays |
+| 512 | Detailed Parametric Masonry: ashlar pilasters & corner quoins, 4-wing 16-faceted fluted double colonnades with bases/capitals, straight-jambed Ulam portal under 5 *Amaltraos* beams, Golden Vine (*Gefen*) on *klonsaos* poles at the Heichal doorway, gold Heichal & Devir coffered ceilings, marble clerestory with gold lining facing the Heichal, bare dressed limestone behind the Tanna Kamma’s inner Heichal doors (*Middos* 4:1), plain 3-amah *Ma'akeh* parapet + 1-amah dark iron *Koleh Orev* strip, flat court wall parapets, stepped Ulam stair cheek walls, crossed diagonal *Soreg* lattice, 38 three-story *Tza'os* chambers, and clean isotropic `[0, 1]` flat-UV Sanctuary floor bays |
 | 1024 | Devir of 40 amos |
 | 2048 | Sacred chambers of the Ramchal: two blocks with pillars |
 | 4096 | The Ramchal's whole plan, *Mishkanei Elyon*. It has its own Outer Court, so it clears bits 2, 4, 128, 8192 and 32768 |
@@ -104,5 +104,10 @@ Zero selects the default v1 plan. Flags may be combined with bitwise OR. Keeping
 | 65536 | Roof without the blade, for the iron plates of Rashi. The host lays the plates |
 | 131072 | Roof without the blade, and nothing in its place. No reading uses it |
 | 262144 | No sacred chambers, for the stepped ones of the Malbim. The host builds them |
+| 524288 | Rabbi Yehudah’s folding Heichal doors (`heichalDoorsRabbiYehudah`) |
+
+In the detailed House, the walls above the *Ta’im* have marble outer faces and window reveals. The same blocks carry gold on the inward face at |z| = 10. The five windows on each side stay open (*Yechezkel* 41:16).
+
+For the Tanna Kamma, the inner doors lie against the bare stone of the eastern wall. For Rabbi Yehudah, the wall stays gilded and all four doors fold within the doorway (*Middos* 4:1, Rambam’s commentary there, *Yechezkel* 41:24). Each jamb spans ½ amah of post, two folded doors of 2½ amos each and ½ amah of post. The eight half-leaves leave a passage 9½ amos wide.
 
 `bloodPlan(shittah)` in `src/engine/bloodWasm.ts` turns the choices of a viewer into a mask. It returns `null` only for a choice that it does not know. The host keeps the fine trim of the Ramchal plan (arches, reeds, palms), which no spec describes.

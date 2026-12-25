@@ -8,6 +8,8 @@ import { createServer } from 'vite';
 
 /** ROOF_PLATES and NO_BLADE of shittos_gen.blood. */
 const BLADELESS = 65536 | 131072;
+const ARTZMITA = 1 << 19;
+const readings = Array.from({ length: 10 }, (_, i) => 1024 << i);
 const eras = ['bayis_shlishi', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan'];
 
 async function verifyZonesAndGeometryParity(e, alloc, release) {
@@ -294,6 +296,12 @@ export function verifyMesh(e, alloc, flags, scale, { quiet = false } = {}) {
       assert.ok(ay <= 110.1, `B5 violation: gold geometry above Sanctuary roof Ma'akeh base at y=${ay.toFixed(2)}`);
       assert.ok(!(ax > -49.00 && ax < -47.0 && ay >= 24.0 && ay <= 53.0 && az <= 6.5),
         `A2/B6 violation: gold vine/keystone found on outer Ulam portal at (${ax.toFixed(2)}, ${ay.toFixed(2)}, ${az.toFixed(2)})`);
+      if (ax >= -140.001 && ax <= -65.999 && ay >= 30.999 && ay <= 50.201) {
+        assert.ok(az < 13.999 || az > 25, `Gold outside the clerestory at (${ax}, ${ay}, ±${az})`);
+      }
+      if (flags & ARTZMITA && ax >= -72.001 && ax <= -65.999 && ay > 10.081 && ay < 29.999) {
+        assert.ok(az >= 4.7499, `Folded Heichal door in the passage at (${ax}, ${ay}, ±${az})`);
+      }
       if (ax >= -65.9 && ax <= -64.7 && az <= 7.8 && ay >= 31.15 && ay <= 37.8) vineHeichalGold++;
     }
     assert.ok(vineHeichalGold >= 800, `A2: expected full Golden Vine at Heichal doorway, got ${vineHeichalGold} gold verts`);
@@ -322,8 +330,12 @@ export function verifyMesh(e, alloc, flags, scale, { quiet = false } = {}) {
         if (az >= 5.0 && az <= 10.0) bareSouth++;
       }
     }
-    assert.ok(bareNorth >= 160 && bareSouth >= 160,
-      `Middos 4:1 bare stone patch behind inner Heichal doors incomplete (N=${bareNorth}, S=${bareSouth})`);
+    if (flags & ARTZMITA) {
+      assert.equal(bareNorth + bareSouth, 0, 'Rabbi Yehudah leaves both walls gilded');
+    } else {
+      assert.ok(bareNorth >= 160 && bareSouth >= 160,
+        `Middos 4:1 bare stone patch behind inner Heichal doors incomplete (N=${bareNorth}, S=${bareSouth})`);
+    }
   }
   if (!quiet) console.log(`flags=${flags}, ${scale} m, ${vertices} vertices, ${indices/3} triangles, ${elapsed.toFixed(2)} ms`);
 }
@@ -402,16 +414,17 @@ export async function verifyBlood(bytes) {
     for (const [flags, scale] of [
       [0, 0.48], [1, 0.54], [3, 0.576], [8, 0.48], [503, 0.48],
       [512, 0.48], [512 | 1 | 2 | 8, 0.48], [512 | 3 | 64 | 256, 0.576],
-      // The readings of shittos_gen.blood, one at a time and then the whole plan of Mishkanei Elyon.
-      ...Array.from({ length: 9 }, (_, i) => [520 | 1024 << i, 0.48]), [520 | 1024 | 2048 | 4096, 0.576],
+      [520, 0.48], [520 | ARTZMITA, 0.576],
+      // Each reading separately, then the whole plan of Mishkanei Elyon.
+      ...readings.map((bit) => [520 | bit, 0.48]), [520 | 1024 | 2048 | 4096, 0.576],
     ]) {
       verifyMesh(e, alloc, flags, scale);
       release();
     }
     // Together: every pair, alone and over all the older bits. Counting and building must agree in each.
     let pairs = 0;
-    for (const base of [0, 520, 511]) for (let i = 0; i < 9; i++) for (let j = 0; j < i; j++) {
-      verifyMesh(e, alloc, base | 1024 << i | 1024 << j, 0.48, { quiet: true });
+    for (const base of [0, 520, 511]) for (let i = 0; i < readings.length; i++) for (let j = 0; j < i; j++) {
+      verifyMesh(e, alloc, base | readings[i] | readings[j], 0.48, { quiet: true });
       release();
       pairs++;
     }

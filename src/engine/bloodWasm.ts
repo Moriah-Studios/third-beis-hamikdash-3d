@@ -19,7 +19,7 @@ import { BASE_AMAH_METERS } from '../data/units';
 import { LEVELS } from '../data/dimensions';
 import type { MaterialLibrary } from '../materials/textures';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
-import { registerInteriorEnvMaterial } from '../builders/templeArchitecture';
+import { HEICHAL_DOOR_GROUPS, registerInteriorEnvMaterial } from '../builders/templeArchitecture';
 import { ironPlates } from '../builders/kolehOrev';
 
 export type BloodMode = 'off' | 'kernel' | 'full';
@@ -92,7 +92,7 @@ export const BLOOD_FLAGS = {
   evenHashtiyahWest: 256,
   /** Rich architectural detail: fluted colonnades, pilasters, 38 Tza'os, flat parapets, iron Koleh Orev, Heichal Golden Vine & flat Sanctuary UV. */
   detailedMasonry: 512,
-  // From here on the plans come from src/specs through scripts/sync-blood-specs.mjs, in shittos_gen.blood.
+  // Bits 10–18 come from src/specs through scripts/sync-blood-specs.mjs, in shittos_gen.blood.
   /** The upper half of the Kodesh HaKodashim, open to the ceiling at 40 amos. */
   devirCeiling40: 1 << 10,
   /** Ramchal's Lishkos HaKodesh: one block on pillars on each side. */
@@ -110,6 +110,8 @@ export const BLOOD_FLAGS = {
   kolehOrevNone: 1 << 17,
   /** Malbim's Lishkos stand in shittahVisuals.ts. The kernel only leaves their place free. */
   lishkosMalbim: 1 << 18,
+  /** Middos 4:1, Rabbi Yehudah. Both pairs fold into the six-amah wall. */
+  heichalDoorsRabbiYehudah: 1 << 19,
 } as const;
 export type BloodFlag = keyof typeof BLOOD_FLAGS;
 
@@ -826,6 +828,7 @@ export function bloodStatusLine(lang: Lang, phase: BloodPhase, stats?: Pick<Bloo
 const READING_BITS = {
   masterLayout: { yechezkel_500: 0, ramchal_334x329: BLOOD_FLAGS.masterRamchal },
   lishkosHakodesh: { two_rows: 0, ramchal_pillars: BLOOD_FLAGS.lishkosRamchal, malbim_stepped_setbacks: BLOOD_FLAGS.lishkosMalbim },
+  heichalDoors: { tanna_kamma: 0, rabbi_yehudah: BLOOD_FLAGS.heichalDoorsRabbiYehudah },
   devirCeiling: { amos_20: 0, amos_40: BLOOD_FLAGS.devirCeiling40 },
   westernBuilding: { binyan: 0, open_yard: BLOOD_FLAGS.openYard },
   ritzpah: { on_ground: 0, on_columns: BLOOD_FLAGS.ritzpahOnColumns },
@@ -883,6 +886,7 @@ const READING_PARTS: readonly (readonly [flags: number, parts: PartsOf])[] = [
   [BLOOD_FLAGS.ulamPortal20, inAreas('ulam_portal_20')],
   [BLOOD_FLAGS.gateEilim60, inAreas('gate_eilim_60')],
   [BLOOD_FLAGS.ritzpahOnColumns, inAreas('ritzpah_on_columns')],
+  [BLOOD_FLAGS.heichalDoorsRabbiYehudah, inAreas(HEICHAL_DOOR_GROUPS.rabbi_yehudah)],
   [BLOOD_FLAGS.devirCeiling40, inAreas('devir_40')],
   [BLOOD_FLAGS.lishkosRamchal, inAreas('lishkos_ramchal', 'lishkos_ramchal_compact')],
   // Not the inner group: it has the arches, reeds, palms and braces that dress the masonry of either engine.

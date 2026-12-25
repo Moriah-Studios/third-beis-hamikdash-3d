@@ -12,6 +12,8 @@ priv const PI: f64 = 3.141592653589793
 
 // Phase 2 detail upgrade bit. Kept off by default so flags 0..511 stay bit-identical to v1.
 pub const DETAILED_MASONRY: u32 = 512
+// Middos 4:1. Bits 10–18 are in shittos_gen.blood.
+pub const HEICHAL_DOORS_RABBI_YEHUDAH: u32 = 524288
 
 @derive(Copy)
 priv struct Point {
@@ -50,8 +52,13 @@ priv fn Plan.flat_face(mut m: Plan, material: u32, a: Point, b: Point, c: Point,
 }
 
 // Extrude a CCW top down to the horizontal base. The top can slope (Kevesh).
-@inline(never)
 priv fn Plan.solid(mut m: Plan, k: u32, y: f64, a: Point, b: Point, c: Point, d: Point) {
+    m.lined_solid(k, k, y, a, b, c, d)
+}
+
+// The face below the edge d → a can have its own finish without a second skin.
+@inline(never)
+priv fn Plan.lined_solid(mut m: Plan, k: u32, lining: u32, y: f64, a: Point, b: Point, c: Point, d: Point) {
     if m.measure {
         m.count += 6
         return
@@ -65,7 +72,7 @@ priv fn Plan.solid(mut m: Plan, k: u32, y: f64, a: Point, b: Point, c: Point, d:
     m.face(k, e, f, b, a)
     m.face(k, f, g, c, b)
     m.face(k, g, h, d, c)
-    m.face(k, h, e, a, d)
+    m.face(lining, h, e, a, d)
 }
 
 // Sorted bounds allow reflecting a piece across either axis without changing winding.
@@ -162,11 +169,11 @@ priv fn Plan.fluted_column(mut m: Plan, k: u32, trim: u32, x: f64, z: f64, base:
     }
 }
 
-// A round shaft of a spec: sixteen fluted sides and a lid. It stands on a slab or on the paving.
+// A shaft in a spec stands on a slab or on the paving. A hinge needs a bottom too.
 @inline(never)
-priv fn Plan.shaft(mut m: Plan, k: u32, x: f64, z: f64, y0: f64, y1: f64, r: f64) {
+priv fn Plan.shaft(mut m: Plan, k: u32, x: f64, z: f64, y0: f64, y1: f64, r: f64, bottom: bool) {
     if m.measure {
-        m.count += 24
+        m.count += if bottom { 32 } else { 24 }
         return
     }
     let a = p(x + r, y0, z)
@@ -180,6 +187,7 @@ priv fn Plan.shaft(mut m: Plan, k: u32, x: f64, z: f64, y0: f64, y1: f64, r: f64
         m.face(k, a, top_a, top_b, b)
         if j % 2 == 0 {
             m.face(k, p(x, y1, z), top_b, top_a, rim)
+            if bottom { m.face(k, p(x, y0, z), p(rim.x, y0, rim.z), a, b) }
             rim = top_b
         }
         a = b
@@ -200,7 +208,7 @@ priv fn Plan.table(mut m: Plan, rows: [f64]) {
                 m.box(kind, rows[at+1] + x, rows[at+2] + x, rows[at+3], rows[at+4], rows[at+5] + z, rows[at+6] + z)
             } else {
                 let r = (rows[at+2] - rows[at+1]) * 0.5
-                m.shaft(kind - 8, rows[at+1] + r + x, rows[at+5] + r + z, rows[at+3], rows[at+4], r)
+                m.shaft(kind - 8, rows[at+1] + r + x, rows[at+5] + r + z, rows[at+3], rows[at+4], r, false)
             }
         }
         at += 10
@@ -1136,6 +1144,86 @@ priv fn Plan.front(mut m: Plan, door: f64, detailed: bool, blade: bool) {
     }
 }
 
+// Middos 4:1, Tanna Kamma. Only this reading leaves the stone behind the inner pair bare.
+@inline(never)
+priv fn Plan.tanna_kamma_doors(mut m: Plan, s: f64, floor: f64) {
+    // Outer Heichal door leaf folded cleanly inside the 6-amah jamb (|z| in [4.38, 4.73], all-gold I Melachim 6:35).
+    m.box(GOLD, -70.82, -66.22, floor + 0.14, U + 19.82, s * 4.58, s * 4.73)
+    m.box(GOLD, -70.82, -70.20, floor + 0.14, U + 19.82, s * 4.38, s * 4.58)
+    m.box(GOLD, -66.84, -66.22, floor + 0.14, U + 19.82, s * 4.38, s * 4.58)
+    m.box(GOLD, -70.20, -66.84, floor + 0.14, floor + 1.45, s * 4.38, s * 4.58)
+    m.box(GOLD, -70.20, -66.84, floor + 6.72, floor + 7.62, s * 4.38, s * 4.58)
+    m.box(GOLD, -70.20, -66.84, floor + 12.98, floor + 13.88, s * 4.38, s * 4.58)
+    m.box(GOLD, -70.20, -66.84, U + 18.56, U + 19.82, s * 4.38, s * 4.58)
+    // Bare dressed limestone patch behind the open folded inner Heichal doors (Middos 4:1:
+    // "The whole House was overlaid with gold, except behind the doors").
+    m.box(STONE, -72.018, -72.0, floor + 0.005, U + 19.995, s * 5.005, s * 9.995)
+    let rise = (U + 19.99 - (floor + 0.01)) / 8.0
+    for ci in 0..8 {
+        let ya = floor + 0.01 + ci.to_f64() * rise + 0.02
+        let yb = floor + 0.01 + (ci + 1).to_f64() * rise - 0.02
+        if ci % 2 == 1 {
+            m.box(STONE, -72.036, -72.018, ya, yb, s * 5.02, s * 7.48)
+            m.box(STONE, -72.036, -72.018, ya, yb, s * 7.52, s * 9.98)
+        } else {
+            m.box(STONE, -72.036, -72.018, ya, yb, s * 5.02, s * 6.23)
+            m.box(STONE, -72.036, -72.018, ya, yb, s * 6.27, s * 8.73)
+            m.box(STONE, -72.036, -72.018, ya, yb, s * 8.77, s * 9.98)
+        }
+    }
+    // Inner Heichal door leaf folded back against Heichal East wall (x = -72, |z| in [5.92, 9.58]).
+    m.box(GOLD, -72.20, -72.04, floor + 0.14, U + 19.82, s * 5.92, s * 9.58)
+    m.box(GOLD, -72.42, -72.20, floor + 0.14, U + 19.82, s * 5.92, s * 6.48)
+    m.box(GOLD, -72.42, -72.20, floor + 0.14, U + 19.82, s * 9.02, s * 9.58)
+    m.box(GOLD, -72.42, -72.20, floor + 0.14, floor + 1.45, s * 6.48, s * 9.02)
+    m.box(GOLD, -72.42, -72.20, floor + 6.72, floor + 7.62, s * 6.48, s * 9.02)
+    m.box(GOLD, -72.42, -72.20, floor + 12.98, floor + 13.88, s * 6.48, s * 9.02)
+    m.box(GOLD, -72.42, -72.20, U + 18.56, U + 19.82, s * 6.48, s * 9.02)
+    for dp in 0..3 {
+        let py = floor + 4.05 + dp.to_f64() * 6.15
+        m.rosette(GOLD, false, s * 4.58, -s, -68.52, py, 0.86)
+        m.rosette(GOLD, true, -72.20, -1.0, s * 7.75, py, 0.88)
+    }
+}
+
+// Middos 4:1, R' Yehudah (Rambam ad loc., Yechezkel 41:24). On each jamb two
+// doors fold back upon themselves between half-amah posts. See buildArtzmitaDoors.
+@inline(never)
+priv fn Plan.artzmita_doors(mut m: Plan, s: f64, floor: f64) {
+    let fold = -69.0
+    let top = U + 19.92
+    for j in 0..2 {
+        let dir = sign(j)
+        let hinge = fold + dir * 2.5
+        let end = hinge + dir * 0.5
+        m.box(BRONZE, hinge, end, floor, U + 20.0, s * 4.77, s * 5.0)
+        m.box(GOLD, hinge, end, floor, U + 0.7, s * 4.75, s * 4.77)
+        m.box(GOLD, hinge, end, U + 6.5, U + 6.8, s * 4.75, s * 4.77)
+        m.box(GOLD, hinge, end, U + 13.2, U + 13.5, s * 4.75, s * 4.77)
+        m.box(GOLD, hinge, end, U + 19.4, U + 20.0, s * 4.75, s * 4.77)
+
+        // The two 1/8-amah leaves, with clearance at the hinges and fold.
+        // All carving stays within |z| = 4.75..5 so the passage is 9.5 amos wide.
+        let mid = (fold + hinge) * 0.5
+        let a = std.num.min(fold, hinge) + 0.02
+        let b = std.num.max(fold, hinge) - 0.02
+        m.box(GOLD, a, b, floor, top, s * 4.887, s * 5.0)
+        m.box(GOLD, a, b, floor, top, s * 4.82, s * 4.875)
+        m.box(GOLD, a, a + 0.25, floor, top, s * 4.79, s * 4.82)
+        m.box(GOLD, b - 0.25, b, floor, top, s * 4.79, s * 4.82)
+        let pitch = (top - floor) / 3.0
+        for i in 0..4 {
+            let y = floor + pitch * i.to_f64()
+            m.box(GOLD, a + 0.25, b - 0.25, std.num.max(floor, y - 0.24), std.num.min(top, y + 0.24), s * 4.75, s * 4.82)
+            if i < 3 { m.rosette(GOLD, false, s * 4.82, -s * 0.18, mid, y + pitch * 0.5, 0.68) }
+            // Stagger the hinge plates and bronze knuckles of the two doors.
+            let h = floor + (top - floor) * (i.to_f64() + 0.5) / 4.0 + dir * 0.6
+            m.box(GOLD, hinge - 0.07, hinge + 0.07, h - 0.5, h + 0.5, s * 4.855, s * 4.99)
+            m.shaft(BRONZE, fold + dir * 0.08, s * 4.825, h - 0.5, h + 0.5, 0.075, true)
+        }
+    }
+}
+
 // Interior Sanctuary architectural carvings (detailed mode):
 // - Molded gold plinth, dado (floor+3.8, floor+23.8) and crown cornice (floor+36.9)
 //   bands plus rhythmic interior pilasters framing the goldCheruvimRelief wall bays.
@@ -1143,7 +1231,7 @@ priv fn Plan.front(mut m: Plan, door: f64, detailed: bool, blade: bool) {
 // - Carved paneled folding Heichal & Devir double doors folded cleanly back against
 //   their jambs/walls (100% unobstructed doorways!).
 @inline(never)
-priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64, high: bool) {
+priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64, high: bool, artzmita: bool) {
     // 1. Heichal N & S walls: stepped gold plinth, lower dado (floor+3.8), upper frieze
     //    band (floor+23.8), crown cornice (floor+36.9), rhythmic pilasters & window frames.
     for j in 0..2 {
@@ -1273,38 +1361,7 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64, high: bool) {
         let s = sign(j)
         m.box(GOLD, -66.0, -65.62, floor, U + 20.9, s * 5.02, s * 6.05)
         m.box(GOLD, -72.38, -72.0, floor, U + 20.9, s * 5.02, s * 5.84)
-        // Outer Heichal door leaf folded cleanly inside the 6-amah jamb (|z| in [4.38, 4.73], all-gold I Melachim 6:35).
-        m.box(GOLD, -70.82, -66.22, floor + 0.14, U + 19.82, s * 4.58, s * 4.73)
-        m.box(GOLD, -70.82, -70.20, floor + 0.14, U + 19.82, s * 4.38, s * 4.58)
-        m.box(GOLD, -66.84, -66.22, floor + 0.14, U + 19.82, s * 4.38, s * 4.58)
-        m.box(GOLD, -70.20, -66.84, floor + 0.14, floor + 1.45, s * 4.38, s * 4.58)
-        m.box(GOLD, -70.20, -66.84, floor + 6.72, floor + 7.62, s * 4.38, s * 4.58)
-        m.box(GOLD, -70.20, -66.84, floor + 12.98, floor + 13.88, s * 4.38, s * 4.58)
-        m.box(GOLD, -70.20, -66.84, U + 18.56, U + 19.82, s * 4.38, s * 4.58)
-        // Bare dressed limestone patch behind the open folded inner Heichal doors (Middos 4:1:
-        // "The whole House was overlaid with gold, except behind the doors").
-        m.box(STONE, -72.018, -72.0, floor + 0.005, U + 19.995, s * 5.005, s * 9.995)
-        let rise = (U + 19.99 - (floor + 0.01)) / 8.0
-        for ci in 0..8 {
-            let ya = floor + 0.01 + ci.to_f64() * rise + 0.02
-            let yb = floor + 0.01 + (ci + 1).to_f64() * rise - 0.02
-            if ci % 2 == 1 {
-                m.box(STONE, -72.036, -72.018, ya, yb, s * 5.02, s * 7.48)
-                m.box(STONE, -72.036, -72.018, ya, yb, s * 7.52, s * 9.98)
-            } else {
-                m.box(STONE, -72.036, -72.018, ya, yb, s * 5.02, s * 6.23)
-                m.box(STONE, -72.036, -72.018, ya, yb, s * 6.27, s * 8.73)
-                m.box(STONE, -72.036, -72.018, ya, yb, s * 8.77, s * 9.98)
-            }
-        }
-        // Inner Heichal door leaf folded back against Heichal East wall (x = -72, |z| in [5.92, 9.58]).
-        m.box(GOLD, -72.20, -72.04, floor + 0.14, U + 19.82, s * 5.92, s * 9.58)
-        m.box(GOLD, -72.42, -72.20, floor + 0.14, U + 19.82, s * 5.92, s * 6.48)
-        m.box(GOLD, -72.42, -72.20, floor + 0.14, U + 19.82, s * 9.02, s * 9.58)
-        m.box(GOLD, -72.42, -72.20, floor + 0.14, floor + 1.45, s * 6.48, s * 9.02)
-        m.box(GOLD, -72.42, -72.20, floor + 6.72, floor + 7.62, s * 6.48, s * 9.02)
-        m.box(GOLD, -72.42, -72.20, floor + 12.98, floor + 13.88, s * 6.48, s * 9.02)
-        m.box(GOLD, -72.42, -72.20, U + 18.56, U + 19.82, s * 6.48, s * 9.02)
+        if !artzmita { m.tanna_kamma_doors(s, floor) }
         // Devir folding door leaves folded cleanly inside the 2-amah partition jamb thickness (Yechezkel 41:23–24,
         // x in [-113.52, -112.04], |z| in [2.72, 2.98]), staying strictly west of x = -112 so they never clip the Paroches.
         m.box(GOLD, -113.52, -112.04, floor + 0.14, U + 19.82, s * 2.84, s * 2.98)
@@ -1317,8 +1374,6 @@ priv fn Plan.sanctuary_interior(mut m: Plan, floor: f64, high: bool) {
         // Carved gilded 8-petal floral rosettes centered in each of the 3 recessed door panels.
         for dp in 0..3 {
             let py = floor + 4.05 + dp.to_f64() * 6.15
-            m.rosette(GOLD, false, s * 4.58, -s, -68.52, py, 0.86)
-            m.rosette(GOLD, true, -72.20, -1.0, s * 7.75, py, 0.88)
             m.rosette(GOLD, false, s * 2.72, -s, -112.78, py, 0.44)
         }
     }
@@ -1352,6 +1407,20 @@ priv fn Plan.upper_devir(mut m: Plan) {
     m.box(GOLD, -114.64, -114.0, U + 37.0, U + 37.6, -10.0, 10.0)
 }
 
+// The inner face at |z| = 10 is gold. The outer face at 14 and the window
+// reveals are marble. Turn the block half a turn in the north to keep CCW winding.
+@inline(never)
+priv fn Plan.clerestory(mut m: Plan, s: f64, x0: f64, x1: f64, y: f64, top: f64, detailed: bool) {
+    if !detailed {
+        m.box(GOLD, x0, x1, y, top, s * 10.0, s * 14.0)
+        return
+    }
+    let a = if s > 0.0 { x0 } else { x1 }
+    let b = if s > 0.0 { x1 } else { x0 }
+    m.lined_solid(MARBLE, GOLD, y, p(a, top, s * 10.0), p(a, top, s * 14.0),
+        p(b, top, s * 14.0), p(b, top, s * 10.0))
+}
+
 // Heichal and Devir. Side rooms widen by one amah on each of the three
 // levels (Yechezkel 41:5–11). The gold lining ends at the interior bounds.
 priv fn Plan.house(mut m: Plan, flags: u32) {
@@ -1360,6 +1429,7 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
     // Rashi's plates take the place of the blade.
     let blade = flags & (ROOF_PLATES | NO_BLADE) == 0
     let high = flags & DEVIR_40 != 0
+    let artzmita = flags & HEICHAL_DOORS_RABBI_YEHUDAH != 0
     m.front(if flags & WIDE_PORTAL != 0 { 10.0 } else { 7.0 }, detailed, blade)
     let floor = U+0.08
     if detailed {
@@ -1386,7 +1456,7 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
         let s = sign(j)
         m.box(GOLD, -114.0, -112.0, floor, U+20.0, s*3.0, s*10.0)
         m.box(GOLD, -72.0, -66.0, floor, U+20.0, s*5.0, s*10.0)
-        m.box(GOLD, -71.0, -66.0, floor, U+20.0, s*4.75, s*5.0)
+        if artzmita { m.artzmita_doors(s, floor) } else { m.box(GOLD, -71.0, -66.0, floor, U+20.0, s*4.75, s*5.0) }
         m.box(GOLD, -134.0, -72.0, U, U+21.0, s*10.0, s*10.2)
         m.box(MARBLE, -144.0, -66.0, U, U+21.0, s*20.0, s*25.0)
         for i in 0..3 {
@@ -1410,13 +1480,21 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
             }
             m.box(MARBLE, -144.0, -66.0, y+6.0, y+7.0, s*inner, s*25.35)
         }
+        // Continue the masonry over the Ta'im up to the roof storey, covering
+        // the ends of the gilded partition and entrance wall. The high Devir
+        // already has a marble shell out to |z| = 11.
+        if detailed {
+            let back = if high { 11.0 } else { 10.0 }
+            m.box(MARBLE, -140.0, -112.0, U+21.0, U+40.2, s * back, s * 14.0)
+            m.box(MARBLE, -72.0, -66.0, U+21.0, U+40.2, s * 10.0, s * 14.0)
+        }
         // Five high windows in the hall (Yechezkel 41:16).
-        m.box(GOLD, -112.0, -72.0, U+21.0, U+28.0, s*10.0, s*14.0)
-        m.box(GOLD, -112.0, -72.0, U+36.0, U+40.2, s*10.0, s*14.0)
+        m.clerestory(s, -112.0, -72.0, U+21.0, U+28.0, detailed)
+        m.clerestory(s, -112.0, -72.0, U+36.0, U+40.2, detailed)
         for i in 0..6 {
             let a = if i == 0 { -112.0 } else { -115.0+8.0*i.to_f64() }
             let b = if i == 5 { -72.0 } else { -110.0+8.0*i.to_f64() }
-            m.box(GOLD, a, b, U+28.0, U+36.0, s*10.0, s*14.0)
+            m.clerestory(s, a, b, U+28.0, U+36.0, detailed)
         }
     }
     for i in 0..3 {
@@ -1457,7 +1535,7 @@ priv fn Plan.house(mut m: Plan, flags: u32) {
     m.box(MARBLE, -140.0, -66.0, U+40.2, U+100.0, -14.0, 14.0)
     m.box(GOLD, -140.4, -66.0, U+94.0, U+95.5, -14.4, 14.4)
     if detailed {
-        m.sanctuary_interior(floor, high)
+        m.sanctuary_interior(floor, high, artzmita)
         // Sanctuary main-roof plain 3-amah marble Ma'akeh parapet (U+100..U+103) +
         // continuous 1-amah Koleh Orev iron blade strip (U+103..U+104; Middos 4:6; Rambam 4:3).
         let p0 = U + 100.0
