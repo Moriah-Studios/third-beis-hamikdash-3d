@@ -2723,7 +2723,7 @@ export interface AvodahAnchors {
   readonly era?: TempleEraId;
   /** The court of the Mishkan and of Shiloh: a small altar, and a narrow Kodesh with room for one man more. */
   readonly tent: boolean;
-  /** The Third House, where the view of the night watch also takes in the hearth of Beis HaMoked. */
+  /** The Third House. */
   readonly third: boolean;
   /** The pavement of the Azarah. */
   readonly floorY: number;
@@ -2768,8 +2768,8 @@ export interface AvodahAnchors {
   readonly gate: AvodahAnchor & {
     /**
      * The middle of the flames where the Kohanim of the watch warm themselves at evening, or null. Middos 1:8, Tamid 1:1. In Bayis Sheni this is the
-     * hearth of the chamber that the model has, and in the tents the fire of the camp outside the court. The model of the other Houses has no such
-     * chamber, and no fire burns on the open pavement of the Azarah.
+     * hearth of Beis HaMoked, and in the tents the fire of the camp outside the court. In Ezra's House the chamber has a fire only in the night scene of
+     * Rosh Chodesh. No source tells of such a chamber in the First or the Third House. No fire burns on the open pavement of the Azarah.
      */
     readonly fire: Amos | null;
     readonly leaves: number;
@@ -3071,7 +3071,8 @@ const CASTS: Readonly<Record<AmbientAvodahSlotId, (a: AvodahAnchors, shabbos: bo
   // During the main night (20:00–03:44 in Live Now), the Azarah remains tranquil under the 24 watch posts, perpetual Altar fire & Menorah.
   daily_night_watch: ({ watch, firePit, tent, era }, shabbos, preDawn = true) => [
     ...(preDawn ? [...inspection(watch, 1, tent ? 1 : 2, 2, shabbos, era), ...inspection(watch, -1, tent ? 1 : 2, 5, shabbos, era)] : []),
-    // Only the wilderness tent stages a hearth here; in Bayis Shlishi the Medurah burns inside Beis HaMoked, never on the open Azarah floor.
+    // Only the tents have a fire here, and it burns in the camp outside the court. None burns on the pavement of the Azarah in any House. No source was found
+    // for a Beis HaMoked in the Third House, so the model does not show one.
     ...(tent ? [0.9, 2.1, -1.4] : []).map((angle, i): LivingActorSpec => ({ role: 'kohen', action: 'warm_hands', ...around(firePit.pos, firePit.yaw + angle, firePit.reach), seed: 9 + i, detail: 0.02, source: 'avodah_guards' })),
   ],
 

@@ -37,11 +37,12 @@ import {
   ULAM,
   type Bounds,
 } from '../data/dimensions';
-import { ERA_LAYOUT, MOKED_TURN, type TempleEraId } from '../data/eraLayout';
+import { MATMONIYOS, MOKED, MOKED_TADI } from '../data/chamberPlaces';
+import { ERA_LAYOUT, type TempleEraId } from '../data/eraLayout';
 import { huldahCeiling, huldahLayout } from '../builders/huldahInteriors';
 import { EZRAS_NASHIM_THIRD } from '../specs/shittos';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
-import { templeAmosToWorldMeters } from '../data/units';
+import { SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
 
 export const CELL_EXTERIOR_MOUNT = 0;
 export const CELL_HAR_HABAYIS = 1;
@@ -104,46 +105,28 @@ const TRAKSIN_INNER_X = -113.95;
 const TRAKSIN_CLEAR_EDGE = 6.2;
 const TRAKSIN_GATHER = 0.27;
 
-/** Subterranean Matmoniyos vault bounds in amos (matches `MATMONIYOS_BOUNDS`). */
-const MATMONIYOS_AMOS: Bounds = {
-  x: [-130.6, -109.5],
-  y: [-12.4, -5.6],
-  z: [-6.8, 13.5],
-};
-
-// Keep the vault, Moked hall, winding stairs, mikveh and Tadi legs
-// separate. Their enclosing AABB also contains courtyards and the Heichal.
-const [tadiX, tadiZ] = HERODIAN_AMOS.tadi;
-// Shared with WalkGround. The last eight treads climb above the level vault.
-export const MOKED_TADI = {
-  x: tadiX, end: tadiZ + 2, stairStart: tadiZ + 10, bend: -246, floor: -8.55, half: 1.8,
-  steps: 8, tread: 0.9, rise: 0.65,
-} as const;
-const MOKED_AMOS: Bounds[] = [
-  { x: [-89.8, -70.2], y: [16.05, 49], z: [-77.2, -59.2] },
-  ...MOKED_TURN.holes.map(([west, east, north, south], i): Bounds => ({
-    x: [west, east], y: [i ? 2.85 : MOKED_TURN.landing, i ? MOKED_TURN.soffit : 23], z: [north, south],
-  })),
-  { x: [-86.2, -73], y: [2.85, 14.8], z: [-79, -76.4] },
-  { x: [-73, -70.4], y: [2.85, 8.8], z: [-79, -73.6] },
-  { x: [-91, -73], y: [-8.55, 8.8], z: [-76.2, -73.6] },
-  { x: [-91, -87.4], y: [-8.55, -2.2], z: [-249.6, -76.2] },
-  { x: [-98, -87.4], y: [-8.55, -2.2], z: [-99.6, -96] },
-  { x: [-108, -96], y: [-8.55, -2.2], z: [-106, -92] },
-  { x: [-106.5, -101.5], y: [-10.55, -8.55], z: [-101.5, -96.5] },
-  { x: [-106, -103], y: [-8.55, -2.6], z: [-109.6, -106] },
-  { x: [-87.4, tadiX + 1.8], y: [-8.55, -2.2], z: [-249.6, -246] },
-  { x: [tadiX - 1.8, tadiX + 1.8], y: [-8.55, -2.2], z: [tadiZ + 2, -249.6] },
-  { x: [tadiX - 1.8, tadiX + 1.8], y: [-2.2, 0.5], z: [MOKED_TADI.end, MOKED_TADI.stairStart] },
-];
+// The Moked hall, winding stairs, mikveh and Tadi legs, each with its own box. Their enclosing AABB also contains
+// courtyards and the Heichal. The hall comes first: its shell reaches up over the dome.
+const MOKED_AMOS: readonly Bounds[] = [MOKED.hall, ...MOKED.mesibah, ...MOKED.tevilah, MOKED.kisei, ...MOKED.tadi];
 
 interface Tunnel {
   layout: ReturnType<typeof huldahLayout>;
+  /** The middle of the edge of the court over the foot of the open stairs. */
+  mouth: THREE.Vector3;
   inverse: THREE.Matrix4;
   shell: THREE.Box3;
   entry: PortalEdge;
   exit: PortalEdge;
 }
+
+/**
+ * A court whose walls can hide the open stairs of the Huldah Gates, in amos: its sides in the west and the east, half its width, the top of its walls,
+ * the sill of its gates, the middle of each gate in the north and the south, and half the opening in the west. The gate in the east is at z = 0.
+ */
+type Screen = readonly [x0: number, x1: number, deep: number, top: number, sill: number, gates: readonly number[], west?: number];
+
+/** From how far and how steeply (rise over run) one still sees into the tunnel of a Huldah Gate from the court, and the length of the hood before it. In metres. */
+const HULDAH_MOUTH = { reach: 250, steepest: Math.tan(THREE.MathUtils.degToRad(55)), hood: 18.4 * AMAH } as const;
 
 const OPEN_CELLS = cellBit(CELL_EXTERIOR_MOUNT) | cellBit(CELL_HAR_HABAYIS)
   | cellBit(CELL_EZRAS_NASHIM) | cellBit(CELL_AZARAH);
@@ -389,6 +372,8 @@ export class PortalVisibilityGraph {
   private readonly local = new THREE.Vector3();
   private readonly localBox = new THREE.Box3();
   private readonly tunnels: Tunnel[] = [];
+  private screens: readonly Screen[] = [];
+  private readonly mouthEye = new THREE.Vector3();
   private readonly moked: THREE.Box3[] = [];
   private readonly mokedShells: THREE.Box3[] = [];
   private readonly houseShell = new THREE.Box3();
@@ -473,7 +458,7 @@ export class PortalVisibilityGraph {
     this.tunnels.length = this.moked.length = this.mokedShells.length = this.portalBounds.length = 0;
     this.lowCourt.makeEmpty();
     this.vault.makeEmpty();
-    if (era !== 'mishkan' && era !== 'shiloh' && era !== 'givon') this.vault.copy(amosBoxToWorld(MATMONIYOS_AMOS, s));
+    if (era !== 'mishkan' && era !== 'shiloh' && era !== 'givon') this.vault.copy(amosBoxToWorld(MATMONIYOS, s));
     const matmoniyosBox = this.vault.clone();
     if (era === 'bayis_sheni') for (const b of MOKED_AMOS) {
       const box = amosBoxToWorld(b, s);
@@ -535,7 +520,7 @@ export class PortalVisibilityGraph {
         const entry = opening(layout.start, CELL_EXTERIOR_MOUNT, 'south');
         const exit = opening(layout.shaft, CELL_HAR_HABAYIS, 'exit');
         const shell = new THREE.Box3().setFromPoints([...entry.polygon, ...exit.polygon]).expandByScalar(1.5 * scale);
-        this.tunnels.push({ layout, inverse: world.invert(), shell, entry, exit });
+        this.tunnels.push({ layout, mouth: point(0, layout.exitY, layout.shaft), inverse: world.invert(), shell, entry, exit });
         huldahBox.union(shell);
         addEdge(entry);
         addEdge(exit);
@@ -544,11 +529,14 @@ export class PortalVisibilityGraph {
 
     if (era === 'bayis_shlishi') {
       const nashimOn = this.ezrasNashimIncluded;
+      // The inner court is open to the building in the west.
+      this.screens = [[-50, 54, 54, 16, 4, [0], Infinity]];
       const harBox = amosBoxToWorld(
         { x: [-HAR_HABAYIS.half, HAR_HABAYIS.half], y: [LEVELS.approach, 115], z: [-HAR_HABAYIS.half, HAR_HABAYIS.half] },
         s,
       );
       const { x, half, height, eastGate } = EZRAS_NASHIM_THIRD;
+      if (nashimOn) this.screens = [...this.screens, [...x, half, height, 0, [], EZRAS_NASHIM_THIRD.westOpening]];
       const nashimBox = nashimOn ? amosBoxToWorld({ x, y: [0, height], z: [-half, half] }, s) : new THREE.Box3();
       const azarahBox = amosBoxToWorld(
         { x: [-50, 100], y: [0, 110], z: [-54, 54] },
@@ -664,6 +652,8 @@ export class PortalVisibilityGraph {
       const harMaxZ = isHerod ? Math.max(HERODIAN_AMOS.sw[1], HERODIAN_AMOS.se[1], 250) : 250;
 
       const harBox = amosBoxToWorld({ x: [harMinX, harMaxX], y: [-10, 118], z: [harMinZ, harMaxZ] }, s);
+      const { azarah: az, nashim: nz } = sheni;
+      this.screens = [[az.x0, az.x1, az.halfWidth, lv.kohanim + 18, lv.kohanim, [-80, -50, -20]], [nz.x0, nz.x1, nz.halfWidth, lv.nashim + 14, lv.nashim, [(nz.x0 + nz.x1) / 2]]];
       const nashimBox = amosBoxToWorld(
         { x: [sheni.nashim.x0, sheni.nashim.x1], y: [lv.nashim, lv.nashim + 22], z: [-sheni.nashim.halfWidth, sheni.nashim.halfWidth] },
         s,
@@ -804,7 +794,7 @@ export class PortalVisibilityGraph {
         });
         addEdge({
           id: 'sheni-moked-tadi', a: CELL_EXTERIOR_MOUNT, b: CELL_MATMONIYOS_MOKED, enabled: true,
-          polygon: makeXYPortal(tadiX - 2, tadiX + 2, -9, 0.5, MOKED_TADI.end, s),
+          polygon: makeXYPortal(MOKED_TADI.x - 2, MOKED_TADI.x + 2, -9, 0.5, MOKED_TADI.end, s),
         });
       }
     } else if (era === 'bayis_rishon') {
@@ -923,6 +913,40 @@ export class PortalVisibilityGraph {
       this.adjacency[edge.a]!.push(edge);
       this.adjacency[edge.b]!.push(edge);
     }
+  }
+
+  /**
+   * Whether an eye above the court sees down one of the open stairs of the Huldah Gates into the tunnel in `box`. Its line of sight goes
+   * over the head of the stairs, through the open north end of the hood, and in under the edge of the court.
+   */
+  looksIntoHuldah(eye: THREE.Vector3, box: THREE.Box3): boolean {
+    for (const { layout: { shaft, exit, exitY, deckBase, half, profile }, mouth, inverse, shell } of this.tunnels) {
+      if (!shell.intersectsBox(box)) continue;
+      const { x, y, z } = this.mouthEye.copy(eye).applyMatrix4(inverse);
+      const away = shaft - z;
+      if (away <= HULDAH_MOUTH.hood || away > HULDAH_MOUTH.reach) continue;
+      // Too steep, and the hood hides the mouth. Too flat, and the court before the stairs hides it.
+      if (y - profile(shaft) > away * HULDAH_MOUTH.steepest || (y - deckBase) * (shaft - exit) < (exitY - deckBase) * away) continue;
+      // Between the side walls, at the end of the hood and at the mouth.
+      if (Math.abs(x) - half < 2 * half * (away / HULDAH_MOUTH.hood - 1) && !this.courtsHide(eye, mouth, half)) return true;
+    }
+    return false;
+  }
+
+  /** Whether a wall of an inner court stands before the whole mouth of a stair, which is `half` metres wide on each side. */
+  private courtsHide(eye: THREE.Vector3, mouth: THREE.Vector3, half: number): boolean {
+    const unit = AMAH * this.amahScale, shift = SCALE_PIVOT_METERS[0] * (1 - this.amahScale);
+    const ex = (eye.x - shift) / unit, ez = eye.z / unit, dx = (mouth.x - eye.x) / unit, dz = mouth.z / unit - ez;
+    for (const [x0, x1, deep, top, sill, gates, west = 5] of this.screens) for (let side = 0; side < 4; side++) {
+      const t = side < 2 ? ((side ? x1 : x0) - ex) / dx : ((side < 3 ? -deep : deep) - ez) / dz;
+      const y = (eye.y + t * (mouth.y - eye.y)) / unit;
+      if (!(t > 0 && t < 1 && y < top)) continue;
+      const u = side < 2 ? ez + t * dz : ex + t * dx, wide = half * t / unit;
+      if (side < 2 ? Math.abs(u) + wide > deep : u - wide < x0 || u + wide > x1) continue;
+      // Not through an open gate, 10 amos wide.
+      if (y < sill || (side < 2 ? Math.abs(u) > (side ? 5 : west) + wide : gates.every((gate) => Math.abs(u - gate) > 5 + wide))) return true;
+    }
+    return false;
   }
 
   private tunnelAt(point: THREE.Vector3): Tunnel | undefined {

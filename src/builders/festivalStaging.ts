@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, INNER_GATES, KIYOR, MENORAH, ulamTopAt } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
+import { MOKED_BEDDING } from '../data/chamberCatalog';
 import { ERA_LAYOUT, SECOND_TEMPLE_GALLERY, secondTempleUlamTopAt } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import { COPING_INSIDE, COURT_SLABS, earlyBasinHeight, INLET_HALF, INLET_WALK, POOLSIDE, poolCourse, SHILOACH_FOOT, SHILOACH_INLET, SHILOACH_POOL, SHILOACH_STEPS, shiloachLanding } from '../data/chizkiyahuTunnel';
@@ -5923,7 +5924,7 @@ const WATCH: Record<TempleEraId, { kohanim: number; posts: readonly Post[] }> = 
     bayis_rishon: {
       kohanim: 0,
       posts: each(0.03, [
-        [82, -10.5], [82, 10.5], [82, -24], [82, 24], [82, -60], [82, 60], [-150, -102], [-75, -102], [0, -102], [60, -102], [-150, 102], [-75, 102], [0, 102], [60, 102],
+        [82, -10.5], [82, 10.5], [82, -24], [82, 24], [82, -60], [82, 60], [-150, -102], [-75, -102], [0, -102], [60, -102], [-150, 102], [-75, 102], [10.5, 102], [60, 102],
         [30.5, -8], [30.5, 8], [30.5, -45], [30.5, 45], [-84, -50.5], [-202, -54], [-202, -18], [-202, 18], [-202, 54], [-202, 90],
       ]),
     },
@@ -5968,8 +5969,11 @@ function drawFireStand(m: Model): V3 {
   return v3(0, 3.86, 0);
 }
 
-/** One who sleeps on the ground under his cloak, with his head towards +Z. */
-function drawSleeper(m: Model, cover: Tint): void {
+/**
+ * One who sleeps on the ground under his cloak, with his head towards +Z. A Kohen of the watch has no bed. He sleeps on the floor in clothes of his own,
+ * and his garments of service lie folded by his head (`folded`). Tamid 1:1, Beis HaBechirah 8:6.
+ */
+function drawSleeper(m: Model, cover: Tint, folded = false): void {
   const cloth = m.take(cover);
   const flat = Math.PI / 2;
   m.loft([
@@ -5979,29 +5983,9 @@ function drawSleeper(m: Model, cover: Tint): void {
     (i, a, o) => { [o.r, o.g, o.b] = shade(cloth, (0.8 + 0.25 * Math.cos(a)) * (i % 2 ? 0.9 : 1)); });
   m.take(WHITE);
   m.box(0, 0.07, 1.22, 0.9, 0.14, 0.5, linear(0x8a7a5c), 'y');
+  if (folded) for (const [y, w] of [[0.05, 0.72], [0.14, 0.6]] as const) m.box(0, y, 1.75, w, 0.1, 0.4, LINEN, 'y');
   m.ball(v3(0, 0.3, 1.2), v3(0.16, 0.17, 0.22), SKIN, 5, 3);
   m.ball(v3(0, 0.34, 1.32), v3(0.175, 0.17, 0.16), DARK_HAIR, 5, 2);
-}
-
-/** Beis HaMoked: a hall with a dome, open to the south in a great arch, with ledges of stone along its walls. Middos 1:8. */
-function hallShapes(): THREE.BufferGeometry[] {
-  const front = new THREE.Shape([[-6, 0], [-3.9, 0], [-3.9, 4.6]].map(([x, y]) => new THREE.Vector2(x, y)));
-  front.absarc(0, 4.6, 3.9, Math.PI, 0, true);
-  for (const [x, y] of [[3.9, 0], [6, 0], [6, 9.6], [-6, 9.6]] as const) front.lineTo(x, y);
-  const face = new THREE.ExtrudeGeometry(front, { depth: 1.1, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, 4.9);
-  return [face, model((m) => {
-    for (const s of [-1, 1]) {
-      m.box(s * 5.5, 4.8, -0.55, 1, 9.6, 10.9, WHITE, 'yY');
-      m.box(s * 4.4, 0.5, -0.6, 1.2, 1, 10.8, WHITE, 'y');
-    }
-    m.box(0, 0.5, -5.4, 7.6, 1, 1.2, WHITE, 'y');
-    m.box(0, 9.9, 0, 12.6, 0.6, 12.6, WHITE);
-    // The dome stands on a low drum.
-    m.turned([
-      [5.6, 10.2], [5.6, 10.9], [5.6, 10.9], [5.75, 10.9], [5.75, 11.2], [5.75, 11.2],
-      ...range(7).map((i) => [5.5 * Math.cos((i / 6) * EAST), 11.2 + 4.6 * Math.sin((i / 6) * EAST)] as const),
-    ], 20);
-  })];
 }
 
 function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbos: boolean): Piece[] {
@@ -6145,9 +6129,9 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
   // --- The fire that warms the Kohanim --------------------------------------------------
   {
     const [x, y, z] = site.hearth;
-    // The model has a Beis HaMoked in the Second Temple, with a hearth of its own. For the Temple of Ezra a small hall is built here.
+    // Beis HaMoked stands in both models of the Second Temple, and in that of Herod with a hearth of its own. All here is in its outer half, which was Chol.
     const moked = era === 'bayis_sheni';
-    const hall = era === 'bayis_sheni_ezra';
+    const ezra = era === 'bayis_sheni_ezra';
     const hearth = kit.shape('hearth', () => model((m) => {
       const stone = linear(0xb9ab92);
       m.turned([[1.55, 0], [1.55, 0.5], [1.55, 0.5], [1.15, 0.56], [1.1, 0.2], [0, 0.16]], 12, {
@@ -6160,7 +6144,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
         ], [0.12, 0.09], 5, (i) => (i ? linear(0x5a2410) : linear(0x2c1a10)), true);
       }
     }));
-    const size = tent ? 0.7 : 1;
+    const size = tent || ezra ? 0.7 : 1;
     const elder = kit.figure('elder with the keys', 'far', {
       ...MAN, robe: LINEN, mantle: undefined, sash: undefined, hatTint: WOOL, hair: GREY_HAIR, beard: 0.24,
     }, { seat: 1, right: [-0.3, 1.85, 0.72], left: [0.3, 1.7, 0.7], nod: 0.2 }, (m, { right }) => {
@@ -6169,41 +6153,46 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
     const warming = kit.figure('Kohen who warms himself', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: undefined, hatTint: LINEN }, {
       right: [-0.36, 2.15, 0.85], left: [0.36, 2.15, 0.85], nod: 0.15,
     });
-    const sleeper = kit.shape('sleeper', () => model((m) => drawSleeper(m, 'dye')));
+    // In Herod's Beis HaMoked the bedding and the folded garments belong to the room.
+    const sleeper = kit.shape(`sleeper:${ezra}`, () => model((m) => drawSleeper(m, 'dye', ezra)));
     const at = (dx: number, dz: number, up = 0): readonly [number, number, number] => [x + dx, y + up, z + dz];
     const parts: Part[] = moked ? [] : [{ shape: hearth, at: site.hearth, size }];
-    const shapes: THREE.BufferGeometry[] = [];
     if (moked) {
       // The elders sit on the ledges of stone, and the young Kohanim sleep on the floor. Tamid 1:1.
       parts.push(
-        { shape: elder, at: at(-8.7, -0.25, -0.2), turn: EAST }, { shape: elder, at: at(-2.6, -7.75, -0.2), turn: 0.1 }, { shape: elder, at: at(2.7, -7.75, -0.2), turn: -0.15 },
+        { shape: elder, at: at(-8.7, -0.25, -0.2), turn: EAST }, { shape: elder, at: at(-0.8, -7.75, -0.2), turn: 0.1 }, { shape: elder, at: at(2.7, -7.75, -0.2), turn: -0.15 },
         { shape: warming, at: at(-3.5, -0.9), turn: 1.32, color: dyeOf(4) }, { shape: warming, at: at(2.3, -3), turn: -0.65, color: dyeOf(7) },
-        { shape: sleeper, at: at(-1.5, -5.6), turn: 2.7, color: dyeOf(2) }, { shape: sleeper, at: at(1.5, -5.6), turn: -2.8, color: dyeOf(9) },
-        { shape: sleeper, at: at(-4.1, -4.7), turn: 0.1, color: dyeOf(5) }, { shape: sleeper, at: at(4.1, -4.7), turn: -0.1, color: dyeOf(0) },
+        ...MOKED_BEDDING.floor.map(([bx, bz, turn], i): Part => ({ shape: sleeper, at: [bx, y + MOKED_BEDDING.mat.thick, bz], turn, color: dyeOf([2, 9, 5, 0][i]!) })),
       );
-    } else if (hall) {
-      shapes.push(...hallShapes().map((g) => g.applyMatrix4(new THREE.Matrix4().makeTranslation(x, y, z - 1))));
+    } else if (ezra) {
+      // Two elders sit on a bench at the north wall. The two who sleep lie beside the hearth, north and south, as one does not lie down there between east
+      // and west (Beis HaBechirah 7:9). They keep 1.1 amos north of the stones that mark the holy half, at z = -67.5, and leave the ways to the four rooms free.
+      const bench = kit.shape('bench of the watch', () => model((m) => m.box(0, 0.5, 0, 4.2, 1, 1.1, linear(0xb9ab92), 'y')));
       parts.push(
-        { shape: elder, at: at(-4.3, -2.6), turn: EAST }, { shape: elder, at: at(4.3, -3.4), turn: WEST },
-        { shape: warming, at: at(-1.9, -1.5), turn: 0.9, color: dyeOf(4) }, { shape: warming, at: at(2, -1.1), turn: -1.1, color: dyeOf(7) },
-        { shape: sleeper, at: at(-2.9, 1.6), turn: 2.8, color: dyeOf(2) }, { shape: sleeper, at: at(3, 1.9), turn: -2.9, color: dyeOf(9) },
-        { shape: sleeper, at: at(0.3, -3.9), turn: EAST, color: dyeOf(5) },
+        { shape: bench, at: at(0, -2.55) },
+        { shape: elder, at: at(-1.05, -2.45), turn: 0.2 }, { shape: elder, at: at(1.05, -2.45), turn: -0.2, size: 0.98 },
+        { shape: warming, at: at(-1, 1.75), turn: 2.62, color: dyeOf(4) }, { shape: warming, at: at(1, 1.75), turn: -2.62, color: dyeOf(7) },
+        { shape: sleeper, at: at(-2.4, 0.9), turn: 0, color: dyeOf(2) }, { shape: sleeper, at: at(2.4, 0.9), turn: 0, color: dyeOf(9) },
       );
-    } else {
-      // Seats of stone round the fire, or logs in the wilderness.
-      const seat = kit.shape(`seat:${tent}`, () => model((m) => {
-        if (tent) m.limb([v3(-1.5, 0.42, 0), v3(1.5, 0.42, 0)], [0.42], 8, WOOD);
-        else m.box(0, 0.5, 0, 4.2, 1, 1.1, linear(0xb9ab92), 'y');
-      }));
-      const r = tent ? 2.5 : 3.9;
-      for (const a of [-2.35, -0.8, 2.35]) parts.push({ shape: seat, at: at(Math.sin(a) * r, Math.cos(a) * r), turn: a });
+    } else if (tent) {
+      // The camp of Moshe, Aharon and his sons, outside the court. Logs lie round the fire.
+      const log = kit.shape('log by the fire', () => model((m) => m.limb([v3(-1.5, 0.42, 0), v3(1.5, 0.42, 0)], [0.42], 8, WOOD)));
+      const r = 2.5;
+      for (const a of [-2.35, -0.8, 2.35]) parts.push({ shape: log, at: at(Math.sin(a) * r, Math.cos(a) * r), turn: a });
       for (const [i, a] of [-2.15, -2.6, -0.75].entries()) parts.push({
-        shape: elder, at: at(Math.sin(a) * r, Math.cos(a) * r, tent ? -0.2 : 0), turn: a + Math.PI, size: 0.97 + i * 0.02,
+        shape: elder, at: at(Math.sin(a) * r, Math.cos(a) * r, -0.2), turn: a + Math.PI, size: 0.97 + i * 0.02,
       });
       for (const [i, a] of [0.85, 2.3].entries()) parts.push({
         shape: warming, at: at(Math.sin(a) * (r - 0.9), Math.cos(a) * (r - 0.9)), turn: a + Math.PI, color: dyeOf(i * 3 + 4),
       });
-      for (const [i, a] of [1.35, 0.3].entries()) parts.push({ shape: sleeper, at: at(Math.sin(a) * (r + 1.3), Math.cos(a) * (r + 1.3)), turn: a + 0.4, color: dyeOf(i * 7 + 2) });
+      // They too lie north and south. Beis HaBechirah 7:9 forbids it between east and west in every place.
+      for (const [i, a] of [1.35, 0.3].entries()) parts.push({ shape: sleeper, at: at(Math.sin(a) * (r + 1.3), Math.cos(a) * (r + 1.3)), turn: i ? 0.12 : Math.PI - 0.1, color: dyeOf(i * 7 + 2) });
+    } else {
+      // The First and the Third House: Levi'im who keep the watch outside the holy court stand by the fire. The sources tell of the posts and not of a fire.
+      const levi = kit.figure('Levi who warms himself', 'far', { ...MAN, robe: 'dye', mantle: undefined, sash: undefined, hat: 'turban', hatTint: LINEN }, {
+        right: [-0.36, 2.15, 0.85], left: [0.36, 2.15, 0.85], nod: 0.15,
+      });
+      for (const [i, a] of [-2.4, 0.95, 2.6].entries()) parts.push({ shape: levi, at: at(Math.sin(a) * 2.7, Math.cos(a) * 2.7), turn: a + Math.PI, color: dyeOf(i * 3 + 4) });
     }
     const fires = range(6).map((k) => {
       const a = k * 2.4;
@@ -6211,8 +6200,7 @@ function buildRoshChodesh(kit: Kit, era: TempleEraId, site: FestivalSite, shabbo
       return { at: v3(x + Math.sin(a) * r, y + (moked ? 1 : 0.5) * size, z + Math.cos(a) * r), size: size * (k ? 1.15 + (k % 3) * 0.25 : 2), broad: 1.4, glow: k ? 0 : 1.2 };
     });
     const meshes: THREE.Object3D[] = [kit.still('the watch by the fire', 'avodah_guards', parts), kit.flames(fires, 23).mesh];
-    if (shapes.length) meshes.push(kit.solid('Beis HaMoked', 'herod_vs_ezra_renovation', 'jerusalemLimestone', shapes));
-    pieces.push(piece(['night_hearth'], meshes, { lamps: [fireLight(v3(x, y + (moked ? 3.6 : 2.6 * size), z + (hall ? 0.8 : 0)), tent ? 11 : 17, 9)] }));
+    pieces.push(piece(['night_hearth'], meshes, { lamps: [fireLight(v3(x, y + (moked ? 3.6 : 2.6 * size), z), tent || ezra ? 11 : 17, 9)] }));
   }
 
   // --- The posts ------------------------------------------------------------------------

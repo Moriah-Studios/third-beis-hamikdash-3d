@@ -21,6 +21,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MOKED } from '../data/chamberPlaces';
 import { ALL_CELLS_MASK, CELL_HULDAH_TUNNELS, CELL_MATMONIYOS_MOKED, PortalVisibilityGraph, cellBit } from './portalCells';
 import { weldIndexedGeometry } from './indexedGeometry';
 import { bindAnimation, unbindAnimation } from '../materials/shaders';
@@ -492,6 +493,8 @@ const MOUNT = new THREE.Box3(new THREE.Vector3(-124, -2, -124), new THREE.Vector
 
 /** Light and sight reach a little past the edge of an opening. */
 const OPENING_SLACK = amah(0.6);
+/** The room of Beis HaMoked with the open stair down to the Tevilah: the one place from which its tunnels are seen from above. */
+const MOKED_STAIR = (({ x, z }) => ({ x: (x[0] + x[1]) / 2, z: (z[0] + z[1]) / 2 }))(MOKED.stair);
 
 // ---------------------------------------------------------------------------
 // The amah standard. The Temple is drawn at `scale` about the Even HaShtiyah
@@ -1615,10 +1618,10 @@ export class VisibilitySet {
     if (this.cutaway || !item.subterranean) return false;
     const { eye } = this;
     if (item.subterranean === 'huldah') {
-      return eye.y > item.box.max.y + 3.0 && distXZToBox(eye, item.box) > 12;
+      return eye.y > item.box.max.y + 3.0 && distXZToBox(eye, item.box) > 12 && !this.portalGraph.looksIntoHuldah(eye, item.box);
     }
-    const stairX = SCALE_PIVOT_METERS[0] * (1 - this.amahScale) + amah(-87.5) * this.amahScale;
-    const stairZ = amah(-74.5) * this.amahScale;
+    const stairX = SCALE_PIVOT_METERS[0] * (1 - this.amahScale) + amah(MOKED_STAIR.x) * this.amahScale;
+    const stairZ = amah(MOKED_STAIR.z) * this.amahScale;
     return eye.y > amah(14) * this.amahScale && Math.hypot(eye.x - stairX, eye.z - stairZ) > 12 * this.amahScale;
   }
 
@@ -2217,6 +2220,8 @@ function classifySanctuaryInterior(object: THREE.Object3D): boolean {
 
 function classifySubterranean(object: THREE.Object3D): 'huldah' | 'moked' | undefined {
   for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    // The stairs of the shaft are open to the sky, and belong to the court above.
+    if (at.name === 'Huldah Double Gate open stair' || at.name === 'Huldah Triple Gate open stair') return undefined;
     if (at.name === 'Huldah Double Gate interior' || at.name === 'Huldah Triple Gate interior') return 'huldah';
     const sid = at.userData?.sourceId;
     if (sid === 'moked_mikveh_tunnel' || sid === 'sheni_beis_hatevilah') return 'moked';
