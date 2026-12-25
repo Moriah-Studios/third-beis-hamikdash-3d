@@ -237,6 +237,10 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     rambam_crimson: { en: 'Argaman of deep red', he: 'ארגמן אדום עמוק' },
     raavad_purple: { en: 'Argaman woven of several colours, shown as purple', he: 'ארגמן ארוג מכמה צבעים, המוצג כסגול' },
   },
+  choshenTribeOrder: {
+    rambam_birth_order: { en: 'Tribes in birth order on the Choshen', he: 'שמות השבטים על החושן כסדר לידתם' },
+    midrash_leah_first: { en: 'Leah’s six sons first on the Choshen', he: 'ששת בני לאה תחילה על החושן' },
+  },
   choshenUrimMode: {
     rambam_yah_bulging: { en: '“Shivtei Yah” and raised letters', he: '״שבטי יה״ ואותיות בולטות' },
     rashi_yeshurun_glow: { en: '“Shivtei Yeshurun” and shining letters', he: '״שבטי ישורון״ ואותיות מאירות' },

@@ -943,6 +943,20 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
+    key: 'choshenTribeOrder', zone: 'vessels_garments', values: ['rambam_birth_order', 'midrash_leah_first'],
+    focusAmos: { pos: [-94.4, 12.2, 1.4], target: [-93.6, 12.0, 0], fov: 32 },
+    en: {
+      title: 'Order of the tribes on the Choshen',
+      optionA: choice('Rambam and Rashi · Birth order', 'Read each row from right to left in the Keilim Studio. In birth order, Dan and Naftali follow Yehudah in the second row. Yissachar ends the third row and Zevulun begins the fourth.', 'Rambam, Hilchos Klei HaMikdash 9:6–7 · Rashi on Shemos 28:10, 21'),
+      optionB: choice('Shemos Rabbah · Leah’s sons first', 'The stones stay in their four rows. The names of Leah’s six sons fill the first two rows, ending with Yissachar and Zevulun. Dan, Naftali and Gad fill the third row, and Asher begins the fourth.', 'Shemos 28:17–21 · Shemos Rabbah 38:9'),
+    },
+    he: {
+      title: 'סדר השבטים על אבני החושן',
+      optionA: choice('רמב״ם ורש״י · כסדר לידתם', 'בתצוגת הכלים קוראים כל טור מימין לשמאל. לפי סדר הלידה, דן ונפתלי באים אחרי יהודה בטור השני. יששכר חותם את הטור השלישי וזבולן פותח את הרביעי.', 'רמב״ם הלכות כלי המקדש ט, ו–ז · רש״י על שמות כח, י וכא'),
+      optionB: choice('שמות רבה · בני לאה תחילה', 'האבנים נשארות במקומן בארבעת הטורים. שמות ששת בני לאה ממלאים את שני הטורים הראשונים, עד יששכר וזבולן. בטור השלישי דן, נפתלי וגד, ואשר פותח את הטור הרביעי.', 'שמות כח, יז–כא · שמות רבה לח, ט'),
+    },
+  },
+  {
     key: 'choshenUrimMode', zone: 'vessels_garments', values: ['rambam_yah_bulging', 'rashi_yeshurun_glow'],
     focusAmos: { pos: [-94.4, 12.2, 1.4], target: [-93.6, 12.0, 0], fov: 32 },
     en: {

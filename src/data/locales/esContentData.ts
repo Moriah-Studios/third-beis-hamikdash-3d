@@ -145,6 +145,10 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'El Rambam describe el Argamán como lana teñida de rojo (adom), distinta del Tejélet azul cielo y del escarlata Tola’at Shani.',
     'El Ra’avad (Klei HaMikdash 8:13) explica el nombre argamán como «tejido» (arug) de dos especies o de tres colores. El modelo muestra esa mezcla como un tono púrpura.',
   ],
+  choshenTribeOrder: [
+    'En el Estudio de Keilim, lea cada fila de derecha a izquierda. Por orden de nacimiento, Dan y Naftalí siguen a Yehudá en la segunda fila. Isajar cierra la tercera y Zevulún abre la cuarta.',
+    'Las piedras conservan su lugar. Los nombres de los seis hijos de Leá ocupan las dos primeras filas, que terminan con Isajar y Zevulún. En la tercera están Dan, Naftalí y Gad. Asher abre la cuarta.',
+  ],
   choshenUrimMode: [
     'Además de los nombres de las tribus y de Avraham, Yitzjak y Yaakov, el Joshen lleva «Shivtei Yah». Las letras de la respuesta sobresalen (boltot) de las piedras, como dice Rabí Yojanán. Reish Lakish dice que se unen (mitztarfot), y Rashi explica ambas opiniones.',
     'La Guemará indica que las palabras añadidas son «Shivtei Yeshurún». El Rambán explica que, mediante los Nombres sagrados de los Urim, las letras resplandecían desde las piedras ante los ojos del Kóhen, y mediante los Tumim sabía cómo unirlas.',

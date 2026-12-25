@@ -941,6 +941,13 @@ export const LOCALE_RU = {
         raavad_purple: 'Раавад · соткан из двух видов или трёх цветов',
       },
     },
+    choshenTribeOrder: {
+      title: 'Порядок имён колен на Хошене',
+      options: {
+        rambam_birth_order: 'Рамбам и Раши · По порядку рождения',
+        midrash_leah_first: 'Шмот Раба · Сначала сыновья Леи',
+      },
+    },
     choshenUrimMode: {
       title: 'Гравировка Хошена и Урим и Туммим',
       options: {

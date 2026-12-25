@@ -139,6 +139,10 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Le Rambam décrit l’Argaman comme de la laine teinte en rouge (adom), distincte du bleu azur Tékhélèth et de l’écarlate Tola’ath Chani.',
     'Le Raavad (Klei HaMikdach 8:13) explique le nom argaman par « tissé » (aroug) de deux espèces ou de trois couleurs. Le modèle rend ce mélange par un ton pourpre.',
   ],
+  choshenTribeOrder: [
+    'Dans le Studio des Kéilim, lisez chaque rangée de droite à gauche. Selon l’ordre de naissance, Dan et Naftali suivent Yehouda au deuxième rang. Issakhar termine le troisième et Zevouloun ouvre le quatrième.',
+    'Les pierres gardent leur place. Les noms des six fils de Léa occupent les deux premières rangées, qui se terminent par Issakhar et Zevouloun. Dan, Naftali et Gad occupent la troisième. Acher ouvre la quatrième.',
+  ],
   choshenUrimMode: [
     'Outre les noms des tribus et ceux d’Avraham, Yits’hak et Yaakov, le Chochen porte « Chivtei Yah ». Les lettres de la réponse ressortent en relief (boltoth) des pierres selon Rabbi Yo’hanan. Rech Lakich dit qu’elles s’assemblent (mitstarefoth), et Rachi explique les deux avis.',
     'La Guémara rapporte les mots supplémentaires « Chivtei Yéchouroun ». Le Ramban explique que par les Noms saints de l’Ourim les lettres brillaient sur les pierres aux yeux du Kohen, et par le Toumim il savait comment les assembler.',

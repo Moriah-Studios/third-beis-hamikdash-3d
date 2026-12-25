@@ -173,7 +173,8 @@ const READING_ERAS: { readonly [K in keyof ShittahOptions]: readonly TempleEraId
   bazichimPlacement: THIRD_ONLY,
   heichalVesselDepth: THIRD_ONLY,
   argamanHue: THIRD_ONLY,
-  choshenUrimMode: THIRD_ONLY,
+  choshenTribeOrder: EVERY_ERA,
+  choshenUrimMode: EVERY_ERA,
   menorahEmergency: EVERY_ERA,
   // Pass #85: Mishkan, Kelim, Bayis Rishon & Bayis Sheni Shittah controls.
   mishkanKerashim: ['mishkan', 'givon'],
@@ -333,6 +334,7 @@ export const SHITTAH_SOURCE_LINKS: Readonly<Record<keyof ShittahOptions, readonl
   bazichimPlacement: ['shulchan', 'lechem_hapanim', 'avodah_shulchan'],
   heichalVesselDepth: ['heichal', 'menorah', 'shulchan', 'mizbeach_hazahav'],
   argamanHue: ['four_sacred_dyes', 'paroches', 'ephod', 'kohen_gadol', 'mishkan_roof_drapery'],
+  choshenTribeOrder: ['choshen_mishpat', 'kohen_gadol'],
   choshenUrimMode: ['choshen_mishpat', 'urim_vetumim_protocol', 'sanhedrin_lineage_urim_rite', 'kohen_gadol'],
   menorahEmergency: ['menorah', 'ezra_hasmonean_menorah', 'avodah_menorah'],
   mishkanKerashim: ['mishkan_kerashim_coverings', 'mishkan_kerashim_taper'],
@@ -591,6 +593,8 @@ export function sharedReadingView(key: string, era: TempleEraId): EraCamera | nu
       if (era === 'bayis_rishon') return { pos: [24, 10, 18], target: [34, 6, 12], fov: 50 };
       return { pos: [4.2, 20.4, 8], target: [10.5, 17.8, 14.5], fov: 50 };
     case 'magrefahForm': return { pos: [-38, 19.5, -5], target: [-42, 16.8, -8], fov: 38 };
+    case 'choshenTribeOrder':
+    case 'choshenUrimMode':
     case 'choshenPouchCutaway': return kohenGadolView(era);
     case 'yomKippurGoralosMaterial': return { pos: [2, 19.5, -10], target: [8, 17.2, -15], fov: 44 };
     case 'yomKippurHeichalRoute': return { pos: [-78, 30, 0], target: [-102, 23.5, 0], fov: 66 };

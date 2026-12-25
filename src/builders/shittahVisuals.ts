@@ -2849,6 +2849,7 @@ export function buildShittahVisuals(
     bazichimPlacement: (v) => setBazichimPlacement(refs.vessels, v),
     heichalVesselDepth: () => {},
     argamanHue: () => {},
+    choshenTribeOrder: () => {},
     choshenUrimMode: () => {},
     menorahEmergency: (v) => {
       setMenorahEmergencyWood(refs.vessels, v);

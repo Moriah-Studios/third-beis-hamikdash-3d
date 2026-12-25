@@ -7,6 +7,8 @@
  */
 import type { AmahStandardId } from './units'
 
+export type ChoshenTribeOrderOption = 'rambam_birth_order' | 'midrash_leah_first'
+
 export type ShittahPresetId =
   | 'rambam_yechezkel'
   | 'rambam_rebbe'
@@ -63,6 +65,7 @@ export interface ShittahOptions {
   bazichimPlacement: 'rambam_beside' | 'rashi_atop'
   heichalVesselDepth: 'rambam_third' | 'raavad_half'
   argamanHue: 'rambam_crimson' | 'raavad_purple'
+  choshenTribeOrder: ChoshenTribeOrderOption
   choshenUrimMode: 'rambam_yah_bulging' | 'rashi_yeshurun_glow'
   menorahEmergency: 'gold_mikshah' | 'non_gold_hollow' | 'wood_r_yose'
   mishkanKerashim: 'rashi_uniform' | 'r_yehudah_tapered'
@@ -209,6 +212,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   bazichimPlacement: 'rambam_beside',
   heichalVesselDepth: 'rambam_third',
   argamanHue: 'rambam_crimson',
+  choshenTribeOrder: 'rambam_birth_order',
   choshenUrimMode: 'rambam_yah_bulging',
   menorahEmergency: 'gold_mikshah',
   mishkanKerashim: 'rashi_uniform',

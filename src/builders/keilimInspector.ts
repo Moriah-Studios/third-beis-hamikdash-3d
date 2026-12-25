@@ -504,6 +504,49 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
 
 export const INSPECTABLE_KLI_IDS: ReadonlySet<string> = new Set(INSPECTABLE_KEILIM.map((k) => k.id));
 
+// The stones and their colours stay in place (Shemos 28:17–21). Read each row from the viewer's right.
+const CHOSHEN_STONES = [
+  ['Odem', 'אדם', 0xa82028], ['Pitdah', 'פטדה', 0x8da838], ['Barekes', 'ברקת', 0x247a4c],
+  ['Nofech', 'נפך', 0x287c82], ['Sapir', 'ספיר', 0x1e3c8c], ['Yahalom', 'יהלום', 0xdce3eb],
+  ['Leshem', 'לשם', 0xc97828], ['Shevo', 'שבו', 0x8c7d6e], ['Achlamah', 'אחלמה', 0x6c3b8c],
+  ['Tarshish', 'תרשיש', 0x429ca8], ['Shoham', 'שהם', 0x3c4045], ['Yashfeh', 'ישפה', 0x9c563a],
+] as const;
+const TRIBE_EN = {
+  ראובן: 'Reuven', שמעון: 'Shimon', לוי: 'Levi', יהודה: 'Yehudah', דן: 'Dan', נפתלי: 'Naftali',
+  גד: 'Gad', אשר: 'Asher', יששכר: 'Yissachar', זבולן: 'Zevulun', יוסף: 'Yosef', בנימין: 'Binyamin',
+} as const;
+// Shemos Rabbah 38:9 gives the order here (Naftali on Shevo, Gad on Achlamah). We compare order alone,
+// keeping the spelling יוסף on both Choshen readings. The Ephod follows its own inscription below.
+const CHOSHEN_ORDERS = {
+  rambam_birth_order: ['ראובן', 'שמעון', 'לוי', 'יהודה', 'דן', 'נפתלי', 'גד', 'אשר', 'יששכר', 'זבולן', 'יוסף', 'בנימין'],
+  midrash_leah_first: ['ראובן', 'שמעון', 'לוי', 'יהודה', 'יששכר', 'זבולן', 'דן', 'נפתלי', 'גד', 'אשר', 'יוסף', 'בנימין'],
+} as const;
+
+function choshenReading({ choshenTribeOrder, choshenUrimMode }: Pick<ShittahOptions, 'choshenTribeOrder' | 'choshenUrimMode'>) {
+  const tribes = CHOSHEN_ORDERS[choshenTribeOrder];
+  const birth = choshenTribeOrder === 'rambam_birth_order';
+  const glow = choshenUrimMode === 'rashi_yeshurun_glow';
+  const fathers = ['אברהם יצחק', 'ויעקב'];
+  const closing = glow ? 'שבטי ישורון' : 'שבטי יה';
+  const stones = CHOSHEN_STONES.map(([en, he, color], i) => {
+    const tribe = tribes[i]!;
+    const names = i === 0 ? [...fathers, tribe] : i === 11 ? [tribe, closing] : [tribe];
+    return { color, names, en: `${en} (${TRIBE_EN[tribe]})`, he: `${he} (${tribe})` };
+  });
+  const rows = (lang: 'en' | 'he') => [0, 3, 6, 9].map((i) => stones.slice(i, i + 3).map((s) => s[lang]).join(', ')).join('. ');
+  const card = {
+    detail: {
+      en: `${birth ? 'In birth order' : 'With Leah’s sons first'}, from right to left. ${rows('en')}. Above Reuven are Avraham, Yitzchak and Yaakov. Below Binyamin is “${glow ? 'Shivtei Yeshurun' : 'Shivtei Yah'}”. These additions complete the Hebrew alphabet. The ${glow ? 'glow' : 'relief'} illustrates how the letters of an answer ${glow ? 'shone' : 'stood out'}.`,
+      he: `${birth ? 'כסדר לידתם' : 'בני לאה תחילה'}, מימין לשמאל. ${rows('he')}. מעל ראובן חקוקים ״${fathers.join(' ')}״ ומתחת לבנימין ״${closing}״. כך נשלמות כל אותיות האלף־בית. ${glow ? 'האור ממחיש כיצד האירו אותיות התשובה' : 'התבליט ממחיש כיצד בלטו אותיות התשובה'}.`,
+    },
+    citation: {
+      en: `Shemos 28:17–21 · ${birth ? 'Rashi on Shemos 28:10, 21' : 'Shemos Rabbah 38:9'} · Rambam, Klei HaMikdash 9:7${glow ? ' · Yoma 73b · Ramban on Shemos 28:30' : ', 10:11'}`,
+      he: `שמות כח, יז–כא · ${birth ? 'רש״י על שמות כח, י וכא' : 'שמות רבה לח, ט'} · רמב״ם הלכות כלי המקדש ט, ז${glow ? ' · יומא עג ע״ב · רמב״ן על שמות כח, ל' : ' וכן י, יא'}`,
+    },
+  };
+  return { stones, card, glow };
+}
+
 const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
   aron_habris: [
     {
@@ -1034,11 +1077,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'choshen', name: { en: 'Choshen HaMishpat (12 Tribal Stones)', he: 'חושן המשפט (שתים עשרה אבני החושן)' },
       measure: { en: 'One span square · 4 rows × 3 stones', he: 'זרת על זרת · ארבעה טורים × שלוש אבנים' },
-      detail: {
-        en: 'Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi). Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun). Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad). Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin). The name of each tribe is cut into its stone “like the engravings of a seal”. Tribal order is a machlokes: the engraved stones follow the Leah-first order of Bamidbar Rabbah 2:7, whereas Rambam (Klei HaMikdash 9:6–7; cf. Sotah 36a) rules chronological birth order (ke-toldosam: Yehudah, Dan, Naftali; Gad, Asher, Yissachar; Zevulun, Yosef, Binyamin).',
-        he: 'טור א׳: אדם (ראובן), פטדה (שמעון), ברקת (לוי). טור ב׳: נפך (יהודה), ספיר (יששכר), יהלום (זבולון). טור ג׳: לשם (דן), שבו (נפתלי), אחלמה (גד). טור ד׳: תרשיש (אשר), שהם (יוסף), ישפה (בנימין). שם כל שבט חקוק באבנו «פִּתּוּחֵי חוֹתָם». בסדר השבטים נחלקו המקורות: באבנים כאן מוצג סדר בני לאה תחילה שבבמדבר רבה ב׳, ז׳, ואילו הרמב״ם (כלי המקדש ט׳, ו׳–ז׳; סוטה ל״ו ע״א) פוסק כסדר תולדותם (יהודה, דן, נפתלי; גד, אשר, יששכר; זבולון, יוסף, בנימין).',
-      },
-      citation: { en: 'Shemos 28:17–21 · Bamidbar Rabbah 2:7 · Sotah 36a · Klei HaMikdash 9:6–7', he: 'שמות כ״ח, י״ז–כ״א · במדבר רבה ב׳, ז׳ · סוטה ל״ו ע״א · כלי המקדש ט׳, ו׳–ז׳' },
+      ...choshenReading(DEFAULT_SHITTAH).card,
       explodeOffset: [-0.91, 0.04, 0.38], xrayShell: true,
     },
     {
@@ -1367,9 +1406,9 @@ interface VesselBuildContext {
 /**
  * The Shittos that the Studio follows: loaf shape, Me'il bells & placement, Techeiles and Argaman hue, Aron poles, Menorah
  * branches/base/goblets/wicks, Shulchan Misgeres & dimensions, place of the Bazichim, golden altar, Kiyor spouts, Yam shel Shlomo
- * shape, and Tzitz cords.
+ * shape, Choshen inscriptions, and Tzitz cords.
  */
-type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells' | 'tzitzLines' | 'menorahBranches' | 'kiyorSpigots' | 'incenseAltar' | 'bazichimPlacement'> & {
+type StudioShittah = Pick<ShittahOptions, 'lechemShape' | 'meilBells' | 'tzitzLines' | 'menorahBranches' | 'kiyorSpigots' | 'incenseAltar' | 'bazichimPlacement' | 'choshenTribeOrder' | 'choshenUrimMode'> & {
   argamanHue: ArgamanOption;
   aronPoles: 'rashi_long' | 'ramban_short';
   menorahBase: 'rambam_tripod' | 'rashi_box';
@@ -1488,6 +1527,8 @@ function shittahInForce(): StudioShittah {
     magrefahForm: ext?.magrefahForm ?? 'hundred_sound_organ',
     yomKippurGoralosMaterial: ext?.yomKippurGoralosMaterial ?? 'gold_yehoshua_ben_gamla',
     kinnorStringsEra: ext?.kinnorStringsEra ?? 'seven_strings_temple',
+    choshenTribeOrder: chosen?.choshenTribeOrder ?? DEFAULT_SHITTAH.choshenTribeOrder,
+    choshenUrimMode: chosen?.choshenUrimMode ?? DEFAULT_SHITTAH.choshenUrimMode,
     choshenPouchCutaway: ext?.choshenPouchCutaway ?? 'closed_breastplate',
     bigdeiLavanGrade: ext?.bigdeiLavanGrade ?? 'chachamim_18_maneh',
     kodsheiKodashimAltarTop: ext?.kodsheiKodashimAltarTop ?? 'floor_north_only',
@@ -2352,12 +2393,12 @@ function bentBand(parent: THREE.Group, mat: THREE.Material, p: Vec3, section: Se
   return mesh(parent, mat, g, p);
 }
 
-/** Where the table of a stone lies on the engraved sheet, as [left, bottom, right, top], and a plain white spot for its other faces. */
+/** Where the table lies on the engraved sheet, as [left, bottom, right, top], and an unlettered spot for its other faces. */
 interface CutFace { readonly table: readonly [number, number, number, number]; readonly blank: readonly [number, number] }
 
 /**
  * A step-cut stone facing +Z: an oblong with cut corners, `w` by `h` from middle to edge, that rises in three tiers to its flat table.
- * The sheet of `engravedStones` colours the table, where the name is cut. The colour of the stone lies on the corners elsewhere.
+ * The sheet of `engravedStones` colours the stone. Without a canvas the vertex colours supply its hue.
  */
 function cutStone(w: number, h: number, high: number, color: THREE.Color, cut: CutFace | null): THREE.BufferGeometry {
   const corner = Math.min(w, h) * 0.38;
@@ -2373,11 +2414,11 @@ function cutStone(w: number, h: number, high: number, color: THREE.Color, cut: C
     if (cut && t === 4) {
       const [left, bottom, right, top] = cut.table;
       uv!.push(mid(left, right) + ((px / (w - inset)) * (right - left)) / 2, mid(bottom, top) + ((py / (h - inset)) * (top - bottom)) / 2);
-      tint!.push(1, 1, 1);
     } else {
       uv!.push(...(cut?.blank ?? [0, 0]));
-      tint!.push(color.r, color.g, color.b);
     }
+    if (cut) tint!.push(1, 1, 1);
+    else tint!.push(color.r, color.g, color.b);
     const [a, b] = [t * 8 + i, t * 8 + ((i + 1) % 8)];
     if (t < 3) index!.push(a, b, b + 8, a, b + 8, a + 8);
     if (t === 4 && i > 0 && i < 7) index!.push(32, a, b);
@@ -2387,11 +2428,6 @@ function cutStone(w: number, h: number, high: number, color: THREE.Color, cut: C
   return g;
 }
 
-/**
- * The names on the Choshen, one on each stone "like the engravings of a seal" (Shemos 28:21): Reuven on the Odem to Binyamin on the
- * Yashfeh (Rambam, Klei HaMikdash 9:7), with the sons of Leah before those of the maidservants, as in the rows of `choshen` above.
- */
-const NAMES_ON_CHOSHEN = ['ראובן', 'שמעון', 'לוי', 'יהודה', 'יששכר', 'זבולן', 'דן', 'נפתלי', 'גד', 'אשר', 'יוסף', 'בנימין'] as const;
 /**
  * The names on the two Avnei Shoham, twenty-five letters to a stone, with Yosef written "Yehosef" (Sotah 36a-b). This is the order of
  * the Rambam (Klei HaMikdash 9:9, quoted name by name in Or HaChaim on Shemos 28:10): the names go to the two stones in turn, Reuven's
@@ -2407,7 +2443,7 @@ const NAMES_ON_SHOHAM = {
  * colour of the stone and its letters. `relief` holds the depth of the cut in red and the polish of the stone in green. Null where there
  * is no canvas to draw on, and the stones then stay plain.
  */
-function engravedStones(ctx: VesselBuildContext, stones: readonly { color: number; names: readonly string[] }[]): {
+function engravedStones(ctx: VesselBuildContext, stones: readonly { color: number; names: readonly string[] }[], glow: boolean): {
   map: THREE.Texture; relief: THREE.Texture; faces: readonly CutFace[];
 } | null {
   if (typeof document === 'undefined') return null;
@@ -2445,29 +2481,42 @@ function engravedStones(ctx: VesselBuildContext, stones: readonly { color: numbe
     }
     stones.forEach(({ color, names }, i) => {
       const [x, y, w, h] = cells[i]!;
+      const isShoham = i >= 12;
       const stone = new THREE.Color(color);
       face.fillStyle = `#${stone.getHexString()}`;
       // The colour runs on below the square stones, so that the white strip does not show at their edge from afar.
-      face.fillRect(x, y, w, h + (i < 12 ? 0 : 24));
+      face.fillRect(x, y, w, h + (isShoham ? 24 : 0));
       // A cut is frosted. It is pale in a dark stone, and rubbed dark in a pale one, whichever can be read better.
       const bright = 0.2126 * stone.r + 0.7152 * stone.g + 0.0722 * stone.b;
       const pale = 0.95 / (bright + 0.05) > (bright + 0.05) / 0.06;
-      const square = names.length > 1;
-      const row = (h * (square ? 0.88 : 1)) / names.length;
-      // Six rows on a square leave room to the sides, so the letters are cut broad there.
-      const broad = square ? 1.45 : 1;
+      const row = (h * (isShoham ? 0.88 : 0.81)) / names.length;
+      // The outer lines on Odem and Yashfeh need clearance at the clipped corners of the oblong table.
+      const span = w * (isShoham ? 0.62 : names.length > 1 ? 0.76 : 0.83);
+      const broad = isShoham ? 1.45 : 1;
+      const edge = isShoham || glow ? 0.022 : -0.022;
       names.forEach((name, k) => {
         face.font = font(100);
-        const px = Math.min(square ? row * 1.08 : 92, (100 * w * (square ? 0.62 : 0.83)) / (broad * (face.measureText(name).width || 100)));
-        // The body of a Hebrew letter is a little over half of the size of the font.
-        const spot = [(x + w / 2) / broad, y + h / 2 + (k - (names.length - 1) / 2) * row + px * 0.28] as const;
+        const m = face.measureText(name);
+        const left = m.actualBoundingBoxLeft ?? m.width / 2, right = m.actualBoundingBoxRight ?? m.width / 2;
+        const up = m.actualBoundingBoxAscent ?? 56, down = m.actualBoundingBoxDescent ?? 0;
+        const scale = Math.min(0.92, span / (broad * (left + right)), row * 0.8 / (up + down));
+        const px = 100 * scale;
+        // Center the ink itself, including the ascender of ל and the descender of ן.
+        const cx = (x + w / 2) / broad + (left - right) * scale / 2;
+        const cy = y + h / 2 + (k - (names.length - 1) / 2) * row + (up - down) * scale / 2;
+        const spot = [cx, cy] as const;
         face.font = relief.font = font(px);
         for (const pen of [face, relief]) pen.setTransform(broad, 0, 0, 1, 0, 0);
-        // The upper edge of the cut lies in shade, and the lower one takes the light.
-        for (const [ink, off] of [['rgba(0, 0, 0, 0.55)', -0.022], ['rgba(255, 255, 255, 0.5)', 0.022], [pale ? '#fff6e0' : '#170f08', 0]] as const) {
+        if (glow && !isShoham) {
+          face.shadowColor = 'rgba(255, 192, 65, 0.58)';
+          face.shadowBlur = px * 0.1;
+        }
+        // A raised letter catches the light on its upper edge, a cut on its lower edge.
+        for (const [ink, off] of [['rgba(0, 0, 0, 0.55)', -edge], ['rgba(255, 255, 255, 0.5)', edge], [pale ? '#fff6e0' : '#170f08', 0]] as const) {
           face.fillStyle = ink;
           face.fillText(name, spot[0] + off * px, spot[1] + off * px);
         }
+        face.shadowColor = 'transparent';
         relief.strokeStyle = 'rgb(170, 90, 0)';
         relief.lineWidth = px * 0.05;
         relief.strokeText(name, ...spot);
@@ -2480,11 +2529,14 @@ function engravedStones(ctx: VesselBuildContext, stones: readonly { color: numbe
   };
   draw();
   // Draw again once the Hebrew font of the page has arrived.
-  document.fonts?.load(font(100), NAMES_ON_CHOSHEN.join('')).then(draw, () => undefined);
+  document.fonts?.load(font(100), stones.flatMap(({ names }) => names).join('')).then(draw, () => undefined);
   return {
     map, relief: cut,
-    // Each table keeps three pixels clear of the next stone.
-    faces: cells.map(([x, y, w, h]) => ({ table: [(x + 3) / size, 1 - (y + h - 3) / size, (x + w - 3) / size, 1 - (y + 3) / size], blank: [0.5, 8 / size] })),
+    // The facets sample their own stone's bare corner so the emissive map keeps each mineral's colour.
+    faces: cells.map(([x, y, w, h]) => ({
+      table: [(x + 3) / size, 1 - (y + h - 3) / size, (x + w - 3) / size, 1 - (y + 3) / size],
+      blank: [(x + 16) / size, 1 - (y + 16) / size],
+    })),
   };
 }
 
@@ -4637,10 +4689,11 @@ function buildYamShelShlomo(ctx: VesselBuildContext): KliCameraPreset {
 
 
 function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
-  const part = studioParts(ctx, 'bigdei_kehunah');
   const { pureGold: gold, corinthianBronze: bronze, tashbetzLinen: baseLinen, meilTecheiles: baseBlue } = ctx.materials;
   const goldwork = chasedGold(ctx.materials);
   const shittah = studioShittah();
+  const { stones, card, glow } = choshenReading(shittah);
+  const part = studioParts(ctx, 'bigdei_kehunah', { choshen: card });
   // The Ephod and the Choshen are woven of the dyed wools, and the Avnet is embroidered with them, so they follow the hue of each dye.
   const [brocade, sash] = (['ephodFabric', 'avnetFabric'] as const).map((name) =>
     dyedCloth(ctx, ctx.materials[name], shittah.techeilesHue, shittah.argamanHue)) as [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
@@ -4764,21 +4817,21 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   cloth(ephod, brocade, [[0.456, 2.08], [0.49, 2.08], [0.489, 2.244], [0.455, 2.244]], 0.76);
   for (const y of [2.083, 2.24]) ring(ephod, gold, [0, y, 0], 0.491, 0.009).scale.y = 0.76;
   const face = part('choshen');
-  // 12 Avnei HaChoshen mineral hues (Shemos 28:17–20; Rambam Klei HaMikdash 9:6–7)
-  const colors = [
-    0xa82028, 0x8da838, 0x247a4c, // Row 1: Odem (Reuven), Pitdah (Shimon), Barekes (Levi)
-    0x287c82, 0x1e3c8c, 0xdce3eb, // Row 2: Nofech (Yehudah), Sapir (Yissachar), Yahalom (Zevulun)
-    0xc97828, 0x8c7d6e, 0x6c3b8c, // Row 3: Leshem (Dan), Shevo (Naftali), Achlamah (Gad)
-    0x429ca8, 0x3c4045, 0x9c563a, // Row 4: Tarshish (Asher), Shoham (Yosef), Yashfeh (Binyamin)
-  ];
   const shohamHex = 0x0d2226;
   const engraved = engravedStones(ctx, [
-    ...colors.map((color, i) => ({ color, names: [NAMES_ON_CHOSHEN[i]!] })),
+    ...stones,
     { color: shohamHex, names: NAMES_ON_SHOHAM.right }, { color: shohamHex, names: NAMES_ON_SHOHAM.left },
-  ]);
-  const gems = ctx.finish({
+  ], glow);
+  const finish = {
     name: 'Engraved stones', vertexColors: true, metalness: 0.16, flatShading: true,
-    ...(engraved ? { map: engraved.map, bumpMap: engraved.relief, bumpScale: 1.4, roughnessMap: engraved.relief, roughness: 1 } : { roughness: 0.16 }),
+    ...(engraved ? { map: engraved.map, bumpMap: engraved.relief, roughnessMap: engraved.relief, roughness: 1 } : { roughness: 0.16 }),
+  };
+  const shoham = ctx.finish({ ...finish, bumpScale: 1.4 });
+  const gems = ctx.finish({
+    // Invert the cut to raise the letters. For the luminous reading the pale strokes or their rims shine,
+    // while the dark strokes on lighter stones keep their contrast.
+    ...finish, bumpScale: glow ? 0.28 : -0.48,
+    ...(glow && engraved ? { emissiveMap: engraved.map, emissive: 0xffd27a, emissiveIntensity: 0.28 } : {}),
   });
   const inner = part('urim');
   const isPouchPeek = (shittah.choshenPouchCutaway ?? 'closed_breastplate') === 'urim_parchment_peek';
@@ -4801,7 +4854,7 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
     shoulder.rotation.x = 0.24;
     goldSetting(shoulder, goldwork, 0.158, 0.158, 1.25, 0.0176);
     // The right shoulder of the wearer, who faces +Z, is at -X. The names stand upright for whoever faces him.
-    mesh(shoulder, gems, cutStone(0.075, 0.075, 0.04, new THREE.Color(shohamHex), engraved?.faces[s < 0 ? 12 : 13] ?? null).rotateX(-Math.PI / 2), [0, 0.014, 0]);
+    mesh(shoulder, shoham, cutStone(0.075, 0.075, 0.04, new THREE.Color(shohamHex), engraved?.faces[s < 0 ? 12 : 13] ?? null).rotateX(-Math.PI / 2), [0, 0.014, 0]);
     // The upper rings are on the border at the shoulder. The lower ones are on the inner edge that faces the Ephod,
     // behind the Choshen (Shemos 28:26 «עַל שְׂפָתוֹ אֲשֶׁר אֶל עֵבֶר הָאֵפוֹד בָּיְתָה»).
     ring(choshenFront, goldwork, [s * 0.257, upperRingDy, 0.002], 0.029, 0.007, 'z', 8, 28);
@@ -4843,7 +4896,7 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   }
   box(choshenFront, brocade, [0, 0.25, 0], [0.5, 0.5, 0.032], 0.015);
   // The first stone of each row is on the right of the reader, as in Hebrew writing.
-  for (const [i, color] of colors.entries()) {
+  for (const [i, { color }] of stones.entries()) {
     const x = (1 - i % 3) * 0.149, y = 0.25 + (1.5 - Math.floor(i / 3)) * 0.11;
     const seat = at(choshenFront, [x, y, 0.014]);
     seat.rotation.x = Math.PI / 2;
@@ -6053,7 +6106,8 @@ export function createKeilimInspector(
               mat.color.copy(rec.origColor);
             }
           }
-          if (isSelected) {
+          // Highlight the settings and cloth without washing out the two readings of the letters.
+          if (isSelected && !(part.info.id === 'choshen' && mat.name === 'Engraved stones')) {
             mat.emissive.copy(highlightEmissive);
             mat.emissiveIntensity = 0.46;
           } else if (xrayOn && isArkLuchos && mat.metalness < 0.5) {

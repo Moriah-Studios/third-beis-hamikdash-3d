@@ -940,6 +940,13 @@ export const LOCALE_ES = {
         raavad_purple: 'Ra’avad · Tejido de dos especies o tres colores',
       },
     },
+    choshenTribeOrder: {
+      title: 'Orden de las tribus en el Joshen',
+      options: {
+        rambam_birth_order: 'Rambam y Rashi · Orden de nacimiento',
+        midrash_leah_first: 'Shemot Rabá · Primero los hijos de Leá',
+      },
+    },
     choshenUrimMode: {
       title: 'Grabado del Joshen y Urim y Tumim',
       options: {

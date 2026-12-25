@@ -871,6 +871,10 @@ export const LOCALE_FR: LocalePack = {
         'Raavad · Tissé de deux espèces ou de trois couleurs',
       ],
     },
+    choshenTribeOrder: {
+      title: 'Ordre des tribus sur le ‘Hochen',
+      options: ['Rambam et Rachi · Ordre de naissance', 'Chemot Rabba · Les fils de Léa en premier'],
+    },
     choshenUrimMode: {
       title: 'Gravure du ‘Hochen et Ourim et Toumim',
       options: ['Rambam · « Chivtei Yah » et lettres en relief', 'Ramban · « Chivtei Yechouroun » et lettres lumineuses'],

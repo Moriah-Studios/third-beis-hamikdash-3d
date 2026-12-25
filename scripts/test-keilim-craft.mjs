@@ -44,8 +44,13 @@ const hem = (pairs, inside) => ({ name, roots }) => {
   check(!tight.length, `${name}: ${tight.length} pieces of the hem touch their neighbours`);
 };
 
-/** The names on the twelve stones of the Choshen, and on the two Avnei Shoham of the Ephod, in the order of the Rambam (Klei HaMikdash 9:7, 9:9). */
-const ON_CHOSHEN = 'ראובן שמעון לוי יהודה יששכר זבולן דן נפתלי גד אשר יוסף בנימין'.split(' ');
+/** Two readings of the Choshen, independent of the two Avnei Shoham of the Ephod. */
+const ON_CHOSHEN = {
+  rambam_birth_order: 'ראובן שמעון לוי יהודה דן נפתלי גד אשר יששכר זבולן יוסף בנימין',
+  midrash_leah_first: 'ראובן שמעון לוי יהודה יששכר זבולן דן נפתלי גד אשר יוסף בנימין',
+};
+const ENDING = { rambam_yah_bulging: 'שבטי יה', rashi_yeshurun_glow: 'שבטי ישורון' };
+let mineralColors;
 const ON_SHOHAM = [['ראובן', 'לוי', 'יששכר', 'נפתלי', 'גד', 'יהוסף'], ['שמעון', 'יהודה', 'זבולן', 'דן', 'אשר', 'בנימן']];
 
 /** A page without a screen: its canvases note the letters and the colours, and its font arrives when the test says so. */
@@ -56,12 +61,27 @@ const page = {
     assert.equal(kind, 'canvas', 'only canvases are drawn on here');
     const canvas = { width: 0, height: 0, letters: [], boxes: [], getContext: () => pen };
     const state = { fillStyle: '#000000', font: '10px x', wide: 1 };
+    const fontSize = () => Number(/([\d.]+)px/.exec(state.font)[1]);
+    const measureText = (text) => {
+      const px = fontSize(), width = text.length * 0.55 * px;
+      return {
+        width, actualBoundingBoxLeft: width / 2, actualBoundingBoxRight: width / 2,
+        actualBoundingBoxAscent: px * (text.includes('ל') ? 0.73 : 0.56), actualBoundingBoxDescent: /[ןק]/.test(text) ? px * 0.17 : 0,
+      };
+    };
     const own = {
       canvas,
-      fillText: (text, x, y) => canvas.letters.push({ text, x: x * state.wide, y, ink: state.fillStyle }),
+      fillText: (text, x, y) => {
+        const { width, actualBoundingBoxAscent, actualBoundingBoxDescent } = measureText(text);
+        const edge = fontSize() * 0.025;
+        canvas.letters.push({
+          text, x: x * state.wide, y, ink: state.fillStyle, direction: state.direction,
+          halfWidth: (width / 2 + edge) * state.wide, top: y - actualBoundingBoxAscent - edge, bottom: y + actualBoundingBoxDescent + edge,
+        });
+      },
       fillRect: (x, y, w, h) => canvas.boxes.push({ x, y, w, h, ink: state.fillStyle }),
       setTransform: (a) => { state.wide = a; },
-      measureText: (text) => ({ width: text.length * 0.55 * Number(/([\d.]+)px/.exec(state.font)[1]) }),
+      measureText,
       getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
       createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     };
@@ -90,7 +110,7 @@ const materialsOf = (root) => {
 };
 
 /** The names stand on the right stones, in order, the right way round, and can be read. */
-const engraved = ({ name, roots }) => {
+const engraved = ({ name, roots, parts, options: { choshenTribeOrder, choshenUrimMode } }) => {
   const sheet = canvases.find(({ letters }) => letters.some(({ text }) => text === 'ראובן'));
   check(sheet, `${name}: no names are cut in the stones`);
   if (!sheet) return;
@@ -100,10 +120,25 @@ const engraved = ({ name, roots }) => {
   const inCell = ({ x, y, w, h }) => cut.filter((one) => one.x > x && one.x < x + w && one.y > y && one.y < y + h);
   check(cells.length === 14, `${name}: ${cells.length} stones are painted, not 14`);
   const read = cells.map((cell) => inCell(cell).sort((a, b) => a.y - b.y).map(({ text }) => text));
-  check(read.slice(0, 12).flat().join(' ') === ON_CHOSHEN.join(' '), `${name}: the Choshen reads ${read.slice(0, 12).flat().join(' ')}`);
+  const glow = choshenUrimMode === 'rashi_yeshurun_glow';
+  const tribes = ON_CHOSHEN[choshenTribeOrder].split(' ');
+  const expected = tribes.map((tribe) => [tribe]);
+  expected[0].unshift('אברהם יצחק', 'ויעקב');
+  expected[11].push(ENDING[choshenUrimMode]);
+  assert.deepEqual(read.slice(0, 12), expected, `${name}: wrong inscription or stone order`);
+  const alphabet = read.slice(0, 12).flat().join('').replaceAll('ם', 'מ').replaceAll('ן', 'נ');
+  for (const letter of 'אבגדהוזחטיכלמנסעפצקרשת') check(alphabet.includes(letter), `${name}: missing ${letter}`);
+  const colors = cells.map(({ ink }) => ink);
+  mineralColors ??= colors;
+  assert.deepEqual(colors, mineralColors, `${name}: a stone changed colour with its inscription`);
+  const { detail, citation } = parts.find((part) => part.id === 'choshen');
+  assert.deepEqual([...detail.he.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]), tribes, `${name}: wrong order on the Hebrew card`);
+  check(detail.he.includes('אברהם יצחק ויעקב') && detail.he.includes(ENDING[choshenUrimMode]), `${name}: incomplete Hebrew inscription on the card`);
+  check(detail.en.includes(glow ? 'Shivtei Yeshurun' : 'Shivtei Yah') && detail.en.includes(tribes[4] === 'דן' ? 'Sapir (Dan)' : 'Sapir (Yissachar)'), `${name}: English card disagrees with the stones`);
+  check(citation.en.includes(tribes[4] === 'דן' ? 'Rashi on Shemos' : 'Shemos Rabbah 38:9') && citation.en.includes(glow ? 'Yoma 73b' : '10:11'), `${name}: wrong citations`);
   check(JSON.stringify(read.slice(12)) === JSON.stringify(ON_SHOHAM), `${name}: the Avnei Shoham read ${JSON.stringify(read.slice(12))}`);
   for (const list of read.slice(12)) check(list.join('').length === 25, `${name}: a Shoham stone has ${list.join('').length} letters, not 25 (Sotah 36a)`);
-  check(cut.every(({ text }) => /^[\u05d0-\u05ea]+$/.test(text)), `${name}: a name has a sign that is not a Hebrew letter`);
+  check(cut.every(({ text, direction }) => direction === 'rtl' && /^[א-ת]+(?: [א-ת]+)*$/.test(text)), `${name}: an inscription is not Hebrew RTL`);
   cells.forEach((cell, i) => {
     const [a, b] = [luminance(cell.ink), luminance(inCell(cell)[0].ink)].sort((p, q) => q - p);
     check((a + 0.05) / (b + 0.05) >= 4.5, `${name}: ${read[i][0]} stands out by only ${((a + 0.05) / (b + 0.05)).toFixed(1)}:1`);
@@ -113,10 +148,21 @@ const engraved = ({ name, roots }) => {
   for (const part of ['choshen', 'ephod']) {
     roots[part].traverse((node) => {
       if (!node.isMesh || node.material.name !== 'Engraved stones') return;
-      const { material, geometry: { attributes: { position, uv } } } = node;
+      const { material, geometry: { index, attributes: { position, uv } } } = node;
       check(material.map && material.bumpMap && material.roughnessMap === material.bumpMap, `${name}: the stones of the ${part} lack a sheet`);
+      const luminous = part === 'choshen' && glow;
+      check((material.emissive.getHex() !== 0 && material.emissiveIntensity > 0 && material.emissiveMap === material.map) === luminous,
+        `${name}: wrong light on the ${part}`);
+      if (part === 'choshen') check(glow ? material.bumpScale > 0 : material.bumpScale < 0, `${name}: wrong direction of relief`);
+      // The facets below the table sample just one spot in the stone's cell.
+      const corners = new Set();
+      for (let j = 0; j < index.count; j += 3) {
+        const a = index.getX(j), b = index.getX(j + 1);
+        if (uv.getX(a) === uv.getX(b) && uv.getY(a) === uv.getY(b)) continue;
+        corners.add(a).add(b).add(index.getX(j + 2));
+      }
       const p = new THREE.Vector3();
-      for (let i = 0; i < uv.count; i++) {
+      for (const i of corners) {
         const [u, v] = [uv.getX(i) * sheet.width, (1 - uv.getY(i)) * sheet.height];
         const k = cells.findIndex(({ x, y, w, h }) => u > x && u < x + w && v > y && v < y + h);
         if (k < 0) continue;
@@ -131,6 +177,19 @@ const engraved = ({ name, roots }) => {
   tables.forEach(({ x, y, u, v }, k) => {
     check(x.length === 8, `${name}: the table of ${read[k][0]} has ${x.length} corners in the scene`);
     check(together(x, u) && !together(y, v), `${name}: the name of ${read[k][0]} is mirrored or upside down`);
+    // Fit the ink and bevel inside the actual eight-sided UV polygon, including the cropped corners.
+    const angle = ([a, b]) => Math.atan2(b - middle(v), a - middle(u));
+    const rim = u.map((a, i) => [a, v[i]]).sort((a, b) => angle(a) - angle(b));
+    const lines = inCell(cells[k]).sort((a, b) => a.y - b.y);
+    for (const [i, line] of lines.entries()) {
+      check(close(line.x, middle(u)) && (!i || lines[i - 1].bottom < line.top), `${name}: ${line.text} off center or overlapping`);
+      for (const a of [line.x - line.halfWidth, line.x + line.halfWidth]) for (const b of [line.top, line.bottom]) {
+        check(rim.every(([p, q], j) => {
+          const [r, s] = rim[(j + 1) % rim.length];
+          return (r - p) * (b - q) > (s - q) * (a - p);
+        }), `${name}: ${line.text} clips the stone at ${a}, ${b}`);
+      }
+    }
     if (k % 3 && k < 12) check(middle(tables[k - 1].x) > middle(x), `${name}: ${read[k][0]} is not to the left of ${read[k - 1][0]}`);
     if (k > 2 && k < 12) check(middle(tables[k - 3].y) > middle(y), `${name}: ${read[k][0]} is not below ${read[k - 3][0]}`);
   });
@@ -247,6 +306,9 @@ const CASES = [
   } },
   { id: 'kiyor', tag: 'inverted bell', shittah: { kiyorPedestalShape: 'inverted_bell_rim' }, most: 60000 },
   { id: 'bigdei_kehunah', most: 84000, verify: (at) => { hem(72, false)(at); engraved(at); dyed([335, 350], true)(at); } },
+  { id: 'bigdei_kehunah', tag: 'birth order, shining', shittah: { choshenUrimMode: 'rashi_yeshurun_glow' }, most: 84000, verify: engraved },
+  { id: 'bigdei_kehunah', tag: 'Leah first, raised', shittah: { choshenTribeOrder: 'midrash_leah_first' }, most: 84000, verify: engraved },
+  { id: 'bigdei_kehunah', tag: 'Leah first, shining', shittah: { choshenTribeOrder: 'midrash_leah_first', choshenUrimMode: 'rashi_yeshurun_glow' }, most: 84000, verify: engraved },
   { id: 'bigdei_kehunah', tag: 'purple Argaman, Radzyn', shittah: { argamanHue: 'raavad_purple', techeilesHue: 'radzyn_indigo' }, most: 84000, click: true, verify: (at) => { engraved(at); dyed([262, 290], false)(at); } },
   { id: 'bigdei_kehunah', tag: '36 bells, one line, vest', shittah: { meilBells: 'rashi_36', tzitzLines: 'one_line', ephodSilhouette: 'rambam_back_vest', tzitzCords: 'two_cords' }, most: 74000, verify: hem(36, false) },
   { id: 'bigdei_kehunah', tag: 'bells inside, pouch open', shittah: { meilBellsPlacement: 'inside_pomegranates', choshenPouchCutaway: 'urim_parchment_peek' }, most: 85000, verify: hem(72, true) },
@@ -277,7 +339,21 @@ const OUT_OF_REACH = {
 const viewer = new THREE.PerspectiveCamera(40, 1.6, 0.01, 100);
 
 const { createKeilimInspector, setKeilimStudioShittah } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
-const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittos.ts');
+const { DEFAULT_SHITTAH, SHITTAH_CONTROLS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+const { ensureLocalePack, localizeShittahControl } = await vite.ssrLoadModule('/src/data/i18n.ts');
+assert.equal(DEFAULT_SHITTAH.choshenTribeOrder, 'rambam_birth_order');
+assert.equal(DEFAULT_SHITTAH.choshenUrimMode, 'rambam_yah_bulging');
+for (const lang of ['he', 'yi', 'es', 'fr', 'ru']) {
+  await ensureLocalePack(lang);
+  for (const [key, variants] of Object.entries({ choshenTribeOrder: ON_CHOSHEN, choshenUrimMode: ENDING })) {
+    const control = SHITTAH_CONTROLS.find((c) => c.key === key);
+    assert.deepEqual(control.values, Object.keys(variants));
+    const { title, options } = localizeShittahControl(lang, control);
+    const lines = [title, ...options.flatMap(({ label, description, citation }) => [label, description, citation])];
+    assert.ok(lines.every((line) => line.trim()), `${lang}: incomplete ${key}`);
+    if (lang === 'he' || lang === 'yi') assert.doesNotMatch(lines.join(' '), /[A-Za-z]/, `${lang}: Latin in ${key}`);
+  }
+}
 const library = new Map();
 const materials = new Proxy({}, {
   get(_, key) {
@@ -398,7 +474,8 @@ const AMAH = 0.48;
 for (const entry of CASES) {
   const { id, shittah, most, against = 0, parts: names } = entry;
   const name = caseName(entry);
-  setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...shittah });
+  const options = { ...DEFAULT_SHITTAH, ...shittah };
+  setKeilimStudioShittah(options);
   canvases.length = 0;
   const { parts, camera, kli } = onPage(() => stage.load(id));
   const rows = {};
@@ -428,7 +505,7 @@ for (const entry of CASES) {
   for (const text of [...Object.values(kli), ...parts.flatMap((part) => Object.values(part))].map((words) => words?.he).filter(Boolean)) {
     check(!/[A-Za-z]/.test(text), `${name}: a Hebrew text has a Latin letter: ${text}`);
   }
-  entry.verify?.({ name, rows, roots, words: JSON.stringify([kli, parts]), size: (part, axis) => (rows[part].max[axis] - rows[part].min[axis]) / AMAH, count: (part, few = 0) => new Map([...bodies(roots[part])].filter(([tris]) => tris > few)) });
+  entry.verify?.({ name, rows, roots, parts, options, words: JSON.stringify([kli, parts]), size: (part, axis) => (rows[part].max[axis] - rows[part].min[axis]) / AMAH, count: (part, few = 0) => new Map([...bodies(roots[part])].filter(([tris]) => tris > few)) });
 }
 
 for (const [name, rows] of REPORT ? Object.entries(report) : []) {
@@ -462,6 +539,17 @@ if (process.env.REPORT_FILE) {
 // A new reading rebuilds the vessel that it shapes, and only that one. The visitor's view stays as it was.
 {
   const flag = (id) => stage.group.getObjectByName('KeilimStudioPivot').children.find((root) => root.name === `kli-part-${id}`);
+  setKeilimStudioShittah(DEFAULT_SHITTAH);
+  onPage(() => stage.load('bigdei_kehunah'));
+  for (const patch of [{ choshenTribeOrder: 'midrash_leah_first' }, { choshenUrimMode: 'rashi_yeshurun_glow' }]) {
+    const before = flag('choshen');
+    setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...patch });
+    check(!stage.holds('bigdei_kehunah'), 'the Studio kept the old Choshen engraving');
+    onPage(() => stage.update(0.016, 0));
+    check(flag('choshen') !== before && stage.holds('bigdei_kehunah'), 'the open Choshen did not follow the reading');
+    setKeilimStudioShittah(DEFAULT_SHITTAH);
+    onPage(() => stage.update(0.016, 0));
+  }
   setKeilimStudioShittah({ ...DEFAULT_SHITTAH });
   stage.load('menorah');
   stage.setCompare('kiyor');
