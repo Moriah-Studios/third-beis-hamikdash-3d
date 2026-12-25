@@ -5695,7 +5695,7 @@ async function checkPass44(_vite) {
   console.log('  PASS  templeArchitecture.ts gilded collar guard & outer distant column coarse[0] verified');
 }
 
-async function checkPass45(_vite) {
+async function checkPass45(vite) {
   console.log('\nPass #45 Inline SVG Glyphs, Passport/Playthrough RTL, Deep-Links, Gaussian Torch Pools, Historical Mizbeach Glow & Ezra Viaduct');
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -5805,7 +5805,58 @@ async function checkPass45(_vite) {
   for (const sym of ['isWebKit', 'createEnvironmentRig', 'MAX_CACHED_ENVIRONMENTS', 'pauseGpu']) {
     assert.ok(sceneSrc.includes(sym), `Safari 3e8c280 guard ${sym} missing from src/engine/scene.ts`);
   }
-  console.log('  PASS  templeEras.ts night floor glow, scene.ts Ezra viaduct/materials, 192x96 terrain & Safari guards verified');
+  // Behavioral guard: Pre-Herod Ezra & First Temple retaining/terrace tints multiply an already
+  // stone-colored limestone/pavement photo map, so sRGB->linear conversion must stay in the sunlit
+  // weathered limestone band (linear luminance >= 0.55) instead of crushing to dark brown/black.
+  const THREE = await import('three');
+  const { buildJerusalemTerrain } = await vite.ssrLoadModule('/src/engine/scene.ts');
+  const matShim = new Proxy({}, {
+    get(_, key) {
+      if (key === 'createLinkedVariant') {
+        return (sourceName, opts = {}) => {
+          const material = new THREE.MeshStandardMaterial({
+            name: opts.name ?? String(sourceName),
+            color: opts.color ?? '#ffffff',
+            roughness: opts.roughness ?? 0.86,
+            metalness: opts.metalness ?? 0,
+            side: opts.side ?? THREE.FrontSide,
+          });
+          return { material, dispose: () => material.dispose() };
+        };
+      }
+      return key === 'syncLinked' ? () => {} : new THREE.MeshStandardMaterial();
+    },
+  });
+  const skyShim = new Proxy({}, { get: () => ({ value: new THREE.Vector3(0, 1, 0) }) });
+  const terrain = buildJerusalemTerrain(matShim, skyShim, { vegetation: 0 });
+  try {
+    const walls = terrain.group.getObjectByName('retaining-walls');
+    const riser = terrain.group.getObjectByName('platform-riser');
+    const terrace = terrain.group.getObjectByName('approach-terrace');
+    assert.ok(walls && riser && terrace, 'buildJerusalemTerrain must expose retaining-walls, platform-riser, and approach-terrace');
+    const limestoneVariants = [
+      ['retaining-walls.ezraMaterial', walls.userData.ezraMaterial, 'jerusalem-limestone-ezra'],
+      ['platform-riser.ezraMaterial', riser.userData.ezraMaterial, 'jerusalem-limestone-ezra'],
+      ['platform-riser.rishonMaterial', riser.userData.rishonMaterial, 'jerusalem-limestone-rishon'],
+      ['approach-terrace.ezraMaterial', terrace.userData.ezraMaterial, 'approach-terrace-ezra'],
+      ['approach-terrace.rishonMaterial', terrace.userData.rishonMaterial, 'approach-terrace-rishon'],
+    ];
+    for (const [label, mat, expectedName] of limestoneVariants) {
+      assert.ok(mat instanceof THREE.MeshStandardMaterial, `${label} must be a MeshStandardMaterial`);
+      assert.equal(mat.name, expectedName, `${label} name mismatch`);
+      const { r, g, b } = mat.color;
+      const linearLuma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      assert.ok(
+        linearLuma >= 0.55 && r >= 0.60 && g >= 0.50 && b >= 0.40,
+        `${label} (${mat.name}) linear tint (${r.toFixed(3)}, ${g.toFixed(3)}, ${b.toFixed(3)}; luma=${linearLuma.toFixed(3)}) is too dark over photo limestone`
+      );
+      assert.ok(r >= g && g >= b, `${label} (${mat.name}) must stay warm Jerusalem limestone (r >= g >= b)`);
+      assert.ok(mat.roughness >= 0.82, `${label} (${mat.name}) roughness ${mat.roughness} must stay matte (>= 0.82)`);
+    }
+  } finally {
+    terrain.dispose();
+  }
+  console.log('  PASS  templeEras.ts night floor glow, scene.ts Ezra viaduct/materials (linear limestone luma >= 0.55), 192x96 terrain & Safari guards verified');
 }
 
 async function checkPass46(vite) {
