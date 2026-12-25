@@ -59,7 +59,7 @@ let fontArrives = [];
 const page = {
   createElement(kind) {
     assert.equal(kind, 'canvas', 'only canvases are drawn on here');
-    const canvas = { width: 0, height: 0, letters: [], boxes: [], getContext: () => pen };
+    const canvas = { width: 0, height: 0, letters: [], boxes: [], rims: [], getContext: () => pen };
     const state = { fillStyle: '#000000', font: '10px x', wide: 1 };
     const fontSize = () => Number(/([\d.]+)px/.exec(state.font)[1]);
     const measureText = (text) => {
@@ -75,10 +75,11 @@ const page = {
         const { width, actualBoundingBoxAscent, actualBoundingBoxDescent } = measureText(text);
         const edge = fontSize() * 0.025;
         canvas.letters.push({
-          text, x: x * state.wide, y, ink: state.fillStyle, direction: state.direction,
+          text, x: x * state.wide, y, ink: state.fillStyle, direction: state.direction, blur: state.shadowBlur, halo: state.shadowColor,
           halfWidth: (width / 2 + edge) * state.wide, top: y - actualBoundingBoxAscent - edge, bottom: y + actualBoundingBoxDescent + edge,
         });
       },
+      strokeText: (text, x, y) => canvas.rims.push({ text, x: x * state.wide, y, ink: state.strokeStyle, width: state.lineWidth }),
       fillRect: (x, y, w, h) => canvas.boxes.push({ x, y, w, h, ink: state.fillStyle }),
       setTransform: (a) => { state.wide = a; },
       measureText,
@@ -140,7 +141,9 @@ const engraved = ({ name, roots, parts, options: { choshenTribeOrder, choshenUri
   for (const list of read.slice(12)) check(list.join('').length === 25, `${name}: a Shoham stone has ${list.join('').length} letters, not 25 (Sotah 36a)`);
   check(cut.every(({ text, direction }) => direction === 'rtl' && /^[א-ת]+(?: [א-ת]+)*$/.test(text)), `${name}: an inscription is not Hebrew RTL`);
   cells.forEach((cell, i) => {
-    const [a, b] = [luminance(cell.ink), luminance(inCell(cell)[0].ink)].sort((p, q) => q - p);
+    const line = inCell(cell)[0];
+    const rim = sheet.rims.find(({ x, y, width }) => x === line.x && y === line.y && width > 0);
+    const [a, b] = [luminance(cell.ink), luminance(rim?.ink ?? line.ink)].sort((p, q) => q - p);
     check((a + 0.05) / (b + 0.05) >= 4.5, `${name}: ${read[i][0]} stands out by only ${((a + 0.05) / (b + 0.05)).toFixed(1)}:1`);
   });
   // Where the table of each stone lies in the world, by the cell that it takes its picture from.
@@ -151,8 +154,23 @@ const engraved = ({ name, roots, parts, options: { choshenTribeOrder, choshenUri
       const { material, geometry: { index, attributes: { position, uv } } } = node;
       check(material.map && material.bumpMap && material.roughnessMap === material.bumpMap, `${name}: the stones of the ${part} lack a sheet`);
       const luminous = part === 'choshen' && glow;
-      check((material.emissive.getHex() !== 0 && material.emissiveIntensity > 0 && material.emissiveMap === material.map) === luminous,
-        `${name}: wrong light on the ${part}`);
+      if (luminous) {
+        const { emissiveMap: mask, emissiveIntensity, emissive } = material;
+        assert.ok(mask?.isCanvasTexture && mask !== material.map && mask !== material.bumpMap, `${name}: missing dedicated letter mask`);
+        assert.equal(mask.colorSpace, THREE.SRGBColorSpace);
+        assert.equal(emissive.getHex(), 0xffffff);
+        assert.ok(emissiveIntensity >= 0.75 && emissiveIntensity <= 1, `${name}: incorrect letter intensity`);
+        const { boxes, letters } = mask.image;
+        assert.deepEqual(boxes, [{ x: 0, y: 0, w: sheet.width, h: sheet.height, ink: '#000000' }], `${name}: glowing mineral background`);
+        const strokes = ({ ink, blur, halo, ...line }) => line;
+        assert.deepEqual(letters.map(strokes), cells.slice(0, 12).flatMap(inCell).map(strokes), `${name}: the glow must follow every Choshen inscription and no shoulder stones`);
+        for (const { ink, text, blur, halo } of letters) {
+          assert.ok(blur > 0 && halo && ink === '#ffe699', `${name}: missing golden halo on ${text}`);
+          assert.ok((luminance(ink) * emissiveIntensity + 0.05) / (luminance(boxes[0].ink) + 0.05) > 10, `${name}: faint glow on ${text}`);
+        }
+      } else {
+        check(!material.emissiveMap && material.emissive.getHex() === 0, `${name}: unexpected light on the ${part}`);
+      }
       if (part === 'choshen') check(glow ? material.bumpScale > 0 : material.bumpScale < 0, `${name}: wrong direction of relief`);
       // The facets below the table sample just one spot in the stone's cell.
       const corners = new Set();
@@ -610,12 +628,15 @@ for (const { id, shittah, tag } of CASES) {
   check(!live.size, `opening ${id} (${tag}) left ${live.size} live, such as ${[...live.values()].slice(0, 4).join('; ')}`);
   live.clear();
   track(pivot, `${id} (${tag})`);
+  const mask = materialsOf(pivot).find((m) => m.name === 'Engraved stones' && m.emissiveMap)?.emissiveMap;
+  if (shittah.choshenUrimMode === 'rashi_yeshurun_glow') assert.ok(live.has(mask), `${tag}: letter texture not tracked`);
   const other = id === 'kiyor' ? 'bigdei_kehunah' : 'kiyor';
   stage.setCompare(other);
   track(comparePivot, `${other} (compared)`);
   freed += live.size;
   setKeilimStudioShittah({ ...DEFAULT_SHITTAH });
   stage.update(0.016, 30);
+  if (mask) assert.ok(!live.has(mask), `${tag}: switching readings did not dispose of the letter texture`);
   check(!live.size, `leaving ${tag} of ${id} left ${live.size} live, such as ${[...live.values()].slice(0, 4).join('; ')}`);
   live.clear();
   track(pivot, id);

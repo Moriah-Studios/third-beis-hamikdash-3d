@@ -495,6 +495,31 @@ try {
     life.setHolyDay(false);
     life.update(40);
     assert.ok(fire.visible, `${era}: no light falls on the watch at night`);
+    if (era === 'bayis_shlishi') {
+      // At the east gate the first Levite dozes and the second holds his torch high.
+      // Read the actual instance transforms, ignoring the collapsed singeing effect.
+      const atPost = (part, state) => {
+        const mesh = life.group.getObjectByName(`har-habayis: ${part}`);
+        const matrix = new THREE.Matrix4();
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix);
+          const e = matrix.elements;
+          if (Math.hypot(e[0], e[2]) > 0 && Math.hypot(e[12] - state.x / AMAH, e[14] - state.z / AMAH) < 1.5) return e;
+        }
+        assert.fail(`missing ${part} at the east gate`);
+      };
+      const sleepy = life.getPersonWorldState('har_watch_24_posts:3');
+      const alert = life.getPersonWorldState('har_watch_24_posts:4');
+      const body = atPost('sacredRobe', sleepy);
+      const head = atPost('sacredHead', sleepy);
+      assert.ok(Math.hypot(body[4], body[6]) / body[5] < 0.1, 'sleeping guard tips over from his ankles');
+      assert.ok(head[9] < -0.45, 'sleeping guard should bow his head');
+      const flame = atPost('flame', alert);
+      assert.ok(Math.hypot(flame[12] - alert.x / AMAH, flame[14] - alert.z / AMAH) > 0.9, 'raised torch too close to the face');
+      for (const post of [sleepy, alert]) {
+        assert.ok(atPost('glow', post)[13] > post.y / AMAH + 0.12, 'torch pool clips the paving trim');
+      }
+    }
     let asleep = 0;
     for (let i = 0; i < 27; i++) {
       const at = `${era}${nashim ? ' with Ezras Nashim' : ''}, watchman ${i}`;

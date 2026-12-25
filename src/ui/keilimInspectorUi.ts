@@ -666,7 +666,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <button type="button" class="ki-preset-chip${isExploded ? ' is-active' : ''}" data-ki-preset="exploded" aria-pressed="${isExploded}">${esc(t.presetExploded)}</button>
               <button type="button" class="ki-preset-chip${xrayOn ? ' is-active' : ''}" data-ki-preset="xray" aria-pressed="${xrayOn}"${hasXrayParts ? '' : ' disabled'}>${esc(t.presetXray)}</button>
               <button type="button" class="ki-preset-chip${isCutaway ? ' is-active' : ''}" data-ki-preset="cutaway" aria-pressed="${isCutaway}">${esc(t.presetCutaway)}</button>
-              ${pairedKli ? `<button type="button" class="ki-preset-chip ki-compare-chip${compareActive ? ' is-active' : ''}" data-ki-compare aria-pressed="${compareActive}">${esc(compareActive ? t.compareOffBtn : t.compareBtn)}</button>` : ''}
+              ${pairedKli ? `<button type="button" class="ki-preset-chip ki-compare-chip ki-mobile-only${compareActive ? ' is-active' : ''}" data-ki-compare aria-pressed="${compareActive}">${esc(compareActive ? t.compareOffBtn : t.compareBtn)}</button>` : ''}
             </div>
 
             <div class="ki-control-group">

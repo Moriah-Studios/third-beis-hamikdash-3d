@@ -2040,6 +2040,7 @@ const pose = {
   twist: 0, nod: 0, tilt: 0,
   /** Places of the right and the left hand, in the space of the person. */
   rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, lz: 0,
+  torchGrip: null as THREE.Vector3 | null,
   /** Share of the full pace, number of double steps, and how far a foot goes ahead. */
   go: 0, steps: 0, reach: 0.56,
   /** How high the right and the left foot stand above `y`, for one who is on stairs, plus stair blend (0–1). */
@@ -4156,6 +4157,8 @@ function chooseSleepyPost(posts: readonly Post[], round: readonly Point[]): numb
   return chosen;
 }
 
+const TORCH_GRIP = [-0.62, 2.15, 0.72] as const;
+
 /** 10. The watch of twenty-four posts, and the round of the Ish Har HaBayis at night. Middos 1:1–2. */
 function watch(
   stage: Stage,
@@ -4221,9 +4224,10 @@ function watch(
             for (let k = 1; k < 3; k++) {
               course.at(t * PACE + PATROL[k]![0]);
               const c = cos(trip.yaw), n = sin(trip.yaw);
-              const x = PATROL[k]![1] - 0.55, z = 0.73;
+              const x = PATROL[k]![1] + (TORCH_GRIP[0] + FLAME_AT[0]) * 0.98;
+              const z = (TORCH_GRIP[2] + FLAME_AT[2]) * 0.98;
               led.flames[k * 3 - 3] = trip.x + c * x + n * z;
-              led.flames[k * 3 - 2] = trip.y + 3.45;
+              led.flames[k * 3 - 2] = trip.y + (TORCH_GRIP[1] + FLAME_AT[1]) * 0.98;
               led.flames[k * 3 - 1] = trip.z - n * x + c * z;
             }
           }
@@ -4264,7 +4268,7 @@ function watch(
               right(-0.52, 2.0, 0.42 + 0.12 * sin(trip.steps * TAU));
             }
           } else if (hasTorch) {
-            right(-0.5, 2.36, 0.6);
+            right(...TORCH_GRIP);
           }
         },
         then: !i || hasTorch ? (t) => {
@@ -4302,6 +4306,7 @@ function watch(
     stage.person(id, { x, y, z, turn }, {
       dye: kohen ? LINEN : shade(LEVI, 0.94 + 0.1 * chance(i)), sacred: true, face: (kohen ? i === 21 : i % 8 === 3) ? 'elder' : 'man',
       fire: torches ? ownFire(seed) : null,
+      stoop: isSleepy ? 0 : undefined,
       act: (t) => {
         idle(t, seed);
         pose.side += 0.02 * sin(t * 0.23 + seed);
@@ -4317,7 +4322,7 @@ function watch(
               const recover = smoothstep(sinceStrike, 1.15, 1.8);
               pose.yaw = turnTo(turn, atan2(captain.x - x, captain.z - z), snap * 0.92);
               pose.nod = lerp(lerp(0.68, -0.18, snap), 0.04, recover);
-              pose.lean = lerp(lerp(0.34, -0.10, snap), 0, recover);
+              pose.lean = lerp(lerp(0.075, -0.10, snap), 0, recover);
               hands(-0.88, 2.38 + 0.16 * sin(t * 16), 0.56, 0.88, 2.34 + 0.16 * cos(t * 16), 0.54);
             } else if (awakeAfter) {
               // Stands stiffly alert with both hands up until the officer completes his circuit.
@@ -4325,16 +4330,19 @@ function watch(
               pose.yaw = turnTo(turn, atan2(captain.x - x, captain.z - z), 0.85 * kFace);
               pose.nod = 0.04;
               pose.lean = 0;
-              hands(-0.5, 2.48 + 0.06 * sin(t * 3.5), 0.56, 0.5, 2.48 + 0.06 * sin(t * 3.5), 0.56);
+              hands(-0.62, 2.48 + 0.06 * sin(t * 3.5), 0.72, 0.5, 2.48 + 0.06 * sin(t * 3.5), 0.56);
             } else {
-              // Asleep on watch: slumped low, chin on chest, torch lowered beside him, no "Shalom alecha!" greeting.
-              pose.nod = 0.68 + 0.03 * sin(t * 1.1 + seed);
-              pose.lean = 0.34 + 0.02 * sin(t * 1.1 + seed);
-              hands(-0.48, 0.92, 0.24, 0.22, 0.98, 0.26);
+              // Lean shears the whole instanced robe from its hem. Let the chin and shoulders droop instead.
+              const drowse = sin(t * 1.1 + seed);
+              pose.nod = 0.68 + 0.05 * drowse;
+              pose.tilt = -0.08;
+              pose.lean = 0.075 + 0.012 * drowse;
+              pose.low = 0.025 + 0.005 * drowse;
+              hands(-0.70, 1.34, 0.34, 0.38, 1.3, 0.26);
             }
             return;
           }
-          if (torches) hands(-0.5, 2.34, 0.56, 0.3, 1.9, 0.36);
+          if (torches) hands(...TORCH_GRIP, 0.3, 1.9, 0.36);
           else hands(-0.34, 1.96, 0.34, 0.12, 1.98, 0.4);
           // "Ish Har HaBayis, peace be upon you." A guard who did not say this was taken to be asleep.
           const k = 1 - smoothstep(far, 9, 15);
@@ -4403,7 +4411,8 @@ function holdTorch(m: Matrix, pole: number, { head, flame, glow, cloak }: Torch,
   toMount(rx * 0.6, 0, rz);
   const jitter = 0.88 + 0.24 * (Math.abs(seed * 1.37) % 1);
   const size = 5.8 * jitter * (1 + 0.04 * sin(t * 7.1 + seed) + 0.03 * sin(t * 11.3 + seed * 2));
-  out[1] = pose.y + 0.075;
+  // Clear the 0.12-amah Ritzpah trim across the entire feathered disc. The fire material also biases depth.
+  out[1] = pose.y + 0.135;
   upright(m('glow'), glow, out, seed, size, 1);
   toMount(rx * 0.25, 1.15, rz * 0.25);
   const bounce = 1.24 * (1 + 0.05 * sin(t * 6.4 + seed));
@@ -6861,6 +6870,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     return actT;
   };
+  const torchGrip = new THREE.Vector3();
   /** Set the parts of one person from `pose`. */
   const place = (p: Person, frustum: THREE.Frustum | undefined, detailDepth: number, alreadyTestedVisible: boolean): void => {
     const f = frame;
@@ -6896,8 +6906,15 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     const { fire } = p;
     if (fire) {
+      const raised = pose.ry > 1.6;
+      if (p.promoted && pose.torchGrip) {
+        // The sculpted hand already includes the body lean. Use its rigid frame for both shaft and firelight.
+        f.yx = f.yz = 0;
+        f.yy = 1;
+        pose.rx = torchGrip.x; pose.ry = torchGrip.y; pose.rz = torchGrip.z;
+      }
       if (fire.own) toMount(pose.rx + FLAME_AT[0], pose.ry + FLAME_AT[1], pose.rz + FLAME_AT[2], fire.flames);
-      if (p.promoted) firelight.hero(p.personKey, fire, pose.ry > 1.6);
+      if (p.promoted) firelight.hero(p.personKey, fire, raised);
     }
     if (p.promoted) return;
     // From afar the warm `uNightBounce` is enough.
@@ -7149,6 +7166,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       } else if (!frustum) {
         heroVis = viewer.on;
       }
+      pose.torchGrip = p.fire?.own ? torchGrip.set(pose.rx, pose.ry, pose.rz) : null;
       p.promoted = nearHeroPool.updateCandidate(p, pose, viewDistM, heroVis);
       place(p, frustum, detailDepth, testedVisible);
       const heroOwnsProp = p.promoted && (p.personaId === 'ish_har_habayis' || (!p.isWoman && (p.kind === 'seated' || p.kind === 'sacredSeated')));
