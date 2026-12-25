@@ -7220,6 +7220,7 @@ export class TempleEngine {
     this.sky.geometry.dispose();
     this.sky.material.dispose();
     this.staticShadowCache?.dispose();
+    (this.sun.shadow as THREE.DirectionalLightShadow & { shadowNode?: { dispose?: () => void } }).shadowNode?.dispose?.();
     this.sun.shadow.dispose();
     this.contactShade?.dispose();
     this.godrays?.dispose();

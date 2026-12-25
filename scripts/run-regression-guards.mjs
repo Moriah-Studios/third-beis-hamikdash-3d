@@ -26,6 +26,7 @@ const GUARDS = [
   ['scripts/test-ui-polish-hardening.mjs'],
   ['scripts/test-visitor-analytics.mjs'],
   ['scripts/test-walkability-gedalyah-fixes.mjs'],
+  ['scripts/test-webgpu-shadow-godray.mjs'],
   ['scripts/test-yechezkel-arch-fixes.mjs'],
 ];
 
