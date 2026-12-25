@@ -717,7 +717,8 @@ async function checkSouth({ load, check }) {
       assert.ok(Math.abs(ground.worldX((clear[0] + clear[1]) / 2)) < 1e-6 && ground.worldX(clear[1]) > 6.5, 'The flight does not lie on the axis of the stairs');
       for (const x of [...stairs, east]) for (const z of [gate, landing, foot]) assert.ok(base * meters < terrainHeightAt(ground.worldX(x), z * meters) - 1, `The masonry hangs over the hill at ${x.toFixed(1)}, ${z}`);
       assert.ok(east > RISHON_SOUTH_GATE.half + RISHON_SOUTH_GATE.pier, 'The landing is narrower than the gate');
-      assert.deepEqual(doubledFaces(era.faces([stairs[0] - 1, east + 1, -25, 6, 245, foot + 1]).filter(({ normal, material }) => normal[1] > -0.9 && /limestone/i.test(material))), [], 'Faces of one stone share a plane');
+      // Not of one stone, and not of two.
+      assert.deepEqual(doubledFaces(era.faces([stairs[0] - 1, east + 1, -25, 6, 249.6, foot + 1]).filter(({ normal }) => normal[1] > -0.9).map((face) => ({ ...face, material: 'any stone' }))), [], 'Faces share a plane');
       // Parapets guard the landing and the flight, and he cannot leave the landing but by the flight and the gate.
       for (const [x, z] of [[(stairs[0] + clear[0]) / 2, 252], [east - thick / 2, 252], [(clear[1] + east) / 2 + 2, landing - thick / 2], [(stairs[0] + clear[0]) / 2, landing + 3], [(stairs[1] + clear[1]) / 2, landing + 3]]) {
         assert.ok(ground.blocked(x, z, z > landing ? -3 : 0), `No parapet at ${x.toFixed(1)}, ${z}`);

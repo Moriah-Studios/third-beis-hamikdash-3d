@@ -9744,7 +9744,7 @@ function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, ga
   }
   /** A parapet with its coping. The coping ends at `end` where it meets that of another. */
   const wall = (x0: number, x1: number, z0: number, z1: number, over: number, end = z1): void => {
-    k.slab(stone, x0, x1, -0.03, rail, z0, z1);
+    k.slab(stone, x0, x1, 0.03, rail, z0, z1);
     k.slab(stone, x0 - over, x1 + over, rail, rail + 0.25, z0 - (z0 > gate ? over : 0), end + (z0 > gate ? over : 0));
   };
   wall(stairs[0], clear[0], gate, edge, 0.08);

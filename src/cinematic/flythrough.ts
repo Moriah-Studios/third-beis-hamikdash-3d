@@ -1535,9 +1535,9 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
     slab(oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4, 0.03), slab(ic.x0 - 3, ic.x1 + 3, ic.z0 - 3, ic.z1 + 3, court),
     ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8 }], s: [{ a: -south.half, b: south.half }] }),
     // The two gates of the great court, and that over the south stairs of the mount. The gate of the inner court has no piers and leaves here, only its
-    // opening, since the people of several stories stand against them.
+    // opening and the beams over it, since the people of several stories stand against them.
     ...rishonGate('z', oc.x1, oc.x1 + 4, 8, 10), ...rishonGate('x', oc.z1, oc.z1 + 4, south.half, south.high),
-    ...rishonGate('x', 246.5, 249.5, south.half, south.high),
+    ...rishonGate('x', 246.5, 249.5, south.half, south.high), body(ic.x1 - 0.5, ic.x1 + 3.5, -5, 5, 8, 10),
     ...enclosure(ic.x0, ic.x1, ic.z0, ic.z1, 3, 0, 6.9, { e: [{ a: -5, b: 5 }] }),
     slab(dais.x - dais.half, dais.x + dais.half, dais.z - dais.half, dais.z + dais.half, court + dais.height),
     ...Array.from({ length: 5 }, (_, i) => slab(dais.x + dais.half + 0.6 * i, dais.x + dais.half + 0.6 * (i + 1), dais.z - 1.3, dais.z + 1.3, court + (5 - i) * 0.5)),
