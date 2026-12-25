@@ -7719,7 +7719,7 @@ async function boot(): Promise<Temple> {
         return true;
       }
       if (certaintyOn) {
-        setVisualContextLens('certainty', false);
+        if (!certaintyLens?.dismiss()) setVisualContextLens('certainty', false);
         hud.sync();
         return true;
       }

@@ -497,7 +497,7 @@ const messages: Record<string, readonly [string, string]> = {
   lensSubterranean: ['Subterranean X-Ray', 'רנטגן תת־קרקעי'],
   lensSubterraneanHint: ['Reveal Mount Moriah bedrock contours, cisterns, subterranean caves, and hydrology paths', 'חשיפת קווי הסלע של הר המוריה, בורות המים, המערות ונתיבי המים'],
   lensCertainty: ['Certainty Lens', 'עדשת ודאות המקור'],
-  lensCertaintyHint: ['Color-code scene geometry by explicit source, calculation, interpretation, reconstruction, or archaeology', 'צביעת המבנה לפי מקור מפורש, חישוב, שיטה הלכתית, שחזור או הקשר ארכאולוגי'],
+  lensCertaintyHint: ['Color-code scene geometry by explicit source, calculation, interpretation, reconstruction, or excavated find', 'צביעת המבנה לפי מקור מפורש, חישוב, שיטה הלכתית, שחזור או ממצא שנחשף בחפירה'],
   lensSightlines: ['Sightlines & Viewshed', 'קווי ראייה ותצפית'],
   lensSightlinesHint: ['Visualize Shiloh’s Bechol HaRo’eh viewshed, Parah Adumah axis, and Degalim orientation rays', 'הצגת תחום הראייה בשילה, ציר פרה אדומה וכיווני הדגלים'],
   lensEraGhost: ['Era Footprint Ghost', 'השוואת תקופות'],

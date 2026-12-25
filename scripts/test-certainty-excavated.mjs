@@ -280,6 +280,16 @@ async function liveChecks(tint, levelOf, report) {
     await page.locator('.vc-certainty-reset').focus();
     await page.keyboard.press('Enter');
     report(await focus() === 'legend', `focus after All: ${await focus()}`);
+    // Pressing Escape when focus has left the legend still clears the active filter first, then closes on the second Escape.
+    await pill(page).click();
+    await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    report(await lensOn(page), 'global Escape with filter active must keep the lens open');
+    report((await pill(page).getAttribute('aria-pressed')) === 'false', 'global Escape with filter active must clear the filter');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    report(!(await lensOn(page)), 'second global Escape must close the lens');
     await page.evaluate(() => window.__TEMPLE_APP__.setVisualContextLens('certainty', false));
     for (const way of ['Escape', 'close button']) {
       await page.locator('[data-rail="views"]').focus();

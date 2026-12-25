@@ -12,6 +12,7 @@ export interface CertaintyLensController {
   setActive(on: boolean, roots?: readonly THREE.Object3D[]): void;
   setLanguage(lang: Lang): void;
   refresh(roots: readonly THREE.Object3D[]): void;
+  dismiss(): boolean;
   dispose(): void;
 }
 
@@ -775,10 +776,7 @@ export function createCertaintyLens(host?: CertaintyLensHost): CertaintyLensCont
       if (event.key !== 'Escape' || disposed || !active) return;
       event.preventDefault();
       event.stopPropagation();
-      if (selectedBucket === null) return host?.onClose();
-      selectedBucket = null;
-      applyFilterModes();
-      renderLegend();
+      dismiss();
     }, { signal: events.signal });
 
     // What the chosen level means, for touch and keyboard, which show no tooltip.
@@ -800,12 +798,25 @@ export function createCertaintyLens(host?: CertaintyLensHost): CertaintyLensCont
     renderLegend();
   }
 
+  function dismiss(): boolean {
+    if (disposed || !active) return false;
+    if (selectedBucket !== null) {
+      selectedBucket = null;
+      applyFilterModes();
+      renderLegend();
+      return true;
+    }
+    host?.onClose();
+    return true;
+  }
+
   mountLegend();
 
   return {
     get active() {
       return active;
     },
+    dismiss,
     setActive(on: boolean, roots?: readonly THREE.Object3D[]) {
       if (disposed) return;
       if (roots !== undefined) lastRoots = roots;

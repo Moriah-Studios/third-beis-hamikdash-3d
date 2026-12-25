@@ -376,7 +376,7 @@ export const LOCALE_FR: LocalePack = {
     lensSubterranean: 'Rayons X souterrains',
     lensSubterraneanHint: 'Révéler le socle rocheux du mont Moria, les citernes, les cavités et les aqueducs',
     lensCertainty: 'Filtre de certitude',
-    lensCertaintyHint: 'Colorer la scène selon la source explicite, le calcul, l’avis halakhique, la reconstitution ou l’archéologie',
+    lensCertaintyHint: 'Colorer la scène selon la source explicite, le calcul, l’avis halakhique, la reconstitution ou une découverte mise au jour',
     lensSightlines: 'Lignes de vue',
     lensSightlinesHint: 'Visualiser le champ de vision de Chilo, l’axe de la Para Adouma et les bannières des tribus',
     lensEraGhost: 'Superposition d’époques',

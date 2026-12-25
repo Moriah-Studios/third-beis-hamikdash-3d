@@ -368,7 +368,7 @@ export const LOCALE_ES = {
     lensSubterranean: 'Rayos X subterráneos',
     lensSubterraneanHint: 'Mostrar los contornos del monte Moriá, cisternas, cuevas y canales de agua',
     lensCertainty: 'Lente de certeza',
-    lensCertaintyHint: 'Colorear la escena según fuente explícita, cálculo, postura halájica, reconstrucción o arqueología',
+    lensCertaintyHint: 'Colorear la escena según fuente explícita, cálculo, postura halájica, reconstrucción o hallazgo excavado',
     lensSightlines: 'Líneas de visión',
     lensSightlinesHint: 'Visualizar la vista desde Shiló, el eje de Pará Adumá y las banderas tribales',
     lensEraGhost: 'Silueta de épocas',
