@@ -953,11 +953,25 @@ export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
   k.slab(m.shish, x0 - 0.3, x0, wall, wall + 0.93, -70.83, -67.17);
   k.slab(m.shish, x1, x1 + 0.3, wall, wall + 0.93, -70.83, -67.17);
   // The four kitonos open toward the hearth. Their footprints and fittings are illustrative.
-  // Within, the stone lies in shade, so that each opening reads as the doorway of a room.
+  // Within, the stone lies in shade, so that each opening reads as the doorway of a room. The stone itself is as pale as it is
+  // outside: the shade is in the corners of the lining, and grows towards the back of the room and up to the ceiling.
   const shaded = w.ownMaterial(copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial));
   shaded.name = 'moked-shaded-stone';
-  shaded.color.multiplyScalar(0.2);
+  shaded.vertexColors = true;
   shaded.defines = { ...shaded.defines, TB_NO_POINT_LIGHTS: '' };
+  const lining = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, front: number, back: number): void => {
+    const [wide, tall, deep] = [x1 - x0, y1 - y0, z1 - z0];
+    const cells = (length: number): number => Math.max(1, Math.round(length / 1.4));
+    const panel = new THREE.BoxGeometry(wide, tall, deep, cells(wide), cells(tall), cells(deep)).translate(mid(x0, x1), mid(y0, y1), mid(z0, z1));
+    const at = panel.getAttribute('position');
+    const colours = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) {
+      const inward = THREE.MathUtils.clamp((at.getZ(i) - front) / (back - front), 0, 1);
+      colours.fill(0.95 - 0.45 * smoothstep(inward, 0, 0.9) - 0.2 * smoothstep(at.getY(i), y + 3.5, y + 7), i * 3, i * 3 + 3);
+    }
+    panel.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    k.add(shaded, panel);
+  };
   for (const side of signs) for (const half of signs) {
     const west = side < 0 ? a : b - 4.8;
     const east = west + 4.8;
@@ -978,11 +992,11 @@ export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
     // The shaded lining covers the walls and the ceiling. On the outer walls it also stands before the glow of the hearth.
     const [inWest, inEast] = side < 0 ? [west, partition] : [partition + 0.4, east];
     const [inLo, inHi] = northRoom ? [lo, hi - 0.4] : [lo + 0.4, hi];
-    k.slab(shaded, inWest, inWest + (side < 0 ? 0.16 : 0.05), y, y + 7, inLo, inHi);
-    k.slab(shaded, inEast - (side < 0 ? 0.05 : 0.16), inEast, y, y + 7, inLo, inHi);
+    lining(inWest, inWest + (side < 0 ? 0.16 : 0.05), y, y + 7, inLo, inHi, front, back);
+    lining(inEast - (side < 0 ? 0.05 : 0.16), inEast, y, y + 7, inLo, inHi, front, back);
     // The NW room opens over Flight 1. A lining across its back would cut through the stairwell.
-    if (!northRoom || side > 0) k.slab(shaded, inWest, inEast, y, y + 7, northRoom ? inLo : inHi - 0.16, northRoom ? inLo + 0.16 : inHi);
-    k.slab(shaded, inWest, inEast, y + 6.9, y + 7, inLo, inHi);
+    if (!northRoom || side > 0) lining(inWest, inEast, y, y + 7, northRoom ? inLo : inHi - 0.16, northRoom ? inLo + 0.16 : inHi, front, back);
+    lining(inWest, inEast, y + 6.9, y + 7, inLo, inHi, front, back);
     if (northRoom && side < 0) {
       // NW doorway over the first flight toward Beis HaTevilah.
       k.wall(m.shish, 'x', west, east - 0.4, stairEnd, stairEnd + 0.32, y, y + 7,

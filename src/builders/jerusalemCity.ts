@@ -43,6 +43,7 @@ import { buildJerusalemPilgrims, mikvehSite, type PilgrimTread } from './jerusal
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { Carving, limestoneTone } from './stoneCarving';
 import { goatHairWeave, type CityExpansion, type CityMaterials } from './cityErasKit';
+import { PACKED_EARTH_TILE_METERS, packedEarth } from './packedEarth';
 import { FIRST_WALL, THIRD_WALL, insideCityWalls, nearCityWall } from './jerusalemWalls';
 import { AMAH, HAR_HABAYIS } from '../data/dimensions';
 import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
@@ -1207,6 +1208,8 @@ interface LandmarkMaterials {
   shish: THREE.Material;
   cedar: THREE.Material;
   water: THREE.Material;
+  /** Still, deep water. It takes up more light than the springs do. */
+  basinWater: THREE.Material;
   poolFloor: THREE.Material;
 }
 
@@ -1414,7 +1417,7 @@ function buildArchaeologicalLandmarks(
       parapetH: number, parapetT: number, allSides = true,
     ): void => {
       // Recessed compacted-earth flat First Temple roof framed by weathered limestone parapet & coping.
-      addBoxMeshPart(roof, x0 + parapetT * 0.4, x1 - parapetT * 0.4, y0, y0 + 0.34, z0 + parapetT * 0.4, z1 - parapetT * 0.4, paveTile);
+      addBoxMeshPart(roof, x0 + parapetT * 0.4, x1 - parapetT * 0.4, y0, y0 + 0.34, z0 + parapetT * 0.4, z1 - parapetT * 0.4, PACKED_EARTH_TILE_METERS);
       addBoxMeshPart(stone, x0, x1, y0, y0 + parapetH, z0, z0 + parapetT, stoneTile);
       addBoxMeshPart(stone, x0, x1, y0, y0 + parapetH, z1 - parapetT, z1, stoneTile);
       addBoxMeshPart(stone, x0 - 0.12, x1 + 0.12, y0 + parapetH, y0 + parapetH + 0.18, z0 - 0.12, z0 + parapetT + 0.12, stoneTile);
@@ -1492,7 +1495,7 @@ function buildArchaeologicalLandmarks(
         }
       }
       // A flat roof with the railing of Devarim 22:8.
-      addBoxMeshPart(hallRoof, x0 + 0.4, x1 - 0.4, top - 0.3, top, z0 + 0.4, z1 - 0.4, paveTile);
+      addBoxMeshPart(hallRoof, x0 + 0.4, x1 - 0.4, top - 0.3, top, z0 + 0.4, z1 - 0.4, PACKED_EARTH_TILE_METERS);
       for (const [a, b, c, d] of [[x0, x1, z0, z0 + 0.6], [x0, x1, z1 - 0.6, z1], [x0, x0 + 0.6, z0 + 0.6, z1 - 0.6], [x1 - 0.6, x1, z0 + 0.6, z1 - 0.6]] as const) {
         addBoxMeshPart(hallStone, a, b, top, top + 1, c, d, stoneTile);
       }
@@ -1670,7 +1673,7 @@ function buildArchaeologicalLandmarks(
       const [agS, agC] = [box(agStone, stoneTile), box(agCedar, cedarTile)];
       const addAgRoof = (x0: number, x1: number, z0: number, z1: number, y0: number): void => {
         const pt = 0.52, ph = 0.65;
-        addBoxMeshPart(agRoof, x0 + pt * 0.4, x1 - pt * 0.4, y0 + 0.01, y0 + 0.26, z0 + pt * 0.4, z1 - pt * 0.4, paveTile);
+        addBoxMeshPart(agRoof, x0 + pt * 0.4, x1 - pt * 0.4, y0 + 0.01, y0 + 0.26, z0 + pt * 0.4, z1 - pt * 0.4, PACKED_EARTH_TILE_METERS);
         agS(x0, x1, y0, y0 + ph, z0, z0 + pt);
         agS(x0, x1, y0, y0 + ph, z1 - pt, z1);
         agS(x0, x0 + pt, y0, y0 + ph, z0 + pt, z1 - pt);
@@ -1988,7 +1991,7 @@ function buildArchaeologicalLandmarks(
     const waterY = rimY - 0.55;
     const botY = -78.5;
     const rimW = 1.8;
-    // Dark wet-plaster basin floor seated strictly above stride-2 polar terrain (-71.44 m) so translucent water reads deep teal-blue.
+    // Pale plaster basin floor, seated strictly above stride-2 polar terrain (-71.44 m). The water itself gives the deep teal-blue.
     addBoxMeshPart(stone, x0, x1, botY, floorY - 0.08, z0, z1, stoneTile);
     addBoxMeshPart(poolFloor, x0 + 0.05, x1 - 0.05, floorY - 0.08, floorY, z0 + 0.05, z1 - 0.05, stoneTile);
     // Low dressed perimeter coping rim (+1.6 m uphill, +3.8 m downhill), leaving an open spring-inlet mouth on the east wall.
@@ -2034,7 +2037,7 @@ function buildArchaeologicalLandmarks(
     addWaterPlanePart(water, x0 + 0.08, x1 - 0.08, waterY, z0 + 0.08, z1 - 0.08, paveTile);
     register(shiloachFirst, makeMergedMesh('ir-david-shiloach-first-stone', stone, mats.limestone, 'ir_david'));
     register(shiloachFirst, makeMergedMesh('ir-david-shiloach-first-floor', poolFloor, mats.poolFloor, 'ir_david'));
-    const ezraWaterMesh = makeMergedMesh('ir-david-shiloach-first-water', water, mats.water, 'ir_david', true);
+    const ezraWaterMesh = makeMergedMesh('ir-david-shiloach-first-water', water, mats.basinWater, 'ir_david', true);
     if (ezraWaterMesh) ezraWaterMesh.renderOrder = 4;
     register(shiloachFirst, ezraWaterMesh);
   });
@@ -3165,7 +3168,7 @@ export function buildJerusalemCity(
   const domeMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-plaster-dome', color: 0xf4efe4, roughness: 0.88, metalness: 0,
   })));
-  const waterMat = createPropheticWaterMaterial({
+  const springWater = {
     mapping: 'world',
     scale: [2.2, 2.2],
     flow: [0.03, 0.01],
@@ -3177,9 +3180,13 @@ export function buildJerusalemCity(
     doubleSide: false,
     noPointLights: true,
     floorColor: '#263336',
-  });
+  } satisfies Parameters<typeof createPropheticWaterMaterial>[0];
+  const waterMat = createPropheticWaterMaterial(springWater);
   waterMat.name = 'city-spring-water';
   own(waterMat);
+  const basinWaterMat = createPropheticWaterMaterial({ ...springWater, clarity: 2.6, deepColor: '#0d4653', shallowColor: '#4fa3a8' });
+  basinWaterMat.name = 'city-basin-water';
+  own(basinWaterMat);
   const steelWhiteMat = own(noPtLights(new THREE.MeshStandardMaterial({
     name: 'city-modern-steel', color: 0xf4f1ea, roughness: 0.45, metalness: 0.25,
   })));
@@ -3194,36 +3201,30 @@ export function buildJerusalemCity(
   void HERODIAN_WORLD_METERS;
   void pointDist;
 
-  const rishonEarthRoofMat = materials.courtyardPavement.clone();
+  const rishonEarthRoofMat = own(packedEarth());
   rishonEarthRoofMat.name = 'ir-david-rishon-earth-roof';
-  rishonEarthRoofMat.color.set('#a89373');
-  rishonEarthRoofMat.roughness = 0.95;
-  rishonEarthRoofMat.metalness = 0;
-  rishonEarthRoofMat.side = THREE.FrontSide;
-  rishonEarthRoofMat.normalScale.set(0.35, 0.35);
-  noPtLights(rishonEarthRoofMat);
-  own({ dispose: materials.linkClone('courtyardPavement', rishonEarthRoofMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true, preserveNormalScale: true }) });
-  own(rishonEarthRoofMat);
 
-  const darkPoolFloorMat = materials.jerusalemLimestone.clone();
-  darkPoolFloorMat.name = 'ir-david-shiloach-pool-floor';
-  darkPoolFloorMat.color.multiply(new THREE.Color(0x243b40));
-  darkPoolFloorMat.roughness = 0.92;
-  darkPoolFloorMat.metalness = 0;
-  darkPoolFloorMat.side = THREE.FrontSide;
-  noPtLights(darkPoolFloorMat);
-  own({ dispose: materials.linkClone('jerusalemLimestone', darkPoolFloorMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
-  own(darkPoolFloorMat);
+  // Pale plaster over limestone. The water above it does the darkening.
+  const poolFloorMat = materials.jerusalemLimestone.clone();
+  poolFloorMat.name = 'ir-david-shiloach-pool-floor';
+  poolFloorMat.color.multiply(new THREE.Color(0xdfe3db));
+  poolFloorMat.roughness = 0.92;
+  poolFloorMat.metalness = 0;
+  poolFloorMat.side = THREE.FrontSide;
+  noPtLights(poolFloorMat);
+  own({ dispose: materials.linkClone('jerusalemLimestone', poolFloorMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
+  own(poolFloorMat);
 
   // Lazy Archaeological Ir David Landmark Groups (registered in `pickable` under `quarters`)
   const landmarkMats: LandmarkMaterials = {
     limestone: distantMat(materials.jerusalemLimestone, 'jerusalemLimestone'),
     pave: distantMat(materials.courtyardPavement, 'courtyardPavement'),
-    earthRoof: distantMat(rishonEarthRoofMat, 'courtyardPavement', { preserveColor: true, preserveRoughness: true, preserveMetalness: true, preserveNormalScale: true }),
+    earthRoof: rishonEarthRoofMat,
     shish: distantMat(materials.avneiShish, 'avneiShish'),
     cedar: distantMat(materials.lebanonCedar, 'lebanonCedar'),
     water: waterMat,
-    poolFloor: distantMat(darkPoolFloorMat, 'jerusalemLimestone', { preserveColor: true, preserveRoughness: true, preserveMetalness: true }),
+    basinWater: basinWaterMat,
+    poolFloor: distantMat(poolFloorMat, 'jerusalemLimestone', { preserveColor: true, preserveRoughness: true, preserveMetalness: true }),
   };
   const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
   const tunnel = own(buildChizkiyahuTunnel());
@@ -3683,7 +3684,7 @@ export function buildJerusalemCity(
     // Backing course anchored to the eastern stepped retaining wall.
     podium(1.75, 0, 0.35, 3.2, base, roadY + 1.98);
     const pink = own(noPtLights(materials.jerusalemLimestone.clone()));
-    pink.color.setHex(0xd8b8a8);
+    pink.color.setHex(0xe6cabd);
     pink.roughness = 0.78;
     pink.side = THREE.FrontSide;
     own({ dispose: materials.linkClone('jerusalemLimestone', pink, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
@@ -5353,6 +5354,7 @@ export function buildJerusalemCity(
       followTempleScale();
       if (tunnel.group.visible) tunnel.update(elapsed);
       waterMat.update(elapsed);
+      basinWaterMat.update(elapsed);
       pilgrims.update(elapsed);
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;
       if (fullModernCity && modernGroup.visible) {

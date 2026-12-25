@@ -6663,34 +6663,40 @@ function campOfYisrael(w: Workshop, groundY: (x: number, z: number) => number): 
 function givonSpring(w: Workshop, rock: THREE.MeshStandardMaterial): void {
   const p = GIVON_POOL, t = GIVON_TUNNEL;
   const floor = p.rim - p.waterDepth;
-  const damp = w.ownMaterial(copyProgram(rock.clone(), rock));
-  damp.name = 'givon-spring-limestone';
-  damp.defines = { ...damp.defines, TB_NO_POINT_LIGHTS: '' };
-  damp.vertexColors = true;
-  damp.side = THREE.FrontSide;
-  damp.roughness = 0.53;
-  damp.emissive.setHex(0x381e0c);
-  damp.emissiveIntensity = 0.38;
-  const positions: number[] = [], colors: number[] = [];
+  const hewn = (name: string): THREE.MeshStandardMaterial => {
+    const cut = w.ownMaterial(copyProgram(rock.clone(), rock));
+    cut.name = name;
+    cut.defines = { ...cut.defines, TB_NO_POINT_LIGHTS: '' };
+    cut.vertexColors = true;
+    cut.side = THREE.FrontSide;
+    cut.emissive.setHex(0x381e0c);
+    cut.emissiveIntensity = 0.38;
+    return cut;
+  };
+  // The passage is dry, matt rock. Only the faces that the spring reaches have the sheen of wet stone.
+  const dry = { rock: hewn('givon-spring-limestone'), positions: [] as number[], colors: [] as number[] };
+  const wet = { rock: hewn('givon-spring-wet-limestone'), positions: [] as number[], colors: [] as number[] };
+  wet.rock.roughness = 0.53;
+  const wetness = ([, y, z]: V3): number => smoothstep(z, t.endZ, t.lipZ) * (1 - smoothstep(y, floor, floor + 4));
   // Bake warm reflected light onto the cut faces, cooling towards the waterline.
-  const vertex = (v: V3): void => {
+  const vertex = ({ positions, colors }: typeof dry, v: V3): void => {
     const [x, y, z] = v;
     const u = z - t.startZ;
     const wash = Math.exp(-u / 6) + 0.7 * Math.max(0, Math.cos(0.53 * u + (x - p.x) * 0.45)) ** 3;
-    const wet = smoothstep(z, t.endZ, t.lipZ) * (1 - smoothstep(y, floor, floor + 4));
+    const moist = wetness(v);
     positions.push(x, y, z);
     // Daylight falls off quickly under the rock. Keep the reflected pools of
     // light visible on the risers without lighting the entire passage like the shaft.
     const shade = 1 - 0.68 * smoothstep(u, 0, 10);
     colors.push(
-      shade * (0.33 + wash * 0.62 - wet * 0.18),
-      shade * (0.25 + wash * 0.34 + wet * 0.10),
-      shade * (0.19 + wash * 0.16 + wet * 0.21),
+      shade * (0.33 + wash * 0.62 - moist * 0.18),
+      shade * (0.25 + wash * 0.34 + moist * 0.10),
+      shade * (0.19 + wash * 0.16 + moist * 0.21),
     );
   };
-  const face = (a: V3, b: V3, c: V3, d: V3): void => {
-    vertex(a); vertex(b); vertex(c);
-    vertex(a); vertex(c); vertex(d);
+  const face = (...corners: V3[]): void => {
+    const on = corners.reduce((sum, corner) => sum + wetness(corner), 0) > corners.length * 0.3 ? wet : dry;
+    for (let i = 2; i < corners.length; i++) for (const corner of [corners[0]!, corners[i - 1]!, corners[i]!]) vertex(on, corner);
   };
   // A ring runs up the west face, across the crown and down the east
   // face. Keep the first cut square so it meets the open shaft exactly.
@@ -6725,18 +6731,18 @@ function givonSpring(w: Workshop, rock: THREE.MeshStandardMaterial): void {
     z = nextZ;
   }
   for (let j = 1; j <= ring.length; j++) {
-    vertex([p.x, floor + 2, t.backZ + 0.62]);
-    vertex(ring[j - 1]!);
-    vertex(ring[j % ring.length]!);
+    face([p.x, floor + 2, t.backZ + 0.62], ring[j - 1]!, ring[j % ring.length]!);
   }
-  const cut = new THREE.BufferGeometry();
-  cut.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  cut.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  cut.computeVertexNormals();
   // Keep this small interior out of the exterior shadow batches.
   const kit = new Kit(w.solids);
   kit.about('givon_and_nov_mishkan_stations', () => {
-    kit.add(damp, applyBoxUV(cut, 6), false);
+    for (const { rock: stone, positions, colors } of [dry, wet]) {
+      const cut = new THREE.BufferGeometry();
+      cut.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      cut.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      cut.computeVertexNormals();
+      kit.add(stone, applyBoxUV(cut, 6), false);
+    }
     kit.add(w.water, new THREE.PlaneGeometry(2 * t.chamberHalf, t.backZ - t.lipZ + 0.62)
       .rotateX(-Math.PI / 2).translate(p.x, floor - 0.18, mid(t.lipZ, t.backZ + 0.62)), false);
   });
@@ -13569,9 +13575,12 @@ function herodianChuldahGates(w: Workshop): void {
   ophelStone.name = 'ophel-mikvaos-limestone';
   ophelStone.side = THREE.FrontSide;
   ophelStone.defines = { ...ophelStone.defines, TB_NO_POINT_LIGHTS: '' };
-  const plaster = w.ownMaterial(new THREE.MeshStandardMaterial({
-    color: 0xb4b6b0, roughness: 0.86, side: THREE.FrontSide,
-  }));
+  const plaster = w.ownMaterial(copyProgram((m.whitewash as THREE.MeshStandardMaterial).clone(), m.whitewash as THREE.MeshStandardMaterial));
+  plaster.name = 'ophel-mikvaos-plaster';
+  plaster.color.multiply(new THREE.Color(0xe6e6df));
+  plaster.normalScale.multiplyScalar(0.5);
+  plaster.roughness = 0.9;
+  plaster.side = THREE.FrontSide;
   const water = w.ownMaterial(new THREE.MeshPhysicalMaterial({
     color: 0x248f91, roughness: 0.29, transparent: true, opacity: 0.58, depthWrite: false,
     side: THREE.FrontSide,
@@ -15551,9 +15560,9 @@ function easternWallStraightJoint(w: Workshop): void {
   herodBoss.defines = { ...herodBoss.defines, TB_NO_POINT_LIGHTS: '' };
 
   const preHerod = w.noPointLights(m.old);
-  const preHerodHeader = w.ownMaterial(copyProgram((m.old as THREE.MeshStandardMaterial).clone(), m.old as THREE.MeshStandardMaterial));
+  const preHerodHeader = w.ownMaterial(copyProgram((m.limestone as THREE.MeshStandardMaterial).clone(), m.limestone as THREE.MeshStandardMaterial));
   preHerodHeader.name = 'eastern-wall-preherodian-header';
-  preHerodHeader.color = new THREE.Color('#a49072');
+  preHerodHeader.color = new THREE.Color('#d6cab6');
   preHerodHeader.roughness = 0.94;
   preHerodHeader.side = THREE.FrontSide;
   preHerodHeader.defines = { ...preHerodHeader.defines, TB_NO_POINT_LIGHTS: '' };

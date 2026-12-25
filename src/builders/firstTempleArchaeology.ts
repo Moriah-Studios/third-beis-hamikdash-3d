@@ -6,6 +6,7 @@ import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import {
   FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeGrades, firstTempleMoatBridgeSurfaceY,
 } from '../engine/ophelGate';
+import { PACKED_EARTH_TILE_METERS, packedEarth } from './packedEarth';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials, type MaterialName } from '../materials/textures';
@@ -34,14 +35,6 @@ export function buildFirstTempleArchaeology(
 
   const disposables: Array<{ dispose(): void }> = [];
   const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  const material = (base: THREE.MeshStandardMaterial, tint: number): THREE.MeshStandardMaterial => {
-    const owned = base.clone();
-    owned.color.multiply(new THREE.Color(tint));
-    owned.side = THREE.FrontSide;
-    owned.defines = { ...owned.defines, TB_NO_POINT_LIGHTS: '' };
-    disposables.push(owned);
-    return owned;
-  };
   const linkedMat = (
     sourceName: MaterialName,
     tint: number,
@@ -67,12 +60,10 @@ export function buildFirstTempleArchaeology(
   // Authentic rough-hewn Iron Age materials for Channel 4473 & adjacent courtyard house.
   const ironStone = linkedMat('evenHaShtiyah', 0xdccdb3, { roughness: 0.92, metalness: 0, normalScale: 0.75 });
   const capstoneStone = linkedMat('evenHaShtiyah', 0xe8dcc7, { roughness: 0.90, metalness: 0, normalScale: 0.65 });
-  const plasterMat = linkedMat('altarWhitewash', 0xc8bca6, { roughness: 0.90, metalness: 0, normalScale: 0.25 });
-  // Matte compacted earth (zero Third Temple Ritzpah octagons) for flat Iron Age roof & earth-banked shoulders.
-  const earthRoofMat = new THREE.MeshStandardMaterial({
-    color: 0xa69476, roughness: 0.97, metalness: 0, side: THREE.FrontSide,
-  });
-  earthRoofMat.defines = { ...earthRoofMat.defines, TB_NO_POINT_LIGHTS: '' };
+  const plasterMat = linkedMat('altarWhitewash', 0xe2d7c2, { roughness: 0.90, metalness: 0, normalScale: 0.25 });
+  // Matte compacted earth (zero Third Temple Ritzpah octagons) for the flat Iron Age roofs and the wear tread of the bridge.
+  const earthRoofMat = packedEarth();
+  earthRoofMat.name = 'first-temple-packed-earth';
   disposables.push(earthRoofMat);
   const channelEarth = new THREE.MeshStandardMaterial({
     color: 0xb0a388, roughness: 0.98, metalness: 0, side: THREE.FrontSide,
@@ -95,10 +86,9 @@ export function buildFirstTempleArchaeology(
   // harmonize naturally with the surrounding First Temple walls and Judean hillside.
   const stone = linkedMat('jerusalemLimestone', 0xf0e6d5, { roughness: 0.90, metalness: 0, normalScale: 0.72 });
   const quarryLedge = linkedMat('jerusalemLimestone', 0xe2d5be, { roughness: 0.93, metalness: 0, normalScale: 0.86 });
-  const darkBedrock = linkedMat('jerusalemLimestone', 0xc2b299, { roughness: 0.95, metalness: 0, normalScale: 0.92 });
+  const darkBedrock = linkedMat('jerusalemLimestone', 0xd8cab4, { roughness: 0.95, metalness: 0, normalScale: 0.92 });
   const hillsideShoulder = linkedMat('jerusalemLimestone', 0xdacbb0, { roughness: 0.96, metalness: 0, normalScale: 0.58 });
   const damStone = mats.jerusalemLimestone;
-  const floor = material(mats.altarWhitewash, 0x9e886d);
 
   const add = (mat: THREE.Material, geometry: THREE.BufferGeometry): void => {
     if (geometry.index) {
@@ -115,12 +105,14 @@ export function buildFirstTempleArchaeology(
   const ironStoneTile = tileInAmos(TILE_METERS.evenHaShtiyah);
   const plasterTile = tileInAmos(TILE_METERS.altarWhitewash);
   const cedarTile = tileInAmos(TILE_METERS.lebanonCedar);
+  const earthTile = tileInAmos(PACKED_EARTH_TILE_METERS);
 
   const tileFor = (mat: THREE.Material): [number, number] | null => {
     if (mat === stone || mat === damStone) return limestoneTile;
     if (mat === ironStone || mat === capstoneStone || mat === courtyardPave
       || mat === quarryLedge || mat === darkBedrock || mat === hillsideShoulder) return ironStoneTile;
-    if (mat === plasterMat || mat === floor) return plasterTile;
+    if (mat === plasterMat) return plasterTile;
+    if (mat === earthRoofMat) return earthTile;
     if (mat === timber) return cedarTile;
     return null;
   };
@@ -804,7 +796,7 @@ export function buildFirstTempleArchaeology(
       const tx1 = mToAmah(tx1M);
       box(stone, tx0, tx1, pierFoot, towerTop, gZ0, gZ1);
       // Recessed flat compacted-earth roof framed by low stone parapet & coping.
-      box(floor, tx0 + mToAmah(0.4), tx1 - mToAmah(0.4), towerTop - mToAmah(0.1), towerTop + mToAmah(0.18), gZ0 + mToAmah(0.4), gZ1 - mToAmah(0.4));
+      box(earthRoofMat, tx0 + mToAmah(0.4), tx1 - mToAmah(0.4), towerTop - mToAmah(0.1), towerTop + mToAmah(0.18), gZ0 + mToAmah(0.4), gZ1 - mToAmah(0.4));
       box(stone, tx0, tx1, towerTop, towerTop + mToAmah(0.85), gZ0, gZ0 + mToAmah(0.48));
       box(stone, tx0, tx1, towerTop, towerTop + mToAmah(0.85), gZ1 - mToAmah(0.48), gZ1);
       box(stone, tx0, tx0 + mToAmah(0.48), towerTop, towerTop + mToAmah(0.85), gZ0 + mToAmah(0.48), gZ1 - mToAmah(0.48));
@@ -889,7 +881,7 @@ export function buildFirstTempleArchaeology(
       const zEnd = Math.min(southZM, z + plankStep - 0.06);
       const yDeck = deckAt((z + zEnd) * 0.5);
       box(timber, bx0, bx1, yDeck - mToAmah(0.18), yDeck + mToAmah(0.06), mzToAmah(z), mzToAmah(zEnd));
-      box(floor, bx0 + mToAmah(0.7), bx1 - mToAmah(0.7), yDeck + mToAmah(0.03), yDeck + mToAmah(0.09), mzToAmah(z + 0.04), mzToAmah(zEnd - 0.04));
+      box(earthRoofMat, bx0 + mToAmah(0.7), bx1 - mToAmah(0.7), yDeck + mToAmah(0.03), yDeck + mToAmah(0.09), mzToAmah(z + 0.04), mzToAmah(zEnd - 0.04));
     }
     const postStep = 2.2;
     for (let z = 326.4; z <= southZM - 0.2; z += postStep) {
