@@ -4000,8 +4000,8 @@ export function createModernJerusalemFull(
     // 1. Cancel out-of-range fetches & evict out-of-range loaded/pending chunks FIRST (prevents rebuilding evicted chunks!)
     evictOutOfRangeAndAbortInFlight(cameraWorldPos, quality);
 
-    // 2. If tier changed, enqueue ONLY remaining in-range stale chunks for incremental frame-budgeted rebuild
-    if (qualityChanged && loadedChunks.size > 0) {
+    // 2. If tier changed, enqueue ONLY remaining in-range stale chunks (and restart any active fresh decode job)
+    if (qualityChanged && (loadedChunks.size > 0 || activeRebuildJob?.isFreshFetch)) {
       enqueueStaleLoadedChunks(null);
     }
 

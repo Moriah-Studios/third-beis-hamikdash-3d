@@ -1451,7 +1451,89 @@ async function runTests() {
     for (const fn of pendingResolvers) await fn().catch(() => {});
     assert.equal(abortCtrl.chunksGroup.getObjectByName('modern-chunk-c_0_0'), undefined, 'Stale origin chunk c_0_0 must never mount after jump');
     abortCtrl.dispose();
-    console.log(`  OK: 404 stopped at 1; rejected fetch / malformed / manifest strictly capped at 3 with stationary wake-up; camera jump aborted ${abortedCount}/${startedAtOrigin} in-flight fetches (0 stale mounts).`);
+
+    // 6f. Mid-decode quality switch BEFORE first mount (`medium -> low` AND `low -> medium`)
+    // Verifies active fresh-fetch decode job restarts under the new tier with exact 1 fetch per chunk & 0 buried road verts!
+    {
+      const c00Entry = manifest.chunks.find((c) => c.id === 'c_0_0');
+      assert.ok(c00Entry, 'Expected c_0_0 in manifest');
+      const singleManifest = { ...manifest, chunks: [c00Entry] };
+      const c00Raw = fs.readFileSync(path.join(DATA_DIR, c00Entry.file));
+      const c00Ab = c00Raw.buffer.slice(c00Raw.byteOffset, c00Raw.byteOffset + c00Raw.byteLength);
+      const defaultSacredRect = computeSacredBoundaryRect(250, 0.48, 2.0);
+
+      for (const [fromTier, toTier] of [['medium', 'low'], ['low', 'medium']]) {
+        let c00Fetches = 0;
+        const singleFetcher = async (url) => {
+          if (url.endsWith('manifest.json')) {
+            return new Response(JSON.stringify(singleManifest), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          c00Fetches++;
+          return new Response(c00Raw, { status: 200 });
+        };
+
+        const midCtrl = createModernJerusalemFull({
+          baseUrl: '/data/jerusalem-modern/',
+          fetcher: singleFetcher,
+          quality: fromTier,
+          sacredBoundary: { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 },
+        });
+        midCtrl.update(mountCam, 13.0, fromTier);
+        await midCtrl.manifestReady;
+        await flushMicrotasks();
+
+        // Execute exactly ONE 3.5 ms decode slice under `fromTier` (still before first chunk mount!)
+        midCtrl.update(mountCam, 13.0, fromTier);
+        const midStats = midCtrl.getStats();
+        assert.equal(midStats.loadedChunks, 0, `${fromTier}->${toTier}: expected 0 mounted chunks after first 3.5 ms slice`);
+        assert.equal(midStats.loadingChunks, 1, `${fromTier}->${toTier}: expected 1 active mid-decode chunk`);
+
+        // Switch quality tier BEFORE first chunk mounts and step frame-by-frame until mounted
+        let guard = 0;
+        while (guard++ < 120) {
+          midCtrl.update(mountCam, 13.0, toTier);
+          const st = midCtrl.getStats();
+          if (st.loadedChunks === 1 && st.loadingChunks === 0) break;
+        }
+        assert.equal(midCtrl.getStats().loadedChunks, 1, `${fromTier}->${toTier}: chunk failed to mount after mid-decode tier switch`);
+        assert.equal(c00Fetches, 1, `${fromTier}->${toTier}: expected exact 1 fetch (no re-fetch on mid-decode switch), got ${c00Fetches}`);
+
+        const toBudget = MODERN_TIER_BUDGETS[toTier];
+        const expected = decodeJmchChunk(c00Ab, {
+          coarseTerrain: toBudget.coarseTerrain,
+          sacredRect: defaultSacredRect,
+          maxRoadClass: toBudget.maxRoadClass,
+          minBuildingAreaSqM: toBudget.minBuildingAreaSqM,
+        });
+        const mountedRoads = midCtrl.chunksGroup.getObjectByName('c_0_0-roads');
+        assert.ok(mountedRoads && mountedRoads.isMesh && expected.roadsGeo, `${fromTier}->${toTier}: expected mounted c_0_0-roads`);
+        const mPos = mountedRoads.geometry.getAttribute('position');
+        const ePos = expected.roadsGeo.getAttribute('position');
+        assert.equal(
+          mPos.count,
+          ePos.count,
+          `${fromTier}->${toTier}: mounted road vertex count ${mPos.count} did not match target tier ${toTier} (${ePos.count})`,
+        );
+
+        let buriedVerts = 0;
+        for (let i = 0; i < mPos.count; i++) {
+          const gy = renderedTerrainHeightAt(mPos.getX(i), mPos.getZ(i), toBudget.coarseTerrain);
+          if (mPos.getY(i) < gy + 0.1) buriedVerts++;
+        }
+        assert.equal(buriedVerts, 0, `${fromTier}->${toTier}: found ${buriedVerts} buried road vertices on target ${toTier} terrain`);
+
+        expected.wallsGeo?.dispose();
+        expected.flatRoofsGeo?.dispose();
+        expected.pitchedRoofsGeo?.dispose();
+        expected.roadsGeo?.dispose();
+        expected.roadNightGeo?.dispose();
+        midCtrl.dispose();
+      }
+    }
+    console.log(`  OK: 404 stopped at 1; rejected fetch / malformed / manifest strictly capped at 3 with stationary wake-up; camera jump aborted ${abortedCount}/${startedAtOrigin} in-flight fetches (0 stale mounts); mid-decode tier switches (medium->low & low->medium) matched exact target roads with 1 fetch & 0 buried verts.`);
 
     if (!flags['no-browser']) {
       console.log('\n=== 7/7 Headless Chromium Playwright Visual Verification ===');
