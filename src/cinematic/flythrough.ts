@@ -459,6 +459,8 @@ interface Solid {
   x: Span; z: Span; base: number; top(x: number, z: number): number; noFloor?: boolean;
   /** A floor above the one that people stand on below it: walkers use it, but the ground at that spot is the one beneath. */
   overhead?: boolean;
+  /** Treads and landings as the builders lay them. The feet rest on the stone under the middle of the walker, not on the next riser. */
+  tread?: boolean;
 }
 
 /** Eyes of a man of medium height above his feet: 1.65 m. */
@@ -895,6 +897,7 @@ function southernStepSolids(gate: Point2, yaw: number, steps: ReturnType<typeof 
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
   const strip = (u0: number, u1: number, end: number, rise: number): Solid => {
     const solid = orientedBox(gate, yaw, u0, u1, from, end / AMAH, base, steps.landing / AMAH + rise, rise > 0);
+    solid.tread = rise === 0;
     const inside = solid.top;
     solid.top = (x, z) => inside(x, z) === -Infinity ? -Infinity
       : steps.floor(((x - gate[0]) * sin + (z - gate[1]) * cos) * AMAH) / AMAH + rise;
@@ -917,6 +920,7 @@ function westernStreetSolids(): Solid[] {
   const { east, west, sidewalk, carriageway, curb, curbWidth, wilson, wilsonNorth, north } = GREAT_STREET;
   const along = (origin: Point2, yaw: number, from: number, { u0, u1, y, end }: Pick<StreetRun, 'u0' | 'u1' | 'y' | 'end'>): Solid => {
     const solid = orientedBox(origin, yaw, u0, u1, from, end, y - 12, y, false);
+    solid.tread = true;
     const inside = solid.top;
     solid.top = (x, z) => {
       if (inside(x, z) === -Infinity) return -Infinity;
@@ -937,6 +941,7 @@ function westernStreetSolids(): Solid[] {
     const end = treads.at(-1)!.u0;
     const box = (u0: number, u1: number, d0: number, d1: number, rise: number): Solid => {
       const solid = orientedBox(at, yaw, u0, u1, d0, d1, foot - 4, landing + rise, rise > 0);
+      solid.tread = rise === 0;
       const inside = solid.top;
       solid.top = (x, z) => {
         if (inside(x, z) === -Infinity) return -Infinity;
@@ -968,6 +973,7 @@ function huldahInteriorSolids(
   const solids = [floor, ...[...layout.pillars, ...(column ? [column] : [])].map(({ u0, u1, d0, d1, y0, y1 }) =>
     orientedBox(gate, yaw, u0 / AMAH, u1 / AMAH, d0 / AMAH, d1 / AMAH, y0 / AMAH, y1 / AMAH, true))];
   const hasFloor = floor.top;
+  floor.tread = true;
   floor.top = (x, z) => hasFloor(x, z) === -Infinity ? -Infinity : layout.floor(depth(x, z)) / AMAH;
   // Split the shallow overhead solid into longitudinal slices with a conservative lower
   // bound. Shorter slices on the ascent preserve headroom as the floor rises.
@@ -2720,6 +2726,7 @@ function todayGround(): readonly Solid[] {
   const stairs = courtStairs.flatMap(({ at, yaw, bays, run }) => {
     const origin = offsetToAmos(at), half = (bays * 3.5 + 1) / 2 / AMAH, tread = run / courtSteps;
     const flight = orientedBox(origin, yaw, -half, half, 0, run / AMAH, floor - 1, terrace, false);
+    flight.tread = true;
     const inside = flight.top;
     flight.top = (x, z) => {
       if (inside(x, z) === -Infinity) return -Infinity;
@@ -2932,6 +2939,7 @@ export class WalkGround {
       base: solid.base / scale,
       top: (x, z) => solid.top(this.worldX(x) / AMAH, z * scale) / scale,
       noFloor: solid.noFloor,
+      tread: solid.tread,
     } : solid));
   }
 
@@ -3081,15 +3089,20 @@ export class WalkGround {
     const base = this.baseFloor(x, z, feet);
     const stepY = feet + this.stepHeight(x, z);
     let best = !inMokedSub && base <= stepY ? base : -Infinity;
-    // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm.
+    // A few points, so that the hairline gap between the Kevesh and the altar is not a chasm. The first is the middle of the
+    // walker. Where that lies on a drawn tread, or on other ground within a step, the rest do not feel for the treads beside it.
+    let firm = false;
     const count = this.query(x, z, 0.1);
     for (const [dx, dz] of FOOT_PROBES) {
+      const middle = !dx && !dz;
       for (let s = 0; s < count; s++) {
         const solid = this.solids[this.candidates[s]!]!;
-        if (solid.noFloor || (!overhead && solid.overhead) || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
+        if (solid.noFloor || (firm && solid.tread && !middle) || (!overhead && solid.overhead) || x + dx < solid.x[0] || x + dx > solid.x[1] || z + dz < solid.z[0] || z + dz > solid.z[1]) continue;
         const top = solid.top(x + dx, z + dz);
+        if (middle && solid.tread && top > -Infinity && top <= stepY) firm = true;
         if (top <= stepY && top > best) best = top;
       }
+      if (middle && best >= feet - STEP) firm = true;
     }
     return best > -Infinity ? best : base;
   }

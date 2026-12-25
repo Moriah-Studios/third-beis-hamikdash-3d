@@ -23,7 +23,7 @@ import { CHIZKIYAHU_TUNNEL_POINTS } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import {
-  CISTERN_8, HERODIAN_OFFSETS, HERODIAN_SURVEY, MORIAH_SUMMIT_M, MOUNT_DECK, MOUNT_SURVEY_DROP, RITMEYER_STEP, bedrockY, segmentBearing,
+  CISTERN_8, HERODIAN_OFFSETS, HERODIAN_SURVEY, MORIAH_SUMMIT_M, MOUNT_DECK, MOUNT_SURVEY_DROP, RITMEYER_STEP, bedrockY, cistern8Plan, segmentBearing,
 } from '../data/herodianMount';
 import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
@@ -544,17 +544,12 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
 
   const c8Mat = makeStdMat('Cistern8GreatSeaMat', 0x35d6ff, 0x169ce0, 0.82, 0.56, 0.28, 0.14);
   const c8EdgeMat = makeLineMat('Cistern8GreatSeaEdge', 0xa6f3ff, 0.96);
-  const c8X = (CISTERN_8.x0 + CISTERN_8.x1) / 2;
-  const c8Z = (CISTERN_8.z0 + CISTERN_8.z1) / 2;
-  const c8Arm = 9; // half the width of an arm
   // One cross with four piers of the native rock left standing where the arms meet. It holds 900 m² × 10.1 m = 9,090 m³.
-  const [c8Wide, c8Long] = [(CISTERN_8.x1 - CISTERN_8.x0) / 2, (CISTERN_8.z1 - CISTERN_8.z0) / 2];
-  const c8Plan = new THREE.Shape(([
-    [c8Wide, -c8Arm], [c8Wide, c8Arm], [c8Arm, c8Arm], [c8Arm, c8Long], [-c8Arm, c8Long], [-c8Arm, c8Arm],
-    [-c8Wide, c8Arm], [-c8Wide, -c8Arm], [-c8Arm, -c8Arm], [-c8Arm, -c8Long], [c8Arm, -c8Long], [c8Arm, -c8Arm],
-  ] as const).map(([x, z]) => new THREE.Vector2(x, z)));
-  for (const sx of [-5, 5]) for (const sz of [-5, 5]) {
-    c8Plan.holes.push(new THREE.Path().moveTo(sx - 1.5, sz - 1.5).lineTo(sx - 1.5, sz + 1.5).lineTo(sx + 1.5, sz + 1.5).lineTo(sx + 1.5, sz - 1.5).closePath());
+  const { middle: [c8X, c8Z], outline: c8Outline, piers: c8Piers } = cistern8Plan();
+  const c8Plan = new THREE.Shape(c8Outline.map(([x, z]) => new THREE.Vector2(x, z)));
+  const c8Pier = CISTERN_8.pier.half;
+  for (const [sx, sz] of c8Piers) {
+    c8Plan.holes.push(new THREE.Path().moveTo(sx - c8Pier, sz - c8Pier).lineTo(sx - c8Pier, sz + c8Pier).lineTo(sx + c8Pier, sz + c8Pier).lineTo(sx + c8Pier, sz - c8Pier).closePath());
   }
   extruded(cistern8Group, c8Plan, CISTERN_8.depth - CISTERN_8.roof, [c8X, -CISTERN_8.depth, c8Z], true, c8Mat, c8EdgeMat, 'Cistern_8');
   cisternsGroup.add(cistern8Group);

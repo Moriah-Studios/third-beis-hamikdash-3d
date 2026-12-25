@@ -35,6 +35,7 @@ import {
   MOUNT_DECK,
   WESTERN_GATE_OPENING,
   WILSON_ARCH,
+  cistern8Plan,
   lowerStreetRuns,
   mountLevels,
   pointDist,
@@ -16101,8 +16102,9 @@ function seHerodianVaults(w: Workshop): void {
 /**
  * Subterranean Cistern No. 8 ("The Great Sea" / Bahr el-Kabir, a rock-cut cavern surveyed at ~9,100 m³, or two million gallons).
  * It lies between the Royal Stoa and the 500 × 500 square, north of the way up from the Double Huldah Gate.
- * Features sculpted rough-hewn bedrock walls, 6 flared native-rock support piers, descending rock-cut
- * inspection steps, calm subterranean water, and western/eastern plastered aqueduct conduit stubs.
+ * One cross with four piers of the native rock, on the same `cistern8Plan` as the X-ray. The rock between the arms stands up to the
+ * roof. It has rough-hewn bedrock walls, rock-cut inspection steps down the north arm, calm subterranean water, and
+ * western/eastern plastered aqueduct conduit stubs.
  */
 function cistern8GreatSea(w: Workshop): void {
   const { m } = w;
@@ -16163,76 +16165,72 @@ function cistern8GreatSea(w: Workshop): void {
     pushBox(x0 - 2.2, x1 + 2.2, floorY, ceilingY + 0.6, z0 - 2.2, z0);
     pushBox(x0 - 2.2, x1 + 2.2, floorY, ceilingY + 0.6, z1, z1 + 2.2);
 
-    // Sculpted rough-hewn limestone buttresses & vaulted crown shoulders along all 4 cavern walls. A shoulder is a little
-    // wider than its buttress, and those of the long and the short walls differ in height, since they cross in the corners.
-    for (let s = 0; s < 8; s++) {
-      const zA = lerp(z0 + 1.0, z1 - 1.0, s / 8);
-      const zB = lerp(z0 + 1.0, z1 - 1.0, (s + 1) / 8);
-      const dW = 1.2 + rand() * 1.9;
-      const dE = 1.2 + rand() * 1.9;
-      pushBox(x0, x0 + dW, floorY, ceilingY - 3.0 + rand() * 1.8, zA, zB - 0.15, 0.9 + rand() * 0.16);
-      pushBox(x0, x0 + dW + 2.1, ceilingY - 3.6, ceilingY + 0.4, zA - 0.05, zB - 0.1, 0.95);
-      pushBox(x1 - dE, x1, floorY, ceilingY - 3.0 + rand() * 1.8, zA, zB - 0.15, 0.9 + rand() * 0.16);
-      pushBox(x1 - dE - 2.1, x1, ceilingY - 3.6, ceilingY + 0.4, zA - 0.05, zB - 0.1, 0.95);
-    }
-    for (let s = 0; s < 8; s++) {
-      const xA = lerp(x0 + 1.0, x1 - 1.0, s / 8);
-      const xB = lerp(x0 + 1.0, x1 - 1.0, (s + 1) / 8);
-      const dN = 1.2 + rand() * 1.8;
-      const dS = 1.2 + rand() * 1.8;
-      pushBox(xA, xB - 0.15, floorY, ceilingY - 3.0 + rand() * 1.8, z0, z0 + dN, 0.9 + rand() * 0.16);
-      pushBox(xA - 0.05, xB - 0.1, ceilingY - 3.65, ceilingY + 0.4, z0, z0 + dN + 2.1, 0.95);
-      pushBox(xA, xB - 0.15, floorY, ceilingY - 3.0 + rand() * 1.8, z1 - dS, z1, 0.9 + rand() * 0.16);
-      pushBox(xA - 0.05, xB - 0.1, ceilingY - 3.65, ceilingY + 0.4, z1 - dS - 2.1, z1, 0.95);
+    // The native rock between the arms of the cross. It runs into the shell, the floor and the roof.
+    const [arm, wide, long] = [CISTERN_8.arm / AMAH, (x1 - x0) / 2, (z1 - z0) / 2];
+    for (const sx of signs) for (const sz of signs) {
+      const [xa, xb] = [midX + sx * arm, midX + sx * (wide + 0.5)];
+      const [za, zb] = [midZ + sz * arm, midZ + sz * (long + 0.5)];
+      pushBox(Math.min(xa, xb), Math.max(xa, xb), floorY - 0.5, ceilingY + 0.7, Math.min(za, zb), Math.max(za, zb));
     }
 
-    // 6 irregular faceted native-rock support piers with flared bedrock plinths & corbelled capitals.
-    const buildRockPier = (px: number, pz: number, rBase: number, seed: number): void => {
-      const cyl = new THREE.CylinderGeometry(rBase * 0.94, rBase * 1.12, height, 11, 8, false);
-      const pos = cyl.getAttribute('position');
-      const p1 = (seed * 1.7) % (Math.PI * 2);
-      const p2 = (seed * 2.9) % (Math.PI * 2);
-      for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vy = pos.getY(i);
-        const vz = pos.getZ(i);
-        const rr = Math.hypot(vx, vz);
-        if (rr < 0.001) continue;
-        const ang = Math.atan2(vz, vx);
-        const t = (vy + height * 0.5) / height; // 0 = floor, 1 = ceiling
-        let flare = 1.0;
-        if (t < 0.24) flare += 0.52 * ((1 - t / 0.24) ** 2);
-        else if (t > 0.72) flare += 0.66 * (((t - 0.72) / 0.28) ** 2);
-        const facet = 1 + 0.12 * Math.sin(ang * 3 + p1 + t * 2.4) + 0.07 * Math.cos(ang * 5 + p2 - t * 3.1);
-        const scale = flare * facet;
-        pos.setXYZ(i, vx * scale, vy, vz * scale);
+    // Sculpted rough-hewn limestone buttresses & vaulted crown shoulders along the walls of the cross. A shoulder is a little wider
+    // than its buttress. Those that run north to south differ in height from the others, since they cross in the corners.
+    /** `n` buttresses on the wall at `face`, from `a` to `b` along it. They stand out towards `inward`. */
+    const buttresses = (alongZ: boolean, face: number, inward: number, a: number, b: number, n: number): void => {
+      const [low, top] = alongZ ? [3.6, 0.4] : [3.65, 0.45];
+      const box = (a0: number, a1: number, deep: number, y0: number, y1: number, tint: number): void => {
+        const [d0, d1] = [Math.min(face - inward * 0.1, face + inward * deep), Math.max(face - inward * 0.1, face + inward * deep)];
+        if (alongZ) pushBox(d0, d1, y0, y1, a0, a1, tint);
+        else pushBox(a0, a1, y0, y1, d0, d1, tint);
+      };
+      for (let i = 0; i < n; i++) {
+        const [from, to] = [lerp(a, b, i / n), lerp(a, b, (i + 1) / n)];
+        const deep = 1.2 + rand() * 1.8;
+        box(from, to - 0.15, deep, floorY, ceilingY - 3.0 + rand() * 1.8, 0.9 + rand() * 0.16);
+        box(from - 0.05, to - 0.1, deep + 2.1, ceilingY - low, ceilingY + top, 0.95);
       }
-      cyl.computeVertexNormals();
-      cyl.translate(px, floorY + height * 0.5, pz);
-      geos.push(bakeRock(cyl, 1.04));
     };
-    const pierLayout: readonly (readonly [number, number, number])[] = [
-      [x0 + 18, z0 + 23, 3.3], [midX - 0.5, z0 + 22, 3.6], [x1 - 18, z0 + 24, 3.2],
-      [x0 + 19, z1 - 22, 3.4], [midX + 1.0, z1 - 23, 3.5], [x1 - 19, z1 - 21, 3.2],
-    ];
-    pierLayout.forEach(([px, pz, r], idx) => buildRockPier(px, pz, r, idx + 11));
+    for (const s of signs) {
+      // The ends of the arms, then their sides. The inspection stairs take the west side of the north arm.
+      buttresses(true, midX + s * wide, -s, midZ - arm + 1, midZ + arm - 1, 4);
+      buttresses(false, midZ + s * long, -s, midX - arm + (s < 0 ? 6.2 : 1), midX + arm - 1, s < 0 ? 3 : 4);
+      for (const e of signs) {
+        buttresses(false, midZ + s * arm, -s, e < 0 ? midX - wide + 1 : midX + arm + 0.8, e < 0 ? midX - arm - 0.8 : midX + wide - 1, 2);
+        if (s < 0 && e < 0) continue;
+        buttresses(true, midX + s * arm, -s, e < 0 ? midZ - long + 1 : midZ + arm + 0.8, e < 0 ? midZ - arm - 0.8 : midZ + long - 1, 2);
+      }
+    }
 
-    // Rock-cut inspection stairs descending along the north wall down to a damp stone landing just above waterY.
+    // Four piers of the native rock, three metres across, rough-hewn, with flared plinths and corbelled heads.
+    const { piers } = cistern8Plan();
+    const pierHalf = CISTERN_8.pier.half / AMAH;
+    piers.forEach(([px, pz], idx) => {
+      const rock = new THREE.BoxGeometry(2 * pierHalf, height, 2 * pierHalf, 5, 10, 5);
+      const pos = rock.getAttribute('position');
+      const phase = (idx + 11) * 1.7;
+      for (let i = 0; i < pos.count; i++) {
+        const [vx, vy, vz] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+        const t = (vy + height * 0.5) / height; // 0 = floor, 1 = ceiling
+        const flare = t < 0.24 ? 0.18 * ((1 - t / 0.24) ** 2) : t > 0.72 ? 0.42 * (((t - 0.72) / 0.28) ** 2) : 0;
+        const hewn = 0.022 * Math.sin(vx * 1.3 + vy * 0.9 + phase) + 0.018 * Math.cos(vz * 1.6 - vy * 1.1 + phase * 0.6);
+        pos.setXYZ(i, vx * (1 + flare + hewn), vy, vz * (1 + flare + hewn));
+      }
+      rock.computeVertexNormals();
+      geos.push(bakeRock(rock.translate(midX + px / AMAH, floorY + height * 0.5, midZ + pz / AMAH), 1.04));
+    });
+
+    // Rock-cut inspection stairs descend along the west wall of the north arm to a damp stone landing just above waterY.
     const steps = 16;
-    const stairStartX = x0 + 8;
-    const stairEndX = x1 - 20;
+    const [stairX, stairZ] = [midX - arm, midZ - arm];
     const stairTopY = ceilingY - 3.0;
     const stairBotY = waterY + 0.45;
     for (let i = 0; i < steps; i++) {
-      const t0 = i / steps;
-      const t1 = (i + 1) / steps;
-      const sx0 = lerp(stairStartX, stairEndX, t0);
-      const sx1 = lerp(stairStartX, stairEndX, t1);
-      const sy = lerp(stairTopY, stairBotY, t0);
-      pushBox(sx0, sx1, floorY, sy, z0 + 2.0, z0 + 6.4, 1.06);
-      pushBox(sx0, sx1, sy, sy + 0.55, z0 + 6.0, z0 + 6.55, 0.96); // low stone edge curb
+      const [sz0, sz1] = [lerp(z0, stairZ, i / steps), lerp(z0, stairZ, (i + 1) / steps)];
+      const sy = lerp(stairTopY, stairBotY, i / steps);
+      pushBox(stairX, stairX + 4.2, floorY - 0.2, sy, sz0, sz1, 1.06);
+      pushBox(stairX + 3.8, stairX + 4.35, sy, sy + 0.55, sz0, sz1, 0.96); // low stone edge curb
     }
-    pushBox(stairEndX, stairEndX + 7.5, floorY, stairBotY, z0 + 2.0, z0 + 7.2, 1.08);
+    pushBox(stairX, stairX + 4.4, floorY - 0.2, stairBotY, stairZ, stairZ + 4, 1.08);
 
     // Plastered aqueduct inflow & outflow conduit stubs
     const addConduit = (fromX: number, toX: number, cz: number, cy: number): void => {
@@ -16291,8 +16289,14 @@ function cistern8GreatSea(w: Workshop): void {
     });
     w.ownMaterial(waterMat);
     w.addUpdate(waterMat);
+    // The cross again, 0.3 amos off the walls. It goes a little way into the piers and not under them.
+    const surface = new THREE.Shape(cistern8Plan(-0.3 * AMAH).outline.map(([x, z]) => new THREE.Vector2(x / AMAH, -z / AMAH)));
+    for (const [px, pz] of piers) {
+      const [u, v, h] = [px / AMAH, -pz / AMAH, pierHalf - 0.35];
+      surface.holes.push(new THREE.Path().moveTo(u - h, v - h).lineTo(u - h, v + h).lineTo(u + h, v + h).lineTo(u + h, v - h).closePath());
+    }
     const waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6).rotateX(-Math.PI / 2).translate(midX, waterY, midZ),
+      new THREE.ShapeGeometry(surface).rotateX(-Math.PI / 2).translate(midX, waterY, midZ),
       waterMat,
     );
     waterMesh.name = 'cistern-8-great-sea-water';

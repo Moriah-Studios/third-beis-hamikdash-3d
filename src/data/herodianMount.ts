@@ -252,7 +252,21 @@ export const EAST_WALL_SURVEY = { joint: 32.2, bend: 79.2, bendOut: 0.35 * AMAH 
  * Cistern 8, "the Great Sea", between the southern hall and the raised platform. Plan in world metres. It is 43 ft deep. The
  * Second Temple and the X-ray both draw it from here. Its outline is illustrative, sized for the surveyed 9,100 m³ (two million gallons).
  */
-export const CISTERN_8 = { x0: -61, x1: -27, z0: 121.2, z1: 157.2, roof: 3, depth: 13.1 } as const;
+export const CISTERN_8 = { x0: -61, x1: -27, z0: 121.2, z1: 157.2, roof: 3, depth: 13.1, arm: 9, pier: { out: 5, half: 1.5 } } as const;
+
+/**
+ * Plan of Cistern No. 8, in metres from its middle: one cross whose arms are twice `arm` wide, and the four piers of native rock left
+ * standing where they meet. Without the piers it covers 936 m², and with them 900 m². `grow` moves the walls that far outwards.
+ */
+export function cistern8Plan(grow = 0): { middle: Point2; outline: readonly Point2[]; piers: readonly Point2[] } {
+  const { x0, x1, z0, z1, arm, pier: { out } } = CISTERN_8;
+  const [a, w, l] = [arm + grow, (x1 - x0) / 2 + grow, (z1 - z0) / 2 + grow];
+  return {
+    middle: [(x0 + x1) / 2, (z0 + z1) / 2],
+    outline: [[w, -a], [w, a], [a, a], [a, l], [-a, l], [-a, a], [-w, a], [-w, -a], [-a, -a], [-a, -l], [a, -l], [a, -a]],
+    piers: [[-out, -out], [out, -out], [-out, out], [out, out]],
+  };
+}
 
 /**
  * Ritmeyer's step, in world metres: a line of large ashlars that forms the lowest step of the stairs at the north-west corner

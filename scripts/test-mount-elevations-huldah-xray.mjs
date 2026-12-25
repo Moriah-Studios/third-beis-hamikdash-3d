@@ -200,6 +200,17 @@ try {
   /** The highest thing that the walker of the app stands on or runs into at a point of the plan, in metres. Points are in amos. */
   const collider = (walk, x, z) => AMAH * walk.solids.reduce((top, solid) => (
     x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1] ? top : Math.max(top, solid.top(x, z))), -Infinity);
+  /**
+   * Feet at height `y`, `d` metres out from a gate, must rest on the tread under the middle of the walker, or on the `ground` where
+   * that covers it. On the very edge of a riser either side of it will do. Returns whether a tread carries him.
+   */
+  const onStone = (steps, d, y, ground, what) => {
+    const tread = (at) => (at < steps.last ? steps.floor(at) : -Infinity);
+    const treads = [d - 1e-6, d + 1e-6].map(tread);
+    assert.ok(treads.some((v) => Math.abs(Math.max(v, ground) - y) < 0.002),
+      `${what}, ${d.toFixed(3)} m out: feet at ${y.toFixed(3)}, where the tread is at ${tread(d).toFixed(3)} and the ground at ${ground.toFixed(3)}`);
+    return treads.every((v) => v > ground);
+  };
   const groundFor = (era, meters = AMAH, presentOnly = false) => {
     const walk = new WalkGround();
     walk.setAmahMeters(meters);
@@ -288,6 +299,7 @@ try {
     // On foot from the hillside over the Southern Steps, through the gate and up to the court, and back again, at every size of the
     // amah. Another size resizes Herod's Mount as a whole. The platform under the Third House is surveyed ground, which stays.
     const steps = southernSteps(existing ? 'existing' : 'sheni', bays, terrainHeightAt);
+    let footings = 0, edges = 0;
     for (const meters of SIZES) {
       const walk = groundFor(existing ? 'bayis_shlishi' : 'bayis_sheni', meters);
       const unit = existing ? meters : AMAH;
@@ -297,6 +309,11 @@ try {
         const [x, z] = place(u, d);
         const [wx, , wz] = templeAmosToWorldMeters(x, 0, z, meters / AMAH);
         return terrainHeightAt(wx, wz) * unit / meters;
+      };
+      /** Across and out from the gate, in the metres of the layer, for a place where the walker really is. */
+      const seat = ([ax, , az]) => {
+        const [dx, dz] = [(existing ? walk.worldX(ax) : ax * AMAH) - gate[0], az * unit - gate[1]];
+        return { u: dx * cos - dz * sin, d: dx * sin + dz * cos };
       };
       const outside = existing ? 40 : 62;
       const out = L.exit - 1.6;
@@ -316,12 +333,19 @@ try {
             assert.ok(Math.hypot(next[0] - x, next[2] - z) < 0.05, `${where}: stopped`);
             assert.ok(walk.holds(next), `${where}: ${next} is no place to stand`);
             const y = next[1] * unit;
-            if (d < steps.start) assert.ok((up ? 1 : -1) * (y - feet[1] * unit) > -0.01, `${where}: the way turns`);
-            else if (d > steps.start + 0.1 && d < steps.last - 0.1) {
-              // His feet rest on the treads themselves, not on a ramp through them. Only the hill or its paving lies higher.
-              const treads = [-0.06, 0, 0.06].map((e) => steps.floor(d + e));
-              assert.ok(treads.some((v) => Math.abs(v - y) < 0.002) || (y > Math.min(...treads) && hill(u, d) + 0.35 > y),
-                `${where}: feet at ${y.toFixed(2)}, tread at ${steps.floor(d).toFixed(2)}, hill at ${hill(u, d).toFixed(2)}`);
+            if (d < steps.start) {
+              assert.ok((up ? 1 : -1) * (y - feet[1] * unit) > -0.01, `${where}: the way turns`);
+              // Within the gate the same holds for the treads of the passage.
+              const { d: real } = seat(next);
+              if (real > L.exit + 0.05 && real < L.start - 0.05) {
+                assert.ok([-1e-6, 1e-6].some((e) => Math.abs(L.floor(real + e) - y) < 0.002), `${where}: feet at ${y.toFixed(3)}, tread at ${L.floor(real).toFixed(3)}`);
+              }
+            }
+            else {
+              // His feet rest on the tread under the middle of him, or on the hill where that lies higher. He neither floats on the
+              // next riser nor sinks. Where he really is counts, and not where he was sent.
+              const real = seat(next);
+              if (onStone(steps, real.d, y, hill(real.u, real.d), where)) footings++;
             }
             feet = [...next];
             way.push([d, y]);
@@ -336,7 +360,23 @@ try {
         }
         go(inner, back);
       }
+
+      // Two centimetres before and past every riser, on the way up and on the way down: always the tread that he is on, and never
+      // the one that only a toe or a heel would reach.
+      const risers = [steps.start, ...steps.treads.map((t) => t.d1)].filter((d) => d < steps.last - 0.05);
+      for (const [from, to] of [[1, -1], [-1, 1]]) for (const lane of [-0.3, 0.2]) for (const d of risers) {
+        const u = lane * steps.width;
+        const spots = [d + from * 0.3, d + from * 0.02, d + to * 0.02].map((v) => place(u, v));
+        let feet = walk.stand(...spots[0]);
+        for (const [x, z] of spots) {
+          feet = [...walk.step(feet, x - feet[0], z - feet[2])];
+          const real = seat(feet);
+          near(Math.hypot(feet[0] - x, feet[2] - z), 0, 1e-6, `${name}, amah ${meters}: stopped at the riser ${d.toFixed(2)} m out`);
+          if (onStone(steps, real.d, feet[1] * unit, hill(real.u, real.d), `${name}, amah ${meters}, by the riser at ${d.toFixed(3)}`)) edges++;
+        }
+      }
     }
+    assert.ok(footings > 1000 && edges > 400, `${name}: only ${footings} footings and ${edges} edges were on the steps`);
 
     // The free camera under the vault: wherever it is steered, the eye ends between the floor and the stone overhead. Over the
     // court it stays over the court.
@@ -434,7 +474,9 @@ try {
           assert.ok(Math.hypot(feet[0] - px, feet[2] - pz) < 0.05, `${gate}, amah ${meters}: stopped at height ${feet[1].toFixed(2)}`);
           // A larger amah lets the street sink a little into the hill, which stays as it is.
           const [wx, , wz] = templeAmosToWorldMeters(px, 0, pz, meters / AMAH);
-          near(feet[1] * AMAH, Math.max(collider(walk, px, pz), terrainHeightAt(wx, wz) * AMAH / meters), 0.35, `${gate}, amah ${meters}: feet on the stones`);
+          const stone = [-1e-6, 1e-6].map((e) => collider(walk, px + e * Math.cos(S.yaw), pz - e * Math.sin(S.yaw)));
+          assert.ok(stone.some((v) => Math.abs(Math.max(v, terrainHeightAt(wx, wz) * AMAH / meters) - feet[1] * AMAH) < 0.002),
+            `${gate}, amah ${meters}: feet at ${(feet[1] * AMAH).toFixed(3)}, stone at ${stone[0].toFixed(3)}`);
         }
       };
       follow(route);
@@ -465,6 +507,14 @@ try {
       return false;
     };
     const height = () => feet[1] * meters;
+    /** His feet are on the tread under the middle of him, or on the paving of the excavations where that covers it. */
+    const onTodaysSteps = (steps, bays, what) => {
+      const [x, z] = [walk.worldX(feet[0]), feet[2] * meters];
+      const gate = W[bays === 2 ? 'doubleGate' : 'tripleGate'];
+      const d = (x - gate[0]) * sin + (z - gate[1]) * cos;
+      const paving = terrainHeightAt(x, z) + mount.todayGroundRise(x - mount.HERODIAN_SURVEY.originX, z);
+      return onStone(steps, d, height(), paving, what);
+    };
     feet = walk.stand(...place(fromStone([-80, 90])));
     near(height(), TODAY_MOUNT.esplanade, 1e-6, `${name}: the esplanade`);
     for (const [i, { at: [dx, dz], yaw: turn, bays, run }] of TODAY_MOUNT.courtStairs.entries()) {
@@ -483,11 +533,18 @@ try {
       near(height(), terrainHeightAt(...spot(40)), 0.05 + TODAY_MOUNT.rise, `${name}: the hillside before ${gate}`);
       for (let d = 39.8; d > 1; d -= 0.2) {
         assert.ok(go(spot(d)), `${name}: stopped before ${gate} at ${d.toFixed(1)} m`);
-        if (d < steps.start + 0.1 || d > steps.end - 0.1) continue;
-        const [x, z] = spot(d);
-        const paving = terrainHeightAt(x, z) + mount.todayGroundRise(x - mount.HERODIAN_SURVEY.originX, z);
-        assert.ok([-0.1, 0, 0.1].some((e) => Math.abs(Math.max(steps.floor(d + e), paving) - height()) < 0.06),
-          `${name}: before ${gate} at ${d.toFixed(1)} m his feet are at ${height().toFixed(2)}, the tread is at ${steps.floor(d).toFixed(2)}`);
+        onTodaysSteps(steps, bays, `${name}: before ${gate}`);
+      }
+      // By every riser, two centimetres on both sides of it, on the way down and on the way up.
+      const risers = [steps.start, ...steps.treads.map((t) => t.d1)].slice(0, -1);
+      for (const list of [risers, [...risers].reverse()]) for (const d of list) {
+        const down = list === risers ? 1 : -1;
+        for (const e of [-0.02 * down, 0.02 * down]) {
+          const [x, z] = place(spot(d + e));
+          feet = [...walk.step(feet, x - feet[0], z - feet[2])];
+          near(Math.hypot(feet[0] - x, feet[2] - z), 0, 1e-6, `${name}: stopped at a riser before ${gate}, ${d.toFixed(2)} m out`);
+          onTodaysSteps(steps, bays, `${name}: by a riser before ${gate}`);
+        }
       }
       near(height(), steps.landing, 1e-6, `${name}: landing before ${gate}`);
       assert.ok(!go(spot(-3)), `${name}: ${gate} is walled up, and he must not go through`);
@@ -600,7 +657,7 @@ try {
       for (const [id, boxes] of Object.entries(rooms)) assert.ok(!boxes.some((b) => b.containsPoint(at)), `${id} crosses a Chuldah tunnel at ${d} m`);
     }
   }
-  // The Second Temple has the Great Sea too. Its water fills the same outline from wall to wall.
+  // The Second Temple has the Great Sea too, with the same cross and the same four piers. Its water fills it from wall to wall.
   const water = new T.Box3();
   layers.sheni.traverse((o) => { if (o.name === 'cistern-8-great-sea-water') water.expandByObject(o, true); });
   assert.ok(!water.isEmpty(), 'the Second Temple must have the Great Sea');
@@ -608,6 +665,61 @@ try {
     near(got, want, 0.2, 'outline of the Great Sea of the Second Temple');
   }
   within(water.max.y, -CISTERN_8.depth, -CISTERN_8.roof, 'water of the Great Sea');
+  const partOf = (name) => {
+    const found = [];
+    layers.sheni.traverse((o) => { if (o.name === name) found.push(o); });
+    assert.equal(found.length, 1, name);
+    return found;
+  };
+  const [pond, rockOf] = [partOf('cistern-8-great-sea-water'), partOf('cistern-8-great-sea-rock')];
+  {
+    const { middle: [mx, mz], outline, piers } = mount.cistern8Plan();
+    const { arm, pier } = CISTERN_8;
+    /** How far a place lies from the nearest wall of the cross, and from the nearest side of a pier. Inside of the rock it is negative. */
+    const toWall = (x, z) => {
+      const inside = (w, l) => Math.min(w - Math.abs(x), l - Math.abs(z));
+      const room = Math.max(inside(eight.size.x / 2, arm), inside(arm, eight.size.z / 2));
+      let far = Infinity;
+      for (const [i, [ax, az]] of outline.entries()) {
+        const [bx, bz] = outline[(i + 1) % outline.length];
+        const t = T.MathUtils.clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1);
+        far = Math.min(far, Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)));
+      }
+      return room > 0 ? far : -far;
+    };
+    const toPier = (x, z) => Math.min(...piers.map(([px, pz]) => Math.max(Math.abs(x - px), Math.abs(z - pz)) - pier.half));
+    let wet = 0, dry = 0;
+    for (let x = -eight.size.x / 2 - 0.6; x < eight.size.x / 2 + 0.7; x += 0.61) for (let z = -eight.size.z / 2 - 0.6; z < eight.size.z / 2 + 0.7; z += 0.61) {
+      const [wall, side] = [toWall(x, z), toPier(x, z)];
+      if (Math.abs(wall) < 0.25 || Math.abs(side) < 0.25) continue;
+      const open = wall > 0 && side > 0;
+      const where = `the Great Sea, ${x.toFixed(1)} m east and ${z.toFixed(1)} m south of its middle`;
+      assert.equal(cast([both], [mx + x, eight.box.max.y + 1, mz + z], [0, -1, 0], 20).length, open ? 2 : 0, `${where}: X-ray`);
+      assert.equal(cast(pond, [mx + x, eight.box.max.y + 1, mz + z], [0, -1, 0], 20).length, open ? 1 : 0, `${where}: water of the Second Temple`);
+      // Rock reaches the roof beside the arms and in the piers. In the open, away from the walls with their buttresses and stairs and
+      // from the well, the first stone is the floor.
+      const stone = cast(rockOf, [mx + x, -2, mz + z], [0, -1, 0], 20)[0]?.point.y ?? -Infinity;
+      if (!open) assert.ok(stone > -CISTERN_8.roof - 0.01, `${where}: the rock ends at ${stone.toFixed(2)} m`);
+      else if (wall > 3 && side > 0.9 && Math.hypot(x, z + 11.8) > 1.6) near(stone, -CISTERN_8.depth, 0.01, `${where}: floor`);
+      open ? wet++ : dry++;
+    }
+    assert.ok(wet > 2000 && dry > 700, `only ${wet} places in the water and ${dry} in the rock`);
+    // The walls themselves, half way up, wherever no buttress stands before them, and the sides of the piers.
+    const y = eight.mid.y;
+    for (const [i, [ax, az]] of outline.entries()) {
+      const [bx, bz] = outline[(i + 1) % outline.length];
+      const len = Math.hypot(bx - ax, bz - az), out = [(bz - az) / len, -(bx - ax) / len];
+      const depths = [];
+      for (let t = 0.02; t < 1; t += 0.01) {
+        const [x, z] = [ax + (bx - ax) * t - out[0] * 3.2, az + (bz - az) * t - out[1] * 3.2];
+        depths.push((cast(rockOf, [mx + x, y, mz + z], [out[0], 0, out[1]], 6)[0]?.distance ?? NaN) - 3.2);
+      }
+      near(Math.max(...depths), 0, 0.01, `wall ${i} of the Great Sea of the Second Temple`);
+    }
+    for (const [px, pz] of piers) for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      near(cast(rockOf, [mx + px + ux * 3, y, mz + pz + uz * 3], [-ux, 0, -uz], 6)[0]?.distance ?? NaN, 3 - pier.half, 0.12, 'side of a pier of the Second Temple');
+    }
+  }
 
   // The cisterns belong to the court, so they move with it. The rock does not.
   const summit = () => boxOf('MoriahSummit743_7m').box.max.y;
