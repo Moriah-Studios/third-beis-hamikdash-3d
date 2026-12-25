@@ -61,10 +61,11 @@ export function buildSecondTempleArchaeology(
   }
   // The drain runs on into the hill at the north end. At the south end its mouth is open.
   box(1.3, under - 0.1 - bed, 1.8, x, (bed + under - 0.1) / 2, z - 4.1);
-  // The strip of paving between the curb and the exhibit, on its own masonry.
-  const strip = -halfWidth - west;
-  box(strip, under - footing, 10, west + strip / 2, (under + footing) / 2, z);
-  box(strip, paved, 10, west + strip / 2, deck - paved / 2, z, paving);
+  // The strip of paving between the curb and the exhibit, on its own masonry (inset slightly from the curb coping west face).
+  const stripWest = west + 0.02;
+  const strip = -halfWidth - stripWest;
+  box(strip, under - footing, 10, stripWest + strip / 2, (under + footing) / 2, z);
+  box(strip, paved, 10, stripWest + strip / 2, deck - paved / 2, z, paving);
   // Round the three free sides: a footing course that steps out into the hillside, and a flush coping.
   const lowCourse = bed + 0.25;
   const ends = (out: number, lo: number, hi: number, side: number, from: number, to: number): void =>
