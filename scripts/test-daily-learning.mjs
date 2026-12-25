@@ -310,13 +310,12 @@ async function main() {
       }
     }
 
-    // Verify Simchas Torah secondary Bereishis reading across all 4 RH types + Israel Shabbos ST
+    // Verify Simchas Torah secondary Bereishis reading across all 4 RH types + Israel Shabbos ST (L4: no duplicate Bereishis 1 on Shabbos ST)
     const stChecks = [
       ['2024-10-25', false, 6, 7, '33:27–34:12', 1, 6, '1:1–5:24'],
       ['2025-10-15', false, 4, 7, '33:18–34:12', 1, 4, '1:1–4:18'],
       ['2026-10-04', false, 1, 7, '33:1–34:12', 1, 1, '1:1–2:3'],
       ['2029-10-02', false, 3, 7, '33:13–34:12', 1, 3, '1:1–3:21'],
-      ['2026-10-03', true, 7, 7, '34:1–12', 1, 1, '1:1–2:3'],
     ];
     for (const [iso, israel, vStart, vEnd, vVerses, bStart, bEnd, bVerses] of stChecks) {
       const c = dl.getDailyChumash(iso, { israel });
@@ -331,7 +330,19 @@ async function main() {
       assert.equal(c.secondaryReading.versesEn, bVerses);
       assertLocalizedText(c.citation, `chumashST(${iso}).citation`);
     }
-    pass(`Daily Chumash (Chitas) verified across ${chumashAnchors.length} anchors & ${stChecks.length} Simchas Torah/Isru Chag configurations`);
+    // L4: Israel Simchas Torah on Shabbos (2026-10-03) finishes Vezos HaBerachah 7 without duplicating Bereishis 1; Sunday Isru Chag (2026-10-04) opens Bereishis 1
+    const israelShabbosSt = dl.getDailyChumash('2026-10-03', { israel: true });
+    assert.equal(israelShabbosSt.parshaKey, 'vezos_haberachah');
+    assert.equal(israelShabbosSt.aliyah, 7);
+    assert.equal(israelShabbosSt.aliyahEnd, 7);
+    assert.equal(israelShabbosSt.versesEn, '34:1–12');
+    assert.equal(israelShabbosSt.secondaryReading, undefined, 'L4: Israel Shabbos ST must not duplicate Bereishis 1');
+    const israelIsruChag = dl.getDailyChumash('2026-10-04', { israel: true });
+    assert.equal(israelIsruChag.parshaKey, 'bereishis');
+    assert.equal(israelIsruChag.aliyah, 1);
+    assert.equal(israelIsruChag.aliyahEnd, 1);
+    assert.equal(israelIsruChag.versesEn, '1:1–2:3');
+    pass(`Daily Chumash (Chitas) verified across ${chumashAnchors.length} anchors & ${stChecks.length + 1} Simchas Torah/Isru Chag configurations`);
 
     // Cross-check parity with parshaLinks.ts across 104 consecutive Shabbosos (2 full years, both Diaspora & Israel)
     let parityShabbosos = 0;
@@ -358,7 +369,8 @@ async function main() {
     // -----------------------------------------------------------------------
     // 5. 100% Referential Integrity Audit Against Live Repository Registries
     // -----------------------------------------------------------------------
-    const sourceEntryIds = new Set(SOURCE_ENTRIES.map((s) => s.id));
+    const sourceEntryMap = new Map(SOURCE_ENTRIES.map((s) => [s.id, s]));
+    const sourceEntryIds = new Set(sourceEntryMap.keys());
     const eraIds = new Set(Object.values(TEMPLE_ERAS).map((e) => e.id));
     const cameraIds = new Set(POI_LIST.map((p) => p.id));
     const eventStagesById = new Map(
@@ -402,6 +414,14 @@ async function main() {
         assert.ok(eraIds.has(a.era), `Invalid era '${a.era}' at ${label}`);
         assert.ok(sourceEntryIds.has(a.sourceId), `sourceId '${a.sourceId}' missing from SOURCE_ENTRIES at ${label}`);
         assert.ok(SOURCE_IDS.has(a.sourceId), `sourceId '${a.sourceId}' missing from SOURCE_IDS at ${label}`);
+        const srcEntry = sourceEntryMap.get(a.sourceId);
+        if (srcEntry?.era) {
+          assert.equal(
+            srcEntry.era,
+            a.era,
+            `Source era mismatch at ${label}: action.era='${a.era}' vs source '${a.sourceId}'.era='${srcEntry.era}'`,
+          );
+        }
 
         if (a.cameraPreset !== undefined) {
           assert.ok(cameraIds.has(a.cameraPreset), `Invalid cameraPreset '${a.cameraPreset}' at ${label}`);
@@ -462,7 +482,16 @@ async function main() {
     assert.ok(dl.CHUMASH_PARASHAH_FALLBACKS.mishpatim.summary.en.includes('21:1'), 'M13: Mishpatim Rashi must cite Shemos 21:1');
     assert.ok(!dl.CHUMASH_ALIYAH_RULES.find((r) => r.id === 'chumash_shemini_a1_2').summary.en.toLowerCase().includes('fire'), 'L5: Heavenly fire belongs in Shemini Aliyah 3');
     assert.ok(dl.CHUMASH_ALIYAH_RULES.find((r) => r.id === 'chumash_shemini_a3').summary.en.includes('9:24'), 'L5: Shemini Aliyah 3 must cover Vayikra 9:24 heavenly fire');
-    pass(`100% referential integrity, story-era alignment, halachic invariants & 6-language purity verified across all ${totalRulesAudited} rules`);
+    // Round-2 review invariants (H1, M1-M5, L1-L3)
+    assert.ok(dl.RAMBAM_HIGHLIGHT_RULES.find((r) => r.id === 'rambam_shofar_sukkah_1').summary.en.includes('bent ram'), 'H1: Rambam Shofar 1:1 requires bent ram horn');
+    assert.ok(dl.RAMBAM_HIGHLIGHT_RULES.find((r) => r.id === 'rambam_avodas_kochavim_6').summary.en.includes('6:10'), 'M1: Wooden portico ban is Avodas Kochavim 6:10');
+    assert.ok(dl.RAMBAM_HIGHLIGHT_RULES.find((r) => r.id === 'rambam_aveilus_1_14').summary.en.includes('9:10'), 'M2: Aveilus keri-ah citation is 9:10');
+    assert.ok(dl.RAMBAM_HIGHLIGHT_RULES.find((r) => r.id === 'rambam_aveilus_1_14').summary.en.includes('5:16'), 'M2: Taaniyos keri-ah citation is 5:16');
+    assert.ok(!/Helene|הלני/i.test(dl.DAF_YOMI_HIGHLIGHT_RULES.find((r) => r.id === 'daf_sotah_32_41').summary.en), 'M3: Queen Helene belongs to Yoma 37, not Sotah 37b');
+    assert.ok(!/Metzora’im|לשכת המצורעים/i.test(dl.RAMBAM_HIGHLIGHT_RULES.find((r) => r.id === 'rambam_tzaraas_11').summary.en), 'M4: Lishkas HaMetzoraim belongs in Mechusrei Kapparah 4:1');
+    assert.ok(!/anointing|משיחת/i.test(dl.RAMBAM_HIGHLIGHT_RULES.find((r) => r.id === 'rambam_klei_5_6').summary.en), 'M5: Kohen Gadol anointing belongs in Klei HaMikdash 4:12-13');
+    assert.ok(!dl.RAMBAM_HIGHLIGHT_RULES.find((r) => r.id === 'rambam_aveilus_3').summary.he.includes('המוחלט'), 'L2: Kohen Gadol is still obligated in Meis Mitzvah (3:8)');
+    pass(`100% referential integrity, story/source era alignment, halachic invariants & 6-language purity verified across all ${totalRulesAudited} rules`);
 
     // -----------------------------------------------------------------------
     // 6. Full-Cycle Sweep & Unified Report / Lookahead Verification
