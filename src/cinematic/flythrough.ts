@@ -3203,6 +3203,9 @@ export class WalkGround {
     if (!hasEye && (this.era === 'mishkan' || this.era === 'shiloh')
         && x >= tent.x0 && x <= tentCurtainFront && Math.abs(z) < tent.halfWidth) {
       x = tentCurtainFront + this.girthAmos + 0.05;
+    } else if (!hasEye && this.era === 'bayis_rishon'
+        && x >= -134 && x <= RISHON_VEIL_X + 0.17 && Math.abs(z) < 10) {
+      x = RISHON_VEIL_X + 0.17 + this.girthAmos + 0.05;
     }
     for (let ring = 0; ring <= 60; ring++) {
       const points = ring ? Math.min(48, ring * 8) : 1;

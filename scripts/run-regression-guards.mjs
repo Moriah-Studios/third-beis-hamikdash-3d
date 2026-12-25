@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+/**
+ * Unified regression guard runner (`npm run test:guards`).
+ *
+ * Executes every standalone Node/Vite-SSR regression suite serially so fixes
+ * across archaeology, halacha, Kedushah zones, walkability, coplanar geometry,
+ * Keilim Studio craft, Blood WASM, UI hardening, and visitor analytics never
+ * silently regress on future commits.
+ */
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+const GUARDS = [
+  'scripts/test-archaeology-city-fixes.mjs',
+  'scripts/test-archaeology-studio-fixes.mjs',
+  'scripts/test-blood-shittos.mjs',
+  'scripts/test-early-eras-paroches-fixes.mjs',
+  'scripts/test-halacha-audit-fixes.mjs',
+  'scripts/test-kedushah-korbanos-fixes.mjs',
+  'scripts/test-keilim-craft.mjs',
+  'scripts/test-sacred-vessels-halacha.mjs',
+  'scripts/test-shlishi-coplanar.mjs',
+  'scripts/test-ui-polish-hardening.mjs',
+  'scripts/test-visitor-analytics.mjs',
+  'scripts/test-walkability-gedalyah-fixes.mjs',
+  'scripts/test-yechezkel-arch-fixes.mjs',
+];
+
+const started = Date.now();
+for (let i = 0; i < GUARDS.length; i++) {
+  const script = GUARDS[i];
+  const label = `[${i + 1}/${GUARDS.length}] ${script}`;
+  const t0 = Date.now();
+  process.stdout.write(`\n=== ${label} ===\n`);
+  const res = spawnSync(process.execPath, [resolve(script)], {
+    stdio: 'inherit',
+    env: process.env,
+  });
+  const sec = ((Date.now() - t0) / 1000).toFixed(1);
+  if (res.status !== 0) {
+    process.stderr.write(`\nFAIL ${label} (exit ${res.status ?? res.signal}, ${sec}s)\n`);
+    process.exit(res.status ?? 1);
+  }
+  process.stdout.write(`OK ${label} (${sec}s)\n`);
+}
+
+const totalSec = ((Date.now() - started) / 1000).toFixed(1);
+process.stdout.write(`\nALL ${GUARDS.length} REGRESSION GUARDS PASSED (${totalSec}s)\n`);

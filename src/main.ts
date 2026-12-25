@@ -123,7 +123,7 @@ import {
 import { ERA_FILM_SECONDS, TEMPLE_ERA_IDS } from './data/eraLayout';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { STORY_COUNT } from './data/openingCounts';
-import { STORY_ID_ALIASES, type AweMomentId, type PlaythroughMenuId, type StoryId } from './data/grandeur';
+import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalEventSpec, FestivalStage } from './data/events';
 import {
   FESTIVAL_IDS,
@@ -2597,7 +2597,7 @@ async function boot(): Promise<Temple> {
     if (!deterministic) void loadEraTransitionVeil();
   };
   const {
-    AWE_MOMENTS, CinematicFlythrough, PASSPORT_KEILIM_IDS, SOURCE_INDEX_MAP, STORY_MENU, SceneInspector, SourcePicker,
+    AWE_MOMENTS, CinematicFlythrough, PASSPORT_KEILIM_IDS, SOURCE_INDEX_MAP, STORY_ID_ALIASES, STORY_MENU, SceneInspector, SourcePicker,
     TEMPLE_ERA_MAP, TempleHUD, WALKTHROUGH_KEY, Walkthrough, cameraForEraZone, classifyEraZone, deleteMyTour, disposeGoogleSignIn, encodeShittah,
     ensureFullSources, getAccountSnapshot, getKedushahZone, getLoadedSources, getMyTour, getSharedTour, initAccountSession,
     lastAccountError, offersWalkthrough, readingHome, readingShownIn, recordEraVisited, recordKeliInspected, recordShiurCompleted,

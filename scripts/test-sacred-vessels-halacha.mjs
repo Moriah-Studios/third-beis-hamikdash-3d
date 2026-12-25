@@ -485,13 +485,19 @@ check('11. #15 Nevel (Josephus), Choshen machlokes, Menorah upright goblets defa
   assert.ok(goldMinXAmos > (mouthpieceX + bellX) / 2 + 0.35,
     `Shofar gold plating must sit strictly on the flared bell (minX=${goldMinXAmos.toFixed(3)}, mouthpiece=${mouthpieceX.toFixed(3)}, bell=${bellX.toFixed(3)})`);
 
-  // B. Choshen machlokes (Rambam Klei HaMikdash 9:6-7 vs Bamidbar Rabbah 2:7)
-  const bigdei = loadStudio('bigdei_kehunah');
-  const choshenPart = bigdei.parts.find((p) => p.id === 'choshen');
-  assert.ok(/Bamidbar Rabbah 2:7/.test(choshenPart.detail.en) && /Klei HaMikdash 9:6–7/.test(choshenPart.detail.en) && /ke-toldosam/i.test(choshenPart.detail.en),
-    'Choshen EN must note Bamidbar Rabbah 2:7 vs Rambam Klei HaMikdash 9:6-7 (ke-toldosam) machlokes');
-  assert.ok(/במדבר רבה ב׳, ז׳/.test(choshenPart.detail.he) && /כסדר תולדותם/.test(choshenPart.detail.he),
-    'Choshen HE must note Bamidbar Rabbah 2:7 vs Rambam birth-order machlokes');
+  // B. Choshen machlokes (Rambam / Rashi birth order vs Shemos Rabbah 38:9 Leah-first, both live via choshenTribeOrder)
+  const bigdeiBirth = loadStudio('bigdei_kehunah', { choshenTribeOrder: 'rambam_birth_order', choshenUrimMode: 'rambam_yah_bulging' });
+  const choshenBirth = bigdeiBirth.parts.find((p) => p.id === 'choshen');
+  assert.ok(/In birth order/.test(choshenBirth.detail.en) && /Klei HaMikdash 9:7/.test(choshenBirth.citation.en) && /Shivtei Yah/.test(choshenBirth.detail.en),
+    'Choshen EN birth-order must describe birth order, Rambam Klei HaMikdash 9:7, and Shivtei Yah');
+  assert.ok(/כסדר לידתם/.test(choshenBirth.detail.he) && /שבטי יה/.test(choshenBirth.detail.he),
+    'Choshen HE birth-order must describe כסדר לידתם and שבטי יה');
+  const bigdeiLeah = loadStudio('bigdei_kehunah', { choshenTribeOrder: 'midrash_leah_first', choshenUrimMode: 'rashi_yeshurun_glow' });
+  const choshenLeah = bigdeiLeah.parts.find((p) => p.id === 'choshen');
+  assert.ok(/Leah’s sons first/.test(choshenLeah.detail.en) && /Shemos Rabbah 38:9/.test(choshenLeah.citation.en) && /Shivtei Yeshurun/.test(choshenLeah.detail.en),
+    'Choshen EN Leah-first must describe Leah’s sons first, Shemos Rabbah 38:9, and Shivtei Yeshurun');
+  assert.ok(/בני לאה תחילה/.test(choshenLeah.detail.he) && /שמות רבה לח, ט/.test(choshenLeah.citation.he) && /שבטי ישורון/.test(choshenLeah.detail.he),
+    'Choshen HE Leah-first must describe בני לאה תחילה, שמות רבה לח, ט, and שבטי ישורון');
 
   // C. Menorah upright default text (no stale "inverted goblets" when upright is active)
   const menDefault = loadStudio('menorah');

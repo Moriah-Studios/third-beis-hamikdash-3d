@@ -2393,7 +2393,7 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'shlomo_aron') {
       // 4 Kohanim carrying the golden Aron HaBris (10-amah poles, Yoma 54a) into the First Temple Heichal toward the Devir!
-      replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'bread', 'lights', 'kohen_gadol_bigdei_zahav_incense_offering');
+      replaceExhibits('Bayis Rishon', 'copy: Aron HaBris', 'copy: Aron poles', 'copy: permanent Aron badim', 'rishon-veil-contact', 'rishon-veil-free', 'bread', 'lights', 'kohen_gadol_bigdei_zahav_incense_offering');
       const aronGroup = new THREE.Group();
       aronGroup.add(buildStoryAron(mats, geo, 10 * AMAH));
       // 4 carrying Kohanim offset laterally so the golden Badim poles rest along their inner shoulders (y = 1.36 m when lifted)

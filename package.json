@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "test": "node scripts/test.mjs",
+    "test:guards": "node scripts/run-regression-guards.mjs",
     "test:visual": "node scripts/test-visual.mjs",
     "test:boot": "node scripts/test-boot.mjs",
     "typecheck": "tsc --noEmit",

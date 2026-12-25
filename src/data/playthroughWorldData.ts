@@ -783,9 +783,10 @@ function camAt(sx: number, sz: number, tx: number, tz: number, floorY: number, f
  * they pass 1.35 off the axis at incenseX ± 2 and rejoin the axis after it. `inward` walks west toward the Kodesh Kodashim,
  * `outward` reverses the same points on the way out. (Checked against the walker's girth and the Rishon menorahs and tables.)
  */
-function aroundIncense(incenseX: number, dir: 'inward' | 'outward'): readonly Waypoint[] {
-  const east: Waypoint = [incenseX + 2, 1.35];
-  const west: Waypoint = [incenseX - 2, 1.35];
+function aroundIncense(incenseX: number, dir: 'inward' | 'outward', side: 1 | -1 = 1): readonly Waypoint[] {
+  const z = side < 0 ? -1.45 : 1.35;
+  const east: Waypoint = [incenseX + 2, z];
+  const west: Waypoint = [incenseX - 2, z];
   return dir === 'inward' ? [east, west] : [west, east];
 }
 
@@ -1208,8 +1209,8 @@ export function resolveStepLayout(id: PlaythroughId, stepIdx: number, era: Templ
       const steps: StepWorldLayout[] = [
         { spawnAmos: [16, -16], stationAmos: [-44, 6], autoWalkVia: [[7.25, -18], [-27, -18.5], [-44, 6]], interactRadius: 10, storyCamera: camAt(-36, 8, -68, 0, 0.06) },
         { spawnAmos: [-44, 6], stationAmos: [7.25, -18], autoWalkVia: [[-32, -13], [-27, -18.5], [7.25, -18]], interactRadius: 12, storyCamera: camAt(16, -14, 7.25, -18, 0.06) },
-        { spawnAmos: [7.25, -18], stationAmos: [-119, 0], autoWalkVia: [[-27, -18.5], [-44, 0], [-66, 0], ...aroundIncense(-96, 'inward'), [-104, 0], [-113, 0], [-119, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 0.08) },
-        { spawnAmos: [-119, 0], stationAmos: [-50, 4], autoWalkVia: [[-113, 0], [-104, 0], ...aroundIncense(-96, 'outward'), [-70, 0], [-50, 4]], interactRadius: 10, storyCamera: camAt(-42, 6, -68, 0, 0.06) },
+        { spawnAmos: [7.25, -18], stationAmos: [-118, 0], autoWalkVia: [[-27, -18.5], [-44, 0], [-66, 0], ...aroundIncense(-96, 'inward', -1), [-104, 0], [-113, 0], [-118, 0]], interactRadius: 7, storyCamera: camAt(-116, 0, -124, 0, 0.08) },
+        { spawnAmos: [-118, 0], stationAmos: [-50, 4], autoWalkVia: [[-113, 0], [-104, 0], ...aroundIncense(-96, 'outward', -1), [-70, 0], [-50, 4]], interactRadius: 10, storyCamera: camAt(-42, 6, -68, 0, 0.06) },
       ];
       return steps[stepIdx] ?? steps[0]!;
     }

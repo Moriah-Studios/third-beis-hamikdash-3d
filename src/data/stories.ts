@@ -171,7 +171,7 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         sourceId: 'aron_habris',
         glide: [
           { t: 0, pos: [-94, 5.8, 3.6], target: [-107, 2.8, 0], fov: 50 },
-          { t: 9, pos: [-108, 5.4, 0], target: [-122, 3.4, 0], fov: 54 },
+          { t: 9, pos: [-108, 5.4, 0], target: [-113.5, 3.4, 0], fov: 54 },
         ],
       },
       {

@@ -391,6 +391,10 @@ async function checkBrowser() {
       response.end(JSON.stringify({ ok: true, signedIn: false, user: null, authConfigured: false, providers: { password: false, google: false } }));
       return;
     }
+    if (pathname === '/api/t') {
+      response.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+      return;
+    }
     const file = resolve(dist, `.${pathname === '/' ? '/index.html' : decodeURIComponent(pathname)}`);
     if (!file.startsWith(dist + sep) || !existsSync(file) || !statSync(file).isFile()) {
       response.writeHead(404).end();

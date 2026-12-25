@@ -23,7 +23,7 @@ export {
   verifyEmailToken,
 } from '../data/accountClient';
 export { TEMPLE_ERA_MAP, cameraForEraZone, classifyEraZone, remapCameraAcrossEras, walkSpotForEraZone } from '../data/eras';
-export { AWE_MOMENTS, STORY_MENU } from '../data/grandeur';
+export { AWE_MOMENTS, STORY_ID_ALIASES, STORY_MENU } from '../data/grandeur';
 export {
   PASSPORT_KEILIM_IDS, recordEraVisited, recordKeliInspected, recordShiurCompleted, recordShittahExplored, recordStoryWatched,
 } from '../data/progressStore';

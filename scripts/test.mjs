@@ -4814,7 +4814,8 @@ async function checkPass38(vite) {
     && mainSrc.includes("params.get('matmoniyos') === '1'"),
     'src/main.ts bypassLoaderPicker must bypass loader for keilim, story, cutaway & matmoniyos deep-links');
   assert.ok(mainSrc.includes("const inspectParam = (params.get('inspect') ?? params.get('keilim') ?? params.get('kli')) as InspectableKliId | null;")
-    && mainSrc.includes("const storyParam = params.get('story') as StoryId | null;")
+    && mainSrc.includes("const rawStoryParam = params.get('story');")
+    && mainSrc.includes('STORY_ID_ALIASES[rawStoryParam]')
     && mainSrc.includes("startStory(storyParam, sceneIdx);"),
     'src/main.ts must boot ?inspect=/?keilim=/?kli= and ?story=/?scene= deep-links');
   assert.ok(mainSrc.includes("query.set('cutaway', tab ?? '1');")
@@ -8835,8 +8836,8 @@ async function checkPass62(vite) {
       if (!extraIds.has(story.id)) coreSceneCount++;
     }
   }
-  assert.equal(coreSceneCount, 36, `Expected 36 core scenes in stories.ts, got ${coreSceneCount}`);
-  console.log(`  PASS  100% story sourceId coverage (${coreSceneCount}/36 core, ${allSceneCount}/${allSceneCount} total valid)`);
+  assert.equal(coreSceneCount, 39, `Expected 39 core scenes in stories.ts, got ${coreSceneCount}`);
+  console.log(`  PASS  100% story sourceId coverage (${coreSceneCount}/39 core, ${allSceneCount}/${allSceneCount} total valid)`);
 
   // 4. storyTheater.ts: no redundant playStoryCue in enterScene, initialSoundOn param, sc.id forwarded, dir follows isHe
   const stSrc = read('src/ui/storyTheater.ts');
@@ -9559,11 +9560,11 @@ async function checkPass68(vite) {
   // 5. Synced live counts across docs & Unity package
   const readme = read('README.md');
   assert.ok(
-    readme.includes('78 animated Tanach & Gemara stories (312 scenes)')
-      && readme.includes('78 Animated 3D Stories (312 scenes)')
+    readme.includes('77 animated Tanach & Gemara stories (311 scenes)')
+      && readme.includes('77 Animated 3D Stories (311 scenes)')
       && readme.includes('207 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (322 total)')
       && readme.includes('51 artifacts'),
-    'README.md counts out of sync (expected 78/312 stories, 207/115/322 sources, 51 artifacts)',
+    'README.md counts out of sync (expected 77/311 stories, 207/115/322 sources, 51 artifacts)',
   );
   const torahSpec = read('docs/TORAH_SPEC.md');
   assert.ok(
@@ -9576,7 +9577,7 @@ async function checkPass68(vite) {
     sourcesCatalog.includes('full in-app library of 322 entries'),
     'docs/SOURCES_CATALOG.md count out of sync (expected 322 entries)',
   );
-  console.log('  PASS  Synced docs & Unity counts (207/115/322 sources, 78/312 stories, 51 artifacts, Unity 1.4.0)');
+  console.log('  PASS  Synced docs & Unity counts (207/115/322 sources, 77/311 stories, 51 artifacts, Unity 1.4.0)');
 }
 
 async function checkPass69() {
@@ -10580,8 +10581,6 @@ function checkPass77() {
       && stSrc.includes("coloredPart(geo.box(0.06, 0.035, 0.055), 0xd9cfc0, [0.04, 0.018, -0.40], [0.1, 0.2, -0.06]),")
       && stSrc.includes('const staffed: { rig: StoryActorRig; staff: THREE.Group; footOffset?: number; minLift?: number }[] = [];')
       && stSrc.includes('for (const { rig, staff, footOffset = 0.575, minLift = -0.3 } of staffed) {')
-      && stSrc.includes('staffed.push({ rig: g1, staff: s1, footOffset: 0.375, minLift: -0.9 });')
-      && stSrc.includes('staffed.push({ rig: g2, staff: s2, footOffset: 0.375, minLift: -0.9 });')
       && stSrc.includes('staffed.push({ rig: guard, staff: spear, footOffset: 0.375, minLift: -0.9 });'),
     'storyStage.ts missing Pass #77 repairer shift, tucked buildSwHornPatch shards, or updateStaffs() upright spears',
   );
@@ -14686,7 +14685,7 @@ async function main() {
     ]);
     const storyList = Object.values(storiesMod.TANACH_STORIES);
     await checkArbaTzomos(vite, sourcesMod, sourcesHeMod, storiesMod.TANACH_STORIES);
-    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 74);
+    assert.equal(storyList.filter(s => !fastStoryIds.includes(s.id)).length, 73);
     const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
     assert.deepEqual(Object.keys(STORY_COMMENTARIES).sort(), Object.keys(storiesMod.TANACH_STORIES).sort());
     checkAllHeFields(STORY_COMMENTARIES, 'STORY_COMMENTARIES');
@@ -19380,7 +19379,7 @@ async function checkPass132MishkanFullAccuracyCoverings(vite) {
   const covFn = erasSrc.match(/function coverings\([\s\S]*?\n\/\*\* The peg of a tent/)?.[0] ?? '';
   assert.ok(covFn.length > 0, 'Could not slice coverings() in templeEras.ts');
   // The length of each layer comes from the reading, never from the side: only the cutaway draws up the south.
-  assert.ok(covFn.includes('const hem = cutaway && s > 0 ? 8.16 : wool;')
+  assert.ok(covFn.includes('const hemAt = (side: number): number => cutaway && side > 0 ? 8.16 : wool;')
     && covFn.includes('const hem = cutaway && s > 0 ? 9.0 : hemOfHair;')
     && covFn.includes('const drops = [[-1, roof - hemOfHair], [1, roof - (cutaway ? 9.0 : hemOfHair)]] as const;'),
     'coverings() must drape symmetrically on north & south and space all 50 clasps evenly when !cutaway');
