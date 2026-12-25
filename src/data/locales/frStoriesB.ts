@@ -1,5 +1,5 @@
 /**
- * French (`fr`) overlay for stories batch B (38 stories, 152 scenes).
+ * French (`fr`) overlay for stories batch B (38 stories).
  * Translated directly from canonical English `TANACH_STORIES` (`src/data/stories*.ts`).
  * Formal *vous*, typographic apostrophe `’`, French guillemets `« … »`, French punctuation spacing,
  * consistent Torah/Mikdash terminology, reverent Divine names only (`Hachem`, `D.ieu`, `l’Éternel`).
@@ -760,20 +760,28 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     sourceBadge: 'Michna Soukka 4:9 · Soukka 48b · Tossefta Soukka 3:16',
     scenes: {
       esrog_water_gate: {
-        title: 'La fiole d’or venue du Chiloa’h',
-        narration: 'Le matin de Soukkoth, on remplit au Chiloa’h une fiole d’or de trois log et on la monte au Mikdach. Arrivés à Cha’ar HaMayim, les Kohanim sonnent Tékia, Téroua, Tékia. Dans l’Ezrat Israël, les pèlerins tiennent le loulav dans la main droite et l’étrog dans la gauche.',
+        title: 'Trois sonneries à la porte de l’Eau',
+        narration: 'Un matin de Soukkoth, un Kohen apporte trois log d’eau du Chiloa’h dans une fiole d’or. À Cha’ar HaMayim, les trompettes d’argent sonnent tékia, téroua, tékia. Dans l’Ezrat Israël, les pèlerins le saluent, loulav à droite et étrog à gauche.',
+      },
+      esrog_kevesh_ascent: {
+        title: 'À gauche en haut de la rampe',
+        narration: 'En haut de la rampe sud, les Kohanim tournent à droite, sauf dans trois cas, dont les libations d’eau et de vin. Ils vont à gauche vers les coupes d’argent. Celle de l’ouest reçoit l’eau. À l’est, l’orifice est plus large pour le vin, plus épais. Les deux coupes se vident ensemble.',
       },
       esrog_feet_pour: {
-        title: '« Lève tes mains ! » — le défi du Sadducéen',
-        narration: 'À l’angle sud-ouest du Mizbéa’h se trouvent deux coupes d’argent, l’une pour l’eau et l’autre pour le vin. Le Kohen qui verse ce jour-là est un Tsédouki, qui n’accepte pas la Torah orale ni sa mitsva de Nissoukh HaMayim. Il retourne la fiole et verse l’eau sur ses propres pieds.',
+        title: 'L’eau coule sur ses pieds',
+        narration: 'Le vin est prêt. Le Kohen qui porte l’eau est un Sadducéen. Il rejette la tradition de la libation d’eau reçue par Moché au Sinaï. Il se détourne de la coupe de l’ouest, abaisse la fiole d’or et verse l’eau sur ses propres pieds.',
       },
       esrog_pelted: {
-        title: 'Une pluie d’étroguim dans l’Azara',
-        narration: 'Tout le peuple le lapide avec ses étroguim. Les étroguim volent à travers l’Azara, de l’Ezrat Israël jusqu’à l’angle sud-ouest du Mizbéa’h. Ce même jour, l’une des cornes du Mizbéa’h est ébréchée.',
+        title: 'Une pluie d’étroguim',
+        narration: 'Tout le peuple lui lance ses étroguim. Ce jour-là, une corne de l’autel est ébréchée. Rachi explique que des pierres lancées contre le Kohen en sont la cause. La Guemara ne précise pas quelle corne. Ici, c’est celle du sud-ouest, près des coupes.',
       },
       esrog_salt_horn: {
-        title: 'Le bloc de sel et le cri « Hagba yadékha ! »',
-        narration: 'On apporte un bloc de sel et on en bouche l’ébréchure. Cela ne rend pas le Mizbéa’h apte à l’Avoda, car une ébréchure qui retient l’ongle le rend impropre. On le fait pour son honneur, afin qu’on ne le voie pas abîmé. Depuis lors, le peuple crie au Kohen qui verse : « Lève la main ! »',
+        title: 'Un bloc de sel pour l’honneur de l’autel',
+        narration: 'Le service cesse. Une entaille dans la pierre où accroche un ongle suffit à invalider l’autel. On la comble de sel pour préserver l’honneur de l’autel. Le service ne pourra reprendre qu’après réparation avec des pierres entières, non taillées.',
+      },
+      esrog_hagbah_yadecha: {
+        title: '« Hagbah yadékha ! » — Lève la main !',
+        narration: 'Un autre Soukkoth. L’autel est à nouveau intact. Depuis cet incident, le peuple demande au Kohen qui porte l’eau de lever la main. Chacun voit l’eau entrer dans la coupe. L’eau et le vin finissent ensemble de couler dans les Chitin. « Vous puiserez de l’eau avec joie. »',
       },
     },
   },

@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT } from '../data/eras';
 import { SURVEYED_STORY_SCENES } from '../data/stories';
+import { ESROG_VOLLEY, ESROG_CRACK, ESROG_DROP } from '../engine/playthroughSfx';
 import { putHakhelPlatformAway } from '../cinematic/flythrough';
 import { gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
@@ -87,7 +88,8 @@ type ActorAction =
   | 'tenufah'
   | 'tenufah_kohen'
   | 'tend_menorah'
-  | 'kneel_place_salt'
+  | 'stand_place_salt'
+  | 'nisuch'
   | 'pour_feet'
   | 'shield_recoil'
   | 'hurl_esrog'
@@ -113,6 +115,7 @@ interface StoryActorRig {
   shoulderHold: THREE.Group;
   skeleton?: THREE.Skeleton;
   action: ActorAction;
+  nisuchPose?: (sceneTime: number) => void;
   phase: number;
   /** Optional smooth world-space walk path in amos `(x0, z0) -> (x1, z1)` over `dur` sec. */
   walkPath?: { from: Vec3; to: Vec3; dur: number; /** Ground heights (amos) sampled evenly along the path, so a walker follows slopes and steps. */ heights?: readonly number[];
@@ -1266,7 +1269,7 @@ function getLulavGeo(geo: GeoPool): THREE.BufferGeometry {
 }
 
 /** Realistic ~3-log golden tzelochis flask for Nisuch HaMayim (Sukkah 4:9) with live world spout anchor. */
-function buildGoldenFlaskProp(mats: StageMats, geo: GeoPool): THREE.Group {
+function buildGoldenFlaskProp(mats: StageMats, geo: GeoPool, wine = false): THREE.Group {
   const s = 0.58;
   const flaskGeo = geo.lathe('story-tzelochis', [
     [0.0, 0.0],
@@ -1280,7 +1283,8 @@ function buildGoldenFlaskProp(mats: StageMats, geo: GeoPool): THREE.Group {
     [0.040, 0.33],
   ], 12);
   const g = new THREE.Group();
-  const body = new THREE.Mesh(flaskGeo, mats.gold);
+  g.name = wine ? 'nisuch-silver' : 'nisuch-gold';
+  const body = new THREE.Mesh(flaskGeo, wine ? mats.silver : mats.gold);
   body.scale.setScalar(s);
   body.position.set(0, -0.06 * s, 0.04 * s);
   const spoutAnchor = new THREE.Object3D();
@@ -1323,6 +1327,7 @@ function buildSefalimPair(mats: StageMats, geo: GeoPool): THREE.Group {
     return out;
   });
   const g = new THREE.Group();
+  g.name = 'nisuch-sefalim';
   g.add(new THREE.Mesh(merged, mats.silver));
   // Grounding contact AO discs beneath both silver Sefalim bowls (FrontSide, depthWrite: false)
   const aoGeo = geo.circle(0.24 * s, 14);
@@ -1339,24 +1344,28 @@ function buildSefalimPair(mats: StageMats, geo: GeoPool): THREE.Group {
 /** Chipped SW horn notch (Sukkah 48b) anchored at the exact 1x1-amah SW horn center (-26.833, 13.833) — optionally patched with glistening salt. */
 function buildSwHornPatch(mats: StageMats, geo: GeoPool, withSalt: boolean): THREE.Group {
   const g = new THREE.Group();
-  // Grounded fallen stone shards (inside ±0.5a altar-top horn edge) plus a separate dark chipped recess mesh so esrog_salt_horn can swap cleanly to the white salt lump at t = 2.0 s.
+  // The exposed upper lip faces the standing Kohen on the northeast side of the horn.
   const shardsGeo = geo.get('merged:sw-horn-shards-v4', () => mergeAndDispose([
     coloredPart(geo.box(0.08, 0.045, 0.07), 0xd9cfc0, [0.18, 0.022, -0.34], [0.08, 0.6, 0.12]),
     coloredPart(geo.box(0.065, 0.04, 0.055), 0xd9cfc0, [0.32, 0.02, -0.16], [-0.06, 1.1, 0.08]),
     coloredPart(geo.box(0.06, 0.035, 0.055), 0xd9cfc0, [0.04, 0.018, -0.40], [0.1, 0.2, -0.06]),
   ]));
   g.add(new THREE.Mesh(shardsGeo, mats.propVertexColor));
-  const chipRecessGeo = geo.get('merged:sw-horn-chip-recess-v4', () => mergeAndDispose([
-    coloredPart(geo.box(0.16, 0.17, 0.16), 0x6f6454, [-0.17, 0.34, 0.17], [0.10, 0.25, -0.08]),
+  const chipGeo = geo.get('nisuch-chip', () => mergeAndDispose([
+    coloredPart(geo.box(0.079, 0.024, 0.108), 0x6a5845, [0, 0, 0], [0.04, 0.12, -0.05]),
+    coloredPart(geo.box(0.056, 0.036, 0.048), 0x4a3f30, [0.025, -0.003, -0.039], [-0.18, 0.44, 0.06]),
+    coloredPart(geo.box(0.038, 0.018, 0.09), 0x897a68, [-0.042, 0.001, 0], [0.06, -0.18, -0.2]),
   ]));
-  const chipRecess = new THREE.Mesh(chipRecessGeo, mats.propVertexColor);
+  const chipRecess = new THREE.Mesh(chipGeo, mats.propVertexColor);
+  chipRecess.position.copy(CHIP);
+  chipRecess.rotation.y = 0.24;
   chipRecess.name = 'sw-horn-chip-recess';
   g.add(chipRecess);
   if (withSalt) {
-    const saltGeo = geo.get('merged:sw-horn-salt-v4', () => mergeAndDispose([
-      coloredPart(geo.box(0.19, 0.20, 0.19), null, [-0.17, 0.35, 0.17], [0.06, 0.22, -0.05]),
-      coloredPart(geo.box(0.13, 0.13, 0.13), null, [-0.21, 0.39, 0.21], [0.35, 0.65, 0.25]),
-      coloredPart(geo.box(0.11, 0.10, 0.11), null, [-0.12, 0.43, 0.16], [-0.25, 0.4, 0.3]),
+    const saltGeo = geo.get('merged:sw-horn-salt-v5', () => mergeAndDispose([
+      coloredPart(geo.box(0.127, 0.084, 0.12), null, [0, 0, 0], [0.06, 0.22, -0.05]),
+      coloredPart(geo.box(0.068, 0.062, 0.063), null, [-0.026, 0.021, 0.02], [0.35, 0.65, 0.25]),
+      coloredPart(geo.box(0.06, 0.05, 0.061), null, [0.024, 0.027, -0.016], [-0.25, 0.4, 0.3]),
     ]));
     const saltMesh = new THREE.Mesh(saltGeo, mats.saltCrystal);
     saltMesh.name = 'sodom-salt-block';
@@ -1693,57 +1702,311 @@ function getForearmPalmWorldPos(forearm: THREE.Object3D, out: THREE.Vector3): TH
   return out.copy(PALM_LOCAL).applyMatrix4(forearm.matrixWorld);
 }
 
-function buildInstancedCrowdProps(
-  mats: StageMats,
-  geo: GeoPool,
-  pilgrims: readonly StoryActorRig[],
-  includeHeldEsrog: boolean,
-  lulavHand: 'right' | 'left' = 'right',
-): {
-  lulavInst: THREE.InstancedMesh;
-  esrogInst: THREE.InstancedMesh | null;
-  updateProps: (elapsed: number) => void;
-} {
-  const lulavInst = new THREE.InstancedMesh(getLulavGeo(geo), mats.propVertexColor, pilgrims.length);
-  lulavInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  lulavInst.frustumCulled = false;
-  const esrogInst = includeHeldEsrog
-    ? new THREE.InstancedMesh(getEsrogGeo(geo), mats.esrog, pilgrims.length)
-    : null;
-  if (esrogInst) {
-    esrogInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    esrogInst.frustumCulled = false;
+// Choreography is a function of scene time, including after seeking or pausing for a source card.
+const { smoothstep: ease, lerp: mix, clamp } = THREE.MathUtils;
+const GRAVITY = 9.81; // metres per second squared, in the unscaled story overlay
+const CITRON_SCALE = 0.48;
+const CITRON_RADIUS = 0.084 * CITRON_SCALE;
+const SW_HORN = new THREE.Vector3(-26.833 * AMAH, altarTopY * AMAH, 13.833 * AMAH);
+const CHIP = new THREE.Vector3(0.075, 0.392, -0.18);
+
+// The shared standing rig binds the entire tunic to the chest. Blend the hem back to the
+// standing root, so a deep bend at the waist doesn't take the lower robe up with the shoulders.
+function weightNisuchRobe(g: THREE.BufferGeometry): void {
+  const { position, skinIndex, skinWeight } = g.attributes;
+  for (let i = 0; i < position.count; i++) {
+    if (skinIndex.getX(i) !== 1 || position.getY(i) > 0.93) continue;
+    const chest = ease(position.getY(i), 0.48, 0.93);
+    skinIndex.setY(i, 0);
+    skinWeight.setXY(i, chest, 1 - chest);
   }
+  g.name = 'nisuch-robe';
+}
 
-  const lulavUp = new THREE.Vector3();
-  const updateProps = (elapsed: number): void => {
-    for (let i = 0; i < pilgrims.length; i++) {
-      const p = pilgrims[i]!;
-      const yaw = p.baseYaw;
-      const t = elapsed + p.phase;
-      const sway = Math.sin(t * 3.1) * 0.09;
-      const nod = Math.sin(t * 3.2) * 0.08;
-      // Anchor the lulav grip (y = 0.18 m along stem) in RIGHT palm (Sukkah 37b, SA OC 651:2),
-      // except temporarily shifted to LEFT palm when the right hand throws in esrog_pelted.
-      getForearmPalmWorldPos(lulavHand === 'right' ? p.rightForearm : p.leftForearm, _partPos);
-      _partQuat.setFromEuler(_partEuler.set(0.16 + nod, yaw, lulavHand === 'right' ? sway : -sway, 'YXZ'));
-      lulavUp.set(0, 1, 0).applyQuaternion(_partQuat);
-      _partPos.addScaledVector(lulavUp, -0.18);
-      _partMat.compose(_partPos, _partQuat, _partScale.set(1, 1, 1));
-      lulavInst.setMatrixAt(i, _partMat);
+function carryNisuchVessel(a: StoryActorRig, ascent: boolean, t: number): void {
+  const swing = a.leftLeg.rotation.x - a.rightLeg.rotation.x;
+  const slope = ascent ? ease(a.root.position.z / AMAH, KEVESH.head[2], KEVESH.head[2] + 1) : 0;
+  a.torso.position.y = a.leftLeg.position.y;
+  a.torso.rotation.set(0.042 + 0.105 * slope, -0.13 * swing, swing * 0.025);
+  a.head.rotation.x = -0.05 - 0.09 * slope;
+  a.head.rotation.y = -0.55 * a.torso.rotation.y - (ascent ? 0.32 * ease(t, 7.6, 8.4) * (1 - ease(t, 8.6, 9.5)) : 0);
+  a.rightArm.rotation.set(-0.58 - a.torso.rotation.x, 0, -0.19);
+  a.rightForearm.rotation.x = -1.16 + (a.torso.position.y - HIP_PIVOT_Y) * 2;
+  a.leftArm.rotation.set(-0.15 - 0.43 * swing, 0, 0.16 + 0.12 * slope);
+  a.leftForearm.rotation.x = -0.42 + 0.16 * swing;
+  if (!ascent) return;
+  // Fit each foot to the grade independently. The forward foot is uphill even as the other leaves the ramp.
+  for (let i = 0; i < 2; i++) {
+    const leg = i ? a.leftLeg : a.rightLeg;
+    const shin = leg === a.leftLeg ? a.leftShin : a.rightShin;
+    const forward = -0.41 * (Math.sin(leg.rotation.x) + Math.sin(leg.rotation.x + shin.rotation.x));
+    const z = (a.root.position.z + forward * Math.cos(a.root.rotation.y)) / AMAH;
+    leg.position.y += sheniRampY(z) * AMAH - a.root.position.y;
+  }
+}
 
-      if (esrogInst) {
-        // Anchor the realistic-sized golden esrog (pitam upright) inside the actor's LEFT hand palm (Sukkah 37b, SA OC 651:2).
-        getForearmPalmWorldPos(p.leftForearm, _partPos);
-        _partQuat.setFromEuler(_partEuler.set(0.08, yaw + 0.4, -0.06, 'YXZ'));
-        _partMat.compose(_partPos, _partQuat, _partScale.set(0.48, 0.48, 0.48));
-        esrogInst.setMatrixAt(i, _partMat);
-      }
+function reactToPour(a: StoryActorRig, t: number, i: number, shocked: boolean): void {
+  const local = t - (shocked ? 4.52 + (i * 17 % 11) * 0.098 : 0);
+  const startle = shocked ? ease(local, 0, 0.32) : 0;
+  const lean = shocked ? ease(local, 0.24, 0.85) : 0;
+  const gesture = lean * (0.5 + 0.5 * Math.sin(3.1 * local + a.phase));
+  // Three out-and-back motions followed by a pause. Neighbours begin on different beats.
+  const phase = (t * (0.84 + (i % 4) * 0.04) + a.phase) % 4;
+  const wave = phase < 3 ? Math.sin(phase * Math.PI) ** 2 : 0;
+  const lift = wave * (1 - startle);
+  const turn = (i % 2 ? 1 : -1) * (shocked ? 0.31 * (1 - startle) : 0.12 * Math.sin(t + a.phase));
+  a.torso.rotation.set(0.07 * lift + 0.24 * lean - 0.1 * startle, turn, 0.04 * gesture);
+  a.head.rotation.set(-0.17 - 0.1 * startle, turn * 0.5, 0);
+  a.rightArm.rotation.set(-0.64 - 0.56 * lift + 0.51 * startle - 0.22 * gesture, 0, -0.16 - 0.24 * lean);
+  a.rightForearm.rotation.x = -1.29 + 0.59 * startle + 0.4 * lift;
+  a.leftArm.rotation.set(-0.6 - 0.52 * lift - (i % 3 ? 0.93 : 0.2) * gesture, 0, 0.14);
+  a.leftForearm.rotation.x = -1.26 + 0.43 * lift + 0.98 * gesture;
+}
+
+function throwEsrog(a: StoryActorRig, age: number, i: number): void {
+  const gather = ease(age, -0.68, -0.53) - ease(age, -0.42, -0.24);
+  const load = ease(age, -0.45, -0.18);
+  const hips = ease(age, -0.23, -0.03);
+  const drive = ease(age, -0.16, 0.035);
+  const whip = ease(age, -0.1, 0.01);
+  const follow = ease(age, 0, 0.26);
+  const recover = ease(age, 0.28, 0.98);
+  const point = recover * (0.72 + 0.28 * Math.sin(age * (2.4 + i % 3) + a.phase));
+  const waiting = (1 - ease(age, -1.08, -0.68)) * Math.sin(age * 2.9 + a.phase);
+  const twist = 0.21 * waiting + (0.52 + (i % 4) * 0.06) * (-load + 1.64 * drive - 0.64 * recover);
+  a.torso.rotation.set(-0.14 * load + 0.36 * drive + 0.12 * follow - 0.21 * recover,
+    twist, -0.11 * load + 0.2 * drive - 0.09 * recover);
+  a.head.rotation.set(-0.16 - 0.17 * drive + 0.13 * recover, -0.75 * twist, 0);
+  a.torso.position.z = -0.085 * load + 0.18 * hips - 0.07 * recover;
+  a.torso.position.y = HIP_PIVOT_Y - 0.04 * (load - hips) - 0.025 * (follow - recover);
+  a.leftLeg.rotation.x = -0.26 * load + 0.14 * recover;
+  a.leftShin.rotation.x = 0.18 * (load - hips) + 0.09 * (drive - recover);
+  a.rightLeg.rotation.x = -0.13 * load + 0.31 * hips - 0.12 * recover;
+  a.rightShin.rotation.x = 0.32 * (load - hips) + 0.16 * (follow - recover);
+  a.rightArm.rotation.set(-0.54 + 0.28 * waiting - 0.34 * gather - 2.64 * load + 1.15 * drive + 1.19 * follow - 0.75 * point,
+    -0.39 * load + 0.21 * drive + 0.18 * recover, 0.23 * gather - 0.68 * load + 0.53 * drive + 0.7 * follow - 0.66 * recover);
+  a.rightForearm.rotation.set(-1.05 - 0.27 * load + 1.16 * whip - 0.34 * follow + 0.29 * point, 0, 0.24 * gather);
+  a.leftArm.rotation.set(-0.54 - 0.36 * waiting - 0.34 * gather - 0.63 * load + 0.78 * drive, 0, -0.23 * gather + 0.45 * load - 0.27 * recover);
+  a.leftForearm.rotation.set(-1.05 + 0.36 * load - 0.53 * drive, 0, -0.24 * gather);
+  // Bring the palms back together for the return of the lulav before gesturing.
+  const take = ease(age, 0.28, 0.56) - ease(age, 0.76, 0.98);
+  if (take > 0) {
+    for (const arm of [a.rightArm, a.leftArm, a.rightForearm, a.leftForearm]) {
+      const side = arm === a.rightArm || arm === a.rightForearm ? 1 : -1;
+      const upper = arm === a.rightArm || arm === a.leftArm;
+      arm.rotation.set(mix(arm.rotation.x, upper ? -0.88 : -1.05, take),
+        arm.rotation.y * (1 - take), mix(arm.rotation.z, side * (upper ? 0.23 : 0.24), take));
     }
-    lulavInst.instanceMatrix.needsUpdate = true;
-    if (esrogInst) esrogInst.instanceMatrix.needsUpdate = true;
+  }
+}
+
+function recoilFromVolley(a: StoryActorRig, t: number): void {
+  const snap = ease(t, 0.62, 0.95);
+  const shield = ease(t, 1.22, 2.23);
+  const first = ease(t, 1.65, 2.61);
+  const next = ease(t, 2.81, 3.74);
+  const last = ease(t, 4.8, 5.59);
+  const release = ease(t, ESROG_DROP, 6.01);
+  const recover = ease(t, 9.8, 12.8);
+  const flinch = ease(t, 2.34, 2.57) - ease(t, 2.63, 3.2) + ease(t, 4.74, 4.94) - ease(t, 5, 5.55);
+  const step = (first + next + last) / 3;
+  const stride = Math.sin(step * Math.PI * 3);
+  const brace = ease(t, 6.26, 6.53) - ease(t, 6.58, 7.17) + ease(t, 8.72, 8.96) - ease(t, 9.1, 9.63);
+  a.root.position.set((-24.4 + 1.48 * step) * AMAH, altarTopY * AMAH, (10.9 - 1.03 * step) * AMAH);
+  a.root.rotation.y = -0.25 + 1.31 * ease(t, 0.76, 1.58) - 0.36 * shield;
+  a.head.rotation.set(0.4 - 0.6 * snap + 0.58 * shield - 0.35 * recover, 0.7 * (snap - shield) + 0.23 * flinch, -0.1 * shield);
+  a.torso.rotation.set(0.12 - 0.23 * snap + 0.57 * shield + 0.16 * flinch + 0.11 * brace - 0.31 * recover,
+    0.35 * snap - 0.68 * shield + 0.35 * recover, -0.13 * shield + 0.18 * flinch);
+  a.torso.position.y = HIP_PIVOT_Y - 0.055 * (shield - recover) - 0.04 * flinch;
+  a.leftLeg.rotation.x = -0.17 * stride;
+  a.rightLeg.rotation.x = 0.17 * stride;
+  a.leftShin.rotation.x = Math.max(0, stride) * 0.35;
+  a.rightShin.rotation.x = Math.max(0, -stride) * 0.35;
+  a.rightArm.rotation.set(-0.3 - 0.55 * snap - 0.84 * shield + 0.7 * release - 0.35 * brace + 0.52 * recover, 0, -0.36 * shield);
+  a.rightForearm.rotation.set(-0.35 - 0.75 * shield - 0.29 * release + 0.97 * recover, 0, 0.28 * shield);
+  a.leftArm.rotation.set(-0.21 - 0.96 * snap - 0.77 * shield + 1.14 * recover, 0, 0.32 * shield);
+  a.leftForearm.rotation.set(-0.48 - 1.16 * shield + 0.74 * recover, 0, -0.93 * shield + 0.67 * recover);
+}
+
+/** A single instanced fruit follows each pair of hands, then a ballistic arc and two diminishing bounces.
+ * Sample the actual release pose once so jumping over a frame (or seeking backwards) cannot detach the fruit. */
+function nisuchCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryActorRig[], target?: StoryActorRig) {
+  const lulavim = new THREE.InstancedMesh(getLulavGeo(geo), mats.propVertexColor, actors.length);
+  const fruit = new THREE.InstancedMesh(getEsrogGeo(geo), mats.esrog, actors.length);
+  lulavim.name = 'nisuch-lulavim';
+  fruit.name = 'nisuch-esrogim';
+  for (const inst of [lulavim, fruit]) {
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    inst.frustumCulled = false;
+  }
+  // Most first contacts are on the hearth or the paving east of the ramp. For glancing
+  // blows sample the moving shoulder at the time of arrival, just as we sample the palm.
+  const contacts: readonly (readonly [number, number] | 'shoulder' | 'horn')[] = [
+    'shoulder', [-23.1, 11.98], [6.5, 25.7], [-22.25, 11.22],
+    [-24.12, 13.91], [-20.96, 11.91], 'horn', [-25.31, 13.51],
+    'shoulder', [-24.41, 13.45], [8.5, 30.6], [-23.52, 12.96],
+    [-25.69, 10.85], [-23.38, 11.31], [6.5, 33.64], [-21.48, 13.81],
+    [-24.12, 11.68], 'shoulder', [4.5, 36.68], [-24.92, 13.94],
+    [-22.12, 13.88], [-23.07, 13.79], [8.5, 39.72], [-25.32, 11.68],
+  ];
+  const flights = target ? actors.map((a, i) => {
+    throwEsrog(a, 0, i);
+    a.root.updateMatrixWorld(true);
+    const from = getForearmPalmWorldPos(a.rightForearm, new THREE.Vector3());
+    const contact = contacts[i]!;
+    const [release, flight] = ESROG_VOLLEY[i]!;
+    const floor = (typeof contact !== 'string' && contact[0] > 0 ? 16.04 : altarTopY) * AMAH + CITRON_RADIUS;
+    const to = new THREE.Vector3(), run = new THREE.Vector3();
+    if (contact === 'horn') {
+      to.set(SW_HORN.x + 0.18, floor + 0.4, SW_HORN.z + 0.075);
+      run.set(0.61, 0, -0.19);
+    } else if (contact === 'shoulder') {
+      recoilFromVolley(target, release + flight);
+      target.root.updateMatrixWorld(true);
+      to.set(0.12, 0.43, 0.13).applyMatrix4(target.torso.matrixWorld);
+      run.set(0.32 + i * 0.014, 0, i === 0 ? 0.23 : i === 8 ? 0.69 : 0.33);
+    } else {
+      to.set(contact[0] * AMAH, floor, contact[1] * AMAH);
+      run.set(-0.22 - i % 5 * 0.068, 0, -0.19 - (i % 3) * 0.075);
+    }
+    const down = (from.y - to.y) / flight + 0.5 * GRAVITY * flight;
+    const up = contact === 'shoulder' ? 0.68 : down * (contact === 'horn' ? 0.18 : 0.28);
+    const first = (up + Math.sqrt(up * up + 2 * GRAVITY * (to.y - floor))) / GRAVITY;
+    const second = 2 * (GRAVITY * first - up) * 0.36 / GRAVITY;
+    return { from, to, run, floor, release, flight, up, first, second };
+  }) : [];
+  const left = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
+  const animate = (t: number) => {
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i]!;
+      const f = flights[i];
+      const age = f ? t - f.release : -1;
+      const pass = ease(age, -0.54, -0.43) - ease(age, 0.58, 0.74);
+      getForearmPalmWorldPos(a.leftForearm, left);
+      getForearmPalmWorldPos(a.rightForearm, right);
+      _partPos.lerpVectors(right, left, pass);
+      _partQuat.setFromEuler(_partEuler.set(0.12 + 0.09 * Math.sin(t * 3.4 + a.phase),
+        a.baseYaw, 0.07 * Math.sin(t * 2.4 + a.phase) - 0.22 * pass, 'YXZ'));
+      up.set(0, 1, 0).applyQuaternion(_partQuat);
+      _partPos.addScaledVector(up, -0.18);
+      _partMat.compose(_partPos, _partQuat, _partScale.setScalar(1));
+      lulavim.setMatrixAt(i, _partMat);
+      let pitch = 0, yaw = a.baseYaw;
+      if (!f || age < 0) {
+        _partPos.lerpVectors(left, right, pass);
+        _partPos.y += 0.07 * Math.sin(pass * Math.PI);
+      } else if (age < f.flight) {
+        _partPos.lerpVectors(f.from, f.to, age / f.flight);
+        _partPos.y += 0.5 * GRAVITY * age * (f.flight - age);
+        pitch = age * (8 + i % 6);
+        yaw += age * 4;
+      } else {
+        const dt = age - f.flight;
+        const settle = Math.min(1, dt / (f.first + f.second + 0.32));
+        _partPos.copy(f.to).addScaledVector(f.run, 1 - (1 - settle) ** 2);
+        if (dt < f.first) _partPos.y += dt * (f.up - 0.5 * GRAVITY * dt);
+        else {
+          const b = Math.min(f.second, dt - f.first);
+          _partPos.y = f.floor + 0.5 * GRAVITY * b * (f.second - b);
+        }
+        const impact = f.flight * (8 + i % 6);
+        pitch = mix(impact, Math.ceil(impact / Math.PI) * Math.PI + Math.PI / 2, 1 - (1 - settle) ** 2);
+        yaw += f.flight * 4 + settle * 2;
+      }
+      _partQuat.setFromEuler(_partEuler.set(pitch, yaw, 0, 'YXZ'));
+      _partMat.compose(_partPos, _partQuat, _partScale.setScalar(CITRON_SCALE));
+      fruit.setMatrixAt(i, _partMat);
+    }
+    lulavim.instanceMatrix.needsUpdate = fruit.instanceMatrix.needsUpdate = true;
   };
-  return { lulavInst, esrogInst, updateProps };
+  return { lulavim, fruit, animate };
+}
+
+function nisuchLiquid(wine = false): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    color: wine ? 0x890b22 : 0x9ee6ff, emissive: wine ? 0x370311 : 0x367fa7,
+    emissiveIntensity: 0.3, roughness: 0.11, transparent: true, opacity: wine ? 0.91 : 0.76, depthWrite: false,
+  });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  return mat;
+}
+
+/** Bend the rings of one indexed cylinder in place. The mouth follows the wrist, the end stays on the stone or in the bowl. */
+function nisuchPour(
+  group: THREE.Group, geo: GeoPool, stream: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>,
+  flask: THREE.Group, end: THREE.Vector3, start: number, dispose: (fn: () => void) => void,
+) {
+  const spout = flask.getObjectByName('spout-anchor')!;
+  const onStone = start === 4.5;
+  const from = new THREE.Vector3();
+  const position = stream.geometry.getAttribute('position');
+  const rest = position.array.slice();
+  if (position instanceof THREE.BufferAttribute) position.setUsage(THREE.DynamicDrawUsage);
+  stream.frustumCulled = false;
+  const pool = new THREE.Mesh(geo.circle(onStone ? 0.32 : 0.112, 24), stream.material);
+  const ripple = new THREE.Mesh(geo.torus(onStone ? 0.18 : 0.09, 0.003, 5, 24), stream.material);
+  pool.rotation.x = ripple.rotation.x = -Math.PI / 2;
+  pool.position.copy(end);
+  ripple.position.copy(end).y += 0.004;
+  const mist = new THREE.InstancedMesh(geo.sphere(0.005, 5, 4), stream.material, 12);
+  mist.frustumCulled = false;
+  group.add(stream, pool, ripple, mist);
+  dispose(() => { mist.dispose(); stream.geometry.dispose(); stream.material.dispose(); });
+  return (t: number) => {
+    const age = t - start;
+    const flowing = age >= 0 && t < 13;
+    stream.visible = mist.visible = ripple.visible = flowing;
+    pool.visible = age >= 0 && (onStone || flowing);
+    if (age < 0) return;
+    const spread = onStone ? 0.14 + 0.86 * ease(age, 0, 6.7) : 1;
+    pool.scale.set(spread, spread * (onStone ? 0.7 : 1), 1);
+    if (!flowing) return;
+    // The vessel is staged in the overlay, whose matrix the host resets to base scale for each update.
+    spout.getWorldPosition(from);
+    const pulse = 1 + 0.06 * Math.sin(age * 16);
+    for (let i = 0; i < position.count; i++) {
+      const k = i * 3;
+      const u = 0.5 - rest[k + 1]!;
+      position.setXYZ(i, mix(from.x, end.x, u) + rest[k]! * pulse,
+        mix(from.y, end.y, u * (0.28 + 0.72 * u)), mix(from.z, end.z, u) + rest[k + 2]! * pulse);
+    }
+    position.needsUpdate = true;
+    ripple.scale.setScalar((0.2 + 0.8 * ((age * 3) % 1)) * spread);
+    for (let i = 0; i < mist.count; i++) {
+      const u = (age * 4 + i * 0.618) % 1;
+      const r = u * (onStone ? 0.15 : 0.073);
+      _partMat.makeTranslation(end.x + r * Math.cos(i * 2.4), end.y + 0.24 * u * (1 - u), end.z + r * Math.sin(i * 2.4));
+      mist.setMatrixAt(i, _partMat);
+    }
+    mist.instanceMatrix.needsUpdate = true;
+  };
+}
+
+/** The same flask leaves the palm, falls onto its side, skips once and rolls to a stop. */
+function tumbleFlask(a: StoryActorRig, flask: THREE.Group) {
+  recoilFromVolley(a, ESROG_DROP);
+  a.root.updateMatrixWorld(true);
+  const release = a.handHold.getWorldPosition(new THREE.Vector3());
+  const restingY = altarTopY * AMAH + 0.125 * 0.58 + 0.04 * 0.58;
+  const fall = Math.sqrt(2 * (release.y - restingY) / GRAVITY);
+  const startRot = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.45, a.root.rotation.y, 0, 'YXZ'));
+  const side = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0.45, 0, 'YXZ'));
+  return (t: number) => {
+    const dt = t - ESROG_DROP;
+    if (dt < 0) {
+      flask.position.setFromMatrixPosition(a.handHold.matrixWorld);
+      flask.rotation.set(mix(2.76, 0.45, ease(t, 0.55, 1.64)), a.root.rotation.y, 0, 'YXZ');
+      return;
+    }
+    const bounce = clamp(dt - fall, 0, 0.29);
+    const roll = 1 - (1 - clamp((dt - fall) / 1.1, 0, 1)) ** 2;
+    flask.position.copy(release);
+    flask.position.y -= 0.5 * GRAVITY * (Math.min(dt, fall) ** 2 - bounce * (0.29 - bounce));
+    flask.position.x -= 0.53 * Math.min(dt, fall) + 0.34 * roll;
+    flask.position.z += 0.31 * Math.min(dt, fall) + 0.16 * roll;
+    flask.quaternion.slerpQuaternions(startRot, side, Math.min(1, dt / fall));
+    flask.rotateY(-Math.PI * 2 * roll);
+  };
 }
 
 /**
@@ -2190,7 +2453,7 @@ export function createStoryStage(): StoryStageController {
       zA: number,
       lookX: number,
       lookZ: number,
-      action: ActorAction,
+      action: ActorAction | 'kneel_place_salt',
       opts: {
         label?: BilingualText;
         labelId?: string;
@@ -2211,6 +2474,8 @@ export function createStoryStage(): StoryStageController {
         climb?: StairWay;
       } = {},
     ): StoryActorRig => {
+      // Legacy placement key retained for the existing horn-clearance check. Both legs stay planted.
+      if (action === 'kneel_place_salt') action = 'stand_place_salt';
       const rig = buildStoryActor(humanBank, role, action, opts.phase ?? actors.length * 0.9, opts.elder, opts.dress, opts.seed);
       const p0: Vec3 = opts.fixedY !== undefined ? [xA, opts.fixedY, zA] : standAt(xA, zA);
       rig.root.position.set(p0[0] * AMAH, p0[1] * AMAH, p0[2] * AMAH);
@@ -3521,490 +3786,296 @@ export function createStoryStage(): StoryStageController {
     // (Mishnah Sukkah 4:9 · Sukkah 48b · Tosefta Sukkah 3:16 — Bayis Sheni before Herod)
     // All lay pilgrims stand strictly in Ezras Yisrael (x >= 14, y = 13.54, Keilim 1:8–9)!
     // =========================================================================
-    if (sceneId === 'esrog_water_gate') {
-      replaceExhibits('Bayis Sheni before Herod', 'ramp-2');
-      // Officiating Kohen walking straight through the open Sha'ar HaMayim portal (-20, 67.5) carrying the 3-log golden flask!
-      const flaskKohen = place('kohen_white', -20, 67.5, -16, 48, 'hold_flask_high', {
-        label: { en: 'Golden Flask of Shiloach Water', he: 'צלוחית הזהב ממעיין השילוח' },
-        walkTo: [-16, 50],
-        walkDur: 10,
-        fixedY: 16.04,
-      });
-      flaskKohen.handHold.add(buildGoldenFlaskProp(mats, geo));
-
-      // Two Kohanim blasting silver trumpets (Tekiah-Teruah-Tekiah) flanking Sha'ar HaMayim!
-      for (const [idx, [tx, tz]] of ([[-24.5, 62], [-15.5, 62]] as const).entries()) {
-        const tr = place('kohen_white', tx, tz, -20, 42, 'blow_trumpet', {
-          label: idx === 0 ? { en: 'Trumpeters at Sha’ar HaMayim', he: 'תוקעי החצוצרות בשער המים' } : undefined,
-          fixedY: 16.04,
+    if (sceneId.startsWith('esrog_')) {
+      replaceExhibits('Bayis Sheni before Herod', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2',
+        'wash-east', 'wash-south', 'blessing-1', 'blessing--1', 'service-1', 'service--1', 'silver-1', 'silver--1', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3',
+        'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3', 'entry-1', 'entry--1');
+      const gate = sceneId === 'esrog_water_gate';
+      const ascent = sceneId === 'esrog_kevesh_ascent';
+      const defiance = sceneId === 'esrog_feet_pour';
+      const volley = sceneId === 'esrog_pelted';
+      const finale = sceneId === 'esrog_hagbah_yadecha';
+      const effects: ((t: number) => void)[] = [];
+      const fitPriestRobe = (a: StoryActorRig) => {
+        const garment = a.root.children.find(o => o instanceof THREE.SkinnedMesh && o.material === humanBank.clothMat);
+        if (!(garment instanceof THREE.SkinnedMesh)) return;
+        garment.geometry = geo.get('nisuch-robe:' + garment.geometry.uuid, () => {
+          const g = garment.geometry.clone();
+          weightNisuchRobe(g);
+          return g;
         });
-        tr.head.add(buildLipTrumpetProp(mats, geo));
-      }
-
-      // Joyful Sukkos pilgrims strictly inside southern Ezras Yisrael (x in [14.8, 20.5], y = 13.54) waving Lulav (RIGHT) & Esrog (LEFT)!
-      const crowdSpots: readonly [number, number][] = [
-        [15.0, 46.5], [16.5, 50.5], [15.5, 54.5], [17.0, 58.5],
-        [18.8, 48.0], [20.0, 52.0], [19.2, 56.0], [20.4, 60.0],
-      ];
-      const pilgrims = crowdSpots.map(([px, pz], i) =>
-        place('pilgrim_ezra', px, pz, -18, 54, 'cheer', {
-          label: i === 1 ? { en: 'Pilgrims in Ezras Yisrael (Lulav & Esrog)', he: 'עולי הרגל בעזרת ישראל בלולב ואתרוג' } : undefined,
-          seed: i + 1,
-        }),
-      );
-      const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
-      group.add(lulavInst);
-      sceneInstanced.push(lulavInst);
-      if (esrogInst) {
-        group.add(esrogInst);
-        sceneInstanced.push(esrogInst);
-      }
-      fxUpdate = (elapsed) => {
-        updateProps(elapsed);
       };
-      update(0, 0);
-      return;
-    }
+      fxUpdate = (_, t) => { for (const animate of effects) animate(t); };
+      const bowlZ = 12.35;
+      if (!gate) putObj(buildSefalimPair(mats, geo), -25, bowlZ, 0, altarTopY);
 
-    if (sceneId === 'esrog_feet_pour') {
-      // Suppress ambient Ezra Kohanim on the Mizbeach/Kiyor/Kevesh during the libation controversy.
-      replaceExhibits('Bayis Sheni before Herod', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'wash-east', 'wash-south');
-      // Scaled pair of silver Sefalim bowls at the SW corner of the Bayis Sheni Mizbeach
-      const sefalim = buildSefalimPair(mats, geo);
-      putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
-      const sefalimAnchor = new THREE.Object3D();
-      sefalimAnchor.position.set(-24.4 * AMAH, altarTopY * AMAH + 0.02, 13.0 * AMAH);
-      group.add(sefalimAnchor);
-      labels.push({
-        id: 'nisuch-sefalim',
-        text: { en: 'Silver Sefalim (Water & Wine Bowls)', he: 'שני ספלי הכסף לניסוך' },
-        target: sefalimAnchor,
-        yOffsetM: 0.42,
-      });
-
-      // The Tzeduki Kohen deliberately tilting the golden flask steeply DOWNWARD onto his own feet!
-      const sadducee = place('kohen_white', -24.4, 10.6, -26.8, 14.5, 'pour_feet', {
-        label: { en: 'The Tzeduki Kohen Pouring on His Feet', he: 'הכהן הצדוקי מנסך על גבי רגליו' },
-        fixedY: altarTopY,
-      });
-      const tiltedFlask = buildGoldenFlaskProp(mats, geo);
-      tiltedFlask.rotation.x = Math.PI * 1.12;
-      const spoutAnchor = tiltedFlask.getObjectByName('spout-anchor')!;
-      sadducee.handHold.add(tiltedFlask);
-
-      // Continuous translucent pouring water stream anchored LIVE from spout to feet + subtle splash ripple.
-      const tzedukiStreamGeo = new THREE.CylinderGeometry(0.014, 0.022, 1.0, 10, 8, false);
-      const tzedukiStreamMat = new THREE.MeshStandardMaterial({
-        color: 0xaeeeff,
-        emissive: 0x3a88aa,
-        emissiveIntensity: 0.25,
-        roughness: 0.08,
-        metalness: 0.05,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      });
-      const tzedukiStream = new THREE.Mesh(tzedukiStreamGeo, tzedukiStreamMat);
-      tzedukiStream.frustumCulled = false;
-      addCleanup(() => { tzedukiStreamGeo.dispose(); tzedukiStreamMat.dispose(); });
-      group.add(tzedukiStream);
-
-      // Expanding water splash ring directly at his feet on the whitewashed Mizbeach top
-      const puddle = new THREE.Mesh(geo.circle(0.36, 16), tzedukiStreamMat);
-      puddle.rotation.x = -Math.PI / 2;
-      puddle.position.set(-24.55 * AMAH, (altarTopY + 0.04) * AMAH, 10.85 * AMAH);
-      group.add(puddle);
-
-      // Outraged pilgrims strictly in southern Ezras Yisrael (x >= 14, y = 13.54) with clear diagonal sightlines!
-      const crowdSpots: readonly [number, number][] = [
-        [15.0, 46.5], [16.5, 50.5], [15.5, 54.5], [17.0, 58.5],
-        [19.0, 48.0], [20.5, 52.0], [19.5, 56.0], [21.0, 60.0],
-      ];
-      const pilgrims = crowdSpots.map(([px, pz], i) =>
-        place('pilgrim_ezra', px, pz, -25, 12, 'cheer', {
-          label: i === 1 ? { en: 'Outraged Pilgrims Calling “Hagbah Yadecha!”', he: 'קהל עזרת ישראל קורא ״הגבה ידך!״' } : undefined,
-          seed: i + 1,
-        }),
-      );
-      const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
-      group.add(lulavInst);
-      sceneInstanced.push(lulavInst);
-      if (esrogInst) {
-        group.add(esrogInst);
-        sceneInstanced.push(esrogInst);
-      }
-
-      const startM = new THREE.Vector3();
-      const endM = new THREE.Vector3(-24.55 * AMAH, altarTopY * AMAH + 0.04, 10.85 * AMAH);
-      const streamDir = new THREE.Vector3();
-      const streamUp = new THREE.Vector3(0, 1, 0);
-      fxUpdate = (elapsed) => {
-        updateProps(elapsed);
-        sadducee.root.updateMatrixWorld(true);
-        spoutAnchor.getWorldPosition(startM);
-        streamDir.subVectors(endM, startM);
-        const len = Math.max(0.05, streamDir.length());
-        tzedukiStream.position.copy(startM).addScaledVector(streamDir, 0.5);
-        tzedukiStream.quaternion.setFromUnitVectors(streamUp, streamDir.normalize());
-        const pulse = 1.0 + 0.10 * Math.sin(elapsed * 14.0);
-        tzedukiStream.scale.set(pulse, len, pulse);
-        const ps = 0.88 + 0.16 * Math.sin(elapsed * 4.5);
-        puddle.scale.set(ps, ps, 1);
-      };
-      update(0, 0);
-      return;
-    }
-
-    if (sceneId === 'esrog_pelted') {
-      // Suppress ambient Ezra Kohanim calmly standing on the Mizbeach/Kiyor/Kevesh during the storm of esrogim!
-      replaceExhibits('Bayis Sheni before Herod', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'wash-east', 'wash-south');
-      // Silver Sefalim + chipped SW horn anchored at exact SW horn center (-26.833, 13.833) + dropped golden flask
-      const sefalim = buildSefalimPair(mats, geo);
-      putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
-
-      const chippedHorn = buildSwHornPatch(mats, geo, false);
-      putObj(chippedHorn, -26.833, 13.833, 0, altarTopY);
-      chippedHorn.visible = false;
-      const hornLabelAnchor = new THREE.Object3D();
-      hornLabelAnchor.position.set(-27.08 * AMAH, (altarTopY + 0.58) * AMAH, 14.08 * AMAH);
-      group.add(hornLabelAnchor);
-      labels.push({
-        id: 'sw-horn-chipped',
-        text: { en: 'SW Horn Chipped in the Storm (Sukkah 48b)', he: 'פגימת קרן המזבח ברגימת האתרוגים' },
-        target: hornLabelAnchor,
-        yOffsetM: 0.42,
-      });
-
-      const droppedFlaskWrap = new THREE.Group();
-      const droppedFlask = buildGoldenFlaskProp(mats, geo);
-      droppedFlask.rotation.set(Math.PI / 2, 0.4, 0.5);
-      droppedFlaskWrap.add(droppedFlask);
-      const restFlaskY = altarTopY + (0.125 * 0.58) / AMAH;
-      putObj(droppedFlaskWrap, -23.6, 10.7, 0.0, restFlaskY);
-      droppedFlaskWrap.visible = false;
-
-      // The Tzeduki Kohen recoiling & shielding himself on the SW corner of the Mizbeach!
-      place('kohen_white', -24.4, 11.2, 16, 50, 'shield_recoil', {
-        label: { en: 'The Tzeduki Kohen Pelted with Esrogim', he: 'הכהן הצדוקי נרגם באתרוגים' },
-        fixedY: altarTopY,
-      });
-
-      // 14 pilgrims strictly in southern Ezras Yisrael (x in [15.0, 22.5], y = 13.54, Keilim 1:8-9)
-      // hurling long parabolic arcs cleanly over the Azarah to the SW horn (zero Ezras Kohanim trespass)!
-      const throwSpots: readonly [number, number][] = [
-        [15.0, 44.0], [16.5, 46.5], [15.2, 49.0], [17.0, 51.5], [15.5, 54.0], [17.2, 56.5], [15.8, 59.0],
-        [19.2, 45.5], [20.8, 48.5], [19.5, 51.5], [21.2, 54.5], [19.8, 57.5], [22.0, 50.0], [22.5, 56.0],
-      ];
-      // Second Temple Judean cloth dyes safely applied ONLY to garment cloth vertices (zero skin/hair/stripe tint!).
-      const PILGRIM_DYE_TINTS: readonly [number, number, number][] = [
-        [0.74, 0.62, 0.48],
-        [0.92, 0.88, 0.78],
-        [0.54, 0.59, 0.67],
-        [0.82, 0.68, 0.44],
-        [0.58, 0.63, 0.48],
-        [0.70, 0.52, 0.44],
-      ];
-      const dyedClothGeos = new Map<string, THREE.BufferGeometry>();
-      const throwers = throwSpots.map(([px, pz], i) => {
-        const rig = place('pilgrim_ezra', px, pz, -25.0, 12.0, 'hurl_esrog', {
-          label: i === 2 ? { en: 'Pilgrims in Ezras Yisrael Hurling Esrogim', he: 'עולי הרגל בעזרת ישראל רוגמים באתרוגים' } : undefined,
-          phase: i * 0.43,
-          seed: i + 1,
+      if (sceneId === 'esrog_salt_horn') {
+        // Sukkah 48b. There is no libation while the stone is blemished.
+        const saltHorn = buildSwHornPatch(mats, geo, true);
+        putObj(saltHorn, -26.833, 13.833, 0, altarTopY);
+        const recess = saltHorn.getObjectByName('sw-horn-chip-recess')!;
+        const salt = saltHorn.getObjectByName('sodom-salt-block')!;
+        labels.push({ id: 'sodom-salt-horn', text: { en: 'Salt for the honor of the altar', he: 'בול של מלח לכבוד המזבח' },
+          target: salt, yOffsetM: 0.25 });
+        const repairer = place('kohen_white', -25.9, 12.9, -26.833, 13.833, 'kneel_place_salt', {
+          fixedY: altarTopY, seed: 4,
         });
-        applySafeClothTint(rig.root, humanBank.clothMat, PILGRIM_DYE_TINTS[i % PILGRIM_DYE_TINTS.length]!, dyedClothGeos, (g) => addCleanup(() => g.dispose()), 'multiply');
-        return rig;
-      });
-      // Throwers temporarily hold lulav in LEFT hand while hurling esrogim with dominant RIGHT hand (Sukkah 37b).
-      const { lulavInst, updateProps } = buildInstancedCrowdProps(mats, geo, throwers, false, 'left');
-      group.add(lulavInst);
-      sceneInstanced.push(lulavInst);
-
-      const THROW_FREQ = 0.85;
-      const CYCLE_SEC = 1 / THROW_FREQ;
-      const RELEASE_CYC = 0.44;
-      const FLIGHT_SEC = 1.15;
-      const BOUNCE_SEC = 0.40;
-      const TOTAL_AIR_SEC = FLIGHT_SEC + BOUNCE_SEC;
-      const flyingCount = throwers.length * 2;
-      const fallenSpots: readonly [number, number, number, number][] = [
-        // Fallen esrogim scattered atop the Mizbeach around the SW corner & horn (clear of scaled west sefel!)
-        [-26.2, altarTopY + 0.08, 12.9, 0.3], [-25.6, altarTopY + 0.08, 13.3, 1.1], [-24.0, altarTopY + 0.08, 13.0, 2.0],
-        [-25.3, altarTopY + 0.08, 11.6, 0.7], [-24.1, altarTopY + 0.08, 11.9, 1.8], [-23.4, altarTopY + 0.08, 12.7, 2.5],
-        [-26.0, altarTopY + 0.08, 11.0, 0.2], [-25.0, altarTopY + 0.08, 10.2, 1.4], [-23.8, altarTopY + 0.08, 10.1, 2.9],
-        [-22.6, altarTopY + 0.08, 11.4, 0.9], [-24.5, altarTopY + 0.08, 13.4, 1.6], [-23.0, altarTopY + 0.08, 13.2, 2.2],
-        [-26.4, altarTopY + 0.08, 11.9, 0.5], [-25.8, altarTopY + 0.08, 10.5, 1.9], [-22.1, altarTopY + 0.08, 12.9, 2.7],
-        [-24.2, altarTopY + 0.08, 9.6, 1.0],
-        // Fallen esrogim scattered on the Azarah stone pavement below
-        [-29.2, 16.12, 17.5, 0.4], [-27.6, 16.12, 18.2, 1.3], [-25.8, 16.12, 17.8, 2.1],
-        [-24.2, 16.12, 18.5, 0.8], [-31.0, 16.12, 18.8, 1.7], [-28.5, 16.12, 21.8, 2.4],
-        [-32.2, 16.12, 22.4, 0.6], [-26.2, 16.12, 22.6, 1.5], [-30.0, 16.12, 26.2, 2.8],
-        [-33.8, 16.12, 25.8, 1.1], [-27.4, 16.12, 27.0, 0.3], [-31.5, 16.12, 17.2, 2.0],
-      ];
-      const PAVEMENT_Y = 16.12;
-      const fallenOnGround: readonly [number, number, number, number][] = fallenSpots.map(([fx, fy, fz, r]) =>
-        fy === PAVEMENT_Y ? [fx, standAt(fx, fz)[1] + 0.08, fz, r] as const : [fx, fy, fz, r] as const);
-      const totalEsrogim = flyingCount + fallenSpots.length;
-      const esrogSwarm = new THREE.InstancedMesh(getEsrogGeo(geo), mats.esrog, totalEsrogim);
-      esrogSwarm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      esrogSwarm.frustumCulled = false;
-      group.add(esrogSwarm);
-      sceneInstanced.push(esrogSwarm);
-
-      const releaseHandsM = throwers.map((tr) => {
-        tr.torso.rotation.set(0.12, 0, 0);
-        tr.rightArm.rotation.set(-2.185, 0, 0);
-        tr.rightForearm.rotation.set(-0.35, 0, 0);
-        tr.root.updateMatrixWorld(true);
-        const posM = new THREE.Vector3();
-        getForearmPalmWorldPos(tr.rightForearm, posM);
-        return posM;
-      });
-
-      const flights = Array.from({ length: flyingCount }, (_, idx) => {
-        const throwerIdx = idx >> 1;
-        const slot = idx & 1;
-        const p0M = releaseHandsM[throwerIdx]!;
-        const s1 = Math.sin(idx * 12.9898) * 43758.5453;
-        const r1 = s1 - Math.floor(s1);
-        const s2 = Math.sin((idx + 17) * 78.233) * 43758.5453;
-        const r2 = s2 - Math.floor(s2);
-        const s3 = Math.sin((idx + 53) * 39.346) * 43758.5453;
-        const r3 = s3 - Math.floor(s3);
-        const aimHorn = idx % 5 === 0;
-        const tx = aimHorn ? -27.1 + (r1 - 0.5) * 0.6 : -24.5 + (r1 - 0.5) * 2.8;
-        const ty = altarTopY + (aimHorn ? 0.65 + r2 * 0.5 : 0.8 + r2 * 2.0);
-        const tz = aimHorn ? 14.0 + (r3 - 0.5) * 0.6 : 11.6 + (r3 - 0.5) * 2.2;
-        const bx = THREE.MathUtils.clamp(tx + (aimHorn ? 0.6 + r2 * 1.4 : (r1 - 0.3) * 2.2), -26.6, -21.3);
-        const bz = THREE.MathUtils.clamp(tz + (aimHorn ? -(0.6 + r3 * 1.4) : (r3 - 0.5) * 2.0), 9.2, 13.6);
-        return {
-          throwerIdx, slot,
-          x0: p0M.x / AMAH, y0: p0M.y / AMAH, z0: p0M.z / AMAH,
-          x1: tx, y1: ty, z1: tz,
-          bx, bz,
-          apex: 10.5 + r2 * 4.5, // soaring long arcs from Ezras Yisrael cleanly over the Mizbeach rim
-          spinX: 6.5 + r1 * 6.0,
-          spinZ: 5.0 + r3 * 6.5,
-          restRotY: r2 * Math.PI * 2,
+        fitPriestRobe(repairer);
+        repairer.nisuchPose = t => {
+          const withdraw = ease(t, 4.2, 6.8);
+          const bend = ease(t, 0.3, 2.5) - ease(t, 3.5, 6.1);
+          repairer.torso.rotation.x = 1.24 * bend;
+          repairer.head.rotation.x = 0.35 - 0.19 * bend;
+          repairer.rightArm.rotation.set(-0.42 - 0.56 * bend + 0.31 * withdraw, 0, 0.16 * bend - 0.09 * withdraw);
+          repairer.rightForearm.rotation.x = -1.15 + 0.98 * bend + 0.84 * withdraw;
+          repairer.leftArm.rotation.set(-0.4 - 0.59 * bend + 0.31 * withdraw, 0, -0.14 * bend + 0.09 * withdraw);
+          repairer.leftForearm.rotation.x = -1.13 + 0.95 * bend + 0.76 * withdraw;
         };
-      });
-
-      for (let j = 0; j < fallenSpots.length; j++) {
-        const [fx, fy, fz, rotY] = fallenOnGround[j]!;
-        _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, rotY, 0.2));
-        _partMat.compose(_partPos.set(fx * AMAH, (fy - 0.03) * AMAH, fz * AMAH), _partQuat, _partScale.set(0.48, 0.48, 0.48));
-        esrogSwarm.setMatrixAt(flyingCount + j, _partMat);
+        const elder = place('kohen_white', -24.35, 13.25, -26.83, 13.83, 'nisuch', { elder: true, fixedY: altarTopY });
+        fitPriestRobe(elder);
+        elder.nisuchPose = t => {
+          const inspect = ease(t, 3.5, 5.8) - ease(t, 8, 10);
+          elder.torso.rotation.x = 0.1 + inspect * 0.33;
+          elder.head.rotation.x = 0.36 - inspect * 0.1;
+          elder.head.rotation.y = 0.22 * (1 - inspect);
+        };
+        effects.push(t => {
+          recess.visible = t < 2.5;
+          salt.position.setFromMatrixPosition(repairer.handHold.matrixWorld).sub(SW_HORN).lerp(CHIP, ease(t, 2.1, 2.5));
+        });
+        update(0, 0);
+        return;
       }
 
-      fxUpdate = (elapsed, sceneElapsed) => {
-        updateProps(elapsed);
-        // Sync horn chip (ep_horn_crack at 4.8 s) and dropped flask (ep_flask_drop at 5.6 s) to audio cues!
-        chippedHorn.visible = sceneElapsed >= 4.8;
-        if (sceneElapsed >= 5.6) {
-          droppedFlaskWrap.visible = true;
-          const dt = Math.min(1, (sceneElapsed - 5.6) / 0.45);
-          droppedFlaskWrap.position.y = THREE.MathUtils.lerp(altarTopY + 2.0, restFlaskY, dt * dt) * AMAH;
-        } else {
-          droppedFlaskWrap.visible = false;
-        }
-        for (let idx = 0; idx < flyingCount; idx++) {
-          const f = flights[idx]!;
-          const tr = throwers[f.throwerIdx]!;
-          const cycleFloat = (elapsed + tr.phase) * THROW_FREQ;
-          const currK = Math.floor(cycleFloat);
-          const cyc = cycleFloat - currK;
-
-          if ((currK & 1) === f.slot && cyc < RELEASE_CYC) {
-            getForearmPalmWorldPos(tr.rightForearm, _partPos);
-            _partQuat.setFromEuler(_partEuler.set(0.3, tr.baseYaw + 0.3, 0.15, 'YXZ'));
-            _partMat.compose(_partPos, _partQuat, _partScale.set(0.46, 0.46, 0.46));
-            esrogSwarm.setMatrixAt(idx, _partMat);
-            continue;
-          }
-
-          const k = (currK & 1) === f.slot ? currK : currK - 1;
-          const age = (cycleFloat - (k + RELEASE_CYC)) * CYCLE_SEC;
-
-          if (age < FLIGHT_SEC) {
-            const p = age / FLIGHT_SEC;
-            const x = THREE.MathUtils.lerp(f.x0, f.x1, p);
-            const z = THREE.MathUtils.lerp(f.z0, f.z1, p);
-            const y = THREE.MathUtils.lerp(f.y0, f.y1, p) + 4 * f.apex * p * (1 - p);
-            const spinT = elapsed + idx * 0.17;
-            _partQuat.setFromEuler(_partEuler.set(spinT * f.spinX, spinT * 3.1, spinT * f.spinZ));
-            _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(0.52, 0.52, 0.52));
-          } else if (age < TOTAL_AIR_SEC) {
-            const b = (age - FLIGHT_SEC) / BOUNCE_SEC;
-            const x = THREE.MathUtils.lerp(f.x1, f.bx, b);
-            const z = THREE.MathUtils.lerp(f.z1, f.bz, b);
-            const y = THREE.MathUtils.lerp(f.y1, altarTopY + 0.08, b) + 1.45 * b * (1 - b);
-            const spinT = elapsed + idx * 0.17;
-            _partQuat.setFromEuler(_partEuler.set(spinT * f.spinX * 0.5, f.restRotY, spinT * f.spinZ * 0.5));
-            _partMat.compose(_partPos.set(x * AMAH, y * AMAH, z * AMAH), _partQuat, _partScale.set(0.50, 0.50, 0.50));
+      const addCrowd = (target?: StoryActorRig) => {
+        const PILGRIM_DYE_TINTS: readonly [number, number, number][] = [
+          [0.74, 0.62, 0.48], [0.92, 0.88, 0.78], [0.54, 0.59, 0.67],
+          [0.82, 0.68, 0.44], [0.58, 0.63, 0.48], [0.70, 0.52, 0.44],
+        ];
+        const dyedClothGeos = new Map<string, THREE.BufferGeometry>();
+        // Shuffle rows so the volley travels through the assembly instead of rippling down a line.
+        const pilgrims = Array.from({ length: ESROG_VOLLEY.length }, (_, i) => {
+          const slot = (i * 11 + 3) % ESROG_VOLLEY.length;
+          const row = Math.floor(slot / 8);
+          const px = 15.45 + 3.31 * row + 0.43 * Math.sin(i * 2.1);
+          const pz = 31 + (slot % 8) * 3.35 + row * 0.81 + 0.4 * Math.cos(i * 1.7);
+          const rig = place('pilgrim_ezra', px, pz, -25, 12, volley ? 'hurl_esrog' : 'nisuch', {
+            fixedY: 13.54, phase: (i * 1.37) % 4, seed: 13 + i,
+          });
+          if (gate) rig.root.rotation.y = rig.baseYaw = Math.atan2(-18 - px, 57 - pz);
+          rig.root.scale.setScalar(0.94 + 0.12 * ((i * 13) % 23) / 22);
+          // Keep some ochre mantles. On the others, recolor warm cloth (the linen multiply mask
+          // deliberately ignores ochre). Both paths leave indigo borders and skin untouched.
+          if (i % 6 === 0) {
+            applySafeClothTint(rig.root, humanBank.clothMat, PILGRIM_DYE_TINTS[i % PILGRIM_DYE_TINTS.length]!, dyedClothGeos, (g) => addCleanup(() => g.dispose()), 'multiply');
           } else {
-            _partQuat.setFromEuler(_partEuler.set(Math.PI * 0.48, f.restRotY, 0.2));
-            _partMat.compose(_partPos.set(f.bx * AMAH, (altarTopY + 0.05) * AMAH, f.bz * AMAH), _partQuat, _partScale.set(0.48, 0.48, 0.48));
+            applySafeClothTint(rig.root, humanBank.clothMat, PILGRIM_DYE_TINTS[i % PILGRIM_DYE_TINTS.length]!,
+              dyedClothGeos, g => addCleanup(() => g.dispose()), 'recolor');
           }
-          esrogSwarm.setMatrixAt(idx, _partMat);
-        }
-        esrogSwarm.instanceMatrix.needsUpdate = true;
+          rig.nisuchPose = volley
+            ? t => throwEsrog(rig, t - ESROG_VOLLEY[i]![0], i)
+            : t => reactToPour(rig, t, i, defiance);
+          return rig;
+        });
+        for (const g of dyedClothGeos.values()) weightNisuchRobe(g);
+        const { lulavim, fruit, animate } = nisuchCrowdProps(mats, geo, pilgrims, target);
+        group.add(lulavim, fruit);
+        sceneInstanced.push(lulavim, fruit);
+        effects.push(animate);
       };
-      update(0, 0);
-      return;
-    }
 
-    if (sceneId === 'esrog_salt_horn') {
-      // Suppress ambient Ezra Kohanim on Mizbeach/Kiyor/Kevesh during the horn repair & faithful libation.
-      replaceExhibits('Bayis Sheni before Herod', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'wash-east', 'wash-south');
-      // Scaled silver Sefalim + SW horn anchored at exact center (-26.833, 13.833) with glistening lump of salt!
-      const sefalim = buildSefalimPair(mats, geo);
-      putObj(sefalim, -25.0, 12.25, 0, altarTopY + 0.02);
-
-      const saltHorn = buildSwHornPatch(mats, geo, true);
-      putObj(saltHorn, -26.833, 13.833, 0, altarTopY);
-      const saltLabelAnchor = new THREE.Object3D();
-      saltLabelAnchor.position.set(-27.08 * AMAH, (altarTopY + 0.58) * AMAH, 14.08 * AMAH);
-      group.add(saltLabelAnchor);
-      labels.push({
-        id: 'sodom-salt-horn',
-        text: { en: 'Lump of Salt (Honor of the Altar)', he: 'בול של מלח — מפני כבוד המזבח' },
-        target: saltLabelAnchor,
-        yOffsetM: 0.42,
-      });
-
-      // Kohen kneeling clear of the 1x1-amah SW horn NE corner (-26.333, 13.333) to press the salt into the chip.
-      const repairer = place('kohen_white', -25.9, 12.9, -26.833, 13.833, 'kneel_place_salt', {
-        label: { en: 'Kohen Honoring the Mizbeach', he: 'כהן מניח בול של מלח בקרן' },
-        fixedY: altarTopY,
-      });
-
-      // Faithful Water Kohen pouring openly into the western silver bowl ("Hagbah Yadecha!") — live spout anchor!
-      const faithfulPourer = place('kohen_white', -23.85, 10.9, -25.0, 12.25, 'hold_flask_high', {
-        label: { en: '“Hagbah Yadecha!” — Hands Raised High', he: '״הגבה ידך!״ — ניסוך המים בגלוי' },
-        fixedY: altarTopY,
-      });
-      const raisedFlask = buildGoldenFlaskProp(mats, geo);
-      raisedFlask.rotation.x = Math.PI * 1.60;
-      const raisedSpout = raisedFlask.getObjectByName('spout-anchor')!;
-      faithfulPourer.handHold.add(raisedFlask);
-
-      // Concurrent Wine Kohen pouring into the eastern (wider-spouted) silver bowl (Mishnah Sukkah 4:9)!
-      const winePourer = place('kohen_white', -21.65, 10.9, -22.8, 12.25, 'hold_flask_high', {
-        fixedY: altarTopY,
-      });
-      const wineFlask = new THREE.Group();
-      const wineBody = new THREE.Mesh(geo.lathe('story-tzelochis', [
-        [0.0, 0.0], [0.085, 0.01], [0.125, 0.09], [0.12, 0.19], [0.055, 0.27], [0.048, 0.34], [0.072, 0.38], [0.058, 0.38], [0.040, 0.33],
-      ], 12), mats.silver);
-      wineBody.scale.setScalar(0.58);
-      wineBody.position.set(0, -0.06 * 0.58, 0.04 * 0.58);
-      const wineSpout = new THREE.Object3D();
-      wineSpout.position.set(0, 0.32 * 0.58, 0.04 * 0.58);
-      wineFlask.add(wineBody, wineSpout);
-      wineFlask.rotation.x = Math.PI * 1.60;
-      winePourer.handHold.add(wineFlask);
-
-      // Continuous gleaming water & wine streams (replacing discrete bead spheres) + liquid surface ripples inside each Sefel.
-      const libationStreamGeo = new THREE.CylinderGeometry(0.013, 0.020, 1.0, 10, 8, false);
-      const waterStreamMat = new THREE.MeshStandardMaterial({
-        color: 0xb6f2ff,
-        emissive: 0x3b90b5,
-        emissiveIntensity: 0.28,
-        roughness: 0.08,
-        metalness: 0.06,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      });
-      const wineStreamMat = new THREE.MeshStandardMaterial({
-        color: 0x730e22,
-        emissive: 0x2c040c,
-        emissiveIntensity: 0.18,
-        roughness: 0.10,
-        metalness: 0.04,
-        transparent: true,
-        opacity: 0.88,
-        depthWrite: false,
-      });
-      const waterStream = new THREE.Mesh(libationStreamGeo, waterStreamMat);
-      const wineStream = new THREE.Mesh(libationStreamGeo, wineStreamMat);
-      waterStream.frustumCulled = false;
-      wineStream.frustumCulled = false;
-      const waterPool = new THREE.Mesh(geo.circle(0.11, 14), waterStreamMat);
-      waterPool.rotation.x = -Math.PI / 2;
-      waterPool.position.set(-25.0 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
-      const winePool = new THREE.Mesh(geo.circle(0.11, 14), wineStreamMat);
-      winePool.rotation.x = -Math.PI / 2;
-      winePool.position.set(-22.8 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
-      addCleanup(() => {
-        libationStreamGeo.dispose();
-        waterStreamMat.dispose();
-        wineStreamMat.dispose();
-      });
-      group.add(waterStream, wineStream, waterPool, winePool);
-
-      // 10 united pilgrims strictly in southern Ezras Yisrael (x >= 14.8, y = 13.54) raising Lulav (RIGHT) & Esrog (LEFT)!
-      const crowdSpots: readonly [number, number][] = [
-        [15.0, 45.0], [16.8, 48.0], [15.2, 51.0], [17.0, 54.0], [15.5, 57.0],
-        [19.0, 46.5], [20.5, 49.5], [19.2, 52.5], [21.0, 55.5], [22.5, 58.0],
-      ];
-      const pilgrims = crowdSpots.map(([px, pz], i) =>
-        place('pilgrim_ezra', px, pz, -25.0, 12.5, 'cheer', { seed: i + 1 }),
-      );
-      const { lulavInst, esrogInst, updateProps } = buildInstancedCrowdProps(mats, geo, pilgrims, true);
-      group.add(lulavInst);
-      sceneInstanced.push(lulavInst);
-      if (esrogInst) {
-        group.add(esrogInst);
-        sceneInstanced.push(esrogInst);
+      const flaskFor = (a: StoryActorRig, wine = false) => {
+        fitPriestRobe(a);
+        const flask = buildGoldenFlaskProp(mats, geo, wine);
+        group.add(flask);
+        if (volley && !wine) effects.push(tumbleFlask(a, flask));
+        else effects.push(t => {
+          flask.position.setFromMatrixPosition(a.handHold.matrixWorld);
+          const tilt = defiance && !wine ? 2.76 * ease(t, 2.5, 4.5)
+            : finale ? (2.14 + 0.24 * ease(t, 3.8, 12.8)) * (ease(t, 2.25, 3.32) - ease(t, 13, 13.93)) : 0;
+          flask.rotation.set(tilt, a.root.rotation.y, 0, 'YXZ');
+        });
+        return flask;
+      };
+      if (gate) {
+        addCrowd();
+        const bearer = place('kohen_white', -20, 69.8, -20, 54, 'nisuch', {
+          fixedY: 16.04, via: [[-20, 65]], walkTo: [-15.8, 48], walkDur: 12,
+          label: { en: 'Three log of Shiloach water', he: 'שלושה לוגין ממי השילוח' },
+        });
+        addLegs(bearer);
+        bearer.nisuchPose = t => carryNisuchVessel(bearer, false, t);
+        flaskFor(bearer);
+        for (const x of [-23.6, -16.4]) {
+          const trumpeter = place('kohen_white', x, 64, -20, 49, 'blow_trumpet', { fixedY: 16.04 });
+          trumpeter.head.add(buildLipTrumpetProp(mats, geo));
+        }
+        update(0, 0);
+        return;
       }
 
-      const pourStart = new THREE.Vector3();
-      const pourEnd = new THREE.Vector3(-25.0 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
-      const wineStart = new THREE.Vector3();
-      const wineEnd = new THREE.Vector3(-22.8 * AMAH, (altarTopY + 0.02) * AMAH + 0.41 * 0.56, 12.25 * AMAH);
-      const pourDir = new THREE.Vector3();
-      const pourUp = new THREE.Vector3(0, 1, 0);
-      const chipRecess = saltHorn.getObjectByName('sw-horn-chip-recess');
-      const saltBlock = saltHorn.getObjectByName('sodom-salt-block');
-      fxUpdate = (elapsed, sceneElapsed) => {
-        const restored = sceneElapsed >= 6;
-        saltHorn.visible = repairer.root.visible = !restored;
-        waterStream.visible = wineStream.visible = waterPool.visible = winePool.visible =
-          faithfulPourer.root.visible = winePourer.root.visible = restored;
-        updateProps(elapsed);
-        if (restored) {
-          faithfulPourer.root.updateMatrixWorld(true);
-          winePourer.root.updateMatrixWorld(true);
-          raisedSpout.getWorldPosition(pourStart);
-          wineSpout.getWorldPosition(wineStart);
-
-          pourDir.subVectors(pourEnd, pourStart);
-          const wLen = Math.max(0.05, pourDir.length());
-          waterStream.position.copy(pourStart).addScaledVector(pourDir, 0.5);
-          waterStream.quaternion.setFromUnitVectors(pourUp, pourDir.normalize());
-          const wPulse = 1.0 + 0.11 * Math.sin(elapsed * 15.0);
-          waterStream.scale.set(wPulse, wLen, wPulse);
-
-          pourDir.subVectors(wineEnd, wineStart);
-          const rLen = Math.max(0.05, pourDir.length());
-          wineStream.position.copy(wineStart).addScaledVector(pourDir, 0.5);
-          wineStream.quaternion.setFromUnitVectors(pourUp, pourDir.normalize());
-          const rPulse = 1.0 + 0.11 * Math.sin(elapsed * 13.5 + 1.1);
-          wineStream.scale.set(rPulse, rLen, rPulse);
-
-          const poolPulse = 0.94 + 0.08 * Math.sin(elapsed * 7.5);
-          waterPool.scale.set(poolPulse, poolPulse, 1);
-          winePool.scale.set(poolPulse, poolPulse, 1);
+      if (ascent || finale) {
+        for (const west of [true, false]) {
+          const sefalimAnchor = new THREE.Object3D();
+          sefalimAnchor.position.set((west ? -25 : -22.8) * AMAH, altarTopY * AMAH, bowlZ * AMAH);
+          group.add(sefalimAnchor);
+          labels.push({ id: west ? 'sefel-west' : 'sefel-east', target: sefalimAnchor, yOffsetM: west ? 0.52 : 0.32,
+            text: west ? { en: 'West · water · narrow outlet', he: 'מערב · מים · נקב צר' }
+              : { en: 'East · wine · wide outlet', he: 'מזרח · יין · נקב רחב' } });
         }
-        const saltPlaced = sceneElapsed >= 2.0;
-        if (chipRecess) chipRecess.visible = !saltPlaced;
-        if (saltBlock) {
-          // Reveal salt block at t = 2.0 s synced to esh_salt_press SFX
-          saltBlock.visible = saltPlaced;
-          const shimmer = 1.0 + 0.03 * Math.sin(elapsed * 3.5);
-          saltBlock.scale.setScalar(shimmer);
+      }
+      if (ascent) {
+        for (const water of [true, false]) {
+          const x = water ? -18.4 : -15.9;
+          const z = water ? 41 : 43.2;
+          const bearer = place('kohen_white', x, z, x, 12, 'nisuch', {
+            phase: water ? 0 : 3.14, fixedY: sheniRampY(z), via: [[x, 11.14]], walkTo: [water ? -24.4 : -22.2, 10.9],
+            walkDur: water ? 11.5 : 12, seed: water ? 2 : 5,
+          });
+          const shadow = contactDisc(bearer);
+          addLegs(bearer);
+          bearer.nisuchPose = t => {
+            const face = ease(t, water ? 10.85 : 11.35, water ? 11.6 : 12);
+            bearer.root.rotation.y = mix(bearer.root.rotation.y, -0.35, face);
+            carryNisuchVessel(bearer, true, t);
+            if (shadow) shadow.rotation.x = -Math.PI / 2 - 0.27 * ease(bearer.root.position.z / AMAH, 14.34, 15.34);
+          };
+          flaskFor(bearer, !water);
         }
-      };
+        update(0, 0);
+        return;
+      }
+
+      const water = place('kohen_white', -24.4, 10.9, -25, bowlZ, volley ? 'shield_recoil' : defiance ? 'pour_feet' : 'nisuch', {
+        fixedY: altarTopY, seed: finale ? 8 : 2,
+        label: finale ? { en: '“Raise your hand!”', he: '״הגבה ידך!״' } : { en: 'The Tzeduki Kohen', he: 'הכהן הצדוקי' },
+      });
+      const wine = place('kohen_white', -22.2, 10.9, -22.8, bowlZ, 'nisuch', { fixedY: altarTopY, seed: finale ? 11 : 5 });
+      addCrowd(volley ? water : undefined);
+      const gold = flaskFor(water);
+      const silver = flaskFor(wine, true);
+      if (!finale) {
+        wine.nisuchPose = t => {
+          const shock = volley ? 1 : ease(t, 4.5, 5.04);
+          wine.torso.rotation.set(-0.13 * shock, -0.48 * shock, 0);
+          wine.head.rotation.set(0.18, -0.66 * shock, 0);
+          wine.rightArm.rotation.set(-0.7 + 0.2 * shock, 0, -0.15);
+          wine.rightForearm.rotation.x = -1.1;
+          wine.leftArm.rotation.x = -0.22 - 0.84 * shock + 0.23 * ease(t, 6.1, 7.9);
+          wine.leftForearm.rotation.x = -0.36 - 0.8 * shock;
+          if (volley) {
+            const evade = ease(t, 0.55, 2.32);
+            wine.root.position.x = (-22.2 + 1.86 * evade) * AMAH;
+            wine.leftArm.rotation.x -= 0.49 * evade;
+            wine.leftForearm.rotation.z = -0.76 * evade;
+            wine.leftLeg.rotation.z = 0.16 * Math.sin(evade * Math.PI * 2);
+            wine.rightLeg.rotation.z = -wine.leftLeg.rotation.z;
+          }
+        };
+      }
+      if (defiance) {
+        water.nisuchPose = t => {
+          const step = ease(t, 0.5, 2.46);
+          const lower = ease(t, 2.45, 4.5);
+          water.root.position.x = (-24.4 - 0.31 * step) * AMAH;
+          water.root.rotation.y = water.baseYaw - 0.57 * step;
+          water.leftLeg.rotation.x = -0.18 * Math.sin(step * Math.PI);
+          water.leftShin.rotation.x = 0.26 * Math.sin(step * Math.PI);
+          const glance = ease(t, 5.82, 6.71) - ease(t, 8, 9.14);
+          water.torso.rotation.x = (0.19 + 0.016 * Math.sin(2 * t)) * lower;
+          water.head.rotation.set(0.18 + 0.36 * ease(t, 1.7, 3.6), 0.39 * step * (1 - lower) + 0.56 * glance, 0);
+          water.rightArm.rotation.set(-0.72 + 0.46 * lower, 0, -0.21);
+          water.rightForearm.rotation.x = -1.15 + 0.86 * lower;
+          water.leftArm.rotation.set(-0.25 - 0.28 * glance, 0, 0.15 + 0.14 * lower);
+        };
+        const tzedukiStreamGeo = new THREE.CylinderGeometry(0.015, 0.009, 1, 9, 14, true);
+        const tzedukiStreamMat = nisuchLiquid();
+        const tzedukiStream = new THREE.Mesh(tzedukiStreamGeo, tzedukiStreamMat);
+        tzedukiStream.name = 'water-on-feet';
+        const foot = new THREE.Vector3(-0.098, 0.01, 0.11).applyAxisAngle(new THREE.Vector3(0, 1, 0), water.baseYaw - 0.57);
+        foot.add(new THREE.Vector3(-24.71, altarTopY, 10.9).multiplyScalar(AMAH));
+        effects.push(nisuchPour(group, geo, tzedukiStream, gold, foot, 4.5, addCleanup));
+      } else if (volley) {
+        water.nisuchPose = t => recoilFromVolley(water, t);
+        const chip = buildSwHornPatch(mats, geo, false);
+        putObj(chip, -26.833, 13.833, 0, altarTopY);
+        // Rashi on Sukkah 48b attributes the chip to stones. One comes in from beyond
+        // the visible rows and breaks the north lip as a citron glances off the east lip.
+        const stone = new THREE.Mesh(geo.get('nisuch-stone', () => coloredPart(
+          geo.sphere(0.054, 6, 4), 0x675547, undefined, undefined, [1, 0.83, 1.16])), mats.propVertexColor);
+        stone.name = 'nisuch-horn-stone';
+        group.add(stone);
+        const origin = new THREE.Vector3(23.3, 16.9, 56.5).multiplyScalar(AMAH);
+        const hit = SW_HORN.clone().add(CHIP);
+        hit.y += 0.05;
+        const flight = 2.02;
+        const fragments = new THREE.InstancedMesh(geo.box(0.025, 0.017, 0.02), mats.saltCrystal, 9);
+        fragments.frustumCulled = false;
+        group.add(fragments);
+        sceneInstanced.push(fragments);
+        const dustMat = new THREE.MeshBasicMaterial({ color: 0xeaddc4, transparent: true, depthWrite: false });
+        const dust = new THREE.Mesh(geo.sphere(0.15), dustMat);
+        addCleanup(() => dustMat.dispose());
+        group.add(dust);
+        effects.push(t => {
+          const age = t - ESROG_CRACK;
+          stone.visible = age >= -flight && age < 0.27;
+          if (stone.visible) {
+            stone.rotation.set(7 * age, 4 * age, 0);
+            if (age < 0) {
+              stone.position.lerpVectors(origin, hit, 1 + age / flight);
+              stone.position.y -= 0.5 * GRAVITY * age * (flight + age);
+            } else {
+              // Deflected into the hollow inside the horn.
+              stone.position.copy(hit);
+              stone.position.x -= age * 0.36;
+              stone.position.z += age * 0.87;
+              stone.position.y += age * (0.48 - 0.5 * GRAVITY * age);
+            }
+          }
+          chip.visible = age >= 0;
+          fragments.visible = dust.visible = age >= 0 && age <= 0.58;
+          if (!dust.visible) return;
+          dust.position.copy(SW_HORN).add(CHIP).y += age * 0.32;
+          dust.scale.setScalar(0.2 + age * 2.8);
+          dustMat.opacity = 0.29 * (1 - ease(age, 0.09, 0.58));
+          for (let i = 0; i < fragments.count; i++) {
+            _partPos.copy(SW_HORN).add(CHIP);
+            _partPos.x += age * (0.3 + 0.13 * i);
+            _partPos.z -= age * (0.74 + 0.52 * Math.cos(i * 2.4));
+            _partPos.y += age * (0.94 + 0.12 * i - 0.5 * GRAVITY * age);
+            _partQuat.setFromEuler(_partEuler.set(i, age * 13, age * i));
+            _partScale.setScalar(_partPos.y < SW_HORN.y ? 0 : 1 - ease(age, 0.35, 0.58));
+            fragments.setMatrixAt(i, _partMat.compose(_partPos, _partQuat, _partScale));
+          }
+          fragments.instanceMatrix.needsUpdate = true;
+        });
+      } else if (finale) {
+        for (const a of [water, wine]) {
+          a.nisuchPose = t => {
+            // Longer captions can keep the camera here after the libations finish.
+            const lift = ease(t, 0.12, 2.86) - ease(t, 13.65, 15.5);
+            const pour = ease(t, 2.62, 3.68) - ease(t, 13, 13.9);
+            a.rightArm.rotation.set(-0.69 - 1.65 * lift + 0.12 * pour, 0, -0.13);
+            a.leftArm.rotation.set(-0.52 - 1.75 * lift + 0.12 * pour, 0, 0.14 - lift * 0.44);
+            a.rightForearm.rotation.x = -1.03 + 0.55 * lift;
+            a.leftForearm.rotation.set(-1.05 + 0.48 * lift, 0, -0.51 * lift);
+            a.head.rotation.x = -0.25 * lift + 0.42 * pour;
+            a.torso.rotation.x = -0.045 * lift + (0.12 + 0.014 * Math.sin(t * 2.2 + a.phase)) * pour;
+          };
+        }
+        for (const z of [10, 13, 16, 19]) place('levi_choir', 12.25, z, -25, 12, 'speak_joy', { seed: z });
+        const libationStreamGeo = new THREE.CylinderGeometry(0.014, 0.009, 1, 9, 14, true);
+        const waterStreamMat = nisuchLiquid(), wineStreamMat = nisuchLiquid(true);
+        const waterStream = new THREE.Mesh(libationStreamGeo, waterStreamMat);
+        const wineStream = new THREE.Mesh(libationStreamGeo, wineStreamMat);
+        wineStream.geometry = libationStreamGeo.clone(); // each stream bends from a different moving wrist
+        waterStream.name = 'water-to-west';
+        wineStream.name = 'wine-to-east';
+        const surface = (x: number) => new THREE.Vector3(x * AMAH, altarTopY * AMAH + 0.41 * 0.56, bowlZ * AMAH);
+        effects.push(nisuchPour(group, geo, waterStream, gold, surface(-25), 3, addCleanup),
+          nisuchPour(group, geo, wineStream, silver, surface(-22.8), 3, addCleanup));
+      }
       update(0, 0);
       return;
     }
@@ -4668,7 +4739,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         }
         const curY = a.climb
           ? climbHeight(a.climb.way, walkDistM) / AMAH
-          : currentScene === 'shimon_fire'
+          : currentScene === 'shimon_fire' || currentScene === 'esrog_kevesh_ascent'
           ? sheniRampY(wz)
           : wp.heights
             ? sampleHeights(wp.heights, u)
@@ -4676,7 +4747,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         if (totalM > 0.1) {
           const uNext = Math.min(1, u + 0.04);
           const uPrev = Math.max(0, u - 0.04);
-          const onSheniRamp = currentScene === 'shimon_fire';
+          const onSheniRamp = currentScene === 'shimon_fire' || currentScene === 'esrog_kevesh_ascent';
           walkGrade = THREE.MathUtils.clamp(
             ((walkHeightAt(wp, onSheniRamp, uNext) - walkHeightAt(wp, onSheniRamp, uPrev)) * AMAH) / Math.max(0.1, (uNext - uPrev) * totalM),
             -0.4, 0.4,
@@ -4903,56 +4974,13 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           a.rightArm.rotation.x = -1.45 + Math.sin(t * 1.8) * 0.15;
           a.leftArm.rotation.x = -0.5;
           break;
-        case 'kneel_place_salt':
-          // Deep reverent crouch reaching forward to press the lump of salt into the 0.40 m-tall SW horn chip
-          a.torso.position.y = 0.56;
-          a.torso.rotation.x = 0.58;
-          a.head.rotation.x = 0.24;
-          a.leftLeg.rotation.x = -0.88;
-          a.rightLeg.rotation.x = -0.88;
-          a.rightArm.rotation.x = -1.18 + Math.sin(t * 2.4) * 0.08;
-          a.rightForearm.rotation.x = -0.35;
-          a.leftArm.rotation.x = -1.05 + Math.sin(t * 2.4) * 0.06;
-          a.leftForearm.rotation.x = -0.45;
-          break;
+        case 'nisuch':
+        case 'stand_place_salt':
         case 'pour_feet':
-          // The Tzeduki Kohen deliberately lowering & tilting the golden flask down onto his own feet
-          a.torso.rotation.x = 0.14;
-          a.head.rotation.x = 0.24;
-          a.rightArm.rotation.x = -0.72 + Math.sin(t * 2.0) * 0.05;
-          a.rightForearm.rotation.x = -0.42;
-          a.rightArm.rotation.z = -0.14;
-          a.leftArm.rotation.x = -0.35;
-          a.leftForearm.rotation.x = -0.45;
-          break;
         case 'shield_recoil':
-          // The Tzeduki Kohen recoiling and shielding his head from the storm of esrogim!
-          a.torso.rotation.x = -0.14 + Math.sin(t * 7.5) * 0.06;
-          a.torso.rotation.y = Math.sin(t * 4.8) * 0.22;
-          a.head.rotation.x = 0.26;
-          a.head.rotation.y = Math.cos(t * 5.2) * 0.24;
-          a.leftArm.rotation.x = -1.85 + Math.sin(t * 6.5) * 0.14;
-          a.rightArm.rotation.x = -2.05 + Math.cos(t * 6.5) * 0.14;
-          a.leftForearm.rotation.x = -1.35;
-          a.rightForearm.rotation.x = -1.35;
-          a.leftArm.rotation.z = -0.34;
-          a.rightArm.rotation.z = 0.34;
+        case 'hurl_esrog':
+          a.nisuchPose?.(sceneElapsed);
           break;
-        case 'hurl_esrog': {
-          // Staggered energetic overhand throw toward the SW corner of the Mizbeach!
-          const cyc = (t * 0.85) % 1;
-          const throwArm = cyc < 0.35
-            ? THREE.MathUtils.lerp(-0.6, -2.85, cyc / 0.35)
-            : cyc < 0.58
-              ? THREE.MathUtils.lerp(-2.85, -1.15, (cyc - 0.35) / 0.23)
-              : THREE.MathUtils.lerp(-1.15, -0.6, (cyc - 0.58) / 0.42);
-          a.rightArm.rotation.x = throwArm;
-          a.rightForearm.rotation.x = cyc < 0.35 ? -0.95 : -0.35;
-          a.torso.rotation.x = cyc < 0.35 ? -0.08 : cyc < 0.58 ? 0.12 : 0.02;
-          a.leftArm.rotation.x = -0.85;
-          a.leftForearm.rotation.x = -0.65;
-          break;
-        }
         case 'hold_flask_high':
           // Holding the golden tzelochis high and clearly visible ("Hagbah Yadecha!")
           a.rightArm.rotation.x = -2.25 + Math.sin(t * 2.1) * 0.08;
@@ -5006,7 +5034,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
           shadow.scale.setScalar(Math.max(0.05, wide));
         }
       }
-      if (a.action !== 'prostrate' && a.action !== 'shield_recoil') {
+      if (!a.nisuchPose && a.action !== 'prostrate' && a.action !== 'shield_recoil') {
         const speaking = (a.action === 'consoling' || a.action === 'hold_flask_high') ? 0.55 : 0;
         updateDetailedHumanMicroLife(a, elapsed, a.phase, speaking);
       }

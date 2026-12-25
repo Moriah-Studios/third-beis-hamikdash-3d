@@ -1104,6 +1104,22 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       en: 'Bartenura explains that the Water Gate took its name from the flask brought through it for the Sukkos libation. He connects the trumpet blasts at the gate with Yeshayahu’s image of drawing water in joy.',
       he: 'רבי עובדיה מברטנורא מסביר ששער המים נקרא על שם צלוחית המים שהכניסו דרכו לניסוך בחג הסוכות. הוא מקשר את התקיעות בשער לדברי ישעיהו על שאיבת מים בששון.',
     }),
+    commentary({ en: 'Talmud Bavli · Rashi', he: 'תלמוד בבלי · רש״י' }, { en: 'Sukkah 48b · Zevachim 62b, 64a · The turn to the west', he: 'סוכה מ״ח ע״ב · זבחים ס״ב ע״ב, ס״ד ע״א · הפנייה מערבה' }, {
+      en: 'Facing north at the top of the ramp, a Kohen ordinarily turns right and circles the altar. Carrying water or wine, he turns left to the first corner and retraces his steps. Rabbi Yochanan explains that smoke might spoil the libations on the long circuit. The third exception is a bird burnt offering when the east is crowded.',
+      he: 'בראש הכבש פני הכהן לצפון, ודרכו לפנות ימינה ולהקיף את המזבח. בניסוך המים ובניסוך היין פונים שמאלה אל הקרן הראשונה וחוזרים על העקב. רבי יוחנן מסביר שבהקפה הארוכה יש חשש שהנסכים יתעשנו. היוצא מן הכלל השלישי הוא עולת העוף כשרבתה במזרח.',
+    }),
+    commentary({ en: 'Mishnah and Bavli', he: 'משנה ותלמוד בבלי' }, { en: 'Sukkah 4:9 · Sukkah 48b · Silver or lime plaster?', he: 'סוכה ד׳, ט׳ · סוכה מ״ח ע״ב · כסף או סיד?' }, {
+      en: 'The silver bowls shown here follow the Tanna Kamma. Rabbi Yehudah describes bowls of lime plaster darkened by wine. How could the water bowl darken too? The Mishnah says that if the liquids were poured into the opposite bowls the obligation was still fulfilled.',
+      he: 'ספלי הכסף המוצגים כאן הם כדעת תנא קמא. רבי יהודה אומר שספלים של סיד היו, והיין השחיר את פניהם. כיצד השחיר גם ספל המים? המשנה מלמדת שאם החליף המנסך בין הספלים יצא ידי חובתו.',
+    }),
+    commentary(bavli, { en: 'Sukkah 48b–49a · Chullin 18a · Zevachim 59a', he: 'סוכה מ״ח ע״ב–מ״ט ע״א · חולין י״ח ע״א · זבחים נ״ט ע״א' }, {
+      en: 'Rashi attributes the chip to stones thrown at the Kohen and describes the lump as a fistful of salt. It concealed the damage for the honor of the Mizbeach and could not restore its fitness for Avodah. Chullin distinguishes a nick in the stone that catches a fingernail from damage to the plaster. The Gemara names neither the kind of salt nor the horn that was damaged.',
+      he: 'רש״י מפרש שהקרן נפגמה מאבנים שזרקו בכהן ושבול של מלח הוא מלוא אגרוף. סתמו את הפגם מפני כבוד המזבח, כדי שלא ייראה פגום, ועדיין היה פסול לעבודה. בחולין מבדילים בין פגם באבן שחוגרת בו הציפורן לבין פגם בסיד. הגמרא אינה מציינת את סוג המלח או איזו קרן נפגמה.',
+    }),
+    commentary({ en: 'Tosefta and Bavli', he: 'תוספתא ותלמוד בבלי' }, { en: 'Tosefta Sukkah 3:16 · Sukkah 48b', he: 'תוספתא סוכה ג׳, ט״ז · סוכה מ״ח ע״ב' }, {
+      en: 'The Tosefta places the libation with the limbs of the morning Tamid and calls the man a Beisusi. The Bavli calls him a Tzeduki. We follow the Bavli here. Neither account gives his name or rank. The second Kohen’s reaction, the falling flask and the height of the wine vessel are details of the staging. The call to raise a hand is addressed to the water pourer alone.',
+      he: 'התוספתא קובעת את זמן הניסוך עם איברי תמיד של שחר ומכנה את האיש ביתוסי. בבבלי הוא נקרא צדוקי, וכך בסיפור שלפנינו. בשני המקורות לא נמסרו שמו ותפקידו. תגובת הכהן השני, נפילת הצלוחית וגובה כלי היין הם פרטי המחשה. הקריאה להגביה את היד מופנית למנסך המים בלבד.',
+    }),
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 2, Sukkos', he: 'לקוטי שיחות חלק ב׳, סוכות' }, {
       en: 'The Rebbe reads the wine and water poured at the altar as two ways of serving Hashem. Wine represents the satisfaction of understanding a mitzvah, while water represents accepting Hashem’s will with a commitment that holds even when understanding falls short.',
       he: 'הרבי מפרש את היין והמים שנוסכו על המזבח כשתי דרכים בעבודת ה׳. היין מסמל את העונג שבהבנת המצווה, והמים מסמלים קבלת עול הנשארת איתנה גם במקום שבו ההבנה מוגבלת.',

@@ -1,5 +1,5 @@
 /**
- * Paquete de idioma español (`es`) para el lote B de relatos (38 relatos, 152 escenas).
+ * Paquete de idioma español (`es`) para el lote B de relatos (38 relatos).
  * Traducido directamente de las fuentes canónicas en inglés (`src/data/stories*.ts`).
  * Tratamiento formal («usted»), terminología halájica consistente y convención
  * reverente: siempre «Hashem», «Di-s» o «el Eterno».
@@ -761,20 +761,28 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     sourceBadge: 'Mishná Suká 4:9 · Suká 48b · Tosefta Suká 3:16',
     scenes: {
       esrog_water_gate: {
-        title: 'La redoma de oro del Shiloaj',
-        narration: 'En la mañana de Sucot llenan en el Shilóaj un frasco de oro de tres log y lo suben al Mikdash. Al llegar a Sháar HaMáyim, los Kohanim tocan Tekiá, Teruá, Tekiá. En Ezrat Israel, los peregrinos sostienen el lulav en la mano derecha y el etrog en la izquierda.',
+        title: 'Tres toques en la Puerta del Agua',
+        narration: 'Una mañana de Sucot, un kohén trae tres log de agua del Shilóaj en un frasco de oro. En Sháar HaMáyim suenan las trompetas de plata, tekiá, teruá, tekiá. En Ezrat Israel lo reciben los peregrinos con el lulav en la derecha y el etrog en la izquierda.',
+      },
+      esrog_kevesh_ascent: {
+        title: 'A la izquierda al subir la rampa',
+        narration: 'Al subir por el sur, los kohanim suelen girar a la derecha. El agua y el vino son dos de las tres excepciones. Giran a la izquierda, hacia las copas de plata. La del oeste recibe el agua. La del este tiene una salida más ancha para el vino, más espeso. Así ambas se vacían a la vez.',
       },
       esrog_feet_pour: {
-        title: '«¡Alza tu mano!»: el desafío del saduceo',
-        narration: 'En la esquina suroeste del Mizbéaj hay dos copas de plata, una para el agua y otra para el vino. El Kóhen que vierte ese día es un Tzedukí, que no acepta la Torá Oral ni su mitzvá de Nisuj HaMáyim. Inclina el frasco y derrama el agua sobre sus propios pies.',
+        title: 'El agua cae sobre sus pies',
+        narration: 'El vino está listo. El kohén que lleva el agua es un saduceo. Rechaza la tradición de la libación del agua que Moshé recibió en el Sinaí. Se aparta de la copa occidental, baja el frasco de oro y vierte el agua sobre sus propios pies.',
       },
       esrog_pelted: {
-        title: 'Una lluvia de etroguim en la Azará',
-        narration: 'Todo el pueblo le arroja sus etroguim. Los etroguim vuelan por la Azará, desde Ezrat Israel hasta la esquina suroeste del Mizbéaj. Ese mismo día se desportilla uno de los cuernos del Mizbéaj.',
+        title: 'Una lluvia de etroguim',
+        narration: 'Todo el pueblo le arroja sus etroguim. Ese día se mella un cuerno del altar. Rashí explica que lo dañaron las piedras lanzadas contra el kohén. La Guemará no precisa cuál fue. Aquí mostramos el del suroeste, junto a las copas.',
       },
       esrog_salt_horn: {
-        title: 'El terrón de sal y el clamor «¡Hagbá yadejá!»',
-        narration: 'Traen un bloque de sal y tapan con él la melladura del cuerno. Eso no hace al Mizbéaj apto para la Avodá, pues una melladura en la que se engancha la uña lo invalida. Se hace por su honor, para que no se lo vea dañado. Desde entonces el pueblo le grita al Kóhen que vierte: «¡Levanta la mano!».',
+        title: 'Un terrón de sal en honor al altar',
+        narration: 'El servicio se detiene. Una mella en la piedra en la que se enganche la uña invalida el altar. Tapan la mella con sal para que el altar luzca entero. El servicio solo podrá reanudarse tras repararlo con piedras enteras sin labrar.',
+      },
+      esrog_hagbah_yadecha: {
+        title: '«¡Hagbah yadeja!» — ¡Alza la mano!',
+        narration: 'Otro Sucot. El altar vuelve a estar entero. Desde aquel día el pueblo le pide al kohén que lleva el agua que alce la mano. Todos ven cómo el agua entra en la copa. Agua y vino terminan de bajar juntos a los Shitín. «Con alegría sacaréis agua».',
       },
     },
   },
