@@ -1435,7 +1435,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     ],
     subDetails: [
       detail('Misgeres and Zer Zahav', [ex('25:24–28', 'Prescribes a handbreadth frame with gold edging, rings and poles.')]),
-      detail('Four Senifim', [cite('Mishnah Menachos', '11:6', 'Specifies forked gold supports, two for each stack.'), bavli('Menachos', '97a', 'They stand on the ground beside the table. The model stands them on the floor.')]),
+      detail('Four Senifim', [cite('Mishnah Menachos', '11:6', 'Specifies forked gold supports, two for each stack.'), bavli('Menachos', '94b', 'They stand on the ground beside the table. The model stands them on the floor.')]),
       detail('28 Kanim · hollow half-tubes', [house('3:14–15', 'Fourteen per stack, distributed 3 + 3 + 3 + 3 + 2 across the five gaps.')]),
       detail('Twelve folded loaves', [cite('Mishnah Menachos', '11:5', 'Gives the ten-by-five-handbreadth measure before folding.'), bavli('Menachos', '94b', 'Debates box-like and boat-like forms. This model selects the open U profile.'), daily('5:9', 'Describes folding the projecting ends.')], 'Flat 0.8 × 0.4 m. Model folded envelope 0.432 × 0.48 × 0.16 m'),
       detail('Two Bazichei Levonah', [daily('5:2–3', 'Requires paired frankincense cups with the two arrangements.')]),
@@ -1455,7 +1455,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       bavli('Chagigah', '27a', 'Explicitly refutes bare exposed wood inside the Heichal (“Was it of wood? Was it not overlaid with gold?”), explaining why the verse refers to the gold-overlaid incense altar’s wooden core.'),
       cite('Radak on Yechezkel', '41:22', 'Identifies the 2 × 2 × 3 amos altar as the inner incense altar whose wooden core is wholly overlaid with pure gold.'),
       cite('Malbim on Yechezkel', '41:22', 'Explains the future 2 × 2 × 3 amos incense altar as a wooden core wholly overlaid with pure gold.'),
-      house('1:18', 'Codifies that the inner golden altar and sacred vessels are made of metal, never bare exposed wood inside the Sanctuary.'),
+      house('1:18', 'Codifies that sacred service vessels (Klei Shareis) are made only of metal — never of wood, bone, stone, or glass.'),
     ],
     subDetails: [
       detail('Four horns and Zer Zahav', [ex('30:2–5', 'The horns are integral to the altar. A gold rim surrounds it, with rings below for poles.')]),
@@ -2517,8 +2517,8 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   // Pass #84 Track 84C — Complete Beis HaBechirah (Ch. 1, 6, 7) & Klei HaMikdash (Ch. 1–10) primary sources + Nosei Keilim
   {
     id: 'thirteen_parochos', category: 'vessels', titleEn: 'The Thirteen Parochos of Bayis Sheni', titleHe: 'שלוש עשרה הפרוכות שבבית שני',
-    dimension: '1 tefach thick · 72 strands · 82 ribo · 2 new yearly',
-    summary: 'In the Second Temple thirteen curtains (Parochos) hung across the Sanctuary: seven at the Azarah gates, one at the Ulam entrance, one at the Heichal entrance, two forming the Amah Traksin between Heichal and Devir, and two above them separating the Aliyah. Mishnah Shekalim 8:5 says that each was made from 82 ribo (820,000), which Bartenura explains as the number of threads or as gold dinars, or, in some texts, 82 maidens (rivos, Bartenura). The yarn was 72-strand and four-color (no gold thread), and the curtain was one tefach thick; two new curtains were made annually, and immersing a soiled one required 300 Kohanim.',
+    dimension: '1 tefach thick · 72 nimin × 24 threads · 82 ribo · 2 new yearly',
+    summary: 'In the Second Temple thirteen curtains (Parochos) hung across the Sanctuary: seven at the Azarah gates, one at the Ulam entrance, one at the Heichal entrance, two forming the Amah Traksin between Heichal and Devir, and two above them separating the Aliyah. Mishnah Shekalim 8:5 says that each was made from 82 ribo (820,000), which Bartenura explains as the number of threads or as gold dinars, or, in some texts, 82 maidens (rivos, Bartenura). It was one tefach thick, woven on 72 nimin (cords) with 24 threads per nimah from four-color yarn (six plies of each kind, no gold thread; Shekalim 8:5; Yoma 71b–72b); two new curtains were made annually, and immersing a tamei (ritually impure) one required 300 Kohanim.',
     citations: [
       vessels('7:16–19', 'Lists the thirteen curtains and their places, the two woven each year, the thickness of a tefach, the seventy-two cords of the loom, and where a curtain is immersed.'),
       cite('Mishnah Shekalim', '8:4–5', 'Describes the one-tefach thickness, the 82 ribo (or, in some texts, 82 maidens), and the annual replacement and immersion protocol.'),
@@ -2789,12 +2789,12 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   },
   {
     id: 'yechezkel_altar_tiers', category: 'architecture', titleEn: 'Yechezkel 43:13–17 Prophetic Altar Tiers', titleHe: 'מדרגות מזבח העולה בחזון יחזקאל',
-    dimension: 'Cheik HaAretz · Azarah Ketanah · Azarah Gedolah · Harel · Ariel (24×24)',
-    summary: 'Yechezkel measures the future outer altar tier by tier from the ground up: the Cheik HaAretz base (one amah tall by one amah broad), Azarah Ketanah (two amos tall by one setback), Azarah Gedolah (four amos tall by one setback), Harel (four amos tall), and the top Ariel hearth measured 12×12 amos per quadrant — yielding a 24×24-amah square hearth crowned by four one-amah horns.',
+    dimension: 'Cheik HaAretz · Azarah Ketanah · Azarah Gedolah · Harel · Ariel (24×24 Rashi / 12×12 Radak)',
+    summary: 'Yechezkel measures the future outer altar from the ground up: Rashi counts a ten-amah total height (2 + 4 + 4 amos — from Cheik HaAretz to Azarah Ketanah 2 amos, to Azarah Gedolah 4 amos, and the Harel 4 amos, without adding a separate extra 1-amah height tier) and reads the 12×12 Ariel measure per quadrant, yielding a 24×24-amah hearth crowned by four one-amah horns. Radak reads the Ariel itself as a single 12×12-amah square atop the 4-amah-high Harel, approached by eastern steps/ramp facing east.',
     citations: [
-      vision('43:13–17', 'Gives the exact tier-by-tier prophecy of Cheik HaAretz, Azarah Ketanah, Azarah Gedolah, Harel, and the four-quadrant 12×12 Ariel hearth.'),
-      cite('Rashi on Yechezkel', '43:13–17', 'Harmonizes Yechezkel’s tier names and 12-amah quadrant measure with the 32-amah base and 24-amah hearth in Middos 3:1.'),
-      cite('Radak on Yechezkel', '43:13–17', 'Explains the four-quadrant symmetry yielding a 24×24 Ariel hearth and traces the eastward steps facing the gate.'),
+      vision('43:13–17', 'Gives the tier-by-tier prophecy of Cheik HaAretz, Azarah Ketanah, Azarah Gedolah, Harel, the 12×12 Ariel measure, and the eastern approach.'),
+      cite('Rashi on Yechezkel', '43:13–17', 'Counts 2 + 4 + 4 = 10 amos total height (without an extra 1-amah tier) and harmonizes the 12-amah quadrant measure with the 32-amah base and 24-amah hearth in Middos 3:1.'),
+      cite('Radak on Yechezkel', '43:13–17', 'Reads the Ariel as a single 12×12-amah square atop the 4-amah-high Harel, with an eastern ramp/steps facing east.'),
       cite('Abarbanel on Yechezkel', '43:13–17', 'Analyzes the symbolic ascent from earthbound foundation (Cheik HaAretz) to the upper hearth (Ariel).'),
       cite('Gra on Yechezkel', '43:13–17', 'Reconciles the vertical heights of each setback in six-tefach versus five-tefach amos.'),
       cite('Malbim on Yechezkel', '43:13–17', 'Distinguishes the measuring rod’s cubit-plus-handbreadth and maps the exact perimeter ledges of the prophetic altar.'),

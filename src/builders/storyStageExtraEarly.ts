@@ -2606,10 +2606,11 @@ function novGift(s: Stage, sword: boolean) {
 }
 
 function nov(s: Stage, id: string) {
-  // Nov was a portable tent sanctuary without Aron, pillar of cloud, stone tables or Eli's chair (Zevachim 118b).
-  s.replaceFixed('Mishkan', 'copy: Aron HaBris', 'copy: Aron poles', 'Amud HeAnan and Amud HaEish',
+  // Nov was a portable tent sanctuary in the Binyamin hills (Zevachim 118b); staged in the Givon Ohel Moed model with Givon ambient staff hidden.
+  s.replaceFixed('Bamah Gedolah · Givon',
     'kohen_gadol_bigdei_zahav_incense_offering', 'bread', 'lights', 'blessing--1', 'blessing-1',
-    'wash-east', 'wash-south', 'usher--1', 'usher-1', 'watch-fire', 'ramp-0', 'ramp-1', 'service-1', 'embers');
+    'wash-east', 'wash-south', 'usher--1', 'usher-1', 'watch-fire', 'ramp-0', 'ramp-1', 'service-1', 'embers',
+    'silver--1', 'silver-1', 'music-1-1', 'givon-kinnor', 'givon-song', 'givon-pilgrim');
   const arrival = id === 'nov_david_arrives';
   const table = id === 'nov_warm_loaves';
   const sword = id === 'nov_sword_ephod';

@@ -3495,7 +3495,7 @@ async function checkPass110(vite) {
       assert.ok(src.includes(sc.id), 'Missing 3D scene ' + sc.id);
     }
   }
-  assert.ok(Object.keys(TANACH_STORIES).length >= 78, 'Complete story catalog must total at least 78 stories');
+  assert.ok(Object.keys(TANACH_STORIES).length >= 77, 'Complete story catalog must total at least 77 stories');
   assert.equal(Object.keys(STORY_COMMENTARIES).length, Object.keys(TANACH_STORIES).length, 'Complete commentary catalog must match TANACH_STORIES');
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const cl110 = CHANGELOG_ENTRIES.find(e => e.version === '1.11.0');
@@ -3531,13 +3531,17 @@ async function checkPass108(vite) {
   const { TANACH_STORIES } = await vite.ssrLoadModule('/src/data/stories.ts');
   const { STORY_COMMENTARIES } = await vite.ssrLoadModule('/src/data/storyCommentaries.ts');
   const laterSrc = fs.readFileSync(path.join(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
-  for (const id of ['omer_night_harvest', 'ten_miracles_mikdash', 'choni_hameagel_rain', 'chashmonaim_altar_stones']) {
+  for (const id of ['omer_night_harvest', 'ten_miracles_mikdash', 'choni_hameagel_rain']) {
     const st = TANACH_STORIES[id];
     assert.ok(st && st.scenes.length === 4, 'Missing 4-scene Pass #108 story: ' + id);
     assert.equal(STORY_COMMENTARIES[id]?.length, 4, id + ' must have 4 commentaries');
     for (const sc of st.scenes) {
       assert.ok(laterSrc.includes(sc.id), 'Missing later 3D scene ' + sc.id);
     }
+  }
+  for (const scId of ['chashmonaim_stone_council', 'chashmonaim_moked_storage', 'chashmonaim_new_whole_stones', 'chashmonaim_whitewash_tamid']) {
+    assert.ok(TANACH_STORIES.chanukah_menorah.scenes.some((s) => s.id === scId), 'Merged chanukah_menorah missing ' + scId);
+    assert.ok(laterSrc.includes(scId), 'Missing later 3D scene ' + scId);
   }
   const { CHANGELOG_ENTRIES } = await vite.ssrLoadModule('/src/data/changelog.ts');
   const cl108 = CHANGELOG_ENTRIES.find(e => e.version === '1.10.7');
@@ -14695,7 +14699,7 @@ async function main() {
     assert.ok(groupCounts.every(count => count > 0));
     assert.equal(groupCounts.reduce((total, count) => total + count, 0), STORY_MENU.length);
     const originalMenu = STORY_MENU.filter(s => !fastStoryIds.includes(s.id));
-    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [14, 1, 19, 9, 25, 6]);
+    assert.deepEqual(STORY_GROUPS.map(g => originalMenu.filter(s => s.group === g.id).length).filter(Boolean), [14, 1, 19, 8, 25, 6]);
     const { PASSPORT_STORY_IDS } = await vite.ssrLoadModule('/src/data/progressStore.ts');
     assert.deepEqual(PASSPORT_STORY_IDS, STORY_MENU.map(s => s.id));
     const sceneIds = new Set();
@@ -14707,6 +14711,7 @@ async function main() {
       assert.ok(commentaryCount >= 3 && commentaryCount <= maxCommentaries, `Expected 3–${maxCommentaries} commentaries for ${story.id}`);
       checkAllHeFields(story, `TANACH_STORIES.${story.id}`);
       const expectedScenes = story.id === 'asarah_beteves' ? 6
+        : story.id === 'chanukah_menorah' ? 7
         : (story.id === 'jerusalem_expansion' || story.id === 'urim_vetumim_inquiry') ? 3 : 4;
       assert.equal(story.scenes.length, expectedScenes, story.id);
       for (const scene of story.scenes) {
@@ -14719,7 +14724,7 @@ async function main() {
         if (scene.sourceId) assert.ok(validSourceIds.has(scene.sourceId), `Invalid sourceId ${scene.sourceId} in story scene ${scene.id}`);
       }
     }
-    assert.equal(sceneCount, 4 * storyList.length); // asarah_beteves (+2), jerusalem_expansion (-1), urim_vetumim_inquiry (-1)
+    assert.equal(sceneCount, 4 * storyList.length + 3); // chanukah_menorah (+3), asarah_beteves (+2), jerusalem_expansion (-1), urim_vetumim_inquiry (-1)
 
     const checkSourceIds = (node, trace) => {
       if (Array.isArray(node)) { node.forEach((v, i) => checkSourceIds(v, `${trace}[${i}]`)); return; }
@@ -15559,7 +15564,7 @@ async function checkPass116SearchAndNav(vite) {
     assertPureHebrewValue(item.titleHe, `searchIndex.${item.id}.titleHe`);
     assertPureHebrewValue(item.subtitleHe, `searchIndex.${item.id}.subtitleHe`);
   }
-  assert.equal(byCat.stories, 78, `Expected 78 indexed stories, got ${byCat.stories}`);
+  assert.equal(byCat.stories, 77, `Expected 77 indexed stories, got ${byCat.stories}`);
   assert.equal(byCat.ceremonies, 28, `Expected 28 indexed ceremonies, got ${byCat.ceremonies}`);
   assert.ok(byCat.keilim >= 33, `Expected >=33 indexed keilim, got ${byCat.keilim}`);
   assert.equal(byCat.shittos, 15, `Expected 15 indexed shittos, got ${byCat.shittos}`);
@@ -17964,14 +17969,15 @@ async function checkPass122StoryAccuracyInvariants(vite) {
   const nonFast = STORY_MENU.filter((s) => !fastIds.has(s.id));
   assert.deepEqual(
     STORY_GROUPS.map((g) => nonFast.filter((s) => s.group === g.id).length).filter(Boolean),
-    [14, 1, 19, 9, 25, 6],
-    'STORY_MENU chronological non-fast group counts must be [14, 1, 19, 9, 25, 6]',
+    [14, 1, 19, 8, 25, 6],
+    'STORY_MENU chronological non-fast group counts must be [14, 1, 19, 8, 25, 6]',
   );
   assert.ok(menuIdx('shmuel_david_blueprint') < menuIdx('shlomo_givon_dream'), 'Shlomo Givon must follow David');
   assert.ok(menuIdx('chizkiyahu_great_pesach') < menuIdx('chizkiyahu_sancheriv'), 'Chizkiyahu Yr 1 Great Pesach must precede Yr 14 siege');
   assert.ok(menuIdx('shimon_alexander') < menuIdx('shimon_hatzaddik'), 'Shimon & Alexander must precede later 40-yr miracles');
-  assert.ok(menuIdx('chashmonaim_altar_stones') < menuIdx('chanukah_menorah'), 'Defiled altar stones must precede Chanukah');
-  for (const id of ['chashmonaim_altar_stones', 'chanukah_menorah', 'yochanan_bas_kol', 'esrog_nisuch', 'choni_hameagel_rain']) {
+  const chanukahIds = TANACH_STORIES.chanukah_menorah.scenes.map((s) => s.id);
+  assert.ok(chanukahIds.indexOf('chashmonaim_stone_council') < chanukahIds.indexOf('chanukah_cruse'), 'Defiled altar stones must precede Menorah kindling inside chanukah_menorah');
+  for (const id of ['chanukah_menorah', 'yochanan_bas_kol', 'esrog_nisuch', 'choni_hameagel_rain']) {
     const entry = STORY_MENU.find((s) => s.id === id);
     assert.equal(entry?.group, 'bayis_sheni_ezra', `${id} must sit in group bayis_sheni_ezra`);
     for (const sc of TANACH_STORIES[id].scenes) {
@@ -22535,7 +22541,7 @@ async function checkPass144StoryStagingAndCameras(vite) {
   const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const T = await vite.ssrLoadModule('three');
   const scenes = Object.values(TANACH_STORIES).flatMap((story) => story.scenes.map((scene) => ({ story, scene })));
-  assert.equal(scenes.length, 312);
+  assert.equal(scenes.length, 311);
   const grounds = new Map();
   const groundOf = (era) => {
     if (!grounds.has(era)) {
@@ -22555,12 +22561,13 @@ async function checkPass144StoryStagingAndCameras(vite) {
     yeshayahu_year_uziyahu: 'prophetic vision', yeshayahu_kadosh_smoke: 'prophetic vision',
     yeshayahu_glowing_coal: 'prophetic vision', yeshayahu_hineni: 'prophetic vision',
     river_threshold_trickle: 'prophetic vision (Yechezkel 47:1)',
+    yoash_hidden: 'hidden in Aliyas Kodesh HaKodashim (Rashi II Melachim 11:2–3)',
   };
   const EZRAS_KOHANIM = {
     aravnah_temple: 'before the Mizbeach', shlomo_assemble: 'bronze platform in the Azarah (Divrei HaYamim II 6:13)',
     shlomo_prayer: 'bronze platform in the Azarah', shlomo_fire: 'bronze platform in the Azarah',
     choni_thanksgiving_mount: 'leans on his offering (Taanis 23a)', bava_hillel_semichah: 'semichah (Keilim 1:8)',
-    agrippas_tenufah: 'tenufah (Keilim 1:8)', yoash_hidden: 'hidden in the House (Melachim II 11:3)',
+    agrippas_tenufah: 'tenufah (Keilim 1:8)',
   };
   const BEFORE_ERECTION = new Set(['betzalel_gifts', 'betzalel_wisdom']);
   const SEATED = { payis_ramp_slip: 'he fell and broke his leg (Yoma 22a)' };
@@ -29426,7 +29433,7 @@ async function checkPass146TzidkiyahuEscapeAndCave(vite) {
   const { SourcePicker } = await vite.ssrLoadModule('/src/engine/sourcePicker.ts');
 
   // 1. C1, H5, L1 & Chronological order
-  assert.equal(STORY_COUNT, 78, `openingCounts.ts STORY_COUNT must be 78, got ${STORY_COUNT}`);
+  assert.equal(STORY_COUNT, 77, `openingCounts.ts STORY_COUNT must be 77, got ${STORY_COUNT}`);
   const sourceIdList = [...SOURCE_IDS];
   const gedIdx = sourceIdList.indexOf('tzom_gedalyah_remnant');
   assert.ok(gedIdx >= 0 && sourceIdList[gedIdx + 1] === 'tzidkiyahu_escape_cave',

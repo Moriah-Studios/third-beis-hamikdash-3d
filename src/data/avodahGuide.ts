@@ -1212,7 +1212,7 @@ const STAGE_GUIDES: Readonly<Record<string, AvodahStageGuide>> = {
       'לאחר פרישת בית האבן וטבול יום עובר הכהן על כיפין שעל גבי כיפין להר המשחה.',
     ),
     facts: {
-      who: bi('Burning Kohen, helpers, elders & pure children on oxen', 'הכהן, מסעדיו, הזקנים ותינוקות על שוורים'),
+      who: bi('Burning Kohen, helpers, elders & pure children on doors laid across oxen with cups of stone', 'הכהן, מסעדיו, הזקנים ותינוקות על דלתות שעל גבי שוורים וכוסות של אבן בידיהם'),
       where: bi('Double-arched causeway over Nachal Kidron', 'כבש הכיפין מעל נחל קדרון'),
       rule: bi('Double arches block hidden-grave impurity; Tevul Yom refutes the Sadducees.', 'כיפין מפני קבר התהום; טבול יום לאפוקי מצדוקים.'),
     },

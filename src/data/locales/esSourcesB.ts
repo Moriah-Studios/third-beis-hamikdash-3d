@@ -383,8 +383,8 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   thirteen_parochos: {
     title: 'Las trece Parojet de Bayit Shení',
-    dimension: '82 ribó · 72 cabos · 2 cortinas nuevas al año',
-    summary: 'De las trece cortinas, siete estaban en las puertas, una en el Ulam, una en el Heijal, dos ante el Devir y dos arriba. La cortina tenía un tefaj de espesor. La Mishná (Shekalim 8:5) dice que se hacía de 82 ribó (820.000), que Bartenura explica como el número de hilos o como dinares de oro, o, en algunos textos, 82 muchachas (rivot, Bartenura).',
+    dimension: '1 tefaj de grosor · 72 nimín × 24 hilos · 82 ribó · 2 cortinas nuevas al año',
+    summary: 'De las trece cortinas, siete estaban en las puertas, una en el Ulam, una en el Heijal, dos ante el Devir y dos arriba. Cada cortina tenía un tefaj de espesor y se tejía sobre 72 nimín (cordones), con 24 hilos en cada nimá (cuatro clases de hilo de seis cabos cada una, sin hilo de oro; Shekalim 8:5; Yomá 71b–72b). La Mishná (Shekalim 8:5) dice que se hacía de 82 ribó (820.000), que Bartenura explica como el número de hilos o como dinares de oro, o, en algunos textos, 82 muchachas (rivot, Bartenura). Cada año se tejían dos nuevas, y sumergir una cortina tamé (ritualmente impura) requería 300 Kohanim.',
     reconciliation: 'Yomá 54a enumera las trece cortinas. Shekalim 8:5 describe cómo se hacían.',
   },
   pinchas_96_niches: {
@@ -506,8 +506,8 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   yechezkel_altar_tiers: {
     title: 'Niveles del altar profético en Yejezkel 43:13–17',
-    dimension: 'Jeik HaAretz · Azará Ketaná · Azará Guedolá · Harel · Ariel (24×24)',
-    summary: 'Yejezkel mide el futuro altar exterior nivel por nivel desde el suelo hacia arriba: la base Jeik HaAretz (una amá de alto por una amá de ancho), Azará Ketaná (dos amot de alto con un retranqueo de una amá), Azará Guedolá (cuatro amot de alto con un retranqueo de una amá), Harel (cuatro amot de alto) y el hogar superior Ariel medido en 12×12 amot por cuadrante, dando lugar a un hogar cuadrado de 24×24 amot coronado por cuatro cuernos de una amá.',
+    dimension: 'Jeik HaAretz · Azará Ketaná · Azará Guedolá · Harel · Ariel (24×24 Rashi / 12×12 Radak)',
+    summary: 'Yejezkel mide el futuro altar exterior desde el suelo hacia arriba: Rashi cuenta diez amot de altura total (2 + 4 + 4 amot — desde Jeik HaAretz hasta Azará Ketaná 2 amot, hasta Azará Guedolá 4 amot, y el Harel 4 amot, sin añadir un nivel separado extra de 1 amá) e interpreta la medida 12×12 del Ariel por cuadrante, dando un hogar de 24×24 amot con cuatro cuernos. El Radak lee el Ariel mismo como un único cuadrado de 12×12 amot sobre el Harel de 4 amot de altura, con gradas/rampa orientadas al este.',
   },
   mishkan_kerashim_taper: {
     title: 'Kerashim del Mishkán · grosor uniforme frente a ahusado',

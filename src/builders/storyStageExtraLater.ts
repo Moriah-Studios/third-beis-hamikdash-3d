@@ -7220,7 +7220,7 @@ function choniPrayer(stage: Staging, mode: 'dry' | 'circle' | 'rain') {
 
 function choniThanks(stage: Staging) {
   // Bull of thanksgiving (par hoda'ah) brought to the Ezras Kohanim / Ezras Yisrael border (Ta'anis 23a).
-  stage.host.replaceFixed?.('Bayis Sheni', 'silver--1', 'silver-1');
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', 'silver--1', 'silver-1');
   const { group, head } = bullBody();
   stage.put(group, [6.4, AZARAH_FLOOR, 0], -Math.PI / 2);
   stage.animate(t => { head.rotation.x = .07 * Math.sin(t); });
@@ -7278,7 +7278,16 @@ function altarBlock(p: PropModel, x: number, y: number, z: number, index: number
   p.add(weathered ? (index % 2 ? 'stoneWarm' : 'earth') : (index % 2 ? 'stonePale' : 'stone'), shape.translate(x, y + .14, z));
 }
 
+const EZRA_ALTAR_STAFF = [
+  'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2',
+  'wash-east', 'wash-south', 'service--1', 'service-1',
+  'silver--1', 'silver-1', 'entry--1', 'entry-1',
+  'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3',
+  'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3',
+] as const;
+
 function stoneCouncil(stage: Staging) {
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF);
   const cx = -33, cz = -40;
   const stones = new PropModel();
   stones.box('linen', [1.86, .018, 1.16], [0, .009, 0]);
@@ -7300,6 +7309,7 @@ function stoneCouncil(stage: Staging) {
 }
 
 function stoneStorage(stage: Staging) {
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF);
   // Vaulted limestone NE chamber alcove backdrop around [-72, AZARAH_FLOOR, -52], open south and east.
   const alcove = new PropModel();
   alcove.box('stone', [5.6, 4.4, .45], [0, 2.2, -2.0]);
@@ -7348,6 +7358,7 @@ function stoneStorage(stage: Staging) {
 }
 
 function wholeStones(stage: Staging) {
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF);
   const cx = 5.2, cz = 20;
   const sled = new PropModel();
   for (const s of SIGNS) sled.box('cedar', [2.76, .12, .14], [0, .06, s * .39]);
@@ -7373,6 +7384,7 @@ function wholeStones(stage: Staging) {
 }
 
 function whitewashTamid(stage: Staging) {
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF);
   renewedHearth(stage, false);
   // Stone lime trough seated beside the east Sovev face.
   const trough = new PropModel();

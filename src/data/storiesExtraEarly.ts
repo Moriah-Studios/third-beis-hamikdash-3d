@@ -980,11 +980,11 @@ export const EARLY_EXTRA_STORIES = {
     id: 'david_nov_lechem',
     title: { en: 'David & Achimelech’s Lechem HaPanim at Nov', he: 'דוד ואחימלך — לחם הפנים בנוב עיר הכהנים' },
     sourceBadge: { en: 'Shmuel I 21:2–11 · Menachos 95b–96a', he: 'שמואל א׳ כ״א, ב׳–י״א · מנחות צ״ה ע״ב–צ״ו ע״א' },
-    // Nov was a portable tent sanctuary (Zevachim 118b); staged in the Mishkan tent model with Aron, cloud and ambient staff hidden.
+    // Nov was a portable tent sanctuary in the hills of Binyamin (Zevachim 118b); staged in the Givon portable Ohel Moed model (no Sinai camps/wagons, no Aron, no cloud; Givon ambient staff hidden).
     scenes: [
       {
         id: 'nov_david_arrives',
-        era: 'mishkan',
+        era: 'givon',
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'shiloh_whisper',
@@ -1002,7 +1002,7 @@ export const EARLY_EXTRA_STORIES = {
       },
       {
         id: 'nov_warm_loaves',
-        era: 'mishkan',
+        era: 'givon',
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'ketores_hush',
@@ -1020,7 +1020,7 @@ export const EARLY_EXTRA_STORIES = {
       },
       {
         id: 'nov_pikuach_nefesh',
-        era: 'mishkan',
+        era: 'givon',
         lighting: 'tamid_morning',
         durationSec: 11,
         audioCue: 'ketores_hush',
@@ -1038,7 +1038,7 @@ export const EARLY_EXTRA_STORIES = {
       },
       {
         id: 'nov_sword_ephod',
-        era: 'mishkan',
+        era: 'givon',
         lighting: 'midday',
         durationSec: 11,
         audioCue: 'shiloh_whisper',

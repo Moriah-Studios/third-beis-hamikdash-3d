@@ -10,7 +10,8 @@ import type { Vec3 } from './dimensions';
 import { ERA_LAYOUT, type TempleEraId } from './eras';
 import type { TimeOfDay } from '../engine/scene';
 import type { GuideId } from '../ui/hud';
-import type { StoryId } from './grandeur';
+import { STORY_ID_ALIASES, type StoryId } from './grandeur';
+export { STORY_ID_ALIASES };
 import type { BilingualText } from './playthroughs';
 import type { StoryAudioCue } from '../engine/playthroughSfx';
 
@@ -573,8 +574,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         sourceId: 'rishon_sanctuary_yatzia',
         glide: [
-          { t: 0, pos: [-70.2, 4.6, -22.4], target: [-78.6, 2.5, -21.4], fov: 54 },
-          { t: 8, pos: [-72, 3.9, -22.2], target: [-78.6, 2.2, -21.4], fov: 46 },
+          { t: 0, pos: [-118.2, 25.0, 4.4], target: [-126.2, 22.8, -0.8], fov: 52 },
+          { t: 8, pos: [-120.4, 24.0, 2.8], target: [-126.2, 22.6, -0.8], fov: 46 },
         ],
       },
       {
@@ -720,24 +721,80 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
   chanukah_menorah: {
     id: 'chanukah_menorah',
     title: { en: 'Chashmonaim Purify the Temple & Oil Miracle', he: 'טיהור המקדש בידי החשמונאים ונס פך השמן' },
-    sourceBadge: { en: 'Shabbos 21b · Middos 1:6 · Menachos 28b', he: 'שבת כ״א ע״ב · מדות א׳, ו׳ · מנחות כ״ח ע״ב' },
+    sourceBadge: { en: 'Middos 1:6, 3:4 · Avodah Zarah 52b · Shabbos 21b · Menachos 28b', he: 'מדות א׳, ו׳; ג׳, ד׳ · עבודה זרה נ״ב ע״ב · שבת כ״א ע״ב · מנחות כ״ח ע״ב' },
+    // Middos 1:6: the stones lay in the northeast chamber of Beis HaMoked. Scene 2 frames them inside a vaulted northeast chamber alcove beside the northern Azarah wall.
+    // Megillas Ta’anis, 25 Kislev: the Chashmonaim built the Altar and whitewashed it with lime. The gloss on 23 Marcheshvan speaks of stones put away until Eliyahu comes.
     scenes: [
       {
-        id: 'chanukah_stones',
+        id: 'chashmonaim_stone_council',
         era: 'bayis_sheni_ezra',
         lighting: 'tamid_morning',
         durationSec: 11,
-        audioCue: 'shofar_fanfare',
-        title: { en: 'Storing the Defiled Altar Stones (Beis HaMoked)', he: 'גניזת אבני המזבח ששיקצו מלכי יוון בבית המוקד' },
+        audioCue: 'ketores_hush',
+        title: { en: 'What Should Be Done With the Stones?', he: '״היכי נעביד?״' },
         narration: {
-          en: 'The Greeks have defiled the Mizbeach. The Chashmonaim take its stones apart and put them away with honor, until Eliyahu comes and testifies about them. Then they build a new Mizbeach of whole stones. The Mishnah names the northeast chamber of Beis HaMoked. Its place in the House of Ezra is not recorded, so the stones are shown in the northern Azarah.',
-          he: 'היוונים שיקצו את המזבח. בני חשמונאי מפרקים את אבניו וגונזים אותן בכבוד, עד שיבוא אליהו ויעיד עליהן, ובונים מזבח חדש מאבנים שלמות. המשנה מזכירה את הלשכה הצפונית־מזרחית שבבית המוקד. מקומו בבית של עזרא לא נתפרש, ולכן האבנים מוצגות כאן בצפון העזרה.',
+          en: 'The Greek kings have defiled the stones of the Mizbeach. The Chashmonaim ask what can be done. If they break the stones, the stones will not be whole, as the Torah requires for the Mizbeach. If they cut them, iron will be lifted over them, which the Torah forbids. And stones that served Hashem should not be put to ordinary use.',
+          he: 'מלכי יוון שיקצו את אבני המזבח, ובני חשמונאי דנים מה לעשות בהן. אם ישברו אותן, לא יהיו עוד ״אבנים שלמות״ כפי שאמרה תורה. אם ינסרו אותן, יעברו על ״לא תניף עליהם ברזל״. ואבנים ששימשו לגבוה, אין זה מן הראוי שישתמש בהן הדיוט.',
         },
-        citation: { en: 'Mishnah Middos 1:6 · Megillas Ta’anis, 23 Marcheshvan · Avodah Zarah 52b', he: 'משנה מדות א׳, ו׳ · מגילת תענית, כ״ג במרחשוון · עבודה זרה נ״ב ע״ב' },
+        citation: { en: 'Avodah Zarah 52b · Devarim 27:5–6', he: 'עבודה זרה נ״ב ע״ב · דברים כ״ז, ה׳–ו׳' },
         sourceId: 'sheni_beis_hamoked',
         glide: [
-          { t: 0, pos: [-66, 29.6, -48.1], target: [-36.6, 19.8, -48.1], fov: 54 },
-          { t: 8, pos: [-47.8, 21.3, -51.7], target: [-36.6, 18.8, -48.1], fov: 46 },
+          { t: 0, pos: [-47, 22.8, -54], target: [-33, 17.8, -40], fov: 54 },
+          { t: 8, pos: [-39.7, 21.3, -45.9], target: [-29.5, 18.8, -40], fov: 46 },
+        ],
+      },
+      {
+        id: 'chashmonaim_moked_storage',
+        era: 'bayis_sheni_ezra',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'ketores_hush',
+        title: { en: 'Stored in the Northeast Chamber', he: '״בה גנזו בני חשמונאי את אבני המזבח״' },
+        narration: {
+          en: 'Beis HaMoked has four small chambers. In the northeast chamber the Chashmonaim put away the stones of the Mizbeach with honor and care. Megillas Ta’anis also tells of stones kept aside until Eliyahu comes and testifies whether they are tamei or tahor. (The Ezra model does not build Beis HaMoked, because its place then is not recorded. The chamber here is a stage set.)',
+          he: 'ארבע לשכות היו בבית המוקד. ״מזרחית צפונית, בה גנזו בני חשמונאי את אבני המזבח ששיקצום מלכי יוון״. במגילת תענית מסופר גם על אבנים שהונחו בכבוד ״עד שיבוא אליהו ויעיד עליהם אם טמאות ואם טהורות״. (בדגם של בית עזרא בית המוקד אינו בנוי, כי מקומו אז לא נתפרש. הלשכה שלפנינו היא תפאורה.)',
+        },
+        citation: { en: 'Mishnah Middos 1:6 · Avodah Zarah 52b · Megillas Ta’anis, 23 Marcheshvan', he: 'משנה מדות א׳, ו׳ · עבודה זרה נ״ב ע״ב · מגילת תענית, כ״ג במרחשוון' },
+        sourceId: 'sheni_beis_hamoked',
+        glide: [
+          { t: 0, pos: [-57, 22.6, -39.5], target: [-72, 17.8, -52], fov: 54 },
+          { t: 10, pos: [-61, 20.8, -43], target: [-72, 18, -52], fov: 52 },
+        ],
+      },
+      {
+        id: 'chashmonaim_new_whole_stones',
+        era: 'bayis_sheni_ezra',
+        lighting: 'midday',
+        durationSec: 11,
+        audioCue: 'levitical_choir',
+        title: { en: 'Whole Stones, Untouched by Iron', he: '״אבנים שלמות שלא הונף עליהן ברזל״' },
+        narration: {
+          en: 'New stones are dug from deep, untouched soil. The Kohanim check each one, because a chip or the touch of iron makes it unfit. The Mishnah explains: iron was made to shorten a person’s life, and the Mizbeach was made to lengthen it. What shortens should not be lifted over what lengthens.',
+          he: 'חופרים ״למטה מן הבתולה״ ומביאים אבנים חדשות ושלמות. הכהנים בודקים כל אבן, שהרי הברזל פוסל בנגיעה, ופגימה פוסלת. ״הברזל נברא לקצר ימיו של אדם, והמזבח נברא להאריך ימיו של אדם. אינו בדין שיונף המקצר על המאריך״.',
+        },
+        citation: { en: 'Mishnah Middos 3:4 · Devarim 27:5–6 · Rambam, Beis HaBechirah 1:14–16', he: 'משנה מדות ג׳, ד׳ · דברים כ״ז, ה׳–ו׳ · רמב״ם הלכות בית הבחירה א׳, י״ד–ט״ז' },
+        sourceId: 'mizbeach_haolah',
+        glide: [
+          { t: 0, pos: [18.5, 22.8, 31], target: [5.2, 18, 20], fov: 54 },
+          { t: 8, pos: [-1.4, 20.3, 26], target: [8.9, 18.8, 20], fov: 46 },
+        ],
+      },
+      {
+        id: 'chashmonaim_whitewash_tamid',
+        era: 'bayis_sheni_ezra',
+        lighting: 'tamid_morning',
+        durationSec: 11,
+        audioCue: 'geulah_chorus',
+        title: { en: 'White With Lime and Ready for the Tamid', he: '״ובנו את המזבח ושדוהו בשיד״' },
+        narration: {
+          en: 'The Chashmonaim enter the Sanctuary courtyard, build the Mizbeach, and whiten it with lime. The Mishnah teaches that no iron trowel may be used for this, so that iron will not touch a stone and make it unfit. A cloth is used instead. Now the Mizbeach is pure, and the morning Tamid is offered on it again.',
+          he: 'בית חשמונאי נכנסים לעזרה, ״ובנו את המזבח ושדוהו בשיד״. את הסיד מורחים במפה ולא ״בכפיס של ברזל, שמא ייגע וייפסל״. המזבח עומד בטהרתו, ותמיד של שחר קרב עליו שוב.',
+        },
+        citation: { en: 'Megillas Ta’anis, 25 Kislev · Mishnah Middos 3:4', he: 'מגילת תענית, כ״ה בכסלו · משנה מדות ג׳, ד׳' },
+        sourceId: 'avodah_mizbeach',
+        glide: [
+          { t: 0, pos: [19, 22.6, 24], target: [4, 18.4, 13], fov: 54 },
+          { t: 8, pos: [-0.8, 22.6, 22], target: [6, 18.8, 12.7], fov: 46 },
         ],
       },
       {
@@ -797,3 +854,16 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
     ],
   },
 };
+
+/** Resolve any canonical or legacy story ID (e.g. `?story=chashmonaim_altar_stones` → `'chanukah_menorah'`). */
+export function resolveStoryId(id: string | null | undefined): StoryId | null {
+  if (!id) return null;
+  const canonical = STORY_ID_ALIASES[id] ?? id;
+  return Object.hasOwn(TANACH_STORIES, canonical) ? (canonical as StoryId) : null;
+}
+
+/** Look up a Tanach/Gemara story spec by canonical or aliased ID. */
+export function getTanachStory(id: string | null | undefined): TanachStorySpec | undefined {
+  const resolved = resolveStoryId(id);
+  return resolved ? TANACH_STORIES[resolved] : undefined;
+}

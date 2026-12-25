@@ -845,32 +845,6 @@ export const ES_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
     },
   },
-  chashmonaim_altar_stones: {
-    title: 'Los Jashmonaím y las piedras guardadas del altar',
-    sourceBadge: 'Mishná Midot 1:6 · Avodá Zará 52b · Rambam, Beit HaBejirá 1:14–16',
-    scenes: {
-      chashmonaim_stone_council: {
-        title: '¿Qué hacer con las piedras?',
-        narration:
-          'Los reyes griegos han profanado las piedras del Mizbeaj. Los Jashmonaím se preguntan cómo proceder. Si las rompen, ya no serán piedras íntegras como exige la Torá para el Mizbeaj. Si las tallan, se alzará hierro sobre ellas, cosa que la Torá prohíbe. Y las piedras que sirvieron a Hashem tampoco deben destinarse a un uso profano.',
-      },
-      chashmonaim_moked_storage: {
-        title: 'Guardadas en la cámara nororiental',
-        narration:
-          'Beit HaMoked cuenta con cuatro pequeñas cámaras. En la cámara nororiental depositan los Jashmonaím las piedras del Mizbeaj con honor y cuidado. Meguilat Taanit menciona asimismo piedras guardadas hasta que venga Eliyahu y testifique si son tamé o tahor. (El modelo de Ezra no construye Beit HaMoked, pues su lugar en aquella época no está registrado. La cámara que se ve aquí es un decorado.)',
-      },
-      chashmonaim_new_whole_stones: {
-        title: 'Piedras íntegras, sin contacto con hierro',
-        narration:
-          'Se extraen nuevas piedras de tierra profunda e intacta. Los Kohanim revisan cada una, pues una mella o el roce del hierro la invalida. La Mishná explica: el hierro fue creado para acortar la vida humana y el Mizbeaj para alargarla; no debe alzarse lo que acorta sobre lo que alarga.',
-      },
-      chashmonaim_whitewash_tamid: {
-        title: 'Blanqueado con cal y listo para el Tamid',
-        narration:
-          'Los Jashmonaím entran al patio del Santuario, edifican el Mizbeaj y lo blanquean con cal. La Mishná enseña que no se puede emplear llana de hierro para ello, a fin de que el hierro no toque ninguna piedra ni la invalide; se usa un paño en su lugar. Ahora el Mizbeaj está puro y el Tamid matutino vuelve a ofrecerse sobre él.',
-      },
-    },
-  },
   nikanor_doors: {
     title: 'El milagro de las puertas de bronce de Nikanor',
     sourceBadge: 'Yomá 38a · Midot 2:3 · Beit HaBejirá 5:5',

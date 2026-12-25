@@ -823,11 +823,23 @@ export const FR_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
   },
   chanukah_menorah: {
     title: 'Les ‘Hachmonaïm purifient le Temple et le miracle de l’huile',
-    sourceBadge: 'Chabbath 21b · Middoth 1:6 · Ménachoth 28b',
+    sourceBadge: 'Midoth 1:6, 3:4 · Avoda Zara 52b · Chabbath 21b · Ménachoth 28b',
     scenes: {
-      chanukah_stones: {
-        title: 'Déposer les pierres profanées de l’Autel (Beith HaMoked)',
-        narration: 'Les Grecs ont profané le Mizbéa’h. Les ‘Hachmonaïm en démontent les pierres et les mettent de côté avec honneur, jusqu’à ce qu’Éliyahou vienne témoigner à leur sujet. Puis ils bâtissent un nouveau Mizbéa’h de pierres entières. La Michna nomme la chambre nord-est du Beit HaMoked. Son emplacement dans la Maison d’Ezra n’est pas consigné ; les pierres sont donc montrées au nord de l’Azara.',
+      chashmonaim_stone_council: {
+        title: 'Que faire de ces pierres ?',
+        narration: 'Les rois grecs ont profané les pierres du Mizbéa’h. Les ‘Hachmonaïm se demandent comment agir. S’ils brisent les pierres, elles ne seront plus entières comme l’exige la Torah pour le Mizbéa’h. S’ils les taillent, le fer aura été levé sur elles, ce que la Torah interdit. Et des pierres ayant servi Hachem ne sauraient être affectées à un usage profane.',
+      },
+      chashmonaim_moked_storage: {
+        title: 'Entreposées dans la chambre nord-est',
+        narration: 'Le Beith HaMoked comporte quatre petites chambres. Dans la chambre nord-est, les ‘Hachmonaïm rangent avec respect et précaution les pierres du Mizbéa’h. La Meguilat Taanit évoque aussi des pierres mises de côté jusqu’à la venue d’Éliyahou, qui témoignera si elles sont pures ou impures. (Le modèle d’Ezra ne construit pas Beith HaMoked, car son emplacement à cette époque n’est pas consigné. La chambre montrée ici est un décor.)',
+      },
+      chashmonaim_new_whole_stones: {
+        title: 'Des pierres entières, vierges de tout fer',
+        narration: 'De nouvelles pierres sont extraites d’un sol profond et vierge. Les Kohanim examinent chacune d’elles, car le moindre éclat ou le contact du fer la rend inapte. La Michna explique : le fer a été créé pour abréger la vie de l’homme, tandis que le Mizbéa’h a été créé pour la prolonger ; ce qui abrège ne doit pas être levé sur ce qui prolonge.',
+      },
+      chashmonaim_whitewash_tamid: {
+        title: 'Blanchi à la chaux et prêt pour le Tamid',
+        narration: 'Les ‘Hachmonaïm entrent dans la cour du Sanctuaire, rebâtissent le Mizbéa’h et le blanchissent à la chaux. La Michna précise qu’aucune truelle de fer ne peut être employée, de peur que le fer ne touche une pierre et ne la disqualifie : on utilise plutôt un linge. Le Mizbéa’h est désormais pur, et le Tamid du matin y est offert de nouveau.',
       },
       chanukah_cruse: {
         title: 'Sept broches de fer et une fiole portant le sceau du Kohen Gadol',

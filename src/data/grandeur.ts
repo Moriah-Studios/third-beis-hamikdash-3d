@@ -194,7 +194,6 @@ export type StoryId =
   | 'ezra_water_gate_torah'
   | 'shimon_alexander'
   | 'shimon_hatzaddik'
-  | 'chashmonaim_altar_stones'
   | 'chanukah_menorah'
   | 'yochanan_bas_kol'
   | 'esrog_nisuch'
@@ -234,6 +233,10 @@ export type StoryId =
   | 'shivah_asar_betammuz'
   | 'tishah_beav'
   | 'tzom_gedalyah';
+
+export const STORY_ID_ALIASES: Readonly<Record<string, StoryId>> = {
+  chashmonaim_altar_stones: 'chanukah_menorah',
+};
 
 export interface StoryMenuItem {
   readonly id: StoryId;
@@ -777,31 +780,17 @@ export const STORY_MENU: readonly StoryMenuItem[] = [
     },
   },
   {
-    id: 'chashmonaim_altar_stones',
-    group: 'bayis_sheni_ezra',
-    en: {
-      title: 'The Chashmonaim & the Stored Altar Stones in Beis HaMoked',
-      subtitle: 'Defiled Altar stones are put away with respect, and a new Altar of whole stones is built and whitened without iron',
-      badge: 'Middos 1:6 · Avodah Zarah 52b · 4 Scenes',
-    },
-    he: {
-      title: 'החשמונאים ואבני המזבח הגנוזות בבית המוקד',
-      subtitle: 'האבנים ששיקצו מלכי יוון נגנזות בכבוד, ומזבח חדש של אבנים שלמות נבנה ומתלבן בלי ברזל',
-      badge: 'מדות א׳, ו׳ · עבודה זרה נ״ב ע״ב · 4 סצנות',
-    },
-  },
-  {
     id: 'chanukah_menorah',
     group: 'bayis_sheni_ezra',
     en: {
       title: 'The Chashmonaim Purify the Temple & The Oil Miracle',
-      subtitle: 'Defiled stones stored away in Beis HaMoked, an iron-spit Menorah kindled with one sealed cruse that burns eight full days',
-      badge: 'Shabbos 21b · Menachos 28b · Middos 1:6 · 4 Scenes',
+      subtitle: 'Defiled Altar stones stored in Beis HaMoked, a new whole-stone Altar whitened without iron, an iron-spit Menorah & one sealed cruse burning eight days',
+      badge: 'Middos 1:6, 3:4 · Avodah Zarah 52b · Shabbos 21b · Menachos 28b · 7 Scenes',
     },
     he: {
       title: 'טיהור המקדש בידי החשמונאים ונס פך השמן',
-      subtitle: 'גניזת אבני המזבח בבית המוקד, הדלקת מנורת שפודי הברזל מפך חתום אחד ונס שמונת ימי החנוכה',
-      badge: 'שבת כ״א ע״ב · מנחות כ״ח ע״ב · מדות א׳, ו׳ · 4 סצנות',
+      subtitle: 'גניזת אבני המזבח בבית המוקד, בניין מזבח אבנים שלמות בלא ברזל, הדלקת מנורת שפודי הברזל מפך חתום אחד ונס שמונת ימי החנוכה',
+      badge: 'מדות א׳, ו׳; ג׳, ד׳ · עבודה זרה נ״ב ע״ב · שבת כ״א ע״ב · מנחות כ״ח ע״ב · 7 סצנות',
     },
   },
   {

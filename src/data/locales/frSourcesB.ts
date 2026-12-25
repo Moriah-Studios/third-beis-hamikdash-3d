@@ -382,8 +382,8 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   thirteen_parochos: {
     title: 'Les treize Parokhoth du Second Temple',
-    dimension: '82 ribo · 72 brins · 2 rideaux neufs par an',
-    summary: 'Sur treize rideaux, sept étaient aux portes, un au Oulam, un au Hékhal, deux devant le Devir et deux en haut. Le rideau était épais d’un téfa’h. La Michna (Chekalim 8:5) dit qu’il était fait de 82 ribo (820 000), que le Bartenoura explique comme le nombre de fils ou comme des dinars d’or, ou, dans certains textes, 82 jeunes filles (rivoth, Bartenoura).',
+    dimension: '1 téfa’h d’épaisseur · 72 nimin × 24 fils · 82 ribo · 2 rideaux neufs par an',
+    summary: 'Sur treize rideaux, sept étaient aux portes, un au Oulam, un au Hékhal, deux devant le Devir et deux en haut. Le rideau était épais d’un téfa’h, tissé sur 72 nimin (cordons), avec 24 fils par nima à partir de quatre sortes de fils (six brins de chaque, sans fil d’or ; Chékalim 8:5 ; Yoma 71b–72b). La Michna (Chekalim 8:5) dit qu’il était fait de 82 ribo (820 000), que le Bartenoura explique comme le nombre de fils ou comme des dinars d’or, ou, dans certains textes, 82 jeunes filles (rivoth, Bartenoura). On en tissait deux neufs chaque année, et immerger un rideau tamé (rituellement impur) demandait 300 Kohanim.',
     reconciliation: 'Yoma 54a dénombre les treize rideaux. Chekalim 8:5 décrit leur fabrication.',
   },
   pinchas_96_niches: {
@@ -505,8 +505,8 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   yechezkel_altar_tiers: {
     title: 'Degrés de l’autel prophétique d’Ézéchiel 43:13–17',
-    dimension: '‘Héik HaArèts · Azara Kétana · Azara Guédola · Harel · Ariel (24 × 24)',
-    summary: 'Ézéchiel mesure degré par degré le futur autel extérieur depuis le sol : la base ‘Héik HaArèts (une coudée de haut sur une de large), Azara Kétana (deux coudées de haut avec un retrait d’une coudée), Azara Guédola (quatre coudées de haut avec un retrait d’une coudée), Harel (quatre coudées de haut) et le foyer supérieur Ariel mesurant 12 × 12 coudées par quadrant — ce qui donne un foyer carré de 24 × 24 coudées couronné de quatre cornes d’une coudée.',
+    dimension: '‘Héik HaArèts · Azara Kétana · Azara Guédola · Harel · Ariel (24 × 24 Rachi / 12 × 12 Radak)',
+    summary: 'Ézéchiel mesure le futur autel extérieur depuis le sol : Rachi compte une hauteur totale de dix coudées (2 + 4 + 4 coudées — de ‘Héik HaArèts à Azara Kétana 2 coudées, à Azara Guédola 4 coudées et le Harel 4 coudées, sans ajouter un degré distinct supplémentaire d’1 coudée) et lit la mesure 12 × 12 de l’Ariel par quadrant, donnant un foyer de 24 × 24 coudées couronné de quatre cornes. Le Radak lit l’Ariel lui-même comme un unique carré de 12 × 12 coudées au sommet du Harel haut de 4 coudées, avec des degrés/une rampe tournés vers l’est.',
   },
   mishkan_kerashim_taper: {
     title: 'Kérachim du Michkan · épaisseur uniforme contre effilée',

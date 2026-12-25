@@ -959,8 +959,8 @@ const SUKKOS: EventDraft = {
       subtitle: ['Harps, lyres and cymbals', 'כינורות, נבלים ומצלתיים'],
       badge: ['Night', 'לילה'],
       narration: [
-        'Pious men and men of good deeds dance with burning torches in their hands. It is told of Rabban Shimon ben Gamliel that he threw eight torches in turn, and none touched another. On the fifteen steps the Levi’im play harps, lyres, cymbals, trumpets and countless other instruments.',
-        'חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם. אמרו עליו על רבן שמעון בן גמליאל שהיה נוטל שמונה אבוקות, זורק אחת ונוטל אחת, ואין אחת נוגעת בחברתה. על חמש עשרה המעלות מנגנים הלויים בכינורות, בנבלים, במצלתיים, בחצוצרות ובכלי שיר בלא מספר.',
+        'Pious men and men of good deeds dance with burning torches in their hands. It is told of Rabban Shimon ben Gamliel that he threw eight torches in turn, and none touched another. On the fifteen steps the Levi’im play harps, lyres, cymbals, and countless other instruments (printed Mishnah Sukkah 5:4 also lists trumpets, which Rambam, Lulav 8:13, omits from the Levi’im, keeping trumpets with the Kohanim per Bamidbar 10:8).',
+        'חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם. אמרו עליו על רבן שמעון בן גמליאל שהיה נוטל שמונה אבוקות, זורק אחת ונוטל אחת, ואין אחת נוגעת בחברתה. על חמש עשרה המעלות מנגנים הלויים בכינורות, בנבלים, במצלתיים ובכלי שיר בלא מספר (בנוסח הנדפס של משנה סוכה ה, ד נמנות גם חצוצרות, ואילו הרמב״ם, לולב ח, יג, משמיטן מן הלויים ומותירן לכהנים כבמדבר י, ח).',
       ],
       sources: [
         src('mSukkah', '5:4', 'ה, ד', 'The dancers with their torches, and the Levi’im on fifteen steps. The printed text lists trumpets among the instruments.', 'המרקדים באבוקות, והלויים על חמש עשרה מעלות. בנוסח הנדפס נמנות החצוצרות בין כלי השיר.'),
@@ -986,15 +986,15 @@ const SUKKOS: EventDraft = {
         },
         bayis_rishon: {
           narration: [
-            'The Yerushalmi places this joy in the First Temple too. The Mishnah describes it in the Second: pious men and men of good deeds dance with burning torches in their hands, and the Levi’im play harps, lyres, cymbals, trumpets and countless other instruments.',
-            'בירושלמי נזכרת השמחה הזאת גם בימי הבית הראשון. המשנה מתארת אותה בבית השני: חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם, והלויים מנגנים בכינורות, בנבלים, במצלתיים, בחצוצרות ובכלי שיר בלא מספר.',
+            'The Yerushalmi places this joy in the First Temple too. The Mishnah describes it in the Second: pious men and men of good deeds dance with burning torches in their hands, and the Levi’im play harps, lyres, cymbals, and countless other instruments (printed Sukkah 5:4 also lists trumpets, which Rambam, Lulav 8:13, omits from the Levi’im, keeping trumpets with the Kohanim per Bamidbar 10:8).',
+            'בירושלמי נזכרת השמחה הזאת גם בימי הבית הראשון. המשנה מתארת אותה בבית השני: חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם, והלויים מנגנים בכינורות, בנבלים, במצלתיים ובכלי שיר בלא מספר (בנוסח הנדפס נמנות גם חצוצרות, ואילו הרמב״ם, לולב ח, יג, משמיטן מן הלויים ומותירן לכהנים כבמדבר י, ח).',
           ],
           more: [src('ySukkah', '5:1', 'ה, א', 'Yonah ben Amitai at Simchas Beis HaSho’evah.', 'יונה בן אמיתי בשמחת בית השואבה.')],
         },
         bayis_shlishi: {
           narration: [
-            'As in the Second Temple, pious men and men of good deeds dance with burning torches in their hands. The Levi’im play harps, lyres, cymbals, trumpets and countless other instruments. Here they stand on the eight steps of the inner gate.',
-            'כבימי הבית השני, חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם. הלויים מנגנים בכינורות, בנבלים, במצלתיים, בחצוצרות ובכלי שיר בלא מספר. כאן הם עומדים על שמונה מעלות השער הפנימי.',
+            'As in the Second Temple, pious men and men of good deeds dance with burning torches in their hands. The Levi’im play harps, lyres, cymbals, and countless other instruments (printed Sukkah 5:4 also lists trumpets, which Rambam, Lulav 8:13, omits from the Levi’im, keeping trumpets with the Kohanim per Bamidbar 10:8). Here they stand on the eight steps of the inner gate.',
+            'כבימי הבית השני, חסידים ואנשי מעשה מרקדים באבוקות של אור שבידיהם. הלויים מנגנים בכינורות, בנבלים, במצלתיים ובכלי שיר בלא מספר (בנוסח הנדפס נמנות גם חצוצרות, ואילו הרמב״ם, לולב ח, יג, משמיטן מן הלויים ומותירן לכהנים כבמדבר י, ח). כאן הם עומדים על שמונה מעלות השער הפנימי.',
           ],
           more: [src('yechezkel', '40:31', 'מ, לא', 'Eight steps lead up to the inner court.', 'שמונה מעלות עולות אל החצר הפנימית.')],
         },
@@ -2379,8 +2379,8 @@ const PARAH_ADUMAH: EventDraft = {
       subtitle: ['Arches above arches', 'כיפין על גבי כיפין'],
       badge: ['On no fixed date', 'אין לה זמן קבוע'],
       narration: [
-        'Seven days earlier the burning Kohen was secluded in Beis HaEven, sprinkled with ashes, and pure children riding oxen brought Shiloach water. Refuting the Sadducees, the Kohen was deliberately rendered tamei and immersed as a Tevul Yom. A causeway leads from Har HaBayis to Har HaMishchah on arches above arches, each over a solid pier, so impurity from a hidden grave cannot rise through it. The heifer, the Kohen, and his helpers cross here while elders of Israel walk ahead.',
-        'שבעה ימים קודם לכן הופרש הכהן לבית האבן, הוזה עליו מאפר הפרה, ותינוקות טהורים רכובים על גבי שוורים שאבו מים מן השילוח. לאפוקי מדעת הצדוקים היו מטמאים את הכהן ומטבילים אותו כדי שיהא טבול יום. כבש על כיפין עובר מהר הבית להר המשחה מפני קבר התהום, ובו יוצאים הכהן, הפרה וכל מסעדיה כשזקני ישראל מקדימים להר.',
+        'Seven days earlier the burning Kohen was secluded in Beis HaEven, sprinkled with ashes, and pure children seated on doors laid across oxen brought Shiloach water in cups of stone (Parah 3:2). Refuting the Sadducees, the Kohen was deliberately rendered tamei and immersed as a Tevul Yom. A causeway leads from Har HaBayis to Har HaMishchah on arches above arches, each over a solid pier, so impurity from a hidden grave cannot rise through it. The heifer, the Kohen, and his helpers cross here while elders of Israel walk ahead.',
+        'שבעה ימים קודם לכן הופרש הכהן לבית האבן, הוזה עליו מאפר הפרה, ותינוקות טהורים היושבים על דלתות שעל גבי שוורים שאבו מים מן השילוח בכוסות של אבן (פרה ג, ב). לאפוקי מדעת הצדוקים היו מטמאים את הכהן ומטבילים אותו כדי שיהא טבול יום. כבש על כיפין עובר מהר הבית להר המשחה מפני קבר התהום, ובו יוצאים הכהן, הפרה וכל מסעדיה כשזקני ישראל מקדימים להר.',
       ],
       sources: [
         arches,

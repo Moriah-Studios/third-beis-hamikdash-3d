@@ -49,10 +49,17 @@ try {
   const { SOURCE_ENTRIES_HE } = await load('sourcesHe');
   const { AVODAH_SEQUENCES } = await load('sequences');
   const { getAvodahStageGuide } = await load('avodahGuide');
-  const { FESTIVAL_EVENTS } = await load('events');
+  const { FESTIVAL_EVENTS, getEventForEra } = await load('events');
   const { PLAYTHROUGHS } = await load('playthroughs');
+  const { TANACH_STORIES, STORY_ID_ALIASES, resolveStoryId, getTanachStory } = await load('stories');
+  const { EARLY_EXTRA_STORIES } = await load('storiesExtraEarly');
   const { LATER_EXTRA_STORIES } = await load('storiesExtraLater');
   const { STORY_COMMENTARIES } = await load('storyCommentaries');
+  const { STORY_MENU } = await load('grandeur');
+  const { STORY_COUNT } = await load('openingCounts');
+  const { AMAH } = await load('dimensions');
+  const { createStoryStage } = await vite.ssrLoadModule('/src/builders/storyStage.ts');
+  const { WalkGround } = await vite.ssrLoadModule('/src/cinematic/flythrough.ts');
   const packs = {};
   for (const lang of PACKS) {
     const up = lang.toUpperCase();
@@ -62,7 +69,11 @@ try {
       sources: (await load(`locales/${lang}SourcesB`))[`${up}_SOURCES_B`],
       sequences: (await load(`locales/${lang}AvodahSeq`))[`${up}_AVODAH_SEQUENCES`],
       playthroughs: (await load(`locales/${lang}Playthroughs`))[`${up}_PLAYTHROUGHS`],
+      storiesA: (await load(`locales/${lang}StoriesA`))[`${up}_STORIES_A`],
       stories: (await load(`locales/${lang}StoriesB`))[`${up}_STORIES_B`],
+      avodahGuideA: (await load(`locales/${lang}AvodahGuideA`))[`${up}_AVODAH_GUIDES_A`],
+      eventsA: (await load(`locales/${lang}EventsA`))[`${up}_EVENTS_A`],
+      eventsB: (await load(`locales/${lang}EventsB`))[`${up}_EVENTS_B`],
     };
   }
   const six = (en, he, pack) => ({ en, he, ...Object.fromEntries(PACKS.map((lang) => [lang, pack(packs[lang])])) });
@@ -394,6 +405,269 @@ try {
     const event = FESTIVAL_EVENTS.find((e) => e.id === 'nesachim_chosamos');
     fix('3.13 the chamber of the seals', { en: event.en.overview, he: event.he.overview }, { en: [/from Yochanan, and Achiyah supplies/, /Tamid 3:3 names a chamber of the seals, Lishkas HaChosamos, in Beis HaMoked/], he: [/מיוחנן, ואחיה/, /לשכת החותמות שבבית המוקד/] });
   }
+
+  // --- Cycle 2: Chanukah Merge (Option A), Early-Era Staging Fixes & 6-Language Halacha Syncs -----------------------
+  {
+    // 4.1 Merged 7-scene chanukah_menorah + alias chashmonaim_altar_stones -> chanukah_menorah
+    const expectedChanukahScenes = [
+      'chashmonaim_stone_council',
+      'chashmonaim_moked_storage',
+      'chashmonaim_new_whole_stones',
+      'chashmonaim_whitewash_tamid',
+      'chanukah_cruse',
+      'chanukah_kindling',
+      'chanukah_hallel',
+    ];
+    check(STORY_MENU.length === 77, `4.1: STORY_MENU must have 77 stories, got ${STORY_MENU.length}`);
+    check(STORY_COUNT === 77, `4.1: STORY_COUNT must be 77, got ${STORY_COUNT}`);
+    check(Object.keys(TANACH_STORIES).length === 77, `4.1: TANACH_STORIES must have 77 stories, got ${Object.keys(TANACH_STORIES).length}`);
+    check(Object.keys(STORY_COMMENTARIES).length === 77, `4.1: STORY_COMMENTARIES must have 77 entries, got ${Object.keys(STORY_COMMENTARIES).length}`);
+    check(!STORY_MENU.some((s) => s.id === 'chashmonaim_altar_stones'), '4.1: chashmonaim_altar_stones must be removed from STORY_MENU');
+    check(!Object.hasOwn(TANACH_STORIES, 'chashmonaim_altar_stones'), '4.1: chashmonaim_altar_stones must not be a duplicate key in TANACH_STORIES');
+    check(!Object.hasOwn(LATER_EXTRA_STORIES, 'chashmonaim_altar_stones'), '4.1: chashmonaim_altar_stones must be removed from LATER_EXTRA_STORIES');
+    check(!Object.hasOwn(STORY_COMMENTARIES, 'chashmonaim_altar_stones'), '4.1: chashmonaim_altar_stones must be removed from STORY_COMMENTARIES');
+    check(STORY_ID_ALIASES.chashmonaim_altar_stones === 'chanukah_menorah', '4.1: STORY_ID_ALIASES must map chashmonaim_altar_stones -> chanukah_menorah');
+    check(resolveStoryId('chashmonaim_altar_stones') === 'chanukah_menorah', '4.1: resolveStoryId must alias chashmonaim_altar_stones -> chanukah_menorah');
+    check(getTanachStory('chashmonaim_altar_stones')?.id === 'chanukah_menorah', '4.1: getTanachStory must resolve chashmonaim_altar_stones -> chanukah_menorah');
+    const actualChanukahScenes = TANACH_STORIES.chanukah_menorah.scenes.map((s) => s.id);
+    check(
+      JSON.stringify(actualChanukahScenes) === JSON.stringify(expectedChanukahScenes),
+      `4.1: chanukah_menorah scenes mismatch: ${JSON.stringify(actualChanukahScenes)}`,
+    );
+    check(
+      TANACH_STORIES.chanukah_menorah.scenes.every((s) => s.era === 'bayis_sheni_ezra'),
+      '4.1: all 7 chanukah_menorah scenes must use era bayis_sheni_ezra',
+    );
+    for (const lang of PACKS) {
+      check(!Object.hasOwn(packs[lang].storiesA, 'chashmonaim_altar_stones'), `4.1 [${lang}]: StoriesA still has duplicate chashmonaim_altar_stones`);
+      const locScenes = Object.keys(packs[lang].stories.chanukah_menorah?.scenes ?? {});
+      check(
+        JSON.stringify(locScenes) === JSON.stringify(expectedChanukahScenes),
+        `4.1 [${lang}]: StoriesB.chanukah_menorah scenes mismatch: ${JSON.stringify(locScenes)}`,
+      );
+      read.push({ id: '4.1 chanukah_menorah locale', lang, text: flat(packs[lang].stories.chanukah_menorah) });
+    }
+    read.push({ id: '4.1 chanukah_menorah', lang: 'he', text: flat(walk(TANACH_STORIES.chanukah_menorah, 'he')) });
+    read.push({ id: '4.1 chanukah_menorah commentaries', lang: 'he', text: flat(walk(STORY_COMMENTARIES.chanukah_menorah, 'he')) });
+
+    // 4.1 staging: regular Kohanim (NOT elder_kohen_gadol) in 25 Kislev rededication scenes + Ezra ambient staff suppressed in all 4 altar-stone scenes
+    const laterStageSrc = readFileSync(resolve(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
+    for (const fnName of ['stoneCouncil', 'stoneStorage', 'wholeStones', 'whitewashTamid']) {
+      const m = laterStageSrc.match(new RegExp(`function ${fnName}\\(stage: Staging\\) \\{[\\s\\S]{0,220}replaceFixed\\?\\.\\('Bayis Sheni before Herod', \\.\\.\\.EZRA_ALTAR_STAFF\\)`));
+      check(Boolean(m), `4.1: ${fnName} must suppress ambient Ezra altar/ramp staff`);
+    }
+
+    // 4.2 Early-era staging: david_nov_lechem in givon, yoash_hidden in Aliyas Kodesh HaKodashim, choniThanks Ezra era
+    const novScenes = EARLY_EXTRA_STORIES.david_nov_lechem.scenes;
+    check(novScenes.length === 4 && novScenes.every((s) => s.era === 'givon'), '4.2: all 4 david_nov_lechem scenes must use era givon');
+    const earlyStageSrc = readFileSync(resolve(ROOT, 'src/builders/storyStageExtraEarly.ts'), 'utf8');
+    check(
+      /function nov\(s: Stage, id: string\) \{[\s\S]{0,360}s\.replaceFixed\('Bamah Gedolah · Givon'[\s\S]{0,320}'givon-pilgrim'/.test(earlyStageSrc),
+      '4.2: nov() in storyStageExtraEarly.ts must suppress Bamah Gedolah · Givon ambient staff',
+    );
+    check(
+      /function choniThanks\(stage: Staging\) \{[\s\S]{0,220}replaceFixed\?\.\('Bayis Sheni before Herod'/.test(laterStageSrc),
+      '4.2: choniThanks must suppress Bayis Sheni before Herod (not Bayis Sheni)',
+    );
+
+    const stage = createStoryStage();
+    try {
+      // Verify 25 Kislev rededication uses regular Kohanim (no elder_kohen_gadol / kohen_gadol_zahav)
+      for (const scId of ['chanukah_cruse', 'chanukah_kindling', 'chanukah_hallel']) {
+        stage.setScene(scId, (x, z, y = 0) => [x, y, z]);
+        const roles = [];
+        stage.group.traverse((o) => { if (o.userData.storyActor) roles.push(o.userData.storyActor.role); });
+        check(roles.includes('kohen_white'), `4.1: ${scId} must stage regular kohen_white Kohanim`);
+        check(!roles.some((r) => r === 'elder_kohen_gadol' || r === 'kohen_gadol_zahav'), `4.1: ${scId} must not stage Kohen Gadol in Bigdei Zahav (${roles})`);
+      }
+
+      // Verify david_nov_lechem camera glides & actor footing on WalkGround('givon')
+      const givonWalk = new WalkGround();
+      givonWalk.setEra('givon');
+      const inWall = (ground, x, y, z) => ground.blocked(x, z, y) && ground.blocked(x, z, y - 3.6);
+      for (const sc of novScenes) {
+        stage.setScene(sc.id, (x, z, y = 0) => givonWalk.stand(x, z, y) ?? [x, 0.04, z]);
+        stage.update(0, 0);
+        stage.group.updateMatrixWorld(true);
+        stage.group.traverse((o) => {
+          if (!o.userData.storyActor) return;
+          const x = o.position.x / AMAH, y = o.position.y / AMAH, z = o.position.z / AMAH;
+          check(!givonWalk.blocked(x, z, y), `4.2: ${sc.id} actor at (${x.toFixed(1)}, ${y.toFixed(2)}, ${z.toFixed(1)}) blocked in givon`);
+        });
+        for (let s = 1; s < sc.glide.length; s++) {
+          const [from, to] = [sc.glide[s - 1], sc.glide[s]];
+          for (let i = 0; i <= 16; i++) {
+            const u = (i / 16) ** 2 * (3 - i / 8);
+            const [x, y, z] = from.pos.map((v, k) => v + (to.pos[k] - v) * u);
+            check(!inWall(givonWalk, x, y, z), `4.2: ${sc.id} camera enters wall in givon at (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`);
+          }
+        }
+        const last = sc.glide.at(-1);
+        check(givonWalk.rayWallClearFraction(...last.pos, ...last.target) === 1, `4.2: ${sc.id} camera target blocked in givon`);
+      }
+
+      // Verify yoash_hidden is staged in Aliyas Kodesh HaKodashim (y >= 20, inside Devir footprint) with clear camera
+      const rishonWalk = new WalkGround();
+      rishonWalk.setEra('bayis_rishon');
+      const yoashScene = TANACH_STORIES.yehoyada_yoash.scenes.find((s) => s.id === 'yoash_hidden');
+      stage.setScene('yoash_hidden', (x, z, y = 0) => rishonWalk.stand(x, z, y) ?? [x, 0.06, z]);
+      stage.update(0, 0);
+      stage.group.updateMatrixWorld(true);
+      const yoashActors = [];
+      stage.group.traverse((o) => {
+        if (!o.userData.storyActor) return;
+        yoashActors.push({
+          role: o.userData.storyActor.role,
+          x: o.position.x / AMAH,
+          y: o.position.y / AMAH,
+          z: o.position.z / AMAH,
+        });
+      });
+      check(yoashActors.length === 3, `4.2: yoash_hidden must stage Yehoyada, Yehosheva & young Yoash (got ${yoashActors.length})`);
+      for (const a of yoashActors) {
+        check(a.y >= 20.2 && a.x > -134 && a.x < -114.5 && Math.abs(a.z) < 10, `4.2: yoash_hidden ${a.role} must stand in Aliyas Kodesh HaKodashim (got ${JSON.stringify(a)})`);
+        check(!rishonWalk.blocked(a.x, a.z, a.y), `4.2: yoash_hidden ${a.role} blocked in Aliyas Kodesh HaKodashim`);
+      }
+      for (const kf of yoashScene.glide) {
+        check(kf.pos[1] > 21 && kf.pos[1] < 29.5 && kf.pos[0] > -134 && kf.pos[0] < -114.5 && Math.abs(kf.pos[2]) < 10, `4.2: yoash_hidden camera keyframe must sit inside Aliyas Kodesh HaKodashim`);
+        check(!inWall(rishonWalk, ...kf.pos), `4.2: yoash_hidden camera keyframe hits wall`);
+      }
+      const yoashLast = yoashScene.glide.at(-1);
+      check(rishonWalk.rayWallClearFraction(...yoashLast.pos, ...yoashLast.target) === 1, '4.2: yoash_hidden camera sightline must be clear');
+    } finally {
+      stage.dispose();
+    }
+  }
+
+  // 4.3 Bikkurim packing order across all 6 languages (Rambam Bikkurim 3:7)
+  fix('4.3 Bikkurim packing order (Rambam Bikkurim 3:7)', choiceOf('bikkurim_shavuos', 'bikkurim_species', 'seven_species'), {
+    en: [/basket of its own/, /barley.*wheat.*olives.*dates.*pomegranates.*figs on top/, /grapes.*outside/],
+    he: [/בכלי בפני עצמו/, /שעורים.*חיטים.*זיתים.*תמרים.*רימונים.*תאנים למעלה/, /ענבים מבחוץ/],
+    es: [/recipiente separado/, /cebada.*trigo.*aceitunas.*dátiles.*granadas.*higos arriba/, /uvas por fuera/],
+    fr: [/récipient séparé/, /orge.*blé.*olives.*dattes.*grenades.*figues au sommet/, /raisin à l’extérieur/],
+    ru: [/отдельном сосуде/, /ячмень.*пшеница.*маслины.*финики.*гранаты.*инжир сверху/, /снаружи.*винограда/],
+    yi: [/באַזונדערער כלי/, /גערשטן.*ווייץ.*איילבערטן.*טייטלען.*מילגרוימען.*פייגן אויבן/, /טרויבן.*פון דרויסן/],
+  }, {
+    es: /uvas coronando/, fr: /raisin couronnant/, ru: /виноград венчает/, yi: /טרויבן מיט פייגן באַקרוינען/,
+  });
+
+  // 4.4 Paroches 72 nimin x 24 threads & tamei (not "soiled") across all 6 languages
+  fix('4.4 Paroches 72 nimin x 24 threads', source('thirteen_parochos'), {
+    en: [/72 nimin/, /24 threads/, /tamei/],
+    he: [/עובי טפח · 72 נימין · 24 חוטים בכל נימה/, /שבעים ושניים נימין/, /עשרים וארבעה חוטים/, /נטמאת/],
+    es: [/72 nimín/, /24 hilos/, /tamé/],
+    fr: [/72 nimin/, /24 fils/, /tamé/],
+    ru: [/72 нимин/, /24 нити/, /таме/],
+    yi: [/72 נימין/, /24 פֿעדעם/, /נטמא/],
+  }, {
+    en: [/72-strand/, /\bsoiled\b/i],
+    he: [/72 חוטים/, /לשבעים ושניים חוטים/],
+  });
+
+  // 4.5 Menachos 94b (senifim), Rambam BHB 1:18 (metal-only), Radak/Rashi Yechezkel 43
+  fix('4.5a Shulchan Senifim Menachos 94b', {
+    en: SOURCE_MAP.shulchan.subDetails.find((d) => d.label === 'Four Senifim'),
+    he: SOURCE_ENTRIES_HE.shulchan.subDetails,
+  }, {
+    en: [/Menachos\n94b/],
+    he: [/ארבעה סניפים/, /94 ע״ב|צד ע״ב|צ״ד ע״ב/],
+  }, { en: /97a/, he: /97 ע״א|צז ע״א|צ״ז ע״א/ });
+  fix('4.5b Rambam BHB 1:18 metal-only sacred vessels', { en: SOURCE_MAP.mizbeach_hazahav, he: SOURCE_ENTRIES_HE.mizbeach_hazahav }, {
+    en: [/only of metal.*wood, bone, stone, or glass/],
+    he: [/ממתכת בלבד.*מעץ, מעצם, מאבן או מזכוכית/],
+  });
+  fix('4.5c Radak/Rashi Yechezkel 43 altar tiers', source('yechezkel_altar_tiers'), {
+    en: [/2 \+ 4 \+ 4/, /single 12×12-amah square/, /4-amah-high Harel/, /eastern (?:steps\/ramp|ramp\/steps)/],
+    he: [/2 \+ 4 \+ 4/, /ריבוע אחד בן שנים עשר על שנים עשר/, /ההראל.*ארבע אמות/, /מזרחה/],
+    es: [/2 \+ 4 \+ 4/, /único cuadrado de 12×12/, /Harel de 4 amot/, /este/],
+    fr: [/2 \+ 4 \+ 4/, /unique carré de 12 × 12/, /Harel haut de 4/, /est/],
+    ru: [/2 \+ 4 \+ 4/, /один квадрат 12×12/, /Ареля высотой 4/, /восток/],
+    yi: [/2 \+ 4 \+ 4/, /איין ריבוע פון 12×12/, /הראל.*4 אמות/, /מזרח/],
+  }, {
+    en: [/four-quadrant symmetry/, /Cheik HaAretz base \(one amah tall/],
+    he: [/סימטריית ארבעת הרבעים/],
+  });
+
+  // 4.6 Parah 3:2 doors laid across oxen & cups of stone across events, avodahGuide, commentaries & 6-lang packs
+  {
+    const parahStage = FESTIVAL_EVENTS.find((e) => e.id === 'parah_adumah').stages.find((s) => s.id === 'parah_causeway');
+    fix('4.6a Parah 3:2 in events (6 langs)', six(parahStage.en, parahStage.he, (pack) => pack.eventsA.parah_adumah.stages.parah_causeway), {
+      en: [/doors laid across oxen/, /cups of stone/],
+      he: [/דלתות שעל גבי שוורים/, /כוסות של אבן/],
+      es: [/puertas colocadas sobre bueyes/, /copas de piedra/],
+      fr: [/portes posées sur des bœufs/, /coupes de pierre/],
+      ru: [/дверях, положенных на быков/, /каменных чашах/],
+      yi: [/טירן וואָס ליגן אויף אָקסן/, /שטיינערנע בעכערס/],
+    }, {
+      en: /riding oxen|stone jars/i,
+      he: /רכובים על גבי שוורים|כדי אבן/,
+      es: /montados en bueyes|tinaja|cántaro/i,
+      fr: /montés sur des bœufs|jarre/i,
+      ru: /верхом на быках|кувшин/i,
+      yi: /רייטנדיג אויף אָקסן|קרוג|קריג/,
+    });
+    const parahGuide = getAvodahStageGuide('parah_adumah', 'parah_causeway', parahStage, 'bayis_sheni', DEFAULT_SHITTAH);
+    fix('4.6b Parah 3:2 in avodahGuide (6 langs)', six(walk(parahGuide, 'en'), walk(parahGuide, 'he'), (pack) => pack.avodahGuideA.parah_adumah.parah_causeway.steps), {
+      en: [/doors laid across oxen.*cups of stone/],
+      he: [/דלתות שעל גבי שוורים.*כוסות של אבן/],
+      es: [/puertas colocadas sobre bueyes.*copas de piedra/],
+      fr: [/portes posées sur des bœufs.*coupes de pierre/],
+      ru: [/дверях, положенных на быков.*каменн[а-я]+ чаш/],
+      yi: [/טירן וואָס ליגן אויף אָקסן.*שטיינערנע בעכערס/],
+    });
+    check(/doors laid across oxen/.test(parahGuide.facts.who.en) && /דלתות שעל גבי שוורים/.test(parahGuide.facts.who.he), '4.6b: avodahGuide parah_causeway.facts.who must mention doors on oxen');
+    fix('4.6c Parah 3:2 in storyCommentaries', pairs(STORY_COMMENTARIES.parah_adumah), {
+      en: [/sat on doors laid across oxen, holding cups of stone/],
+      he: [/ישבו על דלתות שעל גבי שוורים, וכוסות של אבן בידיהם/],
+    }, { en: /rode upon oxen/i, he: /רכבו על שוורים/ });
+  }
+
+  // 4.7 sukkos_torch_dance trumpets qualification across all 6 languages & all staged eras
+  {
+    const danceFor = (era) => getEventForEra('sukkos', era).stages.find((s) => s.id === 'sukkos_torch_dance');
+    const sukkosSheni = danceFor('bayis_sheni');
+    const sukkosRishon = danceFor('bayis_rishon');
+    const sukkosShlishi = danceFor('bayis_shlishi');
+    fix('4.7 sukkos_torch_dance trumpets qualification (6 langs)', six(
+      [sukkosSheni.en.narration, sukkosRishon.en.narration, sukkosShlishi.en.narration],
+      [sukkosSheni.he.narration, sukkosRishon.he.narration, sukkosShlishi.he.narration],
+      (pack) => pack.eventsA.sukkos.stages.sukkos_torch_dance.narration,
+    ), {
+      en: [/Rambam, Lulav 8:13, omits/, /Bamidbar 10:8/],
+      he: [/הרמב״ם, לולב ח, יג/, /במדבר י, ח/],
+      es: [/Rambam, Lulav 8:13/, /Bamidbar 10:8/],
+      fr: [/Rambam, Loulav 8:13/, /Bamidbar 10:8/],
+      ru: [/Рамбам, Лулав 8:13/, /Бемидбар 10:8/],
+      yi: [/רמב״ם, לולב ח׳, י״ג/, /במדבר י׳, ח׳/],
+    });
+    for (const [eraKey, st] of [['bayis_sheni', sukkosSheni], ['bayis_rishon', sukkosRishon], ['bayis_shlishi', sukkosShlishi]]) {
+      check(/Lulav 8:13/.test(st.en.narration), `4.7: sukkos_torch_dance.${eraKey} EN missing Rambam Lulav 8:13 qualification`);
+      check(/לולב ח, יג/.test(st.he.narration), `4.7: sukkos_torch_dance.${eraKey} HE missing Rambam Lulav 8:13 qualification`);
+    }
+    // Verify EventsB loaded cleanly in all packs
+    for (const lang of PACKS) check(Object.keys(packs[lang].eventsB ?? {}).length > 0, `4.7 [${lang}]: EventsB failed to load`);
+  }
+
+  // 4.8 three_blessings_amen wrong-choice feedback qualified with Yoma 39b across all 6 languages
+  fix('4.8 three_blessings_amen Yoma 39b qualification', choiceOf('kohen_morning_payis', 'kohen_birkas', 'three_blessings_amen'), {
+    en: [/after Shimon HaTzaddik the Kohanim no longer pronounced it \(Yoma 39b\)/],
+    he: [/לאחר שמעון הצדיק שוב לא אמרוהו הכהנים \(יומא ל״ט ע״ב\)/],
+    es: [/después de Shimón HaTzaddik los Kohanim ya no lo pronunciaban \(Yomá 39b\)/],
+    fr: [/après Chimon HaTsadik les Kohanim ne le prononçaient plus \(Yoma 39b\)/],
+    ru: [/после Шимона а-Цадика коэны его больше не произносили \(Йома 39б\)/],
+    yi: [/נאָך שמעון הצדיק האָבן די כהנים אים מער ניט אַרויסגעזאָגט \(יומא ל״ט ע״ב\)/],
+  });
+
+  // 4.9 Russian "три лога" (zero "три луга") & Yiddish threefold trumpet signal
+  fix('4.9a Russian three luggin (три лога)', {
+    ru: [
+      packs.ru.playthroughs.sukkos_simchas_beis_hashoevah.completionSummary,
+      packs.ru.playthroughs.sukkos_simchas_beis_hashoevah.steps.sukkos_shiloach.choices.three_luggin,
+    ],
+  }, { ru: [/три лога/i, /Три лога/] }, { ru: /луга/i });
+  fix('4.9b Yiddish threefold trumpet signal', {
+    yi: packs.yi.playthroughs.sukkos_simchas_beis_hashoevah.completionSummary,
+  }, { yi: [/דרייפאַכע חצוצרות־תקיעות/, /תקיעה, תרועה, תקיעה/] });
 
   // --- Rules that hold for every text above -------------------------------------------------------------------------
   for (const lang of LANGS) check(read.filter((r) => r.lang === lang).length >= 25, `only ${read.filter((r) => r.lang === lang).length} texts were read in ${lang}`);

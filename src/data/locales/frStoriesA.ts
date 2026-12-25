@@ -841,32 +841,6 @@ export const FR_STORIES_A: Readonly<Record<string, LocaleStoryOverlay>> = {
       },
     },
   },
-  chashmonaim_altar_stones: {
-    title: 'Les ‘Hachmonaïm et les pierres entreposées de l’Autel',
-    sourceBadge: 'Michna Midoth 1:6 · Avoda Zara 52b · Rambam, Beith HaBe’hira 1:14–16',
-    scenes: {
-      chashmonaim_stone_council: {
-        title: 'Que faire de ces pierres ?',
-        narration:
-          'Les rois grecs ont profané les pierres du Mizbéa’h. Les ‘Hachmonaïm se demandent comment agir. S’ils brisent les pierres, elles ne seront plus entières comme l’exige la Torah pour le Mizbéa’h. S’ils les taillent, le fer aura été levé sur elles, ce que la Torah interdit. Et des pierres ayant servi Hachem ne sauraient être affectées à un usage profane.',
-      },
-      chashmonaim_moked_storage: {
-        title: 'Entreposées dans la chambre nord-est',
-        narration:
-          'Le Beith HaMoked comporte quatre petites chambres. Dans la chambre nord-est, les ‘Hachmonaïm rangent avec respect et précaution les pierres du Mizbéa’h. La Meguilat Taanit évoque aussi des pierres mises de côté jusqu’à la venue d’Éliyahou, qui témoignera si elles sont pures ou impures. (Le modèle d’Ezra ne construit pas Beith HaMoked, car son emplacement à cette époque n’est pas consigné. La chambre montrée ici est un décor.)',
-      },
-      chashmonaim_new_whole_stones: {
-        title: 'Des pierres entières, vierges de tout fer',
-        narration:
-          'De nouvelles pierres sont extraites d’un sol profond et vierge. Les Kohanim examinent chacune d’elles, car le moindre éclat ou le contact du fer la rend inapte. La Michna explique : le fer a été créé pour abréger la vie de l’homme, tandis que le Mizbéa’h a été créé pour la prolonger ; ce qui abrège ne doit pas être levé sur ce qui prolonge.',
-      },
-      chashmonaim_whitewash_tamid: {
-        title: 'Blanchi à la chaux et prêt pour le Tamid',
-        narration:
-          'Les ‘Hachmonaïm entrent dans la cour du Sanctuaire, rebâtissent le Mizbéa’h et le blanchissent à la chaux. La Michna précise qu’aucune truelle de fer ne peut être employée, de peur que le fer ne touche une pierre et ne la disqualifie : on utilise plutôt un linge. Le Mizbéa’h est désormais pur, et le Tamid du matin y est offert de nouveau.',
-      },
-    },
-  },
   nikanor_doors: {
     title: 'Le miracle des portes de bronze de Nikanor',
     sourceBadge: 'Yoma 38a · Midoth 2:3 · Beith HaBe’hira 5:5',

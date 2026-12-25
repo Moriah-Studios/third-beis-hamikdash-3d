@@ -203,7 +203,7 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
           },
           three_blessings_amen: {
             label: 'Dividida en tres versículos separados con Amén tras cada uno y las manos a la altura de los hombros',
-            feedback: '¡Esa es la práctica fuera del Templo (b’mediná)! Dentro del Beit HaMikdash es una bendición ininterrumpida, con el Nombre explícito y las manos elevadas sobre la cabeza.',
+            feedback: '¡Esa es la práctica fuera del Templo (b’mediná)! Dentro del Beit HaMikdash es una bendición ininterrumpida con las manos elevadas sobre la cabeza; la Mishná describe el Nombre tal como está escrito, aunque después de Shimón HaTzaddik los Kohanim ya no lo pronunciaban (Yomá 39b).',
           },
         },
       },
@@ -225,7 +225,7 @@ export const ES_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
         choices: {
           seven_species: {
             label: 'Estrictamente las Siete Especies de Éretz Yisrael (trigo, cebada, uvas, higos, granadas, aceitunas y dátiles)',
-            feedback: '¡Correcto! Los Bikkurim se traen exclusivamente de las Siete Especies, dispuestos por capas en la cesta: cebada abajo, trigo, aceitunas, dátiles, granadas, y uvas coronando la parte superior.',
+            feedback: '¡Correcto! Los Bikkurim se traen exclusivamente de las Siete Especies, y lo preferible es llevar cada especie en un recipiente separado. Cuando comparten una misma cesta, se disponen en capas: cebada abajo, luego trigo, aceitunas, dátiles, granadas e higos arriba, rodeados por racimos de uvas por fuera.',
             badge: 'Cesta de las Siete Especies',
           },
           apples_melons: {

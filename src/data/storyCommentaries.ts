@@ -22,8 +22,6 @@ const raavad = { en: 'Ra’avad', he: 'ראב״ד' };
 const aruchHaAsid = { en: 'Aruch HaShulchan Ha’Asid', he: 'ערוך השולחן העתיד' };
 const ralbag = { en: 'Ralbag', he: 'רלב״ג' };
 const rash = { en: 'Rash mi’Shantz', he: 'ר״ש משאנץ' };
-const rChananel = { en: 'Rabbeinu Chananel', he: 'רבנו חננאל' };
-const ritva = { en: 'Ritva', he: 'ריטב״א' };
 const meiri = { en: 'Meiri', he: 'מאירי' };
 const tiferes = { en: 'Tiferes Yisrael', he: 'תפארת ישראל' };
 const bavli = { en: 'Talmud Bavli', he: 'תלמוד בבלי' };
@@ -736,6 +734,18 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     }),
   ],
   chanukah_menorah: [
+    commentary(bavli, { en: 'Avodah Zarah 52b · Mishnah Middos 1:6 · Storing the defiled Altar stones in Beis HaMoked', he: 'עבודה זרה נ״ב ע״ב · משנה מדות א׳, ו׳ · גניזת אבני המזבח בבית המוקד' }, {
+      en: 'Mishnah Middos 1:6 records that in the northeast chamber of Beis HaMoked the B’nei Chashmonaim stored away the Altar stones defiled by the Greek kings. Applying “u’va’u vah paritzim v’chileluha” (Yechezkel 7:22), Avodah Zarah 52b explains why they neither reused nor broke them: once profaned they could no longer serve for offerings, yet because they had stood in Hashem’s Sanctuary they were placed in honored genizah rather than destroyed or put to ordinary use.',
+      he: 'משנה מדות א׳, ו׳ מתארת שבלשכה הצפונית־מזרחית בבית המוקד גנזו בני חשמונאי את אבני המזבח ששיקצו מלכי יוון. הגמרא בעבודה זרה נ״ב ע״ב דורשת ״ובאו בה פריצים וחיללוה״ (יחזקאל ז׳, כ״ב) ומבארת מדוע לא השתמשו בהן שוב ואף לא שברו אותן: משנפסלו אינן כשרות עוד למזבח, אך מפני ששימשו בקודש נגנזו בכבוד ובקדושה ולא ניצתו להדיוט.',
+    }),
+    commentary({ en: 'Mishnah · Rambam', he: 'משנה · רמב״ם' }, { en: 'Mishnah Middos 3:4 · Rambam, Beis HaBechirah 1:14–17 · Whole stones untouched by iron', he: 'משנה מדות ג׳, ד׳ · רמב״ם, בית הבחירה א׳, י״ד–י״ז · אבנים שלמות שלא הונף עליהן ברזל' }, {
+      en: 'Rebuilding the Mizbeach from virgin whole stones quarried from untouched soil or the seabed, the Chashmonaim honored the Torah’s ban on lifting iron over Altar stones: iron shortens life whereas the Altar lengthens it. Even when whitewashing the Altar with lime (Megillas Ta’anis, 25 Kislev), the Kohanim applied it with a linen cloth rather than an iron trowel lest iron touch and disqualify a stone (Middos 3:4; Rambam, Beis HaBechirah 1:14–17).',
+      he: 'כשבנו החשמונאים את המזבח מחדש מאבנים שלמות מבתולת הקרקע או מן הים, קיימו בדקדוק שלא להניף ברזל על אבני המזבח: הברזל נברא לקצר ימיו של אדם והמזבח להאריך ימיו. ואף כשסדו את המזבח בסיד (מגילת תענית, כ״ה בכסלו), מרחו אותו במפה ולא בכפיס של ברזל שמא ייגע באבן ויפסול אותה (מדות ג׳, ד׳; רמב״ם, בית הבחירה א׳, י״ד–י״ז).',
+    }),
+    commentary(bavli, { en: 'Menachos 28b · Rosh Hashanah 24b · Iron-spit Menorah', he: 'מנחות כ״ח ע״ב · ראש השנה כ״ד ע״ב · מנורת שפודי ברזל' }, {
+      en: 'The Gemara records that when the Chashmonaim entered the cleansed Heichal after storing the defiled Altar stones in Beis HaMoked (Middos 1:6), they first fashioned a Menorah from seven iron spits overlaid with wood/tin; as they grew wealthier they replaced it with silver, and later with pure gold.',
+      he: 'הגמרא מספרת שכשנכנסו החשמונאים להיכל הטהור לאחר גניזת אבני המזבח בבית המוקד (מדות א׳, ו׳), עשו תחילה מנורה של שבעה שפודי ברזל מצופים; משהעשירו עשוה של כסף, וחזרו והעשירו ועשוה של זהב.',
+    }),
     commentary(rambam, { en: 'Mishneh Torah, Hilchos Megillah VeChanukah 3:1–3', he: 'משנה תורה, הלכות מגילה וחנוכה ג׳, א׳–ג׳' }, {
       en: 'Rambam recounts the decrees against Torah observance, the Chashmonaim’s victory, and the finding of a single flask of pure oil. He records that the Sages established eight days of rejoicing and praise, with lights at the entrances of homes to make the miracle known.',
       he: 'הרמב״ם מספר על הגזרות נגד קיום התורה, על ניצחון החשמונאים ועל מציאת פך אחד של שמן טהור. חכמים קבעו שמונה ימי שמחה והלל ובהם מדליקים בפתחי הבתים כדי להודיע את הנס.',
@@ -747,36 +757,6 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
     commentary(rebbe, { en: 'Likkutei Sichos, Vol. 25, Chanukah, pp. 237–242', he: 'לקוטי שיחות חלק כ״ה, חנוכה, עמ׳ רל״ז–רמ״ב' }, {
       en: 'The Rebbe explains why the Gemara centers the oil miracle while Al HaNissim recounts the military victory. The victory made it possible to rededicate the House, and the miracle of pure oil expresses the spiritual freedom at the heart of that victory.',
       he: 'הרבי מסביר מדוע הגמרא מעמידה במרכז את נס השמן, ואילו על הנסים מספר על הניצחון במלחמה. הניצחון אפשר את חידוש העבודה במקדש, ונס השמן הטהור מבטא את החירות הרוחנית שעמדה במרכזו.',
-    }),
-    commentary(rChananel, { en: 'Shabbos 21b–22b · The Menorah miracle', he: 'שבת כ״א ע״ב–כ״ב ע״ב · נס המנורה' }, {
-      en: 'Rabbeinu Chananel underscores that the intact seal of the Kohen Gadol safeguarded the flask from ritual impurity, enabling the Hasmoneans to rekindle the Sanctuary Menorah immediately upon rededication.',
-      he: 'רבנו חננאל מדגיש שחותמו השלם של הכהן הגדול שמר על פך השמן מטומאה ואפשר לחשמונאים להדליק מיד את מנורת המקדש בחנוכת הבית.',
-    }),
-    commentary(ritva, { en: 'Shabbos 21b · Eight days of lights', he: 'שבת כ״א ע״ב · שמונת ימי החנוכה' }, {
-      en: 'Ritva explains that even after the first night’s oil burned, the miracle multiplied in each remaining day, uniting the purity of the Sanctuary oil with public thanksgiving across Israel.',
-      he: 'הריטב״א מבאר שהנס התמשך בכל יום משמונת הימים וחיבר את טהרת שמן המקדש עם פרסומי ניסא והודאה בישראל.',
-    }),
-    commentary(bavli, { en: 'Menachos 28b · Rosh Hashanah 24b · Iron-spit Menorah', he: 'מנחות כ״ח ע״ב · ראש השנה כ״ד ע״ב · מנורת שפודי ברזל' }, {
-      en: 'The Gemara records that when the Chashmonaim entered the cleansed Heichal after storing the defiled Altar stones in Beis HaMoked (Middos 1:6), they first fashioned a Menorah from seven iron spits overlaid with wood/tin; as they grew wealthier they replaced it with silver, and later with pure gold.',
-      he: 'הגמרא מספרת שכשנכנסו החשמונאים להיכל הטהור לאחר גניזת אבני המזבח בבית המוקד (מדות א׳, ו׳), עשו תחילה מנורה של שבעה שפודי ברזל מצופים; משהעשירו עשוה של כסף, וחזרו והעשירו ועשוה של זהב.',
-    }),
-  ],
-  chashmonaim_altar_stones: [
-    commentary(mishnah, { en: 'Mishnah Middos 1:6 · The four inner chambers of Beis HaMoked and the northeast genizah', he: 'משנה מדות א׳, ו׳ · ארבע הלשכות הפנימיות בבית המוקד והלשכה הצפונית־מזרחית' }, {
-      en: 'Mishnah Middos 1:6 maps the four corner chambers opening inside the great vaulted hall of Beis HaMoked: the Lamb Chamber in the southwest, the Lechem HaPanim Bakery in the southeast, the descent to the immersion pool in the northwest, and in the northeast chamber the B’nei Chashmonaim respectfully stored away the stones of the outer Altar that the Greek kings had defiled.',
-      he: 'משנה מדות א׳, ו׳ מפרטת את ארבע הלשכות שבתוך בית המוקד הגדול: בדרומית־מערבית לשכת הטלאים, בדרומית־מזרחית לשכת עושי לחם הפנים, בצפונית־מערבית הירידה לבית הטבילה, ובצפונית־מזרחית גנזו בני חשמונאי את אבני המזבח ששיקצו מלכי יוון.',
-    }),
-    commentary(bavli, { en: 'Avodah Zarah 52b · Storing the stones in genizah with sacred dignity', he: 'עבודה זרה נ״ב ע״ב · מדוע נגנזו האבנים בכבוד ולא נשברו ולא הושבו לעבודה' }, {
-      en: 'The Gemara in Avodah Zarah 52b asks why the Chashmonaim neither reused nor destroyed the defiled Altar stones. Applying the verse “u’va’u vah paritzim v’chileluha” (“lawless ones entered it and profaned it,” Yechezkel 7:22), Chazal explain that once Greek idolatry touched the Altar its stones could no longer serve for offerings — yet because they had stood in Hashem’s Sanctuary, they could never be smashed or discarded either, and were therefore placed in honored genizah within Beis HaMoked.',
-      he: 'הגמרא בעבודה זרה נ״ב ע״ב מבארת מדוע לא חזרו החשמונאים להשתמש באבני המזבח ואף לא שברו אותן. על פי הפסוק ״ובאו בה פריצים וחיללוה״ (יחזקאל ז׳, כ״ב) מלמדים חז״ל שמשנעבדה עליו עבודה זרה נפסלו האבנים למזבח — אך מפני שכבר שימשו בקודש אין לבזותן או לשברן, ולכן נגנזו בכבוד ובקדושה בבית המוקד.',
-    }),
-    commentary({ en: 'Mishnah · Rambam', he: 'משנה · רמב״ם' }, { en: 'Mishnah Middos 3:4 · Rambam, Beis HaBechirah 1:14–17 · Whole stones untouched by iron', he: 'משנה מדות ג׳, ד׳ · רמב״ם, בית הבחירה א׳, י״ד–י״ז · אבנים שלמות שלא הונף עליהן ברזל' }, {
-      en: 'Rebuilding the Mizbeach from virgin whole stones (avanim sheleimos) quarried from untouched soil or the seabed, the Chashmonaim honored the Torah’s command forbidding iron tools upon Altar stones: iron was created to shorten human life whereas the Altar was created to lengthen life, so it is unfitting for what shortens life to be lifted upon what lengthens it. Even when whitewashing the Altar twice a year, the Kohanim wiped the lime on with a linen cloth rather than an iron trowel lest iron ever touch and disqualify a stone (Middos 3:4; Rambam, Beis HaBechirah 1:14–17).',
-      he: 'כשבנו החשמונאים את המזבח מחדש מאבנים שלמות מבתולת הקרקע או מן הים, קיימו בדקדוק את ציווי התורה שלא להניף ברזל על אבני המזבח: הברזל נברא לקצר ימיו של אדם והמזבח נברא להאריך ימיו של אדם, ואין בדין שיונף המקצר על המאריך. ואף כשלבנו את המזבח פעמיים בשנה בסיד, מרחו אותו במפה ולא בכפיס של ברזל שמא ייגע הברזל באבן ויפסול אותה (מדות ג׳, ד׳; רמב״ם, בית הבחירה א׳, י״ד–י״ז).',
-    }),
-    commentary({ en: 'Megillas Ta’anis · Rambam', he: 'מגילת תענית · רמב״ם' }, { en: 'Megillas Ta’anis (23 Marcheshvan & 25 Kislev) · Rambam, Beis HaBechirah 1:14–16 · Restoring a whole-stone Altar', he: 'מגילת תענית (כ״ג במרחשון וכ״ה בכסלו) · רמב״ם, בית הבחירה א׳, י״ד–ט״ז · פינוי האבנים המחוללות וטהרת המזבח' }, {
-      en: 'Megillas Ta’anis marks the twenty-third of Marcheshvan as a festive day associated with removing the defiled stonework (soraga/altar stones) from the Azarah, and the twenty-fifth of Kislev for the rededication of the newly built whole-stone Altar. Rambam (Beis HaBechirah 1:14) codifies that even a single stone chipped enough to catch a fingernail is disqualified (1:15 governs genizah, 1:16 whitewashing with a cloth, and 1:17 bans steps and destructive demolition).',
-      he: 'מגילת תענית קובעת את כ״ג במרחשון כיום שמחה לזכר פינוי אבני המזבח המחוללות מן העזרה, ואת כ״ה בכסלו לחנוכת המזבח החדש ולליבונו. הרמב״ם (בית הבחירה א׳, י״ד) פוסק שאפילו אבן אחת שנפגמה כדי שתחגור בה ציפורן פסולה (ט״ו — גניזה, ט״ז — סיוד במפה בלי ברזל, י״ז — איסור מעלות ונותץ דרך השחתה).',
     }),
   ],
   nikanor_doors: [
@@ -1063,8 +1043,8 @@ export const STORY_COMMENTARIES: Record<StoryId, readonly StoryCommentary[]> = {
       he: 'הרבי רואה בפרה האדומה דוגמה לכל המצוות, שכן היא מגלה את הרצון האלוקי שביסודן גם כשיש להן טעם מובן. אפרה מחזיר את הטהרה לאחר מגע במת, אפשרות שעליה תמה משה לפי המדרש.',
     }),
     commentary(rash, { en: 'Parah 3:1–3 · Lishkas Beis HaEven & oxen', he: 'פרה ג׳, א׳–ג׳ · לשכת בית האבן והשוורים' }, {
-      en: 'Rash mi’Shantz details how the children born in walled courts over hollow rock cavities rode upon oxen bearing stone vessels to Shiloach so no hidden grave impurity could touch the water.',
-      he: 'הר״ש משאנץ מפרט כיצד תינוקות שגדלו בחצרות בנויות על סלע וחלל מתחתן רכבו על שוורים ונשאו כלי אבן לשילוח כדי שלא תחול עליהם טומאת קבר התהום.',
+      en: 'Rash mi’Shantz details how the children raised in walled courts over hollow rock cavities sat on doors laid across oxen, holding cups of stone, to draw from Shiloach so no hidden grave impurity could touch them or the water (Parah 3:2).',
+      he: 'הר״ש משאנץ מפרט כיצד תינוקות שגדלו בחצרות בנויות על סלע וחלל מתחתן ישבו על דלתות שעל גבי שוורים, וכוסות של אבן בידיהם, לשאוב מן השילוח כדי שלא תחול עליהם או על המים טומאת קבר התהום (פרה ג׳, ב׳).',
     }),
     commentary(tiferes, { en: 'Parah 3:6 · The causeway of arches upon arches', he: 'פרה ג׳, ו׳ · כבש של כיפין על גבי כיפין' }, {
       en: 'Tiferes Yisrael explains the construction of the causeway from Har HaBayis to Har HaMishchah. Because it was very long, its arches had to rest on piers. The upper piers were not set directly above the lower ones, so that if an unknown grave lay beneath a lower pier, its tumah could not rise to the Kohen walking above.',

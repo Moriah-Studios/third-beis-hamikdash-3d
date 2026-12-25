@@ -1492,21 +1492,6 @@ function buildFlamingTorchProp(mats: StageMats, geo: GeoPool): { group: THREE.Gr
   return { group: g, flame };
 }
 
-/** Stacked defiled altar stones respectfully stored away by the Chashmonaim (Middos 1:6). */
-function buildDefiledStonesProp(mats: StageMats, geo: GeoPool): THREE.Group {
-  const g = new THREE.Group();
-  const stonesGeo = geo.get('merged:chanukah-defiled-stones', () => mergeAndDispose([
-    coloredPart(geo.box(0.92, 0.42, 0.62), 0xc8bba4, [-0.52, 0.21, 0.10], [0, 0.08, 0]),
-    coloredPart(geo.box(0.86, 0.40, 0.58), 0xbfb29a, [0.46, 0.20, -0.06], [0, -0.14, 0]),
-    coloredPart(geo.box(0.82, 0.38, 0.56), 0xb7aa92, [0.02, 0.20, -0.58], [0, 0.24, 0]),
-    coloredPart(geo.box(0.84, 0.38, 0.54), 0xcbc0aa, [-0.14, 0.60, 0.04], [0, -0.06, 0]),
-    coloredPart(geo.box(0.72, 0.36, 0.50), 0xb9ac95, [0.38, 0.58, -0.40], [0, 0.31, 0]),
-    coloredPart(geo.box(0.74, 0.34, 0.48), 0xc3b7a0, [0.04, 0.94, -0.14], [0.03, 0.12, -0.02]),
-  ]));
-  g.add(new THREE.Mesh(stonesGeo, mats.propVertexColor));
-  return g;
-}
-
 /** Seven-branched iron-spit Menorah overlaid with tin (Rosh Hashanah 24b, Menachos 28b) — tripod base & wick spouts angled toward central Ner Ma'aravi. */
 function buildIronSpitMenorahProp(mats: StageMats, geo: GeoPool, lit: boolean): { group: THREE.Group; flames: THREE.Object3D[] } {
   const g = new THREE.Group();
@@ -3844,39 +3829,88 @@ export function createStoryStage(): StoryStageController {
     if (sceneId === 'yoash_hidden') {
       // Suppress ambient Ulam Kohanim & altar figures.
       replaceExhibits('Bayis Rishon', 'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2', 'service-1', 'service--1', 'blessing-1', 'blessing--1');
-      // Concealed north Yatzi'a side-chamber cutaway (z < -16, outside Level 8 Bein HaUlam VeLaMizbeach!)
+      // Aliyas Beis Kodesh HaKodashim (upper chamber above the 20-amah Devir ceiling, y = 20.2..30.0, x ∈ [-134, -114.5], z ∈ [-10, 10])
+      // — Cheder HaMitos bedding storeroom where Yehoyada & Yehosheva hid young Yoash for six years (Melachim II 11:2–3 with Rashi).
+      const aliyahFloorY = 20.25;
       const chamber = new THREE.Group();
-      const chGeo = geo.get('merged:yoash-hidden-chamber', () => mergeAndDispose([
-        coloredPart(geo.box(4.6, 0.14, 3.6), 0x8f826c, [0, 0.07, 0]), // floor
-        coloredPart(geo.box(4.6, 2.5, 0.24), 0xc4b59a, [0, 1.35, 1.72]), // south wall facing Sanctuary
-        coloredPart(geo.box(0.24, 2.5, 3.6), 0xb8a98e, [-2.18, 1.35, 0]), // west wall
-        coloredPart(geo.box(4.6, 0.22, 3.6), 0x7b6344, [0, 2.68, 0]), // cedar ceiling beam slab
+      const chGeo = geo.get('merged:yoash-aliyah-chamber', () => mergeAndDispose([
+        // Cedar floor matting resting cleanly atop the golden Devir ceiling slab (y = 20.20..20.25, zero coplanar z-fighting)
+        coloredPart(geo.box(6.4, 0.048, 6.2), 0x8f7450, [0, 0.024, 0]),
+        // Two stacked cedar bedding cots & folded linen/crimson blankets (Cheder HaMitos) along the west interior wall
+        coloredPart(geo.box(1.10, 0.42, 2.05), 0x7b5c3b, [-2.25, 0.21, -1.65]),
+        coloredPart(geo.box(0.96, 0.14, 1.88), 0xe6dcc7, [-2.25, 0.49, -1.65]),
+        coloredPart(geo.box(0.84, 0.16, 0.64), 0x8c3b3b, [-2.25, 0.64, -2.15]),
+        coloredPart(geo.box(1.10, 0.42, 2.05), 0x755636, [-2.25, 0.21, 1.45]),
+        coloredPart(geo.box(0.96, 0.14, 1.88), 0xe0d4bc, [-2.25, 0.49, 1.45]),
+        coloredPart(geo.box(0.86, 0.16, 0.72), 0x5c6f78, [-2.25, 0.64, 1.95]),
+        // Cedar oil-lamp stand & small terracotta lamp bowl
+        coloredPart(geo.cyl(0.055, 0.095, 1.02, 8), 0x6f5132, [1.05, 0.51, -1.25]),
+        coloredPart(geo.cyl(0.22, 0.26, 0.08, 10), 0x6f5132, [1.05, 0.04, -1.25]),
+        coloredPart(geo.cyl(0.16, 0.10, 0.09, 10), 0xb87448, [1.05, 1.05, -1.25]),
       ]));
       chamber.add(new THREE.Mesh(chGeo, mats.propVertexColor));
-      putObj(chamber, -78.5, -21.5, 0, 0.06);
-      // Yehoyada & Yehosheva sheltering young Yoash inside the concealed chamber (slab y = 0.06)
-      place('elder_kohen_gadol', -79.2, -21.6, -77.6, -21.2, 'idle', {
+      const lampFlame = new THREE.Group();
+      const flameOuter = new THREE.Mesh(geo.cone(0.055, 0.18, 8), mats.fireOuter);
+      flameOuter.position.y = 0.09;
+      const flameCore = new THREE.Mesh(geo.cone(0.028, 0.11, 7), mats.fireCore);
+      flameCore.position.y = 0.07;
+      lampFlame.add(flameOuter, flameCore);
+      lampFlame.position.set(1.05, 1.09, -1.25);
+      chamber.add(lampFlame);
+      putObj(chamber, -125.8, -0.6, 0, 20.20);
+
+      // Yehoyada & Yehosheva sheltering young Yoash inside Aliyas Kodesh HaKodashim (y = 20.25)
+      const yehoyada = place('elder_kohen_gadol', -126.4, -1.6, -124.8, -0.6, 'idle', {
         label: { en: 'Yehoyada HaKohen Gadol', he: 'יהוידע הכהן הגדול' },
-        fixedY: 0.06,
+        fixedY: aliyahFloorY,
       });
-      place('woman_shiloh', -80.4, -20.5, -77.6, -21.2, 'daven', {
+      const yehosheva = place('woman_shiloh', -127.6, 0.3, -124.8, -0.6, 'daven', {
         label: { en: 'Yehosheva Daughter of the King', he: 'יהושבע בת המלך' },
-        fixedY: 0.06,
+        fixedY: aliyahFloorY,
         seed: 1,
       });
-      place('child_shmuel', -77.6, -21.2, -79.2, -21.6, 'idle', {
-        label: { en: 'Young Yoash (Hidden 6 Years)', he: 'יואש הנער במחבוא' },
-        fixedY: 0.06,
+      const youngYoash = place('child_shmuel', -124.8, -0.6, -126.4, -1.6, 'idle', {
+        label: { en: 'Young Yoash (Aliyas Kodesh HaKodashim)', he: 'יואש הנער בעליית קודש הקודשים' },
+        fixedY: aliyahFloorY,
       });
-      // Two faithful Levi watchmen standing OUTSIDE the concealed chamber door (outside Level 8!)
-      const g1 = place('levi_choir', -73.8, -24.2, -70, -28, 'hold_spear', { fixedY: 0.06 });
-      const s1 = buildSpearProp(mats, geo);
-      g1.handHold.add(s1);
-      staffed.push({ rig: g1, staff: s1, footOffset: 0.375, minLift: -0.9 });
-      const g2 = place('levi_choir', -73.8, -19.2, -70, -19, 'hold_spear', { fixedY: 0.06 });
-      const s2 = buildSpearProp(mats, geo);
-      g2.handHold.add(s2);
-      staffed.push({ rig: g2, staff: s2, footOffset: 0.375, minLift: -0.9 });
+
+      // Soft warm oil-lamp bounce inside the enclosed upper chamber (zero extra PointLights).
+      const aliyahMats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+      const applyAliyahWarmth = (rig: StoryActorRig): void => {
+        rig.root.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.Sprite) return;
+          const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+          const next = list.map((mat) => {
+            if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+            let copy = aliyahMats.get(mat);
+            if (!copy) {
+              copy = mat.clone();
+              copy.emissive.setHex(0x000000);
+              copy.emissiveIntensity = 0;
+              copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+              copy.customProgramCacheKey = () => 'yoash-aliyah-warm-bounce';
+              copy.onBeforeCompile = (shader) => {
+                shader.fragmentShader = shader.fragmentShader.replace(
+                  '#include <emissivemap_fragment>',
+                  `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.16, 0.08);`,
+                );
+              };
+              aliyahMats.set(mat, copy);
+              addCleanup(() => copy!.dispose());
+            }
+            return copy;
+          });
+          obj.material = Array.isArray(obj.material) ? next : next[0]!;
+        });
+      };
+      applyAliyahWarmth(yehoyada);
+      applyAliyahWarmth(yehosheva);
+      applyAliyahWarmth(youngYoash);
+      fxUpdate = (elapsed) => {
+        const pulse = 0.92 + 0.16 * Math.sin(elapsed * 8.5);
+        lampFlame.scale.set(0.96 + 0.08 * Math.cos(elapsed * 6.2), pulse, 0.96 + 0.08 * Math.sin(elapsed * 7.1));
+      };
       return;
     }
 
@@ -4272,51 +4306,9 @@ export function createStoryStage(): StoryStageController {
     }
 
     // -----------------------------------------------------------------------
-    // STORY #38: The Chashmonaim Purify the Temple & The Oil Miracle (Shabbos 21b · Middos 1:6)
+    // STORY #38: The Chashmonaim Purify the Temple & The Oil Miracle (Middos 1:6, 3:4 · Shabbos 21b)
+    // (Scenes 1–4 chashmonaim_stone_council..whitewash_tamid are staged in storyStageExtraLater.ts)
     // -----------------------------------------------------------------------
-    if (sceneId === 'chanukah_stones') {
-      // Suppress static slaughter-area Kohen; place stones cleanly in open northern Azarah (-40, -48), clear of marble tables & Taba'os!
-      replaceExhibits('Bayis Sheni before Herod', 'service--1');
-      const stones = buildDefiledStonesProp(mats, geo);
-      putObj(stones, -40.0, -48.0, 0.2, 16.04);
-      labels.push({
-        id: 'chanukah-defiled-stones',
-        text: { en: 'Defiled Altar Stones (Northern Azarah)', he: 'אבני המזבח ששיקצו מלכי יוון' },
-        target: stones,
-        yOffsetM: 1.4,
-      });
-      place('elder_kohen_gadol', -36.5, -45.5, -40.0, -48.0, 'idle', {
-        label: { en: 'The Chashmonaim Kohanim', he: 'הכהנים בני חשמונאי' },
-        fixedY: 16.04,
-      });
-      place('kohen_white', -37.8, -48.0, -40.0, -48.0, 'idle', { fixedY: 16.04 });
-      place('kohen_white', -42.4, -47.2, -40.0, -48.0, 'idle', { fixedY: 16.04 });
-      place('kohen_white', -34.0, -46.0, -40.0, -48.0, 'walk', { walkTo: [-36.2, -47.6], walkDur: 9, fixedY: 16.04 });
-      // Kohanim still bringing the defiled stones, each held against the chest in both arms (Avodah Zarah 52b; Middos 1:6).
-      const bearers = ([[-26.0, -42.0, -36.6, -50.6], [-23.4, -44.6, -34.2, -51.6]] as const).map(([fx, fz, tx, tz], i) => {
-        const bearer = place('kohen_white', fx, fz, -40.0, -48.0, 'walk', {
-          walkTo: [tx, tz], walkDur: 9.5 + i, fixedY: 16.04,
-          label: i === 0 ? { en: 'Kohanim Setting the Stones Aside', he: 'הכהנים גונזים את האבנים' } : undefined,
-        });
-        const block = new THREE.Mesh(geo.get(`chanukah-carried-stone-${i}`, () =>
-          coloredPart(geo.box(0.44 - i * 0.05, 0.24, 0.30), i ? 0xbfb29a : 0xc8bba4, [0, 0, 0])), mats.propVertexColor);
-        block.name = 'Defiled altar stone in both arms';
-        block.position.set(0, 0.12, 0.36);
-        bearer.torso.add(block);
-        return bearer;
-      });
-      fxUpdate = () => {
-        for (const bearer of bearers) {
-          bearer.torso.rotation.x = 0.07;
-          bearer.leftArm.rotation.set(-0.5, 0, 0.06);
-          bearer.rightArm.rotation.set(-0.5, 0, -0.06);
-          bearer.leftForearm.rotation.set(-1.02, 0, 0);
-          bearer.rightForearm.rotation.set(-1.02, 0, 0);
-        }
-      };
-      return;
-    }
-
     if (sceneId === 'chanukah_cruse' || sceneId === 'chanukah_kindling') {
       replaceExhibits(
         'Bayis Sheni before Herod',
@@ -4342,7 +4334,8 @@ export function createStoryStage(): StoryStageController {
       const cruse = buildSealedCruseProp(mats, geo, true);
       finder.handHold.add(cruse);
 
-      place('elder_kohen_gadol', -95.4, 6.8, -96.4, 3.6, 'speak_joy', { fixedY: 22.08 });
+      // Regular Hasmonean Kohanim rededicated the Temple on 25 Kislev 164 BCE (not an 8-garment Bigdei Zahav Kohen Gadol).
+      place('kohen_white', -95.4, 6.8, -96.4, 3.6, 'speak_joy', { fixedY: 22.08, elder: true });
       const keepCruseUpright = (): void => {
         finder.rightArm.rotation.z = -0.36;
         finder.handHold.updateWorldMatrix(true, false);
@@ -4427,8 +4420,9 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
     if (sceneId === 'chanukah_hallel') {
       // Suppress static era trumpet-Kohanim, entry Kohanim & music figures so zero duplicates overlap the Hallel choir.
       replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3', 'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3');
-      // Kohen Gadol faces WEST (-13, 0) toward the Mizbeach & Heichal during Hallel prayer!
-      place('elder_kohen_gadol', 6.0, 0, -13.0, 0, 'pray_arms_up', {
+      // Lead Hasmonean Kohen (regular Bigdei Kehunah, not 8-garment Bigdei Zahav) faces WEST (-13, 0) toward the Mizbeach & Heichal during Hallel prayer.
+      place('kohen_white', 6.0, 0, -13.0, 0, 'pray_arms_up', {
+        elder: true,
         label: { en: 'Hallel & Thanksgiving in the Purified Azarah', he: 'הלל והודאה בעזרה המטוהרת' },
       });
       // CRITICAL (Bamidbar 10:8): Levi'im play kinnoros on the Duchan (x >= 11.5); ONLY Kohanim blow silver Chatzotzros!

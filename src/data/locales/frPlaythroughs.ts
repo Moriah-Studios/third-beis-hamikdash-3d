@@ -204,7 +204,7 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
           },
           three_blessings_amen: {
             label: 'Divisée en trois versets distincts avec Amen après chacun, mains à hauteur d’épaules',
-            feedback: 'C’est l’usage hors du Temple (b’medina) ! À l’intérieur du Beith HaMikdach, c’est une unique bénédiction ininterrompue avec le Nom explicite et les mains levées au-dessus de la tête.',
+            feedback: 'C’est l’usage hors du Temple (b’medina) ! À l’intérieur du Beith HaMikdach, c’est une unique bénédiction ininterrompue avec les mains levées au-dessus de la tête ; la Michna décrit le Nom tel qu’il est écrit, bien qu’après Chimon HaTsadik les Kohanim ne le prononçaient plus (Yoma 39b).',
           },
         },
       },
@@ -226,7 +226,7 @@ export const FR_PLAYTHROUGHS: Readonly<Record<string, LocalePlaythroughOverlay>>
         choices: {
           seven_species: {
             label: 'Strictement les Sept Espèces d’Eretz Israël (blé, orge, raisin, figues, grenades, olives, dattes)',
-            feedback: 'Exact ! Les Bikourim s’apportent exclusivement des Sept Espèces — disposées en couches dans le panier, avec l’orge en bas, puis le blé, les olives, les dattes, les grenades, et le raisin couronnant le sommet.',
+            feedback: 'Exact ! Les Bikourim s’apportent exclusivement des Sept Espèces — et le mieux est d’apporter chaque espèce dans un récipient séparé. Lorsqu’elles sont réunies dans un même panier, on les dispose en couches : l’orge en bas, puis le blé, les olives, les dattes, les grenades et les figues au sommet, entourées de grappes de raisin à l’extérieur.',
             badge: 'Panier des Sept Espèces',
           },
           apples_melons: {

@@ -26,7 +26,7 @@ export const ES_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'La danza de las antorchas',
         subtitle: 'Arpas, liras y platillos',
         garmentBadge: 'Noche',
-        narration: 'Como en el Segundo Templo, hombres piadosos y hombres de buenas obras danzan con antorchas encendidas en las manos. Los Leviím tocan arpas, liras, platillos, trompetas e incontables instrumentos más. Aquí se sitúan sobre los ocho escalones de la puerta interior.',
+        narration: 'Como en el Segundo Templo, hombres piadosos y hombres de buenas obras danzan con antorchas encendidas en las manos. Los Leviím tocan arpas, liras, platillos e incontables instrumentos más (la Mishná impresa, Sucá 5:4, menciona también trompetas, pero el Rambam, Lulav 8:13, las omite entre los Leviím y reserva las trompetas para los Kohanim según Bamidbar 10:8). Aquí se sitúan sobre los ocho escalones de la puerta interior.',
       },
       sukkos_trumpets: {
         title: 'Trompetas al canto del gallo',
@@ -242,7 +242,7 @@ export const ES_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'La calzada sobre el valle',
         subtitle: 'Arcos sobre arcos',
         garmentBadge: 'Sin fecha fija',
-        narration: 'Siete días antes se recluía al Kóhen encargado en Beit HaEven, se lo rociaba con cenizas, y niños puros montados en bueyes traían agua del Shiloaj. Para refutar a los saduceos, se volvía deliberadamente impuro al Kóhen y se lo sumergía como Tevul Yom. Una calzada conduce desde Har HaBayit hasta Har HaMishjá sobre arcos apoyados en arcos, cada uno encima de un pilar macizo, para que la impureza de una tumba oculta no pueda ascender por ella. La vaca, el Kóhen y sus ayudantes cruzan aquí mientras los ancianos de Israel caminan adelante.',
+        narration: 'Siete días antes se recluía al Kóhen encargado en Beit HaEven, se lo rociaba con cenizas, y niños puros sentados sobre puertas colocadas sobre bueyes traían agua del Shiloaj en copas de piedra (Pará 3:2). Para refutar a los saduceos, se volvía deliberadamente impuro al Kóhen y se lo sumergía como Tevul Yom. Una calzada conduce desde Har HaBayit hasta Har HaMishjá sobre arcos apoyados en arcos, cada uno encima de un pilar macizo, para que la impureza de una tumba oculta no pueda ascender por ella. La vaca, el Kóhen y sus ayudantes cruzan aquí mientras los ancianos de Israel caminan adelante.',
       },
       parah_sightline: {
         title: 'Frente a la entrada del Heijal',

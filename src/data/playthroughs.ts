@@ -582,10 +582,10 @@ export const PLAYTHROUGHS: Record<PlaythroughId, PlaythroughSpec> = {
             label: { en: 'Split into three separate verses with Amen after each, hands at shoulder height', he: 'כשלוש ברכות נפרדות עם עניית אמן והידיים כנגד הכתפיים' },
             correct: false,
             feedback: {
-              en: 'That is the practice outside the Temple (b’medinah)! Inside the Beis HaMikdash, it is one unbroken blessing with the explicit Name and hands lifted above the head.',
-              he: 'זוהי הלכת ברכת כהנים במדינה (בגבולין)! במקדש מברכים אותה כברכה אחת, בשם המפורש, וידיהם על גבי ראשיהם.',
+              en: 'That is the practice outside the Temple (b’medinah)! Inside the Beis HaMikdash, it is one unbroken blessing with hands lifted above the head — and the Mishnah describes the Name as written, though after Shimon HaTzaddik the Kohanim no longer pronounced it (Yoma 39b).',
+              he: 'זוהי הלכת ברכת כהנים במדינה (בגבולין)! במקדש מברכים אותה כברכה אחת וידיהם על גבי ראשיהם — והמשנה מתארת את אמירת השם ככתבו, אם כי לאחר שמעון הצדיק שוב לא אמרוהו הכהנים (יומא ל״ט ע״ב).',
             },
-            citation: { en: 'Sotah 7:6', he: 'משנה סוטה ז׳, ו׳' },
+            citation: { en: 'Sotah 7:6 · Yoma 39b', he: 'משנה סוטה ז׳, ו׳ · יומא ל״ט ע״ב' },
           },
         ],
       },

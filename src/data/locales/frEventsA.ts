@@ -26,7 +26,7 @@ export const FR_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'La danse aux flambeaux',
         subtitle: 'Harpes, lyres et cymbales',
         garmentBadge: 'Nuit',
-        narration: 'Comme à l’époque du Second Temple, des hommes pieux et des hommes de bonnes œuvres dansent avec des flambeaux enflammés dans les mains. Les Léviim jouent de la harpe, de la lyre, des cymbales, des trompettes et d’innombrables autres instruments. Ici, ils se tiennent sur les huit marches de la porte intérieure.',
+        narration: 'Comme à l’époque du Second Temple, des hommes pieux et des hommes de bonnes œuvres dansent avec des flambeaux enflammés dans les mains. Les Léviim jouent de la harpe, de la lyre, des cymbales et d’innombrables autres instruments (le texte imprimé de Soukka 5:4 cite aussi des trompettes, mais le Rambam, Loulav 8:13, les omet chez les Léviim et réserve les trompettes aux Kohanim selon Bamidbar 10:8). Ici, ils se tiennent sur les huit marches de la porte intérieure.',
       },
       sukkos_trumpets: {
         title: 'Les trompettes au chant du coq',
@@ -242,7 +242,7 @@ export const FR_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'La chaussée sur arches au-dessus de la vallée',
         subtitle: 'Des arches sur des arches',
         garmentBadge: 'Sans date fixe',
-        narration: 'Sept jours plus tôt, le Kohen chargé du brûlement a été isolé à Beith HaEven, aspergé de cendres, et des enfants purs montés sur des bœufs ont apporté l’eau du Chiloa’h. Pour réfuter les Sadducéens, le Kohen était délibérément rendu impur puis immergé afin d’être Tévoul Yom. Une chaussée relie Har HaBayith à Har HaMich’ha sur des arches superposées à des arches, chacune reposant sur un pilier plein, afin qu’aucune impureté venue d’une tombe cachée ne puisse remonter. La vache, le Kohen et ses aides la traversent tandis que les anciens d’Israël marchent devant.',
+        narration: 'Sept jours plus tôt, le Kohen chargé du brûlement a été isolé à Beith HaEven, aspergé de cendres, et des enfants purs assis sur des portes posées sur des bœufs ont apporté l’eau du Chiloa’h dans des coupes de pierre (Para 3:2). Pour réfuter les Sadducéens, le Kohen était délibérément rendu impur puis immergé afin d’être Tévoul Yom. Une chaussée relie Har HaBayith à Har HaMich’ha sur des arches superposées à des arches, chacune reposant sur un pilier plein, afin qu’aucune impureté venue d’une tombe cachée ne puisse remonter. La vache, le Kohen et ses aides la traversent tandis que les anciens d’Israël marchent devant.',
       },
       parah_sightline: {
         title: 'Face à la porte du Héikhal',
