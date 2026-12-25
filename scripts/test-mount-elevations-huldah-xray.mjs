@@ -24,7 +24,7 @@ try {
   const mount = await load('data/herodianMount');
   const { MOUNT_DECK, MOUNT_SURVEY_DROP, WILSON_ARCH, EAST_WALL_SURVEY, CISTERN_8, RITMEYER_STEP, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS: W } = mount;
   const { AMAH, LEVELS } = await load('data/dimensions');
-  const { terrainHeightAt } = await load('engine/scene');
+  const { buildJerusalemTerrain, drawnTerrainHeightAt, terrainHeightAt } = await load('engine/scene');
   const { CinematicFlythrough, WalkGround } = await load('cinematic/flythrough');
   const { AMAH_STANDARDS, templeAmosToWorldMeters } = await load('data/units');
   const SIZES = Object.values(AMAH_STANDARDS).map(({ meters }) => meters);
@@ -201,15 +201,16 @@ try {
   const collider = (walk, x, z) => AMAH * walk.solids.reduce((top, solid) => (
     x < solid.x[0] || x > solid.x[1] || z < solid.z[0] || z > solid.z[1] ? top : Math.max(top, solid.top(x, z))), -Infinity);
   /**
-   * Feet at height `y`, `d` metres out from a gate, must rest on the tread under the middle of the walker, or on the `ground` where
-   * that covers it. On the very edge of a riser either side of it will do. Returns whether a tread carries him.
+   * Feet at height `y`, `d` metres out from a gate, must rest on the tread under the middle of the walker, or on the ground where
+   * that covers it. The ground lies between `low` and `high`, which are one height wherever it is known. On the very edge of a
+   * riser either side of it will do. Returns whether a tread carries him.
    */
-  const onStone = (steps, d, y, ground, what) => {
+  const onStone = (steps, d, y, [low, high], what) => {
     const tread = (at) => (at < steps.last ? steps.floor(at) : -Infinity);
     const treads = [d - 1e-6, d + 1e-6].map(tread);
-    assert.ok(treads.some((v) => Math.abs(Math.max(v, ground) - y) < 0.002),
-      `${what}, ${d.toFixed(3)} m out: feet at ${y.toFixed(3)}, where the tread is at ${tread(d).toFixed(3)} and the ground at ${ground.toFixed(3)}`);
-    return treads.every((v) => v > ground);
+    assert.ok(treads.some((v) => y > Math.max(v, low) - 0.002 && y < Math.max(v, high) + 0.002),
+      `${what}, ${d.toFixed(3)} m out: feet at ${y.toFixed(3)}, where the tread is at ${tread(d).toFixed(3)} and the ground from ${low.toFixed(3)} to ${high.toFixed(3)}`);
+    return treads.every((v) => v > high);
   };
   const groundFor = (era, meters = AMAH, presentOnly = false) => {
     const walk = new WalkGround();
@@ -304,11 +305,12 @@ try {
       const walk = groundFor(existing ? 'bayis_shlishi' : 'bayis_sheni', meters);
       const unit = existing ? meters : AMAH;
       const place = (u, d) => { const [x, z] = at(u, d); return existing ? [walk.amosX(x), z / meters] : [x / AMAH, z / AMAH]; };
-      /** The hill in the metres of the layer. */
+      /** Lowest and highest place of the hill for a walker, in the metres of the layer. By the steps it is the drawn hill. Farther out it passes into the smooth one. */
       const hill = (u, d) => {
         const [x, z] = place(u, d);
         const [wx, , wz] = templeAmosToWorldMeters(x, 0, z, meters / AMAH);
-        return terrainHeightAt(wx, wz) * unit / meters;
+        const heights = [drawnTerrainHeightAt(wx, wz), ...(d > steps.last + 4 ? [terrainHeightAt(wx, wz)] : [])].map((y) => y * unit / meters);
+        return [Math.min(...heights), Math.max(...heights)];
       };
       /** Across and out from the gate, in the metres of the layer, for a place where the walker really is. */
       const seat = ([ax, , az]) => {
@@ -323,7 +325,7 @@ try {
         const u = beside ? lane * steps.width : lane * L.half;
         const back = outside, inner = beside ? steps.start - 0.3 : out;
         let feet = walk.stand(...place(u, back)) ?? assert.fail(`${name}: nobody can stand before the steps`);
-        near(feet[1] * unit, hill(u, back), 0.6, `${name}, amah ${meters}, lane ${lane}: he starts on the hillside`);
+        near(feet[1] * unit, hill(u, back)[1], 0.6, `${name}, amah ${meters}, lane ${lane}: he starts on the hillside`);
         const go = (from, to) => {
           const way = [], up = to < from;
           for (let d = from; up ? d > to : d < to; d += up ? -0.1 : 0.1) {
@@ -489,7 +491,8 @@ try {
 
   // Today's Mount alone, on foot. Whatever era was in view before, only the stones of today carry the walker.
   const { TODAY_MOUNT } = mount;
-  const fromStone = ([dx, dz]) => [mount.HERODIAN_SURVEY.originX + dx, dz];
+  const { originX } = mount.HERODIAN_SURVEY;
+  const fromStone = ([dx, dz]) => [originX + dx, dz];
   for (const era of ['bayis_shlishi', 'bayis_sheni', 'mishkan', 'givon']) for (const meters of SIZES) {
     const walk = groundFor(era, meters, true);
     const name = `today's Mount after ${era}, amah ${meters}`;
@@ -512,8 +515,9 @@ try {
       const [x, z] = [walk.worldX(feet[0]), feet[2] * meters];
       const gate = W[bays === 2 ? 'doubleGate' : 'tripleGate'];
       const d = (x - gate[0]) * sin + (z - gate[1]) * cos;
-      const paving = terrainHeightAt(x, z) + mount.todayGroundRise(x - mount.HERODIAN_SURVEY.originX, z);
-      return onStone(steps, d, height(), paving, what);
+      const { away, height: paving } = mount.todayPaving(x - originX, z, (px, pz) => terrainHeightAt(px + originX, pz));
+      const top = Math.max(paving, drawnTerrainHeightAt(x, z));
+      return onStone(steps, d, height(), [away > 0 ? Math.min(drawnTerrainHeightAt(x, z), terrainHeightAt(x, z)) : top, top], what);
     };
     feet = walk.stand(...place(fromStone([-80, 90])));
     near(height(), TODAY_MOUNT.esplanade, 1e-6, `${name}: the esplanade`);
@@ -552,6 +556,54 @@ try {
     }
   }
   console.log(`  PASS  today's Mount alone: 8 stairs to the raised court and both flights to the closed gates, after 4 eras at ${SIZES.length} sizes of the amah`);
+
+  // At the foot of every flight he steps on to the ground as it is drawn: a net of large flat triangles, with half as many lines at
+  // the low quality, and today also the paving of the excavations. The smooth curve of the hill lies up to 2 m above or below it.
+  const blank = new Proxy({}, { get: (_, key) => (key === 'createLinkedVariant' ? () => ({ material: new T.MeshStandardMaterial(), dispose() {} })
+    : key === 'syncLinked' ? () => {} : new T.MeshStandardMaterial()) });
+  const hills = buildJerusalemTerrain(blank, new Proxy({}, { get: () => ({ value: new T.Vector3(0, 1, 0) }) }));
+  const net = hills.group.getObjectByName('ground');
+  net.updateMatrixWorld(true);
+  net.material = new T.MeshBasicMaterial({ side: T.DoubleSide });
+  const courts = today.group.getObjectByName('Esplanade, prayer court and southern excavations');
+  try {
+    for (const coarse of [false, true]) {
+      hills.setCoarse(coarse);
+      const quality = coarse ? 'low quality' : 'high quality';
+      let places = 0, off = 0;
+      for (const layer of Object.keys(layers)) for (const [gate, bays] of [['doubleGate', 2], ['tripleGate', 3]]) {
+        const steps = southernSteps(layer, bays, terrainHeightAt);
+        const half = steps.width / 2;
+        for (const meters of SIZES) {
+          const walk = groundFor(layer === 'sheni' ? 'bayis_sheni' : 'bayis_shlishi', meters, layer === 'presentDay');
+          const scale = layer === 'sheni' ? meters / AMAH : 1;
+          const check = (u, d, where = `${layer} ${gate}, amah ${meters}, ${quality}, ${u.toFixed(2)} m across and ${d.toFixed(2)} m out`) => {
+            const [x, , z] = templeAmosToWorldMeters((W[gate][0] + u * cos + d * sin) / AMAH, 0, (W[gate][1] - u * sin + d * cos) / AMAH, scale);
+            const [hill] = cast([net], [x, 60, z], [0, -1, 0], 200);
+            near(hill?.point.y ?? NaN, drawnTerrainHeightAt(x, z), 0.002, `${where}: the net of the hill`);
+            const paving = layer === 'presentDay' ? cast([courts], [x, 60, z], [0, -1, 0], 200)[0]?.point.y ?? -Infinity : -Infinity;
+            const tread = Math.abs(u) <= half && d <= steps.last ? steps.floor(d) * scale : -Infinity;
+            const ground = Math.max(hill.point.y, paving);
+            const drawn = Math.max(ground, tread);
+            near(walk.floor(walk.amosX(x), z / meters, (drawn + 0.05) / meters) * meters, drawn, 0.01, `${where}: the walker on what is drawn`);
+            off = Math.max(off, Math.abs(ground - terrainHeightAt(x, z)));
+            places++;
+          };
+          // The last treads and the first 4 m of the ground, in 9 lines. Today's paving begins at the wall and covers what it covers.
+          for (const u of [-0.96, -0.7, -0.45, -0.3, 0.02, 0.27, 0.5, 0.75, 0.96].map((s) => s * half)) {
+            for (const { d0, d1 } of steps.treads.slice(-14)) check(u, (d0 + d1) / 2);
+            for (let d = steps.last + 0.02; d < steps.last + 4; d += 0.33) check(u, d);
+          }
+          if (layer === 'presentDay' && bays === 2) check(-9.3, 18.46158); // where he once stood 0.7 m over the paving
+        }
+      }
+      assert.ok(places > 3000 && off > 0.4, `${quality}: only ${places} places, up to ${off.toFixed(2)} m from the smooth hill`);
+      console.log(`  PASS  ${quality}: ${places} places at the foot of 6 flights, where the drawn ground is up to ${off.toFixed(2)} m off the smooth hill`);
+    }
+  } finally {
+    hills.setCoarse(false);
+    hills.dispose();
+  }
 
   // -------------------------------------------------------------------------
   console.log('4. The Eastern Wall: joint at 32.2 m, bend at 79.2 m');

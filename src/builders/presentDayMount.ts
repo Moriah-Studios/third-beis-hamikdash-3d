@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AMAH, AZARAH, HAR_HABAYIS, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import {
-  EAST_WALL_SURVEY, HERODIAN_OFFSETS, HERODIAN_SURVEY, TODAY_MOUNT, WESTERN_GATE_OPENING, WILSON_ARCH, courtStairTop, mountLevels, photoOffset,
+  EAST_WALL_SURVEY, HERODIAN_OFFSETS, HERODIAN_SURVEY, TODAY_MOUNT, WESTERN_GATE_OPENING, WILSON_ARCH, courtStairTop, excavationCorner, mountLevels, photoOffset,
   prayerCourtLevel,
 } from '../data/herodianMount'
 import { terrainHeightAt } from '../engine/scene'
@@ -34,7 +34,7 @@ const photo = photoOffset
 
 // World heights in metres. The esplanade lies just below the approach terrace
 // of the model, so the opaque Temple platform covers it without any blending.
-const { esplanade, court: terrace, plaza, raisedCourt, prayerCourt, courtStairs, courtSteps, excavations } = TODAY_MOUNT
+const { esplanade, court: terrace, plaza, raisedCourt, prayerCourt, courtStairs, courtSteps } = TODAY_MOUNT
 const LEVEL = mountLevels(esplanade)
 const foundation = HERODIAN_SURVEY.foundationMeters
 
@@ -632,12 +632,12 @@ class Court {
     }
   }
 
-  /** A patch between four corners, NW, NE, SE, SW, that follows the hillside. */
-  drape([a, b, c, d]: readonly [Point, Point, Point, Point], nx: number, nz: number) {
-    const at = (i: number, j: number) => between(between(a, b, i / nx), between(d, c, i / nx), j / nz)
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        const [p, q, r, s] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]
+  /** The paving of an excavation, which follows the hillside. The walker stands on the same triangles (`todayPaving`). */
+  excavation(k: number) {
+    const [columns, rows] = TODAY_MOUNT.excavationGrid[k]!
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < columns; i++) {
+        const [p, q, r, s] = [excavationCorner(k, i, j), excavationCorner(k, i, j + 1), excavationCorner(k, i + 1, j + 1), excavationCorner(k, i + 1, j)]
         for (const [x, z] of [p, q, r, p, r, s]) this.push(x, groundAt(x, z), z)
       }
     }
@@ -2258,8 +2258,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const courts = new Court()
     courts.polygon(perimeter, () => esplanade)
     courts.polygon(prayerCourt, prayerLevel)
-    courts.drape(excavations[0], 60, 5)
-    courts.drape(excavations[1], 7, 14)
+    TODAY_MOUNT.excavations.forEach((_, k) => courts.excavation(k))
     const ground = add(alignmentGroup, courts.finish(), court, 'Esplanade, prayer court and southern excavations')
     ground.castShadow = false
     ground.renderOrder = 2

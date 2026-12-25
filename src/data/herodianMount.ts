@@ -416,6 +416,8 @@ export const TODAY_MOUNT = {
     [photoOffset(440, 1957), photoOffset(1636, 1931.5), photoOffset(1590, 2042), photoOffset(440, 2042)],
     [photoOffset(486, 1700), photoOffset(611, 1692), photoOffset(613, 1957), photoOffset(440, 1957)],
   ],
+  /** Columns from west to east and rows from north to south of the flat pieces that pave each excavation. */
+  excavationGrid: [[60, 5], [7, 14]],
   rise: 1.1,
 } as const satisfies {
   raisedCourt: readonly Point2[]; prayerCourt: readonly Point2[]; excavations: readonly (readonly Point2[])[];
@@ -428,17 +430,51 @@ export const courtStairTop = (i: number): number =>
 /** The prayer court falls gently away from the wall. */
 export const prayerCourtLevel = (x: number): number => TODAY_MOUNT.plaza - 2.4 * Math.min(1, Math.max(0, (bendOff[0] - x) / 84));
 
-/** How far the ground of today lies above the hillside: `rise` in the excavations, and nothing 3 m beyond their edge. */
-export function todayGroundRise(x: number, z: number): number {
-  let share = 0;
-  for (const patch of TODAY_MOUNT.excavations) {
-    if (pointInPolygon(x, z, patch)) return TODAY_MOUNT.rise;
-    for (let i = 0; i < patch.length; i++) {
-      const [a, b] = [patch[i]!, patch[(i + 1) % patch.length]!];
-      const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-      const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
-      share = Math.max(share, 1 - Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) / 3);
+/** Corner `i`, `j` of the paving of excavation `k`. The builder lays the paving on these points, two flat triangles to a cell. */
+export function excavationCorner(k: number, i: number, j: number): Point2 {
+  const [a, b, c, d] = TODAY_MOUNT.excavations[k]!;
+  const [columns, rows] = TODAY_MOUNT.excavationGrid[k]!;
+  const [s, t] = [i / columns, j / rows];
+  const on = (m: 0 | 1): number => {
+    const north = a![m] + (b![m] - a![m]) * s, south = d![m] + (c![m] - d![m]) * s;
+    return north + (south - north) * t;
+  };
+  return [on(0), on(1)];
+}
+
+/**
+ * The paving of today's excavations as it is drawn: flat triangles between points that lie `rise` above the hillside. The gentle
+ * curve of the hillside runs up to 0.7 m above or below them. Offsets from the Mount's own origin, in metres.
+ * `away` is the distance to the nearest edge, 0 on the paving, and `height` is that of the paving at that place.
+ */
+export function todayPaving(x: number, z: number, hillside: (x: number, z: number) => number): { away: number; height: number } {
+  let away = Infinity, height = -Infinity;
+  const side = (p: Point2, q: Point2, u: number, v: number): number => (q[0] - p[0]) * (v - p[1]) - (q[1] - p[1]) * (u - p[0]);
+  TODAY_MOUNT.excavations.forEach((patch, k) => {
+    let [u, v, off] = [x, z, 0];
+    if (!pointInPolygon(x, z, patch)) {
+      off = Infinity;
+      for (let i = 0; i < patch.length; i++) {
+        const [a, b] = [patch[i]!, patch[(i + 1) % patch.length]!];
+        const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+        const [px, pz] = [a[0] + t * dx, a[1] + t * dz];
+        const gap = Math.hypot(x - px, z - pz);
+        if (gap < off) [u, v, off] = [px, pz, gap];
+      }
     }
-  }
-  return TODAY_MOUNT.rise * share;
+    if (off > away) return;
+    const [columns, rows] = TODAY_MOUNT.excavationGrid[k]!;
+    // The columns stand side by side from west to east, and the rows from north to south.
+    let i = 0, j = 0;
+    while (i < columns - 1 && side(excavationCorner(k, i + 1, 0), excavationCorner(k, i + 1, rows), u, v) < 0) i++;
+    while (j < rows - 1 && side(excavationCorner(k, i, j + 1), excavationCorner(k, i + 1, j + 1), u, v) > 0) j++;
+    const [p, r] = [excavationCorner(k, i, j), excavationCorner(k, i + 1, j + 1)];
+    const q = side(p, r, u, v) > 0 ? excavationCorner(k, i, j + 1) : excavationCorner(k, i + 1, j);
+    const area = side(p, q, r[0], r[1]);
+    const [atQ, atR] = [side(r, p, u, v) / area, side(p, q, u, v) / area];
+    const y = TODAY_MOUNT.rise + hillside(...p) * (1 - atQ - atR) + hillside(...q) * atQ + hillside(...r) * atR;
+    if (off < away || y > height) [away, height] = [off, y];
+  });
+  return { away, height };
 }

@@ -42,7 +42,7 @@ import {
   pointInPolygon,
   prayerCourtLevel,
   segmentBearing,
-  todayGroundRise,
+  todayPaving,
   upperStreetRuns,
   westernGateStair,
   MOUNT_DECK, type Point2, type StreetRun,
@@ -58,7 +58,7 @@ import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, w
 import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { pilgrimageFloor } from '../engine/steppedRoad';
 import { GIVON_PAROCHES_HALF, MOKED_TADI } from '../engine/portalCells';
-import { MOUNT_APPROACHES, terrainHeightAt } from '../engine/scene';
+import { MOUNT_APPROACHES, drawnTerrainHeightAt, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
 
@@ -860,6 +860,28 @@ const EXISTING_HULDAH_SPECS = [
     clearHalf: (4.4 + 1.55) / AMAH,
   },
 ].map((spec) => ({ ...spec, interior: huldahLayout(true, spec.bays), steps: southernSteps('existing', spec.bays, terrainHeightAt) }));
+
+/** How far the net of the drawn hill replaces its smooth curve in front of a flight of the Southern Steps, and over how many metres it fades out. */
+const DRAWN_HILL = { reach: 4, fade: 12 };
+/**
+ * The hillside in metres at a point of the world, for a walker. The hill is drawn as a net of large flat triangles, up to 2 m
+ * off its smooth curve before the Southern Steps. Round the flights, where he steps from the stones on to the hill, he stands
+ * on the net that is drawn at the present quality. `away` is the distance to the flight or to the paving before it, in metres.
+ */
+function hillBySteps(x: number, z: number, away: number): number {
+  const smooth = terrainHeightAt(x, z);
+  if (away >= DRAWN_HILL.reach + DRAWN_HILL.fade) return smooth;
+  return THREE.MathUtils.lerp(drawnTerrainHeightAt(x, z), smooth, THREE.MathUtils.clamp((away - DRAWN_HILL.reach) / DRAWN_HILL.fade, 0, 1));
+}
+/** The distance in metres to the nearer flight of the Southern Steps, from a point in amos in the frame of the flights. */
+function southernStepsAway(x: number, z: number, specs: typeof SHENI_HULDAH_SPECS | typeof EXISTING_HULDAH_SPECS): number {
+  const cos = Math.cos(HERODIAN_WALLS_AMOS.southYaw), sin = Math.sin(HERODIAN_WALLS_AMOS.southYaw);
+  return Math.min(...specs.map(({ gate, steps }) => {
+    const dx = (x - gate[0]) * AMAH, dz = (z - gate[1]) * AMAH;
+    const u = dx * cos - dz * sin, d = dx * sin + dz * cos;
+    return Math.hypot(Math.max(0, Math.abs(u) - steps.width / 2 - (steps.cheek?.wide ?? 0)), Math.max(0, -d, d - steps.last));
+  }));
+}
 
 /** The free camera stays this far under the vault of a Chuldah tunnel, in metres: clear of the ribs and of the near plane. */
 const VAULT_CLEARANCE = 0.55;
@@ -2955,12 +2977,20 @@ export class WalkGround {
 
   private baseFloor(x: number, z: number, height = Infinity): number {
     const scale = this.amahMeters / BASE_AMAH_METERS;
+    const [wx, wz] = [this.worldX(x), z * this.amahMeters];
     if (this.presentOnly) {
-      const [wx, wz] = [this.worldX(x), z * this.amahMeters];
-      return (terrainHeightAt(wx, wz) + todayGroundRise(wx - HERODIAN_SURVEY.originX, wz)) / this.amahMeters;
+      // Beyond the edge of an excavation he comes down from its paving to the hill within 3 m.
+      const { away, height: paving } = todayPaving(wx - HERODIAN_SURVEY.originX, wz, (px, pz) => terrainHeightAt(px + HERODIAN_SURVEY.originX, pz));
+      const hill = hillBySteps(wx, wz, away);
+      return THREE.MathUtils.lerp(Math.max(hill, paving), hill, Math.min(1, away / 3)) / this.amahMeters;
     }
-    if (this.era === 'givon') return givonGround(this.worldX(x) / AMAH, z * scale, height * scale) / scale;
-    const ground = scale === 1 ? baseGround(x, z) : baseGround(this.worldX(x) / AMAH, z * scale) / scale;
+    if (this.era === 'givon') return givonGround(wx / AMAH, z * scale, height * scale) / scale;
+    // The flights of Herod's Mount take the size of the amah, and those before the platform under the Third House do not.
+    const steps = this.era === 'bayis_sheni' ? southernStepsAway(x, z, SHENI_HULDAH_SPECS)
+      : this.era === 'bayis_shlishi' && this.existingPlatform ? southernStepsAway(wx / AMAH, wz / AMAH, EXISTING_HULDAH_SPECS) : Infinity;
+    const ground = steps < DRAWN_HILL.reach + DRAWN_HILL.fade && (Math.abs(wx / AMAH) > TERRACE || Math.abs(wz / AMAH) > TERRACE)
+      ? hillBySteps(wx, wz, steps) / this.amahMeters
+      : scale === 1 ? baseGround(x, z) : baseGround(wx / AMAH, wz / AMAH) / scale;
     // The Temple scales about the Even HaShtiyah, the surveyed hillside does not.
     // Keep it below the treads and grade back to it beyond the last riser.
     if (this.era === 'bayis_sheni' && z < HERODIAN_AMOS.tadi[1]) {
@@ -2968,7 +2998,7 @@ export class WalkGround {
       const { foot, drop } = tadiStairs();
       if (d >= 5 && d < foot + 12) return THREE.MathUtils.lerp(-drop, ground, THREE.MathUtils.clamp((d - foot) / 12, 0, 1));
     }
-    const landing = this.cityFloor(this.worldX(x), z * this.amahMeters);
+    const landing = this.cityFloor(wx, wz);
     return landing === null ? ground : landing / this.amahMeters;
   }
 
