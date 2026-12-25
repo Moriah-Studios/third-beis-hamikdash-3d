@@ -64,6 +64,7 @@
   --rv-font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Liberation Sans', sans-serif;
   --rv-font-he: 'Frank Ruhl Libre Variable', 'Frank Ruhl Libre', 'David Libre', Georgia, serif;
   --rv-radius: 10px;
+  --panel-blur-lg: blur(12px);
 }
 
 *, *::before, *::after {
@@ -882,8 +883,30 @@ html[lang='he'] .rv-title, html[lang='yi'] .rv-title {
   padding: 10px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   border-top: 1px solid var(--rv-border-strong);
   background: rgba(13, 11, 8, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: var(--panel-blur-lg);
+  backdrop-filter: var(--panel-blur-lg);
+}
+
+:is(html[data-quality='ultra_low'], html[data-quality='low'], body[data-quality='ultra_low'], body[data-quality='low']) {
+  --panel-blur-lg: none;
+}
+
+:is(html[data-quality='ultra_low'], html[data-quality='low'], body[data-quality='ultra_low'], body[data-quality='low']) .rv-sticky-bar {
+  background: rgba(15, 13, 10, 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --panel-blur-lg: none;
+  }
+
+  .rv-sticky-bar {
+    background: rgba(15, 13, 10, 0.98);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .rv-sticky-status {
