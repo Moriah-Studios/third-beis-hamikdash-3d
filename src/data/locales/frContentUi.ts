@@ -7,7 +7,7 @@
  */
 import type {
   LocaleAweMomentEntry,
-  LocaleCertaintyEntry,
+  LocaleCertaintyMeta,
   LocaleChangelogEntry,
   LocaleChapterEntry,
   LocaleDailyAvodahSlotEntry,
@@ -194,7 +194,7 @@ export const FR_POIS: Readonly<Record<string, LocalePoiEntry>> = {
   },
 };
 
-export const FR_CERTAINTY_META: Readonly<Record<string, LocaleCertaintyEntry>> = {
+export const FR_CERTAINTY_META: LocaleCertaintyMeta = {
   explicit: {
     label: 'Explicite',
     description: 'Le texte cité énonce directement cette caractéristique ou cette mesure.',
@@ -206,6 +206,10 @@ export const FR_CERTAINTY_META: Readonly<Record<string, LocaleCertaintyEntry>> =
   locked: {
     label: 'Choix interprétatif',
     description: 'Le modèle adopte une lecture parmi plusieurs avis reconnus afin d’illustrer la scène, sans trancher la Halakha.',
+  },
+  excavated: {
+    label: 'Mis au jour',
+    description: 'Mis au jour lors de fouilles archéologiques ; les parties supérieures manquantes sont restituées et signalées. Simple contexte, qui ne prévaut jamais sur la Torah ni sur ‘Hazal.',
   },
   reconstruction: {
     label: 'Reconstitution',

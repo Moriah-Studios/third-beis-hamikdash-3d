@@ -6,6 +6,7 @@
  * Pure data module — zero runtime imports, zero Latin `[A-Za-z]` letters in
  * string values, reverent Divine names only, zero banned Ivrit/Germanisms.
  */
+import type { LocaleCertaintyLens } from './types';
 
 // ---------------------------------------------------------------------------
 // 1. 3D Keilim Inspector Studio UI (`src/ui/keilimInspectorUi.ts`)
@@ -292,7 +293,7 @@ export const YI_MINIMAP_UI: Readonly<Record<string, string>> = {
 // 3. Source Certainty Lens (`src/builders/certaintyLens.ts`)
 // ---------------------------------------------------------------------------
 
-export const YI_CERTAINTY_LENS: Readonly<Record<string, string>> = {
+export const YI_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'ווי זיכער די מקורות זיינען',
   legendLabel: 'שליסל צו די מקורות',
   hintIdle: 'דריקט אויף אַ קאַטעגאָריע צו זען נאָר זי',
@@ -301,8 +302,8 @@ export const YI_CERTAINTY_LENS: Readonly<Record<string, string>> = {
   explicit: 'מפורש אין תורה און חז״ל',
   derived: 'אויסגערעכנט פון די מאָסן',
   locked: 'הכרעה צווישן שיטות',
+  excavated: 'אויסגעגראָבן (נאָר הינטערגרונט)',
   reconstruction: 'אַרכיטעקטורישער אויפבוי',
-  archaeology: 'אַרכעאָלאָגישער קאָנטעקסט',
 };
 
 // ---------------------------------------------------------------------------

@@ -31,9 +31,10 @@ interface BiArchSpec {
   readonly cites: readonly BiCite[]
   readonly reconciliationEn?: string
   readonly reconciliationHe?: string
+  /** `excavated` for a find that was dug up or still stands, `reconstruction` for an estimate. Keep it equal to certainty.ts. */
+  readonly certaintyLevel: CertaintyLevel
   readonly certaintyEn: string
   readonly certaintyHe: string
-  readonly certaintyLevel?: CertaintyLevel
   readonly focusAmos?: NonNullable<SourceEntry['focusAmos']>
   readonly subDetailsEn?: readonly SourceSubDetail[]
   readonly subDetailsHe?: readonly SourceSubDetail[]
@@ -52,7 +53,7 @@ const arch = (s: BiArchSpec): SourceEntry => ({
   ...(s.reconciliationEn ? { reconciliation: s.reconciliationEn } : {}),
   ...(s.focusAmos ? { focusAmos: s.focusAmos } : {}),
   certainty: {
-    level: s.certaintyLevel ?? 'reconstruction',
+    level: s.certaintyLevel,
     en: s.certaintyEn,
     he: s.certaintyHe,
   },
@@ -109,6 +110,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'The cylinder corroborates the plausibility of Achaemenid restoration decrees without claiming to be a copy of the specific Jerusalem edict preserved in Ezra 6.',
       reconciliationHe:
         'הגליל תומך באמינות ההיסטורית של מדיניות השיקום האחמנית, אך אינו מתיימר להיות העתק של הצו הייחודי לירושלים שבעזרא ו׳.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. The cylinder is an authentic 539 BCE imperial artifact, presented strictly for historical background; it does not name Judea or override Ezra.',
       certaintyHe:
@@ -157,6 +159,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Because excavators and scholars debate Persian vs. Hasmonean dating, the wall attribution stays flagged as tentative archaeological context; the nearby 2008 Shlomit seal with pagan altar iconography is kept text-only.',
       reconciliationHe:
         'בשל המחלוקת המחקרית בין תיארוך פרסי לחשמונאי, ייחוס החומה מוצג כהקשר ארכאולוגי מסויג בלבד; חותם ״שלומית״ הנושא סמל אלילי מוצג בתיעוד טקסטואלי בלבד.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Excavation documents the masonry; Persian vs. Hasmonean attribution is debated, and the 2008 pagan-motif seal is excluded from visuals.',
       certaintyHe:
@@ -197,6 +200,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Material culture illustrates modest but active Persian-era administration; the 2019 Bes ceramic fragment is strictly omitted from 3D visuals.',
       reconciliationHe:
         'התרבות החומרית ממחישה מנהל פרסי צנוע אך פעיל; שבר הכלי עם הדמות האלילית משנת 2019 אינו מוצג חזותית.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Excavated strata provide period background for Shivas Tziyon; foreign cultic imagery (2019 Bes vessel) is strictly text-only.',
       certaintyHe:
@@ -241,6 +245,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מזכירים את ״יהוד מדינתא״ ומתארים את מנגנון המיסים והאספקה של פחוות יהודה.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Stamp corpora map provincial and Hasmonean fiscal administration without altering halachic definitions of Jerusalem’s borders.',
       certaintyHe:
@@ -281,6 +286,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Only the epigraphic titles (Yohanan HaKohen, Yechizkiyah HaPechah) are documented here in text; borrowed Hellenistic/Athenian figurative motifs are strictly excluded from visual scenes.',
       reconciliationHe:
         'בתיעוד נמסרים התארים האפיגרפיים בלבד (יוחנן הכהן ויחזקיה הפחה); מוטיבים פיגורטיביים שאולים מהטבעה אתונאית והלניסטית מוצאים לחלוטין מן התצוגה.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only (text-only record). Coin legends corroborate administrative titles; borrowed pagan/imperial coin iconography is barred from 3D visuals.',
       certaintyHe:
@@ -317,6 +323,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מצוות פרי עץ הדר (אתרוג לפי חז״ל) ואזכור פלך בית הכרם.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Palynology attests early etrog cultivation in Judea; halachic identification of pri eitz hadar rests on Torah she-be’al peh.',
       certaintyHe:
@@ -365,6 +372,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'The Elephantine colony was halachically non-normative (Devarim 12 central sanctuary law); its letters matter strictly as external witness to Yohanan’s name and Jerusalem’s refusal to sanction a rival altar.',
       reconciliationHe:
         'המקדש ביב היה מנוגד להלכת מקום הבחירה (דברים י״ב); חשיבות האגרות היא כעדות חיצונית לשם יוחנן הכהן הגדול ולסירוב ירושלים להעניק לגיטימציה לבמה זרה.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Non-halachic Elephantine worship is never endorsed, and Wadi Daliyeh Greek figurative signets are strictly barred from 3D visuals.',
       certaintyHe:
@@ -405,6 +413,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'A tiny 15 mm bronze die cannot serve as a precise blueprint for branch geometry, tripod base, or goblet placement; Chazal and Rishonim govern all halachic vessel forms.',
       reconciliationHe:
         'גלופת נחושת זעירה של 15 מ״מ אינה משמשת שרטוט מדויק לזווית הקנים, לבסיס או לגביעים; חז״ל והראשונים קובעים את צורת הכלים.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Earliest paired witness to Menorah and Shulchan; strictly NOT a halachic ruling on curved vs. straight Menorah branches.',
       certaintyHe:
@@ -441,6 +450,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מתאר את מצור אנטיוכוס השביעי על ירושלים ואת פירוק שיני החומה בימי הורקנוס הראשון.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Physical wall foundations and systematic razing are documented; exact date of dismantling (Hyrcanus I treaty vs. Herod) remains under study.',
       certaintyHe:
@@ -477,6 +487,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מציין את פינוי מצודת החקרא ואת סיפור חנוכה הראשוני בדברי חז״ל.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Excavation illuminates Chanukah-era Jerusalem; exact Akra site debates persist, and Poseidon-trident bullets or Seleucid deity coins are excluded visually.',
       certaintyHe:
@@ -518,6 +529,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Cross-linked with eastern_wall_straight_joint. The Hasmonean expansion and Baris are archaeological phases of the retaining enclosure, never overriding the 500 × 500 amah halachic square.',
       reconciliationHe:
         'מקושר לתפר האנכי בכותל המזרחי. ההרחבה החשמונאית והבירה הן שלבי בינוי במתחם הקירות ואינן משנות את מידת 500 על 500 אמה ההלכתית.',
+      certaintyLevel: 'reconstruction',
       certaintyEn:
         'Archaeological context only. Severed aqueduct and straight-joint seam are documented; exact Baris wall plans remain reconstructed.',
       certaintyHe:
@@ -558,6 +570,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Early plastered mikva’os reflect when Jews began cutting durable waterproof immersion pools in bedrock, not the legal origin of ritual immersion. Incised sketches at Jason’s Tomb are historical witnesses, not halachic rulings.',
       reconciliationHe:
         'מקוואות האבן המטויחים משקפים שלב בתפוצת מתקנים עמידים ולא את ראשית מצוות הטבילה מן התורה. חריטות קבר יסון הן עדות היסטורית ואינן הכרעה הלכתית.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Synthesizes documented Hasmonean sites, aqueducts, and coin finds without replacing halachic mikveh or Menorah standards.',
       certaintyHe:
@@ -598,6 +611,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Only mainstream Torah, Chazal, and accepted Rishonim govern the 3D Sanctuary, calendar, and Avodah. Qumran scrolls are cited purely as historical witnesses confirming Second Temple terminology and disputes.',
       reconciliationHe:
         'רק התורה, חז״ל והראשונים המוסכמים קובעים את המקדש, הלוח והעבודה בדגם. כתבי קומראן נזכרים כעדויות היסטוריות בלבד למושגי התקופה ולמחלוקותיה.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Non-normative sectarian manuscripts are kept strictly text-only and never override Chazal, Kiddush HaChodesh, or Mishnah Middos.',
       certaintyHe:
@@ -634,6 +648,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           '״יום הר גריזים״. הגמרא מספרת כיצד יצא שמעון הצדיק לקראת אלכסנדר מוקדון, שמסר את הכותים בידי ישראל, וישראל חרשו את הר גריזים.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only (text-only record). Rival cultic architecture is strictly omitted from 3D visuals; recorded solely as historical background to the “Day of Mount Gerizim” (21 Kislev in Megillas Ta’anis, 25 Teves in Yoma 69a).',
       certaintyHe:
@@ -678,6 +693,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Whether functioning as a purity stamp or a prepaid libation token, the artifact illuminates Temple bureaucracy without claiming to be one of the exact four seals named in Shekalim 5:3.',
       reconciliationHe:
         'בין ששימש כחותם טהרה ובין כשובר לנסכים, הממצא מאיר את מנהל המקדש מבלי לטעון כי הוא עצמו אחד מארבעת החותמות המנויים בשקלים ה׳, ג׳.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Inscription and findspot are documented; purity-stamp vs. voucher function remains a scholarly proposal.',
       certaintyHe:
@@ -714,6 +730,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'רקע לקרבנות יונים ובני יונה (קינים) ולדין כלי שמצוין עליו ״קרבן״.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Inscription and vessel fragment are verified; exact original use (consecrated bird vessel vs. votive marking) is interpretive.',
       certaintyHe:
@@ -750,6 +767,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מתארים את דלתות הנחושת המבהיקות של שער ניקנור שהובאו מאלכסנדריה לירושלים.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Ossuary and inscription are authenticated; scholarly identification with the donor family of Sha’ar Nikanor is widely accepted as historical context.',
       certaintyHe:
@@ -786,6 +804,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'רקע לבניית הורדוס ולהכשרת בנאים ואומנים לעבודות הקודש.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Ossuary is verified; whether “builder of the Sanctuary” denotes a master mason, priestly craftsman, or family epithet remains open.',
       certaintyHe:
@@ -822,6 +841,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'דנה במימון תחזוקת חומות ירושלים, העזרות והעבודות הציבוריות משירי הלשכה.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Dated plaque is authenticated; exact courtyard or stoa where the donated pavement lay cannot be fixed.',
       certaintyHe:
@@ -858,6 +878,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מתעד את ריבוי בתי הכנסת ובתי המדרש שפעלו בירושלים קודם חורבן בית שני.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Inscription is securely pre-70 CE; exact walls of the vanished synagogue complex are unexcavated or destroyed.',
       certaintyHe:
@@ -894,6 +915,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'המקורות הראשיים בתנ״ך ובחז״ל לסדר עשרים וארבע המשמרות ששירתו בבית המקדש.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Post-70 CE synagogue plaque memorializing Second Temple service rosters; halachic order follows Divrei HaYamim I 24 and Chazal.',
       certaintyHe:
@@ -934,6 +956,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Only the aniconic Jewish Revolt coinage (chalice, pomegranates, lulav, esrogim) is permitted visually; Tyrian shekels bearing Melqart and eagle iconography are strictly excluded.',
       reconciliationHe:
         'רק מטבעות המרד חסרי הדמויות (גביע, רימונים, לולב ואתרוגים) מותרים חזותית; שקלים צוריים עם דמות מלקרת והנשר מוצאים לחלוטין.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Revolt coins and the 2025 Year Four bronze are verified; Tyrian pagan half-shekels are strictly barred from 3D visuals.',
       certaintyHe:
@@ -970,6 +993,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'קובע שאין עושים כבשנות בתוך ירושלים מפני העשן וכבוד העיר.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Column drum inscription and potter’s quarter are documented; secondary reuse context of the drum leaves its original building uncertain.',
       certaintyHe:
@@ -1006,6 +1030,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מתארות את ההכרזה על עלות השחר לתמיד של שחר; קביעת הזמן ההלכתי נשענה על ראיית פני השמים.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Pocket sundial is authenticated; whether it belonged to a priest or civic official is unknown, and its incised Menorah is not a halachic ruling.',
       certaintyHe:
@@ -1046,6 +1071,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Only plain military artifacts, pottery, and inscribed limestone weights/receipts are modeled; portrait coinage (2016 Mt. Zion Nero aureus) is barred from all visual assets.',
       reconciliationHe:
         'רק כלי נשק פשוטים, כלי חרס ומשקולות או קבלות אבן מותרים להמחשה; מטבעות דיוקן קיסריים (מטבע נירון משנת 2016) מוצאים מכל נכס חזותי.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Destruction debris across four Jerusalem sites is verified; the 2016 Nero gold coin is strictly text-only and barred from 3D.',
       certaintyHe:
@@ -1094,6 +1120,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'The Arch of Titus relief is Roman triumphal propaganda; neither its curved branches nor its pagan octagonal sea-monster pedestal governs halachic Menorah geometry.',
       reconciliationHe:
         'תבליט שער טיטוס הוא תבליט ניצחון רומי; לא צורת קניו ולא בסיס מפלצות הים האלילי שבו קובעים את צורת המנורה בהלכה.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Epigraphic items are verified; Arch of Titus pigment finding is strictly text-only and its pagan pedestal base is barred from 3D visuals.',
       certaintyHe:
@@ -1131,6 +1158,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מזכירה את שני שערי חולדה בדרום שדרכם נכנסו ויצאו עולי הרגל להר הבית.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Surviving Herodian stone carvings are verified directly in situ; upper wall plaster and polychromy are reconstructed.',
       certaintyHe:
@@ -1168,6 +1196,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מונה את שער המזרח של הר הבית (שער שושן); ההתאמה המדויקת לקשת הקבורה היא הצעה זהירה בלבד.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Five buried voussoirs are photographed; attribution to the Herodian Shushan Gate vs. earlier/later rebuilding remains debated.',
       certaintyHe:
@@ -1205,6 +1234,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מפליגים ביופי בניין הורדוס ומתארים את ארבע שורות העמודים של הסטיו המלכותי.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Architectural stone fragments are verified; full colonnade heights are reconstructed, and the late-2026 Tyche bulla is strictly barred from 3D visuals.',
       certaintyHe:
@@ -1242,6 +1272,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מזכירה את תחזוקת אמת המים של ירושלים מכספי שירי הלשכה.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Reservoir footprints are surveyed; post-135 CE Hadrianic Asclepieion structures are deliberately omitted from Second Temple views.',
       certaintyHe:
@@ -1279,6 +1310,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'מציינים את עקרון סיתות האבנים במחצבה מחוץ למקדש כדי שלא יישמע קול ברזל בבית.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Quarries, unfinished column, and rock-cut scarp are directly measured; attribution of every cut slab to a specific Temple course is unverified.',
       certaintyHe:
@@ -1320,6 +1352,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'המקור המקראי והמשנתי להר המוריה ולמדרגות העלייה אל עזרות המקדש.',
         ),
       ],
+      certaintyLevel: 'reconstruction',
       certaintyEn:
         'Archaeological context only. Spot elevations derive from 19th-century surveys; interpolated contours between measured shafts and cisterns remain approximate.',
       certaintyHe:
@@ -1361,6 +1394,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Never conflate the cave beneath Even HaShtiyah with the Altar’s Shitin; date and original purpose of the quarried chamber cannot be proven from surface observation.',
       reconciliationHe:
         'אין לבלבל בין המערה שמתחת לאבן השתייה לבין השיתין של המזבח; מועד חציבת המערה ותפקידה המקורי אינם ניתנים לאימות ודאי.',
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Chamber dimensions are surveyed; original date and function remain undetermined, clearly separated from Chazal on Even HaShtiyah and the Shitin.',
       certaintyHe:
@@ -1398,6 +1432,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
           'רקע מדברי חז״ל לבור הגולה, לבית המוקד ולמערכת הבורות שבמתחם הקודש.',
         ),
       ],
+      certaintyLevel: 'excavated',
       certaintyEn:
         'Archaeological context only. Cistern plans reflect 19th-century explorations; matching individual numbers (#3, #5, #28) to named Mishnah structures remains scholarly hypothesis.',
       certaintyHe:
@@ -1439,6 +1474,7 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
         'Preserved strictly as a metrological hypothesis for historical study; never alters the halachic 48 cm (Grach Na’eh) or 57.6 cm (Chazon Ish) model scale toggles.',
       reconciliationHe:
         'נשמרת כהשערה מטרולוגית ללימוד היסטורי בלבד; אינה משנה לעולם את בוררי קנה המידה ההלכתי בדגם (48 ס״מ או 57.6 ס״מ).',
+      certaintyLevel: 'reconstruction',
       certaintyEn:
         'Archaeological context only. Physical ashlar line is documented; the ~52.5 cm cubit identification is strictly a scholarly proposal and never overrides halachic 48 cm / 57.6 cm amah toggles.',
       certaintyHe:

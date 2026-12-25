@@ -112,6 +112,8 @@ function getTexts(lang: Lang): ReadonlyMap<string, LocalizedSourceEntry> {
 
 /** The badge of a source, or null until `ensureCertainty()` has loaded the badges. */
 function certaintyOf(e: SourceLike): CertaintyInfo | null {
+  // Only certainty.ts rates the archaeology, so that the list, the card, the printed sheet and the lens always agree.
+  if (isArchaeologySource(e)) return getLoadedCertainty()?.(e.id) ?? null;
   const inline = 'certainty' in e && e.certainty ? e.certainty : getLoadedSources()?.SOURCE_MAP[e.id]?.certainty;
   if (!inline) return getLoadedCertainty()?.(e.id) ?? null;
   const { level, en, he } = inline;
@@ -945,7 +947,7 @@ export const categoryPills = (lang: Lang, chosen: CategoryFilter, scope: EraScop
 
 const dot = (level: CertaintyLevel): string => `<i class="src-dot" style="--certainty:${CERTAINTY_META[level].color}"></i>`;
 
-/** The meaning of the four coloured dots. */
+/** The meaning of the five coloured dots. */
 export const certaintyKey = (lang: Lang): string => (Object.keys(CERTAINTY_META) as CertaintyLevel[]).map((level) => {
   const loc = getLocaleCertainty(lang, level);
   const { label, description } = loc ?? CERTAINTY_META[level][baseLang(lang)];

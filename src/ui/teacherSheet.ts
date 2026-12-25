@@ -1,4 +1,4 @@
-import { CERTAINTY_META, getSourceCertainty } from '../data/certainty'
+import { CERTAINTY_META, getSourceCertainty, type CertaintyLevel } from '../data/certainty'
 import { TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras'
 import { ensureHebrewSources, getLocalizedSource, type Lang, type LocalizedSourceEntry } from '../data/i18n'
 import { SOURCE_LIBRARY, isArchaeologySource, type SourceEntry } from '../data/sources'
@@ -97,6 +97,14 @@ export async function openPrintableSourceSheet(options: PrintableSheetOptions): 
       )}</li>`
     }).join('')
 
+    const certaintyKey = (Object.keys(CERTAINTY_META) as CertaintyLevel[]).map((level) => {
+      const { en, he, printColor } = CERTAINTY_META[level]
+      return `<li class="bi-item" style="--cert:${printColor}">${biRow(
+        `<i class="cert-dot"></i><strong>${escape(en.label)}</strong>: ${escape(en.description)}`,
+        `<i class="cert-dot"></i><strong>${escape(he.label)}</strong>: ${escape(he.description)}`,
+      )}</li>`
+    }).join('')
+
     const citations = (lang: 'en' | 'he') => era[lang].citations
       .map(c => {
         const line = escape(`${c.work} ${c.ref} — ${c.note}`)
@@ -108,7 +116,7 @@ export async function openPrintableSourceSheet(options: PrintableSheetOptions): 
       const en = localiseSource(s, 'en')
       const heb = localiseSource(s, 'he')
       const certainty = getSourceCertainty(s.id)
-      const certColor = CERTAINTY_META[certainty.level].color
+      const certColor = CERTAINTY_META[certainty.level].printColor
       const arch = isArchaeologySource(s)
       const list = (items: typeof en.citations, lang: Lang) => items
         .map(c => {
@@ -165,7 +173,9 @@ article.is-arch{border-color:#7a6f59;background:#faf8f3}
 .arch-tag{font-size:.82em;color:#5f5542;margin-bottom:.35em;font-weight:600}
 .cert-row{display:grid;gap:.25em;margin:0 0 .8em;padding:.45em .7em;border:1px solid #cfc8b8;border-radius:4px;background:#f8f6f1;font-size:.86em}
 .cert-pill{display:block;line-height:1.4}
-.cert-dot{display:inline-block;width:.65em;height:.65em;border-radius:50%;background:var(--cert,#999);border:1px solid rgba(0,0,0,.25);margin-inline-end:.4em;vertical-align:baseline}
+.cert-row strong,.cert-key strong{color:var(--cert,#181818)}
+.cert-key{list-style:none;padding:.3em .9em;border:1px solid #cfc8b8;border-radius:4px;background:#f8f6f1;font-size:.9em;break-inside:avoid}
+.cert-dot{display:inline-block;width:.65em;height:.65em;border-radius:50%;background:var(--cert,#999);border:1px solid rgba(0,0,0,.25);margin-inline-end:.4em;vertical-align:baseline;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .scale-note{font-size:.9em;color:#4a3d1f;background:#f7f2e4;border-inline-start:3px solid #9f7d2f;padding:.55em .85em;margin:.75em 0 0;display:grid;gap:.3em}
 .bi-item{margin:.55em 0}
 .bi-line{display:block;text-align:start;line-height:1.45}
@@ -176,7 +186,7 @@ li{margin:.3em 0}
 a{overflow-wrap:anywhere}
 button{padding:.65em 1.2em;cursor:pointer}
 footer{margin-top:2em;border-top:1px solid #ccc;padding-top:.8em;font-size:.9em;color:#444}
-@media print{button{display:none}body{margin:0;max-width:none}}</style></head><body><button type="button" data-print>${pair('Print', 'הדפסה')}</button><h1>${options.title ? escape(options.title) : pair('Marei Mekomos', 'מראי מקומות')}</h1><h2><span lang="en" dir="ltr">${escape(era.en.name)}</span> / <span lang="he" dir="rtl">${escape(era.he.name)}</span></h2><p class="subtitle-std"><span lang="en" dir="ltr">Amah standard: ${escape(standard.label.en)}</span> · <span lang="he" dir="rtl">${ltrNums(escape(standard.label.he))}</span></p><div class="columns"><section lang="en" dir="ltr"><h3>Era sources</h3><ul>${citations('en')}</ul></section><section lang="he" dir="rtl"><h3>מקורות התקופה</h3><ul>${citations('he')}</ul></section></div><h2>${pair('Selected readings', 'השיטות שנבחרו')}</h2><ul class="bi-list">${readings}</ul><h2>${pair('Sources', 'מקורות')}</h2>${cards}<div class="box"><strong>${pair('Measurements', 'מידות')}</strong><div class="columns"><section lang="en" dir="ltr"><p>${escape(standard.label.en)}: 1 amah = 6 tefachim = <bdi dir="ltr">${amahMeters}</bdi> metres</p><p>${escape(era.en.sanctuarySize)}</p></section><section lang="he" dir="rtl"><p>${ltrNums(escape(standard.label.he))}: אמה אחת = שישה טפחים = <bdi dir="ltr">${amahMeters}</bdi> מטרים</p><p>${ltrNums(escape(era.he.sanctuarySize))}</p></section></div>${chazonIshNote}</div><h2>${pair('Discussion', 'שאלות לעיון')}</h2><ol class="bi-list"><li class="bi-item">${biRow(`How do the sources describe the sanctuary in ${escape(era.en.name)}, and which features distinguish it from another era?`, `כיצד המקורות מתארים את ${escape(era.he.name)}, ואילו פרטים מבדילים אותו מתקופה אחרת?`)}</li><li class="bi-item">${biRow(`What evidence supports the selected halachic readings, and what changes under the alternative?`, `על אילו מקורות נסמכות השיטות שנבחרו, ומה משתנה לפי הדעה האחרת?`)}</li><li class="bi-item">${biRow(`How do the sanctuary's dimensions shape the service and experience of holiness?`, `כיצד מידות המקדש משפיעות על העבודה ועל חוויית הקדושה?`)}</li></ol><footer><p>${pair('View', 'לצפייה')}: ${safeUrl}</p>${footerLicense}</footer></body></html>`
+@media print{button{display:none}body{margin:0;max-width:none}}</style></head><body><button type="button" data-print>${pair('Print', 'הדפסה')}</button><h1>${options.title ? escape(options.title) : pair('Marei Mekomos', 'מראי מקומות')}</h1><h2><span lang="en" dir="ltr">${escape(era.en.name)}</span> / <span lang="he" dir="rtl">${escape(era.he.name)}</span></h2><p class="subtitle-std"><span lang="en" dir="ltr">Amah standard: ${escape(standard.label.en)}</span> · <span lang="he" dir="rtl">${ltrNums(escape(standard.label.he))}</span></p><div class="columns"><section lang="en" dir="ltr"><h3>Era sources</h3><ul>${citations('en')}</ul></section><section lang="he" dir="rtl"><h3>מקורות התקופה</h3><ul>${citations('he')}</ul></section></div><h2>${pair('Selected readings', 'השיטות שנבחרו')}</h2><ul class="bi-list">${readings}</ul><h2>${pair('How certain is it?', 'מידת הוודאות')}</h2><ul class="cert-key">${certaintyKey}</ul><h2>${pair('Sources', 'מקורות')}</h2>${cards}<div class="box"><strong>${pair('Measurements', 'מידות')}</strong><div class="columns"><section lang="en" dir="ltr"><p>${escape(standard.label.en)}: 1 amah = 6 tefachim = <bdi dir="ltr">${amahMeters}</bdi> metres</p><p>${escape(era.en.sanctuarySize)}</p></section><section lang="he" dir="rtl"><p>${ltrNums(escape(standard.label.he))}: אמה אחת = שישה טפחים = <bdi dir="ltr">${amahMeters}</bdi> מטרים</p><p>${ltrNums(escape(era.he.sanctuarySize))}</p></section></div>${chazonIshNote}</div><h2>${pair('Discussion', 'שאלות לעיון')}</h2><ol class="bi-list"><li class="bi-item">${biRow(`How do the sources describe the sanctuary in ${escape(era.en.name)}, and which features distinguish it from another era?`, `כיצד המקורות מתארים את ${escape(era.he.name)}, ואילו פרטים מבדילים אותו מתקופה אחרת?`)}</li><li class="bi-item">${biRow(`What evidence supports the selected halachic readings, and what changes under the alternative?`, `על אילו מקורות נסמכות השיטות שנבחרו, ומה משתנה לפי הדעה האחרת?`)}</li><li class="bi-item">${biRow(`How do the sanctuary's dimensions shape the service and experience of holiness?`, `כיצד מידות המקדש משפיעות על העבודה ועל חוויית הקדושה?`)}</li></ol><footer><p>${pair('View', 'לצפייה')}: ${safeUrl}</p>${footerLicense}</footer></body></html>`
 
     if (popup) {
       popup.document.open(); popup.document.write(html); popup.document.close()

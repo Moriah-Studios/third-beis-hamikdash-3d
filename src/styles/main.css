@@ -1413,7 +1413,7 @@
 }
 .hud:lang(he) :is(.src-row-meta, .src-count, .src-key, .src-pills button, .hud-poi-dim, .src-sub-dim, .hud .src-more), .hud:lang(yi) :is(.src-row-meta, .src-count, .src-key, .src-pills button, .hud-poi-dim, .src-sub-dim, .hud .src-more) { font-size: 0.88rem; }
 
-/* How certain a detail is: explicit, derived, a choice between opinions, or a reconstruction. */
+/* How certain a detail is: explicit, derived, a choice between opinions, excavated, or a reconstruction. */
 .src-dot { display: inline-block; width: 8px; height: 8px; margin-inline-end: 5px; border-radius: 50%; background: var(--certainty); box-shadow: 0 0 0 2px color-mix(in srgb, var(--certainty) 22%, transparent); }
 .src-key { display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 10px 2px 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--hud-dim); }
 .hud .src-key li + li { border: 0; }

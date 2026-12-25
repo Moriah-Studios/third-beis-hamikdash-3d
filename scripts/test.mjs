@@ -11789,7 +11789,7 @@ async function checkPass86(vite) {
     assert.ok(en.focusAmos && Array.isArray(en.focusAmos.pos) && Array.isArray(en.focusAmos.target), `${id} missing focusAmos`);
     const cert = certaintyMod.SOURCE_CERTAINTY[id];
     assert.ok(cert, `SOURCE_CERTAINTY missing ${id}`);
-    assert.equal(cert.level, 'reconstruction', `${id} certainty level must be 'reconstruction'`);
+    assert.equal(cert.level, 'excavated', `${id} certainty level must be 'excavated'`);
     const he = sourcesHeMod.SOURCE_ENTRIES_HE[id];
     assert.ok(he, `SOURCE_ENTRIES_HE missing ${id}`);
     assertPureHebrewValue(he, `SOURCE_ENTRIES_HE.${id}`);
@@ -11818,7 +11818,7 @@ async function checkPass86(vite) {
     assert.equal(chIdx.citationCount, 4, 'SOURCE_INDEX_MAP.givati_first_temple_channel citationCount must be 4');
     assert.equal(chHe.citations.length, 4, 'SOURCE_ENTRIES_HE.givati_first_temple_channel must have 4 citations');
     assert.deepEqual(chIdx.focusAmos, chEn.focusAmos, 'SOURCE_INDEX_MAP.givati_first_temple_channel focusAmos out of sync');
-    assert.equal(chCert.level, 'reconstruction', 'givati_first_temple_channel certainty level must be reconstruction');
+    assert.equal(chCert.level, 'excavated', 'givati_first_temple_channel certainty level must be excavated');
     assertPureHebrewValue(chHe, 'SOURCE_ENTRIES_HE.givati_first_temple_channel');
     assertPureHebrewValue(chCert.he, 'SOURCE_CERTAINTY.givati_first_temple_channel.he');
     assert.equal(FIRST_TEMPLE_GIVATI_CHANNEL.zEndM - FIRST_TEMPLE_GIVATI_CHANNEL.zStartM, 156, 'Channel 4473 span must be 156 m');
@@ -11961,7 +11961,7 @@ async function checkPass87(vite) {
     assert.ok(en.focusAmos && Array.isArray(en.focusAmos.pos) && Array.isArray(en.focusAmos.target), `${id} missing focusAmos`);
     const cert = certaintyMod.SOURCE_CERTAINTY[id];
     assert.ok(cert, `SOURCE_CERTAINTY missing ${id}`);
-    assert.equal(cert.level, 'reconstruction', `${id} certainty level must be 'reconstruction'`);
+    assert.equal(cert.level, 'excavated', `${id} certainty level must be 'excavated'`);
     const he = sourcesHeMod.SOURCE_ENTRIES_HE[id];
     assert.ok(he, `SOURCE_ENTRIES_HE missing ${id}`);
     assertPureHebrewValue(he, `SOURCE_ENTRIES_HE.${id}`);

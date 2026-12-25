@@ -8,7 +8,7 @@
  */
 import type {
   LocaleAweMomentEntry,
-  LocaleCertaintyEntry,
+  LocaleCertaintyMeta,
   LocaleChangelogEntry,
   LocaleChapterEntry,
   LocaleDailyAvodahSlotEntry,
@@ -195,7 +195,7 @@ export const ES_POIS: Readonly<Record<string, LocalePoiEntry>> = {
   },
 };
 
-export const ES_CERTAINTY_META: Readonly<Record<string, LocaleCertaintyEntry>> = {
+export const ES_CERTAINTY_META: LocaleCertaintyMeta = {
   explicit: {
     label: 'Explícito',
     description: 'El texto citado enuncia esta característica o medida de forma directa.',
@@ -207,6 +207,10 @@ export const ES_CERTAINTY_META: Readonly<Record<string, LocaleCertaintyEntry>> =
   locked: {
     label: 'Elección interpretativa',
     description: 'El modelo adopta una lectura entre varias con fines ilustrativos, sin dictaminar halajá.',
+  },
+  excavated: {
+    label: 'Excavado',
+    description: 'Hallado en excavaciones arqueológicas; las partes superiores que faltan están reconstruidas y señaladas. Solo aporta contexto: nunca prevalece sobre la Torá ni sobre Jazal.',
   },
   reconstruction: {
     label: 'Reconstrucción',

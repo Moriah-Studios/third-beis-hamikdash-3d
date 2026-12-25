@@ -5,6 +5,7 @@
  * Pure data module — zero runtime imports, zero Latin `[A-Za-z]` letters in
  * string values, reverent Divine names only, zero banned Ivrit/Germanisms.
  */
+import type { LocaleCertaintyMeta } from './types';
 
 export const YI_CHAPTERS: Readonly<Record<string, { readonly title: string; readonly dimension: string; readonly caption: string }>> = {
   mount: {
@@ -182,7 +183,7 @@ export const YI_POIS: Readonly<Record<string, { readonly title: string; readonly
   },
 };
 
-export const YI_CERTAINTY_META: Readonly<Record<string, { readonly label: string; readonly description: string }>> = {
+export const YI_CERTAINTY_META: LocaleCertaintyMeta = {
   explicit: {
     label: 'אָפן געזאָגט',
     description: 'דער ציטירטער מקור זאָגט די זאַך אָדער די מאָס גלייך און אָפן.',
@@ -194,6 +195,10 @@ export const YI_CERTAINTY_META: Readonly<Record<string, { readonly label: string
   locked: {
     label: 'איין שיטה אויסגעקליבן',
     description: 'כדי צו ווייזן אַ קלאָר בילד האָבן מיר אויסגעקליבן איין שיטה צווישן עטליכע, אָן צו פּסק׳ענען להלכה.',
+  },
+  excavated: {
+    label: 'אויסגעגראָבן',
+    description: 'אַרכעאָלאָגן האָבן דאָס אויסגעגראָבן; די אויבערשטע טיילן וואָס פעלן זיינען דערגאַנצט און אָנגעצייכנט. עס גיט נאָר דעם הינטערגרונט, און שטייט קיינמאָל ניט העכער פון תורה און חז״ל.',
   },
   reconstruction: {
     label: 'מאָדעל־דערגאַנצונג',

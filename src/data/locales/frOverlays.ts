@@ -6,7 +6,7 @@
  * Pure data module — zero runtime imports, reverent Divine names only,
  * translated directly from the canonical English sources.
  */
-import type { LocaleEraComparisonRow, LocaleScaleRef } from './types';
+import type { LocaleCertaintyLens, LocaleEraComparisonRow, LocaleScaleRef } from './types';
 
 // ---------------------------------------------------------------------------
 // 1. 3D Keilim Inspector Studio UI (`src/ui/keilimInspectorUi.ts`)
@@ -293,7 +293,7 @@ export const FR_MINIMAP_UI: Readonly<Record<string, string>> = {
 // 3. Source Certainty Lens (`src/builders/certaintyLens.ts`)
 // ---------------------------------------------------------------------------
 
-export const FR_CERTAINTY_LENS: Readonly<Record<string, string>> = {
+export const FR_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'Certitude des sources',
   legendLabel: 'Légende de certitude des sources',
   hintIdle: 'Cliquez sur une catégorie pour l’isoler',
@@ -302,8 +302,8 @@ export const FR_CERTAINTY_LENS: Readonly<Record<string, string>> = {
   explicit: 'Explicite dans la Torah et ‘Hazal',
   derived: 'Calculé d’après les mesures',
   locked: 'Choix de chittah halakhique',
+  excavated: 'Mis au jour en fouille (contexte seul)',
   reconstruction: 'Reconstitution architecturale',
-  archaeology: 'Contexte archéologique',
 };
 
 // ---------------------------------------------------------------------------

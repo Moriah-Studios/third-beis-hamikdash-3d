@@ -8,7 +8,7 @@
  * Módulo de datos puros — sin importaciones en tiempo de ejecución.
  * Convención reverente: se emplea siempre «Hashem», «Di-s» o «el Eterno».
  */
-import type { LocaleEraComparisonRow, LocaleScaleRef } from './types';
+import type { LocaleCertaintyLens, LocaleEraComparisonRow, LocaleScaleRef } from './types';
 
 // ---------------------------------------------------------------------------
 // 1. Interfaz del Estudio Inspector 3D de Keilim (`src/ui/keilimInspectorUi.ts`)
@@ -295,7 +295,7 @@ export const ES_MINIMAP_UI: Readonly<Record<string, string>> = {
 // 3. Lente de certeza de las fuentes (`src/builders/certaintyLens.ts`)
 // ---------------------------------------------------------------------------
 
-export const ES_CERTAINTY_LENS: Readonly<Record<string, string>> = {
+export const ES_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'Certeza de las fuentes',
   legendLabel: 'Leyenda de certeza de las fuentes',
   hintIdle: 'Haga clic en una categoría para aislarla',
@@ -304,8 +304,8 @@ export const ES_CERTAINTY_LENS: Readonly<Record<string, string>> = {
   explicit: 'Explícito en la Torá y Jazal',
   derived: 'Calculado a partir de las medidas',
   locked: 'Elección halájica entre shittot',
+  excavated: 'Hallazgo excavado (solo contexto)',
   reconstruction: 'Reconstrucción arquitectónica',
-  archaeology: 'Contexto arqueológico',
 };
 
 // ---------------------------------------------------------------------------

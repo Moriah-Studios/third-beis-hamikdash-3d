@@ -3,6 +3,7 @@
  * (`yi`, `fr`, `es`, `ru`). Types only — zero runtime code.
  */
 import type { TempleEraId } from '../eras';
+import type { CertaintyLevel } from '../certaintyLevels';
 import type { BystanderCompass, BystanderTip } from '../playthroughWorldData';
 
 export interface LocaleChapterEntry {
@@ -21,6 +22,11 @@ export interface LocaleCertaintyEntry {
   readonly label: string;
   readonly description: string;
 }
+
+/** Every level must be named, so a new one cannot fall back to English in silence. */
+export type LocaleCertaintyMeta = Readonly<Record<string, LocaleCertaintyEntry>> & Readonly<Record<CertaintyLevel, LocaleCertaintyEntry>>;
+export type LocaleCertaintyLens = Readonly<Record<string, string>>
+  & Readonly<Record<CertaintyLevel | 'title' | 'legendLabel' | 'hintIdle' | 'hintFiltered' | 'showAll', string>>;
 
 export interface LocaleKedushahLevelEntry {
   readonly name: string;
@@ -156,7 +162,7 @@ export interface LocaleEraComparisonRow {
 export interface LocaleContentPack {
   readonly chapters: Readonly<Record<string, LocaleChapterEntry>>;
   readonly pois: Readonly<Record<string, LocalePoiEntry>>;
-  readonly certaintyMeta: Readonly<Record<string, LocaleCertaintyEntry>>;
+  readonly certaintyMeta: LocaleCertaintyMeta;
   readonly kedushahLevels: Readonly<Record<string, LocaleKedushahLevelEntry>>;
   readonly kedushahRoles: Readonly<Record<string, string>>;
   readonly practiceLabels: Readonly<Record<string, string>>;
@@ -182,7 +188,7 @@ export interface LocaleContentPack {
   readonly keilimNames: Readonly<Record<string, string>>;
   readonly minimapZones: Readonly<Record<string, { readonly name: string; readonly entryRule: string }>>;
   readonly minimapUi: Readonly<Record<string, string>>;
-  readonly certaintyLens: Readonly<Record<string, string>>;
+  readonly certaintyLens: LocaleCertaintyLens;
   readonly contextPins: Readonly<Record<string, string>>;
   readonly cutaway: Readonly<Record<string, string>>;
   readonly scaleRef: LocaleScaleRef;

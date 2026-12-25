@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { sourceIdOf } from '../engine/sourceTags';
-import { getSourceCertainty } from '../data/certainty';
-import { SOURCE_INDEX_MAP, isArchaeologySource } from '../data/sourcesIndex';
-import { baseLang, getLocaleContent, type Lang } from '../data/i18n';
+import { CERTAINTY_META, getSourceCertainty } from '../data/certainty';
+import type { CertaintyLevel } from '../data/certainty';
+import { baseLang, getLocaleCertainty, getLocaleContent, type Lang } from '../data/i18n';
 
-export type EpistemicBucket = 'explicit' | 'derived' | 'locked' | 'reconstruction' | 'archaeology';
+/** One bucket for each level of certainty. */
+export type EpistemicBucket = CertaintyLevel;
 
 export interface CertaintyLensController {
   readonly active: boolean;
@@ -22,15 +23,10 @@ interface BucketSpec {
   readonly he: string;
 }
 
-const BUCKET_ORDER: readonly EpistemicBucket[] = [
-  'explicit',
-  'derived',
-  'locked',
-  'reconstruction',
-  'archaeology',
-];
+/** The Torah and Chazal come first, then what was dug up, then what the artist supplied. */
+const BUCKET_ORDER = Object.keys(CERTAINTY_META) as readonly EpistemicBucket[];
 
-const BUCKET_SPECS: Readonly<Record<EpistemicBucket, BucketSpec>> = {
+export const BUCKET_SPECS: Readonly<Record<EpistemicBucket, BucketSpec>> = {
   explicit: {
     color: '#52d198',
     en: 'Explicit Torah / Chazal',
@@ -46,15 +42,15 @@ const BUCKET_SPECS: Readonly<Record<EpistemicBucket, BucketSpec>> = {
     en: 'Halachic Shittah Choice',
     he: 'הכרעה בין שיטות',
   },
+  excavated: {
+    color: '#f4674a',
+    en: 'Excavated (Context Only)',
+    he: 'נחשף בחפירה (להקשר בלבד)',
+  },
   reconstruction: {
     color: '#b88ee8',
     en: 'Architectural Reconstruction',
     he: 'שחזור אדריכלי',
-  },
-  archaeology: {
-    color: '#e87d52',
-    en: 'Archaeological Context',
-    he: 'הקשר ארכאולוגי',
   },
 };
 
@@ -62,8 +58,8 @@ const BUCKET_COLORS: Readonly<Record<EpistemicBucket, THREE.Color>> = {
   explicit: new THREE.Color(BUCKET_SPECS.explicit.color),
   derived: new THREE.Color(BUCKET_SPECS.derived.color),
   locked: new THREE.Color(BUCKET_SPECS.locked.color),
+  excavated: new THREE.Color(BUCKET_SPECS.excavated.color),
   reconstruction: new THREE.Color(BUCKET_SPECS.reconstruction.color),
-  archaeology: new THREE.Color(BUCKET_SPECS.archaeology.color),
 };
 
 const DIM_COLOR = new THREE.Color('#3a3d42');
@@ -91,10 +87,12 @@ const STYLE_CSS = `
 .vc-legend.vc-certainty {
   position: fixed;
   z-index: var(--z-kedushah, 30);
-  inset-inline-end: var(--hud-edge, 12px);
+  /* Beside the rail of buttons, never over it. */
+  inset-inline-end: calc(var(--hud-edge, 12px) + var(--hud-rail-w, 78px) + 10px);
   top: max(92px, calc(env(safe-area-inset-top) + 84px));
   bottom: auto;
   width: min(17.5rem, calc(100vw - 24px));
+  max-height: calc(100vh - 130px - env(safe-area-inset-top));
   max-height: calc(100dvh - 130px - env(safe-area-inset-top));
   overflow: auto;
   overscroll-behavior: contain;
@@ -211,18 +209,45 @@ const STYLE_CSS = `
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-@media (max-width: 700px) {
+.vc-legend.vc-certainty .vc-certainty-note {
+  margin: 8px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--hud-hair, rgba(224, 190, 90, .3));
+  font-size: 0.75rem;
+}
+.vc-legend.vc-certainty .vc-certainty-note:empty { display: none; }
+.vc-legend.vc-certainty:lang(he) .vc-certainty-note,
+.vc-legend.vc-certainty:lang(yi) .vc-certainty-note { font-size: .84rem; }
+@media (max-width: 820px) and (min-height: 501px) {
+  /* On an upright phone the rail lies along the bottom, with the modes above it. */
   .vc-legend.vc-certainty {
     top: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    inset-inline-end: 10px;
-    width: min(17.5rem, calc(100vw - 20px));
-    max-height: 40dvh;
+    bottom: calc(var(--hud-dock-h, 58px) + 70px);
+    inset-inline: var(--hud-edge, 12px);
+    width: auto;
+    max-width: none;
+    max-height: 44vh;
+    max-height: 44dvh;
     padding: 9px 10px 8px;
   }
-  .vc-legend.vc-certainty .vc-certainty-pill {
-    min-height: 36px;
+}
+@media (max-width: 820px) and (min-height: 501px), (max-height: 500px) {
+  .vc-legend.vc-certainty .vc-certainty-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 500px) {
+  /* Below the round map button, and clear of the Film / Explore / Walk bar in the opposite corner. */
+  .vc-legend.vc-certainty {
+    top: calc(env(safe-area-inset-top) + 106px);
+    width: clamp(15rem, calc(100vw - var(--hud-rail-w, 62px) - 260px), 25rem);
+    max-width: none;
+    max-height: calc(100vh - 114px - env(safe-area-inset-top));
+    max-height: calc(100dvh - 114px - env(safe-area-inset-top));
   }
+}
+@media (max-width: 820px), (pointer: coarse) {
+  .vc-legend.vc-certainty .vc-certainty-head { min-height: 44px; }
+  .vc-legend.vc-certainty .vc-certainty-pill { min-height: 44px; }
+  .vc-legend.vc-certainty .vc-certainty-reset { min-width: 44px; min-height: 44px; }
 }
 `;
 
@@ -253,10 +278,24 @@ function releaseStyles(): void {
   }
 }
 
-function classifySource(sourceId: string): EpistemicBucket {
-  const idx = Object.hasOwn(SOURCE_INDEX_MAP, sourceId) ? SOURCE_INDEX_MAP[sourceId] : undefined;
-  if (idx && isArchaeologySource(idx)) return 'archaeology';
-  return getSourceCertainty(sourceId).level;
+/**
+ * True for a wall or a house that a builder filled in by estimate. `cityErasKit.ts` marks these with `cityLayer`, and
+ * `jerusalemCity.ts` with the word "estimated" in the name of the mesh.
+ */
+function isEstimatedPart(object: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    if (at.userData.cityLayer === 'estimated' || /(?:^|-)estimated(?:-|$)/.test(at.name)) return true;
+    if (at.userData.cityLayer !== undefined || at.userData.sourceId !== undefined) return false;
+  }
+  return false;
+}
+
+/** The bucket of a mesh. An estimated part never takes the colour of the find that it completes. */
+export function certaintyBucketOf(object: THREE.Object3D): EpistemicBucket | null {
+  const sourceId = sourceIdOf(object);
+  if (!sourceId) return null;
+  const { level } = getSourceCertainty(sourceId);
+  return level === 'excavated' && isEstimatedPart(object) ? 'reconstruction' : level;
 }
 
 function isTintableMaterial(mat: THREE.Material | undefined): mat is THREE.MeshStandardMaterial {
@@ -284,8 +323,8 @@ function emptyCounts(): Record<EpistemicBucket, number> {
     explicit: 0,
     derived: 0,
     locked: 0,
+    excavated: 0,
     reconstruction: 0,
-    archaeology: 0,
   };
 }
 
@@ -306,6 +345,7 @@ export function createCertaintyLens(): CertaintyLensController {
   let titleEl: HTMLParagraphElement | null = null;
   let resetBtn: HTMLButtonElement | null = null;
   let hintEl: HTMLParagraphElement | null = null;
+  let noteEl: HTMLParagraphElement | null = null;
   const pillButtons = new Map<EpistemicBucket, {
     button: HTMLButtonElement;
     label: HTMLSpanElement;
@@ -401,10 +441,9 @@ export function createCertaintyLens(): CertaintyLensController {
         if (originals.has(mesh)) return;
         if (!isHierarchyVisible(mesh)) return;
 
-        const sourceId = sourceIdOf(mesh);
-        if (!sourceId) return;
+        const bucket = certaintyBucketOf(mesh);
+        if (!bucket) return;
 
-        const bucket = classifySource(sourceId);
         const orig = mesh.material;
         const next = buildTintedMaterial(orig, bucket, modeFor(bucket));
         if (next === null) return;
@@ -418,7 +457,7 @@ export function createCertaintyLens(): CertaintyLensController {
   }
 
   function renderLegend(): void {
-    if (!legend || !titleEl || !resetBtn || !hintEl) return;
+    if (!legend || !titleEl || !resetBtn || !hintEl || !noteEl) return;
     const isHe = baseLang(lang) === 'he';
     const yi = getLocaleContent(lang)?.certaintyLens;
     const copy = isHe ? COPY.he : COPY.en;
@@ -432,8 +471,10 @@ export function createCertaintyLens(): CertaintyLensController {
     if (selectedBucket !== null) {
       const spec = BUCKET_SPECS[selectedBucket];
       hintEl.textContent = `${yi?.hintFiltered ?? copy.hintFiltered} ${yi?.[selectedBucket] ?? (isHe ? spec.he : spec.en)}`;
+      noteEl.textContent = (getLocaleCertainty(lang, selectedBucket) ?? CERTAINTY_META[selectedBucket][baseLang(lang)]).description;
     } else {
       hintEl.textContent = yi?.hintIdle ?? copy.hintIdle;
+      noteEl.textContent = '';
     }
 
     for (const bucket of BUCKET_ORDER) {
@@ -530,13 +571,19 @@ export function createCertaintyLens(): CertaintyLensController {
       }
     }, { signal: events.signal });
 
-    root.append(head, hint, list);
+    // What the chosen level means, for touch and keyboard, which show no tooltip.
+    const note = document.createElement('p');
+    note.className = 'vc-certainty-note';
+    note.setAttribute('aria-live', 'polite');
+
+    root.append(head, hint, list, note);
     document.body.append(root);
 
     legend = root;
     titleEl = title;
     resetBtn = reset;
     hintEl = hint;
+    noteEl = note;
     renderLegend();
   }
 
@@ -588,6 +635,7 @@ export function createCertaintyLens(): CertaintyLensController {
         titleEl = null;
         resetBtn = null;
         hintEl = null;
+        noteEl = null;
         pillButtons.clear();
         releaseStyles();
       }

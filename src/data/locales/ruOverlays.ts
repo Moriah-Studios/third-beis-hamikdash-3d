@@ -8,7 +8,7 @@
  * «Вс-вышний», «Б-г», «Б-жественный»), preserving all `{0}`–`{3}` placeholders
  * verbatim.
  */
-import type { LocaleEraComparisonRow, LocaleScaleRef } from './types';
+import type { LocaleCertaintyLens, LocaleEraComparisonRow, LocaleScaleRef } from './types';
 
 // ---------------------------------------------------------------------------
 // 1. 3D Keilim Inspector Studio UI (`src/ui/keilimInspectorUi.ts`)
@@ -295,7 +295,7 @@ export const RU_MINIMAP_UI: Readonly<Record<string, string>> = {
 // 3. Source Certainty Lens (`src/builders/certaintyLens.ts`)
 // ---------------------------------------------------------------------------
 
-export const RU_CERTAINTY_LENS: Readonly<Record<string, string>> = {
+export const RU_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'Достоверность источников',
   legendLabel: 'Условные обозначения достоверности источников',
   hintIdle: 'Нажмите на категорию, чтобы выделить её',
@@ -304,8 +304,8 @@ export const RU_CERTAINTY_LENS: Readonly<Record<string, string>> = {
   explicit: 'Прямо в Торе и у Хазаль',
   derived: 'Вычислено по размерам',
   locked: 'Выбор галахической шиты',
+  excavated: 'Найдено при раскопках (только контекст)',
   reconstruction: 'Архитектурная реконструкция',
-  archaeology: 'Археологический контекст',
 };
 
 // ---------------------------------------------------------------------------

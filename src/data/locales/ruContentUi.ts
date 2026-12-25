@@ -8,7 +8,7 @@
  */
 import type {
   LocaleAweMomentEntry,
-  LocaleCertaintyEntry,
+  LocaleCertaintyMeta,
   LocaleChangelogEntry,
   LocaleChapterEntry,
   LocaleDailyAvodahSlotEntry,
@@ -195,7 +195,7 @@ export const RU_POIS: Readonly<Record<string, LocalePoiEntry>> = {
   },
 };
 
-export const RU_CERTAINTY_META: Readonly<Record<string, LocaleCertaintyEntry>> = {
+export const RU_CERTAINTY_META: LocaleCertaintyMeta = {
   explicit: {
     label: 'Явно указано',
     description: 'Цитируемый текст прямо указывает эту деталь или размер.',
@@ -207,6 +207,10 @@ export const RU_CERTAINTY_META: Readonly<Record<string, LocaleCertaintyEntry>> =
   locked: {
     label: 'Выбор толкования',
     description: 'Для наглядности модель следует одному из нескольких признанных мнений, без вынесения галахического решения.',
+  },
+  excavated: {
+    label: 'Найдено при раскопках',
+    description: 'Открыто при археологических раскопках; недостающие верхние части восстановлены и отмечены. Это лишь контекст, который никогда не стоит выше Торы и слов Хазаль.',
   },
   reconstruction: {
     label: 'Реконструкция',

@@ -4,13 +4,11 @@ import type { SourceEntry, SourceSubDetail, TorahCitation } from './sourcesIndex
 
 /**
  * Early-era archaeological context expansion (`mishkan`, `shiloh`, `bayis_rishon`).
- * Every entry provides excavated context only (`category: 'archaeology'`,
- * `certainty.level: 'reconstruction'`), complementing and never overriding primary
- * Torah and Chazal sources. Pagan iconography is documented strictly in text only
+ * Every entry provides context only (`category: 'archaeology'`), complementing and
+ * never overriding primary Torah and Chazal sources. Its level is `excavated` for a
+ * find and `reconstruction` for an estimate or a parallel. Pagan iconography is documented strictly in text only
  * (Article II) and known unprovenanced forgeries are excluded.
  */
-
-const ARCH_CERTAINTY_LEVEL: CertaintyLevel = 'reconstruction'
 
 interface ArchEntrySeed {
   readonly id: string
@@ -22,6 +20,8 @@ interface ArchEntrySeed {
   readonly citations: readonly TorahCitation[]
   readonly subDetails?: readonly SourceSubDetail[]
   readonly reconciliation?: string
+  /** `excavated` for a find that was dug up or still stands, `reconstruction` for an estimate. Keep it equal to certainty.ts. */
+  readonly certaintyLevel: CertaintyLevel
   readonly certaintyEn: string
   readonly certaintyHe: string
   readonly focusAmos?: SourceEntry['focusAmos']
@@ -48,7 +48,7 @@ function archEntry(seed: ArchEntrySeed): SourceEntry {
     summary: seed.summary,
     citations: seed.citations,
     certainty: {
-      level: ARCH_CERTAINTY_LEVEL,
+      level: seed.certaintyLevel,
       en: `Archaeological context: ${seed.certaintyEn}`,
       he: `הקשר ארכאולוגי: ${seed.certaintyHe}`,
     },
@@ -79,6 +79,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Rambam, Hilchos Parah Adumah', '3:2', 'Defines tola’as shani as wool dyed with the scarlet scale insect rather than mineral or plant pigments.'),
     ],
     reconciliation: 'Predates the Exodus wilderness era by several centuries; presented strictly as regional technological evidence of insect-dyed scarlet wool woven with linen, without substituting for Torah definitions of tola’as shani.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Peer-reviewed Middle Bronze Age scarlet wool-on-linen textile from the Judean Desert (JAS: Reports 57, 2024). Provides material-craft context only and never overrides Torah or Chazal.',
     certaintyHe: 'אריג צמר שני על שתי פשתן מתקופת הברונזה התיכונה במדבר יהודה (פרסום שפיט מ־2024). משמש הקשר חומרי וטכנולוגי בלבד ואינו גובר על התורה וחז״ל.',
     hebrew: {
@@ -107,6 +108,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shemos', '25:3–5; 26:7', 'Lists copper, argaman-dyed wool, goat hair for outer tent curtains, and acacia wood (atzei shittim) among Mishkan materials.'),
     ],
     reconciliation: 'Timna’s Iron I–IIA copper camps postdate the wilderness generation, yet provide rare desert-preserved parallels for goat-hair tent cloth, copper-working, acacia fuel, and murex purple wool.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Peer-reviewed Timna Valley textile, dye, and archaeobotanical analyses (2021–2024). Offered as desert-craft comparative context distinct from Mishkan chronology.',
     certaintyHe: 'מחקרים שפיטים של אריגי ארגמן, שרידי עץ שיטה ומתכות מבקעת תמנע (2021–2024). מוצגים כהקשר טכנולוגי מדברי הנפרד מזמן המשכן.',
     hebrew: {
@@ -134,6 +136,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Bavli Shabbos', '26a; Megillah 6a', 'Describes the chilazon harvested along the northern coast from the Ladder of Tyre to Haifa.'),
     ],
     reconciliation: 'Archaeology confirms large-scale murex dyeing on the northern coast, whereas identifying the halachic chilazon of techeles remains an ongoing Torah-scholarship discussion; this entry records historical evidence without issuing any halachic ruling.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Peer-reviewed 2025–2026 Tel Shiqmona dye-vat analyses and LB–Iron I coastal shell records. Does not adjudicate the modern halachic chilazon/techeles debate.',
     certaintyHe: 'מחקרים שפיטים משנים 2025–2026 על תל שקמונה ומכלולי חלזונות בחוף הצפוני. אינו מכריע במחלוקת ההלכתית על זיהוי החילזון והתכלת.',
     hebrew: {
@@ -161,6 +164,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Deir el-Balah, Lachish, Megiddo & Beth-Shean Excavations', 'LB Age corpora', 'Record cast copper-bronze hand-mirror discs (12–18 cm) with tangs for plain wooden or bone handles.'),
     ],
     reconciliation: 'Only plain-handled copper-bronze discs parallel the Mishkan narrative visually; Egyptianizing mirrors depicting Hathor or pagan symbols are excluded under Article II.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Late Bronze Age copper-bronze disc mirrors (12–18 cm). Hathor-handled pagan examples are strictly excluded from 3D visuals.',
     certaintyHe: 'מראות נחושת וארד יצוקות (12–18 ס״מ) משכבות הברונזה המאוחרת. מראות עם ידיות אליליות של חתחור מוחרגות לחלוטין מן הדגם התלת־ממדי.',
     hebrew: {
@@ -188,6 +192,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shemos', '26:15–30; 27:9–18', 'Specifies interlocking kerashim boards, silver sockets, bars, and the 100 × 50 amah Mishkan courtyard.'),
     ],
     reconciliation: 'Strictly text-only context: Qadesh reliefs portraying Pharaoh and deities, and the Timna Site 200 former Hathor shrine later draped with Midianite tent cloth, contain pagan royal iconography and are excluded from all 3D visuals.',
+    certaintyLevel: 'reconstruction',
     certaintyEn: 'Text-only engineering parallels (Hetepheres canopy JE 57711; Qadesh camp layout). Qadesh Pharaoh reliefs and Timna Site 200 Hathor shrine are strictly excluded from 3D visuals.',
     certaintyHe: 'מקבילות הנדסיות טקסטואליות בלבד (אפיריון חתפרח ומחנה קדש). תבליטי פרעה מקדש ומקדש חתחור באתר 200 בתמנע מוחרגים לחלוטין מן התצוגה התלת־ממדית.',
     hebrew: {
@@ -215,6 +220,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Bamidbar', '1:50–53; 33:1–49', 'Describes Israel’s portable wilderness encampments leaving no permanent walled masonry cities.'),
     ],
     reconciliation: 'Text-only entry: Amun-Ra iconography on the stele lunette is excluded from 3D visuals. Neither Ein el-Qudeirat (primarily Iron II) nor Har Karkom (Early Bronze) is presented as a confirmed Exodus station.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Text-only epigraphic witness (Merneptah Stele, Cairo JE 31408) and nomadic-archaeology methodology; Amun-Ra lunette excluded from 3D visuals.',
     certaintyHe: 'עדות כתובה בלבד (מצבת מרנפתח, קהיר 31408) ומתודולוגיית מחקר של חברות נוודים. כותרת המצבה עם דמות אמון־רע מוחרגת מכל דגם תלת־ממדי.',
     hebrew: {
@@ -242,6 +248,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Bavli Zevachim', '118b', 'States that the Mishkan stood at Gilgal for fourteen years during the conquest and division of the Land.'),
     ],
     reconciliation: 'No inscription or definitive archaeological link identifies either site with the biblical Gilgal; the cultic-assembly versus pastoral-corral debate remains open.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Iron I dry-stone enclosures in the Jordan Valley. Identification as biblical Gilgal or cultic “footprint” shrines remains a scholarly hypothesis.',
     certaintyHe: 'מתחמי אבן יבשה מתקופת הברזל א׳ בבקעת הירדן. זיהוים עם הגלגל המקראי או כמתחמי כינוס פולחניים נותר השערה מחקרית.',
     hebrew: {
@@ -270,6 +277,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Israel Exploration Journal 73:2 (Maeir, Rollston, Mazar, Yahalom-Mack)', '2023', 'Publishes peer-reviewed epigraphic and metallurgical critiques contesting the 2023 Heritage Science reading of the Mount Eival lead object.'),
     ],
     reconciliation: 'Strictly neutral presentation of both Zertal’s altar hypothesis and alternative/critical views, including the unresolved Sotah 33b debate and contested 2023 lead-object readings. Excavated Egyptian scarabs and the contested lead object are excluded from all 3D visuals.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Iron I structure (Zertal 1982–1989) with open scholarly debates over function and the contested 2023 lead object. Scarabs and lead object excluded from 3D visuals.',
     certaintyHe: 'מבנה חפור מתקופת הברזל א׳ (זרטל 1982–1989) שלצדדיו מחלוקת פתוחה על תפקודו ועל עצם העופרת השנוי במחלוקת מ־2023. חרפושיות ועצם העופרת מוחרגים מן התצוגה התלת־ממדית.',
     hebrew: {
@@ -298,6 +306,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shmuel I 4:1; Shoftim 6:32; Eichah 2–4', 'Tanach', 'Attests Eben-Ezer, the name Yeruba‘al, and the pe-before-ayin alphabetic acrostic order.'),
     ],
     reconciliation: 'The Yeruba‘al inscription confirms a period-authentic name rather than proving identity with Gideon; identifying ‘Izbet Sartah with Eben-Ezer remains a plausible geographic proposal.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Peer-reviewed early alphabetic inscriptions from ‘Izbet Sartah, Khirbet el-Ra‘i, and Tel Lachish. Personal/site identifications remain probable rather than proven.',
     certaintyHe: 'כתובות אלפבית מוקדמות שפיטות מעזבת צרטה, מחורבת אל־ראעי ומתל לכיש. זיהוי האתר או בעל השם עם דמויות המקרא הוא סביר אך לא מוכח.',
     hebrew: {
@@ -325,6 +334,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shmuel I', '6:14–15; 7:1–2', 'Describes the Aron arriving at Beth-Shemesh’s great stone and remaining twenty years at Avinadav’s hill house in Kiryat Ye’arim.'),
     ],
     reconciliation: 'Honest caveats: Tanach places Beth-Shemesh’s great stone in an open field, and Kiryat Ye’arim’s massive podium is largely dated to Iron IIB rather than proven Iron I.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Iron I–IIB structures at Tel Beth-Shemesh and Kiryat Ye’arim; direct Ark-station links and podium dating remain actively debated.',
     certaintyHe: 'מבנים חפורים בתל בית שמש ובקריית יערים; הקשר הישיר לתחנות הארון ותיארוך הבמה העליונה שרויים במחלוקת מחקרית פעילה.',
     hebrew: {
@@ -352,6 +362,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Bavli Zevachim', '118b', 'Counts 57 combined years for the Mishkan stations at Nov and Givon following Shiloh’s destruction.'),
     ],
     reconciliation: 'The city identification of Givon is securely attested epigraphically, but the exact location of the Mishkan platform there—and the site of Nov itself—remain unlocated.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Firmly identified site of Givon (el-Jib) with Iron II גבען handles; exact Mishkan location at Givon and the site of Nov remain unconfirmed.',
     certaintyHe: 'זיהוי ודאי של העיר גבעון (אל־ג׳יב) באמצעות ידיות ״גבען״; מקומו המדויק של המשכן בה ומיקומה של נוב אינם מאומתים.',
     hebrew: {
@@ -379,6 +390,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shmuel I', '17:1–2', 'Situates the Elah Valley confrontation directly below the Khirbet Qeiyafa ridge.'),
     ],
     reconciliation: 'The limestone model illustrates early Judahite architectural framing in stone without depicting the Beis HaMikdash itself. The companion clay model with sculpted lions and birds is excluded from 3D visuals under Article II.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated ~1020–980 BCE finds displayed at the Israel Museum. Companion clay lion/bird model excluded from 3D visuals (text-only note).',
     certaintyHe: 'ממצאים חפורים מסביב ל־1020–980 לפנה״ס במוזיאון ישראל. דגם החרס הנוסף עם אריות וציפורים מוחרג מן התצוגה התלת־ממדית.',
     hebrew: {
@@ -409,6 +421,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shemos', '28:33–34', 'Prescribes woven wool pomegranates alternating with golden bells around the hem of the Kohen Gadol’s me’il.'),
     ],
     reconciliation: 'A solid ceramic pendant serves as regional cultic-motif context rather than a vestment pomegranate from the Mishkan. The disputed unprovenanced “Ivory Pomegranate” forgery is completely excluded.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Peer-reviewed 2018 ceramic pomegranate (43 × 29 mm, solid clay) separated clearly from the preliminary 2024 faience report; excludes the forged “Ivory Pomegranate.”',
     certaintyHe: 'ממצא שפיט של רימון חרס מלא מ־2018 (43 × 29 מ״מ) המופרד בבירור מדיווח הפיאנס הראשוני של 2024; ללא ״רימון השנהב״ המזויף.',
     hebrew: {
@@ -436,6 +449,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shoftim 21:20–21; Shmuel I 4; Yirmiyahu 7:12; Tehillim 78:60', 'Tanach', 'Describes Shiloh’s surrounding vineyards and the catastrophic abandonment and destruction of the Sanctuary.'),
     ],
     reconciliation: 'Radiocarbon dating establishes a major fiery destruction around 1050–1000 BCE consistent with Tanach’s broad horizon, though archaeology alone cannot name the attacking army.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Peer-reviewed Area C excavations, botanical assemblage, and 2863 ± 16 BP radiocarbon date (1050–1000 cal BCE) for Stratum V destruction.',
     certaintyHe: 'ממצאי שטח ג׳ השפיטים, המכלול הבוטני ותיארוך פחמן־14 (2863 ± 16 לפני זמננו, 1050–1000 לפנה״ס) לחורבן שכבה 5.',
     hebrew: {
@@ -463,6 +477,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shemos', '20:22; 27:1–2', 'Contrasts unhewn stone altars with the horned copper-plated altar of the Mishkan courtyard.'),
     ],
     reconciliation: 'Strictly preliminary: secondary-context limestone horns cannot be equated directly with the Mishkan’s primary copper-overlaid altar.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Preliminary 2019 report (awaiting peer review). Halachically distinct from the copper-plated Mishkan altar per Zevachim 61b and 14:6.',
     certaintyHe: 'דיווח ראשוני מ־2019 (ממתין לפרסום שפיט). נבדל הלכתית ממזבח הנחושת של המשכן לפי זבחים ס״א ע״ב וי״ד, ו׳.',
     hebrew: {
@@ -490,6 +505,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Vayikra', '7:32', 'Assigns the right thigh (Shok HaYamin) of peace offerings to the officiating Kohen.'),
     ],
     reconciliation: 'Distinguishes firmly between the peer-reviewed 1993 faunal corpus and the much larger ABR statistical figures, which remain preliminary until full peer-reviewed publication.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Peer-reviewed 1993 Shiloh bone corpus clearly separated from preliminary ABR/Greenfield >100,000-bone and ~60% right-side reports pending peer review.',
     certaintyHe: 'המכלול השפיט משנת 1993 מופרד בבירור מן הדיווחים הראשוניים של משלחת תל שילה (מעל 100,000 עצמות והטיית צד ימין של כ־60%) הממתינים לביקורת עמיתים.',
     hebrew: {
@@ -517,6 +533,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Shmuel I', '4:13, 18', 'Describes Eli sitting on his chair beside the gate of Shiloh when news arrived from the battlefield.'),
     ],
     reconciliation: 'Pending peer review, neither the Area H1 2:1 building hypothesis nor the 2025 northern gate identification establishes the exact footprint of the Beis Avanim; Zevachim 118a–b governs the model.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Blends peer-reviewed survey history (Wilson, Yeivin, Hizmi) with preliminary 2017–2026 ABR reports pending peer review; exact Mishkan footprint unconfirmed.',
     certaintyHe: 'משלב סקרים שפיטים (וילסון, ייבין, חזמי) עם דיווחים ראשוניים מ־2017–2026 הממתינים לביקורת עמיתים; תווי המשכן המדויק טרם אומת.',
     hebrew: {
@@ -544,6 +561,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Khirbet Seilun Regional & Mosaic Toponym Survey', 'Text-only record', 'Documents Ein Seilun (~1 km NE), Derech HaAvos (~2–3 km W), Levonah (~4 km NW), Beis El (~14–16 km S), and the Greek place-name Siloun.'),
     ],
     reconciliation: 'Text-only continuity evidence confirming Tel Shiloh’s toponym and Second Temple Jewish life; all Byzantine churches, mosaics, and crosses are excluded from 3D visuals under Article II.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Regional geography, Second Temple mikva’ot/chalk vessels, and text-only Siloun toponym witness. Zero churches or crosses appear in 3D.',
     certaintyHe: 'גאוגרפיה אזורית, מקוואות וכלי אבן מבית שני ועדות טקסטואלית לשם ״סילון״. אין כנסיות או צלבים בדגם התלת־ממדי.',
     hebrew: {
@@ -574,6 +592,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Yirmiyahu 20:1; Melachim II 12:10–11', 'Tanach', 'Attests Pashhur ben Immer as Temple chief officer and describes tied-and-counted treasury bags (tzeror).'),
     ],
     reconciliation: 'Recovered through wet-sifting without sealed primary stratigraphy; the damaged given name prevents identifying a specific individual member of the Immer priestly house.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Wet-sifted Temple Mount earth find (2005 / JJA 2021) lacking primary stratigraphy; demonstrates authentic First Temple priestly family name.',
     certaintyHe: 'ממצא מסינון עפר הר הבית (2005 / פרסום 2021) ללא הקשר שכבתי ראשוני; מאשש שם משפחת כהונה מימי בית ראשון.',
     hebrew: {
@@ -601,6 +620,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Divrei HaYamim I', '24:7', 'Lists Yedayah as the second of the twenty-four priestly courses serving in the Temple.'),
     ],
     reconciliation: 'Wet-sifted without sealed stratigraphy and recently announced in July 2025; prosopographic connection to the biblical Asayahu is chronologically plausible rather than definitively proven.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'July 2025 preliminary announcement of a wet-sifted 13 × 11 mm bulla lacking sealed stratigraphy; links to biblical officials remain plausible hypotheses.',
     certaintyHe: 'פרסום מוקדם מיולי 2025 של בולה בגודל 13 × 11 מ״מ מסינון עפר ללא הקשר שכבתי חתום; הזיהוי עם דמויות המקרא סביר אך לא מוכח.',
     hebrew: {
@@ -629,6 +649,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Divrei HaYamim II', '27:3; 33:14', 'Describes extensive First Temple–era fortifications and repairs on the Ophel wall.'),
     ],
     reconciliation: 'Mazar’s 10th-century BCE Solomonic dating stands alongside scholarly arguments favoring 9th–8th century BCE construction or multi-phase rebuilding; presented as archaeological context complementing Tanach.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Ophel fortifications (2009–2018); active scholarly debate persists between 10th-century Solomonic vs. 9th–8th-century BCE initial construction.',
     certaintyHe: 'ביצורי העופל החפורים (2009–2018); מחלוקת מחקרית פעילה בין תיארוך למאה ה־10 (ימי שלמה) לבין המאות ה־9–8 לפנה״ס.',
     hebrew: {
@@ -656,6 +677,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Bavli Kereisos 6a; Rashi on Shemos 30:34', 'Chazal', 'Identifies biblical shecheles as tziporen, distinguishing halachic tradition from modern academic resin hypotheses.'),
     ],
     reconciliation: 'Vainstub’s ladanum reading is a debated epigraphic hypothesis and does not alter Chazal’s identification of shecheles as tziporen in the laws of ketores.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated 9.9 × 8.3 cm Ophel sherd (2012). Script identification and 2023 ladanum reading remain debated academic proposals distinct from halachic tziporen.',
     certaintyHe: 'חרס חפור מהעופל (9.9 × 8.3 ס״מ, 2012). זיהוי הכתב וקריאת ״לדנום״ משנת 2023 שרויים במחלוקת מחקרית ונבדלים מ״ציפורן״ שבדברי חז״ל.',
     hebrew: {
@@ -683,6 +705,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Yirmiyahu', '37:3', 'Mentions Yehuchal son of Shelemyahu in a royal delegation sent to Yirmiyahu.'),
     ],
     reconciliation: 'One of the strongest dual prosopographic synchronisms in First Temple Jerusalem archaeology; complements the primary prophetic narrative.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Stratified City of David clay bullae (2005 & 2008) matching two officials named together in Yirmiyahu 38:1.',
     certaintyHe: 'בולות חרס משכבות חפירה בעיר דוד (2005 ו־2008) התואמות שני שרים הנזכרים יחד בירמיהו ל״ח, א׳.',
     hebrew: {
@@ -710,6 +733,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Melachim I 6:29; 7:18–22; Yirmiyahu 22:14; Bavli Shabbos 25b', 'Torah & Chazal', 'Describes carved palm-and-lily motifs, royal windows, and ancient markers of aristocratic wealth.'),
     ],
     reconciliation: 'These capitals belonged to Judahite royal estates rather than the Sanctuary itself; they serve solely as stylistic parallels for First Temple elite stonework.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Judahite royal capitals and architectural fragments (Armon HaNatziv, City of David J1, Ramat Rachel); none originate from the Temple building itself.',
     certaintyHe: 'כותרות מלכותיות ושברי אדריכלות חפורים (ארמון הנציב, עיר דוד ורמת רחל); אף אחד מהם אינו מבית המקדש עצמו.',
     hebrew: {
@@ -737,6 +761,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Yeshayahu', '8:6', 'Refers to the “gently flowing waters of Shiloach,” commonly associated with Channel II prior to Chizkiyahu’s tunnel.'),
     ],
     reconciliation: 'Illustrates the Iron Age fortified waterworks reused around the Gihon; exact Bronze-to-Iron repair phasing of individual masonry blocks remains studied.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated cyclopean tower, rock-cut pool, and Channel II (Reich & Shukron 1995–2014); anchors the Gihon topography.',
     certaintyHe: 'מגדל ציקלופי, בריכה חצובה ותעלה 2 שנחשפו בחפירות רייך ושוקרון (1995–2014); מעגן את טופוגרפיית הגיחון.',
     hebrew: {
@@ -764,6 +789,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Melachim I', '5:31; 6:7', 'Records quarrying of large finished stones away from the Sanctuary site so no iron tool sounded during construction.'),
     ],
     reconciliation: 'Corrects popular folklore: Zedekiah’s Cave is primarily Second Temple/Herodian, while Iron Age extraction scarps appear closer to the Ophel and City of David.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Iron Age quarry scarps on the City of David/Ophel ridge; Zedekiah’s Cave is archaeologically primarily Herodian/Second Temple.',
     certaintyHe: 'מחצבות אבן גיר מתקופת הברזל בעיר דוד ובעופל; מערת צדקיהו מתוארכת ארכאולוגית בעיקרה לימי הורדוס ובית שני.',
     hebrew: {
@@ -791,6 +817,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Divrei HaYamim I 24:7–8; Ezra 2:38; Tehillim 42', 'Tanach', 'Attests the priestly/Levitical families named in the Arad archive.'),
     ],
     reconciliation: 'Strictly honors the distinction between Jerusalem’s central Sanctuary and the dismantled, buried Arad bamah, which is excluded from 3D visuals.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Stratified Israel Museum artifact (IMJ 1972-121); undisputed epigraphic reference to the House of Hashem. Provincial Arad bamah excluded from 3D visuals.',
     certaintyHe: 'ממצא חפור במוזיאון ישראל (1972-121); האזכור האפיגרפי הבלתי מעורער של ״בית ה׳״ מימי בית ראשון. במת ערד המקומית מוחרגת מן התצוגה התלת־ממדית.',
     hebrew: {
@@ -817,6 +844,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Melachim II', '18:7, 14–16', 'Recounts King Chizkiyahu’s rebellion against Assyria and the severe silver-and-gold tribute imposed by Sennacherib.'),
     ],
     reconciliation: 'Recently announced in October 2025; because the Judahite king’s name is broken off, the demand could pertain to Chizkiyahu, Menasheh, or Amon.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Preliminary October 2025 IAA announcement of an imported ~2.5 cm Tigris-basin Akkadian sherd; missing royal name leaves exact monarch open.',
     certaintyHe: 'פרסום ראשוני מאוקטובר 2025 של רשות העתיקות לשבר אכדי מיובא (כ־2.5 ס״מ) מאגן החידקל; שם המלך חסר ולכן זהותו נותרת פתוחה.',
     hebrew: {
@@ -843,6 +871,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Yeshayahu', '22:15–16', 'Rebukes the royal steward (asher al habayit) who hewed an ornate rock-cut tomb high on the cliff.'),
     ],
     reconciliation: 'Because the Silwan lintel’s opening letters are damaged, identifying its owner as Shevna remains an appealing proposal rather than epigraphic proof; Silwan tombs are cited as historical context only.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Known British Museum limestone lintel (BM 125205) and 2019/2022 sifted bulla; Shevna identification remains uncertain due to damaged beginning.',
     certaintyHe: 'משקוף אבן גיר ידוע במוזיאון הבריטי (125205) ובולה מסינון עפר (2019/2022); זיהוי בעל הקבר כשבנא אינו ודאי בשל השבר בראשית השם.',
     hebrew: {
@@ -870,6 +899,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Devarim 25:13–16; Shmuel I 13:21', 'Tanach', 'Prohibits keeping two differing weights (even va’even) and preserves the term pim for iron-tool sharpening.'),
     ],
     reconciliation: 'Demonstrates historical weight standards and abuses in late First Temple trade; halachic weight definitions for Temple half-shekels follow Torah and Chazal.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Excavated Judahite limestone weights from Jerusalem strata; historical metrology distinct from halachic shekel calculations.',
     certaintyHe: 'משקולות אבן גיר יהודאיות חפורות מירושלים; מדידה היסטורית הנבדלת משיעורי השקל ההלכתיים.',
     hebrew: {
@@ -897,6 +927,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Melachim I 10:18; Amos 6:4', 'Tanach', 'Describes royal ivory thrones and inlaid couches symbolizing elite Judahite and Israelite wealth.'),
     ],
     reconciliation: 'Vanilla-spiced wine illustrates royal domestic luxury only—halachic Temple wine libations (nesachim) must remain pure grape wine without added spices.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Stratified Givati Building 100 finds sealed by the 586 BCE fire (2022 publications); domestic elite luxury distinct from pure Temple nesachim.',
     certaintyHe: 'ממצאי מבנה 100 בחניון גבעתי החתומים בשכבת שריפת 586 לפנה״ס (פרסומי 2022); מותרות אזרחיות הנבדלות מנסכי המקדש.',
     hebrew: {
@@ -924,6 +955,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Amos 1:1; Zechariah 14:5', 'Tanach', 'Commemorates the devastating earthquake in the days of King Uzziyahu of Judah.'),
     ],
     reconciliation: 'Provides strong physical evidence of an 8th-century seismic event in Jerusalem, while noting that multiple localized collapses cannot all be assumed simultaneous.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Stratified non-fire collapse layer (August 2021) paired with 2024 PNAS radiocarbon chronology; consistent with the Uzziyahu earthquake horizon.',
     certaintyHe: 'שכבת קריסה ללא שריפה (אוגוסט 2021) בשילוב תיארוך פחמן־14 מ־2024; תואמת את אופק רעידת האדמה בימי עוזיהו.',
     hebrew: {
@@ -951,6 +983,7 @@ export const ARCHAEOLOGY_EXPANSION_EARLY: readonly SourceEntry[] = [
       cite('Melachim II 25; Yirmiyahu 34:7, 38:4; ‘Atiqot 116 (Jan 2025)', 'Tanach & Art. II exclusions', 'Contextualizes the fall of Jerusalem while noting text-only exclusions for winged royal/pagan seals and unauthorized bamos, plus complete exclusion of known forgeries.'),
     ],
     reconciliation: 'Strictly separates authentic museum/excavated synchronisms from text-only Article II iconographic exclusions (Hezekiah bulla, LMLK, Sar HaIr, 2024 Yeho’ezer winged seal, Jan 2025 City of David bamah) and bars all unprovenanced forgeries from the catalog.',
+    certaintyLevel: 'excavated',
     certaintyEn: 'Authenticated excavated and museum-held synchronisms (Avigad Tower, BM 21946, VAT 16378, BM 91032, Tel Dan). Explicitly documents Article II text-only exclusions and barred forgeries.',
     certaintyHe: 'ממצאי חפירה ומוזיאון מאומתים (המגדל הישראלי, 21946, 16378, 91032, כתובת תל דן). מפרט בבירור את ההחרגות הטקסטואליות והזיופים שהוסרו.',
     hebrew: {
