@@ -26,6 +26,7 @@ import * as THREE from 'three';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
 import {
   drawnTerrainHeightAt,
+  onTerrainGradeChange,
   shownMountHalf,
   terrainHeightAt,
   type MountApproachSpec,
@@ -195,7 +196,7 @@ export interface DecodedJmchChunk {
 }
 
 // ---------------------------------------------------------------------------
-// Single-Source-of-Truth Outer Terrain Skirt Geometry & Barycentric Height
+// Single-Source-of-Truth Polar Terrain & Outer Skirt Exact Triangle Sampling
 // ---------------------------------------------------------------------------
 
 /**
@@ -210,6 +211,27 @@ export const OUTER_SKIRT_SPEC = {
   rOuter: 6900,
 } as const;
 
+const MAIN_TERRAIN_AROUND = 192;
+const MAIN_TERRAIN_RINGS = 96;
+const MAIN_TERRAIN_INNER = 112;
+const MAIN_TERRAIN_OUTER = 4600;
+const MAIN_TERRAIN_LOG_SPAN = Math.log(MAIN_TERRAIN_OUTER / MAIN_TERRAIN_INNER);
+/** Polar rings `0..66` span `r <= ~1450 m`, covering the entire Modern Jerusalem road-grade box. */
+const MAIN_GRADED_MAX_RING = 66;
+
+const POLAR_COS = new Float64Array(MAIN_TERRAIN_AROUND);
+const POLAR_SIN = new Float64Array(MAIN_TERRAIN_AROUND);
+for (let a = 0; a < MAIN_TERRAIN_AROUND; a++) {
+  const ang = (a / MAIN_TERRAIN_AROUND) * Math.PI * 2;
+  POLAR_COS[a] = Math.cos(ang);
+  POLAR_SIN[a] = Math.sin(ang);
+}
+
+const MAIN_RING_RADII = new Float64Array(MAIN_TERRAIN_RINGS + 1);
+for (let r = 0; r <= MAIN_TERRAIN_RINGS; r++) {
+  MAIN_RING_RADII[r] = MAIN_TERRAIN_INNER * Math.pow(MAIN_TERRAIN_OUTER / MAIN_TERRAIN_INNER, r / MAIN_TERRAIN_RINGS);
+}
+
 function outerSkirtRadiusAtRing(r: number): number {
   const { radialSegs, rTuck, rJoin, rOuter } = OUTER_SKIRT_SPEC;
   if (r <= 0) return rTuck;
@@ -218,111 +240,274 @@ function outerSkirtRadiusAtRing(r: number): number {
   return rJoin + (rOuter - rJoin) * t;
 }
 
-function outerSkirtVertexHeight(r: number, a: number): [number, number, number] {
-  const { angularSegs } = OUTER_SKIRT_SPEC;
-  const rad = outerSkirtRadiusAtRing(r);
-  const ang = ((a % angularSegs) / angularSegs) * Math.PI * 2;
-  const wx = Math.cos(ang) * rad;
-  const wz = Math.sin(ang) * rad;
-  // Ring 0 tucks -1.2 m cleanly underneath scene.ts's 4600 m edge; ring 1 sits -0.15 m to prevent seam z-fighting; rings 2..N sit exact.
-  const dip = r === 0 ? -1.2 : r === 1 ? -0.15 : 0;
-  return [wx, terrainHeightAt(wx, wz) + dip, wz];
+const COARSE_CHORD_JOIN_RADIUS = OUTER_SKIRT_SPEC.rJoin * Math.cos(Math.PI / (MAIN_TERRAIN_AROUND / 2));
+
+const SKIRT_RING_RADII = new Float64Array(OUTER_SKIRT_SPEC.radialSegs + 1);
+for (let r = 0; r <= OUTER_SKIRT_SPEC.radialSegs; r++) {
+  SKIRT_RING_RADII[r] = outerSkirtRadiusAtRing(r);
 }
 
-function triBarycentricY(
+function skirtRingRadius(r: number, a: number, coarse: boolean): number {
+  if (coarse && r === 1 && (a & 1) === 1) return COARSE_CHORD_JOIN_RADIUS;
+  return SKIRT_RING_RADII[r]!;
+}
+
+// Lazily populated exact vertex-height caches for scene.ts polar mesh (192x97) and fine/coarse outer skirt (192x35).
+const mainPolarYCache = new Float64Array((MAIN_TERRAIN_RINGS + 1) * MAIN_TERRAIN_AROUND).fill(Number.NaN);
+const skirtPolarYCacheFine = new Float64Array((OUTER_SKIRT_SPEC.radialSegs + 1) * OUTER_SKIRT_SPEC.angularSegs).fill(Number.NaN);
+const skirtPolarYCacheCoarse = new Float64Array((OUTER_SKIRT_SPEC.radialSegs + 1) * OUTER_SKIRT_SPEC.angularSegs).fill(Number.NaN);
+
+onTerrainGradeChange(() => {
+  mainPolarYCache.fill(Number.NaN, 0, (MAIN_GRADED_MAX_RING + 1) * MAIN_TERRAIN_AROUND);
+});
+
+function getMainPolarY(r: number, a: number): number {
+  const ai = ((a % MAIN_TERRAIN_AROUND) + MAIN_TERRAIN_AROUND) % MAIN_TERRAIN_AROUND;
+  const idx = r * MAIN_TERRAIN_AROUND + ai;
+  let y = mainPolarYCache[idx]!;
+  if (Number.isNaN(y)) {
+    const rad = MAIN_RING_RADII[r]!;
+    const wx = POLAR_COS[ai]! * rad;
+    const wz = POLAR_SIN[ai]! * rad;
+    y = r <= MAIN_GRADED_MAX_RING ? drawnTerrainHeightAt(wx, wz, false) : terrainHeightAt(wx, wz);
+    mainPolarYCache[idx] = y;
+  }
+  return y;
+}
+
+function triBarycentricYFlat(
   x: number,
   z: number,
-  a: readonly [number, number, number],
-  b: readonly [number, number, number],
-  c: readonly [number, number, number],
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  cx: number,
+  cy: number,
+  cz: number,
 ): number | null {
-  const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+  const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
   if (Math.abs(det) < 1e-9) return null;
-  const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
-  const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+  const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det;
+  const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
   const w = 1 - u - v;
-  return u >= -1e-4 && v >= -1e-4 && w >= -1e-4 ? u * a[1] + v * b[1] + w * c[1] : null;
+  return u >= -1e-7 && v >= -1e-7 && w >= -1e-7 ? u * ay + v * by + w * cy : null;
+}
+
+/**
+ * Exact barycentric elevation of the rendered `scene.ts` polar terrain mesh triangle at `(x, z)`
+ * for fine (`stride=1`) or coarse (`stride=2`). Returns `null` strictly outside the actual
+ * rendered 192-gon / 96-gon chord polygon (e.g. `4597.53..4600 m` coarse chord gaps or `> 4600 m`).
+ */
+export function mainTerrainTriHeightAt(x: number, z: number, coarse = false): number | null {
+  const rad = Math.hypot(x, z);
+  if (rad < MAIN_TERRAIN_INNER * 0.999 || rad > MAIN_TERRAIN_OUTER + 0.05) return null;
+  // Tiny Ir David Shiloach rock-cut ledge applies post-interpolation clamping inside scene.ts
+  if (x >= -95 && x <= -20 && z >= 735 && z <= 815) {
+    return drawnTerrainHeightAt(x, z, coarse);
+  }
+
+  const stride = coarse ? 2 : 1;
+  let ang = Math.atan2(z, x);
+  if (ang < 0) ang += Math.PI * 2;
+  const af = (ang / (Math.PI * 2)) * MAIN_TERRAIN_AROUND;
+  const aBase = (Math.floor(af / stride) * stride) % MAIN_TERRAIN_AROUND;
+  const rf = (Math.log(Math.max(MAIN_TERRAIN_INNER, rad) / MAIN_TERRAIN_INNER) / MAIN_TERRAIN_LOG_SPAN) * MAIN_TERRAIN_RINGS;
+  const rBase = Math.min(MAIN_TERRAIN_RINGS - stride, Math.max(0, Math.floor(rf / stride) * stride));
+
+  const testCell = (r0: number, a0: number): number | null => {
+    if (r0 < 0 || r0 + stride > MAIN_TERRAIN_RINGS) return null;
+    const r1 = r0 + stride;
+    const a1 = (a0 + stride) % MAIN_TERRAIN_AROUND;
+    const rad0 = MAIN_RING_RADII[r0]!;
+    const rad1 = MAIN_RING_RADII[r1]!;
+    const c0 = POLAR_COS[a0]!;
+    const s0 = POLAR_SIN[a0]!;
+    const c1 = POLAR_COS[a1]!;
+    const s1 = POLAR_SIN[a1]!;
+
+    const x00 = c0 * rad0, z00 = s0 * rad0, y00 = getMainPolarY(r0, a0);
+    const x01 = c1 * rad0, z01 = s1 * rad0, y01 = getMainPolarY(r0, a1);
+    const x10 = c0 * rad1, z10 = s0 * rad1, y10 = getMainPolarY(r1, a0);
+    const x11 = c1 * rad1, z11 = s1 * rad1, y11 = getMainPolarY(r1, a1);
+
+    return (
+      triBarycentricYFlat(x, z, x00, y00, z00, x01, y01, z01, x10, y10, z10) ??
+      triBarycentricYFlat(x, z, x01, y01, z01, x11, y11, z11, x10, y10, z10)
+    );
+  };
+
+  const hit =
+    testCell(rBase, aBase) ??
+    testCell(rBase + stride, aBase) ??
+    testCell(rBase - stride, aBase);
+  if (hit !== null) return hit;
+
+  const aPrev = (aBase - stride + MAIN_TERRAIN_AROUND) % MAIN_TERRAIN_AROUND;
+  const aNext = (aBase + stride) % MAIN_TERRAIN_AROUND;
+  return (
+    testCell(rBase, aNext) ??
+    testCell(rBase, aPrev) ??
+    testCell(rBase + stride, aNext) ??
+    testCell(rBase + stride, aPrev)
+  );
+}
+
+function getOuterSkirtY(r: number, a: number, coarse = false): number {
+  const { angularSegs } = OUTER_SKIRT_SPEC;
+  const ai = ((a % angularSegs) + angularSegs) % angularSegs;
+  const idx = r * angularSegs + ai;
+  const cache = coarse ? skirtPolarYCacheCoarse : skirtPolarYCacheFine;
+  let y = cache[idx]!;
+  if (Number.isNaN(y)) {
+    const rad = skirtRingRadius(r, ai, coarse);
+    const wx = POLAR_COS[ai]! * rad;
+    const wz = POLAR_SIN[ai]! * rad;
+    if (r === 0) {
+      // Tuck ring 0 strictly below BOTH fine & coarse main terrain triangles so it seals the edge without ever poking through!
+      const mFine = mainTerrainTriHeightAt(wx, wz, false);
+      const mCoarse = mainTerrainTriHeightAt(wx, wz, true);
+      const minBase = Math.min(
+        terrainHeightAt(wx, wz),
+        mFine ?? Infinity,
+        mCoarse ?? Infinity,
+      );
+      y = minBase - 2.0;
+    } else if (r === 1) {
+      if (coarse && (ai & 1) === 1) {
+        // Match exact midpoint elevation of the coarse 96-gon main terrain chord so there is 0 vertical cliff at 4597.5 m!
+        const yPrev = getMainPolarY(MAIN_TERRAIN_RINGS, (ai - 1 + angularSegs) % angularSegs);
+        const yNext = getMainPolarY(MAIN_TERRAIN_RINGS, (ai + 1) % angularSegs);
+        y = 0.5 * (yPrev + yNext) - 0.15;
+      } else {
+        y = terrainHeightAt(wx, wz) - 0.15;
+      }
+    } else {
+      y = terrainHeightAt(wx, wz);
+    }
+    cache[idx] = y;
+  }
+  return y;
 }
 
 /**
  * Exact barycentric elevation of the rendered `outerHillsideSkirt` triangle at world `(x, z)`.
- * Matches the exact vertex grid and `(i0, i1, i2) / (i1, i3, i2)` split of `buildOuterHillsideSkirt()`.
+ * Returns `null` strictly outside the rendered skirt ring (`r < 4540` chord or `r > 6900`).
  */
-export function outerSkirtHeightAt(x: number, z: number): number {
+export function outerSkirtTriHeightAt(x: number, z: number, coarse = false): number | null {
   const { angularSegs, radialSegs, rTuck, rJoin, rOuter } = OUTER_SKIRT_SPEC;
   const rad = Math.hypot(x, z);
-  if (rad <= rTuck || rad >= rOuter) return terrainHeightAt(x, z);
+  if (rad < rTuck * 0.998 || rad > rOuter + 0.05) return null;
 
   let ang = Math.atan2(z, x);
   if (ang < 0) ang += Math.PI * 2;
   const af = (ang / (Math.PI * 2)) * angularSegs;
-  const a0 = Math.floor(af) % angularSegs;
-  const a1 = (a0 + 1) % angularSegs;
+  const aBase = Math.floor(af) % angularSegs;
 
-  let r0: number;
+  let rBase: number;
   if (rad < rJoin) {
-    r0 = 0;
+    rBase = 0;
   } else {
     const t = (rad - rJoin) / (rOuter - rJoin);
-    r0 = Math.min(radialSegs - 1, 1 + Math.floor(t * (radialSegs - 1)));
+    rBase = Math.min(radialSegs - 1, 1 + Math.floor(t * (radialSegs - 1)));
   }
 
-  const testRing = (ri: number): number | null => {
+  const testRing = (ri: number, a0: number): number | null => {
     if (ri < 0 || ri >= radialSegs) return null;
-    const v00 = outerSkirtVertexHeight(ri, a0);
-    const v01 = outerSkirtVertexHeight(ri, a1);
-    const v10 = outerSkirtVertexHeight(ri + 1, a0);
-    const v11 = outerSkirtVertexHeight(ri + 1, a1);
-    return triBarycentricY(x, z, v00, v01, v10) ?? triBarycentricY(x, z, v01, v11, v10);
+    const a1 = (a0 + 1) % angularSegs;
+    const rad00 = skirtRingRadius(ri, a0, coarse);
+    const rad01 = skirtRingRadius(ri, a1, coarse);
+    const rad10 = skirtRingRadius(ri + 1, a0, coarse);
+    const rad11 = skirtRingRadius(ri + 1, a1, coarse);
+    const c0 = POLAR_COS[a0]!;
+    const s0 = POLAR_SIN[a0]!;
+    const c1 = POLAR_COS[a1]!;
+    const s1 = POLAR_SIN[a1]!;
+
+    const x00 = c0 * rad00, z00 = s0 * rad00, y00 = getOuterSkirtY(ri, a0, coarse);
+    const x01 = c1 * rad01, z01 = s1 * rad01, y01 = getOuterSkirtY(ri, a1, coarse);
+    const x10 = c0 * rad10, z10 = s0 * rad10, y10 = getOuterSkirtY(ri + 1, a0, coarse);
+    const x11 = c1 * rad11, z11 = s1 * rad11, y11 = getOuterSkirtY(ri + 1, a1, coarse);
+
+    return (
+      triBarycentricYFlat(x, z, x00, y00, z00, x01, y01, z01, x10, y10, z10) ??
+      triBarycentricYFlat(x, z, x01, y01, z01, x11, y11, z11, x10, y10, z10)
+    );
   };
 
+  const hit =
+    testRing(rBase, aBase) ??
+    testRing(rBase + 1, aBase) ??
+    testRing(rBase - 1, aBase);
+  if (hit !== null) return hit;
+
+  const aPrev = (aBase - 1 + angularSegs) % angularSegs;
+  const aNext = (aBase + 1) % angularSegs;
   return (
-    testRing(r0) ??
-    testRing(r0 + 1) ??
-    testRing(r0 - 1) ??
-    terrainHeightAt(x, z)
+    testRing(rBase, aNext) ??
+    testRing(rBase, aPrev) ??
+    testRing(rBase + 1, aNext) ??
+    testRing(rBase + 1, aPrev)
   );
 }
 
 /**
- * Exact elevation of the rendered terrain surface (either `scene.ts` polar terrain inside 4.6 km
- * or `outerHillsideSkirt` beyond 4.6 km) for fine (`coarse=false`) or coarse (`coarse=true`) quality tiers.
- * Bridges the narrow `4575..4620 m` polar-chord seam continuously so coarse stride-2 chord edges
- * never trigger a step discontinuity when draping roads across `TERRAIN_RADIUS = 4600 m`.
+ * Exact barycentric elevation of the rendered `outerHillsideSkirt` triangle at world `(x, z)`.
+ * Falls back to `terrainHeightAt` outside the skirt annulus.
+ */
+export function outerSkirtHeightAt(x: number, z: number, coarse = false): number {
+  return outerSkirtTriHeightAt(x, z, coarse) ?? terrainHeightAt(x, z);
+}
+
+/**
+ * Exact elevation of the uppermost rendered terrain triangle at `(x, z)` — taking
+ * `Math.max(mainTerrainTriHeight, outerSkirtTriHeight)` wherever the two meshes overlap
+ * (`4540..4600 m`), and falling cleanly onto `outerSkirtTriHeight` inside any 96-gon/192-gon
+ * outer chord gap so roads, rail, and trees match real raycasts on BOTH fine and coarse tiers.
  */
 export function renderedTerrainHeightAt(x: number, z: number, coarse = false): number {
   const rad = Math.hypot(x, z);
-  if (rad <= 4575) return drawnTerrainHeightAt(x, z, coarse);
-  if (rad >= 4620) return outerSkirtHeightAt(x, z);
-  const inv = 1 / rad;
-  const yIn = drawnTerrainHeightAt(x * 4575 * inv, z * 4575 * inv, coarse);
-  const yOut = outerSkirtHeightAt(x * 4620 * inv, z * 4620 * inv);
-  const t = (rad - 4575) / 45;
-  return yIn + (yOut - yIn) * t;
+  if (rad < OUTER_SKIRT_SPEC.rTuck - 5) {
+    return mainTerrainTriHeightAt(x, z, coarse) ?? drawnTerrainHeightAt(x, z, coarse);
+  }
+  const mainY = mainTerrainTriHeightAt(x, z, coarse);
+  const skirtY = outerSkirtTriHeightAt(x, z, coarse);
+  if (mainY !== null && skirtY !== null) {
+    return Math.max(mainY, skirtY);
+  }
+  if (mainY !== null) return mainY;
+  if (skirtY !== null) return skirtY;
+  return terrainHeightAt(x, z);
 }
 
-/** Exact min/max terrain elevation across continuous, fine polar, coarse polar, and outer skirt triangles. */
+/** Exact min/max terrain elevation across continuous, fine polar, coarse polar, and fine/coarse outer skirt triangles. */
 export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; max: number } {
-  const rad = Math.hypot(x, z);
   const cont = terrainHeightAt(x, z);
-  const rf = renderedTerrainHeightAt(x, z, false);
-  const rc = renderedTerrainHeightAt(x, z, true);
-  if (rad < 4540) {
-    return {
-      min: Math.min(cont, rf, rc),
-      max: Math.max(cont, rf, rc),
-    };
+  const mFine = mainTerrainTriHeightAt(x, z, false);
+  const mCoarse = mainTerrainTriHeightAt(x, z, true);
+  const sFine = outerSkirtTriHeightAt(x, z, false);
+  const sCoarse = outerSkirtTriHeightAt(x, z, true);
+  let min = cont;
+  let max = cont;
+  if (mFine !== null) {
+    if (mFine < min) min = mFine;
+    if (mFine > max) max = mFine;
   }
-  const skirt = outerSkirtHeightAt(x, z);
-  if (rad > 4620) {
-    return { min: Math.min(cont, rf, rc, skirt), max: Math.max(cont, rf, rc, skirt) };
+  if (mCoarse !== null) {
+    if (mCoarse < min) min = mCoarse;
+    if (mCoarse > max) max = mCoarse;
   }
-  const fine = drawnTerrainHeightAt(x, z, false);
-  const coarse = drawnTerrainHeightAt(x, z, true);
-  return {
-    min: Math.min(cont, rf, rc, fine, coarse, skirt),
-    max: Math.max(cont, rf, rc, fine, coarse, skirt),
-  };
+  if (sFine !== null) {
+    if (sFine < min) min = sFine;
+    if (sFine > max) max = sFine;
+  }
+  if (sCoarse !== null) {
+    if (sCoarse < min) min = sCoarse;
+    if (sCoarse > max) max = sCoarse;
+  }
+  return { min, max };
 }
 
 // ---------------------------------------------------------------------------
@@ -1261,6 +1446,122 @@ export function decodeJmchChunk(
   const drapedSegs: DrapedSeg[] = [];
   let nightSegCount = 0;
 
+  const emitDrapedSubSegment = (
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    ux: number,
+    uz: number,
+    rx: number,
+    rz: number,
+    halfW: number,
+    yOff: number,
+    cr: number,
+    cg: number,
+    cb: number,
+    litAtNight: boolean,
+    roadClass: number,
+    distStart: number,
+    depth: number,
+  ): void => {
+    const segLen = Math.hypot(bx - ax, bz - az);
+    if (segLen <= 0.25) return;
+    const capPad = Math.min(halfW * 0.35, segLen * 0.2);
+
+    if (sacredRect && sacredPoly) {
+      const sMinX = Math.min(ax, bx) - halfW - capPad;
+      const sMaxX = Math.max(ax, bx) + halfW + capPad;
+      const sMinZ = Math.min(az, bz) - halfW - capPad;
+      const sMaxZ = Math.max(az, bz) + halfW + capPad;
+      if (
+        sMaxX >= sacredRect.minX &&
+        sMinX <= sacredRect.maxX &&
+        sMaxZ >= sacredRect.minZ &&
+        sMinZ <= sacredRect.maxZ
+      ) {
+        if (segmentToPolyDistance(ax, az, bx, bz, sacredPoly) <= halfW + capPad + 0.5) {
+          return;
+        }
+      }
+    }
+
+    const mx = (ax + bx) * 0.5;
+    const mz = (az + bz) * 0.5;
+    const cA = renderedTerrainHeightAt(ax, az, coarseTerrain);
+    const cB = renderedTerrainHeightAt(bx, bz, coarseTerrain);
+    const cM = renderedTerrainHeightAt(mx, mz, coarseTerrain);
+    const chordErr = Math.abs(cM - (cA + cB) * 0.5);
+
+    const rA = Math.hypot(ax, az);
+    const rB = Math.hypot(bx, bz);
+    const touchesSeam =
+      (rA >= 4520 && rA <= 4620) ||
+      (rB >= 4520 && rB <= 4620) ||
+      (Math.min(rA, rB) <= 4605 && Math.max(rA, rB) >= 4535);
+
+    // Adaptive bisection across the 4540..4600 m terrain/skirt seam or sharp hill/diagonal creases
+    if (
+      depth < 4 &&
+      segLen > 2.0 &&
+      (chordErr > 0.22 || (touchesSeam && segLen > 4.0))
+    ) {
+      emitDrapedSubSegment(ax, az, mx, mz, ux, uz, rx, rz, halfW, yOff, cr, cg, cb, litAtNight, roadClass, distStart, depth + 1);
+      emitDrapedSubSegment(mx, mz, bx, bz, ux, uz, rx, rz, halfW, yOff, cr, cg, cb, litAtNight, roadClass, distStart + segLen * 0.5, depth + 1);
+      return;
+    }
+
+    const lA = renderedTerrainHeightAt(ax - rx, az - rz, coarseTerrain);
+    const rAv = renderedTerrainHeightAt(ax + rx, az + rz, coarseTerrain);
+    const lB = renderedTerrainHeightAt(bx - rx, bz - rz, coarseTerrain);
+    const rBv = renderedTerrainHeightAt(bx + rx, bz + rz, coarseTerrain);
+    const lM = renderedTerrainHeightAt(mx - rx, mz - rz, coarseTerrain);
+    const rM = renderedTerrainHeightAt(mx + rx, mz + rz, coarseTerrain);
+
+    const crossCrestA = Math.max(0, cA - (lA + rAv) * 0.5);
+    const crossCrestB = Math.max(0, cB - (lB + rBv) * 0.5);
+
+    let ayL = lA + crossCrestA + yOff;
+    let ayR = rAv + crossCrestA + yOff;
+    let byL = lB + crossCrestB + yOff;
+    let byR = rBv + crossCrestB + yOff;
+
+    // Ensure midpoint center and left/right ribbon edges clear the uppermost rendered triangle without sinking
+    const midCenterLift = Math.max(0, cM + yOff - 0.25 * (ayL + ayR + byL + byR));
+    const midLeftLift = Math.max(0, lM + yOff - 0.5 * (ayL + byL));
+    const midRightLift = Math.max(0, rM + yOff - 0.5 * (ayR + byR));
+    const leftExtra = Math.max(midCenterLift, midLeftLift);
+    const rightExtra = Math.max(midCenterLift, midRightLift);
+    ayL += leftExtra;
+    byL += leftExtra;
+    ayR += rightExtra;
+    byR += rightExtra;
+
+    const isNightDash = litAtNight && segLen > 0.5 && (Math.floor(distStart / 18) & 1) === 0;
+    if (isNightDash) nightSegCount++;
+
+    drapedSegs.push({
+      ax,
+      ayL,
+      ayR,
+      az,
+      bx,
+      byL,
+      byR,
+      bz,
+      ux,
+      uz,
+      halfW,
+      v0: distStart / 12.0,
+      v1: (distStart + segLen) / 12.0,
+      cr,
+      cg,
+      cb,
+      night: isNightDash,
+      roadClass,
+    });
+  };
+
   for (let r = 0; r < roadPolyCount; r++) {
     if (scanOff + 4 > byteLen) {
       throw new Error(`JMCH truncated at road #${r} header`);
@@ -1303,7 +1604,7 @@ export function decodeJmchChunk(
           const rx = -uz * halfW;
           const rz = ux * halfW;
 
-          // Subdivide long segments to <= 12 m so draped ribbons follow fine/coarse/outer-skirt triangles tightly
+          // Initial subdivision to <= 11–14 m, followed by adaptive bisection across seams & ridges
           const maxStep = coarseTerrain ? 14 : 11;
           const subSteps = Math.max(1, Math.ceil(fullLen / maxStep));
           const stepLen = fullLen / subSteps;
@@ -1315,72 +1616,10 @@ export function decodeJmchChunk(
             const az = prevZ + fullDz * t0;
             const bx = prevX + fullDx * t1;
             const bz = prevZ + fullDz * t1;
-            const segLen = stepLen;
-            const capPad = Math.min(halfW * 0.35, segLen * 0.2);
-
-            let blocked = false;
-            if (sacredRect && sacredPoly) {
-              const sMinX = Math.min(ax, bx) - halfW - capPad;
-              const sMaxX = Math.max(ax, bx) + halfW + capPad;
-              const sMinZ = Math.min(az, bz) - halfW - capPad;
-              const sMaxZ = Math.max(az, bz) + halfW + capPad;
-              if (
-                sMaxX >= sacredRect.minX &&
-                sMinX <= sacredRect.maxX &&
-                sMaxZ >= sacredRect.minZ &&
-                sMinZ <= sacredRect.maxZ
-              ) {
-                if (segmentToPolyDistance(ax, az, bx, bz, sacredPoly) <= halfW + capPad + 0.5) {
-                  blocked = true;
-                }
-              }
-            }
-            if (!blocked) {
-              const cA = renderedTerrainHeightAt(ax, az, coarseTerrain);
-              const lA = renderedTerrainHeightAt(ax - rx, az - rz, coarseTerrain);
-              const rA = renderedTerrainHeightAt(ax + rx, az + rz, coarseTerrain);
-              const cB = renderedTerrainHeightAt(bx, bz, coarseTerrain);
-              const lB = renderedTerrainHeightAt(bx - rx, bz - rz, coarseTerrain);
-              const rB = renderedTerrainHeightAt(bx + rx, bz + rz, coarseTerrain);
-              const mx = (ax + bx) * 0.5;
-              const mz = (az + bz) * 0.5;
-              const cM = renderedTerrainHeightAt(mx, mz, coarseTerrain);
-              // Gentle crest lift if midpoint hill crest rises slightly above the chord
-              const midChord = (cA + cB) * 0.5;
-              const crestLift = Math.min(0.85, Math.max(0, cM - midChord));
-              const crossCrestA = Math.min(0.75, Math.max(0, cA - (lA + rA) * 0.5));
-              const crossCrestB = Math.min(0.75, Math.max(0, cB - (lB + rB) * 0.5));
-
-              const ayL = lA + crossCrestA + crestLift + yOff;
-              const ayR = rA + crossCrestA + crestLift + yOff;
-              const byL = lB + crossCrestB + crestLift + yOff;
-              const byR = rB + crossCrestB + crestLift + yOff;
-
-              const isNightDash = litAtNight && segLen > 0.5 && (Math.floor(distAccum / 18) & 1) === 0;
-              if (isNightDash) nightSegCount++;
-
-              drapedSegs.push({
-                ax,
-                ayL,
-                ayR,
-                az,
-                bx,
-                byL,
-                byR,
-                bz,
-                ux,
-                uz,
-                halfW,
-                v0: distAccum / 12.0,
-                v1: (distAccum + segLen) / 12.0,
-                cr,
-                cg,
-                cb,
-                night: isNightDash,
-                roadClass,
-              });
-            }
-            distAccum += segLen;
+            emitDrapedSubSegment(
+              ax, az, bx, bz, ux, uz, rx, rz, halfW, yOff, cr, cg, cb, litAtNight, roadClass, distAccum, 0,
+            );
+            distAccum += stepLen;
           }
         }
         prevX = nextX;
@@ -1502,9 +1741,9 @@ export function decodeJmchChunk(
       ringX[i] = wx;
       ringZ[i] = wz;
       tmpRing.push([wx, wz]);
-      const ry = renderedTerrainHeightAt(wx, wz, coarseTerrain);
-      if (ry < minRenderedY) minRenderedY = ry;
-      if (ry > maxRenderedY) maxRenderedY = ry;
+      const mm = renderedTerrainMinMaxAt(wx, wz);
+      if (mm.min < minRenderedY) minRenderedY = mm.min;
+      if (mm.max > maxRenderedY) maxRenderedY = mm.max;
     }
     // Guarantee every single building corner is deeply grounded into the active rendered triangles
     if (botY > minRenderedY - 3.5) botY = minRenderedY - 3.5;
@@ -1883,8 +2122,8 @@ export function decodeJmchChunk(
 function buildCypressTreeLod0(cache: IndexedTemplateCache): THREE.BufferGeometry {
   const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 64, initialIndices: 128 });
   const m = new THREE.Matrix4();
-  const trunk = cache.getCylinder(0.16, 0.24, 3.4, 4, 1, false);
-  m.makeTranslation(0, -0.1, 0); // extends down to y = -1.8 m
+  const trunk = cache.getCylinder(0.16, 0.24, 3.8, 4, 1, false);
+  m.makeTranslation(0, 0.1, 0); // spans [-1.8, +2.0] m: rooted -1.8 m, embeds 0.8 m inside canopy
   b.addTemplate(trunk, m, new THREE.Color(0.18, 0.12, 0.08));
 
   const lower = cache.getCylinder(0.55, 0.90, 3.8, 5, 1, false);
@@ -1901,8 +2140,8 @@ function buildCypressTreeLod0(cache: IndexedTemplateCache): THREE.BufferGeometry
 function buildCypressTreeLod1(cache: IndexedTemplateCache): THREE.BufferGeometry {
   const b = new IndexedGeometryBuilder({ includeNormal: true, includeUv: false, includeColor: true, initialVertices: 32, initialIndices: 64 });
   const m = new THREE.Matrix4();
-  const trunk = cache.getCylinder(0.18, 0.24, 3.4, 4, 1, false);
-  m.makeTranslation(0, -0.1, 0);
+  const trunk = cache.getCylinder(0.18, 0.24, 3.8, 4, 1, false);
+  m.makeTranslation(0, 0.1, 0); // spans [-1.8, +2.0] m: embeds 0.7 m inside canopy
   b.addTemplate(trunk, m, new THREE.Color(0.18, 0.12, 0.08));
 
   const cone = cache.getCylinder(0.04, 0.92, 7.2, 4, 1, false);
@@ -1919,8 +2158,9 @@ function buildOlivePineTreeLod0(cache: IndexedTemplateCache): THREE.BufferGeomet
   const s = new THREE.Vector3();
   const p = new THREE.Vector3();
 
-  const trunk = cache.getCylinder(0.22, 0.32, 3.8, 4, 1, false);
-  m.makeTranslation(0, 0.1, 0); // extends down to y = -1.8 m
+  // Trunk spans [-1.80, +3.20] m: preserves -1.8 m root depth & embeds +0.95 m cleanly inside lower canopy (y >= 2.25)
+  const trunk = cache.getCylinder(0.22, 0.32, 5.0, 4, 1, false);
+  m.makeTranslation(0, 0.7, 0);
   b.addTemplate(trunk, m, new THREE.Color(0.24, 0.19, 0.14));
 
   const lobe = cache.getSphere(1.0, 5, 3);
@@ -1940,8 +2180,9 @@ function buildOlivePineTreeLod1(cache: IndexedTemplateCache): THREE.BufferGeomet
   const s = new THREE.Vector3();
   const p = new THREE.Vector3();
 
-  const trunk = cache.getCylinder(0.24, 0.32, 3.8, 4, 1, false);
-  m.makeTranslation(0, 0.1, 0);
+  // Trunk spans [-1.80, +3.20] m: preserves -1.8 m root depth & embeds +0.85 m cleanly inside crown (y >= 2.35)
+  const trunk = cache.getCylinder(0.24, 0.32, 5.0, 4, 1, false);
+  m.makeTranslation(0, 0.7, 0);
   b.addTemplate(trunk, m, new THREE.Color(0.24, 0.19, 0.14));
 
   const crown = cache.getSphere(1.0, 4, 3);
@@ -1955,7 +2196,7 @@ function buildOlivePineTreeLod1(cache: IndexedTemplateCache): THREE.BufferGeomet
 // Outer Greater Jerusalem Hillside Skirt (`4540 m – 6900 m`, Exact Polar Mesh)
 // ---------------------------------------------------------------------------
 
-export function buildOuterHillsideSkirt(): THREE.BufferGeometry {
+export function buildOuterHillsideSkirt(coarse = false): THREE.BufferGeometry {
   const { angularSegs, radialSegs } = OUTER_SKIRT_SPEC;
   const vCount = angularSegs * (radialSegs + 1);
   const iCount = angularSegs * radialSegs * 6;
@@ -1966,7 +2207,10 @@ export function buildOuterHillsideSkirt(): THREE.BufferGeometry {
 
   for (let r = 0; r <= radialSegs; r++) {
     for (let a = 0; a < angularSegs; a++) {
-      const [wx, wy, wz] = outerSkirtVertexHeight(r, a);
+      const rad = skirtRingRadius(r, a, coarse);
+      const wx = POLAR_COS[a]! * rad;
+      const wz = POLAR_SIN[a]! * rad;
+      const wy = getOuterSkirtY(r, a, coarse);
       const vi = r * angularSegs + a;
       const p3 = vi * 3;
       pos[p3] = wx;
@@ -2025,6 +2269,8 @@ interface BuiltLandmarkGroup {
   readonly id: string;
   readonly group: THREE.Group;
   readonly bounds: Rect2;
+  /** True for outer landmarks (`dist > 4300 m`, e.g. Malha) that sit on the outer hillside skirt. */
+  readonly requiresOuterSkirt: boolean;
   readonly geometries: THREE.BufferGeometry[];
   readonly triangles: number;
   readonly bufferBytes: number;
@@ -2169,11 +2415,18 @@ function buildNewHeroLandmarks(
       }
     }
 
+    const maxDist = Math.max(
+      Math.hypot(minX, minZ),
+      Math.hypot(maxX, minZ),
+      Math.hypot(maxX, maxZ),
+      Math.hypot(minX, maxZ),
+    );
     parent.add(grp);
     return {
       id,
       group: grp,
       bounds: { minX, maxX, minZ, maxZ },
+      requiresOuterSkirt: maxDist > 4300,
       geometries,
       triangles,
       bufferBytes,
@@ -2476,7 +2729,9 @@ interface LoadedChunkRecord {
   decodedCoarse: boolean;
   decodedMaxRoadClass: number;
   decodedMinBldgArea: number;
-  decodedSacredKey: string;
+  decodedSacredVersion: number;
+  hiddenForSacredRebuild: boolean;
+  needsRebuild: boolean;
 }
 
 interface InFlightRecord {
@@ -2492,6 +2747,9 @@ interface FailureRecord {
 
 const MAX_TRANSIENT_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 500;
+/** Incremental chunk re-decode frame budget (ms) preventing synchronous stalls on Shittah/tier switches. */
+const REBUILD_FRAME_BUDGET_MS = 4.5;
+const MAX_REBUILDS_PER_FRAME = 2;
 
 export function createModernJerusalemFull(
   opts: ModernJerusalemFullOptions = {},
@@ -2648,10 +2906,13 @@ export function createModernJerusalemFull(
   }
 
   let outerSkirtMesh: THREE.Mesh | null = null;
+  let outerSkirtFineGeo: THREE.BufferGeometry | null = null;
+  let outerSkirtCoarseGeo: THREE.BufferGeometry | null = null;
   let outerSkirtTris = 0;
   let outerSkirtBytes = 0;
   if (includeOuterSkirt) {
-    const skirtGeo = own(buildOuterHillsideSkirt());
+    outerSkirtFineGeo = own(buildOuterHillsideSkirt(false));
+    outerSkirtCoarseGeo = own(buildOuterHillsideSkirt(true));
     const skirtMat = own(makeStandardMat({
       name: 'modern-full-outer-skirt-mat',
       color: 0xffffff,
@@ -2659,22 +2920,25 @@ export function createModernJerusalemFull(
       roughness: 0.96,
       metalness: 0.0,
     }));
-    outerSkirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+    const initialCoarse = MODERN_TIER_BUDGETS[opts.quality ?? 'high'].coarseTerrain;
+    const initGeo = initialCoarse ? outerSkirtCoarseGeo : outerSkirtFineGeo;
+    outerSkirtMesh = new THREE.Mesh(initGeo, skirtMat);
     outerSkirtMesh.name = 'modern-full-outer-hillside-skirt';
     outerSkirtMesh.castShadow = false;
     outerSkirtMesh.receiveShadow = false;
     outerSkirtMesh.visible = false;
-    outerSkirtTris = Math.round((skirtGeo.index?.count ?? 0) / 3);
-    outerSkirtBytes = geometryByteSize(skirtGeo);
+    outerSkirtTris = Math.round((initGeo.index?.count ?? 0) / 3);
+    outerSkirtBytes = geometryByteSize(initGeo);
     group.add(outerSkirtMesh);
   }
 
-  // Mutable streaming, sacred boundary, and retry state
+  // Mutable streaming, sacred boundary, incremental rebuild, and retry state
   let disposed = false;
   let visible = true;
   let currentQuality: QualityPreset = opts.quality ?? 'high';
   let currentNightFactor = -1;
   let manifest: ModernCityManifest | null = null;
+  const manifestById = new Map<string, ModernChunkManifestEntry>();
   let manifestPromise: Promise<void> | null = null;
   let manifestAbort: AbortController | null = null;
   const manifestFailure: FailureRecord = { attempts: 0, nextRetryAt: 0, permanent: false };
@@ -2684,18 +2948,25 @@ export function createModernJerusalemFull(
   let activeSacredClearance = opts.sacredBoundary?.clearanceMeters ?? 2.0;
   let activeMountHalf = explicitMountHalf ?? shownMountHalf();
   let activeSacredRect = computeSacredBoundaryRect(activeMountHalf, activeAmahMeters, activeSacredClearance);
-  let activeSacredKey = `${activeMountHalf}|${activeAmahMeters}|${activeSacredClearance}`;
+  let activeSacredVersion = 0;
 
   const loadedChunks = new Map<string, LoadedChunkRecord>();
   const inFlight = new Map<string, InFlightRecord>();
   const failedChunks = new Map<string, FailureRecord>();
+  let earliestRetryAt = Infinity;
+
+  // Monotonic incremental rebuild queue (reused scratch buffers, 0 per-frame allocations)
+  let rebuildGeneration = 0;
+  let activeRebuildGen = 0;
+  const rebuildQueueIds: string[] = [];
+  const rebuildQueueSet = new Set<string>();
 
   let treePoolBuilds = 0;
   let treeBudgetDirty = false;
   let lastScheduleCellX = Number.NaN;
   let lastScheduleCellZ = Number.NaN;
   let lastScheduleQuality: QualityPreset | null = null;
-  let lastScheduleSacredKey = '';
+  let lastScheduleSacredVersion = -1;
   const lastCamPos = new THREE.Vector3(-59.52, 80, 0);
 
   // Reusable scratch objects (0 per-frame heap allocations in update())
@@ -2715,31 +2986,42 @@ export function createModernJerusalemFull(
     return Math.hypot(dx, dz);
   };
 
-  const syncOuterSkirtVisibility = (): void => {
-    if (!outerSkirtMesh) return;
-    if (!visible) {
-      outerSkirtMesh.visible = false;
-      return;
+  const syncLandmarkVisibility = (): void => {
+    const skirtVisible = Boolean(outerSkirtMesh?.visible);
+    for (const lm of builtLandmarks) {
+      lm.group.visible =
+        !rectIntersectsRect(lm.bounds, activeSacredRect) &&
+        (!lm.requiresOuterSkirt || skirtVisible);
     }
-    // Always show outer hillside skirt when camera or ANY loaded chunk approaches or crosses TERRAIN_RADIUS = 4600 m (fixes H4 on low/ultra_low!)
-    let needsOuter = lastCamPos.length() > 2600 || currentQuality === 'high' || currentQuality === 'ultra';
-    if (!needsOuter) {
-      for (const rec of loadedChunks.values()) {
-        if (rec.entry.maxDistFromMount > 4200) {
-          needsOuter = true;
-          break;
-        }
-      }
-    }
-    outerSkirtMesh.visible = needsOuter;
   };
 
-  const syncLandmarkSacredVisibility = (): void => {
-    for (const lm of builtLandmarks) {
-      lm.group.visible = !rectIntersectsRect(lm.bounds, activeSacredRect);
+  const syncOuterSkirtVisibility = (): void => {
+    if (outerSkirtMesh) {
+      const wantCoarseSkirt = MODERN_TIER_BUDGETS[currentQuality].coarseTerrain;
+      const targetGeo = wantCoarseSkirt ? outerSkirtCoarseGeo : outerSkirtFineGeo;
+      if (targetGeo && outerSkirtMesh.geometry !== targetGeo) {
+        outerSkirtMesh.geometry = targetGeo;
+      }
+      if (!visible) {
+        outerSkirtMesh.visible = false;
+      } else {
+        // Show outer hillside skirt whenever camera or any loaded chunk approaches/crosses TERRAIN_RADIUS = 4600 m (H4)
+        let needsOuter = lastCamPos.length() > 2600 || currentQuality === 'high' || currentQuality === 'ultra';
+        if (!needsOuter) {
+          for (const rec of loadedChunks.values()) {
+            if (rec.entry.maxDistFromMount > 4200) {
+              needsOuter = true;
+              break;
+            }
+          }
+        }
+        outerSkirtMesh.visible = needsOuter;
+      }
     }
+    // Keep outer Malha landmarks coupled to their supporting outer terrain skirt (M1)
+    syncLandmarkVisibility();
   };
-  syncLandmarkSacredVisibility();
+  syncOuterSkirtVisibility();
 
   const buildChunkTreePatches = (
     entry: ModernChunkManifestEntry,
@@ -2845,6 +3127,11 @@ export function createModernJerusalemFull(
     sortedLoaded.length = 0;
     let totalAvail = 0;
     for (const rec of loadedChunks.values()) {
+      if (rec.hiddenForSacredRebuild) {
+        if (rec.cypressMesh) rec.cypressMesh.visible = false;
+        if (rec.oliveMesh) rec.oliveMesh.visible = false;
+        continue;
+      }
       sortedLoaded.push(rec);
       totalAvail += rec.cypressTotal + rec.oliveTotal;
     }
@@ -2910,6 +3197,7 @@ export function createModernJerusalemFull(
     if (!rec) return;
     disposeChunkRecord(rec);
     loadedChunks.delete(id);
+    rebuildQueueSet.delete(id);
     treeBudgetDirty = true;
   };
 
@@ -2988,44 +3276,151 @@ export function createModernJerusalemFull(
       decodedCoarse: budget.coarseTerrain,
       decodedMaxRoadClass: budget.maxRoadClass,
       decodedMinBldgArea: budget.minBuildingAreaSqM,
-      decodedSacredKey: activeSacredKey,
+      decodedSacredVersion: activeSacredVersion,
+      hiddenForSacredRebuild: false,
+      needsRebuild: false,
     });
     treeBudgetDirty = true;
     syncOuterSkirtVisibility();
     opts.onChunkLoaded?.(entry.id, cGroup);
   };
 
-  /** Re-decode only loaded chunks whose active terrain LOD, tier filter, or sacred boundary overlap changed. */
-  const refreshStaleLoadedChunks = (prevSacredRect: Rect2 | null): void => {
+  const evictOutOfRangeAndAbortInFlight = (cameraWorldPos: THREE.Vector3, quality: QualityPreset): void => {
+    if (!manifest) return;
+    const budget = MODERN_TIER_BUDGETS[quality];
+    const halfSize = manifest.chunkSizeMeters * 0.5;
+    const camX = cameraWorldPos.x;
+    const camZ = cameraWorldPos.z;
+
+    for (const [id, rec] of inFlight) {
+      const entry = manifestById.get(id);
+      if (!entry || distToChunkXZ(camX, camZ, entry, halfSize) > budget.evictRadiusM) {
+        rec.controller.abort();
+        inFlight.delete(id);
+      }
+    }
+
+    for (const [id, rec] of loadedChunks) {
+      if (distToChunkXZ(camX, camZ, rec.entry, halfSize) > budget.evictRadiusM) {
+        evictChunk(id);
+      }
+    }
+  };
+
+  /**
+   * Queues only loaded chunks whose active terrain LOD, tier filter, or sacred boundary overlap changed.
+   * Immediately hides chunks intersecting an expanded sacred boundary (`< 1 ms` visual protection)
+   * and defers re-decoding to the frame-budgeted incremental queue (zero multi-hundred-ms freezes, H3!).
+   */
+  const enqueueStaleLoadedChunks = (prevSacredRect: Rect2 | null): void => {
     const budget = MODERN_TIER_BUDGETS[currentQuality];
-    const toRedecode: LoadedChunkRecord[] = [];
+    const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
+    const camX = lastCamPos.x;
+    const camZ = lastCamPos.z;
+
+    rebuildGeneration += 1;
+    activeRebuildGen = rebuildGeneration;
+    rebuildQueueIds.length = 0;
+    rebuildQueueSet.clear();
+
     for (const rec of loadedChunks.values()) {
       const tierChanged =
         rec.decodedCoarse !== budget.coarseTerrain ||
         rec.decodedMaxRoadClass !== budget.maxRoadClass ||
         rec.decodedMinBldgArea !== budget.minBuildingAreaSqM;
+
       let sacredChanged = false;
-      if (rec.decodedSacredKey !== activeSacredKey) {
-        const cb: Rect2 = {
-          minX: rec.entry.bounds.minX - 10,
-          maxX: rec.entry.bounds.maxX + 10,
-          minZ: rec.entry.bounds.minZ - 10,
-          maxZ: rec.entry.bounds.maxZ + 10,
-        };
-        if (rectIntersectsRect(cb, activeSacredRect) || (prevSacredRect && rectIntersectsRect(cb, prevSacredRect))) {
+      if (rec.decodedSacredVersion !== activeSacredVersion) {
+        const cbMinX = rec.entry.bounds.minX - 10;
+        const cbMaxX = rec.entry.bounds.maxX + 10;
+        const cbMinZ = rec.entry.bounds.minZ - 10;
+        const cbMaxZ = rec.entry.bounds.maxZ + 10;
+        const hitsNewSacred =
+          cbMaxX >= activeSacredRect.minX &&
+          cbMinX <= activeSacredRect.maxX &&
+          cbMaxZ >= activeSacredRect.minZ &&
+          cbMinZ <= activeSacredRect.maxZ;
+        const hitsPrevSacred =
+          prevSacredRect !== null &&
+          cbMaxX >= prevSacredRect.minX &&
+          cbMinX <= prevSacredRect.maxX &&
+          cbMaxZ >= prevSacredRect.minZ &&
+          cbMinZ <= prevSacredRect.maxZ;
+
+        if (hitsNewSacred) {
+          // Instant visual protection: hide group & all child meshes before next frame renders!
+          rec.group.visible = false;
+          for (let ci = 0; ci < rec.group.children.length; ci++) {
+            rec.group.children[ci]!.visible = false;
+          }
+          if (rec.cypressMesh) rec.cypressMesh.visible = false;
+          if (rec.oliveMesh) rec.oliveMesh.visible = false;
+          rec.hiddenForSacredRebuild = true;
+          rec.needsRebuild = true;
+          treeBudgetDirty = true;
           sacredChanged = true;
-        } else {
-          rec.decodedSacredKey = activeSacredKey;
+        } else if (hitsPrevSacred) {
+          rec.needsRebuild = true;
+          sacredChanged = true;
+        } else if (!rec.needsRebuild) {
+          rec.decodedSacredVersion = activeSacredVersion;
         }
       }
-      if (tierChanged || sacredChanged) {
-        toRedecode.push(rec);
+
+      if (tierChanged || sacredChanged || rec.needsRebuild) {
+        rebuildQueueIds.push(rec.entry.id);
+        rebuildQueueSet.add(rec.entry.id);
       }
     }
-    for (const rec of toRedecode) {
-      buildAndMountChunk(rec.entry, rec.rawBuffer);
+
+    if (rebuildQueueIds.length > 1) {
+      // Sort farthest-first so `.pop()` processes nearest chunks first in O(1) without shifting!
+      rebuildQueueIds.sort((idA, idB) => {
+        const a = loadedChunks.get(idA);
+        const b = loadedChunks.get(idB);
+        const dA = a ? distToChunkXZ(camX, camZ, a.entry, halfSize) : Infinity;
+        const dB = b ? distToChunkXZ(camX, camZ, b.entry, halfSize) : Infinity;
+        return dB - dA;
+      });
     }
-    if (treeBudgetDirty && visible) syncTreeBudgetsAndLods();
+  };
+
+  /**
+   * Drains incremental chunk rebuilds within a tight frame budget (`<= 4.5 ms` / `<= 2` chunks per `update()`),
+   * canceling obsolete generations immediately if the user toggles tier or Shittah again.
+   */
+  const processRebuildQueueFrameBudget = (drainAll = false): void => {
+    if (disposed || rebuildQueueIds.length === 0) return;
+    const gen = activeRebuildGen;
+    const startMs = performance.now();
+    let processed = 0;
+
+    while (rebuildQueueIds.length > 0) {
+      if (disposed || activeRebuildGen !== gen) break;
+      if (!drainAll && processed > 0 && (processed >= MAX_REBUILDS_PER_FRAME || performance.now() - startMs >= REBUILD_FRAME_BUDGET_MS)) {
+        break;
+      }
+      const id = rebuildQueueIds.pop()!;
+      if (!rebuildQueueSet.delete(id)) continue;
+      const rec = loadedChunks.get(id);
+      if (!rec) continue;
+
+      const budget = MODERN_TIER_BUDGETS[currentQuality];
+      const stillStale =
+        rec.needsRebuild ||
+        rec.decodedCoarse !== budget.coarseTerrain ||
+        rec.decodedMaxRoadClass !== budget.maxRoadClass ||
+        rec.decodedMinBldgArea !== budget.minBuildingAreaSqM ||
+        rec.decodedSacredVersion !== activeSacredVersion;
+      if (!stillStale) continue;
+
+      buildAndMountChunk(rec.entry, rec.rawBuffer);
+      processed++;
+    }
+
+    if (processed > 0 && visible && treeBudgetDirty) {
+      syncTreeBudgetsAndLods();
+    }
   };
 
   const recordFailure = (id: string, isPermanent: boolean): void => {
@@ -3036,8 +3431,20 @@ export function createModernJerusalemFull(
       prev.nextRetryAt = Infinity;
     } else {
       prev.nextRetryAt = Date.now() + BASE_RETRY_DELAY_MS * Math.pow(2, prev.attempts - 1);
+      if (prev.nextRetryAt < earliestRetryAt) earliestRetryAt = prev.nextRetryAt;
     }
     failedChunks.set(id, prev);
+  };
+
+  const recordManifestFailure = (isPermanent: boolean): void => {
+    manifestFailure.attempts += 1;
+    if (isPermanent || manifestFailure.attempts >= MAX_TRANSIENT_RETRIES) {
+      manifestFailure.permanent = true;
+      manifestFailure.nextRetryAt = Infinity;
+    } else {
+      manifestFailure.nextRetryAt = Date.now() + BASE_RETRY_DELAY_MS * Math.pow(2, manifestFailure.attempts - 1);
+      if (manifestFailure.nextRetryAt < earliestRetryAt) earliestRetryAt = manifestFailure.nextRetryAt;
+    }
   };
 
   const startChunkLoad = (entry: ModernChunkManifestEntry): void => {
@@ -3049,12 +3456,14 @@ export function createModernJerusalemFull(
     const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
 
     const promise = (async () => {
+      let recordedFailure = false;
       try {
         const res = await fetchFn(`${normalizedBase}${entry.file}`, reqAbort.signal);
         if (disposed || reqAbort.signal.aborted) return;
         if (!res.ok) {
           const is4xx = res.status >= 400 && res.status < 500;
           recordFailure(entry.id, is4xx);
+          recordedFailure = true;
           throw new Error(`HTTP ${res.status} loading ${entry.file}`);
         }
         const buf = await res.arrayBuffer();
@@ -3063,13 +3472,15 @@ export function createModernJerusalemFull(
         const curBudget = MODERN_TIER_BUDGETS[currentQuality];
         if (distToChunkXZ(lastCamPos.x, lastCamPos.z, entry, halfSize) > curBudget.evictRadiusM) return;
 
-        failedChunks.delete(entry.id);
+        // Decode & mount BEFORE clearing failure state so malformed payloads still count toward retry ceiling (H2)
         buildAndMountChunk(entry, buf);
+        failedChunks.delete(entry.id);
         if (treeBudgetDirty && visible) syncTreeBudgetsAndLods();
       } catch (err) {
         if (!disposed && !reqAbort.signal.aborted && !(err instanceof Error && err.name === 'AbortError')) {
-          if (!failedChunks.has(entry.id)) {
+          if (!recordedFailure) {
             recordFailure(entry.id, false);
+            recordedFailure = true;
           }
           console.warn(`Modern Jerusalem chunk ${entry.id} failed to load:`, err);
         }
@@ -3089,70 +3500,76 @@ export function createModernJerusalemFull(
 
   const scheduleStreaming = (cameraWorldPos: THREE.Vector3, quality: QualityPreset, force = false): void => {
     if (disposed || !visible || !manifest) return;
+    const now = Date.now();
+    const retryDue = earliestRetryAt !== Infinity && now >= earliestRetryAt;
     const cellX = Math.round(cameraWorldPos.x / 64);
     const cellZ = Math.round(cameraWorldPos.z / 64);
     if (
       !force &&
+      !retryDue &&
       cellX === lastScheduleCellX &&
       cellZ === lastScheduleCellZ &&
       quality === lastScheduleQuality &&
-      activeSacredKey === lastScheduleSacredKey &&
+      activeSacredVersion === lastScheduleSacredVersion &&
       !treeBudgetDirty
     ) {
       return;
     }
+    const qualityChanged = quality !== lastScheduleQuality;
     lastScheduleCellX = cellX;
     lastScheduleCellZ = cellZ;
     lastScheduleQuality = quality;
-    lastScheduleSacredKey = activeSacredKey;
+    lastScheduleSacredVersion = activeSacredVersion;
 
     const budget = MODERN_TIER_BUDGETS[quality];
     const halfSize = manifest.chunkSizeMeters * 0.5;
     const camX = cameraWorldPos.x;
     const camZ = cameraWorldPos.z;
-    const now = Date.now();
 
-    // 1. Cancel any in-flight fetches that fell outside evictRadiusM (camera jump / tier drop!)
-    for (const [id, rec] of inFlight) {
-      const entry = manifest.chunks.find((c) => c.id === id);
-      if (!entry || distToChunkXZ(camX, camZ, entry, halfSize) > budget.evictRadiusM) {
-        rec.controller.abort();
-        inFlight.delete(id);
-      }
+    // 1. Cancel out-of-range fetches & evict out-of-range loaded chunks FIRST (prevents rebuilding evicted chunks on tier drop!)
+    evictOutOfRangeAndAbortInFlight(cameraWorldPos, quality);
+
+    // 2. If tier changed, enqueue ONLY remaining in-range stale chunks for incremental frame-budgeted rebuild
+    if (qualityChanged && loadedChunks.size > 0) {
+      enqueueStaleLoadedChunks(null);
     }
 
-    // 2. Evict loaded chunks beyond hysteresis radius
-    for (const [id, rec] of loadedChunks) {
-      if (distToChunkXZ(camX, camZ, rec.entry, halfSize) > budget.evictRadiusM) {
-        evictChunk(id);
-      }
-    }
+    // 3. Prioritize nearest unloaded chunks within loadRadiusM & track next retry wakeup for stationary cameras (H2)
+    let nextPendingRetryAt =
+      !manifestFailure.permanent && manifestFailure.attempts > 0 && manifestFailure.nextRetryAt > now
+        ? manifestFailure.nextRetryAt
+        : Infinity;
 
-    // 3. Re-decode loaded chunks whose tier/coarse/sacred filters changed
-    refreshStaleLoadedChunks(null);
-
-    // 4. Prioritize nearest unloaded chunks within loadRadiusM (zero scratch array allocation!)
-    if (inFlight.size < budget.maxConcurrent) {
-      candidateEntries.length = 0;
-      candidateDists.length = 0;
-      for (let i = 0; i < manifest.chunks.length; i++) {
-        const entry = manifest.chunks[i]!;
-        if (loadedChunks.has(entry.id) || inFlight.has(entry.id)) continue;
-        const fail = failedChunks.get(entry.id);
-        if (fail && (fail.permanent || now < fail.nextRetryAt)) continue;
-        const d = distToChunkXZ(camX, camZ, entry, halfSize);
-        if (d <= budget.loadRadiusM) {
-          // Insertion sort into small pre-allocated scratch buffers (zero object allocations)
-          let pos = candidateDists.length;
-          while (pos > 0 && candidateDists[pos - 1]! > d) {
-            candidateDists[pos] = candidateDists[pos - 1]!;
-            candidateEntries[pos] = candidateEntries[pos - 1]!;
-            pos--;
-          }
-          candidateDists[pos] = d;
-          candidateEntries[pos] = entry;
+    candidateEntries.length = 0;
+    candidateDists.length = 0;
+    for (let i = 0; i < manifest.chunks.length; i++) {
+      const entry = manifest.chunks[i]!;
+      if (loadedChunks.has(entry.id) || inFlight.has(entry.id)) continue;
+      const d = distToChunkXZ(camX, camZ, entry, halfSize);
+      if (d > budget.loadRadiusM) continue;
+      const fail = failedChunks.get(entry.id);
+      if (fail) {
+        if (fail.permanent) continue;
+        if (now < fail.nextRetryAt) {
+          if (fail.nextRetryAt < nextPendingRetryAt) nextPendingRetryAt = fail.nextRetryAt;
+          continue;
         }
       }
+      if (inFlight.size < budget.maxConcurrent) {
+        // Insertion sort into pre-allocated scratch buffers (0 heap allocations)
+        let pos = candidateDists.length;
+        while (pos > 0 && candidateDists[pos - 1]! > d) {
+          candidateDists[pos] = candidateDists[pos - 1]!;
+          candidateEntries[pos] = candidateEntries[pos - 1]!;
+          pos--;
+        }
+        candidateDists[pos] = d;
+        candidateEntries[pos] = entry;
+      }
+    }
+    earliestRetryAt = nextPendingRetryAt;
+
+    if (inFlight.size < budget.maxConcurrent && candidateEntries.length > 0) {
       const slots = budget.maxConcurrent - inFlight.size;
       const launchCount = Math.min(slots, candidateEntries.length);
       for (let i = 0; i < launchCount; i++) {
@@ -3170,33 +3587,38 @@ export function createModernJerusalemFull(
     const reqAbort = new AbortController();
     manifestAbort = reqAbort;
     manifestPromise = (async () => {
+      let recordedFailure = false;
       try {
         const res = await fetchFn(`${normalizedBase}manifest.json`, reqAbort.signal);
         if (disposed || reqAbort.signal.aborted) return;
         if (!res.ok) {
-          manifestFailure.attempts += 1;
-          if ((res.status >= 400 && res.status < 500) || manifestFailure.attempts >= MAX_TRANSIENT_RETRIES) {
-            manifestFailure.permanent = true;
-            manifestFailure.nextRetryAt = Infinity;
-          } else {
-            manifestFailure.nextRetryAt = Date.now() + BASE_RETRY_DELAY_MS * Math.pow(2, manifestFailure.attempts - 1);
-          }
+          const is4xx = res.status >= 400 && res.status < 500;
+          recordManifestFailure(is4xx);
+          recordedFailure = true;
           throw new Error(`HTTP ${res.status} loading modern jerusalem manifest.json`);
         }
         const json = (await res.json()) as ModernCityManifest;
         if (disposed || reqAbort.signal.aborted) return;
         if (json.format !== 'JMCH' || !Array.isArray(json.chunks)) {
-          manifestFailure.permanent = true;
+          recordManifestFailure(false);
+          recordedFailure = true;
           throw new Error('Invalid modern jerusalem manifest format');
         }
         manifest = json;
+        manifestById.clear();
+        for (let i = 0; i < json.chunks.length; i++) {
+          const entry = json.chunks[i]!;
+          manifestById.set(entry.id, entry);
+        }
         manifestFailure.attempts = 0;
+        manifestFailure.nextRetryAt = 0;
+        manifestFailure.permanent = false;
         if (visible) scheduleStreaming(lastCamPos, currentQuality, true);
       } catch (err) {
         if (!disposed && !reqAbort.signal.aborted && !(err instanceof Error && err.name === 'AbortError')) {
-          if (manifestFailure.attempts === 0) {
-            manifestFailure.attempts = 1;
-            manifestFailure.nextRetryAt = Date.now() + BASE_RETRY_DELAY_MS;
+          if (!recordedFailure) {
+            recordManifestFailure(false);
+            recordedFailure = true;
           }
           manifestPromise = null;
           console.warn('Modern Jerusalem manifest failed to load:', err);
@@ -3218,6 +3640,7 @@ export function createModernJerusalemFull(
 
     const showStrips = night > 0.04;
     for (const rec of loadedChunks.values()) {
+      if (rec.hiddenForSacredRebuild) continue;
       for (const child of rec.group.children) {
         if (child.userData.nightStrip === true) {
           child.visible = showStrips;
@@ -3227,21 +3650,37 @@ export function createModernJerusalemFull(
   };
 
   const applySacredBoundary = (boundary?: SacredBoundaryOptions): void => {
-    if (boundary) {
-      if (boundary.mountHalfAmos !== undefined) explicitMountHalf = boundary.mountHalfAmos;
-      if (boundary.amahMeters !== undefined) activeAmahMeters = boundary.amahMeters;
-      if (boundary.clearanceMeters !== undefined) activeSacredClearance = boundary.clearanceMeters;
+    const nextHalf =
+      boundary && boundary.mountHalfAmos !== undefined
+        ? boundary.mountHalfAmos
+        : explicitMountHalf ?? shownMountHalf();
+    const nextAmah =
+      boundary && boundary.amahMeters !== undefined ? boundary.amahMeters : activeAmahMeters;
+    const nextClear =
+      boundary && boundary.clearanceMeters !== undefined ? boundary.clearanceMeters : activeSacredClearance;
+
+    if (boundary && boundary.mountHalfAmos !== undefined) {
+      explicitMountHalf = boundary.mountHalfAmos;
     }
-    const nextHalf = explicitMountHalf ?? shownMountHalf();
-    const nextKey = `${nextHalf}|${activeAmahMeters}|${activeSacredClearance}`;
-    if (nextKey === activeSacredKey) return;
+
+    // Fast numeric comparison — 0 string/object allocations on stationary frames (L1)
+    if (
+      nextHalf === activeMountHalf &&
+      nextAmah === activeAmahMeters &&
+      nextClear === activeSacredClearance
+    ) {
+      return;
+    }
 
     const prevRect = activeSacredRect;
     activeMountHalf = nextHalf;
-    activeSacredKey = nextKey;
+    activeAmahMeters = nextAmah;
+    activeSacredClearance = nextClear;
+    activeSacredVersion += 1;
     activeSacredRect = computeSacredBoundaryRect(activeMountHalf, activeAmahMeters, activeSacredClearance);
-    syncLandmarkSacredVisibility();
-    refreshStaleLoadedChunks(prevRect);
+    syncLandmarkVisibility();
+    enqueueStaleLoadedChunks(prevRect);
+    if (visible && treeBudgetDirty) syncTreeBudgetsAndLods();
   };
 
   const controller: ModernJerusalemFullController = {
@@ -3265,13 +3704,19 @@ export function createModernJerusalemFull(
       sacredBoundary?: SacredBoundaryOptions,
     ): void {
       if (disposed) return;
+      const prevQuality = currentQuality;
       currentQuality = quality;
       lastCamPos.copy(cameraWorldPos);
+      // Evict out-of-range chunks FIRST on tier change before sacred/tier rebuild queues touch them (H3)
+      if (prevQuality !== quality && manifest) {
+        evictOutOfRangeAndAbortInFlight(cameraWorldPos, quality);
+      }
       applySacredBoundary(sacredBoundary);
       applySolarGlow(solarHour);
       if (!visible) return;
       ensureManifest();
       scheduleStreaming(cameraWorldPos, quality, false);
+      processRebuildQueueFrameBudget(false);
     },
 
     setVisible(nextVisible: boolean): void {
@@ -3297,10 +3742,16 @@ export function createModernJerusalemFull(
       let guard = 0;
       while (!disposed && visible && guard++ < 64) {
         scheduleStreaming(lastCamPos, currentQuality, true);
-        if (inFlight.size === 0) break;
-        await Promise.all([...inFlight.values()].map((r) => r.promise));
+        processRebuildQueueFrameBudget(true);
+        if (inFlight.size === 0 && rebuildQueueIds.length === 0) break;
+        if (inFlight.size > 0) {
+          await Promise.all([...inFlight.values()].map((r) => r.promise));
+        }
       }
-      if (!disposed && visible) syncTreeBudgetsAndLods();
+      if (!disposed && visible) {
+        processRebuildQueueFrameBudget(true);
+        syncTreeBudgetsAndLods();
+      }
     },
 
     getStats(): ModernJerusalemFullStats {
@@ -3328,10 +3779,12 @@ export function createModernJerusalemFull(
         buildingsLoaded += rec.keptBuildings;
         roadKmLoaded += rec.entry.roadKm;
         treesLoaded += rec.treeCount;
-        totalTriangles += rec.triangles;
-        bufferBytes += rec.bufferBytes;
-        for (const child of rec.group.children) {
-          if (child.visible) drawCalls++;
+        if (!rec.hiddenForSacredRebuild) {
+          totalTriangles += rec.triangles;
+          bufferBytes += rec.bufferBytes;
+          for (const child of rec.group.children) {
+            if (child.visible) drawCalls++;
+          }
         }
         if (rec.cypressMesh && rec.cypressMesh.visible && rec.cypressMesh.count > 0) {
           activeTreeInstances += rec.cypressMesh.count;
@@ -3371,11 +3824,16 @@ export function createModernJerusalemFull(
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      rebuildGeneration += 1;
+      rebuildQueueIds.length = 0;
+      rebuildQueueSet.clear();
       manifestAbort?.abort();
       manifestAbort = null;
+      manifestById.clear();
       for (const rec of inFlight.values()) rec.controller.abort();
       inFlight.clear();
       failedChunks.clear();
+      earliestRetryAt = Infinity;
       for (const id of [...loadedChunks.keys()]) {
         evictChunk(id);
       }

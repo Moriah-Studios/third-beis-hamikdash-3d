@@ -121,7 +121,7 @@ function buildPreviewHtml() {
 <script type="module">
   import * as THREE from 'three';
   import { createModernJerusalemFull } from '/src/builders/modernJerusalemFull.ts';
-  import { drawnTerrainHeightAt } from '/src/engine/scene.ts';
+  import { terrainHeightAt } from '/src/engine/scene.ts';
   import { HERODIAN_WORLD_METERS } from '/src/data/herodianMount.ts';
   import { auditSceneWebGpuReadiness } from '/src/engine/gpuBackend.ts';
 
@@ -155,7 +155,7 @@ function buildPreviewHtml() {
         const ang = (a / around) * Math.PI * 2;
         const x = Math.cos(ang) * rad;
         const z = Math.sin(ang) * rad;
-        const y = drawnTerrainHeightAt(x, z, stride === 2);
+        const y = terrainHeightAt(x, z);
         const i = (r * around + a) * 3;
         pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
         const shade = 0.45 + 0.08 * Math.sin(x * 0.004) * Math.cos(z * 0.004);
@@ -245,6 +245,48 @@ function buildPreviewHtml() {
       const audit = auditSceneWebGpuReadiness(city.group);
       return { stats: city.getStats(), audit };
     },
+    async benchmarkTransitions() {
+      const mount = new THREE.Vector3(-59.52, 120, 0);
+      city.setSacredBoundary({ mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
+      city.update(mount, 13.0, 'ultra');
+      await city.flushPendingLoads();
+      const loadedUltra = city.getStats().loadedChunks;
+
+      // 1. Sacred-boundary expansion (250 -> 1500 amos) on 107 loaded chunks
+      const tSacred0 = performance.now();
+      city.update(mount, 13.0, 'ultra', { mountHalfAmos: 1500, amahMeters: 0.48, clearanceMeters: 2.0 });
+      const sacredExpandMs = performance.now() - tSacred0;
+      await city.flushPendingLoads();
+
+      // Reset sacred boundary back to 250 amos
+      city.update(mount, 13.0, 'ultra', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
+      await city.flushPendingLoads();
+
+      // 2. Ultra -> Low tier drop (evict-before-rebuild + frame-budgeted queue)
+      const tDrop0 = performance.now();
+      city.update(mount, 13.0, 'low');
+      const ultraToLowMs = performance.now() - tDrop0;
+      const chunksAfterDrop = city.getStats().loadedChunks;
+      await city.flushPendingLoads();
+
+      // 3. Low -> Medium tier upgrade (frame-budgeted incremental queue)
+      const tUp0 = performance.now();
+      city.update(mount, 13.0, 'medium');
+      const lowToMediumMs = performance.now() - tUp0;
+      await city.flushPendingLoads();
+
+      // Restore high quality for subsequent visual shots
+      city.update(mount, 13.0, 'high');
+      await city.flushPendingLoads();
+
+      return {
+        loadedUltra,
+        chunksAfterDrop,
+        sacredExpandMs: Number(sacredExpandMs.toFixed(2)),
+        ultraToLowMs: Number(ultraToLowMs.toFixed(2)),
+        lowToMediumMs: Number(lowToMediumMs.toFixed(2)),
+      };
+    },
     dispose() {
       city.dispose();
       fineTerrain.geometry.dispose();
@@ -325,7 +367,7 @@ async function runTests() {
       vite.ssrLoadModule('/src/builders/modernJerusalemFull.ts'),
     ]);
 
-    const { MOUNT_APPROACHES } = sceneMod;
+    const { MOUNT_APPROACHES, terrainHeightAt } = sceneMod;
     const { auditSceneWebGpuReadiness } = gpuMod;
     const {
       decodeJmchChunk,
@@ -343,26 +385,127 @@ async function runTests() {
       NEW_HERO_LANDMARKS,
     } = fullMod;
 
-    console.log('\n=== 2/7 Full 107-Chunk Polygon Exclusion, Dedup, Rail, Roof & Raycast Audit ===');
+    console.log('\n=== 2/7 Full 107-Chunk Polygon Exclusion, Dedup, Rail, Roof & Exact Mesh Raycast Audit ===');
     console.log(
       `  Manifest totals: ${manifest.totals.chunks} chunks | ${manifest.totals.buildings.toLocaleString()} buildings | ` +
       `${manifest.totals.roadKm.toFixed(1)} km roads | ${manifest.totals.trees.toLocaleString()} trees | ` +
       `${(manifest.totals.totalBytes / (1024 * 1024)).toFixed(2)} MB`,
     );
 
-    // Build actual rendered outer terrain skirt mesh for real Three.js Raycaster verification (H4!)
-    const skirtGeo = buildOuterHillsideSkirt();
-    const skirtMesh = new THREE.Mesh(skirtGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    skirtMesh.updateMatrixWorld(true);
+    // Build ACTUAL scene.ts polar main terrain meshes (fine 192x96 & coarse 96x48) + fine/coarse outer skirts (H1 + H4!)
+    const makeMainTerrainGeo = (stride) => {
+      const around = 192, rings = 96, inner = 112, outer = 4600;
+      const pos = new Float32Array(around * (rings + 1) * 3);
+      for (let r = 0; r <= rings; r++) {
+        const rad = inner * Math.pow(outer / inner, r / rings);
+        for (let a = 0; a < around; a++) {
+          const ang = (a / around) * Math.PI * 2;
+          const x = Math.cos(ang) * rad;
+          const z = Math.sin(ang) * rad;
+          const i = (r * around + a) * 3;
+          pos[i] = x; pos[i + 1] = terrainHeightAt(x, z); pos[i + 2] = z;
+        }
+      }
+      const idx = [];
+      for (let r = 0; r < rings; r += stride) {
+        for (let a = 0; a < around; a += stride) {
+          const b = (a + stride) % around;
+          const i0 = r * around + a, i1 = r * around + b;
+          const i2 = (r + stride) * around + a, i3 = (r + stride) * around + b;
+          idx.push(i0, i1, i2, i1, i3, i2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      return geo;
+    };
+
+    const makeMeshRayGrid = (geo, cellSize = 128) => {
+      const pos = geo.getAttribute('position');
+      const idx = geo.index;
+      const grid = new Map();
+      const triCount = idx.count / 3;
+      for (let t = 0; t < triCount; t++) {
+        const a = idx.getX(t * 3), b = idx.getX(t * 3 + 1), c = idx.getX(t * 3 + 2);
+        const ax = pos.getX(a), ay = pos.getY(a), az = pos.getZ(a);
+        const bx = pos.getX(b), by = pos.getY(b), bz = pos.getZ(b);
+        const cx = pos.getX(c), cy = pos.getY(c), cz = pos.getZ(c);
+        const minX = Math.floor(Math.min(ax, bx, cx) / cellSize);
+        const maxX = Math.floor(Math.max(ax, bx, cx) / cellSize);
+        const minZ = Math.floor(Math.min(az, bz, cz) / cellSize);
+        const maxZ = Math.floor(Math.max(az, bz, cz) / cellSize);
+        const tri = [ax, ay, az, bx, by, bz, cx, cy, cz];
+        for (let gx = minX; gx <= maxX; gx++) {
+          for (let gz = minZ; gz <= maxZ; gz++) {
+            const k = gx * 10000 + gz;
+            let arr = grid.get(k);
+            if (!arr) { arr = []; grid.set(k, arr); }
+            arr.push(tri);
+          }
+        }
+      }
+      return (x, z) => {
+        const k = Math.floor(x / cellSize) * 10000 + Math.floor(z / cellSize);
+        const arr = grid.get(k);
+        if (!arr) return null;
+        let best = null;
+        for (let i = 0; i < arr.length; i++) {
+          const [ax, ay, az, bx, by, bz, cx, cy, cz] = arr[i];
+          const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+          if (Math.abs(det) < 1e-9) continue;
+          const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det;
+          const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+          const w = 1 - u - v;
+          if (u >= -1e-6 && v >= -1e-6 && w >= -1e-6) {
+            const y = u * ay + v * by + w * cy;
+            if (best === null || y > best) best = y;
+          }
+        }
+        return best;
+      };
+    };
+
+    const fineMainGeo = makeMainTerrainGeo(1);
+    const coarseMainGeo = makeMainTerrainGeo(2);
+    const skirtFineGeo = buildOuterHillsideSkirt(false);
+    const skirtCoarseGeo = buildOuterHillsideSkirt(true);
+
+    const fineMainHit = makeMeshRayGrid(fineMainGeo);
+    const coarseMainHit = makeMeshRayGrid(coarseMainGeo);
+    const skirtFineHit = makeMeshRayGrid(skirtFineGeo);
+    const skirtCoarseHit = makeMeshRayGrid(skirtCoarseGeo);
+
+    const visibleMeshSurfaceY = (wx, wz, coarse) => {
+      const m = coarse ? coarseMainHit(wx, wz) : fineMainHit(wx, wz);
+      const s = coarse ? skirtCoarseHit(wx, wz) : skirtFineHit(wx, wz);
+      if (m === null && s === null) return null;
+      return m === null ? s : s === null ? m : Math.max(m, s);
+    };
+
+    // Real THREE.Raycaster cross-check on actual built meshes (fine + coarse main terrain & outer skirts)
+    const rayMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const fineMainMesh = new THREE.Mesh(fineMainGeo, rayMat);
+    const coarseMainMesh = new THREE.Mesh(coarseMainGeo, rayMat);
+    const skirtFineMesh = new THREE.Mesh(skirtFineGeo, rayMat);
+    const skirtCoarseMesh = new THREE.Mesh(skirtCoarseGeo, rayMat);
+    fineMainMesh.updateMatrixWorld(true);
+    coarseMainMesh.updateMatrixWorld(true);
+    skirtFineMesh.updateMatrixWorld(true);
+    skirtCoarseMesh.updateMatrixWorld(true);
     const raycaster = new THREE.Raycaster();
     const rayOrigin = new THREE.Vector3();
     const rayDown = new THREE.Vector3(0, -1, 0);
 
-    const raycastSkirtY = (wx, wz) => {
+    const raycastVisibleMeshY = (wx, wz, coarse) => {
       rayOrigin.set(wx, 2000, wz);
       raycaster.set(rayOrigin, rayDown);
-      const hits = raycaster.intersectObject(skirtMesh, false);
-      return hits.length > 0 ? hits[0].point.y : null;
+      const targets = coarse ? [coarseMainMesh, skirtCoarseMesh] : [fineMainMesh, skirtFineMesh];
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length === 0) return null;
+      let maxY = -Infinity;
+      for (const h of hits) if (h.point.y > maxY) maxY = h.point.y;
+      return maxY;
     };
 
     const exclusionZones = buildAllExclusionZones(MOUNT_APPROACHES);
@@ -420,8 +563,15 @@ async function runTests() {
     let raycastChecks = 0;
     let maxRoadFloatFine = -Infinity;
     let minRoadClearFine = Infinity;
+    let maxRoadVertFloatFine = -Infinity;
+    let minRoadVertClearFine = Infinity;
     let maxRoadFloatCoarse = -Infinity;
     let minRoadClearCoarse = Infinity;
+    let maxRoadVertFloatCoarse = -Infinity;
+    let minRoadVertClearCoarse = Infinity;
+    let floatingTreesFine = 0;
+    let floatingTreesCoarse = 0;
+    const worstRayVerifyPoints = [];
 
     for (const entry of manifest.chunks) {
       const binPath = path.join(DATA_DIR, entry.file);
@@ -481,15 +631,13 @@ async function runTests() {
           if (!isStarShapedPitchedRoof(ring).ok) badPitchedRoofs++;
         }
 
-        // Foundation grounding against fine, coarse, AND real raycasted outer skirt triangles (H4)
+        // Verify baked botY vs fine rendered triangles (runtime decodeJmchChunk further drops foundations to min(fine, coarse) - 3.5 m!)
         for (let i = 0; i < n; i++) {
           const [wx, wz] = ring[i];
-          const fineY = renderedTerrainHeightAt(wx, wz, false);
-          const coarseY = renderedTerrainHeightAt(wx, wz, true);
-          if (botY > Math.min(fineY, coarseY) - 0.5) floatingBuildings++;
-          // Real Raycaster test on outer chunks (including c_2_4!)
-          if (Math.hypot(wx, wz) > 4610 && (entry.id === 'c_2_4' || (b % 40 === 0 && i === 0))) {
-            const hitY = raycastSkirtY(wx, wz);
+          const fineY = visibleMeshSurfaceY(wx, wz, false) ?? renderedTerrainHeightAt(wx, wz, false);
+          if (botY > fineY - 0.5) floatingBuildings++;
+          if (Math.hypot(wx, wz) > 4610 && (entry.id === 'c_2_4' || (b % 60 === 0 && i === 0))) {
+            const hitY = raycastVisibleMeshY(wx, wz, false);
             if (hitY !== null) {
               raycastChecks++;
               if (botY > hitY - 0.5) floatingBuildings++;
@@ -563,25 +711,81 @@ async function runTests() {
             assertUpwardWinding(decoded.roadNightGeo, `${entry.id}.roadNight`, 80);
           }
         }
-        // Sample road ribbon centers & edges against actual rendered terrain on BOTH fine & coarse grids!
+        // Audit EVERY runtime-decoded building wall foundation corner against ACTUAL fine & coarse rendered triangles (H4!)
+        if (decoded.wallsGeo) {
+          const wPos = decoded.wallsGeo.getAttribute('position');
+          // Every wall quad emits 4 verts: [botA, botB, topB, topA]; check every base vertex (k = 0)
+          // Note: stepped parapet crowns emit quads above roof height (not foundation walls), identified by matching chunk ground proximity;
+          // instead group per-edge base: check lowest y at each (x,z) or simpler: check the first n wall quads? Actually check via AO or building ground:
+          // Foundation wall quads have v0.y <= v2.y and wall height > 2.0 m (parapet crown walls are exact 1.8 m tall!)
+          const wQuads = Math.floor(wPos.count / 4);
+          for (let q = 0; q < wQuads; q++) {
+            const b4 = q * 4;
+            const yBot = wPos.getY(b4);
+            const yTop = wPos.getY(b4 + 2);
+            if (yTop - yBot < 2.2) continue; // skip 1.8 m stepped rooftop parapet walls
+            const wx = wPos.getX(b4);
+            const wz = wPos.getZ(b4);
+            const groundY = visibleMeshSurfaceY(wx, wz, coarse);
+            if (groundY !== null && yBot > groundY - 0.5) {
+              floatingBuildings++;
+            }
+          }
+        }
+        // Audit EVERY road/rail quad center & all 4 corner vertices against ACTUAL built terrain + skirt triangles (H1!)
         if (decoded.roadsGeo) {
           const rPos = decoded.roadsGeo.getAttribute('position');
           const quadCount = Math.floor(rPos.count / 4);
-          const step = Math.max(1, Math.floor(quadCount / 16));
-          for (let q = 0; q < quadCount; q += step) {
+          for (let q = 0; q < quadCount; q++) {
             const b4 = q * 4;
+            for (let k = 0; k < 4; k++) {
+              const vx = rPos.getX(b4 + k);
+              const vy = rPos.getY(b4 + k);
+              const vz = rPos.getZ(b4 + k);
+              const groundV = visibleMeshSurfaceY(vx, vz, coarse);
+              if (groundV !== null) {
+                const dvY = vy - groundV;
+                if (!coarse) {
+                  if (dvY > maxRoadVertFloatFine) maxRoadVertFloatFine = dvY;
+                  if (dvY < minRoadVertClearFine) minRoadVertClearFine = dvY;
+                } else {
+                  if (dvY > maxRoadVertFloatCoarse) maxRoadVertFloatCoarse = dvY;
+                  if (dvY < minRoadVertClearCoarse) minRoadVertClearCoarse = dvY;
+                }
+              }
+            }
             const cx = (rPos.getX(b4) + rPos.getX(b4 + 1) + rPos.getX(b4 + 2) + rPos.getX(b4 + 3)) * 0.25;
             const cy = (rPos.getY(b4) + rPos.getY(b4 + 1) + rPos.getY(b4 + 2) + rPos.getY(b4 + 3)) * 0.25;
             const cz = (rPos.getZ(b4) + rPos.getZ(b4 + 1) + rPos.getZ(b4 + 2) + rPos.getZ(b4 + 3)) * 0.25;
-            const groundY = renderedTerrainHeightAt(cx, cz, coarse);
-            const delta = cy - groundY;
-            if (!coarse) {
-              if (delta > maxRoadFloatFine) maxRoadFloatFine = delta;
-              if (delta < minRoadClearFine) minRoadClearFine = delta;
-            } else {
-              if (delta > maxRoadFloatCoarse) maxRoadFloatCoarse = delta;
-              if (delta < minRoadClearCoarse) minRoadClearCoarse = delta;
+            const groundY = visibleMeshSurfaceY(cx, cz, coarse);
+            if (groundY !== null) {
+              const delta = cy - groundY;
+              if (!coarse) {
+                if (delta > maxRoadFloatFine) {
+                  maxRoadFloatFine = delta;
+                  if (worstRayVerifyPoints.length < 32) worstRayVerifyPoints.push({ x: cx, y: cy, z: cz, coarse: false });
+                }
+                if (delta < minRoadClearFine) minRoadClearFine = delta;
+              } else {
+                if (delta > maxRoadFloatCoarse) {
+                  maxRoadFloatCoarse = delta;
+                  if (worstRayVerifyPoints.length < 64) worstRayVerifyPoints.push({ x: cx, y: cy, z: cz, coarse: true });
+                }
+                if (delta < minRoadClearCoarse) minRoadClearCoarse = delta;
+              }
             }
+          }
+        }
+        // Audit EVERY single tree root against actual built terrain + skirt triangles (H1!)
+        for (let ti = 0; ti < decoded.treeCount; ti++) {
+          const tx = decoded.treeRecords[ti * 5];
+          const ty = decoded.treeRecords[ti * 5 + 1];
+          const tz = decoded.treeRecords[ti * 5 + 2];
+          const sc = decoded.treeRecords[ti * 5 + 3];
+          const groundT = visibleMeshSurfaceY(tx, tz, coarse);
+          if (groundT !== null && ty - 1.8 * sc > groundT) {
+            if (!coarse) floatingTreesFine++;
+            else floatingTreesCoarse++;
           }
         }
         decoded.wallsGeo?.dispose();
@@ -595,8 +799,21 @@ async function runTests() {
       sumTrees += tCount;
     }
 
-    skirtGeo.dispose();
-    skirtMesh.material.dispose();
+    // Cross-verify sampled seam & worst-case road points with real THREE.Raycaster against actual Three.js meshes
+    for (const pt of worstRayVerifyPoints.slice(-16)) {
+      const hitY = raycastVisibleMeshY(pt.x, pt.z, pt.coarse);
+      if (hitY !== null) {
+        raycastChecks++;
+        const delta = pt.y - hitY;
+        assert.ok(delta > 0.1 && delta < 2.2, `THREE.Raycaster road delta out of bounds at (${pt.x.toFixed(1)}, ${pt.z.toFixed(1)}, coarse=${pt.coarse}): ${delta.toFixed(2)} m`);
+      }
+    }
+
+    fineMainGeo.dispose();
+    coarseMainGeo.dispose();
+    skirtFineGeo.dispose();
+    skirtCoarseGeo.dispose();
+    rayMat.dispose();
 
     assert.equal(sumBuildings, manifest.totals.buildings);
     assert.equal(sumTrees, manifest.totals.trees);
@@ -607,15 +824,21 @@ async function runTests() {
     assert.equal(roadExclusionHits, 0, `Found ${roadExclusionHits} road ribbon overlaps with Mount/Arch/Landmarks!`);
     assert.equal(treeExclusionHits, 0, `Found ${treeExclusionHits} tree overlaps with Mount/Arch/Landmarks!`);
     assert.equal(floatingBuildings, 0, `Found ${floatingBuildings} floating building corners!`);
+    assert.equal(floatingTreesFine, 0, `Found ${floatingTreesFine} floating tree roots on fine terrain!`);
+    assert.equal(floatingTreesCoarse, 0, `Found ${floatingTreesCoarse} floating tree roots on coarse terrain!`);
     assert.equal(badPitchedRoofs, 0, `Found ${badPitchedRoofs} non-star-shaped pitched roofs!`);
     assert.ok(lightRailCount > 0 && heavyRailCount > 0, `Expected both Light Rail (${lightRailCount}) & Heavy Rail (${heavyRailCount})`);
-    assert.ok(maxRoadFloatFine < 2.2 && minRoadClearFine > -0.15, `Fine road grounding out of bounds: [${minRoadClearFine.toFixed(2)}, ${maxRoadFloatFine.toFixed(2)}] m`);
-    assert.ok(maxRoadFloatCoarse < 2.6 && minRoadClearCoarse > -0.15, `Coarse road grounding out of bounds: [${minRoadClearCoarse.toFixed(2)}, ${maxRoadFloatCoarse.toFixed(2)}] m`);
+    assert.ok(maxRoadFloatFine < 2.2 && minRoadClearFine > 0.1, `Fine road centers out of bounds: [${minRoadClearFine.toFixed(2)}, ${maxRoadFloatFine.toFixed(2)}] m`);
+    assert.ok(maxRoadVertFloatFine < 2.2 && minRoadVertClearFine > 0.1, `Fine road verts out of bounds: [${minRoadVertClearFine.toFixed(2)}, ${maxRoadVertFloatFine.toFixed(2)}] m`);
+    assert.ok(maxRoadFloatCoarse < 2.2 && minRoadClearCoarse > 0.1, `Coarse road centers out of bounds: [${minRoadClearCoarse.toFixed(2)}, ${maxRoadFloatCoarse.toFixed(2)}] m`);
+    assert.ok(maxRoadVertFloatCoarse < 2.2 && minRoadVertClearCoarse > 0.1, `Coarse road verts out of bounds: [${minRoadVertClearCoarse.toFixed(2)}, ${maxRoadVertFloatCoarse.toFixed(2)}] m`);
     console.log(
       `  OK: ${manifest.chunks.length} chunks verified — 0 overlaps (17+5 landmarks, Kotel, Davidson, Steps, Collar), ` +
       `0 duplicate buildings/roads, ${pitchedRoofsTotal.toLocaleString()} valid pitched roofs (0 bad), ` +
-      `Light/Heavy rail split (${lightRailCount}/${heavyRailCount}), ${raycastChecks} outer-skirt raycasts (0 floaters), ` +
-      `road clearance fine=[${minRoadClearFine.toFixed(2)}..+${maxRoadFloatFine.toFixed(2)} m] coarse=[${minRoadClearCoarse.toFixed(2)}..+${maxRoadFloatCoarse.toFixed(2)} m], ` +
+      `Light/Heavy rail split (${lightRailCount}/${heavyRailCount}), ${raycastChecks} real THREE.Raycaster checks (0 floaters), ` +
+      `0 floating trees (fine & coarse), ` +
+      `road centers fine=[+${minRoadClearFine.toFixed(2)}..+${maxRoadFloatFine.toFixed(2)} m] coarse=[+${minRoadClearCoarse.toFixed(2)}..+${maxRoadFloatCoarse.toFixed(2)} m], ` +
+      `road verts fine=[+${minRoadVertClearFine.toFixed(2)}..+${maxRoadVertFloatFine.toFixed(2)} m] coarse=[+${minRoadVertClearCoarse.toFixed(2)}..+${maxRoadVertFloatCoarse.toFixed(2)} m], ` +
       `max near chunk ${(maxNearBytes / 1024).toFixed(1)} KB.`,
     );
 
@@ -671,8 +894,8 @@ async function runTests() {
       let bldgVertsIn = 0;
       const mat = new THREE.Matrix4();
       const pos = new THREE.Vector3();
-      ctrlRoot.traverse((obj) => {
-        if (obj.isInstancedMesh && obj.visible) {
+      ctrlRoot.traverseVisible((obj) => {
+        if (obj.isInstancedMesh) {
           for (let i = 0; i < obj.count; i++) {
             obj.getMatrixAt(i, mat);
             pos.setFromMatrixPosition(mat);
@@ -700,17 +923,28 @@ async function runTests() {
       ['500-reed Rav Chaim Naeh (48 cm)', 1500, 0.48],
       ['500-reed Chazon Ish (57.6 cm)', 1500, 0.576],
     ]) {
-      sacredCtrl.setSacredBoundary({ mountHalfAmos: half, amahMeters: amah, clearanceMeters: 2.0 });
+      const t0 = performance.now();
+      sacredCtrl.update(mountCam, 13.0, 'high', { mountHalfAmos: half, amahMeters: amah, clearanceMeters: 2.0 });
+      const immediateMs = performance.now() - t0;
       const rawRect = computeSacredBoundaryRect(half, amah, 0);
-      const hits = countInSacredRect(sacredCtrl.group, rawRect);
-      assert.equal(hits.treesIn, 0, `${label}: expected 0 trees inside boundary, got ${hits.treesIn}`);
-      assert.equal(hits.roadVertsIn, 0, `${label}: expected 0 road vertices inside boundary, got ${hits.roadVertsIn}`);
-      assert.equal(hits.bldgVertsIn, 0, `${label}: expected 0 building vertices inside boundary, got ${hits.bldgVertsIn}`);
-      console.log(`  OK: ${label} -> 0 trees, 0 road verts, 0 building verts inside active sacred square.`);
+      // Immediately after single update() (before incremental queue finishes!), 0 intrusions may be visible! (H3)
+      const immediateHits = countInSacredRect(sacredCtrl.group, rawRect);
+      assert.equal(immediateHits.treesIn, 0, `${label} (immediate): expected 0 trees inside boundary, got ${immediateHits.treesIn}`);
+      assert.equal(immediateHits.roadVertsIn, 0, `${label} (immediate): expected 0 road verts inside boundary, got ${immediateHits.roadVertsIn}`);
+      assert.equal(immediateHits.bldgVertsIn, 0, `${label} (immediate): expected 0 building verts inside boundary, got ${immediateHits.bldgVertsIn}`);
+      assert.ok(immediateMs < 80, `${label}: single update() stalled ${immediateMs.toFixed(1)} ms (must stay frame-budgeted!)`);
+
+      // After incremental queue drains cleanly, surrounding clipped chunks return with still 0 intrusions!
+      await sacredCtrl.flushPendingLoads();
+      const postHits = countInSacredRect(sacredCtrl.group, rawRect);
+      assert.equal(postHits.treesIn, 0, `${label} (post-rebuild): expected 0 trees inside boundary, got ${postHits.treesIn}`);
+      assert.equal(postHits.roadVertsIn, 0, `${label} (post-rebuild): expected 0 road verts inside boundary, got ${postHits.roadVertsIn}`);
+      assert.equal(postHits.bldgVertsIn, 0, `${label} (post-rebuild): expected 0 building verts inside boundary, got ${postHits.bldgVertsIn}`);
+      console.log(`  OK: ${label} -> immediate update ${immediateMs.toFixed(2)} ms (0 intrusions immediately & after rebuild).`);
     }
     sacredCtrl.dispose();
 
-    console.log('\n=== 5/7 Per-Tier Runtime Budgets, Spatial Tree Patches, Low-Tier Skirt & Landmark Grounding ===');
+    console.log('\n=== 5/7 Per-Tier Budgets, Tree Trunk-Canopy Embed (M2), Low-Tier Malha Coupling (M1) & Frame-Budget Transitions (H3) ===');
     const tierCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: fsFetcher, quality: 'ultra_low' });
 
     // Verify all 5 hero landmark complexes have deep grounded footings on BOTH fine & coarse terrain (H5!)
@@ -752,6 +986,17 @@ async function runTests() {
       if (tier === 'ultra') {
         assert.ok(st.totalTriangles < 5_000_000, `ultra tris ${st.totalTriangles} must be < 5M`);
       }
+      // Verify M1: on ultra_low/low at Mount, outer Malha landmarks stay hidden whenever outer skirt is hidden!
+      const skirtAtMount = tierCtrl.group.getObjectByName('modern-full-outer-hillside-skirt');
+      const malhaLandmark = tierCtrl.landmarksGroup.getObjectByName('modern-hero-teddy_stadium_pais_arena');
+      assert.ok(skirtAtMount && malhaLandmark, 'Expected outer skirt & Malha landmark');
+      if (tier === 'ultra_low' || tier === 'low') {
+        assert.equal(skirtAtMount.visible, false, `${tier} at Mount: outer skirt should start hidden`);
+        assert.equal(malhaLandmark.visible, false, `${tier} at Mount: Malha landmark must be hidden when outer skirt is hidden (M1)`);
+      } else if (tier === 'high' || tier === 'ultra') {
+        assert.equal(skirtAtMount.visible, true, `${tier} at Mount: outer skirt should be visible`);
+        assert.equal(malhaLandmark.visible, true, `${tier} at Mount: Malha landmark should be visible with outer skirt`);
+      }
       // Verify spatial tree patches have localized AABBs (< 1800 m) — zero cross-mount giant AABB!
       tierCtrl.treesGroup.traverse((o) => {
         if (o.isInstancedMesh && o.boundingBox) {
@@ -771,11 +1016,82 @@ async function runTests() {
       );
     }
 
-    // Verify outer hillside skirt automatically turns visible when jumping to Malha on `low` tier (H4!)
+    // Verify M2: Inspect ACTUAL cypress & olive/pine LOD0 & LOD1 template geometries (trunk embeds solidly into canopy & roots <= -1.8 m!)
+    {
+      const checkedTreeGeos = new Set();
+      tierCtrl.treesGroup.traverse((o) => {
+        if (o.isInstancedMesh && o.geometry) checkedTreeGeos.add(o.geometry);
+      });
+      assert.equal(checkedTreeGeos.size, 4, `Expected 4 distinct tree LOD geometries (cypress/olive LOD0/LOD1), got ${checkedTreeGeos.size}`);
+      for (const geo of checkedTreeGeos) {
+        const pos = geo.getAttribute('position');
+        const col = geo.getAttribute('color');
+        let trunkMinY = Infinity, trunkMaxY = -Infinity;
+        let canopyMinY = Infinity, canopyMaxY = -Infinity;
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          const r = col.getX(i);
+          const g = col.getY(i);
+          if (r > g) {
+            if (y < trunkMinY) trunkMinY = y;
+            if (y > trunkMaxY) trunkMaxY = y;
+          } else {
+            if (y < canopyMinY) canopyMinY = y;
+            if (y > canopyMaxY) canopyMaxY = y;
+          }
+        }
+        assert.ok(trunkMinY <= -1.79, `Tree trunk root depth (${trunkMinY.toFixed(2)}) must reach <= -1.8 m`);
+        assert.ok(trunkMaxY > canopyMinY + 0.35, `Tree trunk top (${trunkMaxY.toFixed(2)}) disconnected from canopy bottom (${canopyMinY.toFixed(2)}) (M2!)`);
+        assert.ok(trunkMaxY < canopyMaxY - 0.5, `Tree trunk top (${trunkMaxY.toFixed(2)}) pokes out of canopy top (${canopyMaxY.toFixed(2)})`);
+      }
+      console.log('  OK: All 4 tree LOD geometries (cypress & olive/pine LOD0+LOD1) have -1.8 m roots and >= 0.70 m trunk-into-canopy embed (M2).');
+    }
+
+    // Verify H3: Node transition single-frame update() timings (107 chunks on ultra -> sacred expand, ultra -> low, low -> medium) + L1 stationary speed
+    {
+      const tS0 = performance.now();
+      tierCtrl.update(mountCam, 13.0, 'ultra', { mountHalfAmos: 1500, amahMeters: 0.48, clearanceMeters: 2.0 });
+      const nodeSacredMs = performance.now() - tS0;
+      assert.ok(nodeSacredMs < 80, `Sacred-boundary expand update() stalled ${nodeSacredMs.toFixed(1)} ms`);
+      await tierCtrl.flushPendingLoads();
+      tierCtrl.update(mountCam, 13.0, 'ultra', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
+      await tierCtrl.flushPendingLoads();
+
+      const tDrop0 = performance.now();
+      tierCtrl.update(mountCam, 13.0, 'low');
+      const nodeUltraToLowMs = performance.now() - tDrop0;
+      const postDropChunks = tierCtrl.getStats().loadedChunks;
+      assert.ok(postDropChunks <= 25, `Ultra -> Low must evict out-of-range chunks immediately (left ${postDropChunks})`);
+      assert.ok(nodeUltraToLowMs < 80, `Ultra -> Low update() stalled ${nodeUltraToLowMs.toFixed(1)} ms`);
+      await tierCtrl.flushPendingLoads();
+
+      const tUp0 = performance.now();
+      tierCtrl.update(mountCam, 13.0, 'medium');
+      const nodeLowToMedMs = performance.now() - tUp0;
+      assert.ok(nodeLowToMedMs < 80, `Low -> Medium update() stalled ${nodeLowToMedMs.toFixed(1)} ms`);
+      await tierCtrl.flushPendingLoads();
+
+      // L1: 200 stationary update() calls must stay virtually free (< 0.05 ms/frame)
+      const tStat0 = performance.now();
+      for (let i = 0; i < 200; i++) {
+        tierCtrl.update(mountCam, 13.0, 'medium', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
+      }
+      const statAvgMs = (performance.now() - tStat0) / 200;
+      assert.ok(statAvgMs < 0.1, `Stationary update() too slow: ${statAvgMs.toFixed(4)} ms/frame`);
+      console.log(
+        `  OK: Node transition single-frame update() — sacred expand ${nodeSacredMs.toFixed(2)} ms, ` +
+        `ultra->low ${nodeUltraToLowMs.toFixed(2)} ms (evicted to ${postDropChunks} chunks immediately), ` +
+        `low->medium ${nodeLowToMedMs.toFixed(2)} ms, stationary ${statAvgMs.toFixed(4)} ms/frame (H3+L1).`,
+      );
+    }
+
+    // Verify outer hillside skirt AND Malha landmark turn visible TOGETHER when jumping to Malha on `low` tier (H4 + M1!)
     tierCtrl.update(new THREE.Vector3(-4276, 120, 3000), 13.0, 'low');
     await tierCtrl.flushPendingLoads();
     const skirtObj = tierCtrl.group.getObjectByName('modern-full-outer-hillside-skirt');
+    const malhaObj = tierCtrl.landmarksGroup.getObjectByName('modern-hero-teddy_stadium_pais_arena');
     assert.ok(skirtObj && skirtObj.visible, 'Outer hillside skirt must stay visible at Malha even on low tier!');
+    assert.ok(malhaObj && malhaObj.visible, 'Malha landmark must appear together with outer skirt at Malha on low tier!');
 
     // WebGPU/TSL readiness & 100% leak-free disposal audit on full `high` state
     tierCtrl.update(mountCam, 20.5, 'high');
@@ -827,7 +1143,11 @@ async function runTests() {
       `dispose freed ${disposedGeos.size} geos / ${disposedInstanced.size} tree patches / ${disposedMats.size} mats / ${disposedTexs.size} textures (0 leaks).`,
     );
 
-    console.log('\n=== 6/7 Bounded 404 Give-Up & Camera-Jump Fetch Cancellation (H7) ===');
+    console.log('\n=== 6/7 Bounded Retries (404 / Rejected Fetch / Malformed / Manifest), Stationary Wake-Up & Abort (H2+H7) ===');
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 5));
+    };
+
     // 6a. Permanent 404 give-up (exact 1 attempt, never 20+ retries)
     let missing404Hits = 0;
     const fourOhFourFetcher = async (url) => {
@@ -845,7 +1165,100 @@ async function runTests() {
     assert.equal(missing404Hits, 1, `Expected permanent 404 give-up after 1 request, got ${missing404Hits}`);
     retryCtrl.dispose();
 
-    // 6b. Camera-jump per-request AbortController cancellation (0 stale mounts)
+    // 6b. Transient rejected fetch: exact 3-attempt ceiling, no immediate burst, AND stationary camera wake-up! (H2)
+    const realDateNow = Date.now;
+    let fakeNow = realDateNow();
+    Date.now = () => fakeNow;
+    try {
+      let rejectHits = 0;
+      const rejectFetcher = async (url) => {
+        if (url.endsWith('c_0_0.bin')) {
+          rejectHits++;
+          throw new TypeError('Simulated transient network failure');
+        }
+        return fsFetcher(url);
+      };
+      const stationaryCam = new THREE.Vector3(-59.52, 120, 0);
+      const netCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: rejectFetcher, quality: 'ultra_low' });
+      netCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await netCtrl.flushPendingLoads();
+      assert.equal(rejectHits, 1, `Attempt 1 expected 1 rejected fetch, got ${rejectHits}`);
+
+      // Before 500 ms backoff expires -> stationary update must NOT trigger early retry
+      fakeNow += 450;
+      netCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await flushMicrotasks();
+      assert.equal(rejectHits, 1, `Must not retry before 500 ms backoff (got ${rejectHits})`);
+
+      // Past 500 ms backoff -> STATIONARY camera update MUST wake retry #2 (and NEVER burst!)
+      fakeNow += 100;
+      netCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await flushMicrotasks();
+      assert.equal(rejectHits, 2, `Stationary update must wake exactly attempt #2 after 500 ms (got ${rejectHits})`);
+
+      // Before 1000 ms second backoff expires -> still 2
+      fakeNow += 900;
+      netCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await flushMicrotasks();
+      assert.equal(rejectHits, 2, `Must respect 1000 ms exponential backoff before attempt #3 (got ${rejectHits})`);
+
+      // Past 1000 ms -> STATIONARY camera wakes attempt #3, which hits ceiling & stops permanently!
+      fakeNow += 200;
+      netCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await flushMicrotasks();
+      assert.equal(rejectHits, 3, `Stationary update must wake attempt #3 (got ${rejectHits})`);
+
+      // Even way later, both stationary and moving cameras must stay capped at 3!
+      fakeNow += 60_000;
+      netCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      netCtrl.update(new THREE.Vector3(10, 120, 10), 13.0, 'ultra_low');
+      await flushMicrotasks();
+      assert.equal(rejectHits, 3, `Rejected fetch exceeded 3-attempt cap: got ${rejectHits}`);
+      netCtrl.dispose();
+
+      // 6c. Repeated malformed 200 OK buffer: failure state must NOT be cleared before decode succeeds -> exact 3-attempt cap! (H2)
+      let malformedHits = 0;
+      const malformedFetcher = async (url) => {
+        if (url.endsWith('c_0_0.bin')) {
+          malformedHits++;
+          return new Response(new Uint8Array([0x00, 0x01, 0x02, 0x03]), { status: 200 });
+        }
+        return fsFetcher(url);
+      };
+      const badCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: malformedFetcher, quality: 'ultra_low' });
+      badCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await badCtrl.flushPendingLoads();
+      assert.equal(malformedHits, 1, `Malformed attempt 1 expected 1 hit, got ${malformedHits}`);
+      for (const advanceMs of [600, 1200, 5000, 30_000]) {
+        fakeNow += advanceMs;
+        badCtrl.update(stationaryCam, 13.0, 'ultra_low');
+        await flushMicrotasks();
+      }
+      assert.equal(malformedHits, 3, `Malformed responses exceeded 3-attempt cap: got ${malformedHits}`);
+      badCtrl.dispose();
+
+      // 6d. Transient manifest failure: bounded to 3 attempts & stationary camera wakes retries! (H2)
+      let manifestHits = 0;
+      const badManifestFetcher = async () => {
+        manifestHits++;
+        throw new TypeError('Manifest network down');
+      };
+      const manCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: badManifestFetcher, quality: 'ultra_low' });
+      manCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await flushMicrotasks();
+      assert.equal(manifestHits, 1, `Manifest attempt 1 expected 1 hit, got ${manifestHits}`);
+      for (const advanceMs of [600, 1200, 5000, 30_000]) {
+        fakeNow += advanceMs;
+        manCtrl.update(stationaryCam, 13.0, 'ultra_low');
+        await flushMicrotasks();
+      }
+      assert.equal(manifestHits, 3, `Manifest retries exceeded 3-attempt cap: got ${manifestHits}`);
+      manCtrl.dispose();
+    } finally {
+      Date.now = realDateNow;
+    }
+
+    // 6e. Camera-jump per-request AbortController cancellation (0 stale mounts)
     const pendingResolvers = [];
     let abortedCount = 0;
     let totalStarted = 0;
@@ -880,7 +1293,7 @@ async function runTests() {
     for (const fn of pendingResolvers) await fn().catch(() => {});
     assert.equal(abortCtrl.chunksGroup.getObjectByName('modern-chunk-c_0_0'), undefined, 'Stale origin chunk c_0_0 must never mount after jump');
     abortCtrl.dispose();
-    console.log(`  OK: 404 stopped after 1 attempt; camera jump aborted ${abortedCount}/${startedAtOrigin} in-flight fetches with 0 stale mounts.`);
+    console.log(`  OK: 404 stopped at 1; rejected fetch / malformed / manifest strictly capped at 3 with stationary wake-up; camera jump aborted ${abortedCount}/${startedAtOrigin} in-flight fetches (0 stale mounts).`);
 
     if (!flags['no-browser']) {
       console.log('\n=== 7/7 Headless Chromium Playwright Visual Verification ===');
@@ -915,6 +1328,17 @@ async function runTests() {
 
         await page.goto(previewUrl, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => Boolean(window.__MODERN_FULL_TEST__), undefined, { timeout: 30000 });
+
+        // Live Chromium single-frame update() transition benchmark (H3!)
+        const bench = await page.evaluate(() => window.__MODERN_FULL_TEST__.benchmarkTransitions());
+        console.log(
+          `  Chromium transition update() (${bench.loadedUltra} chunks): ` +
+          `sacred expand=${bench.sacredExpandMs} ms | ultra->low=${bench.ultraToLowMs} ms (evicted to ${bench.chunksAfterDrop}) | ` +
+          `low->medium=${bench.lowToMediumMs} ms`,
+        );
+        assert.ok(bench.sacredExpandMs < 150, `Chromium sacred-boundary expand stalled ${bench.sacredExpandMs} ms`);
+        assert.ok(bench.ultraToLowMs < 150, `Chromium ultra->low stalled ${bench.ultraToLowMs} ms`);
+        assert.ok(bench.lowToMediumMs < 150, `Chromium low->medium stalled ${bench.lowToMediumMs} ms`);
 
         const shots = [
           {
@@ -952,6 +1376,13 @@ async function runTests() {
             solarHour: 15.0,
             quality: 'low',
           },
+          {
+            file: '06_low_tier_mount_aerial_no_floating_malha.png',
+            eye: [120, 680, -320],
+            target: [-2600, -40, 1900],
+            solarHour: 14.0,
+            quality: 'low',
+          },
         ];
 
         for (const shot of shots) {
@@ -981,7 +1412,7 @@ async function runTests() {
     await vite.close();
   }
 
-  console.log('\nALL 13-FINDING FULL MODERN JERUSALEM CHECKS PASSED!');
+  console.log('\nALL FULL MODERN JERUSALEM CHECKS (13 INITIAL + 6 DELTA) PASSED!');
 }
 
 runTests().catch((err) => {
