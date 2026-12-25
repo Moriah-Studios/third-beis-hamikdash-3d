@@ -6780,8 +6780,11 @@ function givonHill(w: Workshop): void {
   };
   const tile = (soil.userData.tileMeters as readonly [number, number])[0];
   const o: Tint = { r: 1, g: 1, b: 1 };
-  /** One sheet of ground. `place` gives x, z and how far the sheet lies under the true ground. */
-  const sheet = (name: string, wide: number, deep: number, place: (i: number, j: number) => V3, kept: (i: number, j: number) => boolean): void => {
+  /**
+   * One sheet of ground. `place` gives x, z and how far the sheet lies under the true ground. It returns the height of what is drawn, in
+   * metres, at a point of the cell that ends at i, j, or -Infinity where the point is not in that cell.
+   */
+  const sheet = (name: string, wide: number, deep: number, place: (i: number, j: number) => V3, kept: (i: number, j: number) => boolean): (i: number, j: number, x: number, z: number) => number => {
     const count = wide * deep;
     const [at, colors, uv, index] = [new Float32Array(count * 3), new Float32Array(count * 3), new Float32Array(count * 2), [] as number[]];
     for (let j = 0, n = 0; j < deep; j++) for (let i = 0; i < wide; i++, n++) {
@@ -6805,17 +6808,28 @@ function givonHill(w: Workshop): void {
     mesh.name = name;
     mesh.receiveShadow = true;
     w.group.add(mesh);
+    return (i, j, x, z) => {
+      if (i < 1 || j < 1 || i >= wide || j >= deep || !kept(i, j)) return -Infinity;
+      const n = j * wide + i;
+      for (const [a, b, c] of [[n - wide - 1, n - 1, n - wide], [n - wide, n - 1, n]] as const) {
+        const [ax, az, bx, bz, cx, cz] = [at[a * 3]!, at[a * 3 + 2]!, at[b * 3]!, at[b * 3 + 2]!, at[c * 3]!, at[c * 3 + 2]!];
+        const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return u * at[a * 3 + 1]! + v * at[b * 3 + 1]! + (1 - u - v) * at[c * 3 + 1]!;
+      }
+      return -Infinity;
+    };
   };
   // The hill top on squares of 5 amos, laid out from the middle of the pool. The square of 30 round the shaft is left out, and the bare
   // rock with its round opening closes it. Under the rest of the rock the earth lies lower.
   const [west, north, wide, deep] = [p.x - 150, p.z - 250, 87, 81];
-  sheet('hill of Givon', wide, deep, (i, j) => {
+  const hillTop = sheet('hill of Givon', wide, deep, (i, j) => {
     const [x, z] = [west + 5 * i, north + 5 * j];
     return [x, z, 0.6 * (1 - smoothstep(givonRock(x, z), 0.86, 0.96))];
   }, (i, j) => Math.abs(west + 5 * i - 2.5 - p.x) > 15 || Math.abs(north + 5 * j - 2.5 - p.z) > 15);
   // Then rings that grow with the distance, up to the edge of the survey. They begin under the hill top.
   const [midX, midZ, around] = [-50, 68, 192];
-  sheet('hills of Givon', around + 1, 84, (i, j) => {
+  const hillsRound = sheet('hills of Givon', around + 1, 84, (i, j) => {
     const [a, r] = [(-i / around) * TAU, Math.min(5000, 185 * 1.041 ** j)];
     const [x, z] = [midX + Math.cos(a) * r, midZ + Math.sin(a) * r];
     const inside = Math.min(x - west, west + 5 * (wide - 1) - x, z - north, north + 5 * (deep - 1) - z);
@@ -6826,7 +6840,14 @@ function givonHill(w: Workshop): void {
   const rise = (x: number, z: number): number => givonHillside(x / AMAH, z / AMAH) * AMAH;
   const feet = contours(rise, range(61).map((i) => 4 * i), 192, GIVON_TERRACE_STEP * AMAH, (x, z) => givonTerraceWall(x / AMAH, z / AMAH) * AMAH)
     .filter(([a, b]) => Math.max(a.high, b.high) > 0.12);
-  terraces(w, feet, 0, rise, (x, z, tint) => sown(x / AMAH, z / AMAH, tint), drystone, soil);
+  const bed = terraces(w, feet, 0, rise, (x, z, tint) => sown(x / AMAH, z / AMAH, tint), drystone, soil);
+  /** The highest of the sheets and the terraces that are drawn at a place, in amos. A ring is a chord there, so a point near one may lie in the next cell. */
+  const drawnAt = (x: number, z: number): number => {
+    const [mx, mz] = [x * AMAH, z * AMAH];
+    const [a, j] = [(((-Math.atan2(z - midZ, x - midX) / TAU) % 1) + 1) % 1, Math.floor(Math.log(Math.hypot(x - midX, z - midZ) / 185) / Math.log(1.041)) + 1];
+    const i = Math.floor(a * around) + 1;
+    return Math.max(bed(mx, mz), hillTop(Math.floor((x - west) / 5) + 1, Math.floor((z - north) / 5) + 1, mx, mz), hillsRound(i, j, mx, mz), hillsRound(i, j + 1, mx, mz)) / AMAH;
+  };
 
   // Old olives in loose groves on the slopes. None stands on the summit with the court (Devarim 16:21), on a path, on the rock or by a door.
   const grove = tileNoise(194, 40);
@@ -6850,7 +6871,7 @@ function givonHill(w: Workshop): void {
     trees.push(mx([x, givonHillside(x, z) - 0.5, z], [0, TAU * rand(), 0], [size, size, size]));
     tones.push(tone, tone, tone * 0.9);
   }
-  oliveTrees(w, trees, tones);
+  oliveTrees(w, trees, tones, drawnAt);
   const open = (x: number, z: number): boolean => givonSummit(x, z) > 1.02 && givonRock(x, z) > 1.05 && givonPathDistance(x, z) > 4 && !insideGivonHouse(x, z, 1.5);
   strewn(w, m.ashlar, 420, 400, 1643, [0.35, 1.7], open, givonGround);
   // Knobs of the rock come through the thin earth where the hill is steep or worn.
@@ -7951,9 +7972,18 @@ function trunkOf(sides: number): THREE.BufferGeometry {
   return applyBoxUV(g, 3);
 }
 
-/** Olive trees at these places in amos. `greens` has the colour of each. Those that are near enough throw a shadow. */
-function oliveTrees(w: Workshop, trees: readonly THREE.Matrix4[], greens: readonly number[]): void {
+/** How far the foot of `trunkOf` reaches from its middle, in amos. */
+const TRUNK_REACH = 1.46;
+/**
+ * Olive trees at these places in amos. `greens` has the colour of each. Those that are near enough throw a shadow. `groundAt` gives the
+ * highest ground that is drawn there: each tree goes down to the lowest of it round its foot, before the versions for the distances are made.
+ */
+function oliveTrees(w: Workshop, trees: readonly THREE.Matrix4[], greens: readonly number[], groundAt: (x: number, z: number) => number): void {
   const { m } = w;
+  for (const { elements: e } of trees) {
+    const [x, z, reach] = [e[12]!, e[14]!, TRUNK_REACH * Math.hypot(e[0]!, e[2]!)];
+    e[13] = Math.min(groundAt(x, z), ...range(12).map((i) => groundAt(x + reach * Math.cos((i / 12) * TAU), z + reach * Math.sin((i / 12) * TAU)))) - 0.1;
+  }
   flock(w, 'olive trees', trees, [
     { from: 0, parts: [[m.leaves, leafage(OLIVE, 400, 2, 0.72)], [m.bark, trunkOf(9)]] },
     { from: 22, parts: [[m.leaves, leafage(OLIVE, 135, 2.9, 0.76)], [m.bark, trunkOf(5)]] },
@@ -8159,11 +8189,20 @@ function terraces(w: Workshop, feet: readonly [Foot, Foot][], floor: number, ris
   }
   showSculpt(w, 'terrace walls', wallMat, walls);
   showSculpt(w, 'terraces', bedMat, beds);
+  // Each bed under the squares of 16 m that it touches.
+  const squares = new Map<number, V3[][]>();
+  const square = (x: number, z: number): number => Math.floor(x / 16) * 4096 + Math.floor(z / 16);
+  for (const corners of drawn) {
+    const [xs, zs] = [corners.map((c) => c[0]), corners.map((c) => c[2])];
+    for (let x = Math.floor(Math.min(...xs) / 16); x <= Math.floor(Math.max(...xs) / 16); x++) for (let z = Math.floor(Math.min(...zs) / 16); z <= Math.floor(Math.max(...zs) / 16); z++) {
+      const key = x * 4096 + z;
+      if (!squares.has(key)) squares.set(key, []);
+      squares.get(key)!.push(corners);
+    }
+  }
   return (x, z) => {
     let top = -Infinity;
-    for (const [a, b, c, e] of drawn as [V3, V3, V3, V3][]) {
-      // The longest beds, far from the middle, reach less than 70 m.
-      if (Math.abs(a[0] - x) > 70 || Math.abs(a[2] - z) > 70) continue;
+    for (const [a, b, c, e] of (squares.get(square(x, z)) ?? []) as [V3, V3, V3, V3][]) {
       // The two triangles of `Sculpt.grid` share the edge from b to c.
       for (const [p, q, s] of [[a, c, b], [b, c, e]] as const) {
         const d = (q[2] - s[2]) * (p[0] - s[0]) + (s[0] - q[0]) * (p[2] - s[2]);
@@ -8721,7 +8760,7 @@ function hillsOfEfrayim(w: Workshop): void {
     const p = onBed(pair, Math.min(1, t), 0.5);
     if (homes.every((q) => q.distanceTo(p) > 5.8)) plant(p, 0.5 + rand() * 0.4);
   });
-  oliveTrees(w, trees, greens);
+  oliveTrees(w, trees, greens, hills.userData.hill.groundAt);
   const kinds = townHouses(townJudean, townBark, townDark);
   houses.forEach(({ places, tones }, i) => repeated(w, 'houses of the town', places, kinds[i]!, undefined, { shadow: null, traits: [{ name: 'color', size: 3, values: Float32Array.from(tones) }] }));
 }
