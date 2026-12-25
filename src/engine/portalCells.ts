@@ -518,7 +518,7 @@ export class PortalVisibilityGraph {
       const scale = existing ? 1 : s;
       for (const bays of [2, 3] as const) {
         const gate = bays === 2 ? HERODIAN_AMOS.doubleGate : HERODIAN_AMOS.tripleGate;
-        const layout = huldahLayout(existing, bays, existing ? -20.5 : bays === 2 ? this.doubleLandingY : this.tripleLandingY);
+        const layout = huldahLayout(existing, bays);
         const world = new THREE.Matrix4().makeRotationY(HERODIAN_WALLS_AMOS.southYaw)
           .scale(new THREE.Vector3().setScalar(scale)).setPosition(amosPtToWorld(gate[0], 0, gate[1], scale));
         const point = (u: number, y: number, d: number) => new THREE.Vector3(u, y, d).applyMatrix4(world);

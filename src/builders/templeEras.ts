@@ -25,16 +25,27 @@ import { AMAH, ARON, KIYOR, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, SHULCHAN
 import { ERA_LAYOUT, SECOND_TEMPLE_TREADS, SECOND_TEMPLE_TREADS_EVEN, SECOND_TEMPLE_TREADS_FOUR_FLIGHTS, SECOND_TEMPLE_TREADS_R_YEHUDAH } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import {
+  CISTERN_8,
+  EAST_WALL_SURVEY,
+  GREAT_STREET,
   HERODIAN_AMOS,
   HERODIAN_SURVEY,
   HERODIAN_WALLS_AMOS,
   HERODIAN_WORLD_METERS,
+  MOUNT_DECK,
+  WESTERN_GATE_OPENING,
+  WILSON_ARCH,
+  cistern8Plan,
+  lowerStreetRuns,
+  mountLevels,
   pointDist,
   segmentBearing,
+  upperStreetRuns,
+  westernGateStair,
   type Point2,
 } from '../data/herodianMount';
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
-import { AMAH_STANDARDS } from '../data/units';
+import { AMAH_STANDARDS, templeAmosToWorldMeters } from '../data/units';
 import { EZRA_MOKED_ROOMS, MOKED_TURN, RISHON_VEIL_X } from '../data/eraLayout';
 import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
@@ -59,7 +70,8 @@ import { buildArea, registerInteriorEnvMaterial } from './templeArchitecture';
 import { addMacroVariation, applyBoxUV, disposeMaps } from '../materials/textures';
 import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
 import { buildSecondTempleArchaeology } from './secondTempleArchaeology';
-import { buildHuldahInterior, huldahLayout } from './huldahInteriors';
+import { buildHuldahInterior, huldahLayout, huldahSill } from './huldahInteriors';
+import { southernSteps } from './southernFlights';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
 import {
   GLSL_NOISE,
@@ -13314,15 +13326,18 @@ const SE_VAULTS_AMOS = {
   height: 9.0 / AMAH,
 } as const;
 
-/** Subterranean Cistern No. 8 ("The Great Sea"): xWorld ∈ [-28, 6] m, zWorld ∈ [170, 206] m. */
+/** Subterranean Cistern No. 8 ("The Great Sea"), north of the Royal Stoa and just outside the 500 × 500 square. */
 const CISTERN_8_AMOS = {
-  x0: -28 / AMAH,
-  x1: 6 / AMAH,
-  z0: 170 / AMAH,
-  z1: 206 / AMAH,
-  floorY: -13.0 / AMAH,
-  ceilingY: -3.0 / AMAH,
+  x0: CISTERN_8.x0 / AMAH,
+  x1: CISTERN_8.x1 / AMAH,
+  z0: CISTERN_8.z0 / AMAH,
+  z1: CISTERN_8.z1 / AMAH,
+  floorY: -CISTERN_8.depth / AMAH,
+  ceilingY: -CISTERN_8.roof / AMAH,
 } as const;
+
+/** Surveyed heights on Herod's Mount, in metres, with the court at 0. */
+const SHENI_LEVEL = mountLevels(MOUNT_DECK.sheni);
 
 /**
  * Full-depth Herodian retaining walls & trapezoidal esplanade (~488 × 280 m), aligned 1-to-1 with
@@ -13332,7 +13347,6 @@ const CISTERN_8_AMOS = {
 function herodianPlatformAndWalls(w: Workshop): void {
   const { kit: k, m } = w;
   const { nw, ne, se, sw, bend, robinson, wilson, shushan, tadi, doubleGate, tripleGate, perimeter } = HERODIAN_AMOS;
-  const { doubleGate: doubleM, tripleGate: tripleM } = HERODIAN_WORLD_METERS;
   const foundation = HERODIAN_SURVEY.foundationAmos;
 
   // Inset the retaining-plinth polygon slightly toward its centroid so overlay walls never z-fight.
@@ -13366,13 +13380,17 @@ function herodianPlatformAndWalls(w: Workshop): void {
       .translate(0, y0, 0);
 
   // 1. Massive Herodian ashlar retaining plinth down to bedrock (-64 m = -133.3 amos).
-  // Recess the southern 175-amah (~84 m) subterranean gallery behind the Double & Triple Huldah Gates,
-  // SE Herodian Subterranean Vaults, and Cistern No. 8 so every tunnel and vault stays 100% hollow inside.
+  // Recess the southern 175-amah (~84 m) subterranean gallery behind the Double & Triple Huldah Gates and the
+  // SE Herodian Subterranean Vaults so every tunnel and vault stays 100% hollow inside. Cistern No. 8 has its own shaft in the
+  // rock. The shell of the cistern stands 0.1 into the sides of that shaft.
   const plinthPts = perimeter.map((p) => inset(p, 0.22));
   const [pNW, pNE, pSE, pSW, pBend] = plinthPts as [Point2, Point2, Point2, Point2, Point2];
   const pSEin = slideAlong(pSE, pNE, 175);
   const pSWin = slideAlong(pSW, pBend, 175);
-  k.add(m.limestone, extrudeY([pNW, pNE, pSEin, pSWin, pBend], foundation, -1.5));
+  const { x0: c8x0, x1: c8x1, z0: c8z0, z1: c8z1 } = CISTERN_8_AMOS;
+  k.add(m.limestone, extrudeY([pNW, pNE, pSEin, pSWin, pBend], foundation, -1.5, [
+    [[c8x0 - 2.1, c8z1 + 2.1], [c8x1 + 2.1, c8z1 + 2.1], [c8x1 + 2.1, c8z0 - 2.1], [c8x0 - 2.1, c8z0 - 2.1]],
+  ]));
 
   // East & west retaining skins closing the 175-amah southern subterranean gallery cleanly
   const closeSkirt = (a: Point2, b: Point2): void => {
@@ -13390,15 +13408,15 @@ function herodianPlatformAndWalls(w: Workshop): void {
   const bayPitch = 5.4 / AMAH;
   const archR = 2.2 / AMAH;
   const archTop = (5.2 + 2.2) / AMAH;
-  const gateAperture = (gateAmos: Point2, gateMeters: Point2, arches: number) => {
+  const gateAperture = (gateAmos: Point2, arches: number) => {
     const u = project(pSW, pSE, gateAmos);
     const half = ((arches - 1) * bayPitch) / 2 + archR;
-    const y0 = (terrainHeightAt(gateMeters[0], gateMeters[1] + 12) + 1.1 + 6.5) / AMAH;
+    const y0 = huldahSill('sheni') / AMAH;
     return { a: u - half, b: u + half, y0, y1: y0 + archTop };
   };
   const southHoles = [
-    gateAperture(doubleGate, doubleM, 2),
-    gateAperture(tripleGate, tripleM, 3),
+    gateAperture(doubleGate, 2),
+    gateAperture(tripleGate, 3),
   ].sort((p, q) => p.a - q.a);
   // Single continuous southern wall face with rectangular gate holes (no vertical coplanar split seams above jambs).
   const southWall = new THREE.Shape()
@@ -13419,11 +13437,12 @@ function herodianPlatformAndWalls(w: Workshop): void {
   }
   sf.cut(m.limestone, southWall, -1.6, 0, 1);
 
-  // Esplanade deck holes matching the exact northern Huldah Tunnel Exit stairwells (d = -82.0..-63.6 from south wall)
+  // Esplanade deck holes matching the exact northern Huldah Tunnel Exit stairwells, `exit`..`shaft` of their layout.
   const cosS = Math.cos(southYaw), sinS = Math.sin(southYaw);
+  const { shaft: wellSouth, exit: wellNorth } = huldahLayout(false, 2);
   const exitHole = (gateAmos: Point2, hw: number): readonly Point2[] => {
     const pt = (u: number, d: number): Point2 => [gateAmos[0] + u * cosS + d * sinS, gateAmos[1] - u * sinS + d * cosS];
-    return [pt(-hw, -63.6), pt(hw, -63.6), pt(hw, -82.0), pt(-hw, -82.0)];
+    return [pt(-hw, wellSouth / AMAH), pt(hw, wellSouth / AMAH), pt(hw, wellNorth / AMAH), pt(-hw, wellNorth / AMAH)];
   };
   const doubleClearHalf = 0.5 * bayPitch + archR;
   const tripleClearHalf = bayPitch + archR;
@@ -13662,9 +13681,9 @@ function herodianChuldahGates(w: Workshop): void {
   };
 
   const buildPortalAndSteps = (
-    gateAmos: Point2, gateMeters: Point2, arches: 2 | 3, stepWidthMeters: number,
+    gateAmos: Point2, gateMeters: Point2, arches: 2 | 3,
   ): void => {
-    const landingY = (terrainHeightAt(gateMeters[0], gateMeters[1] + 12) + 1.1 + 6.5) / AMAH;
+    const landingY = huldahSill('sheni') / AMAH;
     const f = new Face(k, [gateAmos[0], landingY, gateAmos[1]], yaw);
     const clearHalf = ((arches - 1) * bayPitch) / 2 + archR;
     const wallThick = 2.0;
@@ -13688,12 +13707,12 @@ function herodianChuldahGates(w: Workshop): void {
       for (const s of signs) f.box(m.shish, bay.c + s * (bay.r + pierHalf) - pierHalf, bay.c + s * (bay.r + pierHalf) + pierHalf, 0, bay.spring, 1.345, 1.8);
     }
     // Flush stone threshold floor bridging Southern Steps landing cleanly through the portal bays into the tunnel
-    f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 2.0);
+    f.box(m.limestone, -clearHalf - 0.4, clearHalf + 0.4, -2.5, -0.06, -1.95, 0.1);
     // The marble meets the flagstones of the hall, which begin at d = -1.8.
-    f.box(m.shish, -clearHalf - 0.3, clearHalf + 0.3, -0.18, 0.02, -1.81, 2.0);
+    f.box(m.shish, -clearHalf - 0.3, clearHalf + 0.3, -0.18, 0.02, -1.81, 0.1);
 
-    const interior = huldahLayout(false, arches, landingY * AMAH);
-    // Reuse the exact terrain sample for the visibility graph's sloping vault.
+    const interior = huldahLayout(false, arches);
+    // The visibility graph reads the thresholds of these gates here.
     (w.group.userData.huldahLandings ??= [])[arches - 2] = landingY * AMAH;
     const tunnel = buildHuldahInterior(interior, gateMeters, yaw, {
       material: (mat) => { w.ownMaterial(mat); },
@@ -13713,52 +13732,31 @@ function herodianChuldahGates(w: Workshop): void {
     f.course(m.shish, halfSpan + 1.5, portalH + 1.2, portalH + 2.1, -1.6, 1.55, 0.45);
     f.course(m.shish, halfSpan + 1.5, portalH + 2.1, portalH + 2.9, -1.6, 1.55, 0.9);
 
-    // Broad alternating narrow/wide Ma'alos Har HaBayis Southern Steps descending smoothly into the Ophel hillside
-    const stepHalf = (stepWidthMeters / AMAH) / 2;
-    const dropBase = 34;
-    // Broad top landing terrace flush with the portal threshold (y = 0) before the descent begins
-    f.box(m.limestone, -stepHalf, stepHalf, -dropBase, -0.18, 0.1, 2.05);
-    f.box(m.shish, -stepHalf, stepHalf, -0.18, 0.02, 0.1, 2.05);
-    let d = 2.0;
-    const outerSteps = 20;
-    const stepTreads = Array.from({ length: outerSteps }, (_, idx) => ((idx + 1) % 2 ? 0.68 : 1.14) / AMAH);
-    const stepFootD = d + stepTreads.reduce((sum, tread) => sum + tread, 0);
-    const cosYaw = Math.cos(yaw);
-    const sinYaw = Math.sin(yaw);
-    const sampleStepFootLocalY = (u: number): number =>
-      terrainHeightAt(
-        (gateAmos[0] + u * cosYaw + stepFootD * sinYaw) * AMAH,
-        (gateAmos[1] - u * sinYaw + stepFootD * cosYaw) * AMAH,
-      ) / AMAH - landingY;
-    // Sample west, center, and east along the bottom riser so all 20 steps sit cleanly proud of graded terrain.
-    const footTerrainLocalY = Math.max(
-      sampleStepFootLocalY(-stepHalf),
-      sampleStepFootLocalY(0),
-      sampleStepFootLocalY(stepHalf),
-    ) + 0.18;
-    for (let i = 1; i <= outerSteps; i++) {
-      const tread = stepTreads[i - 1]!; // 20 steps span ~37.9 amos -> ends at d ≈ 39.9, clear of Ophel mikva'os
-      const top = (i / outerSteps) * footTerrainLocalY;
-      f.box(m.limestone, -stepHalf, stepHalf, -dropBase, top - 0.18, d, d + tread + 0.08);
-      f.box(m.shish, -stepHalf, stepHalf, top - 0.18, top + 0.02, d, d + tread + 0.08);
-      // Sloped flanking cheek parapets following the step flight cleanly
+    // The Southern Steps, Ma'alos Har HaBayis: narrow and broad treads by turns, down to the Ophel hillside. The walker stands on
+    // the same `southernSteps`, so no stone reaches out over a tread or past a parapet.
+    const steps = southernSteps('sheni', arches, terrainHeightAt);
+    const stepHalf = steps.width / AMAH / 2;
+    const cheek = steps.cheek!;
+    const course = (u0: number, u1: number, d0: number, d1: number, top: number, veneer: number): void => {
+      const [from, to] = [d0 / AMAH, d1 / AMAH];
+      const bottom = Math.min(steps.base(d0), steps.base(d1)) / AMAH - landingY;
+      f.box(m.limestone, u0, u1, bottom, top - veneer, from, to);
+      f.box(m.shish, u0, u1, top - veneer, top, from, to);
+    };
+    for (const { d0, d1, y } of [{ d0: 0.1 * AMAH, d1: steps.start, y: steps.landing }, ...steps.treads]) {
+      const top = y / AMAH - landingY;
+      course(-stepHalf, stepHalf, d0, d1, top, 0.2);
+      if (d0 > steps.end - 1e-6) continue;
+      // Stepped parapets on both sides of the flight, with a marble coping
       for (const s of signs) {
-        const cx0 = s * (stepHalf + 1.2) - 1.2;
-        const cx1 = cx0 + 2.4;
-        f.box(m.limestone, cx0, cx1, -dropBase, top + 1.6, d, d + tread + 0.08);
-        f.box(m.shish, cx0 - 0.15, cx1 + 0.15, top + 1.6, top + 2.05, d - 0.05, d + tread + 0.12);
+        const outer = s * (stepHalf + cheek.wide / AMAH);
+        course(Math.min(s * stepHalf, outer), Math.max(s * stepHalf, outer), d0, d1, top + cheek.rise / AMAH, 0.45);
       }
-      d += tread;
-    }
-    // Top landing cheek parapets
-    for (const s of signs) {
-      const cx0 = s * (stepHalf + 1.2) - 1.2;
-      const cx1 = cx0 + 2.4;
-      f.box(m.limestone, cx0, cx1, -dropBase, 1.6, 0.1, 2.1);
-      f.box(m.shish, cx0 - 0.15, cx1 + 0.15, 1.6, 2.05, 0.05, 2.15);
     }
 
-    // Northern Exit Stairwell & Open Barrel-Vaulted Limestone Hood emerging onto Har HaBayis (d = -82.0..-63.6)
+    // Northern exit stairwell. A barrel-vaulted hood stands over its south end. The long gentle flight beyond lies open,
+    // between balustrades.
+    const hoodEndD = shaftStartD - 18.4;
     const shaftFloorY = interior.profile(interior.shaft) / AMAH - landingY;
     const hoodSpring = yTarget + 7.6;
     const hoodRise = 4.8;
@@ -13770,20 +13768,20 @@ function herodianChuldahGates(w: Workshop): void {
       const u1 = s < 0 ? -clearHalf + 0.02 : outerHalf + 0.02;
       f.box(m.limestone, u0, u1, shaftFloorY - 2.6, yTarget + 0.05, exitD - 0.02, shaftStartD + 0.06);
     }
-    // Barrel-vaulted coursed ashlar hood above the open esplanade stairwell, wide open to daylight at north portal (d = -82.0)
-    f.cut(m.ashlar, vaultArch(clearHalf, outerHalf, yTarget, hoodSpring, hoodRise, hoodTop, 14), exitD, shaftStartD, 1);
-    f.box(m.shish, -outerHalf - 0.55, outerHalf + 0.55, hoodTop, hoodTop + 0.72, exitD - 0.5, shaftStartD + 0.5);
+    // Barrel-vaulted coursed ashlar hood above the open esplanade stairwell, wide open to daylight at its north portal
+    f.cut(m.ashlar, vaultArch(clearHalf, outerHalf, yTarget, hoodSpring, hoodRise, hoodTop, 14), hoodEndD, shaftStartD, 1);
+    f.box(m.shish, -outerHalf - 0.55, outerHalf + 0.55, hoodTop, hoodTop + 0.72, hoodEndD - 0.5, shaftStartD + 0.5);
     // Mid-wall molded belt course along outer side walls and solid south gable (keeps north portal wide open).
     for (const s of signs) {
       const bx0 = s < 0 ? -outerHalf - 0.32 : clearHalf + 0.02;
       const bx1 = s < 0 ? -clearHalf - 0.02 : outerHalf + 0.32;
-      f.box(m.shish, bx0, bx1, yTarget + 7.2, yTarget + 7.62, exitD - 0.25, shaftStartD + 0.35);
+      f.box(m.shish, bx0, bx1, yTarget + 7.2, yTarget + 7.62, hoodEndD - 0.25, shaftStartD + 0.35);
     }
     f.box(m.shish, -outerHalf - 0.32, outerHalf + 0.32, yTarget + 7.2, yTarget + 7.62, shaftStartD - 0.22, shaftStartD + 1.52);
-    f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.42, 14), exitD - 0.42, exitD + 0.02, 1);
+    f.cut(m.shish, vaultRib(clearHalf, hoodSpring, hoodRise, 0.42, 14), hoodEndD - 0.42, hoodEndD + 0.02, 1);
     // Corner pilasters framing the exit hood walls against the flat esplanade.
     for (const s of signs) {
-      for (const pz of [exitD + 0.4, shaftStartD - 0.4]) {
+      for (const pz of [hoodEndD + 0.4, shaftStartD - 0.4]) {
         const px0 = s < 0 ? -outerHalf - 0.28 : outerHalf - 0.65;
         const px1 = s < 0 ? -outerHalf + 0.65 : outerHalf + 0.28;
         f.box(m.shish, px0, px1, yTarget, hoodTop, pz - 0.55, pz + 0.55);
@@ -13791,13 +13789,13 @@ function herodianChuldahGates(w: Workshop): void {
     }
     // South gable back wall of the exit hood strictly ABOVE the esplanade deck underside (yTarget - 1.55) — OPEN below into tunnel!
     f.box(m.ashlar, -outerHalf, outerHalf, yTarget - 1.55, hoodTop, shaftStartD - 0.2, shaftStartD + 1.35);
-    // Flanking esplanade parapet balustrades guiding pilgrims northward onto Har HaBayis (d = -96.0..-82.0)
+    // Balustrades beside the open flight, each with an end post at the stairhead on Har HaBayis
     for (const s of signs) {
       const u0 = s < 0 ? -outerHalf : clearHalf;
       const u1 = s < 0 ? -clearHalf : outerHalf;
-      f.box(m.ashlar, u0, u1, yTarget, yTarget + 3.4, exitD - 14.0, exitD);
-      f.box(m.shish, u0 - 0.15, u1 + 0.15, yTarget + 3.4, yTarget + 3.85, exitD - 14.3, exitD + 0.1);
-      f.box(m.shish, u0 - 0.25, u1 + 0.25, yTarget, yTarget + 4.3, exitD - 15.8, exitD - 14.0);
+      f.box(m.ashlar, u0, u1, yTarget, yTarget + 3.4, exitD - 1.0, hoodEndD);
+      f.box(m.shish, u0 - 0.15, u1 + 0.15, yTarget + 3.4, yTarget + 3.85, exitD - 1.0, hoodEndD + 0.1);
+      f.box(m.shish, u0 - 0.25, u1 + 0.25, yTarget, yTarget + 4.3, exitD - 2.8, exitD - 1.0);
     }
 
     fine(w, `chuldah-carving-${arches}`, 95, (kit) => {
@@ -13807,8 +13805,8 @@ function herodianChuldahGates(w: Workshop): void {
     });
   };
 
-  buildPortalAndSteps(doubleGate, doubleM, 2, 62);
-  buildPortalAndSteps(tripleGate, tripleM, 3, 24);
+  buildPortalAndSteps(doubleGate, doubleM, 2);
+  buildPortalAndSteps(tripleGate, tripleM, 3);
 
   const mikvaosGroup = tagSource(new THREE.Group(), 'ophel_beis_hamikvaos');
   mikvaosGroup.name = 'ophel-pilgrim-mikvaos';
@@ -13845,6 +13843,16 @@ function herodianChuldahGates(w: Workshop): void {
         const y = grade((column / 5 - 1) * (hw + rim + 1.1), (row / 6 - 1) * (hl + rim + 1.1));
         high = Math.max(high, y);
         low = Math.min(low, y);
+      }
+    }
+    // The baths grow with the amah and the hill does not, so the skirt goes under the ground at every amah.
+    for (const u of [-1, 1]) {
+      for (const d of [-hl - rim - 1.1, hl + rim + 1.1, hl + rim + 12.3]) {
+        const [x, z] = [wx + u * (hw + rim + 1.1) * cosS + d * sinS, wz - u * (hw + rim + 1.1) * sinS + d * cosS];
+        for (const { meters } of Object.values(AMAH_STANDARDS)) {
+          const [gx, , gz] = templeAmosToWorldMeters(x, 0, z, meters / AMAH);
+          low = Math.min(low, terrainHeightAt(gx, gz) / meters);
+        }
       }
     }
     const gy = high + depth + 0.15;
@@ -13985,7 +13993,7 @@ function robinsonsArch(w: Workshop): void {
   const span = 31.5;
   const archMidD = span / 2;
   const archR = 14.2;
-  const springY = -18.5;
+  const springY = SHENI_LEVEL.robinsonSpring / AMAH;
   // Build the main vault along D (rotated 90° around Y in local Face coords so arch spans along +Z = WEST)
   const mainArch = new THREE.ExtrudeGeometry(
     archedOutline(-span / 2, span / 2, -26, -0.6, [{ c: 0, r: archR, spring: springY }]),
@@ -14089,31 +14097,14 @@ function robinsonsArch(w: Workshop): void {
   // jerusalemCity.ts ends PILGRIMAGE_PATH exactly at u=60.48 m,
   // d=8.5 m. Keep its 8.6 m carriageway centred through the last tread.
   const centre = 8.5 / AMAH;
-  const east = centre - 4.3 / AMAH, west = centre + 4.3 / AMAH;
-  const lowerStreetY = -70;
-  const southCos = Math.cos(yaw), southSin = Math.sin(yaw);
-  const southGround = (uu: number, d: number): number =>
-    terrainHeightAt((robinson[0] + uu * southCos + d * southSin) * AMAH, (robinson[1] - uu * southSin + d * southCos) * AMAH) / AMAH;
-  for (let u = -244; u < 126; u += 2) {
-    let y: number;
-    if (u < -38) {
-      const baseY = upperStreetY + Math.ceil((-38 - u) / 4) * 0.54;
-      const gMax = Math.max(southGround(u + 1, 0.2), southGround(u + 1, centre), southGround(u + 1, pierD0));
-      const need = gMax + 0.85;
-      y = need <= baseY ? baseY : upperStreetY + Math.ceil((need - upperStreetY) / 0.54) * 0.54;
-    } else if (u < 46) {
-      y = upperStreetY;
-    } else {
-      const slopeY = lerp(upperStreetY, lowerStreetY, Math.min(1, (u - 44) / 64));
-      const gMax = Math.max(southGround(u + 1, 0.2), southGround(u + 1, centre), southGround(u + 1, pierD0));
-      y = Math.max(slopeY, gMax + 0.85);
-    }
+  const { east, west, wilson: wilsonStreetY } = GREAT_STREET;
+  // The walker goes on the same courses.
+  for (const { u0: u, y, end } of lowerStreetRuns(terrainHeightAt)) {
     const channel = u >= -8 && u < 42;
     const floor = channel ? y - 3.8 : y - 0.42;
     // The cistern mouths occupy a single paving course apiece. Continue
     // their openings through the sidewalk and its bedding to the lower bed.
     const mouth = u === -6 ? 4.4 : u === 32 ? 29.2 : undefined;
-    const end = u >= 110 ? 50 : pierD0;
     f.box(m.limestone, u, u + 2, -94, floor, 0.2, end);
     if (channel) {
       for (const side of signs) {
@@ -14169,8 +14160,7 @@ function robinsonsArch(w: Workshop): void {
 
   // Northern extension of the Great Tyropoeon Street: run flush from u = -244 past HERODIAN_AMOS.bend
   // (-253.52) and straight beneath Wilson's Arch (wilson at u = -260.35, clear opening d = 2.4..29.6).
-  const wilsonStreetY = upperStreetY + Math.ceil((-38 - -244) / 4) * 0.54; // -34.92 amos
-  for (let u = -274; u < -244; u += 2) {
+  for (let u: number = GREAT_STREET.wilsonNorth; u < GREAT_STREET.north; u += 2) {
     const underWilson = u < -246;
     const eastEdge = underWilson ? 2.4 : 0.2;
     const westEdge = underWilson ? 29.6 : pierD0;
@@ -14190,14 +14180,8 @@ function robinsonsArch(w: Workshop): void {
   // Western Stone Master Course and Warren's Gate, ending at a dressed plaza against Antonia's south scarp.
   const { bend } = HERODIAN_AMOS;
   const upYaw = HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI; // +u = SOUTH, -u = NORTH, +d = OUTWARD WEST
-  const upCos = Math.cos(upYaw), upSin = Math.sin(upYaw);
   const fUp = new Face(k, [bend[0], 0, bend[1]], upYaw);
-  const upGround = (u: number, d: number): number =>
-    terrainHeightAt((bend[0] + u * upCos + d * upSin) * AMAH, (bend[1] - u * upSin + d * upCos) * AMAH) / AMAH;
-  const upStartU = -22.5;
-  const upEndU = -714; // meets Antonia's battered south scarp (-708.5..-713.1 at y = -34.92)
-  const plazaStartU = -674;
-  const plazaWidth = 42.0;
+  const { upperStart: upStartU, upperEnd: upEndU, plazaWidth } = GREAT_STREET;
 
   // Dressed north-portal threshold band closing the 1.32° kink exiting Wilson's Arch (zero gap, zero z-fighting).
   fUp.box(m.limestone, upStartU, -20.4, -55, wilsonStreetY - 0.42, 2.0, 29.1);
@@ -14205,35 +14189,7 @@ function robinsonsArch(w: Workshop): void {
   fUp.box(m.ashlar, upStartU, -20.4, wilsonStreetY + 0.14, wilsonStreetY + 0.56, 2.0, 2.6);
   fUp.box(m.ashlar, upStartU, -20.4, wilsonStreetY + 0.14, wilsonStreetY + 0.56, 28.5, 29.1);
 
-  interface StreetRun { u0: number; u1: number; y: number; end: number; gMin: number; gWest: number }
-  const upRuns: StreetRun[] = [];
-  const upQuantY = (u: number, end: number): { y: number; gMin: number; gWest: number } => {
-    const g0 = upGround(u, 0.25);
-    const gMid = upGround(u, (0.25 + end) * 0.5);
-    const gWest = upGround(u, end);
-    const gMax = Math.max(g0, gMid, gWest);
-    const gMin = Math.min(g0, gMid, gWest);
-    const need = gMax + 0.85;
-    const y = need <= wilsonStreetY ? wilsonStreetY : wilsonStreetY + Math.ceil((need - wilsonStreetY) / 0.54) * 0.54;
-    return { y, gMin, gWest };
-  };
-  for (let u1 = upStartU; u1 > upEndU; u1 -= 4) {
-    const u0 = Math.max(upEndU, u1 - 4);
-    const end = u0 < plazaStartU ? plazaWidth : pierD0;
-    const a = upQuantY(u1, end);
-    const b = upQuantY(u0, end);
-    const y = Math.max(a.y, b.y);
-    const gMin = Math.min(a.gMin, b.gMin);
-    const gWest = Math.min(a.gWest, b.gWest);
-    const prev = upRuns[upRuns.length - 1];
-    if (prev && prev.y === y && prev.end === end) {
-      prev.u0 = u0;
-      prev.gMin = Math.min(prev.gMin, gMin);
-      prev.gWest = Math.min(prev.gWest, gWest);
-    } else {
-      upRuns.push({ u0, u1, y, end, gMin, gWest });
-    }
-  }
+  const upRuns = upperStreetRuns(terrainHeightAt);
   for (let i = 0; i < upRuns.length; i++) {
     const r = upRuns[i]!;
     const bedBottom = Math.min(r.gMin - 6, r.y - 10);
@@ -14437,8 +14393,28 @@ function cofferedDoubleDoor(
 }
 
 /**
+ * The landing before a gate high in the Western Wall, and the stair along the foot of the wall down to the sidewalk
+ * (`westernGateStair`). It stays on the sidewalk and leaves the carriageway open.
+ */
+function stairAlongWall(f: Face, m: Workshop['m'], stair: ReturnType<typeof westernGateStair>): void {
+  const { half, landing, foot, treads, wall, inner, outer, parapet: rise } = stair;
+  const bed = foot - 4;
+  const parapet = (u0: number, u1: number, d0: number, d1: number, y: number): void => {
+    f.box(m.ashlar, u0, u1, bed, y + rise - 0.3, d0, d1);
+    f.box(m.shish, u0, u1, y + rise - 0.3, y + rise, d0, d1);
+  };
+  for (const { u0, u1, y } of [{ u0: -half, u1: half, y: landing }, ...treads]) {
+    f.box(m.ashlar, u0, u1, bed, y - 0.12, wall, inner);
+    f.box(m.pave, u0, u1, y - 0.12, y, wall, inner);
+    parapet(u0, u1, inner, outer, y);
+  }
+  parapet(half, half + 1.1, wall, outer, landing);
+}
+
+/**
  * Barclay's Gate on the Herodian Western Wall (82.0 m north of SW corner, [-160.82, 166.42] m):
- * clear 5.06 × 8.80 m portal opening crowned by a monolithic 7.20 × 2.10 m marginal-drafted lintel.
+ * clear 5.06 × 8.80 m portal opening crowned by a monolithic 7.20 × 2.10 m marginal-drafted lintel, its underside 6.6 m
+ * below the court.
  * Sealed with recessed bronze-clad Herodian leaves so the retaining plinth stays watertight.
  */
 function barclaysGate(w: Workshop): void {
@@ -14447,45 +14423,18 @@ function barclaysGate(w: Workshop): void {
   // westLowerYaw + Math.PI: +u = SOUTH, +d = OUTWARD WEST (-X), -d = INWARD EAST (+X)
   const f = new Face(k, [pos[0], 0, pos[1]], HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI);
 
-  // Align sill cleanly with the terraced Tyropoeon Street rising north of Robinson's Arch (staying above real terrain)
-  const streetSill = -50.04;
-  const barYaw = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI;
-  const barCos = Math.cos(barYaw), barSin = Math.sin(barYaw);
-  const barMaxG = Math.max(
-    terrainHeightAt((pos[0] + 0.2 * barSin) * AMAH, (pos[1] + 0.2 * barCos) * AMAH) / AMAH,
-    terrainHeightAt((pos[0] + 8.5 / AMAH * barSin) * AMAH, (pos[1] + 8.5 / AMAH * barCos) * AMAH) / AMAH,
-    terrainHeightAt((pos[0] + 31.5 * barSin) * AMAH, (pos[1] + 31.5 * barCos) * AMAH) / AMAH,
-  );
-  const barLocalStreetY = barMaxG + 0.85 <= streetSill
-    ? streetSill
-    : -63 + Math.ceil((barMaxG + 0.85 - -63) / 0.54) * 0.54;
-  const sill = Math.max(streetSill, barLocalStreetY + 0.40);
+  const sill = SHENI_LEVEL.barclaySill / AMAH;
   const hw = (5.06 / 2) / AMAH; // 5.27 amos
-  const openH = 8.80 / AMAH; // 18.33 amos
+  const openH = WESTERN_GATE_OPENING.barclay / AMAH; // 18.33 amos
   const lintelHW = (7.20 / 2) / AMAH; // 7.50 amos
   const lintelH = 2.10 / AMAH; // 4.375 amos
   const lintelTop = sill + openH + lintelH;
   // Push frame, lintel boss & recessed bronze leaves proud of the Herodian retaining wall courses.
   const off = 0.28;
 
-  // Threshold & broad dressed landing apron meeting the Tyropoeon Street east sidewalk (d = 0.72..8.23) cleanly.
-  f.box(m.shish, -hw - 1.1, hw + 1.1, sill - 4.0, sill, -0.4, 4.4);
-  f.box(m.pave, -hw - 0.9, hw + 0.9, sill - 0.06, sill + 0.04, 0.72 + off, 4.35);
-  // Two gentle stepped limestone transition courses bridging out to the east sidewalk curb edge (d = 8.23).
-  for (let i = 0; i < 2; i++) {
-    const d0 = 4.4 + i * 1.9;
-    const d1 = d0 + 1.92;
-    const stepY = sill - (i + 1) * 0.18;
-    f.box(m.ashlar, -hw - 1.1, hw + 1.1, sill - 4.0, stepY, d0, d1);
-    f.box(m.pave, -hw - 0.95, hw + 0.95, stepY - 0.06, stepY + 0.04, d0, d1);
-  }
-  // Low flanking threshold cheek curbs framing the portal apron without obstructing north/south sidewalk flow.
-  for (const s of signs) {
-    const cu0 = s < 0 ? -hw - 1.25 : hw + 0.85;
-    const cu1 = s < 0 ? -hw - 0.85 : hw + 1.25;
-    f.box(m.ashlar, cu0, cu1, sill - 0.4, sill + 1.15, 0.48 + off, 4.4);
-    f.box(m.shish, cu0 - 0.08, cu1 + 0.08, sill + 1.15, sill + 1.38, 0.44 + off, 4.46);
-  }
+  f.box(m.shish, -hw - 0.9, hw + 0.9, sill - 4.0, sill + 0.08, -0.4, 0.95);
+  // The terraced Tyropoeon Street passes well below the sill.
+  stairAlongWall(f, m, westernGateStair('barclay', terrainHeightAt));
   // Flanking Herodian drafted ashlar jamb piers (proud of retaining wall face)
   for (const s of signs) {
     const j0 = s < 0 ? -hw - 1.25 : hw;
@@ -14513,9 +14462,9 @@ function westernStoneMasterCourse(w: Workshop): void {
   // westUpperYaw + Math.PI: +u = SOUTH, -u = NORTH, +d = OUTWARD WEST (-X)
   const f = new Face(k, [wilson[0], 0, wilson[1]], HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI);
 
-  const courseY0 = -18.5 / AMAH; // -38.54 amos
+  const courseY1 = SHENI_LEVEL.westernStoneTop / AMAH;
   const courseH = 3.30 / AMAH; // 6.875 amos
-  const courseY1 = courseY0 + courseH;
+  const courseY0 = courseY1 - courseH;
   const margin = 0.12 / AMAH;
   const seam = 0.08;
   // Sequence running north from 12.0 m north of Wilson's Arch: [southOffsetM, lengthM]
@@ -14534,7 +14483,7 @@ function westernStoneMasterCourse(w: Workshop): void {
     f.box(m.limestone, uLo + margin, uHi - margin, courseY0 + margin, courseY1 - margin, 0.12, 0.50);
   }
   // Grounded stone apron ledge running beneath the master course into bedrock
-  f.box(m.ashlar, -48.0 / AMAH, -11.6 / AMAH, courseY0 - 6.0, courseY0, -0.35, 0.32);
+  f.box(m.ashlar, -48.0 / AMAH, -11.6 / AMAH, courseY0 - 11.0, courseY0, -0.35, 0.32);
 }
 
 /**
@@ -14548,8 +14497,8 @@ function warrensGate(w: Workshop): void {
   const f = new Face(k, [warren[0], 0, warren[1]], HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI);
 
   const hw = (6.0 / 2) / AMAH; // 6.25 amos half-width
-  const sill = -15.1 / AMAH; // cleanly above the -15.2 m top of the Western Stone master course
-  const openH = 7.5 / AMAH; // 15.625 amos
+  const sill = SHENI_LEVEL.warrenSill / AMAH; // just above the top of the Western Stone master course
+  const openH = WESTERN_GATE_OPENING.warren / AMAH;
   const lintelHW = (7.4 / 2) / AMAH; // 7.71 amos
   const lintelH = 1.6 / AMAH; // 3.33 amos
 
@@ -14570,47 +14519,9 @@ function warrensGate(w: Workshop): void {
   f.box(m.limestone, -lintelHW + margin, lintelHW - margin, sill + openH + margin, sill + openH + lintelH - margin, 0.56, 0.84);
   f.box(m.shish, -lintelHW - 0.18, lintelHW + 0.18, sill + openH + lintelH, sill + openH + lintelH + 0.34, -0.2, 0.72);
 
-  // Grounded dressed limestone landing & 6-step frontal stairway connecting the Great Street east sidewalk
-  // (d = 0.58..8.15, keeping the carriageway d = 8.75..26.67 100% open!) up to Warren's Gate threshold (-31.46 amos).
-  const wgYaw = HERODIAN_WALLS_AMOS.westUpperYaw + Math.PI;
-  const wgCos = Math.cos(wgYaw), wgSin = Math.sin(wgYaw);
-  const wgGround = (u: number, d: number): number =>
-    terrainHeightAt((warren[0] + u * wgCos + d * wgSin) * AMAH, (warren[1] - u * wgSin + d * wgCos) * AMAH) / AMAH;
-  const wilsonStreetY = -63 + Math.ceil((-38 - -244) / 4) * 0.54; // -34.92 amos
-  const wgMaxG = Math.max(wgGround(0, 0.25), wgGround(0, 15.875), wgGround(0, 31.5));
-  const wgNeed = wgMaxG + 0.85;
-  const localStreetY = wgNeed <= wilsonStreetY ? wilsonStreetY : wilsonStreetY + Math.ceil((wgNeed - wilsonStreetY) / 0.54) * 0.54;
-  const sidewalkY = localStreetY + 0.40;
-  const wgFooting = sidewalkY - 4.0;
-  const landD0 = 0.58;
-  const landD1 = 2.85;
-  const stairEndD = 8.15;
-  const wgHalf = hw + 1.15;
-  // Level threshold landing outside the doors (clears Master Course at d = 0.12..0.50).
-  f.box(m.ashlar, -wgHalf, wgHalf, wgFooting, sill - 0.08, landD0, landD1);
-  f.box(m.pave, -wgHalf + 0.08, wgHalf - 0.08, sill - 0.08, sill + 0.04, landD0, landD1);
-  for (const s of signs) {
-    const cu0 = s < 0 ? -wgHalf - 0.65 : wgHalf;
-    const cu1 = s < 0 ? -wgHalf : wgHalf + 0.65;
-    f.box(m.ashlar, cu0, cu1, wgFooting, sill + 1.45, landD0, landD1);
-    f.box(m.shish, cu0 - 0.08, cu1 + 0.08, sill + 1.45, sill + 1.68, landD0 - 0.04, landD1 + 0.04);
-  }
-  // Six dressed limestone treads with stepped cheek parapets following the tread slope down to sidewalkY.
-  const wgSteps = 6;
-  const wgStepD = (stairEndD - landD1) / wgSteps;
-  for (let i = 0; i < wgSteps; i++) {
-    const d0 = landD1 + i * wgStepD;
-    const d1 = landD1 + (i + 1) * wgStepD + 0.04;
-    const sy = sill - ((i + 1) / wgSteps) * Math.max(0.6, sill - sidewalkY);
-    f.box(m.ashlar, -wgHalf, wgHalf, wgFooting, sy - 0.08, d0, d1);
-    f.box(m.pave, -wgHalf + 0.08, wgHalf - 0.08, sy - 0.08, sy + 0.03, d0, d1);
-    for (const s of signs) {
-      const cu0 = s < 0 ? -wgHalf - 0.65 : wgHalf;
-      const cu1 = s < 0 ? -wgHalf : wgHalf + 0.65;
-      f.box(m.ashlar, cu0, cu1, wgFooting, sy + 1.45, d0, d1);
-      f.box(m.shish, cu0 - 0.08, cu1 + 0.08, sy + 1.45, sy + 1.68, d0 - 0.02, d1 + 0.02);
-    }
-  }
+  // The Great Street passes about 7.5 m below the sill. A stair climbs along the wall from its east sidewalk
+  // (d = 0.58..8.15, keeping the carriageway d = 8.75..26.67 open) up to Warren's Gate threshold.
+  stairAlongWall(f, m, westernGateStair('warren', terrainHeightAt));
 }
 
 /**
@@ -14684,13 +14595,22 @@ function kiponusGate(w: Workshop): void {
 
   w.about('wilsons_arch_excavations', () => {
     // --- Wilson's Arch (first monumental span over the Kotel prayer plaza) + Great Western Viaduct ---
-    const half = 14.2; // 28.4 amos = 13.6 m wide, matching Wilson's Arch (~14 m) in presentDayMount.ts:653!
-    const firstSpan = 32; // 15.4 m span right over today's Wilson's Arch
+    const half = 14.2; // The roadway is 28.4 amos = 13.6 m wide.
+    const firstSpan = 32; // from the Western Wall to the far side of the first pier
+    // The arch itself has the surveyed measures of Wilson's Arch. The roadway stands out a little on both sides, over a cornice.
+    const vaultR = WILSON_ARCH.span / 2 / AMAH;
+    const vaultHalf = WILSON_ARCH.width / 2 / AMAH;
     const wilsonVault = new THREE.ExtrudeGeometry(
-      archedOutline(-firstSpan / 2, firstSpan / 2, -66, -0.5, [{ c: 0, r: 13.6, spring: -16.5 }]),
-      { depth: half * 2, bevelEnabled: false, curveSegments: 12 },
-    ).translate(0, 0, -half).rotateY(Math.PI / 2).translate(0, 0, firstSpan / 2);
+      archedOutline(-firstSpan / 2, firstSpan / 2, -66, -0.5, [{ c: 0, r: vaultR, spring: SHENI_LEVEL.wilsonCrown / AMAH - vaultR }]),
+      { depth: vaultHalf * 2, bevelEnabled: false, curveSegments: 12 },
+    ).translate(0, 0, -vaultHalf).rotateY(Math.PI / 2).translate(0, 0, firstSpan / 2);
     f.add(m.limestone, wilsonVault);
+    for (const s of signs) {
+      for (const [out, y0, y1] of [[0.43, -1.6, -1.05], [half - vaultHalf - 0.04, -1.05, -0.5]] as const) {
+        const [u0, u1] = s < 0 ? [-vaultHalf - out, -vaultHalf] : [vaultHalf, vaultHalf + out];
+        f.box(m.shish, u0, u1, y0, y1, front, firstSpan);
+      }
+    }
 
     // Thin grounded Herodian ashlar street paving slab beneath the shaded Wilson's Arch bay
     // (castShadow = false, keeps the Tyropoeon north-south street 100% open & walkable).
@@ -14782,7 +14702,7 @@ function kiponusGate(w: Workshop): void {
           .translate(s > 0 ? half : -half - 0.3, 0, start + pitch * (i + 0.5));
         g.add(m.shish, ring);
       }
-      for (let d = start; d < start + 5 * pitch; d += 5.1) for (const s of signs) g.box(m.shish, s * half - 0.35, s * half + 0.35, -1.2, -0.5, d, d + 0.8);
+      for (let d = start + 0.12; d < start + 5 * pitch; d += 5.1) for (const s of signs) g.box(m.shish, s * half - 0.35, s * half + 0.35, -1.2, -0.5, d, d + 0.8);
     });
   });
 }
@@ -15847,8 +15767,9 @@ function borHaGadolCistern(w: Workshop, x0: number, x1: number, z0: number, z1: 
 function easternWallStraightJoint(w: Workshop): void {
   const { kit: k, m } = w;
   const { ne, se } = HERODIAN_AMOS;
-  const seam = [lerp(se[0], ne[0], 32.2 / AMAH / pointDist(se, ne)), lerp(se[1], ne[1], 32.2 / AMAH / pointDist(se, ne))] as const;
-  const bendU = (79.2 - 32.2) / AMAH;
+  const jointU = EAST_WALL_SURVEY.joint / AMAH;
+  const seam = [lerp(se[0], ne[0], jointU / pointDist(se, ne)), lerp(se[1], ne[1], jointU / pointDist(se, ne))] as const;
+  const bendU = EAST_WALL_SURVEY.bend / AMAH - jointU;
   // +U runs NORTH (se -> ne), +D points EAST (outward into Kidron Valley), u = 0 is the Straight Joint.
   const f = new Face(k, [seam[0], 0, seam[1]], HERODIAN_WALLS_AMOS.eastYaw + Math.PI);
 
@@ -15919,7 +15840,7 @@ function easternWallStraightJoint(w: Workshop): void {
     const course = block(24, ry1 - ry0 - 0.1, 0.30, bendU + 12, mid(ry0, ry1 - 0.1), 0.19);
     const pos = course.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
-      if (pos.getX(i) > bendU + 1) pos.setZ(i, pos.getZ(i) + 0.35);
+      if (pos.getX(i) > bendU + 1) pos.setZ(i, pos.getZ(i) + EAST_WALL_SURVEY.bendOut / AMAH);
     }
     course.computeVertexNormals();
     f.add(preHerod, course);
@@ -16180,10 +16101,11 @@ function seHerodianVaults(w: Workshop): void {
 }
 
 /**
- * Subterranean Cistern No. 8 ("The Great Sea" / Bahr el-Kabir, ~10,000–12,000 m³ rock-cut cavern).
- * Strictly between Double Huldah (xWorld <= -38 m) and Triple Huldah (xWorld >= 14 m).
- * Features sculpted rough-hewn bedrock walls, 6 flared native-rock support piers, descending rock-cut
- * inspection steps, calm subterranean water, and western/eastern plastered aqueduct conduit stubs.
+ * Subterranean Cistern No. 8 ("The Great Sea" / Bahr el-Kabir, a rock-cut cavern surveyed at ~9,100 m³, or two million gallons).
+ * It lies between the Royal Stoa and the 500 × 500 square, north of the way up from the Double Huldah Gate.
+ * One cross with four piers of the native rock, on the same `cistern8Plan` as the X-ray. The rock between the arms stands up to the
+ * roof. It has rough-hewn bedrock walls, rock-cut inspection steps down the north arm, calm subterranean water, and
+ * western/eastern plastered aqueduct conduit stubs.
  */
 function cistern8GreatSea(w: Workshop): void {
   const { m } = w;
@@ -16244,78 +16166,74 @@ function cistern8GreatSea(w: Workshop): void {
     pushBox(x0 - 2.2, x1 + 2.2, floorY, ceilingY + 0.6, z0 - 2.2, z0);
     pushBox(x0 - 2.2, x1 + 2.2, floorY, ceilingY + 0.6, z1, z1 + 2.2);
 
-    // Sculpted rough-hewn limestone buttresses & vaulted crown shoulders along all 4 cavern walls. A shoulder is a little
-    // wider than its buttress, and those of the long and the short walls differ in height, since they cross in the corners.
-    for (let s = 0; s < 8; s++) {
-      const zA = lerp(z0 + 1.0, z1 - 1.0, s / 8);
-      const zB = lerp(z0 + 1.0, z1 - 1.0, (s + 1) / 8);
-      const dW = 1.2 + rand() * 1.9;
-      const dE = 1.2 + rand() * 1.9;
-      pushBox(x0, x0 + dW, floorY, ceilingY - 3.0 + rand() * 1.8, zA, zB - 0.15, 0.9 + rand() * 0.16);
-      pushBox(x0, x0 + dW + 2.1, ceilingY - 3.6, ceilingY + 0.4, zA - 0.05, zB - 0.1, 0.95);
-      pushBox(x1 - dE, x1, floorY, ceilingY - 3.0 + rand() * 1.8, zA, zB - 0.15, 0.9 + rand() * 0.16);
-      pushBox(x1 - dE - 2.1, x1, ceilingY - 3.6, ceilingY + 0.4, zA - 0.05, zB - 0.1, 0.95);
-    }
-    for (let s = 0; s < 8; s++) {
-      const xA = lerp(x0 + 1.0, x1 - 1.0, s / 8);
-      const xB = lerp(x0 + 1.0, x1 - 1.0, (s + 1) / 8);
-      const dN = 1.2 + rand() * 1.8;
-      const dS = 1.2 + rand() * 1.8;
-      pushBox(xA, xB - 0.15, floorY, ceilingY - 3.0 + rand() * 1.8, z0, z0 + dN, 0.9 + rand() * 0.16);
-      pushBox(xA - 0.05, xB - 0.1, ceilingY - 3.65, ceilingY + 0.4, z0, z0 + dN + 2.1, 0.95);
-      pushBox(xA, xB - 0.15, floorY, ceilingY - 3.0 + rand() * 1.8, z1 - dS, z1, 0.9 + rand() * 0.16);
-      pushBox(xA - 0.05, xB - 0.1, ceilingY - 3.65, ceilingY + 0.4, z1 - dS - 2.1, z1, 0.95);
+    // The native rock between the arms of the cross. It runs into the shell, the floor and the roof.
+    const [arm, wide, long] = [CISTERN_8.arm / AMAH, (x1 - x0) / 2, (z1 - z0) / 2];
+    for (const sx of signs) for (const sz of signs) {
+      const [xa, xb] = [midX + sx * arm, midX + sx * (wide + 0.5)];
+      const [za, zb] = [midZ + sz * arm, midZ + sz * (long + 0.5)];
+      pushBox(Math.min(xa, xb), Math.max(xa, xb), floorY - 0.5, ceilingY + 0.7, Math.min(za, zb), Math.max(za, zb));
     }
 
-    // 6 irregular faceted native-rock support piers with flared bedrock plinths & corbelled capitals.
-    const buildRockPier = (px: number, pz: number, rBase: number, seed: number): void => {
-      const cyl = new THREE.CylinderGeometry(rBase * 0.94, rBase * 1.12, height, 11, 8, false);
-      const pos = cyl.getAttribute('position');
-      const p1 = (seed * 1.7) % (Math.PI * 2);
-      const p2 = (seed * 2.9) % (Math.PI * 2);
-      for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vy = pos.getY(i);
-        const vz = pos.getZ(i);
-        const rr = Math.hypot(vx, vz);
-        if (rr < 0.001) continue;
-        const ang = Math.atan2(vz, vx);
-        const t = (vy + height * 0.5) / height; // 0 = floor, 1 = ceiling
-        let flare = 1.0;
-        if (t < 0.24) flare += 0.52 * ((1 - t / 0.24) ** 2);
-        else if (t > 0.72) flare += 0.66 * (((t - 0.72) / 0.28) ** 2);
-        const facet = 1 + 0.12 * Math.sin(ang * 3 + p1 + t * 2.4) + 0.07 * Math.cos(ang * 5 + p2 - t * 3.1);
-        const scale = flare * facet;
-        pos.setXYZ(i, vx * scale, vy, vz * scale);
+    // Sculpted rough-hewn limestone buttresses & vaulted crown shoulders along the walls of the cross. A shoulder is a little wider
+    // than its buttress. Those that run north to south differ in height from the others, since they cross in the corners.
+    /** `n` buttresses on the wall at `face`, from `a` to `b` along it. They stand out towards `inward`. */
+    const buttresses = (alongZ: boolean, face: number, inward: number, a: number, b: number, n: number): void => {
+      const [low, top] = alongZ ? [3.6, 0.4] : [3.65, 0.45];
+      const box = (a0: number, a1: number, deep: number, y0: number, y1: number, tint: number): void => {
+        const [d0, d1] = [Math.min(face - inward * 0.1, face + inward * deep), Math.max(face - inward * 0.1, face + inward * deep)];
+        if (alongZ) pushBox(d0, d1, y0, y1, a0, a1, tint);
+        else pushBox(a0, a1, y0, y1, d0, d1, tint);
+      };
+      for (let i = 0; i < n; i++) {
+        const [from, to] = [lerp(a, b, i / n), lerp(a, b, (i + 1) / n)];
+        const deep = 1.2 + rand() * 1.8;
+        box(from, to - 0.15, deep, floorY, ceilingY - 3.0 + rand() * 1.8, 0.9 + rand() * 0.16);
+        box(from - 0.05, to - 0.1, deep + 2.1, ceilingY - low, ceilingY + top, 0.95);
       }
-      cyl.computeVertexNormals();
-      cyl.translate(px, floorY + height * 0.5, pz);
-      geos.push(bakeRock(cyl, 1.04));
     };
-    const pierLayout: readonly (readonly [number, number, number])[] = [
-      [x0 + 18, z0 + 23, 3.3], [midX - 0.5, z0 + 22, 3.6], [x1 - 18, z0 + 24, 3.2],
-      [x0 + 19, z1 - 22, 3.4], [midX + 1.0, z1 - 23, 3.5], [x1 - 19, z1 - 21, 3.2],
-    ];
-    pierLayout.forEach(([px, pz, r], idx) => buildRockPier(px, pz, r, idx + 11));
+    for (const s of signs) {
+      // The ends of the arms, then their sides. The inspection stairs take the west side of the north arm.
+      buttresses(true, midX + s * wide, -s, midZ - arm + 1, midZ + arm - 1, 4);
+      buttresses(false, midZ + s * long, -s, midX - arm + (s < 0 ? 6.2 : 1), midX + arm - 1, s < 0 ? 3 : 4);
+      for (const e of signs) {
+        buttresses(false, midZ + s * arm, -s, e < 0 ? midX - wide + 1 : midX + arm + 0.8, e < 0 ? midX - arm - 0.8 : midX + wide - 1, 2);
+        if (s < 0 && e < 0) continue;
+        buttresses(true, midX + s * arm, -s, e < 0 ? midZ - long + 1 : midZ + arm + 0.8, e < 0 ? midZ - arm - 0.8 : midZ + long - 1, 2);
+      }
+    }
 
-    // Rock-cut inspection stairs descending along the north wall down to a damp stone landing just above waterY.
+    // Four piers of the native rock, three metres across, rough-hewn, with flared plinths and corbelled heads.
+    const { piers } = cistern8Plan();
+    const pierHalf = CISTERN_8.pier.half / AMAH;
+    piers.forEach(([px, pz], idx) => {
+      const rock = new THREE.BoxGeometry(2 * pierHalf, height, 2 * pierHalf, 5, 10, 5);
+      const pos = rock.getAttribute('position');
+      const phase = (idx + 11) * 1.7;
+      for (let i = 0; i < pos.count; i++) {
+        const [vx, vy, vz] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+        const t = (vy + height * 0.5) / height; // 0 = floor, 1 = ceiling
+        const flare = t < 0.24 ? 0.18 * ((1 - t / 0.24) ** 2) : t > 0.72 ? 0.42 * (((t - 0.72) / 0.28) ** 2) : 0;
+        const hewn = 0.022 * Math.sin(vx * 1.3 + vy * 0.9 + phase) + 0.018 * Math.cos(vz * 1.6 - vy * 1.1 + phase * 0.6);
+        pos.setXYZ(i, vx * (1 + flare + hewn), vy, vz * (1 + flare + hewn));
+      }
+      rock.computeVertexNormals();
+      geos.push(bakeRock(rock.translate(midX + px / AMAH, floorY + height * 0.5, midZ + pz / AMAH), 1.04));
+    });
+
+    // Rock-cut inspection stairs descend along the west wall of the north arm to a damp stone landing just above waterY.
     const steps = 16;
-    const stairStartX = x0 + 8;
-    const stairEndX = x1 - 20;
+    const [stairX, stairZ] = [midX - arm, midZ - arm];
     const stairTopY = ceilingY - 3.0;
     const stairBotY = waterY + 0.45;
     for (let i = 0; i < steps; i++) {
-      const t0 = i / steps;
-      const t1 = (i + 1) / steps;
-      const sx0 = lerp(stairStartX, stairEndX, t0);
-      const sx1 = lerp(stairStartX, stairEndX, t1);
-      const sy = lerp(stairTopY, stairBotY, t0);
-      pushBox(sx0, sx1, floorY, sy, z0 + 2.0, z0 + 6.4, 1.06);
-      pushBox(sx0, sx1, sy, sy + 0.55, z0 + 6.0, z0 + 6.55, 0.96); // low stone edge curb
+      const [sz0, sz1] = [lerp(z0, stairZ, i / steps), lerp(z0, stairZ, (i + 1) / steps)];
+      const sy = lerp(stairTopY, stairBotY, i / steps);
+      pushBox(stairX, stairX + 4.2, floorY - 0.2, sy, sz0, sz1, 1.06);
+      pushBox(stairX + 3.8, stairX + 4.35, sy, sy + 0.55, sz0, sz1, 0.96); // low stone edge curb
     }
-    pushBox(stairEndX, stairEndX + 7.5, floorY, stairBotY, z0 + 2.0, z0 + 7.2, 1.08);
+    pushBox(stairX, stairX + 4.4, floorY - 0.2, stairBotY, stairZ, stairZ + 4, 1.08);
 
-    // Plastered aqueduct inflow & outflow conduit stubs (strictly clear of Double <= -38 m & Triple >= 14 m Huldah!).
+    // Plastered aqueduct inflow & outflow conduit stubs
     const addConduit = (fromX: number, toX: number, cz: number, cy: number): void => {
       const len = Math.abs(toX - fromX);
       const cx = mid(fromX, toX);
@@ -16332,9 +16250,9 @@ function cistern8GreatSea(w: Workshop): void {
       // Stone cradle shelf under the conduit, 0.03 shorter than it at both ends
       pushBox(Math.min(fromX, toX) + 0.03, Math.max(fromX, toX) - 0.03, cy - outerR - 0.8, cy - outerR + 0.25, cz - 2.3, cz + 2.3, 1.02);
     };
-    // West inflow stub from Ein Eitam Lower Aqueduct (ends at xAmos = -64.3 -> -30.9 m, +7.1 m clear of Double Huldah)
+    // West inflow stub from Ein Eitam Lower Aqueduct
     addConduit(x0 - 6.0, x0 + 2.0, midZ - 10, waterY + 2.4);
-    // East outflow/link stub toward Bor HaGolah / Temple cisterns (ends at xAmos = 18.0 -> 8.6 m, +5.4 m clear of Triple Huldah)
+    // East outflow/link stub toward Bor HaGolah / Temple cisterns
     addConduit(x1 - 2.0, x1 + 5.5, midZ - 14, waterY + 2.0);
 
     // Rock-cut overhead draw-well shaft collar stub (north side)
@@ -16372,8 +16290,14 @@ function cistern8GreatSea(w: Workshop): void {
     });
     w.ownMaterial(waterMat);
     w.addUpdate(waterMat);
+    // The cross again, 0.3 amos off the walls. It goes a little way into the piers and not under them.
+    const surface = new THREE.Shape(cistern8Plan(-0.3 * AMAH).outline.map(([x, z]) => new THREE.Vector2(x / AMAH, -z / AMAH)));
+    for (const [px, pz] of piers) {
+      const [u, v, h] = [px / AMAH, -pz / AMAH, pierHalf - 0.35];
+      surface.holes.push(new THREE.Path().moveTo(u - h, v - h).lineTo(u - h, v + h).lineTo(u + h, v + h).lineTo(u + h, v - h).closePath());
+    }
     const waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(x1 - x0 - 0.6, z1 - z0 - 0.6).rotateX(-Math.PI / 2).translate(midX, waterY, midZ),
+      new THREE.ShapeGeometry(surface).rotateX(-Math.PI / 2).translate(midX, waterY, midZ),
       waterMat,
     );
     waterMesh.name = 'cistern-8-great-sea-water';

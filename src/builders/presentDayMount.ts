@@ -3,9 +3,13 @@ import { indexExact, refreshStaticRoot } from '../engine/visibility'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AMAH, AZARAH, HAR_HABAYIS, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
-import { HERODIAN_OFFSETS, HERODIAN_SURVEY, photoOffset } from '../data/herodianMount'
+import {
+  EAST_WALL_SURVEY, HERODIAN_OFFSETS, HERODIAN_SURVEY, TODAY_MOUNT, WESTERN_GATE_OPENING, WILSON_ARCH, courtStairTop, excavationCorner, mountLevels, photoOffset,
+  prayerCourtLevel,
+} from '../data/herodianMount'
 import { terrainHeightAt } from '../engine/scene'
 import { tagSource } from '../engine/sourceTags'
+import { southernSteps } from './southernFlights'
 import { GLSL_NOISE } from '../materials/shaders'
 
 export type PresentDayMode = 'off' | 'overlay' | 'present_only'
@@ -30,21 +34,11 @@ const photo = photoOffset
 
 // World heights in metres. The esplanade lies just below the approach terrace
 // of the model, so the opaque Temple platform covers it without any blending.
-const esplanade = -2
-const terrace = esplanade + 3.5
-const plaza = esplanade - 16.8
+const { esplanade, court: terrace, plaza, raisedCourt, prayerCourt, courtStairs, courtSteps } = TODAY_MOUNT
+const LEVEL = mountLevels(esplanade)
 const foundation = HERODIAN_SURVEY.foundationMeters
 
 const { nw, ne, se, sw, bend, perimeter, goldenGate } = HERODIAN_OFFSETS
-// The western stair is cut into the raised court.
-const raisedCourt = [
-  photo(767, 678), photo(1335, 686), photo(1257, 1278), photo(782, 1278),
-  photo(771, 1098), photo(842, 1098), photo(842, 1040), photo(770, 1040),
-]
-const prayerCourt = [
-  photo(304, 1452), photo(607.2, 1452), photo(609.7, 1670), photo(492, 1660),
-  photo(452, 1668), photo(436, 1748), photo(308, 1748),
-]
 
 function view([x, z]: Point, y: number, [dx, dy, dz]: Vec3, fov: number) {
   const target: Vec3 = [stoneX + x / AMAH, y / AMAH, z / AMAH]
@@ -616,9 +610,8 @@ const glassFill = (camera: THREE.Camera) =>
 // The courts
 // ---------------------------------------------------------------------------
 
-const groundAt = (x: number, z: number) => terrainHeightAt(x + originX, z) + 1.1
-/** The prayer court falls gently away from the wall. */
-const prayerLevel = (x: number) => plaza - 2.4 * THREE.MathUtils.clamp((bend[0] - x) / 84, 0, 1)
+const groundAt = (x: number, z: number) => terrainHeightAt(x + originX, z) + TODAY_MOUNT.rise
+const prayerLevel = prayerCourtLevel
 
 class Court {
   private readonly position: number[] = []
@@ -639,12 +632,12 @@ class Court {
     }
   }
 
-  /** A patch between four corners, NW, NE, SE, SW, that follows the hillside. */
-  drape([a, b, c, d]: readonly [Point, Point, Point, Point], nx: number, nz: number) {
-    const at = (i: number, j: number) => between(between(a, b, i / nx), between(d, c, i / nx), j / nz)
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        const [p, q, r, s] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]
+  /** The paving of an excavation, which follows the hillside. The walker stands on the same triangles (`todayPaving`). */
+  excavation(k: number) {
+    const [columns, rows] = TODAY_MOUNT.excavationGrid[k]!
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < columns; i++) {
+        const [p, q, r, s] = [excavationCorner(k, i, j), excavationCorner(k, i, j + 1), excavationCorner(k, i + 1, j + 1), excavationCorner(k, i + 1, j)]
         for (const [x, z] of [p, q, r, p, r, s]) this.push(x, groundAt(x, z), z)
       }
     }
@@ -935,18 +928,24 @@ function westernWall(stone: Masonry) {
   // Wilson's Arch springs from the wall at the northern end of the prayer court.
   const [wx, wz] = along(1428)
   stone.orient(wx, wz, yaw).use(ASHLAR, LIMESTONE)
-  stone.box(0, plaza - 14, -15, 14, 23.5, 3).box(0, plaza + 9.4, -8, 14, 1.9, 17)
-  stone.use(DRESSED, PALE).arch(0, plaza + 2.6, -6.8, 6.6, 14, Math.PI / 2, 6.9, 12)
-  stone.box(0, plaza + 11.3, -8, 14.6, 0.4, 17.6).box(0.3, plaza - 12, -7, 13.4, 13.5, 14).box(0, plaza - 12, -7, 14.6, 12.75, 14)
+  // It has its surveyed measures. The west pier carries the far side, and a cornice widens the top for the bridge.
+  const wilsonR = WILSON_ARCH.span / 2
+  const vaultTop = LEVEL.wilsonCrown + 1.2
+  const bridgeDeck = esplanade - 0.7
+  // The pier is 0.02 narrower than the vault on each side, so their faces do not share a plane.
+  stone.box(0, plaza - 14, -WILSON_ARCH.span - 1.85, WILSON_ARCH.width - 0.04, vaultTop - (plaza - 14), 3.7)
+  stone.use(DRESSED, PALE).arch(0, LEVEL.wilsonCrown - wilsonR, -wilsonR, wilsonR, WILSON_ARCH.width, Math.PI / 2, wilsonR + 1.2, 12)
+  stone.box(0, vaultTop, -8, WILSON_ARCH.width + 0.6, 0.2, 17.2).box(0, vaultTop + 0.2, -8, 14.6, bridgeDeck - vaultTop - 0.2, 17.6)
+  stone.box(0.3, plaza - 12, -7, 12.2, 13.5, 14).box(0, plaza - 12, -7, 13.4, 12.75, 14)
   // Soften northern tunnel mouth interior so it reads as shaded vaulted masonry depth instead of pure #000.
-  stone.use(ASHLAR, 0x4e4439).box(6.6, plaza, -7, 0.4, 9.4, 13.6)
-  stone.use(DRESSED, 0x3b332b).box(6.3, plaza + 0.3, -7, 0.25, 7.6, 11.4)
+  stone.use(ASHLAR, 0x4e4439).box(6.1, plaza, -wilsonR, 0.4, LEVEL.wilsonCrown + 0.1 - plaza, WILSON_ARCH.span + 0.1)
+  stone.use(DRESSED, 0x3b332b).box(5.8, plaza + 0.3, -wilsonR, 0.25, 7.6, 11.4)
   // Chain Gate (Shaar HaShalsheles) monumental stone gatehouse rising above Wilson's Arch bridgehead.
   stone.use(ASHLAR, LIMESTONE)
   for (const side of [-5.8, 5.8]) {
-    stone.box(side, plaza + 11.7, -2.1, 2.0, esplanade + 4.8 - (plaza + 11.7), 4.4)
+    stone.box(side, bridgeDeck, -2.1, 2.0, esplanade + 4.8 - bridgeDeck, 4.4)
     // Wing return cheeks anchoring the gatehouse flanks cleanly onto the bridgehead deck.
-    stone.box(side * 1.15, plaza + 11.7, -3.9, 1.4, esplanade + 0.9 - (plaza + 11.7), 2.8)
+    stone.box(side * 1.15, bridgeDeck, -3.9, 1.4, esplanade + 0.9 - bridgeDeck, 2.8)
   }
   stone.use(DRESSED, PALE).arch(0, esplanade - 0.3, -2.1, 4.8, 4.4, 0, 5.1, 10)
   stone.box(0, esplanade + 4.8, -2.1, 14.2, 0.45, 4.9)
@@ -1052,14 +1051,14 @@ function westernWall(stone: Masonry) {
 
   // Deep recessed warm-stone gate passage & bronze-studded twin cedar/iron doors inside Chain Gate (visible from BOTH sides).
   recessedDoor(esplanade - 0.1, 4.4, 4.85, -1.05, 2, true, false, true);
-  // Grounded Chain Gate bridge deck spanning from the door threshold across Wilson's Arch (plaza+11.7 -> esplanade)
+  // Grounded Chain Gate bridge deck spanning from the door threshold across Wilson's Arch
   // plus a western Street of the Chain stepped viaduct descending to meet the Old City hillside (groundAt).
   {
     const sinW = Math.sin(yaw), cosW = Math.cos(yaw);
     const wilsonG = (lz: number) => groundAt(wx + lz * sinW, wz + lz * cosW);
     const bridgeHW = 5.4;
     // Masonry bridge box grounding Chain Gate's threshold down onto the Wilson's Arch vault deck (-16.5..-0.5).
-    stone.use(ASHLAR, LIMESTONE).box(0, plaza + 11.7, -8.5, bridgeHW * 2 + 1.0, esplanade - (plaza + 11.7), 16.0);
+    stone.use(ASHLAR, LIMESTONE).box(0, bridgeDeck, -8.5, bridgeHW * 2 + 1.0, esplanade - bridgeDeck, 16.0);
     stone.use(DRESSED, PALE).box(0, esplanade - 0.1, -8.5, bridgeHW * 2, 0.14, 16.0);
     for (const s of [-1, 1] as const) {
       stone.use(ASHLAR, 0xcab99c).box(s * (bridgeHW + 0.35), esplanade, -9.8, 0.7, 1.1, 13.4);
@@ -1164,11 +1163,13 @@ function westernWall(stone: Masonry) {
   // Barclay's Gate (82 m N of SW corner, southern Kotel Plaza): blocked Herodian portal & 7.2 × 2.1 m lintel.
   const [bx, bz] = alongLowM(82.0)
   stone.orient(bx, bz, yaw)
-  recessedDoor(plaza - 1.5, 2.53, 6.7, -0.52, 2, false, true)
+  recessedDoor(LEVEL.barclaySill, 2.53, WESTERN_GATE_OPENING.barclay, -0.52, 2, false, true)
   stone.use(ASHLAR, LIMESTONE)
-  for (const side of [-2.95, 2.95]) stone.box(side, plaza - 1.5, -0.28, 0.84, 6.7, 0.56)
-  stone.use(DRESSED, 0xdccba6).box(0, plaza + 5.2, -0.38, 7.2, 2.1, 0.76)
-  stone.use(DRESSED, PALE).box(0, plaza + 7.3, -0.44, 7.5, 0.28, 0.88)
+  // The sill stands a little above the floor of the plaza, on a plain plinth.
+  stone.box(0, plaza - 1, -0.5, 7.2, LEVEL.barclaySill - 0.08 - (plaza - 1), 1)
+  for (const side of [-2.95, 2.95]) stone.box(side, LEVEL.barclaySill - 0.1, -0.28, 0.84, WESTERN_GATE_OPENING.barclay + 0.1, 0.56)
+  stone.use(DRESSED, 0xdccba6).box(0, LEVEL.barclayLintel, -0.38, 7.2, 2.1, 0.76)
+  stone.use(DRESSED, PALE).box(0, LEVEL.barclayLintel + 2.1, -0.44, 7.5, 0.28, 0.88)
   // Mughrabi Gate (Shaar HaRambam) portal directly above Barclay's Gate + elevated ramp to the SW plaza.
   stone.use(ASHLAR, LIMESTONE)
   for (const side of [-3.1, 3.1]) stone.box(side, esplanade, 0.2, 1.4, 5.3, 2.8)
@@ -1268,7 +1269,7 @@ function westernWall(stone: Masonry) {
   stone.orient(rx, rz, yaw)
   for (let i = 0; i < 4; i++) {
     const projD = 1 + i * 1.5
-    const courseY = esplanade - 12.5 + i * 1.1
+    const courseY = LEVEL.robinsonSpring + i * 1.1
     // Recessed bed joint against the Western Wall grounds the springer cleanly.
     stone.use(DRESSED, 0x7c6e58).box(0, courseY + 0.04, -0.14, 15.26, 0.14, 0.28)
     const cols = 7
@@ -1291,8 +1292,8 @@ function westernWall(stone: Masonry) {
   for (let i = 0; i < 9; i++) stone.box(0, plaza - 1, -0.8 - i * 4.05, 0.42, 2.95, 0.3)
   // Western Stone Master Course (13.55 × 3.30 m + 2.00 / 12.12 / 8.00 m flanking blocks) & Warren's Gate along bend -> nw.
   const wilsonFromBend = distance(bend, [wx, wz])
-  const courseY0 = -18.2
   const courseH = 3.3
+  const courseY0 = LEVEL.westernStoneTop - courseH
   const blocks: readonly (readonly [number, number])[] = [
     [12.0, 2.00], [14.0, 13.55], [27.55, 12.12], [39.67, 8.00],
   ]
@@ -1306,10 +1307,11 @@ function westernWall(stone: Masonry) {
   const [wgx, wgz] = alongUpM(wilsonFromBend + 46.0)
   stone.orient(wgx, wgz, yawUp)
   stone.use(ASHLAR, LIMESTONE)
-  for (const side of [-3.42, 3.42]) stone.box(side, -14.8, -0.32, 0.85, 7.5, 0.64)
-  recessedDoor(-14.8, 3.0, 7.5, -0.52, 2, false, true)
-  stone.use(DRESSED, 0xdccba6).box(0, -7.3, -0.42, 7.4, 1.6, 0.84)
-  stone.use(DRESSED, PALE).box(0, -5.7, -0.48, 7.7, 0.28, 0.96)
+  for (const side of [-3.42, 3.42]) stone.box(side, LEVEL.warrenSill, -0.32, 0.85, WESTERN_GATE_OPENING.warren, 0.64)
+  recessedDoor(LEVEL.warrenSill, 3.0, WESTERN_GATE_OPENING.warren, -0.52, 2, false, true)
+  const warrenLintel = LEVEL.warrenSill + WESTERN_GATE_OPENING.warren
+  stone.use(DRESSED, 0xdccba6).box(0, warrenLintel, -0.42, 7.4, 1.6, 0.84)
+  stone.use(DRESSED, PALE).box(0, warrenLintel + 1.6, -0.48, 7.7, 0.28, 0.96)
   // All 5 Northern Western Wall gate portals (Ablution, Cotton Merchants', Iron, Inspector's, Ghawanima) along bend -> nw, visible from BOTH west & east faces.
   const sinUp = Math.sin(yawUp), cosUp = Math.cos(yawUp)
   for (const [distM, halfW, archRise] of [
@@ -1425,12 +1427,12 @@ function westernWall(stone: Masonry) {
   stone.orient()
 }
 
-function southernSteps(stone: Masonry) {
+function southernGates(stone: Masonry) {
   const yaw = bearing(sw, se), length = distance(sw, se)
-  const gate = (x: number, arches: number, width: number) => {
-    const u = (x - sw[0]) / Math.cos(yaw)
-    const [px, pz] = between(sw, se, u / length)
-    const landing = groundAt(px, pz + 12) + 6.5
+  const gate = ([px, pz]: Point, arches: 2 | 3) => {
+    // The walker stands on the same steps.
+    const steps = southernSteps('presentDay', arches, terrainHeightAt)
+    const { landing, start } = steps
     stone.orient(px, pz, yaw)
     for (let i = 0; i < arches; i++) {
       const at = (i - (arches - 1) / 2) * 5.4
@@ -1438,16 +1440,15 @@ function southernSteps(stone: Masonry) {
       stone.use(DRESSED, PALE).arch(at, landing + 5.2, 0.3, 2.2, 0.7, 0, 2.7)
       for (const side of [-2.45, 2.45]) stone.box(at + side, landing, 0.3, 0.5, 7.9, 0.7)
     }
-    // Broad treads alternate with narrow ones, as they do on the site.
-    let z = 0
-    for (let i = 0; i < 16; i++) {
-      const tread = i % 2 ? 0.8 : 1.5
-      stone.use(DRESSED, 0xddcda9).box(0, landing - 16, z + tread / 2, width, 16 - i * 0.44, tread)
-      z += tread
+    // Narrow treads alternate with broad ones, as they do on the site. They end on the ground, about 19 m from the wall.
+    stone.use(DRESSED, 0xddcda9)
+    for (const { d0, d1, y } of [{ d0: 0, d1: start, y: landing }, ...steps.treads]) {
+      const bottom = Math.min(steps.base(d0), steps.base(d1))
+      stone.box(0, bottom, (d0 + d1) / 2, steps.width, y - bottom, d1 - d0)
     }
   }
-  gate(12, 2, 62)
-  gate(86, 3, 24)
+  gate(HERODIAN_OFFSETS.doubleGate, 2)
+  gate(HERODIAN_OFFSETS.tripleGate, 3)
   for (const u of [68, 77, 156]) {
     const [x, z] = between(sw, se, u / length)
     excavatedBath(stone, [x + 11 * Math.sin(yaw), z + 11 * Math.cos(yaw)], yaw)
@@ -1465,9 +1466,9 @@ function gateOfMercy(stone: Masonry) {
   stone.use(DRESSED, PALE).box(0, esplanade + 6, 8, 19.4, 0.5, 25.8)
   for (let i = 0; i < 6; i++) stone.box(-8 + i * 3.2, esplanade + 6.5, -4.2, 1.7, 1.1, 0.8)
   for (const side of [-4.2, 4.2]) {
-    stone.use(ASHLAR, 0xb9a57d).panel(side, esplanade - 8.6, -4.55, 6.2, 11, Math.PI)
+    stone.use(ASHLAR, 0xb9a57d).panel(side, LEVEL.goldenGateSill, -4.55, 6.2, esplanade + 2.4 - LEVEL.goldenGateSill, Math.PI)
     stone.use(DRESSED, PALE).arch(side, esplanade - 0.7, -4.85, 3.1, 0.9, 0, 4.1, 12)
-    for (const edge of [-3.5, 3.5]) stone.box(side + edge, esplanade - 8.6, -4.85, 0.8, 8, 0.9)
+    for (const edge of [-3.5, 3.5]) stone.box(side + edge, LEVEL.goldenGateSill, -4.85, 0.8, esplanade - 0.6 - LEVEL.goldenGateSill, 0.9)
     // Two low domes stand on the roof of the gatehouse.
     stone.use(DRESSED, LIMESTONE).add(new THREE.SphereGeometry(3.4, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), side, esplanade + 6.4, 10)
   }
@@ -1475,12 +1476,12 @@ function gateOfMercy(stone: Masonry) {
 }
 
 /**
- * Eastern Wall "Straight Joint" & subtle masonry alignment bend, exactly 32 m north of the SE corner (`se -> ne`).
+ * Eastern Wall: the straight joint 32.2 m north of the SE corner (`se -> ne`), and the bend at 79.2 m.
  * South of the seam: smooth-margin Herodian ashlar extension. North of the seam: projecting rough-bossed pre-Herodian
- * (Hasmonean / earlier) courses offset ~0.16 m outward and abutting without interlocking.
+ * (Hasmonean / earlier) courses, abutting without interlocking. They run straight as far as the bend.
  */
 function easternWallStraightJoint(stone: Masonry) {
-  const sjU = 32.0
+  const { joint: sjU, bend: bendU, bendOut } = EAST_WALL_SURVEY
   const yaw = bearing(se, ne)
   const eastLen = distance(se, ne)
   const [sjX, sjZ] = between(se, ne, sjU / eastLen)
@@ -1499,11 +1500,15 @@ function easternWallStraightJoint(stone: Masonry) {
   stone.use(DRESSED, 0xcab897).box(uSouth - 0.28, baseY, 0.08, 0.56, topY - baseY - 0.3, 0.08)
   stone.use(ASHLAR, 0xbaa683).box(uNorth + 0.26, baseY, 0.24, 0.52, topY - baseY - 0.3, 0.08)
 
-  // Subtle ~0.16 m outward masonry alignment bend north of the straight joint, tapering smoothly back at u = 38.6..41.2.
+  // The older wall runs on in one straight line from the joint to the bend. There its line turns a little to the east,
+  // drawn as in `templeEras.ts` over 11.5 m. The angle is illustrative.
   const bendH = topY - baseY - 0.4
-  stone.use(ASHLAR, 0xc5b291).box(uNorth + 3.21, baseY, 0.19, 6.42, bendH, 0.30)
-  stone.use(ASHLAR, 0xcbc0a5).box(sjU + 7.3, baseY, 0.125, 1.4, bendH - 0.1, 0.17)
-  stone.use(ASHLAR, 0xd1c4a8).box(sjU + 8.6, baseY, 0.09, 1.2, bendH - 0.2, 0.10)
+  stone.use(ASHLAR, 0xc5b291).box((uNorth + bendU) / 2, baseY, 0.19, bendU - uNorth, bendH, 0.30)
+  const turnLen = 11.5
+  const turned = new THREE.BoxGeometry(turnLen, bendH, 0.30)
+  const at = turned.getAttribute('position')
+  for (let i = 0; i < at.count; i++) if (at.getX(i) > 0) at.setZ(i, at.getZ(i) + bendOut)
+  stone.use(ASHLAR, 0xc5b291).add(turned, bendU + turnLen / 2, baseY + bendH / 2, 0.19)
 
   // Alternating courses up to ~28 m above grade (stopping cleanly beneath the parapet band).
   const courseH = 1.18
@@ -1716,38 +1721,28 @@ function innerCourt(stone: Masonry) {
     const b = raisedCourt[(i + 1) % raisedCourt.length]!
     stone.orient().use(ASHLAR, LIMESTONE).face(b, a, esplanade - 0.2, terrace + 0.02)
     const length = distance(a, b)
-    stone.orient(a[0], a[1], bearing(a, b)).use(DRESSED, PALE).box(length / 2, terrace - 0.22, 0.3, length, 0.4, 0.9)
+    stone.orient(a[0], a[1], bearing(a, b)).use(DRESSED, PALE).box(length / 2, terrace - 0.38, 0.3, length, 0.4, 0.9)
   })
-  function stair([x, z]: Point, yaw: number, bays: number, run: number, inset = 0) {
+  // The walker climbs the same treads (`TODAY_MOUNT.courtStairs`).
+  for (const { at: [x, z], yaw, bays, run } of courtStairs) {
     const bay = 3.5, width = bays * bay + 1
     // +Z runs down and away from the court.
     stone.orient(x, z, yaw)
-    const steps = 9
-    for (let i = 0; i < steps; i++) {
-      const drop = ((i + 1) * 3.5) / (steps + 1)
-      stone.use(DRESSED, i % 2 ? 0xdccdab : PALE).box(0, esplanade - 0.1, ((i + 0.5) * run) / steps, width, 3.6 - drop, run / steps)
+    for (let i = 0; i < courtSteps; i++) {
+      stone.use(DRESSED, i % 2 ? 0xdccdab : PALE).box(0, esplanade - 0.1, ((i + 0.5) * run) / courtSteps, width, courtStairTop(i) - esplanade + 0.1, run / courtSteps)
     }
     stone.use(DRESSED, PALE)
     for (let i = 0; i <= bays; i++) {
       const u = (i - bays / 2) * bay
       const pier = i === 0 || i === bays
-      stone.box(u, terrace, -0.8 - inset, pier ? 1.05 : 0.5, 4.2, pier ? 1.1 : 0.5)
-      if (!pier) stone.box(u, terrace + 3.8, -0.8 - inset, 0.8, 0.4, 0.8)
-      if (i < bays) stone.arch(u + bay / 2, terrace + 4.2, -0.8 - inset, 1.42, 0.95, 0, 2.1, 7)
+      stone.box(u, terrace, -0.8, pier ? 1.05 : 0.5, 4.2, pier ? 1.1 : 0.5)
+      if (!pier) stone.box(u, terrace + 3.8, -0.8, 0.8, 0.4, 0.8)
+      if (i < bays) stone.arch(u + bay / 2, terrace + 4.2, -0.8, 1.42, 0.95, 0, 2.1, 7)
     }
-    for (let i = 1; i < bays; i++) stone.box((i - bays / 2) * bay, terrace + 4.2, -0.8 - inset, 0.7, 2.1, 0.95)
-    stone.use(ASHLAR, LIMESTONE).box(0, terrace + 6.3, -0.8 - inset, width + 0.1, 0.75, 1)
-    stone.use(DRESSED, PALE).box(0, terrace + 7.05, -0.8 - inset, width + 0.7, 0.3, 1.5)
+    for (let i = 1; i < bays; i++) stone.box((i - bays / 2) * bay, terrace + 4.2, -0.8, 0.7, 2.1, 0.95)
+    stone.use(ASHLAR, LIMESTONE).box(0, terrace + 6.3, -0.8, width + 0.1, 0.75, 1)
+    stone.use(DRESSED, PALE).box(0, terrace + 7.05, -0.8, width + 0.7, 0.3, 1.5)
   }
-  const [north, south, east, west] = [Math.PI, 0, Math.PI / 2, -Math.PI / 2]
-  stair(photo(1002, 681), north, 3, 10)
-  stair(photo(1157, 683), north, 3, 10)
-  stair(photo(1002, 1278), south, 4, 9)
-  stair(photo(1152, 1278), south, 3, 9)
-  stair(photo(1287, 1048), east, 5, 11)
-  stair(photo(842, 1069), west, 4, 19)
-  stair(photo(768, 720), west, 3, 8)
-  stair(photo(778, 1200), west, 3, 8)
   stone.orient()
 }
 
@@ -2216,7 +2211,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const outer = new Masonry()
     retainingWalls(outer)
     westernWall(outer)
-    southernSteps(outer)
+    southernGates(outer)
     gateOfMercy(outer)
     lowerKerbs(outer)
     const walls = add(alignmentGroup, outer.finish(), stone, 'Herodian walls, arches and gates')
@@ -2263,8 +2258,7 @@ export function buildPresentDayMount(getActiveTempleRoots: () => THREE.Object3D[
     const courts = new Court()
     courts.polygon(perimeter, () => esplanade)
     courts.polygon(prayerCourt, prayerLevel)
-    courts.drape([photo(440, 1957), photo(1636, 1931.5), photo(1590, 2042), photo(440, 2042)], 60, 5)
-    courts.drape([photo(486, 1700), photo(611, 1692), photo(613, 1957), photo(440, 1957)], 7, 14)
+    TODAY_MOUNT.excavations.forEach((_, k) => courts.excavation(k))
     const ground = add(alignmentGroup, courts.finish(), court, 'Esplanade, prayer court and southern excavations')
     ground.castShadow = false
     ground.renderOrder = 2

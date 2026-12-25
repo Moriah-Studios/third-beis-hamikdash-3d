@@ -12,13 +12,14 @@
  *     - Interactive 4 Yom Kippur Entries tracker (click any entry to jump directly to its stage)
  *     - The 100-amah elevation, with a freestanding section beside the Second Temple
  *     - Huldah Gates subterranean tunnel schematic beneath the Royal Stoa, labelled with the modeled vertical rise
- *       (18.8 m at the existing entrances, about 34 m at the reconstructed Double and Triple Gates).
+ *       (12.2 m at the existing entrances and at the reconstructed Double and Triple Gates).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, LEVELS, MIZBEACH_HAZAHAV } from '../data/dimensions';
 import type { Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, TEMPLE_ERA_MAP, type TempleEraId } from '../data/eras';
+import { HULDAH_SLOPE_DEG, MOUNT_SURVEY_DROP } from '../data/herodianMount';
 import { evenHashtiyahDxFor } from '../data/sequencesMeta';
 import type { ShittahOptions } from '../data/shittos';
 import { AMAH_STANDARDS, type AmahStandardId } from '../data/units';
@@ -214,15 +215,13 @@ export function buildCutawayRoute(
 }
 
 /**
- * Modeled vertical rise of the Huldah tunnels, from the hall floor to the exit floor, in metres at base scale.
- * Existing entrances: huldahLayout(true, …) gives exitY - hallY = -1.68 - (-20.48) = 18.80 for both gates.
- * Reconstructed Double and Triple Gates: 33.69 and 34.26 (terrain dependent, see cinematic/flythrough.ts specs).
- * Plan run (start to exit along the axis): 84.8 existing, 38.5 reconstructed. Rise is not tunnel length.
+ * Vertical rise of the Huldah tunnels, from the hall floor to the exit floor, in metres at base scale. It is the surveyed
+ * depth of the sills under the court, so it is the same at the existing and at the reconstructed gates.
+ * Plan run (`huldahLayout`, start to exit along the axis): 84.8 existing, 69.0 reconstructed. Rise is not tunnel length.
  */
-const HULDAH_RISE_EXISTING_M = 18.8;
-const HULDAH_RISE_RECONSTRUCTED_M = 34;
+const HULDAH_RISE_M = MOUNT_SURVEY_DROP.huldahSill;
 const HULDAH_RUN_EXISTING_M = 85;
-const HULDAH_RUN_RECONSTRUCTED_M = 38;
+const HULDAH_RUN_RECONSTRUCTED_M = 69;
 
 const ENTRIES: readonly {
   stageId: string;
@@ -468,8 +467,8 @@ function svgHuldahSection(lang: Lang): string {
   const isHe = baseLang(lang) === 'he';
   const yi = getLocaleContent(lang)?.cutaway;
   return `<svg class="cutaway-svg" viewBox="0 0 420 184" role="img" aria-label="${yi
-    ? fmtYi(yi.huldahAria, HULDAH_RISE_EXISTING_M, HULDAH_RISE_RECONSTRUCTED_M)
-    : isHe ? `חתך סכמטי של מנהרות שערי חולדה · עלייה אנכית מודלית של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מטר` : `Schematic Huldah Gates tunnel section, ${HULDAH_RISE_EXISTING_M} to ${HULDAH_RISE_RECONSTRUCTED_M} m modeled vertical rise`}">
+    ? fmtYi(yi.huldahAria, HULDAH_RISE_M, HULDAH_RISE_M)
+    : isHe ? `חתך סכמטי של מנהרות שערי חולדה · עלייה אנכית מודלית של ${HULDAH_RISE_M} מטר` : `Schematic Huldah Gates tunnel section, ${HULDAH_RISE_M} m modeled vertical rise`}">
     <defs>
       <marker id="tbClimbArr" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto">
         <path d="M0,1 L7,4 L0,7 Z" fill="#f3c96b"/>
@@ -477,8 +476,8 @@ function svgHuldahSection(lang: Lang): string {
     </defs>
     <rect x="6" y="8" width="408" height="168" rx="8" fill="rgba(22,19,16,0.82)" stroke="rgba(214,179,106,0.35)"/>
     <text x="210" y="25" text-anchor="middle" fill="#f3c96b" font-size="10.5" font-weight="600">${yi
-      ? fmtYi(yi.huldahTitle, HULDAH_RISE_EXISTING_M, HULDAH_RISE_RECONSTRUCTED_M)
-      : isHe ? `חתך שערי חולדה · עלייה של ${HULDAH_RISE_EXISTING_M} עד ${HULDAH_RISE_RECONSTRUCTED_M} מ׳ תחת הסטיו המלכותי` : `Huldah Gates Tunnel Section · ${HULDAH_RISE_EXISTING_M}–${HULDAH_RISE_RECONSTRUCTED_M} m Rise Beneath the Royal Stoa`}</text>
+      ? fmtYi(yi.huldahTitle, HULDAH_RISE_M, HULDAH_RISE_M)
+      : isHe ? `חתך שערי חולדה · עלייה של ${HULDAH_RISE_M} מ׳ תחת הסטיו המלכותי` : `Huldah Gates Tunnel Section · ${HULDAH_RISE_M} m Rise Beneath the Royal Stoa`}</text>
     <!-- Royal Stoa columns on top of Southern Wall -->
     <rect x="132" y="38" width="128" height="22" fill="rgba(214,179,106,0.18)" stroke="#c7a562" stroke-width="1.2"/>
     <line x1="150" y1="38" x2="150" y2="60" stroke="#c7a562" stroke-width="2"/>
@@ -488,18 +487,19 @@ function svgHuldahSection(lang: Lang): string {
     <text x="196" y="53" text-anchor="middle" fill="#f5e9ce" font-size="10">${yi?.royalStoa ?? (isHe ? 'הסטיו המלכותי' : 'Royal Stoa')}</text>
     <!-- Herodian retaining platform fill -->
     <path d="M 132 60 L 360 60 L 360 152 L 132 152 Z" fill="rgba(166,143,108,0.22)" stroke="#9a835a" stroke-width="1.3"/>
-    <!-- Vaulted ascending subterranean tunnel carved through platform -->
-    <path d="M 132 132 L 265 110 L 330 60 L 352 60 L 278 128 L 132 148 Z" fill="rgba(18,14,10,0.92)" stroke="#f3c96b" stroke-width="1.3"/>
+    <!-- Tunnel through the platform: a level hall at the sill, then one even climb of about 12° to the court -->
+    <path d="M 132 118 L 172 118 L 309 60 L 352 60 L 172 136 L 132 136 Z" fill="rgba(18,14,10,0.92)" stroke="#f3c96b" stroke-width="1.3"/>
     <!-- Pilgrim climb arrow -->
-    <path d="M 105 142 L 148 139 L 268 119 L 336 67" fill="none" stroke="#f3c96b" stroke-width="2.1" stroke-dasharray="5 3" marker-end="url(#tbClimbArr)"/>
+    <path d="M 104 128 L 172 128 L 319 66" fill="none" stroke="#f3c96b" stroke-width="2.1" stroke-dasharray="5 3" marker-end="url(#tbClimbArr)"/>
+    <text x="292" y="103" fill="#f3c96b" font-size="9" direction="ltr">≈${HULDAH_SLOPE_DEG}°</text>
     <!-- Southern Steps + Stepped Mikvaos at left -->
     <path d="M 22 152 L 56 152 L 56 144 L 84 144 L 84 136 L 132 136 L 132 152 Z" fill="rgba(185,165,130,0.34)" stroke="#b39a70"/>
     <rect x="28" y="143" width="22" height="9" fill="rgba(78,150,185,0.55)" stroke="#7cc2e0" stroke-width="1"/>
     <!-- Dimension callout: vertical rise (not tunnel length), existing and reconstructed -->
-    <line x1="366" y1="60" x2="366" y2="146" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
-    <text x="390" y="88" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `${HULDAH_RISE_EXISTING_M} מ׳` : `${HULDAH_RISE_EXISTING_M} m`}</text>
+    <line x1="366" y1="60" x2="366" y2="136" stroke="#d8c8a8" stroke-width="1" stroke-dasharray="2 2"/>
+    <text x="390" y="88" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `${HULDAH_RISE_M} מ׳` : `${HULDAH_RISE_M} m`}</text>
     <text x="390" y="99" text-anchor="middle" fill="#e6dac2" font-size="8.2">${yi?.existingLabel ?? (isHe ? 'קיים' : 'existing')}</text>
-    <text x="390" y="116" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `כ־${HULDAH_RISE_RECONSTRUCTED_M} מ׳` : `≈${HULDAH_RISE_RECONSTRUCTED_M} m`}</text>
+    <text x="390" y="116" text-anchor="middle" fill="#f3c96b" font-size="10.2" font-weight="600">${isHe ? `${HULDAH_RISE_M} מ׳` : `${HULDAH_RISE_M} m`}</text>
     <text x="390" y="127" text-anchor="middle" fill="#e6dac2" font-size="8">${yi?.reconstructedLabel ?? (isHe ? 'משוחזר' : 'reconstructed')}</text>
     <text x="390" y="139" text-anchor="middle" fill="#c9bca4" font-size="7.8">${yi?.verticalRiseLabel ?? (isHe ? 'גובה אנכי' : 'vertical rise')}</text>
     <text x="58" y="128" text-anchor="middle" fill="#e6dac2" font-size="9.5">${yi?.mikvaosAndSteps ?? (isHe ? 'מקוואות ומעלות' : 'Mikva’os & Steps')}</text>
@@ -923,14 +923,14 @@ export function createSanctuaryCutaway(
         <p class="cutaway-note">${yi
           ? fmtYi(
               yi.noteHuldah,
-              `<span dir="ltr">${HULDAH_RISE_EXISTING_M}</span>`,
-              `<span dir="ltr">${HULDAH_RISE_RECONSTRUCTED_M}</span>`,
+              `<span dir="ltr">${HULDAH_RISE_M}</span>`,
+              `<span dir="ltr">${HULDAH_RISE_M}</span>`,
               `<span dir="ltr">${HULDAH_RUN_EXISTING_M}</span>`,
               `<span dir="ltr">${HULDAH_RUN_RECONSTRUCTED_M}</span>`,
             )
           : isHe
-            ? `עולי הרגל טבלו במקוואות החצובים לרגלי המדרגות הדרומיות, נכנסו בשערי חולדה הכפול והמשולש, ועלו במנהרות מקומרות מתחת לסטיו המלכותי אל רחבת הר הבית. במודל העלייה האנכית מרצפת האולם עד היציאה היא <span dir="ltr">${HULDAH_RISE_EXISTING_M}</span> מ׳ בכניסות הקיימות וכ־<span dir="ltr">${HULDAH_RISE_RECONSTRUCTED_M}</span> מ׳ בשער הכפול ובשער המשולש המשוחזרים. זו עלייה אנכית ולא אורך המנהרה: אורכה במבט מלמעלה כ־<span dir="ltr">${HULDAH_RUN_EXISTING_M}</span> מ׳ בקיימות וכ־<span dir="ltr">${HULDAH_RUN_RECONSTRUCTED_M}</span> מ׳ במשוחזרות.`
-            : `Pilgrims immersed in the rock-cut mikva’os with central stair dividers beneath the Southern Steps, entered the Double and Triple Huldah Gates, and climbed through vaulted tunnels beneath the Royal Stoa onto the Temple Mount plaza. In this model the vertical rise from the hall floor to the exit is ${HULDAH_RISE_EXISTING_M} m at the existing entrances and about ${HULDAH_RISE_RECONSTRUCTED_M} m at the reconstructed Double and Triple Gates. That is rise, not tunnel length: the plan length is about ${HULDAH_RUN_EXISTING_M} m existing and ${HULDAH_RUN_RECONSTRUCTED_M} m reconstructed.`}</p>`;
+            ? `עולי הרגל טבלו במקוואות החצובים לרגלי המדרגות הדרומיות, נכנסו בשערי חולדה הכפול והמשולש, ועלו במנהרות מקומרות מתחת לסטיו המלכותי אל רחבת הר הבית. במודל העלייה האנכית מרצפת האולם עד היציאה היא <span dir="ltr">${HULDAH_RISE_M}</span> מ׳, גם בכניסות הקיימות וגם בשער הכפול ובשער המשולש המשוחזרים. זו עלייה אנכית ולא אורך המנהרה: אורכה במבט מלמעלה כ־<span dir="ltr">${HULDAH_RUN_EXISTING_M}</span> מ׳ בקיימות וכ־<span dir="ltr">${HULDAH_RUN_RECONSTRUCTED_M}</span> מ׳ במשוחזרות.`
+            : `Pilgrims immersed in the rock-cut mikva’os with central stair dividers beneath the Southern Steps, entered the Double and Triple Huldah Gates, and climbed through vaulted tunnels beneath the Royal Stoa onto the Temple Mount plaza. In this model the vertical rise from the hall floor to the exit is ${HULDAH_RISE_M} m, both at the existing entrances and at the reconstructed Double and Triple Gates. That is rise, not tunnel length: the plan length is about ${HULDAH_RUN_EXISTING_M} m existing and ${HULDAH_RUN_RECONSTRUCTED_M} m reconstructed.`}</p>`;
     }
     const kicker = isFirstTemple
       ? (yi?.kickerRishon ?? (isHe ? 'חתך אדריכלי · בית ראשון' : 'Architectural Cutaway · First Temple'))

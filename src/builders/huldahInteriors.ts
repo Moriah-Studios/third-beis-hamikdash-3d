@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
-import type { Point2 } from '../data/herodianMount';
+import { AMAH_STANDARDS, templeAmosToWorldMeters } from '../data/units';
+import {
+  HERODIAN_SURVEY, HERODIAN_WALLS_AMOS, HERODIAN_WORLD_METERS, HULDAH_SLOPE_DEG, MOUNT_DECK, mountLevels, todayPaving, type Point2,
+} from '../data/herodianMount';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV } from '../materials/textures';
 
@@ -15,37 +18,177 @@ const VAULT_SPRING = 3.25;
 const VAULT_RISE = 1.85;
 const RIB = 0.18;
 
-/** Metres throughout. Local +u runs SW → SE and negative d runs inward. */
-export function huldahLayout(existing: boolean, bays: GateBays, landingY: number) {
+export type MountLayer = keyof typeof MOUNT_DECK;
+
+/** Sill of both gates in world metres, for one of the three layers of the Mount. */
+export const huldahSill = (layer: MountLayer): number => mountLevels(MOUNT_DECK[layer]).huldahSill;
+
+/** A tread of a stair, in metres. It reaches from `d0` to `d1`, and people walk at `y`. */
+type Tread = { d0: number; d1: number; y: number };
+
+/** The Southern Steps as excavated, in metres. A narrow tread and a broad one take turns, so nobody can run up to the gates. */
+export const SOUTHERN_STEP = { narrow: 0.3, broad: 0.9, riser: 0.2 } as const;
+/** The steepest pair of treads that people can still walk on. */
+const STEEPEST = { narrow: 0.2, broad: 0.6, riser: 0.32 } as const;
+
+/**
+ * The Southern Steps before a gate, from the landing at `top` down to the `hillside`, which gives the height of the ground at a
+ * distance from the wall. `start` and `room` are metres out from the wall.
+ * The steps have their real size where such a flight reaches the ground within `room`. On lower ground the flight is steeper:
+ * the risers grow and the treads shrink in equal measure. No riser is higher than 0.32 m and no tread narrower than 0.2 m, so
+ * that people can still walk there.
+ */
+export function chuldahSteps(top: number, hillside: (d: number) => number, start: number, room: number): Tread[] {
+  const { narrow, broad, riser } = SOUTHERN_STEP;
+  const real = narrow + broad;
+  const most = Math.floor(room / real);
+  const drop = (length: number): number => top - hillside(start + length);
+  let pairs = 1;
+  while (pairs < most && drop(pairs * real) > pairs * 2 * riser) pairs++;
+  let length = pairs * real;
+  if (drop(length) > pairs * 2 * riser * 1.1) {
+    length = room;
+    pairs = Math.max(Math.round(Math.sqrt(drop(room) / (2 * riser) * room / real)), Math.ceil(drop(room) / (2 * STEEPEST.riser)));
+  }
+  const foot = top - drop(length);
+  const pair = length / pairs;
+  const first = Math.max(pair * narrow / real, STEEPEST.narrow);
+  return Array.from({ length: pairs * 2 }, (_, i) => {
+    const d0 = start + Math.floor(i / 2) * pair + (i % 2) * first;
+    return { d0, d1: d0 + (i % 2 ? pair - first : first), y: lerp(top, foot, (i + 1) / (pairs * 2)) };
+  });
+}
+
+/**
+ * Where the Southern Steps of each layer lie, in metres out from the wall. `top` is how far people walk above the sill, on
+ * the paving. `ground` is how far the drawn ground lies above the hillside: today's excavations have a paving of their own.
+ * The parapets reach from the edge of the steps to `cheek.wide` beyond it, and `cheek.rise` above each tread.
+ */
+const SOUTHERN_STEPS: Record<MountLayer, {
+  width: Record<GateBays, number>; start: number; room: number; top: number; ground: number; cheek: { wide: number; rise: number } | null;
+}> = {
+  // On Herod's Mount the flight ends before the mikva'os of the Ophel.
+  sheni: { width: { 2: 62, 3: 24 }, start: 2 * AMAH, room: 18.2, top: 0.02 * AMAH, ground: 0, cheek: { wide: 2.4 * AMAH, rise: 2.05 * AMAH } },
+  existing: { width: { 2: 56, 3: 28 }, start: 3.2, room: 26, top: 0.02, ground: 0, cheek: { wide: 1.25, rise: 1.05 } },
+  presentDay: { width: { 2: 62, 3: 24 }, start: 1.5, room: 16.9, top: 0, ground: 1.1, cheek: null },
+};
+
+/**
+ * The Southern Steps of one layer, in metres, with `d` out from the wall. The builders lay exactly these stones, and the walker,
+ * the camera and the figures stand on them: `floor` is the finished surface, and nothing stands out over a tread.
+ *
+ * The real flight ends (`end`) on the smooth hillside. The hill is drawn as a net of large flat triangles, with half as many lines
+ * at the low quality, and in places that ground lies more than a metre lower. Herod's Mount also grows with the amah, while the
+ * hill stays as it is. The steps therefore go on until the last one (`last`) is no more than a riser above the lowest ground that
+ * is drawn, at every quality and every amah. Where the ground is higher, it covers that part. The parapets stop at `end`.
+ *
+ * `terrain` is the smooth hillside and `lowest` the lowest ground that is drawn, both in metres of the world. The builders and the
+ * walker use `southernSteps` of `southernFlights.ts`, which knows both. Without `lowest` only the part below `end` differs.
+ */
+export function southernSteps(
+  layer: MountLayer, bays: GateBays, terrain: (x: number, z: number) => number, lowest: (x: number, z: number) => number = terrain,
+) {
+  const { width: widths, start, room, top, ground, cheek } = SOUTHERN_STEPS[layer];
+  const width = widths[bays];
+  const [x, z] = HERODIAN_WORLD_METERS[bays === 2 ? 'doubleGate' : 'tripleGate'];
+  const cos = Math.cos(HERODIAN_WALLS_AMOS.southYaw), sin = Math.sin(HERODIAN_WALLS_AMOS.southYaw);
+  /** A place in the world: `u` across and `d` out from the gate, in the metres of the layer at `scale`. */
+  const place = (u: number, d: number, scale: number): Point2 => {
+    const [wx, , wz] = templeAmosToWorldMeters((x + u * cos + d * sin) / AMAH, 0, (z - u * sin + d * cos) / AMAH, scale);
+    return [wx, wz];
+  };
+  /** Lowest and highest ground across the flight and its parapets, in the metres of the layer at `scale`. */
+  const across = (d: number, scale: number): [number, number] => {
+    const half = width / 2 + (cheek?.wide ?? 0);
+    const heights = [-1, -0.5, 0, 0.5, 1].map((s) => (terrain(...place(s * half, d, scale)) + ground) / scale);
+    return [Math.min(...heights), Math.max(...heights)];
+  };
+  // The flight goes down to the lowest ground along its width, so nobody meets a riser that stands clear of the ground. Where
+  // the ground is higher, it covers the lowest treads.
+  const hillside = (d: number, scale = 1): number => {
+    const [low, high] = across(d, scale);
+    return Math.max(low, high - 1.2) + 0.09;
+  };
+  const landing = huldahSill(layer) + top;
+  const treads = chuldahSteps(landing, hillside, start, room);
+  const { d1: end, y: foot } = treads.at(-1)!;
+  // The largest amah comes first, since its flight is the last one to reach the hill.
+  const scales = layer === 'sheni' ? Object.values(AMAH_STANDARDS).map(({ meters }) => meters / AMAH).sort((p, q) => q - p) : [1];
+  /** The lowest ground under a walker at a place. Today's paving lies over the hill. */
+  const lowestFooting = (wx: number, wz: number): number => {
+    const hill = lowest(wx, wz);
+    if (layer !== 'presentDay') return hill;
+    const { originX } = HERODIAN_SURVEY;
+    const { away, height } = todayPaving(wx - originX, wz, (px, pz) => terrain(px + originX, pz));
+    return lerp(Math.max(hill, height), hill, Math.min(1, away / 3));
+  };
+  /** Whether people can step from this tread on to the ground, all along its width. */
+  const reached = ({ d1, y }: Tread): boolean => scales.every((scale) => {
+    for (let i = 0; i <= 24; i++) if (y > lowestFooting(...place((i / 24 - 0.5) * width, d1, scale)) / scale + SOUTHERN_STEP.riser) return false;
+    return true;
+  });
+  // Herod's flight goes on as steep as people can walk, and the others at their own pace.
+  const [narrow, broad] = treads as [Tread, Tread];
+  const pace = layer === 'sheni' ? STEEPEST : { narrow: narrow.d1 - narrow.d0, broad: broad.d1 - broad.d0, riser: landing - narrow.y };
+  while (!reached(treads.at(-1)!) && treads.length < 400) {
+    const { d1, y } = treads.at(-1)!;
+    treads.push({ d0: d1, d1: d1 + (treads.length % 2 ? pace.broad : pace.narrow), y: y - pace.riser });
+  }
+  const last = treads.at(-1)!;
+  /** Finished height of the landing or of the tread at `d`. */
+  const floor = (d: number): number => {
+    if (d <= start) return landing;
+    let lo = 0, hi = treads.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (d > treads[mid]!.d1) lo = mid + 1;
+      else hi = mid;
+    }
+    return treads[lo]!.y;
+  };
+  /** Underside of the masonry at `d`: under the ground at every amah, and under the tread. */
+  const base = (d: number): number => Math.min(floor(d), ...scales.map((scale) => across(d, scale)[0])) - 3;
+  return { width, landing, start, end, last: last.d1, foot, treads, floor, base, cheek };
+}
+
+/**
+ * Metres throughout. Local +u runs SW → SE and negative d runs inward.
+ *
+ * Both gates stand at the surveyed sill (`MOUNT_SURVEY_DROP.huldahSill`), 12.2 m under the court. Past the domed hall the
+ * passage stays level, and then climbs in one even slope of about 12° to the court. The vault follows the slope as far as
+ * the court leaves room for it. From there on (`shaft`) the stairs lie open to the sky.
+ */
+export function huldahLayout(existing: boolean, bays: GateBays) {
   const pitch = existing ? 4.4 : 5.4;
   const half = (bays - 1) * pitch * 0.5 + (existing ? 1.55 : 2.2);
   const start = existing ? -3.2 : -1.8 * AMAH;
   const hallEnd = -12.5;
-  const shaft = existing ? -68 : -63.6 * AMAH;
-  const exit = existing ? -88 : -82 * AMAH;
-  const exitY = existing ? -1.68 : 0.015 * AMAH;
+  const exitY = existing ? MOUNT_DECK.existing : 0.015 * AMAH;
   const deckBase = exitY - (existing ? 1.2 : 1.55 * AMAH);
-  const hallY = landingY + (existing ? 0.02 : 0.02 * AMAH);
-  const shaftY = existing ? -8.6 : Math.min(deckBase - 5.35, lerp(hallY, exitY, (shaft - hallEnd) / (exit - hallEnd)));
+  const layer = existing ? 'existing' : 'sheni';
+  const hallY = huldahSill(layer) + SOUTHERN_STEPS[layer].top;
+  const rise = exitY - hallY;
+  const slope = Math.tan(THREE.MathUtils.degToRad(HULDAH_SLOPE_DEG));
+  // On Herod's Mount the climb begins at the hall. Under the Third House the stairs come up farther north, by the way to the
+  // sacred square, and the passage before them is longer.
+  const climb = existing ? -88 + rise / slope : hallEnd;
+  const exit = climb - rise / slope;
+  const shaft = exit + (exitY - (deckBase - 5.35)) / slope;
   const middle = (start + hallEnd) * 0.5;
   const hallEdges = [-half, ...Array.from({ length: bays - 1 }, (_, i) => (i - (bays - 2) * 0.5) * pitch), half];
   const lanes = bays === 2 ? hallEdges : [-half, half];
-  const flightBays = Math.ceil((hallEnd - shaft) / 4.7);
-  const bayEdge = (i: number): number => lerp(hallEnd, shaft, i / flightBays);
-  const profile = (d: number): number => {
-    if (d >= hallEnd) return hallY;
-    if (d >= shaft) return lerp(hallY, shaftY, (d - hallEnd) / (shaft - hallEnd));
-    return lerp(shaftY, exitY, Math.min(1, (d - shaft) / (exit - shaft)));
-  };
+  // Whole bays of the vault on the level and on the slope, with a rib exactly where the climb begins.
+  const levelBays = Math.ceil((hallEnd - climb) / 4.7);
+  const slopeBays = Math.ceil((climb - shaft) / 4.7);
+  const flightBays = levelBays + slopeBays;
+  const bayEdge = (i: number): number => (i < levelBays ? lerp(hallEnd, climb, i / levelBays) : lerp(climb, shaft, (i - levelBays) / slopeBays));
+  const profile = (d: number): number => lerp(hallY, exitY, THREE.MathUtils.clamp((climb - d) / (climb - exit), 0, 1));
 
-  const rise = exitY - hallY;
-  // The reconstructed Second Temple portals sit much lower than today's platform
-  // entrances. Keep both flights within the shared 0.7-amah walk/VR step limit.
-  const count = Math.max(84, Math.ceil(rise / (0.68 * AMAH)));
-  const shaftSteps = Math.max(Math.ceil((exitY - shaftY) / (0.69 * AMAH)), Math.round(count * (exitY - shaftY) / rise));
-  const flightSteps = Math.max(count - shaftSteps, Math.ceil((shaftY - hallY) / (0.69 * AMAH)));
+  // Low monumental treads, broad and narrow in turn. They stay far within the shared 0.7-amah walk/VR step limit.
+  const count = 72;
+  const shaftSteps = Math.round(count * (shaft - exit) / (climb - exit));
   const treads: { d0: number; d1: number; y: number }[] = [];
-  for (const [front, back, steps] of [[hallEnd, shaft, flightSteps], [shaft, exit, shaftSteps]] as const) {
+  for (const [front, back, steps] of [[climb, shaft, count - shaftSteps], [shaft, exit, shaftSteps]] as const) {
     const length = Math.floor(steps / 2) * 2 + (steps % 2) * 0.86;
     let distance = 0;
     for (let i = 0; i < steps; i++) {
@@ -56,7 +199,7 @@ export function huldahLayout(existing: boolean, bays: GateBays, landingY: number
     }
   }
   const floor = (d: number): number => {
-    if (d >= hallEnd) return hallY;
+    if (d >= climb) return hallY;
     if (d <= exit) return exitY;
     let lo = 0, hi = treads.length - 1;
     while (lo < hi) {
@@ -83,7 +226,7 @@ export function huldahLayout(existing: boolean, bays: GateBays, landingY: number
     }
   }
 
-  return { existing, bays, half, pitch, start, hallEnd, middle, shaft, exit, hallY, exitY, deckBase, hallEdges, lanes, treads, pillars, flightBays, bayEdge, profile, floor };
+  return { existing, bays, half, pitch, start, hallEnd, climb, middle, shaft, exit, hallY, exitY, deckBase, hallEdges, lanes, treads, pillars, flightBays, bayEdge, profile, floor };
 }
 
 type Layout = ReturnType<typeof huldahLayout>;
@@ -388,7 +531,7 @@ function bakeVaultVertexAO(geo: THREE.BufferGeometry, layout: Layout): void {
     col = new THREE.BufferAttribute(white, 3);
     geo.setAttribute('color', col);
   }
-  const { half, start, middle, hallEnd, shaft, exit, bays, flightBays, bayEdge, pillars, floor } = layout;
+  const { half, start, middle, hallEnd, climb, shaft, exit, bays, flightBays, bayEdge, pillars, floor } = layout;
   const hallArchDs = [start + 0.11, middle, hallEnd + 0.11];
   const smoothstep = THREE.MathUtils.smoothstep;
   const clamp = THREE.MathUtils.clamp;
@@ -407,7 +550,7 @@ function bakeVaultVertexAO(geo: THREE.BufferGeometry, layout: Layout): void {
         floorAO = Math.min(floorAO, lerp(0.72, 1.0, smoothstep(Math.max(0, hy), 0, 0.95)));
       }
       // Subtle riser-to-tread corner darkening on the ascending ramp & exit stair flights.
-      if (pz < hallEnd && pz > exit && hy >= -0.04 && hy < 0.36) {
+      if (pz < climb && pz > exit && hy >= -0.04 && hy < 0.36) {
         floorAO = Math.min(floorAO, lerp(0.78, 1.0, smoothstep(Math.max(0, hy), 0, 0.36)));
       }
       // Vertical pier/wall edge corner proximity.
@@ -493,7 +636,7 @@ interface InteriorOwner {
 export function buildHuldahInterior(
   layout: Layout, gate: Point2, yaw: number, owner: InteriorOwner,
 ): THREE.Group {
-  const { bays, half, start, hallEnd, middle, exit, hallY, hallEdges, lanes, pillars, profile, floor } = layout;
+  const { bays, half, start, hallEnd, climb, middle, exit, hallY, hallEdges, lanes, pillars, profile, floor } = layout;
   const group = new THREE.Group();
   group.name = bays === 2 ? 'Huldah Double Gate interior' : 'Huldah Triple Gate interior';
   group.position.set(gate[0], 0, gate[1]);
@@ -566,11 +709,11 @@ export function buildHuldahInterior(
   };
 
   // The flagstones sit flush on a continuous slab. Closed risers support every ascending tread.
-  box(-half - 0.12, half + 0.12, hallY - 0.64, hallY - 0.026, hallEnd, start + 0.02, mortar);
-  const rows = Math.ceil((start - hallEnd) / 1.43);
+  box(-half - 0.12, half + 0.12, hallY - 0.64, hallY - 0.026, climb, start + 0.02, mortar);
+  const rows = Math.ceil((start - climb) / 1.43);
   for (let row = 0; row < rows; row++) {
-    const d0 = lerp(start, hallEnd, (row + 1) / rows);
-    const d1 = lerp(start, hallEnd, row / rows);
+    const d0 = lerp(start, climb, (row + 1) / rows);
+    const d1 = lerp(start, climb, row / rows);
     for (let u = -half - (row % 2) * 0.87; u < half; u += 1.74) {
       box(Math.max(-half, u) + 0.008, Math.min(half, u + 1.74) - 0.008, hallY - 0.031, hallY, d0 + 0.009, d1 - 0.009);
     }
@@ -620,8 +763,9 @@ export function buildHuldahInterior(
       tagSource(ceiling, 'double_gate_herodian_domes');
       for (const geo of pair) geo.dispose();
     }
-    for (const [d0, d1] of [[hallEnd, middle], [middle, start]] as const) {
-      arch(0, hallY + HALL_SPRING, (d0 + d1) / 2, (d1 - d0) / 2 - 0.085, PENDENTIVE_RISE - 0.085, 0.42, true);
+    // The two arches meet over the column. One is narrower, so that their side faces do not share a plane there.
+    for (const [d0, d1, width] of [[hallEnd, middle, 0.404], [middle, start, 0.42]] as const) {
+      arch(0, hallY + HALL_SPRING, (d0 + d1) / 2, (d1 - d0) / 2 - 0.085, PENDENTIVE_RISE - 0.085, width, true);
     }
   }
 
@@ -731,7 +875,7 @@ export function buildHuldahInterior(
     box(u0 + 0.026, u1 - 0.026, y0, y1, d0 + 0.026, d1 - 0.026, mortar);
     for (let i = 0; i < courses; i++) {
       const bottom = lerp(y0, y1, i / courses), top = lerp(y0, y1, (i + 1) / courses);
-      blocks.push([(u0 + u1) / 2, (bottom + top) / 2, (d0 + d1) / 2, u1 - u0, top - bottom - 0.016, d1 - d0, 0]);
+      blocks.push([(u0 + u1) / 2, (bottom + top) / 2, (d0 + d1) / 2, u1 - u0, top - bottom - 0.024, d1 - d0, 0]);
     }
   };
   for (const { u0, u1, y0, y1, d0, d1 } of pillars) {

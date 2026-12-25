@@ -8,9 +8,12 @@
  *   3. Wilson/Warren subterranean cistern network (`temple_mount_subterranean_cisterns`,
  *      with Cistern #8 "The Great Sea" tagged `cistern_8_great_sea`)
  *   4. Golden Gate lower buried double arch (`golden_gate_lower_arch`)
- *   5. Ritmeyer 500-amah NW pre-Herodian bedrock step (`ritmeyer_500_amah_step`)
+ *   5. Ritmeyer's step, a line of large ashlars at the north-west stairs (`ritmeyer_500_amah_step`)
  *   6. Era-specific hydrology flow ribbons (`chizkiyahu_tunnel`,
  *      `eitam_lower_aqueduct` + `pools_of_bethesda_aqueducts`, `prophetic_spring`)
+ *
+ * The rock keeps its height above sea level (`bedrockY`). Everything that was measured down from the court (the cisterns and
+ * the Golden Gate) moves with the court of the era.
  *
  * Every mesh uses `THREE.FrontSide` and `TB_NO_POINT_LIGHTS` on standard materials,
  * with zero dynamic lights, zero custom shaders, and zero per-frame allocations.
@@ -19,9 +22,12 @@ import * as THREE from 'three';
 import { CHIZKIYAHU_TUNNEL_POINTS } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { HERODIAN_OFFSETS, HERODIAN_SURVEY } from '../data/herodianMount';
+import {
+  CISTERN_8, HERODIAN_OFFSETS, HERODIAN_SURVEY, MORIAH_SUMMIT_M, MOUNT_DECK, MOUNT_SURVEY_DROP, RITMEYER_STEP, bedrockY, cistern8Plan, segmentBearing,
+} from '../data/herodianMount';
 import { baseLang, isRtlLang, type Lang } from '../data/i18n';
 import { tagSource } from '../engine/sourceTags';
+import { BETHESDA_COORDS } from './jerusalemCity';
 
 export interface SubterraneanXrayController {
   readonly group: THREE.Group;
@@ -320,20 +326,22 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   };
 
   // =========================================================================
-  // 1. Mount Moriah Bedrock Contours (9 rings peaking at +743.7 m at Even HaShtiyah)
+  // 1. Mount Moriah Bedrock Contours (rings from the summit at 743.7 m down to the rock at the south-east corner)
   // =========================================================================
   const contoursGroup = new THREE.Group();
   contoursGroup.name = 'Mount Moriah Bedrock Contours';
   tagSource(contoursGroup, 'mount_moriah_bedrock_contours');
 
-  const contourElevations = [2.2, -1.2, -4.8, -8.5, -12.2, -16.0, -19.9, -23.9, -28.0] as const;
+  const summitY = bedrockY(MORIAH_SUMMIT_M);
+  const contourElevations = [summitY, -2.2, -5.2, -8.5, -12.2, -16.0, -19.9, -23.9, -28.0, -36.0, -44.0, -48.0] as const;
   const contourColors = [
-    0xf4cb6d, 0xebb657, 0xe09a42, 0xd48336, 0xc46e2f, 0xb25c2b, 0x9c4c29, 0x863f26, 0x703424,
+    0xf4cb6d, 0xebb657, 0xe09a42, 0xd48336, 0xc46e2f, 0xb25c2b, 0x9c4c29, 0x863f26, 0x703424, 0x642e20, 0x58291c, 0x4e2418,
   ] as const;
   const contourSegments = 64;
 
   for (let i = 0; i < contourElevations.length; i++) {
-    const t = i / (contourElevations.length - 1);
+    // The slope steepens at the foot, so the three lowest rings lie close together.
+    const t = i <= 8 ? i / 8 : 1 + (i - 8) * 0.045;
     const y = contourElevations[i]!;
     const hex = contourColors[i]!;
 
@@ -389,7 +397,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const summitCapMat = makeStdMat('BedrockSummitCap', 0xf6d57c, 0xdca032, 0.62, 0.56, 0.5, 0.1);
   const summitCap = disableRaycast(new THREE.Mesh(summitCapGeo, summitCapMat));
   summitCap.name = 'MoriahSummit743_7m';
-  summitCap.position.set(originX, 2.2, 0);
+  summitCap.position.set(originX, summitY - 0.55, 0); // its top is the summit
   summitCap.renderOrder = 2;
   contoursGroup.add(summitCap);
   group.add(contoursGroup);
@@ -463,50 +471,71 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const conduitMat = makeStdMat('CisternConduitMat', 0x1da2cf, 0x0d74a8, 0.48, 0.62, 0.35, 0.1);
   const conduitRadius = 1.1 * AMAH; // ~0.53 m
 
-  // #1: Upper court bell cistern (12.2 m deep)
-  const c1Geo = trackGeo(new THREE.CylinderGeometry(3.8, 5.0, 7.0, 12));
-  const c1 = disableRaycast(new THREE.Mesh(c1Geo, cisternMat));
-  c1.name = 'Cistern_1';
-  c1.position.set(originX + 44, -12.5, 18); // y: -16..-9
-  c1.renderOrder = 2;
-  cisternsGroup.add(c1);
-  addEdgeOutline(cisternsGroup, c1Geo, cisternEdgeMat, originX + 44, -12.5, 18);
+  // Plans follow the survey of Wilson and Warren. Heights here are metres below the court. The group moves with the court.
+  /** A chamber with its floor `floor` below the court. */
+  const chamber = (w: number, h: number, d: number, x: number, floor: number, z: number, name: string): void => {
+    addBoxChamber(cisternsGroup, w, h, d, x, h / 2 - floor, z, cisternMat, cisternEdgeMat, name);
+  };
+
+  /** A solid drawn once from its outline, so that no face of it lies inside it. */
+  const extruded = (parent: THREE.Object3D, shape: THREE.Shape, depth: number, at: readonly [number, number, number], upright: boolean, body: THREE.MeshStandardMaterial, edge: THREE.LineBasicMaterial, name: string): void => {
+    const geo = trackGeo(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 }));
+    // An outline in plan is drawn in x and -z, and is raised from its floor. A section stays in x and y, and runs along z.
+    if (upright) geo.rotateX(-Math.PI / 2);
+    else geo.translate(0, 0, -depth / 2);
+    const mesh = disableRaycast(new THREE.Mesh(geo, body));
+    mesh.name = name;
+    mesh.position.set(...at);
+    mesh.renderOrder = 2;
+    parent.add(mesh);
+    addEdgeOutline(parent, geo, edge, ...at);
+  };
+
+  // #1: a vaulted passage north of the Rock, 130 × 24 ft (39.6 × 7.3 m), running north to south
+  const c1X = originX + 8, c1Z = -65.6;
+  const c1Section = new THREE.Shape().moveTo(-3.65, 0).lineTo(3.65, 0).lineTo(3.65, 3.35).absarc(0, 3.35, 3.65, 0, Math.PI, false).lineTo(-3.65, 0);
+  extruded(cisternsGroup, c1Section, 39.6, [c1X, -12.2, c1Z], false, cisternMat, cisternEdgeMat, 'Cistern_1');
 
   // #3: NW zone twin-bay gallery
-  addBoxChamber(cisternsGroup, 18, 6.2, 6.5, originX - 28, -12.6, -56, cisternMat, cisternEdgeMat, 'Cistern_3');
+  chamber(18, 6.2, 6.5, originX - 28, 14, -56, 'Cistern_3');
 
-  // #5: Curved rock-cut gallery (~54 m Bor HaGolah candidate)
-  const c5Curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(originX + 50, -13.4, 24),
-    new THREE.Vector3(originX + 66, -13.7, 36),
-    new THREE.Vector3(originX + 74, -14.0, 56),
-    new THREE.Vector3(originX + 64, -14.2, 74),
-  ]);
-  const c5Geo = trackGeo(new THREE.TubeGeometry(c5Curve, 24, 3.0, 8, false));
-  const c5 = disableRaycast(new THREE.Mesh(c5Geo, cisternMat));
-  c5.name = 'Cistern_5';
-  c5.renderOrder = 2;
-  cisternsGroup.add(c5);
-  addEdgeOutline(cisternsGroup, c5Geo, cisternEdgeMat, 0, 0, 0);
+  // #5: south-east of the Rock (~54 m, Bor HaGolah candidate). The passage runs west to east, with stairs at its east end.
+  const c5W = originX + 24, c5E = originX + 72, c5Z = 42;
+  chamber(c5E - c5W, 5.6, 6, (c5W + c5E) / 2, 14.8, c5Z, 'Cistern_5');
+  // The stairs climb in four stages of 2.6 m. Their roof follows them until it is 1.5 m below the court, and stays there.
+  const c5Section: [number, number][] = [];
+  for (let i = 0; i < 4; i++) c5Section.push([i * 1.5, i * 2.6], [(i + 1) * 1.5, i * 2.6]);
+  c5Section.push([6, 10.7], [3, 10.7], [3, 8.2], [1.5, 8.2], [1.5, 5.6], [0, 5.6]);
+  const c5Stairs = new THREE.Shape(c5Section.map(([x, y]) => new THREE.Vector2(x, y)));
+  extruded(cisternsGroup, c5Stairs, 3.2, [c5E, -12.2, c5Z], false, cisternMat, cisternEdgeMat, 'Cistern_5_Stairs');
 
-  // #11: E-shaped basin (~3,200 m³)
-  addBoxChamber(cisternsGroup, 6.0, 6.8, 22.0, originX + 12, -14.0, 140, cisternMat, cisternEdgeMat, 'Cistern_11_Spine');
-  addBoxChamber(cisternsGroup, 13.0, 6.6, 4.6, originX + 20, -14.0, 131.3, cisternMat, cisternEdgeMat, 'Cistern_11_N');
-  addBoxChamber(cisternsGroup, 13.0, 6.6, 4.6, originX + 20, -14.0, 140, cisternMat, cisternEdgeMat, 'Cistern_11_M');
-  addBoxChamber(cisternsGroup, 13.0, 6.6, 4.6, originX + 20, -14.0, 148.7, cisternMat, cisternEdgeMat, 'Cistern_11_S');
+  // #11: beside the old Triple Gate passage. Three tanks of 26 × 40 ft on one spine, ~3,180 m³ in all.
+  const c11Z = 163.2;
+  chamber(3.2, 8.5, 26.5, 0.4, 16.5, c11Z, 'Cistern_11_Spine');
+  for (const [row, name] of [[-1, 'N'], [0, 'M'], [1, 'S']] as const) chamber(12.2, 8.5, 7.9, 8.1, 16.5, c11Z + row * 9.3, `Cistern_11_${name}`);
 
-  // #19: Behind Barclay's Gate
-  addBoxChamber(cisternsGroup, 14.0, 6.4, 9.6, originX - 82, -14.6, 168, cisternMat, cisternEdgeMat, 'Cistern_19');
+  // #19: the passage behind Barclay's Gate, which turns to the south
+  const barclayFloor = MOUNT_SURVEY_DROP.barclaySill;
+  chamber(14.0, 6.4, 9.6, originX - 82, barclayFloor, 168, 'Cistern_19');
+  chamber(5.6, 6.4, 18, originX - 77.8, barclayFloor, 181.8, 'Cistern_19_South');
 
-  // #28: Northern alignment of proposed 500 x 500 square
-  addBoxChamber(cisternsGroup, 24.0, 6.4, 7.0, originX + 22, -13.0, -118, cisternMat, cisternEdgeMat, 'Cistern_28');
+  // #28: a round shaft 10 ft (3 m) wide, outside the raised platform at its north-east. How deep it goes here is illustrative.
+  const c28X = originX + 104, c28Z = -112;
+  const c28Geo = trackGeo(new THREE.CylinderGeometry(1.5, 1.5, 11, 16));
+  const c28 = disableRaycast(new THREE.Mesh(c28Geo, cisternMat));
+  c28.name = 'Cistern_28';
+  c28.position.set(c28X, -7.5, c28Z);
+  c28.renderOrder = 2;
+  cisternsGroup.add(c28);
+  addEdgeOutline(cisternsGroup, c28Geo, cisternEdgeMat, c28X, -7.5, c28Z);
 
-  // #30: 25.6 x 5.5 m behind Warren's Gate
-  addBoxChamber(cisternsGroup, 25.6, 6.5, 5.5, originX - 80, -13.5, 58, cisternMat, cisternEdgeMat, 'Cistern_30');
+  // #30: 25.6 x 5.5 m behind Warren's Gate, on the floor of its passage
+  chamber(25.6, 6.5, 5.5, originX - 80, MOUNT_SURVEY_DROP.warrenSill, 58, 'Cistern_30');
 
-  // #36: T-shaped basin
-  addBoxChamber(cisternsGroup, 18.0, 6.4, 5.8, originX + 76, -13.5, -106, cisternMat, cisternEdgeMat, 'Cistern_36_Bar');
-  addBoxChamber(cisternsGroup, 6.0, 6.4, 12.0, originX + 76, -13.5, -97.5, cisternMat, cisternEdgeMat, 'Cistern_36_Stem');
+  // #36: T-shaped basin south of the raised platform, near el-Kas
+  const c36X = originX - 22, c36Z = 86;
+  chamber(18.0, 6.4, 5.8, c36X, 15, c36Z, 'Cistern_36_Bar');
+  chamber(6.0, 6.4, 12.0, c36X, 15, c36Z + 8.9, 'Cistern_36_Stem'); // it starts at the south face of the bar
 
   // #8: "The Great Sea" — cruciform rock-cut chamber (separately tagged)
   const cistern8Group = new THREE.Group();
@@ -515,22 +544,14 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
 
   const c8Mat = makeStdMat('Cistern8GreatSeaMat', 0x35d6ff, 0x169ce0, 0.82, 0.56, 0.28, 0.14);
   const c8EdgeMat = makeLineMat('Cistern8GreatSeaEdge', 0xa6f3ff, 0.96);
-  const c8X = -11.0; // aligns with sourcesIndex focusAmos [-23, -14, 392]
-  const c8Z = 186.0;
-  const c8Y = -14.75; // spans y = -19.0 .. -10.5 m
-  addBoxChamber(cistern8Group, 14.0, 8.5, 34.0, c8X, c8Y, c8Z, c8Mat, c8EdgeMat, 'Cistern_8_NS_Arm');
-  addBoxChamber(cistern8Group, 30.0, 8.5, 14.0, c8X, c8Y, c8Z, c8Mat, c8EdgeMat, 'Cistern_8_EW_Arm');
-  // Subtle corner vault shoulders accentuating the cruciform rock-cut plan
-  const c8ShoulderGeo = trackGeo(new THREE.CylinderGeometry(2.2, 2.6, 8.5, 8));
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const pier = disableRaycast(new THREE.Mesh(c8ShoulderGeo, c8Mat));
-      pier.name = 'Cistern_8_CornerPier';
-      pier.position.set(c8X + sx * 7.6, c8Y, c8Z + sz * 7.6);
-      pier.renderOrder = 2;
-      cistern8Group.add(pier);
-    }
+  // One cross with four piers of the native rock left standing where the arms meet. It holds 900 m² × 10.1 m = 9,090 m³.
+  const { middle: [c8X, c8Z], outline: c8Outline, piers: c8Piers } = cistern8Plan();
+  const c8Plan = new THREE.Shape(c8Outline.map(([x, z]) => new THREE.Vector2(x, z)));
+  const c8Pier = CISTERN_8.pier.half;
+  for (const [sx, sz] of c8Piers) {
+    c8Plan.holes.push(new THREE.Path().moveTo(sx - c8Pier, sz - c8Pier).lineTo(sx - c8Pier, sz + c8Pier).lineTo(sx + c8Pier, sz + c8Pier).lineTo(sx + c8Pier, sz - c8Pier).closePath());
   }
+  extruded(cistern8Group, c8Plan, CISTERN_8.depth - CISTERN_8.roof, [c8X, -CISTERN_8.depth, c8Z], true, c8Mat, c8EdgeMat, 'Cistern_8');
   cisternsGroup.add(cistern8Group);
 
   // Connecting aqueduct conduits between cisterns
@@ -538,69 +559,37 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const wilsonX = originX + wilsonDx;
   const wilsonZ = wilsonDz;
 
-  addConduit(
-    cisternsGroup,
-    [
-      [wilsonX + 2, -13.0, wilsonZ],
-      [originX - 80, -13.4, 58], // #30
-      [originX - 28, -12.8, -56], // #3
-      [originX + 22, -13.0, -118], // #28
-      [originX + 76, -13.5, -106], // #36
-    ],
-    conduitRadius,
-    40,
-    conduitMat,
-    'Conduit_West_North',
-  );
-  addConduit(
-    cisternsGroup,
-    [
-      [originX - 80, -13.4, 58], // #30
-      [originX + 44, -12.6, 18], // #1
-      [originX + 50, -13.4, 24], // #5 start
-    ],
-    conduitRadius,
-    28,
-    conduitMat,
-    'Conduit_Central',
-  );
-  addConduit(
-    cisternsGroup,
-    [
-      [originX + 64, -14.2, 74], // #5 end
-      [originX + 52, -14.5, 130],
-      [c8X, -14.8, c8Z], // #8 Great Sea
-    ],
-    conduitRadius,
-    28,
-    conduitMat,
-    'Conduit_East_GreatSea',
-  );
-  addConduit(
-    cisternsGroup,
-    [
-      [originX + 44, -12.8, 18], // #1
-      [originX + 20, -13.6, 90],
-      [originX + 12, -14.0, 140], // #11
-      [c8X, -14.6, c8Z], // #8
-    ],
-    conduitRadius,
-    30,
-    conduitMat,
-    'Conduit_Central_GreatSea',
-  );
-  addConduit(
-    cisternsGroup,
-    [
-      [originX - 82, -14.6, 168], // #19
-      [originX - 35, -14.3, 154],
-      [originX + 12, -14.0, 140], // #11
-    ],
-    conduitRadius,
-    20,
-    conduitMat,
-    'Conduit_Barclay_11',
-  );
+  const conduits: readonly (readonly [string, number, readonly (readonly [number, number, number])[]])[] = [
+    ['Conduit_West_North', 40, [
+      [wilsonX + 2, -8.6, wilsonZ],
+      [originX - 80, -8.7, 58], // #30
+      [originX - 28, -11.0, -56], // #3
+      [c1X, -11.4, c1Z], // #1
+      [c28X, -11.8, c28Z], // #28
+    ]],
+    ['Conduit_Central', 28, [
+      [originX - 80, -8.7, 58], // #30
+      [c36X, -11.4, c36Z], // #36
+      [c5W, -12.2, c5Z], // #5
+    ]],
+    ['Conduit_East_GreatSea', 28, [
+      [c5W, -12.2, c5Z], // #5
+      [originX + 22, -12.3, 86],
+      [c8X, -12.4, c8Z], // #8 Great Sea
+    ]],
+    ['Conduit_Central_GreatSea', 30, [
+      [c36X, -11.4, c36Z], // #36
+      [c8X, -12.4, c8Z], // #8 Great Sea
+      [CISTERN_8.x1 + 8, -12.6, 154],
+      [0.4, -12.8, c11Z], // #11
+    ]],
+    ['Conduit_Barclay_11', 20, [
+      [originX - 82, -12.6, 168], // #19
+      [originX - 35, -12.7, 165],
+      [0.4, -12.8, c11Z], // #11
+    ]],
+  ];
+  for (const [name, segments, pts] of conduits) addConduit(cisternsGroup, pts, conduitRadius, segments, conduitMat, name);
   group.add(cisternsGroup);
 
   // =========================================================================
@@ -614,7 +603,9 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   const eastWallDx = HERODIAN_OFFSETS.se[0] - HERODIAN_OFFSETS.ne[0];
   const eastWallDz = HERODIAN_OFFSETS.se[1] - HERODIAN_OFFSETS.ne[1];
   const eastWallYaw = Math.atan2(eastWallDx, eastWallDz); // local +Z along wall N->S, +X east outward
-  goldenArchGroup.position.set(originX + ggDx, -11.0, ggDz);
+  // The crown of the lower arch lies about half a metre under the sill of the gate above it.
+  const goldenArchDrop = MOUNT_SURVEY_DROP.goldenGateSill + 2;
+  goldenArchGroup.position.set(originX + ggDx, -goldenArchDrop, ggDz);
   goldenArchGroup.rotation.y = eastWallYaw;
 
   const archMat = makeStdMat('GoldenGateLowerArchMat', 0xe8a43a, 0xc97b16, 0.78, 0.62, 0.42, 0.14);
@@ -623,7 +614,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
 
   const archOffsetsZ = [-3.1, 3.1] as const;
   const archRadius = 2.35;
-  const archSpringY = -1.6; // crown rises to y = +0.75 local (-10.25 world), base centered near -11 m
+  const archSpringY = -1.6; // the crown rises to 0.75, and its voussoirs to 1.4
   const archDepth = 4.6;
 
   // Recessed flanking piers and center divider
@@ -701,66 +692,29 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   group.add(goldenArchGroup);
 
   // =========================================================================
-  // 5. Ritmeyer 500-Amah NW Bedrock Step (x ≈ originX - 88..+10, z ≈ -120)
+  // 5. Ritmeyer's step at the north-west stairs, parallel to the Eastern Wall (`RITMEYER_STEP`)
   // =========================================================================
   const ritmeyerGroup = new THREE.Group();
   ritmeyerGroup.name = 'Ritmeyer 500-Amah NW Bedrock Step';
   tagSource(ritmeyerGroup, 'ritmeyer_500_amah_step');
 
-  const stepX0 = originX - 88;
-  const stepX1 = 10;
-  const stepZ = -120;
-  const stepLen = stepX1 - stepX0;
-  const stepMidX = (stepX0 + stepX1) * 0.5;
+  const { north: stepN, south: stepS, mid: stepMid } = RITMEYER_STEP;
+  const stepLen = Math.hypot(stepS[0] - stepN[0], stepS[1] - stepN[1]);
   const stepMat = makeStdMat('RitmeyerStepMat', 0xf2c94c, 0xd9a11e, 0.88, 0.74, 0.34, 0.22);
   const stepEdgeMat = makeLineMat('RitmeyerStepEdge', 0xffe894, 0.98);
-
-  // Crisp horizontal ledge and rock-cut step riser
-  addBoxChamber(
-    ritmeyerGroup,
-    stepLen,
-    0.58,
-    3.0 * AMAH,
-    stepMidX,
-    -0.88,
-    stepZ,
-    stepMat,
-    stepEdgeMat,
-    'RitmeyerStepCrest',
-  );
-  addBoxChamber(
-    ritmeyerGroup,
-    stepLen,
-    2.4,
-    0.95 * AMAH,
-    stepMidX,
-    -2.25,
-    stepZ - 0.52,
-    stepMat,
-    stepEdgeMat,
-    'RitmeyerStepRiser',
-  );
-  // Short NW corner return along the western platform edge
-  addBoxChamber(
-    ritmeyerGroup,
-    2.4 * AMAH,
-    0.58,
-    24.0,
-    stepX0 + 0.58,
-    -0.88,
-    stepZ + 12.0,
-    stepMat,
-    stepEdgeMat,
-    'RitmeyerStepWestReturn',
-  );
-
-  const stepCreaseGeo = trackGeo(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(stepX0, -0.5, stepZ + 24.0),
-      new THREE.Vector3(stepX0, -0.5, stepZ),
-      new THREE.Vector3(stepX1, -0.5, stepZ),
-    ]),
-  );
+  // Local +X runs north to south along the line of stones, and y = 0 is the court.
+  ritmeyerGroup.position.set(stepMid[0], 0, stepMid[1]);
+  ritmeyerGroup.rotation.y = segmentBearing(stepN, stepS);
+  const ashlars = 5;
+  for (let i = 0; i < ashlars; i++) {
+    addBoxChamber(
+      ritmeyerGroup, stepLen / ashlars - 0.08, 0.7, 1.3, ((i + 0.5) / ashlars - 0.5) * stepLen, -0.15, 0,
+      stepMat, stepEdgeMat, `RitmeyerStepAshlar_${i}`,
+    );
+  }
+  const stepCreaseGeo = trackGeo(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-stepLen / 2 - 6, 0.25, 0), new THREE.Vector3(stepLen / 2 + 6, 0.25, 0),
+  ]));
   const stepCrease = disableRaycast(new THREE.Line(stepCreaseGeo, stepEdgeMat));
   stepCrease.name = 'RitmeyerStepCreaseLine';
   stepCrease.renderOrder = 3;
@@ -1107,20 +1061,18 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     sheniHydroGroup,
     'LowerAqueductWilsonRibbon',
     [
-      [-1060, -7.2, 1040], // Outside SW city wall from Ein Eitam / Solomon's Pools direction
-      [-820, -8.8, 620], // Crossing Hinnom ridge south of Mount Zion
-      [-660, -9.8, 470], // Outside SW First Wall
-      [-490, -10.8, 420], // Rounding Mount Zion's southern slope
-      [-350, -11.5, 320], // Eastern flank of Mount Zion overlooking Tyropoeon
-      [-260, -11.9, 210], // Upper City eastern contour
-      [-226, -12.1, 140], // Turning east toward the Great Causeway
-      [wilsonX - 22, -12.3, wilsonZ - 6.5],
-      [wilsonX + 2, -12.0, wilsonZ - 6.5],
-      [originX - 80, -12.8, 58], // #30
-      [originX + 20, -12.8, 26], // Azarah cisterns
-      [originX + 44, -12.8, 18], // #1
-      [originX + 66, -13.5, 36], // #5
-      [c8X, -14.4, c8Z], // #8 Great Sea
+      [-1060, 3.0, 1040], // Outside SW city wall from Ein Eitam / Solomon's Pools direction
+      [-820, 2.2, 620], // Crossing Hinnom ridge south of Mount Zion
+      [-660, 1.6, 470], // Outside SW First Wall
+      [-490, 0.9, 420], // Rounding Mount Zion's southern slope
+      [-350, 0.4, 320], // Eastern flank of Mount Zion overlooking Tyropoeon
+      [-260, 0.0, 210], // Upper City eastern contour
+      [-226, -0.3, 140], // Turning east toward the Great Causeway
+      [wilsonX - 22, -1.2, wilsonZ - 5.2], // Inside the bridge, between its roadway and the crown of Wilson's Arch
+      [wilsonX + 2, -1.3, wilsonZ - 5.2],
+      [originX - 80, -7.5, 58], // #30
+      [c36X, -10.5, c36Z], // #36
+      [c8X, -11.5, c8Z], // #8 Great Sea
     ],
     0x28b8f5,
     0x168fd6,
@@ -1172,7 +1124,7 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
     [
       [-13.7, 7.4, 7.6], // SW Mizbeach Yesod twin Shitin drains (Middos 3:2)
       [-13.7, 4.6, 7.6], // Descending into subterranean Shitin channel
-      [-13.7, 4.8, 24.0], // Merging into east-west Azarah Amas HaMayim
+      [-13.7, 4.4, 24.0], // Merging into east-west Azarah Amas HaMayim
       [12.0, 4.0, 24.0], // Beneath Duchan / Nikanor outlet (p'kak washing plug, Pesachim 64a)
       [84.0, 1.5, 24.0], // Subterranean culvert crossing beneath Ezras Nashim & eastern esplanade
       [146.0, -4.0, 26.0], // Exiting the Eastern Wall toward Nachal Kidron
@@ -1198,20 +1150,24 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
   tagSource(bethesdaGroup, 'pools_of_bethesda_aqueducts');
   const bethesdaMat = makeStdMat('BethesdaBasinMat', 0x36e0d2, 0x16a89c, 0.72, 0.45, 0.28, 0.12);
   const bethesdaEdgeMat = makeLineMat('BethesdaBasinEdge', 0x99fff4, 0.9);
-  addBoxChamber(bethesdaGroup, 40, 4.5, 24, 68, -12.2, -262, bethesdaMat, bethesdaEdgeMat, 'BethesdaNorthBasin');
-  addBoxChamber(bethesdaGroup, 46, 4.5, 22, 68, -12.2, -236, bethesdaMat, bethesdaEdgeMat, 'BethesdaSouthBasin');
+  // The two pools as `jerusalemCity.ts` builds them
+  const { north: poolN, south: poolS } = BETHESDA_COORDS;
+  for (const [pool, name] of [[poolN, 'BethesdaNorthBasin'], [poolS, 'BethesdaSouthBasin']] as const) {
+    addBoxChamber(
+      bethesdaGroup, pool.width, pool.rimY - pool.floorY, pool.depth, pool.x, (pool.rimY + pool.floorY) / 2, pool.z,
+      bethesdaMat, bethesdaEdgeMat, name,
+    );
+  }
   createHydroRibbon(
     bethesdaGroup,
     'BethesdaAqueductFeedRibbon',
     [
-      [42, 12.0, -780], // Northern Bezetha valley watershed, inside the Third Wall
-      [58, 3.0, -580], // Descending past the north of the Antonia, east of the Second Wall
-      [68, -5.5, -400], // Bezetha valley floor approaching twin reservoirs
-      [68, -11.5, -262], // Bethesda North Basin
-      [68, -12.2, -236], // Bethesda South Basin
-      [56, -12.9, -172],
-      [originX + 76, -13.4, -106], // #36
-      [originX + 22, -13.0, -118], // #28
+      [42, 14.0, -780], // Northern Bezetha valley watershed, inside the Third Wall
+      [58, 10.5, -580], // Descending past the north of the Antonia, east of the Second Wall
+      [poolN.x, poolN.waterY, poolN.z], // Bethesda North Basin
+      [poolS.x, poolS.waterY, poolS.z], // Bethesda South Basin
+      [60, -4.0, -230],
+      [c28X, -11.0, c28Z], // #28
     ],
     0x36e0d2,
     0x15a69b,
@@ -1514,6 +1470,11 @@ export function buildSubterraneanXray(): SubterraneanXrayController {
       restoreGhostedMaterials();
       currentEra = era;
       active = on;
+      // Bayis Shlishi stands on today's platform, whose court lies lower than that of the other eras.
+      const court = era === 'bayis_shlishi' ? MOUNT_DECK.existing : MOUNT_DECK.sheni;
+      cisternsGroup.position.y = court;
+      ritmeyerGroup.position.y = court;
+      goldenArchGroup.position.y = court - goldenArchDrop;
       group.visible = on;
       pickable.visible = on;
       syncEraRibbons();
