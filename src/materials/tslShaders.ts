@@ -1907,7 +1907,7 @@ export function createTslSceneBridge(options: {
         const depth = mix(float(1), STONE_TONES.depth, smoothstep(STONE_TONES.pale[0], STONE_TONES.pale[1], paleness));
         rgb = max(mix(vec3(face), rgb, depth), vec3(0)).mul(min(pow(max(face, 1e-4).div(STONE_TONES.face), STONE_TONES.relief), 1));
       }
-      rgb = rgb.mul(float(1.0).add(micro.sub(0.5).mul(0.03 * roughAmount).mul(grainFade)));
+      rgb = rgb.mul(float(1.0).add(micro.sub(0.5).mul(0.065 * roughAmount).mul(grainFade)));
       // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.
       const up = smoothstep(0.65, 0.96, normalWorldGeometry.y);
       const dustNoise = clamp(pair.x.mul(1.15).sub(0.15), 0.0, 1.0);
@@ -1982,7 +1982,7 @@ export function createTslSceneBridge(options: {
       const baseN = atStone(materialNormal as Node<'vec3'>);
       mat.normalNode = Fn(() => {
         const camDist = length(positionWorld.sub(cameraPosition));
-        const microFade = float(1.0).sub(smoothstep(float(4.0), float(30.0), camDist))
+        const microFade = float(1.0).sub(smoothstep(float(5.0), float(48.0), camDist))
           .mul(float(0.45 + 0.55 * roughAmount)).mul(detailReadyNode);
         const geoN = normalize(normalViewGeometry);
         const dpx = dFdx(positionView);
@@ -1997,7 +1997,7 @@ export function createTslSceneBridge(options: {
         const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
         const tView = normalize(r1.mul(dux.x).add(r2.mul(duy.x)).mul(sgn).div(safeDet).add(vec3(1e-6, 0.0, 0.0)));
         const bView = normalize(r1.mul(dux.y).add(r2.mul(duy.y)).mul(sgn).div(safeDet).add(vec3(0.0, 1e-6, 0.0)));
-        const mnStrength = isGold ? 0.24 : 0.48;
+        const mnStrength = isGold ? 0.24 : 0.78;
         const mnSample = microTex.sample(uv().mul(microScale)).xyz.mul(2.0).sub(1.0);
         const mn = normalize(vec3(mnSample.x.mul(mnStrength).mul(microFade).mul(detOk), mnSample.y.mul(mnStrength).mul(microFade).mul(detOk), mnSample.z));
         // Reoriented Normal Mapping (RNM) in view-space tangent basis.

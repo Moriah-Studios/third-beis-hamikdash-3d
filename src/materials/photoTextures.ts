@@ -1476,9 +1476,9 @@ function applyBaseUpgrades(
   // Both photographs are true courses, so the shader may put any stone in any place. See STONE_LATTICES.
   markStoneLattice(photos.limestone, 'ashlar');
   markStoneLattice(photos.pavement, 'slabs');
-  apply('jerusalemLimestone', 'limestone', { strength: 2.0, roughness: 0.78, polish: 0.22, cavity: 1.75 });
-  // Trodden paving is darker than a dressed wall. The tint also keeps form in the courts under the noon sun.
-  apply('courtyardPavement', 'pavement', { strength: 1.6, roughness: 0.58, polish: 0.36, cavity: 1.65, tint: [0.87, 0.85, 0.80] });
+  apply('jerusalemLimestone', 'limestone', { strength: 2.65, roughness: 0.86, polish: 0.08, cavity: 1.95 });
+  // Trodden paving is darker than a dressed wall. Keep dry Jerusalem stone matte/tactile, never mirror-shiny.
+  apply('courtyardPavement', 'pavement', { strength: 2.35, roughness: 0.82, polish: 0.12, cavity: 1.90, tint: [0.89, 0.87, 0.82] });
   apply('goldCheruvimRelief', 'goldRelief', {
     strength: 1.65, roughness: 0.32, metalness: 0.9, metal: 'all', polish: 0.38, cavity: 1.05, tint: [1.16, 1.02, 0.78],
   });

@@ -319,11 +319,11 @@ export const stonePlainShareOf = (map: THREE.Texture | null | undefined): number
  * in over `pale`, the darkest channel divided by the brightest. `relief` darkens what is darker than `face`, the
  * brightness of a clean stone face, so that the joints and the tooling show under the noon sun.
  */
-export const STONE_TONES = { light: 0.3, warm: 0.13, blue: 0.25, depth: 1.3, pale: [0.4, 0.62], relief: 0.7, face: 0.7 } as const;
+export const STONE_TONES = { light: 0.12, warm: 0.045, blue: 0.08, depth: 1.12, pale: [0.4, 0.62], relief: 0.45, face: 0.66 } as const;
 /** How much light the darkest rain streak takes from a wall. */
 export const STREAK_DEPTH = 0.2;
 /** The smoothest that dry stone gets, and the share of its roughness that a full polish leaves at a grazing angle. */
-export const DRY_POLISH = { floor: 0.32, share: 0.48 } as const;
+export const DRY_POLISH = { floor: 0.56, share: 0.72 } as const;
 /**
  * The photograph of the carved gold holds less than half of the light that gold throws back, so whole walls looked like
  * clay. `gain` lifts it, `power` sets the raised parts apart from the hollows around `mean`, and `most` is the light that
@@ -559,7 +559,7 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
         float tbGrainRate = max(length(dFdx(tbGrainP)), length(dFdy(tbGrainP)));
         float tbGrainFade = 1.0 - smoothstep(0.25, 0.85, tbGrainRate);
         float tbMicro = tbTexNoise2(tbGrainP);
-        diffuseColor.rgb *= 1.0 + (tbMicro - 0.5) * 0.03 * tbGrainFade * uTbMacroOpt.x;
+        diffuseColor.rgb *= 1.0 + (tbMicro - 0.5) * 0.065 * tbGrainFade * uTbMacroOpt.x;
         // Phase 2: subtle height-blended warm limestone ledge dust & deep outer-wall base grounding.
         float tbUp = smoothstep(0.65, 0.96, tbWorldN.y);
         float tbDustNoise = clamp(tbPair.x * 1.15 - 0.15, 0.0, 1.0);
@@ -659,10 +659,10 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
           'mapN.xy *= normalScale;',
           /* glsl */ `mapN.xy *= normalScale;
           if (uTbDetailReady > 0.5) {
-            float tbMicroFade = (1.0 - smoothstep(4.0, 30.0, tbCamDist)) * (0.45 + 0.55 * uTbMacroOpt.x);
+            float tbMicroFade = (1.0 - smoothstep(5.0, 48.0, tbCamDist)) * (0.45 + 0.55 * uTbMacroOpt.x);
             if (tbMicroFade > 0.01) {
               vec3 tbMN = texture2D(uTbMicroNormal, (vNormalMapUv + tbPomOff - tbStone) * uTbMicroScale).xyz * 2.0 - 1.0;
-              tbMN.xy *= ${isGold ? '0.24' : '0.48'} * tbMicroFade;
+              tbMN.xy *= ${isGold ? '0.24' : '0.78'} * tbMicroFade;
               vec3 tbT1 = normalize(mapN) + vec3(0.0, 0.0, 1.0);
               vec3 tbU2 = normalize(tbMN) * vec3(-1.0, -1.0, 1.0);
               mapN = normalize(tbT1 * dot(tbT1, tbU2) - tbU2 * tbT1.z);
@@ -2107,8 +2107,8 @@ const RECIPES: Record<MaterialName, Recipe> = {
   avneiKachal: { size: 1024, bump: 9, painter: () => marblePainter(KACHAL, 1.37), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35, polish: 0.75 } },
   avneiMarmora: { size: 1024, bump: 9, painter: () => marblePainter(MARMORA, 2.73), macro: [0.10, 9], macroOpt: { roughAmount: 0.7, weathering: 0.35, polish: 0.75 } },
   marbleWaveWall: { size: 1024, bump: 10, cavity: 1.22, painter: marbleWaveWallPainter, macro: [0.08, 14], macroOpt: { roughAmount: 0.85, weathering: 0.65, polish: 0.7 } },
-  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.15, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0, pom: true, stones: true, polish: 0.35 } },
-  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.15, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65, pom: true, stones: true, polish: 0.8 } },
+  jerusalemLimestone: { size: 1024, bump: 8.5, cavity: 1.25, painter: limestonePainter, macro: [0.09, 13], macroOpt: { roughAmount: 1.0, weathering: 1.0, pom: true, stones: true, polish: 0.12 } },
+  courtyardPavement: { size: 1024, bump: 8.2, cavity: 1.22, painter: pavementPainter, macro: [0.08, 16], macroOpt: { roughAmount: 1.0, weathering: 0.65, pom: true, stones: true, polish: 0.25 } },
   altarWhitewash: { size: 1024, bump: 6.5, cavity: 0.38, painter: whitewashPainter, macro: [0.05, 5], macroOpt: { roughAmount: 0.6, weathering: 0.2, pom: true } },
   chutHaSikra: { size: 512, bump: 7, painter: sikraPainter },
   pureGold: {

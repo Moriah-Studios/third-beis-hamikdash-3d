@@ -279,7 +279,7 @@ export const ACES_SHOULDER = { knee: 1.2, range: 6 } as const;
  * It stands in the place that three.js keeps for a curve of one's own (`CustomToneMapping`), so that ACES itself, which
  * `?tm=aces` gives to a desktop, stays plain.
  */
-export const ACES_LOOK = { contrast: 0.24, toe: 0.14, pivot: 0.74, depth: 0.6 } as const;
+export const ACES_LOOK = { contrast: 0.18, toe: 0.15, pivot: 0.74, depth: 0.36 } as const;
 export const ACES_LOOK_GLSL = /* glsl */ `vec3 CustomToneMapping( vec3 color ) {
 	color = ACESFilmicToneMapping( color );
 	color *= pow( ( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) + ${ACES_LOOK.toe.toFixed(3)} ) / ${(ACES_LOOK.pivot + ACES_LOOK.toe).toFixed(3)}, ${ACES_LOOK.contrast.toFixed(3)} );
