@@ -757,7 +757,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
     },
   },
   esrog_nisuch: {
-    title: 'Los etroguim de Sukot: Nisuj HaMayim',
+    title: 'Los etroguim de Sucot: Nisuj HaMayim',
     sourceBadge: 'Mishná Suká 4:9 · Suká 48b · Tosefta Suká 3:16',
     scenes: {
       esrog_water_gate: {
@@ -781,7 +781,7 @@ export const ES_STORIES_B: Readonly<Record<string, LocaleStoryOverlay>> = {
         narration: 'El servicio se detiene. Una mella en la piedra en la que se enganche la uña invalida el altar. Tapan la mella con sal para que el altar luzca entero. El servicio solo podrá reanudarse tras repararlo con piedras enteras sin labrar.',
       },
       esrog_hagbah_yadecha: {
-        title: '«¡Hagbah yadeja!» — ¡Alza la mano!',
+        title: '«¡Hagbá yadejá!» — ¡Alza la mano!',
         narration: 'Otro Sucot. El altar vuelve a estar entero. Desde aquel día el pueblo le pide al kohén que lleva el agua que alce la mano. Todos ven cómo el agua entra en la copa. Agua y vino terminan de bajar juntos a los Shitín. «Con alegría sacaréis agua».',
       },
     },

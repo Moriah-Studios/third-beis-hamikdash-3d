@@ -10,12 +10,9 @@ const load = (id) => vite.ssrLoadModule('/src/' + id + '.ts');
 const near = (actual, expected, tolerance = 1e-5) =>
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be within ${tolerance} of ${expected}`);
 const world = object => object.getWorldPosition(new T.Vector3());
-const bones = root => {
-  const result = [];
-  root.traverse(o => { if (o.isBone) result.push(o); });
-  assert.equal(result.length, 11);
-  return result;
-};
+const robe = actor => actor.children.find(o => o.isSkinnedMesh && o.geometry.name === 'nisuch-robe');
+// Skin indices remain stable when an ankle or the hanging sash is added to the rig.
+const bones = root => root.children.find(o => o.isSkinnedMesh).skeleton.bones;
 const palm = (actor, right) => world(bones(actor)[right ? 6 : 4].children[0]);
 const at = (mesh, i, offset = 0) => {
   const matrix = new T.Matrix4();
@@ -23,6 +20,75 @@ const at = (mesh, i, offset = 0) => {
   return new T.Vector3(0, offset, 0).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
 };
 const pure = s => assert.doesNotMatch(s, /[A-Za-z]/);
+
+// Sample the sculpted skin, not the actor's pivot. Either foot can support the weight,
+// but neither can sink through the paving, and both must leave it in turn.
+function checkStride(actor, amos, heightAt, frame) {
+  assert.ok(!actor.getObjectByName('climbing-leg'));
+  const cloth = robe(actor), pos = cloth.geometry.getAttribute('position');
+  const soles = [[], []], raised = [false, false], v = new T.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) < 0.03) soles[Number(pos.getX(i) < 0)].push(i);
+  }
+  assert.ok(soles.every(s => s.length > 10));
+  for (let k = 0; k <= 360; k++) {
+    frame(k / 30);
+    const gaps = soles.map(indices => {
+      let gap = Infinity;
+      for (const index of indices) {
+        const [, y, z] = amos(cloth.getVertexPosition(index, v).applyMatrix4(cloth.matrixWorld));
+        gap = Math.min(gap, y - heightAt(z));
+      }
+      return gap;
+    });
+    near(Math.min(...gaps), 0, 0.006);
+    assert.ok(Math.max(...gaps) < 0.12, 'swing foot lifted too high');
+    for (const i of [0, 1]) if (gaps[i] > 0.04) raised[i] = true;
+  }
+  assert.ok(raised.every(Boolean));
+}
+
+// The two tails keep their woven width. Include the join at the waistband so a
+// single misplaced vertex cannot pull a thin triangle across the robe.
+function checkSash(actor) {
+  const cloth = robe(actor);
+  const { index, attributes: { position, skinIndex } } = cloth.geometry;
+  const a = new T.Vector3(), b = new T.Vector3();
+  let edges = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const p = index.getX(i + j), q = index.getX(i + (j + 1) % 3);
+      if (skinIndex.getX(p) !== 11 && skinIndex.getX(q) !== 11) continue;
+      const length = a.fromBufferAttribute(position, p).distanceTo(b.fromBufferAttribute(position, q));
+      near(cloth.getVertexPosition(p, a).distanceTo(cloth.getVertexPosition(q, b)) / length, 1, 0.15);
+      edges++;
+    }
+  }
+  assert.ok(edges > 100);
+}
+
+function checkFraming(glide, priests, focalPoint, t, amos) {
+  const end = glide.findIndex(k => k.t >= t);
+  const a = glide[end - 1], b = glide[end], f = (t - a.t) / (b.t - a.t);
+  const sample = key => new T.CatmullRomCurve3(glide.map(k => new T.Vector3(...k[key])))
+    .getPoint((end - 1 + f) / (glide.length - 1));
+  const cam = new T.PerspectiveCamera(T.MathUtils.lerp(a.fov, b.fov, f), 16 / 9, 0.1, 100);
+  cam.position.copy(sample('pos'));
+  cam.lookAt(sample('target'));
+  cam.updateMatrixWorld();
+  const v = new T.Vector3();
+  for (const actor of priests) {
+    const head = actor.getObjectByName('proc-head-cloth');
+    for (let i = 0; i < head.geometry.attributes.position.count; i++) {
+      head.getVertexPosition(i, v).applyMatrix4(head.matrixWorld);
+      v.fromArray(amos(v)).project(cam);
+      assert.ok(Math.abs(v.x) < 0.95 && v.y < 0.94 && v.y > -0.64, 'cropped head at ' + t);
+    }
+  }
+  v.fromArray(amos(focalPoint)).project(cam);
+  assert.ok(Math.abs(v.x) < 0.95 && v.y > -0.64 && v.y < 0.94, 'action hidden by captions at ' + t);
+}
+
 function checkHebrew(data) {
   for (const [key, value] of Object.entries(data)) {
     if (key === 'he') pure(value);
@@ -233,12 +299,14 @@ try {
       if (id === 'esrog_water_gate') {
         assert.equal(priests.filter(a => a.userData.storyActor.action === 'blow_trumpet').length, 2);
         assert.ok(amos(world(water))[2] > 67.5);
+        checkStride(water, amos, () => 16.04, frame);
         frame(5);
         assert.ok(amos(world(water))[2] < 65);
         near(gold.rotation.x, 0);
         near(world(gold).distanceTo(palm(water, true)), 0, 0.002);
         assert.ok(new Set(pilgrims.map(a => bones(a)[5].rotation.x.toFixed(3))).size > 5);
       } else if (id === 'esrog_kevesh_ascent') {
+        for (const a of priests) checkStride(a, amos, z => z > KEVESH.head[2] ? 12 + rampY(z) : deck, frame);
         let flex = 0;
         for (let t = 1; t < 8; t += 0.15) {
           frame(t);
@@ -264,6 +332,11 @@ try {
         near(p.getY(0), gold.getObjectByName('spout-anchor').position.clone().applyQuaternion(gold.quaternion).y + gold.position.y);
         near(p.getY(p.count - 1), deck * AMAH + 0.01);
         assert.ok(p.getY(Math.floor(p.count / 2)) > (p.getY(0) + p.getY(p.count - 1)) / 2);
+        for (const t of [4.5, 5, 6.2, 7, 8]) {
+          frame(t);
+          const feet = new T.Vector3().fromBufferAttribute(p, p.count - 1).applyMatrix4(stream.matrixWorld);
+          checkFraming(glide, priests, feet, t, amos);
+        }
       } else if (id === 'esrog_pelted') {
         const start = world(water);
         assert.equal(fruit.count, pilgrims.length);
@@ -330,7 +403,7 @@ try {
         frame(11);
         near(world(gold).distanceTo(resting), 0);
       } else if (id === 'esrog_salt_horn') {
-        const salt = find('sodom-salt-block'), chip = find('sw-horn-chip-recess');
+        const salt = find('altar-salt-block'), chip = find('sw-horn-chip-recess');
         assert.equal(cast.length, 2);
         assert.ok(!gold && !find('nisuch-silver') && !find('water-to-west') && !find('wine-to-east'));
         frame(2.49);
@@ -339,13 +412,15 @@ try {
         assert.ok(!chip.visible && wb[1].rotation.x > 1);
         near(world(salt).distanceTo(palm(water, true)), 0, 0.11);
         near(world(salt).distanceTo(world(chip)), 0);
-        for (const b of wb.slice(7)) near(b.rotation.x, 0);
+        for (const b of wb.slice(7, 11)) near(b.rotation.x, 0);
+        checkSash(water);
+        checkFraming(glide, priests, world(salt), 2.5, amos);
         frame(7);
         near(wb[1].rotation.x, 0);
         assert.ok(bones(wine)[1].rotation.x > 0.3, 'the elder leans over to inspect the salt');
         near(world(salt).distanceTo(world(chip)), 0);
       } else {
-        assert.ok(!find('sw-horn-chip-recess') && !find('sodom-salt-block'));
+        assert.ok(!find('sw-horn-chip-recess') && !find('altar-salt-block'));
         const streams = [find('water-to-west'), find('wine-to-east')];
         frame(2.99);
         assert.ok(streams.every(s => !s.visible));
@@ -373,7 +448,7 @@ try {
   }
   stage.dispose();
   assert.equal(sceneOwned.size, 0, 'all pooled props, dyed cloth, transient streams and instance buffers disposed');
-  console.log(`PASS six locales, sources, cameras, audio timing, ${samples} actor positions, motion, gravity and disposal`);
+  console.log(`PASS six locales, sources, framing, audio timing, ${samples} actor positions, stride contact, sash, gravity and disposal`);
 } finally {
   await vite.close();
 }

@@ -531,8 +531,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         sourceId: 'mizbeach_haolah',
         glide: [
           { t: 0, pos: [-29.4, 29.3, 17.4], target: [-23.6, altarTopY + 1.8, 11.2], fov: 42 },
-          { t: 4.5, pos: [-29.5, 27.8, 13.2], target: [-24.7, altarTopY + 1.5, 11.1], fov: 44 },
-          { t: 8, pos: [-28.9, 27.4, 12.1], target: [-24.8, altarTopY + 0.76, 11.1], fov: 40 },
+          { t: 4.5, pos: [-30.9, 28.55, 15.2], target: [-24.12, altarTopY + 1.68, 11.18], fov: 42 },
+          { t: 8, pos: [-31.2, 27.85, 14.15], target: [-24.28, altarTopY + 1.52, 11.14], fov: 44 },
           { t: 9.6, pos: [-26.6, 30.8, 18.7], target: [-18.5, 25.6, 14.2], fov: 49 },
           { t: 11.4, pos: [-2, 26, 32], target: [16, 17, 37], fov: 56 },
           { t: 13, pos: [10.2, 17.4, 40], target: [17, 15.7, 39], fov: 55 },
@@ -574,8 +574,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Sukkah 48b–49a · Chullin 18a · Zevachim 59a · Middos 3:4', he: 'סוכה מ״ח ע״ב–מ״ט ע״א · חולין י״ח ע״א · זבחים נ״ט ע״א · מידות ג׳, ד׳' },
         sourceId: 'mizbeach_haolah',
         glide: [
-          { t: 0, pos: [-29.6, 28.3, 10.1], target: [-26.3, 26.35, 13.1], fov: 48 },
-          { t: 2.5, pos: [-30.4, 27.6, 10.4], target: [-26.45, 25.96, 13.4], fov: 42 },
+          { t: 0, pos: [-31.1, 29.1, 9.1], target: [-25.9, 26.81, 13.1], fov: 47 },
+          { t: 2.5, pos: [-31.35, 28.55, 9.3], target: [-25.9, 26.66, 13.17], fov: 44 },
           { t: 6, pos: [-30.6, 28.7, 16.2], target: [-25.7, 26.45, 13.1], fov: 53 },
           { t: 12, pos: [-27.3, 28.6, 19.9], target: [-25.7, 26.26, 13.1], fov: 43 },
         ],

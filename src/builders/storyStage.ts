@@ -24,6 +24,7 @@ import {
   SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank,
 } from './humanFigures';
 import { southernSteps } from './huldahInteriors';
+import { treadAt } from './kohanim';
 import { CLIMB_LEAN, climbHeight, climbing, poseClimbingLeg, stairHoof, stairLine, type StairFoot, type StairWay } from './stairClimb';
 import { setupEarlyExtraScene } from './storyStageExtraEarly';
 import { setupLaterExtraScene } from './storyStageExtraLater';
@@ -115,7 +116,7 @@ interface StoryActorRig {
   shoulderHold: THREE.Group;
   skeleton?: THREE.Skeleton;
   action: ActorAction;
-  nisuchPose?: (sceneTime: number) => void;
+  nisuchPose?: (sceneTime: number, strideCycles: number, speed: number) => void;
   phase: number;
   /** Optional smooth world-space walk path in amos `(x0, z0) -> (x1, z1)` over `dur` sec. */
   walkPath?: { from: Vec3; to: Vec3; dur: number; /** Ground heights (amos) sampled evenly along the path, so a walker follows slopes and steps. */ heights?: readonly number[];
@@ -1368,7 +1369,7 @@ function buildSwHornPatch(mats: StageMats, geo: GeoPool, withSalt: boolean): THR
       coloredPart(geo.box(0.06, 0.05, 0.061), null, [0.024, 0.027, -0.016], [-0.25, 0.4, 0.3]),
     ]));
     const saltMesh = new THREE.Mesh(saltGeo, mats.saltCrystal);
-    saltMesh.name = 'sodom-salt-block';
+    saltMesh.name = 'altar-salt-block';
     g.add(saltMesh);
   }
   return g;
@@ -1705,25 +1706,59 @@ function getForearmPalmWorldPos(forearm: THREE.Object3D, out: THREE.Vector3): TH
 // Choreography is a function of scene time, including after seeking or pausing for a source card.
 const { smoothstep: ease, lerp: mix, clamp } = THREE.MathUtils;
 const GRAVITY = 9.81; // metres per second squared, in the unscaled story overlay
-const CITRON_SCALE = 0.48;
-const CITRON_RADIUS = 0.084 * CITRON_SCALE;
+const CITRON_RADIUS = 0.084 * 0.48;
 const SW_HORN = new THREE.Vector3(-26.833 * AMAH, altarTopY * AMAH, 13.833 * AMAH);
 const CHIP = new THREE.Vector3(0.075, 0.392, -0.18);
 
+// The shared rig uses indices 0–10. The walkers have two additional ankle joints.
+// The standing salt bearer has a single extra joint at the top of the Avnet tails.
+const FIRST_EXTRA_JOINT = 11;
 // The shared standing rig binds the entire tunic to the chest. Blend the hem back to the
 // standing root, so a deep bend at the waist doesn't take the lower robe up with the shoulders.
-function weightNisuchRobe(g: THREE.BufferGeometry): void {
+function weightNisuchRobe(g: THREE.BufferGeometry, mode: 'walking' | 'bending' | 'standing' | 'pilgrim'): void {
   const { position, skinIndex, skinWeight } = g.attributes;
+  const walking = mode === 'walking', sash = mode === 'bending';
   for (let i = 0; i < position.count; i++) {
-    if (skinIndex.getX(i) !== 1 || position.getY(i) > 0.93) continue;
-    const chest = ease(position.getY(i), 0.48, 0.93);
+    const bone = skinIndex.getX(i);
+    if (walking && (bone === 9 || bone === 10)) skinIndex.setX(i, FIRST_EXTRA_JOINT + bone - 9);
+    if (bone !== 1) continue;
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    // Seat the ellipsoidal knot from humanFigures against the band. Its back otherwise
+    // sits a centimetre outside the linen, particularly visible in profile.
+    if (mode !== 'pilgrim' && z > 0.14 && y > 1.02 && y < 1.07
+      && ((x - 0.028) / 0.0322) ** 2 + ((y - 1.045) / 0.0238) ** 2 + ((z - 0.162) / 0.02016) ** 2 < 1.01) {
+      position.setZ(i, z - 0.015);
+    }
+    // The two narrow ends of the Avnet lie in front of the tunic. Their top row (1.06 m)
+    // stays sewn to the band. Let the free rows hang from the knot even in a deep bend.
+    if (sash && y > 0.35 && y < 0.975 && Math.abs(x) < 0.075 && z > 0.154 - 0.018 * ease(y, 0.73, 0.98)) {
+      skinIndex.setX(i, FIRST_EXTRA_JOINT);
+      continue;
+    }
+    if (y > 0.9) continue;
+    const chest = ease(y, sash ? 0.66 : 0.48, 0.9);
     skinIndex.setY(i, 0);
-    skinWeight.setXY(i, chest, 1 - chest);
+    // Carry each side of the hem with its own ankle, fading the movement up the skirt.
+    const hem = walking ? 0.86 * (1 - ease(y, 0.065, 0.72)) * (1 - chest) : 0;
+    const left = hem * ease(x, -0.11, 0.11);
+    if (hem) skinIndex.setXYZW(i, 1, 0, FIRST_EXTRA_JOINT, FIRST_EXTRA_JOINT + 1);
+    skinWeight.setXYZW(i, chest, 1 - chest - hem, left, hem - left);
   }
   g.name = 'nisuch-robe';
 }
 
-function carryNisuchVessel(a: StoryActorRig, ascent: boolean, t: number): void {
+// Extend only the individual actor's skeleton, before its first draw. The inverses
+// supplied by the human bank are shared across figures and must remain untouched.
+function nisuchJoint(skeleton: THREE.Skeleton, parent: number, y: number, z: number): void {
+  const joint = new THREE.Bone();
+  joint.position.set(0, y, z);
+  skeleton.bones[parent]!.add(joint);
+  skeleton.bones.push(joint);
+  const inverse = new THREE.Matrix4().makeTranslation(0, -y, -z).multiply(skeleton.boneInverses[parent]!);
+  skeleton.boneInverses = [...skeleton.boneInverses, inverse];
+}
+
+function carryNisuchVessel(a: StoryActorRig, ascent: boolean, t: number, cycles: number, speed: number): void {
   const swing = a.leftLeg.rotation.x - a.rightLeg.rotation.x;
   const slope = ascent ? ease(a.root.position.z / AMAH, KEVESH.head[2], KEVESH.head[2] + 1) : 0;
   a.torso.position.y = a.leftLeg.position.y;
@@ -1734,14 +1769,25 @@ function carryNisuchVessel(a: StoryActorRig, ascent: boolean, t: number): void {
   a.rightForearm.rotation.x = -1.16 + (a.torso.position.y - HIP_PIVOT_Y) * 2;
   a.leftArm.rotation.set(-0.15 - 0.43 * swing, 0, 0.16 + 0.12 * slope);
   a.leftForearm.rotation.x = -0.42 + 0.16 * swing;
-  if (!ascent) return;
-  // Fit each foot to the grade independently. The forward foot is uphill even as the other leaves the ramp.
+  // Retain the shared knee flex and shoulder rhythm. Solve each sole from the same
+  // stance/swing phase, independently of pelvis bob and the shortening of a bent leg.
+  const moving = clamp(speed / 0.28, 0, 1);
+  const cos = Math.cos(a.root.rotation.y), sin = Math.sin(a.root.rotation.y);
   for (let i = 0; i < 2; i++) {
-    const leg = i ? a.leftLeg : a.rightLeg;
-    const shin = leg === a.leftLeg ? a.leftShin : a.rightShin;
-    const forward = -0.41 * (Math.sin(leg.rotation.x) + Math.sin(leg.rotation.x + shin.rotation.x));
-    const z = (a.root.position.z + forward * Math.cos(a.root.rotation.y)) / AMAH;
-    leg.position.y += sheniRampY(z) * AMAH - a.root.position.y;
+    const leg = i ? a.rightLeg : a.leftLeg;
+    const shin = i ? a.rightShin : a.leftShin;
+    const ankle = a.skeleton!.bones[FIRST_EXTRA_JOINT + i]!;
+    const step = treadAt(cycles + i * 0.5);
+    const forward = step.forward * 0.336 * moving;
+    const z = (a.root.position.z + forward * cos - leg.position.x * sin) / AMAH;
+    const floor = ascent ? sheniRampY(z) * AMAH - a.root.position.y : 0;
+    const grade = ascent ? (rampY(z + cos) - rampY(z)) * ease(z, KEVESH.head[2] - 0.12, KEVESH.head[2] + 0.12) : 0;
+    const roll = step.pitch * moving;
+    const lift = 0.045 * step.up * moving + (roll > 0 ? 0.15 : -0.064) * Math.sin(roll);
+    const thigh = leg.rotation.x, calf = thigh + shin.rotation.x;
+    leg.position.z = forward + 0.41 * (Math.sin(thigh) + Math.sin(calf));
+    leg.position.y = floor + lift + 0.41 * (Math.cos(thigh) + Math.cos(calf));
+    ankle.rotation.x = roll - Math.atan(grade) - calf;
   }
 }
 
@@ -1830,12 +1876,12 @@ function recoilFromVolley(a: StoryActorRig, t: number): void {
 
 /** A single instanced fruit follows each pair of hands, then a ballistic arc and two diminishing bounces.
  * Sample the actual release pose once so jumping over a frame (or seeking backwards) cannot detach the fruit. */
-function nisuchCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryActorRig[], target?: StoryActorRig) {
-  const lulavim = new THREE.InstancedMesh(getLulavGeo(geo), mats.propVertexColor, actors.length);
+function buildInstancedCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryActorRig[], target?: StoryActorRig) {
+  const lulavInst = new THREE.InstancedMesh(getLulavGeo(geo), mats.propVertexColor, actors.length);
   const fruit = new THREE.InstancedMesh(getEsrogGeo(geo), mats.esrog, actors.length);
-  lulavim.name = 'nisuch-lulavim';
+  lulavInst.name = 'nisuch-lulavim';
   fruit.name = 'nisuch-esrogim';
-  for (const inst of [lulavim, fruit]) {
+  for (const inst of [lulavInst, fruit]) {
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     inst.frustumCulled = false;
   }
@@ -1875,25 +1921,33 @@ function nisuchCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryActorRig[]
     const second = 2 * (GRAVITY * first - up) * 0.36 / GRAVITY;
     return { from, to, run, floor, release, flight, up, first, second };
   }) : [];
-  const left = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
+  const otherPalm = new THREE.Vector3(), up = new THREE.Vector3();
+  // The grip is 18 cm up the stem. Only interpolate between palms during the handoff.
+  const holdLulav = (
+    p: StoryActorRig, i: number, t: number, pass: number,
+    lulavHand: 'right' | 'left' = 'right',
+  ) => {
+    _partQuat.setFromEuler(_partEuler.set(0.12 + 0.09 * Math.sin(t * 3.4 + p.phase),
+      p.baseYaw, 0.07 * Math.sin(t * 2.4 + p.phase) - 0.22 * pass, 'YXZ'));
+    getForearmPalmWorldPos(lulavHand === 'right' ? p.rightForearm : p.leftForearm, _partPos);
+    if (pass > 0 && pass < 1) _partPos.lerp(getForearmPalmWorldPos(p.leftForearm, otherPalm), pass);
+    up.set(0, 1, 0).applyQuaternion(_partQuat);
+    _partPos.addScaledVector(up, -0.18);
+    _partMat.compose(_partPos, _partQuat, _partScale.setScalar(1));
+    lulavInst.setMatrixAt(i, _partMat);
+  };
   const animate = (t: number) => {
     for (let i = 0; i < actors.length; i++) {
-      const a = actors[i]!;
+      const p = actors[i]!;
       const f = flights[i];
       const age = f ? t - f.release : -1;
       const pass = ease(age, -0.54, -0.43) - ease(age, 0.58, 0.74);
-      getForearmPalmWorldPos(a.leftForearm, left);
-      getForearmPalmWorldPos(a.rightForearm, right);
-      _partPos.lerpVectors(right, left, pass);
-      _partQuat.setFromEuler(_partEuler.set(0.12 + 0.09 * Math.sin(t * 3.4 + a.phase),
-        a.baseYaw, 0.07 * Math.sin(t * 2.4 + a.phase) - 0.22 * pass, 'YXZ'));
-      up.set(0, 1, 0).applyQuaternion(_partQuat);
-      _partPos.addScaledVector(up, -0.18);
-      _partMat.compose(_partPos, _partQuat, _partScale.setScalar(1));
-      lulavim.setMatrixAt(i, _partMat);
-      let pitch = 0, yaw = a.baseYaw;
+      holdLulav(p, i, t, pass, pass === 1 ? 'left' : undefined);
+      let pitch = 0, yaw = p.baseYaw;
+      if (age < 0) getForearmPalmWorldPos(p.leftForearm, _partPos);
+      _partScale.set(0.48, 0.48, 0.48);
       if (!f || age < 0) {
-        _partPos.lerpVectors(left, right, pass);
+        if (pass > 0) _partPos.lerp(getForearmPalmWorldPos(p.rightForearm, otherPalm), pass);
         _partPos.y += 0.07 * Math.sin(pass * Math.PI);
       } else if (age < f.flight) {
         _partPos.lerpVectors(f.from, f.to, age / f.flight);
@@ -1914,12 +1968,12 @@ function nisuchCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryActorRig[]
         yaw += f.flight * 4 + settle * 2;
       }
       _partQuat.setFromEuler(_partEuler.set(pitch, yaw, 0, 'YXZ'));
-      _partMat.compose(_partPos, _partQuat, _partScale.setScalar(CITRON_SCALE));
+      _partMat.compose(_partPos, _partQuat, _partScale);
       fruit.setMatrixAt(i, _partMat);
     }
-    lulavim.instanceMatrix.needsUpdate = fruit.instanceMatrix.needsUpdate = true;
+    lulavInst.instanceMatrix.needsUpdate = fruit.instanceMatrix.needsUpdate = true;
   };
-  return { lulavim, fruit, animate };
+  return { lulavim: lulavInst, fruit, animate };
 }
 
 function nisuchLiquid(wine = false): THREE.MeshStandardMaterial {
@@ -3799,9 +3853,19 @@ export function createStoryStage(): StoryStageController {
       const fitPriestRobe = (a: StoryActorRig) => {
         const garment = a.root.children.find(o => o instanceof THREE.SkinnedMesh && o.material === humanBank.clothMat);
         if (!(garment instanceof THREE.SkinnedMesh)) return;
-        garment.geometry = geo.get('nisuch-robe:' + garment.geometry.uuid, () => {
+        const walking = !!a.walkPath;
+        const sash = a.action === 'stand_place_salt';
+        if (walking) {
+          nisuchJoint(garment.skeleton, 9, -0.41, 0);
+          nisuchJoint(garment.skeleton, 10, -0.41, 0);
+        } else if (sash) {
+          nisuchJoint(garment.skeleton, 1, 1.06 - HIP_PIVOT_Y, 0.143);
+        }
+        if (walking || sash) garment.skeleton.init();
+        const mode = walking ? 'walking' : sash ? 'bending' : 'standing';
+        garment.geometry = geo.get('nisuch-robe:' + mode + garment.geometry.uuid, () => {
           const g = garment.geometry.clone();
-          weightNisuchRobe(g);
+          weightNisuchRobe(g, mode);
           return g;
         });
       };
@@ -3814,8 +3878,8 @@ export function createStoryStage(): StoryStageController {
         const saltHorn = buildSwHornPatch(mats, geo, true);
         putObj(saltHorn, -26.833, 13.833, 0, altarTopY);
         const recess = saltHorn.getObjectByName('sw-horn-chip-recess')!;
-        const salt = saltHorn.getObjectByName('sodom-salt-block')!;
-        labels.push({ id: 'sodom-salt-horn', text: { en: 'Salt for the honor of the altar', he: 'בול של מלח לכבוד המזבח' },
+        const salt = saltHorn.getObjectByName('altar-salt-block')!;
+        labels.push({ id: 'altar-salt-horn', text: { en: 'Salt for the honor of the altar', he: 'בול של מלח לכבוד המזבח' },
           target: salt, yOffsetM: 0.25 });
         const repairer = place('kohen_white', -25.9, 12.9, -26.833, 13.833, 'kneel_place_salt', {
           fixedY: altarTopY, seed: 4,
@@ -3825,6 +3889,7 @@ export function createStoryStage(): StoryStageController {
           const withdraw = ease(t, 4.2, 6.8);
           const bend = ease(t, 0.3, 2.5) - ease(t, 3.5, 6.1);
           repairer.torso.rotation.x = 1.24 * bend;
+          repairer.skeleton!.bones[FIRST_EXTRA_JOINT]!.rotation.set(-repairer.torso.rotation.x, -0.6 * bend, 0);
           repairer.head.rotation.x = 0.35 - 0.19 * bend;
           repairer.rightArm.rotation.set(-0.42 - 0.56 * bend + 0.31 * withdraw, 0, 0.16 * bend - 0.09 * withdraw);
           repairer.rightForearm.rotation.x = -1.15 + 0.98 * bend + 0.84 * withdraw;
@@ -3877,8 +3942,8 @@ export function createStoryStage(): StoryStageController {
             : t => reactToPour(rig, t, i, defiance);
           return rig;
         });
-        for (const g of dyedClothGeos.values()) weightNisuchRobe(g);
-        const { lulavim, fruit, animate } = nisuchCrowdProps(mats, geo, pilgrims, target);
+        for (const g of dyedClothGeos.values()) weightNisuchRobe(g, 'pilgrim');
+        const { lulavim, fruit, animate } = buildInstancedCrowdProps(mats, geo, pilgrims, target);
         group.add(lulavim, fruit);
         sceneInstanced.push(lulavim, fruit);
         effects.push(animate);
@@ -3903,8 +3968,7 @@ export function createStoryStage(): StoryStageController {
           fixedY: 16.04, via: [[-20, 65]], walkTo: [-15.8, 48], walkDur: 12,
           label: { en: 'Three log of Shiloach water', he: 'שלושה לוגין ממי השילוח' },
         });
-        addLegs(bearer);
-        bearer.nisuchPose = t => carryNisuchVessel(bearer, false, t);
+        bearer.nisuchPose = (t, cycles, speed) => carryNisuchVessel(bearer, false, t, cycles, speed);
         flaskFor(bearer);
         for (const x of [-23.6, -16.4]) {
           const trumpeter = place('kohen_white', x, 64, -20, 49, 'blow_trumpet', { fixedY: 16.04 });
@@ -3933,11 +3997,10 @@ export function createStoryStage(): StoryStageController {
             walkDur: water ? 11.5 : 12, seed: water ? 2 : 5,
           });
           const shadow = contactDisc(bearer);
-          addLegs(bearer);
-          bearer.nisuchPose = t => {
+          bearer.nisuchPose = (t, cycles, speed) => {
             const face = ease(t, water ? 10.85 : 11.35, water ? 11.6 : 12);
             bearer.root.rotation.y = mix(bearer.root.rotation.y, -0.35, face);
-            carryNisuchVessel(bearer, true, t);
+            carryNisuchVessel(bearer, true, t, cycles, speed);
             if (shadow) shadow.rotation.x = -Math.PI / 2 - 0.27 * ease(bearer.root.position.z / AMAH, 14.34, 15.34);
           };
           flaskFor(bearer, !water);
@@ -4772,13 +4835,15 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
       a.leftForearm.rotation.set(-0.18, 0, 0);
       a.rightForearm.rotation.set(-0.18, 0, 0);
 
+      let strideCycles = 0;
       if (walking && !a.climb) {
+        strideCycles = walkDistM / (1.12 * Math.max(0.55, a.root.scale.y)) + a.phase * 0.15;
         applyDetailedWalkGait(
           a,
-          walkDistM / (1.12 * Math.max(0.55, a.root.scale.y)) + a.phase * 0.15,
+          strideCycles,
           walkSpeedMps,
           elapsed,
-          { grade: walkGrade, upperBodyOverride: a.action !== 'walk' && a.action !== 'idle' },
+          { grade: a.nisuchPose ? 0 : walkGrade, upperBodyOverride: a.action !== 'walk' && a.action !== 'idle' },
         );
       }
 
@@ -4979,7 +5044,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.19, 0.08);`,
         case 'pour_feet':
         case 'shield_recoil':
         case 'hurl_esrog':
-          a.nisuchPose?.(sceneElapsed);
+          a.nisuchPose?.(sceneElapsed, strideCycles, walkSpeedMps);
           break;
         case 'hold_flask_high':
           // Holding the golden tzelochis high and clearly visible ("Hagbah Yadecha!")

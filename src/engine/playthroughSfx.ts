@@ -820,7 +820,7 @@ export function createPlaythroughSfx(engineOrEnabled?: AudioEngine | boolean): P
 
       case 'esrog_salt_horn':
         fireAt('esh_salt_press', 2.5, () => {
-          // Gritty Sodom salt block pressed firmly into the chipped limestone horn
+          // A block of salt pressed into the chip for the honor of the altar
           playNoise(eng, dest, { color: 'white', dur: 0.42, freq: 2750, endFreq: 1550, q: 2.1, gain: 0.068, attack: 0.025 });
           playNoise(eng, dest, { color: 'pink', delay: 0.06, dur: 0.36, freq: 680, endFreq: 320, q: 1.6, gain: 0.064, attack: 0.02 });
           playTone(eng, dest, { freq: 115, endFreq: 52, delay: 0.24, dur: 0.14, gain: 0.068, type: 'sine', attack: 0.005 });
