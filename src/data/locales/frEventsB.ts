@@ -452,7 +452,7 @@ export const FR_EVENTS_B: Readonly<Record<string, LocaleEventOverlay>> = {
     title: 'Néssakhim, ‘Hossamoth et soin de l’autel',
     subtitle: 'Sceaux de libations, mesures étalonnées, vin et évacuation du Tapoua’h',
     badge: 'Soutien quotidien de l’autel',
-    overview: 'Chaque Ola et chaque Chélamim d’animal s’accompagnent de farine, d’huile d’olive et de vin mesurés, acquis au moyen de sceaux estampillés (‘Hossamoth) dans la Lichkat HaChémanim. Sur l’autel même, les cendres accumulées au Tapoua’h central sont emportées hors de Jérusalem en vêtements de lin sacrés usagés, et deux fois par an les pierres sont blanchies à la chaux avec un linge — jamais avec du fer.',
+    overview: 'Chaque Ola et chaque Chélamim d’animal s’accompagnent de farine, d’huile d’olive et de vin mesurés. Le propriétaire achète un sceau (‘Hotam) à Yo’hanan, et A’hiya remet les Nessakhim correspondants. Tamid 3:3 nomme une chambre des sceaux, Lichkat Ha’Hotamoth, dans le Beith HaMoked. Sur l’autel même, les cendres accumulées au Tapoua’h central sont emportées hors de Jérusalem en vêtements de lin sacrés usagés, et deux fois par an les pierres sont blanchies à la chaux avec un linge — jamais avec du fer.',
     eraNote: 'Ézéchiel consigne des proportions précises de farine et d’huile pour les offrandes futures ; l’étalonnage et la discipline de soin de l’autel selon la Michna sont présentés ici.',
     stages: {
       nc_chosamos: {

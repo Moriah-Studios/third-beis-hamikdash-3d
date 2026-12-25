@@ -227,7 +227,7 @@ export const ES_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'Birkat Kohanim',
         subtitle: 'Desde los escalones del Ulam',
         garmentBadge: 'Mañana',
-        narration: 'Después del incienso, los Kohanim se sitúan en los escalones del Ulam. Alzan las manos por encima de sus cabezas y pronuncian los tres versículos como una sola bendición, con el Nombre tal como está escrito. El Kóhen Gadol no eleva las manos por encima del Tzitz. Más tarde, en cada pausa del canto de los Leviím, el pueblo se inclina.',
+        narration: 'Después del incienso, los Kohanim se sitúan en los escalones del Ulam. Alzan las manos por encima de sus cabezas y pronuncian los tres versículos como una sola bendición. La Mishná describe el Nombre tal como está escrito. Después de Shimón HaTzaddik los Kohanim ya no lo pronunciaban (Yomá 39b). El Kóhen Gadol no eleva las manos por encima del Tzitz. Más tarde, en cada pausa del canto de los Leviím, el pueblo se inclina.',
       },
     },
   },

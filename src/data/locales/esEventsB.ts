@@ -452,7 +452,7 @@ export const ES_EVENTS_B: Readonly<Record<string, LocaleEventOverlay>> = {
     title: 'Nesajim, Jotamot y cuidado del altar',
     subtitle: 'Sellos de libación, medidas calibradas, vertido de vino y retiro del Tapúaj',
     badge: 'Asistencia diaria del altar',
-    overview: 'Cada Olá y Shelamim de animal viene acompañado de harina, aceite de oliva y vino medidos, adquiridos mediante sellos estampados (Jotamot) en Lishkat HaShemanim. En el altar mismo, la ceniza acumulada en el Tapúaj central se lleva fuera de Jerusalén vistiendo lino sagrado gastado, y dos veces al año se encalan las piedras con un paño, nunca con hierro.',
+    overview: 'Cada Olá y Shelamim de animal viene acompañado de harina, aceite de oliva y vino medidos. El dueño compra un sello (Jotam) a Yojanán, y Ajiá entrega los Nesajim correspondientes. Tamid 3:3 nombra una cámara de los sellos, Lishkat HaJotamot, en Beit HaMoked. En el altar mismo, la ceniza acumulada en el Tapúaj central se lleva fuera de Jerusalén vistiendo lino sagrado gastado, y dos veces al año se encalan las piedras con un paño, nunca con hierro.',
     eraNote: 'Yejezkel registra proporciones detalladas de harina y aceite para las ofrendas futuras; aquí se muestran la calibración y el cuidado del altar establecidos en la Mishná.',
     stages: {
       nc_chosamos: {

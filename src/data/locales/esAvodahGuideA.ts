@@ -87,7 +87,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       },
       steps: [
         'Se retira la ceniza del altar de oro en el Tení dorado antes de quemar incienso.',
-        'Se limpian las mechas y se rellena aceite desde el Kuz dorado (5 luminarias, luego 2).',
+        'Se pasan las mechas y el aceite viejos al Kuz de oro, y se ponen aceite y mechas nuevos (5 luminarias, luego 2).',
         'La Ner HaMaaraví queda encendida para prender las demás al anochecer.',
       ],
       callouts: {
@@ -136,14 +136,14 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       ],
     },
     daily_birkas_kohanim_shir: {
-      headline: 'Los Kohanim bendicen a Israel con el Nombre explícito; suenan las trompetas, se vierte vino y los Leviím cantan el salmo del día.',
+      headline: 'Los Kohanim bendicen a Israel con una sola bendición; suenan las trompetas, se vierte vino y los Leviím cantan el salmo del día.',
       facts: {
         who: 'Kohanim, Segán, Ben Arza y Leviím sobre el Duján',
         where: 'Peldaños del Ulam, Duján y esquina SO del altar',
-        rule: 'Manos alzadas sobre las cabezas (el Kóhen Gadol no más arriba del Tzitz); se pronuncia el Nombre explícito.',
+        rule: 'Manos alzadas sobre las cabezas (el Kóhen Gadol no más arriba del Tzitz). La Mishná describe el Nombre tal como está escrito. Después de Shimón HaTzaddik los Kohanim ya no lo pronunciaban (Yomá 39b).',
       },
       steps: [
-        'Los Kohanim alzan sus manos y recitan los tres versículos como una sola bendición.',
+        'Los Kohanim alzan sus manos y recitan los tres versículos como una sola bendición. El pueblo responde «Baruj Shem Kevod Maljutó» (Rashi, Sotá 40b) o «Baruj Hashem Elokim Elokei Yisrael» (Rambam, Tefilá 14:9).',
         'El Segán agita los paños, Ben Arza golpea el címbalo y las trompetas suenan sobre el vino.',
         'Los Leviím cantan el salmo designado de Shir Shel Yom.',
       ],
@@ -1145,7 +1145,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
         rule: 'Los arcos dobles bloquean la impureza de sepulturas ocultas; el estado de Tevul Yom refuta a los Tzedukim.',
       },
       steps: [
-        'Niños pequeños montan sobre bueyes para extraer agua pura del Shiloáj en vasijas de piedra.',
+        'Niños pequeños van sentados en puertas colocadas sobre bueyes, con copas de piedra, para sacar agua del Shiloáj.',
         'Se cruza la calzada arqueada mientras los ancianos avanzan hacia el monte.',
       ],
       callouts: {

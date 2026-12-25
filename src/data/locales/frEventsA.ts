@@ -227,7 +227,7 @@ export const FR_EVENTS_A: Readonly<Record<string, LocaleEventOverlay>> = {
         title: 'Birkat Kohanim',
         subtitle: 'Depuis les marches de l’Oulam',
         garmentBadge: 'Matin',
-        narration: 'Après l’encens (Ketoret), les Kohanim se tiennent sur les marches de l’Oulam. Ils élèvent les mains au-dessus de la tête et prononcent les trois versets en une seule bénédiction, avec le Nom tel qu’il est écrit. Le Kohen Gadol n’élève pas ses mains plus haut que le Tsits. Plus tard, à chaque pause du chant des Léviim, le peuple se prosterne.',
+        narration: 'Après l’encens (Ketoret), les Kohanim se tiennent sur les marches de l’Oulam. Ils élèvent les mains au-dessus de la tête et prononcent les trois versets en une seule bénédiction. La Michna décrit le Nom tel qu’il est écrit. Après Chimon HaTsadik, les Kohanim ne le prononçaient plus (Yoma 39b). Le Kohen Gadol n’élève pas ses mains plus haut que le Tsits. Plus tard, à chaque pause du chant des Léviim, le peuple se prosterne.',
       },
     },
   },

@@ -85,7 +85,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       },
       steps: [
         'Recueillez les cendres de l’autel d’or dans le Téni en or avant que la Kétoreth ne soit brûlée.',
-        'Nettoyez les mèches et versez l’huile depuis le Kouz en or (5 lampes, puis 2).',
+        'Videz les vieilles mèches et l’huile restante dans le Kouz en or, et mettez de l’huile et des mèches neuves (5 lampes, puis 2).',
         'Laissez le Ner HaMa’aravi allumé pour rallumer les autres lampes au crépuscule.',
       ],
       callouts: {
@@ -134,14 +134,14 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       ],
     },
     daily_birkas_kohanim_shir: {
-      headline: 'Les Kohanim bénissent Israël par le Nom explicite ; les trompettes retentissent, le vin est versé et les Léviim chantent le psaume du jour.',
+      headline: 'Les Kohanim bénissent Israël d’une seule bénédiction ; les trompettes retentissent, le vin est versé et les Léviim chantent le psaume du jour.',
       facts: {
         who: 'Les Kohanim, le Ségan, Ben Arza et les Léviim sur le Doukhan',
         where: 'Marches de l’Oulam, Doukhan et angle sud-ouest de l’autel',
-        rule: 'Les mains sont levées au-dessus des têtes (sans dépasser le Tsits pour le Kohen Gadol) ; le Nom explicite est prononcé.',
+        rule: 'Les mains sont levées au-dessus des têtes (sans dépasser le Tsits pour le Kohen Gadol). La Michna décrit le Nom tel qu’il est écrit. Après Chimon HaTsadik, les Kohanim ne le prononçaient plus (Yoma 39b).',
       },
       steps: [
-        'Les Kohanim lèvent les mains et récitent les trois versets comme une unique bénédiction.',
+        'Les Kohanim lèvent les mains et récitent les trois versets comme une unique bénédiction. Le peuple répond « Baroukh Chem Kevod Malkhouto » (Rachi, Sota 40b) ou « Baroukh Hachem Elokim Elokei Israël » (Rambam, Téfila 14:9).',
         'Le Ségan agite les linges (soudarim), Ben Arza frappe la cymbale et les trompettes sonnent pendant la libation de vin.',
         'Les Léviim chantent le psaume désigné comme Chir Chel Yom.',
       ],
@@ -1143,7 +1143,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
         rule: 'Les doubles arches font écran contre une tombe cachée ; le statut Tévoul Yom réfute les Tsédoukim.',
       },
       steps: [
-        'Des enfants montés sur des bœufs puisent l’eau pure du Chiloa’h dans des jarres de pierre.',
+        'Des enfants, assis sur des portes posées sur des bœufs, des coupes de pierre à la main, vont puiser l’eau du Chiloa’h.',
         'Traversez la chaussée voûtée tandis que les anciens précèdent le cortège vers la montagne.',
       ],
       callouts: {
