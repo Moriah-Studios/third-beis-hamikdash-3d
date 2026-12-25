@@ -70,6 +70,10 @@ export const FR_KEILIM_NAMES: Readonly<Record<string, string>> = {
   kelei_even_studio: 'Récipients en pierre',
   great_revolt_shekel_set: 'Chékels de la Révolte',
   ophel_herodian_sundial: 'Cadran solaire de l’Ophel',
+  givon_jar_handle: 'Anse de Guivon',
+  simon_builder_ossuary: 'Ossuaire de Chimon',
+  first_temple_officials_bullae: 'Bulles des dignitaires',
+  theodotus_inscription: 'Plaque de Théodotos',
   nikanor_ossuary: 'Ossuaire de Nikanor',
 };
 
@@ -359,8 +363,10 @@ export const FR_CONTEXT_PINS: Readonly<Record<string, string>> = {
   // Pins — Bayis Rishon
   pin_rishon_ophel_gate_title: 'Porte salomonienne de l’Ophel',
   pin_rishon_ophel_gate_note: 'Corps de garde à quatre chambres et ligne de fortification du Fer II fouillés sur la crête sud de l’Ophel.',
+  pin_rishon_beis_hamelech_title: 'Maison du roi (reconstitution)',
+  pin_rishon_beis_hamelech_note: 'La maison de Chlomo est citée en I Melakhim 7:1–8. Son emplacement et sa forme sont reconstitués sans confirmation par les fouilles.',
   pin_rishon_gihon_title: 'Tour de la source de Gui’hon',
-  pin_rishon_gihon_note: 'Fortification cyclopéenne protégeant la source pérenne du Cédron à Jérusalem et le conduit du canal II.',
+  pin_rishon_gihon_note: 'La tour protégeait la source et le canal II. L’emplacement de la source et les 150 marches menant au tunnel sont schématiques pour permettre la visite à pied.',
   pin_rishon_broad_wall_title: 'Mur large et tour israélite',
   pin_rishon_broad_wall_note: 'Mur défensif de 7 m de large bâti par le roi ‘Hizkiyahou à la fin du VIIIe siècle av. n. è. pour protéger le quartier de la Michné sur la colline occidentale.',
   pin_rishon_bullae_title: 'Maison des bulles',
@@ -386,7 +392,7 @@ export const FR_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_sheni_robinson_title: 'Arche de Robinson',
   pin_sheni_robinson_note: 'Escalier monumental prenant appui sur le mur de soutènement sud-ouest, au-dessus de la rue hérodienne et des décombres de la destruction de l’an 70 de n. è.',
   pin_sheni_trumpeting_title: 'Pierre du lieu de la sonnerie',
-  pin_sheni_trumpeting_note: 'Inscription du pinacle sud-ouest « Au lieu de la sonnerie » marquant les sonneries de chofar du Chabbath.',
+  pin_sheni_trumpeting_note: 'Pierre de l’angle sud-ouest portant l’inscription « Au lieu de la sonnerie ». D’ici, les trompettes (‘hatsotserot) annonçaient le Chabbat (Soukka 53b).',
   pin_sheni_wilson_title: 'Arche de Wilson',
   pin_sheni_wilson_note: 'Large chaussée voûtée enjambant la vallée du Tyropœon entre la Ville haute et le Kotel HaMaaravi.',
   pin_sheni_double_gate_title: 'Coupoles de la Porte Double',
@@ -396,9 +402,9 @@ export const FR_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_sheni_shiloach_title: 'Bassin de Chiloa’h',
   pin_sheni_shiloach_note: 'Bassin d’immersion à gradins du Second Temple alimentant la large rue des pèlerins montant vers le Mont.',
   pin_sheni_bethesda_title: 'Bassins de Beith ‘Hisda',
-  pin_sheni_bethesda_note: 'Double réservoir taillé dans le roc au nord du Mont, alimentant l’esplanade et les quartiers orientaux par des aqueducs élevés.',
+  pin_sheni_bethesda_note: 'Deux réservoirs de plus de 13 m de profondeur creusés dans le roc au nord du Mont. De larges marches descendent dans le bassin sud.',
   pin_sheni_western_stone_title: 'Grande pierre occidentale',
-  pin_sheni_western_stone_note: 'Monolithe de 13,55 m dans les tunnels du Kotel, au nord de l’arche de Wilson, pesant environ 570 tonnes métriques.',
+  pin_sheni_western_stone_note: 'Monolithe de 13,55 m dans les tunnels du Kotel au nord de l’arche de Wilson. Le radar indique environ 250–300 tonnes. Les estimations antérieures donnaient 550–600 tonnes.',
   pin_sheni_straight_joint_title: 'Joint vertical du mur oriental',
   pin_sheni_straight_joint_note: 'Couture verticale à environ 32 m au nord de l’angle sud-est, où la maçonnerie hérodienne ciselée jouxte des assises plus anciennes.',
   // Pins — Bayis Shlishi
@@ -407,7 +413,7 @@ export const FR_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_shlishi_cistern_8_title: 'Citerne n° 8 · La Grande Mer',
   pin_shlishi_cistern_8_note: 'Immense réservoir creusé dans le roc d’environ 10 000 à 12 000 m³, entre les portes Double et Triple de ‘Houlda.',
   pin_shlishi_ritmeyer_title: 'Marche des 500 coudées (Ritmeyer)',
-  pin_shlishi_ritmeyer_note: 'Escarpement taillé dans le roc au nord-ouest de l’esplanade, interprété par Leen Ritmeyer comme le tracé d’un mur de 500 coudées antérieur à Hérode.',
+  pin_shlishi_ritmeyer_note: 'Une rangée de grands blocs de pierre de taille forme la marche la plus basse au nord-ouest de l’esplanade. Leen Ritmeyer y voit le côté ouest de l’ancien carré de 500 coudées.',
   pin_shlishi_bedrock_title: 'Roche mère du mont Moriah',
   pin_shlishi_bedrock_note: 'Courbes de niveau de la roche mère souterraine plongeant abruptement à l’est vers le Cédron et à l’ouest vers le Tyropœon.',
   // Compass landmarks — Jerusalem
@@ -576,7 +582,7 @@ export const FR_SCALE_REF: LocaleScaleRef = {
   humanLabel: 'Être humain · 1,75 m',
   fieldHerodian: 'Terrain de football (100 × 50 m) · Mont d’Hérode : 488 m',
   fieldMount: (m: number) => `Terrain de football (100 × 50 m) · Har HaBayith : ${m} × ${m} m`,
-  stoneLabel: 'Pierre hérodienne unique · 13,6 m (env. 570 tonnes)',
+  stoneLabel: 'Pierre hérodienne · 13,55 m (250–300 t)',
 };
 
 // ---------------------------------------------------------------------------

@@ -72,6 +72,10 @@ export const ES_KEILIM_NAMES: Readonly<Record<string, string>> = {
   kelei_even_studio: 'Recipientes de piedra',
   great_revolt_shekel_set: 'Shékels de la Revuelta',
   ophel_herodian_sundial: 'Reloj de sol del Ófel',
+  givon_jar_handle: 'Asa de Guivón',
+  simon_builder_ossuary: 'Osario de Shimón',
+  first_temple_officials_bullae: 'Bulas de funcionarios',
+  theodotus_inscription: 'Placa de Teódoto',
   nikanor_ossuary: 'Osario de Nikanor',
 };
 
@@ -361,8 +365,10 @@ export const ES_CONTEXT_PINS: Readonly<Record<string, string>> = {
   // Marcadores — Primer Templo
   pin_rishon_ophel_gate_title: 'Puerta salomónica del Ofel',
   pin_rishon_ophel_gate_note: 'Puerta excavada de cuatro cámaras y línea de fortificación de la Edad del Hierro II a lo largo de la ladera sur del Ofel.',
+  pin_rishon_beis_hamelech_title: 'Casa del rey (reconstrucción)',
+  pin_rishon_beis_hamelech_note: 'La casa de Shlomó aparece en I Melajim 7:1–8. Su ubicación y su forma son reconstrucciones sin confirmación arqueológica.',
   pin_rishon_gihon_title: 'Torre del manantial de Guijón',
-  pin_rishon_gihon_note: 'Fortificación ciclópea que protege el manantial perenne de Jerusalén en el Kidrón y el conducto del Canal II.',
+  pin_rishon_gihon_note: 'La torre protegía el manantial y el canal II. La posición del manantial y los 150 peldaños que bajan al túnel son esquemáticos para facilitar el recorrido.',
   pin_rishon_broad_wall_title: 'Muro Ancho y Torre Israelita',
   pin_rishon_broad_wall_note: 'Muralla defensiva de 7 m de ancho de fines del siglo VIII a. e. c., erigida por el rey Jizkiyahu para proteger el barrio Mishné en la colina occidental.',
   pin_rishon_bullae_title: 'Casa de las Bulas',
@@ -388,7 +394,7 @@ export const ES_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_sheni_robinson_title: 'Arco de Robinson',
   pin_sheni_robinson_note: 'Escalera monumental que arrancaba del muro de contención suroeste sobre la calle herodiana y los escombros del año 70 e. c.',
   pin_sheni_trumpeting_title: 'Piedra de las Trompetas',
-  pin_sheni_trumpeting_note: 'Inscripción del pináculo suroeste «Al lugar del toque de trompeta», que señala los toques de shofar de Shabat.',
+  pin_sheni_trumpeting_note: 'Piedra del ángulo suroeste con la inscripción «Al lugar del toque». Desde aquí se anunciaba el Shabat con trompetas (jatzotzrot, Sucá 53b).',
   pin_sheni_wilson_title: 'Arco de Wilson',
   pin_sheni_wilson_note: 'Amplia calzada abovedada que cruzaba el valle del Tiropeón desde la Ciudad Alta hasta el Muro Occidental.',
   pin_sheni_double_gate_title: 'Cúpulas de la Puerta Doble',
@@ -398,9 +404,9 @@ export const ES_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_sheni_shiloach_title: 'Estanque de Shiloaj',
   pin_sheni_shiloach_note: 'Estanque escalonado de inmersión del Segundo Templo que alimentaba la amplia Calle del Peregrinaje hasta el Monte.',
   pin_sheni_bethesda_title: 'Estanques de Betesda',
-  pin_sheni_bethesda_note: 'Dos depósitos septentrionales excavados en la roca que abastecían al Monte y a los barrios orientales mediante acueductos elevados.',
+  pin_sheni_bethesda_note: 'Dos depósitos excavados en la roca al norte del Monte, de más de 13 m de profundidad. Amplios escalones bajan al depósito sur.',
   pin_sheni_western_stone_title: 'La Piedra Occidental',
-  pin_sheni_western_stone_note: 'Monolito de 13.55 m en los túneles del Muro Occidental al norte del Arco de Wilson, con un peso aproximado de 570 toneladas métricas.',
+  pin_sheni_western_stone_note: 'Monolito de 13,55 m en los túneles del Kotel, al norte del arco de Wilson. El radar indica unas 250–300 toneladas. Las estimaciones anteriores eran de 550–600.',
   pin_sheni_straight_joint_title: 'Junta Recta Oriental',
   pin_sheni_straight_joint_note: 'Costura vertical a ~32 m al norte de la esquina sureste, donde la mampostería labrada herodiana colinda con hiladas anteriores.',
   // Marcadores — Tercer Templo
@@ -409,7 +415,7 @@ export const ES_CONTEXT_PINS: Readonly<Record<string, string>> = {
   pin_shlishi_cistern_8_title: 'Cisterna n.º 8 · El Gran Mar',
   pin_shlishi_cistern_8_note: 'Inmenso depósito excavado en la roca de ~10,000–12,000 m³ entre las Puertas de Juldá Doble y Triple.',
   pin_shlishi_ritmeyer_title: 'Escalón de 500 amot (Ritmeyer)',
-  pin_shlishi_ritmeyer_note: 'Escarpe tallado en la roca en la explanada noroeste interpretado por Leen Ritmeyer como línea preherodiana del muro de 500 amot.',
+  pin_shlishi_ritmeyer_note: 'Una hilera de grandes sillares forma el peldaño inferior al noroeste de la explanada. Leen Ritmeyer la identifica con el lado occidental del antiguo cuadrado de 500 amot.',
   pin_shlishi_bedrock_title: 'Lecho rocoso de Har HaMoriá',
   pin_shlishi_bedrock_note: 'Curvas de nivel del lecho rocoso subterráneo que descienden abruptamente hacia el este rumbo al Kidrón y hacia el oeste rumbo al Tiropeón.',
   // Referencias de brújula — Jerusalén
@@ -578,7 +584,7 @@ export const ES_SCALE_REF: LocaleScaleRef = {
   humanLabel: 'Persona · 1.75 m',
   fieldHerodian: 'Campo de fútbol (100 × 50 m) · Monte de Herodes: 488 m de largo',
   fieldMount: (m: number) => `Campo de fútbol (100 × 50 m) · Har HaBayit: ${m} × ${m} m`,
-  stoneLabel: 'Una piedra herodiana · 13.6 m (~570 toneladas)',
+  stoneLabel: 'Piedra herodiana · 13,55 m (250–300 t)',
 };
 
 // ---------------------------------------------------------------------------

@@ -783,15 +783,15 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
       dimensionEn: '59 × 28 × 33 cm limestone ossuary · IAA 1968-441 (Israel Museum)',
       dimensionHe: 'גלוסקמת אבן גיר 59 על 28 על 33 ס״מ · רשות העתיקות 1968-441 (מוזיאון ישראל)',
       summaryEn:
-        'Excavated by Vassilios Tzaferis in 1968 at Giv’at HaMivtar in northern Jerusalem (Israel Museum, IAA 1968-441), this 59 × 28 × 33 cm limestone ossuary is incised in square Hebrew script with סמונ בנה הכלה (“Simon, builder of the Sanctuary”). It offers poignant human context for the skilled artisans and priests trained in masonry for Herod’s renovation (Bava Basra 4a; Josephus, Antiquities 15.11.2), though an ossuary epitaph alone cannot establish his exact guild rank.',
+        'Vassilios Tzaferis excavated this limestone ossuary at Giv’at HaMivtar, Jerusalem, in 1968. Its two Aramaic inscriptions in square script read סמונ בנה הכלה on the long face and סמונ / בנא הכלה on the right end. Both call Simon a builder of the Sanctuary. He likely worked on Herod’s Temple project. His precise role is unknown.',
       summaryHe:
-        'בחפירות וסיליוס צפייריס בשנת 1968 בגבעת המבתר בצפון ירושלים נחשפה גלוסקמת אבן גיר (59 על 28 על 33 ס״מ; רשות העתיקות 1968-441, מוזיאון ישראל) ועליה כתובת עברית בכתב מרובע: ״סמונ בנה הכלה״ (שמעון בונה ההיכל). הממצא מעניק ממד אנושי חי לבנאים ולאומנים שהוכשרו לעבודות הבנייה של בית המקדש בימי הורדוס (בבא בתרא ד׳ ע״א; קדמוניות היהודים ט״ו, 11.2), אף שכתובת קבורה לבדה אינה קובעת את דרגתו המדויקת.',
+        'וסיליוס צפייריס חשף את גלוסקמת אבן הגיר בגבעת המבתר בירושלים בשנת 1968. שתי כתובות בארמית בכתב מרובע קוראות לשמעון בונה ההיכל. בצד הארוך נחרת ״סמונ בנה הכלה״ ובדופן הימנית ״סמונ / בנא הכלה״. הוא עבד כנראה במפעל הבנייה של הורדוס במקדש. תפקידו המדויק אינו ידוע.',
       cites: [
         c(
-          'V. Tzaferis, IEJ 20 / Israel Museum IAA 1968-441',
+          'V. Tzaferis, IEJ 20 · CIIP I.1, 54 · Israel Museum IAA 1968-441',
           '1968–1970',
           'Documents the 59 × 28 × 33 cm ossuary from Giv’at HaMivtar inscribed סמונ בנה הכלה.',
-          'צפייריס, כתב עת לחקר ארץ ישראל 20 / מוזיאון ישראל',
+          'צפייריס, כתב עת לחקר ארץ ישראל 20 · אוסף כתובות ארץ ישראל א׳, 54 · מוזיאון ישראל',
           '1968–1970',
           'מתעד את הגלוסקמה (59 על 28 על 33 ס״מ) מגבעת המבתר עם הכתובת ״סמונ בנה הכלה״.',
         ),
@@ -857,17 +857,17 @@ export const ARCHAEOLOGY_EXPANSION_LATE: readonly SourceEntry[] = [
       dimensionEn: '~75 × 41 cm limestone slab · pre-70 CE (Rockefeller Museum)',
       dimensionHe: 'לוח אבן גיר כ־75 על 41 ס״מ · קודם ל־70 לספירה (מוזיאון רוקפלר)',
       summaryEn:
-        'Excavated by Raymond Weill in 1913 in the City of David and displayed at the Rockefeller Museum, this ~75 × 41 cm pre-70 CE Greek limestone dedicatory slab records that Theodotus son of Vettenus—a priest and archisynagogos whose father and grandfather held the same office—built the synagogue expressly “for the reading of the Torah and teaching of the commandments,” together with a pilgrim hostel, guest chambers, and water installations (cisterns and mikva’os) for travelers from abroad. Offers vivid epigraphic background alongside Bavli Kesubos 105a on pre-70 CE Jerusalem synagogues.',
+        'Raymond Weill’s 1913–14 excavations in the City of David uncovered this Greek dedication. Theodotus son of Vettenus, a Kohen and third-generation synagogue head, built a synagogue for Torah reading and teaching mitzvos. He also provided lodging, rooms and water installations for visitors from abroad, likely including Olei Regel. Scholars have suggested mikva’os among the facilities. The Greek leaves their use open.',
       summaryHe:
-        'לוח הקדשה מאבן גיר (כ־75 על 41 ס״מ; מוזיאון רוקפלר) שנחשף בשנת 1913 בידי ריימון וייל בעיר דוד ותוארך ללפני חורבן הבית. הכתובת היוונית מציינת כי תיאודוטוס בן וטנוס, כהן וראש בית כנסת בן בנו של ראש בית כנסת, בנה את בית הכנסת ״לקריאת התורה וללימוד המצוות״, והוסיף אכסניה, חדרי אירוח ומיתקני מים (בורות ומקוואות) לעולי רגל הבאים מן התפוצות. עדות מובהקת לצד דברי בבלי כתובות ק״ה ע״א על ריבוי בתי הכנסת בירושלים שלפני החורבן.',
+        'בחפירות ריימון וייל בעיר דוד בשנים 1913–1914 נחשפה כתובת הקדשה ביוונית. תיאודוטוס בן וטנוס, כהן ודור שלישי לראשי בית הכנסת, בנה בית כנסת לקריאה בתורה וללימוד המצוות. הוא הכין גם אכסניה, חדרים ומתקני מים לבאים מחוץ לארץ ובהם כנראה עולי רגל. יש חוקרים שהציעו כי בין המתקנים היו מקוואות, אך תפקידם אינו מפורש ביוונית.',
       cites: [
         c(
-          'R. Weill Excavation (1913), Rockefeller Museum (CIIP I.1, 9)',
+          'R. Weill (1913–14), Rockefeller Museum S-842 (CIIP I.1, 9)',
           'Pre-70 CE',
-          '~75 × 41 cm Greek plaque naming Theodotus, priest and archisynagogos, Torah study hall, pilgrim hostel, and water facilities.',
-          'חפירת וייל (1913), מוזיאון רוקפלר',
+          '~75 × 41 cm Greek plaque naming Theodotus, priest and archisynagogos, Torah reading, a guest house and water facilities.',
+          'חפירות וייל (1913–1914), מוזיאון רוקפלר ס־842',
           'לפני 70 לספירה',
-          'לוח כ־75 על 41 ס״מ המזכיר את תיאודוטוס הכהן וראש בית הכנסת, לימוד תורה, אכסניה לעולי רגל ומיתקני מים.',
+          'לוח כ־75 על 41 ס״מ המזכיר את תיאודוטוס הכהן וראש בית הכנסת, קריאה בתורה, אכסניה ומתקני מים.',
         ),
         c(
           'Bavli Kesubos',

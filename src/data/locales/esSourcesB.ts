@@ -1,5 +1,5 @@
 /**
- * Traducciones al español formal (es) para SOURCE_LIBRARY (parte B, 162 entradas).
+ * Traducciones al español formal (es) para SOURCE_LIBRARY (parte B, 166 entradas).
  * Traducción directa de las fuentes canónicas en inglés (`src/data/sources.ts`),
  * con los mismos campos opcionales que cada entrada en inglés.
  * Convención reverente: se emplea siempre «Hashem», «Di-s» o «el Eterno».
@@ -279,6 +279,12 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: '10 tefajim de altura · Jeil de 10 amot de ancho · 12 peldaños',
     summary: 'Dentro del Soreg, doce peldaños ascienden a través del Jeil. Cada peldaño sube media amá y avanza media amá. La celosía calada de piedra es una reconstrucción. En la época de Ezra el Soreg estaba intacto; los reyes griegos abrieron luego trece brechas en él, y el Segundo Templo de Herodes las muestra reparadas. Josefo indica tres codos (Guerra 5.5.2). El modelo sigue los diez tefajim de Middot 2:3.',
     reconciliation: 'En Bayit Shení los doce peldaños del Jeil suben media amá cada uno hasta la terraza de la Ezrat Nashim, seis amot por encima del pavimento (Middot 2:3). La vista herodiana señala las trece brechas reparadas correspondientes a las postraciones. El Soreg aún estaba intacto en tiempos de Ezra. En Bayit Shlishí las puertas del Patio Interior tienen sus propios ocho peldaños (Yejezkel 40:31, 34, 37), por lo que la vista opcional de Soreg y Jeil muestra un paseo de mármol llano de diez amot de ancho dentro del Soreg, con un bordillo de un cuarto de amá.',
+  },
+  shlishi_ezras_nashim: {
+    title: 'Tercer Templo · Ezrat Nashim',
+    dimension: '100 amot entre patios · modelo de 86 × 135 · cámaras de 22 × 22',
+    summary: 'Yejezkel 40–42 mide el patio exterior de puerta a puerta y no da medidas aparte para la Ezrat Nashim. La opción del Rambam y el Rebe de Lubavitch sigue la Mishná y al Rambam en los detalles que la visión deja abiertos. Al este de la Azará hay cuatro cámaras sin techo en las esquinas, para los nezirim, la leña, los metzoraím y los aceites. Desde la galería elevada (guezuztrá), las mujeres veían la celebración de Simjat Beit HaShoevá.',
+    reconciliation: 'En el Segundo Templo, según Middot, el patio medía 135 × 135 amot. Aquí solo hay 100 amot entre las puertas orientales. Para dejar libre la puerta interior, el modelo reduce el largo a 86 amot de este a oeste, conserva 135 de norte a sur y reduce cada cámara de 40 × 40 a 22 × 22. Es una adaptación ilustrativa. La otra opción deja el patio abierto.',
   },
   sheni_ezras_nashim: {
     title: 'Ezrat Nashim · cuatro cámaras abiertas',
@@ -801,10 +807,25 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Osario de piedra caliza de 78 × 28 × 31 cm · BM 126395 (monte Scopus, 1902)',
     summary: 'Descubierto en 1902 en una monumental tumba tallada en la roca en el monte Scopus y conservado hoy en el Museo Británico (BM 126395), este osario tallado de piedra caliza de 78 × 28 × 31 cm lleva una inscripción bilingüe: en griego recuerda «los huesos de los hijos de Nikanor el Alejandrino, que hizo las puertas», y en escritura hebrea cuadrada dice נקנר אלכסא («Nikanor Aleksa»). Ofrece un notable contexto epigráfico extrabíblico, junto a las famosas puertas de bronce de Sháar Nikanor traídas de Alejandría (Mishná Middot 2:3; Bavli Yomá 38a).',
   },
+  givon_jar_handle: {
+    title: 'Asa de tinaja de vino de Guivón · גבען גדר · Contexto arqueológico',
+    dimension: 'Edad del Hierro II · siglos VIII–VII a. e. c. · fragmento del modelo de 7 × 3,4 cm',
+    summary: 'La inscripción paleohebrea גבען גדר se lee de derecha a izquierda. La primera palabra nombra a Guivón. Las asas del relleno de la gran piscina que excavó James Pritchard en el-Yib (1956–1960) identifican el lugar con la Guivón bíblica. Se discute el sentido de גדר. Las tinajas son posteriores a la visita de Shlomó a la gran bamá. Se ha restituido la guímel inicial y se han tomado las medidas de otra asa del mismo relleno.',
+  },
+  first_temple_officials_bullae: {
+    title: 'Dos funcionarios citados en Yirmiyahu · Contexto arqueológico',
+    dimension: 'Impronta de Guemaryahu de 9,5 × 6,5 mm · bula de Yehujal de unos 10 mm de ancho',
+    summary: 'Estas dos piezas de arcilla sellaban documentos en la Ciudad de David. Yigal Shiloh halló la impronta de Guemaryahu hijo de Shafán en la Casa de las Bulas en 1982. En 2005 Eilat Mazar halló la de Yehujal hijo de Shelemyahu hijo de Shoví. Los nombres y patronímicos coinciden con los de dos funcionarios de Yirmiyahu. El texto paleohebreo añade el nombre del abuelo de Yehujal.',
+  },
+  theodotus_inscription: {
+    title: 'Teódoto · las diez líneas de la dedicatoria · Contexto arqueológico',
+    dimension: 'Caliza de 75 × 41 cm · campo rebajado de 63 × 31 cm · Museo Rockefeller',
+    summary: 'Raymond Weill halló la placa en una cisterna de la Ciudad de David en 1913–1914. Las diez líneas griegas nombran a Teódoto hijo de Vetenos, kóhen y jefe de la sinagoga. Las líneas 4–5 hablan de leer la Torá y enseñar las mitzvot. Las líneas 6–8 enumeran un albergue, habitaciones e instalaciones de agua para visitantes de otros países, probablemente entre ellos peregrinos. Quizá hubiera mikvaot.',
+  },
   simon_builder_ossuary: {
     title: 'Osario de Shimón «Constructor del Santuario» · Contexto arqueológico',
     dimension: 'Osario de piedra caliza de 59 × 28 × 33 cm · IAA 1968-441 (Museo de Israel)',
-    summary: 'Excavado por Vassilios Tzaferis en 1968 en Guivat HaMivtar, al norte de Jerusalén (Museo de Israel, IAA 1968-441), este osario de piedra caliza de 59 × 28 × 33 cm lleva incisa, en escritura hebrea cuadrada, la frase סמונ בנה הכלה («Shimón, constructor del Santuario»). Ofrece un conmovedor contexto humano sobre los artesanos expertos y los Kohanim instruidos en cantería para la renovación de Herodes (Bava Batra 4a; Josefo, Antigüedades 15.11.2), aunque un epitafio de osario no basta por sí solo para establecer su rango exacto en el oficio.',
+    summary: 'Vassilios Tzaferis halló este osario de caliza en Guivat HaMivtar, Jerusalén, en 1968. Las inscripciones arameas en escritura cuadrada dicen סמונ בנה הכלה en la cara larga y סמונ / בנא הכלה en el extremo derecho. Ambas llaman a Shimón constructor del Santuario. Probablemente participó en las obras de Herodes. Se desconoce su función exacta.',
   },
   paris_akeson_pavement_stone: {
     title: 'Lápida de pavimento de Paris hijo de Akesón · Contexto arqueológico',
@@ -814,7 +835,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   theodotus_synagogue_inscription: {
     title: 'Inscripción de la sinagoga de Teódoto · Contexto arqueológico',
     dimension: 'Losa de piedra caliza de ~75 × 41 cm · anterior al 70 e. c. (Museo Rockefeller)',
-    summary: 'Excavada por Raymond Weill en 1913 en la Ciudad de David y expuesta en el Museo Rockefeller, esta losa dedicatoria griega de piedra caliza de ~75 × 41 cm, anterior al 70 e. c., registra que Teódoto hijo de Vetenos —Kóhen y archisynagogos, cuyo padre y cuyo abuelo ocuparon el mismo cargo— construyó la sinagoga expresamente «para la lectura de la Torá y la enseñanza de los mandamientos», junto con un albergue para peregrinos, habitaciones para huéspedes e instalaciones de agua (cisternas y mikvaot) para quienes venían del extranjero. Ofrece un vívido trasfondo epigráfico, junto a Bavli Ketubot 105a, sobre las sinagogas de Jerusalén anteriores al 70 e. c.',
+    summary: 'Raymond Weill encontró esta dedicatoria griega en la Ciudad de David en 1913–1914. Teódoto hijo de Vetenos, kóhen y jefe de la sinagoga como su padre y su abuelo, la construyó para leer la Torá y enseñar las mitzvot. También dispuso un albergue, habitaciones e instalaciones de agua para viajeros del extranjero, entre ellos probablemente peregrinos. Es posible que hubiera mikvaot, aunque el griego no especifica su uso.',
   },
   caesarea_mishmaros_plaque: {
     title: 'Placa de mármol de las 24 Mishmarot en Cesarea · Contexto arqueológico',

@@ -1,5 +1,5 @@
 /**
- * Keilim Studio · Extended Archaeology Pack (18 additional finds: 8 → 26 total).
+ * Keilim Studio · Extended Archaeology Pack (22 additional finds: 8 → 30 total).
  *
  * Strictly framed as Archaeological Context beside primary Torah and Chazal sources.
  * Uses pure THREE.DataTexture procedural baking (zero DOM canvas dependency) so
@@ -52,6 +52,10 @@ export const MORE_ARCHAEOLOGY_KEILIM_IDS = [
   'great_revolt_shekel_set',
   'ophel_herodian_sundial',
   'nikanor_ossuary',
+  'givon_jar_handle',
+  'simon_builder_ossuary',
+  'first_temple_officials_bullae',
+  'theodotus_inscription',
 ] as const;
 
 export type MoreArchaeologyKliId = (typeof MORE_ARCHAEOLOGY_KEILIM_IDS)[number];
@@ -296,6 +300,50 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     ),
     citation: lbl('Yoma 38a · Middos 2:3 · Mount Scopus (1902)', 'יומא ל״ח ע״א · מדות ב׳, ג׳ · הר הצופים (1902)'),
   },
+  givon_jar_handle: {
+    id: 'givon_jar_handle', sourceId: 'givon_jar_handle',
+    title: lbl('Givon · Incised Wine-Jar Handle', 'גבעון · ידית קנקן יין עם כתובת'),
+    shortTitle: lbl('Givon Jar Handle', 'ידית מגבעון'),
+    subtitle: archSub('el-Jib · Great Pool fill · Iron II', 'אל־ג׳יב · מילוי הבריכה הגדולה · תקופת הברזל ב׳'),
+    measure: lbl('Model fragment 7 × 3.4 cm · shown ×6', 'שבר בדגם 7 על 3.4 ס״מ · בהגדלה פי 6'),
+    summary: lbl(
+      'Read גבען גדר from the right. The place name on wine-jar handles from Pritchard’s excavations (1956–60) identifies el-Jib as Biblical Givon. These eighth–seventh century BCE jars are later than Shlomo’s Bamah. The first letter and the curve of this fragment are restored.',
+      'קראו מימין ״גבען גדר״. שם העיר על ידיות קנקני יין מחפירות פריצ׳רד (1956–1960) מזהה את אל־ג׳יב עם גבעון המקראית. הקנקנים מן המאות השמינית והשביעית לפנה״ס מאוחרים לבמת שלמה. האות הראשונה וקימור השבר משוחזרים.'),
+    citation: lbl('Yehoshua 9–10 · I Melachim 3:4 · Penn Museum 60-13-136', 'יהושע ט׳–י׳ · מלכים א׳ ג׳, ד׳ · מוזיאון פן 60-13-136'),
+  },
+  simon_builder_ossuary: {
+    id: 'simon_builder_ossuary', sourceId: 'simon_builder_ossuary',
+    title: lbl('Simon, Builder of the Sanctuary · Ossuary', 'גלוסקמת שמעון בונה ההיכל'),
+    shortTitle: lbl('Simon’s Ossuary', 'גלוסקמת שמעון'),
+    subtitle: archSub('Giv’at HaMivtar · Jerusalem · 1968', 'גבעת המבתר · ירושלים · 1968'),
+    measure: lbl('Limestone chest 59 × 28 × 33 cm · true size', 'תיבת אבן גיר 59 × 28 × 33 ס״מ · גודל מקורי'),
+    summary: lbl(
+      'Turn the chest to compare the two Aramaic inscriptions in square script. Both identify Simon as a builder of the Sanctuary. He likely worked on Herod’s rebuilding project. The inscriptions leave his rank open.',
+      'סובבו את התיבה והשוו בין שתי הכתובות בארמית בכתב מרובע. שתיהן מזהות את שמעון כבונה ההיכל. הוא השתתף כנראה בבניית המקדש בימי הורדוס. דרגתו אינה מפורשת.'),
+    citation: lbl('Israel Museum · IAA 1968-441 · CIIP I.1, 54', 'מוזיאון ישראל · רשות העתיקות 1968-441 · אוסף כתובות ארץ ישראל א׳, 54'),
+  },
+  first_temple_officials_bullae: {
+    id: 'first_temple_officials_bullae', sourceId: 'first_temple_officials_bullae',
+    title: lbl('First Temple · Sealings of Two Royal Officials', 'בית ראשון · טביעות חותם של שני שרי המלך'),
+    shortTitle: lbl('Officials’ Bullae', 'בולות השרים'),
+    subtitle: archSub('City of David · late First Temple period', 'עיר דוד · שלהי ימי בית ראשון'),
+    measure: lbl('9.5 × 6.5 mm · approx. 10 mm · ×24', '9.5 על 6.5 מ״מ · כ־10 מ״מ · פי 24'),
+    summary: lbl(
+      'Gemaryahu son of Shaphan and Yehuchal son of Shelemyahu appear in Yirmiyahu. The raised Paleo-Hebrew letters on these two clay sealings match both names and patronymics. The damaged letters are marked in brackets on the part cards.',
+      'גמריהו בן שפן ויהוכל בן שלמיהו נזכרים בספר ירמיהו. האותיות הבולטות בכתב עברי קדום בשתי טביעות הטין תואמות לשמותיהם ולשמות אבותיהם. בכרטיסי החלקים מסומנות האותיות הפגומות בסוגריים מרובעים.'),
+    citation: lbl('Yirmiyahu 36:10, 37:3, 38:1 · Shiloh 1982 · Mazar 2005', 'ירמיהו ל״ו, י׳ · ל״ז, ג׳ · ל״ח, א׳ · שילה 1982 · מזר 2005'),
+  },
+  theodotus_inscription: {
+    id: 'theodotus_inscription', sourceId: 'theodotus_inscription',
+    title: lbl('Theodotus · Synagogue and Pilgrim Hostel', 'תיאודוטוס · בית כנסת ואכסניה לעולי רגל'),
+    shortTitle: lbl('Theodotus Plaque', 'לוח תיאודוטוס'),
+    subtitle: archSub('City of David · before 70 CE', 'עיר דוד · לפני חורבן בית שני'),
+    measure: lbl('75 × 41 cm · field 63 × 31 cm · true size', '75 × 41 ס״מ · שדה הכתובת 63 × 31 ס״מ · גודל מקורי'),
+    summary: lbl(
+      'Ten lines of Greek record a synagogue built for Torah reading and teaching mitzvos. Theodotus, a Kohen, also provided a hostel, rooms and water installations for visitors from abroad, likely including Olei Regel. Some scholars suggest mikva’os. The text leaves their use open.',
+      'עשר שורות ביוונית מתארות בית כנסת שנבנה לקריאה בתורה וללימוד מצוות. תיאודוטוס הכהן הכין גם אכסניה, חדרים ומתקני מים לבאים מחוץ לארץ ובהם כנראה עולי רגל. יש חוקרים המציעים שהיו שם מקוואות. הייעוד אינו מפורש בכתובת.'),
+    citation: lbl('Weill 1913–14 · Rockefeller Museum · IAA S-842 · CIIP I.1, 9', 'וייל 1913–1914 · מוזיאון רוקפלר · רשות העתיקות ס־842 · אוסף כתובות ארץ ישראל א׳, 9'),
+  },
 };
 
 export function buildMoreArchaeologyArtifact(id: MoreArchaeologyKliId, b: ArchaeologyBuild): Layout {
@@ -318,6 +366,10 @@ export function buildMoreArchaeologyArtifact(id: MoreArchaeologyKliId, b: Archae
     case 'great_revolt_shekel_set': return buildRevoltShekels(b);
     case 'ophel_herodian_sundial': return buildSundial(b);
     case 'nikanor_ossuary': return buildNikanorOssuary(b);
+    case 'givon_jar_handle': return buildGivonHandle(b);
+    case 'simon_builder_ossuary': return buildSimonOssuary(b);
+    case 'first_temple_officials_bullae': return buildOfficialsBullae(b);
+    case 'theodotus_inscription': return buildTheodotus(b);
   }
 }
 
@@ -387,6 +439,25 @@ export const STUDIO_INSCRIPTIONS = {
   shekelYear3: { chalice: 'שקל ישראל', year: 'שג', pomegranates: 'ירושלים הקדושה' },
   antigonus: { menorah: 'ΒΑΣΙΛΕΩΣ ΑΝΤΙΓΟΝΟΥ', shulchan: 'מתתיה כהן גדול' },
   yerushalem: 'ירשלם',
+  givon: ['גבען גדר'],
+  // CIIP I.1, 54a–b. Both hands use medial nun, with different spellings of “builder”.
+  simonLong: ['סמונ בנה הכלה'],
+  simonEnd: ['סמונ', 'בנא הכלה'],
+  gemaryahu: ['לגמריהו', '## שפן'],
+  yehuchal: ['ליהוכל ב', 'ן שלמיהו', 'בן שבי'],
+  // CIIP I.1, 9. Diplomatic transcription. # denotes a lacuna, as on the Shiloach panel.
+  theodotus: [
+    'ΘΕΟΔΟΤΟΣΟΥΕΤΤΗΝΟΥΙΕΡΕΥΣΚΑΙ',
+    'ΑΡΧΙΣΥΝΑΓΩΓΟΣΥΙΟΣΑΡΧΙΣΥΝ##',
+    'ΓΟΥΥΙΩΝΟΣΑΡΧΙΣΥΝ#ΓΩΓΟΥΩΚΟ',
+    'ΔΟΜΗΣΕΤΗΝΣΥΝΑΓΩΓΗΝΕΙΣΑΝΑ#ΝΩ',
+    'Σ#ΝΝΟΜΟΥΚΑΙΕΙΣ#ΙΔΑΧ#ΝΕΝΤΟΛΩΝΚΑΙ',
+    'Τ#ΝΞΕΝΩΝΑΚΑ##ΔΩΜΑΤΑΚΑΙΤΑΧΡΗ',
+    'Σ#ΗΡΙΑΤΩΝΥΔΑΤΩΝΕΙΣΚΑΤΑΛΥΜΑΤΟΙ',
+    'Σ#ΡΗΖΟΥΣΙΝΑΠΟΤΗΣΞΕ#ΗΣΗΝΕΘΕΜΕ',
+    'Λ#ΩΣΑΝΟΙΠΑΤΕΡΕΣΑΥΤΟΥΚΑΙΟΙΠΡΕ',
+    'Σ#ΥΤΕΡΟΙΚΑΙΣΙΜΩΝΙΔΗΣ',
+  ],
 } as const;
 
 type Point2 = readonly [number, number];
@@ -1673,4 +1744,235 @@ function buildNikanorOssuary(b: ArchaeologyBuild): Layout {
     label('Slate museum plinth.', 'כן מוזיאלי מצפחה.'), displayAid, [0, 0, 0]));
   mesh(plinth, slate, ashlar([0.94, y0, 0.42], 0.01, 0, 0, 2), [0, y0 / 2, 0]);
   return { radius: 0.56, height: 0.44, camera: [1.02, 0.46, 0.92], target: [0.06, 0.21, 0] };
+}
+
+// The same slate support for the four epigraphic exhibits. Let the find sit just
+// inside the surface so that a flat underside never coincides with the slate.
+const standHeight = 0.04;
+const seat = standHeight - 0.0004;
+function inscriptionStand(b: ArchaeologyBuild, width: number, depth: number, scale = 1): void {
+  const stand = b.part(partInfo('display_plinth', label('Display Plinth', 'כן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
+    scale === 1 ? label('Slate support for the stone.', 'כן צפחה לאבן.')
+      : label('The brass bar represents one centimetre at the scale of the find.', 'פס הפליז מייצג סנטימטר אחד בקנה המידה של הממצא.'),
+    displayAid, [0, 0, 0]));
+  mesh(stand, b.stone(0x323439), ashlar([width, standHeight, depth], 0.008, 0, 0, 2), [0, standHeight / 2, 0]);
+  if (scale !== 1) scaleBar(stand, b.metal(0xd2ab64, 0.36), scale, standHeight + 0.004, depth / 2 - 0.035);
+}
+
+// 19 · Pritchard, el-Jib. Sweep a flattened clay strap with two uneven breaks.
+// Its inscription is part of the UVs on the curved surface, with the seam at the back.
+function buildGivonHandle(b: ArchaeologyBuild): Layout {
+  const meta = MORE_ARCHAEOLOGY_KEILIM_META.givon_jar_handle;
+  const scale = 6;
+  const [half, radius] = [0.035 * scale, 0.017 * scale];
+  const strap = b.part(partInfo('inscribed_handle', label('The name Givon', 'השם גבעון'), meta.measure,
+    label('Penn 60-13-136 preserves בען גדר. The restored initial gimel gives גבען גדר, a reading known from the series. The meaning of the second word is debated.',
+      'בידית 60-13-136 נשתמר ״בען גדר״. בהשלמת הגימ״ל הראשונה מתקבל ״גבען גדר״, נוסח המוכר מסדרת הידיות. פירוש המילה השנייה שנוי במחלוקת.'),
+    meta.citation, [0, 0.1, 0]));
+  const ends = b.part(partInfo('broken_ends', label('Fractured pottery', 'שברי החרס'), label('Comparative scale', 'קנה מידה להשוואה'),
+    label('The length and width follow Penn 60-13-65, another handle from the pool fill. The broken edges, thickness and curvature are illustrative.',
+      'האורך והרוחב על פי ידית אחרת ממילוי הבריכה, 60-13-65 במוזיאון פן. השברים, העובי והקימור להמחשה.'),
+    label('Penn Museum · 60-13-65', 'מוזיאון פן · 60-13-65'), [0, 0.1, -0.08]));
+  const [along, around] = [48, 64];
+  const pos: number[] = [], uv: number[] = [], indices: number[] = [];
+  const section = (u: number, v: number) => {
+    const a = (v - 0.5) * tau;
+    const [sy, cz] = [Math.sin(a), Math.cos(a)];
+    const grit = fbm2(sy * 6 + 7 * u, cz * 5, 39);
+    const x = half * u * (1 - (0.031 + 0.022 * grit + 0.014 * sy) * u ** 6);
+    const width = radius * (0.94 + u * u * 0.06 + 0.006 * grit);
+    const z = 0.048 * cz * (1 + grit * 0.025) + 0.092 * (0.5 - u * u) - 0.004 * Math.exp(-sy * sy * 38);
+    return [x, seat + radius + sy * width, z] as const;
+  };
+  for (let i = 0; i <= along; i++) for (let j = 0; j <= around; j++) {
+    pos.push(...section(2 * i / along - 1, j / around));
+    uv.push(i / along, j / around);
+    if (i === along || j === around) continue;
+    const a = i * (around + 1) + j, c = a + around + 1;
+    indices.push(a, c, a + 1, a + 1, c, c + 1);
+  }
+  const text = new Carving(896, 896);
+  text.text(STUDIO_INSCRIPTIONS.givon, { glyphs: KTAV_IVRI, rtl: true, margin: 12, aspect: 0.92, tracking: 1.7, pen: 0.36,
+    area: { x: 82, y: 335, w: 732, h: 226 } });
+  mesh(strap, b.carved(text, { tone: limestoneTone([0.76, 0.49, 0.34], 13), groove: [0.28, 0.13, 0.06] }, 1.6), indexedGeometry(pos, uv, indices));
+  const core = b.stone(0xa86e4e, 0.97);
+  for (const side of [-1, 1]) {
+    const vertices = [half * 0.96 * side, seat + radius, -0.046], tex = [0.5, 0.5], faces: number[] = [];
+    for (let i = 0; i < around; i++) {
+      vertices.push(...section(side, i / around));
+      tex.push(i / around, 1);
+      const next = (i + 1) % around + 1;
+      if (side < 0) faces.push(0, i + 1, next);
+      else faces.push(0, next, i + 1);
+    }
+    mesh(ends, core, indexedGeometry(vertices, tex, faces));
+  }
+  inscriptionStand(b, 0.52, 0.32, scale);
+  return { radius: 0.32, height: 0.25, camera: [0.21, 0.33, 0.79], target: [0, 0.126, 0] };
+}
+
+/** A hollow, bevelled rectangular rim, open on both faces. */
+function stoneRim(width: number, height: number, insideW: number, insideH: number, depth: number, bevel: number): THREE.ExtrudeGeometry {
+  const corners = (w: number, h: number) => [
+    new THREE.Vector2(-w, -h), new THREE.Vector2(w, -h), new THREE.Vector2(w, h), new THREE.Vector2(-w, h),
+  ];
+  const shape = new THREE.Shape(corners(width / 2 - bevel, height / 2 - bevel));
+  shape.holes.push(new THREE.Path(corners(insideW / 2 + bevel, insideH / 2 + bevel).reverse()));
+  return new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bevel, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 })
+    .translate(0, 0, bevel);
+}
+
+// 20 · CIIP I.1, 54. Polished, framed faces and a flat lid. The chest is hollow
+// so the lid can be lifted in exploded view. The lettering occupies 23 and 20 cm.
+function buildSimonOssuary(b: ArchaeologyBuild): Layout {
+  const meta = MORE_ARCHAEOLOGY_KEILIM_META.simon_builder_ossuary;
+  const [w, h, d, lidH] = [0.59, 0.33, 0.28, 0.027];
+  const chestH = h - lidH;
+  const chest = b.part(partInfo('limestone_chest', label('Limestone chest', 'תיבת אבן גיר'), meta.measure,
+    label('Vassilios Tzaferis excavated the chest in 1968 at Giv’at HaMivtar. Incised lines frame all four polished sides. Wall and lid thicknesses are illustrative.',
+      'וסיליוס צפייריס חשף את התיבה בשנת 1968 בגבעת המבתר. קווים חרותים מקיפים את ארבע הדפנות המלוטשות. עובי הדפנות והמכסה להמחשה.'), meta.citation, [0, 0.06, 0]));
+  const stone = b.stone(0xddcdb0, 0.79);
+  mesh(chest, stone, stoneRim(w, d, w - 0.052, d - 0.052, chestH, 0.004).rotateX(-Math.PI / 2), [0, seat, 0]);
+  mesh(chest, stone, ashlar([w - 0.046, 0.022, d - 0.046], 0.002, 0, 0, 1), [0, seat + 0.012, 0]);
+  const lid = b.part(partInfo('flat_lid', label('Flat lid', 'מכסה שטוח'), label('Limestone', 'אבן גיר'),
+    label('Lift the flat cover to see the hollow chest.', 'הרימו את המכסה השטוח כדי לראות את חלל התיבה.'), meta.citation, [0, 0.25, 0]));
+  mesh(lid, stone, ashlar([w - 0.003, lidH + 0.0005, d - 0.003], 0.004, 0.001, 109, 3), [0, seat + chestH + lidH / 2 - 0.00025, 0]);
+  const long = b.part(partInfo('long_inscription', label('Long side · one line', 'הדופן הארוכה · שורה אחת'),
+    label('23 cm · letters 1–2 cm high', '23 ס״מ · גובה האותיות 1–2 ס״מ'),
+    label('סמונ בנה הכלה. Simon’s name ends with the ordinary nun, even at the end of the word.', '״סמונ בנה הכלה״. בשם שמעון נכתבה נו״ן כפופה גם בסוף המילה.'),
+    meta.citation, [0, 0.06, 0.16]));
+  const end = b.part(partInfo('end_inscription', label('Right end · two lines', 'דופן ימין · שתי שורות'),
+    label('20 cm · letters 2–4 cm high', '20 ס״מ · גובה האותיות 2–4 ס״מ'),
+    label('סמונ / בנא הכלה. Here “builder” ends in aleph. Both inscriptions give the same occupation.', '״סמונ / בנא הכלה״. כאן נכתבה המילה ״בנא״ באל״ף. שתי הכתובות מציינות אותו מקצוע.'),
+    meta.citation, [0.16, 0.06, 0]));
+  for (const side of [0, 1, 2, 3]) {
+    const isEnd = side % 2 === 1;
+    const width = (isEnd ? d : w) - 0.01;
+    const field = new Carving(Math.round(width * 2048), Math.round((chestH - 0.01) * 2048));
+    const [r, top] = [field.w - 26, field.h - 26];
+    field.path([[26, 26], [r, 26], [r, top], [26, top], [26, 26]], 2.4);
+    if (side < 2) {
+      const span = (isEnd ? 0.2 : 0.23) * 2048;
+      field.text(isEnd ? STUDIO_INSCRIPTIONS.simonEnd : STUDIO_INSCRIPTIONS.simonLong, {
+        glyphs: SQUARE_HEBREW, rtl: true, margin: 0, tracking: 1.4, aspect: isEnd ? 0.91 : 0.69, pen: 0.34,
+        area: { x: (field.w - span) / 2, y: field.h * 0.45, w: span, h: isEnd ? 230 : 90 },
+      });
+    }
+    const mat = b.carved(field, { tone: limestoneTone([0.87, 0.8, 0.69], 101 + side), groove: [0.27, 0.21, 0.14], feather: true }, 1.6);
+    const offset = ((isEnd ? w : d) / 2 + 0.0006) * (side < 2 ? 1 : -1);
+    const panel = mesh(side === 0 ? long : side === 1 ? end : chest, mat, face(width, chestH - 0.01),
+      [isEnd ? offset : 0, seat + chestH / 2, isEnd ? 0 : offset]);
+    panel.rotation.y = side * Math.PI / 2;
+  }
+  inscriptionStand(b, 0.71, 0.39);
+  return { radius: 0.42, height: 0.37, camera: [0.64, 0.47, 0.98], target: [0, 0.2, 0] };
+}
+
+// 21 · WSS 470 and E. Mazar, Preliminary Report (2007), pp. 67–69.
+// The stamp sank into the clay. Its incised lettering stands proud on the impression.
+function buildOfficialsBullae(b: ArchaeologyBuild): Layout {
+  const scale = 24;
+  const gemaryahu = b.part(partInfo('gemaryahu', label('Gemaryahu son of Shaphan', 'גמריהו בן שפן'),
+    label('Seal impression 9.5 × 6.5 mm · ×24', 'טביעת חותם 9.5 על 6.5 מ״מ · פי 24'),
+    label('⁧לגמריהו / [בן] שפן⁩. The beginning of the second line is lost. Two ruled lines separate the registers. Yigal Shiloh found this sealing in the House of Bullae in 1982.',
+      '״לגמריהו / [בן] שפן״. תחילת השורה השנייה חסרה. קו כפול מפריד בין השורות. יגאל שילה מצא את הבולה בבית הבולות בשנת 1982.'),
+    label('Yirmiyahu 36:10 · IAA 84-136 · WSS 470', 'ירמיהו ל״ו, י׳ · רשות העתיקות 84-136 · אוסף החותמות 470'), [-0.09, 0.1, 0.02]));
+  const yehuchal = b.part(partInfo('yehuchal', label('Yehuchal son of Shelemyahu', 'יהוכל בן שלמיהו'),
+    label('About 10 mm wide · ×24', 'רוחב כ־10 מ״מ · פי 24'),
+    label('⁧ליהוכל ב / [ן] שלמיהו / בן שבי⁩. The word בן straddles two lines. The top of the nun is chipped. Eilat Mazar found this bulla in 2005. The third line names Shovi, Yehuchal’s grandfather.',
+      '״ליהוכל ב / [ן] שלמיהו / בן שבי״. המילה ״בן״ נחלקת בין שתי שורות. ראש הנו״ן פגום. אילת מזר מצאה את הבולה בשנת 2005. בשורה השלישית נזכר שבי, סבו של יהוכל.'),
+    label('Yirmiyahu 37:3, 38:1 · Eilat Mazar (2007), 67–69', 'ירמיהו ל״ז, ג׳ ול״ח, א׳ · אילת מזר (2007), 67–69'), [0.09, 0.1, 0.02]));
+
+  for (const group of [gemaryahu, yehuchal]) {
+    const first = group === gemaryahu;
+    const seed = first ? 147 : 173;
+    const field = new Carving(640, first ? 438 : 600);
+    const [cx, cy] = [field.w / 2, field.h / 2];
+    const [rx, ry] = first ? [0.00475 * scale, 0.00325 * scale] : [0.00445 * scale, 0.00418 * scale];
+    const lines = first ? STUDIO_INSCRIPTIONS.gemaryahu : STUDIO_INSCRIPTIONS.yehuchal;
+    const letters = field.text(lines, { glyphs: KTAV_IVRI, rtl: true, margin: 0, aspect: 1, pen: 0.44, tracking: 1.45, leading: 3.6,
+      area: { x: 99, y: first ? 64 : 70, w: 442, h: field.h - (first ? 128 : 140) }, seed });
+    if (first) {
+      for (const inset of [12, 25]) field.path(range(97).map((i): Point2 =>
+        [cx + (cx - inset) * Math.cos(tau * i / 96), cy + (cy - inset) * Math.sin(tau * i / 96)]), 4.2);
+      for (const dy of [-8, 8]) field.stroke(26, cy + dy, field.w - 26, cy + dy, 5);
+      // The dot beside the first register survives on WSS 470.
+      field.dot(75, cy + 63, 6);
+      field.breakAway(letters, 'right', [1], seed);
+    } else {
+      const nun = letters.find(({ row }) => row === 1)!.box;
+      field.spall(nun.x - 8, nun.y + nun.h * 0.45, field.w + 60, nun.y + nun.h * 1.3, seed);
+    }
+    const tone: RGB = first ? [0.47, 0.31, 0.21] : [0.64, 0.43, 0.27];
+    const clay = b.stone(first ? 0x81563d : 0xa97449, 0.97);
+    const contour = range(96).map((i): Point2 => {
+      const a = tau * i / 96;
+      const r = 1 + 0.025 * fbm2(Math.cos(a) * 4, Math.sin(a) * 4, seed);
+      const [x, y] = [Math.cos(a) * r, Math.sin(a) * r];
+      // The missing beginning of the lower register is a break in the clay itself.
+      const edge = first ? 0.25 + 1.14 * clamp01(y + 0.56) ** 1.6 + 0.03 * fbm2(y * 7, 0, seed) : 1.1;
+      return [rx * Math.min(x, edge), ry * y];
+    });
+    const body = new THREE.ExtrudeGeometry(new THREE.Shape(contour.map(([x, y]) => new THREE.Vector2(x, y))),
+      { depth: 0.041, bevelSize: 0.014, bevelThickness: 0.015, bevelSegments: 5 });
+    body.computeBoundingBox();
+    const holder = at(group, [first ? -0.16 : 0.16, seat - body.boundingBox!.min.y, -0.02]);
+    mesh(holder, clay, body);
+    mesh(holder, b.carved(field, { raised: true, tone: limestoneTone(tone, seed), groove: [0.88, 0.67, 0.46], loss: [0.35, 0.21, 0.14] }, 1.5),
+      outlineFace(contour, rx * 2, ry * 2), [0, 0, 0.0566]);
+  }
+  inscriptionStand(b, 0.68, 0.25, scale);
+  return { radius: 0.38, height: 0.27, camera: [0.045, 0.31, 1.01], target: [0, 0.145, 0] };
+}
+
+// 22 · CIIP I.1, 9. The ten lines are unspaced. Chi, a broken alpha bar and
+// rounded omega belong to this inscription's hand. Preserve the four-stroke sigma.
+function buildTheodotus(b: ArchaeologyBuild): Layout {
+  const meta = MORE_ARCHAEOLOGY_KEILIM_META.theodotus_inscription;
+  const frame = b.part(partInfo('limestone_slab', label('Framed dedication', 'לוח הקדשה ממוסגר'), meta.measure,
+    label('Raymond Weill found the slab in a cistern south of the Temple Mount in the 1913–14 excavations. Its thickness and the depth of the recess here are illustrative.',
+      'ריימון וייל מצא את הלוח בבור מים מדרום להר הבית בחפירות 1913–1914. עובי הלוח ועומק השקע בדגם להמחשה.'), meta.citation, [0, 0.065, -0.05]));
+  const panel = b.part(partInfo('greek_dedication', label('Ten lines of Greek', 'עשר שורות ביוונית'),
+    label('Letters 2–3 cm high', 'גובה האותיות 2–3 ס״מ'),
+    label('ΘΕΟΔΟΤΟΣ ΟΥΕΤΤΗΝΟΥ names Theodotus son of Vettenus. The fifth line ends with a small iota added above the alpha. Gaps mark damaged passages. Lines six to eight describe the accommodation for guests.',
+      'הכתובת נפתחת בשם תיאודוטוס בן וטנוס. בסוף השורה החמישית נוספה יו״ד יוונית קטנה מעל האלפא. הרווחים מציינים פגיעות באבן. שורות שש עד שמונה מתארות את צורכי האורחים.'), meta.citation, [0, 0.065, 0.15]));
+  const [w, h, innerW, innerH] = [0.75, 0.41, 0.63, 0.31];
+  const middle = seat + h / 2;
+  const stone = b.stone(0xcbb897, 0.9);
+  mesh(frame, stone, ashlar([w - 0.002, h - 0.002, 0.064], 0.006, 0.0025, 179, 3), [0, middle, -0.011]);
+  const rim = stoneRim(w, h, innerW, innerH, 0.024, 0.004);
+  weather(rim, 0.0026, 19, 186);
+  mesh(frame, stone, rim, [0, middle, 0.016]);
+  const field = new Carving(1260, 620);
+  // A vertical scar cuts through the second letter in the last six lines.
+  // Vary the edges along its length so the losses read as one damaged strip.
+  for (let y = 0; y < 359; y++) {
+    const centre = 74 + 4 * fbm2(1, y / 36, 31);
+    for (let x = 49; x < 100; x++) field.loss[y * field.w + x] = clamp01(
+      (1 - Math.abs(x - centre) / 23) * (0.75 + 0.25 * fbm2(x / 5, y / 17, 53)));
+  }
+  const glyphs = {
+    ...GREEK,
+    Ζ: '0 6 4 6 0 0 4 0',
+    Χ: '0 6 4 0|0 0 4 6',
+    Α: '0 0 2 6 4 0|.7 2.2 2 1.6 3.3 2.2',
+    Ω: '0 0 1.4 0 .4 1.5 0 3 .3 4.6 1 5.6 2 6 3 5.6 3.7 4.6 4 3 3.6 1.5 2.6 0 4 0',
+  };
+  // The final iota was squeezed above the preceding letter. Place it there
+  // without making room for an extra letter at the end of the row.
+  STUDIO_INSCRIPTIONS.theodotus.forEach((line, row) => {
+    const letters = field.text([row === 4 ? line.slice(0, -1) : line], {
+      glyphs, rtl: false, margin: 0, pen: 0.37, tracking: 1.42, aspect: 0.91, ascent: 6.4, descent: 0.55,
+      area: { x: 28, y: 545 - row * 59, w: row === 9 ? 862 : 1204, h: 54 }, seed: 191 + row,
+    });
+    if (row === 4) {
+      const { x, y, w, h } = letters[letters.length - 1]!.box;
+      field.stroke(x + w * 0.74, y + h, x + w * 0.74, y + h + 14, 2.6);
+      field.inscription[row] = line;
+    }
+  });
+  mesh(panel, b.carved(field, { tone: limestoneTone([0.79, 0.72, 0.6], 187), groove: [0.25, 0.19, 0.12], loss: [0.7, 0.62, 0.49] }, 1.45),
+    face(innerW + 0.003, innerH + 0.003), [0, middle, 0.022]);
+  inscriptionStand(b, 0.84, 0.25);
+  return { radius: 0.49, height: 0.45, camera: [0.16, 0.39, 1.24], target: [0, 0.235, 0] };
 }

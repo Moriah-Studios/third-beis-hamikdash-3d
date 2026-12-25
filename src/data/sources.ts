@@ -304,6 +304,55 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     },
   },
   {
+    id: 'givon_jar_handle', era: 'givon', category: 'archaeology',
+    titleEn: 'Givon wine-jar handle · גבען גדר · Archaeological Context', titleHe: 'ידית קנקן יין מגבעון · גבען גדר · הקשר ארכאולוגי',
+    dimension: 'Iron II · 8th–7th centuries BCE · model fragment 7 × 3.4 cm',
+    summary: 'Read the incised Paleo-Hebrew from right to left. The first word of גבען גדר names Givon. Handles from the fill of the Great Pool in James Pritchard’s excavations at el-Jib (1956–60) identify the site of Biblical Givon. The meaning of גדר is debated. The wine jars are later than Shlomo’s visit to the Bamah.',
+    citations: [
+      cite('J. B. Pritchard, Hebrew Inscriptions and Stamps from Gibeon', '1959', 'The inscribed jar handles preserve the place name in the spelling גבען.'),
+      cite('Penn Museum, el-Jib', '60-13-136, 60-13-65', 'The first fragment preserves בען גדר. The model restores the initial gimel and uses the size of the second handle from the same pool fill.'),
+      cite('Yehoshua', '9–10', 'The people of Givon made a covenant with Israel.'),
+      kings('3:4', 'Shlomo went to Givon to offer sacrifices at the great Bamah.'),
+    ],
+    certainty: {
+      level: 'excavated',
+      en: 'Archaeological context. The handles were excavated in the pool fill. The model restores the place name and borrows the dimensions of a second excavated handle.',
+      he: 'הקשר ארכאולוגי. הידיות נחשפו בחפירת מילוי הבריכה. בדגם הושלם שם המקום על פי הכתובות ומידות השבר נלקחו מידית אחרת מן החפירה.',
+    },
+  },
+  {
+    id: 'first_temple_officials_bullae', era: 'bayis_rishon', category: 'archaeology',
+    titleEn: 'Two officials named in Yirmiyahu · Archaeological Context', titleHe: 'טביעות חותם של שני שרים בספר ירמיהו · הקשר ארכאולוגי',
+    dimension: 'Gemaryahu’s impression 9.5 × 6.5 mm · Yehuchal’s bulla about 10 mm wide',
+    summary: 'Two lumps of clay once sealed documents in the City of David. Yigal Shiloh found the impression of Gemaryahu son of Shaphan in the House of Bullae in 1982. In 2005 Eilat Mazar found the sealing of Yehuchal son of Shelemyahu son of Shovi. Both names and patronymics match officials in Yirmiyahu. The Paleo-Hebrew adds a grandfather’s name for Yehuchal.',
+    citations: [
+      cite('Avigad and Sass, Corpus of West Semitic Stamp Seals', '470', 'City of David 2, IAA 84-136. The double rule separates לגמריהו from the damaged second line, [בן] שפן.'),
+      cite('Eilat Mazar, City of David', '2007, 67–69', 'The three lines read ליהוכל ב / [ן] שלמיהו / בן שבי. The nun is chipped.'),
+      cite('Yirmiyahu', '36:10', 'Baruch read the scroll in the chamber of Gemaryahu son of Shaphan.'),
+      cite('Yirmiyahu', '37:3, 38:1', 'The king sent Yehuchal to the prophet. He appears again as Yuchal.'),
+    ],
+    certainty: {
+      level: 'excavated',
+      en: 'Archaeological context. Both sealings come from documented excavations. The names and fathers’ names support the identifications with the officials in Yirmiyahu.',
+      he: 'הקשר ארכאולוגי. שתי הטביעות מקורן בחפירות מתועדות. השמות ושמות האבות תומכים בזיהוי עם השרים הנזכרים בירמיהו.',
+    },
+  },
+  {
+    id: 'theodotus_inscription', era: 'bayis_sheni', category: 'archaeology',
+    titleEn: 'Theodotus · the ten lines of the dedication · Archaeological Context', titleHe: 'תיאודוטוס · עשר שורות ההקדשה · הקשר ארכאולוגי',
+    dimension: '75 × 41 cm limestone · recessed field 63 × 31 cm · Rockefeller Museum',
+    summary: 'Raymond Weill found this plaque in a cistern in the City of David in the 1913–14 excavations. The ten Greek lines name Theodotus son of Vettenus, a Kohen and head of the synagogue. Lines 4–5 describe reading Torah and teaching mitzvos. Lines 6–8 list a hostel, rooms and water installations for guests from abroad, who likely included Olei Regel. The water facilities may have included mikva’os.',
+    citations: [
+      cite('Corpus Inscriptionum Iudaeae/Palaestinae', '1.1, 9', 'Rockefeller Museum, IAA S-842. Letters 2–3 cm high. A small iota above the last alpha ends line five. The Studio shows the damaged passages as gaps.'),
+      cite('R. Weill, La Cité de David', '1913–1914', 'Found south of the Temple Mount. The inscription dates to the late Second Temple period, before 70 CE.'),
+    ],
+    certainty: {
+      level: 'excavated',
+      en: 'Archaeological context. The inscription was excavated. Its reference to water installations leaves their precise use open.',
+      he: 'הקשר ארכאולוגי. הכתובת נחשפה בחפירה. ייעודם המדויק של מתקני המים הנזכרים בה אינו מפורש.',
+    },
+  },
+  {
     id: 'shiloh_archaeology', era: 'shiloh', category: 'archaeology',
     certainty: archaeologicalContext,
     titleEn: 'Tel Shiloh · Archaeological Context', titleHe: 'תל שילה · רקע ארכיאולוגי',
@@ -2168,6 +2217,21 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       house('5:3', 'The Rambam describes the Chel as a rampart ten amos high.'),
     ],
     reconciliation: 'In Bayis Sheni the twelve steps of the Chel rise half an amah each to the Ezras Nashim terrace, six amos above the pavement (Middos 2:3). The Herodian view marks the thirteen repaired breaches for the bows. The Soreg was still whole in Ezra’s time. In Bayis Shlishi the Inner Court gates have their own eight steps (Yechezkel 40:31, 34, 37), so the optional Soreg & Chel view shows a level marble promenade ten amos wide inside the Soreg, with a quarter-amah kerb.',
+  },
+  {
+    id: 'shlishi_ezras_nashim', era: 'bayis_shlishi', category: 'architecture',
+    titleEn: 'Third Temple · Ezras Nashim', titleHe: 'בית שלישי · עזרת נשים',
+    dimension: '100 amos between courts · model 86 × 135 · chambers 22 × 22', focusAmos: view([216, 44, 74], [136, 3, 0], 56),
+    summary: 'Yechezkel 40–42 measures the outer court from gate to gate, without naming or measuring a separate Ezras Nashim. The Rambam/Rebbe option follows Middos and the Rambam where the vision leaves details open. East of the Azarah it shows four roofless corner chambers, for the Nezirim, wood, Metzora’im and oils, and a raised gallery (G’zuztra) for women at Simchas Beis HaSho’evah.',
+    citations: [
+      vision('40:17–19, 23', 'The vision gives a span of 100 amos from the lower gate to the inner court.'),
+      house('1:4', 'The future building described by Yechezkel is not fully explained. Ezra’s builders drew on both the earlier House and the vision.'),
+      middos('2:5–6', 'The Second Temple court was 135 amos square with four open chambers of 40 amos square and fifteen steps.'),
+      house('5:7–9', 'Places the court to the east and describes the chambers, gallery and ascent.'),
+      bavli('Sukkah', '51b', 'The gallery let women watch the celebration from above.'),
+      cite('Likkutei Sichos', '18, 21', 'The Lubavitcher Rebbe’s discussions of the Mikdash inform this reading of the Rambam. The reduced dimensions are a choice made for this model.'),
+    ],
+    reconciliation: 'The Second Temple plan in Middos is 135 × 135 amos. Only 100 amos separate the gates in the east here. To leave the inner gate clear, the model shortens the east–west dimension to 86 amos, keeps 135 north–south and reduces each chamber from 40 × 40 to 22 × 22. These are illustrative dimensions. The open-court option leaves this space unenclosed.',
   },
   {
     id: 'sheni_ezras_nashim', era: 'bayis_sheni', category: 'architecture',
