@@ -15100,12 +15100,27 @@ async function main() {
     }
 
     await checkPass151ArchitecturalReadings(vite);
+    await checkPass152DailyLearning(vite);
     await checkEraTransitionVeil(vite);
     await checkMeasuredHills(vite);
     console.log(`ALL CHECKS PASSED (${enIds.length} sources, ${sceneCount} story scenes, ${shittosMod.SHITTAH_CONTROLS.length} shittos controls, 0 Latin in Hebrew).`);
   } finally {
     await vite.close();
   }
+}
+
+async function checkPass152DailyLearning(vite) {
+  const { buildSearchIndex, searchCatalog } = await vite.ssrLoadModule('/src/data/searchIndex.ts');
+  const { LEARNING_ENTRY } = await vite.ssrLoadModule('/src/data/learningEntry.ts');
+  const items = await buildSearchIndex();
+  for (const query of ['daily learning', 'daf yomi', 'chitas', ...Object.values(LEARNING_ENTRY).map(([title]) => title)]) {
+    assert.ok(searchCatalog(items, query).some(({ action }) => action.kind === 'tool' && action.id === 'daily_learning'), query);
+  }
+  for (const file of ['src/main.ts', 'src/ui/hud.ts', 'src/ui/hudDrawers.ts', 'src/data/searchIndex.ts']) {
+    const code = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.doesNotMatch(code, /^(?:import|export)\s+(?!type\b)[^;'"()]*['"][^'"]*\/dailyLearning['"]/m, file);
+  }
+  console.log('  PASS  Daily learning is searchable in six languages and stays out of the startup and drawer imports');
 }
 
 async function checkPass151ArchitecturalReadings(vite) {
@@ -27459,6 +27474,8 @@ const DEFERRED_MODULES = [
   'src/engine/assetLibrary.ts',
   'src/styles/main.css',
   'src/ui/hudDrawers.ts',
+  'src/ui/dailyLearningPanel.ts',
+  'src/data/dailyLearning.ts',
   'src/engine/bloodWasm.ts',
   // What surrounds the scene. main.ts loads all of it with one import() of interface.ts while the scene is built.
   'src/ui/interface.ts',
@@ -27522,7 +27539,7 @@ async function checkDeferredStartup(vite) {
       .filter((tag) => tag.startsWith('<script') || /rel="(?:modulepreload|stylesheet)"/.test(tag))
       .map((tag) => /(?:src|href)="\.?\/?([^"]+)"/.exec(tag)?.[1]).filter(Boolean);
     assert.ok(critical.length > 5, 'dist/index.html must list the files of the start');
-    const deferredChunk = /\/(?:shittos|sacred-?vessels|certainty|asset-?library|firstTempleArchaeology|hudDrawers|interface|hud|flythrough|minimap|onboarding|shareLink|eras|grandeur|sources\w*|spec-?compiler|harHabayis\w*|volumePlume|progressStore|accountClient)-[\w-]+\.js$/i;
+    const deferredChunk = /\/(?:shittos|sacred-?vessels|certainty|asset-?library|firstTempleArchaeology|hudDrawers|dailyLearning(?:Panel)?|interface|hud|flythrough|minimap|onboarding|shareLink|eras|grandeur|sources\w*|spec-?compiler|harHabayis\w*|volumePlume|progressStore|accountClient)-[\w-]+\.js$/i;
     const late = critical.filter((file) => deferredChunk.test(file));
     assert.deepEqual(late, [], 'dist/index.html must not preload the interface, closed HUD drawers, words of the readings, vessels or models');
     const scripts = critical.filter((file) => file.endsWith('.js'));
@@ -29308,6 +29325,7 @@ async function checkLazyHudDrawers(vite) {
       ['drawer', drawerEl],
       ['drawerTitle', new MockEl('h2')],
       ['exploreSubtabs', new MockEl('div')],
+      ['sourceSubtabs', new MockEl('div')],
       ['inspectorClose', new MockEl('button')],
       ['sheetHandle', new MockEl('button')],
       ['drawerLoading', new MockEl('div')],
@@ -29420,6 +29438,14 @@ async function checkLazyHudDrawers(vite) {
     calls.length = 0;
     assert.equal(hud.openTab('views'), true);
     assert.deepEqual(calls.filter((c) => c.startsWith('onShowTab')), ['onShowTab:views']);
+    assert.equal(refs.get('sourceSubtabs').hidden, true);
+    assert.equal(hud.openTab('daily'), true);
+    assert.equal(refs.get('sourceSubtabs').hidden, false);
+    assert.ok(calls.includes('onShowTab:daily'));
+    assert.equal(hud.openSource('menorah'), true);
+    assert.equal(hud.tab, 'daily', 'A source opened from a reading must return to the same study panel');
+    assert.equal(refs.get('sourceSubtabs').hidden, true);
+    hud.openTab('views');
     hud.setSourceCategory('altar');
     assert.ok(calls.includes('onSourceCategoryChanged'));
     hud.setMeasuring(false);

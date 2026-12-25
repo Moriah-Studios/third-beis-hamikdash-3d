@@ -27,7 +27,8 @@ import type { PresentDayMode } from '../builders/presentDayMount';
 import { TEMPLE_ERAS, TEMPLE_ERA_MAP } from '../data/eras';
 import type { EraCamera, TempleEraId } from '../data/eras';
 import type { AweMomentId, PlaythroughMenuId, StoryId } from '../data/grandeur';
-import type { WeeklyParshaSpotlight } from '../data/parshaLinks';
+import type { ParshaSpotlightAction } from '../data/parshaLinks';
+import { LEARNING_ENTRY } from '../data/learningEntry';
 import type { InspectableKliId } from '../builders/keilimInspector';
 import {
   CHAPTER_HE,
@@ -146,6 +147,15 @@ export interface SceneState {
   readonly account?: AccountSnapshot;
 }
 
+export interface StudySpotlight {
+  era: TempleEraId;
+  sourceId: string;
+  shittah?: Partial<ShittahOptions>;
+  action?: ParshaSpotlightAction
+    | { kind: 'event'; eventId: FestivalEventId; stepId?: string }
+    | { kind: 'view'; focus: EraCamera; preset?: string };
+}
+
 export interface HudActions {
   openSearch?(): void;
   openAccount?(tab?: 'tours' | 'views' | 'presets' | 'account'): void;
@@ -174,7 +184,7 @@ export interface HudActions {
   /** Close the topmost non-modal overlay/lens/card on Escape. Returns true if one was closed. */
   dismissTopOverlay?(): boolean;
   onHudModeChange?(mode: HudMode): void;
-  openSpotlight(spotlight: WeeklyParshaSpotlight): void;
+  openSpotlight(spotlight: StudySpotlight): void;
   openGuidedTour(): void;
   /** The dock button closes what it opened. The other launchers only open. */
   openListenIn?(toggle?: boolean): void;
@@ -285,7 +295,7 @@ const ramp = (from: number, to: number, x: number): number => {
 };
 
 export type ExploreSubTab = 'tour' | 'eras' | 'play';
-export type DrawerTab = 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah' | 'views' | 'settings';
+export type DrawerTab = 'play' | 'tour' | 'daily' | 'sources' | 'shittos' | 'eras' | 'avodah' | 'views' | 'settings';
 export type RailId = 'explore' | 'shittos' | 'avodah' | 'views' | 'sources' | 'settings';
 /** The two lists inside the avodah tab. */
 export type GuideList = 'daily' | 'festivals';
@@ -309,7 +319,7 @@ const RAIL_ITEMS: readonly { id: RailId; label: string; hint: string; icon: 'com
 
 const railForView = (view: string | undefined): RailId => {
   if (view === 'tour' || view === 'eras' || view === 'play') return 'explore';
-  if (view === 'sources' || view === 'detail') return 'sources';
+  if (view === 'sources' || view === 'daily' || view === 'detail') return 'sources';
   if (view === 'shittos' || view === 'avodah' || view === 'views' || view === 'settings') return view;
   return 'explore';
 };
@@ -331,6 +341,7 @@ const DRAWER_TITLE_KEYS: Readonly<Record<DrawerTab | 'detail', string>> = {
   avodah: 'railAvodah',
   views: 'viewsTitle',
   sources: 'railSources',
+  daily: 'railSources',
   detail: 'railSources',
   settings: 'settingsTitle',
 };
@@ -609,10 +620,14 @@ function template(lang: Lang): string {
 <aside class="hud-drawer hud-panel" data-ref="drawer" data-view="tour" aria-label="${w('guideLabel')}" tabindex="-1" inert>
   <button type="button" class="hud-sheet-handle" data-ref="sheetHandle" aria-expanded="false" aria-label="${w('expandPanel')}" title="${w('expandPanel')}"></button>
   <header class="hud-drawer-head">
-    <div class="hud-drawer-head-main">
+    <div class="hud-drawer-head-main" data-ref="drawerNav">
       <h2 class="hud-drawer-title" data-ref="drawerTitle">${w('railExplore')}</h2>
       <div class="src-tabs hud-explore-subtabs" data-ref="exploreSubtabs" role="group" aria-label="${w('inspectorLists')}">
         ${EXPLORE_SUBTABS.map(({ id, label, hint }) => `<button type="button" data-tab="${id}" aria-pressed="false" title="${w(hint)}">${w(label)}</button>`).join('')}
+      </div>
+      <div class="src-tabs hud-explore-subtabs hud-source-subtabs" data-ref="sourceSubtabs" role="group" aria-label="${w('railSources')}" hidden>
+        <button type="button" data-tab="sources" aria-pressed="false">${w('railSources')}</button>
+        <button type="button" data-tab="daily" aria-pressed="false">${escapeHtml(LEARNING_ENTRY[lang][0])}</button>
       </div>
     </div>
     <button type="button" class="hud-button hud-icon" data-ref="inspectorClose" title="${w('close')}" aria-label="${w('closeInspector')}">${ICONS.close}</button>
@@ -1038,6 +1053,7 @@ export class TempleHUD {
       getDrawer: () => this.ref('drawer'),
       getSheetHandle: () => this.ref('sheetHandle'),
       getInspectorClose: () => this.ref('inspectorClose'),
+      loadingCopy: () => DRAWER_LOADING_COPY[this.lang],
       getLang: () => this.lang,
       getMode: () => this.currentMode,
       isDrawerOpen: () => this.drawerOpen,
@@ -1147,7 +1163,7 @@ export class TempleHUD {
     if (!Object.hasOwn(SOURCE_INDEX_MAP, id) || this.currentMode !== 'full') return false;
     this.shownSource = id;
     this.pendingShittahKey = null;
-    if (this.tab !== 'tour') this.tab = 'sources';
+    if (this.tab !== 'tour' && (this.tab !== 'daily' || !this.drawerOpen)) this.tab = 'sources';
     this.ref('drawer').dataset.view = 'detail';
     this.syncTabs();
     this.showTip(null, 0, 0);
@@ -2146,11 +2162,11 @@ export class TempleHUD {
         this.showTab(target);
       });
     }
-    this.ref('exploreSubtabs').addEventListener('click', (event) => {
+    this.ref('drawerNav').addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLElement>('[data-tab]');
       if (!button?.dataset.tab) return;
       this.showTab(button.dataset.tab as DrawerTab);
-      if (event.detail > 0) button.blur();
+      if (event.detail > 0 && button.closest('[data-ref="exploreSubtabs"]')) button.blur();
       this.actions.refresh();
     }, { signal });
     click(this.ref('inspectorClose'), () => this.setDrawer(false));
@@ -2497,12 +2513,13 @@ export class TempleHUD {
     this.tab = tab;
     this.pendingShittahKey = null;
     this.pendingFocusSourceCard = false;
+    const previous = this.ref('drawer').dataset.view;
     this.ref('drawer').dataset.view = tab;
     if (tab === 'avodah') this.actions.loadEvents();
     this.syncTabs();
     this.setDrawer(true);
     if (this.drawers) {
-      this.drawers.onShowTab(tab);
+      this.drawers.onShowTab(tab, previous);
     } else {
       this.showDrawerLoading();
       void this.ensureDrawersLoaded();
@@ -2519,7 +2536,9 @@ export class TempleHUD {
     const view = this.ref('drawer').dataset.view as DrawerTab | 'detail' | undefined;
     const isExplore = view === 'tour' || view === 'eras' || view === 'play';
     this.ref('exploreSubtabs').hidden = !isExplore;
-    this.ref('drawerTitle').hidden = isExplore;
+    const isSources = view === 'sources' || view === 'daily';
+    this.ref('sourceSubtabs').hidden = !isSources;
+    this.ref('drawerTitle').hidden = isExplore || isSources;
     this.write('drawerTitle', t(this.lang, DRAWER_TITLE_KEYS[view ?? 'tour']));
     for (const button of this.element.querySelectorAll<HTMLElement>('[data-tab]')) {
       const current = button.dataset.tab === (view === 'detail' ? 'sources' : view);
@@ -2801,7 +2820,7 @@ export class TempleHUD {
     } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
       // On foot the arrows belong to the walker.
       if (film.walking) return;
-      if (event.defaultPrevented || target?.closest?.('[role="tablist"], [role="menu"], [role="slider"]')) return;
+      if (event.defaultPrevented || target?.closest?.('[data-view="daily"], [role="tablist"], [role="menu"], [role="slider"]')) return;
       event.preventDefault();
       // The film and the stages run in the direction of writing.
       const on = (event.code === 'ArrowRight') === (!isRtlLang(this.lang)) ? 1 : -1;

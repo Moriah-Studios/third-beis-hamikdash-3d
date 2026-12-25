@@ -401,6 +401,11 @@ export const RU_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const RU_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.41.0': {
+    date: '25 декабря 2026 г.',
+    title: 'Учёба на сегодня',
+    items: ['Откройте «Источники», чтобы увидеть Даф Йоми, оба цикла изучения Рамбама и ежедневный Хумаш. Из каждого урока можно перейти к связанному с ним месту, рассказу, предмету или служению в 3D.'],
+  },
   '1.38.0': {
     date: '24 декабря 2026 г.',
     title: 'Личные вложения к отзывам',

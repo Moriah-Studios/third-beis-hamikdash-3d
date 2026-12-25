@@ -389,6 +389,11 @@ export const YI_AWE_MOMENTS: Readonly<Record<string, { readonly title: string; r
 };
 
 export const YI_CHANGELOG: Readonly<Record<string, { readonly date: string; readonly title: string; readonly items: readonly string[] }>> = {
+  '1.41.0': {
+    date: '25סטער דעצעמבער 2026',
+    title: 'דער היינטיקער לימוד',
+    items: ['עפנט די מקורות צו זען דעם דף היומי, ביידע שיעורים אין רמב״ם און דעם טעגליכן חומש. פון אַ שיעור קענט איר אַריבערגיין צו אַ פּאַסיקן אָרט, אַ מעשה, אַ כלי אָדער אַן עבודה אין דריי מאָסן.'],
+  },
   '1.38.0': {
     date: '24סטער דעצעמבער 2026',
     title: 'פּריוואַטע בײַלאַגעס צום פידבעק',

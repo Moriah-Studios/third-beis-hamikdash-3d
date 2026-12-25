@@ -401,6 +401,11 @@ export const ES_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const ES_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.41.0': {
+    date: '25 de diciembre de 2026',
+    title: 'Estudio de hoy',
+    items: ['Abre Fuentes para consultar el Daf Yomi, los dos ciclos del Rambam y el Jumash del día. Explora en 3D un lugar, un relato, un utensilio o un servicio relacionado con tu lectura.'],
+  },
   '1.38.0': {
     date: '24 de diciembre de 2026',
     title: 'Adjuntos privados en los comentarios',

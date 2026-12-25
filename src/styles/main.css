@@ -1197,6 +1197,7 @@
 .hud-drawer:not([data-view='tour']) .tour-here,
 .hud-drawer:not([data-view='tour']) .src-tour,
 .hud-drawer:not([data-view='sources']) .src-catalog,
+.hud-drawer:not([data-view='daily']) [data-panel='daily'],
 .hud-drawer:not([data-view='detail']) .src-detail,
 .hud-drawer:not([data-view='shittos']) [data-panel='shittos'],
 .hud-drawer:not([data-view='eras']) [data-panel='eras'],
@@ -10860,5 +10861,22 @@ body:is(.story-active, .pt-active, .keilim-studio-active, .is-classroom, .shiur-
   .hud[data-camera='cinematic']:not(.has-stage):has(.hud-card.is-expanded .hud-card-toggle:not([hidden])) .hud-live-row { visibility: hidden; }
   .hud[data-camera='cinematic'][data-mode='full']:not(.has-stage) .hud-card.is-expanded {
     max-height: calc(100vh - var(--hud-bottom-y) - 196px); max-height: calc(100dvh - var(--hud-bottom-y) - 196px); overflow-y: auto; overscroll-behavior: contain;
+  }
+}
+
+/* Sources and daily study share the drawer header, even on the shortest touch screens. */
+.hud .hud-drawer .hud-source-subtabs { min-width: 0; }
+.hud .hud-drawer .hud-source-subtabs button {
+  flex: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 44px;
+  min-height: 44px;
+}
+.hud .hud-drawer .daily-retry { min-height: 44px; min-width: 44px; }
+@media (pointer: coarse) {
+  .hud .hud-drawer:is([data-view='daily'], [data-view='sources']) > header.hud-drawer-head .hud-icon {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

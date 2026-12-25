@@ -400,6 +400,11 @@ export const FR_AWE_MOMENTS: Readonly<Record<string, LocaleAweMomentEntry>> = {
 };
 
 export const FR_CHANGELOG: Readonly<Record<string, LocaleChangelogEntry>> = {
+  '1.41.0': {
+    date: '25 décembre 2026',
+    title: 'Étude du jour',
+    items: ['Ouvrez les Sources pour consulter le Daf Yomi, les deux cycles du Rambam et le Houmach du jour. Explorez en 3D un lieu, un récit, un objet sacré ou un service en lien avec votre lecture.'],
+  },
   '1.38.0': {
     date: '24 décembre 2026',
     title: 'Pièces jointes privées pour les retours',

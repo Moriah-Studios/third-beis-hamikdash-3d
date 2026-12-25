@@ -21,6 +21,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '1.41.0',
+    released: '2026-12-25',
+    date: { en: 'December 25, 2026', he: '25 בדצמבר 2026' },
+    title: { en: 'Today’s Learning', he: 'הלימוד היומי' },
+    en: ['Open Sources to see today’s Daf Yomi, both Rambam study cycles and daily Chumash. Jump from a reading to a related place, story, vessel or service in 3D.'],
+    he: ['פתחו את המקורות כדי לראות את הדף היומי, את שני מסלולי הרמב״ם ואת החומש היומי. מהשיעור אפשר לעבור למקום, לסיפור, לכלי או לעבודה בתלת־ממד.'],
+  },
+  {
     version: '1.40.0',
     released: '2026-12-24',
     date: { en: 'December 24, 2026', he: '24 בדצמבר 2026' },

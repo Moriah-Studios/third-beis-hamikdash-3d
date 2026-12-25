@@ -69,6 +69,8 @@ import {
   type CategoryFilter, type EraScope, type VisualContextLensState,
 } from './sourcesView';
 import { buildShittahShareUrl, buildSourceShareUrl, encodeShittah, shareItem } from './shareLink';
+import { LEARNING_ENTRY } from '../data/learningEntry';
+import type { LearningState } from './dailyLearningPanel';
 import { holdFocus } from './heldFocus';
 import type {
   DrawerTab,
@@ -391,6 +393,7 @@ function drawerPanelsTemplate(lang: Lang): string {
   </div>
   <div class="tour-here" data-ref="tourHere" aria-live="polite"></div>
   <ol class="src-tour" data-ref="tour"></ol>
+  <section class="src-panel" data-panel="daily" data-ref="dailyPanel" aria-label="${escapeHtml(LEARNING_ENTRY[lang][0])}"></section>
   <div class="src-catalog">
     <p class="src-scale-note" data-ref="sourceScaleNote" role="note" hidden></p>
     <div class="src-filter">
@@ -869,6 +872,7 @@ export interface HudDrawersHost {
   getDrawer(): HTMLElement;
   getSheetHandle(): HTMLElement;
   getInspectorClose(): HTMLElement;
+  loadingCopy(): { loading: string; failed: string; retry: string };
   getLang(): Lang;
   getMode(): HudMode;
   isDrawerOpen(): boolean;
@@ -937,6 +941,7 @@ export class HudDrawers {
   /** Ends the time in which `openShittah` holds its opinion in view. */
   private revealStop?: AbortController;
   private sourceSearchTimer = 0;
+  private learningState: LearningState = {};
   private lastPillSig = '';
   private lastRevealedScopeKey = '';
   private lastRevealedCatKey = '';
@@ -1028,6 +1033,7 @@ export class HudDrawers {
     this.ref<HTMLInputElement>('sourceSearch').value = saved.query;
     const tab = this.host.getTab();
     if (tab === 'sources') this.listSources();
+    if (view === 'daily' && this.host.isDrawerOpen()) void this.loadLearning();
     if (tab === 'play') void this.loadSpotlight();
     const shownSource = this.host.getShownSource();
     if (shownSource) {
@@ -1075,7 +1081,8 @@ export class HudDrawers {
 
   syncSourceBack(): void {
     if (!this.refs.has('sourceBack')) return;
-    this.write('sourceBack', t(this.lang, this.host.getTab() === 'tour' ? 'backTour' : 'backSources'));
+    const tab = this.host.getTab();
+    this.write('sourceBack', tab === 'daily' ? (isRtlLang(this.lang) ? '→ ' : '← ') + LEARNING_ENTRY[this.lang][0] : t(this.lang, tab === 'tour' ? 'backTour' : 'backSources'));
   }
 
   setWide(wide: boolean): void {
@@ -1085,10 +1092,21 @@ export class HudDrawers {
     if (widen) widen.textContent = t(this.lang, wide ? 'narrow' : 'widen');
   }
 
-  onShowTab(tab: DrawerTab): void {
+  onShowTab(tab: DrawerTab, previous?: string): void {
     if (tab === 'play') {
       void this.loadSpotlight();
       this.syncFeaturedPlay();
+    }
+    if (tab === 'daily') {
+      if (this.host.drawerIsSheet()) {
+        this.host.setSheet('tall');
+        this.host.syncSheet();
+      }
+      const source = this.ref('dailyPanel').querySelector<HTMLButtonElement>('[data-daily-source]');
+      if (previous === 'detail' && source) {
+        source.focus({ preventScroll: true });
+        scrollIntoLocalScrollParent(source, this.drawer, { block: 'nearest' });
+      } else void this.loadLearning();
     }
     if (tab === 'eras') this.loadComparison();
     if (tab === 'sources') this.listSources();
@@ -1152,6 +1170,7 @@ export class HudDrawers {
     const from = this.host.getShownSource();
     const tab = this.host.getTab();
     this.host.showTab(tab);
+    if (tab === 'daily') return;
     // Return to the row that was open, for the keyboard and for the eye.
     const row = from
       ? this.drawer.querySelector<HTMLElement>(`${tab === 'tour' ? '.src-more' : '.src-row'}[data-source="${from}"]`)
@@ -2106,6 +2125,17 @@ export class HudDrawers {
       if (!button.dataset.storyGroup) this.actions.refresh();
     }, { signal });
     this.drawer.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab' && this.drawer.dataset.view === 'daily') {
+        const stops = [...this.drawer.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE)]
+          .filter((item) => item.tabIndex >= 0 && item.getClientRects().length);
+        if (event.target === stops.at(event.shiftKey ? 0 : -1)) {
+          event.preventDefault();
+          const next = stops.at(event.shiftKey ? -1 : 0);
+          next?.focus({ preventScroll: true });
+          if (next) scrollIntoLocalScrollParent(next, this.drawer, { block: 'nearest' });
+        }
+        return;
+      }
       const tab = (event.target as Element | null)?.closest<HTMLElement>('.shittos-mode-seg [role="tab"]');
       if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       const tabs = [...this.drawer.querySelectorAll<HTMLElement>('.shittos-mode-seg [role="tab"]')];
@@ -2163,7 +2193,7 @@ export class HudDrawers {
   private pressInDrawer(button: HTMLElement): boolean {
     const { actions } = this;
     const { source, tab, category, scope, fly, poi, preset, shittah, shittahView, era, highlight, sequence, list, awe, playthrough, story, inspectKli, scrollPills } = button.dataset;
-    if (button.closest('[data-ref="exploreSubtabs"]')) return false;
+    if (button.closest('.hud-drawer-head-main, [data-panel="daily"]')) return false;
     if (scrollPills) {
       const target = this.ref(scrollPills);
       const dir = getComputedStyle(target).direction === 'rtl' ? -1 : 1;
@@ -2384,6 +2414,45 @@ export class HudDrawers {
   // ------------------------------------------------------------------------
   // Sources catalog & Parsha spotlight
   // ------------------------------------------------------------------------
+
+  private async loadLearning(): Promise<void> {
+    const panel = this.ref('dailyPanel');
+    const copy = this.host.loadingCopy();
+    const loading = document.createElement('p');
+    loading.setAttribute('role', 'status');
+    loading.textContent = copy.loading;
+    panel.replaceChildren(loading);
+    panel.scrollTop = 0;
+    try {
+      // Keep both the calendar and its UI out of drawer prefetch and command search.
+      const [schedule, { mountLearning }] = await Promise.all([
+        import('../data/dailyLearning'),
+        import('./dailyLearningPanel'),
+      ]);
+      if (!loading.isConnected || this.signal.aborted) return;
+      mountLearning(panel, schedule, this.lang, this.learningState, {
+        launch: (spotlight) => {
+          this.host.closeOverlays();
+          this.actions.openSpotlight(spotlight);
+        },
+        source: (id) => this.host.openSource(id),
+        shittah: (key) => this.openShittah(key),
+        failed: () => this.host.notify('studyFailed'),
+      });
+    } catch {
+      if (!loading.isConnected || this.signal.aborted) return;
+      loading.setAttribute('role', 'alert');
+      loading.textContent = copy.failed;
+      const retry = document.createElement('button');
+      retry.className = 'hud-button daily-retry';
+      retry.textContent = copy.retry;
+      retry.onclick = () => {
+        this.drawer.querySelector<HTMLElement>('[data-tab="daily"]')?.focus({ preventScroll: true });
+        void this.loadLearning();
+      };
+      panel.append(retry);
+    }
+  }
 
   private listSources(): void {
     const query = this.ref<HTMLInputElement>('sourceSearch').value;

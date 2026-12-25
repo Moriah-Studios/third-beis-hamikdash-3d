@@ -2,9 +2,10 @@
  * The bilingual index behind the command palette: every story, ceremony, vessel, shittah, offering, playthrough,
  * era and source, each with the action that opens it.
  *
- * Only types are imported at the top. `buildSearchIndex` loads the catalogues on the first search, so this module
+ * Only the short learning entry and types are imported at the top. `buildSearchIndex` loads the catalogues on the first search, so this module
  * adds nothing to the first load of the page.
  */
+import { LEARNING_ENTRY } from './learningEntry'
 import type { InspectableKliId } from '../builders/keilimInspector'
 import type { TempleEraId } from './eras'
 import type { FestivalEventId } from './events'
@@ -28,6 +29,7 @@ export type SearchToolId =
   | 'guided_tour'
   | 'classroom_mode'
   | 'shiur_studio'
+  | 'daily_learning'
   | 'learning_passport'
   | 'offline_classroom'
   | 'sanctuary_cutaway'
@@ -233,6 +235,11 @@ const TOOL_DRAFTS: readonly Draft[] = [
   { key: 'guided_tour', category: 'tools', action: { kind: 'tool', id: 'guided_tour' }, en: ['Guided Tour (Read-Aloud)', 'Hands-free narrated tour of the Sanctuary'], he: ['סיור מודרך בהקראה', 'סיור מונחה עם קריינות וכתוביות'], extra: ['tour', 'narration', 'audio'] },
   { key: 'classroom_mode', category: 'tools', action: { kind: 'tool', id: 'classroom_mode' }, en: ['Classroom / Shiur Mode', 'Large projector controls for teachers'], he: ['מצב כיתה ושיעור', 'בקרת תצוגה גדולה להוראה בכיתה'], extra: ['teacher', 'projector', 'shiur'] },
   { key: 'shiur_studio', category: 'tools', action: { kind: 'tool', id: 'shiur_studio' }, en: ['3D Shiur & Quiz Builder', 'Create and share interactive Temple lessons'], he: ['בניית שיעור וחידון בתלת־ממד', 'יצירה ושיתוף של שיעורים אינטראקטיביים'], extra: ['lesson', 'quiz', 'share'] },
+  {
+    key: 'daily_learning', category: 'tools', action: { kind: 'tool', id: 'daily_learning' },
+    en: LEARNING_ENTRY.en, he: LEARNING_ENTRY.he,
+    extra: [...Object.values(LEARNING_ENTRY).flat(), 'daily learning', 'todays learning', 'chitas', 'chumash', 'רמבם', 'חתת'],
+  },
   { key: 'learning_passport', category: 'tools', action: { kind: 'tool', id: 'learning_passport' }, en: ['Learning Passport', 'Track visited eras, vessels, stories and badges'], he: ['ספר מסעות · דרכון למידה', 'מעקב אחר תקופות, כלים, סיפורים ואותות'], extra: ['progress', 'passport', 'badges'] },
   { key: 'offline_classroom', category: 'tools', action: { kind: 'tool', id: 'offline_classroom' }, en: ['Offline Classroom Pack', 'Pre-download assets for offline or filtered use'], he: ['כיתה לא־מקוונת', 'הורדה מראש ללמידה ללא חיבור רשת'], extra: ['cache', 'download', 'filtered'] },
   { key: 'sanctuary_cutaway', category: 'tools', action: { kind: 'tool', id: 'sanctuary_cutaway' }, en: ['Sanctuary Cutaway', 'Cross-section of the Heichal and Kodesh HaKodashim'], he: ['חתך ההיכל', 'חתך פנים של ההיכל וקודש הקודשים'], extra: ['section', 'interior', 'cutaway'] },

@@ -47,6 +47,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
     // Optional chunks can be filtered by the network. Leave the viewer running.
     const preloadMsg = String((event as { payload?: { message?: unknown } }).payload?.message ?? '');
+    // The study drawer has an inline retry. An unavailable calendar must not reload the viewer.
+    if (preloadMsg.includes('dailyLearning')) return;
     if (pendingOptionalImports > 0 || preloadMsg.includes('eraTransitionVeil') || preloadMsg.includes('visitorAnalytics')) {
       event.preventDefault();
       return;
@@ -257,7 +259,7 @@ export interface TempleAppApi {
   /** Open the source card of an entry in src/data/sources.ts. False for an unknown id, or when the HUD is not 'full'. */
   openSource?(id: string): boolean;
   /** Open one list of the drawer. False when the HUD is not 'full'. */
-  openTab(tab: 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah'): boolean;
+  openTab(tab: DrawerTabId): boolean;
   setLanguage(lang: Lang): void;
   /** Show one of the seven eras. Goes to its overview, or to the same stage there when a sequence is open. */
   setEra(era: TempleEraId): Promise<void>;
@@ -993,10 +995,10 @@ function parseCutawayParam(raw: string | null): { on: boolean; tab: CutawayTab |
 }
 const initialCutaway = parseCutawayParam(params.get('cutaway'));
 
-type DrawerTabId = 'play' | 'tour' | 'sources' | 'shittos' | 'eras' | 'avodah';
-const DRAWER_TABS = new Set<DrawerTabId>(['play', 'tour', 'sources', 'shittos', 'eras', 'avodah']);
+type DrawerTabId = 'play' | 'tour' | 'daily' | 'sources' | 'shittos' | 'eras' | 'avodah';
+const DRAWER_TABS = new Set<DrawerTabId>(['play', 'tour', 'daily', 'sources', 'shittos', 'eras', 'avodah']);
 const SOURCE_CAT_FILTERS = new Set<SourceCategory | 'all'>(['all', 'architecture', 'materials', 'vessels', 'garments', 'avodah', 'archaeology']);
-const rawTabParam = params.get('tab');
+const rawTabParam = params.has('daily') ? 'daily' : params.get('tab');
 const startTab = rawTabParam && DRAWER_TABS.has(rawTabParam as DrawerTabId) ? (rawTabParam as DrawerTabId) : null;
 const rawCatParam = params.get('cat');
 const startSourceCat = rawCatParam && SOURCE_CAT_FILTERS.has(rawCatParam as SourceCategory | 'all') ? (rawCatParam as SourceCategory | 'all') : null;
@@ -5008,11 +5010,11 @@ async function boot(): Promise<Temple> {
   };
 
   let activeStoryCue: { cue: StoryAudioCue; sceneId?: string } | null = null;
-  let inFlightStory: { id: StoryId; sceneIdx: number; task: Promise<void> } | null = null;
+  let inFlightStory: { id: StoryId; sceneIdx: number; preferredEra?: TempleEraId; task: Promise<void> } | null = null;
 
   /** Watch a lazy-loaded live 3D Tanach or Gemara story play out across the eras with live animated 3D cast. */
-  const startStory = (id: StoryId, sceneIdx = 0): Promise<void> => {
-    if (inFlightStory && inFlightStory.id === id && inFlightStory.sceneIdx === sceneIdx) {
+  const startStory = (id: StoryId, sceneIdx = 0, preferredEra?: TempleEraId): Promise<void> => {
+    if (inFlightStory && inFlightStory.id === id && inFlightStory.sceneIdx === sceneIdx && inFlightStory.preferredEra === preferredEra) {
       return inFlightStory.task;
     }
     const token = ++storyToken;
@@ -5193,7 +5195,8 @@ async function boot(): Promise<Temple> {
       ]);
       if (token !== storyToken || !storyTheater) return;
       const spec = TANACH_STORIES[id];
-      const clampedIdx = Math.max(0, Math.min(spec.scenes.length - 1, sceneIdx));
+      const firstInEra = preferredEra ? spec.scenes.findIndex((scene) => scene.era === preferredEra) : -1;
+      const clampedIdx = firstInEra >= 0 ? firstInEra : Math.max(0, Math.min(spec.scenes.length - 1, sceneIdx));
       const targetScene = spec.scenes[clampedIdx] ?? spec.scenes[0]!;
       // Finish switching eras BEFORE revealing Story Theater chrome — EXCEPT when the opening scene hides the Temple
       // (e.g. Nikanor's Alexandria/Akko Harbor scene): paint frame 0 immediately, then warm the era in the background!
@@ -5237,7 +5240,7 @@ async function boot(): Promise<Temple> {
       pending.delete(task);
       if (inFlightStory?.task === task) inFlightStory = null;
     });
-    inFlightStory = { id, sceneIdx, task };
+    inFlightStory = { id, sceneIdx, preferredEra, task };
     pending.add(task);
     return task;
   };
@@ -7936,6 +7939,10 @@ async function boot(): Promise<Temple> {
           case 'guided_tour': actions.openGuidedTour(); break;
           case 'classroom_mode': actions.setClassroom(!actions.state.classroom); break;
           case 'shiur_studio': actions.openShiur(); break;
+          case 'daily_learning':
+            if (hud.mode !== 'full') hud.setMode('full');
+            hud.openTab('daily');
+            break;
           case 'learning_passport': actions.openPassport(); break;
           case 'offline_classroom': actions.openPassport({ focusOffline: true }); break;
           case 'sanctuary_cutaway': actions.setSanctuaryCutaway(!actions.state.sanctuaryCutaway); break;
@@ -8257,18 +8264,29 @@ async function boot(): Promise<Temple> {
       else void openListenIn().catch(studyError);
     },
     openShiur() { void loadShiur().then((studio) => studio.openLibrary()).catch(studyError); },
-    openSpotlight({ action, era: next, sourceId }) {
+    openSpotlight({ action, era: next, sourceId, shittah: overrides }) {
       prepareStudy();
-      setEra(next, false);
-      switch (action?.kind) {
-        case 'keilim': openKeilimStudio(action.vesselId); break;
-        case 'story': startStory(action.storyId); break;
-        case 'playthrough': startPlaythrough(action.playthroughId, next); break;
-        case 'sequence': startSequence(action.sequenceId, action.stageId ?? 0, false); break;
-        default:
-          moveCamera(action ?? TEMPLE_ERA_MAP[next].overviewCameraAmos);
-          openSource(sourceId);
-      }
+      if (overrides) applyShittah(overrides);
+      // The story and playthrough controllers already wait for their own target era.
+      if (action?.kind === 'story') { void startStory(action.storyId, 0, next); return; }
+      if (action?.kind === 'playthrough') { startPlaythrough(action.playthroughId, next); return; }
+      const launch = (): void => {
+        if (era !== next) return;
+        switch (action?.kind) {
+          case 'keilim': openKeilimStudio(action.vesselId); break;
+          case 'sequence': startSequence(action.sequenceId, action.stageId ?? 0, false); break;
+          case 'event': startSequence(action.eventId, action.stepId ?? 0, false); break;
+          case 'view':
+            if (!action.preset || deterministic || vr?.isPresenting || !film.flyToPoi(action.preset)) moveCamera(action.focus);
+            break;
+          default:
+            moveCamera(action ?? TEMPLE_ERA_MAP[next].overviewCameraAmos);
+            openSource(sourceId);
+        }
+      };
+      const task = ensureEraReadyAndFlush(next, false);
+      if (task) void task.then(launch).catch(studyError);
+      else launch();
     },
     setShittah(options) {
       setShittah(options);

@@ -830,6 +830,7 @@ async function boot(): Promise<void> {
           case 'lens_stratigraphy': actions.setVisualContextLens?.('stratigraphy', !lenses.stratigraphy); break;
           case 'lens_stations_journey': actions.setVisualContextLens?.('stationsJourney', !lenses.stationsJourney); break;
           case 'present_day_overlay': actions.setPresentDay(today === 'off' ? 'overlay' : 'off'); break;
+          case 'daily_learning': hud.openTab('daily'); break;
           case 'learning_passport': void openPassportModal(); break;
           case 'offline_classroom': void openPassportModal({ focusOffline: true }); break;
           case 'classroom_mode': void setClassroomInternal(!(classroomCtrl?.enabled ?? false)); break;
@@ -1035,6 +1036,7 @@ async function boot(): Promise<void> {
       syncPointerOverUi();
     },
     openSpotlight(spotlight) {
+      if (spotlight.shittah) applyShittahInternal(spotlight.shittah);
       setEraInternal(spotlight.era, false);
       if (spotlight.action?.kind === 'story') {
         void openStoryTheater(spotlight.action.storyId);
@@ -1043,6 +1045,12 @@ async function boot(): Promise<void> {
         hud.openSource(spotlight.sourceId);
       } else if (spotlight.action?.kind === 'playthrough') {
         bridge.emit({ type: 'startPlaythrough', playthroughId: spotlight.action.playthroughId });
+      } else if (spotlight.action?.kind === 'event') {
+        startSequenceInternal(spotlight.action.eventId, spotlight.action.stepId ?? 0, false);
+      } else if (spotlight.action?.kind === 'view') {
+        const { focus } = spotlight.action;
+        if (spotlight.action.preset) film.flyToPoi(spotlight.action.preset);
+        else film.flyTo(templeMeters(focus.pos), templeMeters(focus.target), focus.fov);
       } else if (spotlight.action?.kind === 'sequence') {
         startSequenceInternal(spotlight.action.sequenceId, spotlight.action.stageId ?? 0, false);
       } else {

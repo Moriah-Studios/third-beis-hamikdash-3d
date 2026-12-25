@@ -22,6 +22,7 @@ import {
   type SearchCategory,
   type SearchItem,
 } from '../data/searchIndex';
+import { LEARNING_ENTRY } from '../data/learningEntry';
 import { scrollIntoContainer } from './scrollGuard';
 
 export interface CommandPaletteHost {
@@ -157,6 +158,10 @@ function localizeItems(items: readonly SearchItem[], lang: Lang): readonly Searc
   const rtl = baseLang(lang) === 'he';
   return items.map((item) => {
     const { action } = item;
+    if (action.kind === 'tool' && action.id === 'daily_learning') {
+      const [title, subtitle] = LEARNING_ENTRY[lang];
+      return rtl ? { ...item, titleHe: title, subtitleHe: subtitle } : { ...item, titleEn: title, subtitleEn: subtitle };
+    }
     const era = action.kind === 'era' ? pack.eras[action.id] : undefined;
     const pt = action.kind === 'playthrough' ? pack.playthroughs[action.id] : undefined;
     const toolKey = action.kind === 'tool' ? TOOL_TITLE_KEYS[action.id] : undefined;
