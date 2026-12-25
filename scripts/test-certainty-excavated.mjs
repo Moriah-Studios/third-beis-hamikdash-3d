@@ -70,6 +70,367 @@ const assertDistinct = (name, colors) => {
   }
 };
 
+// ---- in the browser, on the built site ------------------------------------
+
+/** Desktop, a short laptop, the width where the map moves to the top, and phones upright and on their side. */
+const VIEWPORTS = [
+  { id: 'desktop', width: 1440, height: 900 }, { id: 'laptop', width: 1280, height: 720 }, { id: 'narrow', width: 840, height: 700 },
+  { id: 'phone', width: 390, height: 844, touch: true }, { id: 'small phone', width: 360, height: 640, touch: true },
+  { id: 'landscape', width: 844, height: 390, touch: true }, { id: 'small landscape', width: 667, height: 375, touch: true },
+];
+
+/** Runs in the page. `getComputedStyle` alone misses the opacity of a parent and what shows through a glass panel. */
+function installProbe() {
+  const parse = (text) => {
+    const n = (text.match(/-?[\d.]+(?:e-?\d+)?%?/g) ?? []).map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : parseFloat(v)));
+    if (/^color\(srgb/.test(text)) return [n[0] * 255, n[1] * 255, n[2] * 255, n[3] ?? 1];
+    return /^rgb/.test(text) ? [n[0], n[1], n[2], n[3] ?? 1] : [0, 0, 0, 0];
+  };
+  const over = (top, under, alpha = top[3] ?? 1) => [0, 1, 2].map((i) => top[i] * alpha + under[i] * (1 - alpha));
+  const light = (c) => c.slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  /** Every colour a panel can have: its flat colour, or each stop of its gradient. */
+  const surfaces = (style) => {
+    const flat = parse(style.backgroundColor);
+    const stops = style.backgroundImage.match(/(?:rgba?|color)\([^()]*\)/g)?.map(parse);
+    return stops ? stops.map((stop) => [...over(stop, flat), stop[3] + flat[3] * (1 - stop[3])]) : [flat];
+  };
+  const paint = (chain, under, front) => {
+    const [{ style, faces }, ...rest] = chain;
+    return faces.flatMap((face) => {
+      const back = over(face, under);
+      const inner = rest.length ? paint(rest, back, front) : [front === 'text' ? [over(parse(style.color), back), back] : [back, under]];
+      const opacity = parseFloat(style.opacity);
+      return inner.map(([a, b]) => [over(a, under, opacity), front === 'text' || rest.length ? over(b, under, opacity) : b]);
+    });
+  };
+  const tintOf = (material, tints) => ([0.28, 0.42].includes(material?.emissiveIntensity) ? tints.indexOf(`#${material.emissive.getHexString()}`) : -1);
+  const visible = (el) => Boolean(el?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) && !el.closest('[inert]');
+  window.certaintyProbe = {
+    visible,
+    /** The lowest contrast of a text, or of a swatch, over a white and over a black scene. */
+    contrast(el, front = 'text') {
+      const chain = [];
+      // Not the body: the canvas with the scene lies between it and the panels.
+      for (let at = el; at && at !== document.body; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        chain.unshift({ style, faces: surfaces(style) });
+      }
+      return Math.min(...[[255, 255, 255], [0, 0, 0]].flatMap((scene) => paint(chain, scene, front).map(([a, b]) => ratio(a, b))));
+    },
+    overlaps() {
+      const legend = document.querySelector('.vc-certainty');
+      if (!visible(legend)) return [];
+      const box = legend.getBoundingClientRect();
+      const near = '.hud button, .hud select, .hud a, .temple-minimap, .vc-horizon-compass, .hud-drawer, .hud-modes-float, .hud-top, .hud-rail, .hud-stage, .hud-pad';
+      const hits = [...document.querySelectorAll(near)].filter((el) => {
+        if (!visible(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.left < box.right - 1 && r.right > box.left + 1 && r.top < box.bottom - 1 && r.bottom > box.top + 1;
+      }).map((el) => el.classList[0] || el.getAttribute('aria-label') || el.tagName);
+      if (box.left < 0 || box.top < 0 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) hits.push('edge of the screen');
+      return [...new Set(hits)];
+    },
+    counts: () => [...document.querySelectorAll('.vc-certainty-count')].map((el) => Number(el.textContent)),
+    /** Meshes that show and wear a tint now, for each level, also where the builders copied one. A figure or a tree counts once. */
+    tinted(tints, hiddenToo = false) {
+      const found = tints.map(() => 0);
+      window.__TEMPLE_APP__.debugProfileScene().scene.traverse((mesh) => {
+        for (let at = mesh; at && !hiddenToo; at = at.parent) {
+          if (at.parent?.isLOD ? at.parent.levels[0]?.object !== at : !at.visible) return;
+        }
+        const worn = new Set((mesh.isMesh ? [mesh.material].flat() : []).map((material) => tintOf(material, tints)));
+        for (const i of worn) if (i >= 0) found[i] += 1;
+      });
+      return found;
+    },
+    /**
+     * Joined meshes have parts from several sources. Gives the number of parts, each that wears the tint of another level, and
+     * each mesh with faces that no material slot covers, because those are not drawn.
+     */
+    parts(tints, levelOf) {
+      const [estimate, find] = [tints.length - 1, tints.length - 2], wrong = [], gaps = [];
+      let seen = 0;
+      window.__TEMPLE_APP__.debugProfileScene().scene.traverse(({ name, spans, material, geometry }) => {
+        const slots = [material].flat();
+        if (!spans || !slots.some((slot) => tintOf(slot, tints) >= 0)) return;
+        let drawn = 0;
+        for (const { start, count } of geometry.groups) drawn = start === drawn ? start + count : NaN;
+        if (Array.isArray(material) && drawn !== (geometry.index ?? geometry.attributes.position).count) gaps.push(name);
+        let from = 0;
+        for (const { end, source } of spans) {
+          const group = geometry.groups.find((g) => g.start <= from * 3 && g.start + g.count >= end * 3);
+          const is = tintOf(slots[Array.isArray(material) ? group?.materialIndex ?? -1 : 0], tints);
+          from = end;
+          if (!source) continue;
+          seen += 1;
+          if (is !== levelOf[source] && !(levelOf[source] === find && is === estimate)) wrong.push(`${name}: ${source}`);
+        }
+      });
+      return { seen, wrong, gaps };
+    },
+    /** Joined meshes that are still divided. */
+    divided() {
+      let left = 0;
+      window.__TEMPLE_APP__.debugProfileScene().scene.traverse(({ spans, geometry }) => { if (spans && geometry.groups.length) left += 1; });
+      return left;
+    },
+  };
+}
+
+async function liveChecks(tint, levelOf, report) {
+  const { withServer } = await import('./render-stills.mjs');
+  const only = process.argv.find((arg) => arg.startsWith('--only='))?.slice(7).split(',');
+  const wanted = (name) => !only || only.includes(name);
+  const open = async (browser, url, { width, height, touch, query = '', draws = false, testMode = true, era = 'bayis_rishon' }) => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: Boolean(touch), isMobile: Boolean(touch) });
+    await context.addInitScript(installProbe);
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    page.on('pageerror', (error) => report(false, `page error: ${error.message}`));
+    page.on('console', (message) => { if (message.type() === 'error') report(false, `console error: ${message.text().slice(0, 200)}`); });
+    await page.goto(`${url}?q=ultra_low&era=${era}${testMode ? '&deterministic=1' : ''}${query}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
+    await page.evaluate(() => window.__TEMPLE_APP__.ready);
+    // Only the era checks need the picture. The others look at the page over it, so they do not wait for the software renderer.
+    if (!draws) await page.evaluate(() => { window.__TEMPLE_APP__.debugProfileScene().renderer.render = () => {}; });
+    return page;
+  };
+  const speak = async (page, lang) => {
+    await page.evaluate((next) => window.__TEMPLE_APP__.setLanguage(next), lang);
+    await page.waitForFunction((next) => document.documentElement.lang === next, lang);
+    await page.waitForTimeout(150);
+  };
+  const lensOn = (page) => page.evaluate(() => window.certaintyProbe.visible(document.querySelector('.vc-certainty')));
+  /** Open the lens as a visitor does: Views, then the button. */
+  const openFromViews = async (page) => {
+    await page.locator('[data-rail="views"]').click();
+    await page.locator('.hud-drawer [data-lens="certainty"]').click();
+    await page.waitForSelector('.vc-certainty:not([hidden])', { state: 'attached' });
+    await page.waitForTimeout(250);
+  };
+  const pill = (page) => page.locator('.vc-certainty-pill').nth(LEVELS.indexOf('excavated'));
+
+  const layout = (views) => async (browser, url) => {
+    const page = await open(browser, url, { ...views[0], query: '&lens=horizonCompass' });
+    for (const lang of ['en', 'he', 'es']) for (const view of views) {
+      await page.setViewportSize(view);
+      const where = `${view.id} ${view.width}x${view.height} ${lang}`;
+      const clear = async (state) => {
+        await page.waitForTimeout(120);
+        const hits = await page.evaluate(() => window.certaintyProbe.overlaps());
+        report(!hits.length, `${where}, ${state}: the legend covers ${hits.join(', ')}`);
+      };
+      await speak(page, lang);
+      report(await page.evaluate(() => window.certaintyProbe.visible(document.querySelector('.vc-horizon-compass'))), `${where}: the compass must show`);
+      await openFromViews(page);
+      await clear('opened from Views');
+      await page.evaluate(() => { if (document.querySelector('.hud.has-drawer')) document.querySelector('[data-ref="inspectorClose"]').click(); });
+      await page.waitForTimeout(200);
+      report(await lensOn(page), `${where}: the legend must show`);
+      await pill(page).click({ force: true });
+      await clear('Excavated chosen');
+      const seen = await page.evaluate(() => {
+        const box = document.querySelector('.vc-certainty');
+        const small = [...box.querySelectorAll('button')].filter((b) => window.certaintyProbe.visible(b))
+          .map((b) => b.getBoundingClientRect()).filter((r) => r.height < 43.5 || r.width < 43.5).length;
+        box.scrollTop = 1e4;
+        const [outer, note] = [box.getBoundingClientRect(), box.querySelector('.vc-certainty-note').getBoundingClientRect()];
+        box.scrollTop = 0;
+        const long = [...box.querySelectorAll('.vc-certainty-label')].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent);
+        return { small, long, note: note.height > 0 && note.bottom <= outer.bottom + 1, tall: outer.height };
+      });
+      report(seen.note && seen.tall >= 120, `${where}: the explanation must be in reach (the legend is ${Math.round(seen.tall)}px tall)`);
+      report(!seen.long.length, `${where}: the label runs into its count: ${seen.long.join(', ')}`);
+      if (view.touch) report(!seen.small, `${where}: ${seen.small} buttons are smaller than 44px`);
+      // The other state of the map: folded on a desktop, open on a phone.
+      await page.locator('.mm-toggle').click({ force: true });
+      await clear('map toggled');
+      await page.locator('.mm-toggle').click({ force: true });
+      await page.evaluate(() => window.__TEMPLE_APP__.setVisualContextLens('certainty', false));
+    }
+    await page.context().close();
+  };
+
+  const readable = async (browser, url) => {
+    const page = await open(browser, url, { width: 1440, height: 900, query: '&lens=certainty' });
+    await page.waitForSelector('.vc-certainty:not([hidden])', { state: 'attached' });
+    const chips = () => page.evaluate(() => [...document.querySelectorAll('.vc-certainty-pill')].map((el) => ({
+      pressed: el.getAttribute('aria-pressed'),
+      label: window.certaintyProbe.contrast(el.querySelector('.vc-certainty-label')),
+      count: window.certaintyProbe.contrast(el.querySelector('.vc-certainty-count')),
+      swatch: window.certaintyProbe.contrast(el.querySelector('.vc-certainty-swatch'), 'swatch'),
+    })));
+    for (const filtered of [false, true]) {
+      if (filtered) await pill(page).click();
+      await page.waitForTimeout(250);
+      for (const [i, chip] of (await chips()).entries()) {
+        const what = `${LEVELS[i]}${filtered ? ' while Excavated is chosen' : ''}`;
+        report(chip.label >= 4.5, `lens label, ${what}: ${chip.label.toFixed(2)}:1`);
+        report(chip.count >= 4.5, `lens count, ${what}: ${chip.count.toFixed(2)}:1`);
+        report(chip.swatch >= 3, `lens swatch, ${what}: ${chip.swatch.toFixed(2)}:1`);
+      }
+    }
+    // `All` keeps the focus, and leaving the lens gives it back to the button that opened it.
+    const focus = () => page.evaluate(() => {
+      const el = document.activeElement;
+      return el === document.body ? 'BODY' : el.dataset.lens ?? el.dataset.rail ?? (el.closest('.vc-certainty') ? 'legend' : el.className);
+    });
+    await page.locator('.vc-certainty-reset').focus();
+    await page.keyboard.press('Enter');
+    report(await focus() === 'legend', `focus after All: ${await focus()}`);
+    await page.evaluate(() => window.__TEMPLE_APP__.setVisualContextLens('certainty', false));
+    for (const way of ['Escape', 'close button']) {
+      await page.locator('[data-rail="views"]').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('.hud-drawer [data-lens="certainty"]').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+      await page.locator('.vc-certainty-pill').first().focus();
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      else {
+        const close = page.locator('.vc-certainty-close');
+        if (await close.count()) { await close.focus(); await page.keyboard.press('Enter'); } else report(false, 'the legend has no close button');
+      }
+      await page.waitForTimeout(250);
+      report(!(await lensOn(page)), `${way} must close the lens`);
+      report(['certainty', 'views'].includes(await focus()), `focus after ${way}: ${await focus()}`);
+      if (await lensOn(page)) await page.evaluate(() => window.__TEMPLE_APP__.setVisualContextLens('certainty', false));
+      await page.keyboard.press('Escape');
+    }
+    // The badge on a card, on the drawer of a desktop and on the sheet of a phone.
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      for (const [id, level] of [['broad_wall', 'excavated'], ['shiloh_town_estimated', 'reconstruction'], ['har_habayis', null]]) {
+        for (const lang of id === 'broad_wall' ? ['en', 'he', 'fr', 'ru', 'es', 'yi'] : ['en']) {
+          await speak(page, lang);
+          await page.evaluate((source) => window.__TEMPLE_APP__.openSource(source), id);
+          await page.waitForSelector('.src-detail .src-certainty strong');
+          const card = await page.evaluate(() => {
+            const line = document.querySelector('.src-detail .src-certainty');
+            const { fontSize } = getComputedStyle(line.querySelector('strong'));
+            return { level: line.dataset.certainty, text: line.innerText, font: parseFloat(fontSize),
+              badge: window.certaintyProbe.contrast(line.querySelector('strong')), reason: window.certaintyProbe.contrast(line) };
+          });
+          if (level) report(card.level === level, `${id}: ${card.level} on the card`);
+          report(card.badge >= 4.8, `badge of ${card.level} at ${width}px in ${lang}: ${card.badge.toFixed(2)}:1`);
+          report(card.reason >= 4.5 && card.font >= 11, `reason of ${card.level} at ${width}px in ${lang}: ${card.reason.toFixed(2)}:1, badge ${card.font}px`);
+          if (['fr', 'ru', 'es', 'yi'].includes(lang)) report(!/Archaeological context|הקשר ארכאולוגי/.test(card.text), `${lang} card shows a reason in English or Hebrew: ${card.text.slice(0, 70)}`);
+        }
+      }
+    }
+    await page.context().close();
+  };
+
+  const blur = async (browser, url) => {
+    const page = await open(browser, url, { width: 1000, height: 700, query: '&lens=certainty' });
+    await page.waitForSelector('.vc-certainty:not([hidden])', { state: 'attached' });
+    const client = await page.context().newCDPSession(page);
+    const read = (quality) => page.evaluate((tier) => {
+      const before = document.documentElement.dataset.quality;
+      document.documentElement.dataset.quality = tier;
+      const style = getComputedStyle(document.querySelector('.vc-certainty'));
+      const value = style.backdropFilter;
+      document.documentElement.dataset.quality = before;
+      return value;
+    }, quality);
+    for (const tier of ['low', 'ultra_low']) report(await read(tier) === 'none', `blur at ${tier}: ${await read(tier)}`);
+    report((await read('high')).startsWith('blur('), `blur at high: ${await read('high')}`);
+    await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+    report(await page.evaluate(() => matchMedia('(prefers-reduced-transparency: reduce)').matches), 'the browser must emulate reduced transparency');
+    report(await read('high') === 'none', `blur with reduced transparency: ${await read('high')}`);
+    await page.context().close();
+  };
+
+  /** What the legend counts after a change must be what it counts when it is turned off and on again. */
+  const follow = (steps, { era = 'bayis_rishon', draws = false, late = false }) => async (browser, url) => {
+    const page = await open(browser, url, { width: 640, height: 480, query: '&lens=certainty', draws, era });
+    await page.waitForSelector('.vc-certainty:not([hidden])', { state: 'attached' });
+    const read = () => page.evaluate((colors) => [window.certaintyProbe.counts(), window.certaintyProbe.tinted(colors)], tint);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for (const [name, call, value, differs = true] of steps) {
+      const [old] = await read();
+      await page.evaluate(([method, next]) => window.__TEMPLE_APP__[method](next), [call, value]);
+      await page.waitForTimeout(200);
+      // In test mode a frame fills in the people near the camera, one after the other. The lens has caught up when nothing new
+      // came for longer than it waits between looks.
+      for (let last = '', tries = 0; late && tries < 12; tries++) {
+        await page.evaluate(() => window.__TEMPLE_APP__.renderFrame());
+        const now = String((await read())[0]);
+        if (now === last) break;
+        last = now;
+        await page.waitForTimeout(1500);
+      }
+      const [counts, tinted] = await read();
+      await page.evaluate(() => window.__TEMPLE_APP__.setVisualContextLens('certainty', false));
+      const left = await page.evaluate((colors) => window.certaintyProbe.tinted(colors, true), tint);
+      report(!left.some(Boolean), `${name}: ${left} tinted meshes are left after the lens is off`);
+      report(!await page.evaluate(() => window.certaintyProbe.divided()), `${name}: joined meshes are still divided after the lens is off`);
+      await page.evaluate(() => window.__TEMPLE_APP__.setVisualContextLens('certainty', true));
+      const [fresh] = await read();
+      report(same(counts, fresh), `${name}: the legend counts ${counts}, but ${fresh} once turned off and on`);
+      report(same(counts, tinted), `${name}: the legend counts ${counts}, but the scene has ${tinted} tinted meshes`);
+      if (differs) report(!same(old, fresh), `${name}: the counts must differ from those before`);
+      const parts = await page.evaluate(([colors, map]) => window.certaintyProbe.parts(colors, map), [tint, levelOf]);
+      report(parts.seen > 0 && !parts.wrong.length, `${name}: ${parts.wrong.length} of ${parts.seen} joined parts wear the tint of another level, such as ${parts.wrong[0]}`);
+      report(!parts.gaps.length, `${name}: some faces are not drawn in ${parts.gaps.join(', ')}`);
+    }
+    await page.context().close();
+  };
+  const eras = follow([
+    ['bayis_sheni', 'setEra', 'bayis_sheni'], ['bayis_shlishi', 'setEra', 'bayis_shlishi'],
+    ['a Shittah of the Ezras Nashim', 'setShittah', { ezrasNashim: 'included' }],
+    ['bayis_rishon', 'setEra', 'bayis_rishon'], ['shiloh', 'setEra', 'shiloh'],
+  ], { draws: true });
+  /** Changes that load or show parts later than they return. The lens looks for those once a second. */
+  const settings = follow([
+    ['a higher quality', 'setQuality', 'low'], ['the platform that stands today', 'setExistingPlatform', true],
+    ['a larger amah', 'setAmahStandard', 'chazon_ish'], ['a lower quality', 'setQuality', 'ultra_low', false],
+  ], { era: 'mishkan', late: true });
+
+  /** Outside test mode the city loads by itself, long after the era. Its buildings must join the lens when they arrive. */
+  const city = async (browser, url) => {
+    const page = await open(browser, url, { width: 640, height: 400, query: '&autoplay=0', draws: true, testMode: false });
+    await page.waitForFunction(() => document.body.classList.contains('is-ready'));
+    const cityIsIn = () => { let found = false; window.__TEMPLE_APP__.debugProfileScene().scene.traverse(({ name }) => { found ||= name === 'jerusalem-city'; }); return found; };
+    const read = () => page.evaluate((colors) => [window.certaintyProbe.counts(), window.certaintyProbe.tinted(colors)].map(String), tint);
+    await page.evaluate(() => window.__TEMPLE_APP__.setVisualContextLens('certainty', true));
+    await page.waitForFunction(() => window.certaintyProbe.counts().some(Boolean));
+    const [old] = await read();
+    report(!await page.evaluate(cityIsIn), 'late city: it must not be there at the start');
+    await page.evaluate(() => { void window.__TEMPLE_APP__.exportSharedLayerGLB('terrain_jerusalem').catch(() => {}); });
+    await page.waitForFunction(cityIsIn);
+    await page.waitForTimeout(1500);
+    const [counts, tinted] = await read();
+    await page.evaluate(() => { for (const on of [false, true]) window.__TEMPLE_APP__.setVisualContextLens('certainty', on); });
+    const [fresh] = await read();
+    report(counts !== old, `late city: the legend still counts ${counts}`);
+    report(counts === fresh && counts === tinted, `late city: the legend counts ${counts}, the scene has ${tinted} tinted meshes, and off and on gives ${fresh}`);
+    await page.context().close();
+  };
+
+  await withServer(async ({ chromium, url }) => {
+    const browser = await chromium.launch({
+      headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
+    });
+    const jobs = [['eras', eras], ['settings', settings], ['city', city], ['readable', readable], ['blur', blur], ['desktops', layout(VIEWPORTS.filter(({ touch }) => !touch))],
+      ['phones', layout(VIEWPORTS.filter(({ touch }) => touch))]].filter(([name]) => wanted(name));
+    try {
+      // Three pages at once: more would only wait for the processor.
+      await Promise.all([0, 1, 2].map(async () => {
+        for (let job; (job = jobs.shift());) {
+          const start = Date.now();
+          await job[1](browser, url).catch((error) => report(false, `${job[0]}: ${error.message.split('\n')[0]}`));
+          console.log(`        ${job[0]}, ${Math.round((Date.now() - start) / 1000)} s`);
+        }
+      }));
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 // ---- checks --------------------------------------------------------------
 
 const vite = await createServer({
@@ -146,11 +507,11 @@ try {
   assertDistinct('interface', hud);
   assertDistinct('paper', print);
   assertDistinct('lens', tint);
-  const DRAWER = '#14110c', LEGEND = '#241e17', PAPER = '#f8f6f1';
+  const BADGE = '#0d0b08', LEGEND = '#241e17', PAPER = '#f8f6f1';
   for (const level of LEVELS) {
-    // .src-certainty strong: a 16% tint of the colour, on a 9% tint, on the drawer.
-    const badge = mix(hud[level], mix(hud[level], DRAWER, 0.09), 0.16);
-    assert.ok(contrast(hud[level], badge) >= 4.5, `${level} badge ${contrast(hud[level], badge).toFixed(2)}:1 on the interface`);
+    // .src-certainty strong: a 14% tint of the colour on an opaque ground.
+    const badge = mix(hud[level], BADGE, 0.14);
+    assert.ok(contrast(hud[level], badge) >= 4.8, `${level} badge ${contrast(hud[level], badge).toFixed(2)}:1 on the interface`);
     assert.ok(contrast(print[level], PAPER) >= 4.5, `${level} ${contrast(print[level], PAPER).toFixed(2)}:1 on paper`);
     assert.ok(contrast(tint[level], LEGEND) >= 3, `${level} swatch ${contrast(tint[level], LEGEND).toFixed(2)}:1 in the lens legend`);
   }
@@ -199,8 +560,25 @@ try {
   }
   controller.setActive(false);
   for (const level of LEVELS) assert.equal(samples[level].material, before[level], `${level}: the lens must give the material back`);
+  // A joined mesh: every face takes the tint of its own source, and goes back to one material and no groups.
+  const joined = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const [torahId, findId] = ['explicit', 'excavated'].map((level) => SOURCE_LIBRARY.find((entry) => levelOf(entry) === level).id);
+  joined.spans = [{ end: 5, source: torahId }, { end: 7, source: findId }, { end: 10, source: '' }, { end: 12, source: torahId }];
+  joined.geometry.clearGroups();
+  tags.tagSource(joined, findId);
+  const plain = joined.material;
+  controller.setActive(true, [joined]);
+  const worn = Array.from({ length: 12 }, (_, face) => {
+    const group = joined.geometry.groups.find(({ start, count: length }) => face * 3 >= start && face * 3 < start + length);
+    const slot = joined.material[group.materialIndex];
+    return slot === plain ? '-' : LEVELS.find((level) => tint[level] === `#${slot.emissive.getHexString()}`)[2];
+  }).join('');
+  assert.equal(worn, 'pppppcc---pp', 'each part of a joined mesh takes the tint of its own source');
+  controller.setActive(false);
+  assert.equal(joined.material, plain, 'a joined mesh gets its one material back');
+  assert.equal(joined.geometry.groups.length, 0, 'a joined mesh gets its undivided geometry back');
   controller.dispose();
-  pass('lens: five buckets, five tints, estimated parts kept out of the finds, materials restored');
+  pass('lens: five buckets, five tints, joined meshes by part, estimated parts kept out of the finds, materials restored');
 
   // 7. The printed sheet has the key, and uses the colours for paper.
   const { openPrintableSourceSheet } = await load('ui/teacherSheet.ts');
@@ -232,6 +610,22 @@ try {
   pass('printed sheet: key of five levels and paper colours, in English and Hebrew');
 
   assert.equal(getSourceCertainty('no_such_source').level, 'reconstruction', 'an unknown id never counts as a find');
+  // 8. The same in a browser, on the built site.
+  if (process.argv.includes('--no-live')) console.log('  SKIP  browser checks (--no-live)');
+  else {
+    const failures = new Set();
+    let checked = 0;
+    const levelIndex = Object.fromEntries(SOURCE_LIBRARY.map((entry) => [entry.id, LEVELS.indexOf(levelOf(entry))]));
+    await liveChecks(LEVELS.map((level) => tint[level]), levelIndex, (ok, text) => {
+      checked += 1;
+      if (ok || failures.has(text)) return;
+      failures.add(text);
+      console.log(`  FAIL  ${text}`);
+    });
+    assert.equal(failures.size, 0, `${failures.size} of ${checked} browser checks failed:\n  ${[...failures].join('\n  ')}`);
+    pass(`in the browser: ${checked} checks of layout, contrast, focus, blur and changes of era`);
+  }
+
   console.log(`\nCERTAINTY CHECKS PASSED · ${count(archaeology, 'excavated')} excavated, ${estimated.length} reconstruction of ${archaeology.length} archaeology entries`);
 } finally {
   await vite.close();

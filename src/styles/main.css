@@ -1431,7 +1431,8 @@
   padding: 1px 9px;
   border: 1px solid var(--certainty);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--certainty) 16%, transparent);
+  /* Opaque, so that the contrast does not depend on what lies behind the panel. */
+  background: color-mix(in srgb, var(--certainty) 14%, #0d0b08);
   font: 500 0.75rem/1.55 var(--font-ui);
   color: var(--certainty);
 }
@@ -3772,7 +3773,9 @@ body.deterministic .hud-restore { display: none !important; }
   color: #f4ecda;
   font: 500 0.76rem/1.38 var(--font-ui);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(10px);
+  /* The prefixed form comes first: the build drops the other one when it stands before it. */
+  -webkit-backdrop-filter: var(--panel-blur-md);
+  backdrop-filter: var(--panel-blur-md);
   pointer-events: auto;
 }
 .vc-legend[hidden] { display: none !important; }

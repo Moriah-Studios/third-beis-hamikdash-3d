@@ -53,7 +53,7 @@ export const CERTAINTY_META: Record<CertaintyLevel, Record<BaseLang, {
       label: 'נחשף בחפירה',
       description: 'נחשף בחפירות ארכאולוגיות; החלקים העליונים החסרים שוחזרו וסומנו. עדות להקשר בלבד, שלעולם אינה גוברת על התורה וחז״ל.',
     },
-    color: '#f47a5e',
+    color: '#f28b6e',
     printColor: '#a8371b',
   },
   reconstruction: {

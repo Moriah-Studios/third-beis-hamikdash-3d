@@ -2829,6 +2829,7 @@ async function boot(): Promise<Temple> {
     tracked.add(ready);
     const task = ready.then(() => {
       engine.visibility.invalidateShadows();
+      tintCertainty();
       if (!deterministic && started) draw(false);
     }).finally(() => pending.delete(task));
     if (deterministic) pending.add(task);
@@ -2935,14 +2936,34 @@ async function boot(): Promise<Temple> {
     return extra;
   }
 
+  let certaintyOn = false;
+  let certaintyLens: CertaintyLensController | undefined;
+  /** Give the model its own materials back. A builder that copies a part would keep the tint, and a clean-up would free the original. */
+  const clearCertaintyTints = (): void => certaintyLens?.refresh([]);
+  let certaintyIsStale = false;
+  /** Tint and count again what stands now. One pass serves all changes of one moment, and none runs while an era still loads. */
+  const tintCertainty = (): void => {
+    if (certaintyIsStale || !certaintyLens?.active) return;
+    certaintyIsStale = true;
+    queueMicrotask(() => {
+      certaintyIsStale = false;
+      if (!certaintyLens?.active || era !== builtEra) return;
+      certaintyLens.refresh(certaintyRootsForLenses());
+      if (!deterministic && started) draw(false);
+    });
+  };
   /**
    * Run builders with the Temple at 1 amah = AMAH. They read world places of the model: to copy vessels into an earlier
    * era, to choose the triangles of a ceiling and to measure the boxes of figures.
    */
   const atBaseScale = (build: () => void): void => {
+    clearCertaintyTints();
     // The experimental masonry gives the parts of the House back while a builder copies or changes them.
     const run = blood ? () => blood!.lend(build) : build;
-    if (temples.scale.x === 1) return run();
+    if (temples.scale.x === 1) {
+      run();
+      return tintCertainty();
+    }
     const matrix = temples.matrix.clone();
     try {
       temples.matrix.identity();
@@ -2951,6 +2972,7 @@ async function boot(): Promise<Temple> {
     } finally {
       temples.matrix.copy(matrix);
       temples.updateMatrixWorld(true);
+      tintCertainty();
     }
   };
   /** Measure the vessels and the lazy parts again. The culling keeps the boxes from when it first saw them. */
@@ -2992,6 +3014,7 @@ async function boot(): Promise<Temple> {
       }
     }
     builtEra = era;
+    tintCertainty();
     if (!deferredEraUi) return;
     deferredEraUi = false;
     const prevVrEra = pendingVrPrevEra ?? builtEra;
@@ -3078,7 +3101,6 @@ async function boot(): Promise<Temple> {
       if (era !== 'bayis_shlishi') return;
       if (earlier) syncEarlierEras(false);
       else settleEra();
-      if (certaintyOn && certaintyLens) certaintyLens.refresh(certaintyRootsForLenses());
       subterraneanXray?.setVisible(subterraneanOn, era, deckRootsForLenses());
     },
     eraFailed,
@@ -3342,6 +3364,7 @@ async function boot(): Promise<Temple> {
         onModernReady: (modernSubtree) => {
           freezeStaticTransforms(modernSubtree);
           engine.visibility.add(modernSubtree);
+          tintCertainty();
           if (!deterministic && started) draw(false);
         },
       });
@@ -3364,6 +3387,7 @@ async function boot(): Promise<Temple> {
       city.setExistingPlatform(existingPlatformOn);
       city.setPresentOnly(today === 'present_only');
       syncPresentDayReligiousLandmarks(city);
+      tintCertainty();
       if (city.ready) trackAssets(city.ready);
     },
   );
@@ -3375,6 +3399,7 @@ async function boot(): Promise<Temple> {
     earlier?.setRishonBroadWall(on);
     film.setRishonBroadWall(on);
     contextPins?.setRishonBroadWall(on);
+    tintCertainty();
     engine.terrain?.setBroadWallClear(era === 'bayis_rishon' && rishonBroadWall && today !== 'present_only');
     engine.terrain?.setRishonMoatCarve(era === 'bayis_rishon' && today !== 'present_only' && !storyHidingTemple);
     engine.visibility.invalidateShadows();
@@ -3483,7 +3508,7 @@ async function boot(): Promise<Temple> {
     const active = document.activeElement;
     return active instanceof HTMLElement && active !== document.body ? active : null;
   };
-  const restoreVisibleFocus = (target: HTMLElement | null): void => {
+  const restoreVisibleFocus = (target: HTMLElement | null, fallback?: string): void => {
     const isVisible = (el: HTMLElement | null): el is HTMLElement =>
       !!el && el.isConnected && el !== document.body && el.getClientRects().length > 0
       && !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility !== 'hidden';
@@ -3491,7 +3516,7 @@ async function boot(): Promise<Temple> {
       target.focus({ preventScroll: true });
       return;
     }
-    for (const sel of ['[data-rail="explore"]', '[data-rail="settings"]', '[data-ref="searchOpen"]']) {
+    for (const sel of [...(fallback ? [fallback] : []), '[data-rail="explore"]', '[data-rail="settings"]', '[data-ref="searchOpen"]']) {
       const candidate = document.querySelector<HTMLElement>(sel);
       if (isVisible(candidate)) {
         candidate.focus({ preventScroll: true });
@@ -3603,6 +3628,7 @@ async function boot(): Promise<Temple> {
     engine.terrain?.setTunnelOpenings(!!jerusalemCity && hasChizkiyahuTunnel(era) && today !== 'present_only', era);
     jerusalemCity?.setPresentOnly(today === 'present_only');
     syncPresentDayReligiousLandmarks(jerusalemCity);
+    tintCertainty();
     if (jerusalemCity?.ready) trackAssets(jerusalemCity.ready);
   };
   const syncToday = onDemand(
@@ -3741,6 +3767,7 @@ async function boot(): Promise<Temple> {
     }
     const canceledToStandingEra = changed && fromEra === next && !exitedIncompatibleFestival;
     const applyPostEraSystems = (): void => {
+      clearCertaintyTints();
       lens?.setEra(era, shittah);
       const previousComparison = comparison;
       compareBar?.setEra(era);
@@ -3758,6 +3785,7 @@ async function boot(): Promise<Temple> {
       if (era === 'bayis_shlishi' && prevEra !== 'bayis_shlishi') {
         materials.evictUnusedTiles(engine.scene);
       }
+      tintCertainty();
     };
     if (changed) {
       const transitionToken = ++eraTransitionToken;
@@ -3767,7 +3795,7 @@ async function boot(): Promise<Temple> {
       sightlinesOverlay?.setVisible(sightlinesOn, era);
       eraGhostOverlay?.setCurrentEra(era);
       contextPins?.setEra(era);
-      if (certaintyOn && certaintyLens) certaintyLens.refresh(certaintyRootsForLenses());
+      clearCertaintyTints();
       // The stone under the markers is gone, and tracked people belong to the old era.
       followPersonKey = null;
       personCardCtrl?.close();
@@ -3824,6 +3852,7 @@ async function boot(): Promise<Temple> {
             if (transitionToken === eraTransitionToken) {
               hideEraVeil(veilToken, true);
               era = builtEra;
+              tintCertainty();
               deferredEraUi = false;
               pendingVrPrevEra = null;
               if (openFestival()) syncFestival(false);
@@ -3875,6 +3904,7 @@ async function boot(): Promise<Temple> {
         } catch (error) {
           if (veilToken !== undefined) hideEraVeil(veilToken, true);
           era = prevEra;
+          tintCertainty();
           deferredEraUi = false;
           pendingVrPrevEra = null;
           if (openFestival()) syncFestival(false);
@@ -3994,6 +4024,7 @@ async function boot(): Promise<Temple> {
     scaleRef?.setAmahStandard(id);
     const ciSkirt = architecture.group.getObjectByName('chazon-ish-foundation-skirt');
     if (ciSkirt) ciSkirt.visible = era === 'bayis_shlishi' && scale > 1.01 && today !== 'present_only' && !storyHidingTemple;
+    tintCertainty();
     if (deterministic && scaleRef?.group.visible) draw(true);
     engine.visibility.invalidateShadows();
   };
@@ -5944,6 +5975,7 @@ async function boot(): Promise<Temple> {
   const setQuality = (quality: QualityPreset): void => {
     const prevQuality = engine.quality;
     const wasFast = prevQuality === 'low' || prevQuality === 'ultra_low';
+    clearCertaintyTints();
     engine.setQuality(quality, true);
     document.documentElement.dataset.quality = engine.quality;
     persistQuality(quality);
@@ -5971,6 +6003,7 @@ async function boot(): Promise<Temple> {
         const reloaded = await reloadPhotorealisticTextures(materials, engine.renderer, toMaterialQuality(quality), maps);
         if (reloaded) {
           architecture.syncMaterials();
+          tintCertainty();
           refresh();
         }
         if (quality !== 'low' && (reloaded || wasFast)) {
@@ -5981,6 +6014,7 @@ async function boot(): Promise<Temple> {
     }
     void architecture.setOrnamentQuality?.(quality)?.then(() => refresh());
     applyPeopleQuality(quality);
+    tintCertainty();
     film.refresh();
     refresh();
     hud?.sync();
@@ -6933,7 +6967,6 @@ async function boot(): Promise<Temple> {
 
   // --- Visual Context & Lenses (5 lazy-loaded overlay modules, 0 startup cost) ---
   let subterraneanOn = false;
-  let certaintyOn = false;
   let sightlinesOn = false;
   let eraGhostOn = false;
   let findPinsOn = false;
@@ -6941,7 +6974,6 @@ async function boot(): Promise<Temple> {
   let stratigraphyOn = false;
   let stationsJourneyOn = false;
   let subterraneanXray: SubterraneanXrayController | undefined;
-  let certaintyLens: CertaintyLensController | undefined;
   let sightlinesOverlay: SightlinesOverlayController | undefined;
   let eraGhostOverlay: EraGhostOverlayController | undefined;
   let contextPins: ContextPinsController | undefined;
@@ -6974,13 +7006,17 @@ async function boot(): Promise<Temple> {
   const syncCertainty = onDemand(
     async () => {
       const [{ createCertaintyLens }] = await Promise.all([import('./builders/certaintyLens'), ensureVesselsBuilt()]);
-      certaintyLens = createCertaintyLens();
+      certaintyLens = createCertaintyLens({
+        onClose: () => setVisualContextLens('certainty', false), roots: certaintyRootsForLenses,
+        onNewParts: () => { if (!deterministic && started) draw(false); },
+      });
       certaintyLens.setLanguage(lang);
       return certaintyLens;
     },
     (ctrl) => {
       ctrl.setLanguage(lang);
-      ctrl.setActive(certaintyOn && !keilimUi?.active, certaintyRootsForLenses());
+      // While an era loads the legend waits with no tint. `settleEra` fills it in.
+      ctrl.setActive(certaintyOn && !keilimUi?.active, era === builtEra ? certaintyRootsForLenses() : []);
     },
   );
   const syncSightlines = onDemand(
@@ -7043,10 +7079,23 @@ async function boot(): Promise<Temple> {
       }
     },
   );
+  let certaintyReturnFocus: HTMLElement | null = null;
+  const showCertainty = (on: boolean): void => {
+    const held = captureReturnFocus();
+    if (on && !certaintyOn) certaintyReturnFocus = held;
+    certaintyOn = on;
+    // On a phone the drawer lies over the legend and the scene, so it makes room.
+    if (on && hud.overlayOpen && window.matchMedia('(max-width: 820px), (max-height: 500px)').matches) hud.closeOverlays();
+    syncCertainty(on);
+    if (on || !certaintyLens) return;
+    // The legend is gone, so the keyboard goes back to the button that opened it, or to Views.
+    if (held ? held.closest('.vc-certainty') : certaintyReturnFocus) restoreVisibleFocus(certaintyReturnFocus, '[data-rail="views"]');
+    certaintyReturnFocus = null;
+  };
   const setVisualContextLens = (lensKey: keyof VisualContextLensState, on: boolean): void => {
     switch (lensKey) {
       case 'subterranean': subterraneanOn = on; syncSubterranean(on); break;
-      case 'certainty': certaintyOn = on; syncCertainty(on); break;
+      case 'certainty': showCertainty(on); break;
       case 'sightlines': sightlinesOn = on; syncSightlines(on); break;
       case 'eraGhost': eraGhostOn = on; syncEraGhost(on); break;
       case 'findPins': findPinsOn = on; syncContextPins(on); break;

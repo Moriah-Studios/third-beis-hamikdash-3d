@@ -1060,9 +1060,11 @@ function certaintyLine(e: SourceLike, lang: Lang): string {
   const badge = certaintyOf(e);
   if (!badge) return '';
   const { level, [eff]: certainty } = badge;
+  // The reasons are written in English and Hebrew. The other languages explain the level itself, in their own words.
+  const local = getLocaleCertainty(lang, level);
   return `
-    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(getLocaleCertainty(lang, level)?.description ?? CERTAINTY_META[level][eff].description)}">
-      <strong>${escapeHtml(getLocaleCertainty(lang, level)?.label ?? certainty.label)}</strong> ${say(lang, certainty.reason)}
+    <p class="src-certainty" data-certainty="${level}" style="--certainty:${CERTAINTY_META[level].color}" title="${escapeHtml(local?.description ?? CERTAINTY_META[level][eff].description)}">
+      <strong>${escapeHtml(local?.label ?? certainty.label)}</strong> ${say(lang, local?.description ?? certainty.reason)}
     </p>`;
 }
 
