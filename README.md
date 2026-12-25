@@ -22,7 +22,7 @@ This is an interactive 3D model of the Beis HaMikdash that runs in the browser. 
 | [Festivals and ceremonies](#festivals-and-ceremonies) | 14 festivals and ceremonies and the Yom Kippur Avodah, staged step by step |
 | [Interactive playthroughs & 3D stories](#interactive-playthroughs-3d-stories-and-awe-moments) | 8 playable first-person/overhead walkthroughs, 77 animated Tanach & Gemara stories (311 scenes), 8 curated Awe moments, the subterranean *Matmoniyos* vault and real-world scale benchmarks |
 | [Shittos](#fifteen-shittos-and-142-controls) | 15 presets and 142 separate controls that change the 3D model (persisted locally and in share links) |
-| [Torah sources](#torah-source-explorer) | 207 Torah & Chazal entries across six languages, with 115 separate Archaeological Context entries (322 total) |
+| [Torah sources](#torah-source-explorer) | 208 Torah & Chazal entries across six languages, with 117 separate Archaeological Context entries (325 total) |
 | [Walk mode, VR and export](#walk-mode-vr-and-export) | Walking at eye height, full WebXR controller/panel support and a GLB download |
 | [Feedback](#feedback) | A form inside the site. No account is needed |
 
@@ -169,7 +169,7 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 
 In **Explore**, select a feature to read its English and Hebrew names, its measurements and the passages behind it. Browse **Torah & Chazal Sources** or **Archaeological Context** by category or by era, search them, and choose **Fly to Detail** to see a subject up close. One entry can cover a whole assembly. For example, [the Menorah](docs/SOURCES_CATALOG.md#menorah) includes the three feet, branch angles, ornament counts, lamp directions, steps and tools.
 
-**Keilim Studio** lets you inspect 51 artifacts up close, including the Magdala Stone.
+**Keilim Studio** lets you inspect 55 artifacts up close, including the Magdala Stone.
 
 The Hebrew interface runs from right to left and uses Hebrew text throughout. The [source data](src/data/sources.ts) holds the entries and the 16 film chapters. The [written catalog](docs/SOURCES_CATALOG.md) gives the primary references, including hidden contents such as the tablets inside the Ark.
 

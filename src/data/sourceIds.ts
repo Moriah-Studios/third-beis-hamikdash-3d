@@ -8,7 +8,9 @@ import type { LoadedSourcesModule, SourceIndexEntry } from './sourcesIndex'
 export const SOURCE_IDS: ReadonlySet<string> = new Set(`
   siloam_first_temple_dam pilgrimage_road_measures pilgrimage_road_podium palatial_mansion upper_city_houses
   kidron_tombs jerusalem_citadel_reservoirs eitam_lower_aqueduct broad_wall soreg_warning_stone chizkiyahu_tunnel
-  shiloach_inscription beqa_weight tyropoeon_gold_bell shiloh_archaeology shiloh_tel_archaeology house_of_bullae
+  shiloach_inscription beqa_weight tyropoeon_gold_bell givon_jar_handle
+  first_temple_officials_bullae
+  shiloh_archaeology shiloh_tel_archaeology house_of_bullae
   jerusalem_stone_vessels western_stone_tunnel magdala_stone givati_first_temple_channel givati_first_temple_moat
   givati_babylonian_destruction area_g_house_of_bullae warrens_shaft_gihon wilsons_arch_public_building
   western_wall_tunnels_gates barclays_gate warrens_gate struthion_pool jerusalem_city_walls_circuit menorah_graffito
@@ -30,6 +32,7 @@ export const SOURCE_IDS: ReadonlySet<string> = new Set(`
   shiloh_stone_walls_curtains shiloh_doorpost_eli shiloh_kodashim_kalim rishon_sanctuary_yatzia
   rishon_ten_menoros_shulchanos rishon_yam_shel_shlomo rishon_ten_mechonot rishon_bronze_altar ezra_sixty_sanctuary
   ezra_stone_timber_courses ezra_altar_expansion ezra_hasmonean_menorah herod_vs_ezra_renovation sheni_soreg_chel
+  shlishi_ezras_nashim
   sheni_ezras_nashim sheni_nikanor_fifteen_steps sheni_azarah_six_chambers sheni_lion_sanctuary sheni_empty_devir
   parah_adumah_causeway hakhel_bimah mishkan_nesiim_wagons goren_aravnah korbanos_seder korban_chatas_karnos
   korban_shelamim_todah korban_menachos_haof arba_tzomos_zechariah asarah_beteves_siege shivah_asar_betammuz_breach

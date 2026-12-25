@@ -63,7 +63,8 @@ const allowed: Record<string, ReadonlySet<string>> = {
     shiloh_ceramic_pomegranate shiloh_collared_rim_pithos shiloh_limestone_altar_horn tmsp_immer_yedayah_bullae
     first_temple_weights_set armon_hanatziv_capital givati_ivory_plaque mattityahu_antigonus_coin
     yehud_yrslm_stamp_handles daka_leyah_seal qorban_chalk_vessel kelei_even_studio great_revolt_shekel_set
-    ophel_herodian_sundial nikanor_ossuary shemen_hamishchah`),
+    ophel_herodian_sundial nikanor_ossuary
+    givon_jar_handle simon_builder_ossuary first_temple_officials_bullae theodotus_inscription shemen_hamishchah`),
 };
 
 export function metricKey(kind: string, raw: unknown): string {

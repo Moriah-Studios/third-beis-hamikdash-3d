@@ -150,6 +150,10 @@ const KEILIM_ID_ORDER: Record<InspectableKliId, true> = {
   great_revolt_shekel_set: true,
   ophel_herodian_sundial: true,
   nikanor_ossuary: true,
+  givon_jar_handle: true,
+  simon_builder_ossuary: true,
+  first_temple_officials_bullae: true,
+  theodotus_inscription: true,
   shemen_hamishchah: true,
 };
 
@@ -218,6 +222,10 @@ const KEILIM_FALLBACK_LABELS: Readonly<Record<InspectableKliId, { readonly en: s
   great_revolt_shekel_set: { en: 'Great Revolt Shekels', he: 'שקלי המרד הגדול' },
   ophel_herodian_sundial: { en: 'Ophel Herodian Sundial', he: 'שעון השמש מן העופל' },
   nikanor_ossuary: { en: 'Nikanor Ossuary', he: 'גלוסקמת ניקנור' },
+  givon_jar_handle: { en: 'Givon Jar Handle', he: 'ידית מגבעון' },
+  simon_builder_ossuary: { en: 'Simon’s Ossuary', he: 'גלוסקמת שמעון' },
+  first_temple_officials_bullae: { en: 'Officials’ Bullae', he: 'בולות השרים' },
+  theodotus_inscription: { en: 'Theodotus Plaque', he: 'לוח תיאודוטוס' },
   shemen_hamishchah: { en: 'Anointing Oil (Shemen HaMishchah)', he: 'שמן המשחה' },
 };
 

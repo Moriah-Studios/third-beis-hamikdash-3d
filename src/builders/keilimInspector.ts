@@ -199,6 +199,10 @@ export const KEILIM_ARCHAEOLOGY_PAIRS: Readonly<Partial<Record<InspectableKliId,
   ketef_hinnom_scrolls: 'aron_habris',
   qorban_chalk_vessel: 'mizbeach_haolah',
   nikanor_ossuary: 'yachin_boaz',
+  givon_jar_handle: 'sacred_measures',
+  simon_builder_ossuary: 'yachin_boaz',
+  first_temple_officials_bullae: 'bigdei_kehunah',
+  theodotus_inscription: 'aron_habris',
   qeiyafa_limestone_shrine: 'aron_habris',
   shiloh_ceramic_pomegranate: 'bigdei_kehunah',
   shiloh_collared_rim_pithos: 'sacred_measures',
@@ -6302,14 +6306,19 @@ export function createKeilimInspector(
     // Scale distance cleanly on narrow portrait screens so wide vessels (Aron poles,
     // Menorah branches, Kiyor Muchni, Mizbeach HaOlah) never crop horizontally.
     // The taller mannequin needs much less horizontal clearance than the wide stands.
+    // Leave a margin around both sealings, the second inscribed face of the
+    // ossuary and the edges of the Greek tablet even on a 19.5:9 phone.
+    const wideFind = currentId === 'simon_builder_ossuary' || currentId === 'first_temple_officials_bullae'
+      || currentId === 'theodotus_inscription';
     const portraitWidth =
       currentId === 'bigdei_kehunah' ? 0.4 + 0.14 * exp
+      : wideFind ? 0.84
       : currentId === 'aron_habris' ? 0.62
       : currentId === 'chatzotzros_instruments' || currentId === 'ketores_machtah' ? 0.64
       : currentId === 'yam_shel_shlomo' ? 0.72
       : 0.74;
     const aspectScale = effAspect !== undefined && effAspect < 0.9
-      ? THREE.MathUtils.clamp(portraitWidth / Math.max(0.4, effAspect), 1, 1.48)
+      ? THREE.MathUtils.clamp(portraitWidth / Math.max(0.4, effAspect), 1, wideFind || currentId === 'givon_jar_handle' ? 2.1 : 1.48)
       : 1;
 
     // Pull back and lift aim slightly as parts expand outward & upward during Exploded View.

@@ -1,7 +1,7 @@
 import type { LocaleSourceEntry } from './types';
 
 /**
- * Idiomatic formal French translations for SOURCE_ENTRIES (part B, 170 entries).
+ * Idiomatic formal French translations for SOURCE_ENTRIES (part B, 173 entries).
  * Translated directly from canonical English SOURCE_ENTRIES in src/data/sources.ts,
  * mirroring the exact entry IDs and optional field shapes of YI_SOURCES_B.
  */
@@ -278,6 +278,12 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: '10 téfa’him de haut · ‘Héil de 10 coudées de large · 12 marches',
     summary: 'À l’intérieur du Soreg, douze marches montent à travers le ‘Héil. Chaque marche a une demi-coudée de hauteur et une demi-coudée de giron. Le treillis de pierre ajouré est une reconstitution. À l’époque d’Ezra, le Soreg est intact. Les rois grecs y ouvrirent plus tard treize brèches, que le Second Temple d’Hérode montre réparées. Josèphe indique trois coudées (Guerre 5.5.2). Le modèle suit les dix téfa’him de Midoth 2:3.',
     reconciliation: 'Dans le Second Temple, les douze marches du ‘Héil s’élèvent chacune d’une demi-coudée vers la terrasse de l’Ezrat Nachim, six coudées au-dessus du dallage (Middoth 2:3). La vue hérodienne signale les treize brèches réparées pour lesquelles on se prosternait. Le Soreg était encore intact à l’époque d’Ezra. Dans le Troisième Temple, les portes du parvis intérieur ont leurs propres huit marches (Ézéchiel 40:31, 34, 37) ; la vue facultative Soreg et ‘Héil montre donc une promenade de marbre plane de dix coudées à l’intérieur du Soreg, bordée d’une margelle d’un quart de coudée.',
+  },
+  shlishi_ezras_nashim: {
+    title: 'Troisième Temple · Ezrat Nachim',
+    dimension: '100 coudées entre les parvis · maquette de 86 × 135 · salles de 22 × 22',
+    summary: 'Ye’hezkel 40–42 mesure le parvis extérieur de porte à porte sans donner de dimensions distinctes pour l’Ezrat Nachim. L’option du Rambam et du Rabbi de Loubavitch s’appuie sur la Michna et le Rambam pour les détails que la vision laisse ouverts. À l’est de la Azara, les quatre salles d’angle à ciel ouvert sont réservées aux nézirim, au bois, aux metsoraïm et aux huiles. Les femmes suivaient la fête de Sim’hat Beit Hachoéva depuis une galerie surélevée (guezouztra).',
+    reconciliation: 'Selon Midot, le parvis du Deuxième Temple mesurait 135 × 135 coudées. Ici, les portes orientales ne sont séparées que de 100 coudées. Pour dégager la porte intérieure, la maquette réduit la longueur est-ouest à 86 coudées, conserve 135 du nord au sud et ramène chaque salle de 40 × 40 à 22 × 22. Ces dimensions sont indicatives. L’autre option laisse le parvis ouvert.',
   },
   sheni_ezras_nashim: {
     title: 'Ezrat Nachim · quatre chambres ouvertes',
@@ -848,10 +854,20 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     dimension: 'Ossuaire en calcaire de 78 × 28 × 31 cm · BM 126395 (mont Scopus, 1902)',
     summary: 'Découvert en 1902 dans une tombe monumentale taillée dans le roc au mont Scopus et aujourd’hui au British Museum (BM 126395), cet ossuaire en calcaire sculpté de 78 × 28 × 31 cm porte une inscription bilingue. Le texte grec commémore « les ossements des fils de Nikanor l’Alexandrin, qui fit les portes » ; le texte en écriture hébraïque carrée se lit נקנר אלכסא (« Nikanor Aleksa »). Il offre un remarquable contexte épigraphique, hors du Tanakh, aux célèbres portes de bronze de Chaar Nikanor apportées d’Alexandrie (Michna Middoth 2:3 ; Bavli Yoma 38a).',
   },
+  givon_jar_handle: {
+    title: 'Anse de jarre à vin de Guivon · גבען גדר · Contexte archéologique',
+    dimension: 'Fer II · VIIIᵉ–VIIᵉ siècles avant l’ère commune · fragment modélisé de 7 × 3,4 cm',
+    summary: 'L’inscription paléo-hébraïque גבען גדר se lit de droite à gauche. Le premier mot désigne Guivon. Les anses du remblai du grand bassin fouillé par James Pritchard à el-Jib (1956–1960) identifient le site à la Guivon biblique. Le sens de גדר reste discuté. Les jarres sont postérieures à la visite de Chlomo à la grande bama. La maquette restitue le guimel initial et reprend les dimensions d’une autre anse du même remblai.',
+  },
+  first_temple_officials_bullae: {
+    title: 'Deux dignitaires cités par Yirmiyahou · Contexte archéologique',
+    dimension: 'Empreinte de Guemaryahou de 9,5 × 6,5 mm · bulle de Yehoukhal d’environ 10 mm de large',
+    summary: 'Ces deux morceaux d’argile scellaient des documents dans la Cité de David. En 1982, Yigal Shiloh a découvert l’empreinte de Guemaryahou fils de Chafan dans la Maison des bulles. En 2005, Eilat Mazar a trouvé celle de Yehoukhal fils de Chélémyahou fils de Chovi. Leurs noms et ceux de leurs pères correspondent à deux dignitaires cités par Yirmiyahou. L’inscription paléo-hébraïque ajoute le nom du grand-père de Yehoukhal.',
+  },
   simon_builder_ossuary: {
     title: 'Ossuaire de Simon « bâtisseur du Sanctuaire » · Contexte archéologique',
     dimension: 'Ossuaire en calcaire de 59 × 28 × 33 cm · IAA 1968-441 (Musée d’Israël)',
-    summary: 'Mis au jour par Vassilios Tzaferis en 1968 à Guivat HaMivtar, au nord de Jérusalem (Musée d’Israël, IAA 1968-441), cet ossuaire en calcaire de 59 × 28 × 33 cm porte, gravés en écriture hébraïque carrée, les mots סמונ בנה הכלה (« Simon, bâtisseur du Sanctuaire »). Il apporte un contexte humain émouvant sur les artisans qualifiés et les Kohanim formés à la maçonnerie pour la rénovation d’Hérode (Bava Batra 4a ; Josèphe, Antiquités 15.11.2). Une épitaphe d’ossuaire ne peut toutefois pas établir à elle seule son rang exact dans le métier.',
+    summary: 'Vassilios Tzaferis a découvert cet ossuaire en calcaire à Guivat HaMivtar, à Jérusalem, en 1968. Les inscriptions araméennes en écriture carrée portent סמונ בנה הכלה sur la face longue et סמונ / בנא הכלה sur le côté droit. Toutes deux désignent Chimon comme bâtisseur du Sanctuaire. Il a probablement travaillé au chantier d’Hérode. Sa fonction précise reste inconnue.',
   },
   paris_akeson_pavement_stone: {
     title: 'Plaque de dallage de Paris fils d’Akesson · Contexte archéologique',
@@ -860,8 +876,8 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   },
   theodotus_synagogue_inscription: {
     title: 'Inscription de la synagogue de Théodotos · Contexte archéologique',
-    dimension: 'Dalle en calcaire d’environ 75 × 41 cm · avant 70 è.c. (Musée Rockefeller)',
-    summary: 'Mise au jour par Raymond Weill en 1913 dans la Cité de David et exposée au Musée Rockefeller, cette dalle dédicatoire grecque en calcaire d’environ 75 × 41 cm, antérieure à 70 è.c., rapporte que Théodotos fils de Vettenos — un Kohen, chef de synagogue (archisynagogos), dont le père et le grand-père avaient exercé la même charge — bâtit la synagogue expressément « pour la lecture de la Torah et l’enseignement des commandements », avec une auberge pour pèlerins, des chambres d’hôtes et des installations d’eau (citernes et mikvaoth) pour les voyageurs venus de l’étranger. Elle offre un vivant arrière-plan épigraphique à côté du Bavli Kétouboth 105a sur les synagogues de Jérusalem avant 70 è.c.',
+    dimension: 'Calcaire de 75 × 41 cm · champ en retrait de 63 × 31 cm · musée Rockefeller',
+    summary: 'Raymond Weill a découvert cette dédicace grecque dans la Cité de David en 1913–1914. Théodotos fils de Vetténos, Kohen et chef de la synagogue comme son père et son grand-père, l’a bâtie pour lire la Torah et enseigner les mitsvot. Il a aussi prévu une auberge, des chambres et des installations d’eau pour les visiteurs venus de l’étranger, sans doute aussi des pèlerins. On a proposé d’y voir des mikvaot, mais le grec ne précise pas leur usage.',
   },
   caesarea_mishmaros_plaque: {
     title: 'Plaque de marbre des 24 Michmaroth de Césarée · Contexte archéologique',
