@@ -211,11 +211,11 @@ try {
         walk.setEra(era);
         const y = ERA_LAYOUT[era].levels.ulam + 0.08;
         walk.setShittah({ sheniParochesCount: 'r_yose_single' });
-        for (const z of [0, 6.2, 6.45, 6.47, 6.49, 6.55, 7.6]) {
-          assert.equal(walk.blocked(-113.5, z, y), z < 6.48, era + ' ' + z);
-          if (z > 6.48) roundTrip([[-112, y, z], [-115, y, z]]);
+        for (const z of [0, -6.2, -6.45, -6.47, -6.49, -6.55, -7.6]) {
+          assert.equal(walk.blocked(-113.5, z, y), z > -6.48, era + ' ' + z);
+          if (z < -6.48) roundTrip([[-112, y, z], [-115, y, z]]);
         }
-        assert.ok(walk.blocked(-113.5, -7.6, y));
+        assert.ok(walk.blocked(-113.5, 7.6, y));
       }
     });
     check('Gedalyah scenes release all shared bank references', () => {

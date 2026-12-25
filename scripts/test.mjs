@@ -7237,7 +7237,7 @@ async function checkPass57(vite) {
       && erasSrc.includes('private parked = false;')
       && erasSrc.includes('this.crowd.release(this.place, this.parked || own);')
       && erasSrc.includes('opts?: { maxMetalness?: number; maxRoughness?: number; minRoughness?: number; normalScale?: number; aoMapIntensity?: number; flat?: boolean }')
-      && erasSrc.includes('panel(-113.42, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);')
+      && erasSrc.includes('panel(-112.92, 0, Math.PI / 2, 19.6, 20, H - 1.4, 2);')
       && erasSrc.includes('function bakeLechemMaterial(')
       && erasSrc.includes('baked.emissive.setHex(0x000000);')
       && erasSrc.includes('obj.castShadow = false;')
@@ -9515,8 +9515,8 @@ async function checkPass68(vite) {
     erasSrc.includes("w.menorahs(menorahRows(), 'rishon_ten_menoros_shulchanos', [1]")
       && erasSrc.includes('for (const s of signs) k.slab(socketSilver, tentW - 0.5, tentE, -0.25, by0, s * 5.5 - 0.50, s * 5.5 + 0.50);')
       && erasSrc.includes('k.slab(ohelFloor, tentW - 0.12, tentE + 0.45, -0.02, 0.052, -5.25, 5.25);')
-      && erasSrc.includes("k.wall(devirGold, 'z', -10, 10, -114.5, -113.5, 0, 10, [{ a: -3, b: 3, y0: 0, y1: 10 }]);")
-      && erasSrc.includes('k.slab(devirGold, -114.5, -113.5, 10, 20, -10, 10);')
+      && erasSrc.includes("k.wall(devirGold, 'z', -10, 10, -114.0, -113.0, 0, 10, [{ a: -3, b: 3, y0: 0, y1: 10 }]);")
+      && erasSrc.includes('k.slab(devirGold, -114.0, -113.0, 10, 20, -10, 10);')
       && erasSrc.includes("heichalAo.name = 'rishon-heichal-contact-ao';"),
     'templeEras.ts missing one or more Pass #68 lighting/seam/lintel/AO invariants',
   );

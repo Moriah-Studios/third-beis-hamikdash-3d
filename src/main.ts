@@ -4072,6 +4072,14 @@ async function boot(): Promise<Temple> {
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
     else if (options.lionFootprint === 'stepped' && options.taimPlan === undefined) next.taimPlan = 'row_cells';
     else if (next.taimPlan === 'rambam_nested' && next.lionFootprint !== 'rambam_taper') next.taimPlan = 'row_cells';
+    // Yoma 51b–52a: northern Yom Kippur Heichal routes presuppose R' Yose's single north-open Paroches.
+    if (options.yomKippurHeichalRoute && options.yomKippurHeichalRoute !== 'south_altar_menorah' && options.sheniParochesCount === undefined) {
+      next.sheniParochesCount = 'r_yose_single';
+    } else if (options.sheniParochesCount === 'double_traksin' && options.yomKippurHeichalRoute === undefined) {
+      next.yomKippurHeichalRoute = 'south_altar_menorah';
+    } else if (next.yomKippurHeichalRoute !== 'south_altar_menorah' && next.sheniParochesCount === 'double_traksin') {
+      next.sheniParochesCount = 'r_yose_single';
+    }
     shittah = next;
     scaleTo(shittah.amahStandard);
     applyVesselShittah();
@@ -4139,7 +4147,7 @@ async function boot(): Promise<Temple> {
       || options.evenHashtiyah !== undefined || options.menorahBase !== undefined || options.menorahEmergency !== undefined || options.lechemShape !== undefined
       || options.shulchanMisgeres !== undefined || options.shulchanDimensions !== undefined || options.aronPoles !== undefined
       || options.taimPlan !== undefined || options.devirCeiling !== undefined
-      || options.sheniParochesCount !== undefined || options.mishkanYeriosSide !== undefined
+      || options.sheniParochesCount !== undefined || options.yomKippurHeichalRoute !== undefined || options.mishkanYeriosSide !== undefined
       || options.rishonTenVessels !== undefined || options.techeilesHue !== undefined
       || options.shlishiWallFinish !== undefined || options.shkufimAtumimGlazing !== undefined
     )) {
