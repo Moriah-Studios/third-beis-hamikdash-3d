@@ -551,6 +551,7 @@ export function buildHuldahInterior(
     if (u1 <= u0 || y1 <= y0 || d1 <= d0) return;
     add(new THREE.BoxGeometry(u1 - u0, y1 - y0, d1 - d0).translate((u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2), mat);
   };
+  /** Arches that stand side by side share their springers, so give two neighbours a different depth. */
   const arch = (u: number, y: number, d: number, hw: number, rise: number, depth: number, longitudinal = false): void => {
     for (let i = 0; i < 13; i++) {
       const a = i * Math.PI / 13 + 0.006, b = (i + 1) * Math.PI / 13 - 0.006;
@@ -627,7 +628,7 @@ export function buildHuldahInterior(
   for (const d of [start + 0.11, middle, hallEnd + 0.11]) {
     for (let i = 0; i < bays; i++) {
       const u0 = hallEdges[i]!, u1 = hallEdges[i + 1]!;
-      arch((u0 + u1) / 2, hallY + HALL_SPRING, d, (u1 - u0) / 2 - 0.09, PENDENTIVE_RISE - 0.095, 0.35);
+      arch((u0 + u1) / 2, hallY + HALL_SPRING, d, (u1 - u0) / 2 - 0.09, PENDENTIVE_RISE - 0.095, i % 2 ? 0.338 : 0.35);
     }
   }
   // Seal the spandrel/tympanum gap between the reconstructed outer portal arch crown (7.40 m)
@@ -641,24 +642,30 @@ export function buildHuldahInterior(
       const rise = PENDENTIVE_RISE - 0.095;
       const leftPad = i === 0 ? -half - 0.25 : u0;
       const rightPad = i === bays - 1 ? half + 0.25 : u1;
+      // Its foot lies 0.012 below the springing, clear of the feet of the arches and vaults.
+      const foot = HALL_SPRING - 0.012;
       const shape = new THREE.Shape();
       shape.moveTo(leftPad - center, tympTop);
-      shape.lineTo(leftPad - center, HALL_SPRING);
-      shape.lineTo(-hw, HALL_SPRING);
+      shape.lineTo(leftPad - center, foot);
+      shape.lineTo(-hw, foot);
       const segs = 20;
       for (let s = 1; s < segs; s++) {
         const a = Math.PI * (1 - s / segs);
         shape.lineTo(Math.cos(a) * hw, HALL_SPRING + Math.sin(a) * rise);
       }
-      shape.lineTo(hw, HALL_SPRING);
-      shape.lineTo(rightPad - center, HALL_SPRING);
+      shape.lineTo(hw, foot);
+      shape.lineTo(rightPad - center, foot);
       shape.lineTo(rightPad - center, tympTop);
       shape.closePath();
       add(extrude(shape, 0.30).translate(center, hallY, start - 0.08));
     }
   }
 
-  const shearedVault = (u0: number, u1: number, front: number, back: number, spring: number, rise: number): void => {
+  /**
+   * `nudge` moves a vault along the passage. Neighbours share their springers, so every second one is moved. The mortar
+   * lies 0.015 further on than the voussoirs, so that the two never end in one plane and no joint opens between bays.
+   */
+  const shearedVault = (u0: number, u1: number, front: number, back: number, spring: number, rise: number, nudge: number): void => {
     const profileFront = profile(front), profileBack = profile(back);
     const center = (u0 + u1) / 2;
     // Longitudinal voussoir courses give the vault real joints without separate draws.
@@ -666,20 +673,21 @@ export function buildHuldahInterior(
       const a = i * Math.PI / 15, b = (i + 1) * Math.PI / 15;
       const g = extrude(archSection((u1 - u0) / 2, rise, 0.26, a + 0.006, b - 0.006), front - back);
       const p = g.getAttribute('position');
-      for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + lerp(profileBack, profileFront, p.getZ(j) / (front - back)));
+      for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + lerp(profileBack, profileFront, (p.getZ(j) + nudge) / (front - back)));
       g.computeVertexNormals();
-      add(g.translate(center, spring, back));
+      add(g.translate(center, spring, back + nudge));
     }
     const backing = extrude(archSection((u1 - u0) / 2 + 0.026, rise + 0.026, 0.18, 0, Math.PI), front - back);
     const p = backing.getAttribute('position');
-    for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + lerp(profileBack, profileFront, p.getZ(j) / (front - back)));
+    const shift = nudge + 0.015;
+    for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + lerp(profileBack, profileFront, (p.getZ(j) + shift) / (front - back)));
     backing.computeVertexNormals();
-    add(backing.translate(center, spring, back), mortar);
+    add(backing.translate(center, spring, back + shift), mortar);
   };
 
   if (bays === 3) {
     for (let i = 0; i < bays; i++) {
-      shearedVault(hallEdges[i]!, hallEdges[i + 1]!, start, hallEnd, HALL_SPRING, PENDENTIVE_RISE);
+      shearedVault(hallEdges[i]!, hallEdges[i + 1]!, start, hallEnd, HALL_SPRING, PENDENTIVE_RISE, i % 2 ? -0.012 : 0);
     }
     for (const u of hallEdges.slice(1, -1)) {
       for (const [d0, d1] of [[hallEnd, middle], [middle, start]] as const) {
@@ -755,7 +763,7 @@ export function buildHuldahInterior(
     baysForWalls.push([front, back]);
     for (let j = 1; j < lanes.length; j++) {
       const u0 = lanes[j - 1]!, u1 = lanes[j]!;
-      shearedVault(u0, u1, front, back, VAULT_SPRING, VAULT_RISE);
+      shearedVault(u0, u1, front, back, VAULT_SPRING, VAULT_RISE, j % 2 ? 0 : -0.012);
       const width = (u1 - u0) / 2;
       const positions = ribs.get(width) ?? [];
       positions.push([(u0 + u1) / 2, profile(front - 0.29) + VAULT_SPRING, front - 0.29, 1, 1, 1, 0]);
@@ -773,7 +781,9 @@ export function buildHuldahInterior(
       }
     }
     if (bays === 2) {
-      const hw = (front - back) / 2;
+      // The last spine ends 0.015 within the pier at the shaft.
+      const foot = i === layout.flightBays - 1 ? back + 0.015 : back;
+      const hw = (front - foot) / 2;
       const spine = new THREE.Shape().moveTo(-hw, 2.21);
       for (let j = 1; j <= 20; j++) {
         const a = j * Math.PI / 20;
@@ -782,9 +792,9 @@ export function buildHuldahInterior(
       spine.lineTo(hw, VAULT_SPRING + 0.04).lineTo(-hw, VAULT_SPRING + 0.04).closePath();
       const g = extrude(spine, 0.67);
       const p = g.getAttribute('position');
-      for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + profile((front + back) / 2 - p.getX(j)));
+      for (let j = 0; j < p.count; j++) p.setY(j, p.getY(j) + profile((front + foot) / 2 - p.getX(j)));
       g.computeVertexNormals();
-      add(g.rotateY(Math.PI / 2).translate(-0.335, 0, (front + back) / 2));
+      add(g.rotateY(Math.PI / 2).translate(-0.335, 0, (front + foot) / 2));
     }
   }
   for (const [hw, poses] of ribs) {
@@ -804,8 +814,9 @@ export function buildHuldahInterior(
         const a = wallX + s * inner, b = wallX + s * outer;
         box(Math.min(a, b), Math.max(a, b), y0, y1, d0, d1, mat);
       };
-      wall(back, front, bottom, top, 0.45, 0.78, mortar);
-      if (hall) wall(back, front, top, top + PENDENTIVE_RISE + 0.03);
+      // The mortar ends below the top of the niches. The wall above the springing starts and ends just past the vault.
+      wall(back, front, bottom, top - 0.02, 0.45, 0.78, mortar);
+      if (hall) wall(back === hallEnd ? back - 0.02 : back, front, top - 0.006, top + PENDENTIVE_RISE + 0.03);
       for (const [d0, d1] of [[back, d - 0.48], [d + 0.48, front]] as const) {
         const courses = Math.ceil((top - bottom) / 0.54);
         for (let i = 0; i < courses; i++) {

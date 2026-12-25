@@ -4065,9 +4065,11 @@ export function buildRamp({ m, section }: Workshop, form: RampForm) {
     jGeo.rotateY(Math.PI / 2).translate(-ramp.width / 2, 0, 0);
     const jPos = jGeo.getAttribute('position');
     for (let i = 0; i < jPos.count; i++) {
-      // Taper cleanly back into the main Kevesh side wall at z = +1.35.
+      // Taper cleanly back into the main Kevesh side wall at z = +1.35. The wedge shares the slope of the main ramp,
+      // so its inner side stops at that wall and never lies in the same plane inside it.
       const f = Math.min(1, Math.max(0, jPos.getZ(i) / 1.35));
-      jPos.setX(i, jPos.getX(i) - sideSign * ramp.width * 0.5 * f);
+      const x = jPos.getX(i) - sideSign * ramp.width * 0.5 * f;
+      jPos.setX(i, sideSign * Math.max(sideSign * x, width / 2 - Math.abs(ramp.foot[0])));
     }
     jGeo.computeVertexNormals();
     mesh(branch, lime, mapped(jGeo, lime, origin));
@@ -4272,7 +4274,8 @@ function exteriorAltar(w: Workshop) {
   const sootSlab = at(tiers, origin);
   const sootMat = sootBed(lime);
   if (typeof m.linkClone === 'function') m.linkClone('altarWhitewash', sootMat, { preserveColor: true, onSync: (c, s) => { c.color.copy(s.color).multiplyScalar(0.46); } });
-  slab(sootSlab, sootMat, { x: [fx0, fx1], y: [a.topY, a.topY + 0.012], z: [fz0, fz1] });
+  // The bed reaches 0.02 amah into the altar, below the foot of the kerb round it.
+  slab(sootSlab, sootMat, { x: [fx0, fx1], y: [a.topY - 0.02, a.topY + 0.012], z: [fz0, fz1] });
   sootSlab.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = false; });
   frame(tiers, lime, a.topY + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
   for (const { position, size } of a.karnos) {
@@ -4370,27 +4373,23 @@ function exteriorAltar(w: Workshop) {
     wholeTop.userData.kodsheiAltarTop = 'whole_altar_top';
     wholeTop.visible = false;
     frame(wholeTop, kodsheiCrimson, trimY, zoneSpan, zoneSpan, 0.028, 0.22);
-    frame(wholeTop, kodsheiGold, trimY + 0.004, zoneSpan + 0.28, zoneSpan + 0.28, 0.022, 0.045);
-    frame(wholeTop, kodsheiGold, trimY + 0.004, zoneSpan - 0.28, zoneSpan - 0.28, 0.022, 0.045);
+    // The gold fillets run along both edges of the crimson band and not over it.
+    frame(wholeTop, kodsheiGold, trimY + 0.004, zoneSpan + 0.105, zoneSpan + 0.105, 0.022, 0.045);
+    frame(wholeTop, kodsheiGold, trimY + 0.004, zoneSpan - 0.455, zoneSpan - 0.455, 0.022, 0.045);
 
     // R' Yose b'R' Yehudah (Zevachim 6:1): strictly the northern half (z <= 0) of the altar top with a central E-W dividing line.
     const northHalf = section('Altar top kodshei north', 'mizbeach_haolah');
     northHalf.userData.kodsheiAltarTop = 'north_half_altar_top';
     northHalf.visible = false;
-    // North edge (z = -zoneHalf) and central E-W dividing line (z = 0)
-    for (const zLine of [-zoneHalf, 0]) {
-      box(northHalf, kodsheiCrimson, [0, trimY, zLine], [zoneSpan + 0.22, 0.028, 0.22]);
-      for (const s of sides) {
-        box(northHalf, kodsheiGold, [0, trimY + 0.004, zLine + s * 0.14], [zoneSpan + 0.32, 0.022, 0.045]);
-      }
-    }
-    // West & East edges covering strictly z ∈ [-zoneHalf, 0]
-    for (const s of sides) {
-      box(northHalf, kodsheiCrimson, [s * zoneHalf, trimY, -zoneHalf * 0.5], [0.22, 0.028, zoneHalf]);
-      for (const k of sides) {
-        box(northHalf, kodsheiGold, [s * zoneHalf + k * 0.14, trimY + 0.004, -zoneHalf * 0.5], [0.045, 0.022, zoneHalf + 0.28]);
-      }
-    }
+    // One crimson band round z ∈ [-zoneHalf, 0], with the central E-W dividing line on z = 0, between two gold fillets.
+    // The bars of each band meet end to side, so that none crosses another.
+    const band = (mat: Mat, y: number, out: number, h: number, t: number): void => {
+      const [x, z0, z1] = [zoneHalf + out, -zoneHalf - out, out];
+      for (const z of [z0, z1]) box(northHalf, mat, [0, y, z], [2 * x + t, h, t]);
+      for (const s of sides) box(northHalf, mat, [s * x, y, mid(z0, z1)], [t, h, z1 - z0 - t]);
+    };
+    band(kodsheiCrimson, trimY, 0, 0.028, 0.22);
+    for (const s of sides) band(kodsheiGold, trimY + 0.004, s * 0.14, 0.022, 0.045);
   }
   // The heap of ash in the middle (Tamid 2:2), with crumbs of charcoal that rolled down it.
   // Crumbs and flakes share the vertex-colored heap material so Tapuach batches into 1 draw call (3 -> 1).
@@ -4851,14 +4850,15 @@ function basin({ m, section, animate }: Workshop) {
     well,
     m.avneiShish,
     origin,
+    // The curb is bedded 0.02 amah in the pavement, below the sole-plates of the trestles.
     [
-      [0.58, 0],
-      [0.76, 0],
+      [0.58, -0.02],
+      [0.76, -0.02],
       [0.76, 0.58],
       [0.806, 0.633],
       [0.806, 0.754],
       [0.573, 0.754],
-      [0.573, 0],
+      [0.573, -0.02],
     ],
     36,
   );

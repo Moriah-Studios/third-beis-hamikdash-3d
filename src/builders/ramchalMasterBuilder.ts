@@ -4,11 +4,33 @@ import { AMAH, GATE } from '../data/dimensions';
 import { tagSource } from '../engine/sourceTags';
 import type { MaterialLibrary } from '../materials/textures';
 import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS, RAMCHAL_GATES, ramchalSoregBays } from '../specs/ramchalMasterPlan';
+import type { SpecPrimitive } from '../specs/schema';
 import { compileToThree } from './specCompiler';
+
+const CHEL_SIDES = { west: ['x', -1], east: ['x', 1], north: ['z', -1], south: ['z', 1] } as const;
+
+/**
+ * The plan as it is drawn. The courses of the Chel run under the outer wall and end in the planes of its two faces. Draw those
+ * edges 0.05 amah within the wall, and the curb behind the House 0.02 past the paving that it stands in. The measured plan in
+ * `RAMCHAL_334_SPEC`, which also gives the colliders, stays as it is.
+ */
+function drawn(primitive: SpecPrimitive): SpecPrimitive {
+  if (primitive.kind !== 'slab') return primitive;
+  const { bounds } = primitive;
+  const grown = ([a, b]: typeof bounds.x, atStart: number, atEnd: number): [number, number] => [Number(a) - atStart, Number(b) + atEnd];
+  if (primitive.id === 'curb') return { ...primitive, bounds: { ...bounds, z: grown(bounds.z, 0.02, 0.02) } };
+  const chel = /^(west|east|north|south)-chel-(\d)$/.exec(primitive.id);
+  if (!chel) return primitive;
+  const [axis, sign] = CHEL_SIDES[chel[1] as keyof typeof CHEL_SIDES];
+  // Only the highest course ends at the outer face. On the north and south it also ends at the corners.
+  const top = chel[2] === '2' ? -0.05 : 0;
+  const across = sign > 0 ? grown(bounds[axis], -0.05, top) : grown(bounds[axis], top, -0.05);
+  return { ...primitive, bounds: axis === 'x' ? { ...bounds, x: across } : { ...bounds, x: grown(bounds.x, top, top), z: across } };
+}
 
 export function buildRamchalMasterLayout(materials: MaterialLibrary): { group: THREE.Group; dispose(): void } {
   // The compiler batches masonry by material and instances the gallery shafts.
-  const group = compileToThree(RAMCHAL_334_SPEC, materials);
+  const group = compileToThree({ ...RAMCHAL_334_SPEC, primitives: RAMCHAL_334_SPEC.primitives.map(drawn) }, materials);
   const { eilimHeight } = RAMCHAL_MASTER_DIMS;
   const trim = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const add = (material: THREE.Material, geo: THREE.BufferGeometry) => {
@@ -49,13 +71,16 @@ export function buildRamchalMasterLayout(materials: MaterialLibrary): { group: T
       }
     }
   }
-  // Cross braces between adjacent cedar posts. Share their spacing with the spec.
+  // Cross braces between adjacent cedar posts. Share their spacing with the spec. The two of a bay lie side by side, so
+  // that they do not run through each other where they cross.
   for (const [[x0, z0], [x1, z1]] of ramchalSoregBays()) {
+    const length = Math.hypot(x1 - x0, z1 - z0);
     for (const sign of [-1, 1]) {
+      const aside = sign * 0.05 / length;
       const delta = new THREE.Vector3(x1 - x0, sign * 1.3, z1 - z0);
       add(materials.lebanonCedar, new THREE.BoxGeometry(.09, delta.length(), .09)
         .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()))
-        .translate((x0 + x1) / 2, .96, (z0 + z1) / 2));
+        .translate((x0 + x1) / 2 - (z1 - z0) * aside, .96, (z0 + z1) / 2 + (x1 - x0) * aside));
     }
   }
   const detail = new THREE.Group();
