@@ -9732,7 +9732,10 @@ function southWayDown(w: Workshop, { stairs, clear, east, thick, z: [terrace, ga
   const f = new Face(k, [0, 0, 0], EAST);
   k.slab(stone, stairs[0], east, base, -0.03, terrace, edge);
   k.slab(m.fieldstone, stairs[0], east, -0.03, 0.03, gate, edge);
-  f.cut(stone, polygon([[-edge, base], ...range(steps).flatMap((i): UV[] => [[-edge - i / 2, -(i + 1) / 2], [-edge - (i + 1) / 2, -(i + 1) / 2]]), [-foot, base]]), ...clear);
+  const slab = 0.08;
+  f.cut(stone, polygon([[-edge, base], ...range(steps).flatMap((i): UV[] => [[-edge - i / 2, -(i + 1) / 2 - slab], [-edge - (i + 1) / 2, -(i + 1) / 2 - slab]]), [-foot, base]]), ...clear);
+  // The treads have the stone of the road through the gate, and stand out a little over each riser, so that one sees the steps from below.
+  for (let i = 0; i < steps; i++) k.slab(m.fieldstone, ...clear, -(i + 1) / 2 - slab, -(i + 1) / 2, edge + i / 2, edge + (i + 1) / 2 + 0.06);
   // The parapets of the flight take in those of the old stairs, and go on along the landing.
   const fall = steps / 2;
   for (const [a, b] of [[stairs[0], clear[0]], [clear[1], stairs[1]]] as const) {
