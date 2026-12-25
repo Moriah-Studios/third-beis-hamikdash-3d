@@ -18,6 +18,7 @@ const breakdown = {
 const capped = new Set(['referrer', 'utm', 'search_zero']);
 const stories = new Set<string>(STORY_MENU.map(item => item.id));
 const journeys = new Set<string>(PLAYTHROUGH_MENU.map(item => item.id));
+const opinionIds = new Map(SHITTAH_KEYS.map(key => [key.toLowerCase(), key]));
 const ids = (str: string) => new Set(str.trim().split(/\s+/));
 
 // Only an assigned two-letter country code from Cloudflare may contribute. In
@@ -28,7 +29,7 @@ const countries = ids(`ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd 
   ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz
   na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw
   sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz
-  ua ug um us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw`);
+  ua ug um us uy uz va vc ve vg vi vn vu wf ws xk ye yt za zm zw`);
 
 // Bootstrapping the Worker must not pull in the viewer, its translations or the 3D builders.
 // The integration test compares the compact ID sets with the site's actual catalogues.
@@ -42,7 +43,7 @@ const allowed: Record<string, ReadonlySet<string>> = {
   source: SOURCE_IDS,
   story_start: stories, story_done: stories,
   playthrough_start: journeys, playthrough_done: journeys,
-  shittah_toggle: new Set(SHITTAH_KEYS.map(key => key.toLowerCase())),
+  shittah_toggle: new Set(opinionIds.keys()),
   shittah_preset: ids(`rambam_yechezkel rambam_rebbe raavad_hasagos rashi_middos tosefos_yom_tov
     gra_chazon_ish radak metzudos malbim ramchal_mishkanei_elyon tiferes_yisrael rosh_shemayah
     ramban_mishkan gra_yechezkel abarbanel_shlishi custom`),
@@ -91,6 +92,8 @@ function rollup(events: unknown[], country: string) {
     if (typeof event !== 'object' || !event) continue;
     const { kind, key, ms } = event as Record<string, unknown>;
     if (typeof kind !== 'string') continue;
+    // One page load can contribute only one visit, session and first-frame sample.
+    if ((kind === 'visit' || kind === 'session' || kind === 'boot_ms') && rows.has(kind + ':all')) continue;
     if (kind === 'boot_ms') {
       if (typeof ms === 'number' && Number.isInteger(ms) && ms > 0 && ms <= 600_000) add(kind, 'all', ms);
     } else if (kind === 'visit' || kind === 'session' || kind === 'boot_err' || kind === 'webgl_lost') {
@@ -117,12 +120,11 @@ async function ensureAnalytics(db: D1Database, now: number) {
       PRIMARY KEY (day, kind, key))`),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_analytics_daily_day_kind ON analytics_daily (day, kind)'),
   ]);
-  // Only the first writer of the day needs to scan older data. Preserve daily totals
-  // for a year. If traffic is very diverse, fold the oldest breakdowns into "other"
-  // before the table and its two indexes grow beyond the storage budget.
+  // Keep structured catalogue breakdowns intact for the full retention period.
+  // Fold only the oldest variable labels into daily totals when their budget fills.
   if (!await db.prepare('SELECT 1 FROM analytics_daily WHERE day = ? LIMIT 1').bind(day).first()) {
     await db.prepare('DELETE FROM analytics_daily WHERE day < ?').bind(utc(now - 364 * dayMs)).run();
-    const detail = "key NOT IN ('all','other') AND kind NOT IN ('device','renderer')";
+    const detail = "kind IN ('referrer','utm','search_zero') AND key <> 'other'";
     const boundary = await db.prepare(`SELECT day FROM analytics_daily WHERE ${detail}
       ORDER BY day DESC LIMIT 1 OFFSET 9000`).first<{ day: string }>();
     if (boundary) {
@@ -176,14 +178,12 @@ async function collect(request: Request, env: Env, readBody: ReadBody, ctx?: Con
   const now = Date.now();
   if (!rows.length || !withinBudget(now)) return;
   // Read the bounded body before returning. Only the database work outlives the request.
-  const dimensions = ['lang', 'device', 'renderer', 'tier', 'era'].map(field =>
-    metricKey(field, data.context?.[field]) || rows.find(row => row.kind === field)?.key || '');
-  const task = store(db, env, now, rows, country, dimensions).catch(() => {});
+  const task = store(db, env, now, rows).catch(() => {});
   if (ctx) ctx.waitUntil(task);
   else await task;
 }
 
-async function store(db: D1Database, env: Env, now: number, rows: Counter[], country: string, dimensions: string[]) {
+async function store(db: D1Database, env: Env, now: number, rows: Counter[]) {
   await ensureAnalytics(db, now);
   const day = utc(now);
   const result = await db.batch<{ key: string }>(rows.map(({ kind, key, count, sumMs }) =>
@@ -192,9 +192,10 @@ async function store(db: D1Database, env: Env, now: number, rows: Counter[], cou
       ON CONFLICT(day,kind,key) DO UPDATE SET count=count+excluded.count,sum_ms=sum_ms+excluded.sum_ms
       RETURNING key`).bind(day, kind, key, count, sumMs)));
   if (env.ANALYTICS) {
+    // Mirror each bounded counter individually. Never attach other dimensions from its request.
     rows.forEach(({ kind, count, sumMs }, i) => {
       const key = result[i].results[0].key;
-      env.ANALYTICS?.writeDataPoint({ indexes: [kind], blobs: [kind, key, country, ...dimensions], doubles: [count, sumMs] });
+      env.ANALYTICS?.writeDataPoint({ indexes: [kind], blobs: [kind, key], doubles: [count, sumMs] });
     });
   }
 }
@@ -239,7 +240,10 @@ export function analyticsReport({ rows, dates }: Awaited<ReturnType<typeof analy
     }
   }
   const ranked = Object.fromEntries(Object.entries(breakdown).map(([kind, name]) => {
-    const entries = Array.from(totals.get(kind) ?? [], ([key, count]) => ({ key, count }));
+    // Restore the catalogue's word boundaries for display while storage stays lowercase.
+    const entries = Array.from(totals.get(kind) ?? [], ([key, count]) => ({
+      key: kind === 'shittah_toggle' ? opinionIds.get(key) ?? key : key, count,
+    }));
     entries.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
     // Keep complete pairs and funnels in the same response, even for less common journeys.
     return [name, kind.startsWith('playthrough_') || kind.startsWith('story_') ? entries : entries.slice(0, 20)];

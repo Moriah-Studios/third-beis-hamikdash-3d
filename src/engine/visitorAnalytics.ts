@@ -49,9 +49,13 @@ export function visitorKey(kind: string, raw: unknown): string {
   }
   if (kind === 'referrer') {
     // Discard usernames, paths, ports, IP literals, subdomains and opaque/token-like labels.
-    const host = value.split('.');
-    if (host.length < 2 || !/^[a-z]{2,12}$/.test(host.at(-1)!) ||
-        !host.every(label => /^[a-z][a-z0-9-]{0,23}$/.test(label) && !/\d{5}|--/.test(label))) return '';
+    const name = value.replace(/\.$/, '');
+    if (/(^|\.)(local|internal|localhost|lan|home\.arpa)$/.test(name)) return '';
+    const host = name.split('.');
+    const punycode = /^xn--[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+    if (host.length < 2 || !(/^[a-z]{2,24}$/.test(host.at(-1)!) || punycode.test(host.at(-1)!))) return '';
+    if (!host.every(label => punycode.test(label) ||
+      (/^[a-z0-9](?:[a-z0-9-]{0,22}[a-z0-9])?$/.test(label) && !/\d{5}|--/.test(label)))) return '';
     const domain = host.slice(-(/^(?:co|com|org|net|ac|edu|gov)\.[a-z]{2}$/.test(host.slice(-2).join('.')) ? 3 : 2)).join('.');
     return domain === 'mikdash.app' ? '' : domain;
   }
@@ -66,11 +70,9 @@ function optedOut(forceAutomation: boolean): boolean {
 }
 
 function send(body: Blob): void {
+  // Beacon always sends same-origin cookies. Keepalive fetch lets us omit even a sign-in cookie.
   try {
-    if (navigator.sendBeacon?.('/api/t', body)) return;
-  } catch { /* Some browsers reject beacons when going offline. */ }
-  try {
-    void fetch('/api/t', { method: 'POST', body, keepalive: true, credentials: 'omit', referrerPolicy: 'origin' })
+    void fetch('/api/t', { method: 'POST', body, keepalive: true, credentials: 'omit', referrerPolicy: 'origin', mode: 'same-origin' })
       .catch(() => {});
   } catch { /* Delivery is best effort. */ }
 }
@@ -91,7 +93,7 @@ interface Frame {
 export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Track | undefined {
   if (optedOut(forceAutomation)) return;
   const shortEdge = Math.min(window.innerWidth, window.innerHeight);
-  const context: Record<Dimension, string> = {
+  const initial: Record<Dimension, string> = {
     lang: frame.lang, renderer: frame.renderer, tier: frame.tier, era: frame.era,
     device: shortEdge < 600 ? 'phone' : shortEdge < 1024 && navigator.maxTouchPoints > 0 ? 'tablet' : 'desktop',
   };
@@ -99,7 +101,7 @@ export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Tr
   const flush = () => {
     while (queue.length) {
       let size = Math.min(25, queue.length);
-      const batch = () => new Blob([JSON.stringify({ context, events: queue.slice(0, size) })], { type: 'text/plain' });
+      const batch = () => new Blob([JSON.stringify({ events: queue.slice(0, size) })], { type: 'text/plain' });
       let body = batch();
       while (body.size > 4096 && size > 1) { size = Math.floor(size / 2); body = batch(); }
       queue.splice(0, size);
@@ -113,7 +115,6 @@ export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Tr
       if (!key || step === key) return;
       step = key;
     }
-    if (key && (kind === 'era' || kind === 'lang' || kind === 'tier')) context[kind] = key;
     if (kind === 'utm' || kind === 'referrer' || kind === 'search_zero') {
       key = visitorKey(kind, key);
       if (!key) return;
@@ -129,7 +130,7 @@ export function startVisitorAnalytics(frame: Frame, forceAutomation = false): Tr
       track('session');
     }
   } catch { /* Storage denied. Count visits only. */ }
-  for (const kind of Object.keys(context) as Dimension[]) track(kind, context[kind]);
+  for (const kind of Object.keys(initial) as Dimension[]) track(kind, initial[kind]);
   queue.push({ kind: 'boot_ms', ms: Math.round(frame.bootMs) });
   try {
     const ref = new URL(document.referrer);

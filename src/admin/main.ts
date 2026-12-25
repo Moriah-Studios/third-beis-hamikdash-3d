@@ -1372,7 +1372,8 @@ function visitsChart(days: TrafficDay[]): HTMLElement {
   );
 }
 
-const labelOf = (key: string) => key.replaceAll('_', ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
+const labelOf = (key: string) => key.replaceAll('_', ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  .replace(/\b[a-z]/g, c => c.toUpperCase());
 function engagementCard(title: string, starts: Rank[], finishes: Rank[], steps?: Rank[]): HTMLElement {
   const keys = [...new Set([...starts, ...finishes].map(r => r.key))].slice(0, 10);
   const count = (list: Rank[], key: string) => list.find(r => r.key === key)?.count ?? 0;

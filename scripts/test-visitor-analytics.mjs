@@ -1,6 +1,8 @@
-/** Run with node scripts/test-visitor-analytics.mjs. No production services or browser required. */
+/** Run with node scripts/test-visitor-analytics.mjs. Add --playwright after building dist to exercise real chunk filtering. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'vite';
 import { withGlobals } from './test-native-app.mjs';
@@ -48,6 +50,13 @@ async function testWorker() {
   for (const [kind, keys] of Object.entries({
     vessel: PASSPORT_KEILIM_IDS, avodah: [...SEQUENCE_IDS, ...FESTIVAL_IDS], shittah_preset: SHITTAH_PRESETS.map(p => p.id),
   })) for (const key of keys) assert.equal(metricKey(kind, key), key, kind + ' ' + key);
+  for (const host of ['123school.org', '3d.example.edu', 'xn--bcher-kva.de', 'museum.xn--p1ai']) {
+    assert.equal(metricKey('referrer', host), host.split('.').slice(-2).join('.'));
+  }
+  for (const host of ['school.local', 'school.internal', 'a.b.localhost', 'school.lan', 'home.arpa', 'school.home.arpa.',
+    'localhost', '127.0.0.1', '[::1]', 'bad--token.example', '192.168.99.1', 'www.mikdash.app']) {
+    assert.equal(metricKey('referrer', host), '', host);
+  }
 
   for (const file of fs.readdirSync('migrations').filter(name => name.endsWith('.sql') && name < '0011').sort()) {
     db.exec(fs.readFileSync('migrations/' + file, 'utf8'));
@@ -86,7 +95,7 @@ async function testWorker() {
   const pending = [];
   await post({ events: [
     visit, { kind: 'session' }, { kind: 'lang', key: ' HE ' }, { kind: 'country', key: 'us' },
-    { kind: 'boot_ms', ms: 1100 }, { kind: 'boot_ms', ms: 1300 }, { kind: 'boot_ms', ms: -5 },
+    { kind: 'boot_ms', ms: -5 }, { kind: 'boot_ms', ms: 1100 }, { kind: 'boot_ms', ms: 1300 },
     { kind: 'boot_err', key: 'sensitive error' }, { kind: 'webgl_lost' }, { kind: 'era', key: 'mishkan' },
     { kind: 'story_start', key: 'mishkan_betzalel' }, { kind: 'playthrough_step', key: 'oleh_regel_pesach:2' },
     { kind: 'referrer', key: ' WWW.Example.org ' }, { kind: 'utm', key: 'newsletter/email/winter' },
@@ -100,8 +109,9 @@ async function testWorker() {
   assert.equal(pending.length, 1);
   await Promise.all(pending);
   assert.deepEqual(points.find(p => p.indexes[0] === 'boot_ms'), {
-    indexes: ['boot_ms'], blobs: ['boot_ms', 'all', 'il', 'he', 'phone', 'webgpu', 'medium', 'mishkan'], doubles: [2, 2400],
+    indexes: ['boot_ms'], blobs: ['boot_ms', 'all'], doubles: [1, 1100],
   });
+  assert.ok(points.every(p => p.blobs.length === 2 && p.doubles.length === 2 && p.indexes.length === 1));
   delete env.ANALYTICS;
   const rows = () => db.prepare('SELECT * FROM analytics_daily ORDER BY kind,key').all();
   assert.doesNotMatch(JSON.stringify([rows(), points]), /@|192\.0|private|token|salt|Bearer|eyJ|alice|Fake|attack|foo|sensitive/i);
@@ -112,11 +122,12 @@ async function testWorker() {
   db.exec(migration);
   db.exec(migration);
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name='idx_analytics_daily_day_kind'").get());
-  const raw = JSON.stringify([visit, { kind: 'boot_ms', ms: 600 }]);
+  const raw = JSON.stringify([visit, visit, { kind: 'session' }, { kind: 'session' }, { kind: 'boot_ms', ms: 600 },
+    { kind: 'shittah_toggle', key: 'keveshDirection' }, { kind: 'shittah_toggle', key: 'keveshDirection' }]);
   const sameOrigin = noOrigin();
   sameOrigin.headers.set('Sec-Fetch-Site', 'same-origin');
   await worker.fetch(sameOrigin, env);
-  await post(raw.padEnd(4096), {}, 'ZZ');
+  await post(raw.padEnd(4096), {}, 'XK');
   await post(raw.padEnd(4097));
 
   const terms = ['ark','temple','menorah','gold','altar','templemount','red','heifer','temples','incense','walk','map','steps','tunnel','priest','priests'];
@@ -162,10 +173,11 @@ async function testWorker() {
   const json = await res.json();
   assert.equal(json.daily.length, 7);
   assert.deepEqual(json.daily.at(-1), {
-    day: day(0), visits: 3, sessions: 1, bootSamples: 3, bootMsAvg: 1000, bootErrors: 1, webglLost: 1,
+    day: day(0), visits: 3, sessions: 2, bootSamples: 2, bootMsAvg: 850, bootErrors: 1, webglLost: 1,
   });
-  assert.equal(json.bootMsAvg, 1250, 'load time is weighted by samples, not days');
-  assert.deepEqual(json.countries, [{ key: 'il', count: 1 }]);
+  assert.equal(json.bootMsAvg, 1233, 'load time is weighted by samples, not days');
+  assert.deepEqual(json.countries, [{ key: 'il', count: 1 }, { key: 'xk', count: 1 }]);
+  assert.deepEqual(json.shittahToggles, [{ key: 'keveshDirection', count: 2 }]);
   assert.deepEqual(json.eras, [{ key: 'mishkan', count: 1 }]);
   assert.deepEqual(json.languages, [{ key: 'he', count: 1 }]);
   assert.deepEqual(json.storiesStarted, [{ key: 'mishkan_betzalel', count: 1 }]);
@@ -177,13 +189,14 @@ async function testWorker() {
   assert.match(csv.headers.get('Content-Disposition'), /attachment;.*30d.csv/);
   const text = await csv.text();
   assert.match(text, /search_zero,'=1\+2,1,0/);
-  assert.match(text, /boot_ms,all,3,3000/);
+  assert.match(text, /boot_ms,all,2,1700/);
 
   // Simulate a fresh isolate at the start of the next UTC day.
   db.prepare('UPDATE analytics_daily SET day=? WHERE day=?').run(day(2), day(0));
   insert.run(day(366), 'visit', 'all', 100, 0);
   env.DB = d1();
-  await post([visit]);
+  await post([visit], {}, 'ZZ');
+  assert.ok(!rows().some(row => row.key === 'zz'));
   assert.ok(!rows().some(row => row.day === day(366)));
   const original = Date.now;
   const fixed = original();
@@ -198,13 +211,17 @@ async function testWorker() {
   db.exec('DELETE FROM analytics_daily');
   const size = () => db.prepare('SELECT page_size * (page_count - freelist_count) AS bytes FROM pragma_page_size(), pragma_page_count(), pragma_freelist_count()').get().bytes;
   const baseline = size();
-  const parts = ['country','referrer','utm','lang','tier','era','story_start','story_done','playthrough_start',
-    'playthrough_step','playthrough_done','avodah','vessel','shittah_preset','shittah_toggle','source','mode','search_zero'];
+  const structured = {
+    country: 'il', lang: 'en', tier: 'high', era: 'mishkan', story_start: 'mishkan_betzalel', story_done: 'mishkan_betzalel',
+    playthrough_start: 'oleh_regel_pesach', playthrough_step: 'oleh_regel_pesach:1', playthrough_done: 'oleh_regel_pesach',
+    avodah: 'tamid', vessel: 'menorah', shittah_preset: 'rashi_middos', shittah_toggle: 'keveshdirection', source: 'aron', mode: 'walk',
+  };
   db.exec('BEGIN');
   for (let i = 364; i > 0; i--) {
     const date = day(i);
     for (const kind of ['visit', 'session', 'boot_err', 'webgl_lost', 'boot_ms']) insert.run(date, kind, 'all', 100, 0);
-    for (const kind of parts) insert.run(date, kind, 'other', 100, 0);
+    for (const [kind, key] of Object.entries(structured)) insert.run(date, kind, key, 100, 0);
+    for (const kind of ['referrer', 'utm', 'search_zero']) insert.run(date, kind, 'other', 100, 0);
     for (const key of ['phone', 'tablet', 'desktop']) insert.run(date, 'device', key, 100, 0);
     for (const key of ['webgl2', 'webgpu', 'blood']) insert.run(date, 'renderer', key, 100, 0);
     if (i <= 50) for (let k = 0; k < 199; k++) insert.run(date, 'utm', String(k).padStart(64, 'x'), 1, 0);
@@ -213,6 +230,9 @@ async function testWorker() {
   const year = await analyticsRows(d1(), 90);
   assert.equal(year.rows.find(r => r.day === day(50) && r.kind === 'utm').count, 299, 'old details compacted without losing totals');
   assert.equal(year.rows.find(r => r.day === day(50) && r.kind === 'device' && r.key === 'phone').count, 100);
+  for (const [kind, key] of Object.entries(structured)) {
+    assert.equal(year.rows.filter(r => r.kind === kind && r.key === key).length, 89, 'preserve ' + kind);
+  }
   assert.ok(size() - baseline < 5_000_000);
   console.log('PASS burst limit and simulated annual SQLite footprint:', size() - baseline, 'bytes');
   console.log('PASS Worker ingestion, Analytics Engine, caps, auth, daily rollups, CSV, retention and schema');
@@ -228,13 +248,19 @@ async function testCollector() {
     clearInterval(id) { timers.delete(id); }, clearTimeout() {},
   });
   const doc = Object.assign(new EventTarget(), { referrer: 'https://school.org/path?secret=token', querySelector: () => null });
-  const nav = { sendBeacon(url, blob) { assert.equal(url, '/api/t'); sent.push(blob); return true; } };
+  let beacons = 0;
+  const nav = { sendBeacon() { beacons++; return true; } };
+  const requests = [];
   const location = new URL(site);
   await withGlobals({
     navigator: nav, location, document: doc, window: win,
     sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     MutationObserver: class { disconnect() {} },
-    fetch: async (url, opts) => { assert.equal(url, '/api/t'); assert.ok(opts.keepalive); sent.push(opts.body); throw Error('offline'); },
+    fetch: async (url, opts) => {
+      requests.push({ url, opts });
+      sent.push(opts.body);
+      throw Error('offline');
+    },
   }, async () => {
     const hide = () => win.dispatchEvent(new Event('pagehide'));
     for (const [key, value] of [['doNotTrack', '1'], ['globalPrivacyControl', true], ['webdriver', true]]) {
@@ -277,19 +303,79 @@ async function testCollector() {
     hide();
     assert.equal(timers.size, 0);
     nav.webdriver = false;
-    nav.sendBeacon = () => false;
     startVisitorAnalytics(frame);
     hide();
     assert.equal(sent.length, 4);
     assert.doesNotMatch(await sent[3].text(), /session/);
     reportBootError();
     assert.match(await sent[4].text(), /boot_err/);
+    assert.equal(beacons, 0, 'never send sign-in cookies via beacon');
+    for (const { url, opts } of requests) {
+      assert.equal(url, '/api/t');
+      assert.equal(opts.method, 'POST');
+      assert.equal(opts.keepalive, true);
+      assert.equal(opts.credentials, 'omit');
+      assert.equal(opts.mode, 'same-origin');
+    }
     for (const blob of sent) {
       assert.ok(blob.size <= 4096);
-      assert.ok(JSON.parse(await blob.text()).events.length <= 25);
+      const payload = JSON.parse(await blob.text());
+      assert.deepEqual(Object.keys(payload), ['events']);
+      assert.ok(payload.events.length <= 25);
     }
   });
   console.log('PASS privacy signals, session marker, batching, pagehide, visibility, network failure and boot errors');
+}
+
+async function testBlockedChunk() {
+  const installed = join(homedir(), '.local/share/mise/installs/npm-playwright/latest/node_modules/playwright/index.mjs');
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || (fs.existsSync(installed) ? installed : 'playwright'));
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
+  try {
+    for (const optOut of [false, true]) {
+      const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 640, height: 400 } });
+      page.setDefaultTimeout(180_000);
+      let loads = 0, documents = 0, blocked = 0;
+      const errors = [];
+      page.on('load', () => loads++);
+      page.on('pageerror', error => errors.push(error.message));
+      await page.addInitScript(dnt => {
+        Object.defineProperty(navigator, 'webdriver', { value: false });
+        Object.defineProperty(navigator, 'doNotTrack', { value: dnt ? '1' : null });
+        window.preloadFailures = [];
+        window.addEventListener('vite:preloadError', event => window.preloadFailures.push(event.payload.message));
+      }, optOut);
+      // Fulfil every request locally, including the document. No external host or live Worker is contacted.
+      await page.route('**/*', route => {
+        const request = route.request();
+        const { origin, pathname } = new URL(request.url());
+        if (origin !== site) return route.abort();
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++;
+        if (/\/visitorAnalytics[^/]*\.js$/.test(pathname)) {
+          blocked++;
+          return route.abort('blockedbyclient');
+        }
+        if (pathname === '/auth/me') return route.fulfill({ json: { ok: true, signedIn: false, user: null } });
+        const path = join('dist', pathname === '/' ? 'index.html' : pathname);
+        return fs.existsSync(path) && fs.statSync(path).isFile() ? route.fulfill({ path }) : route.fulfill({ status: 404 });
+      });
+      await page.goto(site + '/?q=ultra_low&era=mishkan&live=0&renderer=webgl2');
+      await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
+      await page.evaluate(() => window.__TEMPLE_APP__.ready);
+      if (!optOut) await page.waitForFunction(() => window.preloadFailures.length > 0);
+      await page.waitForTimeout(1000);
+      const failures = await page.evaluate(() => window.preloadFailures);
+      assert.equal(documents, 1, 'no reload navigation');
+      assert.equal(loads, 1, 'exactly one page load');
+      assert.equal(blocked, optOut ? 0 : 1, 'DNT must prevent the import itself');
+      if (!optOut) assert.match(failures[0], /visitorAnalytics-[\w-]+\.js/);
+      else assert.deepEqual(failures, []);
+      assert.deepEqual(errors, []);
+      assert.ok(await page.evaluate(() => window.__TEMPLE_APP__.getStats().triangles > 0));
+      console.log('PASS Playwright', optOut ? 'DNT' : failures[0], { loads, documents, blocked });
+      await page.close();
+    }
+  } finally { await browser.close(); }
 }
 
 try {
@@ -299,3 +385,4 @@ try {
   await vite.close();
   db.close();
 }
+if (process.argv.includes('--playwright')) await testBlockedChunk();

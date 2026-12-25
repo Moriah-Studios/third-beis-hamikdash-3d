@@ -38,9 +38,9 @@ if (import.meta.hot && stopConsoleCapture) import.meta.hot.dispose(stopConsoleCa
 // Recover once if an open tab requests a lazy chunk purged by a newer service worker deploy.
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
-    // Optional era transition veil degrades gracefully without reloading an active session or boot.
+    // Optional chunks can be filtered by the network. Leave the viewer running.
     const preloadMsg = String((event as { payload?: { message?: unknown } }).payload?.message ?? '');
-    if (preloadMsg.includes('eraTransitionVeil')) {
+    if (preloadMsg.includes('eraTransitionVeil') || preloadMsg.includes('visitorAnalytics')) {
       event.preventDefault();
       return;
     }
@@ -343,6 +343,9 @@ const startShiur = Boolean(window.location.hash) && await import('./data/lessonS
   .then(({ hasShiurHash }) => hasShiurHash(window.location.hash))
   .catch(() => false);
 const deterministic = params.get('deterministic') === '1';
+const countUsage = import.meta.env.MODE !== 'native' && !navigator.webdriver && navigator.doNotTrack !== '1'
+  && !(navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl
+  && !['deterministic', 'test', 'capture'].some(flag => params.getAll(flag).includes('1'));
 const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const autoplay = params.has('autoplay') ? params.get('autoplay') !== '0' : !prefersReducedMotion;
 const startTime = Number(params.get('t') ?? 0) || 0;
@@ -1791,7 +1794,7 @@ async function boot(): Promise<Temple> {
   // A shared story or vessel may open before the first draw. Only catalogue IDs wait here.
   type Track = import('./engine/visitorAnalytics').Track;
   const early: Parameters<Track>[] = [];
-  let track: Track | undefined = (...event) => { if (early.length < 25) early.push(event); };
+  let track: Track | undefined = countUsage ? (...event) => { if (early.length < 25) early.push(event); } : undefined;
   // Exact capture runs the modules in one fixed order. Any other start goes on while these load.
   if (deterministic) await loadInterface();
   else void loadInterface().catch(() => {});
@@ -8184,7 +8187,7 @@ async function boot(): Promise<Temple> {
   } else {
     draw(deterministic);
   }
-  if (!deterministic && import.meta.env.MODE !== 'native') {
+  if (countUsage) {
     const bootMs = performance.now();
     void import('./engine/visitorAnalytics').then(({ startVisitorAnalytics }) => {
       if (loopListeners.signal.aborted) return;
@@ -8193,7 +8196,7 @@ async function boot(): Promise<Temple> {
       for (const event of early) track?.(...event);
       early.length = 0;
     }).catch(() => { track = undefined; });
-  } else track = undefined;
+  }
   if (deferVessels) {
     const hydrate = (): void => { void ensureVesselsBuilt().catch((error: unknown) => console.error(error)); };
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(hydrate, { timeout: 200 });
@@ -9078,7 +9081,7 @@ const startBoot = (): Promise<void> => {
     (error: unknown) => {
       clearSlowLoaderPrompt();
       document.body.classList.add('is-failed');
-      if (!deterministic && import.meta.env.MODE !== 'native') {
+      if (countUsage) {
         void import('./engine/visitorAnalytics').then(m => m.reportBootError()).catch(() => {});
       }
       const rawMsg = error instanceof Error ? error.message : String(error);
