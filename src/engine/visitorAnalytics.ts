@@ -50,7 +50,7 @@ export function visitorKey(kind: string, raw: unknown): string {
   if (kind === 'referrer') {
     // Discard usernames, paths, ports, IP literals, subdomains and opaque/token-like labels.
     const name = value.replace(/\.$/, '');
-    if (/(^|\.)(local|internal|localhost|lan|home\.arpa)$/.test(name)) return '';
+    if (/(^|\.)(local|internal|localhost|lan|home\.arpa|corp|home|localdomain|intranet|test|onion)$/.test(name)) return '';
     const host = name.split('.');
     const punycode = /^xn--[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
     if (host.length < 2 || !(/^[a-z]{2,24}$/.test(host.at(-1)!) || punycode.test(host.at(-1)!))) return '';

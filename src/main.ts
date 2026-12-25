@@ -35,12 +35,19 @@ import { installConsoleCapture } from './engine/consoleCapture';
 const stopConsoleCapture = typeof window !== 'undefined' ? installConsoleCapture(window, console) : undefined;
 if (import.meta.hot && stopConsoleCapture) import.meta.hot.dispose(stopConsoleCapture);
 
+// WebKit can report a failed import without naming the chunk. Optional loads can overlap.
+let pendingOptionalImports = 0;
+function optionalImport<T>(load: () => Promise<T>): Promise<T> {
+  pendingOptionalImports++;
+  return load().finally(() => { pendingOptionalImports--; });
+}
+
 // Recover once if an open tab requests a lazy chunk purged by a newer service worker deploy.
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
     // Optional chunks can be filtered by the network. Leave the viewer running.
     const preloadMsg = String((event as { payload?: { message?: unknown } }).payload?.message ?? '');
-    if (preloadMsg.includes('eraTransitionVeil') || preloadMsg.includes('visitorAnalytics')) {
+    if (pendingOptionalImports > 0 || preloadMsg.includes('eraTransitionVeil') || preloadMsg.includes('visitorAnalytics')) {
       event.preventDefault();
       return;
     }
@@ -2573,7 +2580,7 @@ async function boot(): Promise<Temple> {
   const loadEraTransitionVeil = (): Promise<EraVeilFactory | null> => {
     if (createEraTransitionVeilFn) return Promise.resolve(createEraTransitionVeilFn);
     if (eraVeilLoadPromise) return eraVeilLoadPromise;
-    eraVeilLoadPromise = import('./ui/eraTransitionVeil')
+    eraVeilLoadPromise = optionalImport(() => import('./ui/eraTransitionVeil'))
       .then((mod) => {
         createEraTransitionVeilFn = mod.createEraTransitionVeil;
         return createEraTransitionVeilFn;
@@ -2968,6 +2975,7 @@ async function boot(): Promise<Temple> {
 
   // A pending first import can span several clicks. Only roll back to an era that actually built.
   let builtEra: TempleEraId = era;
+  let lastTrackedEra: TempleEraId = startEra; // The collector counts the opening era itself.
   let deferredEraUi = false;
   let pendingVrPrevEra: TempleEraId | null = null;
   let syncHudAfterEra: (() => void) | undefined;
@@ -2978,7 +2986,10 @@ async function boot(): Promise<Temple> {
   const settleEra = (): void => {
     if (builtEra !== era) {
       recordEraVisited(era);
-      track?.('era', era);
+      if (era !== lastTrackedEra) {
+        lastTrackedEra = era;
+        track?.('era', era);
+      }
     }
     builtEra = era;
     if (!deferredEraUi) return;
@@ -8189,7 +8200,7 @@ async function boot(): Promise<Temple> {
   }
   if (countUsage) {
     const bootMs = performance.now();
-    void import('./engine/visitorAnalytics').then(({ startVisitorAnalytics }) => {
+    void optionalImport(() => import('./engine/visitorAnalytics')).then(({ startVisitorAnalytics }) => {
       if (loopListeners.signal.aborted) return;
       const renderer = readLoaderBloodMode() !== 'off' ? 'blood' : engine.activeBackend;
       track = startVisitorAnalytics({ lang, renderer, tier: engine.quality, era: startEra, bootMs });
@@ -9082,7 +9093,7 @@ const startBoot = (): Promise<void> => {
       clearSlowLoaderPrompt();
       document.body.classList.add('is-failed');
       if (countUsage) {
-        void import('./engine/visitorAnalytics').then(m => m.reportBootError()).catch(() => {});
+        void optionalImport(() => import('./engine/visitorAnalytics')).then(m => m.reportBootError()).catch(() => {});
       }
       const rawMsg = error instanceof Error ? error.message : String(error);
       const isWebGlErr = /WebGL context/i.test(rawMsg);

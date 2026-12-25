@@ -129,7 +129,7 @@ function offlineManifest(): Plugin {
       }
       for (const [fileName, item] of Object.entries(bundle)) {
         if (fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'admin.html' || fileName === 'offline-manifest.json') continue;
-        if (translateOnly.has(fileName) || /(?:^|\/)(?:translate|review|admin)(?:[-./]|$)/i.test(fileName)) continue;
+        if (translateOnly.has(fileName) || /(?:^|\/)(?:translate|review|admin|visitorAnalytics)(?:[-./]|$)/i.test(fileName)) continue;
         if (fileName.startsWith('textures/') && /-(?:512|1024)\.webp$/i.test(fileName)) {
           emittedMobileTex.set(fileName.replace(/-(?:512|1024)\.webp$/i, '.webp'), fileName);
           continue;

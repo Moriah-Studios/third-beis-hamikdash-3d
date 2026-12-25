@@ -54,6 +54,7 @@ async function testWorker() {
     assert.equal(metricKey('referrer', host), host.split('.').slice(-2).join('.'));
   }
   for (const host of ['school.local', 'school.internal', 'a.b.localhost', 'school.lan', 'home.arpa', 'school.home.arpa.',
+    'staff.school.corp', 'school.home', 'SCHOOL.LOCALDOMAIN.', 'school.intranet', 'school.test', 'school.onion',
     'localhost', '127.0.0.1', '[::1]', 'bad--token.example', '192.168.99.1', 'www.mikdash.app']) {
     assert.equal(metricKey('referrer', host), '', host);
   }
@@ -332,19 +333,28 @@ async function testBlockedChunk() {
   const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || (fs.existsSync(installed) ? installed : 'playwright'));
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
   try {
-    for (const optOut of [false, true]) {
+    for (const scenario of ['blocked', 'dnt', 'online']) {
       const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 640, height: 400 } });
       page.setDefaultTimeout(180_000);
-      let loads = 0, documents = 0, blocked = 0;
-      const errors = [];
+      let loads = 0, documents = 0, imports = 0;
+      const errors = [], eras = [];
       page.on('load', () => loads++);
       page.on('pageerror', error => errors.push(error.message));
       await page.addInitScript(dnt => {
         Object.defineProperty(navigator, 'webdriver', { value: false });
         Object.defineProperty(navigator, 'doNotTrack', { value: dnt ? '1' : null });
         window.preloadFailures = [];
-        window.addEventListener('vite:preloadError', event => window.preloadFailures.push(event.payload.message));
-      }, optOut);
+        window.addEventListener('vite:preloadError', event => {
+          window.preloadFailures.push(event.payload.message);
+          if (event.payload.message.includes('visitorAnalytics')) {
+            // Dispatch WebKit's filename-free variant while Vite is still handling the failed import.
+            const generic = new Event('vite:preloadError', { cancelable: true });
+            generic.payload = new TypeError('Importing a module script failed.');
+            window.dispatchEvent(generic);
+            window.genericPrevented = generic.defaultPrevented;
+          }
+        });
+      }, scenario === 'dnt');
       // Fulfil every request locally, including the document. No external host or live Worker is contacted.
       await page.route('**/*', route => {
         const request = route.request();
@@ -352,8 +362,12 @@ async function testBlockedChunk() {
         if (origin !== site) return route.abort();
         if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++;
         if (/\/visitorAnalytics[^/]*\.js$/.test(pathname)) {
-          blocked++;
-          return route.abort('blockedbyclient');
+          imports++;
+          if (scenario === 'blocked') return route.abort('blockedbyclient');
+        }
+        if (pathname === '/api/t') {
+          for (const event of request.postDataJSON().events) if (event.kind === 'era') eras.push(event.key);
+          return route.fulfill({ status: 204 });
         }
         if (pathname === '/auth/me') return route.fulfill({ json: { ok: true, signedIn: false, user: null } });
         const path = join('dist', pathname === '/' ? 'index.html' : pathname);
@@ -362,17 +376,30 @@ async function testBlockedChunk() {
       await page.goto(site + '/?q=ultra_low&era=mishkan&live=0&renderer=webgl2');
       await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
       await page.evaluate(() => window.__TEMPLE_APP__.ready);
-      if (!optOut) await page.waitForFunction(() => window.preloadFailures.length > 0);
+      if (scenario === 'blocked') await page.waitForFunction(() => window.preloadFailures.length > 0);
+      if (scenario === 'online') {
+        await page.waitForFunction(() => sessionStorage.getItem('mikdash_s') === '1');
+        await page.evaluate(async () => {
+          await window.__TEMPLE_APP__.setEra('shiloh');
+          await window.__TEMPLE_APP__.setEra('mishkan');
+          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        });
+      }
       await page.waitForTimeout(1000);
       const failures = await page.evaluate(() => window.preloadFailures);
       assert.equal(documents, 1, 'no reload navigation');
       assert.equal(loads, 1, 'exactly one page load');
-      assert.equal(blocked, optOut ? 0 : 1, 'DNT must prevent the import itself');
-      if (!optOut) assert.match(failures[0], /visitorAnalytics-[\w-]+\.js/);
-      else assert.deepEqual(failures, []);
+      assert.equal(imports, scenario === 'dnt' ? 0 : 1, 'DNT must prevent the import itself');
+      if (scenario === 'blocked') {
+        assert.match(failures[0], /visitorAnalytics-[\w-]+\.js/);
+        assert.equal(failures[1], 'Importing a module script failed.');
+        assert.equal(await page.evaluate(() => window.genericPrevented), true);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('mikdash-preload-reload-ts')), null);
+      } else assert.deepEqual(failures, []);
+      assert.deepEqual(eras, scenario === 'online' ? ['mishkan', 'shiloh', 'mishkan'] : []);
       assert.deepEqual(errors, []);
       assert.ok(await page.evaluate(() => window.__TEMPLE_APP__.getStats().triangles > 0));
-      console.log('PASS Playwright', optOut ? 'DNT' : failures[0], { loads, documents, blocked });
+      console.log('PASS Playwright', scenario, { loads, documents, imports, failures, eras });
       await page.close();
     }
   } finally { await browser.close(); }

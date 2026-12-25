@@ -20,6 +20,7 @@ const MANIFEST = 'offline-manifest.json';
 export const LEFT_OUT = [
   { pattern: /^wasm\/mikdash-blood\.wasm$/, why: 'optional experimental ?blood=1 WebAssembly kernel (lazy-loaded on demand)' },
   { pattern: /^assets\/(?:admin|translate|review)-[\w-]+\.(?:js|css)$/, why: 'staff pages need the network' },
+  { pattern: /^assets\/visitorAnalytics-[\w-]+\.js$/, why: 'optional usage counters require a network connection' },
   { pattern: /\.map$/, why: 'source map' },
   { pattern: /^sw\.js$/, why: 'the browser stores the service worker itself' },
   { pattern: /^offline-manifest\.json$/, why: 'the list itself, stored by the service worker' },
