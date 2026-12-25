@@ -1618,7 +1618,7 @@ export class VisibilitySet {
     if (this.cutaway || !item.subterranean) return false;
     const { eye } = this;
     if (item.subterranean === 'huldah') {
-      return eye.y > item.box.max.y + 3.0 && distXZToBox(eye, item.box) > 12;
+      return eye.y > item.box.max.y + 3.0 && distXZToBox(eye, item.box) > 12 && !this.portalGraph.looksIntoHuldah(eye, item.box);
     }
     const stairX = SCALE_PIVOT_METERS[0] * (1 - this.amahScale) + amah(MOKED_STAIR.x) * this.amahScale;
     const stairZ = amah(MOKED_STAIR.z) * this.amahScale;
@@ -2220,6 +2220,8 @@ function classifySanctuaryInterior(object: THREE.Object3D): boolean {
 
 function classifySubterranean(object: THREE.Object3D): 'huldah' | 'moked' | undefined {
   for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    // The stairs of the shaft are open to the sky, and belong to the court above.
+    if (at.name === 'Huldah Double Gate open stair' || at.name === 'Huldah Triple Gate open stair') return undefined;
     if (at.name === 'Huldah Double Gate interior' || at.name === 'Huldah Triple Gate interior') return 'huldah';
     const sid = at.userData?.sourceId;
     if (sid === 'moked_mikveh_tunnel' || sid === 'sheni_beis_hatevilah') return 'moked';

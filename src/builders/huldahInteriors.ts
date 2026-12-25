@@ -231,6 +231,8 @@ export function huldahLayout(existing: boolean, bays: GateBays) {
 
 type Layout = ReturnType<typeof huldahLayout>;
 const COLUMN_FOOT = 0.99;
+/** The treads of the open stair go on this far under the vault, in metres, so that no one who looks down from the court sees their end. */
+const OPEN_STAIR_REACH = 6;
 
 function archHeight(unitX: number): number {
   return Math.sqrt(Math.max(0, 1 - unitX * unitX));
@@ -636,9 +638,14 @@ interface InteriorOwner {
 export function buildHuldahInterior(
   layout: Layout, gate: Point2, yaw: number, owner: InteriorOwner,
 ): THREE.Group {
-  const { bays, half, start, hallEnd, climb, middle, exit, hallY, hallEdges, lanes, pillars, profile, floor } = layout;
+  const { bays, half, start, hallEnd, climb, middle, shaft, hallY, hallEdges, lanes, pillars, profile, floor } = layout;
   const group = new THREE.Group();
   group.name = bays === 2 ? 'Huldah Double Gate interior' : 'Huldah Triple Gate interior';
+  // The stairs that lie open to the sky, with the first of those under the vault. Seen from above, they are the ground of the court,
+  // so they are drawn when the tunnel is hidden (`classifySubterranean` in visibility.ts). Without them, the hill shows in the shaft.
+  const openStair = new THREE.Group();
+  openStair.name = `${bays === 2 ? 'Huldah Double Gate' : 'Huldah Triple Gate'} open stair`;
+  group.add(openStair);
   group.position.set(gate[0], 0, gate[1]);
   group.rotation.y = yaw;
   group.updateMatrix();
@@ -670,7 +677,9 @@ export function buildHuldahInterior(
     name: 'huldah-recessed-joints', color: 0x8b785f, vertexColors: true, emissive: 0x8b785f, emissiveIntensity: 0.09,
   }));
   const clay = material(stoneMaterial({ name: 'huldah-terracotta', color: 0x94512f, roughness: 0.72 }));
-  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const tunnelParts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const openParts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  let parts = tunnelParts;
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material = limestone): void => {
     const g = geo.index ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
@@ -685,8 +694,8 @@ export function buildHuldahInterior(
     list.push(mat === limestone || mat === trim ? applyBoxUV(g, [2.8, 2.8]) : g);
     parts.set(mat, list);
   };
-  const attach = <T extends THREE.Mesh>(mesh: T): T => {
-    group.add(mesh);
+  const attach = <T extends THREE.Mesh>(mesh: T, to = group): T => {
+    to.add(mesh);
     owner.mesh?.(mesh);
     return mesh;
   };
@@ -720,10 +729,18 @@ export function buildHuldahInterior(
   }
   let previousY = hallY;
   for (const { d0, d1, y } of layout.treads) {
+    parts = d1 <= shaft + OPEN_STAIR_REACH ? openParts : tunnelParts;
     box(-half - 0.11, half + 0.11, Math.min(previousY, y) - 0.36, y - 0.044, d0, d1);
-    box(-half - 0.09, half + 0.09, y - 0.044, y, d0, d1 + 0.012, trim);
+    box(-half - 0.09, half + 0.09, y - 0.044, y, d0, d1 + 0.012);
+    // Each tread is darker at its back, under the next riser. From the court, only the tops show, and without this they read as a ramp.
+    const plate = parts.get(limestone)!.at(-1)!, at = plate.getAttribute('position'), shade = plate.getAttribute('color');
+    for (let i = 0; i < at.count; i++) {
+      const tone = at.getZ(i) < (d0 + d1) / 2 ? 0.66 : 1.12;
+      shade.setXYZ(i, shade.getX(i) * tone, shade.getY(i) * tone, shade.getZ(i) * tone);
+    }
     previousY = y;
   }
+  parts = tunnelParts;
 
   if (bays === 2) {
     const columnY = [
@@ -1047,18 +1064,10 @@ export function buildHuldahInterior(
   const portalSpill = new THREE.PlaneGeometry(half * 2, decalStart - decalEnd).rotateX(-Math.PI / 2)
     .translate(0, hallY + 0.015, (decalStart + decalEnd) / 2);
   attach(new THREE.Mesh(portalSpill, spill));
-  for (const { d0, d1, y } of layout.treads) {
-    if (d0 > exit + 6) continue;
-    const g = new THREE.PlaneGeometry(half * 2 - 0.02, d1 - d0).rotateX(-Math.PI / 2)
-      .translate(0, y + 0.013, (d0 + d1) / 2);
-    const uv = g.getAttribute('uv'), p = g.getAttribute('position');
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 0.52 + (p.getZ(i) - exit) / 12);
-    add(g, spill);
-  }
 
   // Bake per-vertex warm radial lamp-bounce falloff and subtle niche-lip soot darkening onto ashlar & vaults (0 extra PointLights / draws).
-  const stoneGeos = parts.get(limestone);
-  if (stoneGeos?.length && flames.length) {
+  const stoneGeos = [tunnelParts, openParts].flatMap((built) => built.get(limestone) ?? []);
+  if (stoneGeos.length && flames.length) {
     const amber = new THREE.Color(0xffcb85);
     const coolVault = new THREE.Color(0x8b857b);
     const tmp = new THREE.Color();
@@ -1092,11 +1101,13 @@ export function buildHuldahInterior(
     }
   }
 
-  for (const [mat, geometries] of parts) {
-    const combined = mergeGeometries(geometries)!;
-    for (const g of geometries) g.dispose();
-    if (mat === limestone || mat === mortar) bakeVaultVertexAO(combined, layout);
-    attach(new THREE.Mesh(combined, mat));
+  for (const [built, home] of [[tunnelParts, group], [openParts, openStair]] as const) {
+    for (const [mat, geometries] of built) {
+      const combined = mergeGeometries(geometries)!;
+      for (const g of geometries) g.dispose();
+      if (mat === limestone || mat === mortar) bakeVaultVertexAO(combined, layout);
+      attach(new THREE.Mesh(combined, mat), home);
+    }
   }
   return group;
 }

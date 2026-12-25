@@ -1413,10 +1413,14 @@ function shilohGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
 const evenHashtiyahDx = (reading: ShittahOptions): number =>
   reading.evenHashtiyah === 'rambam_west' ? EVEN_HASHTIYAH_WEST_DX : 0;
 
+/** The gates in the south of Bayis Rishon, one over the stairs of the mount and one in the wall of the great court, on the axis x = 0. Both are drawn from this. */
+export const RISHON_SOUTH_GATE = { half: 8, high: 10, pier: 3.4 } as const;
+
 function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadWall = true): Solid[] {
   const dx = evenHashtiyahDx(reading);
   const { dais, shade, goldWork, innerCourt: ic, outerCourt: oc, house: h, altar: [ax], sea, pillarX, rowsX, rowsZ, shulchanRowsZ, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.bayis_rishon;
   const [court, floor] = [0.06, 0.08];
+  const south = RISHON_SOUTH_GATE;
   return [
     ...SHARED_APPROACHES,
     mount(0),
@@ -1426,7 +1430,9 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
     slab(14.5, 25.5, -253.0, -249.5, 0), slope('z', -260.8, -253.0, -3.5, 0, 14.5, 25.5),
     slab(-253.0, -249.5, -5.5, 5.5, 0), slope('x', -260.8, -253.0, -3.5, 0, -5.5, 5.5),
     slab(oc.x0 - 4, oc.x1 + 4, oc.z0 - 4, oc.z1 + 4, 0.03), slab(ic.x0 - 3, ic.x1 + 3, ic.z0 - 3, ic.z1 + 3, court),
-    ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8, to: 7.5 }] }),
+    ...enclosure(oc.x0, oc.x1, oc.z0, oc.z1, 4, 0, 8.4, { e: [{ a: -8, b: 8, to: 7.5 }], s: [{ a: -south.half, b: south.half, to: 7.5 }] }),
+    // The piers of the gate over the south stairs of the mount, and the beams over them.
+    ...wall('x', -south.half - south.pier, south.half + south.pier, 246, 250, 0, south.high + 2, [{ a: -south.half, b: south.half, to: south.high }]),
     ...enclosure(ic.x0, ic.x1, ic.z0, ic.z1, 3, 0, 6.9, { e: [{ a: -5, b: 5, to: 6 }] }),
     slab(dais.x - dais.half, dais.x + dais.half, dais.z - dais.half, dais.z + dais.half, court + dais.height),
     ...Array.from({ length: 5 }, (_, i) => slab(dais.x + dais.half + 0.6 * i, dais.x + dais.half + 0.6 * (i + 1), dais.z - 1.3, dais.z + 1.3, court + (5 - i) * 0.5)),
@@ -1524,7 +1530,8 @@ function soregSides(x0: number, x1: number, z: number, post: number, { n, s, e }
  * Each flight ends in its own way, given for the west and the east of each gate:
  * - `steps`: it goes on down over the steps of the Chel, so that one can walk on to it from below,
  * - `terrace`: there is no room for that, so its last step is a short floor at the top of the Chel,
- * - `joint`: it meets the flight of the next gate.
+ * - `joint`: it meets the flight of the next gate on a landing half way down. From there a second flight turns back outside the
+ *   first and comes down toward the gate, beside the entrance through the Soreg before it.
  * Beis HaMoked, the third gate in the north, is a building of its own.
  */
 export const AZARAH_GATES = {
@@ -1534,7 +1541,12 @@ export const AZARAH_GATES = {
   /** Half the width of the landing, the depth of landing and flights from the wall, and where their parapet begins and how high it is. */
   landing: 5.4, deep: 4.4, parapet: 3.95, rail: 1.5,
   /** Length of the floor past the last step of a flight that does not go on down. */
-  past: { steps: 0, terrace: 1, joint: 0.1 },
+  past: { steps: 0, terrace: 1, joint: 1.6 },
+  /**
+   * The flight that turns back at a joint: the height of its landing above the ground, the number of its steps, how far it stands out
+   * from the wall, and where its parapet begins. It ends 1.4 amos to the side of the entrance, and stays within the rampart of the Rambam.
+   */
+  turn: { height: 7.5, steps: 14, deep: 6.95, parapet: 6.5 },
   gates: [
     { x: -50, side: -1, ends: ['terrace', 'joint'] },
     { x: -20, side: -1, ends: ['joint', 'steps'] },
@@ -1544,16 +1556,16 @@ export const AZARAH_GATES = {
   ],
 } as const;
 
-/** The steps of one flight: `main` as far as its parapet goes, half an amah above the top of the Chel, and `all` with those over the Chel. */
+/** The steps of one flight: `main` as far as its parapet goes, half an amah above where it ends, and `all` with those over the Chel. `foot` is the top of the Chel. */
 export function azarahGateSteps(end: 'steps' | 'terrace' | 'joint', floor: number, foot: number): { main: number; all: number } {
-  const main = Math.round((floor - foot) * 2) - 1;
+  const main = Math.round((floor - (end === 'joint' ? AZARAH_GATES.turn.height : foot)) * 2) - 1;
   // At its outer edge the Chel lies `deep` below its top, so there the last step is level with a step of the Chel.
   return { main, all: end === 'steps' ? main + 1 + Math.floor(AZARAH_GATES.deep) * 2 : main };
 }
 
 /** Landings, flights, parapets and open leaves of those gates. `line` is the outer face of the wall and `inner` its inner face. */
 export function azarahGateGround(inner: number, line: number, floor: number, foot: number): Solid[] {
-  const { half, high, clear, inwards, landing, deep, parapet, rail, past, gates } = AZARAH_GATES;
+  const { half, high, clear, inwards, landing, deep, parapet, rail, past, turn, gates } = AZARAH_GATES;
   return gates.flatMap(({ x, side, ends }): Solid[] => {
     const span = (near: number, far: number): Span => side > 0 ? [near, far] : [-far, -near];
     const out = (e: number, near: number, far: number): Span => e > 0 ? [x + near, x + far] : [x - far, x - near];
@@ -1564,10 +1576,22 @@ export function azarahGateGround(inner: number, line: number, floor: number, foo
         const e = i ? 1 : -1;
         const { main, all } = azarahGateSteps(end, floor, foot);
         const tread = (px: number): number => floor - 0.5 * THREE.MathUtils.clamp(Math.ceil((Math.abs(px - x) - landing) * 2), 1, all);
+        // The landing at a joint, `head` from the axis of the gate, and the flight that turns back from it outside the first.
+        const turnedFlight = (head: number): Solid[] => {
+          const flight = out(e, head - turn.steps / 2, head), edge = span(line + turn.parapet, line + turn.deep);
+          const step = (px: number): number => turn.height - 0.5 * THREE.MathUtils.clamp(Math.ceil((head - Math.abs(px - x)) * 2), 1, turn.steps);
+          return [
+            slab(...out(e, head, head + past.joint), ...span(line, line + turn.deep), turn.height),
+            body(...out(e, head, head + past.joint), ...edge, 0, turn.height + rail),
+            { x: flight, z: span(line + deep, line + turn.deep), base: -1, top: step },
+            { x: flight, z: edge, base: -1, noFloor: true, top: (px) => step(px) + rail },
+          ];
+        };
         return [
           { x: out(e, landing, landing + all / 2), z: span(line, line + deep), base: -1, top: tread },
           { x: out(e, landing, landing + main / 2), z: span(line + parapet, line + deep), base: -1, noFloor: true, top: (px) => tread(px) + rail },
-          ...(past[end] ? [slab(...out(e, landing + all / 2, landing + all / 2 + past[end]), ...span(line, line + deep), foot)] : []),
+          ...(end === 'terrace' ? [slab(...out(e, landing + all / 2, landing + all / 2 + past[end]), ...span(line, line + deep), foot)] : []),
+          ...(end === 'joint' ? turnedFlight(landing + all / 2) : []),
           body(...out(e, clear, half), ...span(inner - inwards, line), floor, floor + high),
           // The flat pier of the wall that stands on this flight.
           body(...out(e, 8.5, 11.5), ...span(line, line + 0.7), foot, floor + high),

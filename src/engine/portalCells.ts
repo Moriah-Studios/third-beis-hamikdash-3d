@@ -124,6 +124,9 @@ interface Tunnel {
   exit: PortalEdge;
 }
 
+/** From how far, in metres, and how steeply (rise over run) one still sees into the tunnel of a Huldah Gate from the court. */
+const HULDAH_MOUTH = { reach: 250, steepest: Math.tan(THREE.MathUtils.degToRad(55)) } as const;
+
 const OPEN_CELLS = cellBit(CELL_EXTERIOR_MOUNT) | cellBit(CELL_HAR_HABAYIS)
   | cellBit(CELL_EZRAS_NASHIM) | cellBit(CELL_AZARAH);
 const HOUSE_CELLS = [CELL_DEVIR, CELL_HEICHAL, CELL_ULAM] as const;
@@ -368,6 +371,7 @@ export class PortalVisibilityGraph {
   private readonly local = new THREE.Vector3();
   private readonly localBox = new THREE.Box3();
   private readonly tunnels: Tunnel[] = [];
+  private readonly mouthEye = new THREE.Vector3();
   private readonly moked: THREE.Box3[] = [];
   private readonly mokedShells: THREE.Box3[] = [];
   private readonly houseShell = new THREE.Box3();
@@ -902,6 +906,20 @@ export class PortalVisibilityGraph {
       this.adjacency[edge.a]!.push(edge);
       this.adjacency[edge.b]!.push(edge);
     }
+  }
+
+  /**
+   * Whether an eye above the court looks down one of the open stairs of the Huldah Gates into the tunnel in `box`. The eye stands north
+   * of the mouth, and low enough to see in under its vault: the lip of the hood over the stairs hides all that is steeper.
+   */
+  looksIntoHuldah(eye: THREE.Vector3, box: THREE.Box3): boolean {
+    for (const { layout: { shaft, profile }, inverse, shell } of this.tunnels) {
+      if (!shell.intersectsBox(box)) continue;
+      const { y, z } = this.mouthEye.copy(eye).applyMatrix4(inverse);
+      const away = shaft - z;
+      if (away > 0 && away < HULDAH_MOUTH.reach && y - profile(shaft) < away * HULDAH_MOUTH.steepest) return true;
+    }
+    return false;
   }
 
   private tunnelAt(point: THREE.Vector3): Tunnel | undefined {

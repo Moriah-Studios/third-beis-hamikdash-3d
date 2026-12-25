@@ -1042,11 +1042,12 @@ export function beisHaMoked(w: Workshop, wall: number, floor: number): void {
     }
     for (const [px, pz, turn] of places) {
       const { half, long, thick } = MOKED_BEDDING.mat;
+      // Each piece is sunk a little into the one below it, so that no two faces lie in one plane.
       const lay = (mat: THREE.Material, w: number, lo: number, hi: number, d0: number, d1: number): void =>
         kit.add(mat, new THREE.BoxGeometry(2 * w, hi - lo, d1 - d0).translate(0, mid(lo, hi), mid(d0, d1)).rotateY(turn).translate(px, y, pz));
-      lay(m.goat, half, 0, thick, -long / 2, long / 2);
-      lay(m.linen, 0.36, 0, 0.12, long / 2 + 0.05, long / 2 + 0.45);
-      lay(m.linen, 0.3, 0.12, 0.2, long / 2 + 0.09, long / 2 + 0.4);
+      lay(m.goat, half, -0.03, thick, -long / 2, long / 2);
+      lay(m.linen, 0.36, -0.03, 0.12, long / 2 + 0.05, long / 2 + 0.45);
+      lay(m.linen, 0.3, 0.09, 0.2, long / 2 + 0.09, long / 2 + 0.4);
     }
     kit.slab(m.shish, stairHoles[1][1], x + 5, y, y + 0.8, c, c + 1.7);
     kit.slab(m.shish, stairHoles[1][1], x + 5, y + 0.8, y + 1.6, c, c + 0.8);
