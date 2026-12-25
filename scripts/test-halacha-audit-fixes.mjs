@@ -453,8 +453,12 @@ try {
     // 4.1 staging: regular Kohanim (NOT elder_kohen_gadol) in 25 Kislev rededication scenes + Ezra ambient staff suppressed in all 4 altar-stone scenes
     const laterStageSrc = readFileSync(resolve(ROOT, 'src/builders/storyStageExtraLater.ts'), 'utf8');
     for (const fnName of ['stoneCouncil', 'stoneStorage', 'wholeStones', 'whitewashTamid']) {
-      const m = laterStageSrc.match(new RegExp(`function ${fnName}\\(stage: Staging\\) \\{[\\s\\S]{0,220}replaceFixed\\?\\.\\('Bayis Sheni before Herod', \\.\\.\\.EZRA_ALTAR_STAFF\\)`));
+      const m = laterStageSrc.match(new RegExp(`function ${fnName}\\(stage: Staging\\) \\{[\\s\\S]{0,220}replaceFixed\\?\\.\\('Bayis Sheni before Herod', \\.\\.\\.EZRA_ALTAR_STAFF\\b`));
       check(Boolean(m), `4.1: ${fnName} must suppress ambient Ezra altar/ramp staff`);
+      if (fnName !== 'whitewashTamid') {
+        const fire = laterStageSrc.match(new RegExp(`function ${fnName}\\(stage: Staging\\) \\{[\\s\\S]{0,220}\\.\\.\\.EZRA_DEFILED_ALTAR_FIRE\\b`));
+        check(Boolean(fire), `4.1: ${fnName} must suppress ambient altar fire/smoke on defiled/dismantled altar`);
+      }
     }
 
     // 4.2 Early-era staging: david_nov_lechem in givon, yoash_hidden in Aliyas Kodesh HaKodashim, choniThanks Ezra era

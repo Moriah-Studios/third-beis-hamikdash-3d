@@ -700,7 +700,7 @@ async function main() {
             studio_close_2: (a) => a.closeKeilimStudio(),
             event_sukkos: async (a) => a.startEvent('sukkos', 0),
             event_exit: (a) => a.exitSequence(),
-            story_chanukah: async (a) => a.startStory('chanukah_menorah', 2),
+            story_chanukah: async (a) => a.startStory('chanukah_menorah', 5),
             story_yoash: async (a) => a.startStory('yehoyada_yoash', 2),
             story_exit_shlishi: async (a) => a.setEra('bayis_shlishi'),
           };

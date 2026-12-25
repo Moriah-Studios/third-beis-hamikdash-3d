@@ -9,7 +9,7 @@
  * builders or lazy playthrough chunks into the initial startup bundle.
  */
 import { TEMPLE_ERAS, type TempleEraId } from './eras';
-import { PLAYTHROUGH_MENU, STORY_MENU, type PlaythroughMenuId, type StoryId } from './grandeur';
+import { PLAYTHROUGH_MENU, STORY_ID_ALIASES, STORY_MENU, type PlaythroughMenuId, type StoryId } from './grandeur';
 import type { PlaythroughId } from './playthroughs';
 import { SHITTAH_KEYS, type ShittahOptions } from './shittahDefaults';
 import { SOURCE_LIBRARY, SOURCE_MAP } from './sourcesIndex';
@@ -386,7 +386,12 @@ function parsePersistedState(raw: string | null): MutablePassportState {
       keilimInspected: dedupeStrings(parsed.keilimInspected, KEILIM_ID_SET),
       playthroughsCompleted: dedupeStrings(parsed.playthroughsCompleted, PLAYTHROUGH_ID_SET),
       mitzvahBadges: dedupeStrings(parsed.mitzvahBadges),
-      storiesWatched: dedupeStrings(parsed.storiesWatched, STORY_ID_SET) as StoryId[],
+      storiesWatched: dedupeStrings(
+        Array.isArray(parsed.storiesWatched)
+          ? parsed.storiesWatched.map((id) => (typeof id === 'string' ? (STORY_ID_ALIASES[id] ?? id) : id))
+          : parsed.storiesWatched,
+        STORY_ID_SET,
+      ) as StoryId[],
       shittosExplored: dedupeStrings(parsed.shittosExplored, SHITTAH_KEY_SET),
       sourcesRead: dedupeStrings(parsed.sourcesRead),
       shiurimCompleted: sanitizeShiurim(parsed.shiurimCompleted),

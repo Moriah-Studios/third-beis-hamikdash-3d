@@ -2874,7 +2874,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
     ],
   },
   {
-    id: 'parah_beis_haeven', category: 'avodah', titleEn: 'Lishkas Beis HaEven Quarantine & Children Riding Oxen to Shiloach', titleHe: 'לשכת בית האבן והתינוקות הרוכבים על שוורים לשילוח',
+    id: 'parah_beis_haeven', category: 'avodah', titleEn: 'Lishkas Beis HaEven Quarantine & Children on Doors Across Oxen to Shiloach', titleHe: 'לשכת בית האבן והתינוקות על דלתות שעל גבי שוורים לשילוח',
     dimension: '7-day pre-Parah quarantine · doors laid across oxen · cups of stone · double-arched causeway',
     summary: 'To safeguard absolute ritual purity for burning the Parah Adumah, the officiating Kohen was separated seven days earlier into Lishkas Beis HaEven. Pure children raised from birth inside walled courts built on rock over empty cavities sat on doors laid across oxen, with cups of stone in their hands, and rode to the Shiloach Spring so no hidden grave impurity could affect them or their vessels — returning over the double-arched causeway to Har HaMishchah.',
     citations: [

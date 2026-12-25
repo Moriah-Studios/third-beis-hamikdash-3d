@@ -535,7 +535,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     summary: 'Middot 2:3 relaciona las trece postraciones con las brechas reparadas del Soreg. En 2:6 Abá Yosé ben Janán las relaciona con trece puertas, incluidas las dos portezuelas de Nikanor.',
   },
   parah_beis_haeven: {
-    title: 'Cuarentena en Lishkat Beit HaEven y niños montando bueyes hacia Shiloaj',
+    title: 'Cuarentena en Lishkat Beit HaEven y niños en puertas sobre bueyes hacia Shiloaj',
     dimension: 'Cuarentena de 7 días previa a Pará · puertas sobre bueyes · copas de piedra · calzada de doble arco',
     summary: 'Para salvaguardar la pureza ritual absoluta en la quema de la Pará Adumá, el Kóhen oficiante era separado siete días antes en Lishkat Beit HaEven. Niños puros criados desde su nacimiento dentro de patios amurallados construidos sobre roca sobre cavidades huecas se sentaban en puertas colocadas sobre bueyes, con copas de piedra en las manos, e iban al manantial de Shiloaj para que ninguna impureza oculta de tumba pudiera afectarlos a ellos ni a sus recipientes, regresando luego por la calzada de doble arco hacia Har HaMishjá.',
   },

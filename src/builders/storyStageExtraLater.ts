@@ -7282,12 +7282,17 @@ const EZRA_ALTAR_STAFF = [
   'wood', 'embers', 'watch-fire', 'ramp-0', 'ramp-1', 'ramp-2',
   'wash-east', 'wash-south', 'service--1', 'service-1',
   'silver--1', 'silver-1', 'entry--1', 'entry-1',
+  'blessing--1', 'blessing-1',
   'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3',
   'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3',
 ] as const;
 
+const EZRA_DEFILED_ALTAR_FIRE = [
+  'altar-fire', 'era-altar hearth-core', 'altar-smoke-pillar',
+] as const;
+
 function stoneCouncil(stage: Staging) {
-  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF);
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF, ...EZRA_DEFILED_ALTAR_FIRE);
   const cx = -33, cz = -40;
   const stones = new PropModel();
   stones.box('linen', [1.86, .018, 1.16], [0, .009, 0]);
@@ -7309,7 +7314,7 @@ function stoneCouncil(stage: Staging) {
 }
 
 function stoneStorage(stage: Staging) {
-  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF);
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF, ...EZRA_DEFILED_ALTAR_FIRE);
   // Vaulted limestone NE chamber alcove backdrop around [-72, AZARAH_FLOOR, -52], open south and east.
   const alcove = new PropModel();
   alcove.box('stone', [5.6, 4.4, .45], [0, 2.2, -2.0]);
@@ -7358,7 +7363,7 @@ function stoneStorage(stage: Staging) {
 }
 
 function wholeStones(stage: Staging) {
-  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF);
+  stage.host.replaceFixed?.('Bayis Sheni before Herod', ...EZRA_ALTAR_STAFF, ...EZRA_DEFILED_ALTAR_FIRE);
   const cx = 5.2, cz = 20;
   const sled = new PropModel();
   for (const s of SIGNS) sled.box('cedar', [2.76, .12, .14], [0, .06, s * .39]);

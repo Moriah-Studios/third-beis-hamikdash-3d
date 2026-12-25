@@ -656,7 +656,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       },
       steps: [
         'Comme au Second Temple, des hommes pieux et vertueux dansent avec des torches enflammées entre les mains.',
-        'Les Léviim jouent de la harpe, de la lyre, des cymbales, des trompettes et d’innombrables autres instruments.',
+        'Les Léviim jouent de la harpe, de la lyre, des cymbales et d’innombrables autres instruments (la Michna Soukka 5:4 mentionne aussi des trompettes ; le Rambam, Loulav 8:13, les omet, car les trompettes reviennent aux Kohanim selon Bamidbar 10:8).',
         'Ici, ils se tiennent sur les huit marches de la porte intérieure.',
       ],
       callouts: {
@@ -1138,7 +1138,7 @@ export const FR_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
     parah_causeway: {
       headline: 'Après 7 jours de réclusion à Beith HaÉven et l’immersion Tévoul Yom, le Kohen traverse la chaussée à arches vers le Har HaMich’ha.',
       facts: {
-        who: 'Kohen chargé de la combustion, aides, anciens et enfants purs montés sur des bœufs',
+        who: 'Kohen chargé de la combustion, aides, anciens et enfants purs assis sur des portes posées sur des bœufs',
         where: 'Chaussée à doubles arches au-dessus du Na’hal Kidron',
         rule: 'Les doubles arches font écran contre une tombe cachée ; le statut Tévoul Yom réfute les Tsédoukim.',
       },

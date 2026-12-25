@@ -123,7 +123,7 @@ import {
 import { ERA_FILM_SECONDS, TEMPLE_ERA_IDS } from './data/eraLayout';
 import type { EraCamera, TempleEraId } from './data/eras';
 import { STORY_COUNT } from './data/openingCounts';
-import type { AweMomentId, PlaythroughMenuId, StoryId } from './data/grandeur';
+import { STORY_ID_ALIASES, type AweMomentId, type PlaythroughMenuId, type StoryId } from './data/grandeur';
 import type { FestivalAudioCue, FestivalEventId, FestivalEventSpec, FestivalStage } from './data/events';
 import {
   FESTIVAL_IDS,
@@ -8214,7 +8214,8 @@ async function boot(): Promise<Temple> {
     openKeilimStudio(inspectParam, THREE.MathUtils.clamp(exp, 0, 1));
     await waitForScene();
   }
-  const storyParam = params.get('story') as StoryId | null;
+  const rawStoryParam = params.get('story');
+  const storyParam = (rawStoryParam ? (STORY_ID_ALIASES[rawStoryParam] ?? rawStoryParam) : null) as StoryId | null;
   if (!shiurStudio?.active && !keilimUi?.active && storyParam && STORY_MENU.some((s) => s.id === storyParam)) {
     const rawScene = Number(params.get('scene') ?? 0);
     const sceneIdx = Number.isFinite(rawScene) && rawScene > 0 ? Math.floor(rawScene) : 0;

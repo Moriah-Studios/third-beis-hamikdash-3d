@@ -183,7 +183,7 @@ async function main() {
         for (const [id, sceneIdx, file] of [
           ['yehoyada_yoash', 2, '04_story_yoash_crowned'],
           ['rabban_gamliel_shohevah', 1, '05_story_shohevah_torches'],
-          ['chanukah_menorah', 2, '06_story_chanukah_kindling'],
+          ['chanukah_menorah', 5, '06_story_chanukah_kindling'],
         ]) {
           await page.evaluate(async ([storyId, idx]) => {
             await window.__TEMPLE_APP__.startStory(storyId, idx);

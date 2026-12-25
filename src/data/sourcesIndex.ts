@@ -303,7 +303,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["aron_badim_orientation","vessels","כיוון בדי הארון · באורכו או ברוחבו","Aron Carrying Poles (Badim) · Long-Side vs. Short-End",8,0],
   ["rishon_ulam_120","architecture","אולם בית ראשון · שלושים אמה לעומת מאה ועשרים","Bayis Rishon Ulam · 30-Amah vs. 120-Amah Tower Facade",6,0],
   ["thirteen_azarah_gates","architecture","שבעה ושלושה עשר שערי העזרה ושלוש עשרה השתחוויות","7 vs. 13 Azarah Gates & 13 Prostrations, Shofaros & Tables",11,0],
-  ["parah_beis_haeven","avodah","לשכת בית האבן והתינוקות הרוכבים על שוורים לשילוח","Lishkas Beis HaEven Quarantine & Children Riding Oxen to Shiloach",8,0],
+  ["parah_beis_haeven","avodah","לשכת בית האבן והתינוקות על דלתות שעל גבי שוורים לשילוח","Lishkas Beis HaEven Quarantine & Children on Doors Across Oxen to Shiloach",8,0],
   ["kaftor_vaferach_har_habayis","architecture","כפתור ופרח · עדות על הר הבית ואבן השתייה","Kaftor VaFerach · 14th-Century Har HaBayis & Even HaShtiyah Topography",4,0],
   ["chinuch_mikdash_mitzvos","avodah","תרי״ג מצוות במקדש · ספר החינוך והסמ״ג","613-Mitzvos Architecture of the Beis HaMikdash",6,0],
   ["shalosh_regalim_reiyah","avodah","שלוש רגלים · עולת ראייה, חגיגה והגבהת השולחן","Shalosh Regalim · Re’iyah, Chagigah & Displaying the Shulchan",6,0],

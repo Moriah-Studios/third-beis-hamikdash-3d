@@ -534,7 +534,7 @@ export const FR_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
     summary: 'Midoth 2:3 relie les treize prosternations aux brèches réparées du Soreg. En 2:6, Abba Yossé ben ‘Hanan les relie aux treize portes, dont les deux guichets de Nikanor.',
   },
   parah_beis_haeven: {
-    title: 'Quarantaine de Lichkath Beith HaÉven et enfants montant des bœufs vers le Chiloa’h',
+    title: 'Quarantaine de Lichkath Beith HaÉven et enfants sur des portes posées sur des bœufs vers le Chiloa’h',
     dimension: 'Isolement de 7 jours avant la Para · portes posées sur des bœufs · coupes de pierre · chaussée à double arche',
     summary: 'Afin de garantir une pureté rituelle absolue pour la combustion de la Para Adouma, le Kohen officiant était isolé sept jours auparavant dans Lichkath Beith HaÉven. Des enfants purs, élevés dès leur naissance dans des cours closes bâties sur la roche au-dessus de cavités vides, s’asseyaient sur des portes posées sur des bœufs, des coupes de pierre à la main, et allaient à la source du Chiloa’h afin qu’aucune impureté funéraire dissimulée ne puisse les atteindre ni affecter leurs récipients — puis revenaient par la chaussée à double arche vers Har HaMich’ha.',
   },

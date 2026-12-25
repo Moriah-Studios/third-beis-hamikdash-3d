@@ -658,7 +658,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
       },
       steps: [
         'Como en el Segundo Templo, hombres piadosos y de buenas obras bailan con antorchas encendidas en las manos.',
-        'Los Leviím tocan arpas, liras, címbalos, trompetas e incontables instrumentos más.',
+        'Los Leviím tocan arpas, liras, címbalos e incontables instrumentos más (la Mishná Suká 5:4 menciona también trompetas; Rambam, Lulav 8:13 las omite, pues las trompetas corresponden a los Kohanim según Bamidbar 10:8).',
         'Aquí permanecen sobre los ocho peldaños del portón interior.',
       ],
       callouts: {
@@ -1140,7 +1140,7 @@ export const ES_AVODAH_GUIDES_A: Readonly<Record<string, Readonly<Record<string,
     parah_causeway: {
       headline: 'Tras 7 días de retiro en Beit HaEven y la inmersión como Tevul Yom, el Kóhen cruza sobre arcos hacia Har HaMishjá.',
       facts: {
-        who: 'El Kóhen incinerador, asistentes, ancianos y niños puros sobre bueyes',
+        who: 'El Kóhen incinerador, asistentes, ancianos y niños puros en puertas sobre bueyes',
         where: 'Calzada de arcos dobles sobre Nájal Kidrón',
         rule: 'Los arcos dobles bloquean la impureza de sepulturas ocultas; el estado de Tevul Yom refuta a los Tzedukim.',
       },
