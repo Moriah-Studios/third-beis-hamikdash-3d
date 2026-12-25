@@ -337,7 +337,7 @@ export function buildFirstTempleArchaeology(
         slopedBox(ironStone, outWest, inWest, iz1, z1, foot, foot, mToAmah(bedM[i]! + (bedM[i + 1]! - bedM[i]!) * t1 + innerHeightM), wallTop1);
         // Plastered inlet sill & splash throat + overhead stone lintel.
         const sillM = bedMidM + 0.14;
-        box(plasterMat, outWest, inWest, foot, mToAmah(sillM), iz0, iz1);
+        box(plasterMat, outWest, inWest - mToAmah(0.02), foot, mToAmah(sillM), iz0, iz1);
         box(plasterMat, inWest - mToAmah(0.06), inWest + mToAmah(0.03), mToAmah(bedMidM - 0.02), mToAmah(sillM + 0.02), iz0, iz1);
         box(ironStone, outWest, inWest, mToAmah(bedMidM + 0.85), mToAmah(bedMidM + innerHeightM), iz0, iz1);
       } else {
@@ -435,10 +435,11 @@ export function buildFirstTempleArchaeology(
       const pFoot = mToAmah(bedEndM - 1.8);
       // Dark interior shadow plug suggesting continuous subterranean continuation.
       box(darkBedrock, inWest, inEast, mToAmah(bedEndM + 0.02), mToAmah(bedEndM + innerHeightM - 0.02), zMinT, zMaxT);
-      // Keyed limestone portal framing collar.
-      box(ironStone, mToAmah(outWestM - 0.55), outWest, pFoot, mToAmah(bedEndM + innerHeightM + 0.34), zMinH, zMaxH);
-      box(ironStone, outEast, mToAmah(outEastM + 0.55), pFoot, mToAmah(bedEndM + innerHeightM + 0.34), zMinH, zMaxH);
-      box(capstoneStone, mToAmah(outWestM - 0.65), mToAmah(outEastM + 0.65), mToAmah(bedEndM + innerHeightM - 0.02), mToAmah(bedEndM + innerHeightM + 0.38), zMinH, zMaxH);
+      // Keyed limestone portal framing collar. The jambs lap 2 cm over the walls, and the capstone stands out 2 cm over the jambs.
+      const lap = mToAmah(0.02);
+      box(ironStone, mToAmah(outWestM - 0.55), outWest + lap, pFoot, mToAmah(bedEndM + innerHeightM + 0.34), zMinH, zMaxH);
+      box(ironStone, outEast - lap, mToAmah(outEastM + 0.55), pFoot, mToAmah(bedEndM + innerHeightM + 0.34), zMinH, zMaxH);
+      box(capstoneStone, mToAmah(outWestM - 0.65), mToAmah(outEastM + 0.65), mToAmah(bedEndM + innerHeightM - 0.02), mToAmah(bedEndM + innerHeightM + 0.38), zMinH - lap, zMaxH + lap);
     }
 
     // Adjacent elite First Temple courtyard house (uphill west of the cutaway) with U-shaped plastered side drain.
@@ -622,8 +623,9 @@ export function buildFirstTempleArchaeology(
     const bx1M = bx0M + bayWidthM;
     const bx0 = mToAmah(bx0M);
     const bx1 = mToAmah(bx1M);
-    const ov0 = b > 0 ? bx0 - 0.04 : bx0;
-    const ov1 = b < moatBays - 1 ? bx1 + 0.04 : bx1;
+    // The layers of rock in a bay lie inside one another. Each ends 2 cm apart from the next, so no two ends share a plane, and
+    // each runs into whatever stands beside the bay: the next bay, the wall in the west or the scarp in the east.
+    const layer = (k: number): readonly [number, number] => [bx0 - (k + 1) * mToAmah(0.02), bx1 + (k + 1) * mToAmah(0.02)];
 
     let northRim = -Infinity;
     let southRim = -Infinity;
@@ -645,9 +647,9 @@ export function buildFirstTempleArchaeology(
     // Central shadowed quarried bedrock trench floor + recessed shadow-depth curb lips.
     const zChasmN = mzToAmah(334.6);
     const zChasmS = mzToAmah(349.4);
-    box(darkBedrock, ov0, ov1, bayMin, bayFloor, mzToAmah(330.5), mzToAmah(353.5));
-    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.45), zChasmN - mToAmah(0.9), zChasmN);
-    box(darkBedrock, ov0, ov1, bayFloor, bayFloor + mToAmah(0.45), zChasmS, zChasmS + mToAmah(0.9));
+    box(darkBedrock, ...layer(0), bayMin, bayFloor, mzToAmah(330.5), mzToAmah(353.5));
+    box(darkBedrock, ...layer(0), bayFloor, bayFloor + mToAmah(0.45), zChasmN - mToAmah(0.9), zChasmN);
+    box(darkBedrock, ...layer(0), bayFloor, bayFloor + mToAmah(0.45), zChasmS, zChasmS + mToAmah(0.9));
     // Staggered quarried bedrock shelf outcrops along chasm edges.
     const offA = ((b * 7) % 3) * 0.45;
     box(quarryLedge, mToAmah(bx0M + 1.2 + offA), mToAmah(bx0M + 5.8 + offA), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.26), zChasmN, zChasmN + mToAmah(0.95));
@@ -655,22 +657,22 @@ export function buildFirstTempleArchaeology(
     box(quarryLedge, mToAmah(bx1M - 6.0 - offB), mToAmah(bx1M - 1.2 - offB), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.22), zChasmS - mToAmah(0.95), zChasmS);
 
     // Lower stepped quarry benches flanking the central chasm.
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(0.95), mzToAmah(330.8), mzToAmah(333.8));
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.85), mzToAmah(330.2), mzToAmah(332.2));
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(0.9), mzToAmah(350.2), mzToAmah(353.2));
-    box(quarryLedge, ov0, ov1, bayFloor, bayFloor + mToAmah(1.7), mzToAmah(351.8), mzToAmah(353.8));
+    box(quarryLedge, ...layer(1), bayFloor, bayFloor + mToAmah(0.95), mzToAmah(330.8), mzToAmah(333.8));
+    box(quarryLedge, ...layer(2), bayFloor, bayFloor + mToAmah(1.85), mzToAmah(330.2), mzToAmah(332.2));
+    box(quarryLedge, ...layer(1), bayFloor, bayFloor + mToAmah(0.9), mzToAmah(350.2), mzToAmah(353.2));
+    box(quarryLedge, ...layer(2), bayFloor, bayFloor + mToAmah(1.7), mzToAmah(351.8), mzToAmah(353.8));
 
     // Sheer north Ophel rock-cut cliff scarp (~12 m drop) facing southward into the chasm.
-    box(darkBedrock, ov0, ov1, bayMin, northLedgeMid, mzToAmah(moatZ0M), mzToAmah(331.0));
-    box(quarryLedge, ov0, ov1, bayMin, northLedgeTop, mzToAmah(moatZ0M), mzToAmah(329.8));
-    box(stone, ov0, ov1, northLedgeTop, northCrest, mzToAmah(moatZ0M), mzToAmah(328.6));
-    box(quarryLedge, ov0, ov1, northCrest - mToAmah(0.5), northCrest + mToAmah(0.14), mzToAmah(325.4), mzToAmah(328.4));
+    box(darkBedrock, ...layer(3), bayMin, northLedgeMid, mzToAmah(moatZ0M), mzToAmah(331.0));
+    box(quarryLedge, ...layer(4), bayMin, northLedgeTop, mzToAmah(moatZ0M), mzToAmah(329.8));
+    box(stone, ...layer(1), northLedgeTop, northCrest, mzToAmah(moatZ0M), mzToAmah(328.6));
+    box(quarryLedge, ...layer(2), northCrest - mToAmah(0.5), northCrest + mToAmah(0.14), mzToAmah(325.4), mzToAmah(328.4));
 
     // Sheer south City of David rock-cut cliff scarp (~7 m drop) facing northward into the chasm.
-    box(darkBedrock, ov0, ov1, bayMin, southLedgeMid, mzToAmah(353.0), mzToAmah(moatZ1M));
-    box(quarryLedge, ov0, ov1, bayMin, southLedgeTop, mzToAmah(354.2), mzToAmah(moatZ1M));
-    box(stone, ov0, ov1, southLedgeTop, southCrest, mzToAmah(355.4), mzToAmah(moatZ1M));
-    box(quarryLedge, ov0, ov1, southCrest - mToAmah(0.5), southCrest + mToAmah(0.14), mzToAmah(355.6), mzToAmah(358.6));
+    box(darkBedrock, ...layer(3), bayMin, southLedgeMid, mzToAmah(353.0), mzToAmah(moatZ1M));
+    box(quarryLedge, ...layer(4), bayMin, southLedgeTop, mzToAmah(354.2), mzToAmah(moatZ1M));
+    box(stone, ...layer(1), southLedgeTop, southCrest, mzToAmah(355.4), mzToAmah(moatZ1M));
+    box(quarryLedge, ...layer(2), southCrest - mToAmah(0.5), southCrest + mToAmah(0.14), mzToAmah(355.6), mzToAmah(358.6));
 
     // Narrow 2.5 m quarried bedrock cliff brow + un-tiled natural hillside-blended outer shoulder (tucked -0.85 m under terrain).
     const xL = mToAmah(bx0M);
@@ -687,10 +689,10 @@ export function buildFirstTempleArchaeology(
     const nOutR = terrainY(xR, mzToAmah(315)) - mToAmah(0.85);
     const sOutL = terrainY(xL, mzToAmah(372)) - mToAmah(0.85);
     const sOutR = terrainY(xR, mzToAmah(372)) - mToAmah(0.85);
-    slopedCollar(hillsideShoulder, ov0, ov1, mzToAmah(315), mzToAmah(323.5), nOutL, nOutR, nBrowL, nBrowR, bayMin);
-    slopedCollar(quarryLedge, ov0, ov1, mzToAmah(323.5), mzToAmah(moatZ0M), nBrowL, nBrowR, nEdgeL, nEdgeR, bayMin);
-    slopedCollar(quarryLedge, ov0, ov1, mzToAmah(moatZ1M), mzToAmah(360.5), sEdgeL, sEdgeR, sBrowL, sBrowR, bayMin);
-    slopedCollar(hillsideShoulder, ov0, ov1, mzToAmah(360.5), mzToAmah(372), sBrowL, sBrowR, sOutL, sOutR, bayMin);
+    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(315), mzToAmah(323.5), nOutL, nOutR, nBrowL, nBrowR, bayMin);
+    slopedCollar(quarryLedge, ...layer(3), mzToAmah(323.5), mzToAmah(moatZ0M), nBrowL, nBrowR, nEdgeL, nEdgeR, bayMin);
+    slopedCollar(quarryLedge, ...layer(3), mzToAmah(moatZ1M), mzToAmah(360.5), sEdgeL, sEdgeR, sBrowL, sBrowR, bayMin);
+    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(360.5), mzToAmah(372), sBrowL, sBrowR, sOutL, sOutR, bayMin);
 
     // Staggered irregular quarried bedrock outcrop ledges breaking up both cliff brows (clear of bridge/gatehouse).
     for (let o = 0; o < 2; o++) {
@@ -762,8 +764,8 @@ export function buildFirstTempleArchaeology(
     const eFloor = eSouth - mToAmah(FIRST_TEMPLE_MOAT_DEPTH_M);
     const eMin = eFloor - mToAmah(6.5);
     const eCrest = terrainY(mToAmah(58), mzToAmah(342));
-    box(darkBedrock, mToAmah(55.6), mToAmah(58.0), eMin, eFloor + (eCrest - eFloor) * 0.3, mzToAmah(330.4), mzToAmah(353.6));
-    box(quarryLedge, mToAmah(56.8), mToAmah(58.0), eMin, eFloor + (eCrest - eFloor) * 0.58, mzToAmah(329.6), mzToAmah(354.4));
+    box(darkBedrock, mToAmah(55.6), mToAmah(58.2), eMin, eFloor + (eCrest - eFloor) * 0.3, mzToAmah(330.4), mzToAmah(353.6));
+    box(quarryLedge, mToAmah(56.8), mToAmah(58.3), eMin, eFloor + (eCrest - eFloor) * 0.58, mzToAmah(329.6), mzToAmah(354.4));
     const scarpX = [58, 63, 68, 72, 76];
     const scarpZ = [325.5, 330, 334, 338, 342, 347, 352, 358.5];
     const scarpY = (x: number, z: number) => terrainY(mToAmah(x), mzToAmah(z)) + mToAmah(x < 76 ? 0.22 : -0.35);
