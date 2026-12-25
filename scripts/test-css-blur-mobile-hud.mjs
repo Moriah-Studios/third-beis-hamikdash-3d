@@ -1,6 +1,6 @@
 /**
  * Standalone Playwright Regression Test:
- *  1. Compiled CSS & source `backdrop-filter` parity across ALL owned stylesheets (`main.css`,
+ *  1. Compiled CSS & source `backdrop-filter` parity across ALL owned stylesheets (`base.css`, `main.css`,
  *     `review.css`, `account.css`, `guidedTour.css`, `listenIn.css`, `passport.css`, `shiur.css`):
  *     zero raw `backdrop-filter: blur(` and zero LightningCSS-stripped unprefixed `backdrop-filter`.
  *  2. Tier (`low` / `ultra_low`) & `prefers-reduced-transparency: reduce` `backdrop-filter` gating
@@ -64,16 +64,26 @@ const MOCK_TRANSLATE_ME = {
   dbConfigured: true,
 };
 
+// Count adjacent declarations with the same value. Equal totals alone could mask
+// a stripped property in one selector and a missing prefix in another.
+function checkPairs(css, file) {
+  const pairs = (css.match(/-webkit-backdrop-filter\s*:\s*([^;}]+);\s*backdrop-filter\s*:\s*\1(?=[;}])/g) ?? []).length;
+  const declarations = (css.match(/backdrop-filter\s*:/g) ?? []).length;
+  assert.equal(2 * pairs, declarations, `${file}: ${pairs} matched backdrop-filter pairs in ${declarations} declarations`);
+  return pairs;
+}
+
 function checkStaticCssHygiene() {
   console.log('1/6 Checking source & compiled CSS backdrop-filter parity across all bundles...');
   const styleDir = join(ROOT, 'src', 'styles');
   const sourceCssFiles = readdirSync(styleDir)
-    .filter((f) => f.endsWith('.css') && f !== 'base.css')
+    .filter((f) => f.endsWith('.css'))
     .sort();
 
   for (const name of sourceCssFiles) {
     const rel = `src/styles/${name}`;
     const src = readFileSync(join(styleDir, name), 'utf8');
+    if (name === 'base.css') assert.ok(checkPairs(src, rel) >= 7, 'Expected all seven base.css pairs');
     const lines = src.split('\n');
     const rawBlur = [];
     const badOrder = [];
@@ -104,29 +114,26 @@ function checkStaticCssHygiene() {
   const assetsDir = join(ROOT, 'dist', 'assets');
   const cssFiles = readdirSync(assetsDir).filter((f) => f.endsWith('.css')).sort();
   let checkedBundles = 0;
+  let foundBaseBundle = false;
   let foundHudBundle = false;
   let foundTranslateBundle = false;
   for (const file of cssFiles) {
     const css = readFileSync(join(assetsDir, file), 'utf8');
-    // Skip the base.css bundle (main owns base.css).
-    if (css.includes('#loader')) continue;
-    const webkitCount = (css.match(/-webkit-backdrop-filter:/g) ?? []).length;
-    const unprefixedCount = (css.match(/(^|[^-])backdrop-filter:/g) ?? []).length;
-    const rawBlurCount = (css.match(/backdrop-filter\s*:\s*blur\(/g) ?? []).length;
-    if (webkitCount === 0 && unprefixedCount === 0) continue;
+    const pairs = checkPairs(css, file);
+    if (!pairs) continue;
     checkedBundles++;
+    if (file.startsWith('main-') && css.includes('#loader')) {
+      foundBaseBundle = true;
+      assert.ok(pairs >= 7, `${file}: expected all seven base.css pairs`);
+    }
     if (css.includes('.hud-top')) foundHudBundle = true;
     if (css.includes('.rv-sticky-bar')) foundTranslateBundle = true;
-    assert.equal(
-      unprefixedCount,
-      webkitCount,
-      `${file}: compiled CSS has stripped backdrop-filter declarations (webkit=${webkitCount}, unprefixed=${unprefixedCount})`,
-    );
-    assert.equal(rawBlurCount, 0, `${file}: expected 0 raw backdrop-filter: blur() after tokenization`);
+    assert.doesNotMatch(css, /backdrop-filter\s*:\s*blur\(/, `${file}: raw backdrop-filter: blur()`);
   }
+  assert.ok(foundBaseBundle, 'Expected compiled main-*.css containing #loader and paired backdrop filters');
   assert.ok(foundHudBundle, 'Expected compiled HUD stylesheet containing .hud-top in dist/assets/');
   assert.ok(foundTranslateBundle, 'Expected compiled review stylesheet containing .rv-sticky-bar in dist/assets/');
-  assert.ok(checkedBundles >= 7, `Expected >= 7 non-base compiled CSS bundles with paired backdrop-filter (found ${checkedBundles})`);
+  assert.ok(checkedBundles >= 8, `Expected >= 8 compiled CSS bundles with paired backdrop-filter (found ${checkedBundles})`);
   console.log(`  PASS  ${checkedBundles} compiled CSS bundles preserve 100% paired -webkit-backdrop-filter + backdrop-filter with 0 raw blur()`);
 }
 
@@ -454,6 +461,45 @@ async function auditViewportLayout(
   return report;
 }
 
+async function assertRelatedLinks(page, label) {
+  await page.click('.hud-drawer [data-tab="play"]');
+  const links = page.locator('.hud-drawer .hud-related-link:visible');
+  await links.first().waitFor({ state: 'visible', timeout: 10_000 });
+  assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), `${label}: expected a coarse pointer`);
+  for (const link of await links.all()) {
+    await link.scrollIntoViewIfNeeded();
+    const box = await link.boundingBox();
+    assert.ok(box && box.height >= 44 && box.width >= 44, `${label}: undersized related link ${JSON.stringify(box)}`);
+  }
+  await page.click('.hud-drawer [data-tab="tour"]');
+}
+
+async function checkBoundaryCompass(page, url, locale) {
+  const label = `821x501 ${locale.lang}`;
+  await page.setViewportSize({ width: 821, height: 501 });
+  await openViewer(page, url, `?lang=${locale.lang}&deterministic=1&autoplay=0&q=low&live=0&today=overlay`);
+  await enableHorizonCompass(page);
+  assert.equal(await page.evaluate(() => document.documentElement.dir), locale.rtl ? 'rtl' : 'ltr');
+  const map = page.locator('.temple-minimap[data-collapsed="false"]');
+  const compass = page.locator('.vc-horizon-compass');
+  const today = page.locator('.hud-today-pill:not([hidden])');
+  const [m, c] = await Promise.all([map.boundingBox(), compass.boundingBox()]);
+  assert.ok(m && c && m.height > 180 && c.width > 0 && await today.isVisible(), `${label}: expected expanded map, compass and Present-Day pill`);
+  const gap = locale.rtl ? c.x - m.x - m.width : m.x - c.x - c.width;
+  assert.ok(gap >= 0 && c.x >= 0 && c.x + c.width <= 821, `${label}: map/compass gap ${gap}px or clipped compass`);
+  await takeShot(page, `boundary_821x501_${locale.lang}`);
+
+  await page.click('[data-rail="explore"]');
+  await page.waitForSelector('.hud.has-drawer .hud-drawer');
+  assert.equal(await today.count(), 1, `${label}: Present-Day mode should remain on`);
+  assert.ok(await today.isHidden(), `${label}: drawer should hide the exit pill`);
+  const top = await page.locator('.hud-top').boundingBox();
+  const under = await compass.boundingBox();
+  assert.ok(top && under && under.y >= top.y + top.height && under.y <= top.y + top.height + 24 && under.y < c.y,
+    `${label}: compass should sit below the header without reserving space for the hidden pill`);
+  console.log(`  PASS  ${label}: map/compass gap ${gap}px, drawer compass at ${under.y}px`);
+}
+
 async function withBrowser(chromium, fn) {
   const browser = await chromium.launch({
     headless: true,
@@ -654,6 +700,18 @@ async function main() {
         await page.click('.hud-today-pill');
         await page.waitForFunction(() => Boolean(document.querySelector('.hud-today-pill')?.hidden), undefined, { timeout: 10_000 });
         console.log(`  PASS  ${locale.id} (${rep.widgets.length} widgets incl. Present-Day + Compass + Drawer, 0 overlaps, exit click verified)`);
+        if (locale.lang === 'en') {
+          await page.evaluate(() => window.__TEMPLE_APP__.openKeilimStudio('bigdei_kehunah'));
+          await page.waitForSelector('.ki-header-actions [data-ki-compare]:visible');
+          const compare = page.locator('[data-ki-compare]:visible');
+          assert.equal(await compare.count(), 1, 'Desktop Studio should offer a single Compare action');
+          assert.equal(await compare.innerText(), 'Compare Side-by-Side');
+          await takeShot(page, 'desktop_1280x800_keilim');
+        }
+        await page.close();
+        const boundary = await ctx.newPage();
+        boundary.on('pageerror', (err) => pageErrors.push(`821x501-${locale.lang}: ${err.message}`));
+        await checkBoundaryCompass(boundary, url, locale);
       });
     }
 
@@ -772,6 +830,7 @@ async function main() {
             );
           }
           await takeShot(page, `03b_mobile_portrait_390x844_${locale.lang}_explore_drawer`);
+          await assertRelatedLinks(page, `portrait-390-${locale.lang}`);
 
           // Settings bottom sheet: verify language selector is unobstructed & hit-testable (never intercepted by .ir-pill)
           await page.click('[data-rail="settings"]');
@@ -894,6 +953,7 @@ async function main() {
         assert.equal(l844Drawer.compassVisible, false, `landscape-844-${locale.lang}: Horizon Compass must hide while landscape drawer is open`);
         await assertHitTestable(page, '.hud-blood-off', `landscape-844-${locale.lang}-drawer Blood WASM Turn off`);
         await takeShot(page, `05_mobile_landscape_844x390_${locale.lang}_drawer`);
+        await assertRelatedLinks(page, `landscape-844-${locale.lang}`);
         await page.click('[data-ref="inspectorClose"]');
         await page.waitForTimeout(250);
 

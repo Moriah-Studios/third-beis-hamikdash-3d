@@ -156,8 +156,8 @@ html[lang='he'], html[lang='yi'] {
 /* Once the House stands, deepen the scrim so title, mode toggles & footer stay AA-legible over bright sky. */
 body.is-loaded #loader {
   background: linear-gradient(180deg, rgba(11, 10, 13, 0.62) 0%, rgba(11, 10, 13, 0.72) 50%, rgba(11, 10, 13, 0.86) 100%);
-  backdrop-filter: var(--panel-blur-xs);
   -webkit-backdrop-filter: var(--panel-blur-xs);
+  backdrop-filter: var(--panel-blur-xs);
 }
 /* The controls wait behind the loading and opening screens, out of sight and out of the tab order. */
 body:not(.is-ready) #ui { visibility: hidden; }
@@ -349,8 +349,8 @@ body.is-ready .loader-lang { opacity: 0; visibility: hidden; pointer-events: non
   color: #efe5cf;
   font: 500 0.88rem/1.2 var(--font-ui);
   cursor: pointer;
-  backdrop-filter: var(--panel-blur-sm);
   -webkit-backdrop-filter: var(--panel-blur-sm);
+  backdrop-filter: var(--panel-blur-sm);
   transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
 }
 .loader-lang-btn:lang(he), .loader-lang-btn:lang(yi), html:lang(he) .loader-more-btn, html:lang(yi) .loader-more-btn { font-family: var(--font-hebrew); font-size: 1.04rem; }
@@ -521,8 +521,8 @@ html:lang(he) .loader-featured-sub, html:lang(yi) .loader-featured-sub { font-fa
   border-radius: 10px;
   background: rgba(14, 12, 9, 0.78);
   border: 1px solid rgba(226, 182, 90, 0.24);
-  backdrop-filter: var(--panel-blur-md);
   -webkit-backdrop-filter: var(--panel-blur-md);
+  backdrop-filter: var(--panel-blur-md);
   animation: loader-menu-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .loader-menu-grid {
@@ -598,8 +598,8 @@ html:lang(he) .loader-play-label, html:lang(yi) .loader-play-label { font-family
   font: 500 0.78rem/1.2 var(--font-ui);
   cursor: pointer;
   touch-action: manipulation;
-  backdrop-filter: var(--panel-blur-sm);
   -webkit-backdrop-filter: var(--panel-blur-sm);
+  backdrop-filter: var(--panel-blur-sm);
   transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
 }
 html:lang(he) .loader-engine-toggle, html:lang(yi) .loader-engine-toggle {
@@ -653,8 +653,8 @@ html:lang(he) .loader-engine-toggle, html:lang(yi) .loader-engine-toggle {
   border: 1px solid rgba(226, 182, 90, 0.24);
   border-radius: 999px;
   background: rgba(11, 10, 13, 0.72);
-  backdrop-filter: var(--panel-blur-sm);
   -webkit-backdrop-filter: var(--panel-blur-sm);
+  backdrop-filter: var(--panel-blur-sm);
 }
 html[dir='rtl'] .loader-engine-group { padding: 4px 12px 4px 6px; }
 .loader-engine-label {
@@ -836,8 +836,8 @@ body.deterministic.is-ready #loader { display: none; }
 
 :is(html[data-quality='ultra_low'], html[data-quality='low']) :is(.loader-menu, .loader-engine-toggle, .loader-engine-group) {
   background: rgba(15, 13, 10, 0.92);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -851,8 +851,8 @@ body.deterministic.is-ready #loader { display: none; }
   }
   .loader-menu, .loader-engine-toggle, .loader-engine-group {
     background: rgba(15, 13, 10, 0.94);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

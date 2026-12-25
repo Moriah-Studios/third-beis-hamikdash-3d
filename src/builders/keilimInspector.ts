@@ -2448,26 +2448,30 @@ const NAMES_ON_SHOHAM = {
  * is no canvas to draw on, and the stones then stay plain.
  */
 function engravedStones(ctx: VesselBuildContext, stones: readonly { color: number; names: readonly string[] }[], glow: boolean): {
-  map: THREE.Texture; relief: THREE.Texture; faces: readonly CutFace[];
+  map: THREE.Texture; relief: THREE.Texture; letters: THREE.Texture | null; faces: readonly CutFace[];
 } | null {
   if (typeof document === 'undefined') return null;
   const size = 1024;
-  const pens = [0, 1].map(() => {
+  const pen = () => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     return canvas.getContext('2d');
-  });
-  const [face, relief] = pens;
+  };
+  const face = pen(), relief = pen(), light = glow ? pen() : null;
   if (!face || !relief) return null;
+  const pens = light ? [face, relief, light] : [face, relief];
   const cells = stones.map((_, i) => (i < 12 ? [(i % 4) * 256, Math.floor(i / 4) * 156, 256, 156] as const : [(i - 12) * 512, 468, 512, 512] as const));
-  const [map, cut] = pens.map((pen) => {
-    const sheet = ctx.ownTexture(new THREE.CanvasTexture(pen!.canvas));
+  const texture = (pen: CanvasRenderingContext2D, name: string) => {
+    const sheet = ctx.ownTexture(new THREE.CanvasTexture(pen.canvas));
+    sheet.name = name;
     sheet.anisotropy = 8;
     return sheet;
-  }) as [THREE.Texture, THREE.Texture];
-  map.name = 'Engraved stones';
+  };
+  const map = texture(face, 'Engraved stones');
   map.colorSpace = THREE.SRGBColorSpace;
-  cut.name = 'Engraved stones, relief';
+  const cut = texture(relief, 'Engraved stones, relief');
+  const letters = light && texture(light, 'Choshen luminous letters');
+  if (letters) letters.colorSpace = THREE.SRGBColorSpace;
   let freed = false;
   map.addEventListener('dispose', () => { freed = true; });
   const font = (px: number): string => `700 ${px}px ${LETTER_FONT}`;
@@ -2477,7 +2481,12 @@ function engravedStones(ctx: VesselBuildContext, stones: readonly { color: numbe
     face.fillRect(0, 0, size, size);
     relief.fillStyle = 'rgb(255, 41, 0)';
     relief.fillRect(0, 0, size, size);
-    for (const pen of [face, relief]) {
+    if (light) {
+      light.shadowBlur = 0;
+      light.fillStyle = '#000000';
+      light.fillRect(0, 0, size, size);
+    }
+    for (const pen of pens) {
       pen.textAlign = 'center';
       pen.textBaseline = 'alphabetic';
       pen.direction = 'rtl';
@@ -2509,34 +2518,46 @@ function engravedStones(ctx: VesselBuildContext, stones: readonly { color: numbe
         const cx = (x + w / 2) / broad + (left - right) * scale / 2;
         const cy = y + h / 2 + (k - (names.length - 1) / 2) * row + (up - down) * scale / 2;
         const spot = [cx, cy] as const;
-        face.font = relief.font = font(px);
-        for (const pen of [face, relief]) pen.setTransform(broad, 0, 0, 1, 0, 0);
-        if (glow && !isShoham) {
-          face.shadowColor = 'rgba(255, 192, 65, 0.58)';
-          face.shadowBlur = px * 0.1;
+        for (const pen of pens) {
+          pen.font = font(px);
+          pen.setTransform(broad, 0, 0, 1, 0, 0);
+        }
+        // The same strokes shine even where the engraving is dark on a pale mineral.
+        if (light && !isShoham) {
+          light.fillStyle = '#ffe699';
+          light.shadowColor = '#ffb539';
+          light.shadowBlur = px * 0.13;
+          light.fillText(name, ...spot);
+        }
+        // A dark rim keeps the luminous strokes legible on the palest stones.
+        const rim = light && !isShoham && !pale;
+        if (rim) {
+          face.strokeStyle = '#170f08';
+          face.lineWidth = px * 0.09;
+          face.strokeText(name, ...spot);
         }
         // A raised letter catches the light on its upper edge, a cut on its lower edge.
-        for (const [ink, off] of [['rgba(0, 0, 0, 0.55)', -edge], ['rgba(255, 255, 255, 0.5)', edge], [pale ? '#fff6e0' : '#170f08', 0]] as const) {
+        for (const [ink, off] of [['rgba(0, 0, 0, 0.55)', -edge], ['rgba(255, 255, 255, 0.5)', edge], [pale || rim ? '#fff6e0' : '#170f08', 0]] as const) {
           face.fillStyle = ink;
           face.fillText(name, spot[0] + off * px, spot[1] + off * px);
         }
-        face.shadowColor = 'transparent';
         relief.strokeStyle = 'rgb(170, 90, 0)';
         relief.lineWidth = px * 0.05;
         relief.strokeText(name, ...spot);
         relief.fillStyle = 'rgb(70, 150, 0)';
         relief.fillText(name, ...spot);
-        for (const pen of [face, relief]) pen.setTransform(1, 0, 0, 1, 0, 0);
+        for (const pen of pens) pen.setTransform(1, 0, 0, 1, 0, 0);
       });
     });
     map.needsUpdate = cut.needsUpdate = true;
+    if (letters) letters.needsUpdate = true;
   };
   draw();
   // Draw again once the Hebrew font of the page has arrived.
   document.fonts?.load(font(100), stones.flatMap(({ names }) => names).join('')).then(draw, () => undefined);
   return {
-    map, relief: cut,
-    // The facets sample their own stone's bare corner so the emissive map keeps each mineral's colour.
+    map, relief: cut, letters,
+    // Facets sample the bare corner of the mineral, away from the luminous letters.
     faces: cells.map(([x, y, w, h]) => ({
       table: [(x + 3) / size, 1 - (y + h - 3) / size, (x + w - 3) / size, 1 - (y + 3) / size],
       blank: [(x + 16) / size, 1 - (y + 16) / size],
@@ -4832,10 +4853,9 @@ function buildBigdeiKehunah(ctx: VesselBuildContext): KliCameraPreset {
   };
   const shoham = ctx.finish({ ...finish, bumpScale: 1.4 });
   const gems = ctx.finish({
-    // Invert the cut to raise the letters. For the luminous reading the pale strokes or their rims shine,
-    // while the dark strokes on lighter stones keep their contrast.
+    // Invert the cut for the raised reading. Only the letters emit light in the luminous reading.
     ...finish, bumpScale: glow ? 0.28 : -0.48,
-    ...(glow && engraved ? { emissiveMap: engraved.map, emissive: 0xffd27a, emissiveIntensity: 0.28 } : {}),
+    ...(engraved?.letters ? { emissiveMap: engraved.letters, emissive: 0xffffff, emissiveIntensity: 0.95 } : {}),
   });
   const inner = part('urim');
   const isPouchPeek = (shittah.choshenPouchCutaway ?? 'closed_breastplate') === 'urim_parchment_peek';

@@ -2642,6 +2642,14 @@ body.has-pt-modal .pt-walk-hint { display: none !important; }
   text-underline-offset: 2px;
   transition: color 140ms ease, text-decoration-color 140ms ease;
 }
+@media (pointer: coarse), (max-width: 820px) {
+  .hud-related-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+}
 .hud-related-link:hover {
   color: var(--hud-gold);
   text-decoration-color: var(--hud-gold);
@@ -5399,6 +5407,7 @@ body.keilim-studio-active .cutaway-card {
 .ki-dock {
   display: contents;
 }
+.ki-mobile-only,
 .ki-mobile-mini,
 .ki-mobile-tabs,
 .ki-mobile-quick,
@@ -5846,6 +5855,8 @@ body.keilim-studio-active .cutaway-card {
     gap: 8px;
     background: linear-gradient(180deg, rgba(11, 9, 8, 0.72) 0%, rgba(11, 9, 8, 0.34) 18%, rgba(11, 9, 8, 0) 30%);
   }
+
+  .ki-mobile-only { display: block; }
 
   /* Compact title and grouped navigation */
   .ki-presets-row {
@@ -8445,14 +8456,20 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   body:has(.hud[data-camera='explore'][data-mode='full'] .hud-blood) .vc-horizon-compass {
     top: calc(max(10px, env(safe-area-inset-top, 0px)) + 134px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud[data-mode='full'] .hud-today-pill:not([hidden])) .vc-horizon-compass {
+  /* A narrow drawer column wraps the live and Blood controls onto two rows,
+     with the Explore keyboard hint still below them. */
+  body:has(.hud.has-drawer[data-camera='explore']:is(.has-live, .has-live-promo, .has-night-hint) .hud-blood) .vc-horizon-compass,
+  body:has(.hud.has-drawer[data-camera='explore'].has-live:is(.has-live-promo, .has-night-hint)) .vc-horizon-compass {
+    top: calc(max(10px, env(safe-area-inset-top, 0px)) + 166px + var(--hud-vv-top, 0px));
+  }
+  body:has(.hud:not(.has-drawer)[data-mode='full'] .hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(10px, env(safe-area-inset-top, 0px)) + 142px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud[data-mode='full']:is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
-  body:has(.hud[data-mode='full'] .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-drawer)[data-mode='full']:is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-drawer)[data-mode='full'] .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(10px, env(safe-area-inset-top, 0px)) + 178px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud[data-mode='full'].has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-drawer)[data-mode='full'].has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(10px, env(safe-area-inset-top, 0px)) + 214px + var(--hud-vv-top, 0px));
   }
   body:has(.hud.has-drawer:not(.has-wide-drawer)) .vc-horizon-compass {
@@ -8464,6 +8481,22 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   }
   body:has(.hud.has-drawer.has-wide-drawer) .vc-horizon-compass {
     display: none !important;
+  }
+}
+/* The 190px map docks at the top before the desktop rail switches to mobile.
+   Centre the compass in the remaining space, mirroring the map in RTL. */
+@media (min-width: 821px) and (max-width: 859px) and (min-height: 501px) {
+  body:has(.hud:not(.has-drawer) > .temple-minimap[data-collapsed='false']) .vc-horizon-compass {
+    inset-inline-start: var(--hud-edge);
+    inset-inline-end: calc(var(--hud-edge) + var(--hud-rail-w) + 10px + 190px);
+    margin-inline: auto;
+    transform: none;
+  }
+}
+@media (max-width: 859px) and (min-height: 501px) {
+  /* Opening a drawer also hides the map badge and the Explore keyboard hint. */
+  body:has(.hud.has-drawer[data-mode='full']:not(.has-live, .has-live-promo, .has-night-hint)):not(:has(.hud .hud-blood)) .vc-horizon-compass {
+    top: calc(max(10px, env(safe-area-inset-top, 0px)) + 58px + var(--hud-vv-top, 0px));
   }
 }
 @media (max-width: 820px) and (min-height: 501px) {
@@ -8511,13 +8544,13 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   body:has(.hud:not(.has-stage) .hud-blood) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 124px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage) .hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer) .hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 116px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer):is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 168px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 180px + var(--hud-vv-top, 0px));
   }
   body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood) .vc-horizon-compass,
@@ -8527,17 +8560,17 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint) .hud-blood) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 228px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage, .has-drawer).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 232px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer).has-live:is(.has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 284px + var(--hud-vv-top, 0px));
   }
   body:has(.hud.has-stage):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 122px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud.has-stage .hud-today-pill:not([hidden])):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
+  body:has(.hud:not(.has-drawer).has-stage .hud-today-pill:not([hidden])):has(.ir-pill:not([hidden]):not(.is-moved)) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 176px + var(--hud-vv-top, 0px));
   }
   body:has(.hud.has-drawer:is(.sheet-top, [data-sheet='tall'])) .vc-horizon-compass {
@@ -8594,19 +8627,19 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   }
   body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)) .vc-horizon-compass,
   body:has(.hud:not(.has-stage) .hud-blood) .vc-horizon-compass,
-  body:has(.hud[data-mode='full'] .hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-drawer)[data-mode='full'] .hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 112px + var(--hud-vv-top, 0px));
   }
   body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood) .vc-horizon-compass,
   body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 164px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
-  body:has(.hud:not(.has-stage) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer):is(.has-live, .has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage, .has-drawer) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 166px + var(--hud-vv-top, 0px));
   }
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage, .has-drawer).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 216px + var(--hud-vv-top, 0px));
   }
   body:has(.hud.has-drawer) .vc-horizon-compass {
@@ -8615,8 +8648,8 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
 }
 @media (max-height: 500px) and (max-width: 780px) {
   /* Narrow landscape (e.g. 667x375): Blood WASM may wrap a second line inside the 2-row .hud-live-row. */
-  body:has(.hud:not(.has-stage):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
-  body:has(.hud:not(.has-stage).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
+  body:has(.hud:not(.has-stage, .has-drawer):is(.has-live, .has-live-promo, .has-night-hint) .hud-blood):has(.hud-today-pill:not([hidden])) .vc-horizon-compass,
+  body:has(.hud:not(.has-stage, .has-drawer).has-live:is(.has-live-promo, .has-night-hint)):has(.hud-today-pill:not([hidden])) .vc-horizon-compass {
     top: calc(max(6px, env(safe-area-inset-top, 0px)) + 228px + var(--hud-vv-top, 0px));
   }
   body:has(.hud.has-drawer) .ir-pill:not(.is-moved) {

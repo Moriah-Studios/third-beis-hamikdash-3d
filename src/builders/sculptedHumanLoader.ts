@@ -110,6 +110,8 @@ export interface NearHeroPose {
   readonly stairs?: number;
   readonly hasProp?: boolean;
   readonly customHands?: number;
+  /** For torch bearers, return the animated palm in unscaled, yaw-local amos. */
+  readonly torchGrip?: THREE.Vector3 | null;
   readonly lx: number;
   readonly ly: number;
   readonly lz: number;
@@ -1860,7 +1862,24 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       const leftDev = Math.hypot(pose.lx - 0.45, pose.ly - 1.42, pose.lz - neutralLz);
       const swingR = go > 0.02 ? -kR.zNorm * 0.30 * go : 0;
       const swingL = go > 0.02 ? -kL.zNorm * 0.30 * go : 0;
-      if ((handMask & 1) !== 0 || rightDev > 0.18) {
+      if (pose.torchGrip && slot.socketHandR) {
+        // The sculpt already bends the elbow by about a radian at rest. A second full
+        // bend would put the torch at his temple. Open it when the watchman dozes.
+        const lowered = pose.ry < 1.6;
+        const lift = pose.ry - 2.15;
+        setBoneDelta('armR', armR, lowered ? 0.05 : -0.15, 0, lowered ? -0.16 : (pose.rx + 0.45) * 0.65);
+        setBoneDelta('forearmR', forearmR, lowered ? 0.56 : 0.06 - lift, 0, 0);
+        // Follow only the socket's parent chain, including stride and breathing,
+        // without forcing another world-matrix pass over the rig or scene.
+        const grip = pose.torchGrip.set(0, 0, 0);
+        for (let node: THREE.Object3D | null = slot.socketHandR; node && node !== slot.root; node = node.parent) {
+          grip.multiply(node.scale).applyQuaternion(node.quaternion).add(node.position);
+        }
+        grip.multiply(slot.root.scale);
+        grip.x += swayX;
+        grip.y += slot.root.position.y - worldY;
+        grip.divideScalar(p.size * AMAH);
+      } else if ((handMask & 1) !== 0 || rightDev > 0.18) {
         const tgtR = heroArmTarget(pose.rx, pose.ry, pose.rz, -1);
         const wR = (handMask & 1) !== 0 ? 1 : THREE.MathUtils.clamp((rightDev - 0.18) / 0.25, 0, 1);
         setBoneDelta('armR', armR, THREE.MathUtils.lerp(swingL, tgtR.pitch, wR), tgtR.yaw * wR, tgtR.roll * wR);
