@@ -5,7 +5,7 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/LICENSE", "/terms", "/terms.html", "/privacy", "/privacy.html", "/api/*", "/auth/*", "/admin", "/admin/*", "/admin.html", "/translate", "/translate/*", "/translate.html"]
+    "run_worker_first": ["/", "/index.html", "/robots.txt", "/LICENSE", "/terms", "/terms.html", "/privacy", "/privacy.html", "/api/*", "/auth/*", "/admin", "/admin/*", "/admin.html", "/translate", "/translate/*", "/translate.html"]
   },
   "send_email": [
     {
@@ -55,5 +55,44 @@
         "dataset": "mikdash_analytics_preview"
       }
     ]
+  },
+  "env": {
+    "staging": {
+      "name": "third-beis-hamikdash-3d-staging",
+      "routes": [
+        {
+          "pattern": "staging.mikdash.app",
+          "custom_domain": true
+        }
+      ],
+      "send_email": [
+        {
+          "name": "EMAIL"
+        }
+      ],
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "ALLOWED_ORIGIN": "https://staging.mikdash.app",
+        "GITHUB_REPO": "Moriah-Studios/third-beis-hamikdash-3d",
+        "PRIVATE_GITHUB_REPO": "shliachtx/third-beis-hamikdash-feedback-private",
+        "EMAIL_FROM": "noreply@mikdash.app",
+        "EMAIL_FROM_NAME": "The Third Beis HaMikdash (Staging)",
+        "FEEDBACK_NOTIFY_EMAIL": "info@mikdash.app"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "mikdash-db-preview",
+          "database_id": "e95a7b19-2a73-4fae-83b1-f0c0ac3262dd",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "mikdash_analytics_preview"
+        }
+      ]
+    }
   }
 }

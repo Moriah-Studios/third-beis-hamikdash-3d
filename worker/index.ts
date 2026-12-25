@@ -98,6 +98,7 @@ export interface Env {
   EMAIL_FROM?: string;
   EMAIL_FROM_NAME?: string;
   FEEDBACK_NOTIFY_EMAIL?: string;
+  ENVIRONMENT?: string;
 }
 
 export const REVIEW_LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'] as const;
@@ -456,12 +457,43 @@ const site = {
   },
 };
 
+/** True when served on the staging Worker, staging.mikdash.app, or a *.workers.dev preview host. */
+function isStagingOrPreviewHost(url: URL, env: Env): boolean {
+  if ((env.ENVIRONMENT ?? '').trim().toLowerCase() === 'staging') return true;
+  const host = url.hostname.toLowerCase();
+  return host === 'staging.mikdash.app' || host.endsWith('.workers.dev');
+}
+
+function withStagingNoIndex(response: Response): Response {
+  if (response.headers.has('X-Robots-Tag')) return response;
+  const headers = new Headers(response.headers);
+  headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 /** Requests of the Android, iOS and desktop apps go through `nativeAuth.ts` first. */
 export default {
-  fetch(request: Request, env: Env, ctx?: { waitUntil(task: Promise<void>): void }): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil(task: Promise<void>): void }): Promise<Response> {
+    const url = new URL(request.url);
+    const stagingHost = isStagingOrPreviewHost(url, env);
+    if (stagingHost && url.pathname === '/robots.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return new Response(request.method === 'HEAD' ? null : 'User-agent: *\nDisallow: /\n', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
     // Anonymous counters bypass all account, native auth and feedback handling.
-    if (new URL(request.url).pathname === '/api/t') return handleVisitorAnalytics(request, env, readBody, ctx);
-    return withNativeClients(request, env, (inner) => site.fetch(inner, env), {
+    if (url.pathname === '/api/t') return handleVisitorAnalytics(request, env, readBody, ctx);
+    const res = await withNativeClients(request, env, (inner) => site.fetch(inner, env), {
       json,
       readBody,
       getSessionSecret,
@@ -476,6 +508,7 @@ export default {
       withinNamedRateLimit,
       sessionTtlSeconds: SESSION_TTL_SECONDS,
     });
+    return stagingHost ? withStagingNoIndex(res) : res;
   },
 };
 
