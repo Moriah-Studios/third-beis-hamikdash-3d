@@ -3342,7 +3342,12 @@ export class WalkGround {
       const pz = z0 + (z1 - z0) * f;
       if (spring && pz * scale >= GIVON_TUNNEL.startZ) {
         const floor = givonTunnelFloor(this.worldX(px) / AMAH, pz * scale, py * scale);
-        if (floor === null || py * scale < floor + pad || py * scale > givonVaultY(pz * scale) - VAULT_CLEARANCE / AMAH) {
+        if (
+          floor === null ||
+          Math.abs(this.worldX(px) / AMAH - GIVON_POOL.x) > givonTunnelHalf(pz * scale - 0.6) - 0.5 ||
+          py * scale < floor + pad ||
+          py * scale > givonVaultY(pz * scale) - VAULT_CLEARANCE / AMAH
+        ) {
           return (k - 1) / samples;
         }
       }
