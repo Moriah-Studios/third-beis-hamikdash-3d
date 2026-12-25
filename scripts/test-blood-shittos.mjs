@@ -25,10 +25,10 @@ const { values: args } = parseArgs({ options: {
 } });
 const pass = (message) => console.log(`  PASS  ${message}`);
 
-// The first digest is from the original binary. Keep the detailed plans separate:
-// their clerestory now has marble outer faces and gilding on the inside.
+// The first digest is from the original binary. Only detailed plans with the
+// Ezras Nashim flag (mask & 1) changed for the galleries, square portal and coping.
 const V1_DIGEST = 'd0a17eed35a2173183938d79e49004dc1bac632eda9e1e44a0ea0b28f4295fd1';
-const DETAILED_DIGEST = 'd1ea792e0a4e6a0bbde3f89d7173133663b6a939fc3b89cba9dfaaf8a8ee0977';
+const DETAILED_DIGEST = '5b82ebda15fcdc4ac242a40d3d95c7f80919af42d909cf6be426b8732759d057';
 
 // ---------------------------------------------------------------------------
 // Without a browser
@@ -128,6 +128,74 @@ function checkClerestory({ position, normal, buckets }, heichal, high) {
   }
 }
 
+/** Measure the actual front-facing quads in amos. The two triangles of a box face share diagonal 0–2. */
+function checkNashim({ position, normal, buckets }, { sidePosts, deck }) {
+  const stone = 0, marble = 1, cedar = 5;
+  const faces = new Set();
+  const supports = [];
+  const tops = new Map([10.55, 14.45, 15.25, 14 + 10 / 6].map((y) => [Math.fround(y), []]));
+  const westFaces = [];
+  const checkOverlap = (plane, rectangles, u0, u1, v0, v1) => {
+    for (const [a, b, c, d] of rectangles) {
+      assert.ok(u1 <= a || u0 >= b || v1 <= c || v0 >= d,
+        `Overlapping faces at ${plane}, spans ${u0}..${u1}, ${v0}..${v1}`);
+    }
+    rectangles.push([u0, u1, v0, v1]);
+  };
+  for (const bucket of [stone, marble, cedar]) {
+    const [first, count] = buckets.slice(4 * bucket, 4 * bucket + 2);
+    for (let i = first * 3; i < (first + count) * 3; i += 12) {
+      if (position[i] < 99 || position[i] > 187 || Math.abs(position[i + 2]) > 68) continue;
+      const span = (a) => [position[i + a], position[i + a + 6]].sort((u, v) => u - v);
+      const [x0, x1] = span(0), [y0, y1] = span(1), [z0, z1] = span(2);
+      if (x0 >= 183 && x1 <= 186.6 && y0 < 11 && y1 > 0.07 && z0 < 6 && z1 > -6) {
+        assert.fail('The 12 × 11 east portal must stay clear to the flat lintel');
+      }
+      faces.add([bucket, ...normal.slice(i, i + 3), x0, x1, y0, y1, z0, z1].join());
+      if (bucket === marble && normal[i + 1] === 1 && y0 === Math.fround(deck) && x0 >= 125 && x1 <= 161) {
+        supports.push([Math.fround((x0 + x1) / 2), Math.fround((z0 + z1) / 2)]);
+      }
+      // The gate piers and the projecting marble band share the same west-facing plane.
+      if (normal[i] === -1 && x0 === Math.fround(99.9)) checkOverlap('x=99.9', westFaces, y0, y1, z0, z1);
+      const level = tops.get(y0);
+      if (normal[i + 1] === 1 && level) checkOverlap(`y=${y0}`, level, x0, x1, z0, z1);
+    }
+  }
+  const face = (bucket, nx, ny, nz, ...bounds) => {
+    const key = [bucket, nx, ny, nz, ...bounds.map(Math.fround)].join();
+    assert.ok(faces.has(key), `Ezras Nashim missing face (material, normal, x/y/z spans): ${key}`);
+  };
+  // Both elevations, including the lintel, must meet the band. No break over the gate.
+  for (const [x, direction] of [[183.5, -1], [186, 1]]) {
+    face(stone, direction, 0, 0, x, x, 12.1, 14, -6, 6);
+    face(stone, direction, 0, 0, x, x, 0, 14, -65, -6);
+    face(stone, direction, 0, 0, x, x, 0, 14, 6, 65);
+    const at = x + direction * 0.1;
+    face(marble, direction, 0, 0, at, at, 14, 14.45, -64.9, 64.9);
+  }
+  face(cedar, 0, -1, 0, 183.35, 186.15, 11, 11, -7.2, 7.2);
+  face(marble, 1, 0, 0, 186.5, 186.5, 12.1, 12.65, -8.3, 8.3);
+  face(stone, 1, 0, 0, 185.8, 185.8, 14.45, 15.25, -65.2, 65.2);
+  face(marble, 0, 1, 0, 183.6, 185.9, 14 + 10 / 6, 14 + 10 / 6, -65.1, 65.1);
+  for (const s of [-1, 1]) {
+    const z = (a, b) => s < 0 ? [-b, -a] : [a, b];
+    face(marble, 0, 1, 0, 99.9, 186.1, 14.45, 14.45, ...z(64.9, 67.6));
+    face(stone, -1, 0, 0, 99.9, 99.9, 4, 24, ...z(11.4, 12.8));
+    face(marble, -1, 0, 0, 99.9, 99.9, 14, 14.45, ...z(12.8, 64.9));
+    face(marble, 0, 1, 0, 99.9, 102.6, 14.45, 14.45, ...z(12.8, 64.9));
+    face(marble, 0, 1, 0, 100.65, 102.6, 14.45, 14.45, ...z(12.5, 12.8));
+    face(stone, 0, 0, s, 100, 186, 0, 14, s * 67.5, s * 67.5);
+    face(stone, 0, 0, -s, 100, 186, 0, 14, s * 65, s * 65);
+    face(cedar, 0, -1, 0, 125, 161, 6.2, 6.2, ...z(61, 65));
+    face(cedar, 0, 1, 0, 125, 161, 6.6, 6.6, ...z(61, 65));
+    const posts = supports.filter(([, depth]) => Math.sign(depth) === s).sort(([a], [b]) => a - b);
+    assert.deepEqual(posts, sidePosts.x.map((x) => [x, Math.fround(s * sidePosts.z)]),
+      'The gallery columns must stand on the walking colliders and reach the deck');
+    face(marble, 0, 0, -s, 125, 161, 6.6, 8.4, s * 60.95, s * 60.95);
+    for (const x of [125, 160.55]) face(marble, 0, 1, 0, x, x + 0.45, 8.4, 8.4, ...z(61.4, 65));
+  }
+}
+
 /** Compare the jambs and both thicknesses of each folded door with the canonical plan. */
 function checkArtzmita(mesh, heichal) {
   const boxes = heichal.doorsArtzmita.map(({ kind, x, y, z, side }) => {
@@ -169,11 +237,16 @@ async function checkKernel() {
     const { SHITTAH_CONTROLS, SHITTAH_PRESETS } = await load('/src/data/shittos.ts');
     const { kedushahAreas, kedushahZoneAt } = await load('/src/data/kedushahZones.ts');
     const { BASE_AMAH_METERS, toCanonicalAmos } = await load('/src/data/units.ts');
-    const { SHITTAH_SPECS } = await load('/src/specs/shittos.ts');
+    const { SHITTAH_SPECS, EZRAS_NASHIM_THIRD } = await load('/src/specs/shittos.ts');
     const { RAMCHAL_334_SPEC } = await load('/src/specs/ramchalMasterPlan.ts');
     const { LISHKOS_RAMCHAL, HEICHAL } = await load('/src/data/dimensions.ts');
     const T = await load('three');
     const base = BLOOD_FLAGS.omitAltar | BLOOD_FLAGS.detailedMasonry;
+
+    const rebbe = bloodPlan(SHITTAH_PRESETS.find(({ id }) => id === 'rambam_rebbe').options);
+    assert.equal(rebbe, 843);
+    checkNashim(buildRaw(kernel, rebbe), EZRAS_NASHIM_THIRD);
+    pass('Ezras Nashim: continuous coping without corner overlaps, square east gate, closed side walls and unbroken galleries');
 
     const folding = BLOOD_FLAGS.heichalDoorsRabbiYehudah;
     assert.equal(folding, 524288);
@@ -324,6 +397,8 @@ const VIEWS = [
   { name: 'devir-40', set: { devirCeiling: 'amos_40' }, takes: ['devir_40'], from: [-115, 15, 6], to: [-133, 40, -6], fov: 75 },
   { name: 'devir-40-outside', set: { devirCeiling: 'amos_40' }, takes: ['devir_40'], from: [-190, 70, 110], to: [-115, 35, 0] },
   { name: 'nashim-convex', set: { ezrasNashim: 'included' }, takes: ['ezras_nashim_third', 'ezras_nashim_steps_convex'], from: [165, 26, 34], to: [102, 4, 0] },
+  { name: 'nashim-east', preset: 'rambam_rebbe', takes: ['ezras_nashim_third'], from: [197, 13.95, 9], to: [185, 14.1, 0], fov: 56 },
+  { name: 'nashim-galleries', preset: 'rambam_rebbe', takes: ['ezras_nashim_third'], from: [73, 118, 0], to: [144, 5, 0], fov: 53 },
   { name: 'nashim-straight', set: { ezrasNashim: 'included', nikanorStepsCurve: 'tiferes_full_width' }, takes: ['ezras_nashim_third', 'ezras_nashim_steps_convex', 'ezras_nashim_steps_full_width'], from: [165, 26, 34], to: [102, 4, 0] },
   { name: 'soreg-limestone', set: { outerCourt: 'soreg_chel' }, takes: ['soreg_chel'], from: [140, 5, 24], to: [120, 1, 16] },
   { name: 'soreg-cedar', set: { outerCourt: 'soreg_chel', soregMaterial: 'wooden_slats' }, takes: ['soreg_chel'], from: [140, 5, 24], to: [120, 1, 16] },
@@ -425,7 +500,8 @@ async function checkBrowser() {
       if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`);
     });
     page.on('pageerror', (error) => problems.push(`page error: ${error.stack ?? error.message}`));
-    await page.goto(`http://127.0.0.1:${server.address().port}/?blood=1`, { waitUntil: 'domcontentloaded' });
+    // Keep the test server deterministic without analytics traffic.
+    await page.goto(`http://127.0.0.1:${server.address().port}/?blood=1&test=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
     await page.evaluate(() => window.__TEMPLE_APP__.ready);
     await page.waitForFunction(() => /\d/.test(document.querySelector('.hud-blood')?.textContent ?? ''));
