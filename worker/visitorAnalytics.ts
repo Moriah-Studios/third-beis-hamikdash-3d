@@ -195,7 +195,11 @@ async function store(db: D1Database, env: Env, now: number, rows: Counter[]) {
     // Mirror each bounded counter individually. Never attach other dimensions from its request.
     rows.forEach(({ kind, count, sumMs }, i) => {
       const key = result[i].results[0].key;
-      env.ANALYTICS?.writeDataPoint({ indexes: [kind], blobs: [kind, key], doubles: [count, sumMs] });
+      try {
+        env.ANALYTICS?.writeDataPoint({ indexes: [kind], blobs: [kind, key], doubles: [count, sumMs] });
+      } catch {
+        // D1 rollup already committed; never fail analytics mirroring on a single datapoint error.
+      }
     });
   }
 }

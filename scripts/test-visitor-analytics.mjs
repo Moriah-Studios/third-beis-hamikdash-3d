@@ -113,6 +113,13 @@ async function testWorker() {
     indexes: ['boot_ms'], blobs: ['boot_ms', 'all'], doubles: [1, 1100],
   });
   assert.ok(points.every(p => p.blobs.length === 2 && p.doubles.length === 2 && p.indexes.length === 1));
+  // Verify wrangler.jsonc wires production and isolated preview Workers Analytics Engine datasets.
+  const wranglerCfg = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'));
+  const prodAe = wranglerCfg.analytics_engine_datasets?.find(d => d.binding === 'ANALYTICS');
+  const prevAe = wranglerCfg.previews?.analytics_engine_datasets?.find(d => d.binding === 'ANALYTICS');
+  assert.equal(prodAe?.dataset, 'mikdash_analytics', 'wrangler.jsonc production ANALYTICS dataset');
+  assert.equal(prevAe?.dataset, 'mikdash_analytics_preview', 'wrangler.jsonc preview ANALYTICS dataset');
+  assert.notEqual(prodAe.dataset, prevAe.dataset, 'preview Analytics Engine dataset must be isolated from production');
   delete env.ANALYTICS;
   const rows = () => db.prepare('SELECT * FROM analytics_daily ORDER BY kind,key').all();
   assert.doesNotMatch(JSON.stringify([rows(), points]), /@|192\.0|private|token|salt|Bearer|eyJ|alice|Fake|attack|foo|sensitive/i);
