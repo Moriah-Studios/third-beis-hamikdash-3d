@@ -36,7 +36,9 @@ import { SHILOACH_OPENING_HALF, shiloachFaceZ, shiloachTerrain } from '../engine
 import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetYaw, type RoadTread } from '../engine/steppedRoad';
 import { indexExact, refreshStaticRoot } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeGrades } from './firstTempleArchaeology';
+import {
+  FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeGrades, firstTempleMoatBridgeSurfaceY,
+} from './firstTempleArchaeology';
 import { buildJerusalemPilgrims, mikvehSite, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { Carving, limestoneTone } from './stoneCarving';
@@ -271,12 +273,43 @@ function nearWesternBath(x: number, z: number, pad: number): boolean {
   return westernBaths.some(([ax, az, bx, bz]) => nearSegment(x, z, ax, az, bx, bz, BATH_HALF_WIDTH + pad));
 }
 
+/**
+ * Exact swept footprint of Wilson's Arch / Kiponus Bridge viaduct, parapets, and western approach ramp
+ * across all three amah standards (0.48, 0.54, 0.576 m) matching `kiponusGate()` in `templeEras.ts`.
+ */
+let scaledWilsonsViaducts: readonly (readonly [ax: number, az: number, bx: number, bz: number, halfW: number])[] | undefined;
+
+function nearScaledWilsonsViaduct(x: number, z: number, pad: number): boolean {
+  if (!scaledWilsonsViaducts) {
+    const { wilson } = HERODIAN_AMOS;
+    const yaw = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const groundUnder = (d: number): number =>
+      terrainHeightAt((wilson[0] + d * sinY) * AMAH, (wilson[1] + d * cosY) * AMAH) / AMAH;
+    let count = 0;
+    while (count < 20 && groundUnder(32 + (count + 0.5) * 25.5) < -2.2) count++;
+    count = Math.max(8, Math.min(20, count));
+    const dStart = -6.4;
+    const dEnd = 32 + 25.5 * count + 24;
+    scaledWilsonsViaducts = Object.values(AMAH_STANDARDS).map(({ meters }) => {
+      const sc = meters / AMAH;
+      const p0 = templeAmosToWorldMeters(wilson[0] + dStart * sinY, 0, wilson[1] + dStart * cosY, sc);
+      const p1 = templeAmosToWorldMeters(wilson[0] + dEnd * sinY, 0, wilson[1] + dEnd * cosY, sc);
+      // 14.2 amos roadway half-width + 0.25 amos parapet coping + 0.65 amos buffer = 15.1 amos
+      return [p0[0], p0[2], p1[0], p1[2], 15.1 * meters] as const;
+    });
+  }
+  return scaledWilsonsViaducts.some(([ax, az, bx, bz, halfW]) => nearSegment(x, z, ax, az, bx, bz, halfW + pad));
+}
+
 /** Shared Mount, Approach & Valley clearance used for ancient city placement. */
 function isAncientCityClear(x: number, z: number, pad: number): boolean {
   if (x > 142) return false;
   if (x > -205 && x < 168 && z > -296 && z < 294) return false;
   if (x > -235 && x < -145 && z > 192 && z < 292) return false;
   if (x > -445 && x < -150 && z > 84 && z < 124) return false;
+  if (nearScaledWilsonsViaduct(x, z, pad)) return false;
   if (nearArchaeologicalLandmark(x, z, pad) || nearWesternBath(x, z, pad) || nearWesternGateLane(x, z, pad)) return false;
   for (const spec of MOUNT_APPROACHES) {
     // The Bayis Shlishi square-mount west viaduct (z = 0) does not exist in Bayis Sheni;
@@ -1726,14 +1759,16 @@ function buildArchaeologicalLandmarks(
     // crossing the sunken Givati moat via the Iron Age guarded cedar-timber trestle bridge, and descending
     // flush into the north coping terrace of the terraced Shiloach reservoir.
     const bridgeGrades = firstTempleMoatBridgeGrades(terrainHeightAt);
-    addRoadStrip(pave, stone, steppedRoad(PROMENADE_PATH.slice(0, 3), 7.5, 5.0, 0.35, {
+    const northProm = steppedRoad(PROMENADE_PATH.slice(0, 3), 7.5, 5.0, 0.35, {
       0: gateY,
       2: bridgeGrades.northY,
-    }), paveTile, stoneTile, 0.55, 14);
-    addRoadStrip(pave, stone, steppedRoad(PROMENADE_PATH.slice(3), 7.5, 2.5, 0.35, {
+    });
+    const southProm = steppedRoad(PROMENADE_PATH.slice(3), 7.5, 2.5, 0.35, {
       0: bridgeGrades.southY,
       4: SHILOACH_FIRST_RIM_Y,
-    }), paveTile, stoneTile, 0.55, 14);
+    });
+    addRoadStrip(pave, stone, northProm, paveTile, stoneTile, 0.55, 14);
+    addRoadStrip(pave, stone, southProm, paveTile, stoneTile, 0.55, 14);
 
     register(rishonOphel, makeMergedMesh('ir-david-rishon-stone', stone, mats.limestone, 'ir_david'));
     register(rishonOphel, makeMergedMesh('ir-david-rishon-earth-roof', roof, mats.earthRoof, 'ir_david'));
@@ -3332,6 +3367,16 @@ export function buildJerusalemCity(
   ): { mat: THREE.Matrix4; c: THREE.Color; tone: number } | null => {
     const pad = Math.hypot(w, d) * 0.52 + 2.5;
     if (!isAncientCityClear(x, z, pad) || !isWithinWalls(x, z, w, d, yaw, onRidge)) return null;
+    // Also verify all rotated footprint corners and edge midpoints stay clear of scaled viaducts, walls, and landmarks.
+    const cosF = Math.cos(yaw);
+    const sinF = Math.sin(yaw);
+    for (const sx of [-0.5 * w, 0, 0.5 * w]) {
+      for (const sz of [-0.5 * d, 0, 0.5 * d]) {
+        const px = x + sx * cosF + sz * sinF;
+        const pz = z - sx * sinF + sz * cosF;
+        if (!isAncientCityClear(px, pz, 1.5)) return null;
+      }
+    }
     const rad = Math.hypot(w, d) * 0.52 + 1.8;
     const cx = Math.floor(x / HASH_CELL);
     const cz = Math.floor(z / HASH_CELL);
@@ -4922,6 +4967,13 @@ export function buildJerusalemCity(
     const womanMats: THREE.Matrix4[] = [];
     const womanCols: THREE.Color[] = [];
     const moatGrades = firstTempleMoatBridgeGrades(terrainHeightAt);
+    const rishonGateY = -34.6;
+    const rishonPromTreads: readonly RoadTread[] = name === 'city-pilgrim-stream-ridge'
+      ? [
+          ...steppedRoad(PROMENADE_PATH.slice(0, 3), 7.5, 5.0, 0.35, { 0: rishonGateY, 2: moatGrades.northY }),
+          ...steppedRoad(PROMENADE_PATH.slice(3), 7.5, 2.5, 0.35, { 0: moatGrades.southY, 4: SHILOACH_FIRST_RIM_Y }),
+        ]
+      : [];
     for (let i = 0; i < count; i++) {
       const u = (i / count) * (path.length - 1);
       const seg = Math.min(path.length - 2, Math.floor(u));
@@ -4929,13 +4981,49 @@ export function buildJerusalemCity(
       const a = path[seg]!;
       const b = path[seg + 1]!;
       let px = THREE.MathUtils.lerp(a[0], b[0], frac) + (pilgrimRand() - 0.5) * 4.2;
-      const pz = THREE.MathUtils.lerp(a[1], b[1], frac) + (pilgrimRand() - 0.5) * 4.2;
+      let pz = THREE.MathUtils.lerp(a[1], b[1], frac) + (pilgrimRand() - 0.5) * 4.2;
       let py = terrainHeightAt(px, pz) + 0.42;
-      // Keep Bayis Rishon ridge pilgrims seated cleanly on the guarded cedar bridge over the carved Givati moat.
-      if (name === 'city-pilgrim-stream-ridge' && pz >= FIRST_TEMPLE_MOAT_BRIDGE.northZM - 2 && pz <= FIRST_TEMPLE_MOAT_BRIDGE.southZM + 2) {
-        px = FIRST_TEMPLE_MOAT_BRIDGE.xCenterM + (pilgrimRand() - 0.5) * (FIRST_TEMPLE_MOAT_BRIDGE.widthM - 1.6);
-        const t = THREE.MathUtils.clamp((pz - FIRST_TEMPLE_MOAT_BRIDGE.northZM) / (FIRST_TEMPLE_MOAT_BRIDGE.southZM - FIRST_TEMPLE_MOAT_BRIDGE.northZM), 0, 1);
-        py = THREE.MathUtils.lerp(moatGrades.northY, moatGrades.southY, t) + 0.12;
+      if (name === 'city-pilgrim-stream-ridge') {
+        // Seat every Bayis Rishon ridge pilgrim directly onto the exact built bridge plank/sill,
+        // Solomonic gatehouse deck, Ophel Promenade stone tread, or bare terrain (feet at y = 0).
+        if (pz >= FIRST_TEMPLE_MOAT_BRIDGE.northZM && pz <= FIRST_TEMPLE_MOAT_BRIDGE.southZM) {
+          px = FIRST_TEMPLE_MOAT_BRIDGE.xCenterM + (pilgrimRand() - 0.5) * (FIRST_TEMPLE_MOAT_BRIDGE.widthM - 1.8);
+          const surf = firstTempleMoatBridgeSurfaceY(px, pz, terrainHeightAt);
+          pz = surf.snappedZ;
+          py = surf.y;
+        } else if (pz >= 214 && pz <= 244) {
+          px = THREE.MathUtils.clamp(px, -4.2, 4.2);
+          py = rishonGateY;
+        } else {
+          let bestTread: RoadTread | null = null;
+          let bestDist2 = Infinity;
+          for (const t of rishonPromTreads) {
+            const d2 = (px - t.mx) ** 2 + (pz - t.mz) ** 2;
+            if (d2 < bestDist2) { bestDist2 = d2; bestTread = t; }
+          }
+          if (bestTread && bestDist2 <= 225) {
+            const dx = px - bestTread.mx;
+            const dz = pz - bestTread.mz;
+            const c = Math.cos(bestTread.yaw);
+            const s = Math.sin(bestTread.yaw);
+            const halfLim = pz >= 319.0 && pz < FIRST_TEMPLE_MOAT_BRIDGE.northZM
+              ? Math.min(bestTread.half - 0.85, FIRST_TEMPLE_MOAT_BRIDGE.widthM * 0.5 - 0.9)
+              : bestTread.half - 0.85;
+            const across = THREE.MathUtils.clamp(dx * s + dz * c, -halfLim, halfLim);
+            const loAlong = -bestTread.len * 0.5 + across * bestTread.start + 0.12;
+            const hiAlong = bestTread.len * 0.5 + across * bestTread.end - 0.12;
+            const along = loAlong < hiAlong
+              ? THREE.MathUtils.clamp(dx * c - dz * s, loAlong, hiAlong)
+              : (loAlong + hiAlong) * 0.5;
+            px = bestTread.mx + along * c + across * s;
+            pz = bestTread.mz - along * s + across * c;
+            py = pz >= 319.5 && pz < FIRST_TEMPLE_MOAT_BRIDGE.northZM
+              ? Math.max(bestTread.y, firstTempleMoatBridgeSurfaceY(px, pz, terrainHeightAt).y)
+              : bestTread.y;
+          } else {
+            py = terrainHeightAt(px, pz);
+          }
+        }
       }
       const isWoman = i % 5 === 1 || i % 5 === 3;
       dummy.position.set(px, py, pz);

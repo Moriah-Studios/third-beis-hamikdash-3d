@@ -46,6 +46,38 @@ export function firstTempleMoatBridgeGrades(
   return { northY, southY, floorY };
 }
 
+const BRIDGE_PLANK_STEP_M = 0.95;
+
+/**
+ * Exact top surface Y (world metres) of the First Temple Givati moat timber bridge, wear tread,
+ * or northern gatehouse sill at `(xM, zM)`, snapping inter-plank gaps onto the nearest plank center.
+ */
+export function firstTempleMoatBridgeSurfaceY(
+  xM: number,
+  zM: number,
+  terrainM: (xM: number, zM: number) => number = terrainHeightAt,
+): { y: number; snappedZ: number } {
+  const { xCenterM, widthM, northZM, southZM } = FIRST_TEMPLE_MOAT_BRIDGE;
+  const grades = firstTempleMoatBridgeGrades(terrainM);
+  const deckAt = (z: number): number => {
+    const t = Math.max(0, Math.min(1, (z - northZM) / (southZM - northZM)));
+    return grades.northY + (grades.southY - grades.northY) * t;
+  };
+  const sillY = zM >= 319.5 && zM <= 326.2 ? grades.northY - 0.08 : -Infinity;
+  if (zM < northZM) {
+    return { y: grades.northY - 0.08, snappedZ: zM };
+  }
+  const idx = Math.max(0, Math.min(Math.floor((southZM - northZM - 0.05) / BRIDGE_PLANK_STEP_M), Math.floor((zM - northZM) / BRIDGE_PLANK_STEP_M)));
+  const z0 = northZM + idx * BRIDGE_PLANK_STEP_M;
+  const zEnd = Math.min(southZM, z0 + BRIDGE_PLANK_STEP_M - 0.06);
+  const zMid = (z0 + zEnd) * 0.5;
+  const onWearTread = Math.abs(xM - xCenterM) <= widthM * 0.5 - 0.72;
+  const snappedZ = Math.max(z0 + 0.12, Math.min(zEnd - 0.12, zM));
+  const plankY = deckAt(zMid) + (onWearTread ? 0.09 : 0.06);
+  if (sillY >= plankY) return { y: sillY, snappedZ: zM };
+  return { y: plankY, snappedZ };
+}
+
 /**
  * The height callback accepts and returns amos at the caller's +15 m world-Z shifted frame
  * (matching `templeEras.ts`). The returned group is scaled to world metres.
@@ -651,16 +683,26 @@ export function buildFirstTempleArchaeology(
     box(quarryLedge, ...layer(0), bayFloor, bayFloor + mToAmah(0.42), zChasmN - mToAmah(0.9), zChasmN);
     box(quarryLedge, ...layer(0), bayFloor, bayFloor + mToAmah(0.42), zChasmS, zChasmS + mToAmah(0.9));
     // Staggered quarried bedrock shelf outcrops along chasm edges & floor seams (keeping z = 342 central floor clear).
+    const isEastEndBay = b === moatBays - 1;
     const offA = ((b * 7) % 3) * 0.45;
-    box(stone, mToAmah(bx0M + 1.2 + offA), mToAmah(bx0M + 5.8 + offA), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.26), zChasmN, zChasmN + mToAmah(0.95));
+    if (!isEastEndBay) {
+      box(stone, mToAmah(bx0M + 1.2 + offA), mToAmah(bx0M + 5.8 + offA), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.26), zChasmN, zChasmN + mToAmah(0.95));
+    }
     const offB = ((b * 5 + 1) % 3) * 0.55;
     box(stone, mToAmah(bx1M - 6.0 - offB), mToAmah(bx1M - 1.2 - offB), bayFloor - mToAmah(0.05), bayFloor + mToAmah(0.22), zChasmS - mToAmah(0.95), zChasmS);
     // Subtle quarried limestone extraction ribs along the trench floor flanks (strictly clear of bridge piers & z = 342).
     const ribX0M = bx0M + 2.4 + ((b * 5) % 4) * 0.9;
     const ribX1M = Math.min(bx1M - 1.4, ribX0M + 3.6);
     if (ribX1M > ribX0M + 1.0 && (ribX1M < FIRST_TEMPLE_MOAT_BRIDGE.xCenterM - 4.0 || ribX0M > FIRST_TEMPLE_MOAT_BRIDGE.xCenterM + 4.0)) {
-      box(quarryLedge, mToAmah(ribX0M), mToAmah(ribX1M), bayFloor - mToAmah(0.04), bayFloor + mToAmah(0.14), mzToAmah(336.4), mzToAmah(338.2));
+      if (!isEastEndBay) {
+        box(quarryLedge, mToAmah(ribX0M), mToAmah(ribX1M), bayFloor - mToAmah(0.04), bayFloor + mToAmah(0.14), mzToAmah(336.4), mzToAmah(338.2));
+      }
       box(quarryLedge, mToAmah(ribX0M + 0.6), mToAmah(Math.min(bx1M - 0.8, ribX1M + 0.6)), bayFloor - mToAmah(0.04), bayFloor + mToAmah(0.14), mzToAmah(345.8), mzToAmah(347.6));
+    }
+    // At the eastern rock-cut cliff foot (north of z = 342), raise a natural stepped quarry bench so the coarse
+    // stride-2 eastern slope triangle never penetrates the moat floor while preserving >= 9 m central depth at z = 342.
+    if (isEastEndBay) {
+      box(quarryLedge, mToAmah(52.2), mToAmah(55.56), bayFloor + mToAmah(0.01), bayFloor + mToAmah(1.22), zChasmN + mToAmah(0.02), mzToAmah(340.8));
     }
 
     // Lower stepped quarry benches flanking the central chasm.
@@ -692,14 +734,15 @@ export function buildFirstTempleArchaeology(
     const nBrowR = terrainY(xR, mzToAmah(323.5)) + mToAmah(0.08);
     const sBrowL = terrainY(xL, mzToAmah(360.5)) + mToAmah(0.08);
     const sBrowR = terrainY(xR, mzToAmah(360.5)) + mToAmah(0.08);
-    const nOutL = terrainY(xL, mzToAmah(316.5)) - mToAmah(0.95);
-    const nOutR = terrainY(xR, mzToAmah(316.5)) - mToAmah(0.95);
-    const sOutL = terrainY(xL, mzToAmah(368.5)) - mToAmah(0.95);
-    const sOutR = terrainY(xR, mzToAmah(368.5)) - mToAmah(0.95);
-    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(316.5), mzToAmah(323.5), nOutL, nOutR, nBrowL, nBrowR, bayMin);
+    // Slope outer rim aprons cleanly beneath BOTH fine and coarse carved terrain rims (0 exposed cliff edges).
+    const nOutL = terrainY(xL, mzToAmah(315)) - mToAmah(9.2);
+    const nOutR = terrainY(xR, mzToAmah(315)) - mToAmah(9.2);
+    const sOutL = terrainY(xL, mzToAmah(372)) - mToAmah(9.2);
+    const sOutR = terrainY(xR, mzToAmah(372)) - mToAmah(9.2);
+    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(315), mzToAmah(323.5), nOutL, nOutR, nBrowL, nBrowR, bayMin);
     slopedCollar(quarryLedge, ...layer(3), mzToAmah(323.5), mzToAmah(moatZ0M), nBrowL, nBrowR, nEdgeL, nEdgeR, bayMin);
     slopedCollar(quarryLedge, ...layer(3), mzToAmah(moatZ1M), mzToAmah(360.5), sEdgeL, sEdgeR, sBrowL, sBrowR, bayMin);
-    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(360.5), mzToAmah(368.5), sBrowL, sBrowR, sOutL, sOutR, bayMin);
+    slopedCollar(hillsideShoulder, ...layer(5), mzToAmah(360.5), mzToAmah(372), sBrowL, sBrowR, sOutL, sOutR, bayMin);
 
     // Staggered irregular quarried bedrock outcrop ledges breaking up both cliff brows (clear of bridge/gatehouse).
     for (let o = 0; o < 2; o++) {
@@ -785,13 +828,13 @@ export function buildFirstTempleArchaeology(
     const exR = mToAmah(76.0);
     slopedCollar(
       hillsideShoulder, exL, exR, mzToAmah(315), mzToAmah(325.5),
-      terrainY(exL, mzToAmah(315)) - mToAmah(0.85), terrainY(exR, mzToAmah(315)) - mToAmah(0.85),
+      terrainY(exL, mzToAmah(315)) - mToAmah(9.2), terrainY(exR, mzToAmah(315)) - mToAmah(9.2),
       terrainY(exL, mzToAmah(325.5)) + mToAmah(0.12), terrainY(exR, mzToAmah(325.5)) - mToAmah(0.4), eMin,
     );
     slopedCollar(
       hillsideShoulder, exL, exR, mzToAmah(358.5), mzToAmah(372),
       eSouth + mToAmah(0.12), terrainY(exR, mzToAmah(358.5)) - mToAmah(0.4),
-      terrainY(exL, mzToAmah(372)) - mToAmah(0.85), terrainY(exR, mzToAmah(372)) - mToAmah(0.85), eMin,
+      terrainY(exL, mzToAmah(372)) - mToAmah(9.2), terrainY(exR, mzToAmah(372)) - mToAmah(9.2), eMin,
     );
   }
 

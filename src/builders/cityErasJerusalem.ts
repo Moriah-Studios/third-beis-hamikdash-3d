@@ -105,12 +105,17 @@ class Plot {
   isOpen(x: number, z: number): boolean { return this.open(x, z); }
 
   free(x: number, z: number, w: number, d: number, yaw: number): boolean {
-    return Plot.sweep(x, z, w, d, yaw, 2.6, this.open)
-      && Plot.sweep(x, z, w - 0.6, d - 0.6, yaw, 0.9, (px, pz) => !this.used.has(Plot.key(px, pz)));
+    return this.freeWith(this.open, x, z, w, d, yaw);
+  }
+
+  /** Checks both a custom openness predicate and this plot's shared occupied cells across the full rotated footprint. */
+  freeWith(open: (x: number, z: number) => boolean, x: number, z: number, w: number, d: number, yaw: number): boolean {
+    return Plot.sweep(x, z, w, d, yaw, 2.0, open)
+      && Plot.sweep(x, z, w - 0.2, d - 0.2, yaw, 0.85, (px, pz) => !this.used.has(Plot.key(px, pz)));
   }
 
   take(x: number, z: number, w: number, d: number, yaw: number): void {
-    Plot.sweep(x, z, w, d, yaw, 0.9, (px, pz) => { this.used.add(Plot.key(px, pz)); return true; });
+    Plot.sweep(x, z, w, d, yaw, 0.85, (px, pz) => { this.used.add(Plot.key(px, pz)); return true; });
   }
 
   /** `take`, when the place is free. */
@@ -158,6 +163,7 @@ function houseRows(
   q: Quarter,
   use: (lot: Lot, w: number, d: number) => boolean,
   g: Ground = ground,
+  customOpen?: (x: number, z: number) => boolean,
 ): Pt[][] {
   const [c, s] = [cos(q.yaw), sin(q.yaw)];
   const across = q.area.map(([x, z]) => x * s + z * c);
@@ -182,7 +188,8 @@ function houseRows(
         const [x, z] = at(u + w / 2, lane + side * (q.lane / 2 + d / 2));
         if (rand() < 0.045) { u += 4.5; continue; }
         const along = q.yaw - turn(u + w / 2);
-        if (inside(q.area, x, z) && plot.free(x, z, w, d, along)) {
+        const isFree = customOpen ? plot.freeWith(customOpen, x, z, w, d, along) : plot.free(x, z, w, d, along);
+        if (inside(q.area, x, z) && isFree) {
           // The door looks to the lane.
           const yaw = side > 0 ? along + PI : along;
           const lot = lotOn(g, x, z, w, d, yaw, stoneTone(rand), { fall: q.fall, lift: q.lift ?? 0.12 });
@@ -318,8 +325,8 @@ function housePair(kind: 'court' | 'mixed' | 'tiled'): THREE.BufferGeometry {
 /** Footprint of `mansion` in metres, and how far its base goes below its floor. */
 const MANSION = { w: 25, d: 22, foot: 11.2 } as const;
 
-/** How far an eave, a lintel or an awning stands out over a street, in metres. It is less than a tefach (8 cm) at the largest scale of a lot. */
-export const EAVE = 0.07;
+/** How far an eave, a lintel or an awning stands out over a street, in metres. Scaled instances (<= 1.08×) stay strictly <= 0.070 m (< 1 tefach). */
+export const EAVE = 0.062;
 
 /**
  * A mansion of the Upper City: two floors round a paved court with columns, and a mikveh with steps in the court. The
@@ -544,8 +551,12 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
       return Math.abs(dx * cos(turn) - dz * sin(turn)) < 32.5 && Math.abs(dx * sin(turn) + dz * cos(turn)) < 33;
     });
   const plot = new Plot(open, site.trees);
-  // Reserve intra-mural Ten Gezeiros sites (Ginas Veradim, Kivrei Beis David, Kever Chuldah) before placing houses.
-  for (const s of reservedIntraMuralGezeirosSites('bayis_rishon')) plot.take(s.x, s.z, s.w + 2.4, s.d + 2.4, s.yaw);
+  // Reserve intra-mural Ten Gezeiros sites (Ginas Veradim, Kivrei Beis David, Kever Chuldah) + exterior entry stair approaches.
+  for (const s of reservedIntraMuralGezeirosSites('bayis_rishon')) {
+    plot.take(s.x, s.z, s.w + 2.4, s.d + 2.4, s.yaw);
+    const stepOff = s.d / 2 + 1.8;
+    plot.take(s.x + stepOff * sin(s.yaw), s.z + stepOff * cos(s.yaw), 4.6, 3.6, s.yaw);
+  }
   const infill = { source: 'city_estimated_infill', layer: 'estimated' } as const;
   const mishneh = { source: 'rishon_mishneh_makhtesh', layer: 'estimated', gate: 'broad-wall' } as const;
 
@@ -701,7 +712,11 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
   const open = (x: number, z: number): boolean => z > 146 && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
     && !NECHEMYAH_GATES.some(({ at }) => hypot(x - at[0], z - at[1]) < 9);
   const plot = new Plot(open, site.trees);
-  for (const s of reservedIntraMuralGezeirosSites('bayis_sheni_ezra')) plot.take(s.x, s.z, s.w + 2.4, s.d + 2.4, s.yaw);
+  for (const s of reservedIntraMuralGezeirosSites('bayis_sheni_ezra')) {
+    plot.take(s.x, s.z, s.w + 2.4, s.d + 2.4, s.yaw);
+    const stepOff = s.d / 2 + 1.8;
+    plot.take(s.x + stepOff * sin(s.yaw), s.z + stepOff * cos(s.yaw), 4.6, 3.6, s.yaw);
+  }
 
   // --- The wall north of Har HaBayis, open where the viaduct crosses it, and the gates and towers ---------------
   // The verses give the names and the order. No excavation fixes the place of a gate, so the layer is an estimate.
@@ -787,8 +802,12 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   const ridge: readonly Pt[] = [[-6, 384], [-10, 420], [-10, 564], [-14, 640], [-22, 720], [-34, 790]];
   const open = (x: number, z: number): boolean => (site.clear(x, z, 1.2) || (inRect([-40, 16, 392, 648], x, z) && distanceToLine(ridge, x, z) > 5)) && !rects.some((r) => inRect(r, x, z)) && !lines.some(([line, half]) => distanceToLine(line, x, z) < half);
   const plot = new Plot(open, site.trees);
-  // Reserve intra-mural Ten Gezeiros sites (Ginas Veradim, Kivrei Beis David, Kever Chuldah, Pilgrim Hospitality Courts).
-  for (const s of reservedIntraMuralGezeirosSites('bayis_sheni')) plot.take(s.x, s.z, s.w + 2.4, s.d + 2.4, s.yaw);
+  // Reserve intra-mural Ten Gezeiros sites (Ginas Veradim, Kivrei Beis David, Kever Chuldah, Pilgrim Hospitality Courts) + entry steps.
+  for (const s of reservedIntraMuralGezeirosSites('bayis_sheni')) {
+    plot.take(s.x, s.z, s.w + 2.6, s.d + 2.6, s.yaw);
+    const stepOff = s.d / 2 + 1.9;
+    plot.take(s.x + stepOff * sin(s.yaw), s.z + stepOff * cos(s.yaw), 5.2, 3.6, s.yaw);
+  }
   const life = { source: 'sheni_yerushalayim_houses', layer: 'estimated' } as const;
   const infill = { source: 'city_estimated_infill', layer: 'estimated' } as const;
   const walls = { source: 'jerusalem_city_walls_circuit', layer: 'estimated' } as const;
@@ -796,13 +815,15 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   // --- Streets with stalls: Upper Market, Tyropoeon Lower Market, and East-West Market Thoroughfare -----------------
   const stalls: Lot[] = [];
   const streets = new CellSolids();
+  // Reserve the North-South Tyropoeon Valley lane BEFORE placing market stalls so stalls never obstruct the 5.2 m street.
+  for (let z = -192; z <= 78; z += 2) plot.take(-238, z, 6.8, 6.8, 0);
   market(plot, rand, stalls, streets, [[-470, 372], [-402, 303], [-330, 262]], 6, TINT.paving);
   market(plot, rand, stalls, streets, [[-262, 372], [-214, 402], [-160, 412]], 5, TINT.paving, 0.6);
   // East-West Tyropoeon Market Street running from the Second Wall opening (x = -398, z = 0) toward the Western Wall.
   market(plot, rand, stalls, streets, [[-408, 0], [-318, 0], [-216, 0]], 5.8, TINT.paving, 0.72);
-  // North-South Tyropoeon Valley lane connecting north of Wilson's Arch up to the Northern Quarter.
-  drapedWay(streets, ground, [[-238, 78], [-238, 8], [-238, -192]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
-  for (let z = -192; z <= 78; z += 3) plot.take(-238, z, 6.2, 6.2, 0);
+  // North-South Tyropoeon Valley lane split cleanly at the East-West Market curbs (z = ±3.05, zero coplanar intersection overlap).
+  drapedWay(streets, ground, [[-238, 78], [-238, 3.05]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
+  drapedWay(streets, ground, [[-238, -3.05], [-238, -192]], 5.2, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
 
   drapedWay(streets, ground, ridge, 6.4, TINT.paving, { step: 5, lift: 0.14, edge: 2.2 });
   for (let i = 1; i < ridge.length; i++) {
@@ -889,7 +910,6 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
       && !lines.some(([line, half]) => distanceToLine(line, x, z) < half)
       && !gateLanes.some((seg) => distanceToLine(seg, x, z) < 6.8)
     );
-    const frontagePlot = new Plot(frontageOpen, site.trees);
     const frontageLots: Lot[] = [];
     const frontageQ: Quarter = {
       unit: HOUSE_PAIR,
@@ -901,10 +921,11 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
       area: [[-212, -200], [-182, -200], [-182, 76], [-212, 76]],
       yaw: PI / 2,
     };
-    houseRows(frontagePlot, rand, frontageQ, (lot) => {
+    // Share `plot` so frontage lots validate against already-placed Northern Quarter & Tyropoeon footprints (0 overlaps).
+    houseRows(plot, rand, frontageQ, (lot) => {
       frontageLots.push(lot);
       return true;
-    });
+    }, ground, frontageOpen);
     city.scatter('sheni-western-wall-frontage-houses', housePair('court'), stone, frontageLots, {
       ...life,
       tier: 1,

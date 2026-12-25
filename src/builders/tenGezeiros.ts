@@ -1,13 +1,13 @@
 /**
  * 3D architectural & urban demonstrations of the Ten Gezeiros (Special Halachic Enactments)
- * of Jerusalem (Bavli Bava Kamma 82b; Rambam, Hilchos Beis HaBechirah 7:14).
+ * of Jerusalem (Bavli Bava Kamma 82b; Rambam, Hilchos Beis HaBechirah 7:14; Tosefta Bava Basra 1:11).
  *
  * Emits indexed, batched, FrontSide, zero-PointLight geometry into an era's `CityExpansion`
  * (reusing `CityMaterials` so all geometries & resources dispose cleanly on era switch):
  *   1. Ginas Veradim (Rose Garden — the sole permitted intra-mural garden, Ir David ridge)
  *   2. Extra-mural Potter's Kiln Quarter (strictly outside the city walls in Hinnom valley)
  *   3. Extra-mural Refuse Chute & Collection Terrace (strictly outside Sha'ar HaAshpos)
- *   4. Kivrei Beis David & Kever Chuldah HaNeviah (the sole two intra-mural tombs) +
+ *   4. Kivrei Beis David & Kever Chuldah HaNeviah (Tosefta Bava Basra 1:11; Rambam 7:14; Radvaz 7:14) +
  *      Extra-mural Rock-Cut Family Tombs (strictly outside across Kidron, Hinnom & north)
  *   5. Extra-mural Rural Poultry Farmstead (strictly outside the western walls)
  *   6. Olei Regel Pilgrim Hospitality Courtyards (free festival guest courts inside the walls)
@@ -37,11 +37,58 @@ const PALETTE = {
   reedMat: [0.74, 0.62, 0.38] as Rgb,
   henWhite: [0.92, 0.88, 0.80] as Rgb,
   henOchre: [0.72, 0.48, 0.24] as Rgb,
+  henLegs: [0.76, 0.52, 0.20] as Rgb,
   refuseSoil: [0.46, 0.38, 0.28] as Rgb,
 } as const;
 
 /** Extra foundation embed depth (m) below the lowest fine/coarse ground corner. */
 const BASE_EMBED_M = 3.2;
+
+/**
+ * Adds grounded exterior stone entry steps descending from a threshold at `(doorLocalX, 0, doorLocalZ)`
+ * along local `+Z` until the bottom step meets the actual terrain outside the opening (`drop <= 0.22 m`).
+ * Each tread extends cleanly into `-foot` so zero step corners ever float on fine or coarse terrain.
+ */
+function emitEntrySteps(
+  s: Solids,
+  ground: Ground,
+  site: GezeirahSiteSpec,
+  floorY: number,
+  doorLocalX: number,
+  doorLocalZ: number,
+  doorHalfW: number,
+  foot: number,
+): void {
+  const cos = Math.cos(site.yaw);
+  const sin = Math.sin(site.yaw);
+  const toWorld = (u: number, v: number): readonly [number, number] => [
+    site.x + u * cos + v * sin,
+    site.z - u * sin + v * cos,
+  ];
+  const [wx0, wz0] = toWorld(doorLocalX, doorLocalZ + 0.35);
+  const drop0 = floorY - ground.top(wx0, wz0);
+  if (drop0 <= 0.20) return;
+
+  const treadRun = 0.38;
+  const maxRiser = 0.22;
+  let steps = Math.min(12, Math.max(1, Math.ceil(drop0 / maxRiser)));
+  // Re-sample ground at the projected bottom landing so sloping terrain outward is also met cleanly.
+  const [wxEnd, wzEnd] = toWorld(doorLocalX, doorLocalZ + steps * treadRun + 0.25);
+  const dropEnd = floorY - ground.top(wxEnd, wzEnd);
+  if (dropEnd > drop0 + 0.15) {
+    steps = Math.min(12, Math.max(steps, Math.ceil(dropEnd / maxRiser)));
+  }
+  const riser = Math.max(0.16, Math.min(0.24, Math.max(drop0, dropEnd) / steps));
+  const stepBottom = -Math.max(foot, dropEnd + BASE_EMBED_M);
+
+  for (let i = 0; i < steps; i++) {
+    const top = -(i + 1) * riser;
+    const z0 = doorLocalZ + i * treadRun;
+    const z1 = z0 + treadRun;
+    // Omit north face of step 0 where it meets the podium, and inner shared faces between adjacent risers.
+    s.box(doorLocalX - doorHalfW, doorLocalX + doorHalfW, stepBottom, top, z0, z1, TINT.paving, 'dn');
+  }
+}
 
 /**
  * 1. Ginas Veradim — Historic Rose Garden ("חוץ מגנת ורדים שהיתה מימות נביאים הראשונים").
@@ -67,15 +114,16 @@ function emitGinasVeradim(
   // Grounded stone terrace podium + perimeter coping (non-overlapping segments around central soil court).
   masonry.box(-hw, hw, -foot, 0, -hd, hd, TINT.fieldstone, 'd', TINT.paving);
 
-  // Perimeter low enclosure walls (south side has a 2.2 m pedestrian doorway opening).
+  // Perimeter low enclosure walls (south side has a 2.2 m pedestrian doorway opening with flush jamb piers — 0 duplicate faces).
   masonry.box(-hw, hw, 0, wh, -hd, -hd + wt, TINT.ashlar, 'd'); // north wall
   masonry.box(-hw, -hw + wt, 0, wh, -hd + wt, hd - wt, TINT.ashlar, 'dns'); // west wall
   masonry.box(hw - wt, hw, 0, wh, -hd + wt, hd - wt, TINT.ashlar, 'dns'); // east wall
-  masonry.box(-hw, -1.1, 0, wh, hd - wt, hd, TINT.ashlar, 'd'); // south-west wall
-  masonry.box(1.1, hw, 0, wh, hd - wt, hd, TINT.ashlar, 'd'); // south-east wall
-  // Door jamb piers flanking the south entrance (flush with the terrace podium).
-  masonry.box(-1.35, -1.1, 0, wh + 0.35, hd - wt - 0.06, hd, TINT.ashlar, 'dw');
-  masonry.box(1.1, 1.35, 0, wh + 0.35, hd - wt - 0.06, hd, TINT.ashlar, 'de');
+  masonry.box(-hw, -1.35, 0, wh, hd - wt, hd, TINT.ashlar, 'de'); // south-west wall ending cleanly at jamb
+  masonry.box(1.35, hw, 0, wh, hd - wt, hd, TINT.ashlar, 'dw'); // south-east wall starting cleanly at jamb
+  // Door jamb piers flanking the south entrance (strictly disjoint from the south walls, zero coplanar overlap).
+  masonry.box(-1.35, -1.1, 0, wh + 0.35, hd - wt - 0.06, hd, TINT.ashlar, 'd');
+  masonry.box(1.1, 1.35, 0, wh + 0.35, hd - wt - 0.06, hd, TINT.ashlar, 'd');
+  emitEntrySteps(masonry, ground, site, seat.floor, 0, hd, 1.15, foot);
 
   // Stone irrigation catch-basin against north wall feeding a central stone water channel.
   masonry.box(-1.5, 1.5, 0, 0.65, -hd + wt + 0.02, -hd + wt + 1.35, TINT.ashlar, 'dn');
@@ -232,8 +280,9 @@ function emitRefuseTerrace(
 }
 
 /**
- * 4a. Kivrei Beis David & Kever Chuldah HaNeviah — the ONLY two permitted tombs inside the walls
- * ("אין מקיימין בה קברות חוץ מקברי בית דוד וקבר חולדה הנביאה", Bava Kamma 82b; Tosefta Bava Basra 1:11).
+ * 4a. Kivrei Beis David & Kever Chuldah HaNeviah — the ONLY two permitted historical tombs
+ * ("אין מקיימין בה קברות חוץ מקברי בית דוד וקבר חולדה הנביאה", Tosefta Bava Basra 1:11;
+ * Rambam, Hilchos Beis HaBechirah 7:14; Radvaz 7:14).
  * Dignified, austere Judean ashlar tomb monuments with zero non-Torah iconography.
  */
 function emitPermittedIntraMuralTombs(
@@ -253,11 +302,12 @@ function emitPermittedIntraMuralTombs(
 
     // Deep grounded ashlar terrace podium.
     s.box(-hw, hw, -foot, 0, -hd, hd, TINT.fieldstone, 'd', TINT.paving);
-    // Low perimeter enclosure curb framing the quiet forecourt (open south entrance).
+    // Low perimeter enclosure curb framing the quiet forecourt (open south entrance with grounded exterior steps).
     s.box(-hw, -hw + 0.55, 0, 1.15, -hd, hd, TINT.ashlar, 'd');
     s.box(hw - 0.55, hw, 0, 1.15, -hd, hd, TINT.ashlar, 'd');
     s.box(-hw + 0.55, -1.4, 0, 1.15, hd - 0.55, hd, TINT.ashlar, 'dw');
     s.box(1.4, hw - 0.55, 0, 1.15, hd - 0.55, hd, TINT.ashlar, 'de');
+    emitEntrySteps(s, ground, david, seat.floor, 0, hd, 1.4, foot);
 
     // Monumental ashlar sepulchre facade along north side of forecourt.
     s.box(-4.8, 4.8, 0, 3.4, -hd + 0.55, -0.8, TINT.ashlar, 'd');
@@ -269,14 +319,14 @@ function emitPermittedIntraMuralTombs(
     s.box(-1.55, -0.95, 0, 2.8, -0.8, -0.58, TINT.plaster, 'dn');
     s.box(0.95, 1.55, 0, 2.8, -0.8, -0.58, TINT.plaster, 'dn');
     s.box(-1.75, 1.75, 2.8, 3.25, -0.8, -0.52, TINT.plaster, 'dn');
-    // Three ceremonial stone steps ascending to the facade threshold.
+    // Three ceremonial stone steps ascending to the facade threshold (strictly south of pilasters at z = -0.56).
     for (let i = 0; i < 3; i++) {
-      s.box(-2.4, 2.4, 0, 0.22 * (3 - i), -0.5 + i * 0.45, -0.05 + i * 0.45, TINT.paving, 'd');
+      s.box(-2.4, 2.4, 0, 0.22 * (3 - i), -0.56 + i * 0.45, -0.11 + i * 0.45, TINT.paving, 'dn');
     }
     city.solid('ten-gezeiros-kivrei-beis-david', s, stone, SOURCE_INFO);
   }
 
-  // Kever Chuldah HaNeviah — Modest limestone tomb enclosure & memorial nefesh marker.
+  // Kever Chuldah HaNeviah — Modest limestone tomb enclosure & memorial nefesh marker with grounded entry stairs.
   {
     const seat = seatOn(ground, chuldah.x, chuldah.z, chuldah.w, chuldah.d, chuldah.yaw, 0.16);
     const foot = seat.fall + BASE_EMBED_M;
@@ -285,12 +335,14 @@ function emitPermittedIntraMuralTombs(
     const s = new Solids([2.8, 2.2]).at(chuldah.x, seat.floor, chuldah.z, chuldah.yaw);
 
     s.box(-hw, hw, -foot, 0, -hd, hd, TINT.fieldstone, 'd', TINT.paving);
-    // Low stone courtyard enclosure wall.
+    // Low stone courtyard enclosure wall (disjoint corners, zero coplanar overlaps).
     s.box(-hw, hw, 0, 1.05, -hd, -hd + 0.5, TINT.ashlar, 'd');
     s.box(-hw, -hw + 0.5, 0, 1.05, -hd + 0.5, hd - 0.5, TINT.ashlar, 'dns');
     s.box(hw - 0.5, hw, 0, 1.05, -hd + 0.5, hd - 0.5, TINT.ashlar, 'dns');
     s.box(-hw, -1.0, 0, 1.05, hd - 0.5, hd, TINT.ashlar, 'd');
     s.box(1.0, hw, 0, 1.05, hd - 0.5, hd, TINT.ashlar, 'd');
+    emitEntrySteps(s, ground, chuldah, seat.floor, 0, hd, 1.0, foot);
+
     // Stepped stone tomb monument & austere pyramidal nefesh cap.
     s.box(-2.3, 2.3, 0, 0.65, -2.0, 1.2, TINT.ashlar, 'd');
     s.box(-1.8, 1.8, 0.65, 2.15, -1.65, 0.85, TINT.plaster, 'd');
@@ -333,7 +385,7 @@ function emitExtraMuralTombs(
 /**
  * 5. Extra-mural Rural Poultry Farmstead ("אין מגדלין בה תרנגולין מפני הקדשים").
  * Strictly outside the western Hinnom city walls: low fieldstone pen, timber-roofed shelter,
- * grain trough, and tiny stylized white/ochre chickens outside Jerusalem.
+ * grain trough, and tiny grounded stylized white/ochre chickens outside Jerusalem.
  */
 function emitOuterPoultryFarmstead(
   city: CityExpansion,
@@ -361,7 +413,7 @@ function emitOuterPoultryFarmstead(
   ps.box(-hw + 0.45, -0.4, 2.2, 2.45, -hd + 0.45, -0.45, TINT.timber, 'd', TINT.straw);
   ms.opening('s', -0.6, -3.5, 0.05, 1.1, 1.65);
 
-  // Grain & water troughs + tiny stylized poultry figures inside the extra-mural pen.
+  // Grain & water troughs + tiny grounded stylized poultry figures inside the extra-mural pen.
   ms.box(1.6, 4.6, 0, 0.38, -3.2, -2.3, TINT.fieldstone, 'd');
   ps.box(1.85, 4.35, 0.38, 0.44, -3.0, -2.5, TINT.straw, 'd');
   const birds: readonly [number, number, boolean][] = [
@@ -371,6 +423,9 @@ function emitOuterPoultryFarmstead(
   ];
   for (const [bx, bz, white] of birds) {
     const col = white ? PALETTE.henWhite : PALETTE.henOchre;
+    // Grounded legs/feet seated cleanly at y = 0 on the stone yard floor (zero floating birds).
+    ps.box(bx - 0.07, bx - 0.02, 0, 0.14, bz - 0.04, bz + 0.04, PALETTE.henLegs, 'du');
+    ps.box(bx + 0.02, bx + 0.07, 0, 0.14, bz - 0.04, bz + 0.04, PALETTE.henLegs, 'du');
     ps.box(bx - 0.16, bx + 0.16, 0.14, 0.36, bz - 0.12, bz + 0.12, col, 'd');
     ps.box(bx + 0.12, bx + 0.24, 0.32, 0.46, bz - 0.06, bz + 0.06, col, 'd');
   }
@@ -382,8 +437,8 @@ function emitOuterPoultryFarmstead(
 /**
  * 6. Olei Regel Pilgrim Hospitality Courtyards ("אין הבית חלוט בה ואין משכירין בה בתים", Yoma 12a).
  * Recognizable open guest courtyards inside the walls with shaded stone colonnade porches
- * (flush exterior street walls, zero overhang), stone hospitality tables, water amphorae,
- * and woven reed-mat resting alcoves.
+ * (flush exterior street walls, zero overhang), grounded threshold entry stairs facing the uphill
+ * lane, stone hospitality tables, water amphorae, and woven reed-mat resting alcoves.
  */
 function emitPilgrimHospitalityCourts(
   city: CityExpansion,
@@ -405,27 +460,26 @@ function emitPilgrimHospitalityCourts(
     // Deep grounded ashlar terrace podium (flush outer walls — zero overhang!).
     ms.box(-hw, hw, -foot, 0, -hd, hd, TINT.ashlar, 'd', TINT.paving);
 
-    // North & West covered colonnade guest wings (2-story rear room + shaded open colonnade porch).
-    // North rear guest room (z: -hd..-hd+3.4) with flat parapet roof.
+    // Rear covered colonnade guest wing + shaded open colonnade porch.
     ms.room(-hw, hw, 0, 3.4, -hd, -hd + 3.4, TINT.plaster, TINT.earthRoof, 0.85, 0.36);
     for (const dx of [-4.6, 0, 4.6]) ms.opening('s', -hd + 3.4, dx, 0.04, 1.15, 2.15, TINT.timber);
-    // Shaded colonnade porch in front of north wing (z: -hd+3.4..-hd+5.6).
     for (const cx of [-6.4, -3.2, 0, 3.2, 6.4]) {
       ms.box(cx - 0.28, cx + 0.28, 0, 3.05, -hd + 5.1, -hd + 5.66, TINT.ashlar, 'du');
     }
     ms.box(-hw + 0.4, hw - 0.4, 3.05, 3.45, -hd + 3.42, -hd + 5.7, TINT.ashlar, 'n', TINT.earthRoof);
 
-    // West shaded resting colonnade alcove (x: -hw..-hw+2.8, z: -hd+5.72..hd-0.6).
+    // Side shaded resting colonnade alcove.
     ms.box(-hw, -hw + 0.55, 0, 3.3, -hd + 5.72, hd, TINT.plaster, 'dn');
     for (const cz of [-0.2, 2.6, 5.4]) {
       ms.box(-hw + 2.3, -hw + 2.82, 0, 2.95, cz - 0.26, cz + 0.26, TINT.ashlar, 'du');
     }
     ms.box(-hw + 0.55, -hw + 2.86, 2.95, 3.35, -hd + 5.74, hd - 0.45, TINT.ashlar, 'w', TINT.earthRoof);
 
-    // East & South courtyard perimeter walls with welcoming wide open hospitality entry on the south (+Z).
+    // Perimeter courtyard walls framing the welcoming open hospitality entry (+Z, rotated uphill) + grounded entry steps.
     ms.box(hw - 0.55, hw, 0, 2.35, -hd + 3.42, hd, TINT.plaster, 'dn');
     ms.box(-hw + 0.55, -2.0, 0, 2.35, hd - 0.55, hd, TINT.plaster, 'dw');
     ms.box(2.0, hw - 0.55, 0, 2.35, hd - 0.55, hd, TINT.plaster, 'de');
+    emitEntrySteps(ms, ground, site, seat.floor, 0, hd, 2.0, foot);
 
     // Central open-air stone hospitality tables + stone benches for Olei Regel meals.
     for (const tz of [0.6, 3.4]) {
@@ -443,7 +497,7 @@ function emitPilgrimHospitalityCourts(
       ps.drum(hw - 1.15, az, 0.02, 0.92, 0.27, 0.18, 6, j % 2 === 0 ? PALETTE.terracotta : PALETTE.terracottaPale, true);
     }
 
-    // Woven reed-mat resting alcoves laid neatly under the west & north shaded colonnades.
+    // Woven reed-mat resting alcoves laid neatly under the shaded colonnades.
     for (const mz of [0.4, 2.2, 4.0]) {
       ps.box(-hw + 0.85, -hw + 2.15, 0.02, 0.09, mz - 0.65, mz + 0.65, PALETTE.reedMat, 'd');
     }
@@ -471,7 +525,7 @@ export function buildTenGezeirosCityFeatures(
   // 1. Ginas Veradim (Rose Garden from the days of the early prophets) — inside walls in all walled eras.
   emitGinasVeradim(city, ground, mats, TEN_GEZEIROS_SITES.ginasVeradim);
 
-  // 4a. Kivrei Beis David & Kever Chuldah HaNeviah (the sole two intra-mural tombs) — all walled eras.
+  // 4a. Kivrei Beis David & Kever Chuldah HaNeviah (Tosefta Bava Basra 1:11; Rambam 7:14) — all walled eras.
   emitPermittedIntraMuralTombs(
     city,
     ground,
