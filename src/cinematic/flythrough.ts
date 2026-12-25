@@ -60,6 +60,7 @@ import {
   ezraMokedGround, ezraStoreRoomGround, inMokedFootprint, inTadiStairwell, mokedUndergroundSolids, sheniAzarahChambers, sheniMokedTunnelInfo, tadiX,
 } from './chamberGround/sheniCourt';
 import { ezraHouseSides, herodianHouse } from './chamberGround/sheniUpper';
+import { cornerKitchenGround, gateRoomGround, twoRowLishkosGround } from './chamberGround/shlishi';
 import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
 import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
 import { pilgrimageFloor } from '../engine/steppedRoad';
@@ -691,10 +692,12 @@ const FLOOR_COLLIDERS = new Set<Bounds>([
   BINYAN_ACHORAI.plinth,
   ...GATES.flatMap((g) => (g.plinth ? [g.plinth] : [])),
 ]);
-/** Colliders that some reading takes away. See `thirdGround`. */
+/** Colliders that some reading takes away. See `thirdGround`. Rooms that a walker can enter have walls of their own: see `HOLLOW_THIRD`. */
 const TWO_ROW_LISHKOS: readonly Bounds[] = LISHKOS_HAKODESH.flatMap(l => [l.plot, l.kitchen]);
 const NORTH_KITCHEN = LISHKOS_HAKODESH.find(l => l.side === 'north')!.kitchen;
 const DISPUTED = new Set<Bounds>([...TWO_ROW_LISHKOS, BINYAN_ACHORAI.bounds, BINYAN_ACHORAI.plinth, ...PARTITION.paroches, ...HEICHAL.doors, ...ULAM_PORTAL_CHEEKS]);
+/** The closed outlines of rooms that a walker can enter. `chamberGround/shlishi.ts` has the walls that take their place. */
+const HOLLOW_THIRD = new Set<Bounds>([...CORNER_KITCHENS, ...GATES.flatMap(g => g.cheeks)]);
 // replacePerimeter in shittahVisuals keeps the Har HaBayis paving and the inner gate storeys.
 const DEFAULT_PERIMETER = new Set<Bounds>([
   ...OUTER_WALLS, ...OUTER_FOUNDATIONS, ...GATE_FOUNDATIONS, ...OUTER_CHAMBERS, ...CORNER_KITCHENS,
@@ -704,7 +707,7 @@ const FIXED_TEMPLE: readonly Solid[] = [
   // The sacred 500×500 amah platform itself, above the approach terrace.
   flat({ x: [-250, 250], y: [LEVELS.approach, LEVELS.outer], z: [-250, 250] }),
   ...WALL_COLLIDERS.flatMap(b => b === SANCTUARY.plinth ? [SANCTUARY.bodyPlinth, ...SANCTUARY.ulamPlinth] : [b])
-    .filter((b) => !STEPS.has(b) && !DISPUTED.has(b) && !DEFAULT_PERIMETER.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
+    .filter((b) => !STEPS.has(b) && !DISPUTED.has(b) && !DEFAULT_PERIMETER.has(b) && !HOLLOW_THIRD.has(b)).map((b) => (FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b))),
   ...INNER_GATES.map(g => flight(g.steps)), ...ULAM.stairs.map(flat),
   ...[...MIZBEACH_HAOLAH.yesod, MIZBEACH_HAOLAH.sovev, MIZBEACH_HAOLAH.top, ...DUCHAN.wings].map(flat),
   // The fires and the mound of ash, so that nobody walks into them.
@@ -1431,7 +1434,7 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
     body(shade.x - 7.2, shade.x + 7.2, shade.z - 4.2, shade.z + 4.2, court + 6.45, court + 7.16),
     ...[-goldWork.z, goldWork.z].map(z => body(goldWork.x - 2.4, goldWork.x + 2.4, z - 0.62, z + 0.62, floor, floor + 8)),
     // The House with the Yatzi'a round it, then its rooms from the east.
-    ...yatziaGround(h.x0, h.x1),
+    ...yatziaGround(h.x0, h.x1, reading.rishonYatziaStairs),
     ...wall('z', -10, 10, -74, h.x1, 0, 30, [{ a: -5, b: 5, to: 20 }]),
     ...wall('z', -10, 10, -114, -113, 0, 30, [{ a: -3, b: 3, to: 10 }]),
     body(RISHON_VEIL_X - 0.15, RISHON_VEIL_X + 0.17, -4.6, 4.6, floor, 10.2),
@@ -2238,8 +2241,8 @@ function perimeterGround(layout: ShittahOptions['masterLayout']): readonly Solid
       primitives: RAMCHAL_334_SPEC.primitives.map(p => p.collider === 'none' && (p.kind === 'wall' || p.id.includes('-soreg-'))
         ? { ...p, collider: 'noFloor' } : p),
     }) : [
-      ...Array.from(DEFAULT_PERIMETER, b => FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b)),
-      ...OUTER_GATES.map(g => flight(g.steps)),
+      ...[...DEFAULT_PERIMETER].filter(b => !HOLLOW_THIRD.has(b)).map(b => FLOOR_COLLIDERS.has(b) ? flat(b) : wallBlock(b)),
+      ...OUTER_GATES.map(g => flight(g.steps)), ...OUTER_GATES.flatMap(gateRoomGround), ...cornerKitchenGround(),
     ];
     perimeters.set(layout, solids);
   }
@@ -2313,8 +2316,8 @@ function outerCourtGround(reading: ShittahOptions): readonly Solid[] {
   const perimeter = perimeterGround(reading.masterLayout);
   const chambers = reading.lishkosHakodesh === 'ramchal_pillars'
     ? [...shittahGround('lishkos_ramchal'), ramchal ? compactKitchen() : wallBlock(NORTH_KITCHEN)]
-    : ramchal && reading.lishkosHakodesh === 'two_rows'
-      ? LISHKOS_HAKODESH.map(l => wallBlock(l.plot))
+    : reading.lishkosHakodesh === 'two_rows'
+      ? [...twoRowLishkosGround(), ...(ramchal ? [] : LISHKOS_HAKODESH.map(l => wallBlock(l.kitchen)))]
       : TWO_ROW_LISHKOS.map(wallBlock);
   if (ramchal) return [...perimeter, ...chambers];
   return [
@@ -2325,13 +2328,16 @@ function outerCourtGround(reading: ShittahOptions): readonly Solid[] {
   ];
 }
 
+let innerGateSolids: readonly Solid[] | undefined;
+const innerGateRooms = (): readonly Solid[] => (innerGateSolids ??= INNER_GATES.flatMap(gateRoomGround));
+
 const thirdGround = (
   reading: ShittahOptions,
   existingPlatformOn = true,
 ): readonly Solid[] => [
   ...outerCourtGround(reading),
   ...(existingPlatformOn ? existingPlatformGround() : SHARED_APPROACHES),
-  ...FIXED_TEMPLE,
+  ...FIXED_TEMPLE, ...innerGateRooms(),
   ...(reading.duchanSteps === 'tanna_kamma'
     ? ([-1, 1] as const).flatMap((s) => {
       const z0 = s < 0 ? -20 : 6;

@@ -167,7 +167,7 @@ const SHENI: readonly Chamber[] = [
   ], 'cheil', 'moked_mikveh_tunnel', 'explicit', true),
   row('bayis_sheni', 'A1.9', 'sheni-moked-tevilah', [
     room(box([-108, -96], [-8.55, -2.2], [-106, -92]), [-96, -8.55, -97.8]),
-    room(box([-106.5, -101.5], [-10.55, -8.55], [-101.5, -96.5]), null, { walkable: false }),
+    room(box([-106.5, -101.5], [-10.55, -8.55], [-101.5, -96.5])),
   ], 'har_habayis', 'moked_mikveh_tunnel', 'explicit', true),
   // A closed door meant that someone was inside (Tamid 1:1). The model keeps it closed.
   row('bayis_sheni', 'A1.10', 'sheni-moked-kisei', [room(box([-106, -103], [-8.55, -2.6], [-109.6, -106]), [-104.5, -8.55, -106])],
@@ -177,7 +177,7 @@ const SHENI: readonly Chamber[] = [
     room(box([-91, -87.4], [-8.55, -2.2], [-249.6, -76.2]), [-89.2, -8.55, -76.2]),
     room(box([-87.4, tadiX + 1.8], [-8.55, -2.2], [-249.6, -246]), [-87.4, -8.55, -247.8]),
     room(box([tadiX - 1.8, tadiX + 1.8], [-8.55, -2.2], [tadiZ + 2, -249.6]), [tadiX, -8.55, -249.6], { zone: 'jerusalem' }),
-    room(box([tadiX - 1.8, tadiX + 1.8], [-2.2, 0.5], [MOKED_TADI.end, MOKED_TADI.stairStart]), [tadiX, -3.35, tadiZ + 2], { zone: 'jerusalem' }),
+    room(box([tadiX - 1.8, tadiX + 1.8], [-8.55, 0.5], [MOKED_TADI.end, MOKED_TADI.stairStart]), [tadiX, -3.35, tadiZ + 2], { zone: 'jerusalem' }),
   ], 'har_habayis', 'moked_tadi_tunnel', 'explicit', true),
   // Two upper rooms over gates of the Azarah, where the young Kohanim kept watch (Middos 1:5; Tamid 1:1). No stair is built.
   row('bayis_sheni', 'A2.1', 'sheni-avtinas', [upperRoom([-25.6, -14.4], 1, court + 28.3, 46.9)],
@@ -278,13 +278,14 @@ const EZRA: readonly Chamber[] = [
 
 /** A room of the plan in Yechezkel with its door in the middle of one side. */
 const doorOn = (b: Bounds, axis: 'x' | 'z', at: number, floor = b.y[0]): At => (axis === 'x' ? [at, floor, mid(b.z)] : [mid(b.x), floor, at])
-const twoRows: Rest = { when: { lishkosHakodesh: ['two_rows', 'malbim_stepped_setbacks'] } }
+/** The compact plan of the Ramchal has other walls and other outer gates. */
+const fullPlan: Rest = { when: { masterLayout: ['yechezkel_500'] } }
 const SHLISHI: readonly Chamber[] = [
   row('bayis_shlishi', 'B1', 'shlishi-outer-lishkos', OUTER_CHAMBERS.map((b) => room(b, b.x[0] === 218 ? doorOn(b, 'x', 218) : doorOn(b, 'z', near(b.z)))),
-    'har_habayis', 'outer_lishkos', 'explicit', false),
-  row('bayis_shlishi', 'B2', 'shlishi-corner-kitchens', CORNER_KITCHENS.map((b) => room(b, doorOn(b, 'x', near(b.x)))), 'har_habayis', 'corner_kitchens', 'explicit', true),
+    'har_habayis', 'outer_lishkos', 'explicit', false, fullPlan),
+  row('bayis_shlishi', 'B2', 'shlishi-corner-kitchens', CORNER_KITCHENS.map((b) => room(b, doorOn(b, 'x', near(b.x)))), 'har_habayis', 'corner_kitchens', 'explicit', true, fullPlan),
   row('bayis_shlishi', 'B3', 'shlishi-gate-rooms', GATES.flatMap((g) => g.guardrooms.map((b) =>
-    room(b, g.side === 'east' ? doorOn(b, 'z', near(b.z)) : doorOn(b, 'x', near(b.x))))), 'har_habayis', 'outer_gates', 'explicit', true),
+    room(b, g.side === 'east' ? doorOn(b, 'z', near(b.z)) : doorOn(b, 'x', near(b.x))))), 'har_habayis', 'outer_gates', 'explicit', true, fullPlan),
   // One for those who guard the House, facing south, and one for those who guard the altar, facing north (Yechezkel 40:44-46).
   row('bayis_shlishi', 'B4', 'shlishi-kohanim', KOHANIM_CHAMBERS.map((b, i) => room(b, doorOn(b, 'z', near(b.z)), { zone: i ? 'ezras_kohanim' : 'bein_haulam_lamizbeach' })),
     'ezras_kohanim', 'kohanim_chambers', 'explicit', false),
@@ -297,9 +298,10 @@ const SHLISHI: readonly Chamber[] = [
       ...stories.flat().map((b) => room(b, b.y[0] ? null : doorOn(b, 'z', s * (Math.abs(near(b.z)) === 50 ? 70 : 80)))),
       room(box(walk.x, [0, 24], walk.z), [walk.x[1], 0, s * 75], { zone: 'har_habayis', walkable: true }),
     ]
-  }), 'lishkos_hakodesh', 'lishkos_hakodesh', 'explicit', false, twoRows),
-  row('bayis_shlishi', 'B6a', 'shlishi-lishkos-ramchal', LISHKOS_RAMCHAL.flatMap(({ lower, upper }) => [room(lower, doorOn(lower, 'z', near(lower.z))), room(upper)]),
-    'lishkos_hakodesh', 'lishkos_hakodesh', 'locked', false, { when: { lishkosHakodesh: ['ramchal_pillars'] } }),
+  }), 'lishkos_hakodesh', 'lishkos_hakodesh', 'explicit', false, { when: { lishkosHakodesh: ['two_rows'] } }),
+  // One block on each side, in the readings of the Ramchal (whose measures these are) and the Malbim.
+  row('bayis_shlishi', 'B6a', 'shlishi-lishkos-one-block', LISHKOS_RAMCHAL.flatMap(({ lower, upper }) => [room(lower, doorOn(lower, 'z', near(lower.z))), room(upper)]),
+    'lishkos_hakodesh', 'lishkos_hakodesh', 'locked', false, { when: { lishkosHakodesh: ['ramchal_pillars', 'malbim_stepped_setbacks'] } }),
   row('bayis_shlishi', 'B7', 'shlishi-priestly-kitchens', LISHKOS_HAKODESH.map(({ kitchen }) => room(kitchen, doorOn(kitchen, 'z', near(kitchen.z) < 0 ? kitchen.z[0] : kitchen.z[1]))),
     'har_habayis', 'priestly_kitchens', 'explicit', false),
   // One door in the north and one in the south (Yechezkel 41:11). No doors between the rooms are built.
