@@ -314,9 +314,9 @@ body:has(.hud:not([data-mode='full'])) .listen-in { display: none !important; }
   .li-lines { flex: 1 0 120px; }
 }
 
-:is(html[data-quality='ultra_low'], html[data-quality='low']) .listen-in { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(13, 11, 8, 0.95); }
+:is(html[data-quality='ultra_low'], html[data-quality='low']) .listen-in { backdrop-filter: none; background: rgba(13, 11, 8, 0.95); }
 @media (prefers-reduced-transparency: reduce) {
-  .listen-in, .listen-near { backdrop-filter: none; -webkit-backdrop-filter: none; background: #0d0b08; }
+  .listen-in, .listen-near { -webkit-backdrop-filter: none; backdrop-filter: none; background: #0d0b08; }
 }
 @media (prefers-reduced-motion: reduce) {
   .li-lines { scroll-behavior: auto; }
