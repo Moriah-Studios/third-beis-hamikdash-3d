@@ -1,11 +1,11 @@
 import { AMAH, DUCHAN, HEICHAL, INSTRUMENTS, KIYOR, KODESH_HAKODASHIM, MIZBEACH_HAOLAH, WATER_PATH, type Vec3 } from '../data/dimensions'
 import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount'
-import { gradedTerrainHeightAt, terrainHeightAt } from './scene'
+import { mikvehSite } from '../builders/jerusalemPilgrims'
 import { FESTIVAL_SITES, type FestivalAudioCue } from '../data/events'
 import { isHolyDayNow } from '../data/sequences'
 import type { AudioBusName, AudioEngine, ReverbPreset } from './audioEngine'
-import { AMAH_STANDARDS, templeAmosToWorldMeters, worldMetersToTempleAmos } from '../data/units'
+import { templeAmosToWorldMeters, worldMetersToTempleAmos } from '../data/units'
 
 export type CameraPosition = { x: number; y: number; z: number }
 
@@ -125,43 +125,25 @@ const KOTEL_Y = (-2 - 16.8 - 2.4 * clamp01((HERODIAN_AMOS.bend[0] - KOTEL_X) * A
 // Match templeEras.buildMikveh: the terrace sits above the highest sampled grade.
 function ophelBasin(anchor: readonly [number, number], u: number, d: number, width: number, length: number,
   scale?: number, pool = false): Vec3 {
-  if (scale === 1 && anchor === HERODIAN_AMOS.doubleGate) d += 3.5
+  const { x, z, high } = mikvehSite(anchor, u, d, width, length, scale === undefined ? undefined : scale * AMAH)
   const c = Math.cos(HERODIAN_WALLS_AMOS.southYaw)
   const s = Math.sin(HERODIAN_WALLS_AMOS.southYaw)
-  const x = anchor[0] + u * c + d * s
-  const z = anchor[1] - u * s + d * c
-  let high = -Infinity
-  for (let row = 0; row <= 12; row++) {
-    for (let col = 0; col <= 10; col++) {
-      const du = (col / 5 - 1) * (width / 2 + 1.75)
-      const dd = (row / 6 - 1) * (length / 2 + 1.75)
-      const [wx, , wz] = templeAmosToWorldMeters(x + du * c + dd * s, 0, z - du * s + dd * c, scale)
-      high = Math.max(high, scale ? gradedTerrainHeightAt(wx, wz) / scale : terrainHeightAt(wx, wz))
-    }
-  }
   // The open and vaulted baths have steps at one end. Centre the sound
   // over the water rectangle, clear of the exposed upper treads.
   const offset = pool ? 0 : (0.09 - 0.33 * length) / 2
-  return [x + offset * s, high / AMAH + 3.4 + 0.15 - 1.65, z + offset * c]
+  return [x + offset * s, high + 3.4 + 0.15 - 1.65, z + offset * c]
 }
 
 let ophelBasins: { scale: number; points: Vec3[] } | undefined
 function mikvaos(scale: number): Vec3[] {
   if (ophelBasins?.scale === scale) return ophelBasins.points
   const { doubleGate, tripleGate } = HERODIAN_AMOS
-  const large = scale === AMAH_STANDARDS.chazon_ish.meters / AMAH
-  const points = scale === 1 ? [
+  const points = [
     ophelBasin(doubleGate, -38, 48, 6.2, 9.2, scale),
     ophelBasin(doubleGate, -10, 49, 6.6, 9.6, scale),
     ophelBasin(doubleGate, 18, 48, 6.2, 9.2, scale),
     ophelBasin(tripleGate, -16, 48, 6, 8.8, scale),
     ophelBasin(tripleGate, 15, 49, 6.2, 9.2, scale),
-  ] : [
-    ophelBasin(doubleGate, -91, large ? 64 : 98, 6.2, 9.2, scale),
-    ophelBasin(doubleGate, -76, large ? 54 : 87, 6.6, 9.6, scale),
-    ophelBasin(doubleGate, 76, 61, 6.2, 9.2, scale),
-    ophelBasin(tripleGate, -36, 58, 6, 8.8, scale),
-    ophelBasin(tripleGate, 36, 49, 6.2, 9.2, scale),
   ]
   // The large pool and vaulted mikveh share one geometry across all scales.
   points.push(ophelBasin(doubleGate, 88, 30, 25, 20, undefined, true), ophelBasin(doubleGate, 111, 30, 6.2, 10.4))

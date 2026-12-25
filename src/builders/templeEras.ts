@@ -53,7 +53,8 @@ import {
   AMAH_TRAKSIN, AZARAH_GATES, GALLERY, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, parochesEdgeAt,
 } from '../cinematic/flythrough';
 import type { GalleryPlan, SoregPortals } from '../cinematic/flythrough';
-import { gradedTerrainHeightAt, polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
+import { mikvehSite } from './jerusalemPilgrims';
+import { polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import {
   SOCLE_CORNER, ShadedFaces, WallRun, bedrockMaterial, layCollar, layCollarCorner, laySocle, laySocleCorner,
 } from './mountMasonry';
@@ -13898,34 +13899,19 @@ function herodianChuldahGates(w: Workshop): void {
   }));
   plaster.defines = { ...plaster.defines, TB_NO_POINT_LIGHTS: '' };
   water.defines = { ...water.defines, TB_NO_POINT_LIGHTS: '' };
-  const bathBuilder = (kit: Kit, meters?: number) => (anchor: Point2, uOff: number, dOff: number, wide: number, long: number,
+  const bathBuilder = (kit: Kit, meters?: number) => (anchor: Point2, u: number, d: number, wide: number, long: number,
     kind: 'open' | 'pool' | 'vault' = 'open', angle = yaw): void => {
-    // Keep the three Double Gate bays aligned with the plaza, but set their
-    // north foundations just beyond the treads that emerge on the coarse hill.
-    if (meters === AMAH && anchor === doubleGate) dOff += 3.5;
+    const { x: wx, z: wz, d: dOff, high, grade } = mikvehSite(anchor, u, d, wide, long, meters, angle);
     const cosS = Math.cos(angle), sinS = Math.sin(angle);
-    const wx = anchor[0] + uOff * cosS + dOff * sinS;
-    const wz = anchor[1] - uOff * sinS + dOff * cosS;
     const hw = wide / 2;
     const hl = long / 2;
     const depth = 3.4;
     const rim = 0.65;
-    const grade = (u: number, d: number, underside = false): number => {
-      const x = wx + u * cosS + d * sinS, z = wz - u * sinS + d * cosS;
-      if (!meters) return terrainHeightAt(x * AMAH, z * AMAH) / AMAH;
-      const [gx, , gz] = templeAmosToWorldMeters(x, 0, z, meters / AMAH);
-      return (underside ? polarGridMinHeightAt(gx, gz) : gradedTerrainHeightAt(gx, gz)) / meters;
-    };
     // Seat the basin bed above the hillside. Its exposed downhill side is a rock terrace.
-    let high = -Infinity;
+    const underside = meters ? polarGridMinHeightAt : terrainHeightAt;
     let low = Infinity;
-    for (let row = 0; row <= 12; row++) {
-      for (let column = 0; column <= 10; column++) {
-        const u = (column / 5 - 1) * (hw + rim + 1.1), d = (row / 6 - 1) * (hl + rim + 1.1);
-        const y = grade(u, d);
-        high = Math.max(high, y);
-        low = Math.min(low, meters ? grade(u, d, true) : y);
-      }
+    for (let row = 0; row <= 12; row++) for (let column = 0; column <= 10; column++) {
+      low = Math.min(low, grade((column / 5 - 1) * (hw + rim + 1.1), (row / 6 - 1) * (hl + rim + 1.1), underside));
     }
     // Only the fixed pool, vault and western baths need one skirt for every scale.
     if (!meters) for (const u of [-1, 1]) {
@@ -14005,7 +13991,7 @@ function herodianChuldahGates(w: Workshop): void {
       grade(2.6, entry + approach),
     ];
     const apronSamples = [-2.6, 0, 2.6].flatMap(u =>
-      [-0.6, 0, 2.2].map(d => grade(u, entry + approach + d, true)));
+      [-0.6, 0, 2.2].map(d => grade(u, entry + approach + d, underside)));
     const foot = Math.max(...footSamples) - gy;
     // Limit the apron embedment to the space above the buried extension.
     // The terrace skirt is already bounded by the higher tread to its north.
@@ -14039,22 +14025,11 @@ function herodianChuldahGates(w: Workshop): void {
     const baths = new Kit(cluster);
     const buildMikveh = bathBuilder(baths, meters);
     baths.about('ophel_beis_hamikvaos', () => {
-      if (meters === AMAH) {
-        buildMikveh(doubleGate, -38, 48, 6.2, 9.2);
-        buildMikveh(doubleGate, -10, 49, 6.6, 9.6);
-        buildMikveh(doubleGate, 18, 48, 6.2, 9.2);
-        buildMikveh(tripleGate, -16, 48, 6.0, 8.8);
-        buildMikveh(tripleGate, 15, 49, 6.2, 9.2);
-      } else {
-        // The spur is fixed in surveyed metres. Keep both terraces just
-        // south of its paving and curbs at either scale.
-        const large = meters === AMAH_STANDARDS.chazon_ish.meters;
-        buildMikveh(doubleGate, -91, large ? 64 : 98, 6.2, 9.2);
-        buildMikveh(doubleGate, -76, large ? 54 : 87, 6.6, 9.6);
-        buildMikveh(doubleGate, 76, 61, 6.2, 9.2);
-        buildMikveh(tripleGate, -36, 58, 6.0, 8.8);
-        buildMikveh(tripleGate, 36, 49, 6.2, 9.2);
-      }
+      buildMikveh(doubleGate, -38, 48, 6.2, 9.2);
+      buildMikveh(doubleGate, -10, 49, 6.6, 9.6);
+      buildMikveh(doubleGate, 18, 48, 6.2, 9.2);
+      buildMikveh(tripleGate, -16, 48, 6.0, 8.8);
+      buildMikveh(tripleGate, 15, 49, 6.2, 9.2);
     });
     baths.flush(null, null);
     cluster.visible = false;

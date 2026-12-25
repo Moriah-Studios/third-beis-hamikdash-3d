@@ -4408,6 +4408,7 @@ export class CinematicFlythrough {
     const tgt = this.controls.target;
     if (
       this.lastClampEra === this.era
+      && !(this.era === 'givon' && this.isCameraInTunnel(cam)) // lens or aspect may have changed in place
       && this.lastClampPlatform === this.existingPlatformOn
       && cam.distanceToSquared(this.lastClampCam) < 1e-8
       && tgt.distanceToSquared(this.lastClampTarget) < 1e-8
@@ -4443,7 +4444,11 @@ export class CinematicFlythrough {
         cam.x = THREE.MathUtils.clamp(cam.x, GIVON_POOL.x * AMAH - r, GIVON_POOL.x * AMAH + r);
         const z = cam.z / AMAH;
         const floor = givonTunnelFloor(cam.x / AMAH, z, -Infinity)!;
-        cam.y = THREE.MathUtils.clamp(cam.y, floor * AMAH + 1.45, givonVaultY(z) * AMAH - VAULT_CLEARANCE);
+        // Project the near-plane radius onto the sloping roof normal. The
+        // crown drops by up to 0.11 × 2.6 of the half-span at the walls.
+        const grade = (GIVON_POOL.waterDepth - GIVON_POOL.depth) / (GIVON_TUNNEL.endZ - GIVON_TUNNEL.startZ);
+        const headroom = margin * Math.hypot(1, grade) + 0.30 * givonTunnelHalf(z) * AMAH;
+        cam.y = THREE.MathUtils.clamp(cam.y, floor * AMAH + 1.45, givonVaultY(z) * AMAH - headroom);
         this.engine.camera.lookAt(tgt);
         this.lastClampCam.copy(cam);
         this.lastClampTarget.copy(tgt);

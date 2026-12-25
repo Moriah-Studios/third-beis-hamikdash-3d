@@ -2,10 +2,46 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
-import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } from '../data/herodianMount';
+import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
+import { gradedTerrainHeightAt, terrainHeightAt } from '../engine/scene';
+import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
 import type { MarketBay } from './secondTempleArchaeology';
 import type { MaterialLibrary } from '../materials/textures';
 import { treadAt } from './kohanim';
+
+// Gate-relative reference point, then the actual offsets in amos at 48,
+// 54 and 57.6 cm. Keep the north foundations beyond the exposed treads and
+// the western terraces between the fixed spur road and Lower City houses.
+const OPHEL_SITES = [
+  [HERODIAN_AMOS.doubleGate, -38, 48, [-38, 51.5], [-101, 102], [-101, 68]],
+  [HERODIAN_AMOS.doubleGate, -10, 49, [-10, 52.5], [-73, 84], [-73, 47.5]],
+  [HERODIAN_AMOS.doubleGate,  18, 48, [18, 51.5], [76, 61], [76, 61]],
+  [HERODIAN_AMOS.tripleGate, -16, 48, [-16, 48], [-36, 58], [-36, 58]],
+  [HERODIAN_AMOS.tripleGate,  15, 49, [15, 49], [36, 49], [36, 49]],
+] as const;
+
+/** Shared stone, pilgrim and audio placement in Temple amos. The fixed pool,
+ * vaulted bath and Western Wall baths use the base grade at every scale. */
+export function mikvehSite(anchor: Point2, u: number, d: number, width: number, length: number,
+  meters?: number, yaw = HERODIAN_WALLS_AMOS.southYaw, terrain = terrainHeightAt) {
+  if (meters) {
+    const site = OPHEL_SITES.find(([gate, along, out]) => gate === anchor && along === u && out === d);
+    if (!site) throw new Error(`Unknown Ophel bath at (${u}, ${d})`);
+    const [, , , naeh, moshe, chazonIsh] = site;
+    [u, d] = meters === AMAH ? naeh : meters === AMAH_STANDARDS.rav_moshe_54.meters ? moshe : chazonIsh;
+  }
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const x = anchor[0] + u * c + d * s, z = anchor[1] - u * s + d * c;
+  const grade = (du: number, dd: number, sample = meters ? gradedTerrainHeightAt : terrain) => {
+    const [wx, , wz] = templeAmosToWorldMeters(x + du * c + dd * s, 0, z - du * s + dd * c, (meters ?? AMAH) / AMAH);
+    return sample(wx, wz) / (meters ?? AMAH);
+  };
+  let high = -Infinity;
+  for (let row = 0; row <= 12; row++) for (let col = 0; col <= 10; col++) {
+    high = Math.max(high, grade((col / 5 - 1) * (width / 2 + 1.75), (row / 6 - 1) * (length / 2 + 1.75)));
+  }
+  return { x, z, d, high, grade };
+}
 
 /** Exact top and mitred ends of one addRoadStrip paving course, in metres. */
 export interface PilgrimTread {
@@ -427,6 +463,8 @@ export function buildJerusalemPilgrims(
   ];
   const staticShapes = shapes.map((s) => (s.index ? s.toNonIndexed() : s.clone()));
   const batches: Batch[] = [];
+  const bathGroups = new Map<number, THREE.Group>();
+  let visibleBaths: THREE.Group | undefined;
   const staticGeos: THREE.BufferGeometry[] = [];
   const walkerGeos: THREE.BufferGeometry[] = [];
   const walkerInstMeshes: THREE.InstancedMesh[] = [];
@@ -451,6 +489,8 @@ export function buildJerusalemPilgrims(
     for (const g of staticGeos) g.dispose();
     for (const g of walkerGeos) g.dispose();
     group.clear();
+    bathGroups.clear();
+    visibleBaths = undefined;
     batches.length = staticGeos.length = walkerGeos.length = walkers.length = walkerSlots.length = walkerInstMeshes.length = 0;
     walkerBodyMeshes.clear();
     walkerArmMesh = null;
@@ -475,6 +515,27 @@ export function buildJerusalemPilgrims(
 
   function update(time: number) {
     if (!group.visible) return;
+    // Like JerusalemCity.templeScale, follow the Temple sibling about the
+    // Even HaShtiyah pivot. Keep bodies and benches in real-world metres.
+    if (bathGroups.size) {
+      let root: THREE.Object3D = group;
+      while (root.parent) root = root.parent;
+      let scale = 1;
+      for (const child of root.children) {
+        const k = child.scale.x;
+        if (bathGroups.has(k) && k !== 1 && child.scale.y === k && child.scale.z === k
+          && Math.abs(child.position.x - SCALE_PIVOT_METERS[0] * (1 - k)) < 1e-6) {
+          scale = k;
+          break;
+        }
+      }
+      const next = bathGroups.get(scale)!;
+      if (next !== visibleBaths) {
+        if (visibleBaths) visibleBaths.visible = false;
+        visibleBaths = next;
+        next.visible = true;
+      }
+    }
     for (let i = 0; i < walkers.length; i++) walkers[i]!.move(time);
     for (let i = 0; i < walkerSlots.length; i++) {
       const s = walkerSlots[i]!;
@@ -554,7 +615,7 @@ export function buildJerusalemPilgrims(
       parts[index].push({ frame, local, color });
     };
     const box = shape(0), drum = shape(1), oval = shape(2);
-    function flush(name: string, moving = false, maxDistance = 0) {
+    function flush(name: string, moving = false, maxDistance = 0, parent = group) {
       const created: THREE.Object3D[] = [];
       if (!moving) {
         const mergedParts: THREE.BufferGeometry[] = [...staticPeopleGeos];
@@ -635,7 +696,7 @@ export function buildJerusalemPilgrims(
         lod.addLevel(far, maxDistance);
         group.add(lod);
       } else {
-        for (const obj of created) group.add(obj);
+        for (const obj of created) parent.add(obj);
       }
     }
 
@@ -790,25 +851,28 @@ export function buildJerusalemPilgrims(
           addStaticPerson(staticPeopleGeos, frame, 2 * i + step, modern, false, false);
         }
       });
-    } else {
-      function bath(anchor: readonly number[], yaw: number, u: number, d: number, width: number, depth: number) {
-        const base = face(anchor, yaw, u, 0, d);
-        const p = new THREE.Vector3();
-        const center = new THREE.Vector3(0, 0, 0).applyMatrix4(base);
-        const centerY = terrain(center.x, center.z);
-        let high = -Infinity;
-        for (let row = 0; row <= 12; row++) for (let col = 0; col <= 10; col++) {
-          p.set((col / 5 - 1) * (width / 2 + 1.75) * AMAH, 0,
-            (row / 6 - 1) * (depth / 2 + 1.75) * AMAH).applyMatrix4(base);
-          high = Math.max(high, terrain(p.x, p.z));
-        }
-        frame = base.clone().multiply(place(1.85 * AMAH, high + 3.6 * AMAH, (depth / 2 + 0.94) * AMAH));
+      flush('mikvaos');
+      return;
+    }
+
+    for (const { meters } of Object.values(AMAH_STANDARDS)) {
+      const scale = meters / AMAH;
+      const batch = new THREE.Group();
+      batch.name = `Pilgrims at the baths · ${meters} m`;
+      batch.visible = false;
+      bathGroups.set(scale, batch);
+      group.add(batch);
+      function bath(anchor: Point2, yaw: number, u: number, d: number, width: number, depth: number) {
+        const site = mikvehSite(anchor, u, d, width, depth, anchor === robinson ? undefined : meters, yaw, terrain);
+        const [x, y, z] = templeAmosToWorldMeters(site.x, site.high + 3.55, site.z, scale);
+        const base = place(x, y, z, yaw);
+        frame = base.clone().multiply(place(1.85 * meters, 0.05 * meters, (depth / 2 + 0.94) * meters));
         bench();
-        const pitHigh = Math.min(high, centerY + 1.35 * AMAH);
-        for (const [k, stepIdx] of ([3, 4] as const).entries()) {
+        // Stand on the last two dry plaster treads above the waterline.
+        for (const [k, stepIdx] of ([1, 2] as const).entries()) {
           frame = base.clone().multiply(place(k ? 0.69 : -0.69,
-            pitHigh + (3.55 - (stepIdx + 1) * 2.95 / 6) * AMAH,
-            depth * (0.5 - (stepIdx + 0.5) * 0.11) * AMAH, k ? 0 : Math.PI));
+            -(stepIdx + 1) * 2.95 / 6 * meters,
+            depth * (0.5 - (stepIdx + 0.5) * 0.11) * meters, k ? 0 : Math.PI));
           addStaticPerson(staticPeopleGeos, frame, Math.abs(u) + k, modern, true, false);
         }
       }
@@ -816,9 +880,8 @@ export function buildJerusalemPilgrims(
       bath(doubleGate, southYaw, 18, 48, 6.2, 9.2);
       bath(tripleGate, southYaw, 15, 49, 6.2, 9.2);
       for (const u of [-44, -89, -158]) bath(robinson, west, u, 41, 8, 11);
+      flush('mikvaos', false, 0, batch);
     }
-    flush('mikvaos');
-    if (modern) return;
 
     [-31, -17, 25, 39].forEach((u, i) => {
       frame = face(robinson, west, u - 1, -62.6, 4.23);

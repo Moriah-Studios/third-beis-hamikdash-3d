@@ -24,6 +24,35 @@ const meshesOf = root => {
   return out;
 };
 
+// Reconstruct the horizontal undersides from the city's merged, indexed
+// pilgrim mesh. Identify each bare sole and bench support by its actual area.
+function checkBathPilgrims(city, stone) {
+  const drawn = meshesOf(city).filter(o => o.name === 'mikvaos-merged');
+  assert.equal(drawn.length, 1);
+  const [{ geometry: { index, attributes: { position } }, matrixWorld }] = drawn;
+  const caps = [];
+  const point = i => new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrixWorld);
+  for (let i = 0; i < index.count; i += 3) {
+    const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    const triangle = new T.Triangle(...ids.map(point));
+    if (triangle.getNormal(new T.Vector3()).y > -0.999999) continue;
+    let cap = caps.find(c => ids.some(id => c.vertices.has(id)));
+    if (!cap) caps.push(cap = { vertices: new Set(), area: 0 });
+    for (const id of ids) cap.vertices.add(id);
+    cap.area += triangle.getArea();
+  }
+  for (const [kind, area, expected] of [['bare sole', Math.SQRT2 * 2 * 0.056 * 0.118, 24], ['bench leg', 0.17 * 0.36, 12]]) {
+    const supports = caps.filter(cap => Math.abs(cap.area - area) < 0.00002);
+    assert.equal(supports.length, expected, kind + ' count');
+    for (const support of supports) for (const id of support.vertices) {
+      const foot = point(id);
+      const hit = cast(stone, foot.clone().setY(foot.y + 1));
+      assert.ok(hit && !hit.object.material.transparent, kind + ' over water or missing stone at ' + foot.toArray());
+      near(hit.point.y, foot.y, kind + ' on stone at ' + foot.toArray());
+    }
+  }
+}
+
 try {
   const { AMAH } = await load('data/dimensions');
   const { AMAH_STANDARDS, templeAmosToWorldMeters, worldMetersToTempleAmos, storyGlideToWorldMeters } = await load('data/units');
@@ -284,6 +313,31 @@ try {
       const steps = Array.from({ length: 79 }, (_, i) => givonStepCenter(i));
       const bottom = steps.at(-1)[1];
       steps.push([p.x, bottom, t.endZ + 1], [p.x, bottom, t.lipZ - 1], [p.x + 2, bottom, t.lipZ - 1]);
+      // A sphere reaching the most distant near-plane corner bounds every
+      // possible look direction. Test it against the full irregular vault.
+      const shell = [], nearest = new T.Vector3();
+      for (let i = 0; i < rock.geometry.index.count; i += 3) {
+        shell.push(new T.Triangle(...[0, 1, 2].map(k => new T.Vector3()
+          .fromBufferAttribute(position, rock.geometry.index.getX(i + k)).applyMatrix4(rock.matrixWorld))));
+      }
+      const camera = film.engine.camera;
+      let views = 0;
+      for (const fov of [45, 60, 75, 66]) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+        const radius = new T.Vector3(1, 1, -1).applyMatrix4(camera.projectionMatrixInverse).length();
+        for (let z = t.startZ + 0.01; z < t.lipZ; z += 0.2) for (const dx of [-4, 0, 4]) {
+          film.explorePrevCam.set(p.x * AMAH, bottom * AMAH, z * AMAH);
+          camera.position.copy(film.explorePrevCam).setY(2);
+          camera.position.x += dx;
+          film.clampCameraAboveGround();
+          const eye = camera.position;
+          const graze = shell.some(tri => tri.closestPointToPoint(eye, nearest).distanceToSquared(eye) <= radius ** 2);
+          assert.ok(!graze, 'roof/wall graze at ' + [fov, z, dx]);
+          views++;
+        }
+      }
+      console.log('PASS', meters, views, 'free-explore camera positions clear of the roof and walls');
       const place = ([x, y, z]) => worldMetersToTempleAmos(x * AMAH, y * AMAH, z * AMAH, meters / AMAH);
       let feet = place(steps[0]);
       for (const step of [...steps, ...steps.slice(0, -1).reverse()]) {
@@ -371,7 +425,36 @@ try {
     const baths = eras.group.getObjectByName('ophel-pilgrim-mikvaos');
     const { resolveStepLayout, routeToStation } = await load('data/playthroughWorldData');
     // In plan, include the same mitres and both 0.9 m curbs as addRoadStrip.
-    const { OPHEL_SPUR_PATH, HULDAH_APPROACH } = await load('builders/jerusalemCity');
+    const { OPHEL_SPUR_PATH, HULDAH_APPROACH, buildJerusalemCity } = await load('builders/jerusalemCity');
+    // The viewer initially sets up the modern city. Keep the test offline.
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const city = buildJerusalemCity(lib);
+    delete navigator.onLine;
+    world.add(city.group);
+    city.setEra('bayis_sheni');
+    await city.ready;
+    city.group.traverse(o => {
+      if (o.name === 'mikvaos-merged') { track(o.geometry); track(o.material); }
+    });
+    // Include the simpler houses unique to ultra_low and the expanded city.
+    const dwellings = [];
+    for (const tier of ['ultra_low', 'low', 'high']) {
+      city.setQuality(tier);
+      world.updateMatrixWorld(true);
+      const houses = meshesOf(city.group).filter(o => o.isInstancedMesh && /^(city-herodian-houses|ir-david-houses|sheni-lower-city-houses)/.test(o.name));
+      assert.ok(houses.length, 'missing houses at ' + tier);
+      for (const house of houses) {
+        house.geometry.computeBoundingBox();
+        for (let i = 0; i < house.count; i++) {
+          const transform = new T.Matrix4();
+          house.getMatrixAt(i, transform);
+          const box = house.geometry.boundingBox.clone().applyMatrix4(transform.premultiply(house.matrixWorld));
+          if (box.min.z > 365 || box.max.z < 245) continue;
+          box.min.y = box.max.y = 0;
+          dwellings.push(box);
+        }
+      }
+    }
     const { steppedRoad } = await load('engine/steppedRoad');
     const spur = steppedRoad(OPHEL_SPUR_PATH, 7.2, 2.8, 0.42,
       { 3: terrainHeightAt(...HULDAH_APPROACH[0]) + 0.7 }).flatMap(tread => {
@@ -405,6 +488,11 @@ try {
     // can share a footprint, below the entire triangle.
     for (const [standard, { meters }] of [...sizes, sizes[0]]) {
       apply(standard, meters);
+      city.update(0);
+      // The era batcher can move fixed Western Wall stone out of the bath group.
+      const bathMaterials = new Set(meshesOf(baths).map(o => o.material));
+      checkBathPilgrims(city.group, meshesOf(eras.group).filter(o => bathMaterials.has(o.material)));
+      console.log('PASS', meters, '24 bare soles and 12 bench supports seated on dry stone');
       const active = baths.children.filter(o => o.isGroup && o.visible);
       assert.equal(active.length, 1);
       const meshes = meshesOf(active[0]);
@@ -452,9 +540,10 @@ try {
             box.expandByPoint(point.setY(0));
           }
           assert.ok(!spur.some(tri => box.intersectsTriangle(tri)), 'bath overlaps Ophel spur road at ' + point.toArray());
+          assert.ok(!dwellings.some(dwelling => box.intersectsBox(dwelling)), 'bath overlaps house at ' + point.toArray());
         }
       }
-      console.log('PASS', meters, samples, 'fine/coarse footing samples, spur road and', emitters, 'water panners');
+      console.log('PASS', meters, samples, 'fine/coarse footing samples, houses, spur road and', emitters, 'water panners');
       // Baths are decorative masonry, so the auto-walk collider check alone
       // cannot catch a bath drawn across a pilgrim's path through the plaza.
       for (const [route, k] of [
@@ -499,6 +588,7 @@ try {
       console.log('PASS', meters, 'five Ophel baths clear of both flights');
     }
     audio.dispose();
+    city.dispose();
   } finally {
     eras.dispose();
     house.dispose?.();
