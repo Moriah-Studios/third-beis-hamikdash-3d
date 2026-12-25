@@ -100,6 +100,9 @@ export const FINALS: Readonly<Record<string, string>> = { ך: 'כ', ם: 'מ', ן
  * opens with an alef, and each `#` run sits where the page prints `[----?]`, `[..?]`, `[מ .ו]`,
  * `[---?]` or `[-?]`), and the reading against its prose editions and the Hebrew Wikipedia
  * article (line 3 divided as “ובים / הנקבה”; line 6 ends `החצב`, the mem lost). No letter changed.
+ * The archaeology audit of December 2026 then corrected two marks and no letters: the point that
+ * divides ובים from ה at the end of line 3, and the lost alef of ומאת at the end of line 5 (`#`).
+ * Neither mark has been checked against a photograph of the stone.
  * The edition itself (KAI 189, Ahituv, Echoes from the Past) was not readable from here, so confirm
  * the lacunae there before treating them as final.
  * Line 3 opens with a lost letter: the page prints only the alef of what is usually read קרא, with
@@ -108,9 +111,9 @@ export const FINALS: Readonly<Record<string, string>> = { ך: 'כ', ם: 'מ', ן
 export const SHILOACH_LINES: readonly string[] = [
   '##הנקבה.וזה.היה.דבר.הנקבה.בעוד##',
   'הגרזנ.אש.אל.רעו.ובעוד.שלש.אמת.להנ####ע.קל.אש.ק',
-  '#א.אל.רעו.כי.הית.זדה.בצר.מימנ.ו###.ובימ ה',
+  '#א.אל.רעו.כי.הית.זדה.בצר.מימנ.ו###.ובימ.ה',
   'נקבה.הכו.החצבמ.אש.לקרת.רעו.גרזנ.על #רזנ.וילכו.',
-  'המימ.מנ.המוצא.אל.הברכה.במאתי###אלפ.אמה.ומ',
+  'המימ.מנ.המוצא.אל.הברכה.במאתי###אלפ.אמה.ומ#',
   'ת.אמה.היה.גבה.הצר.על.ראש.החצב',
 ];
 
@@ -125,7 +128,17 @@ export interface Look {
   readonly metalness?: number;
   /** Softly feather outer border alpha so decal matches surrounding stone with zero visible seam. */
   readonly feather?: boolean;
+  /** The strokes stand up from the surface, as on a struck coin or a seal impression in clay. */
+  readonly raised?: boolean;
+  /** Paint that survives in patches at the bottom of the cuts, over the `groove` colour. */
+  readonly paint?: RGB;
 }
+
+/** A rectangle of the field in texels, measured from its lower left corner. */
+export interface Area { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+
+/** One letter that was cut, with the box it fills in texels. */
+export interface PlacedGlyph { readonly row: number; readonly char: string; readonly box: Area }
 
 interface TextOptions {
   readonly glyphs: GlyphTable;
@@ -144,12 +157,29 @@ interface TextOptions {
   readonly descent?: number;
   readonly leading?: number;
   readonly seed?: number;
+  /** Fit the block into this part of the field instead of the whole of it, and centre it there. */
+  readonly area?: Area;
+}
+
+interface LegendOptions {
+  readonly glyphs: GlyphTable;
+  readonly rtl: boolean;
+  /** Radius of the circle that the feet of the letters stand on, in texels. */
+  readonly radius: number;
+  /** Texels to one glyph unit. */
+  readonly size: number;
+  readonly aspect: number;
+  readonly pen: number;
+  /** The angle that the whole legend fills, centred on the top of the circle. */
+  readonly sweep: number;
 }
 
 /** A field of chisel cuts and spalls that becomes a colour map and a bump map. */
 export class Carving {
   readonly cut: Float32Array;
   readonly loss: Float32Array;
+  /** Every line of text in the field, in the order it was cut. */
+  readonly inscription: string[] = [];
 
   constructor(readonly w: number, readonly h: number) {
     this.cut = new Float32Array(w * h);
@@ -173,9 +203,14 @@ export class Carving {
   }
 
   glyph(strokes: string, ox: number, oy: number, sx: number, sy: number, radius: number, mirror: boolean): void {
+    this.trace(strokes, (x, y) => [ox + (mirror ? 4 - x : x) * sx, oy + y * sy], radius);
+  }
+
+  /** Cut the strokes of one letter, each point moved into the field by `place`. */
+  private trace(strokes: string, place: (x: number, y: number) => [number, number], radius: number): void {
     for (const stroke of strokes.split('|')) {
       const p = stroke.trim().split(/\s+/).map(Number);
-      const point = (k: number): [number, number] => [ox + (mirror ? 4 - p[k]! : p[k]!) * sx, oy + p[k + 1]! * sy];
+      const point = (k: number) => place(p[k]!, p[k + 1]!);
       if (p.length === 2) {
         const [x, y] = point(0);
         this.stroke(x, y, x, y, radius);
@@ -207,8 +242,84 @@ export class Carving {
     }
   }
 
+  /** Broken surface that runs from the last surviving letter of each row out past one side of the field. */
+  breakAway(letters: readonly PlacedGlyph[], side: 'left' | 'right', rows: readonly number[], seed: number): void {
+    const middle = side === 'right' ? this.w : 0;
+    let above: { reach: number; y: number } | null = null;
+    for (const row of rows) {
+      const boxes = letters.filter((letter) => letter.row === row).map((letter) => letter.box);
+      const reach = 0.96 * (side === 'right' ? this.w - Math.max(...boxes.map((box) => box.x + box.w)) : Math.min(...boxes.map((box) => box.x)));
+      const { y, h } = boxes[0]!;
+      this.spall(middle - reach, y - h * 0.42, middle + reach, y + h * 1.42, seed + row);
+      // The break does not stop between two rows.
+      if (above) {
+        const between = 0.9 * Math.min(reach, above.reach);
+        this.spall(middle - between, y, middle + between, above.y + h, seed + row + 0.5);
+      }
+      above = { reach, y };
+    }
+  }
+
+  /** A line through many points, open or closed. */
+  path(points: readonly (readonly [number, number])[], radius: number): void {
+    for (let i = 0; i + 1 < points.length; i++) this.stroke(...points[i]!, ...points[i + 1]!, radius);
+  }
+
+  /** The six-petalled rosette that a mason draws with a compass: six arcs of the circle's own radius. */
+  rosette(cx: number, cy: number, radius: number, pen: number): void {
+    const arc = (x: number, y: number, from: number, to: number, steps: number) => this.path(Array.from({ length: steps + 1 }, (_, i) => {
+      const a = from + ((to - from) * i) / steps;
+      return [x + Math.cos(a) * radius, y + Math.sin(a) * radius] as const;
+    }), pen);
+    arc(cx, cy, 0, 2 * Math.PI, 48);
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 + Math.PI / 6;
+      arc(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, a + (Math.PI * 2) / 3, a + (Math.PI * 4) / 3, 14);
+    }
+  }
+
+  /** Letters around a circle with their heads outward. Hebrew then runs anticlockwise and Greek clockwise. */
+  legend(line: string, o: LegendOptions): void {
+    this.inscription.push(line);
+    const letters = [...line].map((raw) => {
+      const ch = FINALS[raw] ?? raw;
+      if (ch === ' ') return { strokes: '', lo: 0, width: 2.2 };
+      const strokes = o.glyphs[ch];
+      if (!strokes) throw new Error(`Missing glyph ${ch}`);
+      const xs = strokes.split('|').flatMap((stroke) => stroke.trim().split(/\s+/).map(Number).filter((_, k) => k % 2 === 0));
+      return { strokes, lo: Math.min(...xs), width: Math.max(1.4, Math.max(...xs) - Math.min(...xs)) };
+    });
+    const filled = letters.reduce((sum, letter) => sum + letter.width, 0);
+    const middle = (o.radius + 3 * o.size * o.aspect) / o.size;
+    const gap = (o.sweep * middle - filled) / (letters.length - 1);
+    const turn = o.rtl ? 1 : -1;
+    let run = (-o.sweep * middle) / 2;
+    for (const { strokes, lo, width } of letters) {
+      const a = Math.PI / 2 + (turn * (run + width / 2)) / middle;
+      const [ux, uy] = [Math.cos(a), Math.sin(a)];
+      if (strokes) {
+        this.trace(strokes, (x, y) => {
+          const along = (x - lo - width / 2) * o.size;
+          const out = o.radius + y * o.size * o.aspect;
+          return [this.w / 2 + ux * out + uy * along, this.h / 2 + uy * out - ux * along];
+        }, o.pen * o.size);
+      }
+      run += width + gap;
+    }
+  }
+
+  /** Rub the strokes down in patches, but never below `floor` of their depth, so a worn text can still be read. */
+  wear(floor: number, seed: number): void {
+    const { w, h, cut } = this;
+    const rubbed = gridded(48, (u, v) => fbm2(u * 6, v * 6, seed));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cut[y * w + x]! *= floor + (1 - floor) * smooth(-0.3, 0.3, rubbed(x / w, y / h));
+  }
+
   /** Cut lines of text, fitted into the field. `.` is a word divider and `#` a lost letter. */
-  text(lines: readonly string[], o: TextOptions): void {
+  text(lines: readonly string[], o: TextOptions): PlacedGlyph[] {
+    this.inscription.push(...lines);
+    const placed: PlacedGlyph[] = [];
+    const area = o.area ?? { x: 0, y: 0, w: this.w, h: this.h };
     const tracking = o.tracking ?? 1.3;
     const ascent = o.ascent ?? 6.6;
     const descent = o.descent ?? 1.4;
@@ -232,16 +343,17 @@ export class Carving {
     const widths = lines.map((line) => [...line].reduce((sum, ch) => sum + advance(ch), 0) - tracking);
     const rowUnits = ascent + descent + leading;
     const sx = Math.min(
-      (this.w - 2 * o.margin) / Math.max(...widths),
-      (this.h - 2 * o.margin) / ((lines.length * rowUnits - leading) * o.aspect),
+      (area.w - 2 * o.margin) / Math.max(...widths),
+      (area.h - 2 * o.margin) / ((lines.length * rowUnits - leading) * o.aspect),
     );
     const sy = sx * o.aspect;
     const radius = o.pen * sx;
     const blockHeight = (lines.length * rowUnits - leading) * sy;
-    const top = (this.h + blockHeight) / 2;
+    const top = area.y + (area.h + blockHeight) / 2;
+    const inset = o.margin + (o.area ? (area.w - 2 * o.margin - Math.max(...widths) * sx) / 2 : 0);
     lines.forEach((line, row) => {
       const baseline = top - (row * rowUnits + ascent) * sy;
-      let cursor = o.rtl ? this.w - o.margin : o.margin;
+      let cursor = o.rtl ? area.x + area.w - inset : area.x + inset;
       let lostFrom: number | null = null;
       const flushLoss = (to: number) => {
         if (lostFrom === null) return;
@@ -262,14 +374,17 @@ export class Carving {
             const strokes = o.glyphs[ch];
             if (!strokes) throw new Error(`Missing glyph ${ch}`);
             const [lo, hi] = extent(ch);
-            const inset = (Math.max(1.4, hi - lo) - (hi - lo)) / 2 - lo;
-            this.glyph(strokes, (o.rtl ? left + tracking * sx : left) + inset * sx, baseline, sx, sy, radius, o.mirror ?? false);
+            const shift = (Math.max(1.4, hi - lo) - (hi - lo)) / 2 - lo;
+            const ox = (o.rtl ? left + tracking * sx : left) + shift * sx;
+            this.glyph(strokes, ox, baseline, sx, sy, radius, o.mirror ?? false);
+            placed.push({ row, char: raw, box: { x: ox + lo * sx, y: baseline, w: (hi - lo) * sx, h: 6 * sy } });
           }
         }
         cursor = o.rtl ? cursor - step : cursor + step;
       }
       flushLoss(cursor);
     });
+    return placed;
   }
 
   /** Bake colour and height. Light falls from the upper left, as in a museum case. */
@@ -288,7 +403,7 @@ export class Carving {
         const grain = 0.05 * swell(x / side, y / side) + 0.018 * table[(x * 31 + y * 1031) & 65535]!;
         const l = loss[i]!;
         const pits = l > 0 ? l * (0.55 + 0.35 * fbm2(x * 0.2, y * 0.2, 6)) : 0;
-        height[i] = -cut[i]! * 0.9 - pits + grain;
+        height[i] = (look.raised ? cut[i]! * (1 - l) : -cut[i]!) * 0.9 - pits + grain;
       }
     }
     const colour = new Uint8Array(w * h * 4);
@@ -297,7 +412,11 @@ export class Carving {
     const len = Math.hypot(-0.55, 0.65, 0.52);
     const [lx, ly, lz] = [-0.55 / len, 0.65 / len, 0.52 / len];
     const [lr, lg, lb] = look.loss ?? [0.62, 0.58, 0.5];
-    const [gr, gg, gb] = look.groove;
+    let [gr, gg, gb] = look.groove;
+    const [pr, pg, pb] = look.paint ?? look.groove;
+    const painted = look.paint ? gridded(96, (u, v) => smooth(-0.15, 0.3, fbm2(u * 9, v * 9, 13))) : null;
+    // Raised strokes start from a lower ground, so that they do not run out of the top of the bump map.
+    const ground = look.raised ? 0.35 : 0.7;
     for (let y = 0; y < h; y++) {
       const up = y < h - 1 ? w : 0;
       const down = y > 0 ? -w : 0;
@@ -312,7 +431,13 @@ export class Carving {
         const nl = Math.sqrt(nx * nx + ny * ny + 1);
         const lambert = 0.55 + (0.45 * Math.max(0, (nx * lx + ny * ly + lz) / nl)) / lz;
         const inCut = smooth(0.05, 0.6, c);
-        const shade = lambert * (1 - 0.35 * inCut - 0.15 * l);
+        if (painted) {
+          const p = painted(x / side, y / side);
+          gr = look.groove[0] + (pr - look.groove[0]) * p;
+          gg = look.groove[1] + (pg - look.groove[1]) * p;
+          gb = look.groove[2] + (pb - look.groove[2]) * p;
+        }
+        const shade = lambert * (1 - (look.raised ? 0 : 0.35) * inCut - 0.15 * l);
         const keep = (1 - inCut * 0.85) * (1 - l * 0.6);
         const k = i * 4;
         colour[k] = Math.round(255 * clamp01((r0 * keep + gr * inCut * 0.85 * (1 - l * 0.6) + lr * l * 0.6) * shade));
@@ -326,7 +451,7 @@ export class Carving {
         } else {
           colour[k + 3] = 255;
         }
-        const hb = Math.round(255 * clamp01(0.7 + height[i]! * 0.6));
+        const hb = Math.round(255 * clamp01(ground + height[i]! * 0.6));
         bump[k] = hb;
         bump[k + 1] = hb;
         bump[k + 2] = hb;

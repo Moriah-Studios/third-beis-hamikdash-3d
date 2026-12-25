@@ -1,0 +1,364 @@
+#!/usr/bin/env node
+/**
+ * Keilim 3D Studio archaeology check: builds all 26 finds without a browser and compares them with their published records.
+ *
+ * It reads the finished models, not the source: the lettering that each face carries, the size of each find at its stated scale,
+ * the names of its parts and the words of its labels. It also checks the solids and that closing the studio frees everything.
+ *
+ * Usage: node scripts/test-archaeology-studio-fixes.mjs [--report]
+ */
+import { resolve } from 'node:path';
+import { createServer } from 'vite';
+import * as THREE from 'three';
+
+const REPORT = process.argv.includes('--report');
+const vite = await createServer({
+  root: resolve(import.meta.dirname, '..'), configFile: false, appType: 'custom', logLevel: 'silent',
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] },
+});
+const problems = [];
+const check = (ok, message) => { if (!ok) problems.push(message); };
+const same = (found, wanted, what) => check(JSON.stringify(found) === JSON.stringify(wanted), `${what}: found ${JSON.stringify(found)}, not ${JSON.stringify(wanted)}`);
+
+const base = await vite.ssrLoadModule('/src/builders/keilimExtraArchaeology.ts');
+const more = await vite.ssrLoadModule('/src/builders/keilimExtraArchaeologyMore.ts');
+const carving = await vite.ssrLoadModule('/src/builders/stoneCarving.ts');
+const { createKeilimInspector } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
+
+const library = new Map();
+const materials = new Proxy({}, {
+  get(_, key) {
+    if (key === 'tiled') return () => materials.jerusalemLimestone;
+    if (!library.has(key)) library.set(key, new THREE.MeshStandardMaterial({ name: String(key) }));
+    return library.get(key);
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Build every find once
+// ---------------------------------------------------------------------------
+
+const ids = [...base.ARCHAEOLOGY_KEILIM_IDS];
+check(ids.length === 26 && new Set(ids).size === 26, `the studio has ${ids.length} archaeology finds, not 26`);
+same(Object.keys(base.ARCHAEOLOGY_KEILIM_META).sort(), [...ids].sort(), 'the catalogue and the list of finds');
+
+const finds = new Map();
+for (const id of ids) {
+  const parts = new Map();
+  const { root, ...layout } = base.buildArchaeologyArtifact(id, materials, (info, group) => parts.set(info.id, { info, group }), () => {});
+  root.updateMatrixWorld(true);
+  finds.set(id, { root, parts, layout });
+}
+const meshes = (id, part) => {
+  const found = [];
+  const from = part ? finds.get(id).parts.get(part)?.group : finds.get(id).root;
+  if (!from) { problems.push(`${id}: there is no part ${part}`); return found; }
+  from.traverse((node) => { if (node.isMesh) found.push(node); });
+  return found;
+};
+const lettered = (id, part) => meshes(id, part).filter((node) => node.material.userData.inscription);
+const lettering = (id, part) => lettered(id, part).flatMap((node) => node.material.userData.inscription);
+
+// ---------------------------------------------------------------------------
+// What the finds say
+// ---------------------------------------------------------------------------
+
+const INSCRIPTIONS = [
+  ['nikanor_ossuary', 'bilingual_inscription', ['ΟΣΤΑ ΤΩΝ ΤΟΥ ΝΕΙΚΑ', 'ΝΟΡΟΣ ΑΛΕΞΑΝΔΡΕΩΣ', 'ΠΟΙΗΣΑΝΤΟΣ ΤΑΣ ΘΥΡΑΣ', 'נקנר אלכסא']],
+  ['tmsp_immer_yedayah_bullae', 'bulla_immer', ['#ליהו', '# אמר']],
+  ['tmsp_immer_yedayah_bullae', 'bulla_yedayah', ['ליד#יה', '# עשיהו']],
+  ['great_revolt_shekel_set', 'half_shekel_year1_chalice', ['חצי השקל', 'א']],
+  ['great_revolt_shekel_set', 'half_shekel_year1_pomegranates', ['ירושלם קדשה']],
+  ['great_revolt_shekel_set', 'shekel_year3_chalice', ['שקל ישראל', 'שג']],
+  ['great_revolt_shekel_set', 'shekel_year3_pomegranates', ['ירושלים הקדושה']],
+  ['mattityahu_antigonus_coin', 'coin_menorah_side', ['ΒΑΣΙΛΕΩΣ ΑΝΤΙΓΟΝΟΥ']],
+  ['mattityahu_antigonus_coin', 'coin_shulchan_side', ['מתתיה כהן גדול']],
+  ['yehud_yrslm_stamp_handles', 'handle_yrslm', [...'ירשלם']],
+  ['yehud_yrslm_stamp_handles', 'handle_yehud', ['יהד']],
+  ['daka_leyah_seal', 'purity_token', ['דכא', 'ליה']],
+  ['qorban_chalk_vessel', 'qorban_sherd', ['קרבן']],
+];
+const plain = (line) => line.replaceAll('Ϲ', 'Σ');
+for (const [id, part, wanted] of INSCRIPTIONS) same(lettering(id, part).map(plain), wanted, `${id} · ${part}`);
+
+const SOREG = ['ΘΕΝΑ ΑΛΛ', 'ΝΤΟΣ ΤΟΥ Π', 'ΤΟΥ ΚΑΙ', 'ΗΦΘΗ ΑΥ', 'ΙΑ ΤΟ ΕΞ', 'ΘΑΝΑΤ'];
+const soregFaces = lettered('soreg_warning_stone').map((node) => node.material.userData.inscription.map((line) => line.replaceAll('#', '')));
+check(soregFaces.some((lines) => JSON.stringify(lines) === JSON.stringify(SOREG)), `the 1935 fragment does not carry its six lines: ${JSON.stringify(soregFaces)}`);
+
+const siloam = lettering('shiloach_inscription');
+same(siloam, [...carving.SHILOACH_LINES], 'the Shiloach inscription');
+check(siloam[2]?.endsWith('ובימ.ה'), 'line 3 of the Shiloach inscription lacks the point before its last letter');
+check(siloam[4]?.endsWith('.ומ#'), 'line 5 of the Shiloach inscription does not mark its lost last letter');
+
+for (const id of ids) for (const line of lettering(id)) {
+  const letters = [...line].filter((ch) => !'#. '.includes(ch));
+  const greek = letters.filter((ch) => /[Ͱ-Ͽ]/u.test(ch));
+  const hebrew = letters.filter((ch) => /[א-ת]/u.test(ch));
+  check(greek.length === letters.length || hebrew.length === letters.length, `${id}: “${line}” mixes scripts or uses a look-alike letter`);
+  check(!line.includes('יהוה'), `${id}: “${line}” exposes the Divine Name`);
+}
+
+// ---------------------------------------------------------------------------
+// How large the finds are, in millimetres on the object itself
+// ---------------------------------------------------------------------------
+
+const box = (id, parts, tilt = 0) => {
+  const all = new THREE.Box3();
+  const [point, turn] = [new THREE.Vector3(), new THREE.Matrix4().makeRotationX(tilt)];
+  for (const part of parts) for (const node of meshes(id, part)) {
+    const { position } = node.geometry.attributes;
+    for (let i = 0; i < position.count; i++) all.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld).applyMatrix4(turn));
+  }
+  return all.getSize(new THREE.Vector3()).toArray().map((side) => side * 1000);
+};
+/** Width, height and depth, with `null` for a measure that no source gives. */
+const SIZES = [
+  ['nikanor_ossuary', ['ossuary_chest'], 1, [780, 310, 280], 4],
+  ['armon_hanatziv_capital', ['capital_body', 'volute_reliefs'], 1, [530, 490, 350], 4],
+  ['qeiyafa_limestone_shrine', ['shrine_box', 'recessed_portal', 'triglyph_frieze'], 1, [210, 350, 260], 4],
+  ['shiloh_limestone_altar_horn', ['horn_block'], 1, [235, 380, null], 6],
+  ['shiloh_ceramic_pomegranate', ['pomegranate_body', 'calyx_petals'], 7, [29, 43, null], 0.8],
+  ['shiloh_ceramic_pomegranate', ['calyx_petals'], 7, [17, null, null], 0.8],
+  ['ophel_herodian_sundial', ['sundial_block'], 8, [50, 50, null], 0.5],
+  ['tmsp_immer_yedayah_bullae', ['bulla_yedayah'], 18, [13, 11, null], 0.6, 0.22],
+  ['mattityahu_antigonus_coin', ['coin_menorah_side'], 20, [16, 16, null], 1],
+  ['mattityahu_antigonus_coin', ['coin_shulchan_side'], 20, [16, 16, null], 1],
+  ['great_revolt_shekel_set', ['half_shekel_year1_chalice'], 14, [19.5, 19.5, null], 0.5, 0.1],
+  ['great_revolt_shekel_set', ['shekel_year3_chalice'], 14, [22.25, 22.25, null], 0.6, 0.1],
+  ['daka_leyah_seal', ['purity_token'], 16, [20, 20, null], 1.2, 0.25],
+];
+for (const [id, parts, scale, wanted, slack, tilt] of SIZES) {
+  const found = box(id, parts, tilt).map((side) => side / scale);
+  wanted.forEach((side, axis) => check(side === null || Math.abs(found[axis] - side) <= slack, `${id} · ${parts.join('+')}: ${'whd'[axis]} is ${found[axis].toFixed(1)} mm, not ${side}`));
+  const { measure } = base.ARCHAEOLOGY_KEILIM_META[id];
+  if (scale > 1) for (const text of [measure.en, measure.he]) check(new RegExp(`(×|פי )${scale}(?!\\d)`).test(text), `${id}: “${text}” does not state the scale of ${scale}`);
+}
+const MEASURES = {
+  nikanor_ossuary: '78 × 28 × 31', armon_hanatziv_capital: '53 × 49 × 35', shiloh_limestone_altar_horn: '38 × 23.5',
+  shiloh_ceramic_pomegranate: '43 × 29', ophel_herodian_sundial: '5 × 5', qeiyafa_limestone_shrine: '35 × 21 × 26',
+};
+for (const [id, text] of Object.entries(MEASURES)) for (const lang of ['en', 'he']) {
+  check(base.ARCHAEOLOGY_KEILIM_META[id].measure[lang].includes(text), `${id}: the ${lang} measure does not say ${text}`);
+}
+
+// ---------------------------------------------------------------------------
+// How the finds are shaped
+// ---------------------------------------------------------------------------
+
+/** True when a line of sight runs through a part without meeting it. */
+const clear = (id, part, from, along) => !new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...along)).intersectObjects(meshes(id, part), false).length;
+{
+  const id = 'shiloh_ceramic_pomegranate';
+  const [whole, mm] = [new THREE.Box3().setFromObject(finds.get(id).parts.get('calyx_petals').group), 0.007];
+  const eye = whole.min.y + 36.5 * mm;
+  check(clear(id, 'pomegranate_body', [0, eye, 1], [0, 0, -1]), 'the pomegranate is not pierced from front to back');
+  for (const [x, y] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) check(clear(id, 'pomegranate_body', [x * mm, eye + y * mm, 1], [0, 0, -1]), 'the hole in the pomegranate is narrower than 3 mm');
+  for (const [x, y] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) check(!clear(id, 'pomegranate_body', [x * mm, eye + y * mm, 1], [0, 0, -1]), 'the hole in the pomegranate is wider than 3 mm');
+  check(!clear(id, 'pomegranate_body', [0, whole.min.y + 24 * mm, 1], [0, 0, -1]), 'the pomegranate has no body');
+}
+
+/** The separate bodies in a mesh, each as the middle of its corners. */
+function bodies(node) {
+  const { position } = node.geometry.attributes;
+  const { index } = node.geometry;
+  const [spots, parent] = [new Map(), []];
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const corner = Array.from({ length: position.count }, (_, i) => {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 2e5)).join();
+    if (!spots.has(key)) { spots.set(key, parent.length); parent.push(parent.length); }
+    return spots.get(key);
+  });
+  for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+    const [x, y, z] = [0, 1, 2].map((k) => find(corner[index ? index.getX(i + k) : i + k]));
+    parent[y] = x;
+    parent[find(z)] = x;
+  }
+  const boxes = new Map();
+  for (let i = 0; i < position.count; i++) {
+    const body = find(corner[i]);
+    if (!boxes.has(body)) boxes.set(body, new THREE.Box3());
+    boxes.get(body).expandByPoint(new THREE.Vector3().fromBufferAttribute(position, i));
+  }
+  return [...boxes.values()];
+}
+{
+  const size = new THREE.Vector3();
+  const upright = meshes('qeiyafa_limestone_shrine', 'triglyph_frieze').flatMap(bodies).filter((bar) => bar.getSize(size).y > 0.04 && size.x < 0.01);
+  const x = upright.map((bar) => bar.getCenter(new THREE.Vector3()).x).sort((a, b) => a - b);
+  check(x.length === 21, `the shrine has ${x.length} upright bars, not 21`);
+  const steps = x.slice(1).map((v, i) => v - x[i]);
+  const between = steps.filter((_, i) => i % 3 === 2);
+  const within = steps.filter((_, i) => i % 3 !== 2);
+  check(Math.min(...between) > 1.3 * Math.max(...within), 'the bars of the shrine do not stand in seven groups of three');
+}
+
+/** The height map of a carved face, read as 0..1 at a texel, with y up. */
+const relief = (node) => {
+  const { data, width, height } = node.material.bumpMap.image;
+  return { width, height, at: (x, y) => data[(Math.round(y) * width + Math.round(x)) * 4] / 255 };
+};
+/** How many separate strokes a row of the map crosses. `deep` tells a stroke from the stone. */
+const crossings = ({ width, at }, y, deep, from = 0, to = width - 1) => {
+  let [count, inside] = [0, false];
+  for (let x = from; x <= to; x++) {
+    const cut = deep(at(x, y));
+    if (cut && !inside) count++;
+    inside = cut;
+  }
+  return count;
+};
+const incised = (value) => value < 0.5;
+const standing = (value) => value > 0.6;
+{
+  const star = relief(lettered('yehud_yrslm_stamp_handles', 'handle_yrslm')[0]);
+  let centre = 0;
+  for (let y = -52; y <= 52; y++) for (let x = -52; x <= 52; x++) if (Math.hypot(x, y) < 52 && standing(star.at(256 + x, 256 + y))) centre++;
+  check(centre === 0, `the centre of the star is not empty: ${centre} raised texels`);
+  for (const degrees of [54, 126, 198, 270, 342]) {
+    const a = (degrees * Math.PI) / 180;
+    let letter = 0;
+    for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) if (standing(star.at(256 + Math.cos(a) * 160 + x, 256 + Math.sin(a) * 160 + y))) letter++;
+    check(letter > 150, `the star has no letter in the gap at ${degrees}°`);
+  }
+}
+const facing = (node) => new THREE.Vector3().fromBufferAttribute(node.geometry.attributes.normal, 0).transformDirection(node.matrixWorld).toArray().map(Math.round);
+{
+  const id = 'ophel_herodian_sundial';
+  const back = meshes(id, 'incised_menorah_back').filter((node) => node.material.bumpMap);
+  check(back.length === 1, 'the back of the sundial does not have one carved face');
+  same(facing(back[0]), [0, 0, -1], 'the Menorah side of the sundial faces');
+  check(crossings(relief(back[0]), 390, incised, 90, 420) === 7, `the Menorah on the sundial has ${crossings(relief(back[0]), 390, incised, 90, 420)} branches, not 7`);
+  const rear = new THREE.Box3().setFromObject(finds.get(id).parts.get('sundial_block').group).min.z;
+  check(Math.abs(new THREE.Box3().setFromObject(back[0]).min.z - rear) < 0.003, 'the Menorah does not lie on the back of the sundial');
+  const dial = meshes(id, 'hour_line_dial').filter((node) => node.material.bumpMap);
+  const hours = Math.max(...Array.from({ length: 40 }, (_, i) => crossings(relief(dial[0]), 150 + i * 5, incised)));
+  check(hours === 11, `the sundial has ${hours} hour lines, not 11`);
+  const words = finds.get(id).parts.get('incised_menorah_back').info.detail;
+  check(/does not decide/.test(words.en) && /אין בה הכרעה/.test(words.he), 'the Menorah on the sundial is not marked as leaving the halachic dispute open');
+}
+same(facing(lettered('nikanor_ossuary', 'bilingual_inscription')[0]), [1, 0, 0], 'the inscription of Nikanor faces');
+
+// ---------------------------------------------------------------------------
+// What the labels say
+// ---------------------------------------------------------------------------
+
+const words = ids.map((id) => {
+  const meta = base.ARCHAEOLOGY_KEILIM_META[id];
+  const texts = [...['title', 'shortTitle', 'subtitle', 'measure', 'summary', 'citation'].map((key) => [`${id}.${key}`, meta[key]]),
+    ...[...finds.get(id).parts.values()].flatMap(({ info }) => ['name', 'measure', 'detail', 'citation'].map((key) => [`${id}/${info.id}.${key}`, info[key]]))];
+  return { id, texts };
+});
+for (const { texts } of words) for (const [where, text] of texts) {
+  check(text.en?.trim() && text.he?.trim(), `${where}: a language is missing`);
+  check(!/[A-Za-z]/.test(text.he), `${where}: the Hebrew has Latin letters: ${text.he}`);
+  // Hebrew that opens with a bracket needs direction marks inside an English line, or its parts change places.
+  check(!/(?:^|[A-Za-z][^א-ת]*)\[[^\]A-Za-z]*[א-ת]/.test(text.en.replace(/\u2067[^\u2069]*\u2069/g, '')), `${where}: Hebrew opens with a bracket and has no direction marks: ${text.en}`);
+}
+const joined = (id, lang) => words.find((entry) => entry.id === id).texts.map(([, text]) => text[lang]).join('\n');
+const LEFT_OUT = {
+  nikanor_ossuary: ['נקנור', '72 × 30 × 38'],
+  tmsp_immer_yedayah_bullae: ['לאמר', 'פחשר', 'papyrus', 'פפירוס', '[...ל]'],
+  mattityahu_antigonus_coin: ['Obverse', 'Reverse', 'פנים המטבע', 'גב המטבע'],
+  soreg_warning_stone: ['מלוטשת', 'Rockefeller', 'רוקפלר'],
+  qorban_chalk_vessel: ['1969'],
+  daka_leyah_seal: ['2004', '×6', 'פי 6'],
+  shiloh_ceramic_pomegranate: ['hollow', 'חלול'],
+  ophel_herodian_sundial: ['30 × 28 × 26'],
+  armon_hanatziv_capital: ['1.05 × 0.52'],
+};
+for (const [id, wrong] of Object.entries(LEFT_OUT)) for (const text of wrong) {
+  check(!`${joined(id, 'en')}\n${joined(id, 'he')}`.includes(text), `${id}: a label still says “${text}”`);
+}
+const PUT_IN = {
+  nikanor_ossuary: ['נקנר אלכסא', 'ΟΣΤΑ ΤΩΝ ΤΟΥ ΝΕΙΚΑ', 'ΝΟΡΟΣ ΑΛΕΞΑΝΔΡΕΩΣ', 'ΠΟΙΗΣΑΝΤΟΣ ΤΑΣ ΘΥΡΑΣ'],
+  tmsp_immer_yedayah_bullae: ['[...]ליהו / [בן] אמר', 'ליד[ע]יה', '[בן] עשיהו', 'Some scholars propose', 'woven cloth'],
+  great_revolt_shekel_set: ['חצי השקל', 'ירושלם קדשה', 'שקל ישראל', 'ירושלים הקדושה', 'שג'],
+  mattityahu_antigonus_coin: ['Menorah side', 'Shulchan side', 'מתתיה כהן גדול', 'ΒΑΣΙΛΕΩΣ ΑΝΤΙΓΟΝΟΥ'],
+  soreg_warning_stone: ['Israel Museum', '1936-989', 'מוזיאון ישראל'],
+  qorban_chalk_vessel: ['1968'],
+  daka_leyah_seal: ['2011'],
+};
+for (const [id, right] of Object.entries(PUT_IN)) for (const text of right) check(`${joined(id, 'en')}\n${joined(id, 'he')}`.includes(text), `${id}: no label says “${text}”`);
+const tray = base.ARCHAEOLOGY_KEILIM_META.mishkan_yarns_specimen_tray.title;
+for (const [en, he] of [['Techeiles', 'תכלת'], ['Argaman', 'ארגמן'], ['Tola’as Shani', 'תולעת שני'], ['Shesh', 'שש']]) {
+  check(tray.en.includes(en) && tray.he.includes(he), `the yarn tray does not name ${en} in both titles`);
+}
+
+// ---------------------------------------------------------------------------
+// The solids
+// ---------------------------------------------------------------------------
+
+const [a, c, n, m] = Array.from({ length: 4 }, () => new THREE.Vector3());
+for (const [id, { root, parts, layout }] of finds) {
+  let [triangles, against, dull] = [0, 0, 0];
+  for (const { info, group } of parts.values()) {
+    let solids = 0;
+    group.traverse((node) => { if (node.isMesh) solids++; });
+    check(solids > 0, `${id}: ${info.id} is empty`);
+    check(!more.MORE_ARCHAEOLOGY_KEILIM_IDS.includes(id) || info.explodeOffset[1] >= 0, `${id}: ${info.id} explodes into the plinth`);
+  }
+  root.traverse((node) => {
+    check(!node.isLight, `${id}: a light is built into the model`);
+    if (!node.isMesh) return;
+    const { position, normal } = node.geometry.attributes;
+    const { index } = node.geometry;
+    check([node.material].flat().every((material) => material.side === THREE.FrontSide), `${id}: a material is not front-sided`);
+    for (const value of position.array) if (!Number.isFinite(value)) { check(false, `${id}: a corner is not finite`); break; }
+    const count = index?.count ?? position.count;
+    triangles += (count / 3) * (node.isInstancedMesh ? node.count : 1);
+    const at = (i) => (index ? index.getX(i) : i);
+    for (let i = 0; i < count; i += 3) {
+      a.fromBufferAttribute(position, at(i));
+      n.fromBufferAttribute(position, at(i + 1)).sub(a).cross(c.fromBufferAttribute(position, at(i + 2)).sub(a));
+      if (n.length() < 1e-11) continue;
+      m.set(0, 0, 0);
+      for (const k of [0, 1, 2]) {
+        m.add(a.fromBufferAttribute(normal, at(i + k)));
+        if (Math.abs(a.length() - 1) > 0.02) dull++;
+      }
+      if (n.normalize().dot(m.normalize()) < -0.05) against++;
+    }
+  });
+  if (REPORT) console.log(id.padEnd(34), String(Math.round(triangles)).padStart(7), 'triangles', String(against).padStart(4), 'against', String(dull).padStart(4), 'dull', [...parts.keys()].join(' '));
+  check(triangles < 80000, `${id}: ${Math.round(triangles)} triangles, over the budget of 80000`);
+  check(against === 0, `${id}: ${against} triangles face against their normals`);
+  check(dull === 0, `${id}: ${dull} normals that are not of unit length`);
+  layout.disposeExtras?.();
+}
+
+// ---------------------------------------------------------------------------
+// Every solid, material and map is freed when the next find opens
+// ---------------------------------------------------------------------------
+
+const [live, watched, shared] = [new Map(), new WeakSet(), new Set(library.values())];
+let freed = 0;
+const track = (root, id) => root.traverse((node) => {
+  if (!node.isMesh) return;
+  const own = [node.geometry, ...[node.material].flat()];
+  for (const material of [node.material].flat()) own.push(...Object.values(material).filter((value) => value?.isTexture));
+  for (const thing of own) {
+    if (shared.has(thing)) continue;
+    live.set(thing, `${id}: ${thing.type || thing.constructor.name}`);
+    if (watched.has(thing)) continue;
+    watched.add(thing);
+    thing.addEventListener('dispose', () => { if (live.delete(thing)) freed++; });
+  }
+});
+const stage = createKeilimInspector(materials, { localClippingEnabled: false });
+const pivot = stage.group.getObjectByName('KeilimStudioPivot');
+for (const id of [...ids, ids[0]]) {
+  stage.load(id);
+  check(!live.size, `opening ${id} left ${live.size} live, such as ${[...live.values()].slice(0, 3).join('; ')}`);
+  live.clear();
+  track(pivot, id);
+}
+stage.dispose();
+check(!live.size, `closing the studio left ${live.size} live, such as ${[...live.values()].slice(0, 3).join('; ')}`);
+
+await vite.close();
+if (problems.length) {
+  console.error(`FAIL  Studio archaeology: ${problems.length} problems\n  - ${problems.join('\n  - ')}`);
+  process.exit(1);
+}
+console.log(`PASS  Studio archaeology: ${ids.length} finds (${INSCRIPTIONS.length + 2} inscriptions, ${SIZES.length} sizes, shapes, labels, solids), and ${freed} solids, materials and maps freed`);
+process.exit(0);

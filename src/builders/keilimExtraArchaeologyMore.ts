@@ -9,7 +9,6 @@
  * and 100% pure Hebrew in every `he` string.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { InspectableKliMeta } from './keilimInspector';
 import { at, mesh, ring, rod, tube } from './sacredVessels';
 import {
@@ -66,7 +65,7 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
   mishkan_yarns_specimen_tray: {
     id: 'mishkan_yarns_specimen_tray',
     sourceId: 'cave_of_skulls_tolaas_shani',
-    title: lbl('Sacred Dyes Specimen Tray · Scarlet, Purple & Linen', 'מגש דגימות הצבעים · שני תולעת, ארגמן ותכלת'),
+    title: lbl('Sacred Dyes Specimen Tray · Techeiles, Argaman, Tola’as Shani & Shesh', 'מגש דגימות הצבעים · תכלת, ארגמן, תולעת שני ושש'),
     shortTitle: lbl('Dye Specimens', 'דגימות צבעי המשכן'),
     subtitle: archSub('Judean Desert & Timna ancient wool-dye chemistry', 'כימיה קדומה של צביעת צמר במדבר יהודה ובתמנע'),
     measure: lbl('Illustrative museum conservation tray · 4 specimens', 'מגש שימור מוזיאלי להמחשה · 4 דגימות'),
@@ -94,26 +93,26 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     sourceId: 'khirbet_qeiyafa_shrine_and_ostracon',
     title: lbl('Khirbet Qeiyafa Aniconic Limestone Shrine', 'ארון אבן אנאיקוני מחירבת קייפה'),
     shortTitle: lbl('Qeiyafa Shrine', 'תיבת קייפה'),
-    subtitle: archSub('triple-recessed doorway & triglyph lintel (no figures)', 'פתח שקוע משולש וכותרת טריגליפים ללא דמויות'),
-    measure: lbl('Approx. 35 × 21 × 26 cm limestone box', 'כ־35 × 21 × 26 ס״מ מאבן גיר'),
+    subtitle: archSub('triple-recessed doorway & seven triple triglyphs (no figures)', 'פתח שקוע משולש ושבעה טריגליפים משולשים ללא דמויות'),
+    measure: lbl('35 × 21 × 26 cm (height × width × depth) · shown at true size', '35 × 21 × 26 ס״מ (גובה × רוחב × עומק) · מוצג בגודלו המקורי'),
     summary: lbl(
-      'A carved Judean limestone architectural shrine model featuring a triple-recessed doorway frame (reminiscent of Shlomo’s door framing in Melachim I 6:31) and plain geometric roof beams. Zero figurative motifs are carved on this box; the separate clay lion/bird model found elsewhere at the site is excluded.',
-      'דגם ארון אבן גיר יהודאי עם מסגרת פתח שקועה משולשת (מזכיר את מסגרות הפתחים במקדש שלמה במלכים א׳ ו׳, ל״א) וקורות תקרה הנדסיות פשוטות. הארון נקי מדמויות בעלי חיים או אדם.',
+      'A carved Judean limestone architectural shrine model featuring a triple-recessed doorway frame (reminiscent of Shlomo’s door framing in Melachim I 6:31) and seven triglyphs above it, each a group of three carved beam-ends. Zero figurative motifs are carved on this box; the separate clay lion/bird model found elsewhere at the site is excluded.',
+      'דגם ארון אבן גיר יהודאי עם מסגרת פתח שקועה משולשת (מזכיר את מסגרות הפתחים במקדש שלמה במלכים א׳ ו׳, ל״א) ומעליה שבעה טריגליפים, כל אחד מהם קבוצה של שלושה קצות קורות מגולפים. הארון נקי מדמויות בעלי חיים או אדם.',
     ),
     citation: lbl('Melachim I 6:31 · Garfinkel & Ganor (2012)', 'מלכים א׳ ו׳, ל״א · גרפינקל וגנור (2012)'),
   },
   shiloh_ceramic_pomegranate: {
     id: 'shiloh_ceramic_pomegranate',
     sourceId: 'shiloh_ceramic_pomegranate',
-    title: lbl('Tel Shiloh Ceramic Pomegranate', 'רימון חרס מתל שילה'),
+    title: lbl('Tel Shiloh Ceramic Pomegranate Pendant', 'תליון רימון מחרס מתל שילה'),
     shortTitle: lbl('Shiloh Pomegranate', 'רימון שילה'),
-    subtitle: archSub('wheel-thrown terracotta vessel with calyx crown', 'כלי חרס עשוי אובניים עם כתר עלי גביע'),
-    measure: lbl('Illustrative scale · shown ×3 for clarity', 'קנה מידה להמחשה · מוצג בהגדלה פי 3'),
+    subtitle: archSub('solid hand-shaped clay pendant, hung with its calyx down', 'תליון חרס מלא מעוצב ביד, תלוי כשהגביע כלפי מטה'),
+    measure: lbl('True size 43 × 29 mm · calyx 17 mm · hole 3 mm · shown ×7', 'גודל מקורי 43 × 29 מ״מ · גביע 17 מ״מ · נקב 3 מ״מ · מוצג בהגדלה פי 7'),
     summary: lbl(
-      'A wheel-thrown terracotta pomegranate with a flared six-petal calyx crown and pierced suspension rim, illustrating the pomegranate motif known from Tel Shiloh excavations and echoing the woven rimonim on the hem of the Me’il (Shemos 28:33). Distinct from the disputed unprovenanced Ivory Pomegranate, which is excluded.',
-      'רימון חרס עשוי באובניים עם כתר של שישה עלי גביע ונקבי תלייה זעירים, הממחיש את ממצאי רימוני החרס מתל שילה ואת רימוני התכלת והארגמן שבשולי המעיל (שמות כ״ח, ל״ג). אין זה רימון השנהב השנוי במחלוקת, שהוצא מן המאגר.',
+      'A small pendant in the shape of a pomegranate, found at Tel Shiloh in 2018 and published by Lopez, Stripling and Ben-Shlomo (2019). It is solid clay, shaped by hand and not on a wheel. A 3 mm hole was drilled through the flattened top after firing, so it hung with the calyx pointing down. Two of the four petals are complete, one is broken and one is missing. It echoes the woven rimonim on the hem of the Me’il (Shemos 28:33), but it is not one of them. The disputed Ivory Pomegranate, which has no known findspot, is a different object and is excluded.',
+      'תליון קטן בצורת רימון שנמצא בתל שילה בשנת 2018 ופורסם בידי לופז, סטריפלינג ובן־שלמה (2019). הוא עשוי חרס מלא ועוצב ביד, ולא על אובניים. נקב של 3 מ״מ נקדח בראשו השטוח לאחר הצריפה, ולכן נתלה כשהגביע כלפי מטה. שניים מארבעת עלי הגביע שלמים, אחד שבור ואחד חסר. הוא מזכיר את הרימונים הארוגים שבשולי המעיל (שמות כ״ח, ל״ג), אך אינו אחד מהם. רימון השנהב השנוי במחלוקת, שמקום מציאתו אינו ידוע, הוא חפץ אחר ואינו מוצג.',
     ),
-    citation: lbl('Shemos 28:33–34 · Tel Shiloh Excavations', 'שמות כ״ח, ל״ג–ל״ד · חפירות תל שילה'),
+    citation: lbl('Shemos 28:33–34 · Lopez, Stripling & Ben-Shlomo (2019)', 'שמות כ״ח, ל״ג–ל״ד · לופז, סטריפלינג ובן־שלמה (2019)'),
   },
   shiloh_collared_rim_pithos: {
     id: 'shiloh_collared_rim_pithos',
@@ -134,10 +133,10 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     title: lbl('Tel Shiloh Carved Limestone Altar Horn', 'קרן מזבח מאבן גיר מתל שילה'),
     shortTitle: lbl('Altar Horn', 'קרן מזבח שילה'),
     subtitle: archSub('tapered corner horn fragment (comparative context)', 'שבר קרן פינתית מחוטבת (הקשר השוואתי)'),
-    measure: lbl('Illustrative scale · approx. 24 cm tall', 'מידה להמחשה · גובה כ־24 ס״מ'),
+    measure: lbl('38 × 23.5 cm · shown at true size · one of three published horns', '38 × 23.5 ס״מ · מוצגת בגודלה המקורי · אחת משלוש קרניים שפורסמו'),
     summary: lbl(
-      'A shaped white limestone horn fragment excavated at Tel Shiloh, illustrating the corner-horn form described in Torah altar laws (Shemos 27:2). Shown strictly as comparative Iron Age context beside the Mishkan bronze-and-earth altar governed by Halachah.',
-      'שבר קרן אבן גיר מסותתת שנמצא בתל שילה, הממחיש את צורת קרנות המזבח הפינתיות הנזכרות בתורה (שמות כ״ז, ב׳). מוצג כהקשר ארכאולוגי השוואתי בלבד לצד מזבח הנחושת ההלכתי של המשכן.',
+      'A shaped white limestone horn from Tel Shiloh, one of three reported in 2019 in first, not yet final, publication. It illustrates the corner-horn form described in Torah altar laws (Shemos 27:2). The 38 cm is taken here as the height; the depth and the exact outline are illustrative. Shown strictly as comparative Iron Age context beside the Mishkan bronze-and-earth altar governed by Halachah.',
+      'קרן אבן גיר מסותתת מתל שילה, אחת משלוש שדווחו בשנת 2019 בפרסום ראשוני שאינו סופי. היא ממחישה את צורת קרנות המזבח הפינתיות הנזכרות בתורה (שמות כ״ז, ב׳). 38 הס״מ נחשבים כאן לגובה; העומק וקו המתאר המדויק להמחשה. מוצגת כהקשר ארכאולוגי השוואתי בלבד לצד מזבח הנחושת ההלכתי של המשכן.',
     ),
     citation: lbl('Shemos 27:2 · Zevachim 62a · Tel Shiloh', 'שמות כ״ז, ב׳ · זבחים ס״ב ע״א · תל שילה'),
   },
@@ -146,11 +145,11 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     sourceId: 'tmsp_immer_priestly_bulla',
     title: lbl('Priestly Course Bullae · Immer & Yedayah (TMSP)', 'בולות משמרות כהונה · אמר וידעיה'),
     shortTitle: lbl('Priestly Bullae', 'בולות הכהונה'),
-    subtitle: archSub('wet-sifted clay sealings in pure Ktav Ivri', 'טביעות חותם מטין בכתב עברי קדום נקי'),
-    measure: lbl('Shown enlarged ×12 · pure epigraphic seals', 'בהגדלה פי 12 · טקסט בלבד ללא דמויות'),
+    subtitle: archSub('two broken clay sealings in Ktav Ivri', 'שתי טביעות חותם שבורות מטין בכתב עברי קדום'),
+    measure: lbl('Yedayah: true size 13 × 11 mm, shown ×18 · Immer: size illustrative', 'ידעיה: גודל מקורי 13 × 11 מ״מ, בהגדלה פי 18 · אמר: הגודל להמחשה'),
     summary: lbl(
-      'Two enlarged First Temple baked-clay stamp bullae recovered from wet-sifted Temple Mount earth bearing names of priestly watches listed in Divrei HaYamim I 24 (Immer and Yedayah/Asayahu). Purely epigraphic double-register lines in Ktav Ivri; reverse faces show papyrus-fiber impressions. No winged or figurative seals are shown.',
-      'זוג בולות חרס מימי הבית הראשון שנתגלו בסינון עפר הר הבית, ועליהן שמות של משמרות כהונה המופיעים בדברי הימים א׳ כ״ד (אמר וידעיה). החותמות נושאות שורות כתב עברי קדום בלבד, ללא כל דמות או סמל, ובגבן טביעות סיבי פפירוס.',
+      'Two First Temple clay sealings from wet-sifted Temple Mount earth. The first reads “⁧[...]ליהו / [בן] אמר⁩”: the end of a name, then “[son of] Immer”. Its reverse keeps the print of coarse woven cloth, as of a sack or bag. The second, announced in 2025, reads “⁧ליד[ע]יה / [בן] עשיהו⁩”: “belonging to Yedayah, [son of] Asayahu”. Letters in brackets are lost and are shown as broken clay. Immer and Yedayah are both priestly watches in Divrei HaYamim I 24, but neither sealing names the office of its owner. No winged or figurative seals are shown.',
+      'שתי טביעות חותם בטין מימי הבית הראשון, מן העפר שסונן מהר הבית. הראשונה: ״[...]ליהו / [בן] אמר״ — סופו של שם ואחריו ״[בן] אמר״. בגבה נשמרה טביעת אריג גס, כשל שק או צרור. השנייה, שפורסמה בשנת 2025: ״ליד[ע]יה / [בן] עשיהו״. האותיות שבסוגריים אבדו ומוצגות כטין שבור. אמר וידעיה הם שניים ממשמרות הכהונה בדברי הימים א׳ כ״ד, אך אף אחת מן הטביעות אינה מציינת את תפקיד בעליה. לא מוצגים חותמות מכונפים או בעלי דמויות.',
     ),
     citation: lbl('Divrei HaYamim I 24:7, 14 · TMSP Sifting', 'דברי הימים א׳ כ״ד, ז׳, י״ד · סינון עפר הר הבית'),
   },
@@ -173,10 +172,10 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     title: lbl('Armon HaNatziv Proto-Aeolic Capital', 'כותרת תימורה מארמון הנציב'),
     shortTitle: lbl('Palmette Capital', 'כותרת תימורה'),
     subtitle: archSub('royal First Temple double-volute limestone capital', 'כותרת לוליינית כפולה מימי הבית הראשון'),
-    measure: lbl('Approx. 1.05 × 0.52 × 0.34 m carved limestone', 'כ־1.05 × 0.52 × 0.34 מ׳ אבן גיר מגולפת'),
+    measure: lbl('Approx. 53 × 49 × 35 cm · soft limestone · shown at true size', 'כ־53 × 49 × 35 ס״מ · אבן גיר רכה · מוצגת בגודלה המקורי'),
     summary: lbl(
-      'A monumental double-volute limestone column capital featuring symmetrical curling scrolls framing a central triangular palmette motif—strictly botanical/geometric royal Judean architecture echoing the carved date-palm (timorah) reliefs described in King Shlomo’s Sanctuary (Melachim I 6:29).',
-      'כותרת עמוד מאבן גיר בעלת שני לוליינים סימטריים המקיפים תימורה משולשת במרכזה — אדריכלות מלכותית יהודאית בוטנית והנדסית בלבד, המזכירה את תבליטי התימורות במקדש שלמה (מלכים א׳ ו׳, כ״ט).',
+      'One of three limestone capitals found at Armon HaNatziv in 2020, each about 53 × 49 × 35 cm and carved on both faces. Two symmetrical curling scrolls frame a central triangle. The capital from the City of David is a different and much larger stone (131 × 60 × 43.5 cm). Strictly botanical/geometric royal Judean architecture echoing the carved date-palm (timorah) reliefs described in King Shlomo’s Sanctuary (Melachim I 6:29).',
+      'אחת משלוש כותרות אבן גיר שנמצאו בארמון הנציב בשנת 2020, כל אחת כ־53 × 49 × 35 ס״מ ומגולפת בשני צדיה. שני לוליינים סימטריים מקיפים משולש במרכזה. הכותרת מעיר דוד היא אבן אחרת וגדולה בהרבה (131 × 60 × 43.5 ס״מ). אדריכלות מלכותית יהודאית בוטנית והנדסית בלבד, המזכירה את תבליטי התימורות במקדש שלמה (מלכים א׳ ו׳, כ״ט).',
     ),
     citation: lbl('Melachim I 6:29 · Billig et al. (2020)', 'מלכים א׳ ו׳, כ״ט · ביליג ואחרים (2020)'),
   },
@@ -198,11 +197,11 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     sourceId: 'mattityahu_antigonus_menorah_coin',
     title: lbl('Mattityahu Antigonus Menorah & Shulchan Prutah', 'פרוטת מתתיהו אנטיגונוס · מנורה ושולחן'),
     shortTitle: lbl('Antigonus Coin', 'מטבע אנטיגונוס'),
-    subtitle: archSub('earliest numismatic witness to the Sanctuary vessels (37 BCE)', 'העדות המוקדמת ביותר על מטבע לכלי המקדש (37 לפנה״ס)'),
-    measure: lbl('Shown ×18 · two-sided bronze display', 'מוצג בהגדלה פי 18 · תצוגה דו־צדדית מארד'),
+    subtitle: archSub('earliest coin to show the Sanctuary vessels (40–37 BCE)', 'המטבע הקדום ביותר המציג את כלי המקדש (40–37 לפנה״ס)'),
+    measure: lbl('True size 14–17 mm · shown ×20 · both sides', 'גודל מקורי 14–17 מ״מ · מוצג בהגדלה פי 20 · שני צדי המטבע'),
     summary: lbl(
-      'An enlarged hammered bronze prutah struck by the last Hasmonean king, Mattityahu Antigonus (40–37 BCE), bearing the oldest known coin depiction of the seven-branched Menorah on the obverse and the Shulchan of Lechem HaPanim on the reverse. Shown as historical witness only—never as a halachic ruling on Menorah branch curvature.',
-      'פרוטת ארד חבוטה בהגדלה מימי המלך החשמונאי האחרון, מתתיהו אנטיגונוס (40–37 לפנה״ס), ובה התיאור הקדום ביותר על מטבע של המנורה בעלת שבעת הקנים בצד אחד ושולחן לחם הפנים בצד השני. עדות היסטורית בלבד ואינה פסיקה הלכתית.',
+      'A small bronze coin struck by the last Hasmonean king, Mattityahu Antigonus (40–37 BCE). The Menorah side carries the Greek legend ΒΑΣΙΛΕΩΣ ΑΝΤΙΓΟΝΟΥ, “of King Antigonus”. The Shulchan side carries מתתיה כהן גדול, “Mattisyah Kohen Gadol”, in Ktav Ivri. Catalogues differ on which side is the front, so the sides are named here by what they show. Surviving coins are worn, and the lettering is worn here too. A historical witness only, never a halachic ruling on the shape of the Menorah’s branches.',
+      'מטבע ארד קטן שהטביע המלך החשמונאי האחרון, מתתיהו אנטיגונוס (40–37 לפנה״ס). בצד המנורה כתובת יוונית שפירושה ״של המלך אנטיגונוס״. בצד השולחן הכתובת ״מתתיה כהן גדול״ בכתב עברי קדום. הקטלוגים חלוקים איזה צד הוא פני המטבע, ולכן הצדדים נקראים כאן על שם מה שמופיע בהם. המטבעות ששרדו שחוקים, וגם כאן האותיות שחוקות. עדות היסטורית בלבד, ואינה פסיקה הלכתית בצורת קני המנורה.',
     ),
     citation: lbl('Menachos 28b · Rambam, Beis HaBechirah 3:1–10', 'מנחות כ״ח ע״ב · רמב״ם, בית הבחירה ג׳, א׳–י׳'),
   },
@@ -225,12 +224,12 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
     title: lbl('“Daka LeYah” Ritual Purity Seal Token', 'חותם הטהרה ״דכא ליה״'),
     shortTitle: lbl('Purity Seal', 'חותם דכא ליה'),
     subtitle: archSub('Second Temple stamped clay purity token', 'אסימון חרס חתום לטהרת תרומה וקרבנות'),
-    measure: lbl('Enlarged ×6 · stamped terracotta disc', 'בהגדלה פי 6 · דסקית חרס מוטבעת'),
+    measure: lbl('True size about 20 mm · shown ×16', 'גודל מקורי כ־20 מ״מ · מוצג בהגדלה פי 16'),
     summary: lbl(
       'A stamped round terracotta token excavated near Robinson’s Arch bearing the Aramaic/Hebrew purity formula “דכא ליה” (pure unto Hashem — literally shortened, never the full Sacred Name), illustrating the seal system described in Mishnah Shekalim 5:3–5 for supervising wine, oil, and flour offerings.',
       'דסקית חרס עגולה מוטבעת שנחשפה בסמוך לקשת רובינסון ובה הכתובת ״דכא ליה״ (טהור לה׳, בקיצור בלבד וללא השם המפורש), הממחישה את שיטת החותמות במשנה שקלים ה׳, ג׳–ה׳ לנסכים ולמנחות.',
     ),
-    citation: lbl('Shekalim 5:3–5 · Reich & Shukron (2004)', 'שקלים ה׳, ג׳–ה׳ · רייך ושוקרון (2004)'),
+    citation: lbl('Shekalim 5:3–5 · Reich & Shukron (2011)', 'שקלים ה׳, ג׳–ה׳ · רייך ושוקרון (2011)'),
   },
   qorban_chalk_vessel: {
     id: 'qorban_chalk_vessel',
@@ -243,7 +242,7 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
       'A hand-pared white Jerusalem chalk (kirton) vessel rim fragment inspired by Benjamin Mazar’s Ophel find inscribed “קרבן” in square Hebrew script, paired with a lathe-turned cup (spal). Out of halachic caution, the faint schematic bird outlines on the original fragment are intentionally omitted from the 3D relief.',
       'שבר שפת כלי קירטון לבן מירושלים בהשראת ממצא העופל של בנימין מזר ועליו המילה ״קרבן״ בכתב מרובע, לצד ספל אבן חרוט. מתוך זהירות הלכתית הושמטו קווי הציפורים הסכמטיים מן השבר המקורי בתבליט התלת־ממדי.',
     ),
-    citation: lbl('Keilim 10:1 · Mazar (1969) · Ophel', 'כלים י׳, א׳ · מזר (1969) · העופל'),
+    citation: lbl('Keilim 10:1 · Mazar (1968) · Ophel', 'כלים י׳, א׳ · מזר (1968) · העופל'),
   },
   kelei_even_studio: {
     id: 'kelei_even_studio',
@@ -261,39 +260,39 @@ export const MORE_ARCHAEOLOGY_KEILIM_META: Record<MoreArchaeologyKliId, MoreArch
   great_revolt_shekel_set: {
     id: 'great_revolt_shekel_set',
     sourceId: 'great_revolt_shekels_2025_coin',
-    title: lbl('Great Revolt Silver Shekels (Year 1 & Year 3)', 'שקלי הכסף של המרד הגדול (שנה א׳ וג׳)'),
+    title: lbl('Great Revolt Silver · Year 1 Half-Shekel & Year 3 Shekel', 'כסף המרד הגדול · חצי שקל משנה א׳ ושקל משנה ג׳'),
     shortTitle: lbl('Revolt Shekels', 'שקלי המרד הגדול'),
-    subtitle: archSub('Omer chalice & three budding pomegranates', 'גביע העומר ושלושה רימונים בכתב עברי קדום'),
-    measure: lbl('Enlarged ×10 · dual-face silver display', 'בהגדלה פי 10 · תצוגת צמד פני המטבע'),
+    subtitle: archSub('two coins, each with its own lettering and year', 'שני מטבעות, כל אחד עם כתובתו ושנתו'),
+    measure: lbl('Half-shekel 19–20 mm · shekel 22–22.5 mm · shown ×14', 'חצי שקל 19–20 מ״מ · שקל 22–22.5 מ״מ · בהגדלה פי 14'),
     summary: lbl(
-      'Enlarged silver Half-Shekel/Shekel coins minted during the Great Revolt (66–70 CE) in Jerusalem, replacing foreign Tyrian currency. Obverse depicts a pearled chalice inscribed “שקל ישראל” (Shekel of Yisrael); reverse shows three budding pomegranates inscribed “ירושלים הקדושה” (Jerusalem the Holy) in ancient Ktav Ivri. Foreign Melqart/eagle Tyrian coins are strictly excluded.',
-      'שקלי כסף מוגדלים שהוטבעו בירושלים בימי המרד הגדול (66–70 לספירה) במקומו של המטבע הצורי. בפנים מופיע גביע עם כתובת ״שקל ישראל״ בכתב עברי קדום, ובגב שלושה רימונים פורחים עם כתובת ״ירושלים הקדושה״. מטבעות צור אליליים הושמטו לחלוטין.',
+      'Two silver coins struck in Jerusalem during the Great Revolt (66–70 CE), each shown from both sides. The half-shekel of Year 1 reads חצי השקל around the chalice, with א above it for the year, and ירושלם קדשה around three pomegranates. The shekel of Year 3 reads שקל ישראל, with שג (“year three”) above the chalice, and the longer spelling ירושלים הקדושה. All the lettering is Ktav Ivri. Foreign Tyrian coins with pagan images are strictly excluded.',
+      'שני מטבעות כסף שהוטבעו בירושלים בימי המרד הגדול (66–70 לספירה), וכל אחד מוצג משני צדיו. בחצי השקל משנה א׳ כתוב ״חצי השקל״ סביב הגביע ומעליו האות א׳ לציון השנה, וסביב שלושה רימונים ״ירושלם קדשה״. בשקל משנה ג׳ כתוב ״שקל ישראל״ ומעל הגביע ״שג״, שנה ג׳, ובצד הרימונים הכתיב המלא ״ירושלים הקדושה״. כל הכתובות בכתב עברי קדום. מטבעות צור הנושאים דמויות אליליות אינם מוצגים.',
     ),
     citation: lbl('Shekalim 1:1 · Bechoros 50a · Great Revolt Mint', 'שקלים א׳, א׳ · בכורות נ׳ ע״א · מטבעות המרד'),
   },
   ophel_herodian_sundial: {
     id: 'ophel_herodian_sundial',
     sourceId: 'ophel_herodian_sundial',
-    title: lbl('Ophel Herodian Concave Limestone Sundial', 'שעון השמש ההרודיאני מן העופל'),
+    title: lbl('Ophel Miniature Limestone Sundial with a Menorah', 'שעון השמש הזעיר מן העופל ועליו מנורה'),
     shortTitle: lbl('Ophel Sundial', 'שעון שמש עופל'),
-    subtitle: archSub('hemispherical shadow dial for Temple watch hours', 'שעון צל חצי־כדורי לזמני המשמרות והעבודה'),
-    measure: lbl('Approx. 30 × 28 × 26 cm carved limestone', 'כ־30 × 28 × 26 ס״מ אבן גיר חקוקה'),
+    subtitle: archSub('a pocket-sized dial with a Menorah cut on its back', 'שעון צל זעיר ובגבו חרוטה מנורה'),
+    measure: lbl('True size about 5 × 5 cm · shown ×8', 'גודל מקורי כ־5 × 5 ס״מ · מוצג בהגדלה פי 8'),
     summary: lbl(
-      'A carved hemispherical limestone sundial excavated by Benjamin Mazar south of the Temple Mount, incised with twelve radial hour lines and three seasonal latitude curves converging on a bronze gnomon socket (cf. the solar dial of Achaz and timekeeping for the morning Tamid and watch shifts).',
-      'שעון שמש קעור מאבן גיר שנחשף בחפירות בנימין מזר מדרום להר הבית, חרוט בשנים עשר קווי שעות ושלוש קשתות עונתיות המכוונות אל מחוג ארד (המחשה למדידת שעות היום לתמיד ולמשמרות).',
+      'A tiny limestone sundial from Benjamin Mazar’s 1972 excavations south of the Temple Mount, now in the Hecht Museum in Haifa. The front is hollowed out and cut with hour lines that divide the day into twelve. A seven-branched Menorah is cut on the back: turn the model to see it. The carving does not decide the dispute about the shape of the Menorah’s branches, and the dial is not a halachic timepiece. The depth of the stone, the pointer and the placing of the small rosettes are illustrative.',
+      'שעון שמש זעיר מאבן גיר מחפירות בנימין מזר מדרום להר הבית בשנת 1972, השמור כיום במוזיאון הכט בחיפה. חזיתו חלולה וחרוטים בה קווי שעות המחלקים את היום לשנים עשר. בגבו חרוטה מנורה בת שבעה קנים: סובבו את הדגם כדי לראותה. החריטה אינה מכריעה במחלוקת על צורת קני המנורה, והשעון אינו מכשיר לקביעת זמנים בהלכה. עומק האבן, המחוג ומקום השושנות הקטנות להמחשה.',
     ),
-    citation: lbl('Tamid 3:2 · Melachim II 20:11 · Mazar (Ophel)', 'תמיד ג׳, ב׳ · מלכים ב׳ כ׳, י״א · מזר (העופל)'),
+    citation: lbl('Tamid 3:2 · Menachos 28b · Mazar (Ophel, 1972)', 'תמיד ג׳, ב׳ · מנחות כ״ח ע״ב · מזר (העופל, 1972)'),
   },
   nikanor_ossuary: {
     id: 'nikanor_ossuary',
     sourceId: 'nikanor_ossuary_inscription',
     title: lbl('Nikanor of Alexandria Limestone Ossuary', 'גלוסקמת ניקנור מאלכסנדריה'),
     shortTitle: lbl('Nikanor Ossuary', 'גלוסקמת ניקנור'),
-    subtitle: archSub('chip-carved rosettes & Greek/Hebrew end inscription', 'שושנות מגולפות וכתובת דו־לשונית על גלוסקמה'),
-    measure: lbl('Approx. 72 × 30 × 38 cm · true 1:1 limestone', 'כ־72 × 30 × 38 ס״מ · אבן גיר בקנה מידה מלא'),
+    subtitle: archSub('carved rosettes & a Greek and Hebrew inscription', 'שושנות מגולפות וכתובת ביוונית ובעברית'),
+    measure: lbl('78 × 28 × 31 cm limestone chest · shown at true size', 'תיבת אבן גיר 78 × 28 × 31 ס״מ · מוצגת בגודלה המקורי'),
     summary: lbl(
-      'A carved Jerusalem limestone ossuary discovered on Mount Scopus (1902), framed with twin six-petal compass rosettes and bearing a bilingual Greek/Hebrew end inscription naming “Nikanor of Alexandria who made the doors” — corroborating the Mishnah’s account of the miraculous bronze Nikanor Gate doors (Yoma 38a; Middos 2:3).',
-      'גלוסקמת אבן גיר מעוטרת בשתי שושנות בנות שישה עלים שנמצאה בהר הצופים (1902), ובדופנה כתובת ביוונית ובעברית המזכירה את ״נקנור אלכסא״ שעשה את הדלתות — עדות היסטורית לנס דלתות ניקנור (יומא ל״ח ע״א; מדות ב׳, ג׳).',
+      'A carved limestone ossuary found on Mount Scopus in 1902 and now in the British Museum (126395). Three lines of Greek read ΟΣΤΑ ΤΩΝ ΤΟΥ ΝΕΙΚΑ / ΝΟΡΟΣ ΑΛΕΞΑΝΔΡΕΩΣ / ΠΟΙΗΣΑΝΤΟΣ ΤΑΣ ΘΥΡΑΣ: “bones of the family of Nikanor the Alexandrian, who made the doors”. A line of Hebrew below reads נקנר אלכסא. The Mishnah and the Gemara tell of the doors that Nikanor brought from Alexandria (Middos 2:3; Yoma 38a), and scholars widely connect the two. The lid and the layout of the carving are illustrative.',
+      'גלוסקמת אבן גיר מגולפת שנמצאה בהר הצופים בשנת 1902 ושמורה במוזיאון הבריטי (126395). שלוש שורות ביוונית אומרות: ״עצמות בני ניקנור האלכסנדרוני, שעשה את הדלתות״. מתחתיהן שורה בעברית: ״נקנר אלכסא״. המשנה והגמרא מספרות על הדלתות שהביא ניקנור מאלכסנדריה (מדות ב׳, ג׳; יומא ל״ח ע״א), והקשר בין השניים מקובל במחקר. המכסה וסידור הגילוף להמחשה.',
     ),
     citation: lbl('Yoma 38a · Middos 2:3 · Mount Scopus (1902)', 'יומא ל״ח ע״א · מדות ב׳, ג׳ · הר הצופים (1902)'),
   },
@@ -372,6 +371,50 @@ function makeIvoryTex(b: ArchaeologyBuild): THREE.DataTexture {
     }
   }
   return makeDataTex(b, s, s, col, true);
+}
+
+// ---------------------------------------------------------------------------
+// Shared shapes for the carved, struck and modelled finds
+// ---------------------------------------------------------------------------
+
+/** What each inscribed find says. `#` marks letters that are lost on the object. */
+export const STUDIO_INSCRIPTIONS = {
+  nikanorGreek: ['ΟΣΤΑ ΤΩΝ ΤΟΥ ΝΕΙΚΑ', 'ΝΟΡΟΣ ΑΛΕΞΑΝΔΡΕΩΣ', 'ΠΟΙΗΣΑΝΤΟΣ ΤΑΣ ΘΥΡΑΣ'],
+  nikanorHebrew: ['נקנר אלכסא'],
+  immer: ['#ליהו', '# אמר'],
+  yedayah: ['ליד#יה', '# עשיהו'],
+  halfShekelYear1: { chalice: 'חצי השקל', year: 'א', pomegranates: 'ירושלם קדשה' },
+  shekelYear3: { chalice: 'שקל ישראל', year: 'שג', pomegranates: 'ירושלים הקדושה' },
+  antigonus: { menorah: 'ΒΑΣΙΛΕΩΣ ΑΝΤΙΓΟΝΟΥ', shulchan: 'מתתיה כהן גדול' },
+  yerushalem: 'ירשלם',
+} as const;
+
+type Point2 = readonly [number, number];
+
+/** A brass bar that is one centimetre long on the find itself. */
+function scaleBar(group: THREE.Group, brass: THREE.Material, scale: number, y: number, z: number): void {
+  const half = (0.01 * scale) / 2;
+  rod(group, brass, [-half, y, z], [half, y, z], 0.0035, 0.0035, 8);
+  for (const x of [-half, half]) mesh(group, brass, new THREE.BoxGeometry(0.004, 0.012, 0.014), [x, y, z]);
+}
+
+/** A flat face cut to an outline, with the whole carving mapped over a `w` × `h` box around the origin. */
+function outlineFace(outline: readonly Point2[], w: number, h: number): THREE.ShapeGeometry {
+  const geometry = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))));
+  const position = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / w + 0.5, position.getY(i) / h + 0.5);
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+function indexedGeometry(position: readonly number[], uv: readonly number[], index: readonly number[]): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex([...index]);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 // ---------------------------------------------------------------------------
@@ -464,98 +507,223 @@ function buildCopperMirror(b: ArchaeologyBuild): Layout {
 
 function buildQeiyafaShrine(b: ArchaeologyBuild): Layout {
   const stone = b.stone(0xe2d6be, 0.86);
+  const shaded = b.stone(0xb7a88b, 0.92);
+  const ground = b.stone(0x857659, 0.94);
   const darkRecess = b.stone(0x3a3228, 0.96);
   const plinthMat = b.stone(0x33353b, 0.9);
-  const box = b.part(partInfo('shrine_box',
-    label('Aniconic Carved Limestone Shrine Box', 'תיבת אבן גיר אנאיקונית'),
-    label('35 × 21 × 26 cm · hollowed recess', '35 × 21 × 26 ס״מ · חלל פנימי שקוע'),
-    label('Hollow limestone facade echoing Iron Age architectural proportions with plain outer walls and zero figurative carving.', 'גוף תיבת אבן גיר בהשראת ימי הברזל עם קירות חלקים ללא כל גילוף דמויות.'),
-    label('Melachim I 6:31 · Garfinkel & Ganor', 'מלכים א׳ ו׳, ל״א · גרפינקל וגנור'), [0, 0.08, -0.14], true));
   const y0 = 0.06;
-  // Hollow walls forming a dark sanctuary interior
-  mesh(box, stone, ashlar([0.34, 0.04, 0.26], 0.005, 0.003, 3), [0, y0 + 0.02, 0]);
-  mesh(box, stone, ashlar([0.34, 0.30, 0.045], 0.005, 0.003, 4), [0, y0 + 0.19, -0.107]);
+  // The published size: 35 cm high, 21 cm wide and 26 cm deep, with a doorway of 10 × 20 cm.
+  const [W, H, D] = [0.21, 0.35, 0.26];
+  const front = D / 2;
+  const floor = y0 + 0.028;
+
+  const box = b.part(partInfo('shrine_box',
+    label('Aniconic Carved Limestone Shrine Box', 'תיבת אבן גיר ללא דמויות'),
+    label('35 × 21 × 26 cm · hollowed recess', '35 × 21 × 26 ס״מ · חלל פנימי שקוע'),
+    label('Hollow limestone box echoing Iron Age architectural proportions with plain outer walls and zero figurative carving.', 'תיבה חלולה מאבן גיר בהשראת מבני תקופת הברזל, בעלת קירות חלקים וללא כל גילוף דמויות.'),
+    label('Melachim I 6:31 · Garfinkel & Ganor', 'מלכים א׳ ו׳, ל״א · גרפינקל וגנור'), [0, 0.08, -0.14], true));
+  mesh(box, stone, ashlar([W, 0.028, D], 0.004, 0.002, 3), [0, y0 + 0.014, 0]);
+  mesh(box, stone, ashlar([W - 0.008, 0.29, 0.024], 0.004, 0.002, 4), [0, floor + 0.145, -D / 2 + 0.014]);
   for (const s of [-1, 1] as const) {
-    mesh(box, stone, ashlar([0.045, 0.30, 0.26], 0.005, 0.003, 5 + s), [s * 0.1475, y0 + 0.19, 0]);
+    mesh(box, stone, ashlar([0.024, 0.29, D - 0.05], 0.004, 0.002, 5 + s), [s * (W / 2 - 0.016), floor + 0.145, -0.018]);
   }
-  mesh(box, darkRecess, new THREE.BoxGeometry(0.24, 0.27, 0.02), [0, y0 + 0.18, -0.075]);
+  mesh(box, stone, ashlar([W, 0.03, D], 0.004, 0.002, 21), [0, y0 + H - 0.015, 0]);
+  mesh(box, darkRecess, new THREE.BoxGeometry(W - 0.052, 0.285, 0.008), [0, floor + 0.143, -D / 2 + 0.032]);
 
   const portal = b.part(partInfo('recessed_portal',
-    label('Triple-Recessed Frame & Triglyph Lintel', 'מסגרת פתח משולשת וקורות טריגליפים'),
-    label('3 nested jambs · 7 triglyph beam-ends', '3 מזוזות מדורגות · 7 קצות קורות'),
-    label('Three stepped door-jamb recesses framed by twin side pilasters and a carved row of ceiling beam-ends (triglyphs) across the lintel.', 'שלוש מסגרות פתח שקועות מדורגות עם שני עמודי צד ושורת שבע קצות קורות תקרה בראש המשקוף.'),
+    label('Triple-Recessed Door Frame', 'מסגרת פתח שקועה משולשת'),
+    label('Doorway 10 × 20 cm · 3 nested frames', 'פתח 10 × 20 ס״מ · 3 מסגרות מדורגות'),
+    label('Three door frames, one inside the other, each set further back than the frame around it.', 'שלוש מסגרות פתח זו בתוך זו, וכל אחת שקועה פנימה מן המסגרת שסביבה.'),
     label('Melachim I 6:31 · Archaeological Context', 'מלכים א׳ ו׳, ל״א · הקשר ארכאולוגי'), [0, 0.09, 0.18]));
-  // 3 stepped recessed jamb frames
-  for (let i = 0; i < 3; i++) {
-    const z = 0.115 - i * 0.02;
-    const hw = 0.115 - i * 0.018;
-    const top = y0 + 0.26 - i * 0.016;
-    for (const s of [-1, 1] as const) {
-      mesh(portal, stone, ashlar([0.026, top - (y0 + 0.04), 0.026], 0.003, 0.002, 10 + i), [s * hw, (top + y0 + 0.04) / 2, z]);
-    }
-    mesh(portal, stone, ashlar([hw * 2 + 0.026, 0.024, 0.026], 0.003, 0.002, 15 + i), [0, top, z]);
+  // The wall face and the three frames behind it: each is an arch of stone, open at the foot.
+  // Each frame is a shade darker than the one around it, as less light reaches it.
+  const depths = [stone, b.stone(0xd6c9ae, 0.88), b.stone(0xc8bba0, 0.9), b.stone(0xbaac91, 0.92)] as const;
+  for (const i of [0, 1, 2, 3] as const) {
+    const [half, top] = [0.08 - i * 0.01, 0.23 - i * 0.01];
+    const outer = i === 0 ? W / 2 - 0.005 : half + 0.014;
+    const crown = i === 0 ? 0.237 : top + 0.014;
+    const arch = new THREE.Shape(([[-outer, 0], [-half, 0], [-half, top], [half, top], [half, 0], [outer, 0], [outer, crown], [-outer, crown]] as const)
+      .map(([x, y]) => new THREE.Vector2(x, y)));
+    mesh(portal, depths[i], new THREE.ExtrudeGeometry(arch, { depth: 0.014, bevelEnabled: false }), [0, floor, front - 0.019 - i * 0.0115]);
   }
-  // Roof cornice with 7 triglyph blocks
-  mesh(portal, stone, ashlar([0.38, 0.045, 0.30], 0.005, 0.003, 21), [0, y0 + 0.362, 0.005]);
-  for (const i of range(7)) {
-    const x = -0.132 + i * 0.044;
-    mesh(portal, stone, ashlar([0.026, 0.036, 0.028], 0.003, 0, 0, 2), [x, y0 + 0.324, 0.136]);
+
+  const frieze = b.part(partInfo('triglyph_frieze',
+    label('Seven Triglyphs', 'שבעה טריגליפים'),
+    label('7 groups of 3 beam-ends', '7 קבוצות של 3 קצות קורות'),
+    label('Above the door runs a row of seven triglyphs, which stand for the ends of roof beams. Deep cuts divide each one into three narrow upright bars, 21 in all.', 'מעל הפתח נמשכת שורה של שבעה טריגליפים המייצגים את קצות קורות הגג. חריצים עמוקים מחלקים כל אחד מהם לשלושה פסים צרים וזקופים, 21 בסך הכול.'),
+    label('Melachim I 7:4–5 · Garfinkel & Ganor', 'מלכים א׳ ז׳, ד׳–ה׳ · גרפינקל וגנור'), [0, 0.2, 0.2]));
+  const bandY = floor + 0.264;
+  mesh(frieze, ground, ashlar([W - 0.01, 0.056, 0.014], 0.001, 0, 0, 1), [0, bandY, front - 0.026]);
+  const pitch = (W - 0.014) / 7;
+  for (const group of range(7)) {
+    const x = (group - 3) * pitch;
+    // The three bars share one block, so the cuts between them are shallower than the gaps between the groups.
+    mesh(frieze, shaded, new THREE.BoxGeometry(0.0198, 0.048, 0.007), [x, bandY, front - 0.0165]);
+    for (const bar of [-1, 0, 1]) mesh(frieze, stone, ashlar([0.0054, 0.05, 0.013], 0.0009, 0, 0, 1), [x + bar * 0.0072, bandY, front - 0.0118]);
   }
 
   const plinth = b.part(partInfo('display_plinth',
     label('Display Plinth', 'כן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
     label('Dark slate pedestal.', 'כן צפחה כהה.'), displayAid, [0, 0, 0]));
-  mesh(plinth, plinthMat, ashlar([0.52, y0, 0.42], 0.009, 0, 0, 2), [0, y0 / 2, 0]);
-  return { radius: 0.36, height: 0.46, camera: [0.34, 0.34, 0.88], target: [0, 0.22, 0] };
+  mesh(plinth, plinthMat, ashlar([0.36, y0, 0.38], 0.009, 0, 0, 2), [0, y0 / 2, 0]);
+  return { radius: 0.3, height: 0.42, camera: [0.2, 0.3, 0.88], target: [0, 0.29, 0] };
 }
 
 // ---------------------------------------------------------------------------
-// 4 · Tel Shiloh Ceramic Pomegranate
+// 4 · Tel Shiloh Ceramic Pomegranate Pendant
 // ---------------------------------------------------------------------------
 
+/**
+ * Height, half-width and half-depth in millimetres, measured on the published drawing of the pendant
+ * (Lopez, Stripling & Ben-Shlomo 2019, Figure 9), which hangs with its calyx down.
+ */
+const POMEGRANATE_PROFILE: readonly (readonly [number, number, number])[] = [
+  [6, 8.3, 7.9], [10, 8.5, 8.1], [15, 8.6, 8.3], [18, 9.7, 9.3], [20.5, 11.9, 11.2], [23, 13.9, 12.9], [25, 14.5, 13.6], [27.5, 13.3, 12],
+  [30, 11.1, 9.2], [32.5, 9.5, 6.7], [35, 8.8, 4.6], [37.5, 8.3, 3.4], [40, 6.9, 2.7], [41.6, 5, 2.1], [42.6, 2.7, 1.2], [43, 0, 0],
+];
+
+/** The solid clay body, pierced from front to back by a real 3 mm hole. One unit is one millimetre. */
+function pomegranateBody(): THREE.BufferGeometry {
+  const half = (y: number, k: 1 | 2): number => {
+    const rows = POMEGRANATE_PROFILE;
+    let i = 0;
+    while (i < rows.length - 2 && y > rows[i + 1]![0]) i++;
+    const [p0, p1, p2, p3] = [rows[Math.max(0, i - 1)]!, rows[i]!, rows[i + 1]!, rows[Math.min(rows.length - 1, i + 2)]!];
+    const span = p2[0] - p1[0];
+    const t = (y - p1[0]) / span;
+    const m1 = i === 0 ? 0 : ((p2[k] - p0[k]) / (p2[0] - p0[0])) * span;
+    const m2 = i + 2 >= rows.length ? p2[k] - p1[k] : ((p3[k] - p1[k]) / (p3[0] - p1[0])) * span;
+    const [t2, t3] = [t * t, t * t * t];
+    return Math.max(0, (2 * t3 - 3 * t2 + 1) * p1[k] + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * p2[k] + (t3 - t2) * m2);
+  };
+  const [columns, rows, step] = [96, 74, 0.5];
+  const [holeRow, holeY, reach, bore] = [61, 36.5, 3, 1.5];
+  const [front, back] = [columns / 4, (columns * 3) / 4];
+  const position: number[] = [];
+  const uv: number[] = [];
+  const add = (x: number, y: number, z: number, u: number) => {
+    position.push(x, y, z);
+    uv.push(u, y / 43);
+    return position.length / 3 - 1;
+  };
+  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
+    const y = 6 + j * step;
+    const a = (i / columns) * tau;
+    add(half(y, 1) * Math.cos(a), y, half(y, 2) * Math.sin(a), i / columns);
+  }
+  const id = (j: number, i: number) => j * columns + ((i + columns) % columns);
+  // The ring of corners around the hole, anticlockwise from the right as seen from the front.
+  const square: [number, number][] = [
+    ...range(6).map((k): [number, number] => [reach, k - reach]), ...range(6).map((k): [number, number] => [reach - k, reach]),
+    ...range(6).map((k): [number, number] => [-reach, reach - k]), ...range(6).map((k): [number, number] => [k - reach, -reach]),
+  ];
+  const mouths = ([1, -1] as const).map((side) => square.map(([right, up]) => {
+    const a = Math.atan2(up, right);
+    const [x, y] = [Math.cos(a) * bore, holeY + Math.sin(a) * bore];
+    const vertex = id(holeRow + up, side > 0 ? front - right : back + right);
+    const z = side * half(y, 2) * Math.sqrt(Math.max(0, 1 - (x / half(y, 1)) ** 2));
+    position.splice(vertex * 3, 3, x, y, z);
+    return add(x, y, z, a / tau);
+  }));
+  const index: number[] = [];
+  const quad = (p: number, q: number, r: number, s: number) => index.push(p, q, r, p, r, s);
+  for (let j = 0; j + 1 < rows; j++) for (let i = 0; i < columns; i++) {
+    const pierced = j >= holeRow - reach && j < holeRow + reach
+      && ((i >= front - reach && i < front + reach) || (i >= back - reach && i < back + reach));
+    if (!pierced) quad(id(j, i), id(j + 1, i), id(j + 1, i + 1), id(j, i + 1));
+  }
+  const [near, far] = mouths as [number[], number[]];
+  near.forEach((_, k) => {
+    const next = (k + 1) % near.length;
+    quad(near[k]!, near[next]!, far[next]!, far[k]!);
+  });
+  const crown = add(0, 43, 0, 0.5);
+  const foot = add(0, 6, 0, 0.5);
+  const under = range(columns).map((i) => add(position[i * 3]!, 6, position[i * 3 + 2]!, i / columns));
+  for (const i of range(columns)) {
+    index.push(id(rows - 1, i), crown, id(rows - 1, i + 1));
+    index.push(foot, under[i]!, under[(i + 1) % columns]!);
+  }
+  return indexedGeometry(position, uv, index);
+}
+
+/** One petal of the calyx, cut in the clay and bent slightly inward. `tip` is the height of its lower edge in millimetres. */
+function pomegranatePetal(facing: number, tip: (across: number) => number): THREE.BufferGeometry {
+  const [across, down] = [14, 8];
+  const position: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const point = (u: number, v: number, inner: boolean): [number, number, number] => {
+    const a = facing + (u - 0.5) * 1.12;
+    const y = 8 + (tip(u) - 8) * v;
+    const bend = 0.985 - 0.1 * ((8 - y) / 8) ** 2;
+    const thick = inner ? 2.3 : 0;
+    return [Math.cos(a) * (8.3 * bend - thick), y, Math.sin(a) * (7.9 * bend - thick)];
+  };
+  const sheet = (nu: number, nv: number, at2: (u: number, v: number) => [number, number, number]) => {
+    const base = position.length / 3;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      position.push(...at2(i / nu, j / nv));
+      uv.push(i / nu, j / nv);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const k = base + j * (nu + 1) + i;
+      index.push(k, k + 1, k + nu + 2, k, k + nu + 2, k + nu + 1);
+    }
+  };
+  sheet(across, down, (u, v) => point(u, v, false));
+  sheet(across, down, (u, v) => point(1 - u, v, true));
+  sheet(across, 1, (u, v) => point(u, 1, v > 0.5));
+  sheet(1, down, (u, v) => point(0, v, u < 0.5));
+  sheet(1, down, (u, v) => point(1, v, u > 0.5));
+  return indexedGeometry(position, uv, index);
+}
+
 function buildShilohPomegranate(b: ArchaeologyBuild): Layout {
-  const clay = b.stone(0xb3694a, 0.84);
-  const slip = b.stone(0x9a4831, 0.78);
+  // Munsell 2.5YR 8/3, a light pink-buff clay without a slip.
+  const clay = b.stone(0xdfc3b4, 0.93);
+  const cord = b.stone(0x8a7450, 0.96);
   const mount = b.stone(0x2f3136, 0.9);
   const brass = b.metal(0xc2a15b, 0.36, 0.86);
+  const SCALE = 7;
+  const mm = SCALE / 1000;
+  const foot = 0.085;
+  const source = label('Shemos 28:33 · Lopez, Stripling & Ben-Shlomo (2019)', 'שמות כ״ח, ל״ג · לופז, סטריפלינג ובן־שלמה (2019)');
+  const shaped = (geometry: THREE.BufferGeometry) => weather(geometry.scale(mm, mm, mm), 0.0022, 24, 9);
 
   const body = b.part(partInfo('pomegranate_body',
-    label('Wheel-Thrown Terracotta Pomegranate', 'רימון חרס עשוי אובניים'),
-    label('Shown ×3 · iron-oxide red slip', 'בהגדלה פי 3 · חיפוי אדום'),
-    label('Globular wheel-thrown terracotta fruit with subtle horizontal turning rings and warm red-ochre surface finish echoing the Shiloh excavation find.', 'פרי חרס כדורי עשוי על אובניים עם פסי חריטה אופקיים וחיפוי אדמדם בהשראת ממצא תל שילה.'),
-    label('Shemos 28:33 · Tel Shiloh', 'שמות כ״ח, ל״ג · תל שילה'), [0, 0.12, 0]));
-  const prof = [
-    new THREE.Vector2(0, 0), new THREE.Vector2(0.036, 0.004), new THREE.Vector2(0.088, 0.045),
-    new THREE.Vector2(0.118, 0.11), new THREE.Vector2(0.115, 0.165), new THREE.Vector2(0.082, 0.215),
-    new THREE.Vector2(0.046, 0.238), new THREE.Vector2(0.048, 0.268), new THREE.Vector2(0.038, 0.268),
-    new THREE.Vector2(0.035, 0.238),
-  ];
-  mesh(body, clay, new THREE.LatheGeometry(prof, 40), [0, 0.085, 0]);
-  ring(body, slip, [0, 0.318, 0], 0.048, 0.007, 'y', 8, 32);
+    label('Solid Clay Body & Pierced Top', 'גוף חרס מלא וראש נקוב'),
+    label('True size 43 × 29 mm · shown ×7', 'גודל מקורי 43 × 29 מ״מ · מוצג בהגדלה פי 7'),
+    label('Solid light pink-buff clay, shaped by hand. The body is wide and squat. The flattened top, 17 mm wide, was pierced from front to back with a 3 mm hole after firing, so that the pendant could hang.', 'חרס מלא בגוון ורוד־בהיר, מעוצב ביד. הגוף רחב ונמוך. הראש השטוח, שרוחבו 17 מ״מ, נוקב מלפנים לאחור בנקב של 3 מ״מ לאחר הצריפה, כדי שאפשר יהיה לתלות את התליון.'),
+    source, [0, 0.12, 0]));
+  mesh(body, clay, shaped(pomegranateBody()), [0, foot, 0]);
 
-  const crown = b.part(partInfo('calyx_crown',
-    label('Six-Petal Flared Calyx Crown', 'כתר שישה עלי גביע'),
-    label('Hand-pinched terracotta sepals', 'עלי גביע צבוטים ביד'),
-    label('Six flared triangular sepal petals forming the distinctive crown rim at the apex of the ceramic pomegranate.', 'שישה עלי גביע משולשים הפרושים החוצה בראש רימון החרס.'),
-    label('Tel Shiloh Excavations', 'חפירות תל שילה'), [0, 0.24, 0]));
-  const petalGeo = new THREE.ConeGeometry(0.022, 0.072, 4);
-  for (const i of range(6)) {
-    const a = (i / 6) * tau;
-    const p = mesh(crown, slip, petalGeo.clone(), [Math.cos(a) * 0.045, 0.365, Math.sin(a) * 0.045]);
-    p.rotation.set(Math.sin(a) * 0.42, -a, -Math.cos(a) * 0.42);
-  }
-  petalGeo.dispose();
+  const calyx = b.part(partInfo('calyx_petals',
+    label('Calyx Petals, Pointing Down', 'עלי הגביע הפונים מטה'),
+    label('Calyx 17 mm wide · 4 petals, 1 broken and 1 missing', 'רוחב הגביע 17 מ״מ · 4 עלים, אחד שבור ואחד חסר'),
+    label('The calyx is a short cylinder that ends in four wide petals, bent slightly inward. Two are complete, one is broken and one is lost, as on the find. The closed petals may mean that a young fruit is shown.', 'הגביע הוא גליל קצר שבסופו ארבעה עלים רחבים הכפופים מעט פנימה. שניים שלמים, אחד שבור ואחד חסר, כמו בממצא. ייתכן שהעלים הסגורים מציגים פרי צעיר.'),
+    source, [0, 0.02, 0.16]));
+  const petals: readonly [number, (u: number) => number][] = [
+    [Math.PI / 2, () => 0],
+    [0, () => 0.15],
+    [Math.PI, (u) => 3.4 + 1.1 * Math.sin(u * 9) + 0.6 * Math.sin(u * 23)],
+  ];
+  for (const [facing, tip] of petals) mesh(calyx, clay, shaped(pomegranatePetal(facing, tip)), [0, foot, 0]);
 
   const plinth = b.part(partInfo('display_plinth',
-    label('Brass Cradle & Plinth', 'תושבת פליז וכן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
-    label('Conservation cradle elevating the rounded vessel.', 'תושבת שימור המייצבת את הכלי המעוגל.'), displayAid, [0, 0, 0]));
-  mesh(plinth, mount, ashlar([0.36, 0.045, 0.36], 0.008, 0, 0, 2), [0, 0.0225, 0]);
-  ring(plinth, brass, [0, 0.082, 0], 0.052, 0.007, 'y', 8, 32);
-  for (const i of range(3)) {
-    const a = (i / 3) * tau;
-    rod(plinth, brass, [Math.cos(a) * 0.052, 0.045, Math.sin(a) * 0.052], [Math.cos(a) * 0.052, 0.082, Math.sin(a) * 0.052], 0.005, 0.005, 8);
-  }
-  return { radius: 0.30, height: 0.44, camera: [0.22, 0.36, 0.72], target: [0, 0.21, 0] };
+    label('Brass Frame, Modern Cord & 1 cm Bar', 'מסגרת פליז, חוט חדש וסרגל של ס״מ אחד'), label('Studio mount', 'מעמד הסטודיו'),
+    label('A brass frame and a modern cord show how the pendant hung. The small bar is one centimetre at the scale of the find.', 'מסגרת פליז וחוט חדש מראים כיצד נתלה התליון. הסרגל הקטן הוא סנטימטר אחד בקנה המידה של הממצא.'), displayAid, [0, 0, 0]));
+  mesh(plinth, mount, ashlar([0.42, 0.045, 0.3], 0.008, 0, 0, 2), [0, 0.0225, 0]);
+  const bar = 0.475;
+  for (const x of [-0.17, 0.17]) rod(plinth, brass, [x, 0.045, -0.02], [x, bar, -0.02], 0.006, 0.006, 10);
+  rod(plinth, brass, [-0.18, bar, -0.02], [0.18, bar, -0.02], 0.006, 0.006, 10);
+  const eye = foot + 36.5 * mm;
+  tube(plinth, cord, [
+    [0, bar + 0.008, -0.02], [0, bar - 0.012, 0.008], [0, eye + 0.05, 0.042], [0, eye + 0.004, 0.036], [0, eye + 0.001, 0],
+    [0, eye + 0.004, -0.042], [0, eye + 0.05, -0.05], [0, bar - 0.012, -0.036], [0, bar + 0.008, -0.022],
+  ], 0.0042, 48);
+  scaleBar(plinth, brass, SCALE, 0.051, 0.12);
+  return { radius: 0.32, height: 0.49, camera: [0.26, 0.42, 0.96], target: [0, 0.32, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -616,38 +784,41 @@ function buildShilohPithos(b: ArchaeologyBuild): Layout {
 
 function buildShilohHorn(b: ArchaeologyBuild): Layout {
   const stone = b.stone(0xe1d5bd, 0.88);
-  const broken = b.stone(0xc6b89e, 0.94);
+  const broken = b.stone(0xd8cbb2, 0.94);
   const mount = b.stone(0x32343a, 0.9);
+  // The first of the three published horns: 38 × 23.5 cm.
+  const [H, W, base] = [0.38, 0.235, 0.12];
+  const y0 = 0.052;
   const horn = b.part(partInfo('horn_block',
     label('Tapered Limestone Altar Horn', 'קרן מזבח מחוטבת מאבן גיר'),
-    label('Approx. 24 cm tall · broken base', 'גובה כ־24 ס״מ · בסיס שבור'),
-    label('Carved white limestone corner block rising to a slightly flared pyramidal tip, representing the horned altar context excavated at Tel Shiloh.', 'גוש פינה מאבן גיר לבנה המתרומם לחוד פירמידלי קטום, כהקשר לממצא קרנות המזבח בתל שילה.'),
+    label('38 × 23.5 cm · true size · broken base', '38 × 23.5 ס״מ · גודל מקורי · בסיס שבור'),
+    label('A block of limestone that rises to a tapered tip, at the size of one of the three horns reported from Tel Shiloh in 2019. They lay in later fill, so the altar they came from is not known. The depth and the exact outline are illustrative.', 'גוש אבן גיר המתרומם לחוד מתחדד, במידות של אחת משלוש הקרניים שדווחו מתל שילה בשנת 2019. הן נמצאו במילוי מאוחר יותר, ולכן אין לדעת מאיזה מזבח באו. העומק וקו המתאר המדויק להמחשה.'),
     label('Shemos 27:2 · Zevachim 62a · Tel Shiloh', 'שמות כ״ז, ב׳ · זבחים ס״ב ע״א · תל שילה'), [0, 0.16, 0]));
-  const baseBlock = ashlar([0.22, 0.13, 0.22], 0.012, 0.012, 7, 3);
-  mesh(horn, broken, baseBlock, [0, 0.115, 0]);
-  // Tapered curved pyramidal horn rising off corner stub
+  mesh(horn, broken, ashlar([W - 0.005, base, W - 0.015], 0.012, 0.006, 7, 3), [0, y0 + base / 2, 0]);
+  const half = 0.088;
   const s = new THREE.Shape([
-    new THREE.Vector2(-0.08, -0.08), new THREE.Vector2(0.08, -0.08),
-    new THREE.Vector2(0.08, 0.08), new THREE.Vector2(-0.08, 0.08),
+    new THREE.Vector2(-half, -half), new THREE.Vector2(half, -half),
+    new THREE.Vector2(half, half), new THREE.Vector2(-half, half),
   ]);
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.24, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2, steps: 6 });
+  const rise = H - base;
+  const geo = new THREE.ExtrudeGeometry(s, { depth: rise - 0.01, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2, steps: 20 });
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
-    const t = clamp01(y / 0.24);
-    const scale = 1 - 0.56 * t;
-    pos.setXYZ(i, pos.getX(i) * scale + 0.018 * t * t, y, pos.getZ(i) * scale + 0.018 * t * t);
+    const t = clamp01(y / rise);
+    const scale = 1 - 0.6 * Math.sin((t * Math.PI) / 2) ** 0.85;
+    pos.setXYZ(i, pos.getX(i) * scale + 0.02 * t * t, y, pos.getZ(i) * scale + 0.02 * t * t);
   }
   pos.needsUpdate = true;
-  weather(geo, 0.004, 15, 19);
-  mesh(horn, stone, geo, [0, 0.175, 0]);
+  weather(geo, 0.0032, 9, 19);
+  mesh(horn, stone, geo, [0, y0 + base, 0]);
 
   const plinth = b.part(partInfo('display_plinth',
     label('Display Plinth', 'כן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
     label('Dark slate conservation plinth.', 'כן שימור מצפחה כהה.'), displayAid, [0, 0, 0]));
-  mesh(plinth, mount, ashlar([0.42, 0.052, 0.42], 0.009, 0, 0, 2), [0, 0.026, 0]);
-  return { radius: 0.30, height: 0.46, camera: [0.32, 0.36, 0.78], target: [0, 0.20, 0] };
+  mesh(plinth, mount, ashlar([0.42, y0, 0.42], 0.009, 0, 0, 2), [0, y0 / 2, 0]);
+  return { radius: 0.32, height: 0.44, camera: [0.36, 0.46, 0.92], target: [0, 0.29, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -655,28 +826,78 @@ function buildShilohHorn(b: ArchaeologyBuild): Layout {
 // ---------------------------------------------------------------------------
 
 function buildPriestlyBullae(b: ArchaeologyBuild): Layout {
-  const clayTone: RGB = [0.64, 0.44, 0.30];
-  const makeBulla = (id: string, en: string, he: string, lines: readonly string[], x: number, seed: number) => {
-    const grp = b.part(partInfo(id, label(en, he), label('Shown ×12 · epigraphic seal', 'בהגדלה פי 12 · טקסט בלבד'),
-      label('First Temple baked-clay bulla bearing pure double-register Ktav Ivri lines with papyrus-fiber striations on the reverse.', 'בולת חרס מימי בית ראשון עם שתי שורות כתב עברי קדום נקי, ובגבה סימני פפירוס.'),
-      label('Divrei HaYamim I 24:7, 14 · TMSP', 'דברי הימים א׳ כ״ד, ז׳, י״ד · סינון הר הבית'), [x * 0.4, 0.14, 0.06]));
-    const body = b.stone(0x9a6b48, 0.9);
-    const disc = new THREE.CylinderGeometry(0.115, 0.125, 0.042, 32);
-    disc.rotateX(Math.PI / 2);
-    weather(disc, 0.006, 14, seed);
+  const clayTone: RGB = [0.604, 0.42, 0.282];
+  const clay = b.stone(0x9a6b48, 0.92);
+  // Yedayah measures 13 × 11 mm. The published notes that we read give no size for Immer.
+  const SCALE = 18;
+  const size: Point2 = [0.013 * SCALE, 0.011 * SCALE];
+  const spec = {
+    immer: {
+      id: 'bulla_immer', x: -0.18, seed: 11, lines: STUDIO_INSCRIPTIONS.immer,
+      name: label('Sealing of a Son of Immer', 'טביעת חותם של בן אמר'),
+      measure: label('Size illustrative · woven cloth on the back', 'הגודל להמחשה · טביעת אריג בגב'),
+      detail: label(
+        'Reads “⁧[...]ליהו / [בן] אמר⁩”. The start of both lines is broken away, and the lamed stands at the edge of the break, so the owner’s name is lost. Some scholars propose the family of Pashchur ben Immer (Yirmiyahu 20:1), but the name Pashchur is not on the clay. The back keeps the print of coarse woven cloth and a cord, as from a tied sack.',
+        'הכתובת: ״[...]ליהו / [בן] אמר״. תחילת שתי השורות שבורה והלמ״ד עומדת בשפת השבר, ולכן שמו של בעל החותם אבד. יש חוקרים המציעים את משפחת פשחור בן אמר (ירמיהו כ׳, א׳), אך השם פשחור אינו מופיע בטין. בגב נשמרה טביעה של אריג גס ושל חוט, כשל שק קשור.'),
+      citation: label('Divrei HaYamim I 24:14 · TMSP (found 2005)', 'דברי הימים א׳ כ״ד, י״ד · סינון הר הבית (נמצאה בשנת 2005)'),
+      // How far the clay survives to the right of the centre, at each height, as a share of half the width.
+      edge: (v: number) => 0.76 + 0.2 * fbm2(v * 3.1, 4.2, 5) + 0.05 * fbm2(v * 13, 1.7, 9),
+    },
+    yedayah: {
+      id: 'bulla_yedayah', x: 0.18, seed: 23, lines: STUDIO_INSCRIPTIONS.yedayah,
+      name: label('Sealing of Yedayah, Son of Asayahu', 'טביעת חותם של ידעיה בן עשיהו'),
+      measure: label('True size 13 × 11 mm · shown ×18', 'גודל מקורי 13 × 11 מ״מ · מוצג בהגדלה פי 18'),
+      detail: label(
+        'Reads “⁧ליד[ע]יה / [בן] עשיהו⁩”: “belonging to Yedayah, [son of] Asayahu”. The ayin of the first line and the word בן of the second are lost. The sealing was announced in 2025. The sources used here do not describe its back, so that is left plain.',
+        'הכתובת: ״ליד[ע]יה / [בן] עשיהו״. העי״ן שבשורה הראשונה והמילה ״בן״ שבשורה השנייה אבדו. הטביעה פורסמה בשנת 2025. המקורות ששימשו כאן אינם מתארים את גבה, ולכן הגב נשאר חלק.'),
+      citation: label('Divrei HaYamim I 24:7 · TMSP (2025)', 'דברי הימים א׳ כ״ד, ז׳ · סינון הר הבית (2025)'),
+      edge: (v: number) => (v < -0.02 ? 0.85 + 0.14 * fbm2(v * 7, 2.6, 13) : 1.2),
+    },
+  } as const;
+  for (const { id, x, seed, lines, name, measure, detail, citation, edge } of Object.values(spec)) {
+    const grp = b.part(partInfo(id, name, measure, detail, citation, [x * 0.4, 0.14, 0.06]));
     const holder = at(grp, [x, 0.18, 0]);
     holder.rotation.x = -0.22;
-    mesh(holder, body, disc);
-    const c = new Carving(256, 256);
-    c.text(lines, { glyphs: KTAV_IVRI, rtl: true, margin: 46, aspect: 1.05, pen: 0.44, tracking: 1.0, leading: 2.6, seed });
-    // Register divider bars
-    c.stroke(38, 128, 218, 128, 3.2);
-    c.stroke(38, 136, 218, 136, 2.2);
-    const faceMat = b.carved(c, { tone: limestoneTone(clayTone, seed), groove: [0.30, 0.18, 0.10], feather: true }, 1.8);
-    mesh(holder, faceMat, new THREE.CircleGeometry(0.098, 32), [0, 0, 0.0225]);
-  };
-  makeBulla('bulla_immer', 'Priestly Bulla · House of Immer', 'בולת כהונה · משמרת אמר', ['לאמר', 'פחשר'], -0.18, 11);
-  makeBulla('bulla_yedayah', 'Priestly Bulla · Yedayah / Asayahu', 'בולת כהונה · ידעיה / עשיהו', ['לידיע', 'עשיהו'], 0.18, 23);
+    const bevel = 0.012;
+    const [hw, hh] = [size[0] / 2 - bevel, size[1] / 2 - bevel];
+    const outline = range(150).map((i): Point2 => {
+      const a = (i / 150) * tau;
+      const r = 1 - 0.035 * (0.5 + 0.5 * fbm2(Math.cos(a) * 2 + seed, Math.sin(a) * 2, seed));
+      const [ux, uy] = [Math.cos(a) * r, Math.sin(a) * r];
+      return [Math.min(ux, edge(uy)) * hw, uy * hh];
+    });
+    const depth = 0.03;
+    const body = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([px, py]) => new THREE.Vector2(px, py))), {
+      depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4,
+    });
+    mesh(holder, clay, body, [0, 0, -depth / 2]);
+    const c = new Carving(512, 433);
+    const letters = c.text(lines, { glyphs: KTAV_IVRI, rtl: true, margin: 58, aspect: 1.05, pen: 0.5, tracking: 1.0, leading: 3.4, seed });
+    c.breakAway(letters, 'right', lines.flatMap((line, row) => (line.startsWith('#') ? [row] : [])), seed);
+    // The two lines that divide the registers of the seal.
+    for (const [y, pen] of [[222, 5], [208, 5]] as const) c.stroke(70, y, 448, y, pen);
+    mesh(holder, b.carved(c, {
+      tone: limestoneTone(clayTone, seed), groove: [0.74, 0.55, 0.39], loss: [0.48, 0.32, 0.21], raised: true,
+    }, 2.2), outlineFace(outline, hw * 2, hh * 2), [0, 0, depth / 2 + bevel + 0.0008]);
+    if (id !== 'bulla_immer') continue;
+    const sack = new Carving(384, 325);
+    const [nx, ny] = [26, 22];
+    for (const j of range(ny)) for (const i of range(nx)) {
+      const wander = 3 * fbm2(i * 0.35, j * 0.35, 41);
+      const [cx, cy] = [((i + 0.5) / nx) * sack.w + wander, ((j + 0.5) / ny) * sack.h - wander];
+      const long = 0.46 * (sack.w / nx);
+      if ((i + j) % 2) sack.stroke(cx - long, cy, cx + long, cy, 5.5);
+      else sack.stroke(cx, cy - long, cx, cy + long, 5.5);
+    }
+    // The cord that tied the sack, laid across the weave.
+    for (const k of range(22)) {
+      const [px, py] = [28 + k * 15, 118 + k * 5.2];
+      sack.stroke(px, py - 9, px + 11, py + 11, 9);
+    }
+    const reverse = mesh(holder, b.carved(sack, { tone: limestoneTone(clayTone, 47), groove: [0.43, 0.29, 0.19] }, 2.4),
+      outlineFace(outline.map(([px, py]): Point2 => [-px, py]).reverse(), hw * 2, hh * 2), [0, 0, -depth / 2 - bevel - 0.0008]);
+    reverse.rotation.y = Math.PI;
+  }
 
   const plinth = b.part(partInfo('display_plinth',
     label('Display Plinth', 'כן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
@@ -684,10 +905,8 @@ function buildPriestlyBullae(b: ArchaeologyBuild): Layout {
   const slate = b.stone(0x2e3138, 0.9);
   const brass = b.metal(0xc2a15b, 0.35, 0.85);
   mesh(plinth, slate, ashlar([0.66, 0.048, 0.30], 0.008, 0, 0, 2), [0, 0.024, 0]);
-  for (const x of [-0.18, 0.18]) {
-    rod(plinth, brass, [x, 0.048, 0], [x, 0.085, 0], 0.008, 0.01, 10);
-  }
-  return { radius: 0.42, height: 0.34, camera: [0.1, 0.32, 0.88], target: [0, 0.15, 0] };
+  for (const x of [-0.18, 0.18]) rod(plinth, brass, [x, 0.048, 0.012], [x, 0.092, 0.012], 0.008, 0.01, 10);
+  return { radius: 0.42, height: 0.32, camera: [0.06, 0.38, 1.02], target: [0, 0.24, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -730,52 +949,51 @@ function buildWeightsSet(b: ArchaeologyBuild): Layout {
 
 function buildPalmetteCapital(b: ArchaeologyBuild): Layout {
   const stone = b.stone(0xe6dcc6, 0.84);
-  const recess = b.stone(0xc7b99e, 0.92);
+  const recess = b.stone(0xd8ccb2, 0.92);
   const mount = b.stone(0x313339, 0.9);
   const y0 = 0.08;
+  // The three capitals of Armon HaNatziv are each about 53 × 49 × 35 cm.
+  const [W, H, D] = [0.53, 0.49, 0.35];
+  const [band, relief] = [0.07, 0.02];
 
   const cap = b.part(partInfo('capital_body',
     label('Proto-Aeolic Limestone Capital', 'כותרת תימורה מאבן גיר'),
-    label('1.05 × 0.52 × 0.34 m carved block', '1.05 × 0.52 × 0.34 מ׳ אבן גיר'),
-    label('Monumental royal First Temple capital with carved central palmette triangle and symmetric double-volute curls (strictly botanical).', 'כותרת עמוד מלכותית מימי בית ראשון ובה תימורה משולשת ושני לוליינים סימטריים (עיטור בוטני בלבד).'),
+    label('53 × 49 × 35 cm · true size', '53 × 49 × 35 ס״מ · גודל מקורי'),
+    label('A royal capital from the First Temple period, cut from soft local limestone. A plain band runs along the top, where the beam rested.', 'כותרת מלכותית מימי בית ראשון, מסותתת מאבן גיר מקומית רכה. פס חלק נמשך לאורך ראשה, במקום שבו נחה הקורה.'),
     label('Melachim I 6:29 · Billig et al. (2020)', 'מלכים א׳ ו׳, כ״ט · ביליג ואחרים (2020)'), [0, 0.14, -0.06]));
-  mesh(cap, stone, ashlar([1.04, 0.52, 0.32], 0.012, 0.008, 17, 3), [0, y0 + 0.26, 0]);
+  mesh(cap, stone, ashlar([W, H - band + 0.01, D - 2 * relief], 0.008, 0.005, 17, 3), [0, y0 + (H - band + 0.01) / 2, 0]);
+  mesh(cap, stone, ashlar([W, band, D], 0.007, 0.004, 31, 3), [0, y0 + H - band / 2, 0]);
 
   const volutes = b.part(partInfo('volute_reliefs',
-    label('Symmetric Double Volutes & Palmette', 'צמד לוליינים ותימורה מרכזית'),
-    label('Deeply carved front relief', 'תבליט קדמי עמוק'),
-    label('Twin spiraling stone volutes curling outward around a rising central date-palm triangle (timorah).', 'שני לולייני אבן מסתלסלים משני צדיה של תימורה משולשת מרכזית.'),
+    label('Twin Volutes & Triangle, on Both Faces', 'צמד לוליינים ומשולש בשני הצדדים'),
+    label('Carved relief, front and back', 'תבליט מגולף, מלפנים ומאחור'),
+    label('Two scrolls rise beside a central triangle and curl outward, which recalls the crown of a date palm (timorah). Both faces are carved alike, so the capital could be seen from two sides.', 'שני לוליינים עולים משני צדי משולש מרכזי ומסתלסלים כלפי חוץ, בצורה המזכירה צמרת של דקל (תימורה). שני הצדדים מגולפים באותה צורה, ולכן נראתה הכותרת משני עבריה.'),
     label('Melachim I 6:29 · Armon HaNatziv', 'מלכים א׳ ו׳, כ״ט · ארמון הנציב'), [0, 0.08, 0.18]));
-  // Central triangle
-  const tri = new THREE.Shape([new THREE.Vector2(-0.18, -0.22), new THREE.Vector2(0.18, -0.22), new THREE.Vector2(0, 0.20)]);
-  mesh(volutes, recess, new THREE.ExtrudeGeometry(tri, { depth: 0.025, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2 }), [0, y0 + 0.25, 0.155]);
-  // Central fan petals
-  for (const dx of [-0.07, 0, 0.07]) {
-    mesh(volutes, stone, ashlar([0.032, 0.18 - Math.abs(dx) * 0.5, 0.035], 0.005, 0, 0, 2), [dx, y0 + 0.21, 0.175]);
-  }
-  // Twin double spiral volutes
-  for (const s of [-1, 1] as const) {
-    const pts: [number, number, number][] = [];
-    for (let i = 0; i <= 26; i++) {
-      const t = i / 26;
-      const ang = t * Math.PI * 2.25;
-      const rad = 0.22 * (1 - 0.62 * t);
-      pts.push([s * (0.28 + Math.cos(ang) * rad * 0.92), y0 + 0.28 + Math.sin(ang) * rad * 0.92, 0.178]);
+  const wall = D / 2 - relief;
+  for (const side of [0, Math.PI]) {
+    const carved = at(volutes, [0, y0, 0]);
+    carved.rotation.y = side;
+    const triangle = new THREE.Shape([new THREE.Vector2(-0.092, 0.018), new THREE.Vector2(0.092, 0.018), new THREE.Vector2(0, 0.3)]);
+    mesh(carved, recess, new THREE.ExtrudeGeometry(triangle, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }), [0, 0, wall - 0.002]);
+    for (const s of [-1, 1] as const) {
+      const scroll: [number, number, number][] = [[s * 0.138, 0.018, wall + 0.004], [s * 0.1, 0.119, wall + 0.005], [s * 0.069, 0.203, wall + 0.005]];
+      for (const i of range(41)) {
+        const t = i / 40;
+        const a = (Math.PI * 200) / 180 - t * tau * 2.1;
+        const r = 0.098 * (1 - 0.84 * t);
+        scroll.push([s * (0.151 + Math.cos(a) * r), 0.265 + Math.sin(a) * r, wall + 0.005]);
+      }
+      tube(carved, stone, scroll, 0.0148, 120);
+      // The eye of the scroll.
+      mesh(carved, stone, new THREE.SphereGeometry(0.014, 14, 10), [s * 0.151, 0.265, wall + 0.005]);
     }
-    tube(volutes, stone, pts, 0.026, 28);
-    // Lower drooping stem arc linking volute to base
-    tube(volutes, stone, [
-      [s * 0.04, y0 + 0.04, 0.176],
-      [s * 0.22, y0 + 0.12, 0.178],
-      [s * 0.42, y0 + 0.06, 0.176],
-    ], 0.022, 16);
   }
 
   const plinth = b.part(partInfo('display_plinth',
     label('Display Plinth', 'כן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
     label('Low slate architectural plinth.', 'כן אדריכלי נמוך מצפחה.'), displayAid, [0, 0, 0]));
-  mesh(plinth, mount, ashlar([1.22, y0, 0.48], 0.01, 0, 0, 2), [0, y0 / 2, 0]);
-  return { radius: 0.72, height: 0.68, camera: [0.35, 0.56, 1.62], target: [0, 0.34, 0] };
+  mesh(plinth, mount, ashlar([0.7, y0, 0.5], 0.01, 0, 0, 2), [0, y0 / 2, 0]);
+  return { radius: 0.48, height: 0.58, camera: [0.36, 0.6, 1.26], target: [0, 0.41, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -831,69 +1049,115 @@ function buildIvoryPlaque(b: ArchaeologyBuild): Layout {
 // 11 · Mattityahu Antigonus Menorah & Shulchan Bronze Prutah
 // ---------------------------------------------------------------------------
 
+interface Strike {
+  readonly radius: number;
+  readonly thickness: number;
+  readonly flan: THREE.Material;
+  /** How far the blank strays from a true circle. */
+  readonly uneven: number;
+  readonly field: RGB;
+  readonly relief: RGB;
+  readonly roughness: number;
+  readonly metalness: number;
+  readonly seed: number;
+  readonly legend: { readonly line: string; readonly glyphs: typeof GREEK; readonly rtl: boolean; readonly sweep: number };
+  /** Depth that is left in the most worn patches, from 0 to 1. */
+  readonly worn?: number;
+  /** Extra letters inside the border. The field is 512 texels wide and its centre is at 256, 256. */
+  readonly inside?: (carving: Carving) => void;
+}
+
+/** One face of a struck coin: the blank, a border of dots and raised lettering. Returns the height of the field for the device. */
+function struckCoin(b: ArchaeologyBuild, holder: THREE.Group, o: Strike): number {
+  const flan = new THREE.CylinderGeometry(o.radius, o.radius * 0.985, o.thickness, 60);
+  flan.rotateX(Math.PI / 2);
+  // Only the outline strays: both faces stay flat for the lettering.
+  const rim = flan.getAttribute('position');
+  for (let i = 0; i < rim.count; i++) {
+    const [x, y] = [rim.getX(i), rim.getY(i)];
+    const k = 1 + o.uneven * (0.6 + fbm2((x / o.radius) * 1.7 + o.seed, (y / o.radius) * 1.7, o.seed));
+    rim.setXY(i, x * k, y * k);
+  }
+  flan.computeVertexNormals();
+  mesh(holder, o.flan, flan);
+  const c = new Carving(512, 512);
+  c.legend(o.legend.line, { ...o.legend, radius: 166, size: 9.2, aspect: 1, pen: 0.58 });
+  o.inside?.(c);
+  for (const i of range(56)) {
+    const a = (i / 56) * tau;
+    c.dot(256 + Math.cos(a) * 239, 256 + Math.sin(a) * 239, 4.2);
+  }
+  if (o.worn !== undefined) c.wear(o.worn, o.seed);
+  const z = o.thickness / 2 + 0.001;
+  mesh(holder, b.carved(c, {
+    tone: limestoneTone(o.field, o.seed), groove: o.relief, raised: true, roughness: o.roughness, metalness: o.metalness,
+  }, 2.6), new THREE.CircleGeometry(o.radius * 0.975, 60), [0, 0, z]);
+  return z;
+}
+
 function buildAntigonusCoin(b: ArchaeologyBuild): Layout {
   const bronze = b.metal(0x7c5f3b, 0.56, 0.72);
-  const bronzeHi = b.metal(0xb99259, 0.42, 0.78);
+  const bronzeHi = b.metal(0xb08a55, 0.46, 0.74);
   const mount = b.stone(0x2d2f35, 0.9);
   const brass = b.metal(0xc2a15b, 0.34, 0.88);
-  const COIN_R = 0.165;
+  // About 16 mm across, shown ×20.
+  const strike = {
+    radius: 0.16, thickness: 0.036, flan: bronze, uneven: 0.045, worn: 0.42,
+    field: [0.47, 0.36, 0.22], relief: [0.74, 0.58, 0.36], roughness: 0.55, metalness: 0.66,
+  } as const;
 
-  // Dual display: obverse (left) & reverse (right) angled slightly toward camera
-  const obv = b.part(partInfo('coin_obverse_menorah',
-    label('Obverse · Seven-Branched Menorah', 'פנים המטבע · מנורת שבעת הקנים'),
-    label('Enlarged ×18 · bronze prutah (37 BCE)', 'מוגדל פי 18 · פרוטת ארד (37 לפנה״ס)'),
-    label('Oldest known numismatic depiction of the Temple Menorah, struck by the last Hasmonean king. Historical witness only — NOT a halachic ruling on curved vs. diagonal branches.', 'התיאור הקדום ביותר של מנורת המקדש על מטבע מימי המלך מתתיהו אנטיגונוס. עדות היסטורית בלבד ואינה פסיקה הלכתית.'),
+  const menorah = b.part(partInfo('coin_menorah_side',
+    label('Menorah Side', 'צד המנורה'),
+    label('Shown ×20 · Greek legend, worn', 'בהגדלה פי 20 · כתובת יוונית שחוקה'),
+    label('The seven-branched Menorah inside the Greek legend ΒΑΣΙΛΕΩΣ ΑΝΤΙΓΟΝΟΥ, “of King Antigonus”. This is the oldest known coin to show the Menorah. It is a historical witness only and NOT a halachic ruling on curved or straight branches.', 'המנורה בת שבעת הקנים, וסביבה כתובת יוונית שפירושה ״של המלך אנטיגונוס״. זהו המטבע הקדום ביותר הידוע שבו נראית המנורה. עדות היסטורית בלבד, ואינה פסיקה הלכתית אם הקנים עגולים או ישרים.'),
     label('Menachos 28b · Beis HaBechirah 3:1–10', 'מנחות כ״ח ע״ב · בית הבחירה ג׳, א׳–י׳'), [-0.12, 0.14, 0.08]));
-  const oH = at(obv, [-0.21, 0.25, 0]);
-  oH.rotation.set(-0.08, 0.18, 0);
-  const flanGeo = new THREE.CylinderGeometry(COIN_R, COIN_R * 0.98, 0.036, 36);
-  flanGeo.rotateX(Math.PI / 2);
-  weather(flanGeo, 0.004, 16, 41);
-  mesh(oH, bronze, flanGeo);
-  ring(oH, bronzeHi, [0, 0, 0.019], COIN_R * 0.86, 0.005, 'z', 6, 36);
-  // Central stem + flared base + 3 curved pairs of branches
-  rod(oH, bronzeHi, [0, -0.095, 0.021], [0, 0.095, 0.021], 0.008, 0.007, 10);
-  mesh(oH, bronzeHi, new THREE.ConeGeometry(0.044, 0.045, 3), [0, -0.088, 0.02]);
-  for (let i = 1; i <= 3; i++) {
-    const rx = 0.028 * i, ry = 0.028 * i;
-    const pts: [number, number, number][] = range(15).map((k) => {
-      const a = Math.PI + (k / 14) * Math.PI;
-      return [Math.cos(a) * rx, 0.092 + Math.sin(a) * ry - (3 - i) * 0.006, 0.021];
-    });
-    tube(oH, bronzeHi, pts, 0.0055, 18);
+  const left = at(menorah, [-0.19, 0.25, 0]);
+  left.rotation.set(-0.08, 0.14, 0);
+  const z = struckCoin(b, left, {
+    ...strike, seed: 41, legend: { line: STUDIO_INSCRIPTIONS.antigonus.menorah, glyphs: GREEK, rtl: false, sweep: 5.1 },
+  });
+  rod(left, bronzeHi, [0, -0.062, z], [0, 0.063, z], 0.0062, 0.0055, 10);
+  tube(left, bronzeHi, [[-0.034, -0.08, z], [-0.018, -0.064, z], [0, -0.058, z], [0.018, -0.064, z], [0.034, -0.08, z]], 0.0055, 20);
+  for (const i of [1, 2, 3]) {
+    const r = 0.0188 * i;
+    tube(left, bronzeHi, range(17).map((k): [number, number, number] => {
+      const a = Math.PI + (k / 16) * Math.PI;
+      return [Math.cos(a) * r, 0.061 + Math.sin(a) * r, z];
+    }), 0.0045, 32);
   }
+  for (const i of [-3, -2, -1, 0, 1, 2, 3]) mesh(left, bronzeHi, new THREE.SphereGeometry(0.0062, 10, 8), [i * 0.0188, 0.064, z]);
 
-  const rev = b.part(partInfo('coin_reverse_shulchan',
-    label('Reverse · Shulchan of Lechem HaPanim', 'גב המטבע · שולחן לחם הפנים'),
-    label('Four-legged table & dual bread stacks', 'שולחן ארבע רגליים ושתי מערכות לחם'),
-    label('Reverse side depicting the golden Shulchan with two vertical stacks representing the twelve loaves of Lechem HaPanim.', 'גב המטבע המציג את השולחן ועליו שני עמודים המייצגים את שתי מערכות לחם הפנים.'),
+  const shulchan = b.part(partInfo('coin_shulchan_side',
+    label('Shulchan Side', 'צד השולחן'),
+    label('Shown ×20 · Ktav Ivri legend, worn', 'בהגדלה פי 20 · כתובת שחוקה בכתב עברי קדום'),
+    label('The Shulchan with two stacks of Lechem HaPanim, inside the Ktav Ivri legend מתתיה כהן גדול, “Mattisyah Kohen Gadol”. The Hebrew uses the king’s own name and his office in the Beis HaMikdash.', 'השולחן ועליו שתי מערכות של לחם הפנים, וסביבו הכתובת ״מתתיה כהן גדול״ בכתב עברי קדום. הכתובת העברית נוקבת בשמו של המלך ובכהונתו במקדש.'),
     label('Shemos 25:23–30 · Menachos 11:5', 'שמות כ״ה, כ״ג–ל׳ · מנחות י״א, ה׳'), [0.12, 0.14, 0.08]));
-  const rH = at(rev, [0.21, 0.25, 0]);
-  rH.rotation.set(-0.08, -0.18, 0);
-  mesh(rH, bronze, flanGeo.clone());
-  ring(rH, bronzeHi, [0, 0, 0.019], COIN_R * 0.86, 0.005, 'z', 6, 36);
-  // Shulchan tabletop + 4 legs + twin bread stacks
-  mesh(rH, bronzeHi, ashlar([0.14, 0.018, 0.018], 0.003, 0, 0, 2), [0, 0.012, 0.021]);
-  for (const lx of [-0.056, -0.022, 0.022, 0.056]) {
-    rod(rH, bronzeHi, [lx, -0.08, 0.021], [lx, 0.012, 0.021], 0.005, 0.005, 8);
-  }
-  for (const bx of [-0.036, 0.036]) {
-    mesh(rH, bronzeHi, ashlar([0.042, 0.072, 0.014], 0.003, 0, 0, 2), [bx, 0.058, 0.021]);
+  const right = at(shulchan, [0.19, 0.25, 0]);
+  right.rotation.set(-0.08, -0.14, 0);
+  struckCoin(b, right, {
+    ...strike, seed: 57, legend: { line: STUDIO_INSCRIPTIONS.antigonus.shulchan, glyphs: KTAV_IVRI, rtl: true, sweep: 4.7 },
+  });
+  mesh(right, bronzeHi, ashlar([0.112, 0.013, 0.014], 0.003, 0, 0, 2), [0, 0.004, z]);
+  for (const x of [-0.045, -0.016, 0.016, 0.045]) rod(right, bronzeHi, [x, -0.066, z], [x, 0.004, z], 0.0045, 0.0045, 8);
+  for (const x of [-0.028, 0.028]) for (const k of range(6)) {
+    mesh(right, bronzeHi, ashlar([0.036, 0.0088, 0.012], 0.003, 0, 0, 2), [x, 0.0158 + k * 0.0098, z]);
   }
 
   const plinth = b.part(partInfo('display_plinth',
     label('Dual Brass Coin Stand', 'מעמד פליז כפול'), label('Studio mount', 'מעמד הסטודיו'),
-    label('Conservation plinth showing both faces simultaneously.', 'כן שימור המציג את שני פני המטבע.'), displayAid, [0, 0, 0]));
-  mesh(plinth, mount, ashlar([0.82, 0.048, 0.30], 0.009, 0, 0, 2), [0, 0.024, 0]);
-  for (const x of [-0.21, 0.21]) {
-    rod(plinth, brass, [x, 0.048, 0], [x, 0.095, 0], 0.008, 0.011, 10);
-  }
-  return { radius: 0.48, height: 0.46, camera: [0.1, 0.34, 1.04], target: [0, 0.22, 0] };
+    label('Two copies of one coin, so that both sides can be seen together.', 'שני עותקים של מטבע אחד, כדי שאפשר יהיה לראות את שני צדיו יחד.'), displayAid, [0, 0, 0]));
+  mesh(plinth, mount, ashlar([0.76, 0.048, 0.28], 0.009, 0, 0, 2), [0, 0.024, 0]);
+  for (const x of [-0.19, 0.19]) rod(plinth, brass, [x, 0.048, 0], [x, 0.098, 0], 0.008, 0.011, 10);
+  return { radius: 0.45, height: 0.43, camera: [0.06, 0.42, 1.2], target: [0, 0.32, 0] };
 }
 
 // ---------------------------------------------------------------------------
 // 12 · Yehud & Yrslm Star-Stamped Jar Handles
 // ---------------------------------------------------------------------------
+
+/** The five points of the star, and the five gaps between them where the letters stand, in degrees anticlockwise from the right. */
+const STAR_POINTS = [90, 162, 234, 306, 18] as const;
+const STAR_GAPS = [54, 126, 198, 270, 342] as const;
 
 function buildYehudHandles(b: ArchaeologyBuild): Layout {
   const clayTone: RGB = [0.76, 0.56, 0.42];
@@ -903,26 +1167,27 @@ function buildYehudHandles(b: ArchaeologyBuild): Layout {
 
   const makeHandle = (id: string, en: string, he: string, x: number, isStar: boolean) => {
     const grp = b.part(partInfo(id, label(en, he), label('Enlarged ×2.5 · terracotta', 'מוגדל פי 2.5 · חרס'),
-      label(isStar ? 'Five-pointed star stamp bearing Paleo-Hebrew ירשלם between the rays (Hasmonean administration).' : 'Circular stamp seal bearing יהד (Persian Yehud province administration). Zero portraits or owls.',
-        isStar ? 'טביעת כוכב מחומש עם האותיות ירשלם בכתב עברי קדום בין הקרניים (ימי החשמונאים).' : 'טביעת חותם עגולה הנושאת את האותיות יהד (התקופה הפרסית). ללא דיוקנאות או סמלים אליליים.'),
+      label(isStar ? 'A five-pointed star with the five Ktav Ivri letters ירשלם standing between its points, one letter to each gap (Hasmonean administration). The centre of the star is empty.' : 'Circular stamp seal bearing יהד (Persian Yehud province administration). Zero portraits or owls.',
+        isStar ? 'כוכב בן חמישה קודקודים, ובין קודקודיו חמש האותיות ירשלם בכתב עברי קדום, אות אחת בכל רווח (ימי החשמונאים). מרכז הכוכב ריק.' : 'טביעת חותם עגולה הנושאת את האותיות יהד (התקופה הפרסית). ללא דיוקנאות או סמלים אליליים.'),
       label('Ezra 5:8 · Lipschits & Vanderhooft', 'עזרא ה׳, ח׳ · ליפשיץ וונדרחופט'), [x * 0.35, 0.14, 0.06]));
     const h = at(grp, [x, 0.20, 0]);
     h.rotation.x = -0.22;
     mesh(h, clay, ashlar([0.16, 0.26, 0.065], 0.018, 0.008, isStar ? 9 : 4, 3));
-    const c = new Carving(256, 256);
+    const c = new Carving(512, 512);
+    const turn = (degrees: number, radius: number): [number, number] => [256 + Math.cos((degrees * Math.PI) / 180) * radius, 256 + Math.sin((degrees * Math.PI) / 180) * radius];
+    c.path(range(65).map((i) => turn((i / 64) * 360, 243)), 7);
     if (isStar) {
-      // Five-pointed geometric star rays
-      for (const i of range(5)) {
-        const a0 = -Math.PI / 2 + (i / 5) * tau;
-        const a1 = -Math.PI / 2 + (((i + 2) % 5) / 5) * tau;
-        c.stroke(128 + Math.cos(a0) * 96, 128 + Math.sin(a0) * 96, 128 + Math.cos(a1) * 96, 128 + Math.sin(a1) * 96, 5.0);
-      }
-      c.text(['ירשלם'], { glyphs: KTAV_IVRI, rtl: true, margin: 56, aspect: 0.9, pen: 0.42, tracking: 0.8, seed: 33 });
+      for (const i of range(5)) c.path([turn(STAR_POINTS[i]!, 224), turn(STAR_POINTS[(i + 2) % 5]!, 224)], 7);
+      [...STUDIO_INSCRIPTIONS.yerushalem].forEach((letter, i) => {
+        const [cx, cy] = turn(STAR_GAPS[i]!, 160);
+        c.text([letter], { glyphs: KTAV_IVRI, rtl: true, margin: 0, aspect: 0.95, pen: 0.58, area: { x: cx - 50, y: cy - 50, w: 100, h: 100 }, seed: 33 });
+      });
     } else {
-      c.text(['יהד'], { glyphs: KTAV_IVRI, rtl: true, margin: 52, aspect: 1.0, pen: 0.5, tracking: 1.2, seed: 19 });
+      c.text(['יהד'], { glyphs: KTAV_IVRI, rtl: true, margin: 104, aspect: 1.0, pen: 0.5, tracking: 1.2, area: { x: 0, y: 0, w: 512, h: 512 }, seed: 19 });
     }
-    const mat = b.carved(c, { tone: limestoneTone(clayTone, isStar ? 33 : 19), groove: [0.34, 0.22, 0.14], feather: true }, 2.0);
-    mesh(h, mat, new THREE.CircleGeometry(0.068, 28), [0, 0.02, 0.036]);
+    // The seal pressed these lines into clay, so they stand up from the ground of the stamp.
+    const mat = b.carved(c, { tone: limestoneTone(clayTone, isStar ? 33 : 19), groove: [0.88, 0.7, 0.55], raised: true }, 2.4);
+    mesh(h, mat, new THREE.CircleGeometry(0.068, 40), [0, 0.02, 0.0335]);
   };
   makeHandle('handle_yehud', 'Yehud (“יהד”) Stamp Handle', 'ידית קנקן חתומה ״יהד״', -0.18, false);
   makeHandle('handle_yrslm', 'Jerusalem Star (“ירשלם”) Handle', 'ידית כוכב ״ירשלם״', 0.18, true);
@@ -932,7 +1197,7 @@ function buildYehudHandles(b: ArchaeologyBuild): Layout {
     label('Conservation plinth holding both handles upright.', 'כן שימור התומך בשתי הידיות.'), displayAid, [0, 0, 0]));
   mesh(plinth, slate, ashlar([0.66, 0.048, 0.30], 0.008, 0, 0, 2), [0, 0.024, 0]);
   for (const x of [-0.18, 0.18]) rod(plinth, brass, [x, 0.048, 0], [x, 0.08, 0], 0.008, 0.01, 10);
-  return { radius: 0.42, height: 0.38, camera: [0.12, 0.32, 0.88], target: [0, 0.18, 0] };
+  return { radius: 0.42, height: 0.38, camera: [0.1, 0.4, 1.0], target: [0, 0.26, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -945,9 +1210,9 @@ function buildDakaLeyahSeal(b: ArchaeologyBuild): Layout {
   const slate = b.stone(0x2e3036, 0.9);
   const seal = b.part(partInfo('purity_token',
     label('Stamped Purity Token · “דכא ליה”', 'אסימון חרס חתום · ״דכא ליה״'),
-    label('Enlarged ×6 · shortened form only', 'מוגדל פי 6 · קיצור בלבד'),
+    label('True size about 20 mm · shown ×16', 'גודל מקורי כ־20 מ״מ · מוצג בהגדלה פי 16'),
     label('Circular stamped clay disc inscribed “דכא ליה” (pure unto Hashem) in square script, never bearing the full Divine Name.', 'דסקית חרס מוטבעת בכתובת ״דכא ליה״ (טהור לה׳) בכתב מרובע, ללא השם המפורש.'),
-    label('Shekalim 5:3–5 · Reich & Shukron', 'שקלים ה׳, ג׳–ה׳ · רייך ושוקרון'), [0, 0.14, 0.08]));
+    label('Shekalim 5:3–5 · Reich & Shukron (2011)', 'שקלים ה׳, ג׳–ה׳ · רייך ושוקרון (2011)'), [0, 0.14, 0.08]));
   const h = at(seal, [0, 0.22, 0]);
   h.rotation.x = -0.25;
   const g = new THREE.CylinderGeometry(0.155, 0.165, 0.048, 36);
@@ -955,7 +1220,7 @@ function buildDakaLeyahSeal(b: ArchaeologyBuild): Layout {
   mesh(h, clay, g);
   ring(h, clay, [0, 0, 0.024], 0.146, 0.014, 'z', 8, 36);
   const c = new Carving(256, 256);
-  c.text(['דכא', 'ליה'], { glyphs: SQUARE_HEBREW, rtl: true, margin: 48, aspect: 1.0, pen: 0.45, tracking: 1.2, leading: 2.2, seed: 55 });
+  c.text(['דכא', 'ליה'], { glyphs: SQUARE_HEBREW, rtl: true, margin: 48, aspect: 1.0, pen: 0.45, tracking: 1.2, leading: 2.2, area: { x: 0, y: 0, w: 256, h: 256 }, seed: 55 });
   const mat = b.carved(c, { tone: limestoneTone(clayTone, 55), groove: [0.30, 0.18, 0.10], feather: true }, 2.2);
   mesh(h, mat, new THREE.CircleGeometry(0.125, 32), [0, 0, 0.0265]);
 
@@ -978,7 +1243,7 @@ function buildQorbanVessel(b: ArchaeologyBuild): Layout {
     label('Inscribed Rim Fragment · “קרבן”', 'שבר שפת כלי · ״קרבן״'),
     label('Hand-pared chalk · epigraphic only', 'קירטון חרוט · טקסט בלבד'),
     label('White chalk stone vessel rim inscribed “קרבן” (offering) in square Hebrew script. Schematic bird sketches from the original sherd are intentionally omitted visually.', 'שבר שפת כלי מאבן קירטון לבנה בכתובת ״קרבן״ בכתב מרובע. שרטוטי הציפורים מן השבר המקורי הושמטו במתכוון.'),
-    label('Keilim 10:1 · Mazar (1969)', 'כלים י׳, א׳ · מזר (1969)'), [-0.08, 0.14, 0.06]));
+    label('Keilim 10:1 · Mazar (1968)', 'כלים י׳, א׳ · מזר (1968)'), [-0.08, 0.14, 0.06]));
   const h = at(sherd, [-0.14, 0.19, 0]);
   h.rotation.set(-0.18, 0.12, 0);
   const sg = ashlar([0.28, 0.20, 0.036], 0.008, 0.014, 29, 3);
@@ -1062,107 +1327,267 @@ function buildKeleiEven(b: ArchaeologyBuild): Layout {
 // ---------------------------------------------------------------------------
 
 function buildRevoltShekels(b: ArchaeologyBuild): Layout {
-  const silver = b.metal(0xc8cbd0, 0.30, 0.90);
-  const silverDark = b.metal(0x8a8f96, 0.48, 0.82);
-  const silverTone: RGB = [0.78, 0.79, 0.82];
+  const silver = b.metal(0xc8cbd0, 0.32, 0.88);
+  const device = b.metal(0xb4b8be, 0.36, 0.86);
   const slate = b.stone(0x2d2f35, 0.9);
   const brass = b.metal(0xc2a15b, 0.34, 0.86);
-  const R = 0.16;
+  const strike = { flan: silver, uneven: 0.012, field: [0.6, 0.615, 0.645], relief: [0.93, 0.94, 0.96], roughness: 0.4, metalness: 0.78 } as const;
+  const source = label('Shekalim 1:1 · Bechoros 50a', 'שקלים א׳, א׳ · בכורות נ׳ ע״א');
+  // The half-shekel is about 19.5 mm across and the shekel about 22 mm. Both are shown ×14.
+  const [HALF, SHEKEL] = [0.1365, 0.154];
+  const [halfAt, shekelAt] = [{ y: 0.545, z: -0.07 }, { y: 0.232, z: 0.06 }];
 
-  // Obverse: Omer chalice + שקל ישראל
-  const obv = b.part(partInfo('shekel_obverse',
-    label('Obverse · Omer Chalice & “שקל ישראל”', 'פנים השקל · גביע ו״שקל ישראל״'),
-    label('Enlarged ×10 · silver (66–70 CE)', 'מוגדל פי 10 · כסף (66–70 לספירה)'),
-    label('Pure silver shekel replacing foreign Tyrian coinage. Features a pearled ritual chalice and Paleo-Hebrew legend “שקל ישראל” (Shekel of Yisrael).', 'שקל כסף טהור שהחליף את המטבע הצורי. מופיע בו גביע פנינים וכתובת ״שקל ישראל״ בכתב עברי קדום.'),
-    label('Shekalim 1:1 · Bechoros 50a', 'שקלים א׳, א׳ · בכורות נ׳ ע״א'), [-0.12, 0.14, 0.08]));
-  const oH = at(obv, [-0.21, 0.25, 0]);
-  oH.rotation.set(-0.08, 0.16, 0);
-  const fGeo = new THREE.CylinderGeometry(R, R, 0.032, 40);
-  fGeo.rotateX(Math.PI / 2);
-  mesh(oH, silver, fGeo);
-  ring(oH, silverDark, [0, 0, 0.017], R * 0.88, 0.005, 'z', 6, 40);
-  // Chalice silhouette
-  const chProf = [new THREE.Vector2(0, -0.068), new THREE.Vector2(0.036, -0.068), new THREE.Vector2(0.012, -0.042), new THREE.Vector2(0.012, -0.018), new THREE.Vector2(0.048, 0.015), new THREE.Vector2(0.056, 0.048)];
-  const chalice = new THREE.LatheGeometry(chProf, 24);
-  chalice.scale(1, 1, 0.25);
-  mesh(oH, silverDark, chalice, [0, 0, 0.018]);
-  const c1 = new Carving(256, 96);
-  c1.text(['שקל ישראל'], { glyphs: KTAV_IVRI, rtl: true, margin: 18, aspect: 1.0, pen: 0.42, tracking: 0.9, seed: 61 });
-  mesh(oH, b.carved(c1, { tone: limestoneTone(silverTone, 61), groove: [0.35, 0.36, 0.38], metalness: 0.86, roughness: 0.36, feather: true }, 1.6), face(0.21, 0.075), [0, 0.082, 0.0185]);
+  const place = (group: THREE.Group, x: number, spot: { y: number; z: number }) => {
+    const holder = at(group, [x, spot.y, spot.z]);
+    holder.rotation.x = -0.1;
+    return holder;
+  };
+  const chaliceSide = (holder: THREE.Group, radius: number, seed: number, words: { chalice: string; year: string }, pearledRim: boolean) => {
+    const z = struckCoin(b, holder, {
+      ...strike, radius, thickness: radius * 0.24, seed,
+      legend: { line: words.chalice, glyphs: KTAV_IVRI, rtl: true, sweep: 4.4 },
+      inside: (c) => c.text([words.year], { glyphs: KTAV_IVRI, rtl: true, margin: 0, aspect: 1, pen: 0.52, tracking: 1.1, area: { x: 186, y: 306, w: 140, h: 82 } }),
+    });
+    const s = radius / 0.154;
+    const cup = new THREE.LatheGeometry(([[0.0001, -0.083], [0.031, -0.083], [0.031, -0.077], [0.008, -0.07], [0.007, -0.056], [0.013, -0.052], [0.007, -0.047], [0.008, -0.036], [0.03, -0.022], [0.038, 0.004], [0.041, 0.018], [0.0001, 0.018]] as const)
+      .map(([r, y]) => new THREE.Vector2(r, y)), 32);
+    mesh(holder, device, cup.scale(s, s, s * 0.26), [0, 0, z]);
+    const bead = (x: number, y: number, r: number) => mesh(holder, device, new THREE.SphereGeometry(r * s, 12, 8), [x * s, y * s, z]);
+    for (const x of [-0.034, 0.034]) bead(x, -0.08, 0.0052);
+    if (pearledRim) for (const k of range(7)) bead((k - 3) * 0.0132, 0.021, 0.0062);
+    else {
+      rod(holder, device, [-0.047 * s, 0.019 * s, z], [0.047 * s, 0.019 * s, z], 0.0042 * s, 0.0042 * s, 10);
+      for (const x of [-0.06, 0.06]) bead(x, 0.006, 0.0058);
+    }
+  };
+  const fruitSide = (holder: THREE.Group, radius: number, seed: number, line: string) => {
+    const z = struckCoin(b, holder, {
+      ...strike, radius, thickness: radius * 0.24, seed, legend: { line, glyphs: KTAV_IVRI, rtl: true, sweep: 4.9 },
+    });
+    const s = radius / 0.154;
+    const p = (x: number, y: number): [number, number, number] => [x * s, y * s, z];
+    rod(holder, device, p(0, -0.074), p(0, 0.03), 0.0045 * s, 0.0036 * s, 10);
+    mesh(holder, device, new THREE.SphereGeometry(0.0078 * s, 12, 8), p(0, -0.078));
+    for (const side of [-1, 1]) tube(holder, device, [p(0, -0.03), p(side * 0.024, -0.02), p(side * 0.04, 0.002)], 0.0036 * s, 12);
+    for (const [x, y, lean] of [[-0.046, 0.016, 0.42], [0, 0.046, 0], [0.046, 0.016, -0.42]] as const) {
+      const fruit = at(holder, p(x, y));
+      fruit.rotation.z = lean;
+      const body = new THREE.SphereGeometry(0.0168 * s, 18, 12).scale(1, 1, 0.55);
+      mesh(fruit, device, body);
+      for (const t of [-1, 0, 1]) rod(fruit, device, [t * 0.003 * s, 0.013 * s, 0], [t * 0.0088 * s, 0.027 * s, 0], 0.0034 * s, 0.0016 * s, 8);
+    }
+  };
 
-  // Reverse: three budding pomegranates + ירושלים הקדושה
-  const rev = b.part(partInfo('shekel_reverse',
-    label('Reverse · Three Pomegranates & “ירושלים הקדושה”', 'גב השקל · שלושה רימונים ו״ירושלים הקדושה״'),
-    label('Paleo-Hebrew holy-city legend', 'כתובת עברי קדום ירושלים הקדושה'),
-    label('Reverse side bearing a stem with three budding pomegranates symbolizing the Sanctuary and Paleo-Hebrew “ירושלים הקדושה” (Jerusalem the Holy).', 'גב המטבע הנושא ענף ושלושה רימונים וכתובת ״ירושלים הקדושה״ בכתב עברי קדום.'),
-    label('Shekalim 1:1 · Great Revolt Mint', 'שקלים א׳, א׳ · מטבעות המרד'), [0.12, 0.14, 0.08]));
-  const rH = at(rev, [0.21, 0.25, 0]);
-  rH.rotation.set(-0.08, -0.16, 0);
-  mesh(rH, silver, fGeo.clone());
-  ring(rH, silverDark, [0, 0, 0.017], R * 0.88, 0.005, 'z', 6, 40);
-  rod(rH, silverDark, [0, -0.072, 0.018], [0, 0.048, 0.018], 0.005, 0.004, 8);
-  for (const [bx, by] of [[-0.036, 0.018], [0, 0.048], [0.036, 0.018]] as const) {
-    rod(rH, silverDark, [0, -0.02, 0.018], [bx, by, 0.018], 0.004, 0.003, 8);
-    mesh(rH, silverDark, new THREE.SphereGeometry(0.018, 12, 10), [bx, by, 0.018]);
-  }
-  const c2 = new Carving(256, 96);
-  c2.text(['ירושלים הקדושה'], { glyphs: KTAV_IVRI, rtl: true, margin: 16, aspect: 1.0, pen: 0.40, tracking: 0.6, seed: 67 });
-  mesh(rH, b.carved(c2, { tone: limestoneTone(silverTone, 67), groove: [0.35, 0.36, 0.38], metalness: 0.86, roughness: 0.36, feather: true }, 1.6), face(0.195, 0.062), [0, -0.092, 0.0185]);
+  const year1 = STUDIO_INSCRIPTIONS.halfShekelYear1;
+  chaliceSide(place(b.part(partInfo('half_shekel_year1_chalice',
+    label('Half-Shekel, Year 1 · Chalice Side', 'חצי שקל, שנה א׳ · צד הגביע'),
+    label('19–20 mm · shown ×14 · silver', '19–20 מ״מ · בהגדלה פי 14 · כסף'),
+    label('Around the chalice: חצי השקל, “half of the shekel”. The א above it means Year 1. The chalice has a wide, smooth rim with a dot on each side.', 'סביב הגביע: ״חצי השקל״. האות א׳ שמעליו מציינת את שנה א׳. לגביע שפה רחבה וחלקה, ונקודה מכל צד.'),
+    source, [-0.12, 0.16, 0.02])), -0.17, halfAt), HALF, 61, year1, false);
+  fruitSide(place(b.part(partInfo('half_shekel_year1_pomegranates',
+    label('Half-Shekel, Year 1 · Pomegranate Side', 'חצי שקל, שנה א׳ · צד הרימונים'),
+    label('Legend ירשלם קדשה', 'הכתובת ״ירשלם קדשה״'),
+    label('A stem with three pomegranates. The Year 1 coins use the short spelling ירשלם קדשה, “holy Jerusalem”.', 'ענף ובו שלושה רימונים. במטבעות שנה א׳ הכתיב קצר: ״ירשלם קדשה״.'),
+    source, [0.12, 0.16, 0.02])), 0.17, halfAt), HALF, 63, year1.pomegranates);
+  const year3 = STUDIO_INSCRIPTIONS.shekelYear3;
+  chaliceSide(place(b.part(partInfo('shekel_year3_chalice',
+    label('Shekel, Year 3 · Chalice Side', 'שקל, שנה ג׳ · צד הגביע'),
+    label('22–22.5 mm · shown ×14 · silver', '22–22.5 מ״מ · בהגדלה פי 14 · כסף'),
+    label('Around the chalice: שקל ישראל, “shekel of Yisrael”. The letters שג above it are short for שנת ג׳, Year 3. From Year 2 on, the rim of the chalice is a row of pearls.', 'סביב הגביע: ״שקל ישראל״. האותיות ״שג״ שמעליו הן קיצור של שנת ג׳. משנה ב׳ ואילך שפת הגביע היא שורת פנינים.'),
+    source, [-0.12, 0.1, 0.12])), -0.17, shekelAt), SHEKEL, 67, year3, true);
+  fruitSide(place(b.part(partInfo('shekel_year3_pomegranates',
+    label('Shekel, Year 3 · Pomegranate Side', 'שקל, שנה ג׳ · צד הרימונים'),
+    label('Legend ירושלים הקדושה', 'הכתובת ״ירושלים הקדושה״'),
+    label('The same three pomegranates, now with the full spelling ירושלים הקדושה, “Jerusalem the Holy”.', 'אותם שלושה רימונים, וכאן בכתיב מלא: ״ירושלים הקדושה״.'),
+    source, [0.12, 0.1, 0.12])), 0.17, shekelAt), SHEKEL, 71, year3.pomegranates);
 
   const plinth = b.part(partInfo('display_plinth',
-    label('Dual Coin Stand', 'מעמד כפול למטבעות'), label('Studio mount', 'מעמד הסטודיו'),
-    label('Conservation plinth.', 'כן שימור.'), displayAid, [0, 0, 0]));
-  mesh(plinth, slate, ashlar([0.82, 0.048, 0.30], 0.009, 0, 0, 2), [0, 0.024, 0]);
-  for (const x of [-0.21, 0.21]) rod(plinth, brass, [x, 0.048, 0], [x, 0.095, 0], 0.008, 0.011, 10);
-  return { radius: 0.48, height: 0.46, camera: [0.1, 0.34, 1.04], target: [0, 0.22, 0] };
+    label('Stepped Coin Stand', 'מעמד מדורג למטבעות'), label('Studio mount', 'מעמד הסטודיו'),
+    label('Two copies of each coin, so that both sides can be seen together. Year 1 is above and Year 3 is below.', 'שני עותקים של כל מטבע, כדי שאפשר יהיה לראות את שני צדיו יחד. שנה א׳ למעלה ושנה ג׳ למטה.'), displayAid, [0, 0, 0]));
+  mesh(plinth, slate, ashlar([0.74, 0.048, 0.34], 0.009, 0, 0, 2), [0, 0.024, 0]);
+  mesh(plinth, slate, ashlar([0.74, 0.345, 0.09], 0.009, 0, 0, 2), [0, 0.048 + 0.1725, -0.08]);
+  for (const x of [-0.17, 0.17]) {
+    rod(plinth, brass, [x, 0.048, 0.06], [x, 0.084, 0.06], 0.008, 0.011, 10);
+    rod(plinth, brass, [x, 0.39, -0.07], [x, 0.414, -0.07], 0.008, 0.011, 10);
+  }
+  return { radius: 0.5, height: 0.7, camera: [0.08, 0.6, 1.42], target: [0, 0.5, 0] };
 }
 
 // ---------------------------------------------------------------------------
-// 17 · Ophel Herodian Concave Limestone Sundial
+// 17 · Ophel Miniature Limestone Sundial
 // ---------------------------------------------------------------------------
 
+/** Where the shadow of the pointer's tip falls at each hour of a day split into twelve, seen from Jerusalem. */
+function sundialHourLines(): THREE.Vector3[][] {
+  const latitude = (31.78 * Math.PI) / 180;
+  return range(11).map((k) => range(25).flatMap((i) => {
+    const season = ((-23.44 + (46.88 * i) / 24) * Math.PI) / 180;
+    const sunrise = Math.acos(-Math.tan(latitude) * Math.tan(season));
+    const hour = sunrise * ((k + 1) / 6 - 1);
+    // The dial faces south, so +z is south and +x is east.
+    const sun = new THREE.Vector3(
+      -Math.cos(season) * Math.sin(hour),
+      Math.sin(latitude) * Math.sin(season) + Math.cos(latitude) * Math.cos(season) * Math.cos(hour),
+      Math.sin(latitude) * Math.cos(season) * Math.cos(hour) - Math.cos(latitude) * Math.sin(season),
+    );
+    return sun.z > 0.02 ? [sun.negate()] : [];
+  }));
+}
+
+/** A block with narrow chamfers and a quarter of a sphere cut from its upper front edge. The recess is a separate geometry. */
+function sundialBlock(w: number, h: number, d: number, radius: number, c: number): { block: THREE.BufferGeometry; recess: THREE.BufferGeometry } {
+  const [hx, hz] = [w / 2, d / 2];
+  const position: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  /** A flat polygon that faces `out`, fanned from its first corner. */
+  const fan = (out: readonly [number, number, number], corners: readonly (readonly [number, number, number])[]) => {
+    const base = position.length / 3;
+    const [p, q, r] = [corners[0]!, corners[1]!, corners[2]!].map((v) => new THREE.Vector3(...v)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const forward = q.clone().sub(p).cross(r.clone().sub(p)).dot(new THREE.Vector3(...out)) > 0;
+    for (const v of corners) {
+      position.push(...v);
+      uv.push(v[0] / w + 0.5, (Math.abs(out[1]) > 0.9 ? v[2] : v[1]) / h);
+    }
+    for (let i = 1; i + 1 < corners.length; i++) index.push(base, base + (forward ? i : i + 1), base + (forward ? i + 1 : i));
+  };
+  const [ix, iz, top] = [hx - c, hz - c, h - c];
+  const mouth = Math.sqrt(radius * radius - c * c);
+  fan([0, 0, -1], [[-ix, c, -hz], [ix, c, -hz], [ix, top, -hz], [-ix, top, -hz]]);
+  fan([0, -1, 0], [[-ix, 0, -iz], [ix, 0, -iz], [ix, 0, iz], [-ix, 0, iz]]);
+  for (const s of [-1, 1] as const) {
+    fan([s, 0, 0], [[s * hx, c, -iz], [s * hx, c, iz], [s * hx, top, iz], [s * hx, top, -iz]]);
+    for (const e of [-1, 1] as const) {
+      fan([s, 0, e], [[s * hx, c, e * iz], [s * ix, c, e * hz], [s * ix, top, e * hz], [s * hx, top, e * iz]]);
+      fan([s, -1, e], [[s * hx, c, e * iz], [s * ix, c, e * hz], [s * ix, 0, e * iz]]);
+      fan([s, 1, e], [[s * hx, top, e * iz], [s * ix, top, e * hz], [s * ix, h, e * iz]]);
+    }
+    fan([s, -1, 0], [[s * hx, c, -iz], [s * hx, c, iz], [s * ix, 0, iz], [s * ix, 0, -iz]]);
+    fan([s, 1, 0], [[s * hx, top, -iz], [s * hx, top, iz], [s * ix, h, iz], [s * ix, h, -iz]]);
+    fan([0, 1, 1], [[s * mouth, top, hz], [s * ix, top, hz], [s * ix, h, iz], [s * mouth, h, iz]]);
+  }
+  fan([0, 1, -1], [[-ix, top, -hz], [ix, top, -hz], [ix, h, -iz], [-ix, h, -iz]]);
+  fan([0, -1, 1], [[-ix, c, hz], [ix, c, hz], [ix, 0, iz], [-ix, 0, iz]]);
+  fan([0, -1, -1], [[-ix, c, -hz], [ix, c, -hz], [ix, 0, -iz], [-ix, 0, -iz]]);
+  // The front and the top each lose a half circle; quads run from the curve to the far edge.
+  const start = Math.asin(c / radius);
+  const curve = range(49).map((i): Point2 => {
+    const a = start + (i / 48) * (Math.PI - 2 * start);
+    return [Math.cos(a) * radius, Math.sin(a) * radius];
+  });
+  for (const s of [-1, 1] as const) {
+    fan([0, 0, 1], [[s * ix, c, hz], [s * ix, top, hz], [s * mouth, top, hz], [s * mouth, c, hz]]);
+    fan([0, 1, 0], [[s * ix, h, -iz], [s * ix, h, iz], [s * mouth, h, iz], [s * mouth, h, -iz]]);
+  }
+  for (let i = 0; i + 1 < curve.length; i++) {
+    const [[x0, r0], [x1, r1]] = [curve[i]!, curve[i + 1]!];
+    fan([0, 0, 1], [[x0, h - r0, hz], [x1, h - r1, hz], [x1, c, hz], [x0, c, hz]]);
+    fan([0, 1, 0], [[x0, h, hz - r0], [x1, h, hz - r1], [x1, h, -iz], [x0, h, -iz]]);
+  }
+  const block = indexedGeometry(position, uv, index);
+
+  const [across, down] = [64, 32];
+  const [bowl, bowlUv, bowlIndex]: [number[], number[], number[]] = [[], [], []];
+  const normal: number[] = [];
+  for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) {
+    const tilt = ((j / down) * Math.PI) / 2;
+    const edge = Math.asin(c / (radius * (Math.sin(tilt) + Math.cos(tilt))));
+    const a = edge + (i / across) * (Math.PI - 2 * edge);
+    const way = new THREE.Vector3(Math.cos(a), -Math.sin(a) * Math.sin(tilt), -Math.sin(a) * Math.cos(tilt));
+    bowl.push(way.x * radius, h + way.y * radius, hz + way.z * radius);
+    normal.push(-way.x, -way.y, -way.z);
+    bowlUv.push(...dialPoint(way));
+  }
+  for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
+    const k = j * (across + 1) + i;
+    bowlIndex.push(k, k + 1, k + across + 2, k, k + across + 2, k + across + 1);
+  }
+  const recess = indexedGeometry(bowl, bowlUv, bowlIndex);
+  recess.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  return { block, recess };
+}
+
+/** Flatten a direction inside the hollow of the dial to a point on its map, at true distance from the middle of the hollow. */
+function dialPoint(way: THREE.Vector3): [number, number] {
+  const away = Math.acos(Math.min(1, Math.max(-1, -(way.y + way.z) * Math.SQRT1_2)));
+  const [x, y] = [way.x, (way.y - way.z) * Math.SQRT1_2];
+  const k = away / Math.max(1e-6, Math.hypot(x, y)) / Math.PI;
+  return [0.5 + x * k, 0.5 + y * k];
+}
+
 function buildSundial(b: ArchaeologyBuild): Layout {
+  const stoneTone: RGB = [0.9, 0.855, 0.765];
   const stone = b.stone(0xe2d6be, 0.86);
   const bronze = b.metal(0x9a7542, 0.42, 0.86);
+  const brass = b.metal(0xc2a15b, 0.36, 0.86);
   const slate = b.stone(0x313338, 0.9);
-  const dialBlock = b.part(partInfo('sundial_block',
-    label('Concave Limestone Dial Block', 'גוש אבן גיר קעור'),
-    label('Approx. 30 × 28 × 26 cm', 'כ־30 × 28 × 26 ס״מ'),
-    label('Dressed Herodian limestone carved with a tilted hemispherical cavity bearing twelve radial hour lines and three seasonal latitude arcs.', 'גוש אבן גיר הרודיאני עם חלל חצי־כדורי משופע החרוט בשנים עשר קווי שעות ושלוש קשתות עונתיות.'),
-    label('Tamid 3:2 · Mazar (Ophel)', 'תמיד ג׳, ב׳ · מזר (העופל)'), [0, 0.14, 0]));
-  mesh(dialBlock, stone, ashlar([0.36, 0.16, 0.30], 0.012, 0.006, 73, 3), [0, 0.13, 0]);
-  // Tilted rear cradle + incised face disc
-  const faceGroup = at(dialBlock, [0, 0.225, 0.02]);
-  faceGroup.rotation.x = -0.58;
-  mesh(faceGroup, stone, new RoundedBoxGeometry(0.34, 0.24, 0.10, 3, 0.014), [0, 0, -0.05]);
-  // Incised 12-hour radial lines & 3 seasonal arcs on DataTexture
-  const c = new Carving(256, 256);
-  for (let i = 0; i <= 12; i++) {
-    const a = Math.PI + (i / 12) * Math.PI;
-    c.stroke(128 + Math.cos(a) * 28, 170 + Math.sin(a) * 28, 128 + Math.cos(a) * 112, 170 + Math.sin(a) * 112, 2.2);
+  // About 5 × 5 cm, shown ×8. The depth and the size of the hollow are illustrative.
+  const SCALE = 8;
+  const [W, H, D, R] = [0.05 * SCALE, 0.05 * SCALE, 0.26, 0.165];
+  const y0 = 0.045;
+  const cut: RGB = [0.3, 0.23, 0.15];
+  const source = label('Tamid 3:2 · Mazar (Ophel, 1972)', 'תמיד ג׳, ב׳ · מזר (העופל, 1972)');
+  const { block, recess } = sundialBlock(W, H, D, R, 0.006);
+
+  const body = b.part(partInfo('sundial_block',
+    label('Miniature Limestone Block', 'גוש אבן גיר זעיר'),
+    label('True size about 5 × 5 cm · shown ×8', 'גודל מקורי כ־5 × 5 ס״מ · מוצג בהגדלה פי 8'),
+    label('A pocket-sized block of limestone, about as high as it is wide. Its upper front edge is hollowed out for the dial. The depth of the block and the two small rosettes are illustrative.', 'גוש אבן גיר קטן שגובהו כרוחבו בקירוב. קצהו הקדמי העליון חלול לצורך השעון. עומק הגוש ושתי השושנות הקטנות להמחשה.'),
+    source, [0, 0.14, 0]));
+  mesh(body, stone, block, [0, y0, 0]);
+  const border = new Carving(512, 160);
+  for (const x of [74, 438]) border.rosette(x, 80, 50, 3.4);
+  mesh(body, b.carved(border, { tone: limestoneTone(stoneTone, 73), groove: cut, feather: true }, 2.2), face(0.375, 0.117), [0, y0 + 0.07, D / 2 + 0.0008]);
+
+  const dial = b.part(partInfo('hour_line_dial',
+    label('Hollow Dial with Hour Lines', 'חלל השעון וקווי השעות'),
+    label('11 lines · day of twelve hours', '11 קווים · יום בן שתים־עשרה שעות'),
+    label('Eleven cut lines divide the daylight into twelve hours, which grow longer in summer and shorter in winter. The lines here were calculated for Jerusalem, as the real dial was.', 'אחד־עשר קווים חרוטים מחלקים את אור היום לשתים־עשרה שעות, המתארכות בקיץ ומתקצרות בחורף. הקווים כאן חושבו לפי קו הרוחב של ירושלים, שלפיו נעשה גם השעון המקורי.'),
+    source, [0, 0.16, 0.12]));
+  const lines = new Carving(512, 512);
+  for (const line of sundialHourLines()) {
+    lines.path(line.map((way): Point2 => {
+      const [u, v] = dialPoint(way);
+      return [u * 512, v * 512];
+    }), 3.6);
   }
-  for (const r of [52, 78, 104]) {
-    for (let s = 0; s < 24; s++) {
-      const a0 = Math.PI + (s / 24) * Math.PI;
-      const a1 = Math.PI + ((s + 1) / 24) * Math.PI;
-      c.stroke(128 + Math.cos(a0) * r, 170 + Math.sin(a0) * r, 128 + Math.cos(a1) * r, 170 + Math.sin(a1) * r, 1.8);
-    }
+  mesh(dial, b.carved(lines, { tone: limestoneTone(stoneTone, 79), groove: cut }, 2.2), recess, [0, y0, 0]);
+
+  const back = b.part(partInfo('incised_menorah_back',
+    label('Seven-Branched Menorah on the Back', 'מנורה בת שבעה קנים בגב השעון'),
+    label('Incised on the rear face', 'חרוטה בצד האחורי'),
+    label('A seven-branched Menorah cut into the back while the Beis HaMikdash still stood. It is a historical witness only: it does not decide the halachic dispute whether the branches were curved or straight, and the drawing here is illustrative. Two hollows in the back show that the dial was once fastened in place.', 'מנורה בת שבעה קנים שנחרטה בגב האבן בזמן שבית המקדש עמד על תלו. זו עדות היסטורית בלבד: אין בה הכרעה במחלוקת ההלכתית אם הקנים היו עגולים או ישרים, והציור כאן להמחשה. שני שקעים בגב מראים שהשעון היה קבוע במקומו.'),
+    label('Menachos 28b · Rambam, Beis HaBechirah 3:10', 'מנחות כ״ח ע״ב · רמב״ם, בית הבחירה ג׳, י׳'), [0, 0.1, -0.2]));
+  const menorah = new Carving(512, 512);
+  const [top, stemFoot] = [410, 118];
+  menorah.path([[256, stemFoot], [256, top]], 7);
+  for (const i of [1, 2, 3]) {
+    const r = 46 * i;
+    menorah.path(range(33).map((k): Point2 => {
+      const a = Math.PI + (k / 32) * Math.PI;
+      return [256 + Math.cos(a) * r, top - 40 + Math.sin(a) * r];
+    }), 6.5);
+    for (const s of [-1, 1]) menorah.path([[256 + s * r, top - 40], [256 + s * r, top]], 6.5);
   }
-  const dialMat = b.carved(c, { tone: limestoneTone([0.88, 0.82, 0.69], 73), groove: [0.32, 0.24, 0.16] }, 2.2);
-  mesh(faceGroup, dialMat, face(0.28, 0.22), [0, 0, 0.002]);
+  for (const i of range(7)) menorah.dot(256 + (i - 3) * 46, top + 14, 6.5);
+  menorah.path([[256, stemFoot + 34], [204, 82], [308, 82], [256, stemFoot + 34]], 6.5);
+  for (const x of [70, 442]) menorah.dot(x, 92, 17);
+  const rear = mesh(back, b.carved(menorah, { tone: limestoneTone(stoneTone, 83), groove: cut, feather: true }, 2.4), face(0.385, 0.385), [0, y0 + H / 2, -D / 2 - 0.0008]);
+  rear.rotation.y = Math.PI;
 
   const gnomon = b.part(partInfo('bronze_gnomon',
-    label('Bronze Shadow Gnomon', 'מחוג ארד להטלת צל'),
-    label('Restored pointer rod', 'מוט מחוג משוחזר'),
-    label('Small cast-bronze rod seated in the central socket casting the solar hour shadow across the carved grid.', 'מוט ארד קטן הנתון בשקע המרכזי ומטיל את צל השמש על רשת השעות.'),
+    label('Pointer (Modern Restoration)', 'מחוג (השלמה חדשה)'),
+    label('Tip at the centre of the hollow', 'חודו במרכז החלל'),
+    label('The original pointer is lost. This rod is a modern restoration: the shadow of its tip moves across the hour lines through the day.', 'המחוג המקורי אבד. מוט זה הוא השלמה חדשה: צל חודו נע על פני קווי השעות במשך היום.'),
     label('Melachim II 20:11 · Archaeological Context', 'מלכים ב׳ כ׳, י״א · הקשר ארכאולוגי'), [0, 0.24, 0.14]));
-  rod(gnomon, bronze, [0, 0.24, 0.03], [0, 0.34, 0.13], 0.008, 0.003, 12);
+  rod(gnomon, bronze, [0, y0 + H + 0.001, D / 2 - R - 0.012], [0, y0 + H + 0.001, D / 2], 0.0062, 0.0022, 12);
 
   const plinth = b.part(partInfo('display_plinth',
-    label('Display Plinth', 'כן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
-    label('Dark slate pedestal.', 'כן צפחה כהה.'), displayAid, [0, 0, 0]));
-  mesh(plinth, slate, ashlar([0.48, 0.05, 0.42], 0.009, 0, 0, 2), [0, 0.025, 0]);
-  return { radius: 0.36, height: 0.44, camera: [0.28, 0.42, 0.78], target: [0, 0.18, 0] };
+    label('Display Plinth & 1 cm Bar', 'כן תצוגה וסרגל של ס״מ אחד'), label('Studio mount', 'מעמד הסטודיו'),
+    label('Low slate pedestal, open at the back. The small bar is one centimetre at the scale of the find.', 'כן צפחה נמוך, פתוח מאחור. הסרגל הקטן הוא סנטימטר אחד בקנה המידה של הממצא.'), displayAid, [0, 0, 0]));
+  mesh(plinth, slate, ashlar([0.52, y0, 0.4], 0.009, 0, 0, 2), [0, y0 / 2, 0]);
+  scaleBar(plinth, brass, SCALE, y0 + 0.006, 0.17);
+  return { radius: 0.38, height: 0.46, camera: [0.32, 0.74, 1.06], target: [0, 0.32, 0] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1170,73 +1595,82 @@ function buildSundial(b: ArchaeologyBuild): Layout {
 // ---------------------------------------------------------------------------
 
 function buildNikanorOssuary(b: ArchaeologyBuild): Layout {
-  const stoneTone: RGB = [0.87, 0.81, 0.69];
+  const stoneTone: RGB = [0.89, 0.84, 0.74];
   const stone = b.stone(0xdfd2b8, 0.86);
-  const trim = b.stone(0xc7b89c, 0.9);
+  const trim = b.stone(0xd2c4a8, 0.9);
   const slate = b.stone(0x2f3136, 0.9);
   const y0 = 0.06;
+  // 78 cm long, 28 cm wide and 31 cm high, with the feet.
+  const [L, D, H, foot] = [0.78, 0.28, 0.31, 0.03];
+  const middle = y0 + foot + (H - foot) / 2;
+  const cut: RGB = [0.34, 0.28, 0.2];
 
   const chest = b.part(partInfo('ossuary_chest',
-    label('Chip-Carved Limestone Chest', 'תיבת הגלוסקמה המגולפת'),
-    label('72 × 30 × 38 cm · twin rosettes', '72 × 30 × 38 ס״מ · שתי שושנות'),
-    label('Carved Jerusalem limestone ossuary with four corner feet and twin symmetric six-petal compass rosettes inside crisp geometric frames.', 'גלוסקמת אבן גיר ירושלמית על ארבע רגליים מעוטרת בשתי שושנות בנות שישה עלים בתוך מסגרות הנדסיות.'),
+    label('Carved Limestone Chest', 'תיבת הגלוסקמה המגולפת'),
+    label('78 × 28 × 31 cm · true size', '78 × 28 × 31 ס״מ · גודל מקורי'),
+    label('A Jerusalem limestone chest on four low feet. Two six-petalled rosettes, drawn with a compass, stand in frames on its long side. The layout of the carving is illustrative.', 'תיבת אבן גיר ירושלמית על ארבע רגליים נמוכות. בצדה הארוך שתי שושנות בנות שישה עלים, מצוירות במחוגה, בתוך מסגרות. סידור הגילוף להמחשה.'),
     label('Yoma 38a · Middos 2:3', 'יומא ל״ח ע״א · מדות ב׳, ג׳'), [0, 0.08, -0.10]));
-  // 4 corner feet + hollow body + twin rosettes on front
-  for (const fx of [-0.31, 0.31]) for (const fz of [-0.11, 0.11]) {
-    mesh(chest, stone, ashlar([0.07, 0.03, 0.06], 0.004, 0, 0, 2), [fx, y0 + 0.015, fz]);
+  for (const fx of [-1, 1]) for (const fz of [-1, 1]) {
+    mesh(chest, stone, ashlar([0.075, foot + 0.006, 0.06], 0.004, 0, 0, 2), [fx * (L / 2 - 0.0395), y0 + (foot + 0.006) / 2, fz * (D / 2 - 0.032)]);
   }
-  mesh(chest, stone, ashlar([0.72, 0.30, 0.30], 0.008, 0.004, 83, 3), [0, y0 + 0.18, 0]);
-  // Twin 6-petal rosettes carved procedurally
-  const cFront = new Carving(512, 224);
-  const drawRosette = (cx: number, cy: number) => {
-    for (let s = 0; s < 32; s++) {
-      const a0 = (s / 32) * tau, a1 = ((s + 1) / 32) * tau;
-      cFront.stroke(cx + Math.cos(a0) * 76, cy + Math.sin(a0) * 76, cx + Math.cos(a1) * 76, cy + Math.sin(a1) * 76, 3.0);
+  mesh(chest, stone, ashlar([L, H - foot, D], 0.006, 0.003, 83, 3), [0, middle, 0]);
+  const front = new Carving(768, 272);
+  for (const [x0, x1] of [[20, 374], [394, 748]] as const) {
+    const [low, high] = [20, 252];
+    for (const inset of [0, 22]) {
+      const [l, r, d, u] = [x0 + inset, x1 - inset, low + inset, high - inset];
+      front.path([[l, d], [r, d], [r, u], [l, u], [l, d]], 2.8);
     }
-    for (const p of range(6)) {
-      const a = (p / 6) * tau;
-      cFront.stroke(cx, cy, cx + Math.cos(a) * 68, cy + Math.sin(a) * 68, 4.5);
-      cFront.stroke(cx + Math.cos(a - 0.35) * 44, cy + Math.sin(a - 0.35) * 44, cx + Math.cos(a) * 68, cy + Math.sin(a) * 68, 3.2);
-      cFront.stroke(cx + Math.cos(a + 0.35) * 44, cy + Math.sin(a + 0.35) * 44, cx + Math.cos(a) * 68, cy + Math.sin(a) * 68, 3.2);
-    }
-  };
-  drawRosette(140, 112);
-  drawRosette(372, 112);
-  cFront.stroke(24, 24, 488, 24, 3); cFront.stroke(24, 200, 488, 200, 3);
-  cFront.stroke(24, 24, 24, 200, 3); cFront.stroke(488, 24, 488, 200, 3);
-  cFront.stroke(256, 24, 256, 200, 2.5);
-  mesh(chest, b.carved(cFront, { tone: limestoneTone(stoneTone, 83), groove: [0.34, 0.28, 0.20] }, 2.2), face(0.68, 0.26), [0, y0 + 0.18, 0.152]);
+    // The zigzag of a chip-carver between the two frames.
+    const zigzag = (from: Point2, to: Point2, teeth: number, nx: number, ny: number) => front.path(range(teeth * 2 + 1).map((i): Point2 => {
+      const t = i / (teeth * 2);
+      const out = i % 2 ? 16 : 0;
+      return [from[0] + (to[0] - from[0]) * t + nx * out, from[1] + (to[1] - from[1]) * t + ny * out];
+    }), 2.4);
+    zigzag([x0 + 22, low + 3], [x1 - 22, low + 3], 14, 0, 1);
+    zigzag([x0 + 22, high - 19], [x1 - 22, high - 19], 14, 0, 1);
+    zigzag([x0 + 3, low + 22], [x0 + 3, high - 22], 9, 1, 0);
+    zigzag([x1 - 19, low + 22], [x1 - 19, high - 22], 9, 1, 0);
+    const cx = (x0 + x1) / 2;
+    front.rosette(cx, 136, 82, 3.6);
+    front.path(range(49).map((i): Point2 => [cx + Math.cos((i / 48) * tau) * 89, 136 + Math.sin((i / 48) * tau) * 89]), 2.4);
+  }
+  mesh(chest, b.carved(front, { tone: limestoneTone(stoneTone, 83), groove: cut, feather: true }, 2.2), face(0.762, 0.27), [0, middle, D / 2 + 0.0008]);
 
   const lid = b.part(partInfo('vaulted_lid',
-    label('Vaulted Sliding Limestone Lid', 'מכסה אבן קמור'),
-    label('Barrel-arched profile', 'חתך קמרון גלילי'),
-    label('Low vaulted limestone lid sliding onto the recessed upper ledges of the ossuary.', 'מכסה אבן קמור הנחלק על מגרעות הדופן העליונה של הגלוסקמה.'),
+    label('Vaulted Limestone Lid', 'מכסה אבן קמור'),
+    label('Barrel-arched profile (illustrative)', 'חתך קמרון גלילי (להמחשה)'),
+    label('A low vaulted lid that rests on the upper edge of the chest. The chest’s published size does not include it.', 'מכסה קמור נמוך המונח על שפת התיבה. הוא אינו כלול במידות התיבה שפורסמו.'),
     label('Mount Scopus (1902)', 'הר הצופים (1902)'), [0, 0.24, 0]));
+  const [halfLid, rise, bevel] = [D / 2 - 0.004, 0.05, 0.004];
+  const arc = (halfLid * halfLid + rise * rise) / (2 * rise);
+  const spring = Math.asin((arc - rise) / arc);
   const lidShape = new THREE.Shape();
-  lidShape.moveTo(-0.155, 0);
-  lidShape.lineTo(0.155, 0);
-  lidShape.absarc(0, -0.09, 0.18, 0.52, Math.PI - 0.52, false);
-  const lidGeo = new THREE.ExtrudeGeometry(lidShape, { depth: 0.72, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2 });
+  lidShape.moveTo(-halfLid, 0);
+  lidShape.lineTo(halfLid, 0);
+  lidShape.absarc(0, rise - arc, arc, spring, Math.PI - spring, false);
+  const lidGeo = new THREE.ExtrudeGeometry(lidShape, { depth: L - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 28 });
   lidGeo.rotateY(Math.PI / 2);
-  mesh(lid, trim, lidGeo, [-0.36, y0 + 0.33, 0]);
+  mesh(lid, trim, lidGeo, [-L / 2 + bevel, y0 + H + bevel, 0]);
 
-  const insc = b.part(partInfo('bilingual_inscription',
-    label('Bilingual End Inscription · Nikanor', 'כתובת דו־לשונית בדופן · נקנור'),
-    label('Greek & Hebrew naming Nikanor of Alexandria', 'יוונית ועברית על שם נקנור מאלכסנדריה'),
-    label('Right-end panel incised in Greek (ΝΙΚΑΝΟΡ) and Hebrew (נקנור אלכסא) identifying the family of Nikanor who donated the doors of the Temple gate.', 'הדופן הימנית חקוקה ביוונית ובעברית (״נקנור אלכסא״) ומעידה על תורם דלתות ניקנור שבמקדש.'),
+  const inscription = b.part(partInfo('bilingual_inscription',
+    label('Greek & Hebrew Inscription', 'כתובת ביוונית ובעברית'),
+    label('Three lines of Greek, one of Hebrew', 'שלוש שורות ביוונית ואחת בעברית'),
+    label('ΟΣΤΑ ΤΩΝ ΤΟΥ ΝΕΙΚΑ / ΝΟΡΟΣ ΑΛΕΞΑΝΔΡΕΩΣ / ΠΟΙΗΣΑΝΤΟΣ ΤΑΣ ΘΥΡΑΣ, “bones of the family of Nikanor the Alexandrian, who made the doors”, and below it in Hebrew נקנר אלכסא. The second name may be Alexas, or short for “the Alexandrian”. The letter shapes, with a rounded sigma at the ends of words, are illustrative.', 'שלוש שורות ביוונית: ״עצמות בני ניקנור האלכסנדרוני, שעשה את הדלתות״, ומתחתיהן בעברית: ״נקנר אלכסא״. השם השני יכול להיות אלכסא או קיצור של ״אלכסנדרוני״. צורות האותיות להמחשה.'),
     label('Yoma 38a · Middos 2:3', 'יומא ל״ח ע״א · מדות ב׳, ג׳'), [0.22, 0.12, 0]));
-  const cGr = new Carving(256, 128);
-  cGr.text(['ΝΙΚΑΝΟΡ'], { glyphs: GREEK, rtl: false, margin: 24, aspect: 1.15, pen: 0.36, tracking: 0.9, seed: 89 });
-  const cHe = new Carving(256, 128);
-  cHe.text(['נקנור אלכסא'], { glyphs: SQUARE_HEBREW, rtl: true, margin: 18, aspect: 1.0, pen: 0.42, tracking: 0.8, seed: 91 });
-  const gMesh = mesh(insc, b.carved(cGr, { tone: limestoneTone(stoneTone, 89), groove: [0.38, 0.18, 0.14] }, 2.0), face(0.24, 0.10), [0.362, y0 + 0.22, 0]);
-  gMesh.rotation.y = Math.PI / 2;
-  const hMesh = mesh(insc, b.carved(cHe, { tone: limestoneTone(stoneTone, 91), groove: [0.38, 0.18, 0.14] }, 2.0), face(0.24, 0.10), [0.362, y0 + 0.11, 0]);
-  hMesh.rotation.y = Math.PI / 2;
+  const panel = new Carving(832, 800);
+  panel.text(STUDIO_INSCRIPTIONS.nikanorGreek.map((line) => line.replace(/Σ(?= |$)/g, 'Ϲ')), {
+    glyphs: GREEK, rtl: false, margin: 30, aspect: 1.35, pen: 0.42, tracking: 1.15, leading: 2.6, area: { x: 0, y: 330, w: 832, h: 440 }, seed: 89,
+  });
+  panel.text(STUDIO_INSCRIPTIONS.nikanorHebrew, {
+    glyphs: SQUARE_HEBREW, rtl: true, margin: 30, aspect: 1.1, pen: 0.4, tracking: 1.3, area: { x: 116, y: 80, w: 600, h: 230 }, seed: 91,
+  });
+  const end = mesh(inscription, b.carved(panel, { tone: limestoneTone(stoneTone, 89), groove: [0.24, 0.18, 0.12], feather: true }, 2.2), face(0.27, 0.26), [L / 2 + 0.0008, middle, 0]);
+  end.rotation.y = Math.PI / 2;
 
   const plinth = b.part(partInfo('display_plinth',
     label('Display Plinth', 'כן תצוגה'), label('Studio mount', 'מעמד הסטודיו'),
     label('Slate museum plinth.', 'כן מוזיאלי מצפחה.'), displayAid, [0, 0, 0]));
-  mesh(plinth, slate, ashlar([0.92, y0, 0.48], 0.01, 0, 0, 2), [0, y0 / 2, 0]);
-  return { radius: 0.56, height: 0.52, camera: [0.68, 0.46, 1.12], target: [0.05, 0.22, 0] };
+  mesh(plinth, slate, ashlar([0.94, y0, 0.42], 0.01, 0, 0, 2), [0, y0 / 2, 0]);
+  return { radius: 0.56, height: 0.44, camera: [1.02, 0.46, 0.92], target: [0.06, 0.21, 0] };
 }

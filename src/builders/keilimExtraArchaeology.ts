@@ -23,7 +23,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Carving, KTAV_IVRI, SHILOACH_LINES, clamp01, fbm2, gridded, limestoneTone, noise2, smooth, type GlyphTable, type Look, type RGB } from './stoneCarving';
-export { Carving, FINALS, KTAV_IVRI, clamp01, fbm2, gridded, limestoneTone, noise2, type GlyphTable, type Look, type RGB } from './stoneCarving';
+export { Carving, FINALS, KTAV_IVRI, clamp01, fbm2, gridded, limestoneTone, noise2, type Area, type GlyphTable, type Look, type RGB } from './stoneCarving';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Vec3 } from '../data/dimensions';
 import type { AnimatedEffect } from '../materials/shaders';
@@ -81,8 +81,8 @@ export const BASE_ARCHAEOLOGY_KEILIM_META: Record<BaseArchaeologyKliId, Archaeol
     subtitle: label('Archaeological Context · the fence that non-Jews could not pass', 'הקשר ארכאולוגי · הגדר שנכרים לא עברו אותה'),
     measure: label('Seven lines of Greek · 1935 fragment 49 × 31 × 27 cm', 'שבע שורות ביוונית · שבר 1935 במידות 49 × 31 × 27 ס״מ'),
     summary: label(
-      'A dressed limestone block carries a Greek warning in seven lines: no foreigner may pass the balustrade and enclosure around the Sanctuary, and whoever is caught bears the blame for the death that follows. One complete stone (found 1871, now in Istanbul) and one fractured block (found 1935 by J. H. Iliffe near Lions’ Gate, Rockefeller Museum, exact size 49 × 31 × 27 cm) survive, both in Greek with red-ochre traces in the chiseled lines. Josephus also mentions stones in Latin letters; none has been found.',
-      'גוש אבן גיר מסותת נושא אזהרה ביוונית בשבע שורות: לא ייכנס נכרי פנימה מן הגדר והסורג שסביב המקדש, ומי שייתפס — דמו בראשו על המוות שיבוא אחריו. נשתמרו אבן שלמה אחת (נמצאה בשנת 1871, כיום באיסטנבול) ושבר אחד שנמצא בשנת 1935 ליד שער האריות במידות מדויקות של 49 × 31 × 27 ס״מ (מוזיאון רוקפלר). בשני הגושים נותרו שרידי צבע אוכרה אדמדם בחריצי האותיות. יוסף בן מתתיהו מזכיר גם אבנים בכתב רומי, ואף אחת מהן לא נמצאה.',
+      'A dressed limestone block carries a Greek warning in seven lines: no foreigner may pass the balustrade and enclosure around the Sanctuary, and whoever is caught bears the blame for the death that follows. One complete stone (found 1871, now in Istanbul) and one fractured block (found 1935 by J. H. Iliffe near Lions’ Gate, now in the Israel Museum, IAA 1936-989, 49 × 31 × 27 cm) survive, both in Greek. Parts of six lines can be read on the fragment, with traces of red paint in the letters. Josephus also mentions stones in Latin letters; none has been found.',
+      'גוש אבן גיר מסותת נושא אזהרה ביוונית בשבע שורות: לא ייכנס נכרי פנימה מן הגדר והסורג שסביב המקדש, ומי שייתפס — דמו בראשו על המוות שיבוא אחריו. נשתמרו אבן שלמה אחת (נמצאה בשנת 1871, כיום באיסטנבול) ושבר אחד שנמצא בשנת 1935 ליד שער האריות, 49 × 31 × 27 ס״מ (כיום במוזיאון ישראל, רשות העתיקות 1936-989). שתי הכתובות ביוונית. בשבר אפשר לקרוא חלקים משש שורות, ובאותיותיו שרידי צבע אדום. יוסף בן מתתיהו מזכיר גם אבנים בכתב רומי, ואף אחת מהן לא נמצאה.',
     ),
     citation: soregCitation,
   },
@@ -393,11 +393,14 @@ export class ArchaeologyBuild {
   carved(carving: Carving, look: Look, bumpScale = 2.4): THREE.MeshStandardMaterial {
     const { map, bump } = carving.textures(look);
     this.ownedTextures.push(map, bump);
-    return this.std({
+    const material = this.std({
       map, bumpMap: bump, bumpScale, roughness: look.roughness ?? 0.86, metalness: look.metalness ?? 0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       ...(look.feather ? { transparent: true, depthWrite: false } : {}),
     });
+    // What the face says travels with it, so that a check can read the finished model.
+    if (carving.inscription.length) material.userData.inscription = [...carving.inscription];
+    return material;
   }
 
   part(info: KliPartInfo): THREE.Group {
@@ -432,13 +435,17 @@ export class ArchaeologyBuild {
 // Procedural inscriptions
 // ---------------------------------------------------------------------------
 
-/** Greek capitals, copied from the Soreg stone texture in templeEras.ts. */
+/** Greek capitals, copied from the Soreg stone texture in templeEras.ts, with the rounded (lunate) sigma as `Ϲ`. */
 export const GREEK: GlyphTable = {
   Α: '0 0 2 6 4 0|.7 2 3.3 2', Β: '0 0 0 6 2.6 6 3.4 5.2 3.4 3.8 2.6 3 0 3|2.6 3 3.8 2.2 3.8 .8 2.8 0 0 0', Γ: '0 0 0 6 3.6 6', Δ: '0 0 2 6 4 0 0 0', Ε: '3.6 0 0 0 0 6 3.6 6|0 3 3 3',
   Η: '0 0 0 6|4 0 4 6|0 3 4 3', Θ: '1.2 0 0 1.4 0 4.6 1.2 6 2.8 6 4 4.6 4 1.4 2.8 0 1.2 0|1.2 3 2.8 3', Ι: '2 0 2 6', Κ: '0 0 0 6|3.8 6 0 2.6|1.3 3.7 4 0', Λ: '0 0 2 6 4 0', Μ: '0 0 .4 6 2 2.4 3.6 6 4 0',
   Ν: '0 0 0 6 4 0 4 6', Ξ: '0 6 4 6|.6 3 3.4 3|0 0 4 0', Ο: '1.2 0 0 1.4 0 4.6 1.2 6 2.8 6 4 4.6 4 1.4 2.8 0 1.2 0', Π: '0 0 0 6 4 6 4 0', Ρ: '0 0 0 6 2.8 6 3.8 5.2 3.8 3.7 2.8 2.9 0 2.9', Σ: '3.8 6 .2 6 2.2 3 .2 0 3.8 0',
   Τ: '0 6 4 6|2 6 2 0', Υ: '0 6 2 3 4 6|2 3 2 0', Φ: '2 6.4 2 -.4|1.2 1.2 .2 2.2 .2 3.8 1.2 4.8 2.8 4.8 3.8 3.8 3.8 2.2 2.8 1.2 1.2 1.2', Ω: '0 0 1.2 0 0 2.4 0 4.6 1.2 6 2.8 6 4 4.6 4 2.4 2.8 0 4 0',
+  Ϲ: '3.6 5.1 2.7 6 1.2 6 0 4.6 0 1.4 1.2 0 2.7 0 3.6 0.9',
 };
+
+/** The letters that can be read on the 1935 fragment, line by line. The nu that opens the second line is damaged. */
+export const SOREG_FRAGMENT_LINES: readonly string[] = ['ΘΕΝΑ ΑΛΛ', 'ΝΤΟΣ ΤΟΥ Π', 'ΤΟΥ ΚΑΙ', 'ΗΦΘΗ ΑΥ', 'ΙΑ ΤΟ ΕΞ', 'ΘΑΝΑΤ'];
 
 /** The seven lines of the complete warning stone, copied from templeEras.ts. */
 const GREEK_WARNING_LINES: readonly string[] = ['ΜΗΘΕΝΑΑΛΛΟΓΕΝΗΕΙΣΠΟ', 'ΡΕΥΕΣΘΑΙΕΝΤΟΣΤΟΥΠΕ', 'ΡΙΤΟΙΕΡΟΝΤΡΥΦΑΚΤΟΥΚΑΙ', 'ΠΕΡΙΒΟΛΟΥΟΣΔΑΝΛΗ', 'ΦΘΗΕΑΥΤΩΙΑΙΤΙΟΣΕΣ', 'ΤΑΙΔΙΑΤΟΕΞΑΚΟΛΟΥ', 'ΘΕΙΝΘΑΝΑΤΟΝ'];
@@ -527,100 +534,58 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
   mesh(text, inscribed, face(fieldW, fieldW * (carving.h / carving.w)), [0, y0 + SOREG.h / 2, front + SOREG.boss + 0.0015]);
 
   const fragment = b.part(partInfo('iliffe_fragment',
-    label('Fragment Found in 1935 (IAA 1936-989)', 'השבר שנמצא בשנת 1935'),
-    label('Exact 49 × 31 × 27 cm · Rockefeller Museum', 'מידות מדויקות 49 × 31 × 27 ס״מ · מוזיאון רוקפלר'),
-    label('A fractured right-side block of a second warning stone, excavated in 1935 by J. H. Iliffe near Lions’ Gate (IAA 1936-989, Rockefeller Museum). Modeled to exact documented dimensions (49 cm wide × 31 cm high × 27 cm thick) with weathered meleke limestone and five recessed chiseled warning lines retaining burnt-ochre pigment traces.',
-      'גוש שבור מימין של אבן אזהרה שנייה, שנמצא בשנת 1935 סמוך לשער האריות (מוזיאון רוקפלר). בנוי במידותיו המתועדות המדויקות (49 ס״מ רוחב × 31 ס״מ גובה × 27 ס״מ עובי) מאבן גיר מלוטשת ובלויה עם חמישה חריצים אופקיים מסותתים הנושאים שרידי צבע אוכרה אדמדם.'),
+    label('Fragment Found in 1935 (IAA 1936-989)', 'השבר שנמצא בשנת 1935 (רשות העתיקות 1936-989)'),
+    label('49 × 31 × 27 cm · six broken lines · Israel Museum', '49 × 31 × 27 ס״מ · שש שורות שבורות · מוזיאון ישראל'),
+    label('A fractured, weathered block of a second warning stone, found in 1935 by J. H. Iliffe near Lions’ Gate and now in the Israel Museum. Parts of six Greek lines can be read, with traces of the red paint that once filled the letters. The first letter of the second line is damaged. The outline of the break and the spacing of the lines are illustrative.',
+      'גוש שבור ובלוי של אבן אזהרה שנייה, שנמצא בשנת 1935 סמוך לשער האריות ושמור כיום במוזיאון ישראל. אפשר לקרוא בו חלקים משש שורות ביוונית, ובאותיות שרידים מן הצבע האדום שמילא אותן. האות הראשונה בשורה השנייה פגומה. קו השבר והמרווח בין השורות להמחשה.'),
     soregCitation, [0.34, 0.12, 0.28]));
   {
     const fragStone = b.stone(0xd6c8ae, 0.86);
-    // Exact 0.49 m × 0.31 m × 0.27 m fractured limestone block with 7-vertex jagged contour.
+    // The published block is 49 cm high, 27 cm wide and 31 cm deep. It keeps the first line, so its top is whole;
+    // both sides and the foot, with the seventh line, are broken away.
+    const [bevel, depth] = [0.008, 0.31];
     const outline = [
-      [-0.245, -0.155],
-      [-0.08, -0.145],
-      [0.14, -0.155],
-      [0.245, -0.12],
-      [0.245, 0.155],
-      [-0.175, 0.155],
-      [-0.245, 0.045],
+      [-0.127, -0.206],
+      [-0.052, -0.237],
+      [0.044, -0.224],
+      [0.127, -0.19],
+      [0.119, -0.02],
+      [0.127, 0.11],
+      [0.121, 0.237],
+      [-0.112, 0.237],
+      [-0.127, 0.1],
+      [-0.118, -0.06],
     ] as const;
     const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-    const body = new THREE.ExtrudeGeometry(shape, { depth: 0.27, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 8 });
-    weather(body, 0.005, 14, 31, (_x, _y, z) => (z > 0.25 ? 0 : 1));
-    const holder = at(fragment, [0.76, SOREG.plinth + 0.205, 0.18]);
-    holder.rotation.set(-0.04, -0.32, 0);
-    mesh(holder, fragStone, body, [0, 0, -0.27]);
+    const body = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 8 });
+    weather(body, 0.004, 14, 31, (_x, _y, z) => (z > 0.27 ? 0 : 1));
+    const holder = at(fragment, [0.72, SOREG.plinth + 0.05 + 0.249, 0.2]);
+    holder.rotation.set(-0.03, -0.26, 0);
+    mesh(holder, fragStone, body, [0, 0, bevel - depth]);
 
-    // Five clean horizontal recessed chiseled lines with faint burnt-ochre pigment wash (#7a3324).
-    let fragFaceMat: THREE.Material = fragStone;
-    if (typeof document !== 'undefined') {
-      const cw = 512, ch = 320;
-      const colorCanvas = document.createElement('canvas');
-      colorCanvas.width = cw;
-      colorCanvas.height = ch;
-      const ctx = colorCanvas.getContext('2d')!;
-      ctx.fillStyle = '#d6c8ae';
-      ctx.fillRect(0, 0, cw, ch);
-
-      const bumpCanvas = document.createElement('canvas');
-      bumpCanvas.width = cw;
-      bumpCanvas.height = ch;
-      const bctx = bumpCanvas.getContext('2d')!;
-      bctx.fillStyle = '#d8d8d8';
-      bctx.fillRect(0, 0, cw, ch);
-
-      // Subtle limestone mottling
-      for (let i = 0; i < 420; i++) {
-        const px = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * cw;
-        const py = (Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1 * ch;
-        const r = 4 + (i % 14);
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(182, 166, 138, 0.14)' : 'rgba(228, 218, 198, 0.16)';
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, tau);
-        ctx.fill();
-      }
-      // Five crisp chiseled horizontal warning grooves with faint ochre residue
-      const rowYs = [62, 114, 166, 218, 270];
-      rowYs.forEach((ry, idx) => {
-        const xStart = idx === 0 ? 110 : idx === 4 ? 140 : 48;
-        const xEnd = 472;
-        ctx.fillStyle = 'rgba(122, 51, 36, 0.48)';
-        ctx.fillRect(xStart, ry - 7, xEnd - xStart, 14);
-        ctx.fillStyle = 'rgba(92, 36, 24, 0.62)';
-        ctx.fillRect(xStart + 2, ry - 3, xEnd - xStart - 4, 6);
-
-        bctx.fillStyle = '#606060';
-        bctx.fillRect(xStart, ry - 7, xEnd - xStart, 14);
-        bctx.fillStyle = '#282828';
-        bctx.fillRect(xStart + 2, ry - 3, xEnd - xStart - 4, 6);
-      });
-      const mapTex = b.ownTexture(new THREE.CanvasTexture(colorCanvas));
-      mapTex.colorSpace = THREE.SRGBColorSpace;
-      mapTex.anisotropy = 4;
-      const bumpTex = b.ownTexture(new THREE.CanvasTexture(bumpCanvas));
-      bumpTex.colorSpace = THREE.NoColorSpace;
-      bumpTex.anisotropy = 4;
-      fragFaceMat = b.std({
-        map: mapTex,
-        bumpMap: bumpTex,
-        bumpScale: 0.012,
-        roughness: 0.86,
-        metalness: 0,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-    }
+    // Every line runs off both edges of the break, so its ends are lost stone.
+    const broken = new Carving(496, 900);
+    const letters = broken.text(SOREG_FRAGMENT_LINES, {
+      glyphs: GREEK, rtl: false, margin: 34, aspect: 1.28, pen: 0.36, tracking: 1.1, ascent: 6.2, descent: 0.4, leading: 3.7,
+      area: { x: 0, y: 90, w: 496, h: 760 },
+    });
+    for (const side of ['left', 'right'] as const) broken.breakAway(letters, side, [0, 1, 2, 3, 4, 5], side === 'left' ? 8 : 41);
+    const nu = letters.find(({ row }) => row === 1)!.box;
+    broken.spall(nu.x - nu.w * 0.5, nu.y - nu.h * 0.1, nu.x + nu.w * 0.45, nu.y + nu.h * 0.75, 23);
+    const fragFaceMat = b.carved(broken, {
+      tone: limestoneTone([0.84, 0.785, 0.683], 19, 0.03),
+      groove: [0.44, 0.36, 0.27], paint: [0.52, 0.17, 0.11], loss: [0.74, 0.67, 0.55],
+    });
     const facePiece = new THREE.ShapeGeometry(shape, 8);
     const position = facePiece.getAttribute('position');
     const uv = facePiece.getAttribute('uv');
     for (let i = 0; i < position.count; i++) {
-      uv.setXY(i, (position.getX(i) + 0.245) / 0.49, (position.getY(i) + 0.155) / 0.31);
+      uv.setXY(i, position.getX(i) / 0.27 + 0.5, position.getY(i) / 0.49 + 0.5);
     }
     uv.needsUpdate = true;
-    mesh(holder, fragFaceMat, facePiece, [0, 0, 0.0095]);
-    // Low museum riser supporting the exact 49 × 31 × 27 cm block
-    mesh(fragment, plinthStone, ashlar([0.52, 0.05, 0.31], 0.008, 0, 0, 2), [0.76, SOREG.plinth + 0.025, 0.18]);
+    mesh(holder, fragFaceMat, facePiece, [0, 0, 0.0008]);
+    // A low museum riser under the block.
+    mesh(fragment, plinthStone, ashlar([0.36, 0.05, 0.4], 0.008, 0, 0, 2), [0.76, SOREG.plinth + 0.025, 0.06]);
   }
 
   const plinth = b.part(partInfo('display_plinth',
