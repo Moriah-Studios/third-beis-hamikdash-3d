@@ -1,18 +1,18 @@
 /**
  * Every chamber of the three Temples in one list: where it stands, how one goes in, its zone of kedushah, its source, and
- * whether a walker can enter it in the model today. Portal culling (`engine/portalCells.ts`, `engine/visibility.ts`), the zones
- * (`kedushahZones.ts`) and the walk-in test (`scripts/test-chambers-step0.mjs`) all read their boxes here.
+ * whether a walker can enter it in the model today. The zones (`kedushahZones.ts`) and the walk-in test
+ * (`scripts/test-chambers-step0.mjs`) read it, and portal culling uses the same boxes.
  *
  * All numbers are amos, in the axes of the model: +x east, +z south, +y up. The Third Temple takes its boxes from `dimensions.ts`.
  * The boxes of the earlier Temples are those that `builders/chambers/*` and `builders/templeEras.ts` build.
- * This file goes into the first download, so it holds no names. The names are on the source cards.
+ * It holds no names: those are on the source cards. The boxes that the engine needs at the start are in `chamberPlaces.ts`.
  */
 import {
   BEIS_HACHALIFOS, BINYAN_ACHORAI, CORNER_KITCHENS, GATES, HAR_HABAYIS, KOHANIM_CHAMBERS, LISHKOS_HAKODESH, LISHKOS_RAMCHAL,
   NORTH_GATE_SERVICE, OUTER_CHAMBERS, SANCTUARY, TAIM, type Bounds,
 } from './dimensions'
 import { ERA_LAYOUT, EZRA_MOKED_ROOMS, MOKED_TURN, type TempleEraId } from './eraLayout'
-import { HERODIAN_AMOS } from './herodianMount'
+import { MATMONIYOS, MOKED, MOKED_TADI } from './chamberPlaces'
 import type { CertaintyLevel } from './certaintyLevels'
 import type { ShittahOptions } from './shittahDefaults'
 
@@ -87,13 +87,6 @@ const house = lv.ulam
 /** The Kodesh ends at the inner face of the wall of the Azarah. North of this line Beis HaMoked is Chol (Middos 1:6). */
 const kodesh = -half
 
-const [tadiX, tadiZ] = HERODIAN_AMOS.tadi
-/** The way out of the passage under Beis HaMoked through the Tadi Gate (Middos 1:9). The last eight treads climb above the level vault. */
-export const MOKED_TADI = {
-  x: tadiX, end: tadiZ + 2, stairStart: tadiZ + 10, bend: -246, floor: -8.55, half: 1.8,
-  steps: 8, tread: 0.9, rise: 0.65,
-} as const
-
 /**
  * Where the watch slept in Beis HaMoked. The elders of the Beis Av slept on the stone ledges with the keys in their hands, and each young
  * Kohen had his bedding on the ground (Tamid 1:1). "They do not sleep on beds" (Beis HaBechirah 8:6), so the model builds no bed frames.
@@ -136,8 +129,6 @@ const taimOn = (y0: number, y1: number): ChamberRoom[] => [
 ]
 const courtSheni = box([az.x0, az.x1], [court, court + 12], [-half, half])
 const nashimSheni = box([nz.x0, nz.x1], [lv.nashim, lv.nashim + 12], [-half, half])
-/** Kept with `MATMONIYOS_BOUNDS` in builders/matmoniyosCutaway.ts. */
-const matmoniyos = box([-130.6, -109.5], [-12.4, -5.6], [-6.8, 13.5])
 const upperRoom = (x: readonly [number, number], s: number, y1: number, top: number): ChamberRoom =>
   room(box(x, [court + 21.3, y1], across(s, half - 8, half)), null, { zone: 'azarah_upper_rooms', zoneY: [court + 21.3, top] })
 /** From this height up, a roof over the Azarah is no longer level with its ground (Beis HaBechirah 6:7). */
@@ -146,8 +137,8 @@ const roofs = court + 12
 const SHENI: readonly Chamber[] = [
   row('bayis_sheni', 'A1.1', 'sheni-moked', [
     // The northern half is Chol and opens to the Chel. The southern half is Kodesh and opens to the Azarah.
-    room(box([-89.8, -70.2], [16.05, 49], [-77.2, kodesh]), [-80, 16.05, kodesh], { zone: 'cheil' }),
-    room(box([-89.8, -70.2], [16.05, 49], [kodesh, -59.2]), [-80, 16.05, -59.2], { zone: 'ezras_kohanim' }),
+    room({ ...MOKED.hall, z: [MOKED.hall.z[0], kodesh] }, [-80, 16.05, kodesh], { zone: 'cheil' }),
+    room({ ...MOKED.hall, z: [kodesh, MOKED.hall.z[1]] }, [-80, 16.05, -59.2], { zone: 'ezras_kohanim' }),
   ], 'cheil', 'avodah_guards', 'explicit', true),
   // The keys lie in the southern half, under a marble slab one amah square (Middos 1:8-9).
   row('bayis_sheni', 'A1.2', 'sheni-moked-keys', [room(box([-84.5, -83.5], [16.05, 17.1], [-69.3, -68.3]), [-84, 16.05, -67.9])], 'cheil', 'avodah_guards', 'explicit', true),
@@ -157,27 +148,18 @@ const SHENI: readonly Chamber[] = [
   moked('A1.6', 'sheni-moked-lechem-hapanim', [-75, -70.2], false, 'sacred_craftsmen_avtinas_garmu'),
   // The Bartenura (Middos 1:6) has the seals in the room of the altar stones.
   moked('A1.7', 'sheni-moked-chosamos', [-75, -70.2], true, 'nesachim_chosamos_rite'),
-  row('bayis_sheni', 'A1.8', 'sheni-moked-mesibah', [
-    ...MOKED_TURN.holes.map(([west, east, north, south], i) => room(
-      box([west, east], [i ? 2.85 : MOKED_TURN.landing, i ? MOKED_TURN.soffit : 23], [north, south]), i ? null : [-87.4, court + 0.05, -71.2])),
-    room(box([-86.2, -73], [2.85, 14.8], [-79, -76.4])),
-    room(box([-73, -70.4], [2.85, 8.8], [-79, -73.6])),
-    room(box([-91, -73], [-8.55, 8.8], [-76.2, -73.6])),
-    room(box([-98, -87.4], [-8.55, -2.2], [-99.6, -96]), null, { zone: 'har_habayis' }),
-  ], 'cheil', 'moked_mikveh_tunnel', 'explicit', true),
-  row('bayis_sheni', 'A1.9', 'sheni-moked-tevilah', [
-    room(box([-108, -96], [-8.55, -2.2], [-106, -92]), [-96, -8.55, -97.8]),
-    room(box([-106.5, -101.5], [-10.55, -8.55], [-101.5, -96.5])),
-  ], 'har_habayis', 'moked_mikveh_tunnel', 'explicit', true),
+  row('bayis_sheni', 'A1.8', 'sheni-moked-mesibah', MOKED.mesibah.map((b, i, all) =>
+    room(b, i ? null : [-87.4, court + 0.05, -71.2], i === all.length - 1 ? { zone: 'har_habayis' } : {})), 'cheil', 'moked_mikveh_tunnel', 'explicit', true),
+  row('bayis_sheni', 'A1.9', 'sheni-moked-tevilah', MOKED.tevilah.map((b, i) => room(b, i ? null : [-96, -8.55, -97.8])), 'har_habayis', 'moked_mikveh_tunnel', 'explicit', true),
   // A closed door meant that someone was inside (Tamid 1:1). The model keeps it closed.
-  row('bayis_sheni', 'A1.10', 'sheni-moked-kisei', [room(box([-106, -103], [-8.55, -2.6], [-109.6, -106]), [-104.5, -8.55, -106])],
+  row('bayis_sheni', 'A1.10', 'sheni-moked-kisei', [room(MOKED.kisei, [-104.5, -8.55, -106])],
     'har_habayis', 'moked_mikveh_tunnel', 'explicit', false),
   // Its northern part passes the line of the five hundred amos of Har HaBayis, under the esplanade of Herod.
   row('bayis_sheni', 'A1.11', 'sheni-moked-tadi', [
-    room(box([-91, -87.4], [-8.55, -2.2], [-249.6, -76.2]), [-89.2, -8.55, -76.2]),
-    room(box([-87.4, tadiX + 1.8], [-8.55, -2.2], [-249.6, -246]), [-87.4, -8.55, -247.8]),
-    room(box([tadiX - 1.8, tadiX + 1.8], [-8.55, -2.2], [tadiZ + 2, -249.6]), [tadiX, -8.55, -249.6], { zone: 'jerusalem' }),
-    room(box([tadiX - 1.8, tadiX + 1.8], [-8.55, 0.5], [MOKED_TADI.end, MOKED_TADI.stairStart]), [tadiX, -3.35, tadiZ + 2], { zone: 'jerusalem' }),
+    room(MOKED.tadi[0], [-89.2, -8.55, -76.2]),
+    room(MOKED.tadi[1], [-87.4, -8.55, -247.8]),
+    room(MOKED.tadi[2], [MOKED_TADI.x, -8.55, -249.6], { zone: 'jerusalem' }),
+    room(MOKED.tadi[3], [MOKED_TADI.x, -3.35, MOKED_TADI.end], { zone: 'jerusalem' }),
   ], 'har_habayis', 'moked_tadi_tunnel', 'explicit', true),
   // Two upper rooms over gates of the Azarah, where the young Kohanim kept watch (Middos 1:5; Tamid 1:1). No stair is built.
   row('bayis_sheni', 'A2.1', 'sheni-avtinas', [upperRoom([-25.6, -14.4], 1, court + 28.3, 46.9)],
@@ -243,7 +225,7 @@ const SHENI: readonly Chamber[] = [
   ], 'aliyah_above_devir', 'sheni_lion_sanctuary', 'explicit', true),
   row('bayis_sheni', 'A9.6', 'sheni-horadas-hamayim', [room(box([-146, -73], [house, taimTop], [27, 30]))], 'ezras_kohanim', 'sheni_lion_sanctuary', 'explicit', false),
   row('bayis_sheni', 'A9.7', 'sheni-shitin', [room(box([-18.2, -13.2], [10.2, 15.5], [13.2, 18]))], 'ezras_kohanim', 'shitin_vault', 'explicit', false),
-  row('bayis_sheni', 'A9.8', 'sheni-matmoniyos', [room(matmoniyos)], 'kodesh_hakodashim', 'aron_habris', 'reconstruction', false),
+  row('bayis_sheni', 'A9.8', 'sheni-matmoniyos', [room(MATMONIYOS)], 'kodesh_hakodashim', 'aron_habris', 'reconstruction', false),
   row('bayis_sheni', 'A9.9', 'sheni-kipin', [room(box([-66, -24], [0, 14.6], [26, 40]))], 'bein_haulam_lamizbeach', 'kipin_undercroft', 'derived', false),
 ]
 
@@ -318,7 +300,7 @@ const SHLISHI: readonly Chamber[] = [
   // No source for a Beis HaMoked in the plan of Yechezkel was found, and none is built.
   unlocated('bayis_shlishi', 'B14', 'shlishi-moked', box([-50, 50], [4, 16], [-50, 50]), 'ezras_kohanim', 'avodah_guards'),
   unlocated('bayis_shlishi', 'B15', 'shlishi-keilim', box([-50, 50], [4, 16], [-50, 50]), 'ezras_kohanim', 'service_vessels_93'),
-  row('bayis_shlishi', 'B16', 'shlishi-matmoniyos', [room(matmoniyos)], 'kodesh_hakodashim', 'aron_habris', 'reconstruction', false),
+  row('bayis_shlishi', 'B16', 'shlishi-matmoniyos', [room(MATMONIYOS)], 'kodesh_hakodashim', 'aron_habris', 'reconstruction', false),
 ]
 
 // ---------------------------------------------------------------------------
@@ -340,7 +322,7 @@ const RISHON: readonly Chamber[] = [
   unlocated('bayis_rishon', 'C5', 'rishon-inner-treasuries', inCourtOfShlomo, 'ezras_kohanim', 'rishon_sanctuary_yatzia'),
   // "They lodged round the House of G-d" (I Divrei HaYamim 9:27).
   unlocated('bayis_rishon', 'C6', 'rishon-gatekeepers', mountOfShlomo, 'har_habayis', 'avodah_guards'),
-  row('bayis_rishon', 'C7', 'rishon-matmoniyos', [room(matmoniyos)], 'kodesh_hakodashim', 'aron_habris', 'reconstruction', false),
+  row('bayis_rishon', 'C7', 'rishon-matmoniyos', [room(MATMONIYOS)], 'kodesh_hakodashim', 'aron_habris', 'reconstruction', false),
 ]
 
 export const CHAMBERS: readonly Chamber[] = [...SHENI, ...EZRA, ...SHLISHI, ...RISHON]

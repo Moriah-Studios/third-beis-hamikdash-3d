@@ -10,6 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +49,7 @@ if (asked) {
 
 const started = performance.now();
 const queue = PARTS.map((part) => part.startsWith('planes:')
-  // The audit counts faces that share a plane in everything the era draws, with the default readings. The ceiling is 0.
+  // The audit counts faces that share a plane in everything the era draws. Its exit code speaks for the default readings only, so what another reading adds is looked for in its report.
   ? { part, args: [resolve(ROOT, 'scripts/audit-coplanar.mjs'), `--era=${part.slice(7)}`] }
   : { part, args: [SELF, `--part=${part}`] });
 const failed = [];
@@ -61,9 +62,10 @@ await Promise.all(Array.from({ length: Math.min(4, Math.max(1, availableParallel
       for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { said += chunk; });
       child.on('close', (status) => done([status, said]));
     });
-    if (code !== 0) failed.push(part);
-    if (!part.startsWith('planes:') || code !== 0) process.stdout.write(text);
-    else console.log(`  PASS  ${part.slice(7)}: no two faces share a plane`);
+    const bad = code !== 0 || (part.startsWith('planes:') && text.includes('one Shittah reading adds'));
+    if (bad) failed.push(part);
+    if (!part.startsWith('planes:') || bad) process.stdout.write(text);
+    else console.log(`  PASS  ${part.slice(7)}: no two faces share a plane, in the default readings and in each other one`);
   }
 }));
 console.log(`${failed.length ? `FAILED: ${failed.join(', ')}` : 'All parts passed'} in ${((performance.now() - started) / 1000).toFixed(1)} s`);
@@ -138,6 +140,15 @@ async function checkData({ load, check }) {
       assert.ok(ERAS.includes(row.era) && row.kedushahZone && typeof row.expectedWalkable === 'boolean', `${row.id}: a field is missing`);
       for (const { box } of [row, ...row.rooms]) for (const axis of ['x', 'y', 'z']) assert.ok(box[axis][0] < box[axis][1], `${row.id}: the box has no size along ${axis}`);
       if (row.located && row.expectedWalkable) assert.ok(row.id === 'sheni-levite-posts' || row.rooms.some(({ door }) => door), `${row.id}: a room that one can enter has no door`);
+    }
+  });
+  // `chamberCatalog.ts` is long, and the first download has a limit. The engine takes its boxes from `chamberPlaces.ts`.
+  await check('the engine and the catalog share their boxes, and nothing that starts with the page imports the catalog', async () => {
+    const { MOKED } = await load('data/chamberPlaces');
+    assert.deepEqual(chamber('sheni-moked-tevilah-stair').box, MOKED.stair);
+    assert.deepEqual(chamber('sheni-moked').box, MOKED.hall);
+    for (const file of ['src/engine/portalCells.ts', 'src/engine/visibility.ts', 'src/data/chamberPlaces.ts']) {
+      assert.doesNotMatch(readFileSync(resolve(ROOT, file), 'utf8'), /from '[^']*\/(?:chamberCatalog|kedushahZones)'/, file);
     }
   });
   await check('the app gives each chamber the zone that the catalog names', () => {
@@ -295,6 +306,39 @@ async function checkMount({ load, check }) {
       for (const material of kept) material.dispose();
     });
   }
+  await check('in the finished era, no mesh holds both the open stairs and the tunnel of a Huldah Gate', async () => {
+    const { buildTempleEras } = await load('builders/templeEras');
+    const { createMaterialLibrary } = await load('materials/textures');
+    const materials = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+    const { buildTempleArchitecture } = await load('builders/templeArchitecture');
+    const { buildSacredVessels } = await load('builders/sacredVessels');
+    const third = new THREE.Group().add(buildTempleArchitecture(materials).group, buildSacredVessels(materials).group);
+    const eras = buildTempleEras(materials, [third], { persistentGeometryCache: false });
+    eras.setEra('bayis_sheni');
+    const home = { tunnel: 0, open: 0 };
+    eras.group.traverse((mesh) => {
+      if (!mesh.isMesh || mesh.material.name !== 'huldah-ashlar') return;
+      if (classify(mesh)) home.tunnel += 1;
+      else {
+        home.open += 1;
+        assert.match(mesh.parent.name, /^Huldah (Double|Triple) Gate open stair$/, 'The masonry of the tunnel is merged into the rest of the era');
+      }
+    });
+    assert.deepEqual(home, { tunnel: 2, open: 2 });
+  });
+  await check('the tunnels of the Huldah Gates are drawn for whoever can look down into them from the court, and not for others', async () => {
+    const { PortalVisibilityGraph } = await load('engine/portalCells');
+    const graph = new PortalVisibilityGraph({ era: 'bayis_sheni' });
+    const sees = (gate, ...eye) => {
+      const [x, z] = HERODIAN_WORLD_METERS[gate];
+      return graph.looksIntoHuldah(new THREE.Vector3(...eye), new THREE.Box3(new THREE.Vector3(x - 4, -10, z - 40), new THREE.Vector3(x + 4, -2, z - 10)));
+    };
+    for (const [gate, x] of [['doubleGate', -49], ['tripleGate', 25]]) {
+      for (const eye of [[x, 6, 160], [x, 45, 140], [x + 15, 14, 165]]) assert.ok(sees(gate, ...eye), `${gate}: hidden from ${eye}`);
+      // From the south, from over the hood (30 m up it is just too steep), from beside the stairs, along the paving, and from within the walls of the Azarah and of Ezras Nashim.
+      for (const eye of [[x, 6, 240], [x, 30, 180], [x, 60, 195], [x + 40, 20, 195], [x, 2, 60], [-20, 9.5, -10], [50, 5, 0]]) assert.ok(!sees(gate, ...eye), `${gate}: drawn for ${eye}`);
+    }
+  });
   await check('the ground outside the Herodian wall is as it was before this change', () => {
     for (const [x, z, ...before] of GROUND_BEFORE) {
       const now = [terrainHeightAt(x, z), drawnTerrainHeightAt(x, z, false), drawnTerrainHeightAt(x, z, true)];

@@ -37,7 +37,7 @@ import {
   ULAM,
   type Bounds,
 } from '../data/dimensions';
-import { MOKED_TADI, chamber } from '../data/chamberCatalog';
+import { MATMONIYOS, MOKED, MOKED_TADI } from '../data/chamberPlaces';
 import { ERA_LAYOUT, type TempleEraId } from '../data/eraLayout';
 import { huldahCeiling, huldahLayout } from '../builders/huldahInteriors';
 import { EZRAS_NASHIM_THIRD } from '../specs/shittos';
@@ -105,16 +105,9 @@ const TRAKSIN_INNER_X = -113.95;
 const TRAKSIN_CLEAR_EDGE = 6.2;
 const TRAKSIN_GATHER = 0.27;
 
-/** Subterranean Matmoniyos vault bounds in amos (matches `MATMONIYOS_BOUNDS`). */
-const MATMONIYOS_AMOS: Bounds = chamber('sheni-matmoniyos').box;
-
 // The Moked hall, winding stairs, mikveh and Tadi legs, each with its own box. Their enclosing AABB also contains
 // courtyards and the Heichal. The hall comes first: its shell reaches up over the dome.
-const MOKED_AMOS: readonly Bounds[] = [
-  chamber('sheni-moked').box,
-  ...['sheni-moked-mesibah', 'sheni-moked-tevilah', 'sheni-moked-kisei', 'sheni-moked-tadi']
-    .flatMap((id) => chamber(id).rooms.map((room) => room.box)),
-];
+const MOKED_AMOS: readonly Bounds[] = [MOKED.hall, ...MOKED.mesibah, ...MOKED.tevilah, MOKED.kisei, ...MOKED.tadi];
 
 interface Tunnel {
   layout: ReturnType<typeof huldahLayout>;
@@ -124,8 +117,8 @@ interface Tunnel {
   exit: PortalEdge;
 }
 
-/** From how far, in metres, and how steeply (rise over run) one still sees into the tunnel of a Huldah Gate from the court. */
-const HULDAH_MOUTH = { reach: 250, steepest: Math.tan(THREE.MathUtils.degToRad(55)) } as const;
+/** From how far and how steeply (rise over run) one still sees into the tunnel of a Huldah Gate from the court, and the length of the hood before it. In metres. */
+const HULDAH_MOUTH = { reach: 250, steepest: Math.tan(THREE.MathUtils.degToRad(55)), hood: 18.4 * AMAH } as const;
 
 const OPEN_CELLS = cellBit(CELL_EXTERIOR_MOUNT) | cellBit(CELL_HAR_HABAYIS)
   | cellBit(CELL_EZRAS_NASHIM) | cellBit(CELL_AZARAH);
@@ -456,7 +449,7 @@ export class PortalVisibilityGraph {
     this.tunnels.length = this.moked.length = this.mokedShells.length = this.portalBounds.length = 0;
     this.lowCourt.makeEmpty();
     this.vault.makeEmpty();
-    if (era !== 'mishkan' && era !== 'shiloh' && era !== 'givon') this.vault.copy(amosBoxToWorld(MATMONIYOS_AMOS, s));
+    if (era !== 'mishkan' && era !== 'shiloh' && era !== 'givon') this.vault.copy(amosBoxToWorld(MATMONIYOS, s));
     const matmoniyosBox = this.vault.clone();
     if (era === 'bayis_sheni') for (const b of MOKED_AMOS) {
       const box = amosBoxToWorld(b, s);
@@ -909,15 +902,24 @@ export class PortalVisibilityGraph {
   }
 
   /**
-   * Whether an eye above the court looks down one of the open stairs of the Huldah Gates into the tunnel in `box`. The eye stands north
-   * of the mouth, and low enough to see in under its vault: the lip of the hood over the stairs hides all that is steeper.
+   * Whether an eye above the court sees down one of the open stairs of the Huldah Gates into the tunnel in `box`. Its line of sight goes
+   * over the head of the stairs, through the open north end of the hood, and in under the edge of the court.
    */
   looksIntoHuldah(eye: THREE.Vector3, box: THREE.Box3): boolean {
-    for (const { layout: { shaft, profile }, inverse, shell } of this.tunnels) {
+    // The walls of the two inner courts stand between.
+    for (const id of [CELL_AZARAH, CELL_EZRAS_NASHIM] as const) {
+      const { bounds, wallTopMeters } = this.cells[id]!;
+      if (eye.y < wallTopMeters && bounds.containsPoint(eye)) return false;
+    }
+    for (const { layout: { shaft, exit, exitY, deckBase, half, profile }, inverse, shell } of this.tunnels) {
       if (!shell.intersectsBox(box)) continue;
-      const { y, z } = this.mouthEye.copy(eye).applyMatrix4(inverse);
+      const { x, y, z } = this.mouthEye.copy(eye).applyMatrix4(inverse);
       const away = shaft - z;
-      if (away > 0 && away < HULDAH_MOUTH.reach && y - profile(shaft) < away * HULDAH_MOUTH.steepest) return true;
+      if (away <= HULDAH_MOUTH.hood || away > HULDAH_MOUTH.reach) continue;
+      // Too steep, and the hood hides the mouth. Too flat, and the court before the stairs hides it.
+      if (y - profile(shaft) > away * HULDAH_MOUTH.steepest || (y - deckBase) * (shaft - exit) < (exitY - deckBase) * away) continue;
+      // Between the side walls, at the end of the hood and at the mouth.
+      if (Math.abs(x) - half < 2 * half * (away / HULDAH_MOUTH.hood - 1)) return true;
     }
     return false;
   }

@@ -21,7 +21,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { chamber } from '../data/chamberCatalog';
+import { MOKED } from '../data/chamberPlaces';
 import { ALL_CELLS_MASK, CELL_HULDAH_TUNNELS, CELL_MATMONIYOS_MOKED, PortalVisibilityGraph, cellBit } from './portalCells';
 import { weldIndexedGeometry } from './indexedGeometry';
 import { bindAnimation, unbindAnimation } from '../materials/shaders';
@@ -494,7 +494,7 @@ const MOUNT = new THREE.Box3(new THREE.Vector3(-124, -2, -124), new THREE.Vector
 /** Light and sight reach a little past the edge of an opening. */
 const OPENING_SLACK = amah(0.6);
 /** The room of Beis HaMoked with the open stair down to the Tevilah: the one place from which its tunnels are seen from above. */
-const MOKED_STAIR = (({ x, z }) => ({ x: (x[0] + x[1]) / 2, z: (z[0] + z[1]) / 2 }))(chamber('sheni-moked-tevilah-stair').box);
+const MOKED_STAIR = (({ x, z }) => ({ x: (x[0] + x[1]) / 2, z: (z[0] + z[1]) / 2 }))(MOKED.stair);
 
 // ---------------------------------------------------------------------------
 // The amah standard. The Temple is drawn at `scale` about the Even HaShtiyah

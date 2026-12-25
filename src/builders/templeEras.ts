@@ -1238,6 +1238,8 @@ function coalesceStaticSolids(
       if ((child as THREE.LOD).isLOD) continue;
       if ((child as THREE.InstancedMesh).isInstancedMesh || (child as THREE.SkinnedMesh).isSkinnedMesh) continue;
       if (child instanceof THREE.Group) {
+        // Their tunnels are hidden from above and their open stairs are not (`classifySubterranean`), so the two may not become one mesh.
+        if (child.name === 'Huldah Double Gate interior' || child.name === 'Huldah Triple Gate interior') continue;
         const isShared = !!child.userData.__eraShared;
         if (isShared && !STATIC_COPY_STANDS.has(child.name)) continue;
         collect(child, inSharedCopy || isShared);
@@ -9695,8 +9697,7 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   const gateOpts = { cheeks: true, jambMaterial: m.limestone } as const;
   gateSteps(new Face(k, [246.5, 0, 0], EAST), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts);
   // The gate over the stairs in the south. The Levi'im drew lots for gates on all four sides, and the south fell to Oved Edom, with the storehouses
-  // (Beis HaAsuppim) to his sons (I Divrei HaYamim 26:14-18). The king's house lay on this side (Yechezkel 43:8 with Rashi), and they brought Yoash down
-  // to it by the gate of the runners (II Melachim 11:19). No verse gives the form or the size of the gate, so it follows that of the great court.
+  // (Beis HaAsuppim) to his sons (I Divrei HaYamim 26:14-18). They brought Yoash down to the king's house by the gate of the runners (II Melachim 11:19). No verse gives the form or the size of the gate, so it follows that of the great court.
   // Its piers stand 0.03 before the ends of the wall and the cheeks of the stairs, and take the place of the low jambs of the other three.
   gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts, false);
   courtGate(w, 246.5, 249.5, 0.03, RISHON_SOUTH_GATE.half - 0.03, RISHON_SOUTH_GATE.high, new SouthwardKit(k), m.cedar);

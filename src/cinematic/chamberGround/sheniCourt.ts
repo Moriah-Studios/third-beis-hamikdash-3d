@@ -5,7 +5,8 @@
  * The solids come from `flythrough.ts`, which imports this file. So use its helpers only within functions, never while the module loads.
  */
 import * as THREE from 'three';
-import { MOKED_BEDDING, MOKED_TADI } from '../../data/chamberCatalog';
+import { MOKED_BEDDING } from '../../data/chamberCatalog';
+import { MOKED_TADI } from '../../data/chamberPlaces';
 import type { Bounds, Span } from '../../data/dimensions';
 import { EZRA_MOKED_ROOMS, MOKED_TURN } from '../../data/eraLayout';
 import { ERA_LAYOUT } from '../../data/eras';
