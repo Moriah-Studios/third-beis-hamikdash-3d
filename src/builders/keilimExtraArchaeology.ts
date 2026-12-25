@@ -1090,7 +1090,7 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
 function buildMagdalaStone(b: ArchaeologyBuild): Layout {
   const stone = b.stone(0xd9cab0);
   const raised = b.stone(0xe7d7b8);
-  const field = b.stone(0xd2c2a3);
+  const field = b.stone(0xd5c5a6);
   const find = label('Migdal · 2009', 'מגדל · 2009');
   const body = b.part(partInfo('block', label('Limestone block', 'גוש אבן גיר'),
     ARCHAEOLOGY_KEILIM_META.magdala_stone_studio.measure,

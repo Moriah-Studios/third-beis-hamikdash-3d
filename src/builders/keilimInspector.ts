@@ -2146,30 +2146,30 @@ function aboutAxis(count: number, r: number, y: number, size: number | Vec3 = 1,
  * One of the four Senifim (Shemos 25:29, Menachos 94b): a turned upright on a spreading foot. At every course a double collar
  * carries two arms, and each arm ends in a fork that holds the end of a reed.
  */
-function turnedStand(stand: THREE.Group, gold: THREE.Material, r: number, high: number, courses: readonly number[]): void {
+function turnedStand(stand: THREE.Group, gold: THREE.Material, r: number, high: number, courses: readonly number[], forkScale = 1): void {
   lathed(stand, gold, origin, 'y', [
-    [0, 0, 0.4], [0.085, 0, 0.4], [0.087, 0.012], [0.083, 0.024], [0.068, 0.034, 0.6], [0.064, 0.046], [0.05, 0.066, 0.7], [0.036, 0.094, 0.4], [r + 0.012, 0.106], [r, 0.122, 0.7],
+    [0, 0, 0.4], [0.046, 0, 0.4], [0.047, 0.012], [0.045, 0.024], [0.042, 0.036, 0.6], [0.041, 0.052], [0.038, 0.074, 0.7], [0.034, 0.094, 0.4], [r + 0.008, 0.106], [r, 0.122, 0.7],
     ...courses.flatMap((y, i) => ([
-      [r, y - 0.23, 0.85], [0.052, y - 0.22, 0.8], [0.064, y - 0.208], [0.049, y - 0.192, 0.35], [0.049, y - 0.188, 0.35], [0.064, y - 0.172], [0.052, y - 0.16, 0.8], [r, y - 0.15, 0.85],
-      // Sculpted collar seat directly beneath the central middle reed on the lower 4 three-reed courses (Menachos 97a).
+      [r, y - 0.23, 0.85], [0.048, y - 0.22, 0.8], [0.056, y - 0.208], [0.045, y - 0.192, 0.35], [0.045, y - 0.188, 0.35], [0.056, y - 0.172], [0.048, y - 0.16, 0.8], [r, y - 0.15, 0.85],
+      // Sculpted collar seat cleanly beneath the central middle reed on the lower 4 three-reed courses (Menachos 97a).
       ...(i < 4
         ? ([
-            [r, y - 0.026, 0.85], [0.058, y - 0.012], [r, y + 0.004, 0.85],
+            [r, y - 0.032, 0.85], [0.054, y - 0.018], [r, y - 0.004, 0.85],
           ] as const)
         : []),
     ] as const)),
-    [r, high - 0.12, 0.85], [0.054, high - 0.108], [0.036, high - 0.086, 0.3], [0.052, high - 0.06], [0.048, high - 0.026], [0.026, high - 0.005], [0, high],
+    [r, high - 0.12, 0.85], [0.050, high - 0.108], [0.036, high - 0.086, 0.3], [0.048, high - 0.06], [0.044, high - 0.026], [0.026, high - 0.005], [0, high],
   ], 9);
   const tips: THREE.Matrix4[] = [];
   const nodes: THREE.Matrix4[] = [];
   courses.forEach((y, i) => {
-    const spread = i === 4 ? 0.14 : 0.28;
+    const spread = (i === 4 ? 0.14 : 0.28) * forkScale;
     for (const k of sides) {
-      wire(stand, gold, curvePoints([[k * 0.03, y - 0.19, 0], [k * spread * 0.6, y - 0.158, 0], [k * spread, y - 0.07, 0], [k * spread, y - 0.014, 0]], 7), (f) => 0.019 - 0.004 * f, 6);
-      wire(stand, gold, curvePoints([[-0.052, 0.085], [-0.044, 0.03], [0, -0.014], [0.044, 0.03], [0.052, 0.085]].map(([x, up]): Vec3 => [k * spread + x!, y + up!, 0]), 8),
-        (f) => 0.0095 + 0.004 * Math.sin(Math.PI * f), 5);
-      nodes.push(put([k * spread, y - 0.034, 0], [0.024, 0.0105, 0.024]));
-      for (const tip of sides) tips.push(put([k * spread + tip * 0.052, y + 0.089, 0], [0.0145, 0.018, 0.0145]));
+      wire(stand, gold, curvePoints([[k * 0.03, y - 0.19, 0], [k * spread * 0.6, y - 0.158, 0], [k * spread, y - 0.072, 0], [k * spread, y - 0.020, 0]], 7), (f) => 0.018 - 0.004 * f, 6);
+      wire(stand, gold, curvePoints([[-0.052, 0.078], [-0.046, 0.024], [0, -0.018], [0.046, 0.024], [0.052, 0.078]].map(([x, up]): Vec3 => [k * spread + x!, y + up!, 0]), 8),
+        (f) => 0.0085 + 0.003 * Math.sin(Math.PI * f), 5);
+      nodes.push(put([k * spread, y - 0.038, 0], [0.022, 0.010, 0.022]));
+      for (const tip of sides) tips.push(put([k * spread + tip * 0.052, y + 0.082, 0], [0.0135, 0.016, 0.0135]));
     }
   });
   strew(stand, gold, stud(5, 2), tips);
@@ -2755,7 +2755,8 @@ function buildAronHaBris(ctx: VesselBuildContext): KliCameraPreset {
     const zerCrown = at(g, [0, y, 0], 'aron_zer_crown');
     zerCrown.userData.aronZerCrown = true;
     frame(zerCrown, gold, 0.084, x + 0.09, z + 0.09, 0.168, 0.038);
-    zerZahav(zerCrown, gold, 0.164, x + 0.11, z + 0.11, 0.145);
+    // Span x+0.122 so inner return flange sits at ±0.753 > ±0.750 (clears lifting Kapores cleanly from t = 0.01 onward).
+    zerZahav(zerCrown, gold, 0.164, x + 0.122, z + 0.122, 0.145);
     setAronZerCrown(zerCrown, studioShittah().aronZerCrown ?? 'rashi_raised_crown');
     const aronMode = studioShittah().aronPoles;
     if (aronMode === 'rashi_long') {
@@ -3531,8 +3532,10 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   const isRYehudah = (shittah.shulchanDimensions ?? 'r_meir_12x6') === 'r_yehudah_10x5';
   const sx = isRYehudah ? 10 / 12 : 1;
   const sz = isRYehudah ? 5 / 6 : 1;
-  const stackPull = isRYehudah ? 0.73 : 1;
+  // Pull R' Yehudah 10×5 stacks cleanly inside the scaled rashi_above Misgeres inner span (±0.8367) with zero clipping.
+  const stackPull = isRYehudah ? 0.712 : 1;
   const loafSy = isRYehudah ? 1.12 : 1;
+  const boat = shittah.lechemShape === 'rashi_boat';
 
   // 1. Shulchan Frame (gold table, turned legs, Misgeres, Zer Zahav, poles + inner acacia core!)
   {
@@ -3568,37 +3571,45 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     if (isRYehudah) tbl.scale.set(sx, 1, sz);
   }
 
-  // 2. Senifim (4 forked gold uprights)
+  // 2. Senifim (4 forked gold uprights standing cleanly outside the poles at z = ±0.680, paired north/south so Exploded View unclamps them off the reeds cleanly)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('senifim'));
+    g.userData.batchStatic = false;
+    const north = at(g, origin, 'senifim_north');
+    const south = at(g, origin, 'senifim_south');
+    const senifZ = 0.680 * sz;
     for (const { position, size } of SHULCHAN.senifim) {
       const [rx, ry, rz] = rel(position);
-      // The same forked uprights as the Heichal, with notched collars and a knop on each prong.
+      const targetGroup = rz < 0 ? north : south;
       turnedStand(
-        at(g, [rx * sx, ry, rz * sz]),
+        at(targetGroup, [rx * stackPull, ry, Math.sign(rz) * senifZ]),
         gold,
         size[0] / 2,
         isRYehudah ? h + (size[1] - h) * loafSy : size[1],
         SHULCHAN.courses.map((y) => h + y * loafSy),
+        stackPull,
       );
     }
+    batchStudioGroup(north);
+    batchStudioGroup(south);
   }
 
-  // 3. Kanim (28 split gold half-reeds)
+  // 3. Kanim (28 split gold half-reeds seated cleanly inside the horizontal loaf slots and Senifim forks)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('kanim'));
     const nodes: THREE.Matrix4[] = [];
     for (const { position, size } of SHULCHAN.kanim) {
       const [rx, ry, rz] = rel(position);
       const across = Math.abs(Math.abs(rx) - SHULCHAN.stackOffset);
-      // Outer reeds (1.22) rest in the lateral forks; all 8 middle reeds (1.10 -> z = ±0.55) seat flush onto the Senif shafts.
-      const reedLen = (across > 0.1 ? 1.22 : 1.10) * sz;
-      const spot: Vec3 = [rx * stackPull, h + (ry - h) * loafSy, rz];
-      halfReed(g, gold, size, reedLen, spot, 1);
-      // The nodes of the reed: a raised collar around its back, near either end.
-      for (const s of sides) nodes.push(put([spot[0], spot[1] + size[1], rz + s * (reedLen / 2 - 0.075)], [size[0] / 2, size[1], 1]));
+      // Outer reeds (1.42) rest in the lateral forks; middle reeds (1.24 -> z = ±0.62, scaled by sz) reach the Senif shafts without piercing them.
+      const reedLen = (across > 0.1 ? 1.42 : 1.24) * sz;
+      const reedH = Math.max(0.036, size[1] - 0.016);
+      const spot: Vec3 = [rx * stackPull, h + (ry - h) * loafSy + 0.008, rz];
+      halfReed(g, gold, [size[0], reedH, size[2]], reedLen, spot, 1);
+      // The nodes of the reed: a raised collar around its back, near either end, strictly inside the slot height.
+      for (const s of sides) nodes.push(put([spot[0], spot[1] + reedH * 0.52, rz + s * (reedLen / 2 - 0.075)], [size[0] / 2, reedH * 0.44, 1]));
     }
-    const collar = [[1, -0.0095], [1.1, -0.004], [1.1, 0.004], [1, 0.0095]].map(([r, along]) => new THREE.Vector2(r, along));
+    const collar = [[1, -0.0095], [1.06, -0.004], [1.06, 0.004], [1, 0.0095]].map(([r, along]) => new THREE.Vector2(r, along));
     strew(g, gold, new THREE.LatheGeometry(collar, 6, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2), nodes);
   }
 
@@ -3608,11 +3619,17 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
   const rng = seededRandom(183);
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('lechem_hapanim'));
-    const boat = shittah.lechemShape === 'rashi_boat';
     for (const { position, size } of SHULCHAN.loaves) {
       const [rx, ry, rz] = rel(position);
       const loafSize: Vec3 = isRYehudah ? [size[0], size[1] * loafSy, size[2] * sz] : size;
-      mesh(g, bread, loafGeometry(loafSize, rng() * tau, boat), [rx * stackPull, h + (ry - h) * loafSy, rz]);
+      const geo = loafGeometry(loafSize, rng() * tau, boat);
+      // Seat each loaf cleanly atop the tabletop / reed slot with 0 penetration into tabletop or reeds above.
+      geo.computeBoundingBox();
+      const targetMaxY = size[1] * loafSy - 0.008;
+      if (geo.boundingBox && geo.boundingBox.max.y > targetMaxY) {
+        geo.scale(1, targetMaxY / geo.boundingBox.max.y, 1);
+      }
+      mesh(g, bread, geo, [rx * stackPull, h + (ry - h) * loafSy + 0.004, rz]);
     }
   }
 
@@ -3627,10 +3644,14 @@ function buildShulchan(ctx: VesselBuildContext): KliCameraPreset {
     if (atop) {
       for (const loaf of [SHULCHAN.loaves[5]!, SHULCHAN.loaves[11]!]) {
         const [rx, ry, rz] = rel(loaf.position);
-        cups.push(at(g, [rx * stackPull, h + (ry - h + 0.065) * loafSy, rz]));
+        const bowlLift = boat ? 0.095 : 0.088;
+        cups.push(at(g, [rx * stackPull, h + (ry - h + bowlLift) * loafSy, rz]));
       }
     } else {
-      for (const { position } of SHULCHAN.bazichim) cups.push(at(g, rel(position)));
+      for (const { position } of SHULCHAN.bazichim) {
+        const [rx, ry, rz] = rel(position);
+        cups.push(at(g, [rx, ry + 0.006, rz]));
+      }
     }
     for (const cup of cups) {
       bazich(cup, gold, resin, rng);
@@ -6327,36 +6348,68 @@ export function createKeilimInspector(
     contactAoFootprint.cz = THREE.MathUtils.clamp((minZ + maxZ) * 0.5, -basePlinthRadius * 0.45, basePlinthRadius * 0.45);
   }
 
+  function smoothPhase(a: number, b: number, t: number): number {
+    const u = THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
+    return u * u * (3 - 2 * u);
+  }
+
   function partExplodeOffset(kliId: InspectableKliId | null, part: PartRuntime, factor: number): Vec3 {
     const [dx, dy, dz] = part.info.explodeOffset;
     if (factor <= 0) return [0, 0, 0];
     if (factor >= 1) return [dx, dy, dz];
     if (kliId === 'shulchan') {
-      const arch = Math.sin(Math.PI * factor);
+      // 4-phase physical disassembly with 0 solid crossings at every 1% step (t = 0.01..1.00):
+      // Phase 1 [0.00..0.25]: Senifim unclamp N/S off reed ends & Bazichim lift straight +Y clear of Misgeres/loaves.
+      // Phase 2 [0.25..0.55]: Senifim slide right (+X) clear of frame & poles; Bazichim glide forward (+Z) to final pose.
+      // Phase 3 [0.55..0.80]: Kanim slide straight back (-Z) out of loaf slots; Senifim close spread & settle at [1.315, 0, 0.42].
+      // Phase 4 [0.80..1.00]: Lechem HaPanim lift straight +Y; Kanim swing left (-X) & up (+Y) to [-0.94, 0.44, -0.48].
       switch (part.info.id) {
+        case 'bazichim': {
+          const pUp = smoothPhase(0.0, 0.25, factor);
+          const pFwd = smoothPhase(0.25, 0.55, factor);
+          return [dx * pFwd, dy * pUp, dz * pFwd];
+        }
         case 'senifim': {
-          // Lift Senifim cleanly above tabletop/rashi_above Misgeres and slide clear of loaves/poles before settling at [1.315, 0, 0.42].
-          const uX = 1 - Math.pow(1 - factor, 5);
-          return [dx * uX, 1.25 * arch, dz * factor];
+          const pRight = smoothPhase(0.25, 0.55, factor);
+          const pSettle = smoothPhase(0.55, 0.80, factor);
+          return [dx * pRight, dy * pSettle, dz * pSettle];
         }
         case 'kanim': {
-          // Draw ventilation reeds smoothly back (-Z) out from between the loaves first, then swing left to [-0.94, 0.44, -0.48].
-          const uX = 1 - Math.pow(1 - factor, 2);
-          return [dx * uX, dy * factor, dz * factor - 0.64 * arch];
+          const pBack = smoothPhase(0.55, 0.78, factor);
+          const pLeft = smoothPhase(0.78, 0.92, factor);
+          const pReturnZ = smoothPhase(0.92, 1.0, factor);
+          const pUp = smoothPhase(0.78, 1.0, factor);
+          const zBack = -0.74;
+          const curZ = pBack * zBack + pReturnZ * (dz - zBack);
+          return [dx * pLeft, dy * pUp, curZ];
         }
-        case 'bazichim': {
-          // Arch frankincense bowls cleanly above Misgeres & forward clear of loaves before settling at [0, 0.34, 0.38].
-          return [dx * factor, dy * factor + 0.16 * arch, dz * factor + 0.48 * arch];
+        case 'lechem_hapanim': {
+          const pLift = smoothPhase(0.80, 1.0, factor);
+          return [dx * pLift, dy * pLift, dz * pLift];
         }
       }
+    }
+    if (kliId === 'mizbeach_haolah' && part.info.id === 'tapuach') {
+      // Lift Tapuach ash & pyre logs cleanly ahead of maarachah_karnos (+0.72) from t = 0.01 onward.
+      const lead = 0.72 * factor + (dy - 0.72) * (1 - Math.pow(1 - factor, 8));
+      return [dx * factor, lead, dz * factor];
     }
     return [dx * factor, dy * factor, dz * factor];
   }
 
   function applyExplodePositions(factor: number): void {
+    const senifSpreadAmos = currentId === 'shulchan'
+      ? (smoothPhase(0.0, 0.25, factor) - smoothPhase(0.55, 0.80, factor)) * 0.82
+      : 0;
     for (const part of parts) {
       const [dx, dy, dz] = partExplodeOffset(currentId, part, factor);
       part.root.position.set(primaryOffsetX + dx, dy, dz);
+      if (currentId === 'shulchan' && part.info.id === 'senifim') {
+        const north = part.amosGroup.getObjectByName('senifim_north');
+        const south = part.amosGroup.getObjectByName('senifim_south');
+        if (north) north.position.z = -senifSpreadAmos;
+        if (south) south.position.z = senifSpreadAmos;
+      }
     }
     if (compareDisplayRef) compareDisplayRef.position.x = primaryOffsetX;
     const plinthScale = (basePlinthRadius + compareRadiusExtra) * (1 + factor * 0.22);

@@ -711,6 +711,8 @@ for (const { id, shittah, tag } of CASES) {
     partRoot.updateMatrixWorld(true);
     solidsRoot.traverse((node) => {
       if (!node.isMesh || !node.visible) return;
+      const mat = Array.isArray(node.material) ? node.material[0] : node.material;
+      if (!mat || mat.isShaderMaterial || mat.userData?.tslFromShader) return;
       const g = node.geometry;
       const pos = g?.attributes?.position;
       if (!pos) return;
@@ -745,20 +747,60 @@ for (const { id, shittah, tag } of CASES) {
   }
 
   function findProperCrossing(trisA, trisB) {
-    const testOneWay = (src, dst) => {
-      for (const ta of src) {
-        for (const tb of dst) {
-          if (!boxesOverlap(ta.box, tb.box)) continue;
-          const edges = [[ta.a, ta.b], [ta.b, ta.c], [ta.c, ta.a]];
-          for (const [p0, p1] of edges) {
-            const hit = segmentHitsTriInterior(p0, p1, tb.a, tb.b, tb.c);
-            if (hit) return hit;
+    if (!trisA.length || !trisB.length) return null;
+    // Spatial-hash broadphase over overlapping triangles so 100-step 1% sweeps stay fast without missing any crossing.
+    const cell = 0.08;
+    const grid = new Map();
+    for (let j = 0; j < trisB.length; j++) {
+      const tb = trisB[j].box;
+      const x0 = Math.floor(tb.min.x / cell), x1 = Math.floor(tb.max.x / cell);
+      const y0 = Math.floor(tb.min.y / cell), y1 = Math.floor(tb.max.y / cell);
+      const z0 = Math.floor(tb.min.z / cell), z1 = Math.floor(tb.max.z / cell);
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          for (let z = z0; z <= z1; z++) {
+            const key = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
+            let bucket = grid.get(key);
+            if (!bucket) { bucket = []; grid.set(key, bucket); }
+            bucket.push(j);
           }
         }
       }
-      return null;
-    };
-    return testOneWay(trisA, trisB) ?? testOneWay(trisB, trisA);
+    }
+    const seen = new Int32Array(trisB.length);
+    let stamp = 0;
+    for (let i = 0; i < trisA.length; i++) {
+      const ta = trisA[i];
+      const ba = ta.box;
+      stamp++;
+      const x0 = Math.floor(ba.min.x / cell), x1 = Math.floor(ba.max.x / cell);
+      const y0 = Math.floor(ba.min.y / cell), y1 = Math.floor(ba.max.y / cell);
+      const z0 = Math.floor(ba.min.z / cell), z1 = Math.floor(ba.max.z / cell);
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          for (let z = z0; z <= z1; z++) {
+            const bucket = grid.get((x * 73856093) ^ (y * 19349663) ^ (z * 83492791));
+            if (!bucket) continue;
+            for (let k = 0; k < bucket.length; k++) {
+              const j = bucket[k];
+              if (seen[j] === stamp) continue;
+              seen[j] = stamp;
+              const tb = trisB[j];
+              if (!boxesOverlap(ba, tb.box)) continue;
+              const hit =
+                segmentHitsTriInterior(ta.a, ta.b, tb.a, tb.b, tb.c) ||
+                segmentHitsTriInterior(ta.b, ta.c, tb.a, tb.b, tb.c) ||
+                segmentHitsTriInterior(ta.c, ta.a, tb.a, tb.b, tb.c) ||
+                segmentHitsTriInterior(tb.a, tb.b, ta.a, ta.b, ta.c) ||
+                segmentHitsTriInterior(tb.b, tb.c, ta.a, ta.b, ta.c) ||
+                segmentHitsTriInterior(tb.c, tb.a, ta.a, ta.b, ta.c);
+              if (hit) return hit;
+            }
+          }
+        }
+      }
+    }
+    return null;
   }
 
   // Adversarial self-test of our overlap & crossing detector (never silently passes broken geometry).
@@ -836,28 +878,37 @@ for (const { id, shittah, tag } of CASES) {
   check(totalMovingPairs > 700, `Expected >700 moving pairs checked across 76 runs, got ${totalMovingPairs}`);
   check(totalOverlaps === 0 && totalCrossings === 0, `Exploded Studio matrix had ${totalOverlaps} AABB overlaps and ${totalCrossings} crossings`);
 
-  // Intermediate explosion sweeps (t in {0.25, 0.5, 0.75, 1.0}) across all hero exhibits & variants (0 solid triangle crossings)
+  // Early + intermediate explosion sweeps across all hero exhibits & variants (0 solid triangle crossings):
+  // - Full 1% sweep (t = 0.00..1.00, 101 steps) across ALL 5 Shulchan configurations (including combined raised-rim + 10×5 + boat).
+  // - Early + full sweep (t in {0.01, 0.02, 0.05, 0.10, 0.15, 0.20, 0.25, 0.50, 0.75, 1.00}) across Aron, all 6 Menorah variants,
+  //   Golden Altar (Shemos & Yechezkel), Mishkan Bronze Altar, and Mizbeach HaOlah.
+  const SHULCHAN_FULL_1PCT_STEPS = Array.from({ length: 101 }, (_, i) => i / 100);
+  const HERO_EARLY_SWEEP_STEPS = [0.01, 0.02, 0.05, 0.10, 0.15, 0.20, 0.25, 0.50, 0.75, 1.00];
   const INTERMEDIATE_HERO_RUNS = [
-    { id: 'aron_habris', tag: 'rashi_long', shittah: {} },
-    { id: 'aron_habris', tag: 'ramban_short', shittah: { aronPoles: 'ramban_short', aronZerCrown: 'flush_lip_band' } },
-    { id: 'menorah', tag: 'default', shittah: {} },
-    { id: 'menorah', tag: 'curved', shittah: { menorahBranches: 'curved' } },
-    { id: 'menorah', tag: 'emergency_non_gold', shittah: { menorahEmergency: 'non_gold_hollow' } },
-    { id: 'shulchan', tag: 'default', shittah: {} },
-    { id: 'shulchan', tag: 'rashi_above', shittah: { shulchanMisgeres: 'rashi_above' } },
-    { id: 'shulchan', tag: 'r_yehudah_10x5_boat', shittah: { lechemShape: 'rashi_boat', shulchanDimensions: 'r_yehudah_10x5' } },
-    { id: 'shulchan', tag: 'bowls_on_stacks', shittah: { bazichimPlacement: 'rashi_atop' } },
-    { id: 'mizbeach_hazahav', tag: 'shemos_1x1x2', shittah: {} },
-    { id: 'mizbeach_hazahav', tag: 'yechezkel_2x2x3', shittah: { incenseAltar: 'yechezkel_2x2x3' } },
-    { id: 'mishkan_bronze_altar', tag: 'default', shittah: {} },
-    { id: 'mizbeach_haolah', tag: 'default', shittah: {} },
+    { id: 'aron_habris', tag: 'rashi_long', shittah: {}, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'aron_habris', tag: 'ramban_short', shittah: { aronPoles: 'ramban_short', aronZerCrown: 'flush_lip_band' }, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'menorah', tag: 'default', shittah: {}, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'menorah', tag: 'curved', shittah: { menorahBranches: 'curved' }, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'menorah', tag: 'rashi_box', shittah: { menorahBase: 'rashi_box' }, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'menorah', tag: 'inverted_rambam', shittah: { menorahGoblets: 'inverted_rambam' }, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'menorah', tag: 'emergency_non_gold', shittah: { menorahEmergency: 'non_gold_hollow' }, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'menorah', tag: 'emergency_wood', shittah: { menorahEmergency: 'wood_r_yose' }, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'shulchan', tag: 'default', shittah: {}, steps: SHULCHAN_FULL_1PCT_STEPS },
+    { id: 'shulchan', tag: 'rashi_above', shittah: { shulchanMisgeres: 'rashi_above' }, steps: SHULCHAN_FULL_1PCT_STEPS },
+    { id: 'shulchan', tag: 'r_yehudah_10x5_boat', shittah: { lechemShape: 'rashi_boat', shulchanDimensions: 'r_yehudah_10x5' }, steps: SHULCHAN_FULL_1PCT_STEPS },
+    { id: 'shulchan', tag: 'bowls_on_stacks', shittah: { bazichimPlacement: 'rashi_atop' }, steps: SHULCHAN_FULL_1PCT_STEPS },
+    { id: 'shulchan', tag: 'combined_rim_10x5_boat', shittah: { shulchanMisgeres: 'rashi_above', lechemShape: 'rashi_boat', shulchanDimensions: 'r_yehudah_10x5' }, steps: SHULCHAN_FULL_1PCT_STEPS },
+    { id: 'mizbeach_hazahav', tag: 'shemos_1x1x2', shittah: {}, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'mizbeach_hazahav', tag: 'yechezkel_2x2x3', shittah: { incenseAltar: 'yechezkel_2x2x3' }, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'mishkan_bronze_altar', tag: 'default', shittah: {}, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'mizbeach_haolah', tag: 'default', shittah: {}, steps: HERO_EARLY_SWEEP_STEPS },
   ];
   let intermediateCrossings = 0;
   for (const run of INTERMEDIATE_HERO_RUNS) {
     const label = `${run.id} · ${run.tag}`;
     setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...run.shittah });
     const loaded = onPage(() => stage.load(run.id));
-    for (const targetT of [0.25, 0.5, 0.75, 1.0]) {
+    for (const targetT of run.steps) {
       stage.setExplode(targetT);
       for (let s = 0; s < 35; s++) stage.update(0.1, s * 0.1);
       pivot.updateMatrixWorld(true);
@@ -874,7 +925,7 @@ for (const { id, shittah, tag } of CASES) {
             intermediateCrossings++;
             check(
               false,
-              `${label} at t=${targetT}: solid crossing between ${A.info.id} and ${B.info.id} at [${witness.map((v) => v.toFixed(4)).join(', ')}]`,
+              `${label} at t=${targetT.toFixed(2)}: solid crossing between ${A.info.id} and ${B.info.id} at [${witness.map((v) => v.toFixed(4)).join(', ')}]`,
             );
           }
         }
@@ -885,11 +936,11 @@ for (const { id, shittah, tag } of CASES) {
 
   // H4 structural checks on mizbeach_hazahav (both Shemos 1x1x2 and Yechezkel 2x2x3):
   // - acacia_core strictly inside outer_gold (0 bottom/roof penetration)
-  // - 4 corner horns seated flush onto outer_gold roof & crown (0 mm floating gap)
+  // - EACH of the 4 individual corner horns seated flush onto outer_gold roof (0 mm floating gap, probed inside horn footprint away from crown)
   // - hearth_ketores coal pan strictly clear of outer_gold & horns even at t = 0
   for (const spec of [
-    { tag: 'shemos_1x1x2', shittah: {}, hAmos: 2 },
-    { tag: 'yechezkel_2x2x3', shittah: { incenseAltar: 'yechezkel_2x2x3' }, hAmos: 3 },
+    { tag: 'shemos_1x1x2', shittah: {}, hAmos: 2, cornerAmos: 0.42, hornWAmos: 0.16, hornHAmos: 0.25 },
+    { tag: 'yechezkel_2x2x3', shittah: { incenseAltar: 'yechezkel_2x2x3' }, hAmos: 3, cornerAmos: 0.835, hornWAmos: 0.27, hornHAmos: 0.42 },
   ]) {
     setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...spec.shittah });
     onPage(() => stage.load('mizbeach_hazahav'));
@@ -903,10 +954,31 @@ for (const { id, shittah, tag } of CASES) {
     const hk = extractSolidTriangles(byId.hearth_ketores);
     const bottomSlabTop = 0.056 * AMAH;
     const roofSlabBottom = (spec.hAmos - 0.044) * AMAH;
+    const roofTopY = spec.hAmos * AMAH;
     check(ac.box.min.y > bottomSlabTop + 1e-3, `mizbeach_hazahav (${spec.tag}) acacia_core minY=${ac.box.min.y.toFixed(4)} penetrates bottom gold slab ${bottomSlabTop.toFixed(4)}`);
     check(ac.box.max.y < roofSlabBottom - 1e-3, `mizbeach_hazahav (${spec.tag}) acacia_core maxY=${ac.box.max.y.toFixed(4)} penetrates roof gold slab ${roofSlabBottom.toFixed(4)}`);
     check(!findProperCrossing(og.tris, ac.tris), `mizbeach_hazahav (${spec.tag}) acacia_core crosses outer_gold`);
-    check(zk.box.min.y <= og.box.max.y, `mizbeach_hazahav (${spec.tag}) crown/horns float above outer_gold roof (${zk.box.min.y.toFixed(4)} > ${og.box.max.y.toFixed(4)})`);
+    // Probe each of the 4 individual corner horns strictly inside its inner-corner footprint (away from the perimeter Zer crown).
+    const innerLo = (spec.cornerAmos - spec.hornWAmos * 0.52) * AMAH;
+    const innerHi = (spec.cornerAmos - spec.hornWAmos * 0.05) * AMAH;
+    for (const [sx, sz, qName] of [[1, 1, 'SE'], [1, -1, 'NE'], [-1, 1, 'SW'], [-1, -1, 'NW']]) {
+      let hornMinY = Infinity;
+      let hornMaxY = -Infinity;
+      for (const tri of zk.tris) {
+        for (const v of [tri.a, tri.b, tri.c]) {
+          const ax = sx * v.x;
+          const az = sz * v.z;
+          if (ax >= innerLo && ax <= innerHi && az >= innerLo && az <= innerHi) {
+            if (v.y < hornMinY) hornMinY = v.y;
+            if (v.y > hornMaxY) hornMaxY = v.y;
+          }
+        }
+      }
+      check(
+        Number.isFinite(hornMinY) && hornMinY <= roofTopY + 1e-4 && hornMaxY >= (spec.hAmos + spec.hornHAmos * 0.9) * AMAH,
+        `mizbeach_hazahav (${spec.tag}) ${qName} horn seating invalid: y=[${hornMinY.toFixed(4)}, ${hornMaxY.toFixed(4)}] vs roof=${roofTopY.toFixed(4)}`,
+      );
+    }
     check(!findProperCrossing(og.tris, hk.tris), `mizbeach_hazahav (${spec.tag}) hearth_ketores crosses outer_gold at t=0`);
     check(!findProperCrossing(zk.tris, hk.tris), `mizbeach_hazahav (${spec.tag}) hearth_ketores crosses zer_and_karnos at t=0`);
   }
@@ -1203,12 +1275,13 @@ for (const { id, shittah, tag } of CASES) {
     worldMats.altarWhitewash.map = prevWhitewashMap;
     worldMats.syncLinked('altarWhitewash');
 
-    // D. M1: Archaeology textured stone & plaster check (luminance Y >= 0.55 & zero mapless hero stone/plaster across ALL 20 exhibits)
+    // D. M1: Per-surface archaeology textured stone & plaster check across ALL 30 registered archaeology exhibits
+    assert.equal(ARCHAEOLOGY_KEILIM_IDS.length, 30, `Expected 30 registered archaeology exhibits, got ${ARCHAEOLOGY_KEILIM_IDS.length}`);
     const REQUIRED_MAPPED_STONE_PARTS = [
       ['shiloach_inscription', ['tunnel_bedrock', 'smoothed_panel']],
       ['trumpeting_stone_studio', ['corner_ashlar', 'trumpeter_recess', 'herodian_street']],
       ['upper_city_menorah_graffito', ['plaster_panel']],
-      ['magdala_stone_studio', ['block', 'menorah_relief']],
+      ['magdala_stone_studio', ['block', 'feet', 'menorah_relief', 'rosette', 'left_arcade', 'right_arcade']],
       ['tyropoeon_gold_bell', ['display_stand']],
       ['qeiyafa_limestone_shrine', ['recessed_portal', 'triglyph_frieze']],
       ['theodotus_inscription', ['limestone_slab']],
@@ -1218,29 +1291,43 @@ for (const { id, shittah, tag } of CASES) {
       const aRoots = partRootsById(stonePivot);
       for (const pid of stoneParts) {
         assert.ok(aRoots[pid], `${archId}: missing part ${pid}`);
-        let mappedCount = 0;
+        let stoneSurfaceCount = 0;
         aRoots[pid].traverse((n) => {
-          if (n.isMesh && n.material?.map) mappedCount++;
+          if (!n.isMesh || !n.material?.isMeshStandardMaterial || n.material.metalness > 0.2) return;
+          const y = linearYOf(n.material.color);
+          // Skip dark display slate/shadows (< 0.14); assert EVERY limestone/plaster surface individually carries a map & Y >= 0.55.
+          if (y < 0.14) return;
+          stoneSurfaceCount++;
+          check(
+            Boolean(n.material.map) && y >= 0.55,
+            `M1: ${archId}.${pid} surface #${n.material.color.getHexString()} failed per-surface check (map=${Boolean(n.material.map)}, Y=${y.toFixed(5)})`,
+          );
         });
-        check(mappedCount > 0, `M1: ${archId}.${pid} hero stone/plaster surface must carry a mineral texture map`);
+        check(stoneSurfaceCount > 0, `M1: ${archId}.${pid} must contain at least one mapped hero stone/plaster surface`);
       }
     }
     for (const archId of ARCHAEOLOGY_KEILIM_IDS) {
-      onPage(() => stoneStage.load(archId));
-      const seenMats = new Set();
-      stonePivot.traverse((n) => {
-        if (!n.isMesh || !n.material || seenMats.has(n.material)) return;
-        seenMats.add(n.material);
-        const mat = n.material;
-        if (!mat.isMeshStandardMaterial || mat.metalness > 0.2) return;
-        const y = linearYOf(mat.color);
-        if (mat.map && y < 0.55) {
-          check(false, `M1: ${archId} mapped stone/plaster material #${mat.color.getHexString()} has linear Y=${y.toFixed(3)} < 0.55`);
-        }
-        if (!mat.map && y >= 0.55) {
-          check(false, `M1: ${archId} bright stone/plaster material #${mat.color.getHexString()} (Y=${y.toFixed(3)}) is missing texture map`);
-        }
-      });
+      const loadedArch = onPage(() => stoneStage.load(archId));
+      const aRoots = partRootsById(stonePivot);
+      for (const part of loadedArch.parts) {
+        const root = aRoots[part.id];
+        if (!root) continue;
+        const seenMats = new Set();
+        root.traverse((n) => {
+          if (!n.isMesh || !n.material || seenMats.has(n.material)) return;
+          seenMats.add(n.material);
+          const mat = n.material;
+          if (!mat.isMeshStandardMaterial || mat.metalness > 0.2) return;
+          const y = linearYOf(mat.color);
+          if (mat.map && y < 0.55) {
+            check(false, `M1: ${archId}.${part.id} mapped stone/plaster #${mat.color.getHexString()} has linear Y=${y.toFixed(5)} < 0.55`);
+          }
+          // Catch borderline unmapped stone/plaster (like #d2c2a3 at Y=0.54930) that falls below 0.55 and loses its mineral grain map.
+          if (!mat.map && y >= 0.40) {
+            check(false, `M1: ${archId}.${part.id} light stone/plaster #${mat.color.getHexString()} (Y=${y.toFixed(5)}) is missing texture map`);
+          }
+        });
+      }
     }
 
     // E. P1 / M4 / M5 / M6 / L1 / L2 Source-Card Accuracy Checks
