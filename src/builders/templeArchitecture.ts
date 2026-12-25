@@ -18,7 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AMAH, AZARAH, BEIS_HACHALIFOS, BINYAN_ACHORAI, CORNER_KITCHENS, DUCHAN, GATES, GIZRAH, GOLDEN_VINE, HEICHAL,
   GATE_EILIM, INNER_WALLS, KODESH_HAKODASHIM, KOHANIM_CHAMBERS, LISHKOS_HAKODESH, LISHKOS_RAMCHAL, NORTH_GATE_SERVICE,
-  LEVELS, MIZBEACH_HAOLAH, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, ULAM, WATER_PATH, rampY,
+  LEVELS, MIZBEACH_HAOLAH, OUTER_CHAMBERS, carve, OUTER_WALLS, PARTITION, RITZPAH, ROOF, SANCTUARY, TAIM, TEFACH, ULAM, WATER_PATH, rampY,
 } from '../data/dimensions';
 import type { Bounds } from '../data/dimensions';
 import { gradedTerrainHeightAt, onTerrainGradeChange, polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
@@ -1179,42 +1179,93 @@ export class Kit {
   }
 
   /**
-   * Battlements along a line: upright merlons of one size, each with a projecting capstone, and gaps as wide as the merlons.
-   * A merlon stands flush with each end of the line, so two lines that meet close their corner. The pitch is the nearest to `pitch` that fits.
+   * Moulding along an open line in x and z that is mitred where the line turns and closed at both ends.
+   * A positive depth lies to the left of the line, seen from above by someone who walks along it.
    */
-  crenels(mat: Mat, axis: Axis, a: P2, centre: number, thickness: number, y: number, height: number, pitch = height * 1.9): void {
-    const span = a[1] - a[0];
-    const n = Math.max(1, Math.round(span / pitch - 0.5));
-    const w = span / (n + 0.5) / 4; // half the width of a merlon
-    const cap = height * 0.2;
-    const lip = Math.min(0.07, height * 0.06);
-    for (let i = 0; i <= n; i++) {
-      const c = lerp(a[0] + w, a[1] - w, i / n);
-      this.slab(mat, axis, [c - w, c + w], [y, y + height - cap], [centre - thickness / 2, centre + thickness / 2]);
-      // Chamfered/peaked weathered coping profile (+2 quads per merlon, merged in existing batch).
-      const halfT = thickness / 2 + lip;
-      const peak = cap * 0.34;
-      const profile: P2[] = [
-        [-halfT, y + height - cap],
-        [halfT, y + height - cap],
-        [halfT, y + height - peak],
-        [halfT * 0.55, y + height],
-        [-halfT * 0.55, y + height],
-        [-halfT, y + height - peak],
-      ];
-      this.prism(mat, profile, c - w - lip, c + w + lip,
-        axis === 'x' ? (t, h, u) => [u, h, centre + t] : (t, h, u) => [centre + t, h, u]);
+  course(mat: Mat, line: readonly P2[], y: number, profile: readonly P2[], o?: AddOptions): void {
+    const across = line.slice(1).map(([x, z], i): P2 => {
+      const [dx, dz] = [x - line[i]![0], z - line[i]![1]];
+      const length = Math.hypot(dx, dz);
+      return [dz / length, -dx / length];
+    });
+    const sections = line.map(([x, z], i): P3[] => {
+      const [p, q] = [across[Math.max(0, i - 1)]!, across[Math.min(i, across.length - 1)]!];
+      const k = 1 / (1 + p[0] * q[0] + p[1] * q[1]);
+      const mitre: P2 = [(p[0] + q[0]) * k, (p[1] + q[1]) * k];
+      return profile.map(([d, h]): P3 => [x + d * mitre[0], y + h, z + d * mitre[1]]);
+    });
+    const points: number[] = [];
+    const n = profile.length;
+    for (let i = 0; i + 1 < sections.length; i++) {
+      for (let k = 0; k < n; k++) {
+        const m = (k + 1) % n;
+        const [a, b, c, d] = [sections[i]![k]!, sections[i + 1]![k]!, sections[i + 1]![m]!, sections[i]![m]!];
+        points.push(...a, ...b, ...c, ...a, ...c, ...d);
+      }
     }
+    const flat = profile.map(([d, h]) => new THREE.Vector2(d, h));
+    const ccw = THREE.ShapeUtils.area(flat) > 0;
+    for (const tri of THREE.ShapeUtils.triangulateShape(flat, [])) {
+      let [i, j, k] = tri as [number, number, number];
+      if (THREE.ShapeUtils.area([flat[i]!, flat[j]!, flat[k]!]) > 0 !== ccw) [j, k] = [k, j];
+      // Both ends are wound like the sides, so `fromTriangles` turns them outward together.
+      for (const v of [i, j, k]) points.push(...sections[0]![v]!);
+      for (const v of [i, k, j]) points.push(...sections.at(-1)![v]!);
+    }
+    this.add(mat, fromTriangles(points, true), o);
   }
 
-  /** Parapet wall with battlements around a flat roof. The outer face follows the rectangle. */
-  parapet(mat: Mat, [x0, x1, z0, z1]: readonly [number, number, number, number], y: number, wall: number, merlon: number, thickness = 0.9): void {
+  /**
+   * Chamfered/peaked weathered coping profile of a parapet: a flat bed, upright edges and two slopes that shed the rain.
+   * `outer` and `inner` are the faces of the wall below it; it stands out over both.
+   */
+  private static coping(outer: number, inner: number, height: number): P2[] {
+    const lip = 0.1;
+    const middle = (outer + inner) / 2;
+    const ridge = ((outer - inner) / 2 + lip) * 0.55;
+    const eaves = height * 0.62;
+    return [[outer + lip, 0], [outer + lip, eaves], [middle + ridge, height], [middle - ridge, height], [inner - lip, eaves], [inner - lip, 0]];
+  }
+
+  /** How high the coping is on a parapet of this height, and how far the wall runs up into it, so that no gap can show. */
+  private static readonly LET_IN = 0.04;
+  private static copingHeight(height: number): number { return THREE.MathUtils.clamp(height * 0.2, 0.22, 0.42); }
+
+  /**
+   * Ma'akeh around a flat roof (Devarim 22:8): one smooth unbroken wall under a coping of dressed stone.
+   * The outer face follows the rectangle, and `height` runs up to the top of the coping.
+   */
+  parapet(mat: Mat, [x0, x1, z0, z1]: readonly [number, number, number, number], y: number, height: number, thickness = 0.9, cap: Mat = 'shish'): void {
     const t = thickness;
-    this.ring(mat, [x0, x1, z0, z1], y, [[0, 0], [0, wall], [-t, wall], [-t, 0]]);
-    for (const [z, out] of [[z0, t], [z1, -t]] as const) this.solid(x0, x1, y, y + wall, Math.min(z, z + out), Math.max(z, z + out));
-    for (const [x, out] of [[x0, t], [x1, -t]] as const) this.solid(Math.min(x, x + out), Math.max(x, x + out), y, y + wall, z0, z1);
-    for (const [z, out] of [[z0, 1], [z1, -1]] as const) this.crenels(mat, 'x', [x0, x1], z + (out * t) / 2, t * 0.9, y + wall, merlon);
-    for (const [x, out] of [[x0, 1], [x1, -1]] as const) this.crenels(mat, 'z', [z0 + t, z1 - t], x + (out * t) / 2, t * 0.9, y + wall, merlon);
+    const crown = Kit.copingHeight(height);
+    const bed = height - crown;
+    const top = bed + Kit.LET_IN;
+    this.ring(mat, [x0, x1, z0, z1], y, [[0, 0], [0, top], [-t, top], [-t, 0]]);
+    this.ring(cap, [x0, x1, z0, z1], y + bed, Kit.coping(0, -t, crown));
+    for (const [z, out] of [[z0, t], [z1, -t]] as const) this.solid(x0, x1, y, y + top, Math.min(z, z + out), Math.max(z, z + out));
+    for (const [x, out] of [[x0, t], [x1, -t]] as const) this.solid(Math.min(x, x + out), Math.max(x, x + out), y, y + top, z0, z1);
+  }
+
+  /** The same ma'akeh along an open line of x and z that runs through the middle of its wall. */
+  maakeh(mat: Mat, line: readonly P2[], y: number, height: number, thickness = 0.9, cap: Mat = 'shish'): void {
+    const t = thickness / 2;
+    const crown = Kit.copingHeight(height);
+    const bed = height - crown;
+    const top = bed + Kit.LET_IN;
+    this.course(mat, line, y, [[t, 0], [t, top], [-t, top], [-t, 0]]);
+    // The coping stands out a little over both ends, as it does over the sides. Flush, the wall let into it would show in its end.
+    const beyond = ([x, z]: P2, [px, pz]: P2): P2 => {
+      const over = 0.04 / Math.hypot(x - px, z - pz);
+      return [x + (x - px) * over, z + (z - pz) * over];
+    };
+    const last = line.length - 1;
+    this.course(cap, [beyond(line[0]!, line[1]!), ...line.slice(1, last), beyond(line[last]!, line[last - 1]!)], y + bed, Kit.coping(t, -t, crown));
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [[ax, az], [bx, bz]] = [line[i]!, line[i + 1]!];
+      // A block along each run, from corner to corner.
+      const [px, pz] = [Math.abs(bx - ax) > Math.abs(bz - az) ? 0 : t, Math.abs(bx - ax) > Math.abs(bz - az) ? t : 0];
+      this.solid(Math.min(ax, bx) - px, Math.max(ax, bx) + px, y, y + top, Math.min(az, bz) - pz, Math.max(az, bz) + pz);
+    }
   }
 
   /** Plinth, balusters and rail. */
@@ -2830,6 +2881,8 @@ function step(kit: Kit, mat: Mat, x0: number, x1: number, bottom: number, top: n
 
 interface DoorOptions {
   frame: Mat; panel: Mat; boss: string; ring: string; rows?: number; free: 0 | 1;
+  /** Height of the ring above the foot of the leaf. */
+  pull?: number;
   /**
    * Carved panels instead of a tiled relief: every panel holds its own palm or open flowers (Yechezkel 41:25;
    * I Melachim 6:32), sized to sit inside its frame, so no rail ever cuts through a figure. The names are ornaments.
@@ -2903,7 +2956,8 @@ function doorLeaf(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number,
     }
   }
   const u = o.free ? a[1] - stile * 2.2 : a[0] + stile * 2.2;
-  const p: P3 = axis === 'x' ? [u, y[0] + h * 0.3, face + out * core] : [face + out * core, y[0] + h * 0.3, u];
+  const pull = y[0] + (o.pull ?? h * 0.3);
+  const p: P3 = axis === 'x' ? [u, pull, face + out * core] : [face + out * core, pull, u];
   kit.put(o.ring, p, { ry: look(axis, out), s: [w * 0.09, w * 0.09, 0.25] });
 }
 
@@ -3077,13 +3131,24 @@ function facade(kit: Kit, axis: Axis, a: P2, y: P2, face: number, out: number, o
   }
 }
 
-/** Flat roof with paving, cornice and battlements. `y` is the underside of the cornice. */
-function roof(kit: Kit, rect: Rect, y: number, o: { cornice?: number; out?: number; wall?: number; merlon?: number; mat?: Mat; trim?: Mat } = {}): void {
-  const { cornice: h = 1.2, out = 0.5, wall = 0.9, merlon = 0.9, mat = 'limestone', trim = 'shish' } = o;
+/** Ten tefachim in amos: the least height of a ma'akeh above the floor behind it (Rambam, Hilchos Rotzeiach 11:3). */
+export const MAAKEH_HEIGHT = (10 * TEFACH) / AMAH;
+
+/**
+ * Flat roof with paving, cornice and ma'akeh. `y` is the underside of the cornice, and `parapet` the height of the ma'akeh above it.
+ * `body` is the top of the building below it: the paving covers that.
+ */
+function roof(kit: Kit, rect: Rect, y: number, o: { cornice?: number; out?: number; parapet?: number; mat?: Mat; trim?: Mat; body?: number } = {}): void {
+  const { cornice: h = 1.2, out = 0.5, parapet = 1.8, mat = 'limestone', trim = 'shish', body = y } = o;
   kit.ring(trim, rect, y + END, cornice(h, out)); // its top lies just above the top of the walls
   // Within the faces of the walls, and clear of the underside of the cornice.
-  kit.box('pave', rect[0] + END, rect[1] - END, y + 2 * END, y + h * 0.7, rect[2] + END, rect[3] - END);
-  kit.parapet(mat, rect, y + h, wall, merlon);
+  // The paving lies low enough for the ma'akeh to stand ten tefachim above it.
+  const crest = y + h + parapet;
+  const deck = Math.min(Math.max(y + h * 0.7, body + END), crest - MAAKEH_HEIGHT - 0.01);
+  kit.box('pave', rect[0] + END, rect[1] - END, Math.min(y + 2 * END, deck - END), deck, rect[2] + END, rect[3] - END);
+  // Behind the cornice the ma'akeh goes down into the paving, so that it does not hang in the air on the side of the roof.
+  const foot = Math.min(y + h, deck - 0.015);
+  kit.parapet(mat, rect, foot, crest - foot);
 }
 
 /**
@@ -3123,10 +3188,10 @@ function portico(kit: Kit, width: number, depth: number, height: number, columns
     kit.mould('shish', 'z', [-depth, wall], s * w, s, height * 0.5, fillet(0.4, 0.18, 0));
   }
   kit.mould('shish', 'x', [-w, w], -depth, -1, 0, plinth(1.3, 0.3, 0));
-  roof(kit, [-w, w, -depth, -0.45], top, { cornice: 1, out: 0.45, wall: 0.25, merlon: 0.45 });
+  roof(kit, [-w, w, -depth, -0.45], top, { cornice: 1, out: 0.45, parapet: 0.7 });
 }
 
-/** Free-standing block with windows on the chosen sides, cornice and battlements. */
+/** Free-standing block with windows on the chosen sides, cornice and ma'akeh. */
 interface BlockOptions {
   sides: Partial<Record<'north' | 'south' | 'east' | 'west', number>>;
   window: { w: number; h: number; sill: number; arch?: boolean };
@@ -3166,7 +3231,7 @@ function block(kit: Kit, [x0, x1, z0, z1]: Rect, y0: number, y1: number, o: Bloc
       }
     } else kit.ring('shish', [x0, x1, z0, z1], y0, plinth(1.4, 0.35));
   }
-  if (o.roof) roof(kit, [x0, x1, z0, z1], y1 - (o.roof.cornice ?? 1.2), o.roof);
+  if (o.roof) roof(kit, [x0, x1, z0, z1], y1 - (o.roof.cornice ?? 1.2), { ...o.roof, body: y1 });
 }
 
 // ---------------------------------------------------------------------------
@@ -3225,7 +3290,7 @@ function buildMount(kit: Kit): void {
       kit.ring('limestone', rect, -3.5, plinth(2.4, 0.9));
       // Its top stands just clear of the coping of the walls, which is at 6.
       kit.ring('shish', rect, 5.05, fillet(0.98, 0.3));
-      roof(kit, rect, 8.4, { cornice: 1.3, out: 0.6, wall: 0.8, merlon: 1.1 });
+      roof(kit, rect, 8.4, { cornice: 1.3, out: 0.6, parapet: 1.9 });
     }
   }
 }
@@ -3235,6 +3300,25 @@ function buildMount(kit: Kit): void {
 // ---------------------------------------------------------------------------
 
 type Gate = (typeof GATES)[number];
+
+/**
+ * Flat stepped lintel over a doorway of ten amos: three courses of marble, each an amah longer on either side than the one
+ * below it, as in the beams over the doorway of the Ulam (Middos 3:7). `y` is its underside, `x` the front and `out` its side.
+ * Every gate had a lintel except Tadi, where two stones leaned on each other (Middos 2:3).
+ */
+function flatLintel(kit: Kit, metal: Mat, x: number, out: number, y: number): void {
+  const through = (to: number): P2 => [x - out * 0.05, x + out * to];
+  for (const [i, half, depth] of [[0, 6.05, 0.5], [1, 7.05, 0.64]] as const) {
+    const foot = y + i * 0.7;
+    kit.chamferSlab('shish', 'z', [-half, half], [foot, foot + 0.66], through(depth), 0.05);
+    kit.slab(metal, 'z', [-half - 0.05, half + 0.05], [foot + 0.55, foot + 0.7], through(depth + 0.05));
+  }
+  for (const z of [-5.6, -2.8, 0, 2.8, 5.6]) kit.put('rosette', [x + out * 0.63, y + 0.98, z], { ry: look('z', out), s: 0.24 });
+  // The crowning course stands out past the cornice of the gatehouse and ends just below the top of it. In the reading with
+  // pillars of sixty amos it runs into their shafts, whose front is at 0.86, so it stays behind that.
+  kit.mould('shish', 'z', [-8.05, 8.05], x, out, y + 1.4, [
+    [-0.05, 0], [0.74, 0], [0.74, 0.16], [0.77, 0.24], [0.79, 0.26], [0.84, 0.42], [0.84, 0.6], [0.8, 0.72], [-0.05, 0.72]]);
+}
 
 /**
  * Local frame: x = 0 is the outer face and the passage runs to x = -50, with
@@ -3262,9 +3346,11 @@ function buildGate(kit: Kit, gate: Gate): void {
   const doorRange: P2 = gate.inner ? [-49.05, -44.1] : [-5.9, -0.95];
   const outerPilasters = gate.inner ? [-2.2, -13.5, -24.5, -35.5, -47.8] : [-2.2, -14.5, -25.5, -36.5, -47.8];
   const outerArches = gate.inner ? [-8, -19, -30, -41] : [-9, -20, -31, -42];
-  const vaultBands: readonly P2[] = gate.inner
-    ? [[-1.3, 0], [-14.6, -12.4], [-25.6, -23.4], [-36.6, -34.4], [-50, -48.7]]
-    : [[-1.3, 0], [-15.6, -13.4], [-26.6, -24.4], [-37.6, -35.4], [-50, -48.7]];
+  const ceilingBeams: readonly P2[] = gate.inner
+    ? [[-14.6, -12.4], [-25.6, -23.4], [-36.6, -34.4]]
+    : [[-15.6, -13.4], [-26.6, -24.4], [-37.6, -35.4]];
+  // The opened leaves stand against the passage walls up to the lintel, so the mouldings of these walls stop beside them.
+  const moulded: P2 = gate.inner ? [doorRange[1] + 0.05, -0.88] : [-49.12, doorRange[0] - 0.05];
   // The court wall meets the long sides at one end. Trim that it hides stops within it, not in the plane of its face.
   const clear: P2 = gate.inner ? [-46.1, -END] : [-50 + END, -5.9];
 
@@ -3340,15 +3426,16 @@ function buildGate(kit: Kit, gate: Gate): void {
       // One more lamp between the two palms of the long Ulam pier (outer end on inner gates, inner end on outer gates).
       kit.put('oilLamp', [ulamLampX, 7.9, inner], { ry: look('x', -s) });
       // Impost, upper wall and the cornice under the ceiling.
-      kit.mould('shish', 'x', [-50, 0], inner, -s, 14.3, cornice(0.9, 0.42));
-      kit.mould(metal, 'x', [-48.75, -1.25], inner, -s, 19.2, cornice(0.8, 0.4)); // ends within the arches of the two fronts
+      kit.mould('shish', 'x', moulded, inner, -s, 14.3, cornice(0.9, 0.42));
+      kit.mould(metal, 'x', moulded, inner, -s, 19.2, cornice(0.8, 0.4));
       if (gate.inner && gate.side === 'north') {
         // Stone rail that carries the hooks (Yechezkel 40:43).
-        kit.about('north_inner_gate_porch', () => kit.mould('shish', 'x', [-50, 0], inner, -s, 6.72, cornice(0.56, 0.56, 0.03)));
+        kit.about('north_inner_gate_porch', () => kit.mould('shish', 'x', [moulded[0], -0.92], inner, -s, 6.72, cornice(0.56, 0.56, 0.03)));
       }
       kit.about(gate.material === 'bronze' ? 'east_gate_bronze_doors' : home, () => {
-        doorLeaf(kit, 'x', doorRange, [0.02, 14.1], s * 5.42, -s, 0.36, {
-          frame: metal, panel: metal, boss: metal === 'bronze' ? 'boss' : 'bossGold', ring: metal === 'bronze' ? 'ring' : 'ringGold', free: gate.inner ? 1 : 0,
+        // The leaves close the whole doorway of ten by twenty amos (Middos 2:3).
+        doorLeaf(kit, 'x', doorRange, [0.02, 19.96], s * 5.42, -s, 0.36, {
+          rows: 7, pull: 4.25, frame: metal, panel: metal, boss: metal === 'bronze' ? 'boss' : 'bossGold', ring: metal === 'bronze' ? 'ring' : 'ringGold', free: gate.inner ? 1 : 0,
           // The leaves of the inner gates, and the bronze ones of both eastern gates, are cast in relief.
           sculpted: gate.inner || metal === 'bronze',
         });
@@ -3366,21 +3453,24 @@ function buildGate(kit: Kit, gate: Gate): void {
       }
     }
 
-    // Vaulting: an arch at each end and one over each dividing pier.
-    const head: P2[] = [[-face, 15], [-face, 20.4], [face, 20.4], [face, 15], ...arc(0, 15.2, 5, 0, Math.PI, 24)];
-    for (const [x0, x1] of vaultBands) {
-      kit.plate('limestone', 'z', head, [x0, x1]);
-      if (x0 < -2 && x0 > -49) kit.archivolt('shish', 'z', 0, 15.2, 5, 0.5, [x0 - 0.12, x1 + 0.12], null);
+    // Ceiling: a flat beam over each dividing pier, on a strip that rises from the impost to the cornice.
+    for (const [x0, x1] of ceilingBeams) {
+      for (const s of signs) kit.slab('shish', 'x', [x0, x1], [15.16, 19.24], side(s, 5.16, face + 0.02));
+      kit.box('limestone', x0, x1, 20.02, 20.4, -face, face);
+      kit.box('shish', x0 - 0.12, x1 + 0.12, 20.08, 20.42, -face, face);
     }
     kit.coffers('limestone', metal, [-50, 0, -face, face], 20.35, 20.98, 18, 4, 0.64);
 
     // The two fronts.
     for (const [x, out] of [[0, 1], [-50, -1]] as const) {
       const t: P2 = out > 0 ? [x - 0.05, x + 0.4] : [x - 0.4, x + 0.05];
-      kit.archivolt('shish', 'z', 0, 15.2, 5, 1.05, t, metal);
+      const beam = (from: number, to: number): P2 => (out > 0 ? [x + from, x + to] : [x - to, x - from]);
+      flatLintel(kit, metal, x, out, 20);
+      kit.slab('shish', 'z', [-face, face], [20.02, 20.4], beam(-1.3, 0));
       for (const s of signs) {
-        // Jamb of the arch, then a giant pilaster pair with a blind niche between them.
-        kit.chamferSlab('shish', 'z', side(s, 5, 6.05), [0, 15.2], t, 0.08);
+        // Jamb of the doorway and its reveal, then a giant pilaster pair with a blind niche between them.
+        kit.chamferSlab('shish', 'z', side(s, 5, 6.05), [0, 20], t, 0.08);
+        kit.slab('shish', 'z', side(s, 5.03, face + 0.02), [-0.02, 20.04], beam(-0.9, -0.02));
         // Both feet are let a little way into the floor.
         kit.pilaster('shish', 'z', s * 11.2, 2, [-0.02, 20.4], x, out, 0.55, metal);
         kit.pilaster('shish', 'z', s * 7.2, 1.7, [-0.02, 20.4], x, out, 0.55, metal);
@@ -3392,11 +3482,12 @@ function buildGate(kit: Kit, gate: Gate): void {
       }
     }
 
-    // Entablature, cornice dentils, roof and battlements (merged into existing shish/limestone batches).
+    // Entablature, cornice dentils, roof and ma'akeh (merged into existing shish/limestone batches).
     kit.chamferBox('limestone', -50, 0, 21, 22.2, -W, W, 0.12);
-    kit.ring('shish', [-50, 0, -W, W], 20.48, cornice(1.7, 0.9));
+    kit.ring('shish', [-50, 0, -W, W], 20.48, cornice(1.7, 0.7));
     for (const [x, out] of [[0, 1], [-50, -1]] as const) {
       for (let z = -W + 0.6; z <= W - 0.6; z += 1.35) {
+        if (Math.abs(z) < 7.5) continue; // behind the lintel
         kit.slab('shish', 'z', [z - 0.34, z + 0.34], [20.92, 21.38], [x, x + out * 0.42]);
       }
     }
@@ -3407,7 +3498,7 @@ function buildGate(kit: Kit, gate: Gate): void {
     }
     kit.ring(metal, [-50, 0, -W, W], 22.2, [[-0.1, 0], [0.12, 0.02], [0.12, 0.2], [-0.1, 0.22]]);
     kit.box('pave', -49.5, -0.5, 22.2, 22.5, -W + 0.5, W - 0.5);
-    kit.parapet('limestone', [-50, 0, -W, W], 22.2, 1.3, 1.5);
+    kit.parapet('limestone', [-50, 0, -W, W], 22.2, 2.8);
 
     // Steps with cheek walls. Wrap the inner-east exterior 8-step flight so Ezras Nashim's 15 semicircular steps replace it cleanly.
     const n = gate.steps.length;
@@ -3697,7 +3788,7 @@ function buildKitchen(kit: Kit, b: Bounds, index: number): void {
   const rect: Rect = [...b.x, ...b.z];
   kit.ring('shish', rect, top - 0.9, cornice(0.9, 0.35));
   kit.ring('shish', [b.x[0] + 2, b.x[1] - 2, b.z[0] + 2, b.z[1] - 2], top - 0.9, inwards(cornice(0.9, 0.35)));
-  kit.parapet('limestone', rect, top, 0.5, 1, 2);
+  kit.parapet('limestone', rect, top, 1.5, 2);
   for (const c of bays(2, 17, 3).concat(bays(23, 38, 3))) kit.pilaster('shish', 'z', Z(c), 1.1, [0.14, top - 0.9], X(0), -sx, 0.22);
 
   // Benches (mevashlos): a hearth niche below each cooking place.
@@ -3734,7 +3825,7 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
   channelFloor(kit, 'pave', [ULAM.stairs[0]!.x[1], 50, -50, 50], y, stream);
   for (const s of signs) kit.floor('pave', -50, ULAM.stairs[0]!.x[1], ...side(s, 12, 50), y);
 
-  // Walls: arcaded inside and outside, with battlements.
+  // Walls: arcaded inside and outside.
   for (const [index, b] of INNER_WALLS.entries()) {
     kit.bounds('limestone', b);
     const axis: Axis = b.x[1] - b.x[0] > b.z[1] - b.z[0] ? 'x' : 'z';
@@ -3763,10 +3854,13 @@ function buildInnerCourt(kit: Kit, stream: readonly Reach[]): void {
           { ry: look(axis, out), s: [0.78, exterior ? 0.98 : 0.72, 1] }));
       }
     }
-    const centre = (t[0] + t[1]) / 2;
+  }
+  // A ma'akeh on each side of the walk along the top of the walls. It turns the two eastern corners unbroken.
+  for (const s of signs) {
     for (const e of signs) {
-      kit.slab('limestone', axis, run, [16, 16.8], [centre + e * 2, centre + e * 1.1]);
-      kit.crenels('limestone', axis, run, centre + e * 1.55, 0.85, 16.8, 1.3);
+      const line = 52 + e * 1.55;
+      kit.maakeh('limestone', [[12.5, s * line], [line, s * line], [line, s * 12.5]], 16, 2.1);
+      kit.maakeh('limestone', [[-50, s * line], [-12.5, s * line]], 16, 2.1);
     }
   }
 
@@ -3900,7 +3994,8 @@ function buildLishkos(kit: Kit, { side: name, walk, stories, kitchen }: (typeof 
         kit.balustrade('shish', 'x', [b.x[0] + 0.1, b.x[1] - 0.1], face - out * 0.5, y1 + 0.02, 2.2, 8.3);
       } else {
         kit.box('pave', b.x[0] + 0.6, b.x[1] - 0.6, y1 - 0.1, y1 + 0.1, b.z[0] + 0.6, b.z[1] - 0.6);
-        kit.parapet('limestone', rect, y1, 0.9, 1.1);
+        // Set back a little, so that its coping stays clear of the side of the Ulam, which stands in the plane of this wall.
+        kit.parapet('limestone', [rect[0] + 0.15, rect[1] - 0.15, rect[2] + 0.15, rect[3] - 0.15], y1, 2);
       }
     });
   });
@@ -3914,16 +4009,17 @@ function buildPriestlyKitchen(kit: Kit, s: number, kitchen: Bounds): void {
   kit.about('priestly_kitchens', () => {
     // Cooking house of the Kohanim on the western side (46:19–20).
     const rect: Rect = [...kitchen.x, ...kitchen.z];
-    block(kit, rect, 0, 13, {
+    block(kit, rect, 0, 12.3, {
       sides: { [toWalk]: 6, [away]: 6, east: 4, west: 4 },
       window: { w: 2.2, h: 3.6, sill: 4.4, arch: true },
       door: { on: toWalk, bay: 2, w: 3.6, h: 6.8 },
       pilaster: 1.4,
-      roof: { cornice: 1.2, out: 0.6, wall: 0.4, merlon: 0.6 },
+      // The ma'akeh ends at 14, the height of the kitchen in the plan.
+      roof: { cornice: 1.2, out: 0.6, parapet: 1.7 },
     });
     for (const x of [-182, -170, -158]) {
       const z = side(s, 68, 72);
-      kit.box('limestone', x - 1.6, x + 1.6, 12.8, 17.4, ...z);
+      kit.box('limestone', x - 1.6, x + 1.6, 12.2, 17.4, ...z);
       kit.ring('shish', [x - 1.6, x + 1.6, ...z], 16.5, cornice(0.9, 0.4, 0));
       kit.box('dark', x - 1, x + 1, 17.4, 17.43, z[0] + 0.7, z[1] - 0.7);
     }
@@ -4022,7 +4118,7 @@ export function buildLishkosRamchal(kit: Kit): void {
       }
       kit.ring('shish', high, 22.9, cornice(1.1, 0.5));
       kit.box('pave', x0 + 0.6, x1 - 0.6, 23.9, 24.1, upper.z[0] + 0.6, upper.z[1] - 0.6);
-      kit.parapet('limestone', high, 24, 0.9, 1.1);
+      kit.parapet('limestone', high, 24, 2);
       for (const { x, z } of pillars) {
         const foot: Rect = [...x, ...z];
         // The corner pillars end level with the short walls. The shaft keeps its four amos, but stands 0.03 further out at
@@ -4056,7 +4152,7 @@ export function buildGateEilim(kit: Kit): void {
       kit.ring('shish', [x[0] - 0.32, x[1] + 0.32, z[0] - 0.32, z[1] + 0.32], y0 + 13.3, fillet(0.72, 0.24));
       kit.chamferBox('limestone', x[0] - 0.16, x[1] + 0.16, y0 + 13.7, roofTop + 1.0, z[0] - 0.16, z[1] + 0.16, 0.1);
       // Dedicated masonry pier collar enclosing the gatehouse parapet/merlon line (y = 22.2..25.0)
-      // so zero crenellations slice through bare pillar shafts.
+      // so that the ma'akeh does not cut into the bare shafts.
       const collar: Rect = [x[0] - 0.72, x[1] + 0.72, z[0] - 0.72, z[1] + 0.72];
       kit.chamferBox('limestone', collar[0], collar[1], roofTop - 0.35, roofTop + 3.25, collar[2], collar[3], 0.12);
       kit.ring('shish', collar, roofTop - 0.55, fillet(0.85, 0.28));
@@ -4119,7 +4215,7 @@ function buildRear(kit: Kit): void {
   kit.box('limestone', rect[0], rect[1], y1 - 1.7, y1 - 0.4, rect[2], rect[3]);
   kit.ring('shish', rect, y1 - 1.6, cornice(1.5, 1));
   kit.box('pave', rect[0] + 1, rect[1] - 1, y1 - 0.4, y1 - 0.1, rect[2] + 1, rect[3] - 1);
-  kit.parapet('limestone', rect, y1 - 0.1, 1.2, 1.6, 1.3);
+  kit.parapet('limestone', rect, y1 - 0.1, 2.8, 1.3);
   // Steps from the Gizrah up to the door, in two flights along the wall.
   for (const i of range(12)) step(kit, 'shish', -170 + (11 - i) * 0.75, -170 + (12 - i) * 0.75, 0, (i + 1) * 0.5, [[-5, 5]]);
   for (const s of signs) {

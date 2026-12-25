@@ -23,7 +23,7 @@ import { HAR_HABAYIS_STATIONS, sheniWatchPost } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import type { ShittahOptions } from '../data/shittos';
 import { SOURCE_MAP } from '../data/sources';
-import { NASHIM_STEPS } from '../specs/shittos';
+import { EZRAS_NASHIM_THIRD, NASHIM_STEPS } from '../specs/shittos';
 import type { QualityPreset, TimeOfDay } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { lendFarShadowShape } from '../engine/visibility';
@@ -463,9 +463,11 @@ class Shape {
   }
 
   /** A round piece of wood between two points. */
-  log(a: P3, b: P3, r: number, color: RGB, sides = 5): this {
+  /** A round pole from `a` to `b`. `to` brings both into place, if they are given in the frame of a group. */
+  log(a: P3, b: P3, r: number, color: RGB, sides = 5, to?: THREE.Matrix4): this {
     const way = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const at = new THREE.Matrix4().compose(new THREE.Vector3(...a), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()), new THREE.Vector3(1, 1, 1));
+    if (to) at.premultiply(to);
     const l = way.length();
     this.loft([{ y: 0, w: r }, { y: l, w: r * 0.94 }], sides, { color, at });
     const ends = (y: number, up: boolean): void => {
@@ -2373,6 +2375,8 @@ class Errand {
 interface Place { readonly x: number; readonly y: number; readonly z: number; readonly turn: number }
 /** A post: its place, where the guard looks, and the number of Kohanim at the end of a list. */
 type Post = readonly [x: number, y: number, z: number, yaw: number];
+/** Where a court of twenty-three sits, in half a ring before its own +Z. `shade`: it sits in the open, below a canopy. */
+type Court = Place & { readonly shade?: boolean };
 
 interface Plan {
   /** The circuit of the pilgrims, from west to east and from north to south. They go round it to the right. */
@@ -2384,7 +2388,7 @@ interface Plan {
    * the Azarah. The border is the wall of the Azarah (`wall`), or the middle of the room (`across`). See `gazis` in templeEras.ts.
    */
   readonly sanhedrin?: Place & { readonly built?: 'wall' | 'across' };
-  readonly courts?: readonly Place[];
+  readonly courts?: readonly Court[];
   /** A row of chests that faces the tables. `built`: the places of the chests that the model has, along the row. */
   readonly chests?: Place & { readonly built?: readonly number[] };
   readonly wood?: Place & { readonly built?: boolean; readonly way: readonly Stop[] };
@@ -2418,7 +2422,7 @@ const THIRD: Plan = {
   bridges: [[112.6, 127.4], [184.6, 197]],
   sanhedrin: anchorOf('har_sanhedrin_71', SOUTH),
   // West of the twelve steps of the Chel (x = 111 to 121, Middos 2:3), so that it holds under the Soreg and Chel Shittah.
-  courts: [anchorOf('har_courts_23', EAST), { x: 108, y: 0, z: -31, turn: WEST }],
+  courts: [anchorOf('har_courts_23', EAST), { x: 108, y: 0, z: -31, turn: WEST, shade: true }],
   chests: anchorOf('har_thirteen_shofaros', SOUTH),
   wood: {
     ...anchorOf('har_wood_chamber', SOUTH),
@@ -2460,18 +2464,43 @@ const THIRD: Plan = {
   ].map(([x, z]) => thirdCourt(x!, z!)),
 };
 
+/**
+ * One way over the fifteen steps before the inner east gate, along a line of constant z: from the pavement at `foot` to the
+ * landing at `head`. The lowest step is itself a rise above the pavement, so there are sixteen, and each falls on the edge of a step.
+ */
+const NASHIM_RISES = NASHIM_STEPS.treads.length;
+const nashimFlight = (z: number): { foot: number; head: number } => {
+  const [foot, landing] = [NASHIM_STEPS.treads.at(-1)!, NASHIM_STEPS.treads[0]!].map(({ radius }) => EZRAS_NASHIM_THIRD.x[0] + sqrt(radius * radius - z * z)) as [number, number];
+  return { foot, head: landing - (foot - landing) / (NASHIM_RISES - 1) };
+};
+const nashimCourt = level(EZRAS_NASHIM_THIRD.floor);
+const nashimLanding = level(NASHIM_STEPS.treads[0]!.top);
+const NASHIM_UP = nashimFlight(-1.4);
+const NASHIM_DOWN = nashimFlight(-0.1);
+
 const THIRD_EZRAS_NASHIM: Plan = {
   ...THIRD,
   // Stay strictly inside the open central plaza of Ezras Nashim (x ∈ [102.5, 183.5], clearing the 15 steps r=20.5,
   // the 4 corner Lishkos |z|>=43, and the East-bay 13 Shofaros & money-changer tables at x>=162.45).
   circuit: { x0: 128, x1: 156, z0: -38, z1: 38, y: 0.07 },
   bridges: [[124, 132], [152, 160]],
-  // Clear of West Wall (x=102.5), NW Lishkah (z=-43), and 15 semicircular steps (r=20.5 at x=100).
-  courts: [anchorOf('har_courts_23', EAST), { x: 112.5, y: 0.07, z: -31, turn: WEST }],
+  // The court at the entrance of the Azarah sits in the open bay before the northern gallery, midway between the two corner
+  // chambers and with its back to the wall. The fifteen steps, the doors of the chambers, the posts of the gallery (z = -61.3)
+  // and the way round the court (z = -38) all stay clear.
+  courts: [anchorOf('har_courts_23', EAST), { x: 143, y: 0.07, z: -49.6, turn: NORTH, shade: true }],
   // Along the open eastern bay facing west (chests x∈[176.06,177.54], z∈[-42.34,-7.26], tables x=163.8),
-  // clear of north sideGate lane (x∈[140,148]), NE Lishkah (z<=-43), east gate (|z|<=6), east balcony/posts (x>=179.5), and circuit (x=156).
+  // clear of the court of twenty-three in the northern bay, NE Lishkah (z<=-43), east gate (|z|<=6), east balcony/posts (x>=179.5), and circuit (x=156).
   chests: { x: 176.8, y: 0.07, z: -24.8, turn: WEST },
   // Seat the two inner-gate Levi watch posts east of the 15 semicircular steps (r > 20.5) on flat Ezras Nashim pavement.
+  // They bring their offerings up the fifteen steps to Nikanor, not up the eight straight ones that the steps replace.
+  offerings: {
+    way: [
+      nashimCourt(NASHIM_UP.foot + 2.4, -1.4, { stay: 3, face: WEST }), nashimCourt(NASHIM_UP.foot, -1.4), nashimLanding(NASHIM_UP.head, -1.4, { steps: NASHIM_RISES }),
+      nashimLanding(101, -1.4), ...THIRD.offerings.way.slice(3, 7), nashimLanding(101, -0.1), nashimLanding(NASHIM_DOWN.head, -0.1),
+      nashimCourt(NASHIM_DOWN.foot, -0.1, { steps: NASHIM_RISES }), nashimCourt(NASHIM_DOWN.foot + 2.4, -0.1),
+    ],
+    kohen: THIRD.offerings.kohen,
+  },
   posts: THIRD.posts.map((p) => (p[0] === 110.6 && Math.abs(p[2]) === 8.8 ? [121.5, 0.07, p[2], p[3]] as const : p)),
   // Patrol outside the Ezras Nashim perimeter walls (z=±67.5) without clipping any wall.
   round: [
@@ -2716,10 +2745,12 @@ class Person {
   readonly heritage: Heritage;
   readonly isWoman: boolean;
   readonly isSacred: boolean;
+  /** The torch light that falls on him, on a weekday night. */
+  readonly fire: Fire | null;
 
   constructor(stage: Stage, readonly station: HarHabayisStationId, readonly home: Place, readonly kind: Body, readonly face: Head,
     readonly size: number, dye: RGB, altColor: RGB, armed: boolean, walks: boolean, readonly act: Act, readonly then: Act | null,
-    meta: { widthScale: number; stoop: number; ageGroup: 'child' | 'youth' | 'adult' | 'elder'; personaId: string; personKey: string; groupStyle: number; heritage: Heritage; isWoman: boolean; isSacred: boolean; hairRgb: RGB }) {
+    meta: { widthScale: number; stoop: number; ageGroup: 'child' | 'youth' | 'adult' | 'elder'; personaId: string; personKey: string; groupStyle: number; heritage: Heritage; isWoman: boolean; isSacred: boolean; hairRgb: RGB; fire: Fire | null }) {
     this.x = home.x;
     this.y = home.y;
     this.z = home.z;
@@ -2737,6 +2768,7 @@ class Person {
     this.heritage = meta.heritage;
     this.isWoman = meta.isWoman;
     this.isSacred = meta.isSacred;
+    this.fire = meta.fire;
     this.boundR = (then ? 4.2 : 3.2) * size * AMAH;
     const n = stage.people.length;
     const tone = 0.94 + 0.12 * chance(n * 3 + 1);
@@ -2785,6 +2817,8 @@ interface PersonOptions {
   readonly act?: Act;
   /** Runs after the person has been set. It puts in place what he holds. */
   readonly then?: Act;
+  /** The torch light that falls on him. */
+  readonly fire?: Fire | null;
 }
 
 /** A block round something that does not move, for the pointer: middle of its foot, size and turn. */
@@ -2974,7 +3008,7 @@ class Stage {
     const personKey = options.personKey ?? `${station}:${idx}`;
     const personaId = options.personaId ?? defaultPersonaForStation(station, { mourner, sacred, woman, child, elder: isElder, era: this.era, groupStyle, idx });
     const person = new Person(this, station, home, kind, face, size, dye, altColor, arms, walks, act, then, {
-      widthScale, stoop, ageGroup, personaId, personKey, groupStyle, heritage, isWoman: woman, isSacred: sacred, hairRgb,
+      widthScale, stoop, ageGroup, personaId, personKey, groupStyle, heritage, isWoman: woman, isSacred: sacred, hairRgb, fire: options.fire ?? null,
     });
     this.people.push(person);
     return person;
@@ -3512,8 +3546,55 @@ function courts(stage: Stage, { courts: places = [] }: Plan): void {
       });
     }
     stage.target(id, at, 0, 4.4, 17.4, 1, 8.8);
-    stage.draws.push(({ stone }) => stone.halfRing([[7.65, 0], [7.65, 0.98], [8.55, 0.98], [8.55, 0]], 13, matrixOf(at)));
+    stage.draws.push(({ stone, bronze, wares }) => {
+      if (!at.shade) {
+        stone.halfRing([[7.65, 0], [7.65, 0.98], [8.55, 0.98], [8.55, 0]], 13, matrixOf(at));
+        return;
+      }
+      // A dressed bench with a back, where the court has no wall behind it.
+      stone.halfRing([[7.65, 0], [7.65, 0.98], [8.56, 0.98], [8.56, 2.05], [8.88, 2.05], [8.88, 0]], 13, matrixOf(at));
+      courtShade(stone, bronze, wares, at);
+    });
   });
+}
+
+/** Shade over the bench of a court that sits in the open: linen on bronze rods, between slim posts of stone. */
+function courtShade(stone: Shape, bronze: Shape, wares: Shape, at: Place): void {
+  const to = matrixOf(at);
+  const bays = 6;
+  const rows = [{ r: 6.7, y: 5 }, { r: 9.2, y: 5.5 }] as const;
+  const [front, back] = rows;
+  const on = (r: number, y: number, i: number): P3 => [r * cos((i / bays) * PI), y, r * sin((i / bays) * PI)];
+  for (let i = 0; i <= bays; i++) {
+    for (const { r, y } of rows) {
+      const [x, , z] = on(r, y, i);
+      stone.block(x - 0.2, x + 0.2, 0, 0.3, z - 0.2, z + 0.2, WHITE, to);
+      stone.block(x - 0.12, x + 0.12, 0.3, y - 0.1, z - 0.12, z + 0.12, WHITE, to);
+      // The rods are let a hair into the caps that carry them.
+      stone.block(x - 0.17, x + 0.17, y - 0.22, y - 0.04, z - 0.17, z + 0.17, WHITE, to, true);
+      if (i < bays) bronze.log(on(r, y, i), on(r, y, i + 1), 0.055, WHITE, 5, to);
+    }
+    bronze.log(on(front.r, front.y, i), on(back.r, back.y, i), 0.055, WHITE, 5, to);
+    if (i === bays) continue;
+    // The linen hangs a little between the rods and falls over the front one as a hem.
+    const strips = 4;
+    const cloth = (k: number, r: number, y: number): P3 => on(r, y - 0.2 * sin((k / strips) * PI), i + k / strips);
+    // Between two posts the rods run straight, so the cloth keeps to the chord and not to the arc.
+    const chord = (k: number): number => cos(PI / bays / 2) / cos(((k / strips - 0.5) * PI) / bays);
+    const color = i % 2 ? shade(LINEN, 0.9) : LINEN;
+    for (let k = 0; k < strips; k++) {
+      const [c0, c1] = [chord(k), chord(k + 1)];
+      const sheet = (lift: number): readonly [P3, P3, P3, P3] => [
+        cloth(k, front.r * c0, front.y + lift), cloth(k + 1, front.r * c1, front.y + lift),
+        cloth(k + 1, back.r * c1, back.y + lift), cloth(k, back.r * c0, back.y + lift)];
+      const [a, b, c, d] = sheet(0.09);
+      const [e, f, g, h] = sheet(0.07);
+      wares.quad(d, c, b, a, color, to).quad(e, f, g, h, shade(color, 0.86), to);
+      const hem = (r: number, y: number, j: number): P3 => on(r, y, i + j / strips);
+      const [p, q] = [hem(front.r * c0, front.y - 0.42, k), hem(front.r * c1, front.y - 0.42, k + 1)];
+      wares.quad(a, b, q, p, color, to).quad(p, q, b, a, shade(color, 0.86), to);
+    }
+  }
 }
 
 const CHEST_GAP = 2.8;
@@ -4124,14 +4205,28 @@ function watch(
       }
     });
     // Two go before him with torches on weekdays only, and he follows with the staff with which he strikes a guard who sleeps. Middos 1:2.
-    for (const [i, [ahead, off]] of ([[0, 0], [2.3, 0.8], [2.3, -0.8]] as const).entries()) {
+    const PATROL = [[0, 0], [2.3, 0.8], [2.3, -0.8]] as const;
+    // The two flames before him light the face and the front of the Ish Har HaBayis.
+    const led: Fire | null = torches ? { own: false, seed: 5, power: 2.4, flames: new Float64Array(6) } : null;
+    for (const [i, [ahead, off]] of PATROL.entries()) {
       const hasTorch = Boolean(i) && torches;
       const pole = !i || hasTorch ? stage.slot('rod', i ? shade(NUT, 0.78) : shade(NUT, 1.2)) : -1;
       const light = hasTorch ? torch(stage, m) : null;
       stage.person(id, { x: 0, y: 0, z: 0, turn: 0 }, {
         walks: true, face: i ? 'man' : 'elder', dye: i ? LEVI : linear(0x39507a), sacred: true, size: i ? 0.98 : 1.05,
         personaId: i === 0 ? 'ish_har_habayis' : 'watch_levi',
+        fire: hasTorch ? ownFire(i * 5) : i ? null : led,
         act: (t) => {
+          if (!i && led) {
+            for (let k = 1; k < 3; k++) {
+              course.at(t * PACE + PATROL[k]![0]);
+              const c = cos(trip.yaw), n = sin(trip.yaw);
+              const x = PATROL[k]![1] - 0.55, z = 0.73;
+              led.flames[k * 3 - 3] = trip.x + c * x + n * z;
+              led.flames[k * 3 - 2] = trip.y + 3.45;
+              led.flames[k * 3 - 1] = trip.z - n * x + c * z;
+            }
+          }
           const s = t * PACE + ahead;
           course.at(s);
           trip.go = 1; trip.steps = s / (PAIR * (0.5 / 0.56));
@@ -4206,6 +4301,7 @@ function watch(
     const singeSmoke = isSleepy ? stage.slot('steam', shade(linear(0x887d72), 0.78)) : -1;
     stage.person(id, { x, y, z, turn }, {
       dye: kohen ? LINEN : shade(LEVI, 0.94 + 0.1 * chance(i)), sacred: true, face: (kohen ? i === 21 : i % 8 === 3) ? 'elder' : 'man',
+      fire: torches ? ownFire(seed) : null,
       act: (t) => {
         idle(t, seed);
         pose.side += 0.02 * sin(t * 0.23 + seed);
@@ -4314,6 +4410,332 @@ function holdTorch(m: Matrix, pole: number, { head, flame, glow, cloak }: Torch,
   upright(m('steam'), cloak, out, pose.yaw + seed, bounce, bounce * 1.12);
 }
 
+// ---------------------------------------------------------------------------
+// Firelight: what a torch gives to the one who carries it, and to the one who follows it
+// ---------------------------------------------------------------------------
+
+/** The flames that light one person. */
+interface Fire {
+  /** True for one who holds the torch in his own hand. */
+  readonly own: boolean;
+  readonly seed: number;
+  readonly power: number;
+  /** Where each flame is, in the space of the mount: x, y and z. */
+  readonly flames: Spot;
+}
+/** The heart of the flame, from the hand that holds the torch. See `holdTorch`. */
+const FLAME_AT = [-0.05, 1.14, 0.13] as const;
+/** Colour of the light of burning oil and rags. */
+const FIRE_COLOR = new THREE.Color(1, 0.47, 0.15);
+/** Strength on a sculpted figure, and on one of instanced parts. The second has the warm `uNightBounce` already. */
+const FIRE_ON_HERO = 3.6;
+const FIRE_ON_PARTS = 0.4;
+const ownFire = (seed: number): Fire => ({ own: true, seed, power: 1, flames: new Float64Array(3) });
+/** The light grows and falls with the height of the flame, which `flicker` stretches at the same two rates. */
+const flare = (t: number, seed: number): number => 1 + 0.09 * sin(t * 9.1 + seed) + 0.055 * sin(t * 14.7 + seed * 2.3);
+
+/** How much light a small piece of cloth or skin gets: more when it faces the flame, and less with the distance. */
+function firelightOn(flames: Spot, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+  let light = 0;
+  for (let i = 0; i < flames.length; i += 3) {
+    const dx = flames[i]! - x;
+    const dy = flames[i + 1]! - y;
+    const dz = flames[i + 2]! - z;
+    const far = dx * dx + dy * dy + dz * dz;
+    // The flame is broad, so the light goes a little round the edge.
+    const facing = ((nx * dx + ny * dy + nz * dz) / sqrt(far || 1) + 0.3) / 1.3;
+    if (facing > 0) light += facing / (far + 0.6);
+  }
+  return light;
+}
+
+/**
+ * Lays the light of the torches over the people who carry them. There is no lamp in it and no shader of its own: the
+ * same shapes are drawn once more with a stock material that only adds light, and the light stands in the colours of
+ * their vertices. WebGL2 and WebGPU therefore draw it alike, and by day it costs nothing.
+ */
+export function createFirelight(group: THREE.Group) {
+  const over = { vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } as const;
+  /** An exported model has no light that is only added. This mark leaves these shapes out of it. */
+  const overlay = (more: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial => {
+    const material = new THREE.MeshBasicMaterial({ ...over, ...more });
+    material.userData.tslFromShader = true;
+    return material;
+  };
+
+  // --- People made of instanced parts: one mesh for all of them, written anew in each frame of the night ---
+  const matt = overlay({ name: 'har-habayis-firelight' });
+  let pos = new THREE.BufferAttribute(new Float32Array(0), 3);
+  let col = new THREE.BufferAttribute(new Float32Array(0), 3);
+  let idx = new THREE.BufferAttribute(new Uint32Array(0), 1);
+  const shape = new THREE.BufferGeometry();
+  const wear = (): void => {
+    shape.setAttribute('position', pos);
+    shape.setAttribute('color', col);
+    shape.setIndex(idx);
+  };
+  // From the start: the WebGPU bridge meets this shape before the first night, and takes one without colours for white.
+  wear();
+  shape.setDrawRange(0, 0);
+  shape.boundingBox = REACH.clone();
+  shape.boundingSphere = REACH.getBoundingSphere(new THREE.Sphere());
+  const mesh = new THREE.Mesh(shape, matt);
+  mesh.name = 'har-habayis-firelight';
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.renderOrder = 1;
+  mesh.raycast = () => undefined;
+  group.add(mesh);
+  let corners = 0;
+  let indices = 0;
+  const posRange = { start: 0, count: 0 };
+  const colRange = { start: 0, count: 0 };
+  const idxRange = { start: 0, count: 0 };
+  const grown = (old: THREE.BufferAttribute, used: number, need: number): THREE.BufferAttribute => {
+    const Numbers = old.array.constructor as Float32ArrayConstructor | Uint32ArrayConstructor;
+    // Whole corners only: a length that `itemSize` does not divide would leave half a corner at the end.
+    const array = new Numbers(Math.ceil((need * 1.5) / old.itemSize) * old.itemSize);
+    array.set(old.array.slice(0, used));
+    return new THREE.BufferAttribute(array, old.itemSize).setUsage(THREE.DynamicDrawUsage);
+  };
+  const makeRoom = (moreCorners: number, moreIndices: number): void => {
+    if ((corners + moreCorners) * 3 > pos.array.length || indices + moreIndices > idx.array.length) {
+      // Give the old buffers back before the geometry forgets them.
+      shape.dispose();
+      pos = grown(pos, corners * 3, (corners + moreCorners) * 3);
+      col = grown(col, corners * 3, (corners + moreCorners) * 3);
+      idx = grown(idx, indices, indices + moreIndices);
+      wear();
+    }
+  };
+
+  // --- Sculpted people: a second skin over each mesh of the rig. The light is worked out once for each shape and pose ---
+  type Pose = 'high' | 'low' | 'led';
+  interface Skin { readonly source: THREE.Mesh; readonly mesh: THREE.Mesh; readonly material: THREE.MeshBasicMaterial }
+  const heroes = group.getObjectByName('har-habayis-near-heroes');
+  const skins = new Map<THREE.Object3D, Map<THREE.Mesh, Skin>>();
+  const litShapes = new Map<THREE.BufferGeometry, Partial<Record<Pose, THREE.BufferGeometry>>>();
+  const inMount = new THREE.Matrix4();
+  const bones: THREE.Matrix4[] = [];
+  const own = new THREE.Matrix4();
+
+  const litShape = (source: THREE.Mesh, flames: Spot): THREE.BufferGeometry => {
+    const { geometry } = source;
+    const { position, normal, color, skinIndex, skinWeight } = geometry.attributes as Record<string, THREE.BufferAttribute | undefined>;
+    const rig = (source as THREE.SkinnedMesh).isSkinnedMesh ? source as THREE.SkinnedMesh : null;
+    const n = position!.count;
+    const light = new Float32Array(n * 3);
+    const tinted = color && (source.material as THREE.MeshStandardMaterial).vertexColors;
+    inMount.copy(group.matrixWorld).invert();
+    if (rig) {
+      rig.skeleton.bones.forEach((bone, i) => (bones[i] ??= new THREE.Matrix4())
+        .multiplyMatrices(inMount, bone.matrixWorld).multiply(rig.skeleton.boneInverses[i]!).multiply(rig.bindMatrix));
+    } else own.multiplyMatrices(inMount, source.matrixWorld);
+    for (let v = 0; v < n; v++) {
+      const px = position!.getX(v), py = position!.getY(v), pz = position!.getZ(v);
+      const qx = normal!.getX(v), qy = normal!.getY(v), qz = normal!.getZ(v);
+      let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0;
+      for (let k = 0; k < (rig ? 4 : 1); k++) {
+        const share = rig ? skinWeight!.getComponent(v, k) : 1;
+        if (!share) continue;
+        const m = (rig ? bones[skinIndex!.getComponent(v, k)]! : own).elements;
+        x += share * (m[0]! * px + m[4]! * py + m[8]! * pz + m[12]!);
+        y += share * (m[1]! * px + m[5]! * py + m[9]! * pz + m[13]!);
+        z += share * (m[2]! * px + m[6]! * py + m[10]! * pz + m[14]!);
+        nx += share * (m[0]! * qx + m[4]! * qy + m[8]! * qz);
+        ny += share * (m[1]! * qx + m[5]! * qy + m[9]! * qz);
+        nz += share * (m[2]! * qx + m[6]! * qy + m[10]! * qz);
+      }
+      const l = 1 / (long(nx, ny, nz) || 1);
+      const lit = firelightOn(flames, x, y, z, nx * l, ny * l, nz * l);
+      light[v * 3] = lit * (tinted ? color.getX(v) : 1);
+      light[v * 3 + 1] = lit * (tinted ? color.getY(v) : 1);
+      light[v * 3 + 2] = lit * (tinted ? color.getZ(v) : 1);
+    }
+    // It reads the corners, the bones and the faces of the shape that it covers. Only the light is its own.
+    const g = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) if (/^(position|uv\d?|skinIndex|skinWeight)$/.test(name)) g.setAttribute(name, attribute);
+    g.setAttribute('color', new THREE.BufferAttribute(light, 3));
+    g.setIndex(geometry.index);
+    if (geometry.morphAttributes.position) g.morphAttributes.position = geometry.morphAttributes.position;
+    g.morphTargetsRelative = geometry.morphTargetsRelative;
+    return g;
+  };
+
+  const skinOver = (source: THREE.Mesh, g: THREE.BufferGeometry): Skin => {
+    const { side, alphaTest, alphaMap, map } = source.material as THREE.MeshStandardMaterial;
+    const material = overlay({ name: 'har-habayis-firelight: near', side, alphaTest, alphaMap, map });
+    const rig = source as THREE.SkinnedMesh;
+    const twin = rig.isSkinnedMesh ? new THREE.SkinnedMesh(g, material) : new THREE.Mesh(g, material);
+    if (twin instanceof THREE.SkinnedMesh) twin.bind(rig.skeleton, rig.bindMatrix);
+    twin.morphTargetInfluences = source.morphTargetInfluences;
+    twin.name = 'har-habayis-firelight: near';
+    twin.frustumCulled = false;
+    twin.renderOrder = 1;
+    twin.raycast = () => undefined;
+    twin.userData.firelight = true;
+    source.add(twin);
+    return { source, mesh: twin, material };
+  };
+
+  // What `cover` reads, so that a frame makes no closure.
+  let root: THREE.Object3D;
+  let flames: Spot;
+  let stance: Pose = 'high';
+  let strength = 0;
+  let placed = false;
+  const cover = (node: THREE.Object3D): void => {
+    const source = node as THREE.Mesh;
+    if (!source.isMesh || source.userData.firelight) return;
+    const under = source.material as THREE.MeshStandardMaterial;
+    if (!under.isMeshStandardMaterial || !source.geometry.attributes.normal) return;
+    let kept = litShapes.get(source.geometry);
+    if (!kept) litShapes.set(source.geometry, (kept = {}));
+    if (!kept[stance] && !placed) {
+      root.parent!.updateWorldMatrix(true, false);
+      root.updateMatrixWorld(true);
+      placed = true;
+    }
+    const g = (kept[stance] ??= litShape(source, flames));
+    let worn = skins.get(root);
+    if (!worn) skins.set(root, (worn = new Map()));
+    let skin = worn.get(source);
+    if (!skin) worn.set(source, (skin = skinOver(source, g)));
+    skin.mesh.geometry = g;
+    skin.mesh.visible = true;
+    if (skin.material.map !== under.map) {
+      skin.material.map = under.map;
+      skin.material.needsUpdate = true;
+    }
+    skin.material.color.copy(under.color).multiply(FIRE_COLOR).multiplyScalar(strength);
+  };
+
+  const drop = (skin: Skin): void => {
+    skin.mesh.removeFromParent();
+    skin.material.dispose();
+  };
+  const takeOff = (worn: Map<THREE.Mesh, Skin>): void => {
+    for (const skin of worn.values()) drop(skin);
+  };
+  const isPartOf = (node: THREE.Object3D, whole: THREE.Object3D): boolean => {
+    for (let o: THREE.Object3D | null = node; o; o = o.parent) if (o === whole) return true;
+    return false;
+  };
+  /** Take every second skin off, and forget the light of every shape. For another quality, whose people have other shapes. */
+  const reset = (): void => {
+    for (const worn of skins.values()) takeOff(worn);
+    skins.clear();
+    for (const kept of litShapes.values()) {
+      for (const g of Object.values(kept)) {
+        // The buffers of the shape below are not ours to free.
+        for (const name of Object.keys(g.attributes)) if (name !== 'color') g.deleteAttribute(name);
+        g.setIndex(null);
+        g.morphAttributes = {};
+        g.dispose();
+      }
+    }
+    litShapes.clear();
+  };
+
+  let time = 0;
+  return {
+    reset,
+    begin(t: number): void {
+      time = t;
+      corners = indices = 0;
+      for (const [one, worn] of skins) {
+        if (one.parent) {
+          for (const [source, skin] of worn) {
+            skin.mesh.visible = false;
+            // A figure gets another hat, beard or staff with each new person. What it no longer wears gives its light back.
+            if (!isPartOf(source, one)) {
+              drop(skin);
+              worn.delete(source);
+            }
+          }
+        } else {
+          takeOff(worn);
+          skins.delete(one);
+        }
+      }
+    },
+    /** Light the sculpted figure that stands for this person now. */
+    hero(personKey: string, fire: Fire, high: boolean): void {
+      for (const one of heroes?.children ?? []) {
+        if (!one.visible || one.userData.personKey !== personKey) continue;
+        root = one;
+        flames = fire.flames;
+        stance = fire.own ? (high ? 'high' : 'low') : 'led';
+        strength = FIRE_ON_HERO * fire.power * flare(time, fire.seed);
+        placed = false;
+        one.traverse(cover);
+      }
+    },
+    /** Light one instanced part, just after its matrix has been set. */
+    part(geometry: THREE.BufferGeometry, matrices: Matrices, slot: number, tint: THREE.InstancedBufferAttribute | null, fire: Fire): void {
+      const { position, normal, color, aDye, aTrimMask, aHairMask, aAltColor } = geometry.attributes as Record<string, THREE.BufferAttribute | undefined>;
+      const { index } = geometry;
+      if (!position || !normal || !color || !index) return;
+      const n = position.count;
+      makeRoom(n, index.count);
+      const at = pos.array, light = col.array, faces = idx.array;
+      const p = position.array, q = normal.array, c = color.array;
+      const o = slot * 16;
+      const ax = matrices[o]!, ay = matrices[o + 1]!, az = matrices[o + 2]!;
+      const bx = matrices[o + 4]!, by = matrices[o + 5]!, bz = matrices[o + 6]!;
+      const cx = matrices[o + 8]!, cy = matrices[o + 9]!, cz = matrices[o + 10]!;
+      const tx = matrices[o + 12]!, ty = matrices[o + 13]!, tz = matrices[o + 14]!;
+      const sa = 1 / (ax * ax + ay * ay + az * az || 1), sb = 1 / (bx * bx + by * by + bz * bz || 1), sc = 1 / (cx * cx + cy * cy + cz * cz || 1);
+      const strong = FIRE_ON_PARTS * fire.power * flare(time, fire.seed);
+      const first = corners;
+      for (let v = 0; v < n; v++) {
+        const k = v * 3;
+        const w = (first + v) * 3;
+        const x = ax * p[k]! + bx * p[k + 1]! + cx * p[k + 2]! + tx;
+        const y = ay * p[k]! + by * p[k + 1]! + cy * p[k + 2]! + ty;
+        const z = az * p[k]! + bz * p[k + 1]! + cz * p[k + 2]! + tz;
+        at[w] = x; at[w + 1] = y; at[w + 2] = z;
+        const u = q[k]! * sa, r = q[k + 1]! * sb, s = q[k + 2]! * sc;
+        const nx = ax * u + bx * r + cx * s, ny = ay * u + by * r + cy * s, nz = az * u + bz * r + cz * s;
+        const l = 1 / (long(nx, ny, nz) || 1);
+        const lit = strong * firelightOn(fire.flames, x, y, z, nx * l, ny * l, nz * l);
+        const dyed = tint && aDye ? aDye.array[v]! : 0;
+        // Every shape has both masks. Clothes use the one for the trim, and heads the one for the hair and the beard.
+        const trim = aAltColor ? max(aTrimMask ? aTrimMask.array[v]! : 0, aHairMask ? aHairMask.array[v]! : 0) : 0;
+        for (let i = 0; i < 3; i++) {
+          const cloth = 1 + ((dyed ? tint!.array[slot * 3 + i]! : 1) - 1) * dyed;
+          const dye = trim ? cloth + (aAltColor!.array[slot * 3 + i]! - cloth) * trim : cloth;
+          light[w + i] = lit * c[v * color.itemSize + i]! * dye * (i === 0 ? FIRE_COLOR.r : i === 1 ? FIRE_COLOR.g : FIRE_COLOR.b);
+        }
+      }
+      corners += n;
+      // Faces that no light reaches are left out.
+      for (let i = 0; i < index.count; i += 3) {
+        const a = first + index.array[i]!, b = first + index.array[i + 1]!, d = first + index.array[i + 2]!;
+        if (light[a * 3]! + light[b * 3]! + light[d * 3]! < 0.004) continue;
+        faces[indices++] = a; faces[indices++] = b; faces[indices++] = d;
+      }
+    },
+    end(): void {
+      mesh.visible = indices > 0;
+      if (!indices) return;
+      shape.setDrawRange(0, indices);
+      posRange.count = colRange.count = corners * 3;
+      idxRange.count = indices;
+      for (const [attribute, range] of [[pos, posRange], [col, colRange], [idx, idxRange]] as const) {
+        attribute.clearUpdateRanges();
+        attribute.updateRanges.push(range);
+        attribute.needsUpdate = true;
+      }
+    },
+    dispose(): void {
+      reset();
+      shape.dispose();
+      matt.dispose();
+    },
+  };
+}
+
 /** Three live multi-stage traversing stories across Har HaBayis (Sanhedrin 11:2, Shekalim 6:5/Kinnim 1:1, Middos 5:4). */
 function addDailyStoryArcs(
   stage: Stage,
@@ -4334,6 +4756,10 @@ function addDailyStoryArcs(
     const ascentWay: readonly Stop[] = isThird && ezrasNashim
       ? [
         thirdCourt(196, -28, { stay: 6, face: EAST }),
+        // In through the east gate to the court of the Azarah in the northern bay, and out again.
+        thirdCourt(196, -3), nashimCourt(180, -3), nashimCourt(160, -3), nashimCourt(148, -20),
+        nashimCourt(143, -46.4, { stay: 6, face: NORTH }),
+        nashimCourt(148, -20), nashimCourt(160, -3), nashimCourt(180, -3), thirdCourt(196, -3),
         thirdCourt(196, -74),
         thirdCourt(62, -74),
         thirdCourt(62, 66),
@@ -4412,15 +4838,18 @@ function addDailyStoryArcs(
   if (!holyDay && plan.chests && plan.circles.length > 0) {
     const errandWay: readonly Stop[] = isThird && ezrasNashim
       ? [
-        level(0.07)(160, -24, { stay: 6, face: EAST }),
-        level(0.07)(150, -24),
-        level(0.07)(124, -10, { stay: 5, face: WEST }),
-        level(0.07)(148, -24),
-        level(0.07)(180, -6),
-        level(0.1)(204, -6),
+        nashimCourt(160, -24, { stay: 6, face: EAST }),
+        nashimCourt(150, -24),
+        nashimCourt(124, -10, { stay: 5, face: WEST }),
+        // Round the tables of the money changers and out through the middle of the northern half of the east gate.
+        nashimCourt(148, -10),
+        nashimCourt(160, -3),
+        nashimCourt(180, -3),
+        level(0.1)(204, -3),
         level(0.1)(204, -100, { stay: 8, face: EAST }),
-        level(0.1)(204, -6),
-        level(0.07)(180, -6),
+        level(0.1)(204, -3),
+        nashimCourt(180, -3),
+        nashimCourt(160, -3),
       ]
       : isThird
         ? [
@@ -4685,6 +5114,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   let era: TempleEraId = 'bayis_shlishi';
   let currentModern = era === 'bayis_shlishi';
   const nearHeroPool = createNearHeroPool(group);
+  const firelight = createFirelight(group);
   let night = false;
   let holyDay = false;
   let ezrasNashim = false;
@@ -6464,7 +6894,14 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       column(aoMatrices, ao + 8, s * aoD, 0, c * aoD);
       column(aoMatrices, ao + 12, f.x, f.y + 0.015 / AMAH, f.z);
     }
+    const { fire } = p;
+    if (fire) {
+      if (fire.own) toMount(pose.rx + FLAME_AT[0], pose.ry + FLAME_AT[1], pose.rz + FLAME_AT[2], fire.flames);
+      if (p.promoted) firelight.hero(p.personKey, fire, pose.ry > 1.6);
+    }
     if (p.promoted) return;
+    // From afar the warm `uNightBounce` is enough.
+    const nearFire = useFar ? null : fire;
     const skipFarLimbs = useFar && viewDist > 160;
     const skipFarProps = useFar && viewDist > 160;
     const tinyBucket = skipFarLimbs ? tinyBuckets.get(p.kind) : undefined;
@@ -6486,6 +6923,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       hem = geometry.boundingBox!.min.y * body[o + 5]!;
     }
     column(body, o + 12, f.x, f.y - hem, f.z);
+    if (nearFire) firelight.part(bodyBucket.mesh.geometry, body, o / 16, bodyBucket.mesh.instanceColor, nearFire);
 
     out[0] = 0; out[1] = joints.neck * tall + rise; out[2] = joints.neckAt;
     lift(out);
@@ -6505,6 +6943,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       column(head, o + 4, (-cy * sr + sy * sp * cr) * size, cp * cr * size, (sy * sr + cy * sp * cr) * size);
       column(head, o + 8, sy * cp * size, -sp * size, cy * cp * size);
       column(head, o + 12, out[0]!, out[1]!, out[2]!);
+      if (nearFire) firelight.part(headBucket.mesh.geometry, head, o / 16, headBucket.mesh.instanceColor, nearFire);
     }
 
     if (p.arms >= 0 && !skipFarLimbs) {
@@ -6515,6 +6954,11 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       arm(armBucket.matrices, sleeveBucket.matrices, first, -1, joints);
       shoulder[1] = joints.shoulder * tall + rise;
       arm(armBucket.matrices, sleeveBucket.matrices, first + 1, 1, joints);
+      if (nearFire) for (let i = first; i < first + 2; i++) {
+        firelight.part(armBucket.mesh.geometry, armBucket.matrices, i, armBucket.mesh.instanceColor, nearFire);
+        firelight.part(sleeveBucket.mesh.geometry, sleeveBucket.matrices, i, sleeveBucket.mesh.instanceColor, nearFire);
+        firelight.part(layers.get('hand')!.geometry, sleeveBucket.matrices, i, null, nearFire);
+      }
     }
     if (p.feet >= 0 && !skipFarLimbs) {
       const footBucket = useFar ? partByName.foot.far : partByName.foot.near;
@@ -6656,6 +7100,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     }
     for (const tiny of tinyBuckets.values()) tiny.count = 0;
     aoCount = 0;
+    firelight.begin(t);
     nearHeroPool.beginFrame(
       t,
       currentModern,
@@ -6711,6 +7156,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (p.then) p.then(actT);
     }
     nearHeroPool.endFrame();
+    firelight.end();
     // Sleeves use the same dye and the same order as upper arms.
     partByName.sleeve.near.count = partByName.arm.near.count;
     partByName.sleeve.far.count = partByName.arm.far.count;
@@ -6754,6 +7200,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     quality = next;
     heroTierGiven = true;
     nearHeroPool.setQuality(next);
+    firelight.reset();
     nearPx = NEAR_PX_BY_QUALITY[next];
     const castBodyHead = next === 'high' || next === 'ultra';
     const castUltraArms = next === 'ultra';
@@ -7017,6 +7464,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       stages.clear();
       farClothBatch.dispose();
       farMatteBatch.dispose();
+      firelight.dispose();
       nearHeroPool.dispose();
       contactShadowGeo.dispose();
       contactShadowMat.dispose();

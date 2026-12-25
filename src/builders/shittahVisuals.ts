@@ -34,7 +34,7 @@ import { buildRamchalMasterLayout } from './ramchalMasterBuilder';
 import { MEIL_HEMS, updateFigureBounds } from './kohanim';
 import { beatenGold, box, buildIncenseHearth, buildLampstand, buildRamp, createWorkshop, crown, frame, oval, rod, setAltarFirewoodSpecies, setAltarHorns, setAltarMaarachos, setAltarWhitewashCadence, setAronPoles, setAronZerCrown, setBazichimPlacement, setBeisHaMitbachayimGrid, setCheruvimFacing, setEvenHaMaalos, setGoldenAltarSprinkling, setGoralosMaterial, setKinnorStrings, setKiyorMuchni, setKiyorPedestalShape, setKiyorSpigots, setKodsheiAltarTop, setLechemShape, setMagrefahForm, setMenorahBase, setMenorahEmergencyWood, setMenorahGoblets, setMenorahHeight, setNerMaaraviWicks, setNisuchSefalimMaterial, setParochesThickness, setSacredLiquidMeasures, setShulchanDimensions, setShulchanMisgeres, setShulchanTubes, setTamidMenorahInterleave, setVesselTecheilesHue, setYomKippurMatzlifArc, tone } from './sacredVessels';
 import type { BranchPath, BuiltVessels, Workshop } from './sacredVessels';
-import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, buildUlamPortal, goldenRoom } from './templeArchitecture';
+import { HEICHAL_DOOR_ANCHOR, HEICHAL_DOOR_GROUPS, LISHKOS_AREAS, MAAKEH_HEIGHT, buildArea, buildArtzmitaDoors, buildGateEilim, buildLishkosRamchal, buildUlamPortal, goldenRoom } from './templeArchitecture';
 import type { Kit } from './templeArchitecture';
 
 export interface ShittahController {
@@ -1102,6 +1102,57 @@ interface Move { readonly to: Vec3; readonly turn?: number }
 // Mishnah Middos 2:5-6 · Rambam Beis HaBechirah 5:7-9 · Likkutei Sichos Vol. 18.
 // ---------------------------------------------------------------------------
 
+/**
+ * The vaulted conduit that carries the spring under the fifteen steps (Yechezkel 47:1-2), in amos. The four lowest steps would
+ * stand in the water, so they stop against its walls, and a level bridge as high as the eleventh step covers it.
+ * It is wide enough for the banks of both readings of the stream.
+ */
+const SPRING_CONDUIT = {
+  z: 3, half: 1.78, wall: 0.45, spring: 0.42, crown: 0.92,
+  /** The bridge joins this step. */
+  step: 11,
+  back: 112.6, mouth: 120.75,
+} as const;
+
+/** The part of a flat convex shape on one side of a plane across z: below `limit` for -1, above it for 1. */
+function clipAlongZ(shape: readonly Vec3[], limit: number, keep: -1 | 1): Vec3[] {
+  return shape.flatMap((p, i): Vec3[] => {
+    const q = shape[(i + 1) % shape.length]!;
+    const [dp, dq] = [(p[2] - limit) * keep, (q[2] - limit) * keep];
+    const kept: Vec3[] = dp >= 0 ? [p] : [];
+    if (dp * dq < 0) {
+      const t = dp / (dp - dq);
+      kept.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, limit]);
+    }
+    return kept;
+  });
+}
+
+function springConduit(kit: Kit): void {
+  const { z, half, wall, spring, crown, step, back, mouth } = SPRING_CONDUIT;
+  const deck = NASHIM_STEPS.treads[step]!.top + 0.02;
+  const vault = (r: number, rise: number): [number, number][] => Array.from({ length: 13 }, (_, k) => {
+    const a = (Math.PI * k) / 12;
+    return [z - r * Math.cos(a), spring + rise * Math.sin(a)];
+  });
+  // One body of stone with the vaulted passage through it. It runs back below the higher steps, where nothing shows its end.
+  const outer = half + wall;
+  kit.plate('limestone', 'z', [
+    [z - outer, 0.02], [z - half, 0.02], ...vault(half, crown - spring), [z + half, 0.02], [z + outer, 0.02], [z + outer, deck - 0.16], [z - outer, deck - 0.16],
+  ], [back, mouth]);
+  kit.quad('dark', [[back + 0.03, 0.02, z - half], [back + 0.03, 0.02, z + half], [back + 0.03, crown, z + half], [back + 0.03, crown, z - half]], [mouth, 0.4, z]);
+  // Dressed arch around the mouth with its keystone, and the bridge above it.
+  const band = 0.17;
+  kit.plate('shish', 'z', [
+    [z - half - band, 0.02], [z - half, 0.02], ...vault(half, crown - spring), [z + half, 0.02], [z + half + band, 0.02],
+    ...vault(half + band, crown - spring + band).reverse(),
+  ], [mouth - 0.04, mouth + 0.08]);
+  kit.plate('gold', 'z', [[z - 0.13, crown - 0.03], [z + 0.13, crown - 0.03], [z + 0.19, crown + band + 0.03], [z - 0.19, crown + band + 0.03]], [mouth - 0.02, mouth + 0.13]);
+  kit.chamferBox('shish', 116.5, mouth + 0.18, deck - 0.18, deck, z - outer - 0.09, z + outer + 0.09, 0.045);
+  // Where the water leaves the floor of the gate, it runs on below the landing.
+  kit.quad('dark', [[99.95, 3.52, 2.47], [99.95, 3.52, 3.53], [99.95, 3.97, 3.53], [99.95, 3.97, 2.47]], [99, 3.7, 3]);
+}
+
 /** 15 continuous convex semicircular marble steps descending eastward from Nikanor / inner-east gate (Middos 2:5: "כחצי גורן עגולה"). */
 function ezrasNashimStepsConvex(kit: Kit): void {
   const x0 = EZRAS_NASHIM_THIRD.x[0];
@@ -1111,16 +1162,24 @@ function ezrasNashimStepsConvex(kit: Kit): void {
     const a = Math.PI * (i / segments - 0.5);
     return [x0 + r * Math.cos(a), y, r * Math.sin(a)];
   };
+  const { treads } = NASHIM_STEPS;
+  // Below the bridge the steps end within the two walls of the conduit.
+  const { z: middle, half, wall, step } = SPRING_CONDUIT;
+  const cut = [middle - half - wall / 2, middle + half + wall / 2] as const;
   const band = (parts: number[], r0: number, y0: number, r1: number, y1: number): void => {
     const stride = parts === caster ? 2 : 1;
+    const low = y1 < treads[step]!.top - 1e-6;
     for (let i = 0; i < segments; i += stride) {
       const a = at(r0, y0, i), b = at(r0, y0, i + stride);
       const c = at(r1, y1, i + stride), d = at(r1, y1, i);
-      if (r0) parts.push(...a, ...b, ...c);
-      parts.push(...a, ...c, ...d);
+      const shape = r0 ? [a, b, c, d] : [a, c, d];
+      const near = Math.min(a[2], d[2]), far = Math.max(b[2], c[2]);
+      const pieces = low && near < cut[1] && far > cut[0] ? [clipAlongZ(shape, cut[0], -1), clipAlongZ(shape, cut[1], 1)] : [shape];
+      for (const piece of pieces) {
+        for (let k = 2; k < piece.length; k++) parts.push(...piece[0]!, ...piece[k - 1]!, ...piece[k]!);
+      }
     }
   };
-  const { treads } = NASHIM_STEPS;
   const ring = (i: number) => ({ r: treads[i]!.radius, y: treads[i]!.top });
   let inner = 0, previous = ring(0).y;
   for (let i = 0; i <= 15; i++) {
@@ -1158,35 +1217,7 @@ function ezrasNashimStepsConvex(kit: Kit): void {
     g.computeVertexNormals();
     kit.quiet(() => kit.add(mat, g));
   }
-  // Flush arched culvert mouth at the base of the 15th step where the Mayim Yotzim stream (z = 3.0) emerges into its channel.
-  {
-    const rOuter = ring(15).r;
-    const zStream = 3.0;
-    const xCulv = x0 + Math.sqrt(rOuter * rOuter - zStream * zStream);
-    const halfStream = 0.55;
-    for (const s of signs) {
-      kit.box('shish', xCulv - 0.55, xCulv + 0.24, 0.02, 0.34, zStream + (s < 0 ? -0.90 : halfStream), zStream + (s < 0 ? -halfStream : 0.90));
-    }
-    // Low segmental marble arch hood framing the stream outlet cleanly above the water (y = 0.09).
-    const archSegs = 10;
-    const archPts: [number, number][] = [[zStream - 0.90, 0.38], [zStream + 0.90, 0.38], [zStream + 0.90, 0.24]];
-    for (let k = archSegs; k >= 0; k--) {
-      const t = k / archSegs;
-      const z = zStream - halfStream + t * halfStream * 2;
-      const y = 0.24 + Math.sin(t * Math.PI) * 0.09;
-      archPts.push([z, y]);
-    }
-    archPts.push([zStream - 0.90, 0.24]);
-    kit.plate('shish', 'z', archPts, [xCulv - 0.45, xCulv + 0.24]);
-    // Recessed dark culvert backing slightly proud of the curved step riser so water emerges from a crisp opening without z-fighting.
-    kit.quad('dark', [
-      [xCulv + 0.16, 0.09, zStream - halfStream],
-      [xCulv + 0.16, 0.09, zStream + halfStream],
-      [xCulv + 0.16, 0.33, zStream + halfStream],
-      [xCulv + 0.16, 0.33, zStream - halfStream],
-    ], [xCulv + 1, 0.2, zStream]);
-    kit.box('gold', xCulv + 0.20, xCulv + 0.27, 0.31, 0.40, zStream - 0.13, zStream + 0.13);
-  }
+  springConduit(kit);
 }
 
 /** The fifteen steps go on along the wall to the corner chambers on both sides of the half round (Tiferes Yisrael on Middos 2:3, 2:5). */
@@ -1205,18 +1236,29 @@ function chelRampartWall(kit: Kit, kind: SoregKind): void {
   const wallH = 10.0;
   const copingH = 0.45;
   const inset = CHEL.margin + 0.6;
-  for (const { axis, a, b, inner, out } of chelStrips(kind, inset, wallT)) {
+  const strips = chelStrips(kind, inset, wallT);
+  const middle = ({ inner, out }: (typeof strips)[number]) => inner + (out * wallT) / 2;
+  // Ma'akeh along the middle of the wall. It turns each corner unbroken and ends in the gate piers; its top is ten tefachim above the wall.
+  for (const run of strips.filter(({ axis }) => axis === 'z')) {
+    const x = middle(run);
+    const [near, far] = Math.abs(run.a) < Math.abs(run.b) ? [run.a, run.b] : [run.b, run.a];
+    const meets = strips.find((q) => q.axis === 'x' && q.a < x && q.b > x && Math.sign(middle(q)) === Math.sign(far));
+    const from = near + Math.sign(far - near) * 0.6;
+    const line: [number, number][] = meets
+      ? [[x, from], [x, middle(meets)], [Math.abs(meets.a - x) > Math.abs(meets.b - x) ? meets.a + 0.6 : meets.b - 0.6, middle(meets)]]
+      : [[x, run.a + 0.6], [x, run.b - 0.6]];
+    kit.maakeh('limestone', line, wallH + copingH, MAAKEH_HEIGHT - copingH, 1.3);
+  }
+  for (const { axis, a, b, inner, out } of strips) {
     const t0 = Math.min(inner, inner + out * wallT);
     const t1 = Math.max(inner, inner + out * wallT);
-    const midT = (t0 + t1) / 2;
     kit.slab('limestone', axis, [a, b], [0, wallH], [t0, t1]);
     kit.slab('shish', axis, [a - 0.12, b + 0.12], [wallH, wallH + copingH], [t0 - 0.14, t1 + 0.14]);
-    if (b - a > 4) kit.crenels('limestone', axis, [a + 1.4, b - 1.4], midT, 1.3, wallH + copingH, 1.0);
     // Dressed marble gate piers framing each open axial gateway.
     for (const v of [a, b]) {
       if (Math.abs(Math.abs(v) - opening) > 0.01) continue;
-      kit.slab('shish', axis, [v - 0.65, v + 0.65], [0, wallH + 1.35], [t0 - 0.22, t1 + 0.22]);
-      kit.slab('kachal', axis, [v - 0.78, v + 0.78], [wallH + 1.35, wallH + 1.65], [t0 - 0.30, t1 + 0.30]);
+      kit.slab('shish', axis, [v - 0.65, v + 0.65], [0, wallH + 1.75], [t0 - 0.22, t1 + 0.22]);
+      kit.slab('kachal', axis, [v - 0.78, v + 0.78], [wallH + 1.75, wallH + 2.05], [t0 - 0.30, t1 + 0.30]);
     }
   }
 }
@@ -1321,8 +1363,13 @@ function buildEzekielStreamWide(
     const kerbY1 = Math.max(a.y, b.y) + (a.x > 107 ? 0.38 : 0.30);
 
     // Sculpted pale marble (shish) flanking kerbs on both banks
-    kit.prism('shish', [leftBank[i]!, leftBank[i + 1]!, leftOuter[i + 1]!, leftOuter[i]!], kerbY0, kerbY1, (x, z, y) => [x, y, z]);
-    kit.prism('shish', [rightOuter[i]!, rightOuter[i + 1]!, rightBank[i + 1]!, rightBank[i]!], kerbY0, kerbY1, (x, z, y) => [x, y, z]);
+    const kerbs = (): void => {
+      kit.prism('shish', [leftBank[i]!, leftBank[i + 1]!, leftOuter[i + 1]!, leftOuter[i]!], kerbY0, kerbY1, (x, z, y) => [x, y, z]);
+      kit.prism('shish', [rightOuter[i]!, rightOuter[i + 1]!, rightBank[i + 1]!, rightBank[i]!], kerbY0, kerbY1, (x, z, y) => [x, y, z]);
+    };
+    // The two banks of the fall before the inner east gate would stand up through the landing of the fifteen steps.
+    if (a.x >= 100 && b.x <= 108) kit.variant('stream_banks_on_gate_steps', kerbs);
+    else kerbs();
     // Shaded blue-marble channel bed beneath the water
     kit.quad('kachal', [
       [leftBank[i]![0], yBedA, leftBank[i]![1]],
@@ -1359,6 +1406,13 @@ function buildEzekielStreamWide(
   ribbonMesh.renderOrder = 6;
   ribbonMesh.raycast = () => undefined;
   kit.group.add(ribbonMesh);
+
+  // With the fifteen steps the raised stream leaves the gate through a low stone hood and runs on below their landing.
+  kit.variant('stream_hood_at_landing', () => {
+    const [half, y] = [halfAt(100), LEVELS.inner];
+    kit.chamferBox('shish', 99.6, 100.5, y - 0.02, y + 0.48, 3 - half - 0.4, 3 + half + 0.4, 0.05);
+    kit.quad('dark', [[99.57, y + 0.05, 3 - half], [99.57, y + 0.05, 3 + half], [99.57, y + 0.36, 3 + half], [99.57, y + 0.36, 3 - half]], [99, y + 0.2, 3]);
+  });
 }
 
 /**
@@ -1513,38 +1567,37 @@ function roofMaakehFour(kit: Kit): void {
 
 /** Enclosed eastern court with 4 open-sky corner chambers & elevated gallery (15 semicircular steps live in dedicated convex/concave areas). */
 function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void {
-  const { x: [x0, x1], half, wall: wallT, height: wallH, floor, westOpening, eastGate, sideGate, sidePosts, eastPosts, postHalf, deck: deckY0 } = EZRAS_NASHIM_THIRD;
+  const { x: [x0, x1], half, wall: wallT, height: wallH, floor, westOpening, eastGate, sidePosts, eastPosts, postHalf, deck: deckY0 } = EZRAS_NASHIM_THIRD;
 
   // Courtyard flagstone paving inside Ezras Nashim.
   kit.floor('pave', x0 + 0.2, x1 - wallT, -half + wallT, half - wallT, floor);
 
-  // Perimeter limestone enclosure walls with marble coping & stepped crenelated battlements.
+  // Perimeter limestone enclosure walls. The north and south ones are unbroken from corner to corner: no source tells of
+  // gates in them, and the gallery runs round the court along these walls (Middos 2:5).
   for (const s of signs) {
     const [zw0, zw1] = s < 0 ? [-half, -westOpening] : [westOpening, half];
     kit.box('limestone', x0, x0 + wallT, 0, wallH, zw0, zw1);
-    kit.box('shish', x0 - 0.12, x0 + wallT + 0.12, wallH, wallH + 0.45, zw0, zw1);
-    kit.crenels('limestone', 'z', [zw0, zw1], x0 + wallT / 2, 1.3, wallH + 0.45, 1.1);
-
     const [zs0, zs1] = s < 0 ? [-half, -half + wallT] : [half - wallT, half];
-    kit.wall('limestone', 'x', [x0, x1], [0, wallH], [zs0, zs1], [{ a: [...sideGate.x], y: [0, sideGate.top], arch: true }]);
-    kit.archivolt('shish', 'x', 144, 6, 4, 0.65, [zs0 - 0.12, zs1 + 0.12], 'gold');
-    // Marble jamb pilasters grounding the north/south arched doorway cuts cleanly down to the court floor.
-    for (const sx of [sideGate.x[0] - 0.32, sideGate.x[1] + 0.32]) {
-      kit.box('shish', sx - 0.34, sx + 0.34, 0, 6.2, zs0 - 0.12, zs1 + 0.12);
-    }
-    kit.box('shish', x0, x1, wallH, wallH + 0.45, zs0 - 0.12, zs1 + 0.12);
-    kit.crenels('limestone', 'x', [x0 + 2, x1 - 2], (zs0 + zs1) / 2, 1.3, wallH + 0.45, 1.1);
+    kit.box('limestone', x0, x1, 0, wallH, zs0, zs1);
+    // Broad pilasters give the long outer faces their measure.
+    for (const x of [112, 132, 152, 172]) kit.pilaster('shish', 'x', x, 1.6, [0, wallH], s * half, s, 0.35);
   }
   // Eastern wall with central gate portal facing outer-east gate.
   kit.wall('limestone', 'z', [-half, half], [0, wallH], [x1 - wallT, x1], [{ a: [-eastGate.half, eastGate.half], y: [0, eastGate.top + 0.02] }]); // up into the lintel
   kit.box('cedar', x1 - wallT - 0.15, x1 + 0.15, 11, 12.1, -7.2, 7.2);
   kit.box('gold', x1 - 0.18, x1 + 0.24, 11.4, 11.75, -6.5, 6.5);
-  kit.box('shish', x1 - wallT - 0.15, x1 + 0.15, wallH, wallH + 0.45, -half - 0.15, half + 0.15);
-  kit.crenels('limestone', 'z', [-half + 2, half - 2], x1 - wallT / 2, 1.3, wallH + 0.45, 1.1);
   for (const s of signs) {
     kit.pilaster('shish', 'z', s * 7.2, 2.2, [0, wallH], x1, 1, 0.45, 'gold');
     for (const pz of [36, 65.5]) kit.pilaster('shish', 'z', s * pz, 2.0, [0, wallH], x1, 1, 0.35);
   }
+  // A marble band and a ma'akeh crown all three sides in one line, from the inner gatehouse round to it again.
+  // The ma'akeh ends ten tefachim above the wall.
+  const mid = wallT / 2;
+  const crownLine: [number, number][] = [
+    [x0 + mid, -westOpening], [x0 + mid, -half + mid], [x1 - mid, -half + mid], [x1 - mid, half - mid], [x0 + mid, half - mid], [x0 + mid, westOpening]];
+  const bandHeight = 0.45;
+  kit.course('shish', crownLine, wallH, [[mid + 0.15, 0], [mid + 0.15, bandHeight], [-mid - 0.15, bandHeight], [-mid - 0.15, 0]]);
+  kit.maakeh('limestone', crownLine, wallH + bandHeight, MAAKEH_HEIGHT - bandHeight, 1.6);
 
   // Elevated Women's Balcony (Gzoshtra) along North, South, and East walls between corner chambers.
   const deckY1 = 6.6;
@@ -1553,24 +1606,22 @@ function ezrasNashimThird(kit: Kit, extraMaterials: THREE.Material[] = []): void
   const railTop = railH - 0.02;
   const lap = 0.05;
   for (const s of signs) {
-    const [zIn, zOut] = s < 0 ? [-61, -half + wallT] : [half - wallT, 61];
-    const [zLo, zHi] = zIn < zOut ? [zIn, zOut] : [zOut, zIn];
+    const [zLo, zHi] = s < 0 ? [-half + wallT, -61] : [61, half - wallT];
     const railZ = s < 0 ? [-61.4, -60.95] : [60.95, 61.4];
-    // Split north & south balconies clear of the arched sideGate opening & flanking marble pilasters (x ∈ [139.34, 148.66]).
-    for (const [bx0, bx1] of [[125, 139.2], [148.8, 161]] as const) {
-      kit.box('cedar', bx0, bx1, deckY0, deckY1, zIn, zOut);
-      kit.box('shish', bx0, bx1, deckY1, railTop, railZ[0]!, railZ[1]!);
-      kit.box('kachal', bx0 - lap, bx1 + lap, railH - 0.3, railH, railZ[0]! - lap, railZ[1]! + lap);
-      // Halachic return guard rails closing both exposed side ends of each balcony bay (zero open drop-offs over gate portals).
-      const [retZ0, retZ1] = s < 0 ? [zLo, railZ[0]!] : [railZ[1]!, zHi];
-      for (const [rx0, rx1] of [[bx0, bx0 + 0.45], [bx1 - 0.45, bx1]] as const) {
-        kit.box('shish', rx0, rx1, deckY1, railTop, retZ0, retZ1);
-        kit.box('kachal', rx0 - lap, rx1 + lap, railH - 0.3, railH, retZ0, retZ1);
-      }
+    // One unbroken gallery on each side, from the western corner chamber to the eastern one.
+    const [bx0, bx1] = [125, 161];
+    kit.box('cedar', bx0, bx1, deckY0, deckY1, zLo, zHi);
+    kit.box('shish', bx0, bx1, deckY1, railTop, railZ[0]!, railZ[1]!);
+    kit.box('kachal', bx0 - lap, bx1 + lap, railH - 0.3, railH, railZ[0]! - lap, railZ[1]! + lap);
+    // Return rails close both ends beside the chambers, so that the gallery is guarded on every open side.
+    const [retZ0, retZ1] = s < 0 ? [zLo, railZ[0]!] : [railZ[1]!, zHi];
+    for (const [rx0, rx1] of [[bx0, bx0 + 0.45], [bx1 - 0.45, bx1]] as const) {
+      kit.box('shish', rx0, rx1, deckY1, railTop, retZ0, retZ1);
+      kit.box('kachal', rx0 - lap, rx1 + lap, railH - 0.3, railH, retZ0, retZ1);
     }
     for (const x of sidePosts.x) kit.box('shish', x - postHalf, x + postHalf, floor, deckY0, s * sidePosts.z - postHalf, s * sidePosts.z + postHalf);
 
-    // Stop east balcony clear of the arched east gate opening & flanking marble pilasters (|z| <= 8.3).
+    // Stop east balcony clear of the flat-lintel east gate opening & flanking marble pilasters (|z| <= 8.3).
     const [ze0, ze1] = s < 0 ? [-42.5, -8.6] : [8.6, 42.5];
     kit.box('cedar', 179.5, x1 - wallT, deckY0, deckY1, ze0, ze1);
     kit.box('shish', 179.5, 179.95, deckY1, railTop, ze0, ze1);
@@ -1771,7 +1822,7 @@ function buildLishkosMalbim(kit: Kit): void {
             kit.balustrade('shish', 'x', [x0 + 0.5, x1 - 0.5], edgeZ, tier.y1 + 0.08, 1.45, 7.5);
           }
         } else {
-          kit.parapet('limestone', rect, tier.y1 + 0.08, 0.85, 1.1);
+          kit.parapet('limestone', rect, tier.y1 + 0.08, 1.95);
         }
       }
       // Companion western priestly kitchen chamber (Yechezkel 46:19–20).
@@ -1780,7 +1831,7 @@ function buildLishkosMalbim(kit: Kit): void {
         const [kz0, kz1] = kitchen.z;
         kit.box('limestone', kx0, kx1, 0, 14, kz0, kz1);
         kit.ring('shish', [kx0, kx1, kz0, kz1], 13.3, [[0, 0], [0.4, 0.25], [0.4, 0.7], [0, 0.7]]);
-        kit.parapet('limestone', [kx0, kx1, kz0, kz1], 14, 0.8, 1.0);
+        kit.parapet('limestone', [kx0, kx1, kz0, kz1], 14, 1.8);
       });
     });
   }
@@ -2933,7 +2984,8 @@ export function buildShittahVisuals(
       setParochesThickness(refs.vessels, v);
       setParochesThickness(group, v);
     },
-    yechezkel47Stream: (v) => showEzekielStreamWide(v === 'devir_origin_wide'),
+    // How it passes the inner east gate depends on Ezras Nashim, in `apply`.
+    yechezkel47Stream: () => {},
     machtahGoldHue: () => {},
     sheniAzarahTimber: () => {},
     // Wave 5 Shittos Expansion:
@@ -3146,6 +3198,11 @@ export function buildShittahVisuals(
     showNashimDualBaysThird(nashimOn && options.ezrasNashimInterior === 'ezras_kohanim_dual_bays');
     showNashimStepsConvex(nashimOn);
     showNashimStepWings(nashimOn && options.nikanorStepsCurve === 'tiferes_full_width');
+    const wideStream = showEzekielStreamWide(options.yechezkel47Stream === 'devir_origin_wide');
+    if (wideStream) {
+      show([wideStream], 'stream_banks_on_gate_steps', !nashimOn);
+      show([wideStream], 'stream_hood_at_landing', nashimOn);
+    }
     current = { ...options };
     update(last);
   };
