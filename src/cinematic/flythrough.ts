@@ -63,6 +63,7 @@ import { ezraHouseSides, herodianHouse } from './chamberGround/sheniUpper';
 import { cornerKitchenGround, gateRoomGround, twoRowLishkosGround } from './chamberGround/shlishi';
 import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
 import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
+import { ophelGateSolids, ophelWayFloor } from '../engine/ophelGate';
 import { pilgrimageFloor } from '../engine/steppedRoad';
 import { GIVON_PAROCHES_HALF } from '../engine/portalCells';
 import { MOUNT_APPROACHES, drawnTerrainHeightAt, terrainHeightAt } from '../engine/scene';
@@ -584,8 +585,8 @@ function mountApproaches(includeWestViaduct: boolean, treads = false): Solid[] {
   return solids;
 }
 const SHARED_APPROACHES = mountApproaches(true);
-/** In Bayis Rishon one goes up the south stairs to the gate, so there the walker treads on their steps. */
-const RISHON_APPROACHES = mountApproaches(true, true);
+/** In Bayis Rishon one goes up the south stairs to the gate, so there the walker treads on their steps. The Ophel gate stands below them, on the same hill. */
+const RISHON_APPROACHES: Solid[] = [...mountApproaches(true, true), ...ophelGateSolids()];
 
 export const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
 const wallBlock = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1], noFloor: true });
@@ -2852,8 +2853,13 @@ export class WalkGround {
     } : solid));
   }
 
-  cityFloor(x: number, z: number): number | null {
+  /** The paving of the city at a point, in metres. A road that is more than a step above `feet` is passed by, and does not lift him. */
+  cityFloor(x: number, z: number, feet = Infinity): number | null {
     if (this.presentOnly || !hasChizkiyahuTunnel(this.era)) return null;
+    if (this.era === 'bayis_rishon') {
+      const road = ophelWayFloor(x, z);
+      if (road !== null && road <= feet + STEP * this.amahMeters) return road;
+    }
     const landing = (this.era === 'bayis_sheni' ? pilgrimageFloor(x, z) : null) ?? shiloachLanding(x, z, this.era);
     if (landing !== null || this.era === 'bayis_shlishi' || this.era === 'bayis_sheni') return landing;
     const shelf = earlyBasinHeight(x, z);
@@ -2883,7 +2889,7 @@ export class WalkGround {
       const { foot, drop } = tadiStairs();
       if (d >= 5 && d < foot + 12) return THREE.MathUtils.lerp(-drop, ground, THREE.MathUtils.clamp((d - foot) / 12, 0, 1));
     }
-    const landing = this.cityFloor(wx, wz);
+    const landing = this.cityFloor(wx, wz, height * this.amahMeters);
     return landing === null ? ground : landing / this.amahMeters;
   }
 

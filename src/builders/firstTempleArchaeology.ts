@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { INLET_HALF, SHILOACH, SHILOACH_INLET } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
+import {
+  FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeGrades, firstTempleMoatBridgeSurfaceY,
+} from '../engine/ophelGate';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials, type MaterialName } from '../materials/textures';
@@ -13,73 +16,7 @@ const FIRST_TEMPLE_Z_SHIFT_M = 15;
 
 export { FIRST_TEMPLE_GIVATI_CHANNEL };
 
-/**
- * Depth of the moat in metres under the higher ground of its south rim. The excavators give at least 9 m
- * (`givati_first_temple_moat`). The rim falls by up to 0.7 m within one bay, and the floor of a bay is level, so 9.8 m keeps
- * 9 m everywhere. The bridge, its piers and the wall across the mouth stand on the same floor.
- */
-export const FIRST_TEMPLE_MOAT_DEPTH_M = 9.8;
-
-/** Shared geometry for the First Temple Givati rock-cut defensive moat & guarded timber crossing (world metres). */
-export const FIRST_TEMPLE_MOAT_BRIDGE = {
-  xCenterM: -3,
-  widthM: 5.4,
-  northZM: 321.5, // north acropolis gatehouse outer threshold
-  southZM: 359.5, // south stone abutment receiving Ophel Promenade
-} as const;
-
-/** Exact world-metre deck elevation at the north & south bridgeheads spanning the sunken Givati moat. */
-export function firstTempleMoatBridgeGrades(
-  terrainM: (xM: number, zM: number) => number = terrainHeightAt,
-): { northY: number; southY: number; floorY: number } {
-  const { xCenterM } = FIRST_TEMPLE_MOAT_BRIDGE;
-  let northRim = -Infinity;
-  let southRim = -Infinity;
-  for (let ix = -1; ix <= 1; ix++) {
-    const x = xCenterM + ix * 3.5;
-    for (const z of [320, 323, 325.5]) northRim = Math.max(northRim, terrainM(x, z));
-    for (const z of [357.5, 359.5, 361]) southRim = Math.max(southRim, terrainM(x, z));
-  }
-  const floorY = southRim - FIRST_TEMPLE_MOAT_DEPTH_M;
-  const northY = northRim + 0.35;
-  const southY = southRim + 0.35;
-  return { northY, southY, floorY };
-}
-
-const BRIDGE_PLANK_STEP_M = 0.95;
-
-/**
- * Exact top surface Y (world metres) of the First Temple Givati moat timber bridge, wear tread,
- * or northern gatehouse sill at `(xM, zM)`, snapping inter-plank gaps onto the nearest plank center.
- */
-export function firstTempleMoatBridgeSurfaceY(
-  xM: number,
-  zM: number,
-  terrainM: (xM: number, zM: number) => number = terrainHeightAt,
-): { y: number; snappedZ: number } {
-  const { xCenterM, widthM, northZM, southZM } = FIRST_TEMPLE_MOAT_BRIDGE;
-  const grades = firstTempleMoatBridgeGrades(terrainM);
-  const deckAt = (z: number): number => {
-    const t = Math.max(0, Math.min(1, (z - northZM) / (southZM - northZM)));
-    return grades.northY + (grades.southY - grades.northY) * t;
-  };
-  const sillY = zM >= 319.5 && zM <= 326.2 ? grades.northY - 0.08 : -Infinity;
-  if (zM < northZM) {
-    return { y: grades.northY - 0.08, snappedZ: zM };
-  }
-  const idx = Math.max(0, Math.min(Math.floor((southZM - northZM - 0.05) / BRIDGE_PLANK_STEP_M), Math.floor((zM - northZM) / BRIDGE_PLANK_STEP_M)));
-  const z0 = northZM + idx * BRIDGE_PLANK_STEP_M;
-  const zEnd = Math.min(southZM, z0 + BRIDGE_PLANK_STEP_M - 0.06);
-  const zMid = (z0 + zEnd) * 0.5;
-  const onWearTread = Math.abs(xM - xCenterM) <= widthM * 0.5 - 0.72;
-  // Center pilgrims along each timber plank so full rotated robe/ankle footprints (>= 0.32 m radius)
-  // clear both adjacent stepped plank risers cleanly.
-  const plankPad = Math.min(0.36, (zEnd - z0) * 0.48);
-  const snappedZ = Math.max(z0 + plankPad, Math.min(zEnd - plankPad, zM));
-  const plankY = deckAt(zMid) + (onWearTread ? 0.09 : 0.06);
-  if (sillY >= plankY) return { y: sillY, snappedZ: zM };
-  return { y: plankY, snappedZ };
-}
+export { FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeGrades, firstTempleMoatBridgeSurfaceY };
 
 /**
  * The height callback accepts and returns amos at the caller's +15 m world-Z shifted frame
@@ -846,21 +783,21 @@ export function buildFirstTempleArchaeology(
 
   // Iron Age II guarded cedar-timber trestle crossing & northern acropolis gatehouse (interpretive reconstruction).
   {
-    const { xCenterM, widthM, northZM, southZM } = FIRST_TEMPLE_MOAT_BRIDGE;
+    const { xCenterM, widthM, northZM, gateZM, southZM } = FIRST_TEMPLE_MOAT_BRIDGE;
     const grades = firstTempleMoatBridgeGrades((xm, zm) => terrainY(mToAmah(xm), mzToAmah(zm)) * AMAH);
     const bx0 = mToAmah(xCenterM - widthM * 0.5);
     const bx1 = mToAmah(xCenterM + widthM * 0.5);
     const deckN = mToAmah(grades.northY);
     const deckS = mToAmah(grades.southY);
     const deckAt = (zM: number): number => {
-      const t = Math.max(0, Math.min(1, (zM - northZM) / (southZM - northZM)));
+      const t = Math.max(0, Math.min(1, (zM - gateZM) / (southZM - gateZM)));
       return deckN + (deckS - deckN) * t;
     };
     const pierFoot = mToAmah(grades.floorY - 8.5);
 
     // North acropolis gatehouse: twin rectangular Solomonic guard towers flanking the central portal.
     const gZ0 = mzToAmah(319.5);
-    const gZ1 = mzToAmah(326.2);
+    const gZ1 = mzToAmah(gateZM);
     const towerTop = deckN + mToAmah(7.2);
     for (const [tx0M, tx1M] of [[xCenterM - 5.8, xCenterM - widthM * 0.5], [xCenterM + widthM * 0.5, xCenterM + 5.8]] as const) {
       const tx0 = mToAmah(tx0M);
@@ -965,8 +902,8 @@ export function buildFirstTempleArchaeology(
     for (const side of [-1, 1] as const) {
       const rx0 = mToAmah(xCenterM + side * (widthM * 0.5 - 0.14) - 0.09);
       const rx1 = mToAmah(xCenterM + side * (widthM * 0.5 - 0.14) + 0.09);
-      slopedBeam(timber, rx0, rx1, mzToAmah(326.2), mzToAmah(southZM), deckAt(326.2) + mToAmah(0.56), deckS + mToAmah(0.56), mToAmah(0.14));
-      slopedBeam(timber, rx0, rx1, mzToAmah(326.2), mzToAmah(southZM), deckAt(326.2) + mToAmah(1.00), deckS + mToAmah(1.00), mToAmah(0.16));
+      slopedBeam(timber, rx0, rx1, mzToAmah(gateZM), mzToAmah(southZM), deckAt(gateZM) + mToAmah(0.56), deckS + mToAmah(0.56), mToAmah(0.14));
+      slopedBeam(timber, rx0, rx1, mzToAmah(gateZM), mzToAmah(southZM), deckAt(gateZM) + mToAmah(1.00), deckS + mToAmah(1.00), mToAmah(0.16));
     }
   }
   flush(MOAT_SOURCE_ID, moatGroup);

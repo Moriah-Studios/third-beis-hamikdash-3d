@@ -37,8 +37,8 @@ import { marketSide, PILGRIMAGE_PATH, pilgrimageTreads, steppedRoad, westStreetY
 import { indexExact, refreshStaticRoot } from '../engine/visibility';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeGrades, firstTempleMoatBridgeSurfaceY,
-} from './firstTempleArchaeology';
+  FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeSurfaceY, OPHEL_GATE, ophelWay, PROMENADE_PATH, SHILOACH_FIRST_RIM_Y,
+} from '../engine/ophelGate';
 import { buildJerusalemPilgrims, mikvehSite, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { Carving, limestoneTone } from './stoneCarving';
@@ -142,18 +142,6 @@ const HULDAH_APPROACH: readonly [number, number][] = [
   [huldahX - 11, 264.83],
 ];
 
-const SHILOACH_FIRST_RIM_Y = -70.0;
-
-const PROMENADE_PATH: readonly [number, number][] = [
-  [0, 244],
-  [-2.5, 308],
-  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.northZM],
-  [FIRST_TEMPLE_MOAT_BRIDGE.xCenterM, FIRST_TEMPLE_MOAT_BRIDGE.southZM],
-  [-5.5, 382],
-  [-10, 420],
-  [-10, 564],
-  [-13, 608.6],
-];
 const EZRA_PROMENADE_PATH: readonly [number, number][] = [[0, 218], [0, 310], [-10, 420], [-13, 608.6]];
 
 /**
@@ -1514,26 +1502,30 @@ function buildArchaeologicalLandmarks(
       register(parent, makeMergedMesh('rishon-yaar-halevanon-roof', hallRoof, mats.earthRoof, 'rishon_beis_yaar_halevanon'));
     };
 
-    // Four-chambered Solomonic Ophel Gatehouse aligned directly with the South Staircase landing (z = 216, y = -34.8 m)
-    const gateY = -34.6;
-    const gFoot = Math.min(gateY - 18, footprintTerrainMin(-19, 19, 214, 244) - 12);
-    addBoxMeshPart(pave, -12, 12, gFoot, gateY, 214, 244, paveTile);
+    // Four-chambered Solomonic Ophel Gatehouse on the axis of the South Staircase, where the hill comes up over the lower stairs.
+    // Its level, its towers and the road through it are surveyed in `engine/ophelGate.ts`, for the walker and the pilgrims too.
+    const way = ophelWay();
+    const { pad, tower, pier, lintel } = OPHEL_GATE;
+    const gateY = way.floor;
+    const gFoot = footprintTerrainMin(-tower.x[1], tower.x[1], pad.z[0], pad.z[1]) - 12;
+    addBoxMeshPart(pave, -pad.half, pad.half, gFoot, gateY, pad.z[0], pad.z[1], paveTile);
+    addRoadStrip(pave, stone, way.steps, paveTile, stoneTile, 0, 3);
     for (const s of [-1, 1] as const) {
       // Twin monumental flanking gate towers + projecting gateway jambs creating four internal chambers
-      const tx0 = s < 0 ? -19 : 6.2;
-      const tx1 = s < 0 ? -6.2 : 19;
-      addBoxMeshPart(stone, tx0, tx1, gFoot, gateY + 14.2, 216, 238, stoneTile);
-      addFlatEarthRoof(tx0, tx1, 216, 238, gateY + 14.2, 1.0, 0.85, true);
-      for (const pz of [217, 224, 231, 237]) {
-        const px0 = s < 0 ? -6.2 : 4.6;
-        const px1 = s < 0 ? -4.6 : 6.2;
-        addBoxMeshPart(stone, px0, px1, gFoot, gateY + 10.5, pz - 1.1, pz + 1.1, stoneTile);
+      const tx0 = s < 0 ? -tower.x[1] : tower.x[0];
+      const tx1 = s < 0 ? -tower.x[0] : tower.x[1];
+      addBoxMeshPart(stone, tx0, tx1, gFoot, gateY + tower.top, tower.z[0], tower.z[1], stoneTile);
+      addFlatEarthRoof(tx0, tx1, tower.z[0], tower.z[1], gateY + tower.top, 1.0, 0.85, true);
+      for (const pz of pier.z) {
+        const px0 = s < 0 ? -tower.x[0] : pier.x;
+        const px1 = s < 0 ? -pier.x : tower.x[0];
+        addBoxMeshPart(stone, px0, px1, gFoot, gateY + pier.top, pz - pier.half, pz + pier.half, stoneTile);
       }
     }
     // Lintel architrave & Cedar upper gallery spanning across the central passage
-    addBoxMeshPart(cedar, -6.5, 6.5, gateY + 10.4, gateY + 11.4, 216.5, 237.5, cedarTile);
-    addBoxMeshPart(stone, -6.5, 6.5, gateY + 11.4, gateY + 14.2, 216.5, 237.5, stoneTile);
-    addFlatEarthRoof(-6.2, 6.2, 216.5, 237.5, gateY + 14.2, 0.9, 0.85, false);
+    addBoxMeshPart(cedar, -lintel.half, lintel.half, gateY + lintel.y[0], gateY + lintel.y[1], lintel.z[0], lintel.z[1], cedarTile);
+    addBoxMeshPart(stone, -lintel.half, lintel.half, gateY + lintel.y[1], gateY + tower.top, lintel.z[0], lintel.z[1], stoneTile);
+    addFlatEarthRoof(-tower.x[0], tower.x[0], lintel.z[0], lintel.z[1], gateY + tower.top, 0.9, 0.85, false);
 
     // Solomonic Ophel Fortification Wall flanking west & east of gate and enclosing Ir David ridge (without western/northern quarters!)
     addWallSegment(stone, -54, 222, -19, 222, 3.4, 11.5, stoneTile, 35);
@@ -1761,17 +1753,8 @@ function buildArchaeologicalLandmarks(
     // Broad First-Temple Ophel promenade connecting the South Staircase through the Four-Chambered Gate,
     // crossing the sunken Givati moat via the Iron Age guarded cedar-timber trestle bridge, and descending
     // flush into the north coping terrace of the terraced Shiloach reservoir.
-    const bridgeGrades = firstTempleMoatBridgeGrades(terrainHeightAt);
-    const northProm = steppedRoad(PROMENADE_PATH.slice(0, 3), 7.5, 5.0, 0.35, {
-      0: gateY,
-      2: bridgeGrades.northY,
-    });
-    const southProm = steppedRoad(PROMENADE_PATH.slice(3), 7.5, 2.5, 0.35, {
-      0: bridgeGrades.southY,
-      4: SHILOACH_FIRST_RIM_Y,
-    });
-    addRoadStrip(pave, stone, northProm, paveTile, stoneTile, 0.55, 14);
-    addRoadStrip(pave, stone, southProm, paveTile, stoneTile, 0.55, 14);
+    addRoadStrip(pave, stone, way.north, paveTile, stoneTile, 0.55, 14);
+    addRoadStrip(pave, stone, way.south, paveTile, stoneTile, 0.55, 14);
 
     register(rishonOphel, makeMergedMesh('ir-david-rishon-stone', stone, mats.limestone, 'ir_david'));
     register(rishonOphel, makeMergedMesh('ir-david-rishon-earth-roof', roof, mats.earthRoof, 'ir_david'));
@@ -4969,13 +4952,9 @@ export function buildJerusalemCity(
     const cols: THREE.Color[] = [];
     const womanMats: THREE.Matrix4[] = [];
     const womanCols: THREE.Color[] = [];
-    const moatGrades = firstTempleMoatBridgeGrades(terrainHeightAt);
-    const rishonGateY = -34.6;
+    // They stand on the long courses and the landings. The stairs between them have no room for a crowd.
     const rishonPromTreads: readonly RoadTread[] = name === 'city-pilgrim-stream-ridge'
-      ? [
-          ...steppedRoad(PROMENADE_PATH.slice(0, 3), 7.5, 5.0, 0.35, { 0: rishonGateY, 2: moatGrades.northY }),
-          ...steppedRoad(PROMENADE_PATH.slice(3), 7.5, 2.5, 0.35, { 0: moatGrades.southY, 4: SHILOACH_FIRST_RIM_Y }),
-        ]
+      ? [...ophelWay().north, ...ophelWay().south].filter(({ len }) => len > 0.9)
       : [];
     for (let i = 0; i < count; i++) {
       const u = (i / count) * (path.length - 1);
@@ -5000,7 +4979,7 @@ export function buildJerusalemCity(
           let bestTread: RoadTread | null = null;
           let bestDist2 = Infinity;
           for (const t of rishonPromTreads) {
-            const d2 = (px - t.mx) ** 2 + (pz - t.mz) ** 2;
+            const d2 = (px - t.mx) ** 2 + Math.max(0, Math.abs(pz - t.mz) - t.len / 2) ** 2;
             if (d2 < bestDist2) { bestDist2 = d2; bestTread = t; }
           }
           if (bestTread && bestDist2 <= 225) {
