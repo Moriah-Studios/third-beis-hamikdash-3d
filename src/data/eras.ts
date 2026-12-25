@@ -14,6 +14,17 @@ import { ERA_FILM_SECONDS, ERA_LAYOUT, type TempleEraId } from './eraLayout'
 
 export * from './eraLayout'
 
+/**
+ * The slope on the south of the bronze altar in the three early eras, in amos, by the reading of its height. The models, the walk surfaces
+ * and the specs all use it. It starts at the south wall of the altar and falls evenly to the ground of the court. `half` is half of the
+ * width that one can walk on. Its edges are flush: no source gives this ramp a curb.
+ */
+export const EARLY_RAMP = {
+  wall: ERA_LAYOUT.mishkan.altar[2] + 2.5, foot: 0.04,
+  short: { half: 1.4, run: 9, top: 3 },
+  tall: { half: 1.5, run: 18, top: 9 },
+} as const
+
 export interface EraCitation {
   work: string
   ref: string

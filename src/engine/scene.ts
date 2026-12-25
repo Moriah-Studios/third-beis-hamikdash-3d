@@ -1746,6 +1746,9 @@ function cutSpringPortal(positions: Float32Array, layers: readonly Uint32Array[]
   return { positions: Float32Array.from([...positions, ...extra]), open };
 }
 
+/** `terrainSample` at each corner of the polar grid, kept once read: the trees ask for the same corners many times. */
+const gridCorners: number[] = [];
+
 function polarGridHeight(
   grade: ReturnType<typeof modernPerimeter> | undefined,
   x: number,
@@ -1767,7 +1770,7 @@ function polarGridHeight(
     const aa = (a / TERRAIN_AROUND) * Math.PI * 2;
     const px = Math.cos(aa) * rr;
     const pz = Math.sin(aa) * rr;
-    return [px, applyRoadGrade(grade, px, pz, terrainSample(px, pz)), pz, r, a];
+    return [px, applyRoadGrade(grade, px, pz, gridCorners[r * TERRAIN_AROUND + a] ??= terrainSample(px, pz)), pz, r, a];
   };
   // Matches the exact triangle split in buildJerusalemTerrain: (i0, i1, i2) and (i1, i3, i2) for both fine (1) and coarse (2) LODs.
   const { ring0, ring1, a0: fine0, a1: fine1, parts, coarseParts } = FINE_SLOPE;
@@ -3106,6 +3109,8 @@ export function buildJerusalemTerrain(
   const seatGraded = (x: number, z: number) => gradedHeight(x, z);
   /** Seat on the lowest of the analytic ground and both polar grid LODs, so low cover never floats above a coarse triangle. */
   const seatLowest = (x: number, z: number) => polarGridMinHeightFor(grade, x, z);
+  /** Seat a tree on the triangles that are drawn now, by the lowest point round its trunk. `setCoarse` seats the trees again. */
+  const seatTree = (x: number, z: number) => Math.min(...[-0.8, 0, 0.8].flatMap((d) => [[x + d, z], [x, z + d]]).map(([a, b]) => polarGridHeight(grade, a!, b!, coarseGround ? 2 : 1, true)));
   /**
    * `seat` gives the ground height that each instance's burial is measured from, at placement and in `reseat`.
    * `place` may move the instance; `scatter` checks `blocked` again at the final position.
@@ -3208,6 +3213,11 @@ export function buildJerusalemTerrain(
         }
         offset++;
       }
+      // Room for the height between the fine and the coarse ground under a tree.
+      const slack = seat === seatTree ? cell / 30 : 0;
+      box.min.y -= slack;
+      box.max.y += slack;
+      for (const ball of spheres) ball.radius += slack;
       bounds.push({ box, spheres });
       ranges.push({ matrices: matrices.subarray(start * 16, offset * 16), colors: colors.subarray(start * 3, offset * 3) });
     }
@@ -3294,10 +3304,10 @@ export function buildJerusalemTerrain(
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
   // 1,020 round olives here and 720 wind-swept gnarled ones after the ledges: 1,740 near olives in all.
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.11], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear);
-  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.14], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear);
-  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque);
+  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.11], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear, seatTree);
+  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque, seatTree);
+  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.14], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear, seatTree);
+  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque, seatTree);
   scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26], [farRockGeometry(), 0.42]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
 
@@ -3352,7 +3362,7 @@ export function buildJerusalemTerrain(
   // the approaches and `keepClear` (CONSTITUTION.md Art. III §3; no planting by the Mikdash, Devarim 16:21).
   const gnarled1 = oliveGeometry(1);
   scatter('olives-near-gnarled', 150, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.10], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
-    grove, olive, 0.25, detailNear);
+    grove, olive, 0.25, detailNear, seatTree);
   const slopeAt = (x: number, z: number): [number, number] => {
     const e = 2.5;
     return [
@@ -3495,6 +3505,7 @@ export function buildJerusalemTerrain(
       if (coarseGround === coarse) return;
       coarseGround = coarse;
       if (lastGroundLevels) compactGround(lastGroundLevels);
+      onTreeless();
     },
     setModernAerial(near, wide, enabled) {
       aerialUniforms.uAerialNear.value = near ?? dummyAerialTex;

@@ -1430,7 +1430,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       detail('Tzintzenes HaMan · jar alongside', [ex('16:32–34', 'Reserves an omer of manna for later generations.'), bavli('Yoma', '52b', 'Lists the jar among the items hidden with the Ark.')]),
       detail('Mateh Aharon · staff alongside', [cite('Bamidbar', '17:23–25', 'The flowering staff is kept before the testimony.'), bavli('Yoma', '52b', 'Includes the staff among the concealed relics.')]),
     ],
-    reconciliation: 'The restored display combines periods. Contents are inside the closed chest. The jar and staff stand outside, and the exact finishes, poses and display positions are illustrative.',
+    reconciliation: 'The restored display combines periods. Contents are inside the closed chest. The jar and staff stand outside, and the exact finishes, poses and display positions are illustrative. The optional second Aron of the camp (Yerushalmi Shekalim 6:1) is a plain wooden chest, after Devarim 10:1–3. Its stand, size, place and cloth cover are illustrative.',
   },
   {
     id: 'solomon_cheruvim', category: 'vessels', titleEn: 'Solomon’s great Cheruvim', titleHe: 'כרובי שלמה',
