@@ -325,6 +325,7 @@ export const LOCALE_FR: LocalePack = {
     shittahPresetCommentators: 'Commentateurs',
     shittahPresetComparisons: 'Comparaisons d’étude',
     updateReady: 'Nouvelle version prête — appuyez pour actualiser',
+    updateReadyClick: 'Nouvelle version prête — cliquez pour actualiser',
     refreshNow: 'Actualiser',
     audioMaster: 'Principal',
     soundAutoplayBlocked: 'Touchez à nouveau Son pour autoriser l’audio du navigateur',

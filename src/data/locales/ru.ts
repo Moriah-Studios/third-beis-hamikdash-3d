@@ -319,6 +319,7 @@ export const LOCALE_RU = {
     shittahPresetCommentators: 'Комментаторы',
     shittahPresetComparisons: 'Учебные сравнения',
     updateReady: 'Доступна новая версия — нажмите для обновления',
+    updateReadyClick: 'Доступна новая версия — нажмите для обновления',
     refreshNow: 'Обновить',
     audioMaster: 'Общая',
     soundAutoplayBlocked: 'Нажмите «Звук» ещё раз, чтобы разрешить воспроизведение в браузере',

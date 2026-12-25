@@ -318,6 +318,7 @@ export const LOCALE_YI: LocalePack = {
     shittahPresetCommentators: 'מפרשים',
     shittahPresetComparisons: 'פאַרגלייכן צום לערנען',
     updateReady: 'אַ נייע ווערסיע איז גרייט — דריקט צו באַנייען',
+    updateReadyClick: 'אַ נייע ווערסיע איז גרייט — קליקט צו באַנייען',
     refreshNow: 'באַנייען',
     audioMaster: 'הויפּט־קול',
     soundAutoplayBlocked: 'קוועטשט נאָכאַמאָל אויף קלאַנג כּדי דער בלעטערער זאָל דערלויבן הערן',

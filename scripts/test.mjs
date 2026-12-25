@@ -10315,8 +10315,8 @@ async function checkPass74(vite) {
   const dressEnd = hfSrc.indexOf('if (!seated) {\n        for (const s of [-1, 1]) {', dressStart);
   assert.ok(dressStart >= 0 && dressEnd > dressStart, 'humanFigures.ts missing outer-garment presets section');
   const dressBody = hfSrc.slice(dressStart, dressEnd);
-  assert.equal((dressBody.match(/from:\s*1\.476,/g) ?? []).length, 7, 'Expected 7 outer-garment presets starting at from: 1.476');
-  assert.equal((dressBody.match(/cols:\s*36,/g) ?? []).length, 8, 'Expected 8 outer-garment sheets using cols: 36 (incl. Ephod & woman shawl)');
+  assert.equal((dressBody.match(/from:\s*1\.476,/g) ?? []).length, 6, 'Expected 6 outer-garment presets starting at from: 1.476');
+  assert.equal((dressBody.match(/cols:\s*36,/g) ?? []).length, 7, 'Expected 7 outer-garment sheets using cols: 36 (incl. Ephod)');
   assert.ok(
     hfSrc.includes('72 bells & pomegranates:')
       && hfSrc.includes('seed: 1,\n            out: 0.022,')

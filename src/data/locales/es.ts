@@ -317,6 +317,7 @@ export const LOCALE_ES = {
     shittahPresetCommentators: 'Comentaristas',
     shittahPresetComparisons: 'Comparaciones de estudio',
     updateReady: 'Nueva versión lista — toque para actualizar',
+    updateReadyClick: 'Nueva versión lista — haga clic para actualizar',
     refreshNow: 'Actualizar',
     audioMaster: 'General',
     soundAutoplayBlocked: 'Pulse Sonido de nuevo para permitir el audio del navegador',

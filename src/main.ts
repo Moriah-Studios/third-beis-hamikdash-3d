@@ -487,6 +487,12 @@ const templeName = (era: TempleEraId, presentOnly = false): string =>
     // The names of the earlier eras come with the interface, and until then no earlier era is in view.
     : era === 'bayis_shlishi' || !interfaceLib ? t(lang, 'title') : localizeEraName(lang, interfaceLib.TEMPLE_ERA_MAP[era]));
 
+/** Pointer-aware SW refresh banner label: "click" on fine/PC pointers, "tap" on coarse touch devices. */
+function updateReadyText(activeLang: Lang): string {
+  const coarse = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  return t(activeLang, coarse ? 'updateReady' : 'updateReadyClick');
+}
+
 /** The parts of index.html that show or speak words. */
 function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): void {
   const root = document.documentElement;
@@ -503,6 +509,8 @@ function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): voi
     title.classList.toggle('sr-only', lang === 'he');
     title.textContent = t(lang, 'title');
   }
+  const swBanner = document.getElementById('sw-update-banner');
+  if (swBanner) swBanner.textContent = updateReadyText(lang);
   const skipLink = document.querySelector<HTMLAnchorElement>('.skip-link');
   if (skipLink) {
     const skipLabels: Readonly<Record<Lang, string>> = {
@@ -9764,7 +9772,7 @@ if (!isNativeApp() && import.meta.env.MODE !== 'native' && !deterministic && imp
     banner.setAttribute('translate', 'no');
     banner.setAttribute('role', 'status');
     banner.setAttribute('aria-live', 'polite');
-    banner.textContent = t(activeLang, 'updateReady');
+    banner.textContent = updateReadyText(activeLang);
     banner.addEventListener('pointerdown', (e) => e.stopPropagation());
     banner.addEventListener('click', (e) => {
       e.preventDefault();
@@ -9773,8 +9781,8 @@ if (!isNativeApp() && import.meta.env.MODE !== 'native' && !deterministic && imp
       banner.style.opacity = '0.72';
       triggerAppReload();
     });
-    // The opening screen may still be up without the styles of the interface.
-    void loadHudStyles().catch(() => {}).then(() => document.body.appendChild(banner));
+    // Styled in base.css (z-index: 65 above #loader while loading), so append synchronously for instant click/tap.
+    document.body.appendChild(banner);
   };
   const registerSw = (): void => {
     const hadController = Boolean(navigator.serviceWorker.controller);

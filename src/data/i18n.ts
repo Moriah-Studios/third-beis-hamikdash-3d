@@ -454,6 +454,7 @@ const messages: Record<string, readonly [string, string]> = {
   shittahPresetCommentators: ['Commentators', 'מפרשי המקרא'],
   shittahPresetComparisons: ['Study Comparisons', 'השוואות לעיון'],
   updateReady: ['New version ready — tap to refresh', 'גרסה חדשה מוכנה — לחצו לרענון'],
+  updateReadyClick: ['New version ready — click to refresh', 'גרסה חדשה מוכנה — לחצו לרענון'],
   refreshNow: ['Refresh', 'רענון'],
   audioMaster: ['Master', 'ראשי'],
   soundAutoplayBlocked: ['Tap Sound again to allow browser audio playback', 'לחצו שוב על שמע כדי לאפשר השמעה בדפדפן'],
