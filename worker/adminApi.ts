@@ -1,3 +1,4 @@
+import { analyticsReport, analyticsRows } from './visitorAnalytics';
 import { matchesScreenshot, MAX_SCREENSHOT_BYTES } from '../src/engine/feedbackImage';
 import type { EmailSendResult } from './emailService';
 import type { D1Database, ReviewerIdentity } from './index';
@@ -563,6 +564,26 @@ export async function handleAdminUsersApi(
   }
   if (!db) {
     return deps.json({ ok: false, error: 'db_not_configured' }, 503, headers);
+  }
+
+  if (request.method === 'GET' && (url.pathname === '/api/admin/analytics' || url.pathname === '/api/admin/analytics/export.csv')) {
+    const range = url.searchParams.get('days') ?? '30';
+    if (!['7', '30', '90'].includes(range)) return deps.json({ ok: false, error: 'invalid_days' }, 400, headers);
+    try {
+      const data = await analyticsRows(db, Number(range));
+      if (!url.pathname.endsWith('.csv')) return deps.json({ ok: true, ...analyticsReport(data) }, 200, headers);
+      const lines = data.rows.map(({ day, kind, key, count, sumMs }) =>
+        [day, kind, key, count, sumMs].map(escapeCsvCell).join(','));
+      return new Response(['day,kind,key,count,sum_ms', ...lines, ''].join('\r\n'), {
+        headers: {
+          ...headers,
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="mikdash-analytics-${range}d.csv"`,
+        },
+      });
+    } catch {
+      return deps.json({ ok: false, error: 'analytics_unavailable' }, 503, headers);
+    }
   }
 
   if (request.method === 'GET' && url.pathname === ADMIN_USERS_PATH) {

@@ -94,7 +94,7 @@ interface ReplyDraft {
   replyTo: string;
 }
 
-type AdminTab = 'users' | 'feedback';
+type AdminTab = 'users' | 'feedback' | 'analytics';
 type UserFilter = 'all' | 'opted_in' | 'verified' | 'unverified' | 'google' | 'password' | 'admins';
 type FeedbackFilter = 'all' | 'open' | 'replied' | 'archived' | 'with_email' | 'signed_in';
 
@@ -161,7 +161,7 @@ function setOff(control: HTMLElement, off: boolean): void {
 const isOff = (control: HTMLElement): boolean => control.getAttribute('aria-disabled') === 'true';
 
 function statCard(label: string, value: string): HTMLElement {
-  return el('div', { class: 'adm-stat' }, el('p', { class: 'adm-stat-label' }, label), el('p', { class: 'adm-stat-val' }, value));
+  return el('div', { class: 'adm-stat' }, el('p', { class: 'adm-stat-label' }, label), el('p', { class: 'adm-stat-val', dir: 'ltr' }, value));
 }
 
 /**
@@ -255,8 +255,8 @@ function mountAdmin(): void {
   const root = document.getElementById('admin-root');
   if (!root) return;
 
-  const initialTab: AdminTab = new URLSearchParams(window.location.search).get('tab') === 'feedback' ? 'feedback' : 'users';
-  let activeTab: AdminTab = initialTab;
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  let activeTab: AdminTab = tab === 'feedback' || tab === 'analytics' ? tab : 'users';
   let adminEmail = '';
 
   // Users state
@@ -308,8 +308,8 @@ function mountAdmin(): void {
     el(
       'div',
       {},
-      el('p', { class: 'adm-kicker' }, 'The Third Beis HaMikdash 3D · Admin Console'),
-      el('h1', {}, 'Users & Feedback'),
+      el('p', { class: 'adm-kicker' }, 'The Third Beis HaMikdash 3D'),
+      el('h1', {}, 'Admin Console'),
       headerSub,
     ),
     el(
@@ -321,56 +321,41 @@ function mountAdmin(): void {
     ),
   );
 
-  // Top-level tabs: User Accounts | Feedback
   const usersCountBadge = el('span', { class: 'adm-tab-badge' }, '0');
   const fbOpenBadge = el('span', { class: 'adm-tab-badge is-gold' }, '0');
-  const tabUsersBtn = el(
-    'button',
-    {
-      type: 'button',
-      role: 'tab',
-      id: 'adm-tab-users',
-      class: 'adm-tab',
-      'aria-selected': String(activeTab === 'users'),
-      'aria-controls': 'adm-panel-users',
-    },
-    'User Accounts ',
-    usersCountBadge,
-  );
-  const tabFeedbackBtn = el(
-    'button',
-    {
-      type: 'button',
-      role: 'tab',
-      id: 'adm-tab-feedback',
-      class: 'adm-tab',
-      'aria-selected': String(activeTab === 'feedback'),
-      'aria-controls': 'adm-panel-feedback',
-    },
-    'Feedback ',
-    fbOpenBadge,
-  );
-  const tabList = el('div', { class: 'adm-tabs', role: 'tablist', 'aria-label': 'Admin sections' }, tabUsersBtn, tabFeedbackBtn);
+  const tabs: AdminTab[] = ['users', 'feedback', 'analytics'];
+  const makeTab = (id: AdminTab, label: string, badge?: HTMLElement) => el('button', {
+    type: 'button', role: 'tab', id: 'adm-tab-' + id, class: 'adm-tab', 'aria-controls': 'adm-panel-' + id,
+  }, label, badge);
+  const buttons = {
+    users: makeTab('users', 'User Accounts ', usersCountBadge),
+    feedback: makeTab('feedback', 'Feedback ', fbOpenBadge),
+    analytics: makeTab('analytics', 'Analytics'),
+  };
+  const tabList = el('div', { class: 'adm-tabs', role: 'tablist', 'aria-label': 'Admin sections' }, ...Object.values(buttons));
+  const analytics = analyticsPanel();
 
   function setActiveTab(next: AdminTab): void {
     if (activeTab === next) return;
     activeTab = next;
     const url = new URL(window.location.href);
-    if (next === 'feedback') url.searchParams.set('tab', 'feedback');
+    if (next !== 'users') url.searchParams.set('tab', next);
     else url.searchParams.delete('tab');
     window.history.replaceState(null, '', url.toString());
     renderTabs();
+    if (next === 'analytics') analytics.open();
   }
 
-  tabUsersBtn.addEventListener('click', () => setActiveTab('users'));
-  tabFeedbackBtn.addEventListener('click', () => setActiveTab('feedback'));
-  tabList.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const next: AdminTab = activeTab === 'users' ? 'feedback' : 'users';
-      setActiveTab(next);
-      (next === 'users' ? tabUsersBtn : tabFeedbackBtn).focus();
-    }
+  for (const id of tabs) buttons[id].addEventListener('click', () => setActiveTab(id));
+  tabList.addEventListener('keydown', (event) => {
+    const { key } = event;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(key)) return;
+    event.preventDefault();
+    const forward = (key === 'ArrowRight') !== (getComputedStyle(tabList).direction === 'rtl');
+    const next = key === 'Home' ? tabs[0] : key === 'End' ? tabs[tabs.length - 1]
+      : tabs[(tabs.indexOf(activeTab) + (forward ? 1 : -1) + tabs.length) % tabs.length];
+    setActiveTab(next);
+    buttons[next].focus();
   });
 
   // -------------------------------------------------------------------------
@@ -862,16 +847,18 @@ function mountAdmin(): void {
       });
   });
 
-  const mainEl = el('main', { id: 'adm-main', tabindex: '-1' }, tabList, usersPanel, feedbackPanel);
+  const panels = { users: usersPanel, feedback: feedbackPanel, analytics: analytics.panel };
+  const mainEl = el('main', { id: 'adm-main', tabindex: '-1' }, tabList, ...Object.values(panels));
   shell.append(head, mainEl, replyDialog);
   root.replaceChildren(shell);
 
   function renderTabs(): void {
-    const isUsers = activeTab === 'users';
-    tabUsersBtn.setAttribute('aria-selected', String(isUsers));
-    tabFeedbackBtn.setAttribute('aria-selected', String(!isUsers));
-    usersPanel.hidden = !isUsers;
-    feedbackPanel.hidden = isUsers;
+    for (const id of tabs) {
+      const active = id === activeTab;
+      buttons[id].setAttribute('aria-selected', String(active));
+      buttons[id].tabIndex = active ? 0 : -1;
+      panels[id].hidden = !active;
+    }
     usersCountBadge.textContent = String(userData?.stats?.totalUsers ?? 0);
     fbOpenBadge.textContent = String(fbData?.stats?.open ?? 0);
     headerSub.textContent = adminEmail
@@ -1287,8 +1274,199 @@ function mountAdmin(): void {
 
   renderUsers();
   renderFeedback();
+  if (activeTab === 'analytics') analytics.open();
   void loadUsers();
   void loadFeedback();
+}
+
+interface TrafficDay {
+  day: string;
+  visits: number;
+  sessions: number;
+  bootMsAvg: number;
+  bootSamples: number;
+  bootErrors: number;
+  webglLost: number;
+}
+
+interface Rank { key: string; count: number }
+const rankings = {
+  eras: 'Top eras', languages: 'Languages', countries: 'Countries',
+  referrers: 'Referring sites', utms: 'Campaigns (UTM)', devices: 'Devices',
+  renderers: 'Renderers', tiers: 'Quality tiers', modes: 'Viewing modes',
+  avodah: 'Avodah sequences', vessels: 'Top Keilim vessels', shittahPresets: 'Top Shittah presets',
+  shittahToggles: 'Shittah controls', sources: 'Top sources', zeroSearches: 'Zero-result searches',
+};
+type Report = {
+  ok: boolean;
+  daily: TrafficDay[];
+  bootMsAvg: number | null;
+  storiesStarted: Rank[];
+  storiesCompleted: Rank[];
+  playthroughStarts: Rank[];
+  playthroughSteps: Rank[];
+  playthroughCompleted: Rank[];
+} & Record<keyof typeof rankings, Rank[]>;
+
+const formatNumber = (n: number) => n.toLocaleString('en-US');
+const shortDate = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', {
+  month: 'short', day: 'numeric', timeZone: 'UTC',
+});
+const share = (list: Rank[], keys: string[]) => {
+  const total = list.reduce((n, r) => n + r.count, 0);
+  const part = list.reduce((n, r) => keys.includes(r.key) ? n + r.count : n, 0);
+  return total ? Math.round(100 * part / total) + '%' : '—';
+};
+
+function countTable(title: string, columns: string[], rows: (string | number)[][]): HTMLElement {
+  if (!rows.length) return el('p', { class: 'adm-sub' }, 'No activity in this period.');
+  return el('table', { class: 'adm-counts', 'aria-label': title },
+    el('thead', {}, el('tr', {}, ...columns.map(name => el('th', { scope: 'col' }, name)))),
+    el('tbody', {}, ...rows.map(([name, ...numbers]) => el('tr', {},
+      el('th', { scope: 'row' }, el('bdi', {}, String(name))),
+      ...numbers.map(n => el('td', {}, el('bdi', { dir: 'ltr' }, typeof n === 'number' ? formatNumber(n) : n))),
+    ))),
+  );
+}
+
+function visitsChart(days: TrafficDay[]): HTMLElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const peak = Math.max(2, ...days.map(day => Math.max(day.visits, day.sessions)));
+  const max = Math.ceil(peak / 2) * 2;
+  const caption = (d: TrafficDay) => `${d.day} UTC, ${d.visits} visits, ${d.sessions} sessions`;
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Daily visits and sessions in UTC. Exact counts follow in the daily table.');
+  svg.setAttribute('viewBox', `0 0 ${days.length * 10} 100`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  days.forEach((day, i) => {
+    const group = document.createElementNS(ns, 'g');
+    const title = document.createElementNS(ns, 'title');
+    title.textContent = caption(day);
+    group.append(title);
+    for (const metric of ['visits', 'sessions'] as const) {
+      const rect = document.createElementNS(ns, 'rect');
+      const height = day[metric] * 100 / max;
+      rect.setAttribute('x', String(i * 10 + (metric === 'visits' ? 1 : 5.25)));
+      rect.setAttribute('y', String(100 - height));
+      rect.setAttribute('height', String(height));
+      rect.setAttribute('width', '3.75');
+      rect.setAttribute('class', 'adm-' + metric);
+      group.append(rect);
+    }
+    svg.append(group);
+  });
+  const axis = el('div', { class: 'adm-axis', 'aria-hidden': 'true' },
+    ...[max, max / 2, 0].map(n => el('span', {}, formatNumber(n))));
+  const dates = el('div', { class: 'adm-dates', 'aria-hidden': 'true' },
+    ...[0, Math.floor(days.length / 2), days.length - 1].map(i => el('span', {}, shortDate(days[i].day))));
+  const plot = el('div', { class: 'adm-plot', dir: 'ltr' }, axis, svg, dates);
+  return el('section', { class: 'adm-report-card adm-traffic' },
+    el('div', { class: 'adm-legend' }, el('h3', {}, 'Daily traffic'),
+      el('span', { class: 'adm-visits' }, 'Visits'), el('span', { class: 'adm-sessions' }, 'Sessions')),
+    !days.some(d => d.visits || d.sessions)
+      ? el('p', { class: 'adm-sub' }, 'No visits or sessions recorded in this period.') : plot,
+    el('details', {}, el('summary', {}, 'Daily counts'),
+      countTable('Traffic by day', ['Date (UTC)', 'Visits', 'Sessions', 'Avg load'],
+        days.map(d => [d.day, d.visits, d.sessions, d.bootSamples ? formatNumber(d.bootMsAvg) + ' ms' : '—']))),
+  );
+}
+
+const labelOf = (key: string) => key.replaceAll('_', ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
+function engagementCard(title: string, starts: Rank[], finishes: Rank[], steps?: Rank[]): HTMLElement {
+  const keys = [...new Set([...starts, ...finishes].map(r => r.key))].slice(0, 10);
+  const count = (list: Rank[], key: string) => list.find(r => r.key === key)?.count ?? 0;
+  const card = el('section', { class: 'adm-report-card' }, el('h3', {}, title),
+    countTable(title, ['Activity', 'Starts', 'Finishes'], keys.map(key => [
+      labelOf(key), count(starts, key), count(finishes, key),
+    ])));
+  if (steps?.length) {
+    const rows = [...steps].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
+    card.append(el('details', {}, el('summary', {}, 'Step-by-step reach'),
+      countTable('Steps reached', ['Playthrough', 'Step', 'Reached'], rows.map(({ key, count }) => {
+        const [id, step] = key.split(':');
+        return [labelOf(id), step ?? '—', count];
+      }))));
+  }
+  return card;
+}
+
+function reportContent(data: Report): HTMLElement[] {
+  const total = (key: 'visits' | 'sessions' | 'bootErrors' | 'webglLost') =>
+    formatNumber(data.daily.reduce((n, row) => n + row[key], 0));
+  const stats = el('section', { class: 'adm-stats adm-kpis', 'aria-label': 'Usage totals' },
+    statCard('Visits', total('visits')), statCard('Tab sessions', total('sessions')),
+    statCard('Avg. first frame', data.bootMsAvg == null ? '—' : formatNumber(data.bootMsAvg) + ' ms'),
+    statCard('WebGPU share', share(data.renderers, ['webgpu'])),
+    statCard('Mobile share', share(data.devices, ['phone', 'tablet'])),
+    statCard('Boot errors / WebGL losses', total('bootErrors') + ' / ' + total('webglLost')));
+  const engagement = el('div', { class: 'adm-report-grid adm-engagement' },
+    engagementCard('Stories', data.storiesStarted, data.storiesCompleted),
+    engagementCard('Playthrough drop-off', data.playthroughStarts, data.playthroughCompleted, data.playthroughSteps));
+  const regions = new Intl.DisplayNames('en', { type: 'region' });
+  const languages = new Intl.DisplayNames('en', { type: 'language' });
+  const display = (field: keyof typeof rankings, key: string) => {
+    if (field === 'countries' && /^[a-z]{2}$/.test(key)) return regions.of(key.toUpperCase()) ?? key;
+    if (field === 'languages' && /^[a-z]{2}$/.test(key)) return languages.of(key) ?? key;
+    if (field === 'renderers') return key === 'webgpu' ? 'WebGPU' : key === 'webgl2' ? 'WebGL 2' : labelOf(key);
+    return ['referrers', 'utms', 'zeroSearches'].includes(field) ? key : labelOf(key);
+  };
+  const cards = (Object.keys(rankings) as (keyof typeof rankings)[]).map(field => {
+    const rows = data[field].slice(0, 10).map(({ key, count }) => [display(field, key), count]);
+    return el('section', { class: 'adm-report-card' }, el('h3', {}, rankings[field]),
+      countTable(rankings[field], [field === 'utms' ? 'Source / medium / campaign' : 'Name', 'Count'], rows));
+  });
+  return [stats, visitsChart(data.daily), engagement, el('div', { class: 'adm-report-grid' }, ...cards)];
+}
+
+function analyticsPanel() {
+  const range = el('select', { class: 'adm-select', dir: 'ltr', 'aria-label': 'Date range' },
+    ...[7, 30, 90].map(n => el('option', { value: String(n) }, n + ' days')));
+  range.value = '30';
+  const download = el('a', { class: 'adm-link-btn', download: '' }, 'Export CSV');
+  const reload = el('button', { class: 'adm-btn adm-btn-primary', type: 'button' }, 'Refresh');
+  const status = el('p', { class: 'adm-sub', role: 'status' });
+  const content = el('div', { class: 'adm-report' });
+  const panel = el('section', {
+    id: 'adm-panel-analytics', role: 'tabpanel', 'aria-labelledby': 'adm-tab-analytics',
+  }, el('div', { class: 'adm-toolbar' },
+    el('div', {}, el('h2', {}, 'Visitor analytics'), status),
+    el('div', { class: 'adm-actions' }, range, download, reload)),
+  content);
+  let token = 0;
+
+  async function refresh() {
+    const query = '?days=' + range.value;
+    const current = ++token;
+    download.href = '/api/admin/analytics/export.csv' + query;
+    setOff(reload, true);
+    status.textContent = 'Loading analytics…';
+    content.setAttribute('aria-busy', 'true');
+    content.replaceChildren();
+    try {
+      const response = await fetch('/api/admin/analytics' + query, {
+        credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20_000),
+      });
+      if (current !== token) return;
+      if (response.status === 401) { window.location.reload(); return; }
+      if (!response.ok) throw Error();
+      const report: Report = await response.json();
+      if (current !== token) return;
+      if (!report.ok || !report.daily?.length) throw Error();
+      content.replaceChildren(...reportContent(report));
+      status.textContent = `${shortDate(report.daily[0].day)} – ${shortDate(report.daily.at(-1)!.day)} UTC · Includes today`;
+    } catch {
+      if (current === token) status.textContent = 'Could not load analytics. Try Refresh.';
+    } finally {
+      if (current === token) {
+        content.removeAttribute('aria-busy');
+        setOff(reload, false);
+      }
+    }
+  }
+  range.addEventListener('change', () => { void refresh(); });
+  reload.addEventListener('click', () => { if (!isOff(reload)) void refresh(); });
+  return { panel, open() { if (!token) void refresh(); } };
 }
 
 mountAdmin();

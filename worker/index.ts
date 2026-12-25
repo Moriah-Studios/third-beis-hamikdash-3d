@@ -24,6 +24,7 @@
 import { decodeScreenshot, parseConsoleLogs } from './feedbackAttachments';
 import { accountErrorText } from '../src/ui/accountShared';
 import { handleAccountAndDataApi, hasGoogle, isAccountOrDataPath } from './accountApi';
+import { handleVisitorAnalytics } from './visitorAnalytics';
 import { withNativeClients } from './nativeAuth';
 import {
   ADMIN_HTML_PATH,
@@ -74,7 +75,8 @@ export interface D1Database {
   exec(query: string): Promise<{ count: number; duration: number }>;
 }
 
-interface Env {
+export interface Env {
+  ANALYTICS?: { writeDataPoint(point: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void };
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB?: D1Database;
   GITHUB_TOKEN?: string;
@@ -456,7 +458,9 @@ const site = {
 
 /** Requests of the Android, iOS and desktop apps go through `nativeAuth.ts` first. */
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
+  fetch(request: Request, env: Env, ctx?: { waitUntil(task: Promise<void>): void }): Promise<Response> {
+    // Anonymous counters bypass all account, native auth and feedback handling.
+    if (new URL(request.url).pathname === '/api/t') return handleVisitorAnalytics(request, env, readBody, ctx);
     return withNativeClients(request, env, (inner) => site.fetch(inner, env), {
       json,
       readBody,

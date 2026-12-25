@@ -1788,6 +1788,10 @@ let hudStyles: Promise<unknown> | null = null;
 const loadHudStyles = (): Promise<unknown> => (hudStyles ??= import('./styles/main.css'));
 
 async function boot(): Promise<Temple> {
+  // A shared story or vessel may open before the first draw. Only catalogue IDs wait here.
+  type Track = import('./engine/visitorAnalytics').Track;
+  const early: Parameters<Track>[] = [];
+  let track: Track | undefined = (...event) => { if (early.length < 25) early.push(event); };
   // Exact capture runs the modules in one fixed order. Any other start goes on while these load.
   if (deterministic) await loadInterface();
   else void loadInterface().catch(() => {});
@@ -2969,7 +2973,10 @@ async function boot(): Promise<Temple> {
   const eraStands = (): boolean => (inEarlierEra() ? Boolean(earlier) : houseStands);
   /** The era that was chosen stands. The ground, the film, the words and the maps that waited for it follow. */
   const settleEra = (): void => {
-    if (builtEra !== era) recordEraVisited(era);
+    if (builtEra !== era) {
+      recordEraVisited(era);
+      track?.('era', era);
+    }
     builtEra = era;
     if (!deferredEraUi) return;
     deferredEraUi = false;
@@ -4091,6 +4098,8 @@ async function boot(): Promise<Temple> {
     const changed = changedShittahKeys(options, shittah);
     applyShittah(options);
     for (const key of changed) recordShittahExplored(key);
+    if (Object.keys(options).length > 1) track?.('shittah_preset', currentPreset()?.id);
+    else if (changed.length) track?.('shittah_toggle', changed[0]);
     const away = changed.find((key) => !readingShownIn(key, era));
     // Single toggle not shown in this era: jump to its home era. A preset or reset stays in the
     // current era as long as at least one changed reading applies here, switching only if none do.
@@ -4242,6 +4251,7 @@ async function boot(): Promise<Temple> {
       pending.add(task);
       return;
     }
+    if (sequence?.id !== id && !fromStory && !playthroughCtrl?.active) track?.('avodah', id);
     const stage = stageIndex(id, index, era);
     const { id: stageId, sceneState, cameraAmos } = stageOf({ id, stage });
     const { pos, target, fov } = era === 'bayis_shlishi' && stageId === 'daily_terumas_hadeshen' && shittah.keveshDirection === 'east'
@@ -4660,7 +4670,10 @@ async function boot(): Promise<Temple> {
                   audioEngine?.setDuck('ambient', speaking ? 0.3 : 1);
                   audioEngine?.setDuck('music', speaking ? 0.18 : 1);
                 },
-                onFinish() { signupNudge?.milestone(); },
+                onFinish() {
+                  track?.('story_done', storyTheater?.getVrView()?.id);
+                  signupNudge?.milestone();
+                },
                 onExit() {
                   storyToken++;
                   activeStoryCue = null;
@@ -4721,6 +4734,7 @@ async function boot(): Promise<Temple> {
       storyTheater.start(id, soundReady);
       storyTheater.syncSound(soundReady);
       recordStoryWatched(id);
+      track?.('story_start', id);
       if (clampedIdx > 0) storyTheater.jumpScene(clampedIdx);
       if (deferHiddenEra) {
         window.setTimeout(() => {
@@ -4775,7 +4789,8 @@ async function boot(): Promise<Temple> {
             }
             if (!playthroughCtrl) {
               playthroughCtrl = createPlaythroughOverlay(ui, {
-                applyScene({ spec, step, era: chosenEra, mode, layout, worldState, repositionWalker }) {
+                applyScene({ spec, step, stepIdx, era: chosenEra, mode, layout, worldState, repositionWalker }) {
+                  track?.('playthrough_step', `${spec.id}:${stepIdx + 1}`);
                   // Neither "Today only" nor the translucent overlay may stand in a playthrough's Temple scene.
                   if (today !== 'off') setPresentDay('off');
                   const applyContent = (flush: boolean): void => {
@@ -4899,7 +4914,10 @@ async function boot(): Promise<Temple> {
                   teleportVrToAmos(standAt(stPos[0] + nx * 3.8, stPos[2] + nz * 3.8), stPos, true);
                   syncPlaythroughVrFrame(0);
                 },
-                onFinish() { signupNudge?.milestone(); },
+                onFinish() {
+                  track?.('playthrough_done', playthroughCtrl?.currentId ?? undefined);
+                  signupNudge?.milestone();
+                },
                 onExit() {
                   playthroughToken++;
                   setSolitaryHeichal(false);
@@ -4929,6 +4947,7 @@ async function boot(): Promise<Temple> {
       if (eraTask) await eraTask;
       if (token !== playthroughToken || !playthroughCtrl) return;
       flushEraFrame();
+      track?.('playthrough_start', id);
       contextPins?.setSuppressed(true);
       playthroughCtrl.start(id, eraOverride);
       playthroughCtrl.syncSound(Boolean(audioEngine?.enabled) && !userMutedAudio);
@@ -5404,6 +5423,7 @@ async function boot(): Promise<Temple> {
         keilimParkedStale = false;
         const resolvedId = st.kli.id;
         recordKeliInspected(resolvedId);
+        track?.('vessel', resolvedId);
         if (!immediateCam) audioEngine?.playStudioFoley(kliFoleyKind(resolvedId));
         if (explodePreset > 0) {
           keilimStage.setExplode(explodePreset);
@@ -7366,6 +7386,7 @@ async function boot(): Promise<Temple> {
       onOpenSource: openSource,
       onApplyPreset(preset: UserShittahPreset) {
         applyShittah(preset.options as Partial<ShittahOptions>);
+        track?.('shittah_preset', 'custom');
         hud.sync();
       },
       getCurrentShittahOptions: currentShittahRecord,
@@ -7704,6 +7725,7 @@ async function boot(): Promise<Temple> {
       }).catch(studyError);
     },
     applyCustomShittahPreset(options) {
+      track?.('shittah_preset', 'custom');
       applyShittah(options as Partial<ShittahOptions>);
       hud.sync();
     },
@@ -8162,6 +8184,16 @@ async function boot(): Promise<Temple> {
   } else {
     draw(deterministic);
   }
+  if (!deterministic && import.meta.env.MODE !== 'native') {
+    const bootMs = performance.now();
+    void import('./engine/visitorAnalytics').then(({ startVisitorAnalytics }) => {
+      if (loopListeners.signal.aborted) return;
+      const renderer = readLoaderBloodMode() !== 'off' ? 'blood' : engine.activeBackend;
+      track = startVisitorAnalytics({ lang, renderer, tier: engine.quality, era: startEra, bootMs });
+      for (const event of early) track?.(...event);
+      early.length = 0;
+    }).catch(() => { track = undefined; });
+  } else track = undefined;
   if (deferVessels) {
     const hydrate = (): void => { void ensureVesselsBuilt().catch((error: unknown) => console.error(error)); };
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(hydrate, { timeout: 200 });
@@ -8480,6 +8512,7 @@ async function boot(): Promise<Temple> {
       return;
     }
     if (webglLostTimer !== undefined || webglLostBanner) return;
+    track?.('webgl_lost');
     webglLostTimer = window.setTimeout(() => {
       webglLostTimer = undefined;
       if (webglLostBanner) return;
@@ -9045,6 +9078,9 @@ const startBoot = (): Promise<void> => {
     (error: unknown) => {
       clearSlowLoaderPrompt();
       document.body.classList.add('is-failed');
+      if (!deterministic && import.meta.env.MODE !== 'native') {
+        void import('./engine/visitorAnalytics').then(m => m.reportBootError()).catch(() => {});
+      }
       const rawMsg = error instanceof Error ? error.message : String(error);
       const isWebGlErr = /WebGL context/i.test(rawMsg);
       // The text of an error is in English, so the Hebrew page leaves it to the console.
