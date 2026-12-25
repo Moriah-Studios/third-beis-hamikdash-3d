@@ -8,6 +8,7 @@
 import type { AmahStandardId } from './units'
 
 export type ChoshenTribeOrderOption = 'rambam_birth_order' | 'midrash_leah_first'
+export type MaasehChoshevWeaveOption = 'rashi_lion_eagle' | 'rambam_unspecified_two_faces' | 'ramban_matched_faces'
 
 export type ShittahPresetId =
   | 'rambam_yechezkel'
@@ -174,6 +175,7 @@ export interface ShittahOptions {
   pesachDoorsClosing: 'abaye_miraculous_ninalu' | 'rava_manual_noalin'
   yomKippurMatzlifArc: 'griz_uniform_whip' | 'tiferes_high_then_seven'
   tamidMenorahInterleave: 'tiferes_five_pause_two' | 'griz_tight_ketores_handoff'
+  maasehChoshevWeave: MaasehChoshevWeaveOption
 }
 
 export const DEFAULT_SHITTAH: ShittahOptions = {
@@ -321,6 +323,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   pesachDoorsClosing: 'abaye_miraculous_ninalu',
   yomKippurMatzlifArc: 'griz_uniform_whip',
   tamidMenorahInterleave: 'tiferes_five_pause_two',
+  maasehChoshevWeave: 'rashi_lion_eagle',
 }
 
 // Yoma 51b–52a. Both northern approaches presuppose R’ Yose’s single curtain.

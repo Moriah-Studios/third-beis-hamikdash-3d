@@ -174,7 +174,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   mishkan_kerashim_coverings: {
     title: 'Ohel Moed · Kerashim y cubiertas',
     dimension: '30 × 10 × 10 amot · 48 tablones · 96 basas de plata',
-    summary: 'El oro recubre tanto los tablones de acacia como sus Berijim. Encima reposan las cortinas tejidas de Keruvim, las Yeri’ot Izim de pelo de cabra, las pieles de carnero teñidas de rojo y la cubierta exterior de Tajash.',
+    summary: 'El oro recubre tanto los tablones de acacia como sus Berijim. Encima reposan las Yeri’ot HaMishkán tejidas como keruvim Ma’asé Joshev en cuatro hilos mates sin hilo de oro (Shemot 26:1; Yomá 71b–72b), bajo las Yeri’ot Izim de pelo de cabra, las pieles de carnero teñidas de rojo y la cubierta exterior de Tajash. El panel de Shitot alterna las cortinas y la Parojet entre Rashi y Siftei Jajamim (león y águila en caras opuestas), Rambam (Klei HaMikdash 8:15), Gur Arié y Mizraji (dos diseños tejidos distintos sin especificar animales), y Rambán (la misma figura tejida en ambas caras).',
   },
   mishkan_bronze_altar: {
     title: 'Mizbéaj HaNejoshet · el altar portátil',
@@ -185,7 +185,7 @@ export const ES_SOURCES_B: Readonly<Record<string, LocaleSourceEntry>> = {
   givon_bamah_gedolah: {
     title: 'Bamá Guedolá · Guivón',
     dimension: '13 años en Nov y 44 en Guivón',
-    summary: 'Tablas doradas en basas de plata sostienen las cubiertas de la tienda de 30 × 10 codos. El altar de bronce de Betzalel, hueco y relleno de tierra, mide 5 × 5 × 3 codos. Shlomó ofreció mil holocaustos en Guivón. En un sueño pidió un corazón que supiera escuchar.',
+    summary: 'Tablas doradas en basas de plata sostienen las cubiertas de la tienda de 30 × 10 codos y la Parojet de Shemot 26, tejidas como keruvim Ma’asé Joshev en cuatro hilos mates sin hilo de oro (Yomá 71b–72b), con vistas en vivo para Rashi y Siftei Jajamim (león y águila en caras opuestas), Rambam, Gur Arié y Mizraji (dos diseños tejidos distintos), y Rambán (el mismo diseño limpio tejido en ambas caras). El altar de bronce de Betzalel, hueco y relleno de tierra, mide 5 × 5 × 3 codos. Shlomó ofreció mil holocaustos en Guivón y en un sueño pidió un corazón que supiera escuchar.',
   },
   givon_empty_devir: {
     title: 'Guivón · ¿Por qué está vacía la cámara?',

@@ -586,6 +586,11 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon Tiféreth Israël (Tamid 3:9, 6:1–3 ; Yoma 33a–b), le Cohen nettoyait cinq lampes de la Ménora, marquait une pause pour l’aspersion du sang du Tamid, puis revenait achever les deux dernières lampes.',
     'Selon ‘Hiddouchéi HaGriz (Yoma 33a–b), l’achèvement des deux lampes et la remise de l’encens (Kétoreth) s’enchaînaient dans un relais étroitement imbriqué au sein du Héikhal.',
   ],
+  maasehChoshevWeave: [
+    'Selon Rachi sur Chémoth 26:1 (et Siftéi ‘Hakhamim, en écho aux visages de la Merkava d’Ézéchiel 1:10 et 10:14), Maassé ‘Hochev est tissé de quatre fils mats sans fil d’or (tékhélèth, argaman, tolaath chani et chèch ; Yoma 71b–72b), portant deux figures distinctes sur des faces opposées : un lion d’un côté et un aigle de l’autre.',
+    'Selon le Rambam (Hilkhot Kléi HaMikdach 8:15), Yoma 72b, Gour Aryé et Mizra’hi sur Chémoth 26:1, Maassé ‘Hochev désigne deux motifs tissés contrastés sur les deux faces opposées (chnéi partsoufim) sans imposer d’animaux précis ; le lion et l’aigle de Rachi illustrent deux décors distincts tissés dans les quatre fils.',
+    'Le Ramban sur Chémoth 26:1 conteste l’interprétation de Rachi et enseigne que Maassé ‘Hochev désigne un tissage au métier intégré en chaîne et trame, de sorte que les deux faces présentent exactement le même motif net et symétrique, contrairement à la broderie à l’aiguille d’une seule face (Maassé Rokem).',
+  ],
 };
 
 export const FR_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {
@@ -954,6 +959,7 @@ export const FR_SOURCE_TITLES: Readonly<Record<string, string>> = {
   heichal: 'Héikhal · Lieu Saint',
   clerestory_windows: 'Hautes fenêtres évasées vers l’extérieur',
   paroches: 'Parokheth · cloison tissée',
+  maaseh_choshev_weave: 'Maassé ‘Hochev · Tapisserie tissée aux Kérouvim (Parokheth et Yéri’oth)',
   kodesh_hakodashim: 'Kodesh HaKodachim · Dvir',
   even_hashtiyah: 'Even HaChtiya · Pierre de Fondation',
   even_hashtiyah_west: 'Even HaChtiya · emplacement occidental selon le Rambam',

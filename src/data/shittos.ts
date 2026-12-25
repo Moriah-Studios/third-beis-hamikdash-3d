@@ -5,7 +5,7 @@ import { DEFAULT_SHITTAH, registerShittos } from './shittahDefaults'
 import type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
 export { DEFAULT_SHITTAH, SHITTAH_COUPLINGS, coupledShittah } from './shittahDefaults'
-export type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
+export type { MaasehChoshevWeaveOption, ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
 interface PresetText {
   name: string
@@ -57,6 +57,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       evenHaMaalosPlacement: 'compact_plinth',
       pinchasChavitinPlacement: 'nikanor_gatehouse_bays',
       shlishiUlamPortalWidth: 'rambam_20_amos',
+      maasehChoshevWeave: 'rambam_unspecified_two_faces',
     },
     en: {
       name: 'Rambam & The Rebbe · Beis HaBechirah',
@@ -276,6 +277,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       meilCut: 'rambam_split',
       choshenUrimMode: 'rashi_yeshurun_glow',
       menorahBase: 'rashi_box',
+      maasehChoshevWeave: 'ramban_matched_faces',
     },
     en: {
       name: 'Ramban · Chumash & Mishkan Synthesis',
@@ -2488,6 +2490,22 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
       title: 'שילוב הטבת חמש ושתי נרות המנורה עם הקטורת בשחר',
       optionA: choice('תפארת ישראל · הטבת חמש נרות, הפסקה לזריקת התמיד, ואז שתי נרות', 'הטבת חמש נרות בשחר מפסיקה לזריקת דם התמיד לפני הטבת שתי הנרות הנותרות.', 'משנה תמיד ג, ט; ו, א–ג · תפארת ישראל על תמיד ג, ט ופרק ו, א · בבלי יומא לג ע״א–ע״ב'),
       optionB: choice('חידושי הגרי״ז · שילוב הדוק עם הכנסת הגחלים והקטורת בהיכל', 'לפי חידושי הגרי״ז משתלבת הטבת שתי הנרות האחרונות ברצף הדוק עם הכנסת הגחלים והקטורת בהיכל.', 'חידושי הגרי״ז על יומא לג ע״א–ע״ב · בבלי יומא לג ע״א–ע״ב · רמב״ם הלכות תמידין ומוספין ג, טז–יז'),
+    },
+  },
+  {
+    key: 'maasehChoshevWeave', zone: 'sanctuary', values: ['rashi_lion_eagle', 'rambam_unspecified_two_faces', 'ramban_matched_faces'],
+    focusAmos: { pos: [-103, 16, 1], target: [-113, 17, 0], fov: 67 },
+    en: {
+      title: 'Ma’aseh Choshev Tapestry Weave (Paroches & Yerios)',
+      optionA: choice('Rashi & Sifsei Chachamim · Lion on One Face, Eagle on the Reverse', 'Woven in four matte dyed yarns (techeiles, argaman, tola’as shani, shesh) without gold thread, bearing a lion on one face and an eagle on the reverse — two distinct double-sided figures aligning with the Merkavah.', 'Shmos 26:1, 31 · Rashi on Shmos 26:1 · Bavli Yoma 71b–72b · Sifsei Chachamim · Yechezkel 1:10, 10:14'),
+      optionB: choice('Rambam, Gur Aryeh & Mizrachi · Two Distinct Unspecified Woven Designs', 'Ma’aseh choshev means two contrasting woven designs on opposite faces (shnei partzufim) without specifying exact animals; Gur Aryeh and Mizrachi explain Rashi’s lion and eagle as an example of two distinct double-sided four-yarn motifs.', 'Rambam, Hilchos Klei HaMikdash 8:15 · Bavli Yoma 72b · Gur Aryeh & Mizrachi on Shmos 26:1'),
+      optionC: choice('Ramban · Same Matched Loom-Woven Design on Both Faces', 'Disputes Rashi’s two-figure reading: ma’aseh choshev means loom-woven figures integrated into warp and weft so both faces display the exact same clean matched design, unlike single-sided needlework (ma’aseh rokem).', 'Ramban on Shmos 26:1 · Shmos 26:1, 31 · Bavli Yoma 71b–72b'),
+    },
+    he: {
+      title: 'אריגת מעשה חושב (הפרוכת ויריעות המשכן)',
+      optionA: choice('רש״י ושפתי חכמים · ארי מצד זה ונשר מצד זה', 'אריג בארבעה מינים ללא חוט זהב (תכלת, ארגמן, תולעת שני ושש משזר), ובו שני פרצופים שונים משני עבריו — ארי מצד אחד ונשר מצד השני, כדוגמת פני המרכבה.', 'שמות כו, א ול״א · רש״י על שמות כו, א · בבלי יומא עא ע״ב–עב ע״ב · שפתי חכמים · יחזקאל א, י; י, יד'),
+      optionB: choice('רמב״ם, גור אריה ומזרחי · שתי צורות אריגה שונות בלא קביעת חיה מסוימת', 'מעשה חושב הוא שתי צורות אריגה שונות משני צדי הבד (שני פרצופים) בלי לקבוע דמות חיה מסוימת; גור אריה והרא״ם מבארים שרש״י הביא ארי ונשר כמשל לשתי צורות שונות בארבעת המינים.', 'רמב״ם הלכות כלי המקדש ח, טו · בבלי יומא עב ע״ב · גור אריה ומזרחי על שמות כו, א'),
+      optionC: choice('רמב״ן · אותה צורה ארוגה זהה משני צדי היריעה', 'חולק על פירוש רש״י לשתי דמויות שונות: מעשה חושב הוא אריגה בנול המשולבת בשתי ובערב כך שאותה צורה נקייה וזהה נראית משני עברי הבד, בשונה ממעשה רוקם הנראה מצד אחד בלבד.', 'רמב״ן על שמות כו, א · שמות כו, א ול״א · בבלי יומא עא ע״ב–עב ע״ב'),
     },
   },
 ]

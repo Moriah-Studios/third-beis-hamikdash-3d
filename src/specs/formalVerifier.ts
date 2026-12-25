@@ -772,7 +772,7 @@ export function runFormalVerification(): FormalVerificationReport {
     p.eq(rat(SHITTAH_PRESETS.length), rat(15), 'preset count');
     const keys = new Set(PARAMS.map((c) => c.key));
     p.eq(rat(keys.size), rat(PARAMS.length), 'control keys are unique');
-    p.eq(rat(keys.size), rat(142), 'documented control count');
+    p.eq(rat(keys.size), rat(143), 'documented control count');
     p.that(!('ezrasNashimChambersRoof' in DEFAULT_SHITTAH), 'the corner courts must remain unroofed');
     p.that(DEFAULT_SHITTAH.kolehOrev === 'rambam_blade', 'default Koleh Orev');
     p.that(DEFAULT_SHITTAH.herodianMarblePalette === 'rashi', 'default marble colours');

@@ -1712,6 +1712,14 @@ export const LOCALE_ES = {
         griz_tight_ketores_handoff: 'Jidushei HaGriz · Relevo estrechamente entrelazado con la ofrenda del Ketóret',
       },
     },
+    maasehChoshevWeave: {
+      title: 'Tejido Ma’asé Joshev (Parojet y Yeri’ot HaMishkán)',
+      options: {
+        rashi_lion_eagle: 'Rashi y Siftei Jajamim · León en una cara y águila en el reverso',
+        rambam_unspecified_two_faces: 'Rambam, Gur Arié y Mizraji · Dos diseños tejidos distintos sin animales fijos',
+        ramban_matched_faces: 'Rambán · El mismo diseño tejido en telar idéntico en ambas caras',
+      },
+    },
   },
 
   stories: {

@@ -478,9 +478,17 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Parojet · división tejida',
     dimension: 'Tabique 2 amot · 0.96 m. Abertura 6 amot · 2.88 m de anchura',
     summary:
-      'Paños recogidos en ambas caras del tabique enmarcan una vista central hacia el Devir.',
+      'Paños recogidos en ambas caras del tabique enmarcan una vista central hacia el Devir. La Parojet se teje en Ma’asé Joshev con cuatro hilos mates (tejélet, argamán, toláat shaní y shesh) sin hilo de oro (Shemot 26:31; Yomá 71b–72b). El panel de Shitot alterna en vivo entre Rashi y Siftei Jajamim (león en una cara y águila en el reverso), Rambam (Klei HaMikdash 8:15), Gur Arié y Mizraji (dos diseños tejidos distintos sin especificar animales), y Rambán (la misma figura tejida en telar en ambas caras).',
     reconciliation:
-      'El hueco central de cuatro amot, los amarres, la separación de los anillos y los soportes de cedro sirven a la cámara. Las aberturas históricas perutzot se hallaban en extremos opuestos. Shemot 26:32 especifica postes de acacia.',
+      'El hueco central de cuatro amot, los amarres, la separación de los anillos y los soportes de cedro sirven a la cámara. Las aberturas históricas perutzot se hallaban en extremos opuestos. Shemot 26:32 especifica postes de acacia. Utilice la opción Tejido Ma’asé Joshev para comparar el tapiz de león y águila de Rashi, los dos diseños contrastantes del Rambam, Gur Arié y Mizraji, y el tejido idéntico en ambas caras según el Rambán.',
+  },
+  maaseh_choshev_weave: {
+    title: 'Ma’asé Joshev · Tapiz tejido de Keruvim (Parojet y Yeri’ot)',
+    dimension: '4 hilos mates (tejélet, argamán, toláat shaní, shesh) · hilo de 24 cabos · sin oro',
+    summary:
+      'La Torá ordena tejer tanto las diez cortinas interiores del Mishkán (Yeri’ot HaMishkán, en el Mishkán, Shiló y Guivón) como la Parojet que separa el Kodesh del Kodesh HaKodashim en todas las épocas con keruvim en Ma’asé Joshev exclusivamente de cuatro hilos teñidos — tejélet, argamán, toláat shaní y lino blanco retorcido shesh — sin hilo de oro alguno (Shemot 26:1, 31; Yomá 71b–72b). Los Rishonim conservan tres interpretaciones clásicas: (1) Rashi (y Siftei Jajamim, remitiendo a la Merkavá de Yejezkel 1:10 y 10:14) describe dos figuras distintas en caras opuestas — un león de un lado y un águila del otro; (2) el Rambam (Hiljot Klei HaMikdash 8:15), Gur Arié (Maharal) y Mizraji (Re’em) explican shnei partzufim como dos diseños tejidos distintos sin fijar animales específicos (tomando el león y el águila de Rashi como ejemplo); y (3) el Rambán sobre Shemot 26:1 discrepa de Rashi y sostiene que Ma’asé Joshev es un diseño tejido en telar en urdimbre y trama para que la misma figura limpia aparezca simétricamente en ambas caras (a diferencia del bordado de una sola cara, Ma’asé Rokem).',
+    reconciliation:
+      'La vista predeterminada muestra el tapiz de león y águila en caras opuestas según Rashi en cuatro hilos mates sin oro. Cambiar la opción Tejido Ma’asé Joshev actualiza en vivo tanto la Parojet (en las siete épocas) como las Yeri’ot HaMishkán (Mishkán, Shiló y Guivón) a los dos diseños tejidos contrastantes del Rambam, Gur Arié y Mizraji o al tejido idéntico en ambas caras del Rambán.',
   },
   kodesh_hakodashim: {
     title: 'Kodesh HaKodashim · Devir',
@@ -1056,7 +1064,7 @@ export const ES_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Las cuatro capas sobre el Mishkán',
     dimension: '10 cortinas tejidas de 28 × 4 amot · 11 de pelo de cabra, 30 × 4',
     summary:
-      'Las cortinas tejidas con sus Keruvim son la capa más interior. El pelo de cabra las cubre y cae más abajo por los lados. Encima se extienden las pieles de carnero teñidas de rojo y las pieles de Tajash.',
+      'Las cortinas tejidas (Yeri’ot HaMishkán) con sus keruvim Ma’asé Joshev son la capa más interior, tejidas exclusivamente con cuatro hilos mates (tejélet, argamán, toláat shaní y shesh) sin hilo de oro (Shemot 26:1; Yomá 71b–72b). El pelo de cabra las cubre y cae más abajo por los lados, con pieles de carnero teñidas de rojo y pieles de Tajash encima. El panel de Shitot compara a Rashi y Siftei Jajamim (león en una cara y águila en el reverso), Rambam, Gur Arié y Mizraji (dos diseños tejidos distintos sin especificar animales), y Rambán (la misma figura tejida en telar en ambas caras).',
     subDetails: [
       {
         label: 'Yeri’ot HaMishkán · cortinas tejidas',

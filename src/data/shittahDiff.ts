@@ -713,6 +713,11 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     tiferes_five_pause_two: { en: 'Morning cleaning of 5 Menorah lamps paused for Tamid blood-dashing before tending final 2 lamps (Tiferes Yisrael)', he: 'הטבת 5 נרות בשחר, הפסקה לזריקת דם התמיד, ואז 2 הנרות האחרונות (תפארת ישראל)' },
     griz_tight_ketores_handoff: { en: 'Final 2 lamps tightly interleaved with Ketores incense-coal handoff inside the Heichal (Chidushei HaGriz)', he: 'שילוב הדוק של 2 הנרות האחרונות עם הכנסת הגחלים והקטורת בהיכל (חידושי הגרי״ז)' },
   },
+  maasehChoshevWeave: {
+    rashi_lion_eagle: { en: 'Two distinct faces: lion on one side and eagle on the reverse in four matte yarns (Rashi & Sifsei Chachamim)', he: 'שני פרצופים שונים: ארי מצד זה ונשר מצד זה בארבעה מינים ללא זהב (רש״י ושפתי חכמים)' },
+    rambam_unspecified_two_faces: { en: 'Two distinct unspecified four-yarn woven designs on opposite faces (Rambam, Gur Aryeh & Mizrachi)', he: 'שתי צורות אריגה שונות משני צדי הבד בארבעה מינים בלא קביעת חיה מסוימת (רמב״ם, גור אריה ומזרחי)' },
+    ramban_matched_faces: { en: 'Same clean matched four-yarn loom-woven design on both faces (Ramban)', he: 'אותה צורה ארוגה זהה ונקייה משני צדי הבד בארבעה מינים (רמב״ן)' },
+  },
 };
 
 /**

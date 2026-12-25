@@ -478,9 +478,17 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Parokheth · cloison tissée',
     dimension: 'Cloison de 2 coudées · 0,96 m. Passage large de 6 coudées · 2,88 m',
     summary:
-      'Des panneaux drapés sur les deux faces de la cloison encadrent une vue centrale vers le Dvir.',
+      'Des panneaux drapés sur les deux faces de la cloison encadrent une vue centrale vers le Dvir. La Parokheth est tissée en Maassé ‘Hochev à partir de quatre fils mats (tékhélèth, argaman, tolaath chani et chèch) sans fil d’or (Chémoth 26:31 ; Yoma 71b–72b). Le panneau des Chittoth permet de basculer en direct entre Rachi et Siftéi ‘Hakhamim (lion d’un côté, aigle au revers), Rambam (Kléi HaMikdach 8:15), Gour Aryé et Mizra’hi (deux motifs tissés distincts sans animaux précisés), et Ramban (le même motif tissé au métier sur les deux faces).',
     reconciliation:
-      'L’ouverture centrale de quatre coudées, les embrasses, l’espacement des anneaux et les montants en cèdre facilitent le regard de la caméra. Historiquement, les passages (peroutsa) se trouvaient aux extrémités opposées. Chémoth 26:32 prescrit des colonnes en bois de chittim (acacia).',
+      'L’ouverture centrale de quatre coudées, les embrasses, l’espacement des anneaux et les montants en cèdre facilitent le regard de la caméra. Historiquement, les passages (peroutsa) se trouvaient aux extrémités opposées. Chémoth 26:32 prescrit des colonnes en bois de chittim (acacia). Utilisez l’option Tissage Maassé ‘Hochev pour comparer la tapisserie lion-et-aigle de Rachi, les deux motifs contrastés du Rambam, Gour Aryé et Mizra’hi, et le tissage symétrique identique du Ramban.',
+  },
+  maaseh_choshev_weave: {
+    title: 'Maassé ‘Hochev · Tapisserie tissée aux Kérouvim (Parokheth et Yéri’oth)',
+    dimension: '4 fils mats (tékhélèth, argaman, tolaath chani, chèch) · fil de 24 brins · sans or',
+    summary:
+      'La Torah ordonne de tisser tant les dix tentures intérieures du Michkan (Yéri’oth HaMichkan, au Michkan, à Chilo et à Guivon) que la Parokheth séparant le Kodesh du Kodesh HaKodachim à toutes les époques avec des kérouvim en Maassé ‘Hochev, strictement en quatre fils teints — tékhélèth, argaman, tolaath chani et lin blanc retors chèch — sans aucun fil d’or (Chémoth 26:1, 31 ; Yoma 71b–72b). Les Richonim transmettent trois lectures halakhiques classiques : (1) Rachi (et Siftéi ‘Hakhamim, citant la Merkava d’Ézéchiel 1:10 et 10:14) décrit deux figures distinctes sur des faces opposées — un lion d’un côté et un aigle de l’autre ; (2) le Rambam (Hilkhot Kléi HaMikdach 8:15), Gour Aryé (Maharal) et Mizra’hi (Réem) expliquent chnéi partsoufim comme deux motifs tissés contrastés sans fixer d’animaux particuliers (le lion et l’aigle de Rachi servant d’exemple) ; et (3) le Ramban sur Chémoth 26:1 conteste Rachi et enseigne que Maassé ‘Hochev est un tissage au métier intégré en chaîne et trame afin que la même figure nette apparaisse symétriquement sur les deux faces (contrairement à la broderie d’une seule face, Maassé Rokem).',
+    reconciliation:
+      'La vue par défaut affiche la tapisserie recto-verso lion et aigle de Rachi en quatre fils mats sans or. Changer la chitta Tissage Maassé ‘Hochev met à jour en direct la Parokheth (dans les sept époques) et les Yéri’oth HaMichkan (Michkan, Chilo et Guivon) vers les deux motifs contrastés du Rambam, Gour Aryé et Mizra’hi ou vers le tissage identique sur les deux faces selon le Ramban.',
   },
   kodesh_hakodashim: {
     title: 'Kodesh HaKodachim · Dvir',
@@ -1046,7 +1054,7 @@ export const FR_SOURCES_A: Readonly<Record<string, LocaleSourceEntry>> = {
     title: 'Les quatre couches recouvrant le Michkan',
     dimension: '10 tentures tissées de 28 × 4 coudées · 11 en poil de chèvre, 30 × 4',
     summary:
-      'Les tentures tissées, avec leurs Kérouvim, forment la couche intérieure. Le poil de chèvre les recouvre et descend plus bas sur les côtés. Les peaux de béliers teintes en rouge et les peaux de Ta’hach sont posées au-dessus.',
+      'Les tentures tissées (Yéri’oth HaMichkan), avec leurs Kérouvim Maassé ‘Hochev, forment la couche intérieure, tissées strictement en quatre fils mats (tékhélèth, argaman, tolaath chani, chèch) sans fil d’or (Chémoth 26:1 ; Yoma 71b–72b). Le poil de chèvre les recouvre et descend plus bas sur les côtés, avec les peaux de béliers teintes en rouge et les peaux de Ta’hach au-dessus. Le panneau des Chittoth compare Rachi et Siftéi ‘Hakhamim (lion d’un côté, aigle au revers), Rambam, Gour Aryé et Mizra’hi (deux motifs tissés distincts sans animaux précisés), et Ramban (le même motif tissé au métier sur les deux faces).',
     subDetails: [
       {
         label: 'Yéri’oth HaMichkan · tentures tissées',

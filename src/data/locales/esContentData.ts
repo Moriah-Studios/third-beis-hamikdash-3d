@@ -592,6 +592,11 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según Tiféret Israel (Tamid 3:9, 6:1–3; Yomá 33a–b), el Cohén limpiaba cinco lámparas de la Menorah, hacía una pausa para la aspersión de la sangre del Tamid y regresaba luego a las dos lámparas restantes.',
     'Según Jidushei HaGriz (Yomá 33a–b), la atención de las dos últimas lámparas y el relevo del incienso (Ketóret) se entrelazaban en una secuencia continua dentro del Heijal.',
   ],
+  maasehChoshevWeave: [
+    'Según Rashi sobre Shemot 26:1 (y Siftei Jajamim, aludiendo a los rostros de la Merkavá en Yejezkel 1:10 y 10:14), Ma’asé Joshev se teje con cuatro hilos mates sin hilo de oro (tejélet, argamán, toláat shaní y shesh; Yomá 71b–72b), mostrando dos figuras distintas en caras opuestas: un león de un lado y un águila del otro.',
+    'Según el Rambam (Hiljot Klei HaMikdash 8:15), Yomá 72b, Gur Arié y Mizraji sobre Shemot 26:1, Ma’asé Joshev significa dos diseños tejidos contrastantes en las dos caras opuestas (shnei partzufim) sin prescribir animales concretos; el león y el águila de Rashi sirven de ejemplo de dos motivos distintos en cuatro hilos mates.',
+    'El Rambán sobre Shemot 26:1 discrepa de Rashi y enseña que Ma’asé Joshev es un tejido de telar integrado en urdimbre y trama de modo que ambas caras muestran exactamente el mismo diseño limpio e idéntico, a diferencia del bordado de aguja de una sola cara (Ma’asé Rokem).',
+  ],
 };
 
 export const ES_ERAS: Readonly<Record<string, LocaleEraOverlay>> = {
@@ -960,6 +965,7 @@ export const ES_SOURCE_TITLES: Readonly<Record<string, string>> = {
   heichal: 'Heijal · Lugar Santo',
   clerestory_windows: 'Ventanas altas abocinadas hacia el exterior',
   paroches: 'Parojet · división tejida',
+  maaseh_choshev_weave: 'Ma’asé Joshev · Tapiz tejido de Keruvim (Parojet y Yeri’ot)',
   kodesh_hakodashim: 'Kodesh HaKodashim · Devir',
   even_hashtiyah: 'Even HaShtiyah · Piedra Fundamental',
   even_hashtiyah_west: 'Even HaShtiyah · ubicación occidental según el Rambam',
