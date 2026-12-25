@@ -252,27 +252,49 @@ function buildPreviewHtml() {
       await city.flushPendingLoads();
       const loadedUltra = city.getStats().loadedChunks;
 
-      // 1. Sacred-boundary expansion (250 -> 1500 amos) on 107 loaded chunks
-      const tSacred0 = performance.now();
-      city.update(mount, 13.0, 'ultra', { mountHalfAmos: 1500, amahMeters: 0.48, clearanceMeters: 2.0 });
-      const sacredExpandMs = performance.now() - tSacred0;
+      const measureAllRebuildFrames = (stepFn) => {
+        const times = [];
+        for (let f = 0; f < 400; f++) {
+          const t0 = performance.now();
+          stepFn();
+          const dt = performance.now() - t0;
+          times.push(dt);
+          // Once 4 consecutive frames drop under 0.4 ms, the incremental rebuild queue is fully drained
+          if (f >= 6 && times[f] < 0.4 && times[f - 1] < 0.4 && times[f - 2] < 0.4 && times[f - 3] < 0.4) {
+            break;
+          }
+        }
+        let maxMs = 0;
+        for (const t of times) if (t > maxMs) maxMs = t;
+        return {
+          frame0Ms: Number(times[0].toFixed(2)),
+          worstFrameMs: Number(maxMs.toFixed(2)),
+          frames: times.length,
+        };
+      };
+
+      // 1. Sacred-boundary expansion (250 -> 1500 amos) on 107 loaded chunks across ALL rebuild frames (M2!)
+      const sacredBench = measureAllRebuildFrames(() => {
+        city.update(mount, 13.0, 'ultra', { mountHalfAmos: 1500, amahMeters: 0.48, clearanceMeters: 2.0 });
+      });
       await city.flushPendingLoads();
 
       // Reset sacred boundary back to 250 amos
       city.update(mount, 13.0, 'ultra', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
       await city.flushPendingLoads();
 
-      // 2. Ultra -> Low tier drop (evict-before-rebuild + frame-budgeted queue)
-      const tDrop0 = performance.now();
-      city.update(mount, 13.0, 'low');
-      const ultraToLowMs = performance.now() - tDrop0;
-      const chunksAfterDrop = city.getStats().loadedChunks;
+      // 2. Ultra -> Low tier drop (evict-before-rebuild + frame-0 stale terrain hide + resumable micro-slices!)
+      let chunksAfterDrop = 0;
+      const dropBench = measureAllRebuildFrames(() => {
+        city.update(mount, 20.5, 'low');
+        if (chunksAfterDrop === 0) chunksAfterDrop = city.getStats().loadedChunks;
+      });
       await city.flushPendingLoads();
 
-      // 3. Low -> Medium tier upgrade (frame-budgeted incremental queue)
-      const tUp0 = performance.now();
-      city.update(mount, 13.0, 'medium');
-      const lowToMediumMs = performance.now() - tUp0;
+      // 3. Low -> Medium tier upgrade (frame-0 stale terrain hide + resumable micro-slices across ALL rebuild frames!)
+      const upBench = measureAllRebuildFrames(() => {
+        city.update(mount, 20.5, 'medium');
+      });
       await city.flushPendingLoads();
 
       // Restore high quality for subsequent visual shots
@@ -282,9 +304,9 @@ function buildPreviewHtml() {
       return {
         loadedUltra,
         chunksAfterDrop,
-        sacredExpandMs: Number(sacredExpandMs.toFixed(2)),
-        ultraToLowMs: Number(ultraToLowMs.toFixed(2)),
-        lowToMediumMs: Number(lowToMediumMs.toFixed(2)),
+        sacredExpand: sacredBench,
+        ultraToLow: dropBench,
+        lowToMedium: upBench,
       };
     },
     dispose() {
@@ -732,16 +754,21 @@ async function runTests() {
             }
           }
         }
-        // Audit EVERY road/rail quad center & all 4 corner vertices against ACTUAL built terrain + skirt triangles (H1!)
-        if (decoded.roadsGeo) {
-          const rPos = decoded.roadsGeo.getAttribute('position');
+        // Audit EVERY road/rail AND night-strip quad at actual indexed diagonal midpoint (v1+v2)/2,
+        // all 4 edge midpoints, both triangle centroids, and all 4 vertices against ACTUAL built terrain + skirt triangles (H1 + M1!)
+        const auditQuadSurface = (geo, isNight) => {
+          if (!geo) return;
+          const rPos = geo.getAttribute('position');
           const quadCount = Math.floor(rPos.count / 4);
           for (let q = 0; q < quadCount; q++) {
             const b4 = q * 4;
-            for (let k = 0; k < 4; k++) {
-              const vx = rPos.getX(b4 + k);
-              const vy = rPos.getY(b4 + k);
-              const vz = rPos.getZ(b4 + k);
+            const x0 = rPos.getX(b4), y0 = rPos.getY(b4), z0 = rPos.getZ(b4);
+            const x1 = rPos.getX(b4 + 1), y1 = rPos.getY(b4 + 1), z1 = rPos.getZ(b4 + 1);
+            const x2 = rPos.getX(b4 + 2), y2 = rPos.getY(b4 + 2), z2 = rPos.getZ(b4 + 2);
+            const x3 = rPos.getX(b4 + 3), y3 = rPos.getY(b4 + 3), z3 = rPos.getZ(b4 + 3);
+
+            // 4 corner vertices
+            for (const [vx, vy, vz] of [[x0, y0, z0], [x1, y1, z1], [x2, y2, z2], [x3, y3, z3]]) {
               const groundV = visibleMeshSurfaceY(vx, vz, coarse);
               if (groundV !== null) {
                 const dvY = vy - groundV;
@@ -754,28 +781,44 @@ async function runTests() {
                 }
               }
             }
-            const cx = (rPos.getX(b4) + rPos.getX(b4 + 1) + rPos.getX(b4 + 2) + rPos.getX(b4 + 3)) * 0.25;
-            const cy = (rPos.getY(b4) + rPos.getY(b4 + 1) + rPos.getY(b4 + 2) + rPos.getY(b4 + 3)) * 0.25;
-            const cz = (rPos.getZ(b4) + rPos.getZ(b4 + 1) + rPos.getZ(b4 + 2) + rPos.getZ(b4 + 3)) * 0.25;
-            const groundY = visibleMeshSurfaceY(cx, cz, coarse);
-            if (groundY !== null) {
-              const delta = cy - groundY;
-              if (!coarse) {
-                if (delta > maxRoadFloatFine) {
-                  maxRoadFloatFine = delta;
-                  if (worstRayVerifyPoints.length < 32) worstRayVerifyPoints.push({ x: cx, y: cy, z: cz, coarse: false });
+
+            // Actual shared indexed diagonal midpoint (v1+v2)/2 + 4 edge midpoints + both triangle centroids
+            const samplePts = [
+              [0.5 * (x1 + x2), 0.5 * (y1 + y2), 0.5 * (z1 + z2), true],
+              [0.5 * (x0 + x2), 0.5 * (y0 + y2), 0.5 * (z0 + z2), false],
+              [0.5 * (x1 + x3), 0.5 * (y1 + y3), 0.5 * (z1 + z3), false],
+              [0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1), false],
+              [0.5 * (x2 + x3), 0.5 * (y2 + y3), 0.5 * (z2 + z3), false],
+              [(x0 + x1 + x2) / 3, (y0 + y1 + y2) / 3, (z0 + z1 + z2) / 3, false],
+              [(x1 + x3 + x2) / 3, (y1 + y3 + y2) / 3, (z1 + z3 + z2) / 3, false],
+            ];
+            for (const [sx, sy, sz, isDiag] of samplePts) {
+              const groundY = visibleMeshSurfaceY(sx, sz, coarse);
+              if (groundY !== null) {
+                const delta = sy - groundY;
+                if (!coarse) {
+                  if (delta > maxRoadFloatFine) {
+                    maxRoadFloatFine = delta;
+                    if (isDiag && !isNight && worstRayVerifyPoints.length < 32) {
+                      worstRayVerifyPoints.push({ x: sx, y: sy, z: sz, coarse: false });
+                    }
+                  }
+                  if (delta < minRoadClearFine) minRoadClearFine = delta;
+                } else {
+                  if (delta > maxRoadFloatCoarse) {
+                    maxRoadFloatCoarse = delta;
+                    if (isDiag && !isNight && worstRayVerifyPoints.length < 64) {
+                      worstRayVerifyPoints.push({ x: sx, y: sy, z: sz, coarse: true });
+                    }
+                  }
+                  if (delta < minRoadClearCoarse) minRoadClearCoarse = delta;
                 }
-                if (delta < minRoadClearFine) minRoadClearFine = delta;
-              } else {
-                if (delta > maxRoadFloatCoarse) {
-                  maxRoadFloatCoarse = delta;
-                  if (worstRayVerifyPoints.length < 64) worstRayVerifyPoints.push({ x: cx, y: cy, z: cz, coarse: true });
-                }
-                if (delta < minRoadClearCoarse) minRoadClearCoarse = delta;
               }
             }
           }
-        }
+        };
+        auditQuadSurface(decoded.roadsGeo, false);
+        auditQuadSurface(decoded.roadNightGeo, true);
         // Audit EVERY single tree root against actual built terrain + skirt triangles (H1!)
         for (let ti = 0; ti < decoded.treeCount; ti++) {
           const tx = decoded.treeRecords[ti * 5];
@@ -1047,41 +1090,106 @@ async function runTests() {
       console.log('  OK: All 4 tree LOD geometries (cypress & olive/pine LOD0+LOD1) have -1.8 m roots and >= 0.70 m trunk-into-canopy embed (M2).');
     }
 
-    // Verify H3: Node transition single-frame update() timings (107 chunks on ultra -> sacred expand, ultra -> low, low -> medium) + L1 stationary speed
+    // Verify H1 (frame-0 stale terrain-dependent mesh hiding) + H3/M2 (worst-frame resumable rebuilds across ALL frames) + L1 stationary speed
     {
-      const tS0 = performance.now();
-      tierCtrl.update(mountCam, 13.0, 'ultra', { mountHalfAmos: 1500, amahMeters: 0.48, clearanceMeters: 2.0 });
-      const nodeSacredMs = performance.now() - tS0;
-      assert.ok(nodeSacredMs < 80, `Sacred-boundary expand update() stalled ${nodeSacredMs.toFixed(1)} ms`);
-      await tierCtrl.flushPendingLoads();
-      tierCtrl.update(mountCam, 13.0, 'ultra', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
+      const countVisibleTerrainDependent = (ctrlRoot) => {
+        let visibleRoadMeshes = 0;
+        let visibleNightMeshes = 0;
+        let visibleTreePatches = 0;
+        ctrlRoot.traverseVisible((obj) => {
+          if (obj.isInstancedMesh && obj.count > 0) visibleTreePatches++;
+          else if (obj.isMesh && obj.name.endsWith('-roads')) visibleRoadMeshes++;
+          else if (obj.isMesh && obj.name.endsWith('-roads-night')) visibleNightMeshes++;
+        });
+        return { visibleRoadMeshes, visibleNightMeshes, visibleTreePatches };
+      };
+
+      const stepUntilRebuilt = (stepFn) => {
+        let worstMs = 0;
+        let frame0Ms = 0;
+        let quietStreak = 0;
+        let frames = 0;
+        for (let f = 0; f < 400; f++) {
+          const t0 = performance.now();
+          stepFn();
+          const dt = performance.now() - t0;
+          if (f === 0) frame0Ms = dt;
+          if (dt > worstMs) worstMs = dt;
+          frames = f + 1;
+          if (dt < 0.25) quietStreak++;
+          else quietStreak = 0;
+          if (f >= 6 && quietStreak >= 4) break;
+        }
+        return { frame0Ms, worstMs, frames };
+      };
+
+      // Switch to twilight so night strips are ALSO active during quality transitions
+      tierCtrl.update(mountCam, 20.5, 'ultra', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
       await tierCtrl.flushPendingLoads();
 
-      const tDrop0 = performance.now();
-      tierCtrl.update(mountCam, 13.0, 'low');
-      const nodeUltraToLowMs = performance.now() - tDrop0;
-      const postDropChunks = tierCtrl.getStats().loadedChunks;
+      // 1. Sacred-boundary expand across ALL resumable rebuild frames
+      const sacredNode = stepUntilRebuilt(() => {
+        tierCtrl.update(mountCam, 20.5, 'ultra', { mountHalfAmos: 1500, amahMeters: 0.48, clearanceMeters: 2.0 });
+      });
+      assert.ok(sacredNode.worstMs < 25, `Sacred expand worst rebuild frame stalled ${sacredNode.worstMs.toFixed(1)} ms`);
+      await tierCtrl.flushPendingLoads();
+      tierCtrl.update(mountCam, 20.5, 'ultra', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
+      await tierCtrl.flushPendingLoads();
+
+      // 2. Ultra (fine) -> Low (coarse) frame-0 H1 assertion + resumable worst-frame check
+      let postDropChunks = 0;
+      let frame0StaleVis = null;
+      const dropNode = stepUntilRebuilt(() => {
+        tierCtrl.update(mountCam, 20.5, 'low');
+        if (!frame0StaleVis) {
+          postDropChunks = tierCtrl.getStats().loadedChunks;
+          frame0StaleVis = countVisibleTerrainDependent(tierCtrl.group);
+        }
+      });
       assert.ok(postDropChunks <= 25, `Ultra -> Low must evict out-of-range chunks immediately (left ${postDropChunks})`);
-      assert.ok(nodeUltraToLowMs < 80, `Ultra -> Low update() stalled ${nodeUltraToLowMs.toFixed(1)} ms`);
+      // On frame 0, stale fine-terrain roads, night strips & tree patches MUST be hidden immediately (at most 1 chunk if rebuilt within 3.5 ms)
+      assert.ok(frame0StaleVis.visibleRoadMeshes <= 1, `Ultra -> Low frame 0 left ${frame0StaleVis.visibleRoadMeshes} stale road meshes visible (H1!)`);
+      assert.ok(frame0StaleVis.visibleNightMeshes <= 1, `Ultra -> Low frame 0 left ${frame0StaleVis.visibleNightMeshes} stale night-strip meshes visible (H1!)`);
+      assert.ok(frame0StaleVis.visibleTreePatches <= 2, `Ultra -> Low frame 0 left ${frame0StaleVis.visibleTreePatches} stale tree patches visible (H1!)`);
+      assert.ok(dropNode.worstMs < 25, `Ultra -> Low worst rebuild frame stalled ${dropNode.worstMs.toFixed(1)} ms`);
       await tierCtrl.flushPendingLoads();
 
-      const tUp0 = performance.now();
-      tierCtrl.update(mountCam, 13.0, 'medium');
-      const nodeLowToMedMs = performance.now() - tUp0;
-      assert.ok(nodeLowToMedMs < 80, `Low -> Medium update() stalled ${nodeLowToMedMs.toFixed(1)} ms`);
+      // Verify after rebuild finishes, coarse roads, night strips & tree patches ARE restored and visible!
+      const postDropVis = countVisibleTerrainDependent(tierCtrl.group);
+      assert.ok(postDropVis.visibleRoadMeshes >= 15 && postDropVis.visibleTreePatches >= 15, 'Rebuilt low-tier roads & trees must reappear');
+
+      // 3. Low (coarse) -> Medium (fine) frame-0 H1 assertion + resumable worst-frame check
+      let upFrame0Vis = null;
+      const upNode = stepUntilRebuilt(() => {
+        tierCtrl.update(mountCam, 20.5, 'medium');
+        if (!upFrame0Vis) upFrame0Vis = countVisibleTerrainDependent(tierCtrl.group);
+      });
+      assert.ok(upFrame0Vis.visibleRoadMeshes <= 1, `Low -> Medium frame 0 left ${upFrame0Vis.visibleRoadMeshes} stale coarse road meshes visible (H1!)`);
+      assert.ok(upFrame0Vis.visibleNightMeshes <= 1, `Low -> Medium frame 0 left ${upFrame0Vis.visibleNightMeshes} stale coarse night strips visible (H1!)`);
+      assert.ok(upFrame0Vis.visibleTreePatches <= 2, `Low -> Medium frame 0 left ${upFrame0Vis.visibleTreePatches} stale coarse tree patches visible (H1!)`);
+      assert.ok(upNode.worstMs < 25, `Low -> Medium worst rebuild frame stalled ${upNode.worstMs.toFixed(1)} ms`);
+      await tierCtrl.flushPendingLoads();
+
+      // 4. Rapid toggle-back (medium -> low -> medium in 2 frames) restores hidden terrain-dependent meshes cleanly!
+      tierCtrl.update(mountCam, 20.5, 'low');
+      tierCtrl.update(mountCam, 20.5, 'medium');
+      const restoredVis = countVisibleTerrainDependent(tierCtrl.group);
+      assert.ok(restoredVis.visibleRoadMeshes >= 15 && restoredVis.visibleTreePatches >= 15, 'Rapid toggle-back must restore matching terrain meshes');
       await tierCtrl.flushPendingLoads();
 
       // L1: 200 stationary update() calls must stay virtually free (< 0.05 ms/frame)
       const tStat0 = performance.now();
       for (let i = 0; i < 200; i++) {
-        tierCtrl.update(mountCam, 13.0, 'medium', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
+        tierCtrl.update(mountCam, 20.5, 'medium', { mountHalfAmos: 250, amahMeters: 0.48, clearanceMeters: 2.0 });
       }
       const statAvgMs = (performance.now() - tStat0) / 200;
       assert.ok(statAvgMs < 0.1, `Stationary update() too slow: ${statAvgMs.toFixed(4)} ms/frame`);
       console.log(
-        `  OK: Node transition single-frame update() — sacred expand ${nodeSacredMs.toFixed(2)} ms, ` +
-        `ultra->low ${nodeUltraToLowMs.toFixed(2)} ms (evicted to ${postDropChunks} chunks immediately), ` +
-        `low->medium ${nodeLowToMedMs.toFixed(2)} ms, stationary ${statAvgMs.toFixed(4)} ms/frame (H3+L1).`,
+        `  OK: Resumable Node rebuilds (worst frame across all frames) — ` +
+        `sacred expand f0=${sacredNode.frame0Ms.toFixed(2)} ms / worst=${sacredNode.worstMs.toFixed(2)} ms (${sacredNode.frames}f), ` +
+        `ultra->low f0=${dropNode.frame0Ms.toFixed(2)} ms / worst=${dropNode.worstMs.toFixed(2)} ms (evicted to ${postDropChunks}, frame0 stale roads=${frame0StaleVis.visibleRoadMeshes}), ` +
+        `low->medium f0=${upNode.frame0Ms.toFixed(2)} ms / worst=${upNode.worstMs.toFixed(2)} ms (frame0 stale roads=${upFrame0Vis.visibleRoadMeshes}), ` +
+        `stationary ${statAvgMs.toFixed(4)} ms/frame (H1+M2+L1).`,
       );
     }
 
@@ -1254,6 +1362,31 @@ async function runTests() {
       }
       assert.equal(manifestHits, 3, `Manifest retries exceeded 3-attempt cap: got ${manifestHits}`);
       manCtrl.dispose();
+
+      // 6d-ii. Malformed manifest entries (`{"format":"JMCH","chunkSizeMeters":1200,"chunks":[null]}`):
+      // MUST NOT publish `manifest`, MUST NOT crash on subsequent update(), and MUST bound retries <= 3 (M3!)
+      let nullEntryManHits = 0;
+      const nullEntryManifestFetcher = async () => {
+        nullEntryManHits++;
+        return new Response(JSON.stringify({ format: 'JMCH', chunkSizeMeters: 1200, chunks: [null] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      };
+      const badManCtrl = createModernJerusalemFull({ baseUrl: '/data/jerusalem-modern/', fetcher: nullEntryManifestFetcher, quality: 'ultra_low' });
+      badManCtrl.update(stationaryCam, 13.0, 'ultra_low');
+      await flushMicrotasks();
+      assert.equal(badManCtrl.getStats().manifestLoaded, false, 'Invalid manifest with null chunk entry must NEVER be published (M3!)');
+      assert.equal(nullEntryManHits, 1, `Expected 1 initial bad-manifest fetch, got ${nullEntryManHits}`);
+      for (const advanceMs of [600, 1200, 5000, 30_000]) {
+        fakeNow += advanceMs;
+        // Must NEVER throw on subsequent update() calls!
+        badManCtrl.update(stationaryCam, 13.0, 'ultra_low');
+        await flushMicrotasks();
+      }
+      assert.equal(badManCtrl.getStats().manifestLoaded, false, 'Invalid manifest must remain unpublished');
+      assert.equal(nullEntryManHits, 3, `Invalid manifest retries exceeded 3-attempt cap: got ${nullEntryManHits}`);
+      badManCtrl.dispose();
     } finally {
       Date.now = realDateNow;
     }
@@ -1329,16 +1462,17 @@ async function runTests() {
         await page.goto(previewUrl, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => Boolean(window.__MODERN_FULL_TEST__), undefined, { timeout: 30000 });
 
-        // Live Chromium single-frame update() transition benchmark (H3!)
+        // Live Chromium resumable multi-frame rebuild benchmark across ALL rebuild frames (M2!)
         const bench = await page.evaluate(() => window.__MODERN_FULL_TEST__.benchmarkTransitions());
         console.log(
-          `  Chromium transition update() (${bench.loadedUltra} chunks): ` +
-          `sacred expand=${bench.sacredExpandMs} ms | ultra->low=${bench.ultraToLowMs} ms (evicted to ${bench.chunksAfterDrop}) | ` +
-          `low->medium=${bench.lowToMediumMs} ms`,
+          `  Chromium resumable rebuilds (${bench.loadedUltra} chunks): ` +
+          `sacred expand f0=${bench.sacredExpand.frame0Ms} ms / worst=${bench.sacredExpand.worstFrameMs} ms (${bench.sacredExpand.frames}f) | ` +
+          `ultra->low f0=${bench.ultraToLow.frame0Ms} ms / worst=${bench.ultraToLow.worstFrameMs} ms (evicted to ${bench.chunksAfterDrop}, ${bench.ultraToLow.frames}f) | ` +
+          `low->medium f0=${bench.lowToMedium.frame0Ms} ms / worst=${bench.lowToMedium.worstFrameMs} ms (${bench.lowToMedium.frames}f)`,
         );
-        assert.ok(bench.sacredExpandMs < 150, `Chromium sacred-boundary expand stalled ${bench.sacredExpandMs} ms`);
-        assert.ok(bench.ultraToLowMs < 150, `Chromium ultra->low stalled ${bench.ultraToLowMs} ms`);
-        assert.ok(bench.lowToMediumMs < 150, `Chromium low->medium stalled ${bench.lowToMediumMs} ms`);
+        assert.ok(bench.sacredExpand.worstFrameMs < 25, `Chromium sacred-boundary worst rebuild frame stalled ${bench.sacredExpand.worstFrameMs} ms`);
+        assert.ok(bench.ultraToLow.worstFrameMs < 25, `Chromium ultra->low worst rebuild frame stalled ${bench.ultraToLow.worstFrameMs} ms`);
+        assert.ok(bench.lowToMedium.worstFrameMs < 25, `Chromium low->medium worst rebuild frame stalled ${bench.lowToMedium.worstFrameMs} ms`);
 
         const shots = [
           {
