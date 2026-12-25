@@ -8398,6 +8398,7 @@ body.is-reviewer-active :is(
 .hud[data-mode='hidden'] ~ .ir-root .ir-pill,
 body:has(.hud[data-mode='cinema']) .ir-pill,
 body:has(.hud[data-mode='hidden']) .ir-pill,
+body.keilim-studio-active .ir-pill,
 body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-picker:not([hidden])) .ir-pill {
   display: none;
 }
