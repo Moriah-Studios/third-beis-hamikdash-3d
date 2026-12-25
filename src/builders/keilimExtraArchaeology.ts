@@ -69,7 +69,7 @@ const shiloachCitation = label('Melachim II 20:20 · Divrei HaYamim II 32:30', '
 const beqaCitation = label('Shemos 38:26 · Shemos 30:13', 'שמות ל״ח, כ״ו · שמות ל׳, י״ג');
 const bellCitation = label('Shemos 28:33–35', 'שמות כ״ח, ל״ג–ל״ה');
 const trumpetCitation = label('Shabbos 35b · Sukkah 53b', 'שבת ל״ה ע״ב · סוכה נ״ג ע״ב');
-const menorahGraffitoCitation = label('Rambam, Beis HaBechirah 3:1–10 · Rashi, Shemos 25:32 · Menachos 28b', 'רמב״ם, בית הבחירה ג׳, א׳–י׳ · רש״י, שמות כ״ה, ל״ב · מנחות כ״ח ע״ב');
+const menorahGraffitoCitation = label('Rambam, Peirush HaMishnayos Menachos 3:7 · Beis HaBechirah 3:1–10 · Rashi, Shemos 25:32 · Menachos 28b', 'רמב״ם, פירוש המשניות מנחות ג׳, ז׳ · בית הבחירה ג׳, א׳–י׳ · רש״י, שמות כ״ה, ל״ב · מנחות כ״ח ע״ב');
 const ketefHinnomCitation = label('Bamidbar 6:24–26 · Sotah 7:6 · Rambam, Nesias Kapayim 14:1–2', 'במדבר ו׳, כ״ד–כ״ו · סוטה ז׳, ו׳ · רמב״ם, נשיאת כפיים י״ד, א׳–ב׳');
 export const displayAid = label('Display aid', 'עזר תצוגה');
 
@@ -153,8 +153,8 @@ export const BASE_ARCHAEOLOGY_KEILIM_META: Record<BaseArchaeologyKliId, Archaeol
     subtitle: label('Archaeological Context · incised ancient wall sketch, NOT a halachic ruling', 'הקשר ארכאולוגי · שרטוט עתיק חרוט בטיח, אינו פסיקה הלכתית'),
     measure: label('True size 32 × 32 cm (shown ×2.5 in studio)', 'מידה מקורית 32 × 32 ס״מ (מוצגת בהגדלה פי 2.5 בסטודיו)'),
     summary: label(
-      'Archaeological Context — Incised ancient wall sketch, NOT a halachic ruling. Excavated in 1969 by N. Avigad in the Herodian Quarter of the Jewish Quarter (Jerusalem), this 32 × 32 cm lime-plaster fragment bears a stylized 7-branched Menorah (~20 cm tall) with a flared triangular base, flanked by rough sketches of the Shulchan and Mizbeach HaZahav. Halachic authorities differ on the Menorah’s branch geometry and base (Rambam Hilchos Beis HaBechirah 3:1–10 diagonal straight branches and three-legged base vs. Rashi Shemos 25:32 curved branches vs. ancient relief/graffito depictions). Ancient sketches provide historical witness without deciding halachah.',
-      'הקשר ארכאולוגי — שרטוט קיר עתיק חרוט בטיח, אינו פסיקה הלכתית. שבר טיח סיד זה (32 × 32 ס״מ), שנחשף בשנת 1969 בחפירות נחמן אביגד ברובע ההרודיאני בירושלים, נושא חריטת חרט של מנורת שבעת הקנים (כ־20 ס״מ גובהה) עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של השולחן ומזבח הזהב. פוסקי ההלכה חלוקים בצורת קני המנורה ובסיסה (הרמב״ם בהלכות בית הבחירה ג׳, א׳–י׳: קנים ישרים באלכסון ובסיס תלת־רגלי, לעומת רש״י שמות כ״ה, ל״ב: קנים מעוגלים, לעומת תיאורים אמנותיים עתיקים). רישומים עתיקים מהווים עדות היסטורית בלבד ואינם מכריעים בהלכה.',
+      'Archaeological Context — Incised ancient wall sketch, NOT a halachic ruling. Excavated in 1969 by N. Avigad in the Herodian Quarter of the Jewish Quarter (Jerusalem), this 32 × 32 cm lime-plaster fragment bears a stylized 7-branched Menorah (~20 cm tall) with a flared triangular base, flanked by rough sketches of the Shulchan and Mizbeach HaZahav. Halachic authorities differ on the Menorah’s branch geometry and base: Rashi (Shemos 25:32) and Rambam’s handwritten diagram (Peirush HaMishnayos Menachos 3:7; Hilchos Beis HaBechirah 3:1–10) describe straight diagonal branches (b’alachson), whereas Maaseh Choshev (ch. 7) and Ibn Ezra’s short commentary describe curved branches (and Rambam’s three-legged base vs. Rashi’s stepped box base). Ancient sketches provide historical witness without deciding halachah.',
+      'הקשר ארכאולוגי — שרטוט קיר עתיק חרוט בטיח, אינו פסיקה הלכתית. שבר טיח סיד זה (32 × 32 ס״מ), שנחשף בשנת 1969 בחפירות נחמן אביגד ברובע ההרודיאני בירושלים, נושא חריטת חרט של מנורת שבעת הקנים (כ־20 ס״מ גובהה) עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של השולחן ומזבח הזהב. פוסקי ההלכה חלוקים בצורת קני המנורה ובסיסה: רש״י (שמות כ״ה, ל״ב) וציור הרמב״ם בכתב ידו (פירוש המשניות מנחות ג׳, ז׳; הלכות בית הבחירה ג׳, א׳–י׳) מתארים קנים ישרים באלכסון, לעומת מעשה חושב (פרק ז׳) ופירוש אבן עזרא הקצר המתארים קנים מעוגלים (וכן בסיס תלת־רגלי לרמב״ם לעומת בסיס תיבתי לרש״י). רישומים עתיקים מהווים עדות היסטורית בלבד ואינם מכריעים בהלכה.',
     ),
     citation: menorahGraffitoCitation,
   },
@@ -358,11 +358,71 @@ export class ArchaeologyBuild {
   private readonly ownedTextures: THREE.Texture[] = [];
   private readonly disposers: (() => void)[] = [];
   private readonly staging: { info: KliPartInfo; shape: THREE.Group }[] = [];
+  private mineralGrain: { map: THREE.DataTexture; bump: THREE.DataTexture } | null = null;
 
   readonly lib: MaterialLibrary;
 
   constructor(lib: MaterialLibrary) {
     this.lib = lib;
+  }
+
+  private getMineralGrain(): { map: THREE.DataTexture; bump: THREE.DataTexture } {
+    if (this.mineralGrain) return this.mineralGrain;
+    const sz = 128;
+    const colorData = new Uint8Array(sz * sz * 4);
+    const bumpData = new Uint8Array(sz * sz * 4);
+    for (let y = 0; y < sz; y++) {
+      const v = y / sz;
+      const ay = v * tau;
+      for (let x = 0; x < sz; x++) {
+        const u = x / sz;
+        const ax = u * tau;
+        // Periodic toroidal coordinates ensure zero wrap seams across tiled limestone/plaster blocks.
+        const sx = Math.cos(ax) * 2.2 + Math.sin(ay) * 0.45;
+        const sy = Math.sin(ax) * 2.2 + Math.cos(ay) * 0.45;
+        const coarse = fbm2(sx, sy, 7);
+        const fine = noise2(Math.cos(ax * 3) * 4.5, Math.sin(ay * 3) * 4.5, 19);
+        const fleck = noise2(Math.cos(ax * 7) * 8.0 + Math.sin(ay * 7) * 2.0, Math.sin(ax * 7) * 8.0, 31);
+        const lum = clamp01(0.972 + 0.022 * coarse + 0.014 * fine + 0.010 * fleck);
+        const warm = clamp01(lum - 0.008 * Math.max(0, -coarse));
+        const cool = clamp01(lum - 0.014 * Math.max(0, -coarse));
+        const idx = (y * sz + x) * 4;
+        colorData[idx] = Math.round(lum * 255);
+        colorData[idx + 1] = Math.round(warm * 255);
+        colorData[idx + 2] = Math.round(cool * 255);
+        colorData[idx + 3] = 255;
+        const h = Math.round(clamp01(0.5 + 0.24 * coarse + 0.16 * fine + 0.10 * fleck) * 255);
+        bumpData[idx] = h;
+        bumpData[idx + 1] = h;
+        bumpData[idx + 2] = h;
+        bumpData[idx + 3] = 255;
+      }
+    }
+    const map = new THREE.DataTexture(colorData, sz, sz, THREE.RGBAFormat);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(2, 2);
+    map.needsUpdate = true;
+
+    const bump = new THREE.DataTexture(bumpData, sz, sz, THREE.RGBAFormat);
+    bump.wrapS = THREE.RepeatWrapping;
+    bump.wrapT = THREE.RepeatWrapping;
+    bump.repeat.set(2, 2);
+    bump.needsUpdate = true;
+
+    this.ownedTextures.push(map, bump);
+    this.mineralGrain = { map, bump };
+    return this.mineralGrain;
+  }
+
+  applyMineralGrain(material: THREE.MeshStandardMaterial, bumpScale = 0.0045): THREE.MeshStandardMaterial {
+    const { map, bump } = this.getMineralGrain();
+    material.map = map;
+    material.bumpMap = bump;
+    material.bumpScale = bumpScale;
+    material.needsUpdate = true;
+    return material;
   }
 
   std(parameters: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
@@ -373,7 +433,11 @@ export class ArchaeologyBuild {
   }
 
   stone(color: number, roughness = 0.88): THREE.MeshStandardMaterial {
-    return this.std({ color, roughness, metalness: 0 });
+    const mat = this.std({ color, roughness, metalness: 0 });
+    const linearY = 0.2126 * mat.color.r + 0.7152 * mat.color.g + 0.0722 * mat.color.b;
+    // Give artifact limestone, plaster, clay, and paving subtle mineral texture variation while keeping dark display mounts plain.
+    if (linearY >= 0.14) this.applyMineralGrain(mat, 0.004);
+    return mat;
   }
 
   metal(color: number, roughness: number, metalness = 0.95): THREE.MeshStandardMaterial {
@@ -428,6 +492,7 @@ export class ArchaeologyBuild {
     for (const texture of this.ownedTextures) texture.dispose();
     this.ownedMaterials.length = 0;
     this.ownedTextures.length = 0;
+    this.mineralGrain = null;
   }
 }
 
@@ -605,6 +670,7 @@ function buildSoregStone(b: ArchaeologyBuild): Layout {
 function buildShiloach(b: ArchaeologyBuild): Layout {
   const rockColour: RGB = [0.8, 0.73, 0.6];
   const bedrock = b.std({ color: 0xa48d6b, roughness: 0.95, metalness: 0, flatShading: false });
+  b.applyMineralGrain(bedrock, 0.012);
   const tablet = b.stone(0xcfbd99, 0.86);
   const frameStone = b.std({ color: 0x3b3a38, roughness: 0.76, metalness: 0.08 });
   const iron = b.metal(0x34302c, 0.62, 0.7);
@@ -656,7 +722,7 @@ function buildShiloach(b: ArchaeologyBuild): Layout {
     label('Dressed Display Frame', 'מסגרת תצוגה מסותתת'),
     label('Museum mount', 'מעמד מוזיאוני'),
     label('A dressed stone frame and base for the studio. They are not part of the find.', 'מסגרת אבן מסותתת ובסיס לסטודיו. אינם חלק מן הממצא.'),
-    displayAid, [0, 0, 0.14]));
+    displayAid, [1.39, 0, 0.14]));
   {
     const fw = WALL.w + 0.16;
     const fh = WALL.h + 0.1;
@@ -852,7 +918,7 @@ function buildGoldBell(b: ArchaeologyBuild): Layout {
     label('Studio mount', 'מעמד הסטודיו'),
     label('A thin stand and a block of limestone, like the stones of the drainage channel where the bell was found. They are not part of the find.',
       'מעמד דק וגוש אבן גיר, כמו אבני תעלת הניקוז שבה נמצא הפעמון. אינם חלק מן הממצא.'),
-    displayAid, [0, -0.1, 0]));
+    displayAid, [0.37, -0.10, 0]));
   {
     const block = ashlar([0.5, 0.12, 0.34], 0.016, 0.006, 41, 3);
     mesh(stand, base, block, [0, 0.06, 0]);
@@ -924,9 +990,9 @@ function buildTrumpetingStone(b: ArchaeologyBuild): Layout {
   const recess = b.part(partInfo('trumpeter_recess',
     label('Recess Cut into the Stone', 'השקע החצוב באבן'),
     label('Depth illustrative', 'העומק להמחשה'),
-    label('A recess is cut into the stone. Scholars suggest it was a place to stand on the top of the wall. Its size and depth here are illustrative.',
-      'באבן חצוב שקע. חוקרים מציעים שהיה מקום עמידה בראש החומה. מידותיו ועומקו כאן להמחשה.'),
-    trumpetCitation, [0, 0.35, -0.2]));
+    label('A recess is cut into the stone and remains bound to the carved ashlar in Exploded View (use Cutaway to inspect its depth). Scholars suggest it was a place to stand on the top of the wall. Its size and depth here are illustrative.',
+      'באבן חצוב שקע, והוא נשאר מחובר לגוש האבן החצוב גם בתצוגה המפורקת (השתמשו בחתך לצפייה בעומקו). חוקרים מציעים שהיה מקום עמידה בראש החומה. מידותיו ועומקו כאן להמחשה.'),
+    trumpetCitation, [0, 0, -0.3]));
   {
     const floorY = y0 + H - NICHE.h;
     mesh(recess, niche, new THREE.BoxGeometry(NICHE.w, 0.012, NICHE.back).translate(0, 0.006, 0), [0, floorY, -zf + NICHE.back / 2]);
@@ -1158,8 +1224,8 @@ function buildMenorahGraffito(b: ArchaeologyBuild): Layout {
   const incised = b.part(partInfo('incised_menorah',
     label('Incised 7-Branched Menorah Sketch', 'חריטת מנורת שבעת הקנים'),
     label('Archaeological sketch · NOT halachah', 'שרטוט ארכאולוגי · אינו פסיקה הלכתית'),
-    label('Stylus-incised plaster drawing (~20 cm tall on the original fragment) showing a 7-branched Menorah with flared triangular base, flanked by rough sketches of the Mizbeach HaZahav and Shulchan. NOTE: Archaeological witness only — NOT a halachic ruling (Rambam Beis HaBechirah 3:1–10 vs. Rashi Shemos 25:32).',
-      'שרטוט חרוט בחרט (כ־20 ס״מ גובהו במקור) המציג מנורת שבעת קנים עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של מזבח הזהב והשולחן. הערה: עדות ארכאולוגית בלבד — אינה פסיקה הלכתית (הרמב״ם בית הבחירה ג׳, א׳–י׳ לעומת רש״י שמות כ״ה, ל״ב).'),
+    label('Stylus-incised plaster drawing (~20 cm tall on the original fragment) showing a 7-branched Menorah with flared triangular base, flanked by rough sketches of the Mizbeach HaZahav and Shulchan. NOTE: Archaeological witness only — NOT a halachic ruling (Rashi Shemos 25:32 & Rambam Menachos 3:7 diagonal branches vs. Maaseh Choshev / Ibn Ezra curved branches).',
+      'שרטוט חרוט בחרט (כ־20 ס״מ גובהו במקור) המציג מנורת שבעת קנים עם בסיס משולש מתרחב, ולצדה רישומים חופשיים של מזבח הזהב והשולחן. הערה: עדות ארכאולוגית בלבד — אינה פסיקה הלכתית (רש״י שמות כ״ה, ל״ב וציור הרמב״ם במנחות ג׳, ז׳: קנים ישרים באלכסון, לעומת מעשה חושב ואבן עזרא: קנים מעוגלים).'),
     menorahGraffitoCitation, [0, 0.05, 0.28]));
   {
     let artMat: THREE.Material = plaster;

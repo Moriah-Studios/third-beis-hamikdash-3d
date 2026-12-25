@@ -93,6 +93,7 @@ const page = {
     canvases.push(canvas);
     return canvas;
   },
+  documentElement: { dir: 'ltr' },
   fonts: { load: () => new Promise((done) => { fontArrives.push(done); }) },
 };
 const onPage = (act) => {
@@ -356,9 +357,11 @@ const OUT_OF_REACH = {
 };
 const viewer = new THREE.PerspectiveCamera(40, 1.6, 0.01, 100);
 
-const { createKeilimInspector, setKeilimStudioShittah } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
+const { createKeilimInspector, INSPECTABLE_KEILIM, setKeilimStudioShittah } = await vite.ssrLoadModule('/src/builders/keilimInspector.ts');
 const { DEFAULT_SHITTAH, SHITTAH_CONTROLS } = await vite.ssrLoadModule('/src/data/shittos.ts');
 const { ensureLocalePack, localizeShittahControl } = await vite.ssrLoadModule('/src/data/i18n.ts');
+const { KEVESH, MIZBEACH_HAOLAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+const { buildRamp, buildSacredVessels, createWorkshop } = await vite.ssrLoadModule('/src/builders/sacredVessels.ts');
 assert.equal(DEFAULT_SHITTAH.choshenTribeOrder, 'rambam_birth_order');
 assert.equal(DEFAULT_SHITTAH.choshenUrimMode, 'rambam_yah_bulging');
 for (const lang of ['he', 'yi', 'es', 'fr', 'ru']) {
@@ -574,7 +577,12 @@ if (process.env.REPORT_FILE) {
   stage.setExplode(1);
   stage.setXray(true);
   for (let i = 0; i < 200; i++) stage.update(0.1, i / 10);
-  const [shaft, high] = [flag('menorah_shaft'), new THREE.Box3().setFromObject(flag('menorah_lamps')).max.y];
+  const [shaft, high, stepDx] = [
+    flag('menorah_shaft'),
+    new THREE.Box3().setFromObject(flag('menorah_lamps')).max.y,
+    flag('even_hamaalos').position.x - flag('menorah_base').position.x,
+  ];
+  check(stepDx > 0.35, `Menorah Even HaMa'alos failed to slide clear in exploded view (dx=${stepDx.toFixed(3)})`);
   setKeilimStudioShittah({ ...DEFAULT_SHITTAH, kinnorStringsEra: 'ten_strings_asor' });
   check(stage.holds('menorah'), 'the strings of the Kinnor make the Menorah out of date');
   stage.update(0.016, 20);
@@ -584,7 +592,8 @@ if (process.env.REPORT_FILE) {
   stage.update(0.016, 20);
   check(stage.holds('menorah') && flag('menorah_shaft') && flag('menorah_shaft') !== shaft, 'the open Menorah does not follow its branches');
   check(stage.compareId === 'kiyor', 'the comparison is lost when a reading changes');
-  check(close(new THREE.Box3().setFromObject(flag('menorah_lamps')).max.y, high, 0.02), 'the exploded view is lost when a reading changes');
+  check(close(new THREE.Box3().setFromObject(flag('menorah_lamps')).max.y, high, 0.02), 'the Menorah Mikshah lamps shifted when a reading changed');
+  check(close(flag('even_hamaalos').position.x - flag('menorah_base').position.x, stepDx, 0.02), 'the exploded view is lost when a reading changes');
   const spouts = () => { let n = 0; stage.group.getObjectByName('KeilimComparePivot').traverse((node) => { if (node.isMesh) n += node.geometry.index?.count ?? 0; }); return n; };
   const twelve = spouts();
   setKeilimStudioShittah({ ...DEFAULT_SHITTAH, menorahBranches: 'curved', kiyorSpigots: 'original_2' });
@@ -641,6 +650,475 @@ for (const { id, shittah, tag } of CASES) {
   live.clear();
   track(pivot, id);
 }
+// ---------------------------------------------------------------------------
+// Cycle 11A Behavioral Audit:
+//   1. ALL 55 Studio exhibits + 21 Shittah variants (76 builds) at explode = 1:
+//      0 moving-pair AABB overlaps AND 0 proper edge-vs-triangle surface crossings
+//      (respecting indices, geometry.drawRange, and InstancedMesh transforms).
+//   2. Halachic Mikshah / integral unity pairs stay locked across t in {0, 0.25, 0.5, 0.75, 1, 0}.
+//   3. Exploded Aron HaBris camera framing fits all 8 stack corners on desktop (1.60) & mobile portrait (390/844).
+//   4. Flush World & Studio Kevesh ramp edges (10%, 50%, 90% section rays) + flush altar top hearth.
+//   5. Photo-mapped stone linear luminance >= 0.55 & non-mapless hero stone materials + P1 source-card accuracy.
+// ---------------------------------------------------------------------------
+{
+  const BOX_EPS = 1e-7;
+  const TRI_EPS = 1e-6;
+  const _v0 = new THREE.Vector3();
+  const _v1 = new THREE.Vector3();
+  const _v2 = new THREE.Vector3();
+  const _e1 = new THREE.Vector3();
+  const _e2 = new THREE.Vector3();
+  const _dir = new THREE.Vector3();
+  const _pvec = new THREE.Vector3();
+  const _tvec = new THREE.Vector3();
+  const _qvec = new THREE.Vector3();
+  const _instMat = new THREE.Matrix4();
+  const _worldMat = new THREE.Matrix4();
+
+  function boxesOverlap(a, b) {
+    return (
+      a.min.x + BOX_EPS < b.max.x && b.min.x + BOX_EPS < a.max.x &&
+      a.min.y + BOX_EPS < b.max.y && b.min.y + BOX_EPS < a.max.y &&
+      a.min.z + BOX_EPS < b.max.z && b.min.z + BOX_EPS < a.max.z
+    );
+  }
+
+  function segmentHitsTriInterior(p0, p1, a, b, c) {
+    _dir.subVectors(p1, p0);
+    _e1.subVectors(b, a);
+    _e2.subVectors(c, a);
+    _pvec.crossVectors(_dir, _e2);
+    const det = _e1.dot(_pvec);
+    if (Math.abs(det) < 1e-12) return null;
+    const invDet = 1 / det;
+    _tvec.subVectors(p0, a);
+    const u = _tvec.dot(_pvec) * invDet;
+    if (u <= TRI_EPS || u >= 1 - TRI_EPS) return null;
+    _qvec.crossVectors(_tvec, _e1);
+    const v = _dir.dot(_qvec) * invDet;
+    if (v <= TRI_EPS || u + v >= 1 - TRI_EPS) return null;
+    const t = _e2.dot(_qvec) * invDet;
+    if (t <= TRI_EPS || t >= 1 - TRI_EPS) return null;
+    return [p0.x + _dir.x * t, p0.y + _dir.y * t, p0.z + _dir.z * t];
+  }
+
+  function extractSolidTriangles(partRoot) {
+    const solidsRoot = partRoot.children[0];
+    const tris = [];
+    const box = new THREE.Box3();
+    if (!solidsRoot) return { box, tris };
+    partRoot.updateMatrixWorld(true);
+    solidsRoot.traverse((node) => {
+      if (!node.isMesh || !node.visible) return;
+      const g = node.geometry;
+      const pos = g?.attributes?.position;
+      if (!pos) return;
+      const index = g.index;
+      const totalVerts = index ? index.count : pos.count;
+      const start = Math.max(0, g.drawRange?.start ?? 0);
+      const rawCount = g.drawRange?.count ?? Infinity;
+      const end = Math.min(totalVerts, Number.isFinite(rawCount) ? start + rawCount : totalVerts);
+      const triEnd = start + Math.floor((end - start) / 3) * 3;
+      const instCount = node.isInstancedMesh ? node.count : 1;
+      for (let inst = 0; inst < instCount; inst++) {
+        if (node.isInstancedMesh) {
+          node.getMatrixAt(inst, _instMat);
+          _worldMat.multiplyMatrices(node.matrixWorld, _instMat);
+        } else {
+          _worldMat.copy(node.matrixWorld);
+        }
+        for (let i = start; i < triEnd; i += 3) {
+          const i0 = index ? index.getX(i) : i;
+          const i1 = index ? index.getX(i + 1) : i + 1;
+          const i2 = index ? index.getX(i + 2) : i + 2;
+          const a = _v0.fromBufferAttribute(pos, i0).applyMatrix4(_worldMat).clone();
+          const b = _v1.fromBufferAttribute(pos, i1).applyMatrix4(_worldMat).clone();
+          const c = _v2.fromBufferAttribute(pos, i2).applyMatrix4(_worldMat).clone();
+          box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+          const tb = new THREE.Box3().setFromPoints([a, b, c]);
+          tris.push({ a, b, c, box: tb });
+        }
+      }
+    });
+    return { box, tris };
+  }
+
+  function findProperCrossing(trisA, trisB) {
+    const testOneWay = (src, dst) => {
+      for (const ta of src) {
+        for (const tb of dst) {
+          if (!boxesOverlap(ta.box, tb.box)) continue;
+          const edges = [[ta.a, ta.b], [ta.b, ta.c], [ta.c, ta.a]];
+          for (const [p0, p1] of edges) {
+            const hit = segmentHitsTriInterior(p0, p1, tb.a, tb.b, tb.c);
+            if (hit) return hit;
+          }
+        }
+      }
+      return null;
+    };
+    return testOneWay(trisA, trisB) ?? testOneWay(trisB, trisA);
+  }
+
+  // Adversarial self-test of our overlap & crossing detector (never silently passes broken geometry).
+  {
+    const tA = { a: new THREE.Vector3(-1, 0, 0), b: new THREE.Vector3(1, 0, 0), c: new THREE.Vector3(0, 0, 1) };
+    tA.box = new THREE.Box3().setFromPoints([tA.a, tA.b, tA.c]);
+    const tB = { a: new THREE.Vector3(0, -1, 0.3), b: new THREE.Vector3(0, 1, 0.3), c: new THREE.Vector3(0.5, 0, 0.3) };
+    tB.box = new THREE.Box3().setFromPoints([tB.a, tB.b, tB.c]);
+    assert.ok(boxesOverlap(tA.box, tB.box), 'Self-test failed: overlapping boxes must trigger boxesOverlap');
+    assert.ok(findProperCrossing([tA], [tB]), 'Self-test failed: crossing triangles must produce a crossing witness');
+  }
+
+  const sameOffset = (a, b) =>
+    Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[2] - b[2]) < 1e-6;
+
+  // Build full 76-run matrix: all 55 default exhibits + all 21 Shittah variant runs from CASES.
+  const explodeRuns = [
+    ...INSPECTABLE_KEILIM.map((k) => ({ id: k.id, tag: '', shittah: {} })),
+    ...CASES.filter((c) => Boolean(c.tag)).map((c) => ({ id: c.id, tag: c.tag, shittah: c.shittah ?? {} })),
+  ];
+  assert.equal(INSPECTABLE_KEILIM.length, 55, `Expected 55 Studio exhibits, got ${INSPECTABLE_KEILIM.length}`);
+  assert.equal(explodeRuns.length, 76, `Expected 76 exploded-view runs (55 + 21 variants), got ${explodeRuns.length}`);
+
+  function partRootsById(container) {
+    const map = {};
+    container.traverse((node) => {
+      if (node.name && node.name.startsWith('kli-part-')) {
+        map[node.name.slice('kli-part-'.length)] = node;
+      }
+    });
+    return map;
+  }
+
+  let totalMovingPairs = 0;
+  let totalOverlaps = 0;
+  let totalCrossings = 0;
+  for (const run of explodeRuns) {
+    const label = run.tag ? `${run.id} · ${run.tag}` : run.id;
+    setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...run.shittah });
+    const loaded = onPage(() => stage.load(run.id));
+    // Verify 100% pure Hebrew across every exhibit & variant card
+    for (const text of [...Object.values(loaded.kli), ...loaded.parts.flatMap((part) => Object.values(part))].map((w) => w?.he).filter(Boolean)) {
+      check(!/[A-Za-z]/.test(text), `${label}: Hebrew text contains Latin letter: ${text}`);
+    }
+    stage.setExplode(1);
+    for (let s = 0; s < 22; s++) stage.update(0.1, s * 0.1);
+    pivot.updateMatrixWorld(true);
+    const byId = partRootsById(pivot);
+    const entries = loaded.parts.map((info) => {
+      const root = byId[info.id];
+      assert.ok(root, `${label}: missing kli-part-${info.id} in scene graph`);
+      const extracted = extractSolidTriangles(root);
+      return { info, root, ...extracted };
+    });
+    for (let i = 0; i < entries.length; i++) {
+      for (let j = i + 1; j < entries.length; j++) {
+        const A = entries[i];
+        const B = entries[j];
+        if (sameOffset(A.info.explodeOffset, B.info.explodeOffset)) continue;
+        totalMovingPairs++;
+        if (A.box.isEmpty() || B.box.isEmpty()) continue;
+        if (boxesOverlap(A.box, B.box)) {
+          totalOverlaps++;
+          const witness = findProperCrossing(A.tris, B.tris);
+          if (witness) totalCrossings++;
+          check(
+            false,
+            `${label}: exploded overlap between ${A.info.id} and ${B.info.id}` +
+              (witness ? ` (surface crossing at [${witness.map((v) => v.toFixed(4)).join(', ')}])` : ' (AABB overlap)'),
+          );
+        }
+      }
+    }
+  }
+  check(totalMovingPairs > 700, `Expected >700 moving pairs checked across 76 runs, got ${totalMovingPairs}`);
+  check(totalOverlaps === 0 && totalCrossings === 0, `Exploded Studio matrix had ${totalOverlaps} AABB overlaps and ${totalCrossings} crossings`);
+
+  // Halachic unity / integral co-motion invariants across t in {0, 0.25, 0.5, 0.75, 1.0, 0}
+  const UNITY_SPECS = [
+    { id: 'aron_habris', shittah: {}, groups: [['outer_gold', 'poles'], ['kapores', 'cheruvim']] },
+    { id: 'aron_habris', shittah: { aronPoles: 'ramban_short', aronZerCrown: 'flush_lip_band' }, groups: [['outer_gold', 'poles'], ['kapores', 'cheruvim']] },
+    { id: 'menorah', shittah: {}, groups: [['menorah_base', 'menorah_shaft', 'menorah_branches', 'menorah_lamps']] },
+    { id: 'menorah', shittah: { menorahEmergency: 'non_gold_hollow' }, groups: [['menorah_base', 'menorah_shaft', 'menorah_branches', 'menorah_lamps']] },
+    { id: 'mizbeach_hazahav', shittah: {}, groups: [['outer_gold', 'acacia_core', 'zer_and_karnos']] },
+    { id: 'mizbeach_hazahav', shittah: { incenseAltar: 'yechezkel_2x2x3' }, groups: [['outer_gold', 'acacia_core', 'zer_and_karnos']] },
+    { id: 'mishkan_bronze_altar', shittah: {}, groups: [['copper_plating', 'acacia_frame', 'michbar', 'hearth']] },
+    { id: 'kiyor', shittah: {}, groups: [['kiyor_basin', 'dadim']] },
+    { id: 'kiyor', shittah: { kiyorSpigots: 'original_2' }, groups: [['kiyor_basin', 'dadim']] },
+    { id: 'yam_shel_shlomo', shittah: {}, groups: [['yam_basin', 'lily']] },
+    { id: 'trumpeting_stone_studio', shittah: {}, groups: [['corner_ashlar', 'trumpeter_recess']] },
+    { id: 'armon_hanatziv_capital', shittah: {}, groups: [['capital_body', 'volute_reliefs']] },
+    { id: 'givon_jar_handle', shittah: {}, groups: [['inscribed_handle', 'broken_ends']] },
+  ];
+  for (const spec of UNITY_SPECS) {
+    setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...spec.shittah });
+    onPage(() => stage.load(spec.id));
+    const rootById = partRootsById(pivot);
+    for (const targetT of [0, 0.25, 0.5, 0.75, 1, 0]) {
+      stage.setExplode(targetT);
+      for (let s = 0; s < 30; s++) stage.update(0.1, s * 0.1);
+      for (const grp of spec.groups) {
+        assert.ok(rootById[grp[0]], `${spec.id}: missing unity anchor ${grp[0]}`);
+        const anchor = rootById[grp[0]].position;
+        for (const memberId of grp.slice(1)) {
+          assert.ok(rootById[memberId], `${spec.id}: missing unity member ${memberId}`);
+          const p = rootById[memberId].position;
+          const dist = anchor.distanceTo(p);
+          check(dist < 1e-5, `${spec.id} unity broken at t=${targetT}: ${grp[0]} vs ${memberId} drifted by ${dist.toFixed(6)} m`);
+        }
+      }
+    }
+  }
+
+  // Exploded aron_habris camera framing check on desktop (1280×800) and mobile portrait (390×844)
+  for (const variant of [{ tag: 'rashi_long', shittah: {} }, { tag: 'ramban_short', shittah: { aronPoles: 'ramban_short', aronZerCrown: 'flush_lip_band' } }]) {
+    setKeilimStudioShittah({ ...DEFAULT_SHITTAH, ...variant.shittah });
+    for (const vp of [
+      { label: 'desktop 1280x800', aspect: 1280 / 800, bottomFrac: 0 },
+      { label: 'mobile 390x844', aspect: 390 / 844, bottomFrac: 0.28 },
+    ]) {
+      stage.setViewportBottomFraction(vp.bottomFrac);
+      onPage(() => stage.load('aron_habris', vp.aspect));
+      stage.setExplode(1);
+      for (let s = 0; s < 30; s++) stage.update(0.1, s * 0.1);
+      const camPreset = stage.getCameraPreset(vp.aspect, 1);
+      const dist = camPreset.pos.distanceTo(camPreset.target);
+      check(dist <= 18, `aron_habris (${variant.tag}, ${vp.label}) camera distance ${dist.toFixed(2)} m exceeds OrbitControls maxDistance 18 m`);
+      const cam = new THREE.PerspectiveCamera(42, vp.aspect, 0.04, 160);
+      cam.position.copy(camPreset.pos);
+      cam.lookAt(camPreset.target);
+      cam.updateMatrixWorld(true);
+      cam.updateProjectionMatrix();
+      pivot.updateMatrixWorld(true);
+      const stackBox = new THREE.Box3();
+      for (const r of partRoots()) stackBox.expandByObject(r);
+      const p = new THREE.Vector3();
+      let maxAbsX = 0;
+      let maxAbsY = 0;
+      for (const cx of [stackBox.min.x, stackBox.max.x]) {
+        for (const cy of [stackBox.min.y, stackBox.max.y]) {
+          for (const cz of [stackBox.min.z, stackBox.max.z]) {
+            p.set(cx, cy, cz).project(cam);
+            maxAbsX = Math.max(maxAbsX, Math.abs(p.x));
+            maxAbsY = Math.max(maxAbsY, Math.abs(p.y));
+          }
+        }
+      }
+      check(
+        maxAbsX <= 0.96 && maxAbsY <= 0.96,
+        `aron_habris (${variant.tag}, ${vp.label}) exploded stack clips viewport: max|ndcX|=${maxAbsX.toFixed(3)}, max|ndcY|=${maxAbsY.toFixed(3)}`,
+      );
+    }
+  }
+  stage.setViewportBottomFraction(0);
+
+  // Flush Kevesh edges (10%, 50%, 90% section rays) + Flush Altar Top Hearth on BOTH World & Studio
+  {
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const topHitY = (obj, x, z, fromY = 50) => {
+      ray.set(new THREE.Vector3(x, fromY, z), down);
+      const hits = ray.intersectObject(obj, true);
+      if (!hits.length) return NaN;
+      return Math.max(...hits.map((h) => h.point.y));
+    };
+
+    // World Kevesh (south & east) + World exteriorAltar
+    const worldStoneTex = new THREE.DataTexture(new Uint8Array([235, 226, 210, 255]), 1, 1);
+    const worldMatsCache = new Map();
+    const worldMats = new Proxy({}, {
+      get(_, key) {
+        if (key === 'tiled') return () => worldMats.jerusalemLimestone;
+        if (key === 'linkClone') return () => () => {};
+        if (key === 'createLinkedVariant') {
+          return (_b, opts = {}) => ({
+            material: new THREE.MeshStandardMaterial({ name: opts.name ?? 'linked', map: worldStoneTex }),
+            dispose() {},
+          });
+        }
+        const name = String(key);
+        if (!worldMatsCache.has(name)) {
+          const isStone = /whitewash|limestone|shish|kachal|marmora|pavement|marble/i.test(name);
+          worldMatsCache.set(name, new THREE.MeshStandardMaterial({
+            name,
+            color: name === 'altarWhitewash' ? 0xebe2d2 : 0xffffff,
+            map: isStone ? worldStoneTex : null,
+            roughness: isStone ? 0.86 : 0.4,
+            metalness: /gold|bronze|silver/i.test(name) ? 0.9 : 0,
+          }));
+        }
+        return worldMatsCache.get(name);
+      },
+    });
+
+    // A. World kevesh_south & eastRamp flush edge check at 10%, 50%, 90% of run
+    const { workshop: wSouth, finish: fSouth } = createWorkshop(worldMats, 'FlushSouthRamp');
+    buildRamp(wSouth, { width: KEVESH.width, turn: 0, sideRamps: KEVESH.sideRamps, opening: 'ravuvah' });
+    const southRampGroup = fSouth().group;
+    southRampGroup.updateMatrixWorld(true);
+    for (const frac of [0.1, 0.5, 0.9]) {
+      const z = KEVESH.head[2] + frac * (KEVESH.foot[2] - KEVESH.head[2]);
+      const edgeX = KEVESH.width / 2 - 0.072;
+      const yL = topHitY(southRampGroup, -edgeX * AMAH, z * AMAH) / AMAH;
+      const yC = topHitY(southRampGroup, 0, z * AMAH) / AMAH;
+      const yR = topHitY(southRampGroup, edgeX * AMAH, z * AMAH) / AMAH;
+      check(Number.isFinite(yL) && Number.isFinite(yC) && Number.isFinite(yR), `World kevesh_south missed ray at ${(frac * 100).toFixed(0)}%`);
+      check(Math.abs(yL - yC) < 0.015 && Math.abs(yR - yC) < 0.015,
+        `World kevesh_south has raised curb at ${(frac * 100).toFixed(0)}%: L=${yL.toFixed(4)} C=${yC.toFixed(4)} R=${yR.toFixed(4)}`);
+    }
+    // Verify auxiliary side ramps remain intact on world kevesh_south
+    for (const sr of KEVESH.sideRamps) {
+      const mx = (sr.foot[0] + sr.head[0]) * 0.5;
+      const mz = (sr.foot[2] + sr.head[2]) * 0.5;
+      const ySide = topHitY(southRampGroup, mx * AMAH, mz * AMAH) / AMAH;
+      check(Number.isFinite(ySide) && ySide > KEVESH.foot[1] + 0.1, `World kevesh_south auxiliary side ramp missing at (${mx.toFixed(2)}, ${mz.toFixed(2)})`);
+    }
+
+    const { workshop: wEast, finish: fEast } = createWorkshop(worldMats, 'FlushEastRamp');
+    buildRamp(wEast, { width: 11.6, turn: Math.PI / 2, sideRamps: [], opening: 'culvert' });
+    const eastRampGroup = fEast().group;
+    eastRampGroup.updateMatrixWorld(true);
+    for (const frac of [0.1, 0.5, 0.9]) {
+      const x = KEVESH.head[2] + frac * (KEVESH.foot[2] - KEVESH.head[2]);
+      const edgeZ = 11.6 / 2 - 0.072;
+      const yL = topHitY(eastRampGroup, x * AMAH, -edgeZ * AMAH) / AMAH;
+      const yC = topHitY(eastRampGroup, x * AMAH, 0) / AMAH;
+      const yR = topHitY(eastRampGroup, x * AMAH, edgeZ * AMAH) / AMAH;
+      check(Number.isFinite(yL) && Number.isFinite(yC) && Number.isFinite(yR), `World eastRamp missed ray at ${(frac * 100).toFixed(0)}%`);
+      check(Math.abs(yL - yC) < 0.015 && Math.abs(yR - yC) < 0.015,
+        `World eastRamp has raised curb at ${(frac * 100).toFixed(0)}%: L=${yL.toFixed(4)} C=${yC.toFixed(4)} R=${yR.toFixed(4)}`);
+    }
+
+    // B. World exteriorAltar flush hearth (no raised kerb) + mapped stone linear luminance >= 0.55
+    const builtWorld = buildSacredVessels(worldMats);
+    builtWorld.group.updateMatrixWorld(true);
+    const hearthTiers = builtWorld.group.getObjectByName('Sovev and Makom HaMa’arachah');
+    assert.ok(hearthTiers, 'Missing Sovev and Makom HaMa’arachah in buildSacredVessels');
+    const deckYWorld = MIZBEACH_HAOLAH.topY;
+    const fxHalf = (MIZBEACH_HAOLAH.makomHamaarachah.x[1] - MIZBEACH_HAOLAH.makomHamaarachah.x[0]) * 0.5;
+    for (const [px, pz] of [[0, fxHalf], [0, -fxHalf], [fxHalf, 0], [-fxHalf, 0], [8, 8], [-13.2, 0]]) {
+      const hy = topHitY(hearthTiers, px * AMAH, pz * AMAH) / AMAH;
+      check(Number.isFinite(hy) && Math.abs(hy - deckYWorld) < 0.015,
+        `World altar Makom HaMa'arachah raised kerb detected at (${px.toFixed(2)}, ${pz.toFixed(2)}): hit=${hy.toFixed(4)} vs deck=${deckYWorld.toFixed(4)}`);
+    }
+    // Check world Shitin vault & Makom HaMa'arachah soot materials: mapped AND linear luminance >= 0.55
+    const shitinVault = builtWorld.group.getObjectByName('Shitin Vault');
+    assert.ok(shitinVault, 'Missing Shitin Vault in buildSacredVessels');
+    let foundShitinStone = 0;
+    let foundWorldSoot = 0;
+    const linearYOf = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    shitinVault.traverse((n) => {
+      if (n.isMesh && n.material?.name === 'Shitin vault limestone') {
+        foundShitinStone++;
+        check(Boolean(n.material.map), 'World Shitin vault limestone must carry a linked stone map');
+        const y = linearYOf(n.material.color);
+        check(y >= 0.55, `World Shitin vault limestone linear Y=${y.toFixed(4)} < 0.55`);
+      }
+    });
+    hearthTiers.traverse((n) => {
+      if (n.isMesh && n.material?.name === 'Makom HaMa’arachah soot') {
+        foundWorldSoot++;
+        check(Boolean(n.material.map), 'World Makom HaMa’arachah soot must carry linked whitewash map');
+        const y = linearYOf(n.material.color);
+        check(y >= 0.55, `World Makom HaMa’arachah soot linear Y=${y.toFixed(4)} < 0.55`);
+      }
+    });
+    check(foundShitinStone > 0, 'Expected Shitin vault limestone mesh in buildSacredVessels');
+    check(foundWorldSoot > 0, 'Expected Makom HaMa’arachah soot mesh in buildSacredVessels');
+    builtWorld.dispose?.();
+
+    // C. Studio mizbeach_haolah flush Kevesh (10%, 50%, 90%) + auxiliary side ramps + flush hearth + bright mapped soot
+    const studioScale = AMAH * 0.145;
+    const yOff = 4;
+    const zOff = -8;
+    const stoneStage = createKeilimInspector(worldMats, { localClippingEnabled: false });
+    const stonePivot = stoneStage.group.getObjectByName('KeilimStudioPivot');
+    setKeilimStudioShittah({ ...DEFAULT_SHITTAH });
+    const altarLoaded = onPage(() => stoneStage.load('mizbeach_haolah'));
+    stonePivot.updateMatrixWorld(true);
+    const altarRoots = Object.fromEntries(
+      stonePivot.children.filter((c) => c.name.startsWith('kli-part-')).map((r, i) => [altarLoaded.parts[i].id, r]),
+    );
+    for (const frac of [0.1, 0.5, 0.9]) {
+      const z = KEVESH.head[2] + frac * (KEVESH.foot[2] - KEVESH.head[2]);
+      const edgeX = KEVESH.width / 2 - 0.072;
+      const yL = topHitY(altarRoots.kevesh, -edgeX * studioScale, (z + zOff) * studioScale) / studioScale + yOff;
+      const yC = topHitY(altarRoots.kevesh, 0, (z + zOff) * studioScale) / studioScale + yOff;
+      const yR = topHitY(altarRoots.kevesh, edgeX * studioScale, (z + zOff) * studioScale) / studioScale + yOff;
+      check(Number.isFinite(yL) && Number.isFinite(yC) && Number.isFinite(yR), `Studio kevesh missed ray at ${(frac * 100).toFixed(0)}%`);
+      check(Math.abs(yL - yC) < 0.015 && Math.abs(yR - yC) < 0.015,
+        `Studio kevesh has raised curb at ${(frac * 100).toFixed(0)}%: L=${yL.toFixed(4)} C=${yC.toFixed(4)} R=${yR.toFixed(4)}`);
+    }
+    for (const sr of KEVESH.sideRamps) {
+      const mx = (sr.foot[0] + sr.head[0]) * 0.5;
+      const mz = (sr.foot[2] + sr.head[2]) * 0.5;
+      const ySide = topHitY(altarRoots.kevesh, mx * studioScale, (mz + zOff) * studioScale) / studioScale + yOff;
+      check(Number.isFinite(ySide) && ySide > KEVESH.foot[1] + 0.1, `Studio kevesh auxiliary side ramp missing at (${mx.toFixed(2)}, ${mz.toFixed(2)})`);
+    }
+    for (const [px, pz] of [[0, fxHalf], [0, -fxHalf], [fxHalf, 0], [-fxHalf, 0], [8, 8], [-13.2, 0]]) {
+      const hy = topHitY(altarRoots.maarachah_karnos, px * studioScale, (pz + zOff) * studioScale) / studioScale + yOff;
+      check(Number.isFinite(hy) && Math.abs(hy - deckYWorld) < 0.015,
+        `Studio altar Makom HaMa'arachah raised kerb detected at (${px.toFixed(2)}, ${pz.toFixed(2)}): hit=${hy.toFixed(4)} vs deck=${deckYWorld.toFixed(4)}`);
+    }
+    let foundStudioSoot = 0;
+    altarRoots.maarachah_karnos.traverse((n) => {
+      if (n.isMesh && n.material?.name === 'Makom HaMa’arachah soot') {
+        foundStudioSoot++;
+        check(Boolean(n.material.map), 'Studio Makom HaMa’arachah soot must carry linked whitewash map');
+        const y = linearYOf(n.material.color);
+        check(y >= 0.55, `Studio Makom HaMa’arachah soot linear Y=${y.toFixed(4)} < 0.55`);
+      }
+    });
+    check(foundStudioSoot > 0, 'Expected Makom HaMa’arachah soot mesh in Studio mizbeach_haolah');
+
+    // D. Archaeology textured stone check (shiloach_inscription & trumpeting_stone_studio)
+    for (const [archId, stoneParts] of [
+      ['shiloach_inscription', ['tunnel_bedrock', 'smoothed_panel']],
+      ['trumpeting_stone_studio', ['corner_ashlar', 'trumpeter_recess', 'herodian_street']],
+    ]) {
+      onPage(() => stoneStage.load(archId));
+      const aRoots = partRootsById(stonePivot);
+      for (const pid of stoneParts) {
+        assert.ok(aRoots[pid], `${archId}: missing part ${pid}`);
+        let mappedCount = 0;
+        aRoots[pid].traverse((n) => {
+          if (n.isMesh && n.material?.map) mappedCount++;
+        });
+        check(mappedCount > 0, `${archId}.${pid} hero stone surface must carry a mineral texture map`);
+      }
+    }
+
+    // E. P1-02 / P1-04 / P1-06 / P1-08 Source-Card Accuracy Checks
+    const graff = onPage(() => stoneStage.load('upper_city_menorah_graffito'));
+    check(
+      /Rashi \(Shemos 25:32\) and Rambam.*straight diagonal/i.test(graff.kli.summary.en)
+        && !/Rashi Shemos 25:32 curved/i.test(graff.kli.summary.en)
+        && /רש״י \(שמות כ״ה, ל״ב\) וציור הרמב״ם.*ישרים באלכסון/.test(graff.kli.summary.he)
+        && !/רש״י שמות כ״ה, ל״ב: קנים מעוגלים/.test(graff.kli.summary.he),
+      'P1-02: upper_city_menorah_graffito must align Rashi & Rambam on straight diagonal branches (never attributing curved branches to Rashi)',
+    );
+    const men = onPage(() => stoneStage.load('menorah'));
+    const lampsCard = men.parts.find((p) => p.id === 'menorah_lamps');
+    check(/Menachos 88b/.test(lampsCard.detail.en) && /Shimon HaTzaddik/.test(lampsCard.detail.en) && /Yoma 39a/.test(lampsCard.detail.en),
+      'P1-02/P5-02: menorah_lamps card must cite Menachos 88b and qualify Ner HaMa’aravi per Yoma 39a (Shimon HaTzaddik)');
+    const aron = onPage(() => stoneStage.load('aron_habris'));
+    const argazCard = aron.parts.find((p) => p.id === 'argaz_plishtim');
+    const flaskCard = aron.parts.find((p) => p.id === 'shemen_hamishchah_flask');
+    check(!/Beis HaBechirah 4:1/.test(argazCard.detail.en) && /reconstruction/i.test(argazCard.detail.en) && /reconstruction/i.test(flaskCard.detail.en),
+      'P1-06: argaz_plishtim must not cite Beis HaBechirah 4:1 for permanent placement and both accessories must label container form as reconstruction');
+    const hearthCard = altarLoaded.parts.find((p) => p.id === 'maarachah_karnos');
+    check(!/53 handbreadths \(rounded to 28/i.test(hearthCard.detail.en) && !/53 טפחים \(מעוגל ל־28/.test(hearthCard.detail.he),
+      'P1-08: maarachah_karnos card must not confuse 53-tefach height with 28-amah plan width');
+    check(!/whitewashed kerb/i.test(hearthCard.detail.en) && !/שפה נמוכה מסוידת/.test(hearthCard.detail.he),
+      'P1-04: maarachah_karnos card must not claim a raised whitewashed kerb');
+
+    stoneStage.dispose();
+    worldStoneTex.dispose();
+    for (const mat of worldMatsCache.values()) mat.dispose();
+  }
+}
+
 stage.dispose();
 delete globalThis.document;
 check(!live.size, `closing the studio left ${live.size} live, such as ${[...live.values()].slice(0, 4).join('; ')}`);
@@ -650,5 +1128,5 @@ if (problems.length) {
   console.error(`FAIL  Keilim craft: ${problems.length} problems\n  - ${problems.join('\n  - ')}`);
   process.exit(1);
 }
-console.log(`PASS  Keilim craft: ${CASES.length} builds of ${ids.length} vessels (solids, budgets, parts, measures, clicks, names, dyes), and ${freed} solids, materials and textures freed over two rounds of switching and comparing`);
+console.log(`PASS  Keilim craft: ${CASES.length} builds of ${ids.length} hero vessels + 76 exploded-view runs (0 overlaps, 0 crossings), unity invariants, Aron camera framing, flush Kevesh/hearth rays, luminance >= 0.55, and ${freed} solids, materials and textures freed over two rounds of switching and comparing`);
 process.exit(0);

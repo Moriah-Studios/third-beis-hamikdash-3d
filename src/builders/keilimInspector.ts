@@ -55,6 +55,7 @@ import {
   chasedGold,
   crustMaterial,
   flowerGeometry,
+  flushSootHearthGeometry,
   frame,
   halfReed,
   heapProfile,
@@ -562,7 +563,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'תיבת הזהב החיצונית מזהב טהור, מעוטרת בפיתוחי רוזטות, זר זהב סביב המסמל כתר תורה, וארבע טבעות זהב יצוקות לבדים.',
       },
       citation: { en: 'Shemos 25:11–12 · Yoma 72b', he: 'שמות כ״ה, י״א–י״ב · יומא ע״ב ע״ב' },
-      explodeOffset: [0, 0, 0.42],
+      explodeOffset: [0, 0, 0],
       xrayShell: true,
     },
     {
@@ -574,7 +575,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'כדברי רבי יוחנן (יומא ע״ב ע״ב), שלוש ארונות עשה בצלאל: נתן את ארון עצי השיטים בתוך ארון הזהב החיצון ואת ארון הזהב הפנימי בתוך העץ.',
       },
       citation: { en: 'Shemos 25:10 · Yoma 72b · Rashi', he: 'שמות כ״ה, י׳ · יומא ע״ב ע״ב · רש״י' },
-      explodeOffset: [0, 0.22, -0.35],
+      explodeOffset: [0, 0.96, 0],
       xrayShell: true,
     },
     {
@@ -586,7 +587,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'ארון הזהב הפנימי ששפתו עולה ומצפה את שפת העץ — ללמד שתלמיד חכם צריך שיהא תוכו כברו.',
       },
       citation: { en: 'Shemos 25:11 · Yoma 72b', he: 'שמות כ״ה, י״א · יומא ע״ב ע״ב' },
-      explodeOffset: [0, 0.1, 0],
+      explodeOffset: [0, 1.76, 0],
       xrayShell: true,
     },
     {
@@ -594,11 +595,11 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Carrying Poles (Badim)', he: 'בדי הארון' },
       measure: { en: 'Acacia clad in gold · span 10 amos in Devir', he: 'עצי שיטים מצופי זהב · אורך 10 אמות בדביר' },
       detail: {
-        en: 'Two gold-overlaid acacia poles permanently locked in the four rings (lo yasuru mimenu — never removed), pressing visibly into the Paroches (Yoma 54a). Shittah variant switches between Rashi’s mounting on the two 1½-amah narrow ends at the upper corners (so the 2½-amah length spans between the poles; Menachos 98a–b, Rashi on Shemos 25:12) and Ramban’s mounting along the two 2½-amah long sides at the lower feet corners (Ramban on Shemos 25:12).',
-        he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו) ובולטים בפרוכת (יומא נ״ד ע״א). שיטות הראשונים חלוקות במיקום הטבעות: לפי רש״י על שני צדי הרוחב (אמה ומחצה) בזוויות העליונות, כך שאורך הארון (שתי אמות ומחצה) מפסיק בין הבדים (מנחות צ״ח ע״א–ע״ב; רש״י על שמות כ״ה, י״ב), ולפי הרמב״ן לאורך שתי צלעות האורך (שתי אמות ומחצה) בזוויות התחתונות (רמב״ן על שמות כ״ה, י״ב).',
+        en: 'Two gold-overlaid acacia poles permanently locked in the four rings (lo yasuru mimenu — never removed, remaining seated in the outer gold rings even in Exploded View), pressing visibly into the Paroches (Yoma 54a). Shittah variant switches between Rashi’s mounting on the two 1½-amah narrow ends at the upper corners (so the 2½-amah length spans between the poles; Menachos 98a–b, Rashi on Shemos 25:12) and Ramban’s mounting along the two 2½-amah long sides at the lower feet corners (Ramban on Shemos 25:12).',
+        he: 'שני בדי עצי שיטים מצופי זהב הנתונים תמיד בטבעות (לא יסורו ממנו — ולכן נשארים נעוצים בטבעות ארון הזהב החיצון גם בתצוגה המפורקת) ובולטים בפרוכת (יומא נ״ד ע״א). שיטות הראשונים חלוקות במיקום הטבעות: לפי רש״י על שני צדי הרוחב (אמה ומחצה) בזוויות העליונות, כך שאורך הארון (שתי אמות ומחצה) מפסיק בין הבדים (מנחות צ״ח ע״א–ע״ב; רש״י על שמות כ״ה, י״ב), ולפי הרמב״ן לאורך שתי צלעות האורך (שתי אמות ומחצה) בזוויות התחתונות (רמב״ן על שמות כ״ה, י״ב).',
       },
       citation: { en: 'Shemos 25:12–15 · Yoma 54a · Menachos 98a–b · Beis HaBechirah 4:1', he: 'שמות כ״ה, י״ב–ט״ו · יומא נ״ד ע״א · מנחות צ״ח ע״א–ע״ב · בית הבחירה ד׳, א׳' },
-      explodeOffset: [0, 0, 0.72],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'luchos',
@@ -609,7 +610,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'הלוחות השלמים השניים החצובים מספיר ושברי הלוחות הראשונים מונחים יחד בתוך הארון — ללמד שמכבדים זקן ששכח תלמודו מחמת אונסו.',
       },
       citation: { en: 'Devarim 10:1–5 · Bava Basra 14a · Berachos 8b', he: 'דברים י׳, א׳–ה׳ · בבא בתרא י״ד ע״א · ברכות ח׳ ע״ב' },
-      explodeOffset: [0, 0.82, 0],
+      explodeOffset: [0, 2.51, 0],
     },
     {
       id: 'sefer_torah',
@@ -620,7 +621,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'בדגם מונח ספר התורה בן ששת הטפחים שכתב משה רבנו בתוך הארון ברווח שני הטפחים לצד הלוחות, ואורכו לרוחב הארון, כדעת רבי מאיר (בבא בתרא י״ד ע״א ורש״י שם). רבי יהודה מודד את הארון באמה בת חמישה טפחים ולדעתו הספר מונח מבחוץ על דף הבולט מן הארון (בבא בתרא י״ד ע״א–ע״ב).',
       },
       citation: { en: 'Devarim 31:26 · Bava Basra 14a–b', he: 'דברים ל״א, כ״ו · בבא בתרא י״ד ע״א–ע״ב' },
-      explodeOffset: [0, 0.72, 0.42],
+      explodeOffset: [0, 2.90, 0],
     },
     {
       id: 'kapores',
@@ -631,7 +632,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'לוח שלם מזהב טהור בעובי טפח אחד המכסה את הארון מלמעלה ועשוי מקשה אחת עם שני הכרובים — לכן הם מתרוממים יחד כגוש אחד בתצוגה המפורקת.',
       },
       citation: { en: 'Shemos 25:17–18 · Sukkah 5a', he: 'שמות כ״ה, י״ז–י״ח · סוכה ה׳ ע״א' },
-      explodeOffset: [0, 1.08, 0],
+      explodeOffset: [0, 2.53, 0],
     },
     {
       id: 'cheruvim',
@@ -642,7 +643,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'מעשה מקשה משני קצות הכפורת (שמות כ״ה, י״ח), ולכן נשארים מחוברים לכפורת גם בתצוגה המפורקת. פניהם פני תינוק (סוכה ה׳ ע״ב) ופונים איש אל אחיו, וכנפיהם פרושות למעלה וסוככות על הכפורת (שמות כ״ה, כ׳).',
       },
       citation: { en: 'Shemos 25:18–20 · Sukkah 5b · Bava Basra 99a', he: 'שמות כ״ה, י״ח–כ׳ · סוכה ה׳ ע״ב · בבא בתרא צ״ט ע״א' },
-      explodeOffset: [0, 1.08, 0],
+      explodeOffset: [0, 2.53, 0],
     },
     {
       id: 'tzintzenes_haman',
@@ -653,7 +654,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'צנצנת ובה מלא העומר מן שהונחה לפני העדות למשמרת לדורות, ונגנזה עם הארון על ידי יאשיהו המלך.',
       },
       citation: { en: 'Shemos 16:32–34 · Yoma 52b · Beis HaBechirah 4:1', he: 'שמות ט״ז, ל״ב–ל״ד · יומא נ״ב ע״ב · בית הבחירה ד׳, א׳' },
-      explodeOffset: [0.85, 0.0, 0.55],
+      explodeOffset: [0.55, 0.02, 0],
     },
     {
       id: 'mateh_aharon',
@@ -664,29 +665,29 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'מטה אהרן הכהן שפרח בן לילה והוציא פרח וציץ ויגמול שקדים לאות על כהונת עולם, ונשמר לפני העדות.',
       },
       citation: { en: 'Bamidbar 17:23–25 · Yoma 52b · Beis HaBechirah 4:1', he: 'במדבר י״ז, כ״ג–כ״ה · יומא נ״ב ע״ב · בית הבחירה ד׳, א׳' },
-      explodeOffset: [-0.85, 0.0, 0.55],
+      explodeOffset: [0.55, 0.02, 0],
     },
     {
       id: 'shemen_hamishchah_flask',
       name: { en: 'Anointing Oil Flask (Tzlachis Shemen HaMishchah)', he: 'צלוחית שמן המשחה' },
-      measure: { en: '12 log miraculous oil · cylindrical golden flask', he: '12 לוג שמן פלאי · צלוחית זהב גלילית' },
+      measure: { en: '12 log miraculous oil · flask form illustrative', he: '12 לוג שמן פלאי · צורת הצלוחית להמחשה' },
       detail: {
-        en: 'Golden cylindrical-necked flask holding the sacred anointing oil prepared by Moshe Rabbeinu, hidden alongside the Aron by King Yoshiyahu (Beis HaBechirah 4:1; Kerisos 5b).',
-        he: 'צלוחית הזהב בעלת הצוואר הגלילי ובה שמן המשחה שעשה משה רבנו, שנגנזה לצד הארון על ידי יאשיהו המלך (בית הבחירה ד׳, א׳; כריתות ה׳ ע״ב).',
+        en: 'Flask holding the sacred anointing oil prepared by Moshe Rabbeinu, placed before the Ark and concealed alongside it by King Yoshiyahu (Kerisos 5b; Yoma 52b; Beis HaBechirah 4:1). The sources do not specify the flask’s material or profile; the cylindrical golden vessel shown here is a reconstruction.',
+        he: 'הצלוחית ובה שמן המשחה שעשה משה רבנו, שהונחה לפני הארון ונגנזה עמו בימי יאשיהו המלך (כריתות ה׳ ע״ב; יומא נ״ב ע״ב; בית הבחירה ד׳, א׳). חומר הצלוחית וצורתה לא פורשו במקורות, והצורה הגלילית המוזהבת המוצגת כאן היא שחזור להמחשה.',
       },
-      citation: { en: 'Shemos 30:22–33 · Kerisos 5b · Beis HaBechirah 4:1', he: 'שמות ל׳, כ״ב–ל״ג · כריתות ה׳ ע״ב · בית הבחירה ד׳, א׳' },
-      explodeOffset: [1.15, 0.0, 0.25],
+      citation: { en: 'Shemos 30:22–33 · Kerisos 5b · Yoma 52b · Beis HaBechirah 4:1', he: 'שמות ל׳, כ״ב–ל״ג · כריתות ה׳ ע״ב · יומא נ״ב ע״ב · בית הבחירה ד׳, א׳' },
+      explodeOffset: [0.55, 0.02, 0],
     },
     {
       id: 'argaz_plishtim',
       name: { en: 'Philistine Tribute Chest (Argaz Plishtim)', he: 'ארגז פלשתים' },
-      measure: { en: 'Cedar & gold coffer placed beside the Aron', he: 'תיבת ארז וזהב המונחת לצד הארון' },
+      measure: { en: 'Return chest beside the Aron · form illustrative', he: 'ארגז לצד הארון · העיצוב והחומרים להמחשה' },
       detail: {
-        en: 'The small cedar-and-gold chest sent by the Philistines when returning the captured Ark (Shmuel I 6:8). Per Rambam (Beis HaBechirah 4:1), it was placed permanently beside the Aron inside Kodesh HaKodashim.',
-        he: 'תיבת הארז והזהב הקטנה ששלחו הפלשתים בעת השבת הארון (שמואל א׳ ו׳, ח׳). לדברי הרמב״ם (בית הבחירה ד׳, א׳), הונחה בקביעות לצד הארון בקודש הקודשים.',
+        en: 'The chest sent beside the Ark by the Philistines holding their golden guilt-offering objects (I Shmuel 6:8). Chazal preserve a tradition that it was later concealed together with the Ark (Tosefta Sotah 13:1; Yoma 52b; Rashi on I Shmuel 6:8). Scripture does not specify the chest’s materials or dimensions; the cedar-and-gold coffer shown here is a reconstruction.',
+        he: 'הארגז ששלחו הפלשתים לצד הארון ובו כלי הזהב שהשיבו לו אשם (שמואל א׳ ו׳, ח׳). בחז״ל נמסר שנגנז לימים עם הארון (תוספתא סוטה י״ג, א׳; יומא נ״ב ע״ב; רש״י שמואל א׳ ו׳, ח׳). המקרא אינו מפרש את מידות הארגז וחומריו, ותיבת הארז והזהב המוצגת כאן היא שחזור להמחשה.',
       },
-      citation: { en: 'Shmuel I 6:8 · Beis HaBechirah 4:1', he: 'שמואל א׳ ו׳, ח׳ · בית הבחירה ד׳, א׳' },
-      explodeOffset: [1.15, 0.0, -0.45],
+      citation: { en: 'I Shmuel 6:8 · Tosefta Sotah 13:1 · Yoma 52b', he: 'שמואל א׳ ו׳, ח׳ · תוספתא סוטה י״ג, א׳ · יומא נ״ב ע״ב' },
+      explodeOffset: [0.55, 0.02, 0],
     },
   ],
 
@@ -783,7 +784,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'הקנה המרכזי נושא ארבעה גביעים משוקדים זקופים כגביעי אלכסנדריה (רש״י ומנחות כ״ח ע״ב), חמישה כפתורים (שלושה מהם למוצא הקנים) ושני פרחים. במעבר לשיטת הרמב״ם פונים כל עשרים ושניים הגביעים כלפי מטה.',
       },
       citation: { en: 'Shemos 25:34–35 · Menachos 28b · Beis HaBechirah 3:9–10', he: 'שמות כ״ה, ל״ד–ל״ה · מנחות כ״ח ע״ב · בית הבחירה ג׳, ט׳–י׳' },
-      explodeOffset: [0, 0.18, 0],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'menorah_branches',
@@ -794,18 +795,18 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'לפי ציור הרמב״ם בכתב ידו (פירוש המשניות מנחות ג׳, ז׳) ורש״י, שישה קנים אלכסוניים ישרים עולים משלושת הכפתורים עד לגובה שווה.',
       },
       citation: { en: 'Shemos 25:32–33 · Rambam Menachos 3:7 · Likkutei Sichos 21', he: 'שמות כ״ה, ל״ב–ל״ג · רמב״ם מנחות ג׳, ז׳ · לקוטי שיחות כ״א' },
-      explodeOffset: [0, 0.38, 0],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'menorah_lamps',
       name: { en: 'Seven Oil Lamps & Ner HaMa’aravi', he: 'שבעת הנרות והנר המערבי' },
       measure: { en: '½ log pure olive oil each · flames face center', he: 'חצי לוג שמן זית זך לכל נר · הפתילות פונות לאמצע' },
       detail: {
-        en: 'Seven pinched-spout golden oil lamps holding clear beaten olive oil (Shemen Zayis Zach). The six outer wicks incline toward the central Ner HaMa’aravi, which burned miraculously continuously.',
-        he: 'שבעה נרות זהב עם שמן זית זך כתית למאור. ששת הנרות הצדדיים פונים אל הנר האמצעי — הנר המערבי שדלק בנס תמיד.',
+        en: 'Seven pinched-spout golden oil lamps holding clear beaten olive oil (Shemen Zayis Zach). On the golden Menorah, base, shaft, branches, and lamps remain united in Exploded View to preserve the single beaten-gold ingot (Mikshah, Shemos 25:31–36; Rambam, Beis HaBechirah 3:4–8, whereas an emergency alternate-metal Menorah did not require Mikshah). Menachos 88b discusses whether the lamps were fixed/tilting or removable cups for servicing. The six outer wicks incline toward the Ner HaMa’aravi, which burned miraculously continuously throughout the forty years of Shimon HaTzaddik, while in later periods it sometimes went out (Yoma 39a).',
+        he: 'שבעה נרות זהב ובהם שמן זית זך כתית למאור. במנורת הזהב נשארים הירך, הקנה האמצעי, הקנים והנרות מאוחדים גם בתצוגה המפורקת לשמירת מקשה אחת מכיכר זהב טהור (שמות כ״ה, ל״א–ל״ו; רמב״ם, בית הבחירה ג׳, ד׳–ח׳; ואילו במנורת שעת הדחק משאר מתכות לא נדרשה מקשה). במסכת מנחות פ״ח ע״ב נחלקו הדעות אם הנרות היו קבועים ומיטים אותם להטבה או נשלפים לניקוי. ששת הנרות החיצוניים פונים אל הנר המערבי, שדלק בנס ברציפות כל ארבעים שנות שמעון הצדיק, ואילו בדורות שאחריו לעיתים כבה (יומא ל״ט ע״א).',
       },
-      citation: { en: 'Shemos 25:37, 27:20 · Shabbos 22b · Beis HaBechirah 3:7–8', he: 'שמות כ״ה, ל״ז; כ״ז, כ׳ · שבת כ״ב ע״ב · בית הבחירה ג׳, ז׳–ח׳' },
-      explodeOffset: [0, 0.62, 0],
+      citation: { en: 'Shemos 25:31–37, 27:20 · Shabbos 22b · Yoma 39a · Menachos 88b · Beis HaBechirah 3:4–8', he: 'שמות כ״ה, ל״א–ל״ז; כ״ז, כ׳ · שבת כ״ב ע״ב · יומא ל״ט ע״א · מנחות פ״ח ע״ב · בית הבחירה ג׳, ד׳–ח׳' },
+      explodeOffset: [0, 0, 0],
     },
   ],
 
@@ -831,7 +832,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'ארבעה עמודי זהב העומדים על רצפת ההיכל לצד השולחן (מנחות צ״ז ע״א) ומתפצלים לחמש קומות לתמוך בקנים ובחלות.',
       },
       citation: { en: 'Mishnah Menachos 11:6 · Menachos 94b, 97a · Beis HaBechirah 3:13', he: 'משנה מנחות י״א, ו׳ · מנחות צ״ד ע״ב, צ״ז ע״א · בית הבחירה ג׳, י״ג' },
-      explodeOffset: [0, 0.0, 0.42],
+      explodeOffset: [1.315, 0, 0.42],
     },
     {
       id: 'kanim',
@@ -842,7 +843,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'חצאי קני זהב חלולים המונחים בין החלות — שלושה תחת כל חלה אמצעית ושניים תחת העליונה — להזרמת אוויר בין החלות.',
       },
       citation: { en: 'Menachos 97a · Beis HaBechirah 3:14–15', he: 'מנחות צ״ז ע״א · הלכות בית הבחירה ג׳, י״ד–ט״ו' },
-      explodeOffset: [0, 0.44, -0.48],
+      explodeOffset: [-0.94, 0.44, -0.48],
     },
     {
       id: 'lechem_hapanim',
@@ -878,38 +879,38 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'ציפוי זהב טהור סביב ארבעת הצדדים עם פיתוחים ומסגרות, שתי טבעות זהב מתחת לזרו בשתי זויות מנוגדות (שמות ל׳, ד׳), ושני בדי עצי שיטים מצופי זהב העוברים בהן. הפעילו שקיפות מעטפת לצפייה בליבת עצי השיטים שבתוכו.',
       },
       citation: { en: 'Shemos 30:3–5 · Beis HaBechirah 3:17', he: 'שמות ל׳, ג׳–ה׳ · הלכות בית הבחירה ג׳, י״ז' },
-      explodeOffset: [0, 0, 0.36],
+      explodeOffset: [0, 0, 0],
       xrayShell: true,
     },
     {
       id: 'acacia_core',
       name: { en: 'Acacia Wood Core (Atzei Shittim)', he: 'ליבת עצי השיטים' },
-      measure: { en: '1 × 1 × 2 amos interior timber block', he: 'גוש עצי שיטים פנימי · 1 × 1 × 2 אמות' },
+      measure: { en: '1 × 1 × 2 amos interior timber block', he: 'גוש עץ שיטים פנימי · 1 × 1 × 2 אמות' },
       detail: {
-        en: 'Despite glowing coals resting directly on its gold-clad top twice every day, the inner acacia wood core miraculously never scorched or burned throughout the centuries (Chagigah 27a).',
-        he: 'אף שגחלי אש בערה הונחו על גגו המצופה זהב פעמיים בכל יום, עץ השיטים שבפנים לא נשרף בנס לדורות (חגיגה כ״ז ע״א).',
+        en: 'Despite glowing coals resting directly on its gold-clad top twice every day, the inner acacia wood core miraculously never scorched or burned throughout the centuries (Chagigah 27a). Because the overlaid altar and horns form one unified structure, use X-Ray or Cutaway to inspect the wood core inside.',
+        he: 'אף שגחלי אש בערה הונחו על גגו המצופה זהב פעמיים בכל יום, עץ השיטים שבפנים לא נשרף בנס לדורות (חגיגה כ״ז ע״א). מפני שהמזבח וקרנותיו עשויים גוף אחד מצופה זהב, השתמשו בשקיפות מעטפת או בחתך לצפייה בליבת העץ.',
       },
       citation: { en: 'Shemos 30:1 · Chagigah 27a', he: 'שמות ל׳, א׳ · חגיגה כ״ז ע״א' },
-      explodeOffset: [0, 0.14, -0.32],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'zer_and_karnos',
       name: { en: 'Zer Zahav Crown & Four Corner Horns', he: 'זר הזהב וארבע הקרנות' },
-      measure: { en: 'Integral corner horns · crown of Kehunah', he: 'קרנות מקשה בפינות · זר המסמל כתר כהונה' },
+      measure: { en: 'Integral corner horns · crown of Kehunah', he: 'קרנות ממנו יהיו בפינות · זר המסמל כתר כהונה' },
       detail: {
-        en: 'Four integral corner horns (mimenu yihyu) receiving blood applications on Yom Kippur and bull/he-goat Chatas offerings, framed by the Zer Zahav symbolizing the Crown of Priesthood (Yoma 72b).',
-        he: 'ארבע קרנות ממנו יהיו להזאות הדם ביום הכיפורים ובחטאות פנימיות, וזר זהב סביב המסמל כתר כהונה (יומא ע״ב ע״ב).',
+        en: 'Four integral corner horns (mimenu yihyu — Shemos 30:2) receiving blood applications on Yom Kippur and inner Chatas offerings, framed by the Zer Zahav symbolizing the Crown of Priesthood (Yoma 72b). The horns remain joined to the gold-clad altar body in Exploded View to preserve their commanded unity.',
+        he: 'ארבע קרנות ממנו יהיו (שמות ל׳, ב׳) להזאות הדם ביום הכיפורים ובחטאות פנימיות, וזר זהב סביב המסמל כתר כהונה (יומא ע״ב ע״ב). הקרנות נשארות מחוברות לגוף המזבח גם בתצוגה המפורקת לשמירת אחדותן.',
       },
       citation: { en: 'Shemos 30:2–3, 10 · Yoma 72b', he: 'שמות ל׳, ב׳–ג׳, י׳ · יומא ע״ב ע״ב' },
-      explodeOffset: [0, 0.38, 0],
+      explodeOffset: [0, 0, 0],
     },
     {
       id: 'hearth_ketores',
-      name: { en: 'Golden Top (Gag), Coals & Rising Ketores', he: 'גג המזבח, הגחלים וענן הקטורת' },
+      name: { en: 'Incense Hearth Pan, Coals & Rising Ketores', he: 'מערת הגחלים וענן הקטורת מעל הגג' },
       measure: { en: '1 × 1 amah golden hearth · 11 spices', he: 'גג 1 × 1 אמה מזהב · 11 סממני הקטורת' },
       detail: {
-        en: 'Unlike the Ark and Shulchan, the Torah explicitly commands overlaying its top (Gago) with gold. Morning and afternoon, a Kohen spread embers from the Outer Altar and burned a half-maneh of Ketores.',
-        he: 'שלא כשאר הכלים, התורה מצווה בפירוש לצפות את גגו בזהב. שחרית ובין הערביים היו מקטירים עליו פרס קטורת מ־11 סממנים על גחלי אש.',
+        en: 'Unlike the Ark and Shulchan, the Torah explicitly commands overlaying its top (Gago) with gold. Morning and afternoon, a Kohen spread embers from the Outer Altar and burned a half-maneh of Ketores. In Exploded View, the illustrative coal pan and rising incense lift cleanly above the sealed golden altar roof.',
+        he: 'שלא כשאר הכלים, התורה מצווה בפירוש לצפות את גגו בזהב. שחרית ובין הערביים היו מקטירים עליו פרס קטורת מ־11 סממנים על גחלי אש. בתצוגה המפורקת מתרוממים קערת הגחלים וענן הקטורת מעל גג הזהב האטום של המזבח.',
       },
       citation: { en: 'Shemos 30:3, 7–8 · Kerisos 6a · Tamid 6:2–3', he: 'שמות ל׳, ג׳, ז׳–ח׳ · כריתות ו׳ ע״א · תמיד ו׳, ב׳–ג׳' },
       explodeOffset: [0, 0.62, 0],
@@ -949,7 +950,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'מתחילה היו לו שני דדים, והכהן הגדול בן קטין עשה לו שנים עשר דדים (יומא ג׳, י׳) כדי ש־12 כהני התמיד יקדשו בבת אחת.',
       },
       citation: { en: 'Mishnah Yoma 3:10 · Beis HaBechirah 3:18', he: 'משנה יומא ג׳, י׳ · הלכות בית הבחירה ג׳, י״ח' },
-      explodeOffset: [0, 0.96, 0],
+      explodeOffset: [0, 0.52, 0],
     },
     {
       id: 'muchni',
@@ -992,10 +993,10 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       name: { en: 'Hearth Deck (Ma’arachah) & 4 Hollow Karnos', he: 'מקום המערכה וארבע הקרנות החלולות' },
       measure: { en: '28⅔ × 28⅔ amos (28 amos 4 tefachim) · deck 53 tefachim · horns 1 × 1 × 5/6 amah', he: '28⅔ × 28⅔ אמות (28 אמות ו־4 טפחים) · גג 53 טפחים · קרנות אמה על אמה × 5 טפחים' },
       detail: {
-        en: 'Top altar deck rising to 53 handbreadths (rounded to 28 in Middos 3:1) with four 1-amah square hollow corner horns (5 tefachim tall). The 24⅔ × 24⅔ (24 amos 4 tefachim; rounded to 24 in Middos 3:1) Makom HaMa’arachah is marked by a low whitewashed kerb around a soot-darkened bed, inside the 1-amah walk of the Kohanim. Turn on X-Ray to inspect the whole-stone unhewn masonry core and hollow horn cavities.',
-        he: 'גג המזבח בגובה 53 טפחים (מעוגל ל־28 במשנת מדות ג׳, א׳) ועליו ארבע קרנות חלולות בפינות. מקום המערכה, עשרים וארבע אמות וארבעה טפחים על עשרים וארבע אמות וארבעה טפחים (מעוגל ל־24 במשנת מדות), מסומן בשפה נמוכה מסוידת סביב קרקע מושחרת מפיח האש, בתוך אמה הילוך הכוהנים. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
+        en: 'Top altar deck measuring 28⅔ × 28⅔ amos (28 amos and 4 tefachim — rounded to 28 in Middos 3:1) at a deck height of 53 tefachim (58 tefachim to the tops of the four 1-amah square hollow corner horns, each 5 tefachim tall; Beis HaBechirah 2:7–8). The 24⅔ × 24⅔ (24 amos 4 tefachim; rounded to 24 in Middos 3:1) Makom HaMa’arachah is shown by flush fire-darkened soot shading on the whitewashed deck, inside the 1-amah walk of the Kohanim. Turn on X-Ray to inspect the whole-stone unhewn masonry core and hollow horn cavities.',
+        he: 'גג המזבח במידת 28⅔ × 28⅔ אמות (עשרים ושמונה אמות וארבעה טפחים — מעוגל ל־28 במשנת מדות ג׳, א׳), בגובה 53 טפחים מעל הרצפה (58 טפחים עד ראשי ארבע הקרנות החלולות בפינות, שכל אחת מהן אמה על אמה ובגובה חמישה טפחים; בית הבחירה ב׳, ז׳–ח׳). מקום המערכה, עשרים וארבע אמות וארבעה טפחים על עשרים וארבע אמות וארבעה טפחים (מעוגל ל־24 במשנת מדות), מוצג בגוון פיח שטוח על גג המזבח המסויד, בתוך אמת הילוך הכוהנים. הפעילו שקיפות מעטפת לצפייה בליבת האבנים השלמות ובחללי הקרנות.',
       },
-      citation: { en: 'Yechezkel 43:15–16 · Middos 3:1, 4 · Beis HaBechirah 2:8', he: 'יחזקאל מ״ג, ט״ו–ט״ז · מידות ג׳, א׳, ד׳ · בית הבחירה ב׳, ח׳' },
+      citation: { en: 'Yechezkel 43:15–16 · Middos 3:1, 4 · Beis HaBechirah 2:7–8', he: 'יחזקאל מ״ג, ט״ו–ט״ז · מידות ג׳, א׳, ד׳ · בית הבחירה ב׳, ז׳–ח׳' },
       explodeOffset: [0, 0.72, 0],
       xrayShell: true,
     },
@@ -1051,16 +1052,16 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
     {
       id: 'lily', name: { en: 'Perach Shoshan · lily rim', he: 'שפת פרח שושן' },
       measure: { en: 'Ten amos from lip to lip', he: 'עשר אמות משפה עד שפה' },
-      detail: { en: 'The lip opens outward like a lily. Its petal pattern is illustrative. The rim separates here to show the profile of the casting.', he: 'שפת הים נפתחת כפרח שושן. דגם עלי הכותרת להמחשה. השפה נפרדת בתצוגה כדי להראות את חתך היציקה.' },
+      detail: { en: 'The lip opens outward like a lily. Its petal pattern is illustrative. The rim rises together with the single-pour bronze casting in Exploded View; use Cutaway to examine the section profile.', he: 'שפת הים נפתחת כפרח שושן. דגם עלי הכותרת להמחשה. השפה מתרוממת יחד עם יציקת הנחושת האחת בתצוגה המפורקת; השתמשו בחתך כדי לראות את עובי היציקה.' },
       citation: { en: 'I Melachim 7:26 · II Divrei HaYamim 4:5', he: 'מלכים א׳ ז׳, כ״ו · דברי הימים ב׳ ד׳, ה׳' },
-      explodeOffset: [0, 0.79, 0],
+      explodeOffset: [0, 0.34, 0],
     },
     {
       id: 'yam_water', name: { en: 'Water for the Kohanim', he: 'מים לרחצת הכהנים' },
       measure: { en: '2,000 bath of liquid', he: 'אלפיים בת לח' },
       detail: { en: 'Eruvin distinguishes the liquid measure in Melachim from the heaped dry capacity of three thousand bath in Divrei HaYamim.', he: 'במסכת עירובין מובחנת מידת הלח שבמלכים ממידת היבש הגדושה בת שלושת אלפים בת שבדברי הימים.' },
       citation: { en: 'II Divrei HaYamim 4:5–6 · Eruvin 14b', he: 'דברי הימים ב׳ ד׳, ה׳–ו׳ · עירובין י״ד ע״ב' },
-      explodeOffset: [0, 1.28, 0],
+      explodeOffset: [0, 1.34, 0],
     },
   ],
   bigdei_kehunah: [
@@ -1106,7 +1107,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       measure: { en: 'Pa’amonim & Rimonim', he: 'פעמונים ורימונים' },
       detail: { en: 'Gold bells alternate with pomegranates of blue, purple and scarlet wool around the hem. The sound accompanied the Kohen Gadol as he entered and left.', he: 'פעמוני זהב ורימוני תכלת, ארגמן ותולעת שני לסירוגין בשולי המעיל. קולו נשמע בבוא הכהן הגדול ובצאתו.' },
       citation: { en: 'Shemos 28:31–35', he: 'שמות כ״ח, ל״א–ל״ה' },
-      explodeOffset: [-0.49, 0, -0.23], xrayShell: true,
+      explodeOffset: [-0.49, 0, -0.39], xrayShell: true,
     },
     {
       id: 'linen', name: { en: 'Kesones & Avnet', he: 'כתונת ואבנט' },
@@ -1130,7 +1131,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
         he: 'מניין החוטים השזורים (יומא ע״א ע״ב–ע״ב ע״א; רמב״ם כלי המקדש ח׳–ט׳): שש כפול ששה (כתונת, מכנסיים, מצנפת ובגדי לבן); תכלת כפול שנים עשר (מעיל); עשרים וארבעה חוטים מארבעת המינים ללא זהב (אבנט ופרוכת); עשרים ושמונה חוטים עם פתיל זהב בכל מין (חושן ואפוד). בקעריות שמתחת: חילזון, ארגמן, תולעת שני, פשתן וריקוע זהב.',
       },
       citation: { en: 'Shemos 28:6–39 · Yoma 71b–72a · Klei HaMikdash 8:15–19, 9:3–5', he: 'שמות כ״ח, ו׳–ל״ט · יומא ע״א ע״ב–ע״ב ע״א · כלי המקדש ח׳, ט״ו–י״ט וט׳, ג׳–ה׳' },
-      explodeOffset: [0.45, 0.08, 0.25],
+      explodeOffset: [0.65, 0.08, 0.25],
     },
   ],
   chatzotzros_instruments: [
@@ -1190,7 +1191,7 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
       measure: { en: '4 kav · silver · scoops the coals each day', he: 'ארבעה קבים · כסף · חותה את הגחלים בכל יום' },
       detail: { en: 'On ordinary days the Kohen scooped glowing coals with a silver pan of 4 kav and poured them into the golden pan of 3 kav (Yoma 4:4). It is shown here at half its size. No iron klei shareis were permitted (Rambam Beis HaBechirah 1:18–19).', he: 'בכל יום חתה הכהן גחלים במחתת כסף בת ארבעה קבים ועירה אותן למחתת הזהב בת שלושה קבים (יומא ד׳, ד׳). היא מוצגת כאן בחצי גודלה. אסור לעשות כלי שרת מברזל (רמב״ם בית הבחירה א׳, י״ח–י״ט).' },
       citation: { en: 'Yoma 4:4, 43b–44b · Tamid 5:5 · Beis HaBechirah 1:18–19', he: 'יומא ד׳, ד׳; מ״ג ע״ב–מ״ד ע״ב · תמיד ה׳, ה׳ · בית הבחירה א׳, י״ח–י״ט' },
-      explodeOffset: [-0.46, 0.24, 0.26],
+      explodeOffset: [-0.60, 0.24, 0.26],
     },
     {
       id: 'kaf', name: { en: 'Kaf · incense spoon', he: 'כף הקטורת' },
@@ -1265,7 +1266,7 @@ const PARTS_OF_READING = {
       he: 'יחזקאל מודד מזבח עץ שגובהו שלוש אמות ורוחבו שתי אמות על שתי אמות. בחגיגה כ״ז ע״א הקשו כיצד הוא קרוי עץ והלא מצופה זהב היה, ולכן הזהב הטהור מכסה אותו כאן מכל צדדיו ואין בו עץ גלוי. בפסוק לא נזכרו טבעות ובדים, ואף כאן אינם. הפעילו שקיפות מעטפת לצפייה בליבת העץ.',
     },
     citation: { en: 'Yechezkel 41:22 · Chagigah 27a · Radak & Malbim there', he: 'יחזקאל מ״א, כ״ב · חגיגה כ״ז ע״א · רד״ק ומלבי״ם שם' },
-    explodeOffset: [0, 0, 0.62],
+    explodeOffset: [0, 0, 0],
   },
   yechezkel_core: {
     name: { en: 'Wooden Core', he: 'ליבת העץ' },
@@ -1275,9 +1276,9 @@ const PARTS_OF_READING = {
       he: '«הַמִּזְבֵּחַ עֵץ» (יחזקאל מ״א, כ״ב). העץ הוא הליבה שמתחת לזהב. ריש לקיש למד ממזבח הזהב, שעוביו כעובי דינר זהב ולא שלטה בו האור, שאין אור של גיהינום שולטת בפושעי ישראל (חגיגה כ״ז ע״א).',
     },
     citation: { en: 'Yechezkel 41:22 · Chagigah 27a', he: 'יחזקאל מ״א, כ״ב · חגיגה כ״ז ע״א' },
-    explodeOffset: [0, 0.14, -0.58],
+    explodeOffset: [0, 0, 0],
   },
-  yechezkel_horns: { explodeOffset: [0, 0.52, 0] },
+  yechezkel_horns: { explodeOffset: [0, 0, 0] },
   yechezkel_hearth: {
     measure: { en: '2 × 2 amos golden top · 11 spices', he: 'גג 2 × 2 אמות מזהב · 11 סממני הקטורת' },
     explodeOffset: [0, 0.86, 0],
@@ -3641,11 +3642,13 @@ function buildMizbeachHaZahav(ctx: VesselBuildContext): KliCameraPreset {
   const a = MIZBEACH_HAZAHAV;
   const [w, h, d]: Vec3 = yechezkel ? [CEDAR_ALTAR.size, CEDAR_ALTAR.height, CEDAR_ALTAR.size] : a.size;
 
-  // 1. Outer Gold Overlay (hollow shell so X-Ray & cutaway clearly show the wooden core inside!)
+  // 1. Outer Gold Overlay (hollow shell + sealed golden top Gago per Shemos 30:3 so X-Ray & cutaway show the wood core while zero wood is exposed)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('outer_gold', PARTS_OF_READING.yechezkel_overlay));
     box(g, gold, [0, 0.028, 0], [w, 0.056, d], 0.014);
     frame(g, gold, mid(0.056, h - 0.055), w, d, h - 0.111, 0.044);
+    // Overlaid pure gold roof slab (Gago, Shemos 30:3) seated cleanly below the separate hearth pan & above the wood core
+    box(g, gold, [0, yechezkel ? h - 0.126 : h - 0.076, 0], [w - 0.02, 0.032, d - 0.02], 0.008);
     if (yechezkel) {
       // Two tiers of chased panels, as in the Heichal, with a moulded band between them and a second step on the plinth.
       chasedWalls(g, gold, w, d, 0.35, 1.36);
@@ -4130,18 +4133,35 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { root: hearthRoot, amosGroup: g } = addStaticPart(ctx, infoOf('maarachah_karnos'));
     slab(g, lime, shiftBounds(a.top), 0.023);
-    // Makom HaMa'arachah (BHB 2:8, Middos 3:1), as in the Third House: the 24⅔ × 24⅔ for the fires, with a low kerb of the same stone
-    // and a bed darkened by the soot of the fires, inside the 1-amah walk of the Kohanim and the horns.
+    // Makom HaMa'arachah (BHB 2:7–8, Middos 3:1): the 24⅔ × 24⅔ fire zone inside the 1-amah walk of the Kohanim and horns.
+    // Flush linked whitewashed surface with spatial vertex-color soot darkening (zero unsourced raised kerb; base luminance >= 0.55).
     const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
+    const sootBaseColor = new THREE.Color(lime.color).multiplyScalar(0.88);
     const soot = ctx.finish({
-      color: new THREE.Color(lime.color).multiplyScalar(0.46),
-      roughness: lime.roughness,
+      color: sootBaseColor,
+      map: lime.map ?? null,
+      normalMap: lime.normalMap ?? null,
+      normalScale: lime.normalScale?.clone(),
+      bumpMap: lime.bumpMap ?? null,
+      bumpScale: lime.bumpScale,
+      roughnessMap: lime.roughnessMap ?? null,
+      aoMap: lime.aoMap ?? null,
+      roughness: Math.max(0.86, lime.roughness),
+      vertexColors: true,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    slab(g, soot, { x: [fx0, fx1], y: [a.topY - yOff + 0.004, a.topY - yOff + 0.016], z: [fz0 + zOff, fz1 + zOff] });
-    frame(at(g, [0, 0, zOff]), lime, a.topY - yOff + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
+    soot.name = 'Makom HaMa’arachah soot';
+    if (typeof m.linkClone === 'function') {
+      m.linkClone('altarWhitewash', soot, {
+        preserveColor: true,
+        preserveRoughness: true,
+        onSync: (c, s) => { c.color.copy(s.color).multiplyScalar(0.88); },
+      });
+    }
+    const sootGeo = flushSootHearthGeometry(fx1 - fx0, fz1 - fz0, a.maarachos, a.tapuach, mid(fx0, fx1), mid(fz0, fz1));
+    mesh(g, soot, sootGeo, [mid(fx0, fx1), a.topY - yOff + 0.002, mid(fz0, fz1) + zOff]);
     const shittah = studioShittah();
     const hornShadow = ctx.finish({ color: 0x28211c, roughness: 0.96 });
     const solidHorns = shittah.altarHornsHollow === 'rashi_solid';
@@ -4293,7 +4313,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('kevesh'));
     const rampRoot = at(g, [0, -yOff, zOff]);
-    const { profile, foot, head, width } = KEVESH;
+    const { profile, foot, width } = KEVESH;
     const recess = 0.48;
     const cross = new THREE.Shape(profile.map(([pz, py]) => new THREE.Vector2(pz, py)));
     const extrude = (ex: number, depth: number) => {
@@ -4309,31 +4329,7 @@ function buildMizbeachHaOlah(ctx: VesselBuildContext): KliCameraPreset {
     extrude(-width / 2 + recess, recess);
     box(rampRoot, m.avneiShish, [-7.83, 5.29, 24], [0.54, 0.064, 1], 0.018);
 
-    // Side curbs
-    for (const s of sides) {
-      const cx = s * (width / 2 - 0.072);
-      const rise = head[1] - foot[1];
-      const slopeAngle = Math.atan2(rise, KEVESH.length);
-      const gaps = KEVESH.sideRamps
-        .filter((r) => Math.sign(r.foot[0]) === s)
-        .map((r): [number, number] => [r.foot[2] - 1.15, r.foot[2] + 1.15])
-        .sort((p0, p1) => p0[0] - p1[0]);
-      const spans: [number, number][] = [];
-      let zStart = head[2] + 0.016;
-      const zEnd = foot[2] - 0.016;
-      for (const [g0, g1] of gaps) {
-        if (g0 > zStart + 0.2) spans.push([zStart, Math.min(g0, zEnd)]);
-        zStart = Math.max(zStart, g1);
-      }
-      if (zStart < zEnd - 0.2) spans.push([zStart, zEnd]);
-      for (const [z0, z1] of spans) {
-        const y0 = foot[1] + ((foot[2] - z0) * rise) / KEVESH.length;
-        const y1 = foot[1] + ((foot[2] - z1) * rise) / KEVESH.length;
-        const segLen = Math.hypot(z1 - z0, y0 - y1);
-        const curb = box(rampRoot, lime, [cx, mid(y0, y1) + 0.042, mid(z0, z1)], [0.142, 0.094, segLen], 0.014);
-        curb.rotateX(slopeAngle);
-      }
-    }
+    // Middos 3:3; Rambam, Beis HaBechirah 2:13–14: smooth, flush whitewashed incline with no raised side curbs.
 
     // Two 1-amah auxiliary side ramps (Kevesh HaYesod & Kevesh HaSovev)
     for (const sr of KEVESH.sideRamps) {
@@ -6381,9 +6377,83 @@ export function createKeilimInspector(
       // The view is 42 degrees tall, so the canvas shows 2 tan 21° = 0.77 of the distance. Shift aim to centre the vessel between header and dock.
       target.y += 0.5 * (topCovered - bottomCovered) * 0.77 * offset.length();
     }
+    if (exp > 0 && currentId === 'aron_habris' && !compareId && parts.length > 0) {
+      // Exact projected-box camera fit for the 4.30 m vertical Aron telescoping stack across desktop (1280×800)
+      // and mobile portrait (390×844), working for both Rashi long-pole and Ramban short-pole / flush-lip variants.
+      const savedYaw = vesselPivot.rotation.y;
+      if (savedYaw !== 0) vesselPivot.rotation.y = 0;
+      vesselPivot.updateMatrixWorld(true);
+      const liftY = stageLiftGroup.position.y;
+      const stackBox = new THREE.Box3();
+      const partBox = new THREE.Box3();
+      for (const p of parts) {
+        partBox.setFromObject(p.root);
+        if (partBox.isEmpty()) continue;
+        const [dx, dy, dz] = p.info.explodeOffset;
+        partBox.translate(new THREE.Vector3(
+          primaryOffsetX + dx * exp - p.root.position.x,
+          dy * exp - p.root.position.y - liftY,
+          dz * exp - p.root.position.z,
+        ));
+        stackBox.union(partBox);
+      }
+      if (savedYaw !== 0) {
+        vesselPivot.rotation.y = savedYaw;
+        vesselPivot.updateMatrixWorld(true);
+      }
+      if (!stackBox.isEmpty()) {
+        const stackCenter = stackBox.getCenter(new THREE.Vector3());
+        const stackTarget = base.target.clone().lerp(stackCenter, exp);
+        const baseVec = base.pos.clone().sub(base.target);
+        const baseDist = baseVec.length();
+        const baseDir = baseVec.normalize();
+        const tallDir = new THREE.Vector3(1, 0.2, 0.68).normalize();
+        const viewDir = baseDir.lerp(tallDir, exp).normalize();
+        const worldUp = new THREE.Vector3(0, 1, 0);
+        const camRight = new THREE.Vector3().crossVectors(worldUp, viewDir).normalize();
+        const camUp = new THREE.Vector3().crossVectors(viewDir, camRight).normalize();
+        const fitAspect = effAspect !== undefined && effAspect > 0 ? effAspect : 1.6;
+        const { topFrac } = getViewportMetrics();
+        const widthFrac = portrait ? 0.88 : 0.72;
+        const heightFrac = portrait
+          ? THREE.MathUtils.clamp(openFrac * 0.80, 0.44, 0.60)
+          : THREE.MathUtils.clamp(1 - topFrac - 0.12, 0.58, 0.72);
+        const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(21));
+        const corner = new THREE.Vector3();
+        let reqDist = baseDist;
+        for (const cx of [stackBox.min.x, stackBox.max.x]) {
+          for (const cy of [stackBox.min.y, stackBox.max.y]) {
+            for (const cz of [stackBox.min.z, stackBox.max.z]) {
+              corner.set(cx - stackTarget.x, cy - stackTarget.y, cz - stackTarget.z);
+              const px = Math.abs(corner.dot(camRight));
+              const py = Math.abs(corner.dot(camUp));
+              const pz = corner.dot(viewDir);
+              const dCorner = 1.07 * (pz + Math.max(px / (fitAspect * widthFrac), py / heightFrac) / tanHalfFov);
+              if (dCorner > reqDist) reqDist = dCorner;
+            }
+          }
+        }
+        const fitDist = THREE.MathUtils.clamp(THREE.MathUtils.lerp(baseDist, reqDist, exp), baseDist, 17.4);
+        // On desktop, gently lift aim above stack center so the 4.30 m column sits centered below .ki-header and above .ki-dock.
+        if (!portrait && viewportBottomFraction <= 0.05) {
+          stackTarget.y += exp * 0.5 * Math.max(0, topFrac - 0.07) * 2 * fitDist * tanHalfFov;
+        }
+        const stackRadius = stackBox.getSize(new THREE.Vector3()).length() * 0.5;
+        return {
+          pos: stackTarget.clone().addScaledVector(viewDir, fitDist),
+          target: stackTarget,
+          radius: Math.max(base.radius, stackRadius),
+        };
+      }
+    }
     if (exp > 0) {
       target.y += exp * maxUp * 0.34;
       offset.y += exp * maxUp * 0.12;
+      if (!compareId && (currentId === 'shulchan' || currentId === 'mishkan_bronze_altar')) {
+        const extraZoom = currentId === 'mishkan_bronze_altar' ? 1.16 : 1.12;
+        offset.multiplyScalar(1 + exp * (extraZoom - 1));
+        target.y += exp * (currentId === 'mishkan_bronze_altar' ? 0.36 : 0.28);
+      }
     }
     if (compareId) {
       offset.multiplyScalar(1.45);
@@ -6983,7 +7053,10 @@ export function createKeilimInspector(
       // lowering slightly as Exploded View rises so the top of the stack clears the header pills.
       // At fov = 42 deg, frustum height at distance d is 2 * d * tan(21 deg) ~= 0.7677 * d.
       const shiftFrac = THREE.MathUtils.clamp((viewportBottomFraction - topFrac) * 0.5, 0, 0.24);
-      const explodeCenterDrop = currentExplode > 0 ? 0.28 * getMaxExplodeUp() * currentExplode : 0;
+      // aron_habris already aims at the exact vertical center of its exploded stack in getCameraPreset, so skip extra center drop.
+      const explodeCenterDrop = currentExplode > 0 && currentId !== 'aron_habris'
+        ? 0.28 * getMaxExplodeUp() * currentExplode
+        : 0;
       nextLift = Math.max(0, shiftFrac * 0.7677 * dist - explodeCenterDrop);
     }
     if (Math.abs(stageLiftGroup.position.y - nextLift) > 1e-4) {
