@@ -1281,7 +1281,9 @@ function mountAdmin(): void {
 
 interface TrafficDay {
   day: string;
+  landings: number;
   visits: number;
+  enters: number;
   sessions: number;
   bootMsAvg: number;
   bootSamples: number;
@@ -1297,9 +1299,19 @@ const rankings = {
   avodah: 'Avodah sequences', vessels: 'Top Keilim vessels', shittahPresets: 'Top Shittah presets',
   shittahToggles: 'Shittah controls', sources: 'Top sources', zeroSearches: 'Zero-result searches',
 };
+const BOOT_BUCKET_LABELS: readonly [string, string][] = [
+  ['lt_2s', 'Under 2 s'], ['2_5s', '2–5 s'], ['5_10s', '5–10 s'],
+  ['10_20s', '10–20 s'], ['20s_plus', '20 s+'], ['bg_tab', 'Background tab'],
+];
+const STAY_BUCKET_LABELS: readonly [string, string][] = [
+  ['lt_15s', 'Under 15 s'], ['15_60s', '15–60 s'], ['1_5m', '1–5 min'], ['5m_plus', '5+ min'],
+];
 type Report = {
   ok: boolean;
   daily: TrafficDay[];
+  hourly: Rank[];
+  bootBuckets: Rank[];
+  stayBuckets: Rank[];
   bootMsAvg: number | null;
   storiesStarted: Rank[];
   storiesCompleted: Rank[];
@@ -1320,13 +1332,14 @@ const share = (list: Rank[], keys: string[]) => {
 
 function countTable(title: string, columns: string[], rows: (string | number)[][]): HTMLElement {
   if (!rows.length) return el('p', { class: 'adm-sub' }, 'No activity in this period.');
-  return el('table', { class: 'adm-counts', 'aria-label': title },
-    el('thead', {}, el('tr', {}, ...columns.map(name => el('th', { scope: 'col' }, name)))),
-    el('tbody', {}, ...rows.map(([name, ...numbers]) => el('tr', {},
-      el('th', { scope: 'row' }, el('bdi', {}, String(name))),
-      ...numbers.map(n => el('td', {}, el('bdi', { dir: 'ltr' }, typeof n === 'number' ? formatNumber(n) : n))),
-    ))),
-  );
+  return el('div', { class: 'adm-table-wrap' },
+    el('table', { class: 'adm-counts', 'aria-label': title },
+      el('thead', {}, el('tr', {}, ...columns.map(name => el('th', { scope: 'col' }, name)))),
+      el('tbody', {}, ...rows.map(([name, ...numbers]) => el('tr', {},
+        el('th', { scope: 'row' }, el('bdi', {}, String(name))),
+        ...numbers.map(n => el('td', {}, el('bdi', { dir: 'ltr' }, typeof n === 'number' ? formatNumber(n) : n))),
+      ))),
+    ));
 }
 
 function visitsChart(days: TrafficDay[]): HTMLElement {
@@ -1359,7 +1372,9 @@ function visitsChart(days: TrafficDay[]): HTMLElement {
   const axis = el('div', { class: 'adm-axis', 'aria-hidden': 'true' },
     ...[max, max / 2, 0].map(n => el('span', {}, formatNumber(n))));
   const dates = el('div', { class: 'adm-dates', 'aria-hidden': 'true' },
-    ...[0, Math.floor(days.length / 2), days.length - 1].map(i => el('span', {}, shortDate(days[i].day))));
+    ...(days.length === 1
+      ? [el('span', {}, shortDate(days[0].day))]
+      : [0, Math.floor(days.length / 2), days.length - 1].map(i => el('span', {}, shortDate(days[i].day)))));
   const plot = el('div', { class: 'adm-plot', dir: 'ltr' }, axis, svg, dates);
   return el('section', { class: 'adm-report-card adm-traffic' },
     el('div', { class: 'adm-legend' }, el('h3', {}, 'Daily traffic'),
@@ -1367,9 +1382,85 @@ function visitsChart(days: TrafficDay[]): HTMLElement {
     !days.some(d => d.visits || d.sessions)
       ? el('p', { class: 'adm-sub' }, 'No visits or sessions recorded in this period.') : plot,
     el('details', {}, el('summary', {}, 'Daily counts'),
-      countTable('Traffic by day', ['Date (UTC)', 'Visits', 'Sessions', 'Avg load'],
-        days.map(d => [d.day, d.visits, d.sessions, d.bootSamples ? formatNumber(d.bootMsAvg) + ' ms' : '—']))),
+      countTable('Traffic by day', ['Date (UTC)', 'Landings', '3D Ready', 'Entered', 'Sessions', 'Avg load'],
+        days.map(d => [d.day, d.landings ?? 0, d.visits, d.enters ?? 0, d.sessions, d.bootSamples ? formatNumber(d.bootMsAvg) + ' ms' : '—']))),
   );
+}
+
+function hourlyChart(hours: Rank[]): HTMLElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const slots = Array.from({ length: 24 }, (_, h) => {
+    const key = String(h).padStart(2, '0');
+    return { key, count: hours.find(item => item.key === key)?.count ?? 0 };
+  });
+  const peak = Math.max(2, ...slots.map(s => s.count));
+  const max = Math.ceil(peak / 2) * 2;
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Hourly visits by UTC hour. Exact counts follow in the hourly table.');
+  svg.setAttribute('viewBox', '0 0 240 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  slots.forEach((slot, i) => {
+    const group = document.createElementNS(ns, 'g');
+    const title = document.createElementNS(ns, 'title');
+    title.textContent = `${slot.key}:00 UTC, ${slot.count} visits`;
+    group.append(title);
+    const rect = document.createElementNS(ns, 'rect');
+    const height = slot.count * 100 / max;
+    rect.setAttribute('x', String(i * 10 + 1.5));
+    rect.setAttribute('y', String(100 - height));
+    rect.setAttribute('height', String(height));
+    rect.setAttribute('width', '7');
+    rect.setAttribute('class', 'adm-visits');
+    group.append(rect);
+    svg.append(group);
+  });
+  const axis = el('div', { class: 'adm-axis', 'aria-hidden': 'true' },
+    ...[max, max / 2, 0].map(n => el('span', {}, formatNumber(n))));
+  const labels = el('div', { class: 'adm-dates', 'aria-hidden': 'true' },
+    ...['00:00', '06:00', '12:00', '18:00', '23:00'].map(label => el('span', {}, label)));
+  const plot = el('div', { class: 'adm-plot', dir: 'ltr' }, axis, svg, labels);
+  return el('section', { class: 'adm-report-card adm-traffic' },
+    el('div', { class: 'adm-legend' }, el('h3', {}, 'Hourly visits (UTC)'),
+      el('span', { class: 'adm-visits' }, 'Visits')),
+    !slots.some(s => s.count > 0)
+      ? el('p', { class: 'adm-sub' }, 'No hourly visit counts recorded in this period.') : plot,
+    el('details', {}, el('summary', {}, 'Hourly counts'),
+      countTable('Visits by UTC hour', ['Hour (UTC)', 'Visits'],
+        slots.map(s => [`${s.key}:00`, s.count]))),
+  );
+}
+
+function orderedBucketCard(title: string, spec: readonly [string, string][], list: Rank[]): HTMLElement {
+  const byKey = new Map(list.map(r => [r.key, r.count]));
+  const total = spec.reduce((sum, [key]) => sum + (byKey.get(key) ?? 0), 0);
+  const rows: (string | number)[][] = total
+    ? spec.map(([key, label]) => {
+        const count = byKey.get(key) ?? 0;
+        return [label, count, Math.round(100 * count / total) + '%'];
+      })
+    : [];
+  return el('section', { class: 'adm-report-card' }, el('h3', {}, title),
+    countTable(title, ['Bucket', 'Count', 'Share'], rows));
+}
+
+function entryFunnelCard(days: TrafficDay[]): HTMLElement {
+  const landings = days.reduce((n, r) => n + (r.landings ?? 0), 0);
+  const visits = days.reduce((n, r) => n + r.visits, 0);
+  const enters = days.reduce((n, r) => n + (r.enters ?? 0), 0);
+  const sessions = days.reduce((n, r) => n + r.sessions, 0);
+  const base = landings > 0 ? landings : visits;
+  const pct = (n: number) => (base > 0 ? Math.round(100 * n / base) + '%' : '—');
+  const rows: (string | number)[][] = base > 0
+    ? [
+        ['Page landings', landings, landings > 0 ? '100%' : '—'],
+        ['3D first frame ready', visits, pct(visits)],
+        ['Entered 3D viewer', enters, pct(enters)],
+        ['Unique tab sessions', sessions, pct(sessions)],
+      ]
+    : [];
+  return el('section', { class: 'adm-report-card' }, el('h3', {}, 'Welcome → 3D funnel'),
+    countTable('Welcome to 3D conversion funnel', ['Stage', 'Count', 'Rate'], rows));
 }
 
 const labelOf = (key: string) => key.replaceAll('_', ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -1393,14 +1484,20 @@ function engagementCard(title: string, starts: Rank[], finishes: Rank[], steps?:
 }
 
 function reportContent(data: Report): HTMLElement[] {
-  const total = (key: 'visits' | 'sessions' | 'bootErrors' | 'webglLost') =>
-    formatNumber(data.daily.reduce((n, row) => n + row[key], 0));
+  const total = (key: 'landings' | 'visits' | 'enters' | 'sessions' | 'bootErrors' | 'webglLost') =>
+    formatNumber(data.daily.reduce((n, row) => n + (row[key] ?? 0), 0));
   const stats = el('section', { class: 'adm-stats adm-kpis', 'aria-label': 'Usage totals' },
-    statCard('Visits', total('visits')), statCard('Tab sessions', total('sessions')),
+    statCard('Visits (3D ready)', total('visits')), statCard('Tab sessions', total('sessions')),
     statCard('Avg. first frame', data.bootMsAvg == null ? '—' : formatNumber(data.bootMsAvg) + ' ms'),
     statCard('WebGPU share', share(data.renderers, ['webgpu'])),
     statCard('Mobile share', share(data.devices, ['phone', 'tablet'])),
     statCard('Boot errors / WebGL losses', total('bootErrors') + ' / ' + total('webglLost')));
+  const charts = el('div', { class: 'adm-report-grid adm-engagement' },
+    visitsChart(data.daily), hourlyChart(data.hourly ?? []));
+  const health = el('div', { class: 'adm-report-grid' },
+    entryFunnelCard(data.daily),
+    orderedBucketCard('Load speed (foreground)', BOOT_BUCKET_LABELS, data.bootBuckets ?? []),
+    orderedBucketCard('Time on site', STAY_BUCKET_LABELS, data.stayBuckets ?? []));
   const engagement = el('div', { class: 'adm-report-grid adm-engagement' },
     engagementCard('Stories', data.storiesStarted, data.storiesCompleted),
     engagementCard('Playthrough drop-off', data.playthroughStarts, data.playthroughCompleted, data.playthroughSteps));
@@ -1417,11 +1514,12 @@ function reportContent(data: Report): HTMLElement[] {
     return el('section', { class: 'adm-report-card' }, el('h3', {}, rankings[field]),
       countTable(rankings[field], [field === 'utms' ? 'Source / medium / campaign' : 'Name', 'Count'], rows));
   });
-  return [stats, visitsChart(data.daily), engagement, el('div', { class: 'adm-report-grid' }, ...cards)];
+  return [stats, charts, health, engagement, el('div', { class: 'adm-report-grid' }, ...cards)];
 }
 
 function analyticsPanel() {
   const range = el('select', { class: 'adm-select', dir: 'ltr', 'aria-label': 'Date range' },
+    el('option', { value: '1' }, 'Today (UTC)'),
     ...[7, 30, 90].map(n => el('option', { value: String(n) }, n + ' days')));
   range.value = '30';
   const download = el('a', { class: 'adm-link-btn', download: '' }, 'Export CSV');

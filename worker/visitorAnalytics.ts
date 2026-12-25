@@ -7,10 +7,11 @@ import { TEMPLE_ERA_IDS } from '../src/data/eraLayout';
 
 const dayMs = 86_400_000;
 const utc = (time: number) => new Date(time).toISOString().slice(0, 10);
-type Summary = 'visit' | 'session' | 'boot_ms' | 'boot_err' | 'webgl_lost';
+type Summary = 'landing' | 'visit' | 'enter' | 'session' | 'boot_ms' | 'boot_err' | 'webgl_lost';
 const breakdown = {
-  country: 'countries', referrer: 'referrers', utm: 'utms', lang: 'languages', device: 'devices',
-  renderer: 'renderers', tier: 'tiers', era: 'eras', story_start: 'storiesStarted', story_done: 'storiesCompleted',
+  country: 'countries', hour: 'hourly', referrer: 'referrers', utm: 'utms', lang: 'languages', device: 'devices',
+  renderer: 'renderers', tier: 'tiers', boot_bucket: 'bootBuckets', stay: 'stayBuckets', era: 'eras',
+  story_start: 'storiesStarted', story_done: 'storiesCompleted',
   playthrough_start: 'playthroughStarts', playthrough_step: 'playthroughSteps', playthrough_done: 'playthroughCompleted',
   avodah: 'avodah', vessel: 'vessels', shittah_preset: 'shittahPresets', shittah_toggle: 'shittahToggles',
   source: 'sources', mode: 'modes', search_zero: 'zeroSearches',
@@ -38,6 +39,8 @@ const allowed: Record<string, ReadonlySet<string>> = {
   device: ids('phone tablet desktop'),
   renderer: ids('webgpu webgl2 blood'),
   tier: ids('ultra_low low medium high ultra'),
+  boot_bucket: ids('lt_2s 2_5s 5_10s 10_20s 20s_plus bg_tab'),
+  stay: ids('lt_15s 15_60s 1_5m 5m_plus'),
   mode: ids('walk explore film'),
   era: new Set(TEMPLE_ERA_IDS),
   source: SOURCE_IDS,
@@ -68,7 +71,7 @@ const allowed: Record<string, ReadonlySet<string>> = {
 };
 
 export function metricKey(kind: string, raw: unknown): string {
-  if (!Object.hasOwn(breakdown, kind) || kind === 'country') return '';
+  if (!Object.hasOwn(breakdown, kind) || kind === 'country' || kind === 'hour') return '';
   const key = visitorKey(kind, raw);
   if (capped.has(kind)) return key;
   if (kind === 'playthrough_step') {
@@ -80,8 +83,12 @@ export function metricKey(kind: string, raw: unknown): string {
 
 interface Counter { kind: string; key: string; count: number; sumMs: number }
 
-function rollup(events: unknown[], country: string) {
+const singletons = new Set(['landing', 'visit', 'enter', 'session', 'boot_ms', 'boot_bucket', 'stay']);
+
+function rollup(events: unknown[], country: string, now: number) {
   const rows = new Map<string, Counter>();
+  const seenSingletons = new Set<string>();
+  const utcHour = String(new Date(now).getUTCHours()).padStart(2, '0');
   function add(kind: string, key: string, ms = 0) {
     const id = kind + ':' + key;
     const row = rows.get(id) ?? { kind, key, count: 0, sumMs: 0 };
@@ -93,16 +100,26 @@ function rollup(events: unknown[], country: string) {
     if (typeof event !== 'object' || !event) continue;
     const { kind, key, ms } = event as Record<string, unknown>;
     if (typeof kind !== 'string') continue;
-    // One page load can contribute only one visit, session and first-frame sample.
-    if ((kind === 'visit' || kind === 'session' || kind === 'boot_ms') && rows.has(kind + ':all')) continue;
+    // One page load can contribute only one landing, visit, enter, session, boot sample/bucket and stay bucket.
+    if (singletons.has(kind) && seenSingletons.has(kind)) continue;
     if (kind === 'boot_ms') {
-      if (typeof ms === 'number' && Number.isInteger(ms) && ms > 0 && ms <= 600_000) add(kind, 'all', ms);
-    } else if (kind === 'visit' || kind === 'session' || kind === 'boot_err' || kind === 'webgl_lost') {
+      if (typeof ms === 'number' && Number.isInteger(ms) && ms > 0 && ms <= 600_000) {
+        seenSingletons.add(kind);
+        add(kind, 'all', ms);
+      }
+    } else if (kind === 'landing' || kind === 'visit' || kind === 'enter' || kind === 'session' || kind === 'boot_err' || kind === 'webgl_lost') {
+      if (singletons.has(kind)) seenSingletons.add(kind);
       add(kind, 'all');
-      if (kind === 'visit' && country) add('country', country);
+      if (kind === 'visit') {
+        if (country) add('country', country);
+        add('hour', utcHour);
+      }
     } else {
       const safe = metricKey(kind, key);
-      if (safe) add(kind, safe);
+      if (safe) {
+        if (singletons.has(kind)) seenSingletons.add(kind);
+        add(kind, safe);
+      }
     }
   }
   return [...rows.values()];
@@ -167,7 +184,7 @@ async function collect(request: Request, env: Env, readBody: ReadBody, ctx?: Con
   const site = request.headers.get('Sec-Fetch-Site');
   if (!db || request.method !== 'POST' || (site !== null && site !== 'same-origin')
       || (origin === null ? site !== 'same-origin' : origin !== new URL(request.url).origin)
-      || request.headers.get('Sec-GPC') === '1' || request.headers.get('DNT') === '1') return;
+      || request.headers.get('DNT') === '1') return;
   const mime = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
   if (mime !== 'application/json' && mime !== 'text/plain') return;
   const data = JSON.parse(await readBody(request, 4096));
@@ -175,8 +192,8 @@ async function collect(request: Request, env: Env, readBody: ReadBody, ctx?: Con
   if (!Array.isArray(events) || events.length < 1 || events.length > 25) return;
   const code = (request as Request & { cf?: { country?: string } }).cf?.country;
   const country = code && countries.has(code.toLowerCase()) ? code.toLowerCase() : '';
-  const rows = rollup(events, country);
   const now = Date.now();
+  const rows = rollup(events, country, now);
   if (!rows.length || !withinBudget(now)) return;
   // Read the bounded body before returning. Only the database work outlives the request.
   const task = store(db, env, now, rows).catch(() => {});
@@ -220,14 +237,16 @@ export async function analyticsRows(db: D1Database, days: number) {
 }
 
 export function analyticsReport({ rows, dates }: Awaited<ReturnType<typeof analyticsRows>>) {
-  const daily = dates.map(day => ({ day, visits: 0, sessions: 0, bootMsAvg: 0, bootSamples: 0, bootErrors: 0, webglLost: 0 }));
+  const daily = dates.map(day => ({ day, landings: 0, visits: 0, enters: 0, sessions: 0, bootMsAvg: 0, bootSamples: 0, bootErrors: 0, webglLost: 0 }));
   const byDay = new Map(daily.map(item => [item.day, item]));
   const totals = new Map<string, Map<string, number>>();
   let bootMs = 0, bootSamples = 0;
   for (const { day, kind, key, count, sumMs } of rows) {
     const item = byDay.get(day)!;
     switch (kind) {
+      case 'landing': item.landings += count; break;
       case 'visit': item.visits += count; break;
+      case 'enter': item.enters += count; break;
       case 'session': item.sessions += count; break;
       case 'boot_err': item.bootErrors += count; break;
       case 'webgl_lost': item.webglLost += count; break;
@@ -245,13 +264,20 @@ export function analyticsReport({ rows, dates }: Awaited<ReturnType<typeof analy
     }
   }
   const ranked = Object.fromEntries(Object.entries(breakdown).map(([kind, name]) => {
+    if (kind === 'hour') {
+      const byHour = totals.get('hour');
+      return [name, Array.from({ length: 24 }, (_, h) => {
+        const key = String(h).padStart(2, '0');
+        return { key, count: byHour?.get(key) ?? 0 };
+      })];
+    }
     // Restore the catalogue's word boundaries for display while storage stays lowercase.
     const entries = Array.from(totals.get(kind) ?? [], ([key, count]) => ({
       key: kind === 'shittah_toggle' ? opinionIds.get(key) ?? key : key, count,
     }));
     entries.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
     // Keep complete pairs and funnels in the same response, even for less common journeys.
-    return [name, kind.startsWith('playthrough_') || kind.startsWith('story_') ? entries : entries.slice(0, 20)];
+    return [name, kind.startsWith('playthrough_') || kind.startsWith('story_') || kind === 'boot_bucket' || kind === 'stay' ? entries : entries.slice(0, 20)];
   }));
   return { days: dates.length, daily, bootMsAvg: bootSamples ? Math.round(bootMs / bootSamples) : null, ...ranked };
 }

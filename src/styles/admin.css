@@ -733,6 +733,11 @@ body {
 }
 .adm-report details { margin: 10px 0 -8px; }
 .adm-report details[open] { margin-bottom: 0; }
+.adm-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .adm-counts {
   width: 100%;
   border-collapse: collapse;

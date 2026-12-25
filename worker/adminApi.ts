@@ -568,7 +568,7 @@ export async function handleAdminUsersApi(
 
   if (request.method === 'GET' && (url.pathname === '/api/admin/analytics' || url.pathname === '/api/admin/analytics/export.csv')) {
     const range = url.searchParams.get('days') ?? '30';
-    if (!['7', '30', '90'].includes(range)) return deps.json({ ok: false, error: 'invalid_days' }, 400, headers);
+    if (!['1', '7', '30', '90'].includes(range)) return deps.json({ ok: false, error: 'invalid_days' }, 400, headers);
     try {
       const data = await analyticsRows(db, Number(range));
       if (!url.pathname.endsWith('.csv')) return deps.json({ ok: true, ...analyticsReport(data) }, 200, headers);
