@@ -213,8 +213,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'R’ Yossé (Zeva’him 59b–60a) apprend de l’autel intérieur que la hauteur est le double de la longueur, soit dix coudées. Les trois coudées du verset se mesurent à partir du bord du Karkov. Rachi rapporte les deux avis.',
   ],
   kiyorSpigots: [
-    'Ben Katin équipa le Kiyor de douze robinets en bronze (Dadim) pour douze Kohanim simultanément, et construisit le treuil en bois (Moukhni) pour l’immerger pendant la nuit.',
-    'Avant l’innovation de Ben Katin, le Kiyor en bronze ne comptait que deux robinets et ne possédait pas de roue d’immersion nocturne.',
+    'Ben Katin équipa le Kiyor de douze robinets en bronze (Dadim) pour douze Kohanim simultanément, et fabriqua la Moukhni afin que son eau reste apte durant la nuit (choisissez ci-dessous roue ou réservoir).',
+    'Avant l’innovation de Ben Katin, le Kiyor en bronze ne comptait que deux robinets et ne possédait pas de dispositif Moukhni nocturne.',
   ],
   menorahHeight: [
     'La Ménora mesure dix-huit téfa’him (trois coudées entières) de haut depuis ses pieds jusqu’au rebord de ses sept lampes d’or.',

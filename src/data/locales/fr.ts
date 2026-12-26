@@ -964,8 +964,8 @@ export const LOCALE_FR: LocalePack = {
       ],
     },
     kiyorSpigots: {
-      title: 'Robinets du Kiyor et roue Moukhni de Ben Katin',
-      options: ['Ben Katin · 12 robinets et roue Moukhni', 'Kiyor d’origine · 2 robinets sans Moukhni'],
+      title: 'Robinets du Kiyor et Moukhni de Ben Katin',
+      options: ['Ben Katin · 12 robinets et Moukhni', 'Kiyor d’origine · 2 robinets sans Moukhni'],
     },
     menorahHeight: {
       title: 'Hauteur de la Ménora (18 vs 17+ téfa‘him)',

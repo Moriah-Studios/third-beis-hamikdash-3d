@@ -219,8 +219,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'R. Yosé (Zevajim 59b–60a) aprende del altar interior que la altura es el doble del largo, diez amot. Las tres amot del versículo se miden desde el borde del Karkov hacia arriba. Rashi trae ambas opiniones.',
   ],
   kiyorSpigots: [
-    'Ben Katín amplió el Kiyor a doce grifos de bronce (Dadim) para doce Kohanim a la vez, y construyó el torno de madera Mujní para sumergirlo durante la noche.',
-    'Antes de la innovación de Ben Katín, el Kiyor de bronce tenía dos grifos y carecía de rueda de sumersión nocturna.',
+    'Ben Katín amplió el Kiyor a doce grifos de bronce (Dadim) para doce Kohanim a la vez, y construyó la Mujní para conservar su agua apta durante la noche (elija abajo entre rueda o depósito).',
+    'Antes de la innovación de Ben Katín, el Kiyor de bronce tenía dos grifos y carecía de mecanismo Mujní nocturno.',
   ],
   menorahHeight: [
     'La Menorah mide dieciocho tefajim (tres amot completas) de alto desde sus pies hasta el borde de sus siete lámparas doradas.',

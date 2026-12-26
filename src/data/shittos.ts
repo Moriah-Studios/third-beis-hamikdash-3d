@@ -1204,13 +1204,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-16, 10, 23], target: [-24, 5.7, 16], fov: 46 },
     en: {
       title: 'Kiyor Spigots & Ben Katin’s Muchni',
-      optionA: choice('Ben Katin · 12 spigots & Muchni wheel', 'Ben Katin expanded the Kiyor to twelve bronze spigots (Dadim) for twelve Kohanim at once, and built the wooden Muchni winch to submerge it overnight.', 'Mishnah Yoma 3:10 · Mishnah Tamid 1:4 · Rambam, Hilchos Beis HaBechirah 3:18 · Bi’as HaMikdash 5:14'),
-      optionB: choice('Original Kiyor · 2 spigots, no Muchni', 'Before Ben Katin’s innovation, the bronze Kiyor carried two spigots and had no overnight submersion wheel.', 'Mishnah Yoma 3:10 · Bavli Yoma 37a'),
+      optionA: choice('Ben Katin · 12 spigots & Muchni', 'Ben Katin expanded the Kiyor to twelve bronze spigots (Dadim) for twelve Kohanim at once, and built the Muchni to keep its water fit overnight (choose pulley wheel or holding reservoir below).', 'Mishnah Yoma 3:10 · Mishnah Tamid 1:4 · Rambam, Hilchos Beis HaBechirah 3:18 · Bi’as HaMikdash 5:14'),
+      optionB: choice('Original Kiyor · 2 spigots, no Muchni', 'Before Ben Katin’s innovation, the bronze Kiyor carried two spigots and had no overnight Muchni mechanism.', 'Mishnah Yoma 3:10 · Bavli Yoma 37a'),
     },
     he: {
       title: 'דדי הכיור והמוכני של בן קטין',
-      optionA: choice('בן קטין · שנים עשר דדים ומוכני', 'בן קטין עשה שנים עשר דדים לכיור כדי שיקדשו בו שנים עשר כהנים כאחת, והתקין מוכני להשקיעו בלילה.', 'משנה יומא ג, י · משנה תמיד א, ד · רמב״ם הלכות בית הבחירה ג, יח · ביאת המקדש ה, יד'),
-      optionB: choice('הכיור המקורי · שני דדים ללא מוכני', 'קודם תקנת בן קטין היו לכיור שני דדים בלבד ולא היה לו גלגל מוכני.', 'משנה יומא ג, י · בבלי יומא לז ע״א'),
+      optionA: choice('בן קטין · שנים עשר דדים ומוכני', 'בן קטין עשה שנים עשר דדים לכיור כדי שיקדשו בו שנים עשר כהנים כאחת, והתקין מוכני לשמור שמימיו לא ייפסלו בלינה (ניתן לבחור להלן גלגל או מכל).', 'משנה יומא ג, י · משנה תמיד א, ד · רמב״ם הלכות בית הבחירה ג, יח · ביאת המקדש ה, יד'),
+      optionB: choice('הכיור המקורי · שני דדים ללא מוכני', 'קודם תקנת בן קטין היו לכיור שני דדים בלבד ולא היה לו מוכני.', 'משנה יומא ג, י · בבלי יומא לז ע״א'),
     },
   },
   {

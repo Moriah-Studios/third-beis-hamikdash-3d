@@ -334,7 +334,7 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     r_yose_10: { en: '10 amos high per R’ Yose & Rashi (Karkov ledge at 6 amos)', he: 'גובה עשר אמות כרבי יוסי ורש״י (כרכוב בגובה שש אמות)' },
   },
   kiyorSpigots: {
-    ben_katin_12: { en: '12 bronze spigots & Ben Katin’s Muchni wheel', he: 'שנים עשר דדי נחושת וגלגל מוכני של בן קטין' },
+    ben_katin_12: { en: '12 bronze spigots & Ben Katin’s Muchni', he: 'שנים עשר דדי נחושת ומוכני של בן קטין' },
     original_2: { en: '2 original bronze spigots without Muchni', he: 'שני דדי נחושת מקוריים ללא מוכני' },
   },
   menorahHeight: {

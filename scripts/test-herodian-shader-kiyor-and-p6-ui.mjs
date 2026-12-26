@@ -22,6 +22,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as THREE from 'three';
+import * as TWG from 'three/webgpu';
 import { createServer } from 'vite';
 import { withServer } from './render-stills.mjs';
 
@@ -97,24 +98,79 @@ async function runModuleChecks() {
     assert.ok(!fakeShader.fragmentShader.includes('vec2 tri = 1.0 - abs(fract('), 'M5: GLSL grain UV must be non-mirrored to preserve tangent-space normal handedness');
     assert.ok(fakeShader.fragmentShader.includes('vec2(0.130 / 3.7, 0.055 / 1.14)'), 'M5: GLSL grain gradient scale must match [0.24..0.76]/4=0.130 and [0.28..0.72]/8=0.055');
 
-    // M3 + M4 + M5 WebGPU TSL parity: single evaluation per fragment, low-tier active <= 0.01 early-out, non-mirrored UV & procedural fallback.
+    // M3 + M4 + M5 WebGPU TSL parity: single evaluation per fragment, low-tier hActive <= 0.01 early-out,
+    // zero WGSL reserved keyword `active`, non-mirrored UV, procedural fallback, and +1.00 tangent alignment with applyBoxUV.
     const tslSrc = readFileSync('src/materials/tslShaders.ts', 'utf8');
-    assert.ok(tslSrc.includes('fn herodianAshlarEval(') && tslSrc.includes('if (active <= 0.01)'), 'M3: TSL must use single-eval herodianAshlarEval with immediate active <= 0.01 bypass');
-    assert.equal((tslSrc.match(/herodianAshlarEval\(/g) || []).length, 2, 'M3: herodianAshlarEval must appear exactly once in definition and once in createMacroStandardMaterial (single evaluation)');
+    assert.ok(tslSrc.includes('fn herodianAshlarEval(') && tslSrc.includes('if (hActive <= 0.01)'), 'M3: TSL must use single-eval herodianAshlarEval with immediate hActive <= 0.01 bypass');
+    assert.ok(!/fn\s+herodianAshlarEval\s*\([^)]*\bactive\s*:/.test(tslSrc), 'M3 (High): WGSL must NEVER declare reserved keyword parameter `active`');
+    assert.equal((tslSrc.match(/herodianAshlarEval\(/g) || []).length, 2, 'M3: herodianAshlarEval must appear exactly once in definition and once in createMacroStandardMaterial');
     assert.ok(!tslSrc.includes('herodianAshlarMetrics(') && !tslSrc.includes('herodianAshlarColorMod(') && !tslSrc.includes('herodianAshlarRelief('), 'M3: legacy 4x split WGSL wrappers must be removed');
     assert.ok(tslSrc.includes('vec2(0.130 / 3.7, 0.055 / 1.14)') && !tslSrc.includes('let tri = vec2f(1.0) - abs(fract('), 'M5: TSL grain UV must match non-mirrored GLSL UV and exact 0.130/0.055 gradient scale');
+    assert.ok(fakeShader.fragmentShader.includes('vec3(tbWorldN.z, 0.0, -tbWorldN.x)') && fakeShader.fragmentShader.includes('cross(tbWorldN, tbHWallT)'), 'M5: GLSL wall tangent must match applyBoxUV right-handed frame (+1.00)');
+    assert.ok(tslSrc.includes('vec3(hWallN.z, float(0), hWallN.x.negate())') && tslSrc.includes('cross(hWallN, hWallT)'), 'M5: TSL wall tangent must match applyBoxUV right-handed frame (+1.00)');
 
-    // Verify WebGPU TSL parity (0 fallbacks, node material with colorNode, normalNode, roughnessNode).
+    // M5 mathematical proof on real applyBoxUV rendered triangles across all 4 cardinal wall faces:
+    // dot(grainTangent, boxUvTangent) === +1.00 and dot(grainBitangent, boxUvBitangent) === +1.00!
+    {
+      const box = texturesMod.applyBoxUV(new THREE.BoxGeometry(10, 6, 10), texturesMod.TILE_METERS.jerusalemLimestone);
+      const pos = box.getAttribute('position');
+      const uvAttr = box.getAttribute('uv');
+      const seenNormals = new Set();
+      const [p0, p1, p2, e1, e2, n] = Array.from({ length: 6 }, () => new THREE.Vector3());
+      for (let i = 0; i < pos.count; i += 3) {
+        p0.fromBufferAttribute(pos, i);
+        p1.fromBufferAttribute(pos, i + 1);
+        p2.fromBufferAttribute(pos, i + 2);
+        e1.subVectors(p1, p0);
+        e2.subVectors(p2, p0);
+        n.crossVectors(e1, e2).normalize();
+        if (Math.abs(n.y) > 0.5) continue; // vertical walls only
+        const du1 = uvAttr.getX(i + 1) - uvAttr.getX(i);
+        const dv1 = uvAttr.getY(i + 1) - uvAttr.getY(i);
+        const du2 = uvAttr.getX(i + 2) - uvAttr.getX(i);
+        const dv2 = uvAttr.getY(i + 2) - uvAttr.getY(i);
+        const det = du1 * dv2 - dv1 * du2;
+        assert.ok(Math.abs(det) > 1e-8, 'vertical wall triangle must have non-degenerate UV');
+        const boxT = new THREE.Vector3().addScaledVector(e1, dv2 / det).addScaledVector(e2, -dv1 / det).normalize();
+        const boxB = new THREE.Vector3().addScaledVector(e1, -du2 / det).addScaledVector(e2, du1 / det).normalize();
+        const shaderT = new THREE.Vector3(n.z, 0, -n.x).normalize();
+        const shaderB = new THREE.Vector3().crossVectors(n, shaderT).normalize();
+        const dotT = shaderT.dot(boxT);
+        const dotB = shaderB.dot(boxB);
+        assert.ok(Math.abs(dotT - 1.0) < 1e-5, `M5: wall normal (${n.x},${n.y},${n.z}) grain tangent dot must be +1.00, got ${dotT}`);
+        assert.ok(Math.abs(dotB - 1.0) < 1e-5, `M5: wall normal (${n.x},${n.y},${n.z}) grain bitangent dot must be +1.00, got ${dotB}`);
+        seenNormals.add(`${Math.round(n.x)},${Math.round(n.z)}`);
+      }
+      assert.equal(seenNormals.size, 4, 'M5: must verify all 4 cardinal walls (South, North, East, West)');
+      box.dispose();
+    }
+
+    // Verify WebGPU TSL parity (0 fallbacks) AND compile real WGSL via WGSLNodeBuilder to prove:
+    //  - 0 reserved WGSL `active` parameter
+    //  - EXACTLY 1 runtime call to `herodianAshlarEval(` per fragment (total occurrences = 2: 1 def + 1 call)
     const bridge = tslMod.createTslSceneBridge({ skyUniforms: {} });
     const testMesh = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 1), hooked);
-    const upgradedGroup = new THREE.Group();
-    upgradedGroup.add(testMesh);
-    bridge.upgradeObject(upgradedGroup);
+    const upgradedScene = new THREE.Scene();
+    upgradedScene.add(testMesh);
+    bridge.upgradeObject(upgradedScene);
     const tslMat = testMesh.material;
     assert.ok(tslMat && tslMat !== hooked, 'upgradeObject must upgrade tb-herodian-ashlar into a TSL node material');
     assert.ok(!tslMat.userData?.tslFallback, 'WebGPU TSL Herodian upgrade must incur 0 tslFallback');
     assert.equal(bridge.upgradedCount, 1, 'TSL bridge must register the upgraded Herodian material');
     assert.ok(tslMat.colorNode && tslMat.normalNode && tslMat.roughnessNode, 'TSL Herodian material must attach colorNode, normalNode, and roughnessNode');
+    {
+      const stubRenderer = new TWG.WebGPURenderer({ canvas: { width: 64, height: 64, style: {}, addEventListener() {}, removeEventListener() {} } });
+      stubRenderer._bindings = { getSharedBindGroup: (g) => g };
+      const wgslBuilder = stubRenderer.backend.createNodeBuilder(testMesh, stubRenderer);
+      wgslBuilder.camera = new THREE.PerspectiveCamera();
+      wgslBuilder.scene = upgradedScene;
+      wgslBuilder.build();
+      const emittedWgsl = wgslBuilder.fragmentShader;
+      assert.ok(!/fn\s+herodianAshlarEval\s*\([^)]*\bactive\s*:/.test(emittedWgsl), 'M3 (High): emitted WGSL must not contain reserved keyword `active`');
+      const wgslOcc = (emittedWgsl.match(/herodianAshlarEval\s*\(/g) || []).length;
+      assert.equal(wgslOcc, 2, `M3: emitted WGSL must have exactly 1 def + 1 single call to herodianAshlarEval (expected 2 occurrences, got ${wgslOcc})`);
+      assert.ok(emittedWgsl.includes('tbHFwSY = clamp( fwidth( tbHWorldSY )'), 'M3: emitted WGSL must evaluate fwidth(tbHWorldSY) in uniform control flow');
+    }
     baseStone.dispose();
     testMesh.geometry.dispose();
     bridge.dispose();
@@ -268,12 +324,37 @@ async function runModuleChecks() {
     }
     dummyBronze.dispose();
 
+    // M2: kiyorSpigots 12-spigot labels & titles must stay mechanism-neutral across all 6 languages
+    // so selecting rambam_holding_tank never contradicts the spigots chip with "wheel" wording!
+    const spigotsCtrl = shittosMod.SHITTAH_CONTROLS.find((c) => c.key === 'kiyorSpigots');
+    assert.ok(spigotsCtrl, 'kiyorSpigots control must exist');
+    const wheelWordRe = /\b(wheel|winch|rueda|torno|roue|treuil|колесо|ворот)\b|ראָד|גלגל/i;
+    assert.ok(!wheelWordRe.test(spigotsCtrl.en.title + ' ' + spigotsCtrl.en.optionA.label), `M2: EN kiyorSpigots must stay mechanism-neutral: ${spigotsCtrl.en.optionA.label}`);
+    assert.ok(!wheelWordRe.test(spigotsCtrl.he.title + ' ' + spigotsCtrl.he.optionA.label), `M2: HE kiyorSpigots must stay mechanism-neutral: ${spigotsCtrl.he.optionA.label}`);
+    checkPureHebrew(spigotsCtrl.he.optionA.label + spigotsCtrl.he.optionA.description + spigotsCtrl.he.optionB.description, 'shittos.he.kiyorSpigots');
+    const spigotsDiff = diffMod.diffShittahOptions(
+      { ...defaultsMod.DEFAULT_SHITTAH, kiyorSpigots: 'ben_katin_12' },
+      { ...defaultsMod.DEFAULT_SHITTAH, kiyorSpigots: 'original_2' },
+      'rambam_yechezkel',
+      'malbim',
+    ).rows.find((d) => d.key === 'kiyorSpigots');
+    assert.ok(spigotsDiff && !wheelWordRe.test(spigotsDiff.deltaEn + ' ' + spigotsDiff.deltaHe), `M2: shittahDiff kiyorSpigots must stay mechanism-neutral: ${spigotsDiff?.deltaEn}`);
+    for (const [lng, title, optA] of [
+      ['es', locales.es.LOCALE_ES.shittahControls.kiyorSpigots.title, locales.es.LOCALE_ES.shittahControls.kiyorSpigots.options.ben_katin_12],
+      ['fr', locales.fr.LOCALE_FR.shittahControls.kiyorSpigots.title, locales.fr.LOCALE_FR.shittahControls.kiyorSpigots.options[0]],
+      ['ru', locales.ru.LOCALE_RU.shittahControls.kiyorSpigots.title, locales.ru.LOCALE_RU.shittahControls.kiyorSpigots.options.ben_katin_12],
+      ['yi', locales.yi.LOCALE_YI.shittahControls.kiyorSpigots.title, locales.yi.LOCALE_YI.shittahControls.kiyorSpigots.options[0]],
+    ]) {
+      assert.ok(!wheelWordRe.test(title + ' ' + optA), `M2: ${lng} kiyorSpigots must stay mechanism-neutral: ${title} / ${optA}`);
+      if (lng === 'yi') checkPureHebrew(title + optA + locales.yiData.YI_SHITTAH_SUMMARIES.kiyorSpigots.join(''), 'yi.kiyorSpigots');
+    }
+
     // L1 + M2 + M7: Load Kiyor directly via createKeilimInspector (NO optional skip!) and assert unconditionally on
     // `loaded.kli` and `loaded.parts` across pedestal readings, Rambam holding reservoir, and legacy canonicalization.
     const studioInspector = inspectorMod.createKeilimInspector(mats, { localClippingEnabled: false });
     try {
-      // 1. Default open_box_tosafos + rashi_wheel
-      inspectorMod.setKeilimStudioShittah({ ...defaultsMod.DEFAULT_SHITTAH, kiyorPedestalShape: 'open_box_tosafos', kiyorSpigots: 'ben_katin_12', kiyorMuchni: 'rashi_wheel' });
+      // 1. Default open_box_tosafos + rashi_winch_wheel
+      inspectorMod.setKeilimStudioShittah({ ...defaultsMod.DEFAULT_SHITTAH, kiyorPedestalShape: 'open_box_tosafos', kiyorSpigots: 'ben_katin_12', kiyorMuchni: 'rashi_winch_wheel' });
       const loadedBox = studioInspector.load('kiyor');
       const kanoBox = loadedBox.parts.find((p) => p.id === 'kano');
       const basinCard = loadedBox.parts.find((p) => p.id === 'kiyor_basin');
@@ -282,7 +363,7 @@ async function runModuleChecks() {
       assert.ok(!/Catchment|trough|ניקוז/i.test(kanoBox.name.en + kanoBox.detail.en + kanoBox.name.he + kanoBox.detail.he), 'L1: Studio kano card must not mention Catchment Ring / marble trough');
       assert.ok(/Open-Topped Box/i.test(kanoBox.name.en) && /Tosafos/i.test(kanoBox.detail.en) && /illustrative/i.test(kanoBox.detail.en), 'L1: Studio kano card must show Open-Topped Box, cite Tosafos, and label illustrative');
       assert.ok(/illustrative/i.test(basinCard.detail.en), 'L1: Studio kiyor_basin card must carry main-card illustrative qualification');
-      assert.ok(/Pulley Wheel/i.test(wheelCard.name.en), 'L1: rashi_wheel reading must show Pulley Wheel part metadata');
+      assert.ok(/Pulley Wheel/i.test(wheelCard.name.en), 'L1: rashi_winch_wheel reading must show Pulley Wheel part metadata');
       checkPureHebrew(kanoBox.name.he + kanoBox.detail.he + kanoBox.citation.he, 'studio.kano.box.he');
       checkPureHebrew(basinCard.name.he + basinCard.detail.he + basinCard.citation.he, 'studio.kiyor_basin.he');
 
@@ -870,7 +951,7 @@ async function runBrowserChecks({ mount, levels }) {
           }, lng);
           await page.waitForFunction(({ targetLang, exp }) => {
             const kano = document.querySelector('[data-ki-part-card="kano"]')?.textContent || '';
-            return new RegExp(exp, 'i').test(kano) && (document.documentElement.lang === targetLang || true);
+            return new RegExp(exp, 'i').test(kano) && document.documentElement.lang === targetLang;
           }, { targetLang: lng, exp: expectKano.source });
           const locDom = await page.evaluate(() => ({
             measure: document.querySelector('.ki-measure-pill')?.textContent || '',
@@ -892,6 +973,90 @@ async function runBrowserChecks({ mount, levels }) {
       console.log('  PASS  Pointer-aware copy (narrow mouse, wide touch, convertible live switch, minimap) and live 3D visual checks!');
     } finally {
       await browser.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // 3C. Real Chromium WebGPU Pipeline Validation on `existing-platform-stone [TSL]` (M3 High + Medium!)
+    //     Proves WGSL compiles & renders cleanly on Chromium WebGPU with 0 shader/pipeline/GPU validation errors!
+    // -----------------------------------------------------------------------
+    console.log('5/5 Live Chromium WebGPU validation: Bayis Shlishi + existing-herodian-walls (`herodianAshlarEval`)...');
+    const gpuBrowser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
+      args: [
+        '--disable-dev-shm-usage',
+        '--enable-unsafe-swiftshader',
+        '--enable-unsafe-webgpu',
+        '--use-angle=vulkan',
+        '--disable-gpu-watchdog',
+        '--enable-features=Vulkan',
+        '--use-vulkan=swiftshader',
+        '--disable-gpu-sandbox',
+      ],
+    });
+    const gpuErrors = [];
+    try {
+      const page = await gpuBrowser.newPage({ viewport: { width: 256, height: 144 }, deviceScaleFactor: 1 });
+      page.setDefaultTimeout(180_000);
+      page.on('pageerror', (err) => gpuErrors.push(`webgpu [pageerror]: ${err.message}`));
+      page.on('console', (msg) => {
+        if (msg.type() === 'error' || /WGSL|GPUValidation|\[Invalid|uncaptured|reserved keyword/i.test(msg.text())) {
+          gpuErrors.push(`webgpu [console]: ${msg.text().slice(0, 800)}`);
+        }
+      });
+      await page.addInitScript(() => {
+        const list = (window.__gpuValidationErrors = []);
+        if (typeof GPUAdapter !== 'undefined' && GPUAdapter.prototype?.requestDevice) {
+          const orig = GPUAdapter.prototype.requestDevice;
+          GPUAdapter.prototype.requestDevice = async function (...args) {
+            const dev = await orig.apply(this, args);
+            dev.addEventListener('uncapturederror', ({ error }) => list.push(error.message));
+            void dev.lost.then(({ reason, message }) => list.push(`Device lost (${reason}): ${message}`));
+            return dev;
+          };
+        }
+      });
+      await page.goto(`${url}?renderer=webgpu&force_sw_webgpu=1&era=bayis_shlishi&quality=high&hud=hidden&deterministic=1&autoplay=0&lang=en`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
+      const kotelMidX = (mount.robinson[0] + mount.wilson[0]) * 0.5;
+      const kotelMidZ = (mount.robinson[1] + mount.wilson[1]) * 0.5;
+      const kotelY = levels.barclaySill + 4.5;
+      const webgpuCheck = await page.evaluate(async ({ wx, wz, wy }) => {
+        const app = window.__TEMPLE_APP__;
+        await app.ready;
+        const report = await app.getGpuReport();
+        await app.setExistingPlatform(true);
+        app.setSolarHour(15.4);
+        app.setCamera([wx - 16, wy + 2.2, wz + 11], [wx, wy + 4.8, wz - 6], 46);
+        const { renderer, scene } = app.debugProfileScene();
+        for (let i = 0; i < 2; i++) {
+          await app.renderFrame();
+          if (renderer.backend?.device?.queue?.onSubmittedWorkDone) {
+            await renderer.backend.device.queue.onSubmittedWorkDone();
+          }
+          await new Promise((r) => requestAnimationFrame(r));
+        }
+        const walls = scene.getObjectByName('existing-herodian-walls');
+        const pre = scene.getObjectByName('existing-preherodian-east-wall');
+        return {
+          backend: report.activeBackend,
+          fallback: report.fallbackReason ?? null,
+          wallsMatName: walls?.material?.name || '',
+          wallsFallback: Boolean(walls?.material?.userData?.tslFallback),
+          preMatName: pre?.material?.name || '',
+          deviceErrors: window.__gpuValidationErrors || [],
+        };
+      }, { wx: kotelMidX, wz: kotelMidZ, wy: kotelY });
+      assert.equal(webgpuCheck.backend, 'webgpu', `M3: expected real WebGPU backend, got ${webgpuCheck.backend} (${webgpuCheck.fallback})`);
+      assert.ok(webgpuCheck.wallsMatName.includes('[TSL]'), `M3: existing-herodian-walls must render with TSL material on WebGPU, got ${webgpuCheck.wallsMatName}`);
+      assert.equal(webgpuCheck.wallsFallback, false, 'M3: existing-herodian-walls must incur 0 tslFallback on WebGPU');
+      assert.ok(webgpuCheck.preMatName.includes('existing-preherodian-stone'), `M6: pre-Herodian wall must render on WebGPU, got ${webgpuCheck.preMatName}`);
+      assert.deepEqual(webgpuCheck.deviceErrors, [], `M3 (High): WebGPU GPUValidation/WGSL errors on existing-platform-stone:\n${webgpuCheck.deviceErrors.join('\n')}`);
+      assert.deepEqual(gpuErrors, [], `M3 (High): WebGPU console/page errors:\n${gpuErrors.join('\n')}`);
+      await page.close();
+      console.log('  PASS  Live Chromium WebGPU rendered existing-herodian-walls (`herodianAshlarEval`) with 0 WGSL/GPUValidation errors!');
+    } finally {
+      await gpuBrowser.close();
     }
 
     assert.deepEqual(errors, [], `Uncaught errors during live browser checks:\n${errors.join('\n')}`);

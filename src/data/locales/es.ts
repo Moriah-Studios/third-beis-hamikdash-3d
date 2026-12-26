@@ -1069,9 +1069,9 @@ export const LOCALE_ES = {
       },
     },
     kiyorSpigots: {
-      title: 'Grifos del Kiyor y rueda Mujní de Ben Katín',
+      title: 'Grifos del Kiyor y la Mujní de Ben Katín',
       options: {
-        ben_katin_12: 'Ben Katín · 12 grifos y rueda Mujní',
+        ben_katin_12: 'Ben Katín · 12 grifos y Mujní',
         original_2: 'Kiyor original · 2 grifos sin Mujní',
       },
     },

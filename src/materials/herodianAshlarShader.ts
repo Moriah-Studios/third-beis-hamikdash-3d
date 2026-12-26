@@ -293,10 +293,12 @@ export function addHerodianDraftedAshlar(material: THREE.MeshStandardMaterial): 
     // Evaluate Herodian block + joint-free interior grain UV immediately after `tbCamDist` is computed.
     const herodianEvalHeader = /* glsl */ `
       float tbCamDist = length(tbCamVec);
-      vec3 tbHWallT = vec3(-tbWorldN.z, 0.0, tbWorldN.x);
+      // Right-handed wall tangent matching applyBoxUV (+u = cross(UP, N) = (N.z, 0, -N.x); +v = cross(N, T) = +Y)
+      // so dot(grainTangent, boxUvTangent) == +1.00 across all 4 cardinal walls (South, North, East, West).
+      vec3 tbHWallT = vec3(tbWorldN.z, 0.0, -tbWorldN.x);
       float tbHTLen = length(tbHWallT);
       tbHWallT = tbHTLen > 1e-4 ? tbHWallT / tbHTLen : vec3(1.0, 0.0, 0.0);
-      vec3 tbHWallB = normalize(cross(tbHWallT, tbWorldN));
+      vec3 tbHWallB = normalize(cross(tbWorldN, tbHWallT));
       float tbHS = dot(vTbMacro.xz, tbHWallT.xz);
       float tbHY = vTbMacro.y;
       vec2 tbHWorldSY = vec2(tbHS, tbHY);

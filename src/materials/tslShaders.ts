@@ -399,8 +399,9 @@ struct TbHerodianOut {
   procCol: vec3f,
   procRough: f32,
 }
-fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> TbHerodianOut {
+fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f) -> TbHerodianOut {
   var res: TbHerodianOut;
+  let wob = (tbNoise2(vec2f(s, y) * 1.35) - 0.5) * 0.008;
   let yRel = y - (${HP.yOrigin.toFixed(3)});
   let bandIdx = floor(yRel / ${HP.bandHeight.toFixed(3)});
   let yInBand = yRel - bandIdx * ${HP.bandHeight.toFixed(3)};
@@ -572,10 +573,10 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> TbH
 }
 `);
 
-// Single-evaluation WebGPU ashlar node (1x per fragment via shared .toVar() mat4x4f, with instant active <= 0.01 bypass on low tier).
+// Single-evaluation WebGPU ashlar node (1x per fragment via shared .toVar() mat4x4f, with instant hActive <= 0.01 bypass on low tier).
 const herodianAshlarEval = wgslFn<Record<string, Node>>(/* wgsl */ `
-fn herodianAshlarEval(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f, active: f32) -> mat4x4f {
-  if (active <= 0.01) {
+fn herodianAshlarEval(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, hActive: f32) -> mat4x4f {
+  if (hActive <= 0.01) {
     return mat4x4f(
       vec4f(0.5, 0.5, 1.0, 0.0),
       vec4f(1.0, 1.0, 1.0, 0.0),
@@ -583,7 +584,7 @@ fn herodianAshlarEval(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f, act
       vec4f(0.79, 0.68, 0.48, 0.85)
     );
   }
-  let h = tbEvalHerodianW(s, y, fwSY, wob, lattice);
+  let h = tbEvalHerodianW(s, y, fwSY, lattice);
   let lift = 1.0 + h.margin * ${HP.marginLift.toFixed(3)} + h.chisel;
   return mat4x4f(
     vec4f(h.grainUv.x, h.grainUv.y, h.ao, h.joint),
@@ -2055,42 +2056,44 @@ export function createTslSceneBridge(options: {
     const stoneAt = stones ? uv().mul(place.xy).add(place.zw) : null;
     const stone = stoneAt && stoneMove(stoneAt, lattice, plain);
     // Optional Herodian drafted-margin ashlar wall coordinates & single-evaluation packed mat4x4f (medium+ tiers; zero loop cost on low tier).
+    // Right-handed wall tangent matching applyBoxUV (+u = cross(UP, N) = (N.z, 0, -N.x); +v = cross(N, T) = +Y)
+    // so dot(grainTangent, boxUvTangent) == +1.00 across all 4 cardinal walls.
     const hWallN = normalWorldGeometry;
-    const hWallTRaw = vec3(hWallN.z.negate(), float(0), hWallN.x);
+    const hWallTRaw = vec3(hWallN.z, float(0), hWallN.x.negate());
     const hWallTLen = length(hWallTRaw);
     const hWallT = select(hWallTLen.greaterThan(1e-4), hWallTRaw.div(max(hWallTLen, float(1e-4))), vec3(1, 0, 0));
-    const hWallB = normalize(cross(hWallT, hWallN));
+    const hWallB = normalize(cross(hWallN, hWallT));
     const hS = dot(positionWorld.xz, hWallT.xz);
     const hY = positionWorld.y;
-    const hWorldSY = vec2(hS, hY);
-    const hFwSY = clamp(fwidth(hWorldSY), vec2(1e-4), vec2(0.45));
+    const hWorldSY = vec2(hS, hY).toVar('tbHWorldSY');
+    const hFwSY = clamp(fwidth(hWorldSY), vec2(1e-4), vec2(0.45)).toVar('tbHFwSY');
     // Exact crop gradient scale: [0.24..0.76] / 4 cols = 0.130 over 3.7 m mean width; [0.28..0.72] / 8 rows = 0.055 over 1.14 m mean course height.
     const hGrainScale = vec2(0.130 / 3.7, 0.055 / 1.14);
-    const hGrainDx = clamp(dFdx(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12));
-    const hGrainDy = clamp(dFdy(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12));
-    const hWob = sampleNoise2(hWorldSY.mul(1.35)).sub(0.5).mul(0.008);
+    const hGrainDx = clamp(dFdx(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12)).toVar('tbHGrainDx');
+    const hGrainDy = clamp(dFdy(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12)).toVar('tbHGrainDy');
     const hActive = herodianAshlar
-      ? float(1).sub(smoothstep(0.42, 0.76, abs(hWallN.y))).mul(step(0.5, groundDetailNode)).toVar()
+      ? float(1).sub(smoothstep(0.42, 0.76, abs(hWallN.y))).mul(step(0.5, groundDetailNode)).toVar('tbHActive')
       : float(0);
+    const hUseWall = herodianAshlar ? step(0.5, hActive).toVar('tbHUseWall') : float(0);
     const hEval = herodianAshlar
-      ? (herodianAshlarEval({ s: hS, y: hY, fwSY: hFwSY, wob: hWob, lattice, active: hActive }) as Node<'mat4'>).toVar()
+      ? (herodianAshlarEval({ s: hS, y: hY, fwSY: hFwSY, lattice, hActive }) as Node<'mat4'>).toVar('tbHEval')
       : null;
     const hMetrics = hEval ? hEval.mul(vec4(1, 0, 0, 0)) : null;
     const hColMod = hEval ? hEval.mul(vec4(0, 1, 0, 0)) : null;
     const hRel = hEval ? hEval.mul(vec4(0, 0, 1, 0)) : null;
     const hProc = hEval ? hEval.mul(vec4(0, 0, 0, 1)) : null;
-    const hProcFallback = hEval ? hActive.mul(select(lattice.x.greaterThan(0.5), float(0), float(1))) : float(0);
+    const hProcFallback = hEval ? hActive.mul(float(1).sub(step(0.5, lattice.x))) : float(0);
     const atStone = <T extends 'vec3' | 'vec4' | 'float'>(node: Node<T>): Node<T> => (stone
       ? context(node, {
         getUV: () => {
           const baseUv = uv().add(stone.move.div(place.xy));
-          return hMetrics ? select(hActive.greaterThan(0.5), hMetrics.xy, baseUv) : baseUv;
+          return hMetrics ? mix(baseUv, hMetrics.xy, hUseWall) : baseUv;
         },
         getTextureGradient: () => {
           const rawDx = dFdx(uv());
           const rawDy = dFdy(uv());
           return hMetrics
-            ? [select(hActive.greaterThan(0.5), hGrainDx, rawDx), select(hActive.greaterThan(0.5), hGrainDy, rawDy)]
+            ? [mix(rawDx, hGrainDx, hUseWall), mix(rawDy, hGrainDy, hUseWall)]
             : [rawDx, rawDy];
         },
       }) as unknown as Node<T>
