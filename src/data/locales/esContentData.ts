@@ -219,8 +219,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'R. Yosé (Zevajim 59b–60a) aprende del altar interior que la altura es el doble del largo, diez amot. Las tres amot del versículo se miden desde el borde del Karkov hacia arriba. Rashi trae ambas opiniones.',
   ],
   kiyorSpigots: [
-    'Ben Katín amplió el Kiyor a doce grifos de bronce (Dadim) para doce Kohanim a la vez, y construyó el torno de madera Mujní para sumergirlo durante la noche.',
-    'Antes de la innovación de Ben Katín, el Kiyor de bronce tenía dos grifos y carecía de rueda de sumersión nocturna.',
+    'Ben Katín amplió el Kiyor a doce grifos de bronce (Dadim) para doce Kohanim a la vez, y construyó la Mujní para conservar su agua apta durante la noche (elija abajo entre rueda o depósito).',
+    'Antes de la innovación de Ben Katín, el Kiyor de bronce tenía dos grifos y carecía de mecanismo Mujní nocturno.',
   ],
   menorahHeight: [
     'La Menorah mide dieciocho tefajim (tres amot completas) de alto desde sus pies hasta el borde de sus siete lámparas doradas.',
@@ -414,9 +414,8 @@ export const ES_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Según el Rambam y el Aruj HaShulján HaAtid (Tamid 3:9), la Even HaMaalot era un pedestal monolítico compacto adosado directamente al trípode de la Menorá.',
   ],
   kiyorPedestalShape: [
-    'Según Tiféret Israel (Shemot 30:18; Yomá 3:10), la base (Kano) del Kiyor presentaba una forma acampanada de trompeta que le daba firmeza.',
-    'Según el Netziv (HaEmek Davar sobre Shemot 30:18), la base del Kiyor era una columna cilíndrica recta de cobre sobre la que descansaba la pila.',
-    'Según el Malbim sobre Shemot 30:18, la base tenía forma de campana invertida con un reborde colector para recoger el agua que goteaba.',
+    'Primera lectura de Tosafot (Zevajim 22a, citado por el Malbim sobre Shemot 30:18): una base hueca de bronce en forma de caja abierta por arriba que sostiene el Kiyor sobre el pavimento. El perfil exacto y las dimensiones son ilustrativos.',
+    'Segunda lectura recogida en Tosafot (Zevajim 22a, citado por el Malbim sobre Shemot 30:18): una base hueca de bronce semejante a una vasija invertida con el fondo abierto para asentar el Kiyor, sin reborde colector adicional. El perfil exacto y las dimensiones son ilustrativos.',
   ],
   mishkanMasachPattern: [
     'Según el Malbim sobre Shemot 27:16, la cortina Masaj a la entrada del atrio del Mishkán lucía motivos geométricos bordados a aguja (Maasé Rokem).',

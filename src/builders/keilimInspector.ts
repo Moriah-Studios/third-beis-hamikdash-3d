@@ -30,6 +30,7 @@ import {
   type Vec3,
 } from '../data/dimensions';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue, type ShittahOptions } from '../data/shittos';
+import { canonicalizeShittah } from '../data/shittahDefaults';
 import { CEDAR_ALTAR } from '../specs/shittos';
 import type { MaterialLibrary } from '../materials/textures';
 import {
@@ -62,6 +63,7 @@ import {
   hearthPlate,
   kaporesCheruv,
   kiyorPedestal,
+  normalizeKiyorPedestal,
   lampLinenMaterial,
   lampOilMaterial,
   loafGeometry,
@@ -419,16 +421,16 @@ export const INSPECTABLE_KEILIM: readonly InspectableKliMeta[] = [
       he: 'כיור נחושת ממראות הצובאות עם 12 דדים וגלגל המוכני של בן קטין',
     },
     measure: {
-      en: 'Basin 4 × 2 amos · 192 × 96 cm · Wheel 3½ amos (1:1 scale)',
-      he: 'אגן 4 × 2 אמות · 192 × 96 ס״מ · גלגל 3.5 אמות (קנה מידה מלא)',
+      en: 'Illustrative · Basin ~4 × 2 amos · Wheel 3½ amos (1:1 scale)',
+      he: 'להמחשה · אגן כ־4 × 2 אמות · גלגל 3.5 אמות (קנה מידה מלא)',
     },
     summary: {
-      en: 'Between the Ulam and Outer Altar, twelve bronze spouts allowed twelve Kohanim to sanctify hands and feet simultaneously, while the Muchni, a mechanism that was not itself holy, kept its water fit overnight (Beis HaBechirah 3:18). It is shown here as Ben Katin’s wheel and well.',
-      he: 'בין האולם ולמזבח, שנים עשר דדי נחושת איפשרו לשנים עשר כהנים לקדש ידיהם ורגליהם כאחד, והמוכני, שלא היה קודש, שמר שלא ייפסלו מימיו בלינה (בית הבחירה ג׳, י״ח). כאן הוא מוצג כגלגל ובור של בן קטין.',
+      en: 'Between the Ulam and Outer Altar, twelve bronze spouts allowed twelve Kohanim to sanctify hands and feet simultaneously, while the Muchni, a mechanism that was not itself holy, kept its water fit overnight (Beis HaBechirah 3:18). The Torah specifies the bronze basin and stand without prescribing dimensions or ornament; pedestal options follow the two readings in Tosafos (Zevachim 22a), and exact contours are illustrative.',
+      he: 'בין האולם ולמזבח, שנים עשר דדי נחושת איפשרו לשנים עשר כהנים לקדש ידיהם ורגליהם כאחד, והמוכני, שלא היה קודש, שמר שלא ייפסלו מימיו בלינה (בית הבחירה ג׳, י״ח). התורה מצווה על הכיור וכנו מבלי לפרש מידות או עיטור; אפשרויות הכן עוקבות אחר שני הפירושים בתוספות (זבחים כ״ב ע״א), והמתאר המדויק להמחשה.',
     },
     citation: {
-      en: 'Shemos 30:18–21, 38:8 · Yoma 3:10, 37a · Beis HaBechirah 3:18',
-      he: 'שמות ל׳, י״ח–כ״א; ל״ח, ח׳ · יומא ג׳, י׳; ל״ז ע״א · הלכות בית הבחירה ג׳, י״ח',
+      en: 'Shemos 30:18–21, 38:8 · Tosafos, Zevachim 22a · Yoma 3:10, 37a · Beis HaBechirah 3:18',
+      he: 'שמות ל׳, י״ח–כ״א; ל״ח, ח׳ · תוספות זבחים כ״ב ע״א · יומא ג׳, י׳; ל״ז ע״א · הלכות בית הבחירה ג׳, י״ח',
     },
   },
   {
@@ -920,22 +922,22 @@ const PARTS_BY_KLI: Readonly<Record<BaseKliId, readonly KliPartInfo[]>> = {
   kiyor: [
     {
       id: 'kano',
-      name: { en: 'Bronze Pedestal (Kano) & Catchment Ring', he: 'כן הכיור ואגן הניקוז' },
-      measure: { en: '3 across × 1 high amos · 144 × 48 cm', he: 'קוטר 3 אמות × גובה אמה · 144 × 48 ס״מ' },
+      name: { en: 'Bronze Pedestal (Kano · Open-Topped Box)', he: 'כן הכיור (תיבה פתוחה מלמעלה)' },
+      measure: { en: 'Illustrative · ~2.3 × 2.3 × 1 amah (~110 × 48 cm)', he: 'להמחשה · כ־2.3 × 2.3 × 1 אמה (כ־110 × 48 ס״מ)' },
       detail: {
-        en: 'Turned copper-bronze stand anchoring the heavy basin firmly between the Ulam and Outer Altar, ringed by a dressed marble trough that caught sanctified wash-water.',
-        he: 'כן נחושת מעוצב הנושא את הכיור בין האולם למזבח, מוקף באגן שיש הקולט את מי הקידוש.',
+        en: 'Bronze stand (Ken) supporting the Kiyor between the Ulam and Outer Altar (Shemos 30:18; Middos 3:6). Following the first reading in Tosafos (Zevachim 22a, cited by Malbim on Shemos 30:18), it is shown as a hollow open-topped bronze box stand; Tosafos also records a second reading shaped like an overturned hollow pot with its bottom opened (selectable in Shittos). Because the primary sources do not specify exact proportions or surface ornament, this profile and its dimensions are illustrative.',
+        he: 'כן הנחושת הנושא את הכיור בין האולם למזבח (שמות ל׳, י״ח; מידות ג׳, ו׳). לפי הפירוש הראשון בתוספות (זבחים כ״ב ע״א, והובא במלבי״ם על שמות ל׳, י״ח) הוא מוצג כתיבת נחושת חלולה הפתוחה מלמעלה; בתוספות מובא גם פירוש שני כקדירה הפוכה ששוליה פתוחים (ניתן לבחירה בשיטות). מאחר שהמקורות אינם מפרטים מידות מדויקות או עיטור, הצורה והמידות כאן הן להמחשה בלבד.',
       },
-      citation: { en: 'Shemos 30:18, 38:8 · Middos 3:6', he: 'שמות ל׳, י״ח; ל״ח, ח׳ · מידות ג׳, ו׳' },
+      citation: { en: 'Shemos 30:18, 38:8 · Tosafos, Zevachim 22a · Malbim on Shemos 30:18 · Middos 3:6', he: 'שמות ל׳, י״ח; ל״ח, ח׳ · תוספות זבחים כ״ב ע״א · מלבי״ם על שמות ל׳, י״ח · מידות ג׳, ו׳' },
       explodeOffset: [0, 0, 0],
     },
     {
       id: 'kiyor_basin',
       name: { en: 'Copper Laver Basin & Living Water', he: 'אגן הכיור מן המראות ומי הקידוש' },
-      measure: { en: '4 diameter × 2 high amos · 192 × 96 cm', he: 'קוטר 4 אמות × גובה 2 אמות · 192 × 96 ס״מ' },
+      measure: { en: 'Illustrative · ~4 diameter × 2 high amos (~192 × 96 cm)', he: 'להמחשה · קוטר כ־4 אמות × גובה כ־2 אמות (כ־192 × 96 ס״מ)' },
       detail: {
-        en: 'Forged from the polished copper mirrors of the righteous women (Mar’os HaTzov’os, Shemos 38:8). Toggle X-Ray Shell to see the clear water reservoir glistening inside the ribbed copper vessel.',
-        he: 'עשוי ממראות הנחושת של הנשים הצדקניות (מראות הצובאות, שמות ל״ח, ח׳). הפעילו שקיפות מעטפת לראות את המים שבתוכו.',
+        en: 'Forged from the polished copper mirrors of the righteous women (Mar’os HaTzov’os, Shemos 38:8) for Kohanim to sanctify hands and feet (Shemos 30:18–21). The Torah commands the basin and stand without prescribing dimensions, contour, or surface ornament, so the bowl proportions and mirror-plate motif shown here are illustrative. Toggle X-Ray Shell to inspect the clear water reservoir inside.',
+        he: 'עשוי ממראות הנחושת של הנשים הצדקניות (מראות הצובאות, שמות ל״ח, ח׳) לקידוש ידיים ורגליים (שמות ל׳, י״ח–כ״א). התורה מצווה על הכיור וכנו מבלי לפרש מידות, מתאר או עיטורים, ולכן מידות האגן ועיטור לוחיות המראות כאן הם להמחשה בלבד. הפעילו שקיפות מעטפת לראות את המים שבתוכו.',
       },
       citation: { en: 'Shemos 30:18–21, 38:8 · Rashi Shemos 38:8', he: 'שמות ל׳, י״ח–כ״א; ל״ח, ח׳ · רש״י שמות ל״ח, ח׳' },
       explodeOffset: [0, 0.52, 0],
@@ -1297,6 +1299,15 @@ const PARTS_OF_READING = {
     measure: { en: '2 × 2 amos golden top · 11 spices', he: 'גג 2 × 2 אמות מזהב · 11 סממני הקטורת' },
     explodeOffset: [0, 0.86, 0],
   },
+  kano_overturned_pot: {
+    name: { en: 'Bronze Pedestal (Kano · Overturned Hollow Pot)', he: 'כן הכיור (קדירה הפוכה ששוליה פתוחים)' },
+    measure: { en: 'Illustrative · Ø ~2.9 × 1 amah (~138 × 48 cm)', he: 'להמחשה · קוטר כ־2.9 × גובה אמה (כ־138 × 48 ס״מ)' },
+    detail: {
+      en: 'Second reading reported in Tosafos (Zevachim 22a, cited by Malbim on Shemos 30:18): a hollow bronze stand shaped like an overturned pot with its bottom opened to seat the Kiyor basin, with no extra liquid-catching rim. Tosafos’s first reading describes an open-topped box stand (selectable in Shittos). Exact profile and dimensions are illustrative.',
+      he: 'פירוש שני בתוספות (זבחים כ״ב ע״א, והובא במלבי״ם על שמות ל׳, י״ח): כן נחושת חלול כמין קדירה הפוכה ששוליה פתוחים להושיב עליהם את הכיור, ללא שפת קליטה נוספת למים. הפירוש הראשון בתוספות מתאר תיבה פתוחה מלמעלה (ניתן לבחירה בשיטות). הצורה המדויקת והמידות להמחשה בלבד.',
+    },
+    citation: { en: 'Shemos 30:18, 38:8 · Tosafos, Zevachim 22a · Malbim on Shemos 30:18 · Middos 3:6', he: 'שמות ל׳, י״ח; ל״ח, ח׳ · תוספות זבחים כ״ב ע״א · מלבי״ם על שמות ל׳, י״ח · מידות ג׳, ו׳' },
+  },
   two_dadim: {
     name: { en: 'Two Original Spouts (Dadim)', he: 'שני הדדים הראשונים' },
     measure: { en: '2 bronze spigots · before Ben Katin', he: '2 ברזי נחושת · קודם תקנת בן קטין' },
@@ -1305,6 +1316,15 @@ const PARTS_OF_READING = {
       he: 'לא היו לכיור אלא שני דדים, עד שעשה לו בן קטין שנים עשר. הוא עשה גם את המוכני, ולכן הכיור הראשון עומד כאן בלעדיו (משנה יומא ג׳, י׳; יומא ל״ז ע״א).',
     },
     citation: { en: 'Shemos 30:18–21 · Mishnah Yoma 3:10 · Yoma 37a', he: 'שמות ל׳, י״ח–כ״א · משנה יומא ג׳, י׳ · יומא ל״ז ע״א' },
+  },
+  muchni_holding_tank: {
+    name: { en: 'Ben Katin’s Holding Reservoir (Muchni · Rambam)', he: 'מכל המוכני של בן קטין (שיטת הרמב״ם)' },
+    measure: { en: 'Illustrative · Non-sacred (chulin) stone & bronze tank + feed pipe', he: 'להמחשה · מכל אבן ונחושת של חול וצינור הזנה' },
+    detail: {
+      en: 'Following the Rambam (Beis HaBechirah 3:18; Peirush HaMishnayos Yoma 3:10; Bi’as HaMikdash 5:14), Ben Katin’s Muchni was an adjacent non-sacred (chulin) water reservoir supplying the Kiyor so its water would not become unfit overnight (linah). Rashi (Yoma 37a) describes a pulley wheel lowering the Kiyor into a cistern (selectable in Shittos). Exact reservoir shape and pipe fittings are illustrative.',
+      he: 'לפי שיטת הרמב״ם (הלכות בית הבחירה ג׳, י״ח; פירוש המשניות יומא ג׳, י׳; ביאת המקדש ה׳, י״ד), המוכני של בן קטין היה מכל מים של חול הסמוך לכיור ומזין אותו כדי שלא ייפסלו מימיו בלינה. רש״י (יומא ל״ז ע״א) מפרש גלגל המשקיע את הכיור בבור מים (ניתן לבחירה בשיטות). צורת המכל והצינור להמחשה בלבד.',
+    },
+    citation: { en: 'Yoma 3:10, 37a · Beis HaBechirah 3:18 · Peirush HaMishnayos Yoma 3:10 · Bi’as HaMikdash 5:14', he: 'יומא ג׳, י׳; ל״ז ע״א · הלכות בית הבחירה ג׳, י״ח · פירוש המשניות יומא ג׳, י׳ · הלכות ביאת המקדש ה׳, י״ד' },
   },
   eight_strings: {
     measure: { en: '9 to unlimited · 8 strings · wood soundbox', he: '9 ומעלה ללא הגבלה · שמונה נימים' },
@@ -1362,10 +1382,24 @@ const CARD_OF_READING = {
   two_dadim: {
     title: { en: 'Kiyor & Kano · Before Ben Katin', he: 'הכיור וכנו' },
     subtitle: { en: 'Copper laver forged from the mirrors of the Tzov’os with its two original spouts', he: 'כיור נחושת ממראות הצובאות עם שני דדיו הראשונים' },
-    measure: { en: 'Basin 4 × 2 amos · 192 × 96 cm (1:1 scale)', he: 'אגן 4 × 2 אמות · 192 × 96 ס״מ (קנה מידה מלא)' },
+    measure: { en: 'Illustrative · Basin ~4 × 2 amos (1:1 scale)', he: 'להמחשה · אגן כ־4 × 2 אמות (קנה מידה מלא)' },
     summary: {
       en: 'The Kiyor between the Ulam and the Outer Altar, as it was before Ben Katin. It had only two spouts. He made twelve for it, and the Muchni that kept its water from becoming unfit overnight.',
       he: 'הכיור שבין האולם ולמזבח, כפי שהיה קודם בן קטין. לא היו לו אלא שני דדים. בן קטין עשה לו שנים עשר, ואף את המוכני שלא יהיו מימיו נפסלים בלינה.',
+    },
+  },
+  rambam_holding_tank: {
+    subtitle: {
+      en: 'Copper laver with 12 spouts & Ben Katin’s non-sacred holding reservoir (Rambam)',
+      he: 'כיור נחושת עם 12 דדים ומכל המוכני של בן קטין (שיטת הרמב״ם)',
+    },
+    measure: {
+      en: 'Illustrative · Basin ~4 × 2 amos · Adjacent holding reservoir (1:1 scale)',
+      he: 'להמחשה · אגן כ־4 × 2 אמות · מכל מים סמוך (קנה מידה מלא)',
+    },
+    summary: {
+      en: 'Between the Ulam and Outer Altar, twelve bronze spouts allowed twelve Kohanim to sanctify hands and feet simultaneously. Following the Rambam (Beis HaBechirah 3:18; Peirush HaMishnayos Yoma 3:10), Ben Katin’s Muchni is shown as an adjacent non-sacred (chulin) holding reservoir feeding the Kiyor so its water stayed fit overnight. Pedestal options follow Tosafos (Zevachim 22a), and exact contours are illustrative.',
+      he: 'בין האולם ולמזבח, שנים עשר דדי נחושת איפשרו לשנים עשר כהנים לקדש ידיהם ורגליהם כאחד. לפי שיטת הרמב״ם (הלכות בית הבחירה ג׳, י״ח; פירוש המשניות יומא ג׳, י׳), המוכני של בן קטין מוצג כמכל חולין סמוך המזין את הכיור כדי שלא ייפסלו מימיו בלינה. אפשרויות הכן עוקבות אחר תוספות (זבחים כ״ב ע״א), והמתאר המדויק להמחשה.',
     },
   },
 } as const satisfies Readonly<Record<string, Partial<Omit<InspectableKliMeta, 'id' | 'sourceId'>>>>;
@@ -1379,6 +1413,7 @@ function cardOf(id: InspectableKliId | null): InspectableKliMeta {
     : id === 'shulchan' && bowlsOnStacks(shittah) ? CARD_OF_READING.bowls_on_stacks
     : id === 'mizbeach_hazahav' && shittah.incenseAltar === 'yechezkel_2x2x3' ? CARD_OF_READING.yechezkel_altar
     : id === 'kiyor' && shittah.kiyorSpigots === 'original_2' ? CARD_OF_READING.two_dadim
+    : id === 'kiyor' && shittah.kiyorMuchni === 'rambam_holding_tank' ? CARD_OF_READING.rambam_holding_tank
     : null;
   return reading ? { ...card, ...reading } : card;
 }
@@ -1464,7 +1499,7 @@ let readingsUsed: ReadingsUsed | null = null;
 
 /** Tell the Studio which Shittos are in force. Pass null to read them again from the address and the browser storage. */
 export function setKeilimStudioShittah(options: (Partial<ShittahOptions> & Partial<StudioShittah>) | null): void {
-  chosenShittah = options;
+  chosenShittah = options ? canonicalizeShittah({ ...options }) : null;
   shittahEdition++;
 }
 
@@ -1540,7 +1575,7 @@ function shittahInForce(): StudioShittah {
     kiyorMuchni: ext?.kiyorMuchni ?? 'rashi_winch_wheel',
     aronZerCrown: ext?.aronZerCrown ?? 'rashi_raised_crown',
     evenHaMaalosPlacement: ext?.evenHaMaalosPlacement ?? 'broad_three_step',
-    kiyorPedestalShape: ext?.kiyorPedestalShape ?? 'flared_trumpet',
+    kiyorPedestalShape: normalizeKiyorPedestal(ext?.kiyorPedestalShape),
     machtahGoldHue: ext?.machtahGoldHue ?? 'zahav_yarok_daily',
     sacredLiquidMeasures: ext?.sacredLiquidMeasures ?? 'seven_separate',
     magrefahForm: ext?.magrefahForm ?? 'hundred_sound_organ',
@@ -2132,10 +2167,6 @@ function dressAltarHorn(horn: THREE.Group, gold: THREE.Material, [w, y, d]: Vec3
 /** The solid that `make` builds, without a parent, for `strew`. */
 const loose = (make: (bench: THREE.Group) => THREE.Mesh): THREE.BufferGeometry => make(new THREE.Group()).geometry;
 
-/** Points on a circle about the Y axis. The first and the last are the same. */
-const circlePoints = (r: number, y: number, steps: number): THREE.Vector3[] =>
-  Array.from({ length: steps + 1 }, (_, i) => point(r * Math.sin((tau * i) / steps), y, r * Math.cos((tau * i) / steps)));
-
 /** `count` places around the Y axis for `strew`. Each piece faces outward from a radius of `r`, leaning back by `lean`. */
 function aboutAxis(count: number, r: number, y: number, size: number | Vec3 = 1, lean = 0, start = 0): THREE.Matrix4[] {
   return Array.from({ length: count }, (_, i) =>
@@ -2200,35 +2231,6 @@ function turnedSpout(tap: THREE.Group, bronze: THREE.Material): void {
   lathed(tap, bronze, [0, 0.122, -0.206], 'z', [[0.06, -0.066, 0.4], [0.088, -0.054], [0.084, -0.036, 0.5], [0.102, -0.02], [0.102, 0.02], [0.084, 0.036, 0.5], [0.088, 0.054], [0.06, 0.066, 0.4]], 12);
   lathed(tap, bronze, [0, 0, -0.206], 'y', [[0.05, 0.19, 0.4], [0.058, 0.22], [0.04, 0.236, 0.5], [0.044, 0.248], [0.027, 0.262, 0.6], [0.026, 0.312], [0, 0.334]], 10);
   lathed(tap, bronze, [0, 0.291, -0.206], 'x', [[0, -0.128], [0.03, -0.12], [0.034, -0.1], [0.02, -0.086, 0.6], [0.026, 0], [0.02, 0.086, 0.6], [0.034, 0.1], [0.03, 0.12], [0, 0.128]], 8);
-}
-
-/** Darken the furrows between pressed lobes. Each lobe takes `span` segments, and the furrow lies in the middle of them. */
-function shadeLobes(lobes: THREE.Mesh, rows: number, span: number): void {
-  tone(lobes.geometry, (i) => {
-    const [row, k] = [i % rows, Math.floor(i / rows) % span];
-    const deep = Math.sin((Math.PI * row) / (rows - 1));
-    return 1 - deep * Math.max(0, 1 - Math.abs(k - span / 2) / 1.5) * 0.85;
-  });
-}
-
-/** Finer castings over each of the three pedestals of `kiyorPedestal`: smooth rings, a beaded step and a gadrooned shoulder. */
-function dressPedestal(parent: THREE.Group, bronze: THREE.Material, mode: KiyorPedestalOption): void {
-  const work = {
-    flared_trumpet: { rings: [[1.32, 0.226], [1.13, 0.33], [0.69, 0.58], [0.92, 0.83]], beads: [1.395, 0.2, 52], skin: [[1.1, 0.332], [0.85, 0.42], [0.68, 0.55]] },
-    cylindrical_column: { rings: [[1.16, 0.12], [0.9, 0.5], [1.04, 0.89]], beads: [1.105, 0.945, 44], skin: null },
-    inverted_bell_rim: { rings: [[1.85, 0.36], [0.82, 0.42], [0.96, 0.84]], beads: [1.76, 0.168, 60], skin: [[0.98, 0.182], [0.82, 0.36], [0.76, 0.56]] },
-  }[mode];
-  for (const [r, y] of work.rings) ring(parent, bronze, [0, y!, 0], r!, 0.047, 'y', 6, 48);
-  const [r, y, count] = work.beads;
-  strew(parent, bronze, stud().rotateX(Math.PI / 4), aboutAxis(count!, r!, y!, 0.036));
-  if (!work.skin) return;
-  // Raised lobes on the concave shoulder, fading out at both ends.
-  const line = new THREE.CatmullRomCurve3(work.skin.map(([a, b]) => point(a!, b!, 0))).getPoints(7);
-  const lobes = lathed(parent, bronze, origin, 'y', line.map((p) => [p.x, p.y] as const), 96, (a, radius, up) => {
-    const f = clamp01((up - work.skin[0]![1]!) / (work.skin[2]![1]! - work.skin[0]![1]!));
-    return [radius + 0.034 * Math.sin(Math.PI * Math.min(1, f * 1.02)) * (Math.abs(Math.cos(12 * a)) - 0.12), up];
-  });
-  shadeLobes(lobes, line.length, 4);
 }
 
 /** Collars and a chased leaf on each of the three legs of the Menorah, and a moulded pad under its toe. */
@@ -3808,36 +3810,19 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
   });
   ctx.animatedMats.push(pool, streams);
 
-  // 1. Kano (turned bronze pedestal + marble catchment basin; Tiferes Yisrael flared trumpet, Netziv fluted column, or Malbim inverted-bell catch rim)
+  // 1. Kano (bronze pedestal per the two documented readings in Tosafos, Zevachim 22a — zero unsourced catchment trough or water ring)
   {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('kano'));
-    const pedestalMode = studioShittah().kiyorPedestalShape ?? 'flared_trumpet';
+    const pedestalMode = normalizeKiyorPedestal(studioShittah().kiyorPedestalShape);
+    const { amosGroup: g } = addStaticPart(ctx, {
+      ...infoOf('kano'),
+      ...(pedestalMode === 'overturned_pot_tosafos' ? PARTS_OF_READING.kano_overturned_pot : null),
+    });
     const pedestalGroup = at(g, origin, `kiyor_pedestal_${pedestalMode}`);
     pedestalGroup.userData.kiyorPedestal = pedestalMode;
-    kiyorPedestal(pedestalGroup, bronze, pedestalMode, pool);
-    dressPedestal(pedestalGroup, bronze, pedestalMode);
-    turned(
-      g,
-      m.avneiShish,
-      origin,
-      [
-        [1.95, 0],
-        [2.681, 0],
-        [2.693, 0.154],
-        [2.668, 0.186],
-        [2.585, 0.188],
-        [2.54, 0.07],
-        [2.13, 0.07],
-        [2.075, 0.174],
-        [1.97, 0.174],
-        [1.95, 0],
-      ],
-      48,
-    );
-    mesh(g, pool, new THREE.RingGeometry(2.108, 2.575, 48).rotateX(-Math.PI / 2), [0, 0.124, 0]);
+    kiyorPedestal(pedestalGroup, bronze, pedestalMode);
   }
 
-  // 2. Kiyor Basin (hammered ribbed copper bowl + living water volume inside)
+  // 2. Kiyor Basin (copper bowl + living water volume inside; exact contour and mirror motif illustrative)
   {
     const { amosGroup: g } = addStaticPart(ctx, infoOf('kiyor_basin'));
     const bowl = at(g, [0, 1, 0]);
@@ -3869,29 +3854,13 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       ],
       64,
     );
-    for (const [r, y, thick] of [
-      [1.156, 0.055, 0.03],
-      [1.772, 0.955, 0.034],
-      [1.846, 1.545, 0.03],
-      [1.94, 1.86, 0.034],
-    ]) {
-      ring(bowl, bronze, [0, y!, 0], r!, thick!, 'y', 6, 64);
-    }
-    // Thirty-two raised lobes rise from the foot of the bowl to its waist.
-    const waist = [[1.13, 0.06], [1.21, 0.08], [1.42, 0.28], [1.61, 0.57], [1.76, 0.94]] as const;
-    const line = new THREE.CatmullRomCurve3(waist.map(([r, y]) => point(r, y, 0))).getSpacedPoints(8);
-    shadeLobes(lathed(bowl, bronze, origin, 'y', line.map((p) => [p.x, p.y] as const), 128, (a, radius, y) =>
-      [radius + 0.012 + 0.066 * Math.sin(Math.PI * clamp01((y - 0.06) / 0.88)) ** 0.6 * (Math.abs(Math.cos(16 * a)) - 0.12), y]), line.length, 4);
-    // A cable moulding above the mirrors.
-    plait(bowl, [bronze, bronze], circlePoints(1.886, 1.68, 168), 0.02, 0.025, 24, 5);
-    // The band of the mirrors: polished ovals, each in its own moulded rim, with a stud between each two.
+    // Clean illustrative mirror-panel band recalling Shemos 38:8 (simplified: zero unsourced cable plait, ribs, or extra studs).
     const lean = 0.115;
-    const upright = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.scale(0.145, 0.19, 1);
+    const upright = (geo: THREE.BufferGeometry): THREE.BufferGeometry => geo.scale(0.145, 0.19, 1);
     strew(bowl, bronze, upright(loose((bench) => lathed(bench, bronze, origin, 'z', [
       [1.2, -0.03, 0.3], [1.15, 0.024], [1.02, 0.022], [0.96, -0.004, 0.3],
     ], 20))), aboutAxis(24, 1.822, 1.25, 1, lean));
     strew(bowl, mirror, upright(loose((bench) => lathed(bench, mirror, origin, 'z', [[1, -0.004], [0.55, 0.0245], [0, 0.025]], 20))), aboutAxis(24, 1.822, 1.25, 1, lean));
-    for (const y of [1.08, 1.42]) strew(bowl, bronze, studOut(), aboutAxis(24, 1.822 + (y - 1.25) * 0.12, y, [0.03, 0.03, 0.022], 0, 0.5));
     // Interior shimmering water reservoir (stays clearly visible in X-Ray mode!)
     const waterBodyMat = makeNoPointLightStd({
       color: 0x3eb8c8,
@@ -3931,7 +3900,7 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       const tap = at(g, rp);
       tap.rotation.y = Math.atan2(rp[0], rp[2]);
       turnedSpout(tap, bronze);
-      const drop = rp[1] - 0.124;
+      const drop = rp[1] - 0.015;
       tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
       for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012, 'y', 3, 18);
     }
@@ -3940,10 +3909,14 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
   // 4. Muchni (Rashi wooden windlass wheel & rope over cistern vs. Rambam adjacent chulin holding reservoir + feed pipe). Ben Katin made
   // it together with the twelve spouts, so the original Kiyor has none.
   if (!original) {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('muchni'));
     const shittah = studioShittah();
+    const isHoldingTank = shittah.kiyorMuchni === 'rambam_holding_tank';
+    const { amosGroup: g } = addStaticPart(ctx, {
+      ...infoOf('muchni'),
+      ...(isHoldingTank ? PARTS_OF_READING.muchni_holding_tank : null),
+    });
     const muchniRoot = at(g, rel(KIYOR.muchni.position));
-    if (shittah.kiyorMuchni === 'rambam_holding_tank') {
+    if (isHoldingTank) {
       const tankAt = at(muchniRoot, [-1.15, 0, 0]);
       const stone = m.jerusalemLimestone;
       const marble = m.avneiShish;
@@ -3998,8 +3971,10 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       ring(tankAt, bronze, [0, 2.91, 0], 0.095, 0.022, 'z', 8, 20);
       mesh(tankAt, pool, new THREE.CircleGeometry(0.76, 24).rotateX(-Math.PI / 2), [0, 2.18, 0]);
       const pipeY = 2.05;
-      rod(muchniRoot, bronze, [-0.26, pipeY, 0], [1.22, pipeY, 0], 0.092, 0.092, 20);
-      for (const fx of [-0.20, 0.28, 0.92]) {
+      // Terminate feed pipe + coupling flange cleanly outside the Kiyor basin outer wall (x = -1.802 at y = 2.142;
+      // muchniRoot sits at x = -3.0 so local x <= 1.145 keeps >= 2.5 cm clearance at t = 0%, 1%, 2%..100%!).
+      rod(muchniRoot, bronze, [-0.26, pipeY, 0], [1.14, pipeY, 0], 0.092, 0.092, 20);
+      for (const fx of [-0.20, 0.28, 1.09]) {
         ring(muchniRoot, bronze, [fx, pipeY, 0], 0.118, 0.032, 'x', 8, 20);
       }
       rod(muchniRoot, bronze, [0.28, pipeY, 0], [0.28, pipeY + 0.34, 0], 0.036, 0.032, 12);

@@ -17,6 +17,7 @@ import { sceneKeysBlocked } from '../cinematic/flythrough';
 import { baseLang, getLocaleContent, getLocaleKeliName, getLocaleKeliTitle, localizeShittahControl } from '../data/i18n';
 import type { Lang } from '../data/i18n';
 import { SHITTAH_CONTROLS, type ShittahOptions } from '../data/shittos';
+import { canonicalizeShittah } from '../data/shittahDefaults';
 import { AMAH_STANDARDS, scaleHalachicMetric, type AmahStandardId } from '../data/units';
 import { shittahControlsForSource } from './sourcesView';
 import {
@@ -27,6 +28,7 @@ import {
   type CutawayAxis,
   type InspectableKliId,
   type KliInspectionState,
+  type KliPartInfo,
 } from '../builders/keilimInspector';
 import { scrollIntoContainer } from './scrollGuard';
 import { SHARE_ICON, buildKeilimShareUrl, encodeShittah, shareItem, shareLabel } from './shareLink';
@@ -256,6 +258,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
   let amahStandard: AmahStandardId = options.initialAmahStandard ?? 'rav_chaim_naeh';
   let currentShittah: Readonly<ShittahOptions> | null = options.initialShittah ?? null;
   let active = false;
+  let renderedPack: ReturnType<typeof getLocaleContent> = null;
   let state: KliInspectionState | null = null;
   let explodeVal = 0;
   let cutawayAxis: CutawayAxis = 'off';
@@ -315,11 +318,31 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     });
   };
 
-  // Pointer swipe tracking on the mobile dock top bar
+  // Pointer swipe tracking on the mobile dock top bar & live pointer-capability hint selection (mouse vs touch).
   let swipeStartX = 0;
   let swipeStartY = 0;
   let swipeActive = false;
   let suppressNextClick = false;
+  const coarsePointerQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)')
+    : null;
+  let pointerOverride: 'coarse' | 'fine' | null = null;
+  const isCoarsePointer = (): boolean => (pointerOverride ? pointerOverride === 'coarse' : Boolean(coarsePointerQuery?.matches));
+  const hintForCurrentPointer = (): string => {
+    const eff = baseLang(lang);
+    const yi = getLocaleContent(lang)?.keilimUi;
+    const coarse = isCoarsePointer();
+    return coarse ? (yi?.mobileHint ?? LABELS[eff].mobileHint) : (yi?.studioHint ?? LABELS[eff].studioHint);
+  };
+  const syncPointerHint = (): void => {
+    const hintEl = root.querySelector<HTMLElement>('[data-ki-hint]');
+    if (hintEl) hintEl.textContent = hintForCurrentPointer();
+  };
+  const onPointerCapabilityChange = (): void => {
+    pointerOverride = null;
+    if (active) syncPointerHint();
+  };
+  coarsePointerQuery?.addEventListener?.('change', onPointerCapabilityChange);
 
   const syncBodyClass = (on: boolean): void => {
     document.body.classList.toggle('keilim-studio-active', on);
@@ -391,7 +414,34 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
 
     const { kli, parts } = state;
     const eff = baseLang(lang);
-    const yi = getLocaleContent(lang)?.keilimUi;
+    const locPack = getLocaleContent(lang);
+    renderedPack = locPack;
+    const yi = locPack?.keilimUi;
+    const canonShittah = currentShittah ? canonicalizeShittah(currentShittah) : null;
+    const kliCardKey = kli.id === 'kiyor'
+      ? (canonShittah?.kiyorSpigots === 'original_2' ? 'kiyor:two_dadim'
+        : canonShittah?.kiyorMuchni === 'rambam_holding_tank' ? 'kiyor:rambam_holding_tank'
+        : 'kiyor')
+      : kli.id;
+    const cardLoc = locPack?.keilimCards?.[kliCardKey] ?? locPack?.keilimCards?.[kli.id];
+    const kliMeasureText = cardLoc?.measure ?? kli.measure[eff];
+    const kliSubtitleText = cardLoc?.subtitle ?? kli.subtitle[eff];
+    const kliSummaryText = cardLoc?.summary ?? kli.summary[eff];
+    const kliCitationText = cardLoc?.citation ?? kli.citation[eff];
+    const partTextOf = (part: KliPartInfo) => {
+      const variantKey =
+        part.id === 'kano' && canonShittah?.kiyorPedestalShape === 'overturned_pot_tosafos' ? 'kano:overturned_pot_tosafos'
+        : part.id === 'dadim' && canonShittah?.kiyorSpigots === 'original_2' ? 'dadim:original_2'
+        : part.id === 'muchni' && canonShittah?.kiyorMuchni === 'rambam_holding_tank' ? 'muchni:rambam_holding_tank'
+        : part.id;
+      const pLoc = locPack?.keilimParts?.[variantKey] ?? locPack?.keilimParts?.[part.id];
+      return {
+        name: pLoc?.name ?? part.name[eff],
+        measure: pLoc?.measure ?? part.measure[eff],
+        detail: pLoc?.detail ?? part.detail[eff],
+        citation: pLoc?.citation ?? part.citation[eff],
+      };
+    };
     const category = KLI_CATEGORIES.find((group) => group.vessels.some((id) => id === kli.id))!;
     const isArchaeology = category.id === 'archaeology';
     const baseT = { ...LABELS[eff], ...(isArchaeology ? ARCHAEOLOGY_LABELS[eff] : {}) };
@@ -485,7 +535,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
                     <span class="ki-shittah-name">${esc(loc.title)}</span>
                     <div class="ki-shittah-chips">
                       ${loc.options.map((opt, idx) => {
-                        const activeOpt = control.values[idx] === currentShittah![control.key];
+                        const activeOpt = control.values[idx] === canonShittah![control.key];
                         return `<button type="button" class="ki-shittah-chip${activeOpt ? ' is-active' : ''}" data-ki-shittah="${control.key}" data-ki-shittah-opt="${idx}" aria-pressed="${activeOpt}" title="${esc(opt.description)}">${esc(opt.label)}</button>`;
                       }).join('')}
                     </div>
@@ -498,10 +548,11 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     const partsHtml = parts
       .map((part) => {
         const isSel = selectedPartId === part.id;
+        const pt = partTextOf(part);
         return `
           <div class="ki-part-card${isSel ? ' is-selected' : ''}" data-ki-part-card="${esc(part.id)}">
             <button type="button" class="ki-part-trigger" data-ki-part="${esc(part.id)}" aria-expanded="${isSel}">
-              <span class="ki-part-title">${esc(part.name[eff])}</span>
+              <span class="ki-part-title">${esc(pt.name)}</span>
               <span class="ki-part-meta">
                 ${part.xrayShell ? `<span class="ki-shell-tag">${esc(t.shellBadge)}</span>` : ''}
                 <span class="ki-part-chevron" aria-hidden="true">${CHEVRON_SVG}</span>
@@ -512,12 +563,12 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
                 ? `<div class="ki-part-body">
                     <div class="ki-part-measure">
                       <span class="ki-part-label">${esc(t.measureLabel)}</span>
-                      <span>${formatMeasure(part.measure[eff], eff, amahStandard, isArchaeology)}</span>
+                      <span>${formatMeasure(pt.measure, eff, amahStandard, isArchaeology)}</span>
                     </div>
-                    <p class="ki-part-detail">${esc(part.detail[eff])}</p>
+                    <p class="ki-part-detail">${esc(pt.detail)}</p>
                     <div class="ki-part-cite">
                       <span class="ki-part-label">${esc(t.sourceLabel)}</span>
-                      <span>${esc(part.citation[eff])}</span>
+                      <span>${esc(pt.citation)}</span>
                     </div>
                   </div>`
                 : ''
@@ -526,15 +577,16 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       })
       .join('');
 
-    const selectedBannerHtml = selectedPart
+    const selPt = selectedPart ? partTextOf(selectedPart) : null;
+    const selectedBannerHtml = selectedPart && selPt
       ? `
-        <div class="ki-part-banner" role="region" aria-label="${esc(selectedPart.name[eff])}">
+        <div class="ki-part-banner" role="region" aria-label="${esc(selPt.name)}">
           <div class="ki-part-banner-info">
             <div class="ki-part-banner-head">
-              <strong class="ki-part-banner-name">${esc(selectedPart.name[eff])}</strong>
-              <span class="ki-part-banner-measure">${formatMeasure(selectedPart.measure[eff], eff, amahStandard, isArchaeology)}</span>
+              <strong class="ki-part-banner-name">${esc(selPt.name)}</strong>
+              <span class="ki-part-banner-measure">${formatMeasure(selPt.measure, eff, amahStandard, isArchaeology)}</span>
             </div>
-            <p class="ki-part-banner-note">${esc(selectedPart.detail[eff])}</p>
+            <p class="ki-part-banner-note">${esc(selPt.detail)}</p>
           </div>
           <div class="ki-part-banner-actions">
             <button type="button" class="ki-banner-btn ki-banner-details" data-ki-banner-details>${esc(t.partDetails)}</button>
@@ -547,7 +599,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       ? `<button type="button" class="ki-quick-btn${xrayOn ? ' is-active' : ''}" data-ki-xray aria-pressed="${xrayOn}">${esc(t.quickXray)}</button>`
       : `<button type="button" class="ki-quick-btn${turntableOn ? ' is-active' : ''}" data-ki-spin aria-pressed="${turntableOn}">${esc(t.turntable)}</button>`;
 
-    const mobileSubtitle = isHe ? kli.subtitle.he : kli.title.he;
+    const mobileSubtitle = isHe ? kliSubtitleText : kli.title.he;
     const amahCm = String(Math.round(AMAH_STANDARDS[amahStandard].meters * 1000) / 10);
     const amahUnit = isHe ? 'ס״מ' : 'cm';
     const amahAria = yi?.amahAria
@@ -565,16 +617,16 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
           <div class="ki-title-group">
             <div class="ki-title-row">
               <span class="ki-badge">${esc(t.studioBadge)}</span>
-              <span class="ki-measure-pill">${formatMeasure(kli.measure[eff], eff, amahStandard, isArchaeology, true)}</span>
+              <span class="ki-measure-pill">${formatMeasure(kliMeasureText, eff, amahStandard, isArchaeology, true)}</span>
             </div>
             <h2 class="ki-title">
-              <span class="ki-title-main">${esc(fullName(lang, kli))}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
+              <span class="ki-title-main">${esc(cardLoc?.title ?? fullName(lang, kli))}</span>${isHe ? '' : ` <span class="ki-title-he" lang="he">${esc(kli.title.he)}</span>`}
             </h2>
             <div class="ki-mobile-sub-row">
               <p class="ki-mobile-sub"${isHe ? '' : ' lang="he"'}>${esc(mobileSubtitle)}</p>
               ${amahPillHtml}
             </div>
-            <p class="ki-subtitle">${esc(kli.subtitle[eff])}</p>
+            <p class="ki-subtitle">${esc(kliSubtitleText)}</p>
           </div>
           <div class="ki-header-actions">
             <button type="button" class="ki-action-btn ki-desktop-only" data-ki-reset>${esc(t.resetView)}</button>
@@ -742,8 +794,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             </div>
 
-            <p class="ki-hint ki-hint-desktop">${esc(t.studioHint)}</p>
-            <p class="ki-hint ki-hint-mobile">${esc(t.mobileHint)}</p>
+            <p class="ki-hint" data-ki-hint>${esc(isCoarsePointer() ? t.mobileHint : t.studioHint)}</p>
           </aside>
 
           <aside class="ki-parts-panel${partsCollapsed ? ' is-collapsed' : ''}" aria-label="${esc(t.partsHeading)}">
@@ -777,8 +828,8 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               ${partsHtml}
             </div>
             <div class="ki-parts-footer">
-              <p class="ki-kli-summary">${esc(kli.summary[eff])}</p>
-              <span class="ki-kli-cite">${esc(kli.citation[eff])}</span>
+              <p class="ki-kli-summary">${esc(kliSummaryText)}</p>
+              <span class="ki-kli-cite">${esc(kliCitationText)}</span>
             </div>
           </aside>
         </div>
@@ -1070,8 +1121,15 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     }
   };
 
-  // Swipe-down / swipe-up gesture on mobile dock header bar
+  // Swipe-down / swipe-up gesture on mobile dock header bar + convertible touch/mouse live hint updates
   const onPointerDown = (ev: PointerEvent): void => {
+    if (ev.pointerType === 'touch' && !isCoarsePointer()) {
+      pointerOverride = 'coarse';
+      syncPointerHint();
+    } else if (ev.pointerType === 'mouse' && isCoarsePointer()) {
+      pointerOverride = 'fine';
+      syncPointerHint();
+    }
     // Clear any leftover swipe suppression so a touch swipe (which emits no click) never swallows the next tap.
     suppressNextClick = false;
     const target = ev.target as HTMLElement | null;
@@ -1192,7 +1250,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       if (active) render();
     },
     setLanguage(nextLang) {
-      if (lang === nextLang) return;
+      if (lang === nextLang && renderedPack === getLocaleContent(nextLang)) return;
       lang = nextLang;
       if (active) {
         render();
@@ -1251,6 +1309,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       root.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', syncDockBottomFraction);
+      coarsePointerQuery?.removeEventListener?.('change', onPointerCapabilityChange);
       root.remove();
     },
   };

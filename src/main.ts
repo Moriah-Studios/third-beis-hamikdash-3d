@@ -164,7 +164,7 @@ import { AVODAH_REALISM_MODES, DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, S
 import type { AvodahRealismMode, SequenceId, SequenceLibrary } from './data/sequencesMeta';
 import type { AvodahSequence, SequenceStage } from './data/sequences';
 import { ensureCertainty } from './data/certaintyLevels';
-import { DEFAULT_SHITTAH, SHITTAH_KEYS, changedShittahKeys, ensureShittos, getLoadedShittos } from './data/shittahDefaults';
+import { DEFAULT_SHITTAH, SHITTAH_KEYS, canonicalizeShittah, changedShittahKeys, ensureShittos, getLoadedShittos } from './data/shittahDefaults';
 import type { ShittahOptions, ShittahPresetId } from './data/shittahDefaults';
 import { SOURCE_IDS } from './data/sourceIds';
 import type { SourceCategory } from './data/sourcesIndex';
@@ -487,6 +487,15 @@ const templeName = (era: TempleEraId, presentOnly = false): string =>
     // The names of the earlier eras come with the interface, and until then no earlier era is in view.
     : era === 'bayis_shlishi' || !interfaceLib ? t(lang, 'title') : localizeEraName(lang, interfaceLib.TEMPLE_ERA_MAP[era]));
 
+const WEBGL_LOST_TEXT: Readonly<Record<Lang, readonly [string, string, string]>> = {
+  en: ['Graphics context lost — the 3D view stopped responding.', 'Reload Page', 'Retry in Ultra-Low Mode'],
+  he: ['התצוגה הגרפית הופסקה — התלת־ממד אינו מגיב.', 'טעינה מחדש', 'ניסיון מחדש במצב קל במיוחד'],
+  yi: ['די גראַפיק איז אָפּגעשטעלט געוואָרן — די דריי־דימענסיע זעאונג ענטפערט ניט.', 'לאָדן נאָכאַמאָל', 'פּרובירן אין גאָר־לייכטן מאָדע'],
+  fr: ['Contexte graphique perdu — la vue 3D ne répond plus.', 'Recharger', 'Réessayer en mode ultra-léger'],
+  ru: ['Графический контекст потерян — 3D-вид перестал отвечать.', 'Перезагрузить', 'Повторить в сверхлёгком режиме'],
+  es: ['Se perdió el contexto gráfico — la vista 3D dejó de responder.', 'Recargar', 'Reintentar en modo ultrabajo'],
+};
+
 /** Pointer-aware SW refresh banner label: "click" on fine/PC pointers, "tap" on coarse touch devices. */
 function updateReadyText(activeLang: Lang): string {
   const coarse = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
@@ -511,6 +520,12 @@ function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): voi
   }
   const swBanner = document.getElementById('sw-update-banner');
   if (swBanner) swBanner.textContent = updateReadyText(lang);
+  const glBanner = document.getElementById('webgl-lost-banner');
+  if (glBanner) {
+    glBanner.dir = root.dir;
+    glBanner.lang = lang;
+    glBanner.querySelectorAll('span,button').forEach((el, i) => { el.textContent = WEBGL_LOST_TEXT[lang][i] ?? ''; });
+  }
   const skipLink = document.querySelector<HTMLAnchorElement>('.skip-link');
   if (skipLink) {
     const skipLabels: Readonly<Record<Lang, string>> = {
@@ -897,15 +912,6 @@ const WEBGPU_FALLBACK_MSG: Readonly<Record<Lang, string>> = {
   fr: 'WebGPU n’est pas disponible sur ce navigateur — retour à WebGL2.',
   ru: 'WebGPU недоступен в этом браузере — выполнено переключение на WebGL2.',
   es: 'WebGPU no está disponible en este navegador — se volvió a WebGL2.',
-};
-
-const WEBGL_LOST_TEXT: Readonly<Record<Lang, { title: string; reload: string; ultraLow: string }>> = {
-  en: { title: 'Graphics context lost — the 3D view stopped responding.', reload: 'Reload Page', ultraLow: 'Retry in Ultra-Low Mode' },
-  he: { title: 'התצוגה הגרפית הופסקה — התלת־ממד אינו מגיב.', reload: 'טעינה מחדש', ultraLow: 'ניסיון מחדש במצב קל במיוחד' },
-  yi: { title: 'די גראַפיק איז אָפּגעשטעלט געוואָרן — די דריי־דימענסיע זעאונג ענטפערט ניט.', reload: 'לאָדן נאָכאַמאָל', ultraLow: 'פּרובירן אין גאָר־לייכטן מאָדע' },
-  fr: { title: 'Contexte graphique perdu — la vue 3D ne répond plus.', reload: 'Recharger', ultraLow: 'Réessayer en mode ultra-léger' },
-  ru: { title: 'Графический контекст потерян — 3D-вид перестал отвечать.', reload: 'Перезагрузить', ultraLow: 'Повторить в сверхлёгком режиме' },
-  es: { title: 'Se perdió el contexto gráfico — la vista 3D dejó de responder.', reload: 'Recargar', ultraLow: 'Reintentar en modo ultrabajo' },
 };
 
 const WEBGL_HW_HINT: Readonly<Record<Lang, string>> = {
@@ -1780,8 +1786,10 @@ function initLoaderPicker(): void {
     }
     if (!bypassLoaderPicker && (ev.key === 'Enter' || (ev.key === 'Escape' && sceneLoadedForPicker))) {
       // A focused control keeps both keys: Enter presses it, and Escape closes the language menu.
-      const focused = (ev.target as HTMLElement | null)?.closest?.('button, a, select');
-      if (focused && loader.contains(focused)) return;
+      // Also exempt focused recovery & SW update banner actions above #loader so Enter activates them natively.
+      const src = ev.target instanceof Element ? ev.target : document.activeElement;
+      const focused = (src as HTMLElement | null)?.closest?.('button, a, select');
+      if (focused && (loader.contains(focused) || focused.closest('.webgl-lost-banner, .sw-update-banner'))) return;
       ev.preventDefault();
       choose(pendingStartOption ?? 'default');
     }
@@ -2574,6 +2582,76 @@ async function boot(): Promise<Temple> {
     }
   }
   engine.renderer.info.autoReset = false;
+  // Register WebGL/GPU context-loss recovery immediately after the canvas/engine exists (BEFORE awaiting main.css or
+  // lazy HUD modules) so early context loss during boot always displays #webgl-lost-banner styled by base.css.
+  let earlyGpuLost = false;
+  let webglLostTimer: number | undefined;
+  let webglLostBanner: HTMLElement | null = null;
+  let webglLostPrevFocus: HTMLElement | null = null;
+  const dismissWebglLostBanner = (): void => {
+    if (webglLostTimer !== undefined) {
+      window.clearTimeout(webglLostTimer);
+      webglLostTimer = undefined;
+    }
+    if (!webglLostBanner) return;
+    const hadFocus = webglLostBanner.contains(document.activeElement);
+    webglLostBanner.remove();
+    webglLostBanner = null;
+    const back = webglLostPrevFocus;
+    webglLostPrevFocus = null;
+    if (hadFocus && back?.isConnected) back.focus({ preventScroll: true });
+  };
+  const retryUltraLow = (): void => {
+    try {
+      window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
+      window.localStorage.removeItem('mikdash-renderer');
+    } catch { /* ignore */ }
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('quality', 'ultra_low');
+    nextUrl.searchParams.set('renderer', 'webgl');
+    window.location.replace(nextUrl);
+  };
+  const handleContextLost = (lost: boolean): void => {
+    earlyGpuLost = lost;
+    if (!lost) {
+      dismissWebglLostBanner();
+      return;
+    }
+    if (webglLostTimer !== undefined || webglLostBanner) return;
+    track?.('webgl_lost');
+    webglLostTimer = window.setTimeout(() => {
+      webglLostTimer = undefined;
+      if (webglLostBanner) return;
+      webglLostPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const [title, reload, ultraLow] = WEBGL_LOST_TEXT[lang];
+      const banner = document.createElement('div');
+      banner.id = banner.className = 'webgl-lost-banner';
+      banner.setAttribute('role', 'alert');
+      banner.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+      banner.lang = lang;
+      const msg = document.createElement('span');
+      msg.textContent = title;
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'webgl-lost-actions';
+      const mkBtn = (cls: string, text: string, onClick: () => void): HTMLButtonElement => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = cls;
+        b.textContent = text;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      actionsWrap.append(
+        mkBtn('webgl-lost-btn is-primary', reload, () => window.location.reload()),
+        mkBtn('webgl-lost-btn', ultraLow, retryUltraLow),
+      );
+      banner.append(msg, actionsWrap);
+      document.body.appendChild(banner);
+      webglLostBanner = banner;
+    }, 2000);
+  };
+  engine.setContextLostHandler(handleContextLost);
+  window.addEventListener('pagehide', dismissWebglLostBanner);
   const gpuRendererName = engine.activeBackend === 'webgpu'
     ? formatWebGpuAdapterName(engine.webgpuAdapterInfo)
     : (() => {
@@ -4556,7 +4634,7 @@ async function boot(): Promise<Temple> {
     const prevKiyorSpigots = shittah.kiyorSpigots;
     const prevIncenseAltar = shittah.incenseAltar;
     const prevMaasehChoshev = shittah.maasehChoshevWeave;
-    const next: ShittahOptions = { ...shittah, ...options };
+    const next: ShittahOptions = canonicalizeShittah({ ...shittah, ...options });
     // Couple Rambam nested Ta'im with the tapered lion plan that houses the exterior Yetzi'im galleries.
     if (options.taimPlan === 'rambam_nested') next.lionFootprint = 'rambam_taper';
     else if (options.lionFootprint === 'stepped' && options.taimPlan === undefined) next.taimPlan = 'row_cells';
@@ -8052,7 +8130,7 @@ async function boot(): Promise<Temple> {
     moment: null as unknown as LiveMikdashMoment,
     following: false,
   };
-  /** The engine reports a lost WebGL context or WebGPU device here. */
+  /** The engine reports a lost WebGL context or WebGPU device; `viewLost` checks both live and reported state. */
   let gpuLost = false;
   const viewLost = (): boolean => gpuLost || Boolean(engine.renderer.getContext?.()?.isContextLost?.());
 
@@ -8452,6 +8530,12 @@ async function boot(): Promise<Temple> {
       out.y = (-stageProjVec.y * 0.5 + 0.5) * cachedViewH;
     },
   };
+  // Sync `gpuLost` with early boot state and bind before awaiting HUD styles.
+  gpuLost = earlyGpuLost;
+  engine.setContextLostHandler((lost) => {
+    gpuLost = lost;
+    handleContextLost(lost);
+  });
   // The scene and lights are in place. Let compilation overlap the HUD and remaining boot paints.
   if (!deterministic) void engine.prewarmShadersAsync();
   // The interface measures itself as it is built, so its styles come first.
@@ -8957,7 +9041,8 @@ async function boot(): Promise<Temple> {
       } catch {
         // Without storage it only shows for this visit.
       }
-      hud.toast(t(lang, 'welcomeExploreToast'), 4500);
+      const wt = t(lang, 'welcomeExploreToast');
+      hud.toast(window.matchMedia?.('(pointer: coarse)').matches ? wt.split(' · ').slice(0, 2).join(' · ') : wt, 4500);
     }
   };
   /** A shared link opened its story, vessel or source card while #ui was inert. Start the keyboard and the screen reader there. */
@@ -9092,66 +9177,6 @@ async function boot(): Promise<Temple> {
       }
     };
   }
-  let webglLostTimer: number | undefined;
-  let webglLostBanner: HTMLElement | null = null;
-  const dismissWebglLostBanner = (): void => {
-    if (webglLostTimer !== undefined) {
-      window.clearTimeout(webglLostTimer);
-      webglLostTimer = undefined;
-    }
-    webglLostBanner?.remove();
-    webglLostBanner = null;
-  };
-  const retryUltraLow = (): void => {
-    try {
-      window.localStorage.setItem(QUALITY_STORAGE_KEY, 'ultra_low');
-      window.localStorage.removeItem('mikdash-renderer');
-    } catch { /* ignore */ }
-    const nextUrl = new URL(window.location.href);
-    nextUrl.searchParams.set('quality', 'ultra_low');
-    nextUrl.searchParams.set('renderer', 'webgl');
-    window.location.replace(nextUrl);
-  };
-  engine.setContextLostHandler((lost) => {
-    gpuLost = lost;
-    if (!lost) {
-      dismissWebglLostBanner();
-      return;
-    }
-    if (webglLostTimer !== undefined || webglLostBanner) return;
-    track?.('webgl_lost');
-    webglLostTimer = window.setTimeout(() => {
-      webglLostTimer = undefined;
-      if (webglLostBanner) return;
-      const copy = WEBGL_LOST_TEXT[lang];
-      const banner = document.createElement('div');
-      banner.id = 'webgl-lost-banner';
-      banner.className = 'webgl-lost-banner';
-      banner.setAttribute('role', 'alert');
-      banner.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
-      banner.lang = lang;
-      const msg = document.createElement('span');
-      msg.textContent = copy.title;
-      const actionsWrap = document.createElement('div');
-      actionsWrap.className = 'webgl-lost-actions';
-      const reloadBtn = document.createElement('button');
-      reloadBtn.type = 'button';
-      reloadBtn.className = 'webgl-lost-btn is-primary';
-      reloadBtn.textContent = copy.reload;
-      reloadBtn.addEventListener('click', () => window.location.reload());
-      const ultraBtn = document.createElement('button');
-      ultraBtn.type = 'button';
-      ultraBtn.className = 'webgl-lost-btn';
-      ultraBtn.textContent = copy.ultraLow;
-      ultraBtn.addEventListener('click', retryUltraLow);
-      actionsWrap.append(reloadBtn, ultraBtn);
-      banner.append(msg, actionsWrap);
-      document.body.appendChild(banner);
-      webglLostBanner = banner;
-    }, 2000);
-  });
-  window.addEventListener('pagehide', dismissWebglLostBanner);
-
   // After the first frame, and only for who asked for it (passes explicit in-memory loader choice when storage is denied).
   if (readLoaderBloodMode() !== 'off') setBloodMode?.(loaderBloodChoice ?? undefined);
 

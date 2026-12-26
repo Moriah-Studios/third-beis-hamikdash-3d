@@ -945,7 +945,7 @@ export const YI_SHIUR_WORDS: Readonly<Record<string, string>> = {
   previewBadge: 'פאָרקוק',
   sharedNotice: 'געטיילטער שיעור · ניט איבערגעקוקט דורכן סייט',
   sharedAuthor: 'נאָמען פונעם מחבר אינעם לינק:',
-  findPrompt: 'דריקט אויף דער געביידע אין 3־די…',
+  findPrompt: 'קלייבט אויס די געביידע אין 3־די…',
   showHint: 'רמז',
   showAnswer: 'ווייזן די תשובה',
   correct: 'ריכטיג!',

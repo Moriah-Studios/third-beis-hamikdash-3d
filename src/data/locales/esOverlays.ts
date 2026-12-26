@@ -136,6 +136,86 @@ export const ES_KEILIM_UI: Readonly<Record<string, string>> = {
   chazonIshTag: '{0} · Jazón Ish {1} cm',
 };
 
+export const ES_KEILIM_CARDS: Readonly<Record<string, {
+  readonly title?: string;
+  readonly subtitle?: string;
+  readonly measure?: string;
+  readonly summary?: string;
+  readonly citation?: string;
+}>> = {
+  kiyor: {
+    title: 'Kiyor, Kanó y la Mujní de Ben Katín',
+    subtitle: 'Fuente de cobre forjada de los espejos de las Tzov’ot con 12 grifos y la Mujní de Ben Katín',
+    measure: 'Ilustrativo · Cuenca ~4 × 2 amot · Rueda 3½ amot (escala 1:1)',
+    summary: 'Entre el Ulam y el Altar Exterior, doce grifos de bronce permitían que doce Kohanim santificaran simultáneamente manos y pies, mientras que la Mujní, un mecanismo no consagrado (julín), mantenía el agua apta durante la noche (Beit HaBejirá 3:18). La Torá prescribe la cuenca de bronce y su base sin fijar dimensiones ni adornos; las opciones del pedestal siguen las dos lecturas de Tosafot (Zevajim 22a), y los contornos exactos son ilustrativos.',
+    citation: 'Shemot 30:18–21, 38:8 · Tosafot, Zevajim 22a · Yomá 3:10, 37a · Beit HaBejirá 3:18',
+  },
+  'kiyor:two_dadim': {
+    title: 'Kiyor y Kanó · Antes de Ben Katín',
+    subtitle: 'Fuente de cobre forjada de los espejos de las Tzov’ot con sus dos grifos originales',
+    measure: 'Ilustrativo · Cuenca ~4 × 2 amot (escala 1:1)',
+    summary: 'El Kiyor entre el Ulam y el Altar Exterior tal como era antes de Ben Katín, con solo dos grifos. Ben Katín añadió doce grifos y la Mujní para que su agua no se invalidara durante la noche. La Torá prescribe la cuenca y su base sin fijar dimensiones; las opciones del pedestal siguen a Tosafot (Zevajim 22a) y las proporciones exactas son ilustrativas.',
+    citation: 'Shemot 30:18–21, 38:8 · Tosafot, Zevajim 22a · Mishná Yomá 3:10 · Yomá 37a',
+  },
+  'kiyor:rambam_holding_tank': {
+    title: 'Kiyor, Kanó y la Mujní de Ben Katín',
+    subtitle: 'Fuente de cobre con 12 grifos y el depósito no consagrado de Ben Katín (Rambam)',
+    measure: 'Ilustrativo · Cuenca ~4 × 2 amot · Depósito de agua contiguo (escala 1:1)',
+    summary: 'Entre el Ulam y el Altar Exterior, doce grifos de bronce permitían a doce Kohanim lavarse simultáneamente. Según el Rambam (Beit HaBejirá 3:18; Peirush HaMishnayot Yomá 3:10), la Mujní de Ben Katín era un depósito de agua no consagrado (julín) contiguo que abastecía al Kiyor para que el agua no se invalidara por la noche. Las opciones del pedestal siguen a Tosafot (Zevajim 22a), y los contornos exactos son ilustrativos.',
+    citation: 'Shemot 30:18–21, 38:8 · Tosafot, Zevajim 22a · Yomá 3:10, 37a · Beit HaBejirá 3:18',
+  },
+};
+
+export const ES_KEILIM_PARTS: Readonly<Record<string, {
+  readonly name?: string;
+  readonly measure?: string;
+  readonly detail?: string;
+  readonly citation?: string;
+}>> = {
+  kano: {
+    name: 'Pedestal de bronce (Kanó · Caja abierta arriba)',
+    measure: 'Ilustrativo · ~2,3 × 2,3 × 1 amá (~110 × 48 cm)',
+    detail: 'Base de bronce (Ken) que sostiene el Kiyor entre el Ulam y el Altar Exterior (Shemot 30:18; Midot 3:6). Según la primera lectura de Tosafot (Zevajim 22a, citada por el Malbim en Shemot 30:18), se representa como una caja hueca de bronce abierta por arriba; Tosafot recoge también una segunda lectura con forma de olla hueca invertida con el fondo abierto (seleccionable en Shittot). Como las fuentes primarias no fijan proporciones ni adornos, este perfil y sus medidas son ilustrativos.',
+    citation: 'Shemot 30:18, 38:8 · Tosafot, Zevajim 22a · Malbim en Shemot 30:18 · Midot 3:6',
+  },
+  'kano:overturned_pot_tosafos': {
+    name: 'Pedestal de bronce (Kanó · Olla hueca invertida)',
+    measure: 'Ilustrativo · Ø ~2,9 × 1 amá (~138 × 48 cm)',
+    detail: 'Segunda lectura citada en Tosafot (Zevajim 22a, recogida por el Malbim en Shemot 30:18): base hueca de bronce con forma de olla invertida cuyo fondo está abierto para asentar la cuenca del Kiyor, sin borde adicional para recoger líquido. La primera lectura de Tosafot describe una caja abierta arriba (seleccionable en Shittot). El perfil y las dimensiones exactas son ilustrativos.',
+    citation: 'Shemot 30:18, 38:8 · Tosafot, Zevajim 22a · Malbim en Shemot 30:18 · Midot 3:6',
+  },
+  kiyor_basin: {
+    name: 'Cuenca de cobre del Kiyor y agua viva',
+    measure: 'Ilustrativo · Ø ~4 × 2 amot de altura (~192 × 96 cm)',
+    detail: 'Forjada con los espejos de cobre pulido de las mujeres justas (Mar’ot HaTzov’ot, Shemot 38:8) para que los Kohanim santificaran manos y pies (Shemot 30:18–21). La Torá ordena la cuenca y su base sin fijar dimensiones, contorno ni ornamentación, por lo que las proporciones y el motivo de placas de espejo son ilustrativos. Active la cubierta en rayos X para ver el agua clara en su interior.',
+    citation: 'Shemot 30:18–21, 38:8 · Rashi en Shemot 38:8',
+  },
+  dadim: {
+    name: 'Doce grifos (Dadim)',
+    measure: '12 grifos de bronce · lavado simultáneo',
+    detail: 'Construido originalmente con dos grifos, el Kóhen Gadol Ben Katín amplió el Kiyor a doce Dadim (Mishná Yomá 3:10) para que los doce Kohanim del Tamid diario pudieran santificar manos y pies a la vez.',
+    citation: 'Mishná Yomá 3:10 · Beit HaBejirá 3:18',
+  },
+  'dadim:original_2': {
+    name: 'Dos grifos originales (Dadim)',
+    measure: '2 grifos de bronce · antes de Ben Katín',
+    detail: 'El Kiyor tuvo solo dos grifos hasta que Ben Katín le hizo doce. Él también construyó la Mujní, por lo que el Kiyor original se muestra aquí sin ella (Mishná Yomá 3:10; Yomá 37a).',
+    citation: 'Shemot 30:18–21 · Mishná Yomá 3:10 · Yomá 37a',
+  },
+  muchni: {
+    name: 'Rueda de polea de Ben Katín (Mujní)',
+    measure: 'Rueda Ø 3½ amot · 168 cm · pozo de piedra',
+    detail: 'Ben Katín fabricó una Mujní para el Kiyor. El Rambam escribe que contenía agua continuamente y no estaba consagrada (julín), para que el agua no se invalidara por la noche (liná). Este modelo muestra la rueda y cadena sobre el pozo (Rashi, Yomá 37a); en su comentario a la Mishná, el Rambam describe un depósito contiguo (Yomá) o una cubierta descendida con polea (Tamid).',
+    citation: 'Yomá 37a · Tamid 1:4 · Beit HaBejirá 3:18 · Peirush HaMishnayot Yomá 3, Tamid 3 · Bi’at HaMikdash 5:14',
+  },
+  'muchni:rambam_holding_tank': {
+    name: 'Depósito de reserva de Ben Katín (Mujní · Rambam)',
+    measure: 'Ilustrativo · Depósito no consagrado (julín) de piedra y bronce con tubo alimentador',
+    detail: 'Según el Rambam (Beit HaBejirá 3:18; Peirush HaMishnayot Yomá 3:10; Bi’at HaMikdash 5:14), la Mujní de Ben Katín era un depósito de agua no consagrado (julín) contiguo que abastecía al Kiyor para evitar que el agua quedara inválida durante la noche (liná). Rashi (Yomá 37a) describe una rueda de polea que bajaba el Kiyor a una cisterna (seleccionable en Shittot). La forma del depósito y las conexiones del tubo son ilustrativas.',
+    citation: 'Yomá 3:10, 37a · Beit HaBejirá 3:18 · Peirush HaMishnayot Yomá 3:10 · Bi’at HaMikdash 5:14',
+  },
+};
+
 // ---------------------------------------------------------------------------
 // 2. Zonas de Kedushá e interfaz del minimapa (`src/ui/minimap.ts`)
 // ---------------------------------------------------------------------------
@@ -242,11 +322,11 @@ export const ES_MINIMAP_ZONES: Readonly<Record<string, { readonly name: string; 
 export const ES_MINIMAP_UI: Readonly<Record<string, string>> = {
   mapName: 'Mapa del Templo',
   presentMapName: 'Har HaBayit',
-  tapOpen: 'toque para abrir',
-  tapFold: 'toque para plegar',
+  tapOpen: 'Expandir mapa',
+  tapFold: 'Contraer mapa',
   zoomOut: 'Mostrar todo Har HaBayit',
   zoomIn: 'Mostrar la Azará de cerca',
-  canvasAria: 'Haga clic en el mapa o use las flechas para desplazarse',
+  canvasAria: 'Elija un punto en el mapa o use las flechas para desplazarse',
   entryPrefix: 'Entrada · ',
   compassN: 'N',
   compassE: 'E',
@@ -302,7 +382,7 @@ export const ES_MINIMAP_UI: Readonly<Record<string, string>> = {
 export const ES_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'Certeza de las fuentes',
   legendLabel: 'Leyenda de certeza de las fuentes',
-  hintIdle: 'Haga clic en una categoría para aislarla',
+  hintIdle: 'Elija una categoría para aislarla',
   hintFiltered: 'Mostrando:',
   showAll: 'Todo',
   explicit: 'Explícito en la Torá y Jazal',

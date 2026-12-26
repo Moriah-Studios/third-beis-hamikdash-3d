@@ -928,6 +928,61 @@ body:not(.is-ready) .sw-update-banner {
 @media (pointer: coarse) {
   .sw-update-banner { min-height: 44px; padding: 10px 18px; }
 }
+
+/* WebGL context-loss recovery banner: styled in base.css so it is visible, RTL-safe & clickable above #loader before main.css loads. */
+.webgl-lost-banner {
+  position: fixed;
+  z-index: var(--z-toast, 54);
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(560px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border: 1px solid rgba(235, 168, 72, 0.78);
+  border-radius: 12px;
+  background: rgba(20, 14, 10, 0.96);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.58);
+  color: var(--parchment, #f5eedd);
+  font: 500 0.86rem/1.4 var(--font-ui, system-ui, sans-serif);
+  text-align: center;
+  pointer-events: auto;
+}
+html:lang(he) .webgl-lost-banner,
+html:lang(yi) .webgl-lost-banner { font-family: var(--font-hebrew, sans-serif); letter-spacing: 0; }
+body:not(.is-ready) .webgl-lost-banner { z-index: 66; }
+.webgl-lost-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.webgl-lost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid rgba(212, 175, 95, 0.52);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--parchment, #f5eedd);
+  font: 600 0.82rem/1.2 var(--font-ui, system-ui, sans-serif);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+html:lang(he) .webgl-lost-btn,
+html:lang(yi) .webgl-lost-btn { font-family: var(--font-hebrew, sans-serif); }
+.webgl-lost-btn.is-primary {
+  border-color: var(--gold, #d4af37);
+  background: rgba(212, 175, 95, 0.24);
+}
+.webgl-lost-btn:focus-visible { outline: 2px solid #e0be5a; outline-offset: 2px; }
+@media (pointer: coarse) {
+  .webgl-lost-btn { min-width: 44px; min-height: 44px; padding: 10px 14px; }
+}
 body:not(.is-ready) .skip-link { display: none; }
 
 @media (prefers-reduced-motion: reduce) { #loader, #loader *, #loader *::after { transition: none; animation: none; } }
@@ -937,7 +992,7 @@ body:not(.is-ready) .skip-link { display: none; }
   .loader-progress { border: 1px solid CanvasText; }
   .loader-progress > i { background: Highlight; forced-color-adjust: none; }
   .loader-featured-dot { forced-color-adjust: none; background: CanvasText; border: 1px solid CanvasText; }
-  .loader-enter-btn, .loader-lang-btn, .loader-more-btn, .loader-opt, .loader-featured-btn, .loader-ultra-low-btn, .loader-engine-toggle, .loader-engine-group, .loader-engine-btn { border: 1px solid ButtonText; }
+  .loader-enter-btn, .loader-lang-btn, .loader-more-btn, .loader-opt, .loader-featured-btn, .loader-ultra-low-btn, .loader-engine-toggle, .loader-engine-group, .loader-engine-btn, .webgl-lost-banner, .webgl-lost-btn { border: 1px solid ButtonText; }
   .loader-opt[aria-pressed='true'], .loader-featured-btn[aria-pressed='true'], .loader-enter-btn[aria-pressed='true'], .loader-engine-btn[aria-pressed='true'], .loader-engine-toggle[aria-expanded='true'] { border: 2px solid Highlight; }
   .skip-link { border: 2px solid Highlight; }
 }

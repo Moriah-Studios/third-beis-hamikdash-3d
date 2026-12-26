@@ -186,6 +186,21 @@ export interface LocaleContentPack {
   readonly keilimUi: Readonly<Record<string, string>>;
   /** Names of the Keilim Studio shelves and short names of its vessels, by id. */
   readonly keilimNames: Readonly<Record<string, string>>;
+  /** Localized Keilim Studio main vessel card copy overrides (keyed by vessel id or `id:variant`). */
+  readonly keilimCards?: Readonly<Record<string, {
+    readonly title?: string;
+    readonly subtitle?: string;
+    readonly measure?: string;
+    readonly summary?: string;
+    readonly citation?: string;
+  }>>;
+  /** Localized Keilim Studio part breakdown copy overrides (keyed by part id or `id:variant`). */
+  readonly keilimParts?: Readonly<Record<string, {
+    readonly name?: string;
+    readonly measure?: string;
+    readonly detail?: string;
+    readonly citation?: string;
+  }>>;
   readonly minimapZones: Readonly<Record<string, { readonly name: string; readonly entryRule: string }>>;
   readonly minimapUi: Readonly<Record<string, string>>;
   readonly certaintyLens: LocaleCertaintyLens;

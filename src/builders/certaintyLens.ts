@@ -69,14 +69,14 @@ const COPY = {
   en: {
     title: 'Source Certainty',
     legendLabel: 'Source certainty legend',
-    hintIdle: 'Click a category to isolate',
+    hintIdle: 'Choose a category to isolate it',
     hintFiltered: 'Showing:',
     showAll: 'All',
   },
   he: {
     title: 'ודאות המקורות',
     legendLabel: 'מקרא ודאות המקורות',
-    hintIdle: 'לחצו על קטגוריה לסינון',
+    hintIdle: 'בחרו קטגוריה לסינון',
     hintFiltered: 'מוצג:',
     showAll: 'הכל',
   },

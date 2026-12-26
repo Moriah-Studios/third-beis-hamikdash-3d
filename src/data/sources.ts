@@ -1573,11 +1573,11 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       house('3:18', 'Describes simultaneous use of the twelve taps and provision against overnight invalidation.'),
     ],
     subDetails: [
-      detail('Kano · stand', [ex('30:18', 'Specifies a copper base. The turned profile is decorative.')], 'Model 3 across × 1 high amos · 1.44 × 0.48 m'),
+      detail('Kano · stand', [ex('30:18', 'Specifies a copper base; Tosafos (Zevachim 22a, cited by Malbim on Shemos 30:18) records two readings — an open-topped box stand or an overturned hollow pot with its base opened. Exact contours are illustrative.')], 'Model 3 across × 1 high amos · 1.44 × 0.48 m'),
       detail('Twelve Dadim', [cite('Mishnah Yoma', '3:10', 'Credits Ben Katin with replacing two taps with twelve. Lion fittings and even spacing are artistic.')]),
       detail('Muchni · lifting mechanism', [bavli('Yoma', '37a', 'Describes the wheel associated with lowering the basin.'), cite('Rambam, Hilchos Bi’as HaMikdash', '5:14', 'Explains immersion or a water supply to address overnight water.')], 'Model wheel diameter 3½ amos · 1.68 m'),
     ],
-    reconciliation: 'Basin dimensions, stone catchment, moving wheel and visible streams illustrate the service without reconstructing a complete hydraulic system.',
+    reconciliation: 'Basin dimensions, pedestal silhouette (open box or overturned pot per Tosafos, Zevachim 22a), Muchni mechanism, and visible streams illustrate the service without reconstructing a complete hydraulic system.',
   },
   {
     id: 'beis_hamitbachayim', category: 'vessels', titleEn: 'Beis HaMitbachayim · northern service area', titleHe: 'בית המטבחיים',

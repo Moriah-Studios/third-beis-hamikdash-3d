@@ -3122,3 +3122,6 @@ export function createSunbeamGeometry(
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   return g;
 }
+
+// Herodian drafted-margin retaining-wall ashlar shader lives in `./herodianAshlarShader.ts` (lazy-loaded with
+// `existingPlatform.ts` and `tslShaders.ts` so it adds 0 B to the startup bundle).

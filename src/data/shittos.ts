@@ -1,7 +1,7 @@
 import type { Vec3 } from './dimensions'
 import { baseLang } from './i18n'
 import type { Lang } from './i18n'
-import { DEFAULT_SHITTAH, registerShittos } from './shittahDefaults'
+import { DEFAULT_SHITTAH, LEGACY_KIYOR_PEDESTAL, registerShittos } from './shittahDefaults'
 import type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
 export { DEFAULT_SHITTAH, SHITTAH_COUPLINGS, coupledShittah } from './shittahDefaults'
@@ -430,6 +430,8 @@ export const SHITTAH_VALUE_ALIASES: { readonly [K in keyof ShittahOptions]?: Rea
   meilBells: { r_dosa_36: 'rashi_36' },
   // Tapered planks are Rabbi Yehudah's opinion (Shabbos 98b). An older link names them after the Ramban.
   mishkanKerashim: { ramban_tapered: 'r_yehudah_tapered' },
+  // Legacy Kiyor pedestal keys migrate cleanly to the two documented readings in Tosafos, Zevachim 22a.
+  kiyorPedestalShape: LEGACY_KIYOR_PEDESTAL,
 }
 
 /** The value of `key` that `text` names in a link, by its id or by an alias, or undefined. */
@@ -1202,13 +1204,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-16, 10, 23], target: [-24, 5.7, 16], fov: 46 },
     en: {
       title: 'Kiyor Spigots & Ben Katin’s Muchni',
-      optionA: choice('Ben Katin · 12 spigots & Muchni wheel', 'Ben Katin expanded the Kiyor to twelve bronze spigots (Dadim) for twelve Kohanim at once, and built the wooden Muchni winch to submerge it overnight.', 'Mishnah Yoma 3:10 · Mishnah Tamid 1:4 · Rambam, Hilchos Beis HaBechirah 3:18 · Bi’as HaMikdash 5:14'),
-      optionB: choice('Original Kiyor · 2 spigots, no Muchni', 'Before Ben Katin’s innovation, the bronze Kiyor carried two spigots and had no overnight submersion wheel.', 'Mishnah Yoma 3:10 · Bavli Yoma 37a'),
+      optionA: choice('Ben Katin · 12 spigots & Muchni', 'Ben Katin expanded the Kiyor to twelve bronze spigots (Dadim) for twelve Kohanim at once, and built the Muchni to keep its water fit overnight (choose pulley wheel or holding reservoir below).', 'Mishnah Yoma 3:10 · Mishnah Tamid 1:4 · Rambam, Hilchos Beis HaBechirah 3:18 · Bi’as HaMikdash 5:14'),
+      optionB: choice('Original Kiyor · 2 spigots, no Muchni', 'Before Ben Katin’s innovation, the bronze Kiyor carried two spigots and had no overnight Muchni mechanism.', 'Mishnah Yoma 3:10 · Bavli Yoma 37a'),
     },
     he: {
       title: 'דדי הכיור והמוכני של בן קטין',
-      optionA: choice('בן קטין · שנים עשר דדים ומוכני', 'בן קטין עשה שנים עשר דדים לכיור כדי שיקדשו בו שנים עשר כהנים כאחת, והתקין מוכני להשקיעו בלילה.', 'משנה יומא ג, י · משנה תמיד א, ד · רמב״ם הלכות בית הבחירה ג, יח · ביאת המקדש ה, יד'),
-      optionB: choice('הכיור המקורי · שני דדים ללא מוכני', 'קודם תקנת בן קטין היו לכיור שני דדים בלבד ולא היה לו גלגל מוכני.', 'משנה יומא ג, י · בבלי יומא לז ע״א'),
+      optionA: choice('בן קטין · שנים עשר דדים ומוכני', 'בן קטין עשה שנים עשר דדים לכיור כדי שיקדשו בו שנים עשר כהנים כאחת, והתקין מוכני לשמור שמימיו לא ייפסלו בלינה (ניתן לבחור להלן גלגל או מכל).', 'משנה יומא ג, י · משנה תמיד א, ד · רמב״ם הלכות בית הבחירה ג, יח · ביאת המקדש ה, יד'),
+      optionB: choice('הכיור המקורי · שני דדים ללא מוכני', 'קודם תקנת בן קטין היו לכיור שני דדים בלבד ולא היה לו מוכני.', 'משנה יומא ג, י · בבלי יומא לז ע״א'),
     },
   },
   {
@@ -1876,19 +1878,17 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'kiyorPedestalShape', zone: 'vessels_garments', values: ['flared_trumpet', 'cylindrical_column', 'inverted_bell_rim'],
+    key: 'kiyorPedestalShape', zone: 'vessels_garments', values: ['open_box_tosafos', 'overturned_pot_tosafos'],
     focusAmos: { pos: [-16, 9.5, 23], target: [-24, 5.2, 16], fov: 46 },
     en: {
       title: 'Shape of the Kiyor Bronze Pedestal (Ken)',
-      optionA: choice('Tiferes Yisrael · Flared Trumpet Pedestal', 'A gracefully flared trumpet-profile bronze pedestal (Ken) tapering upward from a broad circular foot to support the Kiyor laver bowl.', 'Shemos 30:18 · Tiferes Yisrael on Yoma 3:10'),
-      optionB: choice('Netziv · Straight Cylindrical Raised Column', 'A straight cylindrical bronze column raising the Kiyor basin cleanly above the courtyard pavement.', 'Shemos 30:18 · Netziv, Ha’amek Davar on Shemos 30:18'),
-      optionC: choice('Malbim · Inverted-Bell Catch-Rim Pedestal', 'A broad inverted-bell pedestal with a raised outer catch-rim around its foot to collect runoff water beneath the spigots during priestly washing.', 'Shemos 30:18 · Malbim on Shemos 30:18'),
+      optionA: choice('Tosafos · Open-Topped Box Stand', 'First reading in Tosafos (Zevachim 22a, cited by Malbim on Shemos 30:18): a hollow open-topped bronze box-frame stand supporting the Kiyor basin above the pavement. Exact profile and dimensions are illustrative.', 'Shemos 30:18 · Tosafos, Zevachim 22a (s.v. Kal VaChomer MiKano) · Malbim on Shemos 30:18'),
+      optionB: choice('Tosafos · Overturned Hollow Pot Stand', 'Second reading reported in Tosafos (Zevachim 22a, cited by Malbim on Shemos 30:18): a hollow bronze stand shaped like an overturned pot with its bottom opened to seat the basin, with no extra liquid-catching rim. Exact profile and dimensions are illustrative.', 'Shemos 30:18 · Tosafos, Zevachim 22a (s.v. Kal VaChomer MiKano) · Malbim on Shemos 30:18'),
     },
     he: {
       title: 'צורת כן הנחושת של הכיור',
-      optionA: choice('תפארת ישראל · כן נחושת מתרחב כחצוצרה', 'כן נחושת בצורת חצוצרה ההולך ומתרחב כלפי מטה לבסיס עגול רחב הנושא את אגן הכיור.', 'שמות ל, יח · תפארת ישראל על יומא ג, י'),
-      optionB: choice('נצי״ב · עמוד גלילי ישר ומוגבה', 'כן נחושת כעמוד גלילי ישר המגביה את אגן הכיור מעל רצפת העזרה.', 'שמות ל, יח · נצי״ב, העמק דבר על שמות ל, יח'),
-      optionC: choice('מלבי״ם · כן כפעמון הפוך בעל שפת קליטה למים', 'בסיס נחושת רחב כפעמון הפוך בעל שפה היקפית הקולטת את מי הקידוש הזורמים מן הדדים סביב הרגל.', 'שמות ל, יח · מלבי״ם על שמות ל, יח'),
+      optionA: choice('תוספות · כן כתיבה פתוחה מלמעלה', 'פירוש ראשון בתוספות (זבחים כב ע״א, ד״ה קל וחומר מכנו, והובא במלבי״ם על שמות ל, יח): כן נחושת חלול כמין תיבה פתוחה מלמעלה הנושאת את אגן הכיור מעל הרצפה. הצורה המדויקת והמידות להמחשה בלבד.', 'שמות ל, יח · תוספות זבחים כב ע״א ד״ה קל וחומר מכנו · מלבי״ם על שמות ל, יח'),
+      optionB: choice('תוספות · כן כקדירה הפוכה ששוליה פתוחים', 'פירוש שני בתוספות (זבחים כב ע״א, ד״ה קל וחומר מכנו, והובא במלבי״ם על שמות ל, יח): כן נחושת חלול כמין קדירה הפוכה ששוליה פתוחים להושיב עליהם את הכיור, ללא שפת קליטה נוספת למים. הצורה המדויקת והמידות להמחשה בלבד.', 'שמות ל, יח · תוספות זבחים כב ע״א ד״ה קל וחומר מכנו · מלבי״ם על שמות ל, יח'),
     },
   },
   {

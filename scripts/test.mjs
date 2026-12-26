@@ -4790,8 +4790,8 @@ async function checkPass38(vite) {
     'src/ui/keilimInspectorUi.ts must render inline CHEVRON_SVG instead of Unicode triangle glyphs');
   assert.ok(kiUiSrc.includes('function formatMeasure(')
     && kiUiSrc.includes('<span dir="ltr">${tuple}</span>')
-    && kiUiSrc.includes('${formatMeasure(part.measure[eff], eff, amahStandard, isArchaeology)}')
-    && kiUiSrc.includes('${formatMeasure(kli.measure[eff], eff, amahStandard, isArchaeology, true)}'),
+    && kiUiSrc.includes('${formatMeasure(pt.measure, eff, amahStandard, isArchaeology)}')
+    && kiUiSrc.includes('${formatMeasure(kliMeasureText, eff, amahStandard, isArchaeology, true)}'),
     'src/ui/keilimInspectorUi.ts must wrap × dimension tuples in <span dir="ltr"> via formatMeasure()');
   console.log('  PASS  keilimInspectorUi.ts CHEVRON_SVG & formatMeasure(dir="ltr") verified');
 
@@ -5353,7 +5353,7 @@ async function checkPass42(vite) {
     keilimUiSrc.includes('setAmahStandard(id: AmahStandardId): void;')
     && keilimUiSrc.includes('setAmahStandard(nextAmah) {')
     && keilimUiSrc.includes('const isArchaeology = category.id === \'archaeology\';')
-    && keilimUiSrc.includes('formatMeasure(kli.measure[eff], eff, amahStandard, isArchaeology, true)'),
+    && keilimUiSrc.includes('formatMeasure(kliMeasureText, eff, amahStandard, isArchaeology, true)'),
     'keilimInspectorUi.ts must implement setAmahStandard and pass isArchaeology to formatMeasure'
   );
   const fmtMeasureMatch = keilimUiSrc.match(/const HALACHIC_MEASURE_RE =[\s\S]*?\nfunction formatMeasure\([\s\S]*?\n\}/);
@@ -17151,7 +17151,7 @@ async function checkPass115ImmersiveUi(vite) {
   'main.ts must default immersiveUi to true and persist it');
   assert.ok((mainSrc.match(/onSpeakingChange\(speaking\)/g) ?? []).length >= 4,
     'main.ts must wire onSpeakingChange audio ducking across personCard, guidedTour, storyTheater, and playthroughOverlay');
-  assert.ok(mainSrc.includes("hud.toast(t(lang, 'welcomeExploreToast'), 4500)"),
+  assert.ok(mainSrc.includes("t(lang, 'welcomeExploreToast')") && mainSrc.includes('4500)'),
     'main.ts must show a quiet welcomeExploreToast instead of auto-arming the 4-card walkthrough');
 
   const hudSrc = read('src/ui/hud.ts') + '\n' + read('src/ui/hudDrawers.ts');
@@ -20024,7 +20024,7 @@ async function checkPass138Wave4Shittos(vite) {
     assert.equal(diffs.rows.length, 1, `diffShittahOptions must report 1 diff for ${key}`);
     assert.ok(!/[A-Za-z]/.test(diffs.rows[0].labelHe + diffs.rows[0].deltaHe + diffs.rows[0].optionLabelA.he + diffs.rows[0].optionLabelB.he), `Hebrew diff for ${key} must contain 0 Latin`);
   }
-  assert.deepEqual([...SHITTAH_CONTROLS.find((c) => c.key === 'kiyorPedestalShape').values], ['flared_trumpet', 'cylindrical_column', 'inverted_bell_rim']);
+  assert.deepEqual([...SHITTAH_CONTROLS.find((c) => c.key === 'kiyorPedestalShape').values], ['open_box_tosafos', 'overturned_pot_tosafos']);
   assert.equal(SHITTAH_PRESETS.find((p) => p.id === 'rambam_rebbe')?.options.evenHaMaalosPlacement, 'compact_plinth');
   assert.equal(SHITTAH_PRESETS.find((p) => p.id === 'raavad_hasagos')?.options.sheniAzarahTimber, 'raavad_wood_panel');
   assert.ok(readingShownIn('mishkanMasachPattern', 'mishkan') && !readingShownIn('mishkanMasachPattern', 'bayis_shlishi'));

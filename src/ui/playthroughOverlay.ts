@@ -1387,8 +1387,8 @@ export function createPlaythroughOverlay(
         showToast(ui
           ? ui.toastNext(actorNameText(), dir)
           : isHe
-            ? `היעד הבא: ${current().interaction.actorName.he} (${dir}) — לחץ ״הלך ליעד״ להובלה!`
-            : `Next stop: ${current().interaction.actorName.en} (${dir}) — follow the golden dots or click Walk There!`);
+            ? `היעד הבא: ${current().interaction.actorName.he} (${dir}) — בחרו ״הלך ליעד״ להובלה!`
+            : `Next stop: ${current().interaction.actorName.en} (${dir}) — follow the golden dots or choose Walk There!`);
       }
     }
   };

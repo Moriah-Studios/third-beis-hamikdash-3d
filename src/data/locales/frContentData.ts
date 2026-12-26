@@ -213,8 +213,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'R’ Yossé (Zeva’him 59b–60a) apprend de l’autel intérieur que la hauteur est le double de la longueur, soit dix coudées. Les trois coudées du verset se mesurent à partir du bord du Karkov. Rachi rapporte les deux avis.',
   ],
   kiyorSpigots: [
-    'Ben Katin équipa le Kiyor de douze robinets en bronze (Dadim) pour douze Kohanim simultanément, et construisit le treuil en bois (Moukhni) pour l’immerger pendant la nuit.',
-    'Avant l’innovation de Ben Katin, le Kiyor en bronze ne comptait que deux robinets et ne possédait pas de roue d’immersion nocturne.',
+    'Ben Katin équipa le Kiyor de douze robinets en bronze (Dadim) pour douze Kohanim simultanément, et fabriqua la Moukhni afin que son eau reste apte durant la nuit (choisissez ci-dessous roue ou réservoir).',
+    'Avant l’innovation de Ben Katin, le Kiyor en bronze ne comptait que deux robinets et ne possédait pas de dispositif Moukhni nocturne.',
   ],
   menorahHeight: [
     'La Ménora mesure dix-huit téfa’him (trois coudées entières) de haut depuis ses pieds jusqu’au rebord de ses sept lampes d’or.',
@@ -408,9 +408,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Rambam et l’Aroukh HaChoul’han HaAtid (Tamid 3:9), l’Even HaMaaloth était un socle monolithique compact à trois degrés adossé au trépied de la Ménora.',
   ],
   kiyorPedestalShape: [
-    'Selon Tiféreth Israël (Chémoth 30:18 ; Yoma 3:10), le socle (Kanno) du Kiyor adoptait une forme évasée en trompette assurant sa stabilité.',
-    'Selon le Netsiv (HaÉmek Davar sur Chémoth 30:18), le socle du Kiyor était une colonne cylindrique droite en cuivre soutenant le bassin.',
-    'Selon le Malbim sur Chémoth 30:18, le socle présentait la forme d’une cloche inversée munie d’un rebord périphérique destiné à recueillir l’eau.',
+    'Première lecture de Tossafoth (Zéva’him 22a, cité par le Malbim sur Chémoth 30:18) : un socle creux en bronze en forme de coffre ouvert au sommet soutenant le bassin du Kiyor au-dessus du dallage. Le profil exact et les dimensions sont illustratifs.',
+    'Seconde lecture rapportée par Tossafoth (Zéva’him 22a, cité par le Malbim sur Chémoth 30:18) : un socle creux en bronze semblable à une marmite renversée au fond ouvert pour recevoir le Kiyor, sans rebord récupérateur supplémentaire. Le profil exact et les dimensions sont illustratifs.',
   ],
   mishkanMasachPattern: [
     'Selon le Malbim sur Chémoth 27:16, le rideau Massakh à l’entrée du parvis du Michkan était orné de motifs géométriques brodés à l’aiguille (Maassé Rokem).',

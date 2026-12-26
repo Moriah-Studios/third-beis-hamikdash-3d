@@ -786,7 +786,7 @@ export class TempleMinimap {
     const place = yiZone?.name ?? (this.current ? this.current[baseLang(this.lang)].name : '')
     const action = yi
       ? (this.collapsed ? yi.tapOpen : yi.tapFold)
-      : hebrew ? (this.collapsed ? 'לחצו להרחבה' : 'לחצו לכיווץ') : (this.collapsed ? 'tap to open' : 'tap to fold')
+      : hebrew ? (this.collapsed ? 'הרחבת המפה' : 'כיווץ המפה') : (this.collapsed ? 'Expand map' : 'Collapse map')
     this.toggle.setAttribute('aria-label', [name, place, action].filter(Boolean).join(' · '))
     this.toggle.title = this.toggle.getAttribute('aria-label')!
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed))
@@ -796,7 +796,7 @@ export class TempleMinimap {
       ? (yi?.zoomOut ?? (hebrew ? 'הצגת כל הר הבית' : 'Show all of Har HaBayis'))
       : (yi?.zoomIn ?? (hebrew ? 'הצגת העזרה מקרוב' : 'Show the Azarah up close'))
     this.zoom.setAttribute('aria-label', this.zoom.title)
-    this.canvas.setAttribute('aria-label', yi?.canvasAria ?? (hebrew ? 'לחצו במפה או השתמשו בחצים כדי לנוע' : 'Click the map or use arrow keys to travel'))
+    this.canvas.setAttribute('aria-label', yi?.canvasAria ?? (hebrew ? 'בחרו נקודה במפה או השתמשו בחצים כדי לנוע' : 'Choose a point on the map or use arrow keys to travel'))
   }
 
   setLanguage(lang: Lang) {
