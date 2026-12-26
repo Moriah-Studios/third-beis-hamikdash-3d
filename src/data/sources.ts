@@ -1076,7 +1076,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Rabbeinu Chananel on Yoma', '52b', 'Explains the opposite-end openings of the two Amah Traksin curtains in Bayis Sheni.'),
       cite('Ritva on Yoma', '51b–52b', 'Analyzes the doubt over the Amah Traksin thickness and the Kohen Gadol’s path between the curtains.'),
     ],
-    reconciliation: 'The four-amah central gap, tiebacks, ring spacing and cedar supports serve the camera. The historical perutzah openings were at opposite ends. Shmos 26:32 specifies acacia posts. Use the Ma’aseh Choshev Tapestry Weave Shittah to compare Rashi’s opposite-face lion-and-eagle weave with Rambam’s matched-faces reading (rendered with the model’s illustrative lion weave on both faces of the 3D Paroches, following Malbim & Mishneh LaMelech).',
+    reconciliation: 'The four-amah central gap, the tiebacks, the ring spacing and the posts beside the wall are a viewing aid for the future House, and no source gives them. The posts are drawn overlaid with gold, after the four posts of the Mishkan, which were acacia overlaid with gold (Shmos 26:32). The Second Temple had no gap in the middle: its two curtains were folded back (perufah) at opposite ends, the outer one in the south and the inner one in the north (Yoma 5:1), and the models of Ezra’s and Herod’s Temple show them so. Use the Ma’aseh Choshev Tapestry Weave Shittah to compare Rashi’s opposite-face lion-and-eagle weave with Rambam’s matched-faces reading (rendered with the model’s illustrative lion weave on both faces of the 3D Paroches, following Malbim & Mishneh LaMelech).',
   },
   {
     id: 'maaseh_choshev_weave', category: 'materials',

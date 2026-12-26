@@ -5377,7 +5377,8 @@ function buildCurtain(kit: Kit, x: number, out: number): void {
     });
     rod(kit, 'inGold', cord, 0.09, 40, 6);
     for (const z of bays(0.2, 9.8, 12)) kit.put('curtainRing', [x, top + 0.2, s * z], { s: [0.3, 0.34, 0.3] });
-    // A pillar overlaid with gold, with burnished bands, as the Mishkan's were (Shemos 26:32). No bare wood shows.
+    // A post overlaid with gold, with burnished bands. Its finish follows the acacia posts of the Mishkan (Shemos 26:32), so no bare
+    // wood shows. Like the gap and the tiebacks it only serves the view: the curtains of the Second Temple were folded back at opposite ends.
     kit.within([x + out * 0.16, FLOOR, s * 9.62], 0, () => {
       kit.add('inGold', lathe([[0.27, 0.7], [0.25, 19]], 16, 1, 6), { ownUV: true });
       for (const [h, r] of [[0, 0.36], [6.5, 0.31], [13, 0.31], [19, 0.36]] as const) {
