@@ -5924,7 +5924,7 @@ function payisAscent(stage: Staging, race: boolean) {
 
 /**
  * The Kohen who fell and broke his leg (Yoma 22a). He does not sit: nobody sits in the Azarah. Two others have him under the
- * arms and raise him. He stands on his left leg with a bent knee, and the broken leg hangs behind it, off the ramp.
+ * arms and raise him. He stands on his left leg with a bent knee, and holds the broken leg off the ramp.
  */
 function payisRampSlip(stage: Staging) {
   stage.host.replaceFixed?.('Bayis Sheni', 'ramp-0', 'ramp-1', 'ramp-2', 'ramp-3');
@@ -5950,7 +5950,7 @@ function payisRampSlip(stage: Staging) {
   };
   stage.animate((t, time) => {
     const raised = ease(time / 3.5);
-    const sink = lerp(0.27, 0.15, raised) + 0.006 * Math.sin(t * 1.6);
+    const sink = lerp(0.2, 0.1, raised) + 0.006 * Math.sin(t * 1.6);
     hurt.torso.position.y = HIP_PIVOT_Y - sink;
     hurt.torso.rotation.set(lerp(0.42, 0.2, raised), 0, 0.05);
     hurt.head.rotation.set(lerp(0.34, 0.2, raised), 0.12 * Math.sin(t * 0.5), -0.06);
@@ -5959,8 +5959,9 @@ function payisRampSlip(stage: Staging) {
     const bend = Math.acos(1 - sink / HIP_PIVOT_Y);
     hurt.leftLeg.rotation.x = -bend;
     hurt.leftShin.rotation.x = 2 * bend;
-    hurt.rightLeg.rotation.x = 0.06;
-    hurt.rightShin.rotation.x = 1.02;
+    // The knee of the broken leg is drawn up, so that its foot stays over the ramp.
+    hurt.rightLeg.rotation.x = -0.6;
+    hurt.rightShin.rotation.x = lerp(1.88, 1.6, raised);
     for (const { side, friend, under, across } of friends) {
       friend.torso.rotation.set(lerp(0.2, 0.1, raised), 0, 0.05 * side);
       friend.head.rotation.set(0.24, -0.3 * side, 0);

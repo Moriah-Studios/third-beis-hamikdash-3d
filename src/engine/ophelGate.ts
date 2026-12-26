@@ -204,7 +204,8 @@ export function ophelWay(): OphelWay {
     road.push([top, top + landing, high]);
     for (let i = 1; i < risers; i++) road.push([top + landing + (i - 1) * run, top + landing + i * run, high - ((high - low) * i) / risers]);
   }
-  road[road.length - 1] = [road.at(-1)![0], length + lap, road.at(-1)![2]];
+  // What reaches under the bridge lies a little lower than its deck.
+  road.push([length, length + lap, firstTempleMoatBridgeSurfaceY(to[0] - 2.5, to[1]).y - 0.03]);
   survey = {
     floor,
     steps: courses([0, foot], [0, z0], padHalf, steps),
