@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
-import { ERA_LAYOUT } from '../data/eras';
+import { ERA_LAYOUT, SHILOH_ELI_SEAT } from '../data/eras';
 import { SURVEYED_STORY_SCENES } from '../data/stories';
 import { ESROG_VOLLEY, ESROG_CRACK, ESROG_DROP } from '../engine/playthroughSfx';
 import { putHakhelPlatformAway } from '../cinematic/flythrough';
@@ -2795,17 +2795,17 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanah_doorpost') {
-      // Quiet Birkas Kohanim pair & duplicate Kohen Gadol inside the Kodesh so Eli HaKohen stays unique & focused.
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'kohen_gadol_bigdei_zahav_incense_offering');
-      // Eli HaKohen seated directly on Shiloh's carved doorpost throne (Shmuel I 1:9)
-      place('elder_kohen_gadol', -95.52, 5.15, -89.0, 5.15, 'seated_watch', {
+      // The gate stays clear of its ushers, and there is no second Kohen Gadol in the House.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');
+      // Eli HaKohen sits on the seat that the model draws by the doorpost of the gate, outside the court (Shmuel I 1:9, 4:18; Yoma 25a).
+      const seat = SHILOH_ELI_SEAT;
+      place('elder_kohen_gadol', seat.x - seat.back, seat.z, seat.x + 6, seat.z, 'seated_watch', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
-        fixedY: 0.34,
+        fixedY: seat.foot,
       });
-      // Chanah standing before the Heichal swaying in silent Amidah (slab top y = 0.05)
-      place('woman_shiloh', -89.5, 1.2, -104, 0, 'daven', {
+      // Chanah stands before the gate and prays towards the House. She is more than four amos from him, for no one sits closer than that to a person in prayer (Berachos 31b).
+      place('woman_shiloh', -30, 3, -104, 0, 'daven', {
         label: { en: 'Chanah (Silent Amidah)', he: 'חנה בתפילת לחש' },
-        fixedY: 0.05,
         seed: 1,
       });
       return;
@@ -2813,15 +2813,13 @@ export function createStoryStage(): StoryStageController {
 
     if (sceneId === 'chanah_blessing') {
       // Suppress ambient Birkas Kohanim pair & duplicate ambient Kohen Gadol behind the open Masach!
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'kohen_gadol_bigdei_zahav_incense_offering');
-      // Eli rises from his throne and lifts both hands in blessing, angled slightly for clean hand-to-veil separation.
-      place('elder_kohen_gadol', -93.9, 2.5, -89.2, 1.8, 'bless', {
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');
+      // Eli has risen from his seat by the gate and lifts both hands in blessing, angled slightly for clean hand-to-veil separation.
+      place('elder_kohen_gadol', -32.8, 5, -28.1, 4.3, 'bless', {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
-        fixedY: 0.05,
       });
-      place('woman_shiloh', -89.2, 1.8, -93.9, 2.5, 'speak_joy', {
+      place('woman_shiloh', -28.1, 4.3, -32.8, 5, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
-        fixedY: 0.05,
         seed: 1,
       });
       return;

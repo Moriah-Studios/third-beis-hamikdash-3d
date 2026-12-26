@@ -5,7 +5,7 @@ import {
   OUTER_WALLS, PARTITION, RITZPAH, SANCTUARY, SHULCHAN, TAIM, ULAM, ULAM_TABLES, WALL_COLLIDERS, rampY,
 } from '../data/dimensions';
 import type { Bounds, Item, Vec3 } from '../data/dimensions';
-import { EARLY_RAMP, ERA_LAYOUT, SECOND_TEMPLE_TREADS } from '../data/eras';
+import { EARLY_RAMP, ERA_LAYOUT, SECOND_TEMPLE_TREADS, SHILOH_ELI_SEAT } from '../data/eras';
 import { toCanonicalAmos, type Measure } from '../data/units';
 import type {
   Colonnade, EarlyEraArchitecturalSpec, EraCourt, HouseEraArchitecturalSpec, MeasureBounds, MeasureSpan, Slab, SpecPrimitive,
@@ -131,7 +131,7 @@ function earlyEra(id: EarlyEraArchitecturalSpec['id']): EarlyEraArchitecturalSpe
       slab(`door-leaf-${s}`, doorSource, 'cedar', [door - 2.7, door], mirrored(s, 2.4, 2.8), [floor, 7.5]),
       slab(`door-jamb-${s}`, doorSource, 'judean', [door + 2, door + 2.8], mirrored(s, 2.7, 4.1), [floor, 8]),
     );
-    primitives.push(slab('eli-seat', doorSource, 'cedar', [door + 2.6, door + 5.3], [4, 6.3], [floor, 3.6]));
+    primitives.push(slab('eli-seat', doorSource, 'cedar', [SHILOH_ELI_SEAT.x - 1.1, SHILOH_ELI_SEAT.x + 1.5], [SHILOH_ELI_SEAT.z - 1.15, SHILOH_ELI_SEAT.z + 1.15], [floor, 3.6]));
   } else {
     const x: MeasureSpan = [tent.x0 - 1.8, tent.x1];
     const y: MeasureSpan = [floor, tent.height];

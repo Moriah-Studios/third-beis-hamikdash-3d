@@ -22,7 +22,7 @@ import { ironPlates } from './kolehOrev';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KIYOR, MENORAH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, SHULCHAN, rampY } from '../data/dimensions';
-import { EARLY_RAMP, ERA_LAYOUT, SECOND_ARON, SECOND_TEMPLE_TREADS, SECOND_TEMPLE_TREADS_EVEN, SECOND_TEMPLE_TREADS_FOUR_FLIGHTS, SECOND_TEMPLE_TREADS_R_YEHUDAH } from '../data/eras';
+import { EARLY_RAMP, ERA_LAYOUT, SECOND_ARON, SHILOH_ELI_SEAT, SECOND_TEMPLE_TREADS, SECOND_TEMPLE_TREADS_EVEN, SECOND_TEMPLE_TREADS_FOUR_FLIGHTS, SECOND_TEMPLE_TREADS_R_YEHUDAH } from '../data/eras';
 import type { TempleEraId } from '../data/eras';
 import {
   CISTERN_8,
@@ -8955,7 +8955,7 @@ function buildShiloh(store: Store): BuiltEra {
     });
   });
 
-    // --- The doorway, and the seat of Eli beside its post. Shmuel I 1:9 --------------------------
+    // --- The doorway of the House, and the seat of Eli. Shmuel I 1:9 -----------------------------
   w.about('shiloh_doorpost_eli', () => {
     const { half: d, top } = door;
     for (const s of signs) {
@@ -9012,10 +9012,11 @@ function buildShiloh(store: Store): BuiltEra {
     for (const z of [-d - 1.2, -1.3, 1.3, d + 1.2]) k.slab(m.bronze, wx1 - 0.3, wx1 + 0.64, top - 0.03, top + 0.74, z - 0.13, z + 0.13);
     k.slab(m.ashlar, east, wx1 + 0.5, floor, inside + 0.04, -d, d);
 
-    // The seat: a plain chair with a high back, of stone below and cedar above, facing the court.
-    const [sx, sz] = [wx1 + 1.75, d + 2.45];
-    k.slab(m.ashlar, sx - 1.1, sx + 1.5, floor, 0.34, sz - 1.15, sz + 1.15);
-    k.slab(m.ashlar, sx - 0.85, sx + 0.65, 0.34, 1.12, sz - 0.8, sz + 0.8);
+    // The seat: a plain chair with a high back, of stone below and cedar above, facing the road. It stands by the south doorpost of the gate, outside the
+    // court, because only kings of the house of David sit in the Azarah (Yoma 25a). Shmuel I 4:13 and 4:18 also place his seat by the road and the gate.
+    const { x: sx, z: sz, foot } = SHILOH_ELI_SEAT;
+    k.slab(m.ashlar, sx - 1.1, sx + 1.5, 0, foot, sz - 1.15, sz + 1.15);
+    k.slab(m.ashlar, sx - 0.85, sx + 0.65, foot, 1.12, sz - 0.8, sz + 0.8);
     k.slab(m.cedar, sx - 0.9, sx + 0.75, 1.12, 1.28, sz - 0.88, sz + 0.88);
     k.slab(m.cedar, sx - 0.95, sx - 0.75, 1.28, 3.3, sz - 0.8, sz + 0.8);
     for (const z of [-0.86, 0.86]) {

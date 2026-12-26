@@ -26,7 +26,7 @@ import {
   CORNER_KITCHENS, INNER_GATES, OUTER_CHAMBERS, OUTER_GATES, OUTER_WALLS, WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../data/dimensions';
-import { EARLY_RAMP, ERA_FILMS, ERA_LAYOUT, SECOND_ARON, classifyEraZone, secondTempleUlamTreads, walkSpotForEraZone } from '../data/eras';
+import { EARLY_RAMP, ERA_FILMS, ERA_LAYOUT, SECOND_ARON, SHILOH_ELI_SEAT, classifyEraZone, secondTempleUlamTreads, walkSpotForEraZone } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import {
   GREAT_STREET,
@@ -1463,14 +1463,14 @@ function shilohGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...[-7.5, 7.5].map((z) => body(c.x1 - 0.9, c.x1 - 0.6, z - 2.5, z + 2.5, floor, 6.3)),
     // Tables and benches along the north.
     ...[-92, -80, -68].flatMap((x) => [body(x - 2.4, x + 2.4, -21.2, -19.6, floor, 1.75), body(x - 2.4, x + 2.4, -23.1, -22.1, floor, 0.95), body(x - 2.4, x + 2.4, -18.7, -17.7, floor, 0.95)]),
-    // The House, with its leaves against the walls, the Masach and the seat of Eli.
+    // The House, with its leaves against the walls and the Masach. The seat of Eli is outside the court, by its gate.
     ...enclosure(tent.x0, door, -tent.halfWidth, tent.halfWidth, 2, floor, 10, { e: [{ a: -2.7, b: 2.7, to: 7.5 }] }),
     ...[-1, 1].flatMap((s) => [
       body(door + 0.2, door + 0.9, Math.min(s * 1.75, s * 2.7), Math.max(s * 1.75, s * 2.7), floor, 7.5),
       body(door - 2.7, door, Math.min(s * 2.4, s * 2.8), Math.max(s * 2.4, s * 2.8), floor, 7.5),
       body(door + 2, door + 2.8, Math.min(s * 2.7, s * 4.1), Math.max(s * 2.7, s * 4.1), floor, 8),
     ]),
-    body(door + 2.6, door + 5.3, 4, 6.3, floor, 3.6),
+    body(SHILOH_ELI_SEAT.x - 1.1, SHILOH_ELI_SEAT.x + 1.5, SHILOH_ELI_SEAT.z - 1.15, SHILOH_ELI_SEAT.z + 1.15, floor, 3.6),
     ...vesselsOfMoshe(floor, turns, reading.mishkanAltarHeight === 'r_yose_10'),
   ];
 }

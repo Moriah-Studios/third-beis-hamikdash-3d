@@ -87,8 +87,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Shmuel I 1:12–13 · Berachos 31a–b', he: 'שמואל א׳ א׳, י״ב–י״ג · ברכות ל״א ע״א–ע״ב' },
         sourceId: 'shiloh_doorpost_eli',
         glide: [
-          { t: 0, pos: [-78, 4.8, 10], target: [-93, 3.4, 2.5], fov: 48 },
-          { t: 11, pos: [-84, 4.2, 7.5], target: [-94, 3.2, 3.0], fov: 46 },
+          { t: 0, pos: [-19, 5.6, 10], target: [-34, 2.8, 3.5], fov: 50 },
+          { t: 11, pos: [-23.5, 4.5, 8.6], target: [-34, 2.8, 4.2], fov: 48 },
         ],
       },
       {
@@ -108,8 +108,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         },
         sourceId: 'shiloh_doorpost_eli',
         glide: [
-          { t: 0, pos: [-82, 4.6, -6], target: [-93, 3.2, 2.0], fov: 46 },
-          { t: 10, pos: [-86, 4.2, -3], target: [-95, 3.4, 2.0], fov: 46 },
+          { t: 0, pos: [-21, 4.8, -4], target: [-32, 2.8, 4.8], fov: 46 },
+          { t: 10, pos: [-25, 4.4, -2.6], target: [-32, 3, 5], fov: 46 },
         ],
       },
       {

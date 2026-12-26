@@ -2057,15 +2057,18 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'shiloh_doorpost_eli', era: 'shiloh', category: 'architecture',
     titleEn: 'Mezuzas Heichal · Eli at the doorpost of Shiloh', titleHe: 'עלי הכהן ומזוזת ההיכל בשילה',
-    dimension: '369 years at Shiloh', focusAmos: view([-87, 5, 5], [-99, 4, 1], 58),
-    summary: 'Eli sat beside the outer doorpost (outside the inner Sanctuary, reconciling Yoma 25a / Kiddushin 78b) while Channah prayed, and later waited beside the gate for news of the Aron. The story of Shmuel’s call places the Aron in the sanctuary and later describes Shmuel opening its doors.',
+    dimension: '369 years at Shiloh', focusAmos: view([-25, 5, -3.5], [-36, 3, 5.5], 52),
+    summary: 'Eli sat on his seat by the doorpost of the Heichal while Channah prayed. Later he sat on his seat beside the gate and waited for news of the Aron. The Gemara says that only kings of the house of David sit in the Azarah. The model therefore sets one seat outside the court, by the doorpost of its eastern gate. The story of Shmuel’s call places the Aron in the sanctuary and later describes Shmuel opening its doors.',
     citations: [
       cite('Shmuel I', '1:9–13', 'Eli’s seat and Channah’s silent prayer.'),
       cite('Shmuel I', '3:3, 3:15', 'The lamp, the Aron and the doors at daybreak.'),
       cite('Shmuel I', '4:13, 15, 18', 'Aged Eli waits upon his seat beside the road and gate for word of the Aron.'),
       bavli('Zevachim', '118b', 'The reckoning assigns 369 years to Shiloh.'),
+      bavli('Yoma', '25a', 'Only kings of the house of David sit in the Azarah.'),
+      cite('Radak on Shmuel I', '1:9', 'Explains the words as beside the doorposts. He also cites Sages who learn from this verse that a Kohen Gadol may sit in the Azarah.'),
+      cite('Ralbag on Shmuel I', '1:9', 'Eli sat in the Azarah, not in the Heichal, and he was permitted to because he was Kohen Gadol.'),
     ],
-    reconciliation: 'The doorway is attested. Stone jambs and a wood lintel illustrate one possible construction.',
+    reconciliation: 'The place of the seat is a choice made for this model. By the reading of Ralbag, and of the Sages whom Radak cites, Eli sat in the court itself, beside the doorway of the House. The doorway is attested. Stone jambs and a wood lintel illustrate one possible construction.',
   },
   {
     id: 'shiloh_kodashim_kalim', era: 'shiloh', category: 'avodah',
