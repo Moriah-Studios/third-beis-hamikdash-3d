@@ -3177,14 +3177,12 @@ export function buildJerusalemCity(
     clarity: 0.76,
     deepColor: '#125a6a',
     shallowColor: '#76cfd4',
-    doubleSide: false,
-    noPointLights: true,
     floorColor: '#263336',
   } satisfies Parameters<typeof createPropheticWaterMaterial>[0];
-  const waterMat = createPropheticWaterMaterial(springWater);
+  const waterMat = createPropheticWaterMaterial({ ...springWater, doubleSide: false, noPointLights: true });
   waterMat.name = 'city-spring-water';
   own(waterMat);
-  const basinWaterMat = createPropheticWaterMaterial({ ...springWater, clarity: 2.6, deepColor: '#0d4653', shallowColor: '#4fa3a8' });
+  const basinWaterMat = createPropheticWaterMaterial({ ...springWater, doubleSide: false, noPointLights: true, clarity: 2.6, deepColor: '#0d4653', shallowColor: '#4fa3a8' });
   basinWaterMat.name = 'city-basin-water';
   own(basinWaterMat);
   const steelWhiteMat = own(noPtLights(new THREE.MeshStandardMaterial({

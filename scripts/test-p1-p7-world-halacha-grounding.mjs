@@ -336,7 +336,7 @@ if (part === 'early') {
       }
     });
   } else {
-    const kinds = era === 'mishkan' || era === 'givon' ? [['r_yehudah_3', 3, 9, 1.72], ['r_yose_10', 9, 18, null]] : [['r_yehudah_3', 3, 9, 1.72]];
+    const kinds = ['mishkan', 'givon', 'shiloh'].includes(era) ? [['r_yehudah_3', 3, 9, 1.72], ['r_yose_10', 9, 18, null]] : [['r_yehudah_3', 3, 9, 1.72]];
     for (const [mishkanAltarHeight, top, run] of kinds) {
       await check(`the ramp is flush across its width (${mishkanAltarHeight})`, () => {
         show({ mishkanAltarHeight });
@@ -448,7 +448,7 @@ if (part === 'stories') {
   const { WalkGround } = await load('cinematic/flythrough');
   const { createStoryStage } = await load('builders/storyStage');
   const { kedushahZoneAt } = await load('data/kedushahZones');
-  const { ERA_LAYOUT } = await load('data/eras');
+  const { ERA_LAYOUT, SHILOH_ELI_SEAT } = await load('data/eras');
   const stage = createStoryStage();
   const play = (era, scene, time) => {
     const ground = new WalkGround();
@@ -464,14 +464,17 @@ if (part === 'stories') {
   /** Where the parts of a figure are, in amos: the joints of its frame, and the drawn corners that move with its trunk and its shins. */
   const bodyOf = (root) => {
     let skeleton;
-    const drawn = [];
+    const drawn = [], skin = [], turn = new THREE.Matrix4();
     root.traverse((mesh) => {
       if (!mesh.isSkinnedMesh || !seen(mesh)) return;
       skeleton ??= mesh.skeleton;
-      const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+      const { position, normal, skinIndex, skinWeight, aSurf } = mesh.geometry.attributes;
       for (let i = 0; i < position.count; i++) {
         const heavy = skinWeight.getY(i) > skinWeight.getX(i) ? skinIndex.getY(i) : skinIndex.getX(i);
-        drawn.push([mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld).divideScalar(AMAH), heavy]);
+        const at = mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld).divideScalar(AMAH);
+        drawn.push([at, heavy]);
+        turn.multiplyMatrices(mesh.skeleton.bones[heavy].matrixWorld, mesh.skeleton.boneInverses[heavy]).multiply(mesh.bindMatrix);
+        skin.push({ at, bone: heavy, bare: Math.abs((aSurf?.getX(i) ?? 0) - 0.6) < 0.05, out: new THREE.Vector3().fromBufferAttribute(normal, i).transformDirection(turn) });
       }
     });
     assert.ok(skeleton && drawn.length > 200, 'the figure is not drawn');
@@ -480,6 +483,9 @@ if (part === 'stories') {
     return {
       trunk: joint(1), head: joint(2), shoulders: [joint(3), joint(5)], wrists: [joint(4, -0.24), joint(6, -0.24)],
       hips: [joint(7), joint(8)], knees: [joint(9), joint(10)], shins: [9, 10].map((bone) => drawn.filter(([, b]) => b === bone).map(([at]) => at)),
+      // Each corner with the way that its surface faces, the bare hands, and a place as the trunk sees it.
+      skin, hands: [4, 6].map((bone) => skin.filter((corner) => corner.bone === bone && corner.bare)),
+      inTrunk: (at) => skeleton.bones[1].worldToLocal(at.clone().multiplyScalar(AMAH)).divideScalar(AMAH),
       corners: drawn.map(([at]) => at), low: Math.min(...drawn.map(([at]) => at.y)), high: Math.max(...drawn.map(([at]) => at.y)),
     };
   };
@@ -497,6 +503,75 @@ if (part === 'stories') {
   const court = ERA_LAYOUT.shiloh.courtyard;
   const levelAt = ({ x, y, z }) => kedushahZoneAt('shiloh', x, z, undefined, y).level;
 
+  /** Eli, found by the name that is shown over him: he is the figure under it, seen from above. */
+  const above = new THREE.OrthographicCamera(-40, 40, 40, -40, 0.1, 200);
+  above.position.set(-30 * AMAH, 60, 0);
+  above.up.set(0, 0, -1);
+  above.lookAt(-30 * AMAH, 0, 0);
+  above.updateMatrixWorld(true);
+  const eliOf = (actors) => {
+    const names = stage.getProjectedLabels(above, 2000, 2000).filter(({ text }) => text.en.startsWith('Eli'));
+    assert.equal(names.length, 1, `${names.length} people are named Eli`);
+    const at = new THREE.Vector3();
+    const off = (actor) => { actor.getWorldPosition(at).project(above); return Math.hypot((at.x + 1) * 1000 - names[0].x, (1 - at.y) * 1000 - names[0].y); };
+    const eli = actors.toSorted((a, b) => off(a) - off(b))[0];
+    assert.ok(off(eli) < 8, `nobody stands under the name of Eli: the nearest is ${off(eli).toFixed(0)} points away`);
+    return eli;
+  };
+  /** What is drawn of a garment or a head: its colours, whatever object holds them. */
+  const cut = ({ attributes: { color } }) => `${color.count}:${color.array.reduce((sum, value, i) => (sum + Math.round(value * 1000) * (i % 97 + 1)) % 1e9, 0)}`;
+  const { getSharedHumanAssetBank } = await load('builders/humanFigures');
+  const priestly = new Set();
+  for (const dress of ['kohen', 'kohen_gadol_zahav', 'kohen_gadol_lavan', 'levi']) for (const elder of [false, true]) for (const beard of ['dark', 'brown', 'grey']) for (const seated of [false, true]) {
+    const set = getSharedHumanAssetBank().getDressSet(dress, elder, beard, seated);
+    for (const geometry of [set.clothGeo, set.goldGeo]) if (geometry) priestly.add(cut(geometry));
+  }
+
+  await check('outside the court Eli wears no garment of the service: no Choshen, Ephod, Me\'il, Tzitz or sash', () => {
+    const looked = [];
+    for (const scene of ['chanah_doorpost', 'chanah_blessing', 'chanah_shmuel', 'shmuel_three_calls', 'shiloh_eli_waits', 'shiloh_runner_news']) for (const time of [1, 9]) {
+      const eli = eliOf(play('shiloh', scene, time)), { trunk } = bodyOf(eli);
+      assert.ok(levelAt(trunk) <= 3 && trunk.x > court.x1, `${scene}: he is on level ${levelAt(trunk)}`);
+      assert.ok(!/kohen/.test(eli.userData.storyActor.role), `${scene}: he is cast as ${eli.userData.storyActor.role}`);
+      let worn = 0;
+      eli.traverse((mesh) => {
+        if (!mesh.isSkinnedMesh) return;
+        worn++;
+        assert.ok(!priestly.has(cut(mesh.geometry)), `${scene}: he wears a garment of the Kohanim`);
+        assert.ok(!(mesh.material.metalness > 0.3), `${scene}: he wears gold`);
+      });
+      assert.ok(worn >= 2, `${scene}: ${worn} parts of him are drawn`);
+      if (time === 1) looked.push(scene);
+    }
+    return looked.join(', ');
+  });
+
+  /** The bulls: whatever else in the scene is as long as they are, and as high. */
+  const bullsOf = () => {
+    const found = [];
+    stage.group.traverse((o) => {
+      if (!o.isGroup || !seen(o) || o === stage.group) return;
+      for (let up = o; up; up = up.parent) if (up.userData.storyActor) return;
+      const box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()).divideScalar(AMAH), long = Math.max(size.x, size.z);
+      if (size.y > 2 && size.y < 4.5 && long > 3 && long < 6) found.push(box);
+    });
+    return found;
+  };
+  await check('in `chanah_shmuel` the family brings the boy and three bulls to Eli at the gate, outside the court', () => {
+    const actors = play('shiloh', 'chanah_shmuel', 4), eli = bodyOf(eliOf(actors)).trunk;
+    assert.equal(actors.length, 4, `${actors.length} people`);
+    assert.ok(Math.hypot(eli.x - SHILOH_ELI_SEAT.x, eli.z - SHILOH_ELI_SEAT.z) < 4, `Eli is at (${eli.x.toFixed(1)}, ${eli.z.toFixed(1)}), away from his seat`);
+    const east = [];
+    for (const actor of actors) for (const at of bodyOf(actor).corners) {
+      assert.ok(levelAt(at) <= 3 && at.x > court.x1, `${actor.userData.storyActor.role} is on level ${levelAt(at)} at (${at.x.toFixed(1)}, ${at.z.toFixed(1)})`);
+      east.push(at.x);
+    }
+    const bulls = bullsOf();
+    assert.equal(bulls.length, 3, `${bulls.length} bulls`);
+    for (const { min, max } of bulls) for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) assert.ok(levelAt({ x: x / AMAH, y: 0, z: z / AMAH }) <= 3 && x / AMAH > court.x1 + 1, 'a bull stands in the court or its wall');
+    return `Eli at (${eli.x.toFixed(1)}, ${eli.z.toFixed(1)}), all of them from x ${Math.min(...east).toFixed(1)} to ${Math.max(...east).toFixed(1)}, level 3`;
+  });
+
   await check('in `shmuel_lamp` the boy lies outside the court, with his head to the south and his feet to the north', () => {
     const lying = play('shiloh', 'shmuel_lamp', 4).map(bodyOf).filter((body) => postureOf(body) === 'lies');
     assert.equal(lying.length, 1, `${lying.length} figures lie down`);
@@ -513,11 +588,10 @@ if (part === 'stories') {
     return `head at (${head.x.toFixed(1)}, ${head.z.toFixed(1)}), soles at (${soles.x.toFixed(1)}, ${soles.z.toFixed(1)}), level 3`;
   });
 
-  for (const [scene, role, time] of [['chanah_doorpost', 'elder_kohen_gadol', 3], ['shmuel_three_calls', 'kohen_white', 5]]) {
+  for (const [scene, time] of [['chanah_doorpost', 3], ['shmuel_three_calls', 5], ['shiloh_eli_waits', 5], ['shiloh_runner_news', 3]]) {
     await check(`in \`${scene}\` Eli sits, outside the court`, () => {
-      const seated = ofRole(play('shiloh', scene, time), role).map(bodyOf).filter((body) => postureOf(body) === 'sits');
-      assert.equal(seated.length, 1, `${seated.length} of them sit`);
-      const [{ trunk, corners }] = seated;
+      const eli = bodyOf(eliOf(play('shiloh', scene, time))), { trunk, corners } = eli;
+      assert.equal(postureOf(eli), 'sits');
       for (const at of corners) {
         assert.ok(levelAt(at) <= 3, `he sits on level ${levelAt(at)} at (${at.x.toFixed(1)}, ${at.z.toFixed(1)})`);
         assert.ok(at.x > court.x1, 'he sits in the court');
@@ -531,7 +605,7 @@ if (part === 'stories') {
     for (const time of [1.3, 2.4, 4, 8, 11]) {
       const actors = play('shiloh', 'shmuel_three_calls', time);
       let skull;
-      ofRole(actors, 'kohen_white')[0].traverse((mesh) => { if (mesh.isSkinnedMesh) skull ??= mesh.skeleton.bones[2]; });
+      eliOf(actors).traverse((mesh) => { if (mesh.isSkinnedMesh) skull ??= mesh.skeleton.bones[2]; });
       const from = skull.localToWorld(new THREE.Vector3()), looks = skull.localToWorld(new THREE.Vector3(0, 0, 1)).sub(from).setY(0);
       const boy = bodyOf(ofRole(actors, 'child_shmuel')[0]).head.multiplyScalar(AMAH).sub(from).setY(0);
       const off = THREE.MathUtils.radToDeg(looks.angleTo(boy));
@@ -543,7 +617,7 @@ if (part === 'stories') {
 
   await check('nobody sits or lies in the court of Shiloh in the scenes of Chanah and Shmuel', () => {
     const count = { stands: 0, sits: 0, lies: 0 };
-    for (const scene of ['chanah_doorpost', 'chanah_blessing', 'shmuel_lamp', 'shmuel_three_calls', 'shmuel_hineni']) for (const time of [1, 6]) for (const actor of play('shiloh', scene, time)) {
+    for (const scene of ['chanah_doorpost', 'chanah_blessing', 'chanah_shmuel', 'shmuel_lamp', 'shmuel_three_calls', 'shmuel_hineni']) for (const time of [1, 6]) for (const actor of play('shiloh', scene, time)) {
       const body = bodyOf(actor), posture = postureOf(body);
       count[posture]++;
       if (posture !== 'stands') assert.ok(levelAt(body.trunk) <= 3, `${scene}: ${actor.userData.storyActor.role} ${posture} on level ${levelAt(body.trunk)}`);
@@ -590,6 +664,8 @@ if (part === 'stories') {
   for (const [name, hour, slots, scenes, props] of [
     ['Shmuel, his bed or Eli at night', 'twilight', NIGHT, ['shmuel_lamp', 'shmuel_three_calls', 'shmuel_hineni'], 1],
     ['Chanah or Eli by day', 'midday', [], ['chanah_doorpost', 'chanah_blessing'], 0],
+    // In a story the cast of the daily service is not drawn, only the watch and the pilgrims.
+    ['the family that brings Shmuel, or the bulls', 'twilight', [], ['chanah_shmuel'], 0],
   ]) await check(`no guard and no passer-by of the era touches ${name}`, () => {
     const crowd = nearTheGate(hour, slots);
     assert.ok(crowd.filter(({ x, z }) => Math.hypot(x + 34, Math.abs(z) - 9.4) < 1.5).length >= 2, 'the two guards of the gate were not found');
@@ -614,6 +690,12 @@ if (part === 'stories') {
         clear('the bed', corners, 1.5);
       });
       assert.equal(beds, props, `${scene} has ${beds} beds`);
+      if (scene === 'chanah_shmuel') for (const { min, max } of bullsOf()) {
+        for (const { x, z } of crowd) {
+          const gap = Math.hypot(Math.max(min.x / AMAH - x, 0, x - max.x / AMAH), Math.max(min.z / AMAH - z, 0, z - max.z / AMAH));
+          assert.ok(gap > 0.7, `a bull is ${gap.toFixed(2)} amos from the middle of someone at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+        }
+      }
       notes.push(`${scene} ${nearest.toFixed(1)}`);
     }
     return `${crowd.length} places of people, nearest in amos: ${notes.join(', ')}`;
@@ -621,10 +703,22 @@ if (part === 'stories') {
   life.dispose();
 
   await check('in `payis_ramp_slip` the hurt Kohen is held up on one leg and does not sit', () => {
-    const notes = [];
+    const notes = [], touches = [], soles = [];
     const ground = new WalkGround();
     ground.setEra('bayis_sheni');
-    for (const time of [0.5, 2, 4, 9]) {
+    /** How deep the corners of a hand lie under the nearest surface of a body, and how far off they are on average, in amos. */
+    const into = (hand, body) => {
+      let deep = 0, far = 0;
+      for (const { at } of hand) {
+        let near, best = Infinity;
+        for (const corner of body) { const d = corner.at.distanceToSquared(at); if (d < best) { best = d; near = corner; } }
+        const over = at.clone().sub(near.at).dot(near.out);
+        deep = Math.max(deep, -over);
+        if (over > 0) far += Math.sqrt(best) / hand.length;
+      }
+      return { deep, far };
+    };
+    for (const time of [0.05, 0.5, 1, 2, 3, 4, 6, 9]) {
       const together = play('bayis_sheni', 'payis_ramp_slip', time).map(bodyOf).filter(({ trunk }) => Math.abs(trunk.x + 13) < 2.5 && Math.abs(trunk.z - 30) < 2.5);
       assert.equal(together.length, 3, `${together.length} figures are together on the ramp`);
       // The hurt one is between the two others.
@@ -637,17 +731,27 @@ if (part === 'stories') {
       assert.notEqual(postureOf(hurt), 'sits', `${time} s: he sits`);
       // One foot carries him. The other is over the ramp, and neither goes into it.
       const feet = hurt.shins.map((corners) => Math.min(...corners.map(over))).sort((a, b) => a - b);
-      assert.ok(feet[0] > -0.2 && feet[0] < 0.15, `${time} s: the foot that carries him is ${feet[0].toFixed(2)} amos over the ramp`);
-      assert.ok(feet[1] > -0.1 && feet[1] > feet[0] + 0.05, `${time} s: the foot of the broken leg is ${feet[1].toFixed(2)} amos over the ramp`);
+      assert.ok(feet[0] >= 0 && feet[0] < 0.15, `${time} s: the foot that carries him is ${feet[0].toFixed(2)} amos over the ramp`);
+      assert.ok(feet[1] > feet[0] + 0.05, `${time} s: the foot of the broken leg is ${feet[1].toFixed(2)} amos over the ramp`);
+      soles.push(feet);
       for (const helper of [one, two]) {
         assert.ok(over(helper.trunk) > 1.6 && postureOf(helper) === 'stands', `${time} s: a helper does not stand upright`);
         // From the wrist to the nearest part of the trunk or the arms of the hurt one.
         const reach = Math.min(...helper.wrists.map((wrist) => Math.min(...hurt.corners.map((at) => at.distanceTo(wrist)))));
         assert.ok(reach < 0.35, `${time} s: the nearest hand of a helper is ${reach.toFixed(2)} amos from him`);
+        // His own hand is behind the helper. The whole of it lies on him, and it does not go into him. (A hand is about 0.07 amos thick.)
+        const hand = hurt.hands[helper === one ? 1 : 0];
+        const { deep, far } = into(hand, helper.skin);
+        assert.ok(deep < 0.05, `${time} s: his hand goes ${deep.toFixed(2)} amos into a helper`);
+        assert.ok(far < 0.12, `${time} s: his hand hangs ${far.toFixed(2)} amos off a helper`);
+        const behind = helper.inTrunk(hurt.wrists[helper === one ? 1 : 0]);
+        assert.ok(behind.z < -0.1, `${time} s: his hand passes before the neck of a helper`);
+        touches.push([deep, far]);
       }
       notes.push(hips.toFixed(2));
     }
-    return `hips ${notes.join(', ')} amos up`;
+    const span = (i) => [Math.min, Math.max].map((pick) => pick(...soles.map((pair) => pair[i])).toFixed(3)).join(' to ');
+    return `hips ${notes.join(', ')} amos up, his foot ${span(0)} and the broken one ${span(1)} over the ramp, hands at most ${Math.max(...touches.map(([deep]) => deep)).toFixed(2)} amos into a helper and ${Math.max(...touches.map(([, far]) => far)).toFixed(2)} off him`;
   });
 
   await check('no line lies across the ramp in `payis_predawn_race`', () => {

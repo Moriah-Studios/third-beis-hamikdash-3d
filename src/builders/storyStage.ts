@@ -2758,6 +2758,9 @@ export function createStoryStage(): StoryStageController {
     // =========================================================================
     // STORY 1: CHANAH'S SILENT PRAYER AT SHILOH
     // =========================================================================
+    // Outside the court Eli wears a plain tunic and mantle. The garments of the service are not worn outside the Mikdash (Yoma 69a), and
+    // the sash is worn only for the service (Rambam, Klei HaMikdash 8:11-12).
+    const eliAtTheGate = { label: { en: 'Eli HaKohen', he: 'עלי הכהן' }, dress: 'civilian_shiloh', elder: true } as const;
     if (sceneId === 'chanah_approach') {
       // Quiet doorway ambient Kohanim & duplicate Kohen Gadol so Elkanah & Chanah's ascent stays uncluttered.
       replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');
@@ -2799,8 +2802,8 @@ export function createStoryStage(): StoryStageController {
       replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');
       // Eli HaKohen sits on the seat that the model draws by the doorpost of the gate, outside the court (Shmuel I 1:9, 4:18; Yoma 25a).
       const seat = SHILOH_ELI_SEAT;
-      place('elder_kohen_gadol', seat.x - seat.back, seat.z, seat.x + 6, seat.z, 'seated_watch', {
-        label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
+      place('pilgrim_biblical', seat.x - seat.back, seat.z, seat.x + 6, seat.z, 'seated_watch', {
+        ...eliAtTheGate,
         fixedY: seat.foot,
       });
       // Chanah stands before the gate and prays towards the House. She is more than four amos from him, for no one sits closer than that to a person in prayer (Berachos 31b),
@@ -2816,9 +2819,7 @@ export function createStoryStage(): StoryStageController {
       // Suppress ambient Birkas Kohanim pair & duplicate ambient Kohen Gadol behind the open Masach!
       replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');
       // Eli has risen from his seat by the gate and lifts both hands in blessing, angled slightly for clean hand-to-veil separation.
-      place('elder_kohen_gadol', -32.8, 5, -28.1, 4.3, 'bless', {
-        label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
-      });
+      place('pilgrim_biblical', -32.8, 5, -28.1, 4.3, 'bless', eliAtTheGate);
       place('woman_shiloh', -28.1, 4.3, -32.8, 5, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
         seed: 1,
@@ -2827,32 +2828,26 @@ export function createStoryStage(): StoryStageController {
     }
 
     if (sceneId === 'chanah_shmuel') {
-      // Quiet Birkas Kohanim pair & duplicate ambient Kohen Gadol dead-center behind Eli.
-      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'kohen_gadol_bigdei_zahav_incense_offering');
-      // Chanah & Elkanah dedicate young Shmuel HaNavi to Eli HaKohen!
-      place('elder_kohen_gadol', -94.5, 0.2, -89.0, 1.4, 'bless', {
-        label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
-        fixedY: 0.05,
-      });
-      place('child_shmuel', -91.8, 1.0, -94.5, 0.2, 'idle', {
+      // The same gate as in the two scenes before. Elkanah's family brings the boy to Eli there (Shmuel I 1:25), and does not go in to the altar.
+      replaceExhibits('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'usher--1', 'usher-1', 'kohen_gadol_bigdei_zahav_incense_offering');
+      // Eli has risen from his seat by the gate and blesses the boy.
+      place('pilgrim_biblical', -32.8, 6, -30.2, 5.5, 'bless', eliAtTheGate);
+      place('child_shmuel', -30.2, 5.5, -32.8, 6, 'idle', {
         label: { en: 'Young Shmuel HaNavi', he: 'שמואל הנער' },
-        fixedY: 0.05,
       });
-      place('woman_shiloh', -89.8, 4.4, -94.5, 0.2, 'speak_joy', {
+      place('woman_shiloh', -29.2, 3.3, -32.8, 6, 'speak_joy', {
         label: { en: 'Chanah', he: 'חנה' },
-        fixedY: 0.05,
         seed: 1,
       });
-      place('pilgrim_biblical', -88.4, -0.8, -94.5, 0.2, 'idle', {
+      place('pilgrim_biblical', -28.6, 0.8, -32.8, 6, 'idle', {
         label: { en: 'Elkanah', he: 'אלקנה' },
-        fixedY: 0.05,
         dress: 'civilian_shiloh',
         seed: 2,
       });
-      // Three offering bulls (Shmuel I 1:24: "b'farim shloshah") clearly framed in the NW courtyard
-      putObj(buildStoryOx(mats, geo), -88.5, -9.8, 0.45, 0.05);
-      putObj(buildStoryOx(mats, geo), -92.0, -11.2, 0.25, 0.05);
-      putObj(buildStoryOx(mats, geo), -95.0, -9.8, 0.85, 0.05);
+      // The three bulls (Shmuel I 1:24: "b'farim shloshah") stand north of the family, clear of the guards and their round.
+      putObj(buildStoryOx(mats, geo), -30, -4.9, 0.15);
+      putObj(buildStoryOx(mats, geo), -27.1, -5.2, -0.1);
+      putObj(buildStoryOx(mats, geo), -28.5, -9.8, 0.05);
       return;
     }
 

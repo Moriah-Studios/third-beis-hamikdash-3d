@@ -1753,6 +1753,17 @@ function sunbeams(s: Stage, point: XYZ, height: number, concentric = false,
   return shafts;
 }
 
+/**
+ * Eli on his seat outside the gate, in a plain tunic and mantle. The garments of the service are not worn outside the Mikdash (Yoma 69a),
+ * and the sash is worn only for the service (Rambam, Klei HaMikdash 8:11-12).
+ */
+function eliOnHisSeat(s: Stage) {
+  const seat = SHILOH_ELI_SEAT;
+  const eli = civilian(s, 'civilian_shiloh', [seat.x - seat.back, seat.foot, seat.z], seat.x + 6, seat.z, 'seated_watch', label('Eli HaKohen', 'עלי הכהן'));
+  s.elder(eli, 'pilgrim_biblical', 'civilian_shiloh');
+  return eli;
+}
+
 function shmuel(s: Stage, id: string) {
   const name = label('Shmuel', 'שמואל');
   s.replaceFixed('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'wash-east', 'wash-south');
@@ -1802,10 +1813,9 @@ function shmuel(s: Stage, id: string) {
   oilLamp(s, bed.x + 2.1, bed.z + 1.6);
   buildCloudGlow(s, [-99, 2.8, 0], [1.2, 1.7, 1.3], 0xffb64e);
   if (calls) {
-    // Night: Eli wears plain white linen (kohen_gadol_lavan via s.elder), squared east cleanly inside armrests; head turns to Shmuel.
+    // Squared east cleanly inside the armrests. His head turns to Shmuel.
     const seat = SHILOH_ELI_SEAT;
-    const eli = s.actor('kohen_white', seat.x - seat.back, seat.foot, seat.z, seat.x + 6, seat.z, 'seated_watch', label('Eli HaKohen', 'עלי הכהן'));
-    s.elder(eli, 'kohen_white');
+    const eli = eliOnHisSeat(s);
     oilLamp(s, seat.x + 1.9, seat.z - 1.7);
     s.frames.push((t, time) => {
       // He looks to the boy as he sets out, and follows him until he stands almost straight before the seat.
@@ -2486,7 +2496,7 @@ function shilohCapture(s: Stage, id: string) {
   if (quiet) {
     oilLamp(s, seat.x + 1.9, seat.z - 1.7);
   } else {
-    const eli = s.actor('elder_kohen_gadol', seat.x - seat.back, seat.foot, seat.z, seat.x + 10, seat.z, 'seated_watch', label('Eli HaKohen', 'עלי הכהן'));
+    const eli = eliOnHisSeat(s);
     s.frames.push((t, time) => {
       if (news) {
         const fall = smoothstep(time, 5.5, 7.6);

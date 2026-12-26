@@ -5930,8 +5930,8 @@ function payisRampSlip(stage: Staging) {
   stage.host.replaceFixed?.('Bayis Sheni', 'ramp-0', 'ramp-1', 'ramp-2', 'ramp-3');
   const y = keveshHeight(-13, 30);
   const hurt = stage.actor('kohen_white', [-13, y, 30], [-13, 48], 'idle');
-  // His arms lie over their shoulders, behind the neck.
-  const holds = SIGNS.map((side) => handReach(hurt, side > 0, [0, 0.5, -1]));
+  // His arms go round their backs, and each hand lies flat on the upper back beside the neck.
+  const holds = SIGNS.map((side) => handReach(hurt, side > 0, [-0.4 * side, -0.2, -1]));
   const memuneh = stage.host.place('kohen_white', -13, 35.5, -13, 30, 'idle',
     { elder: true, fixedY: keveshHeight(-13, 35.5), label: memunehLabel });
   const apart = 0.44 / AMAH;
@@ -5950,25 +5950,27 @@ function payisRampSlip(stage: Staging) {
   };
   stage.animate((t, time) => {
     const raised = ease(time / 3.5);
-    const sink = lerp(0.2, 0.1, raised) + 0.006 * Math.sin(t * 1.6);
+    const sink = lerp(0.14, 0.07, raised) + 0.006 * Math.sin(t * 1.6);
     hurt.torso.position.y = HIP_PIVOT_Y - sink;
     hurt.torso.rotation.set(lerp(0.42, 0.2, raised), 0, 0.05);
     hurt.head.rotation.set(lerp(0.34, 0.2, raised), 0.12 * Math.sin(t * 0.5), -0.06);
     for (const leg of [hurt.leftLeg, hurt.rightLeg]) leg.position.y = HIP_PIVOT_Y - sink;
-    // Thigh and shin are equally long, so equal and opposite angles keep the sole under the hip and on the ramp.
-    const bend = Math.acos(1 - sink / HIP_PIVOT_Y);
+    // Thigh and shin are equally long, so equal and opposite angles keep the sole under the hip. The bent knee tips his toes down,
+    // so the leg is drawn up a little more, and the toes stay out of the ramp.
+    const bend = Math.acos(1 - (sink + 0.08) / HIP_PIVOT_Y);
     hurt.leftLeg.rotation.x = -bend;
     hurt.leftShin.rotation.x = 2 * bend;
     // The knee of the broken leg is drawn up, so that its foot stays over the ramp.
     hurt.rightLeg.rotation.x = -0.6;
-    hurt.rightShin.rotation.x = lerp(1.88, 1.6, raised);
+    hurt.rightShin.rotation.x = lerp(1.92, 1.68, raised);
     for (const { side, friend, under, across } of friends) {
       friend.torso.rotation.set(lerp(0.2, 0.1, raised), 0, 0.05 * side);
       friend.head.rotation.set(0.24, -0.3 * side, 0);
       touch(friend, under, hurt, [side * 0.1, 0.33, -0.15]);
       touch(friend, across, hurt, [side * 0.13, 0.36, 0.16]);
     }
-    friends.forEach(({ side, friend }, i) => touch(hurt, holds[i]!, friend, [0.12 * side, 0.57, 0.05]));
+    // He leans to one side and straightens as they raise him, so the two hands are not equally far back.
+    friends.forEach(({ side, friend }, i) => touch(hurt, holds[i]!, friend, [-0.065 * side, 0.545, lerp(-0.155, -0.127, raised) + 0.02 * side]));
     memuneh.rightArm.rotation.set(-1.1 - 0.94 * ease(time), 0, -0.22);
     memuneh.rightForearm.rotation.x = -0.87;
   });

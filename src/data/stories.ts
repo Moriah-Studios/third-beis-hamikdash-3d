@@ -126,8 +126,8 @@ export const TANACH_STORIES: Record<StoryId, TanachStorySpec> = {
         citation: { en: 'Shmuel I 1:24–28', he: 'שמואל א׳ א׳, כ״ד–כ״ח' },
         sourceId: 'shiloh_kodashim_kalim',
         glide: [
-          { t: 0, pos: [-80, 5.6, 10], target: [-92, 2.6, -2.2], fov: 54 },
-          { t: 10, pos: [-82, 6.2, -10], target: [-93, 2.8, -2.0], fov: 54 },
+          { t: 0, pos: [-18.5, 6.8, 10.5], target: [-30, 1, 0.5], fov: 56 },
+          { t: 10, pos: [-20, 6.2, 10], target: [-30, 0.9, 2], fov: 52 },
         ],
       },
     ],
