@@ -1770,10 +1770,11 @@ function shmuel(s: Stage, id: string) {
     'kohen_gadol_bigdei_zahav_incense_offering', 'watch-fire', 'ramp-0', 'ramp-1', 'service-1', 'embers');
   // Shmuel sleeps outside the wall of the court, in the camp of the Levi'im, for no one lies down in the Azarah (Kiddushin 78b; Radak 3:3). He and
   // his mat lie from south to north, and not between east and west (Beis HaBechirah 7:9). A low wall stands between him and the court.
-  const bed = { x: -32.5, z: -10, yaw: east };
+  // The place is south of the gate, clear of the camp fire and of the two torch guards who stand at z = ±9.4.
+  const bed = { x: -33, z: 14.5, yaw: east };
   const calls = id === 'shmuel_three_calls';
   const lies = id === 'shmuel_lamp';
-  const boy = calls ? s.actor('child_shmuel', -31.6, sand, -3.4, -35, 6.5, 'walk', name, [-32.8, 4.5], 3.6, 1.55)
+  const boy = calls ? s.actor('child_shmuel', -28.5, sand, 12.5, -35, 6.5, 'walk', name, [-31.6, 6.8], 3.6, 1.55)
     : s.actor('child_shmuel', lies ? bed.x : bed.x + 1.7, lies ? sand + 0.075 / AMAH : sand, bed.z, -124, 0, 'idle', name, undefined, undefined, 1.55);
   boy.root.scale.setScalar(0.78);
   const p = new Parts();
@@ -1805,9 +1806,9 @@ function shmuel(s: Stage, id: string) {
     const seat = SHILOH_ELI_SEAT;
     const eli = s.actor('kohen_white', seat.x - seat.back, seat.foot, seat.z, seat.x + 6, seat.z, 'seated_watch', label('Eli HaKohen', 'עלי הכהן'));
     s.elder(eli, 'kohen_white');
-    oilLamp(s, seat.x + 1.9, seat.z + 1.7);
+    oilLamp(s, seat.x + 1.9, seat.z - 1.7);
     s.frames.push((t, time) => {
-      eli.head.rotation.y = 0.55 * smoothstep(time, 0, 1.2);
+      eli.head.rotation.y = -0.55 * smoothstep(time, 0, 1.2);
       const arrived = smoothstep(time, 3.6, 4.2);
       boy.torso.rotation.x = 0.14 * arrived;
       boy.rightArm.rotation.x = arrived * (-0.55 + 0.06 * sin(t * 2.4));
@@ -2482,7 +2483,7 @@ function shilohCapture(s: Stage, id: string) {
   // Shmuel I 4:13, 4:18: Eli waits on his seat beside the road, outside the east gate. The model draws the seat.
   const seat = SHILOH_ELI_SEAT;
   if (quiet) {
-    oilLamp(s, seat.x + 1.9, seat.z + 1.7);
+    oilLamp(s, seat.x + 1.9, seat.z - 1.7);
   } else {
     const eli = s.actor('elder_kohen_gadol', seat.x - seat.back, seat.foot, seat.z, seat.x + 10, seat.z, 'seated_watch', label('Eli HaKohen', 'עלי הכהן'));
     s.frames.push((t, time) => {

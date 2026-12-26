@@ -5,7 +5,7 @@
  *   early     The ramps of the Mishkan, Shiloh, Givon and Bayis Rishon are flush across their width, the Karkov is level, the ash
  *             bed has no rim, the second Aron blocks the walker and leaves his way free, and the early trees stand in the hill.
  *   stories   Shmuel sleeps outside the court with his head to the south, Eli sits at the gate outside it, the hurt Kohen of the
- *             race is raised and not seated, and no line is drawn on the ramp.
+ *             race is raised and not seated, no line is drawn on the ramp, and the guards and passers-by of the era touch none of them.
  *   festival  Every woman of every festival, near and far and in every era, is looked at from eight sides: no bare foot or leg,
  *             stockings on holy ground, shoes in the street, and a gown that is not drawn in at the waist.
  *   ophel     The Ophel gate of Bayis Rishon and its road: three lanes both ways, the walker on the drawn paving, room round the
@@ -536,6 +536,74 @@ if (part === 'stories') {
     assert.ok(count.stands && count.sits && count.lies, JSON.stringify(count));
     return `${count.stands} stand, ${count.sits} sit, ${count.lies} lie`;
   });
+
+  // The era keeps people of its own at the gate: guards with torches, the camp fire, and those who come and go. They are read from what is drawn, over ten minutes.
+  const { buildHarHabayisLife } = await load('builders/harHabayisLife');
+  const { avodahAnchorsFor, buildDailyAvodahCast } = await load('builders/livingAvodah');
+  const materials = await realMaterials();
+  const life = buildHarHabayisLife(materials);
+  life.setEra('shiloh');
+  life.setVisible(true);
+  /** Everyone near the gate at one time of day, in amos: the middle of each robe and the head of each torch. */
+  const nearTheGate = (hour, slots) => {
+    const places = new Map();
+    const keep = (at) => {
+      at.divideScalar(AMAH);
+      if (at.x > court.x1 && at.x < -8 && Math.abs(at.z) < 27) places.set(`${at.x.toFixed(1)},${at.z.toFixed(1)}`, at.clone());
+    };
+    const one = new THREE.Matrix4(), at = new THREE.Vector3();
+    life.setTimeOfDay(hour);
+    for (const holy of [false, true]) {
+      life.setHolyDay(holy);
+      for (let t = 0; t < 600; t++) {
+        life.update(t);
+        life.group.updateMatrixWorld(true);
+        life.group.traverse((mesh) => {
+          if (!mesh.isInstancedMesh || !/: (robe|torchHead)$/.test(mesh.name)) return;
+          for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, one); keep(at.setFromMatrixPosition(one).applyMatrix4(mesh.matrixWorld)); }
+        });
+      }
+      for (const slot of slots) for (const beforeDawn of [false, true]) {
+        const cast = buildDailyAvodahCast(slot, avodahAnchorsFor('shiloh'), materials, holy, beforeDawn);
+        for (let t = 0; t < 120; t++) { cast.update(t); cast.group.updateMatrixWorld(true); for (const { mover } of cast.actors) keep(mover.getWorldPosition(at)); }
+        cast.dispose?.();
+      }
+    }
+    return [...places.values()];
+  };
+  const NIGHT = ['daily_evening_neilah', 'daily_evening_lamps', 'daily_night_watch', 'daily_terumas_hadeshen'];
+  for (const [name, hour, slots, scenes, props] of [
+    ['Shmuel, his bed or Eli at night', 'twilight', NIGHT, ['shmuel_lamp', 'shmuel_three_calls', 'shmuel_hineni'], 1],
+    ['Chanah or Eli by day', 'midday', [], ['chanah_doorpost', 'chanah_blessing'], 0],
+  ]) await check(`no guard and no passer-by of the era touches ${name}`, () => {
+    const crowd = nearTheGate(hour, slots);
+    assert.ok(crowd.filter(({ x, z }) => Math.hypot(x + 34, Math.abs(z) - 9.4) < 1.5).length >= 2, 'the two guards of the gate were not found');
+    const notes = [];
+    for (const scene of scenes) {
+      let nearest = Infinity, beds = 0;
+      const clear = (who, corners, reach) => {
+        for (const one of crowd) for (const corner of corners) {
+          const gap = Math.hypot(corner.x - one.x, corner.z - one.z);
+          nearest = Math.min(nearest, gap);
+          assert.ok(gap > reach, `${scene}: ${who} is ${gap.toFixed(2)} amos from the middle of someone at (${one.x.toFixed(1)}, ${one.z.toFixed(1)})`);
+        }
+      };
+      for (const time of [0.5, 1.5, 2.5, 3.5, 6]) {
+        for (const actor of play('shiloh', scene, time)) clear(actor.userData.storyActor.role, bodyOf(actor).corners, 1);
+      }
+      stage.group.traverse((o) => {
+        if (o.name !== 'Bound reed mat' || !seen(o)) return;
+        beds++;
+        const box = new THREE.Box3().setFromObject(o), corners = [];
+        for (let i = 0; i <= 4; i++) for (let k = 0; k <= 4; k++) corners.push(new THREE.Vector3(THREE.MathUtils.lerp(box.min.x, box.max.x, i / 4), 0, THREE.MathUtils.lerp(box.min.z, box.max.z, k / 4)).divideScalar(AMAH));
+        clear('the bed', corners, 1.5);
+      });
+      assert.equal(beds, props, `${scene} has ${beds} beds`);
+      notes.push(`${scene} ${nearest.toFixed(1)}`);
+    }
+    return `${crowd.length} places of people, nearest in amos: ${notes.join(', ')}`;
+  });
+  life.dispose();
 
   await check('in `payis_ramp_slip` the hurt Kohen is held up on one leg and does not sit', () => {
     const notes = [];

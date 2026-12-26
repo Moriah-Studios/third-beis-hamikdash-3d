@@ -2803,8 +2803,9 @@ export function createStoryStage(): StoryStageController {
         label: { en: 'Eli HaKohen', he: 'עלי הכהן' },
         fixedY: seat.foot,
       });
-      // Chanah stands before the gate and prays towards the House. She is more than four amos from him, for no one sits closer than that to a person in prayer (Berachos 31b).
-      place('woman_shiloh', -30, 3, -104, 0, 'daven', {
+      // Chanah stands before the gate and prays towards the House. She is more than four amos from him, for no one sits closer than that to a person in prayer (Berachos 31b),
+      // and to the south of those who come and go through the gate (z = 0.3 and 1.9).
+      place('woman_shiloh', -30, 4.4, -104, 0, 'daven', {
         label: { en: 'Chanah (Silent Amidah)', he: 'חנה בתפילת לחש' },
         seed: 1,
       });

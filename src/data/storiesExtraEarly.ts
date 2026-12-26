@@ -834,8 +834,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 3:1–3 · Kiddushin 78b · Radak 3:3', he: 'שמואל א׳ ג׳, א׳–ג׳ · קידושין ע״ח ע״ב · רד״ק ג׳, ג׳' },
         sourceId: 'menorah',
         glide: [
-          { t: 0, pos: [-17, 7, 1], target: [-38, 2.4, -5], fov: 54 },
-          { t: 9, pos: [-26, 5.2, -13], target: [-33, 0, -9.8], fov: 46 },
+          { t: 0, pos: [-17, 7, 5], target: [-38, 2.4, 10], fov: 54 },
+          { t: 9, pos: [-27.5, 5.4, 11.5], target: [-33.2, 0, 14.4], fov: 46 },
         ],
       },
       {
@@ -852,8 +852,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 3:4–8', he: 'שמואל א׳ ג׳, ד׳–ח׳' },
         sourceId: 'shiloh_doorpost_eli',
         glide: [
-          { t: 0, pos: [-20.5, 5.6, 2], target: [-34.5, 2.4, 2.4], fov: 52 },
-          { t: 11, pos: [-25, 4.6, 1.6], target: [-34.8, 2.2, 5.3], fov: 48 },
+          { t: 0, pos: [-20.5, 5.6, 3], target: [-34.5, 2.4, 8.4], fov: 52 },
+          { t: 11, pos: [-26, 4.6, 1.6], target: [-34, 2.2, 6.6], fov: 48 },
         ],
       },
       {
@@ -870,8 +870,8 @@ export const EARLY_EXTRA_STORIES = {
         citation: { en: 'Shmuel I 3:9–18 · Rashi 3:10', he: 'שמואל א׳ ג׳, ט׳–י״ח · רש״י ג׳, י׳' },
         sourceId: 'shiloh_stone_walls_curtains',
         glide: [
-          { t: 0, pos: [-20, 6, -5], target: [-34, 3, -8], fov: 50 },
-          { t: 9, pos: [-24.5, 4.6, -8], target: [-31.6, 2.2, -9.6], fov: 46 },
+          { t: 0, pos: [-20, 6, 8], target: [-34, 3, 12.5], fov: 50 },
+          { t: 9, pos: [-25.5, 4.6, 11.5], target: [-31.8, 2.2, 14.2], fov: 46 },
         ],
       },
       {
