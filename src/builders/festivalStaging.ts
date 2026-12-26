@@ -872,6 +872,11 @@ function createCardMaterial({ uTime }: Clock): THREE.MeshStandardMaterial {
 type Tier = 'tiny' | 'far' | 'mid' | 'close' | 'near';
 const isFar = (tier: Tier): boolean => tier === 'far' || tier === 'tiny';
 type Hat = 'migbaas' | 'mitznefes' | 'turban' | 'scarf' | 'veil' | 'crown' | 'wreath' | 'bare' | 'fedora' | 'homburg' | 'uphat' | 'shtreimel' | 'spodik' | 'kippah' | 'serugah' | 'beret' | 'sheitel';
+/**
+ * Where a woman stands. It decides what she wears on her feet. In the Mikdash, on Har HaBayis and in the courts of the Mishkan she has opaque dark
+ * stockings of cloth and no shoes (Berachos 9:5; Beis HaBechirah 7:2). In the streets, by the pools and in the fields she has closed shoes over them.
+ */
+type WomanPlace = 'holy' | 'street';
 type ModernStyle = 'chassidish' | 'chabad' | 'brisk' | 'flat_hat' | 'chazon_ish' | 'yerushalmi' | 'sefardi' | 'modox' | 'dati_leumi' | 'woman' | 'child';
 
 /** How finely a figure is cut: columns round the robe, the head and an arm, and the heights of the rows. */
@@ -889,6 +894,9 @@ const DETAIL: Record<Tier, { robe: number; rows: readonly number[]; head: number
 // The robe by height: half width, half depth and the depth of its folds.
 const ROBE_W = curve([[0, 0.5], [0.95, 0.425], [1.6, 0.375], [1.98, 0.345], [2.36, 0.395], [2.64, 0.425], [2.8, 0.375], [2.87, 0.31], [2.94, 0.19], [3.01, 0.135]]);
 const ROBE_D = curve([[0, 0.43], [0.95, 0.345], [1.6, 0.295], [1.98, 0.26], [2.36, 0.285], [2.64, 0.275], [2.8, 0.215], [2.87, 0.18], [2.94, 0.15], [3.01, 0.13]]);
+// The gown of a woman hangs loose from the shoulders to the ground. It never draws in at the waist.
+const GOWN_W = curve([[0, 0.5], [0.95, 0.47], [1.6, 0.45], [1.98, 0.44], [2.36, 0.43], [2.64, 0.425], [2.8, 0.375], [2.87, 0.31], [2.94, 0.19], [3.01, 0.135]]);
+const GOWN_D = curve([[0, 0.43], [0.95, 0.395], [1.6, 0.372], [1.98, 0.355], [2.36, 0.325], [2.64, 0.285], [2.8, 0.22], [2.87, 0.18], [2.94, 0.15], [3.01, 0.13]]);
 const ROBE_FOLD = curve([[0, 0.1], [1, 0.07], [1.9, 0.022], [2.4, 0.014], [2.8, 0], [3.1, 0]]);
 // The skull by height above the joint of the neck: half width, half depth and the place of its centre.
 const SKULL_W = curve([[-0.16, 0.12], [-0.06, 0.108], [0, 0.115], [0.06, 0.137], [0.14, 0.156], [0.25, 0.166], [0.34, 0.163], [0.43, 0.125], [0.5, 0]]);
@@ -923,6 +931,8 @@ interface Garb extends Look {
   sleeve?: number;
   /** Kohanim and all visitors on Har HaBayis stand barefoot (Berachos 9:5, Beis HaBechirah 7:2). */
   feet?: boolean;
+  /** Set for every woman, and only for women: where she stands. */
+  woman?: WomanPlace;
   /** Modern Bayis Shlishi Klal Yisrael civilian dress style. */
   modern?: ModernStyle;
   /** Dress shirt colour for modern civilian attire. */
@@ -930,6 +940,12 @@ interface Garb extends Look {
   /** Trouser colour override for modern civilian attire. */
   trousers?: RGB;
 }
+
+/** The stockings of a woman, and what shows of her feet: her shoes in the street, and the same stockings on holy ground. */
+const womanFeet = (place: WomanPlace, modern: boolean): readonly [stocking: RGB, foot: RGB] => {
+  const stocking = linear(modern ? 0x231f20 : 0x3b3129);
+  return [stocking, place === 'holy' ? stocking : linear(modern ? 0x1d1713 : 0x4a3525)];
+};
 
 interface Pose {
   /** Where the wrists are, in the space of the figure. Without them the arms stay under the cloak. */
@@ -1283,7 +1299,10 @@ function sculptHead(m: Model, tier: Tier, look: Look, at: THREE.Matrix4): void {
  */
 function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: (grip: Grip) => void): void {
   const detail = DETAIL[tier];
-  const { robe, band, sash, mantle, open, sleeve = 0.1, feet = false, skin = SKIN } = garb;
+  const { robe, band, sash, mantle, open, sleeve = 0.1, feet = false, skin = SKIN, woman } = garb;
+  const [bodyW, bodyD] = woman ? [GOWN_W, GOWN_D] : [ROBE_W, ROBE_D];
+  // The hem of a gown clears the ground by a finger, so that the feet carry her. From afar no feet are drawn, and the hem lies on the ground.
+  const hem = woman && !isFar(tier) ? 0.05 : 0;
   const { lean = 0, seat } = pose;
   const near = tier === 'near' || tier === 'close';
   const alive = m.alive;
@@ -1308,7 +1327,6 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
     const isNoTie = modern === 'brisk' || modern === 'chazon_ish';
     const hasTie = modern === 'flat_hat' || modern === 'sefardi' || modern === 'modox';
     const isShirtOnly = modern === 'dati_leumi' || modern === 'child';
-    const isWoman = modern === 'woman';
     const trouserTint: Tint = isYerushalmi ? linear(0x15161c) : isShirtOnly ? (garb.trousers ?? robe) : robe;
     const trouserColor = m.take(trouserTint);
     const trouserDye = m.dye;
@@ -1316,8 +1334,8 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
       // Seated modern trousers / modest skirt over knees & shins + jacket, kaftan or Shabbat shirt torso
       const knee = seat + 0.2;
       const rings: Ring[] = [
-        { y: 0.05, z: 0.78, w: 0.42, d: 0.24, fold: 0.04 },
-        { y: knee * 0.62, z: 0.82, w: 0.41, d: 0.23, fold: 0.03 },
+        { y: woman ? 0.02 : 0.05, z: 0.78, w: woman ? 0.46 : 0.42, d: woman ? 0.27 : 0.24, fold: 0.04 },
+        { y: knee * 0.62, z: 0.82, w: woman ? 0.45 : 0.41, d: woman ? 0.25 : 0.23, fold: 0.03 },
         { y: knee - 0.02, z: 0.75, w: 0.41, d: 0.22, pitch: Math.PI / 4, fold: 0.02 },
         { y: seat + 0.17, z: 0.3, w: 0.42, d: 0.2, pitch: Math.PI / 2 },
         { y: seat + 0.22, z: -0.06, w: 0.44, d: 0.29, pitch: Math.PI / 4 },
@@ -1325,7 +1343,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
       for (const y of detail.rows) {
         if (y < 1.9) continue;
         place.set(0, y, 0).applyMatrix4(trunk);
-        rings.push({ y: place.y, z: place.z, w: ROBE_W(y), d: ROBE_D(y), pitch: -lean, fold: ROBE_FOLD(y) * 0.5 });
+        rings.push({ y: place.y, z: place.z, w: bodyW(y), d: bodyD(y), pitch: -lean, fold: ROBE_FOLD(y) * 0.5 });
       }
       const totalRows = rings.length;
       m.loft(rings, detail.robe, (i, a, o) => {
@@ -1336,7 +1354,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
           [o.r, o.g, o.b] = shade(shirtColor, 0.96);
           return;
         }
-        if (!isWoman && upper && i >= totalRows - 3 && front < (isNoTie ? 0.34 : 0.45) * ((i - (totalRows - 4)) / 3)) {
+        if (!woman && upper && i >= totalRows - 3 && front < (isNoTie ? 0.34 : 0.45) * ((i - (totalRows - 4)) / 3)) {
           o.u = 0;
           [o.r, o.g, o.b] = hasTie && front < 0.09 && i < totalRows - 1 ? TIE_DARK : shirtColor;
           return;
@@ -1353,13 +1371,13 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
         o.g *= trouserColor[1] * k;
         o.b *= trouserColor[2] * k;
       });
-    } else if (isWoman) {
-      // Modest contemporary Yom Tov A-line long skirt & tailored blouse/jacket bodice
+    } else if (woman) {
+      // Modest contemporary Yom Tov dress: one loose line from the shoulders to the ground.
       const rings: Ring[] = [];
       for (const y of detail.rows) {
         const k = smoothstep(y, 1.1, 2.1);
-        place.set(0, Math.max(0.06, y), 0).applyMatrix4(trunkAt(k));
-        rings.push({ y: place.y, z: place.z, w: ROBE_W(y) * (y < 1.9 ? 1.02 : 0.94), d: ROBE_D(y) * (y < 1.9 ? 1.0 : 0.94), pitch: -lean * k, fold: ROBE_FOLD(y) * 0.65 });
+        place.set(0, Math.max(hem, y), 0).applyMatrix4(trunkAt(k));
+        rings.push({ y: place.y, z: place.z, w: bodyW(y), d: bodyD(y), pitch: -lean * k, fold: ROBE_FOLD(y) * 0.65 });
       }
       m.loft(rings, detail.robe, (i, a, o) => {
         const k = i === 0 ? 0.8 : i === 2 ? 0.86 : 1 - 0.12 * Math.abs(Math.sin(a)) ** 4;
@@ -1487,8 +1505,8 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
     for (const y of detail.rows) {
       if ((sit && y < 1.9) || (open && y === 1.98)) continue;
       const k = smoothstep(y, 1.1, 2.1);
-      place.set(0, y, 0).applyMatrix4(sit ? trunk : trunkAt(k));
-      rings.push({ y: place.y, z: place.z, w: ROBE_W(y), d: ROBE_D(y), pitch: -lean * (sit ? 1 : k), fold: ROBE_FOLD(y) });
+      place.set(0, Math.max(hem, y), 0).applyMatrix4(sit ? trunk : trunkAt(k));
+      rings.push({ y: place.y, z: place.z, w: bodyW(y), d: bodyD(y), pitch: -lean * (sit ? 1 : k), fold: ROBE_FOLD(y) });
     }
     const robeRows = rings.length;
     m.loft(rings, detail.robe, (i, a, o) => {
@@ -1505,7 +1523,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
   if (band && !sit) {
     m.take(band);
     const low = isFar(tier) ? 0.1 : 0.16;
-    m.loft([low, low + 0.17].map((y) => ({ y, w: ROBE_W(y) + 0.012, d: ROBE_D(y) + 0.012, fold: ROBE_FOLD(y), color: band })), detail.robe);
+    m.loft([low, low + 0.17].map((y) => ({ y, w: bodyW(y) + 0.012, d: bodyD(y) + 0.012, fold: ROBE_FOLD(y), color: band })), detail.robe);
   }
 
   if (mantle !== undefined) {
@@ -1518,7 +1536,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
       const a = lerp(gap * (y > 2.6 ? 0.8 : 1), TAU - gap * (y > 2.6 ? 0.8 : 1), j / cols);
       const wave = j % 2 ? -1 : 0.8;
       const k = 1 + ROBE_FOLD(y) * wave;
-      place.set(Math.sin(a) * (ROBE_W(y) + 0.06) * k, sit ? Math.max(y, 1.5) : y, Math.cos(a) * (ROBE_D(y) + 0.055) * k)
+      place.set(Math.sin(a) * (bodyW(y) + 0.06) * k, sit ? Math.max(y, 1.5) : y, Math.cos(a) * (bodyD(y) + 0.055) * k)
         .applyMatrix4(sit ? trunk : trunkAt(smoothstep(y, 1.1, 2.1)));
       o.x = place.x; o.y = place.y; o.z = place.z;
       const stripe = near ? i === 1 || i === 2 : i === 1;
@@ -1533,7 +1551,7 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
     m.loft(rows.map((y, i) => {
       place.set(0, y, 0).applyMatrix4(trunk);
       const out = rows.length > 2 && (i === 0 || i === 3) ? 0.004 : 0.024;
-      return { y: place.y, z: place.z, w: ROBE_W(y) + out, d: ROBE_D(y) + out, pitch: -lean };
+      return { y: place.y, z: place.z, w: bodyW(y) + out, d: bodyD(y) + out, pitch: -lean };
     }), detail.robe, (_, a, o) => {
       const c = colors[Math.round((a / TAU) * detail.robe) % colors.length]!;
       [o.r, o.g, o.b] = c;
@@ -1545,10 +1563,10 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
         const low = 0.46 + k * 0.12;
         const flare = k ? 0.022 : -0.028;
         const way = [
-          v3(x * 0.6, 1.94, ROBE_D(1.94) + 0.026),
-          v3(x * 0.95 + flare * 0.35, 1.56, ROBE_D(1.56) + 0.038),
-          v3(x * 1.15 + flare * 0.75, 1.10, ROBE_D(1.10) + 0.044),
-          v3(x * 1.32 + flare, low, ROBE_D(low) + 0.046),
+          v3(x * 0.6, 1.94, bodyD(1.94) + 0.026),
+          v3(x * 0.95 + flare * 0.35, 1.56, bodyD(1.56) + 0.038),
+          v3(x * 1.15 + flare * 0.75, 1.10, bodyD(1.10) + 0.044),
+          v3(x * 1.32 + flare, low, bodyD(low) + 0.046),
         ];
         const wide = [0.034, 0.042, 0.048, 0.054];
         if (near) m.limb(way, [0.03, 0.036, 0.042, 0.046], 3, c);
@@ -1564,18 +1582,20 @@ function sculptFigure(m: Model, tier: Tier, garb: Garb, pose: Pose = {}, hold?: 
     }
   }
 
-  if (feet && !sit && !isFar(tier)) {
-    m.take(skin);
+  if ((feet || woman) && !sit && !isFar(tier)) {
+    const [ankle, foot] = woman ? womanFeet(woman, modern !== undefined) : [shade(skin, 0.90), skin];
+    const wide = woman === 'street' ? 1.08 : 1;
+    m.take(foot);
     for (const side of [-1, 1]) {
       // Connect ankles cleanly beneath trouser/robe legs (no floating forward foot gap).
       m.limb(
         [v3(side * 0.165, 0.14, 0.02), v3(side * 0.168, 0.055, 0.05)],
         [0.068, 0.062],
         near ? 6 : 4,
-        shade(skin, 0.90),
+        ankle,
         true,
       );
-      m.ball(v3(side * 0.17, 0.052, 0.16), v3(0.082, 0.056, 0.175), skin, near ? 6 : 4, tier === 'near' ? 3 : 2);
+      m.ball(v3(side * 0.17, 0.052, 0.16), v3(0.082 * wide, 0.056, 0.175 * wide), foot, near ? 6 : 4, tier === 'near' ? 3 : 2);
     }
   }
 
@@ -1692,9 +1712,9 @@ function civilianGarbForEra(era: TempleEraId, key: string, garb: Garb): Garb {
   if (isSacredGarb(garb) || garb.modern !== undefined) return garb;
   if (era === 'bayis_shlishi') {
     const h = hashKey(key);
-    // Modest contemporary Yom Tov dress for women (barefoot on Har HaBayis)
-    if (garb.hat === 'veil') {
-      return { ...garb, modern: 'woman', hat: 'beret', hatTint: BERET_NAVY, robe: 'dye', mantle: undefined, sash: undefined, open: undefined, feet: true };
+    // Modest contemporary Yom Tov dress for women
+    if (garb.woman) {
+      return { ...garb, modern: 'woman', hat: 'beret', hatTint: BERET_NAVY, robe: 'dye', mantle: undefined, sash: undefined, open: undefined };
     }
     // Crisp white Shabbat shirt + dark slacks + kippah for children
     if (garb.hat === 'bare' && garb.beard === 0) {
@@ -2148,10 +2168,13 @@ class Kit {
     const eraTag = isSacredGarb(garb)
       ? ''
       : `:${this.era === 'bayis_shlishi' ? 'modern' : this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra' ? 'sheni' : 'biblical'}`;
-    return this.shape(`figure:${key}:${tier}${eraTag}`, () => {
+    const { woman, hat, modern } = garb;
+    if (!woman && (hat === 'veil' || hat === 'sheitel' || modern === 'woman')) throw new Error(`festivalStaging: the figure “${key}” is a woman, so its garb must say where she stands`);
+    return this.shape(`figure:${key}:${tier}${eraTag}${woman ? `:woman-${woman}` : ''}`, () => {
       let tips: V3[] = [];
       const g = model((m) => sculptFigure(m, tier, dressed, pose, (grip) => { tips = hold?.(m, grip) ?? []; }));
       g.userData.tips = tips;
+      if (woman) g.userData.woman = { place: woman, key, tier, seated: pose?.seat !== undefined };
       return g;
     });
   }
@@ -2159,7 +2182,13 @@ class Kit {
   /** One mesh of figures and props that stand still. Each has its own place, size and colour of cloth. */
   still(name: string, source: string, parts: readonly Part[], shadow = true): THREE.Mesh {
     const color = new THREE.Color();
+    // Which corners of the joined mesh belong to women, where each stands and how large she is. The tests of their dress read it.
+    const women: object[] = [];
+    let start = 0;
     const copies = parts.map((part, n) => {
+      const count = part.shape.getAttribute('position').count;
+      if (part.shape.userData.woman) women.push({ ...part.shape.userData.woman, start, count, at: part.at, size: part.size ?? 1 });
+      start += count;
       const g = part.shape.clone().applyMatrix4(spotMatrix(part, scratch.matrix));
       const surface = g.getAttribute('uv');
       const paint = g.getAttribute('color');
@@ -2177,6 +2206,7 @@ class Kit {
     });
     const mesh = new THREE.Mesh(this.own(mergeGeometries(copies)), this.paint);
     for (const g of copies) g.dispose();
+    if (women.length) mesh.userData.women = women;
     return this.finish(mesh, name, source, shadow);
   }
 
@@ -2593,7 +2623,7 @@ function drawFromShiloach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
   }));
   const west = (step: number): number => x0 + treads[step]!.middle;
 
-  const { man, woman, child, praying, hooded } = people(kit);
+  const { man, woman, child, praying, hooded } = people(kit, townPlace(era));
   const elder = elderWithStaff(kit);
   const near: readonly (readonly [shape: THREE.BufferGeometry, x: number, z: number, size?: number])[] = great
     ? [[man, west(12), kz - 1.7], [elder, west(9) - 0.4, kz + 1.9], [praying, west(9) + 0.3, kz - 3.3], [woman, west(9) + 0.3, kz + 3.9, 0.94], [child, west(12), kz + 2.8, 0.62]]
@@ -2640,7 +2670,7 @@ function drawFromShiloach(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
     places.push(amos(x, z));
     if (places.length === 152) break;
   }
-  const pilgrims = multitude(kit, 'har_habayis', places, site.shiloach, 'families', 14, 'pilgrims by the pool');
+  const pilgrims = multitude(kit, 'har_habayis', places, site.shiloach, 'families', 14, 'pilgrims by the pool', undefined, undefined, townPlace(era));
 
   // Those who went before them are already on the way to the Mount: on the Stepped Road, or up the slope beside the tunnel.
   const points = great ? [[x0 - 7, 817.4], ...PILGRIMAGE_PATH.slice(1, 4), [-145, 762]] as const : [[-92, 815], [-85, 811], [-81, 806], [-80.5, 800], [-78, 791], [-75.5, 780], [-75.4, 770], [-75.2, 762]] as const;
@@ -3029,7 +3059,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     water.name = 'water of the Shiloach';
     water.renderOrder = 4;
 
-    const { man, child } = people(kit);
+    const { man, child } = people(kit, townPlace(era));
     const round: readonly (readonly [shape: THREE.BufferGeometry, dx: number, dz: number, size?: number])[] =
       [[man, -2.4, -hz - 0.8], [elderWithStaff(kit), 2, -hz - 1], [child, 3.1, -hz - 0.7, 0.62]];
     const guests = kit.still('people at the pool', 'har_habayis',
@@ -3051,7 +3081,7 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const poolside = scatter(19, 100, [-13, 14, -12, 11], 1.5, (dx, dz) =>
       (Math.abs(dx) < hx + rim + 2.6 && Math.abs(dz) < hz + rim + 2.6) || (dx < 1 && dz < -4))
       .map(([dx, dz]): Vec3 => [x + dx, floor, z + dz]);
-    const pilgrims = multitude(kit, 'har_habayis', poolside, site.shiloach, 'families', 14, 'pilgrims by the pool');
+    const pilgrims = multitude(kit, 'har_habayis', poolside, site.shiloach, 'families', 14, 'pilgrims by the pool', undefined, undefined, townPlace(era));
     pieces.push(piece(['sukkos_shiloach'], [stones, water, guests, ...pilgrims, men.group], { update: (t) => men.update(t) }));
   }
   {
@@ -3546,7 +3576,7 @@ function scatter(
 }
 
 /** Men, women and children of the crowd. Their garments take the period style and dye of the copy. */
-function people(kit: Kit): Record<
+function people(kit: Kit, place: WomanPlace): Record<
   'man' | 'elder' | 'praying' | 'woman' | 'womanTichel' | 'womanSheitel' | 'womanHat' | 'child' | 'distant' | 'hooded' | 'veiled' | 'veiledTichel' | 'veiledSheitel' | 'faint'
   | 'chabad' | 'brisk' | 'flatHat' | 'chazonIsh' | 'yerushalmi' | 'chassidish' | 'spodik' | 'datiLeumi' | 'sefardi' | 'modox'
   | 'chassidishFar' | 'yerushalmiFar' | 'flatHatFar',
@@ -3555,13 +3585,14 @@ function people(kit: Kit): Record<
   const modern = kit.era === 'bayis_shlishi';
   const eraTag = modern ? ':modern' : '';
   /** One of the many behind the first rows: ~45 triangles. */
-  const distant = (hood: boolean, veil = false, variant: 'default' | 'chassid' | 'yerushalmi' | 'flatHat' | 'tichel' | 'sheitel' = 'default'): THREE.BufferGeometry => kit.shape(`distant:${hood}:${veil}:${variant}${eraTag}`, () => model((m) => {
+  const distant = (hood: boolean, veil = false, variant: 'default' | 'chassid' | 'yerushalmi' | 'flatHat' | 'tichel' | 'sheitel' = 'default'): THREE.BufferGeometry => {
+    const shape = kit.shape(`distant:${hood}:${veil}:${variant}${eraTag}${veil ? `:woman-${place}` : ''}`, () => model((m) => {
     m.alive = 1;
     if (modern) {
       if (veil) {
         // Modern modest Yom Tov woman's dress + contemporary beret/hat, wrapped tichel, or sculpted sheitel
         const dress = m.take('dye');
-        m.loft([{ y: 0.05, w: 0.46, d: 0.39 }, { y: 1.95, w: 0.35, d: 0.27 }, { y: 2.64, w: 0.42, d: 0.28 }, { y: 2.95, w: 0.16, d: 0.15 }], 5, (i, _, o) => {
+        m.loft([{ y: 0, w: 0.49, d: 0.42 }, { y: 1.95, w: 0.44, d: 0.35 }, { y: 2.64, w: 0.43, d: 0.29 }, { y: 2.95, w: 0.16, d: 0.15 }], 5, (i, _, o) => {
           [o.r, o.g, o.b] = shade(dress, i === 0 ? 0.76 : i === 1 ? 0.9 : 1);
         });
         const headCol = variant === 'tichel' ? TICHEL_CREAM : variant === 'sheitel' ? SHEITEL_BROWN : BERET_NAVY;
@@ -3651,7 +3682,7 @@ function people(kit: Kit): Record<
       return;
     }
     const cloak = m.take(hood ? WOOL : 'dye');
-    m.loft([{ y: 0, w: 0.47, d: 0.41 }, { y: 1.95, w: 0.37, d: 0.29 }, { y: 2.64, w: 0.46, d: 0.3 }, { y: 2.95, w: 0.17, d: 0.16 }], 5, (i, a, o) => {
+    m.loft([{ y: 0, w: veil ? 0.49 : 0.47, d: veil ? 0.42 : 0.41 }, { y: 1.95, w: veil ? 0.45 : 0.37, d: veil ? 0.35 : 0.29 }, { y: 2.64, w: veil ? 0.44 : 0.46, d: 0.3 }, { y: 2.95, w: 0.17, d: 0.16 }], 5, (i, a, o) => {
       [o.r, o.g, o.b] = shade(cloak, (i === 0 ? 0.72 : i === 1 ? 0.88 : 1) * (Math.cos(a) > 0.9 ? 0.82 : 1));
     });
     const cloth = m.take(hood ? 'dye' : LINEN);
@@ -3672,7 +3703,10 @@ function people(kit: Kit): Record<
       });
     }
     m.take(WHITE);
-  }));
+    }));
+    if (veil) shape.userData.woman = { place, key: `distant ${variant}`, tier: 'tiny', seated: false };
+    return shape;
+  };
   const man = kit.figure('man', 'far', {
     ...MAN, robe: 'dye', open: WOOL, mantle: undefined, sash: undefined, hatTint: LINEN, hair: BROWN_HAIR,
   }, { right: [-0.12, 2.02, 0.5], left: [0.14, 2.1, 0.52] });
@@ -3710,15 +3744,15 @@ function people(kit: Kit): Record<
     : man;
   const distantBase = distant(false);
   const veiledBase = distant(false, true);
-  const woman = kit.figure('woman', 'far', { robe: 'dye', hat: 'veil', hatTint: linear(0xe6dcc8), beard: 0 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] });
+  const woman = kit.figure('woman', 'far', { woman: place, robe: 'dye', hat: 'veil', hatTint: linear(0xe6dcc8), beard: 0 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] });
   const womanTichel = modern
-    ? kit.figure('woman tichel', 'far', { robe: 'dye', modern: 'woman', hat: 'veil', hatTint: TICHEL_PLUM, hair: DARK_HAIR, beard: 0, sleeve: 0.095, feet: true }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
+    ? kit.figure('woman tichel', 'far', { woman: place, robe: 'dye', modern: 'woman', hat: 'veil', hatTint: TICHEL_PLUM, hair: DARK_HAIR, beard: 0, sleeve: 0.095 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
     : woman;
   const womanSheitel = modern
-    ? kit.figure('woman sheitel', 'far', { robe: 'dye', modern: 'woman', hat: 'sheitel', hatTint: SHEITEL_BROWN, hair: SHEITEL_BROWN, beard: 0, sleeve: 0.095, feet: true }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
+    ? kit.figure('woman sheitel', 'far', { woman: place, robe: 'dye', modern: 'woman', hat: 'sheitel', hatTint: SHEITEL_BROWN, hair: SHEITEL_BROWN, beard: 0, sleeve: 0.095 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
     : woman;
   const womanHat = modern
-    ? kit.figure('woman hat', 'far', { robe: 'dye', modern: 'woman', hat: 'beret', hatTint: BERET_NAVY, hair: DARK_HAIR, beard: 0, sleeve: 0.095, feet: true }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
+    ? kit.figure('woman hat', 'far', { woman: place, robe: 'dye', modern: 'woman', hat: 'beret', hatTint: BERET_NAVY, hair: DARK_HAIR, beard: 0, sleeve: 0.095 }, { right: [-0.12, 2, 0.5], left: [0.12, 2.05, 0.52] })
     : woman;
   return {
     veiled: veiledBase,
@@ -3896,11 +3930,11 @@ type CrowdStyle = 'men' | 'families' | 'women' | 'lambs';
 function multitude(
   kit: Kit, source: string, places: readonly Vec3[], focus: Vec3,
   style: CrowdStyle = 'men', full = 20, name = 'worshipers', sortFrom?: Vec3,
-  focusProps?: readonly string[],
+  focusProps?: readonly string[], ground: WomanPlace = 'holy',
 ): THREE.Mesh[] {
   if (!places.length) return [];
   const modern = kit.era === 'bayis_shlishi';
-  const { man, chabad, brisk, flatHat, chazonIsh, yerushalmi, chassidish, spodik, datiLeumi, sefardi, modox, elder, praying, woman, womanTichel, womanSheitel, womanHat, child, distant, hooded, chassidishFar, yerushalmiFar, flatHatFar, veiled, veiledTichel, veiledSheitel, faint } = people(kit);
+  const { man, chabad, brisk, flatHat, chazonIsh, yerushalmi, chassidish, spodik, datiLeumi, sefardi, modox, elder, praying, woman, womanTichel, womanSheitel, womanHat, child, distant, hooded, chassidishFar, yerushalmiFar, flatHatFar, veiled, veiledTichel, veiledSheitel, faint } = people(kit, ground);
   const modernMen = [chabad, brisk, flatHat, datiLeumi, chassidish, chazonIsh, yerushalmi, spodik, sefardi, modox] as const;
   const modernWomen = [womanTichel, womanSheitel, womanHat] as const;
   const modernWomenFar = [veiledTichel, veiledSheitel, veiled] as const;
@@ -3988,6 +4022,9 @@ function multitude(
   for (const [shape, spots] of groups) meshes.push(kit.many(name, source, shape, spots, { shadow: false }));
   return meshes;
 }
+
+/** The pools, the fields and the market of Yerushalayim lie outside the Mount. In the eras of the Mishkan the same scenes are at the gate of the court. */
+const townPlace = (era: TempleEraId): WomanPlace => isTent(era) ? 'holy' : 'street';
 
 /** Two rows on each of the three galleries, on the boards and on the second riser. */
 function galleries(kit: Kit, era: TempleEraId, focus: Vec3): THREE.Mesh[] {
@@ -4867,8 +4904,7 @@ function buildShavuos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       // Compact double chalil reed pipes held squarely to the lips with hands gripping the shafts.
       for (const s of [-1, 1]) m.limb([mouth, mouth.clone().add(v3(s * 0.095, -0.34, 0.56))], [0.022, 0.036], 6, linear(0xa87842));
     });
-    const woman = people(kit).woman;
-    const child = people(kit).child;
+    const { woman, child } = people(kit, 'holy');
     const beast = kit.shape('ox', () => model((m) => drawOx(m, linear(0x8a5a3a), true)));
     const parts: Part[] = [
       { shape: beast, at: [x, y, z], turn: WEST },
@@ -5839,7 +5875,7 @@ function buildYovel(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
       m.ball(v3(0.2, 2.2, -0.5), v3(0.42, 0.36, 0.3), linear(0xa88a5c), 7, 4);
       m.limb([v3(0.2, 2.45, -0.42), v3(0.3, 2.86, 0), left], [0.035], 3, LEATHER);
     });
-    const { woman, child } = people(kit);
+    const { woman, child } = people(kit, 'holy');
     const table = laidTable(kit, 'close');
     const s = tent ? 0.95 : 1;
     const parts: Part[] = [{ shape: table, at: [x, y, z], turn: EAST, size: s }];
@@ -7878,7 +7914,7 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     pieces.push(piece(['omer_reapers'], [
       kit.still('the reapers and the people', land, parts), reaper, kit.patches(reaper), fire.mesh,
       kit.many('townspeople with torches', land, torch, fireLine, { shadow: false }),
-      ...multitude(kit, land, places, site.field, 'families', 14, 'townspeople'),
+      ...multitude(kit, land, places, site.field, 'families', 14, 'townspeople', undefined, undefined, townPlace(era)),
     ], {
       lamps: torches.slice(0, 4).map(({ at: p }, i) => ({ at: p.clone().add(v3(0, 0.5, 0)), color: 0xffa050, power: i === 3 ? 22 : 18, seed: i + 2 })),
       update: (t) => {
@@ -8070,7 +8106,7 @@ function buildOmer(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const sack = kit.shape('sack of flour', () => model((m) => drawSack(m, FLOUR)));
     const grain = kit.shape('sack of grain', () => model((m) => drawSack(m, GRAIN)));
     const bunch = kit.shape('standing bunch of barley', () => model(drawStandingBunch));
-    const { man, woman, child, elder } = people(kit);
+    const { man, woman, child, elder } = people(kit, townPlace(era));
     const parts: Part[] = tent ? [
       { shape: table, at: at(-1.2, -0.4), turn: EAST + 0.2 }, { shape: seller, at: at(-2.8, 0), turn: EAST + 0.2, color: dyeOf(3) }, { shape: sack, at: at(0.4, 2.6) }, { shape: grain, at: at(-0.6, 3.3) },
       { shape: buyer, at: at(0.2, -3.9), turn: heading(-0.5, 0.86), color: dyeOf(5) }, { shape: tasting, at: at(-2.6, -4.6), turn: heading(0.7, 0.7), color: dyeOf(1) },
@@ -8580,7 +8616,7 @@ const herd = (kit: Kit): Record<'ox' | 'ram' | 'goat' | 'lamb', THREE.BufferGeom
 
 function buildChanukasHabayis(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const tent = isTent(era);
-  const { elder, woman, child, praying } = people(kit);
+  const { elder, woman, child, praying } = people(kit, 'holy');
   const { ox, ram, goat, lamb } = herd(kit);
   const staffElder = elderWithStaff(kit);
   const trumpet = choir(kit).trumpet;
@@ -8977,7 +9013,7 @@ const FIRE_PLACE: Record<TempleEraId, readonly [dx: number, dz: number, r: numbe
 function buildTuBav(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
   const tent = isTent(era);
   const pieces: Piece[] = [];
-  const { woman, child } = people(kit);
+  const { woman, child } = people(kit, 'holy');
 
   // --- The procession -----------------------------------------------------------
   {
@@ -9646,7 +9682,7 @@ function buildPesachSheni(kit: Kit, era: TempleEraId, site: FestivalSite): Piece
     }
   }));
   const family: Part[] = [{ shape: hearth, at: square }];
-  const mother = kit.figure('Iyar guest', 'mid', { robe: 'dye', hat: 'veil', hatTint: LINEN, beard: 0 }, { seat: 0.95, right: [-0.25, 1.48, 0.66], left: [0.29, 1.45, 0.63], nod: 0.16 });
+  const mother = kit.figure('Iyar guest', 'mid', { woman: 'holy', robe: 'dye', hat: 'veil', hatTint: LINEN, beard: 0 }, { seat: 0.95, right: [-0.25, 1.48, 0.66], left: [0.29, 1.45, 0.63], nod: 0.16 });
   for (const d of [-1, 1]) for (const s of [-1, 1]) family.push({
     shape: d === s ? mother : guestAtTable(kit), color: d === s ? womanDyeOf(d + 3) : dyeOf(s + 3),
     at: besideSite(square, s * 0.89, d * 3.2), turn: d > 0 ? NORTH : SOUTH,
@@ -9764,7 +9800,8 @@ function riteGate(era: TempleEraId, s: FestivalSite): { inside: Vec3; outside: V
   return { inside: [24, s.meeting[1], 0], outside: [25.7, s.meeting[1] - (era === 'bayis_sheni' ? 0.02 : 0), 0] };
 }
 
-const veiledGuest: Garb = { robe: 'dye', hat: 'veil', hatTint: LINEN, beard: 0, feet: true };
+/** A woman who comes to the gate or the court. She keeps her long veil in the time to come too. */
+const veiledGuest = (era: TempleEraId): Garb => ({ woman: 'holy', robe: 'dye', hat: 'veil', hatTint: LINEN, beard: 0, modern: era === 'bayis_shlishi' ? 'woman' : undefined });
 const visitor: Garb = { ...MAN, feet: true };
 
 function riteCast(kit: Kit, source: string) {
@@ -9811,7 +9848,7 @@ function jointWave(kit: Kit, at: Vec3, kind: 'asham' | 'zeroa' | 'barley') {
   const source = kind === 'zeroa' ? 'tiglachas_hanazir_rite' : kind === 'asham' ? 'taharas_hametzora_rite' : 'seder_hasotah_rite';
   const pair = [visitor, KOHEN].map((garb, i): Part => {
     const y = 2.26 - i * 0.15;
-    const shape = kit.figure('waving ' + kind + i, 'near', !i && kind === 'barley' ? veiledGuest : garb, {
+    const shape = kit.figure('waving ' + kind + i, 'near', !i && kind === 'barley' ? veiledGuest(kit.era) : garb, {
       lean: 0.08, nod: 0.22, right: [-0.24, y, 0.89], left: [0.24, y, 0.89],
       palms: { right: [0, 1, 0], left: [0, 1, 0] },
     });
@@ -10027,7 +10064,7 @@ function buildTiglachasHaNazir(kit: Kit, era: TempleEraId, s: FestivalSite): Pie
 function buildSederHaSotah(kit: Kit, era: TempleEraId, s: FestivalSite): Piece[] {
   const source = 'seder_hasotah_rite';
   const { guest, priest } = riteCast(kit, source);
-  const woman = kit.figure('veiled visitor', 'near', { ...veiledGuest, modern: era === 'bayis_shlishi' ? 'woman' : undefined },
+  const woman = kit.figure('veiled visitor', 'near', veiledGuest(era),
     { right: [-0.27, 2.04, 0.49], left: [0.27, 2.04, 0.49], nod: 0.09 });
   const gate = riteGate(era, s);
   const tablet = kit.shape('gold tablet on cedar', () => model((m) => {
@@ -10605,14 +10642,13 @@ function buildMechusreiKapparah(kit: Kit, era: TempleEraId, s: FestivalSite): Pi
   const source = 'mechusrei_kapparah_rite';
   const gate = riteGate(era, s);
   const modern = era === 'bayis_shlishi';
-  const woman: Garb = { ...veiledGuest, modern: modern ? 'woman' : undefined };
   const kohen = kit.figure('receiving offering at gate', 'near', KOHEN,
     { right: [-0.36, 2.02, 0.72], left: [0.36, 2.02, 0.72], nod: 0.14 });
-  const mother = kit.figure('yoledes at Sha\'ar Nikanor', 'near', woman,
+  const mother = kit.figure('yoledes at Sha\'ar Nikanor', 'near', veiledGuest(era),
     { right: [-0.28, 2.08, 0.65], left: [0.28, 2.08, 0.65], nod: 0.18 });
   const zav = kit.figure('zav bringing two birds', 'near', visitor,
     { right: [-0.34, 2.04, 0.68], left: [0.34, 2.04, 0.68], nod: 0.14 });
-  const zavah = kit.figure('zavah bringing two birds', 'near', woman,
+  const zavah = kit.figure('zavah bringing two birds', 'near', veiledGuest(era),
     { right: [-0.32, 2.02, 0.64], left: [0.32, 2.02, 0.64], nod: 0.16 });
   const donor = kit.figure('bringing Oleh VeYored', 'near', visitor,
     { right: [-0.26, 1.98, 0.76], nod: 0.16 });
