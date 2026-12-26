@@ -1278,12 +1278,21 @@ for (const { id, shittah, tag } of CASES) {
     // D. M1: Per-surface archaeology textured stone & plaster check across ALL 30 registered archaeology exhibits
     assert.equal(ARCHAEOLOGY_KEILIM_IDS.length, 30, `Expected 30 registered archaeology exhibits, got ${ARCHAEOLOGY_KEILIM_IDS.length}`);
     const REQUIRED_MAPPED_STONE_PARTS = [
+      ['soreg_warning_stone', ['warning_stele', 'iliffe_fragment']],
       ['shiloach_inscription', ['tunnel_bedrock', 'smoothed_panel']],
+      ['beqa_weight', ['beqa_dome']],
       ['trumpeting_stone_studio', ['corner_ashlar', 'trumpeter_recess', 'herodian_street']],
       ['upper_city_menorah_graffito', ['plaster_panel']],
       ['magdala_stone_studio', ['block', 'feet', 'menorah_relief', 'rosette', 'left_arcade', 'right_arcade']],
       ['tyropoeon_gold_bell', ['display_stand']],
-      ['qeiyafa_limestone_shrine', ['recessed_portal', 'triglyph_frieze']],
+      ['qeiyafa_limestone_shrine', ['shrine_box', 'recessed_portal', 'triglyph_frieze']],
+      ['shiloh_limestone_altar_horn', ['horn_block']],
+      ['armon_hanatziv_capital', ['capital_body', 'volute_reliefs']],
+      ['qorban_chalk_vessel', ['qorban_sherd', 'companion_spal']],
+      ['kelei_even_studio', ['qalal_krater', 'spal_mug', 'lathe_core_slug']],
+      ['ophel_herodian_sundial', ['sundial_block', 'hour_line_dial', 'incised_menorah_back']],
+      ['nikanor_ossuary', ['ossuary_chest', 'vaulted_lid']],
+      ['simon_builder_ossuary', ['limestone_chest', 'flat_lid']],
       ['theodotus_inscription', ['limestone_slab']],
     ];
     for (const [archId, stoneParts] of REQUIRED_MAPPED_STONE_PARTS) {
