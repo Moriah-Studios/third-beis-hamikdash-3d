@@ -1535,7 +1535,10 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
 
   // 8b. Eastern Wall: the straight joint (32.2 m north of the SE corner along `se -> ne`) and, farther on, the bend (79.2 m).
   // On `se -> ne`, +c points EAST (outward toward the Kidron Valley); c = 0 is the exact outer wall face.
-  // Batched directly into `stoneParts` (zero extra draw calls) with its own `SpanMesh` raycast sourceId.
+  // South-of-seam Herodian quoins & stretchers stay in `stoneParts` (Herodian drafted-margin shader + HERODIAN_TILE);
+  // north-of-seam pre-Herodian rough-bossed courses live in `preHerodianParts` on a distinct non-Herodian material so
+  // the archaeological Straight Joint Seam stays crisp and unmistakable.
+  const preHerodianParts: THREE.BufferGeometry[] = [];
   markSource('eastern_wall_straight_joint');
   {
     const { joint: sjU, bend: bendU, bendOut } = EAST_WALL_SURVEY;
@@ -1554,12 +1557,19 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     // Vertical drafted masonry seam chase, 0.36 m wide (flanked so it casts a crisp shadow without z-fighting).
     const seamHalfW = 0.18;
     const uSouth = sjU - seamHalfW; // Herodian extension south of the joint
-    const uNorth = sjU + seamHalfW; // Older wall north of the joint
+    const uNorth = sjU + seamHalfW; // Older pre-Herodian wall north of the joint
     addSegmentBox(stoneParts, se, ne, uSouth, uNorth, socleTop(uSouth, uNorth), seamTop - 0.35, 0.03, 0.09, [2.4, 2.4]);
 
-    // The older wall runs on in one straight line from the joint to the bend. There its line turns a little to the east,
-    // drawn as in `templeEras.ts` over 11.5 m. The angle is illustrative. The older courses end 2.6 m under the court. Above
-    // them the plain upper wall is set back, as everywhere round the platform.
+    // Continuous vertical seam cheek immediately south (Herodian drafted margin) stays in `stoneParts`.
+    {
+      const southFoot = socleTop(uSouth - 0.55, uSouth);
+      if (seamTop - 0.25 > southFoot + 0.2) {
+        addSegmentBox(stoneParts, se, ne, uSouth - 0.55, uSouth, southFoot, seamTop - 0.25, 0.04, 0.12, HERODIAN_TILE);
+      }
+    }
+
+    // The older pre-Herodian wall runs straight from the joint to the bend, then turns slightly east over 11.5 m.
+    // Built into `preHerodianParts` on its own non-Herodian material so the pre-Herodian vs. Herodian seam reads clearly.
     const turnLen = 11.5;
     const older: (readonly [number, number, number, number, number, number])[] = [];
     for (const [from, to] of [[uNorth, bendU], [bendU, bendU + turnLen]] as const) {
@@ -1570,15 +1580,14 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     }
     for (const [u0, u1, yTop, c0, c1, tile] of [
       ...older,
-      // Continuous vertical seam cheek immediately south (Herodian drafted margin) & north (pre-Herodian arris),
-      // inset slightly in depth behind the proud course faces to prevent coplanar z-fighting.
-      [uSouth - 0.55, uSouth, seamTop - 0.25, 0.04, 0.12, 3.2], [uNorth, uNorth + 0.52, seamTop - 0.25, 0.20, 0.28, 3.2],
+      // Continuous vertical seam cheek immediately north (pre-Herodian arris), inset behind proud course faces.
+      [uNorth, uNorth + 0.52, seamTop - 0.25, 0.20, 0.28, 3.2],
     ] as const) {
       const foot = socleTop(u0, u1);
       if (yTop <= foot + 0.2) continue;
-      addSegmentBox(stoneParts, se, ne, u0, u1, foot, yTop, c0, c1, [tile, tile]);
+      addSegmentBox(preHerodianParts, se, ne, u0, u1, foot, yTop, c0, c1, [tile, tile]);
       if (u0 < bendU) continue;
-      const at = stoneParts.at(-1)!.getAttribute('position');
+      const at = preHerodianParts.at(-1)!.getAttribute('position');
       for (let i = 0; i < at.count; i++) {
         const u = (at.getX(i) - se[0]) * Math.cos(eastYawN) - (at.getZ(i) - se[1]) * Math.sin(eastYawN);
         const out = bendOut * (u - bendU) / turnLen;
@@ -1586,37 +1595,45 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       }
     }
 
-    // Alternating ashlar courses: smooth-margin Herodian quoins south of the seam
+    // Alternating ashlar courses: smooth-margin Herodian quoins & monumental stretchers south of the seam
     // contrasted against projecting rough-bossed pre-Herodian stone headers north of it.
     const courseH = 1.18;
     const courseGap = 0.06;
     const topCourseY = Math.min(seamTop - 1.2, seamBot + 28.0);
     let ci = 0;
-    const course = (u0: number, u1: number, y0: number, y1: number, c0: number, c1: number, tile: number): void => {
-      if (y0 > socleTop(u0, u1) - 0.02) addSegmentBox(stoneParts, se, ne, u0, u1, y0, y1, c0, c1, [tile, tile]);
+    const course = (
+      target: THREE.BufferGeometry[],
+      u0: number,
+      u1: number,
+      y0: number,
+      y1: number,
+      c0: number,
+      c1: number,
+      tile: number | readonly [number, number],
+    ): void => {
+      if (y0 > socleTop(u0, u1) - 0.02) addSegmentBox(target, se, ne, u0, u1, y0, y1, c0, c1, tile);
     };
     for (let y = seamBot; y + 0.55 < topCourseY; y += courseH, ci++) {
       const y1 = Math.min(y + courseH - courseGap, topCourseY);
       const isHeader = ci % 2 === 0;
 
-      // South side: crisp smooth-margin Herodian drafted ashlar quoins terminating cleanly at the vertical seam.
+      // South side: monumental Herodian drafted ashlar quoins & stretchers terminating cleanly at the vertical seam.
       const quoinLen = isHeader ? 2.45 : 3.65;
-      course(uSouth - 0.03 - quoinLen, uSouth - 0.03, y, y1, 0.04, isHeader ? 0.20 : 0.16, 4.2);
-      // Secondary Herodian stretcher extending south for wide architectural legibility.
+      course(stoneParts, uSouth - 0.03 - quoinLen, uSouth - 0.03, y, y1, 0.04, isHeader ? 0.20 : 0.16, HERODIAN_TILE);
       const nextLen = isHeader ? 3.9 : 2.7;
-      course(uSouth - 0.03 - quoinLen - nextLen - 0.05, uSouth - 0.03 - quoinLen - 0.05, y, y1, 0.04, isHeader ? 0.14 : 0.18, 4.8);
+      course(stoneParts, uSouth - 0.03 - quoinLen - nextLen - 0.05, uSouth - 0.03 - quoinLen - 0.05, y, y1, 0.04, isHeader ? 0.14 : 0.18, HERODIAN_TILE);
 
-      // North side: projecting pre-Herodian bossed stone headers abutting (not interlocking with) the straight joint.
+      // North side: projecting pre-Herodian rough-bossed stone headers abutting (not interlocking with) the straight joint.
       const bossLen = isHeader ? 1.85 : 3.15;
       const bossOut = isHeader ? 0.48 : 0.40;
-      course(uNorth + 0.03, uNorth + 0.03 + bossLen, y, y1, 0.20, bossOut, 3.6);
+      course(preHerodianParts, uNorth + 0.03, uNorth + 0.03 + bossLen, y, y1, 0.20, bossOut, [3.6, 3.6]);
       // Unworked rough-bossed central face pad leaving a recessed chisel-margin border.
       if (y1 - y > 0.42) {
-        course(uNorth + 0.19, uNorth + 0.03 + bossLen - 0.16, y + 0.14, y1 - 0.14, bossOut, bossOut + (isHeader ? 0.08 : 0.05), 2.8);
+        course(preHerodianParts, uNorth + 0.19, uNorth + 0.03 + bossLen - 0.16, y + 0.14, y1 - 0.14, bossOut, bossOut + (isHeader ? 0.08 : 0.05), [2.8, 2.8]);
       }
-      // Adjacent north stretcher of the older wall.
+      // Adjacent north stretcher of the older pre-Herodian wall.
       const northNextLen = isHeader ? 3.4 : 2.2;
-      course(uNorth + 0.03 + bossLen + 0.06, uNorth + 0.03 + bossLen + 0.06 + northNextLen, y, y1, 0.20, isHeader ? 0.37 : 0.43, 3.8);
+      course(preHerodianParts, uNorth + 0.03 + bossLen + 0.06, uNorth + 0.03 + bossLen + 0.06 + northNextLen, y, y1, 0.20, isHeader ? 0.37 : 0.43, [3.8, 3.8]);
     }
   }
 
@@ -1640,6 +1657,21 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
   stoneMesh.receiveShadow = true;
   tagSource(stoneMesh, 'herodian_retaining_enclosure');
   group.add(stoneMesh);
+
+  if (preHerodianParts.length > 0) {
+    const preGeo = own(mergeAndDispose(preHerodianParts));
+    const preMat = own(cloneNoPointLights(materials.jerusalemLimestone, 'existing-preherodian-stone'));
+    // Slightly weathered, rougher matte stone (linear Y ~0.82 >= 0.55) without Herodian drafted-margin overlay.
+    preMat.color.setHex(0xf0e8d8);
+    preMat.roughness = 0.90;
+    preMat.vertexColors = bakePlatformContactAO(preGeo, aoFloors, 1.8, 0.72);
+    const preMesh = new THREE.Mesh(preGeo, preMat);
+    preMesh.name = 'existing-preherodian-east-wall';
+    preMesh.castShadow = false;
+    preMesh.receiveShadow = true;
+    tagSource(preMesh, 'eastern_wall_straight_joint');
+    group.add(preMesh);
+  }
 
   // Lean ~140-tri shadow proxy for the 4 Herodian retaining walls & Robinson's Arch pier so the Kotel Plaza
   // and Southern Steps receive crisp sun shadows without sending drafted ashlar bosses into the shadow pass.

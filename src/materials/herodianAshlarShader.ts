@@ -251,18 +251,20 @@ TbHerodianHit tbEvalHerodianAshlar(float s, float y, vec2 fwSY, float wob) {
   return outH;
 }
 
-/** Map local stone metres into a joint-free interior crop of a random 4x8 limestone photo block (ping-pong seamless). */
-vec2 tbHerodianGrainUv(vec2 cell, vec2 local, vec4 lattice) {
+/** Map local stone metres into a non-mirrored, tangent-consistent joint-free interior crop of a random 4x8 limestone photo block. */
+vec2 tbHerodianGrainUv(vec2 cell, vec2 local, vec2 size, vec4 lattice) {
   float cols = max(lattice.x, 1.0);
   float rows = max(lattice.y, 1.0);
   float cx = floor(tbHHash2(cell + vec2(7.3, 19.1)) * cols);
   float cy = floor(tbHHash2(cell + vec2(31.7, 11.9)) * rows);
   float joint = mod(cy, 2.0) < 0.5 ? lattice.z : lattice.w;
-  // Ping-pong mirror inside the pure joint-free central boss area [0.24..0.76] x [0.28..0.72] of the cell
-  // (strictly inside the photo stone's own drafted margin so zero photo-grid bevels ever appear inside Herodian monoliths).
-  vec2 phase = vec2(local.x / 3.4, local.y / 1.7) + vec2(tbHHash2(cell + 3.1), tbHHash2(cell + 9.7)) * 0.6;
-  vec2 tri = 1.0 - abs(fract(phase * 0.5) * 2.0 - 1.0);
-  vec2 inner = vec2(mix(0.24, 0.76, tri.x), mix(0.28, 0.72, tri.y));
+  // Strictly monotone (+X, +Y) sub-window inside the pure joint-free central boss [0.24..0.76] x [0.28..0.72]:
+  // zero UV mirroring (so tangent-space normal maps never flip handedness) and zero photo-grid mortar seams.
+  float uFrac = min(size.x / 3.7, 1.0);
+  float vFrac = min(size.y / 1.14, 1.0);
+  float uNorm = clamp(local.x / max(size.x, 3.7) + tbHHash2(cell + vec2(3.1, 14.7)) * (1.0 - uFrac), 0.0, 1.0);
+  float vNorm = clamp(local.y / max(size.y, 1.14) + tbHHash2(cell + vec2(9.7, 23.3)) * (1.0 - vFrac), 0.0, 1.0);
+  vec2 inner = vec2(mix(0.24, 0.76, uNorm), mix(0.28, 0.72, vNorm));
   return vec2(fract((cx + inner.x) / cols + joint), fract((cy + inner.y) / rows));
 }
 `;
@@ -299,16 +301,20 @@ export function addHerodianDraftedAshlar(material: THREE.MeshStandardMaterial): 
       float tbHY = vTbMacro.y;
       vec2 tbHWorldSY = vec2(tbHS, tbHY);
       vec2 tbHFwSY = clamp(fwidth(tbHWorldSY), vec2(1e-4), vec2(0.45));
-      vec2 tbHGrainScale = vec2(0.155 / 3.4, 0.062 / 1.7);
+      // Exact crop gradient scale: [0.24..0.76] / 4 cols = 0.130 over 3.7 m mean width; [0.28..0.72] / 8 rows = 0.055 over 1.14 m mean course height.
+      vec2 tbHGrainScale = vec2(0.130 / 3.7, 0.055 / 1.14);
       vec2 tbHGrainDx = clamp(dFdx(tbHWorldSY * tbHGrainScale), vec2(-0.12), vec2(0.12));
       vec2 tbHGrainDy = clamp(dFdy(tbHWorldSY * tbHGrainScale), vec2(-0.12), vec2(0.12));
       float tbHWallMask = (1.0 - smoothstep(0.42, 0.76, abs(tbWorldN.y))) * step(0.5, uTbHerodianDetail);
       float tbHActive = 0.0;
+      float tbHProcFallback = 0.0;
       vec2 tbHGrainUv = vec2(0.5);
+      vec3 tbHProcCol = vec3(0.79, 0.68, 0.48);
+      float tbHProcRough = 0.85;
       TbHerodianHit tbH;
       tbH.cell = vec2(0.0);
       tbH.local = vec2(0.0);
-      tbH.size = vec2(3.0, 1.15);
+      tbH.size = vec2(3.7, 1.14);
       tbH.isMaster = 0.0;
       tbH.joint = 0.0;
       tbH.margin = 0.0;
@@ -322,12 +328,17 @@ export function addHerodianDraftedAshlar(material: THREE.MeshStandardMaterial): 
         tbH = tbEvalHerodianAshlar(tbHS, tbHY, tbHFwSY, tbHWob);
         tbHActive = tbHWallMask;
         #ifdef USE_MAP
-          if (uTbLattice.x > 0.0) {
-            tbHGrainUv = tbHerodianGrainUv(tbH.cell, tbH.local, uTbLattice);
+          if (uTbLattice.x > 0.5) {
+            tbHGrainUv = tbHerodianGrainUv(tbH.cell, tbH.local, tbH.size, uTbLattice);
           } else {
-            // Procedural limestonePainter fallback before WebP photo arrives: sample joint-free central band.
-            vec2 tbTri = 1.0 - abs(fract(vec2(tbH.local.x / 3.4, tbH.local.y / 1.7) * 0.5) * 2.0 - 1.0);
-            tbHGrainUv = vec2(mix(0.24, 0.76, tbTri.x) * 0.32 + floor(tbHHash2(tbH.cell + 2.1) * 3.0) * 0.33, (floor(tbHHash2(tbH.cell + 5.7) * 6.0) + mix(0.28, 0.72, tbTri.y)) / 6.0);
+            // Procedural fallback when photo atlas is blocked/delayed: synthesize seam-free warm
+            // Jerusalem limestone grain (linear Y ~0.68 >= 0.55) instead of sampling limestonePainter's brick grid.
+            tbHProcFallback = tbHActive;
+            float tbHProcG1 = tbTexNoise2(vec2(tbHS * 0.65, tbHY * 2.4) + tbH.cell * 1.7);
+            float tbHProcG2 = tbTexNoise2(vec2(tbHS * 3.8, tbHY * 4.6) + tbH.cell * 3.1);
+            float tbHProcG = (tbHProcG1 * 0.62 + tbHProcG2 * 0.38) - 0.5;
+            tbHProcCol = vec3(0.79, 0.68, 0.48) * (1.0 + tbHProcG * 0.11);
+            tbHProcRough = clamp(0.85 - tbHProcG * 0.08, ${P.roughMin.toFixed(2)}, ${P.roughMax.toFixed(2)});
           }
         #endif
       }
@@ -335,9 +346,9 @@ export function addHerodianDraftedAshlar(material: THREE.MeshStandardMaterial): 
     frag = frag.replace('float tbCamDist = length(tbCamVec);', herodianEvalHeader);
 
     // Swap EVERY map, roughnessMap, normalMap (including USE_NORMALMAP_TANGENTSPACE!) & aoMap lookup to our
-    // joint-free interior limestone grain when active on vertical walls. Precompute UV derivatives outside the
-    // conditional so GPU derivatives stay 100% uniform at bevels/corners.
-    const swapSample = (source: string, mapName: string, uvName: string, tag: string): string => {
+    // joint-free interior limestone grain when photo is active, or seam-free procedural fallback when photo is absent.
+    // Precompute UV derivatives outside the conditional so GPU derivatives stay 100% uniform at bevels/corners.
+    const swapSample = (source: string, mapName: string, uvName: string, tag: string, procExpr: string): string => {
       const patterns = [
         `textureGrad( ${mapName}, ${uvName} + tbPomOff, dFdx( ${uvName} ), dFdy( ${uvName} ) )`,
         `texture2D( ${mapName}, ${uvName} + tbPomOff )`,
@@ -356,17 +367,18 @@ export function addHerodianDraftedAshlar(material: THREE.MeshStandardMaterial): 
           const lineStart = out.lastIndexOf('\n', idx) + 1;
           const pre = `vec2 ${dxVar} = dFdx( ${uvName} ); vec2 ${dyVar} = dFdy( ${uvName} );\n`;
           const fallbackUv = needle.includes('tbPomOff') ? `( ${uvName} + tbPomOff )` : uvName;
-          const call = `textureGrad( ${mapName}, tbHActive > 0.5 ? tbHGrainUv : ${fallbackUv}, tbHActive > 0.5 ? tbHGrainDx : ${dxVar}, tbHActive > 0.5 ? tbHGrainDy : ${dyVar} )`;
+          const texCall = `textureGrad( ${mapName}, tbHActive > 0.5 ? tbHGrainUv : ${fallbackUv}, tbHActive > 0.5 ? tbHGrainDx : ${dxVar}, tbHActive > 0.5 ? tbHGrainDy : ${dyVar} )`;
+          const call = `mix( ${texCall}, ${procExpr}, tbHProcFallback )`;
           out = out.slice(0, lineStart) + pre + out.slice(lineStart, idx) + call + out.slice(idx + needle.length);
           searchFrom = lineStart + pre.length + (idx - lineStart) + call.length;
         }
       }
       return out;
     };
-    frag = swapSample(frag, 'map', 'vMapUv', 'm');
-    frag = swapSample(frag, 'roughnessMap', 'vRoughnessMapUv', 'r');
-    frag = swapSample(frag, 'normalMap', 'vNormalMapUv', 'n');
-    frag = swapSample(frag, 'aoMap', 'vAoMapUv', 'a');
+    frag = swapSample(frag, 'map', 'vMapUv', 'm', 'vec4( tbHProcCol, 1.0 )');
+    frag = swapSample(frag, 'roughnessMap', 'vRoughnessMapUv', 'r', 'vec4( 0.0, tbHProcRough, 0.0, 1.0 )');
+    frag = swapSample(frag, 'normalMap', 'vNormalMapUv', 'n', 'vec4( 0.5, 0.5, 1.0, 1.0 )');
+    frag = swapSample(frag, 'aoMap', 'vAoMapUv', 'a', 'vec4( 1.0 )');
 
     // Suppress the old uniform 4x8 per-block tint when procedural Herodian coursing is active, and apply Herodian tone + drafted-margin shading.
     frag = frag.replace(

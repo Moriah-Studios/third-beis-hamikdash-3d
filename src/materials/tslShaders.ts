@@ -396,6 +396,8 @@ struct TbHerodianOut {
   chisel: f32,
   slope: vec2f,
   tone: vec3f,
+  procCol: vec3f,
+  procRough: f32,
 }
 fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> TbHerodianOut {
   var res: TbHerodianOut;
@@ -532,23 +534,29 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> TbH
   let warmShift = vec3f(1.0) + vec3f(${HP.warmJitter.toFixed(4)}, ${(HP.warmJitter * 0.25).toFixed(4)}, ${(-HP.warmJitter * 1.15).toFixed(4)}) * (h2 - 0.5);
 
   var grainUv = vec2f(0.5, 0.5);
-  if (lattice.x > 0.0) {
+  var procCol = vec3f(0.79, 0.68, 0.48);
+  var procRough = 0.85;
+  if (lattice.x > 0.5) {
     let cols = max(lattice.x, 1.0);
     let rows = max(lattice.y, 1.0);
     let cx = floor(tbHHash2(cell + vec2f(7.3, 19.1)) * cols);
     let cy = floor(tbHHash2(cell + vec2f(31.7, 11.9)) * rows);
     let cyMod = cy - 2.0 * floor(cy * 0.5);
     let jOff = select(lattice.w, lattice.z, cyMod < 0.5);
-    let phase = vec2f(sLocal / 3.4, yLocal / 1.7) + vec2f(tbHHash2(cell + 3.1), tbHHash2(cell + 9.7)) * 0.6;
-    let tri = vec2f(1.0) - abs(fract(phase * 0.5) * 2.0 - vec2f(1.0));
-    let inner = vec2f(mix(0.24, 0.76, tri.x), mix(0.28, 0.72, tri.y));
+    // Strictly monotone (+X, +Y) non-mirrored sub-window inside [0.24..0.76] x [0.28..0.72] (exact GLSL parity).
+    let uFrac = min(blockW / 3.7, 1.0);
+    let vFrac = min(blockH / 1.14, 1.0);
+    let uNorm = clamp(sLocal / max(blockW, 3.7) + tbHHash2(cell + vec2f(3.1, 14.7)) * (1.0 - uFrac), 0.0, 1.0);
+    let vNorm = clamp(yLocal / max(blockH, 1.14) + tbHHash2(cell + vec2f(9.7, 23.3)) * (1.0 - vFrac), 0.0, 1.0);
+    let inner = vec2f(mix(0.24, 0.76, uNorm), mix(0.28, 0.72, vNorm));
     grainUv = vec2f(fract((cx + inner.x) / cols + jOff), fract((cy + inner.y) / rows));
   } else {
-    let tri = vec2f(1.0) - abs(fract(vec2f(sLocal / 3.4, yLocal / 1.7) * 0.5) * 2.0 - vec2f(1.0));
-    grainUv = vec2f(
-      mix(0.24, 0.76, tri.x) * 0.32 + floor(tbHHash2(cell + 2.1) * 3.0) * 0.33,
-      (floor(tbHHash2(cell + 5.7) * 6.0) + mix(0.28, 0.72, tri.y)) / 6.0
-    );
+    // Seam-free procedural sedimentary Jerusalem limestone fallback when photo atlas is absent (linear Y ~0.68 >= 0.55).
+    let g1 = tbNoise2(vec2f(s * 0.65, y * 2.4) + cell * 1.7);
+    let g2 = tbNoise2(vec2f(s * 3.8, y * 4.6) + cell * 3.1);
+    let g = (g1 * 0.62 + g2 * 0.38) - 0.5;
+    procCol = vec3f(0.79, 0.68, 0.48) * (1.0 + g * 0.11);
+    procRough = clamp(0.85 - g * 0.08, ${HP.roughMin.toFixed(2)}, ${HP.roughMax.toFixed(2)});
   }
 
   res.grainUv = grainUv;
@@ -558,31 +566,33 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> TbH
   res.chisel = chisel;
   res.slope = slope;
   res.tone = warmShift * lum;
+  res.procCol = procCol;
+  res.procRough = procRough;
   return res;
 }
 `);
 
-const herodianAshlarMetrics = wgslFn<Record<string, Node>>(/* wgsl */ `
-fn herodianAshlarMetrics(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> vec4f {
-  let h = tbEvalHerodianW(s, y, fwSY, wob, lattice);
-  return vec4f(h.grainUv.x, h.grainUv.y, h.ao, h.joint);
-}
-`, [herodianAshlarCore]);
-
-const herodianAshlarColorMod = wgslFn<Record<string, Node>>(/* wgsl */ `
-fn herodianAshlarColorMod(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> vec4f {
+// Single-evaluation WebGPU ashlar node (1x per fragment via shared .toVar() mat4x4f, with instant active <= 0.01 bypass on low tier).
+const herodianAshlarEval = wgslFn<Record<string, Node>>(/* wgsl */ `
+fn herodianAshlarEval(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f, active: f32) -> mat4x4f {
+  if (active <= 0.01) {
+    return mat4x4f(
+      vec4f(0.5, 0.5, 1.0, 0.0),
+      vec4f(1.0, 1.0, 1.0, 0.0),
+      vec4f(0.0, 0.0, 0.0, 0.0),
+      vec4f(0.79, 0.68, 0.48, 0.85)
+    );
+  }
   let h = tbEvalHerodianW(s, y, fwSY, wob, lattice);
   let lift = 1.0 + h.margin * ${HP.marginLift.toFixed(3)} + h.chisel;
-  return vec4f(h.tone * lift * h.ao, h.margin);
+  return mat4x4f(
+    vec4f(h.grainUv.x, h.grainUv.y, h.ao, h.joint),
+    vec4f(h.tone * lift * h.ao, h.margin),
+    vec4f(h.slope.x, h.slope.y, h.chisel, 0.0),
+    vec4f(h.procCol, h.procRough)
+  );
 }
-`, [herodianAshlarCore]);
-
-const herodianAshlarRelief = wgslFn<Record<string, Node>>(/* wgsl */ `
-fn herodianAshlarRelief(s: f32, y: f32, fwSY: vec2f, wob: f32, lattice: vec4f) -> vec4f {
-  let h = tbEvalHerodianW(s, y, fwSY, wob, lattice);
-  return vec4f(h.slope.x, h.slope.y, h.margin, h.chisel);
-}
-`, [herodianAshlarCore]);
+`, [effectNoise, herodianAshlarCore]);
 
 const flameFragment = wgslFn<Record<string, Node>>(/* wgsl */ `
 fn flameFragment(vPlace: vec2f, vFlame: vec4f, uTime: f32, uGlow: f32, detail: f32) -> vec4f {
@@ -2044,7 +2054,7 @@ export function createTslSceneBridge(options: {
       mat.map ? placeValue.set(mat.map.repeat.x, mat.map.repeat.y, mat.map.offset.x, mat.map.offset.y) : placeValue);
     const stoneAt = stones ? uv().mul(place.xy).add(place.zw) : null;
     const stone = stoneAt && stoneMove(stoneAt, lattice, plain);
-    // Optional Herodian drafted-margin ashlar wall coordinates & joint-free interior grain sampling (medium+ tiers).
+    // Optional Herodian drafted-margin ashlar wall coordinates & single-evaluation packed mat4x4f (medium+ tiers; zero loop cost on low tier).
     const hWallN = normalWorldGeometry;
     const hWallTRaw = vec3(hWallN.z.negate(), float(0), hWallN.x);
     const hWallTLen = length(hWallTRaw);
@@ -2054,16 +2064,22 @@ export function createTslSceneBridge(options: {
     const hY = positionWorld.y;
     const hWorldSY = vec2(hS, hY);
     const hFwSY = clamp(fwidth(hWorldSY), vec2(1e-4), vec2(0.45));
-    const hGrainScale = vec2(0.155 / 3.4, 0.062 / 1.7);
+    // Exact crop gradient scale: [0.24..0.76] / 4 cols = 0.130 over 3.7 m mean width; [0.28..0.72] / 8 rows = 0.055 over 1.14 m mean course height.
+    const hGrainScale = vec2(0.130 / 3.7, 0.055 / 1.14);
     const hGrainDx = clamp(dFdx(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12));
     const hGrainDy = clamp(dFdy(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12));
     const hWob = sampleNoise2(hWorldSY.mul(1.35)).sub(0.5).mul(0.008);
     const hActive = herodianAshlar
-      ? float(1).sub(smoothstep(0.42, 0.76, abs(hWallN.y))).mul(step(0.5, groundDetailNode))
+      ? float(1).sub(smoothstep(0.42, 0.76, abs(hWallN.y))).mul(step(0.5, groundDetailNode)).toVar()
       : float(0);
-    const hMetrics = herodianAshlar
-      ? (herodianAshlarMetrics({ s: hS, y: hY, fwSY: hFwSY, wob: hWob, lattice }) as Node<'vec4'>)
+    const hEval = herodianAshlar
+      ? (herodianAshlarEval({ s: hS, y: hY, fwSY: hFwSY, wob: hWob, lattice, active: hActive }) as Node<'mat4'>).toVar()
       : null;
+    const hMetrics = hEval ? hEval.mul(vec4(1, 0, 0, 0)) : null;
+    const hColMod = hEval ? hEval.mul(vec4(0, 1, 0, 0)) : null;
+    const hRel = hEval ? hEval.mul(vec4(0, 0, 1, 0)) : null;
+    const hProc = hEval ? hEval.mul(vec4(0, 0, 0, 1)) : null;
+    const hProcFallback = hEval ? hActive.mul(select(lattice.x.greaterThan(0.5), float(0), float(1))) : float(0);
     const atStone = <T extends 'vec3' | 'vec4' | 'float'>(node: Node<T>): Node<T> => (stone
       ? context(node, {
         getUV: () => {
@@ -2079,7 +2095,10 @@ export function createTslSceneBridge(options: {
         },
       }) as unknown as Node<T>
       : node);
-    const mapColor = convert(atStone(materialColor as unknown as Node<'vec4'>), 'vec4') as Node<'vec4'>;
+    const rawMapColor = convert(atStone(materialColor as unknown as Node<'vec4'>), 'vec4') as Node<'vec4'>;
+    const mapColor = hProc
+      ? vec4(mix(rawMapColor.rgb, hProc.xyz.mul(vec3(src.color.r, src.color.g, src.color.b)), hProcFallback), rawMapColor.a)
+      : rawMapColor;
     const plainGold = goldFloor(mapColor.rgb);
     const goldLuma = max(dot(plainGold, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
     // Carved gold: burnished where it is raised, matt and darker in the hollows. See CARVED_GOLD.
@@ -2087,12 +2106,14 @@ export function createTslSceneBridge(options: {
       ? plainGold.mul(mix(float(1), min(pow(goldLuma.div(CARVED_GOLD.mean), CARVED_GOLD.power).mul(CARVED_GOLD.gain), float(CARVED_GOLD.most).div(goldLuma)), burnish))
       : plainGold;
     const surfaceColor = isGold ? vec4(goldColor, mapColor.a) : mapColor;
-    const mapRoughness = atStone(materialRoughness as Node<'float'>);
+    const rawMapRoughness = atStone(materialRoughness as Node<'float'>);
+    const mapRoughness = hProc ? mix(rawMapRoughness, hProc.w, hProcFallback) : rawMapRoughness;
     const burnished = (rough: Node<'float'>): Node<'float'> => (isGold && burnish > 0
       ? rough.mul(mix(float(1), mix(float(CARVED_GOLD.matt), float(CARVED_GOLD.bright), smoothstep(0.18, 0.62, goldLuma)), burnish))
       : rough);
     const surfaceRoughness = burnished(mapRoughness);
-    const baseStoneAO = atStone(materialAO as Node<'float'>);
+    const rawBaseStoneAO = atStone(materialAO as Node<'float'>);
+    const baseStoneAO = hProc ? mix(rawBaseStoneAO, float(1), hProcFallback) : rawBaseStoneAO;
     const effectiveAO = hMetrics ? baseStoneAO.mul(mix(float(1), hMetrics.z, hActive)) : baseStoneAO;
     if (stone) {
       mat.metalnessNode = atStone(materialMetalness as Node<'float'>);
@@ -2151,8 +2172,7 @@ export function createTslSceneBridge(options: {
         const depth = mix(float(1), STONE_TONES.depth, smoothstep(STONE_TONES.pale[0], STONE_TONES.pale[1], paleness));
         rgb = max(mix(vec3(face), rgb, depth), vec3(0)).mul(min(pow(max(face, 1e-4).div(STONE_TONES.face), STONE_TONES.relief), 1));
       }
-      if (herodianAshlar) {
-        const hColMod = herodianAshlarColorMod({ s: hS, y: hY, fwSY: hFwSY, wob: hWob, lattice }) as Node<'vec4'>;
+      if (hColMod) {
         rgb = mix(rgb, rgb.mul(hColMod.rgb), hActive);
       }
       rgb = rgb.mul(float(1.0).add(micro.sub(0.5).mul(0.065 * roughAmount).mul(grainFade)));
@@ -2217,9 +2237,8 @@ export function createTslSceneBridge(options: {
       }
       const rBreakupRaw = mix(dryR, min(dryR, float(0.14)), wet);
       let rBreakup = rBreakupRaw;
-      if (herodianAshlar && hMetrics) {
-        const hRel = herodianAshlarRelief({ s: hS, y: hY, fwSY: hFwSY, wob: hWob, lattice }) as Node<'vec4'>;
-        const hRoughBase = clamp(clamp(rBreakupRaw, HP.roughMin, HP.roughMax).add(hRel.z.mul(0.035)).add(hRel.w.mul(0.5)), HP.roughMin, 0.93);
+      if (hMetrics && hColMod && hRel) {
+        const hRoughBase = clamp(clamp(rBreakupRaw, HP.roughMin, HP.roughMax).add(hColMod.w.mul(0.035)).add(hRel.z.mul(0.5)), HP.roughMin, 0.93);
         rBreakup = mix(rBreakupRaw, mix(hRoughBase, float(HP.jointRough), hMetrics.w), hActive);
       }
       // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
@@ -2258,9 +2277,9 @@ export function createTslSceneBridge(options: {
         const t1 = vec3(float(0), float(0), float(1)).add(vec3(float(0), float(0), float(1)));
         const u2 = vec3(mn.x.negate(), mn.y.negate(), mn.z);
         const rnm = normalize(t1.mul(dot(t1, u2)).sub(u2.mul(t1.z)));
-        let n: Node<'vec3'> = normalize(baseN.add(tView.mul(rnm.x).add(bView.mul(rnm.y))));
-        if (herodianAshlar) {
-          const hRel = herodianAshlarRelief({ s: hS, y: hY, fwSY: hFwSY, wob: hWob, lattice }) as Node<'vec4'>;
+        const rawBaseN = hProc ? normalize(mix(baseN, geoN, hProcFallback)) : baseN;
+        let n: Node<'vec3'> = normalize(rawBaseN.add(tView.mul(rnm.x).add(bView.mul(rnm.y))));
+        if (hRel) {
           const hViewT = normalize(cameraViewMatrix.mul(vec4(hWallT, 0)).xyz);
           const hViewB = normalize(cameraViewMatrix.mul(vec4(hWallB, 0)).xyz);
           n = normalize(n.sub(hViewT.mul(hRel.x.mul(hActive))).sub(hViewB.mul(hRel.y.mul(hActive))));

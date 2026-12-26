@@ -341,6 +341,25 @@ export function coupledShittah(reading: ShittahOptions): ShittahOptions {
     : reading
 }
 
+const KIYOR_BOX = 'open_box_tosafos';
+const KIYOR_POT = 'overturned_pot_tosafos';
+
+/** Legacy Kiyor pedestal keys migrated cleanly to the two documented readings in Tosafos, Zevachim 22a. */
+export const LEGACY_KIYOR_PEDESTAL: Readonly<Record<string, ShittahOptions['kiyorPedestalShape']>> = {
+  flared_trumpet: KIYOR_BOX,
+  cylindrical_column: KIYOR_BOX,
+  trumpet: KIYOR_BOX,
+  fluted_column: KIYOR_BOX,
+  inverted_bell_rim: KIYOR_POT,
+  inverted_bell: KIYOR_POT,
+}
+
+/** Canonicalize legacy Shittah option values (e.g. saved presets/bookmarks/links) before storing or rendering. */
+export function canonicalizeShittah<T extends Partial<ShittahOptions>>(options: T): T {
+  const mapped = LEGACY_KIYOR_PEDESTAL[options.kiyorPedestalShape as string]
+  return mapped ? { ...options, kiyorPedestalShape: mapped } : options
+}
+
 /** Every control, in the order of `SHITTAH_CONTROLS`. */
 export const SHITTAH_KEYS = Object.keys(DEFAULT_SHITTAH) as readonly (keyof ShittahOptions)[]
 

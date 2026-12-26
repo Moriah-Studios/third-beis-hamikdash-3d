@@ -1,7 +1,7 @@
 import type { Vec3 } from './dimensions'
 import { baseLang } from './i18n'
 import type { Lang } from './i18n'
-import { DEFAULT_SHITTAH, registerShittos } from './shittahDefaults'
+import { DEFAULT_SHITTAH, LEGACY_KIYOR_PEDESTAL, registerShittos } from './shittahDefaults'
 import type { ShittahOptions, ShittahPresetId } from './shittahDefaults'
 
 export { DEFAULT_SHITTAH, SHITTAH_COUPLINGS, coupledShittah } from './shittahDefaults'
@@ -431,14 +431,7 @@ export const SHITTAH_VALUE_ALIASES: { readonly [K in keyof ShittahOptions]?: Rea
   // Tapered planks are Rabbi Yehudah's opinion (Shabbos 98b). An older link names them after the Ramban.
   mishkanKerashim: { ramban_tapered: 'r_yehudah_tapered' },
   // Legacy Kiyor pedestal keys migrate cleanly to the two documented readings in Tosafos, Zevachim 22a.
-  kiyorPedestalShape: {
-    flared_trumpet: 'open_box_tosafos',
-    cylindrical_column: 'open_box_tosafos',
-    trumpet: 'open_box_tosafos',
-    fluted_column: 'open_box_tosafos',
-    inverted_bell_rim: 'overturned_pot_tosafos',
-    inverted_bell: 'overturned_pot_tosafos',
-  },
+  kiyorPedestalShape: LEGACY_KIYOR_PEDESTAL,
 }
 
 /** The value of `key` that `text` names in a link, by its id or by an alias, or undefined. */

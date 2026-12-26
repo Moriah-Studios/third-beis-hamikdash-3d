@@ -902,6 +902,12 @@ for (const { id, shittah, tag } of CASES) {
     { id: 'mizbeach_hazahav', tag: 'yechezkel_2x2x3', shittah: { incenseAltar: 'yechezkel_2x2x3' }, steps: HERO_EARLY_SWEEP_STEPS },
     { id: 'mishkan_bronze_altar', tag: 'default', shittah: {}, steps: HERO_EARLY_SWEEP_STEPS },
     { id: 'mizbeach_haolah', tag: 'default', shittah: {}, steps: HERO_EARLY_SWEEP_STEPS },
+    { id: 'kiyor', tag: 'open_box_wheel', shittah: { kiyorPedestalShape: 'open_box_tosafos', kiyorMuchni: 'rashi_winch_wheel' }, steps: [0, ...HERO_EARLY_SWEEP_STEPS] },
+    { id: 'kiyor', tag: 'open_box_holding_tank', shittah: { kiyorPedestalShape: 'open_box_tosafos', kiyorMuchni: 'rambam_holding_tank' }, steps: [0, ...HERO_EARLY_SWEEP_STEPS] },
+    { id: 'kiyor', tag: 'overturned_pot_wheel', shittah: { kiyorPedestalShape: 'overturned_pot_tosafos', kiyorMuchni: 'rashi_winch_wheel' }, steps: [0, ...HERO_EARLY_SWEEP_STEPS] },
+    { id: 'kiyor', tag: 'overturned_pot_holding_tank', shittah: { kiyorPedestalShape: 'overturned_pot_tosafos', kiyorMuchni: 'rambam_holding_tank' }, steps: [0, ...HERO_EARLY_SWEEP_STEPS] },
+    { id: 'kiyor', tag: 'original_2_open_box', shittah: { kiyorSpigots: 'original_2', kiyorPedestalShape: 'open_box_tosafos' }, steps: [0, ...HERO_EARLY_SWEEP_STEPS] },
+    { id: 'kiyor', tag: 'original_2_overturned_pot', shittah: { kiyorSpigots: 'original_2', kiyorPedestalShape: 'overturned_pot_tosafos' }, steps: [0, ...HERO_EARLY_SWEEP_STEPS] },
   ];
   let intermediateCrossings = 0;
   for (const run of INTERMEDIATE_HERO_RUNS) {

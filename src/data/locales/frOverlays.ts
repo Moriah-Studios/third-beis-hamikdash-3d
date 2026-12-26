@@ -134,6 +134,86 @@ export const FR_KEILIM_UI: Readonly<Record<string, string>> = {
   chazonIshTag: '{0} · ‘Hazon Ich {1} cm',
 };
 
+export const FR_KEILIM_CARDS: Readonly<Record<string, {
+  readonly title?: string;
+  readonly subtitle?: string;
+  readonly measure?: string;
+  readonly summary?: string;
+  readonly citation?: string;
+}>> = {
+  kiyor: {
+    title: 'Kiyor, Kano et la Moukhni de Ben Katin',
+    subtitle: 'Cuve en cuivre forgée des miroirs des Tsovéoth avec 12 robinets et la Moukhni de Ben Katin',
+    measure: 'Illustratif · Cuve ~4 × 2 coudées · Roue 3½ coudées (échelle 1:1)',
+    summary: 'Entre l’Oulam et l’Autel extérieur, douze robinets de bronze permettaient à douze Kohanim de se sanctifier simultanément mains et pieds, tandis que la Moukhni, dispositif profane (‘houlin), préservait l’eau durant la nuit (Beith HaBé’hira 3:18). La Torah prescrit la cuve de bronze et son socle sans fixer de dimensions ni d’ornement ; les options du socle suivent les deux lectures de Tossafoth (Zéva’him 22a), et les contours exacts sont illustratifs.',
+    citation: 'Chémoth 30:18–21, 38:8 · Tossafoth, Zéva’him 22a · Yoma 3:10, 37a · Beith HaBé’hira 3:18',
+  },
+  'kiyor:two_dadim': {
+    title: 'Kiyor et Kano · Avant Ben Katin',
+    subtitle: 'Cuve en cuivre forgée des miroirs des Tsovéoth avec ses deux robinets d’origine',
+    measure: 'Illustratif · Cuve ~4 × 2 coudées (échelle 1:1)',
+    summary: 'Le Kiyor entre l’Oulam et l’Autel extérieur tel qu’il était avant Ben Katin, avec seulement deux robinets. Ben Katin y ajouta douze robinets ainsi que la Moukhni afin que l’eau ne devienne pas impropre la nuit. Les options du socle suivent Tossafoth (Zéva’him 22a) et les proportions exactes sont illustratives.',
+    citation: 'Chémoth 30:18–21, 38:8 · Tossafoth, Zéva’him 22a · Michna Yoma 3:10 · Yoma 37a',
+  },
+  'kiyor:rambam_holding_tank': {
+    title: 'Kiyor, Kano et la Moukhni de Ben Katin',
+    subtitle: 'Cuve en cuivre à 12 robinets et réservoir profane de Ben Katin (Rambam)',
+    measure: 'Illustratif · Cuve ~4 × 2 coudées · Réservoir d’eau attenant (échelle 1:1)',
+    summary: 'Entre l’Oulam et l’Autel extérieur, douze robinets de bronze permettaient à douze Kohanim de se laver ensemble. Selon le Rambam (Beith HaBé’hira 3:18 ; Péirouch HaMichnayoth Yoma 3:10), la Moukhni de Ben Katin était un réservoir d’eau profane (‘houlin) attenant qui alimentait le Kiyor afin que l’eau reste apte durant la nuit. Les options du socle suivent Tossafoth (Zéva’him 22a), et les contours exacts sont illustratifs.',
+    citation: 'Chémoth 30:18–21, 38:8 · Tossafoth, Zéva’him 22a · Yoma 3:10, 37a · Beith HaBé’hira 3:18',
+  },
+};
+
+export const FR_KEILIM_PARTS: Readonly<Record<string, {
+  readonly name?: string;
+  readonly measure?: string;
+  readonly detail?: string;
+  readonly citation?: string;
+}>> = {
+  kano: {
+    name: 'Socle de bronze (Kano · Caisse ouverte sur le dessus)',
+    measure: 'Illustratif · ~2,3 × 2,3 × 1 coudée (~110 × 48 cm)',
+    detail: 'Socle en bronze (Ken) soutenant le Kiyor entre l’Oulam et l’Autel extérieur (Chémoth 30:18 ; Midoth 3:6). Selon la première lecture de Tossafoth (Zéva’him 22a, citée par le Malbim sur Chémoth 30:18), il est représenté comme une caisse creuse en bronze ouverte sur le dessus ; Tossafoth rapporte aussi une seconde lecture en forme de marmite creuse renversée au fond ouvert (sélectionnable dans Chittoth). Comme les sources primaires ne précisent ni proportions ni décor, ce profil et ces dimensions sont illustratifs.',
+    citation: 'Chémoth 30:18, 38:8 · Tossafoth, Zéva’him 22a · Malbim sur Chémoth 30:18 · Midoth 3:6',
+  },
+  'kano:overturned_pot_tosafos': {
+    name: 'Socle de bronze (Kano · Marmite creuse renversée)',
+    measure: 'Illustratif · Ø ~2,9 × 1 coudée (~138 × 48 cm)',
+    detail: 'Seconde lecture rapportée par Tossafoth (Zéva’him 22a, citée par le Malbim sur Chémoth 30:18) : socle creux en bronze en forme de marmite renversée dont le fond est ouvert pour recevoir la cuve du Kiyor, sans rebord supplémentaire de récupération d’eau. La première lecture de Tossafoth décrit une caisse ouverte sur le dessus (sélectionnable dans Chittoth). Le profil et les dimensions exactes sont illustratifs.',
+    citation: 'Chémoth 30:18, 38:8 · Tossafoth, Zéva’him 22a · Malbim sur Chémoth 30:18 · Midoth 3:6',
+  },
+  kiyor_basin: {
+    name: 'Cuve en cuivre du Kiyor et eau vive',
+    measure: 'Illustratif · Ø ~4 × 2 coudées de haut (~192 × 96 cm)',
+    detail: 'Forgée à partir des miroirs en cuivre poli des femmes justes (Mar’oth HaTsovéoth, Chémoth 38:8) pour la sanctification des mains et des pieds des Kohanim (Chémoth 30:18–21). La Torah ordonne la cuve et son socle sans en prescrire les dimensions, le profil ni les ornements ; les proportions et le motif de plaques-miroirs sont donc illustratifs. Activez l’enveloppe rayons X pour voir l’eau limpide à l’intérieur.',
+    citation: 'Chémoth 30:18–21, 38:8 · Rachi sur Chémoth 38:8',
+  },
+  dadim: {
+    name: 'Douze robinets (Dadim)',
+    measure: '12 robinets en bronze · lavage simultané',
+    detail: 'Doté à l’origine de deux robinets, le Kiyor fut pourvu de douze Dadim par le Kohen Gadol Ben Katin (Michna Yoma 3:10) afin que les douze Kohanim du Tamid quotidien puissent se sanctifier ensemble mains et pieds.',
+    citation: 'Michna Yoma 3:10 · Beith HaBé’hira 3:18',
+  },
+  'dadim:original_2': {
+    name: 'Deux robinets d’origine (Dadim)',
+    measure: '2 robinets en bronze · avant Ben Katin',
+    detail: 'Le Kiyor ne possédait que deux robinets avant que Ben Katin n’en façonne douze. Il fabriqua aussi la Moukhni ; c’est pourquoi le Kiyor originel est présenté ici sans elle (Michna Yoma 3:10 ; Yoma 37a).',
+    citation: 'Chémoth 30:18–21 · Michna Yoma 3:10 · Yoma 37a',
+  },
+  muchni: {
+    name: 'Roue à poulie de Ben Katin (Moukhni)',
+    measure: 'Roue Ø 3½ coudées · 168 cm · puits de pierre',
+    detail: 'Ben Katin conçut une Moukhni pour le Kiyor. Le Rambam écrit qu’elle renfermait toujours de l’eau et demeurait profane (‘houlin), afin que l’eau ne soit pas invalidée la nuit (lina). Ce modèle présente la roue et la chaîne au-dessus d’un puits (Rachi, Yoma 37a) ; dans son commentaire sur la Michna, le Rambam décrit un réservoir autour du Kiyor (Yoma) ou un couvercle descendu par une roue (Tamid).',
+    citation: 'Yoma 37a · Tamid 1:4 · Beith HaBé’hira 3:18 · Péirouch HaMichnayoth Yoma 3, Tamid 3 · Biath HaMikdach 5:14',
+  },
+  'muchni:rambam_holding_tank': {
+    name: 'Réservoir de retenue de Ben Katin (Moukhni · Rambam)',
+    measure: 'Illustratif · Réservoir profane (‘houlin) en pierre et bronze avec conduit d’alimentation',
+    detail: 'Selon le Rambam (Beith HaBé’hira 3:18 ; Péirouch HaMichnayoth Yoma 3:10 ; Biath HaMikdach 5:14), la Moukhni de Ben Katin était un réservoir d’eau profane (‘houlin) adjacent qui alimentait le Kiyor afin que l’eau ne soit pas invalidée durant la nuit (lina). Rachi (Yoma 37a) décrit une roue à poulie plongeant le Kiyor dans une citerne (sélectionnable dans Chittoth). La forme du réservoir et les raccords du conduit sont illustratifs.',
+    citation: 'Yoma 3:10, 37a · Beith HaBé’hira 3:18 · Péirouch HaMichnayoth Yoma 3:10 · Biath HaMikdach 5:14',
+  },
+};
+
 // ---------------------------------------------------------------------------
 // 2. Temple Minimap Kedushah Zones & UI (`src/ui/minimap.ts`)
 // ---------------------------------------------------------------------------

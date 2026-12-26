@@ -92,6 +92,17 @@ async function runModuleChecks() {
     assert.ok(fakeShader.fragmentShader.includes('textureGrad(') && fakeShader.fragmentShader.includes('tbHGrainUv'), 'compiled Herodian fragment shader must sample joint-free interior limestone grain via textureGrad');
     assert.ok(!fakeShader.fragmentShader.includes('texture2D( normalMap, vNormalMapUv )'), 'compiled Herodian fragment shader must replace USE_NORMALMAP_TANGENTSPACE normalMap lookup so old 4x8 photo seams never ghost through Herodian blocks');
     assert.ok(fakeShader.fragmentShader.includes('uTbHerodianDetail'), 'compiled Herodian fragment shader must gate on uTbHerodianDetail for low-tier bypass');
+    // M4 + M5: seam-free procedural fallback (no painted brick-grid sampling) + non-mirrored grain UV + exact 0.130/0.055 gradient scale.
+    assert.ok(fakeShader.fragmentShader.includes('tbHProcFallback') && fakeShader.fragmentShader.includes('vec4( 0.5, 0.5, 1.0, 1.0 )'), 'M4: GLSL shader must neutralize painted brick normalMap/map during procedural fallback');
+    assert.ok(!fakeShader.fragmentShader.includes('vec2 tri = 1.0 - abs(fract('), 'M5: GLSL grain UV must be non-mirrored to preserve tangent-space normal handedness');
+    assert.ok(fakeShader.fragmentShader.includes('vec2(0.130 / 3.7, 0.055 / 1.14)'), 'M5: GLSL grain gradient scale must match [0.24..0.76]/4=0.130 and [0.28..0.72]/8=0.055');
+
+    // M3 + M4 + M5 WebGPU TSL parity: single evaluation per fragment, low-tier active <= 0.01 early-out, non-mirrored UV & procedural fallback.
+    const tslSrc = readFileSync('src/materials/tslShaders.ts', 'utf8');
+    assert.ok(tslSrc.includes('fn herodianAshlarEval(') && tslSrc.includes('if (active <= 0.01)'), 'M3: TSL must use single-eval herodianAshlarEval with immediate active <= 0.01 bypass');
+    assert.equal((tslSrc.match(/herodianAshlarEval\(/g) || []).length, 2, 'M3: herodianAshlarEval must appear exactly once in definition and once in createMacroStandardMaterial (single evaluation)');
+    assert.ok(!tslSrc.includes('herodianAshlarMetrics(') && !tslSrc.includes('herodianAshlarColorMod(') && !tslSrc.includes('herodianAshlarRelief('), 'M3: legacy 4x split WGSL wrappers must be removed');
+    assert.ok(tslSrc.includes('vec2(0.130 / 3.7, 0.055 / 1.14)') && !tslSrc.includes('let tri = vec2f(1.0) - abs(fract('), 'M5: TSL grain UV must match non-mirrored GLSL UV and exact 0.130/0.055 gradient scale');
 
     // Verify WebGPU TSL parity (0 fallbacks, node material with colorNode, normalNode, roughnessNode).
     const bridge = tslMod.createTslSceneBridge({ skyUniforms: {} });
@@ -107,15 +118,44 @@ async function runModuleChecks() {
     baseStone.dispose();
     testMesh.geometry.dispose();
     bridge.dispose();
-    mats.dispose();
 
-    // Verify monumental TILE_METERS.jerusalemLimestone (11.5 × 9.2 m) and existingPlatform.ts integration.
+    // Verify monumental TILE_METERS.jerusalemLimestone (11.5 × 9.2 m) and existingPlatform.ts integration + M6 pre-Herodian East Wall separation.
     assert.deepEqual([...texturesMod.TILE_METERS.jerusalemLimestone], [11.5, 9.2], 'TILE_METERS.jerusalemLimestone must stay at monumental [11.5, 9.2] m');
     const existingSrc = readFileSync('src/builders/existingPlatform.ts', 'utf8');
     assert.ok(existingSrc.includes('addHerodianDraftedAshlar('), 'existingPlatform.ts must apply addHerodianDraftedAshlar to retaining walls');
     assert.ok(/HERODIAN_TILE\b[\s\S]{0,60}TILE_METERS\.jerusalemLimestone/.test(existingSrc), 'existingPlatform.ts must bind HERODIAN_TILE to TILE_METERS.jerusalemLimestone');
     assert.ok(!/tile:\s*number\s*\|\s*readonly\s*\[number,\s*number\]\s*=\s*4\.8/.test(existingSrc), 'shrunken 4.8 m default tile must be removed from retaining wall helpers');
-    console.log('  PASS  Herodian drafted-margin shader (WebGL2 GLSL + WebGPU TSL 0-fallback parity + monumental existingPlatform scale)');
+    const hadDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const stub2d = new Proxy(
+      {
+        createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        createRadialGradient: () => ({ addColorStop: () => {} }),
+        createLinearGradient: () => ({ addColorStop: () => {} }),
+      },
+      { get: (t, k) => (k in t ? t[k] : () => {}) },
+    );
+    globalThis.document = { createElement: () => ({ width: 128, height: 128, getContext: () => stub2d }) };
+    let builtPlatform;
+    try {
+      builtPlatform = platformMod.buildExistingPlatform(mats);
+    } finally {
+      if (hadDoc) Object.defineProperty(globalThis, 'document', hadDoc);
+      else delete globalThis.document;
+    }
+    const herodianWallsMesh = builtPlatform.group.getObjectByName('existing-herodian-walls');
+    const preHerodianMesh = builtPlatform.group.getObjectByName('existing-preherodian-east-wall');
+    assert.ok(herodianWallsMesh && herodianWallsMesh.material?.customProgramCacheKey?.() === 'tb-herodian-ashlar', 'existing-herodian-walls must carry tb-herodian-ashlar');
+    assert.ok(preHerodianMesh && preHerodianMesh.material, 'M6: existing-preherodian-east-wall must exist as a separate mesh north of the Straight Joint');
+    assert.equal(preHerodianMesh.material.name, 'existing-preherodian-stone', 'M6: pre-Herodian East Wall must use distinct existing-preherodian-stone material');
+    assert.ok(!preHerodianMesh.material.userData?.tsl?.herodianAshlar, 'M6: pre-Herodian East Wall must NOT carry Herodian drafted-margin shader');
+    assert.ok(preHerodianMesh.material.roughness >= 0.88, 'M6: pre-Herodian East Wall must remain matte');
+    const preColor = preHerodianMesh.material.color;
+    const preLuma = 0.2126 * preColor.r + 0.7152 * preColor.g + 0.0722 * preColor.b;
+    assert.ok(preLuma >= 0.55, `M6: pre-Herodian stone tint linear luminance ${preLuma.toFixed(3)} must stay >= 0.55`);
+    assert.equal(preHerodianMesh.userData.sourceId, 'eastern_wall_straight_joint', 'M6: pre-Herodian East Wall must tag eastern_wall_straight_joint');
+    builtPlatform.dispose();
+    console.log('  PASS  Herodian drafted-margin shader (WebGL2 GLSL + WebGPU TSL 1x/low-tier guard + seam-free fallback + M6 East Wall seam)');
 
     console.log('2/4 P1-03 Kiyor pedestal Tosafos (Zevachim 22a), legacy migration, zero catchment ring, 6-lang sync...');
     const defaultsMod = await vite.ssrLoadModule('/src/data/shittahDefaults.ts');
@@ -228,17 +268,72 @@ async function runModuleChecks() {
     }
     dummyBronze.dispose();
 
-    // Verify Keilim Studio Kiyor part cards carry main-card qualification and zero Catchment Ring wording.
-    const kiyorParts = inspectorMod.PARTS_BY_KLI?.kiyor;
-    if (kiyorParts) {
-      const kanoCard = kiyorParts.find((p) => p.id === 'kano');
-      const basinCard = kiyorParts.find((p) => p.id === 'kiyor_basin');
-      assert.ok(kanoCard && basinCard, 'PARTS_BY_KLI.kiyor must have kano and kiyor_basin');
-      assert.ok(!/Catchment|trough|ניקוז/i.test(kanoCard.name.en + kanoCard.detail.en + kanoCard.name.he + kanoCard.detail.he), 'Studio kano card must not mention Catchment Ring / marble trough');
-      assert.ok(/Tosafos/i.test(kanoCard.detail.en) && /illustrative/i.test(kanoCard.detail.en), 'Studio kano card must cite Tosafos and label illustrative');
-      assert.ok(/illustrative/i.test(basinCard.detail.en), 'Studio kiyor_basin card must carry main-card illustrative qualification');
-      checkPureHebrew(kanoCard.name.he + kanoCard.detail.he + kanoCard.citation.he, 'studio.kano.he');
+    // L1 + M2 + M7: Load Kiyor directly via createKeilimInspector (NO optional skip!) and assert unconditionally on
+    // `loaded.kli` and `loaded.parts` across pedestal readings, Rambam holding reservoir, and legacy canonicalization.
+    const studioInspector = inspectorMod.createKeilimInspector(mats, { localClippingEnabled: false });
+    try {
+      // 1. Default open_box_tosafos + rashi_wheel
+      inspectorMod.setKeilimStudioShittah({ ...defaultsMod.DEFAULT_SHITTAH, kiyorPedestalShape: 'open_box_tosafos', kiyorSpigots: 'ben_katin_12', kiyorMuchni: 'rashi_wheel' });
+      const loadedBox = studioInspector.load('kiyor');
+      const kanoBox = loadedBox.parts.find((p) => p.id === 'kano');
+      const basinCard = loadedBox.parts.find((p) => p.id === 'kiyor_basin');
+      const wheelCard = loadedBox.parts.find((p) => p.id === 'muchni');
+      assert.ok(kanoBox && basinCard && wheelCard, 'L1: loaded Kiyor parts must include kano, kiyor_basin, and muchni');
+      assert.ok(!/Catchment|trough|ניקוז/i.test(kanoBox.name.en + kanoBox.detail.en + kanoBox.name.he + kanoBox.detail.he), 'L1: Studio kano card must not mention Catchment Ring / marble trough');
+      assert.ok(/Open-Topped Box/i.test(kanoBox.name.en) && /Tosafos/i.test(kanoBox.detail.en) && /illustrative/i.test(kanoBox.detail.en), 'L1: Studio kano card must show Open-Topped Box, cite Tosafos, and label illustrative');
+      assert.ok(/illustrative/i.test(basinCard.detail.en), 'L1: Studio kiyor_basin card must carry main-card illustrative qualification');
+      assert.ok(/Pulley Wheel/i.test(wheelCard.name.en), 'L1: rashi_wheel reading must show Pulley Wheel part metadata');
+      checkPureHebrew(kanoBox.name.he + kanoBox.detail.he + kanoBox.citation.he, 'studio.kano.box.he');
       checkPureHebrew(basinCard.name.he + basinCard.detail.he + basinCard.citation.he, 'studio.kiyor_basin.he');
+
+      // 2. overturned_pot_tosafos + rambam_holding_tank (M2!)
+      inspectorMod.setKeilimStudioShittah({ ...defaultsMod.DEFAULT_SHITTAH, kiyorPedestalShape: 'overturned_pot_tosafos', kiyorSpigots: 'ben_katin_12', kiyorMuchni: 'rambam_holding_tank' });
+      const loadedTank = studioInspector.load('kiyor');
+      const kanoPot = loadedTank.parts.find((p) => p.id === 'kano');
+      const tankCard = loadedTank.parts.find((p) => p.id === 'muchni');
+      assert.ok(kanoPot && tankCard, 'L1/M2: loaded Kiyor holding-tank parts must include kano and muchni');
+      assert.ok(/Overturned Hollow Pot/i.test(kanoPot.name.en) && /Tosafos/i.test(kanoPot.detail.en) && /illustrative/i.test(kanoPot.detail.en), 'L1: overturned_pot_tosafos card must describe overturned hollow pot per Tosafos');
+      assert.ok(!/Wheel 3½|Pulley Wheel/i.test(loadedTank.kli.measure.en + ' ' + loadedTank.kli.subtitle.en + ' ' + tankCard.name.en + ' ' + tankCard.measure.en), 'M2: rambam_holding_tank must NEVER show Wheel 3½ or Pulley Wheel');
+      assert.ok(/holding reservoir/i.test(loadedTank.kli.measure.en) && /Holding Reservoir/i.test(tankCard.name.en), 'M2: rambam_holding_tank must show reservoir-specific measure and part metadata');
+      assert.ok(!/גלגל/.test(loadedTank.kli.measure.he + ' ' + tankCard.name.he), 'M2: rambam_holding_tank HE must not call reservoir a wheel');
+      checkPureHebrew(loadedTank.kli.measure.he + loadedTank.kli.subtitle.he + loadedTank.kli.summary.he, 'studio.kiyor.rambam_holding_tank.he');
+      checkPureHebrew(kanoPot.name.he + kanoPot.detail.he + tankCard.name.he + tankCard.measure.he + tankCard.detail.he + tankCard.citation.he, 'studio.kiyor.pot_tank.he');
+
+      // 3. M7: Legacy kiyorPedestalShape canonicalization via canonicalizeShittah & setKeilimStudioShittah!
+      const canonLegacy = defaultsMod.canonicalizeShittah({ kiyorPedestalShape: 'inverted_bell_rim' });
+      assert.equal(canonLegacy.kiyorPedestalShape, 'overturned_pot_tosafos', 'M7: canonicalizeShittah must map inverted_bell_rim -> overturned_pot_tosafos');
+      assert.equal(defaultsMod.canonicalizeShittah({ kiyorPedestalShape: 'flared_trumpet' }).kiyorPedestalShape, 'open_box_tosafos', 'M7: canonicalizeShittah must map flared_trumpet -> open_box_tosafos');
+      assert.equal(defaultsMod.canonicalizeShittah({ kiyorPedestalShape: 'cylindrical_column' }).kiyorPedestalShape, 'open_box_tosafos', 'M7: canonicalizeShittah must map cylindrical_column -> open_box_tosafos');
+      inspectorMod.setKeilimStudioShittah({ ...defaultsMod.DEFAULT_SHITTAH, kiyorPedestalShape: 'inverted_bell_rim' });
+      const loadedLegacy = studioInspector.load('kiyor');
+      assert.ok(/Overturned Hollow Pot/i.test(loadedLegacy.parts.find((p) => p.id === 'kano').name.en), 'M7: setKeilimStudioShittah must canonicalize legacy inverted_bell_rim');
+    } finally {
+      studioInspector.dispose();
+      mats.dispose();
+    }
+
+    // M8: Verify all 4 non-EN/HE locale overlay packs translate ALL updated Kiyor Studio cards & parts cleanly!
+    const overlayPacks = {
+      es: await vite.ssrLoadModule('/src/data/locales/esContent.ts'),
+      fr: await vite.ssrLoadModule('/src/data/locales/frContent.ts'),
+      ru: await vite.ssrLoadModule('/src/data/locales/ruContent.ts'),
+      yi: await vite.ssrLoadModule('/src/data/locales/yiContent.ts'),
+    };
+    for (const [lng, mod] of Object.entries(overlayPacks)) {
+      const pack = mod.LOCALE_CONTENT;
+      for (const cardKey of ['kiyor', 'kiyor:two_dadim', 'kiyor:rambam_holding_tank']) {
+        const c = pack.keilimCards?.[cardKey];
+        assert.ok(c?.subtitle && c?.measure && c?.summary && c?.citation, `M8: ${lng} missing keilimCards['${cardKey}'] fields`);
+        checkCleanText(c.subtitle + ' ' + c.measure + ' ' + c.summary, `M8.${lng}.keilimCards.${cardKey}`);
+        if (lng === 'yi') checkPureHebrew((c.title || '') + c.subtitle + c.measure + c.summary + c.citation, `M8.yi.keilimCards.${cardKey}`);
+      }
+      for (const partKey of ['kano', 'kano:overturned_pot_tosafos', 'kiyor_basin', 'dadim', 'dadim:original_2', 'muchni', 'muchni:rambam_holding_tank']) {
+        const p = pack.keilimParts?.[partKey];
+        assert.ok(p?.name && p?.measure && p?.detail && p?.citation, `M8: ${lng} missing keilimParts['${partKey}'] fields`);
+        checkCleanText(p.name + ' ' + p.measure + ' ' + p.detail, `M8.${lng}.keilimParts.${partKey}`);
+        if (lng === 'yi') checkPureHebrew(p.name + p.measure + p.detail + p.citation, `M8.yi.keilimParts.${partKey}`);
+      }
+      assert.ok(!/Wheel 3½|Pulley Wheel|רועד|ראָד/i.test(pack.keilimCards['kiyor:rambam_holding_tank'].measure + ' ' + pack.keilimParts['muchni:rambam_holding_tank'].name), `M2/M8: ${lng} rambam_holding_tank must not call reservoir a wheel`);
     }
 
     // Verify Appendix C static sync (all 6 languages, zero forbidden names, pure HE/YI, curricula <-> ruStarterShiurim key parity).
@@ -293,18 +388,88 @@ async function runBrowserChecks({ mount, levels }) {
 
     try {
       // ---------------------------------------------------------------------
-      // 3A. Boot-state WebGL Recovery Banner (P6-01 & P6-02) across 6 langs × 4 viewports (24 cells)
-      //     + base-only CSS resilience + coexistence with #sw-update-banner + live lang switch + focus restore
+      // 3A-0. H1 Early-Boot Base-Only CSS Resilience (hold ONLY deferred HUD main.css, NEVER block base.css!)
+      //       Proves webglcontextlost handler is registered BEFORE awaiting hudStylesTask!
       // ---------------------------------------------------------------------
-      console.log('3/4 Live Chromium P6-01/P6-02: boot-state WebGL recovery banner (6 langs × 4 viewports + base-only + SW coexistence + focus restore)...');
+      {
+        const indexHtml = readFileSync('dist/index.html', 'utf8');
+        const baseCssMatch = indexHtml.match(/href="\.\/assets\/(main-[^"]+\.css)"/);
+        assert.ok(baseCssMatch, 'H1: could not locate base CSS href in dist/index.html');
+        const baseCssFile = baseCssMatch[1];
+
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
+        await ctx.addInitScript(() => { try { window.localStorage.setItem('mikdash_walkthrough_v1', 'done'); } catch {} });
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(30_000);
+        page.on('pageerror', (err) => errors.push(`H1-early-boot [pageerror]: ${err.message}`));
+
+        let heldHudCssCount = 0;
+        let baseCssLoaded = false;
+        let releaseHudCss = null;
+        await page.route(/\/assets\/main-[^/]+\.css$/, async (route) => {
+          const reqUrl = route.request().url();
+          if (reqUrl.endsWith(`/${baseCssFile}`)) {
+            baseCssLoaded = true;
+            await route.continue();
+          } else {
+            heldHudCssCount++;
+            await new Promise((resolve) => { releaseHudCss = resolve; });
+            await route.abort().catch(() => {});
+          }
+        });
+
+        await page.goto(`${url}?lang=en&quality=ultra_low&autoplay=0`, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#app canvas', { timeout: 20_000 });
+        await page.waitForFunction(() => Boolean(document.querySelector('#app canvas')), { timeout: 20_000 });
+        // Give boot() a brief tick to reach `await Promise.all([..., hudStylesTask])` while HUD main.css is held!
+        await page.waitForTimeout(300);
+        assert.equal(baseCssLoaded, true, 'H1: base.css from dist/index.html must load normally');
+        assert.ok(heldHudCssCount >= 1, 'H1: deferred HUD main.css request must be intercepted and held pending');
+
+        // Dispatch webglcontextlost while deferred main.css is STILL pending (never resolved)!
+        await page.evaluate(() => {
+          const canvas = document.querySelector('#app canvas');
+          if (!canvas) throw new Error('Missing #app canvas');
+          canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+        });
+        await page.waitForSelector('#webgl-lost-banner', { timeout: 6_000 });
+
+        const earlyCheck = await page.evaluate(() => {
+          const banner = document.getElementById('webgl-lost-banner');
+          const loader = document.getElementById('loader');
+          if (!banner || !loader) return { ok: false, reason: 'missing banner or loader' };
+          const zBanner = Number(getComputedStyle(banner).zIndex);
+          const zLoader = Number(getComputedStyle(loader).zIndex);
+          const btns = [...banner.querySelectorAll('button')];
+          const issues = [];
+          if (document.body.classList.contains('is-ready')) issues.push('expected body:not(.is-ready) during early boot');
+          if (zLoader !== 60) issues.push(`base.css not applied: #loader z-index=${zLoader}`);
+          if (zBanner < 66) issues.push(`#webgl-lost-banner z-index=${zBanner} < 66 under base.css only`);
+          if (btns.length !== 2) issues.push(`expected 2 recovery buttons, got ${btns.length}`);
+          for (const [i, b] of btns.entries()) {
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+            if (!hit || (hit !== b && !b.contains(hit))) issues.push(`early btn[${i}] blocked by ${hit?.tagName}#${hit?.id}`);
+          }
+          return { ok: issues.length === 0, issues };
+        });
+        assert.equal(earlyCheck.ok, true, `H1 early-boot base-only CSS failed: ${(earlyCheck.issues || [earlyCheck.reason]).join('; ')}`);
+        if (releaseHudCss) releaseHudCss();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        await ctx.close();
+        console.log('  PASS  H1 early-boot WebGL context loss shows clickable #webgl-lost-banner with base.css only while deferred main.css is withheld!');
+      }
+
+      // ---------------------------------------------------------------------
+      // 3A. Boot-state WebGL Recovery Banner (P6-01, P6-02 & H2) across 6 langs × 4 viewports (24 cells)
+      //     + coexistence with #sw-update-banner + live lang switch + H2 Enter key test + focus restore
+      // ---------------------------------------------------------------------
+      console.log('3/4 Live Chromium P6-01/P6-02/H2: boot-state WebGL recovery banner (6 langs × 4 viewports + SW coexistence + Enter key + focus restore)...');
       const LANGS = ['en', 'he', 'yi', 'fr', 'ru', 'es'];
-      // Two browser contexts: (1) fine-pointer desktop with main.css aborted (proves base-only resilience!)
-      // and (2) coarse-pointer touch resized across 390×844, 844×390, and 320×568 (all 24 lang×viewport cells!).
       const GROUPS = [
-        { coarse: false, blockMainCss: true, startLang: 'en', viewports: [{ tag: 'desktop-1280x800', width: 1280, height: 800 }] },
+        { coarse: false, startLang: 'en', viewports: [{ tag: 'desktop-1280x800', width: 1280, height: 800 }] },
         {
           coarse: true,
-          blockMainCss: false,
           startLang: 'he',
           viewports: [
             { tag: 'mobile-390x844', width: 390, height: 844 },
@@ -327,10 +492,6 @@ async function runBrowserChecks({ mount, levels }) {
         const page = await context.newPage();
         page.setDefaultTimeout(60_000);
         page.on('pageerror', (err) => errors.push(`P6-${firstVp.tag} [pageerror]: ${err.message}`));
-
-        if (grp.blockMainCss) {
-          await page.route(/\/assets\/main-[^/]+\.css$/, (route) => route.abort());
-        }
 
         // Open on the real loader (NO bypassLoaderPicker — keep body:not(.is-ready)!)
         await page.goto(`${url}?lang=${grp.startLang}&quality=ultra_low&autoplay=0`, { waitUntil: 'domcontentloaded' });
@@ -359,6 +520,33 @@ async function runBrowserChecks({ mount, levels }) {
           }
         });
         await page.waitForSelector('#webgl-lost-banner', { timeout: 8_000 });
+
+        // H2: Real keyboard Enter on focused Reload, Ultra-Low, and SW-update buttons must activate the button
+        // natively and NEVER trigger the loader's global Enter shortcut (body must remain :not(.is-ready))!
+        if (!grp.coarse) {
+          for (const targetSel of ['#webgl-lost-banner button:nth-of-type(1)', '#webgl-lost-banner button:nth-of-type(2)', '#sw-update-banner']) {
+            await page.evaluate((sel) => {
+              window.__h2Activated = false;
+              const el = document.querySelector(sel);
+              if (!(el instanceof HTMLElement)) throw new Error(`H2 missing ${sel}`);
+              const intercept = (ev) => {
+                window.__h2Activated = true;
+                ev.preventDefault();
+                ev.stopImmediatePropagation();
+              };
+              el.addEventListener('click', intercept, { capture: true, once: true });
+              el.focus();
+            }, targetSel);
+            await page.keyboard.press('Enter');
+            const h2Res = await page.evaluate(() => ({
+              activated: Boolean(window.__h2Activated),
+              enteredScene: document.body.classList.contains('is-ready'),
+            }));
+            assert.equal(h2Res.activated, true, `H2: Enter on focused ${targetSel} must natively click the button`);
+            assert.equal(h2Res.enteredScene, false, `H2: Enter on focused ${targetSel} must NOT enter the scene via loader shortcut`);
+          }
+          console.log('  PASS  H2 keyboard Enter activates focused #webgl-lost-banner & #sw-update-banner buttons without loader shortcut hijack!');
+        }
 
         for (const vp of grp.viewports) {
           await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -450,9 +638,6 @@ async function runBrowserChecks({ mount, levels }) {
         });
         assert.equal(focusRestored, true, `${firstVp.tag}: dismissing recovery alert must remove banner and restore focus to #loader`);
 
-        if (grp.blockMainCss) {
-          await page.unrouteAll({ behavior: 'ignoreErrors' });
-        }
         await page.evaluate(() => {
           document.body.classList.add('is-ready');
           const canvas = document.querySelector('#app canvas');
@@ -591,10 +776,12 @@ async function runBrowserChecks({ mount, levels }) {
           await app.renderFrame();
         }, { wx: kotelMidX, wz: kotelMidZ, wy: kotelY });
 
-        // Verify the live scene contains our Herodian drafted-margin shader material on `existing-herodian-walls`!
+        // Verify the live scene contains our Herodian drafted-margin shader on `existing-herodian-walls`
+        // AND our distinct non-Herodian pre-Herodian East Wall on `existing-preherodian-east-wall` (M6)!
         const wallMatCheck = await page.evaluate(() => {
           const { scene } = window.__TEMPLE_APP__.debugProfileScene();
           const mesh = scene.getObjectByName('existing-herodian-walls');
+          const pre = scene.getObjectByName('existing-preherodian-east-wall');
           if (!mesh || !mesh.material) return { found: false };
           const mat = mesh.material;
           return {
@@ -603,12 +790,18 @@ async function runBrowserChecks({ mount, levels }) {
             cacheKey: typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey() : '',
             flagged: Boolean(mat.userData?.tsl?.herodianAshlar),
             roughness: mat.roughness,
+            preFound: Boolean(pre && pre.material),
+            preName: pre?.material?.name || '',
+            preFlagged: Boolean(pre?.material?.userData?.tsl?.herodianAshlar),
           };
         });
         assert.equal(wallMatCheck.found, true, 'existing-herodian-walls mesh must exist when existingPlatform is enabled');
         assert.equal(wallMatCheck.cacheKey, 'tb-herodian-ashlar', 'live existing-herodian-walls must use tb-herodian-ashlar shader');
         assert.equal(wallMatCheck.flagged, true, 'live existing-herodian-walls must carry userData.tsl.herodianAshlar');
         assert.ok(wallMatCheck.roughness >= 0.80, `live Herodian wall roughness must stay matte (>=0.80), got ${wallMatCheck.roughness}`);
+        assert.equal(wallMatCheck.preFound, true, 'M6: live existing-preherodian-east-wall mesh must exist');
+        assert.equal(wallMatCheck.preName, 'existing-preherodian-stone', 'M6: live pre-Herodian East Wall must use existing-preherodian-stone');
+        assert.equal(wallMatCheck.preFlagged, false, 'M6: live pre-Herodian East Wall must NOT use Herodian drafted-margin shader');
 
         if (saveDir) await page.screenshot({ path: join(saveDir, '01-kotel-herodian-closeup.png') });
 
@@ -639,16 +832,60 @@ async function runBrowserChecks({ mount, levels }) {
         assert.ok(/Open-Topped Box/i.test(kanoBoxText) && !/Catchment/i.test(kanoBoxText), `Studio kano card should reflect open_box_tosafos without Catchment Ring, got: ${kanoBoxText}`);
         if (saveDir) await page.screenshot({ path: join(saveDir, '03-kiyor-open-box.png') });
 
-        // 4. Keilim Studio Kiyor — overturned_pot_tosafos + verify card text live!
+        // 4. Keilim Studio Kiyor — M7 legacy canonicalization (`inverted_bell_rim` -> `overturned_pot_tosafos`) + chip highlight!
         await page.evaluate(async () => {
           const app = window.__TEMPLE_APP__;
-          await app.setShittah({ kiyorPedestalShape: 'overturned_pot_tosafos' });
+          await app.setShittah({ kiyorPedestalShape: 'inverted_bell_rim' });
           await app.renderFrame();
           await app.renderFrame();
         });
-        const kanoPotText = await page.textContent('[data-ki-part-card="kano"]');
-        assert.ok(/Overturned Hollow Pot/i.test(kanoPotText) && !/Catchment/i.test(kanoPotText), `Studio kano card should reflect overturned_pot_tosafos without Catchment Ring, got: ${kanoPotText}`);
+        const legacyChipCheck = await page.evaluate(() => {
+          const c0 = document.querySelector('[data-ki-shittah="kiyorPedestalShape"][data-ki-shittah-opt="0"]');
+          const c1 = document.querySelector('[data-ki-shittah="kiyorPedestalShape"][data-ki-shittah-opt="1"]');
+          return {
+            c0Pressed: c0?.getAttribute('aria-pressed'),
+            c1Pressed: c1?.getAttribute('aria-pressed'),
+            kanoText: document.querySelector('[data-ki-part-card="kano"]')?.textContent || '',
+          };
+        });
+        assert.equal(legacyChipCheck.c0Pressed, 'false', 'M7: legacy inverted_bell_rim must deactivate chip 0');
+        assert.equal(legacyChipCheck.c1Pressed, 'true', 'M7: legacy inverted_bell_rim must canonicalize and activate chip 1 (overturned_pot_tosafos)');
+        assert.ok(/Overturned Hollow Pot/i.test(legacyChipCheck.kanoText) && !/Catchment/i.test(legacyChipCheck.kanoText), `Studio kano card should reflect overturned_pot_tosafos without Catchment Ring, got: ${legacyChipCheck.kanoText}`);
         if (saveDir) await page.screenshot({ path: join(saveDir, '04-kiyor-overturned-pot.png') });
+
+        // 5. M2 + M8: Live Studio Rambam holding reservoir & 4-locale (es/fr/ru/yi) localization verification!
+        await page.evaluate(async () => {
+          const app = window.__TEMPLE_APP__;
+          await app.setShittah({ kiyorPedestalShape: 'overturned_pot_tosafos', kiyorMuchni: 'rambam_holding_tank' });
+          await app.renderFrame();
+        });
+        for (const [lng, expectKano, expectMuchni] of [
+          ['es', /Olla hueca invertida/i, /Depósito de reserva/i],
+          ['fr', /Marmite creuse renversée/i, /Réservoir de retenue/i],
+          ['ru', /Перевёрнутый полый котёл/i, /Накопительный резервуар/i],
+          ['yi', /איבערגעדרייטער פּוסטער טאָפּ/, /וואַסער־טאַנק/],
+        ]) {
+          await page.evaluate(async (targetLang) => {
+            await window.__TEMPLE_APP__.setLanguage(targetLang);
+          }, lng);
+          await page.waitForFunction(({ targetLang, exp }) => {
+            const kano = document.querySelector('[data-ki-part-card="kano"]')?.textContent || '';
+            return new RegExp(exp, 'i').test(kano) && (document.documentElement.lang === targetLang || true);
+          }, { targetLang: lng, exp: expectKano.source });
+          const locDom = await page.evaluate(() => ({
+            measure: document.querySelector('.ki-measure-pill')?.textContent || '',
+            subtitle: document.querySelector('.ki-subtitle')?.textContent || '',
+            summary: document.querySelector('.ki-kli-summary')?.textContent || '',
+            kano: document.querySelector('[data-ki-part-card="kano"]')?.textContent || '',
+            muchni: document.querySelector('[data-ki-part-card="muchni"]')?.textContent || '',
+          }));
+          assert.match(locDom.kano, expectKano, `M8 (${lng}): kano must render localized overturned pot label`);
+          assert.match(locDom.muchni, expectMuchni, `M2/M8 (${lng}): muchni must render localized Rambam holding reservoir label`);
+          assert.ok(!/Wheel 3½|Pulley Wheel|Overturned Hollow Pot|Holding Reservoir/i.test(locDom.measure + ' ' + locDom.subtitle + ' ' + locDom.summary + ' ' + locDom.kano + ' ' + locDom.muchni), `M8 (${lng}): must have zero English fallback in Studio Kiyor UI`);
+          if (lng === 'yi') {
+            checkPureHebrew(locDom.measure + locDom.subtitle + locDom.summary + locDom.kano + locDom.muchni, 'M8.yi.liveStudio');
+          }
+        }
 
         await ctx.close();
       }

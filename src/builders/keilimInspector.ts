@@ -30,6 +30,7 @@ import {
   type Vec3,
 } from '../data/dimensions';
 import { DEFAULT_SHITTAH, SHITTAH_CONTROLS, SHITTAH_PRESETS, resolveShittahValue, type ShittahOptions } from '../data/shittos';
+import { canonicalizeShittah } from '../data/shittahDefaults';
 import { CEDAR_ALTAR } from '../specs/shittos';
 import type { MaterialLibrary } from '../materials/textures';
 import {
@@ -1316,6 +1317,15 @@ const PARTS_OF_READING = {
     },
     citation: { en: 'Shemos 30:18–21 · Mishnah Yoma 3:10 · Yoma 37a', he: 'שמות ל׳, י״ח–כ״א · משנה יומא ג׳, י׳ · יומא ל״ז ע״א' },
   },
+  muchni_holding_tank: {
+    name: { en: 'Ben Katin’s Holding Reservoir (Muchni · Rambam)', he: 'מכל המוכני של בן קטין (שיטת הרמב״ם)' },
+    measure: { en: 'Illustrative · Non-sacred (chulin) stone & bronze tank + feed pipe', he: 'להמחשה · מכל אבן ונחושת של חול וצינור הזנה' },
+    detail: {
+      en: 'Following the Rambam (Beis HaBechirah 3:18; Peirush HaMishnayos Yoma 3:10; Bi’as HaMikdash 5:14), Ben Katin’s Muchni was an adjacent non-sacred (chulin) water reservoir supplying the Kiyor so its water would not become unfit overnight (linah). Rashi (Yoma 37a) describes a pulley wheel lowering the Kiyor into a cistern (selectable in Shittos). Exact reservoir shape and pipe fittings are illustrative.',
+      he: 'לפי שיטת הרמב״ם (הלכות בית הבחירה ג׳, י״ח; פירוש המשניות יומא ג׳, י׳; ביאת המקדש ה׳, י״ד), המוכני של בן קטין היה מכל מים של חול הסמוך לכיור ומזין אותו כדי שלא ייפסלו מימיו בלינה. רש״י (יומא ל״ז ע״א) מפרש גלגל המשקיע את הכיור בבור מים (ניתן לבחירה בשיטות). צורת המכל והצינור להמחשה בלבד.',
+    },
+    citation: { en: 'Yoma 3:10, 37a · Beis HaBechirah 3:18 · Peirush HaMishnayos Yoma 3:10 · Bi’as HaMikdash 5:14', he: 'יומא ג׳, י׳; ל״ז ע״א · הלכות בית הבחירה ג׳, י״ח · פירוש המשניות יומא ג׳, י׳ · הלכות ביאת המקדש ה׳, י״ד' },
+  },
   eight_strings: {
     measure: { en: '9 to unlimited · 8 strings · wood soundbox', he: '9 ומעלה ללא הגבלה · שמונה נימים' },
     detail: {
@@ -1378,6 +1388,20 @@ const CARD_OF_READING = {
       he: 'הכיור שבין האולם ולמזבח, כפי שהיה קודם בן קטין. לא היו לו אלא שני דדים. בן קטין עשה לו שנים עשר, ואף את המוכני שלא יהיו מימיו נפסלים בלינה.',
     },
   },
+  rambam_holding_tank: {
+    subtitle: {
+      en: 'Copper laver with 12 spouts & Ben Katin’s non-sacred holding reservoir (Rambam)',
+      he: 'כיור נחושת עם 12 דדים ומכל המוכני של בן קטין (שיטת הרמב״ם)',
+    },
+    measure: {
+      en: 'Illustrative · Basin ~4 × 2 amos · Adjacent holding reservoir (1:1 scale)',
+      he: 'להמחשה · אגן כ־4 × 2 אמות · מכל מים סמוך (קנה מידה מלא)',
+    },
+    summary: {
+      en: 'Between the Ulam and Outer Altar, twelve bronze spouts allowed twelve Kohanim to sanctify hands and feet simultaneously. Following the Rambam (Beis HaBechirah 3:18; Peirush HaMishnayos Yoma 3:10), Ben Katin’s Muchni is shown as an adjacent non-sacred (chulin) holding reservoir feeding the Kiyor so its water stayed fit overnight. Pedestal options follow Tosafos (Zevachim 22a), and exact contours are illustrative.',
+      he: 'בין האולם ולמזבח, שנים עשר דדי נחושת איפשרו לשנים עשר כהנים לקדש ידיהם ורגליהם כאחד. לפי שיטת הרמב״ם (הלכות בית הבחירה ג׳, י״ח; פירוש המשניות יומא ג׳, י׳), המוכני של בן קטין מוצג כמכל חולין סמוך המזין את הכיור כדי שלא ייפסלו מימיו בלינה. אפשרויות הכן עוקבות אחר תוספות (זבחים כ״ב ע״א), והמתאר המדויק להמחשה.',
+    },
+  },
 } as const satisfies Readonly<Record<string, Partial<Omit<InspectableKliMeta, 'id' | 'sourceId'>>>>;
 
 /** The card of a vessel under the readings in force. */
@@ -1389,6 +1413,7 @@ function cardOf(id: InspectableKliId | null): InspectableKliMeta {
     : id === 'shulchan' && bowlsOnStacks(shittah) ? CARD_OF_READING.bowls_on_stacks
     : id === 'mizbeach_hazahav' && shittah.incenseAltar === 'yechezkel_2x2x3' ? CARD_OF_READING.yechezkel_altar
     : id === 'kiyor' && shittah.kiyorSpigots === 'original_2' ? CARD_OF_READING.two_dadim
+    : id === 'kiyor' && shittah.kiyorMuchni === 'rambam_holding_tank' ? CARD_OF_READING.rambam_holding_tank
     : null;
   return reading ? { ...card, ...reading } : card;
 }
@@ -1474,7 +1499,7 @@ let readingsUsed: ReadingsUsed | null = null;
 
 /** Tell the Studio which Shittos are in force. Pass null to read them again from the address and the browser storage. */
 export function setKeilimStudioShittah(options: (Partial<ShittahOptions> & Partial<StudioShittah>) | null): void {
-  chosenShittah = options;
+  chosenShittah = options ? canonicalizeShittah({ ...options }) : null;
   shittahEdition++;
 }
 
@@ -3884,10 +3909,14 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
   // 4. Muchni (Rashi wooden windlass wheel & rope over cistern vs. Rambam adjacent chulin holding reservoir + feed pipe). Ben Katin made
   // it together with the twelve spouts, so the original Kiyor has none.
   if (!original) {
-    const { amosGroup: g } = addStaticPart(ctx, infoOf('muchni'));
     const shittah = studioShittah();
+    const isHoldingTank = shittah.kiyorMuchni === 'rambam_holding_tank';
+    const { amosGroup: g } = addStaticPart(ctx, {
+      ...infoOf('muchni'),
+      ...(isHoldingTank ? PARTS_OF_READING.muchni_holding_tank : null),
+    });
     const muchniRoot = at(g, rel(KIYOR.muchni.position));
-    if (shittah.kiyorMuchni === 'rambam_holding_tank') {
+    if (isHoldingTank) {
       const tankAt = at(muchniRoot, [-1.15, 0, 0]);
       const stone = m.jerusalemLimestone;
       const marble = m.avneiShish;
@@ -3942,8 +3971,10 @@ function buildKiyor(ctx: VesselBuildContext): KliCameraPreset {
       ring(tankAt, bronze, [0, 2.91, 0], 0.095, 0.022, 'z', 8, 20);
       mesh(tankAt, pool, new THREE.CircleGeometry(0.76, 24).rotateX(-Math.PI / 2), [0, 2.18, 0]);
       const pipeY = 2.05;
-      rod(muchniRoot, bronze, [-0.26, pipeY, 0], [1.22, pipeY, 0], 0.092, 0.092, 20);
-      for (const fx of [-0.20, 0.28, 0.92]) {
+      // Terminate feed pipe + coupling flange cleanly outside the Kiyor basin outer wall (x = -1.802 at y = 2.142;
+      // muchniRoot sits at x = -3.0 so local x <= 1.145 keeps >= 2.5 cm clearance at t = 0%, 1%, 2%..100%!).
+      rod(muchniRoot, bronze, [-0.26, pipeY, 0], [1.14, pipeY, 0], 0.092, 0.092, 20);
+      for (const fx of [-0.20, 0.28, 1.09]) {
         ring(muchniRoot, bronze, [fx, pipeY, 0], 0.118, 0.032, 'x', 8, 20);
       }
       rod(muchniRoot, bronze, [0.28, pipeY, 0], [0.28, pipeY + 0.34, 0], 0.036, 0.032, 12);
