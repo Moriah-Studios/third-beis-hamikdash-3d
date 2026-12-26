@@ -242,11 +242,11 @@ export const RU_MINIMAP_ZONES: Readonly<Record<string, { readonly name: string; 
 export const RU_MINIMAP_UI: Readonly<Record<string, string>> = {
   mapName: 'Карта Храма',
   presentMapName: 'Ар а-Байт',
-  tapOpen: 'нажмите, чтобы открыть',
-  tapFold: 'нажмите, чтобы свернуть',
+  tapOpen: 'Развернуть карту',
+  tapFold: 'Свернуть карту',
   zoomOut: 'Показать весь Ар а-Байт',
   zoomIn: 'Показать Азару крупно',
-  canvasAria: 'Нажмите на карту или используйте клавиши со стрелками для перемещения',
+  canvasAria: 'Выберите точку на карте или используйте клавиши со стрелками для перемещения',
   entryPrefix: 'Вход · ',
   compassN: 'С',
   compassE: 'В',
@@ -302,7 +302,7 @@ export const RU_MINIMAP_UI: Readonly<Record<string, string>> = {
 export const RU_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'Достоверность источников',
   legendLabel: 'Условные обозначения достоверности источников',
-  hintIdle: 'Нажмите на категорию, чтобы выделить её',
+  hintIdle: 'Выберите категорию, чтобы выделить её',
   hintFiltered: 'Показано:',
   showAll: 'Все',
   explicit: 'Прямо в Торе и у Хазаль',

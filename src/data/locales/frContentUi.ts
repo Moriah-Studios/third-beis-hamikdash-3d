@@ -956,7 +956,7 @@ export const FR_SHIUR_WORDS: Readonly<Record<string, string>> = {
   previewBadge: 'Aperçu',
   sharedNotice: 'Leçon partagée · non vérifiée par ce site',
   sharedAuthor: 'Auteur indiqué dans le lien :',
-  findPrompt: 'Cliquez sur la structure en 3D…',
+  findPrompt: 'Sélectionnez la structure en 3D…',
   showHint: 'Indice',
   showAnswer: 'Afficher la réponse',
   correct: 'Exact !',

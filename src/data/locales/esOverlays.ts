@@ -242,11 +242,11 @@ export const ES_MINIMAP_ZONES: Readonly<Record<string, { readonly name: string; 
 export const ES_MINIMAP_UI: Readonly<Record<string, string>> = {
   mapName: 'Mapa del Templo',
   presentMapName: 'Har HaBayit',
-  tapOpen: 'toque para abrir',
-  tapFold: 'toque para plegar',
+  tapOpen: 'Expandir mapa',
+  tapFold: 'Contraer mapa',
   zoomOut: 'Mostrar todo Har HaBayit',
   zoomIn: 'Mostrar la Azará de cerca',
-  canvasAria: 'Haga clic en el mapa o use las flechas para desplazarse',
+  canvasAria: 'Elija un punto en el mapa o use las flechas para desplazarse',
   entryPrefix: 'Entrada · ',
   compassN: 'N',
   compassE: 'E',
@@ -302,7 +302,7 @@ export const ES_MINIMAP_UI: Readonly<Record<string, string>> = {
 export const ES_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'Certeza de las fuentes',
   legendLabel: 'Leyenda de certeza de las fuentes',
-  hintIdle: 'Haga clic en una categoría para aislarla',
+  hintIdle: 'Elija una categoría para aislarla',
   hintFiltered: 'Mostrando:',
   showAll: 'Todo',
   explicit: 'Explícito en la Torá y Jazal',

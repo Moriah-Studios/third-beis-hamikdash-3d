@@ -240,11 +240,11 @@ export const YI_MINIMAP_ZONES: Readonly<Record<string, { readonly name: string; 
 export const YI_MINIMAP_UI: Readonly<Record<string, string>> = {
   mapName: 'מקדש מאַפּע',
   presentMapName: 'הר הבית',
-  tapOpen: 'דריקט צו עפענען',
-  tapFold: 'דריקט צו צוקלאַפּן',
+  tapOpen: 'אויסברייטערן די מאַפּע',
+  tapFold: 'צוקלאַפּן די מאַפּע',
   zoomOut: 'ווייזט דעם גאַנצן הר הבית',
   zoomIn: 'ווייזט די עזרה פון נאָענט',
-  canvasAria: 'דריקט אויף דער מאַפּע אָדער ניצט די פייל־קנעפּלעך צו גיין',
+  canvasAria: 'קלייבט אויס אַ פּונקט אויף דער מאַפּע אָדער ניצט די פייל־קנעפּלעך צו גיין',
   entryPrefix: 'אַריינגאַנג · ',
   compassN: 'צ',
   compassE: 'מז',
@@ -300,7 +300,7 @@ export const YI_MINIMAP_UI: Readonly<Record<string, string>> = {
 export const YI_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'ווי זיכער די מקורות זיינען',
   legendLabel: 'שליסל צו די מקורות',
-  hintIdle: 'דריקט אויף אַ קאַטעגאָריע צו זען נאָר זי',
+  hintIdle: 'קלייבט אויס אַ קאַטעגאָריע צו זען נאָר זי',
   hintFiltered: 'ווייזט:',
   showAll: 'אַלץ',
   explicit: 'מפורש אין תורה און חז״ל',

@@ -266,7 +266,7 @@ const S = {
   previewBadge: ['Preview', 'תצוגה מקדימה'],
   sharedNotice: ['Shared lesson · not reviewed by this site', 'שיעור משותף · לא נבדק על ידי האתר'],
   sharedAuthor: ['Author named in the link:', 'שם המחבר כפי שנכתב בקישור:'],
-  findPrompt: ['Click the structure in 3D…', 'לחצו על המבנה בתצוגה התלת־ממדית…'],
+  findPrompt: ['Select the structure in 3D…', 'בחרו את המבנה בתצוגה התלת־ממדית…'],
   showHint: ['Hint', 'רמז'],
   showAnswer: ['Show answer', 'הצגת התשובה'],
   correct: ['Correct!', 'נכון!'],

@@ -315,11 +315,31 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     });
   };
 
-  // Pointer swipe tracking on the mobile dock top bar
+  // Pointer swipe tracking on the mobile dock top bar & live pointer-capability hint selection (mouse vs touch).
   let swipeStartX = 0;
   let swipeStartY = 0;
   let swipeActive = false;
   let suppressNextClick = false;
+  const coarsePointerQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)')
+    : null;
+  let pointerOverride: 'coarse' | 'fine' | null = null;
+  const isCoarsePointer = (): boolean => (pointerOverride ? pointerOverride === 'coarse' : Boolean(coarsePointerQuery?.matches));
+  const hintForCurrentPointer = (): string => {
+    const eff = baseLang(lang);
+    const yi = getLocaleContent(lang)?.keilimUi;
+    const coarse = isCoarsePointer();
+    return coarse ? (yi?.mobileHint ?? LABELS[eff].mobileHint) : (yi?.studioHint ?? LABELS[eff].studioHint);
+  };
+  const syncPointerHint = (): void => {
+    const hintEl = root.querySelector<HTMLElement>('[data-ki-hint]');
+    if (hintEl) hintEl.textContent = hintForCurrentPointer();
+  };
+  const onPointerCapabilityChange = (): void => {
+    pointerOverride = null;
+    if (active) syncPointerHint();
+  };
+  coarsePointerQuery?.addEventListener?.('change', onPointerCapabilityChange);
 
   const syncBodyClass = (on: boolean): void => {
     document.body.classList.toggle('keilim-studio-active', on);
@@ -742,8 +762,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
               <button type="button" class="ki-action-btn ki-action-gold" data-ki-source="${esc(kli.sourceId)}">${esc(t.fullSource)}</button>
             </div>
 
-            <p class="ki-hint ki-hint-desktop">${esc(t.studioHint)}</p>
-            <p class="ki-hint ki-hint-mobile">${esc(t.mobileHint)}</p>
+            <p class="ki-hint" data-ki-hint>${esc(isCoarsePointer() ? t.mobileHint : t.studioHint)}</p>
           </aside>
 
           <aside class="ki-parts-panel${partsCollapsed ? ' is-collapsed' : ''}" aria-label="${esc(t.partsHeading)}">
@@ -1070,8 +1089,15 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
     }
   };
 
-  // Swipe-down / swipe-up gesture on mobile dock header bar
+  // Swipe-down / swipe-up gesture on mobile dock header bar + convertible touch/mouse live hint updates
   const onPointerDown = (ev: PointerEvent): void => {
+    if (ev.pointerType === 'touch' && !isCoarsePointer()) {
+      pointerOverride = 'coarse';
+      syncPointerHint();
+    } else if (ev.pointerType === 'mouse' && isCoarsePointer()) {
+      pointerOverride = 'fine';
+      syncPointerHint();
+    }
     // Clear any leftover swipe suppression so a touch swipe (which emits no click) never swallows the next tap.
     suppressNextClick = false;
     const target = ev.target as HTMLElement | null;
@@ -1251,6 +1277,7 @@ export function createKeilimInspectorUi(options: KeilimInspectorUiOptions): Keil
       root.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', syncDockBottomFraction);
+      coarsePointerQuery?.removeEventListener?.('change', onPointerCapabilityChange);
       root.remove();
     },
   };

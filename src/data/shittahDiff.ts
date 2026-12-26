@@ -535,9 +535,8 @@ const FACTS: { readonly [K in keyof ShittahOptions]: Readonly<Record<ShittahOpti
     compact_plinth: { en: 'Compact monolithic 3-step stone plinth hugging the Menorah tripod (Aruch HaShulchan HaAsid / Rambam)', he: 'אבן מעלות אגודה וצרה בעלת 3 מדרגות הצמודה לרגלי המנורה (ערוך השולחן העתיד ורמב״ם)' },
   },
   kiyorPedestalShape: {
-    flared_trumpet: { en: 'Flared trumpet-profile bronze pedestal (Tiferes Yisrael)', he: 'כן נחושת מתרחב כחצוצרה (תפארת ישראל)' },
-    cylindrical_column: { en: 'Straight cylindrical raised bronze column (Netziv)', he: 'כן נחושת כעמוד גלילי ישר ומוגבה (נצי״ב)' },
-    inverted_bell_rim: { en: 'Broad inverted-bell catch-rim pedestal collecting runoff water (Malbim)', he: 'כן רחב כפעמון הפוך בעל שפת קליטה למי הקידוש (מלבי״ם)' },
+    open_box_tosafos: { en: 'Open-topped hollow bronze box stand supporting the basin (Tosafos, Zevachim 22a; illustrative profile)', he: 'כן נחושת חלול כתיבה פתוחה מלמעלה הנושא את הכיור (תוספות זבחים כ״ב ע״א; להמחשה)' },
+    overturned_pot_tosafos: { en: 'Overturned hollow bronze pot with opened base supporting the basin, no catch rim (Tosafos, Zevachim 22a; illustrative profile)', he: 'כן נחושת חלול כקדירה הפוכה ששוליה פתוחים, ללא שפת קליטה (תוספות זבחים כ״ב ע״א; להמחשה)' },
   },
   mishkanMasachPattern: {
     rokmah_geometric: { en: 'Geometric rokmah needlework across the 20-amah east Masach (Malbim)', he: 'רקמת רוקם גאומטרית לאורך 20 אמות מסך שער החצר (מלבי״ם)' },

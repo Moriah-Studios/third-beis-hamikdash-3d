@@ -240,11 +240,11 @@ export const FR_MINIMAP_ZONES: Readonly<Record<string, { readonly name: string; 
 export const FR_MINIMAP_UI: Readonly<Record<string, string>> = {
   mapName: 'Plan du Temple',
   presentMapName: 'Har HaBayith',
-  tapOpen: 'toucher pour ouvrir',
-  tapFold: 'toucher pour réduire',
+  tapOpen: 'Déplier le plan',
+  tapFold: 'Replier le plan',
   zoomOut: 'Afficher tout le Har HaBayith',
   zoomIn: 'Afficher l’Azara de près',
-  canvasAria: 'Cliquez sur le plan ou utilisez les touches fléchées pour vous déplacer',
+  canvasAria: 'Choisissez un point sur le plan ou utilisez les touches fléchées pour vous déplacer',
   entryPrefix: 'Entrée · ',
   compassN: 'N',
   compassE: 'E',
@@ -300,7 +300,7 @@ export const FR_MINIMAP_UI: Readonly<Record<string, string>> = {
 export const FR_CERTAINTY_LENS: LocaleCertaintyLens = {
   title: 'Certitude des sources',
   legendLabel: 'Légende de certitude des sources',
-  hintIdle: 'Cliquez sur une catégorie pour l’isoler',
+  hintIdle: 'Choisissez une catégorie pour l’isoler',
   hintFiltered: 'Affiché :',
   showAll: 'Tout',
   explicit: 'Explicite dans la Torah et ‘Hazal',

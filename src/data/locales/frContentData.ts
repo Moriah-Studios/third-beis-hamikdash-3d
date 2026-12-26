@@ -408,9 +408,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Selon le Rambam et l’Aroukh HaChoul’han HaAtid (Tamid 3:9), l’Even HaMaaloth était un socle monolithique compact à trois degrés adossé au trépied de la Ménora.',
   ],
   kiyorPedestalShape: [
-    'Selon Tiféreth Israël (Chémoth 30:18 ; Yoma 3:10), le socle (Kanno) du Kiyor adoptait une forme évasée en trompette assurant sa stabilité.',
-    'Selon le Netsiv (HaÉmek Davar sur Chémoth 30:18), le socle du Kiyor était une colonne cylindrique droite en cuivre soutenant le bassin.',
-    'Selon le Malbim sur Chémoth 30:18, le socle présentait la forme d’une cloche inversée munie d’un rebord périphérique destiné à recueillir l’eau.',
+    'Première lecture de Tossafoth (Zéva’him 22a, cité par le Malbim sur Chémoth 30:18) : un socle creux en bronze en forme de coffre ouvert au sommet soutenant le bassin du Kiyor au-dessus du dallage. Le profil exact et les dimensions sont illustratifs.',
+    'Seconde lecture rapportée par Tossafoth (Zéva’him 22a, cité par le Malbim sur Chémoth 30:18) : un socle creux en bronze semblable à une marmite renversée au fond ouvert pour recevoir le Kiyor, sans rebord récupérateur supplémentaire. Le profil exact et les dimensions sont illustratifs.',
   ],
   mishkanMasachPattern: [
     'Selon le Malbim sur Chémoth 27:16, le rideau Massakh à l’entrée du parvis du Michkan était orné de motifs géométriques brodés à l’aiguille (Maassé Rokem).',

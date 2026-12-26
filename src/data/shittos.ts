@@ -430,6 +430,15 @@ export const SHITTAH_VALUE_ALIASES: { readonly [K in keyof ShittahOptions]?: Rea
   meilBells: { r_dosa_36: 'rashi_36' },
   // Tapered planks are Rabbi Yehudah's opinion (Shabbos 98b). An older link names them after the Ramban.
   mishkanKerashim: { ramban_tapered: 'r_yehudah_tapered' },
+  // Legacy Kiyor pedestal keys migrate cleanly to the two documented readings in Tosafos, Zevachim 22a.
+  kiyorPedestalShape: {
+    flared_trumpet: 'open_box_tosafos',
+    cylindrical_column: 'open_box_tosafos',
+    trumpet: 'open_box_tosafos',
+    fluted_column: 'open_box_tosafos',
+    inverted_bell_rim: 'overturned_pot_tosafos',
+    inverted_bell: 'overturned_pot_tosafos',
+  },
 }
 
 /** The value of `key` that `text` names in a link, by its id or by an alias, or undefined. */
@@ -1876,19 +1885,17 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     },
   },
   {
-    key: 'kiyorPedestalShape', zone: 'vessels_garments', values: ['flared_trumpet', 'cylindrical_column', 'inverted_bell_rim'],
+    key: 'kiyorPedestalShape', zone: 'vessels_garments', values: ['open_box_tosafos', 'overturned_pot_tosafos'],
     focusAmos: { pos: [-16, 9.5, 23], target: [-24, 5.2, 16], fov: 46 },
     en: {
       title: 'Shape of the Kiyor Bronze Pedestal (Ken)',
-      optionA: choice('Tiferes Yisrael · Flared Trumpet Pedestal', 'A gracefully flared trumpet-profile bronze pedestal (Ken) tapering upward from a broad circular foot to support the Kiyor laver bowl.', 'Shemos 30:18 · Tiferes Yisrael on Yoma 3:10'),
-      optionB: choice('Netziv · Straight Cylindrical Raised Column', 'A straight cylindrical bronze column raising the Kiyor basin cleanly above the courtyard pavement.', 'Shemos 30:18 · Netziv, Ha’amek Davar on Shemos 30:18'),
-      optionC: choice('Malbim · Inverted-Bell Catch-Rim Pedestal', 'A broad inverted-bell pedestal with a raised outer catch-rim around its foot to collect runoff water beneath the spigots during priestly washing.', 'Shemos 30:18 · Malbim on Shemos 30:18'),
+      optionA: choice('Tosafos · Open-Topped Box Stand', 'First reading in Tosafos (Zevachim 22a, cited by Malbim on Shemos 30:18): a hollow open-topped bronze box-frame stand supporting the Kiyor basin above the pavement. Exact profile and dimensions are illustrative.', 'Shemos 30:18 · Tosafos, Zevachim 22a (s.v. Kal VaChomer MiKano) · Malbim on Shemos 30:18'),
+      optionB: choice('Tosafos · Overturned Hollow Pot Stand', 'Second reading reported in Tosafos (Zevachim 22a, cited by Malbim on Shemos 30:18): a hollow bronze stand shaped like an overturned pot with its bottom opened to seat the basin, with no extra liquid-catching rim. Exact profile and dimensions are illustrative.', 'Shemos 30:18 · Tosafos, Zevachim 22a (s.v. Kal VaChomer MiKano) · Malbim on Shemos 30:18'),
     },
     he: {
       title: 'צורת כן הנחושת של הכיור',
-      optionA: choice('תפארת ישראל · כן נחושת מתרחב כחצוצרה', 'כן נחושת בצורת חצוצרה ההולך ומתרחב כלפי מטה לבסיס עגול רחב הנושא את אגן הכיור.', 'שמות ל, יח · תפארת ישראל על יומא ג, י'),
-      optionB: choice('נצי״ב · עמוד גלילי ישר ומוגבה', 'כן נחושת כעמוד גלילי ישר המגביה את אגן הכיור מעל רצפת העזרה.', 'שמות ל, יח · נצי״ב, העמק דבר על שמות ל, יח'),
-      optionC: choice('מלבי״ם · כן כפעמון הפוך בעל שפת קליטה למים', 'בסיס נחושת רחב כפעמון הפוך בעל שפה היקפית הקולטת את מי הקידוש הזורמים מן הדדים סביב הרגל.', 'שמות ל, יח · מלבי״ם על שמות ל, יח'),
+      optionA: choice('תוספות · כן כתיבה פתוחה מלמעלה', 'פירוש ראשון בתוספות (זבחים כב ע״א, ד״ה קל וחומר מכנו, והובא במלבי״ם על שמות ל, יח): כן נחושת חלול כמין תיבה פתוחה מלמעלה הנושאת את אגן הכיור מעל הרצפה. הצורה המדויקת והמידות להמחשה בלבד.', 'שמות ל, יח · תוספות זבחים כב ע״א ד״ה קל וחומר מכנו · מלבי״ם על שמות ל, יח'),
+      optionB: choice('תוספות · כן כקדירה הפוכה ששוליה פתוחים', 'פירוש שני בתוספות (זבחים כב ע״א, ד״ה קל וחומר מכנו, והובא במלבי״ם על שמות ל, יח): כן נחושת חלול כמין קדירה הפוכה ששוליה פתוחים להושיב עליהם את הכיור, ללא שפת קליטה נוספת למים. הצורה המדויקת והמידות להמחשה בלבד.', 'שמות ל, יח · תוספות זבחים כב ע״א ד״ה קל וחומר מכנו · מלבי״ם על שמות ל, יח'),
     },
   },
   {

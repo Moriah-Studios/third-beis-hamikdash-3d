@@ -26,7 +26,7 @@ const EN = {
   },
   lamb: {
     name: 'Inspect the lambs',
-    goal: 'Tap the horns, eyes, ears or legs to look through the lens.',
+    goal: 'Choose the horns, eyes, ears or legs to look through the lens.',
     judge: 'Look closely. Is this place sound?',
     sound: 'Sound',
     blemish: 'Unfit',
@@ -272,7 +272,7 @@ const EN = {
   trumpets: {
     name: 'Tekiah, Teruah, Tekiah',
     goal1: 'Tekiah: hold one long, even sound.',
-    goal2: 'Teruah: tap three short sounds.',
+    goal2: 'Teruah: sound three short blasts.',
     goal3: 'Tekiah: hold one long sound again.',
     turn1: 'First sound. What do you blow?',
     turn2: 'Second sound. What do you blow?',
@@ -281,7 +281,7 @@ const EN = {
     long: 'One long sound',
     broken: 'Short broken sounds',
     shortMsg: 'Too short. A Tekiah is long and even.',
-    longMsg: 'Teruah is made of short sounds. Tap quickly.',
+    longMsg: 'Teruah is made of short sounds. Press quickly.',
     orderMsg: 'The order is Tekiah, Teruah, Tekiah.',
     done: 'With Tekiah, Teruah and Tekiah the water comes in through Sha’ar HaMayim.',
   },
@@ -365,7 +365,7 @@ const HE: MinigameText = {
   },
   lamb: {
     name: 'בדוק את הכבשים',
-    goal: 'גע בקרניים, בעיניים, באוזניים או ברגליים והבט בעדשה.',
+    goal: 'בחר בקרניים, בעיניים, באוזניים או ברגליים והבט בעדשה.',
     judge: 'הבט היטב. האם המקום הזה שלם?',
     sound: 'שלם',
     blemish: 'פסול',
@@ -611,7 +611,7 @@ const HE: MinigameText = {
   trumpets: {
     name: 'תקיעה, תרועה, תקיעה',
     goal1: 'תקיעה: החזק קול אחד ארוך ושווה.',
-    goal2: 'תרועה: הקש שלושה קולות קצרים.',
+    goal2: 'תרועה: תקע שלושה קולות קצרים.',
     goal3: 'תקיעה: החזק שוב קול אחד ארוך.',
     turn1: 'הקול הראשון. מה תתקע?',
     turn2: 'הקול השני. מה תתקע?',
@@ -620,7 +620,7 @@ const HE: MinigameText = {
     long: 'קול אחד ארוך',
     broken: 'קולות קצרים ושבורים',
     shortMsg: 'קצר מדי. התקיעה ארוכה ושווה.',
-    longMsg: 'התרועה עשויה קולות קצרים. הקש מהר.',
+    longMsg: 'התרועה עשויה קולות קצרים. לחץ קצר ומהר.',
     orderMsg: 'הסדר הוא תקיעה, תרועה ותקיעה.',
     done: 'הגיעו לשער המים: תקעו והריעו ותקעו.',
   },

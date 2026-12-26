@@ -317,13 +317,13 @@ const CASES = [
     check(has(count('dadim', 250), 12), `${name}: the Kiyor does not have twelve spouts`);
     check(has(count('kiyor_basin', 50), 24), `${name}: the Kiyor does not have its twenty-four mirrors`);
   } },
-  { id: 'kiyor', tag: 'column, holding tank', shittah: { kiyorPedestalShape: 'cylindrical_column', kiyorMuchni: 'rambam_holding_tank' }, most: 48000 },
+  { id: 'kiyor', tag: 'open box, holding tank', shittah: { kiyorPedestalShape: 'open_box_tosafos', kiyorMuchni: 'rambam_holding_tank' }, most: 48000 },
   { id: 'kiyor', tag: 'two spouts', shittah: { kiyorSpigots: 'original_2' }, most: 60000, click: true, verify: ({ name, count, roots, words }) => {
     check(!/twelve bronze|12 (bronze )?sp|Wheel/.test(words), `${name}: the card speaks of twelve spouts or of the wheel`);
     check(has(count('dadim', 250), 2), `${name}: the first Kiyor does not have two spouts`);
     check(!Object.keys(roots).some((part) => part.includes('muchni')), `${name}: the Muchni of Ben Katin stands beside the first Kiyor`);
   } },
-  { id: 'kiyor', tag: 'inverted bell', shittah: { kiyorPedestalShape: 'inverted_bell_rim' }, most: 60000 },
+  { id: 'kiyor', tag: 'overturned pot', shittah: { kiyorPedestalShape: 'overturned_pot_tosafos' }, most: 60000 },
   { id: 'bigdei_kehunah', most: 84000, verify: (at) => { hem(72, false)(at); engraved(at); dyed([335, 350], true)(at); } },
   { id: 'bigdei_kehunah', tag: 'birth order, shining', shittah: { choshenUrimMode: 'rashi_yeshurun_glow' }, most: 84000, verify: engraved },
   { id: 'bigdei_kehunah', tag: 'Leah first, raised', shittah: { choshenTribeOrder: 'midrash_leah_first' }, most: 84000, verify: engraved },

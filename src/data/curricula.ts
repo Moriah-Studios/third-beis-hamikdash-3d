@@ -57,7 +57,7 @@ export const MIDDOS_INTRO: ShiurLesson = {
       sourceId: 'sheni_nikanor_fifteen_steps',
       challenge: {
         kind: 'find3d',
-        prompt: { en: 'Click the fifteen curved steps that lead up to Shaar Nikanor.', he: 'לחצו על חמש עשרה המעלות העגולות העולות אל שער ניקנור.' },
+        prompt: { en: 'Select the fifteen curved steps that lead up to Shaar Nikanor.', he: 'בחרו את חמש עשרה המעלות העגולות העולות אל שער ניקנור.' },
         targetSourceIds: ['sheni_nikanor_fifteen_steps'],
         hint: { en: 'They rise from Ezras Nashim, on the eastern side of the Azarah.', he: 'הן עולות מעזרת נשים, בצדה המזרחי של העזרה.' },
         explanation: {
@@ -103,7 +103,7 @@ export const MIDDOS_INTRO: ShiurLesson = {
       sourceId: 'sheni_lion_sanctuary',
       challenge: {
         kind: 'find3d',
-        prompt: { en: 'Click the House itself, the Heichal with the Ulam before it.', he: 'לחצו על הבית עצמו, ההיכל והאולם שלפניו.' },
+        prompt: { en: 'Select the House itself, the Heichal with the Ulam before it.', he: 'בחרו את הבית עצמו, ההיכל והאולם שלפניו.' },
         targetSourceIds: ['sheni_lion_sanctuary', 'heichal', 'ulam'],
         hint: { en: 'Look west, beyond the Mizbeach and the Kiyor.', he: 'הביטו מערבה, מעבר למזבח ולכיור.' },
         explanation: {
@@ -166,7 +166,7 @@ export const KEILIM_HALACHAH: ShiurLesson = {
       sourceId: 'menorah',
       challenge: {
         kind: 'find3d',
-        prompt: { en: 'Find the Menorah in the Heichal and click it.', he: 'מצאו את המנורה שבהיכל ולחצו עליה.' },
+        prompt: { en: 'Find and select the Menorah in the Heichal.', he: 'מצאו ובחרו את המנורה שבהיכל.' },
         targetSourceIds: ['menorah', 'avodah_menorah'],
         hint: { en: 'It stands by the south wall, on your left as you face west.', he: 'היא עומדת ליד הכותל הדרומי, משמאלכם כשפניכם למערב.' },
         explanation: {
@@ -214,7 +214,7 @@ export const KEILIM_HALACHAH: ShiurLesson = {
       sourceId: 'kiyor',
       challenge: {
         kind: 'find3d',
-        prompt: { en: 'Click the Kiyor, the copper basin between the Ulam and the Mizbeach.', he: 'לחצו על הכיור, כלי הנחושת שבין האולם למזבח.' },
+        prompt: { en: 'Select the Kiyor, the copper basin between the Ulam and the Mizbeach.', he: 'בחרו את הכיור, כלי הנחושת שבין האולם למזבח.' },
         targetSourceIds: ['kiyor', 'avodah_kiyor'],
         hint: { en: 'Look just south of the line from the Mizbeach to the Ulam.', he: 'חפשו מעט מדרום לקו שבין המזבח לאולם.' },
         explanation: {
@@ -273,7 +273,7 @@ export const THREE_TEMPLES: ShiurLesson = {
       sourceId: 'rishon_yam_shel_shlomo',
       challenge: {
         kind: 'find3d',
-        prompt: { en: 'Click the Yam Shel Shlomo, the great bronze basin on twelve oxen.', he: 'לחצו על ים של שלמה, הגיגית הגדולה העומדת על שנים עשר בקר.' },
+        prompt: { en: 'Select the Yam Shel Shlomo, the great bronze basin on twelve oxen.', he: 'בחרו את ים של שלמה, הגיגית הגדולה העומדת על שנים עשר בקר.' },
         targetSourceIds: ['rishon_yam_shel_shlomo'],
         hint: { en: 'Look south of the Heichal, in the court.', he: 'חפשו מדרום להיכל, בחצר.' },
         explanation: {
@@ -319,7 +319,7 @@ export const THREE_TEMPLES: ShiurLesson = {
       sourceId: 'prophetic_spring',
       challenge: {
         kind: 'find3d',
-        prompt: { en: 'Click the water that flows out from beneath the threshold of the House.', he: 'לחצו על המים היוצאים מתחת למפתן הבית.' },
+        prompt: { en: 'Select the water that flows out from beneath the threshold of the House.', he: 'בחרו את המים היוצאים מתחת למפתן הבית.' },
         targetSourceIds: ['prophetic_spring'],
         hint: { en: 'Look beneath the threshold on the south side of the House, near the Mizbeach.', he: 'חפשו מתחת למפתן, בדרום הבית, סמוך למזבח.' },
         explanation: {

@@ -27,8 +27,8 @@ export const RU_STARTER_SHIURIM: Readonly<Record<string, string>> = {
   'Shaar Nikanor and the Fifteen Steps': 'Ворота Никанора и пятнадцать ступеней',
   'Fifteen steps, shaped like half of a round threshing floor, rise from Ezras Nashim to the bronze Shaar Nikanor. They match the fifteen Shir HaMa’alos in Tehillim. The Levi’im stood on them with their instruments at Simchas Beis HaShoevah (Middos 2:5, Sukkah 51b).':
     'Пятнадцать ступеней в форме половины круглого гумна поднимаются от Эзрат Нашим к медным воротам Никанора. Они соответствуют пятнадцати псалмам «Шир а-Маалот» в Теилим. На них стояли левиим с музыкальными инструментами во время Симхат Бейт а-Шоэва (Мидот 2:5, Сукка 51б).',
-  'Click the fifteen curved steps that lead up to Shaar Nikanor.':
-    'Нажмите на пятнадцать полукруглых ступеней, ведущих к воротам Никанора.',
+  'Select the fifteen curved steps that lead up to Shaar Nikanor.':
+    'Выберите пятнадцать полукруглых ступеней, ведущих к воротам Никанора.',
   'They rise from Ezras Nashim, on the eastern side of the Azarah.':
     'Они поднимаются от Эзрат Нашим, с восточной стороны Азары.',
   'These are the fifteen steps of Middos 2:5. The Levi’im sang one Shir HaMa’alos on each of them.':
@@ -48,8 +48,8 @@ export const RU_STARTER_SHIURIM: Readonly<Record<string, string>> = {
   'The Heichal and the Ulam': 'Эйхал и Улам',
   'Herod’s sanctuary was a hundred amos high, a hundred wide at the front and seventy at the rear. The Ulam projected fifteen amos beyond the House on each side (Middos 4:6–7). Inside the Heichal, forty amos long and twenty wide, stood the Menorah, the Shulchan and the golden Mizbeach.':
     'Святилище Ирода было высотой сто амот, шириной сто амот спереди и семьдесят сзади. Улам выступал за пределы Дома на пятнадцать амот с каждой стороны (Мидот 4:6–7). Внутри Эйхала, длиной сорок амот и шириной двадцать, стояли Менора, Шульхан и золотой Мизбеах.',
-  'Click the House itself, the Heichal with the Ulam before it.':
-    'Нажмите на сам Дом — Эйхал и Улам перед ним.',
+  'Select the House itself, the Heichal with the Ulam before it.':
+    'Выберите сам Дом — Эйхал и Улам перед ним.',
   'Look west, beyond the Mizbeach and the Kiyor.': 'Посмотрите на запад, за Мизбеах и Кийор.',
   'The House stands at the western end of the Azarah. It is broad at the front, where the Ulam projects, and narrow at the rear.':
     'Дом стоит в западном конце Азары. Он широкий спереди, где выступает Улам, и узкий сзади.',
@@ -73,7 +73,7 @@ export const RU_STARTER_SHIURIM: Readonly<Record<string, string>> = {
   'The Menorah': 'Менора',
   'The Menorah was one piece of hammered gold with seven lamps (Shmos 25:31–37). It stood on the south side of the Heichal and the Shulchan on the north (Bava Basra 25b). In the Rambam’s view its branches are straight, as in this model.':
     'Менора была выкована из цельного куска золота и имела семь светильников (Шмот 25:31–37). Она стояла в южной части Эйхала, а Шульхан — в северной (Бава Батра 25б). По мнению Рамбама, её ветви прямые, как в этой модели.',
-  'Find the Menorah in the Heichal and click it.': 'Найдите Менору в Эйхале и нажмите на неё.',
+  'Find and select the Menorah in the Heichal.': 'Найдите и выберите Менору в Эйхале.',
   'It stands by the south wall, on your left as you face west.':
     'Она стоит у южной стены, слева от Вас, если смотреть на запад.',
   'The Menorah stood on the south side, opposite the Shulchan on the north (Bava Basra 25b).':
@@ -93,8 +93,8 @@ export const RU_STARTER_SHIURIM: Readonly<Record<string, string>> = {
   'The Kiyor': 'Кийор',
   'The Kiyor stood between the Ulam and the Mizbeach, a little to the south (Middos 3:6). The Kohanim sanctified their hands and feet from it before each service (Shmos 30:18–21). Ben Katin gave it twelve spouts where it had two, so that many Kohanim could wash at once (Yoma 3:10).':
     'Кийор стоял между Уламом и Мизбеахом, немного южнее (Мидот 3:6). Из него коэны освящали руки и ноги перед каждым служением (Шмот 30:18–21). Сначала у него было два крана, а Бен Катин сделал двенадцать, чтобы много коэнов могли омывать руки и ноги одновременно (Йома 3:10).',
-  'Click the Kiyor, the copper basin between the Ulam and the Mizbeach.':
-    'Нажмите на Кийор — медный умывальник между Уламом и Мизбеахом.',
+  'Select the Kiyor, the copper basin between the Ulam and the Mizbeach.':
+    'Выберите Кийор — медный умывальник между Уламом и Мизбеахом.',
   'Look just south of the line from the Mizbeach to the Ulam.':
     'Посмотрите чуть южнее линии от Мизбеаха к Уламу.',
   'The Kiyor stood between the Ulam and the Mizbeach, shifted a little to the south, so that the Kohanim could wash on their way to the service (Middos 3:6).':
@@ -116,8 +116,8 @@ export const RU_STARTER_SHIURIM: Readonly<Record<string, string>> = {
   'The House of Shlomo': 'Дом Шломо',
   'Shlomo’s House was sixty amos long, twenty wide and thirty high (Melachim I 6:2), with side chambers around it. In the court stood the Yam Shel Shlomo, a bronze basin ten amos across and five high that rested on twelve oxen (Melachim I 7:23–25).':
     'Дом Шломо был длиной шестьдесят амот, шириной двадцать и высотой тридцать (Мелахим I 6:2), а вокруг него шли боковые помещения. Во дворе стоял Ям шель Шломо — медный бассейн десять амот в поперечнике и пять в высоту, который держался на двенадцати быках (Мелахим I 7:23–25).',
-  'Click the Yam Shel Shlomo, the great bronze basin on twelve oxen.':
-    'Нажмите на Ям шель Шломо — большой медный бассейн на двенадцати быках.',
+  'Select the Yam Shel Shlomo, the great bronze basin on twelve oxen.':
+    'Выберите Ям шель Шломо — большой медный бассейн на двенадцати быках.',
   'Look south of the Heichal, in the court.': 'Посмотрите во дворе, к югу от Эйхала.',
   'The Yam stood on the southeast of the House, on twelve bronze oxen that faced the four directions in groups of three (Melachim I 7:25, 7:39).':
     'Ям стоял к юго-востоку от Дома на двенадцати медных быках, обращённых по трое к четырём сторонам света (Мелахим I 7:25, 7:39).',
@@ -137,8 +137,8 @@ export const RU_STARTER_SHIURIM: Readonly<Record<string, string>> = {
   'The House of Yechezkel’s Vision': 'Дом из видения Йехезкеля',
   'Yechezkel saw the future House in his vision (Yechezkel 40–48), including the prophetic altar tiers up to the 24×24 Ariel hearth (Yechezkel 43:13–17). The Rambam teaches that Melech HaMoshiach will build the Beis HaMikdash in its place (Hilchos Melachim 11:1; Sefer HaChinuch #95). In the vision, water flows out from beneath the threshold of the House toward the east (Yechezkel 47:1).':
     'Йехезкель увидел в видении будущий Дом (Йехезкель 40–48), в том числе ярусы жертвенника вплоть до очага Ариэль размером 24×24 (Йехезкель 43:13–17). Рамбам учит, что Мелех а-Машиах построит Бейт а-Микдаш на его месте (Законы о царях 11:1; Сефер а-Хинух №95). В видении из-под порога Дома на восток вытекает вода (Йехезкель 47:1).',
-  'Click the water that flows out from beneath the threshold of the House.':
-    'Нажмите на воду, вытекающую из-под порога Дома.',
+  'Select the water that flows out from beneath the threshold of the House.':
+    'Выберите воду, вытекающую из-под порога Дома.',
   'Look beneath the threshold on the south side of the House, near the Mizbeach.':
     'Посмотрите под порогом с южной стороны Дома, рядом с Мизбеахом.',
   'The water flows eastward from beneath the threshold, on the south side of the Mizbeach, and grows into a river that heals the waters it reaches (Yechezkel 47:1–9).':

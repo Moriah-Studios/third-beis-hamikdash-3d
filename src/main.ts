@@ -487,6 +487,15 @@ const templeName = (era: TempleEraId, presentOnly = false): string =>
     // The names of the earlier eras come with the interface, and until then no earlier era is in view.
     : era === 'bayis_shlishi' || !interfaceLib ? t(lang, 'title') : localizeEraName(lang, interfaceLib.TEMPLE_ERA_MAP[era]));
 
+const WEBGL_LOST_TEXT: Readonly<Record<Lang, { title: string; reload: string; ultraLow: string }>> = {
+  en: { title: 'Graphics context lost — the 3D view stopped responding.', reload: 'Reload Page', ultraLow: 'Retry in Ultra-Low Mode' },
+  he: { title: 'התצוגה הגרפית הופסקה — התלת־ממד אינו מגיב.', reload: 'טעינה מחדש', ultraLow: 'ניסיון מחדש במצב קל במיוחד' },
+  yi: { title: 'די גראַפיק איז אָפּגעשטעלט געוואָרן — די דריי־דימענסיע זעאונג ענטפערט ניט.', reload: 'לאָדן נאָכאַמאָל', ultraLow: 'פּרובירן אין גאָר־לייכטן מאָדע' },
+  fr: { title: 'Contexte graphique perdu — la vue 3D ne répond plus.', reload: 'Recharger', ultraLow: 'Réessayer en mode ultra-léger' },
+  ru: { title: 'Графический контекст потерян — 3D-вид перестал отвечать.', reload: 'Перезагрузить', ultraLow: 'Повторить в сверхлёгком режиме' },
+  es: { title: 'Se perdió el contexto gráfico — la vista 3D dejó de responder.', reload: 'Recargar', ultraLow: 'Reintentar en modo ultrabajo' },
+};
+
 /** Pointer-aware SW refresh banner label: "click" on fine/PC pointers, "tap" on coarse touch devices. */
 function updateReadyText(activeLang: Lang): string {
   const coarse = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
@@ -511,6 +520,17 @@ function labelPage(era: TempleEraId = 'bayis_shlishi', presentOnly = false): voi
   }
   const swBanner = document.getElementById('sw-update-banner');
   if (swBanner) swBanner.textContent = updateReadyText(lang);
+  const glBanner = document.getElementById('webgl-lost-banner');
+  if (glBanner) {
+    const c = WEBGL_LOST_TEXT[lang];
+    glBanner.dir = isRtlLang(lang) ? 'rtl' : 'ltr';
+    glBanner.lang = lang;
+    const msg = glBanner.querySelector('span');
+    const btns = glBanner.querySelectorAll('button');
+    if (msg) msg.textContent = c.title;
+    if (btns[0]) btns[0].textContent = c.reload;
+    if (btns[1]) btns[1].textContent = c.ultraLow;
+  }
   const skipLink = document.querySelector<HTMLAnchorElement>('.skip-link');
   if (skipLink) {
     const skipLabels: Readonly<Record<Lang, string>> = {
@@ -897,15 +917,6 @@ const WEBGPU_FALLBACK_MSG: Readonly<Record<Lang, string>> = {
   fr: 'WebGPU n’est pas disponible sur ce navigateur — retour à WebGL2.',
   ru: 'WebGPU недоступен в этом браузере — выполнено переключение на WebGL2.',
   es: 'WebGPU no está disponible en este navegador — se volvió a WebGL2.',
-};
-
-const WEBGL_LOST_TEXT: Readonly<Record<Lang, { title: string; reload: string; ultraLow: string }>> = {
-  en: { title: 'Graphics context lost — the 3D view stopped responding.', reload: 'Reload Page', ultraLow: 'Retry in Ultra-Low Mode' },
-  he: { title: 'התצוגה הגרפית הופסקה — התלת־ממד אינו מגיב.', reload: 'טעינה מחדש', ultraLow: 'ניסיון מחדש במצב קל במיוחד' },
-  yi: { title: 'די גראַפיק איז אָפּגעשטעלט געוואָרן — די דריי־דימענסיע זעאונג ענטפערט ניט.', reload: 'לאָדן נאָכאַמאָל', ultraLow: 'פּרובירן אין גאָר־לייכטן מאָדע' },
-  fr: { title: 'Contexte graphique perdu — la vue 3D ne répond plus.', reload: 'Recharger', ultraLow: 'Réessayer en mode ultra-léger' },
-  ru: { title: 'Графический контекст потерян — 3D-вид перестал отвечать.', reload: 'Перезагрузить', ultraLow: 'Повторить в сверхлёгком режиме' },
-  es: { title: 'Se perdió el contexto gráfico — la vista 3D dejó de responder.', reload: 'Recargar', ultraLow: 'Reintentar en modo ultrabajo' },
 };
 
 const WEBGL_HW_HINT: Readonly<Record<Lang, string>> = {
@@ -8957,7 +8968,8 @@ async function boot(): Promise<Temple> {
       } catch {
         // Without storage it only shows for this visit.
       }
-      hud.toast(t(lang, 'welcomeExploreToast'), 4500);
+      const wt = t(lang, 'welcomeExploreToast');
+      hud.toast(window.matchMedia?.('(pointer: coarse)').matches ? wt.split(' · ').slice(0, 2).join(' · ') : wt, 4500);
     }
   };
   /** A shared link opened its story, vessel or source card while #ui was inert. Start the keyboard and the screen reader there. */
@@ -9094,13 +9106,19 @@ async function boot(): Promise<Temple> {
   }
   let webglLostTimer: number | undefined;
   let webglLostBanner: HTMLElement | null = null;
+  let webglLostPrevFocus: HTMLElement | null = null;
   const dismissWebglLostBanner = (): void => {
     if (webglLostTimer !== undefined) {
       window.clearTimeout(webglLostTimer);
       webglLostTimer = undefined;
     }
-    webglLostBanner?.remove();
+    if (!webglLostBanner) return;
+    const hadFocus = webglLostBanner.contains(document.activeElement);
+    webglLostBanner.remove();
     webglLostBanner = null;
+    const back = webglLostPrevFocus;
+    webglLostPrevFocus = null;
+    if (hadFocus && back?.isConnected) back.focus({ preventScroll: true });
   };
   const retryUltraLow = (): void => {
     try {
@@ -9123,6 +9141,7 @@ async function boot(): Promise<Temple> {
     webglLostTimer = window.setTimeout(() => {
       webglLostTimer = undefined;
       if (webglLostBanner) return;
+      webglLostPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       const copy = WEBGL_LOST_TEXT[lang];
       const banner = document.createElement('div');
       banner.id = 'webgl-lost-banner';

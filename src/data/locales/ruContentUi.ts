@@ -957,7 +957,7 @@ export const RU_SHIUR_WORDS: Readonly<Record<string, string>> = {
   previewBadge: 'Предпросмотр',
   sharedNotice: 'Общий урок · не проверялся этим сайтом',
   sharedAuthor: 'Автор, указанный в ссылке:',
-  findPrompt: 'Нажмите на сооружение в 3D…',
+  findPrompt: 'Выберите сооружение в 3D…',
   showHint: 'Подсказка',
   showAnswer: 'Показать ответ',
   correct: 'Верно!',

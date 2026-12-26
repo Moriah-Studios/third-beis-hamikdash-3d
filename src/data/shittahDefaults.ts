@@ -132,7 +132,7 @@ export interface ShittahOptions {
   rishonDevirDoorposts: 'rashi_chamfered_five' | 'ralbag_rectangular'
   aronZerCrown: 'rashi_raised_crown' | 'flush_lip_band'
   evenHaMaalosPlacement: 'broad_three_step' | 'compact_plinth'
-  kiyorPedestalShape: 'flared_trumpet' | 'cylindrical_column' | 'inverted_bell_rim'
+  kiyorPedestalShape: 'open_box_tosafos' | 'overturned_pot_tosafos'
   mishkanMasachPattern: 'rokmah_geometric' | 'tricolor_bands'
   parochesThickness: 'literal_tefach' | 'leshon_havai_draped'
   yechezkel47Stream: 'thread_to_river' | 'devir_origin_wide'
@@ -280,7 +280,7 @@ export const DEFAULT_SHITTAH: ShittahOptions = {
   rishonDevirDoorposts: 'rashi_chamfered_five',
   aronZerCrown: 'rashi_raised_crown',
   evenHaMaalosPlacement: 'broad_three_step',
-  kiyorPedestalShape: 'flared_trumpet',
+  kiyorPedestalShape: 'open_box_tosafos',
   mishkanMasachPattern: 'rokmah_geometric',
   parochesThickness: 'literal_tefach',
   yechezkel47Stream: 'thread_to_river',

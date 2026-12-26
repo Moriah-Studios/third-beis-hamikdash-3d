@@ -1636,12 +1636,21 @@ export function setEvenHaMaalos(root: THREE.Object3D, mode: EvenHaMaalosOption):
   });
 }
 
-export type KiyorPedestalOption = 'flared_trumpet' | 'cylindrical_column' | 'inverted_bell_rim';
+export type KiyorPedestalOption = 'open_box_tosafos' | 'overturned_pot_tosafos';
 
-export function setKiyorPedestalShape(root: THREE.Object3D, mode: KiyorPedestalOption): void {
+/** Map current or legacy Kiyor pedestal option keys cleanly to one of the two documented Tosafos (Zevachim 22a) readings. */
+export function normalizeKiyorPedestal(mode?: string): KiyorPedestalOption {
+  if (mode === 'overturned_pot_tosafos' || mode === 'inverted_bell_rim' || mode === 'inverted_bell') {
+    return 'overturned_pot_tosafos';
+  }
+  return 'open_box_tosafos';
+}
+
+export function setKiyorPedestalShape(root: THREE.Object3D, mode: KiyorPedestalOption | string): void {
+  const resolved = normalizeKiyorPedestal(mode);
   root.traverse((part) => {
     if (typeof part.userData.kiyorPedestal === 'string') {
-      part.visible = part.userData.kiyorPedestal === mode;
+      part.visible = part.userData.kiyorPedestal === resolved;
     }
   });
 }
@@ -4686,112 +4695,46 @@ export function kiyorSpout(tap: Group, bronze: Mat): void {
   ], 8);
 }
 
-/** Build the Kiyor pedestal (Kano) in one of the three classical Shittah silhouettes (Tiferes Yisrael, Netziv, Malbim). */
-export function kiyorPedestal(parent: Group, bronze: Mat, mode: KiyorPedestalOption, pool?: Mat): void {
-  if (mode === 'cylindrical_column') {
-    // Netziv (Ha'amek Davar, Shemos 30:18): straight fluted cylindrical bronze column pedestal supporting the basin.
+/**
+ * Build the Kiyor pedestal (Kano) in one of the two documented readings in Tosafos, Zevachim 22a (s.v. קל וחומר מכנו;
+ * cited by Malbim on Shemos 30:18): (1) an open-topped hollow bronze box stand, or (2) a hollow overturned pot with its
+ * bottom opened to seat the basin, with no unsourced runoff catch-lip or water ring. Exact profiles/dimensions are illustrative.
+ */
+export function kiyorPedestal(parent: Group, bronze: Mat, mode: KiyorPedestalOption | string): void {
+  if (normalizeKiyorPedestal(mode) === 'overturned_pot_tosafos') {
+    // Second reading in Tosafos, Zevachim 22a: hollow overturned pot with opened base seating the Kiyor bowl (y = 0..1.0).
     turned(
       parent,
       bronze,
       origin,
       [
-        [0, 0],
         [1.24, 0],
-        [1.24, 0.07],
-        [1.16, 0.11],
-        [1.04, 0.14],
-        [0.88, 0.17],
-        [0.86, 0.22],
-        [0.86, 0.80],
-        [0.88, 0.85],
-        [1.02, 0.90],
-        [1.12, 0.95],
-        [1.12, 1.0],
-        [0, 1.0],
-      ],
-      48,
-      24,
-    );
-    for (const [r, y] of [
-      [1.16, 0.12],
-      [0.90, 0.50],
-      [1.04, 0.89],
-    ]) {
-      ring(parent, bronze, [0, y!, 0], r!, 0.042, 'y', 6, 36);
-    }
-    return;
-  }
-  if (mode === 'inverted_bell_rim') {
-    // Malbim (Shemos 30:18): wide upturned inverted-bell bronze catch-basin rim circling the foot to hold runoff wash water.
-    turned(
-      parent,
-      bronze,
-      origin,
-      [
-        [0, 0],
-        [1.36, 0],
-        [1.64, 0.08],
-        [1.84, 0.22],
-        [1.89, 0.34],
-        [1.87, 0.38],
-        [1.81, 0.39],
-        [1.77, 0.35],
-        [1.66, 0.20],
-        [1.34, 0.14],
-        [0.98, 0.18],
-        [0.82, 0.36],
-        [0.76, 0.56],
-        [0.84, 0.76],
-        [1.06, 0.89],
-        [1.12, 0.98],
-        [1.10, 1.0],
-        [0, 1.0],
+        [1.38, 0],
+        [1.41, 0.05],
+        [1.40, 0.14],
+        [1.44, 0.34],
+        [1.41, 0.56],
+        [1.31, 0.74],
+        [1.17, 0.89],
+        [1.08, 0.97],
+        [1.06, 1.0],
+        [0.88, 1.0],
+        [0.92, 0.90],
+        [1.08, 0.76],
+        [1.24, 0.54],
+        [1.28, 0.32],
+        [1.24, 0.08],
+        [1.24, 0],
       ],
       48,
     );
-    for (const [r, y] of [
-      [1.85, 0.36],
-      [0.82, 0.42],
-      [0.96, 0.84],
-    ]) {
-      ring(parent, bronze, [0, y!, 0], r!, 0.04, 'y', 6, 36);
-    }
-    if (pool) {
-      mesh(parent, pool, new THREE.RingGeometry(0.94, 1.72, 48).rotateX(-Math.PI / 2), [0, 0.22, 0]);
-    }
     return;
   }
-  // Default 'flared_trumpet' (Tiferes Yisrael): classic flared trumpet pedestal.
-  turned(
-    parent,
-    bronze,
-    origin,
-    [
-      [0, 0],
-      [1.47, 0],
-      [1.5, 0.08],
-      [1.48, 0.16],
-      [1.29, 0.23],
-      [1.26, 0.3],
-      [1.12, 0.33],
-      [0.85, 0.42],
-      [0.68, 0.55],
-      [0.66, 0.63],
-      [0.75, 0.76],
-      [1.04, 0.86],
-      [1.13, 0.98],
-      [1.12, 1],
-      [0, 1],
-    ],
-    48,
-  );
-  for (const [r, y] of [
-    [1.32, 0.226],
-    [1.13, 0.33],
-    [0.69, 0.58],
-    [0.92, 0.83],
-  ]) {
-    ring(parent, bronze, [0, y!, 0], r!, 0.043, 'y', 6, 32);
+  // Default 'open_box_tosafos': first reading in Tosafos, Zevachim 22a — open-topped hollow bronze box stand (y = 0..1.0).
+  box(parent, bronze, [0, 0.04, 0], [2.44, 0.08, 2.44], 0.015);
+  for (const s of sides) {
+    box(parent, bronze, [0, 0.54, s * 1.06], [2.28, 0.92, 0.16], 0.014);
+    box(parent, bronze, [s * 1.06, 0.54, 0], [0.16, 0.92, 1.96], 0.014);
   }
 }
 
@@ -4819,24 +4762,17 @@ function basin({ m, section, animate }: Workshop) {
   animate(pool);
   animate(streams);
 
-  // Three sibling Kiyor pedestal (Kano) silhouettes toggled by setKiyorPedestalShape (strictly FrontSide, zero extra shaders/lights).
+  // Two sibling Kiyor pedestal (Kano) silhouettes per Tosafos, Zevachim 22a (strictly FrontSide, zero extra shaders/lights).
   const stand = section('Kano', 'kiyor', KIYOR.kano.position);
-  stand.userData.kiyorPedestal = 'flared_trumpet';
+  stand.userData.kiyorPedestal = 'open_box_tosafos';
   stand.visible = true;
-  kiyorPedestal(stand, bronze, 'flared_trumpet');
+  kiyorPedestal(stand, bronze, 'open_box_tosafos');
 
-  const standCol = section('Kano cylindrical column', 'kiyor', KIYOR.kano.position);
-  standCol.userData.kiyorPedestal = 'cylindrical_column';
-  standCol.visible = false;
-  kiyorPedestal(standCol, bronze, 'cylindrical_column');
+  const standPot = section('Kano overturned pot', 'kiyor', KIYOR.kano.position);
+  standPot.userData.kiyorPedestal = 'overturned_pot_tosafos';
+  standPot.visible = false;
+  kiyorPedestal(standPot, bronze, 'overturned_pot_tosafos');
 
-  const standBell = section('Kano inverted bell rim', 'kiyor', KIYOR.kano.position);
-  standBell.userData.kiyorPedestal = 'inverted_bell_rim';
-  standBell.visible = false;
-  kiyorPedestal(standBell, bronze, 'inverted_bell_rim', pool);
-
-  // Shared outer marble catchment trough & water ring (remains visible under all 3 pedestal modes).
-  const catchment = section('Kano', 'kiyor', KIYOR.kano.position);
   const bowl = section('Kiyor', 'kiyor', KIYOR.position);
   turned(
     bowl,
@@ -4866,48 +4802,7 @@ function basin({ m, section, animate }: Workshop) {
     ],
     64,
   );
-  for (const [r, y] of [
-    [1.76, 0.95],
-    [1.835, 1.31],
-    [1.854, 1.55],
-    [1.936, 1.85],
-  ])
-    ring(bowl, bronze, [0, y, 0], r, 0.033, 'y', 6, 32);
-  around(bowl, 32, (rib) => {
-    tube(
-      rib,
-      bronze,
-      [
-        [0, 0.054, 1.12],
-        [0, 0.28, 1.417],
-        [0, 0.61, 1.645],
-        [0, 0.965, 1.748],
-      ],
-      0.033,
-      8,
-    );
-    oval(rib, bronze, [0, 1.435, 1.845], [0.068, 0.108, 0.029], 8).rotateZ(0.51);
-  });
   mesh(bowl, pool, new THREE.CircleGeometry(1.813, 48).rotateX(-Math.PI / 2), [0, 1.756, 0]);
-  turned(
-    catchment,
-    m.avneiShish,
-    origin,
-    [
-      [1.95, 0],
-      [2.681, 0],
-      [2.693, 0.154],
-      [2.668, 0.186],
-      [2.585, 0.188],
-      [2.54, 0.07],
-      [2.13, 0.07],
-      [2.075, 0.174],
-      [1.97, 0.174],
-      [1.95, 0],
-    ],
-    48,
-  );
-  mesh(catchment, pool, new THREE.RingGeometry(2.108, 2.575, 48).rotateX(-Math.PI / 2), [0, 0.124, 0]);
   const taps = section('Dadim', 'kiyor');
   taps.userData.kiyorSpigots = 'ben_katin_12';
   const facing = (p: Vec3) => Math.atan2(p[0] - KIYOR.position[0], p[2] - KIYOR.position[2]);
@@ -4917,7 +4812,7 @@ function basin({ m, section, animate }: Workshop) {
   for (const p of KIYOR.spigots) {
     const tap = at(taps, p);
     tap.rotation.y = facing(p);
-    const drop = p[1] - KIYOR.kano.position[1] - 0.124;
+    const drop = p[1] - KIYOR.kano.position[1] - 0.015;
     tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
     for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
   }
@@ -4931,7 +4826,7 @@ function basin({ m, section, animate }: Workshop) {
   for (const p of twoSpigots) {
     const tap = at(taps2, p);
     tap.rotation.y = facing(p);
-    const drop = p[1] - KIYOR.kano.position[1] - 0.124;
+    const drop = p[1] - KIYOR.kano.position[1] - 0.015;
     tube(tap, streams, [origin, [0, -0.24, 0.023], [0, -0.68, 0.043], [0, -drop, 0.062]], 0.042);
     for (const r of [0.077, 0.145]) ring(tap, pool, [0, -drop + 0.005, 0.062], r, 0.012);
   }
@@ -5937,7 +5832,7 @@ const NEVER_COALESCE_SECTIONS: ReadonlySet<string> = new Set([
   'Sacred measures', 'Sacred measures (seven separate)', 'Sacred measures (graduated Hin)',
   'Kalpi and Goralos',
   'Kiyor', 'Muchni', 'Muchni holding tank', 'Dadim', 'Dadim (2 spigots)',
-  'Kano', 'Kano cylindrical column', 'Kano inverted bell rim',
+  'Kano', 'Kano overturned pot',
   'Taba’os', 'Taba’os (4×6)', 'Nisuch Sefalim', 'Altar horns hollow', 'Altar horns solid',
   'Altar top kodshei whole', 'Altar top kodshei north',
 ]);
