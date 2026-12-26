@@ -32,6 +32,7 @@ const GUARDS = [
   ['scripts/test-sacred-vessels-halacha.mjs'],
   ['scripts/test-shlishi-coplanar.mjs'],
   ['scripts/test-mount-elevations-huldah-xray.mjs'],
+  ['scripts/test-p1-p7-world-halacha-grounding.mjs'],
   ['scripts/test-shlishi-parapets-lintels-nashim.mjs'],
   ['scripts/test-staging-config.mjs'],
   ['scripts/test-ten-gezeiros-and-city-grounding.mjs'],

@@ -26,7 +26,7 @@ import {
   CORNER_KITCHENS, INNER_GATES, OUTER_CHAMBERS, OUTER_GATES, OUTER_WALLS, WALL_COLLIDERS, chelStrips, meters, rampY,
 } from '../data/dimensions';
 import type { Bounds, FlythroughChapter, Item, SoregKind, Span, Vec3 } from '../data/dimensions';
-import { ERA_FILMS, ERA_LAYOUT, classifyEraZone, secondTempleUlamTreads, walkSpotForEraZone } from '../data/eras';
+import { EARLY_RAMP, ERA_FILMS, ERA_LAYOUT, SECOND_ARON, SHILOH_ELI_SEAT, classifyEraZone, secondTempleUlamTreads, walkSpotForEraZone } from '../data/eras';
 import type { EraFilmChapter, TempleEraId } from '../data/eras';
 import {
   GREAT_STREET,
@@ -63,6 +63,7 @@ import { ezraHouseSides, herodianHouse } from './chamberGround/sheniUpper';
 import { cornerKitchenGround, gateRoomGround, twoRowLishkosGround } from './chamberGround/shlishi';
 import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
 import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
+import { ophelGateSolids, ophelWayFloor } from '../engine/ophelGate';
 import { pilgrimageFloor } from '../engine/steppedRoad';
 import { GIVON_PAROCHES_HALF } from '../engine/portalCells';
 import { MOUNT_APPROACHES, drawnTerrainHeightAt, terrainHeightAt } from '../engine/scene';
@@ -584,8 +585,8 @@ function mountApproaches(includeWestViaduct: boolean, treads = false): Solid[] {
   return solids;
 }
 const SHARED_APPROACHES = mountApproaches(true);
-/** In Bayis Rishon one goes up the south stairs to the gate, so there the walker treads on their steps. */
-const RISHON_APPROACHES = mountApproaches(true, true);
+/** In Bayis Rishon one goes up the south stairs to the gate, so there the walker treads on their steps. The Ophel gate stands below them, on the same hill. */
+const RISHON_APPROACHES: Solid[] = [...mountApproaches(true, true), ...ophelGateSolids()];
 
 export const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
 const wallBlock = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1], noFloor: true });
@@ -1351,6 +1352,9 @@ const tentCurtainFront = ERA_LAYOUT.mishkan.parochesX + 0.6;
 /** The Paroches, the vessels, the altar and the Kiyor. They stand in the same places in the Mishkan and at Shiloh. */
 function vesselsOfMoshe(floor: number, turns: VesselTurns, tallAltar = false, givon = false): Solid[] {
   const { parochesX, aron, altar: [ax], kiyor, vesselsX, menorahZ, shulchanZ, incenseX } = ERA_LAYOUT.mishkan;
+  const ramp = EARLY_RAMP[tallAltar ? 'tall' : 'short'];
+  // The altar is walked on level with its rim and the stones or earth heaped in it, 0.05 over the head of the ramp.
+  const hearth = ramp.top + 0.05;
   return [
     ...wall('z', -5, 5, parochesX - 0.4, tentCurtainFront, floor, 9,
       givon ? [{ a: -GIVON_PAROCHES_HALF, b: GIVON_PAROCHES_HALF }] : []),
@@ -1358,9 +1362,8 @@ function vesselsOfMoshe(floor: number, turns: VesselTurns, tallAltar = false, gi
     // When the Shulchan turns north–south, slide it 0.75 amos north (matching `shittahVisuals.ts`) so the aisle past the golden altar stays 1.15 amos wide.
     menorahBody(vesselsX, menorahZ, floor, turns.menorah), shulchanBody(vesselsX, shulchanZ - (turns.shulchan ? 0.75 : 0), floor, turns.shulchan), censerBody(incenseX, floor),
     ...(givon ? [] : [body(aron[0] - 0.9, aron[0] + 0.9, -1.4, 1.4, floor, 3)]),
-    ...(tallAltar
-      ? [slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 9.05), drum(ax, 0, 1.4, 9.05, 11), slope('z', 20.5, 2.5, 0.04, 9.05, ax - 1.5, ax + 1.5)]
-      : [slab(ax - 2.6, ax + 2.6, -2.6, 2.6, 3.05), drum(ax, 0, 1.4, 3.05, 5), slope('z', 11.5, 2.5, 0.04, 3.05, ax - 1.4, ax + 1.4)]),
+    slab(ax - 2.6, ax + 2.6, -2.6, 2.6, hearth), drum(ax, 0, 1.4, hearth, ramp.top + 2),
+    slope('z', EARLY_RAMP.wall + ramp.run, EARLY_RAMP.wall, EARLY_RAMP.foot, ramp.top, ax - ramp.half, ax + ramp.half),
     drum(kiyor[0], kiyor[2], 1.95, floor, 2.4), drum(ax + 4.9, -1.6, 1.1, floor, 0.9),
   ];
 }
@@ -1405,6 +1408,16 @@ const GIVON_SPRING_WALLS: Solid[] = (() => {
   return walls;
 })();
 
+/** The second Aron on its stand, under its cloth, and its poles, which reach out past the stand at their own height. */
+const secondAronGround = (): Solid[] => {
+  const { at: [x, floor, z], bier, chest, poles } = SECOND_ARON;
+  const height = floor + bier[2] + poles[2];
+  return [
+    body(x - bier[0], x + bier[0], z - bier[1], z + bier[1], floor, floor + bier[2] + chest[2] + 0.13),
+    ...[-1, 1].map((s) => body(x - poles[0], x + poles[0], z + s * poles[1] - poles[3], z + s * poles[1] + poles[3], height - poles[3], height + poles[3])),
+  ];
+};
+
 function mishkanGround(turns: VesselTurns, reading: ShittahOptions, givon = false): Solid[] {
   const { courtyard: c } = ERA_LAYOUT.mishkan;
   const floor = 0.04;
@@ -1432,6 +1445,7 @@ function mishkanGround(turns: VesselTurns, reading: ShittahOptions, givon = fals
     ...[-4, -2, 0, 2, 4].map((z) => drum(tent.x1 + 0.5, z, 0.06, floor, 9)),
     ...[-1, 1].map((s) => body(tent.x1, tent.x1 + 1, Math.min(s * 2.6, s * 5), Math.max(s * 2.6, s * 5), floor, 9)),
     ...vesselsOfMoshe(floor, turns, reading.mishkanAltarHeight === 'r_yose_10', givon),
+    ...(!givon && reading.mishkanTwoAronos === 'two_aronos' ? secondAronGround() : []),
   ];
 }
 
@@ -1449,14 +1463,14 @@ function shilohGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     ...[-7.5, 7.5].map((z) => body(c.x1 - 0.9, c.x1 - 0.6, z - 2.5, z + 2.5, floor, 6.3)),
     // Tables and benches along the north.
     ...[-92, -80, -68].flatMap((x) => [body(x - 2.4, x + 2.4, -21.2, -19.6, floor, 1.75), body(x - 2.4, x + 2.4, -23.1, -22.1, floor, 0.95), body(x - 2.4, x + 2.4, -18.7, -17.7, floor, 0.95)]),
-    // The House, with its leaves against the walls, the Masach and the seat of Eli.
+    // The House, with its leaves against the walls and the Masach. The seat of Eli is outside the court, by its gate.
     ...enclosure(tent.x0, door, -tent.halfWidth, tent.halfWidth, 2, floor, 10, { e: [{ a: -2.7, b: 2.7, to: 7.5 }] }),
     ...[-1, 1].flatMap((s) => [
       body(door + 0.2, door + 0.9, Math.min(s * 1.75, s * 2.7), Math.max(s * 1.75, s * 2.7), floor, 7.5),
       body(door - 2.7, door, Math.min(s * 2.4, s * 2.8), Math.max(s * 2.4, s * 2.8), floor, 7.5),
       body(door + 2, door + 2.8, Math.min(s * 2.7, s * 4.1), Math.max(s * 2.7, s * 4.1), floor, 8),
     ]),
-    body(door + 2.6, door + 5.3, 4, 6.3, floor, 3.6),
+    body(SHILOH_ELI_SEAT.x - 1.1, SHILOH_ELI_SEAT.x + 1.5, SHILOH_ELI_SEAT.z - 1.15, SHILOH_ELI_SEAT.z + 1.15, floor, 3.6),
     ...vesselsOfMoshe(floor, turns, reading.mishkanAltarHeight === 'r_yose_10'),
   ];
 }
@@ -1534,7 +1548,8 @@ function rishonSouthWayGround(way: RishonSouthWay): Solid[] {
   const { stairs, clear, east, thick, z: [terrace, gate, edge, foot], steps, nosing, rise, rail, base } = way;
   const tread = (z: number): number => -rise * THREE.MathUtils.clamp(Math.ceil((z - edge - nosing) * 2), 1, steps);
   return [
-    { x: [stairs[0], east], z: [terrace, edge], base, top: () => 0 },
+    // Before the gate the landing has its paving, 0.03 high. It counts as a tread, so nobody on the first step below still stands on its edge.
+    { x: [stairs[0], east], z: [terrace, edge], base, top: (_, z) => (z < gate ? 0 : 0.03), tread: true },
     { x: clear, z: [edge, foot + nosing], base, top: (_, z) => tread(z), tread: true },
     ...([[stairs[0], clear[0]], [clear[1], stairs[1]]] as const).map((x): Solid => ({ x, z: [edge, foot], base, noFloor: true, top: (_, z) => tread(z) + rail })),
     body(stairs[0], clear[0], gate, edge, 0, rail), body(clear[1], east, edge - thick, edge, 0, rail), body(east - thick, east, gate, edge, 0, rail),
@@ -2565,7 +2580,7 @@ function groundOf(
     : '';
   const plan = era === 'bayis_sheni' ? `:${reading.lionFootprint}:${reading.sheniChambersOrder}:${reading.taimPlan}:${reading.ezrasNashimGallery}:${reading.lishkasHaEtzLayout}:${reading.beisHaMokedLambsCorner}:${reading.chelGeometry}:${reading.chelStepsWrap}` : '';
   const stone = era === 'bayis_rishon' || era === 'bayis_sheni_ezra' || era === 'bayis_sheni' ? `:${reading.evenHashtiyah}` : '';
-  const mishkanExtra = era === 'mishkan' || era === 'givon' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
+  const mishkanExtra = era === 'mishkan' || era === 'givon' ? `:${reading.mishkanCourtyardMasach}:${reading.mishkanAltarHeight}:${era === 'mishkan' && reading.mishkanTwoAronos}` : era === 'shiloh' ? `:${reading.mishkanAltarHeight}` : '';
   const rishonExtra = era === 'bayis_rishon' ? `:${rishonBroadWall ? 'bw1' : 'bw0'}:${reading.rishonYatziaStairs}:${amahMeters}` : '';
   const key = `${era}:${orientation}${entrance}${plan}${stone}${mishkanExtra}${rishonExtra}`;
   let solids = eraGrounds.get(key);
@@ -2838,8 +2853,13 @@ export class WalkGround {
     } : solid));
   }
 
-  cityFloor(x: number, z: number): number | null {
+  /** The paving of the city at a point, in metres. A road that is more than a step above `feet` is passed by, and does not lift him. */
+  cityFloor(x: number, z: number, feet = Infinity): number | null {
     if (this.presentOnly || !hasChizkiyahuTunnel(this.era)) return null;
+    if (this.era === 'bayis_rishon') {
+      const road = ophelWayFloor(x, z);
+      if (road !== null && road <= feet + STEP * this.amahMeters) return road;
+    }
     const landing = (this.era === 'bayis_sheni' ? pilgrimageFloor(x, z) : null) ?? shiloachLanding(x, z, this.era);
     if (landing !== null || this.era === 'bayis_shlishi' || this.era === 'bayis_sheni') return landing;
     const shelf = earlyBasinHeight(x, z);
@@ -2869,7 +2889,7 @@ export class WalkGround {
       const { foot, drop } = tadiStairs();
       if (d >= 5 && d < foot + 12) return THREE.MathUtils.lerp(-drop, ground, THREE.MathUtils.clamp((d - foot) / 12, 0, 1));
     }
-    const landing = this.cityFloor(wx, wz);
+    const landing = this.cityFloor(wx, wz, height * this.amahMeters);
     return landing === null ? ground : landing / this.amahMeters;
   }
 
@@ -2922,8 +2942,9 @@ export class WalkGround {
       if (d >= 5.5 && d <= tadiStairs().foot + 0.5) return tadiStairs().rise + 1e-6;
     }
     const south = z * this.amahMeters;
-    // The last step, on to the apron at the foot of the stairs, is at the end of the last tread.
-    if (!this.presentOnly && this.era === 'bayis_rishon' && south > this.hillTreads && south < SOUTH_STAIR.to + 1 && Math.abs(this.worldX(x) - SOUTH_STAIR.cross) < SOUTH_STAIR.halfWidth) {
+    // The last step, on to the apron at the foot of the stairs, is at the end of the last tread. One stride before the first riser he
+    // already lifts his foot over it.
+    if (!this.presentOnly && this.era === 'bayis_rishon' && south > this.hillTreads - 0.3 * this.amahMeters && south < SOUTH_STAIR.to + 1 && Math.abs(this.worldX(x) - SOUTH_STAIR.cross) < SOUTH_STAIR.halfWidth) {
       return SOUTH_TREADS.rise / this.amahMeters + 1e-6;
     }
     return STEP;

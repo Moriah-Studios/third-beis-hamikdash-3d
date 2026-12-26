@@ -1076,7 +1076,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       cite('Rabbeinu Chananel on Yoma', '52b', 'Explains the opposite-end openings of the two Amah Traksin curtains in Bayis Sheni.'),
       cite('Ritva on Yoma', '51b–52b', 'Analyzes the doubt over the Amah Traksin thickness and the Kohen Gadol’s path between the curtains.'),
     ],
-    reconciliation: 'The four-amah central gap, tiebacks, ring spacing and cedar supports serve the camera. The historical perutzah openings were at opposite ends. Shmos 26:32 specifies acacia posts. Use the Ma’aseh Choshev Tapestry Weave Shittah to compare Rashi’s opposite-face lion-and-eagle weave with Rambam’s matched-faces reading (rendered with the model’s illustrative lion weave on both faces of the 3D Paroches, following Malbim & Mishneh LaMelech).',
+    reconciliation: 'The four-amah central gap, the tiebacks, the ring spacing and the posts beside the wall are a viewing aid for the future House, and no source gives them. The posts are drawn overlaid with gold, after the four posts of the Mishkan, which were acacia overlaid with gold (Shmos 26:32). The Second Temple had no gap in the middle: its two curtains were folded back (perufah) at opposite ends, the outer one in the south and the inner one in the north (Yoma 5:1), and the models of Ezra’s and Herod’s Temple show them so. Use the Ma’aseh Choshev Tapestry Weave Shittah to compare Rashi’s opposite-face lion-and-eagle weave with Rambam’s matched-faces reading (rendered with the model’s illustrative lion weave on both faces of the 3D Paroches, following Malbim & Mishneh LaMelech).',
   },
   {
     id: 'maaseh_choshev_weave', category: 'materials',
@@ -1430,7 +1430,7 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
       detail('Tzintzenes HaMan · jar alongside', [ex('16:32–34', 'Reserves an omer of manna for later generations.'), bavli('Yoma', '52b', 'Lists the jar among the items hidden with the Ark.')]),
       detail('Mateh Aharon · staff alongside', [cite('Bamidbar', '17:23–25', 'The flowering staff is kept before the testimony.'), bavli('Yoma', '52b', 'Includes the staff among the concealed relics.')]),
     ],
-    reconciliation: 'The restored display combines periods. Contents are inside the closed chest. The jar and staff stand outside, and the exact finishes, poses and display positions are illustrative.',
+    reconciliation: 'The restored display combines periods. Contents are inside the closed chest. The jar and staff stand outside, and the exact finishes, poses and display positions are illustrative. The optional second Aron of the camp (Yerushalmi Shekalim 6:1) is a plain wooden chest, after Devarim 10:1–3. Its stand, size, place and cloth cover are illustrative.',
   },
   {
     id: 'solomon_cheruvim', category: 'vessels', titleEn: 'Solomon’s great Cheruvim', titleHe: 'כרובי שלמה',
@@ -2057,15 +2057,18 @@ export const SOURCE_ENTRIES: readonly SourceEntry[] = [
   {
     id: 'shiloh_doorpost_eli', era: 'shiloh', category: 'architecture',
     titleEn: 'Mezuzas Heichal · Eli at the doorpost of Shiloh', titleHe: 'עלי הכהן ומזוזת ההיכל בשילה',
-    dimension: '369 years at Shiloh', focusAmos: view([-87, 5, 5], [-99, 4, 1], 58),
-    summary: 'Eli sat beside the outer doorpost (outside the inner Sanctuary, reconciling Yoma 25a / Kiddushin 78b) while Channah prayed, and later waited beside the gate for news of the Aron. The story of Shmuel’s call places the Aron in the sanctuary and later describes Shmuel opening its doors.',
+    dimension: '369 years at Shiloh', focusAmos: view([-25, 5, -3.5], [-36, 3, 5.5], 52),
+    summary: 'Eli sat on his seat by the doorpost of the Heichal while Channah prayed. Later he sat on his seat beside the gate and waited for news of the Aron. The Gemara says that only kings of the house of David sit in the Azarah. The model therefore sets one seat outside the court, by the doorpost of its eastern gate. The story of Shmuel’s call places the Aron in the sanctuary and later describes Shmuel opening its doors.',
     citations: [
       cite('Shmuel I', '1:9–13', 'Eli’s seat and Channah’s silent prayer.'),
       cite('Shmuel I', '3:3, 3:15', 'The lamp, the Aron and the doors at daybreak.'),
       cite('Shmuel I', '4:13, 15, 18', 'Aged Eli waits upon his seat beside the road and gate for word of the Aron.'),
       bavli('Zevachim', '118b', 'The reckoning assigns 369 years to Shiloh.'),
+      bavli('Yoma', '25a', 'Only kings of the house of David sit in the Azarah.'),
+      cite('Radak on Shmuel I', '1:9', 'Explains the words as beside the doorposts. He also cites Sages who learn from this verse that a Kohen Gadol may sit in the Azarah.'),
+      cite('Ralbag on Shmuel I', '1:9', 'Eli sat in the Azarah, not in the Heichal, and he was permitted to because he was Kohen Gadol.'),
     ],
-    reconciliation: 'The doorway is attested. Stone jambs and a wood lintel illustrate one possible construction.',
+    reconciliation: 'The place of the seat is a choice made for this model. By the reading of Ralbag, and of the Sages whom Radak cites, Eli sat in the court itself, beside the doorway of the House. The doorway is attested. Stone jambs and a wood lintel illustrate one possible construction.',
   },
   {
     id: 'shiloh_kodashim_kalim', era: 'shiloh', category: 'avodah',

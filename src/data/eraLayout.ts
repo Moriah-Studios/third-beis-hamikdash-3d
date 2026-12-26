@@ -119,6 +119,13 @@ const secondTemplePlan = {
   shulchanZ: -7,
 } as const
 
+/**
+ * The second Aron of the camp (Yerushalmi Shekalim 6:1), shared by its model and its walk blocker. The Yerushalmi gives no stand, size or
+ * place for it: every number here is illustrative. `bier` and `chest` are half length, half width and height. `poles` are half length,
+ * offset from the axis, height above the bier and radius.
+ */
+export const SECOND_ARON = { at: [-12, 0.04, -19], bier: [1.26, 0.82, 0.48], chest: [0.96, 0.58, 1.22], poles: [2.4, 0.68, 0.34, 0.06] } as const
+
 export const ERA_LAYOUT = {
   sacredPoint,
   mishkan: mishkanPlan,

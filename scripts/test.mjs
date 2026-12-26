@@ -10200,9 +10200,9 @@ async function checkPass73(vite) {
       && stSrc.includes('new THREE.CatmullRomCurve3(')
       && stSrc.includes('new THREE.TubeGeometry(oilInitCurve, oilSegs, 0.0085, oilRadial, false)')
       && stSrc.includes('addCleanup(() => oilStreamGeo.dispose());')
-      && stSrc.includes("place('elder_kohen_gadol', -94.5, 0.2, -89.0, 1.4, 'bless', {")
-      && stSrc.includes("place('child_shmuel', -91.8, 1.0, -94.5, 0.2, 'idle', {")
-      && stSrc.includes("place('woman_shiloh', -89.8, 4.4, -94.5, 0.2, 'speak_joy', {")
+      && stSrc.includes("place('pilgrim_biblical', -32.8, 6, -30.2, 5.5, 'bless', eliAtTheGate);")
+      && stSrc.includes("place('child_shmuel', -30.2, 5.5, -32.8, 6, 'idle', {")
+      && stSrc.includes("place('woman_shiloh', -29.2, 3.3, -32.8, 6, 'speak_joy', {")
       && stSrc.includes("replaceExhibits('Bayis Sheni before Herod', 'silver-1', 'silver--1', 'entry-1', 'entry--1', 'music-1-0', 'music-1-1', 'music-1-2', 'music-1-3', 'music--1-0', 'music--1-1', 'music--1-2', 'music--1-3');"),
     'storyStage.ts missing Pass #73 Shimon fire/menorah oil stream, Chanah anti-collinearity, or Chanukah replaceExhibits',
   );
@@ -22664,7 +22664,7 @@ async function checkPass144StoryStagingAndCameras(vite) {
     agrippas_tenufah: 'tenufah (Keilim 1:8)',
   };
   const BEFORE_ERECTION = new Set(['betzalel_gifts', 'betzalel_wisdom']);
-  const SEATED = { payis_ramp_slip: 'he fell and broke his leg (Yoma 22a)' };
+  const SEATED = {};
   // Side chambers, galleries and washing places that the walk colliders treat as solid.
   const SOLID = new Set(['yoshiyahu_lift', 'yoshiyahu_descent', 'katin_twelve_spigots', 'gazis_semicircle', 'gazis_lineage', 'gazis_torah',
     'hakhel_galleries', 'hakhel_relay', 'hakhel_brother', 'hakhel_trumpets', 'hillel_lamps_glow', 'hillel_im_ani_kan', 'hillel_heart_feet',

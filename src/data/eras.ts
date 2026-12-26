@@ -14,6 +14,24 @@ import { ERA_FILM_SECONDS, ERA_LAYOUT, type TempleEraId } from './eraLayout'
 
 export * from './eraLayout'
 
+/**
+ * The slope on the south of the bronze altar in the three early eras, in amos, by the reading of its height. The models, the walk surfaces
+ * and the specs all use it. It starts at the south wall of the altar and falls evenly to the ground of the court. `half` is half of the
+ * width that one can walk on. Its edges are flush: no source gives this ramp a curb.
+ */
+export const EARLY_RAMP = {
+  wall: ERA_LAYOUT.mishkan.altar[2] + 2.5, foot: 0.04,
+  short: { half: 1.4, run: 9, top: 3 },
+  tall: { half: 1.5, run: 18, top: 9 },
+} as const
+
+/**
+ * The middle of the seat of Eli HaKohen at Shiloh, in amos. It stands outside the court, beside the south doorpost of its eastern gate, and faces
+ * the road on the east. The model, the walk surface, the spec, the cameras and every story that seats him use it. He sits `back` behind the middle,
+ * with his feet on the stone base at `foot`.
+ */
+export const SHILOH_ELI_SEAT = { x: ERA_LAYOUT.shiloh.courtyard.x1 + 3.5, z: 6.5, foot: 0.34, back: 0.2 } as const
+
 export interface EraCitation {
   work: string
   ref: string
@@ -301,9 +319,9 @@ const SHILOH: TempleEraSpec = {
     },
     {
       id: 'shiloh-doorpost',
-      en: { label: 'Eli at the doorpost', detail: 'As Channah prayed silently, Eli watched her lips from his seat beside the doorpost of the Heichal.', citation: 'Shmuel I 1:9–13' },
-      he: { label: 'עלי על מזוזת ההיכל', detail: 'חנה דיברה על לבה ועלי הביט בשפתיה ממושבו ליד מזוזת ההיכל.', citation: 'שמואל א׳ א׳:ט׳–י״ג' },
-      cameraAmos: { pos: [-87, 5, 5], target: [shiloh.doorpostX, 4, 1], fov: 58 },
+      en: { label: 'Eli at the doorpost', detail: 'As Channah prayed silently, Eli watched her lips from his seat beside the doorpost of the Heichal. The model sets his seat outside the court, by the doorpost of its gate.', citation: 'Shmuel I 1:9–13' },
+      he: { label: 'עלי על מזוזת ההיכל', detail: 'חנה דיברה על לבה ועלי הביט בשפתיה ממושבו ליד מזוזת ההיכל. בדגם הכיסא עומד מחוץ לחצר, ליד מזוזת השער שלה.', citation: 'שמואל א׳ א׳:ט׳–י״ג' },
+      cameraAmos: { pos: [-25, 5, -3.5], target: [SHILOH_ELI_SEAT.x - 0.5, 3, SHILOH_ELI_SEAT.z - 1], fov: 52 },
     },
     {
       id: 'shiloh-court',
@@ -1114,8 +1132,8 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
       shot(7, [-45, 9, -9], shiloh.altar, 58, 'tamid_morning', true),
       shot(11, [-55, 7, -11], [-61, 2, 0], 56),
       shot(15, [-73, 5, -7], shiloh.kiyor, 50),
-      shot(16, [-84, 5, 7], [shiloh.doorpostX, 4, 2], 53, 'midday', true),
-      shot(22, [-92, 4, 1], [shiloh.doorpostX, 4, 3], 60, 'midday'),
+      shot(16, [-20, 6, -6], [SHILOH_ELI_SEAT.x, 3, SHILOH_ELI_SEAT.z - 2], 53, 'midday', true),
+      shot(22, [-26, 4.4, 0], [SHILOH_ELI_SEAT.x, 2.6, SHILOH_ELI_SEAT.z - 0.5], 50, 'midday'),
       shot(23, [-89, 11, 19], [-107, 6, 4], 55, 'midday', true),
       shot(27, [-104, 16, 23], [-114, 7, 4], 56, 'midday'),
       shot(30, [-117, 19, 16], [-117, 9, 1], 56, 'midday'),
@@ -1133,8 +1151,8 @@ export const ERA_FILMS: Readonly<Record<FilmEra, EraFilmSpec>> = {
         caption('The altar and copper Kiyor', 'Rabbi Nasan describes a bronze altar filled with stones.', 'Shown at 5 × 5 × 3 amos', 'Zevachim 61b · Shemos 27:1, 30:18'),
         caption('המזבח וכיור הנחושת', 'רבי נתן מתאר מזבח נחושת חלול ומלא אבנים.', 'בדגם 5 על 5 על 3 אמות', 'זבחים ס״א ע״ב · שמות כ״ז:א׳, ל׳:י״ח')),
       chapter('shiloh-eli', 16, 23,
-        caption('Eli at the doorpost', 'Channah’s lips moved as she prayed in silence.', 'Entrance to the Heichal', 'Shmuel I 1:9–13'),
-        caption('עלי על מזוזת ההיכל', 'שפתיה של חנה נעו בתפילה וקולה לא נשמע.', 'פתח ההיכל', 'שמואל א׳ א׳:ט׳–י״ג')),
+        caption('Eli at the doorpost', 'Channah’s lips moved as she prayed in silence.', 'The seat is shown by the gate of the court', 'Shmuel I 1:9–13'),
+        caption('עלי על מזוזת ההיכל', 'שפתיה של חנה נעו בתפילה וקולה לא נשמע.', 'בדגם הכיסא ליד שער החצר', 'שמואל א׳ א׳:ט׳–י״ג')),
       chapter('shiloh-canopy', 23, 31,
         caption('A house beneath curtains', 'Woven cloth and goat hair stretch across the stone walls without a ceiling.', '30 × 10 amos in the model', 'Zevachim 118a · Beis HaBechirah 1:2'),
         caption('בית מתחת ליריעות', 'יריעות המשכן ויריעות העזים פרוסות על כתלי האבן ללא תקרה.', 'בדגם 30 על 10 אמות', 'זבחים קי״ח ע״א · בית הבחירה א׳:ב׳')),
@@ -1434,7 +1452,7 @@ const ERA_ZONE_HIGHLIGHTS: Record<TempleEraId, Record<Exclude<SanctuaryZone, 'ov
   shiloh: {
     devir: 'shiloh-aron',
     heichal: 'shiloh-vessels',
-    ulam: 'shiloh-doorpost',
+    ulam: { pos: [-87, 5, 5], target: [shiloh.doorpostX, 4, 1], fov: 58 },
     kiyor: 'shiloh-court',
     altar_azarah: 'shiloh-court',
     outer_court: 'shiloh-walls',

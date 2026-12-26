@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON } from '../data/dimensions';
-import { ERA_LAYOUT } from '../data/eras';
+import { ERA_LAYOUT, SHILOH_ELI_SEAT } from '../data/eras';
 import type { BilingualText } from '../data/playthroughs';
 import { createVolumePlume } from '../materials/volumePlume';
 import { createFresnelGlowMaterial, createStoryFireColumnMaterial } from './storyStage';
@@ -122,7 +122,9 @@ class Stage {
     const dress = dressOverride ?? (role === 'kohen_white' ? 'kohen_gadol_lavan' : role === 'king_shlomo' ? 'king_shlomo'
       : role === 'pilgrim_herodian' ? 'civilian_ezra' : 'civilian_rishon');
     const bank = this.humans ??= this.own(getSharedHumanAssetBank());
-    const set = bank.getDressSet(dress, true, 'grey');
+    // A man who sits needs the garment that is cut for sitting, with his knees bent under it.
+    const seated = String(rig.root.userData.storyActor?.action).startsWith('seated');
+    const set = bank.getDressSet(dress, true, 'grey', seated);
     for (const part of rig.root.children) {
       if (!(part instanceof THREE.SkinnedMesh)) continue;
       if (part.name === 'proc-head-cloth') {
@@ -1751,6 +1753,17 @@ function sunbeams(s: Stage, point: XYZ, height: number, concentric = false,
   return shafts;
 }
 
+/**
+ * Eli on his seat outside the gate, in a plain tunic and mantle. The garments of the service are not worn outside the Mikdash (Yoma 69a),
+ * and the sash is worn only for the service (Rambam, Klei HaMikdash 8:11-12).
+ */
+function eliOnHisSeat(s: Stage) {
+  const seat = SHILOH_ELI_SEAT;
+  return s.host.spawnActor('pilgrim_biblical', seat.x - seat.back, seat.z, seat.x + 6, seat.z, 'seated_watch', {
+    fixedY: seat.foot, elder: true, dress: 'civilian_shiloh', label: label('Eli HaKohen', 'עלי הכהן'),
+  });
+}
+
 function shmuel(s: Stage, id: string) {
   const name = label('Shmuel', 'שמואל');
   s.replaceFixed('Mishkan Shiloh', 'blessing--1', 'blessing-1', 'wash-east', 'wash-south');
@@ -1766,43 +1779,55 @@ function shmuel(s: Stage, id: string) {
   // Night scenes: suppress all daytime sanctuary/courtyard workers.
   s.replaceFixed('Mishkan Shiloh', 'usher--1', 'usher-1', 'lights', 'bread',
     'kohen_gadol_bigdei_zahav_incense_offering', 'watch-fire', 'ramp-0', 'ramp-1', 'service-1', 'embers');
+  // Shmuel sleeps outside the wall of the court, in the camp of the Levi'im, for no one lies down in the Azarah (Kiddushin 78b; Radak 3:3). He and
+  // his mat lie from south to north, and not between east and west (Beis HaBechirah 7:9). A low wall stands between him and the court.
+  // The place is south of the gate, clear of the camp fire and of the two torch guards who stand at z = ±9.4.
+  const bed = { x: -33, z: 14.5, yaw: east };
   const calls = id === 'shmuel_three_calls';
-  const boy = s.actor('child_shmuel', calls ? -90.5 : -94.5, calls ? shilohCourt : shilohCourt + 0.075 / AMAH,
-    calls ? -1.5 : -11.0, calls ? -95.0 : -124, calls ? 5.0 : 0, calls ? 'walk' : 'idle', name,
-    calls ? [-92.5, 3.2] : undefined, calls ? 2.8 : undefined, 1.55);
+  const lies = id === 'shmuel_lamp';
+  const boy = calls ? s.actor('child_shmuel', -28.5, sand, 12.5, -35, 6.5, 'walk', name, [-31.6, 6.8], 3.6, 1.55)
+    : s.actor('child_shmuel', lies ? bed.x : bed.x + 1.7, lies ? sand + 0.075 / AMAH : sand, bed.z, -124, 0, 'idle', name, undefined, undefined, 1.55);
   boy.root.scale.setScalar(0.78);
   const p = new Parts();
-  if (calls) {
-    // Night: Eli wears plain white linen (kohen_gadol_lavan via s.elder), squared east cleanly inside armrests; head turns to Shmuel.
-    const eli = s.actor('kohen_white', -95.42, 0.34, 5.15, -89.0, 5.15, 'seated_watch', label('Eli HaKohen', 'עלי הכהן'));
-    s.elder(eli, 'kohen_white');
-    oilLamp(s, -93.1, 6.8, shilohCourt);
-    s.frames.push((t, time) => {
-      eli.head.rotation.y = 0.55 * smoothstep(time, 0, 1.2);
-      const arrived = smoothstep(time, 2.8, 3.4);
-      boy.torso.rotation.x = 0.14 * arrived;
-      boy.rightArm.rotation.x = arrived * (-0.55 + 0.06 * sin(t * 2.4));
-      boy.rightForearm.rotation.x = arrived * -0.65;
-    });
-    return;
-  }
-  // Low open-front Levite alcove threshold separating sleeping area (Ezras Levi'im) from Azarah (Kiddushin 78b; Radak 3:3).
   const reeds = s.surface(0xd5af69);
   for (let i = 0; i < 48; i++) {
     p.add(reeds, new THREE.CylinderGeometry(0.016, 0.016, 0.68, 8).rotateX(east), (i - 23.5) * 0.032, 0.016, 0);
   }
   for (const sign of sides) p.box(s.m.wood, [1.54, 0.012, 0.027], [0, 0.029, sign * 0.26]);
-  s.put(p.finish(s, 'Bound reed mat'), -94.5, shilohCourt, -11.0);
+  s.put(p.finish(s, 'Bound reed mat'), bed.x, sand, bed.z, bed.yaw);
+  // Two low walls of fieldstones, laid dry in three courses.
   const alcove = new Parts();
-  const stone = s.surface(0xb9ad99);
-  alcove.box(stone, [4.2 * AMAH, 1.0 * AMAH, 0.32 * AMAH], [0, 0.5 * AMAH, -1.65 * AMAH]);
-  alcove.box(stone, [0.32 * AMAH, 1.0 * AMAH, 2.4 * AMAH], [-2.1 * AMAH, 0.5 * AMAH, -0.5 * AMAH]);
-  s.put(alcove.finish(s, 'Ezras Leviim low threshold alcove'), -94.5, shilohCourt, -11.0);
-  oilLamp(s, -95.8, -8.8, shilohCourt);
+  const stones = [s.surface(0xd9cdb6), s.surface(0xcfc2a9)];
+  const course = (length: number, place: (at: number, size: number, out: number) => [XYZ, XYZ]) => {
+    for (let row = 0; row < 3; row++) for (let at = -length / 2, i = row; at < length / 2 - 0.05; i++) {
+      const size = Math.min([0.62, 0.86, 0.5, 0.74][i % 4]!, length / 2 - at);
+      const [box, middle] = place(at + size / 2, size - 0.03, 0.02 * (i % 3));
+      const high = 1 / 3 - 0.02;
+      alcove.box(stones[(i + row) % 2]!, [box[0] * AMAH, high * AMAH, box[2] * AMAH], [middle[0] * AMAH, (row / 3 + high / 2) * AMAH, middle[2] * AMAH]);
+      at += size;
+    }
+  };
+  course(4.2, (at, size, out) => [[size, 0, 0.32 + out], [at, 0, -1.65]]);
+  course(2.4, (at, size, out) => [[0.32 + out, 0, size], [-2.1, 0, at - 0.29]]);
+  s.put(alcove.finish(s, 'Ezras Leviim low threshold alcove'), bed.x, sand, bed.z, bed.yaw);
+  oilLamp(s, bed.x + 2.1, bed.z + 1.6);
   buildCloudGlow(s, [-99, 2.8, 0], [1.2, 1.7, 1.3], 0xffb64e);
-  if (id === 'shmuel_lamp') {
-    // Respectfully resting on the mat.
-    boy.root.rotation.set(0, east, 0);
+  if (calls) {
+    // Squared east cleanly inside the armrests. His head turns to Shmuel.
+    const seat = SHILOH_ELI_SEAT;
+    const eli = eliOnHisSeat(s);
+    oilLamp(s, seat.x + 1.9, seat.z - 1.7);
+    s.frames.push((t, time) => {
+      // He looks to the boy as he sets out, and follows him until he stands almost straight before the seat.
+      eli.head.rotation.y = -0.55 * smoothstep(time, 0, 1.2) + 0.48 * smoothstep(time, 1.2, 3.6);
+      const arrived = smoothstep(time, 3.6, 4.2);
+      boy.torso.rotation.x = 0.14 * arrived;
+      boy.rightArm.rotation.x = arrived * (-0.55 + 0.06 * sin(t * 2.4));
+      boy.rightForearm.rotation.x = arrived * -0.65;
+    });
+  } else if (lies) {
+    // Respectfully resting on the mat, his head to the south.
+    boy.root.rotation.set(0, east + bed.yaw, 0);
     s.frames.push(t => {
       boy.torso.position.y = 0.14;
       boy.torso.rotation.x = -east;
@@ -1812,9 +1837,8 @@ function shmuel(s: Stage, id: string) {
     });
   } else {
     // Midnight call: muted vertical night radiance (no daytime slanted sunbeams).
-    sunbeams(s, [-94.5, shilohCourt, -11.0], 7, true, 'widen');
-    buildCloudGlow(s, [-94.5, 2.6, -11.0], [1.2, 2.4, 1.2], 0xffe8ba, 0.14);
-    boy.root.position.y = shilohCourt * AMAH;
+    sunbeams(s, [bed.x + 1.7, sand, bed.z], 7, true, 'widen');
+    buildCloudGlow(s, [bed.x + 1.7, 2.6, bed.z], [1.2, 2.4, 1.2], 0xffe8ba, 0.14);
     s.frames.push(() => { boy.head.rotation.x = -0.10; });
   }
 }
@@ -2455,23 +2479,6 @@ function coveredAron(s: Stage) {
   });
 }
 
-function buildGateChair(s: Stage) {
-  const p = new Parts();
-  const ashlar = s.surface(0xb9ad99);
-  const cedar = s.m.wood;
-  const wool = s.surface(0x6e4a35);
-  p.box(ashlar, [2.6 * AMAH, 0.30 * AMAH, 2.3 * AMAH], [0.2 * AMAH, 0.15 * AMAH, 0]);
-  p.box(ashlar, [1.5 * AMAH, 0.78 * AMAH, 1.6 * AMAH], [-0.1 * AMAH, 0.69 * AMAH, 0]);
-  p.box(cedar, [1.65 * AMAH, 0.16 * AMAH, 1.76 * AMAH], [-0.075 * AMAH, 1.16 * AMAH, 0]);
-  p.box(cedar, [0.2 * AMAH, 2.02 * AMAH, 1.6 * AMAH], [-0.85 * AMAH, 2.25 * AMAH, 0]);
-  p.box(wool, [1.36 * AMAH, 0.12 * AMAH, 1.44 * AMAH], [-0.02 * AMAH, 1.30 * AMAH, 0]);
-  for (const sign of sides) {
-    p.box(cedar, [1.6 * AMAH, 0.14 * AMAH, 0.28 * AMAH], [-0.05 * AMAH, 2.03 * AMAH, sign * 0.86 * AMAH]);
-    p.box(cedar, [0.2 * AMAH, 0.72 * AMAH, 0.2 * AMAH], [0.55 * AMAH, 1.60 * AMAH, sign * 0.86 * AMAH]);
-  }
-  return p.finish(s, 'Gate seat of Eli HaKohen');
-}
-
 function shilohCapture(s: Stage, id: string) {
   // Always hide the duplicate Aron inside Devir and the ambient Kohen Gadol / Birkas Kohanim / gate ushers.
   s.replaceFixed('Mishkan Shiloh', 'copy: Aron HaBris', 'copy: Aron poles',
@@ -2484,27 +2491,27 @@ function shilohCapture(s: Stage, id: string) {
       'watch-fire', 'ramp-0', 'ramp-1', 'service-1', 'embers');
   }
   if (quiet) s.replaceFixed('Mishkan Shiloh', 'altar-fire');
-  // Shmuel I 4:13, 4:18: Eli waits on his seat beside the road outside the east gate (-36.5, 5.5).
-  s.put(buildGateChair(s), -36.5, shilohCourt, 5.5);
+  // Shmuel I 4:13, 4:18: Eli waits on his seat beside the road, outside the east gate. The model draws the seat.
+  const seat = SHILOH_ELI_SEAT;
   if (quiet) {
-    oilLamp(s, -35.0, 7.2, shilohCourt);
+    oilLamp(s, seat.x + 1.9, seat.z - 1.7);
   } else {
-    const eli = s.actor('elder_kohen_gadol', -36.67, shilohCourt + 0.30, 5.5, -26, 5.5, 'seated_watch', label('Eli HaKohen', 'עלי הכהן'));
+    const eli = eliOnHisSeat(s);
     s.frames.push((t, time) => {
       if (news) {
         const fall = smoothstep(time, 5.5, 7.6);
         eli.head.rotation.y = 0;
         eli.torso.rotation.x = lerp(0, -1.25, fall);
         eli.torso.position.y = lerp(0.54, 0.28, fall);
-        eli.root.position.z = (5.5 + 0.85 * fall) * AMAH; // clear backrest sideways
+        eli.root.position.z = (seat.z + 0.85 * fall) * AMAH; // clear backrest sideways
       } else {
         eli.torso.rotation.z = 0.018 * sin(5 * t);
       }
     });
   }
   if (news) {
-    const runner = s.actor('pilgrim_biblical', -24, shilohCourt, 5.5, -36.5, 5.5, 'walk',
-      label('Benjamite Runner', 'איש בנימין'), [-33.0, 5.5], 2.8, undefined, 'civilian_shiloh');
+    const runner = s.actor('pilgrim_biblical', -24, shilohCourt, seat.z, seat.x, seat.z, 'walk',
+      label('Benjamite Runner', 'איש בנימין'), [seat.x + 3.5, seat.z], 2.8, undefined, 'civilian_shiloh');
     travelMantle(s, runner, false);
     // Earth on his head (Shmuel I 4:12).
     const earth = s.surface(0x70553d);
@@ -2519,8 +2526,8 @@ function shilohCapture(s: Stage, id: string) {
   for (let i = 0; i < (quiet ? 6 : 4); i++) {
     const x = -30.5 + (i % 3) * 2.8;
     const z = i < 3 ? 2.0 : 9.4 + (i % 2) * 1.6;
-    const watcher = civilian(s, 'civilian_shiloh', [x, shilohCourt, z], quiet ? -36.5 : news ? -34 : -20,
-      quiet || news ? 5.5 : 4.0, news ? 'daven' : 'idle');
+    const watcher = civilian(s, 'civilian_shiloh', [x, shilohCourt, z], quiet ? seat.x : news ? -34 : -20,
+      quiet || news ? seat.z : 4.0, news ? 'daven' : 'idle');
     if (quiet) s.frames.push(() => { watcher.head.rotation.x = 0.36; });
   }
 }

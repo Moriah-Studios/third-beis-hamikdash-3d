@@ -247,7 +247,7 @@ const RAW_INDEX: readonly IndexRow[] = [
   ["givon_empty_devir","architecture","גבעון · קודש הקודשים הריק","Givon · The empty Kodesh HaKodashim",3,0,"givon","",[-120.3,3.6,0.7,-126,2.7,-1,73]],
   ["givon_tzadok_and_musicians","avodah","גבעון · צדוק והמשוררים","Givon · Tzadok and the musicians",2,0,"givon","",[-55,5,-14,-47,2,-14,60]],
   ["shiloh_stone_walls_curtains","materials","משכן שילה · בית אבנים ויריעות","Mishkan Shiloh · stone walls and Yeri’os",4,2,"shiloh","",[-88,17,27,-113,6,3,53]],
-  ["shiloh_doorpost_eli","architecture","עלי הכהן ומזוזת ההיכל בשילה","Mezuzas Heichal · Eli at the doorpost of Shiloh",3,0,"shiloh","",[-87,5,5,-99,4,1,58]],
+  ["shiloh_doorpost_eli","architecture","עלי הכהן ומזוזת ההיכל בשילה","Mezuzas Heichal · Eli at the doorpost of Shiloh",7,0,"shiloh","",[-25,5,-3.5,-36,3,5.5,52]],
   ["shiloh_kodashim_kalim","avodah","חצר שילה · קודשים קלים בכל הרואה","Shiloh’s courtyard · Kodashim Kalim within sight",4,0,"shiloh","",[-28,24,-35,-80,0,0,59]],
   ["rishon_sanctuary_yatzia","architecture","בית שלמה המלך והיציע","Shlomo’s House · Ulam and Yatzi’a",5,0,"bayis_rishon","",[-42,39,-59,-92,13,-11,55]],
   ["rishon_ten_menoros_shulchanos","vessels","עשר מנורות זהב ועשרה שולחנות","Ten golden Menoros and ten Shulchanos",3,0,"bayis_rishon","",[-76,7,0,-98,2,0,55]],
