@@ -526,6 +526,21 @@ if (part === 'stories') {
     });
   }
 
+  await check('in `shmuel_three_calls` Eli keeps his eyes on the boy, on the way and when he has come', () => {
+    const notes = [];
+    for (const time of [1.3, 2.4, 4, 8, 11]) {
+      const actors = play('shiloh', 'shmuel_three_calls', time);
+      let skull;
+      ofRole(actors, 'kohen_white')[0].traverse((mesh) => { if (mesh.isSkinnedMesh) skull ??= mesh.skeleton.bones[2]; });
+      const from = skull.localToWorld(new THREE.Vector3()), looks = skull.localToWorld(new THREE.Vector3(0, 0, 1)).sub(from).setY(0);
+      const boy = bodyOf(ofRole(actors, 'child_shmuel')[0]).head.multiplyScalar(AMAH).sub(from).setY(0);
+      const off = THREE.MathUtils.radToDeg(looks.angleTo(boy));
+      assert.ok(off < 12, `${time} s: he looks ${off.toFixed(0)} degrees past the boy`);
+      notes.push(off.toFixed(0));
+    }
+    return `${notes.join(', ')} degrees off`;
+  });
+
   await check('nobody sits or lies in the court of Shiloh in the scenes of Chanah and Shmuel', () => {
     const count = { stands: 0, sits: 0, lies: 0 };
     for (const scene of ['chanah_doorpost', 'chanah_blessing', 'shmuel_lamp', 'shmuel_three_calls', 'shmuel_hineni']) for (const time of [1, 6]) for (const actor of play('shiloh', scene, time)) {

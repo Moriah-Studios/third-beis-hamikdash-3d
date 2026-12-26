@@ -1808,7 +1808,8 @@ function shmuel(s: Stage, id: string) {
     s.elder(eli, 'kohen_white');
     oilLamp(s, seat.x + 1.9, seat.z - 1.7);
     s.frames.push((t, time) => {
-      eli.head.rotation.y = -0.55 * smoothstep(time, 0, 1.2);
+      // He looks to the boy as he sets out, and follows him until he stands almost straight before the seat.
+      eli.head.rotation.y = -0.55 * smoothstep(time, 0, 1.2) + 0.48 * smoothstep(time, 1.2, 3.6);
       const arrived = smoothstep(time, 3.6, 4.2);
       boy.torso.rotation.x = 0.14 * arrived;
       boy.rightArm.rotation.x = arrived * (-0.55 + 0.06 * sin(t * 2.4));
