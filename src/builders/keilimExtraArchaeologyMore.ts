@@ -579,8 +579,8 @@ function buildCopperMirror(b: ArchaeologyBuild): Layout {
 
 function buildQeiyafaShrine(b: ArchaeologyBuild): Layout {
   const stone = b.stone(0xe2d6be, 0.86);
-  const shaded = b.stone(0xb7a88b, 0.92);
-  const ground = b.stone(0x857659, 0.94);
+  const shaded = b.stone(0xd6c8ac, 0.92);
+  const ground = b.stone(0xd2c3a5, 0.94);
   const darkRecess = b.stone(0x3a3228, 0.96);
   const plinthMat = b.stone(0x33353b, 0.9);
   const y0 = 0.06;
@@ -609,7 +609,7 @@ function buildQeiyafaShrine(b: ArchaeologyBuild): Layout {
     label('Melachim I 6:31 · Archaeological Context', 'מלכים א׳ ו׳, ל״א · הקשר ארכאולוגי'), [0, 0.09, 0.18]));
   // The wall face and the three frames behind it: each is an arch of stone, open at the foot.
   // Each frame is a shade darker than the one around it, as less light reaches it.
-  const depths = [stone, b.stone(0xd6c9ae, 0.88), b.stone(0xc8bba0, 0.9), b.stone(0xbaac91, 0.92)] as const;
+  const depths = [stone, b.stone(0xdccfb4, 0.88), b.stone(0xd6c8ac, 0.9), b.stone(0xd2c3a4, 0.92)] as const;
   for (const i of [0, 1, 2, 3] as const) {
     const [half, top] = [0.08 - i * 0.01, 0.23 - i * 0.01];
     const outer = i === 0 ? W / 2 - 0.005 : half + 0.014;
@@ -784,7 +784,7 @@ function buildShilohPomegranate(b: ArchaeologyBuild): Layout {
 
   const plinth = b.part(partInfo('display_plinth',
     label('Brass Frame, Modern Cord & 1 cm Bar', 'מסגרת פליז, חוט חדש וסרגל של ס״מ אחד'), label('Studio mount', 'מעמד הסטודיו'),
-    label('A brass frame and a modern cord show how the pendant hung. The small bar is one centimetre at the scale of the find.', 'מסגרת פליז וחוט חדש מראים כיצד נתלה התליון. הסרגל הקטן הוא סנטימטר אחד בקנה המידה של הממצא.'), displayAid, [0, 0, 0]));
+    label('A brass frame and a modern cord show how the pendant hung. The small bar is one centimetre at the scale of the find.', 'מסגרת פליז וחוט חדש מראים כיצד נתלה התליון. הסרגל הקטן הוא סנטימטר אחד בקנה המידה של הממצא.'), displayAid, [-0.34, 0, 0]));
   mesh(plinth, mount, ashlar([0.42, 0.045, 0.3], 0.008, 0, 0, 2), [0, 0.0225, 0]);
   const bar = 0.475;
   for (const x of [-0.17, 0.17]) rod(plinth, brass, [x, 0.045, -0.02], [x, bar, -0.02], 0.006, 0.006, 10);
@@ -835,7 +835,7 @@ function buildShilohPithos(b: ArchaeologyBuild): Layout {
     label('Inner Storage Cavity (Grain / Oil)', 'חלל האגירה הפנימי (דגן ושמן)'),
     label('Thick handmade wall · illustrative fill', 'דופן עבה · מילוי להמחשה'),
     label('Shows the dry grain and oil level stored inside the perimeter storeroom pithoi uncovered across Tel Shiloh Areas C and D.', 'ממחיש את תכולת הדגן והשמן שאוחסנו בפיטסים שנחשפו במחסני ההיקף של תל שילה.'),
-    label('Tel Shiloh Area C/D Storerooms', 'מחסני תל שילה שטחים ג׳ וד׳'), [0, 0.34, 0]));
+    label('Tel Shiloh Area C/D Storerooms', 'מחסני תל שילה שטחים ג׳ וד׳'), [0, 1.14, 0]));
   const gProf = [
     new THREE.Vector2(0, 0.04), new THREE.Vector2(0.145, 0.11),
     new THREE.Vector2(0.195, 0.34), new THREE.Vector2(0.192, 0.54), new THREE.Vector2(0, 0.56),
@@ -1040,7 +1040,7 @@ function buildPalmetteCapital(b: ArchaeologyBuild): Layout {
     label('Twin Volutes & Triangle, on Both Faces', 'צמד לוליינים ומשולש בשני הצדדים'),
     label('Carved relief, front and back', 'תבליט מגולף, מלפנים ומאחור'),
     label('Two scrolls rise beside a central triangle and curl outward, which recalls the crown of a date palm (timorah). Both faces are carved alike, so the capital could be seen from two sides.', 'שני לוליינים עולים משני צדי משולש מרכזי ומסתלסלים כלפי חוץ, בצורה המזכירה צמרת של דקל (תימורה). שני הצדדים מגולפים באותה צורה, ולכן נראתה הכותרת משני עבריה.'),
-    label('Melachim I 6:29 · Armon HaNatziv', 'מלכים א׳ ו׳, כ״ט · ארמון הנציב'), [0, 0.08, 0.18]));
+    label('Melachim I 6:29 · Armon HaNatziv', 'מלכים א׳ ו׳, כ״ט · ארמון הנציב'), [0, 0.14, -0.06]));
   const wall = D / 2 - relief;
   for (const side of [0, Math.PI]) {
     const carved = at(volutes, [0, y0, 0]);
@@ -1475,7 +1475,7 @@ function buildRevoltShekels(b: ArchaeologyBuild): Layout {
 
   const plinth = b.part(partInfo('display_plinth',
     label('Stepped Coin Stand', 'מעמד מדורג למטבעות'), label('Studio mount', 'מעמד הסטודיו'),
-    label('Two copies of each coin, so that both sides can be seen together. Year 1 is above and Year 3 is below.', 'שני עותקים של כל מטבע, כדי שאפשר יהיה לראות את שני צדיו יחד. שנה א׳ למעלה ושנה ג׳ למטה.'), displayAid, [0, 0, 0]));
+    label('Two copies of each coin, so that both sides can be seen together. Year 1 is above and Year 3 is below.', 'שני עותקים של כל מטבע, כדי שאפשר יהיה לראות את שני צדיו יחד. שנה א׳ למעלה ושנה ג׳ למטה.'), displayAid, [0.845, 0, 0]));
   mesh(plinth, slate, ashlar([0.74, 0.048, 0.34], 0.009, 0, 0, 2), [0, 0.024, 0]);
   mesh(plinth, slate, ashlar([0.74, 0.345, 0.09], 0.009, 0, 0, 2), [0, 0.048 + 0.1725, -0.08]);
   for (const x of [-0.17, 0.17]) {
@@ -1615,7 +1615,7 @@ function buildSundial(b: ArchaeologyBuild): Layout {
     label('Hollow Dial with Hour Lines', 'חלל השעון וקווי השעות'),
     label('11 lines · day of twelve hours', '11 קווים · יום בן שתים־עשרה שעות'),
     label('Eleven cut lines divide the daylight into twelve hours, which grow longer in summer and shorter in winter. The lines here were calculated for Jerusalem, as the real dial was.', 'אחד־עשר קווים חרוטים מחלקים את אור היום לשתים־עשרה שעות, המתארכות בקיץ ומתקצרות בחורף. הקווים כאן חושבו לפי קו הרוחב של ירושלים, שלפיו נעשה גם השעון המקורי.'),
-    source, [0, 0.16, 0.12]));
+    source, [0, 0.44, 0.12]));
   const lines = new Carving(512, 512);
   for (const line of sundialHourLines()) {
     lines.path(line.map((way): Point2 => {
@@ -1773,7 +1773,7 @@ function buildGivonHandle(b: ArchaeologyBuild): Layout {
   const ends = b.part(partInfo('broken_ends', label('Fractured pottery', 'שברי החרס'), label('Comparative scale', 'קנה מידה להשוואה'),
     label('The length and width follow Penn 60-13-65, another handle from the pool fill. The broken edges, thickness and curvature are illustrative.',
       'האורך והרוחב על פי ידית אחרת ממילוי הבריכה, 60-13-65 במוזיאון פן. השברים, העובי והקימור להמחשה.'),
-    label('Penn Museum · 60-13-65', 'מוזיאון פן · 60-13-65'), [0, 0.1, -0.08]));
+    label('Penn Museum · 60-13-65', 'מוזיאון פן · 60-13-65'), [0, 0.1, 0]));
   const [along, around] = [48, 64];
   const pos: number[] = [], uv: number[] = [], indices: number[] = [];
   const section = (u: number, v: number) => {
@@ -1858,7 +1858,7 @@ function buildSimonOssuary(b: ArchaeologyBuild): Layout {
   }
   const lid = b.part(partInfo('flat_lid', label('Flat sliding lid', 'מכסה שטוח מחליק'), label('Limestone', 'אבן גיר'),
     label('The lid slides lengthwise between the two raised walls. Open the exploded view to see inside.',
-      'המכסה מחליק לאורך התיבה בין שתי הדפנות המוגבהות. בתצוגת הפירוק אפשר לראות את חלל התיבה.'), meta.citation, [0.22, 0.06, 0]));
+      'המכסה מחליק לאורך התיבה בין שתי הדפנות המוגבהות. בתצוגת הפירוק אפשר לראות את חלל התיבה.'), meta.citation, [0.22, 0.10, 0]));
   mesh(lid, stone, ashlar([w - 0.003, lidH + 0.0005, d - 2 * wall - 0.005], 0.005, 0.0008, 109, 3), [0, sill + lidH / 2 - 0.00025, 0]);
   const long = b.part(partInfo('long_inscription', label('Long side · one line', 'הדופן הארוכה · שורה אחת'),
     label('23 cm · letters 1–2 cm high', '23 ס״מ · גובה האותיות 1–2 ס״מ'),
@@ -1964,7 +1964,7 @@ function buildTheodotus(b: ArchaeologyBuild): Layout {
       'הכתובת נפתחת בשם תיאודוטוס בן וטנוס. בסוף השורה החמישית נוספה יו״ד יוונית קטנה מעל האלפא. הרווחים מציינים פגיעות באבן. שורות שש עד שמונה מתארות את צורכי האורחים.'), meta.citation, [0, 0.065, 0.15]));
   const [w, h, innerW, innerH] = [0.75, 0.41, 0.63, 0.31];
   const middle = seat + h / 2;
-  const stone = b.stone(0xcbb897, 0.9);
+  const stone = b.stone(0xd6c6a8, 0.9);
   mesh(frame, stone, ashlar([w - 0.002, h - 0.002, 0.064], 0.006, 0.0025, 179, 3), [0, middle, -0.011]);
   const rim = stoneRim(w, h, innerW, innerH, 0.024, 0.004);
   weather(rim, 0.0026, 19, 186);

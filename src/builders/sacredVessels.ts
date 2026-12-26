@@ -749,7 +749,8 @@ export function poleRings(g: Group, gold: Mat, x: number, y: number, z: number, 
   for (const s of sides) {
     for (const end of sides) {
       ring(g, gold, [end * x, y, s * z], radius * 1.48, radius * 0.39, 'x');
-      oval(g, gold, [end * x, y, s * (z - radius * 1.65)], [radius * 1.2, radius * 1.4, radius]);
+      // Keep the cast mounting boss seated flush in the outer gold wall (strictly outside inner acacia/gold shells).
+      oval(g, gold, [end * x, y, s * (z - radius * 1.34)], [radius * 1.2, radius * 1.4, radius * 0.36]);
       taba(g, gold, [end * x, y, s * (z - radius * 1.4)], 'z', s, radius);
       poleSleeve(g, gold, [end * x, y, s * z], radius);
     }
@@ -761,7 +762,7 @@ export function aronShortRings(g: Group, gold: Mat, sideX: number, y: number, z:
   for (const s of sides) {
     for (const end of sides) {
       ring(g, gold, [s * sideX, y, end * z], radius * 1.48, radius * 0.39, 'z');
-      oval(g, gold, [s * (sideX - radius * 1.65), y, end * z], [radius, radius * 1.4, radius * 1.2]);
+      oval(g, gold, [s * (sideX - radius * 1.34), y, end * z], [radius * 0.36, radius * 1.4, radius * 1.2]);
       taba(g, gold, [s * (sideX - radius * 1.4), y, end * z], 'x', s, radius);
       poleSleeve(g, gold, [s * sideX, y, end * z], radius, 'z');
     }
@@ -3954,8 +3955,8 @@ export function altarHorn(horn: Group, gold: Mat, size: Vec3, r: number) {
  * The beaten plate of the hearth, with the Zer of the top about it. The rim is rolled over a bead and sinks in two steps to the
  * bed of the coals, which lies at -0.016 (the coals sit on it). `g` is centred on the top of the altar and one amah wide.
  */
-export function hearthPlate(g: Group, gold: Mat) {
-  frame(g, gold, -0.024, 1, 1, 0.054, 0.092);
+export function hearthPlate(g: Group, gold: Mat, includeOuterFrame = true) {
+  if (includeOuterFrame) frame(g, gold, -0.024, 1, 1, 0.054, 0.092);
   turned(
     g,
     gold,
@@ -4158,7 +4159,7 @@ function altarWhitewashMaterial(m: MaterialLibrary): THREE.MeshStandardMaterial 
 }
 
 const sootBeds = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
-/** The whitewash of the altar, darkened where the fires burn. */
+/** The whitewash of the altar, linked at bright luminance (>= 0.55) with spatial vertex-color soot darkening where the fires burn. */
 export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   let bed = sootBeds.get(lime);
   if (!bed) {
@@ -4168,11 +4169,96 @@ export function sootBed(lime: THREE.MeshStandardMaterial): THREE.MeshStandardMat
     bed.customProgramCacheKey = lime.customProgramCacheKey;
     bed.userData = { ...lime.userData };
     delete bed.userData.altarWhitewash;
-    bed.color.multiplyScalar(0.46);
+    bed.color.copy(lime.color).multiplyScalar(0.88);
+    bed.vertexColors = true;
+    bed.polygonOffset = true;
+    bed.polygonOffsetFactor = -1;
+    bed.polygonOffsetUnits = -1;
     bed.defines = { ...bed.defines, TB_NO_POINT_LIGHTS: '' };
     sootBeds.set(lime, bed);
   }
   return bed;
+}
+
+const shitinVaultStones = new WeakMap<MaterialLibrary, THREE.MeshStandardMaterial>();
+/** Linked Jerusalem limestone finish for the subterranean Shitin cavity (linear luminance >= 0.55, matte roughness). */
+function shitinVaultStone(m: MaterialLibrary): THREE.MeshStandardMaterial {
+  let mat = shitinVaultStones.get(m);
+  if (!mat) {
+    mat = m.jerusalemLimestone.clone();
+    mat.name = 'Shitin vault limestone';
+    mat.onBeforeCompile = m.jerusalemLimestone.onBeforeCompile;
+    mat.customProgramCacheKey = m.jerusalemLimestone.customProgramCacheKey;
+    mat.color.setHex(0xd9ccb6);
+    mat.roughness = 0.92;
+    mat.userData = { ...m.jerusalemLimestone.userData };
+    mat.defines = { ...m.jerusalemLimestone.defines, TB_NO_POINT_LIGHTS: '' };
+    if (typeof m.linkClone === 'function') {
+      m.linkClone('jerusalemLimestone', mat, { preserveColor: true, preserveRoughness: true });
+    }
+    shitinVaultStones.set(m, mat);
+  }
+  return mat;
+}
+
+/**
+ * Flush Makom HaMa'arachah soot surface (Middos 3:1; Beis HaBechirah 2:8 — zero raised stone kerb).
+ * Uses spatial vertex-color shading over linked bright whitewash so base material luminance stays >= 0.55
+ * while fire beds and the central Tapuach show realistic charred soot softening smoothly toward the edges.
+ */
+export function flushSootHearthGeometry(
+  width: number,
+  depth: number,
+  maarachos: readonly { readonly position: Vec3; readonly radius: number }[],
+  tapuach: { readonly position: Vec3; readonly size: Vec3 },
+  centerX: number,
+  centerZ: number,
+): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(width, depth, 16, 16);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  const colors = new Float32Array(pos.count * 3);
+  const halfW = width * 0.5;
+  const halfD = depth * 0.5;
+  const sootTone = new THREE.Color();
+  const darkSoot = new THREE.Color(0x4c453e);
+  const paleLime = new THREE.Color(0xf2ece1);
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i);
+    const lz = pos.getZ(i);
+    const wx = centerX + lx;
+    const wz = centerZ + lz;
+    // Physically scaled UVs matching mapped() stone tiling (4 amos per repeat).
+    uv.setXY(i, wx / 4, wz / 4);
+    const edgeFadeX = Math.max(0, 1 - Math.abs(lx) / Math.max(1e-4, halfW));
+    const edgeFadeZ = Math.max(0, 1 - Math.abs(lz) / Math.max(1e-4, halfD));
+    const edgeMask = Math.min(1, Math.min(edgeFadeX, edgeFadeZ) * 4.5);
+    let char = 0.24 * edgeMask;
+    for (const fire of maarachos) {
+      const dist = Math.hypot(wx - fire.position[0], wz - fire.position[2]);
+      const reach = fire.radius * 2.35;
+      if (dist < reach) {
+        const t = 1 - dist / reach;
+        char = Math.max(char, (0.28 + 0.62 * t * t) * edgeMask);
+      }
+    }
+    const tDist = Math.hypot(wx - tapuach.position[0], wz - tapuach.position[2]);
+    const tReach = tapuach.size[0] * 1.15;
+    if (tDist < tReach) {
+      const t = 1 - tDist / tReach;
+      char = Math.max(char, (0.22 + 0.44 * t * t) * edgeMask);
+    }
+    const grain = 0.04 * Math.sin(wx * 0.85 + wz * 0.62) * Math.cos(wx * 0.47 - wz * 0.91);
+    const k = Math.min(0.92, Math.max(0, char + grain * edgeMask));
+    sootTone.lerpColors(paleLime, darkSoot, k);
+    colors[i * 3] = sootTone.r;
+    colors[i * 3 + 1] = sootTone.g;
+    colors[i * 3 + 2] = sootTone.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  uv.needsUpdate = true;
+  return geo;
 }
 
 function exteriorAltar(w: Workshop) {
@@ -4235,7 +4321,7 @@ function exteriorAltar(w: Workshop) {
   // Built in local altar coordinates (Azarah floor y = 4.0) so Bayis Sheni's exhibit shift seats it right beneath its Yesod too.
   {
     const vault = section('Shitin Vault', 'shitin_vault');
-    const stone = finish(0x6d5f4e, 0.9);
+    const stone = shitinVaultStone(m);
     const wineSheen = finish(0x3a1119, 0.16);
     const [vx0, vx1, vz0, vz1] = [-18.2, -13.2, 13.2, 18.0];
     const [vyFloor, vySpring, vyCrown] = [-1.8, 1.6, 3.5];
@@ -4299,16 +4385,15 @@ function exteriorAltar(w: Workshop) {
     a.chutHasikra.height,
     0.018,
   );
-  // Makom HaMa'arachah (BHB 2:7, Middos 3:1): the 24⅔ × 24⅔ for the fires, inside the 1-amah walk of the Kohanim and the horns.
-  // A low kerb of the same whitewashed stone marks its edge, and the bed inside is darkened by the soot of the fires.
+  // Makom HaMa'arachah (BHB 2:7–8, Middos 3:1): the 24⅔ × 24⅔ fire zone, inside the 1-amah walk of the Kohanim and the horns.
+  // Flush whitewashed stone deck with spatial soot shading (no unsourced raised stone kerb).
   const { x: [fx0, fx1], z: [fz0, fz1] } = a.makomHamaarachah;
   const sootSlab = at(tiers, origin);
   const sootMat = sootBed(lime);
-  if (typeof m.linkClone === 'function') m.linkClone('altarWhitewash', sootMat, { preserveColor: true, onSync: (c, s) => { c.color.copy(s.color).multiplyScalar(0.46); } });
-  // The bed reaches 0.02 amah into the altar, below the foot of the kerb round it.
-  slab(sootSlab, sootMat, { x: [fx0, fx1], y: [a.topY - 0.02, a.topY + 0.012], z: [fz0, fz1] });
+  if (typeof m.linkClone === 'function') m.linkClone('altarWhitewash', sootMat, { preserveColor: true, onSync: (c, s) => { c.color.copy(s.color).multiplyScalar(0.88); } });
+  const sootGeo = flushSootHearthGeometry(fx1 - fx0, fz1 - fz0, a.maarachos, a.tapuach, mid(fx0, fx1), mid(fz0, fz1));
+  mesh(sootSlab, sootMat, sootGeo, [mid(fx0, fx1), a.topY + 0.002, mid(fz0, fz1)]);
   sootSlab.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = false; });
-  frame(tiers, lime, a.topY + 0.05, fx1 - fx0, fz1 - fz0, 0.1, 0.22);
   for (const { position, size } of a.karnos) {
     const horn = at(tiers, position);
     frame(horn, lime, size[1] / 2, size[0], size[2], size[1], 0.204);
