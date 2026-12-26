@@ -15,6 +15,8 @@ export interface CertaintyInfo {
   level: CertaintyLevel
   en: { label: string; reason: string }
   he: { label: string; reason: string }
+  /** What the model added to the stated fact, when that rests on less than the fact does. The reasons above end with it. */
+  drawn?: { level: CertaintyLevel; en: string; he: string }
 }
 
 export const CERTAINTY_META: Record<CertaintyLevel, Record<BaseLang, {

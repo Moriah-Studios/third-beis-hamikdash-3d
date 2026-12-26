@@ -473,7 +473,8 @@ try {
   for (const entry of torah) assert.notEqual(levelOf(entry), 'excavated', `${entry.id} rests on the Torah and Chazal, not on a dig`);
   const count = (list, level) => list.filter((entry) => levelOf(entry) === level).length;
   // The levels of the Torah and Chazal before `excavated` was added. More may be added; none may be lost.
-  for (const [level, least] of [['explicit', 132], ['derived', 11], ['locked', 31]]) {
+  // Two of them, `rishon_bronze_altar` and `ezra_stone_timber_courses`, join several statements into one reading, so they are `locked`.
+  for (const [level, least] of [['explicit', 130], ['derived', 11], ['locked', 33]]) {
     assert.ok(count(torah, level) >= least, `${level}: ${count(torah, level)} entries, expected at least ${least}`);
   }
   pass(`${SOURCE_LIBRARY.length} sources rated: ${torah.length} Torah and Chazal, ${archaeology.length} archaeology`);

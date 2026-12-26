@@ -10,7 +10,8 @@ import type { BilingualText } from '../data/playthroughs';
 import { drawnTerrainHeightAt, gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
 import { createVolumePlume } from '../materials/volumePlume';
 import {
-  applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, MODERN_STYLES, type DetailedDress, type DetailedHumanRig,
+  applyProstrationPose, applySafeClothTint, buildDetailedHuman, getSharedHumanAssetBank, HIP_PIVOT_Y, MODERN_STYLES, type DetailedDress,
+  type DetailedHumanRig,
 } from './humanFigures';
 
 type Role = 'pilgrim_herodian' | 'tanna_sage' | 'kohen_white' | 'levi_choir' | 'king_agrippas' | 'king_shlomo'
@@ -5913,10 +5914,7 @@ function payisAscent(stage: Staging, race: boolean) {
     });
   }
   flameField(stage, flames);
-  // Subtle chalk finish line four amos from the top of the ramp (Yoma 2:1).
-  const line = new PropModel();
-  line.box('flour', [15.2 * AMAH, 0.012, 0.09], [0, 0.008, 0]);
-  stage.put(line.finish('Finish line four amos from top'), [-13, keveshHeight(-13, 18.37), 18.37]);
+  // The race ends four amos from the top (Yoma 2:1). The narration says so. No line lies on the ramp: none is mentioned.
   for (let i = 0; i < 6; i++) {
     const x = -16 + 1.2 * i;
     stage.walk('kohen_white', [x, keveshHeight(x, 44), 44], [x, keveshHeight(x, 17.5), 17.5],
@@ -5924,23 +5922,52 @@ function payisAscent(stage: Staging, race: boolean) {
   }
 }
 
+/**
+ * The Kohen who fell and broke his leg (Yoma 22a). He does not sit: nobody sits in the Azarah. Two others have him under the
+ * arms and raise him. He stands on his left leg with a bent knee, and the broken leg hangs behind it, off the ramp.
+ */
 function payisRampSlip(stage: Staging) {
   stage.host.replaceFixed?.('Bayis Sheni', 'ramp-0', 'ramp-1', 'ramp-2', 'ramp-3');
-  const seated = stage.actor('kohen_white', [-13, keveshHeight(-13, 30), 30], [-13, 48], 'seated_watch');
+  const y = keveshHeight(-13, 30);
+  const hurt = stage.actor('kohen_white', [-13, y, 30], [-13, 48], 'idle');
+  // His arms lie over their shoulders, behind the neck.
+  const holds = SIGNS.map((side) => handReach(hurt, side > 0, [0, 0.5, -1]));
   const memuneh = stage.host.place('kohen_white', -13, 35.5, -13, 30, 'idle',
     { elder: true, fixedY: keveshHeight(-13, 35.5), label: memunehLabel });
-  for (const s of SIGNS) {
-    const x = -13 + 2.0 * s, z = 30 - s;
-    const friend = stage.actor('kohen_white', [x, keveshHeight(x, z), z], [-13, 30], 'idle');
-    stage.animate(() => { friend.head.rotation.x = 0.42; friend.torso.rotation.x = 0.16; });
-  }
+  const apart = 0.44 / AMAH;
+  const friends = SIGNS.map((side) => {
+    const x = -13 + apart * side;
+    const friend = stage.actor('kohen_white', [x, y, 30], [x - 3.2 * side, 38], 'idle');
+    return { side, friend, under: handReach(friend, side < 0), across: handReach(friend, side > 0) };
+  });
+  const point = new THREE.Vector3();
+  /** Moves a hand of `rig` to a point that is given in the torso of `other`. */
+  const touch = (rig: DetailedHumanRig, reach: (x: number, y: number, z: number) => void, other: DetailedHumanRig, at: Vec3) => {
+    other.torso.updateWorldMatrix(true, false);
+    rig.torso.updateWorldMatrix(true, false);
+    rig.torso.worldToLocal(other.torso.localToWorld(point.set(...at)));
+    reach(point.x, point.y, point.z);
+  };
   stage.animate((t, time) => {
-    seated.root.rotation.x = 0.269;
-    seated.torso.rotation.x = 0.14 + 0.02 * Math.sin(t);
-    seated.head.rotation.set(0.28, 0, 0);
-    seated.leftArm.rotation.set(-0.45, 0, 0.18);
-    seated.rightArm.rotation.set(-0.45, 0, -0.18);
-    seated.leftForearm.rotation.x = seated.rightForearm.rotation.x = -0.85;
+    const raised = ease(time / 3.5);
+    const sink = lerp(0.27, 0.15, raised) + 0.006 * Math.sin(t * 1.6);
+    hurt.torso.position.y = HIP_PIVOT_Y - sink;
+    hurt.torso.rotation.set(lerp(0.42, 0.2, raised), 0, 0.05);
+    hurt.head.rotation.set(lerp(0.34, 0.2, raised), 0.12 * Math.sin(t * 0.5), -0.06);
+    for (const leg of [hurt.leftLeg, hurt.rightLeg]) leg.position.y = HIP_PIVOT_Y - sink;
+    // Thigh and shin are equally long, so equal and opposite angles keep the sole under the hip and on the ramp.
+    const bend = Math.acos(1 - sink / HIP_PIVOT_Y);
+    hurt.leftLeg.rotation.x = -bend;
+    hurt.leftShin.rotation.x = 2 * bend;
+    hurt.rightLeg.rotation.x = 0.06;
+    hurt.rightShin.rotation.x = 1.02;
+    for (const { side, friend, under, across } of friends) {
+      friend.torso.rotation.set(lerp(0.2, 0.1, raised), 0, 0.05 * side);
+      friend.head.rotation.set(0.24, -0.3 * side, 0);
+      touch(friend, under, hurt, [side * 0.1, 0.33, -0.15]);
+      touch(friend, across, hurt, [side * 0.13, 0.36, 0.16]);
+    }
+    friends.forEach(({ side, friend }, i) => touch(hurt, holds[i]!, friend, [0.12 * side, 0.57, 0.05]));
     memuneh.rightArm.rotation.set(-1.1 - 0.94 * ease(time), 0, -0.22);
     memuneh.rightForearm.rotation.x = -0.87;
   });
@@ -6056,8 +6083,8 @@ function heleneHoistDisc(stage: Staging) {
   }
 }
 
-/** Solve a two-link reach in torso space, keeping the elbow down and outside the robe. */
-function handReach(rig: DetailedHumanRig, left = false) {
+/** Solve a two-link reach in torso space. The elbow points along `pole`: down and outside the robe, unless the caller says else. */
+function handReach(rig: DetailedHumanRig, left = false, pole: Vec3 = [left ? 0.55 : -0.55, -1, 0.25]) {
   const arm = left ? rig.leftArm : rig.rightArm;
   const forearm = left ? rig.leftForearm : rig.rightForearm;
   const upper = forearm.position.length();
@@ -6071,7 +6098,7 @@ function handReach(rig: DetailedHumanRig, left = false) {
     const distance = THREE.MathUtils.clamp(direction.length(), Math.abs(upper - lower) + 0.001, upper + lower - 0.001);
     direction.normalize();
     const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
-    elbow.set(left ? 0.55 : -0.55, -1, 0.25).projectOnPlane(direction).setLength(Math.sqrt(Math.max(0, upper ** 2 - along ** 2)))
+    elbow.set(...pole).projectOnPlane(direction).setLength(Math.sqrt(Math.max(0, upper ** 2 - along ** 2)))
       .addScaledVector(direction, along);
     wrist.copy(direction).multiplyScalar(distance).sub(elbow).normalize();
     arm.quaternion.setFromUnitVectors(down, elbow.normalize());
