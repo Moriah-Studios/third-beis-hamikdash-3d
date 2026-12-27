@@ -48,36 +48,47 @@ const ASSET_TIER_SIMPLIFY = {
     hd: { ratio: 0.24, error: 0.02 },
     lite: { ratio: 0.14, error: 0.03 },
   },
-  judean_olive_gnarled_sculpt: {
-    hd: { ratio: 0.35, error: 0.015 },
-    lite: { ratio: 0.22, error: 0.025 },
-  },
   judean_maquis_scrub_sculpt: {
     hd: { ratio: 0.45, error: 0.018 },
     lite: { ratio: 0.28, error: 0.028 },
   },
-  judean_olive_sculpt: {
-    hd: { ratio: 0.65, error: 0.015 },
-    lite: { ratio: 0.45, error: 0.025 },
-  },
-  judean_cypress_sculpt: {
-    hd: { ratio: 0.68, error: 0.015 },
-    lite: { ratio: 0.45, error: 0.025 },
-  },
   headwear_mitznefes_sculpt: {
     lite: { ratio: 0.48, error: 0.008 },
   },
+  // Plants, ornaments and street props (scripts/baku/author-hero-botanicals-props.mjs). The masters keep the budget of hd. A leaf card has
+  // four corners and nothing to simplify, so in lite `omit` leaves out the meshes whose names end so, and `solid` gives the share of
+  // the triangles that each other mesh keeps, by the end of its name. A mesh that is not named keeps its triangles.
+  judean_olive_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: { bark: 0.72 } },
+  },
+  judean_olive_gnarled_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: { bark: 0.6 } },
+  },
+  judean_cypress_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: {} },
+  },
+  judean_date_palm_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: { bark: 0.8 } },
+  },
   temple_palm_relief_sculpt: {
-    hd: { ratio: 0.55, error: 0.012 },
-    lite: { ratio: 0.24, error: 0.025 },
+    hd: { solid: {} },
+    lite: { solid: { stem: 0.5, fronds: 0.5, tzitzim: 0.42, dates: 0.42 } },
   },
   temple_golden_vine_cluster_sculpt: {
-    hd: { ratio: 0.72, error: 0.010 },
-    lite: { ratio: 0.45, error: 0.018 },
+    hd: { solid: {} },
+    lite: { solid: { cluster: 0.64, leaves: 0.6, tendrils: 0.6 } },
   },
   ritual_arba_minim_sculpt: {
-    hd: { ratio: 0.70, error: 0.010 },
-    lite: { ratio: 0.36, error: 0.018 },
+    hd: { solid: {} },
+    lite: { solid: { lulav: 0.75, koishiklech: 0.6, leaves: 0.62, stems: 0.7, esrog: 0.75, pitom: 0.6 } },
+  },
+  street_pilgrimage_props_sculpt: {
+    hd: { solid: {} },
+    lite: { solid: { baskets: 0.44 } },
   },
   korban_lamb_sculpt: {
     lite: { ratio: 0.48, error: 0.012 },
@@ -124,7 +135,11 @@ const ASSET_TIER_SIMPLIFY = {
 const RIGGED_ANIMAL_TEXTURES = { lite: { colour: 92, normal: 94 }, hd: { colour: 90, normal: 88 } };
 /** The rigged people have the same difficulty: thread, hair and folds fill their maps. Their budgets are 1.45 MB for hd and 320 KB for lite. */
 const RIGGED_HUMAN_TEXTURES = { lite: { colour: 91, normal: 92 }, hd: { colour: 89, normal: 86 } };
+/** Bark, leaves, beaten gold and stone fill their maps with fine detail as well. A lite tree has 160 to 200 KB for everything. */
+const PLANT_AND_PROP_TEXTURES = { lite: { colour: 80, normal: 78 }, hd: { colour: 90, normal: 88 } };
 const ASSET_TEXTURE_QUALITY = Object.fromEntries([
+  ...['judean_olive_sculpt', 'judean_olive_gnarled_sculpt', 'judean_cypress_sculpt', 'judean_date_palm_sculpt', 'temple_golden_vine_cluster_sculpt',
+    'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt', 'street_pilgrimage_props_sculpt'].map((name) => [name, PLANT_AND_PROP_TEXTURES]),
   ...['korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt'].map((name) => [name, RIGGED_ANIMAL_TEXTURES]),
   ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
   // The eight garments need seven sets of maps, so each map gets a little less.
@@ -353,6 +368,37 @@ async function createCompiler({ ratio, error }) {
     }
   };
 
+  /**
+   * Simplifies plants and props without a skeleton: `solid` maps the end of a mesh name to the share of its triangles that stays, and
+   * `omit` is the end of the names that this tier leaves out. The places in the texture count too, so that a picture does not slide.
+   */
+  const simplifySolids = (doc, { omit, solid }) => {
+    const root = doc.getRoot();
+    for (const mesh of root.listMeshes()) {
+      if (!omit || !mesh.getName().endsWith(omit)) continue;
+      for (const node of root.listNodes()) if (node.getMesh() === mesh) node.dispose();
+      mesh.dispose();
+    }
+    for (const mesh of root.listMeshes()) {
+      const share = Object.entries(solid).find(([end]) => mesh.getName().endsWith(end))?.[1];
+      if (!share) continue;
+      for (const prim of mesh.listPrimitives()) {
+        const [index, position, normal, uv] = [prim.getIndices(), ...['POSITION', 'NORMAL', 'TEXCOORD_0'].map((name) => prim.getAttribute(name))];
+        if (prim.getMode() !== 4 || !index || !normal || !uv) throw new Error(`${mesh.getName()} has no index, normals or places in a texture`);
+        const count = position.getCount(), places = new Float32Array(count * 3), values = new Float32Array(count * 5);
+        for (let i = 0; i < count; i++) {
+          places.set(position.getElement(i, []), i * 3);
+          values.set(normal.getElement(i, []), i * 5);
+          values.set(uv.getElement(i, []), i * 5 + 3);
+        }
+        const [simpler] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(index.getArray()), places, 3, values, 5, [0.02, 0.02, 0.02, 0.05, 0.05], null, Math.floor((index.getCount() / 3) * share) * 3, 0.2);
+        prim.setIndices(index.clone().setArray(simpler));
+        compactPrimitive(prim);
+        if (!index.listParents().some((parent) => parent.propertyType === 'Primitive')) index.dispose();
+      }
+    }
+  };
+
   /** Textures for the web: WebP, with exact normals. */
   const webTextures = (resize, own) => [
     textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(?!normalTexture$).+$/, resize, quality: own?.colour ?? 88, effort: 60 }),
@@ -400,7 +446,7 @@ async function createCompiler({ ratio, error }) {
       const resize = [maxTextureSize, maxTextureSize];
       // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
       const isHumanLite = tier === 'lite' && !override && /^human_(?:head_)?.*_sculpt$/.test(assetName);
-      const applySimplify = !isHumanLite && !override?.parts && (Boolean(override) || (reduce && before >= 1500));
+      const applySimplify = !isHumanLite && !override?.parts && !override?.solid && (Boolean(override) || (reduce && before >= 1500));
       const targetRatio = override?.ratio ?? ratio;
       const targetError = override?.error ?? error;
       // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
@@ -413,6 +459,9 @@ async function createCompiler({ ratio, error }) {
         await document.transform(clean());
       } else if (override?.parts) {
         simplifyParts(document, override.parts);
+        await document.transform(clean());
+      } else if (override?.solid) {
+        simplifySolids(document, override);
         await document.transform(clean());
       }
       await document.transform(

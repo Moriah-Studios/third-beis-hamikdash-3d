@@ -4,11 +4,12 @@ import { POOLSIDE, SHILOACH_POOL } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
-import { drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, terrainHeightAt } from '../engine/scene';
+import { drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
 import { ROAD_FOOT_Z } from '../engine/steppedRoad';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
+import type { HeroAssetScope, HeroAssetTier } from '../engine/assetLibrary';
 import type { MarketBay } from './secondTempleArchaeology';
-import type { MaterialLibrary } from '../materials/textures';
+import { textureQuality, type MaterialLibrary } from '../materials/textures';
 import { treadAt } from './kohanim';
 
 // Gate-relative reference point, then the actual offsets in amos at 48,
@@ -48,7 +49,25 @@ export function mikvehSite(anchor: Point2, u: number, d: number, width: number, 
 /** Exact top and mitred ends of one addRoadStrip paving course, in metres. */
 export interface PilgrimTread {
   mx: number; mz: number; yaw: number; len: number; y: number; start: number; end: number;
+  /** Half the paved width, to the face of the kerb. The Pilgrimage Road has it. */
+  half?: number;
 }
+
+const STREET_PROPS = 'street_pilgrimage_props_sculpt';
+/** The three groups of that model, each on its own piece of ground: half its length and half its depth in metres. */
+const PROPS = [
+  { node: 'street_trough', long: 0.83, deep: 0.32 },
+  { node: 'street_jars_baskets', long: 0.75, deep: 0.39 },
+  { node: 'street_bench', long: 0.85, deep: 0.23 },
+] as const;
+/** Resting places on the road (z in metres): one group on each of three courses, against the eastern kerb. The people walk on the
+ * western half. There is no stall, stand, side street or booth on this side here, and each course is longer than a group. */
+const ROAD_RESTS = [443, 555, 641] as const;
+/** The resting place on the ground south of the Mount: metres east and south of the Double Gate at 48, 54 and 57.6 cm. The stairs
+ * grow with the amah and the ground does not, so it lies beside the booths at first, and then past the foot of the stairs. */
+const PLAZA_REST = [[33, 37], [43, 57], [22, 62.5]] as const;
+/** Beyond this distance in metres the props are not drawn. */
+const PROPS_REACH = 180;
 
 const TAU = Math.PI * 2;
 const linen = 0xf6eed9, cedar = 0x815032, stone = 0xdcc9ab, brass = 0xe5b350;
@@ -520,7 +539,86 @@ export function buildJerusalemPilgrims(
   let aerial = false;
   let disposed = false;
 
+  // The street props: where they stand, and what is drawn of them now. Only `high` and `ultra` load the model.
+  /** Where each prop of a rest stands, on the ground as it is now. Null while a road of today runs over the place. */
+  const rests: { parent: THREE.Group; spots: () => THREE.Matrix4[] | null }[] = [];
+  const restLods: THREE.LOD[] = [];
+  let propAssets: HeroAssetScope | undefined;
+  let propMaterial: THREE.MeshStandardMaterial | undefined;
+  let propSources: THREE.Mesh[] | undefined;
+  let propTier: HeroAssetTier | null = null;
+  let propRequest = 0;
+
+  function dropProps() {
+    propRequest++;
+    for (const lod of restLods) lod.removeFromParent();
+    restLods.length = 0;
+    propSources = undefined;
+    propMaterial?.dispose();
+    propMaterial = undefined;
+    propAssets?.releaseAll();
+    propTier = null;
+  }
+
+  async function showProps(tier: HeroAssetTier) {
+    const request = propRequest;
+    const { createHeroAssetScope } = await import('../engine/assetLibrary');
+    if (request !== propRequest) return;
+    propAssets ??= createHeroAssetScope();
+    const model = await propAssets.load(STREET_PROPS, tier);
+    if (request !== propRequest) return;
+    propSources = PROPS.map(({ node }) => model.getObjectByName(node) as THREE.Mesh);
+    propMaterial = (propSources[0]!.material as THREE.MeshStandardMaterial).clone();
+    propMaterial.defines = { ...propMaterial.defines, TB_NO_POINT_LIGHTS: '' };
+    placeProps();
+  }
+
+  /** The city is built, and the roads of today come and go, while the ground still changes. So this runs again after each change. */
+  function placeProps() {
+    for (const lod of restLods) lod.removeFromParent();
+    restLods.length = 0;
+    if (!propSources) return;
+    for (const { parent, spots: seat } of rests) {
+      const spots = seat();
+      if (!spots) continue;
+      const lod = new THREE.LOD();
+      lod.name = 'street-props';
+      lod.position.setFromMatrixPosition(spots[1]!);
+      const near = new THREE.Group();
+      spots.forEach((spot, i) => {
+        // The library owns the geometry. The matrix of the node undoes the packing of its positions.
+        const { name, geometry, matrix } = propSources![i]!;
+        const mesh = new THREE.Mesh(geometry, propMaterial);
+        mesh.name = name;
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.multiplyMatrices(spot, matrix);
+        mesh.matrix.elements[12] -= lod.position.x;
+        mesh.matrix.elements[13] -= lod.position.y;
+        mesh.matrix.elements[14] -= lod.position.z;
+        near.add(mesh);
+      });
+      lod.addLevel(near, 0);
+      lod.addLevel(new THREE.Group(), PROPS_REACH);
+      restLods.push(lod);
+      parent.add(lod);
+    }
+  }
+  const unsubscribeGrade = onTerrainGradeChange(placeProps);
+
+  /** Follow the quality that is set now, and the era. */
+  function syncProps() {
+    const quality = textureQuality();
+    const tier = !rests.length ? null : quality === 'ultra' ? 'hd' : quality === 'high' ? 'lite' : null;
+    if (tier === propTier) return;
+    dropProps();
+    propTier = tier;
+    // Without the model the street is as it was. The next change of quality or era asks again.
+    if (tier) showProps(tier).catch(() => {});
+  }
+
   function clear() {
+    rests.length = 0;
+    dropProps();
     for (const { mesh } of batches) mesh.dispose();
     for (const mesh of walkerInstMeshes) mesh.dispose();
     for (const g of staticGeos) g.dispose();
@@ -596,6 +694,7 @@ export function buildJerusalemPilgrims(
     }
     for (const mesh of walkerInstMeshes) mesh.instanceMatrix.needsUpdate = true;
     for (const batch of batches) if (batch.mesh.instanceMatrix.usage === THREE.DynamicDrawUsage) upload(batch);
+    syncProps();
   }
 
   function addStaticPerson(targetList: THREE.BufferGeometry[], frameMat: THREE.Matrix4, i: number, modern: boolean, barefoot: boolean, seated: boolean) {
@@ -1003,6 +1102,33 @@ export function buildJerusalemPilgrims(
         addStaticPerson(staticPeopleGeos, frame, 22 + bIdx * 4, modern, false, false);
       }
       flush('mikvaos', false, 0, batch);
+      if (era === 'bayis_sheni') {
+        const [east, south] = PLAZA_REST[meters === AMAH ? 0 : meters === AMAH_STANDARDS.rav_moshe_54.meters ? 1 : 2];
+        const [gx, , gz] = templeAmosToWorldMeters(doubleGate[0], 0, doubleGate[1], scale);
+        const point = (u: number, d: number) => [gx + u * sc + d * ss, gz - u * ss + d * sc] as const;
+        rests.push({ parent: batch, spots: () => {
+          let level = true;
+          const spots = PROPS.map(({ long, deep }, i) => {
+            const u = east + (1 - i) * 1.9;
+            // On the highest ground below it, of both grids. The stones of the model reach 33 cm down on the low side.
+            let [top, low] = [-Infinity, Infinity];
+            for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) {
+              const [x, z] = point(u + a * long, south + b * deep);
+              for (const coarse of [false, true]) {
+                const y = drawnTerrainHeightAt(x, z, coarse);
+                top = Math.max(top, y);
+                low = Math.min(low, y);
+                // A road of today has raised or cut the ground here.
+                level &&= Math.abs(y - terrainHeightAt(x, z)) < 0.3;
+              }
+            }
+            level &&= top - low < 0.3;
+            const [x, z] = point(u, south);
+            return place(x, top, z, southYaw + Math.PI);
+          });
+          return level ? spots : null;
+        } });
+      }
     }
 
     [-31, -17, 25, 39].forEach((u, i) => {
@@ -1072,6 +1198,16 @@ export function buildJerusalemPilgrims(
         addStaticPerson(staticPeopleGeos, frame, i + 3, modern, false, false);
       }
     });
+
+    if (era === 'bayis_sheni') for (const at of ROAD_RESTS) {
+      const middle = road.reduce((best, t, i) => Math.abs(t.mz - at) < Math.abs(road[best]!.mz - at) ? i : best, 0);
+      const spots = PROPS.map(({ deep }, i) => {
+        const { mx, mz, y, yaw, half } = road[middle + i - 1]!;
+        const lane = half! - deep - 0.05;
+        return place(mx + lane * Math.sin(yaw), y, mz + lane * Math.cos(yaw), yaw + Math.PI);
+      });
+      rests.push({ parent: group, spots: () => spots });
+    }
 
     // Only the great pool of Bayis Sheni has a coping to stand on.
     for (const [i, [x, z, yaw]] of (era === 'bayis_sheni' ? POOLSIDE : []).entries()) {
@@ -1192,6 +1328,7 @@ export function buildJerusalemPilgrims(
       if (disposed) return;
       disposed = true;
       group.visible = false;
+      unsubscribeGrade();
       clear();
       for (const shape of shapes) shape.dispose();
       for (const shape of staticShapes) shape.dispose();
