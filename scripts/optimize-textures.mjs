@@ -98,6 +98,18 @@ const groups = [
     'aaa-judean-wool-albedo', 'aaa-judean-wool-normal',
     'aaa-bukharian-fabric-albedo', 'aaa-bukharian-fabric-normal',
     'mh-skin-ashkenazi', 'mh-skin-sephardi', 'mh-skin-elder', 'mh-skin-teimani', 'mh-skin-ethiopian', 'mh-skin-woman', 'mh-skin-kohen', 'mh-skin-gadol',
+    // 8x8 hemi-octahedral impostor albedo atlases (baked by scripts/bake-hemi-impostors.mjs)
+    'impostors/judean_olive-albedo', 'impostors/judean_olive_gnarled-albedo',
+    'impostors/judean_cypress-albedo', 'impostors/judean_date_palm-albedo',
+    'impostors/judean_karst_scarp-albedo', 'impostors/judean_maquis_scrub-albedo',
+    'impostors/judean_outcrop_crag-albedo',
+  ] },
+  { size: 256, quality: 68, names: [
+    // 8x8 hemi-octahedral impostor normal+depth atlases (baked by scripts/bake-hemi-impostors.mjs)
+    'impostors/judean_olive-normal', 'impostors/judean_olive_gnarled-normal',
+    'impostors/judean_cypress-normal', 'impostors/judean_date_palm-normal',
+    'impostors/judean_karst_scarp-normal', 'impostors/judean_maquis_scrub-normal',
+    'impostors/judean_outcrop_crag-normal',
   ] },
 ];
 

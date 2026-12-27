@@ -48,7 +48,8 @@ import { ERA_SANCTUARY_RADIOSITY_SH, type SanctuaryRadiositySet } from '../data/
 import type { TempleEraId } from '../data/eras';
 import { southOfWall } from '../data/herodianMount';
 import {
-  createSculptedAssetSwapper, type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
+  createSculptedAssetSwapper, getLodPriorityBucket, getSilhouetteLod0Cutoff,
+  type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
 } from '../builders/sculptedOrnamentLoader';
 import { HOUSES, VisibilitySet, registerPatches, simplifyGeometry, indexGeometry, templeBoxToWorld } from './visibility';
 import { NATIVE_BUILD, type ThermalLevel } from '../platform';
@@ -635,7 +636,7 @@ const skylightChroma = (stars: number): number =>
  * of a court in shade and shines full on the walls, so shade needs more of both. `high` is the elevation in degrees
  * over which it goes from low to high. `warm` is how far that light goes to the colour `tint` (luma 1).
  */
-const STONE_FILL = { fromSky: [0.3, 0.1], gain: [3.2, 4.4], high: [20, 55], warm: 0.85, tint: [1.22, 0.98, 0.58] } as const;
+const STONE_FILL = { fromSky: [0.22, 0.36], gain: [1.8, 2.1], high: [20, 55], warm: 0.72, tint: [1.24, 0.96, 0.56] } as const;
 
 export function keepChroma(color: THREE.Color, keep: number): THREE.Color {
   const luma = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
@@ -3131,6 +3132,16 @@ export function buildJerusalemTerrain(
     'maquis-scrub': ['judean_maquis_scrub_sculpt', MAQUIS_PALETTE],
     'terrace-grass': ['judean_tussock_grass_sculpt', TUSSOCK_PALETTE],
   };
+  const groveImpostors: Readonly<Record<string, string>> = {
+    'olives-near': 'judean_olive',
+    'olives-far': 'judean_olive',
+    'olives-near-gnarled': 'judean_olive_gnarled',
+    'cypress-near': 'judean_cypress',
+    'cypress-far': 'judean_cypress',
+    'karst-scarps': 'judean_karst_scarp',
+    'maquis-scrub': 'judean_maquis_scrub',
+    'outcrops': 'judean_outcrop_crag',
+  };
   const shadedGroves: ReadonlySet<string> = new Set([
     'olives-near', 'cypress-near', 'outcrops', 'olives-near-gnarled', 'karst-scarps', 'talus-scree', 'maquis-scrub', 'terrace-grass',
   ]);
@@ -3215,6 +3226,9 @@ export function buildJerusalemTerrain(
           mesh.userData.sculptFoliagePalette = palette;
         }
       }
+      if (level === shapes.length - 1 && groveImpostors[name]) {
+        mesh.userData.impostorArchetype = groveImpostors[name];
+      }
       mesh.visible = level === 0;
       grove.add(mesh);
       return mesh;
@@ -3282,7 +3296,28 @@ export function buildJerusalemTerrain(
         mesh.instanceColor!.needsUpdate = true;
       }
     };
-    registerPatches(grove, bounds, shapes.map(([, error]) => error), compact);
+    const assetTag = (versions[0]?.userData.sculptAsset as string | undefined)
+      ?? (name.startsWith('olive') ? 'judean_olive_sculpt' : name.startsWith('cypress') ? 'judean_cypress_sculpt' : '');
+    const lod0Cutoff = getSilhouetteLod0Cutoff(assetTag);
+    const maxDistances = Number.isFinite(lod0Cutoff)
+      ? shapes.map((_, idx) => (idx === 0 ? lod0Cutoff : idx === shapes.length - 1 ? Infinity : lod0Cutoff * (2.6 + idx * 1.4)))
+      : undefined;
+    const patchCounts = Uint32Array.from(ranges, (r) => r.colors.length / 3);
+    const liveTris = new Array<number>(versions.length);
+    const getLevelTris = (): readonly number[] => {
+      for (let i = 0; i < versions.length; i++) {
+        const g = versions[i]!.geometry;
+        liveTris[i] = Math.floor((g.index ? g.index.count : (g.getAttribute('position')?.count ?? 0)) / 3);
+      }
+      return liveTris;
+    };
+    registerPatches(grove, bounds, shapes.map(([, error]) => error), compact, {
+      bucket: getLodPriorityBucket(assetTag),
+      levelTris: getLevelTris().slice(),
+      patchCounts,
+      maxDistances,
+      getLevelTris,
+    });
     // Restore natural roots on era switches. Move a whole instance below
     // ground when the road occupies its footprint, including its canopy.
     const isPlant = PLANT_LAYERS.has(name);
@@ -5328,10 +5363,13 @@ export class TempleEngine {
   private readonly floraSwapper: SculptedAssetSwapper | null;
   private floraTask: Promise<void> = Promise.resolve();
   private floraDeferred = false;
+  private impostorsHydrated = false;
+  private readonly impostorOwned: Array<{ dispose(): void }> = [];
   private bootFastFrame = false;
   /** WebGL2: keeps the depth of the static sun casters, so a redraw for people walking nearby draws only them. */
   private readonly staticShadowCache: StaticShadowCache | null;
   private nearShadowTarget: THREE.WebGLRenderTarget | null = null;
+  private webgpuNearCascade: ReturnType<WebGpuRuntimeHandle['createNearShadowCascade']> | null = null;
   private nearShadowCam: THREE.OrthographicCamera | null = null;
   private nearDepthMaterial: THREE.MeshDepthMaterial | null = null;
   private readonly nearFocusPos = new THREE.Vector3(1e9, 1e9, 1e9);
@@ -5834,13 +5872,18 @@ export class TempleEngine {
       this.devirPmrem = null;
       this.interiorBakedOnce = false;
     }
-    if (this.webgpu || isFastPreset(preset) || preset === 'medium' || !q.shadows) {
+    if (!this.usesDualScaleShadow()) {
       this.disposeNearShadow();
     }
     this.visibility.detailScale = q.detailScale;
+    this.visibility.setTriangleBudget?.(preset, this.renderer.xr.isPresenting);
     this.terrain?.setCoarse(q.coarseTerrain);
     this.terrain?.setNearGroundCoverVisible(...nearGroundCoverFor(preset));
-    if (this.floraSwapper && !this.floraDeferred) this.floraTask = this.floraSwapper.setQuality(preset);
+    if (!this.floraDeferred) {
+      const f = this.floraSwapper?.setQuality(preset);
+      const imp = this.hydrateImpostors();
+      this.floraTask = f ? Promise.all([f, imp]).then(() => undefined) : imp;
+    }
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
     // Casters, their detail and the map size may all differ under the new tier.
@@ -5890,11 +5933,27 @@ export class TempleEngine {
     return this.floraTask;
   }
 
-  /** Trigger deferred sculpted flora GLB swap after the opening frame renders. */
+  /** Lazily upgrade far hillside LOD meshes to 1-quad 8x8 hemi-octahedral impostors (0 B startup). */
+  private hydrateImpostors(): Promise<void> {
+    if (!this.terrain || this.impostorsHydrated || typeof document === 'undefined') return Promise.resolve();
+    this.impostorsHydrated = true;
+    const t = this.terrain;
+    return import('../builders/jerusalemCity')
+      .then((m) => m.upgradeTerrainImpostors(
+        t.group, this.qualityPreset, t.clearUniforms, this.impostorOwned,
+        (mesh) => this.tslBridge?.upgradeObject(mesh), () => this.disposed,
+      ))
+      .then((ok) => { if (ok && !this.disposed) this.visibility.invalidateShadows(); })
+      .catch(() => {});
+  }
+
+  /** Trigger deferred sculpted flora GLB swap & lazy 8x8 hemi-octahedral impostor upgrade after Frame 1. */
   hydrateSculptedFlora(): Promise<void> {
-    if (!this.floraDeferred) return this.floraTask;
+    if (!this.floraDeferred) return this.impostorsHydrated ? this.floraTask : (this.floraTask = this.hydrateImpostors());
     this.floraDeferred = false;
-    if (this.floraSwapper) this.floraTask = this.floraSwapper.setQuality(this.qualityPreset);
+    const tasks: Promise<void>[] = [this.hydrateImpostors()];
+    if (this.floraSwapper) tasks.push(this.floraSwapper.setQuality(this.qualityPreset));
+    this.floraTask = Promise.all(tasks).then(() => undefined);
     return this.floraTask;
   }
 
@@ -6466,8 +6525,15 @@ export class TempleEngine {
     // from sunlit limestone instead, so that shade is warm and not a muddy grey.
     const stone = isFastPreset(this.qualityPreset) ? (1 - THREE.MathUtils.clamp(p.stars, 0, 1)) * (1 - this.interior) : 0;
     const low = 1 - THREE.MathUtils.smoothstep(p.elevation, ...STONE_FILL.high);
-    this.scene.environmentIntensity = p.environment * dim * (1 - lerp(...STONE_FILL.fromSky, low) * stone);
-    this.hemisphere.intensity = p.hemisphere * dim * (1 + lerp(...STONE_FILL.gain, low) * stone);
+    // Mobile golden-hour sun-vs-sky contrast (`low` / `medium`): keep shadowed colonnades sculpted without wet floors.
+    const isMobileContrast = this.qualityPreset === 'low' || this.qualityPreset === 'medium';
+    const golden = isMobileContrast
+      ? (1 - THREE.MathUtils.clamp(p.stars, 0, 1)) * (1 - THREE.MathUtils.smoothstep(p.elevation, 12, 32)) * (1 - this.interior)
+      : 0;
+    this.scene.environmentIntensity = p.environment * dim * (1 - lerp(...STONE_FILL.fromSky, low) * stone) * (1 - 0.18 * golden);
+    this.hemisphere.intensity = p.hemisphere * dim * (1 + lerp(...STONE_FILL.gain, low) * stone) * (1 - 0.16 * golden);
+    this.sun.intensity = p.sunIntensity * (1 - 0.46 * SHARED_WEATHER.uRain.value)
+      * (1 + (this.qualityPreset === 'low' ? 0.18 : this.qualityPreset === 'medium' ? 0.14 : 0) * golden);
     this.hemisphere.color.copy(this.skyFill);
     const luma = this.skyFill.r * 0.2126 + this.skyFill.g * 0.7152 + this.skyFill.b * 0.0722;
     this.hemisphere.color.lerp(this.stoneFill.setRGB(...STONE_FILL.tint).multiplyScalar(luma), STONE_FILL.warm * stone);
@@ -6859,11 +6925,33 @@ export class TempleEngine {
       && (this.qualityPreset === 'high' || this.qualityPreset === 'ultra');
   }
 
+  /** Dual-scale near cascade on WebGPU High/Ultra and shared single-pass WebXR (`medium+`). */
+  private usesWebGpuNearShadow(): boolean {
+    return Boolean(
+      this.webgpu
+      && QUALITY[this.qualityPreset].shadows
+      && (this.qualityPreset === 'high' || this.qualityPreset === 'ultra' || (this.renderer.xr.isPresenting && this.qualityPreset === 'medium')),
+    );
+  }
+
+  private usesXrSharedNearShadow(): boolean {
+    return !this.webgpu
+      && this.renderer.xr.isPresenting
+      && QUALITY[this.qualityPreset].shadows
+      && !isFastPreset(this.qualityPreset);
+  }
+
+  private usesDualScaleShadow(): boolean {
+    return this.usesNearShadow() || this.usesWebGpuNearShadow() || this.usesXrSharedNearShadow();
+  }
+
   private disposeNearShadow(): void {
     SHARED_NEAR_SHADOW.uParams.value.x = 0;
     this.nearShadowTarget?.depthTexture?.dispose();
     this.nearShadowTarget?.dispose();
     this.nearShadowTarget = null;
+    this.webgpuNearCascade?.dispose();
+    this.webgpuNearCascade = null;
     this.nearDepthMaterial?.dispose();
     this.nearDepthMaterial = null;
     this.nearShadowCam = null;
@@ -6872,25 +6960,33 @@ export class TempleEngine {
     this.nearShadowSize = 0;
   }
 
-  /** Render a texel-snapped near-focus shadow cascade around the camera on WebGL2 High/Ultra (throttled when only movers animate). */
+  /** Render a texel-snapped near-focus shadow cascade (`24–36 m`) once per frame on WebGL2, WebGPU, and shared WebXR. */
   private updateNearShadow(cam: THREE.PerspectiveCamera, eye: THREE.Vector3): void {
-    if (!this.usesNearShadow() || this.interior >= 0.85 || this.sun.intensity <= 0.05) {
+    if (!this.usesDualScaleShadow() || this.interior >= 0.85 || this.sun.intensity <= 0.05) {
       SHARED_NEAR_SHADOW.uParams.value.x = 0;
       return;
     }
+    const stereo = this.renderer.xr.isPresenting;
     const targetSize = this.qualityPreset === 'ultra' ? 2048 : 1536;
-    if (this.nearShadowTarget && this.nearShadowSize !== targetSize) {
+    const desiredSize = stereo ? 1024 : targetSize;
+    if ((this.nearShadowTarget || this.webgpuNearCascade) && this.nearShadowSize !== desiredSize) {
       this.disposeNearShadow();
     }
-    if (!this.nearShadowTarget || !this.nearShadowCam || !this.nearDepthMaterial) {
-      const depthTex = new THREE.DepthTexture(targetSize, targetSize, THREE.UnsignedIntType);
+    if (!this.nearShadowCam) {
+      this.nearShadowCam = new THREE.OrthographicCamera(-36, 36, 36, -36, 1, 240);
+      this.nearShadowCam.layers.set(2);
+    }
+    if (this.webgpu) {
+      if (!this.webgpuNearCascade) {
+        this.webgpuNearCascade = this.webgpu.createNearShadowCascade(desiredSize);
+        this.nearShadowSize = desiredSize;
+      }
+    } else if (!this.nearShadowTarget || !this.nearDepthMaterial) {
+      const depthTex = new THREE.DepthTexture(desiredSize, desiredSize, THREE.UnsignedIntType);
       depthTex.minFilter = THREE.NearestFilter;
       depthTex.magFilter = THREE.NearestFilter;
       depthTex.generateMipmaps = false;
-      // Only the depth is read, and the depth material writes no colour. A WebGLRenderTarget of r188 always has a
-      // colour texture (a depth-only target is for WebGPU), so make it the smallest renderable one: R8, 4 MB at 2048
-      // instead of 16 MB of RGBA8.
-      this.nearShadowTarget = new THREE.WebGLRenderTarget(targetSize, targetSize, {
+      this.nearShadowTarget = new THREE.WebGLRenderTarget(desiredSize, desiredSize, {
         format: THREE.RedFormat,
         minFilter: THREE.NearestFilter,
         magFilter: THREE.NearestFilter,
@@ -6899,18 +6995,16 @@ export class TempleEngine {
         stencilBuffer: false,
         depthTexture: depthTex,
       });
-      this.nearShadowSize = targetSize;
-      this.nearShadowCam = new THREE.OrthographicCamera(-36, 36, 36, -36, 1, 240);
-      this.nearShadowCam.layers.set(2);
+      this.nearShadowSize = desiredSize;
       this.nearDepthMaterial = new THREE.MeshDepthMaterial({ colorWrite: false, side: THREE.FrontSide });
     }
-    const radius = 36;
+    const radius = stereo ? 24 : 36;
     const sunDir = this.skyUniforms.uSunDirection.value;
     cam.getWorldDirection(this.nearForward);
     this.nearForward.y = 0;
     if (this.nearForward.lengthSq() > 1e-4) this.nearForward.normalize();
     else this.nearForward.set(0, 0, -1);
-    this.nearCenter.copy(eye).addScaledVector(this.nearForward, 14);
+    this.nearCenter.copy(eye).addScaledVector(this.nearForward, stereo ? 10 : 14);
     const sameSun = this.nearSunDir.equals(sunDir);
     const movedSq = this.nearCenter.distanceToSquared(this.nearFocusPos);
     if (!this.visibility.exact && sameSun && movedSq < 9) {
@@ -6940,6 +7034,17 @@ export class TempleEngine {
     nc.updateProjectionMatrix();
     nc.updateMatrixWorld();
     this.nearBox.setFromCenterAndSize(this.nearTargetPos, this.nearForward.set(radius * 2.2, 110, radius * 2.2));
+    if (this.webgpu && this.webgpuNearCascade) {
+      this.nearShadowHadMoving = this.visibility.withNearShadowCasters(this.nearBox, () => {
+        this.webgpuNearCascade!.render(this.scene, nc);
+      });
+      this.nearFocusPos.copy(this.nearCenter);
+      this.nearSunDir.copy(sunDir);
+      SHARED_NEAR_SHADOW.uMap.value = this.webgpuNearCascade.target.texture;
+      SHARED_NEAR_SHADOW.uMatrix.value.multiplyMatrices(nc.projectionMatrix, nc.matrixWorldInverse);
+      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / targetSize, 0.00022, 0.028);
+      return;
+    }
     const prevTarget = this.renderer.getRenderTarget();
     const prevAuto = this.renderer.shadowMap.autoUpdate;
     const prevNeeds = this.renderer.shadowMap.needsUpdate;
@@ -6961,7 +7066,7 @@ export class TempleEngine {
       });
       this.nearFocusPos.copy(this.nearCenter);
       this.nearSunDir.copy(sunDir);
-      SHARED_NEAR_SHADOW.uMap.value = this.nearShadowTarget.depthTexture!;
+      SHARED_NEAR_SHADOW.uMap.value = this.nearShadowTarget!.depthTexture!;
       SHARED_NEAR_SHADOW.uMatrix.value.multiplyMatrices(nc.projectionMatrix, nc.matrixWorldInverse);
       SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / targetSize, 0.00018, 0.025);
     } finally {
@@ -7082,9 +7187,10 @@ export class TempleEngine {
     this.renderer.xr.updateCamera(this.camera);
   }
 
-  /** Tune shadow taps, drop dormant desktop render targets, and sync WebGPU post-processing for XR sessions. */
+  /** Tune shadow taps, drop dormant desktop render targets, and sync WebGPU post-processing & XR triangle budget. */
   setVrPresenting(active: boolean): void {
     this.sun.shadow.radius = active ? 1.2 : 1.6;
+    this.visibility.setTriangleBudget?.(this.qualityPreset, active);
     if (active) {
       if (this.composer && this.composerActive) {
         this.composer.setPixelRatio(1);
@@ -7094,6 +7200,7 @@ export class TempleEngine {
       this.disposeNearShadow();
       this.syncWebgpuPost(true);
     } else {
+      this.disposeNearShadow();
       this.syncWebgpuPost(false);
     }
   }
@@ -7201,15 +7308,25 @@ export class TempleEngine {
   }
 
   private drawFrame(cam: THREE.PerspectiveCamera, eye: THREE.Vector3, stereo: boolean): void {
-    // After the animation, so the near shadow shows this frame's poses, as the picture does.
+    // Evaluate near-focus shadow cascade once per frame (shared across both stereo eyes in WebXR!).
     this.updateNearShadow(cam, eye);
     if (this.webgpu && this.tslBridge && this.webgpuPost) {
       this.tslBridge.syncFrame();
-      // Without effects, on 'ultra_low'/'low' and in a headset, this draws straight to the canvas.
-      this.syncWebgpuPost(stereo);
-      this.webgpuPost.render();
+      // In WebXR, lock sun shadow autoUpdate off after the single frame update so left/right eyes share both shadow maps.
+      const prevSunAuto = this.sun.shadow.autoUpdate;
+      if (stereo) this.sun.shadow.autoUpdate = false;
+      try {
+        this.syncWebgpuPost(stereo);
+        this.webgpuPost.render();
+      } finally {
+        if (stereo) this.sun.shadow.autoUpdate = prevSunAuto;
+      }
     } else if (stereo || isFastPreset(this.qualityPreset)) {
-      // Without bloom and contact shade the materials do the tone mapping themselves, straight to the canvas.
+      // In WebXR, evaluate the wide shadow pass once before stereo eye rendering so both eyes share one shadow pass.
+      if (stereo && this.renderer.shadowMap.enabled && this.renderer.shadowMap.needsUpdate) {
+        this.renderer.shadowMap.render([this.sun], this.scene, cam);
+        this.renderer.shadowMap.needsUpdate = false;
+      }
       this.renderer.render(this.scene, cam);
     } else if (this.bootFastFrame) {
       // Frame 1 fast paint: keep lighting, sky, shadows, bloom & filmic output; skip GTAO/godrays until frame 2.
@@ -7471,6 +7588,8 @@ export class TempleEngine {
     this.beams.clear();
     this.roomLights.clear();
     this.floraSwapper?.dispose();
+    for (const item of this.impostorOwned) item.dispose();
+    this.impostorOwned.length = 0;
     this.terrain?.dispose();
     this.materials.dispose();
     this.disposeStudioEnvironment();

@@ -1,8 +1,8 @@
 /** Dynamic entry point for the optional WebGPU renderer. Keep all runtime TSL imports here. */
 import * as THREE from 'three';
-import { BlendMode, CubeCamera, CubeRenderTarget, Node, PMREMGenerator, RenderPipeline, type TextureNode, WebGPURenderer } from 'three/webgpu';
+import { BlendMode, CubeCamera, CubeRenderTarget, MeshBasicNodeMaterial, Node, PMREMGenerator, RenderPipeline, type TextureNode, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, clamp, convert, dot, exp, float, floor, fract, getNormalFromDepth, getViewPosition, hash, int, length, log2, luminance, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, screenCoordinate, select as pick, smoothstep, texture,
+  Fn, If, abs, atan, cameraProjectionMatrix, clamp, convert, dot, exp, float, floor, fract, getNormalFromDepth, getViewPosition, hash, int, length, log2, luminance, mat3, max, metalness, min, mix, mrt, normalize, normalView, output, pass, positionView, pow, renderOutput, roughness, rtt, sample, screenCoordinate, select as pick, smoothstep, texture,
   shadow, textureSize, uint, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -81,6 +81,12 @@ export interface WebGpuRuntimeHandle {
     heichalPos: THREE.Vector3,
     devirPos: THREE.Vector3 | null,
   ): { heichal: THREE.RenderTarget; devir: THREE.RenderTarget | null };
+  /** Create a WebGPU dual-scale near-focus shadow cascade target (`24–36 m`, single-pass per frame). */
+  createNearShadowCascade(size: number): {
+    readonly target: THREE.RenderTarget;
+    render(scene: THREE.Scene, camera: THREE.OrthographicCamera): void;
+    dispose(): void;
+  };
   dispose(): Promise<void>;
 }
 
@@ -1024,6 +1030,59 @@ export async function initWebGpuRuntime(options: {
             devir = pmrem.fromCubemap(interiorCubeTarget.texture);
           }
           return { heichal, devir };
+        },
+        createNearShadowCascade: (size) => {
+          const target = new THREE.RenderTarget(size, size, {
+            format: THREE.RedFormat,
+            type: THREE.HalfFloatType,
+            minFilter: THREE.NearestFilter,
+            magFilter: THREE.NearestFilter,
+            generateMipmaps: false,
+            depthBuffer: true,
+            stencilBuffer: false,
+          });
+          target.texture.flipY = false;
+          const depthMat = new MeshBasicNodeMaterial({ side: THREE.FrontSide });
+          depthMat.name = 'webgpu-near-shadow-depth';
+          // Write exact WebGPU ortho clip depth [0, 1] into R16F for 6-tap Vogel PCF sampling in HouseSunNode.
+          const clipPos = cameraProjectionMatrix.mul(vec4(positionView, float(1.0)));
+          const ndcZ = clamp(clipPos.z.div(max(clipPos.w, float(1e-6))), float(0.0), float(1.0));
+          depthMat.colorNode = vec3(ndcZ, ndcZ, ndcZ);
+          const clearCol = new THREE.Color(1, 1, 1);
+          const prevClearCol = new THREE.Color();
+          return {
+            target,
+            render(scene, camera) {
+              const prevTarget = renderer.getRenderTarget();
+              const prevOverride = scene.overrideMaterial;
+              const prevBg = scene.background;
+              const prevFog = scene.fog;
+              const prevAutoClear = renderer.autoClear;
+              renderer.getClearColor(prevClearCol);
+              const prevClearAlpha = renderer.getClearAlpha();
+              try {
+                scene.overrideMaterial = depthMat;
+                scene.background = null;
+                scene.fog = null;
+                renderer.autoClear = false;
+                renderer.setRenderTarget(target);
+                renderer.setClearColor(clearCol, 1);
+                renderer.clear(true, true, false);
+                renderer.render(scene, camera);
+              } finally {
+                scene.overrideMaterial = prevOverride;
+                scene.background = prevBg;
+                scene.fog = prevFog;
+                renderer.autoClear = prevAutoClear;
+                renderer.setClearColor(prevClearCol, prevClearAlpha);
+                renderer.setRenderTarget(prevTarget);
+              }
+            },
+            dispose() {
+              depthMat.dispose();
+              target.dispose();
+            },
+          };
         },
         async dispose() {
           disposing = true;

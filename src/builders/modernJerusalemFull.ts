@@ -28,6 +28,7 @@ import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedG
 import {
   drawnTerrainHeightAt,
   onTerrainGradeChange,
+  polarGridMinHeightAt,
   shownMountHalf,
   terrainHeightAt,
   type MountApproachSpec,
@@ -135,6 +136,10 @@ export interface ModernJerusalemFullOptions {
   readonly sacredBoundary?: SacredBoundaryOptions;
   /** Optional callback fired whenever a streamed chunk mounts into the scene graph. */
   readonly onChunkLoaded?: (chunkId: string, chunkGroup: THREE.Group) => void;
+  /** Optional lazy 8x8 hemi-octahedral impostor provider for distant city trees beyond silhouette cutoff. */
+  readonly impostorFactory?: (
+    archetype: 'judean_cypress' | 'judean_olive',
+  ) => Promise<{ geometry: THREE.BufferGeometry; material: THREE.Material } | null>;
   /** Include the outer 4.54–6.90 km hillside skirt supporting Malha/Gilo/Ramot/Pisgat Ze'ev. Default `true`. */
   readonly includeOuterTerrainSkirt?: boolean;
 }
@@ -494,13 +499,11 @@ export function renderedTerrainHeightAt(x: number, z: number, coarse = false): n
   return terrainHeightAt(x, z);
 }
 
-/** Exact min/max terrain elevation across continuous, fine polar, coarse polar, and fine/coarse outer skirt triangles. */
+/** Exact min/max terrain elevation across continuous, fine/coarse polar (incl. road-graded perimeter), and outer skirt triangles. */
 export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; max: number } {
   const cont = terrainHeightAt(x, z);
   const mFine = mainTerrainTriHeightAt(x, z, false);
   const mCoarse = mainTerrainTriHeightAt(x, z, true);
-  const sFine = outerSkirtTriHeightAt(x, z, false);
-  const sCoarse = outerSkirtTriHeightAt(x, z, true);
   let min = cont;
   let max = cont;
   if (mFine !== null) {
@@ -511,13 +514,24 @@ export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; ma
     if (mCoarse < min) min = mCoarse;
     if (mCoarse > max) max = mCoarse;
   }
-  if (sFine !== null) {
-    if (sFine < min) min = sFine;
-    if (sFine > max) max = sFine;
+  // Road-graded perimeter terrain (`applyRoadGrade` in scene.ts) is strictly bounded to x∈[-1120..390], z∈[-750..590] (+1 polar cell).
+  if (x >= -1220 && x <= 490 && z >= -850 && z <= 690) {
+    const pPhoto = polarGridMinHeightAt(x, z, true);
+    const pPlain = polarGridMinHeightAt(x, z, false);
+    if (pPhoto < min) min = pPhoto;
+    if (pPlain < min) min = pPlain;
   }
-  if (sCoarse !== null) {
-    if (sCoarse < min) min = sCoarse;
-    if (sCoarse > max) max = sCoarse;
+  if (x * x + z * z >= (OUTER_SKIRT_SPEC.rTuck - 5) * (OUTER_SKIRT_SPEC.rTuck - 5)) {
+    const sFine = outerSkirtTriHeightAt(x, z, false);
+    const sCoarse = outerSkirtTriHeightAt(x, z, true);
+    if (sFine !== null) {
+      if (sFine < min) min = sFine;
+      if (sFine > max) max = sFine;
+    }
+    if (sCoarse !== null) {
+      if (sCoarse < min) min = sCoarse;
+      if (sCoarse > max) max = sCoarse;
+    }
   }
   return { min, max };
 }
@@ -977,6 +991,8 @@ interface TierBudget {
   readonly maxConcurrent: number;
   readonly maxTrees: number;
   readonly treeLod0DistM: number;
+  /** Distance beyond which chunks switch to 1-quad 8x8 hemi-octahedral impostors when atlases are loaded. */
+  readonly treeImpostorDistM: number;
   readonly maxRoadClass: number;
   readonly minBuildingAreaSqM: number;
   readonly coarseTerrain: boolean;
@@ -989,6 +1005,7 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     maxConcurrent: 3,
     maxTrees: 1800,
     treeLod0DistM: 0,
+    treeImpostorDistM: 45,
     maxRoadClass: 3,
     minBuildingAreaSqM: 45,
     coarseTerrain: true,
@@ -998,7 +1015,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 2600,
     maxConcurrent: 4,
     maxTrees: 5000,
-    treeLod0DistM: 900,
+    treeLod0DistM: 90,
+    treeImpostorDistM: 85,
     maxRoadClass: 4,
     minBuildingAreaSqM: 24,
     coarseTerrain: true,
@@ -1008,7 +1026,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 4600,
     maxConcurrent: 5,
     maxTrees: 18000,
-    treeLod0DistM: 1400,
+    treeLod0DistM: 220,
+    treeImpostorDistM: 120,
     maxRoadClass: 7,
     minBuildingAreaSqM: 0,
     coarseTerrain: false,
@@ -1018,7 +1037,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 8200,
     maxConcurrent: 6,
     maxTrees: 48000,
-    treeLod0DistM: 1800,
+    treeLod0DistM: 450,
+    treeImpostorDistM: 160,
     maxRoadClass: 7,
     minBuildingAreaSqM: 0,
     coarseTerrain: false,
@@ -1028,7 +1048,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 9000,
     maxConcurrent: 8,
     maxTrees: 75000,
-    treeLod0DistM: 2200,
+    treeLod0DistM: 650,
+    treeImpostorDistM: 180,
     maxRoadClass: 7,
     minBuildingAreaSqM: 0,
     coarseTerrain: false,
@@ -1981,24 +2002,24 @@ function createJmchDecodeJob(
           const mm = renderedTerrainMinMaxAt(wx, wz);
           if (mm.min < minRenderedY) minRenderedY = mm.min;
           if (mm.max > maxRenderedY) maxRenderedY = mm.max;
-          if (wx >= -265 && wx <= -145 && wz >= 95 && wz <= 255) nearKotelDepression = true;
+          if (wx >= -295 && wx <= -140 && wz >= 70 && wz <= 275) nearKotelDepression = true;
         }
-        // Sample long wall edges (and every <= 8 m near Har HaBayis / Old City) so facades crossing terrain/road dips never float.
-        const nearOldCity = Math.abs(ringX[0]!) < 700 && Math.abs(ringZ[0]!) < 700;
-        const maxEdgeStep = nearOldCity ? 8 : 16;
+        // Always sample EVERY edge midpoint plus <= 6 m sub-samples in Old City / graded slopes so downhill corners never float.
+        const rx0 = ringX[0]!, rz0 = ringZ[0]!;
+        const nearOldCity = rx0 >= -1220 && rx0 <= 490 && rz0 >= -850 && rz0 <= 690;
+        const maxEdgeStep = nearOldCity ? 6 : 16;
         for (let i = 0; i < n; i++) {
           const j = (i + 1) % n;
           const ax = ringX[i]!, az = ringZ[i]!;
           const bx = ringX[j]!, bz = ringZ[j]!;
           const edgeLen = Math.hypot(bx - ax, bz - az);
-          if (edgeLen > maxEdgeStep) {
-            const samples = Math.min(6, Math.ceil(edgeLen / maxEdgeStep));
-            for (let s = 1; s < samples; s++) {
-              const t = s / samples;
-              const mm = renderedTerrainMinMaxAt(ax + (bx - ax) * t, az + (bz - az) * t);
-              if (mm.min < minRenderedY) minRenderedY = mm.min;
-              if (mm.max > maxRenderedY) maxRenderedY = mm.max;
-            }
+          if (!nearOldCity && edgeLen <= 8) continue;
+          const samples = Math.max(2, Math.min(nearOldCity ? 8 : 4, Math.ceil(edgeLen / maxEdgeStep)));
+          for (let s = 1; s < samples; s++) {
+            const t = s / samples;
+            const mm = renderedTerrainMinMaxAt(ax + (bx - ax) * t, az + (bz - az) * t);
+            if (mm.min < minRenderedY) minRenderedY = mm.min;
+            if (mm.max > maxRenderedY) maxRenderedY = mm.max;
           }
         }
         const { cx, cz } = polygonAreaCentroid(tmpRing);
@@ -2190,7 +2211,7 @@ function createJmchDecodeJob(
         }
 
         emitB++;
-        if (timed && (emitB & 31) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && (emitB & 7) === 0 && performance.now() >= deadlineMs) return false;
       }
       stage = 3;
     }
@@ -3000,9 +3021,12 @@ interface LoadedChunkRecord {
   readonly keptBuildings: number;
   cypressMesh: THREE.InstancedMesh | null;
   oliveMesh: THREE.InstancedMesh | null;
+  cypressImpostorMesh: THREE.InstancedMesh | null;
+  oliveImpostorMesh: THREE.InstancedMesh | null;
   cypressTotal: number;
   oliveTotal: number;
   isNearLod: boolean;
+  isImpostorLod: boolean;
   decodedCoarse: boolean;
   decodedMaxRoadClass: number;
   decodedMinBldgArea: number;
@@ -3118,6 +3142,10 @@ export function createModernJerusalemFull(
   const treesGroup = new THREE.Group();
   treesGroup.name = 'modern-jerusalem-trees';
   group.add(treesGroup);
+
+  const impostorTreesGroup = new THREE.Group();
+  impostorTreesGroup.name = 'modern-jerusalem-tree-impostors';
+  group.add(impostorTreesGroup);
 
   const landmarksGroup = new THREE.Group();
   landmarksGroup.name = 'modern-jerusalem-hero-landmarks-v2';
@@ -3253,6 +3281,27 @@ export function createModernJerusalemFull(
   const cypressLod1Geo = own(buildCypressTreeLod1(templateCache));
   const oliveLod0Geo = own(buildOlivePineTreeLod0(templateCache));
   const oliveLod1Geo = own(buildOlivePineTreeLod1(templateCache));
+
+  let cypressImpostorAsset: { geometry: THREE.BufferGeometry; material: THREE.Material } | null = null;
+  let oliveImpostorAsset: { geometry: THREE.BufferGeometry; material: THREE.Material } | null = null;
+  if (opts.impostorFactory) {
+    void Promise.all([
+      opts.impostorFactory('judean_cypress'),
+      opts.impostorFactory('judean_olive'),
+    ]).then(([cImp, oImp]) => {
+      if (disposed) {
+        cImp?.geometry.dispose(); cImp?.material.dispose();
+        oImp?.geometry.dispose(); oImp?.material.dispose();
+        return;
+      }
+      if (cImp) { cypressImpostorAsset = cImp; own(cImp.geometry); own(cImp.material); }
+      if (oImp) { oliveImpostorAsset = oImp; own(oImp.geometry); own(oImp.material); }
+      if (cImp || oImp) {
+        treeBudgetDirty = true;
+        if (visible) syncTreeBudgetsAndLods();
+      }
+    }).catch(() => {});
+  }
 
   const builtLandmarks = buildNewHeroLandmarks(landmarksGroup, heroMats, templateCache);
   for (const lm of builtLandmarks) {
@@ -3486,6 +3535,8 @@ export function createModernJerusalemFull(
       if (rec.hiddenForSacredRebuild || rec.hiddenForTerrainRebuild) {
         if (rec.cypressMesh) rec.cypressMesh.visible = false;
         if (rec.oliveMesh) rec.oliveMesh.visible = false;
+        if (rec.cypressImpostorMesh) rec.cypressImpostorMesh.visible = false;
+        if (rec.oliveImpostorMesh) rec.oliveImpostorMesh.visible = false;
         continue;
       }
       sortedLoaded.push(rec);
@@ -3498,16 +3549,35 @@ export function createModernJerusalemFull(
     const scaleRatio = totalAvail > budget.maxTrees && totalAvail > 0 ? budget.maxTrees / totalAvail : 1;
     let remaining = budget.maxTrees;
 
+    const ensureImpostorClone = (
+      src: THREE.InstancedMesh,
+      asset: { geometry: THREE.BufferGeometry; material: THREE.Material },
+    ): THREE.InstancedMesh => {
+      const imp = new THREE.InstancedMesh(asset.geometry, asset.material, src.instanceMatrix.count);
+      imp.name = `${src.name}-impostor`;
+      imp.instanceMatrix = src.instanceMatrix;
+      imp.instanceColor = src.instanceColor;
+      imp.boundingBox = src.boundingBox;
+      imp.boundingSphere = src.boundingSphere;
+      imp.castShadow = false;
+      imp.receiveShadow = false;
+      imp.frustumCulled = true;
+      impostorTreesGroup.add(imp);
+      return imp;
+    };
+
     for (let i = 0; i < sortedLoaded.length; i++) {
       const rec = sortedLoaded[i]!;
       const dist = distToChunkXZ(camX, camZ, rec.entry, halfSize);
       const wantNearLod = budget.treeLod0DistM > 0 && dist <= budget.treeLod0DistM;
+      const wantImpostor = dist > budget.treeImpostorDistM && Boolean(cypressImpostorAsset || oliveImpostorAsset);
 
       if (rec.isNearLod !== wantNearLod) {
         rec.isNearLod = wantNearLod;
         if (rec.cypressMesh) rec.cypressMesh.geometry = wantNearLod ? cypressLod0Geo : cypressLod1Geo;
         if (rec.oliveMesh) rec.oliveMesh.geometry = wantNearLod ? oliveLod0Geo : oliveLod1Geo;
       }
+      rec.isImpostorLod = wantImpostor;
 
       const chunkTotal = rec.cypressTotal + rec.oliveTotal;
       if (chunkTotal === 0) continue;
@@ -3523,18 +3593,42 @@ export function createModernJerusalemFull(
       const finalCypress = wantCypress + extraCypress;
 
       if (rec.cypressMesh) {
-        rec.cypressMesh.count = finalCypress;
-        rec.cypressMesh.visible = finalCypress > 0;
+        const useImp = wantImpostor && Boolean(cypressImpostorAsset);
+        if (useImp && !rec.cypressImpostorMesh && cypressImpostorAsset) {
+          rec.cypressImpostorMesh = ensureImpostorClone(rec.cypressMesh, cypressImpostorAsset);
+        }
+        rec.cypressMesh.count = useImp ? 0 : finalCypress;
+        rec.cypressMesh.visible = !useImp && finalCypress > 0;
+        if (rec.cypressImpostorMesh) {
+          rec.cypressImpostorMesh.count = useImp ? finalCypress : 0;
+          rec.cypressImpostorMesh.visible = useImp && finalCypress > 0;
+        }
       }
       if (rec.oliveMesh) {
-        rec.oliveMesh.count = wantOlive;
-        rec.oliveMesh.visible = wantOlive > 0;
+        const useImp = wantImpostor && Boolean(oliveImpostorAsset);
+        if (useImp && !rec.oliveImpostorMesh && oliveImpostorAsset) {
+          rec.oliveImpostorMesh = ensureImpostorClone(rec.oliveMesh, oliveImpostorAsset);
+        }
+        rec.oliveMesh.count = useImp ? 0 : wantOlive;
+        rec.oliveMesh.visible = !useImp && wantOlive > 0;
+        if (rec.oliveImpostorMesh) {
+          rec.oliveImpostorMesh.count = useImp ? wantOlive : 0;
+          rec.oliveImpostorMesh.visible = useImp && wantOlive > 0;
+        }
       }
     }
   };
 
   const disposeChunkRecord = (rec: LoadedChunkRecord): void => {
     chunksGroup.remove(rec.group);
+    if (rec.cypressImpostorMesh) {
+      impostorTreesGroup.remove(rec.cypressImpostorMesh);
+      rec.cypressImpostorMesh = null;
+    }
+    if (rec.oliveImpostorMesh) {
+      impostorTreesGroup.remove(rec.oliveImpostorMesh);
+      rec.oliveImpostorMesh = null;
+    }
     if (rec.cypressMesh) {
       treesGroup.remove(rec.cypressMesh);
       rec.cypressMesh.dispose();
@@ -3632,9 +3726,12 @@ export function createModernJerusalemFull(
       keptBuildings: decoded.keptBuildings,
       cypressMesh: trees.cypressMesh,
       oliveMesh: trees.oliveMesh,
+      cypressImpostorMesh: null,
+      oliveImpostorMesh: null,
       cypressTotal: trees.cypressTotal,
       oliveTotal: trees.oliveTotal,
       isNearLod,
+      isImpostorLod: false,
       decodedCoarse: budget.coarseTerrain,
       decodedMaxRoadClass: budget.maxRoadClass,
       decodedMinBldgArea: budget.minBuildingAreaSqM,
@@ -4363,12 +4460,22 @@ export function createModernJerusalemFull(
           totalTriangles += (rec.isNearLod ? cLod0Tris : cLod1Tris) * rec.cypressMesh.count;
           drawCalls++;
           bufferBytes += rec.cypressMesh.instanceMatrix.array.byteLength + (rec.cypressMesh.instanceColor?.array.byteLength ?? 0);
+        } else if (rec.cypressImpostorMesh && rec.cypressImpostorMesh.visible && rec.cypressImpostorMesh.count > 0) {
+          activeTreeInstances += rec.cypressImpostorMesh.count;
+          totalTriangles += 2 * rec.cypressImpostorMesh.count;
+          drawCalls++;
+          bufferBytes += rec.cypressImpostorMesh.instanceMatrix.array.byteLength + (rec.cypressImpostorMesh.instanceColor?.array.byteLength ?? 0);
         }
         if (rec.oliveMesh && rec.oliveMesh.visible && rec.oliveMesh.count > 0) {
           activeTreeInstances += rec.oliveMesh.count;
           totalTriangles += (rec.isNearLod ? oLod0Tris : oLod1Tris) * rec.oliveMesh.count;
           drawCalls++;
           bufferBytes += rec.oliveMesh.instanceMatrix.array.byteLength + (rec.oliveMesh.instanceColor?.array.byteLength ?? 0);
+        } else if (rec.oliveImpostorMesh && rec.oliveImpostorMesh.visible && rec.oliveImpostorMesh.count > 0) {
+          activeTreeInstances += rec.oliveImpostorMesh.count;
+          totalTriangles += 2 * rec.oliveImpostorMesh.count;
+          drawCalls++;
+          bufferBytes += rec.oliveImpostorMesh.instanceMatrix.array.byteLength + (rec.oliveImpostorMesh.instanceColor?.array.byteLength ?? 0);
         }
       }
 
@@ -4417,6 +4524,7 @@ export function createModernJerusalemFull(
       owned.length = 0;
       chunksGroup.clear();
       treesGroup.clear();
+      impostorTreesGroup.clear();
       landmarksGroup.clear();
       group.clear();
     },

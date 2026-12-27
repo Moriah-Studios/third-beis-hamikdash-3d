@@ -184,6 +184,11 @@ const MOBILE_512_KEYS: ReadonlySet<string> = new Set([
   'jerusalem-erosion-mask',
 ]);
 const MOBILE_1024_KEYS: ReadonlySet<string> = new Set(['jerusalem-aerial-near', 'jerusalem-aerial-wide']);
+const MOBILE_256_KEYS: ReadonlySet<string> = new Set([
+  'judean_olive-albedo', 'judean_olive_gnarled-albedo', 'judean_cypress-albedo',
+  'judean_date_palm-albedo', 'judean_karst_scarp-albedo', 'judean_maquis_scrub-albedo',
+  'judean_outcrop_crag-albedo',
+]);
 
 const DETAIL_FILES = {
   stoneMicro: 'stone-micro-detail',
@@ -419,7 +424,7 @@ function mobileVariant(url: string, cap: number | undefined): string | null {
   if (!cap || originalsOnly()) return null;
   const [, base, key, query] = /^(.*?([^/?#]+))\.webp([?#].*)?$/.exec(url) ?? [];
   if (!base || !key) return null;
-  const size = cap <= 512 && MOBILE_512_KEYS.has(key) ? 512 : cap <= 1024 && MOBILE_1024_KEYS.has(key) ? 1024 : 0;
+  const size = cap <= 512 && MOBILE_256_KEYS.has(key) ? 256 : cap <= 512 && MOBILE_512_KEYS.has(key) ? 512 : cap <= 1024 && MOBILE_1024_KEYS.has(key) ? 1024 : 0;
   return size ? `${base}-${size}.webp${query ?? ''}` : null;
 }
 

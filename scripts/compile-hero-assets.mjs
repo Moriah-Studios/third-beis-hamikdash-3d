@@ -174,6 +174,7 @@ Options:
   --lite-ratio=<n>         Share of the triangles that the lite tier aims to keep, above 0 and up to 1 (default: 0.60)
   --lite-error=<n>         Largest surface error of the lite tier, as a share of the mesh radius (default: 0.004)
   --only=<names>           Comma-separated master basenames (without .glb) to compile
+  --bake-impostors         Also bake 8x8 hemi-octahedral impostor WebP atlases via scripts/bake-hemi-impostors.mjs
   --dry-run                Check and compile every master, but write nothing
   -h, --help               Show this help message
 `;
@@ -190,6 +191,7 @@ function parseCliArgs(argv) {
       'lite-ratio': { type: 'string', default: '0.60' },
       'lite-error': { type: 'string', default: '0.004' },
       only: { type: 'string' },
+      'bake-impostors': { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -214,6 +216,7 @@ function parseCliArgs(argv) {
     ratio: share('lite-ratio'),
     error: share('lite-error'),
     only: values.only ? new Set(values.only.split(',').map((s) => s.trim()).filter(Boolean)) : null,
+    bakeImpostors: values['bake-impostors'],
     dryRun: values['dry-run'],
   };
 }
@@ -730,6 +733,10 @@ async function main() {
       + `(${(uniqueBytes / 1_000_000).toFixed(2)} MB shared vs ${(embeddedTextureTotalBytes / 1_000_000).toFixed(2)} MB embedded; `
       + `stripped ${(strippedBytes / 1_000_000).toFixed(2)} MB of duplicates)`,
     );
+  }
+  if (opts.bakeImpostors) {
+    const { runImpostorBaker } = await import('./bake-hemi-impostors.mjs');
+    await runImpostorBaker({ only: opts.only ? [...opts.only] : undefined, dryRun: opts.dryRun });
   }
 }
 
