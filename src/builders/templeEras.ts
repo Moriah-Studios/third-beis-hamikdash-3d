@@ -79,6 +79,7 @@ import { beisHaTevilah, sheniChambers, upperWatchRooms } from './chambers/sheniU
 import { buildHuldahInterior, huldahLayout, huldahSill } from './huldahInteriors';
 import { southernSteps } from './southernFlights';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
+import { addHerodianDraftedAshlar } from '../materials/herodianAshlarShader';
 import {
   GLSL_NOISE,
   SHARED_DETAIL_MAPS,
@@ -5202,17 +5203,19 @@ function sheniSunbeams(U: number, lowerTop: number): AnimatedEffect {
   // Flanking high shafts angling into the monumental Ulam through the 40-amah eastern gateway
   addShaft([-53.2, U + 33.5, -2.8], [-0.52, -0.82, 0.24], 16.5, 1.1, 2.1, 1.15);
   addShaft([-53.2, U + 33.5, 2.8], [-0.52, -0.82, 0.24], 16.5, 1.1, 2.1, 1.15);
-  // High southern clerestory rays angling down into the upper Heichal toward the Menorah & Incense Altar
+  // High southern & gentle northern clerestory rays angling down into the upper Heichal toward the Menorah & Incense Altar
   for (const x of [-80, -90, -100]) {
     addShaft([x, lowerTop - 4.2, 9.6], [-0.18, -0.84, -0.51], 14.5, 0.85, 1.75, 0.55);
+    addShaft([x, lowerTop - 4.4, -9.6], [-0.14, -0.87, 0.47], 13.0, 0.72, 1.48, 0.55);
   }
   const geometry = mergeGeometries(shafts, false)!;
   for (const s of shafts) s.dispose();
-  const baseStrength = 0.105;
+  const baseStrength = 0.155;
   const material = createVolumetricSunbeamMaterial({ strength: baseStrength, softness: 2.0, dust: 0.72 });
   material.uniforms.uSeed!.value = 1.73;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'sheni-sunbeams';
+  mesh.userData.sunbeamMaterial = material;
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.renderOrder = 30;
@@ -5238,9 +5241,86 @@ function sheniSunbeams(U: number, lowerTop: number): AnimatedEffect {
       syncStrength();
     },
     setAtmosphere(state) {
+      const day = Math.max(0, Math.min(1, state.sunDirection.y * 2.4));
       const sunFactor = Math.max(0.15, Math.min(1, 0.4 + state.sunDirection.x * 0.6 + Math.max(0, state.sunDirection.y) * 0.35));
-      lastStrength = baseStrength * state.beamStrength * sunFactor;
+      lastStrength = baseStrength * state.beamStrength * day * sunFactor;
       (material.uniforms.uColor!.value as THREE.Color).copy(state.sunRadiance).multiplyScalar(0.62);
+      syncStrength();
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+/**
+ * Warm FrontSide volumetric sunbeam shafts streaming through Bayis Rishon's ten outward-splayed
+ * Shkufim Atumim clerestory windows (I Melachim 6:4; Menachos 86b) and the gilded Ulam & Heichal
+ * portals into the incense-hazed Sanctuary. Reuses `createVolumetricSunbeamMaterial` (WebGL2 +
+ * WebGPU TSL parity, zero PointLights, skipped by SourcePicker, dims cleanly to 0 at night/dusk).
+ */
+function rishonSunbeams(floor: number, H: number, windows: readonly Hole[]): AnimatedEffect {
+  const down = new THREE.Vector3(0, -1, 0);
+  const shafts: THREE.BufferGeometry[] = [];
+  const addShaft = (posAmos: V3, dir: V3, lengthM: number, r0: number, r1: number, flatten = 1): void => {
+    const geo = createSunbeamGeometry(lengthM, r0, r1, flatten);
+    const q = new THREE.Quaternion().setFromUnitVectors(down, new THREE.Vector3(...dir).normalize());
+    geo.applyQuaternion(q);
+    geo.translate(posAmos[0] * AMAH, posAmos[1] * AMAH, posAmos[2] * AMAH);
+    shafts.push(geo);
+  };
+  // Golden portal shaft slanting from the Ulam through the open olivewood-and-gold Heichal doors
+  addShaft([-70.2, floor + 16.4, 0], [-0.74, -0.64, 0.20], 13.5, 0.95, 2.05, 1.25);
+  // High flanking shafts slanting down through the monumental Ulam portal
+  for (const s of signs) {
+    addShaft([-59.2, H - 4.2, s * 3.1], [-0.46, -0.86, -s * 0.16], 12.2, 0.85, 1.65, 1.1);
+  }
+  // Ten outward-splayed Shkufim Atumim clerestory windows (5 south + 5 north, y = 20..26, z = ±10).
+  // Keep the westernmost window (x = -110) angled slightly eastward so zero rays cross the Devir wall (x = -114) into Kodesh HaKodashim.
+  for (const h of windows) {
+    const wx = mid(h.a, h.b);
+    const sx = wx < -105 ? 1 : -1;
+    addShaft([wx, h.y1 - 1.4, 9.65], [sx * 0.15, -0.82, -0.55], 12.2, 0.68, 1.45, 0.58);
+    addShaft([wx, h.y1 - 1.5, -9.65], [sx * 0.12, -0.86, 0.49], 11.2, 0.58, 1.25, 0.58);
+  }
+  const geometry = mergeGeometries(shafts, false)!;
+  for (const s of shafts) s.dispose();
+  const baseStrength = 0.145;
+  const material = createVolumetricSunbeamMaterial({ strength: baseStrength, softness: 2.05, dust: 0.74 });
+  material.uniforms.uSeed!.value = 2.87;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'rishon-sunbeams';
+  mesh.userData.sunbeamMaterial = material;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.renderOrder = 30;
+  mesh.raycast = () => undefined;
+  const object = new THREE.Group();
+  object.name = 'rishon-sunbeams';
+  object.add(mesh);
+  let intensity = 1;
+  let lastStrength = baseStrength;
+  const syncStrength = (): void => {
+    const eff = lastStrength * intensity;
+    material.uniforms.uStrength!.value = eff;
+    object.visible = eff > 0.004;
+  };
+  return {
+    object,
+    light: null,
+    update(elapsed) {
+      if (object.visible) material.update(elapsed);
+    },
+    setIntensity(value) {
+      intensity = Math.max(0, value);
+      syncStrength();
+    },
+    setAtmosphere(state) {
+      const day = Math.max(0, Math.min(1, state.sunDirection.y * 2.4));
+      const sunFactor = Math.max(0.18, Math.min(1, 0.42 + state.sunDirection.x * 0.55 + Math.max(0, state.sunDirection.y) * 0.35));
+      lastStrength = baseStrength * state.beamStrength * day * sunFactor;
+      (material.uniforms.uColor!.value as THREE.Color).copy(state.sunRadiance).multiplyScalar(0.64);
       syncStrength();
     },
     dispose() {
@@ -5281,6 +5361,7 @@ function royalStoaSunbeams(): AnimatedEffect {
   material.uniforms.uSeed!.value = 4.19;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'royal-stoa-sunbeams';
+  mesh.userData.sunbeamMaterial = material;
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.renderOrder = 30;
@@ -10397,6 +10478,7 @@ function buildRishon(store: Store): BuiltEra {
   w.fill('Heichal east', [-83, 18], 28, 14.5);
   w.fill('Heichal west', [-103, 18], 26, 14.5);
   w.fill('Devir', [-121, 13.5], 18, 10.5);
+  w.fx(rishonSunbeams(floor, H, windows), [0, 0, 0]);
   w.kohenGadolAt('bayis_rishon');
   // Approach the lamps between stands and the tables from the central aisle.
   w.person('lights', [L.vesselsX + 1, floor, L.menorahZ], WEST);
@@ -11698,13 +11780,15 @@ function wallPiers(w: Workshop): void {
 }
 
 /**
- * A Corinthian column: an Attic base, a fluted shaft, and a capital with two rows of acanthus leaves round its bell,
- * a scroll under each corner and an abacus with hollow sides. `plain` is the same from some steps away.
+ * A Corinthian column: an Attic base, a fluted shaft, and a capital with an astragal necking collar,
+ * two crisply sculpted staggered tiers of acanthus leaves, corner caulicoli & paired volute scrolls,
+ * inner minor helices, and a two-step concave abacus with geometric floral rosettes. `plain` is the
+ * mid-LOD silhouette seen from further away. Strictly indexed geometry (zero `.toNonIndexed()`).
  */
 function corinthianColumn(h: number, r: number, plain = false): THREE.BufferGeometry {
   const neck = h - r * 2.5;
   const high = r * 2.14; // of the bell
-  const bell = (t: number): number => r * lerp(0.86, 1.12, t * t);
+  const bell = (t: number): number => r * lerp(0.86, 1.14, t * t);
   const g = new Sculpt();
   const round = (pts: Profile, sides: number): void => {
     g.grid(pts.length - 1, sides, (i, j, o) => {
@@ -11729,50 +11813,102 @@ function corinthianColumn(h: number, r: number, plain = false): THREE.BufferGeom
       [o.x, o.y, o.z] = [Math.cos(a) * q * leaf * r, neck + y * high, Math.sin(a) * q * leaf * r];
     }, { closed: true });
   } else {
-    round([[0.86, -0.02], [1.02, 0.03], [1.02, 0.1], [0.88, 0.14]].map(([q, y]) => [q! * r, neck + y! * r] as const), 16);
-    g.grid(3, 16, (i, j, o) => {
-      const [t, a] = [i / 3, (j / 16) * TAU];
+    // Crisp astragal bead-and-fillet collar separating fluted shaft from lower acanthus tier.
+    round([[0.85, -0.05], [0.94, -0.01], [1.05, 0.04], [1.05, 0.11], [0.92, 0.15], [0.87, 0.19]].map(([q, y]) => [q! * r, neck + y! * r] as const), 18);
+    g.grid(4, 18, (i, j, o) => {
+      const [t, a] = [i / 4, (j / 18) * TAU];
       [o.x, o.y, o.z] = [Math.cos(a) * bell(t), neck + t * high, Math.sin(a) * bell(t)];
     }, { closed: true });
-    // Each leaf rises along the bell, bends out and lets its tip hang.
-    const leaf = [[0.02, 0, 0.8], [0.06, 0.3, 1.08], [0.09, 0.58, 0.82], [0.17, 0.84, 1], [0.36, 1, 0.66], [0.48, 0.86, 0.16]] as const;
-    for (const [tall, lift, turn] of [[0.46, 0.02, 0], [0.8, 0.04, 0.5]] as const) for (let n = 0; n < 8; n++) {
-      const middle = ((n + turn) / 8) * TAU;
-      const foot = v3(Math.cos(middle), 0.3, Math.sin(middle));
-      g.grid(leaf.length - 1, 4, (i, j, o) => {
-        const [out, up, wide] = leaf[i]!;
-        const s = j / 2 - 1;
-        const y = lift + up * tall;
-        const q = bell(Math.min(1, y)) + r * (out + 0.1 * (1 - s * s) - 0.05 * (j % 2));
-        const a = middle + s * wide * 0.4;
-        [o.x, o.y, o.z] = [Math.cos(a) * q, neck + y * high, Math.sin(a) * q];
-      }, { outward: foot });
+    // Two staggered tiers of 8 sculpted acanthus leaves with central mid-rib groove, scalloped lobes, and curling tips.
+    const leaf = [
+      [0.02, 0.00, 0.74], [0.06, 0.24, 1.04], [0.10, 0.50, 0.88],
+      [0.16, 0.74, 1.06], [0.30, 0.94, 0.76], [0.46, 1.00, 0.44], [0.54, 0.84, 0.14],
+    ] as const;
+    for (const [tall, lift, turn] of [[0.48, 0.03, 0], [0.82, 0.05, 0.5]] as const) {
+      for (let n = 0; n < 8; n++) {
+        const middle = ((n + turn) / 8) * TAU;
+        const foot = v3(Math.cos(middle), 0.3, Math.sin(middle));
+        g.grid(leaf.length - 1, 6, (i, j, o) => {
+          const [out, up, wide] = leaf[i]!;
+          const s = (j / 3) - 1; // -1 .. +1 across leaf
+          const y = lift + up * tall;
+          const midRib = Math.abs(s) < 0.18 ? -0.045 : 0.055 * (1 - Math.abs(s));
+          const lobe = 0.04 * Math.sin(Math.abs(s) * Math.PI * 2) * (i > 0 && i < leaf.length - 1 ? 1 : 0);
+          const q = bell(Math.min(1, y)) + r * (out + midRib + lobe + 0.09 * (1 - s * s));
+          const a = middle + s * wide * 0.37;
+          [o.x, o.y, o.z] = [Math.cos(a) * q, neck + y * high, Math.sin(a) * q];
+        }, { outward: foot });
+      }
     }
-    // A stalk goes up to each corner, where it rolls up under the abacus.
+    // Corner caulicoli stalks rising to paired spiraling corner volutes beneath the concave abacus.
     for (let n = 0; n < 4; n++) {
       const a = ((n + 0.5) / 4) * TAU;
-      const at = (q: number, y: number): THREE.Vector3 => v3(Math.cos(a) * q * r, neck + y * high, Math.sin(a) * q * r);
-      g.tube([at(1.02, 0.58), at(1.2, 0.8), at(1.62, 0.98)], (t) => r * lerp(0.16, 0.11, t), 5);
+      const at = (q: number, y: number, da = 0): THREE.Vector3 =>
+        v3(Math.cos(a + da) * q * r, neck + y * high, Math.sin(a + da) * q * r);
+      g.tube([at(0.98, 0.54), at(1.18, 0.76), at(1.48, 0.95), at(1.68, 0.93), at(1.60, 0.80)], (t) => r * lerp(0.17, 0.095, t), 6);
+      // Paired inner minor helices curving gently inward toward the center of each face.
+      for (const side of signs) {
+        g.tube([
+          at(1.04, 0.66, side * 0.12),
+          at(1.16, 0.84, side * 0.28),
+          at(1.18, 0.92, side * 0.44),
+          at(1.10, 0.86, side * 0.52),
+        ], (t) => r * lerp(0.085, 0.052, t), 5);
+      }
     }
   }
-  const body = g.build().toNonIndexed();
-  for (const key of Object.keys(body.attributes)) if (!['position', 'normal', 'uv'].includes(key)) body.deleteAttribute(key);
-  const parts = [body];
+  const normalizeIndexed = (raw: THREE.BufferGeometry): THREE.BufferGeometry => {
+    for (const key of Object.keys(raw.attributes)) if (!['position', 'normal', 'uv'].includes(key)) raw.deleteAttribute(key);
+    if (!raw.getAttribute('normal')) raw.computeVertexNormals();
+    if (!raw.getAttribute('uv')) raw.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(raw.getAttribute('position').count * 2), 2));
+    return raw.index ? raw : indexExact(raw);
+  };
+  const parts: THREE.BufferGeometry[] = [normalizeIndexed(g.build())];
   for (let n = 0; n < 4; n++) {
-    const roll = new THREE.CylinderGeometry(r * 0.32, r * 0.32, r * 0.42, plain ? 6 : 12).rotateX(Math.PI / 2).translate(r * 1.66, neck + high - r * 0.3, 0).rotateY(((n + 0.5) / 4) * TAU);
-    parts.push(roll.toNonIndexed());
+    const yaw = ((n + 0.5) / 4) * TAU;
+    const roll = new THREE.CylinderGeometry(r * 0.30, r * 0.30, r * 0.46, plain ? 6 : 12)
+      .rotateX(Math.PI / 2).translate(r * 1.66, neck + high - r * 0.28, 0).rotateY(yaw);
+    parts.push(normalizeIndexed(roll));
+    if (!plain) {
+      // Sculpted spiral-eye boss on both ends of each corner volute scroll.
+      for (const side of signs) {
+        const eye = new THREE.CylinderGeometry(r * 0.14, r * 0.17, r * 0.09, 10)
+          .rotateX(Math.PI / 2).translate(r * 1.66, neck + high - r * 0.28, side * r * 0.255).rotateY(yaw);
+        parts.push(normalizeIndexed(eye));
+      }
+    }
   }
-  const half = r * 1.5;
-  if (plain) parts.push(block(half * 2, r * 0.36, half * 2, 0, h - r * 0.18).toNonIndexed());
+  const half = r * 1.52;
+  if (plain) parts.push(normalizeIndexed(block(half * 2, r * 0.36, half * 2, 0, h - r * 0.18)));
   else {
-    const sides = range(4).flatMap((n) => [[-1, 1], [-0.86, 1.06], [-0.4, 0.86], [0, 0.82], [0.4, 0.86], [0.86, 1.06]].map(([u, v]) => {
-      const a = (n / 4) * TAU;
-      return [(u! * Math.cos(a) + v! * Math.sin(a)) * half, (v! * Math.cos(a) - u! * Math.sin(a)) * half] as const;
-    }));
-    parts.push(new THREE.ExtrudeGeometry(polygon(sides), { depth: r * 0.36, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0));
-    for (let n = 0; n < 4; n++) parts.push(new THREE.IcosahedronGeometry(r * 0.24).scale(1, 1, 0.6).translate(0, h - r * 0.2, half * 0.88).rotateY((n / 4) * TAU));
+    const concaveOutline = (scale: number): readonly (readonly [number, number])[] =>
+      range(4).flatMap((n) => [[-1, 1], [-0.86, 1.06], [-0.4, 0.86], [0, 0.82], [0.4, 0.86], [0.86, 1.06]].map(([u, v]) => {
+        const a = (n / 4) * TAU;
+        return [(u! * Math.cos(a) + v! * Math.sin(a)) * half * scale, (v! * Math.cos(a) - u! * Math.sin(a)) * half * scale] as const;
+      }));
+    // Two-tier stepped concave abacus (lower ovolo ledge + upper overhanging cavetto fascia, 0 coplanar faces).
+    parts.push(normalizeIndexed(new THREE.ExtrudeGeometry(polygon(concaveOutline(0.955)), { depth: r * 0.16, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h - r * 0.21, 0)));
+    parts.push(normalizeIndexed(new THREE.ExtrudeGeometry(polygon(concaveOutline(1.01)), { depth: r * 0.20, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, h, 0)));
+    // Four geometric 6-petal floral abacus rosettes (fleurons) centered on each concave face (zero human/animal motifs).
+    for (let n = 0; n < 4; n++) {
+      const faceYaw = (n / 4) * TAU;
+      const cz = half * 0.87;
+      const cy = h - r * 0.20;
+      parts.push(normalizeIndexed(new THREE.CylinderGeometry(r * 0.09, r * 0.11, r * 0.11, 8).rotateX(Math.PI / 2).translate(0, cy, cz + r * 0.03).rotateY(faceYaw)));
+      for (let p = 0; p < 6; p++) {
+        const pa = (p / 6) * TAU;
+        const petal = new THREE.OctahedronGeometry(r * 0.105, 0)
+          .scale(0.68, 1.32, 0.36)
+          .rotateZ(pa)
+          .translate(Math.sin(pa) * r * 0.125, cy + Math.cos(pa) * r * 0.125, cz)
+          .rotateY(faceYaw);
+        parts.push(normalizeIndexed(petal));
+      }
+    }
   }
-  return mergeGeometries(parts, false)!;
+  const merged = mergeGeometries(parts, false)!;
+  for (const p of parts) p.dispose();
+  return indexExact(merged);
 }
 
 /**
@@ -12084,8 +12220,9 @@ function royalStoa(w: Workshop): void {
     f.box(m.shish, -end, end, high, high + 1.05, d - 0.95, d + 0.95);
     f.box(m.shish, -end, end, high + 1.05, top, d - 1.08, d + 1.08);
   }
-  f.box(m.coffers, -end, end, top, top + 0.3, 0, colRows[1] - 0.75);
-  f.box(m.coffers, -end, end, top, top + 0.3, colRows[2] + 0.75, colRows[3]);
+  // Backing ceiling slabs sit cleanly above the 3D recessed coffer pockets (0 coplanar overlap, seamless distant silhouette).
+  f.box(m.coffers, -end, end, top + 0.72, top + 0.98, 0.05, colRows[1] - 0.80);
+  f.box(m.coffers, -end, end, top + 0.72, top + 0.98, colRows[2] + 0.80, colRows[3] - 0.92);
   f.box(m.shish, -end, end, top, top + 1, 34.1, 35.9);
   f.box(m.shish, -end - 0.6, end + 0.6, top + 1, top + 1.8, 34, 36.8);
   // Southern wall rises as the basilica back wall with cornice & parapet.
@@ -12114,7 +12251,93 @@ function royalStoa(w: Workshop): void {
     const aisleRoof = [[18.9, 21.2], [18.9, 21.7], [8.1, 26.9], [8.1, 26.4]].map(([dd, y]) => [-(center + s * dd!), y!] as const);
     f.add(m.tiles, slopePrism(aisleRoof, -end - 0.7, end + 0.7));
   }
-  f.box(m.coffers, -end, end, ceiling, ceiling + 0.3, colRows[1] + 0.75, colRows[2] - 0.75);
+  f.box(m.coffers, -end, end, ceiling + 0.82, ceiling + 1.08, colRows[1] + 0.80, colRows[2] - 0.80);
+
+  // True 3D recessed cedar & carved-stone coffered ceiling bays with geometric 8-petal floral rosette bosses
+  // (Josephus, Antiquities 15.11.5 — strictly geometric/botanical reliefs, zero pagan/human/animal iconography).
+  // Spatially partitioned into 4 sectors along the 520-amah span so LOD-0 only activates over the viewer's wing.
+  {
+    const cofferCedar = w.noPointLights(m.cedar);
+    const cofferStone = w.noPointLights(m.shish);
+    const indexedMerge = (list: THREE.BufferGeometry[], tileMat: THREE.Material): THREE.BufferGeometry => {
+      const tile = tileMat.userData.tileMeters as readonly [number, number] | undefined;
+      const prepared = list.map((geo) => {
+        const g = tile ? indexExact(applyBoxUV(geo, [tile[0] / AMAH, tile[1] / AMAH])) : (geo.index ? geo : indexExact(geo));
+        for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+        if (g !== geo) geo.dispose();
+        return g;
+      });
+      const out = indexExact(mergeGeometries(prepared, false)!);
+      for (const g of prepared) g.dispose();
+      return out;
+    };
+    const buildCofferParts = (withRosette: boolean): { cedar: THREE.BufferGeometry; stone?: THREE.BufferGeometry } => {
+      // Unit bay in [-0.492, +0.492] (leaving a crisp 0.016 shadow reveal between adjacent bays — 0 coplanar overlaps)
+      // and y ∈ [0.02, 0.68] (leaving clean air gaps below the backing slab at 0.72/0.82 and above entablature tops).
+      const cedarParts: THREE.BufferGeometry[] = [
+        // Outer recessed cedar beam frame (4 strictly disjoint bars)
+        block(0.132, 0.54, 0.984, -0.426, 0.29, 0),
+        block(0.132, 0.54, 0.984, 0.426, 0.29, 0),
+        block(0.716, 0.54, 0.132, 0, 0.29, -0.426),
+        block(0.716, 0.54, 0.132, 0, 0.29, 0.426),
+        // Deep recessed inner ceiling pocket
+        block(0.54, 0.10, 0.54, 0, 0.63, 0),
+      ];
+      if (!withRosette) return { cedar: indexedMerge(cedarParts, cofferCedar) };
+      const stoneParts: THREE.BufferGeometry[] = [
+        // Inner stepped carved-stone molding tier (4 disjoint bars cleanly separated from cedar frame)
+        block(0.084, 0.30, 0.712, -0.314, 0.41, 0),
+        block(0.084, 0.30, 0.712, 0.314, 0.41, 0),
+        block(0.540, 0.30, 0.084, 0, 0.41, -0.314),
+        block(0.540, 0.30, 0.084, 0, 0.41, 0.314),
+        // Central geometric 8-petal floral rosette boss hanging gently from the recessed ceiling panel
+        new THREE.TorusGeometry(0.135, 0.022, 6, 16).rotateX(Math.PI / 2).translate(0, 0.555, 0),
+        new THREE.CylinderGeometry(0.044, 0.056, 0.09, 10).translate(0, 0.525, 0),
+      ];
+      for (let p = 0; p < 8; p++) {
+        const a = (p / 8) * TAU;
+        stoneParts.push(
+          new THREE.OctahedronGeometry(0.048, 0)
+            .scale(0.62, 0.44, 1.38)
+            .rotateY(a)
+            .translate(Math.sin(a) * 0.092, 0.545, Math.cos(a) * 0.092),
+        );
+      }
+      return {
+        cedar: indexedMerge(cedarParts, cofferCedar),
+        stone: indexedMerge(stoneParts, cofferStone),
+      };
+    };
+    const nearBay = buildCofferParts(true);
+    const midBay = buildCofferParts(false);
+    const bayStepU = stepX / 2; // 6.5 amos — 2 coffers per column bay across all 39 intercolumniations (78 along U)
+    const bayCountU = (colsPerRow - 1) * 2;
+    const uStart = -uMax + bayStepU / 2;
+    const sectors: THREE.Matrix4[][] = [[], [], [], []];
+    const pushBay = (sectorIdx: number, u: number, y: number, d: number, wU: number, hY: number, wD: number): void => {
+      sectors[sectorIdx]!.push(frame.clone().multiply(mx([u, y, d], [0, 0, 0], [wU, hY, wD])));
+    };
+    for (let i = 0; i < bayCountU; i++) {
+      const u = uStart + i * bayStepU;
+      const sectorIdx = Math.min(3, Math.floor((i * 4) / bayCountU));
+      // South side aisle (d ∈ [0.15, 9.05], width 8.90, y = top .. top + 0.68)
+      pushBay(sectorIdx, u, top, 4.60, bayStepU, 1.0, 8.70);
+      // North side aisle (d ∈ [25.95, 33.95], width 8.00, y = top .. top + 0.68)
+      pushBay(sectorIdx, u, top, 29.95, bayStepU, 1.0, 7.80);
+      // Central clerestory nave (2 rows across d ∈ [10.95, 24.05], width 13.10, y = ceiling .. ceiling + 0.78)
+      pushBay(sectorIdx, u, ceiling, 14.22, bayStepU, 1.15, 6.42);
+      pushBay(sectorIdx, u, ceiling, 20.78, bayStepU, 1.15, 6.42);
+    }
+    const versions: Version[] = [
+      { from: 0, parts: [[cofferCedar, nearBay.cedar], [cofferStone, nearBay.stone!]] },
+      { from: 42, parts: [[cofferCedar, midBay.cedar]] },
+      { from: 110, parts: [] },
+    ];
+    sectors.forEach((mats, idx) => {
+      flock(w, `royal-stoa-coffers-s${idx}`, mats, versions, { shadow: null });
+    });
+  }
   const naveRoof = [[-10.1, 41], [-10.1, 41.5], [0, 46], [10.1, 41.5], [10.1, 41]].map(([dd, y]) => [-(center + dd!), y!] as const);
   f.add(m.tiles, slopePrism(naveRoof, -end - 0.4, end + 0.4));
   f.box(m.tiles, -end - 0.4, end + 0.4, 45.7, 46.3, center - 0.4, center + 0.4);
@@ -12183,9 +12406,9 @@ function royalStoa(w: Workshop): void {
   nearby(w, 'royal-stoa-beams', 60, range(bayCount + 1).flatMap((i) => {
     const u = -uMax + stepX * i;
     return [
-      frame.clone().multiply(mx([u, ceiling - 0.4, center], [0, 0, 0], [1, 1, 13.5])),
-      frame.clone().multiply(mx([u, top - 0.4, 30], [0, 0, 0], [1, 1, 8.2])),
-      frame.clone().multiply(mx([u, top - 0.4, 5], [0, 0, 0], [1, 1, 8.2])),
+      frame.clone().multiply(mx([u, ceiling - 0.42, center], [0, 0, 0], [1, 1, 12.7])),
+      frame.clone().multiply(mx([u, top - 0.42, 30], [0, 0, 0], [1, 1, 7.72])),
+      frame.clone().multiply(mx([u, top - 0.42, 5], [0, 0, 0], [1, 1, 7.72])),
     ];
   }), (add) => add(m.cedar, block(0.9, 0.8, 1)));
 }
@@ -12420,7 +12643,9 @@ const wrapped = (column: THREE.BufferGeometry, stone: THREE.Material, r: number)
     });
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return g;
+  const indexed = indexExact(g);
+  if (g !== column) g.dispose();
+  return indexed;
 };
 
 /** The same column from afar: a base, a shaft that tapers, and a capital `cap` times as high as `r`. With eight `sides` or fewer, the base and the capital are one flare each. */
@@ -13036,6 +13261,24 @@ function herodianPlatformAndWalls(w: Workshop): void {
   const { kit: k, m } = w;
   const { nw, ne, se, sw, bend, robinson, wilson, shushan, tadi, doubleGate, tripleGate, perimeter } = HERODIAN_AMOS;
   const foundation = HERODIAN_SURVEY.foundationAmos;
+  const jointU = EAST_WALL_SURVEY.joint / AMAH;
+
+  // Monumental irregular Herodian drafted-margin ashlar material (lazy-loaded with eras chunk, 0 B startup impact).
+  // Applied strictly to the 4 Herodian outer retaining wall faces (West, South, North, and East south of the Straight Joint),
+  // leaving pre-Herodian East Wall courses north of the Straight Joint on regular limestone for authentic archaeological contrast.
+  const baseLimestone = m.limestone as THREE.MeshStandardMaterial;
+  const herodianWallMat = w.ownMaterial(
+    addHerodianDraftedAshlar(copyProgram(baseLimestone.clone(), baseLimestone)),
+  );
+  herodianWallMat.name = 'sheni-herodian-walls';
+  herodianWallMat.side = THREE.FrontSide;
+  herodianWallMat.defines = { ...herodianWallMat.defines, TB_NO_POINT_LIGHTS: '' };
+  if (baseLimestone.userData.tileMeters) {
+    herodianWallMat.userData.tileMeters = baseLimestone.userData.tileMeters;
+  }
+  if (typeof w.store.library.linkClone === 'function') {
+    w.store.library.linkClone('jerusalemLimestone', herodianWallMat);
+  }
 
   // Inset the retaining-plinth polygon slightly toward its centroid so overlay walls never z-fight.
   const cx = perimeter.reduce((s, [x]) => s + x, 0) / perimeter.length;
@@ -13080,14 +13323,20 @@ function herodianPlatformAndWalls(w: Workshop): void {
     [[c8x0 - 2.1, c8z1 + 2.1], [c8x1 + 2.1, c8z1 + 2.1], [c8x1 + 2.1, c8z0 - 2.1], [c8x0 - 2.1, c8z0 - 2.1]],
   ]));
 
-  // East & west retaining skins closing the 175-amah southern subterranean gallery cleanly
-  const closeSkirt = (a: Point2, b: Point2): void => {
+  // East & west retaining skins closing the 175-amah southern subterranean gallery cleanly.
+  // Split East skirt at the Straight Joint (32.2 m north of SE corner): pre-Herodian north, Herodian drafted-margin south.
+  const closeSkirt = (a: Point2, b: Point2, mat: THREE.Material, splitAtU?: number, matAfter?: THREE.Material): void => {
     const len = pointDist(a, b);
     const f = new Face(k, [a[0], 0, a[1]], segmentBearing(a, b));
-    f.box(m.limestone, -0.1, len + 0.1, foundation, -0.04, 0, 2.2);
+    if (splitAtU !== undefined && matAfter && splitAtU > 0.2 && splitAtU < len - 0.2) {
+      f.box(mat, 0, splitAtU, foundation, -0.04, 0, 2.2);
+      f.box(matAfter, splitAtU, len, foundation, -0.04, 0, 2.2);
+    } else {
+      f.box(mat, 0, len, foundation, -0.04, 0, 2.2);
+    }
   };
-  closeSkirt(pSEin, pSE);
-  closeSkirt(pSW, pSWin);
+  closeSkirt(pSEin, pSE, m.limestone, pointDist(pSEin, pSE) - jointU, herodianWallMat);
+  closeSkirt(pSW, pSWin, herodianWallMat);
 
   // Southern retaining wall face (`pSW -> pSE`) with genuine open apertures at Double & Triple Huldah Gates
   const southYaw = HERODIAN_WALLS_AMOS.southYaw;
@@ -13100,7 +13349,8 @@ function herodianPlatformAndWalls(w: Workshop): void {
     const u = project(pSW, pSE, gateAmos);
     const half = ((arches - 1) * bayPitch) / 2 + archR;
     const y0 = huldahSill('sheni') / AMAH;
-    return { a: u - half, b: u + half, y0, y1: y0 + archTop };
+    // Widen aperture by 0.02 amos so the recessed Huldah Gate facade jambs clear southWall's cut edge (0 coplanar overlap).
+    return { a: u - half - 0.02, b: u + half + 0.02, y0, y1: y0 + archTop };
   };
   const southHoles = [
     gateAperture(doubleGate, 2),
@@ -13123,7 +13373,7 @@ function herodianPlatformAndWalls(w: Workshop): void {
         .closePath(),
     );
   }
-  sf.cut(m.limestone, southWall, -1.6, 0, 1);
+  sf.cut(herodianWallMat, southWall, -1.6, 0, 1);
 
   // Esplanade deck holes matching the exact northern Huldah Tunnel Exit stairwells, `exit`..`shaft` of their layout.
   const cosS = Math.cos(southYaw), sinS = Math.sin(southYaw);
@@ -13170,6 +13420,9 @@ function herodianPlatformAndWalls(w: Workshop): void {
   const buildEdgeWall = (
     a: Point2, b: Point2, yTop: number, copeH: number,
     openings: readonly (readonly [number, number])[],
+    mat: THREE.Material = herodianWallMat,
+    splitAtU?: number,
+    matAfter?: THREE.Material,
   ): void => {
     const len = pointDist(a, b);
     const yaw = segmentBearing(a, b); // +X runs a -> b, +Z runs INWARD into Mount
@@ -13190,23 +13443,35 @@ function herodianPlatformAndWalls(w: Workshop): void {
     for (const [s0, s1] of spans) {
       // Stepped outer arrises. The inner face stays plumb against the stoas.
       const count = Math.ceil(yTop / 2.4);
-      for (let i = 0; i < count; i++) {
-        f.box(m.limestone, s0, s1, i * yTop / count, (i + 1) * yTop / count, 0.22 + i * 0.035, 6.22);
+      const emitBoxes = (u0: number, u1: number, wallMat: THREE.Material): void => {
+        for (let i = 0; i < count; i++) {
+          f.box(wallMat, u0, u1, i * yTop / count, (i + 1) * yTop / count, 0.22 + i * 0.035, 6.22);
+        }
+      };
+      if (splitAtU !== undefined && matAfter && s0 < splitAtU - 0.1 && s1 > splitAtU + 0.1) {
+        emitBoxes(s0, splitAtU, mat);
+        emitBoxes(splitAtU, s1, matAfter);
+      } else {
+        const chosen = splitAtU !== undefined && matAfter && s0 >= splitAtU - 0.1 ? matAfter : mat;
+        emitBoxes(s0, s1, chosen);
       }
       f.box(m.shish, s0 - 0.15, s1 + 0.15, yTop, yTop + copeH, -0.05, 6.5);
     }
   };
 
-  // North wall (nw -> ne): 12 amos high, gap at Sha'ar Tadi
+  // North wall (nw -> ne): 12 amos high, gap at Sha'ar Tadi (Herodian drafted-margin ashlar)
   const uTadi = project(nw, ne, tadi);
-  buildEdgeWall(nw, ne, 12, 0.9, [[uTadi - 9.4, uTadi + 9.4]]);
+  buildEdgeWall(nw, ne, 12, 0.9, [[uTadi - 9.4, uTadi + 9.4]], herodianWallMat);
 
-  // East wall (ne -> se): LOW 6.4 amos high per Middos 2:4 (Parah Adumah sightline), gap at Sha'ar Shushan
+  // East wall (ne -> se): LOW 6.4 amos high per Middos 2:4 (Parah Adumah sightline), gap at Sha'ar Shushan.
+  // Pre-Herodian limestone north of the Straight Joint; Herodian drafted-margin ashlar south of the seam.
+  const eastLen = pointDist(ne, se);
+  const eastHerodStart = eastLen - jointU;
   const uShushan = project(ne, se, shushan);
-  buildEdgeWall(ne, se, 6.4, 0.8, [[uShushan - 9.9, uShushan + 9.9]]);
+  buildEdgeWall(ne, se, 6.4, 0.8, [[uShushan - 9.9, uShushan + 9.9]], m.limestone, eastHerodStart, herodianWallMat);
 
   // South wall (se -> sw): 12 amos high base (Royal Stoa raises its center to 20.6..23.2 amos)
-  buildEdgeWall(se, sw, 12, 0.9, []);
+  buildEdgeWall(se, sw, 12, 0.9, [], herodianWallMat);
 
   // West lower wall (sw -> bend): 12 amos high, gaps at Robinson's Arch and south flank of Kiponus/Wilson
   const westLowLen = pointDist(sw, bend);
@@ -13215,33 +13480,49 @@ function herodianPlatformAndWalls(w: Workshop): void {
   buildEdgeWall(sw, bend, 12, 0.9, [
     [uRob - 7.5, uRob + 7.5],
     [uWilLow - 10.4, westLowLen + 1],
-  ]);
+  ], herodianWallMat);
 
   // West upper wall (bend -> nw): 12 amos high, clearing north flank of Kiponus/Wilson
   const uWilUp = project(bend, nw, wilson);
-  buildEdgeWall(bend, nw, 12, 0.9, [[0, uWilUp + 10.4]]);
+  buildEdgeWall(bend, nw, 12, 0.9, [[0, uWilUp + 10.4]], herodianWallMat);
 
   // Course setbacks on the exposed retaining work below the deck. Stay within
   // the survey face at street level, clear of the gate leaves and named stones.
-  const steppedFace = (a: Point2, b: Point2, gaps: readonly Hole[] = []): void => {
+  const steppedFace = (
+    a: Point2, b: Point2, gaps: readonly Hole[] = [],
+    mat: THREE.Material = herodianWallMat,
+    splitAtU?: number,
+    matAfter?: THREE.Material,
+  ): void => {
     const face = new Face(k, [a[0], 0, a[1]], segmentBearing(a, b));
     const length = pointDist(a, b);
+    const emitSpan = (u0: number, u1: number, bottom: number, top: number, d0: number): void => {
+      if (u1 <= u0 + 0.01) return;
+      if (splitAtU !== undefined && matAfter && u0 < splitAtU - 0.1 && u1 > splitAtU + 0.1) {
+        face.box(mat, u0, splitAtU, bottom, top, d0, 0.32);
+        face.box(matAfter, splitAtU, u1, bottom, top, d0, 0.32);
+      } else {
+        const chosen = splitAtU !== undefined && matAfter && u0 >= splitAtU - 0.1 ? matAfter : mat;
+        face.box(chosen, u0, u1, bottom, top, d0, 0.32);
+      }
+    };
     for (let row = 0; row < 24; row++) {
       const top = -1.1 - row * 2.4, bottom = top - 2.4;
+      const d0 = -0.008 * (row + 1);
       let u = 0;
       for (const h of gaps) {
         if (h.y0 >= top || h.y1 <= bottom) continue;
-        face.box(m.limestone, u, h.a, bottom, top, -0.008 * (row + 1), 0.32);
+        emitSpan(u, h.a, bottom, top, d0);
         u = h.b;
       }
-      face.box(m.limestone, u, length, bottom, top, -0.008 * (row + 1), 0.32);
+      emitSpan(u, length, bottom, top, d0);
     }
   };
-  steppedFace(nw, ne);
-  steppedFace(ne, se);
-  steppedFace(se, sw, southHoles.map(h => ({ ...h, a: southLen - h.b - 1, b: southLen - h.a + 1 })).reverse());
-  steppedFace(sw, bend);
-  steppedFace(bend, nw);
+  steppedFace(nw, ne, [], herodianWallMat);
+  steppedFace(ne, se, [], m.limestone, eastHerodStart, herodianWallMat);
+  steppedFace(se, sw, southHoles.map(h => ({ ...h, a: southLen - h.b - 1, b: southLen - h.a + 1 })).reverse(), herodianWallMat);
+  steppedFace(sw, bend, [], herodianWallMat);
+  steppedFace(bend, nw, [], herodianWallMat);
 
   // 4. Stepped foundation courses and a collar of bedrock where these walls stand on the open slope: the whole eastern
   // wall except the pier of the Shushan bridge, and the southern wall east of the steps of the Triple Gate.

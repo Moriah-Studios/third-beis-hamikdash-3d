@@ -1,10 +1,11 @@
 /* Hands-free guided tours. Loaded with src/ui/guidedTourBar.ts. The colours and z-index tokens are in main.css. */
 
-.guided-tour-bar[hidden], .guided-tour-picker[hidden], .guided-tour-bar [hidden] { display: none !important; }
+.guided-tour-bar[hidden], .guided-tour-picker[hidden], .guided-tour-bar [hidden], .gt-letterbox[hidden], .gt-chapter-card[hidden], .gt-film-menu[hidden] { display: none !important; }
 
 /* The bar takes the place of the timeline and of the cards at the bottom. */
 body.guided-tour-active :is(.hud-timeline, .hud-help, .hud-stage, .hud-card, .hud-live, .hud-live-more, .hud-pad),
-body.keilim-studio-active .guided-tour-bar { display: none !important; }
+body.movie-cinema-active :is(.hud-modes-float, .hud-top),
+body.keilim-studio-active :is(.guided-tour-bar, .gt-letterbox, .gt-chapter-card, .gt-film-menu) { display: none !important; }
 /* Keep the live minimap visible during Guided Tours so viewers always see where they are;
    on medium desktop widths lift it neatly to the top-right clear of the bottom tour bar. */
 @media (min-width: 821px) and (max-width: 1499px) {
@@ -57,6 +58,9 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
   line-height: 1.4;
 }
 .gt-loc {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 2px 9px;
   border: 1px solid rgba(212, 175, 55, 0.34);
   border-radius: 999px;
@@ -77,16 +81,29 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
   font-size: clamp(1rem, 0.8rem + 0.4vw, 1.4rem);
   line-height: 1.4;
 }
+.gt-no-voice {
+  margin: 0 auto 6px;
+  padding: 5px 12px;
+  max-width: min(640px, 100%);
+  border: 1px solid rgba(230, 160, 92, 0.48);
+  border-radius: 999px;
+  background: rgba(12, 10, 15, 0.9);
+  color: #ffd9b3;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
 
-.guided-tour-bar button, .guided-tour-picker button {
+.guided-tour-bar button, .guided-tour-picker button, .gt-film-menu button {
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.06);
   color: var(--hud-ivory);
   font-family: inherit;
   cursor: pointer;
 }
-:is(.guided-tour-bar, .guided-tour-picker) button:hover:not(:disabled) { border-color: rgba(212, 175, 55, 0.7); }
-:is(.guided-tour-bar, .guided-tour-picker) button:focus-visible { outline: 2px solid var(--hud-gold); outline-offset: 2px; }
+:is(.guided-tour-bar, .guided-tour-picker, .gt-film-menu) button:hover:not(:disabled) { border-color: rgba(212, 175, 55, 0.7); }
+:is(.guided-tour-bar, .guided-tour-picker, .gt-film-menu) button:focus-visible { outline: 2px solid var(--hud-gold); outline-offset: 2px; }
 .guided-tour-bar button:disabled { opacity: 0.38; cursor: default; }
 
 .gt-btn {
@@ -466,5 +483,358 @@ body.keilim-studio-active .guided-tour-bar { display: none !important; }
     min-width: 36px;
     min-height: 36px;
     height: 36px;
+  }
+}
+
+/* ------------------------------------------- Watch the Movie Cinema Mode */
+
+/* True full-bleed theater immersion while Movie Mode is active: hide ambient HUD chrome so the letterbox & controls stay uncluttered on desktop & mobile (drawers/modals at z 42–52 still open cleanly on top). */
+body.movie-cinema-active :is(.hud-rail, .hud-minimap, .temple-minimap, .hud-top, .hud-modes-float, .hud-live-row) {
+  display: none !important;
+}
+
+.gt-letterbox {
+  position: fixed;
+  inset-inline: 0;
+  z-index: var(--z-overlay-scene, 26);
+  height: clamp(20px, 4.6vh, 46px);
+  height: clamp(20px, 4.6dvh, 46px);
+  pointer-events: none;
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+.gt-letterbox-top {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(7, 6, 9, 0.92), rgba(7, 6, 9, 0.52) 72%, transparent);
+  border-bottom: 1px solid rgba(212, 175, 55, 0.16);
+}
+.gt-letterbox-bottom {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(7, 6, 9, 0.92), rgba(7, 6, 9, 0.48) 72%, transparent);
+  border-top: 1px solid rgba(212, 175, 55, 0.14);
+}
+@media (max-height: 500px) {
+  .gt-letterbox { display: none !important; }
+}
+
+.gt-chapter-card {
+  position: fixed;
+  inset-inline: 0;
+  top: max(56px, 12vh);
+  top: max(56px, 12dvh);
+  z-index: 28;
+  display: grid;
+  place-items: center;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 360ms ease, transform 360ms ease;
+}
+.gt-chapter-card.is-showing {
+  opacity: 1;
+  transform: translateY(0);
+}
+.gt-chapter-card-inner {
+  max-width: min(620px, calc(100vw - 32px));
+  padding: 14px 24px 12px;
+  border: 1px solid rgba(212, 175, 55, 0.44);
+  border-radius: 8px;
+  background: rgba(10, 9, 13, 0.84);
+  -webkit-backdrop-filter: var(--panel-blur-sm);
+  backdrop-filter: var(--panel-blur-sm);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56);
+  text-align: center;
+  color: var(--hud-ivory);
+  font-family: var(--font-ui);
+}
+.gt-chapter-eyebrow {
+  margin: 0 0 4px;
+  color: #f4d378;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.gt-chapter-card:lang(he) .gt-chapter-eyebrow,
+.gt-chapter-card:lang(yi) .gt-chapter-eyebrow {
+  font-size: 0.86rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.gt-chapter-title {
+  margin: 0;
+  color: #fff7e0;
+  font: 600 clamp(1.1rem, 0.9rem + 0.7vw, 1.65rem)/1.22 var(--font-display);
+}
+.gt-chapter-card:lang(he) .gt-chapter-title,
+.gt-chapter-card:lang(yi) .gt-chapter-title {
+  font-family: var(--font-hebrew);
+}
+.gt-chapter-rule {
+  width: 68px;
+  height: 1px;
+  margin: 8px auto 6px;
+  background: linear-gradient(90deg, transparent, rgba(224, 190, 90, 0.85), transparent);
+}
+.gt-chapter-cite {
+  margin: 0;
+  color: var(--hud-dim);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.guided-tour-bar.is-movie-mode {
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+}
+.guided-tour-bar.is-movie-mode .gt-loc {
+  display: none !important;
+}
+.guided-tour-bar.is-movie-mode .gt-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.guided-tour-bar.is-movie-mode .gt-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guided-tour-bar.is-movie-mode .gt-ends {
+  flex: 0 0 auto;
+}
+.guided-tour-bar.is-movie-mode .gt-top,
+.guided-tour-bar.is-movie-mode .gt-controls {
+  transition: opacity 280ms ease;
+}
+.guided-tour-bar.is-movie-mode.is-cinema-idle .gt-top,
+.guided-tour-bar.is-movie-mode.is-cinema-idle .gt-controls {
+  opacity: 0.22;
+}
+.guided-tour-bar.is-movie-mode.is-cinema-idle:is(:hover, :focus-within) .gt-top,
+.guided-tour-bar.is-movie-mode.is-cinema-idle:is(:hover, :focus-within) .gt-controls {
+  opacity: 1;
+}
+.guided-tour-bar.is-movie-mode .gt-caption {
+  background: rgba(9, 8, 12, 0.78);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+}
+.guided-tour-bar.is-movie-mode .gt-films-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: rgba(212, 175, 55, 0.56);
+  background: rgba(212, 175, 55, 0.16);
+  color: #fce297;
+}
+.guided-tour-bar.is-movie-mode .gt-frame-btn {
+  font-size: 0.75rem;
+}
+
+.gt-film-menu {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px));
+  max-height: 58vh;
+  max-height: 58dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid rgba(212, 175, 55, 0.54);
+  border-radius: 8px;
+  background: rgba(12, 10, 15, 0.96);
+  -webkit-backdrop-filter: var(--panel-blur-lg);
+  backdrop-filter: var(--panel-blur-lg);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+  color: var(--hud-ivory);
+  font-family: var(--font-ui);
+  pointer-events: auto;
+  /* Strictly above .guided-tour-bar (31), strictly below --z-drawer (42) and --z-modal (52). */
+  z-index: 36;
+}
+.gt-film-menu .gt-film-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: start;
+}
+.gt-film-menu .gt-film-item[aria-checked='true'] {
+  border-color: rgba(212, 175, 55, 0.55);
+  background: rgba(212, 175, 55, 0.18);
+}
+.gt-film-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.gt-film-item-title {
+  color: #fff6db;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.gt-film-item-meta {
+  color: var(--hud-dim);
+  font-size: 0.72rem;
+}
+.gt-film-item-check {
+  color: var(--hud-gold);
+  flex: none;
+}
+.gt-film-menu .gt-film-item-all {
+  margin-top: 2px;
+  border-top: 1px solid rgba(212, 175, 55, 0.22);
+  border-radius: 0 0 6px 6px;
+  color: #f6d878;
+  font-size: 0.8rem;
+  font-weight: 500;
+  justify-content: center;
+}
+
+.gt-section-head {
+  margin: 10px 0 8px;
+  color: #f4d378;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.guided-tour-picker:lang(he) .gt-section-head,
+.guided-tour-picker:lang(yi) .gt-section-head {
+  font-size: 0.94rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.guided-tour-picker .gt-card-movie {
+  border-color: rgba(224, 190, 90, 0.58);
+  background: linear-gradient(155deg, rgba(224, 190, 90, 0.14), rgba(255, 255, 255, 0.04));
+}
+
+/* Guarantee >= 44x44px coarse touch targets in Movie Mode across BOTH mobile portrait & landscape */
+@media (pointer: coarse) {
+  .guided-tour-bar.is-movie-mode button.gt-btn,
+  .guided-tour-bar.is-movie-mode .gt-seg button,
+  .guided-tour-bar.is-movie-mode .gt-icon,
+  .guided-tour-bar.is-movie-mode .gt-icon.gt-play,
+  .guided-tour-bar.is-movie-mode .gt-dot,
+  .gt-film-menu .gt-film-item {
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+  }
+  .gt-film-menu .gt-film-item {
+    height: auto;
+  }
+  .guided-tour-bar.is-movie-mode .gt-icon.gt-play {
+    width: 44px;
+  }
+}
+
+/* Mobile portrait & landscape viewport fallback + scroll containment */
+@media (max-width: 820px) {
+  .guided-tour-bar {
+    max-height: 56vh;
+    max-height: 56dvh;
+    overscroll-behavior: contain;
+  }
+  .gt-chapter-card {
+    top: max(18px, env(safe-area-inset-top, 18px));
+  }
+  .gt-chapter-card-inner {
+    padding: 10px 14px;
+  }
+}
+@media (max-width: 640px) {
+  .guided-tour-bar.is-movie-mode {
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    max-height: 74vh;
+    max-height: 74dvh;
+  }
+  .guided-tour-bar.is-movie-mode .gt-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 14px;
+  }
+  .guided-tour-bar.is-movie-mode .gt-meta {
+    justify-content: center;
+    text-align: center;
+  }
+  .guided-tour-bar.is-movie-mode .gt-title {
+    max-width: 100%;
+    white-space: normal;
+    text-overflow: clip;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.24;
+  }
+  .guided-tour-bar.is-movie-mode .gt-ends {
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .guided-tour-bar.is-movie-mode:not(.is-subtitle) .gt-ends {
+    flex-wrap: wrap;
+  }
+  .guided-tour-bar.is-movie-mode .gt-frame-btn,
+  .guided-tour-bar.is-movie-mode.is-subtitle .gt-link {
+    display: none !important;
+  }
+  .guided-tour-bar.is-movie-mode .gt-controls {
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .guided-tour-bar.is-movie-mode {
+    max-height: 48vh;
+    max-height: 48dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .gt-chapter-card {
+    top: 10px;
+  }
+  .gt-chapter-card-inner {
+    padding: 8px 14px;
+  }
+}
+
+/* Gate backdrop-filter strictly off low / ultra_low quality tiers and prefers-reduced-transparency */
+:is(html[data-quality='ultra_low'], html[data-quality='low'], body[data-quality='ultra_low'], body[data-quality='low']) :is(.guided-tour-bar, .guided-tour-bar.is-subtitle .gt-top, .guided-tour-bar.is-subtitle .gt-controls, .guided-tour-bar.is-subtitle .gt-caption, .guided-tour-picker, .gt-chapter-card-inner, .gt-film-menu) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(.guided-tour-bar, .guided-tour-bar.is-subtitle .gt-top, .guided-tour-bar.is-subtitle .gt-controls, .guided-tour-bar.is-subtitle .gt-caption, .guided-tour-picker, .gt-chapter-card-inner, .gt-film-menu) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: rgba(12, 10, 15, 0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-letterbox,
+  .gt-chapter-card,
+  .guided-tour-bar.is-movie-mode .gt-top,
+  .guided-tour-bar.is-movie-mode .gt-controls {
+    transition: none;
+    transform: none;
   }
 }

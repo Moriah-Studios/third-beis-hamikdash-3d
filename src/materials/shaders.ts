@@ -364,6 +364,8 @@ export const SHARED_DETAIL_MAPS: {
   pomScale: { value: number };
   /** 0 on low/ultra_low fast presets to skip close-up terrain triplanar/micro-normal detail; 1 on medium/high/ultra. */
   groundDetail: { value: number };
+  /** 0 only on ultra_low; 1 on low/medium/high/ultra so Herodian drafted-margin retaining walls render on mobile too. */
+  herodianDetail: { value: number };
 } = {
   stoneMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
   beatenGoldNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
@@ -375,6 +377,7 @@ export const SHARED_DETAIL_MAPS: {
   ready: { value: 0 },
   pomScale: { value: 1 },
   groundDetail: { value: 1 },
+  herodianDetail: { value: 1 },
 };
 
 const detailFallbacks = new Set<THREE.Texture>([

@@ -86,7 +86,9 @@ async function runModuleChecks() {
       fragmentShader: THREE.ShaderLib.standard.fragmentShader,
     };
     hooked.onBeforeCompile(fakeShader, {});
-    assert.equal(fakeShader.uniforms.uTbHerodianDetail, shadersMod.SHARED_DETAIL_MAPS.groundDetail, 'Herodian detail uniform must bind directly to SHARED_DETAIL_MAPS.groundDetail for automatic low-tier bypass');
+    assert.equal(fakeShader.uniforms.uTbHerodianDetail, shadersMod.SHARED_DETAIL_MAPS.herodianDetail, 'Herodian detail uniform must bind directly to SHARED_DETAIL_MAPS.herodianDetail (active on low/medium/high/ultra, bypass only ultra_low)');
+    const sceneSrc = readFileSync('src/engine/scene.ts', 'utf8');
+    assert.ok(sceneSrc.includes("SHARED_DETAIL_MAPS.herodianDetail.value = preset === 'ultra_low' ? 0 : 1"), 'scene.ts must enable herodianDetail on low/medium/high/ultra and bypass only ultra_low');
     assert.ok(fakeShader.fragmentShader.includes('fwidth('), 'compiled Herodian fragment shader must use analytical fwidth() AA');
     assert.ok(fakeShader.fragmentShader.includes('tbEvalHerodianAshlar('), 'compiled Herodian fragment shader must evaluate procedural coursing & drafted margins');
     assert.ok(fakeShader.fragmentShader.includes('tbHViewT') && fakeShader.fragmentShader.includes('tbHViewB'), 'compiled Herodian fragment shader must perturb normals strictly in view-space wall tangent frame');

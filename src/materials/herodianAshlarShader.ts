@@ -19,8 +19,8 @@
  *  - Samples a joint-free interior crop of the photographed Jerusalem limestone face per
  *    Herodian block (with `textureGrad` using continuous world derivatives) so old uniform
  *    4×8 photo mortar seams never cut across monumental stones.
- *  - Clean low/ultra_low tier bypass via `SHARED_DETAIL_MAPS.groundDetail` (0 on fast tiers,
- *    1 on medium/high/ultra).
+ *  - Clean ultra_low tier bypass via `SHARED_DETAIL_MAPS.herodianDetail` (0 on ultra_low,
+ *    1 on low/medium/high/ultra so phones on `low` render monumental Herodian stones too).
  *  - Shared `HERODIAN_ASHLAR_PARAMS` keep WebGL2 GLSL and WebGPU TSL (`tslShaders.ts`)
  *    in exact 1-to-1 geometric parity.
  */
@@ -280,7 +280,7 @@ export function addHerodianDraftedAshlar(material: THREE.MeshStandardMaterial): 
     if (typeof prevCompile === 'function') {
       prevCompile.call(this, shader, renderer);
     }
-    shader.uniforms.uTbHerodianDetail = SHARED_DETAIL_MAPS.groundDetail;
+    shader.uniforms.uTbHerodianDetail = SHARED_DETAIL_MAPS.herodianDetail;
 
     let frag = shader.fragmentShader;
     // Inject Herodian ashlar functions right after `#include <common>` declarations.

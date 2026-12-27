@@ -249,6 +249,119 @@ export const ES_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
       },
     },
   },
+  movie_express: {
+    title: 'Documental exprés',
+    subtitle: 'Recorrido continuo desde Har HaBayit hasta el Kodesh HaKodashim con final panorámico.',
+    stops: {
+      mexp_har_habayis: {
+        title: 'Har HaBayit y el Pórtico Real',
+        concise: '¡Bienvenido a Har HaBayit en Jerusalén! Camine con nosotros desde el gran pórtico del sur hacia el Beit HaMikdash.',
+        full: 'Bienvenido a Har HaBayit en Jerusalén. Sobre las escaleras meridionales se alza el Pórtico Real con sus filas de columnas corintias y artesonados de cedro tallado, abriéndose hacia la amplia explanada que rodea el Monte sagrado.',
+      },
+      mexp_ezras_nashim: {
+        title: 'Ezrat Nashim',
+        concise: 'Este gran patio abierto es Ezrat Nashim, rodeado por cuatro cámaras de esquina y galerías elevadas.',
+        full: 'Más allá de la verja del Soreg y doce escalones se extiende Ezrat Nashim, de ciento treinta y cinco amot por lado, con cuatro cámaras abiertas en sus ángulos —incluida Lishkat HaEtzim, donde los Kohanim revisan cada leño del altar.',
+      },
+      mexp_nikanor: {
+        title: 'Los quince escalones y la Puerta de Nikanor',
+        concise: 'Quince escalones curvos conducen hasta las relucientes puertas de bronce de Nikanor, donde cantaban los Leviím.',
+        full: 'Quince escalones semicirculares ascienden como la mitad de una era hacia las puertas de bronce corintio de la Puerta de Nikanor, donde los Leviím tocaban arpas y liras y entonaban los quince cánticos de Shir HaMaalot.',
+      },
+      mexp_mizbeach: {
+        title: 'Mizbeaj HaOlá',
+        concise: 'Aquí se yergue el gran Mizbeaj blanco de piedras enteras sin hierro, con su rampa y el fuego perpetuo.',
+        full: 'En el corazón de la Azará se alza el gran altar exterior de piedras enteras encaladas, de treinta y dos amot por lado, con su rampa meridional lisa, el fuego perpetuo ardiendo hacia el cielo y el Kiyor de bronce junto a él.',
+      },
+      mexp_ulam: {
+        title: 'El monumental Ulam',
+        concise: 'Doce escalones suben hacia el grandioso portal de cuarenta amot coronado por vigas talladas y una vid de oro.',
+        full: 'Doce amplios peldaños ascienden hasta la fachada de mármol de cien amot del Ulam. Cinco vigas escalonadas coronan su imponente portal de cuarenta amot, mientras racimos de uvas de oro relucen sobre la entrada del Santuario.',
+      },
+      mexp_heichal: {
+        title: 'Dentro del Heijal dorado',
+        concise: 'Entre en el resplandeciente Heijal dorado para contemplar la Menorah, el Shulján y el altar de oro del incienso.',
+        full: 'La luz del sol entra inclinada por el portal hacia el Heijal revestido de oro. Al sur se alza la Menorah de siete brazos, al norte el Shulján con los doce panes de Lejem HaPanim, y entre ambos asciende la fragante Ketoret desde el altar de oro.',
+      },
+      mexp_devir: {
+        title: 'Kodesh HaKodashim',
+        concise: 'Tras las dos cortinas se halla la sala más sagrada, donde reposaba en silencio la Piedra de Fundación.',
+        full: 'Más allá de las dos Parojot plegadas en sentidos opuestos de la Amá Traksín yace el silencioso Devir de veinte por veinte amot. En el Segundo Beit HaMikdash solo la Even HaShtiyah sobresalía tres dedos del suelo dorado, visitada una vez al año por el Kohen Gadol en Yom Kipur.',
+      },
+      mexp_finale: {
+        title: 'Jerusalén al atardecer · Final panorámico',
+        concise: 'Contemple Jerusalén bajo la cálida luz vespertina. ¡Oramos por ver el Beit HaMikdash reconstruido muy pronto!',
+        full: 'Mientras el crepúsculo ilumina las colinas de Jerusalén, los patios de piedra caliza y la fachada dorada resplandecen sobre los valles del Kidrón y del Tiropeón. Que merezcamos ver la Casa reconstruida prontamente, en nuestros días.',
+      },
+    },
+  },
+  movie_seven_sanctuaries: {
+    title: 'Siete santuarios a través de la historia',
+    subtitle: 'Documental cronológico continuo por los siete santuarios, desde el Sinaí hasta el futuro profético.',
+    stops: {
+      m7_mishkan: {
+        title: 'El Mishkán en el desierto',
+        concise: 'Primero fue el Mishkán en el desierto: un santuario portátil de tablas doradas y tapices tejidos en el centro del campamento.',
+        full: 'Nuestra historia comienza al pie del monte Sinaí con el Mishkán. Rodeado por un patio de lino de cien por cincuenta amot, cuarenta y ocho tablas de acacia bañadas en oro se alzaban bajo tapices de cuatro hilos y cortinas de pelo de cabra, viajando en el centro de las doce tribus guiado por la columna de nube y de fuego.',
+      },
+      m7_shiloh: {
+        title: 'Mishkán Shiló',
+        concise: 'En Shiló, muros de piedra sostuvieron las cortinas tejidas del Mishkán durante trescientos sesenta y nueve años, y allí oró Janá.',
+        full: 'Al entrar en Eretz Israel, el Santuario descansó trescientos sesenta y nueve años en las colinas de Shiló. Muros de piedra sustituyeron las tablas abajo mientras las cortinas sagradas cubrían el techo arriba. Junto a su umbral se sentaba Elí el Kohen, y allí Janá elevó su oración silenciosa que enseñó a todas las generaciones cómo dirigirse a Hashem.',
+      },
+      m7_givon: {
+        title: 'La Gran Bamá de Guivón',
+        concise: 'En Guivón se alzaban la Tienda de Moshé y el altar de cobre. Allí el rey Shlomó pidió sabiduría a Hashem.',
+        full: 'Entre Shiló y Jerusalén se alzó la Gran Bamá de Nov y Guivón. La Tienda de Moshé y el altar de cobre reposaban sobre la colina bajo Tzadok el Kohen mientras el Arón permanecía en la Ciudad de David. Allí el joven rey Shlomó ofreció mil ofrendas y pidió a Hashem un corazón sabio y atento.',
+      },
+      m7_rishon: {
+        title: 'Primer Templo del rey Shlomó',
+        concise: 'El rey Shlomó construyó el Primer Beit HaMikdash en Jerusalén con las columnas Yajín y Boaz, muros dorados y altos Keruvim.',
+        full: 'En el monte Moriá, el rey Shlomó edificó la Casa permanente durante siete años silenciosos sin ruido de herramientas de hierro. Las columnas de bronce Yajín y Boaz flanqueaban el pórtico; diez Menorot y diez Shuljanot de oro acompañaban a los de Moshé en el Heijal iluminado por ventanas Shkufim Atumim, y dos Keruvim de olivo de diez amot cubrían el Arón en el Devir.',
+      },
+      m7_ezra: {
+        title: 'Ezrá y el regreso de Bavel',
+        concise: 'Al regresar de Bavel tras la proclama de Ciro, Israel reconstruyó primero el altar y completó un Segundo Templo más sencillo setenta años después de la destrucción, donde volvió a brillar la Menorah.',
+        full: 'Cincuenta y dos años después de la destrucción, tras la proclama de Ciro, los exiliados que retornaban levantaron primero el altar y colocaron los cimientos de la Segunda Casa entre lágrimas de ancianos y clamores de jóvenes. Alentados por Jagái y Zejaryá, completaron setenta años tras la destrucción una Casa de sesenta amot con hiladas de piedra y cedro, encendiendo de nuevo la Menorah mientras el Devir guardaba solo la Even HaShtiyah.',
+      },
+      m7_sheni: {
+        title: 'La reconstrucción de Herodes y Masejet Middot',
+        concise: 'Herodes reconstruyó el Segundo Beit HaMikdash en mármol que brillaba como olas del mar y con imponentes columnatas.',
+        full: 'Siguiendo el consejo de Bavá ben Butá, Herodes amplió el Monte y reconstruyó el Santuario hasta cien amot en hiladas de mármol coloreado semejantes a las olas del mar. Jazal afirmaron que quien no vio aquel edificio jamás vio verdadera belleza arquitectónica, rodeado por el Pórtico Real, Ezrat Nashim y las cortes medidas en Masejet Middot.',
+      },
+      m7_shlishi: {
+        title: 'El Tercer Templo de Yejezkel',
+        concise: 'Por último contemplamos el futuro Tercer Beit HaMikdash visto por Yejezkel, con el Arón de vuelta y una Casa de oración para el mundo.',
+        full: 'Nuestro viaje culmina en el prometido Tercer Beit HaMikdash revelado a Yejezkel: puertas monumentales simétricas, patios elevados, el manantial vivo que brota bajo el umbral y el Arón HaBrit restituido al Kodesh HaKodashim: una Casa de oración para todas las naciones donde Hashem promete morar en medio de Israel para siempre.',
+      },
+    },
+  },
+  movie_avodah_yomtov: {
+    title: 'Avodá diaria y festividades',
+    subtitle: 'Del Tamid matutino y Birkat Kohanim hasta Simjat Beit HaShoevá y Yom Kipur.',
+    stops: {
+      may_tamid: {
+        title: 'Amanecer · El Tamid matutino',
+        concise: 'Al alba se abren las grandes puertas y los Kohanim ofrecen el cordero del Tamid matutino en nombre de todo Israel.',
+        full: 'Cuando la luz del alba ilumina el horizonte oriental hacia Jevrón, el vigía exclama: «¡Barkái!». Las colosales puertas del Heijal se abren con un estruendo oído hasta Jericó, y el cordero del Tamid matutino es ofrecido al norte del altar en representación de todo Israel, sufragado por el medio shékel de cada persona.',
+      },
+      may_birkas: {
+        title: 'Birkat Kohanim y el canto del día',
+        concise: 'Los Kohanim alzan sus manos en las gradas para bendecir al pueblo, suenan las trompetas y cantan los Leviím.',
+        full: 'Tras elevarse la nube de Ketoret en el Heijal, los Kohanim se reúnen en las doce gradas del Ulam y alzan las manos para bendecir a Israel como una sola bendición. Suenan las trompetas de plata, se vierte la libación de vino en el altar y los Leviím entonan el salmo del día mientras la congregación se prosterna con reverencia.',
+      },
+      may_simchas: {
+        title: 'Noches de Sukot · Simjat Beit HaShoevá',
+        concise: 'En las noches de Sukot enormes lámparas de oro iluminaban toda Jerusalén entre danzas con antorchas y música de los Leviím.',
+        full: 'En las noches de Sukot, Ezrat Nashim resplandecía con cuatro gigantescos candelabros de oro cuya luz iluminaba cada patio de Jerusalén. Sabios y hombres piadosos danzaban con antorchas encendidas mientras innumerables Leviím tocaban arpas, flautas y címbalos en los quince escalones hasta el alba de la extracción del agua del Shiloaj.',
+      },
+      may_yom_kippur: {
+        title: 'Yom Kipur · Entrada al Kodesh HaKodashim',
+        concise: 'En Yom Kipur el Kohen Gadol viste lino blanco puro y entra solo en la sala más sagrada con la Ketoret para orar por todo Israel.',
+        full: 'En el día más sagrado del año, vestido con puras vestiduras de lino blanco Bigdei Laván, el Kohen Gadol camina solo por el silencioso Heijal y entre las dos cortinas de la Amá Traksín. Llevando brasas encendidas y Ketoret finamente molida, llena el Kodesh HaKodashim de fragante humo sobre la Even HaShtiyah y sale con una breve oración de paz, abundancia y expiación para todo Israel.',
+      },
+    },
+  },
 };
 
 export const LOCALE_TOURS = ES_TOURS;

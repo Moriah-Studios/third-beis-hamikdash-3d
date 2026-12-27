@@ -919,6 +919,89 @@ export function buildJerusalemPilgrims(
       bath(doubleGate, southYaw, 18, 48, 6.2, 9.2);
       bath(tripleGate, southYaw, 15, 49, 6.2, 9.2);
       for (const u of [-44, -89, -158]) bath(robinson, west, u, 41, 8, 11);
+      // Southern Plaza Bikkurim & Libation-Token (Chosamos) hospitality booths (Mishnah Shekalim 5:3–4):
+      // strictly outside Har HaBayis & clear of all 5 Ophel mikvaos (>= 13.8 m), Huldah approach (>= 29 m),
+      // Wilson's Arch, and all Ten Gezeiros sites (>= 82 m), grounded to fine & coarse terrain across all 3 Amah sizes.
+      const sc = Math.cos(southYaw);
+      const ss = Math.sin(southYaw);
+      for (const [bIdx, [bu, bd]] of ([[36, 74], [50, 74]] as const).entries()) {
+        const ax = doubleGate[0] + bu * sc + bd * ss;
+        const az = doubleGate[1] - bu * ss + bd * sc;
+        const [bx, , bz] = templeAmosToWorldMeters(ax, 0, az, scale);
+        let loG = Infinity;
+        let hiG = -Infinity;
+        for (const dx of [-2.1, 0, 2.1]) {
+          for (const dz of [-1.7, 0, 1.7]) {
+            const wx = bx + dx * sc + dz * ss;
+            const wz = bz - dx * ss + dz * sc;
+            const yD = drawnTerrainHeightAt(wx, wz);
+            const yG = gradedTerrainHeightAt(wx, wz);
+            const yT = terrain(wx, wz);
+            loG = Math.min(loG, yD, yG, yT);
+            hiG = Math.max(hiG, yD, yG, yT);
+          }
+        }
+        const deckY = hiG + 0.14;
+        const footH = Math.max(0.6, deckY - (loG - 1.8));
+        const boothBase = place(bx, deckY, bz, southYaw + Math.PI);
+        frame = boothBase;
+        // Grounded dressed-limestone terrace plinth extending 1.8 m below lowest sampled corner (0 floating on fine/coarse terrain).
+        box(stone, 0, -footH / 2, 0, 4.1, footH, 3.2);
+        // Grounded stone approach steps on the front (+Z) face whenever terrain slopes steeply below the terrace deck (e.g., 0.54 m / 0.576 m amah).
+        let frontGround = deckY;
+        for (const fdx of [-0.9, 0, 0.9]) {
+          for (const fdz of [1.75, 2.45, 3.15]) {
+            const fwx = bx + (-fdx * sc - fdz * ss);
+            const fwz = bz + (fdx * ss - fdz * sc);
+            frontGround = Math.min(frontGround, drawnTerrainHeightAt(fwx, fwz), gradedTerrainHeightAt(fwx, fwz), terrain(fwx, fwz));
+          }
+        }
+        const frontDrop = deckY - frontGround;
+        if (frontDrop > 0.32) {
+          const stepCount = Math.max(2, Math.min(6, Math.ceil(frontDrop / 0.22)));
+          const rise = frontDrop / stepCount;
+          const tread = 0.32;
+          for (let st = 0; st < stepCount; st++) {
+            const topY = -rise * (st + 1);
+            const stepBottom = frontGround - deckY - 0.65;
+            const stepH = Math.max(0.24, topY - stepBottom);
+            box(stone, 0, stepBottom + stepH / 2, 1.60 + tread * (st + 0.5), 1.88, stepH, tread + 0.02);
+          }
+        }
+        // Timber posts & woven linen sun awning (FrontSide, indexed, zero DoubleSide).
+        for (const sx of [-1.62, 1.62]) {
+          box(cedar, sx, 1.24, -0.82, 0.085, 2.48, 0.085);
+          box(cedar, sx, 1.12, 0.92, 0.085, 2.24, 0.085);
+        }
+        box(cedar, 0, 2.46, -0.82, 3.46, 0.095, 0.095);
+        box(cedar, 0, 2.22, 0.92, 3.46, 0.095, 0.095);
+        frame = boothBase.clone().multiply(place(0, 2.38, 0.05)).multiply(new THREE.Matrix4().makeRotationX(0.14));
+        box(linen, 0, 0, 0, 3.64, 0.05, 2.15);
+        // Hospitality counter with Bikkurim fruit baskets, olive-oil & flour libation measure jugs, and Chosamos token tray.
+        frame = boothBase;
+        for (const sx of [-1.05, 1.05]) box(stone, sx, 0.39, 0.12, 0.22, 0.78, 0.62);
+        box(cedar, 0, 0.82, 0.12, 2.65, 0.08, 0.74);
+        // Woven Bikkurim fruit baskets beside & on the counter.
+        basket(-0.88, 0.86, 0.10);
+        basket(-1.42, 0, 0.42);
+        // Olive-oil amphora & flour libation measure vessels (hin / log bronze measures).
+        oval(0xb65e39, 0.22, 1.06, 0.12, 0.28, 0.38, 0.28);
+        drum(0xad5531, 0.22, 1.26, 0.12, 0.10, 0.16, 0.10);
+        drum(0xfdf8e9, -0.24, 0.99, 0.12, 0.24, 0.24, 0.24);
+        drum(brass, 0.62, 0.97, 0.12, 0.13, 0.22, 0.13);
+        // Chosamos (libation-token) cedar tray with stamped brass/clay tokens (Mishnah Shekalim 5:3–4).
+        box(0x6b4428, 0.98, 0.885, 0.12, 0.46, 0.05, 0.34);
+        for (let tk = 0; tk < 4; tk++) {
+          drum(tk % 2 ? brass : 0xc8a472, 0.82 + tk * 0.105, 0.925, 0.12, 0.068, 0.025, 0.068);
+        }
+        // Welcoming booth keeper (street dress with closed shoes, barefoot = false) & visiting pilgrims (including modest woman in closed shoes).
+        frame = boothBase.clone().multiply(place(0, 0, -0.68, 0));
+        addStaticPerson(staticPeopleGeos, frame, 20 + bIdx * 4, modern, false, false);
+        frame = boothBase.clone().multiply(place(-0.52, 0, 1.04, Math.PI + 0.18));
+        addStaticPerson(staticPeopleGeos, frame, 21 + bIdx * 4, modern, false, false);
+        frame = boothBase.clone().multiply(place(0.62, 0, 1.12, Math.PI - 0.24));
+        addStaticPerson(staticPeopleGeos, frame, 22 + bIdx * 4, modern, false, false);
+      }
       flush('mikvaos', false, 0, batch);
     }
 
@@ -995,6 +1078,65 @@ export function buildJerusalemPilgrims(
       frame = place(x, SHILOACH_POOL.rim, z, yaw);
       addStaticPerson(staticPeopleGeos, frame, i, modern, false, false);
       if (i % 2) basket(0.4, 0, 0.14);
+    }
+
+    // Pilgrimage Road Lower Plaza Bikkurim & Libation-Token (Chosamos) Hospitality Booths (Mishnah Shekalim 5:3–4):
+    // Seated along the wide 14 m eastern terrace of the Lower Plaza (z ∈ [598, 620]), strictly clear of the 4 western
+    // walking lanes (lane ∈ [-3.32, -0.65]), the NW side lane, and all Ten Gezeiros sites (> 88 m away).
+    const lowerPlazaTreads = road.filter((t) => t.mz >= 596 && t.mz <= 622);
+    if (lowerPlazaTreads.length >= 6) {
+      const picks = [2, Math.floor(lowerPlazaTreads.length / 2), lowerPlazaTreads.length - 3];
+      picks.forEach((tIdx, bi) => {
+        const tr = lowerPlazaTreads[tIdx]!;
+        // Offset +4.6 m along the eastern plaza edge (facing WEST toward ascending pilgrims).
+        const bx = tr.mx + 4.6 * Math.sin(tr.yaw);
+        const bz = tr.mz + 4.6 * Math.cos(tr.yaw);
+        const byaw = tr.yaw - Math.PI;
+        const bc = Math.cos(byaw);
+        const bs = Math.sin(byaw);
+        let groundLo = tr.y;
+        let groundHi = tr.y;
+        for (const dx of [-1.7, 0, 1.7]) {
+          for (const dz of [-1.3, 0, 1.3]) {
+            const wx = bx + dx * bc + dz * bs;
+            const wz = bz - dx * bs + dz * bc;
+            const yD = drawnTerrainHeightAt(wx, wz);
+            const yG = gradedTerrainHeightAt(wx, wz);
+            groundLo = Math.min(groundLo, yD, yG);
+            groundHi = Math.max(groundHi, yD, yG);
+          }
+        }
+        // Seat deck cleanly above the highest sampled corner so sloped paving never buries half the booth deck.
+        const deckY = Math.max(tr.y + 0.06, groundHi + 0.08);
+        const footH = Math.max(0.5, deckY - (groundLo - 1.6));
+        const boothBase = place(bx, deckY, bz, byaw);
+        frame = boothBase;
+        box(stone, 0, -footH / 2, 0, 3.4, footH, 2.6);
+        for (const sx of [-1.36, 1.36]) {
+          box(cedar, sx, 1.18, -0.68, 0.08, 2.36, 0.08);
+          box(cedar, sx, 1.06, 0.72, 0.08, 2.12, 0.08);
+        }
+        frame = boothBase.clone().multiply(place(0, 2.26, 0.02)).multiply(new THREE.Matrix4().makeRotationX(0.15));
+        box(linen, 0, 0, 0, 3.04, 0.048, 1.85);
+        frame = boothBase;
+        for (const sx of [-0.88, 0.88]) box(stone, sx, 0.38, 0.08, 0.2, 0.76, 0.56);
+        box(cedar, 0, 0.80, 0.08, 2.24, 0.08, 0.66);
+        // Woven Bikkurim fruit baskets, olive-oil & fine-flour libation jars, and Chosamos token tray.
+        basket(-0.74, 0.84, 0.06);
+        basket(1.18, 0, 0.36);
+        oval(0xb65e39, 0.08, 1.04, 0.08, 0.26, 0.36, 0.26);
+        drum(0xfdf8e9, -0.28, 0.96, 0.08, 0.22, 0.22, 0.22);
+        drum(brass, 0.44, 0.95, 0.08, 0.12, 0.20, 0.12);
+        box(0x6b4428, 0.78, 0.86, 0.08, 0.40, 0.048, 0.30);
+        for (let tk = 0; tk < 3; tk++) {
+          drum(tk % 2 ? brass : 0xc8a472, 0.66 + tk * 0.11, 0.90, 0.08, 0.062, 0.024, 0.062);
+        }
+        // Welcoming host & visiting pilgrim in modest street dress with closed shoes (`barefoot = false`).
+        frame = boothBase.clone().multiply(place(0, 0, -0.58, 0));
+        addStaticPerson(staticPeopleGeos, frame, 40 + bi * 3, modern, false, false);
+        frame = boothBase.clone().multiply(place(bi % 2 ? -0.45 : 0.42, 0, 0.92, Math.PI));
+        addStaticPerson(staticPeopleGeos, frame, 41 + bi * 3, modern, false, false);
+      });
     }
 
     for (const u of [148, 156, 164, 172]) {
