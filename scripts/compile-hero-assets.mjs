@@ -91,10 +91,11 @@ const ASSET_TIER_SIMPLIFY = {
   },
   street_pilgrimage_props_sculpt: {
     hd: { solid: {} },
-    // The low stone, with the light that is baked into its corners, and the feet of the jars and baskets on it; and the line where the
-    // bed of fruit meets the inner side of a basket.
+    // The low stone, with the light that is baked into its corners, and the feet of the jars and baskets on it; the line where the bed of
+    // fruit meets the inner side of a basket; and the lower edge and the rim of each basket (v 0.925 and 0.854), so that its wall stays
+    // round and outside the fruit. The middle of its underside (v 0.996) lies on the stone, and may go.
     // Most triangles stay on the outlines of the jars, and few on the fruit.
-    lite: { solid: { baskets: ([u, v]) => (u < 0.6 ? 0.44 : v < 0.7 ? 0.45 : 0.4) }, hold: { baskets: ([, y], [u, v]) => y < 0.095 || Math.abs(v - 0.8824) < 5e-4 || (u > 0.6 && Math.abs(v - 0.9822) < 4e-4) } },
+    lite: { solid: { baskets: ([u, v]) => (u < 0.6 ? 0.44 : v < 0.7 ? 0.45 : 0.4) }, hold: { baskets: ([, y], [u, v]) => (u > 0.25 && u < 0.6 && v > 0.85 ? v < 0.98 && Math.abs(v - 0.8895) > 0.01 : y < 0.095) || Math.abs(v - 0.8824) < 5e-4 || (u > 0.6 && Math.abs(v - 0.9822) < 4e-4) } },
   },
   korban_lamb_sculpt: {
     lite: { ratio: 0.48, error: 0.012 },
@@ -411,11 +412,53 @@ async function createCompiler({ ratio, error }) {
         }
         const simpler = [...lists].flatMap(([own, list]) => simplerList(mesh.getName(), new Uint32Array(list), places, values, held, own));
         prim.setIndices(index.clone().setArray(all.constructor.from(simpler)));
+        ownCorners(prim);
+        if (cornersOf(prim).some(({ ahead }) => !(ahead > 0))) throw new Error(`${mesh.getName()}: a corner points behind its own triangle`);
         compactPrimitive(prim);
         if (!index.listParents().some((parent) => parent.propertyType === 'Primitive')) index.dispose();
       }
     }
   };
+
+  /** Each corner of each triangle: its place in the index, its normal, the normal of the face, and how far the one looks along the other. */
+  function cornersOf(prim) {
+    const index = prim.getIndices().getArray(), position = prim.getAttribute('POSITION'), normal = prim.getAttribute('NORMAL'), found = [];
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => position.getElement(index[t + k], []));
+      const [u, v] = [b, c].map((p) => p.map((x, k) => x - a[k]));
+      const cross = [0, 1, 2].map((k) => u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3]), size = Math.hypot(...cross), face = cross.map((x) => x / size);
+      for (let k = 0; k < 3; k++) {
+        const own = normal.getElement(index[t + k], []);
+        found.push({ at: t + k, own, face, ahead: own.reduce((sum, x, i) => sum + x * face[i], 0) });
+      }
+    }
+    return found;
+  }
+
+  /**
+   * With fewer triangles, a corner that several of them share can point behind one of them. That triangle gets a corner of its own
+   * there, like the others in all but its normal, which turns to the face until it is in front of it. The number of triangles stays.
+   */
+  function ownCorners(prim) {
+    const index = prim.getIndices(), list = [...index.getArray()], count = prim.getAttribute('POSITION').getCount(), copied = [], turned = [];
+    for (const { at, own, face, ahead } of cornersOf(prim)) {
+      if (ahead >= 0.1) continue;
+      const next = own.map((x, i) => x + face[i] * (0.2 - ahead)), long = Math.hypot(...next);
+      turned.push(next.map((x) => x / long));
+      copied.push(list[at]);
+      list[at] = count + copied.length - 1;
+    }
+    if (!copied.length) return;
+    for (const name of prim.listSemantics()) {
+      const old = prim.getAttribute(name), size = old.getElementSize(), more = new (old.getArray().constructor)((count + copied.length) * size);
+      more.set(old.getArray());
+      const wider = old.clone().setArray(more);
+      copied.forEach((from, i) => wider.setElement(count + i, name === 'NORMAL' ? turned[i] : old.getElement(from, [])));
+      prim.setAttribute(name, wider);
+      if (!old.listParents().some((parent) => parent.propertyType === 'Primitive')) old.dispose();
+    }
+    index.setArray((count + copied.length > 65535 ? Uint32Array : Uint16Array).from(list));
+  }
 
   /** `whole` with about `share` of its triangles. The `held` corners stay. */
   function simplerList(name, whole, places, values, held, share) {

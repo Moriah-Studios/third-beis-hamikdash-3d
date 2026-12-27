@@ -480,11 +480,13 @@ const EYE_HEIGHT_METERS = 1.65;
 const BODY_HEIGHT_METERS = 3.8 * BASE_AMAH_METERS;
 /** Half the width that a walker needs. Narrow enough to walk the 1-amah side ramps, Sovev and Yesod ledges. */
 const GIRTH_METERS = 0.38 * BASE_AMAH_METERS;
+/** A thing in the streets of Bayis Sheni: the way from the world into its own level frame, and half its length and depth, in metres. */
+export interface StreetSolid { readonly toProp: THREE.Matrix4; readonly long: number; readonly deep: number }
 /**
- * Whether a thing in the streets of Bayis Sheni stands in the way of a walker: his place, his feet and half his width, in metres. What
- * is drawn there comes and goes with the quality, so its builder adds and removes these (../builders/jerusalemPilgrims.ts).
+ * What stands in the way of a walker in those streets: his place, his feet and half his width, in metres. What is drawn there comes
+ * and goes with the quality, so its builder adds and removes these (../builders/jerusalemPilgrims.ts).
  */
-export const streetSolids = new Set<(x: number, z: number, feet: number, girth: number) => boolean>();
+export const streetSolids = new Set<(x: number, z: number, feet: number, girth: number) => StreetSolid | null>();
 /** The highest rise that counts as a step. The Yesod, at five tefachim, is higher. */
 const STEP = 0.7;
 /** The deepest drop that he takes. Deeper edges hold him back like a rail. */
@@ -3071,16 +3073,52 @@ export class WalkGround {
     return STEP;
   }
 
-  /** True when a walker whose feet are at that height has no room there. */
-  blocked(x: number, z: number, feet: number): boolean {
+  /** The street prop that a walker would stand in there. */
+  private streetSolidAt(x: number, z: number, feet: number): StreetSolid | null {
+    if (this.presentOnly || this.era !== 'bayis_sheni') return null;
+    for (const find of streetSolids) {
+      const solid = find(this.worldX(x), z * this.amahMeters, feet * this.amahMeters, GIRTH_METERS);
+      if (solid) return solid;
+    }
+    return null;
+  }
+
+  /**
+   * A street prop can come to the place where a walker stands. Then he goes straight out of it, by the nearest of its four sides that
+   * is open: no wall in the way, the ground never more than one step from his feet, and on paving never off it or against its kerb.
+   * Nothing else moves him, so without a prop he stays where he is. Null when no side is open.
+   */
+  besideStreetSolid(at: Vec3): Vec3 | null {
+    const [x, feet, z] = at;
+    const solid = this.channel(x, z, feet) ? null : this.streetSolidAt(x, z, feet);
+    if (!solid) return at;
+    const { toProp: { elements: e }, long, deep } = solid;
+    const wx = this.worldX(x), wz = z * this.amahMeters;
+    const along = e[0]! * wx + e[8]! * wz + e[12]!, across = e[2]! * wx + e[10]! * wz + e[14]!;
+    const ways: Vec3[] = [[e[0]!, e[8]!, long - along], [-e[0]!, -e[8]!, long + along], [e[2]!, e[10]!, deep - across], [-e[2]!, -e[10]!, deep + across]];
+    const paved = this.cityFloor(wx, wz) !== null;
+    for (const [dx, dz, left] of ways.sort((a, b) => a[2] - b[2])) {
+      let to = feet;
+      // A little farther where another prop stands close by, but not all along that one.
+      for (let far = 0.05; far < left + 0.7; far += 0.05) {
+        const px = wx + dx * far, pz = wz + dz * far, ax = this.amosX(px), az = pz / this.amahMeters;
+        to = this.floor(ax, az, to);
+        if (Math.abs(to - feet) > STEP || this.blocked(ax, az, to, false) || (paved && this.cityFloor(px, pz) === null)) break;
+        if (this.streetSolidAt(ax, az, to)) continue;
+        if (!paved || BODY_PROBE_DIRS.every(([u, v]) => this.cityFloor(px + u * GIRTH_METERS, pz + v * GIRTH_METERS) !== null)) return [ax, to, az];
+      }
+    }
+    return null;
+  }
+
+  /** True when a walker whose feet are at that height has no room there. `props`: whether the street props count. */
+  blocked(x: number, z: number, feet: number, props = true): boolean {
     if (Math.abs(x) > OUTER_WALK || z < -OUTER_WALK || z > OUTER_WALK_SOUTH) return true;
     const channel = this.channel(x, z, feet);
     if (channel) return channel.offset > TUNNEL_WALK_RADIUS + 1e-6;
     const wz = z * this.amahMeters;
     if (!this.presentOnly && springhouseBlocks(this.worldX(x), wz, feet * this.amahMeters, this.era)) return true;
-    if (!this.presentOnly && this.era === 'bayis_sheni') {
-      for (const blocks of streetSolids) if (blocks(this.worldX(x), wz, feet * this.amahMeters, GIRTH_METERS)) return true;
-    }
+    if (props && this.streetSolidAt(x, z, feet)) return true;
     if (!this.presentOnly && this.era === 'givon') {
       const scale = this.amahMeters / AMAH;
       const [hillX, hillZ] = [this.worldX(x) / AMAH, z * scale];
@@ -3123,9 +3161,9 @@ export class WalkGround {
     return false;
   }
 
-  /** Whether a walker can stay where he is, now that the ground may have changed. */
+  /** Whether a walker can stay where he is, now that the ground may have changed. From a street prop he goes by himself. */
   holds([x, feet, z]: Vec3): boolean {
-    return !this.blocked(x, z, feet) && Math.abs(this.floor(x, z, feet) - feet) < 0.1;
+    return !this.blocked(x, z, feet, false) && Math.abs(this.floor(x, z, feet) - feet) < 0.1;
   }
 
   /** The floor under a walker: the highest surface that he can step on from that height. */
@@ -3448,9 +3486,9 @@ export class WalkGround {
         const consider = (top: number): void => {
           if (!Number.isFinite(top) || top > maxTop) return;
           if (hasEye && top < eye && top > eye - 8) {
-            if (top > bestNear && !this.blocked(px, pz, top)) bestNear = top;
+            if (top > bestNear && !this.blocked(px, pz, top, ring > 0)) bestNear = top;
           }
-          if (top > bestAny && !this.blocked(px, pz, top)) bestAny = top;
+          if (top > bestAny && !this.blocked(px, pz, top, ring > 0)) bestAny = top;
         };
         // Switching from Explore to Walk below Givon must pick the tread
         // under the eye. An arrival from the map still lands on the hillside.
@@ -3464,7 +3502,9 @@ export class WalkGround {
           consider(top);
         }
         const feet = bestNear > -Infinity ? bestNear : bestAny;
-        if (feet > -Infinity) return [px, feet, pz];
+        // Where a street prop has the very place, he stands beside it, and not one ring away behind the kerb.
+        const spot = feet > -Infinity ? this.besideStreetSolid([px, feet, pz]) : null;
+        if (spot) return spot;
       }
     }
     return null;
@@ -5444,6 +5484,7 @@ export class CinematicFlythrough {
       this.autoWalk = null;
     }
 
+    if (this.autoWalk || manualEffort > 0) this.feet = this.ground.besideStreetSolid(this.feet) ?? this.feet;
     let movedDist = 0;
     if (this.autoWalk) {
       const aw = this.autoWalk;
@@ -5527,8 +5568,6 @@ export class CinematicFlythrough {
         const beforeZ = this.feet[2];
         for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
         movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * this.ground.activeAmahMeters;
-        // Something was put where he stands: set him beside it.
-        if (!movedDist && this.ground.blocked(this.feet[0], this.feet[2], this.feet[1])) this.feet = this.ground.stand(this.feet[0], this.feet[2], this.feet[1] + 1) ?? this.feet;
       }
     }
 

@@ -4,7 +4,7 @@ import { POOLSIDE, SHILOACH_POOL } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
-import { streetSolids } from '../cinematic/flythrough';
+import { streetSolids, type StreetSolid } from '../cinematic/flythrough';
 import { drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
 import { ROAD_FOOT_Z } from '../engine/steppedRoad';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
@@ -550,26 +550,27 @@ export function buildJerusalemPilgrims(
   const rests: { parent: THREE.Group; spots: () => THREE.Matrix4[] | null }[] = [];
   const restLods: THREE.LOD[] = [];
   /** The props that are placed now, for the walker. The inverse of its matrix takes a place in the world to a place beside the prop. */
-  const solids: { lod: THREE.LOD; toProp: THREE.Matrix4; long: number; deep: number; high: number }[] = [];
+  const solids: (StreetSolid & { lod: THREE.LOD; high: number })[] = [];
   let propAssets: HeroAssetScope | undefined;
   let propMaterial: THREE.MeshStandardMaterial | undefined;
   let propSources: THREE.Mesh[] | undefined;
   let propTier: HeroAssetTier | null = null;
   let propRequest = 0;
 
-  /** No walker goes through a prop that is drawn. What is hidden, by itself or with all that it belongs to, stops nobody. */
-  function propBlocks(x: number, z: number, feet: number, girth: number): boolean {
-    for (const { lod, toProp, long, deep, high } of solids) {
+  /** The prop in the way of a walker, if it is drawn. What is hidden, by itself or with all that it belongs to, stops nobody. */
+  function propAt(x: number, z: number, feet: number, girth: number): StreetSolid | null {
+    for (const solid of solids) {
+      const { lod, toProp, long, deep, high } = solid;
       const at = scratchPos.set(x, feet, z).applyMatrix4(toProp);
       if (at.y >= high || at.y < -HEADROOM) continue;
       if (Math.hypot(Math.max(0, Math.abs(at.x) - long), Math.max(0, Math.abs(at.z) - deep)) >= girth) continue;
       let shown: THREE.Object3D | null = lod;
       while (shown?.visible) shown = shown.parent;
-      if (!shown) return true;
+      if (!shown) return solid;
     }
-    return false;
+    return null;
   }
-  streetSolids.add(propBlocks);
+  streetSolids.add(propAt);
 
   function liftProps() {
     for (const lod of restLods) lod.removeFromParent();
@@ -1356,7 +1357,7 @@ export function buildJerusalemPilgrims(
       disposed = true;
       group.visible = false;
       unsubscribeGrade();
-      streetSolids.delete(propBlocks);
+      streetSolids.delete(propAt);
       clear();
       for (const shape of shapes) shape.dispose();
       for (const shape of staticShapes) shape.dispose();

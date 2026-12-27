@@ -273,20 +273,22 @@ await check('files: no triangle shows its back to its own normals, and none is a
   const wrong = [];
   for (const tier of TIERS) for (const name of NAMES) for (const mesh of meshesOf(models[`${tier}/${name}`])) {
     const { index, attributes: { position, normal, uv } } = mesh.geometry, [p, n] = [0, 1].map(() => [0, 1, 2].map(() => new THREE.Vector3()));
-    let [back, line] = [0, 0];
+    let [back, line, corners] = [0, 0, 0];
     for (let i = 0; i < index.count; i += 3) {
       const at = [0, 1, 2].map((k) => index.getX(i + k));
       at.forEach((v, k) => { p[k].fromBufferAttribute(position, v); n[k].fromBufferAttribute(normal, v); });
       const face = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
-      if (face.dot(n[0].clone().add(n[1]).add(n[2])) <= 0) back++;
+      // Each corner by itself. The sum of the three hides one that points behind its own triangle.
+      const behind = n.filter((own) => own.dot(face) <= 0).length;
+      if (behind) { back++; corners += behind; }
       const [a, b, c] = at.map((v) => [uv.getX(v), uv.getY(v)]);
       if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-10) line++;
       all++;
     }
-    if (back || line) wrong.push(`${tier} ${mesh.name}: ${back} show their back, ${line} are a line`);
+    if (back || line) wrong.push(`${tier} ${mesh.name}: ${back} show their back at ${corners} corners, ${line} are a line`);
   }
   assert.deepEqual(wrong, []);
-  return `${all} triangles`;
+  return `${all} triangles, ${all * 3} corners`;
 });
 
 await check('files: each carries its own baked colour, relief, shade and roughness; only the leaf cards show both sides', async () => {
@@ -650,6 +652,35 @@ await check('shape: the street props: level on y = 0 with stones that go deep en
     assert.ok(fruit.length > 150, `${tier}: ${fruit.length} corners of fruit`);
     for (const p of fruit) assert.ok(baskets.some(([x, z, r]) => Math.hypot(p.x - x, p.z - z) < r + 0.01), `${tier}: a fruit hangs outside its basket at ${p.toArray().map((v) => v.toFixed(2))}`);
   }
+});
+
+await check('shape: the fruit and the bed under it lie inside the wall of each basket, all round', () => {
+  const said = [];
+  for (const tier of TIERS) {
+    const { points, faces, uv } = partOf(STREET, 'street_jars_baskets', tier);
+    // By its place in the picture: the weave, the rims, and the pomegranates and figs with their beds.
+    const inPicture = (u0, v0, u1, v1) => faces.filter((f) => { const [u, v] = ['getX', 'getY'].map((get) => f.reduce((sum, i) => sum + uv[get](i) / 3, 0)); return u > u0 && u < u1 && v > v0 && v < v1; });
+    const weave = inPicture(0.25, 0.85, 0.6, 1), rims = inPicture(0.88, 0.25, 1, 0.4), fruit = inPicture(0.6, 0.9, 0.8, 1);
+    const hoops = piecesOf({ points: [...new Set(rims.flat())].map((i) => points[i]), faces: (() => { const ids = new Map([...new Set(rims.flat())].map((i, k) => [i, k])); return rims.map((f) => f.map((i) => ids.get(i))); })() });
+    assert.equal(hoops.length, 2, `${tier}: ${hoops.length} rims`);
+    const ray = new THREE.Ray(), hit = new THREE.Vector3(), wall = weave.map((f) => new THREE.Triangle(...f.map((i) => points[i])));
+    let looks = 0, least = Infinity;
+    for (const face of fruit) for (const [a, b, c] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]]) {
+      const p = new THREE.Vector3().addScaledVector(points[face[0]], a).addScaledVector(points[face[1]], b).addScaledVector(points[face[2]], c);
+      const { middle, box } = hoops.reduce((x, y) => (Math.hypot(x.middle.x - p.x, x.middle.z - p.z) < Math.hypot(y.middle.x - p.x, y.middle.z - p.z) ? x : y));
+      if (p.y > (box.min.y + box.max.y) / 2 - 0.005) continue;
+      const out = new THREE.Vector3(p.x - middle.x, 0, p.z - middle.z), far = out.length();
+      if (far < 0.02) continue;
+      ray.set(new THREE.Vector3(middle.x, p.y, middle.z), out.divideScalar(far));
+      let edge = -1;
+      for (const { a: x, b: y, c: z } of wall) if (ray.intersectTriangle(x, y, z, false, hit)) edge = Math.max(edge, Math.hypot(hit.x - middle.x, hit.z - middle.z));
+      assert.ok(edge > far, `${tier}: fruit ${edge < 0 ? 'beside a hole in the wall' : `${((far - edge) * 1000).toFixed(1)} mm outside the wall`} of a basket, at ${p.toArray().map((v) => v.toFixed(3))}`);
+      least = Math.min(least, edge - far); looks++;
+    }
+    assert.ok(looks > 300, `${tier}: ${looks} looks`);
+    said.push(`${tier} at least ${(least * 1000).toFixed(1)} mm inside at ${looks} places`);
+  }
+  return said.join('; ');
 });
 
 await check('shape: the jars and baskets stand on their low stone, with no air under them', () => {
@@ -1179,9 +1210,215 @@ await check('street: every prop stands on what is drawn, for 3 sizes of the amah
   return `${probes} places probed; ground at most ${(least.gap * 100).toFixed(0)} cm below and ${(least.sunk * 100).toFixed(1)} cm above a base; ${least.lane.toFixed(2)} m from the middle of the road, ${least.person.toFixed(2)} m from the nearest pilgrim, ${least.site.toFixed(0)} m from the ten decrees`;
 });
 
+/** The rig of the app with one key held down, and nothing of the camera. `yaw`: 0 looks north, a quarter turn more looks west. */
+const [NORTH, WEST, SOUTH, EAST] = [0, 1, 2, 3].map((n) => n * Math.PI / 2);
+const filmOf = async (ground, feet, yaw) => Object.assign(Object.create((await load('cinematic/flythrough')).CinematicFlythrough.prototype), {
+  ground, feet: [...feet], keys: new Set(['KeyW']), stick: { side: 0, ahead: 0 }, autoWalk: null, perspective: 'first_person', yaw,
+  walkSpeed: 0, stridePhase: 0, serial: 0, eyeHeight: 0, position: new THREE.Vector3(), target: new THREE.Vector3(), walkView() {}, place() {},
+});
+
+await check('street: a wall never lets a walker through, also where his shoulder is in it: the Soreg, the curtains and every other thin wall of three Houses, for 3 sizes of the amah', async () => {
+  const { WalkGround, streetSolids } = await load('cinematic/flythrough');
+  const { AMAH_STANDARDS } = await load('data/units');
+  const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
+  const DT = 1 / 60;
+  let pressed = 0, touching = 0, fakes = 0;
+  const kinds = { soreg: 0, curtain: 0 };
+  // The Third House has a Soreg in the readings with a Chel, narrow or round Ezras Nashim as well.
+  const houses = [['bayis_sheni', {}], ['bayis_sheni_ezra', {}], ['bayis_shlishi', {}], ['bayis_shlishi', { outerCourt: 'soreg_chel' }], ['bayis_shlishi', { outerCourt: 'soreg_chel', ezrasNashim: 'included' }]];
+  for (const [era, reading] of houses) for (const [size, { meters }] of Object.entries(AMAH_STANDARDS)) {
+    const ground = new WalkGround(), at = [era, ...Object.values(reading), size].join(', ');
+    ground.setEra(era); ground.setShittah({ ...DEFAULT_SHITTAH, ...reading }); ground.setAmahStandard(size);
+    const pace = ground.walkSpeedAmosPerSec * DT + 1e-6;
+    /** One key for some frames. He never goes faster than he walks, and never up or down by more than the rise or the drop of a step. */
+    const press = async (from, yaw, frames, what) => {
+      const film = await filmOf(ground, from, yaw);
+      for (let i = 0; i < frames; i++) {
+        const [x, y, z] = film.feet;
+        film.walk(DT);
+        const far = Math.hypot(film.feet[0] - x, film.feet[2] - z);
+        assert.ok(far <= pace && Math.abs(film.feet[1] - y) < 2.1, `${at}: ${what} at ${from.map((v) => v.toFixed(2))} he is put ${far.toFixed(2)} amos away, ${(film.feet[1] - y).toFixed(2)} up`);
+      }
+      pressed++;
+      return film.feet;
+    };
+    // The place from the review. In Bayis Sheni his shoulder is in the Soreg there. He looks west, and must not come out in the east.
+    const west = await press([175.72, 0.05, 16], WEST, 90, 'beside the eastern Soreg');
+    assert.ok(west[0] <= 175.72 + 1e-6, `${at}: he looks west and comes out in the east at ${west[0].toFixed(2)}`);
+
+    // Both sides of every thin wall that he can come to, so near that his shoulder is in it. No key takes him to the other side.
+    for (const { x, z, base, top } of ground.solids) {
+      const [wide, deep] = [x[1] - x[0], z[1] - z[0]], thin = wide < deep ? 0 : 2, thick = Math.min(wide, deep);
+      if (thick > 0.9 || Math.max(wide, deep) < 1.5) continue;
+      const mid = [(x[0] + x[1]) / 2, (z[0] + z[1]) / 2], high = top(...mid), face = thin ? z : x;
+      if (!Number.isFinite(high)) continue;
+      const inHouse = mid[0] < -50 && mid[0] > -152 && Math.abs(mid[1]) < 30;
+      for (const side of [-1, 1]) {
+        const place = [mid[0], mid[1]]; place[thin / 2] = side < 0 ? face[0] - 0.2 : face[1] + 0.2;
+        const feet = ground.floor(place[0], place[1], Math.max(base, -4) + 0.3);
+        if (high < feet + 1 || base > feet + 1 || !ground.blocked(place[0], place[1], feet)) continue;
+        touching++;
+        if (inHouse && thick < 0.35) kinds.curtain++; else if (Math.abs(high - feet - 10 / 6) < 0.2 && Math.abs(mid[0]) + Math.abs(mid[1]) > 90) kinds.soreg++;
+        for (const yaw of [NORTH, WEST, SOUTH, EAST]) {
+          const to = await press([place[0], feet, place[1]], yaw, 3, 'beside a thin wall');
+          assert.ok((to[thin] - mid[thin / 2]) * side > 0, `${at}: through the wall at ${mid.map((v) => v.toFixed(1))}, from ${place.map((v) => v.toFixed(2))} to ${to.map((v) => v.toFixed(2))}`);
+        }
+      }
+    }
+
+    // A prop that we make up, close to the Soreg: the shortest way out of it would lead through the fence. He takes another side. Where
+    // walls close all four sides he stays where he is, and in another House the prop is not there at all.
+    if (era === 'bayis_shlishi' && !reading.outerCourt) continue;
+    let fence = null;
+    for (let x = 20; x < 215 && !fence; x += 0.01) {
+      const level = ground.floor(x, 16, 0.6), shut = (u) => ground.blocked(u, 16, level) && !ground.blocked(u, 16, level + 1.7);
+      if (!shut(x)) continue;
+      let end = x; while (shut(end)) end += 0.01;
+      if (end - x > 0.7 && end - x < 1.6) fence = [x, end]; else x = end;
+    }
+    assert.ok(fence, `${at}: no Soreg on the east side`);
+    const inner = [fence[0] - 0.05, 0.05, 16]; inner[1] = ground.floor(inner[0], 16, 0.05);
+    const box = (middle, long, deep) => {
+      const toProp = new THREE.Matrix4().makeTranslation(ground.worldX(middle), 0, 16 * meters).invert(), q = new THREE.Vector3();
+      return (x, z, feet, girth) => { q.set(x, 0, z).applyMatrix4(toProp); return Math.max(Math.abs(q.x) - long, Math.abs(q.z) - deep) < girth ? { toProp, long, deep } : null; };
+    };
+    const made = box(fence[0] - 0.4, 0.4, 0.9);
+    streetSolids.add(made);
+    try {
+      assert.equal(ground.blocked(inner[0], 16, inner[1]), era === 'bayis_sheni', `${at}: a prop of Bayis Sheni`);
+      if (era === 'bayis_sheni') {
+        const film = await filmOf(ground, inner, EAST); film.walk(DT);
+        assert.ok(film.feet[0] < fence[0] && !ground.blocked(film.feet[0], film.feet[2], film.feet[1]), `${at}: out of the prop through the Soreg, to ${film.feet.map((v) => v.toFixed(2))}`);
+        assert.ok(Math.hypot(film.feet[0] - inner[0], film.feet[2] - 16) > 0.5, `${at}: he is still in the prop`);
+        // A prop as long as the court is wide: no side is open, or it is too far down.
+        streetSolids.delete(made);
+        const shut = () => ({ toProp: new THREE.Matrix4().makeTranslation(ground.worldX(fence[1] + 0.1), 0, 16 * meters).invert(), long: 60, deep: 90 });
+        streetSolids.add(shut);
+        const caught = await filmOf(ground, [fence[0] - 0.05, inner[1], 16], EAST);
+        caught.walk(DT);
+        streetSolids.delete(shut);
+        assert.deepEqual(caught.feet, [fence[0] - 0.05, inner[1], 16], `${at}: no side is open, and he is moved`);
+        fakes++;
+      } else await press(inner, EAST, 60, 'beside the Soreg').then((to) => assert.ok(to[0] < fence[0] + 0.02, `${at}: through the Soreg`));
+    } finally { streetSolids.delete(made); }
+  }
+  assert.ok(kinds.soreg > 30 && kinds.curtain > 9 && touching > 300 && fakes === 3, `too few walls: ${JSON.stringify(kinds)}, ${touching}, ${fakes}`);
+  return `${touching} places with the shoulder in a wall (${kinds.soreg} at the Soreg, ${kinds.curtain} at curtains), ${pressed} walks, none through and no jump`;
+});
+
+await check('street: a prop that comes where a man stands puts him beside it, on the paving that is drawn, and never into the kerb or down from the road', async () => {
+  const { city, eras, library, spotsAt } = await townOf();
+  const { WalkGround } = await load('cinematic/flythrough');
+  const { AMAH_STANDARDS } = await load('data/units');
+  const people = city.group.getObjectByName('jerusalem-pilgrims'), hills = hill.group.getObjectByName('ground'), ground = new WalkGround();
+  ground.setEra('bayis_sheni');
+  const quality = async (q, count) => { library.setQuality(q); city.update(0); await until(() => propsIn(city.group).length === count); };
+  const GIRTH = 0.38 * 0.48;
+  const { pilgrimageFloor } = await load('engine/steppedRoad');
+  let meters, places = 0, ways = 0, farthest = 0, most = 0, off = 0;
+  const amos = (p) => [ground.amosX(p.x), p.y / meters, p.z / meters], world = ([x, y, z]) => new THREE.Vector3(ground.worldX(x), y * meters, z * meters);
+  const drawnBy = new Map();
+  /** What is drawn round a row, without the props and the people. The road does not change with the amah or the grid. */
+  const drawnAt = ({ at, onRoad }, key) => {
+    const id = onRoad ? `road ${Math.round(at.z / 20)}` : key;
+    if (!drawnBy.has(id)) drawnBy.set(id, new Drawn([city.group, eras.group, hills], new THREE.Box3().setFromCenterAndSize(at, new THREE.Vector3(16, 20, 16)), { cell: 0.5, keep: (m) => !/^aliyah-laregel/.test(m.name) && !PROPS.includes(m.name) }));
+    return drawnBy.get(id);
+  };
+  /**
+   * From `from`, one frame with a key: he is out of every prop, and stands on what is drawn there. Before the step of that frame, which
+   * may take his shoulder to the kerb as anywhere on the road, nothing that is drawn round his feet is higher or lower than a step.
+   */
+  const freed = async (from, yaw, spot, drawn, what) => {
+    assert.ok(ground.blocked(...[from[0], from[2], from[1]]), `${what}: the prop does not stop him`);
+    assert.ok(ground.holds(from), `${what}: a change of something else would send him away`);
+    const film = await filmOf(ground, from, yaw), start = world(from), aside = world(ground.besideStreetSolid(from) ?? assert.fail(`${what}: there is no way out`));
+    film.walk(1 / 60);
+    const now = world(film.feet), far = Math.hypot(now.x - start.x, now.z - start.z);
+    assert.ok(!ground.blocked(film.feet[0], film.feet[2], film.feet[1]), `${what}: he is still in it`);
+    assert.ok(far < 1.3 && Math.abs(now.y - start.y) <= 0.7 * meters, `${what}: he is put ${far.toFixed(2)} m away and ${(now.y - start.y).toFixed(2)} m up`);
+    assert.ok(Math.hypot(now.x - aside.x, now.z - aside.z) <= ground.walkSpeedAmosPerSec * meters / 60 + 1e-6, `${what}: after the recovery he jumps`);
+    for (let i = -1; i < 12; i++) {
+      const a = i / 12 * 2 * Math.PI, r = i < 0 ? 0 : GIRTH - 0.005, on = i < 0 ? now : aside, under = drawn.top(on.x + r * Math.cos(a), on.z + r * Math.sin(a)), over = under.y - on.y;
+      if (i < 0) off = Math.max(off, Math.abs(over));
+      assert.match(under.name, spot.onRoad ? /herodian-pave/ : /^ground$/, `${what}: he stands on ${under.name}`);
+      assert.ok(Math.abs(over) < (i < 0 ? 0.08 : 0.7 * meters), `${what}: ${i < 0 ? 'under him' : 'beside his feet'} ${under.name} is ${(over * 100).toFixed(0)} cm higher`);
+    }
+    farthest = Math.max(farthest, far); most = Math.max(most, Math.abs(now.y - start.y)); places++;
+    return film;
+  };
+  try {
+    for (const [size, standard] of Object.entries(AMAH_STANDARDS)) {
+      meters = standard.meters; ground.setAmahStandard(size);
+      // The place from the review: he stands on the road at Low, the quality goes up to High, and the bench is where he is.
+      await quality('low', 0);
+      const here = amos(new THREE.Vector3(-120.1001, -82.3501, 640.4614));
+      const before = await filmOf(ground, here, WEST); before.walk(1 / 60);
+      assert.ok(!ground.blocked(here[0], here[2], here[1]) && before.feet[0] < here[0] && Math.abs(before.feet[1] - here[1]) * meters < 0.02, `${size}: at Low he cannot walk there`);
+      await quality('high', 18);
+      const spots = spotsAt(size, meters), nearest = spots.reduce((a, b) => (a.at.distanceTo(world(here)) < b.at.distanceTo(world(here)) ? a : b));
+      const film = await freed(here, WEST, nearest, drawnAt(nearest), `${size}: at the bench`);
+      assert.ok(Math.abs(film.feet[1] - here[1]) * meters < 0.02, `${size}: he goes down by ${((here[1] - film.feet[1]) * meters).toFixed(2)} m`);
+      for (let i = 0; i < 60; i++) film.walk(1 / 60);
+      const later = world(film.feet), under = drawnAt(nearest).top(later.x, later.z);
+      assert.ok(later.x < -121 && /herodian-pave/.test(under.name) && Math.abs(under.y - later.y) < 0.08, `${size}: a second later he is at ${later.toArray().map((v) => v.toFixed(2))} on ${under.name}`);
+      // On his way by himself, he goes out of it as well.
+      const alone = await filmOf(ground, here, WEST); alone.keys.clear();
+      alone.autoWalk = { waypoints: [[here[0] - 8, here[2]]], index: 0, stopRadius: 1, stuckTimer: 0, lastX: here[0], lastZ: here[2] };
+      alone.walk(1 / 60);
+      assert.ok(!ground.blocked(alone.feet[0], alone.feet[2], alone.feet[1]) && Math.abs(alone.feet[1] - here[1]) * meters < 0.02, `${size}: on his way by himself he stays in the bench`);
+
+      // By himself straight through each row on the road, from end to end and back. He comes there, and is on the paving all the way.
+      for (const row of [0, 1, 2].map((n) => spots.filter((s) => s.onRoad).slice(n * 3, n * 3 + 3))) for (const [a, b] of [[row[0], row[2]], [row[2], row[0]]]) {
+        const along = b.at.clone().sub(a.at).normalize(), [from, to] = [amos(a.at.clone().addScaledVector(along, -2.1)), amos(b.at.clone().addScaledVector(along, 2.1))];
+        from[1] = ground.floor(from[0], from[2], from[1] + 1);
+        const man = await filmOf(ground, from, NORTH); man.keys.clear();
+        let there = false;
+        man.autoWalk = { waypoints: [[to[0], to[2]]], index: 0, stopRadius: 1.8, stuckTimer: 0, lastX: from[0], lastZ: from[2], onArrive() { there = true; } };
+        for (let i = 0; i < 1200 && !there; i++) {
+          man.walk(1 / 60);
+          const now = world(man.feet), tread = pilgrimageFloor(now.x, now.z);
+          assert.ok(tread !== null && Math.abs(tread - now.y) < 0.02 && !ground.blocked(man.feet[0], man.feet[2], man.feet[1]), `${size}: on his way past ${a.name} he is at ${now.toArray().map((v) => v.toFixed(2))}, and the paving at ${tread}`);
+        }
+        assert.ok(there, `${size}: he does not come past ${a.name} at ${a.at.z.toFixed(0)}`);
+        ways++;
+      }
+
+      // All over each prop, and with only a shoulder in it.
+      for (const coarse of [false, true]) {
+        hill.setCoarse(coarse); hill.group.updateMatrixWorld(true);
+        for (const [n, spot] of spots.entries()) {
+          const { frame, box, at, name, onRoad } = spot, drawn = drawnAt(spot, `${size} ${coarse}`), edge = GIRTH - 0.02;
+          for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) {
+            const p = new THREE.Vector3(THREE.MathUtils.lerp(box.min.x - edge, box.max.x + edge, i / 8), 0, THREE.MathUtils.lerp(box.min.z - (onRoad ? 0 : edge), box.max.z + edge, j / 4)).applyMatrix4(frame);
+            p.y = at.y + 0.1;
+            const from = amos(p), what = `${size}, ${coarse ? 'coarse' : 'fine'} grid, ${name} at ${at.x.toFixed(0)}, ${at.z.toFixed(0)}, place ${i} ${j}`;
+            from[1] = ground.floor(from[0], from[2], from[1]);
+            // The corners of the ring are free: there his shoulder is beside the prop.
+            if (i % 8 === 0 && j % 4 === 0 && !ground.blocked(from[0], from[2], from[1])) continue;
+            await freed(from, [NORTH, WEST, SOUTH, EAST][(n + i + j) % 4], spot, drawn, what);
+          }
+          // To be set down on a prop, from the map or from the air, is to stand beside it.
+          const set = world(ground.stand(...[ground.amosX(at.x), at.z / meters, at.y / meters + 3.4]));
+          assert.ok(Math.hypot(set.x - at.x, set.z - at.z) < 1.3 && Math.abs(set.y - at.y) < 0.5, `${size}: set down on ${name} he is at ${set.toArray().map((v) => v.toFixed(2))}, and the prop at ${at.toArray().map((v) => v.toFixed(2))}`);
+        }
+      }
+      hill.setCoarse(false);
+    }
+    // A hidden prop moves nobody.
+    const still = amos(new THREE.Vector3(-120.1001, -82.3501, 640.4614));
+    people.visible = false;
+    assert.equal(ground.besideStreetSolid(still), still);
+    people.visible = true;
+  } finally {
+    people.visible = true; hill.setCoarse(false);
+    await quality('ultra', 18);
+  }
+  return `${places} places in 12 props; he goes at most ${farthest.toFixed(2)} m, ${(most * 100).toFixed(0)} cm up or down, and stands within ${(off * 100).toFixed(1)} cm of what is drawn; ${ways} ways by himself through a row, all on the paving`;
+});
+
 await check('street: a walker is stopped by every prop in view, from every side, and by none that is hidden, for 3 sizes of the amah and 2 grids of the ground', async () => {
   const { city, spotsAt } = await townOf();
-  const { WalkGround, CinematicFlythrough, streetSolids } = await load('cinematic/flythrough');
+  const { WalkGround, streetSolids } = await load('cinematic/flythrough');
   const { AMAH_STANDARDS } = await load('data/units');
   const { pilgrimageTreads } = await load('engine/steppedRoad');
   const people = city.group.getObjectByName('jerusalem-pilgrims'), ground = new WalkGround(), treads = pilgrimageTreads();
@@ -1276,23 +1513,6 @@ await check('street: a walker is stopped by every prop in view, from every side,
     ground.setPresentDayOnly(true);
     assert.deepEqual(inWay(true), inWay(false), `${size}: the props stand in the way on today's Mount`);
     ground.setPresentDayOnly(false);
-
-    // Something is put where a man stands. When he starts to walk, he is beside it, and no more than two and a half metres away.
-    for (const spot of [spots[1], spots.find((s) => !s.onRoad)]) {
-      const film = Object.assign(Object.create(CinematicFlythrough.prototype), {
-        ground, feet: [centre(spot)[0], centre(spot)[2], centre(spot)[1]], keys: new Set(['KeyW']), stick: { side: 0, ahead: 0 }, autoWalk: null, perspective: 'first_person', yaw: 0,
-        walkSpeed: 0, stridePhase: 0, serial: 0, eyeHeight: 0, position: new THREE.Vector3(), target: new THREE.Vector3(), walkView() {}, place() {},
-      });
-      film.walk(1 / 60);
-      const now = feetOf(film.feet);
-      assert.ok(!ground.blocked(film.feet[0], film.feet[2], film.feet[1]) && now.distanceTo(spot.at) < 2.5, `${size}: a man in ${spot.name} is at ${now.toArray().map((v) => v.toFixed(1))}, ${now.distanceTo(spot.at).toFixed(1)} m away`);
-      const beside = [...film.feet], far = ['KeyW', 'KeyS', 'KeyA', 'KeyD'].map((key) => {
-        film.keys = new Set([key]); film.feet = beside;
-        for (let i = 0; i < 90; i++) film.walk(1 / 60);
-        return feetOf(film.feet).distanceTo(now);
-      });
-      assert.ok(far.filter((way) => way > 1).length >= 2, `${size}: he can walk only ${far.map((way) => way.toFixed(1))} m away from ${spot.name}`);
-    }
 
     if (size !== 'chazon_ish') continue;
     // At 57.6 cm the ring road of today takes the place on the plaza. Its three props are gone then, for the eye and for the feet.
