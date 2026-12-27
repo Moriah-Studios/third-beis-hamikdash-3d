@@ -228,6 +228,55 @@ function nearWesternGateLane(x: number, z: number, pad: number): boolean {
   return false;
 }
 
+/**
+ * Full modern western approach viaducts (5 Western Wall gates extending ~45 m west along bend->nw,
+ * Street of the Chain viaduct extending ~70 m west of Wilson's Arch, and the deepened Kotel Plaza /
+ * Jewish Quarter stairways extending ~62 m west along sw->bend) so fallback J3DB buildings never
+ * intersect any modern western approach stairs or viaduct decks.
+ */
+const MODERN_WESTERN_APPROACH_LANES: readonly (readonly [number, number, number, number, number])[] = (() => {
+  const { sw, bend, nw, wilson, robinson } = HERODIAN_WORLD_METERS;
+  const lanes: [number, number, number, number, number][] = [];
+  const dx = nw[0] - bend[0], dz = nw[1] - bend[1];
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const nx = -uz, nz = ux;
+  const dir = nx < 0 ? 1 : -1;
+  const uWilsonUp = (wilson[0] - bend[0]) * ux + (wilson[1] - bend[1]) * uz;
+  for (const off of [48.0, 86.0, 138.0, 196.0, 258.0]) {
+    const u = uWilsonUp + off;
+    const gx = bend[0] + ux * u, gz = bend[1] + uz * u;
+    lanes.push([gx, gz, gx + dir * nx * 47.0, gz + dir * nz * 47.0, 6.0]);
+  }
+  // Street of the Chain western continuation viaduct (bridgeEndX - 49.6 m)
+  lanes.push([wilson[0] + 2.0, wilson[1], wilson[0] - 74.0, wilson[1], 8.5]);
+  // Kotel Plaza + Jewish Quarter stairways + Dung Gate southern apron (sw -> bend, c = -64..0 m)
+  const sx = bend[0] - sw[0], sz = bend[1] - sw[1];
+  const slen = Math.hypot(sx, sz) || 1;
+  const sux = sx / slen, suz = sz / slen;
+  const snx = -suz, snz = sux;
+  const sdir = snx < 0 ? 1 : -1;
+  const uRob = (robinson[0] - sw[0]) * sux + (robinson[1] - sw[1]) * suz;
+  const uWil = (wilson[0] - sw[0]) * sux + (wilson[1] - sw[1]) * suz;
+  for (const cDepth of [16.0, 48.0]) {
+    lanes.push([
+      sw[0] + sux * (uRob + 4.0) + sdir * snx * cDepth,
+      sw[1] + suz * (uRob + 4.0) + sdir * snz * cDepth,
+      sw[0] + sux * (uWil + 8.0) + sdir * snx * cDepth,
+      sw[1] + suz * (uWil + 8.0) + sdir * snz * cDepth,
+      18.0,
+    ]);
+  }
+  return lanes;
+})();
+
+function nearModernWesternApproach(x: number, z: number, pad: number): boolean {
+  for (const [ax, az, bx, bz, halfW] of MODERN_WESTERN_APPROACH_LANES) {
+    if (nearSegment(x, z, ax, az, bx, bz, halfW + pad)) return true;
+  }
+  return false;
+}
+
 /** On the stepped foot of the outer retaining walls or on the bedrock collar that is laid against it (9.6 m wide). */
 function againstRetainingWall(x: number, z: number, pad: number): boolean {
   const { nw, ne, se, sw } = HERODIAN_WORLD_METERS;
@@ -2403,7 +2452,7 @@ function asphaltMap(): THREE.CanvasTexture {
   return map;
 }
 
-function decodeJ3dbV2(buffer: ArrayBuffer): {
+export function decodeJ3dbV2(buffer: ArrayBuffer): {
   roofGeo: THREE.BufferGeometry;
   wallGeo: THREE.BufferGeometry;
 } {
@@ -2491,10 +2540,13 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       !(distFromOrigin <= 1200 && buildingHeight >= 14) &&
       buildingHeight < 26 &&
       towerMix <= 0.25;
+    const inKotelPlaza = x1 >= -226 && x0 <= -158 && z1 >= 106 && z0 <= 226;
     if (
       isFarLowRise ||
+      inKotelPlaza ||
       nearArchaeologicalLandmark(cx, cz, radius) ||
       nearWesternGateLane(cx, cz, radius) ||
+      nearModernWesternApproach(cx, cz, radius) ||
       againstRetainingWall(cx, cz, radius) ||
       modernPerimeter(true).nearest(cx, cz, radius + 7)
     ) {
@@ -2503,13 +2555,20 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
     }
     // Re-seat pre-baked southern buildings onto the refined 1-to-1 Tyropoeon profile AND
     // guarantee botY stays buried beneath BOTH stride-1 (q=high) and stride-2 (q=low) polar
-    // terrain grids across every footprint vertex and edge midpoint (zero distant floaters).
+    // terrain grids (photo & model road grades) across every footprint vertex and edge sub-sample.
+    const lowGroundAt = (px: number, pz: number): number => Math.min(
+      terrainHeightAt(px, pz),
+      polarGridMinHeightAt(px, pz, true),
+      polarGridMinHeightAt(px, pz, false),
+      drawnTerrainHeightAt(px, pz, false),
+      drawnTerrainHeightAt(px, pz, true),
+    );
     const seatDy = terrainSouthDeltaAt(cx, cz);
     let minSeatDy = seatDy;
     let maxSeatDy = seatDy;
     let minVertexTerrain = terrainHeightAt(cx, cz);
     let maxVertexTerrain = minVertexTerrain;
-    let minVertexPolarLow = polarGridMinHeightAt(cx, cz, true);
+    let minVertexPolarLow = lowGroundAt(cx, cz);
     for (let i = 0; i < n; i++) {
       const vx = dv.getInt16(off + i * 4, true) * posScale;
       const vz = dv.getInt16(off + i * 4 + 2, true) * posScale;
@@ -2522,10 +2581,17 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       const vt = terrainHeightAt(vx, vz);
       if (vt < minVertexTerrain) minVertexTerrain = vt;
       if (vt > maxVertexTerrain) maxVertexTerrain = vt;
-      const vp = polarGridMinHeightAt(vx, vz, true);
+      const vp = lowGroundAt(vx, vz);
       if (vp < minVertexPolarLow) minVertexPolarLow = vp;
       const mp = polarGridMinHeightAt((vx + vnx) * 0.5, (vz + vnz) * 0.5, true);
       if (mp < minVertexPolarLow) minVertexPolarLow = mp;
+      const edgeLen = Math.hypot(vnx - vx, vnz - vz);
+      const subs = Math.max(2, Math.min(8, Math.ceil(edgeLen / 8)));
+      for (let s = 1; s < subs; s++) {
+        const t = s / subs;
+        const sp = lowGroundAt(vx + (vnx - vx) * t, vz + (vnz - vz) * t);
+        if (sp < minVertexPolarLow) minVertexPolarLow = sp;
+      }
     }
     const origTopY = topY;
     const isSteepSlope = maxVertexTerrain - minVertexTerrain > 4.0 || Math.abs(minSeatDy - seatDy) > 2.5;
@@ -2540,6 +2606,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       }
     }
     botY = Math.min(botY + minSeatDy, minVertexPolarLow - 4.0);
+    if (botY > minVertexPolarLow - 5.0) botY = minVertexPolarLow - 5.0;
 
     // Subtle warm Jerusalem limestone variation & gentle distance dampening so far skyline towers never glare flat white.
     const rawLuma = (r * 0.2126 + g * 0.7152 + bl * 0.0722) / 255;
@@ -2663,7 +2730,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
   return { roofGeo, wallGeo };
 }
 
-function buildModernHeroAccents(
+export function buildModernHeroAccents(
   parent: THREE.Group,
   religiousLandmarks: THREE.Group,
   limestoneMat: THREE.Material,
@@ -2703,10 +2770,14 @@ function buildModernHeroAccents(
     return nonIndexedBoxUV(new THREE.LatheGeometry(pts, segs).translate(cx, baseY, cz), shishTile);
   };
 
-  // 1. Hurva Synagogue Iconic White Drum & Dome at conformal coords [-439.4, +307.0] above its 24 m sanctuary crown (topY ≈ 9.8)
+  // 1. Hurva Synagogue Monumental Sanctuary Base, Cornice, White Drum & Dome at [-439.4, +307.0]
+  //    (Grounded limestone base replaces the JMCH exclusion hole so the drum & dome never float in midair.)
   {
     const hx = -439.4, hz = 307.0;
+    const hFoot = footprintTerrainMin(hx - 11.2, hx + 11.2, hz - 11.2, hz + 11.2) - 8.0;
     const crownY = Math.max(9.8, terrainHeightAt(hx, hz) + 23.0);
+    addBoxMeshPart(limestone, hx - 10.6, hx + 10.6, hFoot, crownY - 0.6, hz - 10.6, hz + 10.6, stoneTile);
+    addBoxMeshPart(trim, hx - 11.2, hx + 11.2, crownY - 0.8, crownY + 0.4, hz - 11.2, hz + 11.2, shishTile);
     trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(8.5, 8.8, 6.6, 16).translate(hx, crownY + 2.5, hz), shishTile));
     trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(9.0, 9.0, 0.9, 16).translate(hx, crownY + 5.6, hz), shishTile));
     whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(8.4, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(hx, crownY + 5.8, hz), shishTile));
@@ -2716,7 +2787,8 @@ function buildModernHeroAccents(
   {
     const tx = -347.2, tz = 244.5;
     const ty = terrainHeightAt(tx, tz);
-    addBoxMeshPart(limestone, tx - 10.5, tx + 10.5, ty - 8, ty + 20.5, tz - 10.5, tz + 10.5, stoneTile);
+    const tFoot = footprintTerrainMin(tx - 11.2, tx + 11.2, tz - 11.2, tz + 11.2) - 8.0;
+    addBoxMeshPart(limestone, tx - 10.5, tx + 10.5, tFoot, ty + 20.5, tz - 10.5, tz + 10.5, stoneTile);
     addBoxMeshPart(trim, tx - 11.1, tx + 11.1, ty + 20.2, ty + 21.6, tz - 11.1, tz + 11.1, shishTile);
     trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 7.2, 5.4, 14).translate(tx, ty + 24.1, tz), shishTile));
     trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(7.3, 7.3, 0.8, 14).translate(tx, ty + 26.8, tz), shishTile));
@@ -2727,11 +2799,12 @@ function buildModernHeroAccents(
   {
     const dx = -727.6, dz = 166.7;
     const dy = terrainHeightAt(dx, dz);
+    const dFoot = footprintTerrainMin(dx - 20.5, dx + 16.5, dz - 26.5, dz + 24.5) - 10.0;
     // Massive Herodian Phasael bastion (northeast tower of the Citadel)
-    addBoxMeshPart(limestone, dx - 12, dx + 12, dy - 10, dy + 22, dz - 26, dz - 4, stoneTile);
+    addBoxMeshPart(limestone, dx - 12, dx + 12, dFoot, dy + 22, dz - 26, dz - 4, stoneTile);
     addBoxMeshPart(trim, dx - 12.6, dx + 12.6, dy + 21.5, dy + 23.2, dz - 26.6, dz - 3.4, shishTile);
     // Citadel courtyard keep & southwestern bastion supporting the Ottoman minaret
-    addBoxMeshPart(limestone, dx - 20, dx + 16, dy - 10, dy + 15.5, dz - 4, dz + 24, stoneTile);
+    addBoxMeshPart(limestone, dx - 20, dx + 16, dFoot, dy + 15.5, dz - 4, dz + 24, stoneTile);
     // Iconic slender cylindrical "Tower of David" minaret shaft, balcony ring & spire
     const mx = dx - 11, mz = dz + 12;
     religiousStone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(3.2, 3.8, 22, 16).translate(mx, dy + 26, mz), stoneTile));
@@ -2744,8 +2817,9 @@ function buildModernHeroAccents(
   {
     const gx = -524.2, gz = -393.4;
     const gy = terrainHeightAt(gx, gz);
-    addBoxMeshPart(limestone, gx - 22, gx - 8, gy - 8, gy + 17.5, gz - 8, gz + 8, stoneTile);
-    addBoxMeshPart(limestone, gx + 8, gx + 22, gy - 8, gy + 17.5, gz - 8, gz + 8, stoneTile);
+    const gFoot = footprintTerrainMin(gx - 22.5, gx + 22.5, gz - 8.5, gz + 8.5) - 8.0;
+    addBoxMeshPart(limestone, gx - 22, gx - 8, gFoot, gy + 17.5, gz - 8, gz + 8, stoneTile);
+    addBoxMeshPart(limestone, gx + 8, gx + 22, gFoot, gy + 17.5, gz - 8, gz + 8, stoneTile);
     addBoxMeshPart(limestone, gx - 9, gx + 9, gy + 9.5, gy + 16.2, gz - 6.5, gz + 6.5, stoneTile);
     addBoxMeshPart(trim, gx - 22.5, gx + 22.5, gy + 16.2, gy + 18.0, gz - 8.4, gz + 8.4, shishTile);
   }
@@ -2754,7 +2828,9 @@ function buildModernHeroAccents(
   {
     const wx = -1110.9, wz = 711.3;
     const wy = terrainHeightAt(wx, wz);
-    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(3.2, 4.9, 18.5, 16).translate(wx, wy + 7.5, wz), shishTile));
+    const wFoot = footprintTerrainMin(wx - 5.5, wx + 5.5, wz - 5.5, wz + 5.5) - 6.0;
+    const wTop = wy + 16.75;
+    whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(3.2, 5.2, wTop - wFoot, 16).translate(wx, (wTop + wFoot) * 0.5, wz), shishTile));
     darkSlate.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.4, 3.8, 5.2, 16).translate(wx, wy + 19.2, wz), shishTile));
     // 4 iconic angled wooden/dark-metal windmill sails facing east toward Har HaBayis
     const hubX = wx + 3.8, hubY = wy + 16.5, hubZ = wz;
@@ -2771,9 +2847,10 @@ function buildModernHeroAccents(
   // 7. King David Hotel Monumental Stepped Limestone Facade Crown at [-1268.9, +409.0]
   {
     const kx = -1268.9, kz = 409.0;
-    const kyGround = terrainHeightAt(kx, kz);
-    const ky = Math.max(76.0, kyGround + 31.0);
-    // Solid limestone base skirt down into terrain so the crown never floats if a J3DB block is culled
+    const kyCenter = terrainHeightAt(kx, kz);
+    const kyGround = Math.min(kyCenter, footprintTerrainMin(kx - 14.0, kx + 14.0, kz - 56.0, kz + 56.0) - 6.0);
+    const ky = Math.max(76.0, kyCenter + 31.0);
+    // Deeply grounded limestone base skirt across the full 110 m ridge footprint so downhill corners never float
     addBoxMeshPart(limestone, kx - 13.5, kx + 13.5, kyGround - 2.0, ky + 7.6, kz - 55, kz + 55, stoneTile);
     // Long main cornice & flanking pavilion crowns rising crisply above the King David ridge
     addBoxMeshPart(trim, kx - 14, kx + 14, ky + 7.5, ky + 9.4, kz - 56, kz + 56, shishTile);
@@ -2786,7 +2863,11 @@ function buildModernHeroAccents(
   {
     const yx = -1392.9, yz = 398.5;
     const yy = terrainHeightAt(yx, yz);
+    const yFoot = footprintTerrainMin(yx - 4.8, yx + 4.8, yz - 4.8, yz + 4.8) - 6.0;
     addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy - 2.0, yy + 46, yz - 4.2, yz + 4.2, shishTile);
+    if (yFoot < yy - 2.05) {
+      addBoxMeshPart(limestone, yx - 4.16, yx + 4.16, yFoot, yy - 2.02, yz - 4.16, yz + 4.16, shishTile);
+    }
     addBoxMeshPart(trim, yx - 4.8, yx + 4.8, yy + 45.5, yy + 47.0, yz - 4.8, yz + 4.8, shishTile);
     whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(3.8, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(yx, yy + 47.0, yz), shishTile));
     steel.push(nonIndexedBoxUV(new THREE.CylinderGeometry(0.18, 0.7, 5.5, 6).translate(yx, yy + 52.5, yz), shishTile));
@@ -2796,7 +2877,8 @@ function buildModernHeroAccents(
   {
     const sx = -1808.3, sz = 244.5;
     const sy = terrainHeightAt(sx, sz);
-    addBoxMeshPart(limestone, sx - 20, sx + 20, sy - 6, sy + 27, sz - 18, sz + 18, stoneTile);
+    const sFoot = footprintTerrainMin(sx - 21.5, sx + 21.5, sz - 19.5, sz + 19.5) - 8.0;
+    addBoxMeshPart(limestone, sx - 20, sx + 20, sFoot, sy + 27, sz - 18, sz + 18, stoneTile);
     addBoxMeshPart(trim, sx - 21.5, sx + 21.5, sy + 26.5, sy + 29.0, sz - 19.5, sz + 19.5, shishTile);
     // Rhythmic vertical Jerusalem-stone facade fins
     for (let f = -14; f <= 14; f += 5.6) {
@@ -2808,8 +2890,9 @@ function buildModernHeroAccents(
   {
     const knx = -2901.3, knz = 154.5;
     const kny = terrainHeightAt(knx, knz);
+    const knFoot = footprintTerrainMin(knx - 52, knx + 52, knz - 42, knz + 42) - 10.0;
     // Ceremonial podium & core sanctuary block
-    addBoxMeshPart(limestone, knx - 52, knx + 52, kny - 10, kny + 5, knz - 42, knz + 42, stoneTile);
+    addBoxMeshPart(limestone, knx - 52, knx + 52, knFoot, kny + 5, knz - 42, knz + 42, stoneTile);
     addBoxMeshPart(limestone, knx - 36, knx + 36, kny + 5, kny + 22, knz - 30, knz + 30, stoneTile);
     // Iconic perimeter vertical stone pillars & dramatic overhanging cantilevered flat roof
     for (let p = -36; p <= 36; p += 9) {
@@ -2827,17 +2910,19 @@ function buildModernHeroAccents(
   {
     const shx = -3135.1, shz = 545.7;
     const shy = terrainHeightAt(shx, shz);
-    addBoxMeshPart(trim, shx - 24, shx + 24, shy - 8, shy + 3.5, shz - 22, shz + 22, shishTile);
+    const shFoot = footprintTerrainMin(shx - 24, shx + 24, shz - 22, shz + 22) - 8.0;
+    addBoxMeshPart(trim, shx - 24, shx + 24, shFoot, shy + 3.5, shz - 22, shz + 22, shishTile);
     whiteDome.push(makeOnionDome(shx, shy + 3.2, shz, 13.5, 16.5, 16));
-    // Contrasting black basalt monolith wall beside the white dome (Sons of Light vs Sons of Darkness)
-    addBoxMeshPart(darkSlate, shx + 17, shx + 20.5, shy + 2, shy + 21.5, shz - 16, shz + 16, shishTile);
+    // Contrasting black basalt monolith wall beside the white dome (grounded into podium/bedrock!)
+    addBoxMeshPart(darkSlate, shx + 17, shx + 20.5, shFoot, shy + 21.5, shz - 16, shz + 16, shishTile);
   }
 
   // 12. Belz Great Synagogue (Beis HaMidrash HaGadol) Crowning Northwest Jerusalem at [-2724.4, -1882.6]
   {
     const blx = -2724.4, blz = -1882.6;
     const bly = terrainHeightAt(blx, blz);
-    addBoxMeshPart(limestone, blx - 30, blx + 30, bly - 10, bly + 32, blz - 24, blz + 24, stoneTile);
+    const blFoot = footprintTerrainMin(blx - 31, blx + 31, blz - 25, blz + 25) - 10.0;
+    addBoxMeshPart(limestone, blx - 30, blx + 30, blFoot, bly + 32, blz - 24, blz + 24, stoneTile);
     addBoxMeshPart(trim, blx - 31.8, blx + 31.8, bly + 31.5, bly + 35.0, blz - 25.8, blz + 25.8, shishTile);
     addBoxMeshPart(limestone, blx - 22, blx + 22, bly + 35.0, bly + 39.5, blz - 16, blz + 16, shishTile);
     for (let p = -24; p <= 24; p += 8) {
@@ -2882,7 +2967,8 @@ function buildModernHeroAccents(
   {
     const ux = 710.8, uz = -1632.5;
     const uy = terrainHeightAt(ux, uz);
-    addBoxMeshPart(limestone, ux - 18, ux + 18, uy - 10, uy + 14, uz - 16, uz + 16, stoneTile);
+    const uFoot = footprintTerrainMin(ux - 18, ux + 18, uz - 16, uz + 16) - 10.0;
+    addBoxMeshPart(limestone, ux - 18, ux + 18, uFoot, uy + 14, uz - 16, uz + 16, stoneTile);
     whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(5.0, 5.8, 42, 12).translate(ux, uy + 33, uz), shishTile));
     trim.push(nonIndexedBoxUV(new THREE.CylinderGeometry(6.8, 6.2, 4.5, 12).translate(ux, uy + 53, uz), shishTile));
     whiteDome.push(nonIndexedBoxUV(new THREE.CylinderGeometry(4.6, 5.2, 4.0, 12).translate(ux, uy + 57, uz), shishTile));
@@ -2892,7 +2978,8 @@ function buildModernHeroAccents(
   {
     const vx = 277.4, vz = 106.7;
     const vy = terrainHeightAt(vx, vz);
-    addBoxMeshPart(limestone, vx - 3.6, vx + 3.6, vy - 5, vy + 7.2, vz - 3.6, vz + 3.6, stoneTile);
+    const vFoot = footprintTerrainMin(vx - 4.1, vx + 4.1, vz - 4.1, vz + 4.1) - 6.0;
+    addBoxMeshPart(limestone, vx - 3.6, vx + 3.6, vFoot, vy + 7.2, vz - 3.6, vz + 3.6, stoneTile);
     addBoxMeshPart(trim, vx - 4.1, vx + 4.1, vy + 7.2, vy + 8.4, vz - 4.1, vz + 4.1, shishTile);
     limestone.push(nonIndexedBoxUV(new THREE.CylinderGeometry(2.9, 3.2, 3.4, 14).translate(vx, vy + 10.1, vz), stoneTile));
     // Concave conical funnel roof crowned with lotus finial
@@ -4718,6 +4805,10 @@ export function buildJerusalemCity(
         modernWideTex = configureAerialTex(wideRaw!);
         modernAerialCap = loadedCap;
         transferred = true;
+        // Activate the photo road grade BEFORE streaming JMCH chunks so chunk decoding sees the exact active terrain grade.
+        if (isModernAerialActive()) {
+          opts.onModernAerial?.(modernNearTex, modernWideTex, true);
+        }
 
         // Prefer lazy spatial chunk-streamed Full Modern Jerusalem (47k+ buildings, 2,200+ km streets, 73k+ trees & 5 new landmarks).
         // Fall back seamlessly to the cached legacy J3DB v2 prism file if the chunked manifest is unavailable (e.g. offline pack).

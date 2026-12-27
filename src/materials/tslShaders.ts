@@ -376,6 +376,7 @@ fn grain2(p: vec2f) -> f32 { return tbNoise2(p); }
 
 // Exact WebGPU WGSL parity for `herodianAshlarShader.ts` (shared `HERODIAN_ASHLAR_PARAMS`).
 const HP = HERODIAN_ASHLAR_PARAMS;
+const fmtWgslF32 = (arr: readonly number[]): string => arr.map((v) => v.toFixed(3)).join(', ');
 const herodianAshlarCore = wgsl(/* wgsl */ `
 fn tbHHash1(p: f32) -> f32 {
   var q = fract(p * 0.1031);
@@ -388,6 +389,19 @@ fn tbHHash2(p: vec2f) -> f32 {
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
 }
+fn tbHWobble(s: f32, y: f32) -> f32 {
+  return (0.50 * sin(s * 1.37 + y * 0.83) + 0.35 * sin(s * 3.11 - y * 2.17) + 0.15 * cos(s * 0.71 + y * 2.89)) * 0.0035;
+}
+fn tbHNoise2(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let a = tbHHash2(i);
+  let b = tbHHash2(i + vec2f(1.0, 0.0));
+  let c = tbHHash2(i + vec2f(0.0, 1.0));
+  let d = tbHHash2(i + vec2f(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
 struct TbHerodianOut {
   grainUv: vec2f,
   ao: f32,
@@ -398,66 +412,102 @@ struct TbHerodianOut {
   tone: vec3f,
   procCol: vec3f,
   procRough: f32,
+  roughBias: f32,
 }
-fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f) -> TbHerodianOut {
+fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, herodianTopY: f32) -> TbHerodianOut {
   var res: TbHerodianOut;
-  let wob = (tbNoise2(vec2f(s, y) * 1.35) - 0.5) * 0.008;
-  let yRel = y - (${HP.yOrigin.toFixed(3)});
-  let bandIdx = floor(yRel / ${HP.bandHeight.toFixed(3)});
-  let yInBand = yRel - bandIdx * ${HP.bandHeight.toFixed(3)};
+  let wob = tbHWobble(s, y);
+  let umayyadTopY = herodianTopY + ${HP.umayyadBandHeight.toFixed(3)};
+  let tier: i32 = select(select(2, 1, y < umayyadTopY), 0, y < herodianTopY);
 
-  let isPlazaBand = abs(bandIdx) < 0.5;
-  let hasMaster = isPlazaBand || tbHHash1(bandIdx * 17.3 + 5.1) > 0.30;
-  let masterSlot = select(floor(tbHHash1(bandIdx * 29.7 + 11.3) * 10.0), 3.0, isPlazaBand);
-  var wY = array<f32, 10>();
-  var sumY = 0.0;
-  for (var i = 0; i < 10; i++) {
-    let fi = f32(i);
-    var w = 0.96 + 0.28 * tbHHash2(vec2f(bandIdx, fi + 1.3));
-    if (hasMaster && abs(fi - masterSlot) < 0.5) {
-      w = 1.72 + 0.24 * tbHHash1(bandIdx * 43.1 + 7.9);
-    }
-    wY[i] = w;
-    sumY += w;
-  }
-  let scaleY = ${HP.bandHeight.toFixed(3)} / max(sumY, 1e-4);
-  var accY = 0.0;
-  var rowIdx = 9.0;
-  var blockH = wY[9] * scaleY;
+  var courseId = 0.0;
+  var blockH = 1.152;
   var yLocal = 0.0;
-  for (var i = 0; i < 10; i++) {
-    let h = wY[i] * scaleY;
-    if (yInBand < accY + h || i == 9) {
-      rowIdx = f32(i);
-      blockH = h;
-      yLocal = clamp(yInBand - accY, 0.0, h);
-      break;
+  var isMasterCourse = false;
+
+  if (tier == 0) {
+    let yRel = y - (${HP.yOrigin.toFixed(3)});
+    let bandIdx = floor(yRel / ${HP.bandHeight.toFixed(3)});
+    let yInBand = yRel - bandIdx * ${HP.bandHeight.toFixed(3)};
+    let isMasterBand = abs(bandIdx - (${HP.subterraneanMasterBand.toFixed(1)})) < 0.5;
+    var wStd = array<f32, 10>(${fmtWgslF32(HP.courseHeights)});
+    var wSub = array<f32, 10>(${fmtWgslF32(HP.subterraneanHeights)});
+    var accY = 0.0;
+    var rowIdx = 9.0;
+    blockH = select(wStd[9], wSub[9], isMasterBand);
+    for (var i = 0; i < 10; i++) {
+      let h = select(wStd[i], wSub[i], isMasterBand);
+      if (yInBand < accY + h || i == 9) {
+        rowIdx = f32(i);
+        blockH = h;
+        yLocal = clamp(yInBand - accY, 0.0, h);
+        break;
+      }
+      accY += h;
     }
-    accY += h;
+    courseId = bandIdx * 10.0 + rowIdx;
+    isMasterCourse = isMasterBand && abs(rowIdx - ${HP.subterraneanMasterSlot.toFixed(1)}) < 0.5;
+  } else if (tier == 1) {
+    let yInU = clamp(y - herodianTopY, 0.0, ${HP.umayyadBandHeight.toFixed(3)});
+    var wUm = array<f32, 4>(${fmtWgslF32(HP.umayyadCourseHeights)});
+    var accY = 0.0;
+    var rowIdx = 3.0;
+    blockH = wUm[3];
+    for (var i = 0; i < 4; i++) {
+      let h = wUm[i];
+      if (yInU < accY + h || i == 3) {
+        rowIdx = f32(i);
+        blockH = h;
+        yLocal = clamp(yInU - accY, 0.0, h);
+        break;
+      }
+      accY += h;
+    }
+    courseId = 1000.0 + rowIdx;
+  } else {
+    let yRelO = y - umayyadTopY;
+    let oBand = floor(yRelO / ${HP.ottomanBandHeight.toFixed(3)});
+    let yInO = yRelO - oBand * ${HP.ottomanBandHeight.toFixed(3)};
+    var wOt = array<f32, 10>(${fmtWgslF32(HP.ottomanCourseHeights)});
+    var accY = 0.0;
+    var rowIdx = 9.0;
+    blockH = wOt[9];
+    for (var i = 0; i < 10; i++) {
+      let h = wOt[i];
+      if (yInO < accY + h || i == 9) {
+        rowIdx = f32(i);
+        blockH = h;
+        yLocal = clamp(yInO - accY, 0.0, h);
+        break;
+      }
+      accY += h;
+    }
+    courseId = 2000.0 + oBand * 10.0 + rowIdx;
   }
-  let courseId = bandIdx * 10.0 + rowIdx;
-  let isMasterCourse = hasMaster && abs(rowIdx - masterSlot) < 0.5;
 
+  let spanW = select(select(${HP.ottomanSpanWidth.toFixed(3)}, ${HP.umayyadSpanWidth.toFixed(3)}, tier == 1), ${HP.spanWidth.toFixed(3)}, tier == 0);
+  let staggerScale = select(select(0.21, 0.54, tier == 1), 1.0, tier == 0);
   let modRow = courseId - 2.0 * floor(courseId * 0.5);
-  let stagger = floor(courseId * 0.5) * 4.73 + modRow * 11.37 + tbHHash1(courseId * 13.7 + 2.9) * 5.2;
+  let stagger = (floor(courseId * 0.5) * 4.73 + modRow * 11.37 + tbHHash1(courseId * 13.7 + 2.9) * 5.2) * staggerScale;
   let sShifted = s + stagger;
-  let spanIdx = floor(sShifted / ${HP.spanWidth.toFixed(3)});
-  let sInSpan = sShifted - spanIdx * ${HP.spanWidth.toFixed(3)};
+  let spanIdx = floor(sShifted / spanW);
+  let sInSpan = sShifted - spanIdx * spanW;
 
-  let hasMega = isMasterCourse || tbHHash2(vec2f(spanIdx, courseId) + 3.7) > 0.42;
+  let hasMega = tier == 0 && (isMasterCourse || tbHHash2(vec2f(spanIdx, courseId) + 3.7) > 0.42);
   let megaSlot = floor(tbHHash2(vec2f(spanIdx * 1.7 + 9.1, courseId * 2.3 + 4.1)) * 7.0);
   var wX = array<f32, 7>();
   var sumX = 0.0;
   for (var j = 0; j < 7; j++) {
     let fj = f32(j);
-    var w = 2.0 + 2.8 * tbHHash2(vec2f(spanIdx * 7.0 + fj, courseId + 19.1));
+    let r = tbHHash2(vec2f(spanIdx * 7.0 + fj, courseId + 19.1));
+    var w = select(select(0.65 + 0.20 * r, 1.35 + 1.25 * r, tier == 1), 2.0 + 2.8 * r, tier == 0);
     if (hasMega && abs(fj - megaSlot) < 0.5) {
       w = 6.6 + 2.8 * tbHHash2(vec2f(spanIdx + 41.3, courseId + 7.7));
     }
     wX[j] = w;
     sumX += w;
   }
-  let scaleX = ${HP.spanWidth.toFixed(3)} / max(sumX, 1e-4);
+  let scaleX = spanW / max(sumX, 1e-4);
   var accX = 0.0;
   var colIdx = 6.0;
   var blockW = wX[6] * scaleX;
@@ -478,14 +528,15 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f) -> TbHerodianOut
   let h2 = tbHHash2(cell + vec2f(53.9, 29.3));
   let h3 = tbHHash2(cell + vec2f(91.7, 71.1));
 
-  let marginW = min(mix(${HP.marginMin.toFixed(4)}, ${HP.marginMax.toFixed(4)}, h3), min(blockW, blockH) * 0.25);
-  let bevelW = ${HP.bevelWidth.toFixed(4)};
-  let jointW = ${HP.jointHalfWidth.toFixed(4)};
+  let hasDraft = select(0.0, 1.0, tier == 0);
+  let jointW = select(select(${HP.ottomanJointHalfWidth.toFixed(4)}, ${HP.umayyadJointHalfWidth.toFixed(4)}, tier == 1), ${HP.jointHalfWidth.toFixed(4)}, tier == 0);
+  let wobMul = select(select(1.0, 0.65, tier == 2), 1.55, tier == 1);
+  let wEdge = wob * wobMul;
 
-  let dL = sLocal + wob;
-  let dR = (blockW - sLocal) - wob;
-  let dB = yLocal + wob * 0.7;
-  let dT = (blockH - yLocal) - wob * 0.7;
+  let dL = sLocal + wEdge;
+  let dR = (blockW - sLocal) - wEdge;
+  let dB = yLocal + wEdge * 0.7;
+  let dT = (blockH - yLocal) - wEdge * 0.7;
   let dX = min(dL, dR);
   let dY = min(dB, dT);
   let sgnX = select(-1.0, 1.0, dL < dR);
@@ -500,39 +551,52 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f) -> TbHerodianOut
   let jointVis = mix(0.42, 1.0, 1.0 - smoothstep(0.16, 0.72, fwMax));
   let jointMask = max(jX, jY) * jointVis;
 
+  let marginW = min(mix(${HP.marginMin.toFixed(4)}, ${HP.marginMax.toFixed(4)}, h3), min(blockW, blockH) * 0.25);
+  let bevelW = ${HP.bevelWidth.toFixed(4)};
   let b0 = marginW;
   let b1 = marginW + bevelW;
   let bossX = smoothstep(b0 - aaX * 0.5, b1 + aaX * 0.5, dX);
   let bossY = smoothstep(b0 - aaY * 0.5, b1 + aaY * 0.5, dY);
   let bossMask = bossX * bossY;
-  let marginMask = (1.0 - bossMask) * (1.0 - jointMask);
+  let marginMask = (1.0 - bossMask) * (1.0 - jointMask) * hasDraft;
 
   let uX = clamp((dX - (b0 - aaX * 0.5)) / max(bevelW + aaX, 1e-4), 0.0, 1.0);
   let uY = clamp((dY - (b0 - aaY * 0.5)) / max(bevelW + aaY, 1e-4), 0.0, 1.0);
-  let dBossX = 6.0 * uX * (1.0 - uX) * (bevelW / max(bevelW + aaX, 1e-4));
-  let dBossY = 6.0 * uY * (1.0 - uY) * (bevelW / max(bevelW + aaY, 1e-4));
+  let dBossX = 6.0 * uX * (1.0 - uX) * (bevelW / max(bevelW + aaX, 1e-4)) * hasDraft;
+  let dBossY = 6.0 * uY * (1.0 - uY) * (bevelW / max(bevelW + aaY, 1e-4)) * hasDraft;
 
-  let jEdgeW = 0.016;
+  let jEdgeW = select(select(0.016, 0.012, tier == 2), 0.024, tier == 1);
   let jsX = (1.0 - smoothstep(jointW * 0.6, jointW + jEdgeW + aaX, dX)) * smoothstep(0.0, jointW * 0.9, dX);
   let jsY = (1.0 - smoothstep(jointW * 0.6, jointW + jEdgeW + aaY, dY)) * smoothstep(0.0, jointW * 0.9, dY);
   let normalFade = 1.0 - smoothstep(0.020, 0.115, fwMax);
+  let jNormScale = select(select(${HP.jointNormalStrength.toFixed(3)}, 0.26, tier == 2), 0.38, tier == 1);
 
-  let slope = vec2f(
-    (dBossX * bossY * ${HP.bevelNormalStrength.toFixed(3)} + jsX * ${HP.jointNormalStrength.toFixed(3)}) * sgnX,
-    (dBossY * bossX * ${HP.bevelNormalStrength.toFixed(3)} + jsY * ${HP.jointNormalStrength.toFixed(3)}) * sgnY
-  ) * normalFade;
+  let umayyadFaceSlope = select(
+    vec2f(0.0, 0.0),
+    vec2f(sin(s * 7.3 + y * 3.1 + h1 * 12.0), cos(s * 4.7 - y * 8.1 + h2 * 12.0)) * (0.065 * (1.0 - jointMask)),
+    tier == 1
+  );
+
+  let slope = (vec2f(
+    (dBossX * bossY * ${HP.bevelNormalStrength.toFixed(3)} + jsX * jNormScale) * sgnX,
+    (dBossY * bossX * ${HP.bevelNormalStrength.toFixed(3)} + jsY * jNormScale) * sgnY
+  ) + umayyadFaceSlope) * normalFade;
 
   let creaseFade = 1.0 - smoothstep(0.032, 0.14, fwMax);
   let cX = smoothstep(b0 - 0.014 - aaX, b0 + 0.004, dX) * (1.0 - smoothstep(b0 + 0.004, b1 + 0.008 + aaX, dX)) * smoothstep(b0 - 0.018, b0, dY);
   let cY = smoothstep(b0 - 0.014 - aaY, b0 + 0.004, dY) * (1.0 - smoothstep(b0 + 0.004, b1 + 0.008 + aaY, dY)) * smoothstep(b0 - 0.018, b0, dX);
-  let creaseMask = max(cX, cY) * creaseFade;
+  let creaseMask = max(cX, cY) * creaseFade * hasDraft;
 
   let chiselFade = (1.0 - smoothstep(0.003, 0.012, fwMax)) * marginMask;
   let chiselAxis = select(s * 145.0, y * 145.0, dX < dY);
   let chisel = sin(chiselAxis) * chiselFade * 0.022;
 
-  let lum = 1.0 + (h1 - 0.5) * ${HP.lightJitter.toFixed(4)};
+  let jitterAmp = select(select(${HP.lightJitter.toFixed(4)}, 0.095, tier == 2), 0.120, tier == 1);
+  let lum = 1.0 + (h1 - 0.5) * jitterAmp;
   let warmShift = vec3f(1.0) + vec3f(${HP.warmJitter.toFixed(4)}, ${(HP.warmJitter * 0.25).toFixed(4)}, ${(-HP.warmJitter * 1.15).toFixed(4)}) * (h2 - 0.5);
+  let tierTint = select(select(vec3f(1.035, 1.015, 0.975), vec3f(0.985, 0.935, 0.865), tier == 1), vec3f(1.0, 1.0, 1.0), tier == 0);
+  let jDark = select(select(${HP.jointDarken.toFixed(3)}, 0.42, tier == 2), 0.50, tier == 1);
+  let roughBias = select(select(0.0, 0.010, tier == 2), 0.045, tier == 1);
 
   var grainUv = vec2f(0.5, 0.5);
   var procCol = vec3f(0.79, 0.68, 0.48);
@@ -546,36 +610,37 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f) -> TbHerodianOut
     let jOff = select(lattice.w, lattice.z, cyMod < 0.5);
     // Strictly monotone (+X, +Y) non-mirrored sub-window inside [0.24..0.76] x [0.28..0.72] (exact GLSL parity).
     let uFrac = min(blockW / 3.7, 1.0);
-    let vFrac = min(blockH / 1.14, 1.0);
+    let vFrac = min(blockH / 1.152, 1.0);
     let uNorm = clamp(sLocal / max(blockW, 3.7) + tbHHash2(cell + vec2f(3.1, 14.7)) * (1.0 - uFrac), 0.0, 1.0);
-    let vNorm = clamp(yLocal / max(blockH, 1.14) + tbHHash2(cell + vec2f(9.7, 23.3)) * (1.0 - vFrac), 0.0, 1.0);
+    let vNorm = clamp(yLocal / max(blockH, 1.152) + tbHHash2(cell + vec2f(9.7, 23.3)) * (1.0 - vFrac), 0.0, 1.0);
     let inner = vec2f(mix(0.24, 0.76, uNorm), mix(0.28, 0.72, vNorm));
     grainUv = vec2f(fract((cx + inner.x) / cols + jOff), fract((cy + inner.y) / rows));
   } else {
     // Seam-free procedural sedimentary Jerusalem limestone fallback when photo atlas is absent (linear Y ~0.68 >= 0.55).
-    let g1 = tbNoise2(vec2f(s * 0.65, y * 2.4) + cell * 1.7);
-    let g2 = tbNoise2(vec2f(s * 3.8, y * 4.6) + cell * 3.1);
+    let g1 = tbHNoise2(vec2f(s * 0.65, y * 2.4) + cell * 1.7);
+    let g2 = tbHNoise2(vec2f(s * 3.8, y * 4.6) + cell * 3.1);
     let g = (g1 * 0.62 + g2 * 0.38) - 0.5;
     procCol = vec3f(0.79, 0.68, 0.48) * (1.0 + g * 0.11);
-    procRough = clamp(0.85 - g * 0.08, ${HP.roughMin.toFixed(2)}, ${HP.roughMax.toFixed(2)});
+    procRough = clamp(0.85 - g * 0.08 + roughBias, ${HP.roughMin.toFixed(2)}, 0.94);
   }
 
   res.grainUv = grainUv;
-  res.ao = clamp(1.0 - jointMask * ${HP.jointDarken.toFixed(3)} - creaseMask * ${HP.creaseAO.toFixed(3)}, 0.42, 1.0);
+  res.ao = clamp(1.0 - jointMask * jDark - creaseMask * ${HP.creaseAO.toFixed(3)}, 0.42, 1.0);
   res.joint = jointMask;
   res.margin = marginMask;
   res.chisel = chisel;
   res.slope = slope;
-  res.tone = warmShift * lum;
+  res.tone = warmShift * lum * tierTint;
   res.procCol = procCol;
   res.procRough = procRough;
+  res.roughBias = roughBias;
   return res;
 }
 `);
 
-// Single-evaluation WebGPU ashlar node (1x per fragment via shared .toVar() mat4x4f, with instant hActive <= 0.01 bypass on low tier).
+// Single-evaluation WebGPU ashlar node (1x per fragment via shared .toVar() mat4x4f, with instant hActive <= 0.01 bypass on ultra_low tier).
 const herodianAshlarEval = wgslFn<Record<string, Node>>(/* wgsl */ `
-fn herodianAshlarEval(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, hActive: f32) -> mat4x4f {
+fn herodianAshlarEval(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, hActive: f32, herodianTopY: f32) -> mat4x4f {
   if (hActive <= 0.01) {
     return mat4x4f(
       vec4f(0.5, 0.5, 1.0, 0.0),
@@ -584,12 +649,12 @@ fn herodianAshlarEval(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, hActive: f32)
       vec4f(0.79, 0.68, 0.48, 0.85)
     );
   }
-  let h = tbEvalHerodianW(s, y, fwSY, lattice);
+  let h = tbEvalHerodianW(s, y, fwSY, lattice, herodianTopY);
   let lift = 1.0 + h.margin * ${HP.marginLift.toFixed(3)} + h.chisel;
   return mat4x4f(
     vec4f(h.grainUv.x, h.grainUv.y, h.ao, h.joint),
     vec4f(h.tone * lift * h.ao, h.margin),
-    vec4f(h.slope.x, h.slope.y, h.chisel, 0.0),
+    vec4f(h.slope.x, h.slope.y, h.chisel, h.roughBias),
     vec4f(h.procCol, h.procRough)
   );
 }
@@ -2065,8 +2130,12 @@ export function createTslSceneBridge(options: {
     const hWallTLen = length(hWallTRaw);
     const hWallT = select(hWallTLen.greaterThan(1e-4), hWallTRaw.div(max(hWallTLen, float(1e-4))), vec3(1, 0, 0));
     const hWallB = normalize(cross(hWallN, hWallT));
-    const hS = dot(positionWorld.xz, hWallT.xz);
-    const hY = positionWorld.y;
+    const hCoordScaleMeta = (src.userData?.tsl as { herodianCoordScale?: number } | undefined)?.herodianCoordScale;
+    const hCoordPos = typeof hCoordScaleMeta === 'number' && hCoordScaleMeta > 0
+      ? positionLocal.mul(float(hCoordScaleMeta))
+      : positionWorld;
+    const hS = dot(hCoordPos.xz, hWallT.xz);
+    const hY = hCoordPos.y;
     const hWorldSY = vec2(hS, hY).toVar('tbHWorldSY');
     const hFwSY = clamp(fwidth(hWorldSY), vec2(1e-4), vec2(0.45)).toVar('tbHFwSY');
     // Exact crop gradient scale: [0.24..0.76] / 4 cols = 0.130 over 3.7 m mean width; [0.28..0.72] / 8 rows = 0.055 over 1.14 m mean course height.
@@ -2077,8 +2146,10 @@ export function createTslSceneBridge(options: {
       ? float(1).sub(smoothstep(0.42, 0.76, abs(hWallN.y))).mul(step(0.5, herodianDetailNode)).toVar('tbHActive')
       : float(0);
     const hUseWall = herodianAshlar ? step(0.5, hActive).toVar('tbHUseWall') : float(0);
+    const hTopYMeta = (src.userData?.tsl as { herodianTopY?: number } | undefined)?.herodianTopY;
+    const hTopYNode = uniform(typeof hTopYMeta === 'number' ? hTopYMeta : HP.defaultHerodianTopY);
     const hEval = herodianAshlar
-      ? (herodianAshlarEval({ s: hS, y: hY, fwSY: hFwSY, lattice, hActive }) as Node<'mat4'>).toVar('tbHEval')
+      ? (herodianAshlarEval({ s: hS, y: hY, fwSY: hFwSY, lattice, hActive, herodianTopY: hTopYNode }) as Node<'mat4'>).toVar('tbHEval')
       : null;
     const hMetrics = hEval ? hEval.mul(vec4(1, 0, 0, 0)) : null;
     const hColMod = hEval ? hEval.mul(vec4(0, 1, 0, 0)) : null;
@@ -2243,7 +2314,7 @@ export function createTslSceneBridge(options: {
       const rBreakupRaw = mix(dryR, min(dryR, float(0.14)), wet);
       let rBreakup = rBreakupRaw;
       if (hMetrics && hColMod && hRel) {
-        const hRoughBase = clamp(clamp(rBreakupRaw, HP.roughMin, HP.roughMax).add(hColMod.w.mul(0.035)).add(hRel.z.mul(0.5)), HP.roughMin, 0.93);
+        const hRoughBase = clamp(clamp(rBreakupRaw, HP.roughMin, HP.roughMax).add(hColMod.w.mul(0.035)).add(hRel.z.mul(0.5)).add(hRel.w), HP.roughMin, 0.94);
         rBreakup = mix(rBreakupRaw, mix(hRoughBase, float(HP.jointRough), hMetrics.w), hActive);
       }
       // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
@@ -5354,7 +5425,7 @@ export function createTslSceneBridge(options: {
           geometry.hasAttribute('uv'),
           tslMeta?.polish,
         );
-      } else if (cacheKey === 'tb-herodian-ashlar') {
+      } else if (cacheKey === 'tb-herodian-ashlar' || cacheKey === 'tb-herodian-ashlar-local') {
         nodeMat = createMacroStandardMaterial(
           src,
           tslMeta?.amount ?? 0.09,

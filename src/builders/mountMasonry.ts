@@ -115,7 +115,7 @@ export class WallRun {
   readonly along: Point2;
   readonly outward: Vec3;
   private readonly start: number;
-  private readonly turn: 1 | -1;
+  readonly turn: 1 | -1;
   private readonly heights = new Map<number, { min: number; max: number }>();
 
   constructor(readonly a: Point2, readonly b: Point2, out: 1 | -1, private readonly floorAt?: (u: number) => number) {
@@ -278,11 +278,12 @@ function layMoulding(out: ShadedFaces, run: WallRun, u0: number, u1: number, pro
   const flat = profile.map(([y, o]) => new THREE.Vector2(o, y));
   for (const [u, end, sign] of [[u0, start, -1], [u1, stop, 1]] as const) {
     if (end !== 'cap') continue;
+    const uSign = -run.turn * sign;
     for (const tri of THREE.ShapeUtils.triangulateShape(flat, [])) {
       const pts = tri.map((k) => profile[k]!);
       out.face(
         pts.map(([y, o]) => run.at(u, y, o)),
-        pts.map(([y, o]) => [o / 11.5, y / 9.2]),
+        pts.map(([y, o]) => [(o * uSign) / 11.5, y / 9.2]),
         pts.map(([y]) => weathered(0.86, run.courseU(u), y)),
         [run.along[0] * sign, 0, run.along[1] * sign],
       );
@@ -293,12 +294,23 @@ function layMoulding(out: ShadedFaces, run: WallRun, u0: number, u1: number, pro
 /** One stretch of the stepped socle: its courses from the lowest and widest to the highest, as [top, out]. */
 export interface SocleStep { readonly u0: number; readonly u1: number; readonly courses: readonly Uv[]; readonly bottom: number }
 
+/** Optional exact shader course-joint generator `(minY, count) -> tops[]` for 1-to-1 physical setback alignment. */
+export type CourseStepTops = (minY: number, count: number) => readonly number[];
+
 /** Three foundation courses over the ground, each on whole ashlar courses and each set back from the one below. */
-export function socleCourses(ground: { min: number; max: number }, unit: number, ceiling: number, proud = 0): { courses: Uv[]; bottom: number } {
-  const first = Math.ceil((ground.max + 0.75) / COURSE) * COURSE;
+export function socleCourses(
+  ground: { min: number; max: number },
+  unit: number,
+  ceiling: number,
+  proud = 0,
+  courseTops?: CourseStepTops,
+): { courses: Uv[]; bottom: number } {
+  const minY = ground.max + 0.75;
+  const tops = courseTops?.(minY, 3);
+  const first = tops ? 0 : Math.ceil(minY / COURSE) * COURSE;
   return {
-    courses: ([[0, 2.4], [1, 1.55], [2, 0.8]] as const)
-      .map(([k, out]): Uv => [first + k * COURSE, unit * out + proud])
+    courses: ([2.4, 1.55, 0.8] as const)
+      .map((out, k): Uv => [tops ? tops[k]! : first + k * COURSE, unit * out + proud])
       .filter(([top]) => top < ceiling),
     bottom: ground.min - 3,
   };
@@ -345,10 +357,11 @@ function laySocleStep(
       const covered = beside?.courses.find(([, d]) => Math.abs(d - o) < 1e-6)?.[0];
       const y0 = Math.max(from, covered !== undefined && beside ? Math.max(covered, beside.bottom) : from);
       if (top - y0 < 0.05) continue;
+      const uSign = -run.turn * sign;
       const cheek = [[0, y0, 0.6], [o, y0, 0.7], [o, top, 0.92], [0, top, 0.8]] as const;
       out.face(
         cheek.map(([d, y]) => run.at(u, y, d)),
-        cheek.map(([d, y]) => [d / 11.5, y / 9.2]),
+        cheek.map(([d, y]) => [(d * uSign) / 11.5, y / 9.2]),
         cheek.map(([, y, shade]) => weathered(shade, run.courseU(u), y)),
         [run.along[0] * sign, 0, run.along[1] * sign],
       );
@@ -361,11 +374,20 @@ function laySocleStep(
  * Lay stepped foundation courses along a wall. Tops sit on whole ashlar courses, so the socle climbs the
  * hill in level steps. Its foot goes under the lowest ground that any terrain can draw.
  */
-export function laySocle(out: ShadedFaces, run: WallRun, u0: number, u1: number, unit: number, stepLen: number, ceiling: number): SocleStep[] {
+export function laySocle(
+  out: ShadedFaces,
+  run: WallRun,
+  u0: number,
+  u1: number,
+  unit: number,
+  stepLen: number,
+  ceiling: number,
+  courseTops?: CourseStepTops,
+): SocleStep[] {
   const n = Math.max(1, Math.round((u1 - u0) / Math.min(stepLen, BLOCK * 2)));
   const steps = Array.from({ length: n }, (_, i): SocleStep => {
     const p = mix(u0, u1, i / n), q = mix(u0, u1, (i + 1) / n);
-    return { u0: p, u1: q, ...socleCourses(run.groundOver(p, q), unit, ceiling) };
+    return { u0: p, u1: q, ...socleCourses(run.groundOver(p, q), unit, ceiling, 0, courseTops) };
   });
   steps.forEach((step, i) => laySocleStep(out, run, step, steps[i - 1], steps[i + 1]));
   return steps;
@@ -381,7 +403,16 @@ export function mitreBetween(p: WallRun, q: WallRun): End {
 }
 
 /** Corner blocks of a socle. Both sides share one height and one mitre, so the courses turn the corner without a joint. */
-export function laySocleCorner(out: ShadedFaces, p: WallRun, pStop: boolean, q: WallRun, qStop: boolean, unit: number, ceiling: number): [SocleStep, SocleStep] {
+export function laySocleCorner(
+  out: ShadedFaces,
+  p: WallRun,
+  pStop: boolean,
+  q: WallRun,
+  qStop: boolean,
+  unit: number,
+  ceiling: number,
+  courseTops?: CourseStepTops,
+): [SocleStep, SocleStep] {
   const sides = [[p, pStop], [q, qStop]] as const;
   const range = (run: WallRun, stop: boolean): [number, number] => (stop ? [run.len - SOCLE_CORNER, run.len] : [0, SOCLE_CORNER]);
   const grounds = sides.map(([run, stop]) => {
@@ -389,7 +420,7 @@ export function laySocleCorner(out: ShadedFaces, p: WallRun, pStop: boolean, q: 
     return run.groundOver(u0 - (stop ? 0 : 1.5), u1 + (stop ? 1.5 : 0));
   });
   // A little prouder than the runs beside it, so that no two faces share a plane.
-  const block = socleCourses({ min: Math.min(...grounds.map((g) => g.min)), max: Math.max(...grounds.map((g) => g.max)) }, unit, ceiling, 0.14);
+  const block = socleCourses({ min: Math.min(...grounds.map((g) => g.min)), max: Math.max(...grounds.map((g) => g.max)) }, unit, ceiling, 0.14, courseTops);
   const mitre = mitreBetween(p, q);
   const [onP, onQ] = sides.map(([run, stop]): SocleStep => {
     const [u0, u1] = range(run, stop);

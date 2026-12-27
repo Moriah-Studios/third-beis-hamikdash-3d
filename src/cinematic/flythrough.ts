@@ -19,6 +19,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FIRST_TEMPLE_GIVATI_CHANNEL } from '../data/firstTempleChannel';
 import { compileToSolids, solidTop } from '../builders/specCompiler';
 import { huldahCeiling, huldahColumn, huldahLayout, huldahSill } from '../builders/huldahInteriors';
+import { getExistingPlatformWalkLayout } from '../builders/existingPlatform';
 import { southernSteps } from '../builders/southernFlights';
 import {
   AMAH, ARON, AZARAH, BEIS_HAMITBACHAYIM, BINYAN_ACHORAI, CAMERA_KEYS, CHEL, DUCHAN, EVEN_HASHTIYAH_WEST_DX, FLYTHROUGH_CHAPTERS, FLYTHROUGH_SECONDS, GATES, GATE_FOUNDATIONS, HEICHAL, KEVESH, KIYOR, LEVELS, LISHKOS_HAKODESH,
@@ -1132,6 +1133,7 @@ function buildExistingPlatformGround(): readonly Solid[] {
   const uStream = projectOnEdge(ne, se, [HERODIAN_AMOS.shushan[0] - 0.19 / AMAH, 10.26]);
   const parapetTop = EXISTING_ESPLANADE_Y + 1.62 / AMAH;
   const parapetThick = (3.2 * 0.48) / AMAH;
+  const uBarclayParapet = 82.0 / AMAH;
   solids.push(
     ...edgeWallSolids(nw, ne, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop),
     ...edgeWallSolids(ne, se, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop, [
@@ -1141,6 +1143,7 @@ function buildExistingPlatformGround(): readonly Solid[] {
     ...edgeWallSolids(se, sw, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop),
     ...edgeWallSolids(sw, bend, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop, [
       [uRobinson - 6.5 / AMAH, uRobinson + 6.5 / AMAH],
+      [uBarclayParapet - 2.4 / AMAH, uBarclayParapet + 2.4 / AMAH],
       [uWilson - 7.5 / AMAH, uWilson + 7.5 / AMAH],
     ]),
     ...edgeWallSolids(bend, nw, -0.1, parapetThick, EXISTING_ESPLANADE_Y, parapetTop, [
@@ -1169,63 +1172,176 @@ function buildExistingPlatformGround(): readonly Solid[] {
     );
   }
 
-  // 4. Excavated Kotel Prayer Plaza, west/south terrace parapets (split for JQ stairs & Dung Gate), and ceremonial steps + landing up to Wilson's Bridge
+  // 4. Excavated Two-Tier Kotel Prayer Plaza (-18.8 m Lower Prayer Plaza + -16.4 m Upper Western Terrace),
+  //    discrete terrace steps, Jewish Quarter stairways, Mughrabi Ascent Bridge (with solid piers & parapets),
+  //    Kotel-to-Wilson 54 discrete steps, and Wilson's Arch underpass — derived 1-to-1 from `getExistingPlatformWalkLayout()`.
+  const wl = getExistingPlatformWalkLayout();
   const westLowYaw = segmentBearing(sw, bend);
-  const kotelY = -13.2 / AMAH;
-  const uBarclay = 82.0 / AMAH;
-  const jqStairBays: readonly (readonly [number, number])[] = [
-    [uBarclay - 11.0 / AMAH, uBarclay - 1.0 / AMAH],
-    [uWilson - 50.0 / AMAH, uWilson - 38.0 / AMAH],
-  ];
-  const jqTopY = kotelY + 7.2 / AMAH;
-  const jqWestC = -58.0 / AMAH;
-  const jqEastC = -46.0 / AMAH;
+  const kotelY = wl.kotelPlazaY / AMAH;
+  const kotelUpperY = wl.kotelUpperY / AMAH;
+  const uBarclay = wl.uBarclay / AMAH;
   solids.push(
-    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 10 / AMAH, -46.2 / AMAH, -0.1, kotelY - 1.5, kotelY, false),
+    // Lower Prayer Plaza (-18.8 m) + Wilson's Arch underpass floor (-18.8 m)
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 10 / AMAH, -30.5 / AMAH, -0.1, kotelY - 1.5, kotelY, false),
+    orientedBox(sw, westLowYaw, uWilson - 10.2 / AMAH, uWilson + 6.9 / AMAH, -20.5 / AMAH, -0.1, kotelY - 1.5, kotelY, false),
+    // Upper Western Plaza Terrace (-16.4 m)
+    { ...orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uWilson - 10 / AMAH, -46.2 / AMAH, -33.5 / AMAH, kotelY - 1.5, kotelUpperY, false), tread: true },
   );
-  // West parapet split cleanly around both Jewish Quarter entrance stairways (mirrors existingPlatform.ts:561-596)
+  // Broad 8-step ceremonial terrace (exact discrete treads matching existingPlatform.ts)
+  for (const st of wl.terraceSteps) {
+    solids.push({ ...orientedBox(sw, westLowYaw, st.u0 / AMAH, st.u1 / AMAH, st.c0 / AMAH, st.c1 / AMAH, kotelY - 1.5, st.topY / AMAH, false), tread: true });
+  }
+  // West parapet split cleanly around both Jewish Quarter entrance stairways & exact discrete treads
+  const jqStairBays = wl.jqBays;
   let jqCursor = uRobinson + 14 / AMAH;
-  for (const [s0, s1] of jqStairBays) {
-    if (s0 > jqCursor + 0.2 / AMAH) {
-      solids.push(orientedBox(sw, westLowYaw, jqCursor, s0, -47.4 / AMAH, -45.8 / AMAH, foundation, kotelY + 1.15 / AMAH, true));
+  for (const bay of jqStairBays) {
+    const s0 = bay.s0 / AMAH;
+    const s1 = bay.s1 / AMAH;
+    const jqTopY = bay.jqTopY / AMAH;
+    const jqWestC = bay.jqWestC / AMAH;
+    const jqEastC = bay.jqEastC / AMAH;
+    const landingC0 = bay.landingC0 / AMAH;
+    if (s0 - 0.85 / AMAH > jqCursor + 0.2 / AMAH) {
+      solids.push(orientedBox(sw, westLowYaw, jqCursor, s0 - 0.85 / AMAH, -47.4 / AMAH, -46.2 / AMAH, foundation, kotelUpperY + 1.15 / AMAH, true));
     }
-    // Walkable sloped flight, upper western landing apron & sloped cheek parapets (noFloor: true)
+    // Solid structural soffit core strictly 0.45 m below the exact discrete treads + sloped cheek parapets (noFloor: true)
     solids.push(
-      orientedSlope(sw, westLowYaw, s0, s1, jqWestC, jqEastC + 0.1 / AMAH, 'd', jqWestC, jqEastC, jqTopY, kotelY, kotelY - 1.5 / AMAH),
-      orientedBox(sw, westLowYaw, s0 - 0.85 / AMAH, s1 + 0.85 / AMAH, jqWestC - 4.0 / AMAH, jqWestC + 0.05 / AMAH, kotelY - 1.5 / AMAH, jqTopY, false),
-      orientedSlope(sw, westLowYaw, s0 - 0.85 / AMAH, s0, jqWestC, jqEastC, 'd', jqWestC, jqEastC, jqTopY + 1.15 / AMAH, kotelY + 1.15 / AMAH, kotelY - 1.5 / AMAH, true),
-      orientedSlope(sw, westLowYaw, s1, s1 + 0.85 / AMAH, jqWestC, jqEastC, 'd', jqWestC, jqEastC, jqTopY + 1.15 / AMAH, kotelY + 1.15 / AMAH, kotelY - 1.5 / AMAH, true),
+      orientedSlope(sw, westLowYaw, s0, s1, jqWestC, jqEastC + 0.1 / AMAH, 'd', jqWestC, jqEastC, jqTopY - 0.45 / AMAH, kotelUpperY - 0.45 / AMAH, kotelY - 1.5, true),
+      orientedSlope(sw, westLowYaw, s0 - 0.85 / AMAH, s0, jqWestC, jqEastC, 'd', jqWestC, jqEastC, jqTopY + 1.15 / AMAH, kotelUpperY + 1.15 / AMAH, kotelY - 1.5, true),
+      orientedSlope(sw, westLowYaw, s1, s1 + 0.85 / AMAH, jqWestC, jqEastC, 'd', jqWestC, jqEastC, jqTopY + 1.15 / AMAH, kotelUpperY + 1.15 / AMAH, kotelY - 1.5, true),
     );
-    jqCursor = s1;
+    for (const st of bay.steps) {
+      solids.push(
+        { ...orientedBox(sw, westLowYaw, s0, s1, st.c0 / AMAH, st.c1 / AMAH, kotelY - 1.5, st.topY / AMAH, false), tread: true },
+        orientedBox(sw, westLowYaw, s0 - 0.85 / AMAH, s0, st.c0 / AMAH, st.c1 / AMAH, kotelY - 1.5, (st.topY + 1.15) / AMAH, true),
+        orientedBox(sw, westLowYaw, s1, s1 + 0.85 / AMAH, st.c0 / AMAH, st.c1 / AMAH, kotelY - 1.5, (st.topY + 1.15) / AMAH, true),
+      );
+    }
+    solids.push(
+      { ...orientedBox(sw, westLowYaw, s0 - 0.85 / AMAH, s1 + 0.85 / AMAH, landingC0, jqWestC, kotelY - 1.5, jqTopY, false), tread: true },
+    );
+    jqCursor = s1 + 0.85 / AMAH;
   }
   if (uWilson - 10 / AMAH > jqCursor + 0.2 / AMAH) {
-    solids.push(orientedBox(sw, westLowYaw, jqCursor, uWilson - 10 / AMAH, -47.4 / AMAH, -45.8 / AMAH, foundation, kotelY + 1.15 / AMAH, true));
+    solids.push(orientedBox(sw, westLowYaw, jqCursor, uWilson - 10 / AMAH, -47.4 / AMAH, -46.2 / AMAH, foundation, kotelUpperY + 1.15 / AMAH, true));
   }
-  // South parapet split around Dung Gate opening (c = -34.0..-21.0 m), flanking piers & southern approach apron (mirrors existingPlatform.ts:598-606)
+  // Mughrabi Ascent Bridge: walkable balcony, Leg 1, mid-landing, Leg 2, entry apron + ALL solid piers & parapets
+  const mg = wl.mughrabi;
+  const mgMidY = mg.mgMidY / AMAH;
+  const mgU0 = mg.mgU0 / AMAH;
+  const mgU1 = mg.mgU1 / AMAH;
+  const mgLeg1C0 = mg.mgLeg1C0 / AMAH;
+  const mgLeg1C1 = mg.mgLeg1C1 / AMAH;
+  const mgLandC0 = mg.mgLandC0 / AMAH;
+  const mgLandC1 = mg.mgLandC1 / AMAH;
+  const mgLandU0 = mg.mgLandU0 / AMAH;
+  const mgLandU1 = mg.mgLandU1 / AMAH;
+  const mgLeg2U0 = mg.mgLeg2U0 / AMAH;
+  const mgLeg2U1 = mg.mgLeg2U1 / AMAH;
+  const mgRampOff = mg.rampOffsetY / AMAH;
   solids.push(
-    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -47.4 / AMAH, -34.0 / AMAH, foundation, kotelY + 1.15 / AMAH, true),
-    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -21.0 / AMAH, -0.1, foundation, kotelY + 1.15 / AMAH, true),
-    orientedBox(sw, westLowYaw, uRobinson + 13.7 / AMAH, uRobinson + 15.5 / AMAH, -34.6 / AMAH, -33.4 / AMAH, kotelY, kotelY + 2.75 / AMAH, true),
-    orientedBox(sw, westLowYaw, uRobinson + 13.7 / AMAH, uRobinson + 15.5 / AMAH, -21.6 / AMAH, -20.4 / AMAH, kotelY, kotelY + 2.75 / AMAH, true),
-    orientedBox(sw, westLowYaw, uRobinson + 5.0 / AMAH, uRobinson + 14.2 / AMAH, -34.2 / AMAH, -20.8 / AMAH, kotelY - 1.5, kotelY, false),
-    orientedSlope(
-      sw, westLowYaw,
-      uWilson - 24 / AMAH, uWilson - 10 / AMAH,
-      -14 / AMAH, -0.1,
-      'u', uWilson - 24 / AMAH, uWilson - 10 / AMAH, kotelY, EXISTING_ESPLANADE_Y, kotelY - 2,
-    ),
-    orientedBox(sw, westLowYaw, uWilson - 10.2 / AMAH, uWilson + 6 / AMAH, -14 / AMAH, 0.2, EXISTING_ESPLANADE_Y - 2, EXISTING_ESPLANADE_Y, false),
+    // Mughrabi Gate arch jambs & open-pinned dark-cedar double door leaves (exact match with existingPlatform.ts)
+    orientedBox(sw, westLowYaw, uBarclay - 3.55 / AMAH, uBarclay - mg.mgHW / AMAH, -0.48 / AMAH, 1.95 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH, true),
+    orientedBox(sw, westLowYaw, uBarclay + mg.mgHW / AMAH, uBarclay + 3.55 / AMAH, -0.48 / AMAH, 1.95 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH, true),
+    orientedBox(sw, westLowYaw, uBarclay - (mg.mgHW - 0.11 + 0.11) / AMAH, uBarclay - (mg.mgHW - 0.11 - 0.11) / AMAH, 0.20 / AMAH, 1.85 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 2.60 / AMAH, true),
+    orientedBox(sw, westLowYaw, uBarclay + (mg.mgHW - 0.11 - 0.11) / AMAH, uBarclay + (mg.mgHW - 0.11 + 0.11) / AMAH, 0.20 / AMAH, 1.85 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 2.60 / AMAH, true),
+    // Balcony deck + flanking parapets
+    orientedBox(sw, westLowYaw, uBarclay - 2.4 / AMAH, uBarclay + 2.4 / AMAH, mgLeg1C0, 0.2 / AMAH, (wl.esplanadeY - 0.95) / AMAH, mg.balconyTopY / AMAH, false),
+    orientedBox(sw, westLowYaw, uBarclay - 2.65 / AMAH, uBarclay - 2.15 / AMAH, mgLeg1C0, -0.4 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 1.05 / AMAH, true),
+    orientedBox(sw, westLowYaw, uBarclay + 2.15 / AMAH, uBarclay + 2.65 / AMAH, mgLeg1C0, -0.4 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 1.05 / AMAH, true),
+    // Leg 1 sloped deck + flanking parapets (base stays elevated above plaza so walkers pass freely between piers)
+    orientedSlope(sw, westLowYaw, mgU0, mgU1, mgLeg1C1, mgLeg1C0, 'd', mgLeg1C1, mgLeg1C0, mgMidY + mgRampOff, EXISTING_ESPLANADE_Y + mgRampOff, mgMidY - 0.78 / AMAH),
+    orientedSlope(sw, westLowYaw, mgU0 - 0.48 / AMAH, mgU0, mgLeg1C1, mgLeg1C0, 'd', mgLeg1C1, mgLeg1C0, mgMidY + 1.21 / AMAH, EXISTING_ESPLANADE_Y + 1.21 / AMAH, mgMidY - 0.04 / AMAH, true),
+    orientedSlope(sw, westLowYaw, mgU1, mgU1 + 0.48 / AMAH, mgLeg1C1, mgLeg1C0, 'd', mgLeg1C1, mgLeg1C0, mgMidY + 1.21 / AMAH, EXISTING_ESPLANADE_Y + 1.21 / AMAH, mgMidY - 0.04 / AMAH, true),
+    // Mid-landing solid masonry tower + west & north parapets
+    orientedBox(sw, westLowYaw, mgLandU0, mgLandU1, mgLandC0, mgLandC1, kotelY - 1.5, mgMidY + mgRampOff, false),
+    orientedBox(sw, westLowYaw, mgLandU0, mgLandU1, mgLandC0, mgLandC0 + 0.48 / AMAH, mgMidY, mgMidY + 1.21 / AMAH, true),
+    orientedBox(sw, westLowYaw, mgLandU1 - 0.48 / AMAH, mgLandU1, mgLandC0 + 0.48 / AMAH, mgLandC1, mgMidY, mgMidY + 1.21 / AMAH, true),
+    // Leg 2 sloped deck + flanking parapets + intermediate pier + flush entry apron & wing-walls
+    orientedSlope(sw, westLowYaw, mgLeg2U0, mgLeg2U1, mgLandC0 + 0.48 / AMAH, mgLandC1 - 0.48 / AMAH, 'u', mgLeg2U0, mgLeg2U1, kotelY + mgRampOff, mgMidY + mgRampOff, kotelY - 1.5),
+    orientedSlope(sw, westLowYaw, mgLeg2U0, mgLeg2U1, mgLandC0, mgLandC0 + 0.48 / AMAH, 'u', mgLeg2U0, mgLeg2U1, kotelY + 1.21 / AMAH, mgMidY + 1.21 / AMAH, kotelY - 0.05 / AMAH, true),
+    orientedSlope(sw, westLowYaw, mgLeg2U0, mgLeg2U1, mgLandC1 - 0.48 / AMAH, mgLandC1, 'u', mgLeg2U0, mgLeg2U1, kotelY + 1.21 / AMAH, mgMidY + 1.21 / AMAH, kotelY - 0.05 / AMAH, true),
+    orientedBox(sw, westLowYaw, (mg.leg2MidU - 0.95) / AMAH, (mg.leg2MidU + 0.95) / AMAH, mgLandC0 - 0.12 / AMAH, mgLandC1 + 0.12 / AMAH, kotelY - 1.5, (mg.leg2MidY - 0.62) / AMAH, true),
+    orientedBox(sw, westLowYaw, (mg.mgLeg2U0 - 4.2) / AMAH, (mg.mgLeg2U0 + 0.25) / AMAH, mgLandC0 - 0.6 / AMAH, mgLandC1 + 0.6 / AMAH, kotelY - 1.5, mg.apronTopY / AMAH, false),
+    orientedBox(sw, westLowYaw, (mg.mgLeg2U0 - 0.45) / AMAH, (mg.mgLeg2U0 + 0.25) / AMAH, mgLandC0 - 0.15 / AMAH, mgLandC0 + 0.55 / AMAH, kotelY, kotelY + 1.05 / AMAH, true),
+    orientedBox(sw, westLowYaw, (mg.mgLeg2U0 - 0.45) / AMAH, (mg.mgLeg2U0 + 0.25) / AMAH, mgLandC1 - 0.55 / AMAH, mgLandC1 + 0.15 / AMAH, kotelY, kotelY + 1.05 / AMAH, true),
+  );
+  // Both grounded Leg-1 masonry support piers (solid obstacles at plaza level!)
+  for (const pier of mg.leg1Piers) {
+    solids.push(
+      orientedBox(sw, westLowYaw, (mg.mgU0 - 0.62) / AMAH, (mg.mgU1 + 0.62) / AMAH, (pier.c - 0.92) / AMAH, (pier.c + 0.92) / AMAH, kotelY - 1.5, (pier.deckY - 0.62) / AMAH, true),
+    );
+  }
+  // South parapet split around Dung Gate opening (c = -29.8..-21.0 m), flanking piers & southern approach apron
+  solids.push(
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -47.4 / AMAH, -30.8 / AMAH, foundation, kotelUpperY + 1.15 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 14 / AMAH, uRobinson + 15.2 / AMAH, -20.0 / AMAH, -0.1, foundation, kotelY + 1.15 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 13.7 / AMAH, uRobinson + 15.5 / AMAH, -30.8 / AMAH, -29.8 / AMAH, kotelY, kotelY + 2.75 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 13.7 / AMAH, uRobinson + 15.5 / AMAH, -21.0 / AMAH, -20.0 / AMAH, kotelY, kotelY + 2.75 / AMAH, true),
+    orientedBox(sw, westLowYaw, uRobinson + 5.0 / AMAH, uRobinson + 14.0 / AMAH, -30.2 / AMAH, -20.6 / AMAH, kotelY - 1.5, kotelY, false),
+  );
+  // Kotel-to-Wilson 54 discrete steps & west cheek parapet (exact 1-to-1 match with existingPlatform.ts)
+  const kw = wl.kotelToWilson;
+  for (const st of kw.steps) {
+    solids.push(
+      { ...orientedBox(sw, westLowYaw, st.su0 / AMAH, st.su1 / AMAH, kw.c0 / AMAH, kw.c1 / AMAH, st.soffit / AMAH, st.topY / AMAH, false), tread: true },
+      orientedBox(sw, westLowYaw, st.su0 / AMAH, st.su1 / AMAH, kw.cheekC0 / AMAH, kw.cheekC1 / AMAH, st.soffit / AMAH, (st.topY + 1.15) / AMAH, true),
+    );
+  }
+  // Landing joining stair head to Wilson's Bridge south deck edge (`deckSouth = bridgeZ + bridgeHalfW + 0.8`, leaving bridge roadway unobstructed & underpass open underneath!)
+  const landNorthU = wl.uWilson - (wl.wilson.bridgeHalfW + 0.8);
+  solids.push(
+    { ...orientedBox(sw, westLowYaw, kw.topU / AMAH, (landNorthU + 1.0) / AMAH, kw.c0 / AMAH, 0.2 / AMAH, (wl.esplanadeY - 1.3) / AMAH, EXISTING_ESPLANADE_Y, false), tread: true },
+    orientedBox(sw, westLowYaw, kw.topU / AMAH, landNorthU / AMAH, kw.cheekC0 / AMAH, kw.cheekC1 / AMAH, (wl.esplanadeY - 1.3) / AMAH, EXISTING_ESPLANADE_Y + 1.15 / AMAH, true),
   );
 
-  // 5. Wilson's Bridge deck & parapets spanning west to Upper City (south parapet opens where Kotel stairs landing joins!)
-  const bridgeEndX = -415 / AMAH;
-  const bridgeHalfW = 6.2 / AMAH;
+  // 5. Wilson's Arch solid east & west piers, main bridge deck & parapets, and exact Street of the Chain descending viaduct
+  const wSpec = wl.wilson;
+  const bridgeEndX = wSpec.bridgeEndX / AMAH;
+  const bridgeStartX = wSpec.bridgeStartX / AMAH;
+  const bridgeHalfW = wSpec.bridgeHalfW / AMAH;
+  const bridgeZ = wSpec.bridgeZ / AMAH;
+  const deckBase = (wSpec.bridgeDeckY - 1.3) / AMAH;
+  const archHalfZ = wSpec.archWidthHalf / AMAH;
   solids.push(
-    { x: [bridgeEndX, wilson[0] + 4], z: [wilson[1] - bridgeHalfW, wilson[1] + bridgeHalfW], base: EXISTING_ESPLANADE_Y - 3, top: () => EXISTING_ESPLANADE_Y },
-    body(bridgeEndX, wilson[0] - 14.0 / AMAH, wilson[1] + bridgeHalfW, wilson[1] + bridgeHalfW + 1.6, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
-    body(wilson[0] - 1.2 / AMAH, wilson[0] + 0.8 / AMAH, wilson[1] + bridgeHalfW, wilson[1] + bridgeHalfW + 1.6, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
-    body(bridgeEndX, wilson[0] + 0.8 / AMAH, wilson[1] - bridgeHalfW - 1.6, wilson[1] - bridgeHalfW, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 2.5),
+    // Solid east & west Wilson's Arch piers (leaving open 13 m arch bay x ∈ [westPierX1, eastPierX0] walkable!)
+    body(wSpec.eastPierX0 / AMAH, wSpec.eastPierX1 / AMAH, bridgeZ - archHalfZ, bridgeZ + archHalfZ, kotelY - 1.5, deckBase),
+    body(wSpec.westPierX0 / AMAH, wSpec.westPierX1 / AMAH, bridgeZ - archHalfZ, bridgeZ + archHalfZ, kotelY - 1.5, deckBase),
+    // Chain Gate arch jambs & open-pinned dark-cedar double door leaves (exact match with existingPlatform.ts)
+    body(wilson[0] - 0.5 / AMAH, wilson[0] + 1.7 / AMAH, bridgeZ - 6.8 / AMAH, bridgeZ - 5.2 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 4.5 / AMAH),
+    body(wilson[0] - 0.5 / AMAH, wilson[0] + 1.7 / AMAH, bridgeZ + 5.2 / AMAH, bridgeZ + 6.8 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 4.5 / AMAH),
+    body(wilson[0] - 0.25 / AMAH, wilson[0] + 1.45 / AMAH, bridgeZ - 5.24 / AMAH, bridgeZ - 4.96 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH),
+    body(wilson[0] - 0.25 / AMAH, wilson[0] + 1.45 / AMAH, bridgeZ + 4.96 / AMAH, bridgeZ + 5.24 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH),
+    // Main Wilson's Bridge deck + parapets (south parapet opens where Kotel stairs landing joins!)
+    { x: [bridgeEndX, bridgeStartX + 3.2 / AMAH], z: [bridgeZ - bridgeHalfW, bridgeZ + bridgeHalfW], base: deckBase, top: () => EXISTING_ESPLANADE_Y },
+    body(bridgeEndX, wilson[0] - 14.0 / AMAH, bridgeZ + bridgeHalfW, bridgeZ + bridgeHalfW + 0.8 / AMAH, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 1.25 / AMAH),
+    body(wilson[0] - 1.2 / AMAH, bridgeStartX, bridgeZ + bridgeHalfW, bridgeZ + bridgeHalfW + 0.8 / AMAH, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 1.25 / AMAH),
+    body(bridgeEndX, bridgeStartX, bridgeZ - bridgeHalfW - 0.8 / AMAH, bridgeZ - bridgeHalfW, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 1.25 / AMAH),
+    // Street of the Chain level western landing + parapets
+    { x: [wSpec.wLandEndX / AMAH, bridgeEndX], z: [bridgeZ - bridgeHalfW - 0.05 / AMAH, bridgeZ + bridgeHalfW + 0.05 / AMAH], base: deckBase, top: () => wSpec.wLandingTopY / AMAH, tread: true },
+    body(wSpec.wLandEndX / AMAH, bridgeEndX, bridgeZ + bridgeHalfW, bridgeZ + bridgeHalfW + 0.8 / AMAH, deckBase, EXISTING_ESPLANADE_Y + 1.25 / AMAH),
+    body(wSpec.wLandEndX / AMAH, bridgeEndX, bridgeZ - bridgeHalfW - 0.8 / AMAH, bridgeZ - bridgeHalfW, deckBase, EXISTING_ESPLANADE_Y + 1.25 / AMAH),
   );
+  // Street of the Chain discrete descending viaduct treads & stepped cheek parapets (exact 1-to-1 with existingPlatform.ts)
+  for (const st of wSpec.chainSteps) {
+    const x0 = st.x0 / AMAH;
+    const x1 = st.x1 / AMAH;
+    const bY = st.soffit / AMAH;
+    const topY = st.topY / AMAH;
+    const cheekTopY = (st.sy + 1.30) / AMAH;
+    solids.push(
+      { x: [x0, x1], z: [bridgeZ - bridgeHalfW - 0.05 / AMAH, bridgeZ + bridgeHalfW + 0.05 / AMAH], base: bY, top: () => topY, tread: true },
+      body(x0, x1, bridgeZ + bridgeHalfW, bridgeZ + bridgeHalfW + 0.8 / AMAH, bY, cheekTopY),
+      body(x0, x1, bridgeZ - bridgeHalfW - 0.8 / AMAH, bridgeZ - bridgeHalfW, bY, cheekTopY),
+    );
+  }
+  // Street of the Chain grounded western apron meeting the hillside grade cleanly
+  solids.push({
+    x: [(wSpec.wFinalX - 3.65) / AMAH, wSpec.wFinalX / AMAH],
+    z: [bridgeZ - bridgeHalfW - 0.7 / AMAH, bridgeZ + bridgeHalfW + 0.7 / AMAH],
+    base: (wSpec.wApronG - 3.2) / AMAH,
+    top: () => wSpec.wApronTopY / AMAH,
+  });
 
   // 6. Robinson's Arch vaulted landing & descending southern staircase from the western pier
   const robLandY = (MOUNT_DECK.existing - 0.08) / AMAH;

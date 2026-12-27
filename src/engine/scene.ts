@@ -767,7 +767,6 @@ void main() {
   float phi = (uv.x - 0.5) * 6.28318530718;
   float theta = (uv.y - 0.5) * 3.14159265359;
   vec3 day = vec3(1.0), ozone = vec3(1.0);
-  // Below the horizon the sky keeps its own colour.
   if (uv.y > 0.499) tbAirTints(vec3(cos(phi) * cos(theta), sin(theta), sin(phi) * cos(theta)), uGlowDirection, uStars, day, ozone);
   vAirDay = day;
   vAirOzone = ozone;
@@ -791,16 +790,12 @@ ${GLSL_HORIZON}
 ${GLSL_SKY_GRADE}
 uniform vec3 uSunDirection;
 
-// Parabolic approximation of the spherical shell, in units of the height of the cloud base.
-// Solve h = t*d.y + curvature*t²*|d.xz|² without subtracting near-equal roots at the zenith.
 float tbCloudDistance(vec3 d, float h) {
   return 2.0 * h / (d.y + sqrt(d.y*d.y + 4.0 * ${CLOUD_LAYER.curvature} * dot(d.xz, d.xz) * h));
 }
 float tbCloudHeight(vec3 p) {
   return (p.y + ${CLOUD_LAYER.curvature} * dot(p.xz, p.xz) - 1.0) / (${CLOUD_LAYER.top} - 1.0);
 }
-// Two independent trilinear fields in RG/BA. Fold the second into billowy ridges, then erode
-// with progressively finer octaves. Sun rays only need the low-frequency mass.
 float tbCloudDensity(vec3 p, float h, vec2 wind, float bias, bool detail) {
   vec2 xz = p.xz + wind;
   float field = tbCloudField(xz);
@@ -833,7 +828,6 @@ void main() {
   float cosGlow = clamp(dot(d, uGlowDirection), -1.0, 1.0);
   vec3 horizon = tbHorizon(d);
 
-  // Jerusalem (~750 m ASL) physical optical depth: Rayleigh + stratospheric Chappuis Ozone
   const float JERUSALEM_AIR_DENSITY = 0.91;
   const vec3 BETA_R = vec3(0.055, 0.130, 0.224);
   const vec3 BETA_O3 = vec3(0.0085, 0.0260, 0.0018);
@@ -846,7 +840,6 @@ void main() {
   vec3 col = mix(horizon, uMiddle, rayDepthMid);
   col = mix(col, uZenith, rayDepthZen);
 
-  // High-altitude Rayleigh chromaticity, polarization band & cobalt-cerulean zenith purity
   vec3 viewTrans = exp(-betaExt * max(amView - 1.0, 0.0) * 0.14);
   float rayPhase = 0.75 * (1.0 + cosGlow * cosGlow);
   float rayMod = smoothstep(0.05, 0.32, e) * dayW;
@@ -854,12 +847,9 @@ void main() {
   float rayLift = mix(1.0, 0.88 + 0.16 * rayPhase, rayMod * smoothstep(0.25, 0.85, e));
   col *= mix(vec3(1.0), viewTrans, rayMod * 0.48) * mix(vec3(1.0), cobaltGain, rayMod * rayDepthZen * 0.55) * rayLift;
 
-  // Twelve-band Rayleigh, dust and ozone chroma at the luminance of the grade
   float hSunLuma = dot(uHorizonSun, vec3(0.2126, 0.7152, 0.0722));
   col = tbGradeSky(col, d, vAirDay, vAirOzone, uStars, smoothstep(0.04, 0.18, hSunLuma), uSkyKeep);
 
-  // Two-lobe Henyey-Greenstein Mie: tight crisp solar aureole (0.84) + warm desert-dust halo (0.36). Two thirds of it
-  // now take the measured shape of dust, with the same light in all (the two lobes add up to 1.6).
   vec3 mieTint = mix(vec3(1.0), vSunTrans / max(vSunTrans.r, 0.001), 0.32 * dayW);
   float mieNorm = mix(1.0, 0.65, clamp(uStars, 0.0, 1.0));
   float twoLobe = hg(cosGlow, 0.84) * 0.82 + hg(cosGlow, 0.36) * 0.78;
@@ -891,7 +881,6 @@ void main() {
 
     float start = tbCloudDistance(d, 1.0);
     float stride = (tbCloudDistance(d, ${CLOUD_LAYER.top}) - start) / ${CLOUD_LAYER.steps.toFixed(1)};
-    // Stratify grazing rays in direction space. A fixed midpoint produces horizontal slices through distant puffs.
     float jitter = fract(52.9829189 * fract(dot(floor(d * 940.0), vec3(0.06711056, 0.00583715, 0.043))));
     float offset = mix(jitter, 0.5, smoothstep(0.16, 0.72, d.y));
     float bias = 0.11 * (1.0 - uClouds) + 0.045 * smoothstep(0.7, 1.0, d.y) + 0.014;
@@ -1522,6 +1511,13 @@ function terrainSample(x: number, z: number): number {
     const v = dx * STRUTHION_SIN + dz * STRUTHION_COS;
     const w = rectDepressionWeight(u, v, -26.3, 26.3, -7.3, 7.3, 3.5);
     if (w > 0 && h > -25.5) h = lerp(h, -25.5, w);
+  }
+
+  // Keep rendered terrain (both fine & coarse polar meshes) strictly beneath the deepened -18.8 m
+  // northern Kotel Plaza terrace & Wilson's Arch underpass floor (0 poke-through, inside [-22, -16.5]).
+  if (h > -20) {
+    const w = rectDepressionWeight(x, z, -198, -158, 90, 134, 6);
+    if (w > 0) h = lerp(h, -20, w);
   }
 
   return h;
