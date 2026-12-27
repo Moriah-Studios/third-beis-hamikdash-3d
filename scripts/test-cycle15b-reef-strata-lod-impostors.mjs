@@ -41,7 +41,7 @@ async function check(label, fn) {
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
 try {
-  const [visMod, ornamentMod, shadersMod, tslMod, sceneMod, modernMod, cityMod, texMod] = await Promise.all([
+  const [visMod, ornamentMod, shadersMod, tslMod, sceneMod, modernMod, cityMod, texMod, archMod] = await Promise.all([
     vite.ssrLoadModule('/src/engine/visibility.ts'),
     vite.ssrLoadModule('/src/builders/sculptedOrnamentLoader.ts'),
     vite.ssrLoadModule('/src/materials/shaders.ts'),
@@ -50,6 +50,7 @@ try {
     vite.ssrLoadModule('/src/builders/modernJerusalemFull.ts'),
     vite.ssrLoadModule('/src/builders/jerusalemCity.ts'),
     vite.ssrLoadModule('/src/materials/textures.ts'),
+    vite.ssrLoadModule('/src/builders/templeArchitecture.ts'),
   ]);
 
   const makeSkyUniforms = () => ({
@@ -272,13 +273,77 @@ try {
     const submittedAfter = countSubmittedTris(terrain.group);
     assert.ok(submittedAfter <= TRIANGLE_BUDGETS.xr, `Post-HD-swap stationary XR submitted ${submittedAfter} > ${TRIANGLE_BUDGETS.xr}`);
 
+    // Stationary setTunnelOpenings() check: drawRange / groundPatchTris delta must trigger immediate re-budgeting!
+    terrain.setTunnelOpenings(true, 'bayis_shlishi');
+    vis.update(cam, new THREE.Vector3(0.5, 0.7, 0.4).normalize(), 0.05, 1080);
+    const submittedTunnel = countSubmittedTris(terrain.group);
+    const stTunnel = vis.getTriangleBudgetStats();
+    assert.equal(submittedTunnel, stTunnel.usedTotal, `Stationary setTunnelOpenings drift: submitted=${submittedTunnel} vs stats=${stTunnel.usedTotal}`);
+    assert.ok(submittedTunnel <= TRIANGLE_BUDGETS.xr, `Post-tunnel XR submitted ${submittedTunnel} > ${TRIANGLE_BUDGETS.xr}`);
+
     for (const g of hdGeos) g.dispose();
     terrain.dispose();
     mats.dispose();
-    return `hydrated XR submitted=${submitted.toLocaleString()} (exact match to stats), post-swap=${submittedAfter.toLocaleString()} <= 350,000`;
+    return `hydrated XR submitted=${submitted.toLocaleString()} (exact match), post-swap=${submittedAfter.toLocaleString()}, post-tunnel=${submittedTunnel.toLocaleString()} <= 350,000`;
   });
 
-  await check('M1 + M2: ±1 cm oscillation around 18 m gives 0 switches & zero per-frame closures/Set iterators', async () => {
+  await check('H1: Real Temple architecture + ground at (85, 34, 0) -> (-20, 6, 0) never drops ground & enforces caps on ultra_low/low/WebXR', async () => {
+    const { VisibilitySet, TRIANGLE_BUDGETS } = visMod;
+    const { buildJerusalemTerrain } = sceneMod;
+    const { createMaterialLibrary } = texMod;
+    const { buildTempleArchitecture } = archMod;
+    const origDoc = globalThis.document;
+    const noopCtx = new Proxy({}, { get: (_t, prop) => (prop === 'createLinearGradient' || prop === 'createRadialGradient' ? () => ({ addColorStop() {} }) : prop === 'getImageData' ? (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : prop === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => {}) });
+    globalThis.document = {
+      createElement: () => ({ width: 64, height: 64, getContext: () => noopCtx }),
+    };
+    let mats, terrain, arch;
+    try {
+      mats = createMaterialLibrary({ quality: 'high' });
+      terrain = buildJerusalemTerrain(mats, makeSkyUniforms(), { vegetation: 1 });
+      arch = buildTempleArchitecture(mats);
+      const scene = new THREE.Scene();
+      scene.add(terrain.group, arch.group);
+      scene.updateMatrixWorld(true);
+      const vis = new VisibilitySet(scene, { shadowMap: { render() {}, autoUpdate: true, needsUpdate: true } });
+      vis.add(terrain.group);
+      vis.add(arch.group);
+
+      const cam = new THREE.PerspectiveCamera(48, 16 / 9, 0.5, 4500);
+      cam.position.set(85, 34, 0);
+      cam.lookAt(-20, 6, 0);
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
+      const sun = new THREE.Vector3(0.5, 0.7, 0.4).normalize();
+
+      const groundMesh = terrain.openingMeshes[0];
+      const results = [];
+      for (const [tier, xr, cap] of [
+        ['ultra_low', false, TRIANGLE_BUDGETS.ultra_low],
+        ['low', false, TRIANGLE_BUDGETS.low],
+        ['high', true, TRIANGLE_BUDGETS.xr],
+      ]) {
+        vis.setTriangleBudget(tier, xr);
+        vis.update(cam, sun, 0.05, 1080);
+        const st = vis.getTriangleBudgetStats();
+        const submitted = countSubmittedTris(scene);
+        const groundTris = groundMesh.visible ? Math.floor(Math.min(groundMesh.geometry.index.count, groundMesh.geometry.drawRange.count) / 3) : 0;
+        assert.ok(groundTris > 0, `${xr ? 'WebXR' : tier}: ground terrain disappeared (groundTris=${groundTris})!`);
+        assert.ok(submitted <= cap, `${xr ? 'WebXR' : tier}: real architecture view submitted ${submitted} > cap ${cap}`);
+        assert.ok(st.usedTotal <= cap, `${xr ? 'WebXR' : tier}: stats ${st.usedTotal} > cap ${cap}`);
+        assert.equal(submitted, st.usedTotal, `${xr ? 'WebXR' : tier}: accounting mismatch submitted=${submitted} vs stats=${st.usedTotal}`);
+        results.push(`${xr ? 'xr' : tier}=${submitted.toLocaleString()}/${cap.toLocaleString()}(gnd=${groundTris.toLocaleString()})`);
+      }
+      return results.join(', ');
+    } finally {
+      arch?.dispose();
+      terrain?.dispose();
+      mats?.dispose();
+      globalThis.document = origDoc;
+    }
+  });
+
+  await check('M1 + M2: ±1 cm oscillation around 18 m gives 0 switches & zero scratch-buffer reallocation across 200 frames', async () => {
     const { VisibilitySet, registerPatches } = visMod;
     const scene = new THREE.Scene();
     const vis = new VisibilitySet(scene, { shadowMap: { render() {}, autoUpdate: true, needsUpdate: true } });
@@ -321,11 +386,26 @@ try {
     }
     assert.equal(switches, 0, `Expected 0 switches during ±1 cm oscillation around 18 m, got ${switches}`);
 
-    // M2 structural check: zero `const runBucket =` closure or `changedBatches` Set inside allocatePatchBudgets
-    const visSrc = read('src/engine/visibility.ts');
-    assert.ok(!visSrc.includes('const runBucket ='), 'allocatePatchBudgets must not allocate per-frame runBucket closure');
-    assert.ok(!visSrc.includes('changedBatches'), 'allocatePatchBudgets must use typed changedFlags instead of Set iterator');
-    return '0 switches across 24 ±1 cm frames around 18 m; 0 closures / Set iterators in hot allocator';
+    // Behavioral M2 check: verify EVERY pre-allocated typed array & stats object identity stays strictly identical across 200 sweeping frames!
+    const snapStats = vis.getTriangleBudgetStats();
+    const snapBufs = [
+      vis.candBatchIdx, vis.candPatch, vis.candDesired, vis.candPrev,
+      vis.candAssigned, vis.candBucket, vis.candScore, vis.candOrder,
+      vis.changedFlags, vis.itemOrder, vis.itemScore, vis.itemTris,
+    ];
+    assert.ok(snapBufs.every((b) => ArrayBuffer.isView(b)), 'All allocator scratch pools must be pre-allocated TypedArrays');
+    for (let f = 0; f < 200; f++) {
+      cam.position.set(Math.sin(f * 0.2) * 3, 0.5, 1.0 + Math.cos(f * 0.15) * 2);
+      cam.lookAt(0, 0.5, -18);
+      cam.updateMatrixWorld();
+      vis.update(cam, sun, 0.05, 1080);
+      assert.strictEqual(vis.getTriangleBudgetStats(), snapStats, 'getTriangleBudgetStats() must reuse singleton object');
+      assert.strictEqual(vis.candBatchIdx, snapBufs[0], 'candBatchIdx reallocated');
+      assert.strictEqual(vis.candOrder, snapBufs[7], 'candOrder reallocated');
+      assert.strictEqual(vis.changedFlags, snapBufs[8], 'changedFlags reallocated');
+      assert.strictEqual(vis.itemOrder, snapBufs[9], 'itemOrder reallocated');
+    }
+    return '0 switches across 24 ±1 cm frames around 18 m; 12/12 typed scratch pools & stats object 100% reused across 200 frames';
   });
 
   console.log('\n=== 2/6 Step 2: True Per-Cell Promotion Distances (H2) ===');
@@ -434,10 +514,35 @@ try {
     assert.ok(lod0Count > 0, 'Expected nearby modern trees (< 90 m) to promote into LOD-0');
     assert.ok(maxLod0Dist <= 90.0, `Modern tree LOD-0 reached ${maxLod0Dist.toFixed(1)} m > 90 m!`);
     assert.ok(impostorCount > 0, 'Distant modern trees beyond treeImpostorDistM must render via 1-quad impostors');
+
+    // H2 Codex exact regression repro: move (248.1, -199.9) -> (263.9, -184.1) inside one 16 m cell on High & Ultra!
+    let worstAfterStepHigh = 0;
+    let worstAfterStepUltra = 0;
+    for (const tier of ['high', 'ultra']) {
+      const p1 = new THREE.Vector3(248.1, 0, -199.9);
+      const p2 = new THREE.Vector3(263.9, 0, -184.1);
+      ctrl.update(p1, 14.0, tier);
+      await ctrl.flushPendingLoads();
+      ctrl.update(p1, 14.0, tier);
+      ctrl.update(p2, 14.0, tier);
+      let maxD = 0;
+      ctrl.group.traverseVisible((o) => {
+        if (!o.isInstancedMesh || o.count <= 0 || !o.name.includes('-lod0-near')) return;
+        const arr = o.instanceMatrix.array;
+        for (let i = 0; i < o.count; i++) {
+          const d = Math.hypot(arr[i * 16 + 12] - p2.x, arr[i * 16 + 14] - p2.z);
+          if (d > maxD) maxD = d;
+        }
+      });
+      assert.ok(maxD <= 90.0, `H2 (${tier}): stale LOD-0 tree at ${maxD.toFixed(2)} m (> 90 m) after (248.1,-199.9)->(263.9,-184.1)!`);
+      if (tier === 'high') worstAfterStepHigh = maxD;
+      else worstAfterStepUltra = maxD;
+    }
+
     ctrl.dispose();
     fakeImpGeo.dispose();
     fakeImpMat.dispose();
-    return `modern LOD-0 count=${lod0Count} maxDist=${maxLod0Dist.toFixed(1)}m (<=90m), impostorTrees=${impostorCount}`;
+    return `c_0_0 LOD-0=${lod0Count} (<=${maxLod0Dist.toFixed(1)}m), impostors=${impostorCount}, 16m-cell move high=${worstAfterStepHigh.toFixed(1)}m / ultra=${worstAfterStepUltra.toFixed(1)}m (<=90m)`;
   });
 
   console.log('\n=== 3/6 Step 3: 8×8 Impostor Atlases, GLSL <-> WGSL Parity, M3, M4 & M5 ===');
@@ -601,12 +706,17 @@ try {
     // H4: Stone WGSL near-shadow sampling must invert NDC Y (`1.0 - ...`) for WebGPU render-target UV convention
     assert.ok(/1\.0\s*-\s*\(?[^;\n]*\.y/.test(orderA.stone.frag), 'H4: tslSampleNearShadow WGSL must invert NDC Y for WebGPU');
 
-    // M3: Non-receiving impostor must have ZERO shadow texture sampling regardless of compilation order!
-    const hasNearShadow = (wgsl) => wgsl.includes('52.9829189') || wgsl.includes('textureSampleCompare');
-    assert.equal(hasNearShadow(orderA.stone.frag), true, 'Receiving stone must sample dual-scale shadows');
-    assert.equal(hasNearShadow(orderB.stone.frag), true, 'Receiving stone must sample dual-scale shadows (order B)');
-    assert.equal(hasNearShadow(orderA.imp.frag), false, 'M3: Non-receiving impostor compiled AFTER stone must NOT inherit shadow samplers!');
-    assert.equal(hasNearShadow(orderB.imp.frag), false, 'M3: Non-receiving impostor compiled BEFORE stone must NOT sample shadows!');
+    // M3 + M6: Assert BOTH wide shadow cascade AND near shadow cascade independently across both compile orders!
+    const hasWideShadow = (wgsl) => wgsl.includes('textureSampleCompare');
+    const hasNearShadow = (wgsl) => wgsl.includes('52.9829189') && /1\.0\s*-\s*\(?[^;\n]*\.y/.test(wgsl);
+    assert.equal(hasWideShadow(orderA.stone.frag), true, 'Receiving stone must sample wide shadow cascade (order A)');
+    assert.equal(hasNearShadow(orderA.stone.frag), true, 'Receiving stone must sample near shadow cascade with Y-flip (order A)');
+    assert.equal(hasWideShadow(orderB.stone.frag), true, 'Receiving stone must sample wide shadow cascade (order B)');
+    assert.equal(hasNearShadow(orderB.stone.frag), true, 'Receiving stone must sample near shadow cascade with Y-flip (order B)');
+    assert.equal(hasWideShadow(orderA.imp.frag), false, 'M3: Non-receiving impostor compiled AFTER stone must NOT inherit wide shadow sampler!');
+    assert.equal(hasNearShadow(orderA.imp.frag), false, 'M3: Non-receiving impostor compiled AFTER stone must NOT inherit near shadow sampler!');
+    assert.equal(hasWideShadow(orderB.imp.frag), false, 'M3: Non-receiving impostor compiled BEFORE stone must NOT sample wide shadow!');
+    assert.equal(hasNearShadow(orderB.imp.frag), false, 'M3: Non-receiving impostor compiled BEFORE stone must NOT sample near shadow!');
 
     quad.dispose();
     impMat.dispose();

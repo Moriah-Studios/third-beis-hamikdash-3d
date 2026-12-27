@@ -500,8 +500,9 @@ export function renderedTerrainHeightAt(x: number, z: number, coarse = false): n
   return terrainHeightAt(x, z);
 }
 
-/** Exact min/max terrain elevation across continuous, fine/coarse polar (incl. road-graded perimeter), and outer skirt triangles. */
-export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; max: number } {
+const _terrainMinMaxScratch = { min: 0, max: 0 };
+
+function renderedTerrainMinMaxInto(x: number, z: number, out: { min: number; max: number }): { min: number; max: number } {
   const cont = terrainHeightAt(x, z);
   const mFine = mainTerrainTriHeightAt(x, z, false);
   const mCoarse = mainTerrainTriHeightAt(x, z, true);
@@ -534,7 +535,15 @@ export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; ma
       if (sCoarse > max) max = sCoarse;
     }
   }
-  return { min, max };
+  out.min = min;
+  out.max = max;
+  return out;
+}
+
+/** Exact min/max terrain elevation across continuous, fine/coarse polar (incl. road-graded perimeter), and outer skirt triangles. */
+export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; max: number } {
+  const r = renderedTerrainMinMaxInto(x, z, _terrainMinMaxScratch);
+  return { min: r.min, max: r.max };
 }
 
 // ---------------------------------------------------------------------------
@@ -1842,7 +1851,7 @@ function createJmchDecodeJob(
 
         scanOff += recLen;
         scanB++;
-        if (timed && (scanB & 31) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && (scanB & 7) === 0 && performance.now() >= deadlineMs) return false;
       }
       stage = 1;
     }
@@ -1915,7 +1924,7 @@ function createJmchDecodeJob(
 
         scanOff += recLen;
         scanR++;
-        if (timed && (scanR & 3) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && performance.now() >= deadlineMs) return false;
       }
 
       treesStartOff = scanOff;
@@ -2008,7 +2017,7 @@ function createJmchDecodeJob(
           ringX[i] = wx;
           ringZ[i] = wz;
           tmpRing.push([wx, wz]);
-          const mm = renderedTerrainMinMaxAt(wx, wz);
+          const mm = renderedTerrainMinMaxInto(wx, wz, _terrainMinMaxScratch);
           if (mm.min < minRenderedY) minRenderedY = mm.min;
           if (mm.max > maxRenderedY) maxRenderedY = mm.max;
           if (wx >= -295 && wx <= -140 && wz >= 70 && wz <= 275) nearKotelDepression = true;
@@ -2026,7 +2035,7 @@ function createJmchDecodeJob(
           const samples = Math.max(2, Math.min(nearOldCity ? 8 : 4, Math.ceil(edgeLen / maxEdgeStep)));
           for (let s = 1; s < samples; s++) {
             const t = s / samples;
-            const mm = renderedTerrainMinMaxAt(ax + (bx - ax) * t, az + (bz - az) * t);
+            const mm = renderedTerrainMinMaxInto(ax + (bx - ax) * t, az + (bz - az) * t, _terrainMinMaxScratch);
             if (mm.min < minRenderedY) minRenderedY = mm.min;
             if (mm.max > maxRenderedY) maxRenderedY = mm.max;
           }
@@ -2220,7 +2229,7 @@ function createJmchDecodeJob(
         }
 
         emitB++;
-        if (timed && (emitB & 3) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && performance.now() >= deadlineMs) return false;
       }
       stage = 3;
     }
@@ -2424,6 +2433,7 @@ function createJmchDecodeJob(
         bufferBytes,
       };
       stage = 6;
+      if (timed && performance.now() >= deadlineMs) return false;
     }
 
     return stage === 6;
@@ -3453,8 +3463,8 @@ export function createModernJerusalemFull(
   let treeBudgetDirty = false;
   let lastScheduleCellX = Number.NaN;
   let lastScheduleCellZ = Number.NaN;
-  let lastTreeCellX = Number.NaN;
-  let lastTreeCellZ = Number.NaN;
+  let lastTreeCamX = Number.NaN;
+  let lastTreeCamZ = Number.NaN;
   let lastScheduleQuality: QualityPreset | null = null;
   let lastScheduleSacredVersion = -1;
   const lastCamPos = new THREE.Vector3(-59.52, 80, 0);
@@ -3514,6 +3524,9 @@ export function createModernJerusalemFull(
   syncOuterSkirtVisibility();
 
   const TREE_SUBCELL_M = 30;
+  let treeNextScratch = new Int32Array(256);
+  const cHeadScratch = new Map<number, number>();
+  const oHeadScratch = new Map<number, number>();
   const buildChunkTreePatches = (
     entry: ModernChunkManifestEntry,
     treeRecords: Float32Array,
@@ -3538,30 +3551,33 @@ export function createModernJerusalemFull(
         cypressTotal: 0, oliveTotal: 0,
       };
     }
-    const cBuckets = new Map<number, number[]>();
-    const oBuckets = new Map<number, number[]>();
+    if (treeNextScratch.length < treeCount) {
+      treeNextScratch = new Int32Array(Math.max(treeCount, treeNextScratch.length * 2));
+    }
+    cHeadScratch.clear();
+    oHeadScratch.clear();
     let cypressCount = 0;
     let oliveCount = 0;
-    for (let i = 0; i < treeCount; i++) {
+    for (let i = treeCount - 1; i >= 0; i--) {
       const base = i * 5;
       const key = ((Math.floor(treeRecords[base]! / TREE_SUBCELL_M) + 2048) << 12) | ((Math.floor(treeRecords[base + 2]! / TREE_SUBCELL_M) + 2048) & 0xfff);
       if ((treeRecords[base + 4]! & 1) === 0) {
         cypressCount++;
-        let list = cBuckets.get(key);
-        if (!list) { list = []; cBuckets.set(key, list); }
-        list.push(i);
+        const prev = cHeadScratch.get(key);
+        treeNextScratch[i] = prev === undefined ? -1 : prev;
+        cHeadScratch.set(key, i);
       } else {
         oliveCount++;
-        let list = oBuckets.get(key);
-        if (!list) { list = []; oBuckets.set(key, list); }
-        list.push(i);
+        const prev = oHeadScratch.get(key);
+        treeNextScratch[i] = prev === undefined ? -1 : prev;
+        oHeadScratch.set(key, i);
       }
     }
 
     const packSpecies = (
       name: string,
       geo: THREE.BufferGeometry,
-      buckets: Map<number, number[]>,
+      heads: Map<number, number>,
       total: number,
       isOlive: boolean,
     ): { mesh: THREE.InstancedMesh | null; cells: TreeSubCell[] } => {
@@ -3577,11 +3593,11 @@ export function createModernJerusalemFull(
       const cells: TreeSubCell[] = [];
       const wholeBox = new THREE.Box3();
       let cursor = 0;
-      for (const indices of buckets.values()) {
+      for (const headIdx of heads.values()) {
         const start = cursor;
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        for (let k = 0; k < indices.length; k++) {
-          const base = indices[k]! * 5;
+        for (let idx = headIdx; idx !== -1; idx = treeNextScratch[idx]!) {
+          const base = idx * 5;
           const x = treeRecords[base]!;
           const y = treeRecords[base + 1]!;
           const z = treeRecords[base + 2]!;
@@ -3624,8 +3640,8 @@ export function createModernJerusalemFull(
       return { mesh: im, cells };
     };
 
-    const cy = packSpecies(`${entry.id}-trees-cypress`, cypressLod1Geo, cBuckets, cypressCount, false);
-    const ol = packSpecies(`${entry.id}-trees-olive`, oliveLod1Geo, oBuckets, oliveCount, true);
+    const cy = packSpecies(`${entry.id}-trees-cypress`, cypressLod1Geo, cHeadScratch, cypressCount, false);
+    const ol = packSpecies(`${entry.id}-trees-olive`, oliveLod1Geo, oHeadScratch, oliveCount, true);
     return {
       cypressMesh: cy.mesh, oliveMesh: ol.mesh,
       cypressMats: null, cypressCols: null, cypressCells: cy.cells,
@@ -3644,6 +3660,8 @@ export function createModernJerusalemFull(
     const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
     const camX = lastCamPos.x;
     const camZ = lastCamPos.z;
+    lastTreeCamX = camX;
+    lastTreeCamZ = camZ;
 
     sortedLoaded.length = 0;
     let totalAvail = 0;
@@ -3696,6 +3714,8 @@ export function createModernJerusalemFull(
     };
 
     const nearCutoff = budget.treeLod0DistM;
+    // Pad sub-cell promotion cutoff by the 2.5 m continuous re-sync threshold so no promoted tree can ever exceed nearCutoff.
+    const effectiveNearCutoff = nearCutoff > 0 ? Math.max(0, nearCutoff - 2.5) : 0;
     const impCutoff = budget.treeImpostorDistM;
     const maxTransitionDist = Math.max(nearCutoff, impCutoff) + 60;
 
@@ -3789,7 +3809,7 @@ export function createModernJerusalemFull(
           const take = Math.min(cell.count, left);
           left -= take;
           const cellDist = Math.hypot(cell.cx - camX, cell.cz - camZ);
-          const fitsNearLod0 = nearCutoff > 0 && cellDist + cell.halfDiag <= nearCutoff;
+          const fitsNearLod0 = effectiveNearCutoff > 0 && cellDist + cell.halfDiag <= effectiveNearCutoff;
           if (fitsNearLod0 && ((!isOlive && nearCCount + take <= NEAR_LOD0_CAP) || (isOlive && nearOCount + take <= NEAR_LOD0_CAP))) {
             const dstM = isOlive ? nearOMats : nearCMats;
             const dstC = isOlive ? nearOCols : nearCCols;
@@ -4404,9 +4424,9 @@ export function createModernJerusalemFull(
     const retryDue = earliestRetryAt !== Infinity && now >= earliestRetryAt;
     const cellX = Math.round(cameraWorldPos.x / 64);
     const cellZ = Math.round(cameraWorldPos.z / 64);
-    const tCellX = Math.round(cameraWorldPos.x / 16);
-    const tCellZ = Math.round(cameraWorldPos.z / 16);
-    const treeCellMoved = tCellX !== lastTreeCellX || tCellZ !== lastTreeCellZ;
+    const dxTree = cameraWorldPos.x - lastTreeCamX;
+    const dzTree = cameraWorldPos.z - lastTreeCamZ;
+    const treeCamMoved = !(dxTree * dxTree + dzTree * dzTree < 2.5 * 2.5);
     if (
       !force &&
       !retryDue &&
@@ -4416,19 +4436,13 @@ export function createModernJerusalemFull(
       activeSacredVersion === lastScheduleSacredVersion &&
       !treeBudgetDirty
     ) {
-      if (treeCellMoved) {
-        lastTreeCellX = tCellX;
-        lastTreeCellZ = tCellZ;
-        syncTreeBudgetsAndLods();
-      }
+      if (treeCamMoved) syncTreeBudgetsAndLods();
       return;
     }
     const qualityChanged = quality !== lastScheduleQuality;
-    const cellChanged = cellX !== lastScheduleCellX || cellZ !== lastScheduleCellZ || treeCellMoved;
+    const cellChanged = cellX !== lastScheduleCellX || cellZ !== lastScheduleCellZ || treeCamMoved;
     lastScheduleCellX = cellX;
     lastScheduleCellZ = cellZ;
-    lastTreeCellX = tCellX;
-    lastTreeCellZ = tCellZ;
     lastScheduleQuality = quality;
     lastScheduleSacredVersion = activeSacredVersion;
 

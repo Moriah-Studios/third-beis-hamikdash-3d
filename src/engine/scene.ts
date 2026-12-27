@@ -1777,6 +1777,86 @@ function cutSpringPortal(positions: Float32Array, layers: readonly Uint32Array[]
 
 /** `terrainSample` at each corner of the polar grid, kept once read: the trees ask for the same corners many times. */
 const gridCorners: number[] = [];
+const gridCornersByGrade = new WeakMap<ReturnType<typeof modernPerimeter>, number[]>();
+const POLAR_R_TABLE = Float64Array.from(
+  { length: TERRAIN_RINGS + 1 },
+  (_, r) => TERRAIN_INNER * Math.pow(TERRAIN_RADIUS / TERRAIN_INNER, r / TERRAIN_RINGS),
+);
+const POLAR_COS_TABLE = Float64Array.from(
+  { length: TERRAIN_AROUND },
+  (_, a) => Math.cos((a / TERRAIN_AROUND) * Math.PI * 2),
+);
+const POLAR_SIN_TABLE = Float64Array.from(
+  { length: TERRAIN_AROUND },
+  (_, a) => Math.sin((a / TERRAIN_AROUND) * Math.PI * 2),
+);
+type MutableGridPoint = [number, number, number, number, number];
+const _pgV00: MutableGridPoint = [0, 0, 0, 0, 0];
+const _pgV01: MutableGridPoint = [0, 0, 0, 0, 0];
+const _pgV10: MutableGridPoint = [0, 0, 0, 0, 0];
+const _pgV11: MutableGridPoint = [0, 0, 0, 0, 0];
+
+function fillPolarCorner(
+  out: MutableGridPoint,
+  r: number,
+  a: number,
+  grade: ReturnType<typeof modernPerimeter> | undefined,
+  gradeCache: number[],
+): GridPoint {
+  const rr = POLAR_R_TABLE[r]!;
+  const px = POLAR_COS_TABLE[a]! * rr;
+  const pz = POLAR_SIN_TABLE[a]! * rr;
+  const key = r * TERRAIN_AROUND + a;
+  let y = gradeCache[key];
+  if (y === undefined) {
+    const base = gridCorners[key] ??= terrainSample(px, pz);
+    y = gradeCache[key] = grade ? applyRoadGrade(grade, px, pz, base) : base;
+  }
+  out[0] = px;
+  out[1] = y;
+  out[2] = pz;
+  out[3] = r;
+  out[4] = a;
+  return out;
+}
+
+function evalPolarTriY(
+  x: number,
+  z: number,
+  a: GridPoint,
+  b: GridPoint,
+  c: GridPoint,
+  stride: number,
+  a0: number,
+): number | null {
+  const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+  if (Math.abs(det) < 1e-9) return null;
+  const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+  const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+  const w = 1 - u - v;
+  if (u < -1e-4 || v < -1e-4 || w < -1e-4) return null;
+  const { ring0, ring1, a0: fine0, a1: fine1, parts, coarseParts } = FINE_SLOPE;
+  const rMin = a[3] < c[3] ? a[3] : c[3];
+  if (!(rMin >= ring0 && rMin < ring1 && a0 >= fine0 && a0 < fine1)) {
+    return u * a[1] + v * b[1] + w * c[1];
+  }
+  // The small triangle of `fineSlopeSplit` that holds the point.
+  const n = stride === 1 ? parts : coarseParts;
+  const i = THREE.MathUtils.clamp(Math.floor(u * n), 0, n - 1);
+  const j = THREE.MathUtils.clamp(Math.floor(v * n), 0, n - 1);
+  const fu = u * n - i;
+  const fv = v * n - j;
+  if (fu + fv <= 1 || i + j >= n - 1) {
+    const y00 = fineSlopePoint(a, b, c, i / n, j / n, (n - i - j) / n)[1];
+    const y10 = fineSlopePoint(a, b, c, (i + 1) / n, j / n, (n - i - 1 - j) / n)[1];
+    const y01 = fineSlopePoint(a, b, c, i / n, (j + 1) / n, (n - i - j - 1) / n)[1];
+    return y00 * (1 - fu - fv) + y10 * fu + y01 * fv;
+  }
+  const y11 = fineSlopePoint(a, b, c, (i + 1) / n, (j + 1) / n, (n - i - j - 2) / n)[1];
+  const y10 = fineSlopePoint(a, b, c, (i + 1) / n, j / n, (n - i - 1 - j) / n)[1];
+  const y01 = fineSlopePoint(a, b, c, i / n, (j + 1) / n, (n - i - j - 1) / n)[1];
+  return y11 * (fu + fv - 1) + y10 * (1 - fv) + y01 * (1 - fu);
+}
 
 function polarGridHeight(
   grade: ReturnType<typeof modernPerimeter> | undefined,
@@ -1794,38 +1874,32 @@ function polarGridHeight(
   const ring = Math.min(TERRAIN_RINGS - stride, Math.floor(rf / stride) * stride);
   const a0 = (Math.floor(af / stride) * stride) % TERRAIN_AROUND;
   const a1 = (a0 + stride) % TERRAIN_AROUND;
-  const pt = (r: number, a: number): GridPoint => {
-    const rr = TERRAIN_INNER * Math.pow(TERRAIN_RADIUS / TERRAIN_INNER, r / TERRAIN_RINGS);
-    const aa = (a / TERRAIN_AROUND) * Math.PI * 2;
-    const px = Math.cos(aa) * rr;
-    const pz = Math.sin(aa) * rr;
-    return [px, applyRoadGrade(grade, px, pz, gridCorners[r * TERRAIN_AROUND + a] ??= terrainSample(px, pz)), pz, r, a];
-  };
+  let gradeCache = gridCorners;
+  if (grade) {
+    let cached = gridCornersByGrade.get(grade);
+    if (!cached) {
+      cached = [];
+      gridCornersByGrade.set(grade, cached);
+    }
+    gradeCache = cached;
+  }
   // Matches the exact triangle split in buildJerusalemTerrain: (i0, i1, i2) and (i1, i3, i2) for both fine (1) and coarse (2) LODs.
-  const { ring0, ring1, a0: fine0, a1: fine1, parts, coarseParts } = FINE_SLOPE;
-  const fine = (r: number) => r >= ring0 && r < ring1 && a0 >= fine0 && a0 < fine1;
-  const triY = (a: GridPoint, b: GridPoint, c: GridPoint): number | null => {
-    const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
-    if (Math.abs(det) < 1e-9) return null;
-    const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
-    const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
-    const w = 1 - u - v;
-    if (u < -1e-4 || v < -1e-4 || w < -1e-4) return null;
-    if (!fine(Math.min(a[3], c[3]))) return u * a[1] + v * b[1] + w * c[1];
-    // The small triangle of `fineSlopeSplit` that holds the point.
-    const n = stride === 1 ? parts : coarseParts;
-    const [i, j] = [THREE.MathUtils.clamp(Math.floor(u * n), 0, n - 1), THREE.MathUtils.clamp(Math.floor(v * n), 0, n - 1)];
-    const [fu, fv] = [u * n - i, v * n - j];
-    const at = (iu: number, iv: number) => fineSlopePoint(a, b, c, iu / n, iv / n, (n - iu - iv) / n)[1];
-    if (fu + fv <= 1 || i + j >= n - 1) return at(i, j) * (1 - fu - fv) + at(i + 1, j) * fu + at(i, j + 1) * fv;
-    return at(i + 1, j + 1) * (fu + fv - 1) + at(i + 1, j) * (1 - fv) + at(i, j + 1) * (1 - fu);
-  };
-  const cellY = (r0: number): number | null => {
-    const v00 = pt(r0, a0), v01 = pt(r0, a1), v10 = pt(r0 + stride, a0), v11 = pt(r0 + stride, a1);
-    return triY(v00, v01, v10) ?? triY(v01, v11, v10);
-  };
+  fillPolarCorner(_pgV00, ring, a0, grade, gradeCache);
+  fillPolarCorner(_pgV01, ring, a1, grade, gradeCache);
+  fillPolarCorner(_pgV10, ring + stride, a0, grade, gradeCache);
+  fillPolarCorner(_pgV11, ring + stride, a1, grade, gradeCache);
+  let y = evalPolarTriY(x, z, _pgV00, _pgV01, _pgV10, stride, a0)
+    ?? evalPolarTriY(x, z, _pgV01, _pgV11, _pgV10, stride, a0);
+  if (y === null && chords && ring + 2 * stride <= TERRAIN_RINGS) {
+    fillPolarCorner(_pgV00, ring + stride, a0, grade, gradeCache);
+    fillPolarCorner(_pgV01, ring + stride, a1, grade, gradeCache);
+    fillPolarCorner(_pgV10, ring + 2 * stride, a0, grade, gradeCache);
+    fillPolarCorner(_pgV11, ring + 2 * stride, a1, grade, gradeCache);
+    y = evalPolarTriY(x, z, _pgV00, _pgV01, _pgV10, stride, a0)
+      ?? evalPolarTriY(x, z, _pgV01, _pgV11, _pgV10, stride, a0);
+  }
   // The rings are drawn as chords, up to 0.4 m inside of their circles. A point between the two lies in the next cell.
-  return poolRim(x, z, cellY(ring) ?? (chords && ring + 2 * stride <= TERRAIN_RINGS ? cellY(ring + stride) : null) ?? applyRoadGrade(grade, x, z));
+  return poolRim(x, z, y ?? applyRoadGrade(grade, x, z));
 }
 
 /** Ground height in metres including the active Modern Jerusalem perimeter road embankment and coarse stride-2 LOD envelope (or pass `aerial` explicitly). */
@@ -2747,6 +2821,7 @@ export function buildJerusalemTerrain(
   compactGround(new Int8Array(tiles.length));
   registerPatches(ground, tileBounds, [0], compactGround, {
     bucket: 0,
+    protected: true,
     levelTris: [1],
     patchCounts: groundPatchTris,
   });
