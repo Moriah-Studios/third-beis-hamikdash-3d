@@ -2569,11 +2569,13 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         lambWorldPos.z = THREE.MathUtils.lerp(lambWorldPos.z, goalZ, k);
         lambWorldPos.y = THREE.MathUtils.lerp(lambWorldPos.y, py, k);
       }
-      const hop = (walker.speed > 0.25 ? Math.abs(Math.sin(walker.stridePhase * 1.4)) * 0.08 : 0)
+      // The sculpted lamb walks on its own legs. Only the procedural one hops along.
+      const hop = (walker.speed > 0.25 && !animalMgr.isRigged(followerLamb) ? Math.abs(Math.sin(walker.stridePhase * 1.4)) * 0.08 : 0)
         + (lambHopBoost > 0 ? Math.abs(Math.sin(lambHopBoost * 9)) * 0.22 : 0);
       followerLamb.position.set(lambWorldPos.x, lambWorldPos.y + hop, lambWorldPos.z);
       followerLamb.rotation.y = walker.yaw + Math.PI;
     }
+    animalMgr.update(elapsed, safeDt);
 
     for (let idx = 0; idx < nodes.length; idx++) {
       const n = nodes[idx]!;

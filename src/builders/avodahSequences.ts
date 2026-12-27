@@ -39,7 +39,7 @@ import type { MaterialLibrary } from '../materials/textures';
 import { createSculptedAnimalManager, type SculptedAnimalAsset } from './sculptedAnimalLoader';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
-import { buildKorbanosStage, turnHeadWest } from './korbanosStage';
+import { buildKorbanosStage, HEAD_WEST, turnHeadWest } from './korbanosStage';
 import type { KorbanosStage } from './korbanosStage';
 import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
 import type { LivingCast } from './livingAvodah';
@@ -2458,6 +2458,18 @@ const animalAssetForName = (nm: string): SculptedAnimalAsset | null =>
         ? 'korban_lamb_sculpt'
         : null;
 
+/** How still a beast holds its head: the hands of its owner lie on the young bull (Yoma 3:8, 4:2), and people stand close to the goats. */
+const calmFor = (nm: string): number => (nm === 'par_kohen_gadol' ? 0.85 : nm.startsWith('seir_') ? 0.6 : 0);
+
+/**
+ * The ram of the Asham (Vayikra 5:15). Its stage stretches the frame of a lamb by [1.6, 1.43, 1.5] and turns the head to the west. The
+ * sculpt is a grown ram, so it undoes the stretch, and it is seated so that its poll lies below the hands of the owner.
+ */
+const ASHAM_RAM = 'korban_asham_ayil';
+const ASHAM_RAM_SEAT = {
+  asset: 'korban_ram_sculpt', scale: [1.094 / 1.6, 1.094 / 1.43, 1.094 / 1.5], position: [-0.028 / 1.6, 0, 0.049 / 1.5], headTurn: 1.2, calm: 0.85,
+} as const;
+
 const stripSculptedOverlays = (root: THREE.Object3D): void => {
   const drop: THREE.Object3D[] = [];
   root.traverse((o) => {
@@ -3169,7 +3181,7 @@ export function buildAvodahSequences(
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Group)) return;
       const asset = animalAssetForName(obj.name);
-      if (asset) bucket.push(animalMgr.register({ root: obj, asset }));
+      if (asset) bucket.push(animalMgr.register({ root: obj, asset, calm: calmFor(obj.name) }));
     });
   };
   let eastKevesh = false;
@@ -3465,25 +3477,31 @@ export function buildAvodahSequences(
     placeCloudForShift(cloudMaster, 'bayis_shlishi');
     return cloudMaster;
   };
-  /** The beasts whose heads are turned to the west for the Semichah, with the geometries of the bent necks. */
-  interface TurnedBeast { kind: 'bull' | 'lamb'; frame: THREE.Group; root: THREE.Group; sculpt: THREE.Object3D | null; bent: THREE.BufferGeometry[] }
-  const turnedBeasts: TurnedBeast[] = [];
-  /** The detailed sculpt of a beast comes later than the beast itself, with its head as it was modelled. Turn that head too, once. */
-  const turnSculptedHeads = (): void => {
-    for (const beast of turnedBeasts) {
-      const sculpt = beast.root.children.find((child) => child.name.startsWith('sculpted-animal-')) ?? null;
-      if (sculpt === beast.sculpt) continue;
-      for (const geometry of beast.bent) geometry.dispose();
-      beast.bent = sculpt ? turnHeadWest(beast.frame, sculpt, beast.kind) : [];
-      beast.sculpt = sculpt;
+  /** The new beasts of the Korbanos. Their stage still has to name them and to set their size. */
+  const newBeasts: Array<{ kind: 'bull' | 'lamb'; root: THREE.Group; frame: THREE.Group | null }> = [];
+  /** Give the new beasts their sculpts. The bones of a sculpt turn its head to the west by the angle of `HEAD_WEST`. */
+  const adoptNewBeasts = (): void => {
+    for (const { kind, root, frame } of newBeasts) {
+      if (frame?.name === ASHAM_RAM) {
+        // The stage winds horns of its own around the ears of the lamb. The sculpted ram has horns.
+        const replaces = (): THREE.Object3D[] => (frame.parent?.children ?? []).filter((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.name === 'etzem');
+        korbanAnimalUnregs.push(animalMgr.register({ root, ...ASHAM_RAM_SEAT, replaces }));
+        continue;
+      }
+      // The lamb is mirrored (see `korbanBeast`), so for its bones west is on the other side.
+      const headTurn = !frame ? 0 : kind === 'bull' ? HEAD_WEST.bull.turn : -HEAD_WEST.lamb.turn;
+      korbanAnimalUnregs.push(animalMgr.register({ root, asset: kind === 'bull' ? 'korban_bull_sculpt' : 'korban_lamb_sculpt', headTurn, calm: frame ? 0.85 : 0 }));
     }
+    newBeasts.length = 0;
   };
   const korbanBeast = (kind: 'bull' | 'lamb', headWest: boolean): THREE.Group => {
     const root = kind === 'bull'
       ? sculptBeast('korban_olah_bull', YOUNG_BULL, beastMaterials, 17)
       : sculptBeast('korban_lamb', LAMB, beastMaterials, 33);
-    registerAnimalsIn(root, korbanAnimalUnregs);
-    if (!headWest) return root;
+    if (!headWest) {
+      newBeasts.push({ kind, root, frame: null });
+      return root;
+    }
     const frame = new THREE.Group();
     frame.name = `${root.name}: head to the west`;
     // The lamb looks a little to its left at rest. Mirrored, it looks a little to the west, and its neck bends less.
@@ -3494,7 +3512,7 @@ export function buildAvodahSequences(
     // The bent geometries of the beast itself are freed with it, by the stage.
     turnHeadWest(frame, root, kind);
     for (const geometry of straight) geometry.dispose();
-    turnedBeasts.push({ kind, frame, root, sculpt: null, bent: [] });
+    newBeasts.push({ kind, root, frame });
     return frame;
   };
   /** The animals of Seder HaKorbanos: new ones each time, which the stage frees with its rite. */
@@ -3504,8 +3522,7 @@ export function buildAvodahSequences(
     onClear: () => {
       for (const unreg of korbanAnimalUnregs) unreg();
       korbanAnimalUnregs.length = 0;
-      for (const { bent } of turnedBeasts) for (const geometry of bent) geometry.dispose();
-      turnedBeasts.length = 0;
+      newBeasts.length = 0;
     },
   };
   const thirdRites = ritesOf('bayis_shlishi', group);
@@ -3772,13 +3789,14 @@ export function buildAvodahSequences(
     const goats = scene.goats;
     if (thread?.group.visible) thread.update(elapsed);
     if (cloud?.group.visible) cloud.update(elapsed);
-    if (korban?.group.visible) {
-      turnSculptedHeads();
-      korban.update(elapsed);
+    if (korban?.group.visible) korban.update(elapsed);
+    // A calm breath, at most a few millimetres. A sculpt with bones breathes by itself.
+    if (bull?.visible) bull.scale.x = animalMgr.isRigged(bull) ? 1 : 1 + 0.008 * Math.sin(elapsed * 1.5);
+    if (goats?.visible) for (let i = 0; i < goats.children.length; i++) {
+      const goat = goats.children[i]!;
+      goat.scale.x = animalMgr.isRigged(goat) ? 1 : 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
     }
-    // A calm breath, at most a few millimetres.
-    if (bull?.visible) bull.scale.x = 1 + 0.008 * Math.sin(elapsed * 1.5);
-    if (goats?.visible) for (let i = 0; i < goats.children.length; i++) goats.children[i]!.scale.x = 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
+    animalMgr.update(elapsed);
   };
 
   const update = (elapsed: number): void => {
@@ -3802,6 +3820,7 @@ export function buildAvodahSequences(
     const host = era === 'bayis_shlishi' ? group : eraGroup;
     if (korban.group.parent !== host) host.add(korban.group);
     korban.apply(state, era, realismMode);
+    adoptNewBeasts();
     korban.update(last);
     korban.group.updateMatrixWorld(true);
   };

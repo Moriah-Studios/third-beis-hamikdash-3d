@@ -12,12 +12,14 @@
  *   5. Extra-mural Rural Poultry Farmstead (strictly outside the western walls)
  *   6. Olei Regel Pilgrim Hospitality Courtyards (free festival guest courts inside the walls)
  */
+import * as THREE from 'three';
 import type { TempleEraId } from '../data/eras';
 import { TEN_GEZEIROS_SITES, type GezeirahSiteSpec } from '../data/tenGezeiros';
 import {
   CellSolids, CityExpansion, Solids, TINT, seatOn,
   type CityMaterials, type Ground, type Rgb,
 } from './cityErasKit';
+import type { SculptedAnimalManager } from './sculptedAnimalLoader';
 
 const SOURCE_INFO = { source: 'ten_laws_jerusalem', layer: 'estimated', tier: 1 } as const;
 const DETAIL_INFO = { source: 'ten_laws_jerusalem', layer: 'estimated', tier: 2 } as const;
@@ -390,6 +392,79 @@ function emitExtraMuralTombs(
   cells.emit(city, 'ten-gezeiros-outer-tombs', stone, DETAIL_INFO);
 }
 
+/** The sculpted birds come when the viewer is nearer than the first distance (m), and go when the viewer is farther than the second. */
+const POULTRY_NEAR_M = 70;
+const POULTRY_FAR_M = 110;
+/** The camera of the viewer sees farther than this (m). */
+const VIEWER_FAR_M = 1000;
+/** Place of each sculpted bird in the pen, the way it looks, and its size. */
+const SCULPTED_BIRDS: readonly (readonly [x: number, z: number, yaw: number, scale: number])[] = [
+  [2.9, -0.7, 2.7, 1], [1.1, 1.5, -0.9, 0.84], [3.9, 1.2, 0.8, 0.9], [-1.4, 1.7, 1.9, 0.8],
+];
+
+/**
+ * On high and ultra, sculpted birds that peck and look about take the place of the simple ones, once a viewer comes near. Nothing loads
+ * before that. The simple birds are the last triangles of `props`, from the index `birdsFrom`, and are not drawn while the sculpts stand.
+ */
+function keepSculptedPoultry(city: CityExpansion, props: THREE.Mesh, birdsFrom: number, x: number, y: number, z: number, yaw: number): void {
+  // Tier 3 shows on high and ultra only.
+  const yard = new THREE.Group();
+  yard.name = 'ten-gezeiros-outer-poultry-sculpts';
+  yard.position.set(x, y, z);
+  yard.rotation.y = yaw;
+  const birds = SCULPTED_BIRDS.map(([bx, bz, turn], i) => {
+    const bird = new THREE.Group();
+    bird.name = `tarnegol-${i}`;
+    bird.position.set(bx, 0, bz);
+    bird.rotation.y = turn;
+    yard.add(bird);
+    return bird;
+  });
+  city.group.children.find((tier) => tier.userData.cityTier === 3)!.add(yard);
+
+  let animals: SculptedAnimalManager | null = null;
+  let asked = false;
+  let gone = false;
+  let near = false;
+  let shown = false;
+  // A capture that must come out the same each time gets birds that stand still.
+  const still = typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1';
+  const eye = new THREE.Vector3();
+  const place = new THREE.Vector3();
+  props.onBeforeRender = (_renderer, _scene, camera) => {
+    // Only the eye of the viewer counts. The cameras of maps and of room probes are flat or see less far.
+    const lens = camera as THREE.PerspectiveCamera;
+    if (!lens.isPerspectiveCamera || lens.far < VIEWER_FAR_M) return;
+    const away = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(place.setFromMatrixPosition(yard.matrixWorld));
+    const wanted = yard.parent!.visible && away < (near ? POULTRY_FAR_M : POULTRY_NEAR_M);
+    if (wanted !== near) {
+      near = wanted;
+      animals?.setQuality(near ? 'high' : 'low');
+    }
+    if (near && !asked) {
+      asked = true;
+      void import('./sculptedAnimalLoader').then(({ createSculptedAnimalManager }) => {
+        if (gone) return;
+        animals = createSculptedAnimalManager();
+        birds.forEach((root, i) => animals!.register({ root, asset: 'city_rooster_sculpt', scale: SCULPTED_BIRDS[i]![3], mode: i === 1 ? 'idle' : 'peck' }));
+        animals.setQuality(near ? 'high' : 'low');
+      }).catch(() => undefined);
+    }
+    const ready = near && birds.every((bird) => animals?.isRigged(bird));
+    if (ready !== shown) {
+      shown = ready;
+      props.geometry.setDrawRange(0, ready ? birdsFrom : Infinity);
+      // Nothing in the city casts a shadow of the sun (see `mark` in cityErasKit.ts).
+      if (ready) yard.traverse((part) => { part.castShadow = false; });
+    }
+    if (!ready) return;
+    animals!.update(still ? 0 : performance.now() / 1000);
+    // The engine takes the city for static, so nobody else moves the bones.
+    yard.updateMatrixWorld(true);
+  };
+  city.own({ dispose: () => { gone = true; animals?.dispose(); animals = null; } });
+}
+
 /**
  * 5. Extra-mural Rural Poultry Farmstead ("אין מגדלין בה תרנגולין מפני הקדשים").
  * Strictly outside the western Hinnom city walls: low fieldstone pen, timber-roofed shelter,
@@ -429,6 +504,7 @@ function emitOuterPoultryFarmstead(
     [1.2, 1.4, false], [2.5, 1.9, true], [3.9, 1.1, false],
     [-1.4, 1.6, true], [-2.8, 2.2, false],
   ];
+  const birdsFrom = ps.triangles * 3;
   for (const [bx, bz, white] of birds) {
     const col = white ? PALETTE.henWhite : PALETTE.henOchre;
     // Grounded legs/feet seated cleanly at y = 0 on the stone yard floor (zero floating birds).
@@ -440,6 +516,8 @@ function emitOuterPoultryFarmstead(
 
   city.solid('ten-gezeiros-outer-poultry-stone', ms, stone, DETAIL_INFO);
   city.solid('ten-gezeiros-outer-poultry-props', ps, plain, DETAIL_INFO);
+  const props = city.group.getObjectByName('ten-gezeiros-outer-poultry-props') as THREE.Mesh;
+  keepSculptedPoultry(city, props, birdsFrom, site.x, seat.floor, site.z, site.yaw);
 }
 
 /**

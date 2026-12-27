@@ -89,9 +89,23 @@ const ASSET_TIER_SIMPLIFY = {
     lite: { ratio: 0.45, error: 0.012 },
   },
   korban_dove_sculpt: {
-    lite: { ratio: 0.65, error: 0.012 },
+    lite: { ratio: 0.72, error: 0.012 },
+  },
+  korban_ram_sculpt: {
+    lite: { ratio: 0.45, error: 0.012 },
+  },
+  city_rooster_sculpt: {
+    lite: { ratio: 0.66, error: 0.012 },
   },
 };
+/**
+ * WebP quality for the rigged animals. Their fleece, hair and feathers fill the whole normal map with fine noise, which lossless WebP
+ * cannot shrink: one map alone would pass the budget of a file (1.6 MB for hd, 450 KB for lite). Every other asset keeps lossless normals.
+ */
+const RIGGED_ANIMAL_TEXTURES = { lite: { colour: 92, normal: 94 }, hd: { colour: 90, normal: 88 } };
+const ASSET_TEXTURE_QUALITY = Object.fromEntries([
+  'korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt',
+].map((name) => [name, RIGGED_ANIMAL_TEXTURES]));
 
 /** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */
 const ARCHITECTURE_WORDS = new Set(`
@@ -272,9 +286,9 @@ async function createCompiler({ ratio, error }) {
   };
 
   /** Textures for the web: WebP, with exact normals. */
-  const webTextures = (resize) => [
-    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(?!normalTexture$).+$/, resize, quality: 88, effort: 60 }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^normalTexture$/, resize, lossless: true, effort: 60 }),
+  const webTextures = (resize, own) => [
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(?!normalTexture$).+$/, resize, quality: own?.colour ?? 88, effort: 60 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^normalTexture$/, resize, ...(own ? { quality: own.normal } : { lossless: true }), effort: 60 }),
   ];
   /** Textures for Unity and Godot: JPEG where there is no alpha, else PNG. Neither needs a glTF extension. */
   const coreTextures = (resize) => [
@@ -333,7 +347,7 @@ async function createCompiler({ ratio, error }) {
       await document.transform(
         // Locked borders keep the parts of a mesh that use different materials from coming apart.
         ...(applySimplify ? [simplify({ simplifier: MeshoptSimplifier, ratio: targetRatio, error: targetError, lockBorder: true }), clean()] : []),
-        ...(web ? webTextures(resize) : coreTextures(resize)),
+        ...(web ? webTextures(resize, ASSET_TEXTURE_QUALITY[assetName]?.[tier]) : coreTextures(resize)),
         ...(withMeshopt ? [meshopt({ encoder: MeshoptEncoder, level: 'medium' })] : []),
       );
       const after = triangles(document);
