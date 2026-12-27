@@ -12868,9 +12868,11 @@ async function checkStage3PbrAndRadiosity(vite) {
     ['judean_maquis_scrub_sculpt', 800, 1200],
     ['judean_olive_sculpt', 900, 1250],
     ['judean_cypress_sculpt', 650, 950],
+    ['judean_date_palm_sculpt', 1100, 1800],
     ['temple_palm_relief_sculpt', 2600, 6000],
     ['temple_golden_vine_cluster_sculpt', 3000, 5000],
     ['ritual_arba_minim_sculpt', 2600, 5500],
+    ['street_pilgrimage_props_sculpt', 1800, 3600],
     ['korban_lamb_sculpt', 7000, 15000],
     ['korban_bull_sculpt', 7000, 15000],
     ['korban_goat_sculpt', 7000, 15000],
@@ -12902,6 +12904,7 @@ async function checkStage3PbrAndRadiosity(vite) {
   }
   for (const nm of [
     'temple_golden_vine_cluster_sculpt', 'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt',
+    'judean_date_palm_sculpt', 'street_pilgrimage_props_sculpt',
     'korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt',
     'korban_dove_sculpt', 'city_rooster_sculpt',
     'hero_kohen_lavan_sculpt', 'hero_kohen_gadol_sculpt', 'hero_levi_sculpt',

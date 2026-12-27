@@ -3792,6 +3792,8 @@ export class CinematicFlythrough {
     stuckTimer: number;
     lastX: number;
     lastZ: number;
+    avoidSign?: 1 | -1;
+    bestDist?: number;
   } | null = null;
   private look: { id: number; x: number; y: number } | null = null;
   private stick: Stick = { side: 0, ahead: 0 };
@@ -5507,6 +5509,8 @@ export class CinematicFlythrough {
         } else {
           aw.index++;
           aw.stuckTimer = 0;
+          aw.bestDist = undefined;
+          aw.avoidSign = undefined;
         }
       } else {
         const desiredYaw = Math.atan2(-dxGoal, -dzGoal);
@@ -5521,24 +5525,69 @@ export class CinematicFlythrough {
         const beforeX = this.feet[0];
         const beforeZ = this.feet[2];
         for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, ux, uz);
-        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * this.ground.activeAmahMeters;
-        const progress = Math.hypot(this.feet[0] - aw.lastX, this.feet[2] - aw.lastZ);
-        if (progress < 0.08) {
-          aw.stuckTimer += dt;
-          if (aw.stuckTimer > 0.75) {
-            // Smoothly step past an obstacle or gate threshold to the next valid walkable spot toward the waypoint.
-            const leap = Math.min(distGoal, 4.5);
-            const nextSpot = this.ground.stand(this.feet[0] + (dxGoal / distGoal) * leap, this.feet[2] + (dzGoal / distGoal) * leap);
-            if (nextSpot) {
-              this.feet = nextSpot;
-              movedDist = leap * this.ground.activeAmahMeters;
+        const directMove = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ);
+        if (directMove < way * 0.55) {
+          // Collision-safe obstacle sidestep strictly via WalkGround.step() — never teleport through walls, Soreg, curtains, or props.
+          const gx = dxGoal / distGoal;
+          const gz = dzGoal / distGoal;
+          if (!aw.avoidSign) {
+            // L-shaped lookahead on both sides: sidestep around the obstacle, then test forward progress toward the goal.
+            let bestScore = -Infinity;
+            let bestSign: 1 | -1 = 1;
+            for (const s of [1, -1] as const) {
+              const px = -gz * s * 0.25;
+              const pz = gx * s * 0.25;
+              const fx = gx * 0.25;
+              const fz = gz * 0.25;
+              let probe: readonly [number, number, number] = [beforeX, this.feet[1], beforeZ];
+              for (let k = 0; k < 10; k++) probe = this.ground.step(probe, px, pz);
+              const sideClear = Math.hypot(probe[0] - beforeX, probe[2] - beforeZ);
+              for (let k = 0; k < 10; k++) probe = this.ground.step(probe, fx, fz);
+              const fwdGain = distGoal - Math.hypot(targetPt[0] - probe[0], targetPt[1] - probe[2]);
+              const score = fwdGain * 2 + sideClear * 0.5;
+              if (score > bestScore) { bestScore = score; bestSign = s; }
             }
-            aw.stuckTimer = 0;
+            aw.avoidSign = bestSign;
           }
-        } else {
+          const signs: readonly (1 | -1)[] = [aw.avoidSign, (aw.avoidSign === 1 ? -1 : 1)];
+          let bestFeet = this.feet;
+          let bestGain = directMove;
+          let chosenSign: 1 | -1 = aw.avoidSign;
+          for (const s of signs) {
+            for (const [ca, sa] of [[0.707, 0.707], [0.259, 0.966], [0, 1], [-0.259, 0.966]] as const) {
+              const sx = (gx * ca - gz * (s * sa)) * (way / steps);
+              const sz = (gx * (s * sa) + gz * ca) * (way / steps);
+              let probe: readonly [number, number, number] = [beforeX, this.feet[1], beforeZ];
+              for (let i = 0; i < steps; i++) probe = this.ground.step(probe, sx, sz);
+              const gain = Math.hypot(probe[0] - beforeX, probe[2] - beforeZ);
+              if (gain > bestGain + 0.01) {
+                bestGain = gain;
+                bestFeet = probe;
+                chosenSign = s;
+              }
+            }
+            if (bestGain > way * 0.55) break;
+          }
+          this.feet = bestFeet;
+          aw.avoidSign = chosenSign;
+        } else if (directMove >= way * 0.85) {
+          aw.avoidSign = undefined;
+        }
+        movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * this.ground.activeAmahMeters;
+        const newDistGoal = Math.hypot(targetPt[0] - this.feet[0], targetPt[1] - this.feet[2]);
+        if (newDistGoal < (aw.bestDist ?? Infinity) - 0.05) {
+          aw.bestDist = newDistGoal;
           aw.stuckTimer = 0;
           aw.lastX = this.feet[0];
           aw.lastZ = this.feet[2];
+        } else {
+          aw.stuckTimer += dt;
+          if (aw.stuckTimer > 2.2) {
+            // Stop cleanly at an impassable barrier instead of teleporting past it.
+            this.autoWalk = null;
+            this.walkSpeed = 0;
+            aw.stuckTimer = 0;
+          }
         }
         this.poiId = null;
         this.serial++;
