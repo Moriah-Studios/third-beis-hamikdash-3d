@@ -726,8 +726,31 @@ function nativeBundle(): Plugin {
   };
 }
 
-/** Strip comment-only lines and leading indentation inside static `/* glsl *\/` template literals during production builds. */
+/** Strip comment-only lines and leading indentation inside `/* glsl *\/` template literals during production builds. */
 function compactGlslTemplates(): Plugin {
+  const compactSegment = (seg: string): string =>
+    seg.replace(/\n[ \t]*\/\/[^\n]*/g, '').replace(/\n[ \t]+/g, '\n');
+  // Advance past a JS `${ ... }` expression, tracking nested quotes, backticks, and braces verbatim.
+  const skipJsExpr = (code: string, start: number): number => {
+    let i = start;
+    let depth = 1;
+    let quote: string | null = null;
+    while (i < code.length && depth > 0) {
+      const ch = code[i]!;
+      if (quote) {
+        if (ch === '\\' && i + 1 < code.length) { i += 2; continue; }
+        if (quote === '`' && ch === '$' && code[i + 1] === '{') { i = skipJsExpr(code, i + 2); continue; }
+        if (ch === quote) quote = null;
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') { quote = ch; i++; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      i++;
+    }
+    return i;
+  };
   return {
     name: 'compact-glsl-templates',
     apply: 'build',
@@ -743,37 +766,28 @@ function compactGlslTemplates(): Plugin {
         let tick = at + marker.length;
         while (tick < code.length && (code[tick] === ' ' || code[tick] === '\t' || code[tick] === '\n' || code[tick] === '\r')) tick++;
         if (code[tick] !== '`') { out += code.slice(cursor, tick); cursor = tick; continue; }
-        // Only compact pure static GLSL templates (zero `${` expressions -> zero risk of nested backticks/braces).
+        out += code.slice(cursor, tick + 1);
         let i = tick + 1;
-        let hasInterp = false;
-        let body = '';
+        let segStart = i;
         while (i < code.length) {
           const ch = code[i]!;
-          if (ch === '\\' && i + 1 < code.length) { body += ch + code[i + 1]!; i += 2; continue; }
-          if (ch === '$' && code[i + 1] === '{') { hasInterp = true; break; }
-          if (ch === '`') break;
-          body += ch;
+          if (ch === '\\' && i + 1 < code.length) { i += 2; continue; }
+          if (ch === '$' && code[i + 1] === '{') {
+            out += compactSegment(code.slice(segStart, i));
+            const exprEnd = skipJsExpr(code, i + 2);
+            out += code.slice(i, exprEnd);
+            i = exprEnd;
+            segStart = i;
+            continue;
+          }
+          if (ch === '`') {
+            out += compactSegment(code.slice(segStart, i)) + '`';
+            i++;
+            break;
+          }
           i++;
         }
-        if (hasInterp || i >= code.length || code[i] !== '`') {
-          out += code.slice(cursor, tick + 1);
-          cursor = tick + 1;
-          continue;
-        }
-        out += code.slice(cursor, tick + 1);
-        const leadNl = body.startsWith('\n') ? '\n' : '';
-        const trailNl = body.endsWith('\n') ? '\n' : '';
-        const compacted = body
-          .split('\n')
-          .map((line) => {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('//')) return '';
-            return trimmed;
-          })
-          .filter(Boolean)
-          .join('\n');
-        out += leadNl + compacted + trailNl + '`';
-        cursor = i + 1;
+        cursor = i;
       }
       return out === code ? null : { code: out, map: null };
     },

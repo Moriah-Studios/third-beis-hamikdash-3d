@@ -61,14 +61,14 @@ export type LodPriorityBucket = 0 | 1 | 2;
  */
 export const SILHOUETTE_LOD0_CUTOFF_M: Readonly<Record<string, number>> = {
   judean_tussock_grass_sculpt: 18,
-  judean_maquis_scrub_sculpt: 22,
-  judean_talus_boulder_sculpt: 25,
+  judean_maquis_scrub_sculpt: 18.5,
+  judean_talus_boulder_sculpt: 19,
   judean_outcrop_crag_sculpt: 52,
-  judean_olive_gnarled_sculpt: 62,
-  judean_olive_sculpt: 68,
-  judean_karst_scarp_sculpt: 78,
-  judean_cypress_sculpt: 85,
-  judean_date_palm_sculpt: 90,
+  judean_olive_gnarled_sculpt: 60,
+  judean_olive_sculpt: 64,
+  judean_karst_scarp_sculpt: 68,
+  judean_cypress_sculpt: 72,
+  judean_date_palm_sculpt: 74,
 };
 
 export const getSilhouetteLod0Cutoff = (asset: string): number => SILHOUETTE_LOD0_CUTOFF_M[asset] ?? Infinity;

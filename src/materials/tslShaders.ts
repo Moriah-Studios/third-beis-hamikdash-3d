@@ -1547,7 +1547,9 @@ export function syncTslNearShadow(): void {
 const tslSampleNearShadow = Fn(([wp, wn]: [Node<'vec3'>, Node<'vec3'>]) => {
   const clip = uTslNearShadowMatrix.mul(vec4(wp.add(wn.mul(uTslNearShadowParams.w)), float(1.0)));
   const invW = float(1.0).div(max(clip.w, float(1e-6)));
-  const scXY = clip.xy.mul(invW).mul(0.5).add(0.5);
+  // WebGPU render targets write NDC y=+1 to texture top (v=0) and y=-1 to bottom (v=1); invert Y to match ShadowNode.
+  const scRaw = clip.xy.mul(invW).mul(0.5).add(0.5);
+  const scXY = vec2(scRaw.x, float(1.0).sub(scRaw.y));
   // WebGPU ortho clip Z is [0, 1]; clamp cleanly for cross-backend stability.
   const scZ = clip.z.mul(invW);
   const inX = step(float(0.0), scXY.x).mul(step(scXY.x, float(1.0)));
@@ -1601,10 +1603,21 @@ export class HouseSunNode extends DirectionalLightNode {
       light.irradiance.addAssign(vec3(...CANYON_LIGHT.soffitTint).mul(soffitDown.mul(strength).mul(dayGate).mul(CANYON_LIGHT.soffitShare)));
     }
     let outColor = direct.lightColor as Node<'vec3'>;
-    if (own.baseColorNode && own.shadowNode) {
+    const builderObj = (builder as unknown as {
+      object?: { receiveShadow?: boolean };
+      renderer?: { shadowMap?: { enabled?: boolean } };
+    });
+    const receivesShadow = Boolean(
+      this.light?.castShadow &&
+      builderObj.object?.receiveShadow === true &&
+      builderObj.renderer?.shadowMap?.enabled !== false &&
+      own.baseColorNode &&
+      own.shadowNode,
+    );
+    if (receivesShadow) {
       const nearSh = tslSampleNearShadow(positionWorld, normalWorld);
-      const dualShadow = mix(own.shadowNode, nearSh.x, nearSh.y);
-      outColor = own.baseColorNode.mul(dualShadow);
+      const dualShadow = mix(own.shadowNode!, nearSh.x, nearSh.y);
+      outColor = own.baseColorNode!.mul(dualShadow);
     }
     if (material.tbCloudShadow) {
       return { ...direct, lightColor: inCrevice(material, outColor.mul(material.tbCloudShadow)) };
@@ -2885,18 +2898,21 @@ export function createTslSceneBridge(options: {
       const sx = max(length(col0), float(1e-4));
       const sy = max(length(col1), float(1e-4));
       const sz = max(length(col2), float(1e-4));
-      const ax = col0.div(sx);
       const ay = col1.div(sy);
-      const az = col2.div(sz);
       const center = origin.add(ay.mul(uImpBounds.y.mul(sy)));
-      const viewW = normalize(cameraPosition.sub(center));
-      const viewL = normalize(vec3(dot(viewW, ax), max(float(0.0), dot(viewW, ay)), dot(viewW, az)));
-      const safeVL = normalize(vec3(viewL.x.add(1e-4), viewL.y, viewL.z));
-      const localRight = normalize(cross(vec3(0, 1, 0), safeVL));
-      const localUp = cross(safeVL, localRight);
-      const posLocal = vec3(float(0.0), uImpBounds.y, float(0.0))
-        .add(localRight.mul(positionLocal.x.mul(uImpBounds.x)))
-        .add(localUp.mul(positionLocal.y.mul(uImpBounds.x)));
+      const viewW = cameraPosition.sub(center);
+      const viewDir = viewW.div(max(length(viewW), float(1e-4)));
+      // World-space camera-facing billboard basis identical to GLSL `createHemiImpostorMaterial`.
+      // Uses raw pre-instance `positionGeometry.xy` so Three.js r188's pre-positionNode `instancedMesh()`
+      // never double-transforms quad offsets, then maps back to mesh object space via `modelWorldMatrixInverse`.
+      const safeV = normalize(vec3(viewDir.x.add(1e-4), viewDir.y, viewDir.z));
+      const right = normalize(cross(vec3(0, 1, 0), safeV));
+      const up = cross(safeV, right);
+      const halfW = uImpBounds.x.mul(sx.add(sz).mul(0.5));
+      const halfH = uImpBounds.x.mul(sy);
+      const worldPos = center
+        .add(right.mul(positionGeometry.x.mul(halfW)))
+        .add(up.mul(positionGeometry.y.mul(halfH)));
       const p = origin.xz;
       const inside = (x0: number, z0: number, x1: number, z1: number) =>
         p.x.greaterThan(x0).and(p.x.lessThan(x1)).and(p.y.greaterThan(z0)).and(p.y.lessThan(z1));
@@ -2910,7 +2926,8 @@ export function createTslSceneBridge(options: {
       const cleared = herod.greaterThan(0.5).and(enclosure)
         .or(broadWall.greaterThan(0.5).and(mishneh))
         .or(modern.greaterThan(0.5).and(urban));
-      return isInst ? select(cleared, vec3(0), posLocal) : posLocal;
+      const outWorld = isInst ? select(cleared, origin, worldPos) : worldPos;
+      return modelWorldMatrixInverse.mul(vec4(outWorld, float(1.0))).xyz;
     });
     mat.positionNode = impSetup();
 
@@ -2932,9 +2949,11 @@ export function createTslSceneBridge(options: {
       const ay = col1.div(sy);
       const az = col2.div(max(length(col2), float(1e-4)));
       const center = origin.add(ay.mul(uImpBounds.y.mul(sy)));
-      const viewW = normalize(cameraPosition.sub(center));
-      const viewL = normalize(vec3(dot(viewW, ax), max(float(0.0), dot(viewW, ay)), dot(viewW, az)));
-      const octP = viewL.div(max(abs(viewL.x).add(abs(viewL.y)).add(abs(viewL.z)), float(1e-5)));
+      const viewW = cameraPosition.sub(center);
+      const viewDir = viewW.div(max(length(viewW), float(1e-4)));
+      const viewL = vec3(dot(viewDir, ax), max(float(0.0), dot(viewDir, ay)), dot(viewDir, az));
+      const viewLNorm = viewL.div(max(length(viewL), float(1e-4)));
+      const octP = viewLNorm.div(max(abs(viewLNorm.x).add(abs(viewLNorm.y)).add(abs(viewLNorm.z)), float(1e-5)));
       const octUv = clamp(vec2(octP.x.add(octP.z), octP.z.sub(octP.x)).mul(0.5).add(0.5), vec2(0.0), vec2(1.0));
       const maxCell = uImpBounds.w.sub(1.0);
       const gridF = octUv.mul(maxCell);
@@ -2948,7 +2967,8 @@ export function createTslSceneBridge(options: {
         vec3(float(1.0).sub(f.y), f.y.sub(f.x), f.x),
         upper,
       );
-      const cellUv = mix(vec2(0.012), vec2(0.988), uv());
+      // Half-texel-safe inset (0.5/32 = 0.015625 -> 0.02) guarantees zero cross-cell bilinear bleed on 256/512 atlases.
+      const cellUv = mix(vec2(0.02), vec2(0.98), uv());
       const invGrid = float(1.0).div(uImpBounds.w);
       return {
         uv0: varying(c0.add(cellUv).mul(invGrid)),
@@ -2973,13 +2993,17 @@ export function createTslSceneBridge(options: {
     const n0 = texture(meta.uImpNormal.value, octCoords.uv0);
     const n1 = texture(meta.uImpNormal.value, octCoords.uv1);
     const n2 = texture(meta.uImpNormal.value, octCoords.uv2);
-    const impND = n0.mul(wCol.x).add(n1.mul(wCol.y)).add(n2.mul(wCol.z)).div(wSum);
-    const depthShade = mix(float(0.76), float(1.08), clamp(impND.a, float(0.0), float(1.0)));
+    const safeNorm = (v: Node<'vec3'>) => v.div(max(length(v), float(1e-4)));
+    const no0 = safeNorm(n0.rgb.mul(2.0).sub(1.0));
+    const no1 = safeNorm(n1.rgb.mul(2.0).sub(1.0));
+    const no2 = safeNorm(n2.rgb.mul(2.0).sub(1.0));
+    const impDepth = n0.a.mul(wCol.x).add(n1.a.mul(wCol.y)).add(n2.a.mul(wCol.z)).div(wSum);
+    const depthShade = mix(float(0.76), float(1.08), clamp(impDepth, float(0.0), float(1.0)));
 
     mat.colorNode = materialColor.rgb.mul(impRgb).mul(depthShade);
-    const nObj = normalize(impND.rgb.mul(2.0).sub(1.0));
-    const nWorld = normalize(octCoords.ax.mul(nObj.x).add(octCoords.ay.mul(nObj.y)).add(octCoords.az.mul(nObj.z)));
-    mat.normalNode = normalize(cameraViewMatrix.mul(vec4(nWorld, float(0.0))).xyz);
+    const nObj = safeNorm(no0.mul(wCol.x).add(no1.mul(wCol.y)).add(no2.mul(wCol.z)));
+    const nWorld = safeNorm(octCoords.ax.mul(nObj.x).add(octCoords.ay.mul(nObj.y)).add(octCoords.az.mul(nObj.z)));
+    mat.normalNode = safeNorm(cameraViewMatrix.mul(vec4(nWorld, float(0.0))).xyz);
     return mat;
   };
 

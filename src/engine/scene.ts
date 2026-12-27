@@ -2720,6 +2720,11 @@ export function buildJerusalemTerrain(
   let openings = false;
   let coarseGround = false;
   let lastGroundLevels: Int8Array | null = null;
+  const groundPatchTris = new Uint32Array(tiles.length);
+  const syncGroundPatchTris = (): void => {
+    const src = openings ? (coarseGround ? cuts.coarseTiles : cuts.tiles) : (coarseGround ? coarseTiles : tiles);
+    for (let i = 0; i < src.length; i++) groundPatchTris[i] = Math.floor(src[i]!.length / 3);
+  };
   const compactGround = (levels: Int8Array): void => {
     lastGroundLevels = levels;
     const src = openings ? (coarseGround ? cuts.coarseTiles : cuts.tiles) : (coarseGround ? coarseTiles : tiles);
@@ -2738,8 +2743,13 @@ export function buildJerusalemTerrain(
     }
   };
   whole.index!.setUsage(THREE.DynamicDrawUsage);
+  syncGroundPatchTris();
   compactGround(new Int8Array(tiles.length));
-  registerPatches(ground, tileBounds, [0], compactGround);
+  registerPatches(ground, tileBounds, [0], compactGround, {
+    bucket: 0,
+    levelTris: [1],
+    patchCounts: groundPatchTris,
+  });
 
   // Keep the natural relief intact for historical eras. Recompute normals
   // against the complete grid, never the camera-compacted draw index.
@@ -3165,6 +3175,11 @@ export function buildJerusalemTerrain(
     seat: (x: number, z: number) => number = seatGraded,
   ): THREE.Group | undefined => {
     const target = Math.round(wanted * vegetation);
+    const earlyAsset = name === 'olives-near' ? 'judean_olive_sculpt'
+      : name === 'cypress-near' ? 'judean_cypress_sculpt'
+      : (landscapeSculpts[name]?.[0] ?? '');
+    const earlyCut = getSilhouetteLod0Cutoff(earlyAsset);
+    const patchCell = Number.isFinite(earlyCut) ? Math.min(cell, earlyCut <= 25 ? 8 : 20) : cell;
     for (const [geometry] of shapes) own(geometry);
     const patches = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color; offset: number }[]>();
     let n = 0;
@@ -3184,7 +3199,7 @@ export function buildJerusalemTerrain(
       const { x: px, y: py, z: pz } = dummy.position;
       if (blocked(px, pz)) continue;
       dummy.updateMatrix();
-      const key = `${Math.floor(px / cell)},${Math.floor(pz / cell)}`;
+      const key = `${Math.floor(px / patchCell)},${Math.floor(pz / patchCell)}`;
       if (!patches.has(key)) patches.set(key, []);
       // Burial below `seat`, kept per instance so `reseat` restores each one at its own depth.
       patches.get(key)!.push({ matrix: dummy.matrix.clone(), color: color.clone(), offset: py - seat(px, pz) });
@@ -3370,9 +3385,9 @@ export function buildJerusalemTerrain(
   const [olive1, olive0, oliveFar] = [oliveGeometry(1), oliveGeometry(0), farOliveGeometry()];
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
   // 1,020 round olives here and 720 wind-swept gnarled ones after the ledges: 1,740 near olives in all.
-  scatter('olives-near', 150, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.11], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear, seatTree);
+  scatter('olives-near', 20, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.11], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear, seatTree);
   scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque, seatTree);
-  scatter('cypress-near', 200, [[cypress1, 0], [cypress0, 0.14], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear, seatTree);
+  scatter('cypress-near', 20, [[cypress1, 0], [cypress0, 0.14], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear, seatTree);
   scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque, seatTree);
   scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26], [farRockGeometry(), 0.42]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
@@ -3427,7 +3442,7 @@ export function buildJerusalemTerrain(
   // `scatter` keeps every one of them off Har HaBayis at 48 and 57.6 cm, the Herodian enclosure (`inMountExclusion`),
   // the approaches and `keepClear` (CONSTITUTION.md Art. III §3; no planting by the Mikdash, Devarim 16:21).
   const gnarled1 = oliveGeometry(1);
-  scatter('olives-near-gnarled', 150, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.10], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
+  scatter('olives-near-gnarled', 20, [[gnarled1, 0], [simplifyGeometry(gnarled1, 0.95), 0.10], [oliveGeometry(0), 0.34], [farOliveGeometry(), 0.55]], 720, 145, 620,
     grove, olive, 0.25, detailNear, seatTree);
   const slopeAt = (x: number, z: number): [number, number] => {
     const e = 2.5;
@@ -3465,7 +3480,7 @@ export function buildJerusalemTerrain(
     o.position.y = foot + 0.5 * sy - scarpSink;
     c.setScalar(0.86 + rand() * 0.24);
   };
-  karstScarps = scatter('karst-scarps', 200, [[scarpGeometry(1), 0], [scarpGeometry(0), 0.14], [scarpGeometry(-1), 0.55]], 380, 155, 950,
+  karstScarps = scatter('karst-scarps', 20, [[scarpGeometry(1), 0], [scarpGeometry(0), 0.14], [scarpGeometry(-1), 0.55]], 380, 155, 950,
     (x, z) => (gradeAt(x, z) > 0.35 ? 0.9 : 0), scarp, scarpSink, detailOpaque, seatLowest);
   // Talus collects at the foot of moderate to steep slopes.
   const scree = (o: THREE.Object3D, c: THREE.Color) => {
@@ -3475,7 +3490,7 @@ export function buildJerusalemTerrain(
     o.rotation.z = (rand() - 0.5) * 0.3;
     c.setScalar(0.88 + rand() * 0.22);
   };
-  talusScree = scatter('talus-scree', 150, [[rockGeometry(1), 0], [rockGeometry(0), 0.10], [farRockGeometry(), 0.36]], 420, 150, 720,
+  talusScree = scatter('talus-scree', 8, [[rockGeometry(1), 0], [rockGeometry(0), 0.10], [farRockGeometry(), 0.36]], 420, 150, 720,
     (x, z) => {
       const g = gradeAt(x, z);
       return g >= 0.16 && g <= 0.38 ? 0.85 : g > 0.1 && g < 0.5 ? 0.12 : 0;
@@ -3488,7 +3503,7 @@ export function buildJerusalemTerrain(
     const k = 0.82 + rand() * 0.34;
     c.setRGB(k * (0.94 + rand() * 0.12), k, k * (0.9 + rand() * 0.14));
   };
-  maquisScrub = scatter('maquis-scrub', 90, [
+  maquisScrub = scatter('maquis-scrub', 8, [
     [shrubGeometry(1, maquisLow, maquisHigh), 0], [shrubGeometry(0, maquisLow, maquisHigh), 0.045], [speckGeometry(maquisLow, maquisHigh, 1), 0.4],
   ], 1050, 148, 420,
   (x, z) => (gradeAt(x, z) > 0.45 ? 0.05 : 0.2 + 0.7 * THREE.MathUtils.smoothstep(fbm(x * 0.021 + 17, z * 0.021 - 3, 3), 0.1, 0.45)),
@@ -3499,7 +3514,7 @@ export function buildJerusalemTerrain(
     o.scale.set(s * (0.85 + rand() * 0.3), s * (0.75 + rand() * 0.5), s * (0.85 + rand() * 0.3));
     c.setScalar(0.85 + rand() * 0.3);
   };
-  terraceGrass = scatter('terrace-grass', 90, [
+  terraceGrass = scatter('terrace-grass', 8, [
     [tussockGeometry(3, grassLow, grassHigh), 0], [tussockGeometry(2, grassLow, grassHigh), 0.035], [speckGeometry(grassLow, grassHigh, 1), 0.35],
   ], 950, 148, 380,
   (x, z) => (gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
@@ -3550,6 +3565,7 @@ export function buildJerusalemTerrain(
       earlierBasin.visible = active && (era === 'bayis_rishon' || era === 'bayis_sheni_ezra');
       if (openings === active) return;
       openings = active;
+      syncGroundPatchTris();
       if (lastGroundLevels) compactGround(lastGroundLevels);
     },
     setNearGroundCoverVisible(visible, rocks = visible) {
@@ -3570,6 +3586,7 @@ export function buildJerusalemTerrain(
       drawnGroundStride = coarse ? 2 : 1;
       if (coarseGround === coarse) return;
       coarseGround = coarse;
+      syncGroundPatchTris();
       if (lastGroundLevels) compactGround(lastGroundLevels);
       onTreeless();
     },
@@ -5364,6 +5381,7 @@ export class TempleEngine {
   private floraTask: Promise<void> = Promise.resolve();
   private floraDeferred = false;
   private impostorsHydrated = false;
+  private impostorTier: 'mob' | 'full' | null = null;
   private readonly impostorOwned: Array<{ dispose(): void }> = [];
   private bootFastFrame = false;
   /** WebGL2: keeps the depth of the static sun casters, so a redraw for people walking nearby draws only them. */
@@ -5935,13 +5953,20 @@ export class TempleEngine {
 
   /** Lazily upgrade far hillside LOD meshes to 1-quad 8x8 hemi-octahedral impostors (0 B startup). */
   private hydrateImpostors(): Promise<void> {
-    if (!this.terrain || this.impostorsHydrated || typeof document === 'undefined') return Promise.resolve();
+    if (!this.terrain || typeof document === 'undefined') return Promise.resolve();
+    const tier: 'mob' | 'full' = this.qualityPreset === 'ultra_low' || this.qualityPreset === 'low' ? 'mob' : 'full';
+    if (this.impostorsHydrated && this.impostorTier === tier) return Promise.resolve();
+    if (this.impostorsHydrated) {
+      for (const item of this.impostorOwned) item.dispose();
+      this.impostorOwned.length = 0;
+    }
     this.impostorsHydrated = true;
+    this.impostorTier = tier;
     const t = this.terrain;
     return import('../builders/jerusalemCity')
       .then((m) => m.upgradeTerrainImpostors(
         t.group, this.qualityPreset, t.clearUniforms, this.impostorOwned,
-        (mesh) => this.tslBridge?.upgradeObject(mesh), () => this.disposed,
+        (mesh) => this.tslBridge?.upgradeObject(mesh), () => this.disposed || this.impostorTier !== tier,
       ))
       .then((ok) => { if (ok && !this.disposed) this.visibility.invalidateShadows(); })
       .catch(() => {});
@@ -7021,7 +7046,7 @@ export class TempleEngine {
     nc.up.copy(UP);
     nc.lookAt(this.nearCenter);
     nc.updateMatrixWorld();
-    const texel = (radius * 2) / targetSize;
+    const texel = (radius * 2) / desiredSize;
     this.nearLightMat.copy(nc.matrixWorldInverse);
     this.nearTargetPos.copy(this.nearCenter).applyMatrix4(this.nearLightMat);
     this.nearTargetPos.x = Math.round(this.nearTargetPos.x / texel) * texel;
@@ -7031,18 +7056,25 @@ export class TempleEngine {
     nc.lookAt(this.nearTargetPos);
     nc.left = -radius; nc.right = radius; nc.top = radius; nc.bottom = -radius;
     nc.near = 1; nc.far = dist * 2;
+    if (this.webgpu) nc.coordinateSystem = THREE.WebGPUCoordinateSystem;
     nc.updateProjectionMatrix();
     nc.updateMatrixWorld();
     this.nearBox.setFromCenterAndSize(this.nearTargetPos, this.nearForward.set(radius * 2.2, 110, radius * 2.2));
     if (this.webgpu && this.webgpuNearCascade) {
-      this.nearShadowHadMoving = this.visibility.withNearShadowCasters(this.nearBox, () => {
-        this.webgpuNearCascade!.render(this.scene, nc);
-      });
+      const prevXr = this.renderer.xr.enabled;
+      this.renderer.xr.enabled = false;
+      try {
+        this.nearShadowHadMoving = this.visibility.withNearShadowCasters(this.nearBox, () => {
+          this.webgpuNearCascade!.render(this.scene, nc);
+        });
+      } finally {
+        this.renderer.xr.enabled = prevXr;
+      }
       this.nearFocusPos.copy(this.nearCenter);
       this.nearSunDir.copy(sunDir);
       SHARED_NEAR_SHADOW.uMap.value = this.webgpuNearCascade.target.texture;
       SHARED_NEAR_SHADOW.uMatrix.value.multiplyMatrices(nc.projectionMatrix, nc.matrixWorldInverse);
-      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / targetSize, 0.00022, 0.028);
+      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / desiredSize, 0.00022, 0.028);
       return;
     }
     const prevTarget = this.renderer.getRenderTarget();
@@ -7052,7 +7084,9 @@ export class TempleEngine {
     const prevOverride = this.scene.overrideMaterial;
     const prevBg = this.scene.background;
     const prevFog = this.scene.fog;
+    const prevXr = this.renderer.xr.enabled;
     try {
+      this.renderer.xr.enabled = false;
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = false;
       this.renderer.autoClear = false;
@@ -7068,8 +7102,9 @@ export class TempleEngine {
       this.nearSunDir.copy(sunDir);
       SHARED_NEAR_SHADOW.uMap.value = this.nearShadowTarget!.depthTexture!;
       SHARED_NEAR_SHADOW.uMatrix.value.multiplyMatrices(nc.projectionMatrix, nc.matrixWorldInverse);
-      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / targetSize, 0.00018, 0.025);
+      SHARED_NEAR_SHADOW.uParams.value.set(1, 1 / desiredSize, 0.00018, 0.025);
     } finally {
+      this.renderer.xr.enabled = prevXr;
       this.scene.overrideMaterial = prevOverride;
       this.scene.background = prevBg;
       this.scene.fog = prevFog;
