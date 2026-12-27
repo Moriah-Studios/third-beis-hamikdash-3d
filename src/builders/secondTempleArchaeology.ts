@@ -179,6 +179,8 @@ export function buildSecondTempleArchaeology(
     geometry.rotateY(turn).translate(at[0], 0, at[1]);
     const stone = mats[name].clone();
     stone.name = `pilgrimage-road-${name}`;
+    stone.onBeforeCompile = mats[name].onBeforeCompile;
+    stone.customProgramCacheKey = mats[name].customProgramCacheKey;
     stone.color.multiply(new THREE.Color(tint));
     stone.vertexColors = true;
     stone.side = THREE.FrontSide;
@@ -338,9 +340,11 @@ export function marketBayUpperGeometry(): THREE.BufferGeometry {
     boxFaces(wx - 0.035, wx + 0.035, 5.58, 7.02, -0.95, -0.89, 0.40, 0.27, 0.17, 'dun');
   }
 
-  // Projecting upper cornice (0.058 m projection, < 1 tefach; top at y = 8.25 forms roof deck; close projecting underside soffit!)
+  // Projecting upper cornice (0.058 m front & 0.020 m side projections, < 1 tefach; top at y = 8.25 forms roof deck; close all 3 projecting underside soffits!)
   boxFaces(-2.37, 2.37, 8.05, 8.25, -3.86, -0.502, 1.02, 0.99, 0.94, 'd');
   pushQuad([-2.37, 8.05, -0.56], [2.37, 8.05, -0.56], [2.37, 8.05, -0.502], [-2.37, 8.05, -0.502], 0, -1, 0, 0.80, 0.77, 0.72);
+  pushQuad([-2.37, 8.05, -3.86], [-2.35, 8.05, -3.86], [-2.35, 8.05, -0.56], [-2.37, 8.05, -0.56], 0, -1, 0, 0.80, 0.77, 0.72);
+  pushQuad([2.35, 8.05, -3.86], [2.37, 8.05, -3.86], [2.37, 8.05, -0.56], [2.35, 8.05, -0.56], 0, -1, 0, 0.80, 0.77, 0.72);
   // Continuous 4-sided 0.90 m halachic roof parapet (ma'akeh, Devarim 22:8: y = 8.25..9.15 on all 4 sides)
   boxFaces(-2.35, 2.35, 8.25, 9.15, -0.88, -0.56, 0.96, 0.94, 0.89, 'd');
   boxFaces(-2.35, 2.35, 8.25, 9.15, -3.86, -3.54, 0.95, 0.93, 0.88, 'd');
@@ -430,7 +434,7 @@ export function marketBayLampInteriorGeometry(): THREE.BufferGeometry {
     parts.push(backGeo);
   }
 
-  // 2. Low vertical pier warm bounce strips strictly below the y = 2.14 arch springline (0 mm vault penetration)
+  // 2. Low vertical pier warm bounce strips strictly below the y = 2.14 arch springline (inward-facing CCW winding, 0 mm vault penetration)
   for (const side of [-1, 1] as const) {
     const x = side * 1.54;
     const nx = -side;
@@ -438,14 +442,14 @@ export function marketBayLampInteriorGeometry(): THREE.BufferGeometry {
     const yBot = 0.10, yTop = 2.04;
     const g = new THREE.BufferGeometry();
     const verts = side > 0
-      ? [x, yBot, zFront, x, yBot, zRear, x, yTop, zRear, x, yTop, zFront]
-      : [x, yBot, zRear, x, yBot, zFront, x, yTop, zFront, x, yTop, zRear];
+      ? [x, yBot, zRear, x, yBot, zFront, x, yTop, zFront, x, yTop, zRear]
+      : [x, yBot, zFront, x, yBot, zRear, x, yTop, zRear, x, yTop, zFront];
     const uvs = side > 0
-      ? [0.02, 0.02, 0.14, 0.14, 0.28, 0.34, 0.02, 0.06]
-      : [0.14, 0.14, 0.02, 0.02, 0.02, 0.06, 0.28, 0.34];
+      ? [0.14, 0.14, 0.02, 0.02, 0.02, 0.06, 0.28, 0.34]
+      : [0.02, 0.02, 0.14, 0.14, 0.28, 0.34, 0.02, 0.06];
     const cols = side > 0
-      ? [0.16, 0.12, 0.08, 0.32, 0.22, 0.12, 0.42, 0.28, 0.14, 0.20, 0.14, 0.09]
-      : [0.32, 0.22, 0.12, 0.16, 0.12, 0.08, 0.20, 0.14, 0.09, 0.42, 0.28, 0.14];
+      ? [0.32, 0.22, 0.12, 0.16, 0.12, 0.08, 0.20, 0.14, 0.09, 0.42, 0.28, 0.14]
+      : [0.16, 0.12, 0.08, 0.32, 0.22, 0.12, 0.42, 0.28, 0.14, 0.20, 0.14, 0.09];
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(verts), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from([nx, 0, 0, nx, 0, 0, nx, 0, 0, nx, 0, 0]), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(uvs), 2));
@@ -470,8 +474,8 @@ export function marketBayLampInteriorGeometry(): THREE.BufferGeometry {
     parts.push(raw);
   };
 
-  // 3. Slender bronze suspension rod anchored directly into the vault crown (y = 3.80 -> 3.08, 0 mm floating gap)
-  paintSolid(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 5, 1, true).translate(0, 3.44, -2.25), [0.24, 0.19, 0.13], [0.02, 0.02]);
+  // 3. Slender tapered bronze suspension rod anchored cleanly at the interior vault apex (y = 3.7998 -> 3.08, rTop = 0.0005 m -> 0.00 mm vault penetration & 0.00 mm float)
+  paintSolid(new THREE.CylinderGeometry(0.0005, 0.014, 0.7198, 5, 1, true).translate(0, 3.4399, -2.25), [0.24, 0.19, 0.13], [0.02, 0.02]);
   // 4. Hanging Judean clay/bronze oil-lamp dish & subtle warm wick flame
   paintSolid(new THREE.CylinderGeometry(0.14, 0.07, 0.08, 6).translate(0, 3.08, -2.25), [0.46, 0.33, 0.18], [0.34, 0.34]);
   paintSolid(new THREE.SphereGeometry(0.048, 5, 3).translate(0, 3.16, -2.25), [1.25, 0.86, 0.38], [0.5, 0.5]);

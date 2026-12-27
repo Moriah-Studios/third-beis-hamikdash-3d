@@ -2067,7 +2067,7 @@ export function createTslSceneBridge(options: {
       const d2 = dot(toL, toL);
       const d = sqrt(max(d2, float(0.04)));
       const L = toL.div(d);
-      const atten = float(1.0).div(float(1.0).add(d2.mul(0.028))).mul(smoothstep(float(46.0), float(8.0), d));
+      const atten = float(1.0).div(float(1.0).add(d2.mul(0.028))).mul(float(1.0).sub(smoothstep(float(8.0), float(46.0), d)));
       const ndl = max(float(0.0), dot(wn, L).add(0.25).div(1.25));
       const H = normalize(L.add(viewDir));
       const spec = pow(max(dot(wn, H), float(0.0)), shininess).mul(0.28).mul(float(1.0).sub(clamp(rough, 0.04, 0.92)));
@@ -4320,7 +4320,7 @@ export function createTslSceneBridge(options: {
     const ndv = clamp(abs(dot(unit(normalView), unit(positionView.negate()))), float(0), float(1));
     const h = clamp(vLocalPos.y.sub(1.12).div(3.25), float(0), float(1));
     const hearth = float(1).sub(smoothstep(float(0), float(0.34), h));
-    const radialHearth = smoothstep(float(1.35), float(0.25), length(vLocalPos.xz.sub(vec2(0.15, 0))));
+    const radialHearth = float(1.0).sub(smoothstep(float(0.25), float(1.35), length(vLocalPos.xz.sub(vec2(0.15, 0)))));
     const coreVert = smoothstep(float(1.45), float(2.05), vLocalPos.y).mul(float(1).sub(smoothstep(float(2.65), float(3.25), vLocalPos.y)));
     const limbMask = smoothstep(float(1.18), float(1.85), vLocalPos.y);
 
@@ -4971,7 +4971,7 @@ export function createTslSceneBridge(options: {
         mat.positionNode = Fn(() => {
           const isCloth = surf.lessThan(0.5);
           const isLower = positionGeometry.y.greaterThan(0.06).and(positionGeometry.y.lessThan(0.62));
-          const hemAmt = smoothstep(float(0.62), float(0.14), positionGeometry.y).mul(smoothstep(float(0.04), float(0.12), positionGeometry.y));
+          const hemAmt = float(1.0).sub(smoothstep(float(0.14), float(0.62), positionGeometry.y)).mul(smoothstep(float(0.04), float(0.12), positionGeometry.y));
           const phase = humanTime.mul(1.65).add(rootWorld.x.mul(0.7)).add(rootWorld.z.mul(0.9));
           const sx = sin(phase.add(positionGeometry.y.mul(3.0))).mul(0.011).mul(hemAmt);
           const sz = cos(phase.mul(0.8).add(positionGeometry.x.mul(4.0))).mul(0.008).mul(hemAmt);

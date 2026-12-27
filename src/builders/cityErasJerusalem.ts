@@ -243,18 +243,25 @@ function deepFourRoomHouse(upper: boolean, wall: Rgb = TINT.fieldstone): THREE.B
   const [w, d] = [FOUR_ROOM.w / 2, FOUR_ROOM.d / 2];
   const back = -d + 3.5;
   s.box(-w, w, -DEEP_FOOT, 0.05, -d, d, [0.88, 0.82, 0.72], 'd', TINT.packedEarth);
-  s.room(-w, w, 0.05, 2.75, -d, back, wall, TINT.earthRoof, upper ? 0.1 : 0.90);
-  s.opening('s', back, 0, 0.05, 1.1, 1.95);
   if (upper) {
-    s.room(-w + 0.05, w - 2.6, 2.8, 5.4, -d + 0.05, back - 0.02, wall, TINT.earthRoof, 0.90);
-    s.opening('s', back - 0.02, -0.9, 2.85, 1, 1.9);
-    for (const x of [-3.6, 1.4]) s.opening('n', -d + 0.05, x, 3.8, 0.55, 0.8);
-  } else for (const x of [-2.6, 2.4]) s.opening('n', -d, x, 1.6, 0.5, 0.6);
+    // Two-story west block + exposed one-story east lower deck, both enclosed by continuous 4-sided 0.90 m ma'akeh parapets (>= 0.80 m scaled)
+    s.room(-w, w - 2.6, 0.05, 5.4, -d, back, wall, TINT.earthRoof, 0.90);
+    s.room(w - 2.6, w, 0.05, 2.75, -d, back, wall, TINT.earthRoof, 0.90);
+    s.opening('s', back, -1.3, 0.05, 1.1, 1.95);
+    s.opening('s', back, -0.9, 2.85, 1, 1.9);
+    for (const x of [-3.6, 1.4]) s.opening('n', -d, x, 3.8, 0.55, 0.8);
+  } else {
+    s.room(-w, w, 0.05, 2.75, -d, back, wall, TINT.earthRoof, 0.90);
+    s.opening('s', back, 0, 0.05, 1.1, 1.95);
+    for (const x of [-2.6, 2.4]) s.opening('n', -d, x, 1.6, 0.5, 0.6);
+  }
   for (const side of [-1, 1]) {
     const [a, b] = side < 0 ? [-w, -w + 0.55] : [w - 0.55, w];
     const [ra, rb] = side < 0 ? [-w, -w + 2.8] : [w - 2.8, w];
     s.box(a, b, 0.05, 2.35, back, d, wall, 'dnu');
-    s.box(ra, rb, 2.35, 2.62, back, d - 0.55, TINT.timber, 'n', TINT.earthRoof);
+    // Side-wing flat roof with continuous 4-sided 0.90 m halachic parapet (ma'akeh) + timber underside soffit
+    s.room(ra, rb, 2.35, 2.62, back, d - 0.55, wall, TINT.earthRoof, 0.90, 0.30);
+    s.face(TINT.timber, [ra, 2.35, back], [rb, 2.35, back], [rb, 2.35, d - 0.55], [ra, 2.35, d - 0.55]);
     for (let i = 0; i < 3; i++) {
       const z = back + 1.5 + i * 2.1;
       const x = side * (w - 2.62);

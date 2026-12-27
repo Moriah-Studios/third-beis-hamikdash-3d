@@ -517,7 +517,7 @@ export function createPostProcessing(
       ssrNode.getUpdateBeforeType = () => (ssrGain.value > 0 ? 'frame' : 'none');
       const ssrRgb = (convert(ssrNode, 'vec4') as Node<'vec4'>);
       // Mask SSR strictly to polished marble, wet puddles, bronze & brushed gold (rough limestone/cloth stay matte).
-      const ssrMask = smoothstep(float(0.50), float(0.08), roughNode).mul(mix(float(0.28), float(1.0), metalNode)).mul(ssrGain);
+      const ssrMask = float(1.0).sub(smoothstep(float(0.08), float(0.50), roughNode)).mul(mix(float(0.28), float(1.0), metalNode)).mul(ssrGain);
       // Since r188 the node gives plain light, already multiplied by its coverage (`a`), so `mix` would darken every hit
       // twice. The mirrored light takes the place of that share of the surface, and gold tints what it mirrors.
       const mirrored = clamp(ssrRgb.rgb, vec3(0.0), vec3(64.0)).mul(mix(vec3(1.0), vec3(...GOLD_REFLECTANCE), metalNode));

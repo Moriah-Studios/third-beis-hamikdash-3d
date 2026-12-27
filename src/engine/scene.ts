@@ -3067,6 +3067,7 @@ export function buildJerusalemTerrain(
     noPointLights: true,
   }));
   const rishonTerraceMat = rishonTerraceVariant.material;
+  delete rishonTerraceMat.userData.tbFlagstoneRelief;
 
   const ezraTerraceVariant = own(materials.createLinkedVariant('courtyardPavement', {
     name: 'approach-terrace-ezra',
@@ -3077,12 +3078,14 @@ export function buildJerusalemTerrain(
     noPointLights: true,
   }));
   const ezraTerraceMat = ezraTerraceVariant.material;
+  delete ezraTerraceMat.userData.tbFlagstoneRelief;
   ezraTerraceMat.name = 'approach-terrace-ezra';
   ezraTerraceMat.defines = { ...ezraTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
 
   const deckPaveVariant = own(materials.createLinkedVariant('courtyardPavement'));
   const deckPave = deckPaveVariant.material;
   deckPave.defines = { ...deckPave.defines, TB_NO_POINT_LIGHTS: '' };
+  enableFlagstoneRelief(deckPave);
 
   const pave = (half: number, y: number, name: string, rishonMat?: THREE.Material, ezraMat?: THREE.Material) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);

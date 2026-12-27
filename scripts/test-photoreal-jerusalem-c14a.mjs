@@ -241,7 +241,7 @@ try {
     enableFlagstoneRelief,
   } = shaders;
   const { AMAH } = dimMod;
-  const { AMAH_STANDARDS, templeAmosToWorldMeters } = unitsMod;
+  const { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } = unitsMod;
   const { HERODIAN_AMOS, HERODIAN_WALLS_AMOS } = herodianMod;
   const { reservedIntraMuralGezeirosSites } = gezeirosMod;
   const { insideCityWalls } = wallsMod;
@@ -261,7 +261,7 @@ try {
     for (const rel of shaderFiles) {
       const lines = readFileSync(join(ROOT, rel), 'utf8').split('\n');
       lines.forEach((line, idx) => {
-        const re = /smoothstep\(\s*(-?\d*\.?\d+)\s*,\s*(-?\d*\.?\d+)\s*,/g;
+        const re = /smoothstep\(\s*(?:float\(\s*)?(-?\d*\.?\d+)\s*\)?\s*,\s*(?:float\(\s*)?(-?\d*\.?\d+)\s*\)?\s*,/g;
         let m;
         while ((m = re.exec(line))) {
           if (parseFloat(m[1]) >= parseFloat(m[2])) {
@@ -329,7 +329,7 @@ try {
     return `midday sky=(${middayShadowWall.sky.map(v => v.toFixed(3)).join(',')}), soffit=(${middaySoffit.soffit.map(v => v.toFixed(3)).join(',')}), night=0`;
   });
 
-  await check('H3 + M10 + M11: Paving-only TB_FLAGSTONE_RELIEF + highDetail gate, 1-to-1 STONE_LATTICES.slabs UV alignment & dry roughness >= 0.55', async () => {
+  await check('H3 + M10 + M11: 4/4 paving materials opt-in (incl. clones), 0/0/0/1/1 tier gate, 1-to-1 UV lattice & dry packed roughness >= 0.55', async () => {
     const physChunk = THREE.ShaderChunk.lights_physical_fragment;
     assert.ok(physChunk.includes('defined(TB_FLAGSTONE_RELIEF)'), 'H3: WebGL2 flagstone relief must be explicitly opt-in via TB_FLAGSTONE_RELIEF');
     assert.ok(physChunk.includes('uTbHighDetail'), 'H3: WebGL2 flagstone relief must gate on uTbHighDetail');
@@ -344,28 +344,78 @@ try {
     assert.ok(FLAGSTONE_RELIEF.centerRough[0] >= 0.56 && FLAGSTONE_RELIEF.centerRough[1] <= 0.72, 'Flagstone center roughness must be restrained matte stone (0.58-0.68)');
     assert.ok(FLAGSTONE_RELIEF.mortarRough >= 0.92, 'Recessed mortar joint roughness must be dusty matte (>= 0.92)');
 
-    // Verify enableFlagstoneRelief binds SHARED_DETAIL_MAPS.highDetail and NEVER leaks to cedar/limestone/gold
+    // Verify 0/0/0/1/1 tier gate (ultra_low / low / medium / high / ultra) in scene.ts
+    const sceneSrc = readFileSync(join(ROOT, 'src/engine/scene.ts'), 'utf8');
+    assert.ok(
+      sceneSrc.includes("SHARED_DETAIL_MAPS.highDetail.value = (q === 'high' || q === 'ultra') ? 1 : 0")
+      || sceneSrc.includes("SHARED_DETAIL_MAPS.highDetail.value = quality === 'high' || quality === 'ultra' ? 1 : 0")
+      || /SHARED_DETAIL_MAPS\.highDetail\.value\s*=\s*\(?\s*\w+\s*===\s*'high'\s*\|\|\s*\w+\s*===\s*'ultra'/.test(sceneSrc),
+      'H3: SHARED_DETAIL_MAPS.highDetail must gate strictly 0/0/0/1/1 on ultra_low/low/medium/high/ultra',
+    );
+
+    // Real runtime sequence: enableFlagstoneRelief on base courtyardPavement BEFORE cloning in jerusalemCity & secondTempleArchaeology
     const dummyRenderer = { capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 2048 } };
     const mats = texturesMod.createMaterialLibrary(dummyRenderer, 'high');
     enableFlagstoneRelief(mats.courtyardPavement);
-    assert.equal(mats.courtyardPavement.userData.tbFlagstoneRelief, true);
-    assert.ok('TB_FLAGSTONE_RELIEF' in (mats.courtyardPavement.defines ?? {}));
-    for (const nonPave of [mats.lebanonCedar, mats.jerusalemLimestone, mats.avneiShish, mats.pureGold]) {
+    const probeCity = cityMod.buildJerusalemCity(mats, {});
+    probeCity.setExistingPlatform(false);
+    probeCity.setQuality('high');
+    probeCity.setEra('bayis_sheni');
+    await probeCity.ready;
+    const probeExhibit = archMod.buildSecondTempleArchaeology(mats);
+
+    const paveAoMesh = probeCity.group.getObjectByName('ir-david-herodian-pave');
+    assert.ok(paveAoMesh?.isMesh, 'H3: ir-david-herodian-pave required');
+    let landmarkPaveMat = null;
+    probeCity.group.traverse((o) => {
+      if (o.isMesh && o.material?.name === 'courtyardPavement (distant city)') landmarkPaveMat = o.material;
+    });
+    assert.ok(landmarkPaveMat, 'H3: landmarkMats.pave (courtyardPavement distant city) required');
+    let exhibitPaveMat = null;
+    let exhibitLimestoneMat = null;
+    probeExhibit.group.traverse((o) => {
+      if (o.isMesh && o.material?.name === 'pilgrimage-road-courtyardPavement') exhibitPaveMat = o.material;
+      if (o.isMesh && o.material?.name === 'pilgrimage-road-jerusalemLimestone') exhibitLimestoneMat = o.material;
+    });
+    assert.ok(exhibitPaveMat && exhibitLimestoneMat, 'H3: exhibit paving & limestone materials required');
+
+    // ALL 4/4 paving materials must have TB_FLAGSTONE_RELIEF define, userData flag, cacheKey 'tb-macro-stone', and uTbHighDetail binding!
+    const all4Paving = [
+      ['courtyardPavement', mats.courtyardPavement],
+      ['pilgrimage-pave-curb-ao', paveAoMesh.material],
+      ['landmarkMats.pave', landmarkPaveMat],
+      ['pilgrimage-road-courtyardPavement', exhibitPaveMat],
+    ];
+    for (const [label, pm] of all4Paving) {
+      assert.equal(pm.userData?.tbFlagstoneRelief, true, `H3: ${label} missing userData.tbFlagstoneRelief`);
+      assert.ok('TB_FLAGSTONE_RELIEF' in (pm.defines ?? {}), `H3: ${label} missing defines.TB_FLAGSTONE_RELIEF`);
+      assert.equal(pm.customProgramCacheKey?.(), 'tb-macro-stone', `H3: ${label} must preserve customProgramCacheKey() === 'tb-macro-stone'`);
+      const fakeShader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <emissivemap_fragment>\n#include <fog_fragment>' };
+      pm.onBeforeCompile(fakeShader, dummyRenderer);
+      assert.equal(fakeShader.uniforms.uTbHighDetail, SHARED_DETAIL_MAPS.highDetail, `H3: ${label} failed to bind uTbHighDetail`);
+
+      // M11: Verify actual packed ORM/roughnessMap pixel floor stays >= 0.55 when dry (even after worst-case wear -0.14)
+      const rTex = pm.roughnessMap;
+      assert.ok(rTex?.image?.data, `M11: ${label} missing packed roughnessMap data`);
+      const rBytes = rTex.image.data;
+      let minRawRough = 1;
+      for (let i = 1; i < rBytes.length; i += 4) {
+        const g = (rBytes[i] / 255) * pm.roughness;
+        if (g < minRawRough) minRawRough = g;
+      }
+      const dryAfterWear = Math.max(0.04, minRawRough - 0.14);
+      // Both WebGL2 & WebGPU dry clamp enforce max(roughnessFactor, FLAGSTONE_RELIEF.dryFloor) whenever dry (> 0.24)
+      const dryClamped = Math.max(dryAfterWear, FLAGSTONE_RELIEF.dryFloor);
+      assert.ok(dryClamped >= 0.55, `M11: ${label} dry paving roughness ${dryClamped.toFixed(3)} < 0.55`);
+    }
+
+    // 0% non-paving leakage
+    for (const nonPave of [mats.lebanonCedar, mats.jerusalemLimestone, mats.avneiShish, mats.pureGold, exhibitLimestoneMat]) {
       assert.ok(!nonPave.userData?.tbFlagstoneRelief, `H3: non-paving material ${nonPave.name} must NOT opt into tbFlagstoneRelief`);
       assert.ok(!('TB_FLAGSTONE_RELIEF' in (nonPave.defines ?? {})), `H3: non-paving material ${nonPave.name} must NOT define TB_FLAGSTONE_RELIEF`);
     }
-    const fakeShader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <emissivemap_fragment>\n#include <fog_fragment>' };
-    mats.courtyardPavement.onBeforeCompile(fakeShader, dummyRenderer);
-    assert.equal(fakeShader.uniforms.uTbHighDetail, SHARED_DETAIL_MAPS.highDetail, 'H3: courtyardPavement must bind uTbHighDetail to SHARED_DETAIL_MAPS.highDetail');
-    mats.dispose();
 
-    return `lattice=[${FLAGSTONE_RELIEF.lattice.join(',')}], tile=${FLAGSTONE_RELIEF.tileMeters}m, dryFloor=${FLAGSTONE_RELIEF.dryFloor}, cedar/non-pave=0%`;
-  });
-
-  await check('M12: WebGPU TSL bridge + real WGSLNodeBuilder compilation (0 diagnostics, 0 tslFallback, paving-only flagstone)', async () => {
-    const dummyRenderer = { capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 2048 } };
-    const mats = texturesMod.createMaterialLibrary(dummyRenderer, 'high');
-    enableFlagstoneRelief(mats.courtyardPavement);
+    // Also compile all 4/4 paving materials + non-paving + modern-aerial-wall via real WGSLNodeBuilder (zero reversed smoothstep in WGSL!)
     const skyUniforms = {
       uTime: { value: 0 },
       uSunDirection: { value: new THREE.Vector3(0.6, 0.7, 0.3).normalize() },
@@ -385,7 +435,6 @@ try {
       uSkyExposure: { value: 1 },
     };
     const bridge = tslMod.createTslSceneBridge({ skyUniforms });
-
     const testScene = new THREE.Scene();
     const sun = new THREE.DirectionalLight(0xfff4df, 3.0);
     sun.position.set(40, 60, 30);
@@ -401,54 +450,61 @@ try {
     wallBox.setAttribute('aTowerMix', new THREE.BufferAttribute(new Float32Array(n).fill(0), 1));
     wallBox.setAttribute('aWallTop', new THREE.BufferAttribute(new Float32Array(n).fill(12), 1));
 
-    const testMats = [
-      ['courtyardPavement', mats.courtyardPavement, box],
-      ['jerusalemLimestone', mats.jerusalemLimestone, box],
-      ['lebanonCedar', mats.lebanonCedar, box],
-      ['avneiShish', mats.avneiShish, box],
-      ['modern-aerial-wall', aerialWallMat, wallBox],
+    const wgslTargets = [
+      ...all4Paving.map(([l, m]) => [l, m, box, true]),
+      ['jerusalemLimestone', mats.jerusalemLimestone, box, false],
+      ['lebanonCedar', mats.lebanonCedar, box, false],
+      ['avneiShish', mats.avneiShish, box, false],
+      ['modern-aerial-wall', aerialWallMat, wallBox, false],
     ];
-    const meshes = {};
-    for (const [label, m, g] of testMats) {
-      const mesh = new THREE.Mesh(g, m);
-      mesh.name = `tsl-test-${label}`;
-      testScene.add(mesh);
-      meshes[label] = mesh;
-    }
-    bridge.upgradeObject(testScene);
-
-    // Compile every upgraded material through Three r188's real WGSLNodeBuilder
     const stubGpuRenderer = new TWG.WebGPURenderer({
       canvas: { width: 64, height: 64, style: {}, addEventListener() {}, removeEventListener() {} },
     });
     stubGpuRenderer._bindings = { getSharedBindGroup: (g) => g };
     const cam = new THREE.PerspectiveCamera();
-    const wgslByLabel = {};
-    for (const [label] of testMats) {
-      const mesh = meshes[label];
-      assert.ok(mesh.material.isNodeMaterial, `${mesh.name} must upgrade to NodeMaterial`);
-      assert.ok(!mesh.material.userData?.tslFallback, `${mesh.name} incurred tslFallback`);
+    const meshes = wgslTargets.map(([label, m, g, expectFlagstone]) => {
+      const mesh = new THREE.Mesh(g, m);
+      mesh.name = `tsl-${label}`;
+      testScene.add(mesh);
+      return { label, mesh, expectFlagstone };
+    });
+    bridge.upgradeObject(testScene);
+
+    for (const { label, mesh, expectFlagstone } of meshes) {
+      assert.ok(mesh.material.isNodeMaterial, `${label} must upgrade to NodeMaterial`);
+      assert.ok(!mesh.material.userData?.tslFallback, `${label} incurred tslFallback`);
       const builder = stubGpuRenderer.backend.createNodeBuilder(mesh, stubGpuRenderer);
       builder.camera = cam;
       builder.scene = testScene;
       builder.build();
-      assert.ok(builder.vertexShader && builder.vertexShader.length > 200, `${label}: empty WGSL vertexShader`);
-      assert.ok(builder.fragmentShader && builder.fragmentShader.length > 200, `${label}: empty WGSL fragmentShader`);
-      wgslByLabel[label] = builder.fragmentShader;
+      const wgsl = builder.fragmentShader;
+      assert.ok(builder.vertexShader?.length > 200 && wgsl?.length > 200, `${label}: empty WGSL output`);
+      // H4: Verify ZERO reversed smoothstep(hi, lo, x) inside emitted WGSL!
+      const wgslRev = [];
+      const re = /smoothstep\(\s*(-?\d*\.?\d+)\s*,\s*(-?\d*\.?\d+)\s*,/g;
+      let m;
+      while ((m = re.exec(wgsl))) {
+        if (parseFloat(m[1]) >= parseFloat(m[2])) wgslRev.push(m[0]);
+      }
+      assert.deepEqual(wgslRev, [], `H4: emitted WGSL for ${label} contains reversed smoothstep: ${wgslRev.join(', ')}`);
+      if (expectFlagstone) {
+        assert.ok(wgsl.includes('0.1245') && wgsl.includes('0.2975'), `H3/M10: paving WGSL ${label} must embed STONE_LATTICES.slabs`);
+      } else {
+        assert.ok(!wgsl.includes('0.1245'), `H3: non-paving WGSL ${label} must NOT embed flagstone relief`);
+      }
     }
-    // Verify paving WGSL contains the 0.1245 / 0.2975 slabs lattice & 0.55 dry floor while cedar does NOT
-    assert.ok(wgslByLabel.courtyardPavement.includes('0.1245') && wgslByLabel.courtyardPavement.includes('0.2975'), 'M10: courtyardPavement WGSL must embed STONE_LATTICES.slabs');
-    assert.ok(!wgslByLabel.lebanonCedar.includes('0.1245'), 'H3: lebanonCedar WGSL must NOT embed flagstone relief');
-    assert.ok(!wgslByLabel.jerusalemLimestone.includes('0.1245'), 'H3: jerusalemLimestone wall WGSL must NOT embed flagstone relief');
-    assert.ok(meshes['modern-aerial-wall'].material.normalNode, 'TSL modern-aerial-wall must attach foreground sill/lintel normalNode');
+    assert.ok(meshes.find((x) => x.label === 'modern-aerial-wall').mesh.material.normalNode, 'TSL modern-aerial-wall must attach foreground normalNode');
     assert.equal(tslMod.HouseSunNode.type, 'HouseSunNode');
 
     bridge.dispose();
-    mats.dispose();
     aerialWallMat.dispose();
     box.dispose();
     wallBox.dispose();
-    return `${testMats.length}/${testMats.length} WGSL modules compiled via WGSLNodeBuilder (0 diagnostics, 0 tslFallback)`;
+    for (const d of probeExhibit.disposables) d.dispose();
+    probeCity.dispose();
+    mats.dispose();
+
+    return `4/4 paving WebGL2+WGSL active, ${wgslTargets.length}/${wgslTargets.length} WGSL modules 0 reversed smoothstep & 0 tslFallback, dryFloor=0.55, cedar/non-pave=0%`;
   });
 
   console.log('\n=== 2/4 Ancient Foreground Street Recessed Facades, Parapets, Support, Lamp Fit, Budget & Grounding ===');
@@ -624,25 +680,60 @@ try {
       assert.ok(dnHits.length > 0 && dnHits[0].point.y >= 5.54, `M5: marketBayUpperGeometry window wx=${wx} missing bottom sill reveal`);
     }
 
-    // M6: Verify ZERO vault masonry penetration & crown-anchored suspension rod on marketBayLampInteriorGeometry
+    // H2: Verify ALL 3 cornice overhang soffits (front between cedar beams + left 20 mm + right 20 mm) are closed (0 escaped upward rays!)
+    const upperFrontSide = new THREE.Mesh(upperGeo, new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
+    upperFrontSide.updateMatrixWorld(true);
+    for (const [ox, oz, label] of [
+      [0.42, -0.53, 'front'], [-2.36, -2.00, 'left'], [2.36, -2.00, 'right'],
+    ]) {
+      rc.set(new THREE.Vector3(ox, 7.80, oz), new THREE.Vector3(0, 1, 0));
+      const soffitHits = rc.intersectObject(upperFrontSide, false);
+      assert.ok(soffitHits.length > 0 && Math.abs(soffitHits[0].point.y - 8.05) < 0.01, `H2: marketBayUpperGeometry ${label} cornice overhang soffit open at (${ox}, ${oz})`);
+    }
+    upperFrontSide.material.dispose();
+
+    // M6: Verify ZERO vault masonry penetration, exact crown-chord clearance & inward-facing bounce-strip winding
     const lampGeo = archMod.marketBayLampInteriorGeometry();
     const lPos = lampGeo.getAttribute('position');
+    const lNor = lampGeo.getAttribute('normal');
+    const lIdx = lampGeo.index;
     let maxArchR = 0;
     let maxRodY = -Infinity;
+    const tanHalfStep = Math.tan(Math.PI / 16);
     for (let i = 0; i < lPos.count; i++) {
       const x = lPos.getX(i), y = lPos.getY(i), z = lPos.getZ(i);
       assert.ok(z >= -3.55 && z <= -0.55, `M6: lamp vertex z=${z.toFixed(3)} breaches vault back/front bounds`);
       assert.ok(Math.abs(x) <= 1.60, `M6: lamp vertex x=${x.toFixed(3)} penetrates ±1.66 m vault piers`);
       if (Math.abs(x) <= 0.03 && Math.abs(z + 2.25) <= 0.03) {
         maxRodY = Math.max(maxRodY, y);
-        assert.ok(y <= 3.805, `M6: lamp suspension rod y=${y.toFixed(3)} penetrates above vault crown 3.80`);
+        const vaultChordY = 3.800 - Math.abs(x) * tanHalfStep;
+        assert.ok(y <= vaultChordY + 1e-5, `M6: lamp rod vertex (${x.toFixed(4)}, ${y.toFixed(4)}) penetrates vault chord ceiling ${vaultChordY.toFixed(4)}`);
       } else if (y > 2.14) {
         const r = Math.hypot(x, y - 2.14);
         maxArchR = Math.max(maxArchR, r);
         assert.ok(r <= 1.58, `M6: lamp alcove vertex (${x.toFixed(2)}, ${y.toFixed(2)}) r=${r.toFixed(3)} m penetrates 1.628 m inscribed vault`);
       }
     }
-    assert.ok(Math.abs(maxRodY - 3.80) <= 0.005, `M6: hanging lamp rod top y=${maxRodY.toFixed(3)} must meet vault crown 3.80 (0 mm float)`);
+    assert.ok(Math.abs(maxRodY - 3.80) <= 0.001, `M6: hanging lamp rod top y=${maxRodY.toFixed(4)} must meet vault crown 3.80 (0 mm float)`);
+
+    // M6: Verify geometric CCW triangle winding of ALL 4 side bounce-strip triangles faces INWARD into the alcove
+    let sideStripTris = 0;
+    const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), gNorm = new THREE.Vector3();
+    for (let i = 0; i < lIdx.count; i += 3) {
+      const ia = lIdx.getX(i), ib = lIdx.getX(i + 1), ic = lIdx.getX(i + 2);
+      va.fromBufferAttribute(lPos, ia);
+      vb.fromBufferAttribute(lPos, ib);
+      vc.fromBufferAttribute(lPos, ic);
+      if (Math.abs(va.x) > 1.50 && Math.abs(vb.x) > 1.50 && Math.abs(vc.x) > 1.50 && Math.abs(va.x - vb.x) < 1e-4) {
+        sideStripTris++;
+        gNorm.crossVectors(e1.subVectors(vb, va), e2.subVectors(vc, va)).normalize();
+        const expectedNx = -Math.sign(va.x);
+        assert.ok(gNorm.x * expectedNx > 0.99, `M6: bounce-strip tri at x=${va.x.toFixed(2)} wound outward (geoN.x=${gNorm.x.toFixed(2)}, expected ${expectedNx})`);
+        assert.ok(lNor.getX(ia) * expectedNx > 0.99, `M6: bounce-strip stored normal at x=${va.x.toFixed(2)} points outward`);
+      }
+    }
+    assert.equal(sideStripTris, 4, `M6: expected 4 side bounce-strip triangles, found ${sideStripTris}`);
 
     // Verify high/ultra gating & z > 400 clearance & 0 coplanar overlaps
     const m4 = new THREE.Matrix4();
@@ -704,8 +795,10 @@ try {
           bgMeshes.push(o);
         }
       } else if (o.name === 'herodian-tabernae-upper') {
+        meshCount++;
         upperTris += baseTris * inst;
       } else if (o.name === 'herodian-tabernae-lamps') {
+        meshCount++;
         lampTris += baseTris * inst;
       }
     });
@@ -715,7 +808,7 @@ try {
 
     const staticTotalTris = cityLayerTris + upperTris + lampTris;
     const ROOSTER_4_TRIS = 6568;
-    assert.ok(meshCount <= 102, `Static Bayis Sheni cityLayer meshes ${meshCount} > 102 (leave room for hydrated animals <= 110)`);
+    assert.ok(meshCount <= 102, `M7: Static Bayis Sheni meshes (cityLayer + upper + lamps) ${meshCount} > 102 (leave room for hydrated animals <= 110)`);
     assert.ok(staticTotalTris <= 172500, `M7: Static Bayis Sheni total tris ${Math.round(staticTotalTris)} (city ${Math.round(cityLayerTris)} + upper ${Math.round(upperTris)} + lamps ${Math.round(lampTris)}) > 172,500`);
     assert.ok(staticTotalTris + ROOSTER_4_TRIS <= 179100, `M7: Hydrated Bayis Sheni tris ${Math.round(staticTotalTris + ROOSTER_4_TRIS)} > 179,100 (< 180,000)`);
     assert.ok(fgHouseCount >= 110, `Expected >= 110 foreground recessed townhouse pairs (incl. all Lower City), got ${fgHouseCount}`);
@@ -808,81 +901,114 @@ try {
     return `${meshCount}/102 static meshes, ${Math.round(staticTotalTris)}/172,500 static tris (${Math.round(staticTotalTris + ROOSTER_4_TRIS)} hydrated), parapets bg=${bgDecks} fg=${fgDecks}, ${obbChecks} OBBs OK`;
   });
 
-  await check('M12: 3 amah (applied scale sc) × 2 terrain grids grounding on ALL Bayis Sheni (incl. all Lower City pairs) & Bayis Rishon foreground facades', async () => {
+  await check('H1 + M12: Real 3-amah scaling (SCALE_PIVOT_METERS) × 2 terrain grids grounding on ALL Lower City + FG + Rishon (incl. deepFourRoomHouse parapets)', async () => {
     let totalChecks = 0;
-    let rishonParapetChecked = false;
+    let rishonFgParapetChecked = false;
+    let rishonFourRoomDecksChecked = 0;
     const local = new THREE.Matrix4();
     const world = new THREE.Matrix4();
     const p = new THREE.Vector3();
 
-    for (const era of ['bayis_sheni', 'bayis_rishon']) {
-      const lookup = buildGroundLookup(era);
-      try {
-        city.setQuality('high');
-        city.setEra(era);
-        await city.ready;
+    // Mount city.group alongside a real scaled Temple sibling so jerusalemCity.ts followTempleScale() applies real amah scaling!
+    const scaleScene = new THREE.Scene();
+    const templeStub = new THREE.Group();
+    scaleScene.add(templeStub, city.group);
 
-        for (const [stdName, info] of Object.entries(AMAH_STANDARDS)) {
-          const sc = info.meters / AMAH;
-          // Apply temple scale through the real city API (and update matrices)
-          city.setTempleScale?.(sc);
-          city.update(0);
-          city.group.updateMatrixWorld(true);
+    try {
+      for (const era of ['bayis_sheni', 'bayis_rishon']) {
+        const lookup = buildGroundLookup(era);
+        try {
+          city.setQuality('high');
+          city.setEra(era);
+          await city.ready;
 
-          let eraScaleInstances = 0;
-          city.group.traverseVisible((o) => {
-            if (!o.isInstancedMesh) return;
-            const isFg = /-houses-fg@|^sheni-lower-city-houses@|^sheni-western-wall-frontage-houses@/.test(o.name);
-            if (!isFg) return;
+          for (const [stdName, info] of Object.entries(AMAH_STANDARDS)) {
+            const sc = info.meters / AMAH;
+            templeStub.scale.setScalar(sc);
+            templeStub.position.set(SCALE_PIVOT_METERS[0] * (1 - sc), 0, SCALE_PIVOT_METERS[2] * (1 - sc));
+            city.update(0);
+            scaleScene.updateMatrixWorld(true);
 
-            if (era === 'bayis_rishon' && !rishonParapetChecked) {
-              assertContinuousParapets(o.geometry, 'foregroundRishonHouse', 0.86, 2);
-              const rProto = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-              rProto.updateMatrixWorld(true);
-              const rc = new THREE.Raycaster();
-              const dHalf = 5.7;
-              for (const wx of [-2.45, 2.45]) {
-                rc.set(new THREE.Vector3(wx, 4.10, dHalf - 0.18), new THREE.Vector3(0, 1, 0));
-                const up = rc.intersectObject(rProto, false);
-                assert.ok(up.length > 0 && Math.abs(up[0].point.y - 4.68) < 0.03, `M5: foregroundRishonHouse window wx=${wx} missing top soffit`);
-                rc.set(new THREE.Vector3(wx, 4.10, dHalf - 0.18), new THREE.Vector3(0, -1, 0));
-                const dn = rc.intersectObject(rProto, false);
-                assert.ok(dn.length > 0 && Math.abs(dn[0].point.y - 3.55) < 0.03, `M5: foregroundRishonHouse window wx=${wx} missing bottom sill`);
+            let lowerCityCount = 0;
+            let frontageCount = 0;
+            let eraScaleInstances = 0;
+            const checkedProtos = new Set();
+
+            city.group.traverseVisible((o) => {
+              if (!o.isInstancedMesh) return;
+              // H1: Verify continuous >= 0.85 m unscaled (>= 0.80 m scaled at 0.94x) 4-sided parapets on ALL Rishon residential prototypes (incl. deepFourRoomHouse lower decks & side wings!)
+              if (era === 'bayis_rishon' && /^rishon-.*-houses/.test(o.name) && !checkedProtos.has(o.geometry)) {
+                checkedProtos.add(o.geometry);
+                if (/-houses-fg@/.test(o.name)) {
+                  assertContinuousParapets(o.geometry, 'foregroundRishonHouse', 0.86, 2);
+                  const rProto = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+                  rProto.updateMatrixWorld(true);
+                  const rc = new THREE.Raycaster();
+                  const dHalf = 5.7;
+                  for (const wx of [-2.45, 2.45]) {
+                    rc.set(new THREE.Vector3(wx, 4.10, dHalf - 0.18), new THREE.Vector3(0, 1, 0));
+                    const up = rc.intersectObject(rProto, false);
+                    assert.ok(up.length > 0 && Math.abs(up[0].point.y - 4.68) < 0.03, `M5: foregroundRishonHouse window wx=${wx} missing top soffit`);
+                    rc.set(new THREE.Vector3(wx, 4.10, dHalf - 0.18), new THREE.Vector3(0, -1, 0));
+                    const dn = rc.intersectObject(rProto, false);
+                    assert.ok(dn.length > 0 && Math.abs(dn[0].point.y - 3.55) < 0.03, `M5: foregroundRishonHouse window wx=${wx} missing bottom sill`);
+                  }
+                  rProto.material.dispose();
+                  rishonFgParapetChecked = true;
+                } else {
+                  rishonFourRoomDecksChecked += assertContinuousParapets(o.geometry, o.name, 0.86, 3);
+                }
               }
-              rProto.material.dispose();
-              rishonParapetChecked = true;
-            }
 
-            o.geometry.computeBoundingBox();
-            const { min, max } = o.geometry.boundingBox;
-            for (let k = 0; k < o.count; k++) {
-              eraScaleInstances++;
-              o.getMatrixAt(k, local);
-              world.multiplyMatrices(o.matrixWorld, local);
-              for (const [u, v] of [[min.x, min.z], [max.x, min.z], [max.x, max.z], [min.x, max.z]]) {
-                p.set(u, min.y, v).applyMatrix4(world);
-                const fy = lookup.fine(p.x, p.z);
-                const cy = lookup.coarse(p.x, p.z);
-                assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `${era} ${stdName}: missing ground hit at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
-                assert.ok(p.y <= fy + 0.02, `${era} ${stdName}: ${o.name}#${k} floats ${(p.y - fy).toFixed(2)} m over fine terrain`);
-                assert.ok(p.y <= cy + 0.02, `${era} ${stdName}: ${o.name}#${k} floats ${(p.y - cy).toFixed(2)} m over coarse terrain`);
-                totalChecks++;
+              const isFg = /-houses-fg@|^sheni-lower-city-houses@|^sheni-western-wall-frontage-houses@/.test(o.name);
+              if (!isFg) return;
+              if (/^sheni-lower-city-houses@/.test(o.name)) lowerCityCount += o.count;
+              if (/^sheni-western-wall-frontage-houses@/.test(o.name)) frontageCount += o.count;
+
+              o.geometry.computeBoundingBox();
+              const { min, max } = o.geometry.boundingBox;
+              for (let k = 0; k < o.count; k++) {
+                eraScaleInstances++;
+                o.getMatrixAt(k, local);
+                world.multiplyMatrices(o.matrixWorld, local);
+                for (const [u, v] of [[min.x, min.z], [max.x, min.z], [max.x, max.z], [min.x, max.z]]) {
+                  p.set(u, min.y, v).applyMatrix4(world);
+                  const fy = lookup.fine(p.x, p.z);
+                  const cy = lookup.coarse(p.x, p.z);
+                  assert.ok(!Number.isNaN(fy) && !Number.isNaN(cy), `${era} ${stdName}: missing ground hit at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+                  assert.ok(p.y <= fy + 0.02, `${era} ${stdName}: ${o.name}#${k} floats ${(p.y - fy).toFixed(2)} m over fine terrain`);
+                  assert.ok(p.y <= cy + 0.02, `${era} ${stdName}: ${o.name}#${k} floats ${(p.y - cy).toFixed(2)} m over coarse terrain`);
+                  totalChecks++;
+                }
               }
+            });
+
+            if (era === 'bayis_sheni') {
+              assert.ok(lowerCityCount >= 63, `M12: ${stdName} must check all Lower City pairs (>= 63), got ${lowerCityCount}`);
+              if (sc <= 1.01) {
+                assert.equal(frontageCount, 11, `M12: ${stdName} (0.48 m) must show all 11 Western Wall frontage pairs, got ${frontageCount}`);
+                assert.ok(eraScaleInstances >= 124, `${era} ${stdName}: expected >= 124 fg instances, got ${eraScaleInstances}`);
+              } else {
+                assert.equal(frontageCount, 0, `M12: ${stdName} (${info.meters} m) must hide all 11 amah-48 frontage pairs, got ${frontageCount}`);
+                assert.ok(eraScaleInstances >= 113, `${era} ${stdName}: expected >= 113 fg instances, got ${eraScaleInstances}`);
+              }
+            } else {
+              assert.ok(eraScaleInstances >= 8, `${era} ${stdName}: expected >= 8 Rishon foreground instances, checked ${eraScaleInstances}`);
             }
-          });
-          if (era === 'bayis_sheni') {
-            assert.ok(eraScaleInstances >= 110, `${era} ${stdName}: expected >= 110 foreground instances (incl. Lower City), checked ${eraScaleInstances}`);
-          } else {
-            assert.ok(eraScaleInstances >= 8, `${era} ${stdName}: expected >= 8 Rishon foreground instances, checked ${eraScaleInstances}`);
           }
+        } finally {
+          lookup.dispose();
         }
-      } finally {
-        lookup.dispose();
       }
+    } finally {
+      templeStub.scale.setScalar(1);
+      templeStub.position.set(0, 0, 0);
+      city.update(0);
+      scaleScene.remove(city.group);
     }
-    city.setTempleScale?.(1);
-    assert.ok(rishonParapetChecked, 'foregroundRishonHouse parapet & window reveal audit must execute');
-    return `${totalChecks} corner checks across 2 eras × 3 applied amah scales × 2 terrain grids (0 floaters)`;
+    assert.ok(rishonFgParapetChecked, 'foregroundRishonHouse parapet & window reveal audit must execute');
+    assert.ok(rishonFourRoomDecksChecked >= 6, `H1: deepFourRoomHouse lower & side-wing roof decks must be verified (>= 6), checked ${rishonFourRoomDecksChecked}`);
+    return `${totalChecks} corner checks across 2 eras × 3 real amah scales (11 frontage hidden at 0.54/0.576m) × 2 grids (0 floaters), rishonFourRoomDecks=${rishonFourRoomDecksChecked}`;
   });
 
   console.log('\n=== 3/4 Foreground Modern Old City Facade Relief, Vertical Orientation & Grounding ===');

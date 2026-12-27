@@ -380,19 +380,26 @@ export const FLAGSTONE_RELIEF = {
   fadeFar: 92,
 } as const;
 
+const flagstoneHookedFns = new WeakSet<Function>();
+
 /**
  * Opt a paving material into worn-stone flagstone relief (`high`/`ultra` gated via `SHARED_DETAIL_MAPS.highDetail`,
  * identical in WebGL2 GLSL and WebGPU TSL). Non-paving materials (cedar, wall ashlar, gold) must never call this.
+ * Always re-applies `TB_FLAGSTONE_RELIEF` define and wraps `onBeforeCompile` via a WeakSet guard so `.clone()` /
+ * `createLinkedVariant()` copies never lose the WebGL2 define or `uTbHighDetail` uniform binding.
  */
 export function enableFlagstoneRelief<T extends THREE.MeshStandardMaterial>(mat: T): T {
-  if (mat.userData.tbFlagstoneRelief) return mat;
   mat.userData.tbFlagstoneRelief = true;
   mat.defines = { ...mat.defines, TB_FLAGSTONE_RELIEF: '' };
-  const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = function (shader, renderer) {
-    prev.call(this, shader, renderer);
-    shader.uniforms.uTbHighDetail = SHARED_DETAIL_MAPS.highDetail;
-  };
+  if (!flagstoneHookedFns.has(mat.onBeforeCompile)) {
+    const prev = mat.onBeforeCompile;
+    const wrapped: typeof mat.onBeforeCompile = function (this: THREE.Material, shader, renderer) {
+      prev.call(this, shader, renderer);
+      shader.uniforms.uTbHighDetail = SHARED_DETAIL_MAPS.highDetail;
+    };
+    flagstoneHookedFns.add(wrapped);
+    mat.onBeforeCompile = wrapped;
+  }
   return mat;
 }
 
