@@ -57,7 +57,9 @@ const ASSET_TIER_SIMPLIFY = {
   },
   // Plants, ornaments and street props (scripts/baku/author-hero-botanicals-props.mjs). The masters keep the budget of hd. A leaf card has
   // four corners and nothing to simplify, so in lite `omit` leaves out the meshes whose names end so, and `solid` gives the share of
-  // the triangles that each other mesh keeps, by the end of its name. A mesh that is not named keeps its triangles.
+  // the triangles that each other mesh keeps, by the end of its name, and by the place in the picture where it is a function. A mesh
+  // that is not named keeps its triangles. `hold` names the places that must stay where they are, by the end of a mesh name: where one
+  // thing stands on another, or hangs from it.
   judean_olive_sculpt: {
     hd: { solid: {} },
     lite: { omit: 'canopy_more', solid: { bark: 0.72 } },
@@ -76,7 +78,8 @@ const ASSET_TIER_SIMPLIFY = {
   },
   temple_palm_relief_sculpt: {
     hd: { solid: {} },
-    lite: { solid: { stem: 0.5, fronds: 0.5, tzitzim: 0.42, dates: 0.42 } },
+    // The strand of each bunch; and of each date the end that lies in it, the tip, and the ring round the middle.
+    lite: { solid: { stem: 0.5, fronds: 0.5, tzitzim: 0.45, dates: 0.43 }, hold: { dates: (place, [u, v]) => u < 0.4 || v < 0.01 || v > 0.24 || Math.abs(v - 0.125) < 0.01 } },
   },
   temple_golden_vine_cluster_sculpt: {
     hd: { solid: {} },
@@ -84,11 +87,14 @@ const ASSET_TIER_SIMPLIFY = {
   },
   ritual_arba_minim_sculpt: {
     hd: { solid: {} },
-    lite: { solid: { lulav: 0.75, koishiklech: 0.6, leaves: 0.62, stems: 0.7, esrog: 0.75, pitom: 0.6 } },
+    lite: { solid: { lulav: 0.75, koishiklech: 0.6, aravah_leaves: 0.7, stems: 0.7, esrog: 0.75, pitom: 0.6 } },
   },
   street_pilgrimage_props_sculpt: {
     hd: { solid: {} },
-    lite: { solid: { baskets: 0.44 } },
+    // The low stone, with the light that is baked into its corners, and the feet of the jars and baskets on it; and the line where the
+    // bed of fruit meets the inner side of a basket.
+    // Most triangles stay on the outlines of the jars, and few on the fruit.
+    lite: { solid: { baskets: ([u, v]) => (u < 0.6 ? 0.44 : v < 0.7 ? 0.45 : 0.4) }, hold: { baskets: ([, y], [u, v]) => y < 0.095 || Math.abs(v - 0.8824) < 5e-4 || (u > 0.6 && Math.abs(v - 0.9822) < 4e-4) } },
   },
   korban_lamb_sculpt: {
     lite: { ratio: 0.48, error: 0.012 },
@@ -371,8 +377,10 @@ async function createCompiler({ ratio, error }) {
   /**
    * Simplifies plants and props without a skeleton: `solid` maps the end of a mesh name to the share of its triangles that stays, and
    * `omit` is the end of the names that this tier leaves out. The places in the texture count too, so that a picture does not slide.
+   * Where that leaves a triangle that shows its back, or one that is a mere line in the picture, the corners round it are held as well.
+   * It is done with little and with much weight on the light and on the picture, and the version with the fewest triangles stays.
    */
-  const simplifySolids = (doc, { omit, solid }) => {
+  const simplifySolids = (doc, { omit, solid, hold = {} }) => {
     const root = doc.getRoot();
     for (const mesh of root.listMeshes()) {
       if (!omit || !mesh.getName().endsWith(omit)) continue;
@@ -380,24 +388,72 @@ async function createCompiler({ ratio, error }) {
       mesh.dispose();
     }
     for (const mesh of root.listMeshes()) {
-      const share = Object.entries(solid).find(([end]) => mesh.getName().endsWith(end))?.[1];
+      const [share, holds] = [solid, hold].map((by) => Object.entries(by).find(([end]) => mesh.getName().endsWith(end))?.[1]);
       if (!share) continue;
       for (const prim of mesh.listPrimitives()) {
         const [index, position, normal, uv] = [prim.getIndices(), ...['POSITION', 'NORMAL', 'TEXCOORD_0'].map((name) => prim.getAttribute(name))];
         if (prim.getMode() !== 4 || !index || !normal || !uv) throw new Error(`${mesh.getName()} has no index, normals or places in a texture`);
-        const count = position.getCount(), places = new Float32Array(count * 3), values = new Float32Array(count * 5);
+        const count = position.getCount(), places = new Float32Array(count * 3), values = new Float32Array(count * 5), held = new Uint8Array(count);
         for (let i = 0; i < count; i++) {
-          places.set(position.getElement(i, []), i * 3);
+          const [place, spot] = [position.getElement(i, []), uv.getElement(i, [])];
+          places.set(place, i * 3);
           values.set(normal.getElement(i, []), i * 5);
-          values.set(uv.getElement(i, []), i * 5 + 3);
+          values.set(spot, i * 5 + 3);
+          held[i] = Number(Boolean(holds?.(place, spot)));
         }
-        const [simpler] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(index.getArray()), places, 3, values, 5, [0.02, 0.02, 0.02, 0.05, 0.05], null, Math.floor((index.getCount() / 3) * share) * 3, 0.2);
-        prim.setIndices(index.clone().setArray(simpler));
+        // One list of triangles for each share.
+        const lists = new Map();
+        const all = index.getArray();
+        for (let t = 0; t < all.length; t += 3) {
+          const own = typeof share === 'function' ? share(uv.getElement(all[t], [])) : share;
+          if (!lists.has(own)) lists.set(own, []);
+          lists.get(own).push(all[t], all[t + 1], all[t + 2]);
+        }
+        const simpler = [...lists].flatMap(([own, list]) => simplerList(mesh.getName(), new Uint32Array(list), places, values, held, own));
+        prim.setIndices(index.clone().setArray(all.constructor.from(simpler)));
         compactPrimitive(prim);
         if (!index.listParents().some((parent) => parent.propertyType === 'Primitive')) index.dispose();
       }
     }
   };
+
+  /** `whole` with about `share` of its triangles. The `held` corners stay. */
+  function simplerList(name, whole, places, values, held, share) {
+    let best = null;
+    for (const [turn, slide] of [[0.02, 0.05], [0.3, 0.3], [0.1, 0.1], [0.3, 0.05]]) {
+      const fixed = held.slice();
+      for (let round = 0; round < 60; round++) {
+        const [next] = MeshoptSimplifier.simplifyWithAttributes(whole, places, 3, values, 5, [turn, turn, turn, slide, slide], fixed, Math.floor((whole.length / 3) * share) * 3, 0.2);
+        const wrong = flaws(next, places, values);
+        if (!wrong.length) {
+          if (!best || next.length < best.length) best = next;
+          break;
+        }
+        // Leave the master as it is at these places, and where that is not enough, round them as well.
+        const again = new Set(wrong.filter((corners) => corners.every((i) => fixed[i])).flat());
+        for (const i of wrong.flat()) fixed[i] = 1;
+        for (let t = 0; again.size && t < whole.length; t += 3) if ([0, 1, 2].some((k) => again.has(whole[t + k]))) for (let k = 0; k < 3; k++) fixed[whole[t + k]] = 1;
+      }
+    }
+    if (!best) throw new Error(`${name}: some triangles show their back or have no area in the picture`);
+    return [...best];
+  }
+
+  /** The triangles that show their back to their own normals, or are a mere line in the picture. `values`: normal, then place in the picture. */
+  function flaws(index, places, values) {
+    const found = [];
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = index.subarray(t, t + 3);
+      const edge = (to, k) => places[to * 3 + k] - places[a * 3 + k], across = (to, k) => values[to * 5 + 3 + k] - values[a * 5 + 3 + k];
+      let front = 0;
+      for (let k = 0; k < 3; k++) {
+        const [i, j] = [(k + 1) % 3, (k + 2) % 3];
+        front += (edge(b, i) * edge(c, j) - edge(b, j) * edge(c, i)) * (values[a * 5 + k] + values[b * 5 + k] + values[c * 5 + k]);
+      }
+      if (front <= 0 || Math.abs(across(b, 0) * across(c, 1) - across(b, 1) * across(c, 0)) < 1e-7) found.push([a, b, c]);
+    }
+    return found;
+  }
 
   /** Textures for the web: WebP, with exact normals. */
   const webTextures = (resize, own) => [

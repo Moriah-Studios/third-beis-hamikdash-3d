@@ -155,6 +155,42 @@ const piecesOf = ({ points, faces }, snap = 1e-4) => {
   points.forEach((p, i) => { const r = root(id[i]); if (!pieces.has(r)) pieces.set(r, []); pieces.get(r).push(p); });
   return [...pieces.values()].map((list) => ({ points: list, box: new THREE.Box3().setFromPoints(list), middle: new THREE.Box3().setFromPoints(list).getCenter(new THREE.Vector3()) }));
 };
+/** The triangles of each separate piece of a mesh, in the space of the model. */
+const shellsOf = ({ points, faces, uv }, snap = 1e-5) => {
+  const ids = new Map(), up = [];
+  const id = points.map((p) => { const key = p.toArray().map((v) => Math.round(v / snap)).join(); if (!ids.has(key)) { ids.set(key, up.length); up.push(up.length); } return ids.get(key); });
+  const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (const [a, b, c] of faces) { up[root(id[a])] = root(id[b]); up[root(id[b])] = root(id[c]); }
+  const shells = new Map();
+  for (const face of faces) {
+    const key = root(id[face[0]]);
+    if (!shells.has(key)) shells.set(key, { tris: [], box: new THREE.Box3(), edges: new Map(), at: [uv.getX(face[0]), uv.getY(face[0])] });
+    const shell = shells.get(key);
+    shell.tris.push(new THREE.Triangle(...face.map((i) => points[i])));
+    for (const [k, i] of face.entries()) {
+      shell.box.expandByPoint(points[i]);
+      const edge = [id[i], id[face[(k + 1) % 3]]];
+      if (edge[0] !== edge[1]) { const name = edge.sort((a, b) => a - b).join(); shell.edges.set(name, (shell.edges.get(name) ?? 0) + 1); }
+    }
+  }
+  // An edge that only one triangle has is the rim of a hole.
+  return [...shells.values()].map((shell) => ({ ...shell, open: [...shell.edges.values()].filter((n) => n % 2).length }));
+};
+/** The least distance between two lists of triangles, in the unit of the model. It is 0 where they cut through each other. */
+const apart = (first, second) => {
+  const [p, q, spot, ray] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Ray()];
+  let least = Infinity;
+  for (const s of first) for (const t of second) {
+    for (const [one, other] of [[s, t], [t, s]]) for (const [a, b] of [[one.a, one.b], [one.b, one.c], [one.c, one.a]]) {
+      const long = a.distanceTo(b);
+      if (long < 1e-12) continue;
+      if (ray.set(a, p.subVectors(b, a).divideScalar(long)).intersectTriangle(other.a, other.b, other.c, false, spot) && spot.distanceTo(a) <= long) return 0;
+      least = Math.min(least, other.closestPointToPoint(a, q).distanceTo(a));
+      for (const [c, d] of [[other.a, other.b], [other.b, other.c], [other.c, other.a]]) least = Math.min(least, Math.sqrt(new THREE.Line3(a, b).distanceSqToLine3(new THREE.Line3(c, d), p, q)));
+    }
+  }
+  return least;
+};
 /** How many separate stems a level plane cuts. */
 const stemsAt = ({ points, faces }, y) => {
   const cuts = [];
@@ -232,6 +268,27 @@ await check('files: indexed and packed with Meshopt; every number is finite, eve
   return `${corners} corners`;
 });
 
+await check('files: no triangle shows its back to its own normals, and none is a mere line in the picture', () => {
+  let all = 0;
+  const wrong = [];
+  for (const tier of TIERS) for (const name of NAMES) for (const mesh of meshesOf(models[`${tier}/${name}`])) {
+    const { index, attributes: { position, normal, uv } } = mesh.geometry, [p, n] = [0, 1].map(() => [0, 1, 2].map(() => new THREE.Vector3()));
+    let [back, line] = [0, 0];
+    for (let i = 0; i < index.count; i += 3) {
+      const at = [0, 1, 2].map((k) => index.getX(i + k));
+      at.forEach((v, k) => { p[k].fromBufferAttribute(position, v); n[k].fromBufferAttribute(normal, v); });
+      const face = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
+      if (face.dot(n[0].clone().add(n[1]).add(n[2])) <= 0) back++;
+      const [a, b, c] = at.map((v) => [uv.getX(v), uv.getY(v)]);
+      if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-10) line++;
+      all++;
+    }
+    if (back || line) wrong.push(`${tier} ${mesh.name}: ${back} show their back, ${line} are a line`);
+  }
+  assert.deepEqual(wrong, []);
+  return `${all} triangles`;
+});
+
 await check('files: each carries its own baked colour, relief, shade and roughness; only the leaf cards show both sides', async () => {
   for (const tier of TIERS) for (const name of NAMES) {
     const { gltf, imageOf } = readGlb(`public/models/${tier}/${name}.glb`), at = `${tier}/${name}`;
@@ -267,7 +324,7 @@ const surfaceOf = async (name, node, tier = 'hd') => {
       const mix = (get) => face.reduce((s, i, k) => s + w[k] * get(i), 0);
       const texel = (p) => (Math.min(p.height - 1, Math.floor(mix((i) => uv.getY(i)) * p.height)) * p.width + Math.min(p.width - 1, Math.floor(mix((i) => uv.getX(i)) * p.width))) * 3;
       const at = texel(paint), o = texel(orm), tone = [0, 1, 2].map((k) => linearOf(paint.rgb[at + k]) * factor[k] * (shade ? mix((i) => shade.getComponent(i, k)) : 1));
-      out.push({ area: area / 4, tone, leaf: orm.rgb[o] / 255 > 0.34, light: 0.2126 * tone[0] + 0.7152 * tone[1] + 0.0722 * tone[2], rough: orm.rgb[o + 1] / 255 * (made.pbrMetallicRoughness.roughnessFactor ?? 1), metal: orm.rgb[o + 2] / 255 * (made.pbrMetallicRoughness.metallicFactor ?? 1), y: w.reduce((s, v, k) => s + v * [a, b, c][k].y, 0) });
+      out.push({ area: area / 4, tone, u: mix((i) => uv.getX(i)), v: mix((i) => uv.getY(i)), leaf: orm.rgb[o] / 255 > 0.34, light: 0.2126 * tone[0] + 0.7152 * tone[1] + 0.0722 * tone[2], rough: orm.rgb[o + 1] / 255 * (made.pbrMetallicRoughness.roughnessFactor ?? 1), metal: orm.rgb[o + 2] / 255 * (made.pbrMetallicRoughness.metallicFactor ?? 1), y: w.reduce((s, v, k) => s + v * [a, b, c][k].y, 0) });
     }
   }
   return out;
@@ -312,6 +369,12 @@ await check('files: the limestone of the trough and the bench is pale and matte,
       assert.ok(rough > 0.7 && meanOf(stone, (s) => s.metal) < 0.02, `${tier} ${node} shines: roughness ${rough.toFixed(2)}`);
       said.push(`${tier} ${node} Y ${light.toFixed(2)}`);
     }
+    // The upper side of the low stone under the jars and baskets. It has a place of its own in the picture.
+    const slab = (await surfaceOf(STREET, 'street_jars_baskets', tier)).filter(({ u, v }) => u < 0.6 && v > 0.65 && v < 0.85);
+    assert.ok(slab.length > 40 && slab.every(({ y }) => y > 0.06 && y < 0.092), `${tier}: ${slab.length} looks at the low stone`);
+    const light = meanOf(slab, (s) => s.light);
+    assert.ok(light >= 0.55, `${tier}: the low stone under the jars has a luminance of ${light.toFixed(3)}`);
+    said.push(`${tier} stone under the jars Y ${light.toFixed(3)}`);
     for (const [name, node] of [[VINE, 'golden_vine_cluster'], [RELIEF, 'palm_relief_fronds']]) {
       const gold = await surfaceOf(name, node, tier);
       assert.ok(meanOf(gold, (s) => s.metal) > 0.9, `${tier} ${node} is not metal`);
@@ -350,7 +413,7 @@ const leafOf = async (name, node, tier) => {
   return { share: leaf / all, wrong: wrong / all };
 };
 
-await check('shape: the leaves are cut out alike for WebGL (green) and WebGPU (red), and light comes through every crown', async () => {
+await check('shape: the red and the green of the map cut out the same leaves close up, and light comes through every crown', async () => {
   const said = [];
   for (const tier of TIERS) for (const [name, kind, least, most] of [[OLIVE, 'olive', 0.25, 0.8], [GNARLED, 'olive_gnarled', 0.25, 0.8], [CYPRESS, 'cypress', 0.3, 0.93], [PALM, 'palm', 0.25, 0.85]]) {
     const { share, wrong } = await leafOf(name, `${kind}_canopy`, tier);
@@ -438,6 +501,45 @@ await check('shape: Yechezkel 41:18: a palm with a stepped trunk between two blo
     const turns = outline.slice(1, -1).filter((r, i) => (r - outline[i]) * (outline[i + 2] - r) < 0).length;
     assert.ok(turns >= 10, `${tier}: ${turns} steps on the trunk`);
   }
+});
+
+await check('shape: every date of the relief hangs on its strand, and every strand comes out of the palm', () => {
+  const said = [];
+  for (const tier of TIERS) {
+    const shells = shellsOf(partOf(RELIEF, 'palm_relief_dates', tier));
+    // The strands have the picture of the ribs, and the dates have their own.
+    const strands = shells.filter(({ at: [u] }) => u < 0.4), dates = shells.filter(({ at: [u] }) => u > 0.7);
+    assert.ok(strands.length === 2 && dates.length === 18 && shells.length === 20, `${tier}: ${dates.length} dates on ${strands.length} strands in ${shells.length} pieces`);
+    const palm = shellsOf(partOf(RELIEF, 'palm_relief_stem', tier)).flatMap(({ tris }) => tris);
+    for (const { tris, box } of strands) assert.equal(apart(tris, palm.filter((t) => box.clone().expandByScalar(0.2).intersectsTriangle(t))), 0, `${tier}: a strand floats beside the palm`);
+    const gaps = dates.map(({ tris }) => Math.min(...strands.map((strand) => apart(tris, strand.tris))));
+    assert.ok(gaps.every((gap) => gap === 0), `${tier}: dates float ${gaps.map((g) => g.toFixed(3)).join(', ')} amah beside their strands`);
+    for (const { box } of dates) assert.ok(box.min.z > -0.001, `${tier}: a date goes ${(-box.min.z).toFixed(3)} amah into the wall`);
+    said.push(`${tier} ${dates.length} dates, gap ${Math.max(...gaps).toFixed(2)}`);
+  }
+  return said.join('; ');
+});
+
+await check('shape: the Esrog is closed all round, and the pitom and the oketz are closed and grow out of it', () => {
+  const said = [];
+  for (const tier of TIERS) {
+    const [esrog, ...more] = shellsOf(partOf(MINIM, 'arba_esrog', tier));
+    assert.equal(more.length, 0, `${tier}: the Esrog has ${more.length + 1} pieces`);
+    assert.equal(esrog.open, 0, `${tier}: the Esrog is open along ${esrog.open} edges`);
+    const ends = shellsOf(partOf(MINIM, 'arba_pitom', tier)).sort((a, b) => b.box.max.y - a.box.max.y);
+    assert.equal(ends.length, 2, `${tier}: ${ends.length} pieces for the pitom and the oketz`);
+    for (const [k, name] of ['pitom', 'oketz'].entries()) {
+      const { open, tris, box } = ends[k];
+      assert.equal(open, 0, `${tier}: the ${name} is open along ${open} edges`);
+      const gap = apart(tris, esrog.tris);
+      assert.equal(gap, 0, `${tier}: ${(gap * 1000).toFixed(2)} mm between the ${name} and the Esrog`);
+      // It begins under the skin, so that no line of light can open round its foot.
+      const [root, skin] = k ? [box.max.y, esrog.box.min.y] : [esrog.box.max.y, box.min.y];
+      assert.ok(root - skin > 0.003, `${tier}: the ${name} goes only ${((root - skin) * 1000).toFixed(1)} mm into the Esrog`);
+    }
+    said.push(`${tier} no open edge of ${esrog.edges.size + ends[0].edges.size + ends[1].edges.size}`);
+  }
+  return said.join('; ');
 });
 
 await check('shape: Vayikra 23:40, Sukkah 32b–34b, 37b: Lulav in the middle, 3 Hadassim on the right and 2 Aravos on the left of the one who holds it, Esrog in the left hand', () => {
@@ -550,6 +652,30 @@ await check('shape: the street props: level on y = 0 with stones that go deep en
   }
 });
 
+await check('shape: the jars and baskets stand on their low stone, with no air under them', () => {
+  const said = [], tops = [];
+  for (const tier of TIERS) {
+    const shells = shellsOf(partOf(STREET, 'street_jars_baskets', tier));
+    const stone = shells.filter(({ box }) => box.min.y < 0).flatMap(({ tris }) => tris), vessels = shells.filter(({ box }) => box.min.y >= 0 && box.min.y < 0.1);
+    assert.equal(vessels.length, 5, `${tier}: ${vessels.length} vessels near the stone`);
+    const top = Math.max(...stone.map((t) => Math.max(t.a.y, t.b.y, t.c.y)));
+    tops.push(top);
+    let most = 0;
+    for (const { tris, box } of vessels) {
+      const gap = apart(tris, stone);
+      assert.equal(gap, 0, `${tier}: a vessel floats ${(gap * 1000).toFixed(2)} mm over the stone`);
+      // What touches the stone is the edge of its foot, and not one point below it.
+      const foot = new THREE.Box3().setFromPoints(tris.flatMap(({ a, b, c }) => [a, b, c]).filter((p) => p.y <= top)), wide = foot.getSize(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      assert.ok(Math.max(wide.x, wide.z) > 0.04 && Math.min(wide.x, wide.z) > 0.02, `${tier}: a vessel of ${size.toArray().map((v) => v.toFixed(2))} m stands on ${wide.toArray().map((v) => v.toFixed(3))} m`);
+      most = Math.max(most, top - box.min.y);
+    }
+    said.push(`${tier} stone ${(top * 1000).toFixed(1)} mm high, 5 vessels, gap 0.00 mm, at most ${(most * 1000).toFixed(0)} mm sunk`);
+  }
+  assert.ok(Math.abs(tops[0] - tops[1]) < 1e-4, `the stone is ${tops.map((t) => (t * 1000).toFixed(2))} mm high in the two tiers`);
+  return said.join('; ');
+});
+
 // ---------------------------------------------------------------------------
 console.log('3. Loader');
 // ---------------------------------------------------------------------------
@@ -588,53 +714,129 @@ await check('loader: on high and ultra every grove of the hills gets the new tre
   assert.ok(groves.length >= 3 && new Set(groves.map((g) => g.userData.sculptAsset)).size === 3, `${groves.length} groves`);
   const before = groves.map((g) => [g.geometry, g.material]);
   const swapper = createSculptedAssetSwapper(hill.group);
-  const freed = watchFreed();
+  const freed = watchFreed(), shares = watchFreed(), barks = [], others = [];
+  // Whoever listens to a material of the hillside, as the WebGPU port does, may hear of its end only when it ends.
+  shares.watch(before.map(([, material]) => material));
+  hill.group.traverse((o) => { if (o.isInstancedMesh && !groves.includes(o)) others.push(o); });
   for (const [quality, tier] of [['high', 'lite'], ['ultra', 'hd'], ['high', 'lite']]) {
     await swapper.setQuality(quality);
     for (const [i, grove] of groves.entries()) {
-      const { geometry, material } = grove, name = `${quality} ${grove.name}`;
+      const { geometry, material: [wood, material] } = grove, name = `${quality} ${grove.name}`;
       assert.notEqual(geometry, before[i][0], `${name}: still the simple tree`);
       assert.equal(geometry.index.count / 3, trisOf(models[`${tier}/${grove.userData.sculptAsset}`]), `${name}: not the ${tier} model`);
       for (const key of ['position', 'normal', 'uv', 'color', 'aLeaf']) assert.ok(geometry.attributes[key] && isFinite3(geometry.attributes[key]), `${name}: ${key}`);
       const leaves = [...geometry.attributes.aLeaf.array];
       assert.ok(leaves.includes(0) && leaves.some((v) => v > 0.4 && v < 0.5) && leaves.every((v) => v < 0.5), `${name}: the shader would cut its own ragged holes into the leaves`);
       const old = before[i][1];
-      assert.notEqual(material, old, `${name}: the material of the whole hillside would get the picture of one tree`);
-      assert.ok(material.map && material.alphaMap && material.normalMap && material.alphaTest > 0.2 && material.alphaTest < 0.6, `${name}: no leaves in the material`);
-      assert.ok(!old.map && !old.alphaMap && old.alphaTest === 0, `${name}: the shared material was changed`);
-      assert.ok('TB_NO_POINT_LIGHTS' in material.defines, `${name}: reads all lamps`);
-      assert.equal(material.customProgramCacheKey(), old.customProgramCacheKey());
+      assert.equal(grove.material.length, 2, `${name}: wood and leaves`);
+      assert.ok(material !== old && wood !== old, `${name}: the material of the whole hillside would get the picture of one tree`);
+      assert.ok(material.map && material.alphaMap && material.normalMap && material.alphaTest > 0.2 && material.alphaTest < 0.6 && material.side === THREE.DoubleSide, `${name}: no leaves in the material`);
+      // The trunk and the limbs are solid: no picture cuts into them, and nobody pays for their inner side.
+      assert.ok(wood.map && wood.normalMap && !wood.alphaMap && wood.alphaTest === 0 && wood.side === THREE.FrontSide && !wood.transparent, `${name}: the wood is not solid`);
+      const [first, second, ...more] = geometry.groups;
+      assert.ok(!more.length && first.start === 0 && first.materialIndex === 0 && second.start === first.count && second.materialIndex === 1 && first.count + second.count === geometry.index.count, `${name}: ${JSON.stringify(geometry.groups)}`);
+      for (let i = 0; i < geometry.index.count; i++) assert.equal(geometry.attributes.aLeaf.getX(geometry.index.getX(i)) > 0, i >= first.count, `${name}: corner ${i} is in the wrong group`);
+      const trunk = meshesOf(models[`${tier}/${grove.userData.sculptAsset}`]).filter((m) => !m.material.alphaTest).reduce((n, m) => n + m.geometry.index.count, 0);
+      assert.equal(first.count, trunk, `${name}: the first group is not the wood`);
+      barks.push(`${quality} ${grove.name} ${trunk / 3}`);
+      assert.ok(!old.map && !old.alphaMap && old.alphaTest === 0 && old.side === THREE.DoubleSide, `${name}: the shared material was changed`);
+      for (const copy of grove.material) {
+        assert.ok('TB_NO_POINT_LIGHTS' in copy.defines, `${name}: reads all lamps`);
+        assert.equal(copy.customProgramCacheKey(), old.customProgramCacheKey());
+        assert.ok(copy.defines !== old.defines && copy.userData !== old.userData, `${name}: a copy shares its defines or its data with the hillside`);
+        assert.ok(!Object.hasOwn(copy, '_listeners') || copy._listeners !== old._listeners, `${name}: a copy took the listeners of the hillside`);
+      }
+      // The overlay of today's courts looks for the material of the hillside on the other plants, for it passes over lists of materials.
+      assert.ok(others.some((o) => o.material === old), `${name}: nothing else on the hills shows the material of this grove`);
       // The grove keeps the mean colour of its simple form: green, and not many times darker or lighter.
       const look = (g) => { let n = 0; const s = [0, 0, 0]; const { color, aLeaf } = g.attributes; for (let k = 0; k < color.count; k++) if (aLeaf.getX(k) > 0.4) { n++; for (let c = 0; c < 3; c++) s[c] += color.getComponent(k, c); } return s.map((v) => v / n); };
       const mean = models[`${tier}/${grove.userData.sculptAsset}`].getObjectByProperty('isMesh', true) && meshesOf(models[`${tier}/${grove.userData.sculptAsset}`]).find((m) => m.material.alphaTest > 0).material.userData.meanColor;
       const [now, then] = [look(geometry).map((v, c) => v * mean[c]), look(before[i][0])];
       for (let c = 0; c < 3; c++) assert.ok(now[c] / then[c] > 0.4 && now[c] / then[c] < 2, `${name}: colour ${now.map((v) => v.toFixed(3))} beside ${then.map((v) => v.toFixed(3))}`);
-      freed.watch(geometry, material);
+      freed.watch(geometry, wood, material);
     }
   }
+  assert.ok([...shares.count.values()].every((n) => n === 0), `a change from high to ultra told ${[...shares.count.values()]} times that the hillside is gone`);
   // The overlay of today's courts changes the shader of the hillside while the leaf cards are on it, and takes it back later.
   const [grove] = groves, [, shared] = before[0], { onBeforeCompile, customProgramCacheKey } = shared;
-  const version = grove.material.version;
+  const versions = grove.material.map((m) => m.version), shown = { value: 1 };
   let asked = 0;
   shared.onBeforeCompile = () => { asked++; };
   shared.customProgramCacheKey = () => 'overlay';
   shared.needsUpdate = true;
-  assert.ok(grove.material.version > version, 'the leaf cards do not hear that the shader of the hillside changed');
-  assert.equal(grove.material.customProgramCacheKey(), 'overlay');
-  grove.material.onBeforeCompile({}, {});
-  assert.equal(asked, 1, 'the leaf cards keep the old shader');
+  shared.userData.tsl = { uPdClear: shown };
+  for (const [i, copy] of grove.material.entries()) {
+    assert.ok(copy.version > versions[i], `the ${copy.name} do not hear that the shader of the hillside changed`);
+    assert.equal(copy.customProgramCacheKey(), 'overlay');
+    copy.onBeforeCompile({ fragmentShader: '' }, {});
+    assert.equal(asked, i + 1, `the ${copy.name} keep the old shader`);
+    assert.equal(copy.userData.tsl.uPdClear, shown, `the ${copy.name} do not see the handle of the overlay`);
+  }
+  delete shared.userData.tsl;
   Object.assign(shared, { onBeforeCompile, customProgramCacheKey });
   await swapper.setQuality('medium');
   groves.forEach((g, i) => assert.ok(g.geometry === before[i][0] && g.material === before[i][1], `${g.name} did not go back`));
   assert.ok([...freed.count.values()].every((n) => n === 1), `freed ${[...freed.count.values()]} times`);
   await swapper.setQuality('ultra');
-  const last = groves.map((g) => [g.geometry, g.material]).flat();
+  const last = groves.map((g) => [g.geometry, ...g.material]).flat();
   freed.watch(last);
   swapper.dispose();
   groves.forEach((g, i) => assert.ok(g.geometry === before[i][0] && g.material === before[i][1]));
   assert.ok(last.every((thing) => freed.count.get(thing) === 1), 'dispose() leaves something behind');
-  return `${groves.length} groves, ${freed.count.size} shapes and materials freed once`;
+  assert.ok([...shares.count.values()].every((n) => n === 0), `the hillside was told ${[...shares.count.values()]} times that it is gone`);
+  return `${groves.length} groves, ${freed.count.size} shapes and materials freed once, the material of the hillside never; triangles of solid wood: ${barks.slice(0, 6).join(', ')}`;
 });
+
+/** How the alpha of a leaf comes about in finished GLSL: a function of the texels of the colour picture and of the mask. */
+const glslAlpha = (code) => {
+  const body = code.slice(code.indexOf('void main()'), code.indexOf('#ifdef USE_ALPHATEST', code.indexOf('void main()')));
+  const steps = [];
+  for (const [line] of body.matchAll(/diffuseColor \*= sampledDiffuseColor;|diffuseColor\.a \*?= [^;]*;/g)) {
+    const mask = line.match(/texture2D\( ?alphaMap, vAlphaMapUv ?\)\.([rgb]);/), k = mask && 'rgb'.indexOf(mask[1]);
+    if (line.startsWith('diffuseColor *=')) steps.push((a, map) => a * map);
+    else if (mask) steps.push(line.includes('*=') ? (a, map, orm) => a * orm[k] : (a, map, orm) => orm[k]);
+    else throw new Error(`the test cannot read: ${line}`);
+  }
+  assert.ok(steps.length, 'no alpha in the shader');
+  return (map, orm) => steps.reduce((a, step) => step(a, map, orm), 1);
+};
+/** The same for WGSL. There the material takes its colour from the picture, and the alpha of the picture gets lost on the way. */
+const wgslAlpha = (code) => {
+  const lines = [...code.slice(0, code.lastIndexOf('discard;')).matchAll(/DiffuseColor\.w = ([^;]*);/g)].map((m) => m[1]);
+  assert.equal(lines.length, 1, `the test cannot read: ${lines.join(' / ')}`);
+  const mask = lines[0].match(/^\( vec4<f32>\( DiffuseColor\.w \) \* \( vec4<f32>\( object\.\w+ \) \* nodeVar\d+ \) \)\.([xyz])$/);
+  assert.ok(mask, `the test cannot read: ${lines[0]}`);
+  assert.match(code, /DiffuseColor = \( vec4<f32>\( .*, 1\.0 \) \* \( \w+ \* vec4<f32>\( vInstanceColor, 1\.0 \) \) \);/, 'the colour has an alpha of its own');
+  const k = 'xyz'.indexOf(mask[1]);
+  return (map, orm) => orm[k];
+};
+/** How much of the cards is leaf, close up and where the card is so far away that a pixel takes `size` by `size` texels. */
+const coverage = async (name, tier, alpha, size) => {
+  const { gltf, imageOf } = readGlb(`public/models/${tier}/${name}.glb`), made = gltf.materials.find((m) => m.alphaMode === 'MASK');
+  const read = async (index) => (await sharp(imageOf(index)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }));
+  const [paint, orm] = [await read(made.pbrMetallicRoughness.baseColorTexture), await read(made.occlusionTexture)];
+  const wide = orm.info.width / size, tall = orm.info.height / size, scale = paint.info.width / orm.info.width;
+  assert.ok(Number.isInteger(scale), `${name}: pictures of different sizes`);
+  const leaf = new Uint8Array(wide * tall);
+  for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) {
+    let map = 0; const o = [0, 0, 0];
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) for (let k = 0; k < 3; k++) o[k] += orm.data[((y * size + j) * orm.info.width + x * size + i) * 4 + k];
+    for (let j = 0; j < size * scale; j++) for (let i = 0; i < size * scale; i++) map += paint.data[((y * size * scale + j) * paint.info.width + x * size * scale + i) * 4 + 3];
+    leaf[y * wide + x] = Number(alpha(map / 255 / (size * scale) ** 2, o.map((v) => v / 255 / size ** 2)) > 0.34);
+  }
+  let [some, all] = [0, 0];
+  for (const mesh of meshesOf(models[`${tier}/${name}`]).filter((m) => m.material.alphaTest)) {
+    const { points, faces, uv } = shapeOf(mesh);
+    for (const [a, b, c] of faces) {
+      const area = points[b].clone().sub(points[a]).cross(points[c].clone().sub(points[a])).length();
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 12 - i; j++) {
+        const [q, r] = [(i + 1 / 3) / 12, (j + 1 / 3) / 12], at = (get) => get(a) * (1 - q - r) + get(b) * q + get(c) * r;
+        all += area; some += area * leaf[Math.min(tall - 1, Math.floor(at((n) => uv.getY(n)) * tall)) * wide + Math.min(wide - 1, Math.floor(at((n) => uv.getX(n)) * wide))];
+      }
+    }
+  }
+  return some / all;
+};
 
 await check('loader: the vine and the relief come as shape alone, in the plain gold of the Heichal, with indexed corners', async () => {
   for (const asset of [VINE, RELIEF]) for (const patina of [false, true]) {
@@ -728,6 +930,22 @@ await check('street: only on high and ultra of Bayis Sheni; a change of quality 
     assert.equal(lite.length, 18);
     assert.ok(lite[1].geometry.index.count < hd[1].geometry.index.count, 'high still shows the hd model');
     assert.ok([...freed.count.values()].every((n) => n === 1), `the hd model was freed ${[...freed.count.values()]} times`);
+
+    // While the street is hidden, a lower quality still frees at once what it no longer needs, and a higher one loads nothing.
+    const gone = watchFreed(), pictures = new Set(lite.flatMap(({ material: m }) => [m.map, m.normalMap, m.roughnessMap, m.aoMap]).filter(Boolean));
+    gone.watch(lite.map((m) => m.geometry), lite[0].material, ...pictures);
+    street.setModernAerialVisible(true); street.update(2);
+    assert.ok(propsIn(street.group).length === 18 && [...gone.count.values()].every((n) => n === 0), 'hiding alone frees the props');
+    set(street, 'low');
+    assert.equal(propsIn(street.group).length, 0, 'the hidden street keeps its props after the change to low');
+    assert.ok(pictures.size === 3 && [...gone.count.values()].every((n) => n === 1), `hidden, high to low: freed ${[...gone.count.values()]} times (${pictures.size} pictures)`);
+    const calls = askedOf().length;
+    set(street, 'high');
+    await settle(street);
+    assert.ok(askedOf().length === calls && !propsIn(street.group).length, 'a hidden street loads the props');
+    street.setModernAerialVisible(false);
+    await settle(street);
+    assert.equal(propsIn(street.group).length, 18, 'the props do not come back with the street');
 
     // Today's city from the air has no ancient street. Ezra and the Third House have no such props either.
     street.setModernAerialVisible(true); street.update(2);
@@ -837,16 +1055,15 @@ class Drawn {
   }
 }
 
-await check('street: every prop stands on what is drawn, for 3 sizes of the amah and 2 grids of the ground, clear of the people, the booths, the baths, the stairs and the ten decrees', async () => {
+/** The whole city of Bayis Sheni at Ultra with the House and its stairs, over the real hills. Both checks below use it. */
+let town = null;
+const townOf = () => town ??= (async () => {
   const { createMaterialLibrary } = await load('materials/textures');
   const { buildJerusalemCity } = await load('builders/jerusalemCity');
   const { buildTempleArchitecture } = await load('builders/templeArchitecture');
   const { buildSacredVessels } = await load('builders/sacredVessels');
   const { buildTempleEras } = await load('builders/templeEras');
-  const { pilgrimageTreads } = await load('engine/steppedRoad');
-  const { AMAH_STANDARDS, SCALE_PIVOT_METERS } = await load('data/units');
-  const { TEN_GEZEIROS_SITES } = await load('data/tenGezeiros');
-  const { kedushahZoneAt } = await load('data/kedushahZones');
+  const { SCALE_PIVOT_METERS } = await load('data/units');
   const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
   const library = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
   // The House of Bayis Sheni with its stairs. They grow with the amah, over ground that stays as it is.
@@ -866,14 +1083,11 @@ await check('street: every prop stands on what is drawn, for 3 sizes of the amah
   assert.equal(propsIn(city.group).length, 15, 'with the ring road of today');
   hill.setModernAerial(null, null, false);
   assert.equal(propsIn(city.group).length, 18, 'without it');
-
-  const ground = hill.group.getObjectByName('ground'), treads = pilgrimageTreads(), sites = Object.values(TEN_GEZEIROS_SITES);
   // In the file the three stand in a row. Each is measured from its own middle.
   const ownBox = Object.fromEntries(PROPS.map((n) => [n, partOf(STREET, n).box.clone().translate(new THREE.Vector3().setFromMatrixPosition(models[`hd/${STREET}`].getObjectByName(n).parent.matrixWorld).negate())]));
   const undo = Object.fromEntries(PROPS.map((n) => [n, models[`hd/${STREET}`].getObjectByName(n).matrix.clone().invert()]));
-  const isPerson = /^aliyah-laregel/;
-  let probes = 0, least = { lane: Infinity, person: Infinity, site: Infinity, gap: 0, sunk: 0 };
-  for (const [size, { meters }] of Object.entries(AMAH_STANDARDS)) {
+  /** Take a size of the amah, and find the props that are in view then, from what is drawn. */
+  const spotsAt = (size, meters) => {
     const scale = meters / 0.48;
     temple.scale.setScalar(scale);
     temple.position.set(...SCALE_PIVOT_METERS).multiplyScalar(1 - scale);
@@ -884,9 +1098,26 @@ await check('street: every prop stands on what is drawn, for 3 sizes of the amah
       const frame = mesh.matrixWorld.clone().multiply(undo[mesh.name]), at = new THREE.Vector3().setFromMatrixPosition(frame);
       const up = new THREE.Vector3().setFromMatrixColumn(frame, 1);
       assert.ok(Math.abs(up.y - 1) < 1e-4, `${mesh.name} leans`);
-      return { name: mesh.name, frame, at, into: frame.clone().invert(), box: ownBox[mesh.name], onRoad: at.z > 400 };
+      return { name: mesh.name, frame, at, into: frame.clone().invert(), box: ownBox[mesh.name], onRoad: at.z > 400, lod: mesh.parent.parent };
     });
     assert.equal(spots.filter((s) => s.onRoad).length, 9, `${size}: props on the road`);
+    return spots;
+  };
+  return { city, eras, library, spotsAt };
+})();
+
+await check('street: every prop stands on what is drawn, for 3 sizes of the amah and 2 grids of the ground, clear of the people, the booths, the baths, the stairs and the ten decrees', async () => {
+  const { city, eras, spotsAt } = await townOf();
+  const { pilgrimageTreads } = await load('engine/steppedRoad');
+  const { AMAH_STANDARDS } = await load('data/units');
+  const { TEN_GEZEIROS_SITES } = await load('data/tenGezeiros');
+  const { kedushahZoneAt } = await load('data/kedushahZones');
+  const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
+  const ground = hill.group.getObjectByName('ground'), treads = pilgrimageTreads(), sites = Object.values(TEN_GEZEIROS_SITES);
+  const isPerson = /^aliyah-laregel/;
+  let probes = 0, least = { lane: Infinity, person: Infinity, site: Infinity, gap: 0, sunk: 0 };
+  for (const [size, { meters }] of Object.entries(AMAH_STANDARDS)) {
+    const spots = spotsAt(size, meters);
 
     // The people on their way, for five minutes.
     const walkers = []; city.group.traverse((o) => { if (isPerson.test(o.name) && o.isInstancedMesh) walkers.push(o); });
@@ -945,10 +1176,147 @@ await check('street: every prop stands on what is drawn, for 3 sizes of the amah
   }
   assert.ok(least.site > 10, `a prop is ${least.site.toFixed(1)} m from a place of the ten decrees`);
   hill.setCoarse(false);
-  library.setQuality('low');
-  city.dispose(); eras.dispose();
   return `${probes} places probed; ground at most ${(least.gap * 100).toFixed(0)} cm below and ${(least.sunk * 100).toFixed(1)} cm above a base; ${least.lane.toFixed(2)} m from the middle of the road, ${least.person.toFixed(2)} m from the nearest pilgrim, ${least.site.toFixed(0)} m from the ten decrees`;
 });
+
+await check('street: a walker is stopped by every prop in view, from every side, and by none that is hidden, for 3 sizes of the amah and 2 grids of the ground', async () => {
+  const { city, spotsAt } = await townOf();
+  const { WalkGround, CinematicFlythrough, streetSolids } = await load('cinematic/flythrough');
+  const { AMAH_STANDARDS } = await load('data/units');
+  const { pilgrimageTreads } = await load('engine/steppedRoad');
+  const people = city.group.getObjectByName('jerusalem-pilgrims'), ground = new WalkGround(), treads = pilgrimageTreads();
+  ground.setEra('bayis_sheni');
+  const GIRTH = 0.38 * 0.48; // half a walker, in metres: he keeps his own size when the amah grows
+  let meters, tried = 0, crossed = 0, middle = 0, nearest = Infinity;
+  const feetOf = ([x, y, z]) => new THREE.Vector3(ground.worldX(x), y * meters, z * meters);
+  const standAt = (p) => ground.stand(ground.amosX(p.x), p.z / meters, p.y / meters + 1.5);
+  /** He goes straight for a place in steps of 10 cm, until he is there or can go no farther. */
+  const walk = (from, to, spots) => {
+    let at = standAt(from), least = Infinity, side = 0;
+    assert.ok(at && Math.hypot(feetOf(at).x - from.x, feetOf(at).z - from.z) < 0.02, `nobody can stand at the start, ${from.x.toFixed(1)}, ${from.z.toFixed(1)}`);
+    const line = to.clone().sub(from).setY(0).normalize(), count = Math.ceil(from.distanceTo(to) / 0.1) * 2;
+    for (let i = 0; i < count; i++) {
+      const here = feetOf(at), way = to.clone().sub(here).setY(0), left = way.length();
+      for (const { into, box, at: { y } } of spots) {
+        const q = here.clone().applyMatrix4(into);
+        // Only where his body and the prop are at one height. The props reach into the ground, and he is 1.8 m tall.
+        if (here.y > y + 0.4 || here.y < y - 1) continue;
+        least = Math.min(least, Math.hypot(Math.max(0, box.min.x - q.x, q.x - box.max.x), Math.max(0, box.min.z - q.z, q.z - box.max.z)));
+      }
+      side = Math.max(side, Math.abs((here.x - from.x) * line.z - (here.z - from.z) * line.x));
+      if (left < 0.05) break;
+      way.multiplyScalar(Math.min(0.1, left) / left);
+      const next = ground.step(at, way.x / meters, way.z / meters);
+      if (next === at) break;
+      at = [...next];
+    }
+    return { least, side, left: Math.hypot(feetOf(at).x - to.x, feetOf(at).z - to.z) };
+  };
+  const centre = (spot) => [ground.amosX(spot.at.x), spot.at.z / meters, (spot.at.y + 0.01) / meters];
+  const stops = (spot) => ground.blocked(...centre(spot));
+
+  for (const [size, standard] of Object.entries(AMAH_STANDARDS)) {
+    meters = standard.meters;
+    ground.setAmahStandard(size);
+    const spots = spotsAt(size, meters);
+    // The places to walk between, from what is drawn: into each prop from the open side, straight and at a slant, and along each row.
+    const paths = [];
+    for (const { name, frame, box, at, onRoad } of spots) {
+      const local = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(frame), mid = (box.min.z + box.max.z) / 2, out = box.max.z + 1.1;
+      const what = `${name} at ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`;
+      for (const [from, to] of [[0, 0], [-1.2, 0.3], [1.2, -0.3]]) paths.push({ what: `${what}, from the front`, from: local(from, out), to: local(to, mid) });
+      if (!onRoad) paths.push({ what: `${what}, from behind`, from: local(0, box.min.z - 1.1), to: local(0, mid) }, { what: `${what}, through it`, from: local(0.2, out), to: local(0.2, box.min.z - 1.1) }, { what: `${what}, through it and back`, from: local(-0.2, box.min.z - 1.1), to: local(-0.2, out) });
+    }
+    for (let i = 0; i < spots.length; i += 3) {
+      const [a, , c] = spots.slice(i, i + 3), along = c.at.clone().sub(a.at).normalize(), ends = [a.at.clone().addScaledVector(along, -2.1), c.at.clone().addScaledVector(along, 2.1)];
+      const what = `the row at ${a.at.x.toFixed(0)}, ${a.at.z.toFixed(0)}`;
+      paths.push({ what: `${what}, down`, from: ends[0], to: ends[1] }, { what: `${what}, up`, from: ends[1], to: ends[0] });
+    }
+    for (const coarse of [false, true]) {
+      hill.setCoarse(coarse);
+      for (const { what, from, to } of paths) {
+        const which = `${size}, ${coarse ? 'coarse' : 'fine'} grid, ${what}`;
+        // Without the props he gets there, so nothing else stands in his way.
+        people.visible = false;
+        const free = walk(from, to, spots);
+        assert.ok(free.left < 0.06 && free.least === 0, `${which}: with the street hidden he is stopped ${free.left.toFixed(2)} m before the end`);
+        crossed++;
+        people.visible = true;
+        const held = walk(from, to, spots);
+        assert.ok(held.least > GIRTH - 0.03, `${which}: he comes within ${(held.least * 100).toFixed(1)} cm of what is drawn`);
+        assert.ok(held.left > 0.3 || /through|row/.test(what), `${which}: he stands in it`);
+        nearest = Math.min(nearest, held.least);
+        tried++;
+      }
+      // The middle of the road stays free past each row, both ways.
+      for (let i = 0; i < spots.length; i += 3) {
+        if (!spots[i].onRoad) continue;
+        const near = treads.reduce((best, t, k) => (Math.abs(t.mz - spots[i + 1].at.z) < Math.abs(treads[best].mz - spots[i + 1].at.z) ? k : best), 0);
+        const line = treads.slice(near - 4, near + 5).map((t) => new THREE.Vector3(t.mx, t.y, t.mz));
+        for (const way of [line, line.slice().reverse()]) for (let k = 0; k + 1 < way.length; k++) {
+          const { left, side } = walk(way[k], way[k + 1], spots);
+          assert.ok(left < 0.06 && side < 0.03, `${size}: the middle of the road is not free at z = ${way[k].z.toFixed(0)} (${left.toFixed(2)} m short, ${side.toFixed(2)} m aside)`);
+          middle++;
+        }
+      }
+    }
+    hill.setCoarse(false);
+    assert.ok(spots.every(stops), `${size}: a prop in view stops nobody`);
+    // One row by itself, then all.
+    spots[0].lod.visible = false;
+    assert.deepEqual(spots.map(stops), spots.map(({ lod }) => lod !== spots[0].lod), `${size}: one row is hidden`);
+    spots[0].lod.visible = true;
+    // Another House, or today's Mount by itself. What else stands there stays, so compare with the street hidden.
+    const inWay = (shown) => { people.visible = shown; const found = spots.map(stops); people.visible = true; return found; };
+    for (const era of ['bayis_shlishi', 'bayis_sheni_ezra', 'bayis_rishon', 'shiloh', 'mishkan']) {
+      ground.setEra(era);
+      assert.deepEqual(inWay(true), inWay(false), `${size}: the props stand in the way in ${era}`);
+    }
+    ground.setEra('bayis_sheni');
+    ground.setPresentDayOnly(true);
+    assert.deepEqual(inWay(true), inWay(false), `${size}: the props stand in the way on today's Mount`);
+    ground.setPresentDayOnly(false);
+
+    // Something is put where a man stands. When he starts to walk, he is beside it, and no more than two and a half metres away.
+    for (const spot of [spots[1], spots.find((s) => !s.onRoad)]) {
+      const film = Object.assign(Object.create(CinematicFlythrough.prototype), {
+        ground, feet: [centre(spot)[0], centre(spot)[2], centre(spot)[1]], keys: new Set(['KeyW']), stick: { side: 0, ahead: 0 }, autoWalk: null, perspective: 'first_person', yaw: 0,
+        walkSpeed: 0, stridePhase: 0, serial: 0, eyeHeight: 0, position: new THREE.Vector3(), target: new THREE.Vector3(), walkView() {}, place() {},
+      });
+      film.walk(1 / 60);
+      const now = feetOf(film.feet);
+      assert.ok(!ground.blocked(film.feet[0], film.feet[2], film.feet[1]) && now.distanceTo(spot.at) < 2.5, `${size}: a man in ${spot.name} is at ${now.toArray().map((v) => v.toFixed(1))}, ${now.distanceTo(spot.at).toFixed(1)} m away`);
+      const beside = [...film.feet], far = ['KeyW', 'KeyS', 'KeyA', 'KeyD'].map((key) => {
+        film.keys = new Set([key]); film.feet = beside;
+        for (let i = 0; i < 90; i++) film.walk(1 / 60);
+        return feetOf(film.feet).distanceTo(now);
+      });
+      assert.ok(far.filter((way) => way > 1).length >= 2, `${size}: he can walk only ${far.map((way) => way.toFixed(1))} m away from ${spot.name}`);
+    }
+
+    if (size !== 'chazon_ish') continue;
+    // At 57.6 cm the ring road of today takes the place on the plaza. Its three props are gone then, for the eye and for the feet.
+    hill.setModernAerial(null, null, true);
+    assert.deepEqual(spots.map(stops), spots.map((s) => s.onRoad), 'with the ring road of today');
+    hill.setModernAerial(null, null, false);
+    assert.ok(spots.every(stops), 'after the ring road');
+    // The city goes on to the time of Ezra while the walker still has the old ground.
+    city.setEra('bayis_sheni_ezra'); city.update(1);
+    assert.ok(!spots.some(stops), 'the props of the old street still stop him');
+    city.setEra('bayis_sheni'); city.update(2);
+    await until(() => propsIn(city.group).length > 0);
+    assert.ok(spots.every(stops), 'the street has come back');
+  }
+  const held = streetSolids.size;
+  city.dispose();
+  assert.equal(streetSolids.size, held - 1, 'the city is gone, and its props still stop people');
+  return `${tried} ways, all stopped (${crossed} of ${crossed} lead through when the street is hidden); at least ${(nearest * 100).toFixed(1)} cm from what is drawn; ${middle} stretches along the middle of the road are free`;
+});
+if (town) {
+  const { eras, library } = await town;
+  library.setQuality('low');
+  eras.dispose();
+}
 
 await check('street: Bava Kamma 82b: no tree of ours is placed by the city, and the date palm is not planted anywhere yet', () => {
   for (const file of fs.readdirSync('src', { recursive: true }).filter((f) => f.endsWith('.ts'))) {
@@ -1000,21 +1368,55 @@ await check('engine: WebGPU takes the leaf cards and the props without a fallbac
   };
 
   // The engine hands the hills to the bridge at its start, and the trees come later. When the quality goes up twice, both ways occur.
-  const groves = grovesOf(), first = groves.map(({ geometry, material }) => ({ geometry, material }));
+  const groves = grovesOf(), first = groves.map(({ geometry, material }) => ({ geometry, material })), covers = [];
   bridge.upgradeObject(hill.group);
-  const swapper = createSculptedAssetSwapper(hill.group);
-  for (const quality of ['high', 'ultra']) {
-    await swapper.setQuality(quality);
-    if (quality === 'ultra') bridge.upgradeObject(hill.group);
-    for (const grove of groves) {
-      assert.equal(grove.material.name, 'leaf-cards', grove.name);
-      const code = passes(grove, `${quality} ${grove.name}`);
-      assert.match(code, /discard/, `${quality} ${grove.name}: the leaves are not cut out`);
-      assert.ok((code.match(/texture_2d<f32>/g) ?? []).length >= 3, `${quality} ${grove.name}: a picture is missing`);
+  const owned = bridge.upgradedCount, ports = watchFreed();
+  ports.watch(groves.map((g) => g.material));
+  for (const order of ['ports first', 'trees first']) {
+    if (order === 'trees first') for (const [i, grove] of groves.entries()) Object.assign(grove, first[i]);
+    const swapper = createSculptedAssetSwapper(hill.group);
+    for (const quality of ['high', 'ultra', 'high']) {
+      await swapper.setQuality(quality);
+      if (order === 'trees first') {
+        // WebGL reads the GLSL. Both ways must find the same leaves, close up and far away.
+        if (covers.length < groves.length * 2) for (const grove of groves) {
+          const { userData: { sculptAsset }, material: [, leaves] } = grove, source = first[groves.indexOf(grove)].material, tier = quality === 'high' ? 'lite' : 'hd';
+          const compiled = (material) => { const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; material.onBeforeCompile(shader, {}); return shader.fragmentShader.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, chunk) => (chunk === 'clipping_planes_fragment' ? '' : THREE.ShaderChunk[chunk])); };
+          covers.push({ what: `${tier} ${grove.name}`, sculptAsset, tier, glsl: glslAlpha(compiled(leaves)), plain: glslAlpha(compiled(source)), grove });
+        }
+        bridge.upgradeObject(hill.group);
+      }
+      assert.ok(bridge.upgradedCount >= owned, `${order}, ${quality}: the bridge holds ${bridge.upgradedCount} materials, and held ${owned} before`);
+      for (const grove of groves) {
+        const what = `${order}, ${quality} ${grove.name}`, [wood, leaves] = grove.material;
+        assert.ok(grove.material.length === 2 && wood.side === THREE.FrontSide && wood.alphaTest === 0 && !wood.alphaMap && leaves.side === THREE.DoubleSide && leaves.alphaTest > 0.3, `${what}: wood and leaves are not kept apart`);
+        const [solid, code] = grove.material.map((material) => passes(Object.assign(Object.create(grove), { material }), what));
+        // When the trees come first, the port still asks where the leaves are. The wood has a mark of 0 there, and 0.5 is needed for a hole.
+        if (order === 'ports first') assert.doesNotMatch(solid, /discard/, `${what}: holes in the wood`);
+        else assert.match(solid.slice(0, solid.indexOf('discard')), /if \( \( ! \( \( nodeVarying\d+ <= 0\.5 \) \|\| [^\n]*\) \) \{\s*$/, `${what}: holes in the wood`);
+        assert.match(code, /discard/, `${what}: the leaves are not cut out`);
+        for (const text of [solid, code]) assert.ok((text.match(/texture_2d<f32>/g) ?? []).length >= 3 - Number(text === solid), `${what}: a picture is missing`);
+        const pair = covers.find((c) => c.grove === grove && c.tier === (quality === 'ultra' ? 'hd' : 'lite'));
+        if (pair) pair.wgsl ??= wgslAlpha(code);
+      }
     }
+    swapper.dispose();
+    assert.equal(bridge.upgradedCount, owned, `${order}: the bridge held ${owned} materials before the trees came, and ${bridge.upgradedCount} after they went`);
   }
-  swapper.dispose();
+  assert.ok([...ports.count.values()].every((n) => n === 0), `the ports of the hillside were freed ${[...ports.count.values()]} times while the hillside was there`);
   for (const [i, grove] of groves.entries()) Object.assign(grove, first[i]);
+  assert.equal(covers.length, groves.length * 2);
+  const share = (v) => `${(v * 100).toFixed(1)} %`, said = [];
+  let old = 0;
+  for (const { what, sculptAsset, tier, glsl, wgsl, plain } of covers) for (const size of [1, 4]) {
+    const [gl, gpu, before] = await Promise.all([glsl, wgsl, plain].map((alpha) => coverage(sculptAsset, tier, alpha, size)));
+    assert.ok(Math.abs(gl - gpu) < 1e-3, `${what}, ${size} x ${size} texels: WebGL shows ${share(gl)} leaf, and WebGPU ${share(gpu)}`);
+    assert.ok(gl > 0.2 && gl < 0.95, `${what}: ${share(gl)} leaf`);
+    old = Math.max(old, Math.abs(before - gpu));
+    if (size === 4) said.push(`${what} ${share(gl)} = ${share(gpu)}`);
+  }
+  // The measure must see the fault that it is there for: the plain shader multiplies two pictures.
+  assert.ok(old > 0.03, `the plain shader of WebGL differs by only ${share(old)}, so this test sees nothing`);
 
   const { buildJerusalemPilgrims } = await load('builders/jerusalemPilgrims');
   const { createMaterialLibrary } = await load('materials/textures');
@@ -1031,10 +1433,10 @@ await check('engine: WebGPU takes the leaf cards and the props without a fallbac
     passes(mesh, mesh.name);
   }
   street.dispose(); bridge.dispose(); library.setQuality('low');
-  return `0 fallbacks; at most ${most.attributes} of 16 attributes in ${most.buffers} of 8 buffers`;
+  return `0 fallbacks; at most ${most.attributes} of 16 attributes in ${most.buffers} of 8 buffers; leaf at 4 x 4 texels, WebGL = WebGPU: ${said.join(', ')} (without the fix up to ${share(old)} apart)`;
 });
 
-const SOURCES = ['src/builders/jerusalemPilgrims.ts', 'src/builders/sculptedOrnamentLoader.ts', 'src/builders/sculptedLeafCards.ts', ...NAMES.flatMap((n) => TIERS.map((t) => `public/models/${t}/${n}.glb`))];
+const SOURCES = ['src/cinematic/flythrough.ts', 'src/builders/jerusalemPilgrims.ts', 'src/builders/sculptedOrnamentLoader.ts', 'src/builders/sculptedLeafCards.ts', ...NAMES.flatMap((n) => TIERS.map((t) => `public/models/${t}/${n}.glb`))];
 const pageIsOld = () => !fs.existsSync('dist/index.html') || fs.statSync('dist/index.html').mtimeMs < Math.max(...SOURCES.map((f) => fs.statSync(f).mtimeMs));
 const OLD_PAGE = skipped('the built page is missing or older than the sources; run `npm run build` first, and then this suite');
 const NO_PAGE = skipped('--no-browser');

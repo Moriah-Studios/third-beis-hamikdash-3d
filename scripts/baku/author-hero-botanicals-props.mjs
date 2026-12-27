@@ -169,7 +169,7 @@ function lay(m, surface, nu, nv, rect, { us = null, vs = null, u = [0, 1], v = [
 const join = (...list) => ({ polys: list.flatMap((m) => m.polys) });
 const place = (m, basis, to, k = 1) => { const [x, y, z] = basis; const turn = (p) => add(add(mul(x, p[0]), y, p[1]), z, p[2]); return { polys: m.polys.map(({ p, uv, n }) => ({ p: p.map((q) => add(to, turn(q), k)), uv, n: n && n.map(turn) })) }; };
 
-/** Corners become vertices. Faces that meet at less than `crease` degrees share a soft normal. */
+/** Corners become vertices. Faces that meet at less than `crease` degrees share a soft normal. No normal points behind its own face. */
 function finish({ polys }, crease = 50) {
   const key = (p) => p.map((x) => Math.round(x * 2e4)).join();
   const least = Math.cos((crease * Math.PI) / 180);
@@ -180,12 +180,17 @@ function finish({ polys }, crease = 50) {
   const seen = new Map();
   polys.forEach(({ p, uv, n }, f) => {
     const ids = p.map((q, i) => {
-      const own = n ? unit(n[i]) : unit(around.get(key(q)).filter((g) => dot(faces[g].d, faces[f].d) >= least).reduce((s, g) => add(s, faces[g].n), [0, 0, 0]));
+      let own = n ? unit(n[i]) : unit(around.get(key(q)).filter((g) => dot(faces[g].d, faces[f].d) >= least).reduce((s, g) => add(s, faces[g].n), [0, 0, 0]));
+      const ahead = dot(own, faces[f].d);
+      if (ahead < 0.1) own = unit(add(own, faces[f].d, 0.2 - ahead));
       const id = `${key(q)}|${own.map((x) => Math.round(x * 500)).join()}|${uv[i].map((x) => Math.round(x * 2e4)).join()}`;
       if (!seen.has(id)) { seen.set(id, out.pos.length / 3); out.pos.push(...q); out.nrm.push(...own); out.uv.push(...uv[i]); }
       return seen.get(id);
     });
-    for (let i = 1; i < ids.length - 1; i++) out.index.push(ids[0], ids[i], ids[i + 1]);
+    // Cut a bent quad along the line that leaves both halves on its outer side.
+    const front = (a, b, c) => dot(cross(sub(p[b], p[a]), sub(p[c], p[a])), faces[f].n);
+    const turn = ids.length === 4 && Math.min(front(1, 2, 3), front(1, 3, 0)) > 0 && Math.min(front(0, 1, 2), front(0, 2, 3)) <= 0 ? 1 : 0;
+    for (let i = 1; i < ids.length - 1; i++) out.index.push(ids[turn], ids[(i + turn) % ids.length], ids[(i + 1 + turn) % ids.length]);
   });
   return out;
 }
@@ -492,7 +497,9 @@ function cypress() {
     }
     return m;
   };
-  const first = join(lay(mesh(), inner, 8, 6, CORE, { vs: [0, 0.1, 0.25, 0.45, 0.65, 0.85, 1], uvs: (u, v) => [u, (v * 5) % 1.0001] }), crownOf(18, 14, 0, 1));
+  // The picture of the core goes up on one ring and down on the next, so each ring has the whole of it.
+  const coreLines = [0, 0.1, 0.25, 0.45, 0.65, 0.85, 1];
+  const first = join(lay(mesh(), inner, 8, 6, CORE, { vs: coreLines, uvs: (u, v) => [u, coreLines.indexOf(v) % 2 ? 0.98 : 0.02] }), crownOf(18, 14, 0, 1));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI;
     lay(first, moved(flat(w * 0.62, h), axes([0.02, 1, 0], [Math.cos(a), 0, Math.sin(a)]), [0, 10.72, 0], 1), 1, 1, RECTS[3], { normal: (p) => unit([p[0] * 2 + Math.cos(a) * 0.4, 0.4, p[2] * 2 + Math.sin(a) * 0.4]) });
@@ -666,9 +673,12 @@ function vine() {
   strand([[0.0, 0.0, 0.05], [0.22, -0.02, 0.1], [0.45, -0.18, 0.1]], [0.034, 0.02], 5, 4);
   // Two tendrils, each of which closes into a coil.
   for (const [from, s, r0, turns, seed] of [[[-0.03, 0.06, 0.05], -1, 0.13, 2.1, 0], [[0.03, 0.12, 0.04], 1, 0.1, 1.8, 1]]) {
-    const pts = [from];
     const hub = [s * (0.4 - seed * 0.02), -0.42 + seed * 0.62, 0.2 - seed * 0.06];
-    for (let i = 0; i <= 26; i++) { const t = i / 26, a = -1.2 + t * turns * TAU, r = r0 * (1 - t * 0.78); pts.push([hub[0] + s * Math.cos(a) * r, hub[1] + Math.sin(a) * r, hub[2] + t * 0.07]); }
+    const coil = (t) => { const a = -1.2 + t * turns * TAU, r = r0 * (1 - t * 0.78); return [hub[0] + s * Math.cos(a) * r, hub[1] + Math.sin(a) * r, hub[2] + t * 0.07]; };
+    // It swings into the coil without a corner, where the tube would fold over itself.
+    const into = add(coil(0), unit(sub(coil(0.01), coil(0))), -0.2);
+    const pts = [0, 0.3, 0.55, 0.78].map((t) => mix(mix(from, into, t), mix(into, coil(0), t), t));
+    for (let i = 0; i <= 26; i++) pts.push(coil(i / 26));
     strand(pts, [0.02, 0.009], 5, 30);
   }
   // Leaves: a wide one over the shoulder of the bunch on each side, and one that falls in front of the cane.
@@ -757,7 +767,7 @@ function relief() {
   // Peturei tzitzim: an open blossom on a stalk on each side of the stem.
   const petal = (long, wide, up) => (u, v) => {
     const s = u * 2 - 1, w = wide * 0.5 * Math.max(0, Math.sin(Math.PI * (0.1 + 0.9 * v ** 0.8))) ** 0.62;
-    return [s * w, v * long, up * Math.sin(v * Math.PI * 0.6) + 0.1 * long * (1 - s * s) * Math.sin(Math.PI * v) - (Math.abs(s) > 0.99 ? 0.03 : 0)];
+    return [s * w, v * long, up * Math.sin(v * Math.PI * 0.6) + 0.1 * long * (1 - s * s) * Math.sin(Math.PI * v) - (Math.abs(s) > 0.99 && v < 0.99 ? 0.03 : 0)];
   };
   const unitPetal = petal(1, 0.62, 0.16);
   const berry = ball([0.095, 0.14, 0.095]);
@@ -769,9 +779,15 @@ function relief() {
       lay(m.blossoms, moved(petal(long, long * 0.8, up), axes([Math.sin(a), Math.cos(a), 0], [0, 0, 1]), [at[0], at[1], z]), 4, 4, PETAL);
     }
     lay(m.blossoms, moved((u, v) => { const a = u * TAU, r = 0.1 * Math.cos(v * Math.PI * 0.5); return [Math.cos(a) * r, Math.sin(a) * r, 0.09 * Math.sin(v * Math.PI * 0.5)]; }, axes([0, 1, 0], [0, 0, 1]), [at[0], at[1], 0.17]), 10, 3, DATE);
-    // Dates hang under the crown on each side.
-    lay(m.dates, tube(curve([[s * 0.2, 6.62, 0.34], [s * 0.5, 6.62, 0.36], [s * 0.66, 6.3, 0.3]]), (v) => lerp(0.05, 0.035, v)), 5, 4, RIB);
-    for (const [x, y, z, k] of [[0.52, 6.26, 0.22, 1], [0.76, 6.2, 0.2, 1], [0.64, 6.06, 0.32, 1.05], [0.45, 5.98, 0.2, 1], [0.84, 5.96, 0.18, 0.95], [0.64, 5.8, 0.28, 1], [0.52, 5.68, 0.17, 0.95], [0.76, 5.68, 0.17, 0.95], [0.64, 5.5, 0.18, 0.9]]) lay(m.dates, moved(berry, axes([s * -0.12, 1, 0], [0, 0, 1]), [s * x, y, z * 0.8], k), 6, 4, DATE);
+    // Dates hang under the crown on each side: one strand, which goes on from the stalk through the whole bunch, and nine dates that
+    // spring from it to the left, to the right and to the front. The end of each date lies in the middle of the strand,
+    // and the last date closes it.
+    const strand = curve([[s * 0.2, 6.62, 0.34], [s * 0.5, 6.62, 0.36], [s * 0.67, 6.36, 0.27], [s * 0.66, 5.98, 0.19], [s * 0.64, 5.6, 0.15]]);
+    lay(m.dates, tube(strand, (v) => lerp(0.05, 0.026, v)), 4, 7, RIB);
+    for (const [t, side, ahead, k] of [[0.5, -1.2, 0, 1], [0.52, 1.2, 0, 1], [0.6, 0, 0.8, 1.05], [0.7, -1.1, 0, 1], [0.72, 1.1, 0, 0.97], [0.79, 0, 0.7, 1], [0.88, -0.95, 0, 0.95], [0.9, 0.95, 0, 0.95], [0.945, 0, 0.05, 0.92]]) {
+      const up = unit([-side, 1, -ahead]);
+      lay(m.dates, moved(berry, axes(up, [0, 0, 1]), add(strand(t), up, -0.135 * k), k), 6, 4, DATE);
+    }
   }
   const plain = (amount) => (u, v, p) => { const b = cut(p); return { h: b.h * amount, ...goldAt(0.6, b.near) }; };
   const flatStem = (u, v) => front(stem)(u, v);
@@ -839,9 +855,9 @@ function minim() {
   // Closed leaves, with an upper and a lower side.
   const leafPair = (to, surface, nu, vs, rect) => {
     lay(to, surface, nu, 0, rect, { vs });
-    // The lower side meets the upper one at the edge, and lies half a millimetre below it along the middle.
+    // The lower side meets the upper one at the edge, at the foot and at the tip, and lies half a millimetre below it along the middle.
     const down = surface(0.5, 0.42), side = unit(cross(sub(surface(0.9, 0.42), down), sub(surface(0.5, 0.6), down)));
-    lay(to, (u, v) => add(surface(1 - u, v), side, -0.0011 * (1 - Math.abs(u * 2 - 1)) * Math.sin(Math.PI * clamp(v, 0.02, 0.98))), nu, 0, rect, { vs, uvs: (u, v) => [1 - u, v] });
+    lay(to, (u, v) => add(surface(1 - u, v), side, -0.0011 * (1 - Math.abs(u * 2 - 1)) * Math.sin(Math.PI * clamp(v))), nu, 0, rect, { vs, uvs: (u, v) => [1 - u, v] });
   };
   const myrtle = (k) => blade({ long: 0.042 * k, wide: 0.0195 * k, fold: 0.28, bend: 0.35, belly: 0.42, tip: 0.85 });
   const willow = (k) => blade({ long: 0.082 * k, wide: 0.0115 * k, fold: 0.22, bend: 0.4, belly: 0.4, tip: 0.8 });
@@ -890,12 +906,13 @@ function minim() {
   for (const y of [0.236, 0.279]) lay(m.koishiklech, ring(y, 1), 12, 5, KNOT);
   // The esrog: a wide foot, a waist, a shoulder that climbs to the pitom. Its skin is full of bumps (Sukkah 34b-36a).
   const [ex, ez] = [-0.15, 0.035];
-  const skin = (() => { const at = curve([[0.0, 0.0125], [0.012, 0.0085], [0.028, 0.0105], [0.0425, 0.027], [0.0482, 0.05], [0.0478, 0.071], [0.0452, 0.09], [0.0438, 0.108], [0.0402, 0.13], [0.031, 0.152], [0.0195, 0.171], [0.0112, 0.184], [0.0062, 0.1915]]); return (u, v) => { const [r, y] = at(v), a = u * TAU, wave = 1 + 0.03 * Math.cos(a * 5 + 0.6) * ramp(v, 0.1, 0.3) * (1 - ramp(v, 0.75, 1)); return [Math.cos(a) * Math.max(0, r) * wave, y, -Math.sin(a) * Math.max(0, r) * wave]; }; })();
-  lay(m.esrog, moved(skin, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [ex, 0, ez]), 18, 14, ESROG);
-  // The stalk (oketz) lies in the hollow of the foot, and the pitom with its shoshanta is whole.
-  const stalk = turned([[0.0, 0.0005], [0.0046, 0.0008], [0.0043, 0.006], [0.0055, 0.0125]]);
-  const crownlet = turned([[0.0056, 0.189], [0.0042, 0.195], [0.0036, 0.203], [0.0042, 0.21], [0.0088, 0.2155], [0.0092, 0.2205], [0.0055, 0.2235], [0.0, 0.2215]]);
-  for (const [f, rows] of [[stalk, 3], [crownlet, 8]]) lay(m.pitom, moved(f, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [ex, 0, ez]), 8, rows, PITOM);
+  const skin = (() => { const at = curve([[0.0, 0.0125], [0.012, 0.0085], [0.028, 0.0105], [0.0425, 0.027], [0.0482, 0.05], [0.0478, 0.071], [0.0452, 0.09], [0.0438, 0.108], [0.0402, 0.13], [0.031, 0.152], [0.0195, 0.171], [0.0112, 0.184], [0.0058, 0.1908], [0.0, 0.1928]]); return (u, v) => { const [r, y] = at(v), a = u * TAU, wave = 1 + 0.03 * Math.cos(a * 5 + 0.6) * ramp(v, 0.1, 0.3) * (1 - ramp(v, 0.75, 1)); return [Math.cos(a) * Math.max(0, r) * wave, y, -Math.sin(a) * Math.max(0, r) * wave]; }; })();
+  lay(m.esrog, moved(skin, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [ex, 0, ez]), 18, 15, ESROG);
+  // The stalk (oketz) lies in the hollow of the foot, and the pitom with its shoshanta is whole. Both are closed, and each begins
+  // some millimetres inside the closed fruit, so that nothing opens between them.
+  const stalk = turned([[0.0, 0.0005], [0.0046, 0.0008], [0.0043, 0.006], [0.0055, 0.0135], [0.0, 0.0155]]);
+  const crownlet = turned([[0.0, 0.1825], [0.0062, 0.1845], [0.0052, 0.1905], [0.0042, 0.196], [0.0036, 0.203], [0.0042, 0.21], [0.0088, 0.2155], [0.0092, 0.2205], [0.0055, 0.2235], [0.0, 0.2215]]);
+  for (const [f, rows] of [[stalk, 4], [crownlet, 10]]) lay(m.pitom, moved(f, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [ex, 0, ez]), 8, rows, PITOM);
 
   const greenLeaf = (face, vein, side, dots) => (u, v) => {
     const s = Math.abs(u * 2 - 1), mid = 1 - ramp(s, 0.03, 0.16), branch = (1 - ramp(Math.abs(((v * side - s * 1.7) % 1 + 1) % 1 - 0.5) * 2, 0.05, 0.4)) * 0.45 * (1 - mid);
@@ -932,14 +949,14 @@ function minim() {
     tile('knot', lay(mesh(), ring(0.236, 1), 12, 5, KNOT), dense(ring(0.236, 1), 200, 60, strawSkin(16, 2)), { cage: 0.002, reach: 0.005 }),
     tile('twig', lay(mesh(), rod, 8, 3, TWIG), dense(rod, 40, 160, twigSkin([0.12, 0.085, 0.04], [0.25, 0.23, 0.1])), { cage: 0.002, reach: 0.005 }),
     tile('red-twig', lay(mesh(), rod, 8, 3, RED_TWIG), dense(rod, 40, 160, twigSkin([0.2, 0.05, 0.03], [0.4, 0.15, 0.07])), { cage: 0.002, reach: 0.005 }),
-    tile('esrog', lay(mesh(), skin, 18, 14, ESROG), dense(skin, 300, 360, (u, v) => {
+    tile('esrog', lay(mesh(), skin, 18, 15, ESROG), dense(skin, 300, 360, (u, v) => {
       const a = u * TAU, tall = v * 5.2, [x, z] = [Math.cos(a) * 2.4, Math.sin(a) * 2.4];
       const swell = fbm(x * 1.9, tall * 1.9, z * 1.9, 3), lumps = fbm(x * 5, tall * 5, z * 5, 2);
       const pore = noise(x * 24, tall * 24, z * 24) > 0.74 ? 1 : 0;
       const green = (1 - ramp(v, 0.04, 0.2)) * 0.25 + ramp(v, 0.9, 1) * 0.3;
       return { h: ((swell - 0.5) * 0.0062 + (lumps - 0.5) * 0.0032) * ramp(v, 0.02, 0.12) * (1 - ramp(v, 0.93, 1)) - pore * 0.00022, c: mul(mix(mix([0.74, 0.5, 0.045], [0.88, 0.68, 0.1], swell * 0.5 + lumps * 0.5), [0.5, 0.52, 0.09], green), 1 - pore * 0.12), r: lerp(0.4, 0.5, lumps) };
     }), { cage: 0.006, reach: 0.016 }),
-    tile('pitom', lay(mesh(), crownlet, 8, 8, PITOM), dense(crownlet, 60, 120, (u, v) => { const k = fbm(u * 14, v * 22, 5, 3); return { h: (k - 0.5) * 0.0007, c: mix([0.16, 0.085, 0.035], [0.42, 0.29, 0.12], k), r: 0.85 }; }), { cage: 0.003, reach: 0.007 }),
+    tile('pitom', lay(mesh(), crownlet, 8, 10, PITOM), dense(crownlet, 60, 120, (u, v) => { const k = fbm(u * 14, v * 22, 5, 3); return { h: (k - 0.5) * 0.0007, c: mix([0.16, 0.085, 0.035], [0.42, 0.29, 0.12], k), r: 0.85 }; }), { cage: 0.003, reach: 0.007 }),
   ];
   const parts = Object.entries(m).map(([name, part]) => ({ node: `arba_${name}`, material: 'plants', mesh: finish(part, 65) }));
   return { kind: 'minim', asset: 'ritual_arba_minim_sculpt', tiles, parts, aoFloor: 0.3, materials: { plants: {} }, shade: { reach: 0.06, floor: 0.42 } };
@@ -1106,10 +1123,12 @@ function street() {
       lay(m.jars, moved(tube(line, () => 0.0135, { side: [0, 0, 1] }), basis, to, k), 5, 5, HANDLE, { uvs: (u, v) => [v, u] });
     }
   };
-  const TOP = 0.09;
+  // The upper side of the low stone, as the light mesh has it: its rounded edges begin a little lower than the full 9 cm.
+  const TOP = 0.0882;
   const spin = (a, tilt = 0, toward = 0) => { const up = [Math.sin(tilt) * Math.cos(toward), Math.cos(tilt), Math.sin(tilt) * Math.sin(toward)]; return axes(up, [Math.sin(a), 0, Math.cos(a)]); };
   const jarHandles = [[0.064, 0.565], [0.135, 0.575], [0.182, 0.5], [0.178, 0.4]], slimHandles = [[0.042, 0.77], [0.1, 0.785], [0.128, 0.7], [0.104, 0.565]];
-  jarAt(jar, JAR, spin(0.5), [-0.5, TOP - 0.004, -0.1], 1, jarHandles);
+  // The vessels stand with the edge of their foot on the stone, and their round undersides lie in it.
+  jarAt(jar, JAR, spin(0.5), [-0.5, TOP - 0.0125, -0.1], 1, jarHandles);
 
   const basket = (r0, r1, tall) => turned([[0.02, 0], [r0 * 0.9, 0.004], [r0, 0.02], [lerp(r0, r1, 0.45), tall * 0.45], [r1, tall]]);
   const bigBasket = basket(0.155, 0.225, 0.27);
@@ -1122,7 +1141,7 @@ function street() {
   const fig = turned([[0.0, 0], [0.018, 0.002], [0.027, 0.018], [0.02, 0.038], [0.008, 0.052], [0.004, 0.06]]);
   tiles.push(tile('fig', lay(mesh(), fig, 10, 6, FIG), dense(fig, 90, 90, (u, v) => { const k = ridges(u * 12, v * 1.4, 3, 2); return { h: (k - 0.5) * 0.0014, c: mix(mix([0.09, 0.03, 0.06], [0.2, 0.085, 0.1], k), [0.3, 0.33, 0.12], ramp(v, 0.7, 1)), r: 0.7 }; }), { cage: 0.006, reach: 0.015 }));
   const basketAt = (x, z, k, fruit, fruitRect, rings, size, sides, rows) => {
-    const to = [x, TOP - 0.002, z];
+    const to = [x, TOP - 0.0055, z];
     lay(m.jars, moved(bigBasket, spin(roll(6)), to, k), 16, 0, REED, { vs: [0, 0.25, 0.5, 0.75, 1] });
     lay(m.jars, moved(hoop(0.223, 0.27, 0.013), at0, to, k), 16, 5, REED_RIM);
     // The inner side, down to a bed of the same fruit that fills the basket from side to side.
@@ -1130,19 +1149,19 @@ function street() {
     lay(m.jars, (u, v) => { const p = bigBasket(u, lerp(1, low, v)); return add(to, [p[0] * 0.95, p[1], p[2] * 0.95], k); }, 16, 1, REED, { uvs: (u, v) => [u, lerp(0.8, 1, v)] });
     const bed = bigBasket(0, low)[1];
     lay(m.jars, (u, v) => { const a = u * TAU, r = (1 - v) * inner(low); return add(to, [Math.cos(a) * r, bed + 0.03 * Math.sin(v * Math.PI / 2), -Math.sin(a) * r], k); }, 16, 0, fruitRect, { vs: [0, 1], uvs: (u, v) => [u, lerp(0.15, 0.5, v)] });
-    // The fruit lies in rings, whole and inside the rim. Each crown looks up or to the middle, never through the weave.
+    // The fruit lies in rings, inside the rim. Its underside lies on the bed and on other fruit, where nobody can look, and is left out. Each crown looks up or to the middle, never through the weave.
     for (const { n, r, y, turn } of rings) for (let i = 0; i < n; i++) {
       const a = turn + (i + roll(-0.12, 0.12)) / n * TAU, [c, s] = [Math.cos(a), Math.sin(a)], into = roll(-0.05, 0.75), side = roll(-0.7, 0.7);
       const up = unit([-c * into - s * side, 1, -s * into + c * side]), heart = 0.032 * size;
       lay(m.jars, moved(fruit, axes(up, [Math.sin(roll(6)), 0.1, Math.cos(roll(6))]), add(to, sub([c * r, y, s * r], mul(up, heart)), k), k * size), sides, 0, fruitRect, { vs: rows });
     }
   };
-  basketAt(0.03, 0.09, 1, pome, FRUIT, [{ n: 7, r: 0.142, y: 0.262, turn: 0.2 }, { n: 3, r: 0.066, y: 0.315, turn: 0.9 }], 1.42, 7, [0, 0.16, 0.31, 0.46, 0.62, 0.86]);
-  basketAt(0.5, 0.05, 0.84, fig, FIG, [{ n: 8, r: 0.15, y: 0.258, turn: 0.1 }, { n: 5, r: 0.075, y: 0.3, turn: 0.5 }], 1.65, 6, [0, 0.22, 0.42, 0.66, 1]);
+  basketAt(0.03, 0.09, 1, pome, FRUIT, [{ n: 7, r: 0.142, y: 0.262, turn: 0.2 }, { n: 3, r: 0.066, y: 0.315, turn: 0.9 }], 1.42, 7, [0.16, 0.31, 0.46, 0.62, 0.86]);
+  basketAt(0.5, 0.05, 0.84, fig, FIG, [{ n: 8, r: 0.15, y: 0.258, turn: 0.1 }, { n: 5, r: 0.075, y: 0.3, turn: 0.5 }], 1.65, 6, [0.22, 0.42, 0.66, 1]);
   // Slim jars cannot stand by themselves: one leans on the wide jar's side of the first basket, and one between the two baskets.
   for (const [foot, over, tilt] of [[[-0.22, -0.27], [0.03, 0.09], 0.27], [[0.29, -0.28], [0.5, 0.05], 0.25]]) {
     const toward = Math.atan2(over[1] - foot[1], over[0] - foot[0]);
-    jarAt(slim, SLIM, spin(toward + Math.PI / 2, tilt, toward), [foot[0], TOP - 0.006, foot[1]], 0.94, slimHandles);
+    jarAt(slim, SLIM, spin(toward + Math.PI / 2, tilt, toward), [foot[0], TOP - 0.012, foot[1]], 0.94, slimHandles);
   }
   return {
     kind: 'street', asset: 'street_pilgrimage_props_sculpt', tiles, aoFloor: 0.45, crease: 62,

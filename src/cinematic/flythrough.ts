@@ -480,6 +480,11 @@ const EYE_HEIGHT_METERS = 1.65;
 const BODY_HEIGHT_METERS = 3.8 * BASE_AMAH_METERS;
 /** Half the width that a walker needs. Narrow enough to walk the 1-amah side ramps, Sovev and Yesod ledges. */
 const GIRTH_METERS = 0.38 * BASE_AMAH_METERS;
+/**
+ * Whether a thing in the streets of Bayis Sheni stands in the way of a walker: his place, his feet and half his width, in metres. What
+ * is drawn there comes and goes with the quality, so its builder adds and removes these (../builders/jerusalemPilgrims.ts).
+ */
+export const streetSolids = new Set<(x: number, z: number, feet: number, girth: number) => boolean>();
 /** The highest rise that counts as a step. The Yesod, at five tefachim, is higher. */
 const STEP = 0.7;
 /** The deepest drop that he takes. Deeper edges hold him back like a rail. */
@@ -3073,6 +3078,9 @@ export class WalkGround {
     if (channel) return channel.offset > TUNNEL_WALK_RADIUS + 1e-6;
     const wz = z * this.amahMeters;
     if (!this.presentOnly && springhouseBlocks(this.worldX(x), wz, feet * this.amahMeters, this.era)) return true;
+    if (!this.presentOnly && this.era === 'bayis_sheni') {
+      for (const blocks of streetSolids) if (blocks(this.worldX(x), wz, feet * this.amahMeters, GIRTH_METERS)) return true;
+    }
     if (!this.presentOnly && this.era === 'givon') {
       const scale = this.amahMeters / AMAH;
       const [hillX, hillZ] = [this.worldX(x) / AMAH, z * scale];
@@ -5519,6 +5527,8 @@ export class CinematicFlythrough {
         const beforeZ = this.feet[2];
         for (let i = 0; i < steps; i++) this.feet = this.ground.step(this.feet, dx, dz);
         movedDist = Math.hypot(this.feet[0] - beforeX, this.feet[2] - beforeZ) * this.ground.activeAmahMeters;
+        // Something was put where he stands: set him beside it.
+        if (!movedDist && this.ground.blocked(this.feet[0], this.feet[2], this.feet[1])) this.feet = this.ground.stand(this.feet[0], this.feet[2], this.feet[1] + 1) ?? this.feet;
       }
     }
 

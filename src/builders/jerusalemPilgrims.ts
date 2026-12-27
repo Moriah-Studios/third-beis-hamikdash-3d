@@ -4,6 +4,7 @@ import { POOLSIDE, SHILOACH_POOL } from '../data/chizkiyahuTunnel';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
+import { streetSolids } from '../cinematic/flythrough';
 import { drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
 import { ROAD_FOOT_Z } from '../engine/steppedRoad';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
@@ -54,12 +55,17 @@ export interface PilgrimTread {
 }
 
 const STREET_PROPS = 'street_pilgrimage_props_sculpt';
-/** The three groups of that model, each on its own piece of ground: half its length and half its depth in metres. */
+/**
+ * The three groups of that model, each on its own piece of ground: half its length, half its depth and its height in metres. These
+ * numbers seat the group, and they also stop a walker.
+ */
 const PROPS = [
-  { node: 'street_trough', long: 0.83, deep: 0.32 },
-  { node: 'street_jars_baskets', long: 0.75, deep: 0.39 },
-  { node: 'street_bench', long: 0.85, deep: 0.23 },
+  { node: 'street_trough', long: 0.83, deep: 0.32, high: 0.55 },
+  { node: 'street_jars_baskets', long: 0.75, deep: 0.39, high: 0.86 },
+  { node: 'street_bench', long: 0.85, deep: 0.23, high: 0.47 },
 ] as const;
+/** A walker whose feet are this far below a prop passes under it, in metres. */
+const HEADROOM = 2;
 /** Resting places on the road (z in metres): one group on each of three courses, against the eastern kerb. The people walk on the
  * western half. There is no stall, stand, side street or booth on this side here, and each course is longer than a group. */
 const ROAD_RESTS = [443, 555, 641] as const;
@@ -543,16 +549,36 @@ export function buildJerusalemPilgrims(
   /** Where each prop of a rest stands, on the ground as it is now. Null while a road of today runs over the place. */
   const rests: { parent: THREE.Group; spots: () => THREE.Matrix4[] | null }[] = [];
   const restLods: THREE.LOD[] = [];
+  /** The props that are placed now, for the walker. The inverse of its matrix takes a place in the world to a place beside the prop. */
+  const solids: { lod: THREE.LOD; toProp: THREE.Matrix4; long: number; deep: number; high: number }[] = [];
   let propAssets: HeroAssetScope | undefined;
   let propMaterial: THREE.MeshStandardMaterial | undefined;
   let propSources: THREE.Mesh[] | undefined;
   let propTier: HeroAssetTier | null = null;
   let propRequest = 0;
 
+  /** No walker goes through a prop that is drawn. What is hidden, by itself or with all that it belongs to, stops nobody. */
+  function propBlocks(x: number, z: number, feet: number, girth: number): boolean {
+    for (const { lod, toProp, long, deep, high } of solids) {
+      const at = scratchPos.set(x, feet, z).applyMatrix4(toProp);
+      if (at.y >= high || at.y < -HEADROOM) continue;
+      if (Math.hypot(Math.max(0, Math.abs(at.x) - long), Math.max(0, Math.abs(at.z) - deep)) >= girth) continue;
+      let shown: THREE.Object3D | null = lod;
+      while (shown?.visible) shown = shown.parent;
+      if (!shown) return true;
+    }
+    return false;
+  }
+  streetSolids.add(propBlocks);
+
+  function liftProps() {
+    for (const lod of restLods) lod.removeFromParent();
+    restLods.length = solids.length = 0;
+  }
+
   function dropProps() {
     propRequest++;
-    for (const lod of restLods) lod.removeFromParent();
-    restLods.length = 0;
+    liftProps();
     propSources = undefined;
     propMaterial?.dispose();
     propMaterial = undefined;
@@ -575,8 +601,7 @@ export function buildJerusalemPilgrims(
 
   /** The city is built, and the roads of today come and go, while the ground still changes. So this runs again after each change. */
   function placeProps() {
-    for (const lod of restLods) lod.removeFromParent();
-    restLods.length = 0;
+    liftProps();
     if (!propSources) return;
     for (const { parent, spots: seat } of rests) {
       const spots = seat();
@@ -596,6 +621,7 @@ export function buildJerusalemPilgrims(
         mesh.matrix.elements[13] -= lod.position.y;
         mesh.matrix.elements[14] -= lod.position.z;
         near.add(mesh);
+        solids.push({ lod, toProp: spot.clone().invert(), ...PROPS[i]! });
       });
       lod.addLevel(near, 0);
       lod.addLevel(new THREE.Group(), PROPS_REACH);
@@ -605,15 +631,16 @@ export function buildJerusalemPilgrims(
   }
   const unsubscribeGrade = onTerrainGradeChange(placeProps);
 
-  /** Follow the quality that is set now, and the era. */
+  /** Follow the quality that is set now, and the era. A hidden street frees what it no longer needs, but loads nothing. */
   function syncProps() {
     const quality = textureQuality();
     const tier = !rests.length ? null : quality === 'ultra' ? 'hd' : quality === 'high' ? 'lite' : null;
     if (tier === propTier) return;
-    dropProps();
+    if (propTier) dropProps();
+    if (!tier || !group.visible) return;
     propTier = tier;
     // Without the model the street is as it was. The next change of quality or era asks again.
-    if (tier) showProps(tier).catch(() => {});
+    showProps(tier).catch(() => {});
   }
 
   function clear() {
@@ -649,6 +676,7 @@ export function buildJerusalemPilgrims(
   }
 
   function update(time: number) {
+    syncProps();
     if (!group.visible) return;
     // Like JerusalemCity.templeScale, follow the Temple sibling about the
     // Even HaShtiyah pivot. Keep bodies and benches in real-world metres.
@@ -694,7 +722,6 @@ export function buildJerusalemPilgrims(
     }
     for (const mesh of walkerInstMeshes) mesh.instanceMatrix.needsUpdate = true;
     for (const batch of batches) if (batch.mesh.instanceMatrix.usage === THREE.DynamicDrawUsage) upload(batch);
-    syncProps();
   }
 
   function addStaticPerson(targetList: THREE.BufferGeometry[], frameMat: THREE.Matrix4, i: number, modern: boolean, barefoot: boolean, seated: boolean) {
@@ -1329,6 +1356,7 @@ export function buildJerusalemPilgrims(
       disposed = true;
       group.visible = false;
       unsubscribeGrade();
+      streetSolids.delete(propBlocks);
       clear();
       for (const shape of shapes) shape.dispose();
       for (const shape of staticShapes) shape.dispose();
