@@ -474,8 +474,8 @@ export function marketBayLampInteriorGeometry(): THREE.BufferGeometry {
     parts.push(raw);
   };
 
-  // 3. Slender tapered bronze suspension rod anchored cleanly at the interior vault apex (y = 3.7998 -> 3.08, rTop = 0.0005 m -> 0.00 mm vault penetration & 0.00 mm float)
-  paintSolid(new THREE.CylinderGeometry(0.0005, 0.014, 0.7198, 5, 1, true).translate(0, 3.4399, -2.25), [0.24, 0.19, 0.13], [0.02, 0.02]);
+  // 3. Slender tapered bronze suspension rod anchored flush at the interior vault apex (y = 3.8000 -> 3.08, rTop = 0 -> 0.000 mm penetration & 0.000 mm float)
+  paintSolid(new THREE.CylinderGeometry(0, 0.014, 0.72, 5, 1, true).translate(0, 3.44, -2.25), [0.24, 0.19, 0.13], [0.02, 0.02]);
   // 4. Hanging Judean clay/bronze oil-lamp dish & subtle warm wick flame
   paintSolid(new THREE.CylinderGeometry(0.14, 0.07, 0.08, 6).translate(0, 3.08, -2.25), [0.46, 0.33, 0.18], [0.34, 0.34]);
   paintSolid(new THREE.SphereGeometry(0.048, 5, 3).translate(0, 3.16, -2.25), [1.25, 0.86, 0.38], [0.5, 0.5]);

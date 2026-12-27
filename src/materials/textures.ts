@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { GLSL_CLOUD_SHADOW, GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
+import { FLAGSTONE_RELIEF, GLSL_CLOUD_SHADOW, GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -627,6 +627,9 @@ ${GLSL_FIRE_LIGHTS}\n${GLSL_NEAR_SHADOW}\n${GLSL_HORIZON}\n${stones ? GLSL_STONE
           float tbSmooth = min(roughnessFactor, max(roughnessFactor * ${DRY_POLISH.share.toFixed(3)}, ${DRY_POLISH.floor.toFixed(3)}));
           roughnessFactor = mix(roughnessFactor, tbSmooth, tbGraze * tbGraze * uTbPolish);
         }`}
+        #if defined(TB_FLAGSTONE_RELIEF) && !defined(TB_INDOOR_SURFACE)
+          roughnessFactor = mix(roughnessFactor, max(roughnessFactor, ${FLAGSTONE_RELIEF.dryFloor.toFixed(2)}), smoothstep(0.86, 0.97, tbWorldN.y));
+        #endif
         roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.14), tbWet);
         // Phase 1: geometric specular anti-aliasing (Toksvig / Kaplanyan normal-variance clamp).
         #ifdef FLAT_SHADED
