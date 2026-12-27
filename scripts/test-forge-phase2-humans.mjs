@@ -32,11 +32,15 @@ const MAX_BYTES = { lite: 320e3, hd: 1450e3 };
 
 const ONLY = process.argv[2] ? new RegExp(process.argv[2], 'i') : null;
 const failures = [];
+/** A check that cannot run returns `skipped(why)`. It does not count as passed, and the last line names it again. */
+const skips = [];
+const skipped = (why) => ({ why });
 const check = async (name, fn) => {
   if (ONLY && !ONLY.test(name)) return;
   const from = performance.now();
   try {
     const note = await fn();
+    if (note?.why) { skips.push(name); console.log(`  SKIP  ${name} — NOT CHECKED: ${note.why}`); return; }
     console.log(`  PASS  ${name}${note ? ` — ${note}` : ''} (${((performance.now() - from) / 1000).toFixed(1)} s)`);
   } catch (err) {
     failures.push(name);
@@ -1589,10 +1593,11 @@ await check('engine: the WebGPU bridge takes every person, dyed or not, without 
 
 /** The built page can be checked only when it is newer than the sources. */
 const pageIsOld = () => !fs.existsSync('dist/index.html') || fs.statSync('dist/index.html').mtimeMs < Math.max(...['avodahSequences', 'korbanosStage', 'sculptedHumanLoader', 'humanRigGait'].map((f) => fs.statSync(`src/builders/${f}.ts`).mtimeMs));
+const OLD_PAGE = skipped('the built page is missing or older than the sources; run `npm run build` first, and then this suite');
 await check('engine: the built page starts without an error', async () => {
   // The bundler divides the shared modules by who imports them. One more import in a lazy module once made two files of the start wait for
   // each other, so nothing appeared at all, while every check of the sources passed. Only a browser shows that.
-  if (pageIsOld()) return 'NOT CHECKED: the built page is older than the sources; run `npm run build` first';
+  if (pageIsOld()) return OLD_PAGE;
   const { withServer } = await import('./render-stills.mjs');
   const errors = [];
   const started = await withServer(async ({ chromium, url }) => {
@@ -1628,7 +1633,7 @@ await check('engine: nothing of this is loaded at the start, in the sources and 
   const read = (f) => fs.readFileSync(`src/builders/${f}.ts`, 'utf8');
   assert.match(read('avodahSequences'), /humanMgr\.update\(/);
   assert.doesNotMatch(read('sculptedHumanLoader') + read('humanRigGait'), /toNonIndexed\(|\.subarray\(/);
-  if (pageIsOld()) return `${start.size} files at the start. NOT CHECKED: the built page is older than the sources; run \`npm run build\` first`;
+  if (pageIsOld()) return OLD_PAGE;
   const page = fs.readFileSync('dist/index.html', 'utf8');
   const scripts = [...new Set([...page.matchAll(/(?:src|href)="\/?([^"]+\.js)"/g)].map((m) => m[1]))].filter((f) => fs.existsSync(`dist/${f}`));
   assert.ok(scripts.length > 0);
@@ -1642,5 +1647,6 @@ await check('engine: nothing of this is loaded at the start, in the sources and 
 
 scope.releaseAll();
 await vite.close();
-console.log(failures.length ? `\n${failures.length} failed` : ONLY ? '\nThe chosen checks passed. The others did not run' : '\nAll checks of the rigged people passed');
+if (skips.length) console.log(`\nNOT CHECKED, ${skips.length}: ${skips.join('; ')}`);
+console.log(failures.length ? `\n${failures.length} failed` : skips.length ? '\nNothing failed, but not all checks ran' : ONLY ? '\nThe chosen checks passed. The others did not run' : '\nAll checks of the rigged people passed');
 process.exit(failures.length ? 1 : 0);
