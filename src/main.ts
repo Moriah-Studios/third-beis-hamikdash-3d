@@ -7748,10 +7748,8 @@ async function boot(): Promise<Temple> {
     }, lang, shittah.amahStandard);
     return guidedTour;
   };
-  const openGuidedTour = async (startId?: string): Promise<void> => {
-    const ctrl = await ensureGuidedTour();
-    if (startId) ctrl.startTour(startId as Parameters<GuidedTourController['startTour']>[0]);
-    else ctrl.openPicker();
+  const openGuidedTour = async (): Promise<void> => {
+    (await ensureGuidedTour()).openPicker();
   };
 
   const printSheet = async (): Promise<void> => {
@@ -8412,7 +8410,7 @@ async function boot(): Promise<Temple> {
     openArchStudio() { openKeilimStudio('soreg_warning_stone'); },
     printSheet() { void printSheet().catch(studyError); },
     openPassport(options) { void openPassport(options).catch(studyError); },
-    openGuidedTour(startId) { void openGuidedTour(startId).catch(studyError); },
+    openGuidedTour() { void openGuidedTour().catch(studyError); },
     openListenIn(toggle) {
       if (toggle && listenIn?.isOpen) listenIn.close();
       else void openListenIn().catch(studyError);

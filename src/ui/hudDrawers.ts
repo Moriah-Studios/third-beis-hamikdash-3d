@@ -349,15 +349,6 @@ const festivalsPanel = (lang: Lang, era: TempleEraId, events: EventLibrary | nul
   }).join('')}`;
 };
 
-const WATCH_MOVIE_CTA: Record<Lang, string> = {
-  en: 'Watch the Movie · 3 min',
-  he: 'צפייה בסרט · 3 דקות',
-  yi: 'קוקן דעם פילם · 3 מינוט',
-  fr: 'Regarder le film · 3 min',
-  ru: 'Смотреть фильм · 3 мин',
-  es: 'Ver la película · 3 min',
-};
-
 /** Full HTML for the 6 closed drawer bodies inserted directly inside `<aside class="hud-drawer">`. */
 function drawerPanelsTemplate(lang: Lang): string {
   const w = (key: string): string => escapeHtml(t(lang, key));
@@ -392,7 +383,6 @@ function drawerPanelsTemplate(lang: Lang): string {
         <button type="button" class="hud-button hud-button-gold hud-parsha-cta" data-ref="spotlight" hidden></button>
       </article>
       <button type="button" class="hud-button hud-button-gold hud-story-spotlight" data-ref="storySpotlight" hidden></button>
-      <button type="button" class="hud-button hud-button-gold" data-ref="watchMovieDrawer">${escapeHtml(WATCH_MOVIE_CTA[lang])}</button>
       <button type="button" class="hud-button" data-ref="guidedTour">${w('guidedTour')}</button>
       <button type="button" class="hud-button" data-ref="listenIn" title="${w('listenInHint')}">${w('listenIn')}</button>
       <button type="button" class="hud-button" data-ref="shiur">${w('shiurBuilder')}</button>
@@ -2083,8 +2073,7 @@ export class HudDrawers {
       this.host.focusVisibleOpener(launcher);
       launch();
     });
-    study('watchMovieDrawer', () => this.actions.openGuidedTour('movie_express'));
-    study('guidedTour', () => this.actions.openGuidedTour());
+    study('guidedTour', this.actions.openGuidedTour);
     study('listenIn', () => this.actions.openListenIn?.());
     study('listenInSettings', () => this.actions.openListenIn?.());
     study('shiur', this.actions.openShiur);

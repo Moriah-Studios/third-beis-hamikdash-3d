@@ -19,7 +19,6 @@ import type { InspectableKliId } from '../builders/keilimInspector';
 import { estimateNarrationMs } from '../engine/narrator';
 import type { TimeOfDay } from '../engine/scene';
 import { TEMPLE_ERA_MAP, type EraCamera, type TempleEraId } from './eras';
-import type { FestivalEventId } from './events';
 import { baseLang } from './i18n';
 import type { Lang } from './i18n';
 import type { BilingualText } from './playthroughs';
@@ -30,9 +29,6 @@ import { AMAH_STANDARDS, type AmahStandardId } from './units';
 export type GuidedTourId =
   | 'first_visit' | 'sacred_vessels' | 'day_in_mikdash'
   | 'maseches_middos' | 'yechezkel_reed' | 'six_eras_evolution';
-export type DocumentaryMovieId =
-  | 'movie_express' | 'movie_seven_sanctuaries' | 'movie_avodah_yomtov';
-export type GuidedTourOrMovieId = GuidedTourId | DocumentaryMovieId;
 /** `full` is the standard caption. `simple` is the Quick Read for ages 6 to 11. */
 export type TourTextLevel = 'full' | 'simple';
 
@@ -56,24 +52,15 @@ export interface GuidedTourStop {
   readonly shots: readonly GuidedTourShot[];
   /** The vessel of this stop, for the Keilim Studio. */
   readonly vesselId?: InspectableKliId;
-  /** A stage of the service or festival to show. It is an id, because the order of the stages may change. */
-  readonly sequence?: { readonly id: SequenceId | FestivalEventId; readonly stage: string };
+  /** A stage of the service to show. It is an id, because the order of the stages may change. */
+  readonly sequence?: { readonly id: SequenceId; readonly stage: string };
 }
 
-export interface GuidedTour<Id extends GuidedTourOrMovieId = GuidedTourOrMovieId> {
-  readonly id: Id;
+export interface GuidedTour {
+  readonly id: GuidedTourId;
   readonly title: BilingualText;
   readonly subtitle: BilingualText;
   readonly stops: readonly GuidedTourStop[];
-  /** When `'movie'`, launches in continuous Documentary Cinema Mode with letterbox framing & chapter title cards. */
-  readonly kind?: 'tour' | 'movie';
-  /** Curated headline runtime in minutes for documentary films. */
-  readonly approxMinutes?: number;
-}
-
-export interface DocumentaryMovie extends GuidedTour<DocumentaryMovieId> {
-  readonly kind: 'movie';
-  readonly approxMinutes: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,7 +148,7 @@ const SHLISHI = { era: 'bayis_shlishi', lighting: 'midday' } as const;
 // 1. First visit
 // ---------------------------------------------------------------------------
 
-const FIRST_VISIT: GuidedTour<GuidedTourId> = {
+const FIRST_VISIT: GuidedTour = {
   id: 'first_visit',
   title: { en: 'First Visit: Har HaBayis to the Devir', he: 'ביקור ראשון: מהר הבית אל הדביר' },
   subtitle: {
@@ -294,7 +281,7 @@ const FIRST_VISIT: GuidedTour<GuidedTourId> = {
 // 2. The sacred vessels
 // ---------------------------------------------------------------------------
 
-const SACRED_VESSELS: GuidedTour<GuidedTourId> = {
+const SACRED_VESSELS: GuidedTour = {
   id: 'sacred_vessels',
   title: { en: 'Meet the Sacred Vessels', he: 'הכירו את כלי המקדש' },
   subtitle: {
@@ -429,7 +416,7 @@ const SACRED_VESSELS: GuidedTour<GuidedTourId> = {
 // 3. A day in the Beis HaMikdash
 // ---------------------------------------------------------------------------
 
-const DAY_IN_MIKDASH: GuidedTour<GuidedTourId> = {
+const DAY_IN_MIKDASH: GuidedTour = {
   id: 'day_in_mikdash',
   title: { en: 'A Day in the Beis HaMikdash', he: 'יום אחד בבית המקדש' },
   subtitle: {
@@ -586,7 +573,7 @@ const DAY_IN_MIKDASH: GuidedTour<GuidedTourId> = {
 // 4. Maseches Middos
 // ---------------------------------------------------------------------------
 
-const MASECHES_MIDDOS: GuidedTour<GuidedTourId> = {
+const MASECHES_MIDDOS: GuidedTour = {
   id: 'maseches_middos',
   title: { en: 'Maseches Middos Chapters 1–5 · Gate-by-Gate', he: 'מסכת מדות פרקים א׳–ה׳ · שער אחר שער' },
   subtitle: {
@@ -750,7 +737,7 @@ const MASECHES_MIDDOS: GuidedTour<GuidedTourId> = {
 // 5. The measuring reed of Yechezkel
 // ---------------------------------------------------------------------------
 
-const YECHEZKEL_REED: GuidedTour<GuidedTourId> = {
+const YECHEZKEL_REED: GuidedTour = {
   id: 'yechezkel_reed',
   title: { en: 'Yechezkel 40–48 · The Six-Amah Measuring Reed', he: 'חזון יחזקאל מ׳–מ״ח · קנה המידה' },
   subtitle: {
@@ -916,7 +903,7 @@ const YECHEZKEL_REED: GuidedTour<GuidedTourId> = {
 // 6. Six sanctuaries. The only tour that moves from era to era.
 // ---------------------------------------------------------------------------
 
-const SIX_ERAS_EVOLUTION: GuidedTour<GuidedTourId> = {
+const SIX_ERAS_EVOLUTION: GuidedTour = {
   id: 'six_eras_evolution',
   title: { en: 'Seven Sanctuaries Across History · Mishkan to Bayis Shlishi', he: 'שבעה מקדשים לאורך הדורות · מהמשכן עד בית שלישי' },
   subtitle: {
@@ -1089,496 +1076,11 @@ const SIX_ERAS_EVOLUTION: GuidedTour<GuidedTourId> = {
   ],
 };
 
-// ---------------------------------------------------------------------------
-// Continuous Guided Documentary Films ("Watch the Movie" Cinema Mode)
-// ---------------------------------------------------------------------------
-
-/** Golden sunset panorama sweeping high across Har HaBayis & Jerusalem for the Express Documentary finale. */
-const SHENI_PANORAMA_FINALE: EraCamera = { pos: [265, 118, 220], target: [-62, 26, 0], fov: 56 };
-/** Golden dusk glow inside Ezras Nashim looking up at the 15 semicircular steps & Nikanor Gate. */
-const SIMCHAS_NASHIM_TWILIGHT: EraCamera = { pos: [116, 26, 46], target: [42, 16, 0], fov: 56 };
-
-const MOVIE_EXPRESS: DocumentaryMovie = {
-  id: 'movie_express',
-  kind: 'movie',
-  approxMinutes: 3,
-  title: { en: 'Express Documentary', he: 'סרט תיעודי קצר' },
-  subtitle: {
-    en: 'Continuous sweeping highlights from Har HaBayis to Kodesh HaKodashim and a panoramic finale.',
-    he: 'מסע קולנועי רציף מהר הבית אל קודש הקדשים ועד מבט פנורמי חותם.',
-  },
-  stops: [
-    {
-      ...SHENI,
-      lighting: 'tamid_morning',
-      id: 'mexp_har_habayis',
-      title: { en: 'Har HaBayis & the Royal Stoa', he: 'הר הבית והסטיו המלכותי' },
-      full: {
-        en: 'Welcome to Har HaBayis in Yerushalayim. Rising above the southern steps stands the Royal Stoa with its rows of Corinthian columns and carved cedar coffers, opening onto the vast stone precinct surrounding the sacred Mount.',
-        he: 'ברוכים הבאים אל הר הבית בירושלים. מעל המעלות הדרומיות מתנשא הסטיו המלכותי על שורות עמודיו הקורינתיים ותקרת הארז השקועה, ונפתח אל רחבת האבן המקיפה את הר הקודש.',
-      },
-      simple: {
-        en: 'Welcome to Har HaBayis in Yerushalayim! Walk with us from the grand southern portico right toward the Beis HaMikdash.',
-        he: 'ברוכים הבאים אל הר הבית בירושלים! בואו נצעד מן הסטיו הדרומי המפואר אל לב בית המקדש.',
-      },
-      citation: {
-        en: 'Mishnah Middos 2:1–2 · Beis HaBechirah 5:1',
-        he: 'משנה מדות ב׳, א׳–ב׳ · הלכות בית הבחירה ה׳, א׳',
-      },
-      sourceId: 'har_habayis',
-      shots: shots(
-        TEMPLE_ERA_MAP.bayis_sheni.overviewCameraAmos,
-        [0.52, highlight('bayis_sheni', 'sheni-stoa')],
-      ),
-    },
-    {
-      ...SHENI,
-      id: 'mexp_ezras_nashim',
-      title: { en: 'Ezras Nashim', he: 'עזרת נשים' },
-      full: {
-        en: 'Beyond the Soreg lattice and twelve steps lies Ezras Nashim, one hundred and thirty-five amos square, framed by four open corner chambers—including Lishkas HaEtzim, where Kohanim inspect altar firewood log by log.',
-        he: 'מעבר לסורג ושתים עשרה המעלות נפתחת עזרת נשים, מאה שלושים וחמש אמה על מאה שלושים וחמש אמה, וארבע לשכות פתוחות בפינותיה — ובהן לשכת העצים שבה הכהנים בודקים את עצי המערכה.',
-      },
-      simple: {
-        en: 'This great open square is Ezras Nashim, surrounded by four corner rooms and balconies overlooking the court.',
-        he: 'הרחבה הגדולה הזאת היא עזרת נשים, ובה ארבע לשכות פינה וגזוזטרה סביב.',
-      },
-      citation: {
-        en: 'Mishnah Middos 2:3, 2:5 · Beis HaBechirah 5:7–9',
-        he: 'משנה מדות ב׳, ג׳, ה׳ · הלכות בית הבחירה ה׳, ז׳–ט׳',
-      },
-      sourceId: 'sheni_ezras_nashim',
-      shots: shots(
-        highlight('bayis_sheni', 'sheni-soreg'),
-        [0.48, highlight('bayis_sheni', 'sheni-nashim')],
-      ),
-    },
-    {
-      ...SHENI,
-      id: 'mexp_nikanor',
-      title: { en: 'The Fifteen Steps & Nikanor Gate', he: 'חמש עשרה המעלות ושער ניקנור' },
-      full: {
-        en: 'Fifteen semicircular steps ascend like half a threshing floor to the gleaming Corinthian-bronze doors of Nikanor Gate, where the Levi’im stood with harps, lyres, and song corresponding to the fifteen Shir HaMa’alos.',
-        he: 'חמש עשרה מעלות מעוגלות כחצי גורן עגולה עולות אל דלתות הנחושת המבהיקות של שער ניקנור, ששם עמדו הלויים בכינורות, בנבלים ובשירה כנגד חמש עשרה שיר המעלות.',
-      },
-      simple: {
-        en: 'Fifteen curved steps lead up to Nikanor’s shining bronze doors, where the Levi’im sang and played music.',
-        he: 'חמש עשרה מדרגות מעוגלות עולות אל דלתות הנחושת של שער ניקנור, שם ניגנו ושרו הלויים.',
-      },
-      citation: {
-        en: 'Mishnah Middos 2:5–6 · Yoma 38a',
-        he: 'משנה מדות ב׳, ה׳–ו׳ · יומא ל״ח ע״א',
-      },
-      sourceId: 'sheni_nikanor_fifteen_steps',
-      shots: shots(
-        NIKANOR_LEVELS,
-        [0.52, highlight('bayis_sheni', 'sheni-nikanor')],
-      ),
-    },
-    {
-      ...SHENI,
-      id: 'mexp_mizbeach',
-      title: { en: 'Mizbeach HaOlah', he: 'מזבח העולה' },
-      full: {
-        en: 'In the heart of the Azarah rises the great outer altar of unhewn whitewashed stone, thirty-two amos across, approached by its flush southern ramp with the perpetual pyre burning skyward and the bronze Kiyor gleaming beside it.',
-        he: 'בלב העזרה מתנשא מזבח העולה מאבנים שלמות ומסוידות, שלושים ושתיים אמה רוחבו, וכבש חלק עולה אליו מדרום כשאש התמיד בוערת בראשו והכיור מבהיק לצידו.',
-      },
-      simple: {
-        en: 'Here stands the huge white Mizbeach made of whole stones untouched by iron, with its ramp and burning fire.',
-        he: 'כאן ניצב המזבח הלבן הגדול מאבנים שלמות בלי ברזל, עם הכבש והאש הדולקת.',
-      },
-      citation: {
-        en: 'Shemos 20:22–23 · Mishnah Middos 3:1–6',
-        he: 'שמות כ׳, כ״ב–כ״ג · משנה מדות ג׳, א׳–ו׳',
-      },
-      sourceId: 'mizbeach_haolah',
-      vesselId: 'mizbeach_haolah',
-      shots: shots(
-        highlight('bayis_sheni', 'sheni-azarah'),
-        [0.55, highlight('bayis_sheni', 'sheni-kiyor')],
-      ),
-    },
-    {
-      ...SHENI,
-      id: 'mexp_ulam',
-      title: { en: 'The Monumental Ulam', he: 'חזית האולם המפוארת' },
-      full: {
-        en: 'Twelve broad steps climb to the hundred-amah marble facade of the Ulam. Five graduated beams crown its towering forty-amah portal, while golden grape clusters shimmer over the Sanctuary doorway.',
-        he: 'שתים עשרה מעלות עולות אל חזית השיש בת מאה האמה של האולם. חמש מלתראות מכתירות את פתחו הגבוה ארבעים אמה, ואשכולות גפן של זהב נוצצים מעל פתח ההיכל.',
-      },
-      simple: {
-        en: 'Twelve steps lead up to the grand forty-amah doorway crowned with carved beams and a golden vine.',
-        he: 'שתים עשרה מעלות עולות אל הפתח הגבוה ארבעים אמה, מעוטר במלתראות ובגפן של זהב.',
-      },
-      citation: {
-        en: 'Mishnah Middos 3:6–8, 4:6–7',
-        he: 'משנה מדות ג׳, ו׳–ח׳; ד׳, ו׳–ז׳',
-      },
-      sourceId: 'ulam',
-      shots: shots(
-        ULAM_FACADE_WIDE,
-        [0.55, highlight('bayis_sheni', 'sheni-facade')],
-      ),
-    },
-    {
-      ...SHENI,
-      id: 'mexp_heichal',
-      title: { en: 'Inside the Golden Heichal', he: 'בתוך ההיכל המצופה זהב' },
-      full: {
-        en: 'Sunlight slants through the portal into the gilded Heichal. South stands the seven-branched golden Menorah, north stands the Shulchan of the twelve Lechem HaPanim, and between them fragrant Ketores rises from the golden incense altar.',
-        he: 'קרני השמש חודרות אל ההיכל המצופה זהב. בדרום עומדת מנורת הזהב בעלת שבעת הנרות, בצפון השולחן ושתים עשרה חלות לחם הפנים, וביניהם עולה קטורת ריחנית מעל מזבח הזהב.',
-      },
-      simple: {
-        en: 'Step inside the shining golden Heichal to see the Menorah, the Shulchan of bread, and the golden incense altar.',
-        he: 'היכנסו אל ההיכל המוזהב וראו את המנורה, את השולחן עם הלחם ואת מזבח הקטורת.',
-      },
-      citation: {
-        en: 'Mishnah Tamid 3:8–9 · Yoma 33b · Beis HaBechirah 3:1–16',
-        he: 'משנה תמיד ג׳, ח׳–ט׳ · יומא ל״ג ע״ב · הלכות בית הבחירה ג׳, א׳–ט״ז',
-      },
-      sourceId: 'heichal',
-      vesselId: 'menorah',
-      shots: shots(
-        highlight('bayis_sheni', 'sheni-heichal'),
-        [0.55, highlight('bayis_sheni', 'sheni-amah-traksin')],
-      ),
-    },
-    {
-      ...SHENI,
-      id: 'mexp_devir',
-      title: { en: 'Kodesh HaKodashim', he: 'קודש הקדשים' },
-      full: {
-        en: 'Beyond the opposite-folded double Parochos of Amah Traksin lies the silent twenty-by-twenty-amah Devir. In the Second Beis HaMikdash only the Even HaShtiyah rose three fingerbreadths from the golden floor, visited once a year by the Kohen Gadol on Yom Kippur.',
-        he: 'מעבר לשתי הפרוכות של אמה טרקסין שוכן הדביר הדומם, עשרים על עשרים אמה. בבית שני ניצבה בו אבן השתייה בלבד, שלוש אצבעות מעל רצפת הזהב, ואליה נכנס הכהן הגדול אחת בשנה ביום הכיפורים.',
-      },
-      simple: {
-        en: 'Behind the two curtains is the holiest room of all, where the Foundation Stone rested in stillness.',
-        he: 'מאחורי שתי הפרוכות נמצא החדר הקדוש ביותר, ובו אבן השתייה בדממה.',
-      },
-      citation: {
-        en: 'Mishnah Yoma 5:1–2 · Beis HaBechirah 4:1–2',
-        he: 'משנה יומא ה׳, א׳–ב׳ · הלכות בית הבחירה ד׳, א׳–ב׳',
-      },
-      sourceId: 'sheni_empty_devir',
-      shots: shots(
-        highlight('bayis_sheni', 'sheni-kodesh-hakodashim'),
-      ),
-    },
-    {
-      ...SHENI,
-      lighting: 'twilight',
-      id: 'mexp_finale',
-      title: { en: 'Jerusalem at Twilight · Panoramic Finale', he: 'ירושלים בין הערביים · מבט חותם' },
-      full: {
-        en: 'As twilight warms the hills of Yerushalayim, the limestone courts and golden facade glow above the Kidron and Tyropoeon valleys. May we merit to see the House rebuilt speedily in our days.',
-        he: 'עם דמדומי הערב מעל הרי ירושלים זוהרים העזרות והחזית המוזהבת מעל גיאיות קדרון והגיא. יהי רצון שנזכה לראות את הבית בבניינו במהרה בימינו.',
-      },
-      simple: {
-        en: 'Look out over Yerushalayim in the warm evening glow. We pray to see the Beis HaMikdash rebuilt very soon!',
-        he: 'הביטו על ירושלים באור הערב החמים. אנו מתפללים לראות את בית המקדש בנוי במהרה בימינו!',
-      },
-      citation: {
-        en: 'Tehillim 122:1–9 · Yechezkel 43:7',
-        he: 'תהלים קכ״ב, א׳–ט׳ · יחזקאל מ״ג, ז׳',
-      },
-      sourceId: 'har_habayis',
-      shots: shots(
-        highlight('bayis_sheni', 'sheni-lion'),
-        [0.45, SHENI_PANORAMA_FINALE],
-      ),
-    },
-  ],
-};
-
-const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
-  id: 'movie_seven_sanctuaries',
-  kind: 'movie',
-  approxMinutes: 3,
-  title: { en: 'Seven Sanctuaries Through History', he: 'שבעה מקדשים לאורך הדורות' },
-  subtitle: {
-    en: 'A continuous chronological documentary across all seven sanctuaries from Sinai to the prophetic future.',
-    he: 'סרט תיעודי כרונולוגי רציף על פני שבעת המקדשים, ממדבר סיני ועד חזון העתיד.',
-  },
-  stops: [
-    {
-      era: 'mishkan',
-      lighting: 'tamid_morning',
-      id: 'm7_mishkan',
-      title: { en: 'The Mishkan in the Wilderness', he: 'המשכן במדבר סיני' },
-      full: {
-        en: 'Our story opens at the foot of Mount Sinai with the Mishkan. Surrounded by a linen courtyard of one hundred by fifty amos, forty-eight gilded acacia boards stood under woven four-yarn tapestries and goat-hair curtains. Here the Aron, Menorah, Shulchan, and altars traveled at the center of the twelve tribes, guided by the pillar of cloud by day and fire by night.',
-        he: 'מסענו נפתח לרגלי הר סיני במשכן במדבר. בתוך חצר קלעים של מאה על חמישים אמה עמדו ארבעים ושמונה קרשי שיטים מצופים זהב תחת יריעות המשכן ויריעות העזים. כאן שכן הארון עם המנורה, השולחן והמזבחות בלב מחנה שנים עשר השבטים, בהנהגת עמוד הענן יומם ועמוד האש לילה.',
-      },
-      simple: {
-        en: 'First came the Mishkan in the desert—a traveling sanctuary of gold-covered boards and woven curtains right in the middle of the Jewish camp.',
-        he: 'תחילה היה המשכן במדבר — מקדש נייד מקרשים מצופי זהב ויריעות ארוגות בלב מחנה ישראל.',
-      },
-      citation: {
-        en: 'Shemos 25:8, 26–27, 40:34–38',
-        he: 'שמות כ״ה, ח׳; פרקים כ״ו–כ״ז; מ׳, ל״ד–ל״ח',
-      },
-      sourceId: 'mishkan_kerashim_coverings',
-      shots: shots(
-        TEMPLE_ERA_MAP.mishkan.overviewCameraAmos,
-        [0.42, highlight('mishkan', 'mishkan-kodesh')],
-        [0.72, highlight('mishkan', 'mishkan-aron')],
-      ),
-    },
-    {
-      era: 'shiloh',
-      lighting: 'midday',
-      id: 'm7_shiloh',
-      title: { en: 'Mishkan Shiloh', he: 'משכן שילה' },
-      full: {
-        en: 'After entering Eretz Yisrael, the Sanctuary rested for three hundred and sixty-nine years in the hills of Shiloh. Solid stone walls replaced the desert boards below while the sacred woven curtains still formed its roof above. At its doorpost sat Eli the Kohen, and here Chanah poured out her silent prayer that taught all generations how to speak to Hashem.',
-        he: 'לאחר הכניסה לארץ ישראל שכן המקדש שלוש מאות שישים ותשע שנים בהרי שילה. אבנים בנויות החליפו את הקרשים מלמטה בעוד היריעות הקדושות שימשו תקרה מלמעלה. על מזוזת ההיכל ישב עלי הכהן, וכאן שפכה חנה את תפילתה השקטה שלימדה את הדורות כיצד מתפללים לפני ה׳.',
-      },
-      simple: {
-        en: 'In Shiloh, stone walls held up the Mishkan’s woven curtains for three hundred and sixty-nine years, and Chanah prayed here for her son Shmuel.',
-        he: 'בשילה עמדו קירות אבן מתחת ליריעות המשכן במשך שלוש מאות שישים ותשע שנים, וכאן התפללה חנה.',
-      },
-      citation: {
-        en: 'Shmuel I 1:9–17 · Mishnah Zevachim 14:6 · Zevachim 118b',
-        he: 'שמואל א׳ א׳, ט׳–י״ז · משנה זבחים י״ד, ו׳ · זבחים קי״ח ע״ב',
-      },
-      sourceId: 'shiloh_stone_walls_curtains',
-      shots: shots(
-        TEMPLE_ERA_MAP.shiloh.overviewCameraAmos,
-        [0.45, highlight('shiloh', 'shiloh-doorpost')],
-        [0.74, highlight('shiloh', 'shiloh-vessels')],
-      ),
-    },
-    {
-      era: 'givon',
-      lighting: 'midday',
-      id: 'm7_givon',
-      title: { en: 'The Great Bamah at Givon', he: 'הבמה הגדולה בגבעון' },
-      full: {
-        en: 'Between Shiloh and Yerushalayim stood the Great Bamah of Nov and Givon. Moshe’s Tent and copper altar stood upon the limestone ridge under Tzadok the Kohen, while the Aron rested in Ir David. Here young King Shlomo offered a thousand elevation offerings and asked Hashem not for riches or conquest, but for a listening heart of wisdom.',
-        he: 'בין שילה לירושלים עמדה הבמה הגדולה בנוב ובגבעון. אהל מועד ומזבח הנחושת של משה ניצבו על הרמה בהנהגת צדוק הכהן, בעוד הארון שכן בעיר דוד. כאן העלה שלמה המלך אלף עולות וביקש מה׳ לב שומע וחכמה לשפוט את עמו.',
-      },
-      simple: {
-        en: 'At Givon stood Moshe’s Tent and bronze altar. Here King Shlomo asked Hashem for wisdom to lead the people well.',
-        he: 'בגבעון עמדו אהל מועד ומזבח הנחושת, וכאן ביקש שלמה המלך מה׳ חכמה.',
-      },
-      citation: {
-        en: 'Melachim I 3:4–12 · Divrei HaYamim II 1:3–6 · Zevachim 118b',
-        he: 'מלכים א׳ ג׳, ד׳–י״ב · דברי הימים ב׳ א׳, ג׳–ו׳ · זבחים קי״ח ע״ב',
-      },
-      sourceId: 'givon_bamah_gedolah',
-      shots: shots(
-        TEMPLE_ERA_MAP.givon.overviewCameraAmos,
-        [0.46, highlight('givon', 'givon-altar')],
-        [0.76, highlight('givon', 'givon-empty')],
-      ),
-    },
-    {
-      era: 'bayis_rishon',
-      lighting: 'midday',
-      id: 'm7_rishon',
-      title: { en: 'Bayis Rishon of King Shlomo', he: 'בית ראשון שבנה שלמה המלך' },
-      full: {
-        en: 'On Mount Moriah, King Shlomo built the permanent House in seven quiet years without the sound of iron tools. Flanking copper pillars Yachin and Boaz framed the porch; ten new golden Menoros and ten golden Shulchanos joined those of Moshe inside the carved gold-plated Heichal, lit through splayed Shkufim Atumim windows, while ten-amah olivewood Cheruvim sheltered the Aron in the Devir.',
-        he: 'על הר המוריה בנה שלמה המלך את הבית הקבוע בשבע שנות שקט בלא קול כלי ברזל. עמודי הנחושת יכין ובועז עיטרו את הפתח; עשר מנורות זהב ועשרה שולחנות זהב הצטרפו לכלי משה בהיכל המוזהב המואר בחלונות שקופים אטומים, ושני כרובי עץ שמן בני עשר אמות פרשו כנפיהם על הארון בדביר.',
-      },
-      simple: {
-        en: 'King Shlomo built the First Beis HaMikdash in Yerushalayim with copper pillars Yachin and Boaz, golden carved walls, and giant golden Cheruvim.',
-        he: 'שלמה המלך בנה בירושלים את הבית הראשון, עם יכין ובועז, קירות זהב וכרובים גדולים.',
-      },
-      citation: {
-        en: 'Melachim I 6–8 · Divrei HaYamim II 3–4 · Menachos 98b–99a',
-        he: 'מלכים א׳ פרקים ו׳–ח׳ · דברי הימים ב׳ פרקים ג׳–ד׳ · מנחות צ״ח ע״ב–צ״ט ע״א',
-      },
-      sourceId: 'rishon_sanctuary_yatzia',
-      shots: shots(
-        TEMPLE_ERA_MAP.bayis_rishon.overviewCameraAmos,
-        [0.36, highlight('bayis_rishon', 'rishon-yachin-boaz')],
-        [0.62, highlight('bayis_rishon', 'rishon-heichal')],
-        [0.82, highlight('bayis_rishon', 'rishon-cheruvim')],
-      ),
-    },
-    {
-      era: 'bayis_sheni_ezra',
-      lighting: 'tamid_morning',
-      id: 'm7_ezra',
-      title: { en: 'Ezra & the Return from Bavel', he: 'בית שני בימי עזרא ושיבת ציון' },
-      full: {
-        en: 'Fifty-two years after the destruction, upon Cyrus’s proclamation, the returning exiles rebuilt the altar first and laid the foundations of the Second House amid mingled tears of elders and shouts of youth. Encouraged by Chaggai and Zecharyah, they completed the sixty-amah House of stone and cedar timber courses seventy years after destruction, lighting the Menorah anew even as the Devir held only the Even HaShtiyah.',
-        he: 'חמישים ושתיים שנה לאחר החורבן, בעקבות הכרזת כורש, הקימו שבי ציון תחילה את המזבח וייסדו את הבית השני בקול בכי הזקנים ותרועת הצעירים. בעידוד חגי וזכריה השלימו שבעים שנה לחורבן בית בן שישים אמה מאבן ונדבכי עץ, והמנורה שבה להאיר אף שהדביר נותר ריק זולת אבן השתייה.',
-      },
-      simple: {
-        en: 'Returning from Bavel upon Cyrus’s proclamation, the Jewish people rebuilt the altar first and completed a simpler Second House seventy years after destruction, where the Menorah shone once again.',
-        he: 'בשובם מבבל בעקבות הכרזת כורש בנו ישראל תחילה את המזבח, ושבעים שנה לחורבן השלימו את הבית השני והמנורה שבה להאיר.',
-      },
-      citation: {
-        en: 'Ezra 3:2–13, 6:3–15 · Chaggai 1–2 · Mishnah Yoma 5:2',
-        he: 'עזרא ג׳, ב׳–י״ג; ו׳, ג׳–ט״ו · חגי א׳–ב׳ · משנה יומא ה׳, ב׳',
-      },
-      sourceId: 'ezra_foundation_tears_joy',
-      shots: shots(
-        TEMPLE_ERA_MAP.bayis_sheni_ezra.overviewCameraAmos,
-        [0.45, highlight('bayis_sheni_ezra', 'ezra-altar')],
-        [0.75, highlight('bayis_sheni_ezra', 'ezra-stone')],
-      ),
-    },
-    {
-      era: 'bayis_sheni',
-      lighting: 'midday',
-      id: 'm7_sheni',
-      title: { en: 'Herod’s Renovation & Maseches Middos', he: 'בניין הורדוס ומסכת מדות' },
-      full: {
-        en: 'Guided by Bava ben Buta, Herod expanded the Mount and rebuilt the Sanctuary to a hundred amos in undulating courses of coloured marble that resembled sea waves. Our Sages declared that one who never saw this building never saw true architectural splendour—framed by the Royal Stoa, Ezras Nashim, Nikanor’s fifteen steps, and the courts measured in Maseches Middos.',
-        he: 'בעצת בבא בן בוטא הרחיב הורדוס את ההר ובנה את ההיכל לגובה מאה אמה בנדבכי שיש צבעוני כגלי הים. חז״ל אמרו שמי שלא ראה בניין הורדוס לא ראה בניין נאה מימיו — עם הסטיו המלכותי, עזרת נשים, חמש עשרה המעלות והעזרות של מסכת מדות.',
-      },
-      simple: {
-        en: 'Herod rebuilt the Second Beis HaMikdash in shimmering sea-wave marble and giant colonnades, welcoming pilgrims from everywhere.',
-        he: 'הורדוס בנה מחדש את בית שני בשיש נוצץ כגלי הים ובאכסדראות עצומות, ועולי רגל נהרו אליו מכל העולם.',
-      },
-      citation: {
-        en: 'Bava Basra 3b–4a · Sukkah 51b · Mishnah Middos 4:6–7',
-        he: 'בבא בתרא ג׳ ע״ב–ד׳ ע״א · סוכה נ״א ע״ב · משנה מדות ד׳, ו׳–ז׳',
-      },
-      sourceId: 'herod_vs_ezra_renovation',
-      shots: shots(
-        TEMPLE_ERA_MAP.bayis_sheni.overviewCameraAmos,
-        [0.36, ULAM_FACADE_WIDE],
-        [0.68, highlight('bayis_sheni', 'sheni-nikanor')],
-      ),
-    },
-    {
-      ...SHLISHI,
-      lighting: 'tamid_morning',
-      id: 'm7_shlishi',
-      title: { en: 'Bayis Shlishi of Yechezkel', he: 'בית שלישי בחזון יחזקאל' },
-      full: {
-        en: 'Our journey culminates in the promised Third Beis HaMikdash shown to Yechezkel: symmetrical monumental gates, elevated courts, the living spring issuing from beneath the threshold, and the Aron HaBris restored to Kodesh HaKodashim—a House of prayer for all nations, where Hashem promises to dwell among Israel forever.',
-        he: 'מסענו נחתם בבית המקדש השלישי העתיד שנגלה ליחזקאל: שערים מפוארים, עזרות סדורות, מעיין המים היוצא מתחת מפתן הבית, וארון הברית השב אל קודש הקדשים — בית תפילה לכל העמים שבו ישכון ה׳ בתוך בני ישראל לעולם.',
-      },
-      simple: {
-        en: 'Last is the future Third Beis HaMikdash seen by Yechezkel, with the Aron back in place and a House of prayer for the whole world.',
-        he: 'ולבסוף בית המקדש השלישי של העתיד בחזון יחזקאל, עם הארון במקומו ובית תפילה לכל העמים.',
-      },
-      citation: {
-        en: 'Yechezkel 40–48 · Yeshayahu 56:7 · Beis HaBechirah 1:4',
-        he: 'יחזקאל פרקים מ׳–מ״ח · ישעיהו נ״ו, ז׳ · הלכות בית הבחירה א׳, ד׳',
-      },
-      sourceId: 'har_habayis',
-      shots: shots(
-        TEMPLE_ERA_MAP.bayis_shlishi.overviewCameraAmos,
-        [0.36, card('sanctuary_facade')],
-        [0.64, ARON_IN_DEVIR],
-        [0.84, highlight('bayis_shlishi', 'shlishi-skyline')],
-      ),
-    },
-  ],
-};
-
-const MOVIE_AVODAH_YOMTOV: DocumentaryMovie = {
-  id: 'movie_avodah_yomtov',
-  kind: 'movie',
-  approxMinutes: 2,
-  title: { en: 'Daily Avodah & Yom Tov', he: 'סדר העבודה ומועדי השנה' },
-  subtitle: {
-    en: 'From the morning Tamid and Birkas Kohanim to Simchas Beis HaSho’evah and Yom Kippur.',
-    he: 'מתמיד של שחר וברכת כהנים ועד שמחת בית השואבה ועבודת יום הכיפורים.',
-  },
-  stops: [
-    {
-      ...service('tamid', 'daily_morning_tamid_slaughter', [0.58, card('mizbeach_haolah')]),
-      id: 'may_tamid',
-      title: { en: 'Sunrise · The Morning Tamid', he: 'עלות השחר · תמיד של שחר' },
-      full: {
-        en: 'As dawn illuminates the eastern horizon toward Chevron, the lookout cries Barkai! The massive Heichal doors swing wide with a sound heard as far as Yericho, and the morning Tamid lamb is offered north of the altar on behalf of all Israel—funded equally by every person’s half-shekel.',
-        he: 'כשהאור מאיר את כל פני המזרח עד חברון קורא הצופה: ברקאי! שערי ההיכל הגדולים נפתחים בקול הנשמע עד יריחו, ותמיד של שחר קרב בצפון המזבח בעד כלל ישראל, מתרומת מחצית השקל של כל איש ואיש.',
-      },
-      simple: {
-        en: 'At dawn the great doors open and the Kohanim offer the morning Tamid lamb, shared by every single Jewish person.',
-        he: 'בזריחת השמש נפתחים השערים הגדולים והכהנים מקריבים את תמיד של שחר בעד כל עם ישראל.',
-      },
-      citation: {
-        en: 'Bamidbar 28:1–8 · Mishnah Tamid 3:2, 3:7–4:1',
-        he: 'במדבר כ״ח, א׳–ח׳ · משנה תמיד ג׳, ב׳, ז׳–ד׳, א׳',
-      },
-      sourceId: 'beis_hamitbachayim',
-    },
-    {
-      ...service('tamid', 'daily_birkas_kohanim_shir', [0.55, highlight('bayis_shlishi', 'shlishi-ulam')]),
-      id: 'may_birkas',
-      title: { en: 'Birkas Kohanim & Song of the Day', he: 'ברכת כהנים ושיר של יום' },
-      full: {
-        en: 'After the Ketores cloud rises inside the Heichal, the Kohanim gather upon the twelve Ulam steps and raise their hands to bless Israel as one unified blessing. Silver trumpets sound, wine libations pour upon the altar, and the Levi’im lift their voices in the psalm of the day while the entire court bows in reverence.',
-        he: 'לאחר עליית ענן הקטורת בהיכל נעמדים הכהנים על מעלות האולם ונושאים כפיהם לברך את ישראל בברכה אחת. חצוצרות הכסף תוקעות, היין מתנסך על המזבח, והלויים פוצחים בשיר של יום כשהקהל כולו משתחווה ביראת כבוד.',
-      },
-      simple: {
-        en: 'The Kohanim lift their hands on the steps to bless everyone, silver trumpets ring out, and the Levi’im sing the song of the day.',
-        he: 'הכהנים מרימים ידיהם על המעלות לברך את העם, החצוצרות תוקעות והלויים שרים את שיר של יום.',
-      },
-      citation: {
-        en: 'Bamidbar 6:22–27 · Mishnah Tamid 7:2–4',
-        he: 'במדבר ו׳, כ״ב–כ״ז · משנה תמיד ז׳, ב׳–ד׳',
-      },
-      sourceId: 'leviim_choir',
-    },
-    {
-      ...SHENI,
-      lighting: 'twilight',
-      id: 'may_simchas',
-      title: { en: 'Sukkos Night · Simchas Beis HaSho’evah', he: 'לילי סוכות · שמחת בית השואבה' },
-      full: {
-        en: 'On the nights of Sukkos, Ezras Nashim blazed with four towering golden lampstands whose light illuminated every courtyard in Yerushalayim. Sages and pious elders danced with flaming torches while countless Levi’im played harps, flutes, and cymbals on the fifteen steps until dawn broke for the water drawing from the Shiloach.',
-        he: 'בלילי חג הסוכות בערה עזרת נשים מאור ארבע מנורות זהב אדירות שהאירו כל חצר בירושלים. חסידים ואנשי מעשה רקדו באבוקות של אור, ולויים לאין מספר ניגנו בכינורות, בחלילים ובמצלתיים על חמש עשרה המעלות עד ניסוך המים מן השילוח.',
-      },
-      simple: {
-        en: 'On Sukkos nights giant golden lamps lit up all of Yerushalayim while elders danced with torches and Levi’im filled the night with music.',
-        he: 'בלילות סוכות האירו מנורות זהב ענקיות את כל ירושלים, וחכמים רקדו באבוקות לצלילי שירת הלויים.',
-      },
-      citation: {
-        en: 'Mishnah Sukkah 5:1–4 · Sukkah 51a–53a',
-        he: 'משנה סוכה ה׳, א׳–ד׳ · סוכה נ״א ע״א–נ״ג ע״א',
-      },
-      sourceId: 'sheni_nikanor_fifteen_steps',
-      sequence: { id: 'sukkos', stage: 'sukkos_torch_dance' },
-      shots: shots(
-        SIMCHAS_NASHIM_TWILIGHT,
-        [0.52, { pos: [148, 36, 48], target: [86, 26, 0], fov: 62 }],
-      ),
-    },
-    {
-      era: 'bayis_sheni',
-      lighting: 'midday',
-      id: 'may_yom_kippur',
-      title: { en: 'Yom Kippur · Entering Kodesh HaKodashim', he: 'יום הכיפורים · עבודת לפנים ולפנים' },
-      full: {
-        en: 'On the holiest day of the year, dressed in pure white linen Bigdei Lavan, the Kohen Gadol walks alone through the silent Heichal and between the double curtains of Amah Traksin. Carrying glowing coals and finely ground Ketores, he fills Kodesh HaKodashim with a cloud of fragrant smoke over the Even HaShtiyah and emerges with a brief prayer for peace, abundance, and atonement for all Israel.',
-        he: 'ביום הקדוש בשנה, עטוי בגדי לבן טהורים, צועד הכהן הגדול לבדו בהיכל הדומם ובין שתי הפרוכות של אמה טרקסין. ובידיו מחתת גחלים וקטורת דקה מן הדקה, הוא ממלא את קודש הקדשים בענן עשן ריחני מעל אבן השתייה ויוצא בתפילה קצרה לשלום, לברכה ולכפרה לכל ישראל.',
-      },
-      simple: {
-        en: 'On Yom Kippur the Kohen Gadol wears simple white linen and enters the holiest room alone with sweet-smelling Ketores to pray for all Israel.',
-        he: 'ביום הכיפורים לובש הכהן הגדול בגדי לבן ונכנס לבדו אל קודש הקדשים עם הקטורת להתפלל בעד כל ישראל.',
-      },
-      citation: {
-        en: 'Vayikra 16:12–17 · Mishnah Yoma 5:1–2 · Yoma 52b–53b',
-        he: 'ויקרא ט״ז, י״ב–י״ז · משנה יומא ה׳, א׳–ב׳ · יומא נ״ב ע״ב–נ״ג ע״ב',
-      },
-      sourceId: 'sheni_empty_devir',
-      sequence: { id: 'yom_kippur', stage: 'inner_ketores' },
-      shots: shots(
-        highlight('bayis_sheni', 'sheni-amah-traksin'),
-        [0.48, highlight('bayis_sheni', 'sheni-kodesh-hakodashim')],
-      ),
-    },
-  ],
-};
-
-export const GUIDED_TOURS: readonly GuidedTour<GuidedTourId>[] = [
+export const GUIDED_TOURS: readonly GuidedTour[] = [
   FIRST_VISIT, SACRED_VESSELS, DAY_IN_MIKDASH, MASECHES_MIDDOS, YECHEZKEL_REED, SIX_ERAS_EVOLUTION,
 ];
 
-export const DOCUMENTARY_MOVIES: readonly DocumentaryMovie[] = [
-  MOVIE_EXPRESS, MOVIE_SEVEN_SANCTUARIES, MOVIE_AVODAH_YOMTOV,
-];
-
-export const GUIDED_TOUR_MAP: Readonly<Record<GuidedTourId, GuidedTour<GuidedTourId>>> = {
+export const GUIDED_TOUR_MAP: Readonly<Record<GuidedTourId, GuidedTour>> = {
   first_visit: FIRST_VISIT,
   sacred_vessels: SACRED_VESSELS,
   day_in_mikdash: DAY_IN_MIKDASH,
@@ -1586,20 +1088,6 @@ export const GUIDED_TOUR_MAP: Readonly<Record<GuidedTourId, GuidedTour<GuidedTou
   yechezkel_reed: YECHEZKEL_REED,
   six_eras_evolution: SIX_ERAS_EVOLUTION,
 };
-
-export const DOCUMENTARY_MOVIE_MAP: Readonly<Record<DocumentaryMovieId, DocumentaryMovie>> = {
-  movie_express: MOVIE_EXPRESS,
-  movie_seven_sanctuaries: MOVIE_SEVEN_SANCTUARIES,
-  movie_avodah_yomtov: MOVIE_AVODAH_YOMTOV,
-};
-
-export function isDocumentaryMovieId(id: string): id is DocumentaryMovieId {
-  return Object.hasOwn(DOCUMENTARY_MOVIE_MAP, id);
-}
-
-export function getTourOrMovie(id: GuidedTourOrMovieId): GuidedTour {
-  return isDocumentaryMovieId(id) ? DOCUMENTARY_MOVIE_MAP[id] : GUIDED_TOUR_MAP[id];
-}
 
 /** The pause between the end of the narration and the next stop, to look at the view. */
 export const TOUR_DWELL_MS = 4000;

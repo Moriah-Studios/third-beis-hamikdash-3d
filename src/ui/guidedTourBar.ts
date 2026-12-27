@@ -11,17 +11,14 @@ import '../styles/guidedTour.css';
 import type { InspectableKliId } from '../builders/keilimInspector';
 import { TEMPLE_ERA_MAP, type EraCamera, type TempleEraId } from '../data/eras';
 import {
-  DOCUMENTARY_MOVIES,
+  GUIDED_TOUR_MAP,
   GUIDED_TOURS,
   TOUR_DWELL_MS,
   formatGuidedTourText,
-  getTourOrMovie,
   guidedTourMs,
-  isDocumentaryMovieId,
   shotForChunk,
-  type DocumentaryMovieId,
   type GuidedTour,
-  type GuidedTourOrMovieId,
+  type GuidedTourId,
   type GuidedTourStop,
   type TourTextLevel,
 } from '../data/guidedTours';
@@ -59,7 +56,7 @@ export interface GuidedTourCallbacks {
 
 /** What a VR panel needs to draw the tour. `signature` changes when the panel must be drawn again. */
 export interface VRGuidedTourView {
-  readonly id: GuidedTourOrMovieId;
+  readonly id: GuidedTourId;
   readonly tourTitle: string;
   readonly stopTitle: string;
   readonly caption: string;
@@ -75,9 +72,7 @@ export interface GuidedTourController {
   openPicker(): void;
   closePicker(): void;
   /** Call it inside a tap or click, because browsers allow speech only after one. */
-  startTour(tourId: GuidedTourOrMovieId, stopIndex?: number): void;
-  /** Launch one of the three curated continuous documentary films directly in Cinema Mode. */
-  startMovie(movieId?: DocumentaryMovieId): void;
+  startTour(tourId: GuidedTourId, stopIndex?: number): void;
   /** Close the tour, its speech and the picker. Safe to call at any time. */
   stop(): void;
   play(): void;
@@ -90,10 +85,8 @@ export interface GuidedTourController {
   setViewer?(position: { x: number; y: number; z: number }, yaw: number, era: TempleEraId, amahScale?: number): void;
   getVrView(): VRGuidedTourView | null;
   runVrAction(action: 'prev' | 'next' | 'toggle_play' | 'toggle_sound' | 'close'): void;
-  /** A tour or documentary movie is on the screen, playing or paused. */
+  /** A tour is on the screen, playing or paused. */
   readonly active: boolean;
-  /** True when a documentary film is playing in Cinema Mode. */
-  readonly movieMode: boolean;
   readonly playing: boolean;
   readonly pickerOpen: boolean;
   dispose(): void;
@@ -168,173 +161,6 @@ const LABELS = {
   },
 } as const satisfies Record<BaseLang, Record<string, string>>;
 
-const MOVIE_CHROME: Record<Lang, {
-  readonly region: string;
-  readonly films: string;
-  readonly filmsMenu: string;
-  readonly moviesHeading: string;
-  readonly toursHeading: string;
-  readonly watchFilm: string;
-  readonly chapter: string;
-  readonly chapters: string;
-  readonly prevChapter: string;
-  readonly nextChapter: string;
-  readonly subtitlesOn: string;
-  readonly subtitlesOff: string;
-  readonly soundOn: string;
-  readonly soundOff: string;
-  readonly exitMovie: string;
-  readonly frameShow: string;
-  readonly frameHide: string;
-  readonly pickHintClick: string;
-  readonly pickHintTap: string;
-}> = {
-  en: {
-    region: 'Documentary Cinema',
-    films: 'Films',
-    filmsMenu: 'Choose documentary film',
-    moviesHeading: 'Watch the Movie · Continuous Documentaries',
-    toursHeading: 'Guided Study Tours',
-    watchFilm: 'Watch Film',
-    chapter: 'Chapter',
-    chapters: 'chapters',
-    prevChapter: 'Previous chapter',
-    nextChapter: 'Next chapter',
-    subtitlesOn: 'Subtitles',
-    subtitlesOff: 'Subtitles Off',
-    soundOn: 'Sound On',
-    soundOff: 'Sound Off',
-    exitMovie: 'Exit Movie',
-    frameShow: 'Cinema Frame',
-    frameHide: 'Full View',
-    pickHintClick: 'Click any film or tour to begin.',
-    pickHintTap: 'Tap any film or tour to begin.',
-  },
-  he: {
-    region: 'הקרנת סרט תיעודי',
-    films: 'סרטים',
-    filmsMenu: 'בחירת סרט תיעודי',
-    moviesHeading: 'צפייה בסרט · סרטים תיעודיים רציפים',
-    toursHeading: 'סיורים מודרכים ללימוד',
-    watchFilm: 'צפייה בסרט',
-    chapter: 'פרק',
-    chapters: 'פרקים',
-    prevChapter: 'הפרק הקודם',
-    nextChapter: 'הפרק הבא',
-    subtitlesOn: 'כתוביות',
-    subtitlesOff: 'ללא כתוביות',
-    soundOn: 'קול פועל',
-    soundOff: 'קול מושתק',
-    exitMovie: 'יציאה מהסרט',
-    frameShow: 'מסגרת קולנוע',
-    frameHide: 'מסך מלא',
-    pickHintClick: 'לחצו על סרט או סיור להתחלה.',
-    pickHintTap: 'הקישו על סרט או סיור להתחלה.',
-  },
-  yi: {
-    region: 'דאָקומענטאַר־פילם',
-    films: 'פילמען',
-    filmsMenu: 'אויסקלייבן אַ דאָקומענטאַר־פילם',
-    moviesHeading: 'קוקן דעם פילם · צוזאַמענהענגיגע דאָקומענטאַרן',
-    toursHeading: 'געפירטע לערן־שפּאַצירן',
-    watchFilm: 'קוקן פילם',
-    chapter: 'קאַפּיטל',
-    chapters: 'קאַפּיטלען',
-    prevChapter: 'פאָריגער קאַפּיטל',
-    nextChapter: 'קומענדיגער קאַפּיטל',
-    subtitlesOn: 'אונטערטיטלען',
-    subtitlesOff: 'אָן אונטערטיטלען',
-    soundOn: 'קול אָן',
-    soundOff: 'קול אויס',
-    exitMovie: 'אַרויסגיין פון פילם',
-    frameShow: 'קינאָ־ראַם',
-    frameHide: 'גאַנצער עקראַן',
-    pickHintClick: 'קליקט אויף יעדן פילם אָדער שפּאַציר אָנצוהייבן.',
-    pickHintTap: 'טאַפּט אויף יעדן פילם אָדער שפּאַציר אָנצוהייבן.',
-  },
-  fr: {
-    region: 'Cinéma documentaire',
-    films: 'Films',
-    filmsMenu: 'Choisir un film documentaire',
-    moviesHeading: 'Regarder le film · Documentaires continus',
-    toursHeading: 'Visites guidées d’étude',
-    watchFilm: 'Lancer le film',
-    chapter: 'Chapitre',
-    chapters: 'chapitres',
-    prevChapter: 'Chapitre précédent',
-    nextChapter: 'Chapitre suivant',
-    subtitlesOn: 'Sous-titres',
-    subtitlesOff: 'Sous-titres désactivés',
-    soundOn: 'Son activé',
-    soundOff: 'Son coupé',
-    exitMovie: 'Quitter le film',
-    frameShow: 'Cadre cinéma',
-    frameHide: 'Plein écran',
-    pickHintClick: 'Cliquez sur un film ou une visite pour commencer.',
-    pickHintTap: 'Touchez un film ou une visite pour commencer.',
-  },
-  ru: {
-    region: 'Документальное кино',
-    films: 'Фильмы',
-    filmsMenu: 'Выбрать документальный фильм',
-    moviesHeading: 'Смотреть фильм · Непрерывные документальные фильмы',
-    toursHeading: 'Учебные экскурсии',
-    watchFilm: 'Смотреть фильм',
-    chapter: 'Глава',
-    chapters: 'глав',
-    prevChapter: 'Предыдущая глава',
-    nextChapter: 'Следующая глава',
-    subtitlesOn: 'Субтитры',
-    subtitlesOff: 'Без субтитров',
-    soundOn: 'Звук вкл.',
-    soundOff: 'Звук выкл.',
-    exitMovie: 'Выйти из фильма',
-    frameShow: 'Кинорамка',
-    frameHide: 'Полный вид',
-    pickHintClick: 'Нажмите на любой фильм или экскурсию, чтобы начать.',
-    pickHintTap: 'Коснитесь любого фильма или экскурсии, чтобы начать.',
-  },
-  es: {
-    region: 'Cine documental',
-    films: 'Películas',
-    filmsMenu: 'Elegir película documental',
-    moviesHeading: 'Ver la película · Documentales continuos',
-    toursHeading: 'Recorridos guiados de estudio',
-    watchFilm: 'Ver película',
-    chapter: 'Capítulo',
-    chapters: 'capítulos',
-    prevChapter: 'Capítulo anterior',
-    nextChapter: 'Capítulo siguiente',
-    subtitlesOn: 'Subtítulos',
-    subtitlesOff: 'Sin subtítulos',
-    soundOn: 'Sonido activado',
-    soundOff: 'Sonido silenciado',
-    exitMovie: 'Salir de la película',
-    frameShow: 'Marco de cine',
-    frameHide: 'Vista completa',
-    pickHintClick: 'Haga clic en cualquier película o recorrido para comenzar.',
-    pickHintTap: 'Toque cualquier película o recorrido para comenzar.',
-  },
-};
-
-const formatChapters = (lang: Lang, count: number): string => {
-  if (lang === 'ru') {
-    const mod10 = count % 10;
-    const mod100 = count % 100;
-    const unit = mod10 === 1 && mod100 !== 11 ? 'глава'
-      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'главы'
-        : 'глав';
-    return `${count} ${unit}`;
-  }
-  return `${count} ${MOVIE_CHROME[lang].chapters}`;
-};
-
-const isCoarsePointer = (): boolean =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-
-const isReducedMotion = (): boolean =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 const svg = (path: string): string =>
   `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="${path}"/></svg>`;
 const ICONS = {
@@ -342,8 +168,6 @@ const ICONS = {
   pause: svg('M5.5 3.5h3v13h-3zM11.5 3.5h3v13h-3z'),
   prev: svg('M4 4h2v12H4zM16 4v12L7 10z'),
   next: svg('M14 4h2v12h-2zM4 4v12l9-6z'),
-  film: '<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="3.5" width="14" height="11" rx="1.6"/><path d="M5.5 3.5v11M12.5 3.5v11M2 7h3.5M12.5 7H16M2 11h3.5M12.5 11H16"/></svg>',
-  check: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3.5 8.5 3 3 6-6.5"/></svg>',
   close: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:inline-block;vertical-align:middle" aria-hidden="true" focusable="false"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>',
 } as const;
 
@@ -358,8 +182,6 @@ const BAR_HTML = `
       <span class="gt-cite" data-gt="cite"></span>
     </div>
     <div class="gt-ends">
-      <button type="button" class="gt-btn gt-films-btn" data-gt="films" aria-haspopup="menu" aria-expanded="false" hidden></button>
-      <button type="button" class="gt-btn gt-frame-btn" data-gt="frame" aria-pressed="true" hidden></button>
       <button type="button" class="gt-btn gt-link" data-gt="source"></button>
       <button type="button" class="gt-btn gt-link" data-gt="vessel"></button>
       <button type="button" class="gt-btn" data-gt="tours"></button>
@@ -394,9 +216,6 @@ const PICKER_HTML = `
       <button type="button" class="gt-btn" data-gt="pickClose"></button>
     </div>
     <p class="gt-pick-lead" data-gt="pickLead"></p>
-    <div class="gt-section-head" data-gt="moviesHeading"></div>
-    <div class="gt-cards gt-movie-cards" data-gt="movieCards"></div>
-    <div class="gt-section-head" data-gt="toursHeading"></div>
     <div class="gt-cards" data-gt="cards"></div>
     <div class="gt-custom" data-gt="custom" hidden></div>
     <div class="gt-pick-foot">
@@ -406,14 +225,6 @@ const PICKER_HTML = `
       </div>
       <span data-gt="pickHint"></span>
     </div>
-  </div>`;
-
-const CHAPTER_CARD_HTML = `
-  <div class="gt-chapter-card-inner">
-    <p class="gt-chapter-eyebrow" data-gt="chapterEyebrow"></p>
-    <h2 class="gt-chapter-title" data-gt="chapterTitle"></h2>
-    <div class="gt-chapter-rule" aria-hidden="true"></div>
-    <p class="gt-chapter-cite" data-gt="chapterCite"></p>
   </div>`;
 
 /** Looks up the `data-gt` parts of a fixed piece of markup. */
@@ -453,50 +264,23 @@ export function createGuidedTourController(
   const picker = document.createElement('div');
   picker.className = 'guided-tour-picker';
   picker.innerHTML = PICKER_HTML;
-  const letterboxTop = document.createElement('div');
-  letterboxTop.className = 'gt-letterbox gt-letterbox-top';
-  letterboxTop.setAttribute('aria-hidden', 'true');
-  const letterboxBottom = document.createElement('div');
-  letterboxBottom.className = 'gt-letterbox gt-letterbox-bottom';
-  letterboxBottom.setAttribute('aria-hidden', 'true');
-  const chapterCard = document.createElement('div');
-  chapterCard.className = 'gt-chapter-card';
-  chapterCard.setAttribute('aria-hidden', 'true');
-  chapterCard.innerHTML = CHAPTER_CARD_HTML;
-  const filmMenu = document.createElement('div');
-  filmMenu.className = 'gt-film-menu';
-  filmMenu.dataset.gt = 'filmMenu';
-  filmMenu.setAttribute('role', 'menu');
   setShown(bar, false);
-  setShown(filmMenu, false);
   setShown(picker, false);
-  setShown(letterboxTop, false);
-  setShown(letterboxBottom, false);
-  setShown(chapterCard, false);
-  container.append(letterboxTop, letterboxBottom, chapterCard, bar, filmMenu, picker);
+  container.append(bar, picker);
 
   const ui = partsOf(bar);
   const pick = partsOf(picker);
-  const cardUi = partsOf(chapterCard);
   const dots = ui('dots');
-  const movieCards = pick('movieCards');
   const cards = pick('cards');
   const customBox = pick('custom');
 
   let lang: Lang = initialLang;
-  let lastLocToursLoaded = Boolean(getLocaleTours(initialLang));
   let amahStandard: AmahStandardId = initialAmahStandard;
   let lastLocSig = '';
   const locBadge = ui('loc');
   let level: TourTextLevel = 'full';
   let readAloud = true;
   let subtitleMode = true;
-  let letterboxEnabled = true;
-  let filmMenuOpen = false;
-  let lastFilmMenuSig = '';
-  let chapterCardTimer = 0;
-  let idleFadeTimer = 0;
-  let movieReturnFocus: HTMLElement | null = null;
   const initialPrefs = getSharedNarratorPreferences();
   let showCaptions = initialPrefs.captions;
   let rate: NarratorRate = initialPrefs.rate;
@@ -536,153 +320,8 @@ export function createGuidedTourController(
   narrator.setRate(rate);
 
   const stopNow = (): GuidedTourStop => tour!.stops[stopIdx]!;
-  const isMovie = (): boolean => tour !== null && tour.kind === 'movie';
   const isLast = (): boolean => tour !== null && stopIdx === tour.stops.length - 1;
   const finished = (): boolean => read && isLast() && !playing;
-
-  const clearChapterCard = (): void => {
-    window.clearTimeout(chapterCardTimer);
-    chapterCardTimer = 0;
-    chapterCard.classList.remove('is-showing');
-    setShown(chapterCard, false);
-  };
-
-  const clearIdleFade = (): void => {
-    window.clearTimeout(idleFadeTimer);
-    idleFadeTimer = 0;
-    bar.classList.remove('is-cinema-idle');
-  };
-
-  const scheduleIdleFade = (): void => {
-    clearIdleFade();
-    if (!isMovie() || !playing || filmMenuOpen || pickerOpen || isReducedMotion() || disposed) return;
-    idleFadeTimer = window.setTimeout(() => {
-      if (!isMovie() || !playing || filmMenuOpen || pickerOpen || isCovered() || disposed) return;
-      if (bar.contains(document.activeElement) || filmMenu.contains(document.activeElement)) return;
-      bar.classList.add('is-cinema-idle');
-    }, 4200);
-  };
-
-  const wakeCinemaChrome = (): void => {
-    if (!isMovie() || disposed) return;
-    bar.classList.remove('is-cinema-idle');
-    scheduleIdleFade();
-  };
-
-  const showChapterCard = (): void => {
-    clearChapterCard();
-    if (!tour || !isMovie() || disposed) return;
-    const stop = stopNow();
-    const eff = baseLang(lang);
-    const mc = MOVIE_CHROME[lang];
-    const locTour = getLocaleTours(lang)?.[tour.id];
-    const locStop = locTour?.stops[stop.id];
-    const filmTitle = locTour?.title ?? tour.title[eff];
-    const ratio = `<span dir="ltr">${stopIdx + 1}/${tour.stops.length}</span>`;
-    cardUi('chapterEyebrow').innerHTML = `${mc.chapter} ${ratio} · ${filmTitle.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]!))}`;
-    setText(cardUi('chapterTitle'), locStop?.title ?? stop.title[eff]);
-    setText(cardUi('chapterCite'), stop.citation[eff]);
-    const dir = eff === 'he' ? 'rtl' : 'ltr';
-    chapterCard.lang = lang;
-    chapterCard.dir = dir;
-    setShown(chapterCard, true);
-    chapterCard.classList.add('is-showing');
-    chapterCardTimer = window.setTimeout(() => {
-      chapterCard.classList.remove('is-showing');
-      chapterCardTimer = window.setTimeout(() => {
-        if (!chapterCard.classList.contains('is-showing')) setShown(chapterCard, false);
-      }, isReducedMotion() ? 0 : 420);
-    }, 3600);
-  };
-
-  const movieFacts = (movie: GuidedTour): string => {
-    const minutes = Math.max(1, Math.round(guidedTourMs(movie, lang, level, rate, amahStandard) / 60000));
-    return `${minutes} ${tourLabels().minutes} · ${formatChapters(lang, movie.stops.length)}`;
-  };
-
-  const positionFilmMenu = (): void => {
-    if (!filmMenuOpen || disposed) return;
-    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-    const barRect = bar.getBoundingClientRect();
-    const spaceAbove = barRect.top - 16;
-    if (spaceAbove >= 230) {
-      filmMenu.style.top = '';
-      filmMenu.style.bottom = `${Math.max(12, Math.round(vh - barRect.top + 8))}px`;
-      filmMenu.style.maxHeight = `${Math.max(180, Math.round(spaceAbove))}px`;
-    } else {
-      // Short landscape phones (e.g., 844×390): anchor cleanly from top so all 4 items stay unclipped & tappable.
-      filmMenu.style.top = 'max(8px, env(safe-area-inset-top, 8px))';
-      filmMenu.style.bottom = '';
-      filmMenu.style.maxHeight = `${Math.max(180, Math.round(vh - 16))}px`;
-    }
-  };
-
-  const syncFilmMenu = (force = false): void => {
-    const sig = `${lang}|${Boolean(getLocaleTours(lang))}|${level}|${rate}|${amahStandard}|${tour?.id ?? ''}`;
-    if (!force && sig === lastFilmMenuSig) {
-      if (filmMenuOpen) positionFilmMenu();
-      return;
-    }
-    lastFilmMenuSig = sig;
-    const prevFocusIdx = filmMenuOpen ? [...filmMenu.children].indexOf(document.activeElement as Element) : -1;
-    const mc = MOVIE_CHROME[lang];
-    const eff = baseLang(lang);
-    filmMenu.setAttribute('aria-label', mc.filmsMenu);
-    const items: HTMLElement[] = [];
-    for (const movie of DOCUMENTARY_MOVIES) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'gt-film-item';
-      btn.setAttribute('role', 'menuitemradio');
-      btn.dataset.gtFilm = movie.id;
-      const active = tour?.id === movie.id;
-      btn.setAttribute('aria-checked', String(active));
-      const locMovie = getLocaleTours(lang)?.[movie.id];
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'gt-film-item-title';
-      titleSpan.textContent = locMovie?.title ?? movie.title[eff];
-      const metaSpan = document.createElement('small');
-      metaSpan.className = 'gt-film-item-meta';
-      metaSpan.textContent = movieFacts(movie);
-      const checkSpan = document.createElement('span');
-      checkSpan.className = 'gt-film-item-check';
-      checkSpan.setAttribute('aria-hidden', 'true');
-      checkSpan.innerHTML = active ? ICONS.check : '';
-      const textWrap = document.createElement('span');
-      textWrap.className = 'gt-film-item-text';
-      textWrap.append(titleSpan, metaSpan);
-      btn.append(textWrap, checkSpan);
-      items.push(btn);
-    }
-    const allToursBtn = document.createElement('button');
-    allToursBtn.type = 'button';
-    allToursBtn.className = 'gt-film-item gt-film-item-all';
-    allToursBtn.setAttribute('role', 'menuitem');
-    allToursBtn.dataset.gt = 'allTours';
-    allToursBtn.textContent = `${tourLabels().tours}`;
-    items.push(allToursBtn);
-    filmMenu.replaceChildren(...items);
-    if (filmMenuOpen) {
-      positionFilmMenu();
-      if (prevFocusIdx >= 0) (filmMenu.children[prevFocusIdx] as HTMLElement | undefined)?.focus({ preventScroll: true });
-    }
-  };
-
-  const setFilmMenuOpen = (open: boolean, restoreFocus = false): void => {
-    if (filmMenuOpen === open) return;
-    filmMenuOpen = open;
-    ui('films').setAttribute('aria-expanded', String(open));
-    setShown(filmMenu, open);
-    if (open) {
-      clearIdleFade();
-      syncFilmMenu();
-      positionFilmMenu();
-      (filmMenu.querySelector<HTMLElement>('[aria-checked="true"]') ?? filmMenu.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true });
-    } else {
-      if (restoreFocus) ui('films').focus({ preventScroll: true });
-      scheduleIdleFade();
-    }
-  };
 
   // -------------------------------------------------------------------------
   // Drawing
@@ -722,24 +361,18 @@ export function createGuidedTourController(
     if (disposed) return;
     const eff = baseLang(lang);
     const t = tourLabels();
-    const mc = MOVIE_CHROME[lang];
-    const movie = isMovie();
     const dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
-    for (const root of [bar, picker, chapterCard, filmMenu]) {
+    for (const root of [bar, picker]) {
       root.lang = lang;
       root.dir = dir;
     }
-    document.body.classList.toggle('movie-cinema-active', movie);
-    bar.classList.toggle('is-movie-mode', movie);
-    setShown(letterboxTop, movie && letterboxEnabled);
-    setShown(letterboxBottom, movie && letterboxEnabled);
     if (pickerOpen) syncPicker();
     if (!tour) return;
 
     const stop = stopNow();
     const yiTour = getLocaleTours(lang)?.[tour.id];
     const yiStop = yiTour?.stops[stop.id];
-    bar.setAttribute('aria-label', `${movie ? mc.region : t.region}: ${yiTour?.title ?? localizeGuidedTourTitle(lang, tour.id, tour.title[eff])}`);
+    bar.setAttribute('aria-label', `${t.region}: ${yiTour?.title ?? localizeGuidedTourTitle(lang, tour.id, tour.title[eff])}`);
     setText(ui('done'), t.done);
     setShown(ui('done'), finished());
     setText(ui('title'), yiStop?.title ?? stop.title[eff]);
@@ -748,39 +381,22 @@ export function createGuidedTourController(
     setText(ui('vessel'), t.vessel);
     setShown(ui('vessel'), Boolean(stop.vesselId && callbacks.onInspectVessel));
     setText(ui('tours'), t.tours);
-    const filmsBtn = ui('films');
-    setShown(filmsBtn, movie);
-    if (movie) {
-      if (filmsBtn.dataset.filmLabel !== mc.films) {
-        filmsBtn.dataset.filmLabel = mc.films;
-        filmsBtn.innerHTML = `${ICONS.film}<span>${mc.films}</span>`;
-      }
-      setName(filmsBtn, mc.filmsMenu);
-      syncFilmMenu();
-    }
-    const frameBtn = ui('frame');
-    setShown(frameBtn, movie);
-    if (movie) {
-      setText(frameBtn, letterboxEnabled ? mc.frameHide : mc.frameShow);
-      frameBtn.setAttribute('aria-pressed', String(letterboxEnabled));
-    }
     const compact = bar.classList.contains('is-compact');
     bar.classList.toggle('is-subtitle', subtitleMode && !compact);
     const hideCaptions = !showCaptions && readAloud && narrator.canSpeak(lang);
     bar.classList.toggle('is-captions-off', hideCaptions);
     setText(ui('toggle'), compact ? (getLocaleMisc(lang)?.read ?? (baseLang(lang) === 'he' ? 'קרא' : 'Read')) : (subtitleMode ? t.details : t.subtitles));
     ui('toggle').setAttribute('aria-expanded', String(!compact && !subtitleMode));
-    const exitLabel = movie ? mc.exitMovie : t.exit;
     const exitButton = ui('exit');
     const exitMode = compact ? 'icon' : 'text';
     if (exitButton.dataset.exitMode !== exitMode) {
       exitButton.dataset.exitMode = exitMode;
       if (compact) exitButton.innerHTML = ICONS.close;
-      else exitButton.textContent = exitLabel;
+      else exitButton.textContent = t.exit;
     } else if (!compact) {
-      setText(exitButton, exitLabel);
+      setText(exitButton, t.exit);
     }
-    setName(exitButton, exitLabel);
+    setName(exitButton, t.exit);
 
     const playButton = ui('play');
     const icon = playing ? 'pause' : 'play';
@@ -789,8 +405,8 @@ export function createGuidedTourController(
       playButton.innerHTML = ICONS[icon];
     }
     setName(playButton, playing ? t.pause : finished() ? t.replay : t.play);
-    setName(ui('prev'), movie ? mc.prevChapter : t.prev);
-    setName(ui('next'), movie ? mc.nextChapter : t.next);
+    setName(ui('prev'), t.prev);
+    setName(ui('next'), t.next);
     ui<HTMLButtonElement>('prev').disabled = stopIdx === 0;
     ui<HTMLButtonElement>('next').disabled = isLast();
 
@@ -799,14 +415,14 @@ export function createGuidedTourController(
     const activeSpokenLang: Lang = activeLocStopText ? lang : baseLang(lang);
     const noVoice = readAloud && !narrator.canSpeak(activeSpokenLang);
     const noVoiceMsg = noVoice ? formatNoVoiceNotice(lang, activeSpokenLang) : '';
-    setText(readButton, movie ? (readAloud ? mc.soundOn : mc.soundOff) : (readAloud ? t.readOn : t.readOff));
+    setText(readButton, readAloud ? t.readOn : t.readOff);
     readButton.setAttribute('aria-pressed', String(readAloud));
     readButton.classList.toggle('is-warn', noVoice);
     readButton.title = noVoiceMsg;
     setText(ui('noVoice'), noVoiceMsg);
     setShown(ui('noVoice'), noVoice);
     const captionsButton = ui('captions');
-    setText(captionsButton, movie ? (showCaptions ? mc.subtitlesOn : mc.subtitlesOff) : (showCaptions ? t.captionsOn : t.captionsOff));
+    setText(captionsButton, showCaptions ? t.captionsOn : t.captionsOff);
     captionsButton.setAttribute('aria-pressed', String(showCaptions));
     const rateButton = ui('rate');
     setText(rateButton, `${rate}×`);
@@ -836,33 +452,11 @@ export function createGuidedTourController(
 
   function syncPicker(): void {
     const t = tourLabels();
-    const mc = MOVIE_CHROME[lang];
-    const pointerHint = isCoarsePointer() ? mc.pickHintTap : mc.pickHintClick;
     setText(pick('pickTitle'), t.pickTitle);
-    setText(pick('pickLead'), `${t.pickLead} ${pointerHint}`);
+    setText(pick('pickLead'), t.pickLead);
     setText(pick('pickClose'), t.close);
     setText(pick('pickHint'), t.simpleHint);
-    setText(pick('moviesHeading'), mc.moviesHeading);
-    setText(pick('toursHeading'), mc.toursHeading);
     syncLevels(pick('pickStyle'));
-    if (!movieCards.children.length) {
-      for (const { id } of DOCUMENTARY_MOVIES) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'gt-card gt-card-movie';
-        card.dataset.gtTour = id;
-        card.innerHTML = '<strong></strong><span></span><small></small><em></em>';
-        movieCards.append(card);
-      }
-    }
-    DOCUMENTARY_MOVIES.forEach((item, i) => {
-      const [title, subtitle, facts, start] = movieCards.children[i]!.children as unknown as HTMLElement[];
-      const yiItem = getLocaleTours(lang)?.[item.id];
-      setText(title!, yiItem?.title ?? item.title[baseLang(lang)]);
-      setText(subtitle!, yiItem?.subtitle ?? item.subtitle[baseLang(lang)]);
-      setText(facts!, movieFacts(item));
-      setText(start!, mc.watchFilm);
-    });
     if (!cards.children.length) {
       for (const { id } of GUIDED_TOURS) {
         const card = document.createElement('button');
@@ -1007,23 +601,16 @@ export function createGuidedTourController(
     entering = false;
     stopIdx = Math.max(0, Math.min(tour.stops.length - 1, index));
     shotIdx = -1;
-    if (revealBar) {
-      // Reveal the cinema/tour chrome immediately on user click so slow era loads still give instant 0-ms feedback,
-      // and move keyboard focus onto the primary Play/Pause button so focus never drops to document.body.
-      document.body.classList.add('guided-tour-active');
-      setShown(bar, true);
-      sync();
-      if (!bar.contains(document.activeElement)) ui('play').focus({ preventScroll: true });
-    }
     const finish = (): void => {
       // The app may have closed the tour or moved on to another stop while switching eras.
       if (token !== enterToken || !tour || disposed) return;
       entering = false;
-      if (isMovie()) showChapterCard();
-      else clearChapterCard();
+      if (revealBar) {
+        document.body.classList.add('guided-tour-active');
+        setShown(bar, true);
+      }
       narrate();
       sync();
-      scheduleIdleFade();
     };
     const pending = callbacks.onEnterStop(stopNow(), stopIdx, tour);
     if (pending && typeof pending.then === 'function') {
@@ -1052,7 +639,6 @@ export function createGuidedTourController(
       if (read) rest();
       narrator.resume();
       sync();
-      scheduleIdleFade();
     }
   };
 
@@ -1060,7 +646,6 @@ export function createGuidedTourController(
     if (!tour || !playing) return;
     setPlaying(false);
     clearDwell();
-    clearIdleFade();
     narrator.pause();
     sync();
   };
@@ -1069,39 +654,23 @@ export function createGuidedTourController(
     if (tour && index >= 0 && index < tour.stops.length) enterStop(index);
   };
 
-  const startTour = (tourId: GuidedTourOrMovieId, stopIndex = 0): void => {
+  const startTour = (tourId: GuidedTourId, stopIndex = 0): void => {
     if (disposed) return;
-    if (!tour) {
-      const active = document.activeElement;
-      movieReturnFocus = returnFocus ?? (active instanceof HTMLElement && active !== document.body ? active : null);
-    }
     resumeAfterPicker = false;
-    setFilmMenuOpen(false);
     closePicker();
     clearDwell();
     const sharedPrefs = getSharedNarratorPreferences();
     showCaptions = sharedPrefs.captions;
     rate = sharedPrefs.rate;
     narrator.setRate(rate);
-    tour = getTourOrMovie(tourId);
-    if (isDocumentaryMovieId(tourId)) {
-      subtitleMode = true;
-      letterboxEnabled = true;
-    }
+    tour = GUIDED_TOUR_MAP[tourId];
     setPlaying(true);
     enterStop(stopIndex, true);
   };
 
-  const startMovie = (movieId: DocumentaryMovieId = 'movie_express'): void => {
-    startTour(movieId, 0);
-  };
-
   const stop = (): void => {
     resumeAfterPicker = false;
-    setFilmMenuOpen(false);
     closePicker();
-    clearChapterCard();
-    clearIdleFade();
     if (!tour) return;
     enterToken++;
     entering = false;
@@ -1111,19 +680,9 @@ export function createGuidedTourController(
     caption = '';
     read = false;
     setPlaying(false);
-    document.body.classList.remove('guided-tour-active', 'movie-cinema-active');
-    bar.classList.remove('is-movie-mode', 'is-cinema-idle');
-    setShown(letterboxTop, false);
-    setShown(letterboxBottom, false);
+    document.body.classList.remove('guided-tour-active');
     setShown(bar, false);
     callbacks.onExit?.();
-    const restore = movieReturnFocus && movieReturnFocus.isConnected && isVisible(movieReturnFocus)
-      ? movieReturnFocus
-      : (document.querySelector<HTMLElement>('[data-ref="watchMovie"]')
-        ?? document.querySelector<HTMLElement>('[data-rail="explore"]')
-        ?? document.querySelector<HTMLElement>('[data-ref="modeExplore"]'));
-    movieReturnFocus = null;
-    if (restore && isVisible(restore)) restore.focus({ preventScroll: true });
   };
 
   const setLevel = (next: TourTextLevel): void => {
@@ -1159,7 +718,7 @@ export function createGuidedTourController(
     pickerOpen = true;
     setShown(picker, true);
     sync();
-    (movieCards.firstElementChild as HTMLElement | null ?? cards.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true });
+    (cards.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
   function closePicker(): void {
@@ -1177,20 +736,12 @@ export function createGuidedTourController(
   // -------------------------------------------------------------------------
 
   const onBarClick = (event: MouseEvent): void => {
-    wakeCinemaChrome();
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button');
     if (!button || !tour) return;
-    const { gt, gtStop, gtLevel, gtFilm } = button.dataset;
-    if (gtFilm) {
-      setFilmMenuOpen(false);
-      startTour(gtFilm as DocumentaryMovieId);
-    } else if (gtStop !== undefined) goTo(Number(gtStop));
+    const { gt, gtStop, gtLevel } = button.dataset;
+    if (gtStop !== undefined) goTo(Number(gtStop));
     else if (gtLevel) setLevel(gtLevel as TourTextLevel);
-    else if (gt === 'films') setFilmMenuOpen(!filmMenuOpen);
-    else if (gt === 'frame') {
-      letterboxEnabled = !letterboxEnabled;
-      sync();
-    } else if (gt === 'toggle') {
+    else if (gt === 'toggle') {
       if (bar.classList.contains('is-compact')) {
         bar.classList.remove('is-compact');
         subtitleMode = false;
@@ -1207,40 +758,16 @@ export function createGuidedTourController(
     else if (gt === 'next') goTo(stopIdx + 1);
     else if (gt === 'read') setReadAloud(!readAloud);
     else if (gt === 'rate') setRate(NARRATOR_RATES[(NARRATOR_RATES.indexOf(rate) + 1) % NARRATOR_RATES.length]!);
-    else if (gt === 'tours') {
-      setFilmMenuOpen(false);
-      openPicker();
-    } else if (gt === 'exit') stop();
+    else if (gt === 'tours') openPicker();
+    else if (gt === 'exit') stop();
     else if (gt === 'source') {
-      setFilmMenuOpen(false);
       pause();
       callbacks.onInspectSource(stopNow().sourceId);
     } else if (gt === 'vessel') {
       const { vesselId } = stopNow();
-      setFilmMenuOpen(false);
       pause();
       if (vesselId) callbacks.onInspectVessel?.(vesselId);
     }
-  };
-
-  const onFilmMenuClick = (event: MouseEvent): void => {
-    wakeCinemaChrome();
-    const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button');
-    if (!button || !tour) return;
-    const { gt, gtFilm } = button.dataset;
-    if (gtFilm) {
-      setFilmMenuOpen(false);
-      startTour(gtFilm as DocumentaryMovieId);
-    } else if (gt === 'allTours') {
-      setFilmMenuOpen(false, true);
-      openPicker();
-    }
-  };
-
-  const onDocPointerDown = (event: PointerEvent): void => {
-    const target = event.target as Node;
-    if (filmMenuOpen && !bar.contains(target) && !filmMenu.contains(target)) setFilmMenuOpen(false);
-    wakeCinemaChrome();
   };
 
   const onPickerClick = (event: MouseEvent): void => {
@@ -1251,7 +778,7 @@ export function createGuidedTourController(
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button');
     if (!button) return;
     const { gt, gtTour, gtLevel } = button.dataset;
-    if (gtTour) startTour(gtTour as GuidedTourOrMovieId);
+    if (gtTour) startTour(gtTour as GuidedTourId);
     else if (gtLevel) setLevel(gtLevel as TourTextLevel);
     else if (gt === 'pickClose') closePicker();
   };
@@ -1286,32 +813,7 @@ export function createGuidedTourController(
       } else if (event.code === 'Tab') trapTab(event);
       return;
     }
-    if (filmMenuOpen) {
-      const items = [...filmMenu.querySelectorAll<HTMLElement>('button')].filter(isVisible);
-      if (event.code === 'Escape') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setFilmMenuOpen(false, true);
-      } else if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (items.length) {
-          const cur = items.indexOf(document.activeElement as HTMLElement);
-          const step = event.code === 'ArrowDown' ? 1 : -1;
-          const nextIdx = cur < 0 ? (step > 0 ? 0 : items.length - 1) : (cur + step + items.length) % items.length;
-          items[nextIdx]!.focus({ preventScroll: true });
-        }
-      } else if (event.code === 'Home' || event.code === 'End') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (items.length) (event.code === 'Home' ? items[0] : items[items.length - 1])!.focus({ preventScroll: true });
-      } else if (event.code === 'Tab') {
-        setFilmMenuOpen(false, true);
-      }
-      return;
-    }
     if (!tour || isCovered()) return;
-    wakeCinemaChrome();
     const target = event.target as Element | null;
     if (target?.closest?.('input, select, textarea, [contenteditable="true"]')) return;
     if (event.code === 'Space') {
@@ -1330,21 +832,14 @@ export function createGuidedTourController(
   };
 
   bar.addEventListener('click', onBarClick);
-  bar.addEventListener('focusin', wakeCinemaChrome);
-  bar.addEventListener('focusout', scheduleIdleFade);
-  filmMenu.addEventListener('click', onFilmMenuClick);
   picker.addEventListener('click', onPickerClick);
   window.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('pointermove', wakeCinemaChrome, { passive: true });
-  window.addEventListener('pointerdown', onDocPointerDown, { passive: true });
-  window.addEventListener('resize', positionFilmMenu, { passive: true });
   sync();
 
   return {
     openPicker,
     closePicker,
     startTour,
-    startMovie,
     stop,
     play,
     pause,
@@ -1352,10 +847,8 @@ export function createGuidedTourController(
     prev: () => goTo(stopIdx - 1),
     setReadAloud,
     setLanguage(next) {
-      const locLoaded = Boolean(getLocaleTours(next));
-      if (lang === next && locLoaded === lastLocToursLoaded) return;
+      if (lang === next) return;
       lang = next;
-      lastLocToursLoaded = locLoaded;
       if (tour) narrate();
       sync();
     },
@@ -1414,7 +907,6 @@ export function createGuidedTourController(
       else stop();
     },
     get active() { return tour !== null; },
-    get movieMode() { return isMovie(); },
     get playing() { return playing; },
     get pickerOpen() { return pickerOpen; },
     dispose() {
@@ -1422,22 +914,12 @@ export function createGuidedTourController(
       disposed = true;
       enterToken++;
       clearDwell();
-      clearChapterCard();
-      clearIdleFade();
       tour = null;
       playing = false;
       pickerOpen = false;
-      filmMenuOpen = false;
       narrator.dispose();
       window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('pointermove', wakeCinemaChrome);
-      window.removeEventListener('pointerdown', onDocPointerDown);
-      window.removeEventListener('resize', positionFilmMenu);
-      document.body.classList.remove('guided-tour-active', 'movie-cinema-active');
-      letterboxTop.remove();
-      letterboxBottom.remove();
-      chapterCard.remove();
-      filmMenu.remove();
+      document.body.classList.remove('guided-tour-active');
       bar.remove();
       picker.remove();
     },
