@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary';
 import type { QualityPreset } from '../engine/scene';
-import { createAnimalGait, type AnimalGait, type AnimalGaitMode } from './animalGait';
+import { createAnimalGait, WINGS_PER_SECOND, type AnimalGait, type AnimalGaitMode } from './animalGait';
 
 export type SculptedAnimalAsset =
   | 'korban_lamb_sculpt'
@@ -254,6 +254,11 @@ const REACH_OF: Readonly<Record<AnimalGait['kind'], readonly (readonly [AnimalGa
   quadruped: [['idle', 0, 14], ['graze', 0, 8], ['auto', 0.6, 10], ['auto', 1.4, 10], ['auto', 2.8, 10]],
   bird: [['idle', 0, 8], ['peck', 0, 26], ['fly', 0, 24], ['auto', 0.45, 10], ['held', 0, 4]],
 };
+/**
+ * A bird may spread its wings, or fold them, at any part of the beat. Half open, a wing is not yet turned, and its tip goes lower than in
+ * full flight. So these are looked at together: how far the wings are open, in steps of so many seconds, and the parts of one beat.
+ */
+const WINGS_OPEN = { steps: 16, seconds: 0.02, parts: 12 } as const;
 /** Room beyond the poses that were looked at, as a share of the longest side, and in metres. */
 const REACH_SPARE = [0.035, 0.004] as const;
 
@@ -297,16 +302,24 @@ function measureReach(template: THREE.Group): THREE.Box3 {
     const gait = createAnimalGait(template, { headTurn });
     if (!gait) break;
     for (const [mode, speed, moments] of REACH_OF[gait.kind]) {
-      // Walking and flying begin gently: go on until the pose is reached.
-      for (let i = 0; i < 9; i++) gait.update(0, 0.1, speed, mode);
+      // Walking and flying begin gently: go on until the pose is reached, and look at the way there too.
+      for (let i = 0; i < 9; i++) { gait.update(i * 0.31, 0.1, speed, mode); look(); }
       for (let i = 1; i <= moments; i++) {
-        // The wings beat 5.2 times a second and must be seen in each part of the beat. All else is slower.
-        const at = mode === 'fly' ? i * (1 + 1 / moments) / 5.2 : i * 0.47;
+        // The wings must be seen in each part of the beat. All else is slower.
+        const at = mode === 'fly' ? i * (1 + 1 / moments) / WINGS_PER_SECOND : i * 0.47;
         gait.update(at, speed ? 0.07 : 0.1, speed, mode);
         look();
       }
       gait.reset();
     }
+    if (gait.kind !== 'bird') continue;
+    // They open to fly, and close while the bird already pecks.
+    for (const mode of ['fly', 'peck'] as const) for (let i = 1; i <= WINGS_OPEN.steps; i++) {
+      gait.update(0, WINGS_OPEN.seconds, 0, mode);
+      // No time passes between the parts of the beat, so the wings stay as far open as they are.
+      for (let k = 0; k < WINGS_OPEN.parts; k++) { gait.update(i * 1.7 + (k + i * 0.37) / WINGS_OPEN.parts / WINGS_PER_SECOND, 0, 0, mode); look(); }
+    }
+    gait.reset();
   }
   template.updateMatrixWorld(true);
   for (const { mesh, reach } of skins) {

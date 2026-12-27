@@ -140,6 +140,29 @@ const crossings = (() => {
     return n;
   };
 })();
+/** The least distance between two sets of triangles that do not cross: from corner to face, both ways, and from edge to edge. */
+const gapBetween = (some, others) => {
+  const [face, one, two, p, q] = [new THREE.Triangle(), new THREE.Line3(), new THREE.Line3(), new THREE.Vector3(), new THREE.Vector3()];
+  const apart = (a, b) => Math.hypot(Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x), Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y), Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z));
+  const all = some.reduce((box, t) => box.union(t.box), new THREE.Box3());
+  // The nearest first, so that most pairs can be passed over.
+  const near = others.map((t) => ({ ...t, far: apart(t.box, all) })).sort((a, b) => a.far - b.far);
+  let least = Infinity;
+  for (const b of near) for (const a of some) {
+    if (b.far >= least) return least;
+    if (apart(a.box, b.box) >= least) continue;
+    for (const [from, to] of [[a, b], [b, a]]) {
+      face.set(...to.corners);
+      for (const corner of from.corners) least = Math.min(least, face.closestPointToPoint(corner, p).distanceTo(corner));
+    }
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      one.set(a.corners[i], a.corners[(i + 1) % 3]);
+      two.set(b.corners[j], b.corners[(j + 1) % 3]);
+      least = Math.min(least, Math.sqrt(one.distanceSqToLine3(two, p, q)));
+    }
+  }
+  return least;
+};
 const lowestOf = (points) => points.reduce((y, { p }) => Math.min(y, p.y), Infinity);
 
 // ---------------------------------------------------------------------------
@@ -697,6 +720,14 @@ await check('the bounds hold every vertex in every pose, and a ray finds a sprea
         for (let t = 0; t < 14; t += 0.1) { gait.update(t, 0.1, 0, 'peck'); root.updateMatrixWorld(true); const y = lowestOf(drawn(sculpt).filter(({ bone }) => bone === 'head')); if (y < lowest[0]) lowest = [y, t]; }
         gait.update(lowest[1], 0.1, 0, 'peck');
         assert.ok(strike('head', (p) => p.z - p.y, ways), `${tier}/${name}: no ray hits the pecking beak`);
+        gait.reset();
+        // Half open: a bird that has just begun to fly, at each part of the beat, and one that folds its wings again. Nothing is warmed up.
+        for (let start = 0; start < 12; start++) for (const [phase, fps, after] of [[0, 60, 'idle'], [3.77, 90, 'peck'], [11.31, 30, 'held']]) {
+          if (tier === 'hd' && (start + fps / 30) % 3) continue;
+          const opening = createAnimalGait(sculpt, { phase });
+          for (let f = 0; f <= 24; f++) { opening.update(18.85 + start / 12 / 5.2 + f / fps, 1 / fps, 0, f <= 16 ? 'fly' : after); look(`${f <= 16 ? 'fly' : after}, frame ${f} at ${fps} Hz from ${(18.85 + start / 12 / 5.2).toFixed(3)} s`); }
+          opening.reset();
+        }
       }
       if (tier === 'lite') notes.push(`${name.split('_')[1]} ${(tightest * 1000).toFixed(0)}`);
       assert.ok(poses > 20);
@@ -705,7 +736,46 @@ await check('the bounds hold every vertex in every pose, and a ray finds a sprea
     manager.setQuality('low');
   }
   manager.dispose();
-  return `least spare room in mm: ${notes.join(', ')}`;
+
+  // The same through the loader: a bird that is registered to fly, from its very first frame, 18.85 s after the start. A ray that hits its
+  // lowest feathers from the side must hit them with the bounds as well as without.
+  let rays = 0;
+  for (const name of ['korban_dove_sculpt', 'city_rooster_sculpt']) for (const [quality, tier] of [['high', 'lite'], ['ultra', 'hd']]) for (const start of tier === 'lite' ? [18.85, 18.93, 19.01] : [18.85]) {
+    const flight = createSculptedAnimalManager();
+    const root = new THREE.Group();
+    flight.register({ root, asset: name, mode: 'fly' });
+    flight.setQuality(quality);
+    await ready(() => sculptOf(root));
+    const caster = new THREE.Raycaster();
+    for (let f = 0; f <= 16; f++) {
+      flight.update(start + f / 60, 1 / 60);
+      const points = drawn(sculptOf(root));
+      const meshes = skinsOf(sculptOf(root));
+      for (const { mesh, p } of points) {
+        const at = mesh.worldToLocal(p.clone());
+        assert.ok(mesh.boundingBox.containsPoint(at) && mesh.boundingSphere.containsPoint(at), `${tier}/${name}, frame ${f} from ${start} s: ${mesh.name} leaves its bounds`);
+      }
+      if (f % 2) continue;
+      const low = points.filter(({ bone }) => /^wing/.test(bone)).reduce((a, b) => (b.p.y < a.p.y ? b : a));
+      // Level rays from both sides, square to each triangle that ends in the lowest corner, just inside that corner.
+      const aims = trianglesOf(low.mesh).filter(({ corners }) => corners.some((c) => c.distanceTo(low.p) < 1e-6)).flatMap(({ corners: [a, b, c] }) => {
+        const at = low.p.clone().multiplyScalar(0.94).addScaledVector(a, 0.02).addScaledVector(b, 0.02).addScaledVector(c, 0.02);
+        const way = b.clone().sub(a).cross(c.clone().sub(a)).setY(0).normalize();
+        return way.lengthSq() < 0.5 ? [] : [1, -1].map((side) => [at.clone().addScaledVector(way, 2 * side), way.clone().multiplyScalar(-side)]);
+      });
+      const count = () => aims.map(([from, way]) => { caster.set(from, way); return caster.intersectObjects(meshes, false).length; });
+      const withBounds = count();
+      const bounds = meshes.map((mesh) => [mesh.boundingBox, mesh.boundingSphere]);
+      for (const mesh of meshes) { mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-9, -9, -9), new THREE.Vector3(9, 9, 9)); mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 16); }
+      const without = count();
+      meshes.forEach((mesh, i) => { [mesh.boundingBox, mesh.boundingSphere] = bounds[i]; });
+      assert.deepEqual(withBounds, without, `${tier}/${name}, frame ${f} from ${start} s: the bounds take away hits on the lowest feathers`);
+      assert.ok(without.some((n) => n > 0), `${tier}/${name}, frame ${f} from ${start} s: no ray meets the lowest feather`);
+      rays += without.reduce((a, b) => a + b, 0);
+    }
+    flight.dispose();
+  }
+  return `least spare room in mm: ${notes.join(', ')}; ${rays} hits on half-open wings from the side`;
 });
 
 await check('high, low and high again while the file still loads: the sculpt comes, stays, and is freed once', async () => {
@@ -968,25 +1038,60 @@ await check('Zevachim 64b: the bird of the Olah and of the Chatas is a sculpt in
   const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
   const birds = () => { const list = []; root.traverseVisible((o) => { if (o.isGroup && o.name === 'haof:bird') list.push(o); }); return list; };
   const near = [];
-  for (const era of ['mishkan', 'bayis_rishon', 'bayis_sheni', 'bayis_shlishi']) {
+  const corners = Object.fromEntries(['lite', 'hd'].map((tier) => [tier, drawn(freshOf('korban_dove_sculpt', tier)).length]));
+  assert.ok(corners.hd > corners.lite, 'the two tiers differ');
+  /** The widest gaps of the grip, in metres: legs to fingers, thumb to throat, breast to fingers, and fingers to the far wing. */
+  const grip = { legs: 0, thumb: 0, breast: 0, wing: 0 };
+  /** The triangles of some meshes in the frame of the bird, in which the feet stand on y = 0 and the bird looks to +Z. */
+  const inBird = (bird, meshes) => meshes.flatMap(trianglesOf).map(({ corners }) => { const own = corners.map((p) => bird.worldToLocal(p.clone())); return { corners: own, box: new THREE.Box3().setFromPoints(own), mid: own[0].clone().add(own[1]).add(own[2]).divideScalar(3) }; });
+  /** The hand holds the bird, and is not merely below it. */
+  const holds = (bird, meshes, legsOf, most, where) => {
+    const hand = inBird(bird, bird.parent.children.filter((o) => o.isMesh && /skin/.test(o.material.name))).filter(({ mid }) => mid.length() < 0.2);
+    const body = inBird(bird, meshes);
+    const legs = legsOf ? inBird(bird, meshes.filter(legsOf)) : body;
+    for (const side of [-1, 1]) for (const [which, before] of [['ring', 1], ['little', -1]]) {
+      const leg = legs.filter(({ mid }) => mid.y > 0.02 && mid.y < 0.058 && mid.x * side > 0.012 && mid.x * side < 0.034 && Math.abs(mid.z) < 0.02);
+      const finger = hand.filter(({ mid }) => Math.abs(mid.x) < 0.036 && mid.y > 0.03 && mid.y < 0.058 && (mid.z + 0.003) * before > 0 && Math.abs(mid.z) < 0.03);
+      assert.ok(leg.length > 5 && finger.length > 5, `${where}: ${leg.length} triangles of a leg, ${finger.length} of the ${which} finger`);
+      const gap = gapBetween(leg, finger);
+      assert.ok(gap <= most.legs, `${where}: ${(gap * 1000).toFixed(1)} mm between a leg and the ${which} finger`);
+      grip.legs = Math.max(grip.legs, gap);
+    }
+    const parts = { thumb: ({ mid }) => mid.x > 0 && mid.y > 0.1 && mid.z > 0.095, breast: ({ mid }) => Math.abs(mid.x) < 0.02 && mid.y < 0.08 && mid.z > 0.034, wing: ({ mid }) => mid.x > 0.045 && mid.y > 0.09 };
+    for (const [part, belongs] of Object.entries(parts)) {
+      const fingers = hand.filter(belongs);
+      assert.ok(fingers.length > 5, `${where}: no finger at the ${part}`);
+      const gap = gapBetween(fingers, body);
+      assert.ok(gap <= most[part], `${where}: ${(gap * 1000).toFixed(1)} mm between the hand and the bird, at the ${part}`);
+      grip[part] = Math.max(grip[part], gap);
+    }
+  };
+  const SIMPLE = { legs: 0.0025, thumb: 0.004, breast: 0.0055, wing: 0.004 };
+  const FAST = { legs: 0.0025, thumb: 0.004, breast: 0.0025, wing: 0.004 };
+  for (const [n, era] of ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_shlishi'].entries()) {
     // On low and medium the simple dove stands in, and is held in the same way.
-    scenes.setQuality('low');
-    open(era === 'bayis_rishon' ? 'chatas_haof_1_melikah' : 'olas_haof_1_melikah', era, 'realistic');
-    root.updateMatrixWorld(true);
-    assert.equal(birds().length, 2, `${era}: two birds`);
     const handOf = (bird) => bird.parent.children.filter((o) => o.isMesh);
-    for (const bird of birds()) {
-      const own = bird.children.filter((o) => o.isMesh);
-      assert.ok(own.length >= 3 && own.every((o) => o.visible) && sculptsIn(bird).length === 0, `${era}: the simple dove on low`);
-      for (const part of handOf(bird)) for (const mesh of own) assert.equal(crossings(trianglesOf(mesh), trianglesOf(part)), 0, `${era}: ${part.material.name} cuts through the simple dove`);
+    for (const quality of ['low', 'medium']) {
+      scenes.setQuality(quality);
+      open(era === 'bayis_rishon' ? 'chatas_haof_1_melikah' : 'olas_haof_1_melikah', era, 'realistic');
+      root.updateMatrixWorld(true);
+      assert.equal(birds().length, 2, `${era}: two birds`);
+      for (const bird of birds()) {
+        const own = bird.children.filter((o) => o.isMesh);
+        assert.ok(own.length >= 3 && own.every((o) => o.visible) && sculptsIn(bird).length === 0, `${era}: the simple dove on ${quality}`);
+        for (const part of handOf(bird)) for (const mesh of own) assert.equal(crossings(trianglesOf(mesh), trianglesOf(part)), 0, `${era}, ${quality}: ${part.material.name} cuts through the simple dove`);
+        holds(bird, own, null, SIMPLE, `${era}, ${quality}`);
+      }
     }
     // The upper wall of the altar beside the Olah, where the marks of the blood are.
     const marks = [];
     root.traverseVisible((o) => { if (o.isMesh && /splat/.test(o.material.name)) for (const { corners } of trianglesOf(o)) marks.push(...corners); });
     for (const [quality, tier] of [['high', 'lite'], ['ultra', 'hd']]) {
       scenes.setQuality(quality);
-      await ready(() => birds().every((b) => sculptsIn(b).length === 1));
-      for (const t of [2, 31]) {
+      // The model of the last tier stays until the new one has come.
+      await ready(() => birds().every((b) => sculptsIn(b).length === 1 && drawn(sculptsIn(b)[0]).length === corners[tier]));
+      // He breathes and turns his face a little: other moments in each era.
+      for (const t of [2 + n * 3.3, 23 + n * 3.3]) {
         for (let f = 0; f < 8; f++) scenes.update(t + f / 10);
         root.updateMatrixWorld(true);
         for (const bird of birds()) {
@@ -996,26 +1101,20 @@ await check('Zevachim 64b: the bird of the Olah and of the Chatas is a sculpt in
           const kohen = bird.parent;
           assert.equal(kohen.name, 'kohen');
           for (const part of handOf(bird)) for (const mesh of skinsOf(sculpt)) assert.equal(crossings(trianglesOf(mesh), trianglesOf(part)), 0, `${era}, ${tier}, ${t} s: ${part.material.name} cuts through ${mesh.name}`);
+          // The legs between two fingers, the breast on two fingers that close over the far wing, and the throat on the thumb.
+          holds(bird, skinsOf(sculpt), (mesh) => mesh.name === 'dove_beak_feet', FAST, `${era}, ${tier}, ${t} s`);
           const points = drawn(sculpt);
-          const skin = handOf(bird).filter((o) => /skin/.test(o.material.name)).flatMap((o) => trianglesOf(o).flatMap(({ corners }) => corners)).map((p) => bird.worldToLocal(p.clone())).filter((p) => p.length() < 0.25);
-          const body = points.map(({ p, bone }) => ({ bone, p: bird.worldToLocal(p.clone()) }));
-          // The hand really holds it: a finger before the legs and one behind them, fingers over the far wing, and the thumb below the neck.
-          const legs = body.filter(({ p }) => p.y > 0.03 && p.y < 0.055 && Math.abs(p.x) < 0.03);
-          const [front, back] = [Math.max(...legs.map(({ p }) => p.z)), Math.min(...legs.map(({ p }) => p.z))];
-          const between = skin.filter((p) => Math.abs(p.x) < 0.02 && p.y > 0.03 && p.y < 0.055);
-          assert.ok(between.some((p) => p.z > front && p.z < front + 0.02) && between.some((p) => p.z < back && p.z > back - 0.02), 'the legs lie between two fingers');
-          assert.ok(skin.some((p) => p.x > 0.06 && p.y > 0.11), 'two fingers close over the wing');
-          const throat = Math.min(...body.filter(({ p }) => Math.abs(p.x) < 0.012 && Math.abs(p.z - 0.112) < 0.01).map(({ p }) => p.y));
-          const thumb = Math.max(...skin.filter((p) => Math.abs(p.x) < 0.012 && Math.abs(p.z - 0.112) < 0.012).map((p) => p.y));
-          assert.ok(thumb < throat && throat - thumb < 0.03, `the neck lies ${((throat - thumb) * 1000).toFixed(0)} mm above the thumb`);
           // In front of his chest and on the outside of the altar.
           const inMan = points.map(({ p }) => kohen.worldToLocal(p.clone()));
           assert.ok(inMan.every((p) => p.y > 1.1 && p.y < 1.7 && p.z > 0.12), 'the bird is held up before his chest');
           if (kohen.position.x > ERA_LAYOUT[era].altar[0] * AMAH) {
             const wall = Math.max(...marks.map((p) => p.x));
             const gap = Math.min(...points.map(({ p }) => p.x)) - wall;
-            const beyond = Math.min(...points.map(({ p }) => p.z)) - Math.max(...marks.map((p) => p.z));
-            assert.ok(gap > 0.005 || beyond > 0.005, `${era}: the bird is ${(-gap).toFixed(3)} m inside the wall of the altar`);
+            const beyondWall = Math.max(...marks.map((p) => p.z));
+            const beyond = Math.min(...points.map(({ p }) => p.z)) - beyondWall;
+            assert.ok(Math.max(gap, beyond) >= 0.05, `${era}: the bird is ${(Math.max(gap, beyond) * 1000).toFixed(0)} mm from the wall of the altar`);
+            const hand = handOf(bird).filter((o) => /skin/.test(o.material.name)).flatMap(trianglesOf).flatMap(({ corners }) => corners).filter((p) => bird.worldToLocal(p.clone()).length() < 0.2);
+            assert.ok(hand.every((p) => p.x > wall || p.z > beyondWall), `${era}: the hand is in the wall of the altar`);
             near.push(Math.max(gap, beyond));
           }
         }
@@ -1034,7 +1133,7 @@ await check('Zevachim 64b: the bird of the Olah and of the Chatas is a sculpt in
   assert.ok(stir > 0.0005 && stir < 0.008, `the held wings move by ${(stir * 1000).toFixed(1)} mm`);
   scenes.dispose();
   assert.equal(sculptsIn(root).length, 0);
-  return `${(Math.min(...near) * 100).toFixed(1)} cm or more from the wall of the altar`;
+  return `gaps of at most ${Object.entries(grip).map(([part, gap]) => `${(gap * 1000).toFixed(1)} mm at the ${part}`).join(', ')}; ${(Math.min(...near) * 1000).toFixed(0)} mm or more from the wall of the altar`;
 });
 
 /** What the engine does with a scene in each frame, without a GPU: the real set that says when the shadow map is drawn again. */

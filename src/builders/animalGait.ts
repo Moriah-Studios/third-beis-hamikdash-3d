@@ -37,6 +37,8 @@ export interface AnimalGait {
 const TAU = Math.PI * 2;
 const GRAVITY = 9.81;
 const WALK_FROM_MPS = 0.05;
+/** Beats of the wings in flight. */
+export const WINGS_PER_SECOND = 5.2;
 /** Legs that go round faster than this look like a machine. Above it the hooves slip a little. */
 const MAX_STRIDES_PER_SECOND = 3.4;
 /** From the fetlock forward to the tip of the hoof, as a share of the height of the fetlock. */
@@ -258,8 +260,8 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
           calmLook * 0.5 * glance(t, 1.7, 0.13, seed), calmLook * 0.16 * glance(t, 2.3, 0.14, seed + 8));
 
         // Folded, a wing lies back along the body. To fly it opens to the side, turns its upper face up, and beats.
-        const beatWing = open * (0.62 * wave(t * 5.2) + 0.12);
-        const twist = open * (-1.42 + 0.22 * wave(t * 5.2 + 0.25));
+        const beatWing = open * (0.62 * wave(t * WINGS_PER_SECOND) + 0.12);
+        const twist = open * (-1.42 + 0.22 * wave(t * WINGS_PER_SECOND + 0.25));
         const shrug = settleWings * 0.09 * wave(t * 3.1);
         for (let i = 0; i < 2; i++) {
           const wing = i ? wingR : wingL;
@@ -270,7 +272,7 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
           q0.multiply(q1.setFromAxisAngle(Y, side * (-1.36 * open - 0.1 * settleWings)));
           pose(wing, q0);
         }
-        turnJoint(tail, -0.25 * k + breath * 0.5 + open * 0.14 * wave(t * 5.2 + 0.4) + (1 - held) * 0.12 * pulse(t, 6.1, 0.4, seed + 9) + blend * 0.05 * wave(cycle * 2), 0.05 * blend * wave(cycle));
+        turnJoint(tail, -0.25 * k + breath * 0.5 + open * 0.14 * wave(t * WINGS_PER_SECOND + 0.4) + (1 - held) * 0.12 * pulse(t, 6.1, 0.4, seed + 9) + blend * 0.05 * wave(cycle * 2), 0.05 * blend * wave(cycle));
       },
       reset() { blend = 0; lastSpeed = 0; open = 0; dip = 0; rest(); },
     };
