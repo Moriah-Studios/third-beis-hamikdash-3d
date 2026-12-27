@@ -1708,6 +1708,17 @@ function createJmchDecodeJob(
           if (roofType === 1 && !isStarShapedPitchedRoof(tmpRing).ok) {
             roofType = 0;
           }
+          // Verify stepped rooftop crowns stay strictly inside concave parent roofs so no crown corner floats in midair.
+          if (roofType === 2) {
+            const { cx: crx, cz: crz } = polygonAreaCentroid(tmpRing);
+            for (let i = 0; i < n; i++) {
+              const p = tmpRing[i]!;
+              if (!pointInPolyXZ(p[0] + (crx - p[0]) * 0.22, p[1] + (crz - p[1]) * 0.22, tmpRing)) {
+                roofType = 0;
+                break;
+              }
+            }
+          }
           keptBuildings++;
           wallVertsTotal += n * 4;
           wallIdxTotal += n * 6;
@@ -1881,6 +1892,7 @@ function createJmchDecodeJob(
         tmpRing.length = 0;
         let minRenderedY = Infinity;
         let maxRenderedY = -Infinity;
+        let nearKotelDepression = false;
         for (let i = 0; i < n; i++) {
           const wx = originX + dv.getInt16(emitBOff, true) * localScale; emitBOff += 2;
           const wz = originZ + dv.getInt16(emitBOff, true) * localScale; emitBOff += 2;
@@ -1890,11 +1902,36 @@ function createJmchDecodeJob(
           const mm = renderedTerrainMinMaxAt(wx, wz);
           if (mm.min < minRenderedY) minRenderedY = mm.min;
           if (mm.max > maxRenderedY) maxRenderedY = mm.max;
+          if (wx >= -265 && wx <= -145 && wz >= 95 && wz <= 255) nearKotelDepression = true;
         }
-        if (botY > minRenderedY - 3.5) botY = minRenderedY - 3.5;
-        if (topY < maxRenderedY + 3.2) topY = maxRenderedY + 3.2;
-
+        // Sample long wall edges (and every <= 8 m near Har HaBayis / Old City) so facades crossing terrain/road dips never float.
+        const nearOldCity = Math.abs(ringX[0]!) < 700 && Math.abs(ringZ[0]!) < 700;
+        const maxEdgeStep = nearOldCity ? 8 : 16;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          const ax = ringX[i]!, az = ringZ[i]!;
+          const bx = ringX[j]!, bz = ringZ[j]!;
+          const edgeLen = Math.hypot(bx - ax, bz - az);
+          if (edgeLen > maxEdgeStep) {
+            const samples = Math.min(6, Math.ceil(edgeLen / maxEdgeStep));
+            for (let s = 1; s < samples; s++) {
+              const t = s / samples;
+              const mm = renderedTerrainMinMaxAt(ax + (bx - ax) * t, az + (bz - az) * t);
+              if (mm.min < minRenderedY) minRenderedY = mm.min;
+              if (mm.max > maxRenderedY) maxRenderedY = mm.max;
+            }
+          }
+        }
         const { cx, cz } = polygonAreaCentroid(tmpRing);
+        if (nearOldCity) {
+          const mmC = renderedTerrainMinMaxAt(cx, cz);
+          if (mmC.min < minRenderedY) minRenderedY = mmC.min;
+          if (mmC.max > maxRenderedY) maxRenderedY = mmC.max;
+        }
+        if (nearKotelDepression && minRenderedY > -18.8) minRenderedY = -18.8;
+
+        if (botY > minRenderedY - 4.5) botY = minRenderedY - 4.5;
+        if (topY < maxRenderedY + 3.2) topY = maxRenderedY + 3.2;
 
         let uMeters = 0;
         const vTopUv = visibleH / 12.8;

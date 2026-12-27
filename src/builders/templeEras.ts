@@ -79,7 +79,7 @@ import { beisHaTevilah, sheniChambers, upperWatchRooms } from './chambers/sheniU
 import { buildHuldahInterior, huldahLayout, huldahSill } from './huldahInteriors';
 import { southernSteps } from './southernFlights';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
-import { addHerodianDraftedAshlar } from '../materials/herodianAshlarShader';
+import { addHerodianDraftedAshlar, herodianCourseEdges, herodianCourseStepTops } from '../materials/herodianAshlarShader';
 import {
   GLSL_NOISE,
   SHARED_DETAIL_MAPS,
@@ -13441,11 +13441,16 @@ function herodianPlatformAndWalls(w: Workshop): void {
     if (len > cur + 0.2) spans.push([cur, len]);
 
     for (const [s0, s1] of spans) {
-      // Stepped outer arrises. The inner face stays plumb against the stoas.
-      const count = Math.ceil(yTop / 2.4);
+      // Stepped outer arrises aligned 1-to-1 with shader Herodian course joints (zero mid-block cuts).
+      // The inner face stays plumb against the stoas.
+      const courseSplitsM = herodianCourseEdges(0, yTop * AMAH);
+      const yStops = [0, ...courseSplitsM.map((y) => y / AMAH), yTop];
       const emitBoxes = (u0: number, u1: number, wallMat: THREE.Material): void => {
-        for (let i = 0; i < count; i++) {
-          f.box(wallMat, u0, u1, i * yTop / count, (i + 1) * yTop / count, 0.22 + i * 0.035, 6.22);
+        for (let i = 0; i + 1 < yStops.length; i++) {
+          const y0 = yStops[i]!;
+          const y1 = yStops[i + 1]!;
+          if (y1 - y0 < 0.02) continue;
+          f.box(wallMat, u0, u1, y0, y1, 0.22 + i * 0.035, 6.22);
         }
       };
       if (splitAtU !== undefined && matAfter && s0 < splitAtU - 0.1 && s1 > splitAtU + 0.1) {
@@ -13506,8 +13511,13 @@ function herodianPlatformAndWalls(w: Workshop): void {
         face.box(chosen, u0, u1, bottom, top, d0, 0.32);
       }
     };
-    for (let row = 0; row < 24; row++) {
-      const top = -1.1 - row * 2.4, bottom = top - 2.4;
+    const topLimM = -1.1 * AMAH;
+    const botLimM = -29.0;
+    const yStopsM = [topLimM, ...herodianCourseEdges(botLimM, topLimM).reverse()];
+    for (let row = 0; row + 1 < yStopsM.length; row++) {
+      const top = yStopsM[row]! / AMAH;
+      const bottom = yStopsM[row + 1]! / AMAH;
+      if (top - bottom < 0.05) continue;
       const d0 = -0.008 * (row + 1);
       let u = 0;
       for (const h of gaps) {
@@ -13533,10 +13543,11 @@ function herodianPlatformAndWalls(w: Workshop): void {
   const pastSteps = project(pSW, pSE, tripleGate) * AMAH + 17;
   const [socle, collar] = [new ShadedFaces(), new ShadedFaces()];
   const ceiling = -2.4;
-  laySocle(socle, eastRun, 1, bridge - 5.2, 0.55, 12, ceiling);
-  laySocle(socle, eastRun, bridge + 5.2, eastRun.len - SOCLE_CORNER, 0.55, 8, ceiling);
-  laySocle(socle, southRun, pastSteps, southRun.len - SOCLE_CORNER, 0.55, 8, ceiling);
-  laySocleCorner(socle, southRun, true, eastRun, true, 0.55, ceiling);
+  const sheniCourseTops = (minY: number, count: number) => herodianCourseStepTops(minY, count);
+  laySocle(socle, eastRun, 1, bridge - 5.2, 0.55, 12, ceiling, sheniCourseTops);
+  laySocle(socle, eastRun, bridge + 5.2, eastRun.len - SOCLE_CORNER, 0.55, 8, ceiling, sheniCourseTops);
+  laySocle(socle, southRun, pastSteps, southRun.len - SOCLE_CORNER, 0.55, 8, ceiling, sheniCourseTops);
+  laySocleCorner(socle, southRun, true, eastRun, true, 0.55, ceiling, sheniCourseTops);
   layCollar(collar, eastRun, 0, bridge - 6);
   layCollar(collar, eastRun, bridge + 6, eastRun.len, 'buried', 'corner');
   layCollar(collar, southRun, pastSteps + 0.6, southRun.len, 'buried', 'corner');

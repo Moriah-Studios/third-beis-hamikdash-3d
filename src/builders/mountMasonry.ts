@@ -293,12 +293,26 @@ function layMoulding(out: ShadedFaces, run: WallRun, u0: number, u1: number, pro
 /** One stretch of the stepped socle: its courses from the lowest and widest to the highest, as [top, out]. */
 export interface SocleStep { readonly u0: number; readonly u1: number; readonly courses: readonly Uv[]; readonly bottom: number }
 
+/** Optional exact shader course-joint generator `(minY, count) -> tops[]` for 1-to-1 physical setback alignment. */
+export type CourseStepTops = (minY: number, count: number) => readonly number[];
+
 /** Three foundation courses over the ground, each on whole ashlar courses and each set back from the one below. */
-export function socleCourses(ground: { min: number; max: number }, unit: number, ceiling: number, proud = 0): { courses: Uv[]; bottom: number } {
-  const first = Math.ceil((ground.max + 0.75) / COURSE) * COURSE;
+export function socleCourses(
+  ground: { min: number; max: number },
+  unit: number,
+  ceiling: number,
+  proud = 0,
+  courseTops?: CourseStepTops,
+): { courses: Uv[]; bottom: number } {
+  const tops = courseTops
+    ? courseTops(ground.max + 0.75, 3)
+    : (() => {
+        const first = Math.ceil((ground.max + 0.75) / COURSE) * COURSE;
+        return [first, first + COURSE, first + 2 * COURSE];
+      })();
   return {
-    courses: ([[0, 2.4], [1, 1.55], [2, 0.8]] as const)
-      .map(([k, out]): Uv => [first + k * COURSE, unit * out + proud])
+    courses: ([2.4, 1.55, 0.8] as const)
+      .map((out, k): Uv => [tops[k]!, unit * out + proud])
       .filter(([top]) => top < ceiling),
     bottom: ground.min - 3,
   };
@@ -361,11 +375,20 @@ function laySocleStep(
  * Lay stepped foundation courses along a wall. Tops sit on whole ashlar courses, so the socle climbs the
  * hill in level steps. Its foot goes under the lowest ground that any terrain can draw.
  */
-export function laySocle(out: ShadedFaces, run: WallRun, u0: number, u1: number, unit: number, stepLen: number, ceiling: number): SocleStep[] {
+export function laySocle(
+  out: ShadedFaces,
+  run: WallRun,
+  u0: number,
+  u1: number,
+  unit: number,
+  stepLen: number,
+  ceiling: number,
+  courseTops?: CourseStepTops,
+): SocleStep[] {
   const n = Math.max(1, Math.round((u1 - u0) / Math.min(stepLen, BLOCK * 2)));
   const steps = Array.from({ length: n }, (_, i): SocleStep => {
     const p = mix(u0, u1, i / n), q = mix(u0, u1, (i + 1) / n);
-    return { u0: p, u1: q, ...socleCourses(run.groundOver(p, q), unit, ceiling) };
+    return { u0: p, u1: q, ...socleCourses(run.groundOver(p, q), unit, ceiling, 0, courseTops) };
   });
   steps.forEach((step, i) => laySocleStep(out, run, step, steps[i - 1], steps[i + 1]));
   return steps;
@@ -381,7 +404,16 @@ export function mitreBetween(p: WallRun, q: WallRun): End {
 }
 
 /** Corner blocks of a socle. Both sides share one height and one mitre, so the courses turn the corner without a joint. */
-export function laySocleCorner(out: ShadedFaces, p: WallRun, pStop: boolean, q: WallRun, qStop: boolean, unit: number, ceiling: number): [SocleStep, SocleStep] {
+export function laySocleCorner(
+  out: ShadedFaces,
+  p: WallRun,
+  pStop: boolean,
+  q: WallRun,
+  qStop: boolean,
+  unit: number,
+  ceiling: number,
+  courseTops?: CourseStepTops,
+): [SocleStep, SocleStep] {
   const sides = [[p, pStop], [q, qStop]] as const;
   const range = (run: WallRun, stop: boolean): [number, number] => (stop ? [run.len - SOCLE_CORNER, run.len] : [0, SOCLE_CORNER]);
   const grounds = sides.map(([run, stop]) => {
@@ -389,7 +421,7 @@ export function laySocleCorner(out: ShadedFaces, p: WallRun, pStop: boolean, q: 
     return run.groundOver(u0 - (stop ? 0 : 1.5), u1 + (stop ? 1.5 : 0));
   });
   // A little prouder than the runs beside it, so that no two faces share a plane.
-  const block = socleCourses({ min: Math.min(...grounds.map((g) => g.min)), max: Math.max(...grounds.map((g) => g.max)) }, unit, ceiling, 0.14);
+  const block = socleCourses({ min: Math.min(...grounds.map((g) => g.min)), max: Math.max(...grounds.map((g) => g.max)) }, unit, ceiling, 0.14, courseTops);
   const mitre = mitreBetween(p, q);
   const [onP, onQ] = sides.map(([run, stop]): SocleStep => {
     const [u0, u1] = range(run, stop);
