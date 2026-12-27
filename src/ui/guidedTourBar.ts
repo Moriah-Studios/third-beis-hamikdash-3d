@@ -1232,7 +1232,7 @@ export function createGuidedTourController(
       setFilmMenuOpen(false);
       startTour(gtFilm as DocumentaryMovieId);
     } else if (gt === 'allTours') {
-      setFilmMenuOpen(false);
+      setFilmMenuOpen(false, true);
       openPicker();
     }
   };

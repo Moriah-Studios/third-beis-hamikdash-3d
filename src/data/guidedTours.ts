@@ -1492,7 +1492,7 @@ const MOVIE_AVODAH_YOMTOV: DocumentaryMovie = {
         he: 'כשהאור מאיר את כל פני המזרח עד חברון קורא הצופה: ברקאי! שערי ההיכל הגדולים נפתחים בקול הנשמע עד יריחו, ותמיד של שחר קרב בצפון המזבח בעד כלל ישראל, מתרומת מחצית השקל של כל איש ואיש.',
       },
       simple: {
-        en: 'At sunrise the great doors open and the Kohanim offer the morning Tamid lamb, shared by every single Jewish person.',
+        en: 'At dawn the great doors open and the Kohanim offer the morning Tamid lamb, shared by every single Jewish person.',
         he: 'בזריחת השמש נפתחים השערים הגדולים והכהנים מקריבים את תמיד של שחר בעד כל עם ישראל.',
       },
       citation: {

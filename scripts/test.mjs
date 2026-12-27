@@ -5056,7 +5056,7 @@ async function checkPass40(vite) {
   );
   assert.ok(
     erasSrc.includes('const half = ((arches - 1) * bayPitch) / 2 + archR;')
-    && erasSrc.includes('return { a: u - half, b: u + half, y0, y1: y0 + archTop };')
+    && erasSrc.includes('return { a: u - half - 0.02, b: u + half + 0.02, y0, y1: y0 + archTop };')
     && erasSrc.includes('chuldahExitHood(f, m, hoodStone, {')
     && erasSrc.includes('north: hoodEndD, south: shaftStartD + 1.35'),
     'templeEras.ts Double/Triple Gate must remove +0.12 aperture margins and frame the exit hood via chuldahExitHood at north: hoodEndD'
@@ -5224,7 +5224,7 @@ async function checkPass41(vite) {
   assert.ok(
     erasSrc.includes('f.cut(m.shish, archRing(bay.c, bay.spring, bay.r, ringOuter), 1.345, 1.8, 20);')
     && erasSrc.includes('f.cut(m.limestone, archedOutline(-halfSpan - 1.5, halfSpan + 1.5, -1.5, portalH + 3.2, bays), -1.8, 1.35, 20);')
-    && erasSrc.includes('sf.cut(m.limestone, southWall, -1.6, 0, 1);'),
+    && erasSrc.includes('sf.cut(herodianWallMat, southWall, -1.6, 0, 1);'),
     'templeEras.ts must fix Double/Triple Gate archRing (ringOuter, 1.345, curveSegments: 20) and continuous southWall cut'
   );
   assert.ok(
@@ -7036,7 +7036,7 @@ async function checkPass54(vite) {
   const erasSrc = readModuleBundle('src/builders/templeEras.ts');
   assert.ok(
     erasSrc.includes('const southWall = new THREE.Shape()')
-      && erasSrc.includes('sf.cut(m.limestone, southWall, -1.6, 0, 1);')
+      && erasSrc.includes('sf.cut(herodianWallMat, southWall, -1.6, 0, 1);')
       && erasSrc.includes('const ringOuter = bayPitch / 2 + 0.002;')
       && erasSrc.includes('const reach = 8.2 * Math.SQRT1_2;'),
     'templeEras.ts must have continuous southWall cut, ringOuter = bayPitch / 2 + 0.002, and reach = 8.2 * SQRT1_2',

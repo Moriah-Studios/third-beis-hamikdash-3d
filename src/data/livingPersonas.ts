@@ -481,7 +481,7 @@ const PERSONAS: readonly LivingPersona[] = [
       en: 'Twenty-fifth of Adar — exchange your coins for the Tyrian half-shekel.',
       he: 'כ״ה באדר — החליפו מטבעות למחצית השקל הצורי.',
     },
-    citation: { en: 'Mishnah Shekalim 1:3 · Shemos 30:13', he: 'משנה שקלים א:ג · שמות ל:יג' },
+    citation: { en: 'Mishnah Shekalim 1:3, 1:6–7 · Shemos 30:13', he: 'משנה שקלים א:ג, א:ו–ז · שמות ל:יג' },
     phaseLabels: {
       default: { en: 'Weighing Tyrian silver half-shekels (25 Adar · weekday)', he: 'שוקל מחצית השקל מכסף צורי (כ״ה באדר · יום חול)' },
     },
@@ -489,8 +489,8 @@ const PERSONAS: readonly LivingPersona[] = [
       kind: 'inquire',
       label: { en: 'Ask About 25 Adar & the Kalbon', he: 'שאל על כ״ה באדר והקלבון' },
       reply: {
-        en: 'Mishnah Shekalim 1:3 teaches that Shulchanim open in the Mikdash on 25 Adar—outside the Soreg and Azarah, where sitting and coin exchange are permitted—adding a small kalbon surcharge when two share one whole shekel.',
-        he: 'משנה שקלים א:ג שונה שמכ״ה באדר יושבים השולחנים במקדש — מחוץ לסורג ולעזרה ששם מותרת ישיבה והחלפת מעות — ומוסיפים קלבון קטן כששניים שוקלים שקל שלם יחד.',
+        en: 'Mishnah Shekalim 1:3 teaches that Shulchanim open in the Mikdash on 25 Adar—outside the Soreg and Azarah, where sitting and coin exchange are permitted—and Shekalim 1:6–7 details the small kalbon surcharge when two share one whole shekel.',
+        he: 'משנה שקלים א:ג שונה שמכ״ה באדר יושבים השולחנים במקדש — מחוץ לסורג ולעזרה ששם מותרת ישיבה והחלפת מעות — ושקלים א:ו–ז מפרטת את הקלבון כששניים שוקלים שקל שלם יחד.',
       },
     },
   },

@@ -612,8 +612,8 @@ body.movie-cinema-active :is(.hud-rail, .hud-minimap, .temple-minimap, .hud-top,
 .guided-tour-bar.is-movie-mode.is-cinema-idle .gt-controls {
   opacity: 0.22;
 }
-.guided-tour-bar.is-movie-mode.is-cinema-idle:is(:hover, :focus-within) .gt-top,
-.guided-tour-bar.is-movie-mode.is-cinema-idle:is(:hover, :focus-within) .gt-controls {
+.guided-tour-bar.is-movie-mode.is-cinema-idle:is(:hover, :has(:focus-visible)) .gt-top,
+.guided-tour-bar.is-movie-mode.is-cinema-idle:is(:hover, :has(:focus-visible)) .gt-controls {
   opacity: 1;
 }
 .guided-tour-bar.is-movie-mode .gt-caption {
