@@ -40,10 +40,12 @@ import { buildCrimsonSkein, createSculptedAnimalManager, type CrimsonPlace, type
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
 import { buildKorbanosStage, HEAD_WEST, turnHeadWest } from './korbanosStage';
-import type { KorbanosStage } from './korbanosStage';
+import type { KorbanosStage, KorbanPerson } from './korbanosStage';
 import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
 import type { LivingCast } from './livingAvodah';
 import { box, createWorkshop, oval } from './sacredVessels';
+import { applySafeClothTint } from './humanFigures';
+import { createSculptedHeroHumanManager, heroHumanPose, type HeroHumanAsset, type HeroHumanPose } from './sculptedHumanLoader';
 
 export interface AvodahSequenceController {
   /** The scene in the Third Beis HaMikdash. */
@@ -1158,9 +1160,11 @@ interface Garb {
   shirt?: RGB;
   /** Trouser colour for modern civilian attire. */
   trousers?: RGB;
+  /** The sculpt that may take his place on `high` and `ultra`, with the dyes of its garments. */
+  sculpt?: { asset: HeroHumanAsset; cloth?: number; mantle?: number };
 }
 
-const KOHEN: Garb = { robe: LINEN, sash: AVNET, hat: 'migbaas', barefoot: true };
+const KOHEN: Garb = { robe: LINEN, sash: AVNET, hat: 'migbaas', barefoot: true, sculpt: { asset: 'hero_kohen_lavan_sculpt' } };
 
 /** Where the hands are and how the body is held, in amos. The right hand is on the side of -X. */
 interface Stance {
@@ -1169,6 +1173,8 @@ interface Stance {
   elbows?: { right?: Vec3; left?: Vec3 };
   /** Which way the palms face. */
   palms?: { right?: Vec3; left?: Vec3 };
+  /** He holds a round vessel. A sculpt cups it with both hands, whose palms lie this far aside from its middle and from the palms of the simple person. */
+  cup?: { aside: number; up: number; forward: number };
   /** How far the fingers are closed, 0..1: one number, or one for each from the forefinger on. */
   curl?: number | { right?: readonly number[] | number; left?: readonly number[] | number };
   lean?: number;
@@ -1231,7 +1237,28 @@ class Troupe {
   /** One who stands at a place on the floor and faces +Z before the turn. `hold` draws what is in the palms. */
   person(x: number, z: number, turn: number, garb: Garb, stance: Stance = {}, hold?: (right: THREE.Vector3, left: THREE.Vector3) => void, y = 0, size = 1): void {
     this.seed = x * 1.7 + z * 2.9 + turn;
-    this.p.within(x, y, z, () => this.body(garb, stance, hold), turn, size);
+    const { sculpt } = garb;
+    if (!sculpt) return this.p.within(x, y, z, () => this.body(garb, stance, hold), turn, size);
+    // One whom a sculpt may replace is drawn apart from the others, and so is he without what he holds.
+    const pose = heroHumanPose();
+    pose.bend = stance.lean ?? 0;
+    const palm = (way: Vec3 | undefined): HeroHumanPose['rightPalm'] => (!way || Math.abs(way[1]) < 0.7 ? 'in' : way[1] < 0 ? 'down' : 'up');
+    this.p.within(x, y, z, () => {
+      this.p.alone({ ...sculpt, pose }, () => this.body(garb, stance, (right, left) => {
+        pose.right.copy(right);
+        pose.left.copy(left);
+      }));
+      pose.rightPalm = palm(stance.palms?.right);
+      pose.leftPalm = palm(stance.palms?.left);
+      if (hold) this.as(0, () => hold(pose.right.clone(), pose.left.clone()));
+      if (stance.cup) {
+        const { aside, up, forward } = stance.cup;
+        const middle = pose.right.clone().add(pose.left).multiplyScalar(0.5).add(v3(0, up, forward));
+        pose.right.copy(middle).setX(middle.x - aside);
+        pose.left.copy(middle).setX(middle.x + aside);
+        pose.rightPalm = pose.leftPalm = 'cup';
+      }
+    }, turn, size);
   }
 
   private body(garb: Garb, stance: Stance, hold?: (right: THREE.Vector3, left: THREE.Vector3) => void): void {
@@ -1677,9 +1704,18 @@ const WINE: RGB = [0.16, 0.006, 0.018];
 const BLOOD: RGB = [0.2, 0.004, 0.004];
 const WATER: RGB = [0.16, 0.29, 0.32];
 
+/** A shape of a prop, and the frame in which it was drawn. */
+interface PropPart { source: Sculpt | THREE.BufferGeometry; frame: THREE.Matrix4 }
+/** One of a scene whom a sculpt may replace, with the pose in which he was drawn, in amos. */
+interface ScenePerson { asset: HeroHumanAsset; cloth?: number; mantle?: number; pose: HeroHumanPose }
+
 /** Collects the parts of one scene and joins them to one mesh for each material. In metres. */
 class Prop {
-  private readonly parts = new Map<THREE.Material, { source: Sculpt | THREE.BufferGeometry; frame: THREE.Matrix4 }[]>();
+  private readonly parts = new Map<THREE.Material, PropPart[]>();
+  /** Those whom a sculpt may replace. */
+  private readonly people: { person: ScenePerson; frame: THREE.Matrix4; parts: Map<THREE.Material, PropPart[]> }[] = [];
+  /** The one who is drawn just now. */
+  private drawn: Map<THREE.Material, PropPart[]> | null = null;
   private readonly flames: Flame[] = [];
   private frame = new THREE.Matrix4();
 
@@ -1691,6 +1727,15 @@ class Prop {
     this.frame = before.clone().multiply(new THREE.Matrix4().makeRotationY(turn).scale(v3(size, size, size)).setPosition(x, y, z));
     fn();
     this.frame = before;
+  }
+
+  /** What `fn` draws is one person, who gets a group of his own. `ritesOf` offers it to the sculpts. */
+  alone(person: ScenePerson, fn: () => void): void {
+    const parts = new Map<THREE.Material, PropPart[]>();
+    this.people.push({ person, frame: this.frame, parts });
+    this.drawn = parts;
+    fn();
+    this.drawn = null;
   }
 
   /** The same, in any frame. */
@@ -1736,9 +1781,10 @@ class Prop {
   }
 
   private add(material: THREE.Material, source: Sculpt | THREE.BufferGeometry): void {
-    const list = this.parts.get(material);
+    const parts = this.drawn ?? this.parts;
+    const list = parts.get(material);
     if (list) list.push({ source, frame: this.frame });
-    else this.parts.set(material, [{ source, frame: this.frame }]);
+    else parts.set(material, [{ source, frame: this.frame }]);
   }
 
   of(material: THREE.Material): Sculpt {
@@ -1759,7 +1805,24 @@ class Prop {
   finish(name: string, source: string): THREE.Group {
     const group = tagSource(new THREE.Group(), source);
     group.name = name;
-    for (const [material, list] of this.parts) {
+    this.build(name, this.parts, group);
+    for (const { person, frame, parts } of this.people) {
+      // The group stands where he stands, in the units of the scene. His shape is in the frame of the whole, as the firelight on him is.
+      const man = new THREE.Group();
+      man.name = 'person of the service';
+      frame.decompose(man.position, man.quaternion, man.scale);
+      man.userData.scenePerson = person;
+      const shape = new THREE.Group();
+      frame.clone().invert().decompose(shape.position, shape.quaternion, shape.scale);
+      this.build(name, parts, shape);
+      group.add(man.add(shape));
+    }
+    if (this.flames.length) group.add(flameMesh(this.flames, this.stock.flame));
+    return group;
+  }
+
+  private build(name: string, parts: ReadonlyMap<THREE.Material, readonly PropPart[]>, group: THREE.Group): void {
+    for (const [material, list] of parts) {
       const builtParts = list.map((part) => (part.source instanceof Sculpt ? part.source.build() : part.source).applyMatrix4(part.frame));
       const geometry = mergeGeometries(builtParts);
       for (const g of builtParts) g.dispose();
@@ -1774,8 +1837,6 @@ class Prop {
         group.add(mesh);
       }
     }
-    if (this.flames.length) group.add(flameMesh(this.flames, this.stock.flame));
-    return group;
   }
 }
 
@@ -2154,7 +2215,10 @@ function libationTable(p: Prop, stock: RiteMaterials, tent: boolean): void {
 const towards = (x: number, z: number, atX: number, atZ: number): number => Math.atan2(atX - x, atZ - z);
 const elder = (garb: Garb, beard = 0.2): Garb => ({ ...garb, hair: GREY_HAIR, beard });
 const brown = (garb: Garb): Garb => ({ ...garb, hair: BROWN_HAIR, skin: linear(0xd2a481) });
-const pilgrim = (mantle: number, scarf: number, robe = 0xd6c8ab): Garb => ({ robe: linear(robe), sash: [linear(0x6a4329), linear(0x7c5233)], mantle: linear(mantle), hat: 'scarf', hatTint: linear(scarf), barefoot: true });
+const pilgrim = (mantle: number, scarf: number, robe = 0xd6c8ab): Garb => ({
+  robe: linear(robe), sash: [linear(0x6a4329), linear(0x7c5233)], mantle: linear(mantle), hat: 'scarf', hatTint: linear(scarf), barefoot: true,
+  sculpt: { asset: 'hero_pilgrim_man_sculpt', cloth: robe, mantle },
+});
 
 function pilgrimForEra(era: TempleEraId, variant: 0 | 1 | 2): Garb {
   if (era === 'bayis_shlishi') {
@@ -2229,10 +2293,11 @@ function oathPlace(era: TempleEraId): { pos: Vec3; yaw: number } {
  * facing the Kohen Gadol, with a wide center aisle clear for the camera (Mishnah Yoma 1:5).
  */
 function oathAssembly(t: Troupe, era: TempleEraId): void {
-  const beisDinLead = elder(pilgrimForEra(era, 2), 0.36);
-  const beisDinSide = elder(pilgrimForEra(era, 0), 0.34);
-  const kohenElderA = elder(KOHEN, 0.34);
-  const kohenElderB = elder(KOHEN, 0.32);
+  // The sculpts are men in their prime. These four are old and grey, so they stay as they are drawn here.
+  const beisDinLead = elder({ ...pilgrimForEra(era, 2), sculpt: undefined }, 0.36);
+  const beisDinSide = elder({ ...pilgrimForEra(era, 0), sculpt: undefined }, 0.34);
+  const kohenElderA = elder({ ...KOHEN, sculpt: undefined }, 0.34);
+  const kohenElderB = elder({ ...KOHEN, sculpt: undefined }, 0.32);
 
   // Lead elder of Beis Din raises his right hand in solemn adjuration.
   t.person(-1.25, 2.45, towards(-1.25, 2.45, 0, 0), beisDinLead, {
@@ -2282,8 +2347,8 @@ function holdTorch(p: Prop, t: Troupe, hand: THREE.Vector3, leanX: number, leanZ
 function nightWatch(p: Prop, t: Troupe, stock: RiteMaterials, holyDay: boolean): void {
   const LEVI_ROBE = linear(0xdfd8c8);
   const LEVI_SASH: readonly RGB[] = [linear(0x4a5b73), linear(0x8e8678)];
-  const leviGarb: Garb = { robe: LEVI_ROBE, sash: LEVI_SASH, hat: 'scarf', hatTint: linear(0x4a5b73), hair: BROWN_HAIR, beard: 0.14, barefoot: true };
-  const officerGarb: Garb = { robe: linear(0xd9ceb5), sash: [linear(0x6d2c28), linear(0xc29e5a)], mantle: linear(0x523929), hat: 'scarf', hatTint: linear(0x6d2c28), hair: GREY_HAIR, beard: 0.28, barefoot: true };
+  const leviGarb: Garb = { robe: LEVI_ROBE, sash: LEVI_SASH, hat: 'scarf', hatTint: linear(0x4a5b73), hair: BROWN_HAIR, beard: 0.14, barefoot: true, sculpt: { asset: 'hero_levi_sculpt' } };
+  const officerGarb: Garb = { robe: linear(0xd9ceb5), sash: [linear(0x6d2c28), linear(0xc29e5a)], mantle: linear(0x523929), hat: 'scarf', hatTint: linear(0x6d2c28), hair: GREY_HAIR, beard: 0.28, barefoot: true, sculpt: { asset: 'hero_pilgrim_man_sculpt', cloth: 0xd9ceb5, mantle: 0x523929 } };
 
   if (holyDay) {
     // Calm, reverent torchless night guards on Shabbos / Yom Tov.
@@ -2374,10 +2439,13 @@ function logsOnTheAltar(t: Troupe): void {
   log(t, [0.06, 0.2, 0.43], 2.05, 0.19, 0.02, 7);
 }
 
+/** On a Mizrak of 1.25 whose foot is 0.04 below the palms and 0.12 before them: halfway up its two sides. */
+const MIZRAK_CUP = { aside: 0.265, up: 0.085, forward: 0.1 };
+
 /** Those who won the second lottery stand ready with the lamb. Yoma 2:3. */
 function withTheLamb(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, tent: boolean): void {
   t.person(-0.95, 0.35, 1.5, KOHEN, { right: [-0.2, 1.32, 0.72], left: [0.3, 1.4, 0.86], palms: { right: [0, -1, 0], left: [0, -1, 0] }, curl: 0.35, lean: 0.42, nod: 0.12 });
-  t.person(0.5, -1.75, 0.1, brown(KOHEN), { right: [-0.26, 1.95, 0.72], left: [0.26, 1.95, 0.72], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, curl: 0.6 }, (right, left) =>
+  t.person(0.5, -1.75, 0.1, brown(KOHEN), { right: [-0.26, 1.95, 0.72], left: [0.26, 1.95, 0.72], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, cup: MIZRAK_CUP, curl: 0.6 }, (right, left) =>
     vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.25));
 }
 
@@ -2399,7 +2467,7 @@ function atTheTables(p: Prop, stock: RiteMaterials, t: Troupe, vessel: Vessel, t
   // The Kohen stands to the north of the lamb with a Mizrak ready: the slaughter follows the Semichah at once. Menachos 93a.
   const [lambX, lambZ] = SEMICHAH.lamb;
   const [kohenX, kohenZ] = [lambX + 1.25, lambZ - 2];
-  t.person(kohenX, kohenZ, towards(kohenX, kohenZ, lambX + 0.7, lambZ), brown(KOHEN), { right: [-0.24, 1.55, 0.66], left: [0.24, 1.55, 0.66], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, curl: 0.6, lean: 0.08 }, (right, left) =>
+  t.person(kohenX, kohenZ, towards(kohenX, kohenZ, lambX + 0.7, lambZ), brown(KOHEN), { right: [-0.24, 1.55, 0.66], left: [0.24, 1.55, 0.66], palms: { right: [0.6, 1, 0], left: [-0.6, 1, 0] }, cup: MIZRAK_CUP, curl: 0.6, lean: 0.08 }, (right, left) =>
     vessel((right.x + left.x) / 2, right.y - 0.04, right.z + 0.12, () => mizrakBowl(p, stock, tent ? stock.bronze : stock.gold, null), 0, 1.25));
 }
 
@@ -2453,10 +2521,71 @@ const ASHAM_RAM_SEAT = {
   asset: 'korban_ram_sculpt', scale: [1.094 / 1.6, 1.094 / 1.43, 1.094 / 1.5], position: [-0.028 / 1.6, 0, 0.049 / 1.5], headTurn: 1.2, calm: 0.85,
 } as const;
 
+/** One who leans with both palms on the head of a beast. */
+interface Leaning {
+  readonly root: THREE.Object3D;
+  readonly pose: HeroHumanPose;
+  readonly beast: THREE.Object3D;
+  /** The palms of the simple man, right and left, in the frame of `root`. */
+  readonly simple: readonly [THREE.Vector3, THREE.Vector3];
+  /** The palms in the frame of the head of the sculpted beast. */
+  readonly on: readonly [THREE.Vector3, THREE.Vector3];
+  /** That head, while there is a sculpt. */
+  head: THREE.Object3D | null;
+  /** The sculpt has come or gone since the palms were laid on. */
+  isNew: boolean;
+}
+/**
+ * The palms press on the head of the sculpted beast, and go with it when it breathes and stirs. When the sculpt comes, the height of its
+ * head below each palm is looked up once.
+ */
+function pressHands(one: Leaning): void {
+  const { root, pose, beast, simple, on } = one;
+  const palms = [pose.right, pose.left] as const;
+  if (one.isNew) {
+    one.isNew = false;
+    one.head = null;
+    palms.forEach((palm, i) => palm.copy(simple[i]!));
+    let sculpt: THREE.Object3D | null = null;
+    beast.traverse((o) => { if (o.name.startsWith('sculpted-animal-')) sculpt ??= o; });
+    const head = (sculpt as THREE.Object3D | null)?.getObjectByName('head');
+    if (!head) return;
+    root.updateWorldMatrix(true, false);
+    beast.updateWorldMatrix(true, false);
+    // Only this one keeps the binding of the skin up to date as well.
+    beast.updateMatrixWorld(true);
+    const wanted = simple.map((palm) => root.localToWorld(palm.clone()));
+    const ahead = v3(0, 0, 1).transformDirection(root.matrixWorld).setY(0).normalize();
+    const tops = wanted.map(() => -Infinity);
+    const p = v3(0, 0, 0);
+    (sculpt as unknown as THREE.Object3D).traverse((o) => {
+      if (!(o instanceof THREE.SkinnedMesh) || /horn|eye/.test(o.name)) return;
+      for (let v = 0; v < o.geometry.attributes.position!.count; v++) {
+        o.getVertexPosition(v, p).applyMatrix4(o.matrixWorld);
+        wanted.forEach((at, i) => {
+          // Below the hand with its thumb, from the heel to the middle of the fingers.
+          const [x, z] = [p.x - at.x, p.z - at.z];
+          const along = x * ahead.x + z * ahead.z;
+          if (along > -0.06 && along < 0.1 && Math.abs(x * ahead.z - z * ahead.x) < 0.062 && Math.abs(p.y - at.y) < 0.2) tops[i] = Math.max(tops[i]!, p.y);
+        });
+      }
+    });
+    if (!tops.every(Number.isFinite)) return;
+    one.head = head;
+    wanted.forEach((at, i) => head.worldToLocal(on[i]!.copy(at).setY(tops[i]!)));
+  }
+  if (!one.head) return;
+  one.head.updateWorldMatrix(true, false);
+  root.updateWorldMatrix(true, false);
+  toLeaning.copy(root.matrixWorld).invert().multiply(one.head.matrixWorld);
+  for (let i = 0; i < 2; i++) palms[i]!.copy(on[i]!).applyMatrix4(toLeaning);
+}
+const toLeaning = new THREE.Matrix4();
+
 const stripSculptedOverlays = (root: THREE.Object3D): void => {
   const drop: THREE.Object3D[] = [];
   root.traverse((o) => {
-    if (o.name.startsWith('sculpted-animal-')) drop.push(o);
+    if (/^sculpted-(animal|human)-/.test(o.name)) drop.push(o);
   });
   for (const o of drop) o.removeFromParent();
 };
@@ -3180,7 +3309,26 @@ export function buildAvodahSequences(
     if (!changedParts.size) queueMicrotask(listAgain);
     changedParts.add(part);
   };
-  const animalMgr = createSculptedAnimalManager({ onSwap: onAnimalSwap });
+  const animalMgr = createSculptedAnimalManager({ onSwap: (root) => { onAnimalSwap(root); for (const one of leaning) one.isNew = true; } });
+  const humanMgr = createSculptedHeroHumanManager({ tintCloth: applySafeClothTint, onSwap: onAnimalSwap });
+  /** Those who lean on the head of a beast (Vayikra 1:4; Menachos 93a). */
+  const leaning: Leaning[] = [];
+  const korbanHumanUnregs: Array<() => void> = [];
+  /** Offer the people of a scene to the sculpts. */
+  const registerPeopleIn = (root: THREE.Object3D, bucket: Array<() => void>): void => {
+    root.traverse((man) => {
+      const person = man.userData.scenePerson as ScenePerson | undefined;
+      if (!person || !(man instanceof THREE.Group)) return;
+      const { asset, cloth, mantle, pose } = person;
+      // They look at their hands, or before their feet when they bow over them.
+      const look = pose.right.clone().add(pose.left).multiplyScalar(0.5);
+      look.z = Math.max(look.z, 1);
+      bucket.push(humanMgr.register({ root: man, asset, scale: 1 / AMAH, pose, look, calm: 0.5, keepVisible: () => false, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }) }));
+    });
+  };
+  /** The dyes of the owners of the Korbanos: tunic and mantle. One goes in the colours of the simple man, the next in others. */
+  const OWNER_DYES = [[0xc9ae7c, 0x7a5a40], [0xd8cbb0, 0x6e4a4a], [0xcbbd9c, 0x56657a]] as const;
+  let owners = 0;
   const masterAnimalUnregs: Array<() => void> = [];
   const korbanAnimalUnregs: Array<() => void> = [];
   const registerAnimalsIn = (root: THREE.Object3D, bucket: Array<() => void>): void => {
@@ -3399,6 +3547,7 @@ export function buildAvodahSequences(
           built.set(cacheKey, rite);
           if (rite) {
             registerAnimalsIn(rite, riteAnimalUnregs);
+            registerPeopleIn(rite, riteAnimalUnregs);
             placeDevirPanForShift(rite, era);
             applyQualityToSubtree(rite);
             root.add(rite);
@@ -3531,7 +3680,22 @@ export function buildAvodahSequences(
     bird: (root: THREE.Group) => {
       korbanAnimalUnregs.push(animalMgr.register({ root, asset: 'korban_dove_sculpt', mode: 'held', calm: 0.5 }));
     },
+    human: ({ group: root, kohen, body: simple, pose, look, ownHandR, ground, handsOn, sculptAt }: KorbanPerson) => {
+      if (handsOn) leaning.push({ root, pose, beast: handsOn, simple: [pose.right.clone(), pose.left.clone()], on: [new THREE.Vector3(), new THREE.Vector3()], head: null, isNew: true });
+      const [cloth, mantle] = OWNER_DYES[owners % OWNER_DYES.length]!;
+      if (!kohen) owners += 1;
+      korbanHumanUnregs.push(humanMgr.register({
+        root, asset: kohen ? 'hero_kohen_lavan_sculpt' : 'hero_pilgrim_man_sculpt', pose, calm: 0.7,
+        keepVisible: (child) => !simple.has(child),
+        ...(kohen ? {} : { cloth, mantle }), ...(look ? { look } : {}), ...(ground ? { ground } : {}), ...(ownHandR ? { ownHand: 'right' as const } : {}),
+        ...(sculptAt ? { position: sculptAt } : {}),
+      }));
+    },
     onClear: () => {
+      for (const unreg of korbanHumanUnregs) unreg();
+      korbanHumanUnregs.length = 0;
+      leaning.length = 0;
+      owners = 0;
       for (const unreg of korbanAnimalUnregs) unreg();
       korbanAnimalUnregs.length = 0;
       newBeasts.length = 0;
@@ -3733,6 +3897,8 @@ export function buildAvodahSequences(
   };
   /** Only the era in view stays built. The others copy from the Third House, so that one loses nothing but the vessels of its stages. */
   const leave = (era: TempleEraId): void => {
+    gadolSculpt?.leave();
+    gadolSculpt = null;
     scenes.get(era)?.free();
     if (era !== 'bayis_shlishi') scenes.delete(era);
     scene = third;
@@ -3786,6 +3952,24 @@ export function buildAvodahSequences(
     away.length = 0;
   };
 
+  /**
+   * The Kohen Gadol in his golden garments, before the elders who adjure him (Yoma 1:5). At the other stages in gold he holds a pan or a
+   * rake, which the sculpt has not. In the service of the day he wears white linen (Vayikra 16:4), so there he stays as he is. The sculpt
+   * has the seventy-two bells of Rambam (Klei HaMikdash 9:4), so for another reading of the hem he stays as well.
+   */
+  const LOWERED_EYES = v3(0, 1, 1.8);
+  let gadolSculpt: { root: THREE.Group; leave: () => void } | null = null;
+  const seatGadol = (): void => {
+    const isGolden = shown && /^kohen_gadol_bigdei_zahav_oath_of_kohen_gadol$/.test(shown.group.name);
+    const root = isGolden && hems.every(({ name, model }) => !model || model.visible === (name === MEIL_HEMS.rambam_72)) ? shown!.group : null;
+    if (root === (gadolSculpt?.root ?? null)) return;
+    gadolSculpt?.leave();
+    gadolSculpt = root && {
+      root,
+      leave: humanMgr.register({ root, asset: 'hero_kohen_gadol_sculpt', scale: 1 / root.scale.x, mode: 'idle', calm: 0.9, look: LOWERED_EYES, keepVisible: () => false }),
+    };
+  };
+
   const pose = (elapsed: number): void => {
     stock.clock.uTime.value = elapsed;
     if (clearing.length) makeWay();
@@ -3795,6 +3979,7 @@ export function buildAvodahSequences(
       // His Me'il follows the reading that is chosen for the main figure.
       for (let i = 0; i < following.length; i++) following[i]!.hem.visible = following[i]!.model.visible;
     }
+    seatGadol();
     const thread = scene.thread;
     const cloud = scene.cloud;
     const bull = scene.bull;
@@ -3809,6 +3994,8 @@ export function buildAvodahSequences(
       goat.scale.x = animalMgr.isRigged(goat) ? 1 : 1 + 0.01 * Math.sin(elapsed * 2.1 + i * 2);
     }
     animalMgr.update(elapsed);
+    for (let i = 0; i < leaning.length; i++) pressHands(leaning[i]!);
+    humanMgr.update(elapsed);
   };
 
   const update = (elapsed: number): void => {
@@ -3958,6 +4145,7 @@ export function buildAvodahSequences(
     setQuality(next: QualityPreset) {
       quality = next;
       animalMgr.setQuality(next);
+      humanMgr.setQuality(next);
       setVolumePlumeQuality(next);
       applyStockQuality();
       applyQualityToSubtree(group);
@@ -3992,11 +4180,12 @@ export function buildAvodahSequences(
     },
     dispose() {
       apply(DEFAULT_SEQUENCE_STATE);
-      for (const unreg of korbanAnimalUnregs) unreg();
-      korbanAnimalUnregs.length = 0;
-      for (const unreg of masterAnimalUnregs) unreg();
-      masterAnimalUnregs.length = 0;
+      for (const unregs of [korbanHumanUnregs, korbanAnimalUnregs, masterAnimalUnregs]) {
+        for (const unreg of unregs) unreg();
+        unregs.length = 0;
+      }
       animalMgr.dispose();
+      humanMgr.dispose();
       korban?.dispose();
       korban = null;
       leave(present);
