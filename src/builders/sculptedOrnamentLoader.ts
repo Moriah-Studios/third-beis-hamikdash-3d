@@ -29,6 +29,8 @@ export type SculptedOrnamentName =
   | 'judean_karst_scarp_sculpt'
   | 'judean_talus_boulder_sculpt'
   | 'judean_olive_gnarled_sculpt'
+  | 'judean_date_palm_sculpt'
+  | 'street_pilgrimage_props_sculpt'
   | 'judean_maquis_scrub_sculpt'
   | 'judean_tussock_grass_sculpt';
 
@@ -61,12 +63,17 @@ const VALID_ASSETS: ReadonlySet<string> = new Set<SculptedOrnamentName>([
   'judean_karst_scarp_sculpt',
   'judean_talus_boulder_sculpt',
   'judean_olive_gnarled_sculpt',
+  'judean_date_palm_sculpt',
+  'street_pilgrimage_props_sculpt',
   'judean_maquis_scrub_sculpt',
   'judean_tussock_grass_sculpt',
 ]);
 
 /** Woody and stone meshes take the bark palette (`aLeaf = 0`); every other mesh is canopy (`aLeaf = 1`). */
 const SOLID_MESH_RE = /bark|bedrock|rock|crag|scarp|ledge|boulder|talus/i;
+
+/** Comes with the first sculpted plant. */
+let leafCards: typeof import('./sculptedLeafCards') | undefined;
 
 const slotKey = (asset: string, tier: HeroAssetTier) => `${asset}:${tier}`;
 
@@ -75,6 +82,7 @@ const slotKey = (asset: string, tier: HeroAssetTier) => `${asset}:${tier}`;
  * shrinks with the camera. Their bounds stay the conservative ones the terrain built; recompute only the rest.
  */
 function refreshBounds(mesh: THREE.InstancedMesh): void {
+  leafCards?.dressLeafCards(mesh);
   refreshOrnament(mesh);
   if (mesh.userData.patchCulled === true || mesh.count <= 0) return;
   mesh.computeBoundingSphere();
@@ -185,7 +193,8 @@ export function extractOrnamentGeometry(
   const invRoot = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const rel = new THREE.Matrix4();
   const parts: THREE.BufferGeometry[] = [];
-  const keep = new Set(['position', 'normal', 'uv']);
+  // Box UVs for the shared gold: the UVs of these models fit only the pictures that they carry.
+  const keep = new Set(['position', 'normal']);
 
   group.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh) || !(obj.geometry instanceof THREE.BufferGeometry)) return;
@@ -195,7 +204,7 @@ export function extractOrnamentGeometry(
     cloned.applyMatrix4(rel);
     keepAttributes(cloned, keep);
     ensureNormals(cloned);
-    if (!cloned.hasAttribute('uv')) projectOrnamentUV(cloned, boxUvTile);
+    projectOrnamentUV(cloned, boxUvTile);
     parts.push(cloned.index ? cloned : indexExact(cloned));
   });
 
@@ -382,8 +391,9 @@ export function createSculptedAssetSwapper(
         loaded = await Promise.all([...unique.entries()].map(async ([key, { asset, palette, withPatina }]) => {
           try {
             const group = await loadAsset(asset, nextTier);
+            if (palette) leafCards ??= await import('./sculptedLeafCards');
             const geo = palette
-              ? extractFoliageGeometry(group, palette)
+              ? leafCards!.extractLeafCards(group, palette) ?? extractFoliageGeometry(group, palette)
               : extractOrnamentGeometry(group, 1.2, ornamentScale, withPatina);
             return [key, asset, geo] as const;
           } catch {

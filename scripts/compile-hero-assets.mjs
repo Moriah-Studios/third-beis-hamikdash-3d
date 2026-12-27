@@ -48,36 +48,54 @@ const ASSET_TIER_SIMPLIFY = {
     hd: { ratio: 0.24, error: 0.02 },
     lite: { ratio: 0.14, error: 0.03 },
   },
-  judean_olive_gnarled_sculpt: {
-    hd: { ratio: 0.35, error: 0.015 },
-    lite: { ratio: 0.22, error: 0.025 },
-  },
   judean_maquis_scrub_sculpt: {
     hd: { ratio: 0.45, error: 0.018 },
     lite: { ratio: 0.28, error: 0.028 },
   },
-  judean_olive_sculpt: {
-    hd: { ratio: 0.65, error: 0.015 },
-    lite: { ratio: 0.45, error: 0.025 },
-  },
-  judean_cypress_sculpt: {
-    hd: { ratio: 0.68, error: 0.015 },
-    lite: { ratio: 0.45, error: 0.025 },
-  },
   headwear_mitznefes_sculpt: {
     lite: { ratio: 0.48, error: 0.008 },
   },
+  // Plants, ornaments and street props (scripts/baku/author-hero-botanicals-props.mjs). The masters keep the budget of hd. A leaf card has
+  // four corners and nothing to simplify, so in lite `omit` leaves out the meshes whose names end so, and `solid` gives the share of
+  // the triangles that each other mesh keeps, by the end of its name, and by the place in the picture where it is a function. A mesh
+  // that is not named keeps its triangles. `hold` names the places that must stay where they are, by the end of a mesh name: where one
+  // thing stands on another, or hangs from it.
+  judean_olive_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: { bark: 0.72 } },
+  },
+  judean_olive_gnarled_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: { bark: 0.6 } },
+  },
+  judean_cypress_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: {} },
+  },
+  judean_date_palm_sculpt: {
+    hd: { solid: {} },
+    lite: { omit: 'canopy_more', solid: { bark: 0.8 } },
+  },
   temple_palm_relief_sculpt: {
-    hd: { ratio: 0.55, error: 0.012 },
-    lite: { ratio: 0.24, error: 0.025 },
+    hd: { solid: {} },
+    // The strand of each bunch; and of each date the end that lies in it, the tip, and the ring round the middle.
+    lite: { solid: { stem: 0.5, fronds: 0.5, tzitzim: 0.45, dates: 0.43 }, hold: { dates: (place, [u, v]) => u < 0.4 || v < 0.01 || v > 0.24 || Math.abs(v - 0.125) < 0.01 } },
   },
   temple_golden_vine_cluster_sculpt: {
-    hd: { ratio: 0.72, error: 0.010 },
-    lite: { ratio: 0.45, error: 0.018 },
+    hd: { solid: {} },
+    lite: { solid: { cluster: 0.64, leaves: 0.6, tendrils: 0.6 } },
   },
   ritual_arba_minim_sculpt: {
-    hd: { ratio: 0.70, error: 0.010 },
-    lite: { ratio: 0.36, error: 0.018 },
+    hd: { solid: {} },
+    lite: { solid: { lulav: 0.75, koishiklech: 0.6, aravah_leaves: 0.7, stems: 0.7, esrog: 0.75, pitom: 0.6 } },
+  },
+  street_pilgrimage_props_sculpt: {
+    hd: { solid: {} },
+    // The low stone, with the light that is baked into its corners, and the feet of the jars and baskets on it; the line where the bed of
+    // fruit meets the inner side of a basket; and the lower edge and the rim of each basket (v 0.925 and 0.854), so that its wall stays
+    // round and outside the fruit. The middle of its underside (v 0.996) lies on the stone, and may go.
+    // Most triangles stay on the outlines of the jars, and few on the fruit.
+    lite: { solid: { baskets: ([u, v]) => (u < 0.6 ? 0.44 : v < 0.7 ? 0.45 : 0.4) }, hold: { baskets: ([, y], [u, v]) => (u > 0.25 && u < 0.6 && v > 0.85 ? v < 0.98 && Math.abs(v - 0.8895) > 0.01 : y < 0.095) || Math.abs(v - 0.8824) < 5e-4 || (u > 0.6 && Math.abs(v - 0.9822) < 4e-4) } },
   },
   korban_lamb_sculpt: {
     lite: { ratio: 0.48, error: 0.012 },
@@ -124,7 +142,11 @@ const ASSET_TIER_SIMPLIFY = {
 const RIGGED_ANIMAL_TEXTURES = { lite: { colour: 92, normal: 94 }, hd: { colour: 90, normal: 88 } };
 /** The rigged people have the same difficulty: thread, hair and folds fill their maps. Their budgets are 1.45 MB for hd and 320 KB for lite. */
 const RIGGED_HUMAN_TEXTURES = { lite: { colour: 91, normal: 92 }, hd: { colour: 89, normal: 86 } };
+/** Bark, leaves, beaten gold and stone fill their maps with fine detail as well. A lite tree has 160 to 200 KB for everything. */
+const PLANT_AND_PROP_TEXTURES = { lite: { colour: 80, normal: 78 }, hd: { colour: 90, normal: 88 } };
 const ASSET_TEXTURE_QUALITY = Object.fromEntries([
+  ...['judean_olive_sculpt', 'judean_olive_gnarled_sculpt', 'judean_cypress_sculpt', 'judean_date_palm_sculpt', 'temple_golden_vine_cluster_sculpt',
+    'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt', 'street_pilgrimage_props_sculpt'].map((name) => [name, PLANT_AND_PROP_TEXTURES]),
   ...['korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt'].map((name) => [name, RIGGED_ANIMAL_TEXTURES]),
   ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
   // The eight garments need seven sets of maps, so each map gets a little less.
@@ -353,6 +375,129 @@ async function createCompiler({ ratio, error }) {
     }
   };
 
+  /**
+   * Simplifies plants and props without a skeleton: `solid` maps the end of a mesh name to the share of its triangles that stays, and
+   * `omit` is the end of the names that this tier leaves out. The places in the texture count too, so that a picture does not slide.
+   * Where that leaves a triangle that shows its back, or one that is a mere line in the picture, the corners round it are held as well.
+   * It is done with little and with much weight on the light and on the picture, and the version with the fewest triangles stays.
+   */
+  const simplifySolids = (doc, { omit, solid, hold = {} }) => {
+    const root = doc.getRoot();
+    for (const mesh of root.listMeshes()) {
+      if (!omit || !mesh.getName().endsWith(omit)) continue;
+      for (const node of root.listNodes()) if (node.getMesh() === mesh) node.dispose();
+      mesh.dispose();
+    }
+    for (const mesh of root.listMeshes()) {
+      const [share, holds] = [solid, hold].map((by) => Object.entries(by).find(([end]) => mesh.getName().endsWith(end))?.[1]);
+      if (!share) continue;
+      for (const prim of mesh.listPrimitives()) {
+        const [index, position, normal, uv] = [prim.getIndices(), ...['POSITION', 'NORMAL', 'TEXCOORD_0'].map((name) => prim.getAttribute(name))];
+        if (prim.getMode() !== 4 || !index || !normal || !uv) throw new Error(`${mesh.getName()} has no index, normals or places in a texture`);
+        const count = position.getCount(), places = new Float32Array(count * 3), values = new Float32Array(count * 5), held = new Uint8Array(count);
+        for (let i = 0; i < count; i++) {
+          const [place, spot] = [position.getElement(i, []), uv.getElement(i, [])];
+          places.set(place, i * 3);
+          values.set(normal.getElement(i, []), i * 5);
+          values.set(spot, i * 5 + 3);
+          held[i] = Number(Boolean(holds?.(place, spot)));
+        }
+        // One list of triangles for each share.
+        const lists = new Map();
+        const all = index.getArray();
+        for (let t = 0; t < all.length; t += 3) {
+          const own = typeof share === 'function' ? share(uv.getElement(all[t], [])) : share;
+          if (!lists.has(own)) lists.set(own, []);
+          lists.get(own).push(all[t], all[t + 1], all[t + 2]);
+        }
+        const simpler = [...lists].flatMap(([own, list]) => simplerList(mesh.getName(), new Uint32Array(list), places, values, held, own));
+        prim.setIndices(index.clone().setArray(all.constructor.from(simpler)));
+        ownCorners(prim);
+        if (cornersOf(prim).some(({ ahead }) => !(ahead > 0))) throw new Error(`${mesh.getName()}: a corner points behind its own triangle`);
+        compactPrimitive(prim);
+        if (!index.listParents().some((parent) => parent.propertyType === 'Primitive')) index.dispose();
+      }
+    }
+  };
+
+  /** Each corner of each triangle: its place in the index, its normal, the normal of the face, and how far the one looks along the other. */
+  function cornersOf(prim) {
+    const index = prim.getIndices().getArray(), position = prim.getAttribute('POSITION'), normal = prim.getAttribute('NORMAL'), found = [];
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => position.getElement(index[t + k], []));
+      const [u, v] = [b, c].map((p) => p.map((x, k) => x - a[k]));
+      const cross = [0, 1, 2].map((k) => u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3]), size = Math.hypot(...cross), face = cross.map((x) => x / size);
+      for (let k = 0; k < 3; k++) {
+        const own = normal.getElement(index[t + k], []);
+        found.push({ at: t + k, own, face, ahead: own.reduce((sum, x, i) => sum + x * face[i], 0) });
+      }
+    }
+    return found;
+  }
+
+  /**
+   * With fewer triangles, a corner that several of them share can point behind one of them. That triangle gets a corner of its own
+   * there, like the others in all but its normal, which turns to the face until it is in front of it. The number of triangles stays.
+   */
+  function ownCorners(prim) {
+    const index = prim.getIndices(), list = [...index.getArray()], count = prim.getAttribute('POSITION').getCount(), copied = [], turned = [];
+    for (const { at, own, face, ahead } of cornersOf(prim)) {
+      if (ahead >= 0.1) continue;
+      const next = own.map((x, i) => x + face[i] * (0.2 - ahead)), long = Math.hypot(...next);
+      turned.push(next.map((x) => x / long));
+      copied.push(list[at]);
+      list[at] = count + copied.length - 1;
+    }
+    if (!copied.length) return;
+    for (const name of prim.listSemantics()) {
+      const old = prim.getAttribute(name), size = old.getElementSize(), more = new (old.getArray().constructor)((count + copied.length) * size);
+      more.set(old.getArray());
+      const wider = old.clone().setArray(more);
+      copied.forEach((from, i) => wider.setElement(count + i, name === 'NORMAL' ? turned[i] : old.getElement(from, [])));
+      prim.setAttribute(name, wider);
+      if (!old.listParents().some((parent) => parent.propertyType === 'Primitive')) old.dispose();
+    }
+    index.setArray((count + copied.length > 65535 ? Uint32Array : Uint16Array).from(list));
+  }
+
+  /** `whole` with about `share` of its triangles. The `held` corners stay. */
+  function simplerList(name, whole, places, values, held, share) {
+    let best = null;
+    for (const [turn, slide] of [[0.02, 0.05], [0.3, 0.3], [0.1, 0.1], [0.3, 0.05]]) {
+      const fixed = held.slice();
+      for (let round = 0; round < 60; round++) {
+        const [next] = MeshoptSimplifier.simplifyWithAttributes(whole, places, 3, values, 5, [turn, turn, turn, slide, slide], fixed, Math.floor((whole.length / 3) * share) * 3, 0.2);
+        const wrong = flaws(next, places, values);
+        if (!wrong.length) {
+          if (!best || next.length < best.length) best = next;
+          break;
+        }
+        // Leave the master as it is at these places, and where that is not enough, round them as well.
+        const again = new Set(wrong.filter((corners) => corners.every((i) => fixed[i])).flat());
+        for (const i of wrong.flat()) fixed[i] = 1;
+        for (let t = 0; again.size && t < whole.length; t += 3) if ([0, 1, 2].some((k) => again.has(whole[t + k]))) for (let k = 0; k < 3; k++) fixed[whole[t + k]] = 1;
+      }
+    }
+    if (!best) throw new Error(`${name}: some triangles show their back or have no area in the picture`);
+    return [...best];
+  }
+
+  /** The triangles that show their back to their own normals, or are a mere line in the picture. `values`: normal, then place in the picture. */
+  function flaws(index, places, values) {
+    const found = [];
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = index.subarray(t, t + 3);
+      const edge = (to, k) => places[to * 3 + k] - places[a * 3 + k], across = (to, k) => values[to * 5 + 3 + k] - values[a * 5 + 3 + k];
+      let front = 0;
+      for (let k = 0; k < 3; k++) {
+        const [i, j] = [(k + 1) % 3, (k + 2) % 3];
+        front += (edge(b, i) * edge(c, j) - edge(b, j) * edge(c, i)) * (values[a * 5 + k] + values[b * 5 + k] + values[c * 5 + k]);
+      }
+      if (front <= 0 || Math.abs(across(b, 0) * across(c, 1) - across(b, 1) * across(c, 0)) < 1e-7) found.push([a, b, c]);
+    }
+    return found;
+  }
+
   /** Textures for the web: WebP, with exact normals. */
   const webTextures = (resize, own) => [
     textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /^(?!normalTexture$).+$/, resize, quality: own?.colour ?? 88, effort: 60 }),
@@ -400,7 +545,7 @@ async function createCompiler({ ratio, error }) {
       const resize = [maxTextureSize, maxTextureSize];
       // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
       const isHumanLite = tier === 'lite' && !override && /^human_(?:head_)?.*_sculpt$/.test(assetName);
-      const applySimplify = !isHumanLite && !override?.parts && (Boolean(override) || (reduce && before >= 1500));
+      const applySimplify = !isHumanLite && !override?.parts && !override?.solid && (Boolean(override) || (reduce && before >= 1500));
       const targetRatio = override?.ratio ?? ratio;
       const targetError = override?.error ?? error;
       // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
@@ -413,6 +558,9 @@ async function createCompiler({ ratio, error }) {
         await document.transform(clean());
       } else if (override?.parts) {
         simplifyParts(document, override.parts);
+        await document.transform(clean());
+      } else if (override?.solid) {
+        simplifySolids(document, override);
         await document.transform(clean());
       }
       await document.transform(
