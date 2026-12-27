@@ -48,6 +48,8 @@ export interface HumanGaitOptions {
   readonly ground?: HumanGround;
   /** From `measureSoles`, when many clones share one model. */
   readonly soles?: HumanSoles;
+  /** From `measureHang`, when many clones share one model. */
+  readonly hang?: number;
 }
 
 export interface HumanGait {
@@ -85,6 +87,9 @@ const PITCH_STEPS = 96;
 /** From the wrist to the middle of the palm: along the fingers, and out of the palm. Metres of a man of 1.75 m. */
 const PALM_ALONG = 0.078;
 const PALM_OUT = 0.017;
+/** How far a hanging arm leans out from the shoulder at the least, in radians, and how much farther out than the wrist the garment beside it may go, in metres: the hand lies that far out. */
+const HANG = 0.015;
+const BESIDE_HAND = 0.016;
 /** An arm never locks, and a knee never locks. */
 const STRETCH = 0.9985;
 /** Half of the distance over which a foot measures the slope across it, and how far its heel and its ball are from the ankle. */
@@ -292,6 +297,36 @@ export function measureSoles(root: THREE.Object3D): HumanSoles | null {
   return left && right ? { left, right } : null;
 }
 
+const ARM_BONE = /^(?:shoulder|upperArm|forearm|hand)L/;
+/** How far the arms lean out from the shoulders, in radians, so that the hands hang beside the garment and not in it. Call it on a model at rest. */
+export function measureHang(root: THREE.Object3D): number {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert();
+  const placeOf = (name: string): THREE.Vector3 | null => {
+    const bone = root.getObjectByName(name);
+    return bone ? new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toRoot) : null;
+  };
+  const [shoulder, hand] = [placeOf('upperArmL'), placeOf('handL')];
+  let most = HANG;
+  if (!shoulder || !hand) return most;
+  const toSculpt = new THREE.Matrix4();
+  const vertex = new THREE.Vector3();
+  root.traverse((mesh) => {
+    if (!(mesh instanceof THREE.SkinnedMesh) || !/cloth|meil|trim/i.test(mesh.name)) return;
+    const { skinIndex, skinWeight, position } = mesh.geometry.attributes;
+    toSculpt.multiplyMatrices(toRoot, mesh.matrixWorld);
+    for (let i = 0; i < position!.count; i++) {
+      mesh.getVertexPosition(i, vertex).applyMatrix4(toSculpt);
+      // Beside the hand, from the wrist to a hand's breadth below the fingers.
+      if (vertex.x < 0 || vertex.y > hand.y || vertex.y < hand.y - 0.28 || Math.abs(vertex.z - shoulder.z - 0.05) > 0.12) continue;
+      let ofArm = false;
+      for (let k = 0; k < 4; k++) if (skinWeight!.getComponent(i, k) > 0 && ARM_BONE.test(mesh.skeleton.bones[skinIndex!.getComponent(i, k)]?.name ?? '')) ofArm = true;
+      if (!ofArm) most = Math.max(most, Math.atan2(vertex.x - BESIDE_HAND - shoulder.x, shoulder.y - vertex.y));
+    }
+  });
+  return Math.min(most, 0.2);
+}
+
 const NO_ROLL: SoleRoll = { up: new Float64Array(PITCH_STEPS + 1), forward: new Float64Array(PITCH_STEPS + 1), touch: new Float64Array(0) };
 const rolled = (table: Float64Array, pitch: number): number => {
   const n = clamp((pitch - PITCH_FROM) / (PITCH_TO - PITCH_FROM), 0, 1) * PITCH_STEPS;
@@ -341,6 +376,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
     };
   };
   const soles = options.soles ?? measureSoles(root);
+  const hangsOut = options.hang ?? measureHang(root);
   const tall = head.at.y / 1.552;
   const arms: Arm[] = [];
   const legs: Leg[] = [];
@@ -516,7 +552,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
     const swing = walk * 0.3 * wave(cycle + (side > 0 ? 0.21 : 0.71));
     const idle = 0.012 * wave(t * 0.13 + side * 0.2);
     const elbow = 0.1 + walk * (0.16 + 0.14 * Math.max(0, -swing / 0.3)) + bow * 0.12;
-    hang.setFromAxisAngle(Y, turnY).multiply(q1.setFromAxisAngle(Z, side * (0.015 + 0.02 * walk)));
+    hang.setFromAxisAngle(Y, turnY).multiply(q1.setFromAxisAngle(Z, side * (hangsOut + 0.02 * walk)));
     upperTurn.copy(hang).multiply(q1.setFromAxisAngle(X, swing + idle + 0.05));
     lowerTurn.copy(upperTurn).multiply(q1.setFromAxisAngle(X, -elbow));
     if (arm.hold === 0) {

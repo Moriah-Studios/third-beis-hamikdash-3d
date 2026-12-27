@@ -705,9 +705,10 @@ function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, ton
 
 /**
  * The left sleeve, from inside its cuff to inside the shoulder. `tied` gathers a wide sleeve round the wrist, so that no arm is seen in it.
+ * `closed`: the cloth goes on inward from the edge of the cuff and into the hand itself, all round, so that nobody sees into the sleeve.
  * `cap` makes the top wider: where no mantle lies over the shoulder, the sleeve comes out of the robe near the neck, at a flat angle, and leaves no step.
  */
-function sleeve({ tied = 0, cap = 0, name = 'sleeve', material = 'cloth', tone = LINEN, wide = 0, cuff = 0.012, trim = null, rows = 15, cols = 14, zoom = 0.95, seed = 2, thick = 0, under = 0.55 }) {
+function sleeve({ tied = 0, closed = false, cap = 0, name = 'sleeve', material = 'cloth', tone = LINEN, wide = 0, cuff = 0.012, trim = null, rows = 15, cols = 14, zoom = 0.95, seed = 2, thick = 0, under = 0.55 }) {
   const J = JOINT;
   const W = lerp3(J.hand, J.forearm, -cuff / 0.265);
   const path0 = [W, lerp3(J.hand, J.forearm, 0.5), lerp3(J.forearm, J.hand, 0.16), lerp3(J.forearm, J.upperArm, 0.14), lerp3(J.forearm, J.upperArm, 0.55), [0.1905, 1.285, -0.008], [0.1795, 1.331, -0.009], [0.162, 1.359, -0.01], [0.134, 1.377, -0.011], [0.088, 1.384, -0.012]];
@@ -723,7 +724,7 @@ function sleeve({ tied = 0, cap = 0, name = 'sleeve', material = 'cloth', tone =
     name, material, zoom, twin: true, fold: lap, cols: cols1, rows: [0, lap, ...steps(rows - 1).map((r) => lap + (1 - lap) * r).slice(1)],
     at: (s, t, fine, o) => {
       const inner = clip(1 - t / lap);
-      const e = clip((t - lap) / (1 - lap)) * long + inner * 0.05;
+      const e = clip((t - lap) / (1 - lap)) * long + inner * (closed ? 0.009 : 0.05);
       for (let k = 0; k < 3; k++) { c[k] = axis[k](e); d[k] = axis[k](min(long, e + 0.012)) - axis[k](max(0, e - 0.012)); }
       const T = unit(d);
       const x = unit([-T[0] * T[2], -T[1] * T[2], 1 - T[2] * T[2]]);
@@ -743,15 +744,16 @@ function sleeve({ tied = 0, cap = 0, name = 'sleeve', material = 'cloth', tone =
       r -= tied * (wide + 0.0035 + 0.0025 * (0.5 - 0.5 * cos(a * 11))) * (1 - ramp(e, 0.004, 0.075));
       // Room for the broad front of the wrist, where the thumb begins.
       r += 0.0065 * max(0, front) * (1 - ramp(e, 0.03, 0.12));
-      r -= inner * 0.006 * ramp(inner, 0, 0.2);
+      r = closed ? mix(r, 0.004, inner) : r - inner * 0.006 * ramp(inner, 0, 0.2);
       for (let k = 0; k < 3; k++) o[k] = c[k] + (x[k] * front + y[k] * sin(a)) * r;
       o[2] -= sag; o[5] = e; o[7] = inner;
     },
-    paint: (o, s, t, k) => { cloth(k, tone, o, o[8]); if (trim) trim(o, k); if (o[7] > 0) for (let i = 0; i < 3; i++) k[i] *= 1 - 0.6 * ramp(o[7], 0, 0.35); },
+    paint: (o, s, t, k) => { cloth(k, tone, o, o[8]); if (trim) trim(o, k); if (o[7] > 0) for (let i = 0; i < 3; i++) k[i] *= 1 - (closed ? 0.4 : 0.6) * ramp(o[7], 0, 0.35); },
     bones: (o, w) => {
       const e = o[5];
       const up = ramp(e, elbow - 0.05, elbow + 0.05), over = ramp(e, joint - 0.075, joint + 0.05);
-      const palm = 0.22 * (1 - ramp(e, 0.0, 0.045));
+      // The inner edge of a closed cuff lies inside the hand and goes with it.
+      const palm = closed && o[7] > 0 ? mix(0.22, 1, o[7]) : 0.22 * (1 - ramp(e, 0.0, 0.045));
       // Where the sleeve goes under the robe it moves exactly as the robe does (`under`), so its end never shows.
       drape(o, w, { sleeves: under });
       for (const n in w) w[n] *= over;
@@ -822,8 +824,8 @@ function hanging({ name, over, x, wide, from, to, pattern, out = 0.007, rows = 1
 }
 
 /** A small closed body, for a knot or a stone. */
-function pebble({ name, material = 'trim', centre, radii, turn = 0, paint, relief = null, bones, twin = false, cols = 7, rows = 5, zoom = 1, axes = null }) {
-  const [X, Y, Z] = axes ?? [[cos(turn), 0, -sin(turn)], [0, 1, 0], [sin(turn), 0, cos(turn)]];
+function pebble({ name, material = 'trim', centre, radii, turn = 0, paint, relief = null, bones, twin = false, cols = 7, rows = 5, zoom = 1 }) {
+  const [X, Y, Z] = [[cos(turn), 0, -sin(turn)], [0, 1, 0], [sin(turn), 0, cos(turn)]];
   return {
     name, material, zoom, twin, cols: steps(cols), rows: steps(rows), paint, bones,
     at: (s, t, fine, o) => {
@@ -974,11 +976,32 @@ const efodWeave = (c, along, across) => {
 };
 /** Block letters as strokes, in a box of height 1. The reader sees x to the right. */
 const LETTER = {
-  ק: [0.72, [[0, 1], [0.68, 1], [0.68, 0.5], [0.42, 0.14]], [[0.07, 0.66], [0.07, -0.34]]],
+  א: [0.84, [[0.05, 1], [0.79, 0]], [[0.78, 1], [0.74, 0.68], [0.5, 0.5]], [[0.33, 0.62], [0.06, 0.36], [0.06, 0]]],
+  ב: [0.82, [[0.04, 1], [0.62, 1], [0.62, 0.03]], [[0, 0.03], [0.82, 0.03]]],
+  ג: [0.5, [[0.08, 1], [0.38, 1], [0.38, 0.36], [0.48, 0]], [[0.38, 0.32], [0.02, 0]]],
+  ו: [0.28, [[0.02, 1], [0.22, 1], [0.22, 0]]],
+  ז: [0.42, [[0, 1], [0.42, 1]], [[0.21, 1], [0.24, 0.5], [0.2, 0]]],
+  ח: [0.72, [[0.06, 0], [0.06, 1], [0.66, 1], [0.66, 0]]],
+  ט: [0.8, [[0.06, 1], [0.06, 0.03], [0.68, 0.03], [0.74, 0.36], [0.74, 0.86], [0.56, 1], [0.38, 0.8]]],
+  י: [0.26, [[0.02, 1], [0.2, 1], [0.2, 0.56]]],
+  כ: [0.7, [[0.02, 1], [0.54, 1], [0.64, 0.8], [0.64, 0.22], [0.54, 0.03], [0, 0.03]]],
+  ם: [0.78, [[0, 1], [0.72, 1], [0.72, 0.03], [0.08, 0.03], [0.08, 1]]],
+  מ: [0.86, [[0.02, 1], [0.2, 0.7], [0.05, 0]], [[0.2, 0.7], [0.42, 1], [0.68, 0.96], [0.78, 0.6], [0.78, 0.03], [0.42, 0.03]]],
+  ן: [0.28, [[0.02, 1], [0.22, 1], [0.22, -0.3]]],
+  נ: [0.5, [[0.14, 1], [0.42, 1], [0.42, 0.03], [0, 0.03]]],
+  ס: [0.8, [[0, 1], [0.7, 1], [0.74, 0.5], [0.58, 0.12], [0.4, 0.03], [0.22, 0.12], [0.08, 0.5], [0.08, 1]]],
+  ע: [0.78, [[0.72, 1], [0.69, 0.52], [0.48, 0.16], [0, -0.06]], [[0.1, 1], [0.14, 0.6], [0.45, 0.18]]],
+  ף: [0.72, [[0.36, 0.52], [0.08, 0.56], [0.08, 1], [0.66, 1], [0.66, -0.3]]],
+  פ: [0.76, [[0.36, 0.52], [0.08, 0.56], [0.08, 1], [0.64, 1], [0.7, 0.8], [0.7, 0.2], [0.62, 0.03], [0, 0.03]]],
+  צ: [0.78, [[0.06, 1], [0.12, 0.74], [0.7, 0.03], [0, 0.03]], [[0.7, 1], [0.66, 0.68], [0.4, 0.44]]],
+  ר: [0.64, [[0, 1], [0.52, 1], [0.58, 0.86], [0.58, 0]]],
+  ת: [0.8, [[0.04, 1], [0.72, 1], [0.72, 0]], [[0.2, 1], [0.2, 0.08], [0, 0.03]]],
+  ' ': [0.4],
+  ק: [0.72, [[0, 1], [0.68, 1], [0.68, 0.5], [0.42, 0.14]], [[0.07, 0.5], [0.07, -0.28]]],
   ד: [0.74, [[0, 1], [0.76, 1]], [[0.6, 1], [0.6, 0]]],
   ש: [0.94, [[0.92, 1], [0.86, 0.42], [0.5, 0.03], [0.14, 0.06], [0.04, 1]], [[0.48, 1], [0.44, 0.62], [0.12, 0.4]]],
-  ל: [0.68, [[0.06, 1.42], [0.06, 1], [0.66, 1], [0.64, 0.6], [0.26, 0]]],
-  ה: [0.72, [[0, 1], [0.7, 1], [0.7, 0]], [[0.08, 0.64], [0.08, 0]]],
+  ל: [0.68, [[0.06, 1.3], [0.06, 1], [0.66, 1], [0.64, 0.6], [0.26, 0]]],
+  ה: [0.72, [[0, 1], [0.7, 1], [0.7, 0]], [[0.08, 0.46], [0.08, 0]]],
   '׳': [0.2, [[0.16, 1.02], [0.04, 0.7]]],
 };
 /** How deep a place lies inside the strokes of a line of text: above 0 within a letter. The line is centred on x = 0 and reads from right to left. */
@@ -995,31 +1018,88 @@ function script(text, tall, gap = 0.26) {
   }
   return (px, py) => {
     const [u, v] = [px / tall, py / tall];
+    if (v < -0.6 || v > 1.7) return -tall;
     let d = 9;
     for (const [ax, ay, bx, by] of lines) { const [ex, ey] = [bx - ax, by - ay]; const t = clip(((u - ax) * ex + (v - ay) * ey) / (ex * ex + ey * ey)); d = min(d, max(abs(u - ax - ex * t), abs(v - ay - ey * t) * 0.8)); }
     return (0.105 - d) * tall;
   };
 }
+const wideOf = (text, gap = 0.26) => [...text].reduce((sum, l) => sum + LETTER[l][0] + gap, -gap);
+/**
+ * Lines of text in the middle of a field that is `wide` and `high`. The first line is above. A line is `tall` at most, and smaller where the
+ * field is too narrow for it.
+ */
+function inscription(lines, wide, high, gap = 0.24) {
+  const rows = lines.map(([text, tall]) => [text, min(tall, wide / wideOf(text, gap))]);
+  const space = lines.length > 1 ? min(0.8 * max(...rows.map((r) => r[1])), (high - rows.reduce((s, r) => s + r[1], 0)) / (rows.length - 1)) : 0;
+  let top = (rows.reduce((s, r) => s + r[1], 0) + space * (rows.length - 1)) / 2;
+  const made = rows.map(([text, tall]) => { top -= tall; const line = [script(text, tall, gap), top]; top -= space; return line; });
+  return (x, y) => made.reduce((d, [line, at]) => max(d, line(x, y - at)), -1);
+}
+/**
+ * The names on the stones of the Choshen in the order of birth (Klei HaMikdash 9:7): Avraham, Yitzchak and Yaakov above Reuven, and the tribes of
+ * Kah below Binyamin, so that no letter is missing. The first stone is at the right hand of the reader.
+ */
+const ON_CHOSHEN = [['אברהם יצחק', 'ויעקב', 'ראובן'], ['שמעון'], ['לוי'], ['יהודה'], ['דן'], ['נפתלי'], ['גד'], ['אשר'], ['יששכר'], ['זבולן'], ['יוסף'], ['בנימין', 'שבטי יה']];
+/** Six names on each shoulder, twenty-five letters on each stone (Shemos 28:9-10, Sotah 36a-b, Klei HaMikdash 9:9): Reuven on the right and Shimon on the left. */
+const ON_SHOHAM = { R: ['ראובן', 'לוי', 'יששכר', 'נפתלי', 'גד', 'יהוסף'], L: ['שמעון', 'יהודה', 'זבולן', 'דן', 'אשר', 'בנימן'] };
+/** What a cut into a stone looks like: pale in a dark stone, dark in a pale one. */
+const cutInto = (c, tone, k) => {
+  const pale = 0.2126 * tone[0] + 0.7152 * tone[1] + 0.0722 * tone[2] < 0.2;
+  for (let j = 0; j < 3; j++) c[j] = mix(c[j], (pale ? [0.86, 0.8, 0.66] : [0.035, 0.026, 0.02])[j], k * 0.94);
+  c[3] = mix(c[3], 0.58, k);
+};
 /** Colours of the twelve stones in the order of Shemos 28:17-20. */
 const STONES = [[0.62, 0.012, 0.03], [0.42, 0.56, 0.03], [0.01, 0.34, 0.1], [0.23, 0.006, 0.02], [0.012, 0.05, 0.52], [0.78, 0.82, 0.86], [0.8, 0.27, 0.015], [0.36, 0.25, 0.16], [0.24, 0.035, 0.45], [0.1, 0.5, 0.58], [0.05, 0.045, 0.05], [0.13, 0.2, 0.07]];
 
+/**
+ * A stone with a flat table and a slanted edge all round, and with `words` cut into the table. `put` seats a place of the stone, `h` above its bed.
+ */
+function cutStone({ name, half, words, zoom, tone, bones, put, high, depth, veins = null }) {
+  return {
+    name, material: 'gems', zoom, cols: [0, 0.12, 0.88, 1], rows: [0, 0.14, 0.86, 1], bones,
+    at: (s, t, fine, o) => {
+      const [u, v] = [s * 2 - 1, t * 2 - 1];
+      const x = u * sqrt(1 - 0.16 * v * v) * half[0], y = v * sqrt(1 - 0.16 * u * u) * half[1];
+      const rim = min(clip((1 - abs(u)) / 0.24), clip((1 - abs(v)) / 0.28));
+      const cut = fine ? ramp(words(x, y), -0.00016, 0.00022) : 0;
+      const p = put(x, y, high * (fine ? min(1, rim * 1.06) : rim) - depth * cut);
+      for (let i = 0; i < 3; i++) o[i] = p[i];
+      o[3] = cut; o[4] = x / half[0]; o[5] = y / half[1]; o[6] = rim;
+    },
+    paint: (o, s, t, c) => {
+      // Light goes into a clear stone and comes out at the far side: darker above, brighter below. The table is even, so that the names are clear.
+      const edge = 1 - ramp(o[6], 0.7, 1);
+      const deep = 0.82 + (0.3 * ramp(-o[5], -0.6, 0.9) + 0.2 * edge) + 0.3 * (cloud(o[0] * 160, o[1] * 160, o[2] * 160) - 0.5);
+      for (let j = 0; j < 3; j++) c[j] = min(0.92, tone[j] * deep * (veins ? veins(o) : 1) + 0.004);
+      c[3] = 0.2; c[4] = 0;
+      if (o[3] > 0) cutInto(c, tone, o[3]);
+    },
+  };
+}
+
 function vestments(under, face) {
-  const chest = (o, w) => { const k = ramp(o[1], 1.08, 1.2); w.chest = k; w.spine = 1 - k; };
+  // As the cloth under it does in front (`drape`).
+  const chest = (o, w) => { const k = ramp(o[1], 1.1, 1.24); w.chest = k; w.spine = 1 - k; };
   // It hangs wider below the hands, where the Kesones moves under it with each step.
   const meilForm = loft(wider(BELTED, 0.014).map((r) => { const by = 0.012 * ramp(-r[1], -0.72, -0.42); return [...r.slice(0, 3), r[3] + by, r[4] + by, r[5] + by, r[6]]; }), 0.405);
   const { folds } = under;
   const slit = (turn, y) => y < 1.24 && abs(abs(turn) - PI / 2) < 0.07;
+  /** Where the Efod starts at each side of the front, and its panel at each side of the back. Its hem, its top and the top of the panel. */
+  const FRONT = 0.92, PANEL = PI - 0.82, HEM = 0.52, WAIST = 1.12, NECK = 1.345;
+  // What the Efod hides of the Me'il is left out, but for a hand's breadth along the edges of the Efod.
+  const underEfod = (turn, y) => (turn > FRONT + 0.24 && y > HEM + 0.09 && y < 1.095) || (turn > PANEL + 0.24 && y >= 1.095 && y < NECK - 0.07);
   const gap = [0.25 - 0.07 / TAU, 0.25 + 0.07 / TAU, 0.75 - 0.07 / TAU, 0.75 + 0.07 / TAU];
   const cols = [...new Set([...steps(44).filter((s) => gap.every((g) => abs(s - g) > 0.009)), ...gap])].sort((a, b) => a - b);
   const meil = robe({
     name: 'meil', material: 'meil', form: meilForm, folds, belt: 1.1, tone: TECHEILES, cols, rows: 18, seed: 2, sleeves: 0.35, legs: 0.74, zoom: 0.85, loose: 0.8,
-    hole: (s, t) => slit((s - 0.5) * TAU, meilForm.at((s - 0.5) * TAU, 1 - clip((t - 0.045) / 0.955), [])[1]),
+    hole: (s, t) => { const turn = (s - 0.5) * TAU, y = meilForm.at(turn, 1 - clip((t - 0.045) / 0.955), [])[1]; return slit(turn, y) || underEfod(abs(turn), y); },
     trim: (o, turn, c) => {
-      // The woven lip of the opening for the head (Shemos 28:32), the edges of the two panels and the hem.
+      // All of it is techeiles (Shemos 28:31, Klei HaMikdash 9:3). Only the weave is closer at the woven lip of the opening for the head
+      // (Shemos 28:32) and at the edges of the two panels.
       const y = o[1];
       const seam = y < 1.25 ? abs(abs(turn) - PI / 2) * 0.19 : 1;
       if (y > 1.462 - 0.012 * cos(turn) || seam < 0.026) { const k = 0.62 + 0.38 * abs(sin(y * 900 + turn * 260)); for (let i = 0; i < 3; i++) c[i] = TECHEILES[i] * k * 0.62; }
-      if (abs(y - 0.432) < 0.0035 || abs(seam - 0.03) < 0.002) { for (let i = 0; i < 3; i++) c[i] = GOLD[i] * 0.8; c[3] = 0.4; c[4] = 0.8; }
     },
   });
   const parts = [meil.patch];
@@ -1030,10 +1110,13 @@ function vestments(under, face) {
   for (let i = 0; i < 144; i++) {
     const side = floor(i / 72);
     const turn = side * PI + mix(-PI / 2 + 0.085, PI / 2 - 0.085, (i % 72 + 0.5) / 72);
-    const o = [];
-    meil.shape(turn > PI ? turn - TAU : turn, 1, false, o);
-    const r = hypot(o[0], o[2]);
-    (i % 2 ? ring : drop).push({ move: [o[0] * (1 + 0.001 / r), o[1] - (i % 2 ? 0.0085 : 0.01), o[2] * (1 + 0.001 / r)], turn: Math.atan2(o[0], o[2]) });
+    // On the straight piece of the hem between two columns, and flat along it, so that none of them turns into a fold of the hem.
+    const s = (turn > PI ? turn - TAU : turn) / TAU + 0.5;
+    const next = meil.patch.cols.findIndex((c) => c > s);
+    const [a, b] = [next - 1, next].map((k) => { const o = []; meil.shape((meil.patch.cols[k] - 0.5) * TAU, 1, false, o); return o; });
+    const o = lerp3(a, b, (s - meil.patch.cols[next - 1]) / (meil.patch.cols[next] - meil.patch.cols[next - 1]));
+    const [nx, nz] = [a[2] - b[2], b[0] - a[0]].map((x) => x / hypot(a[2] - b[2], b[0] - a[0]));
+    (i % 2 ? ring : drop).push({ move: [o[0] + nx * 0.0015, o[1] - 0.0101, o[2] + nz * 0.0015], turn: Math.atan2(nx, nz) });
   }
   const bead = (name, copies, outline, deep, paintBead) => ({
     name, material: 'trim', zoom: 3.2, cols: steps(6), rows: [0, 1], copies,
@@ -1057,16 +1140,22 @@ function vestments(under, face) {
 
   // Efod: an apron over the back and hips, open in front, with a panel up the back and two straps (Rashi on Shemos 28:6).
   const over = { form: meilForm, shape: meil.shape };
-  const sheet = (name, a, b, top, bottom, nc, nr, out) => {
+  /** The bones of the Me'il under a place of the Efod. `at` leaves that place of the Me'il in the last three numbers. */
+  const asMeil = (o, w) => drape([o[9], o[10], o[11]], w, { sleeves: 0.35, legs: 0.74 });
+  const lines = meil.patch.cols.map((s) => (s - 0.5) * TAU);
+  const levels = meil.patch.rows.slice(1).map((t) => meilForm.at(PI, 1 - clip((t - 0.045) / 0.955), [])[1]);
+  const inner = (list, a, b) => [0, ...list.map((x) => (x - a) / (b - a)).filter((k) => k > 0.012 && k < 0.988).sort((x, y) => x - y), 1];
+  const sheet = (name, a, b, top, bottom, out) => {
     const outer = {
-      name, material: 'trim', zoom: 0.95, cols: steps(nc), rows: steps(nr),
+      name, material: 'trim', zoom: 0.95, cols: inner([...lines, ...lines.map((x) => x + TAU)], a, b), rows: inner(levels, bottom, top),
       at: (s, t, fine, o) => {
         const turn = a + (b - a) * s, v = meilForm.level(mix(bottom, top, t));
         const o2 = [];
         meil.shape(turn > PI ? turn - TAU : turn, v, false, o2);
+        for (let i = 0; i < 3; i++) o[9 + i] = o2[i];
         const edge = ramp(min(s, 1 - s) * (b - a) * 0.19, 0, 0.006) * ramp(t * (top - bottom), 0, 0.006);
         const r = hypot(o2[0], o2[2]);
-        const h = out * (0.45 + 0.55 * edge) + 0.009 * ramp(-o2[1], -0.78, -0.56) + (fine ? 0.0006 * weave(turn * 0.18, o2[1], 1.2) : 0);
+        const h = out * (0.62 + 0.38 * edge) + 0.009 * ramp(-o2[1], -0.78, -0.56) + (fine ? 0.0006 * weave(turn * 0.18, o2[1], 1.2) : 0);
         for (const i of [0, 2]) o[i] = o2[i] * (1 + h / r);
         o[1] = o2[1]; o[3] = turn * 0.186; o[4] = min(min(s, 1 - s) * (b - a) * 0.186, t * (top - bottom)); o[8] = o2[8];
       },
@@ -1075,14 +1164,14 @@ function vestments(under, face) {
         if (o[4] < 0.016) { const k = o[4] < 0.004 || o[4] > 0.0125; const tone = k ? GOLD : abs(((o[3] + o[1]) / 0.012) % 1) < 0.5 ? SHANI : TECHEILES; for (let i = 0; i < 3; i++) c[i] = tone[i]; c[4] = k ? 0.9 : 0; c[3] = k ? 0.4 : 0.84; }
         const g = (1 + 0.22 * weave(o[3], o[1], 1.2)) * (1 + min(0, o[8]) * 9); for (let i = 0; i < 3; i++) c[i] *= g;
       },
-      bones: (o, w) => drape(o, w, { legs: 0.74, sleeves: 0.1 }),
+      bones: asMeil,
     };
     return outer;
   };
-  const apron = sheet('apron', 0.92, TAU - 0.92, 1.12, 0.52, 24, 9, 0.011);
+  const apron = sheet('apron', FRONT, TAU - FRONT, WAIST, HEM, 0.014);
   // Of the lining one sees only what lies along the front edges and the hem.
-  parts.push(apron, { ...lining(apron, 0.004), hole: (s, t) => s > 0.13 && s < 0.87 && t > 0.23 }, sheet('panel', PI - 0.82, PI + 0.82, 1.345, 1.1, 9, 4, 0.009));
-  parts.push(sash({ name: 'cheshev', over, y: 1.095, tall: 0.054, turns: 1, out: 0.017, thick: 0.002, cols: 40, zoom: 1.7, pattern: (c, along, across) => { efodWeave(c, along, across * 0.054); if (abs(across - 0.5) > 0.42) { for (let i = 0; i < 3; i++) c[i] = GOLD[i]; c[4] = 0.9; c[3] = 0.4; } } }));
+  parts.push(apron, { ...lining(apron, 0.004), hole: (s, t) => s > 0.13 && s < 0.87 && t > 0.23 }, sheet('panel', PANEL, TAU - PANEL, NECK, 1.1, 0.013));
+  parts.push(sash({ name: 'cheshev', over, y: 1.095, tall: 0.054, turns: 1, out: 0.019, thick: 0.002, cols: 40, zoom: 1.7, pattern: (c, along, across) => { efodWeave(c, along, across * 0.054); if (abs(across - 0.5) > 0.42) { for (let i = 0; i < 3; i++) c[i] = GOLD[i]; c[4] = 0.9; c[3] = 0.4; } } }));
   // `sash` clears the metal, so the gold thread of the Cheshev is laid on again here.
   { const band = parts.at(-1); const plain = band.paint; band.paint = (o, s, t, c) => { plain(o, s, t, c); const m = [0, 0, 0, 0, 0]; efodWeave(m, o[3] + o[5] * 0.011, o[4] * 0.054); c[4] = abs(o[4] - 0.5) > 0.42 ? 0.9 : m[4]; }; }
   const across = curve([[0, 0], ...BELTED.slice(0, 6).map((r, i) => [i + 1, r[3] + 0.012])]);
@@ -1091,23 +1180,49 @@ function vestments(under, face) {
     const v = mix(ridge(x), meilForm.level(q > 0 ? 1.372 : 1.33), abs(q));
     const wide = meilForm.at(PI / 2, v, [])[0];
     const turn = Math.asin(min(1, (x / wide)) ** (1 / 0.9));
-    return meilForm.off(q > 0 ? turn : PI - turn, v, out, o);
+    const here = q > 0 ? turn : PI - turn;
+    const own = [];
+    meil.shape(here, v, false, own);
+    meilForm.off(here, v, own[8] + out, o);
+    for (let i = 0; i < 3; i++) o[9 + i] = own[i];
+    return o;
   };
   parts.push({
     name: 'strap', material: 'trim', zoom: 1.6, twin: true, cols: [0, 0.12, 0.5, 0.88, 1], rows: steps(12),
     at: (s, t, fine, o) => { const edge = ramp(min(s, 1 - s), 0, 0.12); onStrap(0.104 + (0.5 - s) * -0.052, 1 - 2 * t, 0.003 + 0.007 * edge + (fine ? 0.0005 * weave(s * 0.05, t * 0.5, 1.3) : 0), o); o[3] = s * 0.052; o[4] = t * 0.4; },
     paint: (o, s, t, c) => { efodWeave(c, o[3] + 0.0095, o[4]); if (min(s, 1 - s) < 0.09) { for (let i = 0; i < 3; i++) c[i] = GOLD[i]; c[4] = 0.9; c[3] = 0.4; } },
-    bones: (o, w) => { drape(o, w, { sleeves: 0.25, legs: 0 }); },
+    bones: asMeil,
   });
-  // The two shoham stones in their gold settings, on the shoulders (Shemos 28:9-12).
-  const seat = onStrap(0.104, 0.12, 0.011, []);
+  // The two shoham stones, square and set in gold, on the shoulders (Shemos 28:9-12, Klei HaMikdash 9:9). They are read from in front of him.
+  const seat = onStrap(0.104, 0.12, 0.0125, []).slice(0, 3);
   const tilt = unit(sub(onStrap(0.104, 0.12, 0.03, []), onStrap(0.104, 0.12, 0, [])));
-  const forward = unit(sub(onStrap(0.104, 0.3, 0, []), onStrap(0.104, 0, 0, [])));
-  const sideways = unit(cross(forward, tilt));
-  const frame = [sideways, forward, tilt];
-  const shoulder = (o, w) => { w.chest = 0.75; w.shoulderL = 0.25; };
-  parts.push(pebble({ name: 'setting', twin: true, centre: seat, radii: [0.0205, 0.0245, 0.0062], axes: frame, cols: 8, rows: 4, zoom: 2.2, relief: (l) => 0.05 * sin(Math.atan2(l[1], l[0]) * 14), paint: (o, s, t, c) => { for (let i = 0; i < 3; i++) c[i] = GOLD[i]; c[3] = 0.32; c[4] = 1; }, bones: shoulder }));
-  parts.push(pebble({ name: 'shoham', material: 'gems', twin: true, centre: add(seat, tilt, 0.0032), radii: [0.0152, 0.019, 0.0072], axes: frame, cols: 8, rows: 4, zoom: 2.2, paint: (o, s, t, c) => { const k = 0.8 + 0.8 * cloud(o[0] * 90, o[1] * 90, o[2] * 90); for (let i = 0; i < 3; i++) c[i] = [0.045, 0.04, 0.042][i] * k; c[3] = 0.16; c[4] = 0; }, bones: shoulder }));
+  const back = unit(sub(onStrap(0.104, 0, 0, []), onStrap(0.104, 0.3, 0, [])));
+  const right = unit(cross(back, tilt)), upward = cross(tilt, right);
+  const onStrapOnly = (o, w) => { w.chest = 1; };
+  const [SX, SY] = [0.0192, 0.0212];
+  // The gold in which each of them sits: a square plate with a beaded edge.
+  parts.push({
+    name: 'setting', material: 'trim', zoom: 2, twin: true, cols: [0, 0.09, 0.91, 1], rows: [0, 0.09, 0.91, 1], bones: onStrapOnly,
+    at: (s, t, fine, o) => {
+      const [x, y] = [(s * 2 - 1) * (SX + 0.0042), (t * 2 - 1) * (SY + 0.0042)];
+      const rim = min(ramp(min(s, 1 - s), 0, 0.09), ramp(min(t, 1 - t), 0, 0.09));
+      const h = -0.0045 + 0.0088 * rim + (fine ? 0.0007 * rim * abs(sin((x + y) * 1500)) : 0);
+      for (let i = 0; i < 3; i++) o[i] = seat[i] + right[i] * x + upward[i] * y + tilt[i] * h;
+      o[3] = rim;
+    },
+    paint: (o, s, t, c) => { const k = 0.7 + 0.3 * o[3]; for (let i = 0; i < 3; i++) c[i] = GOLD[i] * k; c[3] = 0.32; c[4] = 1; },
+  });
+  const twinOf = (p, side) => (side === 'R' ? [-p[0], p[1], p[2]] : p);
+  for (const side of ['R', 'L']) {
+    const [mid, out, up] = [seat, tilt, upward].map((p) => twinOf(p, side));
+    // To the right hand of the reader on both shoulders.
+    const along = cross(up, out);
+    const words = inscription(ON_SHOHAM[side].map((name) => [name, 0.0037]), 2 * SX - 0.007, 2 * SY - 0.0058, 0.38);
+    parts.push(cutStone({
+      name: `shoham${side}`, half: [SX, SY], words, zoom: 11, tone: [0.03, 0.027, 0.029], bones: onStrapOnly, high: 0.0046, depth: 0.0005,
+      put: (x, y, h) => [0, 1, 2].map((i) => mid[i] + along[i] * x + up[i] * y + out[i] * (0.0048 + h)),
+    }));
+  }
 
   // Choshen: a square of half an amah, folded double, with four rows of three stones (Shemos 28:15-21).
   const HALF = 0.12, MID = 1.262;
@@ -1115,7 +1230,7 @@ function vestments(under, face) {
   const plate = curve(steps(12).map((t) => { const y = MID + (t - 0.5) * 2.2 * HALF; return [y, base(0, y)]; }));
   const flat = curve([[MID - HALF, plate(MID - HALF)], [MID, max(plate(MID), (plate(MID - HALF) + plate(MID + HALF)) / 2 + 0.002)], [MID + HALF, plate(MID + HALF)]]);
   const front = (x, y, out) => [x, y, flat(y) - 1.35 * x * x + out];
-  const PX = 0.066, PY = 0.0525, GX = 0.0215, GY = 0.0165;
+  const PX = 0.072, PY = 0.0545, GX = 0.0262, GY = 0.0198;
   const place = (i) => [(1 - (i % 3)) * PX, (1.5 - floor(i / 3)) * PY];
   parts.push({
     name: 'choshen', material: 'trim', zoom: 2, cols: [0, 0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1], rows: [0, 0.05, 0.25, 0.5, 0.75, 0.95, 1], bones: chest,
@@ -1126,37 +1241,28 @@ function vestments(under, face) {
       let set = 9;
       for (let i = 0; i < 12; i++) { const [cx, cy] = place(i); const d = hypot(max(0, abs(x - cx) - GX + 0.006), max(0, abs(y - cy) - GY + 0.006)) - 0.006; set = min(set, d); }
       const rim = min(HALF - abs(x), HALF - abs(y));
-      const h = fine ? 0.0022 * bump(set - 0.0018, 0.0032) + 0.0014 * bump(rim - 0.004, 0.004) + 0.0004 * weave(x, y, 1.3) + 0.0008 * bump(set - 0.0058, 0.0014) * abs(sin((x + y) * 1400)) : 0;
+      const h = fine ? 0.0022 * bump(set - 0.0014, 0.0028) + 0.0014 * bump(rim - 0.004, 0.004) + 0.0004 * weave(x, y, 1.3) + 0.0008 * bump(set - 0.0048, 0.0012) * abs(sin((x + y) * 1400)) : 0;
       const p = front(x, MID + y, h - 0.012 * down);
       for (let i = 0; i < 3; i++) o[i] = p[i];
       o[3] = set; o[4] = rim; o[5] = x; o[6] = y;
     },
     paint: (o, s, t, c) => {
       efodWeave(c, o[5] + 0.012, o[6] + 0.012);
-      const gold = o[3] < 0.0072 || o[4] < 0.0085;
+      const gold = o[3] < 0.006 || o[4] < 0.0085;
       if (gold) { const k = o[3] < -0.001 ? 0.5 : 0.92 + 0.16 * noise(o[5] * 900, o[6] * 900, 1); for (let i = 0; i < 3; i++) c[i] = GOLD[i] * k; c[3] = 0.34; c[4] = 1; }
     },
   });
   for (let i = 0; i < 12; i++) {
     const [cx, cy] = place(i);
-    const tone = STONES[i];
-    parts.push({
-      name: `stone${i}`, material: 'gems', zoom: 1.9, cols: steps(8), rows: [0, 0.45, 1], bones: chest,
-      at: (s, t, fine, o) => {
-        const a = s * TAU + PI / 8, rho = 1 - t;
-        const [u, v] = [cos(a), sin(a)];
-        const k = 1 / (abs(u) ** 5 + abs(v) ** 5) ** 0.2;
-        const facet = fine ? floor(ramp(rho, 0.35, 1) * 3) / 3 : 0;
-        const p = front(cx + u * k * rho * (GX - 0.003), MID + cy + v * k * rho * (GY - 0.003), 0.0052 * (1 - rho ** 3.2) - 0.0002 * facet);
-        for (let j = 0; j < 3; j++) o[j] = p[j]; o[3] = rho; o[4] = u; o[5] = v;
-      },
-      paint: (o, s, t, c) => {
-        // Light goes into a clear stone and comes out at the far side: darker above, brighter below.
-        const deep = 0.55 + 0.6 * ramp(-o[5] * o[3], -0.6, 0.8) + 0.5 * (cloud(o[0] * 160, o[1] * 160, i * 3) - 0.5);
-        const band = i === 7 ? 0.7 + 0.6 * abs(sin(o[1] * 900 + 3 * noise(o[0] * 90, o[1] * 90, 2))) : 1;
-        for (let j = 0; j < 3; j++) c[j] = min(0.92, tone[j] * deep * band + 0.004); c[3] = 0.13; c[4] = 0;
-      },
-    });
+    const half = [GX - 0.0028, GY - 0.0028];
+    const names = ON_CHOSHEN[i];
+    // The names of the tribes are large. What is added on the first and the last stone is smaller, so these two have more of the picture.
+    const words = inscription(names.map((name) => [name, names.length === 1 ? 0.0128 : names.length === 2 ? (name === 'בנימין' ? 0.0092 : 0.0068) : name === 'ראובן' ? 0.0078 : 0.0052]), 2 * half[0] - 0.0098, 2 * half[1] - 0.0084, names.length > 1 ? 0.36 : 0.32);
+    parts.push(cutStone({
+      name: `stone${i}`, half, words, zoom: names.length > 1 ? 10 : 5.5, tone: STONES[i], bones: chest, high: 0.0052, depth: 0.0007,
+      put: (x, y, h) => front(cx + x, MID + cy + y, h + 0.0008),
+      veins: i === 7 ? (o) => 0.88 + 0.24 * abs(sin(o[1] * 900 + 3 * noise(o[0] * 90, o[1] * 90, 2))) : null,
+    }));
   }
   const cord = (name, a, b, r, gold) => {
     const axis = unit(sub(b, a)), x = unit(cross(axis, [0, 0, 1])), y = cross(axis, x);
@@ -1194,6 +1300,33 @@ function vestments(under, face) {
     paint: (o, s, t, c) => { for (let i = 0; i < 3; i++) c[i] = TECHEILES[i] * (0.85 + 0.25 * o[3]); c[3] = 0.85; c[4] = 0; },
   });
   return parts;
+}
+
+/** The third cord of the Tzitz, from the middle of the plate over the crown of the Mitznefes to the nape (Rashi on Shemos 28:37, the reading that is chosen at first). */
+function crownCord(hat, face) {
+  const line = (p) => {
+    const o = [];
+    if (p < 0.08) { const c = [0, mix(0.062, 0.082, p / 0.08), -0.012]; const r = reach(face.flesh, c, [0, 0, 1], 0.19) + 0.003; return [0, c[1] + EYE[1], c[2] + r + EYE[2]]; }
+    const q = (p - 0.08) / 0.92;
+    const t = q < 0.5 ? mix(0.1, 1, q * 2) : mix(1, 0.075, q * 2 - 1);
+    hat.at(q < 0.5 ? 0.5 : 0, t, false, o);
+    return [0, o[1], o[2]];
+  };
+  const middle = [0, EYE[1] + 0.09, EYE[2] - 0.014];
+  return {
+    name: 'crownCord', material: 'trim', zoom: 0.9, cols: [0, 0.5, 1], rows: steps(13), bones: (o, w) => { w.head = 1; },
+    at: (s, t, fine, o) => {
+      const p = line(t), way = unit(sub(line(min(1, t + 0.02)), line(max(0, t - 0.02))));
+      let n = [0, way[2], -way[1]];
+      if (dot(n, sub(p, middle)) < 0) n = n.map((x) => -x);
+      const h = 0.001 + 0.0052 * sin(s * PI) + (fine ? 0.0005 * sin(t * 420 + s * 6) : 0);
+      for (let i = 0; i < 3; i++) o[i] = p[i] + n[i] * h;
+      // Seen from in front, the left side comes first.
+      o[0] = (s - 0.5) * 0.0105;
+      o[3] = sin(t * 420 + s * 6);
+    },
+    paint: (o, s, t, c) => { for (let i = 0; i < 3; i++) c[i] = TECHEILES[i] * (0.85 + 0.25 * o[3]); c[3] = 0.85; c[4] = 0; },
+  };
 }
 
 /** A loose shawl: close round the neck, over both shoulders, and down to a point in front and behind. It hides the shape of the trunk. */
@@ -1306,9 +1439,10 @@ function figure(kind) {
       // The Me'il covers it from the collar down to the knee, but for the two slits at the sides. What nobody sees is left out.
       hole: (s, t) => { const turn = (s - 0.5) * TAU, y = form.at(turn, 1 - clip((t - 0.045) / 0.955), [])[1]; return y > 0.48 && y < 1.4 && abs(abs(turn) - PI / 2) > 0.4; },
     });
+    const mitznefes = wrap({ rim: [0.079, 0.05, 0.004], top: 0.176, bands: 7, slope: 0.95, swell: 0.2, thick: 0.0065, crown: [[0, 1], [0.2, 1.16], [0.45, 1.2], [0.68, 1.04], [0.86, 0.66], [1, 0]], half: [0.087, 0.1, 0.104], cols: 28, seed: 8 });
     return {
       kind, tall: 1.78, parts: [face, ear({}, face), ...locks(fringe(0.062, 1.14, 7, 9), face), ...hand({}, face), ...barefoot(face), gown.patch, sleeve({ tone: LINEN, rows: 14, cols: 12, seed: 5, under: 0.35 }), ...vestments(gown, face),
-        wrap({ rim: [0.079, 0.05, 0.004], top: 0.176, bands: 7, slope: 0.95, swell: 0.2, thick: 0.0065, crown: [[0, 1], [0.2, 1.16], [0.45, 1.2], [0.68, 1.04], [0.86, 0.66], [1, 0]], half: [0.087, 0.1, 0.104], cols: 28, seed: 8 })],
+        mitznefes, crownCord(mitznefes, face)],
     };
   }
   if (kind === 'levi') {
@@ -1342,7 +1476,7 @@ function figure(kind) {
   const gown = robe({ form: loft(LOOSE, 0.016), folds, tone: OLIVE, rows: 24, cols: 56, seed: 7, trim: border, legs: 0.6 });
   const scarf = (c, f, n) => { if (f > 0.16 && f < 0.24) tint(c, CREAM, 0.8); if (f > 0.3 && f < 0.36) tint(c, CREAM, 0.75); if (n % 2 && f > 0.62 && f < 0.78) tint(c, SAND, 0.85); };
   return { kind, tall: 1.63, parts: [face, ...hand({ handSize: 0.92, grip: 0.8 }, face), ...barefoot(face, { stocking: 0x2b2a31 }), gown.patch,
-    sleeve({ tone: OLIVE, wide: 0.021, cuff: 0.021, tied: 1, seed: 12, rows: 16, cols: 14, trim: (o, c) => { if (o[7] === 0 && ((o[5] > 0.014 && o[5] < 0.036) || (o[5] > 0.044 && o[5] < 0.049))) tint(c, WINE, 0.8); } }),
+    sleeve({ tone: OLIVE, wide: 0.021, cuff: 0.021, tied: 1, closed: true, seed: 12, rows: 16, cols: 14, trim: (o, c) => { if (o[7] === 0 && ((o[5] > 0.014 && o[5] < 0.036) || (o[5] > 0.044 && o[5] < 0.049))) tint(c, WINE, 0.8); } }),
     ...shawl({ tone: SAND, stripe: WINE }),
     wrap({ temple: 0.13, rim: [0.051, -0.024, -0.062], top: 0.142, bands: 7, slope: 1.5, swell: 0.1, thick: 0.0065, half: [0.0855, 0.1, 0.104], nape: 0.36, bun: 0.042, tone: WINE, stripe: scarf, material: 'scarf', cols: 28, rows: 12, seed: 23 }),
     ...tail({ x: -0.035, from: [-0.012, 1.588, -0.088], to: 1.1, wide: 0.085, tone: WINE, stripe: CREAM, material: 'scarf', seed: 2 }),

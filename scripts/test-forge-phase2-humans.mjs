@@ -521,7 +521,7 @@ const CELL = 0.004;
 const [WIDE, HIGH] = [420, 560];
 const depth = new Float32Array(WIDE * HIGH);
 const owner = new Int32Array(WIDE * HIGH);
-const visibleFrom = (shapes, azimuth, elevation, wanted, visit) => {
+const visibleFrom = (shapes, azimuth, elevation, wanted, visit, { cell: size = CELL, middle = WHOLE } = {}) => {
   const [sa, ca, se, ce] = [Math.sin(azimuth), Math.cos(azimuth), Math.sin(elevation), Math.cos(elevation)];
   depth.fill(-Infinity);
   owner.fill(-1);
@@ -536,10 +536,10 @@ const visibleFrom = (shapes, azimuth, elevation, wanted, visit) => {
     const n = places.length / 3;
     const [px, py, pz] = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
     for (let i = 0; i < n; i++) {
-      const [x, y, z] = [places[i * 3], places[i * 3 + 1] - 0.9, places[i * 3 + 2]];
+      const [x, y, z] = [places[i * 3] - middle.x, places[i * 3 + 1] - middle.y, places[i * 3 + 2] - middle.z];
       const f = x * sa + z * ca;
-      px[i] = (x * ca - z * sa) / CELL + WIDE / 2;
-      py[i] = (y * ce - f * se) / CELL + HIGH / 2;
+      px[i] = (x * ca - z * sa) / size + WIDE / 2;
+      py[i] = (y * ce - f * se) / size + HIGH / 2;
       pz[i] = f * ce + y * se;
     }
     for (let t = 0; t < index.length; t += 3) {
@@ -564,6 +564,8 @@ const visibleFrom = (shapes, azimuth, elevation, wanted, visit) => {
   });
 };
 const AROUND = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2);
+/** The middle of a picture that shows somebody from head to foot. */
+const WHOLE = new THREE.Vector3(0, 0.9, 0);
 /** From just above the floor, at the height of the eyes, and from a wall or a roof above. */
 const HEIGHTS = [0.02, 0.35, 0.9];
 /** The poses in which people are seen. A place is in metres before one who looks to +Z. */
@@ -603,7 +605,7 @@ const seenOf = (root, gait, visit, poses = IN_POSES) => {
   });
 };
 /** Counts cells by the pose and the side from which they are seen. One or two cells at an edge are no more than the grid. */
-const tally = () => { const all = new Map(); return { add: (from) => all.set(from, (all.get(from) ?? 0) + 1), none: (what, most = 2) => { const [worst, n] = [...all].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]; assert.ok(n <= most, `${what}: ${n} cells of 4 mm when she or he ${worst}`); } }; };
+const tally = () => { const all = new Map(); return { add: (from) => all.set(from, (all.get(from) ?? 0) + 1), none: (what, most = 2, size = 4) => { const [worst, n] = [...all].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]; assert.ok(n <= most, `${what}: ${n} cells of ${size} mm when she or he ${worst}`); } }; };
 
 /** The lowest place of the robe in each of twelve directions round a person at rest. */
 const hemOf = (root) => {
@@ -629,7 +631,7 @@ const piecesOf = (mesh) => {
   return [...boxes.values()].map((box) => Object.assign(box.getCenter(new THREE.Vector3()), { size: box.getSize(new THREE.Vector3()).length() }));
 };
 
-await check('garments: she is covered from the neck to the floor and to the wrists, from every side and in every pose', () => {
+await check('garments: she is covered from the neck to the floor, from every side and in every pose', () => {
   const notes = [];
   for (const tier of TIERS) {
     const root = freshOf(WOMAN, tier);
@@ -645,26 +647,56 @@ await check('garments: she is covered from the neck to the floor and to the wris
     }
     const gait = createHumanGait(root, { phase: 3, roll: 0.1 });
     root.updateMatrixWorld(true);
-    const wrist = at(bonesOf(root).handL);
-    const down = wrist.clone().sub(at(bonesOf(root).forearmL)).normalize();
-    const [neck, arm, leg] = [tally(), tally(), tally()];
-    let [face, sleeve, stockings] = [Infinity, -Infinity, 0];
+    const [neck, leg] = [tally(), tally()];
+    let [face, stockings] = [Infinity, 0];
     seenOf(root, gait, (part, bone, place, from) => {
       if (part === 'stocking') { stockings++; if (place.y > 0.12) leg.add(from); return; }
-      if (/^(?:hand|forearm|upperArm|shoulder)/.test(bone)) {
-        const above = (wrist.y - place.y) * down.y + (wrist.x - Math.abs(place.x)) * down.x + (wrist.z - place.z) * down.z;
-        sleeve = Math.max(sleeve, above);
-        if (above > 0.025) arm.add(from);
-      } else {
-        face = Math.min(face, place.y);
-        if (place.y < 1.385) neck.add(from);
-      }
+      if (/^(?:hand|forearm|upperArm|shoulder)/.test(bone)) return;
+      face = Math.min(face, place.y);
+      if (place.y < 1.385) neck.add(from);
     });
-    notes.push(`${tier}: skin of the head from ${face.toFixed(3)} m up, of the arm to ${mm(sleeve)} mm above the wrist, ${stockings} cells of stocking`);
+    notes.push(`${tier}: skin of the head from ${face.toFixed(3)} m up, ${stockings} cells of stocking`);
     neck.none(`${tier}: skin below the chin`);
-    // One who looks straight into the cuff sees half a square centimetre between the wrist and the cloth.
-    arm.none(`${tier}: skin above the wrist`, 4);
     leg.none(`${tier}: the leg above the ankle, though in a stocking`);
+  }
+  return notes.join('; ');
+});
+await check('garments: no skin of her arms is seen above the wrist, not even from below by one who looks up into the cuff', () => {
+  const notes = [];
+  for (const tier of TIERS) {
+    const root = freshOf(WOMAN, tier);
+    const gait = createHumanGait(root, { phase: 3, roll: 0.1 });
+    root.updateMatrixWorld(true);
+    const rest = new Map(skinsOf(root).map((mesh) => [mesh, placesOf(mesh)]));
+    const wrist = at(bonesOf(root).handL);
+    const up = at(bonesOf(root).forearmL).sub(wrist).normalize();
+    const arm = tally();
+    let [highest, hands, lookedUp] = [-Infinity, 0, 0];
+    const [place, middle, other] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (const [pose, how] of IN_POSES) inPose(root, gait, how, () => {
+      const shapes = shapesOf(root).filter(({ part }) => /skin|cloth|mantle/.test(part));
+      const bones = bonesOf(root);
+      middle.setFromMatrixPosition(bones.handL.matrixWorld).add(other.setFromMatrixPosition(bones.handR.matrixWorld)).multiplyScalar(0.5);
+      // Cells of 2 mm, and the ground hides nothing: from straight below, up to a bird's eye.
+      for (const elevation of [-1.5, -1.1, -0.7, -0.35, 0.02, 0.4, 0.9]) for (const azimuth of AROUND) {
+        visibleFrom(shapes, azimuth, elevation, ({ part }) => part === 'skin', (shape, corners, near) => {
+          const bone = shape.names[corners[near.indexOf(Math.max(...near))]];
+          if (!/^(?:hand|forearm|upperArm|shoulder)/.test(bone)) return;
+          const all = rest.get(shape.mesh);
+          place.set(0, 0, 0);
+          for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) place.setComponent(c, place.getComponent(c) + near[k] * all[corners[k] * 3 + c]);
+          place.x = Math.abs(place.x);
+          const above = place.sub(wrist).dot(up);
+          hands++;
+          if (elevation < -0.6) lookedUp++;
+          highest = Math.max(highest, above);
+          if (above > 0 || !/^hand/.test(bone)) arm.add(`${pose}, from ${Math.round((azimuth * 180) / Math.PI)}° and ${Math.round((elevation * 180) / Math.PI)}° up`);
+        }, { cell: 0.002, middle });
+      }
+    }, how.speed ? 2 : 1);
+    assert.ok(hands > 100000 && lookedUp > 30000, `${tier}: only ${hands} cells of her hands are seen, ${lookedUp} of them from below`);
+    arm.none(`${tier}: skin above the wrist`, 0, 2);
+    notes.push(`${tier}: ${hands} cells of her hands, the highest ${mm(-highest)} mm below the wrist`);
   }
   return notes.join('; ');
 });
@@ -755,7 +787,7 @@ await check('garments: Shemos 28:42, Zevachim 18b: the Kesones of a Kohen comes 
   return notes.join('; ');
 });
 
-/** How much of the cloth of `outer`, in cm², is hidden because the outer side of `inner` lies up to 3 cm in front of it. The narrow edges of a sash do not count: they rest against the robe. */
+/** How much of the cloth of `outer`, in cm², is hidden because the outer side of `inner` lies up to 3 cm in front of it, and how far in front, in mm. The narrow edges of a sash do not count: they rest against the robe. */
 const comesThrough = (outer, inner) => {
   const CELL = 0.04;
   const grid = new Map();
@@ -763,7 +795,7 @@ const comesThrough = (outer, inner) => {
   const normalOf = ([a, b, c]) => new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
   for (const t of inner) { const normal = normalOf(t.corners); if (normal.lengthSq() > 1e-16) normal.normalize(), cellsOf(t.box, (key) => { if (!grid.has(key)) grid.set(key, []); grid.get(key).push({ ...t, normal }); }); }
   const [ray, hit, box] = [new THREE.Ray(), new THREE.Vector3(), new THREE.Box3()];
-  let [area, most, where] = [0, 0, null];
+  let [area, most, where, deep] = [0, 0, null, 0];
   for (const { corners: [a, b, c] } of outer) {
     const normal = normalOf([a, b, c]);
     const size = normal.length() / 2;
@@ -775,32 +807,43 @@ const comesThrough = (outer, inner) => {
       ray.direction.copy(normal);
       box.makeEmpty().expandByPoint(ray.origin).expandByPoint(ray.at(0.03, hit));
       let found = false;
-      cellsOf(box, (key) => { for (const t of found ? [] : grid.get(key) ?? []) if (t.normal.dot(normal) > 0.5 && ray.intersectTriangle(...t.corners, false, hit) && hit.distanceTo(ray.origin) < 0.03) { found = true; break; } });
+      cellsOf(box, (key) => { for (const t of found ? [] : grid.get(key) ?? []) if (t.normal.dot(normal) > 0.5 && ray.intersectTriangle(...t.corners, false, hit) && hit.distanceTo(ray.origin) < 0.03) { found = true; deep = Math.max(deep, hit.distanceTo(ray.origin)); break; } });
       if (found) covered += size / 4;
     }
     area += covered;
     if (covered > most) [most, where] = [covered, a];
   }
-  return { area: area * 1e4, where: where?.toArray().map((x) => x.toFixed(2)).join(', ') };
+  return { area: area * 1e4, deep: deep * 1000, where: where?.toArray().map((x) => x.toFixed(2)).join(', ') };
 };
 await check('garments: no garment comes through the one that is worn over it, and no wrist through its sleeve', () => {
   /** What lies over what. */
-  const LAYERS = { [LAVAN]: [['trim', 'cloth'], ['cloth', 'skin']], [GADOL]: [['meil', 'cloth'], ['trim', 'meil'], ['cloth', 'skin']], [LEVI]: [['mantle', 'cloth'], ['cloth', 'skin']], [MAN]: [['mantle', 'cloth'], ['cloth', 'skin']], [WOMAN]: [['mantle', 'cloth'], ['cloth', 'skin'], ['cloth', 'stocking']] };
+  const LAYERS = { [LAVAN]: [['trim', 'cloth'], ['cloth', 'skin']], [GADOL]: [['meil', 'cloth'], ['trim', 'meil'], ['gems', 'meil'], ['gems', 'trim'], ['cloth', 'skin']], [LEVI]: [['mantle', 'cloth'], ['cloth', 'skin']], [MAN]: [['mantle', 'cloth'], ['cloth', 'skin']], [WOMAN]: [['mantle', 'cloth'], ['cloth', 'skin'], ['cloth', 'stocking']] };
   /** As much may come through, in cm²: a few narrow places at an edge. Those who bend down to the ground may show a little more. */
   const [LIMIT, BENDING] = [45, 110];
+  /** The Efod with its Cheshev, the Choshen and the stones lie on the Me'il: nothing comes through at rest, and hardly anything when he moves or bows deeply. */
+  const [ON_MEIL, ON_MEIL_DEEP] = [3, 2];
   const worst = {};
+  let [efod, efodDeep, efodPoses] = [0, 0, 0];
   for (const tier of TIERS) for (const name of PEOPLE) {
     const root = freshOf(name, tier);
     const gait = createHumanGait(root, { phase: 3 });
     const mesh = Object.fromEntries(skinsOf(root).map((m) => [partOf(m), m]));
     for (const [pose, how] of IN_POSES) {
-      // The Kohen Gadol of the scenes stands. He never bends down in the garments of gold.
-      if (/fast|holds|reaches/.test(pose) || (name === GADOL && /bends/.test(pose))) continue;
+      if (name !== GADOL && /fast|holds|reaches/.test(pose)) continue;
       inPose(root, gait, how, () => {
         for (const [outer, inner] of LAYERS[name]) {
           // The arms hang beside the other garments and before them. Only the sleeve lies over the arm, and only the robe under the mantle.
           const all = (part, arms) => { const names = boneNamesOf(mesh[part]); return trianglesOf(mesh[part]).filter(({ ids }) => ids.every((i) => (arms ? /^(?:hand|forearm)/ : /^(?!hand|forearm|upperArm|shoulder)/).test(names[i]))); };
-          const { area, where } = comesThrough(all(outer, inner === 'skin'), all(inner, inner === 'skin'));
+          const { area, deep, where } = comesThrough(all(outer, inner === 'skin'), all(inner, inner === 'skin'));
+          if (name === GADOL && inner !== 'cloth' && inner !== 'skin') {
+            const text = `${inner} through ${outer}: ${area.toFixed(2)} cm², ${deep.toFixed(1)} mm (${tier}, ${pose}, at ${where})`;
+            if (pose === 'stands') assert.equal(area, 0, text);
+            assert.ok(area < ON_MEIL && deep < ON_MEIL_DEEP, text);
+            [efod, efodDeep] = [Math.max(efod, area), Math.max(efodDeep, deep)];
+            efodPoses++;
+            continue;
+          }
+          if (name === GADOL && /fast|holds|reaches|bends/.test(pose)) continue;
           const key = `${inner} of ${name.slice(5, -7)} through ${outer}`;
           const share = area / (/bends/.test(pose) ? BENDING : LIMIT);
           if (!(worst[key]?.share > share)) worst[key] = { share, text: `${key}: ${area.toFixed(1)} cm² (${tier}, ${pose}, at ${where})` };
@@ -810,7 +853,257 @@ await check('garments: no garment comes through the one that is worn over it, an
   }
   const list = Object.values(worst).sort((a, b) => b.share - a.share);
   for (const { share, text } of list) assert.ok(share < 1, text);
-  return `at most ${list[0].text}`;
+  assert.equal(efodPoses, TIERS.length * 3 * (IN_POSES.length + 2 * 2), 'every pose of the Kohen Gadol is measured');
+  return `at most ${list[0].text}; the Efod, the Choshen and the stones over the Me'il: 0 at rest, at most ${efod.toFixed(1)} cm² and ${efodDeep.toFixed(1)} mm in ${efodPoses} moments of walking and bowing`;
+});
+
+/** The letters as one who knows them draws them on squared paper: two rows for what stands above a line, seven for the letter, three for what goes below it. */
+const LETTERS = Object.fromEntries(`
+א/  |   |##...##|.##..##|.###.##|.#####.|##.###.|##..##.|##...##
+ב/  |   |######.|######.|....##.|....##.|....##.|#######|#######
+ג/  |   |.###.|.###.|...#.|..##.|..###|##.##|##.##
+ד/  |   |#######|#######|....##.|....##.|....##.|....##.|....##.
+ה/  |   |#######|#######|.....##|##...##|##...##|##...##|##...##
+ו/  |   |###|###|.##|.##|.##|.##|.##
+ז/  |   |####|####|.##.|.##.|.##.|.##.|.##.
+ח/  |   |#######|#######|##...##|##...##|##...##|##...##|##...##
+ט/  |   |##.####|##..###|##...##|##...##|##...##|#######|######.
+י/  |   |###|###|.##|.##
+כ/  |   |######.|#######|.....##|.....##|.....##|#######|######.
+ל/##.....|##.....|#######|#######|.....##|....##.|...##..|..##...|..##...
+מ/  |   |##.####|#######|.###.##|##...##|##...##|##...##|##.####
+ם/  |   |#######|#######|##...##|##...##|##...##|#######|#######
+נ/  |   |.####|.####|...##|...##|...##|#####|#####
+ן/  |   |###|###|.##|.##|.##|.##|.##|.##|.##|.##
+ס/  |   |#######|#######|.##..##|.##..##|.##..##|..####.|...##..
+ע/  |   |##...##|##...##|.##..##|.##.##.|..####.|..###..|#####..
+פ/  |   |#######|#######|##...##|####.##|.....##|#######|#######
+ף/  |   |#######|#######|##...##|####.##|.....##|.....##|.....##|.....##|.....##|.....##
+צ/  |   |##..###|##...##|.##.##.|..####.|....##.|#######|#######
+ק/  |   |#######|#######|.....##|##...##|##..##.|##..##.|##.##..|##.....|##.....|##.....
+ר/  |   |######.|#######|.....##|.....##|.....##|.....##|.....##
+ש/  |   |##.#.##|##.#.##|##.#.##|##.#.##|##.###.|#####..|####...
+ת/  |   |#######|#######|.##..##|.##..##|.##..##|.##..##|###..##
+`.trim().split('\n').map((line) => { const [letter, drawing] = line.split('/'); return [letter, drawing.split('|').map((row) => [...row.trim()].map((c) => c === '#'))]; }));
+/** One letter, whole or read from a stone, on 8 by 8 places of its own box, with its shape in the line: how wide it is, where it begins and where it ends. A line is 1 high. */
+const formOf = (isInk, [x0, x1], [y0, y1], [top, base]) => {
+  const N = 8, M = 4;
+  const ink = Array.from({ length: N * N }, (_, i) => { let n = 0; for (let k = 0; k < M * M; k++) if (isInk(x0 + ((i % N) + (k % M + 0.5) / M) * (x1 - x0) / N, y0 + (Math.floor(i / N) + (Math.floor(k / M) + 0.5) / M) * (y1 - y0) / N)) n++; return n / (M * M); });
+  const tall = base - top;
+  return { ink, wide: (x1 - x0) / tall, from: (y0 - top) / tall, to: (y1 - top) / tall };
+};
+const LETTER_FORMS = Object.fromEntries(Object.entries(LETTERS).map(([letter, rows]) => {
+  const inked = rows.flatMap((row, y) => row.flatMap((on, x) => (on ? [[x, y]] : [])));
+  const [xs, ys] = [0, 1].map((k) => inked.map((p) => p[k]));
+  return [letter, formOf((x, y) => !!rows[Math.floor(y)]?.[Math.floor(x)], [Math.min(...xs), Math.max(...xs) + 1], [Math.min(...ys), Math.max(...ys) + 1], [2, 9])];
+}));
+const unlike = (a, b) => a.ink.reduce((sum, v, i) => sum + Math.abs(v - b.ink[i]), 0) / a.ink.length + 0.35 * Math.abs(a.wide - b.wide) + 0.5 * (Math.abs(a.from - b.from) + Math.abs(a.to - b.to));
+
+/** The colours and the metal that are baked for one part of a person. */
+const paintOf = async (name, tier, part) => {
+  const root = freshOf(name, tier);
+  root.updateMatrixWorld(true);
+  const mesh = skinsOf(root).find((m) => partOf(m) === part);
+  const { gltf, imageOf } = readGlb(`public/models/${tier}/${name}.glb`);
+  const pbr = gltf.materials.find((m) => m.name === mesh.material.name).pbrMetallicRoughness;
+  const [colour, packed] = await Promise.all([pbr.baseColorTexture, pbr.metallicRoughnessTexture].map((info) => pixelsOf(imageOf(info))));
+  const { index, attributes: { uv } } = mesh.geometry;
+  mesh.material.map.updateMatrix();
+  const { matrix } = mesh.material.map;
+  /** The three corners of a triangle in the picture, from 0 to 1. */
+  const cornersIn = (ids) => ids.map((i) => new THREE.Vector2().fromBufferAttribute(uv, i).applyMatrix3(matrix));
+  const texel = (image, u, v) => 3 * (Math.min(image.height - 1, Math.max(0, Math.floor(v * image.height))) * image.width + Math.min(image.width - 1, Math.max(0, Math.floor(u * image.width))));
+  return { root, mesh, index, colour, packed, cornersIn, texel };
+};
+
+/** The stones as one sees them who looks straight at each, upright: its place, and the lines of letters on it. `linesOf(true)` reads the picture in a mirror. */
+const stonesOf = async (tier) => {
+  const { mesh, colour, cornersIn, texel } = await paintOf(GADOL, tier, 'gems');
+  const all = trianglesOf(mesh);
+  return piecesOf(mesh).map((piece) => {
+    const own = all.filter(({ corners }) => corners.every((c) => c.distanceTo(piece) <= piece.size / 2 + 0.001));
+    const normal = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (const { corners: [p, q, r] } of own) normal.add(a.subVectors(q, p).cross(b.subVectors(r, p)));
+    normal.normalize();
+    // Its upright: that edge of the smallest box round it which points up most.
+    const flat = [new THREE.Vector3(0, 1, -1).addScaledVector(normal, normal.z - normal.y).normalize()];
+    flat.push(new THREE.Vector3().crossVectors(flat[0], normal));
+    let [least, up] = [Infinity, null];
+    for (let k = -45; k < 45; k++) {
+      const [s, c] = [Math.sin((k * Math.PI) / 180), Math.cos((k * Math.PI) / 180)];
+      const axis = flat[0].clone().multiplyScalar(c).addScaledVector(flat[1], s);
+      const side = new THREE.Vector3().crossVectors(axis, normal);
+      const spans = [axis, side].map((d) => { const along = own.flatMap(({ corners }) => corners.map((p) => p.dot(d))); return Math.max(...along) - Math.min(...along); });
+      if (spans[0] * spans[1] < least) [least, up] = [spans[0] * spans[1], axis];
+    }
+    const right = new THREE.Vector3().crossVectors(up, normal);
+    const [cell, W, H] = [0.0002, 280, 260];
+    const grid = new Float32Array(W * H).fill(NaN);
+    for (const { corners, ids } of own) {
+      const [p, q, r] = corners.map((v) => { a.subVectors(v, piece); return [a.dot(right) / cell + W / 2, H / 2 - a.dot(up) / cell]; });
+      const area = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
+      if (area >= 0) continue;
+      const uv = cornersIn(ids);
+      for (let y = Math.max(0, Math.floor(Math.min(p[1], q[1], r[1]))); y < Math.min(H, Math.max(p[1], q[1], r[1])); y++) for (let x = Math.max(0, Math.floor(Math.min(p[0], q[0], r[0]))); x < Math.min(W, Math.max(p[0], q[0], r[0])); x++) {
+        const w0 = ((q[0] - x) * (r[1] - y) - (r[0] - x) * (q[1] - y)) / area;
+        const w1 = ((r[0] - x) * (p[1] - y) - (p[0] - x) * (r[1] - y)) / area;
+        if (w0 < 0 || w1 < 0 || w0 + w1 > 1) continue;
+        const [u, v] = ['x', 'y'].map((k) => uv[0][k] * w0 + uv[1][k] * w1 + uv[2][k] * (1 - w0 - w1));
+        grid[y * W + x] = luminance(colour.rgb, texel(colour, u, v)) ** 0.4;
+      }
+    }
+    const seen = [...grid].filter((v) => !Number.isNaN(v)).sort((x, y) => x - y);
+    const at01 = (q) => seen[Math.floor(q * (seen.length - 1))];
+    const mid = at01(0.5);
+    const far = Math.abs(at01(0.01) - mid) > Math.abs(at01(0.99) - mid) ? at01(0.01) : at01(0.99);
+    const ink = Uint8Array.from(grid, (v) => ((v - mid) / (far - mid) > 0.5 ? 1 : 0));
+    return { piece, contrast: Math.abs(far - mid), linesOf: (mirrored = false) => linesIn(mirrored ? ink.map((_, i) => ink[i - (i % W) + W - 1 - (i % W)]) : ink, W, H) };
+  });
+};
+/** The letters of a picture, from the upper line down and from right to left. */
+const linesIn = (ink, W, H) => {
+  const seen = new Uint8Array(ink.length);
+  let blobs = [];
+  for (let i = 0; i < ink.length; i++) if (ink[i] && !seen[i]) {
+    const blob = { x0: W, x1: 0, y0: H, y1: 0, cells: 0 };
+    const stack = [i];
+    seen[i] = 1;
+    while (stack.length) {
+      const c = stack.pop(), x = c % W, y = Math.floor(c / W);
+      blob.cells++;
+      blob.x0 = Math.min(blob.x0, x); blob.x1 = Math.max(blob.x1, x + 1); blob.y0 = Math.min(blob.y0, y); blob.y1 = Math.max(blob.y1, y + 1);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = c + dx + dy * W; if (x + dx >= 0 && x + dx < W && n >= 0 && n < ink.length && ink[n] && !seen[n]) { seen[n] = 1; stack.push(n); } }
+    }
+    if (blob.cells > 24) blobs.push(blob);
+  }
+  // Two strokes of one letter, as in ה and ק: one stands within the other.
+  for (let again = true; again;) {
+    again = false;
+    for (const a of blobs) for (const b of blobs) {
+      if (again || a === b) continue;
+      const shared = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      const beside = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (shared > 0.6 * Math.min(a.x1 - a.x0, b.x1 - b.x0) && beside > 0.4 * Math.min(a.y1 - a.y0, b.y1 - b.y0)) { Object.assign(a, { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1), cells: a.cells + b.cells }); blobs = blobs.filter((c) => c !== b); again = true; }
+    }
+  }
+  // The letters of one line begin at one height. Only a ל begins higher, by less than a third of a letter.
+  const talls = blobs.map((b) => b.y1 - b.y0).sort((a, b) => a - b);
+  const step = 0.45 * talls[Math.floor(talls.length / 2)];
+  const lines = [];
+  for (const blob of blobs.sort((a, b) => a.y0 - b.y0)) {
+    const line = lines.at(-1);
+    if (line && blob.y0 - line.last < step) { line.letters.push(blob); line.last = blob.y0; } else lines.push({ y0: blob.y0, last: blob.y0, letters: [blob] });
+  }
+  return lines.sort((a, b) => a.y0 - b.y0).map(({ letters }) => {
+    const middleOf = (list) => list.sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)];
+    const top = middleOf(letters.map((l) => l.y0)), base = middleOf(letters.filter((l) => l.y1 - top > 0.75 * (middleOf(letters.map((k) => k.y1)) - top)).map((l) => l.y1));
+    return letters.sort((a, b) => b.x1 - a.x1).map((l) => formOf((x, y) => !!ink[Math.floor(y) * W + Math.floor(x)], [l.x0, l.x1], [l.y0, l.y1], [top, base]));
+  });
+};
+const TRIBES = ['ראובן', 'שמעון', 'לוי', 'יהודה', 'דן', 'נפתלי', 'גד', 'אשר', 'יששכר', 'זבולן', 'יוסף', 'בנימין'];
+/** Shemos 28:10, Sotah 36a: the names on the two stones of the shoulders, twenty-five letters on each. */
+const SHOULDER = { right: ['ראובן', 'לוי', 'יששכר', 'נפתלי', 'גד', 'יהוסף'], left: ['שמעון', 'יהודה', 'זבולן', 'דן', 'אשר', 'בנימן'] };
+/** Klei HaMikdash 9:7: the Fathers stand above Reuven and the tribes of Y-ah below Binyamin, so that every letter is there (Yoma 73b). */
+const ABOVE = ['אברהם יצחק', 'ויעקב'], BELOW = 'שבטי יה';
+const ALL_WORDS = [...new Set([...TRIBES, ...SHOULDER.right, ...SHOULDER.left, ...ABOVE, BELOW])].map((words) => words.replaceAll(' ', ''));
+/** What a line says: that one of all the names which its letters are most like, and how much they differ from it. */
+const readLine = (letters) => ALL_WORDS.filter((word) => word.length === letters.length).map((word) => ({ word, off: letters.reduce((sum, l, i) => sum + unlike(l, LETTER_FORMS[word[i]]), 0) / letters.length })).sort((a, b) => a.off - b.off)[0] ?? { word: `${letters.length} letters`, off: Infinity };
+await check('garments: Shemos 28:9-21, Klei HaMikdash 9:7-9: the names stand on all twelve stones and on both shoulders, and can be read', async () => {
+  // This reads the picture that is delivered. The letters to compare with are drawn above by hand, not taken from the script that cuts them.
+  assert.ok([SHOULDER.right, SHOULDER.left].every((names) => names.join('').length === 25), 'twenty-five letters on each shoulder (Sotah 36a)');
+  const notes = [];
+  for (const tier of TIERS) {
+    const stones = await stonesOf(tier);
+    assert.equal(stones.length, 14);
+    let [letters, farthest] = [0, 0];
+    for (const { piece, contrast, linesOf } of stones) {
+      let names;
+      if (piece.y > 1.4) names = piece.x < 0 ? SHOULDER.right : SHOULDER.left;
+      else {
+        // He looks at us, so the first stone of a row, at the right hand of a reader, lies at his left.
+        const i = 3 * Math.round((1.367 - piece.y) / 0.0555) + Math.round((0.073 - piece.x) / 0.073);
+        names = i === 0 ? [...ABOVE, TRIBES[0]] : i === 11 ? [TRIBES[11], BELOW] : [TRIBES[i]];
+      }
+      const lines = linesOf();
+      const read = lines.map(readLine);
+      const where = `${tier}: the stone of ${names.join(' / ')}`;
+      assert.deepEqual(read.map(({ word }) => word), names.map((name) => name.replaceAll(' ', '')), where);
+      for (const [k, { off }] of read.entries()) { farthest = Math.max(farthest, off); assert.ok(off < 0.45, `${where}: line ${k + 1} is not clear (${off.toFixed(2)})`); }
+      assert.ok(contrast > 0.25, `${where}: the letters hardly differ from the stone (${contrast.toFixed(2)})`);
+      // In a mirror the same lines are no longer letters.
+      const turned = linesOf(true).map((line, k) => (line.length === lines[k]?.length ? line.reduce((sum, l, n) => sum + unlike(l, LETTER_FORMS[names[k].replaceAll(' ', '')[n]]), 0) / line.length : Infinity));
+      assert.ok(Math.min(...turned) > 1.5 * Math.max(...read.map(({ off }) => off)), `${where}: it reads as well in a mirror`);
+      letters += lines.reduce((sum, line) => sum + line.length, 0);
+    }
+    assert.equal(letters, 50 + [...TRIBES, ...ABOVE, BELOW].join('').replaceAll(' ', '').length);
+    notes.push(`${tier}: ${letters} letters, the least clear line ${farthest.toFixed(2)} from the drawn one`);
+  }
+  return notes.join('; ');
+});
+await check("garments: Shemos 28:31, Klei HaMikdash 9:3: the Me'il is all of techeiles, without a thread of gold", async () => {
+  const notes = [];
+  for (const tier of TIERS) {
+    const { mesh, index, colour, packed, cornersIn, texel } = await paintOf(GADOL, tier, 'meil');
+    const done = new Set();
+    let [metal, green, red] = [0, 0, 0];
+    for (let t = 0; t < index.count; t += 3) {
+      const [p, q, r] = cornersIn([0, 1, 2].map((k) => index.getX(t + k))).map((v) => [v.x * colour.width, v.y * colour.height]);
+      const area = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
+      if (Math.abs(area) < 1e-6) continue;
+      // Every place of the picture whose middle lies in this triangle.
+      for (let y = Math.floor(Math.min(p[1], q[1], r[1])); y <= Math.max(p[1], q[1], r[1]); y++) for (let x = Math.floor(Math.min(p[0], q[0], r[0])); x <= Math.max(p[0], q[0], r[0]); x++) {
+        const [u, v] = [x + 0.5, y + 0.5];
+        const w0 = ((q[0] - u) * (r[1] - v) - (r[0] - u) * (q[1] - v)) / area;
+        const w1 = ((r[0] - u) * (p[1] - v) - (p[0] - u) * (r[1] - v)) / area;
+        const i = y * colour.width + x;
+        if (w0 < 0 || w1 < 0 || w0 + w1 > 1 || done.has(i)) continue;
+        done.add(i);
+        const [cr, cg, cb] = [0, 1, 2].map((k) => linearOf(colour.rgb[3 * i + k]));
+        metal = Math.max(metal, packed.rgb[texel(packed, u / colour.width, v / colour.height) + 2] / 255);
+        green = Math.max(green, cg / cb);
+        red = Math.max(red, cr / cb);
+      }
+    }
+    assert.ok(done.size > (tier === 'hd' ? 90000 : 22000), `${tier}: only ${done.size} places of the Me'il`);
+    assert.ok(mesh.material.color.getHex() === 0xffffff, 'the picture alone gives the colour');
+    // Gold is 1. At the very edge of its field the picture mixes in a trace of the next one.
+    assert.ok(metal < 0.15, `${tier}: metal ${metal.toFixed(2)} in the cloth of the Me'il`);
+    assert.ok(red < 0.35 && green < 0.6, `${tier}: a place that is not blue: red ${red.toFixed(2)} and green ${green.toFixed(2)} of the blue`);
+    notes.push(`${tier}: ${done.size} places, metal ${metal.toFixed(2)}, red at most ${red.toFixed(2)} and green ${green.toFixed(2)} of the blue`);
+  }
+  return notes.join('; ');
+});
+
+await check('garments: hands that hang down stay beside the garment, at rest and in a walk', () => {
+  let nearest = Infinity;
+  const [ray, hit, normal, edge] = [new THREE.Ray(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (const tier of TIERS) for (const name of PEOPLE) {
+    const root = freshOf(name, tier);
+    const gait = createHumanGait(root, { phase: 3 });
+    const mesh = Object.fromEntries(skinsOf(root).map((m) => [partOf(m), m]));
+    for (const [pose, how] of IN_POSES.slice(0, 3)) inPose(root, gait, how, () => {
+      const names = boneNamesOf(mesh.skin);
+      const hands = pointsOf(mesh.skin).filter((_, i) => /^hand/.test(names[i]));
+      assert.ok(hands.length > 100, `${tier}/${name}: ${hands.length} points of the hands`);
+      const cloth = ['cloth', 'meil', 'trim'].filter((part) => mesh[part]).flatMap((part) => { const of = boneNamesOf(mesh[part]); return trianglesOf(mesh[part]).filter(({ ids }) => ids.every((i) => /^(?!hand|forearm|upperArm|shoulder)/.test(of[i]))); });
+      for (const p of hands) {
+        const side = Math.sign(p.x);
+        ray.origin.copy(p);
+        ray.direction.set(side, 0, 0);
+        // Who looks outward from a point in the cloth looks at the back of the next triangle.
+        let [first, inside] = [0.1, false];
+        for (const { corners: [a, b, c], box } of cloth) {
+          if (p.y < box.min.y || p.y > box.max.y || p.z < box.min.z || p.z > box.max.z || (side > 0 ? box.max.x < p.x : box.min.x > p.x)) continue;
+          if (!ray.intersectTriangle(a, b, c, false, hit) || hit.distanceTo(p) >= first) continue;
+          first = hit.distanceTo(p);
+          inside = normal.subVectors(b, a).cross(edge.subVectors(c, a)).x * side > 0;
+        }
+        assert.ok(!inside, `${tier}/${name} ${pose}: a hand is ${mm(first)} mm in the garment at ${p.toArray().map((x) => x.toFixed(2)).join(', ')}`);
+        nearest = Math.min(nearest, Math.abs(p.x));
+      }
+    }, how.speed ? 5 : 1);
+  }
+  return `the hands are never closer than ${mm(nearest)} mm to the middle of the body`;
 });
 
 await check('garments: the parts of the eight garments of the Kohen Gadol, and tzitzis on the four corners of the mantles', async () => {
@@ -826,15 +1119,42 @@ await check('garments: the parts of the eight garments of the Kohen Gadol, and t
     const [choshen, shoulders] = [pieces.filter((p) => p.y < 1.4), pieces.filter((p) => p.y >= 1.4)];
     assert.equal(choshen.length, 12);
     assert.ok(choshen.every((p) => p.z > 0.05), 'the Choshen lies on his heart');
-    const rows = new Set(choshen.map((p) => Math.round(p.y / 0.02)));
-    assert.ok(rows.size >= 4, `${tier}: ${rows.size} rows`);
-    for (let r = 0; r < 4; r++) assert.equal([...choshen].sort((a, b) => b.y - a.y).slice(r * 3, r * 3 + 3).length, 3);
+    // Each stone has a place of its own in a grid: four heights and three columns that are far apart, and one stone where each two of them meet.
+    const levelsOf = (key) => {
+      const levels = [];
+      for (const v of choshen.map((p) => p[key]).sort((a, b) => b - a)) { const last = levels.at(-1); if (last && last[0] - v < 0.012) last.push(v); else levels.push([v]); }
+      for (const [k, level] of levels.entries()) {
+        assert.ok(level[0] - level.at(-1) < 0.003, `${tier}: the stones of ${key} ${level[0].toFixed(3)} m do not stand in one line`);
+        if (k) assert.ok(levels[k - 1].at(-1) - level[0] > 0.045, `${tier}: two lines of stones are only ${mm(levels[k - 1].at(-1) - level[0])} mm apart in ${key}`);
+      }
+      return levels.map((level) => level.reduce((a, b) => a + b) / level.length);
+    };
+    const [rows, columns] = [levelsOf('y'), levelsOf('x')];
+    assert.deepEqual([rows.length, columns.length], [4, 3], `${tier}: rows and columns of the Choshen`);
+    const nearest = (levels, v) => levels.reduce((best, l, k) => (Math.abs(l - v) < Math.abs(levels[best] - v) ? k : best), 0);
+    assert.deepEqual(choshen.map((p) => 3 * nearest(rows, p.y) + nearest(columns, p.x)).sort((a, b) => a - b), Array.from({ length: 12 }, (_, k) => k), `${tier}: one stone in each place of the four rows of three`);
     assert.ok(shoulders.length === 2 && Math.sign(shoulders[0].x) !== Math.sign(shoulders[1].x), 'one shoham on each shoulder');
     // The Me'il ends well above the Kesones, with its bells and rimonim at the hem.
     const low = Math.min(...pointsOf(part('meil')).map((p) => p.y));
     assert.ok(low > 0.3 && low < 0.6, `${tier}: the Me'il ends at ${low.toFixed(2)} m`);
-    const bells = piecesOf(part('trim')).filter((p) => Math.abs(p.y - low) < 0.05 && p.size < 0.05);
-    assert.ok(bells.length >= 24, `${tier}: ${bells.length} bells and rimonim`);
+    // Zevachim 88b, Klei HaMikdash 9:4: seventy-two bells of gold and seventy-two pomegranates of wool, one after the other all round the hem.
+    const { index, packed, cornersIn, texel } = await paintOf(GADOL, tier, 'trim');
+    const trim = part('trim');
+    const metalOf = new Map();
+    const small = piecesOf(trim).filter((p) => Math.abs(p.y - low) < 0.05 && p.size < 0.05);
+    const points = pointsOf(trim);
+    for (let t = 0; t < index.count; t += 3) {
+      const ids = [0, 1, 2].map((k) => index.getX(t + k));
+      if (Math.abs(points[ids[0]].y - low) > 0.06) continue;
+      const own = small.find((p) => p.distanceTo(points[ids[0]]) <= p.size / 2 + 1e-4 && ids.every((i) => p.distanceTo(points[i]) <= p.size / 2 + 1e-4));
+      if (!own) continue;
+      const [a, b, c] = cornersIn(ids);
+      if (!metalOf.has(own)) metalOf.set(own, []);
+      metalOf.get(own).push(packed.rgb[texel(packed, (a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3) + 2] / 255);
+    }
+    const round = [...metalOf].sort(([p], [q]) => Math.atan2(p.x, p.z) - Math.atan2(q.x, q.z)).map(([, metal]) => metal.sort((x, y) => x - y)[metal.length >> 1] > 0.5);
+    assert.deepEqual([small.length, round.length, round.filter(Boolean).length], [144, 144, 72], `${tier}: ornaments at the hem, and bells among them`);
+    assert.ok(round.every((bell, k) => bell !== round[(k + 1) % round.length]), `${tier}: two bells or two pomegranates hang side by side`);
     assert.ok(Math.max(...pointsOf(part('trim')).filter((p) => p.z > 0.08).map((p) => p.y)) > 1.65, `${tier}: no Tzitz on the forehead`);
     if (tier === 'hd') {
       const baked = await bakedOf(GADOL, tier);
@@ -1039,8 +1359,9 @@ await check('gait: no number ever breaks, a model without bones is left alone, a
   assert.equal(made.count, 0, `${made.count} clones in 600 frames`);
   for (let f = 0; f < 600; f++) { wild(f); for (const o of bones) assert.ok([...o.quaternion.toArray(), ...o.position.toArray()].every(Number.isFinite), `frame ${f}: ${o.name} is no number`); }
   for (const [o, q, p, s] of kept) assert.ok(o.quaternion === q && o.position === p && o.scale === s);
-  // The heap says it as well: between two collections it grows by some forty loose numbers of 16 bytes, which V8 makes when one function
-  // hands a number to another. The middle of many short runs leaves the collections out.
+  // The heap says it as well: between two collections it grows only by loose numbers of 16 bytes, which V8 makes when one function hands a number
+  // to another. How many depends on what V8 has compiled into one piece after the checks before this one: from 30 to 200 for each update.
+  // The middle of many short runs leaves the collections out.
   gait.reset();
   const run = (n) => { for (let f = 0; f < n; f++) gait.update(f / 60, 1 / 60, f % 200 > 100 ? 1 : 0); };
   run(20000);
@@ -1048,7 +1369,7 @@ await check('gait: no number ever breaks, a model without bones is left alone, a
   const grown = Array.from({ length: 40 }, () => { const before = process.memoryUsage().heapUsed; run(1000); return (process.memoryUsage().heapUsed - before) / 1000; }).sort((a, b) => a - b);
   const each = (performance.now() - from) / 40000;
   const left = grown[20];
-  assert.ok(left < 1000, `an update leaves ${left.toFixed(0)} bytes, more than some loose numbers`);
+  assert.ok(left < 4500, `an update leaves ${left.toFixed(0)} bytes, more than some loose numbers`);
   assert.ok(each < 0.25, `an update takes ${each.toFixed(3)} ms`);
   return `${(each * 1000).toFixed(0)} µs for a person and a frame, ${left.toFixed(0)} bytes of garbage`;
 });
@@ -1781,7 +2102,12 @@ await check('scenes: for each reading of the golden garments that the sculpt has
 await check('scenes: the shadow map follows a person who comes or goes late: once for the change, and then every fourth frame at most', async () => {
   const { VisibilitySet } = await vite.ssrLoadModule('/src/engine/visibility.ts');
   const notes = [];
-  for (const [era, stage] of [['bayis_shlishi', 'olah_2_zerikah'], ['bayis_sheni', 'olah_4_haktarah'], ['bayis_sheni', 'daily_night_watch']]) {
+  /** The files of people that were asked for since `from`, as often as they were asked for. */
+  const askedSince = (from) => network.asked.slice(from).filter((p) => PEOPLE.some((name) => p.endsWith(`/${name}.glb`))).sort();
+  // This suite holds all the files too. Let go, so that the scenes have to ask for what they need.
+  for (const name of PEOPLE) scope.release(name, 'lite');
+  let asked = 0;
+  try { for (const [era, stage] of [['bayis_shlishi', 'olah_2_zerikah'], ['bayis_sheni', 'olah_4_haktarah'], ['bayis_sheni', 'daily_night_watch']]) {
     const { scenes, root, open } = await avodah();
     // As main.ts does it.
     const scene = new THREE.Scene().add(root);
@@ -1809,9 +2135,13 @@ await check('scenes: the shadow map follows a person who comes or goes late: onc
       const calm = frames(60);
       const { length: wanted } = network.asked;
       scenes.setQuality('high');
-      assert.ok(network.asked.length >= wanted);
       const people = await settled(root);
       assert.ok(people.length > 0);
+      // One request for each kind of person who stands here, however many of them there are.
+      const kinds = [...new Set(people.map((o) => o.name.replace('sculpted-human-', '')))].map((name) => `/models/lite/${PEOPLE.find((file) => file.includes(name))}.glb`).sort();
+      assert.deepEqual(askedSince(wanted), kinds, `${era}/${stage}: what is asked for when the quality rises`);
+      asked += kinds.length;
+      const { length: shown } = network.asked;
       assert.equal(frames(1), 1, `${era}/${stage}, ${away} m: the shadow of the simple person stays under the sculpt`);
       const after = frames(60);
       assert.ok(after <= 15, `${after} shadow maps in 60 frames`);
@@ -1831,11 +2161,12 @@ await check('scenes: the shadow map follows a person who comes or goes late: onc
       assert.ok(people.every((o) => !set.figures.has(o)), 'the engine still holds a sculpt that has gone');
       const later = frames(60);
       assert.ok(later <= calm + 1, `as calm as before: ${calm} and then ${later}`);
+      assert.deepEqual(askedSince(shown), [], `${era}/${stage}: people who are there or have gone are asked for again`);
       notes.push(`${calm} → ${after}`);
     }
     scenes.dispose();
-  }
-  return `shadow maps in 60 frames without and with sculpts: ${notes.join(', ')}`;
+  } } finally { for (const name of PEOPLE) templates[`lite/${name}`] = await scope.load(name, 'lite'); }
+  return `shadow maps in 60 frames without and with sculpts: ${notes.join(', ')}; ${asked} files asked for, each once`;
 });
 
 // ---------------------------------------------------------------------------

@@ -32,7 +32,7 @@ import { attachHeroSkinSSS } from './sculptedHeadUpgrade';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 import type { Heritage } from './harHabayisLife';
 import type { applySafeClothTint } from './humanFigures';
-import { createHumanGait, measureSoles, type HumanGait, type HumanGaitMode, type HumanGround, type HumanPalm, type HumanSoles } from './humanRigGait';
+import { createHumanGait, measureHang, measureSoles, type HumanGait, type HumanGaitMode, type HumanGround, type HumanPalm, type HumanSoles } from './humanRigGait';
 
 export type SculptedArchetype =
   | 'human_man_sculpt'
@@ -2211,7 +2211,7 @@ const HERO_REACH: readonly (readonly [lean: number, bend: number, mode: HumanGai
  * them. A skinned vertex lies between the places to which its bones carry it, so the boxes of the vertices of each bone, moved with the
  * bones, hold the whole mesh. A scene may lead a hand to any place, so round each shoulder the full length of the arm is taken as well.
  */
-function measureHeroReach(template: THREE.Group, soles: HumanSoles | null): THREE.Box3 {
+function measureHeroReach(template: THREE.Group, soles: HumanSoles | null, hang: number): THREE.Box3 {
   template.updateMatrixWorld(true);
   const parts: { bone: THREE.Bone; box: THREE.Box3 }[] = [];
   const skins: THREE.SkinnedMesh[] = [];
@@ -2249,7 +2249,7 @@ function measureHeroReach(template: THREE.Group, soles: HumanSoles | null): THRE
     }
   };
   look();
-  const gait = createHumanGait(template, soles ? { soles } : {});
+  const gait = createHumanGait(template, soles ? { soles, hang } : { hang });
   for (const [lean, bend, mode, speed, moments] of gait ? HERO_REACH : []) {
     gait!.reset();
     gait!.posture(lean, bend);
@@ -2336,7 +2336,7 @@ interface AttachedHero {
   seen: boolean;
   speed: number;
 }
-interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly soles: HumanSoles | null; readonly materials: ReadonlyMap<THREE.Material, THREE.Material> }
+interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material> }
 
 const HERO_X = new THREE.Vector3(1, 0, 0);
 const heroHere = new THREE.Vector3();
@@ -2396,7 +2396,8 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
         node.geometry = geometry;
       });
       const soles = measureSoles(group);
-      const template = { group, reach: measureHeroReach(group, soles), soles, materials };
+      const hang = measureHang(group);
+      const template = { group, reach: measureHeroReach(group, soles, hang), soles, hang, materials };
       templates.set(asset, template);
       inflight.delete(asset);
       return template;
@@ -2451,7 +2452,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
     const gait = createHumanGait(overlay, {
-      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], ground: target.ground, ...(template.soles ? { soles: template.soles } : {}),
+      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
     });
     if (target.ownHand) overlay.getObjectByName(target.ownHand === 'left' ? 'handL' : 'handR')?.scale.setScalar(1e-4);
     overlay.scale.setScalar(target.scale ?? 1);
