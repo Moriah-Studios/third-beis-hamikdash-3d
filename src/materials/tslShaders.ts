@@ -107,7 +107,7 @@ import {
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
 import {
-  AERIAL_LIGHT, CLOUD_LAYER, GOLD_REFLECTANCE, GROUND_LOOK, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
+  AERIAL_LIGHT, CANYON_LIGHT, CLOUD_LAYER, FLAGSTONE_RELIEF, GOLD_REFLECTANCE, GROUND_LOOK, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
   getSharedCrackleTexture, getSharedNoise2D,
 } from './shaders';
 import { HERODIAN_ASHLAR_PARAMS } from './herodianAshlarShader';
@@ -1537,6 +1537,16 @@ export class HouseSunNode extends DirectionalLightNode {
     const facing = max(dot(normalWorld, from).mul(0.5).add(0.5), 0).mul(float(1).sub(abs(normalWorld.y).mul(0.32)));
     const strength = min(dot(own.baseColorNode ?? own.colorNode, vec3(0.2126, 0.7152, 0.0722)), SUN_BOUNCE.most);
     light.irradiance.addAssign(vec3(...SUN_BOUNCE.color).mul(facing.mul(strength).mul(SUN_BOUNCE.share)));
+    const isIndoor = Boolean(material.defines && 'TB_INDOOR_SURFACE' in material.defines);
+    if (!isIndoor) {
+      const sunUnit = normalize(toSun);
+      const dayGate = smoothstep(CANYON_LIGHT.dayMin, CANYON_LIGHT.dayMax, strength);
+      const shadowSide = smoothstep(0.25, -0.35, dot(normalWorld, sunUnit));
+      const skyUp = clamp(normalWorld.y.mul(0.65).add(0.35), 0.0, 1.0);
+      const soffitDown = smoothstep(-0.05, -0.78, normalWorld.y);
+      light.irradiance.addAssign(vec3(...CANYON_LIGHT.skyTint).mul(shadowSide.mul(skyUp).mul(strength).mul(dayGate).mul(CANYON_LIGHT.skyShare)));
+      light.irradiance.addAssign(vec3(...CANYON_LIGHT.soffitTint).mul(soffitDown.mul(strength).mul(dayGate).mul(CANYON_LIGHT.soffitShare)));
+    }
     if (material.tbCloudShadow) {
       return { ...direct, lightColor: inCrevice(material, (direct.lightColor as Node<'vec3'>).mul(material.tbCloudShadow)) };
     }
@@ -1993,6 +2003,7 @@ export function createTslSceneBridge(options: {
   const detailReadyNode = uniform(SHARED_DETAIL_MAPS.ready.value);
   const groundDetailNode = uniform(SHARED_DETAIL_MAPS.groundDetail.value);
   const herodianDetailNode = uniform(SHARED_DETAIL_MAPS.herodianDetail.value);
+  const highDetailNode = uniform(SHARED_DETAIL_MAPS.highDetail.value);
   const stoneMicroTex = uniformTexture(SHARED_DETAIL_MAPS.stoneMicroNormal.value);
   const beatenGoldTex = uniformTexture(SHARED_DETAIL_MAPS.beatenGoldNormal.value);
   const judeanRockTex = uniformTexture(SHARED_DETAIL_MAPS.judeanRockDetail.value);
@@ -2003,6 +2014,7 @@ export function createTslSceneBridge(options: {
     detailReadyNode.value = SHARED_DETAIL_MAPS.ready.value;
     groundDetailNode.value = SHARED_DETAIL_MAPS.groundDetail.value;
     herodianDetailNode.value = SHARED_DETAIL_MAPS.herodianDetail.value;
+    highDetailNode.value = SHARED_DETAIL_MAPS.highDetail.value;
     if (stoneMicroTex.value !== SHARED_DETAIL_MAPS.stoneMicroNormal.value) stoneMicroTex.value = SHARED_DETAIL_MAPS.stoneMicroNormal.value;
     if (beatenGoldTex.value !== SHARED_DETAIL_MAPS.beatenGoldNormal.value) beatenGoldTex.value = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
     if (judeanRockTex.value !== SHARED_DETAIL_MAPS.judeanRockDetail.value) judeanRockTex.value = SHARED_DETAIL_MAPS.judeanRockDetail.value;
@@ -2206,6 +2218,30 @@ export function createTslSceneBridge(options: {
     const receivesRain = !isGold && !indoor && src.name !== 'lebanonCedar';
     const microTex = isGold ? beatenGoldTex : stoneMicroTex;
     const microScale = isGold ? 3.2 : 4.2;
+    const useFlagstone = !isGold && !indoor && Boolean(stones) && Boolean(src.normalMap) && Boolean(src.roughnessMap);
+    const evalFlagstone = () => {
+      const fDist = length(positionWorld.sub(cameraPosition));
+      const fUp = smoothstep(0.86, 0.97, normalWorldGeometry.y);
+      const fFade = float(1.0).sub(smoothstep(FLAGSTONE_RELIEF.fadeNear, FLAGSTONE_RELIEF.fadeFar, fDist)).mul(fUp).mul(highDetailNode);
+      const fRow = floor(positionWorld.z.div(FLAGSTONE_RELIEF.slab[1]));
+      const fU = vec2(
+        positionWorld.x.add(mod(fRow, float(2.0)).mul(FLAGSTONE_RELIEF.slab[0] * 0.5)).div(FLAGSTONE_RELIEF.slab[0]),
+        positionWorld.z.div(FLAGSTONE_RELIEF.slab[1]),
+      );
+      const fCell = floor(fU);
+      const fFrac = fract(fU);
+      const fEdge = min(fFrac, vec2(1.0).sub(fFrac)).mul(vec2(FLAGSTONE_RELIEF.slab[0], FLAGSTONE_RELIEF.slab[1]));
+      const fMinEdge = min(fEdge.x, fEdge.y);
+      const fJoint = float(1.0).sub(smoothstep(0.014, 0.048, fMinEdge));
+      const fWearC = smoothstep(0.07, 0.32, fMinEdge);
+      const fHash = fract(sin(dot(fCell, vec2(127.1, 311.7))).mul(43758.5453));
+      const fSlab = vec2(FLAGSTONE_RELIEF.slab[0], FLAGSTONE_RELIEF.slab[1]);
+      const fBev = smoothstep(0.09, 0.015, fFrac.mul(fSlab))
+        .sub(smoothstep(0.09, 0.015, vec2(1.0).sub(fFrac).mul(fSlab)))
+        .mul(float(1.0).sub(fJoint));
+      const fCrown = fFrac.sub(0.5).mul(0.35).add(fBev);
+      return { fFade, fJoint, fWearC, fHash, fCrown };
+    };
 
     mat.colorNode = Fn(() => {
       const mp = positionWorld.xz.add(vec2(positionWorld.y.mul(0.61), positionWorld.y.mul(-0.47))).mul(invMetres);
@@ -2270,6 +2306,10 @@ export function createTslSceneBridge(options: {
       const wet = evalWetFactor(positionWorld, up, stoch, weathering);
       const wear = evalWearFactor(positionWorld, up, weathering);
       rgb = rgb.mul(mix(float(1.0), float(0.62), wet)).mul(mix(float(1.0), float(0.94), wear));
+      if (useFlagstone) {
+        const fl = evalFlagstone();
+        rgb = rgb.mul(mix(float(1.0), float(FLAGSTONE_RELIEF.jointAo), fl.fJoint.mul(fl.fFade)));
+      }
       const inAltarDeck = smoothstep(float(5.2), float(5.4), positionWorld.y)
         .mul(float(1.0).sub(smoothstep(float(6.2), float(6.4), positionWorld.y)))
         .mul(step(abs(positionWorld.x), float(6.8))).mul(step(abs(positionWorld.z), float(6.8))).mul(up);
@@ -2313,6 +2353,13 @@ export function createTslSceneBridge(options: {
       }
       const rBreakupRaw = mix(dryR, min(dryR, float(0.14)), wet);
       let rBreakup = rBreakupRaw;
+      if (useFlagstone) {
+        const fl = evalFlagstone();
+        const dryGate = step(float(0.36), rBreakupRaw).mul(float(1.0).sub(step(float(0.97), rBreakupRaw)));
+        const centerR = mix(float(FLAGSTONE_RELIEF.centerRough[0]), float(FLAGSTONE_RELIEF.centerRough[1]), fl.fHash);
+        const targetR = mix(mix(rBreakupRaw, centerR, fl.fWearC.mul(0.72)), float(FLAGSTONE_RELIEF.mortarRough), fl.fJoint);
+        rBreakup = mix(rBreakupRaw, targetR, fl.fFade.mul(dryGate));
+      }
       if (hMetrics && hColMod && hRel) {
         const hRoughBase = clamp(clamp(rBreakupRaw, HP.roughMin, HP.roughMax).add(hColMod.w.mul(0.035)).add(hRel.z.mul(0.5)).add(hRel.w), HP.roughMin, 0.94);
         rBreakup = mix(rBreakupRaw, mix(hRoughBase, float(HP.jointRough), hMetrics.w), hActive);
@@ -2359,6 +2406,11 @@ export function createTslSceneBridge(options: {
           const hViewT = normalize(cameraViewMatrix.mul(vec4(hWallT, 0)).xyz);
           const hViewB = normalize(cameraViewMatrix.mul(vec4(hWallB, 0)).xyz);
           n = normalize(n.sub(hViewT.mul(hRel.x.mul(hActive))).sub(hViewB.mul(hRel.y.mul(hActive))));
+        }
+        if (useFlagstone) {
+          const fl = evalFlagstone();
+          const fViewSlope = cameraViewMatrix.mul(vec4(fl.fCrown.x, float(0), fl.fCrown.y, float(0))).xyz;
+          n = normalize(n.add(fViewSlope.mul(fl.fFade.mul(FLAGSTONE_RELIEF.bevel))));
         }
         return receivesRain ? rippleNormal(n) : n;
       })();
@@ -4628,19 +4680,61 @@ export function createTslSceneBridge(options: {
           .mul(mix(float(1), mix(float(0.89), float(0.84), tower), subBand.mul(0.45)))
           .mul(heightAo).mul(vFin).mul(parapetRim);
         const row = coords.y.div(0.44), col = coords.x.add(floor(row).mul(0.48)).div(0.96);
-        const mortar = max(step(fract(row), 0.08), step(fract(col), 0.05));
+        const rowF = fract(row), colF = fract(col);
+        const mortar = max(step(rowF, 0.08), step(colF, 0.05));
         const stone = base.mul(mortar.mul(-0.19 * 0.65).add(1.03));
         const story = fract(coords.y.div(3.4));
         const pane = fract(coords.x.div(mix(float(2.5), float(2.2), tower)));
+        const wLeft = mix(float(0.22), float(0.10), tower);
+        const wRight = mix(float(0.78), float(0.90), tower);
+        const winGate = smoothstep(1.2, 3, coords.y).mul(roofMask).mul(winBelowTop);
         const winHit = smoothstep(0.26, 0.3, story).mul(float(1).sub(smoothstep(0.72, 0.76, story)))
-          .mul(smoothstep(mix(float(0.22), float(0.10), tower), mix(float(0.26), float(0.14), tower), pane))
-          .mul(float(1).sub(smoothstep(mix(float(0.74), float(0.86), tower), mix(float(0.78), float(0.90), tower), pane)))
-          .mul(smoothstep(1.2, 3, coords.y)).mul(roofMask).mul(winBelowTop);
+          .mul(smoothstep(wLeft, wLeft.add(0.04), pane))
+          .mul(float(1).sub(smoothstep(wRight.sub(0.04), wRight, pane)))
+          .mul(winGate);
         const mask = winHit.mul(mix(float(0.78), float(0.88), tower));
         const wDetail = float(1.0).sub(smoothstep(0.25, 1.4, max(length(dFdx(coords)), length(dFdy(coords)))));
-        const glass = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), tower);
-        mat.colorNode = mix(base, mix(stone, glass, mask), wDetail);
-        mat.roughnessNode = mix(float(0.86), float(0.26), winHit.mul(wDetail).mul(mix(float(0.45), float(1.0), tower)));
+        const fgDist = length(positionWorld.sub(cameraPosition));
+        const fgOldCity = float(1.0).sub(smoothstep(260.0, 450.0, fgDist)).mul(wDetail);
+        const sillBand = smoothstep(0.18, 0.22, story).mul(float(1).sub(smoothstep(0.25, 0.29, story)))
+          .mul(smoothstep(wLeft.sub(0.04), wLeft, pane)).mul(float(1).sub(smoothstep(wRight, wRight.add(0.04), pane))).mul(winGate);
+        const lintelBand = smoothstep(0.73, 0.77, story).mul(float(1).sub(smoothstep(0.81, 0.85, story)))
+          .mul(smoothstep(wLeft.sub(0.05), wLeft, pane)).mul(float(1).sub(smoothstep(wRight, wRight.add(0.05), pane))).mul(winGate);
+        const jambL = smoothstep(wLeft.sub(0.03), wLeft.add(0.02), pane).mul(float(1).sub(smoothstep(wLeft.add(0.04), wLeft.add(0.09), pane)))
+          .mul(smoothstep(0.26, 0.30, story)).mul(float(1).sub(smoothstep(0.72, 0.76, story))).mul(winGate);
+        const jambR = smoothstep(wRight.sub(0.09), wRight.sub(0.04), pane).mul(float(1).sub(smoothstep(wRight.sub(0.02), wRight.add(0.03), pane)))
+          .mul(smoothstep(0.26, 0.30, story)).mul(float(1).sub(smoothstep(0.72, 0.76, story))).mul(winGate);
+        const topReveal = smoothstep(0.61, 0.73, story).mul(winHit);
+        const paneY = clamp(story.sub(0.28).div(0.45), 0.0, 1.0);
+        const viewShift = clamp(cameraPosition.y.sub(positionWorld.y).div(max(fgDist, float(12.0))), -0.35, 0.35);
+        const paraPaneY = clamp(paneY.sub(viewShift.mul(0.18).mul(fgOldCity)), 0.0, 1.0);
+        const skyRefl = mix(vec3(0.16, 0.24, 0.34), vec3(0.22, 0.31, 0.42), tower);
+        const warmRoom = vec3(0.12, 0.095, 0.068);
+        const fgGlass = mix(warmRoom, skyRefl, smoothstep(0.22, 0.88, paraPaneY))
+          .mul(mix(float(1), float(0.48), topReveal)).mul(mix(float(1), float(0.65), max(jambL, jambR)));
+        const glass = mix(mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), tower), fgGlass, fgOldCity);
+        const fgStone = stone.mul(mix(float(1), float(1.10), sillBand.mul(fgOldCity)))
+          .mul(mix(float(1), float(0.84), max(lintelBand.mul(0.45), max(jambL, jambR).mul(0.65)).mul(fgOldCity)));
+        mat.colorNode = mix(base, mix(fgStone, glass, mask), wDetail);
+        mat.roughnessNode = mix(float(0.86), float(0.24), winHit.mul(wDetail).mul(mix(mix(float(0.45), float(0.78), fgOldCity), float(1.0), tower)));
+        mat.normalNode = Fn(() => {
+          const geoN = normalize(normalViewGeometry);
+          const bx = jambL.sub(jambR).mul(0.42).add(step(colF, 0.08).sub(step(0.92, colF)).mul(0.12)).mul(fgOldCity);
+          const by = sillBand.mul(0.52).sub(lintelBand.mul(0.48)).sub(topReveal.mul(0.28)).add(step(rowF, 0.12).sub(step(0.88, rowF)).mul(0.16)).mul(fgOldCity);
+          const dpx = dFdx(positionView);
+          const dpy = dFdy(positionView);
+          const dux = dFdx(coords);
+          const duy = dFdy(coords);
+          const r1 = cross(dpy, geoN);
+          const r2 = cross(geoN, dpx);
+          const det = dot(dpx, r1);
+          const detOk = smoothstep(float(1e-6), float(1e-4), abs(det));
+          const safeDet = max(abs(det), float(1e-6));
+          const sgn = sign(det);
+          const tV = normalize(r1.mul(dux.x).add(r2.mul(duy.x)).mul(sgn).div(safeDet).add(vec3(1e-6, 0.0, 0.0)));
+          const bV = normalize(r1.mul(dux.y).add(r2.mul(duy.y)).mul(sgn).div(safeDet).add(vec3(0.0, 1e-6, 0.0)));
+          return normalize(geoN.add(tV.mul(bx).add(bV.mul(by)).mul(detOk.mul(0.34))));
+        })();
         mat.setupFog = (builder, color) => {
           if (!('fogNode' in builder && builder.fogNode)) return color;
           const rgba = color as Node<'vec4'>;

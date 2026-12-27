@@ -321,7 +321,7 @@ export const ROOM_PROBE_SHARPEST = 0.6;
  * Mount of Olives the shade that shows is the broad one, in colonnades and at the feet of walls. So the reach grows
  * with the distance, and with it the shade still covers a few pixels there. Both back ends use these numbers.
  */
-export const CONTACT_REACH = { near: 1.3, perMetre: 0.03, far: 5, strength: 1.9, fadeInside: 135, fadeOutside: 340 } as const;
+export const CONTACT_REACH = { near: 1.3, perMetre: 0.03, far: 5, strength: 2.05, fadeInside: 135, fadeOutside: 340 } as const;
 
 /**
  * How the lamps, the fill lights of the rooms and the light that sunlit stone throws back act on a surface. The GLSL
@@ -348,6 +348,35 @@ export const LAMP_LIGHT = {
 /** Warm light from sunlit limestone on whatever faces away from the sun, as a share of the sun (`most` at the most). */
 export const SUN_BOUNCE = { color: [1, 0.84, 0.62], share: 0.052, most: 5.5 } as const;
 
+/**
+ * High-contrast Mediterranean canyon bounce: crisp cool sky-fill on shadow-side sky-facing stone vs.
+ * warm sunlit-limestone ground bounce on downward-facing eaves, arch soffits, and window reveal ceilings.
+ * Gated smoothly to zero at dusk/night via direct-sun luminance so twilight/night scenes stay authentic.
+ */
+export const CANYON_LIGHT = {
+  skyTint: [0.68, 0.84, 1.18] as readonly [number, number, number],
+  skyShare: 0.036,
+  soffitTint: [1.14, 0.86, 0.56] as readonly [number, number, number],
+  soffitShare: 0.044,
+  dayMin: 0.65,
+  dayMax: 2.2,
+} as const;
+
+/**
+ * Procedural worn-stone flagstone relief for outdoor limestone/marble paving (Pilgrimage Road, Kotel Plaza,
+ * Har HaBayis, Azarah): foot-burnished flagstone centers (`roughness 0.58–0.68`, restrained matte-stone sheen)
+ * contrasted against dusty recessed mortar joints (`roughness 0.94`, deep seam AO, subtle bevel normals).
+ */
+export const FLAGSTONE_RELIEF = {
+  slab: [1.36, 0.88] as readonly [number, number],
+  centerRough: [0.58, 0.68] as readonly [number, number],
+  mortarRough: 0.94,
+  jointAo: 0.76,
+  bevel: 0.068,
+  fadeNear: 26,
+  fadeFar: 92,
+} as const;
+
 /** Shared Nano Banana PBR detail & VFX textures, populated in-place once `loadPhotorealisticTextures()` decodes them. */
 export const SHARED_DETAIL_MAPS: {
   stoneMicroNormal: { value: THREE.Texture };
@@ -366,6 +395,8 @@ export const SHARED_DETAIL_MAPS: {
   groundDetail: { value: number };
   /** 0 only on ultra_low; 1 on low/medium/high/ultra so Herodian drafted-margin retaining walls render on mobile too. */
   herodianDetail: { value: number };
+  /** 1 on high/ultra desktop tiers for extra worn-stone flagstone & foreground detail; 0 on ultra_low/low/medium. */
+  highDetail: { value: number };
 } = {
   stoneMicroNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
   beatenGoldNormal: { value: makeNeutralDetailTex(128, 128, 255, false) },
@@ -378,6 +409,7 @@ export const SHARED_DETAIL_MAPS: {
   pomScale: { value: 1 },
   groundDetail: { value: 1 },
   herodianDetail: { value: 1 },
+  highDetail: { value: 1 },
 };
 
 const detailFallbacks = new Set<THREE.Texture>([
@@ -477,14 +509,14 @@ export const SHARED_HORIZON_UNIFORMS: {
  * `GLSL_HORIZON` and `aerialNode` in tslShaders.ts both use these numbers.
  */
 export const AERIAL_LIGHT = {
-  away: [0.92, 1, 1.12],
-  toward: [1.12, 1.02, 0.86],
-  slate: [0.68, 0.76, 0.88],
-  gold: [1.12, 0.94, 0.66],
-  tint: 0.85,
+  away: [0.90, 1, 1.15],
+  toward: [1.14, 1.02, 0.84],
+  slate: [0.66, 0.76, 0.90],
+  gold: [1.15, 0.95, 0.65],
+  tint: 0.88,
   day: [0.1, 0.38],
-  near: 0.7,
-  clear: 0.045,
+  near: 0.78,
+  clear: 0.068,
 } as const;
 /**
  * Open land: `depth` is how much colour the soil, the straw and the scrub have, `relief` how far patches that are darker
@@ -501,14 +533,18 @@ vec3 tbLandLook(vec3 painted) {
 `;
 const glslVec3 = (v: readonly [number, number, number]): string => `vec3(${v.map((n) => n.toFixed(3)).join(', ')})`;
 
-/** Horizon colour. Sky and distance haze share it, so hills and distant masonry fade into the sky without a line. */
+/**
+ * Horizon colour & atmospheric aerial perspective (see AERIAL_LIGHT).
+ * - `tbHorizonCosine`: scales horizontal alignment by cos(pitch) so straight up/down rays avoid polar singularities.
+ * - `tbSunward`: 0 away from the glow, 1 towards it.
+ * - `tbAirDepth`: optical air depth from `reach = fogDensity * dist` and height thinning `thin`.
+ * - `tbAerial`: colour behind an optical depth of air.
+ */
 export const GLSL_HORIZON = /* glsl */ `
 uniform vec3 uGlowDirection;
 uniform vec3 uHorizonSun;
 uniform vec3 uHorizonAnti;
 float tbHorizonCosine(vec3 d) {
-  // Scale horizontal alignment by cos(pitch) (|d.xz| / |d|) so rays looking straight up/down
-  // smoothly approach 0 instead of forming a polar singularity cone directly beneath the camera.
   vec2 eye = d.xz / max(length(d), 1e-6);
   vec2 glow = uGlowDirection.xz / max(length(uGlowDirection.xz), 1e-6);
   return clamp(dot(eye, glow), -1.0, 1.0);
@@ -517,16 +553,13 @@ vec3 tbHorizon(vec3 d) {
   float g = tbHorizonCosine(d);
   return mix(uHorizonAnti, uHorizonSun, pow(g * 0.5 + 0.5, 3.5));
 }
-// 0 away from the glow, 1 towards it.
 float tbSunward(vec3 d) {
   float g = tbHorizonCosine(d) * 0.5 + 0.5;
   return g * g;
 }
-// How much air lies in the way. \`reach\` is the fog density times the distance, \`thin\` the share left at that height.
 float tbAirDepth(float reach, float thin) {
   return (reach * reach + ${AERIAL_LIGHT.near.toFixed(3)} * max(reach - ${AERIAL_LIGHT.clear.toFixed(3)}, 0.0)) * thin;
 }
-// The colour of what stands behind an optical depth of air. See AERIAL_LIGHT.
 vec3 tbAerial(vec3 seen, vec3 d, vec3 air, float optical) {
   float toSun = tbSunward(d);
   vec3 left = exp(-optical * mix(${glslVec3(AERIAL_LIGHT.away)}, ${glslVec3(AERIAL_LIGHT.toward)}, toSun));
@@ -537,8 +570,10 @@ vec3 tbAerial(vec3 seen, vec3 d, vec3 air, float optical) {
 `;
 
 /**
- * The part of the twelve-band sky that each pixel of the bake works out: the phase function of dust, and how the colours
- * of `GLSL_SPECTRAL_AIR` go into the graded sky. See there for the origin and the licence.
+ * The part of the twelve-band sky that each pixel of the bake works out:
+ * - `tbDustPhase`: Henyey-Greenstein + Draine lobes for dust (Jendersie & d'Eon, SIGGRAPH 2023).
+ * - `tbGradeSky`: blends spectral air colour into the graded sky without shifting luminance (day towards
+ *   spectrum, post-sunset ozone indigo overhead, horizon preserved for far city/mist; `keep` scales chroma).
  */
 export const GLSL_SKY_GRADE = /* glsl */ `
 const float tbPI = 3.14159265;
@@ -546,19 +581,11 @@ float tbLuma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float tbHg(float nu, float g) {
   return (1.0 - g * g) / (4.0 * tbPI * pow(max(1.0 + g * g - 2.0 * g * nu, 1e-4), 1.5));
 }
-// Henyey-Greenstein and Draine lobes for dust (Jendersie & d'Eon, SIGGRAPH 2023): a sharp aureole in a smooth, wide glow.
 float tbDustPhase(float nu) {
   const float g = 0.55;
   float draine = tbHg(nu, g) * (1.0 + nu * nu) / (1.0 + (1.0 + 2.0 * g * g) / 3.0);
   return 0.65 * tbHg(nu, 0.82) + 0.35 * draine;
 }
-// Give the graded sky the colours of real air (see tbAirTints). The luminance of the grade stays as it is, because
-// exposure, bloom and the light on the stone are tuned to it.
-//  - By day the colour leans towards the spectrum: at noon the two agree.
-//  - After sunset sunlight crosses the ozone sideways. Ozone takes out orange, so the grade gets that tint alone: indigo
-//    overhead, not purple and not grey.
-//  - The horizon keeps the colour of the grade, which the far city and the mist also use.
-// keep is the share of the colour that stays in light for the stone, as for the other colours of that bake.
 vec3 tbGradeSky(vec3 base, vec3 d, vec3 day, vec3 ozone, float stars, float afterglow, float keep) {
   float y = tbLuma(base);
   float rise = smoothstep(0.02, 0.22, d.y);
@@ -788,7 +815,6 @@ vec3 tbSharpen(vec3 e, vec3 b, vec3 d, vec3 f, vec3 h, float peak) {
   const vec3 luma2 = vec3(0.5, 1.0, 0.5);
   vec3 least = min(min(b, d), min(f, h));
   vec3 most = max(max(b, d), max(f, h));
-  // The three divisions are guarded. A black neighbourhood is 0 / 0 and a white one is 1 / 0.
   float dimmest = min(min(dot(b, luma2), dot(d, luma2)), min(dot(f, luma2), dot(h, luma2)));
   float lower = clamp(dot(e, luma2) / max(dimmest, 1e-6), 0.0, 1.0);
   vec3 toLeast = least / (max(most, vec3(1e-6)) * 4.0) * lower;
@@ -798,8 +824,6 @@ vec3 tbSharpen(vec3 e, vec3 b, vec3 d, vec3 f, vec3 h, float peak) {
   vec3 sharp = ((b + d + f + h) * lobe + e) / (lobe * 4.0 + 1.0);
   return clamp(sharp, min(least, e), max(most, e));
 }
-// Noise of one step of an 8-bit screen, fixed to the pixel, so the slow gradients of a night sky show no bands.
-// The hash is the one of three's TSL (PCG, pcg-random.org), so both back ends show the same grain.
 float tbScreenGrain() {
   uint state = (uint(gl_FragCoord.x) + uint(gl_FragCoord.y) * 16384u) * 747796405u + 2891336453u;
   uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
@@ -846,7 +870,6 @@ vec2 tbSampleNearShadow(vec3 worldPos, vec3 worldNormal) {
   float tbRad = 1.6 * uTbNearShadowParams.y;
   float tbBias = uTbNearShadowParams.z;
   float tbSum = 0.0;
-  // cos(a + phi) and sin(a + phi) of each tap, from one cosine and one sine of phi for the whole kernel.
   float tbCos = cos(tbPhi) * tbRad;
   float tbSin = sin(tbPhi) * tbRad;
   mat2 tbTurn = mat2(tbCos, tbSin, -tbSin, tbCos);

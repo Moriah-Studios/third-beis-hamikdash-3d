@@ -178,9 +178,9 @@ function weathered(shade: number, along: number, y: number): Tint {
   return [k * (1 + warm * 0.4), k * (0.985 + warm * 0.1), k * (0.955 - warm)];
 }
 
-/** Shade of a wall face `above` metres over the ground: a dark contact line, then the wide shade of the hillside. */
+/** Shade of a wall face `above` metres over the ground: a crisp contact seam, then the wide shade of the hillside. */
 function groundedShade(above: number): number {
-  return mix(0.5, 1, smooth(above, -0.4, 3.2)) * mix(0.7, 1, smooth(above, 0, 14));
+  return mix(0.46, 1, smooth(above, -0.35, 2.8)) * mix(0.72, 1, smooth(above, 0, 12.5));
 }
 
 const plainUv = (run: WallRun, u: number, y: number, du = 0, dv = 0): Uv => [run.courseU(u) / 11.5 + du, y / 9.2 + dv];
@@ -661,7 +661,9 @@ export function layPaving(out: ShadedFaces, poly: readonly Point2[], y: number, 
     poly.map(([x, z]) => [x, y, z]),
     poly.map(([x, z]) => (uv ? uv(x, z) : turn ? [z / FLAG_TILE + du, x / FLAG_TILE + dv] : [x / FLAG_TILE + du, -z / FLAG_TILE + dv])),
     poly.map(([x, z]) => {
-      const k = shade(x, z) * (0.96 + smoothNoise(x / 34 + 9.1, z / 34 - 2.7) * 0.08 - 0.04);
+      const raw = shade(x, z);
+      const contact = raw < 0.999 ? Math.max(0.66, Math.pow(raw, 1.24)) : 1;
+      const k = contact * (0.96 + smoothNoise(x / 34 + 9.1, z / 34 - 2.7) * 0.08 - 0.04);
       return [tone[0] * k, tone[1] * k, tone[2] * k];
     }),
     [0, 1, 0],

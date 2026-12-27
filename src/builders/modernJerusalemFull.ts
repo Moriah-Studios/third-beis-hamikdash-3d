@@ -1080,10 +1080,17 @@ function computeNightFactor(solarHour: number): number {
   return 1;
 }
 
-function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.DataTexture } {
+function createFacadeTextures(): {
+  albedo: THREE.DataTexture;
+  emissive: THREE.DataTexture;
+  normal: THREE.DataTexture;
+  roughness: THREE.DataTexture;
+} {
   const size = 512;
   const albedoData = new Uint8Array(size * size * 4);
   const emissiveData = new Uint8Array(size * size * 4);
+  const normalData = new Uint8Array(size * size * 4);
+  const roughData = new Uint8Array(size * size * 4);
   const cell = 128;
   const courseH = 16;
 
@@ -1110,19 +1117,40 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
       let r = 232 + courseTint + blockVar + fineGrain;
       let g = 224 + courseTint * 0.96 + blockVar * 0.94 + fineGrain;
       let b = 208 + courseTint * 0.90 + blockVar * 0.88 + fineGrain;
+      let nx = (hash2d(x * 0.61, y * 0.61) - 0.5) * 0.08;
+      let ny = (hash2d(x * 0.43 + 11.7, y * 0.43 + 5.3) - 0.5) * 0.08;
+      let rough = 0.86 + (hash2d(blockId * 3.1, courseIdx * 5.7) - 0.5) * 0.06;
+
+      // Dressed limestone ashlar course bevels & mortar joints
       if (isMortar) {
-        r -= 22;
-        g -= 21;
-        b -= 19;
+        r -= 24;
+        g -= 23;
+        b -= 21;
+        rough = 0.95;
+        if (cy === 0) ny = -0.35;
+        if (bx === 0) nx = -0.28;
+      } else {
+        if (cy === 1) ny += 0.24;
+        else if (cy === courseH - 1) ny -= 0.20;
+        if (bx === 1) nx += 0.18;
+        else if (bx === blockW - 1) nx -= 0.18;
       }
+      // Floor-band stringcourse shadow reveal
       if (fy < 7) {
-        r -= 14;
-        g -= 14;
-        b -= 12;
+        r -= 16;
+        g -= 16;
+        b -= 14;
+        if (fy === 6) ny -= 0.28;
+      } else if (fy === 7) {
+        r += 8;
+        g += 8;
+        b += 6;
+        ny += 0.26;
       }
 
-      const inFrame = fx >= 25 && fx <= 103 && fy >= 23 && fy <= 101;
-      const inGlass = fx >= 31 && fx <= 97 && fy >= 30 && fy <= 94;
+      const inFrame = fx >= 23 && fx <= 105 && fy >= 21 && fy <= 103;
+      const inRecess = fx >= 28 && fx <= 100 && fy >= 27 && fy <= 96;
+      const inGlass = fx >= 32 && fx <= 96 && fy >= 31 && fy <= 93;
       const isMullion = inGlass && (Math.abs(fx - 64) <= 2 || Math.abs(fy - 62) <= 1);
 
       let er = 0;
@@ -1131,14 +1159,22 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
 
       if (inGlass && !isMullion) {
         const winSeed = hash2d(bayIdx * 13.7 + 3.1, floorIdx * 29.3 + 7.7);
-        const grad = (fy - 30) / 64;
-        r = 56 + grad * 20 + (winSeed - 0.5) * 12;
-        g = 66 + grad * 22 + (winSeed - 0.5) * 10;
-        b = 78 + grad * 24 + (winSeed - 0.5) * 12;
+        const grad = (fy - 31) / 62; // 0 = top of pane (under lintel), 1 = bottom of pane (above sill)
+        // Subtle Mediterranean sky reflection in upper pane transitioning to warm shaded interior room depth below
+        const lintelShade = fy < 37 ? 0.56 + 0.44 * ((fy - 31) / 6) : 1.0;
+        const jambShade = (fx < 36 || fx > 92) ? 0.74 : 1.0;
+        const skyShare = Math.max(0, 1.0 - grad * 1.35);
+        const warmInterior = Math.max(0, grad - 0.35) * (0.55 + winSeed * 0.45);
+        r = (50 + skyShare * 36 + warmInterior * 34 + (winSeed - 0.5) * 10) * lintelShade * jambShade;
+        g = (62 + skyShare * 50 + warmInterior * 24 + (winSeed - 0.5) * 10) * lintelShade * jambShade;
+        b = (78 + skyShare * 68 + warmInterior * 10 + (winSeed - 0.5) * 12) * lintelShade * jambShade;
+        nx = 0;
+        ny = 0;
+        rough = 0.24;
 
         if (winSeed > 0.56) {
-          const cxDist = Math.abs((fx - 64) / 33);
-          const cyDist = Math.abs((fy - 62) / 32);
+          const cxDist = Math.abs((fx - 64) / 32);
+          const cyDist = Math.abs((fy - 62) / 31);
           const vig = Math.max(0.38, 1.0 - 0.45 * (cxDist * cxDist + cyDist * cyDist));
           const warmOffice = winSeed > 0.86;
           const intensity = 0.72 + ((winSeed - 0.56) / 0.44) * 0.28;
@@ -1152,11 +1188,41 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
             eb = Math.round(82 * vig * intensity);
           }
         }
+      } else if (isMullion) {
+        r = 86;
+        g = 80;
+        b = 72;
+        nx = Math.abs(fx - 64) <= 2 ? (fx - 64) * 0.16 : 0;
+        ny = Math.abs(fy - 62) <= 1 ? (62 - fy) * 0.22 : 0;
+        rough = 0.76;
+      } else if (inRecess) {
+        // Deep shadowed limestone reveal cheeks & lintel soffit inside the recessed opening
+        const isTopSoffit = fy < 31;
+        const isBottomSillInner = fy > 93;
+        const isLeftJamb = fx < 32;
+        const isRightJamb = fx > 96;
+        const shade = isTopSoffit ? -56 : isBottomSillInner ? 16 : -36;
+        r += shade;
+        g += shade;
+        b += shade * 0.94;
+        if (isTopSoffit) ny = -0.62;
+        else if (isBottomSillInner) ny = 0.58;
+        if (isLeftJamb) nx = 0.58;
+        else if (isRightJamb) nx = -0.58;
+        rough = 0.92;
       } else if (inFrame) {
-        const sillBoost = fy > 95 ? 16 : fy < 29 ? -18 : -8;
-        r += sillBoost;
-        g += sillBoost;
-        b += sillBoost;
+        // Projecting dressed-stone window sill & lintel bevel frame
+        const isSill = fy > 96;
+        const isLintel = fy < 27;
+        const boost = isSill ? 22 : isLintel ? 10 : -8;
+        r += boost;
+        g += boost;
+        b += boost * 0.96;
+        if (isSill) ny = fy < 100 ? 0.62 : -0.45;
+        else if (isLintel) ny = fy < 24 ? 0.48 : -0.54;
+        else if (fx < 28) nx = -0.42;
+        else if (fx > 100) nx = 0.42;
+        rough = 0.84;
       }
 
       albedoData[o] = Math.max(0, Math.min(255, Math.round(r)));
@@ -1168,28 +1234,39 @@ function createFacadeTextures(): { albedo: THREE.DataTexture; emissive: THREE.Da
       emissiveData[o + 1] = eg;
       emissiveData[o + 2] = eb;
       emissiveData[o + 3] = 255;
+
+      const nLen = Math.hypot(nx, ny, 1.0);
+      normalData[o] = Math.max(0, Math.min(255, Math.round(((nx / nLen) * 0.5 + 0.5) * 255)));
+      normalData[o + 1] = Math.max(0, Math.min(255, Math.round(((ny / nLen) * 0.5 + 0.5) * 255)));
+      normalData[o + 2] = Math.max(0, Math.min(255, Math.round(((1.0 / nLen) * 0.5 + 0.5) * 255)));
+      normalData[o + 3] = 255;
+
+      const rByte = Math.max(0, Math.min(255, Math.round(rough * 255)));
+      roughData[o] = rByte;
+      roughData[o + 1] = rByte;
+      roughData[o + 2] = rByte;
+      roughData[o + 3] = 255;
     }
   }
 
-  const albedo = new THREE.DataTexture(albedoData, size, size, THREE.RGBAFormat);
-  albedo.colorSpace = THREE.SRGBColorSpace;
-  albedo.wrapS = THREE.RepeatWrapping;
-  albedo.wrapT = THREE.RepeatWrapping;
-  albedo.generateMipmaps = true;
-  albedo.minFilter = THREE.LinearMipmapLinearFilter;
-  albedo.magFilter = THREE.LinearFilter;
-  albedo.needsUpdate = true;
+  const configureTex = (data: Uint8Array, colorSpace: THREE.ColorSpace): THREE.DataTexture => {
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.colorSpace = colorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  };
 
-  const emissive = new THREE.DataTexture(emissiveData, size, size, THREE.RGBAFormat);
-  emissive.colorSpace = THREE.SRGBColorSpace;
-  emissive.wrapS = THREE.RepeatWrapping;
-  emissive.wrapT = THREE.RepeatWrapping;
-  emissive.generateMipmaps = true;
-  emissive.minFilter = THREE.LinearMipmapLinearFilter;
-  emissive.magFilter = THREE.LinearFilter;
-  emissive.needsUpdate = true;
-
-  return { albedo, emissive };
+  return {
+    albedo: configureTex(albedoData, THREE.SRGBColorSpace),
+    emissive: configureTex(emissiveData, THREE.SRGBColorSpace),
+    normal: configureTex(normalData, THREE.NoColorSpace),
+    roughness: configureTex(roughData, THREE.NoColorSpace),
+  };
 }
 
 function createRoofTexture(): THREE.DataTexture {
@@ -3054,6 +3131,8 @@ export function createModernJerusalemFull(
   const facadeTex = createFacadeTextures();
   own(facadeTex.albedo);
   own(facadeTex.emissive);
+  own(facadeTex.normal);
+  own(facadeTex.roughness);
   const roofTex = own(createRoofTexture());
   const roadTex = own(createRoadTexture());
 
@@ -3061,11 +3140,14 @@ export function createModernJerusalemFull(
     name: 'modern-full-wall-mat',
     color: 0xffffff,
     map: facadeTex.albedo,
+    normalMap: facadeTex.normal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: facadeTex.roughness,
     emissive: 0xffffff,
     emissiveMap: facadeTex.emissive,
     emissiveIntensity: 0,
     vertexColors: true,
-    roughness: 0.88,
+    roughness: 1.0,
     metalness: 0.04,
   }));
 
