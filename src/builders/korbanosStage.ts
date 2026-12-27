@@ -163,28 +163,38 @@ const ontoRamp = (s: Site, x: number, z: number): readonly [number, number] => (
  * The bank of earth on the south of the altar of the Mishkan, a little uneven, by the rows and columns in which `bronzeAltar` of
  * `templeEras.ts` lays it. The test of the rigged people compares it with the drawn triangles.
  */
-function earthBank(ax: number, across: number, along: number): number {
+function earthBank(across: number, along: number): number {
+  const { wall, short: { half, run } } = EARLY_RAMP
+  const heights = bank ??= bankHeights()
+  const row = clamp(((along - wall) / run) * 40, 0, 39.999), column = clamp((across * 0.62) / half * 12 + 12, 0, 23.999)
+  const i = Math.floor(row), j = Math.floor(column), at = i * 25 + j, u = column - j
+  const upper = heights[at]! + (heights[at + 1]! - heights[at]!) * u, lower = heights[at + 25]! + (heights[at + 26]! - heights[at + 25]!) * u
+  return upper + (lower - upper) * (row - i)
+}
+/** The heights of its 41 rows of 25 points. They never change, and a foot on the bank asks for them at each of its points in every frame. */
+let bank: Float64Array | null = null
+function bankHeights(): Float64Array {
   const { wall, foot, short: { half, run, top } } = EARLY_RAMP
-  const height = (row: number, column: number): number => {
-    const x = ax + (column / 12 - 1) * (half / 0.62), z = wall + (row / 40) * run
+  return Float64Array.from({ length: 41 * 25 }, (_, n) => {
+    const row = Math.floor(n / 25), x = ERA_LAYOUT.mishkan.altar[0] + ((n % 25) / 12 - 1) * (half / 0.62), z = wall + (row / 40) * run
     const fill = lerp(top, foot, row / 40)
     return Math.max(0.03, fill + 0.25 * (0.035 * Math.sin(x * 5.1 + z * 2.3) + 0.03 * Math.sin(z * 4.7 - x * 3.1)) * Math.min(1, fill))
-  }
-  const row = clamp(((along - wall) / run) * 40, 0, 39.999), column = clamp((across * 0.62) / half * 12 + 12, 0, 23.999)
-  const [i, j] = [Math.floor(row), Math.floor(column)]
-  return lerp(lerp(height(i, j), height(i, j + 1), column - j), lerp(height(i + 1, j), height(i + 1, j + 1), column - j), row - i)
+  })
 }
 
-/** Height of the ground under a place of the world, all in amos: the top of the altar, the Kevesh, or the floor of the court. */
+/**
+ * Height of the ground under a place of the world, all in amos: the top of the altar, the Kevesh, or the floor of the court. A person on a slope
+ * asks it some fifty times in a frame, so it makes no lists.
+ */
 function groundAt(s: Site, x: number, z: number): number {
   const { ramp: r } = s
-  const [across, along] = ontoRamp(s, x, z)
+  const across = r.east ? -z : x - s.ax, along = r.east ? x - s.ax : z
   const onRamp = Math.abs(across) <= r.halfW && along > 0 && along <= r.zFoot
   const out = Math.max(Math.abs(x - s.ax), Math.abs(z))
   // The hair of air between the altar and the head of the Kevesh is no wider than a line under a foot.
   if (out <= (onRamp ? r.zHead : s.upperHalf)) return s.deck(out)
   if (!onRamp) return s.base
-  return Math.max(s.base, s.era === 'mishkan' || s.era === 'givon' ? earthBank(s.ax, across, along) : lerp(r.yFoot, r.yHead, (r.zFoot - along) / (r.zFoot - r.zHead)))
+  return Math.max(s.base, s.era === 'mishkan' || s.era === 'givon' ? earthBank(across, along) : lerp(r.yFoot, r.yHead, (r.zFoot - along) / (r.zFoot - r.zHead)))
 }
 /** A place on the Kevesh: `f` from its foot (0) to its head (1), and `across` it to the right of him who goes up. */
 const rampAt = (s: Site, f: number, across = 0): P3 => {
@@ -981,8 +991,7 @@ interface Person { group: THREE.Group; hand: (side: 'r' | 'l') => THREE.Vector3;
 
 /** The ground of `slope` about the feet of `group`, for a sculpt in it. `pose.lift` is how far the simple man is off the ground, as in the bob of his walk. */
 const groundAbout = (group: THREE.Group, slope: (x: number, z: number) => number, pose: HeroHumanPose): HumanGround => (x, z) => {
-  const { position: at, rotation: { y: yaw } } = group
-  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
+  const at = group.position, sin = Math.sin(group.rotation.y), cos = Math.cos(group.rotation.y)
   return slope(at.x + cos * x + sin * z, at.z - sin * x + cos * z) - at.y + pose.lift
 }
 /** The ground of the whole court with the Kevesh and the top of the altar, in metres. */

@@ -88,7 +88,7 @@ const PITCH_STEPS = 96;
 const PALM_ALONG = 0.078;
 const PALM_OUT = 0.017;
 /** How far a hanging arm leans out from the shoulder at the least, in radians, and how much farther out than the wrist the garment beside it may go, in metres: the hand lies that far out. */
-const HANG = 0.015;
+const HANG = 0.05;
 const BESIDE_HAND = 0.016;
 /** An arm never locks, and a knee never locks. */
 const STRETCH = 0.9985;

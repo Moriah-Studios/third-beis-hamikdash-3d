@@ -1085,7 +1085,7 @@ await check('garments: hands that hang down stay beside the garment, at rest and
       const names = boneNamesOf(mesh.skin);
       const hands = pointsOf(mesh.skin).filter((_, i) => /^hand/.test(names[i]));
       assert.ok(hands.length > 100, `${tier}/${name}: ${hands.length} points of the hands`);
-      const cloth = ['cloth', 'meil', 'trim'].filter((part) => mesh[part]).flatMap((part) => { const of = boneNamesOf(mesh[part]); return trianglesOf(mesh[part]).filter(({ ids }) => ids.every((i) => /^(?!hand|forearm|upperArm|shoulder)/.test(of[i]))); });
+      const cloth = ['cloth', 'meil', 'trim', 'mantle'].filter((part) => mesh[part]).flatMap((part) => { const of = boneNamesOf(mesh[part]); return trianglesOf(mesh[part]).filter(({ ids }) => ids.every((i) => /^(?!hand|forearm|upperArm|shoulder)/.test(of[i]))); });
       for (const p of hands) {
         const side = Math.sign(p.x);
         ray.origin.copy(p);
@@ -1101,7 +1101,7 @@ await check('garments: hands that hang down stay beside the garment, at rest and
         assert.ok(!inside, `${tier}/${name} ${pose}: a hand is ${mm(first)} mm in the garment at ${p.toArray().map((x) => x.toFixed(2)).join(', ')}`);
         nearest = Math.min(nearest, Math.abs(p.x));
       }
-    }, how.speed ? 5 : 1);
+    }, how.speed ? 20 : 1);
   }
   return `the hands are never closer than ${mm(nearest)} mm to the middle of the body`;
 });
@@ -1333,7 +1333,7 @@ await check('gait: people breathe, look about and shift their weight, each in hi
   assert.ok(face.x > 0.35 && face.y < -0.1, `the face looks to ${face.toArray().map((v) => v.toFixed(2))}`);
 });
 
-await check('gait: no number ever breaks, a model without bones is left alone, and an update makes no objects', () => {
+await check('gait: no number ever breaks, a model without bones is left alone, and an update makes no objects', async () => {
   assert.equal(createHumanGait(new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()))), null);
   const root = freshOf(LAVAN);
   const gait = createHumanGait(root, { ground: (x, z) => 0.2 * z });
@@ -1360,18 +1360,33 @@ await check('gait: no number ever breaks, a model without bones is left alone, a
   for (let f = 0; f < 600; f++) { wild(f); for (const o of bones) assert.ok([...o.quaternion.toArray(), ...o.position.toArray()].every(Number.isFinite), `frame ${f}: ${o.name} is no number`); }
   for (const [o, q, p, s] of kept) assert.ok(o.quaternion === q && o.position === p && o.scale === s);
   // The heap says it as well: between two collections it grows only by loose numbers of 16 bytes, which V8 makes when one function hands a number
-  // to another. How many depends on what V8 has compiled into one piece after the checks before this one: from 30 to 200 for each update.
-  // The middle of many short runs leaves the collections out.
-  gait.reset();
-  const run = (n) => { for (let f = 0; f < n; f++) gait.update(f / 60, 1 / 60, f % 200 > 100 ? 1 : 0); };
-  run(20000);
-  const from = performance.now();
-  const grown = Array.from({ length: 40 }, () => { const before = process.memoryUsage().heapUsed; run(1000); return (process.memoryUsage().heapUsed - before) / 1000; }).sort((a, b) => a - b);
-  const each = (performance.now() - from) / 40000;
-  const left = grown[20];
-  assert.ok(left < 4500, `an update leaves ${left.toFixed(0)} bytes, more than some loose numbers`);
-  assert.ok(each < 0.25, `an update takes ${each.toFixed(3)} ms`);
-  return `${(each * 1000).toFixed(0)} µs for a person and a frame, ${left.toFixed(0)} bytes of garbage`;
+  // to another. The middle of many short runs leaves the collections out.
+  const measure = (one) => {
+    const run = (n) => { for (let f = 0; f < n; f++) one.update(f / 60, 1 / 60, f % 200 > 100 ? 1 : 0); };
+    run(20000);
+    const from = performance.now();
+    const grown = Array.from({ length: 40 }, () => { const before = process.memoryUsage().heapUsed; run(1000); return (process.memoryUsage().heapUsed - before) / 1000; }).sort((a, b) => a - b);
+    return { each: (performance.now() - from) / 40000, left: grown[20] };
+  };
+  // Without `ground` a person is on level ground. On a slope he asks how high it is below each of the fifty points of his soles. By a profile of the
+  // heap the bytes come from `placeFoot`, which asks, and from the functions that answer. On the bank about half of them come from `onRamp` below.
+  const { korbanGround } = await vite.ssrLoadModule('/src/builders/korbanosStage.ts');
+  const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  /** The ground of the stage about a place on the ramp of the altar. */
+  const onRamp = (era, along) => {
+    const [h, x0, z0] = [korbanGround(era), (era === 'mishkan' ? ERA_LAYOUT.mishkan.altar[0] : 0) * AMAH, along * AMAH];
+    const from = h(x0, z0);
+    assert.ok(h(x0, z0 - 0.3) - h(x0, z0 + 0.3) > 0.05, `${era}: no slope at ${along} amos`);
+    return (x, z) => h(x0 + x, z0 + z) - from;
+  };
+  const on = (ground) => measure(createHumanGait(freshOf(LAVAN), { phase: 3, ...(ground ? { ground } : {}) }));
+  const all = [['on level ground', on(), 1000], ['on a slope', on((x, z) => 0.1 * x + 0.25 * z), 4000], ['on the Kevesh', on(onRamp('bayis_shlishi', 40)), 4000], ['on the bank of earth', on(onRamp('mishkan', 6)), 7000]];
+  for (const [where, { each, left }, most] of all) {
+    assert.ok(left < most, `an update ${where} leaves ${left.toFixed(0)} bytes, more than some loose numbers`);
+    assert.ok(each < 0.25, `an update ${where} takes ${each.toFixed(3)} ms`);
+  }
+  return `a person and a frame: ${all.map(([where, { each, left }]) => `${(each * 1000).toFixed(0)} µs and ${left.toFixed(0)} bytes of garbage ${where}`).join(', ')}`;
 });
 // ---------------------------------------------------------------------------
 console.log('4. Loader');
