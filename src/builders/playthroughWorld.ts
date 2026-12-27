@@ -1728,11 +1728,11 @@ function buildStationActor(
       g.add(kalpi);
       const goatRight = buildGoat(mats, geo, 'neck');
       goatRight.position.set(-1.45, 0, 0.85);
-      registerAnimal?.({ root: goatRight, asset: 'korban_goat_sculpt', scale: 1.0 });
+      registerAnimal?.({ root: goatRight, asset: 'korban_goat_sculpt', scale: 1.0, crimson: { at: 'neck', material: mats.crimson } });
       g.add(goatRight);
       const goatLeft = buildGoat(mats, geo, 'horns');
       goatLeft.position.set(1.45, 0, 0.85);
-      registerAnimal?.({ root: goatLeft, asset: 'korban_goat_sculpt', scale: 1.0 });
+      registerAnimal?.({ root: goatLeft, asset: 'korban_goat_sculpt', scale: 1.0, crimson: { at: 'horns', material: mats.crimson } });
       g.add(goatLeft);
       break;
     }
@@ -2134,7 +2134,17 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   let playerGaitCycles = 0;
   let followerLamb: THREE.Group | null = null;
   let followerLambUnreg: (() => void) | null = null;
-  const animalMgr = createSculptedAnimalManager();
+  // The engine draws the shadow map again when the parts of this group change (`othersInScene` in visibility.ts), but it does not look inside
+  // them. A new, empty part tells it that an animal has changed.
+  let swapMark = new THREE.Group();
+  const animalMgr = createSculptedAnimalManager({
+    onSwap: () => {
+      swapMark.removeFromParent();
+      swapMark = new THREE.Group();
+      swapMark.name = 'animal-swap';
+      group.add(swapMark);
+    },
+  });
   const sceneAnimalUnregs: Array<() => void> = [];
   const registerSceneAnimal = (target: SculptedAnimalTarget): void => {
     sceneAnimalUnregs.push(animalMgr.register(target));

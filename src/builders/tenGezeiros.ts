@@ -19,7 +19,19 @@ import {
   CellSolids, CityExpansion, Solids, TINT, seatOn,
   type CityMaterials, type Ground, type Rgb,
 } from './cityErasKit';
+import { tagSource } from '../engine/sourceTags';
 import type { SculptedAnimalManager } from './sculptedAnimalLoader';
+
+/**
+ * What lives in a city and moves. Whoever holds the city calls this before a frame is drawn, never while one is drawn: animals may come
+ * and go here, and that frees geometries and textures. The city itself frees it for good, with all else that it owns.
+ */
+export interface CityLife {
+  /** `eye`: where the viewer stands, in the world. The same `elapsed` gives the same pose. */
+  update(eye: THREE.Vector3, elapsed: number): void;
+  /** Whether the city is in view on a quality that has sculpts. Without that, the sculpts go at once. */
+  setShown(shown: boolean): void;
+}
 
 const SOURCE_INFO = { source: 'ten_laws_jerusalem', layer: 'estimated', tier: 1 } as const;
 const DETAIL_INFO = { source: 'ten_laws_jerusalem', layer: 'estimated', tier: 2 } as const;
@@ -395,8 +407,6 @@ function emitExtraMuralTombs(
 /** The sculpted birds come when the viewer is nearer than the first distance (m), and go when the viewer is farther than the second. */
 const POULTRY_NEAR_M = 70;
 const POULTRY_FAR_M = 110;
-/** The camera of the viewer sees farther than this (m). */
-const VIEWER_FAR_M = 1000;
 /** Place of each sculpted bird in the pen, the way it looks, and its size. */
 const SCULPTED_BIRDS: readonly (readonly [x: number, z: number, yaw: number, scale: number])[] = [
   [2.9, -0.7, 2.7, 1], [1.1, 1.5, -0.9, 0.84], [3.9, 1.2, 0.8, 0.9], [-1.4, 1.7, 1.9, 0.8],
@@ -405,8 +415,9 @@ const SCULPTED_BIRDS: readonly (readonly [x: number, z: number, yaw: number, sca
 /**
  * On high and ultra, sculpted birds that peck and look about take the place of the simple ones, once a viewer comes near. Nothing loads
  * before that. The simple birds are the last triangles of `props`, from the index `birdsFrom`, and are not drawn while the sculpts stand.
+ * All four have the lite tier on ultra as well: a city has at most 180,000 triangles.
  */
-function keepSculptedPoultry(city: CityExpansion, props: THREE.Mesh, birdsFrom: number, x: number, y: number, z: number, yaw: number): void {
+function keepSculptedPoultry(city: CityExpansion, props: THREE.Mesh, birdsFrom: number, x: number, y: number, z: number, yaw: number): CityLife {
   // Tier 3 shows on high and ultra only.
   const yard = new THREE.Group();
   yard.name = 'ten-gezeiros-outer-poultry-sculpts';
@@ -425,44 +436,53 @@ function keepSculptedPoultry(city: CityExpansion, props: THREE.Mesh, birdsFrom: 
   let animals: SculptedAnimalManager | null = null;
   let asked = false;
   let gone = false;
-  let near = false;
   let shown = false;
-  // A capture that must come out the same each time gets birds that stand still.
-  const still = typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1';
-  const eye = new THREE.Vector3();
+  let near = false;
   const place = new THREE.Vector3();
-  props.onBeforeRender = (_renderer, _scene, camera) => {
-    // Only the eye of the viewer counts. The cameras of maps and of room probes are flat or see less far.
-    const lens = camera as THREE.PerspectiveCamera;
-    if (!lens.isPerspectiveCamera || lens.far < VIEWER_FAR_M) return;
-    const away = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(place.setFromMatrixPosition(yard.matrixWorld));
-    const wanted = yard.parent!.visible && away < (near ? POULTRY_FAR_M : POULTRY_NEAR_M);
-    if (wanted !== near) {
-      near = wanted;
-      animals?.setQuality(near ? 'high' : 'low');
-    }
-    if (near && !asked) {
-      asked = true;
-      void import('./sculptedAnimalLoader').then(({ createSculptedAnimalManager }) => {
-        if (gone) return;
-        animals = createSculptedAnimalManager();
-        birds.forEach((root, i) => animals!.register({ root, asset: 'city_rooster_sculpt', scale: SCULPTED_BIRDS[i]![3], mode: i === 1 ? 'idle' : 'peck' }));
-        animals.setQuality(near ? 'high' : 'low');
-      }).catch(() => undefined);
-    }
+  /** Take the simple birds out of view when all four sculpts stand, and put them back when one is missing. */
+  const makeWay = (): void => {
     const ready = near && birds.every((bird) => animals?.isRigged(bird));
-    if (ready !== shown) {
-      shown = ready;
-      props.geometry.setDrawRange(0, ready ? birdsFrom : Infinity);
-      // Nothing in the city casts a shadow of the sun (see `mark` in cityErasKit.ts).
-      if (ready) yard.traverse((part) => { part.castShadow = false; });
-    }
-    if (!ready) return;
-    animals!.update(still ? 0 : performance.now() / 1000);
-    // The engine takes the city for static, so nobody else moves the bones.
-    yard.updateMatrixWorld(true);
+    props.geometry.setDrawRange(0, ready ? birdsFrom : Infinity);
   };
-  city.own({ dispose: () => { gone = true; animals?.dispose(); animals = null; } });
+  /** A sculpt that comes into the city becomes a part of it, with the marks of `mark` in cityErasKit.ts: no part casts a shadow of the sun. */
+  const onSwap = (_bird: THREE.Group, sculpt: THREE.Group | null): void => {
+    sculpt?.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
+      part.castShadow = false;
+      part.userData.cityLayer = props.userData.cityLayer;
+      part.userData.neverCastsShadow = props.userData.neverCastsShadow;
+      tagSource(part, DETAIL_INFO.source);
+    });
+    makeWay();
+  };
+  const setNear = (next: boolean): void => {
+    if (next === near) return;
+    near = next;
+    animals?.setQuality(near ? 'high' : 'low');
+    if (!near || asked) return;
+    asked = true;
+    void import('./sculptedAnimalLoader').then(({ createSculptedAnimalManager }) => {
+      if (gone) return;
+      animals = createSculptedAnimalManager({ onSwap });
+      birds.forEach((root, i) => animals!.register({ root, asset: 'city_rooster_sculpt', scale: SCULPTED_BIRDS[i]![3], mode: i === 1 ? 'idle' : 'peck' }));
+      animals.setQuality(near ? 'high' : 'low');
+    }).catch(() => { asked = false; });
+  };
+  city.own({ dispose: () => { gone = true; near = false; animals?.dispose(); animals = null; } });
+  return {
+    setShown(next) {
+      shown = next;
+      if (!shown) setNear(false);
+    },
+    update(eye, elapsed) {
+      if (!shown || gone) return;
+      setNear(eye.distanceTo(place.setFromMatrixPosition(yard.matrixWorld)) < (near ? POULTRY_FAR_M : POULTRY_NEAR_M));
+      if (!near || !animals) return;
+      animals.update(elapsed);
+      // The engine takes the city for static, so nobody else moves the bones.
+      yard.updateMatrixWorld(true);
+    },
+  };
 }
 
 /**
@@ -475,7 +495,7 @@ function emitOuterPoultryFarmstead(
   ground: Ground,
   { stone, plain }: CityMaterials,
   site: GezeirahSiteSpec,
-): void {
+): CityLife {
   const seat = seatOn(ground, site.x, site.z, site.w, site.d, site.yaw, 0.14);
   const foot = seat.fall + BASE_EMBED_M;
   const hw = site.w / 2;
@@ -517,7 +537,7 @@ function emitOuterPoultryFarmstead(
   city.solid('ten-gezeiros-outer-poultry-stone', ms, stone, DETAIL_INFO);
   city.solid('ten-gezeiros-outer-poultry-props', ps, plain, DETAIL_INFO);
   const props = city.group.getObjectByName('ten-gezeiros-outer-poultry-props') as THREE.Mesh;
-  keepSculptedPoultry(city, props, birdsFrom, site.x, seat.floor, site.z, site.yaw);
+  return keepSculptedPoultry(city, props, birdsFrom, site.x, seat.floor, site.z, site.yaw);
 }
 
 /**
@@ -599,14 +619,16 @@ function emitPilgrimHospitalityCourts(
 /**
  * Emits all era-appropriate 3D demonstrations of the Ten Gezeiros of Jerusalem into `city`.
  * All resources are owned by `city` (`CityExpansion`) and disposed automatically on era change.
+ * Returns what moves in them, for the controller of the city to drive, or null when nothing does.
  */
 export function buildTenGezeirosCityFeatures(
   era: TempleEraId,
   city: CityExpansion,
   ground: Ground,
   mats: CityMaterials,
-): void {
-  if (era !== 'bayis_rishon' && era !== 'bayis_sheni_ezra' && era !== 'bayis_sheni') return;
+): CityLife | null {
+  if (era !== 'bayis_rishon' && era !== 'bayis_sheni_ezra' && era !== 'bayis_sheni') return null;
+  let life: CityLife | null = null;
 
   // 1. Ginas Veradim (Rose Garden from the days of the early prophets) — inside walls in all walled eras.
   emitGinasVeradim(city, ground, mats, TEN_GEZEIROS_SITES.ginasVeradim);
@@ -645,7 +667,7 @@ export function buildTenGezeirosCityFeatures(
 
   if (era === 'bayis_sheni') {
     // 5. Extra-mural rural poultry farmstead strictly outside the western Hinnom walls.
-    emitOuterPoultryFarmstead(city, ground, mats, TEN_GEZEIROS_SITES.outerPoultryFarmstead);
+    life = emitOuterPoultryFarmstead(city, ground, mats, TEN_GEZEIROS_SITES.outerPoultryFarmstead);
 
     // 6. Olei Regel Pilgrim Hospitality Courtyards inside the Western Valley & Tyropoeon quarters.
     emitPilgrimHospitalityCourts(city, ground, mats, [
@@ -654,4 +676,5 @@ export function buildTenGezeirosCityFeatures(
       TEN_GEZEIROS_SITES.pilgrimCourtWestQuarter,
     ]);
   }
+  return life;
 }

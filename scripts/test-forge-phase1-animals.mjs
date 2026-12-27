@@ -5,8 +5,10 @@
  *   2. Shape at rest, measured on the skinned vertices: feet on y = 0, the face to +Z, and the horns of the bull clear above its eyes and hooves.
  *   3. Gait: idle animals differ from each other, a planted hoof neither slides nor sinks, the four beats come in their order, birds peck,
  *      walk and fly, and a paused clock gives a still picture.
- *   4. Loader: gold horns, the olive wreath and the crimson wool follow the head, a turned head for the Semichah, clean disposal.
- *   5. The scenes of the Korbanos and of Yom Kippur with the sculpts in them.
+ *   4. Loader: gold horns, the olive wreath and the crimson wool follow the head, a turned head for the Semichah, bounds that hold every
+ *      pose, a change of quality while a file still loads, clean disposal.
+ *   5. The scenes of the Korbanos and of Yom Kippur with the sculpts in them, the bird in the hand of the Kohen, the shadow map after a
+ *      change, and the birds outside the walls of Yerushalayim within the budget of the city.
  *   6. WebGPU bridge without a fallback, and no cost at startup.
  *
  * Run:
@@ -29,15 +31,18 @@ const ANIMALS = {
   korban_goat_sculpt: { tris: [7000, 15000, 7000], bones: BEAST },
   korban_ram_sculpt: { tris: [7000, 15000, 7000], bones: BEAST },
   korban_dove_sculpt: { tris: [3500, 5000, 3500], bones: BIRD },
-  city_rooster_sculpt: { tris: [3500, 6500, 4500], bones: [...BIRD, 'leg_L', 'leg_R'] },
+  city_rooster_sculpt: { tris: [3500, 6500, 1650], bones: [...BIRD, 'leg_L', 'leg_R'] },
 };
 const NAMES = Object.keys(ANIMALS);
 const BEASTS = NAMES.filter((n) => ANIMALS[n].bones === BEAST);
 const TIERS = ['lite', 'hd'];
 const MAX_BYTES = { hd: 1.6e6, lite: 450e3 };
 
+/** `node scripts/test-forge-phase1-animals.mjs "Yoma|bounds"` runs only the checks whose name matches. */
+const ONLY = process.argv[2] ? new RegExp(process.argv[2], 'i') : null;
 const failures = [];
 const check = async (name, fn) => {
+  if (ONLY && !ONLY.test(name)) return;
   try {
     const note = await fn();
     console.log(`  PASS  ${name}${note ? ` — ${note}` : ''}`);
@@ -65,10 +70,14 @@ globalThis.ImageBitmap = FakeImageBitmap;
 globalThis.createImageBitmap = async () => new FakeImageBitmap();
 globalThis.window ??= {};
 globalThis.Request = class extends RealRequest { constructor(input, init) { super(typeof input === 'string' && input.startsWith('/') ? `https://mikdash.app${input}` : input, init); } };
+/** A test can hold back the files here, and count them. */
+const network = { gate: null, asked: [] };
 globalThis.fetch = async (request) => {
   const { pathname } = new URL(typeof request === 'string' ? request : request.url, 'https://mikdash.app');
   const file = `public${pathname}`;
   if (!/^\/models\/(?:lite|hd)\/[\w-]+\.glb$/.test(pathname) || !fs.existsSync(file)) return new Response('', { status: 404 });
+  network.asked.push(pathname);
+  if (network.gate && await network.gate(pathname) === 'fail') return new Response('', { status: 503 });
   return new Response(fs.readFileSync(file), { status: 200, headers: { 'Content-Type': 'model/gltf-binary' } });
 };
 
@@ -99,6 +108,38 @@ const drawn = (root) => {
   }
   return out;
 };
+
+/** The triangles of a mesh as they are drawn, in the world. */
+const trianglesOf = (mesh) => {
+  mesh.updateWorldMatrix(true, false);
+  if (mesh.isSkinnedMesh) mesh.skeleton.update();
+  const { index, attributes: { position } } = mesh.geometry;
+  const points = Array.from({ length: position.count }, (_, i) => mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld));
+  const list = [];
+  for (let i = 0; i < (index ?? position).count; i += 3) {
+    const corners = [0, 1, 2].map((k) => points[index ? index.getX(i + k) : i + k]);
+    list.push({ corners, box: new THREE.Box3().setFromPoints(corners) });
+  }
+  return list;
+};
+/** How many pairs of triangles cut through each other: an edge of one goes through the face of the other. */
+const crossings = (() => {
+  const [ray, hit, way] = [new THREE.Ray(), new THREE.Vector3(), new THREE.Vector3()];
+  const pierces = (a, b, [p, q, r]) => {
+    const length = way.subVectors(b, a).length();
+    if (length < 1e-9) return false;
+    ray.set(a, way.divideScalar(length));
+    return ray.intersectTriangle(p, q, r, false, hit) !== null && hit.distanceTo(a) <= length;
+  };
+  const cut = (s, t) => [0, 1, 2].some((k) => pierces(s[k], s[(k + 1) % 3], t) || pierces(t[k], t[(k + 1) % 3], s));
+  return (some, others) => {
+    const all = some.reduce((box, t) => box.union(t.box), new THREE.Box3());
+    const near = others.filter((t) => t.box.intersectsBox(all));
+    let n = 0;
+    for (const s of some) for (const t of near) if (s.box.intersectsBox(t.box) && cut(s.corners, t.corners)) n++;
+    return n;
+  };
+})();
 const lowestOf = (points) => points.reduce((y, { p }) => Math.min(y, p.y), Infinity);
 
 // ---------------------------------------------------------------------------
@@ -278,7 +319,6 @@ await check('two idle lambs breathe and look about, each in its own time, and a 
   assert.ok(differ(before, first) < 0.2);
   ga.reset();
   assert.ok(differ(poseOf(a), rest) < 1e-6, 'reset() does not give the sculpted pose back');
-  ga.dispose(); gb.dispose();
 });
 
 /** Walks an animal along +Z and records its hooves in the world. */
@@ -296,7 +336,6 @@ const stroll = (name, speed, seconds = 5, options = {}) => {
     world.updateMatrixWorld(true);
     if (f > 60) track.push(Object.fromEntries(legs.map((l) => [l, placeOf(soles[l])])));
   }
-  gait.dispose();
   return { track, legs, dt };
 };
 const downAt = 0.0045;
@@ -358,7 +397,6 @@ await check('a turned and calmed head stays turned and still: Semichah', () => {
   let worst = 0;
   for (let t = 0; t < 20; t += 0.25) { gait.update(t, 0.25, 0); worst = Math.max(worst, crown().distanceTo(wanted)); }
   assert.ok(worst < 0.03, `the crown strays by ${worst.toFixed(3)} m from the hands`);
-  gait.dispose();
   return `within ${(worst * 100).toFixed(1)} cm`;
 });
 
@@ -389,8 +427,7 @@ await check('birds: pecking reaches the ground, wings beat in the air, the roost
     assert.ok(widest > 1.8 * (folded[0].x - folded[1].x), `${name}: the wings open to ${widest.toFixed(3)} m only`);
     assert.ok(Math.max(...highs) - Math.min(...highs) > 0.2 * tall, `${name}: the wings do not beat`);
     assert.ok(bones.wing_L);
-    gait.dispose();
-  }
+    }
   const root = freshOf('city_rooster_sculpt');
   const gait = createAnimalGait(root, { phase: 0.4 });
   const soles = ['leg_L', 'leg_R'].map((l) => drawn(root).filter(({ bone, p }) => bone === l && p.y < 0.03));
@@ -429,7 +466,6 @@ await check('a model without bones is left alone, and an update allocates no obj
   for (let f = 0; f < 6000; f++) gait.update(f / 60, 1 / 60, 1);
   const each = (performance.now() - t0) / 6000;
   assert.ok(each < 0.25, `one update takes ${each.toFixed(3)} ms`);
-  gait.dispose();
   return `${(each * 1000).toFixed(0)} µs per animal and frame`;
 });
 
@@ -439,6 +475,7 @@ console.log('4. Loader');
 
 const ready = async (test) => { for (let i = 0; i < 400; i++) { if (test()) return; await new Promise((r) => setTimeout(r, 5)); } throw new Error('the sculpt did not appear'); };
 const sculptOf = (root) => root.children.find((o) => o.name.startsWith('sculpted-animal-'));
+const sculptsIn = (root) => { const list = []; root.traverse((o) => { if (o.name.startsWith('sculpted-animal-')) list.push(o); }); return list; };
 const named = (name, object) => { object.name = name; return object; };
 const ribbonMesh = (name, y, z) => named(name, new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.02).translate(0, y, z), new THREE.MeshStandardMaterial({ color: 0xa01020 })));
 
@@ -519,6 +556,229 @@ await check('Yoma 4:2: the crimson wool stays in view on the head or the neck, a
   manager.dispose();
 });
 
+await check('Yoma 4:2, 6:6: the skein lies on the sculpt itself, and in no pose does it cut through the skull, an eye, a horn or an ear', async () => {
+  // The helper must be able to fail: two triangles that cut, and two that lie side by side.
+  const flat = (z, turn) => trianglesOf(new THREE.Mesh(new THREE.PlaneGeometry().rotateX(turn).translate(0, 0, z)));
+  assert.ok(crossings(flat(0, 0), flat(0, 1)) > 0 && crossings(flat(0, 0), flat(0.01, 0)) === 0);
+  const notes = [];
+  let total = 0;
+  for (const [quality, tier] of [['high', 'lite'], ['ultra', 'hd']]) for (const place of ['horns', 'neck']) {
+    const manager = createSculptedAnimalManager();
+    const root = new THREE.Group();
+    const simple = ribbonMesh('seir: crimson wool', 1.0, 0.5);
+    const material = new THREE.MeshStandardMaterial({ color: 0xa01020 });
+    root.add(simple);
+    manager.register({ root, asset: 'korban_goat_sculpt', crimson: { at: place, material } });
+    manager.setQuality(quality);
+    await ready(() => sculptOf(root));
+    const sculpt = sculptOf(root);
+    const wool = sculpt.getObjectByName('sculpted goat: crimson wool');
+    assert.ok(wool && !simple.visible, 'the skein takes the place of the simple wool');
+    assert.equal(wool.parent.name, place === 'horns' ? 'head' : 'neck');
+    assert.equal(wool.material, material, 'the colour belongs to the scene');
+    let [poses, flicks, turned] = [0, 0, 0];
+    const ears = ['ear_L', 'ear_R'].map((n) => { const { quaternion } = bonesOf(sculpt)[n]; return { quaternion, rest: quaternion.clone() }; });
+    const face = bonesOf(sculpt).head;
+    const start = face.getWorldQuaternion(new THREE.Quaternion());
+    // He stands and looks about, walks, and stands again, with every flick of his ears.
+    for (let f = 0; f < 420; f++) {
+      root.position.z += f > 160 && f < 300 ? 1.2 / 20 : 0;
+      root.updateMatrixWorld(true);
+      manager.update(f / 20, 1 / 20);
+      // Every flick of an ear, which hangs beside the neck, and each second of the rest.
+      const flick = ears.some(({ quaternion, rest }) => quaternion.angleTo(rest) > 0.4);
+      if (f % 21 && !flick) continue;
+      if (flick) flicks++;
+      root.updateMatrixWorld(true);
+      const skein = trianglesOf(wool);
+      for (const mesh of skinsOf(sculpt)) assert.equal(crossings(skein, trianglesOf(mesh)), 0, `${tier}, ${place}, frame ${f}: the wool cuts through ${mesh.name}`);
+      turned = Math.max(turned, start.angleTo(face.getWorldQuaternion(new THREE.Quaternion())));
+      poses++;
+    }
+    assert.ok(turned > 0.03, 'the head must move in this test');
+    if (place === 'horns') {
+      // Tied to both horns: seen from above, the skein goes round each of them. The ends hang down the face, between the eyes.
+      root.position.set(0, 0, 0);
+      manager.update(100, 0);
+      root.updateMatrixWorld(true);
+      // Measured with the head as it is at rest.
+      const rest = freshOf('korban_goat_sculpt', tier);
+      rest.updateMatrixWorld(true);
+      const [toRest, eyes] = [bonesOf(rest).head.matrixWorld.clone().multiply(face.matrixWorld.clone().invert()), []];
+      const local = (p) => p.clone().applyMatrix4(toRest);
+      for (const { mesh, p } of drawn(sculpt)) if (mesh.name === 'goat_horns_hooves') { const q = local(p); if (Math.abs(q.x) > 0.04 && q.y < 0.93 && q.z > 0.57 && q.z < 0.61) eyes.push(q); }
+      const ends = trianglesOf(wool).flatMap(({ corners }) => corners.map(local));
+      const inner = Math.min(...eyes.map((p) => Math.abs(p.x)));
+      const [top, low] = [Math.max(...eyes.map((p) => p.y)), Math.min(...eyes.map((p) => p.y))];
+      const beside = ends.filter((p) => p.y < top + 0.01);
+      assert.ok(eyes.length > 20 && beside.length > 20, `${eyes.length} points of the eyes, ${beside.length} of the ends`);
+      const wide = Math.max(...beside.map((p) => Math.abs(p.x)));
+      assert.ok(wide < inner - 0.012, `the ends reach ${(wide * 1000).toFixed(0)} mm from the middle, and the eyes begin at ${(inner * 1000).toFixed(0)} mm`);
+      assert.ok(Math.min(...ends.map((p) => p.y)) < low + 0.03, 'the ends must hang down as far as the eyes');
+      const span = Math.max(...ends.map((p) => p.x)) - Math.min(...ends.map((p) => p.x));
+      assert.ok(span > 0.1, 'the skein must go round both horns');
+      notes.push(`${tier}: ends within ${(wide * 1000).toFixed(0)} mm, eyes from ${(inner * 1000).toFixed(0)} mm`);
+    }
+    let freed = 0;
+    wool.geometry.addEventListener('dispose', () => freed++);
+    material.addEventListener('dispose', () => assert.fail('the loader freed the colour of the scene'));
+    manager.dispose();
+    assert.equal(freed, 1);
+    assert.ok(simple.visible && simple.parent === root, 'the simple wool comes back');
+    assert.ok(poses >= 20 && flicks >= 4, `${poses} poses with ${flicks} of a flicking ear`);
+    total += poses;
+  }
+  return `0 crossings in ${total} poses; ${notes.join('; ')}`;
+});
+
+await check('the bounds hold every vertex in every pose, and a ray finds a spread wing and a pecking beak', async () => {
+  const manager = createSculptedAnimalManager();
+  const vertex = new THREE.Vector3();
+  const notes = [];
+  for (const [quality, tier] of [['high', 'lite'], ['ultra', 'hd']]) {
+    const roots = Object.fromEntries(NAMES.map((asset) => { const root = new THREE.Group(); return [asset, { root, unregister: manager.register({ root, asset }) }]; }));
+    manager.setQuality(quality);
+    await ready(() => NAMES.every((n) => sculptOf(roots[n].root)));
+    for (const name of NAMES) {
+      const { root, unregister } = roots[name];
+      const sculpt = sculptOf(root);
+      const bird = !BEASTS.includes(name);
+      const meshes = skinsOf(sculpt);
+      let [poses, tightest] = [0, Infinity];
+      const look = (where) => {
+        root.updateMatrixWorld(true);
+        poses++;
+        for (const mesh of meshes) {
+          mesh.skeleton.update();
+          const { boundingBox: box, boundingSphere: sphere, geometry } = mesh;
+          const inner = box.clone();
+          for (let i = 0; i < geometry.attributes.position.count; i++) {
+            mesh.getVertexPosition(i, vertex);
+            const spare = Math.min(...['x', 'y', 'z'].map((k) => Math.min(vertex[k] - box.min[k], box.max[k] - vertex[k])));
+            if (spare < tightest) tightest = spare;
+            assert.ok(spare >= 0 && sphere.containsPoint(vertex), `${tier}/${name}: ${mesh.name} leaves its bounds by ${(-spare * 1000).toFixed(1)} mm: ${where}`);
+          }
+          assert.ok(geometry.boundingBox.equals(inner) && geometry.boundingSphere.radius >= sphere.radius - 1e-6, 'the engine reads the bounds of the geometry');
+        }
+      };
+      // Times, speeds and turns that the loader did not look at.
+      const many = tier === 'lite' ? 9 : 4;
+      const acts = bird ? [['idle', 0], ['peck', 0], ['fly', 0], ['auto', 0.37], ['held', 0]] : [['idle', 0], ['graze', 0], ['auto', 0.45], ['auto', 1.05], ['auto', 3.3]];
+      for (const headTurn of bird ? [0, 0.4] : [-1.21, 0.33, 1.2]) {
+        const gait = createAnimalGait(sculpt, { phase: 2.71 + headTurn, headTurn });
+        for (const [mode, speed] of acts) {
+          for (let i = 0; i < 12; i++) gait.update(1.3, 0.09, speed, mode);
+          for (let i = 0; i < many; i++) { gait.update(7.77 + i * (mode === 'fly' ? 0.0231 : 1.313), 0.043, speed, mode); look(`${mode} at ${speed} m/s, turn ${headTurn}`); }
+          gait.reset();
+        }
+      }
+      // The bounds are not simply huge.
+      const rest = new THREE.Box3().setFromPoints(drawn(sculpt).map(({ p }) => p)).getSize(new THREE.Vector3()).length();
+      const reach = new THREE.Box3().setFromObject(sculpt).getSize(new THREE.Vector3()).length();
+      assert.ok(reach < 2.4 * rest, `${name}: the bounds are ${(reach / rest).toFixed(1)} times as long as the animal`);
+      if (bird) {
+        const gait = createAnimalGait(sculpt, { phase: 0.6 });
+        const caster = new THREE.Raycaster();
+        const strike = (part, pick, from) => {
+          root.updateMatrixWorld(true);
+          const outermost = drawn(sculpt).filter(({ bone }) => bone === part).reduce((a, b) => (pick(b.p) > pick(a.p) ? b : a));
+          // The middle of the outermost triangle there: a ray through a corner may pass by.
+          const triangle = trianglesOf(outermost.mesh).filter(({ corners }) => corners.some((c) => c.distanceTo(outermost.p) < 1e-6)).map(({ corners: [a, b, c] }) => a.clone().add(b).add(c).divideScalar(3)).reduce((a, b) => (pick(b) > pick(a) ? b : a));
+          return from.some((way) => {
+            caster.set(triangle.clone().addScaledVector(way, 2), way.clone().negate());
+            return caster.intersectObject(sculpt, true).some((h) => h.point.distanceTo(triangle) < 0.004);
+          });
+        };
+        const ways = [[0, 1, 0], [0, -1, 0], [0, 0.6, 0.8], [0, 0.6, -0.8], [0.6, 0, 0.8], [-0.6, 0, 0.8]].map((v) => new THREE.Vector3(...v));
+        for (let i = 0; i < 24; i++) gait.update(i / 60, 1 / 60, 0, 'fly');
+        for (let i = 24; i < 36; i += 3) { gait.update(i / 60, 1 / 20, 0, 'fly'); assert.ok(strike('wing_L', (p) => p.x, ways) && strike('wing_R', (p) => -p.x, ways), `${tier}/${name}: no ray hits the tip of a spread wing`); }
+        gait.reset();
+        let lowest = [Infinity, 0];
+        for (let t = 0; t < 14; t += 0.1) { gait.update(t, 0.1, 0, 'peck'); root.updateMatrixWorld(true); const y = lowestOf(drawn(sculpt).filter(({ bone }) => bone === 'head')); if (y < lowest[0]) lowest = [y, t]; }
+        gait.update(lowest[1], 0.1, 0, 'peck');
+        assert.ok(strike('head', (p) => p.z - p.y, ways), `${tier}/${name}: no ray hits the pecking beak`);
+      }
+      if (tier === 'lite') notes.push(`${name.split('_')[1]} ${(tightest * 1000).toFixed(0)}`);
+      assert.ok(poses > 20);
+      unregister();
+    }
+    manager.setQuality('low');
+  }
+  manager.dispose();
+  return `least spare room in mm: ${notes.join(', ')}`;
+});
+
+await check('high, low and high again while the file still loads: the sculpt comes, stays, and is freed once', async () => {
+  const NAME = 'korban_ram_sculpt';
+  const path = `/models/lite/${NAME}.glb`;
+  const asks = () => network.asked.filter((p) => p === path).length;
+  const pause = (ms = 25) => new Promise((r) => setTimeout(r, ms));
+  // This suite holds the file too. Let go, so that the manager is the only one.
+  scope.release(NAME, 'lite');
+  const open = [];
+  const hold = () => { network.gate = (p) => (p === path ? new Promise((done) => open.push(done)) : undefined); };
+  const make = () => { const manager = createSculptedAnimalManager(); const root = new THREE.Group(); manager.register({ root, asset: NAME }); return { manager, root }; };
+  try {
+    // 1. The first answer arrives when a newer wish holds the file.
+    hold();
+    const a = make();
+    a.manager.setQuality('high'); await pause(5);
+    a.manager.setQuality('low'); await pause(5);
+    a.manager.setQuality('high'); await pause(5);
+    assert.equal(sculptsIn(a.root).length, 0);
+    open.splice(0).forEach((done) => done());
+    await ready(() => sculptsIn(a.root).length === 1);
+    await pause();
+    assert.equal(sculptsIn(a.root).length, 1, 'one sculpt, and it stays');
+    let freed = 0;
+    const parts = new Set(skinsOf(a.root).map((m) => m.geometry));
+    for (const g of parts) g.addEventListener('dispose', () => freed++);
+    // The hold is real: another holder may come and go without a loss.
+    const other = createHeroAssetScope();
+    await other.load(NAME, 'lite');
+    other.releaseAll();
+    assert.equal(freed, 0, 'the file was freed below a sculpt in view');
+    a.manager.setQuality('low');
+    assert.equal(freed, parts.size, 'the file must be freed with the last sculpt');
+    a.manager.dispose();
+    assert.equal(freed, parts.size);
+
+    // 2. High and low, and nobody comes back: nothing appears, and nobody holds the file. The next wish must load it again.
+    hold();
+    const b = make();
+    let before = asks();
+    b.manager.setQuality('high'); await pause(5);
+    b.manager.setQuality('low');
+    open.splice(0).forEach((done) => done());
+    await pause();
+    assert.equal(sculptsIn(b.root).length, 0);
+    assert.equal(asks(), before + 1);
+    network.gate = null;
+    b.manager.setQuality('high');
+    await ready(() => sculptsIn(b.root).length === 1);
+    assert.equal(asks(), before + 2, 'a file that nobody holds was kept');
+    b.manager.dispose();
+
+    // 3. The first file fails after the change of mind. The newer wish is not harmed by that, and a later one loads.
+    hold();
+    const c = make();
+    before = asks();
+    c.manager.setQuality('high'); await pause(5);
+    c.manager.setQuality('ultra'); await pause(5);
+    open.splice(0).forEach((done) => done('fail'));
+    await ready(() => sculptsIn(c.root).length === 1);
+    network.gate = null;
+    await pause();
+    c.manager.setQuality('high');
+    await ready(() => sculptsIn(c.root).length === 1 && asks() === before + 2);
+    c.manager.dispose();
+    assert.equal(sculptsIn(c.root).length, 0);
+  } finally {
+    network.gate = null;
+    templates[`lite/${NAME}`] = await scope.load(NAME, 'lite');
+  }
+});
+
 await check('the follower walks as fast as its root moves, stands when it stops, and ignores a jump', async () => {
   const manager = createSculptedAnimalManager();
   const root = new THREE.Group();
@@ -544,7 +804,10 @@ await check('the follower walks as fast as its root moves, stands when it stops,
 });
 
 await check('dispose() frees every cloned skeleton, material and split geometry, once', async () => {
-  const count = { skeleton: 0, material: 0, geometry: 0 };
+  const count = { material: 0, geometry: 0 };
+  /** How often each skeleton is freed. A second call is harmless to Three.js, and still means that nobody knows whose it is. */
+  const calls = new Map();
+  assert.equal(createAnimalGait(freshOf('korban_bull_sculpt')).dispose, undefined, 'the gait only borrows the bones');
   const manager = createSculptedAnimalManager();
   const roots = NAMES.map((asset) => { const root = new THREE.Group(); root.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())); manager.register({ root, asset, gildHorns: asset === 'korban_bull_sculpt' }); return root; });
   manager.setQuality('high');
@@ -554,6 +817,12 @@ await check('dispose() frees every cloned skeleton, material and split geometry,
   const split = [];
   for (const root of roots) for (const mesh of skinsOf(root)) {
     mesh.skeleton.computeBoneTexture();
+    if (!skeletons.has(mesh.skeleton)) {
+      const { skeleton } = mesh;
+      const free = skeleton.dispose.bind(skeleton);
+      calls.set(skeleton, 0);
+      skeleton.dispose = () => { calls.set(skeleton, calls.get(skeleton) + 1); free(); };
+    }
     skeletons.add(mesh.skeleton);
     materials.add(mesh.material);
     if (mesh.name === 'bull_gilded_horns') split.push(mesh.geometry, mesh.parent.geometry);
@@ -564,8 +833,10 @@ await check('dispose() frees every cloned skeleton, material and split geometry,
   for (const m of materials) m.addEventListener('dispose', () => count.material++);
   for (const g of split) g.addEventListener('dispose', () => count.geometry++);
   manager.dispose();
-  for (const s of skeletons) if (s.boneTexture === null) count.skeleton++;
-  assert.deepEqual(count, { skeleton: skeletons.size, material: materials.size, geometry: 2 });
+  assert.deepEqual(count, { material: materials.size, geometry: 2 });
+  for (const [skeleton, n] of calls) assert.ok(n === 1 && skeleton.boneTexture === null, `a skeleton was freed ${n} times`);
+  const gilded = skinsOf(roots[NAMES.indexOf('korban_bull_sculpt')]);
+  assert.equal(gilded.length, 0);
   assert.ok(roots.every((r) => !sculptOf(r) && r.children[0].visible));
   return `${skeletons.size} skeletons, ${materials.size} materials`;
 });
@@ -596,10 +867,9 @@ const plainLibrary = () => {
     return made.get(name);
   } });
 };
-const sculptsIn = (root) => { const list = []; root.traverse((o) => { if (o.name.startsWith('sculpted-animal-')) list.push(o); }); return list; };
-await check('the Korbanos: the sculpts turn their heads under the hands of the owner, and the Asham is a ram', async () => {
+/** The scenes of the Avodah, and a way to open one stage of them. */
+const avodah = async () => {
   const { buildAvodahSequences } = await vite.ssrLoadModule('/src/builders/avodahSequences.ts');
-  const { HEAD_WEST } = await vite.ssrLoadModule('/src/builders/korbanosStage.ts');
   const { DEFAULT_SEQUENCE_STATE, INDIVIDUAL_KORBAN_SEQUENCE_IDS, getSequenceForEra } = await vite.ssrLoadModule('/src/data/sequences.ts');
   const kohanim = new THREE.Group();
   const gadol = named('gadol', new THREE.Group());
@@ -608,15 +878,21 @@ await check('the Korbanos: the sculpts turn their heads under the hands of the o
   const skin = new Proxy({ normalFromAlbedo: plain }, { get: (own, name) => own[name] ?? (typeof name === 'string' ? plain() : undefined) });
   const scenes = buildAvodahSequences(plainLibrary(), skin, { kohanim });
   const root = new THREE.Group().add(scenes.group, scenes.eraGroup);
-  scenes.setQuality('high');
-  const open = (id, era) => {
+  const open = (id, era, realism = 'classroom') => {
     for (const sequenceId of [...INDIVIDUAL_KORBAN_SEQUENCE_IDS, 'yom_kippur']) {
       const { stages } = getSequenceForEra(sequenceId, era);
       const stageIndex = stages.findIndex((s) => s.id === id);
-      if (stageIndex >= 0) return scenes.apply({ ...DEFAULT_SEQUENCE_STATE, ...stages[stageIndex].sceneState, active: true, sequenceId, stageIndex, realism: 'classroom' }, era);
+      if (stageIndex >= 0) return scenes.apply({ ...DEFAULT_SEQUENCE_STATE, ...stages[stageIndex].sceneState, active: true, sequenceId, stageIndex, realism }, era);
     }
     throw new Error(`no stage ${id}`);
   };
+  return { scenes, root, open };
+};
+
+await check('the Korbanos: the sculpts turn their heads under the hands of the owner, and the Asham is a ram', async () => {
+  const { HEAD_WEST } = await vite.ssrLoadModule('/src/builders/korbanosStage.ts');
+  const { scenes, root, open } = await avodah();
+  scenes.setQuality('high');
   const notes = [];
   for (const [id, asset, frameName, kind, scale] of [
     ['olah_1_semichah', 'korban_bull_sculpt', 'korban_olah', 'bull', [1, 1, 1]],
@@ -650,109 +926,454 @@ await check('the Korbanos: the sculpts turn their heads under the hands of the o
     assert.ok(sculptsIn(frame).length === 0 && curls.every((o) => o.visible), `${id}: the simple beast comes back`);
     scenes.setQuality('high');
   }
-  // Yom Kippur: the bull and both goats, with the crimson wool on each goat (Yoma 4:2).
+  // Yom Kippur: the bull and both goats, with the crimson wool on each goat (Yoma 4:2). It lies on the animal, and cuts through no part of
+  // its head and no eye: on the simple goat of low and medium, and on the sculpts of high and ultra.
   open('goat_lottery', 'bayis_sheni');
-  await ready(() => ['seir_lashem', 'seir_laazazel'].every((n) => { let ok = false; scenes.eraGroup.traverse((o) => { if (o.name === n && sculptOf(o)) ok = true; }); return ok; }));
-  scenes.update(20);
-  scenes.eraGroup.traverse((goat) => {
-    if (!/^seir_la?/.test(goat.name) || !sculptOf(goat)) return;
-    const wool = goat.children.filter((o) => /wool|ribbon|lashon/i.test(o.name));
-    assert.ok(wool.some((o) => o.visible), `${goat.name}: the crimson wool is missing`);
-    goat.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(wool[0]);
-    const inside = drawn(sculptOf(goat)).filter(({ p }) => box.containsPoint(p)).length;
-    assert.ok(inside > 8, `${goat.name}: the wool does not lie on the animal`);
-  });
+  const goats = () => { const list = []; scenes.eraGroup.traverse((o) => { if (/^seir_la(?:shem|azazel)$/.test(o.name) && o.isGroup) list.push(o); }); return list; };
+  const partsOf = (goat, name) => { const list = []; goat.traverse((o) => { if (o.isMesh && name.test(o.name) && !/: shadow$/.test(o.name)) list.push(o); }); return list; };
+  scenes.setQuality('medium');
+  root.updateMatrixWorld(true);
+  assert.deepEqual(goats().map((g) => g.name).sort(), ['seir_laazazel', 'seir_lashem']);
+  for (const goat of goats()) {
+    const [wools, eyes, hides] = [/crimson wool/, /horns, hooves and eyes/, /: hide/].map((name) => partsOf(goat, name));
+    // The third version has cells of 6 cm. The engine shows it only from where these are about a pixel.
+    for (const level of [0, 1]) {
+      assert.equal(crossings(trianglesOf(wools[level]), trianglesOf(eyes[level])), 0, `${goat.name}, version ${level}: the wool cuts through the horns or the eyes of the simple goat`);
+      if (goat.name === 'seir_laazazel') assert.equal(crossings(trianglesOf(wools[level]), trianglesOf(hides[level])), 0, `version ${level}: the wool cuts through the head of the simple goat`);
+    }
+  }
+  for (const [quality, tier] of [['high', 'lite'], ['ultra', 'hd']]) {
+    scenes.setQuality(quality);
+    await ready(() => goats().every((g) => sculptsIn(g).length === 1));
+    for (const from of [20, 47, 83]) {
+      for (let f = 0; f < 12; f++) scenes.update(from + f / 12);
+      root.updateMatrixWorld(true);
+      for (const goat of goats()) {
+        const wools = partsOf(goat, /wool|ribbon|lashon/i).filter((o) => { for (let p = o; p !== goat.parent; p = p.parent) if (!p.visible) return false; return true; });
+        assert.equal(wools.length, 1, `${goat.name} wears ${wools.length} skeins on ${quality}`);
+        assert.equal(wools[0].parent.name, goat.name === 'seir_laazazel' ? 'head' : 'neck');
+        const skein = trianglesOf(wools[0]);
+        for (const mesh of skinsOf(sculptOf(goat))) assert.equal(crossings(skein, trianglesOf(mesh)), 0, `${goat.name}, ${tier}, ${from} s: the wool cuts through ${mesh.name}`);
+      }
+    }
+  }
   scenes.dispose();
   assert.equal(sculptsIn(root).length, 0, 'dispose() leaves sculpts behind');
   return `top of the head from the poll, palms at 5 cm: ${notes.join(', ')}`;
 });
 
-await check('Bava Kamma 82b: outside the walls, sculpted birds take the place of the simple ones when a viewer on high comes near', async () => {
-  const { buildTenGezeirosCityFeatures } = await vite.ssrLoadModule('/src/builders/tenGezeiros.ts');
-  const { CityExpansion } = await vite.ssrLoadModule('/src/builders/cityErasKit.ts');
+await check('Zevachim 64b: the bird of the Olah and of the Chatas is a sculpt in the right hand of the Kohen, which no finger, robe or wall cuts', async () => {
+  const { scenes, root, open } = await avodah();
+  const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const birds = () => { const list = []; root.traverseVisible((o) => { if (o.isGroup && o.name === 'haof:bird') list.push(o); }); return list; };
+  const near = [];
+  for (const era of ['mishkan', 'bayis_rishon', 'bayis_sheni', 'bayis_shlishi']) {
+    // On low and medium the simple dove stands in, and is held in the same way.
+    scenes.setQuality('low');
+    open(era === 'bayis_rishon' ? 'chatas_haof_1_melikah' : 'olas_haof_1_melikah', era, 'realistic');
+    root.updateMatrixWorld(true);
+    assert.equal(birds().length, 2, `${era}: two birds`);
+    const handOf = (bird) => bird.parent.children.filter((o) => o.isMesh);
+    for (const bird of birds()) {
+      const own = bird.children.filter((o) => o.isMesh);
+      assert.ok(own.length >= 3 && own.every((o) => o.visible) && sculptsIn(bird).length === 0, `${era}: the simple dove on low`);
+      for (const part of handOf(bird)) for (const mesh of own) assert.equal(crossings(trianglesOf(mesh), trianglesOf(part)), 0, `${era}: ${part.material.name} cuts through the simple dove`);
+    }
+    // The upper wall of the altar beside the Olah, where the marks of the blood are.
+    const marks = [];
+    root.traverseVisible((o) => { if (o.isMesh && /splat/.test(o.material.name)) for (const { corners } of trianglesOf(o)) marks.push(...corners); });
+    for (const [quality, tier] of [['high', 'lite'], ['ultra', 'hd']]) {
+      scenes.setQuality(quality);
+      await ready(() => birds().every((b) => sculptsIn(b).length === 1));
+      for (const t of [2, 31]) {
+        for (let f = 0; f < 8; f++) scenes.update(t + f / 10);
+        root.updateMatrixWorld(true);
+        for (const bird of birds()) {
+          const sculpt = sculptsIn(bird)[0];
+          assert.equal(sculpt.name, 'sculpted-animal-korban_dove_sculpt');
+          assert.ok(bird.children.every((o) => o === sculpt || !o.visible), 'the simple dove makes way');
+          const kohen = bird.parent;
+          assert.equal(kohen.name, 'kohen');
+          for (const part of handOf(bird)) for (const mesh of skinsOf(sculpt)) assert.equal(crossings(trianglesOf(mesh), trianglesOf(part)), 0, `${era}, ${tier}, ${t} s: ${part.material.name} cuts through ${mesh.name}`);
+          const points = drawn(sculpt);
+          const skin = handOf(bird).filter((o) => /skin/.test(o.material.name)).flatMap((o) => trianglesOf(o).flatMap(({ corners }) => corners)).map((p) => bird.worldToLocal(p.clone())).filter((p) => p.length() < 0.25);
+          const body = points.map(({ p, bone }) => ({ bone, p: bird.worldToLocal(p.clone()) }));
+          // The hand really holds it: a finger before the legs and one behind them, fingers over the far wing, and the thumb below the neck.
+          const legs = body.filter(({ p }) => p.y > 0.03 && p.y < 0.055 && Math.abs(p.x) < 0.03);
+          const [front, back] = [Math.max(...legs.map(({ p }) => p.z)), Math.min(...legs.map(({ p }) => p.z))];
+          const between = skin.filter((p) => Math.abs(p.x) < 0.02 && p.y > 0.03 && p.y < 0.055);
+          assert.ok(between.some((p) => p.z > front && p.z < front + 0.02) && between.some((p) => p.z < back && p.z > back - 0.02), 'the legs lie between two fingers');
+          assert.ok(skin.some((p) => p.x > 0.06 && p.y > 0.11), 'two fingers close over the wing');
+          const throat = Math.min(...body.filter(({ p }) => Math.abs(p.x) < 0.012 && Math.abs(p.z - 0.112) < 0.01).map(({ p }) => p.y));
+          const thumb = Math.max(...skin.filter((p) => Math.abs(p.x) < 0.012 && Math.abs(p.z - 0.112) < 0.012).map((p) => p.y));
+          assert.ok(thumb < throat && throat - thumb < 0.03, `the neck lies ${((throat - thumb) * 1000).toFixed(0)} mm above the thumb`);
+          // In front of his chest and on the outside of the altar.
+          const inMan = points.map(({ p }) => kohen.worldToLocal(p.clone()));
+          assert.ok(inMan.every((p) => p.y > 1.1 && p.y < 1.7 && p.z > 0.12), 'the bird is held up before his chest');
+          if (kohen.position.x > ERA_LAYOUT[era].altar[0] * AMAH) {
+            const wall = Math.max(...marks.map((p) => p.x));
+            const gap = Math.min(...points.map(({ p }) => p.x)) - wall;
+            const beyond = Math.min(...points.map(({ p }) => p.z)) - Math.max(...marks.map((p) => p.z));
+            assert.ok(gap > 0.005 || beyond > 0.005, `${era}: the bird is ${(-gap).toFixed(3)} m inside the wall of the altar`);
+            near.push(Math.max(gap, beyond));
+          }
+        }
+      }
+    }
+  }
+  assert.ok(near.length >= 8, 'the wall of the altar was measured');
+  // His wings and his neck are held: only breath and a small turn of the face are left.
+  const held = freshOf('korban_dove_sculpt');
+  const gait = createAnimalGait(held, { phase: 1 });
+  const tips = () => { held.updateMatrixWorld(true); return drawn(held).filter(({ bone }) => /^wing/.test(bone)).map(({ p }) => p.clone()); };
+  gait.update(0, 0.1, 0, 'held');
+  const first = tips();
+  let stir = 0;
+  for (let t = 0; t < 20; t += 0.25) { gait.update(t, 0.1, 0, 'held'); tips().forEach((p, i) => { stir = Math.max(stir, p.distanceTo(first[i])); }); }
+  assert.ok(stir > 0.0005 && stir < 0.008, `the held wings move by ${(stir * 1000).toFixed(1)} mm`);
+  scenes.dispose();
+  assert.equal(sculptsIn(root).length, 0);
+  return `${(Math.min(...near) * 100).toFixed(1)} cm or more from the wall of the altar`;
+});
+
+/** What the engine does with a scene in each frame, without a GPU: the real set that says when the shadow map is drawn again. */
+const watched = async (fill) => {
+  const { VisibilitySet } = await vite.ssrLoadModule('/src/engine/visibility.ts');
+  const scene = new THREE.Scene();
+  const set = new VisibilitySet(scene, { shadowMap: { render() {}, autoUpdate: false, needsUpdate: false } });
+  set.shadowBounds.set(new THREE.Vector3(-300, -40, -300), new THREE.Vector3(300, 90, 300));
+  fill(scene, set);
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 3000);
+  const sun = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
+  let clock = 0;
+  const lookAt = (object, away) => {
+    scene.updateMatrixWorld(true);
+    const p = at(object);
+    camera.position.copy(p).add(new THREE.Vector3(away, away * 0.3, away * 0.2));
+    camera.lookAt(p);
+    camera.updateMatrixWorld(true);
+  };
+  /** Draws some frames and says in how many of them the shadow map was drawn. */
+  const frames = (n, step) => { let drawnMaps = 0; for (let i = 0; i < n; i++) { clock += 1 / 60; step(clock); scene.updateMatrixWorld(true); if (set.update(camera, sun, 0.02, 1080)) drawnMaps++; } return drawnMaps; };
+  return { scene, set, camera, lookAt, frames };
+};
+
+await check('the shadow map follows a sculpt that comes or goes late: once for the change, and then every fourth frame at most', async () => {
+  const notes = [];
+  for (const [era, stage, names] of [
+    ['bayis_shlishi', 'asham_1_shechitah', ['korban_asham_ayil']],
+    ['bayis_sheni', 'asham_1_shechitah', ['korban_asham_ayil']],
+    ['bayis_shlishi', 'goat_lottery', ['seir_lashem', 'seir_laazazel']],
+  ]) {
+    const { scenes, root, open } = await avodah();
+    // As main.ts does it.
+    const { set, lookAt, frames } = await watched((scene, visibility) => {
+      scene.add(root);
+      visibility.setEra(era);
+      visibility.setAmahScale(1, root);
+      visibility.watchChildren(scenes.group, { earlier: false });
+      visibility.watchChildren(scenes.eraGroup);
+    });
+    const step = (t) => scenes.update(t);
+    scenes.setQuality('low');
+    open(stage, era);
+    const beasts = names.map((n) => { let found = null; (era === 'bayis_shlishi' ? scenes.group : scenes.eraGroup).traverse((o) => { if (!found && o.isGroup && o.name === n) found = o; }); return found; });
+    for (const away of [8, 60]) {
+      lookAt(beasts[0], away);
+      frames(30, step);
+      const calm = frames(60, step);
+      scenes.setQuality('high');
+      await ready(() => beasts.every((b) => sculptsIn(b).length === 1));
+      await new Promise((r) => setTimeout(r, 5));
+      assert.equal(frames(1, step), 1, `${era}/${stage}, ${away} m: the shadow of the simple beast stays under the sculpt`);
+      const after = frames(60, step);
+      assert.ok(after <= 15, `${after} shadow maps in 60 frames`);
+      if (away === 8) assert.equal(after, 15, `${era}/${stage}: the shadow of a near animal must follow its movement`);
+      for (const beast of beasts) {
+        const sculpt = sculptsIn(beast)[0];
+        const figure = set.figures.get(sculpt);
+        assert.ok(figure?.casts && figure.seen === 0 && figure.needed === 0 && skinsOf(sculpt).every((m) => figure.levels[0].includes(m)), `${era}/${stage}: the engine does not know the meshes of the sculpt`);
+        assert.ok(sculpt.userData.worldBounds.containsPoint(at(sculpt)));
+        const box = new THREE.Box3().setFromPoints(drawn(sculpt).map(({ p }) => p));
+        assert.ok(sculpt.userData.worldBounds.containsBox(box), 'the box in the world must hold the animal');
+        sculpt.traverse((o) => { if (o.isBone) assert.ok(o.matrixAutoUpdate, 'the bones must go on moving'); });
+      }
+      const pose = drawn(sculptsIn(beasts[0])[0]).map(({ p }) => p.clone());
+      frames(40, step);
+      assert.ok(drawn(sculptsIn(beasts[0])[0]).some(({ p }, i) => p.distanceTo(pose[i]) > 0.0005), 'the animal stands frozen');
+      const gone = beasts.map((b) => sculptsIn(b)[0]);
+      scenes.setQuality('low');
+      await new Promise((r) => setTimeout(r, 5));
+      assert.equal(frames(1, step), 1, `${era}/${stage}, ${away} m: the shadow of the sculpt stays under the simple beast`);
+      assert.ok(gone.every((o) => !set.figures.has(o)), 'the engine still holds a sculpt that has gone');
+      assert.equal(frames(60, step), calm, 'as calm as before');
+      notes.push(`${calm} → ${after}`);
+    }
+    scenes.dispose();
+  }
+
+  // The playthrough hangs in the scene without being listed. There the engine looks at the parts of its group.
+  const { createPlaythroughWorld } = await vite.ssrLoadModule('/src/builders/playthroughWorld.ts');
+  const { STEP_INTERACTIONS, PLAYTHROUGH_META } = await vite.ssrLoadModule('/src/data/playthroughWorldData.ts');
+  const world = createPlaythroughWorld();
+  const { lookAt, frames, set } = await watched((scene) => { scene.add(world.group); });
+  const standAt = (x, z) => [x, 4, z];
+  const walker = { walking: false, perspective: 'first_person', feetAmos: [0, 0, 0], yaw: 0, speed: 0, stridePhase: 0 };
+  const step = (t) => world.update(t, 1 / 60, walker, standAt);
+  const inWorld = () => sculptsIn(world.group);
+  const enter = (specId, stepIdx) => {
+    world.setQuality('low');
+    world.sync({ specId, era: PLAYTHROUGH_META[specId].availableEras[0], stepIdx, props: new Set(), completed: false }, standAt);
+  };
+  const [oxSpec, oxStep] = Object.entries(STEP_INTERACTIONS).flatMap(([id, steps]) => steps.map((s, i) => [id, i, s.actorKind])).find(([, , kind]) => kind === 'gilded_ox_artisan');
+  enter(oxSpec, oxStep);
+  let gold = null;
+  world.group.traverse((o) => { if (/olive_wreath/.test(o.name)) gold ??= o; });
+  lookAt(gold, 60);
+  frames(30, step);
+  assert.equal(inWorld().length, 0);
+  world.setQuality('high');
+  await ready(() => inWorld().length === 1);
+  assert.equal(frames(1, step), 1, 'playthrough: the shadow of the simple ox stays');
+  assert.ok(frames(60, step) <= 15);
+  lookAt(gold, 6);
+  frames(8, step);
+  assert.equal(frames(60, step), 15, 'playthrough: the shadow of a near ox must follow it');
+  assert.ok(set.strangers.includes(inWorld()[0]));
+  // The world frees the bones of its people, and leaves those of the animals to the loader.
+  const freedBones = new Map();
+  const watchBones = () => { for (const { skeleton } of inWorld().flatMap(skinsOf)) if (!freedBones.has(skeleton)) { freedBones.set(skeleton, 0); const free = skeleton.dispose.bind(skeleton); skeleton.dispose = () => { freedBones.set(skeleton, freedBones.get(skeleton) + 1); free(); }; } };
+  const freedOnce = (when) => { assert.ok(freedBones.size > 0); for (const n of freedBones.values()) assert.equal(n, 1, `playthrough, ${when}: a skeleton was freed ${n} times`); freedBones.clear(); };
+  watchBones();
+  world.sync({ specId: oxSpec, era: PLAYTHROUGH_META[oxSpec].availableEras[0], stepIdx: oxStep - 1, props: new Set(), completed: false }, standAt);
+  assert.equal(inWorld().length, 0);
+  freedOnce('the next step');
+  world.sync({ specId: oxSpec, era: PLAYTHROUGH_META[oxSpec].availableEras[0], stepIdx: oxStep, props: new Set(), completed: false }, standAt);
+  await ready(() => inWorld().length === 1);
+  frames(8, step);
+  world.setQuality('low');
+  assert.equal(inWorld().length, 0);
+  assert.equal(frames(1, step), 1, 'playthrough: the shadow of the sculpt stays');
+  notes.push('playthrough');
+
+  // In the step of the lots the Avodah shows the goats, so this world leaves its own two out. They are drawn here in another step, as they
+  // would be without the Avodah.
+  const steps = STEP_INTERACTIONS.yom_kippur_kohen_gadol;
+  const lots = steps.findIndex((s) => s.actorKind === 'yk_segan_goats');
+  const elsewhere = steps.findIndex((_, i) => i !== lots);
+  const own = steps[elsewhere];
+  steps[elsewhere] = { ...own, actorKind: 'yk_segan_goats' };
+  try {
+    enter('yom_kippur_kohen_gadol', elsewhere);
+    const ribbons = [];
+    world.group.traverse((o) => { if (o.name === 'lashon_ribbon') ribbons.push(o); });
+    assert.equal(ribbons.length, 2);
+    for (const quality of ['high', 'ultra']) {
+      world.setQuality(quality);
+      await ready(() => inWorld().length === 2);
+      frames(10, step);
+      const wools = inWorld().map((o) => o.getObjectByName('sculpted goat: crimson wool'));
+      assert.deepEqual(wools.map((o) => o?.parent.name).sort(), ['head', 'neck'], 'playthrough: each goat wears its skein (Yoma 4:2)');
+      assert.ok(ribbons.every((o) => { let shown = true; for (let p = o; p; p = p.parent) shown &&= p.visible; return !shown; }), 'the simple wool makes way');
+      wools.forEach((wool, i) => { const skein = trianglesOf(wool); for (const mesh of skinsOf(inWorld()[i])) assert.equal(crossings(skein, trianglesOf(mesh)), 0, `playthrough, ${quality}: the wool cuts through ${mesh.name}`); });
+    }
+  } finally {
+    steps[elsewhere] = own;
+  }
+  watchBones();
+  world.dispose();
+  freedOnce('dispose()');
+  return `shadow maps in 60 frames, before → after: ${notes.join(', ')}`;
+});
+
+await check('Bava Kamma 82b: sculpted birds outside the walls, within the budget of the city, that come and go between frames only', async () => {
+  const { buildJerusalemCity } = await vite.ssrLoadModule('/src/builders/jerusalemCity.ts');
   const { TEN_GEZEIROS_SITES } = await vite.ssrLoadModule('/src/data/tenGezeiros.ts');
+  const { sourceIdOf } = await vite.ssrLoadModule('/src/engine/sourceTags.ts');
   const farm = TEN_GEZEIROS_SITES.outerPoultryFarmstead;
-  const city = new CityExpansion('test');
-  const materials = new Proxy({}, { get: () => new THREE.MeshStandardMaterial() });
-  buildTenGezeirosCityFeatures('bayis_sheni', city, { top: () => 5, low: () => 5 }, materials);
-  // The engine keeps the matrices of the city as they are.
+  const NAME = 'city_rooster_sculpt';
+  const pause = (ms = 25) => new Promise((r) => setTimeout(r, ms));
+  const warn = console.warn;
+  console.warn = (...words) => { if (!/^Modern aerial Jerusalem failed|^Texture .* did not load/.test(String(words[0]))) warn(...words); };
+  const paints = new Map();
+  const materials = new Proxy({}, { get(_, key) {
+    if (key === 'linkClone') return () => () => {};
+    if (key === 'createLinkedVariant') return () => ({ material: new THREE.MeshStandardMaterial(), dispose() {} });
+    if (key === 'syncLinked') return () => {};
+    if (typeof key !== 'string' || key === 'then') return undefined;
+    if (!paints.has(key)) paints.set(key, new THREE.MeshStandardMaterial({ name: key }));
+    return paints.get(key);
+  } });
+  // This suite holds the file too. Let go, so that the city is the only one.
+  scope.release(NAME, 'lite');
+  const viewer = new THREE.Vector3();
+  const city = buildJerusalemCity(materials, { getCameraPosition: () => viewer });
+  city.setExistingPlatform(false);
+  city.setQuality('high');
+  city.setEra('bayis_sheni');
+  await city.ready;
   city.group.updateMatrixWorld(true);
-  city.group.traverse((o) => { o.matrixAutoUpdate = false; });
   const props = city.group.getObjectByName('ten-gezeiros-outer-poultry-props');
   const yard = city.group.getObjectByName('ten-gezeiros-outer-poultry-sculpts');
+  const all = props.geometry.index.count;
+  const shownOf = ({ geometry }) => Math.min(geometry.drawRange.count, geometry.index.count - geometry.drawRange.start);
+
+  /** Everything that is freed, and whether a frame was being drawn at that moment. */
+  let drawing = false;
+  const freed = { early: 0, count: 0 };
+  const held = new Map();
+  const track = () => sculptsIn(yard).forEach((bird) => bird.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const item of [o.geometry, o.material, ...Object.values(o.material).filter((v) => v?.isTexture)]) if (!held.has(item)) {
+      held.set(item, 0);
+      item.addEventListener('dispose', () => { held.set(item, held.get(item) + 1); freed.count++; if (drawing) freed.early++; });
+    }
+  }));
+  let clock = 0;
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 6000);
-  const probe = new THREE.PerspectiveCamera(90, 1, 0.1, 60);
-  probe.position.set(0, 10, 0);
-  probe.updateMatrixWorld(true);
-  const look = (away) => { camera.position.set(farm.x + away, 8, farm.z); camera.updateMatrixWorld(true); props.onBeforeRender(null, null, camera); };
-  const count = props.geometry.index.count;
-  const drawn_ = () => Math.min(count, props.geometry.drawRange.count);
-  const settle = async (test) => ready(() => { look(near); return test(); });
-  let near = 20;
-  city.setRank(2);
-  look(near);
-  await new Promise((r) => setTimeout(r, 80));
-  look(near);
-  assert.ok(sculptsIn(yard).length === 0 && drawn_() === count, 'nothing may load on medium');
-  city.setRank(3);
-  near = 200;
-  look(near);
-  await new Promise((r) => setTimeout(r, 80));
-  assert.equal(sculptsIn(yard).length, 0, 'nothing may load far away');
-  near = 20;
-  await settle(() => sculptsIn(yard).length === 4);
-  look(near);
-  assert.ok(drawn_() < count, 'the simple birds must make way');
-  props.onBeforeRender(null, null, probe);
-  assert.ok(sculptsIn(yard).length === 4 && drawn_() < count, 'the camera of a room probe far away must not send the birds off');
-  sculptsIn(yard).forEach((o) => o.traverse((part) => assert.ok(!part.isMesh || !part.castShadow, 'nothing in the city casts a shadow')));
+  const stage = new THREE.Scene().add(city.group);
+  let facing = 1;
+  /** `scene.ts` hands over the eye in each frame. For a capture it does not, and the camera of `main.ts` counts. */
+  let capture = false;
+  /** One frame as the engine draws it: first the updates, and then the meshes in view, with what each of them wants to do as it is drawn. */
+  const frame = (away) => {
+    viewer.set(farm.x + away, 8, farm.z);
+    clock += 1 / 60;
+    if (capture) city.update(clock); else city.update(clock, viewer);
+    track();
+    camera.position.copy(viewer);
+    camera.lookAt(viewer.x - facing, viewer.y, viewer.z);
+    camera.updateMatrixWorld(true);
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const before = sculptsIn(yard).length;
+    let seen = 0;
+    drawing = true;
+    city.group.traverseVisible((o) => {
+      if (!o.isMesh || !view.intersectsObject(o)) return;
+      seen++;
+      o.onBeforeRender(null, stage, camera, o.geometry, o.material, null);
+      o.onAfterRender(null, stage, camera, o.geometry, o.material, null);
+    });
+    drawing = false;
+    assert.equal(sculptsIn(yard).length, before, 'the birds change while the frame is drawn');
+    return seen;
+  };
+  const come = () => ready(() => { frame(20); return sculptsIn(yard).length === 4; });
+  const simple = () => sculptsIn(yard).length === 0 && shownOf(props) === all;
+  const allFreed = (when) => { assert.ok(held.size >= 4, `${when}: nothing was measured`); for (const [item, n] of held) assert.equal(n, 1, `${when}: ${item.name || item.type || 'a texture'} was freed ${n} times`); held.clear(); };
+  assert.equal(props.onBeforeRender, THREE.Object3D.prototype.onBeforeRender, 'no life in the callbacks of the renderer');
+
+  // Nothing loads on medium, and nothing far away.
+  const asks = () => network.asked.filter((p) => p.includes(NAME)).length;
+  const from = asks();
+  city.setQuality('medium'); frame(20); await pause(60); frame(20);
+  assert.ok(simple() && asks() === from, 'nothing may load on medium');
+  city.setQuality('high'); frame(200); await pause(60); frame(200);
+  assert.ok(simple() && asks() === from, 'nothing may load far away');
+
+  // Near, far and near again before the loader itself has arrived.
+  frame(20); frame(200); frame(20); frame(200);
+  await pause(120);
+  assert.ok(simple(), 'birds for a viewer who has gone');
+  await come();
+  frame(20);
+  assert.ok(shownOf(props) < all, 'the simple birds must make way');
+
+  // The budget of the city with the birds in it, counted by what is drawn, and the marks of its parts on each of their meshes.
+  const tally = (when) => {
+    let [meshes, tris, whole] = [0, 0, 0];
+    city.group.traverseVisible((o) => {
+      if (!o.isMesh || !o.userData.cityLayer) return;
+      meshes++;
+      const many = o.isInstancedMesh ? o.count : 1;
+      tris += (shownOf(o) / 3) * many;
+      whole += (o.geometry.index.count / 3) * many;
+    });
+    assert.ok(tris < 180000 && whole < 180000 && meshes <= 110, `${when}: ${meshes} meshes and ${tris} triangles, ${whole} with the simple birds`);
+    return [meshes, tris];
+  };
+  const [meshes, tris] = tally('high');
+  let flock = 0;
+  const birdMeshes = sculptsIn(yard).flatMap(skinsOf);
+  assert.equal(birdMeshes.length, 8);
+  for (const mesh of birdMeshes) {
+    flock += mesh.geometry.index.count / 3;
+    assert.equal(mesh.userData.cityLayer, 'estimated', `${mesh.name}: cityLayer`);
+    assert.equal(mesh.userData.neverCastsShadow, true, `${mesh.name}: neverCastsShadow`);
+    assert.equal(mesh.userData.sourceId, 'ten_laws_jerusalem', `${mesh.name}: source`);
+    assert.equal(sourceIdOf(mesh), sourceIdOf(props));
+    assert.equal(mesh.castShadow, false);
+    assert.equal(mesh.material.side, THREE.FrontSide);
+    assert.equal(mesh.material.defines.TB_NO_POINT_LIGHTS, '');
+  }
+  assert.ok(flock <= 6700, `the four birds have ${flock} triangles`);
+  assert.ok(sculptsIn(yard).every((b) => b.getObjectByName('wing_L')?.isBone), 'all four have bones');
+
+  // They stand on the yard, and only the simple birds disappeared.
   const { index, attributes } = props.geometry;
   const local = new THREE.Vector3();
-  for (let i = drawn_(); i < count; i++) {
+  for (let i = shownOf(props); i < all; i++) {
     local.fromBufferAttribute(attributes.position, index.getX(i)).sub(yard.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -farm.yaw);
     assert.ok(local.y < 0.5, 'more than the simple birds disappeared');
   }
   const low = lowestOf(sculptsIn(yard).flatMap((o) => drawn(o)));
   assert.ok(Math.abs(low - yard.position.y) < 0.02, `the birds stand ${(low - yard.position.y).toFixed(3)} m above the yard`);
-  near = 200;
-  look(near);
-  look(near);
-  assert.ok(sculptsIn(yard).length === 0 && drawn_() === count, 'the simple birds come back when the viewer leaves');
-  near = 20;
-  await settle(() => sculptsIn(yard).length === 4);
+
+  // They move with the clock of the engine alone, so a capture with a still clock is still.
+  const points = () => sculptsIn(yard).flatMap((o) => drawn(o)).map(({ p }) => p.clone());
+  const differ = (a, b) => Math.max(...a.map((p, i) => p.distanceTo(b[i])));
+  const first = points();
+  await pause(60);
+  city.update(clock, viewer);
+  assert.equal(differ(first, points()), 0, 'a still clock must give a still picture');
+  city.update(clock + 0.6, viewer);
+  assert.ok(differ(first, points()) > 0.0005, 'the birds of a live view must move');
+  city.update(clock, viewer);
+
+  // Looking away frees nothing by itself. Walking away does, seen or not.
+  facing = -1;
+  frame(20);
+  frame(100);
+  assert.equal(sculptsIn(yard).length, 4, 'the birds stay until 110 m');
+  frame(149);
+  assert.ok(simple(), 'a viewer who looks away at 149 m must not keep the birds');
+  allFreed('looking away at 149 m');
+  facing = 1;
+  capture = true;
+  await come();
+  for (let away = 20; away <= 112; away += 1.5) frame(away);
+  capture = false;
+  assert.ok(simple(), 'the birds must go when the viewer walks past 110 m');
+  allFreed('walking past 110 m');
+
+  // From high to low while they stand, and while they load.
+  await come();
+  city.setQuality('low');
+  assert.ok(simple(), 'low must free the birds at once');
+  allFreed('from high to low');
+  frame(20);
+  city.setQuality('high'); frame(20); city.setQuality('low'); await pause(60); frame(20);
+  assert.ok(simple(), 'birds on low');
+  city.setQuality('ultra');
+  await come();
+  assert.ok(birdMeshes.length && sculptsIn(yard).flatMap(skinsOf).reduce((n, m) => n + m.geometry.index.count / 3, 0) <= 6700, 'ultra keeps the lite birds');
+  tally('ultra');
+  city.setEra('bayis_rishon');
+  assert.equal(sculptsIn(yard).length, 0, 'another era must free the birds');
+  allFreed('another era');
+  await city.ready;
+  city.setEra('bayis_sheni');
+  await city.ready;
+  city.group.updateMatrixWorld(true);
+  await come();
   city.dispose();
   assert.equal(sculptsIn(yard).length, 0, 'the city must free its birds');
-
-  // A capture that must come out the same each time asks for ?deterministic=1. Then the birds stand still.
-  const movedIn = async (search) => {
-    const before = Object.getOwnPropertyDescriptor(globalThis, 'location');
-    Object.defineProperty(globalThis, 'location', { value: { search }, configurable: true });
-    const town = new CityExpansion('test');
-    try {
-      buildTenGezeirosCityFeatures('bayis_sheni', town, { top: () => 5, low: () => 5 }, materials);
-    } finally {
-      if (before) Object.defineProperty(globalThis, 'location', before);
-      else delete globalThis.location;
-    }
-    town.group.updateMatrixWorld(true);
-    town.setRank(3);
-    const box = town.group.getObjectByName('ten-gezeiros-outer-poultry-props');
-    const pen = town.group.getObjectByName('ten-gezeiros-outer-poultry-sculpts');
-    camera.position.set(farm.x + 20, 8, farm.z);
-    camera.updateMatrixWorld(true);
-    await ready(() => { box.onBeforeRender(null, null, camera); return sculptsIn(pen).length === 4; });
-    const points = () => { box.onBeforeRender(null, null, camera); return sculptsIn(pen).flatMap((o) => drawn(o)).map(({ p }) => p.clone()); };
-    const first = points();
-    await new Promise((r) => setTimeout(r, 400));
-    const later = points();
-    town.dispose();
-    return Math.max(...first.map((p, i) => p.distanceTo(later[i])));
-  };
-  const live = await movedIn('');
-  const capture = await movedIn('?deterministic=1');
-  assert.ok(live > 0.0005, `the birds of a live view must move, not ${live} m`);
-  assert.equal(capture, 0, 'the birds of a deterministic capture must stand still');
+  allFreed('dispose()');
+  assert.equal(freed.early, 0, `${freed.early} of ${freed.count} were freed while a frame was drawn`);
+  console.warn = warn;
+  templates[`lite/${NAME}`] = await scope.load(NAME, 'lite');
+  return `${meshes} of 110 meshes, ${tris} of 180,000 triangles, ${flock} of them in the birds; ${freed.count} resources freed, none during a frame`;
 });
 
 // ---------------------------------------------------------------------------
@@ -789,5 +1410,5 @@ await check('nothing of this loads at startup, and the scenes drive the animals'
 
 scope.releaseAll();
 await vite.close();
-console.log(failures.length ? `\n${failures.length} failed` : '\nAll checks of the rigged animals passed');
+console.log(failures.length ? `\n${failures.length} failed` : ONLY ? '\nThe chosen checks passed. The others did not run' : '\nAll checks of the rigged animals passed');
 process.exit(failures.length ? 1 : 0);

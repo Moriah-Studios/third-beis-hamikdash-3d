@@ -6,13 +6,15 @@
  * - Quadrupeds: a walk of four beats (FL, BR, FR, BL) that turns into a trot of diagonal pairs as the speed grows. The legs are solved
  *   from the ground up: a hoof that carries weight stays on y = 0 and does not slide.
  * - Birds: the head holds still and then turns at once, pecks, a wing settles. A rooster walks on two legs. In the air the wings beat.
+ *   A bird that is held in a hand keeps its wings and its neck still, and only breathes and turns its face a little.
  *
- * Works in the metres of the sculpt, which looks to +Z with its feet on y = 0. `update` allocates nothing.
+ * Works in the metres of the sculpt, which looks to +Z with its feet on y = 0. `update` allocates nothing, and nothing here has to be freed:
+ * the skeletons belong to whoever made the clone.
  */
 import * as THREE from 'three';
 
 /** `auto` walks or stands by the speed. The rest is for scenes that know better. */
-export type AnimalGaitMode = 'auto' | 'idle' | 'walk' | 'graze' | 'peck' | 'fly';
+export type AnimalGaitMode = 'auto' | 'idle' | 'walk' | 'graze' | 'peck' | 'fly' | 'held';
 
 export interface AnimalGaitOptions {
   /** Shifts all cycles. Any number: give each animal its own. */
@@ -30,8 +32,6 @@ export interface AnimalGait {
   update(elapsed: number, dt: number, speedMps: number, mode?: AnimalGaitMode): void;
   /** Back to the sculpted pose. */
   reset(): void;
-  /** Frees the bone textures. The geometry and the materials belong to the caller. */
-  dispose(): void;
 }
 
 const TAU = Math.PI * 2;
@@ -126,10 +126,6 @@ const span = (from: THREE.Vector3, to: THREE.Vector3): number => Math.hypot(to.z
  * Call it on a fresh clone, while its bones are at rest.
  */
 export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOptions = {}): AnimalGait | null {
-  const skeletons = new Set<THREE.Skeleton>();
-  root.traverse((node) => { if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton); });
-  if (!skeletons.size) return null;
-
   root.updateMatrixWorld(true);
   const toRoot = root.matrixWorld.clone().invert();
   const joints = new Map<string, Joint>();
@@ -178,7 +174,6 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
     body.bone.position.copy(body.position).add(v0);
   };
   const settle = (dt: number, target: number, rate: number): void => { blend += (target - blend) * (1 - Math.exp(-dt * rate)); };
-  const dispose = (): void => { for (const skeleton of skeletons) skeleton.dispose(); skeletons.clear(); };
 
   // ---- Birds ------------------------------------------------------------------
   const birdGait = (): AnimalGait => {
@@ -217,7 +212,8 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
         const step = clamp(dt, 0, 0.1);
         const t = elapsed + phase;
         const flying = mode === 'fly';
-        const walking = !flying && (mode === 'walk' || (mode !== 'idle' && speedMps > WALK_FROM_MPS));
+        const held = mode === 'held' ? 1 : 0;
+        const walking = !flying && !held && (mode === 'walk' || (mode !== 'idle' && speedMps > WALK_FROM_MPS));
         if (walking) lastSpeed = Math.max(speedMps, mode === 'walk' ? 0.3 : 0);
         settle(step, walking ? 1 : 0, 9);
         if (blend < 1e-3) blend = 0;
@@ -254,10 +250,10 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
           ground = Number.isFinite(ground) ? -hip - ground : 0;
         }
         shift(ground + (legL ? 0 : blend * 0.01 * tall * Math.abs(wave(cycle))));
-        const settleWings = pulse(t, 8.3, 0.7, seed + 5) * (1 - open);
-        turnJoint(trunk, 0.72 * k + breath * 0.6 - open * 0.12 + blend * 0.03 * wave(cycle * 2), 0.03 * blend * wave(cycle), 0.02 * wave(t * 0.09) + 0.045 * blend * wave(cycle + 0.25));
+        const settleWings = pulse(t, 8.3, 0.7, seed + 5) * (1 - open) * (1 - held);
+        turnJoint(trunk, 0.72 * k + breath * 0.6 - open * 0.12 + blend * 0.03 * wave(cycle * 2), 0.03 * blend * wave(cycle), (1 - held) * 0.02 * wave(t * 0.09) + 0.045 * blend * wave(cycle + 0.25));
         const calmLook = free * (1 - open * 0.7) * (1 - Math.min(1, k * 2));
-        turnJoint(throat, 0.95 * k + breath + hold * 0.16 + open * 0.3, headTurn + calmLook * 0.22 * glance(t, 1.7, 0.16, seed));
+        turnJoint(throat, 0.95 * k + breath + hold * 0.16 + open * 0.3, headTurn + (1 - held) * calmLook * 0.22 * glance(t, 1.7, 0.16, seed));
         turnJoint(face, LIFT_CHIN * k - hold * 0.12 - open * 0.15 + calmLook * 0.12 * glance(t, 2.3, 0.14, seed + 7),
           calmLook * 0.5 * glance(t, 1.7, 0.13, seed), calmLook * 0.16 * glance(t, 2.3, 0.14, seed + 8));
 
@@ -274,10 +270,9 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
           q0.multiply(q1.setFromAxisAngle(Y, side * (-1.36 * open - 0.1 * settleWings)));
           pose(wing, q0);
         }
-        turnJoint(tail, -0.25 * k + breath * 0.5 + open * 0.14 * wave(t * 5.2 + 0.4) + 0.12 * pulse(t, 6.1, 0.4, seed + 9) + blend * 0.05 * wave(cycle * 2), 0.05 * blend * wave(cycle));
+        turnJoint(tail, -0.25 * k + breath * 0.5 + open * 0.14 * wave(t * 5.2 + 0.4) + (1 - held) * 0.12 * pulse(t, 6.1, 0.4, seed + 9) + blend * 0.05 * wave(cycle * 2), 0.05 * blend * wave(cycle));
       },
       reset() { blend = 0; lastSpeed = 0; open = 0; dip = 0; rest(); },
-      dispose,
     };
   };
   if (isBird) return birdGait();
@@ -300,6 +295,9 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
   const [earL, earR] = [joints.get('ear_L'), joints.get('ear_R')];
   // The sculpted head may look to a side. An animal that walks looks where it goes.
   const sculptedYaw = earL && earR ? Math.atan2(-(earL.at.z - earR.at.z), earL.at.x - earR.at.x) : 0;
+
+  // An ear flicks down and back. One that hangs beside the neck, as the goat's does, flicks out and up, or it would strike the neck.
+  const flap = earL && v0.set(0, 1, 0).applyQuaternion(earL.after).y < -0.65 ? 0.42 : -0.42;
 
   /** How far the hips must sink for this leg to reach both ends of a stride. */
   const crouchFor = (leg: Leg, sweep: number): number => {
@@ -411,14 +409,13 @@ export function createAnimalGait(root: THREE.Object3D, options: AnimalGaitOption
       turnJoint(head, nod * 0.7 - swing * 0.9 + graze * (0.12 + 0.05 * wave(t * 1.1)), (look + ahead) * 0.45, look * 0.12);
       const flickL = pulse(t, 4.7, 0.34, seed + 11) + 0.7 * pulse(t, 7.9, 0.26, seed + 12);
       const flickR = pulse(t, 5.9, 0.34, seed + 13) + 0.7 * pulse(t, 7.9, 0.26, seed + 12);
-      turnJoint(earL, 0.1 * wave(t * 0.17), 0.32 * flickL, -0.42 * flickL);
-      turnJoint(earR, 0.1 * wave(t * 0.17 + 0.3), -0.32 * flickR, 0.42 * flickR);
+      turnJoint(earL, 0.1 * wave(t * 0.17), 0.32 * flickL, flap * flickL);
+      turnJoint(earR, 0.1 * wave(t * 0.17 + 0.3), -0.32 * flickR, -flap * flickR);
       // A bull swings his tail at flies, a goat wags it in short bursts, and the fat tail of a sheep only follows its steps.
       const swish = pulse(t, 6.7, lerp(1.1, 2.6, heavy), seed + 21);
       turnJoint(tail, 0.04 * wave(t * 0.35 + 0.1) + blend * 0.05 * wave(cycle * 2), blend * 0.09 * wave(cycle + 0.2),
         lerp(0.1, 0.34, heavy) * swish * wave(t * lerp(2.6, 0.85, heavy)) + lerp(0.012, 0.05, heavy) * wave(t * 0.19));
     },
     reset() { blend = 0; lastSpeed = 0; rest(); },
-    dispose,
   };
 }

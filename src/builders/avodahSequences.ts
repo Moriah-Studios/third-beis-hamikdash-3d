@@ -29,14 +29,14 @@ import { DEFAULT_AVODAH_REALISM, DEFAULT_SEQUENCE_STATE, evenHashtiyahDxFor, get
 import type { AvodahRealismMode, KohenGadolGarmentMode, KohenGadolPoseSpot, RitePlace, SequenceSceneState } from '../data/sequences';
 import type { QualityPreset } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
-import { detailLevels, markShadowOnly, onlyFullDetail, simplifyGeometry } from '../engine/visibility';
+import { detailLevels, markShadowOnly, onlyFullDetail, refreshStaticRoot, simplifyGeometry } from '../engine/visibility';
 import { GLSL_BILLBOARD, GLSL_NOISE, seededRandom } from '../materials/shaders';
 import type { AtmosphereState } from '../materials/shaders';
 import { createVolumePlume, setVolumePlumeQuality } from '../materials/volumePlume';
 import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
-import { createSculptedAnimalManager, type SculptedAnimalAsset } from './sculptedAnimalLoader';
+import { buildCrimsonSkein, createSculptedAnimalManager, type CrimsonPlace, type SculptedAnimalAsset } from './sculptedAnimalLoader';
 import { MEIL_HEMS, Sculpt, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
 import { buildKorbanosStage, HEAD_WEST, turnHeadWest } from './korbanosStage';
@@ -264,11 +264,11 @@ const LAMB: Beast = {
 interface BeastMaterials { coat: THREE.Material; horn: THREE.Material; wool: THREE.Material }
 
 /**
- * Looks towards +Z, with its feet on y = 0. `wool`: the crimson strip of Yom Kippur. `'horns'` ties it on the head of the goat that is
- * sent away, between the horns. `'neck'` ties it around the neck of the goat for Hashem, on the side of the throat that faces its
- * place of slaughter (Yoma 4:2). `true` is `'horns'`.
+ * Looks towards +Z, with its feet on y = 0. `wool`: the crimson strip of Yom Kippur (Yoma 4:2), on `HE_GOAT` alone. `'horns'` ties it on the
+ * head of the goat that is sent away, between the horns: the sculpted goat has the same head, so both wear the same skein. `'neck'` ties it
+ * around the neck of the goat for Hashem, on the side of the throat that faces its place of slaughter.
  */
-function sculptBeastGeometries(spec: Beast, seed: number, wool: boolean | 'horns' | 'neck' = false): {
+function sculptBeastGeometries(spec: Beast, seed: number, wool?: CrimsonPlace): {
   hide: THREE.BufferGeometry | null;
   horn: THREE.BufferGeometry | null;
   wool: THREE.BufferGeometry | null;
@@ -288,8 +288,6 @@ function sculptBeastGeometries(spec: Beast, seed: number, wool: boolean | 'horns
   const skin = new Sculpt();
   const horn = new Sculpt();
   const red = new Sculpt();
-  /** The strip of the neck is in the frame of the body, since the head turns on its own. */
-  const redBody = new Sculpt();
 
   // Trunk and neck: one skin over a row of rings. The shoulder, the ribs and the haunch swell out of it.
   const n = spec.trunk.length;
@@ -434,23 +432,7 @@ function sculptBeastGeometries(spec: Beast, seed: number, wool: boolean | 'horns
       });
     }
   }
-  if (wool === true || wool === 'horns') {
-    // A skein wound between the horns (Yoma 4:2), knotted on the brow, with two long ends that can be seen across the court.
-    const y = 0.026;
-    const x = spec.horn.path[1]![0];
-    for (let k = 0; k < 5; k++) {
-      red.tube(spline([v3(-x * 1.15, y + k * 0.013, -0.02), v3(-x * 0.5, y + 0.016 + k * 0.011, 0.018), v3(x * 0.5, y + 0.016 + k * 0.011, 0.018), v3(x * 1.15, y + k * 0.013, -0.02)], 18), () => 0.0098, 9);
-    }
-    for (const s of signs) {
-      // Two turns around each horn.
-      for (let k = 0; k < 3; k++) {
-        red.tube(Array.from({ length: 19 }, (_, i) => v3(s * x * 1.1 + Math.cos((i / 18) * Math.PI * 2) * 0.026, y + 0.004 + k * 0.016, -0.018 + Math.sin((i / 18) * Math.PI * 2) * 0.026)), () => 0.0085, 8);
-      }
-      const ends = [v3(0, y + 0.036, 0.03), v3(s * 0.034, y + 0.016, 0.078), v3(s * 0.062, y - 0.05, 0.1), v3(s * 0.074, y - 0.15, 0.098), v3(s * 0.066, y - 0.24, 0.112)];
-      red.tube(spline(ends, 30), (t, a) => (0.0085 + 0.011 * t) * (1 - 0.62 * Math.abs(Math.sin(a)) * Math.min(1, t * 3)), 12, { domeEnd: true });
-    }
-    red.blob(place(0, y + 0.036, 0.034, 0.027, 0.023, 0.02), 14);
-  }
+
   if (wool === 'neck') {
     // Three turns of the skein around the neck, a hand's breadth behind the head, knotted under the throat with two ends hanging.
     const [t0, d] = [0.8, 0.02];
@@ -464,18 +446,18 @@ function sculptBeastGeometries(spec: Beast, seed: number, wool: boolean | 'horns
       const narrow = c > 0 ? 1 - 0.26 * c ** 3 : 1 - 0.1 * c * c;
       return mid.clone().addScaledVector(along, shift).addScaledVector(v3(1, 0, 0), s * wide(t0) * narrow * 1.09).addScaledVector(upward, c * (c > 0 ? up(t0) : down(t0)) * 1.09);
     });
-    for (let k = 0; k < 3; k++) redBody.tube(ring(-0.012 + k * 0.012, 24), () => 0.0085, 9);
+    for (let k = 0; k < 3; k++) red.tube(ring(-0.012 + k * 0.012, 24), () => 0.0085, 9);
     const knot = ring(0, 24)[12]!.clone();
     knot.addScaledVector(along, 0.006);
     const hang = (sign: number): THREE.Vector3[] => [knot.clone(), knot.clone().add(v3(sign * 0.024, -0.03, 0.02)), knot.clone().add(v3(sign * 0.04, -0.09, 0.034)), knot.clone().add(v3(sign * 0.036, -0.17, 0.05))];
-    for (const e of signs) redBody.tube(spline(hang(e), 20), (t) => 0.0085 + 0.006 * t, 10, { domeEnd: true });
-    redBody.blob(place(knot.x, knot.y - 0.002, knot.z + 0.004, 0.022, 0.02, 0.02), 14);
+    for (const e of signs) red.tube(spline(hang(e), 20), (t) => 0.0085 + 0.006 * t, 10, { domeEnd: true });
+    red.blob(place(knot.x, knot.y - 0.002, knot.z + 0.004, 0.022, 0.02, 0.02), 14);
   }
 
   // The head is joined to the body, so that each material needs one mesh.
   head.updateMatrix();
-  const buildMerged = (ofBody: Sculpt | null, ofHead: Sculpt): THREE.BufferGeometry | null => {
-    const parts = [ofBody?.build(), ofHead.empty ? undefined : ofHead.build().applyMatrix4(head.matrix)].filter((g) => g !== undefined);
+  const buildMerged = (ofBody: Sculpt, ofHead: Sculpt): THREE.BufferGeometry | null => {
+    const parts = [ofBody.build(), ofHead.empty ? undefined : ofHead.build().applyMatrix4(head.matrix)].filter((g) => g !== undefined);
     if (!parts.length) return null;
     const merged = mergeGeometries(parts);
     for (const g of parts) g.dispose();
@@ -484,11 +466,11 @@ function sculptBeastGeometries(spec: Beast, seed: number, wool: boolean | 'horns
   return {
     hide: buildMerged(skin, face),
     horn: buildMerged(horn, horns),
-    wool: buildMerged(wool === 'neck' ? redBody : null, red),
+    wool: wool === 'horns' ? buildCrimsonSkein(wool) : red.empty ? null : red.build(),
   };
 }
 
-function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed: number, wool: boolean | 'horns' | 'neck' = false): THREE.Group {
+function sculptBeast(name: string, spec: Beast, materials: BeastMaterials, seed: number, wool?: CrimsonPlace): THREE.Group {
   const group = new THREE.Group();
   group.name = name;
   const geos = sculptBeastGeometries(spec, seed, wool);
@@ -512,8 +494,7 @@ export function buildBeastGeometryForBake(kind: 'bull' | 'goat' | 'lamb'): { hid
     : kind === 'goat'
       ? [HE_GOAT, 23] as const
       : [LAMB, 31] as const;
-  const geos = sculptBeastGeometries(spec, seed, false);
-  geos.wool?.dispose();
+  const geos = sculptBeastGeometries(spec, seed);
   if (!geos.hide || !geos.horn) {
     geos.hide?.dispose();
     geos.horn?.dispose();
@@ -2460,6 +2441,8 @@ const animalAssetForName = (nm: string): SculptedAnimalAsset | null =>
 
 /** How still a beast holds its head: the hands of its owner lie on the young bull (Yoma 3:8, 4:2), and people stand close to the goats. */
 const calmFor = (nm: string): number => (nm === 'par_kohen_gadol' ? 0.85 : nm.startsWith('seir_') ? 0.6 : 0);
+/** Where the crimson wool is tied on the two goats of Yom Kippur (Yoma 4:2). */
+const CRIMSON_AT: Readonly<Record<string, CrimsonPlace | undefined>> = { seir_laazazel: 'horns', seir_lashem: 'neck' };
 
 /**
  * The ram of the Asham (Vayikra 5:15). Its stage stretches the frame of a lamb by [1.6, 1.43, 1.5] and turns the head to the west. The
@@ -3174,14 +3157,39 @@ export function buildAvodahSequences(
   const indoors: readonly KohenGadolPoseSpot[] = ['kodesh_hakodashim', 'paroches_sprinkle'];
 
   let quality: QualityPreset = 'medium';
-  const animalMgr = createSculptedAnimalManager();
+  /**
+   * A sculpt comes and goes long after the engine has listed the meshes of a part of this scene. So have that part listed again, once for
+   * all animals that change at the same moment. This also draws the shadow map again: the shadow of the animal before must not stay.
+   */
+  const changedParts = new Set<THREE.Object3D>();
+  const listAgain = (): void => {
+    for (const part of changedParts) {
+      if (!part.parent) continue;
+      // `refreshStaticRoot` takes all below it for still from now on. What moved before goes on moving.
+      const moving: THREE.Object3D[] = [];
+      part.traverse((o) => { if (o.matrixAutoUpdate) moving.push(o); });
+      refreshStaticRoot(part);
+      for (const o of moving) o.matrixAutoUpdate = true;
+    }
+    changedParts.clear();
+  };
+  const onAnimalSwap = (root: THREE.Object3D): void => {
+    let part = root;
+    while (part.parent && part.parent !== group && part.parent !== eraGroup) part = part.parent;
+    if (!part.parent) return;
+    if (!changedParts.size) queueMicrotask(listAgain);
+    changedParts.add(part);
+  };
+  const animalMgr = createSculptedAnimalManager({ onSwap: onAnimalSwap });
   const masterAnimalUnregs: Array<() => void> = [];
   const korbanAnimalUnregs: Array<() => void> = [];
   const registerAnimalsIn = (root: THREE.Object3D, bucket: Array<() => void>): void => {
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Group)) return;
       const asset = animalAssetForName(obj.name);
-      if (asset) bucket.push(animalMgr.register({ root: obj, asset, calm: calmFor(obj.name) }));
+      // The wool of the simple goat for Hashem lies on its own lower neck. The sculpts wear a skein that fits them (Yoma 4:2).
+      const crimson = CRIMSON_AT[obj.name];
+      if (asset) bucket.push(animalMgr.register({ root: obj, asset, calm: calmFor(obj.name), crimson: crimson && { at: crimson, material: wool } }));
     });
   };
   let eastKevesh = false;
@@ -3519,6 +3527,10 @@ export function buildAvodahSequences(
   const korbanBeasts = {
     bull: (headWest = false) => korbanBeast('bull', headWest),
     lamb: (headWest = false) => korbanBeast('lamb', headWest),
+    // A bird in the hand of a Kohen. Its wings and its neck are held, so it only breathes and turns its face a little.
+    bird: (root: THREE.Group) => {
+      korbanAnimalUnregs.push(animalMgr.register({ root, asset: 'korban_dove_sculpt', mode: 'held', calm: 0.5 }));
+    },
     onClear: () => {
       for (const unreg of korbanAnimalUnregs) unreg();
       korbanAnimalUnregs.length = 0;

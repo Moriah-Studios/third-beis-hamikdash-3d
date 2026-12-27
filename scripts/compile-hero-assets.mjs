@@ -95,7 +95,7 @@ const ASSET_TIER_SIMPLIFY = {
     lite: { ratio: 0.45, error: 0.012 },
   },
   city_rooster_sculpt: {
-    lite: { ratio: 0.66, error: 0.012 },
+    lite: { ratio: 0.26, error: 0.03 },
   },
 };
 /**

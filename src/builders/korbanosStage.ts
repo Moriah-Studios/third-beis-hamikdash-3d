@@ -40,6 +40,11 @@ export interface KorbanBeasts {
   /** `headWest`: the body looks to the south (+Z) and the head is turned to the west (`turnHeadWest`), as at the Semichah. */
   bull: (headWest?: boolean) => THREE.Object3D
   lamb: (headWest?: boolean) => THREE.Object3D
+  /**
+   * Called with each bird that a Kohen holds: a simple dove or pigeon in a group of its own, which looks to +Z. The caller may put a finer
+   * one in its place that stands on y = 0 of that group, as `korban_dove_sculpt` does: the fingers are placed round that one.
+   */
+  bird?: (simple: THREE.Group) => void
   /** Called before the stage frees its rites, so that the caller takes back what it hung on the animals: the stage frees every shape that is still below one. */
   onClear?: () => void
 }
@@ -879,7 +884,10 @@ interface PersonOpts {
   /** The arms are drawn by the caller. */
   noArms?: boolean
   /** Parts of his own, in the local frame of the person: bowls, a knife. */
-  carry?: (b: Bake, hands: { r: THREE.Vector3; l: THREE.Vector3 }) => void
+  /** `wristR`: where the sleeve of the right arm ends. */
+  carry?: (b: Bake, hands: { r: THREE.Vector3; l: THREE.Vector3 }, wristR: THREE.Vector3) => void
+  /** `carry` draws the right hand itself, because the fingers hold something. */
+  ownHandR?: boolean
 }
 interface Person { group: THREE.Group; hand: (side: 'r' | 'l') => THREE.Vector3 }
 
@@ -1010,6 +1018,7 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
     r: o.handR ? o.handR.clone().applyMatrix4(inv) : rest.r,
     l: o.handL ? o.handL.clone().applyMatrix4(inv) : rest.l,
   }
+  const wristR = hands.r.clone()
   for (const side of o.noArms ? [] : (['r', 'l'] as const)) {
     const sx = side === 'r' ? -1 : 1
     const shoulder = v(sx * 0.178, 1.365, 0)
@@ -1022,9 +1031,10 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
     b.put(sleeveMat, sleeveGeo, new THREE.Matrix4())
     c.f.extra.push(() => sleeveGeo.dispose())
     b.put(M.skin, G.cyl, between(wrist.clone().addScaledVector(dir, -0.012), wrist.clone().addScaledVector(dir, 0.02), 0.028))
-    handAt(b, M, G, wrist, hand, sx)
+    if (side === 'r') wristR.copy(wrist)
+    if (side === 'l' || !o.ownHandR) handAt(b, M, G, wrist, hand, sx)
   }
-  o.carry?.(b, hands)
+  o.carry?.(b, hands, wristR)
   b.flush(group, c.f.owned, c.f.id + ':person')
   into.add(group)
   return { group, hand: (side) => hands[side].clone().applyMatrix4(group.matrixWorld) }
@@ -2985,46 +2995,66 @@ function buildMenachos(c: Ctx): void {
 function buildHaof(c: Ctx): void {
   const { s, f, M, G } = c
   /**
-   * A turtledove or a young pigeon of 0.27 m from beak to tail (2.5 times the size of the first model), held at `p` and facing `yaw`:
-   * a plump body with a breast, a small head and a beak, the folded wings with their tips crossed over a fanned tail, and pink feet.
+   * A turtledove or a young pigeon of 0.27 m from beak to tail (2.5 times the size of the first model), which looks to +Z: a plump body with a
+   * breast, a small head and a beak, the folded wings with their tips crossed over a fanned tail, and pink feet. It hangs at the height of
+   * `korban_dove_sculpt`, whose feet are on y = 0.
    */
-  const dove = (b: Bake, p: THREE.Vector3, yaw: number): void => {
-    const at = (x: number, y: number, z: number): THREE.Vector3 => p.clone().add(new THREE.Vector3(x, y, z).applyAxisAngle(_u, yaw))
+  const dove = (b: Bake): void => {
+    const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y + 0.09, z)
     // Tapered body curving smoothly from rounded breast to slender tail base.
-    b.put(M.dove, G.sphere, xf(at(0, 0.022, 0.0), [0.056, 0.048, 0.105], [0.22, yaw, 0]))
-    b.put(M.dove, G.sphere, xf(at(0, 0.036, 0.068), [0.046, 0.046, 0.048], [0.08, yaw, 0]))
+    b.put(M.dove, G.sphere, xf(at(0, 0.022, 0.0), [0.056, 0.048, 0.105], [-0.08, 0, 0]))
+    b.put(M.dove, G.sphere, xf(at(0, 0.036, 0.068), [0.046, 0.046, 0.048], [0.08, 0, 0]))
     // Slender neck bridge into small rounded head and crisp tapered beak.
-    b.put(M.dove, G.cyl, xf(at(0, 0.064, 0.098), [0.026, 0.05, 0.028], [0.35, yaw, 0]))
-    b.put(M.dove, G.sphere, xf(at(0, 0.096, 0.118), [0.029, 0.028, 0.034], [0, yaw, 0]))
-    b.put(M.bronze, G.cone, xf(at(0, 0.092, 0.16), [0.007, 0.028, 0.007], [Math.PI / 2 + 0.08, yaw, 0]))
+    b.put(M.dove, G.cyl, xf(at(0, 0.064, 0.098), [0.026, 0.05, 0.028], [0.35, 0, 0]))
+    b.put(M.dove, G.sphere, xf(at(0, 0.096, 0.118), [0.029, 0.028, 0.034]))
+    b.put(M.bronze, G.cone, xf(at(0, 0.092, 0.16), [0.007, 0.028, 0.007], [Math.PI / 2 + 0.08, 0, 0]))
     for (const sx of [-1, 1]) {
       b.put(M.doveEye, G.sphere, xf(at(sx * 0.022, 0.102, 0.132), 0.0055))
       // Layered folded wings hugging the flanks and tapering backward into crossed primaries.
-      b.put(M.doveWing, G.sphere, xf(at(sx * 0.048, 0.03, -0.015), [0.013, 0.042, 0.098], [-0.14, yaw - sx * 0.08, sx * 0.18]))
-      b.put(M.doveWing, G.cone, xf(at(sx * 0.028, 0.016, -0.105), [0.016, 0.082, 0.01], [-Math.PI / 2 - 0.18, yaw + sx * 0.18, 0]))
-      b.put(M.bronze, G.cyl, xf(at(sx * 0.024, -0.022, 0.012), [0.0038, 0.026, 0.0038], [0, yaw, 0]))
+      b.put(M.doveWing, G.sphere, xf(at(sx * 0.048, 0.03, -0.015), [0.013, 0.042, 0.098], [-0.14, -sx * 0.08, sx * 0.18]))
+      b.put(M.doveWing, G.cone, xf(at(sx * 0.028, 0.016, -0.105), [0.016, 0.082, 0.01], [-Math.PI / 2 - 0.18, sx * 0.18, 0]))
+      b.put(M.bronze, G.cyl, xf(at(sx * 0.0225, -0.055, -0.005), [0.0038, 0.07, 0.0038]))
     }
     // Gently fanned layered tail feathers extending back past the primary tips.
-    for (const a of [-0.26, -0.13, 0, 0.13, 0.26]) b.put(M.dove, G.cone, xf(at(Math.sin(a) * 0.038, 0.008, -0.165), [0.016, 0.098, 0.0045], [-Math.PI / 2 - 0.15, yaw + a, 0]))
+    for (const a of [-0.26, -0.13, 0, 0.13, 0.26]) b.put(M.dove, G.cone, xf(at(Math.sin(a) * 0.038, 0.008, -0.165), [0.016, 0.098, 0.0045], [-Math.PI / 2 - 0.15, a, 0]))
   }
   // Olas HaOf: above the red line, at the south-eastern corner, from the Sovev. Chatas HaOf: below, at the south-western corner, from the floor.
   // The Kohen holds the bird and does the Melikah with one hand, the right (Zevachim 64b and Rashi there): the wings between two fingers,
   // the legs between two fingers, and the neck stretched over the thumb. The left hand rests at his side.
-  const birdInHand = (b: Bake, wrist: THREE.Vector3, yaw: number): void => {
-    dove(b, wrist.clone().add(new THREE.Vector3(0, 0.03, 0)), yaw)
-    const at = (x: number, y: number, z: number): THREE.Vector3 => wrist.clone().add(new THREE.Vector3(x, y + 0.03, z).applyAxisAngle(_u, yaw))
-    const finger = (points: readonly P3[], r: number): void => {
-      for (let i = 0; i + 1 < points.length; i++) b.put(M.skin, G.cyl, between(at(...points[i]!), at(...points[i + 1]!), r))
-      for (const p of points) b.put(M.skin, G.sphere, xf(at(...p), r * 1.04))
+  /** The palm, in the frame of the bird. It lies under the right flank, beside the legs. */
+  const PALM: P3 = [-0.076, 0.045, 0.014]
+  /** The middle of the body lies this far above the feet. */
+  const BODY_Y = 0.112
+  /** `yaw`: how far the bird looks to the left of the man who holds it. `at`: the middle of its body, in the world. */
+  const kohenWithBird = (stand: THREE.Vector3, manYaw: number, at: THREE.Vector3, yaw: number): void => {
+    // The frame of the bird, in the frame of the man.
+    const place = new THREE.Matrix4().makeRotationY(yaw)
+      .setPosition(at.clone().sub(stand).applyAxisAngle(_u, -manYaw).add(new THREE.Vector3(0, -BODY_Y, 0)))
+    const inHand = (p: P3): THREE.Vector3 => new THREE.Vector3(...p).applyMatrix4(place)
+    const drawHand = (b: Bake, wrist: THREE.Vector3): void => {
+      const finger = (r: number, ...points: readonly P3[]): void => {
+        for (let i = 0; i + 1 < points.length; i++) b.put(M.skin, G.cyl, between(inHand(points[i]!), inHand(points[i + 1]!), r))
+        for (const p of points) b.put(M.skin, G.sphere, xf(inHand(p), r * 1.03))
+      }
+      b.put(M.skin, G.sphere, xf(inHand(PALM), [0.04, 0.0165, 0.043], [0, yaw, 0]))
+      b.put(M.skin, G.cyl, between(wrist, inHand([PALM[0] - 0.006, PALM[1] - 0.002, PALM[2] - 0.022]), 0.0165))
+      b.put(M.skin, G.sphere, xf(wrist, 0.027))
+      // The index and the middle finger go under the breast and close over the far wing.
+      finger(0.0088, [-0.046, 0.047, 0.045], [0, 0.055, 0.055], [0.04, 0.067, 0.053], [0.066, 0.094, 0.044], [0.0685, 0.12, 0.034])
+      finger(0.009, [-0.044, 0.044, 0.029], [0, 0.049, 0.034], [0.04, 0.055, 0.032], [0.07, 0.086, 0.024], [0.0725, 0.117, 0.013])
+      // The ring finger passes before both legs and the little finger behind them.
+      finger(0.0085, [-0.042, 0.041, 0.0145], [0, 0.043, 0.0145], [0.036, 0.045, 0.0145], [0.056, 0.06, 0.007])
+      finger(0.0078, [-0.042, 0.041, -0.022], [0, 0.043, -0.0225], [0.032, 0.046, -0.0235], [0.052, 0.06, -0.022])
+      // The thumb comes up beside the breast, and the neck lies over it.
+      finger(0.0095, [-0.082, 0.05, 0.046], [-0.068, 0.066, 0.078], [-0.036, 0.081, 0.101], [-0.002, 0.091, 0.114], [0.014, 0.093, 0.115])
     }
-    // The palm under the breast.
-    b.put(M.skin, G.sphere, xf(at(0, -0.035, 0), [0.044, 0.02, 0.06], [0, yaw, 0]))
-    // Index and middle finger over the far wing, ring and little finger about the legs, and the thumb under the neck.
-    finger([[0.03, -0.032, 0.035], [0.066, 0.0, 0.03], [0.056, 0.05, 0.024]], 0.0095)
-    finger([[0.03, -0.034, 0.005], [0.068, -0.002, 0.0], [0.058, 0.05, -0.006]], 0.0095)
-    finger([[0.02, -0.036, -0.02], [0.052, -0.026, -0.026], [0.04, -0.004, -0.03]], 0.009)
-    finger([[0.0, -0.036, -0.036], [0.034, -0.03, -0.046], [0.03, -0.008, -0.052]], 0.0085)
-    finger([[-0.036, -0.03, 0.03], [-0.052, 0.012, 0.066], [-0.02, 0.05, 0.094]], 0.011)
+    // The arm reaches for the palm, from behind it.
+    const handR = inHand(PALM).add(new THREE.Vector3(0, 0.006, 0.03)).applyAxisAngle(_u, manYaw).add(stand)
+    const man = person(c, { at: stand, yaw: manYaw, kohen: true, handR, ownHandR: true, carry: (b, _hands, wrist) => drawHand(b, wrist) }, f.crew.g)
+    const bird = makePropGroup(c, 'bird', dove)
+    place.decompose(bird.position, bird.quaternion, bird.scale)
+    man.group.add(bird)
+    c.beasts?.bird?.(bird)
   }
   const se = s.stone
     ? m3([s.ax + s.upperHalf + 0.42, s.sovevY as number, s.upperHalf - 0.82])
@@ -3033,15 +3063,16 @@ function buildHaof(c: Ctx): void {
   const seFwd = new THREE.Vector3(Math.sin(seYawW), 0, Math.cos(seYawW))
   const seSide = new THREE.Vector3(Math.cos(seYawW), 0, -Math.sin(seYawW))
   // On the ledge of the stone altars the wall is beside him: the hand stays outside its face, near the corner.
-  const seHand = s.stone ? se.clone().add(new THREE.Vector3(-0.08, 1.34, 0.36)) : se.clone().addScaledVector(seFwd, 0.29).addScaledVector(seSide, -0.08).add(new THREE.Vector3(0, 1.38, 0))
-  person(c, { at: se, yaw: seYawW, kohen: true, handR: seHand, carry: (b, hands) => birdInHand(b, hands.r, 0.42) }, f.crew.g)
+  const seBird = s.stone ? se.clone().add(new THREE.Vector3(-0.08, 1.392, 0.44)) : se.clone().addScaledVector(seFwd, 0.37).addScaledVector(seSide, -0.06).add(new THREE.Vector3(0, 1.432, 0))
+  // There the bird looks along the wall, and elsewhere away from his body, so that its tail is clear of him.
+  kohenWithBird(se, seYawW, seBird, s.stone ? 0.42 : -0.5)
   const sw = m3(throwerAt(s, 'SW', 1.7))
   const swFace = m3([s.ax - s.half, (s.lowBand[0] + s.lowBand[1]) / 2, s.half - 0.4])
   const swYaw = facing(sw, swFace)
   const swFwd = new THREE.Vector3(Math.sin(swYaw), 0, Math.cos(swYaw))
   const swSide = new THREE.Vector3(Math.cos(swYaw), 0, -Math.sin(swYaw))
   const swHand = sw.clone().addScaledVector(swFwd, 0.42).addScaledVector(swSide, -0.06).add(new THREE.Vector3(0, 1.36, 0))
-  person(c, { at: sw, yaw: swYaw, kohen: true, handR: swHand, carry: (b, hands) => birdInHand(b, hands.r, 0) }, f.crew.g)
+  kohenWithBird(sw, swYaw, swHand.clone().add(new THREE.Vector3(0, 0.052, 0)), 0)
   // Classroom: crisp thin outline frames (no matte yellow slab) on the SE upper and SW lower walls, and marker at Beis HaDeshen.
   const upperY = (s.sovevY ?? s.topY - 2) + 1.4
   const seWall = s.stone ? m3([s.ax + s.upperHalf + 0.02, upperY, s.upperHalf - 1.0]) : m3([s.ax + s.half + 0.02, s.topY - 0.6, s.half - 0.4])

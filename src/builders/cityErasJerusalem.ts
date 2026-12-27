@@ -31,7 +31,7 @@ import {
   type CityMaterials, type Ground, type Lot, type Rgb,
 } from './cityErasKit';
 import { BROAD_WALL, EZRA_CROSS_WALL, EZRA_NORTH_WALL, EZRA_WALL, FIRST_WALL, RISHON_WALLS, SECOND_WALL, THIRD_WALL } from './jerusalemWalls';
-import { buildTenGezeirosCityFeatures } from './tenGezeiros';
+import { buildTenGezeirosCityFeatures, type CityLife } from './tenGezeiros';
 
 type Pt = readonly [number, number];
 type Rect = readonly [x0: number, x1: number, z0: number, z1: number];
@@ -786,7 +786,7 @@ function buildEzra({ stone, plain }: CityMaterials, site: CitySite): CityExpansi
 // ---------------------------------------------------------------------------------------------------
 
 /** Every part begins at medium quality. Below that the older, simpler houses of `jerusalemCity.ts` stay in their places. */
-function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpansion {
+function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity {
   const city = new CityExpansion('city-sheni');
   const rand = seededRandom(394480);
   const lines: readonly (readonly [readonly Pt[], number])[] = [
@@ -977,8 +977,8 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): CityExpans
   city.solid('sheni-western-palace', royal, stone, { source: 'jerusalem_citadel_reservoirs', layer: 'estimated', tier: 2, receiveShadow: true });
 
   // --- Ten Gezeiros of Jerusalem (Ginas Veradim, Kivrei Beis David, Kever Chuldah, Pilgrim Courts, outer kilns/tombs/refuse/poultry) ---
-  buildTenGezeirosCityFeatures('bayis_sheni', city, ground, { stone, cloth: plain, plain });
-  return city;
+  const poultry = buildTenGezeirosCityFeatures('bayis_sheni', city, ground, { stone, cloth: plain, plain });
+  return Object.assign(city, { life: poultry });
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -1053,8 +1053,11 @@ function buildShlishi({ plain }: CityMaterials, site: CitySite): CityExpansion {
   return city;
 }
 
+/** An expansion, with what moves in it. Whoever shows the city drives its `life` before each frame. */
+export type LivingCity = CityExpansion & { readonly life?: CityLife | null };
+
 /** The expansion of one era of Yerushalayim. */
-export function buildJerusalemEra(era: TempleEraId, mats: CityMaterials, site: CitySite): CityExpansion {
+export function buildJerusalemEra(era: TempleEraId, mats: CityMaterials, site: CitySite): LivingCity {
   if (era === 'bayis_rishon') return buildRishon(mats, site);
   if (era === 'bayis_sheni_ezra') return buildEzra(mats, site);
   if (era === 'bayis_sheni') return buildSheni(mats, site);
