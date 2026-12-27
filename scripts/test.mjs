@@ -12874,7 +12874,9 @@ async function checkStage3PbrAndRadiosity(vite) {
     ['korban_lamb_sculpt', 7000, 15000],
     ['korban_bull_sculpt', 7000, 15000],
     ['korban_goat_sculpt', 7000, 15000],
+    ['korban_ram_sculpt', 7000, 15000],
     ['korban_dove_sculpt', 3500, 5000],
+    ['city_rooster_sculpt', 1650, 6500],
   ];
   for (const [assetName, maxLite, maxHd] of sculptedTriCaps) {
     for (const [tier, maxTris] of [['lite', maxLite], ['hd', maxHd]]) {
@@ -12895,7 +12897,8 @@ async function checkStage3PbrAndRadiosity(vite) {
   }
   for (const nm of [
     'temple_golden_vine_cluster_sculpt', 'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt',
-    'korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_dove_sculpt',
+    'korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt',
+    'korban_dove_sculpt', 'city_rooster_sculpt',
   ]) {
     const master = path.join(ROOT, 'assets-src/models', `${nm}.glb`);
     const lite = path.join(ROOT, 'public/models/lite', `${nm}.glb`);

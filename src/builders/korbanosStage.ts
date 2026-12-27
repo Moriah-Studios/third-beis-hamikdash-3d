@@ -3005,7 +3005,7 @@ function buildHaof(c: Ctx): void {
     b.put(M.dove, G.sphere, xf(at(0, 0.023, -0.004), [0.053, 0.044, 0.096], [-0.08, 0, 0]))
     b.put(M.dove, G.sphere, xf(at(0, 0.0385, 0.057), [0.041, 0.042, 0.044], [0.08, 0, 0]))
     // Slender neck bridge into small rounded head and crisp tapered beak.
-    b.put(M.dove, G.cyl, xf(at(0, 0.071, 0.088), [0.025, 0.05, 0.027], [0.35, 0, 0]))
+    b.put(M.dove, G.cyl, xf(at(0, 0.071, 0.09), [0.0265, 0.052, 0.0285], [0.35, 0, 0]))
     b.put(M.dove, G.sphere, xf(at(0, 0.102, 0.106), [0.029, 0.028, 0.034]))
     b.put(M.bronze, G.cone, xf(at(0, 0.098, 0.148), [0.007, 0.028, 0.007], [Math.PI / 2 + 0.08, 0, 0]))
     for (const sx of [-1, 1]) {

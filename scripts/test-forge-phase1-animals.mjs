@@ -1058,10 +1058,13 @@ await check('Zevachim 64b: the bird of the Olah and of the Chatas is a sculpt in
       grip.legs = Math.max(grip.legs, gap);
     }
     const parts = { thumb: ({ mid }) => mid.x > 0 && mid.y > 0.1 && mid.z > 0.095, breast: ({ mid }) => Math.abs(mid.x) < 0.02 && mid.y < 0.08 && mid.z > 0.034, wing: ({ mid }) => mid.x > 0.045 && mid.y > 0.09 };
+    const neck = body.filter(({ mid }) => mid.y > 0.118 && mid.z > 0.082);
+    assert.ok(neck.length > 5, `${where}: ${neck.length} triangles in bird neck/throat zone`);
     for (const [part, belongs] of Object.entries(parts)) {
       const fingers = hand.filter(belongs);
       assert.ok(fingers.length > 5, `${where}: no finger at the ${part}`);
-      const gap = gapBetween(fingers, body);
+      const target = part === 'thumb' ? neck : body;
+      const gap = gapBetween(fingers, target);
       assert.ok(gap <= most[part], `${where}: ${(gap * 1000).toFixed(1)} mm between the hand and the bird, at the ${part}`);
       grip[part] = Math.max(grip[part], gap);
     }
