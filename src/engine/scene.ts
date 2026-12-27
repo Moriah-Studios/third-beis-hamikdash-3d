@@ -1524,6 +1524,13 @@ function terrainSample(x: number, z: number): number {
     if (w > 0 && h > -25.5) h = lerp(h, -25.5, w);
   }
 
+  // Keep rendered terrain (both fine & coarse polar meshes) strictly beneath the deepened -18.8 m
+  // northern Kotel Plaza terrace & Wilson's Arch underpass floor (0 poke-through, inside [-22, -16.5]).
+  if (h > -20) {
+    const w = rectDepressionWeight(x, z, -198, -158, 90, 134, 6);
+    if (w > 0) h = lerp(h, -20, w);
+  }
+
   return h;
 }
 function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }

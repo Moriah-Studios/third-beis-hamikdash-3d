@@ -228,6 +228,55 @@ function nearWesternGateLane(x: number, z: number, pad: number): boolean {
   return false;
 }
 
+/**
+ * Full modern western approach viaducts (5 Western Wall gates extending ~45 m west along bend->nw,
+ * Street of the Chain viaduct extending ~70 m west of Wilson's Arch, and the deepened Kotel Plaza /
+ * Jewish Quarter stairways extending ~62 m west along sw->bend) so fallback J3DB buildings never
+ * intersect any modern western approach stairs or viaduct decks.
+ */
+const MODERN_WESTERN_APPROACH_LANES: readonly (readonly [number, number, number, number, number])[] = (() => {
+  const { sw, bend, nw, wilson, robinson } = HERODIAN_WORLD_METERS;
+  const lanes: [number, number, number, number, number][] = [];
+  const dx = nw[0] - bend[0], dz = nw[1] - bend[1];
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const nx = -uz, nz = ux;
+  const dir = nx < 0 ? 1 : -1;
+  const uWilsonUp = (wilson[0] - bend[0]) * ux + (wilson[1] - bend[1]) * uz;
+  for (const off of [48.0, 86.0, 138.0, 196.0, 258.0]) {
+    const u = uWilsonUp + off;
+    const gx = bend[0] + ux * u, gz = bend[1] + uz * u;
+    lanes.push([gx, gz, gx + dir * nx * 47.0, gz + dir * nz * 47.0, 6.0]);
+  }
+  // Street of the Chain western continuation viaduct (bridgeEndX - 49.6 m)
+  lanes.push([wilson[0] + 2.0, wilson[1], wilson[0] - 74.0, wilson[1], 8.5]);
+  // Kotel Plaza + Jewish Quarter stairways + Dung Gate southern apron (sw -> bend, c = -64..0 m)
+  const sx = bend[0] - sw[0], sz = bend[1] - sw[1];
+  const slen = Math.hypot(sx, sz) || 1;
+  const sux = sx / slen, suz = sz / slen;
+  const snx = -suz, snz = sux;
+  const sdir = snx < 0 ? 1 : -1;
+  const uRob = (robinson[0] - sw[0]) * sux + (robinson[1] - sw[1]) * suz;
+  const uWil = (wilson[0] - sw[0]) * sux + (wilson[1] - sw[1]) * suz;
+  for (const cDepth of [16.0, 48.0]) {
+    lanes.push([
+      sw[0] + sux * (uRob + 4.0) + sdir * snx * cDepth,
+      sw[1] + suz * (uRob + 4.0) + sdir * snz * cDepth,
+      sw[0] + sux * (uWil + 8.0) + sdir * snx * cDepth,
+      sw[1] + suz * (uWil + 8.0) + sdir * snz * cDepth,
+      18.0,
+    ]);
+  }
+  return lanes;
+})();
+
+function nearModernWesternApproach(x: number, z: number, pad: number): boolean {
+  for (const [ax, az, bx, bz, halfW] of MODERN_WESTERN_APPROACH_LANES) {
+    if (nearSegment(x, z, ax, az, bx, bz, halfW + pad)) return true;
+  }
+  return false;
+}
+
 /** On the stepped foot of the outer retaining walls or on the bedrock collar that is laid against it (9.6 m wide). */
 function againstRetainingWall(x: number, z: number, pad: number): boolean {
   const { nw, ne, se, sw } = HERODIAN_WORLD_METERS;
@@ -2403,7 +2452,7 @@ function asphaltMap(): THREE.CanvasTexture {
   return map;
 }
 
-function decodeJ3dbV2(buffer: ArrayBuffer): {
+export function decodeJ3dbV2(buffer: ArrayBuffer): {
   roofGeo: THREE.BufferGeometry;
   wallGeo: THREE.BufferGeometry;
 } {
@@ -2497,6 +2546,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
       inKotelPlaza ||
       nearArchaeologicalLandmark(cx, cz, radius) ||
       nearWesternGateLane(cx, cz, radius) ||
+      nearModernWesternApproach(cx, cz, radius) ||
       againstRetainingWall(cx, cz, radius) ||
       modernPerimeter(true).nearest(cx, cz, radius + 7)
     ) {
@@ -2680,7 +2730,7 @@ function decodeJ3dbV2(buffer: ArrayBuffer): {
   return { roofGeo, wallGeo };
 }
 
-function buildModernHeroAccents(
+export function buildModernHeroAccents(
   parent: THREE.Group,
   religiousLandmarks: THREE.Group,
   limestoneMat: THREE.Material,

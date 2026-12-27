@@ -13268,7 +13268,7 @@ function herodianPlatformAndWalls(w: Workshop): void {
   // leaving pre-Herodian East Wall courses north of the Straight Joint on regular limestone for authentic archaeological contrast.
   const baseLimestone = m.limestone as THREE.MeshStandardMaterial;
   const herodianWallMat = w.ownMaterial(
-    addHerodianDraftedAshlar(copyProgram(baseLimestone.clone(), baseLimestone)),
+    addHerodianDraftedAshlar(copyProgram(baseLimestone.clone(), baseLimestone), { localCoordScale: AMAH }),
   );
   herodianWallMat.name = 'sheni-herodian-walls';
   herodianWallMat.side = THREE.FrontSide;

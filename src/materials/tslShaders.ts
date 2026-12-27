@@ -389,6 +389,16 @@ fn tbHHash2(p: vec2f) -> f32 {
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
 }
+fn tbHNoise2(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let a = tbHHash2(i);
+  let b = tbHHash2(i + vec2f(1.0, 0.0));
+  let c = tbHHash2(i + vec2f(0.0, 1.0));
+  let d = tbHHash2(i + vec2f(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
 struct TbHerodianOut {
   grainUv: vec2f,
   ao: f32,
@@ -403,7 +413,7 @@ struct TbHerodianOut {
 }
 fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, herodianTopY: f32) -> TbHerodianOut {
   var res: TbHerodianOut;
-  let wob = (tbNoise2(vec2f(s, y) * 1.35) - 0.5) * 0.008;
+  let wob = (tbHNoise2(vec2f(s, y) * 1.35) - 0.5) * 0.008;
   let umayyadTopY = herodianTopY + ${HP.umayyadBandHeight.toFixed(3)};
   let tier: i32 = select(select(2, 1, y < umayyadTopY), 0, y < herodianTopY);
 
@@ -487,7 +497,7 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, herodianTopY: f3
   for (var j = 0; j < 7; j++) {
     let fj = f32(j);
     let r = tbHHash2(vec2f(spanIdx * 7.0 + fj, courseId + 19.1));
-    var w = select(select(0.58 + 0.38 * r, 1.35 + 1.25 * r, tier == 1), 2.0 + 2.8 * r, tier == 0);
+    var w = select(select(0.65 + 0.20 * r, 1.35 + 1.25 * r, tier == 1), 2.0 + 2.8 * r, tier == 0);
     if (hasMega && abs(fj - megaSlot) < 0.5) {
       w = 6.6 + 2.8 * tbHHash2(vec2f(spanIdx + 41.3, courseId + 7.7));
     }
@@ -604,8 +614,8 @@ fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, herodianTopY: f3
     grainUv = vec2f(fract((cx + inner.x) / cols + jOff), fract((cy + inner.y) / rows));
   } else {
     // Seam-free procedural sedimentary Jerusalem limestone fallback when photo atlas is absent (linear Y ~0.68 >= 0.55).
-    let g1 = tbNoise2(vec2f(s * 0.65, y * 2.4) + cell * 1.7);
-    let g2 = tbNoise2(vec2f(s * 3.8, y * 4.6) + cell * 3.1);
+    let g1 = tbHNoise2(vec2f(s * 0.65, y * 2.4) + cell * 1.7);
+    let g2 = tbHNoise2(vec2f(s * 3.8, y * 4.6) + cell * 3.1);
     let g = (g1 * 0.62 + g2 * 0.38) - 0.5;
     procCol = vec3f(0.79, 0.68, 0.48) * (1.0 + g * 0.11);
     procRough = clamp(0.85 - g * 0.08 + roughBias, ${HP.roughMin.toFixed(2)}, 0.94);
@@ -2117,8 +2127,12 @@ export function createTslSceneBridge(options: {
     const hWallTLen = length(hWallTRaw);
     const hWallT = select(hWallTLen.greaterThan(1e-4), hWallTRaw.div(max(hWallTLen, float(1e-4))), vec3(1, 0, 0));
     const hWallB = normalize(cross(hWallN, hWallT));
-    const hS = dot(positionWorld.xz, hWallT.xz);
-    const hY = positionWorld.y;
+    const hCoordScaleMeta = (src.userData?.tsl as { herodianCoordScale?: number } | undefined)?.herodianCoordScale;
+    const hCoordPos = typeof hCoordScaleMeta === 'number' && hCoordScaleMeta > 0
+      ? positionLocal.mul(float(hCoordScaleMeta))
+      : positionWorld;
+    const hS = dot(hCoordPos.xz, hWallT.xz);
+    const hY = hCoordPos.y;
     const hWorldSY = vec2(hS, hY).toVar('tbHWorldSY');
     const hFwSY = clamp(fwidth(hWorldSY), vec2(1e-4), vec2(0.45)).toVar('tbHFwSY');
     // Exact crop gradient scale: [0.24..0.76] / 4 cols = 0.130 over 3.7 m mean width; [0.28..0.72] / 8 rows = 0.055 over 1.14 m mean course height.
@@ -5408,7 +5422,7 @@ export function createTslSceneBridge(options: {
           geometry.hasAttribute('uv'),
           tslMeta?.polish,
         );
-      } else if (cacheKey === 'tb-herodian-ashlar') {
+      } else if (cacheKey === 'tb-herodian-ashlar' || cacheKey === 'tb-herodian-ashlar-local') {
         nodeMat = createMacroStandardMaterial(
           src,
           tslMeta?.amount ?? 0.09,

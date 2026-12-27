@@ -115,7 +115,7 @@ export class WallRun {
   readonly along: Point2;
   readonly outward: Vec3;
   private readonly start: number;
-  private readonly turn: 1 | -1;
+  readonly turn: 1 | -1;
   private readonly heights = new Map<number, { min: number; max: number }>();
 
   constructor(readonly a: Point2, readonly b: Point2, out: 1 | -1, private readonly floorAt?: (u: number) => number) {
@@ -278,11 +278,12 @@ function layMoulding(out: ShadedFaces, run: WallRun, u0: number, u1: number, pro
   const flat = profile.map(([y, o]) => new THREE.Vector2(o, y));
   for (const [u, end, sign] of [[u0, start, -1], [u1, stop, 1]] as const) {
     if (end !== 'cap') continue;
+    const uSign = -run.turn * sign;
     for (const tri of THREE.ShapeUtils.triangulateShape(flat, [])) {
       const pts = tri.map((k) => profile[k]!);
       out.face(
         pts.map(([y, o]) => run.at(u, y, o)),
-        pts.map(([y, o]) => [o / 11.5, y / 9.2]),
+        pts.map(([y, o]) => [(o * uSign) / 11.5, y / 9.2]),
         pts.map(([y]) => weathered(0.86, run.courseU(u), y)),
         [run.along[0] * sign, 0, run.along[1] * sign],
       );
@@ -304,15 +305,12 @@ export function socleCourses(
   proud = 0,
   courseTops?: CourseStepTops,
 ): { courses: Uv[]; bottom: number } {
-  const tops = courseTops
-    ? courseTops(ground.max + 0.75, 3)
-    : (() => {
-        const first = Math.ceil((ground.max + 0.75) / COURSE) * COURSE;
-        return [first, first + COURSE, first + 2 * COURSE];
-      })();
+  const minY = ground.max + 0.75;
+  const tops = courseTops?.(minY, 3);
+  const first = tops ? 0 : Math.ceil(minY / COURSE) * COURSE;
   return {
     courses: ([2.4, 1.55, 0.8] as const)
-      .map((out, k): Uv => [tops[k]!, unit * out + proud])
+      .map((out, k): Uv => [tops ? tops[k]! : first + k * COURSE, unit * out + proud])
       .filter(([top]) => top < ceiling),
     bottom: ground.min - 3,
   };
@@ -359,10 +357,11 @@ function laySocleStep(
       const covered = beside?.courses.find(([, d]) => Math.abs(d - o) < 1e-6)?.[0];
       const y0 = Math.max(from, covered !== undefined && beside ? Math.max(covered, beside.bottom) : from);
       if (top - y0 < 0.05) continue;
+      const uSign = -run.turn * sign;
       const cheek = [[0, y0, 0.6], [o, y0, 0.7], [o, top, 0.92], [0, top, 0.8]] as const;
       out.face(
         cheek.map(([d, y]) => run.at(u, y, d)),
-        cheek.map(([d, y]) => [d / 11.5, y / 9.2]),
+        cheek.map(([d, y]) => [(d * uSign) / 11.5, y / 9.2]),
         cheek.map(([, y, shade]) => weathered(shade, run.courseU(u), y)),
         [run.along[0] * sign, 0, run.along[1] * sign],
       );

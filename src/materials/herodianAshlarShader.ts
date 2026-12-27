@@ -59,7 +59,8 @@ export const HERODIAN_ASHLAR_PARAMS = {
   /** Mamluk / Ottoman upper band: 10 smaller squared courses (0.45–0.52 m, total 4.80 m repeating upward from -7.12 m). */
   ottomanBandHeight: 4.80,
   ottomanCourseHeights: [0.48, 0.45, 0.51, 0.46, 0.50, 0.47, 0.49, 0.45, 0.52, 0.47] as readonly number[],
-  ottomanSpanWidth: 5.4,
+  /** Width of one 7-block Ottoman horizontal span (mean 0.75 m; with w in [0.65..0.85], every normalized block is strictly inside [0.59, 0.94] ⊂ [0.55, 0.95] m). */
+  ottomanSpanWidth: 5.25,
   /** Width of one 7-block Herodian horizontal running-bond span in metres (mean block ~3.71 m). */
   spanWidth: 26.0,
   /** Half-width of tight dry-laid Herodian joint groove in metres (1.6 cm full seam). */
@@ -233,6 +234,49 @@ export function nearestHerodianCourseJointDist(
   return Math.min(Math.abs(y - info.courseBottom), Math.abs(info.courseTop - y));
 }
 
+/** Exact JS mirror of GLSL/WGSL `tbHHash2` (Dave Hoskins hash, 1-to-1 across GLSL, WGSL, and TS). */
+function tbHHash2Js(px: number, py: number): number {
+  const fract = (v: number): number => v - Math.floor(v);
+  let x = fract(px * 0.1031);
+  let y = fract(py * 0.1031);
+  let z = fract(px * 0.1031);
+  const d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33);
+  x += d; y += d; z += d;
+  return fract((x + y) * z);
+}
+
+/** Exact analytical value noise matching GLSL & WGSL `tbHNoise2` (< 1e-6 parity). */
+export function evalHerodianNoise2(px: number, py: number): number {
+  const ix = Math.floor(px), iy = Math.floor(py);
+  const fx = px - ix, fy = py - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = tbHHash2Js(ix, iy);
+  const b = tbHHash2Js(ix + 1, iy);
+  const c = tbHHash2Js(ix, iy + 1);
+  const d = tbHHash2Js(ix + 1, iy + 1);
+  return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+}
+
+/** Exact edge-wobble displacement in metres (identical in GLSL, WGSL, and TS). */
+export function evalHerodianWobble(s: number, y: number): number {
+  return (evalHerodianNoise2(s * 1.35, y * 1.35) - 0.5) * 0.008;
+}
+
+/** Exact normalized Ottoman block widths (metres) for a 7-block span (strictly inside [0.55, 0.95] m). */
+export function evalOttomanSpanWidths(spanIdx: number, courseId: number): number[] {
+  const raw: number[] = [];
+  let sum = 0;
+  for (let j = 0; j < 7; j++) {
+    const r = tbHHash2Js(spanIdx * 7 + j, courseId + 19.1);
+    const w = 0.65 + 0.20 * r;
+    raw.push(w);
+    sum += w;
+  }
+  const scale = P.ottomanSpanWidth / Math.max(sum, 1e-4);
+  return raw.map((w) => w * scale);
+}
+
 const fmtArr = (arr: readonly number[]): string => arr.map((v) => v.toFixed(3)).join(', ');
 
 /** GLSL procedural Herodian drafted-margin ashlar + Umayyad + Mamluk/Ottoman 3-tier stratigraphy evaluator. */
@@ -251,6 +295,17 @@ float tbHHash2(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
+}
+
+float tbHNoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = tbHHash2(i);
+  float b = tbHHash2(i + vec2(1.0, 0.0));
+  float c = tbHHash2(i + vec2(0.0, 1.0));
+  float d = tbHHash2(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
 struct TbHerodianHit {
@@ -357,7 +412,7 @@ TbHerodianHit tbEvalHerodianAshlar(float s, float y, vec2 fwSY, float wob, float
   for (int j = 0; j < 7; j++) {
     float fj = float(j);
     float r = tbHHash2(vec2(spanIdx * 7.0 + fj, courseId + 19.1));
-    float w = tier == 0 ? (2.0 + 2.8 * r) : (tier == 1 ? (1.35 + 1.25 * r) : (0.58 + 0.38 * r));
+    float w = tier == 0 ? (2.0 + 2.8 * r) : (tier == 1 ? (1.35 + 1.25 * r) : (0.65 + 0.20 * r));
     if (hasMega && abs(fj - megaSlot) < 0.5) {
       w = 6.6 + 2.8 * tbHHash2(vec2(spanIdx + 41.3, courseId + 7.7));
     }
@@ -498,6 +553,13 @@ vec2 tbHerodianGrainUv(vec2 cell, vec2 local, vec2 size, vec4 lattice) {
 export interface HerodianAshlarOptions {
   /** World Y ceiling (metres) above which masonry transitions from Herodian drafted ashlar -> Umayyad -> Mamluk/Ottoman. Defaults to `+1e4` (100% Herodian for Bayis Sheni). */
   readonly herodianTopY?: number;
+  /**
+   * Optional local-to-canonical-metres scale factor (e.g. `AMAH = 0.48` on Bayis Sheni's scaled
+   * Temple Mount `site.solids` mesh). When `> 0`, coursing evaluates `transformed * localCoordScale`
+   * so physical course setback ledges remain 100% locked to shader course joints across all 3 amah
+   * standards (48 cm, 54 cm, 57.6 cm). Defaults to `0` (world-metre `vTbMacro` for Today's Platform).
+   */
+  readonly localCoordScale?: number;
 }
 
 /**
@@ -510,6 +572,7 @@ export function addHerodianDraftedAshlar(
   options?: HerodianAshlarOptions,
 ): THREE.MeshStandardMaterial {
   const herodianTopY = options?.herodianTopY ?? P.defaultHerodianTopY;
+  const localCoordScale = options?.localCoordScale ?? 0;
   const uHerodianTopY = { value: herodianTopY };
   const prevCompile = material.onBeforeCompile;
   material.onBeforeCompile = function (this: THREE.MeshStandardMaterial | undefined, shader, renderer) {
@@ -519,14 +582,25 @@ export function addHerodianDraftedAshlar(
     shader.uniforms.uTbHerodianDetail = SHARED_DETAIL_MAPS.herodianDetail;
     shader.uniforms.uTbHerodianTopY = uHerodianTopY;
 
-    let frag = shader.fragmentShader;
-    // Inject Herodian ashlar functions right after `#include <common>` declarations.
-    if (frag.includes('vec2 tbStoneMove(')) {
-      frag = frag.replace('vec2 tbStoneMove(', `${GLSL_HERODIAN_ASHLAR}\nvec2 tbStoneMove(`);
-    } else {
-      frag = frag.replace('#include <common>', `#include <common>\n${GLSL_HERODIAN_ASHLAR}`);
+    if (localCoordScale > 0) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTbHLocalPos;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>\nvTbHLocalPos = transformed * ${localCoordScale.toFixed(6)};`,
+        );
     }
 
+    let frag = shader.fragmentShader;
+    const localVarDecl = localCoordScale > 0 ? 'varying vec3 vTbHLocalPos;\n' : '';
+    // Inject Herodian ashlar functions right after `#include <common>` declarations.
+    if (frag.includes('vec2 tbStoneMove(')) {
+      frag = frag.replace('vec2 tbStoneMove(', `${localVarDecl}${GLSL_HERODIAN_ASHLAR}\nvec2 tbStoneMove(`);
+    } else {
+      frag = frag.replace('#include <common>', `#include <common>\n${localVarDecl}${GLSL_HERODIAN_ASHLAR}`);
+    }
+
+    const posExpr = localCoordScale > 0 ? 'vTbHLocalPos' : 'vTbMacro';
     // Evaluate Herodian block + joint-free interior grain UV immediately after `tbCamDist` is computed.
     const herodianEvalHeader = /* glsl */ `
       float tbCamDist = length(tbCamVec);
@@ -536,8 +610,9 @@ export function addHerodianDraftedAshlar(
       float tbHTLen = length(tbHWallT);
       tbHWallT = tbHTLen > 1e-4 ? tbHWallT / tbHTLen : vec3(1.0, 0.0, 0.0);
       vec3 tbHWallB = normalize(cross(tbWorldN, tbHWallT));
-      float tbHS = dot(vTbMacro.xz, tbHWallT.xz);
-      float tbHY = vTbMacro.y;
+      vec3 tbHCoord = ${posExpr};
+      float tbHS = dot(tbHCoord.xz, tbHWallT.xz);
+      float tbHY = tbHCoord.y;
       vec2 tbHWorldSY = vec2(tbHS, tbHY);
       vec2 tbHFwSY = clamp(fwidth(tbHWorldSY), vec2(1e-4), vec2(0.45));
       // Exact crop gradient scale: [0.24..0.76] / 4 cols = 0.130 over 3.7 m mean width; [0.28..0.72] / 8 rows = 0.055 over 1.14 m mean course height.
@@ -564,7 +639,7 @@ export function addHerodianDraftedAshlar(
       tbH.chisel = 0.0;
       tbH.roughBias = 0.0;
       if (tbHWallMask > 0.01) {
-        float tbHWob = (tbTexNoise2(tbHWorldSY * 1.35) - 0.5) * 0.008;
+        float tbHWob = (tbHNoise2(tbHWorldSY * 1.35) - 0.5) * 0.008;
         tbH = tbEvalHerodianAshlar(tbHS, tbHY, tbHFwSY, tbHWob, uTbHerodianTopY);
         tbHActive = tbHWallMask;
         #ifdef USE_MAP
@@ -574,8 +649,8 @@ export function addHerodianDraftedAshlar(
             // Procedural fallback when photo atlas is blocked/delayed: synthesize seam-free warm
             // Jerusalem limestone grain (linear Y ~0.68 >= 0.55) instead of sampling limestonePainter's brick grid.
             tbHProcFallback = tbHActive;
-            float tbHProcG1 = tbTexNoise2(vec2(tbHS * 0.65, tbHY * 2.4) + tbH.cell * 1.7);
-            float tbHProcG2 = tbTexNoise2(vec2(tbHS * 3.8, tbHY * 4.6) + tbH.cell * 3.1);
+            float tbHProcG1 = tbHNoise2(vec2(tbHS * 0.65, tbHY * 2.4) + tbH.cell * 1.7);
+            float tbHProcG2 = tbHNoise2(vec2(tbHS * 3.8, tbHY * 4.6) + tbH.cell * 3.1);
             float tbHProcG = (tbHProcG1 * 0.62 + tbHProcG2 * 0.38) - 0.5;
             tbHProcCol = vec3(0.79, 0.68, 0.48) * (1.0 + tbHProcG * 0.11);
             tbHProcRough = clamp(0.85 - tbHProcG * 0.08 + tbH.roughBias, ${P.roughMin.toFixed(2)}, 0.94);
@@ -678,12 +753,13 @@ export function addHerodianDraftedAshlar(
     shader.fragmentShader = frag;
   };
 
-  material.customProgramCacheKey = () => 'tb-herodian-ashlar';
+  material.customProgramCacheKey = () => (localCoordScale > 0 ? 'tb-herodian-ashlar-local' : 'tb-herodian-ashlar');
   material.userData.tsl = {
     ...(typeof material.userData.tsl === 'object' && material.userData.tsl ? material.userData.tsl : {}),
     kind: 'herodian-ashlar',
     herodianAshlar: true,
     herodianTopY,
+    herodianCoordScale: localCoordScale,
   };
   material.needsUpdate = true;
   return material;
