@@ -31,6 +31,8 @@ import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary
 import { attachHeroSkinSSS } from './sculptedHeadUpgrade';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 import type { Heritage } from './harHabayisLife';
+import type { applySafeClothTint } from './humanFigures';
+import { createHumanGait, measureHang, measureSoles, type HumanGait, type HumanGaitMode, type HumanGround, type HumanPalm, type HumanSoles } from './humanRigGait';
 
 export type SculptedArchetype =
   | 'human_man_sculpt'
@@ -2100,6 +2102,468 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         hwTex = null;
       }
       assets.releaseAll();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The rigged people of the Mikdash Organic Forge (`hero_*_sculpt`)
+// ---------------------------------------------------------------------------
+
+/**
+ * Puts a rigged person in the place of a simple one, in the scenes of the Avodah and of the Korbanos.
+ *
+ * - Loads only on `high` (`lite` GLB) and on `ultra` (`hd` GLB). Below that the simple people stay, and nothing is asked for.
+ * - Each clone has bones of its own and moves by `humanRigGait.ts`: it breathes, walks as fast as its root moves, and its hands follow the
+ *   hands of the simple person that it replaces (`pose`). What that person holds stays in view.
+ * - Bounds hold each person in every pose, and wherever the hands may reach. The sculpt carries `userData.worldBounds`, by which the engine
+ *   knows it as a figure that moves (`engine/visibility.ts`), and `onSwap` tells the scene that its meshes have changed.
+ * - This file made the clones, so it alone frees their skeletons, each of them once.
+ */
+export type HeroHumanAsset = 'hero_kohen_lavan_sculpt' | 'hero_kohen_gadol_sculpt' | 'hero_levi_sculpt' | 'hero_pilgrim_man_sculpt' | 'hero_pilgrim_woman_sculpt';
+
+/** What a scene changes from frame to frame. All places are in the frame of the root. */
+export interface HeroHumanPose {
+  mode?: HumanGaitMode;
+  /** How far the root itself is tilted forward. The sculpt stands upright on flat soles whatever the root does. */
+  tilt: number;
+  /** How far the body leans forward from the ankles. */
+  lean: number;
+  /** A bow from the hips, in radians. */
+  bend: number;
+  /** How far the root is lifted off the ground, as in the bob of a walk. The sculpt stays on the ground. */
+  lift: number;
+  readonly right: THREE.Vector3;
+  readonly left: THREE.Vector3;
+  /** Null lets the arm hang, or do what the mode does. */
+  rightPalm: HumanPalm | null;
+  leftPalm: HumanPalm | null;
+}
+export const heroHumanPose = (): HeroHumanPose =>
+  ({ tilt: 0, lean: 0, bend: 0, lift: 0, right: new THREE.Vector3(), left: new THREE.Vector3(), rightPalm: null, leftPalm: null });
+
+export interface HeroHumanTarget {
+  /** Root of the simple person: its feet at y = 0, its face to +Z. */
+  readonly root: THREE.Group;
+  readonly asset: HeroHumanAsset;
+  /** Size of the sculpt in the units of the root. A man of the sculpt is 1.75 m tall. */
+  readonly scale?: number;
+  readonly position?: readonly [number, number, number];
+  readonly rotationY?: number;
+  /** What the person does. By default he stands, and walks when his root moves. */
+  readonly mode?: HumanGaitMode;
+  /** From 0 (free) to 1: how still the head stays. */
+  readonly calm?: number;
+  readonly pose?: HeroHumanPose;
+  /** Where the eyes rest, in the frame of the root. */
+  readonly look?: THREE.Vector3;
+  /** Height of the ground in the frame of the sculpt, for a slope. */
+  readonly ground?: HumanGround;
+  /** Dyes for the plain cloth and the mantle. Skin, hair and tzitzis keep their own colours. */
+  readonly cloth?: number;
+  readonly mantle?: number;
+  /** Shoes come off before one enters Har HaBayis (Berachos 9:5), so all are barefoot. This gives a man in the streets of the city sandals. */
+  readonly sandals?: boolean;
+  /** The scene draws this hand itself, for example one whose fingers hold a bird. */
+  readonly ownHand?: 'left' | 'right';
+  /** Which children of the root stay in view, such as what the hands hold. By default the shadow on the ground. */
+  readonly keepVisible?: (child: THREE.Object3D) => boolean;
+}
+
+export interface HeroHumanManager {
+  register(target: HeroHumanTarget): () => void;
+  setQuality(quality: QualityPreset): void;
+  /** Move all people in view. `dt` in seconds: without it, the time since the last call. A clock that stands still gives a still picture. */
+  update(elapsed: number, dt?: number): void;
+  /** Whether the sculpt of this person is in view now, with bones that move. */
+  isRigged(root: THREE.Object3D): boolean;
+  dispose(): void;
+}
+export interface HeroHumanManagerOptions {
+  /**
+   * `applySafeClothTint` of humanFigures.ts, which dyes the cloth. The scenes hand it over. With an import here, the bundler joins the shaders
+   * and the mountain into one file, which waits for the model of the Temple while that file waits for the shaders, and then the page does not start.
+   */
+  tintCloth: typeof applySafeClothTint;
+  /** Called when a sculpt has come (`sculpt`) or gone (null), after the meshes below `root` have changed. */
+  readonly onSwap?: (root: THREE.Group, sculpt: THREE.Group | null) => void;
+}
+
+/** A gown that touches the ground must keep its hem level, so the foot under it hardly rolls. */
+const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1 };
+const HERO_TELEPORT_MPS = 6;
+/** Room beyond the poses that were looked at, in metres. */
+const HERO_SPARE = 0.05;
+/**
+ * The engine draws the shadow map again as soon as a box has moved by a centimetre, which a walker does in each frame. So the boxes of all
+ * people move together, on every fourth frame, and have this much room for the way in between, in metres.
+ */
+const HERO_BOUNDS_FRAMES = 4;
+const HERO_BOUNDS_ROOM = 0.12;
+/** Everything that a person may do, for the bounds: how it stands, the mode, the speed in m/s and a number of moments to look at. */
+const HERO_REACH: readonly (readonly [lean: number, bend: number, mode: HumanGaitMode, speed: number, moments: number])[] = [
+  [0, 0, 'idle', 0, 10], [0, 0, 'auto', 0.5, 12], [0, 0, 'auto', 1, 12], [0, 0, 'auto', 1.6, 12], [0, 0, 'semichah', 0, 8], [0, 0, 'avodah_hold', 0, 8], [0, 0, 'prayer_bow', 0, 8],
+  [0.2, 0, 'semichah', 0, 6], [0.4, 0, 'semichah', 0, 6], [-0.35, 0, 'auto', 0.8, 10], [0, 0.45, 'idle', 0, 6], [0, 0.9, 'avodah_hold', 0, 6], [0.2, 0.9, 'idle', 0, 6],
+];
+
+/**
+ * Give the skinned meshes of a template bounds that hold them in every pose, and return the bounds of the whole person. Every clone inherits
+ * them. A skinned vertex lies between the places to which its bones carry it, so the boxes of the vertices of each bone, moved with the
+ * bones, hold the whole mesh. A scene may lead a hand to any place, so round each shoulder the full length of the arm is taken as well.
+ */
+function measureHeroReach(template: THREE.Group, soles: HumanSoles | null, hang: number): THREE.Box3 {
+  template.updateMatrixWorld(true);
+  const parts: { bone: THREE.Bone; box: THREE.Box3 }[] = [];
+  const skins: THREE.SkinnedMesh[] = [];
+  const point = new THREE.Vector3();
+  const inBone = new THREE.Vector3();
+  template.traverse((mesh) => {
+    if (!(mesh instanceof THREE.SkinnedMesh)) return;
+    skins.push(mesh);
+    const { skinIndex, skinWeight, position } = mesh.geometry.attributes;
+    const { bones, boneInverses } = mesh.skeleton;
+    const boxes: (THREE.Box3 | undefined)[] = [];
+    for (let i = 0; i < position!.count; i++) {
+      point.fromBufferAttribute(position as THREE.BufferAttribute, i).applyMatrix4(mesh.bindMatrix);
+      for (let k = 0; k < 4; k++) {
+        if (skinWeight!.getComponent(i, k) <= 0) continue;
+        const b = skinIndex!.getComponent(i, k);
+        (boxes[b] ??= new THREE.Box3()).expandByPoint(inBone.copy(point).applyMatrix4(boneInverses[b]!));
+      }
+    }
+    boxes.forEach((box, b) => { if (box) parts.push({ bone: bones[b]!, box }); });
+  });
+  const reach = new THREE.Box3();
+  const moved = new THREE.Box3();
+  const joint = (name: string): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(template.getObjectByName(name)!.matrixWorld);
+  // From the shoulder to the fingertips, which lie as far beyond the wrist as 0.7 of the forearm.
+  const [shoulder, elbow, wrist] = [joint('upperArmL'), joint('forearmL'), joint('handL')];
+  const arm = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist) * 1.7;
+  const shoulders = ['upperArmL', 'upperArmR'].map((name) => template.getObjectByName(name)!);
+  const look = (): void => {
+    template.updateMatrixWorld(true);
+    for (const { bone, box } of parts) reach.union(moved.copy(box).applyMatrix4(bone.matrixWorld));
+    for (const bone of shoulders) {
+      point.setFromMatrixPosition(bone.matrixWorld);
+      reach.union(moved.set(point, point).expandByScalar(arm));
+    }
+  };
+  look();
+  const gait = createHumanGait(template, soles ? { soles, hang } : { hang });
+  for (const [lean, bend, mode, speed, moments] of gait ? HERO_REACH : []) {
+    gait!.reset();
+    gait!.posture(lean, bend);
+    gait!.update(0, 0, 0, 'idle');
+    // The way into the pose, the pose, and the way back.
+    for (let i = 1; i <= moments; i++) { gait!.update(i * 0.47, 0.09, speed, mode); look(); }
+    for (let i = 1; i <= 4; i++) { gait!.update(moments + i * 0.09, 0.09, 0, 'idle'); look(); }
+  }
+  gait?.reset();
+  template.updateMatrixWorld(true);
+  reach.expandByScalar(HERO_SPARE);
+  const toMesh = new THREE.Matrix4();
+  for (const mesh of skins) {
+    mesh.boundingBox = reach.clone().applyMatrix4(toMesh.copy(mesh.matrixWorld).invert());
+    mesh.boundingSphere = mesh.boundingBox.getBoundingSphere(new THREE.Sphere());
+    // The engine reads the box of the geometry when it sorts objects into rooms. The quantized numbers there are not metres.
+    mesh.geometry.boundingBox = mesh.boundingBox.clone();
+    mesh.geometry.boundingSphere = mesh.boundingSphere.clone();
+  }
+  return reach;
+}
+
+/** A copy of a geometry with buffers of its own, and white vertex colours that `applySafeClothTint` can dye. */
+function whiteCopy(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const copy = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    // Keep the type of the numbers: WebGPU reads the bone indices as integers, and positions may be quantized.
+    const { count, itemSize, normalized } = attribute;
+    const array = attribute instanceof THREE.InterleavedBufferAttribute ? attribute.data.array : attribute.array;
+    const own = new THREE.BufferAttribute(new (array.constructor as new (length: number) => THREE.TypedArray)(count * itemSize), itemSize, normalized);
+    for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) own.setComponent(i, c, attribute.getComponent(i, c));
+    copy.setAttribute(name, own);
+  }
+  copy.setAttribute('color', new THREE.BufferAttribute(new Float32Array(source.attributes.position!.count * 3).fill(1), 3));
+  copy.setIndex(source.index!.clone());
+  copy.boundingBox = source.boundingBox?.clone() ?? null;
+  copy.boundingSphere = source.boundingSphere?.clone() ?? null;
+  return copy;
+}
+
+const SANDAL_THICK = 0.011;
+/** A leather sole and two straps for each foot, on the bones of the feet. The sculpt is at rest, in its own metres. */
+function strapSandals(overlay: THREE.Group, geometries: THREE.BufferGeometry[], materials: THREE.Material[]): void {
+  const leather = new THREE.MeshStandardMaterial({ name: 'sandal leather', color: 0x6a4526, roughness: 0.82 });
+  leather.defines = { ...leather.defines, TB_NO_POINT_LIGHTS: '' };
+  materials.push(leather);
+  overlay.updateMatrixWorld(true);
+  const toSculpt = overlay.matrixWorld.clone().invert();
+  for (const side of [1, -1] as const) {
+    const foot = overlay.getObjectByName(side > 0 ? 'footL' : 'footR');
+    if (!foot) continue;
+    const ankle = new THREE.Vector3().setFromMatrixPosition(foot.matrixWorld).applyMatrix4(toSculpt);
+    // Wider at the toes than at the heel, from 7 cm behind the ankle to 19 cm in front of it.
+    const outline = new THREE.Shape();
+    const edge = [[-0.026, -0.052], [-0.036, -0.02], [-0.033, 0.04], [-0.043, 0.11], [-0.04, 0.16], [-0.012, 0.195], [0.025, 0.19], [0.046, 0.15], [0.05, 0.1], [0.036, 0.03], [0.036, -0.02], [0.026, -0.052], [0, -0.066]] as const;
+    outline.setFromPoints(edge.map(([x, z]) => new THREE.Vector2(-x * side, z)));
+    const sole = new THREE.ExtrudeGeometry(outline, { depth: SANDAL_THICK, bevelEnabled: false, curveSegments: 4 }).rotateX(Math.PI / 2).translate(ankle.x, 0, ankle.z + 0.012);
+    const straps = [[0.052, 0.03, 0.05, 0.047], [0.112, 0.02, 0.05, 0.036]].map(([z, lean, wide, high]) =>
+      new THREE.TorusGeometry(1, 0.13, 5, 12, Math.PI).scale(wide!, high!, 0.05).rotateX(-lean! * 8).translate(ankle.x, -0.003, ankle.z + z!));
+    for (const geometry of [sole, ...straps]) {
+      const mesh = new THREE.Mesh(geometry, leather);
+      mesh.name = 'sandal';
+      mesh.castShadow = mesh.receiveShadow = true;
+      foot.matrixWorld.clone().invert().multiply(overlay.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
+      foot.add(mesh);
+      geometries.push(geometry);
+    }
+  }
+}
+
+interface AttachedHero {
+  readonly target: HeroHumanTarget;
+  readonly overlay: THREE.Group;
+  readonly gait: HumanGait | null;
+  readonly materials: readonly THREE.Material[];
+  readonly geometries: readonly THREE.BufferGeometry[];
+  readonly hidden: readonly THREE.Object3D[];
+  readonly reach: THREE.Box3;
+  readonly bounds: THREE.Box3;
+  /** Where the root was in the frame before, in the world. */
+  readonly was: THREE.Vector3;
+  /** Where he looked in the frame before, in the world: its length is the size of the root. */
+  readonly faced: THREE.Vector3;
+  seen: boolean;
+  speed: number;
+}
+interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material> }
+
+const HERO_X = new THREE.Vector3(1, 0, 0);
+const heroHere = new THREE.Vector3();
+const heroBox = new THREE.Box3();
+const heroHand = new THREE.Vector3();
+const heroTilt = new THREE.Quaternion();
+const heroToSculpt = new THREE.Matrix4();
+const heroIsShown = (object: THREE.Object3D): boolean => {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+  return true;
+};
+
+export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanManagerOptions): HeroHumanManager {
+  let tier: HeroAssetTier | null = null;
+  let disposed = false;
+  /** Goes up whenever all sculpts are let go. What was asked for before that may no longer change anything. */
+  let generation = 0;
+  let registered = 0;
+  /** Counts to `HERO_BOUNDS_FRAMES`, for all people alike. */
+  let frame = 0;
+  let lastElapsed = Number.NaN;
+  const assets = createHeroAssetScope();
+  /** Each person with the phase of his movements: people of one scene must not move together, and move the same way in each run. */
+  const targets = new Map<HeroHumanTarget, number>();
+  const attached = new Map<HeroHumanTarget, AttachedHero>();
+  const templates = new Map<HeroHumanAsset, HeroTemplate>();
+  const inflight = new Map<HeroHumanAsset, Promise<HeroTemplate | null>>();
+
+  const ensureTemplate = (asset: HeroHumanAsset, of: HeroAssetTier): Promise<HeroTemplate | null> => {
+    const ready = templates.get(asset);
+    if (ready) return Promise.resolve(ready);
+    const pending = inflight.get(asset);
+    if (pending) return pending;
+    const own = generation;
+    // `releaseAll` has already let go of a load from before. The same file may be asked for again since, and that claim is not ours to touch.
+    const loading = assets.load(asset, of).then((shared) => {
+      if (own !== generation) return null;
+      // The asset library keeps `shared` for others too, so nothing in it is changed: the bounds and the settings of the materials go on copies.
+      // Those geometries use the same buffers, and the ones of the library are never drawn.
+      const group = cloneSkinned(shared) as THREE.Group;
+      const materials = new Map<THREE.Material, THREE.Material>();
+      group.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        const source = node.material as THREE.MeshStandardMaterial;
+        let copy = materials.get(source);
+        if (!copy) {
+          copy = source.clone();
+          copy.side = THREE.FrontSide;
+          copy.defines = { ...copy.defines, TB_NO_POINT_LIGHTS: '' };
+          materials.set(source, copy);
+        }
+        node.material = copy;
+        node.castShadow = node.receiveShadow = true;
+        const buffers = node.geometry as THREE.BufferGeometry;
+        const geometry = new THREE.BufferGeometry().setIndex(buffers.index);
+        for (const [name, attribute] of Object.entries(buffers.attributes)) geometry.setAttribute(name, attribute);
+        node.geometry = geometry;
+      });
+      const soles = measureSoles(group);
+      const hang = measureHang(group);
+      const template = { group, reach: measureHeroReach(group, soles, hang), soles, hang, materials };
+      templates.set(asset, template);
+      inflight.delete(asset);
+      return template;
+    }).catch(() => {
+      if (own !== generation) return null;
+      inflight.delete(asset);
+      assets.release(asset, of);
+      return null;
+    });
+    inflight.set(asset, loading);
+    return loading;
+  };
+
+  const detach = (target: HeroHumanTarget): void => {
+    const hero = attached.get(target);
+    if (!hero) return;
+    attached.delete(target);
+    hero.overlay.removeFromParent();
+    const skeletons = new Set<THREE.Skeleton>();
+    hero.overlay.traverse((node) => { if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton); });
+    for (const skeleton of skeletons) skeleton.dispose();
+    for (const material of hero.materials) material.dispose();
+    for (const geometry of hero.geometries) geometry.dispose();
+    for (const child of hero.hidden) child.visible = true;
+    onSwap?.(target.root, null);
+  };
+
+  /** Dyes the plain cloth or the mantle of one person. */
+  const dye = (overlay: THREE.Group, part: 'cloth' | 'mantle', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
+    const mesh = overlay.getObjectByName(`${overlay.name.slice('sculpted-human-hero_'.length, -'_sculpt'.length)}_${part}`)
+      ?? overlay.getObjectsByProperty('isSkinnedMesh', true).find((o) => o.name.endsWith(`_${part}`));
+    if (!(mesh instanceof THREE.SkinnedMesh)) return;
+    const material = (mesh.material as THREE.Material).clone();
+    // `clone` of a standard material forgets the defines.
+    material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+    material.vertexColors = true;
+    materials.push(material);
+    mesh.material = material;
+    mesh.geometry = whiteCopy(mesh.geometry as THREE.BufferGeometry);
+    tintCloth(mesh, material, tint, new Map(), (geometry) => geometries.push(geometry), 'multiply');
+  };
+
+  const mount = async (target: HeroHumanTarget, of: HeroAssetTier, own: number): Promise<void> => {
+    const template = await ensureTemplate(target.asset, of);
+    if (!template || disposed || own !== generation || !targets.has(target)) return;
+    detach(target);
+    const overlay = cloneSkinned(template.group) as THREE.Group;
+    overlay.name = `sculpted-human-${target.asset}`;
+    const materials: THREE.Material[] = [];
+    const geometries: THREE.BufferGeometry[] = [];
+    if (target.cloth !== undefined) dye(overlay, 'cloth', target.cloth, materials, geometries);
+    if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
+    if (target.sandals) strapSandals(overlay, geometries, materials);
+    const gait = createHumanGait(overlay, {
+      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
+    });
+    if (target.ownHand) overlay.getObjectByName(target.ownHand === 'left' ? 'handL' : 'handR')?.scale.setScalar(1e-4);
+    overlay.scale.setScalar(target.scale ?? 1);
+    if (target.position) overlay.position.set(...target.position);
+    overlay.rotation.y = target.rotationY ?? 0;
+
+    const hidden: THREE.Object3D[] = [];
+    for (const child of target.root.children) {
+      if (!child.visible || (target.keepVisible ? target.keepVisible(child) : /shadow|contact/i.test(child.name))) continue;
+      child.visible = false;
+      hidden.push(child);
+    }
+    target.root.add(overlay);
+    const hero: AttachedHero = {
+      target, overlay, gait, materials, geometries, hidden, reach: template.reach, bounds: new THREE.Box3(), was: new THREE.Vector3(), faced: new THREE.Vector3(), seen: false, speed: 0,
+    };
+    attached.set(target, hero);
+    // Take the pose of this moment at once, or the arms would swing up in the next frame.
+    move(hero, Number.isNaN(lastElapsed) ? 0 : lastElapsed, 0);
+    overlay.userData.worldBounds = hero.bounds;
+    onSwap?.(target.root, overlay);
+  };
+
+  /** Seat one person in the pose of this moment. */
+  const move = (hero: AttachedHero, elapsed: number, dt: number): void => {
+    const { target, overlay, gait, bounds } = hero;
+    const { root, pose } = target;
+    if (pose) {
+      // Upright, on the ground, whatever the simple person does with his root.
+      overlay.quaternion.setFromAxisAngle(HERO_X, -pose.tilt);
+      if (target.rotationY) overlay.quaternion.multiply(heroTilt.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, target.rotationY));
+      heroHere.set(target.position?.[0] ?? 0, (target.position?.[1] ?? 0) - pose.lift, target.position?.[2] ?? 0);
+      overlay.position.copy(heroHere).applyAxisAngle(HERO_X, -pose.tilt);
+    }
+    if (target.sandals) overlay.position.y = (target.position?.[1] ?? 0) + SANDAL_THICK * (target.scale ?? 1);
+    root.updateWorldMatrix(true, false);
+    overlay.updateMatrix();
+    overlay.matrixWorld.multiplyMatrices(root.matrixWorld, overlay.matrix);
+    // The engine keeps this box and reads it in each frame.
+    heroBox.copy(hero.reach).applyMatrix4(overlay.matrixWorld);
+    if (frame === 0 || !bounds.containsBox(heroBox)) bounds.copy(heroBox).expandByScalar(HERO_BOUNDS_ROOM);
+    if (!gait) return;
+    const m = overlay.matrixWorld.elements;
+    heroHere.set(m[12]!, m[13]!, m[14]!);
+    if (dt > 0) {
+      // Only the way forward is a walk: who turns on the spot, or is put somewhere else, does not step out. At a corner he came by the way
+      // on which he looked before.
+      const size = Math.hypot(m[8]!, m[9]!, m[10]!) || 1;
+      const x = heroHere.x - hero.was.x;
+      const z = heroHere.z - hero.was.z;
+      const way = hero.seen ? Math.max(x * m[8]! + z * m[10]!, x * hero.faced.x + z * hero.faced.z) : 0;
+      const speed = way / (size * size * dt);
+      hero.speed = speed > 0 && speed < HERO_TELEPORT_MPS ? speed : 0;
+    }
+    hero.was.copy(heroHere);
+    hero.faced.set(m[8]!, m[9]!, m[10]!);
+    hero.seen = true;
+    if (pose) {
+      gait.posture(pose.lean, pose.bend);
+      overlay.updateMatrix();
+      heroToSculpt.copy(overlay.matrix).invert();
+      gait.reach('right', pose.rightPalm ? heroHand.copy(pose.right).applyMatrix4(heroToSculpt) : null, pose.rightPalm ?? 'in');
+      gait.reach('left', pose.leftPalm ? heroHand.copy(pose.left).applyMatrix4(heroToSculpt) : null, pose.leftPalm ?? 'in');
+    }
+    if (target.look) gait.look(heroHand.copy(target.look).applyMatrix4(heroToSculpt.copy(overlay.matrix).invert()));
+    gait.update(elapsed, dt, hero.speed, pose?.mode ?? target.mode);
+  };
+
+  const releaseAll = (): void => {
+    generation += 1;
+    for (const target of [...attached.keys()]) detach(target);
+    for (const { materials, group } of templates.values()) {
+      for (const material of materials.values()) material.dispose();
+      group.traverse((node) => { if (node instanceof THREE.SkinnedMesh) { node.skeleton.dispose(); node.geometry.dispose(); } });
+    }
+    templates.clear();
+    inflight.clear();
+    assets.releaseAll();
+  };
+
+  return {
+    register(target) {
+      targets.set(target, (registered++ * 5.31) % 61);
+      if (tier && !disposed) void mount(target, tier, generation);
+      return () => { targets.delete(target); detach(target); };
+    },
+    setQuality(quality) {
+      if (disposed) return;
+      const next: HeroAssetTier | null = quality === 'ultra' ? 'hd' : quality === 'high' ? 'lite' : null;
+      if (next === tier) return;
+      releaseAll();
+      tier = next;
+      if (next) for (const target of targets.keys()) void mount(target, next, generation);
+    },
+    isRigged(root) {
+      for (const [target, hero] of attached) if (target.root === root) return hero.gait !== null;
+      return false;
+    },
+    update(elapsed, dt) {
+      const since = dt ?? (Number.isNaN(lastElapsed) ? 0 : elapsed - lastElapsed);
+      lastElapsed = elapsed;
+      frame = (frame + 1) % HERO_BOUNDS_FRAMES;
+      for (const hero of attached.values()) {
+        if (heroIsShown(hero.target.root)) move(hero, elapsed, since > 0 ? since : 0);
+        else hero.seen = false;
+      }
+    },
+    dispose() {
+      disposed = true;
+      releaseAll();
+      targets.clear();
     },
   };
 }

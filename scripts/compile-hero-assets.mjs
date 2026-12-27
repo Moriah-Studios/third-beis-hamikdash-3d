@@ -97,15 +97,39 @@ const ASSET_TIER_SIMPLIFY = {
   city_rooster_sculpt: {
     lite: { ratio: 0.26, error: 0.03 },
   },
+  // Rigged people (scripts/baku/author-hero-humans.mjs). The masters keep the budget of hd (11,500 triangles); lite stays below 5,500.
+  // Garments lie on each other a few millimetres apart, so each part keeps a share of its own: `parts` maps the end of a mesh name to it,
+  // and `simplifyParts` measures its errors in the poses as well. `open` lets the edge of a part get simpler too, for parts that no other part joins.
+  // `keep` leaves all that moves with a bone of that name as it is: a cuff is narrow and turned in, and a simpler one would have holes.
+  hero_kohen_lavan_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, hair: { ratio: 0.6 }, skin: { ratio: 0.545 } } },
+  },
+  hero_kohen_gadol_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.72, keep: 'hand' }, meil: { ratio: 0.6 }, hair: { ratio: 0.42 }, skin: { ratio: 0.34 }, gems: { ratio: 0.38, open: true }, trim: { ratio: 0.585, open: true } } },
+  },
+  hero_levi_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, mantle: { ratio: 0.74 }, hair: { ratio: 0.55 }, skin: { ratio: 0.46 }, trim: { ratio: 0.9 } } },
+  },
+  hero_pilgrim_man_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, mantle: { ratio: 0.74 }, hair: { ratio: 0.55 }, skin: { ratio: 0.46 }, trim: { ratio: 0.9 } } },
+  },
+  hero_pilgrim_woman_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.58, keep: 'hand' }, mantle: { ratio: 0.7 }, scarf: { ratio: 0.62 }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
+  },
 };
 /**
  * WebP quality for the rigged animals. Their fleece, hair and feathers fill the whole normal map with fine noise, which lossless WebP
  * cannot shrink: one map alone would pass the budget of a file (1.6 MB for hd, 450 KB for lite). Every other asset keeps lossless normals.
  */
 const RIGGED_ANIMAL_TEXTURES = { lite: { colour: 92, normal: 94 }, hd: { colour: 90, normal: 88 } };
+/** The rigged people have the same difficulty: thread, hair and folds fill their maps. Their budgets are 1.45 MB for hd and 320 KB for lite. */
+const RIGGED_HUMAN_TEXTURES = { lite: { colour: 91, normal: 92 }, hd: { colour: 89, normal: 86 } };
 const ASSET_TEXTURE_QUALITY = Object.fromEntries([
-  'korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt',
-].map((name) => [name, RIGGED_ANIMAL_TEXTURES]));
+  ...['korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt'].map((name) => [name, RIGGED_ANIMAL_TEXTURES]),
+  ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
+  // The eight garments need seven sets of maps, so each map gets a little less.
+  ['hero_kohen_gadol_sculpt', { lite: { colour: 91, normal: 92 }, hd: { colour: 87, normal: 82 } }],
+]);
 
 /** Words that name flat masonry. Each is compared with the whole words of a file, node, mesh or material name. */
 const ARCHITECTURE_WORDS = new Set(`
@@ -239,7 +263,7 @@ async function createCompiler({ ratio, error }) {
   const [
     { Logger, NodeIO },
     { ALL_EXTENSIONS },
-    { cloneDocument, dedup, dequantize, meshopt, prune, resample, simplify, simplifyPrimitive, textureCompress, weld },
+    { cloneDocument, compactPrimitive, dedup, dequantize, meshopt, prune, resample, simplify, simplifyPrimitive, textureCompress, weld },
     { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier },
     { default: sharp },
   ] = await Promise.all([
@@ -281,6 +305,50 @@ async function createCompiler({ ratio, error }) {
           error: spec.error,
           lockBorder: true,
         });
+      }
+    }
+  };
+
+  /**
+   * Simplifies each mesh to the share of its triangles that `parts` gives for the end of its name (`<asset>_<part>`). A mesh that is not
+   * named keeps its triangles. A long fold is straight at rest, but not when the leg under it bends, and then it would go through the
+   * garment over it. So the bone weights count as places too: a part of the weight moves a vertex by as much on the arm of a lever. The
+   * normals keep a thin cloth apart from its lining, and the places in the texture keep the outer side of a hem apart from the inner one.
+   */
+  const LEVER = 0.25, PER_NORMAL = 0.004, PER_TEXTURE = 0.3; // metres
+  const simplifyParts = (doc, parts) => {
+    for (const mesh of doc.getRoot().listMeshes()) {
+      const spec = parts[mesh.getName().split('_').pop()];
+      if (!spec) continue;
+      const skin = doc.getRoot().listNodes().find((node) => node.getMesh() === mesh).getSkin();
+      for (const prim of mesh.listPrimitives()) {
+        const index = prim.getIndices();
+        const [position, normal, uv, joints, weights] = ['POSITION', 'NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0'].map((name) => prim.getAttribute(name));
+        if (prim.getMode() !== 4 || !index || !normal || !uv || !joints || !weights) throw new Error(`${mesh.getName()} is not a skinned mesh with a texture`);
+        const count = position.getCount();
+        const bones = Math.max(...joints.getArray()) + 1;
+        const stride = bones + 5;
+        if (stride > 32) throw new Error(`${mesh.getName()}: ${bones} bones are too many to simplify by`);
+        const places = new Float32Array(count * 3), values = new Float32Array(count * stride);
+        const [p, j, w] = [[], [], []];
+        const locked = new Uint8Array(count);
+        const kept = skin.listJoints().map((joint) => spec.keep !== undefined && joint.getName().startsWith(spec.keep));
+        for (let i = 0; i < count; i++) {
+          places.set(position.getElement(i, p), i * 3);
+          joints.getElement(i, j); weights.getElement(i, w);
+          for (let k = 0; k < 4; k++) { values[i * stride + j[k]] += w[k]; if (w[k] > 0 && kept[j[k]]) locked[i] = 1; }
+          values.set(normal.getElement(i, p), i * stride + bones);
+          values.set(uv.getElement(i, []), i * stride + bones + 3);
+        }
+        // The library measures in parts of the longest side.
+        const [low, high] = [position.getMin([]), position.getMax([])];
+        const size = Math.max(...high.map((x, k) => x - low[k]));
+        const scales = [...new Array(bones).fill(LEVER), ...new Array(3).fill(PER_NORMAL), ...new Array(2).fill(PER_TEXTURE)].map((metres) => metres / size);
+        const triangleCount = Math.floor((index.getCount() / 3) * spec.ratio);
+        const [simpler] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(index.getArray()), places, 3, values, stride, scales, locked, triangleCount * 3, 0.05, ['ErrorAbsolute', ...(spec.open ? [] : ['LockBorder'])]);
+        prim.setIndices(index.clone().setArray(simpler));
+        compactPrimitive(prim);
+        if (!index.listParents().some((parent) => parent.propertyType === 'Primitive')) index.dispose();
       }
     }
   };
@@ -332,7 +400,7 @@ async function createCompiler({ ratio, error }) {
       const resize = [maxTextureSize, maxTextureSize];
       // Preserve crisp silhouette & cap closures on compact (<1500 tri) headwear/beard meshes.
       const isHumanLite = tier === 'lite' && !override && /^human_(?:head_)?.*_sculpt$/.test(assetName);
-      const applySimplify = !isHumanLite && (Boolean(override) || (reduce && before >= 1500));
+      const applySimplify = !isHumanLite && !override?.parts && (Boolean(override) || (reduce && before >= 1500));
       const targetRatio = override?.ratio ?? ratio;
       const targetError = override?.error ?? error;
       // Keep empty nodes: they may be anchors, or carry an `extras.sourceId`.
@@ -342,6 +410,9 @@ async function createCompiler({ ratio, error }) {
       );
       if (isHumanLite) {
         simplifyHumanLite(document, assetName.startsWith('human_head_'));
+        await document.transform(clean());
+      } else if (override?.parts) {
+        simplifyParts(document, override.parts);
         await document.transform(clean());
       }
       await document.transform(
