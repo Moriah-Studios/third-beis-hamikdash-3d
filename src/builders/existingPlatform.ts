@@ -30,7 +30,7 @@ import {
 import { APPROACH_LEVEL, PLATFORM_HALF, terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { markShadowOnly } from '../engine/visibility';
-import { applyBoxUV, TILE_METERS, type MaterialLibrary } from '../materials/textures';
+import { applyBoxUV, STONE_LATTICES, TILE_METERS, type MaterialLibrary } from '../materials/textures';
 import {
   addHerodianDraftedAshlar,
   HERODIAN_ASHLAR_PARAMS,
@@ -633,6 +633,38 @@ function addSegmentBox(
   target.push(toNonIndexedBoxUV(g, tile));
 }
 
+/** What blocks up an old opening is later and smaller than the wall round it: courses of 0.72 m, where those of the wall are 1.15 m. */
+const BLOCKING_TILE: readonly [number, number] = [HERODIAN_TILE[0] / 1.6, HERODIAN_TILE[1] / 1.6];
+
+/**
+ * One stone without a joint, however long it is. The photograph shows a course of stones, so every face here stays within the face of one
+ * of them. A long face goes back and forth over it, so that its grain keeps its size and meets itself at each turn.
+ */
+function addMonolith(target: THREE.BufferGeometry[], a: Point2, b: Point2, u0: number, u1: number, y0: number, y1: number, c0: number, c1: number, row: 0 | 2 | 4 | 6): void {
+  const { cols, rows, even } = STONE_LATTICES.ashlar;
+  const [lu, ly, lc] = [u1 - u0, y1 - y0, c1 - c0];
+  const [stoneU, stoneV] = [HERODIAN_TILE[0] / cols, HERODIAN_TILE[1] / rows];
+  const face = [0.16, 0.84] as const;
+  const [across, up] = [Math.max(1, Math.round(lu / (stoneU * 0.68))), Math.max(1, Math.round(ly / (stoneV * 0.68)))];
+  const yaw = segmentBearing(a, b);
+  const [um, cm] = [(u0 + u1) / 2, (c0 + c1) / 2];
+  const g = new THREE.BoxGeometry(lu, ly, lc, across, up, 1).rotateY(yaw)
+    .translate(a[0] + Math.cos(yaw) * um + Math.sin(yaw) * cm, (y0 + y1) / 2, a[1] - Math.sin(yaw) * um + Math.cos(yaw) * cm);
+  // The turns of the grain are the corners of the box's own grid, and `toNonIndexedBoxUV` carries them over.
+  const [own, normal] = [g.getAttribute('uv'), g.getAttribute('normal')];
+  const turn = (share: number, turns: number): number => face[Math.round(share * turns) % 2]!;
+  const grain = new Float32Array(own.count * 2);
+  for (let i = 0; i < own.count; i++) {
+    const end = Math.abs(normal.getX(i) * Math.cos(yaw) - normal.getZ(i) * Math.sin(yaw)) > 0.5, flat = Math.abs(normal.getY(i)) > 0.5;
+    grain[i * 2] = even + turn(own.getX(i), end ? 1 : across) / cols;
+    grain[i * 2 + 1] = (row + turn(own.getY(i), flat ? 1 : up)) / rows;
+  }
+  g.setAttribute('grain', new THREE.BufferAttribute(grain, 2));
+  const stone = toNonIndexedBoxUV(g, HERODIAN_TILE);
+  stone.setAttribute('uv', stone.getAttribute('grain')).deleteAttribute('grain');
+  target.push(stone);
+}
+
 /** Extrude a smooth sloped slab along the outward/inward axis (`c0 -> c1`, `y0 -> y1`) spanning `u0..u1`. */
 function addSegmentSlope(
   target: THREE.BufferGeometry[],
@@ -888,7 +920,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     for (const s of [-1, 1] as const) {
       const j0 = s < 0 ? uGate - hw - 0.04 : uGate + doorW;
       const j1 = s < 0 ? uGate - doorW : uGate + hw + 0.04;
-      addSegmentBox(paveParts, a, b, j0, j1, baseY + 0.12, baseY + springH, -0.50, 1.92, 3.6);
+      addSegmentBox(approachStoneParts, a, b, j0, j1, baseY + 0.12, baseY + springH, -0.50, 1.92, HERODIAN_TILE);
     }
     // Continuous dressed stone inner arch reveal liner transitioning flush from the vertical jamb reveals at springline.
     addSegmentExtrusion(paveParts, a, b, vaultRibShape(hw, baseY + springH, rise, 0.12, 12), uGate, -0.50, 1.92, [3.6, 3.6]);
@@ -1181,8 +1213,8 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const barclaySill = barclayLintelBot - 8.80; // -17.08 m (exact surveyed 8.80 m opening height)
     // Solid dressed Herodian stone base course beneath the surveyed Barclay's Gate sill down to Kotel Plaza (-18.80 m)
     addSegmentBox(stoneParts, sw, bend, uBarclay - 3.28, uBarclay + 3.28, kotelPlazaY, barclaySill, -0.34, 0.04, HERODIAN_TILE);
-    // Recessed blocked stone infill strictly within the 8.80 m surveyed portal opening
-    addSegmentBox(paveParts, sw, bend, uBarclay - 2.53, uBarclay + 2.53, barclaySill, barclayLintelBot, -0.14, 0.04, 3.6);
+    // Recessed blocked stone infill strictly within the 8.80 m surveyed portal opening. It is masonry, so it never has the paving of the plaza.
+    addSegmentBox(approachStoneParts, sw, bend, uBarclay - 2.53, uBarclay + 2.53, barclaySill, barclayLintelBot, -0.14, 0.04, BLOCKING_TILE);
     // Flanking proud Herodian drafted jamb piers (8.80 m tall, seated cleanly on the sill course)
     for (const s of [-1, 1] as const) {
       const j0 = s < 0 ? uBarclay - 3.28 : uBarclay + 2.53;
@@ -1191,7 +1223,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     }
     // Monumental 7.20 × 2.10 m monolithic Herodian lintel + proud boss face + cornice lip
     addSegmentBox(stoneParts, sw, bend, uBarclay - 3.6, uBarclay + 3.6, barclayLintelBot, barclayLintelTop, -0.52, 0.04, HERODIAN_TILE);
-    addSegmentBox(paveParts, sw, bend, uBarclay - 3.44, uBarclay + 3.44, barclayLintelBot + 0.16, barclayLintelTop - 0.16, -0.62, -0.48, 4.8);
+    addMonolith(approachStoneParts, sw, bend, uBarclay - 3.44, uBarclay + 3.44, barclayLintelBot + 0.16, barclayLintelTop - 0.16, -0.62, -0.48, 2);
     addSegmentBox(stoneParts, sw, bend, uBarclay - 3.72, uBarclay + 3.72, barclayLintelTop, barclayLintelTop + 0.24, -0.56, 0.04, HERODIAN_TILE);
   }
 
@@ -1326,7 +1358,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
       const u1 = uWilsonUp + startM + lenM - seam * 0.5;
       // Marginal draft frame + proud bossed Herodian ashlar relief (-c = WEST)
       addSegmentBox(stoneParts, bend, nw, u0, u1, courseY0, courseY1, -0.24, 0.05, HERODIAN_TILE);
-      addSegmentBox(paveParts, bend, nw, u0 + margin, u1 - margin, courseY0 + margin, courseY1 - margin, -0.48, -0.22, 6.0);
+      addMonolith(approachStoneParts, bend, nw, u0 + margin, u1 - margin, courseY0 + margin, courseY1 - margin, -0.48, -0.22, startM === 14 ? 4 : startM > 30 ? 2 : 6);
     }
   }
 
@@ -1340,7 +1372,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const wgLintelH = 1.6;
     addSegmentBox(stoneParts, bend, nw, uWarren - wgLintelHW, uWarren + wgLintelHW, wgSill - 3.4, wgSill, -0.42, 0.05, HERODIAN_TILE);
     // Recessed blocked stone arch outline
-    addSegmentBox(paveParts, bend, nw, uWarren - wgHW, uWarren + wgHW, wgSill, wgSill + wgOpenH, -0.18, 0.05, 3.6);
+    addSegmentBox(approachStoneParts, bend, nw, uWarren - wgHW, uWarren + wgHW, wgSill, wgSill + wgOpenH, -0.18, 0.05, BLOCKING_TILE);
     for (const s of [-1, 1] as const) {
       const j0 = s < 0 ? uWarren - wgHW - 0.85 : uWarren + wgHW;
       const j1 = s < 0 ? uWarren - wgHW : uWarren + wgHW + 0.85;

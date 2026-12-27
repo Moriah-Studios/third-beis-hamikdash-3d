@@ -64,10 +64,10 @@ import { ezraHouseSides, herodianHouse } from './chamberGround/sheniUpper';
 import { cornerKitchenGround, gateRoomGround, twoRowLishkosGround } from './chamberGround/shlishi';
 import { CEDAR_ALTAR, HAKHEL_PLATFORM, SHITTAH_SPECS, STEP_WINGS, vesselTurns, wingSpans, type StepWings } from '../specs/shittos';
 import { RAMCHAL_334_SPEC, RAMCHAL_MASTER_DIMS } from '../specs/ramchalMasterPlan';
-import { ophelGateSolids, ophelWayFloor } from '../engine/ophelGate';
+import { ophelGateSolids, ophelWay, ophelWayFloor, PROMENADE_PATH } from '../engine/ophelGate';
 import { pilgrimageFloor } from '../engine/steppedRoad';
 import { GIVON_PAROCHES_HALF } from '../engine/portalCells';
-import { MOUNT_APPROACHES, drawnTerrainHeightAt, terrainHeightAt } from '../engine/scene';
+import { MOUNT_APPROACHES, drawnTerrainHeightAt, gradedTerrainHeightAt, polarGridMinHeightAt, terrainHeightAt } from '../engine/scene';
 import type { MountApproachSpec, TempleEngine, TimeOfDay } from '../engine/scene';
 import { normalizeSolarHour, timeOfDayForHour } from '../data/avodahSchedule';
 
@@ -594,7 +594,9 @@ function mountApproaches(includeWestViaduct: boolean, treads = false): Solid[] {
 }
 const SHARED_APPROACHES = mountApproaches(true);
 /** In Bayis Rishon one goes up the south stairs to the gate, so there the walker treads on their steps. The Ophel gate stands below them, on the same hill. */
-const RISHON_APPROACHES: Solid[] = [...mountApproaches(true, true), ...ophelGateSolids()];
+let rishonFixed: Solid[] | undefined;
+const rishonApproaches = (): Solid[] => rishonFixed ??= [...mountApproaches(true, true), ...ophelGateSolids(), ...rishonOphelTerraces().map(({ x: [x0, x1], z: [z0, z1], y: [base, top] }): Solid =>
+  ({ x: [x0 / AMAH, x1 / AMAH], z: [z0 / AMAH, z1 / AMAH], base: base / AMAH, top: () => top / AMAH }))];
 
 export const flat = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1] });
 const wallBlock = ({ x, y, z }: Bounds): Solid => ({ x, z, base: y[0], top: () => y[1], noFloor: true });
@@ -1679,6 +1681,58 @@ function rishonSouthWayGround(way: RishonSouthWay): Solid[] {
   ];
 }
 
+/** One length of a retaining terrace on the hill, in world metres: its foot in the rock and its level top. The wall is on its south side. */
+export interface HillTerrace { readonly x: Span; readonly z: Span; readonly y: Span }
+let ophelTerraces: HillTerrace[] | undefined;
+/**
+ * The terraces on both sides of the stairs from the Ophel gate of Bayis Rishon to the bridge over the moat. From the storehouses down to the moat the
+ * hill falls by more than twenty metres, as steep as the stairs. Terrace walls hold the slopes of Ir David from its first days, but none is known at
+ * this place, so these are a reconstruction. They belong to the hill, like the road and the houses, and do not take the size of the amah.
+ *
+ * The hill is divided between the road and the city wall on each side. Each terrace lies over the highest ground under it, on both grids of the hill,
+ * and its foot is below the lowest. `houses` repeats the four royal storehouses of `ir-david-rishon-ophel` in builders/jerusalemCity.ts.
+ */
+export function rishonOphelTerraces(): readonly HillTerrace[] {
+  if (ophelTerraces) return ophelTerraces;
+  const ground = (x: number, z: number): number => gradedTerrainHeightAt(x, z, false);
+  const houses = [[-46, -13, 285, 308], [12, 50, 275, 290], [12, 50, 294, 309]] as const;
+  const [from, , to] = PROMENADE_PATH, aside = ophelWay().north[0]!.half + 1.03;
+  const road = (z: number): number => from![0] + (to![0] - from![0]) * (z - from![1]) / (to![1] - from![1]);
+  // The inner face of the city wall in the west, and in the east the line where the hill turns to the Kidron.
+  const west = (z: number): number => -54 - 4.5 * (z - 222) / 101.5 + 1.3, east = 60;
+  // No wall may be higher than a man, and none is longer than this.
+  const [high, long, over] = [1.75, 16, 0.1];
+  const terraces: HillTerrace[] = [];
+  // The houses begin and end on the line of a wall. The last line is just above the brow of the moat, where the terraces go into the towers of the bridge.
+  for (const [side, lines] of [[-1, [285, 308, 323.2]], [1, [285, 290, 294, 309, 323.2]]] as const) for (let i = 1; i < lines.length; i++) {
+    const [north, south] = [lines[i - 1]!, lines[i]!], at = road(north) + side * 9;
+    const walls = Math.max(1, Math.round((ground(at, north) - ground(at, south)) / high));
+    for (let j = 0; j < walls; j++) {
+      const z: Span = [north + (south - north) * j / walls, north + (south - north) * (j + 1) / walls];
+      const free: Span[] = side < 0 ? [[Math.min(west(z[0]), west(z[1])), Math.min(road(z[0]), road(z[1])) - aside]] : [[Math.max(road(z[0]), road(z[1])) + aside, east]];
+      for (const [h0, h1, h2, h3] of houses) if (z[0] < h3 - 0.01 && z[1] > h2 + 0.01) {
+        const k = free.findIndex(([a, b]) => a < h0 && b > h1);
+        // The terraces go a little way into the walls of the house.
+        if (k >= 0) free.splice(k, 1, [free[k]![0], h0 + 0.1], [h1 - 0.1, free[k]![1]]);
+      }
+      const rows = [0, 0.25, 0.5, 0.75, 1].map((t) => z[0] + (z[1] - z[0]) * t);
+      for (const [a, b] of free) {
+        const n = Math.ceil((b - a) / long);
+        for (let p = 0; p < n; p++) {
+          const x: Span = [a + (b - a) * p / n, a + (b - a) * (p + 1) / n], columns = Math.ceil((x[1] - x[0]) / 0.5);
+          let [low, top] = [Infinity, -Infinity];
+          for (let c = 0; c <= columns; c++) for (const row of rows) {
+            const px = x[0] + (x[1] - x[0]) * c / columns;
+            [low, top] = [Math.min(low, polarGridMinHeightAt(px, row, false)), Math.max(top, ground(px, row))];
+          }
+          terraces.push({ x, z, y: [low - 0.8, top + over] });
+        }
+      }
+    }
+  }
+  return ophelTerraces = terraces;
+}
+
 function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadWall = true, amahMeters: number = BASE_AMAH_METERS): Solid[] {
   const southWay = rishonSouthWay(amahMeters);
   const dx = evenHashtiyahDx(reading);
@@ -1686,7 +1740,7 @@ function rishonGround(_turns: VesselTurns, reading: ShittahOptions, rishonBroadW
   const [court, floor] = [0.06, 0.08];
   const south = RISHON_SOUTH_GATE;
   return [
-    ...RISHON_APPROACHES,
+    ...rishonApproaches(),
     mount(0),
     // Outer gate steps descending from the 500×500 Har HaBayis plateau (y = 0) down to the Square approach terrace (y = -3.5)
     slab(249.5, 253.0, -8.5, 8.5, 0), slope('x', 260.8, 253.0, -3.5, 0, -8.5, 8.5),
@@ -2282,6 +2336,99 @@ function tadiGateSolids(): Solid[] {
   return solids;
 }
 
+// --- The way up to Beis HaTevilah over Sha'ar HaMayim ---------------------------------------
+/** A straight flight of the way. It goes from `from` along `axis`, up from `low`, between the two edges of `lane`. Its outer Ma'akeh is `guard`. `inner` stands on the other side, as far as the wall that begins at `to`. */
+export interface TevilahFlight { axis: 'x' | 'z'; dir: 1 | -1; from: number; low: number; high: number; risers: number; lane: Span; guard: Span; foot: number; inner?: { across: Span; to: number } }
+/** A level box: a landing that one stands on, or a Ma'akeh. */
+export interface TevilahBox { x: Span; z: Span; y: Span }
+
+/**
+ * The stair from the Azarah up to the arched door of Beis HaTevilah, in amos. On Yom Kippur the Kohen Gadol goes up there for his first
+ * immersion, over the Water Gate (Yoma 3:3, Middos 1:4). The Mishnah tells of a way from Lishkas HaMedichin to the roof of HaParvah (Middos 5:3),
+ * and of this way it tells only that he went up, so its line is a reconstruction: along the chamber in the south-west, over its roof,
+ * which is level with that of HaParvah, and along the wall of the Azarah. Half an amah on for each step, and about half an amah up (Middos 2:3).
+ * The builder (`tevilahStairs` in ../builders/chambers/sheniUpper.ts) and the walker (`tevilahWayGround`) read this one plan.
+ */
+export const TEVILAH_WAY = (() => {
+  const { levels: { kohanim }, azarah: { halfWidth: wall } } = ERA_LAYOUT.bayis_sheni;
+  const [court, roof, door] = [kohanim + 0.04, kohanim + 12.8, kohanim + 30.9];
+  /** Ten tefachim, the height of a Ma'akeh. Devarim 22:8, Bava Basra 61a. */
+  const rail = 10 / 6, tread = 0.5;
+  const half = roof + (door - roof) / 2;
+  const flights: readonly TevilahFlight[] = [
+    { axis: 'z', dir: 1, from: wall - 16.75, low: court, high: roof, risers: 26, lane: [-43.95, -41.96], guard: [-44.3, -43.95], foot: court - 0.3, inner: { across: [-41.96, -41.61], to: wall - 11.9 } },
+    { axis: 'x', dir: -1, from: -28.4, low: roof, high: half, risers: 18, lane: [wall - 6.7, wall - 3.6], guard: [wall - 7.1, wall - 6.7], foot: roof - 0.06 },
+    { axis: 'x', dir: 1, from: -36.9, low: half, high: door, risers: 18, lane: [wall - 3.2, wall + 0.02], guard: [wall - 3.6, wall - 3.2], foot: roof - 0.06 },
+  ];
+  /** A slab over the water of the Azarah before the first tread, and the landings: at the roof, where the way turns, and before the door. The last one goes on over the top of the wall. */
+  const decks: readonly TevilahBox[] = [
+    { x: [-44.2, -41.7], z: [wall - 18.3, wall - 16.8], y: [court + 0.02, court + 0.15] },
+    { x: [-44.3, -42.1], z: [wall - 4.25, wall - 2.3], y: [court - 0.3, roof] },
+    { x: [-39.5, -36.9], z: [wall - 7.1, wall + 0.02], y: [roof - 0.06, half] },
+    { x: [-28.4, -25.66], z: [wall - 3.6, wall + 0.02], y: [roof - 0.06, door - 1.1] },
+    { x: [-28.4, -25.42], z: [wall - 3.6, wall - 0.3], y: [door - 1.1, door] },
+  ];
+  /** Every open edge has its Ma'akeh: round the first landing, round the roof, where the way turns, and before the door. */
+  const guards: readonly TevilahBox[] = [
+    { x: [-44.3, -43.95], z: [wall - 4.25, wall - 2.3], y: [roof, roof + rail] },
+    { x: [-43.95, -42.1], z: [wall - 2.65, wall - 2.3], y: [roof, roof + rail] },
+    { x: [-42, -41.6], z: [wall - 11.6, wall - 4.25], y: [roof, roof + rail] },
+    { x: [-42, -41.6], z: [wall - 2.65, wall], y: [roof, roof + rail] },
+    { x: [-42, -26], z: [wall - 12, wall - 11.6], y: [roof, roof + rail] },
+    { x: [-26.4, -26], z: [wall - 11.6, wall - 3.6], y: [roof, roof + rail] },
+    { x: [-39.5, -39.1], z: [wall - 6.7, wall], y: [half, half + rail] },
+    { x: [-39.5, -36.9], z: [wall - 7.1, wall - 6.7], y: [half, half + rail] },
+    { x: [-28.4, -25.42], z: [wall - 3.6, wall - 3.2], y: [door, door + rail] },
+    { x: [-28.8, -28.4], z: [wall - 0.28, wall + 2.88], y: [door, door + rail] },
+    { x: [-28.4, -25.42], z: [wall + 2.53, wall + 2.88], y: [door, door + rail] },
+  ];
+  return { court, roof, door, rail, tread, flights, decks, guards } as const;
+})();
+/** The height of a flight at a place on its axis: that of its tread, or with `raking` of the line over the edges of the treads. */
+export const tevilahFlightTop = ({ dir, from, low, high, risers }: TevilahFlight, at: number, raking = false): number => {
+  const along = (at - from) * dir / TEVILAH_WAY.tread;
+  return low + (high - low) * THREE.MathUtils.clamp((raking ? along : Math.floor(along + 1e-6)) + 1, 1, risers) / risers;
+};
+/** Where the last tread of a flight ends, and its landing begins. */
+export const tevilahFlightEnd = ({ dir, from, risers }: TevilahFlight): number => from + dir * TEVILAH_WAY.tread * (risers - 1);
+
+/** The same plan for the walker, with the roof of the chamber, the top of the wall and the room behind the door. */
+function tevilahWayGround(): Solid[] {
+  const { flights, decks, guards, rail, roof, door: y } = TEVILAH_WAY;
+  const wallAt = ERA_LAYOUT.bayis_sheni.azarah.halfWidth;
+  const [x0, x1, z0, z1] = [-25.4, -14.6, wallAt - 3.3, wallAt + 6.3];
+  const floor = (x: Span, z: Span, base: number, top: number): Solid => ({ x, z, base, top: () => top });
+  return [
+    ...flights.flatMap((flight): Solid[] => {
+      const { axis, from, lane, guard, foot, inner } = flight;
+      const at = (across: Span, to: number): { x: Span; z: Span } => {
+        const along: Span = [Math.min(from, to), Math.max(from, to)];
+        return axis === 'x' ? { x: along, z: across } : { x: across, z: along };
+      };
+      const end = tevilahFlightEnd(flight);
+      const top = (raking: boolean, up: number) => (x: number, z: number): number => tevilahFlightTop(flight, axis === 'x' ? x : z, raking) + up;
+      return [
+        { ...at(lane, end), base: foot, top: top(false, 0), tread: true },
+        { ...at(guard, end), base: foot, top: top(true, rail), noFloor: true },
+        ...(inner ? [{ ...at(inner.across, inner.to), base: foot, top: top(true, rail), noFloor: true }] : []),
+      ];
+    }),
+    ...decks.map(({ x, z, y: [base, top] }) => floor(x, z, base, top)),
+    ...guards.map(({ x, z, y: [low, high] }) => body(...x, ...z, low, high)),
+    floor([-42.1, -25.9], [wallAt - 12.1, wallAt + 0.1], roof - 0.8, roof),
+    floor([-28.8, x0], [wallAt - 0.3, wallAt + 3.3], y - 1, y),
+    // The coping juts out over the last steps.
+    body(-36.9, -28.4, wallAt - 0.3, wallAt, y - 1, y + rail),
+    // The room, its bath with the three steps, the spout of the aqueduct and the sheet of linen.
+    floor([x0, x1], [z0, z1], y - 1, y),
+    ...enclosure(x0 + 0.7, x1 - 0.7, z0 + 0.7, z1 - 0.7, 0.7, y, y + 8.3, { w: [{ a: wallAt, b: wallAt + 3, to: y + 5.6 }] }),
+    body(x0 + 3.45, x1 - 0.35, z0 + 1.65, z1 - 1.65, y, y + 3),
+    ...[0.4, 0.8].map((up, i) => floor([x0 + 2.6 + i * 0.4, x0 + 3.45], [wallAt - 1.1, wallAt + 0.5], y, y + up)),
+    body(x0 - 0.15, x0 + 4.35, wallAt + 3.15, wallAt + 4.05, y + 1.1, y + 2),
+    body(x0 + 2.76, x0 + 2.84, wallAt + 1.9, wallAt + 5.1, y + 0.9, y + 4.6),
+  ];
+}
+
 function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
   const { soreg, azarah: az, nashim: nz, levels: lv, heichalEast: east, altar, altarTopY, kiyor: [kx, ky, kz] } = ERA_LAYOUT.bayis_sheni;
   const half = az.halfWidth;
@@ -2484,7 +2631,7 @@ function sheniGround(turns: VesselTurns, reading: ShittahOptions): Solid[] {
     { x: [w0, 10], z: [-out, out], base: -1, top: (x, z) => (inMokedFootprint(x, z) ? -Infinity : court) },
     ...mokedUndergroundSolids(lv.kohanim, reading.beisHaMokedLambsCorner),
     ...wall('z', -half, half, w0, az.x0, 0, 46),
-    ...sheniAzarahChambers(reading),
+    ...sheniAzarahChambers(reading), ...tevilahWayGround(),
     // The chambers of Pinchas HaMalbish and Osei Chavitin open towards the central passage.
     ...room(az.x1 - 8, az.x1, -25, -13, lv.yisrael, 11, 's'),
     ...room(az.x1 - 8, az.x1, 13, 25, lv.yisrael, 11, 'n'),
@@ -2963,7 +3110,7 @@ export class WalkGround {
     }
     // The surveyed platform and common approaches are siblings of the scaled Temple root.
     // Read their fixed world coordinates through the current canonical frame.
-    const fixed = new Set(this.presentOnly ? solids : this.era === 'givon' ? GIVON_SPRING_WALLS : this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : this.era === 'bayis_rishon' ? RISHON_APPROACHES : SHARED_APPROACHES);
+    const fixed = new Set(this.presentOnly ? solids : this.era === 'givon' ? GIVON_SPRING_WALLS : this.era === 'bayis_shlishi' && this.existingPlatform ? existingPlatformGround() : this.era === 'bayis_rishon' ? rishonApproaches() : SHARED_APPROACHES);
     const scale = this.amahMeters / BASE_AMAH_METERS;
     const fromBaseX = (x: number) => this.amosX(x * AMAH);
     this.indexSolids(solids.map((solid) => fixed.has(solid) ? {

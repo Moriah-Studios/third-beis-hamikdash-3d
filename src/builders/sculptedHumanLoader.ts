@@ -2202,7 +2202,7 @@ const HERO_BOUNDS_FRAMES = 4;
 const HERO_BOUNDS_ROOM = 0.12;
 /** Everything that a person may do, for the bounds: how it stands, the mode, the speed in m/s and a number of moments to look at. */
 const HERO_REACH: readonly (readonly [lean: number, bend: number, mode: HumanGaitMode, speed: number, moments: number])[] = [
-  [0, 0, 'idle', 0, 10], [0, 0, 'auto', 0.5, 12], [0, 0, 'auto', 1, 12], [0, 0, 'auto', 1.6, 12], [0, 0, 'semichah', 0, 8], [0, 0, 'avodah_hold', 0, 8], [0, 0, 'prayer_bow', 0, 8],
+  [0, 0, 'idle', 0, 10], [0, 0, 'auto', 0.5, 12], [0, 0, 'auto', 1, 12], [0, 0, 'auto', 1.6, 12], [0, 0, 'semichah', 0, 8], [0, 0, 'avodah_hold', 0, 8], [0, 0, 'prayer_bow', 0, 8], [0, 0, 'blessing', 0, 8],
   [0.2, 0, 'semichah', 0, 6], [0.4, 0, 'semichah', 0, 6], [-0.35, 0, 'auto', 0.8, 10], [0, 0.45, 'idle', 0, 6], [0, 0.9, 'avodah_hold', 0, 6], [0.2, 0.9, 'idle', 0, 6],
 ];
 
@@ -2452,7 +2452,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
     const gait = createHumanGait(overlay, {
-      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
+      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
     });
     if (target.ownHand) overlay.getObjectByName(target.ownHand === 'left' ? 'handL' : 'handR')?.scale.setScalar(1e-4);
     overlay.scale.setScalar(target.scale ?? 1);
