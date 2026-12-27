@@ -3757,6 +3757,7 @@ async function boot(): Promise<Temple> {
       service.setQuality(engine.quality);
       service.setRealismMode(realismMode);
       service.setKeveshDirection?.(shittah.keveshDirection);
+      service.setGarmentShittah?.(shittah);
       service.setEvenHashtiyah?.(shittah.evenHashtiyah);
       // The scenes of the earlier eras stand outside the rooms of the Third House, so the engine must not cull them by those.
       temples.add(service.eraGroup);
@@ -4686,6 +4687,7 @@ async function boot(): Promise<Temple> {
     life?.setSheniChambersOrder(shittah.sheniChambersOrder);
     life?.setLishkasHaEtzLayout?.(shittah.lishkasHaEtzLayout);
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
+    avodah?.setGarmentShittah?.(shittah);
     avodah?.setEvenHashtiyah?.(shittah.evenHashtiyah);
     cutaway?.setEvenHashtiyah?.(shittah.evenHashtiyah);
     syncFestivalShittah();

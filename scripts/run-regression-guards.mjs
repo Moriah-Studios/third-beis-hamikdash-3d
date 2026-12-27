@@ -24,6 +24,7 @@ const GUARDS = [
   ['scripts/test-halacha-audit-fixes.mjs'],
   ['scripts/test-cycle12-stoa-microlife-movie.mjs'],
   ['scripts/test-forge-phase1-animals.mjs'],
+  ['scripts/test-forge-phase2-humans.mjs'],
   ['scripts/test-herodian-shader-kiyor-and-p6-ui.mjs'],
   ['scripts/test-ir-david-gihon-sculpt.mjs'],
   ['scripts/test-kedushah-korbanos-fixes.mjs'],
