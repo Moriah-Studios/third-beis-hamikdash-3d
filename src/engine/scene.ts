@@ -22,8 +22,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  ACES_LOOK_GLSL, ACES_SHOULDER, AERIAL_LIGHT, AGX_LOOK_GLSL, CLOUD_LAYER, CONTACT_REACH, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
-  createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
+  ACES_LOOK_GLSL, ACES_SHOULDER, AERIAL_LIGHT, AGX_LOOK_GLSL, CANYON_LIGHT, CLOUD_LAYER, CONTACT_REACH, FLAGSTONE_RELIEF, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
+  createSunbeamGeometry, createVolumetricSunbeamMaterial, enableFlagstoneRelief, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { disposeSharedDetailMaps } from '../materials/photoTextures';
@@ -270,6 +270,10 @@ patchChunk('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance
     float tbBounceAmt = max( 0.0, dot( tbBounceW, tbAntiHoriz ) * 0.5 + 0.5 ) * ( 1.0 - abs( tbBounceW.y ) * 0.32 );
     float tbSunScale = min( dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ), ${SUN_BOUNCE.most.toFixed(1)} );
     irradiance += ${glslVec3(SUN_BOUNCE.color)} * ( tbBounceAmt * tbSunScale * ${SUN_BOUNCE.share.toFixed(3)} );
+    #ifndef TB_INDOOR_SURFACE
+      float tbDayGate=smoothstep(${CANYON_LIGHT.dayMin.toFixed(2)},${CANYON_LIGHT.dayMax.toFixed(2)},tbSunScale);
+      irradiance+=${glslVec3(CANYON_LIGHT.skyTint)}*((1.-smoothstep(-.35,.25,dot(tbBounceW,tbSunDirW)))*clamp(tbBounceW.y*.65+.35,0.,1.)*tbSunScale*tbDayGate*${CANYON_LIGHT.skyShare.toFixed(3)})+${glslVec3(CANYON_LIGHT.soffitTint)}*((1.-smoothstep(-.78,-.05,tbBounceW.y))*tbSunScale*tbDayGate*${CANYON_LIGHT.soffitShare.toFixed(3)});
+    #endif
   #endif`);
 patchChunk(
   'lights_fragment_begin',
@@ -402,6 +406,9 @@ patchChunk('color_fragment', /$/, `
  * follow the texture coordinates but do not fit into a tile, so they do not repeat with it.
  */
 patchChunk('normalmap_pars_fragment', 'uniform vec2 normalScale;', `uniform vec2 normalScale;
+  #ifdef TB_FLAGSTONE_RELIEF
+    uniform float uTbHighDetail;
+  #endif
   vec2 tbSheet( const in vec2 uv ) {
     float a = dot( uv, vec2( 9.1, 4.3 ) );
     float b = dot( uv, vec2( - 6.7, 15.9 ) ) + 1.3 * sin( a * 0.7 + 2.0 );
@@ -415,12 +422,37 @@ patchChunk('normal_fragment_maps', 'mapN.xy *= normalScale;', `mapN.xy *= normal
 
 // Three already filters the geometric normal. Add bounded slope variance from
 // the normal map alone so a smooth face keeps its original specular highlight.
+// Also apply procedural worn-stone flagstone specular/bevel/seam-AO relief on outdoor flat limestone/marble paving.
 patchChunk('lights_physical_fragment', 'material.roughness = max( roughnessFactor, 0.045 );', `
+  #if defined(TB_FLAGSTONE_RELIEF)&&defined(USE_NORMALMAP)&&defined(USE_ROUGHNESSMAP)&&!defined(TB_INDOOR_SURFACE)
+    vec3 tbFN=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz);
+    float tbFUp=smoothstep(.86,.97,tbFN.y),tbFDry=tbFUp*(1.-step(.22,metalnessFactor))*step(.24,roughnessFactor);
+    if(tbFDry>.01)roughnessFactor=mix(roughnessFactor,max(roughnessFactor,${FLAGSTONE_RELIEF.dryFloor.toFixed(2)}),tbFDry);
+    vec3 tbFDpx=dFdx(-vViewPosition),tbFDpy=dFdy(-vViewPosition);
+    vec2 tbFDux=dFdx(vNormalMapUv),tbFDuy=dFdy(vNormalMapUv);
+    float tbFF=uTbHighDetail*(1.-smoothstep(${FLAGSTONE_RELIEF.fadeNear.toFixed(1)},${FLAGSTONE_RELIEF.fadeFar.toFixed(1)},length(vViewPosition)))*tbFDry*(1.-step(.97,roughnessFactor));
+    if(tbFF>.01){
+      vec4 tbFL=vec4(${FLAGSTONE_RELIEF.lattice.map(n => n.toString()).join(',')});
+      vec2 tbFS=vec2(${FLAGSTONE_RELIEF.tileMeters.toFixed(1)})/tbFL.xy;
+      float tbFR=floor(vNormalMapUv.y*tbFL.y);
+      vec2 tbFU=vec2((vNormalMapUv.x-(mod(tbFR,2.)<.5?tbFL.z:tbFL.w))*tbFL.x,vNormalMapUv.y*tbFL.y);
+      vec2 tbF=fract(tbFU),tbE=min(tbF,1.-tbF)*tbFS;
+      float tbM=min(tbE.x,tbE.y),tbJ=1.-smoothstep(.016,.056,tbM),tbH=fract(sin(dot(floor(tbFU),vec2(127.1,311.7)))*43758.5453);
+      float tbTR=mix(mix(roughnessFactor,mix(${FLAGSTONE_RELIEF.centerRough[0].toFixed(2)},${FLAGSTONE_RELIEF.centerRough[1].toFixed(2)},tbH),smoothstep(.08,.34,tbM)*.72),${FLAGSTONE_RELIEF.mortarRough.toFixed(2)},tbJ);
+      roughnessFactor=max(mix(roughnessFactor,tbTR,tbFF),${FLAGSTONE_RELIEF.dryFloor.toFixed(2)});
+      float tbJointAo=mix(1.,${FLAGSTONE_RELIEF.jointAo.toFixed(2)},tbJ*tbFF);
+      material.diffuseColor*=tbJointAo;material.diffuseContribution*=tbJointAo;
+      vec2 tbC=(tbF-.5)*.32+(smoothstep(.015,.09,tbF*tbFS)-smoothstep(.015,.09,(1.-tbF)*tbFS))*(1.-tbJ);
+      vec3 tbFR1=cross(tbFDpy,nonPerturbedNormal),tbFR2=cross(nonPerturbedNormal,tbFDpx);
+      float tbFDet=dot(tbFDpx,tbFR1),tbFOk=smoothstep(1e-6,1e-4,abs(tbFDet));
+      vec3 tbFT=normalize((tbFR1*tbFDux.x+tbFR2*tbFDuy.x)*sign(tbFDet)/max(abs(tbFDet),1e-6)+vec3(1e-6,0.,0.));
+      vec3 tbFB=normalize((tbFR1*tbFDux.y+tbFR2*tbFDuy.y)*sign(tbFDet)/max(abs(tbFDet),1e-6)+vec3(0.,1e-6,0.));
+      normal=normalize(normal+(tbFT*tbC.x+tbFB*tbC.y)*(${FLAGSTONE_RELIEF.bevel.toFixed(3)}*tbFF*tbFOk));
+    }
+  #endif
   #ifdef USE_NORMALMAP
-    vec3 tbSlope = normal - nonPerturbedNormal;
-    vec3 tbDx = dFdx( tbSlope ), tbDy = dFdy( tbSlope );
-    float tbVariance = 0.18 * ( dot( tbDx, tbDx ) + dot( tbDy, tbDy ) );
-    roughnessFactor = sqrt( roughnessFactor * roughnessFactor + min( 2.0 * tbVariance, 0.12 ) );
+    vec3 tbSlope=normal-nonPerturbedNormal,tbDx=dFdx(tbSlope),tbDy=dFdy(tbSlope);
+    roughnessFactor=sqrt(roughnessFactor*roughnessFactor+min(.36*(dot(tbDx,tbDx)+dot(tbDy,tbDy)),.12));
   #endif
   material.roughness = max( roughnessFactor, 0.045 );`);
 
@@ -592,7 +624,7 @@ const GOLDEN_HOUR: Preset = {
  * sees: both adapt, and shade reads as a cool grey. By day the light keeps `SKYLIGHT_CHROMA_DAY` of its colour and
  * all of its strength (luma does not change). Moonlight may stay bluer.
  */
-const SKYLIGHT_CHROMA_DAY = 0.52;
+const SKYLIGHT_CHROMA_DAY = 0.58;
 const SKYLIGHT_CHROMA_NIGHT = 0.66;
 const skylightChroma = (stars: number): number =>
   lerp(SKYLIGHT_CHROMA_DAY, SKYLIGHT_CHROMA_NIGHT, THREE.MathUtils.clamp(stars, 0, 1));
@@ -3035,6 +3067,7 @@ export function buildJerusalemTerrain(
     noPointLights: true,
   }));
   const rishonTerraceMat = rishonTerraceVariant.material;
+  delete rishonTerraceMat.userData.tbFlagstoneRelief;
 
   const ezraTerraceVariant = own(materials.createLinkedVariant('courtyardPavement', {
     name: 'approach-terrace-ezra',
@@ -3045,12 +3078,14 @@ export function buildJerusalemTerrain(
     noPointLights: true,
   }));
   const ezraTerraceMat = ezraTerraceVariant.material;
+  delete ezraTerraceMat.userData.tbFlagstoneRelief;
   ezraTerraceMat.name = 'approach-terrace-ezra';
   ezraTerraceMat.defines = { ...ezraTerraceMat.defines, TB_NO_POINT_LIGHTS: '' };
 
   const deckPaveVariant = own(materials.createLinkedVariant('courtyardPavement'));
   const deckPave = deckPaveVariant.material;
   deckPave.defines = { ...deckPave.defines, TB_NO_POINT_LIGHTS: '' };
+  enableFlagstoneRelief(deckPave);
 
   const pave = (half: number, y: number, name: string, rishonMat?: THREE.Material, ezraMat?: THREE.Material) => {
     const g = new THREE.PlaneGeometry(half * 2, half * 2, 1, 1);
@@ -4416,7 +4451,6 @@ class ContactShadePass extends Pass {
         ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
         float turn = fract(tbBayer4(cell) + 0.03125);
         float start = fract((float((cell.x - cell.y) & 3) + 0.5) * 0.25);
-        // 2-slice horizon-arc GTAO inside CONTACT_BOX (same tap budget: high 12 -> 2x3x2, ultra 16 -> 2x4x2).
         vec3 wHere = (uCamWorld * vec4(pHere, 1.0)).xyz;
         bool inBox = all(greaterThanEqual(wHere, uClipMin)) && all(lessThanEqual(wHere, uClipMax));
         if (inBox && dist > 0.15 && dist < uFar) {
@@ -4475,16 +4509,14 @@ class ContactShadePass extends Pass {
           vis = clamp(vis * 0.5 / 0.97, 0.0, 1.0);
           float distFade = 1.0 - smoothstep(uFar * 0.6, uFar, dist);
           float sunFacing = smoothstep(0.10, 0.55, dot(viewN, uSunViewDir));
-          float sunRelief = 1.0 - 0.38 * uDaylight * sunFacing;
-          float crevice = pow(vis, 1.15);
-          ao = clamp(mix(1.0, crevice, distFade * sunRelief), 0.20, 1.0);
-          // Undersides see the paving, floors do not. Faces in the sun need no fill, and crevices see less of the paving.
+          float sunRelief = 1.0 - ${CONTACT_REACH.sunRelief.toFixed(2)} * uDaylight * sunFacing;
+          float crevice = pow(vis, 1.28);
+          ao = clamp(mix(1.0, crevice, distFade * sunRelief), 0.24, 1.0);
           float rise = dot(vec3(uCamWorld[0].y, uCamWorld[1].y, uCamWorld[2].y), viewN);
           vec3 inside = min(wHere - uClipMin, uClipMax - wHere);
           bounce = clamp(0.35 - 0.65 * rise, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.65, dot(viewN, uSunViewDir)))
             * mix(1.0, crevice, distFade) * distFade * smoothstep(0.0, ${CONTACT_REACH.near.toFixed(1)}, min(inside.x, min(inside.y, inside.z)));
         }
-        // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate & daylight gate.
         if (uContactShadow > 0.01 && uDaylight > 0.01) {
           float ndlGate = smoothstep(0.02, 0.18, dot(viewN, uSunViewDir));
           if (dist > 0.3 && dist < 110.0 && ndlGate > 0.01) {
@@ -4546,21 +4578,16 @@ class ContactShadePass extends Pass {
         float aoBounce = clamp(max(m, ((m * ma + mb) * m + mc) * m), 0.0, 1.0);
         float contactHit = aoCs.y;
         float k = uAmount * mix(0.30, 1.0, 1.0 - smoothstep(0.45, 2.2, light)) * (1.0 - smoothstep(2.0, 5.0, light));
-        // Light that leaves a crevice has touched the stone more than once, so the shade is warm.
         vec3 shade = mix(vec3(1.0), pow(vec3(aoBounce), vec3(0.92, 1.0, 1.06)), k);
         float sunFade = 1.0 - smoothstep(2.0, 4.2, light);
-        shade *= mix(1.0, 0.44, contactHit * uContactShadow * uDaylight * sunFade);
+        shade *= mix(1.0, 0.38, contactHit * uContactShadow * uDaylight * sunFade);
         vec3 col = c.rgb * shade;
-        // Light from the sunlit paving. The picture has no albedo, so the light on the surface stands in for it: dark iron and
-        // wood take little, and stone that is already bright takes none. Half of the tint is the colour of the surface itself.
         if (uBounceGain > 0.0) {
           float pale = smoothstep(0.012, 0.16, light) * (1.0 - smoothstep(0.42, 1.1, light));
           vec3 own = mix(vec3(1.0), clamp(c.rgb / max(light, 1e-4), 0.0, 2.0), 0.5);
           col += vec3(${STONE_BOUNCE.tint.join(', ')}) * own * (aoCs.z * pale * uBounceGain);
         }
-        // The sun shafts, added after the shade as the separate GodraysPass did. A uniform gate, so no read when off.
         if (uShaftOn > 0.5) col += uShaftColor * (texture2D(tShafts, vUv).r * ${SHAFT_MAX.toFixed(2)});
-        // Analytic 3-light volumetric fire air-light (closed-form equiangular atan integral, zero raymarch).
         if (uAirLightGain > 0.0005) {
           vec3 viewRay = tbViewPos(vUv, cDepth < 0.9999 ? cDepth : 0.9999);
           float t1 = cDepth < 0.9999 ? min(length(viewRay), 160.0) : 160.0;
@@ -5580,6 +5607,7 @@ export class TempleEngine {
     }
 
     this.materials = createMaterialLibrary(this.renderer, toMaterialQuality(initialQuality));
+    enableFlagstoneRelief(this.materials.courtyardPavement);
     this.terrain = options.terrain === false
       ? null
       : buildJerusalemTerrain(this.materials, this.skyUniforms, {
@@ -5766,6 +5794,7 @@ export class TempleEngine {
     SHARED_DETAIL_MAPS.pomScale.value = isFastPreset(preset) ? 0 : 1;
     SHARED_DETAIL_MAPS.groundDetail.value = isFastPreset(preset) ? 0 : 1;
     SHARED_DETAIL_MAPS.herodianDetail.value = preset === 'ultra_low' ? 0 : 1;
+    SHARED_DETAIL_MAPS.highDetail.value = (preset === 'high' || preset === 'ultra') ? 1 : 0;
     this.updateInteriorRadiosity();
     if ((preset === 'high' || preset === 'ultra') && !this.dust) {
       this.dust = createAzarahDustMotes();

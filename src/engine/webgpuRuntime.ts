@@ -318,7 +318,7 @@ function createContactShade(
         .mul(shade).mul(float(1).sub(farFade)));
       // Direct-sun relief attenuation keeps sunlit Jerusalem limestone bright while retaining crevice depth.
       const sunFacing = smoothstep(float(0.10), float(0.55), dot(normal, sunView));
-      const sunRelief = float(1.0).sub(daylight.mul(0.38).mul(sunFacing));
+      const sunRelief = float(1.0).sub(daylight.mul(CONTACT_REACH.sunRelief).mul(sunFacing));
       shade.assign(mix(float(1.0), shade, sunRelief));
 
       // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate, border fade & daylight gate.
@@ -517,7 +517,7 @@ export function createPostProcessing(
       ssrNode.getUpdateBeforeType = () => (ssrGain.value > 0 ? 'frame' : 'none');
       const ssrRgb = (convert(ssrNode, 'vec4') as Node<'vec4'>);
       // Mask SSR strictly to polished marble, wet puddles, bronze & brushed gold (rough limestone/cloth stay matte).
-      const ssrMask = smoothstep(float(0.50), float(0.08), roughNode).mul(mix(float(0.28), float(1.0), metalNode)).mul(ssrGain);
+      const ssrMask = float(1.0).sub(smoothstep(float(0.08), float(0.50), roughNode)).mul(mix(float(0.28), float(1.0), metalNode)).mul(ssrGain);
       // Since r188 the node gives plain light, already multiplied by its coverage (`a`), so `mix` would darken every hit
       // twice. The mirrored light takes the place of that share of the surface, and gold tints what it mirrors.
       const mirrored = clamp(ssrRgb.rgb, vec3(0.0), vec3(64.0)).mul(mix(vec3(1.0), vec3(...GOLD_REFLECTANCE), metalNode));

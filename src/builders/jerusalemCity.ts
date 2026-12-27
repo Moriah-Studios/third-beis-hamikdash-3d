@@ -40,7 +40,9 @@ import {
   FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeSurfaceY, OPHEL_GATE, ophelWay, PROMENADE_PATH, SHILOACH_FIRST_RIM_Y,
 } from '../engine/ophelGate';
 import { buildJerusalemPilgrims, mikvehSite, type PilgrimTread } from './jerusalemPilgrims';
-import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
+import {
+  drainCoverGeometry, marketBayGeometry, marketBayLampInteriorGeometry, marketBayUpperGeometry, type MarketBay,
+} from './secondTempleArchaeology';
 import { Carving, limestoneTone } from './stoneCarving';
 import { goatHairWeave, type CityMaterials } from './cityErasKit';
 import type { LivingCity } from './cityErasJerusalem';
@@ -69,7 +71,7 @@ import {
 } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { clearExternalTileFailure, detectFilteredOrOfflineNetwork, recordExternalTileFailure } from '../engine/offlineCache';
-import { createPropheticWaterMaterial, seededRandom } from '../materials/shaders';
+import { createPropheticWaterMaterial, enableFlagstoneRelief, seededRandom } from '../materials/shaders';
 import { TILE_METERS, anisotropyFor, applyBoxUV, textureCap, textureQuality, type MaterialLibrary } from '../materials/textures';
 import { loadCappedPhoto } from '../materials/photoTextures';
 
@@ -528,6 +530,17 @@ function makeMergedMesh(
   receiveShadow = false,
 ): THREE.Mesh | null {
   if (!parts.length) return null;
+  const hasColor = parts.some((p) => p.hasAttribute('color'));
+  if (hasColor) {
+    for (const p of parts) {
+      if (!p.hasAttribute('color')) {
+        const count = p.getAttribute('position').count;
+        const white = new Float32Array(count * 3);
+        white.fill(1);
+        p.setAttribute('color', new THREE.BufferAttribute(white, 3));
+      }
+    }
+  }
   const merged = mergeGeometries(parts, false);
   for (const p of parts) p.dispose();
   if (!merged) return null;
@@ -1255,6 +1268,8 @@ interface LandmarkGroups {
 interface LandmarkMaterials {
   limestone: THREE.Material;
   pave: THREE.Material;
+  /** Pilgrimage Road & stepped-street paving with baked curb/gutter contact AO (`vertexColors: true`). */
+  paveAo: THREE.Material;
   earthRoof: THREE.Material;
   shish: THREE.Material;
   cedar: THREE.Material;
@@ -1297,8 +1312,8 @@ function addRoadStrip(
     const span = half * 2;
     route?.push(tread);
     // Miter the first and last tread to the neighbouring strip at bends.
-    const treadBox = (height: number, depth: number, lateral: number): THREE.BoxGeometry => {
-      const box = new THREE.BoxGeometry(len, height, depth);
+    const treadBox = (height: number, depth: number, lateral: number, depthSegs = 1): THREE.BoxGeometry => {
+      const box = new THREE.BoxGeometry(len, height, depth, 1, 1, depthSegs);
       const positions = box.getAttribute('position');
       for (let vertex = 0; vertex < positions.count; vertex++) {
         const x = positions.getX(vertex);
@@ -1308,6 +1323,34 @@ function addRoadStrip(
       }
       box.computeVertexNormals();
       return box.rotateY(yaw);
+    };
+    const paintRoadAo = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
+      if (curbHeight <= 0) return geo;
+      const pos = geo.getAttribute('position');
+      const col = new Float32Array(pos.count * 3);
+      const cYaw = Math.cos(yaw);
+      const sYaw = Math.sin(yaw);
+      const invHalf = 1 / Math.max(half, 0.5);
+      for (let vi = 0; vi < pos.count; vi++) {
+        const dx = pos.getX(vi) - mx;
+        const dz = pos.getZ(vi) - mz;
+        const along = dx * cYaw - dz * sYaw;
+        const across = dx * sYaw + dz * cYaw;
+        const curbDist = Math.max(0, half - Math.abs(across));
+        // Crisp gutter contact AO against flanking curbs (~0.78 at curb edge -> 1.0 by 0.95 m inward; composed Y >= 0.55)
+        const curbT = Math.min(1, curbDist / 0.95);
+        const curbAo = 0.78 + 0.22 * (curbT * curbT * (3 - 2 * curbT));
+        // Subtle step-riser crease darkening at the uphill/downhill joint of each stepped tread
+        const riserT = Math.min(1, Math.max(0, (along + len * 0.5) / Math.max(0.35, len * 0.35)));
+        const riserAo = 0.90 + 0.10 * riserT;
+        const openGateBoost = Math.abs(across) * invHalf > 0.88 && exhibits && openCurb(mz, across > 0 ? 1 : -1) ? 0.12 : 0;
+        const ao = Math.min(1, curbAo * riserAo + openGateBoost);
+        col[vi * 3] = ao;
+        col[vi * 3 + 1] = ao * 0.992;
+        col[vi * 3 + 2] = ao * 0.97;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return geo;
     };
     const surfaceDepth = 0.22;
     const paving = plaza && exhibits ? exhibits.plaza : parts;
@@ -1331,12 +1374,12 @@ function addRoadStrip(
       slab.holes.push(socket);
       const bed = new THREE.ExtrudeGeometry(slab, { depth: surfaceDepth, bevelEnabled: false })
         .rotateX(-Math.PI / 2).rotateY(yaw).translate(mx, gy - surfaceDepth, mz);
-      paving.push(applyBoxUV(bed, tile));
+      paving.push(paintRoadAo(applyBoxUV(bed, tile)));
       exhibits.covers.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(mx, gy, mz));
       sinceCover = 0;
     } else {
-      const bedRaw = treadBox(surfaceDepth, span, 0).translate(mx, gy - surfaceDepth * 0.5, mz);
-      paving.push(applyBoxUV(bedRaw, tile));
+      const bedRaw = treadBox(surfaceDepth, span, 0, curbHeight > 0 ? 3 : 1).translate(mx, gy - surfaceDepth * 0.5, mz);
+      paving.push(paintRoadAo(applyBoxUV(bedRaw, tile)));
       bedRaw.dispose();
     }
     const footing = treadBox(skirtDepth - surfaceDepth, span, 0)
@@ -2192,7 +2235,7 @@ function buildArchaeologicalLandmarks(
       }
       prevStepY = treadY;
     }
-    register(shiloachHerodian, makeMergedMesh('lower-plaza-and-side-street', plazaParts, mats.pave, 'pilgrimage_road_measures'));
+    register(shiloachHerodian, makeMergedMesh('lower-plaza-and-side-street', plazaParts, mats.paveAo, 'pilgrimage_road_measures'));
     for (let i = 0; i < roads.herodian.length; i++) {
       const a = roads.herodian[i]!;
       const side = marketSide(a.mz);
@@ -2293,7 +2336,7 @@ function buildArchaeologicalLandmarks(
     }
 
     register(shiloachHerodian, makeMergedMesh('ir-david-herodian-stone', stone, mats.limestone, 'shiloach_pilgrimage'));
-    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-pave', pave, mats.pave, 'shiloach_pilgrimage', true));
+    register(shiloachHerodian, makeMergedMesh('ir-david-herodian-pave', pave, mats.paveAo, 'shiloach_pilgrimage', true));
     register(shiloachHerodian, makeMergedMesh('ir-david-herodian-shish', shish, mats.shish, 'shiloach_pilgrimage'));
     const shiloachWaterMesh = makeMergedMesh('ir-david-herodian-water', water, mats.water, 'shiloach_pilgrimage', true);
     if (shiloachWaterMesh) shiloachWaterMesh.renderOrder = 4;
@@ -3128,31 +3171,76 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
         baseTint *= mix(1.0, mix(0.82, 0.68, vTowerMix), macroBand * 0.75) * mix(1.0, mix(0.89, 0.84, vTowerMix), subBand * 0.45) * heightAo * vFin * parapetRim;
         diffuseColor.rgb = baseTint;
         float tbGlassRough = 0.0;
+        vec2 tbWallBevel = vec2(0.0);
         float wPx = max(length(dFdx(vWallUv)), length(dFdy(vWallUv)));
         float wDetail = 1.0 - smoothstep(0.25, 1.4, wPx);
+        float tbFgOldCity = (1.0 - smoothstep(260.0, 450.0, vWallDist)) * wDetail;
         if (wDetail > 0.001) {
           // Dressed Jerusalem limestone ashlar courses
           float rowY = vWallUv.y / 0.44;
           float colX = (vWallUv.x + floor(rowY) * 0.48) / 0.96;
-          float mortar = max(step(fract(rowY), 0.08), step(fract(colX), 0.05));
+          float rowF = fract(rowY);
+          float colF = fract(colX);
+          float mortar = max(step(rowF, 0.08), step(colF, 0.05));
           vec3 stoneShade = mix(vec3(1.03), vec3(0.84), mortar * 0.65);
           // Story windows (residential recessed panes vs high-rise curtain bands)
           float storyY = fract(vWallUv.y / 3.4);
           float winX = fract(vWallUv.x / mix(2.5, 2.2, vTowerMix));
+          float wLeft = mix(0.22, 0.10, vTowerMix);
+          float wRight = mix(0.78, 0.90, vTowerMix);
           float winMask = smoothstep(0.26, 0.30, storyY) * (1.0 - smoothstep(0.72, 0.76, storyY))
-            * smoothstep(mix(0.22, 0.10, vTowerMix), mix(0.26, 0.14, vTowerMix), winX)
-            * (1.0 - smoothstep(mix(0.74, 0.86, vTowerMix), mix(0.78, 0.90, vTowerMix), winX));
+            * smoothstep(wLeft, wLeft + 0.04, winX)
+            * (1.0 - smoothstep(wRight - 0.04, wRight, winX));
           float groundMask = smoothstep(1.2, 3.0, vWallUv.y);
           float roofMask = smoothstep(0.95, 1.55, vWallTop - vWallUv.y);
           float winBelowTop = step(floor(vWallUv.y / 3.4) * 3.4 + 2.9, vWallTop);
-          float tbWinHit = winMask * groundMask * roofMask * winBelowTop;
-          tbGlassRough = tbWinHit * wDetail * mix(0.45, 1.0, vTowerMix);
-          vec3 glassCol = mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), vTowerMix);
-          vec3 facade = mix(diffuseColor.rgb * stoneShade, glassCol, tbWinHit * mix(0.78, 0.88, vTowerMix));
+          float tbWinGate = groundMask * roofMask * winBelowTop;
+          float tbWinHit = winMask * tbWinGate;
+          // Foreground Old City (dist <= 450 m): recessed reveal shadow, crisp sill/lintel bevels, sky reflection & warm interior depth
+          float sillBand = smoothstep(0.18, 0.22, storyY) * (1.0 - smoothstep(0.25, 0.29, storyY))
+            * smoothstep(wLeft - 0.04, wLeft, winX) * (1.0 - smoothstep(wRight, wRight + 0.04, winX)) * tbWinGate;
+          float lintelBand = smoothstep(0.73, 0.77, storyY) * (1.0 - smoothstep(0.81, 0.85, storyY))
+            * smoothstep(wLeft - 0.05, wLeft, winX) * (1.0 - smoothstep(wRight, wRight + 0.05, winX)) * tbWinGate;
+          float jambL = smoothstep(wLeft - 0.03, wLeft + 0.02, winX) * (1.0 - smoothstep(wLeft + 0.04, wLeft + 0.09, winX))
+            * smoothstep(0.26, 0.30, storyY) * (1.0 - smoothstep(0.72, 0.76, storyY)) * tbWinGate;
+          float jambR = smoothstep(wRight - 0.09, wRight - 0.04, winX) * (1.0 - smoothstep(wRight - 0.02, wRight + 0.03, winX))
+            * smoothstep(0.26, 0.30, storyY) * (1.0 - smoothstep(0.72, 0.76, storyY)) * tbWinGate;
+          float topReveal = smoothstep(0.61, 0.73, storyY) * tbWinHit;
+          float paneY = clamp((storyY - 0.28) / 0.45, 0.0, 1.0);
+          float viewShift = clamp((cameraPosition.y - vTbWorld.y) / max(vWallDist, 12.0), -0.35, 0.35);
+          float paraPaneY = clamp(paneY - viewShift * 0.18 * tbFgOldCity, 0.0, 1.0);
+          vec3 skyRefl = mix(vec3(0.16, 0.24, 0.34), vec3(0.22, 0.31, 0.42), vTowerMix);
+          vec3 warmRoom = vec3(0.12, 0.095, 0.068);
+          vec3 fgGlass = mix(warmRoom, skyRefl, smoothstep(0.22, 0.88, paraPaneY)) * mix(1.0, 0.48, topReveal) * mix(1.0, 0.65, max(jambL, jambR));
+          vec3 glassCol = mix(mix(vec3(0.055, 0.075, 0.095), vec3(0.085, 0.135, 0.195), vTowerMix), fgGlass, tbFgOldCity);
+          vec3 wallStone = diffuseColor.rgb * stoneShade;
+          wallStone *= mix(1.0, 1.10, sillBand * tbFgOldCity);
+          wallStone *= mix(1.0, 0.84, max(lintelBand * 0.45, max(jambL, jambR) * 0.65) * tbFgOldCity);
+          tbGlassRough = tbWinHit * wDetail * mix(mix(0.45, 0.78, tbFgOldCity), 1.0, vTowerMix);
+          tbWallBevel = vec2(
+            (jambL - jambR) * 0.42 + (step(colF, 0.08) - step(0.92, colF)) * 0.12,
+            (sillBand * 0.52 - lintelBand * 0.48 - topReveal * 0.28) + (step(rowF, 0.12) - step(0.88, rowF)) * 0.16
+          ) * tbFgOldCity;
+          vec3 facade = mix(wallStone, glassCol, tbWinHit * mix(0.78, 0.88, vTowerMix));
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
         }`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        vec3 tbWGeoN = normalize(normal);
+        vec3 tbWDpx = dFdx(-vViewPosition);
+        vec3 tbWDpy = dFdy(-vViewPosition);
+        vec2 tbWDux = dFdx(vWallUv);
+        vec2 tbWDuy = dFdy(vWallUv);
+        if (abs(tbWallBevel.x) + abs(tbWallBevel.y) > 0.001) {
+          vec3 tbWR1 = cross(tbWDpy, tbWGeoN);
+          vec3 tbWR2 = cross(tbWGeoN, tbWDpx);
+          float tbWDet = dot(tbWDpx, tbWR1);
+          float tbWOk = smoothstep(1e-6, 1e-4, abs(tbWDet));
+          vec3 tbWT = normalize((tbWR1 * tbWDux.x + tbWR2 * tbWDuy.x) * sign(tbWDet) / max(abs(tbWDet), 1e-6) + vec3(1e-6, 0.0, 0.0));
+          vec3 tbWB = normalize((tbWR1 * tbWDux.y + tbWR2 * tbWDuy.y) * sign(tbWDet) / max(abs(tbWDet), 1e-6) + vec3(0.0, 1e-6, 0.0));
+          normal = normalize(normal + (tbWT * tbWallBevel.x + tbWB * tbWallBevel.y) * (0.34 * tbWOk));
+        }`)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.26, tbGlassRough);`)
+        roughnessFactor = mix(roughnessFactor, 0.24, tbGlassRough);`)
       .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
         // Match terrain directional sky horizon haze (tbHorizon) and stratify ALL distant tall slabs in daylight.
         vec3 tbRay = vTbWorld - cameraPosition;
@@ -3302,10 +3390,20 @@ export function buildJerusalemCity(
   own({ dispose: materials.linkClone('jerusalemLimestone', poolFloorMat, { preserveColor: true, preserveRoughness: true, preserveMetalness: true }) });
   own(poolFloorMat);
 
+  const paveCurbAoMat = own(noPtLights(materials.courtyardPavement.clone()));
+  paveCurbAoMat.name = 'pilgrimage-pave-curb-ao';
+  paveCurbAoMat.onBeforeCompile = materials.courtyardPavement.onBeforeCompile;
+  paveCurbAoMat.customProgramCacheKey = materials.courtyardPavement.customProgramCacheKey;
+  paveCurbAoMat.vertexColors = true;
+  paveCurbAoMat.side = THREE.FrontSide;
+  enableFlagstoneRelief(paveCurbAoMat);
+  own({ dispose: materials.linkClone('courtyardPavement', paveCurbAoMat) });
+
   // Lazy Archaeological Ir David Landmark Groups (registered in `pickable` under `quarters`)
   const landmarkMats: LandmarkMaterials = {
     limestone: distantMat(materials.jerusalemLimestone, 'jerusalemLimestone'),
     pave: distantMat(materials.courtyardPavement, 'courtyardPavement'),
+    paveAo: paveCurbAoMat,
     earthRoof: rishonEarthRoofMat,
     shish: distantMat(materials.avneiShish, 'avneiShish'),
     cedar: distantMat(materials.lebanonCedar, 'lebanonCedar'),
@@ -3313,6 +3411,7 @@ export function buildJerusalemCity(
     basinWater: basinWaterMat,
     poolFloor: distantMat(poolFloorMat, 'jerusalemLimestone', { preserveColor: true, preserveRoughness: true, preserveMetalness: true }),
   };
+  enableFlagstoneRelief(landmarkMats.pave as THREE.MeshStandardMaterial);
   const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
   const tunnel = own(buildChizkiyahuTunnel());
   pickable.add(tunnel.group);
@@ -3410,6 +3509,8 @@ export function buildJerusalemCity(
   let hipRoofGeo: THREE.BufferGeometry | undefined;
   let ridgeBuilt = false;
   let herodianBuilt = false;
+  let tabernaeHighGroup: THREE.Group | null = null;
+  let tabernaeLampMat: THREE.MeshStandardMaterial | null = null;
   /** The letters on the tomb of the Bnei Chezir. The stone is drawn at once and they follow. */
   let inscriptionLoad: Promise<void> | null = null;
 
@@ -3724,6 +3825,60 @@ export function buildJerusalemCity(
     // 7.55 - 5.20 = 2.35 m from the counters; all props stay behind it.
     batch('herodian-tabernae', 'pilgrimage_road_measures', own(marketBayGeometry()), landmarkMats.limestone, roads.markets.map(b => b.frame),
       [0xfff8e9, 0xf2e6ce, 0xfffdf8], true);
+    // High/Ultra foreground street-canyon upgrade: 2nd-story recessed-window facades above open Pilgrimage Street
+    // bays (z > 400, safely clear of Robinson's Arch) + warm oil-lamp-lit recessed interior depth inside every archway.
+    tabernaeHighGroup = estimatedParts(herodianDetails, 'pilgrimage_road_measures');
+    tabernaeHighGroup.name = 'herodian-tabernae-high-detail';
+    const openStreetFrames = roads.markets.filter(b => b.frame.elements[14]! > 400).map(b => b.frame);
+    if (openStreetFrames.length) {
+      const upperStoneMat = own(noPtLights(materials.jerusalemLimestone.clone()));
+      upperStoneMat.name = 'herodian-tabernae-upper-stone';
+      upperStoneMat.onBeforeCompile = materials.jerusalemLimestone.onBeforeCompile;
+      upperStoneMat.customProgramCacheKey = materials.jerusalemLimestone.customProgramCacheKey;
+      upperStoneMat.vertexColors = true;
+      upperStoneMat.side = THREE.FrontSide;
+      own({ dispose: materials.linkClone('jerusalemLimestone', upperStoneMat) });
+      makeBatch(tabernaeHighGroup, 'herodian-tabernae-upper', own(marketBayUpperGeometry()), upperStoneMat, openStreetFrames,
+        openStreetFrames.map((_, i) => new THREE.Color([0xfcf4e3, 0xf1e5cd, 0xf8eed9][i % 3]!)));
+    }
+    if (roads.markets.length) {
+      // Soft radial oil-lamp glow texture: warm golden pool centered on the hanging wick, fading cleanly to 0 at arch edges
+      const glowN = 32;
+      const glowData = new Uint8Array(glowN * glowN * 4);
+      for (let gy = 0; gy < glowN; gy++) {
+        for (let gx = 0; gx < glowN; gx++) {
+          const dx = ((gx + 0.5) / glowN - 0.5) * 2;
+          const dy = ((gy + 0.5) / glowN - 0.5) * 2;
+          const g = Math.max(0, 1 - Math.hypot(dx, dy) * 1.12) ** 2.4;
+          const o = (gy * glowN + gx) * 4;
+          glowData[o] = Math.round(255 * g);
+          glowData[o + 1] = Math.round(166 * g);
+          glowData[o + 2] = Math.round(66 * g);
+          glowData[o + 3] = 255;
+        }
+      }
+      const lampGlowTex = own(new THREE.DataTexture(glowData, glowN, glowN, THREE.RGBAFormat));
+      lampGlowTex.colorSpace = THREE.SRGBColorSpace;
+      lampGlowTex.minFilter = THREE.LinearFilter;
+      lampGlowTex.magFilter = THREE.LinearFilter;
+      lampGlowTex.needsUpdate = true;
+
+      tabernaeLampMat = own(noPtLights(new THREE.MeshStandardMaterial({
+        name: 'herodian-tabernae-lamp-interior',
+        color: 0xd8b482,
+        emissive: 0xffb255,
+        emissiveMap: lampGlowTex,
+        emissiveIntensity: 0.28,
+        vertexColors: true,
+        roughness: 0.92,
+        metalness: 0,
+        side: THREE.FrontSide,
+      })));
+      makeBatch(tabernaeHighGroup, 'herodian-tabernae-lamps', own(marketBayLampInteriorGeometry()), tabernaeLampMat,
+        roads.markets.map(b => b.frame),
+        roads.markets.map((_, i) => new THREE.Color([0xf5d9ae, 0xedcc9b, 0xf8e1be][i % 3]!)));
+    }
+    tabernaeHighGroup.visible = quality === 'high' || quality === 'ultra';
     const point = new THREE.Vector3();
     for (const { frame: bay, pitch } of roads.markets) {
       point.set(0, 0, -0.84).applyMatrix4(bay);
@@ -5348,6 +5503,7 @@ export function buildJerusalemCity(
     const showHerodian = show && isSheni;
     if (showHerodian) ensureHerodianBuilt();
     herodianDetails.visible = showHerodian;
+    if (tabernaeHighGroup) tabernaeHighGroup.visible = showHerodian && (quality === 'high' || quality === 'ultra');
     herodianCityGroup.visible = showHerodian && !isReplaced();
 
     const showRidgePilgrims = show && isRishon;
@@ -5451,6 +5607,13 @@ export function buildJerusalemCity(
       basinWaterMat.update(elapsed);
       pilgrims.update(elapsed);
       if (doves.mesh.visible) doves.timeUniform.value = elapsed;
+      if (tabernaeLampMat && tabernaeHighGroup?.visible) {
+        const hour = opts.getSolarHour?.() ?? 10;
+        const nightW = hour >= 17.2 || hour < 6.4
+          ? THREE.MathUtils.clamp(hour >= 17.2 ? (hour - 17.2) / 1.4 : (6.4 - hour) / 1.2, 0, 1)
+          : 0;
+        tabernaeLampMat.emissiveIntensity = 0.28 + 0.85 * nightW;
+      }
       if (fullModernCity && modernGroup.visible) {
         fullModernCity.update(
           opts.getCameraPosition?.() ?? defaultModernCamPos,

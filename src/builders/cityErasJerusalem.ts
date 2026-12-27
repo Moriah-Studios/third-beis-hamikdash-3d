@@ -243,18 +243,25 @@ function deepFourRoomHouse(upper: boolean, wall: Rgb = TINT.fieldstone): THREE.B
   const [w, d] = [FOUR_ROOM.w / 2, FOUR_ROOM.d / 2];
   const back = -d + 3.5;
   s.box(-w, w, -DEEP_FOOT, 0.05, -d, d, [0.88, 0.82, 0.72], 'd', TINT.packedEarth);
-  s.room(-w, w, 0.05, 2.75, -d, back, wall, TINT.earthRoof, upper ? 0.1 : 0.85);
-  s.opening('s', back, 0, 0.05, 1.1, 1.95);
   if (upper) {
-    s.room(-w + 0.05, w - 2.6, 2.8, 5.4, -d + 0.05, back - 0.02, wall, TINT.earthRoof);
-    s.opening('s', back - 0.02, -0.9, 2.85, 1, 1.9);
-    for (const x of [-3.6, 1.4]) s.opening('n', -d + 0.05, x, 3.8, 0.55, 0.8);
-  } else for (const x of [-2.6, 2.4]) s.opening('n', -d, x, 1.6, 0.5, 0.6);
+    // Two-story west block + exposed one-story east lower deck, both enclosed by continuous 4-sided 0.90 m ma'akeh parapets (>= 0.80 m scaled)
+    s.room(-w, w - 2.6, 0.05, 5.4, -d, back, wall, TINT.earthRoof, 0.90);
+    s.room(w - 2.6, w, 0.05, 2.75, -d, back, wall, TINT.earthRoof, 0.90);
+    s.opening('s', back, -1.3, 0.05, 1.1, 1.95);
+    s.opening('s', back, -0.9, 2.85, 1, 1.9);
+    for (const x of [-3.6, 1.4]) s.opening('n', -d, x, 3.8, 0.55, 0.8);
+  } else {
+    s.room(-w, w, 0.05, 2.75, -d, back, wall, TINT.earthRoof, 0.90);
+    s.opening('s', back, 0, 0.05, 1.1, 1.95);
+    for (const x of [-2.6, 2.4]) s.opening('n', -d, x, 1.6, 0.5, 0.6);
+  }
   for (const side of [-1, 1]) {
     const [a, b] = side < 0 ? [-w, -w + 0.55] : [w - 0.55, w];
     const [ra, rb] = side < 0 ? [-w, -w + 2.8] : [w - 2.8, w];
     s.box(a, b, 0.05, 2.35, back, d, wall, 'dnu');
-    s.box(ra, rb, 2.35, 2.62, back, d - 0.55, TINT.timber, 'n', TINT.earthRoof);
+    // Side-wing flat roof with continuous 4-sided 0.90 m halachic parapet (ma'akeh) + timber underside soffit
+    s.room(ra, rb, 2.35, 2.62, back, d - 0.55, wall, TINT.earthRoof, 0.90, 0.30);
+    s.face(TINT.timber, [ra, 2.35, back], [rb, 2.35, back], [rb, 2.35, d - 0.55], [ra, 2.35, d - 0.55]);
     for (let i = 0; i < 3; i++) {
       const z = back + 1.5 + i * 2.1;
       const x = side * (w - 2.62);
@@ -262,6 +269,61 @@ function deepFourRoomHouse(upper: boolean, wall: Rgb = TINT.fieldstone): THREE.B
     }
   }
   s.box(-w, -0.7, 0.05, 2.3, d - 0.55, d, wall).box(0.7, w, 0.05, 2.3, d - 0.55, d, wall).box(-0.72, 0.72, 2.0, 2.32, d - 0.5, d - 0.05, TINT.timber, '');
+  return s.build();
+}
+
+/**
+ * Foreground First Temple Ophel / Makhtesh street-facing townhouse with true 3D recessed upper windows,
+ * projecting dressed-stone lintels/sills/cornices (<= 0.050 m < 1 tefach), shaded cedar roof-beam ends,
+ * stepped parapet coping (ma'akeh), and a deeply recessed street-side workshop/merchant entryway.
+ */
+function foregroundRishonHouse(wall: Rgb = TINT.fieldstone): THREE.BufferGeometry {
+  const s = new Solids([2.6, 2.1]);
+  const [w, d] = [FOUR_ROOM.w / 2, FOUR_ROOM.d / 2];
+  const back = -d + 3.6;
+  // Deep foundation plinth
+  s.box(-w, w, -DEEP_FOOT, 0.05, -d, d, [0.88, 0.82, 0.72], 'd', TINT.packedEarth);
+  // Rear upper mass & continuous 4-sided 0.90 m halachic parapet (ma'akeh >= 0.80 m scaled at 0.94x)
+  s.box(-w, w, 0.05, 2.85, -d, back, wall, 'du');
+  s.room(-w + 0.06, w - 0.06, 2.85, 2.95, -d + 0.06, back - 0.06, wall, TINT.earthRoof, 0.90, 0.32);
+  // Street-facing front wing (z ∈ [d - 3.2, d]) with recessed merchant/workshop entry bay (x ∈ [-1.5, 1.5], depth 0.85 m)
+  s.box(-w, w, 0.05, 5.45, d - 3.2, d - 0.85, wall, 'du');
+  s.box(-w, -1.5, 0.05, 2.70, d - 0.85, d, wall, 'dnu');
+  s.box(1.5, w, 0.05, 2.70, d - 0.85, d, wall, 'dnu');
+  s.box(-1.5, 1.5, 2.25, 2.70, d - 0.85, d, TINT.ashlar, 'newu');
+  // Recessed warm oil-lamp-lit interior alcove & counter inside ground-floor bay (offset from d - 0.85)
+  s.face([0.24, 0.17, 0.11], [-1.46, 0.82, d - 0.82], [1.46, 0.82, d - 0.82], [1.46, 2.23, d - 0.82], [-1.46, 2.23, d - 0.82]);
+  s.face([0.84, 0.56, 0.28], [-0.90, 1.02, d - 0.77], [0.90, 1.02, d - 0.77], [0.90, 2.02, d - 0.77], [-0.90, 2.02, d - 0.77]);
+  s.box(-1.35, 1.35, 0.05, 0.82, d - 0.56, d - 0.14, TINT.rubble, 'd');
+  // Dressed string cornice (0.048 m projection, strictly < 1 tefach)
+  s.box(-w, w, 2.70, 2.88, d - 0.85, d + 0.048, TINT.ashlar, 'n');
+  // Upper front facade with two true 0.38 m recessed linteled windows (x = ±2.45, y = 3.55..4.68)
+  s.box(-w, w, 2.88, 3.55, d - 0.85, d, wall, 'dnu');
+  s.box(-w, w, 4.68, 5.45, d - 0.85, d, wall, 'dnu');
+  s.box(-w, w, 3.55, 4.68, d - 0.85, d - 0.38, wall, 'dnu');
+  s.box(-w, -3.05, 3.55, 4.68, d - 0.38, d, wall, 'dnu');
+  s.box(-1.85, 1.85, 3.55, 4.68, d - 0.38, d, wall, 'dnu');
+  s.box(3.05, w, 3.55, 4.68, d - 0.38, d, wall, 'dnu');
+  for (const wx of [-2.45, 2.45]) {
+    // Closed horizontal bottom sill (+Y) & top soffit (-Y) reveal quads inside the 0.38 m recessed window pocket
+    s.face(TINT.ashlar, [wx - 0.60, 3.55, d], [wx + 0.60, 3.55, d], [wx + 0.60, 3.55, d - 0.38], [wx - 0.60, 3.55, d - 0.38]);
+    s.face([0.66, 0.62, 0.56], [wx - 0.60, 4.68, d - 0.38], [wx + 0.60, 4.68, d - 0.38], [wx + 0.60, 4.68, d], [wx - 0.60, 4.68, d]);
+    s.face(TINT.opening, [wx - 0.57, 3.57, d - 0.35], [wx + 0.57, 3.57, d - 0.35], [wx + 0.57, 4.66, d - 0.35], [wx - 0.57, 4.66, d - 0.35]);
+    s.box(wx - 0.72, wx + 0.72, 3.43, 3.55, d, d + 0.048, TINT.ashlar, 'n');
+    s.box(wx - 0.76, wx + 0.76, 4.68, 4.82, d, d + 0.048, TINT.ashlar, 'n');
+  }
+  // Shaded cedar roof-beam ends tucked under upper cornice & continuous 4-sided 0.90 m parapet coping (ma'akeh)
+  for (const bx of [-3.6, -1.8, 0, 1.8, 3.6]) {
+    s.box(bx - 0.11, bx + 0.11, 5.26, 5.42, d, d + 0.048, TINT.cedar, 'nu');
+  }
+  s.box(-w, w, 5.45, 5.62, d - 3.2, d + 0.048, TINT.ashlar, 'd');
+  s.face([0.74, 0.70, 0.64], [-w, 5.45, d], [w, 5.45, d], [w, 5.45, d + 0.048], [-w, 5.45, d + 0.048]);
+  s.room(-w + 0.04, w - 0.04, 5.62, 5.64, d - 3.16, d - 0.04, wall, TINT.earthRoof, 0.90, 0.32);
+  // Courtyard side walls connecting front and rear wings
+  for (const side of [-1, 1] as const) {
+    const [a, b] = side < 0 ? [-w, -w + 0.5] : [w - 0.5, w];
+    s.box(a, b, 0.05, 2.35, back, d - 3.2, wall, 'dns');
+  }
   return s.build();
 }
 
@@ -279,9 +341,9 @@ const HOUSE_PAIR = { w: 24, d: 11 } as const;
 function courtHouse(row: boolean, s: Solids): Solids {
   s.box(-6, 6, -DEEP_FOOT, 0.05, -5.5, 5.5, TINT.rubble, 'd', TINT.paving);
   if (row) {
-    s.room(-6, 6, 0.05, 3.05, -5.5, -1.2, TINT.plaster, TINT.earthRoof);
-    s.room(-6, -1.8, 0.05, 2.75, -1.2, 5.5, TINT.plaster, TINT.earthRoof);
-    s.room(-5.9, 0.4, 3.1, 5.8, -5.4, -1.3, TINT.plaster, TINT.earthRoof);
+    s.room(-6, 6, 0.05, 3.05, -5.5, -1.2, TINT.plaster, TINT.earthRoof, 0.90);
+    s.room(-6, -1.8, 0.05, 2.75, -1.2, 5.5, TINT.plaster, TINT.earthRoof, 0.90);
+    s.room(-5.9, 0.4, 3.1, 5.8, -5.4, -1.3, TINT.plaster, TINT.earthRoof, 0.90);
     s.opening('s', -1.3, -4.6, 3.15, 0.95, 1.9).opening('s', -1.3, -1.6, 4.2, 0.6, 0.8);
     s.opening('n', -5.4, -4, 4.2, 0.6, 0.8).opening('n', -5.5, 3.2, 1.7, 0.5, 0.6);
     s.opening('s', -1.2, 0.2, 0.05, 1, 1.9).opening('e', -1.8, 2.4, 0.05, 0.95, 1.85);
@@ -289,8 +351,8 @@ function courtHouse(row: boolean, s: Solids): Solids {
     s.face(TINT.fieldstone, [1.8, 0.05, -0.2], [5.6, 3.05, -0.2], [5.6, 3.05, -1.2], [1.8, 0.05, -1.2]);
     s.face(TINT.fieldstone, [1.8, 0.05, -0.2], [5.6, 0.05, -0.2], [5.6, 3.05, -0.2]);
   } else {
-    s.room(-6, 0.4, 0.05, 5.5, -5.5, 5.5, TINT.plaster, TINT.earthRoof);
-    s.room(0.4, 6, 0.05, 2.9, -5.5, -0.4, TINT.plaster, TINT.earthRoof);
+    s.room(-6, 0.4, 0.05, 5.5, -5.5, 5.5, TINT.plaster, TINT.earthRoof, 0.90);
+    s.room(0.4, 6, 0.05, 2.9, -5.5, -0.4, TINT.plaster, TINT.earthRoof, 0.90);
     s.opening('e', 0.4, 2.6, 0.05, 1, 1.9).opening('e', 0.4, 2.6, 3.6, 0.65, 0.85).opening('e', 0.4, -3, 3.05, 0.95, 1.9);
     s.opening('s', -0.4, 3.4, 0.05, 1, 1.9);
     for (const x of [-4.4, -1.4]) s.opening('n', -5.5, x, 3.7, 0.6, 0.85).opening('s', 5.5, x, 3.7, 0.6, 0.85);
@@ -320,6 +382,132 @@ function housePair(kind: 'court' | 'mixed' | 'tiled'): THREE.BufferGeometry {
   if (kind === 'tiled') tiledHouse(s.at(-6, 0, 0));
   else courtHouse(kind === 'court', s.at(-6, 0, 0));
   return courtHouse(kind === 'mixed', s.at(6, 0, 0)).build();
+}
+
+/**
+ * Lean background house pair for outer Northern Quarter & outer Lower City (> 165 m from foreground
+ * street canyons): preserves the exact 24 × 11 m footprint, -DEEP_FOOT foundation, two-story stepped
+ * skyline, and continuous 4-sided 0.90 m halachic roof parapets (ma'akeh >= 0.80 m scaled, Devarim 22:8).
+ */
+function backgroundHousePair(variant: 'mixed' | 'court'): THREE.BufferGeometry {
+  const s = new Solids([2.6, 2.1]);
+  s.box(-12, 12, -DEEP_FOOT, 0.05, -5.5, 5.5, TINT.rubble, 'd', TINT.paving);
+  // Left unit (-12..-0.02): stepped residential block behind walled front courtyard, with continuous 4-sided 0.90 m ma'akeh parapet
+  const leftHi = variant === 'court' ? 5.55 : 3.35;
+  s.room(-12, -0.02, 0.05, leftHi, -5.5, 1.1, TINT.plaster, TINT.earthRoof, 0.90, 0.34);
+  s.box(-12, -0.02, 0.05, 2.20, 5.08, 5.45, TINT.plaster, 'd');
+  s.box(-12, -11.62, 0.05, 2.20, 1.1, 5.08, TINT.plaster, 'dns');
+  s.opening('s', 1.1, -6.2, 0.05, 1.0, 1.9).opening('s', 5.45, -6.0, 0.05, 1.1, 1.9, TINT.timber);
+  if (leftHi > 4.5) s.opening('s', 1.1, -9.0, 3.8, 0.65, 0.85).opening('n', -5.5, -9.0, 3.8, 0.65, 0.85);
+  // Right unit (0.02..+12): two-story street-facing block with continuous 4-sided 0.90 m ma'akeh parapet
+  const rightHi = variant === 'court' ? 5.75 : 5.40;
+  s.room(0.02, 12, 0.05, rightHi, -5.5, 5.45, TINT.plaster, TINT.earthRoof, 0.90, 0.34);
+  for (const x of [3.2, 8.6]) s.opening('s', 5.45, x, 3.7, 0.65, 0.85).opening('n', -5.5, x, 3.7, 0.65, 0.85);
+  return s.build();
+}
+
+/**
+ * High-detail foreground street-facing Bayis Sheni townhouse pair (24 × 11 m footprint, street front +Z = +5.5):
+ *  - Left unit: 2-story merchant townhouse with shaded 1.1 m recessed ground-floor merchant archway,
+ *    chamfered arch haunches, counter ledge, two true 0.42 m 3D recessed upper windows with closed
+ *    horizontal sill/soffit reveals & projecting dressed-stone sills/lintels (<= 0.052 m < 1 tefach),
+ *    dressed-stone cornices, shaded cedar beam ends, and continuous 4-sided 0.90 m ma'akeh parapet (Devarim 22:8).
+ *  - Right unit: stepped merchant/courtyard townhouse with recessed ground-floor archway, courtyard
+ *    doorway, recessed upper-story window with closed horizontal reveals & continuous 4-sided 0.90 m parapets
+ *    on both roof decks.
+ */
+function foregroundTownhousePair(): THREE.BufferGeometry {
+  const s = new Solids([2.6, 2.1]);
+  // Shared deep foundation plinth (exact 24 × 11 m footprint, -DEEP_FOOT skirt for 0 floating corners)
+  s.box(-12, 12, -DEEP_FOOT, 0.05, -5.5, 5.5, TINT.rubble, 'd', TINT.paving);
+
+  // --- Left unit (x ∈ [-12, -0.02], +Z = 5.5 faces the foreground street) ---
+  {
+    const a = s.at(-6, 0, 0);
+    // Main solid structural core behind the front street-facade recesses (z ∈ [-5.5, 4.40])
+    a.box(-6, 5.98, 0.05, 5.65, -5.5, 4.40, TINT.plaster, 'du');
+    // Ground-floor recessed merchant archway (x ∈ [-2.55, 2.55], y ∈ [0.05, 2.52], depth 1.10 m)
+    a.box(-6, -2.55, 0.05, 3.05, 4.40, 5.50, TINT.ashlar, 'dnu');
+    a.box(2.55, 5.98, 0.05, 3.05, 4.40, 5.50, TINT.ashlar, 'dnu');
+    a.box(-2.55, 2.55, 2.52, 3.05, 4.40, 5.50, TINT.ashlar, 'newu');
+    // Stepped arch haunch corbels inside the shaded archway head (strictly inset: 0 coplanar)
+    a.box(-2.55, -1.95, 2.16, 2.52, 4.56, 5.42, TINT.ashlar, 'wu');
+    a.box(1.95, 2.55, 2.16, 2.52, 4.56, 5.42, TINT.ashlar, 'eu');
+    // Recessed counter & warm oil-lamp-lit interior alcove inside the deep shaded merchant archway (offset 0.03 m from z=4.40)
+    a.box(-2.25, 2.25, 0.05, 0.88, 4.86, 5.36, TINT.fieldstone, 'd');
+    a.face([0.24, 0.17, 0.11], [-2.50, 0.88, 4.43], [2.50, 0.88, 4.43], [2.50, 2.50, 4.43], [-2.50, 2.50, 4.43]);
+    a.face([0.88, 0.58, 0.28], [-1.65, 1.08, 4.48], [1.65, 1.08, 4.48], [1.65, 2.26, 4.48], [-1.65, 2.26, 4.48]);
+    // Dressed-stone mid-story string cornice (0.050 m projection <= EAVE)
+    a.box(-6, 5.98, 3.05, 3.24, 4.40, 5.55, TINT.ashlar, 'n');
+    // Upper street facade pierced by TWO true 0.42 m 3D recessed windows (x = ±2.85, y = 3.88..5.02)
+    a.box(-6, 5.98, 3.24, 3.88, 4.40, 5.50, TINT.plaster, 'dnu');
+    a.box(-6, 5.98, 5.02, 5.65, 4.40, 5.50, TINT.plaster, 'dnu');
+    a.box(-6, 5.98, 3.88, 5.02, 4.40, 5.08, TINT.plaster, 'dnu');
+    a.box(-6, -3.50, 3.88, 5.02, 5.08, 5.50, TINT.plaster, 'dnu');
+    a.box(-2.20, 2.20, 3.88, 5.02, 5.08, 5.50, TINT.plaster, 'dnu');
+    a.box(3.50, 5.98, 3.88, 5.02, 5.08, 5.50, TINT.plaster, 'dnu');
+    for (const wx of [-2.85, 2.85]) {
+      // Closed horizontal bottom sill (+Y) & top soffit (-Y) reveal quads inside the 0.42 m recessed window pocket
+      a.face(TINT.ashlar, [wx - 0.65, 3.88, 5.50], [wx + 0.65, 3.88, 5.50], [wx + 0.65, 3.88, 5.08], [wx - 0.65, 3.88, 5.08]);
+      a.face([0.66, 0.62, 0.56], [wx - 0.65, 5.02, 5.08], [wx + 0.65, 5.02, 5.08], [wx + 0.65, 5.02, 5.50], [wx - 0.65, 5.02, 5.50]);
+      a.face(TINT.opening, [wx - 0.62, 3.90, 5.11], [wx + 0.62, 3.90, 5.11], [wx + 0.62, 5.00, 5.11], [wx - 0.62, 5.00, 5.11]);
+      // Projecting dressed-stone sill & stepped lintel (0.052 m proud -> scaled <= 56 mm < 70 mm)
+      a.box(wx - 0.78, wx + 0.78, 3.76, 3.88, 5.50, 5.55, TINT.ashlar, 'n');
+      a.box(wx - 0.82, wx + 0.82, 5.02, 5.18, 5.50, 5.552, TINT.ashlar, 'n');
+    }
+    // Shaded cedar roof-beam overhangs tucked right under the upper cornice (0.050 m projection)
+    for (const bx of [-4.2, -1.4, 1.4, 4.2]) {
+      a.box(bx - 0.11, bx + 0.11, 5.48, 5.65, 5.50, 5.55, TINT.cedar, 'nu');
+    }
+    // Projecting upper cornice & continuous 4-sided 0.90 m halachic ma'akeh parapet (Devarim 22:8)
+    a.box(-6, 5.98, 5.65, 5.84, -5.5, 5.552, TINT.ashlar, 'd', TINT.earthRoof);
+    a.face([0.74, 0.70, 0.64], [-6, 5.65, 5.50], [5.98, 5.65, 5.50], [5.98, 5.65, 5.552], [-6, 5.65, 5.552]);
+    a.room(-6, 5.98, 5.84, 5.86, -5.5, 5.50, TINT.ashlar, TINT.earthRoof, 0.90, 0.34);
+    // Rear upper windows
+    for (const wx of [-3.2, 2.8]) a.opening('n', -5.5, wx, 4.0, 0.7, 0.95);
+  }
+
+  // --- Right unit (x ∈ [0.02, 12], stepped merchant-arch + courtyard townhouse) ---
+  {
+    const b = s.at(6, 0, 0);
+    // Left half (x ∈ [-5.98, 1.2]) rises two full stories; right half (x ∈ [1.2, 6]) is a 1-story wing + front yard
+    b.box(-5.98, 1.2, 0.05, 5.95, -5.5, 4.58, TINT.plaster, 'du');
+    // Ground-floor recessed merchant archway (x ∈ [-4.7, -0.7], depth 0.92 m)
+    b.box(-5.98, -4.7, 0.05, 3.00, 4.58, 5.50, TINT.ashlar, 'dnu');
+    b.box(-0.7, 1.2, 0.05, 3.00, 4.58, 5.50, TINT.ashlar, 'dnu');
+    b.box(-4.7, -0.7, 2.42, 3.00, 4.58, 5.50, TINT.ashlar, 'newu');
+    b.box(-4.7, -4.18, 2.10, 2.42, 4.72, 5.42, TINT.ashlar, 'wu');
+    b.box(-1.22, -0.7, 2.10, 2.42, 4.72, 5.42, TINT.ashlar, 'eu');
+    b.face([0.24, 0.17, 0.11], [-4.65, 0.10, 4.61], [-0.75, 0.10, 4.61], [-0.75, 2.40, 4.61], [-4.65, 2.40, 4.61]);
+    b.face([0.84, 0.56, 0.27], [-4.05, 0.62, 4.66], [-1.35, 0.62, 4.66], [-1.35, 2.10, 4.66], [-4.05, 2.10, 4.66]);
+    // Mid-story cornice + true 3D recessed upper window (x = -2.7, y = 3.85..5.05, depth 0.40 m)
+    b.box(-5.98, 1.2, 3.00, 3.18, 4.58, 5.55, TINT.ashlar, 'n');
+    b.box(-5.98, 1.2, 3.18, 3.85, 4.58, 5.50, TINT.plaster, 'dnu');
+    b.box(-5.98, 1.2, 5.05, 5.95, 4.58, 5.50, TINT.plaster, 'dnu');
+    b.box(-5.98, 1.2, 3.85, 5.05, 4.58, 5.10, TINT.plaster, 'dnu');
+    b.box(-5.98, -3.40, 3.85, 5.05, 5.10, 5.50, TINT.plaster, 'dnu');
+    b.box(-2.00, 1.2, 3.85, 5.05, 5.10, 5.50, TINT.plaster, 'dnu');
+    // Closed horizontal bottom sill (+Y) & top soffit (-Y) reveal quads inside the 0.40 m recessed window pocket
+    b.face(TINT.ashlar, [-3.40, 3.85, 5.50], [-2.00, 3.85, 5.50], [-2.00, 3.85, 5.10], [-3.40, 3.85, 5.10]);
+    b.face([0.66, 0.62, 0.56], [-3.40, 5.05, 5.10], [-2.00, 5.05, 5.10], [-2.00, 5.05, 5.50], [-3.40, 5.05, 5.50]);
+    b.face(TINT.opening, [-3.37, 3.87, 5.13], [-2.03, 3.87, 5.13], [-2.03, 5.03, 5.13], [-3.37, 5.03, 5.13]);
+    b.box(-3.54, -1.86, 3.73, 3.85, 5.50, 5.55, TINT.ashlar, 'n');
+    b.box(-3.58, -1.82, 5.05, 5.20, 5.50, 5.552, TINT.ashlar, 'n');
+    for (const bx of [-4.6, -2.4, -0.2]) b.box(bx - 0.11, bx + 0.11, 5.76, 5.95, 5.50, 5.55, TINT.cedar, 'nu');
+    // Projecting upper cornice & continuous 4-sided 0.90 m halachic ma'akeh parapet on the 2-story roof
+    b.box(-5.98, 1.2, 5.95, 6.12, -5.5, 5.552, TINT.ashlar, 'd', TINT.earthRoof);
+    b.face([0.74, 0.70, 0.64], [-5.98, 5.95, 5.50], [1.2, 5.95, 5.50], [1.2, 5.95, 5.552], [-5.98, 5.95, 5.552]);
+    b.room(-5.98, 1.2, 6.12, 6.14, -5.5, 5.50, TINT.ashlar, TINT.earthRoof, 0.90, 0.34);
+    // Right courtyard wing: 1-story rear room with continuous 4-sided 0.90 m parapet + dressed street wall
+    b.room(1.2, 6, 0.05, 3.05, -5.5, -0.2, TINT.plaster, TINT.earthRoof, 0.90, 0.34);
+    b.box(1.2, 2.7, 0.05, 2.28, 5.08, 5.50, TINT.ashlar, 'dw');
+    b.box(4.1, 6, 0.05, 2.28, 5.08, 5.50, TINT.ashlar, 'd');
+    b.box(2.7, 4.1, 2.02, 2.34, 5.08, 5.54, TINT.ashlar, 'ew');
+    b.box(2.74, 4.06, 0.05, 2.00, 5.20, 5.34, TINT.timber, 'dew');
+    b.box(5.64, 6, 0.05, 2.28, -0.2, 5.08, TINT.ashlar, 'dns');
+  }
+
+  return s.build();
 }
 
 /** Footprint of `mansion` in metres, and how far its base goes below its floor. */
@@ -400,8 +588,8 @@ const SMALL_HOUSE = { w: 8.4, d: 8 } as const;
 function returneesHouse(): THREE.BufferGeometry {
   const s = new Solids([2.2, 1.8]);
   s.box(-4.2, 4.2, -DEEP_FOOT, 0.05, -4, 4, TINT.rubble, 'd', TINT.packedEarth);
-  s.room(-4.2, 4.2, 0.05, 2.55, -4, -0.4, TINT.fieldstone, TINT.earthRoof, 0.7);
-  s.room(-4.2, -0.9, 0.05, 2.3, -0.4, 4, TINT.fieldstone, TINT.earthRoof, 0.7);
+  s.room(-4.2, 4.2, 0.05, 2.55, -4, -0.4, TINT.fieldstone, TINT.earthRoof, 0.90);
+  s.room(-4.2, -0.9, 0.05, 2.3, -0.4, 4, TINT.fieldstone, TINT.earthRoof, 0.90);
   s.opening('s', -0.4, 1.4, 0.05, 0.95, 1.8).opening('e', -0.9, 1.6, 0.05, 0.9, 1.75).opening('n', -4, 1.8, 1.5, 0.5, 0.55);
   s.box(-0.9, 1.1, 0.05, 1.5, 3.55, 4, TINT.rubble, 'dw').box(2.3, 4.2, 0.05, 1.5, 3.55, 4, TINT.rubble).box(3.75, 4.2, 0.05, 1.5, -0.4, 3.55, TINT.rubble, 'dns');
   return s.build();
@@ -567,16 +755,22 @@ function buildRishon({ stone, plain }: CityMaterials, site: CitySite): CityExpan
   city.scatter('rishon-makhtesh-stalls', stall(), plain, stalls, { ...mishneh, tier: 2 });
 
   // --- Four-room houses: Ir David goes down to the Kidron and to the valley, and the Mishneh fills the hill ----
+  const isRishonForeground = (lot: Lot): boolean =>
+    lot.z >= 365 && lot.z <= 565 && lot.x >= -172 && lot.x <= 40;
   const house = (name: string, info: typeof infill | typeof mishneh, out: CellSolids, share: number, quarters: readonly Quarter[]): void => {
-    const [low, upper]: [Lot[], Lot[]] = [[], []];
+    const [low, upper, fg]: [Lot[], Lot[], Lot[]] = [[], [], []];
     for (const q of quarters) {
       paveLanes(out, plot, houseRows(plot, rand, q, (lot) => {
-        (rand() < share ? upper : low).push(lot);
+        if (isRishonForeground(lot)) fg.push(lot);
+        else (rand() < share ? upper : low).push(lot);
         return true;
       }, rishonGround), q.lane - 0.9, TINT.packedEarth, 2.8);
     }
     for (const [lots, high] of [[low, false], [upper, true]] as const) {
       city.scatter(`${name}-${high ? 'upper' : 'low'}`, deepFourRoomHouse(high), stone, lots, { ...info, tier: 1 });
+    }
+    if (fg.length) {
+      city.scatter(`${name}-fg`, foregroundRishonHouse(), stone, fg, { ...info, tier: 1 });
     }
   };
   const iron = { unit: FOUR_ROOM, size: [0.78, 0.92], fall: 2.5, alley: 5, bend: 2.6 } as const;
@@ -851,21 +1045,37 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
   mansions.forEach((lots, i) => city.scatter(`sheni-upper-city-mansions-${i ? 'flat' : 'tiled'}`, mansion(i === 0), stone, lots, { source: 'upper_city_houses', layer: 'estimated', tier: 1 }));
 
   // --- Houses of every quarter ----------------------------------------------------------------------------------------
-  const houses = (name: string, info: typeof life | typeof infill, pair: THREE.BufferGeometry, quarters: readonly (Quarter & { share?: number })[], paving?: number): void => {
+  const sheniFgGeo = foregroundTownhousePair();
+  const isSheniForeground = (lot: Lot): boolean =>
+    // Tyropoeon Lower Market, East-West Market Street & Western Valley directly north of Wilson's Arch
+    lot.x >= -340 && lot.x <= -180 && lot.z >= -115 && lot.z <= 92;
+  const houses = (
+    name: string,
+    info: typeof life | typeof infill,
+    pair: THREE.BufferGeometry,
+    quarters: readonly (Quarter & { share?: number })[],
+    paving?: number,
+    splitForeground = false,
+  ): void => {
     const lots: Lot[] = [];
+    const fgLots: Lot[] = [];
     for (const q of quarters) {
       const lanes = houseRows(plot, rand, q, (lot) => {
         if (rand() > (q.share ?? 1)) return false;
-        lots.push(lot);
+        if (splitForeground && isSheniForeground(lot)) fgLots.push(lot);
+        else lots.push(lot);
         return true;
       });
       if (paving) paveLanes(streets, plot, lanes, q.lane - paving, TINT.paving);
     }
     city.scatter(name, pair, stone, lots, { ...info, tier: 1 });
+    if (fgLots.length) {
+      city.scatter(`${name}-fg`, sheniFgGeo.clone(), stone, fgLots, { ...info, tier: 1 });
+    }
   };
   const terraced = { unit: HOUSE_PAIR, size: [0.84, 1.08], fall: 3.8, alley: 2, lane: 3.7, bend: 3.6 } as const;
   houses('sheni-upper-city-houses', life, housePair('tiled'), [{ ...terraced, bend: 4, area: upper, yaw: 0.72, lane: 4 }], 0.7);
-  houses('sheni-lower-city-houses', life, housePair('court'), [
+  houses('sheni-lower-city-houses', life, sheniFgGeo.clone(), [
     { ...terraced, area: [[-142, 330], [-15.6, 330], [-15.6, 600], [-20, 640], [-28, 720], [-30, 796], [-50, 868], [-56, 800], [-100, 780], [-118, 600], [-134, 420]], yaw: PI / 2, front: -15.4 + 3.7 },
     { ...terraced, area: [[0, 330], [62, 330], [122, 334], [90, 376], [36, 420], [8, 466], [8, 540], [12, 590], [18, 640], [8, 684], [-8, 728], [-16, 720], [-8, 640], [-4, 600], [-4, 420]], yaw: PI / 2, front: -4.2 },
     { ...terraced, area: [[-204, 440], [-196, 330], [-160, 330], [-150, 420], [-136, 520], [-130, 640], [-118, 760], [-116, 800], [-118, 884], [-150, 850], [-196, 690], [-204, 520]], yaw: 1.66 },
@@ -873,7 +1083,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
   // The new quarter in the north stays strictly inside the Third Wall (no houses crossing or extending outside the wall),
   // and fills the Western Valley / Tyropoeon Street gap north of Wilson's Arch across all 3 amah standards (0.48, 0.54, 0.576 m).
   const tyropoeon = { unit: HOUSE_PAIR, size: [0.80, 1.00], fall: 4.5, alley: 2, lane: 3.4, bend: 2.2 } as const;
-  houses('sheni-northern-quarter-houses', infill, housePair('mixed'), [
+  houses('sheni-northern-quarter-houses', infill, backgroundHousePair('mixed'), [
     { ...terraced, area: [[24, -474], [108, -484], [136, -366], [122, -346], [24, -346]], yaw: -0.1 },
     { ...terraced, area: [[-24, -474], [-24, -298], [-190, -298], [-264, -330], [-334, -424]], yaw: -0.13 },
     { ...terraced, area: [[-390, -26], [-208, -26], [-208, -210], [-278, -254], [-350, -200], [-388, -116]], yaw: 1.4 },
@@ -881,7 +1091,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
     { ...tyropoeon, area: [[-392, -26], [-206, -26], [-206, 84], [-392, 84]], yaw: 1.52, share: 1.0 },
     // Western Valley Quarter west of Second Wall & north of Xystus / First Wall, strictly inside Third Wall (open suburban plots per Josephus War 5.4.2).
     { ...tyropoeon, area: [[-608, -180], [-404, -180], [-404, -38], [-488, -38], [-488, 108], [-682, 108], [-652, -45]], yaw: 0.12, lane: 4.8, share: 0.24 },
-  ]);
+  ], undefined, true);
 
   // Western Wall Colonnade Frontage Strip (x ∈ [-208, -182], z ∈ [-200, +78]): populates the Tyropoeon strip immediately
   // west of the 0.48 m Herodian Great Street while hiding synchronously at 0.54 m / 0.576 m via gate `'amah-48-strip'`.
@@ -926,7 +1136,7 @@ function buildSheni({ stone, plain }: CityMaterials, site: CitySite): LivingCity
       frontageLots.push(lot);
       return true;
     }, ground, frontageOpen);
-    city.scatter('sheni-western-wall-frontage-houses', housePair('court'), stone, frontageLots, {
+    city.scatter('sheni-western-wall-frontage-houses', sheniFgGeo, stone, frontageLots, {
       ...life,
       tier: 1,
       gate: 'amah-48-strip',
