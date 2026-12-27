@@ -205,18 +205,21 @@ const plainLibrary = () => {
 };
 const named = (name, object) => Object.assign(object, { name });
 /** The scenes of the Avodah, and a way to open one stage of them. */
-const avodah = async () => {
+const avodah = async ({ realKohanim = false } = {}) => {
   const { buildAvodahSequences } = await vite.ssrLoadModule('/src/builders/avodahSequences.ts');
   const { DEFAULT_SEQUENCE_STATE, INDIVIDUAL_KORBAN_SEQUENCE_IDS, getSequenceForEra } = await vite.ssrLoadModule('/src/data/sequences.ts');
-  const { MEIL_HEMS } = await vite.ssrLoadModule('/src/builders/kohanim.ts');
-  const kohanim = new THREE.Group();
+  const { MEIL_HEMS, buildKohanim } = await vite.ssrLoadModule('/src/builders/kohanim.ts');
+  const library = plainLibrary();
+  const skin = new Proxy({ normalFromAlbedo: plain }, { get: (own, name) => own[name] ?? (typeof name === 'string' ? plain() : undefined) });
+  // The men of the third House as the app builds them, or only as much of them as the scenes look for.
+  const cast = realKohanim ? buildKohanim(library, skin) : null;
+  const kohanim = cast?.group ?? new THREE.Group();
   const gadol = named('gadol', new THREE.Group());
   const hems = Object.fromEntries(Object.entries(MEIL_HEMS).map(([key, name]) => [key, named(name, new THREE.Group())]));
   hems.rashi_36.visible = false;
   gadol.add(named('body', new THREE.Group()).add(...Object.values(hems)));
-  kohanim.add(gadol);
-  const skin = new Proxy({ normalFromAlbedo: plain }, { get: (own, name) => own[name] ?? (typeof name === 'string' ? plain() : undefined) });
-  const scenes = buildAvodahSequences(plainLibrary(), skin, { kohanim });
+  if (!cast) kohanim.add(gadol);
+  const scenes = buildAvodahSequences(library, skin, { kohanim });
   const root = new THREE.Group().add(scenes.group, scenes.eraGroup);
   const sequences = [...INDIVIDUAL_KORBAN_SEQUENCE_IDS, 'yom_kippur', 'tamid'];
   const open = (id, era, realism = 'realistic') => {
@@ -228,7 +231,7 @@ const avodah = async () => {
     throw new Error(`no stage ${id}`);
   };
   const stagesOf = (era) => INDIVIDUAL_KORBAN_SEQUENCE_IDS.flatMap((id) => getSequenceForEra(id, era).stages.map((s) => s.id));
-  return { scenes, root, open, hems, stagesOf };
+  return { scenes, root, open, hems, stagesOf, cast, kohanim };
 };
 const isShown = (object) => { for (let o = object; o; o = o.parent) if (!o.visible) return false; return true; };
 /** The sculpts in view. */
@@ -243,6 +246,109 @@ const settled = async (root) => {
     before = now;
   }
   return shownSculpts(root);
+};
+
+// ---------------------------------------------------------------------------
+// The ground, from the triangles that are drawn: the altar, its Kevesh and the court of every House, built by their own builders
+// ---------------------------------------------------------------------------
+
+const PLACES = [['mishkan'], ['givon'], ['shiloh'], ['bayis_rishon'], ['bayis_sheni_ezra'], ['bayis_sheni'], ['bayis_shlishi', 'south'], ['bayis_shlishi', 'east']];
+/** Height of the highest solid face at a place of the world that is not above `below`, in metres. Not a number where nothing is drawn. */
+const topFaces = (root, box) => {
+  const CELL = 0.24;
+  const cells = new Map();
+  const v = [0, 1, 2].map(() => new THREE.Vector3());
+  const [m, own] = [new THREE.Matrix4(), new THREE.Matrix4()];
+  root.updateMatrixWorld(true);
+  root.traverseVisible((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || [o.material].flat()[0].transparent || /kohen|person|shadow|smoke|flame|glow/i.test(o.name)) return;
+    const { index, drawRange, attributes: { position } } = o.geometry;
+    if (!position) return;
+    const end = Math.min((index ?? position).count, drawRange.start + drawRange.count);
+    for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
+      m.copy(o.matrixWorld);
+      if (o.isInstancedMesh) { o.getMatrixAt(k, own); m.multiply(own); }
+      for (let i = drawRange.start; i + 2 < end; i += 3) {
+        for (let c = 0; c < 3; c++) v[c].fromBufferAttribute(position, index ? index.getX(i + c) : i + c).applyMatrix4(m);
+        const [x0, x1] = [Math.min(v[0].x, v[1].x, v[2].x), Math.max(v[0].x, v[1].x, v[2].x)];
+        const [z0, z1] = [Math.min(v[0].z, v[1].z, v[2].z), Math.max(v[0].z, v[1].z, v[2].z)];
+        if (x1 < box.min.x || x0 > box.max.x || z1 < box.min.z || z0 > box.max.z) continue;
+        // A face that stands upright carries nobody.
+        if (Math.abs((v[1].z - v[0].z) * (v[2].x - v[0].x) - (v[1].x - v[0].x) * (v[2].z - v[0].z)) < 1e-9) continue;
+        const face = v.flatMap((p) => p.toArray());
+        for (let a = Math.floor(Math.max(x0, box.min.x) / CELL); a <= Math.floor(Math.min(x1, box.max.x) / CELL); a++) {
+          for (let b = Math.floor(Math.max(z0, box.min.z) / CELL); b <= Math.floor(Math.min(z1, box.max.z) / CELL); b++) {
+            const key = a * 100003 + b;
+            if (!cells.has(key)) cells.set(key, []);
+            cells.get(key).push(face);
+          }
+        }
+      }
+    }
+  });
+  return (x, z, below) => {
+    let best = NaN;
+    for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []) {
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+      const w = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+      if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+      const y = u * ay + w * by + (1 - u - w) * cy;
+      if (y < below && !(y <= best)) best = y;
+    }
+    return best;
+  };
+};
+let grounds;
+/** The drawn ground about the altar in one House, and with one reading of the side of its Kevesh. */
+const templeGround = async (wantedEra, wantedSide = 'south') => {
+  grounds ??= (async () => {
+    const load = (file) => vite.ssrLoadModule(`/src/${file}.ts`);
+    const { AMAH } = await load('data/dimensions');
+    const { DEFAULT_SHITTAH } = await load('data/shittos');
+    const { ERA_LAYOUT } = await load('data/eras');
+    const { createMaterialLibrary } = await load('materials/textures');
+    const { buildLentArchitecture, buildTempleArchitecture } = await load('builders/templeArchitecture');
+    const { buildSacredVessels } = await load('builders/sacredVessels');
+    const { buildTempleEras } = await load('builders/templeEras');
+    const { buildShittahVisuals } = await load('builders/shittahVisuals');
+    const { MEIL_HEMS } = await load('builders/kohanim');
+    const materials = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
+    const lent = buildLentArchitecture(materials);
+    const vessels = buildSacredVessels(materials);
+    const eras = buildTempleEras(materials, [lent.group, vessels.group], { persistentGeometryCache: false });
+    eras.applyShittah(DEFAULT_SHITTAH);
+    const boxAt = (ax) => new THREE.Box3(new THREE.Vector3(ax - 62, 0, -52).multiplyScalar(AMAH), new THREE.Vector3(ax + 100, 0, 56).multiplyScalar(AMAH));
+    const all = {};
+    for (const [era] of PLACES.filter(([era]) => era !== 'bayis_shlishi')) {
+      eras.setEra(era);
+      all[`${era}/south`] = topFaces(eras.group, boxAt((ERA_LAYOUT[era === 'bayis_sheni_ezra' ? 'bayis_sheni' : era].altar ?? ERA_LAYOUT.mishkan.altar)[0]));
+    }
+    // The readings of the third House also dress its Kohanim, who are not here: an empty group stands in for each of them.
+    const people = new THREE.Group();
+    const standIn = (name) => people.add(named(name, new THREE.Group()));
+    Object.values(MEIL_HEMS).forEach(standIn);
+    const withPeople = (run) => {
+      for (let n = 0; n < 60; n++) try { return run(); } catch (err) {
+        const name = /^No figure is named "(.+)"$/.exec(err?.message)?.[1];
+        if (!name) throw err;
+        standIn(name);
+      }
+      throw new Error('too many figures are missing');
+    };
+    const third = buildTempleArchitecture(materials);
+    const own = buildSacredVessels(materials);
+    const variants = withPeople(() => buildShittahVisuals(materials, { architecture: third.group, vessels: own.group, kohanim: people }));
+    const whole = new THREE.Group().add(third.group, own.group, variants.group);
+    for (const side of ['south', 'east']) {
+      withPeople(() => variants.apply({ ...DEFAULT_SHITTAH, keveshDirection: side }));
+      all[`bayis_shlishi/${side}`] = topFaces(whole, boxAt(0));
+    }
+    return all;
+  })();
+  const ground = (await grounds)[`${wantedEra}/${wantedSide}`];
+  assert.ok(ground, `no ground for ${wantedEra}/${wantedSide}`);
+  return ground;
 };
 
 // ---------------------------------------------------------------------------
@@ -1237,6 +1343,8 @@ await check('scenes: low and medium keep the simple people; on high each Kohen, 
   const { scenes, root, open, stagesOf } = await avodah();
   const seen = {};
   let [stages, fastest] = [0, 0];
+  /** Metres in a second: a calm walk. */
+  const CALM = 1.25;
   const own = new THREE.Vector3();
   for (const quality of ['low', 'medium']) {
     scenes.setQuality(quality);
@@ -1246,7 +1354,9 @@ await check('scenes: low and medium keep the simple people; on high each Kohen, 
     assert.ok(sculptsIn(root).length === 0 && !network.asked.slice(before).some((p) => p.includes('/hero_')), `${quality} asks for people`);
   }
   scenes.setQuality('high');
-  for (const [e, era] of ERAS.entries()) for (const id of [...stagesOf(era), ...SERVICE]) {
+  // The clock of the app never goes back.
+  let clock = 3;
+  for (const era of ERAS) for (const id of [...stagesOf(era), ...SERVICE]) {
     const where = `${era}/${id}`;
     open(id, era);
     const people = await settled(root);
@@ -1272,7 +1382,8 @@ await check('scenes: low and medium keep the simple people; on high each Kohen, 
     root.traverseVisible((o) => { if (o.name === 'kohen') assert.equal(sculptsIn(o).length, 1, `${where}: a Kohen stays simple`); });
     // All stand or walk upright on their own feet, and none of them runs. Nobody sits or lies in the Azarah.
     const was = new Map();
-    const from = 1 + e * 5.3;
+    const from = clock += 0.1;
+    clock += 6;
     for (let f = 0; f < 60; f++) {
       scenes.update(from + f / 10);
       root.updateMatrixWorld(true);
@@ -1286,9 +1397,8 @@ await check('scenes: low and medium keep the simple people; on high each Kohen, 
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sculpt.getWorldQuaternion(new THREE.Quaternion()));
         assert.ok(up.y > 0.9999, `${where}: a sculpt leans with its root`);
         const before = was.get(sculpt);
-        // From one horn to the next the Kohen of the Chatas is quicker: the stage shows all four in 14 seconds.
-        if (before && id !== 'chatas_2_karnos') { const v = Math.hypot(own.x - before.x, own.z - before.z) / 0.1; if (v < 40) fastest = Math.max(fastest, v); assert.ok(v < 1.45 || v > 40, `${where}, ${from + f / 10} s: ${sculpt.name} goes ${v.toFixed(2)} m/s`); }
-        was.set(sculpt, own.clone());
+        if (before && isShown(sculpt)) { const v = Math.hypot(own.x - before.x, own.z - before.z) / 0.1; fastest = Math.max(fastest, v); assert.ok(v <= CALM, `${where}, ${from + f / 10} s: ${sculpt.name} goes ${v.toFixed(2)} m/s`); }
+        if (isShown(sculpt)) was.set(sculpt, own.clone()); else was.delete(sculpt);
       }
     }
   }
@@ -1299,68 +1409,163 @@ await check('scenes: low and medium keep the simple people; on high each Kohen, 
   return `${stages} stages: ${Object.entries(seen).map(([asset, ids]) => `${asset.slice(5, -7)} in ${ids.size}`).join(', ')}; nobody goes faster than ${fastest.toFixed(2)} m/s`;
 });
 
-await check('scenes: bare soles on the floor and on the slope of the Kevesh, neither in the stone nor above it', async () => {
+await check('scenes: who walks in a rite walks calmly on his whole round, and nobody who is in view jumps to another place, also when the round begins again', async () => {
   const { scenes, root, open } = await avodah();
   scenes.setQuality('high');
-  const worst = { floor: [0, 0], slope: [0, 0] };
-  let slopes = 0;
-  const p = new THREE.Vector3();
-  for (const [era, id] of [['bayis_sheni', 'olah_1_semichah'], ['bayis_sheni', 'olah_4_haktarah'], ['mishkan', 'olah_4_haktarah'], ['bayis_shlishi', 'olah_4_haktarah'], ['bayis_rishon', 'olah_3_hefsheit'], ['bayis_sheni', 'olas_haof_1_melikah'], ['bayis_sheni', 'daily_night_watch']]) {
+  const own = new THREE.Vector3();
+  const notes = {};
+  for (const id of ['chatas_2_karnos', 'olah_4_haktarah']) for (const [era, side = 'south'] of PLACES) {
+    scenes.setKeveshDirection(side);
     open(id, era);
+    scenes.update(1);
     const people = await settled(root);
-    // The way of each root over a whole round is the ground on which he goes: those who walk up and down the Kevesh go straight along Z.
-    const ways = new Map(people.map((o) => [o, new Map()]));
-    for (let t = 0; t < 70; t += 0.1) {
+    const seen = new Map(people.map((one) => [one, { was: null, way: 0, fastest: 0, hidden: 0, longest: 0 }]));
+    // The round of the four corners takes about a minute, and that of the carriers about a minute and a half. A frame of the first is 1/20 s.
+    const [until, step] = id === 'chatas_2_karnos' ? [70, 1 / 20] : [100, 1 / 10];
+    for (let t = 1; t < until; t += step) {
       scenes.update(t);
       root.updateMatrixWorld(true);
-      for (const o of people) { p.setFromMatrixPosition(o.matrixWorld); ways.get(o).set(Math.round(p.z * 50), [p.z, p.y]); }
-    }
-    const feet = people.map((sculpt) => {
-      const mesh = skinsOf(sculpt).find((m) => partOf(m) === 'skin');
-      const way = [...ways.get(sculpt).values()].sort((a, b) => a[0] - b[0]);
-      const high = way.map(([, y]) => y);
-      const climbs = Math.max(...high) - Math.min(...high) > 0.3;
-      if (climbs) slopes++;
-      return { sculpt, mesh, climbs, way, own: boneNamesOf(mesh).flatMap((n, i) => (/^foot/.test(n) ? [i] : [])) };
-    });
-    const heightOn = (way, z) => {
-      const k = way.findIndex(([w]) => w >= z);
-      if (k <= 0 || way[k][0] - way[k - 1][0] > 0.15) return null;
-      const [[z0, y0], [z1, y1]] = [way[k - 1], way[k]];
-      return y0 + ((y1 - y0) * (z - z0)) / (z1 - z0);
-    };
-    for (const one of feet) {
-      if (one.climbs) { one.groundAt = (z) => heightOn(one.way, z); continue; }
-      // One who stands still may stand on the slope on which others walk.
-      const [[z0, y0]] = one.way;
-      const slope = feet.find((o) => o.climbs && Math.abs((heightOn(o.way, z0) ?? Infinity) - y0) < 0.05);
-      one.onSlope = Boolean(slope);
-      const off = slope ? y0 - heightOn(slope.way, z0) : 0;
-      one.groundAt = slope ? (z) => { const h = heightOn(slope.way, z); return h === null ? null : h + off; } : () => y0;
-    }
-    for (let f = 0; f < 480; f++) {
-      scenes.update(4 + f / 30);
-      if (f % 12) continue;
-      root.updateMatrixWorld(true);
-      for (const { sculpt, mesh, climbs, onSlope, groundAt, own } of feet) {
-        mesh.skeleton.update();
-        let low = Infinity;
-        for (const i of own) {
-          mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
-          const ground = groundAt(p.z);
-          low = ground === null ? NaN : Math.min(low, p.y - ground);
+      for (const [one, log] of seen) {
+        if (!isShown(one)) { log.was = null; log.hidden += step; log.longest = Math.max(log.longest, log.hidden); continue; }
+        log.hidden = 0;
+        own.setFromMatrixPosition(one.matrixWorld);
+        if (log.was) {
+          const v = Math.hypot(own.x - log.was.x, own.z - log.was.z) / step;
+          assert.ok(v <= 1.25, `${era}/${side}/${id}, ${t.toFixed(2)} s: ${one.parent.name} goes ${v.toFixed(2)} m/s`);
+          log.fastest = Math.max(log.fastest, v);
+          log.way += v * step;
         }
-        // Beyond the ends of his way nobody knows the ground.
-        if (Number.isNaN(low)) continue;
-        const most = worst[climbs || onSlope ? 'slope' : 'floor'];
-        most[0] = Math.max(most[0], -low); most[1] = Math.max(most[1], low);
-        assert.ok(low < 0.008 && low > -0.008, `${era}/${id}, ${(4 + f / 30).toFixed(1)} s: the lowest sole of ${sculpt.parent.name} is ${mm(low)} mm from the ${climbs || onSlope ? 'slope' : 'floor'}`);
+        (log.was ??= new THREE.Vector3()).copy(own);
       }
     }
+    const walkers = [...seen.values()].filter((log) => log.way > 1);
+    assert.ok(walkers.length >= 1, `${era}/${side}/${id}: nobody walks`);
+    if (id === 'chatas_2_karnos') {
+      // He goes round the altar, and is out of view for no longer than a cut in a film.
+      assert.ok(walkers.length === 1 && walkers[0].longest < 0.4, `${era}/${side}/${id}: he is out of view for ${walkers[0].longest.toFixed(2)} s`);
+    }
+    const note = (notes[id] ??= { fastest: 0, way: Infinity });
+    note.fastest = Math.max(note.fastest, ...walkers.map((log) => log.fastest));
+    note.way = Math.min(note.way, ...walkers.map((log) => log.way));
   }
   scenes.dispose();
-  assert.ok(slopes >= 4, `only ${slopes} people climb`);
-  return Object.entries(worst).map(([where, [deep, high]]) => `on the ${where} at most ${mm(deep)} mm in it and ${mm(high)} mm above it`).join(', ');
+  return Object.entries(notes).map(([id, { fastest, way }]) => `${id}: at most ${fastest.toFixed(2)} m/s over at least ${way.toFixed(1)} m`).join('; ');
+});
+
+await check('scenes: the ground by which the Kohanim walk is the ground that is drawn: the court, the whole Kevesh and the top of the altar', async () => {
+  const { korbanGround } = await vite.ssrLoadModule('/src/builders/korbanosStage.ts');
+  const { AMAH } = await vite.ssrLoadModule('/src/data/dimensions.ts');
+  const { ERA_LAYOUT } = await vite.ssrLoadModule('/src/data/eras.ts');
+  const notes = [];
+  for (const [era, side = 'south'] of PLACES) {
+    const drawn = await templeGround(era, side);
+    const said = korbanGround(era, side === 'east');
+    const tent = /mishkan|givon|shiloh/.test(era);
+    const ax = (era === 'bayis_shlishi' ? [0] : ERA_LAYOUT[era === 'bayis_sheni_ezra' ? 'bayis_sheni' : era].altar ?? ERA_LAYOUT.mishkan.altar)[0];
+    let [worst, places] = [0, 0];
+    // In the frame of a southern Kevesh: from a little beyond its foot up to the place where the carriers turn round, over the width on which they walk.
+    const [foot, last, half] = tent ? [12, 2.7, 1.25] : era === 'bayis_rishon' ? [45, 8, 4.8] : [48, side === 'east' ? 13 : 12.2, 5.6];
+    for (let along = foot; along >= last; along -= 0.11) for (let across = -half; across <= half; across += half / 9.5) {
+      const [x, z] = side === 'east' ? [ax + along, -across] : [ax + across, along];
+      // The channel of the stream runs out from the foot of the eastern Kevesh, 2.6 to 3.7 amos south of its middle. Nobody goes there.
+      if (side === 'east' && along > 46.3 && z > 2.5 && z < 3.75) continue;
+      const top = era === 'mishkan' || era === 'givon' || era === 'shiloh' ? 3.3 : era === 'bayis_rishon' ? 9.3 : /sheni/.test(era) ? 24.846 : 13;
+      const h = drawn(x * AMAH, z * AMAH, top * AMAH);
+      // Between the head of the Kevesh and the altar lies a hair of air, over which every foot goes.
+      if (!tent && along > (era === 'bayis_rishon' ? 12 : 14.33) && along < (era === 'bayis_rishon' ? 12.05 : 14.38)) continue;
+      const off = said(x * AMAH, z * AMAH) - h;
+      places++;
+      assert.ok(Math.abs(off) < 0.003, `${era}/${side}: at ${along.toFixed(2)} along and ${across.toFixed(2)} across the Kevesh the ground is said to be ${mm(off)} mm off`);
+      worst = Math.max(worst, Math.abs(off));
+    }
+    notes.push(`${era === 'bayis_shlishi' ? `${era} ${side}` : era} ${mm(worst)} mm (${places})`);
+  }
+  return notes.join(', ');
+});
+
+/** Each foot of a sculpt: the vertices that hang on it. */
+const solesOf = (sculpt) => {
+  const mesh = skinsOf(sculpt).find((m) => partOf(m) === 'skin');
+  const names = boneNamesOf(mesh);
+  const own = SIDES.map((side) => names.flatMap((n, i) => (n === `foot${side}` ? [i] : [])));
+  assert.ok(own.every((ids) => ids.length > 12), 'a foot without vertices');
+  const bones = bonesOf(sculpt);
+  return { sculpt, mesh, own, ankles: SIDES.map((side) => bones[`foot${side}`]) };
+};
+/**
+ * How far the lowest point of each foot is above the drawn ground, in metres. Every point must have ground under it. The Kevesh ends a hair before
+ * the altar, and the Sovev is a ledge of 5/6 amah: a sole may reach 3 cm over an edge, and there the stone beside that point counts for it. When he
+ * walks round a corner of the ledge his toes may be farther out for a moment (`outside`: the greatest share of the points of a foot, most of which
+ * are on the toes), but his heel and his ankle are over the stone.
+ */
+const solesAbove = ({ sculpt, mesh, own, ankles }, ground, where, outside = 0) => {
+  const p = new THREE.Vector3();
+  mesh.skeleton.update();
+  const root = sculpt.matrixWorld.elements[13];
+  return own.map((ids, side) => {
+    let [low, off] = [Infinity, 0];
+    p.setFromMatrixPosition(ankles[side].matrixWorld);
+    assert.ok(ground(p.x, p.z, root + 0.34) > root - 0.4 || outside === 0, `${where}: an ankle is not over the stone`);
+    for (const i of ids) {
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      let h = ground(p.x, p.z, root + 0.34);
+      // The nearest stone beside it, and the higher one of two that are equally near.
+      for (let d = 0.005; !(h > root - 0.4 && h < Infinity) && d < 0.031; d += 0.005) h = Math.max(...[[d, 0], [-d, 0], [0, d], [0, -d]].map(([dx, dz]) => ground(p.x + dx, p.z + dz, root + 0.34)).filter((y) => y > root - 0.4));
+      if (!(h > root - 0.4 && h < Infinity)) { off++; assert.ok(off <= outside * ids.length, `${where}: nothing is drawn under ${off} points of a foot, at (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`); continue; }
+      low = Math.min(low, p.y - h);
+    }
+    return low;
+  });
+};
+
+await check('scenes: bare soles on the drawn floor, on the drawn Kevesh and over its foot and its head, in every rite of every House and also on the eastern Kevesh', async () => {
+  const { scenes, root, open, stagesOf } = await avodah();
+  const notes = [];
+  for (const quality of ['high', 'ultra']) {
+    scenes.setQuality(quality);
+    let [deep, high, samples, climbers] = [0, 0, 0, 0];
+    let which = '';
+    for (const [era, side = 'south'] of PLACES) {
+      const ground = await templeGround(era, side);
+      scenes.setKeveshDirection(side);
+      for (const id of [...stagesOf(era), ...(era === 'bayis_shlishi' ? [] : ['daily_night_watch'])]) {
+        open(id, era);
+        scenes.update(2);
+        const people = (await settled(root)).map(solesOf);
+        assert.ok(people.length > 0 || /oath|pnimis|devir/.test(id), `${era}/${side}/${id}: nobody stands there`);
+        const climbs = new Map(people.map((one) => [one, [Infinity, -Infinity]]));
+        // The carriers need the longest time for one round, about a minute and a half. The frames between two samples keep the feet in step.
+        const [until, every] = id === 'olah_4_haktarah' ? [96, 11] : id === 'chatas_2_karnos' ? [60, 13] : [2, 19];
+        for (let f = 0; f < until * 30; f++) {
+          scenes.update(2 + f / 30);
+          if (f % every) continue;
+          root.updateMatrixWorld(true);
+          for (const one of people) {
+            if (!isShown(one.sculpt)) continue;
+            const y = one.sculpt.matrixWorld.elements[13];
+            const range = climbs.get(one);
+            range[0] = Math.min(range[0], y); range[1] = Math.max(range[1], y);
+            const where = `${era}/${side}/${id}, ${quality}, ${(2 + f / 30).toFixed(2)} s, ${one.sculpt.parent.name} at (${[12, 13, 14].map((i) => one.sculpt.matrixWorld.elements[i].toFixed(2)).join(', ')})`;
+            // The lower of his two feet carries him.
+            const low = Math.min(...solesAbove(one, ground, where, id === 'chatas_2_karnos' ? 0.5 : 0));
+            if (-low > deep) { deep = -low; which = where; }
+            high = Math.max(high, low);
+            samples++;
+            assert.ok(low > -0.003, `${where}: a foot is ${mm(-low)} mm in the ground`);
+            assert.ok(low < 0.004, `${where}: the foot that carries him is ${mm(low)} mm above the ground`);
+          }
+        }
+        if (id === 'olah_4_haktarah') {
+          const up = [...climbs.values()].filter(([a, b]) => b - a > (/mishkan|givon|shiloh/.test(era) ? 0.9 : 3.5)).length;
+          assert.ok(up >= 2, `${era}/${side}: only ${up} people go up the Kevesh to its head`);
+          climbers += up;
+        }
+      }
+    }
+    notes.push(`${quality}: ${samples} looks at ${climbers} climbers and all who stand, at most ${mm(deep)} mm in the ground${deep > 0.0005 ? ` (${which})` : ''} and ${mm(high)} mm above it`);
+  }
+  scenes.dispose();
+  return notes.join('; ');
 });
 
 await check('scenes: Menachos 93a, Semichah: both palms of the owner press on the head of the beast, and do not go through it', async () => {
@@ -1494,6 +1699,83 @@ await check('scenes: Vayikra 16:4: the sculpt of the Kohen Gadol is only in the 
   await ready(() => gadols().length === 1);
   for (const id of ['white_linen', 'first_viduy', 'goat_lottery', 'inner_ketores', 'azazel']) { open(id, 'bayis_sheni'); scenes.update(4); await settled(root); assert.equal(gadols().length, 0, `${id}: gold in the service of the day`); }
   scenes.dispose();
+});
+
+/**
+ * Every choice about the eight golden garments: the reading that the sculpt has, the other one, and how the simple figure shows that other one.
+ * `parts`: the names of what is there and of what is not. `dye`: a colour of a cloth that all figures share.
+ */
+const GOLDEN_CHOICES = {
+  meilBells: ['rambam_72', 'rashi_36', { parts: ['meil_hem_rashi_36', 'meil_hem_rambam_72'] }],
+  meilBellsPlacement: ['between_pomegranates', 'inside_pomegranates', { parts: ['Paamonim inside', 'Paamonim'] }],
+  meilCut: ['rambam_split', 'raavad_unsplit', { parts: ['meil_cut_raavad_unsplit', 'meil_cut_rambam_split'] }],
+  tzitzLines: ['two_lines', 'one_line', {}],
+  tzitzCords: ['three_cords', 'two_cords', { parts: [null, 'Tzitz crown cord'] }],
+  ephodSilhouette: ['rashi_apron', 'rambam_back_vest', { parts: ['Ephod back vest', null] }],
+  choshenPouchCutaway: ['closed_breastplate', 'urim_parchment_peek', { parts: ['Choshen Urim parchment', null] }],
+  choshenUrimMode: ['rambam_yah_bulging', 'rashi_yeshurun_glow', { dye: ['choshen', 'emissive', 0xffe29a] }],
+  choshenTribeOrder: ['rambam_birth_order', 'midrash_leah_first', {}],
+  argamanHue: ['rambam_crimson', 'raavad_purple', {}],
+  techeilesHue: ['murex_sky', 'radzyn_indigo', { dye: ['meil', 'color', 0x142654] }],
+};
+
+await check('scenes: for each reading of the golden garments that the sculpt has not, the simple figure stays and shows it, however the choice arrives', async () => {
+  const { SHITTAH_CONTROLS } = await vite.ssrLoadModule('/src/data/shittos.ts');
+  const { DEFAULT_SHITTAH } = await vite.ssrLoadModule('/src/data/shittahDefaults.ts');
+  for (const [key, [own, other]] of Object.entries(GOLDEN_CHOICES)) {
+    assert.deepEqual([...SHITTAH_CONTROLS.find((c) => c.key === key).values].sort(), [own, other].sort(), `${key}: there is a reading that this check does not know`);
+    assert.equal(DEFAULT_SHITTAH[key], own, `${key}: the sculpt does not show the reading that is chosen at first`);
+  }
+  const tried = [];
+  for (const era of ['bayis_shlishi', 'bayis_sheni', 'mishkan']) for (const way of ['told', 'seen', 'told before']) {
+    const { scenes, root, open, cast, kohanim } = await avodah({ realKohanim: way === 'seen' });
+    const { MEIL_HEMS } = await vite.ssrLoadModule('/src/builders/kohanim.ts');
+    scenes.setQuality('high');
+    const gadols = () => shownSculpts(root).filter((o) => o.name.includes(GADOL));
+    // The app switches the hem on the main figure by name (shittahVisuals.ts), and the other garments through the Kohanim. The scenes can be told too.
+    const choose = (options) => {
+      if (way !== 'seen') return scenes.setGarmentShittah(options);
+      for (const [key, name] of Object.entries(MEIL_HEMS)) if (options.meilBells) kohanim.traverse((o) => { if (o.name === name) o.visible = key === options.meilBells; });
+      cast.setGarmentShittah(options);
+    };
+    const first = Object.fromEntries(Object.entries(GOLDEN_CHOICES).map(([key, [own]]) => [key, own]));
+    let t = 1;
+    if (way === 'told before') choose({ ...first, meilCut: 'raavad_unsplit', techeilesHue: 'radzyn_indigo' });
+    open('oath_of_kohen_gadol', era);
+    if (way === 'told before') {
+      scenes.update(t += 1);
+      await settled(root);
+      assert.equal(gadols().length, 0, `${era}: the sculpt hides a reading that was chosen before the stage was opened`);
+      choose(first);
+    }
+    scenes.update(t += 1);
+    await ready(() => gadols().length === 1);
+    const simple = gadols()[0].parent;
+    const partsOf = (name) => { const out = []; simple.traverse((o) => { if (o.name === name) out.push(o); }); return out; };
+    const clothOf = (name) => { let found; simple.traverse((o) => { if (o.material?.name === name) found = o.material; }); return found; };
+    for (const [key, [own, other, { parts, dye }]] of Object.entries(GOLDEN_CHOICES)) {
+      // The Kohanim know nothing of the order of the tribes, so of that the scenes must be told.
+      if (way === 'seen' && key === 'choshenTribeOrder') continue;
+      const where = `${era}, ${way}: ${key}`;
+      choose({ ...first, [key]: other });
+      scenes.update(t += 1);
+      await settled(root);
+      assert.ok(gadols().length === 0 && simple.children.some((o) => o.visible), `${where}: the sculpt hides the reading ${other}`);
+      if (parts) {
+        const [there, gone] = parts;
+        if (there) assert.ok(partsOf(there).length > 0 && partsOf(there).every((o) => o.visible), `${where}: the simple figure has no ${there}`);
+        if (gone) assert.ok(partsOf(gone).length > 0 && partsOf(gone).every((o) => !o.visible), `${where}: the simple figure still has ${gone}`);
+      }
+      if (dye) assert.equal(clothOf(dye[0])[dye[1]].getHex(), dye[2], `${where}: the cloth is not dyed`);
+      choose(first);
+      scenes.update(t += 1);
+      await ready(() => gadols().length === 1);
+      assert.ok(simple.children.every((o) => o === gadols()[0] || !o.visible), `${where}: two Kohanim Gedolim stand in one place`);
+      tried.push(where);
+    }
+    scenes.dispose();
+  }
+  return `${Object.keys(GOLDEN_CHOICES).length} choices, ${tried.length} times there and back`;
 });
 
 await check('scenes: the shadow map follows a person who comes or goes late: once for the change, and then every fourth frame at most', async () => {

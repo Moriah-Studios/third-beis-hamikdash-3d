@@ -17,8 +17,8 @@
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { AMAH, BEIS_HAMITBACHAYIM, KEVESH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION, rampY } from '../data/dimensions'
-import { ERA_LAYOUT, type TempleEraId } from '../data/eras'
+import { AMAH, BEIS_HAMITBACHAYIM, KEVESH, MIZBEACH_HAOLAH, MIZBEACH_HAZAHAV, PARTITION } from '../data/dimensions'
+import { EARLY_RAMP, ERA_LAYOUT, type TempleEraId } from '../data/eras'
 import { isKorbanStageKind, KORBAN_EAST_AMOS, type KorbanStageKind } from '../data/korbanos'
 import { getEraKohenGadolSpotAmos, getEraRitePlaceAmos, getSequenceForEra, isKorbanSequenceId, type AvodahRealismMode, type SequenceSceneState } from '../data/sequences'
 import type { MaterialLibrary } from '../materials/textures'
@@ -78,6 +78,8 @@ export interface KorbanosStage {
   /** Show what `state` calls for in `era` in the chosen view: a rite of Seder HaKorbanos, or the realistic blood of the Tamid and of Yom Kippur. */
   apply: (state: SequenceSceneState, era: TempleEraId, realism: AvodahRealismMode) => void
   update: (elapsedSeconds: number) => void
+  /** Where the Kevesh of the third House lies (Middos 3:3; Yechezkel 43:17). It takes effect with the next `apply`. */
+  setKeveshDirection: (dir: 'south' | 'east') => void
   dispose: () => void
   /** For tests: the features that are shown now, with their mode. */
   shown: () => readonly { id: KorbanosFeatureId; mode: 'stage' | 'overlay' }[]
@@ -96,7 +98,7 @@ interface Site {
   era: TempleEraId
   /** The stone altar of the Second and Third Houses, with the red line, the Yesod and the Sovev. */
   stone: boolean
-  /** Centre and floor of the altar. */
+  /** Centre of the altar, and the floor of the court about it, on which everyone stands. */
   ax: number
   base: number
   /** The wall that the lower blood strikes, and the wall of the top. */
@@ -112,7 +114,13 @@ interface Site {
   hornC: number
   hornR: number
   hornH: number
-  ramp: { x: number; zFoot: number; zHead: number; yFoot: number; yHead: number; halfW: number }
+  /**
+   * The Kevesh as it is built, in a frame of its own in which it lies on the south: `z` falls from its foot to its head. By the plain sense of
+   * Yechezkel 43:17 it is `east`, and then the same slope, a little narrower, is turned by a quarter about the middle of the altar.
+   */
+  ramp: { zFoot: number; zHead: number; yFoot: number; yHead: number; halfW: number; east: boolean }
+  /** Height of the top of the altar, `d` amos from its middle toward the nearest side. */
+  deck: (d: number) => number
   pyre: P3
   pyreR: number
   rings: readonly P3[] | null
@@ -139,39 +147,78 @@ interface Site {
 
 /**
  * Where the Kohen stands at a horn: on the Sovev of the stone altars (in the first House it is the ledge between 12 and 13 amos from the
- * middle), and on the ground beside the little altar of the tent, whose fire fills its top.
+ * middle), and on the ground beside the little altar of the tent, whose fire fills its top, clear of the Karkov that stands out an amah there.
  */
 const walkAt = (s: Site, c: Corner, out = 0): P3 => {
   const [sx, sz] = SIGN[c]
   if (s.era === 'bayis_rishon') return [s.ax + sx * (s.upperHalf + 0.5 + out), s.sovevY as number, sz * (s.upperHalf + 0.5 + out)]
   if (s.stone) return [s.ax + sx * (14.72 + out), s.sovevY as number, sz * (14.72 + out)]
-  return [s.ax + sx * (s.half + 1.0 + out), s.base, sz * (s.half + 1.0 + out)]
+  return [s.ax + sx * (s.half + 1.55 + out), s.base, sz * (s.half + 1.55 + out)]
 }
-const rampAt = (s: Site, f: number, across = 0): P3 => {
+/** A place on the Kevesh, `across` its width and `along` it, as [x, z] of the world, and the other way round. */
+const offRamp = (s: Site, across: number, along: number): readonly [number, number] => (s.ramp.east ? [s.ax + along, -across] : [s.ax + across, along])
+const ontoRamp = (s: Site, x: number, z: number): readonly [number, number] => (s.ramp.east ? [-z, x - s.ax] : [x - s.ax, z])
+
+/**
+ * The bank of earth on the south of the altar of the Mishkan, a little uneven, by the rows and columns in which `bronzeAltar` of
+ * `templeEras.ts` lays it. The test of the rigged people compares it with the drawn triangles.
+ */
+function earthBank(ax: number, across: number, along: number): number {
+  const { wall, foot, short: { half, run, top } } = EARLY_RAMP
+  const height = (row: number, column: number): number => {
+    const x = ax + (column / 12 - 1) * (half / 0.62), z = wall + (row / 40) * run
+    const fill = lerp(top, foot, row / 40)
+    return Math.max(0.03, fill + 0.25 * (0.035 * Math.sin(x * 5.1 + z * 2.3) + 0.03 * Math.sin(z * 4.7 - x * 3.1)) * Math.min(1, fill))
+  }
+  const row = clamp(((along - wall) / run) * 40, 0, 39.999), column = clamp((across * 0.62) / half * 12 + 12, 0, 23.999)
+  const [i, j] = [Math.floor(row), Math.floor(column)]
+  return lerp(lerp(height(i, j), height(i, j + 1), column - j), lerp(height(i + 1, j), height(i + 1, j + 1), column - j), row - i)
+}
+
+/** Height of the ground under a place of the world, all in amos: the top of the altar, the Kevesh, or the floor of the court. */
+function groundAt(s: Site, x: number, z: number): number {
   const { ramp: r } = s
-  const z = lerp(r.zFoot, r.zHead, f)
-  // `rampY` is the slope of the Kevesh of the later Houses (Middos 3:3). The ramp of Shlomo's altar and of the tent is a slope of its own.
-  const y = s.holes ? s.base + (rampY(z) - 4) : lerp(r.yFoot, r.yHead, f)
-  return [r.x + across, y, z]
+  const [across, along] = ontoRamp(s, x, z)
+  const onRamp = Math.abs(across) <= r.halfW && along > 0 && along <= r.zFoot
+  const out = Math.max(Math.abs(x - s.ax), Math.abs(z))
+  // The hair of air between the altar and the head of the Kevesh is no wider than a line under a foot.
+  if (out <= (onRamp ? r.zHead : s.upperHalf)) return s.deck(out)
+  if (!onRamp) return s.base
+  return Math.max(s.base, s.era === 'mishkan' || s.era === 'givon' ? earthBank(s.ax, across, along) : lerp(r.yFoot, r.yHead, (r.zFoot - along) / (r.zFoot - r.zHead)))
 }
+/** A place on the Kevesh: `f` from its foot (0) to its head (1), and `across` it to the right of him who goes up. */
+const rampAt = (s: Site, f: number, across = 0): P3 => {
+  const [x, z] = offRamp(s, across, lerp(s.ramp.zFoot, s.ramp.zHead, f))
+  return [x, groundAt(s, x, z), z]
+}
+
+/** A place of the data, whose height may be a few hundredths of an amah off, on the pavement itself. */
+const onFloor = ([x, , z]: P3, floor: number): P3 => [x, floor, z]
 
 const GOLD_HORNS: readonly P3[] = MIZBEACH_HAZAHAV.horns.map((h) => [h[0] - MIZBEACH_HAZAHAV.position[0], h[1] - MIZBEACH_HAZAHAV.position[1], h[2] - MIZBEACH_HAZAHAV.position[2]] as P3)
 
-function siteFor(era: TempleEraId): Site {
+/** Where the ashes lie beside the eastern Kevesh of the third House, north of it as they lie east of the southern one, in amos. */
+export const EAST_KEVESH_ASHES: P3 = [29.5, 4, -7.2]
+
+function siteFor(era: TempleEraId, eastKevesh = false): Site {
   const spot = (name: 'paroches_sprinkle' | 'kodesh_hakodashim') => { const { pos, yaw } = getEraKohenGadolSpotAmos(name, era); return { pos: pos as P3, yaw } }
+  const east = eastKevesh && era === 'bayis_shlishi'
+  // Beside the eastern Kevesh the free floor is farther north, and the heap of ashes keeps clear of the little ramp that leads to the Sovev.
   const common = {
     era,
     goldHorns: GOLD_HORNS,
-    ashes: getEraRitePlaceAmos('ashes', era).pos as P3,
-    east: KORBAN_EAST_AMOS[era],
+    ashes: (east ? [EAST_KEVESH_ASHES[0], EAST_KEVESH_ASHES[1], EAST_KEVESH_ASHES[2] - 1.9] : getEraRitePlaceAmos('ashes', era).pos) as P3,
+    east: (east ? [24.4, 4, -11.5] : KORBAN_EAST_AMOS[era]) as P3,
     kohenGadol: spot('paroches_sprinkle'),
     inDevir: spot('kodesh_hakodashim'),
   }
   if (era === 'bayis_shlishi' || era === 'bayis_sheni' || era === 'bayis_sheni_ezra') {
     const third = era === 'bayis_shlishi'
     const ax = third ? ERA_LAYOUT.bayis_shlishi.altar[0] : ERA_LAYOUT.bayis_sheni.altar[0]
-    const base = third ? ERA_LAYOUT.bayis_shlishi.altar[1] : ERA_LAYOUT.bayis_sheni.altar[1]
-    const dy = base - MIZBEACH_HAOLAH.position[1]
+    // The altar, its Kevesh and the marble tables of Bayis Sheni are built from 16 amos, and the pavement about them lies a little higher.
+    const from = third ? ERA_LAYOUT.bayis_shlishi.altar[1] : ERA_LAYOUT.bayis_sheni.altar[1]
+    const base = third ? from : from + 0.04
+    const dy = from - MIZBEACH_HAOLAH.position[1]
     const heichal = third ? 10 : ERA_LAYOUT.bayis_sheni.levels.ulam + 0.08
     const yesodTop = MIZBEACH_HAOLAH.yesod[0].y[1] + dy
     const chutY = MIZBEACH_HAOLAH.chutHasikra.y + dy
@@ -186,22 +233,25 @@ function siteFor(era: TempleEraId): Site {
       sovevY: MIZBEACH_HAOLAH.sovev.y[1] + dy,
       lowBand: [yesodTop + 0.2, chutY - 0.2], topY,
       hornC: Math.abs(horn.position[0]), hornR: horn.size[0] / 2, hornH: horn.size[1],
-      ramp: { x: ax, zFoot: KEVESH.foot[2], zHead: KEVESH.head[2], yFoot: base, yHead: topY, halfW: KEVESH.width / 2 },
+      // The eastern one is narrower, so that its foot lies between the two wings of the Duchan: `EAST_RAMP_WIDTH` in shittahVisuals.ts.
+      ramp: { zFoot: KEVESH.foot[2], zHead: KEVESH.head[2], yFoot: from, yHead: topY, halfW: east ? 5.8 : KEVESH.width / 2, east },
+      deck: () => topY + 0.005,
       pyre, pyreR: 4,
       rings: BEIS_HAMITBACHAYIM.rings.map(({ position: [x, , z] }) => [ax + x, base, z] as P3),
-      tables: BEIS_HAMITBACHAYIM.tables.map(({ position: [x, , z] }) => [ax + x, base, z] as P3),
-      pillars: BEIS_HAMITBACHAYIM.nanasim.map(({ position: [x], hooks }) => [ax + x, base, hooks[0]![2]] as P3),
+      tables: BEIS_HAMITBACHAYIM.tables.map(({ position: [x, , z] }) => [ax + x, from, z] as P3),
+      pillars: BEIS_HAMITBACHAYIM.nanasim.map(({ position: [x], hooks }) => [ax + x, from, hooks[0]![2]] as P3),
       /** The lowest row of iron hooks: a fleece that hangs from it covers no hook of the rows above or below. */
-      hookY: base + BEIS_HAMITBACHAYIM.nanasim[0]!.hooks[0]![1] - MIZBEACH_HAOLAH.position[1],
-      keveshTable: [ax + KEVESH.tables[0]!.position[0], base, KEVESH.tables[0]!.position[2]],
+      hookY: from + BEIS_HAMITBACHAYIM.nanasim[0]!.hooks[0]![1] - MIZBEACH_HAOLAH.position[1],
+      keveshTable: [ax + KEVESH.tables[0]!.position[0], from, KEVESH.tables[0]!.position[2]],
       lavers: [],
       holes: MIZBEACH_HAOLAH.shitin.map(([x, y, z]) => [ax + x, y + dy, z] as P3),
-      sideRamp: (z: number): P3 => {
+      // Only the southern Kevesh has a branch to the Yesod.
+      sideRamp: east ? null : (z: number): P3 => {
         const r = KEVESH.sideRamps[0]!
         const u = clamp((z - r.head[2]) / (r.foot[2] - r.head[2]), 0, 1)
         return [ax + lerp(r.head[0], r.foot[0], u), lerp(r.head[1], r.foot[1], u) + dy, z]
       },
-      slaughter: getEraRitePlaceAmos('lamb', era).pos as P3,
+      slaughter: onFloor(getEraRitePlaceAmos('lamb', era).pos, base), ashes: onFloor(common.ashes, base), east: onFloor(common.east, base),
       golden: [MIZBEACH_HAZAHAV.position[0], heichal, 0],
       paroches: { x: third ? PARTITION.paroches[0]!.x[1] : -112.88, floor: heichal },
     }
@@ -209,29 +259,33 @@ function siteFor(era: TempleEraId): Site {
   if (era === 'bayis_rishon') {
     const f = ERA_LAYOUT.bayis_rishon
     const [ax] = f.altar
+    // The ash lies over the stone of the top and thins out to nothing at the edge of the place of the fires, 10 amos from the middle.
+    const ash = (d: number): number => (d > 10 ? 9 : d > 9 ? lerp(9.0373, 9.01, d - 9) : lerp(9.05, 9.0373, clamp(d - 8, 0, 1)))
     const base = 0.06
     return {
       // 28 × 28 at the Yesod, 26 × 26 up to the Sovev and 24 × 24 above it, as the altar is built in `templeEras.ts`.
       ...common, stone: true, ax, base, half: 13, upperHalf: 12, yesodHalf: 14, yesodTop: 1, chutY: 5, sovevY: 6,
       lowBand: [1.2, 4.4], topY: 9.05, hornC: 11.5, hornR: 0.5, hornH: 0.95,
-      ramp: { x: ax, zFoot: 44, zHead: 14, yFoot: base, yHead: 9.05, halfW: 5 },
+      ramp: { zFoot: 44, zHead: 14, yFoot: 0, yHead: 9, halfW: 5, east: false }, deck: ash,
       pyre: [ax, 9.05, 1.5], pyreR: 5.5, rings: null, tables: null, pillars: null, hookY: 0, keveshTable: null,
       lavers: [[-40, base, 21.4], [-55, base, 21.4], [-70, base, 21.4]],
-      holes: null, sideRamp: null, slaughter: getEraRitePlaceAmos('lamb', era).pos as P3,
+      holes: null, sideRamp: null, slaughter: onFloor(getEraRitePlaceAmos('lamb', era).pos, base), ashes: onFloor(common.ashes, base), east: onFloor(common.east, base),
       // The Paroches hangs west of the wall of the Devir: `RISHON_VEIL_X` in eraLayout.ts.
       golden: [f.incenseX, 0.08, 0], paroches: { x: -114.85, floor: 0.08 },
     }
   }
   const t = ERA_LAYOUT.mishkan
   const [ax] = t.altar
-  const base = era === 'shiloh' ? 0.06 : 0.04
+  const base = era === 'shiloh' ? 0.05 : 0.04
+  const { wall, foot, short } = EARLY_RAMP
+  const rim = era === 'shiloh' ? 3.05 : 3
   return {
     ...common, stone: false, ax, base, half: 2.5, upperHalf: 2.28, yesodHalf: 2.5, yesodTop: base, chutY: null, sovevY: null,
     lowBand: [0.35, 1.4], topY: 3.05, hornC: 2.2, hornR: 0.3, hornH: 0.9,
-    ramp: { x: ax, zFoot: 11.5, zHead: 2.5, yFoot: base, yHead: 3.05, halfW: 1.4 },
+    ramp: { zFoot: wall + short.run, zHead: wall, yFoot: foot, yHead: short.top, halfW: short.half, east: false }, deck: () => rim,
     pyre: [ax, 3.05, 0], pyreR: 1.3, rings: null, tables: null, pillars: null, hookY: 0, keveshTable: null,
     lavers: [[t.kiyor[0] + 2.6, base, t.kiyor[2] - 1.6], [t.kiyor[0] + 2.6, base, t.kiyor[2] + 3.6]],
-    holes: null, sideRamp: null, slaughter: getEraRitePlaceAmos('lamb', era).pos as P3,
+    holes: null, sideRamp: null, slaughter: onFloor(getEraRitePlaceAmos('lamb', era).pos, base), ashes: onFloor(common.ashes, base), east: onFloor(common.east, base),
     golden: [t.incenseX, base, 0], paroches: { x: t.parochesX + 0.45, floor: base },
   }
 }
@@ -925,15 +979,16 @@ interface PersonOpts {
 }
 interface Person { group: THREE.Group; hand: (side: 'r' | 'l') => THREE.Vector3; pose: HeroHumanPose; body: Set<THREE.Object3D>; look: THREE.Vector3 }
 
-/** The ground of `slope` about the feet of `group`, for a sculpt in it. */
-const groundAbout = (group: THREE.Group, slope: (x: number, z: number) => number): HumanGround => (x, z) => {
+/** The ground of `slope` about the feet of `group`, for a sculpt in it. `pose.lift` is how far the simple man is off the ground, as in the bob of his walk. */
+const groundAbout = (group: THREE.Group, slope: (x: number, z: number) => number, pose: HeroHumanPose): HumanGround => (x, z) => {
   const { position: at, rotation: { y: yaw } } = group
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
-  return slope(at.x + cos * x + sin * z, at.z - sin * x + cos * z) - slope(at.x, at.z)
+  return slope(at.x + cos * x + sin * z, at.z - sin * x + cos * z) - at.y + pose.lift
 }
-/** The slope of the Kevesh, level beyond its foot and its head, in metres. */
-const keveshSlope = (s: Site, head = 1) => (_x: number, z: number): number =>
-  rampAt(s, clamp((z / A - s.ramp.zFoot) / (s.ramp.zHead - s.ramp.zFoot), 0, head))[1] * A
+/** The ground of the whole court with the Kevesh and the top of the altar, in metres. */
+const groundOf = (s: Site) => (x: number, z: number): number => groundAt(s, x / A, z / A) * A
+/** For tests: the ground on which the people of the stage stand and walk, in metres. */
+export const korbanGround = (era: TempleEraId, eastKevesh = false): ((x: number, z: number) => number) => groundOf(siteFor(era, eastKevesh))
 /** What a man looks at who works with his hands: them, but not so far down that he hides his face. */
 const lookAtHands = (look: THREE.Vector3, r: THREE.Vector3, l: THREE.Vector3): void => {
   look.addVectors(r, l).multiplyScalar(0.5)
@@ -1123,7 +1178,7 @@ function person(c: Ctx, o: PersonOpts, into: THREE.Group): Person {
   pose.bend = bowToReach(pose)
   if (o.palm === 'down') lookAtHands(look, hands.r, hands.l)
   // On Yom Tov of the third House the owners wear the dress of our time, which the sculpts do not have.
-  if (!modernOwner) c.beasts?.human?.({ group, kohen: Boolean(o.kohen), body, pose, look, ownHandR: Boolean(o.ownHandR), ...(o.slope ? { ground: groundAbout(group, o.slope) } : {}), ...(o.handsOn ? { handsOn: o.handsOn } : {}), ...(o.sculptAside ? { sculptAt: o.sculptAside.clone().applyAxisAngle(_u, -o.yaw).toArray() } : {}) })
+  if (!modernOwner) c.beasts?.human?.({ group, kohen: Boolean(o.kohen), body, pose, look, ownHandR: Boolean(o.ownHandR), ...(o.slope ? { ground: groundAbout(group, o.slope, pose) } : {}), ...(o.handsOn ? { handsOn: o.handsOn } : {}), ...(o.sculptAside ? { sculptAt: o.sculptAside.clone().applyAxisAngle(_u, -o.yaw).toArray() } : {}) })
   return { group, hand: (side) => hands[side].clone().applyMatrix4(group.matrixWorld), pose, body, look }
 }
 
@@ -1583,7 +1638,7 @@ function walkingKohen(c: Ctx, into: THREE.Group, buildHeld: (b: Bake) => void, s
     }
   }
   setTransform(new THREE.Vector3(), 0, 0, 0, true, 0)
-  c.beasts?.human?.({ group, kohen: true, body, pose, ownHandR: false, ...(slope ? { ground: groundAbout(group, slope) } : {}) })
+  c.beasts?.human?.({ group, kohen: true, body, pose, ownHandR: false, ...(slope ? { ground: groundAbout(group, slope, pose) } : {}) })
   return { group, heldGroup, setTransform }
 }
 
@@ -1789,8 +1844,8 @@ interface SemichahPlan {
   elders?: boolean
 }
 
-/** Where Kodashim Kalim are leaned on and slaughtered: east of the altar, south of the place of the Tenufah. */
-const kalimSpot = (s: Site): P3 => [s.east[0] + 0.8, s.east[1], s.east[2] + 6.4]
+/** Where Kodashim Kalim are leaned on and slaughtered: east of the altar, south of the place of the Tenufah, or north of it where the Kevesh lies there. */
+const kalimSpot = (s: Site): P3 => [s.east[0] + 0.8, s.east[1], s.east[2] + (s.ramp.east ? -9 : 6.4)]
 
 function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'north' }): void {
   const { s, f, M, G } = c
@@ -1798,8 +1853,10 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   const at = s.slaughter
   // Kodshei Kodashim are slaughtered in the north: at the rings of the later House, north of the altar before it.
   const ring = north && s.rings ? s.rings.reduce((best, r) => (Math.hypot(r[0] - at[0], r[2] - at[2]) < Math.hypot(best[0] - at[0], best[2] - at[2]) ? r : best)) : null
-  const spot: P3 = ring ? [ring[0], s.base, ring[2]] : north ? [at[0], at[1], at[2]] : kalimSpot(s)
   const big = plan.animal === 'bull'
+  // The beast stands over its ring, a little beside the middle of it, so that nobody round it stands on the marble collar of a ring: the rows of
+  // the rings are only three amos apart.
+  const spot: P3 = ring ? (big ? [ring[0] + 0.5, s.base, ring[2] + 1] : [ring[0] + 0.5, s.base, ring[2] - 0.4]) : north ? [at[0], at[1], at[2]] : kalimSpot(s)
   const size = big ? 1 : 1.42
   const turned = HEAD_WEST[big ? 'bull' : 'lamb']
   const local = (x: number, y: number, z: number): THREE.Vector3 => m3(spot).add(new THREE.Vector3(x, y, z))
@@ -2177,7 +2234,8 @@ function buildKarnos(c: Ctx): void {
   // He stands on the Sovev a little before each horn, on the side he comes from, so that the Kohen does not hide the horn from the stage camera.
   const pts = DERECH_YAMIN.map((corner, k) => {
     const at = walkAt(s, corner)
-    if (!s.stone && s.era !== 'bayis_rishon') return m3(at)
+    // At the last horn of the tent he stops before the corner, beyond which the Kohen of the Shirayim stands.
+    if (!s.stone) return m3(k === 3 ? [at[0], at[1], at[2] - 1.4] : at)
     const from = walkAt(s, DERECH_YAMIN[(k + 3) % 4]!)
     const dx = at[0] - from[0]
     const dz = at[2] - from[2]
@@ -2191,7 +2249,7 @@ function buildKarnos(c: Ctx): void {
   })
   // Face along the Sovev toward the active horn (derech yamin) so the Kohen's right arm & Mizrak face the horn and clear the upper masonry.
   const faceHorn = (k: number): number => {
-    if (!s.stone) { const [sx, sz] = SIGN[DERECH_YAMIN[k]!]; return Math.atan2(-sx, -sz) }
+    if (!s.stone) { const [sx, sz] = SIGN[DERECH_YAMIN[k]!]; return facing(pts[k]!, m3([s.ax + sx * s.hornC, s.base, sz * s.hornC])) }
     const at = walkAt(s, DERECH_YAMIN[k]!)
     const from = walkAt(s, DERECH_YAMIN[(k + 3) % 4]!)
     return Math.atan2(at[0] - from[0], at[2] - from[2])
@@ -2223,23 +2281,67 @@ function buildKarnos(c: Ctx): void {
     }
   })
   // Realistic: no ring of light and no halo is drawn here; the classroom view alone has them.
-  const cycle = 4 * 3.2 + 2.4
+  // The round: he marks a horn and walks on to the next one, along the ledge and round the corner. From key to key he goes in a straight line at a
+  // calm pace, and he sets off and stops slowly, for the ledge is narrow. Where he turns, he turns on the spot. `gone`: he is out of the picture
+  // until this key, so nobody sees him pass from one place to another at once.
+  const PACE = CALM_WALK * 0.95
+  const SPEED_UP = 0.7
+  const keys: { t: number; at: THREE.Vector3; yaw: number; gone: boolean }[] = [{ t: 0, at: pts[0]!, yaw: faceHorn(0), gone: false }]
+  const add = (at: THREE.Vector3, yaw: number, seconds: number, gone = false): void => { keys.push({ t: keys.at(-1)!.t + seconds, at, yaw, gone }) }
+  const turnTo = (yaw: number): void => {
+    const { at, yaw: now } = keys.at(-1)!
+    const turn = Math.abs(Math.atan2(Math.sin(yaw - now), Math.cos(yaw - now)))
+    if (turn > 0.01) add(at, yaw, 0.2 + turn * 0.6)
+  }
+  /** The quickest that he gets on a way of `length` metres. */
+  const paceOn = (length: number): number => Math.min(PACE, Math.sqrt(length * SPEED_UP))
+  const walkTo = (at: THREE.Vector3): void => {
+    const from = keys.at(-1)!.at
+    const length = at.distanceTo(from)
+    turnTo(facing(from, at))
+    add(at, keys.at(-1)!.yaw, length / paceOn(length) + paceOn(length) / SPEED_UP)
+  }
+  const AWAY = 0.25
+  /** When each horn is marked. */
+  const marks: number[] = []
+  pts.forEach((at, k) => {
+    if (k && s.stone) walkTo(m3(walkAt(s, DERECH_YAMIN[k - 1]!, 0.08)))
+    if (k === 1 && s.ramp.east) {
+      // The eastern Kevesh lies across the ledge between the first two horns: he is lost to view at its one side and comes out at the other.
+      const x = s.ax + 14.86, z = s.ramp.halfW + 1
+      walkTo(m3([x, s.sovevY as number, z]))
+      add(m3([x, s.sovevY as number, -z]), Math.PI, AWAY, true)
+    }
+    // East of the altar of the tent lies the heap of its ashes, and he goes round it.
+    if (k === 1 && !s.stone) for (const z of [0.2, -3.3]) walkTo(m3([s.ax + 6.5, s.base, z]))
+    if (k) { walkTo(at); turnTo(faceHorn(k)) }
+    marks.push(keys.at(-1)!.t + 0.2)
+    // The scene opens at the first horn, and there he stays a little longer.
+    add(at, faceHorn(k), k === 0 ? 4 : k === 3 ? 2.8 : 1.9)
+  })
+  add(pts[0]!, faceHorn(0), AWAY, true)
+  const cycle = keys.at(-1)!.t
   // The picture at time 0 (a stopped clock, a thumbnail, a still) shows the first horn already marked, so the start of the loop is 2 s in.
   f.ticks.push((t) => {
     const u = (t + 2) % cycle
-    const k = Math.min(3, Math.floor(u / 3.2))
-    const local = u - k * 3.2
-    const from = pts[Math.max(0, k - 1)]!
-    const to = pts[k]!
-    const move = k === 0 ? 1 : smoothstep(local, 0, 1.3)
-    walker.group.position.lerpVectors(from, to, move)
-    // Along the Sovev he faces toward the active horn (derech yamin), clearing the upper masonry.
-    walker.group.rotation.y = faceHorn(k)
+    const k = Math.max(1, keys.findIndex((key) => u <= key.t))
+    const [from, to] = [keys[k - 1]!, keys[k]!]
+    const [since, left] = [u - from.t, to.t - u]
+    walker.group.visible = !to.gone
+    const length = to.at.distanceTo(from.at)
+    if (length < 1e-6 || to.gone) walker.group.position.copy(from.at)
+    else {
+      const pace = paceOn(length)
+      const slow = pace / SPEED_UP
+      const gone = since < slow ? (SPEED_UP * since ** 2) / 2 : left < slow ? length - (SPEED_UP * left ** 2) / 2 : pace * (since - slow / 2)
+      walker.group.position.lerpVectors(from.at, to.at, clamp(gone / length, 0, 1))
+    }
+    walker.group.rotation.y = from.yaw + Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw)) * smoothstep(since, 0, since + left)
     DERECH_YAMIN.forEach((_corner, i) => {
       for (const j of [0, 1]) {
         const d = dabs[i * 2 + j]!
         const full = d.userData.full as THREE.Vector3
-        const grow = i < k ? 1 : i === k ? smoothstep(local, 1.5, 1.8) : 0
+        const grow = smoothstep(u, marks[i]!, marks[i]! + 0.3)
         d.scale.set(full.x * grow, full.y * grow, 1)
         d.visible = grow > 0.001
       }
@@ -2389,7 +2491,7 @@ function buildHefsheit(c: Ctx): void {
     // --- Station 1: Tliyah VeHefsheit (hanging carcasses + animated flaying & jointing Kohanim) ---
     const p3 = s.pillars[3]!
     const p4 = s.pillars[4]!
-    const upperHookY = s.base + 3.5
+    const upperHookY = p3[1] + 3.5
     const hook3 = m3([p3[0], upperHookY, p3[2]]).add(new THREE.Vector3(0, 0, 0.18))
     const hook4 = m3([p4[0], upperHookY, p4[2]]).add(new THREE.Vector3(0, 0, 0.18))
     const peelHide = buildHangingCarcass(c, hook3, f.realistic.g, true)!
@@ -2452,11 +2554,14 @@ function buildHefsheit(c: Ctx): void {
 
     // Northern Transfer Carrier walking along open Azarah lane (z = -30.5) and looping EAST of the altar (x = ax + 19.2).
     const transfer = walkingKohen(c, f.realistic.g, (b) => sculptedCut(c, b, 'breast_and_neck', new THREE.Vector3(), Math.PI / 2, false, 0.9))
+    // To the foot of the eastern Kevesh he goes round the Duchan. In the third House the stream of Yechezkel 47 crosses the way to the southern
+    // one, and he turns back before its open channel.
+    const [turnX, endZ] = s.ramp.east ? [44.5, -8] : [s.ax + 19.2, s.era === 'bayis_shlishi' ? 13 : 48.5]
     const loopPts: THREE.Vector3[] = [
       m3([s.ax - 4, s.base, -30.5]),
-      m3([s.ax + 19.2, s.base, -30.5]),
-      m3([s.ax + 19.2, s.base, 48.5]),
-      m3([s.ax + 19.2, s.base, -30.5]),
+      m3([turnX, s.base, -30.5]),
+      m3([turnX, s.base, endZ]),
+      m3([turnX, s.base, -30.5]),
     ]
     const segLens = loopPts.map((pt, i) => pt.distanceTo(loopPts[(i + 1) % loopPts.length]!))
     const totalLen = segLens.reduce((acc, v) => acc + v, 0)
@@ -2560,7 +2665,6 @@ function buildHefsheit(c: Ctx): void {
   }
 
   // --- Station 3: Melichah on the Kevesh table & lower western slope of the Kevesh (Tamid 4:3, Menachos 21a) ---
-  const westRamp = rampAt(s, 0.25, -s.ramp.halfW * 0.55)
   if (s.keveshTable) {
     const t = m3([s.keveshTable[0], s.keveshTable[1] + 1.5, s.keveshTable[2]])
     salt(f.base.b, t.clone().add(new THREE.Vector3(0.35, 0, 0)), 16)
@@ -2571,10 +2675,7 @@ function buildHefsheit(c: Ctx): void {
       const sw = Math.sin(tSec * 1.9) * 0.1
       stager.setPose(t.clone().add(new THREE.Vector3(-0.18, 0.09, sw)), t.clone().add(new THREE.Vector3(-0.12, 0.1, -0.16)), 0.04)
     })
-  } else if (s.stone) {
-    const t = m3([westRamp[0] - 1.6, westRamp[1], westRamp[2]])
-    salt(f.base.b, t, 14)
-  }
+  } else if (s.stone) salt(f.base.b, m3(rampAt(s, 0.25, -s.ramp.halfW * 0.55 - 1.6)), 14)
 
   // Five distinct salted Tamid 4:3 portions resting on the lower western Kevesh slope (Tamid 4:3).
   for (let i = 0; i < 5; i++) {
@@ -2584,8 +2685,8 @@ function buildHefsheit(c: Ctx): void {
 
   // Animated Salting Kohen standing beside the lower western slope holding the limb at waist height while showering salt from a cedar-and-bronze trough (Menachos 21a).
   // The ramp of the tent is only wide enough for those who go up and down, so there he stands on the ground beside it.
-  const saltSpot = m3(s.stone ? rampAt(s, 0.24, -s.ramp.halfW * 0.26) : [s.ramp.x - s.ramp.halfW - 1.45, s.base, 9])
-  const saltPile = m3(s.stone ? rampAt(s, 0.22, -s.ramp.halfW * 0.44) : [s.ramp.x - s.ramp.halfW - 0.55, s.base, 9])
+  const saltSpot = m3(s.stone ? rampAt(s, 0.24, -s.ramp.halfW * 0.26) : [s.ax - s.ramp.halfW - 1.45, s.base, 9])
+  const saltPile = m3(s.stone ? rampAt(s, 0.22, -s.ramp.halfW * 0.44) : [s.ax - s.ramp.halfW - 0.55, s.base, 9])
   // Dark cedar-and-bronze salt trough (Kli Melach) so glistening white Melach Sedomis pops against pale ramp stone.
   f.base.b.put(M.cedar, G.box, xf(saltPile.clone().add(new THREE.Vector3(0, 0.11, 0)), [0.46, 0.18, 0.34]))
   f.base.b.put(M.bronze, G.box, xf(saltPile.clone().add(new THREE.Vector3(0, 0.205, 0)), [0.49, 0.026, 0.37]))
@@ -2595,7 +2696,7 @@ function buildHefsheit(c: Ctx): void {
   const salterYaw = facing(saltSpot, saltPile)
   const salterFwd = new THREE.Vector3(Math.sin(salterYaw), 0, Math.cos(salterYaw))
   const salterSide = new THREE.Vector3(Math.cos(salterYaw), 0, -Math.sin(salterYaw))
-  const salter = animatedKohen(c, { at: saltSpot, yaw: salterYaw, baseLean: 0.14, ...(s.stone ? { slope: keveshSlope(s) } : {}) }, f.realistic.g)
+  const salter = animatedKohen(c, { at: saltSpot, yaw: salterYaw, baseLean: 0.14, ...(s.stone ? { slope: groundOf(s) } : {}) }, f.realistic.g)
   const heldCutPos = saltSpot.clone().add(new THREE.Vector3(0, 0.94, 0)).addScaledVector(salterFwd, 0.36)
   const flippedCut = makePropGroup(c, 'salted-flip-cut', (b) => sculptedCut(c, b, 'forelegs', new THREE.Vector3(), 0, true, 0.9))
   f.realistic.g.add(flippedCut)
@@ -2640,22 +2741,25 @@ function buildHefsheit(c: Ctx): void {
   riseStream(c, f.overlay.g, M.plume, pyre.clone().add(new THREE.Vector3(0, 0.3, 0)), { count: 8, height: 3, period: 5, size: 0.12, sway: 0.3 })
 
   // Small Rosh HaMizbeiach salt dish beside the pyre (Menachos 21b).
-  const topSalt = s.stone || s.era === 'bayis_rishon'
-    ? m3([s.pyre[0] - 2.4, s.topY, s.pyre[2] + 3.2])
-    : m3([s.ax + s.half + 1.0, s.base + 0.05, 1.6])
+  // Beside the fire of the stone altars, toward the head of the Kevesh.
+  const [pyreAcross, pyreAlong] = ontoRamp(s, s.pyre[0], s.pyre[2])
+  const onTop = (across: number, along: number): THREE.Vector3 => { const [x, z] = offRamp(s, across, along); return m3([x, groundAt(s, x, z), z]) }
+  const topSalt = s.stone ? onTop(pyreAcross - 2.4, pyreAlong + 3.2) : m3([s.ax + s.half + 1.0, s.base + 0.05, 1.6])
   salt(f.base.b, topSalt, 10)
 
   // Staggered Kevesh ramp limb carriers (realistic sculpted cuts + clean golden classroom bundle).
   // On the ramp of the tent the salted parts lie along its western edge, so both ways keep to the east of them.
-  const ascentLane = s.ramp.halfW * (s.stone ? 0.42 : 0.62)
-  const descentLane = -s.ramp.halfW * (s.stone ? 0.42 : 0.12)
+  // From the foot of the eastern Kevesh the channel of the stream runs out at 2.6 amos from its middle, and they keep clear of it.
+  const ascentLane = s.ramp.halfW * (s.ramp.east ? 0.34 : s.stone ? 0.42 : 0.62)
+  const descentLane = -s.ramp.halfW * (s.ramp.east ? 0.34 : s.stone ? 0.42 : 0.12)
   const safeR = s.pyreR + 2.4
-  const topEdgeZ = Math.min(s.upperHalf - 1.2, s.pyre[2] + safeR)
-  // On the stone altars he walks over the top to the edge of the fire. The fire fills the top of the altar of the tent, so there he stops at
-  // the head of its ramp, throws from there, and crosses to the other side of the ramp to go down.
-  const rampTop = s.stone ? 1 : 0.94
-  const topEdge = s.stone ? m3([s.pyre[0] + (s.era === 'bayis_rishon' ? 2.4 : 0.6), s.topY, topEdgeZ]) : m3(rampAt(s, rampTop, ascentLane))
-  const landAt = pyre.clone().add(new THREE.Vector3(0.0, s.stone || s.era === 'bayis_rishon' ? 0.95 : 0.65, 0.15))
+  const topEdge0 = Math.min(s.upperHalf - 1.2, pyreAlong + safeR)
+  // On the stone altars he walks over the top to the edge of the fire. The fire fills the top of the altar of the tent, so there he stops
+  // near the head of its ramp, so far below that also his forward foot stays on it, throws from there, and crosses the ramp to go down.
+  const rampTop = s.stone ? 1 : 0.88
+  const topEdge = s.stone ? onTop(pyreAcross + (s.era === 'bayis_rishon' ? 2.4 : 0.6), topEdge0) : m3(rampAt(s, rampTop, ascentLane))
+  const [landX, landZ] = offRamp(s, pyreAcross, pyreAlong + 0.15 / A)
+  const landAt = new THREE.Vector3(landX * A, pyre.y + (s.stone ? 0.95 : 0.65), landZ * A)
   const rampLen = Math.hypot(s.ramp.zFoot - s.ramp.zHead, s.ramp.yHead - s.ramp.yFoot)
   const rampPitch = Math.atan2(s.ramp.yHead - s.ramp.yFoot, s.ramp.zFoot - s.ramp.zHead)
 
@@ -2682,12 +2786,14 @@ function buildHefsheit(c: Ctx): void {
   /** The time of the throw of the limb: 0.44 of the round. */
   const throwAt = (clock[2]! + clock[3]!) / 2
 
+  // Between the ends of a part he keeps to the ground, which bends at the foot and at the head of the ramp.
+  const ground = groundOf(s)
   /** `before`: how many seconds into the scene he throws his limb. */
   const makeCarrier = (kind: CutKind, before: number, into: THREE.Group, isClassroom: boolean): void => {
     const walker = walkingKohen(c, into, (b) => {
       if (isClassroom) b.put(M.gold, G.box, xf(new THREE.Vector3(), [0.22, 0.08, 0.16]))
       else sculptedCut(c, b, kind, new THREE.Vector3(), 0.25, true, 0.85)
-    }, keveshSlope(s, rampTop))
+    }, ground)
     const tossed = makePropGroup(c, `tossed-${kind}`, (b) => {
       if (isClassroom) b.put(M.gold, G.box, xf(new THREE.Vector3(), [0.22, 0.08, 0.16]))
       else sculptedCut(c, b, kind, new THREE.Vector3(), 0.25, true, 1.08)
@@ -2734,7 +2840,7 @@ function buildHefsheit(c: Ctx): void {
           holding = false
           toss = 1 - smoothstep(k, 0.45, 1)
           const flyU = clamp((k - 0.45) / 0.55, 0, 1)
-          launchPt.copy(pos).add(new THREE.Vector3(Math.sin(yaw) * 0.54, 1.13, Math.cos(yaw) * 0.54))
+          launchPt.copy(topEdge).add(new THREE.Vector3(Math.sin(yaw) * 0.54, 1.13, Math.cos(yaw) * 0.54))
           tossed.position.lerpVectors(launchPt, landAt, flyU)
           tossed.position.y += 0.34 * 4 * flyU * (1 - flyU)
           tossed.rotation.set(flyU * 0.4, yaw, flyU * 0.25)
@@ -2767,6 +2873,7 @@ function buildHefsheit(c: Ctx): void {
         yaw = Math.atan2(dir.x, dir.z)
       }
       tossed.visible = showTossed
+      pos.y = ground(pos.x, pos.z)
       walker.setTransform(pos, yaw, t * (rampLen > 5 ? 4.4 : 3.2), grade, holding, toss)
     })
 
@@ -2791,9 +2898,10 @@ function buildHefsheit(c: Ctx): void {
   makeCarrier('forelegs', 0, f.classroom.g, true)
 
   // Altar-top Ma'arachah tender holding a forged three-pronged bronze Tzinora pitchfork (Tamid 2:1; Vayikra 1:8, 1:12).
-  const tenderPos = s.stone || s.era === 'bayis_rishon'
-    ? m3([Math.max(s.ax - s.upperHalf + 1.6, s.pyre[0] - safeR), s.topY, Math.min(s.upperHalf - 1.4, s.pyre[2] + 2.6)])
-    : m3([s.ax + s.half + 1.5, s.base, 0.3])
+  const tenderAcross = Math.max(1.6 - s.upperHalf, pyreAcross - safeR), tenderAlong = Math.min(s.upperHalf - 1.4, pyreAlong + 2.6)
+  // He does not tread on the Tapuach, the heap of ashes in the middle of the altar.
+  const offHeap = Math.hypot(tenderAcross, tenderAlong) < 3.6 ? 1.9 : 0
+  const tenderPos = s.stone ? onTop(tenderAcross + offHeap, tenderAlong + offHeap) : m3([s.ax + s.half + 1.5, s.base, 0.3])
   const tenderYaw = facing(tenderPos, pyre)
   const tender = animatedKohen(c, { at: tenderPos, yaw: tenderYaw, baseLean: 0.14 }, f.realistic.g)
   tender.rightGrip.add(makePropGroup(c, 'tzinora', (b) => buildTzinora(c, b)))
@@ -2827,7 +2935,7 @@ function buildTodah(c: Ctx, plan: TodahPlan = { bread: true, wave: true }): void
   // The baskets stand a little larger than life, so that the pile of nine loaves in each is seen from the stage camera.
   const BS = 1.35
   // At the Tenufah they stand behind the Kohen, and before the slaughter beside the table with the four loaves.
-  const [bx, bz] = plan.wave ? [-0.55, -0.42] : [0.3, 0.72]
+  const [bx, bz] = !plan.wave ? [0.3, 0.72] : s.ramp.east ? [-1.95, -0.1] : [-0.55, -0.42]
   const baskets = plan.bread ? kinds.map((k, i) => ({ k, at: o.clone().add(new THREE.Vector3(bx + (i % 2) * 0.74, 0, bz + Math.floor(i / 2) * 0.74)) })) : []
   const loaf = (k: (typeof kinds)[number], p: THREE.Vector3, n: number): THREE.Matrix4 => {
     if (k.name === 'challos') return xf(p, 1, [0, n, 0])
@@ -2897,7 +3005,7 @@ function buildTodah(c: Ctx, plan: TodahPlan = { bread: true, wave: true }): void
   }
   // The owner and the Kohen wave the fats with the breast and the thigh, and in the Todah the four loaves with them: forward and back,
   // up and down. Vayikra 7:30; Menachos 5:6; Rambam, Ma'aseh HaKorbanos 9:6-7.
-  const centre = o.clone().add(new THREE.Vector3(-0.2, 0, -1.8))
+  const centre = o.clone().add(new THREE.Vector3(-0.2, 0, s.ramp.east ? 0.36 : -1.8))
   const owner = centre.clone().add(new THREE.Vector3(0, 0, -0.46))
   const kohen = centre.clone().add(new THREE.Vector3(0, 0, 0.46))
   const trayHome = centre.clone().add(new THREE.Vector3(0, 1.08, 0))
@@ -3300,6 +3408,7 @@ export function buildKorbanosStage(materials: MaterialLibrary, beasts: KorbanBea
   const M = makeMats(materials)
   const G = makeGeos()
   let era: TempleEraId | null = null
+  let eastKevesh = false
   let site: Site | null = null
   const built = new Map<KorbanosFeatureId, Feature>()
   const visible = new Map<KorbanosFeatureId, 'stage' | 'overlay'>()
@@ -3340,7 +3449,7 @@ export function buildKorbanosStage(materials: MaterialLibrary, beasts: KorbanBea
       if (want.size && nextEra !== era) {
         clear()
         era = nextEra
-        site = siteFor(nextEra)
+        site = siteFor(nextEra, eastKevesh)
       }
       for (const f of built.values()) f.root.visible = false
       visible.clear()
@@ -3357,6 +3466,12 @@ export function buildKorbanosStage(materials: MaterialLibrary, beasts: KorbanBea
         for (const tick of f.ticks) tick(clock)
       }
       group.visible = want.size > 0
+    },
+    setKeveshDirection(dir) {
+      if ((dir === 'east') === eastKevesh) return
+      eastKevesh = dir === 'east'
+      // Only the third House has this reading. What was built for the other side goes away, and `apply` builds it anew.
+      if (era === 'bayis_shlishi') { clear(); era = null }
     },
     update(t) {
       clock = t

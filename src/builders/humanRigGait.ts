@@ -28,8 +28,11 @@ export type HumanGround = (x: number, z: number) => number;
 
 /** How the two soles roll over their toes and their heels. */
 export interface HumanSoles { readonly left: SoleRoll; readonly right: SoleRoll }
-/** For each pitch of the foot, from `PITCH_FROM` to `PITCH_TO`: how far the ankle moves so that the sole stays on the ground and does not slide. */
-interface SoleRoll { readonly up: Float64Array; readonly forward: Float64Array }
+/**
+ * For each pitch of the foot, from `PITCH_FROM` to `PITCH_TO`: how far the ankle moves so that the sole stays on the ground and does not slide.
+ * `touch`: the points of the sole that can touch the ground, three numbers each, from the ankle.
+ */
+interface SoleRoll { readonly up: Float64Array; readonly forward: Float64Array; readonly touch: Float64Array }
 
 export interface HumanGaitOptions {
   /** Shifts all cycles. Any number: give each person their own. */
@@ -84,6 +87,10 @@ const PALM_ALONG = 0.078;
 const PALM_OUT = 0.017;
 /** An arm never locks, and a knee never locks. */
 const STRETCH = 0.9985;
+/** Half of the distance over which a foot measures the slope across it, and how far its heel and its ball are from the ankle. */
+const FOOT_HALF = 0.04;
+const HEEL = -0.05;
+const BALL = 0.15;
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
@@ -207,7 +214,7 @@ const ANKLE_HEIGHT = 0.1;
 export function measureSoles(root: THREE.Object3D): HumanSoles | null {
   root.updateMatrixWorld(true);
   const toRoot = root.matrixWorld.clone().invert();
-  const points: Record<HumanSide, [number, number][]> = { left: [], right: [] };
+  const points: Record<HumanSide, [y: number, z: number, x: number][]> = { left: [], right: [] };
   const ankles: Partial<Record<HumanSide, THREE.Vector3>> = {};
   const toSculpt = new THREE.Matrix4();
   const vertex = new THREE.Vector3();
@@ -227,9 +234,24 @@ export function measureSoles(root: THREE.Object3D): HumanSoles | null {
       }
       if (Math.max(left, right) < 0.9) continue;
       mesh.getVertexPosition(i, vertex).applyMatrix4(toSculpt);
-      if (vertex.y < ANKLE_HEIGHT) points[left > right ? 'left' : 'right'].push([vertex.y, vertex.z]);
+      if (vertex.y < ANKLE_HEIGHT) points[left > right ? 'left' : 'right'].push([vertex.y, vertex.z, vertex.x]);
     }
   });
+  /** The points of a sole that lie lowest, in each part of it and at each turn of the foot. */
+  const touchOf = (sole: readonly [y: number, z: number, x: number][], ankle: THREE.Vector3): Float64Array => {
+    const kept = new Set<readonly [number, number, number]>();
+    const lowest = (of: typeof sole, height: (p: readonly [number, number, number]) => number): void => {
+      if (of.length) kept.add(of.reduce((best, p) => (height(p) < height(best) ? p : best)));
+    };
+    for (const pitch of [-0.36, -0.18, 0, 0.15, 0.3, 0.45, 0.6]) for (const tilt of [-0.3, 0, 0.3]) lowest(sole, ([y, z, x]) => y - z * Math.tan(pitch) + x * Math.tan(tilt));
+    const [back, front, near, far] = [1, 1, 2, 2].map((k, i) => (i % 2 ? Math.max : Math.min)(...sole.map((p) => p[k]!))) as [number, number, number, number];
+    for (let i = 0; i < 9; i++) {
+      for (let j = 0; j < 3; j++) {
+        lowest(sole.filter(([, z, x]) => Math.min(8, Math.floor(((z - back) / (front - back)) * 9)) === i && Math.min(2, Math.floor(((x - near) / (far - near)) * 3)) === j), ([y]) => y);
+      }
+    }
+    return Float64Array.from([...kept].flatMap(([y, z, x]) => [x - ankle.x, y - ankle.y, z - ankle.z]));
+  };
   const rollOf = (side: HumanSide): SoleRoll | null => {
     const ankle = ankles[side];
     const sole = points[side];
@@ -238,9 +260,9 @@ export function measureSoles(root: THREE.Object3D): HumanSoles | null {
     const forward = new Float64Array(PITCH_STEPS + 1);
     const pitchAt = (n: number): number => PITCH_FROM + ((PITCH_TO - PITCH_FROM) * n) / PITCH_STEPS;
     /** The point that is lowest at this pitch, measured from the ankle. */
-    const touching = (pitch: number): { y: number; z: number; of: [number, number] } => {
+    const touching = (pitch: number): { y: number; z: number; of: readonly number[] } => {
       const [s, c] = [Math.sin(pitch), Math.cos(pitch)];
-      let best = { y: Infinity, z: 0, of: sole[0]! };
+      let best: { y: number; z: number; of: readonly number[] } = { y: Infinity, z: 0, of: sole[0]! };
       for (const of of sole) {
         const [py, pz] = [of[0] - ankle.y, of[1] - ankle.z];
         const y = py * c - pz * s;
@@ -257,20 +279,20 @@ export function measureSoles(root: THREE.Object3D): HumanSoles | null {
         forward[n] = z;
         // The point that touches now stays where it is while the foot turns on.
         const next = pitchAt(n + way);
-        const [py, pz] = [here.of[0] - ankle.y, here.of[1] - ankle.z];
+        const [py, pz] = [here.of[0]! - ankle.y, here.of[1]! - ankle.z];
         z += here.z - (py * Math.sin(next) + pz * Math.cos(next));
       }
     }
     // At rest the sculpt stands as it is.
     const stand = up[flat]!;
     for (let n = 0; n <= PITCH_STEPS; n++) up[n]! -= Math.abs(stand) < 0.002 ? 0 : stand;
-    return { up, forward };
+    return { up, forward, touch: touchOf(sole, ankle) };
   };
   const [left, right] = [rollOf('left'), rollOf('right')];
   return left && right ? { left, right } : null;
 }
 
-const NO_ROLL: SoleRoll = { up: new Float64Array(PITCH_STEPS + 1), forward: new Float64Array(PITCH_STEPS + 1) };
+const NO_ROLL: SoleRoll = { up: new Float64Array(PITCH_STEPS + 1), forward: new Float64Array(PITCH_STEPS + 1), touch: new Float64Array(0) };
 const rolled = (table: Float64Array, pitch: number): number => {
   const n = clamp((pitch - PITCH_FROM) / (PITCH_TO - PITCH_FROM), 0, 1) * PITCH_STEPS;
   const low = Math.min(PITCH_STEPS - 1, Math.floor(n));
@@ -439,16 +461,27 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
     const x = at.x * leg.aside;
     const forward = at.z + leg.ahead;
     const lift = leg.step > 0 ? LIFT * Math.sin(leg.step * Math.PI) ** 1.3 * (0.35 + 0.65 * walk) : 0;
-    let slope = 0;
-    let height = 0;
-    if (ground) {
-      height = ground(x, forward);
-      slope = Math.atan2(ground(x, forward + 0.09) - ground(x, forward - 0.09), 0.18);
-    }
     const up = at.y + rolled(leg.sole.up, leg.pitch) + lift;
     const on = rolled(leg.sole.forward, leg.pitch);
-    leg.ankle.set(x, height + up * Math.cos(slope) + on * Math.sin(slope), forward + on * Math.cos(slope) - up * Math.sin(slope));
-    leg.foot.setFromAxisAngle(X, leg.pitch - slope);
+    leg.foot.setFromAxisAngle(X, leg.pitch);
+    if (!ground) { leg.ankle.set(x, up, forward + on); return; }
+    // The foot lies along the line from its heel to its ball, and across, and so it goes round a bend of the ground.
+    v0.set(ground(x - FOOT_HALF, forward) - ground(x + FOOT_HALF, forward), 0, (ground(x, forward + HEEL) - ground(x, forward + BALL)) * ((2 * FOOT_HALF) / (BALL - HEEL)));
+    v0.y = 2 * FOOT_HALF;
+    q1.setFromUnitVectors(Y, v0.normalize());
+    leg.foot.premultiply(q1);
+    leg.ankle.set(0, up, on).applyQuaternion(q1);
+    leg.ankle.x += x;
+    leg.ankle.y += ground(x, forward);
+    leg.ankle.z += forward;
+    // Then the lowest point of the sole comes to lie exactly on the ground, or as high above it as the step lifts it.
+    const { touch } = leg.sole;
+    let gap = Infinity;
+    for (let i = 0; i < touch.length; i += 3) {
+      v0.set(touch[i]!, touch[i + 1]!, touch[i + 2]!).applyQuaternion(leg.foot).add(leg.ankle);
+      gap = Math.min(gap, v0.y - ground(v0.x, v0.z));
+    }
+    if (gap < Infinity) leg.ankle.y += lift - gap;
   };
 
   // ---- Arms -------------------------------------------------------------------

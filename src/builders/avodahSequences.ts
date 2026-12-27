@@ -37,9 +37,9 @@ import type { PhotorealisticSkinMaps } from '../materials/photoTextures';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
 import type { MaterialLibrary } from '../materials/textures';
 import { buildCrimsonSkein, createSculptedAnimalManager, type CrimsonPlace, type SculptedAnimalAsset } from './sculptedAnimalLoader';
-import { MEIL_HEMS, Sculpt, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
+import { MEIL_CUTS, MEIL_HEMS, Sculpt, applyKohenGadolShittah, createKohenGadolFigure, setKohenGadolTefillinVisible, curve, place, spline, updateFigureBounds } from './kohanim';
 import type { BuiltKohanim } from './kohanim';
-import { buildKorbanosStage, HEAD_WEST, turnHeadWest } from './korbanosStage';
+import { buildKorbanosStage, EAST_KEVESH_ASHES, HEAD_WEST, turnHeadWest } from './korbanosStage';
 import type { KorbanosStage, KorbanPerson } from './korbanosStage';
 import { avodahAnchorsFor, buildDailyAvodahCast } from './livingAvodah';
 import type { LivingCast } from './livingAvodah';
@@ -59,10 +59,15 @@ export interface AvodahSequenceController {
   update: (elapsed: number) => void;
   /** Scale LOD distances, shadow casting, and cloth micro-detail for active and lazily built scenes. */
   setQuality: (quality: QualityPreset) => void;
-  /** Sync Bayis Shlishi daily ramp Kohanim & Terumas HaDeshen ash heap with south/east Kevesh Shittah. */
+  /** Sync the Bayis Shlishi daily ramp Kohanim, the Terumas HaDeshen ash heap and the stage of the Korbanos with the south/east Kevesh Shittah. */
   setKeveshDirection?: (dir: 'south' | 'east') => void;
   /** Shift Devir priest, fire-pan and incense cloud west under Rambam BHB 4:1 reading. */
   setEvenHashtiyah?: (reading: ShittahOptions['evenHashtiyah']) => void;
+  /**
+   * The readings that the visitor chose for the golden garments of the Kohen Gadol. Give all options of the visitor, or only those that changed.
+   * Until this is called, the scene reads what it can from the main figure, which knows nothing of the order of the tribes on the Choshen.
+   */
+  setGarmentShittah?: (options: Partial<ShittahOptions>) => void;
   /** Light of the hour for the cloud of Ketores. Call it when the light preset changes. */
   setAtmosphere?: (state: AtmosphereState) => void;
   /**
@@ -74,6 +79,35 @@ export interface AvodahSequenceController {
   /** Hide the scene and give back the buffers of its living people, its vessels and the earlier era in view. */
   dispose: () => void;
 }
+
+/** The readings of the golden garments among which the visitor can choose. */
+type GoldenReadings = Pick<ShittahOptions, 'meilBells' | 'meilBellsPlacement' | 'meilCut' | 'tzitzLines' | 'tzitzCords' | 'ephodSilhouette'
+  | 'choshenPouchCutaway' | 'choshenUrimMode' | 'choshenTribeOrder' | 'argamanHue' | 'techeilesHue'>;
+
+/** The readings that `hero_kohen_gadol_sculpt` shows. For any other reading the simple figure stays, which follows all of them. */
+export const GADOL_SCULPT_READINGS: Readonly<GoldenReadings> = {
+  meilBells: 'rambam_72', meilBellsPlacement: 'between_pomegranates', meilCut: 'rambam_split', tzitzLines: 'two_lines', tzitzCords: 'three_cords',
+  ephodSilhouette: 'rashi_apron', choshenPouchCutaway: 'closed_breastplate', choshenUrimMode: 'rambam_yah_bulging',
+  choshenTribeOrder: 'rambam_birth_order', argamanHue: 'rambam_crimson', techeilesHue: 'murex_sky',
+};
+const GOLDEN_KEYS = Object.keys(GADOL_SCULPT_READINGS) as (keyof GoldenReadings)[];
+const DYES = ['techeilesHue', 'argamanHue', 'choshenUrimMode'] as const;
+
+/** The parts of a Kohen Gadol in gold that are there in one reading only, by their names in `kohanim.ts`. */
+const PARTS_OF_READINGS: Readonly<Record<string, (r: Readonly<GoldenReadings>) => boolean>> = {
+  [MEIL_HEMS.rambam_72]: (r) => r.meilBells === 'rambam_72',
+  [MEIL_HEMS.rashi_36]: (r) => r.meilBells === 'rashi_36',
+  [MEIL_CUTS.rambam_split]: (r) => r.meilCut === 'rambam_split',
+  [MEIL_CUTS.raavad_unsplit]: (r) => r.meilCut === 'raavad_unsplit',
+  Paamonim: (r) => r.meilBellsPlacement === 'between_pomegranates',
+  'Paamonim inside': (r) => r.meilBellsPlacement === 'inside_pomegranates',
+  'Tzitz crown cord': (r) => r.tzitzCords === 'three_cords',
+  'Ephod back vest': (r) => r.ephodSilhouette === 'rambam_back_vest',
+  'Choshen Urim parchment': (r) => r.choshenPouchCutaway === 'urim_parchment_peek',
+};
+
+/** The dyes and the metals that all figures of the Kohen Gadol share. */
+interface GoldenMaterials { techeiles?: THREE.Material; ephod?: THREE.Material; choshen?: THREE.Material; tzitz?: THREE.Material }
 
 const AVODAH_LOD_SCALE: Record<QualityPreset, number> = {
   ultra_low: 0.55,
@@ -2611,7 +2645,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
   const onStone = era === 'bayis_sheni_ezra' || era === 'bayis_sheni';
   const stand = (spot: RitePlace, group: THREE.Object3D): THREE.Object3D => {
     const at = era === 'bayis_shlishi' && eastKevesh && spot === 'ashes'
-      ? { pos: [29.5, 4, -7.2] as Vec3, yaw: Math.PI }
+      ? { pos: EAST_KEVESH_ASHES, yaw: Math.PI }
       : getEraRitePlaceAmos(spot, era);
     group.position.set(...meters(at.pos));
     group.rotation.y = at.yaw;
@@ -3422,6 +3456,103 @@ export function buildAvodahSequences(
     });
   };
 
+  // ---- The readings of the golden garments --------------------------------------
+  const readings: GoldenReadings = { ...GADOL_SCULPT_READINGS };
+  /** What the visitor chose, as far as `setGarmentShittah` was told. */
+  const chosen: Partial<GoldenReadings> = {};
+  /**
+   * The parts of the main figure that say which reading he wears. He gets the finer of them only when somebody comes near him, but his garments
+   * are switched by the names of their parts. So each part that can still come or go has a bare sign here, which is switched with it.
+   */
+  const readingSigns = new Map<string, THREE.Object3D>();
+  const bare = new THREE.Group();
+  bare.name = 'readings of the golden garments';
+  for (const [name, isWorn] of Object.entries(PARTS_OF_READINGS)) {
+    const part = main.getObjectByName(name);
+    if (part && !(part as THREE.Mesh).isMesh) { readingSigns.set(name, part); continue; }
+    const sign = new THREE.Object3D();
+    sign.name = name;
+    sign.visible = part?.visible ?? isWorn(GADOL_SCULPT_READINGS);
+    bare.add(sign);
+    readingSigns.set(name, sign);
+  }
+  if (bare.children.length) main.add(bare);
+  /** Holds the shared materials for `applyKohenGadolShittah`. */
+  const dyed = new THREE.Object3D();
+  const dyes = (): GoldenMaterials | undefined => dyed.userData.kohenGadolMats as GoldenMaterials | undefined;
+  let seenLines: GoldenReadings['tzitzLines'] | undefined;
+  const holdDyes = (found: GoldenMaterials): void => {
+    dyed.userData.kohenGadolMats = found;
+    const plate = found.tzitz?.userData as { setTzitzLines?: (lines: GoldenReadings['tzitzLines']) => void } | undefined;
+    const write = plate?.setTzitzLines;
+    if (plate && write) plate.setTzitzLines = (lines) => { seenLines = lines; write(lines); };
+  };
+  const hexOf = (material: THREE.Material | undefined, key: 'color' | 'emissive'): number => (material as THREE.MeshStandardMaterial | undefined)?.[key]?.getHex() ?? 0;
+  /** Bring `readings` up to date: from what the visitor chose, or else from what the main figure and the shared dyes show. */
+  const readGarments = (): void => {
+    const has = (name: string): boolean => readingSigns.get(name)!.visible;
+    readings.meilBells = has(MEIL_HEMS.rambam_72) && !has(MEIL_HEMS.rashi_36) ? 'rambam_72' : 'rashi_36';
+    readings.meilCut = has(MEIL_CUTS.raavad_unsplit) ? 'raavad_unsplit' : 'rambam_split';
+    readings.meilBellsPlacement = has('Paamonim inside') ? 'inside_pomegranates' : 'between_pomegranates';
+    readings.tzitzCords = has('Tzitz crown cord') ? 'three_cords' : 'two_cords';
+    readings.ephodSilhouette = has('Ephod back vest') ? 'rambam_back_vest' : 'rashi_apron';
+    readings.choshenPouchCutaway = has('Choshen Urim parchment') ? 'urim_parchment_peek' : 'closed_breastplate';
+    if (seenLines) readings.tzitzLines = seenLines;
+    const mats = dyes();
+    if (mats) {
+      readings.techeilesHue = hexOf(mats.techeiles, 'color') === 0x142654 ? 'radzyn_indigo' : 'murex_sky';
+      // Radzyn darkens the whole cloth of the Ephod a little, so the red is measured against that.
+      const red = ((mats.ephod as THREE.MeshStandardMaterial | undefined)?.color?.r ?? 1) / (readings.techeilesHue === 'radzyn_indigo' ? 0.88 : 1);
+      readings.argamanHue = red < 0.71 ? 'raavad_purple' : 'rambam_crimson';
+      readings.choshenUrimMode = hexOf(mats.choshen, 'emissive') === 0xffe29a ? 'rashi_yeshurun_glow' : 'rambam_yah_bulging';
+      // Another figure of the Kohen Gadol that is built later dyes the shared cloth in the usual way. The visitor's choice comes back at once.
+      if (DYES.some((key) => chosen[key] && chosen[key] !== readings[key])) dye();
+    }
+    Object.assign(readings, chosen);
+  };
+  const dye = (): void => applyKohenGadolShittah(dyed, {
+    techeilesHue: chosen.techeilesHue ?? readings.techeilesHue, argaman: chosen.argamanHue ?? readings.argamanHue,
+    choshenUrimMode: chosen.choshenUrimMode, tzitzLines: chosen.tzitzLines,
+  });
+  /** The parts of the figure in view that come or go with a reading. Filled when the stage changes, and when finer parts of him arrive. */
+  const following: { part: THREE.Object3D; isWorn: (r: Readonly<GoldenReadings>) => boolean }[] = [];
+  const followReadings = (figure: THREE.Object3D | undefined): void => {
+    following.length = 0;
+    figure?.traverse((part) => {
+      const isWorn = Object.hasOwn(PARTS_OF_READINGS, part.name) ? PARTS_OF_READINGS[part.name] : undefined;
+      if (isWorn) following.push({ part, isWorn });
+    });
+  };
+  /** A Kohen Gadol for one stage, in the readings of this moment. */
+  const gadolIn = (garments: KohenGadolGarmentMode, stance: Pose): BuiltKohanim => {
+    if (!dyes()) {
+      // Before the first of them is built, the shared cloth can only be found on the main figure.
+      const found: GoldenMaterials = {};
+      main.traverse((o) => {
+        const material = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (material?.name === 'meil') found.techeiles = material;
+        else if (material?.name === 'choshen') found.choshen = material;
+        else if (o.name === 'Ephod' && material) found.ephod = material;
+      });
+      if (found.techeiles && found.ephod && found.choshen) dyed.userData.kohenGadolMats = found;
+    }
+    readGarments();
+    const figure = createKohenGadolFigure(materials, skinMaps, garments, stance, {
+      meilCut: readings.meilCut, meilBellsPlacement: readings.meilBellsPlacement, tzitzCords: readings.tzitzCords, ephodSilhouette: readings.ephodSilhouette,
+      choshenPouchCutaway: readings.choshenPouchCutaway, techeilesHue: readings.techeilesHue, argaman: readings.argamanHue,
+      choshenUrimMode: chosen.choshenUrimMode, tzitzLines: chosen.tzitzLines,
+      onHydrated: (fig) => {
+        applyQualityToSubtree(fig);
+        if (fig === shown?.group) followReadings(fig);
+      },
+    });
+    // From here on this figure leaves the shared cloth alone: a finer part of him that comes later would dye it as it was at this moment.
+    const own = figure.group.userData.kohenGadolMats as GoldenMaterials | undefined;
+    delete figure.group.userData.kohenGadolMats;
+    if (own && garments === 'bigdei_zahav' && !dyes()?.tzitz) holdDyes(own);
+    return figure;
+  };
+
   /** Each figure is built when its stage is first shown, and then kept. The daily service needs none of them. */
   const figures = new Map<string, BuiltKohanim>();
   const figureAt = (garments: KohenGadolGarmentMode, spot: KohenGadolPoseSpot, stage = ''): BuiltKohanim => {
@@ -3430,9 +3561,7 @@ export function buildAvodahSequences(
     let figure = figures.get(key);
     if (!figure) {
       const station = own ? { at: own.pos, facing: own.yaw, pose: own.pose } : spot === 'default_heichal' ? null : SPOTS[spot];
-      figure = createKohenGadolFigure(materials, skinMaps, garments, station?.pose ?? 'incense_offering', {
-        onHydrated: (fig) => applyQualityToSubtree(fig),
-      });
+      figure = gadolIn(garments, station?.pose ?? 'incense_offering');
       figure.group.name = `kohen_gadol_${key}`;
       figure.group.userData.__sharedKohanim = true;
       figure.group.visible = false;
@@ -3761,9 +3890,7 @@ export function buildAvodahSequences(
       let figure = cast.get(key);
       if (!figure) {
         const pose = own?.pose ?? (spot === 'default_heichal' ? 'incense_offering' : SPOTS[spot].pose);
-        figure = createKohenGadolFigure(materials, skinMaps, garments, pose, {
-          onHydrated: (fig) => applyQualityToSubtree(fig),
-        });
+        figure = gadolIn(garments, pose);
         const { pos, yaw } = own ?? getEraKohenGadolSpotAmos(spot, era);
         figure.group.name = `kohen_gadol_${key}`;
         figure.group.userData.__sharedKohanim = true;
@@ -3917,9 +4044,6 @@ export function buildAvodahSequences(
   let hazaosStart: number | null = null;
   /** When the wool began to turn. null = it has its final colour. */
   let turning: number | null = null;
-  const hems = Object.values(MEIL_HEMS).map((name) => ({ name, model: main.getObjectByName(name)! }));
-  /** The hems of the figure in view, each with the one that it follows. Filled when the stage changes. */
-  const following: { hem: THREE.Object3D; model: THREE.Object3D }[] = [];
   let rites: THREE.Object3D | null = null;
   let people: LivingCast | null = null;
 
@@ -3955,13 +4079,13 @@ export function buildAvodahSequences(
   /**
    * The Kohen Gadol in his golden garments, before the elders who adjure him (Yoma 1:5). At the other stages in gold he holds a pan or a
    * rake, which the sculpt has not. In the service of the day he wears white linen (Vayikra 16:4), so there he stays as he is. The sculpt
-   * has the seventy-two bells of Rambam (Klei HaMikdash 9:4), so for another reading of the hem he stays as well.
+   * shows one reading of each of his garments (`GADOL_SCULPT_READINGS`), so for any other reading he stays as well.
    */
   const LOWERED_EYES = v3(0, 1, 1.8);
   let gadolSculpt: { root: THREE.Group; leave: () => void } | null = null;
   const seatGadol = (): void => {
     const isGolden = shown && /^kohen_gadol_bigdei_zahav_oath_of_kohen_gadol$/.test(shown.group.name);
-    const root = isGolden && hems.every(({ name, model }) => !model || model.visible === (name === MEIL_HEMS.rambam_72)) ? shown!.group : null;
+    const root = isGolden && GOLDEN_KEYS.every((key) => readings[key] === GADOL_SCULPT_READINGS[key]) ? shown!.group : null;
     if (root === (gadolSculpt?.root ?? null)) return;
     gadolSculpt?.leave();
     gadolSculpt = root && {
@@ -3976,8 +4100,9 @@ export function buildAvodahSequences(
     people?.update(elapsed);
     if (shown) {
       shown.update(hazaosStage ? elapsed - (hazaosStart ?? elapsed) : elapsed);
-      // His Me'il follows the reading that is chosen for the main figure.
-      for (let i = 0; i < following.length; i++) following[i]!.hem.visible = following[i]!.model.visible;
+      // His garments follow the readings that are chosen now.
+      readGarments();
+      for (let i = 0; i < following.length; i++) following[i]!.part.visible = following[i]!.isWorn(readings);
     }
     seatGadol();
     const thread = scene.thread;
@@ -4016,6 +4141,7 @@ export function buildAvodahSequences(
       || (realismMode === 'realistic' && (state.sequenceId === 'tamid' || state.sequenceId === 'yom_kippur')));
     if (!korban && !wanted) return;
     korban ??= buildKorbanosStage(materials, korbanBeasts);
+    korban.setKeveshDirection(eastKevesh ? 'east' : 'south');
     const host = era === 'bayis_shlishi' ? group : eraGroup;
     if (korban.group.parent !== host) host.add(korban.group);
     korban.apply(state, era, realismMode);
@@ -4066,11 +4192,7 @@ export function buildAvodahSequences(
           ? ['north-1']
           : [];
     clearing = active ? [...((scene === third ? MAKE_WAY_THIRD[stage] : MAKE_WAY[stage]) ?? []), ...extraClearing] : [];
-    following.length = 0;
-    shown?.group.traverse((hem) => {
-      const model = hems.find(({ name }) => name === hem.name)?.model;
-      if (model) following.push({ hem, model });
-    });
+    followReadings(shown?.group);
     const inThird = scene === third;
     const gadolCleared = inThird && clearing.some((prefix) => main.name.startsWith(prefix));
     const mainAllowed = main.userData.avodahActive !== false && !main.userData.storyHidden && !main.userData.festivalHidden;
@@ -4160,6 +4282,11 @@ export function buildAvodahSequences(
       thirdRites.free();
       thirdCasts.freeCasts();
       if (present === 'bayis_shlishi' && current.sequenceId !== null) apply(current, present);
+    },
+    setGarmentShittah(options) {
+      for (const key of GOLDEN_KEYS) if (options[key] !== undefined) Object.assign(chosen, { [key]: options[key] });
+      if (dyes()) dye();
+      if (current.active) pose(last);
     },
     setEvenHashtiyah(reading) {
       if (reading === evenHashtiyah) return;
