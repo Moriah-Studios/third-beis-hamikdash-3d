@@ -1728,11 +1728,11 @@ function buildStationActor(
       g.add(kalpi);
       const goatRight = buildGoat(mats, geo, 'neck');
       goatRight.position.set(-1.45, 0, 0.85);
-      registerAnimal?.({ root: goatRight, asset: 'korban_goat_sculpt', scale: 1.0 });
+      registerAnimal?.({ root: goatRight, asset: 'korban_goat_sculpt', scale: 1.0, crimson: { at: 'neck', material: mats.crimson } });
       g.add(goatRight);
       const goatLeft = buildGoat(mats, geo, 'horns');
       goatLeft.position.set(1.45, 0, 0.85);
-      registerAnimal?.({ root: goatLeft, asset: 'korban_goat_sculpt', scale: 1.0 });
+      registerAnimal?.({ root: goatLeft, asset: 'korban_goat_sculpt', scale: 1.0, crimson: { at: 'horns', material: mats.crimson } });
       g.add(goatLeft);
       break;
     }
@@ -2134,7 +2134,17 @@ export function createPlaythroughWorld(): PlaythroughWorld {
   let playerGaitCycles = 0;
   let followerLamb: THREE.Group | null = null;
   let followerLambUnreg: (() => void) | null = null;
-  const animalMgr = createSculptedAnimalManager();
+  // The engine draws the shadow map again when the parts of this group change (`othersInScene` in visibility.ts), but it does not look inside
+  // them. A new, empty part tells it that an animal has changed.
+  let swapMark = new THREE.Group();
+  const animalMgr = createSculptedAnimalManager({
+    onSwap: () => {
+      swapMark.removeFromParent();
+      swapMark = new THREE.Group();
+      swapMark.name = 'animal-swap';
+      group.add(swapMark);
+    },
+  });
   const sceneAnimalUnregs: Array<() => void> = [];
   const registerSceneAnimal = (target: SculptedAnimalTarget): void => {
     sceneAnimalUnregs.push(animalMgr.register(target));
@@ -2569,11 +2579,13 @@ export function createPlaythroughWorld(): PlaythroughWorld {
         lambWorldPos.z = THREE.MathUtils.lerp(lambWorldPos.z, goalZ, k);
         lambWorldPos.y = THREE.MathUtils.lerp(lambWorldPos.y, py, k);
       }
-      const hop = (walker.speed > 0.25 ? Math.abs(Math.sin(walker.stridePhase * 1.4)) * 0.08 : 0)
+      // The sculpted lamb walks on its own legs. Only the procedural one hops along.
+      const hop = (walker.speed > 0.25 && !animalMgr.isRigged(followerLamb) ? Math.abs(Math.sin(walker.stridePhase * 1.4)) * 0.08 : 0)
         + (lambHopBoost > 0 ? Math.abs(Math.sin(lambHopBoost * 9)) * 0.22 : 0);
       followerLamb.position.set(lambWorldPos.x, lambWorldPos.y + hop, lambWorldPos.z);
       followerLamb.rotation.y = walker.yaw + Math.PI;
     }
+    animalMgr.update(elapsed, safeDt);
 
     for (let idx = 0; idx < nodes.length; idx++) {
       const n = nodes[idx]!;

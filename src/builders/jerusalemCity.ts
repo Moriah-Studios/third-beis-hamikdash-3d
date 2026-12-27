@@ -42,7 +42,8 @@ import {
 import { buildJerusalemPilgrims, mikvehSite, type PilgrimTread } from './jerusalemPilgrims';
 import { drainCoverGeometry, marketBayGeometry, type MarketBay } from './secondTempleArchaeology';
 import { Carving, limestoneTone } from './stoneCarving';
-import { goatHairWeave, type CityExpansion, type CityMaterials } from './cityErasKit';
+import { goatHairWeave, type CityMaterials } from './cityErasKit';
+import type { LivingCity } from './cityErasJerusalem';
 import { PACKED_EARTH_TILE_METERS, packedEarth } from './packedEarth';
 import { FIRST_WALL, THIRD_WALL, insideCityWalls, nearCityWall } from './jerusalemWalls';
 import { AMAH, HAR_HABAYIS } from '../data/dimensions';
@@ -98,7 +99,8 @@ export interface JerusalemCityController {
   setPresentOnly(presentOnly: boolean): void;
   setShowPresentDayReligiousLandmarks(show: boolean): void;
   setQuality(quality: QualityPreset): void;
-  update(elapsed: number): void;
+  /** `viewer`: the eye in the world. A capture has none, and then the camera counts. */
+  update(elapsed: number, viewer?: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -5045,7 +5047,7 @@ export function buildJerusalemCity(
   // -------------------------------------------------------------------------
   // Cities, camps and settlements of all six eras (`cityErasEarly.ts`, `cityErasJerusalem.ts`), one lazy part per era
   // -------------------------------------------------------------------------
-  interface Expansion { era: TempleEraId; scale: number; half: number; load: Promise<void>; city: CityExpansion | null }
+  interface Expansion { era: TempleEraId; scale: number; half: number; load: Promise<void>; city: LivingCity | null }
   const expansions = new Map<TempleEraId, Expansion>();
   let expansionMats: CityMaterials | undefined;
   const cityMaterials = (): CityMaterials => {
@@ -5145,7 +5147,7 @@ export function buildJerusalemCity(
     entry.load = (async () => {
       try {
         const mats = cityMaterials();
-        let city: CityExpansion;
+        let city: LivingCity;
         if (id === 'givon') return; // Hilltop and settlement belong to the Givon builder.
         if (id === 'mishkan' || id === 'shiloh') {
           const early = await import('./cityErasEarly');
@@ -5210,6 +5212,7 @@ export function buildJerusalemCity(
       if (!city) continue;
       city.group.visible = wanted && id === era;
       city.setRank(qualityRank());
+      city.life?.setShown(city.group.visible && qualityRank() >= 3);
       city.setGate('broad-wall', broadWallEnabled);
       city.setGate('amah-48-strip', amah48);
     }
@@ -5348,8 +5351,10 @@ export function buildJerusalemCity(
         }).catch(() => {});
       }
     },
-    update(elapsed: number) {
+    update(elapsed: number, viewer?: THREE.Vector3) {
       followTempleScale();
+      const eye = viewer ?? opts.getCameraPosition?.();
+      if (eye) expansions.get(era)?.city?.life?.update(eye, elapsed);
       if (tunnel.group.visible) tunnel.update(elapsed);
       waterMat.update(elapsed);
       basinWaterMat.update(elapsed);
