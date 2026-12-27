@@ -857,6 +857,18 @@ float tbScreenGrain() {
 }
 `;
 
+export const HEMI_IMPOSTOR_CACHE_KEY = 'tb-hemi-impostor';
+export const HEMI_IMPOSTOR_GRID = 8;
+
+export type HemiImpostorArchetype =
+  | 'judean_olive'
+  | 'judean_olive_gnarled'
+  | 'judean_cypress'
+  | 'judean_date_palm'
+  | 'judean_karst_scarp'
+  | 'judean_maquis_scrub'
+  | 'judean_outcrop_crag';
+
 export const SHARED_NEAR_SHADOW: {
   uMap: { value: THREE.Texture };
   uMatrix: { value: THREE.Matrix4 };

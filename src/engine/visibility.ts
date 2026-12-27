@@ -295,6 +295,44 @@ export function markShadowOnly(mesh: THREE.Mesh): void {
   marksOf(mesh).shadowOnly = true;
 }
 
+/** Priority bucket for Dynamic Triangle-Budget LOD Allocation (`0` sanctuary, `1` skyline, `2` groundcover). */
+export type LodPriorityBucket = 0 | 1 | 2;
+export type TriangleBudgetTier = 'ultra_low' | 'low' | 'medium' | 'high' | 'ultra';
+
+/** Per-tier visible triangle caps (Reef Strata Step 1), including dedicated WebXR stereo budget. */
+export const TRIANGLE_BUDGETS = {
+  ultra_low: 180_000,
+  low: 320_000,
+  medium: 650_000,
+  high: 1_500_000,
+  ultra: 1_500_000,
+  xr: 350_000,
+} as const;
+
+/** ±12% promote/demote score hysteresis band and frame cooldown to prevent panoramic LOD flicker. */
+export const LOD_BUDGET_HYSTERESIS = 0.12;
+export const LOD_BUDGET_COOLDOWN = 6;
+
+export interface PatchBudgetMeta {
+  readonly bucket: LodPriorityBucket;
+  readonly levelTris: readonly number[];
+  readonly patchCounts: readonly number[] | Uint32Array;
+  readonly maxDistances?: readonly number[];
+  readonly getLevelTris?: () => readonly number[];
+  /** Protected patches (e.g., ground terrain) are always kept visible and never dropped under tight caps. */
+  readonly protected?: boolean;
+}
+
+export interface TriangleBudgetStats {
+  tier: TriangleBudgetTier;
+  xr: boolean;
+  totalCap: number;
+  usedTotal: number;
+  readonly usedByBucket: [number, number, number];
+  promotedPatches: number;
+  demotedPatches: number;
+}
+
 /** A non-casting landscape batch still has a world box and a detail decision per patch. */
 interface Patch {
   box: THREE.Box3;
@@ -306,11 +344,54 @@ interface PatchBatch {
   errors: readonly number[];
   levels: Int8Array;
   compact(levels: Int8Array): void;
+  meta?: PatchBudgetMeta;
+  cooldowns?: Uint8Array;
+  lastTrisSig: number;
 }
 const batches = new WeakMap<THREE.Object3D, PatchBatch>();
 
-export function registerPatches(root: THREE.Object3D, patches: readonly Patch[], errors: readonly number[], compact: PatchBatch['compact']): void {
-  batches.set(root, { patches, errors, levels: new Int8Array(patches.length).fill(-2), compact });
+export function registerPatches(
+  root: THREE.Object3D,
+  patches: readonly Patch[],
+  errors: readonly number[],
+  compact: PatchBatch['compact'],
+  meta?: PatchBudgetMeta,
+): void {
+  batches.set(root, {
+    patches,
+    errors,
+    levels: new Int8Array(patches.length).fill(-2),
+    compact,
+    meta,
+    cooldowns: meta ? new Uint8Array(patches.length) : undefined,
+    lastTrisSig: -1,
+  });
+}
+
+function geometryTriangles(mesh: THREE.Object3D): number {
+  const m = mesh as THREE.Mesh;
+  if (!m.isMesh || !m.geometry || !standing(m)) return 0;
+  const g = m.geometry;
+  const raw = g.index ? g.index.count : (g.getAttribute('position')?.count ?? 0);
+  const count = g.drawRange.count < raw ? g.drawRange.count : raw;
+  const perInst = Math.floor(Math.max(0, count) / 3);
+  return (m as THREE.InstancedMesh).isInstancedMesh ? perInst * Math.max(0, (m as THREE.InstancedMesh).count) : perInst;
+}
+
+function sortDescByScore(order: Int32Array, scores: Float32Array, len: number): void {
+  let gap = len;
+  let swapped = true;
+  while (gap > 1 || swapped) {
+    gap = Math.max(1, Math.floor(gap / 1.3));
+    swapped = false;
+    for (let i = 0; i + gap < len; i++) {
+      const a = order[i]!, b = order[i + gap]!;
+      if (scores[a]! < scores[b]!) {
+        order[i] = b; order[i + gap] = a;
+        swapped = true;
+      }
+    }
+  }
 }
 
 // Static roots may finish construction after their initial registration.
@@ -844,6 +925,63 @@ export class VisibilitySet {
   exact = false;
   /** Screen-error multiplier driven by quality preset (1 on high/ultra, higher on low/medium for faster LOD stepping). */
   detailScale = 1;
+  private budgetTier: TriangleBudgetTier = 'high';
+  private xrPresenting = false;
+  private budgetDirty = false;
+  // Pre-allocated zero-GC scratch pools for Dynamic Triangle-Budget LOD Allocation.
+  private candCap = 0;
+  private candBatchIdx = new Int32Array(0);
+  private candPatch = new Int32Array(0);
+  private candDesired = new Int8Array(0);
+  private candPrev = new Int8Array(0);
+  private candAssigned = new Int8Array(0);
+  private candBucket = new Uint8Array(0);
+  private candScore = new Float32Array(0);
+  private candOrder = new Int32Array(0);
+  private changedFlags = new Uint8Array(64);
+  private itemCap = 0;
+  private itemOrder = new Int32Array(0);
+  private itemScore = new Float32Array(0);
+  private itemTris = new Int32Array(0);
+  private lastItemTriSig = -1;
+  private allocPromoted = 0;
+  private allocDemoted = 0;
+  private readonly budgetStats: TriangleBudgetStats = {
+    tier: 'high',
+    xr: false,
+    totalCap: TRIANGLE_BUDGETS.high,
+    usedTotal: 0,
+    usedByBucket: [0, 0, 0],
+    promotedPatches: 0,
+    demotedPatches: 0,
+  };
+
+  /** Set active quality tier and XR session state for the Dynamic Triangle-Budget LOD Allocator. */
+  setTriangleBudget(tier: TriangleBudgetTier, xrPresenting = this.xrPresenting): void {
+    if (this.budgetTier === tier && this.xrPresenting === xrPresenting) return;
+    this.budgetTier = tier;
+    this.xrPresenting = xrPresenting;
+    this.budgetDirty = true;
+    this.lodPixel = -1;
+  }
+
+  getTriangleBudgetStats(): Readonly<TriangleBudgetStats> {
+    return this.budgetStats;
+  }
+
+  private ensureCandCap(needed: number): void {
+    if (needed <= this.candCap) return;
+    const cap = Math.max(needed, Math.max(64, this.candCap * 2));
+    this.candCap = cap;
+    this.candBatchIdx = new Int32Array(cap);
+    this.candPatch = new Int32Array(cap);
+    this.candDesired = new Int8Array(cap);
+    this.candPrev = new Int8Array(cap);
+    this.candAssigned = new Int8Array(cap);
+    this.candBucket = new Uint8Array(cap);
+    this.candScore = new Float32Array(cap);
+    this.candOrder = new Int32Array(cap);
+  }
 
   constructor(private readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.bindShadowMap(renderer);
@@ -863,7 +1001,8 @@ export class VisibilitySet {
       renderer.render = ((target: THREE.Object3D, camera: THREE.Camera) => {
         const isShadowPass =
           target === this.scene &&
-          (camera as THREE.OrthographicCamera).isOrthographicCamera === true;
+          (camera as THREE.OrthographicCamera).isOrthographicCamera === true &&
+          (camera.layers.mask & (1 << 2)) === 0;
         if (!isShadowPass) {
           baseRender(target, camera);
           return;
@@ -1740,32 +1879,44 @@ export class VisibilitySet {
     const bypass = !this.enabled || this.cutaway || this.exact || this.probeOverride
       || !!camera.userData.aerial || !!camera.userData.overview || !!camera.userData.roofOff
       || this.scene.children.some(child => child.visible && child.name === 'Matmoniyos Cutaway Vault');
-    const patchesDirty = this.stale
+    let geomSwapped = false;
+    for (let b = 0; b < this.patches.length; b++) {
+      const batch = this.patches[b]!;
+      const meta = batch.meta;
+      if (!meta) continue;
+      const trisArr = meta.getLevelTris ? meta.getLevelTris() : meta.levelTris;
+      let sig = trisArr.length;
+      for (let k = 0; k < trisArr.length; k++) sig = (sig * 131 + (trisArr[k]! | 0)) | 0;
+      const pc = meta.patchCounts;
+      for (let k = 0; k < pc.length; k++) sig = (sig * 31 + (pc[k]! | 0)) | 0;
+      if (sig !== batch.lastTrisSig) { batch.lastTrisSig = sig; geomSwapped = true; }
+    }
+    let itemTriSig = 0;
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i]!;
+      if (it.seen === NONE) continue;
+      const list = it.levels[it.seen];
+      if (!list) continue;
+      for (let m = 0; m < list.length; m++) {
+        const mesh = list[m]! as THREE.Mesh;
+        itemTriSig = (itemTriSig * 31 + (mesh.geometry?.id ?? 0) + geometryTriangles(mesh)) | 0;
+      }
+    }
+    if (itemTriSig !== this.lastItemTriSig) { this.lastItemTriSig = itemTriSig; geomSwapped = true; }
+    const patchesDirty = this.stale || this.budgetDirty || geomSwapped
       || this.lastExact !== this.exact || this.lastBypass !== bypass
       || this.lastPatchPixel !== pixel
       || this.lastPatchEnabled !== this.enabled
       || this.lastPatchCount !== this.patches.length
       || !this.matrix.equals(this.lastPatchMatrix);
     if (patchesDirty) {
+      this.budgetDirty = false;
       this.lastBypass = bypass;
       this.updateCells(camera, bypass);
       this.lastPatchMatrix.copy(this.matrix);
       this.lastPatchPixel = pixel;
       this.lastPatchEnabled = this.enabled;
       this.lastPatchCount = this.patches.length;
-      for (const batch of this.patches) {
-        let changed = false;
-        for (let i = 0; i < batch.patches.length; i++) {
-          const { box, spheres } = batch.patches[i]!;
-          let level = !this.enabled ? 0 : this.seesBox(box, false, 1) && this.seesCell(box) ? this.levelFor(batch, box.distanceToPoint(this.eye) * pixel, afresh ? NONE : batch.levels[i]!) : NONE;
-          // This was three's second test when each patch had its own draw.
-          if (level !== NONE && !this.frustum.intersectsSphere(spheres[level]!)) level = NONE;
-          if (batch.levels[i] === level) continue;
-          batch.levels[i] = level;
-          changed = true;
-        }
-        if (changed) batch.compact(batch.levels);
-      }
     }
     // patchesDirty includes the view-projection, pixel size, enabled, and
     // explicit invalidation (including root, cutaway and era changes).
@@ -1783,6 +1934,21 @@ export class VisibilitySet {
     }
     if (!this.enabled) {
       for (const item of items) { item.seen = 0; item.planned = 0; item.drawn = NONE; }
+      if (patchesDirty) {
+      this.allocatePatchBudgets(pixel, afresh);
+      let postSig = 0;
+      for (let i = 0; i < this.items.length; i++) {
+        const it = this.items[i]!;
+        if (it.seen === NONE) continue;
+        const list = it.levels[it.seen];
+        if (!list) continue;
+        for (let m = 0; m < list.length; m++) {
+          const mesh = list[m]! as THREE.Mesh;
+          postSig = (postSig * 31 + (mesh.geometry?.id ?? 0) + geometryTriangles(mesh)) | 0;
+        }
+      }
+      this.lastItemTriSig = postSig;
+    }
       this.showSeen(items);
       this.stale = false;
       return true;
@@ -1834,6 +2000,21 @@ export class VisibilitySet {
       if (this.exact || item.drawnAt.distanceToSquared(box.min) > 1e-4 || item.drawnParts !== partsOf(item.anchor)) due = true;
       close ||= box.distanceToPoint(this.eye) < NEAR_SHADOW;
     }
+    if (patchesDirty) {
+      this.allocatePatchBudgets(pixel, afresh);
+      let postSig = 0;
+      for (let i = 0; i < this.items.length; i++) {
+        const it = this.items[i]!;
+        if (it.seen === NONE) continue;
+        const list = it.levels[it.seen];
+        if (!list) continue;
+        for (let m = 0; m < list.length; m++) {
+          const mesh = list[m]! as THREE.Mesh;
+          postSig = (postSig * 31 + (mesh.geometry?.id ?? 0) + geometryTriangles(mesh)) | 0;
+        }
+      }
+      this.lastItemTriSig = postSig;
+    }
     this.showSeen(items);
     const others = this.othersInScene();
     const strangersChanged = others !== this.others;
@@ -1861,6 +2042,232 @@ export class VisibilitySet {
     this.stale = false;
     this.age = 0;
     return true;
+  }
+
+  private runBudgetBucket(bucket: LodPriorityBucket, cap: number, candCount: number, afresh: boolean): number {
+    let len = 0;
+    for (let i = 0; i < candCount; i++) if (this.candBucket[i] === bucket) this.candOrder[len++] = i;
+    if (!len) return 0;
+    sortDescByScore(this.candOrder, this.candScore, len);
+    let used = 0;
+    for (let k = 0; k < len; k++) {
+      const idx = this.candOrder[k]!;
+      const batch = this.patches[this.candBatchIdx[idx]!]!;
+      const meta = batch.meta!;
+      const p = this.candPatch[idx]!;
+      const coarsest = batch.errors.length - 1;
+      const trisArr = meta.getLevelTris ? meta.getLevelTris() : meta.levelTris;
+      const insts = meta.patchCounts[p] ?? 1;
+      const cTris = (trisArr[coarsest] ?? 0) * insts;
+      if (used + cTris > cap) this.candAssigned[idx] = NONE;
+      else { this.candAssigned[idx] = coarsest; used += cTris; }
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < len; k++) {
+        const idx = this.candOrder[k]!;
+        const batch = this.patches[this.candBatchIdx[idx]!]!;
+        const meta = batch.meta!;
+        const p = this.candPatch[idx]!;
+        const desired = this.candDesired[idx]!;
+        let cur = this.candAssigned[idx]!;
+        if (cur === NONE || cur <= desired) continue;
+        const trisArr = meta.getLevelTris ? meta.getLevelTris() : meta.levelTris;
+        const insts = meta.patchCounts[p] ?? 1;
+        if (pass === 0) {
+          if (afresh || this.exact || !batch.cooldowns![p]!) continue;
+          const prev = this.candPrev[idx]!;
+          if (prev < desired || prev >= cur) continue;
+          const delta = ((trisArr[prev] ?? 0) - (trisArr[cur] ?? 0)) * insts;
+          if (used + delta <= cap) { this.candAssigned[idx] = prev; used += delta; }
+        } else {
+          while (cur > desired) {
+            const delta = ((trisArr[cur - 1] ?? 0) - (trisArr[cur] ?? 0)) * insts;
+            if (used + delta > cap) break;
+            used += delta;
+            cur--;
+          }
+          this.candAssigned[idx] = cur;
+        }
+      }
+    }
+    for (let k = 0; k < len; k++) {
+      const idx = this.candOrder[k]!;
+      const bi = this.candBatchIdx[idx]!;
+      const batch = this.patches[bi]!;
+      const p = this.candPatch[idx]!;
+      const prev = this.candPrev[idx]!;
+      const next = this.candAssigned[idx]!;
+      const desired = this.candDesired[idx]!;
+      if (next === desired && desired === 0) this.allocPromoted++;
+      else if (next > desired || next === NONE) this.allocDemoted++;
+      if (prev !== next) {
+        batch.levels[p] = next;
+        this.changedFlags[bi] = 1;
+        if (batch.cooldowns && !afresh && !this.exact) batch.cooldowns[p] = LOD_BUDGET_COOLDOWN;
+      }
+    }
+    return used;
+  }
+
+  private trimItemsToBudget(budget: number): number {
+    const items = this.items;
+    const n = items.length;
+    if (n > this.itemCap) {
+      this.itemCap = Math.max(n, Math.max(64, this.itemCap * 2));
+      this.itemOrder = new Int32Array(this.itemCap);
+      this.itemScore = new Float32Array(this.itemCap);
+      this.itemTris = new Int32Array(this.itemCap);
+    }
+    let total = 0;
+    let visCount = 0;
+    for (let i = 0; i < n; i++) {
+      const it = items[i]!;
+      if (it.seen === NONE) continue;
+      let t = 0;
+      const list = it.levels[it.seen];
+      if (list) for (let m = 0; m < list.length; m++) t += geometryTriangles(list[m]!);
+      this.itemTris[i] = t;
+      total += t;
+      if (t > 0) {
+        const dist = it.box.distanceToPoint(this.eye);
+        const r = Math.max(0.5, it.box.min.distanceTo(it.box.max) * 0.5);
+        // Protect core architectural shells/Sanctuary interiors over small secondary ornaments & distant props.
+        const weight = it.inside ? 12 : (r > 18 ? 6 : r > 8 ? 2.5 : 1);
+        this.itemOrder[visCount] = i;
+        this.itemScore[visCount] = (r * r * weight) / Math.max(4, dist * dist);
+        visCount++;
+      }
+    }
+    if (!this.enabled || total <= budget || visCount === 0) return total;
+    // Sort descending by visual importance so least-important items are at the tail [visCount - 1 .. 0].
+    sortDescByScore(this.itemOrder, this.itemScore, visCount);
+    // Pass 1: Demote multi-level items to coarser LODs first (preserving silhouettes with zero disappearances).
+    for (let k = visCount - 1; k >= 0 && total > budget; k--) {
+      const idx = this.itemOrder[k]!;
+      const it = items[idx]!;
+      const maxLvl = it.levels.length - 1;
+      if (it.seen >= maxLvl) continue;
+      let curTris = this.itemTris[idx]!;
+      while (it.seen < maxLvl && total > budget) {
+        const nextLvl = it.seen + 1;
+        if (it.ornaments && !this.exact) it.ornaments[nextLvl]?.select(this.seesOrnament);
+        const list = it.levels[nextLvl];
+        let nextTris = 0;
+        if (list) for (let m = 0; m < list.length; m++) nextTris += geometryTriangles(list[m]!);
+        it.seen = nextLvl;
+        total += nextTris - curTris;
+        curTris = nextTris;
+        this.itemTris[idx] = curTris;
+        this.allocDemoted++;
+      }
+    }
+    // Pass 2: If still over cap (e.g. dense architecture on ultra_low/low/WebXR), shed lowest-importance fine items.
+    for (let k = visCount - 1; k >= 0 && total > budget; k--) {
+      const idx = this.itemOrder[k]!;
+      const it = items[idx]!;
+      if (it.seen === NONE) continue;
+      const curTris = this.itemTris[idx]!;
+      if (curTris <= 0) continue;
+      it.seen = NONE;
+      total -= curTris;
+      this.itemTris[idx] = 0;
+      this.allocDemoted++;
+    }
+    return total;
+  }
+
+  private allocatePatchBudgets(pixel: number, afresh: boolean): void {
+    const totalCap = this.xrPresenting ? TRIANGLE_BUDGETS.xr : TRIANGLE_BUDGETS[this.budgetTier];
+    let totalPatches = 0;
+    const batchCount = this.patches.length;
+    for (let b = 0; b < batchCount; b++) totalPatches += this.patches[b]!.patches.length;
+    this.ensureCandCap(totalPatches);
+    if (batchCount > this.changedFlags.length) this.changedFlags = new Uint8Array(Math.max(64, batchCount * 2));
+    this.changedFlags.fill(0, 0, batchCount);
+    const halfHyst = LOD_BUDGET_HYSTERESIS * 0.5;
+    let candCount = 0;
+    let protectedTris = 0;
+    for (let b = 0; b < batchCount; b++) {
+      const batch = this.patches[b]!;
+      const { meta, cooldowns } = batch;
+      if (cooldowns && (afresh || this.exact)) cooldowns.fill(0);
+      const isProtected = Boolean(meta?.protected);
+      const trisArr = meta ? (meta.getLevelTris ? meta.getLevelTris() : meta.levelTris) : undefined;
+      for (let i = 0; i < batch.patches.length; i++) {
+        const { box, spheres } = batch.patches[i]!;
+        const prev = batch.levels[i]!;
+        const dist = box.distanceToPoint(this.eye);
+        let level = !this.enabled ? 0
+          : this.seesBox(box, false, 1) && this.seesCell(box)
+            ? this.levelFor(batch, dist * pixel, afresh ? NONE : prev)
+            : NONE;
+        if (cooldowns && cooldowns[i]! > 0 && !afresh && !this.exact) cooldowns[i]!--;
+        if (level !== NONE && meta?.maxDistances) {
+          const lastLvl = batch.errors.length - 1;
+          const s0 = spheres[0]!;
+          const cutDist = s0.radius > 2.5 ? s0.center.distanceTo(this.eye) : dist;
+          const canHyst = !afresh && !this.exact && prev >= 0;
+          while (level < lastLvl && level < meta.maxDistances.length) {
+            const baseCut = meta.maxDistances[level]!;
+            const thresh = canHyst
+              ? (prev <= level ? baseCut * (1 + halfHyst) : baseCut * (1 - halfHyst))
+              : baseCut;
+            if (cutDist > thresh) level++;
+            else break;
+          }
+          if (canHyst && cooldowns && cooldowns[i]! > 0 && level !== prev && prev <= lastLvl) {
+            // Hold previous level while cooldown is active unless far outside the band.
+            const holdCut = prev < meta.maxDistances.length ? meta.maxDistances[prev]! * (1 + LOD_BUDGET_HYSTERESIS) : Infinity;
+            if (cutDist <= holdCut) level = prev;
+          }
+        }
+        if (level !== NONE && !this.frustum.intersectsSphere(spheres[level]!)) level = NONE;
+        if (!meta || !this.enabled) {
+          if (prev !== level) { batch.levels[i] = level; this.changedFlags[b] = 1; }
+          continue;
+        }
+        if (level === NONE) {
+          if (prev !== NONE) { batch.levels[i] = NONE; this.changedFlags[b] = 1; }
+          continue;
+        }
+        if (isProtected) {
+          // Always keep protected ground terrain visible; never drop ground under tight caps.
+          if (prev !== level) { batch.levels[i] = level; this.changedFlags[b] = 1; }
+          protectedTris += (trisArr![level] ?? 0) * (meta.patchCounts[i] ?? 1);
+          continue;
+        }
+        const idx = candCount++;
+        this.candBatchIdx[idx] = b;
+        this.candPatch[idx] = i;
+        this.candDesired[idx] = level;
+        this.candPrev[idx] = prev;
+        this.candBucket[idx] = meta.bucket;
+        const r = Math.max(0.5, spheres[0]!.radius);
+        let score = (r * r) / Math.max(4, dist * dist);
+        if (!afresh && !this.exact && prev >= 0) score *= prev <= level ? 1 + LOD_BUDGET_HYSTERESIS : 1 - LOD_BUDGET_HYSTERESIS;
+        this.candScore[idx] = score;
+      }
+    }
+    const sanctuaryReserve = Math.round(totalCap * 0.58);
+    const skylineReserve = Math.round(totalCap * 0.28);
+    this.allocPromoted = 0;
+    this.allocDemoted = 0;
+    const itemBudget = Math.max(0, totalCap - protectedTris);
+    const baseUsed0 = protectedTris + this.trimItemsToBudget(itemBudget);
+    const cap0 = Math.max(0, totalCap - baseUsed0);
+    const used0 = baseUsed0 + this.runBudgetBucket(0, cap0, candCount, afresh);
+    const surplus0 = Math.max(0, sanctuaryReserve - used0);
+    const used1 = this.runBudgetBucket(1, Math.max(0, Math.min(totalCap - used0, skylineReserve + Math.round(surplus0 * 0.72))), candCount, afresh);
+    const used2 = this.runBudgetBucket(2, Math.max(0, totalCap - used0 - used1), candCount, afresh);
+    for (let b = 0; b < batchCount; b++) {
+      if (!this.changedFlags[b]) continue;
+      this.changedFlags[b] = 0;
+      this.patches[b]!.compact(this.patches[b]!.levels);
+    }
+    const s = this.budgetStats;
+    s.tier = this.budgetTier; s.xr = this.xrPresenting; s.totalCap = totalCap;
+    s.usedByBucket[0] = used0; s.usedByBucket[1] = used1; s.usedByBucket[2] = used2;
+    s.usedTotal = used0 + used1 + used2; s.promotedPatches = this.allocPromoted; s.demotedPatches = this.allocDemoted;
   }
 
   /** A number that changes when something outside of the set appears or goes, such as an earlier Temple. */
@@ -2084,7 +2491,10 @@ export class VisibilitySet {
 }
 
 function mask(meshes: readonly THREE.Object3D[], layers: number): void {
-  for (let i = 0; i < meshes.length; i++) meshes[i]!.layers.mask = layers;
+  for (let i = 0; i < meshes.length; i++) {
+    const m = meshes[i]!;
+    m.layers.mask = (m.layers.mask & (1 << 2)) | layers;
+  }
 }
 
 /** Which children of a figure are switched on. */

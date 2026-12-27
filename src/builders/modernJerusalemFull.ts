@@ -28,6 +28,7 @@ import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedG
 import {
   drawnTerrainHeightAt,
   onTerrainGradeChange,
+  polarGridMinHeightAt,
   shownMountHalf,
   terrainHeightAt,
   type MountApproachSpec,
@@ -135,6 +136,11 @@ export interface ModernJerusalemFullOptions {
   readonly sacredBoundary?: SacredBoundaryOptions;
   /** Optional callback fired whenever a streamed chunk mounts into the scene graph. */
   readonly onChunkLoaded?: (chunkId: string, chunkGroup: THREE.Group) => void;
+  /** Optional lazy 8x8 hemi-octahedral impostor provider for distant city trees beyond silhouette cutoff. */
+  readonly impostorFactory?: (
+    archetype: 'judean_cypress' | 'judean_olive',
+    qualityOverride?: QualityPreset,
+  ) => Promise<{ geometry: THREE.BufferGeometry; material: THREE.Material; release?: () => void } | null>;
   /** Include the outer 4.54–6.90 km hillside skirt supporting Malha/Gilo/Ramot/Pisgat Ze'ev. Default `true`. */
   readonly includeOuterTerrainSkirt?: boolean;
 }
@@ -494,13 +500,12 @@ export function renderedTerrainHeightAt(x: number, z: number, coarse = false): n
   return terrainHeightAt(x, z);
 }
 
-/** Exact min/max terrain elevation across continuous, fine polar, coarse polar, and fine/coarse outer skirt triangles. */
-export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; max: number } {
+const _terrainMinMaxScratch = { min: 0, max: 0 };
+
+function renderedTerrainMinMaxInto(x: number, z: number, out: { min: number; max: number }): { min: number; max: number } {
   const cont = terrainHeightAt(x, z);
   const mFine = mainTerrainTriHeightAt(x, z, false);
   const mCoarse = mainTerrainTriHeightAt(x, z, true);
-  const sFine = outerSkirtTriHeightAt(x, z, false);
-  const sCoarse = outerSkirtTriHeightAt(x, z, true);
   let min = cont;
   let max = cont;
   if (mFine !== null) {
@@ -511,15 +516,34 @@ export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; ma
     if (mCoarse < min) min = mCoarse;
     if (mCoarse > max) max = mCoarse;
   }
-  if (sFine !== null) {
-    if (sFine < min) min = sFine;
-    if (sFine > max) max = sFine;
+  // Road-graded perimeter terrain (`applyRoadGrade` in scene.ts) is strictly bounded to x∈[-1120..390], z∈[-750..590] (+1 polar cell).
+  if (x >= -1220 && x <= 490 && z >= -850 && z <= 690) {
+    const pPhoto = polarGridMinHeightAt(x, z, true);
+    const pPlain = polarGridMinHeightAt(x, z, false);
+    if (pPhoto < min) min = pPhoto;
+    if (pPlain < min) min = pPlain;
   }
-  if (sCoarse !== null) {
-    if (sCoarse < min) min = sCoarse;
-    if (sCoarse > max) max = sCoarse;
+  if (x * x + z * z >= (OUTER_SKIRT_SPEC.rTuck - 5) * (OUTER_SKIRT_SPEC.rTuck - 5)) {
+    const sFine = outerSkirtTriHeightAt(x, z, false);
+    const sCoarse = outerSkirtTriHeightAt(x, z, true);
+    if (sFine !== null) {
+      if (sFine < min) min = sFine;
+      if (sFine > max) max = sFine;
+    }
+    if (sCoarse !== null) {
+      if (sCoarse < min) min = sCoarse;
+      if (sCoarse > max) max = sCoarse;
+    }
   }
-  return { min, max };
+  out.min = min;
+  out.max = max;
+  return out;
+}
+
+/** Exact min/max terrain elevation across continuous, fine/coarse polar (incl. road-graded perimeter), and outer skirt triangles. */
+export function renderedTerrainMinMaxAt(x: number, z: number): { min: number; max: number } {
+  const r = renderedTerrainMinMaxInto(x, z, _terrainMinMaxScratch);
+  return { min: r.min, max: r.max };
 }
 
 // ---------------------------------------------------------------------------
@@ -977,6 +1001,8 @@ interface TierBudget {
   readonly maxConcurrent: number;
   readonly maxTrees: number;
   readonly treeLod0DistM: number;
+  /** Distance beyond which chunks switch to 1-quad 8x8 hemi-octahedral impostors when atlases are loaded. */
+  readonly treeImpostorDistM: number;
   readonly maxRoadClass: number;
   readonly minBuildingAreaSqM: number;
   readonly coarseTerrain: boolean;
@@ -989,6 +1015,7 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     maxConcurrent: 3,
     maxTrees: 1800,
     treeLod0DistM: 0,
+    treeImpostorDistM: 45,
     maxRoadClass: 3,
     minBuildingAreaSqM: 45,
     coarseTerrain: true,
@@ -998,7 +1025,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 2600,
     maxConcurrent: 4,
     maxTrees: 5000,
-    treeLod0DistM: 900,
+    treeLod0DistM: 65,
+    treeImpostorDistM: 95,
     maxRoadClass: 4,
     minBuildingAreaSqM: 24,
     coarseTerrain: true,
@@ -1008,7 +1036,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 4600,
     maxConcurrent: 5,
     maxTrees: 18000,
-    treeLod0DistM: 1400,
+    treeLod0DistM: 75,
+    treeImpostorDistM: 120,
     maxRoadClass: 7,
     minBuildingAreaSqM: 0,
     coarseTerrain: false,
@@ -1018,7 +1047,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 8200,
     maxConcurrent: 6,
     maxTrees: 48000,
-    treeLod0DistM: 1800,
+    treeLod0DistM: 85,
+    treeImpostorDistM: 160,
     maxRoadClass: 7,
     minBuildingAreaSqM: 0,
     coarseTerrain: false,
@@ -1028,7 +1058,8 @@ export const MODERN_TIER_BUDGETS: Record<QualityPreset, TierBudget> = {
     evictRadiusM: 9000,
     maxConcurrent: 8,
     maxTrees: 75000,
-    treeLod0DistM: 2200,
+    treeLod0DistM: 90,
+    treeImpostorDistM: 180,
     maxRoadClass: 7,
     minBuildingAreaSqM: 0,
     coarseTerrain: false,
@@ -1820,7 +1851,7 @@ function createJmchDecodeJob(
 
         scanOff += recLen;
         scanB++;
-        if (timed && (scanB & 31) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && (scanB & 7) === 0 && performance.now() >= deadlineMs) return false;
       }
       stage = 1;
     }
@@ -1893,7 +1924,7 @@ function createJmchDecodeJob(
 
         scanOff += recLen;
         scanR++;
-        if (timed && (scanR & 3) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && performance.now() >= deadlineMs) return false;
       }
 
       treesStartOff = scanOff;
@@ -1964,9 +1995,17 @@ function createJmchDecodeJob(
         const flags = dv.getUint8(emitBOff++);
         const origRoofType = flags & 0x03;
 
-        const rLin = srgbToLinear(rByte / 255);
-        const gLin = srgbToLinear(gByte / 255);
-        const bLin = srgbToLinear(bByte / 255);
+        let rLin = srgbToLinear(rByte / 255);
+        let gLin = srgbToLinear(gByte / 255);
+        let bLin = srgbToLinear(bByte / 255);
+        // Enforce P5 linear luminance floor (Y >= 0.55) on all upper wall masonry tints.
+        const wallLuma = rLin * 0.2126 + gLin * 0.7152 + bLin * 0.0722;
+        if (wallLuma > 1e-4 && wallLuma < 0.55) {
+          const lift = 0.55 / wallLuma;
+          rLin = Math.min(1, rLin * lift);
+          gLin = Math.min(1, gLin * lift);
+          bLin = Math.min(1, bLin * lift);
+        }
 
         tmpRing.length = 0;
         let minRenderedY = Infinity;
@@ -1978,27 +2017,27 @@ function createJmchDecodeJob(
           ringX[i] = wx;
           ringZ[i] = wz;
           tmpRing.push([wx, wz]);
-          const mm = renderedTerrainMinMaxAt(wx, wz);
+          const mm = renderedTerrainMinMaxInto(wx, wz, _terrainMinMaxScratch);
           if (mm.min < minRenderedY) minRenderedY = mm.min;
           if (mm.max > maxRenderedY) maxRenderedY = mm.max;
-          if (wx >= -265 && wx <= -145 && wz >= 95 && wz <= 255) nearKotelDepression = true;
+          if (wx >= -295 && wx <= -140 && wz >= 70 && wz <= 275) nearKotelDepression = true;
         }
-        // Sample long wall edges (and every <= 8 m near Har HaBayis / Old City) so facades crossing terrain/road dips never float.
-        const nearOldCity = Math.abs(ringX[0]!) < 700 && Math.abs(ringZ[0]!) < 700;
-        const maxEdgeStep = nearOldCity ? 8 : 16;
+        // Always sample EVERY edge midpoint plus <= 6 m sub-samples in Old City / graded slopes so downhill corners never float.
+        const rx0 = ringX[0]!, rz0 = ringZ[0]!;
+        const nearOldCity = rx0 >= -1220 && rx0 <= 490 && rz0 >= -850 && rz0 <= 690;
+        const maxEdgeStep = nearOldCity ? 6 : 16;
         for (let i = 0; i < n; i++) {
           const j = (i + 1) % n;
           const ax = ringX[i]!, az = ringZ[i]!;
           const bx = ringX[j]!, bz = ringZ[j]!;
           const edgeLen = Math.hypot(bx - ax, bz - az);
-          if (edgeLen > maxEdgeStep) {
-            const samples = Math.min(6, Math.ceil(edgeLen / maxEdgeStep));
-            for (let s = 1; s < samples; s++) {
-              const t = s / samples;
-              const mm = renderedTerrainMinMaxAt(ax + (bx - ax) * t, az + (bz - az) * t);
-              if (mm.min < minRenderedY) minRenderedY = mm.min;
-              if (mm.max > maxRenderedY) maxRenderedY = mm.max;
-            }
+          if (!nearOldCity && edgeLen <= 8) continue;
+          const samples = Math.max(2, Math.min(nearOldCity ? 8 : 4, Math.ceil(edgeLen / maxEdgeStep)));
+          for (let s = 1; s < samples; s++) {
+            const t = s / samples;
+            const mm = renderedTerrainMinMaxInto(ax + (bx - ax) * t, az + (bz - az) * t, _terrainMinMaxScratch);
+            if (mm.min < minRenderedY) minRenderedY = mm.min;
+            if (mm.max > maxRenderedY) maxRenderedY = mm.max;
           }
         }
         const { cx, cz } = polygonAreaCentroid(tmpRing);
@@ -2190,7 +2229,7 @@ function createJmchDecodeJob(
         }
 
         emitB++;
-        if (timed && (emitB & 31) === 0 && performance.now() >= deadlineMs) return false;
+        if (timed && performance.now() >= deadlineMs) return false;
       }
       stage = 3;
     }
@@ -2394,6 +2433,7 @@ function createJmchDecodeJob(
         bufferBytes,
       };
       stage = 6;
+      if (timed && performance.now() >= deadlineMs) return false;
     }
 
     return stage === 6;
@@ -2988,6 +3028,14 @@ function buildNewHeroLandmarks(
 // Controller Factory (Per-Chunk Spatial Tree Patches, Abortable Fetches, Sacred Boundary)
 // ---------------------------------------------------------------------------
 
+interface TreeSubCell {
+  readonly cx: number;
+  readonly cz: number;
+  readonly halfDiag: number;
+  readonly start: number;
+  readonly count: number;
+}
+
 interface LoadedChunkRecord {
   readonly entry: ModernChunkManifestEntry;
   readonly rawBuffer: ArrayBuffer;
@@ -3000,9 +3048,18 @@ interface LoadedChunkRecord {
   readonly keptBuildings: number;
   cypressMesh: THREE.InstancedMesh | null;
   oliveMesh: THREE.InstancedMesh | null;
+  cypressImpostorMesh: THREE.InstancedMesh | null;
+  oliveImpostorMesh: THREE.InstancedMesh | null;
+  cypressMats: Float32Array | null;
+  cypressCols: Float32Array | null;
+  readonly cypressCells: readonly TreeSubCell[];
+  oliveMats: Float32Array | null;
+  oliveCols: Float32Array | null;
+  readonly oliveCells: readonly TreeSubCell[];
   cypressTotal: number;
   oliveTotal: number;
   isNearLod: boolean;
+  isImpostorLod: boolean;
   decodedCoarse: boolean;
   decodedMaxRoadClass: number;
   decodedMinBldgArea: number;
@@ -3118,6 +3175,10 @@ export function createModernJerusalemFull(
   const treesGroup = new THREE.Group();
   treesGroup.name = 'modern-jerusalem-trees';
   group.add(treesGroup);
+
+  const impostorTreesGroup = new THREE.Group();
+  impostorTreesGroup.name = 'modern-jerusalem-tree-impostors';
+  group.add(impostorTreesGroup);
 
   const landmarksGroup = new THREE.Group();
   landmarksGroup.name = 'modern-jerusalem-hero-landmarks-v2';
@@ -3254,6 +3315,87 @@ export function createModernJerusalemFull(
   const oliveLod0Geo = own(buildOlivePineTreeLod0(templateCache));
   const oliveLod1Geo = own(buildOlivePineTreeLod1(templateCache));
 
+  // Compact shared near-LOD-0 overlays: ONLY trees in 30 m sub-cells strictly within `treeLod0DistM` (<= 90 m) render LOD-0.
+  const NEAR_LOD0_CAP = 512;
+  const createNearLod0Overlay = (name: string, geo: THREE.BufferGeometry): THREE.InstancedMesh => {
+    const im = own(new THREE.InstancedMesh(geo, treeMat, NEAR_LOD0_CAP));
+    im.name = name;
+    im.count = 0;
+    im.visible = false;
+    im.castShadow = false;
+    im.receiveShadow = false;
+    im.frustumCulled = true;
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NEAR_LOD0_CAP * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    im.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+    im.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
+    treesGroup.add(im);
+    return im;
+  };
+  const nearCypressLod0 = createNearLod0Overlay('modern-trees-cypress-lod0-near', cypressLod0Geo);
+  const nearOliveLod0 = createNearLod0Overlay('modern-trees-olive-lod0-near', oliveLod0Geo);
+  const nearCBox = new THREE.Box3();
+  const nearOBox = new THREE.Box3();
+
+  type ImpostorAsset = { geometry: THREE.BufferGeometry; material: THREE.Material; release?: () => void };
+  let cypressImpostorAsset: ImpostorAsset | null = null;
+  let oliveImpostorAsset: ImpostorAsset | null = null;
+  let impostorTier: 'mob' | 'full' | null = null;
+  let impostorLoadToken = 0;
+
+  const releaseImpostorAssets = (): void => {
+    for (const rec of loadedChunks.values()) {
+      if (rec.cypressImpostorMesh) {
+        impostorTreesGroup.remove(rec.cypressImpostorMesh);
+        rec.cypressImpostorMesh.dispose();
+        rec.cypressImpostorMesh = null;
+      }
+      if (rec.oliveImpostorMesh) {
+        impostorTreesGroup.remove(rec.oliveImpostorMesh);
+        rec.oliveImpostorMesh.dispose();
+        rec.oliveImpostorMesh = null;
+      }
+    }
+    if (cypressImpostorAsset) {
+      cypressImpostorAsset.geometry.dispose();
+      cypressImpostorAsset.material.dispose();
+      cypressImpostorAsset.release?.();
+      cypressImpostorAsset = null;
+    }
+    if (oliveImpostorAsset) {
+      oliveImpostorAsset.geometry.dispose();
+      oliveImpostorAsset.material.dispose();
+      oliveImpostorAsset.release?.();
+      oliveImpostorAsset = null;
+    }
+  };
+
+  const syncImpostorTier = (quality: QualityPreset): void => {
+    if (!opts.impostorFactory || disposed) return;
+    const nextTier: 'mob' | 'full' = quality === 'ultra_low' || quality === 'low' ? 'mob' : 'full';
+    if (impostorTier === nextTier) return;
+    impostorTier = nextTier;
+    const token = ++impostorLoadToken;
+    releaseImpostorAssets();
+    treeBudgetDirty = true;
+    void Promise.all([
+      opts.impostorFactory('judean_cypress', quality),
+      opts.impostorFactory('judean_olive', quality),
+    ]).then(([cImp, oImp]) => {
+      if (disposed || token !== impostorLoadToken) {
+        if (cImp) { cImp.geometry.dispose(); cImp.material.dispose(); cImp.release?.(); }
+        if (oImp) { oImp.geometry.dispose(); oImp.material.dispose(); oImp.release?.(); }
+        return;
+      }
+      if (cImp) cypressImpostorAsset = cImp;
+      if (oImp) oliveImpostorAsset = oImp;
+      if (cImp || oImp) {
+        treeBudgetDirty = true;
+        if (visible) syncTreeBudgetsAndLods();
+      }
+    }).catch(() => {});
+  };
+
   const builtLandmarks = buildNewHeroLandmarks(landmarksGroup, heroMats, templateCache);
   for (const lm of builtLandmarks) {
     for (const g of lm.geometries) own(g);
@@ -3321,6 +3463,8 @@ export function createModernJerusalemFull(
   let treeBudgetDirty = false;
   let lastScheduleCellX = Number.NaN;
   let lastScheduleCellZ = Number.NaN;
+  let lastTreeCamX = Number.NaN;
+  let lastTreeCamZ = Number.NaN;
   let lastScheduleQuality: QualityPreset | null = null;
   let lastScheduleSacredVersion = -1;
   const lastCamPos = new THREE.Vector3(-59.52, 80, 0);
@@ -3379,99 +3523,136 @@ export function createModernJerusalemFull(
   };
   syncOuterSkirtVisibility();
 
+  const TREE_SUBCELL_M = 30;
+  let treeNextScratch = new Int32Array(256);
+  const cHeadScratch = new Map<number, number>();
+  const oHeadScratch = new Map<number, number>();
   const buildChunkTreePatches = (
     entry: ModernChunkManifestEntry,
     treeRecords: Float32Array,
     treeCount: number,
-    isNearLod: boolean,
-  ): { cypressMesh: THREE.InstancedMesh | null; oliveMesh: THREE.InstancedMesh | null; cypressTotal: number; oliveTotal: number } => {
+  ): {
+    cypressMesh: THREE.InstancedMesh | null;
+    oliveMesh: THREE.InstancedMesh | null;
+    cypressMats: Float32Array | null;
+    cypressCols: Float32Array | null;
+    cypressCells: TreeSubCell[];
+    oliveMats: Float32Array | null;
+    oliveCols: Float32Array | null;
+    oliveCells: TreeSubCell[];
+    cypressTotal: number;
+    oliveTotal: number;
+  } => {
     if (treeCount === 0) {
-      return { cypressMesh: null, oliveMesh: null, cypressTotal: 0, oliveTotal: 0 };
+      return {
+        cypressMesh: null, oliveMesh: null,
+        cypressMats: null, cypressCols: null, cypressCells: [],
+        oliveMats: null, oliveCols: null, oliveCells: [],
+        cypressTotal: 0, oliveTotal: 0,
+      };
     }
+    if (treeNextScratch.length < treeCount) {
+      treeNextScratch = new Int32Array(Math.max(treeCount, treeNextScratch.length * 2));
+    }
+    cHeadScratch.clear();
+    oHeadScratch.clear();
     let cypressCount = 0;
     let oliveCount = 0;
-    for (let i = 0; i < treeCount; i++) {
-      if ((treeRecords[i * 5 + 4]! & 1) === 0) cypressCount++;
-      else oliveCount++;
+    for (let i = treeCount - 1; i >= 0; i--) {
+      const base = i * 5;
+      const key = ((Math.floor(treeRecords[base]! / TREE_SUBCELL_M) + 2048) << 12) | ((Math.floor(treeRecords[base + 2]! / TREE_SUBCELL_M) + 2048) & 0xfff);
+      if ((treeRecords[base + 4]! & 1) === 0) {
+        cypressCount++;
+        const prev = cHeadScratch.get(key);
+        treeNextScratch[i] = prev === undefined ? -1 : prev;
+        cHeadScratch.set(key, i);
+      } else {
+        oliveCount++;
+        const prev = oHeadScratch.get(key);
+        treeNextScratch[i] = prev === undefined ? -1 : prev;
+        oHeadScratch.set(key, i);
+      }
     }
 
-    const createMesh = (name: string, geo: THREE.BufferGeometry, count: number): THREE.InstancedMesh | null => {
-      if (count <= 0) return null;
-      const im = new THREE.InstancedMesh(geo, treeMat, count);
+    const packSpecies = (
+      name: string,
+      geo: THREE.BufferGeometry,
+      heads: Map<number, number>,
+      total: number,
+      isOlive: boolean,
+    ): { mesh: THREE.InstancedMesh | null; cells: TreeSubCell[] } => {
+      if (total <= 0) return { mesh: null, cells: [] };
+      const im = new THREE.InstancedMesh(geo, treeMat, total);
       im.name = name;
       im.castShadow = false;
       im.receiveShadow = false;
       im.frustumCulled = true;
-      return im;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const mats = im.instanceMatrix.array as Float32Array;
+      const cols = new Float32Array(total * 3);
+      const cells: TreeSubCell[] = [];
+      const wholeBox = new THREE.Box3();
+      let cursor = 0;
+      for (const headIdx of heads.values()) {
+        const start = cursor;
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let idx = headIdx; idx !== -1; idx = treeNextScratch[idx]!) {
+          const base = idx * 5;
+          const x = treeRecords[base]!;
+          const y = treeRecords[base + 1]!;
+          const z = treeRecords[base + 2]!;
+          const sc = treeRecords[base + 3]!;
+          const variant = (treeRecords[base + 4]! >>> 1) / 127;
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+          tmpPos.set(x, y, z);
+          tmpQuat.setFromAxisAngle(tmpAxisY, variant * Math.PI * 2);
+          const hScale = sc * (0.90 + variant * 0.22);
+          const xzScale = sc * (0.92 + (1 - variant) * 0.18);
+          tmpScale.set(xzScale, hScale, xzScale);
+          tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
+          tmpMatrix.toArray(mats, cursor * 16);
+          if (!isOlive) {
+            const shade = 0.80 + variant * 0.36;
+            tmpColor.setRGB(shade * 0.92, shade * 1.02, shade * 0.88);
+          } else {
+            const shade = 0.80 + variant * 0.38;
+            const warm = variant * 0.12;
+            tmpColor.setRGB(shade * (0.94 + warm), shade * (1.02 + warm * 0.4), shade * (0.86 - warm * 0.3));
+          }
+          tmpColor.toArray(cols, cursor * 3);
+          wholeBox.expandByPoint(tmpPos);
+          cursor++;
+        }
+        const cx = (minX + maxX) * 0.5;
+        const cz = (minZ + maxZ) * 0.5;
+        const halfDiag = Math.hypot((maxX - minX) * 0.5, (maxZ - minZ) * 0.5) + 4.5;
+        cells.push({ cx, cz, halfDiag, start, count: cursor - start });
+      }
+      im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3).setUsage(THREE.DynamicDrawUsage);
+      im.count = cursor;
+      im.instanceMatrix.needsUpdate = true;
+      im.instanceColor.needsUpdate = true;
+      wholeBox.expandByScalar(12);
+      im.boundingBox = wholeBox;
+      im.boundingSphere = wholeBox.getBoundingSphere(new THREE.Sphere());
+      treePoolBuilds++;
+      return { mesh: im, cells };
     };
 
-    const cypressMesh = createMesh(`${entry.id}-trees-cypress`, isNearLod ? cypressLod0Geo : cypressLod1Geo, cypressCount);
-    const oliveMesh = createMesh(`${entry.id}-trees-olive`, isNearLod ? oliveLod0Geo : oliveLod1Geo, oliveCount);
-    const cBox = new THREE.Box3();
-    const oBox = new THREE.Box3();
-    let ci = 0;
-    let oi = 0;
-
-    for (let i = 0; i < treeCount; i++) {
-      const base = i * 5;
-      const x = treeRecords[base]!;
-      const y = treeRecords[base + 1]!;
-      const z = treeRecords[base + 2]!;
-      const sc = treeRecords[base + 3]!;
-      const kindByte = treeRecords[base + 4]!;
-      const isOlive = (kindByte & 1) === 1;
-      const variant = (kindByte >>> 1) / 127;
-
-      tmpPos.set(x, y, z);
-      tmpQuat.setFromAxisAngle(tmpAxisY, variant * Math.PI * 2);
-      const hScale = sc * (0.90 + variant * 0.22);
-      const xzScale = sc * (0.92 + (1 - variant) * 0.18);
-      tmpScale.set(xzScale, hScale, xzScale);
-      tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
-
-      if (!isOlive && cypressMesh && ci < cypressCount) {
-        cypressMesh.setMatrixAt(ci, tmpMatrix);
-        const shade = 0.80 + variant * 0.36;
-        tmpColor.setRGB(shade * 0.92, shade * 1.02, shade * 0.88);
-        cypressMesh.setColorAt(ci, tmpColor);
-        cBox.expandByPoint(tmpPos);
-        ci++;
-      } else if (isOlive && oliveMesh && oi < oliveCount) {
-        oliveMesh.setMatrixAt(oi, tmpMatrix);
-        const shade = 0.80 + variant * 0.38;
-        const warm = variant * 0.12;
-        tmpColor.setRGB(shade * (0.94 + warm), shade * (1.02 + warm * 0.4), shade * (0.86 - warm * 0.3));
-        oliveMesh.setColorAt(oi, tmpColor);
-        oBox.expandByPoint(tmpPos);
-        oi++;
-      }
-    }
-
-    if (cypressMesh) {
-      cypressMesh.count = ci;
-      cypressMesh.instanceMatrix.needsUpdate = true;
-      if (cypressMesh.instanceColor) cypressMesh.instanceColor.needsUpdate = true;
-      cBox.expandByScalar(12);
-      cypressMesh.boundingBox = cBox;
-      cypressMesh.boundingSphere = cBox.getBoundingSphere(new THREE.Sphere());
-      treePoolBuilds++;
-    }
-    if (oliveMesh) {
-      oliveMesh.count = oi;
-      oliveMesh.instanceMatrix.needsUpdate = true;
-      if (oliveMesh.instanceColor) oliveMesh.instanceColor.needsUpdate = true;
-      oBox.expandByScalar(12);
-      oliveMesh.boundingBox = oBox;
-      oliveMesh.boundingSphere = oBox.getBoundingSphere(new THREE.Sphere());
-      treePoolBuilds++;
-    }
-
-    return { cypressMesh, oliveMesh, cypressTotal: ci, oliveTotal: oi };
+    const cy = packSpecies(`${entry.id}-trees-cypress`, cypressLod1Geo, cHeadScratch, cypressCount, false);
+    const ol = packSpecies(`${entry.id}-trees-olive`, oliveLod1Geo, oHeadScratch, oliveCount, true);
+    return {
+      cypressMesh: cy.mesh, oliveMesh: ol.mesh,
+      cypressMats: null, cypressCols: null, cypressCells: cy.cells,
+      oliveMats: null, oliveCols: null, oliveCells: ol.cells,
+      cypressTotal: cypressCount, oliveTotal: oliveCount,
+    };
   };
 
   /**
    * Enforces exact integer `<= budget.maxTrees` across per-chunk spatial tree patches
-   * and updates distance LOD geometry references (`O(loadedChunks)`, 0 buffer allocations!).
+   * and partitions 30 m sub-cells cleanly between LOD-0 (`<= 90 m`), LOD-1, and 1-quad hemi-octahedral impostors.
    */
   const syncTreeBudgetsAndLods = (): void => {
     treeBudgetDirty = false;
@@ -3479,13 +3660,17 @@ export function createModernJerusalemFull(
     const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
     const camX = lastCamPos.x;
     const camZ = lastCamPos.z;
+    lastTreeCamX = camX;
+    lastTreeCamZ = camZ;
 
     sortedLoaded.length = 0;
     let totalAvail = 0;
     for (const rec of loadedChunks.values()) {
       if (rec.hiddenForSacredRebuild || rec.hiddenForTerrainRebuild) {
-        if (rec.cypressMesh) rec.cypressMesh.visible = false;
-        if (rec.oliveMesh) rec.oliveMesh.visible = false;
+        if (rec.cypressMesh) { rec.cypressMesh.count = 0; rec.cypressMesh.visible = false; }
+        if (rec.oliveMesh) { rec.oliveMesh.count = 0; rec.oliveMesh.visible = false; }
+        if (rec.cypressImpostorMesh) { rec.cypressImpostorMesh.count = 0; rec.cypressImpostorMesh.visible = false; }
+        if (rec.oliveImpostorMesh) { rec.oliveImpostorMesh.count = 0; rec.oliveImpostorMesh.visible = false; }
         continue;
       }
       sortedLoaded.push(rec);
@@ -3498,43 +3683,222 @@ export function createModernJerusalemFull(
     const scaleRatio = totalAvail > budget.maxTrees && totalAvail > 0 ? budget.maxTrees / totalAvail : 1;
     let remaining = budget.maxTrees;
 
+    let nearCCount = 0;
+    let nearOCount = 0;
+    nearCBox.makeEmpty();
+    nearOBox.makeEmpty();
+    const nearCMats = nearCypressLod0.instanceMatrix.array as Float32Array;
+    const nearCCols = nearCypressLod0.instanceColor!.array as Float32Array;
+    const nearOMats = nearOliveLod0.instanceMatrix.array as Float32Array;
+    const nearOCols = nearOliveLod0.instanceColor!.array as Float32Array;
+
+    const ensureImpostorClone = (
+      src: THREE.InstancedMesh,
+      srcMats: Float32Array,
+      srcCols: Float32Array,
+      asset: { geometry: THREE.BufferGeometry; material: THREE.Material },
+    ): THREE.InstancedMesh => {
+      const count = src.instanceMatrix.count;
+      const imp = new THREE.InstancedMesh(asset.geometry, asset.material, count);
+      imp.name = `${src.name}-impostor`;
+      imp.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      imp.instanceMatrix.array.set(srcMats);
+      imp.instanceColor = new THREE.InstancedBufferAttribute(srcCols.slice(), 3).setUsage(THREE.DynamicDrawUsage);
+      imp.boundingBox = src.boundingBox;
+      imp.boundingSphere = src.boundingSphere;
+      imp.castShadow = false;
+      imp.receiveShadow = false;
+      imp.frustumCulled = true;
+      impostorTreesGroup.add(imp);
+      return imp;
+    };
+
+    const nearCutoff = budget.treeLod0DistM;
+    // Pad sub-cell promotion cutoff by the 2.5 m continuous re-sync threshold so no promoted tree can ever exceed nearCutoff.
+    const effectiveNearCutoff = nearCutoff > 0 ? Math.max(0, nearCutoff - 2.5) : 0;
+    const impCutoff = budget.treeImpostorDistM;
+    const maxTransitionDist = Math.max(nearCutoff, impCutoff) + 60;
+
     for (let i = 0; i < sortedLoaded.length; i++) {
       const rec = sortedLoaded[i]!;
-      const dist = distToChunkXZ(camX, camZ, rec.entry, halfSize);
-      const wantNearLod = budget.treeLod0DistM > 0 && dist <= budget.treeLod0DistM;
-
-      if (rec.isNearLod !== wantNearLod) {
-        rec.isNearLod = wantNearLod;
-        if (rec.cypressMesh) rec.cypressMesh.geometry = wantNearLod ? cypressLod0Geo : cypressLod1Geo;
-        if (rec.oliveMesh) rec.oliveMesh.geometry = wantNearLod ? oliveLod0Geo : oliveLod1Geo;
-      }
-
+      const chunkDist = distToChunkXZ(camX, camZ, rec.entry, halfSize);
       const chunkTotal = rec.cypressTotal + rec.oliveTotal;
       if (chunkTotal === 0) continue;
 
       const targetChunkTrees = Math.min(remaining, Math.floor(chunkTotal * scaleRatio));
       remaining -= targetChunkTrees;
 
-      // Split exact integer allocation proportionally between cypress & olive/pine
       const wantCypress =
         chunkTotal > 0 ? Math.min(rec.cypressTotal, Math.floor((targetChunkTrees * rec.cypressTotal) / chunkTotal)) : 0;
       const wantOlive = Math.min(rec.oliveTotal, targetChunkTrees - wantCypress);
       const extraCypress = Math.min(rec.cypressTotal - wantCypress, targetChunkTrees - wantCypress - wantOlive);
       const finalCypress = wantCypress + extraCypress;
 
-      if (rec.cypressMesh) {
-        rec.cypressMesh.count = finalCypress;
-        rec.cypressMesh.visible = finalCypress > 0;
-      }
-      if (rec.oliveMesh) {
-        rec.oliveMesh.count = wantOlive;
-        rec.oliveMesh.visible = wantOlive > 0;
-      }
+      const isStraddling = chunkDist <= maxTransitionDist;
+      rec.isNearLod = false;
+      rec.isImpostorLod = !isStraddling && chunkDist > impCutoff && Boolean(cypressImpostorAsset || oliveImpostorAsset);
+
+      const syncSpecies = (
+        mesh: THREE.InstancedMesh | null,
+        impMeshRef: 'cypressImpostorMesh' | 'oliveImpostorMesh',
+        matsKey: 'cypressMats' | 'oliveMats',
+        colsKey: 'cypressCols' | 'oliveCols',
+        cells: readonly TreeSubCell[],
+        quota: number,
+        impAsset: ImpostorAsset | null,
+        isOlive: boolean,
+      ): void => {
+        if (!mesh) return;
+        if (quota <= 0) {
+          mesh.count = 0;
+          mesh.visible = false;
+          const impM = rec[impMeshRef];
+          if (impM) { impM.count = 0; impM.visible = false; }
+          return;
+        }
+        if (!isStraddling) {
+          const useImp = chunkDist > impCutoff && Boolean(impAsset);
+          if (useImp && !rec[impMeshRef] && impAsset) {
+            const sMats = rec[matsKey] ?? (mesh.instanceMatrix.array as Float32Array);
+            const sCols = rec[colsKey] ?? (mesh.instanceColor!.array as Float32Array);
+            rec[impMeshRef] = ensureImpostorClone(mesh, sMats, sCols, impAsset);
+          }
+          const impM = rec[impMeshRef];
+          if (useImp && impM) {
+            mesh.count = 0;
+            mesh.visible = false;
+            if (rec[matsKey] && impM.count !== quota) {
+              impM.instanceMatrix.array.set(rec[matsKey]!.subarray(0, quota * 16), 0);
+              impM.instanceColor!.array.set(rec[colsKey]!.subarray(0, quota * 3), 0);
+              impM.instanceMatrix.needsUpdate = true;
+              impM.instanceColor!.needsUpdate = true;
+            }
+            impM.count = quota;
+            impM.visible = true;
+          } else {
+            if (rec[matsKey] && mesh.count !== quota) {
+              mesh.instanceMatrix.array.set(rec[matsKey]!.subarray(0, quota * 16), 0);
+              mesh.instanceColor!.array.set(rec[colsKey]!.subarray(0, quota * 3), 0);
+              mesh.instanceMatrix.needsUpdate = true;
+              mesh.instanceColor!.needsUpdate = true;
+            }
+            mesh.count = quota;
+            mesh.visible = true;
+            if (impM) { impM.count = 0; impM.visible = false; }
+          }
+          return;
+        }
+
+        // Lazily snapshot source buffers ONLY on chunks that actually enter the straddling transition zone (1–4 chunks).
+        if (!rec[matsKey]) {
+          rec[matsKey] = new Float32Array(mesh.instanceMatrix.array as Float32Array);
+          rec[colsKey] = new Float32Array(mesh.instanceColor!.array as Float32Array);
+        }
+        const srcMats = rec[matsKey]!;
+        const srcCols = rec[colsKey]!;
+
+        // Per-30m sub-cell split: strictly <= nearCutoff -> LOD-0 overlay, <= impCutoff -> LOD-1, > impCutoff -> Impostor.
+        const lod1Mats = mesh.instanceMatrix.array as Float32Array;
+        const lod1Cols = mesh.instanceColor!.array as Float32Array;
+        let lod1Count = 0;
+        let impCount = 0;
+        let left = quota;
+        let impM = rec[impMeshRef];
+        for (let c = 0; c < cells.length && left > 0; c++) {
+          const cell = cells[c]!;
+          const take = Math.min(cell.count, left);
+          left -= take;
+          const cellDist = Math.hypot(cell.cx - camX, cell.cz - camZ);
+          const fitsNearLod0 = effectiveNearCutoff > 0 && cellDist + cell.halfDiag <= effectiveNearCutoff;
+          if (fitsNearLod0 && ((!isOlive && nearCCount + take <= NEAR_LOD0_CAP) || (isOlive && nearOCount + take <= NEAR_LOD0_CAP))) {
+            const dstM = isOlive ? nearOMats : nearCMats;
+            const dstC = isOlive ? nearOCols : nearCCols;
+            const dstOff = isOlive ? nearOCount : nearCCount;
+            const box = isOlive ? nearOBox : nearCBox;
+            dstM.set(srcMats.subarray(cell.start * 16, (cell.start + take) * 16), dstOff * 16);
+            dstC.set(srcCols.subarray(cell.start * 3, (cell.start + take) * 3), dstOff * 3);
+            for (let k = 0; k < take; k++) {
+              const mOff = (cell.start + k) * 16;
+              box.expandByPoint(tmpPos.set(srcMats[mOff + 12]!, srcMats[mOff + 13]!, srcMats[mOff + 14]!));
+            }
+            if (isOlive) nearOCount += take;
+            else nearCCount += take;
+            rec.isNearLod = true;
+          } else if (cellDist > impCutoff && impAsset) {
+            if (!impM) {
+              impM = ensureImpostorClone(mesh, srcMats, srcCols, impAsset);
+              rec[impMeshRef] = impM;
+            }
+            (impM.instanceMatrix.array as Float32Array).set(
+              srcMats.subarray(cell.start * 16, (cell.start + take) * 16),
+              impCount * 16,
+            );
+            (impM.instanceColor!.array as Float32Array).set(
+              srcCols.subarray(cell.start * 3, (cell.start + take) * 3),
+              impCount * 3,
+            );
+            impCount += take;
+            rec.isImpostorLod = true;
+          } else {
+            lod1Mats.set(srcMats.subarray(cell.start * 16, (cell.start + take) * 16), lod1Count * 16);
+            lod1Cols.set(srcCols.subarray(cell.start * 3, (cell.start + take) * 3), lod1Count * 3);
+            lod1Count += take;
+          }
+        }
+        mesh.count = lod1Count;
+        mesh.visible = lod1Count > 0;
+        if (lod1Count > 0) {
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.instanceColor!.needsUpdate = true;
+        }
+        if (impM) {
+          impM.count = impCount;
+          impM.visible = impCount > 0;
+          if (impCount > 0) {
+            impM.instanceMatrix.needsUpdate = true;
+            impM.instanceColor!.needsUpdate = true;
+          }
+        }
+      };
+
+      syncSpecies(rec.cypressMesh, 'cypressImpostorMesh', 'cypressMats', 'cypressCols', rec.cypressCells, finalCypress, cypressImpostorAsset, false);
+      syncSpecies(rec.oliveMesh, 'oliveImpostorMesh', 'oliveMats', 'oliveCols', rec.oliveCells, wantOlive, oliveImpostorAsset, true);
+    }
+
+    nearCypressLod0.count = nearCCount;
+    nearCypressLod0.visible = nearCCount > 0;
+    if (nearCCount > 0) {
+      nearCBox.expandByScalar(12);
+      nearCypressLod0.boundingBox!.copy(nearCBox);
+      nearCBox.getBoundingSphere(nearCypressLod0.boundingSphere!);
+      nearCypressLod0.instanceMatrix.needsUpdate = true;
+      nearCypressLod0.instanceColor!.needsUpdate = true;
+    }
+    nearOliveLod0.count = nearOCount;
+    nearOliveLod0.visible = nearOCount > 0;
+    if (nearOCount > 0) {
+      nearOBox.expandByScalar(12);
+      nearOliveLod0.boundingBox!.copy(nearOBox);
+      nearOBox.getBoundingSphere(nearOliveLod0.boundingSphere!);
+      nearOliveLod0.instanceMatrix.needsUpdate = true;
+      nearOliveLod0.instanceColor!.needsUpdate = true;
     }
   };
 
+  syncImpostorTier(currentQuality);
+
   const disposeChunkRecord = (rec: LoadedChunkRecord): void => {
     chunksGroup.remove(rec.group);
+    if (rec.cypressImpostorMesh) {
+      impostorTreesGroup.remove(rec.cypressImpostorMesh);
+      rec.cypressImpostorMesh.dispose();
+      rec.cypressImpostorMesh = null;
+    }
+    if (rec.oliveImpostorMesh) {
+      impostorTreesGroup.remove(rec.oliveImpostorMesh);
+      rec.oliveImpostorMesh.dispose();
+      rec.oliveImpostorMesh = null;
+    }
     if (rec.cypressMesh) {
       treesGroup.remove(rec.cypressMesh);
       rec.cypressMesh.dispose();
@@ -3575,7 +3939,6 @@ export function createModernJerusalemFull(
     }
 
     const budget = MODERN_TIER_BUDGETS[currentQuality];
-    const halfSize = manifest ? manifest.chunkSizeMeters * 0.5 : 600;
     const existing = loadedChunks.get(entry.id);
     if (existing) {
       disposeChunkRecord(existing);
@@ -3614,8 +3977,7 @@ export function createModernJerusalemFull(
     addPart(`${entry.id}-roads`, decoded.roadsGeo, roadMat, false, true);
     addPart(`${entry.id}-roads-night`, decoded.roadNightGeo, roadNightMat, true, true);
 
-    const isNearLod = budget.treeLod0DistM > 0 && distToChunkXZ(lastCamPos.x, lastCamPos.z, entry, halfSize) <= budget.treeLod0DistM;
-    const trees = buildChunkTreePatches(entry, decoded.treeRecords, decoded.treeCount, isNearLod);
+    const trees = buildChunkTreePatches(entry, decoded.treeRecords, decoded.treeCount);
     if (trees.cypressMesh) treesGroup.add(trees.cypressMesh);
     if (trees.oliveMesh) treesGroup.add(trees.oliveMesh);
 
@@ -3632,9 +3994,18 @@ export function createModernJerusalemFull(
       keptBuildings: decoded.keptBuildings,
       cypressMesh: trees.cypressMesh,
       oliveMesh: trees.oliveMesh,
+      cypressImpostorMesh: null,
+      oliveImpostorMesh: null,
+      cypressMats: trees.cypressMats,
+      cypressCols: trees.cypressCols,
+      cypressCells: trees.cypressCells,
+      oliveMats: trees.oliveMats,
+      oliveCols: trees.oliveCols,
+      oliveCells: trees.oliveCells,
       cypressTotal: trees.cypressTotal,
       oliveTotal: trees.oliveTotal,
-      isNearLod,
+      isNearLod: false,
+      isImpostorLod: false,
       decodedCoarse: budget.coarseTerrain,
       decodedMaxRoadClass: budget.maxRoadClass,
       decodedMinBldgArea: budget.minBuildingAreaSqM,
@@ -4053,6 +4424,9 @@ export function createModernJerusalemFull(
     const retryDue = earliestRetryAt !== Infinity && now >= earliestRetryAt;
     const cellX = Math.round(cameraWorldPos.x / 64);
     const cellZ = Math.round(cameraWorldPos.z / 64);
+    const dxTree = cameraWorldPos.x - lastTreeCamX;
+    const dzTree = cameraWorldPos.z - lastTreeCamZ;
+    const treeCamMoved = !(dxTree * dxTree + dzTree * dzTree < 2.5 * 2.5);
     if (
       !force &&
       !retryDue &&
@@ -4062,10 +4436,11 @@ export function createModernJerusalemFull(
       activeSacredVersion === lastScheduleSacredVersion &&
       !treeBudgetDirty
     ) {
+      if (treeCamMoved) syncTreeBudgetsAndLods();
       return;
     }
     const qualityChanged = quality !== lastScheduleQuality;
-    const cellChanged = cellX !== lastScheduleCellX || cellZ !== lastScheduleCellZ;
+    const cellChanged = cellX !== lastScheduleCellX || cellZ !== lastScheduleCellZ || treeCamMoved;
     lastScheduleCellX = cellX;
     lastScheduleCellZ = cellZ;
     lastScheduleQuality = quality;
@@ -4265,8 +4640,9 @@ export function createModernJerusalemFull(
       currentQuality = quality;
       lastCamPos.copy(cameraWorldPos);
       // Evict out-of-range chunks FIRST on tier change before sacred/tier rebuild queues touch them (H3)
-      if (prevQuality !== quality && manifest) {
-        evictOutOfRangeAndAbortInFlight(cameraWorldPos, quality);
+      if (prevQuality !== quality) {
+        syncImpostorTier(quality);
+        if (manifest) evictOutOfRangeAndAbortInFlight(cameraWorldPos, quality);
       }
       applySacredBoundary(sacredBoundary);
       applySolarGlow(solarHour);
@@ -4347,6 +4723,19 @@ export function createModernJerusalemFull(
       const oLod0Tris = Math.round((oliveLod0Geo.index?.count ?? 0) / 3);
       const oLod1Tris = Math.round((oliveLod1Geo.index?.count ?? 0) / 3);
 
+      if (nearCypressLod0.visible && nearCypressLod0.count > 0) {
+        activeTreeInstances += nearCypressLod0.count;
+        totalTriangles += cLod0Tris * nearCypressLod0.count;
+        drawCalls++;
+        bufferBytes += nearCypressLod0.instanceMatrix.array.byteLength + (nearCypressLod0.instanceColor?.array.byteLength ?? 0);
+      }
+      if (nearOliveLod0.visible && nearOliveLod0.count > 0) {
+        activeTreeInstances += nearOliveLod0.count;
+        totalTriangles += oLod0Tris * nearOliveLod0.count;
+        drawCalls++;
+        bufferBytes += nearOliveLod0.instanceMatrix.array.byteLength + (nearOliveLod0.instanceColor?.array.byteLength ?? 0);
+      }
+
       for (const rec of loadedChunks.values()) {
         buildingsLoaded += rec.keptBuildings;
         roadKmLoaded += rec.entry.roadKm;
@@ -4360,15 +4749,27 @@ export function createModernJerusalemFull(
         }
         if (rec.cypressMesh && rec.cypressMesh.visible && rec.cypressMesh.count > 0) {
           activeTreeInstances += rec.cypressMesh.count;
-          totalTriangles += (rec.isNearLod ? cLod0Tris : cLod1Tris) * rec.cypressMesh.count;
+          totalTriangles += cLod1Tris * rec.cypressMesh.count;
           drawCalls++;
           bufferBytes += rec.cypressMesh.instanceMatrix.array.byteLength + (rec.cypressMesh.instanceColor?.array.byteLength ?? 0);
         }
+        if (rec.cypressImpostorMesh && rec.cypressImpostorMesh.visible && rec.cypressImpostorMesh.count > 0) {
+          activeTreeInstances += rec.cypressImpostorMesh.count;
+          totalTriangles += 2 * rec.cypressImpostorMesh.count;
+          drawCalls++;
+          bufferBytes += rec.cypressImpostorMesh.instanceMatrix.array.byteLength + (rec.cypressImpostorMesh.instanceColor?.array.byteLength ?? 0);
+        }
         if (rec.oliveMesh && rec.oliveMesh.visible && rec.oliveMesh.count > 0) {
           activeTreeInstances += rec.oliveMesh.count;
-          totalTriangles += (rec.isNearLod ? oLod0Tris : oLod1Tris) * rec.oliveMesh.count;
+          totalTriangles += oLod1Tris * rec.oliveMesh.count;
           drawCalls++;
           bufferBytes += rec.oliveMesh.instanceMatrix.array.byteLength + (rec.oliveMesh.instanceColor?.array.byteLength ?? 0);
+        }
+        if (rec.oliveImpostorMesh && rec.oliveImpostorMesh.visible && rec.oliveImpostorMesh.count > 0) {
+          activeTreeInstances += rec.oliveImpostorMesh.count;
+          totalTriangles += 2 * rec.oliveImpostorMesh.count;
+          drawCalls++;
+          bufferBytes += rec.oliveImpostorMesh.instanceMatrix.array.byteLength + (rec.oliveImpostorMesh.instanceColor?.array.byteLength ?? 0);
         }
       }
 
@@ -4411,12 +4812,15 @@ export function createModernJerusalemFull(
       for (const id of [...loadedChunks.keys()]) {
         evictChunk(id);
       }
+      impostorLoadToken++;
+      releaseImpostorAssets();
       for (let i = owned.length - 1; i >= 0; i--) {
         owned[i]!.dispose();
       }
       owned.length = 0;
       chunksGroup.clear();
       treesGroup.clear();
+      impostorTreesGroup.clear();
       landmarksGroup.clear();
       group.clear();
     },

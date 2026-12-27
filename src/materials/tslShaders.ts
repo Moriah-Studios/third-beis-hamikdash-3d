@@ -107,7 +107,7 @@ import {
 } from 'three/tsl';
 import { HERODIAN_SURVEY, photoWorldMeters } from '../data/herodianMount';
 import {
-  AERIAL_LIGHT, CANYON_LIGHT, CLOUD_LAYER, FLAGSTONE_RELIEF, GOLD_REFLECTANCE, GROUND_LOOK, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
+  AERIAL_LIGHT, CANYON_LIGHT, CLOUD_LAYER, FLAGSTONE_RELIEF, GOLD_REFLECTANCE, GROUND_LOOK, HEMI_IMPOSTOR_CACHE_KEY, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_NEAR_SHADOW, SHARED_ROOM_PROBES, SHARED_WEATHER, SUN_BOUNCE,
   getSharedCrackleTexture, getSharedNoise2D,
 } from './shaders';
 import { HERODIAN_ASHLAR_PARAMS } from './herodianAshlarShader';
@@ -1522,7 +1522,58 @@ export class HouseLampNode extends PointLightNode {
   }
 }
 
-/** The sun, with the warm light that sunlit limestone throws back on whatever faces away from it (`SUN_BOUNCE`). */
+const TSL_NEAR_SHADOW_KERNEL = Array.from({ length: 6 }, (_, i) => {
+  const angle = i * 2.3999632;
+  const radius = Math.sqrt((i + 0.5) / 6);
+  return [Math.cos(angle) * radius, Math.sin(angle) * radius] as const;
+});
+
+const uTslNearShadowMatrix = uniform(SHARED_NEAR_SHADOW.uMatrix.value);
+const uTslNearShadowParams = uniform(SHARED_NEAR_SHADOW.uParams.value);
+const tslNearShadowTexNode = texture(SHARED_NEAR_SHADOW.uMap.value);
+
+/** Sync WebGPU dual-scale near-shadow texture & uniforms from `SHARED_NEAR_SHADOW` (zero allocations). */
+export function syncTslNearShadow(): void {
+  if (tslNearShadowTexNode.value !== SHARED_NEAR_SHADOW.uMap.value) {
+    tslNearShadowTexNode.value = SHARED_NEAR_SHADOW.uMap.value;
+  }
+}
+
+/**
+ * WebGPU TSL counterpart to `tbSampleNearShadow` in `shaders.ts`:
+ * 6-tap rotated golden-angle Vogel-disk PCF over the texel-snapped near cascade (`24–36 m`)
+ * with smooth `[0, 0.12]` border fade into the wide shadow map (`120–240 m`).
+ */
+const tslSampleNearShadow = Fn(([wp, wn]: [Node<'vec3'>, Node<'vec3'>]) => {
+  const clip = uTslNearShadowMatrix.mul(vec4(wp.add(wn.mul(uTslNearShadowParams.w)), float(1.0)));
+  const invW = float(1.0).div(max(clip.w, float(1e-6)));
+  // WebGPU render targets write NDC y=+1 to texture top (v=0) and y=-1 to bottom (v=1); invert Y to match ShadowNode.
+  const scRaw = clip.xy.mul(invW).mul(0.5).add(0.5);
+  const scXY = vec2(scRaw.x, float(1.0).sub(scRaw.y));
+  // WebGPU ortho clip Z is [0, 1]; clamp cleanly for cross-backend stability.
+  const scZ = clip.z.mul(invW);
+  const inX = step(float(0.0), scXY.x).mul(step(scXY.x, float(1.0)));
+  const inY = step(float(0.0), scXY.y).mul(step(scXY.y, float(1.0)));
+  const inZ = step(float(0.0), scZ).mul(step(scZ, float(1.0)));
+  const active = inX.mul(inY).mul(inZ).mul(step(float(0.5), uTslNearShadowParams.x));
+  const edge = min(min(scXY.x, float(1.0).sub(scXY.x)), min(scXY.y, float(1.0).sub(scXY.y)));
+  const fade = smoothstep(float(0.0), float(0.12), edge).mul(active);
+  const phi = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))))).mul(6.2831853);
+  const rad = uTslNearShadowParams.y.mul(1.6);
+  const c = cos(phi).mul(rad);
+  const s = sin(phi).mul(rad);
+  const bias = uTslNearShadowParams.z;
+  let sum: Node<'float'> = float(0.0);
+  for (const [kx, ky] of TSL_NEAR_SHADOW_KERNEL) {
+    const off = vec2(c.mul(kx).sub(s.mul(ky)), s.mul(kx).add(c.mul(ky)));
+    const sampleUv = clamp(scXY.add(off), vec2(0.0), vec2(1.0));
+    const sd = tslNearShadowTexNode.sample(sampleUv).r;
+    sum = sum.add(step(scZ.sub(bias), sd));
+  }
+  return vec2(sum.mul(1 / 6), fade);
+});
+
+/** The sun, with warm limestone bounce and dual-scale near+wide shadow cascade parity on WebGPU. */
 export class HouseSunNode extends DirectionalLightNode {
   static get type() { return 'HouseSunNode'; }
 
@@ -1531,7 +1582,11 @@ export class HouseSunNode extends DirectionalLightNode {
     const direct = super.setupDirect(builder);
     if (!direct) return undefined;
     // The colour before the shadow: stone in the shade is lit by the sunny ground in front of it.
-    const own = this as unknown as { baseColorNode: Node<'vec3'> | null; colorNode: Node<'vec3'> };
+    const own = this as unknown as {
+      baseColorNode: Node<'vec3'> | null;
+      colorNode: Node<'vec3'>;
+      shadowNode: Node<'float'> | null;
+    };
     const toSun = cameraWorldMatrix.mul(vec4(direct.lightDirection as Node<'vec3'>, 0)).xyz;
     const from = normalize(vec3(toSun.x.negate().add(1e-4), -0.18, toSun.z.negate()));
     const facing = max(dot(normalWorld, from).mul(0.5).add(0.5), 0).mul(float(1).sub(abs(normalWorld.y).mul(0.32)));
@@ -1547,8 +1602,28 @@ export class HouseSunNode extends DirectionalLightNode {
       light.irradiance.addAssign(vec3(...CANYON_LIGHT.skyTint).mul(shadowSide.mul(skyUp).mul(strength).mul(dayGate).mul(CANYON_LIGHT.skyShare)));
       light.irradiance.addAssign(vec3(...CANYON_LIGHT.soffitTint).mul(soffitDown.mul(strength).mul(dayGate).mul(CANYON_LIGHT.soffitShare)));
     }
+    let outColor = direct.lightColor as Node<'vec3'>;
+    const builderObj = (builder as unknown as {
+      object?: { receiveShadow?: boolean };
+      renderer?: { shadowMap?: { enabled?: boolean } };
+    });
+    const receivesShadow = Boolean(
+      this.light?.castShadow &&
+      builderObj.object?.receiveShadow === true &&
+      builderObj.renderer?.shadowMap?.enabled !== false &&
+      own.baseColorNode &&
+      own.shadowNode,
+    );
+    if (receivesShadow) {
+      const nearSh = tslSampleNearShadow(positionWorld, normalWorld);
+      const dualShadow = mix(own.shadowNode!, nearSh.x, nearSh.y);
+      outColor = own.baseColorNode!.mul(dualShadow);
+    }
     if (material.tbCloudShadow) {
-      return { ...direct, lightColor: inCrevice(material, (direct.lightColor as Node<'vec3'>).mul(material.tbCloudShadow)) };
+      return { ...direct, lightColor: inCrevice(material, outColor.mul(material.tbCloudShadow)) };
+    }
+    if (outColor !== direct.lightColor) {
+      return { ...direct, lightColor: outColor };
     }
     return direct;
   }
@@ -2778,6 +2853,157 @@ export function createTslSceneBridge(options: {
       const underside = mix(base, vec3(1.42, 1.46, 1.26).mul(luma), silver.mul(0.55));
       return mix(underside, underside.mul(1.18).add(vec3(0.018, 0.016, 0.010)), far.mul(leaf));
     })();
+    return mat;
+  };
+
+  // -------------------------------------------------------------------------
+  // 5b. 8x8 Hemi-Octahedral Impostors (`tb-hemi-impostor`) — 3-cell barycentric TSL parity
+  // -------------------------------------------------------------------------
+  const createHemiImpostorNodeMaterial = (
+    src: THREE.MeshStandardMaterial,
+    mesh: THREE.Mesh,
+  ): MeshStandardNodeMaterial => {
+    const mat = new MeshStandardNodeMaterial();
+    copyStandardProps(src, mat);
+    mat.side = THREE.FrontSide;
+    useAerialHaze(mat);
+    const meta = src.userData.tsl as {
+      uImpAlbedo: { value: THREE.Texture };
+      uImpNormal: { value: THREE.Texture };
+      uImpBounds: { value: THREE.Vector4 };
+      uHerodClear?: { value: number };
+      uModernUrban?: { value: number };
+      uBroadWallClear?: { value: number };
+    };
+    const uImpBounds = uniform(meta.uImpBounds.value);
+    const clear = options.terrainClearUniforms;
+    const herod = bindUniform(meta.uHerodClear ?? clear?.herodClear, 0);
+    const modern = bindUniform(meta.uModernUrban ?? clear?.modernUrban, 0);
+    const broadWall = bindUniform(meta.uBroadWallClear ?? clear?.broadWallClear, 0);
+    const isInst = mesh instanceof THREE.InstancedMesh;
+
+    const impSetup = Fn(() => {
+      const origin = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(0, 0, 0, 1))).xyz
+        : modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz;
+      const col0 = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(1, 0, 0, 0))).xyz
+        : modelWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz;
+      const col1 = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(0, 1, 0, 0))).xyz
+        : modelWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+      const col2 = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(0, 0, 1, 0))).xyz
+        : modelWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz;
+      const sx = max(length(col0), float(1e-4));
+      const sy = max(length(col1), float(1e-4));
+      const sz = max(length(col2), float(1e-4));
+      const ay = col1.div(sy);
+      const center = origin.add(ay.mul(uImpBounds.y.mul(sy)));
+      const viewW = cameraPosition.sub(center);
+      const viewDir = viewW.div(max(length(viewW), float(1e-4)));
+      // World-space camera-facing billboard basis identical to GLSL `createHemiImpostorMaterial`.
+      // Uses raw pre-instance `positionGeometry.xy` so Three.js r188's pre-positionNode `instancedMesh()`
+      // never double-transforms quad offsets, then maps back to mesh object space via `modelWorldMatrixInverse`.
+      const safeV = normalize(vec3(viewDir.x.add(1e-4), viewDir.y, viewDir.z));
+      const right = normalize(cross(vec3(0, 1, 0), safeV));
+      const up = cross(safeV, right);
+      const halfW = uImpBounds.x.mul(sx.add(sz).mul(0.5));
+      const halfH = uImpBounds.x.mul(sy);
+      const worldPos = center
+        .add(right.mul(positionGeometry.x.mul(halfW)))
+        .add(up.mul(positionGeometry.y.mul(halfH)));
+      const p = origin.xz;
+      const inside = (x0: number, z0: number, x1: number, z1: number) =>
+        p.x.greaterThan(x0).and(p.x.lessThan(x1)).and(p.y.greaterThan(z0)).and(p.y.lessThan(z1));
+      const enclosure = inside(-190, -286, 152, 286)
+        .or(inside(-225, 195, -150, 275)).or(inside(-430, 92, -155, 118));
+      const mishneh = inside(-510, 210, -240, 405)
+        .or(inside(-540, 220, -475, 435)).or(inside(-490, 400, -58, 490))
+        .or(inside(-96, 296, -74, 460));
+      const harHaZeisim = inside(195, -420, 780, 380).and(distance(p, vec2(450.5, -98.9)).greaterThan(48.0));
+      const urban = distance(p, vec2(-59.52, 0)).lessThan(2200).and(harHaZeisim.not());
+      const cleared = herod.greaterThan(0.5).and(enclosure)
+        .or(broadWall.greaterThan(0.5).and(mishneh))
+        .or(modern.greaterThan(0.5).and(urban));
+      const outWorld = isInst ? select(cleared, origin, worldPos) : worldPos;
+      return modelWorldMatrixInverse.mul(vec4(outWorld, float(1.0))).xyz;
+    });
+    mat.positionNode = impSetup();
+
+    const octCoords = (() => {
+      const origin = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(0, 0, 0, 1))).xyz
+        : modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz;
+      const col0 = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(1, 0, 0, 0))).xyz
+        : modelWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz;
+      const col1 = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(0, 1, 0, 0))).xyz
+        : modelWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+      const col2 = isInst
+        ? modelWorldMatrix.mul(instanceMatrix().mul(vec4(0, 0, 1, 0))).xyz
+        : modelWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz;
+      const sy = max(length(col1), float(1e-4));
+      const ax = col0.div(max(length(col0), float(1e-4)));
+      const ay = col1.div(sy);
+      const az = col2.div(max(length(col2), float(1e-4)));
+      const center = origin.add(ay.mul(uImpBounds.y.mul(sy)));
+      const viewW = cameraPosition.sub(center);
+      const viewDir = viewW.div(max(length(viewW), float(1e-4)));
+      const viewL = vec3(dot(viewDir, ax), max(float(0.0), dot(viewDir, ay)), dot(viewDir, az));
+      const viewLNorm = viewL.div(max(length(viewL), float(1e-4)));
+      const octP = viewLNorm.div(max(abs(viewLNorm.x).add(abs(viewLNorm.y)).add(abs(viewLNorm.z)), float(1e-5)));
+      const octUv = clamp(vec2(octP.x.add(octP.z), octP.z.sub(octP.x)).mul(0.5).add(0.5), vec2(0.0), vec2(1.0));
+      const maxCell = uImpBounds.w.sub(1.0);
+      const gridF = octUv.mul(maxCell);
+      const c0 = min(floor(gridF), vec2(maxCell.sub(1.0)));
+      const f = clamp(gridF.sub(c0), vec2(0.0), vec2(1.0));
+      const upper = step(f.x, f.y);
+      const c1 = c0.add(mix(vec2(1.0, 0.0), vec2(0.0, 1.0), upper));
+      const c2 = c0.add(vec2(1.0, 1.0));
+      const weights = mix(
+        vec3(float(1.0).sub(f.x), f.x.sub(f.y), f.y),
+        vec3(float(1.0).sub(f.y), f.y.sub(f.x), f.x),
+        upper,
+      );
+      // Half-texel-safe inset (0.5/32 = 0.015625 -> 0.02) guarantees zero cross-cell bilinear bleed on 256/512 atlases.
+      const cellUv = mix(vec2(0.02), vec2(0.98), uv());
+      const invGrid = float(1.0).div(uImpBounds.w);
+      return {
+        uv0: varying(c0.add(cellUv).mul(invGrid)),
+        uv1: varying(c1.add(cellUv).mul(invGrid)),
+        uv2: varying(c2.add(cellUv).mul(invGrid)),
+        weights: varying(weights),
+        ax: varying(ax),
+        ay: varying(ay),
+        az: varying(az),
+      };
+    })();
+
+    const a0 = texture(meta.uImpAlbedo.value, octCoords.uv0);
+    const a1 = texture(meta.uImpAlbedo.value, octCoords.uv1);
+    const a2 = texture(meta.uImpAlbedo.value, octCoords.uv2);
+    const impAlpha = a0.a.mul(octCoords.weights.x).add(a1.a.mul(octCoords.weights.y)).add(a2.a.mul(octCoords.weights.z));
+    mat.maskNode = impAlpha.greaterThanEqual(uImpBounds.z);
+
+    const wCol = vec3(a0.a, a1.a, a2.a).mul(octCoords.weights);
+    const wSum = max(wCol.x.add(wCol.y).add(wCol.z), float(1e-4));
+    const impRgb = a0.rgb.mul(wCol.x).add(a1.rgb.mul(wCol.y)).add(a2.rgb.mul(wCol.z)).div(wSum);
+    const n0 = texture(meta.uImpNormal.value, octCoords.uv0);
+    const n1 = texture(meta.uImpNormal.value, octCoords.uv1);
+    const n2 = texture(meta.uImpNormal.value, octCoords.uv2);
+    const safeNorm = (v: Node<'vec3'>) => v.div(max(length(v), float(1e-4)));
+    const no0 = safeNorm(n0.rgb.mul(2.0).sub(1.0));
+    const no1 = safeNorm(n1.rgb.mul(2.0).sub(1.0));
+    const no2 = safeNorm(n2.rgb.mul(2.0).sub(1.0));
+    const impDepth = n0.a.mul(wCol.x).add(n1.a.mul(wCol.y)).add(n2.a.mul(wCol.z)).div(wSum);
+    const depthShade = mix(float(0.76), float(1.08), clamp(impDepth, float(0.0), float(1.0)));
+
+    mat.colorNode = materialColor.rgb.mul(impRgb).mul(depthShade);
+    const nObj = safeNorm(no0.mul(wCol.x).add(no1.mul(wCol.y)).add(no2.mul(wCol.z)));
+    const nWorld = safeNorm(octCoords.ax.mul(nObj.x).add(octCoords.ay.mul(nObj.y)).add(octCoords.az.mul(nObj.z)));
+    mat.normalNode = safeNorm(cameraViewMatrix.mul(vec4(nWorld, float(0.0))).xyz);
     return mat;
   };
 
@@ -5563,6 +5789,8 @@ export function createTslSceneBridge(options: {
         nodeMat = createFoliageMaterial(src, true, mesh);
       } else if (cacheKey === 'tb-foliage-opaque' || cacheKey === 'tb-foliage-opaque present-day' || src.name === 'hillside-opaque') {
         nodeMat = createFoliageMaterial(src, false, mesh);
+      } else if (cacheKey === HEMI_IMPOSTOR_CACHE_KEY) {
+        nodeMat = createHemiImpostorNodeMaterial(src, mesh);
       } else if (cacheKey.startsWith('tb-water-') || cacheKey === 'festival-film') {
         nodeMat = createWaterMaterial(src, mesh);
       } else if (cacheKey === 'tb-hearth-ash') {
@@ -5679,6 +5907,7 @@ export function createTslSceneBridge(options: {
   const exactSync = typeof location !== 'undefined' && new URLSearchParams(location.search).get('deterministic') === '1';
   let sweepPhase = 0;
   const syncFrame = (): void => {
+    syncTslNearShadow();
     dropStaleBuilds();
     for (const sync of textureUpdates) sync();
     const phase = sweepPhase;

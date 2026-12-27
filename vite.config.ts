@@ -40,6 +40,14 @@ const MOBILE_TEXTURES: readonly { label: string; size: number; linear?: boolean;
     ],
   },
   { label: 'faces and Choshen', size: 512, names: ['choshen-breastplate', 'kohen-face-skin', 'kohen-gadol-face-skin', 'kohen-young-face-skin', 'face-elder-sage', 'face-sephardi-man', 'face-woman-modest', 'face-ashkenazi-man', 'face-ethiopian-teimani-man'] },
+  {
+    label: 'hemi-octahedral impostors', size: 256, names: [
+      'impostors/judean_olive-albedo', 'impostors/judean_olive_gnarled-albedo',
+      'impostors/judean_cypress-albedo', 'impostors/judean_date_palm-albedo',
+      'impostors/judean_karst_scarp-albedo', 'impostors/judean_maquis_scrub-albedo',
+      'impostors/judean_outcrop_crag-albedo',
+    ],
+  },
   { label: 'aerials', size: 1024, names: ['jerusalem-aerial-near', 'jerusalem-aerial-wide'] },
 ];
 
@@ -130,8 +138,8 @@ function offlineManifest(): Plugin {
       for (const [fileName, item] of Object.entries(bundle)) {
         if (fileName.endsWith('.map') || fileName === 'translate.html' || fileName === 'admin.html' || fileName === 'offline-manifest.json') continue;
         if (translateOnly.has(fileName) || /(?:^|\/)(?:translate|review|admin|visitorAnalytics)(?:[-./]|$)/i.test(fileName)) continue;
-        if (fileName.startsWith('textures/') && /-(?:512|1024)\.webp$/i.test(fileName)) {
-          emittedMobileTex.set(fileName.replace(/-(?:512|1024)\.webp$/i, '.webp'), fileName);
+        if (fileName.startsWith('textures/') && /-(?:256|512|1024)\.webp$/i.test(fileName)) {
+          emittedMobileTex.set(fileName.replace(/-(?:256|512|1024)\.webp$/i, '.webp'), fileName);
           continue;
         }
         if (item.type === 'chunk' || RUNTIME_FILE.test(fileName)) {
@@ -718,6 +726,74 @@ function nativeBundle(): Plugin {
   };
 }
 
+/** Strip comment-only lines and leading indentation inside `/* glsl *\/` template literals during production builds. */
+function compactGlslTemplates(): Plugin {
+  const compactSegment = (seg: string): string =>
+    seg.replace(/\n[ \t]*\/\/[^\n]*/g, '').replace(/\n[ \t]+/g, '\n');
+  // Advance past a JS `${ ... }` expression, tracking nested quotes, backticks, and braces verbatim.
+  const skipJsExpr = (code: string, start: number): number => {
+    let i = start;
+    let depth = 1;
+    let quote: string | null = null;
+    while (i < code.length && depth > 0) {
+      const ch = code[i]!;
+      if (quote) {
+        if (ch === '\\' && i + 1 < code.length) { i += 2; continue; }
+        if (quote === '`' && ch === '$' && code[i + 1] === '{') { i = skipJsExpr(code, i + 2); continue; }
+        if (ch === quote) quote = null;
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') { quote = ch; i++; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      i++;
+    }
+    return i;
+  };
+  return {
+    name: 'compact-glsl-templates',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('.ts') || !code.includes('/* glsl */')) return null;
+      let out = '';
+      let cursor = 0;
+      const marker = '/* glsl */';
+      while (cursor < code.length) {
+        const at = code.indexOf(marker, cursor);
+        if (at < 0) { out += code.slice(cursor); break; }
+        let tick = at + marker.length;
+        while (tick < code.length && (code[tick] === ' ' || code[tick] === '\t' || code[tick] === '\n' || code[tick] === '\r')) tick++;
+        if (code[tick] !== '`') { out += code.slice(cursor, tick); cursor = tick; continue; }
+        out += code.slice(cursor, tick + 1);
+        let i = tick + 1;
+        let segStart = i;
+        while (i < code.length) {
+          const ch = code[i]!;
+          if (ch === '\\' && i + 1 < code.length) { i += 2; continue; }
+          if (ch === '$' && code[i + 1] === '{') {
+            out += compactSegment(code.slice(segStart, i));
+            const exprEnd = skipJsExpr(code, i + 2);
+            out += code.slice(i, exprEnd);
+            i = exprEnd;
+            segStart = i;
+            continue;
+          }
+          if (ch === '`') {
+            out += compactSegment(code.slice(segStart, i)) + '`';
+            i++;
+            break;
+          }
+          i++;
+        }
+        cursor = i;
+      }
+      return out === code ? null : { code: out, map: null };
+    },
+  };
+}
+
 // `base: './'` keeps every asset URL relative, so the same build works from
 // GitHub Pages sub-paths, a local static server and the dev server.
 export default defineConfig(({ command, mode }): UserConfig => ({
@@ -728,7 +804,7 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     // Not set in the dev server and in the tests: `src/platform/index.ts` then looks for the bridge of the app at run time.
     ...(command === 'build' ? { __MIKDASH_NATIVE__: JSON.stringify(mode === 'native') } : {}),
   },
-  plugins: [mobileTextures(), mode === 'native' ? nativeBundle() : offlineManifest(), deferSourcesIndex(), reviewDevRoute()],
+  plugins: [compactGlslTemplates(), mobileTextures(), mode === 'native' ? nativeBundle() : offlineManifest(), deferSourcesIndex(), reviewDevRoute()],
   server: { host: '127.0.0.1', port: 5173 },
   preview: { host: '127.0.0.1', port: 4173 },
   worker: {

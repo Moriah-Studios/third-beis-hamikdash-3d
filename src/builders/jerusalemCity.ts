@@ -71,7 +71,14 @@ import {
 } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { clearExternalTileFailure, detectFilteredOrOfflineNetwork, recordExternalTileFailure } from '../engine/offlineCache';
-import { createPropheticWaterMaterial, enableFlagstoneRelief, seededRandom } from '../materials/shaders';
+import {
+  HEMI_IMPOSTOR_CACHE_KEY,
+  HEMI_IMPOSTOR_GRID,
+  createPropheticWaterMaterial,
+  enableFlagstoneRelief,
+  seededRandom,
+  type HemiImpostorArchetype,
+} from '../materials/shaders';
 import { TILE_METERS, anisotropyFor, applyBoxUV, textureCap, textureQuality, type MaterialLibrary } from '../materials/textures';
 import { loadCappedPhoto } from '../materials/photoTextures';
 
@@ -408,7 +415,7 @@ function addBoxMeshPart(
   target.push(applyBoxUV(ni, tile));
 }
 
-/** Lowest terrain sample beneath a rectangular footprint across fine & coarse rendered triangles. */
+/** Lowest terrain sample beneath a rectangular footprint across fine & coarse rendered triangles (both aerial grades). */
 function footprintTerrainMin(
   x0: number, x1: number, z0: number, z1: number, yaw = 0,
 ): number {
@@ -418,7 +425,8 @@ function footprintTerrainMin(
   const sin = Math.sin(yaw);
   const lowAt = (px: number, pz: number): number => Math.min(
     terrainHeightAt(px, pz),
-    polarGridMinHeightAt(px, pz),
+    polarGridMinHeightAt(px, pz, true),
+    polarGridMinHeightAt(px, pz, false),
     drawnTerrainHeightAt(px, pz, false),
     drawnTerrainHeightAt(px, pz, true),
   );
@@ -2628,8 +2636,10 @@ export function decodeJ3dbV2(buffer: ArrayBuffer): {
       if (vp < minVertexPolarLow) minVertexPolarLow = vp;
       const mp = polarGridMinHeightAt((vx + vnx) * 0.5, (vz + vnz) * 0.5, true);
       if (mp < minVertexPolarLow) minVertexPolarLow = mp;
+      const mpAll = lowGroundAt((vx + vnx) * 0.5, (vz + vnz) * 0.5);
+      if (mpAll < minVertexPolarLow) minVertexPolarLow = mpAll;
       const edgeLen = Math.hypot(vnx - vx, vnz - vz);
-      const subs = Math.max(2, Math.min(8, Math.ceil(edgeLen / 8)));
+      const subs = Math.max(2, Math.min(8, Math.ceil(edgeLen / 6)));
       for (let s = 1; s < subs; s++) {
         const t = s / subs;
         const sp = lowGroundAt(vx + (vnx - vx) * t, vz + (vnz - vz) * t);
@@ -2647,6 +2657,9 @@ export function decodeJ3dbV2(buffer: ArrayBuffer): {
       if (liftedTop > topY) {
         topY = Math.min(liftedTop, origTopY + maxSeatDy + 2.0);
       }
+    }
+    if (x1 >= -295 && x0 <= -140 && z1 >= 70 && z0 <= 275 && minVertexPolarLow > -18.8) {
+      minVertexPolarLow = -18.8;
     }
     botY = Math.min(botY + minSeatDy, minVertexPolarLow - 4.0);
     if (botY > minVertexPolarLow - 5.0) botY = minVertexPolarLow - 5.0;
@@ -2906,10 +2919,10 @@ export function buildModernHeroAccents(
   {
     const yx = -1392.9, yz = 398.5;
     const yy = terrainHeightAt(yx, yz);
-    const yFoot = footprintTerrainMin(yx - 4.8, yx + 4.8, yz - 4.8, yz + 4.8) - 6.0;
+    const yFoot = Math.min(yy - 2.0, footprintTerrainMin(yx - 4.8, yx + 4.8, yz - 4.8, yz + 4.8) - 6.0);
     addBoxMeshPart(limestone, yx - 4.2, yx + 4.2, yy - 2.0, yy + 46, yz - 4.2, yz + 4.2, shishTile);
-    if (yFoot < yy - 2.05) {
-      addBoxMeshPart(limestone, yx - 4.16, yx + 4.16, yFoot, yy - 2.02, yz - 4.16, yz + 4.16, shishTile);
+    if (yFoot < yy - 2.0) {
+      addBoxMeshPart(limestone, yx - 4.5, yx + 4.5, yFoot, yy - 1.9, yz - 4.5, yz + 4.5, shishTile);
     }
     addBoxMeshPart(trim, yx - 4.8, yx + 4.8, yy + 45.5, yy + 47.0, yz - 4.8, yz + 4.8, shishTile);
     whiteDome.push(nonIndexedBoxUV(new THREE.SphereGeometry(3.8, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(yx, yy + 47.0, yz), shishTile));
@@ -4973,6 +4986,7 @@ export function buildJerusalemCity(
             baseUrl: assetUrl('data/jerusalem-modern/'),
             quality,
             sacredBoundary: opts.getSacredBoundary?.(),
+            impostorFactory: createModernTreeImpostorFactory(() => quality),
             onChunkLoaded: (_chunkId, chunkGroup) => {
               if (!disposed) opts.onModernReady?.(chunkGroup);
             },
@@ -5642,4 +5656,447 @@ export function buildJerusalemCity(
       group.removeFromParent();
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// 8x8 Hemi-Octahedral Impostors (Lazy, 0 B Startup, WebGL2 GLSL <-> WebGPU TSL)
+// ---------------------------------------------------------------------------
+
+export interface HemiImpostorMetrics {
+  readonly radius: number;
+  readonly centerY: number;
+  readonly alphaTest: number;
+}
+
+/** Exact bounding spheres matching `scripts/bake-hemi-impostors.mjs` outputs for Cycle 14B GLBs. */
+export const IMPOSTOR_ARCHETYPE_METRICS: Readonly<Record<HemiImpostorArchetype, HemiImpostorMetrics>> = {
+  judean_olive: { radius: 2.92, centerY: 2.63, alphaTest: 0.36 },
+  judean_olive_gnarled: { radius: 3.15, centerY: 2.74, alphaTest: 0.36 },
+  judean_cypress: { radius: 6.13, centerY: 5.44, alphaTest: 0.36 },
+  judean_date_palm: { radius: 5.40, centerY: 4.76, alphaTest: 0.36 },
+  judean_karst_scarp: { radius: 2.67, centerY: 0.65, alphaTest: 0.38 },
+  judean_maquis_scrub: { radius: 0.75, centerY: 0.47, alphaTest: 0.36 },
+  judean_outcrop_crag: { radius: 1.69, centerY: 0.45, alphaTest: 0.38 },
+};
+
+/** 1-quad (2-triangle, 4-vertex, FrontSide) indexed unit billboard geometry with conservative bounding volume. */
+export function createHemiImpostorQuadGeometry(
+  archetype: HemiImpostorArchetype,
+  scaleRadius = 1,
+): THREE.BufferGeometry {
+  const { radius, centerY } = IMPOSTOR_ARCHETYPE_METRICS[archetype];
+  const r = radius * scaleRadius;
+  const cy = centerY * scaleRadius;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+    -1, -1, 0,
+     1, -1, 0,
+     1,  1, 0,
+    -1,  1, 0,
+  ]), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([
+    0, 0, 1,
+    0, 0, 1,
+    0, 0, 1,
+    0, 0, 1,
+  ]), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([
+    0, 0,
+    1, 0,
+    1, 1,
+    0, 1,
+  ]), 2));
+  geo.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1));
+  geo.boundingBox = new THREE.Box3(
+    new THREE.Vector3(-r, cy - r, -r),
+    new THREE.Vector3(r, cy + r, r),
+  );
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, cy, 0), r);
+  return geo;
+}
+
+export interface HemiImpostorMaterialOptions {
+  readonly archetype: HemiImpostorArchetype;
+  readonly albedoMap: THREE.Texture;
+  readonly normalMap: THREE.Texture;
+  /** Optional uniform scale multiplier (e.g. modern city tree calibration). Default 1. */
+  readonly scaleMul?: number;
+  readonly clearUniforms?: {
+    readonly herodClear: { value: number };
+    readonly modernUrban: { value: number };
+    readonly broadWallClear?: { value: number };
+  };
+}
+
+/**
+ * 1-quad instanced 8x8 hemi-octahedral impostor material using `MeshStandardMaterial.onBeforeCompile`
+ * (`FrontSide`, 0 new `ShaderMaterial`, 0 `PointLight`, 100% WebGL2 GLSL <-> WebGPU TSL parity).
+ */
+export function createHemiImpostorMaterial(options: HemiImpostorMaterialOptions): THREE.MeshStandardMaterial {
+  const { archetype, albedoMap, normalMap, scaleMul = 1, clearUniforms } = options;
+  const { radius, centerY, alphaTest } = IMPOSTOR_ARCHETYPE_METRICS[archetype];
+  const horizon = getSharedHorizonUniforms();
+  const uImpAlbedo = { value: albedoMap };
+  const uImpNormal = { value: normalMap };
+  const uImpBounds = { value: new THREE.Vector4(radius * scaleMul, centerY * scaleMul, alphaTest, HEMI_IMPOSTOR_GRID) };
+  const uHerodClear = clearUniforms?.herodClear ?? { value: 0 };
+  const uModernUrban = clearUniforms?.modernUrban ?? { value: 0 };
+  const uBroadWallClear = clearUniforms?.broadWallClear ?? { value: 0 };
+
+  const mat = new THREE.MeshStandardMaterial({
+    name: `hemi-impostor-${archetype}`,
+    color: 0xffffff,
+    roughness: 0.92,
+    metalness: 0,
+    side: THREE.FrontSide,
+  });
+  mat.defines = { ...mat.defines, TB_NO_POINT_LIGHTS: '' };
+  mat.customProgramCacheKey = () => HEMI_IMPOSTOR_CACHE_KEY;
+  mat.userData.tsl = {
+    archetype,
+    uImpAlbedo,
+    uImpNormal,
+    uImpBounds,
+    uHerodClear,
+    uModernUrban,
+    uBroadWallClear,
+  };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uImpAlbedo = uImpAlbedo;
+    shader.uniforms.uImpNormal = uImpNormal;
+    shader.uniforms.uImpBounds = uImpBounds;
+    shader.uniforms.uHerodClear = uHerodClear;
+    shader.uniforms.uModernUrban = uModernUrban;
+    shader.uniforms.uBroadWallClear = uBroadWallClear;
+    shader.uniforms.uGlowDirection = horizon.uGlowDirection;
+    shader.uniforms.uHorizonSun = horizon.uHorizonSun;
+    shader.uniforms.uHorizonAnti = horizon.uHorizonAnti;
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+uniform vec4 uImpBounds;
+uniform float uHerodClear;
+uniform float uModernUrban;
+uniform float uBroadWallClear;
+varying vec2 vImpUv0;
+varying vec2 vImpUv1;
+varying vec2 vImpUv2;
+varying vec3 vImpWeights;
+varying vec3 vImpAxisX;
+varying vec3 vImpAxisY;
+varying vec3 vImpAxisZ;
+varying vec3 vTbWorld;
+bool tbImpInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z && p.y < b.w; }`)
+      .replace('#include <project_vertex>', /* glsl */ `
+        #ifdef USE_INSTANCING
+          vec3 tbInstOrigin = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 tbCol0 = (modelMatrix * vec4(instanceMatrix[0].xyz, 0.0)).xyz;
+          vec3 tbCol1 = (modelMatrix * vec4(instanceMatrix[1].xyz, 0.0)).xyz;
+          vec3 tbCol2 = (modelMatrix * vec4(instanceMatrix[2].xyz, 0.0)).xyz;
+        #else
+          vec3 tbInstOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 tbCol0 = modelMatrix[0].xyz;
+          vec3 tbCol1 = modelMatrix[1].xyz;
+          vec3 tbCol2 = modelMatrix[2].xyz;
+        #endif
+        float tbSx = max(length(tbCol0), 1e-4);
+        float tbSy = max(length(tbCol1), 1e-4);
+        float tbSz = max(length(tbCol2), 1e-4);
+        vec3 tbAx = tbCol0 / tbSx;
+        vec3 tbAy = tbCol1 / tbSy;
+        vec3 tbAz = tbCol2 / tbSz;
+        vec3 tbCenter = tbInstOrigin + tbAy * (uImpBounds.y * tbSy);
+        vec3 tbViewW = cameraPosition - tbCenter;
+        float tbViewLen = max(length(tbViewW), 1e-4);
+        tbViewW /= tbViewLen;
+        vec3 tbViewL = vec3(dot(tbViewW, tbAx), max(0.0, dot(tbViewW, tbAy)), dot(tbViewW, tbAz));
+        tbViewL /= max(length(tbViewL), 1e-4);
+        // Camera-facing billboard basis aligned with scripts/bake-hemi-impostors.mjs
+        vec3 tbSafeV = normalize(vec3(tbViewW.x + 1e-4, tbViewW.y, tbViewW.z));
+        vec3 tbRight = normalize(cross(vec3(0.0, 1.0, 0.0), tbSafeV));
+        vec3 tbUp = cross(tbSafeV, tbRight);
+        float tbHalfW = uImpBounds.x * (0.5 * (tbSx + tbSz));
+        float tbHalfH = uImpBounds.x * tbSy;
+        vec3 tbWorldPos = tbCenter + tbRight * (position.x * tbHalfW) + tbUp * (position.y * tbHalfH);
+        vTbWorld = tbWorldPos;
+        vImpAxisX = tbAx;
+        vImpAxisY = tbAy;
+        vImpAxisZ = tbAz;
+        // Exact dirToHemiOct + 3-cell barycentric weights on 8x8 upper-hemisphere grid
+        vec3 tbOctP = tbViewL / max(abs(tbViewL.x) + abs(tbViewL.y) + abs(tbViewL.z), 1e-5);
+        vec2 tbOctUv = clamp(vec2(tbOctP.x + tbOctP.z, tbOctP.z - tbOctP.x) * 0.5 + 0.5, 0.0, 1.0);
+        float tbMaxCell = uImpBounds.w - 1.0;
+        vec2 tbGridF = tbOctUv * tbMaxCell;
+        vec2 tbC0 = min(floor(tbGridF), vec2(tbMaxCell - 1.0));
+        vec2 tbF = clamp(tbGridF - tbC0, 0.0, 1.0);
+        float tbUpper = step(tbF.x, tbF.y);
+        vec2 tbC1 = tbC0 + mix(vec2(1.0, 0.0), vec2(0.0, 1.0), tbUpper);
+        vec2 tbC2 = tbC0 + vec2(1.0, 1.0);
+        vImpWeights = mix(
+          vec3(1.0 - tbF.x, tbF.x - tbF.y, tbF.y),
+          vec3(1.0 - tbF.y, tbF.y - tbF.x, tbF.x),
+          tbUpper
+        );
+        vec2 tbCellUv = mix(vec2(0.02), vec2(0.98), uv);
+        float tbInvGrid = 1.0 / uImpBounds.w;
+        vImpUv0 = (tbC0 + tbCellUv) * tbInvGrid;
+        vImpUv1 = (tbC1 + tbCellUv) * tbInvGrid;
+        vImpUv2 = (tbC2 + tbCellUv) * tbInvGrid;
+        vec4 mvPosition = viewMatrix * vec4(tbWorldPos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #ifdef USE_INSTANCING
+          vec2 tbClearAt = tbInstOrigin.xz;
+          if ((uHerodClear > 0.5 && (
+            tbImpInside(tbClearAt, vec4(-190.0, -286.0, 152.0, 286.0)) ||
+            tbImpInside(tbClearAt, vec4(-225.0, 195.0, -150.0, 275.0)) ||
+            tbImpInside(tbClearAt, vec4(-430.0, 92.0, -155.0, 118.0))
+          )) || (uBroadWallClear > 0.5 && (
+            tbImpInside(tbClearAt, vec4(-510.0, 210.0, -240.0, 405.0)) ||
+            tbImpInside(tbClearAt, vec4(-540.0, 220.0, -475.0, 435.0)) ||
+            tbImpInside(tbClearAt, vec4(-490.0, 400.0, -58.0, 490.0)) ||
+            tbImpInside(tbClearAt, vec4(-96.0, 296.0, -74.0, 460.0))
+          )) || (uModernUrban > 0.5 && length(tbClearAt - vec2(-59.52, 0.0)) < 2200.0 && !(
+            tbImpInside(tbClearAt, vec4(195.0, -420.0, 780.0, 380.0)) && length(tbClearAt - vec2(450.5, -98.9)) > 48.0
+          ))) {
+            gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+          }
+        #endif`);
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D uImpAlbedo;
+uniform sampler2D uImpNormal;
+uniform vec4 uImpBounds;
+varying vec2 vImpUv0;
+varying vec2 vImpUv1;
+varying vec2 vImpUv2;
+varying vec3 vImpWeights;
+varying vec3 vImpAxisX;
+varying vec3 vImpAxisY;
+varying vec3 vImpAxisZ;
+varying vec3 vTbWorld;
+${GLSL_HORIZON}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        vec4 tbImpA0 = texture2D(uImpAlbedo, vImpUv0);
+        vec4 tbImpA1 = texture2D(uImpAlbedo, vImpUv1);
+        vec4 tbImpA2 = texture2D(uImpAlbedo, vImpUv2);
+        float tbImpAlpha = tbImpA0.a * vImpWeights.x + tbImpA1.a * vImpWeights.y + tbImpA2.a * vImpWeights.z;
+        if (tbImpAlpha < uImpBounds.z) discard;
+        vec3 tbImpWCol = vec3(tbImpA0.a, tbImpA1.a, tbImpA2.a) * vImpWeights;
+        float tbImpWSum = max(tbImpWCol.x + tbImpWCol.y + tbImpWCol.z, 1e-4);
+        vec3 tbImpRgb = (tbImpA0.rgb * tbImpWCol.x + tbImpA1.rgb * tbImpWCol.y + tbImpA2.rgb * tbImpWCol.z) / tbImpWSum;
+        vec4 tbImpN0 = texture2D(uImpNormal, vImpUv0);
+        vec4 tbImpN1 = texture2D(uImpNormal, vImpUv1);
+        vec4 tbImpN2 = texture2D(uImpNormal, vImpUv2);
+        vec3 tbImpNo0 = tbImpN0.rgb * 2.0 - 1.0; tbImpNo0 /= max(length(tbImpNo0), 1e-4);
+        vec3 tbImpNo1 = tbImpN1.rgb * 2.0 - 1.0; tbImpNo1 /= max(length(tbImpNo1), 1e-4);
+        vec3 tbImpNo2 = tbImpN2.rgb * 2.0 - 1.0; tbImpNo2 /= max(length(tbImpNo2), 1e-4);
+        float tbImpDepth = (tbImpN0.a * tbImpWCol.x + tbImpN1.a * tbImpWCol.y + tbImpN2.a * tbImpWCol.z) / tbImpWSum;
+        float tbImpDepthShade = mix(0.76, 1.08, clamp(tbImpDepth, 0.0, 1.0));
+        diffuseColor.rgb *= tbImpRgb * tbImpDepthShade;`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        vec3 tbImpNObj = tbImpNo0 * tbImpWCol.x + tbImpNo1 * tbImpWCol.y + tbImpNo2 * tbImpWCol.z;
+        tbImpNObj /= max(length(tbImpNObj), 1e-4);
+        vec3 tbImpNWorld = vImpAxisX * tbImpNObj.x + vImpAxisY * tbImpNObj.y + vImpAxisZ * tbImpNObj.z;
+        tbImpNWorld /= max(length(tbImpNWorld), 1e-4);
+        vec3 tbImpNView = (viewMatrix * vec4(tbImpNWorld, 0.0)).xyz;
+        normal = tbImpNView / max(length(tbImpNView), 1e-4);`)
+      .replace('#include <fog_fragment>', /* glsl */ `#ifdef USE_FOG
+        vec3 tbImpRay = vTbWorld - cameraPosition;
+        float tbImpDist = length(tbImpRay);
+        vec3 tbImpDir = tbImpRay / max(tbImpDist, 1e-6);
+        vec3 tbImpAir = tbHorizon(tbImpDir);
+        float tbImpHaze = 1.0 - exp(-fogDensity * fogDensity * tbImpDist * tbImpDist);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, tbImpAir, clamp(tbImpHaze, 0.0, 1.0));
+      #endif`);
+  };
+  return mat;
+}
+
+interface ImpostorAtlasCacheEntry {
+  readonly key: string;
+  task: Promise<{ albedo: THREE.Texture; normal: THREE.Texture } | null>;
+  pair: { albedo: THREE.Texture; normal: THREE.Texture } | null;
+  refs: number;
+  disposed: boolean;
+}
+const impostorAtlasCache = new Map<string, ImpostorAtlasCacheEntry>();
+
+/** Diagnostic helper returning currently live cached impostor atlas entries. */
+export function getImpostorAtlasCacheCount(): number {
+  return impostorAtlasCache.size;
+}
+
+/**
+ * Lazily acquire a ref-counted 8x8 hemi-octahedral albedo+normal WebP atlas pair (0 B at startup).
+ * Calling `release()` decrements the ref count and disposes both GPU textures once unused.
+ * Mipmaps are explicitly disabled (`LinearFilter`, `generateMipmaps = false`) to guarantee 0 cross-cell bleeding.
+ */
+export async function loadHemiImpostorAtlasPair(
+  archetype: HemiImpostorArchetype,
+  quality: QualityPreset = 'high',
+): Promise<{ albedo: THREE.Texture; normal: THREE.Texture; release: () => void } | null> {
+  if (typeof document === 'undefined') return null;
+  const matQ = quality === 'ultra_low' ? 'low' : quality;
+  const cacheKey = `${archetype}:${matQ === 'low' ? 'mob' : 'full'}`;
+  let entry = impostorAtlasCache.get(cacheKey);
+  if (!entry) {
+    const created: ImpostorAtlasCacheEntry = {
+      key: cacheKey,
+      pair: null,
+      refs: 0,
+      disposed: false,
+      task: Promise.resolve(null),
+    };
+    created.task = (async () => {
+      try {
+        const [albedo, normal] = await Promise.all([
+          loadCappedPhoto(assetUrl(`textures/impostors/${archetype}-albedo.webp`), matQ, false, { flipY: true, linear: false }),
+          loadCappedPhoto(assetUrl(`textures/impostors/${archetype}-normal.webp`), matQ, false, { flipY: true, linear: true }),
+        ]);
+        if (created.disposed || created.refs <= 0) {
+          albedo.dispose();
+          normal.dispose();
+          if (impostorAtlasCache.get(cacheKey) === created) impostorAtlasCache.delete(cacheKey);
+          return null;
+        }
+        for (const tex of [albedo, normal]) {
+          tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.generateMipmaps = false;
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.needsUpdate = true;
+        }
+        albedo.colorSpace = THREE.SRGBColorSpace;
+        normal.colorSpace = THREE.NoColorSpace;
+        created.pair = { albedo, normal };
+        return created.pair;
+      } catch {
+        if (impostorAtlasCache.get(cacheKey) === created) impostorAtlasCache.delete(cacheKey);
+        return null;
+      }
+    })();
+    impostorAtlasCache.set(cacheKey, created);
+    entry = created;
+  }
+  entry.refs++;
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    entry!.refs--;
+    if (entry!.refs <= 0 && !entry!.disposed) {
+      entry!.disposed = true;
+      if (impostorAtlasCache.get(entry!.key) === entry) impostorAtlasCache.delete(entry!.key);
+      if (entry!.pair) {
+        entry!.pair.albedo.dispose();
+        entry!.pair.normal.dispose();
+        entry!.pair = null;
+      }
+    }
+  };
+  const pair = await entry.task;
+  if (!pair || entry.disposed) {
+    release();
+    return null;
+  }
+  return { albedo: pair.albedo, normal: pair.normal, release };
+}
+
+function createModernTreeImpostorFactory(getQuality: () => QualityPreset) {
+  return async (
+    archetype: 'judean_cypress' | 'judean_olive',
+    qualityOverride?: QualityPreset,
+  ): Promise<{ geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; release: () => void } | null> => {
+    const pair = await loadHemiImpostorAtlasPair(archetype, qualityOverride ?? getQuality());
+    if (!pair) return null;
+    // Match modern city tree scale (~8.5 m cypress, ~5.6 m olive/pine)
+    const scaleMul = archetype === 'judean_cypress' ? 0.72 : 1.05;
+    const geometry = createHemiImpostorQuadGeometry(archetype, scaleMul);
+    const material = createHemiImpostorMaterial({
+      archetype,
+      albedoMap: pair.albedo,
+      normalMap: pair.normal,
+      scaleMul,
+    });
+    const baseDispose = material.dispose.bind(material);
+    material.dispose = () => {
+      pair.release();
+      baseDispose();
+    };
+    return { geometry, material, release: pair.release };
+  };
+}
+
+/** Lazily upgrade tagged far LOD hillside InstancedMeshes to 1-quad 8x8 hemi-octahedral impostors (0 B startup). */
+export async function upgradeTerrainImpostors(
+  terrainGroup: THREE.Object3D,
+  quality: QualityPreset,
+  clearUniforms: HemiImpostorMaterialOptions['clearUniforms'],
+  ownedOut: Array<{ dispose(): void }>,
+  onUpgradedMesh?: (mesh: THREE.InstancedMesh) => void,
+  isDisposed?: () => boolean,
+): Promise<boolean> {
+  if (typeof document === 'undefined' || isDisposed?.()) return false;
+  const targets: THREE.InstancedMesh[] = [];
+  terrainGroup.traverse((obj) => {
+    if (obj instanceof THREE.InstancedMesh && obj.userData.impostorArchetype) targets.push(obj);
+  });
+  if (!targets.length) return false;
+  const byArch = new Map<HemiImpostorArchetype, Promise<{ geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial; release: () => void } | null>>();
+  for (const mesh of targets) {
+    const arch = mesh.userData.impostorArchetype as HemiImpostorArchetype;
+    if (!byArch.has(arch)) {
+      byArch.set(arch, loadHemiImpostorAtlasPair(arch, quality).then((pair) => {
+        if (!pair) return null;
+        if (isDisposed?.()) { pair.release(); return null; }
+        const geo = createHemiImpostorQuadGeometry(arch);
+        const mat = createHemiImpostorMaterial({ archetype: arch, albedoMap: pair.albedo, normalMap: pair.normal, clearUniforms });
+        return { geo, mat, release: pair.release };
+      }));
+    }
+  }
+  const pairs = new Map<HemiImpostorArchetype, { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial; release: () => void }>();
+  await Promise.all([...byArch.entries()].map(async ([k, p]) => {
+    const res = await p;
+    if (res) pairs.set(k, res);
+  }));
+  if (isDisposed?.()) {
+    for (const res of pairs.values()) { res.geo.dispose(); res.mat.dispose(); res.release(); }
+    return false;
+  }
+  let swapped = false;
+  const upgraded: THREE.InstancedMesh[] = [];
+  for (const mesh of targets) {
+    const asset = pairs.get(mesh.userData.impostorArchetype as HemiImpostorArchetype);
+    if (!asset) continue;
+    if (!mesh.userData.impostorOrigGeo) {
+      mesh.userData.impostorOrigGeo = mesh.geometry;
+      mesh.userData.impostorOrigMat = mesh.material;
+    }
+    mesh.geometry = asset.geo;
+    mesh.material = asset.mat;
+    mesh.receiveShadow = false;
+    onUpgradedMesh?.(mesh);
+    upgraded.push(mesh);
+    swapped = true;
+  }
+  if (swapped) {
+    ownedOut.push({
+      dispose() {
+        for (const mesh of upgraded) {
+          if (mesh.userData.impostorOrigGeo) mesh.geometry = mesh.userData.impostorOrigGeo as THREE.BufferGeometry;
+          if (mesh.userData.impostorOrigMat) mesh.material = mesh.userData.impostorOrigMat as THREE.Material;
+        }
+        for (const res of pairs.values()) {
+          res.geo.dispose();
+          res.mat.dispose();
+          res.release();
+        }
+      },
+    });
+  } else {
+    for (const res of pairs.values()) { res.geo.dispose(); res.mat.dispose(); res.release(); }
+  }
+  return swapped;
 }
