@@ -317,6 +317,7 @@ try {
       const sun = new THREE.Vector3(0.5, 0.7, 0.4).normalize();
 
       const groundMesh = terrain.openingMeshes[0];
+      const ray = new THREE.Raycaster();
       const results = [];
       for (const [tier, xr, cap] of [
         ['ultra_low', false, TRIANGLE_BUDGETS.ultra_low],
@@ -325,14 +326,35 @@ try {
       ]) {
         vis.setTriangleBudget(tier, xr);
         vis.update(cam, sun, 0.05, 1080);
+        // Verify BOTH initial update AND a sun-only stationary update keep caps, ground, and Sanctuary walls intact!
+        for (const [stepIdx, sVec] of [[0, sun], [1, new THREE.Vector3(0.35, 0.65, 0.67).normalize()]]) {
+          if (stepIdx > 0) vis.update(cam, sVec, 0.05, 1080);
+          const st = vis.getTriangleBudgetStats();
+          const submitted = countSubmittedTris(scene);
+          const groundTris = groundMesh.visible ? Math.floor(Math.min(groundMesh.geometry.index.count, groundMesh.geometry.drawRange.count) / 3) : 0;
+          assert.ok(groundTris > 0, `${xr ? 'WebXR' : tier} step=${stepIdx}: ground terrain disappeared (groundTris=${groundTris})!`);
+          assert.ok(submitted <= cap, `${xr ? 'WebXR' : tier} step=${stepIdx}: real architecture view submitted ${submitted} > cap ${cap}`);
+          assert.ok(st.usedTotal <= cap, `${xr ? 'WebXR' : tier} step=${stepIdx}: stats ${st.usedTotal} > cap ${cap}`);
+          assert.equal(submitted, st.usedTotal, `${xr ? 'WebXR' : tier} step=${stepIdx}: accounting mismatch submitted=${submitted} vs stats=${st.usedTotal}`);
+          // Verify core Sanctuary walls remain visible to raycasts (never trimmed out by priority mis-indexing!)
+          let sanctHits = 0;
+          for (const ty of [10, 14, 18, 22]) {
+            for (const tz of [-12, -4, 4, 12]) {
+              const dir = new THREE.Vector3(-42, ty, tz).sub(cam.position).normalize();
+              ray.set(cam.position, dir);
+              const hits = ray.intersectObject(arch.group, true).filter((h) => {
+                let o = h.object;
+                while (o) { if (!o.visible) return false; o = o.parent; }
+                return true;
+              });
+              if (hits.length > 0) sanctHits++;
+            }
+          }
+          assert.equal(sanctHits, 16, `${xr ? 'WebXR' : tier} step=${stepIdx}: Sanctuary walls dropped! Only ${sanctHits}/16 ray hits`);
+        }
         const st = vis.getTriangleBudgetStats();
-        const submitted = countSubmittedTris(scene);
         const groundTris = groundMesh.visible ? Math.floor(Math.min(groundMesh.geometry.index.count, groundMesh.geometry.drawRange.count) / 3) : 0;
-        assert.ok(groundTris > 0, `${xr ? 'WebXR' : tier}: ground terrain disappeared (groundTris=${groundTris})!`);
-        assert.ok(submitted <= cap, `${xr ? 'WebXR' : tier}: real architecture view submitted ${submitted} > cap ${cap}`);
-        assert.ok(st.usedTotal <= cap, `${xr ? 'WebXR' : tier}: stats ${st.usedTotal} > cap ${cap}`);
-        assert.equal(submitted, st.usedTotal, `${xr ? 'WebXR' : tier}: accounting mismatch submitted=${submitted} vs stats=${st.usedTotal}`);
-        results.push(`${xr ? 'xr' : tier}=${submitted.toLocaleString()}/${cap.toLocaleString()}(gnd=${groundTris.toLocaleString()})`);
+        results.push(`${xr ? 'xr' : tier}=${st.usedTotal.toLocaleString()}/${cap.toLocaleString()}(gnd=${groundTris.toLocaleString()},sanct=16/16)`);
       }
       return results.join(', ');
     } finally {
@@ -400,10 +422,14 @@ try {
       cam.updateMatrixWorld();
       vis.update(cam, sun, 0.05, 1080);
       assert.strictEqual(vis.getTriangleBudgetStats(), snapStats, 'getTriangleBudgetStats() must reuse singleton object');
-      assert.strictEqual(vis.candBatchIdx, snapBufs[0], 'candBatchIdx reallocated');
-      assert.strictEqual(vis.candOrder, snapBufs[7], 'candOrder reallocated');
-      assert.strictEqual(vis.changedFlags, snapBufs[8], 'changedFlags reallocated');
-      assert.strictEqual(vis.itemOrder, snapBufs[9], 'itemOrder reallocated');
+      const curBufs = [
+        vis.candBatchIdx, vis.candPatch, vis.candDesired, vis.candPrev,
+        vis.candAssigned, vis.candBucket, vis.candScore, vis.candOrder,
+        vis.changedFlags, vis.itemOrder, vis.itemScore, vis.itemTris,
+      ];
+      for (let bi = 0; bi < snapBufs.length; bi++) {
+        assert.strictEqual(curBufs[bi], snapBufs[bi], `scratch pool #${bi} reallocated`);
+      }
     }
     return '0 switches across 24 ±1 cm frames around 18 m; 12/12 typed scratch pools & stats object 100% reused across 200 frames';
   });
@@ -706,17 +732,19 @@ try {
     // H4: Stone WGSL near-shadow sampling must invert NDC Y (`1.0 - ...`) for WebGPU render-target UV convention
     assert.ok(/1\.0\s*-\s*\(?[^;\n]*\.y/.test(orderA.stone.frag), 'H4: tslSampleNearShadow WGSL must invert NDC Y for WebGPU');
 
-    // M3 + M6: Assert BOTH wide shadow cascade AND near shadow cascade independently across both compile orders!
-    const hasWideShadow = (wgsl) => wgsl.includes('textureSampleCompare');
-    const hasNearShadow = (wgsl) => wgsl.includes('52.9829189') && /1\.0\s*-\s*\(?[^;\n]*\.y/.test(wgsl);
-    assert.equal(hasWideShadow(orderA.stone.frag), true, 'Receiving stone must sample wide shadow cascade (order A)');
-    assert.equal(hasNearShadow(orderA.stone.frag), true, 'Receiving stone must sample near shadow cascade with Y-flip (order A)');
-    assert.equal(hasWideShadow(orderB.stone.frag), true, 'Receiving stone must sample wide shadow cascade (order B)');
-    assert.equal(hasNearShadow(orderB.stone.frag), true, 'Receiving stone must sample near shadow cascade with Y-flip (order B)');
-    assert.equal(hasWideShadow(orderA.imp.frag), false, 'M3: Non-receiving impostor compiled AFTER stone must NOT inherit wide shadow sampler!');
-    assert.equal(hasNearShadow(orderA.imp.frag), false, 'M3: Non-receiving impostor compiled AFTER stone must NOT inherit near shadow sampler!');
-    assert.equal(hasWideShadow(orderB.imp.frag), false, 'M3: Non-receiving impostor compiled BEFORE stone must NOT sample wide shadow!');
-    assert.equal(hasNearShadow(orderB.imp.frag), false, 'M3: Non-receiving impostor compiled BEFORE stone must NOT sample near shadow!');
+    // M3 + M6: Assert BOTH wide shadow cascade AND 6-tap near shadow cascade independently across both compile orders!
+    // stoneMesh has zero albedo/normal/roughness maps, so textureSample/textureLoad taps come strictly from tslSampleNearShadow!
+    const countWide = (wgsl) => (wgsl.match(/textureSampleCompare\(/g) || []).length;
+    const countNearTaps = (wgsl) => (wgsl.match(/textureSample\(|textureSampleLevel\(|textureLoad\(/g) || []).length;
+    const hasNearShadow = (wgsl) => countNearTaps(wgsl) >= 6 && wgsl.includes('52.9829189') && /1\.0\s*-\s*\(?[^;\n]*\.y/.test(wgsl);
+    assert.ok(countWide(orderA.stone.frag) >= 1, `Receiving stone must sample wide shadow cascade (order A, got ${countWide(orderA.stone.frag)})`);
+    assert.equal(hasNearShadow(orderA.stone.frag), true, `Receiving stone must sample 6-tap near shadow cascade with Y-flip (order A, taps=${countNearTaps(orderA.stone.frag)})`);
+    assert.ok(countWide(orderB.stone.frag) >= 1, `Receiving stone must sample wide shadow cascade (order B, got ${countWide(orderB.stone.frag)})`);
+    assert.equal(hasNearShadow(orderB.stone.frag), true, `Receiving stone must sample 6-tap near shadow cascade with Y-flip (order B, taps=${countNearTaps(orderB.stone.frag)})`);
+    assert.equal(countWide(orderA.imp.frag), 0, 'M3: Non-receiving impostor compiled AFTER stone must NOT inherit wide shadow sampler!');
+    assert.equal(orderA.imp.frag.includes('52.9829189'), false, 'M3: Non-receiving impostor compiled AFTER stone must NOT inherit near shadow sampler!');
+    assert.equal(countWide(orderB.imp.frag), 0, 'M3: Non-receiving impostor compiled BEFORE stone must NOT sample wide shadow!');
+    assert.equal(orderB.imp.frag.includes('52.9829189'), false, 'M3: Non-receiving impostor compiled BEFORE stone must NOT sample near shadow!');
 
     quad.dispose();
     impMat.dispose();

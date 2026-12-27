@@ -1934,21 +1934,19 @@ export class VisibilitySet {
     }
     if (!this.enabled) {
       for (const item of items) { item.seen = 0; item.planned = 0; item.drawn = NONE; }
-      if (patchesDirty) {
       this.allocatePatchBudgets(pixel, afresh);
-      let postSig = 0;
-      for (let i = 0; i < this.items.length; i++) {
-        const it = this.items[i]!;
-        if (it.seen === NONE) continue;
-        const list = it.levels[it.seen];
-        if (!list) continue;
-        for (let m = 0; m < list.length; m++) {
-          const mesh = list[m]! as THREE.Mesh;
-          postSig = (postSig * 31 + (mesh.geometry?.id ?? 0) + geometryTriangles(mesh)) | 0;
-        }
+    let postSig = 0;
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i]!;
+      if (it.seen === NONE) continue;
+      const list = it.levels[it.seen];
+      if (!list) continue;
+      for (let m = 0; m < list.length; m++) {
+        const mesh = list[m]! as THREE.Mesh;
+        postSig = (postSig * 31 + (mesh.geometry?.id ?? 0) + geometryTriangles(mesh)) | 0;
       }
-      this.lastItemTriSig = postSig;
     }
+    this.lastItemTriSig = postSig;
       this.showSeen(items);
       this.stale = false;
       return true;
@@ -2000,21 +1998,19 @@ export class VisibilitySet {
       if (this.exact || item.drawnAt.distanceToSquared(box.min) > 1e-4 || item.drawnParts !== partsOf(item.anchor)) due = true;
       close ||= box.distanceToPoint(this.eye) < NEAR_SHADOW;
     }
-    if (patchesDirty) {
-      this.allocatePatchBudgets(pixel, afresh);
-      let postSig = 0;
-      for (let i = 0; i < this.items.length; i++) {
-        const it = this.items[i]!;
-        if (it.seen === NONE) continue;
-        const list = it.levels[it.seen];
-        if (!list) continue;
-        for (let m = 0; m < list.length; m++) {
-          const mesh = list[m]! as THREE.Mesh;
-          postSig = (postSig * 31 + (mesh.geometry?.id ?? 0) + geometryTriangles(mesh)) | 0;
-        }
+    this.allocatePatchBudgets(pixel, afresh);
+    let postSig = 0;
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i]!;
+      if (it.seen === NONE) continue;
+      const list = it.levels[it.seen];
+      if (!list) continue;
+      for (let m = 0; m < list.length; m++) {
+        const mesh = list[m]! as THREE.Mesh;
+        postSig = (postSig * 31 + (mesh.geometry?.id ?? 0) + geometryTriangles(mesh)) | 0;
       }
-      this.lastItemTriSig = postSig;
     }
+    this.lastItemTriSig = postSig;
     this.showSeen(items);
     const others = this.othersInScene();
     const strangersChanged = others !== this.others;
@@ -2131,10 +2127,14 @@ export class VisibilitySet {
       if (t > 0) {
         const dist = it.box.distanceToPoint(this.eye);
         const r = Math.max(0.5, it.box.min.distanceTo(it.box.max) * 0.5);
-        // Protect core architectural shells/Sanctuary interiors over small secondary ornaments & distant props.
-        const weight = it.inside ? 12 : (r > 18 ? 6 : r > 8 ? 2.5 : 1);
+        const nm = it.anchor.name || '';
+        // Priority 1: Always protect the Sanctuary & House exterior silhouettes (Bucket 0 hero architecture).
+        // When outdoors at > 40 m, deep gilded interior filigree (`inGold`/`inCarved`) sheds before Sanctuary walls.
+        const isInteriorDetail = !this.enclosed && dist > 40 && /(?:inGold|inCarved|inCedar|inFloor)/i.test(nm);
+        const isSanctuaryHero = !isInteriorDetail && /^(?:the House|Heichal|Devir|Ulam|Mizbeach|Altar|Nikanor|Gizrah|Sanctuary|Kiyor|retaining-walls)/i.test(nm);
+        const weight = isSanctuaryHero ? 1e5 : isInteriorDetail ? 0.05 : it.inside ? 24 : (r > 18 ? 6 : r > 8 ? 2.5 : 1);
         this.itemOrder[visCount] = i;
-        this.itemScore[visCount] = (r * r * weight) / Math.max(4, dist * dist);
+        this.itemScore[i] = isSanctuaryHero ? (1e6 + r * 100 - dist) : (r * r * weight) / Math.max(4, dist * dist);
         visCount++;
       }
     }
