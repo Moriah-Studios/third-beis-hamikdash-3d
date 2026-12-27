@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { SHENI_WATCH } from '../data/events';
 import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
+import { HERODIAN_WALLS_AMOS } from '../data/herodianMount';
 import { HAR_HABAYIS_STATIONS, sheniWatchPost } from '../data/harHabayisLife';
 import type { HarHabayisStationId } from '../data/harHabayisLife';
 import type { ShittahOptions } from '../data/shittos';
@@ -77,6 +78,8 @@ export interface HarHabayisLifeController {
   setEzrasNashim(included: boolean): void;
   /** The place of Lishkas HaGazis in Herod's Azarah: in the south by the Mishnah, or in the north by the Rambam (Middos 5:4, Beis HaBechirah 5:17). */
   setSheniChambersOrder(order: ShittahOptions['sheniChambersOrder']): void;
+  /** Layout of Azarah Lishkas HaEtz (Middos 5:4: inline row vs. Abba Shaul rear extension under shared roof). */
+  setLishkasHaEtzLayout?(layout: ShittahOptions['lishkasHaEtzLayout']): void;
   /** Temporarily suppress/restore an individual station (e.g. `har_sanhedrin_71` during `gazis_*` stories). */
   setStationHidden(id: HarHabayisStationId | string, hidden: boolean): void;
   /** Optional listener fired once per weekday-night patrol cycle when the Ish Har HaBayis strikes the sleeping Levite (Middos 1:2). */
@@ -2551,10 +2554,13 @@ const SHENI: Plan = {
   courts: [{ x: 211.6, y: 0.035, z: -22, turn: EAST }, { x: 58, y: 6.04, z: 16, turn: WEST }],
   chests: { x: 95.5, y: 6.04, z: -58.1, turn: SOUTH, built: [-20, -15.5, -11, 11, 15.5, 20] },
   wood: {
-    x: 141, y: 6.06, z: -46.6, turn: NORTH, built: true,
+    x: 141, y: 6.06, z: -47.65, turn: NORTH, built: true,
+    // Clean-log pickup stack sits in open west alcove (127.6, -48.55, clear of Table 1 x >= 130.3 & west wall x = 123.8);
+    // carrier routes straight through west dual-bay arch (x = 133.0, z = -44.5) clear of Dir HaEtzim flagstone (143, -37.5).
     way: [
-      level(6.06)(143, -38, { stay: 5, face: NORTH }), SHENI_NASHIM(142.2, -24), SHENI_NASHIM(118, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(43.4, -4.4, { stay: 4, face: WEST }),
-      SHENI_NASHIM(60, -8), SHENI_NASHIM(120, -11), SHENI_NASHIM(144, -24),
+      level(6.06)(127.6, -47.2, { stay: 5, face: NORTH }), level(6.06)(133.0, -46.2), level(6.06)(133.0, -37.5), level(6.06)(142.2, -29.5),
+      SHENI_NASHIM(142.2, -24), SHENI_NASHIM(118, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(43.4, -4.4, { stay: 4, face: WEST }),
+      SHENI_NASHIM(60, -8), SHENI_NASHIM(120, -11), SHENI_NASHIM(144, -24), level(6.06)(133.0, -37.5), level(6.06)(133.0, -46.2),
     ],
   },
   nazir: { x: 143, y: 6.06, z: 47.5, turn: SOUTH, built: [[-9, -6], [-1, -9], [7, -5]] },
@@ -3712,37 +3718,45 @@ function donations(stage: Stage, { chests: at }: Plan, m: Matrix): void {
   });
 }
 
-/** 5. Kohanim who may not serve look over every log for worms. Middos 2:5. The wood is of the fig, the nut and the oil tree. Tamid 2:3. */
+/** 5. Standing Kohanim who may not serve inspect every ma'arachah log for worms (tola'as). Middos 2:5; Tamid 2:3 (fig, nut, oil-tree). */
 function woodChamber(stage: Stage, { wood: at }: Plan, m: Matrix): void {
   if (!at) return;
   const id = 'har_wood_chamber';
-  const places = at.built ? [-8, -1.4, 1.4, 8] : [-5.1, -1.7, 1.7, 5.1];
+  const places = at.built ? [-8, -1.5, 1.5, 8] : [-5.1, -1.7, 1.7, 5.1];
   const woods = [OIL_TREE, FIG, NUT, OIL_TREE].map((c) => shade(c, 1.7));
-  places.forEach((x, i) => {
-    const log = stage.slot('rod', woods[i]!);
-    const seed = i * 2.3;
+  const addInspector = (where: Place, idx: number): void => {
+    const log = stage.slot('rod', woods[idx % woods.length]!);
+    const seed = idx * 2.3;
     let [high, roll, tip] = [0, 0, 0];
-    stage.person(id, within(at, x, 0), {
-      kind: 'seated', face: i % 3 === 1 ? 'elder' : 'man', dye: LINEN, sacred: true,
+    // Strictly standing Kohanim inspecting firewood at the table (never sitting in Azarah / sacred courts).
+    stage.person(id, where, {
+      face: idx % 3 === 1 ? 'elder' : 'man', dye: LINEN, sacred: true,
       act: (t) => {
-        // He takes it up, holds it to his eyes and turns it, and lays it down again.
+        idle(t, seed);
+        // He lifts a firewood log from the inspection table, holds it toward his eyes and turns it carefully for worms, then sets it back down.
         const c = euclideanModulo(t + seed * 2.1, 11);
         const up = during(c, 1, 9.4, 1.3);
-        high = lerp(1.5, 2.12 + 0.05 * sin(t * 1.7 + seed), up);
+        high = lerp(2.02, 2.52 + 0.05 * sin(t * 1.7 + seed), up);
         roll = t * 1.1 * up;
         tip = 0.16 * sin(t * 0.8 + seed) * up;
         const grip = 0.34 + 0.07 * sin(roll * 2);
         hands(-grip, high - 0.08 - tip * 0.4, 0.56, 0.34, high - 0.08 + tip * 0.4, 0.56);
-        pose.nod += lerp(0.5, 0.2 + 0.1 * sin(t * 0.9 + seed), up);
-        pose.twist += 0.3 * sin(t * 0.45 + seed) * up;
-        pose.lean += 0.06;
+        pose.nod += lerp(0.36, 0.16 + 0.08 * sin(t * 0.9 + seed), up);
+        pose.twist += 0.28 * sin(t * 0.45 + seed) * up;
+        pose.lean += lerp(0.11, 0.05, up);
       },
       then: () => {
-        ends(-0.72, high - tip * 0.8, 0.64, 0.72, high + tip * 0.8, 0.64);
+        ends(-0.72, high - tip * 0.8, 0.66, 0.72, high + tip * 0.8, 0.66);
         rod(m('rod'), log, 0.125);
       },
     });
-  });
+  };
+  places.forEach((x, i) => addInspector(within(at, x, 0), i));
+
+  // In Bayis Sheni, stage a fifth standing senior Kohen inspector beside an east-side firewood sorting table & clean ma'arachah log rack
+  // (x = 155.4, z = -48.8, strictly inside NE Lishkas HaEtzim x ∈ [123.8, 162.2], north of dual-bay divider z = -44.5 & clear of built tables).
+  const eastBench: Place | null = at.built ? { x: 155.4, y: at.y, z: -48.8, turn: EAST } : null;
+  if (eastBench) addInspector(eastBench, 4);
 
   // One carries a bundle that was found clean to the Azarah and comes back without it.
   const errand = new Errand(at.way, 1.3);
@@ -3782,14 +3796,42 @@ function woodChamber(stage: Stage, { wood: at }: Plan, m: Matrix): void {
   if (!at.built) stage.target(id, at, 0, -4.4, 13, 2.2, 3.4);
   stage.draws.push(({ stone, wares }) => {
     const to = matrixOf(at);
-    for (const x of places) wares.block(x - 0.48, x + 0.48, 0, 0.98, -0.42, 0.34, shade(TABLE, 0.85), to);
-    // The logs that were found clean, from which he takes his bundle.
-    for (let i = 0; i < 5; i++) {
-      const [off, y] = i < 3 ? [(i - 1) * 0.27, 0.13] : [(i - 3.5) * 0.27, 0.36];
-      const [a, b] = [within(clean, -0.8, off), within(clean, 0.8, off)];
+    // Low cedar bearers & stacked clean-inspected ma'arachah logs ready for the Azarah carrier.
+    for (const bx of [-0.62, 0.62]) {
+      const a = within(clean, bx, -0.42);
+      const b = within(clean, bx, 0.42);
+      wares.log([a.x, at.y + 0.08, a.z], [b.x, at.y + 0.08, b.z], 0.08, shade(TABLE, 0.72));
+    }
+    for (let i = 0; i < 6; i++) {
+      const [off, y] = i < 3 ? [(i - 1) * 0.27, 0.24] : i < 5 ? [(i - 3.5) * 0.27, 0.47] : [0, 0.69];
+      const [a, b] = [within(clean, -0.82, off), within(clean, 0.82, off)];
       wares.log([a.x, at.y + y, a.z], [b.x, at.y + y, b.z], 0.13, shade([FIG, NUT, OIL_TREE][i % 3]!, 1.1));
     }
-    if (at.built) return;
+    if (eastBench) {
+      // Dedicated east inspection table & neatly stacked clean firewood crib in front of the 5th standing inspector.
+      desk(wares, eastBench, 0, 1.85, 3.6, 1.75, 1.82);
+      const eTo = matrixOf(within(eastBench, 0, 1.85));
+      for (let i = 0; i < 4; i++) {
+        const tz = -0.52 + i * 0.34;
+        wares.log([-1.25, 1.96, tz], [1.25, 1.96, tz], 0.13, shade([OIL_TREE, FIG, NUT, OIL_TREE][i]!, 1.15), 6, eTo);
+      }
+      // Cleanly stacked log crib on low cedar bearers beside the east inspection table (x = 157.4, z = -53.2, inside x <= 162.2).
+      const cribTo = matrixOf({ x: 157.4, y: at.y, z: -53.2, turn: NORTH });
+      for (let i = 0; i < 9; i++) {
+        const row = i < 4 ? 0 : i < 7 ? 1 : 2;
+        const along = (i - [0, 4, 7][row]!) * 0.56 + row * 0.28 - 0.84;
+        const y = 0.27 + row * 0.48;
+        wares.log([along, y, -1.35], [along, y, 1.35], 0.26, shade([FIG, NUT, OIL_TREE][row % 3]!, 0.95 + 0.2 * chance(i * 7)), 6, cribTo);
+      }
+      return;
+    }
+    // Non-Sheni eras without built tables: cedar wood-inspection table directly in front of standing Kohanim + 3 distinct firewood stacks.
+    desk(wares, at, 0, 1.45, 12.2, 1.72, 1.78);
+    const tTo = matrixOf(within(at, 0, 1.45));
+    for (const tx of [-4.2, -1.4, 1.4, 4.2]) {
+      wares.log([tx - 0.85, 1.90, -0.25], [tx + 0.85, 1.90, -0.18], 0.13, shade(FIG, 1.15), 6, tTo);
+      wares.log([tx - 0.80, 1.90, 0.28], [tx + 0.80, 1.90, 0.24], 0.125, shade(NUT, 1.15), 6, tTo);
+    }
     // Fig, nut and oil tree, each in its own stack.
     for (let pile = 0; pile < 3; pile++) {
       const color = [FIG, NUT, OIL_TREE][pile]!;
@@ -3803,6 +3845,129 @@ function woodChamber(stage: Stage, { wood: at }: Plan, m: Matrix): void {
       }
     }
     chamberWalls(stone, to, 8.6, -7.6, 4.6);
+  });
+}
+
+/**
+ * Royal Stoa Shulchanim (Mishnah Shekalim 1:3): half-shekel moneychanger tables seated along the
+ * central opus sectile nave of Herod's Royal Stoa (strictly outside the Soreg & Azarah — Level 2,
+ * where sitting & weekday coin exchange are permitted), with brass balance scales (moznayim),
+ * stacked Tyrian silver half-shekels, seated moneychangers, and standing pilgrims (barefoot on Har
+ * HaBayis per Berachos 9:5; modest floor-length drapes + dark non-leather stockings on women).
+ */
+function royalStoaShulchanim(stage: Stage): void {
+  const { southMid, southYaw } = HERODIAN_WALLS_AMOS;
+  const yaw = southYaw + PI;
+  const wallIn = 6.2;
+  const inX = -sin(southYaw);
+  const inZ = -cos(southYaw);
+  const originX = southMid[0] + inX * wallIn;
+  const originZ = southMid[1] + inZ * wallIn;
+  const naveY = 0.4; // Royal Stoa opus sectile nave paving height (amos)
+  const SILVER = linear(0xdce2e8);
+  const CHEST = shade(TABLE, 0.68);
+  // Six bustling weekday tables flanking the central nave promenade (d = 13.8 facing north, d = 21.2 facing south),
+  // centered mid-bay between Corinthian columns (min column clearance > 7.4 amos; central aisle d ∈ [15.5, 19.5] stays open).
+  const booths: readonly (readonly [u: number, d: number, faceNorth: boolean])[] = [
+    [-117, 13.8, true],
+    [-91, 21.2, false],
+    [-65, 13.8, true],
+    [-39, 21.2, false],
+    [-13, 13.8, true],
+    [13, 21.2, false],
+  ];
+  const stoaPlace = (u: number, d: number, faceNorth: boolean): Place => ({
+    x: originX + u * cos(yaw) + d * sin(yaw),
+    y: naveY,
+    z: originZ - u * sin(yaw) + d * cos(yaw),
+    turn: faceNorth ? yaw : yaw + PI,
+  });
+
+  booths.forEach(([u, d, faceNorth], idx) => {
+    const tableAt = stoaPlace(u, d, faceNorth);
+    const seed = 17.3 + idx * 4.1;
+    // Seated moneychanger behind his Shulchan table (strictly outside Azarah — permitted!).
+    const changerAt = within(tableAt, 0, -1.55, 0);
+    stage.person('har_thirteen_shofaros', changerAt, {
+      kind: 'seated',
+      face: idx % 2 === 0 ? 'elder' : 'man',
+      dye: DYES_SHENI[idx % DYES_SHENI.length]!,
+      personaId: 'chosamos_treasurer',
+      act: (t) => {
+        const cycle = euclideanModulo(t + seed, 9.5);
+        const weigh = during(cycle, 1.0, 5.2, 0.8);
+        const pass = during(cycle, 5.4, 8.6, 0.7);
+        hands(
+          lerp(-0.28, -0.36 + 0.08 * sin(t * 2.4 + seed), weigh) + 0.14 * pass,
+          lerp(1.58, 1.88, weigh) + 0.16 * pass,
+          lerp(0.62, 0.92, max(weigh, pass)),
+          lerp(0.32, 0.22, weigh) - 0.06 * pass,
+          lerp(1.56, 1.78, weigh),
+          lerp(0.60, 0.84, max(weigh, pass)),
+        );
+        pose.nod += 0.22 * weigh + 0.12 * sin(t * 1.1 + seed);
+        pose.twist += 0.14 * sin(t * 0.65 + seed);
+      },
+    });
+    // Standing pilgrims exchanging coins for the Temple Tyrian silver half-shekel (barefoot on Har HaBayis).
+    const pilgrimOffsets: readonly (readonly [lx: number, lz: number, isWoman: boolean])[] = [
+      [-0.55, 1.72, idx % 3 === 1],
+      [0.82, 1.88, idx % 2 === 1],
+      ...(idx % 2 === 0 ? [[0.10, 3.15, false] as const] : []),
+    ];
+    pilgrimOffsets.forEach(([lx, lz, isWoman], pi) => {
+      const pSeed = seed + (pi + 1) * 3.3;
+      const pAt = within(tableAt, lx, lz, PI + (pi === 0 ? -0.18 : 0.16));
+      stage.person('har_hakafah_pilgrims', pAt, {
+        woman: isWoman,
+        face: pi === 1 && !isWoman ? 'elder' : 'man',
+        dye: isWoman
+          ? DYES_WOMEN_SHENI[(idx + pi) % DYES_WOMEN_SHENI.length]!
+          : DYES_SHENI[(idx * 3 + pi + 2) % DYES_SHENI.length]!,
+        act: (t) => {
+          idle(t, pSeed);
+          if (pi === 0) {
+            const give = during(euclideanModulo(t + seed, 9.5), 0.5, 4.4, 0.7);
+            const take = during(euclideanModulo(t + seed, 9.5), 5.6, 8.8, 0.7);
+            right(-0.24, lerp(1.72, 2.02, max(give, take)), lerp(0.54, 0.88, max(give, take)), max(give, take));
+            left(0.28, lerp(1.66, 1.88, take), lerp(0.50, 0.76, take), take);
+          } else {
+            pose.nod += 0.08 * sin(t * 0.9 + pSeed);
+          }
+        },
+      });
+    });
+
+    stage.target('har_thirteen_shofaros', tableAt, 0, 0, 3.8, 2.8, 2.6);
+    stage.draws.push(({ stone, bronze, wares }) => {
+      const to = matrixOf(tableAt);
+      // Carved stone table legs + cedar moneychanger counter slab (indexed, FrontSide).
+      for (const sx of [-1.25, 1.25]) stone.block(sx - 0.24, sx + 0.24, 0, 1.48, -0.62, 0.62, WHITE, to);
+      wares.block(-1.72, 1.72, 1.48, 1.68, -0.74, 0.74, TABLE, to, true);
+      // Moneychanger stool behind the table & lockable cedar strongbox beside him.
+      wares.block(-0.46, 0.46, 0, 0.88, -1.96, -1.16, shade(TABLE, 0.82), to);
+      wares.block(1.05, 1.92, 0, 0.76, -1.58, -0.84, CHEST, to);
+      bronze.block(1.04, 1.93, 0.54, 0.62, -1.59, -0.83, WHITE, to);
+      // Brass balance scale (moznayim): upright column, crossbeam, hanging twin weighing pans.
+      bronze.log([-0.55, 1.68, 0.05], [-0.55, 2.84, 0.05], 0.055, WHITE, 6, to);
+      bronze.log([-1.18, 2.74, 0.05], [0.08, 2.74, 0.05], 0.04, WHITE, 6, to);
+      for (const px of [-1.14, 0.04]) {
+        bronze.log([px, 2.74, 0.05], [px, 2.16, 0.05], 0.018, WHITE, 4, to);
+        bronze.loft([{ y: 2.08, w: 0.22 }, { y: 2.16, w: 0.26 }], 8, { color: WHITE, top: 2.16, base: true, at: spot(px, 0, 0.05).premultiply(to) });
+      }
+      // Stacked Tyrian silver half-shekels (Machatzis HaShekel) on a brass coin tray.
+      bronze.block(0.32, 1.32, 1.68, 1.74, -0.26, 0.32, WHITE, to);
+      for (let s = 0; s < 5; s++) {
+        const cx = 0.46 + s * 0.18;
+        const cz = s % 2 === 0 ? 0.08 : -0.08;
+        const h = 0.08 + ((s + idx) % 3) * 0.05;
+        wares.loft([{ y: 1.74, w: 0.072 }, { y: 1.74 + h, w: 0.072 }], 8, {
+          color: s % 2 === 0 ? SILVER : shade(SILVER, 0.88),
+          top: 1.74 + h,
+          at: spot(cx, 0, cz).premultiply(to),
+        });
+      }
+    });
   });
 }
 
@@ -5001,6 +5166,9 @@ function makeStage(
   if (here('har_sotah_kinnim')) offerings(stage, plan, m);
   if (here('har_torah_porticoes')) torahCircles(stage, plan, m);
   if (here('har_watch_24_posts')) watch(stage, plan, night, holyDay, m, onStrike);
+  if (era === 'bayis_sheni' && !night && !holyDay && !hiddenStations.has('har_thirteen_shofaros')) {
+    royalStoaShulchanim(stage);
+  }
   addDailyStoryArcs(stage, plan, era, night, holyDay, ezrasNashim, m);
   return stage;
 }
@@ -5009,8 +5177,8 @@ function makeStage(
 // The controller
 // ---------------------------------------------------------------------------
 
-/** The whole mount and the ground round it. Everything that moves stays within it, in every era. */
-const REACH = new THREE.Box3(new THREE.Vector3(-260, -6, -260), new THREE.Vector3(260, 40, 260));
+/** The whole Herodian mount & Royal Stoa, plus outer courts. Everything that moves stays within it, in every era. */
+const REACH = new THREE.Box3(new THREE.Vector3(-340, -6, -500), new THREE.Vector3(310, 48, 520));
 
 function makeIdentityMatrices(count: number): THREE.InstancedBufferAttribute {
   const arr = new Float32Array(count * 16);
@@ -7286,6 +7454,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if ((order === 'rambam') === gazisInNorth || disposed) return;
       gazisInNorth = order === 'rambam';
       if (era === 'bayis_sheni') show();
+    },
+    setLishkasHaEtzLayout(_layout) {
+      // All Bayis Sheni stations (NE Lishkas HaEtzim inspectors, Sanhedrin, and watch rounds) stay strictly clear of
+      // both inline_south_row and Abba Shaul's shared_roof_rear extension (x ∈ [-13, 3], z ∈ [67.5, 76.5]).
     },
     setStationHidden(id, hidden) {
       if (disposed) return;

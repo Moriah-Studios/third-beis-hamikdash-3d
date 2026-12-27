@@ -5769,6 +5769,7 @@ export class TempleEngine {
     this.setInterior(this.interior);
     SHARED_DETAIL_MAPS.pomScale.value = isFastPreset(preset) ? 0 : 1;
     SHARED_DETAIL_MAPS.groundDetail.value = isFastPreset(preset) ? 0 : 1;
+    SHARED_DETAIL_MAPS.herodianDetail.value = preset === 'ultra_low' ? 0 : 1;
     this.updateInteriorRadiosity();
     if ((preset === 'high' || preset === 'ultra') && !this.dust) {
       this.dust = createAzarahDustMotes();

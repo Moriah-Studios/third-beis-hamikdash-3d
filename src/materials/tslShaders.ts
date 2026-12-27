@@ -1927,6 +1927,7 @@ export function createTslSceneBridge(options: {
   const fireColNodes = SHARED_FIRE_LIGHTS.uCol.value.map((v) => uniform(v));
   const detailReadyNode = uniform(SHARED_DETAIL_MAPS.ready.value);
   const groundDetailNode = uniform(SHARED_DETAIL_MAPS.groundDetail.value);
+  const herodianDetailNode = uniform(SHARED_DETAIL_MAPS.herodianDetail.value);
   const stoneMicroTex = uniformTexture(SHARED_DETAIL_MAPS.stoneMicroNormal.value);
   const beatenGoldTex = uniformTexture(SHARED_DETAIL_MAPS.beatenGoldNormal.value);
   const judeanRockTex = uniformTexture(SHARED_DETAIL_MAPS.judeanRockDetail.value);
@@ -1936,6 +1937,7 @@ export function createTslSceneBridge(options: {
   textureUpdates.add(() => {
     detailReadyNode.value = SHARED_DETAIL_MAPS.ready.value;
     groundDetailNode.value = SHARED_DETAIL_MAPS.groundDetail.value;
+    herodianDetailNode.value = SHARED_DETAIL_MAPS.herodianDetail.value;
     if (stoneMicroTex.value !== SHARED_DETAIL_MAPS.stoneMicroNormal.value) stoneMicroTex.value = SHARED_DETAIL_MAPS.stoneMicroNormal.value;
     if (beatenGoldTex.value !== SHARED_DETAIL_MAPS.beatenGoldNormal.value) beatenGoldTex.value = SHARED_DETAIL_MAPS.beatenGoldNormal.value;
     if (judeanRockTex.value !== SHARED_DETAIL_MAPS.judeanRockDetail.value) judeanRockTex.value = SHARED_DETAIL_MAPS.judeanRockDetail.value;
@@ -2072,7 +2074,7 @@ export function createTslSceneBridge(options: {
     const hGrainDx = clamp(dFdx(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12)).toVar('tbHGrainDx');
     const hGrainDy = clamp(dFdy(hWorldSY.mul(hGrainScale)), vec2(-0.12), vec2(0.12)).toVar('tbHGrainDy');
     const hActive = herodianAshlar
-      ? float(1).sub(smoothstep(0.42, 0.76, abs(hWallN.y))).mul(step(0.5, groundDetailNode)).toVar('tbHActive')
+      ? float(1).sub(smoothstep(0.42, 0.76, abs(hWallN.y))).mul(step(0.5, herodianDetailNode)).toVar('tbHActive')
       : float(0);
     const hUseWall = herodianAshlar ? step(0.5, hActive).toVar('tbHUseWall') : float(0);
     const hEval = herodianAshlar

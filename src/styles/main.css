@@ -9326,6 +9326,26 @@ body:has(.acct-modal:not([hidden]), .shiur-modal:not([hidden]), .guided-tour-pic
   font-size: 0.76rem;
   border-radius: 2px;
 }
+.hud-modes-float .hud-watch-movie {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(224, 190, 90, 0.56);
+  background: rgba(224, 190, 90, 0.16);
+  color: #fce297;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hud-modes-float .hud-watch-movie:hover {
+  background: rgba(224, 190, 90, 0.28);
+  color: #fff6db;
+}
+.hud-modes-float .hud-watch-movie .hud-movie-short { display: none; }
+@media (max-width: 560px) {
+  .hud-modes-float .hud-watch-movie .hud-movie-full { display: none; }
+  .hud-modes-float .hud-watch-movie .hud-movie-short { display: inline; }
+  .hud-modes-float .hud-watch-movie { padding: 0 9px; }
+}
 .hud:lang(he) .hud-modes-float .hud-modes button, .hud:lang(yi) .hud-modes-float .hud-modes button { font-size: 0.9rem; }
 .hud-modes-float .hud-modes button[aria-pressed='true'] {
   background: rgba(224, 190, 90, 0.22);

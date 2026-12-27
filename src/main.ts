@@ -3704,6 +3704,7 @@ async function boot(): Promise<Temple> {
       outdoors.setEra(era);
       outdoors.setEzrasNashim(shittah.ezrasNashim === 'included');
       outdoors.setSheniChambersOrder(shittah.sheniChambersOrder);
+      outdoors.setLishkasHaEtzLayout?.(shittah.lishkasHaEtzLayout);
       const hideSanhedrin = Boolean(storyTheater?.active && storyTheater.currentSceneId?.startsWith('gazis_'));
       const hideWatch = Boolean(storyTheater?.active && storyTheater.currentSceneId === 'teves_siege_rings');
       (outdoors as { setStationHidden?: (id: string, hidden: boolean) => void }).setStationHidden?.('har_sanhedrin_71', hideSanhedrin);
@@ -4683,6 +4684,7 @@ async function boot(): Promise<Temple> {
     }
     life?.setEzrasNashim(shittah.ezrasNashim === 'included');
     life?.setSheniChambersOrder(shittah.sheniChambersOrder);
+    life?.setLishkasHaEtzLayout?.(shittah.lishkasHaEtzLayout);
     avodah?.setKeveshDirection?.(shittah.keveshDirection);
     avodah?.setEvenHashtiyah?.(shittah.evenHashtiyah);
     cutaway?.setEvenHashtiyah?.(shittah.evenHashtiyah);
@@ -7746,8 +7748,10 @@ async function boot(): Promise<Temple> {
     }, lang, shittah.amahStandard);
     return guidedTour;
   };
-  const openGuidedTour = async (): Promise<void> => {
-    (await ensureGuidedTour()).openPicker();
+  const openGuidedTour = async (startId?: string): Promise<void> => {
+    const ctrl = await ensureGuidedTour();
+    if (startId) ctrl.startTour(startId as Parameters<GuidedTourController['startTour']>[0]);
+    else ctrl.openPicker();
   };
 
   const printSheet = async (): Promise<void> => {
@@ -8408,7 +8412,7 @@ async function boot(): Promise<Temple> {
     openArchStudio() { openKeilimStudio('soreg_warning_stone'); },
     printSheet() { void printSheet().catch(studyError); },
     openPassport(options) { void openPassport(options).catch(studyError); },
-    openGuidedTour() { void openGuidedTour().catch(studyError); },
+    openGuidedTour(startId) { void openGuidedTour(startId).catch(studyError); },
     openListenIn(toggle) {
       if (toggle && listenIn?.isOpen) listenIn.close();
       else void openListenIn().catch(studyError);

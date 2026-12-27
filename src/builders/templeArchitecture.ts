@@ -6108,9 +6108,10 @@ function buildLight(group: THREE.Group, beams: ReturnType<typeof createSunbeamSh
       sun = (group.parent.parent ?? group.parent).children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight) ?? null;
     }
     const day = sun ? Math.min(1, sun.intensity / DAY_INTENSITY) : 1;
+    const beamDay = THREE.MathUtils.smoothstep(day, 0.14, 0.55);
     beams.material.uniforms.uTime!.value = elapsed;
-    beams.material.uniforms.uDay!.value = day;
-    beams.visible = day > 0.2;
+    beams.material.uniforms.uDay!.value = beamDay;
+    beams.visible = beamDay > 0.004;
     altarNightGlow.update(day);
   }];
 }

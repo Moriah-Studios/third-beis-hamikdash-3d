@@ -185,7 +185,7 @@ export interface HudActions {
   dismissTopOverlay?(): boolean;
   onHudModeChange?(mode: HudMode): void;
   openSpotlight(spotlight: StudySpotlight): void;
-  openGuidedTour(): void;
+  openGuidedTour(startId?: string): void;
   /** The dock button closes what it opened. The other launchers only open. */
   openListenIn?(toggle?: boolean): void;
   openShiur(): void;
@@ -420,6 +420,17 @@ const ICONS = {
   sun: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.15 1.15M11.45 11.45l1.15 1.15M12.6 3.4l-1.15 1.15M4.55 11.45 3.4 12.6"/></svg>',
 };
 
+const WATCH_MOVIE_LABEL: Record<Lang, { readonly full: string; readonly short: string; readonly hint: string }> = {
+  en: { full: 'Watch the Movie', short: 'Movie', hint: 'Watch the continuous guided documentary film' },
+  he: { full: 'צפייה בסרט', short: 'סרט', hint: 'צפייה בסרט תיעודי מודרך ורציף' },
+  yi: { full: 'קוקן דעם פילם', short: 'פילם', hint: 'קוקן דעם צוזאַמענהענגיגן דאָקומענטאַר־פילם' },
+  fr: { full: 'Regarder le film', short: 'Film', hint: 'Regarder le film documentaire guidé en continu' },
+  ru: { full: 'Смотреть фильм', short: 'Фильм', hint: 'Смотреть непрерывный документальный фильм' },
+  es: { full: 'Ver la película', short: 'Película', hint: 'Ver la película documental guiada continua' },
+};
+
+const MOVIE_PLAY_ICON = '<svg viewBox="0 0 18 18" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5 3.4v11.2L14.2 9z"/></svg>';
+
 /** The words of a chapter, which the films of the earlier eras keep in another form than that of Bayis Shlishi. */
 function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'> {
   if ('en' in chapter) {
@@ -514,6 +525,7 @@ function template(lang: Lang): string {
     <button type="button" data-walk data-ref="walk" title="${w('walkHint')}">${w('walk')}</button>
   </div>
   <div class="hud-segment hud-modes">
+    <button type="button" class="hud-watch-movie" data-ref="watchMovie" title="${escapeHtml(WATCH_MOVIE_LABEL[lang].hint)}" aria-label="${escapeHtml(WATCH_MOVIE_LABEL[lang].full)}">${MOVIE_PLAY_ICON}<span class="hud-movie-full">${escapeHtml(WATCH_MOVIE_LABEL[lang].full)}</span><span class="hud-movie-short">${escapeHtml(WATCH_MOVIE_LABEL[lang].short)}</span></button>
     <button type="button" class="hud-listen" data-ref="listenInDock" style="display:grid;place-items:center;min-width:44px" aria-expanded="false" title="${w('listenInHint')}" aria-label="${w('listenIn')}">${ICONS.ear}</button>
   </div>
 </div>
@@ -2134,6 +2146,7 @@ export class TempleHUD {
       this.actions.refresh();
     });
     click(this.ref('modeFilm'), () => this.film.setMode('cinematic'));
+    click(this.ref('watchMovie'), () => this.actions.openGuidedTour('movie_express'));
     click(this.ref('modeExplore'), () => {
       this.film.setMode('explore');
       if (this.film.walking) this.film.setWalking(false);

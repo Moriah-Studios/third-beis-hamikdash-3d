@@ -10,7 +10,7 @@ const output = `
   #include <colorspace_fragment>
 `;
 
-/** One draw for both banks. The mesh origin stays in the hall so addHeichalBeams detects it. */
+/** One draw for both banks plus Ulam & Heichal portal shafts. The mesh origin stays in the hall so addHeichalBeams detects it. */
 export function createSunbeamShafts() {
   const { x, y, z } = HEICHAL.interior;
   const center = (x[0] + x[1]) / 2;
@@ -31,6 +31,27 @@ export function createSunbeamShafts() {
     g.scale(AMAH, AMAH, AMAH);
     return g;
   });
+  // Warm golden shafts slanting through the Heichal doorway & high Ulam portal (same merged draw & TSL material).
+  const addPortalShaft = (
+    xTop: number, yTop: number, zTop: number,
+    xBot: number, yBot: number, zBot: number,
+    rx: number, rz: number,
+  ): void => {
+    const h = yTop - yBot;
+    const g = new THREE.CylinderGeometry(1, 2, h, 24, 1, true);
+    g.applyMatrix4(new THREE.Matrix4().set(
+      rx, (xTop - xBot) / h, 0, (xTop + xBot) / 2 - center,
+      0, 1, 0, (yTop + yBot) / 2,
+      0, (zTop - zBot) / h, rz, (zTop + zBot) / 2,
+      0, 0, 0, 1,
+    ));
+    g.scale(AMAH, AMAH, AMAH);
+    shafts.push(g);
+  };
+  addPortalShaft(-68.5, y[0] + 17.5, 0, -85.0, y[0] + 0.8, 0.6, 1.55, 1.95);
+  for (const s of [-1, 1] as const) {
+    addPortalShaft(-53.0, y[0] + 35.5, s * 2.8, -63.5, y[0] + 2.0, s * 2.4, 1.1, 1.5);
+  }
   const geometry = mergeGeometries(shafts)!;
   for (const shaft of shafts) shaft.dispose();
   const material = new THREE.ShaderMaterial({
@@ -39,8 +60,8 @@ export function createSunbeamShafts() {
     side: THREE.DoubleSide, forceSinglePass: true,
     // Warm golden dust, softly visible at midday without washing out the gilded walls.
     uniforms: {
-      uStrength: { value: 0.105 }, uDay: { value: 1 }, uSoftness: { value: 2.4 }, uTime: { value: 0 },
-      uColor: { value: new THREE.Color(1, 0.76, 0.41) },
+      uStrength: { value: 0.175 }, uDay: { value: 1 }, uSoftness: { value: 2.2 }, uTime: { value: 0 },
+      uColor: { value: new THREE.Color(1, 0.78, 0.44) },
     },
     vertexShader: `
       varying vec3 vNormalView, vEye;
@@ -77,6 +98,7 @@ export function createSunbeamShafts() {
   mesh.name = 'sunbeams';
   mesh.position.x = center * AMAH;
   mesh.userData.sunbeamMaterial = material;
+  mesh.raycast = () => undefined;
   mesh.renderOrder = 30;
   return mesh;
 }
