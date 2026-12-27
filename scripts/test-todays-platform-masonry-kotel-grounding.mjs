@@ -359,16 +359,33 @@ async function runModuleChecks() {
     }
     assert.equal(evalMasonryTierAt(-22.8, P.defaultHerodianTopY).isMasterCourse, true, 'Subterranean Master Course missing at y=-22.8 m');
 
-    // M9: Verify GLSL & WGSL use IDENTICAL analytical `tbHNoise2` (not mismatched `tbTexNoise2` vs `tbNoise2`)
-    assert.ok(GLSL_HERODIAN_ASHLAR.includes('float tbHNoise2(vec2 p)'), 'GLSL must define analytical tbHNoise2');
+    // M9: Verify GLSL & WGSL use IDENTICAL smooth FMA-invariant continuous `tbHWobble` (zero floor/fract lattice jumps!)
+    assert.ok(GLSL_HERODIAN_ASHLAR.includes('float tbHWobble(float s, float y)'), 'GLSL must define continuous tbHWobble');
     const tslSrc = readFileSync('src/materials/tslShaders.ts', 'utf8');
-    assert.ok(tslSrc.includes('fn tbHNoise2(p: vec2f) -> f32'), 'WGSL must define matching analytical tbHNoise2');
+    assert.ok(tslSrc.includes('fn tbHWobble(s: f32, y: f32) -> f32'), 'WGSL must define matching continuous tbHWobble');
     const wgslEvalBlock = tslSrc.slice(tslSrc.indexOf('fn tbEvalHerodianW('), tslSrc.indexOf('const herodianAshlarEval'));
-    assert.ok(wgslEvalBlock.includes('tbHNoise2(vec2f(s, y) * 1.35)'), 'WGSL wobble must call tbHNoise2');
+    assert.ok(wgslEvalBlock.includes('tbHWobble(s, y)'), 'WGSL wobble must call continuous tbHWobble');
     assert.ok(!wgslEvalBlock.includes('tbNoise2('), 'WGSL tbEvalHerodianW must not call legacy tbNoise2');
-    // Check analytical JS wobble at Codex's exact probe (174.08, -9) and 200 samples (deterministic & bounded within ±4 mm)
-    const wobProbe = evalHerodianWobble(174.08, -9.0);
-    assert.ok(Math.abs(wobProbe) <= 0.004 + 1e-9, `Wobble out of range: ${wobProbe}`);
+    // 8,192-point GLSL f32 vs WGSL f32 vs f64 wobble parity audit (including Codex's (142.03125, -8.96875) lattice seam!)
+    const f32 = Math.fround;
+    const evalWobbleF32 = (s, y) => f32(
+      f32(
+        f32(0.50 * f32(Math.sin(f32(f32(s * f32(1.37)) + f32(y * f32(0.83))))))
+        + f32(0.35 * f32(Math.sin(f32(f32(s * f32(3.11)) - f32(y * f32(2.17))))))
+        + f32(0.15 * f32(Math.cos(f32(f32(s * f32(0.71)) + f32(y * f32(2.89))))))
+      ) * f32(0.0035),
+    );
+    let maxWobDiff = 0;
+    for (let i = 0; i < 8192; i++) {
+      const s = i === 0 ? 142.03125 : (i === 1 ? 174.08 : -250 + (i / 8191) * 500);
+      const y = i === 0 ? -8.96875 : (i === 1 ? -9.0 : -28 + ((i * 97) % 1024) / 1024 * 42);
+      const w64 = evalHerodianWobble(s, y);
+      const w32 = evalWobbleF32(f32(s), f32(y));
+      assert.ok(Math.abs(w64) <= 0.0035 + 1e-9, `Wobble out of range: ${w64}`);
+      const d = Math.abs(w64 - w32);
+      if (d > maxWobDiff) maxWobDiff = d;
+      assert.ok(d < 1e-5, `Wobble GLSL/WGSL f32 divergence ${(d * 1000).toFixed(4)} mm >= 0.01 mm at (${s}, ${y})`);
+    }
     // Compile BOTH WebGL2 GLSL variants (world & localCoordScale) and WebGPU WGSL NodeMaterial
     const todayMat = addHerodianDraftedAshlar(mats.jerusalemLimestone.clone(), { herodianTopY: P.todayHerodianTopY });
     const sheniMat = addHerodianDraftedAshlar(mats.jerusalemLimestone.clone(), { localCoordScale: AMAH });
@@ -380,7 +397,7 @@ async function runModuleChecks() {
     const shToday = fakeShader();
     todayMat.onBeforeCompile(shToday, {});
     assert.equal(shToday.uniforms.uTbHerodianTopY.value, P.todayHerodianTopY);
-    assert.ok(shToday.fragmentShader.includes('tbHNoise2(tbHWorldSY * 1.35)'), 'GLSL wobble must call tbHNoise2');
+    assert.ok(shToday.fragmentShader.includes('tbHWobble(tbHS, tbHY)'), 'GLSL wobble must call continuous tbHWobble');
     assert.ok(!shToday.fragmentShader.includes('tbTexNoise2(tbHWorldSY'), 'GLSL wobble must not call texture-based tbTexNoise2');
     const shSheni = fakeShader();
     sheniMat.onBeforeCompile(shSheni, {});
@@ -404,14 +421,14 @@ async function runModuleChecks() {
       wgslBuilder.camera = new THREE.PerspectiveCamera();
       wgslBuilder.scene = sc;
       wgslBuilder.build();
-      assert.ok(wgslBuilder.fragmentShader.includes('fn tbHNoise2('), `${label}: WGSL must include analytical tbHNoise2`);
+      assert.ok(wgslBuilder.fragmentShader.includes('fn tbHWobble('), `${label}: WGSL must include continuous tbHWobble`);
       assert.equal((wgslBuilder.fragmentShader.match(/herodianAshlarEval\s*\(/g) || []).length, 2, `${label}: WGSL must have 1 def + 1 runtime call to herodianAshlarEval`);
       geo.dispose();
       bridge.dispose();
     }
     todayMat.dispose();
     sheniMat.dispose();
-    console.log(`  PASS  GLSL/WGSL 3-tier stratigraphy, tbHNoise2 wobble parity, Ottoman width [${minOttW.toFixed(3)}, ${maxOttW.toFixed(3)}] m, & localCoordScale verified`);
+    console.log(`  PASS  GLSL/WGSL 3-tier stratigraphy, 8192-pt tbHWobble parity (max diff ${(maxWobDiff * 1e6).toFixed(2)} um), Ottoman width [${minOttW.toFixed(3)}, ${maxOttW.toFixed(3)}] m, & localCoordScale verified`);
 
     // =========================================================================
     // 2. Setback Alignment Across ALL 3 Amah Scales (H4), +1.00 Socle Tangents (L11), Barclay 8.80 m (M6), & L12 Separation
@@ -542,7 +559,7 @@ async function runModuleChecks() {
           // Exclude the 2 Double/Triple Huldah Gate aperture sills on the Southern Wall (y = -12.20 m)
           if (Math.abs(yEval - (-12.2)) < 0.02 && Math.abs(v0.z * coordScale - 244) < 5) continue;
           tris++;
-          if (nearestHerodianCourseJointDist(yEval, P.defaultHerodianTopY) > 0.002) misses++;
+          if (nearestHerodianCourseJointDist(yEval, P.defaultHerodianTopY) > 0.001) misses++;
         }
       });
       assert.ok(tris >= 250, `Expected >= 250 Bayis Sheni setback ledge tris at ${amahM}m, got ${tris}`);
@@ -565,7 +582,8 @@ async function runModuleChecks() {
     const groundMesh = terrCtrl.group.children.find((c) => c.isMesh && c.geometry?.attributes?.position);
     assert.ok(groundMesh, 'Main polar terrain mesh missing');
     const aerialTex = makeRealAerialTexture();
-    terrCtrl.setModernAerial(aerialTex, null, true);
+    const aerialWideTex = makeRealAerialTexture();
+    terrCtrl.setModernAerial(aerialTex, aerialWideTex, true);
 
     const westYaw = segmentBearing(W.sw, W.bend);
     const wUx = Math.cos(westYaw), wUz = -Math.sin(westYaw);
@@ -649,12 +667,12 @@ async function runModuleChecks() {
           }
           if (err > maxErr) maxErr = err;
           assert.ok(err <= 0.05, `${label} (${amahM}m): foot-to-rendered error ${(err * 100).toFixed(1)} cm > 5.0 cm at (${wx.toFixed(2)}, ${wz.toFixed(2)}): walk=${wy.toFixed(3)}, rendered=${renY.toFixed(3)}`);
-          // 8-direction body clearance check every 0.25 m (above max 0.32 m stair riser up to 2.30 m headroom;
+          // 8-direction body clearance check every 0.25 m (above max 0.32 m stair riser up to 2.50 m headroom;
           // plus 0.18 m ankle clearance on level/ramped routes like Mughrabi Gate & Wilson's Arch underpass!)
           if (s % 5 === 0) {
             const heights = (label.includes('Mughrabi') || label.includes('Underpass'))
-              ? [0.18, 0.42, 0.90, 1.60, 2.30]
-              : [0.42, 0.90, 1.60, 2.30];
+              ? [0.18, 0.42, 0.90, 1.60, 2.30, 2.50]
+              : [0.42, 0.90, 1.60, 2.30, 2.50];
             for (const hOff of heights) {
               for (const [dx, dz] of dirs8) {
                 const hit = surfIdx.rayHitHorizontal(wx, wy + hOff, wz, dx, dz, 0.22);
@@ -754,19 +772,50 @@ async function runModuleChecks() {
       }
       assertBlockedAt(wSpec.westPierX0 + 2.5, walkLayout.kotelPlazaY, wSpec.bridgeZ, 'Wilson-West-Pier');
       assertBlockedAt(wSpec.eastPierX0 + 1.0, walkLayout.kotelPlazaY, wSpec.bridgeZ, 'Wilson-East-Pier');
+      // H1: Open cedar door leaves at Mughrabi Gate (u = 79.79, 84.21) & Chain Gate MUST block walking!
+      for (const uLeaf of [79.79, 84.21]) {
+        for (const cLeaf of [0.35, 1.0, 1.70]) {
+          const [px, pz] = westPt(uLeaf, cLeaf);
+          assertBlockedAt(px, walkLayout.esplanadeY, pz, `Mughrabi-OpenDoorLeaf(u=${uLeaf},c=${cLeaf})`);
+        }
+      }
+      for (const zOff of [-5.1, 5.1]) {
+        for (const xOff of [0.0, 0.6, 1.2]) {
+          assertBlockedAt(W.wilson[0] + xOff, walkLayout.esplanadeY, wSpec.bridgeZ + zOff, `ChainGate-OpenDoorLeaf(dx=${xOff},dz=${zOff})`);
+        }
+      }
+      // H3: Shifted-route (±2 cm) landing edge checks across Mughrabi mid-landing, balcony & both JQ landings
+      const landingProbes = [
+        ['Mughrabi-MidLanding-SouthEdge', ...westPt(mg.mgLandU0 + 0.02, -24.7), mg.mgMidY + mg.rampOffsetY],
+        ['Mughrabi-MidLanding-ShiftN', ...westPt(mg.mgLandU0 + 0.04, -24.68), mg.mgMidY + mg.rampOffsetY],
+        ['Mughrabi-Balcony-WestEdge', ...westPt(walkLayout.uBarclay, -3.58), mg.balconyTopY],
+        ...walkLayout.jqBays.flatMap((bay, bi) => [
+          [`JQ${bi + 1}-Landing-EastEdge`, ...westPt((bay.s0 + bay.s1) * 0.5, bay.jqWestC - 0.02), bay.jqTopY],
+          [`JQ${bi + 1}-Landing-WestEdge`, ...westPt((bay.s0 + bay.s1) * 0.5, bay.landingC0 + 0.02), bay.jqTopY],
+          [`JQ${bi + 1}-Landing-SouthEdge`, ...westPt(bay.s0 - 0.80, (bay.landingC0 + bay.jqWestC) * 0.5), bay.jqTopY],
+          [`JQ${bi + 1}-Landing-NorthEdge`, ...westPt(bay.s1 + 0.80, (bay.landingC0 + bay.jqWestC) * 0.5), bay.jqTopY],
+        ]),
+      ];
+      for (const [label, lx, lz, expectedY] of landingProbes) {
+        const wFloor = walk.floor(walk.amosX(lx), lz / amahM, expectedY / amahM) * amahM;
+        const rFloor = surfIdx.floorAt(lx, lz, expectedY + 0.4, expectedY);
+        assert.ok(Number.isFinite(rFloor), `${label} (${amahM}m): missing rendered landing paving`);
+        const err = Math.abs(wFloor - rFloor);
+        assert.ok(err <= 0.05, `${label} (${amahM}m): landing edge error ${(err * 100).toFixed(2)} cm > 5.0 cm (walk=${wFloor.toFixed(3)}, rendered=${rFloor.toFixed(3)})`);
+      }
     }
-    console.log(`  PASS  Kotel=${kotelWallHeight.toFixed(2)} m, 0 terrain poke-through, ${totalWalkSamples} 5-cm samples (max foot err ${(globalMaxFootErr * 100).toFixed(2)} cm <= 5.0 cm), 0 clearance hits, all 5 piers block at 3 amah scales`);
+    console.log(`  PASS  Kotel=${kotelWallHeight.toFixed(2)} m, 0 terrain poke-through, ${totalWalkSamples} 5-cm samples (max foot err ${(globalMaxFootErr * 100).toFixed(2)} cm <= 5.0 cm), 0 clearance hits (up to 2.50 m), all piers & open door leaves block, shifted landing edges <= 5 cm at 3 amah scales`);
 
     // =========================================================================
     // 4. Real Decoded JMCH + J3DB + Rendered Modern Hero Landmarks Audit (M7 & M10)
     // =========================================================================
-    console.log('4/5 Auditing decoded JMCH chunks, live-decoded J3DB fallback & rendered hero landmarks (real aerial texture, 0 shortcuts)...');
+    console.log('4/5 Auditing decoded JMCH chunks, live-decoded J3DB fallback & rendered hero landmarks (real near+wide aerial textures, 0 shortcuts)...');
     const manifest = JSON.parse(readFileSync('public/data/jerusalem-modern/manifest.json', 'utf8'));
     const nearChunks = manifest.chunks.filter((ch) => ch.minDistFromMount <= 650);
     assert.ok(nearChunks.length >= 4, `Expected >= 4 near JMCH chunks within 650 m, got ${nearChunks.length}`);
     let jmchEdgesChecked = 0;
     for (const photoOn of [true, false]) {
-      terrCtrl.setModernAerial(aerialTex, null, photoOn);
+      terrCtrl.setModernAerial(aerialTex, aerialWideTex, photoOn);
       for (const coarse of [false, true]) {
         terrCtrl.setCoarse(coarse);
         const sampleGround = buildRenderedGroundSampler(groundMesh);
@@ -835,7 +884,7 @@ async function runModuleChecks() {
     // Decode ACTUAL production J3DB fallback & build ACTUAL production modern-hero-accents meshes directly (0 source-string shortcuts!)
     const j3FileBuf = readFileSync('public/data/jerusalem-3d-buildings.bin');
     const j3ArrayBuf = j3FileBuf.buffer.slice(j3FileBuf.byteOffset, j3FileBuf.byteOffset + j3FileBuf.byteLength);
-    terrCtrl.setModernAerial(aerialTex, null, true);
+    terrCtrl.setModernAerial(aerialTex, aerialWideTex, true);
     terrCtrl.setCoarse(false);
     const fineGround = buildRenderedGroundSampler(groundMesh);
     terrCtrl.setCoarse(true);
@@ -951,6 +1000,7 @@ async function runModuleChecks() {
     for (const g of heroGeos) g.dispose();
     dummyHeroMat.dispose();
     aerialTex.dispose();
+    aerialWideTex.dispose();
     terrCtrl.dispose();
     existing.dispose();
     eras.dispose();

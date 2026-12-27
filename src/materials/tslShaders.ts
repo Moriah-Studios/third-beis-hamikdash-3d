@@ -389,6 +389,9 @@ fn tbHHash2(p: vec2f) -> f32 {
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
 }
+fn tbHWobble(s: f32, y: f32) -> f32 {
+  return (0.50 * sin(s * 1.37 + y * 0.83) + 0.35 * sin(s * 3.11 - y * 2.17) + 0.15 * cos(s * 0.71 + y * 2.89)) * 0.0035;
+}
 fn tbHNoise2(p: vec2f) -> f32 {
   let i = floor(p);
   let f = fract(p);
@@ -413,7 +416,7 @@ struct TbHerodianOut {
 }
 fn tbEvalHerodianW(s: f32, y: f32, fwSY: vec2f, lattice: vec4f, herodianTopY: f32) -> TbHerodianOut {
   var res: TbHerodianOut;
-  let wob = (tbHNoise2(vec2f(s, y) * 1.35) - 0.5) * 0.008;
+  let wob = tbHWobble(s, y);
   let umayyadTopY = herodianTopY + ${HP.umayyadBandHeight.toFixed(3)};
   let tier: i32 = select(select(2, 1, y < umayyadTopY), 0, y < herodianTopY);
 

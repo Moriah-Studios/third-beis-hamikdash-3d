@@ -258,9 +258,13 @@ export function evalHerodianNoise2(px: number, py: number): number {
   return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
 }
 
-/** Exact edge-wobble displacement in metres (identical in GLSL, WGSL, and TS). */
+/** Smooth, FMA-invariant continuous multi-harmonic edge wobble in metres (bit-consistent < 1e-6 m across GLSL, WGSL, and TS). */
 export function evalHerodianWobble(s: number, y: number): number {
-  return (evalHerodianNoise2(s * 1.35, y * 1.35) - 0.5) * 0.008;
+  return (
+    0.50 * Math.sin(s * 1.37 + y * 0.83)
+    + 0.35 * Math.sin(s * 3.11 - y * 2.17)
+    + 0.15 * Math.cos(s * 0.71 + y * 2.89)
+  ) * 0.0035;
 }
 
 /** Exact normalized Ottoman block widths (metres) for a 7-block span (strictly inside [0.55, 0.95] m). */
@@ -295,6 +299,10 @@ float tbHHash2(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
+}
+
+float tbHWobble(float s, float y) {
+  return (0.50 * sin(s * 1.37 + y * 0.83) + 0.35 * sin(s * 3.11 - y * 2.17) + 0.15 * cos(s * 0.71 + y * 2.89)) * 0.0035;
 }
 
 float tbHNoise2(vec2 p) {
@@ -639,7 +647,7 @@ export function addHerodianDraftedAshlar(
       tbH.chisel = 0.0;
       tbH.roughBias = 0.0;
       if (tbHWallMask > 0.01) {
-        float tbHWob = (tbHNoise2(tbHWorldSY * 1.35) - 0.5) * 0.008;
+        float tbHWob = tbHWobble(tbHS, tbHY);
         tbH = tbEvalHerodianAshlar(tbHS, tbHY, tbHFwSY, tbHWob, uTbHerodianTopY);
         tbHActive = tbHWallMask;
         #ifdef USE_MAP

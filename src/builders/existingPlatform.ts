@@ -1217,7 +1217,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     }
     // Short exterior landing balcony projecting west with flanking side parapets & solid corbelled stone brackets (clean dressed approach stone).
     addSegmentBox(approachStoneParts, sw, bend, uBarclay - 2.6, uBarclay + 2.6, ESPLANADE_Y - 0.95, ESPLANADE_Y, -3.6, 0.05, HERODIAN_TILE);
-    addSegmentBox(paveParts, sw, bend, uBarclay - 2.4, uBarclay + 2.4, ESPLANADE_Y - 0.02, mg.balconyTopY, -3.45, 0.05, 3.6);
+    addSegmentBox(paveParts, sw, bend, uBarclay - 2.4, uBarclay + 2.4, ESPLANADE_Y - 0.02, mg.balconyTopY, -3.6, 0.05, 3.6);
     // Stepped Herodian/Mamluk cantilevered corbel brackets anchoring balcony slab firmly into the Western Wall.
     for (const offset of [-2.05, 0, 2.05] as const) {
       const cu0 = uBarclay + offset - 0.34;
@@ -1274,7 +1274,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const mgLandU0 = mg.mgLandU0;
     const mgLandU1 = mg.mgLandU1;
     addSegmentBox(approachStoneParts, sw, bend, mgLandU0, mgLandU1, mgFootingY, mgMidY - 0.05, mgLandC0, mgLandC1, HERODIAN_TILE);
-    addSegmentBox(paveParts, sw, bend, mgLandU0 + 0.04, mgLandU1 - 0.48, mgMidY - 0.05, mgMidY + mg.rampOffsetY, mgLandC0 + 0.48, mgLandC1, [3.6, 3.6]);
+    addSegmentBox(paveParts, sw, bend, mgLandU0, mgLandU1 - 0.48, mgMidY - 0.05, mgMidY + mg.rampOffsetY, mgLandC0 + 0.48, mgLandC1, [3.6, 3.6]);
     // West & north parapets on the mid-landing (protecting drop & preserving open sightline north to the Kotel).
     addSegmentBox(approachStoneParts, sw, bend, mgLandU0, mgLandU1, mgMidY, mgMidY + 1.05, mgLandC0, mgLandC0 + 0.48, HERODIAN_TILE);
     addSegmentBox(paveParts, sw, bend, mgLandU0 - 0.08, mgLandU1 + 0.08, mgMidY + 1.05, mgMidY + 1.21, mgLandC0 - 0.08, mgLandC0 + 0.56, [3.2, 3.2]);
@@ -1473,9 +1473,9 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
         addSegmentBox(approachStoneParts, sw, bend, cu0, cu1, jqSoffit, st.topY + 1.15, st.c0, st.c1, HERODIAN_TILE);
       }
     }
-    // Deeply grounded upper western Jewish Quarter landing apron
+    // Deeply grounded upper western Jewish Quarter landing apron (full-width flush paving matching WalkGround edge-to-edge)
     addSegmentBox(approachStoneParts, sw, bend, s0 - 0.85, s1 + 0.85, jqSoffit, jqTopY - 0.1, landingC0, jqWestC, HERODIAN_TILE);
-    addSegmentBox(paveParts, sw, bend, s0 - 0.2, s1 + 0.2, jqTopY - 0.1, jqTopY, landingC0 + 0.1, jqWestC, 3.6);
+    addSegmentBox(paveParts, sw, bend, s0 - 0.85, s1 + 0.85, jqTopY - 0.1, jqTopY, landingC0, jqWestC, 3.6);
     jqCursor = s1 + 0.85;
   }
   if (uWilson - 10 > jqCursor + 0.2) {

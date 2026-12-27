@@ -1240,6 +1240,11 @@ function buildExistingPlatformGround(): readonly Solid[] {
   const mgLeg2U1 = mg.mgLeg2U1 / AMAH;
   const mgRampOff = mg.rampOffsetY / AMAH;
   solids.push(
+    // Mughrabi Gate arch jambs & open-pinned dark-cedar double door leaves (exact match with existingPlatform.ts)
+    orientedBox(sw, westLowYaw, uBarclay - 3.55 / AMAH, uBarclay - mg.mgHW / AMAH, -0.48 / AMAH, 1.95 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH, true),
+    orientedBox(sw, westLowYaw, uBarclay + mg.mgHW / AMAH, uBarclay + 3.55 / AMAH, -0.48 / AMAH, 1.95 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH, true),
+    orientedBox(sw, westLowYaw, uBarclay - (mg.mgHW - 0.11 + 0.11) / AMAH, uBarclay - (mg.mgHW - 0.11 - 0.11) / AMAH, 0.20 / AMAH, 1.85 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 2.60 / AMAH, true),
+    orientedBox(sw, westLowYaw, uBarclay + (mg.mgHW - 0.11 - 0.11) / AMAH, uBarclay + (mg.mgHW - 0.11 + 0.11) / AMAH, 0.20 / AMAH, 1.85 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 2.60 / AMAH, true),
     // Balcony deck + flanking parapets
     orientedBox(sw, westLowYaw, uBarclay - 2.4 / AMAH, uBarclay + 2.4 / AMAH, mgLeg1C0, 0.2 / AMAH, (wl.esplanadeY - 0.95) / AMAH, mg.balconyTopY / AMAH, false),
     orientedBox(sw, westLowYaw, uBarclay - 2.65 / AMAH, uBarclay - 2.15 / AMAH, mgLeg1C0, -0.4 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 1.05 / AMAH, true),
@@ -1302,6 +1307,11 @@ function buildExistingPlatformGround(): readonly Solid[] {
     // Solid east & west Wilson's Arch piers (leaving open 13 m arch bay x ∈ [westPierX1, eastPierX0] walkable!)
     body(wSpec.eastPierX0 / AMAH, wSpec.eastPierX1 / AMAH, bridgeZ - archHalfZ, bridgeZ + archHalfZ, kotelY - 1.5, deckBase),
     body(wSpec.westPierX0 / AMAH, wSpec.westPierX1 / AMAH, bridgeZ - archHalfZ, bridgeZ + archHalfZ, kotelY - 1.5, deckBase),
+    // Chain Gate arch jambs & open-pinned dark-cedar double door leaves (exact match with existingPlatform.ts)
+    body(wilson[0] - 0.5 / AMAH, wilson[0] + 1.7 / AMAH, bridgeZ - 6.8 / AMAH, bridgeZ - 5.2 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 4.5 / AMAH),
+    body(wilson[0] - 0.5 / AMAH, wilson[0] + 1.7 / AMAH, bridgeZ + 5.2 / AMAH, bridgeZ + 6.8 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 4.5 / AMAH),
+    body(wilson[0] - 0.25 / AMAH, wilson[0] + 1.45 / AMAH, bridgeZ - 5.24 / AMAH, bridgeZ - 4.96 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH),
+    body(wilson[0] - 0.25 / AMAH, wilson[0] + 1.45 / AMAH, bridgeZ + 4.96 / AMAH, bridgeZ + 5.24 / AMAH, EXISTING_ESPLANADE_Y, EXISTING_ESPLANADE_Y + 3.85 / AMAH),
     // Main Wilson's Bridge deck + parapets (south parapet opens where Kotel stairs landing joins!)
     { x: [bridgeEndX, bridgeStartX + 3.2 / AMAH], z: [bridgeZ - bridgeHalfW, bridgeZ + bridgeHalfW], base: deckBase, top: () => EXISTING_ESPLANADE_Y },
     body(bridgeEndX, wilson[0] - 14.0 / AMAH, bridgeZ + bridgeHalfW, bridgeZ + bridgeHalfW + 0.8 / AMAH, EXISTING_ESPLANADE_Y - 1, EXISTING_ESPLANADE_Y + 1.25 / AMAH),
