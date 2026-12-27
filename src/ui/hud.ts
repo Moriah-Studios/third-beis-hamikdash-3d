@@ -417,19 +417,18 @@ const ICONS = {
   layers: icon('<path d="M10 3.5 16.5 7 10 10.5 3.5 7zM3.5 10.5 10 14l6.5-3.5M3.5 13.5 10 17l6.5-3.5"/>'),
   book: icon('<path d="M3.5 4.5h5a2 2 0 0 1 1.5.7 2 2 0 0 1 1.5-.7h5v11h-5a1.8 1.8 0 0 0-1.5.8 1.8 1.8 0 0 0-1.5-.8h-5z"/>'),
   gear: icon('<circle cx="10" cy="10" r="2.8"/><path d="M10 3v1.8M10 15.2V17M3 10h1.8M15.2 10H17M5 5l1.3 1.3M13.7 13.7L15 15M15 5l-1.3 1.3M6.3 13.7L5 15"/>'),
+  play: icon('<polygon points="6,4 16,10 6,16" fill="currentColor" stroke="none"/>'),
   sun: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.15 1.15M11.45 11.45l1.15 1.15M12.6 3.4l-1.15 1.15M4.55 11.45 3.4 12.6"/></svg>',
 };
 
-const WATCH_MOVIE_LABEL: Record<Lang, { readonly full: string; readonly short: string; readonly hint: string }> = {
-  en: { full: 'Watch the Movie', short: 'Movie', hint: 'Watch the continuous guided documentary film' },
-  he: { full: 'צפייה בסרט', short: 'סרט', hint: 'צפייה בסרט תיעודי מודרך ורציף' },
-  yi: { full: 'קוקן דעם פילם', short: 'פילם', hint: 'קוקן דעם צוזאַמענהענגיגן דאָקומענטאַר־פילם' },
-  fr: { full: 'Regarder le film', short: 'Film', hint: 'Regarder le film documentaire guidé en continu' },
-  ru: { full: 'Смотреть фильм', short: 'Фильм', hint: 'Смотреть непрерывный документальный фильм' },
-  es: { full: 'Ver la película', short: 'Película', hint: 'Ver la película documental guiada continua' },
+const WATCH_MOVIE_LABEL: Record<Lang, readonly [full: string, short: string]> = {
+  en: ['Watch the Movie', 'Movie'],
+  he: ['צפייה בסרט', 'סרט'],
+  yi: ['קוקן דעם פילם', 'פילם'],
+  fr: ['Regarder le film', 'Film'],
+  ru: ['Смотреть фильм', 'Фильм'],
+  es: ['Ver la película', 'Película'],
 };
-
-const MOVIE_PLAY_ICON = '<svg viewBox="0 0 18 18" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5 3.4v11.2L14.2 9z"/></svg>';
 
 /** The words of a chapter, which the films of the earlier eras keep in another form than that of Bayis Shlishi. */
 function chapterWords(chapter: FilmChapter, lang: Lang): Omit<CardContent, 'key'> {
@@ -525,7 +524,7 @@ function template(lang: Lang): string {
     <button type="button" data-walk data-ref="walk" title="${w('walkHint')}">${w('walk')}</button>
   </div>
   <div class="hud-segment hud-modes">
-    <button type="button" class="hud-watch-movie" data-ref="watchMovie" title="${escapeHtml(WATCH_MOVIE_LABEL[lang].hint)}" aria-label="${escapeHtml(WATCH_MOVIE_LABEL[lang].full)}">${MOVIE_PLAY_ICON}<span class="hud-movie-full">${escapeHtml(WATCH_MOVIE_LABEL[lang].full)}</span><span class="hud-movie-short">${escapeHtml(WATCH_MOVIE_LABEL[lang].short)}</span></button>
+    <button type="button" class="hud-watch-movie" data-ref="watchMovie" title="${escapeHtml(WATCH_MOVIE_LABEL[lang][0])}" aria-label="${escapeHtml(WATCH_MOVIE_LABEL[lang][0])}">${ICONS.play}<span class="hud-movie-full">${escapeHtml(WATCH_MOVIE_LABEL[lang][0])}</span><span class="hud-movie-short">${escapeHtml(WATCH_MOVIE_LABEL[lang][1])}</span></button>
     <button type="button" class="hud-listen" data-ref="listenInDock" style="display:grid;place-items:center;min-width:44px" aria-expanded="false" title="${w('listenInHint')}" aria-label="${w('listenIn')}">${ICONS.ear}</button>
   </div>
 </div>

@@ -2560,7 +2560,7 @@ const SHENI: Plan = {
     way: [
       level(6.06)(127.6, -47.2, { stay: 5, face: NORTH }), level(6.06)(133.0, -46.2), level(6.06)(133.0, -37.5), level(6.06)(142.2, -29.5),
       SHENI_NASHIM(142.2, -24), SHENI_NASHIM(118, -6), SHENI_NASHIM(60, -4.4), SHENI_NASHIM(43.4, -4.4, { stay: 4, face: WEST }),
-      SHENI_NASHIM(60, -8), SHENI_NASHIM(120, -11), SHENI_NASHIM(144, -24), level(6.06)(133.0, -37.5), level(6.06)(133.0, -46.2),
+      SHENI_NASHIM(60, -8), SHENI_NASHIM(120, -11), SHENI_NASHIM(144, -24), level(6.06)(142.2, -29.5), level(6.06)(133.0, -37.5), level(6.06)(133.0, -46.2),
     ],
   },
   nazir: { x: 143, y: 6.06, z: 47.5, turn: SOUTH, built: [[-9, -6], [-1, -9], [7, -5]] },
@@ -3892,7 +3892,7 @@ function royalStoaShulchanim(stage: Stage): void {
       kind: 'seated',
       face: idx % 2 === 0 ? 'elder' : 'man',
       dye: DYES_SHENI[idx % DYES_SHENI.length]!,
-      personaId: 'chosamos_treasurer',
+      personaId: 'shulchani',
       act: (t) => {
         const cycle = euclideanModulo(t + seed, 9.5);
         const weigh = during(cycle, 1.0, 5.2, 0.8);
@@ -5177,8 +5177,9 @@ function makeStage(
 // The controller
 // ---------------------------------------------------------------------------
 
-/** The whole Herodian mount & Royal Stoa, plus outer courts. Everything that moves stays within it, in every era. */
-const REACH = new THREE.Box3(new THREE.Vector3(-340, -6, -500), new THREE.Vector3(310, 48, 520));
+/** The whole mount and the ground round it. Everything that moves stays within it, in every era (expanded on +Z only for Bayis Sheni weekday Royal Stoa Shulchanim). */
+const REACH = new THREE.Box3(new THREE.Vector3(-260, -6, -260), new THREE.Vector3(260, 40, 260));
+const SHENI_STOA_REACH = new THREE.Box3(new THREE.Vector3(-260, -6, -260), new THREE.Vector3(260, 40, 500));
 
 function makeIdentityMatrices(count: number): THREE.InstancedBufferAttribute {
   const arr = new Float32Array(count * 16);
@@ -6836,10 +6837,30 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         furniture[i]!.visible = geometry !== null;
       }
     });
+    const activeReach = era === 'bayis_sheni' && !night && !holyDay ? SHENI_STOA_REACH : REACH;
+    const activeBall = activeReach.getBoundingSphere(new THREE.Sphere());
+    for (const [, mesh] of layers) {
+      mesh.boundingBox = activeReach.clone();
+      mesh.boundingSphere = activeBall.clone();
+    }
+    for (const [, mesh] of farMeshes) {
+      mesh.boundingBox = activeReach.clone();
+      mesh.boundingSphere = activeBall.clone();
+    }
+    for (const tiny of tinyBuckets.values()) {
+      tiny.mesh.boundingBox = activeReach.clone();
+      tiny.mesh.boundingSphere = activeBall.clone();
+    }
+    contactShadows.boundingBox = activeReach.clone();
+    contactShadows.boundingSphere = activeBall.clone();
     for (const target of targets) {
       target.people.length = 0;
       for (const p of stage.people) if (p.station === target.id) target.people.push(p);
-      target.mesh.visible = target.people.length > 0 || !!stage.targets.get(target.id)?.length;
+      const fixedTargets = stage.targets.get(target.id);
+      target.mesh.visible = target.people.length > 0 || !!fixedTargets?.length;
+      const stationReach = target.id === 'har_thirteen_shofaros' || target.id === 'har_hakafah_pilgrims' ? activeReach : REACH;
+      target.mesh.boundingBox = stationReach.clone();
+      target.mesh.boundingSphere = stationReach.getBoundingSphere(new THREE.Sphere());
     }
     // Evict stale non-active-era stages (and cap same-era variants) AFTER furniture/targets swap.
     evictInactiveStages(nextStage.key);

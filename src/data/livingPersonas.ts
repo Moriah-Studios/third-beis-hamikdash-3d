@@ -463,6 +463,38 @@ const PERSONAS: readonly LivingPersona[] = [
 
   // ── Thirteen Shofaros & Chosamos (Shekalim 5:3–4, 6:5) ────────────────────
   {
+    id: 'shulchani',
+    sourceId: 'shekalim_terumas_halishkah',
+    isArchetype: true,
+    name: { en: 'Royal Stoa Moneychanger (Shulchani)', he: 'שולחני בסטיו המלכותי' },
+    role: { en: 'Machatzis HaShekel Exchange Table', he: 'שולחן החלפת מחצית השקל' },
+    origin: { en: 'Royal Stoa, Har HaBayis (outside Soreg)', he: 'הסטיו המלכותי, הר הבית (מחוץ לסורג)' },
+    summary: {
+      en: 'Weighs foreign silver on brass scales and exchanges it for Tyrian half-shekels. Per Mishnah Shekalim 1:3, the Shulchanim set up in the Mikdash from 25 Adar (shown here during weekday Bayis Sheni exploration, hidden on Shabbos, Yom Tov, and at night).',
+      he: 'שוקל כסף במאזני נחושת ומחליף למחצית השקל מכסף צורי. לפי משנה שקלים א:ג יושבים השולחנים במקדש מכ״ה באדר (מוצג כאן בסיור ימי חול בבית שני ואינו מופיע בשבת, ביום טוב ובלילה).',
+    },
+    monologue: {
+      en: 'From the fifteenth of Adar our tables stand across the provinces, and from the twenty-fifth of Adar right here in the Mikdash precincts! Lay your coins on the pan so every Jew brings an exact Tyrian half-shekel before the new year of Nissan.',
+      he: 'מחמישה עשר באדר שולחנותינו יושבים במדינה, ומעשרים וחמישה באדר כאן במקדש! הנח את מטבעותיך בכף המאזניים כדי שכל איש מישראל יביא מחצית שקל מדויקת מכסף צורי קודם ראש חודש ניסן.',
+    },
+    ambientLine: {
+      en: 'Twenty-fifth of Adar — exchange your coins for the Tyrian half-shekel.',
+      he: 'כ״ה באדר — החליפו מטבעות למחצית השקל הצורי.',
+    },
+    citation: { en: 'Mishnah Shekalim 1:3 · Shemos 30:13', he: 'משנה שקלים א:ג · שמות ל:יג' },
+    phaseLabels: {
+      default: { en: 'Weighing Tyrian silver half-shekels (25 Adar · weekday)', he: 'שוקל מחצית השקל מכסף צורי (כ״ה באדר · יום חול)' },
+    },
+    interaction: {
+      kind: 'inquire',
+      label: { en: 'Ask About 25 Adar & the Kalbon', he: 'שאל על כ״ה באדר והקלבון' },
+      reply: {
+        en: 'Mishnah Shekalim 1:3 teaches that Shulchanim open in the Mikdash on 25 Adar—outside the Soreg and Azarah, where sitting and coin exchange are permitted—adding a small kalbon surcharge when two share one whole shekel.',
+        he: 'משנה שקלים א:ג שונה שמכ״ה באדר יושבים השולחנים במקדש — מחוץ לסורג ולעזרה ששם מותרת ישיבה והחלפת מעות — ומוסיפים קלבון קטן כששניים שוקלים שקל שלם יחד.',
+      },
+    },
+  },
+  {
     id: 'chosamos_treasurer',
     sourceId: 'har_thirteen_shofaros',
     isArchetype: true,

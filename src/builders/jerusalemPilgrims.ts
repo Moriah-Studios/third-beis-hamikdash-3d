@@ -947,6 +947,27 @@ export function buildJerusalemPilgrims(
         frame = boothBase;
         // Grounded dressed-limestone terrace plinth extending 1.8 m below lowest sampled corner (0 floating on fine/coarse terrain).
         box(stone, 0, -footH / 2, 0, 4.1, footH, 3.2);
+        // Grounded stone approach steps on the front (+Z) face whenever terrain slopes steeply below the terrace deck (e.g., 0.54 m / 0.576 m amah).
+        let frontGround = deckY;
+        for (const fdx of [-0.9, 0, 0.9]) {
+          for (const fdz of [1.75, 2.45, 3.15]) {
+            const fwx = bx + (-fdx * sc - fdz * ss);
+            const fwz = bz + (fdx * ss - fdz * sc);
+            frontGround = Math.min(frontGround, drawnTerrainHeightAt(fwx, fwz), gradedTerrainHeightAt(fwx, fwz), terrain(fwx, fwz));
+          }
+        }
+        const frontDrop = deckY - frontGround;
+        if (frontDrop > 0.32) {
+          const stepCount = Math.max(2, Math.min(6, Math.ceil(frontDrop / 0.22)));
+          const rise = frontDrop / stepCount;
+          const tread = 0.32;
+          for (let st = 0; st < stepCount; st++) {
+            const topY = -rise * (st + 1);
+            const stepBottom = frontGround - deckY - 0.65;
+            const stepH = Math.max(0.24, topY - stepBottom);
+            box(stone, 0, stepBottom + stepH / 2, 1.60 + tread * (st + 0.5), 1.88, stepH, tread + 0.02);
+          }
+        }
         // Timber posts & woven linen sun awning (FrontSide, indexed, zero DoubleSide).
         for (const sx of [-1.62, 1.62]) {
           box(cedar, sx, 1.24, -0.82, 0.085, 2.48, 0.085);
@@ -1070,10 +1091,25 @@ export function buildJerusalemPilgrims(
         // Offset +4.6 m along the eastern plaza edge (facing WEST toward ascending pilgrims).
         const bx = tr.mx + 4.6 * Math.sin(tr.yaw);
         const bz = tr.mz + 4.6 * Math.cos(tr.yaw);
-        const groundLo = Math.min(drawnTerrainHeightAt(bx, bz), gradedTerrainHeightAt(bx, bz), tr.y);
-        const deckY = Math.max(tr.y, drawnTerrainHeightAt(bx, bz) + 0.08);
+        const byaw = tr.yaw - Math.PI;
+        const bc = Math.cos(byaw);
+        const bs = Math.sin(byaw);
+        let groundLo = tr.y;
+        let groundHi = tr.y;
+        for (const dx of [-1.7, 0, 1.7]) {
+          for (const dz of [-1.3, 0, 1.3]) {
+            const wx = bx + dx * bc + dz * bs;
+            const wz = bz - dx * bs + dz * bc;
+            const yD = drawnTerrainHeightAt(wx, wz);
+            const yG = gradedTerrainHeightAt(wx, wz);
+            groundLo = Math.min(groundLo, yD, yG);
+            groundHi = Math.max(groundHi, yD, yG);
+          }
+        }
+        // Seat deck cleanly above the highest sampled corner so sloped paving never buries half the booth deck.
+        const deckY = Math.max(tr.y + 0.06, groundHi + 0.08);
         const footH = Math.max(0.5, deckY - (groundLo - 1.6));
-        const boothBase = place(bx, deckY, bz, tr.yaw - Math.PI);
+        const boothBase = place(bx, deckY, bz, byaw);
         frame = boothBase;
         box(stone, 0, -footH / 2, 0, 3.4, footH, 2.6);
         for (const sx of [-1.36, 1.36]) {

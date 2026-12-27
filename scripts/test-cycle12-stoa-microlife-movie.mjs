@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import * as THREE from 'three';
+import * as TWG from 'three/webgpu';
 import { createServer } from 'vite';
 import { withServer } from './render-stills.mjs';
 
@@ -407,7 +408,31 @@ try {
     assert.equal(shadersMod.SHARED_DETAIL_MAPS.herodianDetail.value, 1, 'herodianDetail must default to 1');
     const sceneSrc = fs.readFileSync(path.join(ROOT, 'src/engine/scene.ts'), 'utf8');
     assert.ok(sceneSrc.includes("SHARED_DETAIL_MAPS.herodianDetail.value = preset === 'ultra_low' ? 0 : 1"), 'scene.ts must bypass herodianDetail only on ultra_low');
-    return `${herodianMeshes.length} Herodian wall meshes, ${checkedWallTris} vertical tris dot(T)=+1.00, low-tier active`;
+
+    // WebGPU TSL + real WGSLNodeBuilder compilation check on an actual sheni-herodian-walls mesh
+    const { createTslSceneBridge: createHerodianBridge } = await load('materials/tslShaders');
+    const hBridge = createHerodianBridge({ skyUniforms: {} });
+    const cloneWall = new THREE.Mesh(herodianMeshes[0].geometry, herodianMeshes[0].material);
+    const wgslScene = new THREE.Scene();
+    wgslScene.add(cloneWall);
+    hBridge.upgradeObject(wgslScene);
+    const tslWallMat = cloneWall.material;
+    assert.ok(tslWallMat && tslWallMat !== herodianMeshes[0].material, 'sheni-herodian-walls must upgrade to a TSL node material');
+    assert.ok(!tslWallMat.userData?.tslFallback, 'sheni-herodian-walls TSL upgrade must incur 0 tslFallback');
+    assert.ok(String(tslWallMat.name || '').includes('[TSL]'), `sheni-herodian-walls upgraded name missing [TSL]: "${tslWallMat.name}"`);
+    const stubGpu = new TWG.WebGPURenderer({ canvas: { width: 64, height: 64, style: {}, addEventListener() {}, removeEventListener() {} } });
+    stubGpu._bindings = { getSharedBindGroup: (g) => g };
+    const wgslBuilder = stubGpu.backend.createNodeBuilder(cloneWall, stubGpu);
+    wgslBuilder.camera = new THREE.PerspectiveCamera();
+    wgslBuilder.scene = wgslScene;
+    wgslBuilder.build();
+    const emittedWgsl = wgslBuilder.fragmentShader;
+    assert.ok(!/fn\s+herodianAshlarEval\s*\([^)]*\bactive\s*:/.test(emittedWgsl), 'sheni-herodian-walls WGSL must not declare reserved `active` param');
+    assert.equal((emittedWgsl.match(/herodianAshlarEval\s*\(/g) || []).length, 2, 'sheni-herodian-walls WGSL must evaluate herodianAshlarEval exactly once');
+    assert.ok(emittedWgsl.includes('tbHFwSY = clamp( fwidth( tbHWorldSY )'), 'sheni-herodian-walls WGSL missing uniform-flow fwidth(tbHWorldSY)');
+    hBridge.dispose();
+
+    return `${herodianMeshes.length} Herodian wall meshes, ${checkedWallTris} vertical tris dot(T)=+1.00, WGSL compiled (0 fallback), low-tier active`;
   });
 
   console.log('\n=== Track 12B Part B: Ulam & Shkufim Atumim Sanctuary Sun Shafts (3 Eras, TSL Parity, Night Dimming, Picking) ===');
@@ -438,6 +463,8 @@ try {
 
     // 1. Bayis Shlishi ambientAvodahFx shafts
     const shlishiBeams = createSunbeamShafts();
+    const shlishiStrength = shlishiBeams.material.uniforms.uStrength.value;
+    assert.ok(shlishiStrength >= 0.09 && shlishiStrength <= 0.12, `ambientAvodahFx sunbeam uStrength ${shlishiStrength} must be in 0.09–0.12 (Pass 8 guard)`);
     verifiedMeshes.push({ label: 'Bayis Shlishi ambientAvodahFx', mesh: shlishiBeams, mat: shlishiBeams.material });
     // Verify Ulam + Heichal portal shafts expanded the mesh geometry (original 12 clerestory cones + 3 portal/doorway shafts)
     assert.ok(shlishiBeams.geometry.attributes.position.count > 400, 'Bayis Shlishi shafts should include clerestory + Ulam/Heichal portal shafts');
@@ -493,9 +520,23 @@ try {
 
     // 3. Bayis Rishon Shkufim Atumim + Ulam/Heichal sunbeams
     eras.setEra('bayis_rishon');
+    eras.group.updateMatrixWorld(true);
     const rishonBeams = [];
     eras.group.traverse((o) => { if (o.isMesh && o.name === 'rishon-sunbeams' && o.userData?.sunbeamMaterial) rishonBeams.push(o); });
     assert.ok(rishonBeams.length >= 1, `Expected >=1 sunbeam mesh in Bayis Rishon, got ${rishonBeams.length}`);
+    // Halachic/Architectural Devir guard: ZERO Bayis Rishon sunbeam vertices may penetrate west of x = -114 into Kodesh HaKodashim!
+    let rishonMinXAmos = Infinity;
+    const vTmp = new THREE.Vector3();
+    for (const b of rishonBeams) {
+      b.updateWorldMatrix(true, false);
+      const posAttr = b.geometry.getAttribute('position');
+      for (let vi = 0; vi < posAttr.count; vi++) {
+        vTmp.fromBufferAttribute(posAttr, vi).applyMatrix4(b.matrixWorld);
+        const xA = vTmp.x / AMAH;
+        if (xA < rishonMinXAmos) rishonMinXAmos = xA;
+      }
+    }
+    assert.ok(rishonMinXAmos >= -114.0, `Bayis Rishon sunbeams penetrate past Devir wall (x=-114) into Kodesh HaKodashim: minX=${rishonMinXAmos.toFixed(2)}a`);
     eras.setAtmosphere(dayAtmo);
     assert.ok(isVisibleChain(rishonBeams[0]) && rishonBeams[0].userData.sunbeamMaterial.uniforms.uStrength.value > 0.02, 'Bayis Rishon sunbeams must glow at midday');
     eras.setAtmosphere(nightAtmo);
@@ -523,7 +564,7 @@ try {
     tslBridge.dispose?.();
     shlishiBeams.geometry.dispose();
     shlishiBeams.material.dispose();
-    return `${verifiedMeshes.length} sunbeam groups verified across 3 eras, 0 TSL fallback, night=0, raycast=0`;
+    return `${verifiedMeshes.length} sunbeam groups across 3 eras, uStrength=${shlishiStrength}, Rishon minX=${rishonMinXAmos.toFixed(2)}a >= -114, 0 TSL fallback, night=0, raycast=0`;
   });
 
   console.log('\n=== Track 12B Part C: Halachic Micro-Life (Shulchanim, Lishkas HaEtz, Pilgrimage Road & Southern Plaza) ===');
@@ -531,6 +572,8 @@ try {
   const { buildJerusalemCity } = await load('builders/jerusalemCity');
   const { buildJerusalemTerrain, inHillClearing } = await load('engine/scene');
   const { TEN_GEZEIROS_SITES } = await load('data/tenGezeiros');
+  const { getPersona } = await load('data/livingPersonas');
+  const { SOURCE_MAP: EARLY_SOURCE_MAP } = await load('data/sources');
 
   const life = buildHarHabayisLife(materials);
   life.setEra('bayis_sheni');
@@ -626,19 +669,50 @@ try {
     const nightStoa = collectDrawnPeople().filter(inStoaNave);
     assert.equal(nightStoa.length, 0, `Shulchanim must be hidden at night (found ${nightStoa.length})`);
 
-    // Restore weekday midday
+    // Restore weekday midday BEFORE raycast-picking all 6 Royal Stoa shulchani actors
+    life.setHolyDay(false);
     life.setTimeOfDay('midday');
     life.update(5);
-    return `${stoaPeople.length} actors (6 seated + ${stoaPeople.length - 6} pilgrims), min column clearance ${minColDist.toFixed(2)}a, 0 on holy/night`;
+
+    // Verify dedicated shulchani persona (Mishnah Shekalim 1:3 + 25 Adar note, pure Hebrew, wired to all 6 moneychangers)
+    const shulchani = getPersona('shulchani');
+    assert.ok(shulchani, 'Missing dedicated shulchani persona in livingPersonas.ts');
+    assert.ok(EARLY_SOURCE_MAP[shulchani.sourceId], `shulchani sourceId "${shulchani.sourceId}" missing in SOURCE_MAP`);
+    assert.ok(/25 Adar/i.test(shulchani.summary.en) && /כ״ה באדר/.test(shulchani.summary.he), 'shulchani persona must explicitly note 25 Adar (Mishnah Shekalim 1:3)');
+    for (const heText of [shulchani.name.he, shulchani.role.he, shulchani.origin.he, shulchani.summary.he, shulchani.monologue.he, shulchani.ambientLine.he, shulchani.citation.he, shulchani.interaction.label.he, shulchani.interaction.reply.he]) {
+      assert.ok(!LATIN.test(heText), `shulchani HE contains Latin: "${heText}"`);
+      assert.ok(!PASS55_DIVINE.test(heText), `shulchani HE violates Pass #55: "${heText}"`);
+    }
+    // Verify all 6 seated moneychangers in Royal Stoa resolve to personaId 'shulchani' via actual raycast + getPersonWorldState
+    let shulchaniActorCount = 0;
+    const rc = new THREE.Raycaster();
+    for (const sp of seatedStoa) {
+      const origin = new THREE.Vector3(sp.x * AMAH, (sp.y + 4.0) * AMAH, sp.z * AMAH);
+      rc.set(origin, new THREE.Vector3(0, -1, 0));
+      const hits = rc.intersectObject(life.group, true);
+      const hitWithKey = hits.find((h) => typeof h.object.userData?.resolvePerson === 'function' && h.object.userData.resolvePerson(h.instanceId));
+      assert.ok(hitWithKey, `Royal Stoa moneychanger at (${sp.x.toFixed(1)}, ${sp.z.toFixed(1)}) not pickable via raycast`);
+      const pKey = hitWithKey.object.userData.resolvePerson(hitWithKey.instanceId);
+      const pState = life.getPersonWorldState?.(pKey);
+      assert.equal(pState?.personaId, 'shulchani', `Royal Stoa moneychanger must resolve to shulchani persona (got "${pState?.personaId}")`);
+      shulchaniActorCount++;
+    }
+    assert.equal(shulchaniActorCount, 6, `Expected 6 pickable shulchani moneychangers, got ${shulchaniActorCount}`);
+    return `${stoaPeople.length} actors (6 shulchani + ${stoaPeople.length - 6} pilgrims), min column clearance ${minColDist.toFixed(2)}a, 0 on holy/night`;
   });
 
-  await check('Lishkas HaEtz wood-worm inspection: strictly standing Kohanim (0 seated in Azarah), clear of walls/tables/logs across all Shittah combos & 3 Amah sizes', () => {
-    const combos = [
-      { sheniChambersOrder: 'middos', lishkasHaEtzLayout: 'inline_south_row', ezrasNashimInterior: 'open_courtyard', thirteenVsFourteenProstrations: 'thirteen_gates' },
-      { sheniChambersOrder: 'middos', lishkasHaEtzLayout: 'shared_roof_rear', ezrasNashimInterior: 'ezras_kohanim_dual_bays', thirteenVsFourteenProstrations: 'fourteen_dir_haetzim' },
-      { sheniChambersOrder: 'rambam', lishkasHaEtzLayout: 'inline_south_row', ezrasNashimInterior: 'open_courtyard', thirteenVsFourteenProstrations: 'thirteen_gates' },
-      { sheniChambersOrder: 'rambam', lishkasHaEtzLayout: 'shared_roof_rear', ezrasNashimInterior: 'ezras_kohanim_dual_bays', thirteenVsFourteenProstrations: 'fourteen_dir_haetzim' },
-    ];
+  await check('Lishkas HaEtz wood-worm inspection: strictly standing Kohanim (0 seated), clear across ALL 16 Shittah combos & full wood carrier outward+return doorway trace', () => {
+    const combos = [];
+    for (const sheniChambersOrder of ['middos', 'rambam']) {
+      for (const lishkasHaEtzLayout of ['inline_south_row', 'shared_roof_rear']) {
+        for (const ezrasNashimInterior of ['open_courtyard', 'ezras_kohanim_dual_bays']) {
+          for (const thirteenVsFourteenProstrations of ['thirteen_gates', 'fourteen_dir_haetzim']) {
+            combos.push({ sheniChambersOrder, lishkasHaEtzLayout, ezrasNashimInterior, thirteenVsFourteenProstrations });
+          }
+        }
+      }
+    }
+    assert.equal(combos.length, 16, 'Must cover all 16 Lishkas HaEtz Shittah layout combinations');
     eras.setEra('bayis_sheni');
     let totalChecked = 0;
 
@@ -658,7 +732,7 @@ try {
         life.update(t);
         const people = collectDrawnPeople();
 
-        // Global check: ZERO seated figures in Lishkas HaEtz or Azarah (Level >= 6; note Sanhedrin sits in Chol half of Lishkas HaGazis)
+        // Global check: ZERO seated figures in Lishkas HaEtz or Azarah
         const woodPeople = people.filter((p) => p.x >= 123.5 && p.x <= 162.5 && p.z >= -67 && p.z <= -28);
         assert.ok(woodPeople.length >= 5, `Expected >=5 standing Kohanim in Lishkas HaEtz (got ${woodPeople.length})`);
         const seatedWood = woodPeople.filter((p) => p.seated);
@@ -668,10 +742,8 @@ try {
         for (const p of woodPeople) {
           const zone = kedushahZoneAt('bayis_sheni', p.x, p.z, shittah, p.y);
           assert.ok(zone.level === 6 || zone.level === 5, `Lishkas HaEtz actor at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) unexpected level ${zone.level}`);
-          // Must remain strictly inside NE chamber inner walls (x ∈ [124.2, 161.8], z ∈ [-66.3, -28.7])
           assert.ok(p.x > 124.2 && p.x < 161.8, `Lishkas HaEtz actor x=${p.x.toFixed(2)} clips E/W chamber wall`);
           assert.ok(p.z > -66.3 && p.z < -28.7, `Lishkas HaEtz actor z=${p.z.toFixed(2)} clips N/S chamber wall`);
-          // Must not stand inside any solid wall or pier between chest/hip height (y ∈ [floor + 1.0, floor + 3.2] amos)
           const wx = p.x * AMAH;
           const wz = p.z * AMAH;
           const solidHits = chamberGrid.surfaces(wx, wz).filter(([y]) => y > (p.y + 0.5) * AMAH && y < (p.y + 3.4) * AMAH);
@@ -680,9 +752,53 @@ try {
         }
       }
     }
-    // Reset default shittah
+
+    // Trace the Lishkas HaEtz wood carrier's full outward & return trajectory across a complete cycle (t = 0..250 s)
     eras.applyShittah({ ...DEFAULT_SHITTAH });
-    return `${totalChecked} standing Kohen samples across 4 Shittah combos × 4 timestamps, 0 seated, 0 wall/table clips`;
+    eras.group.updateMatrixWorld(true);
+    life.setSheniChambersOrder('middos');
+    life.setLishkasHaEtzLayout?.('inline_south_row');
+    life.group.updateMatrixWorld(true);
+    const woodTargetMesh = life.group.getObjectByName('har-habayis target: har_wood_chamber');
+    assert.ok(woodTargetMesh, 'Missing har-habayis target: har_wood_chamber mesh');
+    // Identify the moving wood carrier key via raycast at the doorway plane across t = 18..22s
+    const rcDoor = new THREE.Raycaster();
+    let carrierKey = null;
+    for (let t = 18; t <= 22 && !carrierKey; t += 0.5) {
+      life.update(t);
+      for (let x = 141; x <= 145 && !carrierKey; x += 0.5) {
+        rcDoor.set(new THREE.Vector3(x * AMAH, 12, -28.3 * AMAH), new THREE.Vector3(0, -1, 0));
+        for (const h of rcDoor.intersectObject(woodTargetMesh)) {
+          const k = woodTargetMesh.userData.resolvePerson(h.instanceId);
+          if (k) { carrierKey = k; break; }
+        }
+      }
+    }
+    assert.ok(carrierKey, 'Could not identify moving Lishkas HaEtz wood carrier at doorway');
+
+    let doorwayCrossings = 0;
+    let outwardCrossings = 0;
+    let returnCrossings = 0;
+    let prevZ = null;
+    for (let t = 0; t <= 250; t += 0.5) {
+      const st = life.getPersonWorldState(carrierKey, t);
+      assert.ok(st, `Missing wood carrier world state at t=${t}`);
+      const xA = st.x / AMAH;
+      const zA = st.z / AMAH;
+      if (Math.abs(zA - (-28.3)) < 0.75) {
+        assert.ok(xA >= 141.5 && xA <= 144.5, `Wood carrier clips Lishkas HaEtz door jamb at t=${t.toFixed(1)}s: x=${xA.toFixed(2)}, z=${zA.toFixed(2)} (opening x ∈ [141.5, 144.5])`);
+        doorwayCrossings++;
+        if (prevZ !== null) {
+          if (zA > prevZ + 0.05) outwardCrossings++;
+          else if (zA < prevZ - 0.05) returnCrossings++;
+        }
+      }
+      prevZ = zA;
+    }
+    assert.ok(doorwayCrossings >= 4 && outwardCrossings >= 1 && returnCrossings >= 1,
+      `Expected wood carrier outward & return doorway crossings (got total=${doorwayCrossings}, out=${outwardCrossings}, ret=${returnCrossings})`);
+
+    return `${totalChecked} standing Kohen samples across all 16 Shittah combos, ${doorwayCrossings} clean doorway crossings (out=${outwardCrossings}, ret=${returnCrossings})`;
   });
 
   await check('Pilgrimage Road & Southern Plaza Bikkurim/Chosamos booths: grounded on fine & coarse terrain across 3 Amah sizes, clear of Ten Gezeiros & lanes', async () => {
@@ -829,24 +945,57 @@ try {
   materials.dispose?.();
 
   console.log('\n=== Track 12B Part D: Documentary Movie Data (6 Languages), Source Validity & Lazy Startup Budget ===');
-  const { GUIDED_TOURS, DOCUMENTARY_MOVIES, DOCUMENTARY_MOVIE_MAP } = await load('data/guidedTours');
+  const { GUIDED_TOURS, DOCUMENTARY_MOVIES, DOCUMENTARY_MOVIE_MAP, guidedTourMs } = await load('data/guidedTours');
   const { SOURCE_MAP } = await load('data/sources');
   const esTours = (await load('data/locales/esTours')).LOCALE_TOURS;
   const frTours = (await load('data/locales/frTours')).LOCALE_TOURS;
   const ruTours = (await load('data/locales/ruTours')).LOCALE_TOURS;
   const yiTours = (await load('data/locales/yiTours')).LOCALE_TOURS;
 
-  await check('3 Documentary Movies valid, GUIDED_TOURS=6 preserved, every sourceId in SOURCE_MAP, 6-language purity & 0 Pass #55 / forbidden refs', () => {
+  await check('3 Documentary Movies valid, GUIDED_TOURS=6 preserved, every sourceId in SOURCE_MAP, 6-language purity, factual/history guards & runtime alignment', () => {
     assert.equal(GUIDED_TOURS.length, 6, `GUIDED_TOURS must stay at length 6 (got ${GUIDED_TOURS.length})`);
     assert.equal(DOCUMENTARY_MOVIES.length, 3, `Expected 3 DOCUMENTARY_MOVIES, got ${DOCUMENTARY_MOVIES.length}`);
     const ids = DOCUMENTARY_MOVIES.map((m) => m.id);
     assert.deepEqual(ids, ['movie_express', 'movie_seven_sanctuaries', 'movie_avodah_yomtov']);
 
-    // Verify Seven Sanctuaries covers all 7 eras in chronological order
-    const sevenEras = DOCUMENTARY_MOVIE_MAP.movie_seven_sanctuaries.stops.map((s) => s.era);
+    // Verify Seven Sanctuaries covers all 7 eras in chronological order & has zero duplicate "Chapter N" prefixes
+    const sevenStops = DOCUMENTARY_MOVIE_MAP.movie_seven_sanctuaries.stops;
+    const sevenEras = sevenStops.map((s) => s.era);
     assert.deepEqual(sevenEras, [
       'mishkan', 'shiloh', 'givon', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi',
     ], 'movie_seven_sanctuaries must traverse all 7 eras chronologically');
+    for (const st of sevenStops) {
+      assert.ok(!/^Chapter\s+\d/i.test(st.title.en), `Film 2 EN stop "${st.title.en}" has duplicate Chapter prefix`);
+      assert.ok(!/^פרק\s/.test(st.title.he), `Film 2 HE stop "${st.title.he}" has duplicate Chapter prefix`);
+    }
+
+    // Verify Simchas Beis HaSho'evah activates sukkos_torch_dance (4 golden lampstands + torch dancers + musicians)
+    const simchasStop = DOCUMENTARY_MOVIE_MAP.movie_avodah_yomtov.stops.find((s) => s.id === 'may_simchas');
+    assert.deepEqual(simchasStop?.sequence, { id: 'sukkos', stage: 'sukkos_torch_dance' }, 'may_simchas must activate sukkos_torch_dance festival staging');
+
+    // Verify Ulam doorway simple narration is 40 amos (Middos 3:7), NOT 100 amos, across all 6 languages
+    const ulamStop = DOCUMENTARY_MOVIE_MAP.movie_express.stops.find((s) => s.id === 'mexp_ulam');
+    assert.ok(/forty-amah/i.test(ulamStop.simple.en) && !/hundred-amah doorway/i.test(ulamStop.simple.en), 'mexp_ulam EN simple must state 40-amah doorway');
+    assert.ok(/ארבעים אמה/.test(ulamStop.simple.he) && !/מאה אמה/.test(ulamStop.simple.he), 'mexp_ulam HE simple must state 40-amah doorway');
+    assert.ok(/cuarenta/i.test(esTours.movie_express.stops.mexp_ulam.concise), 'mexp_ulam ES concise must state 40 amot');
+    assert.ok(/quarante/i.test(frTours.movie_express.stops.mexp_ulam.concise), 'mexp_ulam FR concise must state 40 coudées');
+    assert.ok(/сорока/i.test(ruTours.movie_express.stops.mexp_ulam.concise), 'mexp_ulam RU concise must state 40 amot');
+    assert.ok(/פערציג/.test(yiTours.movie_express.stops.mexp_ulam.concise), 'mexp_ulam YI concise must state 40 amos');
+
+    // Verify Ezra 3 altar rebuilding date (~52 years after destruction upon Cyrus's proclamation, NOT 70 years)
+    const ezraStop = sevenStops.find((s) => s.id === 'm7_ezra');
+    assert.ok(/fifty-two/i.test(ezraStop.full.en), 'm7_ezra EN full must state 52 years for altar rebuilding');
+    assert.ok(/חמישים ושתיים/.test(ezraStop.full.he), 'm7_ezra HE full must state 52 years for altar rebuilding');
+    assert.ok(/cincuenta y dos/i.test(esTours.movie_seven_sanctuaries.stops.m7_ezra.full), 'm7_ezra ES full must state 52 years');
+    assert.ok(/cinquante-deux/i.test(frTours.movie_seven_sanctuaries.stops.m7_ezra.full), 'm7_ezra FR full must state 52 years');
+    assert.ok(/пятьдесят два/i.test(ruTours.movie_seven_sanctuaries.stops.m7_ezra.full), 'm7_ezra RU full must state 52 years');
+    assert.ok(/צוויי און פופציג/.test(yiTours.movie_seven_sanctuaries.stops.m7_ezra.full), 'm7_ezra YI full must state 52 years');
+
+    // Verify approxMinutes aligns closely with actual guidedTourMs()
+    for (const movie of DOCUMENTARY_MOVIES) {
+      const actualMins = Math.max(1, Math.round(guidedTourMs(movie, 'en', 'full') / 60000));
+      assert.equal(movie.approxMinutes, actualMins, `${movie.id} approxMinutes=${movie.approxMinutes} mismatches guidedTourMs rounded=${actualMins}`);
+    }
 
     const localePacks = { es: esTours, fr: frTours, ru: ruTours, yi: yiTours };
     let chapterCount = 0;
@@ -928,8 +1077,8 @@ try {
         `Startup script ${script} must NOT contain documentary movie data!`);
       totalGzip += gzipSync(raw, { level: 9 }).length;
     }
-    assert.ok(totalGzip <= 665_000, `Startup script gzip ${totalGzip} B exceeds 665,000 B limit!`);
-    return `${scripts.length} startup scripts, ${totalGzip.toLocaleString()} B gzip (headroom: ${(665_000 - totalGzip).toLocaleString()} B)`;
+    assert.ok(totalGzip <= 664_850, `Startup script gzip ${totalGzip} B exceeds 664,850 B combined ceiling!`);
+    return `${scripts.length} startup scripts, ${totalGzip.toLocaleString()} B gzip (headroom to 664,850: ${(664_850 - totalGzip).toLocaleString()} B)`;
   });
 
   await vite.close();
@@ -1067,9 +1216,9 @@ try {
         });
 
         // -----------------------------------------------------------------
-        // 2. Desktop EN (1280×800): One-click Watch the Movie + UX/A11y + Capture 04
+        // 2. Desktop EN (1280×800): One-click Watch the Movie + Keyboard + Visible Backdrop Gate + Simchas Lampstands + Capture 04
         // -----------------------------------------------------------------
-        await check('Desktop EN (1280×800): Watch the Movie guest zero-wall, Cinema Mode, single-layer Escape, focus restore, low-tier backdrop gate, Capture 04', async () => {
+        await check('Desktop EN (1280×800): keyboard launch focus, .gt-meta/.gt-ends non-overlap, visible backdrop-filter gate, Films Arrow/Home/End/Tab, Simchas lampstands, Escape+focus restore, Capture 04', async () => {
           const errors = [];
           const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
           const page = await ctx.newPage();
@@ -1080,8 +1229,9 @@ try {
             await waitAppReady(page);
             await page.waitForSelector('[data-ref="watchMovie"]', { state: 'visible', timeout: 20_000 });
 
-            // Click Watch the Movie directly as guest (0 sign-in wall)
-            await page.click('[data-ref="watchMovie"]');
+            // Launch Watch the Movie via keyboard (focus + Enter) and verify focus lands inside .guided-tour-bar (never BODY!)
+            await page.focus('[data-ref="watchMovie"]');
+            await page.keyboard.press('Enter');
             await page.waitForSelector('.guided-tour-bar.is-movie-mode:not([hidden])', { state: 'visible', timeout: 90_000 });
             await page.waitForSelector('.gt-chapter-card.is-showing', { state: 'visible', timeout: 90_000 });
             await page.waitForSelector('.gt-letterbox-top:not([hidden])', { state: 'visible', timeout: 10_000 });
@@ -1092,6 +1242,10 @@ try {
               const bar = document.querySelector('.guided-tour-bar');
               const letterbox = document.querySelector('.gt-letterbox-top');
               const card = document.querySelector('.gt-chapter-card');
+              const metaEl = bar.querySelector('.gt-meta');
+              const endsEl = bar.querySelector('.gt-ends');
+              const topEl = bar.querySelector('.gt-top');
+              const cardInner = card.querySelector('.gt-chapter-card-inner');
               const buttons = [...bar.querySelectorAll('button')].filter((b) => {
                 const s = getComputedStyle(b);
                 return s.display !== 'none' && s.visibility !== 'hidden' && b.offsetParent !== null;
@@ -1099,50 +1253,172 @@ try {
               const minFont = Math.min(...[bar, ...bar.querySelectorAll('button, span, p, h2, h3')].filter((el) => el.offsetParent !== null).map((el) => parseFloat(getComputedStyle(el).fontSize) || 99));
               const barZ = parseInt(getComputedStyle(bar).zIndex || '0', 10);
               const lbZ = parseInt(getComputedStyle(letterbox).zIndex || '0', 10);
-              const headR = bar.querySelector('.gt-head')?.getBoundingClientRect();
-              const actR = bar.querySelector('.gt-actions')?.getBoundingClientRect();
-              const headOverlapsActions = Boolean(headR && actR && headR.right > actR.left + 2 && headR.left < actR.right - 2 && headR.bottom > actR.top + 2 && headR.top < actR.bottom - 2);
+              const metaR = metaEl?.getBoundingClientRect();
+              const endsR = endsEl?.getBoundingClientRect();
+              const metaOverlapsEnds = Boolean(metaR && endsR && metaR.right > endsR.left + 2 && metaR.left < endsR.right - 2 && metaR.bottom > endsR.top + 2 && metaR.top < endsR.bottom - 2);
               const clippedBtns = buttons.filter((b) => {
                 const r = b.getBoundingClientRect();
                 return r.top < -1 || r.bottom > window.innerHeight + 1 || r.left < -1 || r.right > window.innerWidth + 1;
               }).map((b) => b.textContent?.trim() || b.getAttribute('aria-label'));
               const railHidden = getComputedStyle(document.querySelector('.hud-rail')).display === 'none';
+              const activeTag = document.activeElement?.tagName ?? '';
+              const focusInBar = bar.contains(document.activeElement);
               return {
                 overflow: doc.scrollWidth > doc.clientWidth,
                 isMovie: bar.classList.contains('is-movie-mode'),
                 cardVisible: Boolean(card && !card.hidden && card.classList.contains('is-showing')),
-                barText: bar.textContent?.trim() ?? '',
+                hasMetaAndEnds: Boolean(metaEl && endsEl),
+                metaOverlapsEnds,
                 minFont,
                 barZ,
                 lbZ,
                 buttonCount: buttons.length,
-                headOverlapsActions,
                 clippedBtns,
                 railHidden,
+                activeTag,
+                focusInBar,
+                topDisplay: getComputedStyle(topEl).display,
+                topBackdropMed: getComputedStyle(topEl).backdropFilter,
+                cardInnerDisplay: getComputedStyle(cardInner).display,
+                cardBackdropMed: getComputedStyle(cardInner).backdropFilter,
               };
             });
             assert.equal(metrics.overflow, false, 'Desktop EN horizontal overflow detected');
             assert.equal(metrics.isMovie, true, 'Cinema bar missing .is-movie-mode class');
             assert.equal(metrics.cardVisible, true, 'Chapter title card should be visible on movie start');
-            assert.equal(metrics.headOverlapsActions, false, 'Cinema bar title/location overlaps action buttons!');
+            assert.equal(metrics.hasMetaAndEnds, true, 'Expected real .gt-meta and .gt-ends containers');
+            assert.equal(metrics.metaOverlapsEnds, false, 'Cinema bar .gt-meta overlaps .gt-ends buttons!');
+            assert.equal(metrics.focusInBar, true, `Keyboard launch focus must land inside .guided-tour-bar (got <${metrics.activeTag}>)`);
             assert.deepEqual(metrics.clippedBtns, [], `Cinema bar buttons clipped off viewport: ${metrics.clippedBtns.join(', ')}`);
             assert.equal(metrics.railHidden, true, 'HUD rail must hide during full-bleed Movie Mode');
             assert.ok(metrics.minFont >= 11, `Desktop EN font floor violated: ${metrics.minFont}px < 11px`);
             assert.ok(metrics.barZ < 42 && metrics.lbZ < 42, `Cinema z-index (${metrics.lbZ}/${metrics.barZ}) must stay strictly below --z-drawer (42)`);
+            assert.ok(metrics.topDisplay !== 'none' && metrics.topBackdropMed && metrics.topBackdropMed !== 'none',
+              `Expected active backdrop-filter on visible .gt-top in medium tier (display=${metrics.topDisplay}, bf=${metrics.topBackdropMed})`);
 
             const p4 = path.join(VISUAL_DIR, '04-movie-mode-en-desktop.png');
             await page.screenshot({ path: p4 });
             const lum4 = await verifyNonBlackPng(p4, '04-movie-mode-en-desktop');
 
-            // Verify backdrop-filter gated off low tier
+            // Verify backdrop-filter gated off low quality tier on VISIBLE .gt-top and .gt-controls
             await page.evaluate(() => window.__TEMPLE_APP__.setQuality('low'));
             const lowBackdrop = await page.evaluate(() => {
-              const bf = getComputedStyle(document.querySelector('.guided-tour-bar')).backdropFilter;
-              return bf === 'none' || bf === '';
+              const topEl = document.querySelector('.guided-tour-bar .gt-top');
+              const ctrlEl = document.querySelector('.guided-tour-bar .gt-controls');
+              return {
+                topVisible: getComputedStyle(topEl).display !== 'none',
+                topBf: getComputedStyle(topEl).backdropFilter,
+                ctrlBf: getComputedStyle(ctrlEl).backdropFilter,
+              };
             });
-            assert.equal(lowBackdrop, true, 'backdrop-filter must be disabled on low quality tier');
+            assert.equal(lowBackdrop.topVisible, true, '.gt-top must be visible during low-tier backdrop check');
+            assert.ok(lowBackdrop.topBf === 'none' || lowBackdrop.topBf === '', `Expected backdropFilter=none on low tier .gt-top, got ${lowBackdrop.topBf}`);
+            assert.ok(lowBackdrop.ctrlBf === 'none' || lowBackdrop.ctrlBf === '', `Expected backdropFilter=none on low tier .gt-controls, got ${lowBackdrop.ctrlBf}`);
 
-            // Test single-layer Escape: open Film Selector -> 1st Escape closes Film Selector ONLY -> 2nd Escape exits Movie Mode & restores focus!
+            // Restore medium tier and verify prefers-reduced-transparency: reduce also gates backdrop-filter off
+            await page.evaluate(() => window.__TEMPLE_APP__.setQuality('medium'));
+            const cdp = await ctx.newCDPSession(page);
+            await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+            const rtBackdrop = await page.evaluate(() => getComputedStyle(document.querySelector('.guided-tour-bar .gt-top')).backdropFilter);
+            assert.ok(rtBackdrop === 'none' || rtBackdrop === '', `Expected backdropFilter=none under prefers-reduced-transparency: reduce, got ${rtBackdrop}`);
+            await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }] });
+
+            // Test Films menu: clean " · " separation, distinct data-gt="allTours", ArrowDown/ArrowUp/Home/End/Tab keyboard nav
+            await page.click('[data-gt="films"]');
+            await page.waitForSelector('[data-gt="filmMenu"]:not([hidden])', { state: 'visible' });
+            const menuInfo = await page.evaluate(() => {
+              const menu = document.querySelector('[data-gt="filmMenu"]');
+              const items = [...menu.querySelectorAll('button')];
+              const metas = [...menu.querySelectorAll('.gt-film-item-meta')].map((el) => el.textContent?.trim() ?? '');
+              const allBtn = menu.querySelector('[data-gt="allTours"]');
+              return {
+                count: items.length,
+                metas,
+                hasDistinctAllTours: Boolean(allBtn),
+                menuZ: parseInt(getComputedStyle(menu).zIndex || '0', 10),
+                firstFocused: document.activeElement === items[0],
+              };
+            });
+            assert.equal(menuInfo.count, 4, `Expected 4 Films menu items, got ${menuInfo.count}`);
+            assert.equal(menuInfo.hasDistinctAllTours, true, 'Films menu All Tours item must have distinct data-gt="allTours"');
+            assert.ok(menuInfo.menuZ > 31 && menuInfo.menuZ < 42, `Films menu z-index (${menuInfo.menuZ}) must sit between bar (31) and drawer (42)`);
+            for (const m of menuInfo.metas) {
+              assert.ok(m.includes(' · '), `Film menu metadata must separate duration & chapters with " · " (got "${m}")`);
+              assert.ok(!/min\d/i.test(m), `Film menu metadata smashed together: "${m}"`);
+            }
+            // Keyboard nav inside Films menu: ArrowDown -> End -> Home -> ArrowUp (wraps to last) -> Tab closes menu
+            await page.keyboard.press('ArrowDown');
+            const idxAfterDown = await page.evaluate(() => [...document.querySelectorAll('[data-gt="filmMenu"] button')].indexOf(document.activeElement));
+            assert.equal(idxAfterDown, 1, `ArrowDown should focus item 1 (got ${idxAfterDown})`);
+            await page.keyboard.press('End');
+            const idxAfterEnd = await page.evaluate(() => [...document.querySelectorAll('[data-gt="filmMenu"] button')].indexOf(document.activeElement));
+            assert.equal(idxAfterEnd, 3, `End should focus last item 3 (got ${idxAfterEnd})`);
+            await page.keyboard.press('Home');
+            const idxAfterHome = await page.evaluate(() => [...document.querySelectorAll('[data-gt="filmMenu"] button')].indexOf(document.activeElement));
+            assert.equal(idxAfterHome, 0, `Home should focus first item 0 (got ${idxAfterHome})`);
+            await page.keyboard.press('ArrowUp');
+            const idxAfterUp = await page.evaluate(() => [...document.querySelectorAll('[data-gt="filmMenu"] button')].indexOf(document.activeElement));
+            assert.equal(idxAfterUp, 3, `ArrowUp from 0 should wrap to item 3 (got ${idxAfterUp})`);
+            await page.keyboard.press('Tab');
+            const menuHiddenAfterTab = await page.evaluate(() => document.querySelector('[data-gt="filmMenu"]').hidden);
+            assert.equal(menuHiddenAfterTab, true, 'Tab must close Films menu cleanly');
+
+            // Verify Russian pluralization ("4 главы", never "4 глав") & dynamic EN -> RU -> EN sync on both bar tours & filmMenu allTours!
+            await page.click('[data-gt="films"]');
+            await page.waitForSelector('[data-gt="filmMenu"]:not([hidden])', { state: 'visible' });
+            await page.evaluate(() => window.__TEMPLE_APP__?.setLanguage?.('ru'));
+            await page.waitForFunction(() => {
+              const m = document.querySelector('[data-gt="filmMenu"] .gt-film-item-meta')?.textContent ?? '';
+              return m.includes('мин') && /глав/.test(m);
+            }, { timeout: 15_000 });
+            const ruSync = await page.evaluate(() => ({
+              metas: [...document.querySelectorAll('[data-gt="filmMenu"] .gt-film-item-meta')].map((el) => el.textContent?.trim() ?? ''),
+              barTours: document.querySelector('.guided-tour-bar [data-gt="tours"]')?.textContent?.trim() ?? '',
+              menuAll: document.querySelector('[data-gt="filmMenu"] [data-gt="allTours"]')?.textContent?.trim() ?? '',
+            }));
+            assert.ok(ruSync.metas.some((m) => m.includes('4 главы')), `Russian 4-chapter film must say "4 главы" (got ${JSON.stringify(ruSync.metas)})`);
+            assert.ok(!ruSync.metas.some((m) => /4 глав(?![аы])/.test(m)), `Russian must not say "4 глав" (got ${JSON.stringify(ruSync.metas)})`);
+            assert.ok(ruSync.barTours.length > 0 && ruSync.barTours === ruSync.menuAll, `RU bar tours ("${ruSync.barTours}") and menu allTours ("${ruSync.menuAll}") must stay synced`);
+            await page.evaluate(() => window.__TEMPLE_APP__?.setLanguage?.('en'));
+            await page.waitForFunction(() => document.querySelector('[data-gt="filmMenu"] [data-gt="allTours"]')?.textContent?.trim() === 'All Tours', { timeout: 15_000 });
+            const enBack = await page.evaluate(() => ({
+              barTours: document.querySelector('.guided-tour-bar [data-gt="tours"]')?.textContent?.trim() ?? '',
+              menuAll: document.querySelector('[data-gt="filmMenu"] [data-gt="allTours"]')?.textContent?.trim() ?? '',
+            }));
+            assert.equal(enBack.barTours, 'All Tours', `bar tours failed to restore to EN (got "${enBack.barTours}")`);
+            assert.equal(enBack.menuAll, 'All Tours', `filmMenu allTours failed to restore to EN (got "${enBack.menuAll}")`);
+            await page.keyboard.press('Escape');
+
+            // Test Simchas Beis HaSho'evah in Film 3 activates Sukkos golden lampstands & dancers!
+            await page.click('[data-gt="films"]');
+            await page.waitForSelector('[data-gt="filmMenu"]:not([hidden])', { state: 'visible' });
+            await page.click('[data-gt-film="movie_avodah_yomtov"]');
+            await page.waitForTimeout(300);
+            // Advance to chapter 3 (may_simchas: index 2)
+            await page.click('[data-gt="next"]');
+            await page.waitForTimeout(150);
+            await page.click('[data-gt="next"]');
+            await page.waitForFunction(() => {
+              const t = document.querySelector('.guided-tour-bar [data-gt="title"]')?.textContent ?? '';
+              return /Simchas/i.test(t);
+            }, { timeout: 30_000 });
+            // Wait for lazy events/festival staging to mount & render sukkos_lampstands in the actual 3D scene graph!
+            await page.waitForFunction(() => {
+              const scene = window.__TEMPLE_APP__?.debugProfileScene?.()?.scene;
+              if (!scene) return false;
+              let foundVisibleLampstands = false;
+              scene.traverse((o) => {
+                if (o.name === 'lampstands' || o.name === 'festival-lampstand-pools') {
+                  let vis = true;
+                  for (let p = o; p; p = p.parent) if (!p.visible) { vis = false; break; }
+                  if (vis) foundVisibleLampstands = true;
+                }
+              });
+              return foundVisibleLampstands;
+            }, { timeout: 30_000 });
+            await page.evaluate(async () => { await window.__TEMPLE_APP__.renderFrame(); });
+
+            // Single-layer Escape: open Film Selector -> 1st Escape closes Film Selector ONLY -> 2nd Escape exits Movie Mode & restores focus!
             await page.click('[data-gt="films"]');
             await page.waitForSelector('[data-gt="filmMenu"]:not([hidden])', { state: 'visible' });
             await page.keyboard.press('Escape');
@@ -1154,17 +1430,30 @@ try {
             assert.equal(afterFirstEsc.barStillOpen, true, '1st Escape must NOT close Movie Mode underneath');
 
             await page.keyboard.press('Escape');
-            const afterSecondEsc = await page.evaluate(() => ({
-              barHidden: document.querySelector('.guided-tour-bar').hidden,
-              lbHidden: document.querySelector('.gt-letterbox-top').hidden,
-              focusedRef: document.activeElement?.getAttribute('data-ref') ?? document.activeElement?.getAttribute('data-rail') ?? '',
-            }));
+            const afterSecondEsc = await page.evaluate(() => {
+              const scene = window.__TEMPLE_APP__?.debugProfileScene?.()?.scene;
+              let lampstandsStillVisible = false;
+              scene?.traverse((o) => {
+                if (o.name === 'lampstands' || o.name === 'festival-lampstand-pools') {
+                  let vis = true;
+                  for (let p = o; p; p = p.parent) if (!p.visible) { vis = false; break; }
+                  if (vis) lampstandsStillVisible = true;
+                }
+              });
+              return {
+                barHidden: document.querySelector('.guided-tour-bar').hidden,
+                lbHidden: document.querySelector('.gt-letterbox-top').hidden,
+                focusedRef: document.activeElement?.getAttribute('data-ref') ?? document.activeElement?.getAttribute('data-rail') ?? '',
+                seqCleared: !lampstandsStillVisible,
+              };
+            });
             assert.equal(afterSecondEsc.barHidden, true, '2nd Escape must exit Movie Mode');
             assert.equal(afterSecondEsc.lbHidden, true, '2nd Escape must hide letterbox');
+            assert.equal(afterSecondEsc.seqCleared, true, 'Exiting Movie Mode must tear down Sukkos festival sequence');
             assert.equal(afterSecondEsc.focusedRef, 'watchMovie', `Focus must restore to watchMovie trigger (got "${afterSecondEsc.focusedRef}")`);
 
             assert.deepEqual(errors, [], `Desktop EN errors: ${errors.join('; ')}`);
-            return `lum=${lum4.toFixed(0)}, minFont=${metrics.minFont}px, single-layer Esc + focus restore OK, low-tier backdrop=none`;
+            return `lum=${lum4.toFixed(0)}, minFont=${metrics.minFont}px, focusInBar+Arrow/Home/End/Tab OK, visible backdrop gate OK, Simchas lampstands active & cleaned up`;
           } finally {
             await ctx.close();
           }
@@ -1299,21 +1588,76 @@ try {
             await page.screenshot({ path: p6 });
             const lum6 = await verifyNonBlackPng(p6, '06-movie-mode-mobile');
 
-            // Resize to Mobile Landscape (844×390) and verify touch targets + 0 overflow
+            // Helper: open Films menu and live hit-test ALL 4 items via document.elementFromPoint + touch target >= 44px
+            const hitTestFilmMenu = async (label) => {
+              await page.tap('[data-gt="films"]');
+              await page.waitForSelector('[data-gt="filmMenu"]:not([hidden])', { state: 'visible' });
+              const res = await page.evaluate(() => {
+                const menu = document.querySelector('[data-gt="filmMenu"]');
+                const items = [...menu.querySelectorAll('button')];
+                const bad = [];
+                for (const b of items) {
+                  const r = b.getBoundingClientRect();
+                  const cx = r.left + r.width / 2;
+                  const cy = r.top + r.height / 2;
+                  const hit = document.elementFromPoint(cx, cy);
+                  const hitOk = Boolean(hit && (hit === b || b.contains(hit)));
+                  if (r.width < 43.5 || r.height < 43.5) bad.push(`size(${r.width.toFixed(0)}×${r.height.toFixed(0)})`);
+                  if (r.top < -1 || r.bottom > window.innerHeight + 1 || r.left < -1 || r.right > window.innerWidth + 1) {
+                    bad.push(`clipped(${r.top.toFixed(0)}..${r.bottom.toFixed(0)}/${window.innerHeight})`);
+                  }
+                  if (!hitOk) bad.push(`hitMiss(${b.textContent?.trim()} -> ${hit?.className || hit?.tagName})`);
+                }
+                return { count: items.length, bad };
+              });
+              assert.equal(res.count, 4, `${label}: expected 4 Films menu items, got ${res.count}`);
+              assert.deepEqual(res.bad, [], `${label}: Films menu hit-test failures: ${res.bad.join('; ')}`);
+            };
+
+            // Portrait 390×844: hit-test all 4 Films menu items & tap Film 2 to confirm live switch
+            await hitTestFilmMenu('Mobile Portrait 390×844');
+            await page.tap('[data-gt-film="movie_seven_sanctuaries"]');
+            await page.waitForSelector('[data-gt="filmMenu"][hidden]', { state: 'attached' });
+
+            // Portrait 390×844: tap Details -> verify Source button is visible, >=44×44px, hit-testable & opens Source card!
+            await page.tap('[data-gt="toggle"]');
+            const srcCheck = await page.evaluate(() => {
+              const btn = document.querySelector('.guided-tour-bar [data-gt="source"]');
+              const s = getComputedStyle(btn);
+              const r = btn.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              return {
+                display: s.display,
+                w: r.width,
+                h: r.height,
+                hitOk: Boolean(hit && (hit === btn || btn.contains(hit))),
+              };
+            });
+            assert.notEqual(srcCheck.display, 'none', 'Portrait phone Details view must reveal Source button');
+            assert.ok(srcCheck.w >= 43.5 && srcCheck.h >= 43.5, `Portrait phone Source button too small: ${srcCheck.w.toFixed(1)}×${srcCheck.h.toFixed(1)}`);
+            assert.equal(srcCheck.hitOk, true, 'Portrait phone Source button failed elementFromPoint hit-test');
+            // Collapse Details back before landscape check
+            await page.tap('[data-gt="toggle"]');
+
+            // Resize to Mobile Landscape (844×390) and verify touch targets + 0 overflow + ALL 4 Films menu items hit-testable!
             await page.setViewportSize({ width: 844, height: 390 });
-            await page.waitForTimeout(180);
+            await page.waitForTimeout(220);
             const landscape = await measureMobileBar();
             assert.equal(landscape.overflow, false, 'Mobile landscape Movie Mode overflow');
             assert.deepEqual(landscape.badTargets, [], `Mobile landscape coarse targets < 44px: ${landscape.badTargets.join(', ')}`);
             assert.deepEqual(landscape.clippedBtns, [], `Mobile landscape buttons clipped: ${landscape.clippedBtns.join(', ')}`);
             assert.ok(landscape.minFont >= 11, `Mobile landscape font floor violated: ${landscape.minFont}px`);
 
+            await hitTestFilmMenu('Mobile Landscape 844×390');
+            await page.tap('[data-gt-film="movie_express"]');
+            await page.waitForSelector('[data-gt="filmMenu"][hidden]', { state: 'attached' });
+
             await page.keyboard.press('Escape');
             const exited = await page.evaluate(() => document.querySelector('.guided-tour-bar').hidden);
             assert.equal(exited, true, 'Escape must exit mobile Movie Mode');
 
             assert.deepEqual(errors, [], `Mobile errors: ${errors.join('; ')}`);
-            return `portrait(${portrait.btnCount} btns >=44px, lum=${lum6.toFixed(0)}) & landscape(${landscape.btnCount} btns >=44px), 0 overflow, pointer-aware OK`;
+            return `portrait(${portrait.btnCount} btns >=44px, 4/4 menu hit-tests, Details->Source >=44px, lum=${lum6.toFixed(0)}) & landscape(${landscape.btnCount} btns >=44px, 4/4 menu hit-tests)`;
           } finally {
             await ctx.close();
           }

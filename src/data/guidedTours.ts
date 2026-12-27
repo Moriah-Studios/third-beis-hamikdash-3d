@@ -19,6 +19,7 @@ import type { InspectableKliId } from '../builders/keilimInspector';
 import { estimateNarrationMs } from '../engine/narrator';
 import type { TimeOfDay } from '../engine/scene';
 import { TEMPLE_ERA_MAP, type EraCamera, type TempleEraId } from './eras';
+import type { FestivalEventId } from './events';
 import { baseLang } from './i18n';
 import type { Lang } from './i18n';
 import type { BilingualText } from './playthroughs';
@@ -55,8 +56,8 @@ export interface GuidedTourStop {
   readonly shots: readonly GuidedTourShot[];
   /** The vessel of this stop, for the Keilim Studio. */
   readonly vesselId?: InspectableKliId;
-  /** A stage of the service to show. It is an id, because the order of the stages may change. */
-  readonly sequence?: { readonly id: SequenceId; readonly stage: string };
+  /** A stage of the service or festival to show. It is an id, because the order of the stages may change. */
+  readonly sequence?: { readonly id: SequenceId | FestivalEventId; readonly stage: string };
 }
 
 export interface GuidedTour<Id extends GuidedTourOrMovieId = GuidedTourOrMovieId> {
@@ -1101,7 +1102,7 @@ const MOVIE_EXPRESS: DocumentaryMovie = {
   id: 'movie_express',
   kind: 'movie',
   approxMinutes: 3,
-  title: { en: 'Express Documentary · 3 min', he: 'סרט תיעודי קצר · 3 דקות' },
+  title: { en: 'Express Documentary', he: 'סרט תיעודי קצר' },
   subtitle: {
     en: 'Continuous sweeping highlights from Har HaBayis to Kodesh HaKodashim and a panoramic finale.',
     he: 'מסע קולנועי רציף מהר הבית אל קודש הקדשים ועד מבט פנורמי חותם.',
@@ -1206,8 +1207,8 @@ const MOVIE_EXPRESS: DocumentaryMovie = {
         he: 'שתים עשרה מעלות עולות אל חזית השיש בת מאה האמה של האולם. חמש מלתראות מכתירות את פתחו הגבוה ארבעים אמה, ואשכולות גפן של זהב נוצצים מעל פתח ההיכל.',
       },
       simple: {
-        en: 'Twelve steps lead up to the giant hundred-amah doorway crowned with carved beams and a golden vine.',
-        he: 'שתים עשרה מעלות עולות אל הפתח הענק בגובה מאה אמה, וגפן זהב מעליו.',
+        en: 'Twelve steps lead up to the grand forty-amah doorway crowned with carved beams and a golden vine.',
+        he: 'שתים עשרה מעלות עולות אל הפתח הגבוה ארבעים אמה, מעוטר במלתראות ובגפן של זהב.',
       },
       citation: {
         en: 'Mishnah Middos 3:6–8, 4:6–7',
@@ -1292,8 +1293,8 @@ const MOVIE_EXPRESS: DocumentaryMovie = {
 const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
   id: 'movie_seven_sanctuaries',
   kind: 'movie',
-  approxMinutes: 6,
-  title: { en: 'Seven Sanctuaries Through History · 6 min', he: 'שבעה מקדשים לאורך הדורות · 6 דקות' },
+  approxMinutes: 3,
+  title: { en: 'Seven Sanctuaries Through History', he: 'שבעה מקדשים לאורך הדורות' },
   subtitle: {
     en: 'A continuous chronological documentary across all seven sanctuaries from Sinai to the prophetic future.',
     he: 'סרט תיעודי כרונולוגי רציף על פני שבעת המקדשים, ממדבר סיני ועד חזון העתיד.',
@@ -1303,7 +1304,7 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
       era: 'mishkan',
       lighting: 'tamid_morning',
       id: 'm7_mishkan',
-      title: { en: 'Chapter 1 · The Mishkan in the Wilderness', he: 'פרק א׳ · המשכן במדבר סיני' },
+      title: { en: 'The Mishkan in the Wilderness', he: 'המשכן במדבר סיני' },
       full: {
         en: 'Our story opens at the foot of Mount Sinai with the Mishkan. Surrounded by a linen courtyard of one hundred by fifty amos, forty-eight gilded acacia boards stood under woven four-yarn tapestries and goat-hair curtains. Here the Aron, Menorah, Shulchan, and altars traveled at the center of the twelve tribes, guided by the pillar of cloud by day and fire by night.',
         he: 'מסענו נפתח לרגלי הר סיני במשכן במדבר. בתוך חצר קלעים של מאה על חמישים אמה עמדו ארבעים ושמונה קרשי שיטים מצופים זהב תחת יריעות המשכן ויריעות העזים. כאן שכן הארון עם המנורה, השולחן והמזבחות בלב מחנה שנים עשר השבטים, בהנהגת עמוד הענן יומם ועמוד האש לילה.',
@@ -1327,7 +1328,7 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
       era: 'shiloh',
       lighting: 'midday',
       id: 'm7_shiloh',
-      title: { en: 'Chapter 2 · Mishkan Shiloh', he: 'פרק ב׳ · משכן שילה' },
+      title: { en: 'Mishkan Shiloh', he: 'משכן שילה' },
       full: {
         en: 'After entering Eretz Yisrael, the Sanctuary rested for three hundred and sixty-nine years in the hills of Shiloh. Solid stone walls replaced the desert boards below while the sacred woven curtains still formed its roof above. At its doorpost sat Eli the Kohen, and here Chanah poured out her silent prayer that taught all generations how to speak to Hashem.',
         he: 'לאחר הכניסה לארץ ישראל שכן המקדש שלוש מאות שישים ותשע שנים בהרי שילה. אבנים בנויות החליפו את הקרשים מלמטה בעוד היריעות הקדושות שימשו תקרה מלמעלה. על מזוזת ההיכל ישב עלי הכהן, וכאן שפכה חנה את תפילתה השקטה שלימדה את הדורות כיצד מתפללים לפני ה׳.',
@@ -1351,7 +1352,7 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
       era: 'givon',
       lighting: 'midday',
       id: 'm7_givon',
-      title: { en: 'Chapter 3 · The Great Bamah at Givon', he: 'פרק ג׳ · הבמה הגדולה בגבעון' },
+      title: { en: 'The Great Bamah at Givon', he: 'הבמה הגדולה בגבעון' },
       full: {
         en: 'Between Shiloh and Yerushalayim stood the Great Bamah of Nov and Givon. Moshe’s Tent and copper altar stood upon the limestone ridge under Tzadok the Kohen, while the Aron rested in Ir David. Here young King Shlomo offered a thousand elevation offerings and asked Hashem not for riches or conquest, but for a listening heart of wisdom.',
         he: 'בין שילה לירושלים עמדה הבמה הגדולה בנוב ובגבעון. אהל מועד ומזבח הנחושת של משה ניצבו על הרמה בהנהגת צדוק הכהן, בעוד הארון שכן בעיר דוד. כאן העלה שלמה המלך אלף עולות וביקש מה׳ לב שומע וחכמה לשפוט את עמו.',
@@ -1375,7 +1376,7 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
       era: 'bayis_rishon',
       lighting: 'midday',
       id: 'm7_rishon',
-      title: { en: 'Chapter 4 · Bayis Rishon of King Shlomo', he: 'פרק ד׳ · בית ראשון שבנה שלמה המלך' },
+      title: { en: 'Bayis Rishon of King Shlomo', he: 'בית ראשון שבנה שלמה המלך' },
       full: {
         en: 'On Mount Moriah, King Shlomo built the permanent House in seven quiet years without the sound of iron tools. Flanking copper pillars Yachin and Boaz framed the porch; ten new golden Menoros and ten golden Shulchanos joined those of Moshe inside the carved gold-plated Heichal, lit through splayed Shkufim Atumim windows, while ten-amah olivewood Cheruvim sheltered the Aron in the Devir.',
         he: 'על הר המוריה בנה שלמה המלך את הבית הקבוע בשבע שנות שקט בלא קול כלי ברזל. עמודי הנחושת יכין ובועז עיטרו את הפתח; עשר מנורות זהב ועשרה שולחנות זהב הצטרפו לכלי משה בהיכל המוזהב המואר בחלונות שקופים אטומים, ושני כרובי עץ שמן בני עשר אמות פרשו כנפיהם על הארון בדביר.',
@@ -1400,14 +1401,14 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
       era: 'bayis_sheni_ezra',
       lighting: 'tamid_morning',
       id: 'm7_ezra',
-      title: { en: 'Chapter 5 · Ezra & the Return from Bavel', he: 'פרק ה׳ · בית שני בימי עזרא ושיבת ציון' },
+      title: { en: 'Ezra & the Return from Bavel', he: 'בית שני בימי עזרא ושיבת ציון' },
       full: {
-        en: 'Seventy years after destruction, the returning exiles rebuilt the altar first and laid the foundations of the Second House amid mingled tears of elders and shouts of youth. Encouraged by Chaggai and Zecharyah, they raised a sixty-amah House of stone and cedar timber courses, lighting the Menorah anew even as the Devir held only the Even HaShtiyah.',
-        he: 'שבעים שנה לאחר החורבן הקימו שבי ציון תחילה את המזבח וייסדו את הבית השני בקול בכי הזקנים ותרועת הצעירים. בדברי חגי וזכריה נבנה בית בן שישים אמה מאבן ונדבכי עץ, והמנורה שבה להאיר אף שהדביר נותר ריק זולת אבן השתייה.',
+        en: 'Fifty-two years after the destruction, upon Cyrus’s proclamation, the returning exiles rebuilt the altar first and laid the foundations of the Second House amid mingled tears of elders and shouts of youth. Encouraged by Chaggai and Zecharyah, they completed the sixty-amah House of stone and cedar timber courses seventy years after destruction, lighting the Menorah anew even as the Devir held only the Even HaShtiyah.',
+        he: 'חמישים ושתיים שנה לאחר החורבן, בעקבות הכרזת כורש, הקימו שבי ציון תחילה את המזבח וייסדו את הבית השני בקול בכי הזקנים ותרועת הצעירים. בעידוד חגי וזכריה השלימו שבעים שנה לחורבן בית בן שישים אמה מאבן ונדבכי עץ, והמנורה שבה להאיר אף שהדביר נותר ריק זולת אבן השתייה.',
       },
       simple: {
-        en: 'Returning from Bavel after seventy years, the Jewish people rebuilt the altar and a simpler Second House where the Menorah shone once again.',
-        he: 'בשובם מבבל אחרי שבעים שנה בנו ישראל מחדש את המזבח ואת הבית השני, והמנורה שבה להאיר.',
+        en: 'Returning from Bavel upon Cyrus’s proclamation, the Jewish people rebuilt the altar first and completed a simpler Second House seventy years after destruction, where the Menorah shone once again.',
+        he: 'בשובם מבבל בעקבות הכרזת כורש בנו ישראל תחילה את המזבח, ושבעים שנה לחורבן השלימו את הבית השני והמנורה שבה להאיר.',
       },
       citation: {
         en: 'Ezra 3:2–13, 6:3–15 · Chaggai 1–2 · Mishnah Yoma 5:2',
@@ -1424,7 +1425,7 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
       era: 'bayis_sheni',
       lighting: 'midday',
       id: 'm7_sheni',
-      title: { en: 'Chapter 6 · Herod’s Renovation & Maseches Middos', he: 'פרק ו׳ · בניין הורדוס ומסכת מדות' },
+      title: { en: 'Herod’s Renovation & Maseches Middos', he: 'בניין הורדוס ומסכת מדות' },
       full: {
         en: 'Guided by Bava ben Buta, Herod expanded the Mount and rebuilt the Sanctuary to a hundred amos in undulating courses of coloured marble that resembled sea waves. Our Sages declared that one who never saw this building never saw true architectural splendour—framed by the Royal Stoa, Ezras Nashim, Nikanor’s fifteen steps, and the courts measured in Maseches Middos.',
         he: 'בעצת בבא בן בוטא הרחיב הורדוס את ההר ובנה את ההיכל לגובה מאה אמה בנדבכי שיש צבעוני כגלי הים. חז״ל אמרו שמי שלא ראה בניין הורדוס לא ראה בניין נאה מימיו — עם הסטיו המלכותי, עזרת נשים, חמש עשרה המעלות והעזרות של מסכת מדות.',
@@ -1448,7 +1449,7 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
       ...SHLISHI,
       lighting: 'tamid_morning',
       id: 'm7_shlishi',
-      title: { en: 'Chapter 7 · Bayis Shlishi of Yechezkel', he: 'פרק ז׳ · בית שלישי בחזון יחזקאל' },
+      title: { en: 'Bayis Shlishi of Yechezkel', he: 'בית שלישי בחזון יחזקאל' },
       full: {
         en: 'Our journey culminates in the promised Third Beis HaMikdash shown to Yechezkel: symmetrical monumental gates, elevated courts, the living spring issuing from beneath the threshold, and the Aron HaBris restored to Kodesh HaKodashim—a House of prayer for all nations, where Hashem promises to dwell among Israel forever.',
         he: 'מסענו נחתם בבית המקדש השלישי העתיד שנגלה ליחזקאל: שערים מפוארים, עזרות סדורות, מעיין המים היוצא מתחת מפתן הבית, וארון הברית השב אל קודש הקדשים — בית תפילה לכל העמים שבו ישכון ה׳ בתוך בני ישראל לעולם.',
@@ -1475,8 +1476,8 @@ const MOVIE_SEVEN_SANCTUARIES: DocumentaryMovie = {
 const MOVIE_AVODAH_YOMTOV: DocumentaryMovie = {
   id: 'movie_avodah_yomtov',
   kind: 'movie',
-  approxMinutes: 4,
-  title: { en: 'Daily Avodah & Yom Tov · 4 min', he: 'סדר העבודה ומועדי השנה · 4 דקות' },
+  approxMinutes: 2,
+  title: { en: 'Daily Avodah & Yom Tov', he: 'סדר העבודה ומועדי השנה' },
   subtitle: {
     en: 'From the morning Tamid and Birkas Kohanim to Simchas Beis HaSho’evah and Yom Kippur.',
     he: 'מתמיד של שחר וברכת כהנים ועד שמחת בית השואבה ועבודת יום הכיפורים.',
@@ -1536,9 +1537,10 @@ const MOVIE_AVODAH_YOMTOV: DocumentaryMovie = {
         he: 'משנה סוכה ה׳, א׳–ד׳ · סוכה נ״א ע״א–נ״ג ע״א',
       },
       sourceId: 'sheni_nikanor_fifteen_steps',
+      sequence: { id: 'sukkos', stage: 'sukkos_torch_dance' },
       shots: shots(
         SIMCHAS_NASHIM_TWILIGHT,
-        [0.52, highlight('bayis_sheni', 'sheni-nikanor')],
+        [0.52, { pos: [148, 36, 48], target: [86, 26, 0], fov: 62 }],
       ),
     },
     {

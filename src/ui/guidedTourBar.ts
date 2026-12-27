@@ -317,6 +317,18 @@ const MOVIE_CHROME: Record<Lang, {
   },
 };
 
+const formatChapters = (lang: Lang, count: number): string => {
+  if (lang === 'ru') {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    const unit = mod10 === 1 && mod100 !== 11 ? 'глава'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'главы'
+        : 'глав';
+    return `${count} ${unit}`;
+  }
+  return `${count} ${MOVIE_CHROME[lang].chapters}`;
+};
+
 const isCoarsePointer = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
@@ -338,7 +350,6 @@ const ICONS = {
 const LEVELS: readonly TourTextLevel[] = ['full', 'simple'];
 
 const BAR_HTML = `
-  <div class="gt-film-menu" data-gt="filmMenu" role="menu" hidden inert></div>
   <div class="gt-top">
     <div class="gt-meta">
       <h3 class="gt-title" data-gt="title"></h3>
@@ -452,23 +463,28 @@ export function createGuidedTourController(
   chapterCard.className = 'gt-chapter-card';
   chapterCard.setAttribute('aria-hidden', 'true');
   chapterCard.innerHTML = CHAPTER_CARD_HTML;
+  const filmMenu = document.createElement('div');
+  filmMenu.className = 'gt-film-menu';
+  filmMenu.dataset.gt = 'filmMenu';
+  filmMenu.setAttribute('role', 'menu');
   setShown(bar, false);
+  setShown(filmMenu, false);
   setShown(picker, false);
   setShown(letterboxTop, false);
   setShown(letterboxBottom, false);
   setShown(chapterCard, false);
-  container.append(letterboxTop, letterboxBottom, chapterCard, bar, picker);
+  container.append(letterboxTop, letterboxBottom, chapterCard, bar, filmMenu, picker);
 
   const ui = partsOf(bar);
   const pick = partsOf(picker);
   const cardUi = partsOf(chapterCard);
   const dots = ui('dots');
-  const filmMenu = ui('filmMenu');
   const movieCards = pick('movieCards');
   const cards = pick('cards');
   const customBox = pick('custom');
 
   let lang: Lang = initialLang;
+  let lastLocToursLoaded = Boolean(getLocaleTours(initialLang));
   let amahStandard: AmahStandardId = initialAmahStandard;
   let lastLocSig = '';
   const locBadge = ui('loc');
@@ -477,6 +493,7 @@ export function createGuidedTourController(
   let subtitleMode = true;
   let letterboxEnabled = true;
   let filmMenuOpen = false;
+  let lastFilmMenuSig = '';
   let chapterCardTimer = 0;
   let idleFadeTimer = 0;
   let movieReturnFocus: HTMLElement | null = null;
@@ -541,7 +558,7 @@ export function createGuidedTourController(
     if (!isMovie() || !playing || filmMenuOpen || pickerOpen || isReducedMotion() || disposed) return;
     idleFadeTimer = window.setTimeout(() => {
       if (!isMovie() || !playing || filmMenuOpen || pickerOpen || isCovered() || disposed) return;
-      if (bar.contains(document.activeElement)) return;
+      if (bar.contains(document.activeElement) || filmMenu.contains(document.activeElement)) return;
       bar.classList.add('is-cinema-idle');
     }, 4200);
   };
@@ -578,7 +595,36 @@ export function createGuidedTourController(
     }, 3600);
   };
 
-  const syncFilmMenu = (): void => {
+  const movieFacts = (movie: GuidedTour): string => {
+    const minutes = Math.max(1, Math.round(guidedTourMs(movie, lang, level, rate, amahStandard) / 60000));
+    return `${minutes} ${tourLabels().minutes} · ${formatChapters(lang, movie.stops.length)}`;
+  };
+
+  const positionFilmMenu = (): void => {
+    if (!filmMenuOpen || disposed) return;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    const barRect = bar.getBoundingClientRect();
+    const spaceAbove = barRect.top - 16;
+    if (spaceAbove >= 230) {
+      filmMenu.style.top = '';
+      filmMenu.style.bottom = `${Math.max(12, Math.round(vh - barRect.top + 8))}px`;
+      filmMenu.style.maxHeight = `${Math.max(180, Math.round(spaceAbove))}px`;
+    } else {
+      // Short landscape phones (e.g., 844×390): anchor cleanly from top so all 4 items stay unclipped & tappable.
+      filmMenu.style.top = 'max(8px, env(safe-area-inset-top, 8px))';
+      filmMenu.style.bottom = '';
+      filmMenu.style.maxHeight = `${Math.max(180, Math.round(vh - 16))}px`;
+    }
+  };
+
+  const syncFilmMenu = (force = false): void => {
+    const sig = `${lang}|${Boolean(getLocaleTours(lang))}|${level}|${rate}|${amahStandard}|${tour?.id ?? ''}`;
+    if (!force && sig === lastFilmMenuSig) {
+      if (filmMenuOpen) positionFilmMenu();
+      return;
+    }
+    lastFilmMenuSig = sig;
+    const prevFocusIdx = filmMenuOpen ? [...filmMenu.children].indexOf(document.activeElement as Element) : -1;
     const mc = MOVIE_CHROME[lang];
     const eff = baseLang(lang);
     filmMenu.setAttribute('aria-label', mc.filmsMenu);
@@ -597,7 +643,7 @@ export function createGuidedTourController(
       titleSpan.textContent = locMovie?.title ?? movie.title[eff];
       const metaSpan = document.createElement('small');
       metaSpan.className = 'gt-film-item-meta';
-      metaSpan.textContent = `${movie.stops.length} ${mc.chapters}`;
+      metaSpan.textContent = movieFacts(movie);
       const checkSpan = document.createElement('span');
       checkSpan.className = 'gt-film-item-check';
       checkSpan.setAttribute('aria-hidden', 'true');
@@ -612,10 +658,14 @@ export function createGuidedTourController(
     allToursBtn.type = 'button';
     allToursBtn.className = 'gt-film-item gt-film-item-all';
     allToursBtn.setAttribute('role', 'menuitem');
-    allToursBtn.dataset.gt = 'tours';
+    allToursBtn.dataset.gt = 'allTours';
     allToursBtn.textContent = `${tourLabels().tours}`;
     items.push(allToursBtn);
     filmMenu.replaceChildren(...items);
+    if (filmMenuOpen) {
+      positionFilmMenu();
+      if (prevFocusIdx >= 0) (filmMenu.children[prevFocusIdx] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    }
   };
 
   const setFilmMenuOpen = (open: boolean, restoreFocus = false): void => {
@@ -626,6 +676,7 @@ export function createGuidedTourController(
     if (open) {
       clearIdleFade();
       syncFilmMenu();
+      positionFilmMenu();
       (filmMenu.querySelector<HTMLElement>('[aria-checked="true"]') ?? filmMenu.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true });
     } else {
       if (restoreFocus) ui('films').focus({ preventScroll: true });
@@ -674,7 +725,7 @@ export function createGuidedTourController(
     const mc = MOVIE_CHROME[lang];
     const movie = isMovie();
     const dir = baseLang(lang) === 'he' ? 'rtl' : 'ltr';
-    for (const root of [bar, picker, chapterCard]) {
+    for (const root of [bar, picker, chapterCard, filmMenu]) {
       root.lang = lang;
       root.dir = dir;
     }
@@ -705,7 +756,7 @@ export function createGuidedTourController(
         filmsBtn.innerHTML = `${ICONS.film}<span>${mc.films}</span>`;
       }
       setName(filmsBtn, mc.filmsMenu);
-      if (filmMenuOpen) syncFilmMenu();
+      syncFilmMenu();
     }
     const frameBtn = ui('frame');
     setShown(frameBtn, movie);
@@ -809,7 +860,7 @@ export function createGuidedTourController(
       const yiItem = getLocaleTours(lang)?.[item.id];
       setText(title!, yiItem?.title ?? item.title[baseLang(lang)]);
       setText(subtitle!, yiItem?.subtitle ?? item.subtitle[baseLang(lang)]);
-      setText(facts!, `${item.stops.length} ${mc.chapters} · ${item.approxMinutes} ${t.minutes}`);
+      setText(facts!, movieFacts(item));
       setText(start!, mc.watchFilm);
     });
     if (!cards.children.length) {
@@ -957,9 +1008,12 @@ export function createGuidedTourController(
     stopIdx = Math.max(0, Math.min(tour.stops.length - 1, index));
     shotIdx = -1;
     if (revealBar) {
-      // Reveal the cinema/tour chrome immediately on user click so slow era loads still give instant 0-ms feedback.
+      // Reveal the cinema/tour chrome immediately on user click so slow era loads still give instant 0-ms feedback,
+      // and move keyboard focus onto the primary Play/Pause button so focus never drops to document.body.
       document.body.classList.add('guided-tour-active');
       setShown(bar, true);
+      sync();
+      if (!bar.contains(document.activeElement)) ui('play').focus({ preventScroll: true });
     }
     const finish = (): void => {
       // The app may have closed the tour or moved on to another stop while switching eras.
@@ -1169,8 +1223,23 @@ export function createGuidedTourController(
     }
   };
 
+  const onFilmMenuClick = (event: MouseEvent): void => {
+    wakeCinemaChrome();
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button');
+    if (!button || !tour) return;
+    const { gt, gtFilm } = button.dataset;
+    if (gtFilm) {
+      setFilmMenuOpen(false);
+      startTour(gtFilm as DocumentaryMovieId);
+    } else if (gt === 'allTours') {
+      setFilmMenuOpen(false);
+      openPicker();
+    }
+  };
+
   const onDocPointerDown = (event: PointerEvent): void => {
-    if (filmMenuOpen && !bar.contains(event.target as Node)) setFilmMenuOpen(false);
+    const target = event.target as Node;
+    if (filmMenuOpen && !bar.contains(target) && !filmMenu.contains(target)) setFilmMenuOpen(false);
     wakeCinemaChrome();
   };
 
@@ -1218,9 +1287,25 @@ export function createGuidedTourController(
       return;
     }
     if (filmMenuOpen) {
+      const items = [...filmMenu.querySelectorAll<HTMLElement>('button')].filter(isVisible);
       if (event.code === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();
+        setFilmMenuOpen(false, true);
+      } else if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (items.length) {
+          const cur = items.indexOf(document.activeElement as HTMLElement);
+          const step = event.code === 'ArrowDown' ? 1 : -1;
+          const nextIdx = cur < 0 ? (step > 0 ? 0 : items.length - 1) : (cur + step + items.length) % items.length;
+          items[nextIdx]!.focus({ preventScroll: true });
+        }
+      } else if (event.code === 'Home' || event.code === 'End') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (items.length) (event.code === 'Home' ? items[0] : items[items.length - 1])!.focus({ preventScroll: true });
+      } else if (event.code === 'Tab') {
         setFilmMenuOpen(false, true);
       }
       return;
@@ -1247,10 +1332,12 @@ export function createGuidedTourController(
   bar.addEventListener('click', onBarClick);
   bar.addEventListener('focusin', wakeCinemaChrome);
   bar.addEventListener('focusout', scheduleIdleFade);
+  filmMenu.addEventListener('click', onFilmMenuClick);
   picker.addEventListener('click', onPickerClick);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('pointermove', wakeCinemaChrome, { passive: true });
   window.addEventListener('pointerdown', onDocPointerDown, { passive: true });
+  window.addEventListener('resize', positionFilmMenu, { passive: true });
   sync();
 
   return {
@@ -1265,8 +1352,10 @@ export function createGuidedTourController(
     prev: () => goTo(stopIdx - 1),
     setReadAloud,
     setLanguage(next) {
-      if (lang === next) return;
+      const locLoaded = Boolean(getLocaleTours(next));
+      if (lang === next && locLoaded === lastLocToursLoaded) return;
       lang = next;
+      lastLocToursLoaded = locLoaded;
       if (tour) narrate();
       sync();
     },
@@ -1343,10 +1432,12 @@ export function createGuidedTourController(
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('pointermove', wakeCinemaChrome);
       window.removeEventListener('pointerdown', onDocPointerDown);
+      window.removeEventListener('resize', positionFilmMenu);
       document.body.classList.remove('guided-tour-active', 'movie-cinema-active');
       letterboxTop.remove();
       letterboxBottom.remove();
       chapterCard.remove();
+      filmMenu.remove();
       bar.remove();
       picker.remove();
     },

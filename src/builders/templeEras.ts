@@ -5276,11 +5276,13 @@ function rishonSunbeams(floor: number, H: number, windows: readonly Hole[]): Ani
   for (const s of signs) {
     addShaft([-59.2, H - 4.2, s * 3.1], [-0.46, -0.86, -s * 0.16], 12.2, 0.85, 1.65, 1.1);
   }
-  // Ten outward-splayed Shkufim Atumim clerestory windows (5 south + 5 north, y = 20..26, z = ±10)
+  // Ten outward-splayed Shkufim Atumim clerestory windows (5 south + 5 north, y = 20..26, z = ±10).
+  // Keep the westernmost window (x = -110) angled slightly eastward so zero rays cross the Devir wall (x = -114) into Kodesh HaKodashim.
   for (const h of windows) {
     const wx = mid(h.a, h.b);
-    addShaft([wx, h.y1 - 1.4, 9.65], [-0.15, -0.82, -0.55], 12.2, 0.68, 1.45, 0.58);
-    addShaft([wx, h.y1 - 1.5, -9.65], [-0.12, -0.86, 0.49], 11.2, 0.58, 1.25, 0.58);
+    const sx = wx < -105 ? 1 : -1;
+    addShaft([wx, h.y1 - 1.4, 9.65], [sx * 0.15, -0.82, -0.55], 12.2, 0.68, 1.45, 0.58);
+    addShaft([wx, h.y1 - 1.5, -9.65], [sx * 0.12, -0.86, 0.49], 11.2, 0.58, 1.25, 0.58);
   }
   const geometry = mergeGeometries(shafts, false)!;
   for (const s of shafts) s.dispose();

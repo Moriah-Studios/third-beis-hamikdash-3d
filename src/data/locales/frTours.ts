@@ -249,7 +249,7 @@ export const FR_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
     },
   },
   movie_express: {
-    title: 'Documentaire express · 3 min',
+    title: 'Documentaire express',
     subtitle: 'Survol continu du Har HaBayith au Kodesh HaKodachim, achevé par un panorama crépusculaire.',
     stops: {
       mexp_har_habayis: {
@@ -274,7 +274,7 @@ export const FR_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
       },
       mexp_ulam: {
         title: 'Le monumental Oulam',
-        concise: 'Douze marches montent vers l’immense portail de cent coudées couronné de poutres sculptées et d’une vigne d’or.',
+        concise: 'Douze marches montent vers l’immense portail de quarante coudées couronné de poutres sculptées et d’une vigne d’or.',
         full: 'Douze larges marches conduisent à la façade de marbre haute de cent coudées de l’Oulam. Cinq poutres étagées couronnent son portail de quarante coudées, tandis que des grappes de raisin d’or scintillent au-dessus de l’entrée du Sanctuaire.',
       },
       mexp_heichal: {
@@ -295,48 +295,48 @@ export const FR_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
     },
   },
   movie_seven_sanctuaries: {
-    title: 'Sept sanctuaires à travers l’histoire · 6 min',
+    title: 'Sept sanctuaires à travers l’histoire',
     subtitle: 'Documentaire chronologique continu à travers les sept sanctuaires, du Sinaï à la vision future.',
     stops: {
       m7_mishkan: {
-        title: 'Chapitre 1 · Le Michkan dans le désert',
+        title: 'Le Michkan dans le désert',
         concise: 'Vint d’abord le Michkan au désert : un sanctuaire portatif de planches dorées et de tentures tissées au cœur du camp.',
         full: 'Notre récit s’ouvre au pied du mont Sinaï avec le Michkan. Entouré d’un parvis de lin de cent coudées sur cinquante, quarante-huit planches d’acacia recouvertes d’or se dressaient sous les tapisseries aux quatre fils et les toiles de poils de chèvre, guidées au centre des douze tribus par la colonne de nuée et de feu.',
       },
       m7_shiloh: {
-        title: 'Chapitre 2 · Michkan Chilo',
+        title: 'Michkan Chilo',
         concise: 'À Chilo, des murs de pierre soutinrent les tentures tissées du Michkan pendant trois cent soixante-neuf ans, et ‘Hanna y pria.',
         full: 'Après l’entrée en Erets Israël, le Sanctuaire reposa trois cent soixante-neuf ans sur les collines de Chilo. Des murs de pierre remplacèrent les planches en bas tandis que les tentures sacrées formaient la toiture. Près du montant siégeait Éli le Kohen, et ‘Hanna y éleva la prière silencieuse qui enseigna aux générations comment parler à Hachem.',
       },
       m7_givon: {
-        title: 'Chapitre 3 · La Grande Bama de Guivon',
+        title: 'La Grande Bama de Guivon',
         concise: 'À Guivon se dressaient la Tente de Moché et l’autel de cuivre. Le roi Chélomo y demanda la sagesse à Hachem.',
         full: 'Entre Chilo et Jérusalem s’éleva la Grande Bama de Nov et de Guivon. La Tente de Moché et l’autel d’airain dominaient la crête sous Tsadok le Kohen tandis que l’Aron résidait dans la Cité de David. Le jeune roi Chélomo y offrit mille holocaustes et demanda à Hachem un cœur sage et attentif.',
       },
       m7_rishon: {
-        title: 'Chapitre 4 · Le Premier Temple du roi Chélomo',
+        title: 'Le Premier Temple du roi Chélomo',
         concise: 'Le roi Chélomo bâtit le Premier Beith HaMikdach à Jérusalem avec Yakhin et Boaz, des murs sculptés d’or et de grands Kérouvim.',
         full: 'Sur le mont Moriah, le roi Chélomo édifia la Maison permanente en sept années silencieuses sans bruit d’outil de fer. Les colonnes d’airain Yakhin et Boaz encadraient le vestibule ; dix Ménoroth et dix Choul’hanoth d’or rejoignaient ceux de Moché dans le Héikhal éclairé par les fenêtres Chekoufim Atoumim, tandis que deux Kérouvim d’olivier de dix coudées couvraient l’Aron dans le Dévir.',
       },
       m7_ezra: {
-        title: 'Chapitre 5 · Ezra et le retour de Bavel',
-        concise: 'De retour de Bavel après soixante-dix ans, Israël rebâtit l’autel et un Second Temple plus sobre où la Ménora brilla de nouveau.',
-        full: 'Soixante-dix ans après la destruction, les exilés revenus relevèrent d’abord l’autel et posèrent les fondations de la Seconde Maison parmi les pleurs des anciens et les cris de joie des jeunes. Soutenus par ‘Haggaï et Zékharya, ils bâtirent une Maison de soixante coudées aux assises de pierre et de cèdre, rallumant la Ménora alors que le Dévir ne contenait plus que l’Even HaChtiya.',
+        title: 'Ezra et le retour de Bavel',
+        concise: 'De retour de Bavel après l’édit de Cyrus, Israël rebâtit d’abord l’autel et acheva un Second Temple plus sobre soixante-dix ans après la destruction, où la Ménora brilla de nouveau.',
+        full: 'Cinquante-deux ans après la destruction, à la suite de l’édit de Cyrus, les exilés revenus relevèrent d’abord l’autel et posèrent les fondations de la Seconde Maison parmi les pleurs des anciens et les cris de joie des jeunes. Soutenus par ‘Haggaï et Zékharya, ils achevèrent soixante-dix ans après la destruction une Maison de soixante coudées aux assises de pierre et de cèdre, rallumant la Ménora alors que le Dévir ne contenait plus que l’Even HaChtiya.',
       },
       m7_sheni: {
-        title: 'Chapitre 6 · La reconstruction d’Hérode et Massékhet Midoth',
+        title: 'La reconstruction d’Hérode et Massékhet Midoth',
         concise: 'Hérode rebâtit le Second Beith HaMikdach en marbre chatoyant comme les vagues de la mer, entouré de portiques grandioses.',
         full: 'Guidé par Bava ben Bouta, Hérode agrandit le Mont et éleva le Sanctuaire à cent coudées en assises de marbre coloré pareilles aux vagues marines. Nos Sages proclamèrent que quiconque n’a pas vu cet édifice n’a jamais vu une véritable splendeur, entouré du Portique Royal, d’Ezrat Nachim et des parvis décrits dans Massékhet Midoth.',
       },
       m7_shlishi: {
-        title: 'Chapitre 7 · Le Troisième Temple de Yé’hezkel',
+        title: 'Le Troisième Temple de Yé’hezkel',
         concise: 'Enfin paraît le futur Troisième Beith HaMikdach vu par Yé’hezkel, avec l’Aron retrouvé et une Maison de prière pour toutes les nations.',
         full: 'Notre voyage culmine dans le Troisième Beith HaMikdach promis à Yé’hezkel : portes monumentales symétriques, parvis élevés, source vive jaillissant de sous le seuil et Aron HaBrith rétabli au Kodesh HaKodachim — une Maison de prière pour toutes les nations où Hachem promet de résider parmi Israël à jamais.',
       },
     },
   },
   movie_avodah_yomtov: {
-    title: 'Avoda quotidienne et fêtes · 4 min',
+    title: 'Avoda quotidienne et fêtes',
     subtitle: 'Du Tamid du matin et Birkat Kohanim jusqu’à Sim’hat Beith HaChoéva et Yom Kippour.',
     stops: {
       may_tamid: {

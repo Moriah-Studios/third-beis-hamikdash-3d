@@ -250,7 +250,7 @@ export const ES_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
     },
   },
   movie_express: {
-    title: 'Documental exprés · 3 min',
+    title: 'Documental exprés',
     subtitle: 'Recorrido continuo desde Har HaBayit hasta el Kodesh HaKodashim con final panorámico.',
     stops: {
       mexp_har_habayis: {
@@ -275,7 +275,7 @@ export const ES_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
       },
       mexp_ulam: {
         title: 'El monumental Ulam',
-        concise: 'Doce escalones suben hacia el grandioso portal de cien amot coronado por vigas talladas y una vid de oro.',
+        concise: 'Doce escalones suben hacia el grandioso portal de cuarenta amot coronado por vigas talladas y una vid de oro.',
         full: 'Doce amplios peldaños ascienden hasta la fachada de mármol de cien amot del Ulam. Cinco vigas escalonadas coronan su imponente portal de cuarenta amot, mientras racimos de uvas de oro relucen sobre la entrada del Santuario.',
       },
       mexp_heichal: {
@@ -296,48 +296,48 @@ export const ES_TOURS: Readonly<Record<string, LocaleTourOverlay>> = {
     },
   },
   movie_seven_sanctuaries: {
-    title: 'Siete santuarios a través de la historia · 6 min',
+    title: 'Siete santuarios a través de la historia',
     subtitle: 'Documental cronológico continuo por los siete santuarios, desde el Sinaí hasta el futuro profético.',
     stops: {
       m7_mishkan: {
-        title: 'Capítulo 1 · El Mishkán en el desierto',
+        title: 'El Mishkán en el desierto',
         concise: 'Primero fue el Mishkán en el desierto: un santuario portátil de tablas doradas y tapices tejidos en el centro del campamento.',
         full: 'Nuestra historia comienza al pie del monte Sinaí con el Mishkán. Rodeado por un patio de lino de cien por cincuenta amot, cuarenta y ocho tablas de acacia bañadas en oro se alzaban bajo tapices de cuatro hilos y cortinas de pelo de cabra, viajando en el centro de las doce tribus guiado por la columna de nube y de fuego.',
       },
       m7_shiloh: {
-        title: 'Capítulo 2 · Mishkán Shiló',
+        title: 'Mishkán Shiló',
         concise: 'En Shiló, muros de piedra sostuvieron las cortinas tejidas del Mishkán durante trescientos sesenta y nueve años, y allí oró Janá.',
         full: 'Al entrar en Eretz Israel, el Santuario descansó trescientos sesenta y nueve años en las colinas de Shiló. Muros de piedra sustituyeron las tablas abajo mientras las cortinas sagradas cubrían el techo arriba. Junto a su umbral se sentaba Elí el Kohen, y allí Janá elevó su oración silenciosa que enseñó a todas las generaciones cómo dirigirse a Hashem.',
       },
       m7_givon: {
-        title: 'Capítulo 3 · La Gran Bamá de Guivón',
+        title: 'La Gran Bamá de Guivón',
         concise: 'En Guivón se alzaban la Tienda de Moshé y el altar de cobre. Allí el rey Shlomó pidió sabiduría a Hashem.',
         full: 'Entre Shiló y Jerusalén se alzó la Gran Bamá de Nov y Guivón. La Tienda de Moshé y el altar de cobre reposaban sobre la colina bajo Tzadok el Kohen mientras el Arón permanecía en la Ciudad de David. Allí el joven rey Shlomó ofreció mil ofrendas y pidió a Hashem un corazón sabio y atento.',
       },
       m7_rishon: {
-        title: 'Capítulo 4 · Primer Templo del rey Shlomó',
+        title: 'Primer Templo del rey Shlomó',
         concise: 'El rey Shlomó construyó el Primer Beit HaMikdash en Jerusalén con las columnas Yajín y Boaz, muros dorados y altos Keruvim.',
         full: 'En el monte Moriá, el rey Shlomó edificó la Casa permanente durante siete años silenciosos sin ruido de herramientas de hierro. Las columnas de bronce Yajín y Boaz flanqueaban el pórtico; diez Menorot y diez Shuljanot de oro acompañaban a los de Moshé en el Heijal iluminado por ventanas Shkufim Atumim, y dos Keruvim de olivo de diez amot cubrían el Arón en el Devir.',
       },
       m7_ezra: {
-        title: 'Capítulo 5 · Ezrá y el regreso de Bavel',
-        concise: 'Al regresar de Bavel tras setenta años, Israel reconstruyó el altar y un Segundo Templo más sencillo donde volvió a brillar la Menorah.',
-        full: 'Setenta años después de la destrucción, los exiliados que retornaban levantaron primero el altar y colocaron los cimientos de la Segunda Casa entre lágrimas de ancianos y clamores de jóvenes. Alentados por Jagái y Zejaryá, erigieron una Casa de sesenta amot con hiladas de piedra y cedro, encendiendo de nuevo la Menorah mientras el Devir guardaba solo la Even HaShtiyah.',
+        title: 'Ezrá y el regreso de Bavel',
+        concise: 'Al regresar de Bavel tras la proclama de Ciro, Israel reconstruyó primero el altar y completó un Segundo Templo más sencillo setenta años después de la destrucción, donde volvió a brillar la Menorah.',
+        full: 'Cincuenta y dos años después de la destrucción, tras la proclama de Ciro, los exiliados que retornaban levantaron primero el altar y colocaron los cimientos de la Segunda Casa entre lágrimas de ancianos y clamores de jóvenes. Alentados por Jagái y Zejaryá, completaron setenta años tras la destrucción una Casa de sesenta amot con hiladas de piedra y cedro, encendiendo de nuevo la Menorah mientras el Devir guardaba solo la Even HaShtiyah.',
       },
       m7_sheni: {
-        title: 'Capítulo 6 · La reconstrucción de Herodes y Masejet Middot',
+        title: 'La reconstrucción de Herodes y Masejet Middot',
         concise: 'Herodes reconstruyó el Segundo Beit HaMikdash en mármol que brillaba como olas del mar y con imponentes columnatas.',
         full: 'Siguiendo el consejo de Bavá ben Butá, Herodes amplió el Monte y reconstruyó el Santuario hasta cien amot en hiladas de mármol coloreado semejantes a las olas del mar. Jazal afirmaron que quien no vio aquel edificio jamás vio verdadera belleza arquitectónica, rodeado por el Pórtico Real, Ezrat Nashim y las cortes medidas en Masejet Middot.',
       },
       m7_shlishi: {
-        title: 'Capítulo 7 · El Tercer Templo de Yejezkel',
+        title: 'El Tercer Templo de Yejezkel',
         concise: 'Por último contemplamos el futuro Tercer Beit HaMikdash visto por Yejezkel, con el Arón de vuelta y una Casa de oración para el mundo.',
         full: 'Nuestro viaje culmina en el prometido Tercer Beit HaMikdash revelado a Yejezkel: puertas monumentales simétricas, patios elevados, el manantial vivo que brota bajo el umbral y el Arón HaBrit restituido al Kodesh HaKodashim: una Casa de oración para todas las naciones donde Hashem promete morar en medio de Israel para siempre.',
       },
     },
   },
   movie_avodah_yomtov: {
-    title: 'Avodá diaria y festividades · 4 min',
+    title: 'Avodá diaria y festividades',
     subtitle: 'Del Tamid matutino y Birkat Kohanim hasta Simjat Beit HaShoevá y Yom Kipur.',
     stops: {
       may_tamid: {
