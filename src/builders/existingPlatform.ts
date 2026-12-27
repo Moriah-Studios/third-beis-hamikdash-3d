@@ -1274,7 +1274,7 @@ export function buildExistingPlatform(materials: MaterialLibrary): ExistingPlatf
     const mgLandU0 = mg.mgLandU0;
     const mgLandU1 = mg.mgLandU1;
     addSegmentBox(approachStoneParts, sw, bend, mgLandU0, mgLandU1, mgFootingY, mgMidY - 0.05, mgLandC0, mgLandC1, HERODIAN_TILE);
-    addSegmentBox(paveParts, sw, bend, mgLandU0, mgLandU1 - 0.48, mgMidY - 0.05, mgMidY + mg.rampOffsetY, mgLandC0 + 0.48, mgLandC1, [3.6, 3.6]);
+    addSegmentBox(paveParts, sw, bend, mgLandU0 - 0.002, mgLandU1 - 0.48, mgMidY - 0.05, mgMidY + mg.rampOffsetY, mgLandC0 + 0.48, mgLandC1, [3.6, 3.6]);
     // West & north parapets on the mid-landing (protecting drop & preserving open sightline north to the Kotel).
     addSegmentBox(approachStoneParts, sw, bend, mgLandU0, mgLandU1, mgMidY, mgMidY + 1.05, mgLandC0, mgLandC0 + 0.48, HERODIAN_TILE);
     addSegmentBox(paveParts, sw, bend, mgLandU0 - 0.08, mgLandU1 + 0.08, mgMidY + 1.05, mgMidY + 1.21, mgLandC0 - 0.08, mgLandC0 + 0.56, [3.2, 3.2]);
