@@ -71,7 +71,7 @@ import {
 } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
 import { clearExternalTileFailure, detectFilteredOrOfflineNetwork, recordExternalTileFailure } from '../engine/offlineCache';
-import { createPropheticWaterMaterial, seededRandom } from '../materials/shaders';
+import { createPropheticWaterMaterial, enableFlagstoneRelief, seededRandom } from '../materials/shaders';
 import { TILE_METERS, anisotropyFor, applyBoxUV, textureCap, textureQuality, type MaterialLibrary } from '../materials/textures';
 import { loadCappedPhoto } from '../materials/photoTextures';
 
@@ -1337,12 +1337,12 @@ function addRoadStrip(
         const along = dx * cYaw - dz * sYaw;
         const across = dx * sYaw + dz * cYaw;
         const curbDist = Math.max(0, half - Math.abs(across));
-        // Crisp gutter contact AO against flanking curbs (~0.75 at curb edge -> 1.0 by 0.95 m inward; open lane stays bright)
+        // Crisp gutter contact AO against flanking curbs (~0.78 at curb edge -> 1.0 by 0.95 m inward; composed Y >= 0.55)
         const curbT = Math.min(1, curbDist / 0.95);
-        const curbAo = 0.75 + 0.25 * (curbT * curbT * (3 - 2 * curbT));
+        const curbAo = 0.78 + 0.22 * (curbT * curbT * (3 - 2 * curbT));
         // Subtle step-riser crease darkening at the uphill/downhill joint of each stepped tread
         const riserT = Math.min(1, Math.max(0, (along + len * 0.5) / Math.max(0.35, len * 0.35)));
-        const riserAo = 0.89 + 0.11 * riserT;
+        const riserAo = 0.90 + 0.10 * riserT;
         const openGateBoost = Math.abs(across) * invHalf > 0.88 && exhibits && openCurb(mz, across > 0 ? 1 : -1) ? 0.12 : 0;
         const ao = Math.min(1, curbAo * riserAo + openGateBoost);
         col[vi * 3] = ao;
@@ -3225,12 +3225,12 @@ function createAerialWallMaterial(): THREE.MeshStandardMaterial {
           diffuseColor.rgb = mix(diffuseColor.rgb, facade, wDetail);
         }`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        vec3 tbWGeoN = normalize(normal);
+        vec3 tbWDpx = dFdx(-vViewPosition);
+        vec3 tbWDpy = dFdy(-vViewPosition);
+        vec2 tbWDux = dFdx(vWallUv);
+        vec2 tbWDuy = dFdy(vWallUv);
         if (abs(tbWallBevel.x) + abs(tbWallBevel.y) > 0.001) {
-          vec3 tbWGeoN = normalize(normal);
-          vec3 tbWDpx = dFdx(vViewPosition);
-          vec3 tbWDpy = dFdy(vViewPosition);
-          vec2 tbWDux = dFdx(vWallUv);
-          vec2 tbWDuy = dFdy(vWallUv);
           vec3 tbWR1 = cross(tbWDpy, tbWGeoN);
           vec3 tbWR2 = cross(tbWGeoN, tbWDpx);
           float tbWDet = dot(tbWDpx, tbWR1);
@@ -3396,6 +3396,7 @@ export function buildJerusalemCity(
   paveCurbAoMat.customProgramCacheKey = materials.courtyardPavement.customProgramCacheKey;
   paveCurbAoMat.vertexColors = true;
   paveCurbAoMat.side = THREE.FrontSide;
+  enableFlagstoneRelief(paveCurbAoMat);
   own({ dispose: materials.linkClone('courtyardPavement', paveCurbAoMat) });
 
   // Lazy Archaeological Ir David Landmark Groups (registered in `pickable` under `quarters`)
@@ -3410,6 +3411,7 @@ export function buildJerusalemCity(
     basinWater: basinWaterMat,
     poolFloor: distantMat(poolFloorMat, 'jerusalemLimestone', { preserveColor: true, preserveRoughness: true, preserveMetalness: true }),
   };
+  enableFlagstoneRelief(landmarkMats.pave as THREE.MeshStandardMaterial);
   const roads: CityRoads = { ezra: [], herodian: [], spur: [], markets: [] };
   const tunnel = own(buildChizkiyahuTunnel());
   pickable.add(tunnel.group);
@@ -3840,11 +3842,33 @@ export function buildJerusalemCity(
         openStreetFrames.map((_, i) => new THREE.Color([0xfcf4e3, 0xf1e5cd, 0xf8eed9][i % 3]!)));
     }
     if (roads.markets.length) {
+      // Soft radial oil-lamp glow texture: warm golden pool centered on the hanging wick, fading cleanly to 0 at arch edges
+      const glowN = 32;
+      const glowData = new Uint8Array(glowN * glowN * 4);
+      for (let gy = 0; gy < glowN; gy++) {
+        for (let gx = 0; gx < glowN; gx++) {
+          const dx = ((gx + 0.5) / glowN - 0.5) * 2;
+          const dy = ((gy + 0.5) / glowN - 0.5) * 2;
+          const g = Math.max(0, 1 - Math.hypot(dx, dy) * 1.12) ** 2.4;
+          const o = (gy * glowN + gx) * 4;
+          glowData[o] = Math.round(255 * g);
+          glowData[o + 1] = Math.round(166 * g);
+          glowData[o + 2] = Math.round(66 * g);
+          glowData[o + 3] = 255;
+        }
+      }
+      const lampGlowTex = own(new THREE.DataTexture(glowData, glowN, glowN, THREE.RGBAFormat));
+      lampGlowTex.colorSpace = THREE.SRGBColorSpace;
+      lampGlowTex.minFilter = THREE.LinearFilter;
+      lampGlowTex.magFilter = THREE.LinearFilter;
+      lampGlowTex.needsUpdate = true;
+
       tabernaeLampMat = own(noPtLights(new THREE.MeshStandardMaterial({
         name: 'herodian-tabernae-lamp-interior',
-        color: 0xdcb47e,
-        emissive: 0xffa63f,
-        emissiveIntensity: 0.42,
+        color: 0xd8b482,
+        emissive: 0xffb255,
+        emissiveMap: lampGlowTex,
+        emissiveIntensity: 0.28,
         vertexColors: true,
         roughness: 0.92,
         metalness: 0,
@@ -3852,7 +3876,7 @@ export function buildJerusalemCity(
       })));
       makeBatch(tabernaeHighGroup, 'herodian-tabernae-lamps', own(marketBayLampInteriorGeometry()), tabernaeLampMat,
         roads.markets.map(b => b.frame),
-        roads.markets.map((_, i) => new THREE.Color([0xffe0b2, 0xffd394, 0xffe8c4][i % 3]!)));
+        roads.markets.map((_, i) => new THREE.Color([0xf5d9ae, 0xedcc9b, 0xf8e1be][i % 3]!)));
     }
     tabernaeHighGroup.visible = quality === 'high' || quality === 'ultra';
     const point = new THREE.Vector3();
@@ -5588,7 +5612,7 @@ export function buildJerusalemCity(
         const nightW = hour >= 17.2 || hour < 6.4
           ? THREE.MathUtils.clamp(hour >= 17.2 ? (hour - 17.2) / 1.4 : (6.4 - hour) / 1.2, 0, 1)
           : 0;
-        tabernaeLampMat.emissiveIntensity = 0.36 + 0.92 * nightW;
+        tabernaeLampMat.emissiveIntensity = 0.28 + 0.85 * nightW;
       }
       if (fullModernCity && modernGroup.visible) {
         fullModernCity.update(

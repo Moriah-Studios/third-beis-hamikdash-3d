@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { weldIndexedGeometry } from '../engine/indexedGeometry';
 import { terrainHeightAt } from '../engine/scene';
 import { tagSource } from '../engine/sourceTags';
+import { enableFlagstoneRelief } from '../materials/shaders';
 import { applyBoxUV, TILE_METERS, type MaterialLibrary as Materials } from '../materials/textures';
 
 /** The straight stretch of the 1-to-1 Pilgrimage Road beside the exhibit, in world metres (`PILGRIMAGE_PATH` in jerusalemCity.ts), and the outer face of its curb. */
@@ -169,10 +170,10 @@ export function buildSecondTempleArchaeology(
         : 0;
       const nearCurb = Math.max(0, 1 - Math.abs(vx - west) / 0.65);
       const lowVault = vy < deck - 0.15 ? Math.min(1, (deck - 0.15 - vy) / 1.4) : 0;
-      const ao = Math.max(0.68, 1 - 0.24 * Math.max(nearDrain, nearCurb * 0.9) - 0.20 * lowVault);
+      const ao = Math.max(0.76, 1 - 0.18 * Math.max(nearDrain, nearCurb * 0.85) - 0.14 * lowVault);
       colArr[vi * 3] = ao;
-      colArr[vi * 3 + 1] = ao * 0.99;
-      colArr[vi * 3 + 2] = ao * 0.96;
+      colArr[vi * 3 + 1] = ao * 0.992;
+      colArr[vi * 3 + 2] = ao * 0.975;
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
     geometry.rotateY(turn).translate(at[0], 0, at[1]);
@@ -182,6 +183,7 @@ export function buildSecondTempleArchaeology(
     stone.vertexColors = true;
     stone.side = THREE.FrontSide;
     stone.defines = { ...stone.defines, TB_NO_POINT_LIGHTS: '' };
+    if (name === 'courtyardPavement') enableFlagstoneRelief(stone);
     const mesh = tagSource(new THREE.Mesh(geometry, stone), sourceId);
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -265,129 +267,214 @@ export function marketBayGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * High/Ultra upper-story foreground townhouse facade seated cleanly above `marketBayGeometry()`
- * (`y >= 4.80`, zero coplanar overlaps): two true 0.48 m 3D recessed arched/linteled upper windows
- * casting real directional shadow, projecting dressed-stone sills/lintels/cornices (<= 0.06 m,
- * strictly < 1 tefach per Bava Kamma 82b), stepped parapet coping (ma'akeh, Devarim 22:8), and
- * shaded cedar roof-beam overhangs.
+ * High/Ultra upper-story foreground townhouse facade seated flush on `marketBayGeometry()`
+ * (`y = 4.53` cornice top & `y = 4.78` curb top, 0.0 mm gap, hidden underside faces omitted for 0 coplanar overlaps):
+ * two true 0.50 m 3D recessed linteled upper windows with closed horizontal reveal soffits/sills,
+ * projecting dressed-stone sills/lintels/cornices (<= 0.058 m < 1 tefach per Bava Kamma 82b),
+ * continuous 4-sided 0.90 m halachic parapet (ma'akeh, Devarim 22:8), and shaded cedar roof-beam ends.
  */
 export function marketBayUpperGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const paint = (g: THREE.BufferGeometry, r: number, gCol: number, b: number): THREE.BufferGeometry => {
-    const n = g.getAttribute('position').count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      col[i * 3] = r;
-      col[i * 3 + 1] = gCol;
-      col[i * 3 + 2] = b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    return g;
-  };
-  const block = (
-    w: number, h: number, d: number, x: number, y: number, z: number,
-    r = 1.0, g = 0.99, b = 0.96,
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const [tileU, tileV] = TILE_METERS.jerusalemLimestone;
+
+  const pushQuad = (
+    p0: readonly [number, number, number],
+    p1: readonly [number, number, number],
+    p2: readonly [number, number, number],
+    p3: readonly [number, number, number],
+    nx: number, ny: number, nz: number,
+    r: number, g: number, b: number,
   ): void => {
-    const raw = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-    const uv = applyBoxUV(raw, TILE_METERS.jerusalemLimestone);
-    raw.dispose();
-    parts.push(paint(uv, r, g, b));
+    const base = pos.length / 3;
+    const pts = [p0, p1, p2, p3] as const;
+    for (const [x, y, z] of pts) {
+      pos.push(x, y, z);
+      nor.push(nx, ny, nz);
+      if (Math.abs(ny) > 0.5) uv.push(x / tileU, z / tileV);
+      else if (Math.abs(nx) > 0.5) uv.push(z / tileU, y / tileV);
+      else uv.push(x / tileU, y / tileV);
+      col.push(r, g, b);
+    }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
 
-  // Recessed shadow plinth behind the ground-floor coping (y=4.56..4.80, z=-3.86..-0.65)
-  block(4.70, 0.24, 3.21, 0, 4.68, -2.255, 0.82, 0.80, 0.76);
-  // Rear townhouse mass behind the recessed upper window plane (z=-3.86..-1.06, y=4.80..8.05)
-  block(4.70, 3.25, 2.80, 0, 6.425, -2.46, 0.96, 0.94, 0.89);
-  // Front masonry wall pierced by two true 0.48 m recessed windows (x = ±1.12, w = 0.96, y = 5.56..7.04)
-  // Lower spandrel (y = 4.80..5.56) & upper entablature (y = 7.04..8.05)
-  block(4.70, 0.76, 0.50, 0, 5.18, -0.81, 0.98, 0.96, 0.91);
-  block(4.70, 1.01, 0.50, 0, 7.545, -0.81, 0.99, 0.97, 0.93);
-  // Left, center, and right window piers framing the deep reveals (y = 5.56..7.04, z = -1.06..-0.56)
-  block(0.75, 1.48, 0.50, -1.975, 6.30, -0.81, 0.98, 0.96, 0.92);
-  block(1.28, 1.48, 0.50, 0, 6.30, -0.81, 0.98, 0.96, 0.92);
-  block(0.75, 1.48, 0.50, 1.975, 6.30, -0.81, 0.98, 0.96, 0.92);
+  const boxFaces = (
+    x0: number, x1: number, y0: number, y1: number, z0: number, z1: number,
+    r = 1.0, g = 0.99, b = 0.96, skip = '',
+  ): void => {
+    if (!skip.includes('s')) pushQuad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0, 0, 1, r, g, b);
+    if (!skip.includes('n')) pushQuad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0, 0, -1, r, g, b);
+    if (!skip.includes('e')) pushQuad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 1, 0, 0, r, g, b);
+    if (!skip.includes('w')) pushQuad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], -1, 0, 0, r, g, b);
+    if (!skip.includes('u')) pushQuad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], 0, 1, 0, r, g, b);
+    if (!skip.includes('d')) pushQuad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], 0, -1, 0, r, g, b);
+  };
 
-  // Per-window dressed sills, lintels, recessed jamb lining, arch head, and deeply shadowed room backdrop
+  // Plinth seated flush on ground bay cornice (y = 4.53) directly behind front curb (z = -3.86..-0.62); omit hidden bottom/front/top faces.
+  boxFaces(-2.35, 2.35, 4.53, 4.78, -3.86, -0.62, 0.85, 0.83, 0.79, 'dsu');
+  // Rear townhouse mass behind recessed window plane (y = 4.78..8.05, z = -3.86..-1.06)
+  boxFaces(-2.35, 2.35, 4.78, 8.05, -3.86, -1.06, 0.96, 0.94, 0.89, 'du');
+  // Front masonry wall seated flush at y = 4.78 on both plinth & front curb, pierced by two 0.50 m recessed windows (x = ±1.12, y = 5.56..7.04)
+  boxFaces(-2.35, 2.35, 4.78, 5.56, -1.06, -0.56, 0.98, 0.96, 0.91, 'dn');
+  boxFaces(-2.35, 2.35, 7.04, 8.05, -1.06, -0.56, 0.99, 0.97, 0.93, 'un');
+  // Window piers (all 4 window interior reveal faces enclosed: piers + spandrel 'u' + entablature 'd')
+  boxFaces(-2.35, -1.60, 5.56, 7.04, -1.06, -0.56, 0.98, 0.96, 0.92, 'dun');
+  boxFaces(-0.64, 0.64, 5.56, 7.04, -1.06, -0.56, 0.98, 0.96, 0.92, 'dun');
+  boxFaces(1.60, 2.35, 5.56, 7.04, -1.06, -0.56, 0.98, 0.96, 0.92, 'dun');
+
   for (const wx of [-1.12, 1.12]) {
-    // Deep recessed dark room interior backdrop (offset 0.03 m proud of -1.06 rear wall: zero coplanar overlap)
-    block(0.92, 1.44, 0.04, wx, 6.30, -1.01, 0.14, 0.11, 0.09);
-    // Shaded window reveal jambs & soffit cheeks (recessed inside the 0.48 m pocket)
-    block(0.06, 1.44, 0.42, wx - 0.45, 6.30, -0.78, 0.68, 0.65, 0.60);
-    block(0.06, 1.44, 0.42, wx + 0.45, 6.30, -0.78, 0.68, 0.65, 0.60);
-    block(0.84, 0.08, 0.42, wx, 7.00, -0.78, 0.62, 0.59, 0.54);
-    // Projecting dressed-stone sill & lintel (0.055 m proud of -0.56 wall face -> strictly < 1 tefach!)
-    block(1.18, 0.13, 0.055, wx, 5.49, -0.532, 1.04, 1.01, 0.96);
-    block(1.22, 0.18, 0.055, wx, 7.14, -0.532, 1.03, 1.00, 0.94);
-    // Recessed arched window-head voussoir fan tucked directly beneath the lintel
-    block(0.86, 0.12, 0.12, wx, 6.86, -0.68, 0.78, 0.74, 0.68);
-    // Wooden vertical shutter mullion recessed cleanly inside the reveal
-    block(0.07, 1.36, 0.06, wx, 6.26, -0.92, 0.40, 0.27, 0.17);
+    // Deep shadowed room interior backdrop (offset 0.03 m proud of -1.06 rear wall -> 0 coplanar)
+    pushQuad([wx - 0.46, 5.58, -1.03], [wx + 0.46, 5.58, -1.03], [wx + 0.46, 7.02, -1.03], [wx - 0.46, 7.02, -1.03], 0, 0, 1, 0.14, 0.11, 0.09);
+    // Projecting dressed-stone sill & lintel (0.055 m proud -> strictly < 1 tefach)
+    boxFaces(wx - 0.59, wx + 0.59, 5.43, 5.56, -0.56, -0.505, 1.03, 1.00, 0.95, 'n');
+    boxFaces(wx - 0.61, wx + 0.61, 7.04, 7.22, -0.56, -0.505, 1.02, 0.99, 0.94, 'n');
+    // Recessed arch-head shadow strip tucked cleanly under the window soffit
+    boxFaces(wx - 0.45, wx + 0.45, 6.90, 7.04, -0.78, -0.60, 0.80, 0.77, 0.72, 'unew');
+    // Recessed wooden vertical shutter mullion
+    boxFaces(wx - 0.035, wx + 0.035, 5.58, 7.02, -0.95, -0.89, 0.40, 0.27, 0.17, 'dun');
   }
 
-  // Dressed-stone upper cornice (0.058 m projection, < 1 tefach) & stepped parapet coping (ma'akeh)
-  block(4.74, 0.20, 3.36, 0, 8.15, -2.18, 1.03, 1.00, 0.95);
-  // Stepped parapet front wall & coping cap (y = 8.25..9.15)
-  block(4.70, 0.78, 0.34, 0, 8.64, -0.74, 0.96, 0.94, 0.89);
-  block(4.72, 0.13, 0.40, 0, 9.095, -0.74, 1.02, 0.99, 0.94);
-  // Side parapet returns
-  for (const s of [-1, 1]) {
-    block(0.32, 0.78, 2.96, s * 2.19, 8.64, -2.39, 0.93, 0.91, 0.86);
-  }
-  // Shaded cedar roof-beam ends tucked right under the upper cornice (0.055 m projection)
-  for (const bx of [-1.72, -0.86, 0, 0.86, 1.72]) {
-    block(0.16, 0.14, 0.20, bx, 7.96, -0.59, 0.42, 0.26, 0.16);
+  // Projecting upper cornice (0.058 m projection, < 1 tefach; top at y = 8.25 forms roof deck; close projecting underside soffit!)
+  boxFaces(-2.37, 2.37, 8.05, 8.25, -3.86, -0.502, 1.02, 0.99, 0.94, 'd');
+  pushQuad([-2.37, 8.05, -0.56], [2.37, 8.05, -0.56], [2.37, 8.05, -0.502], [-2.37, 8.05, -0.502], 0, -1, 0, 0.80, 0.77, 0.72);
+  // Continuous 4-sided 0.90 m halachic roof parapet (ma'akeh, Devarim 22:8: y = 8.25..9.15 on all 4 sides)
+  boxFaces(-2.35, 2.35, 8.25, 9.15, -0.88, -0.56, 0.96, 0.94, 0.89, 'd');
+  boxFaces(-2.35, 2.35, 8.25, 9.15, -3.86, -3.54, 0.95, 0.93, 0.88, 'd');
+  boxFaces(-2.35, -2.03, 8.25, 9.15, -3.54, -0.88, 0.93, 0.91, 0.86, 'dns');
+  boxFaces(2.03, 2.35, 8.25, 9.15, -3.54, -0.88, 0.93, 0.91, 0.86, 'dns');
+
+  // Shaded cedar roof-beam ends tucked under the upper cornice (0.055 m projection)
+  for (const bx of [-1.68, -0.84, 0, 0.84, 1.68]) {
+    boxFaces(bx - 0.08, bx + 0.08, 7.90, 8.05, -0.56, -0.505, 0.42, 0.26, 0.16, 'nu');
   }
 
-  const merged = mergeGeometries(parts, false)!;
-  for (const g of parts) g.dispose();
-  return weldIndexedGeometry(merged);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pos), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(nor), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(uv), 2));
+  g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(col), 3));
+  g.setIndex(new THREE.BufferAttribute(Uint16Array.from(idx), 1));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
 }
 
 /**
- * High/Ultra warm oil-lamp-lit recessed interior depth for `herodian-tabernae` merchant archways.
- * Strictly recessed inside the open barrel vault (`z = -3.44`, 0.16 m clear of the `-3.60` back wall
- * and clear of both piers — zero coplanar overlaps, zero pagan/human iconography).
+ * High/Ultra warm oil-lamp-lit recessed interior depth for `herodian-tabernae` merchant archways:
+ *  - Arched plaster back panel strictly inscribed inside the 8-segment R=1.66 m barrel vault
+ *    (R=1.54 m < 1.628 m chord radius, z=-3.50 -> 0.0 mm vault penetration, 0 coplanar overlaps)
+ *    with radial vertex colors + radial UVs mapped to the soft oil-lamp emissive falloff texture.
+ *  - Low vertical pier side bounce strips strictly below the y=2.14 springline (0.0 mm penetration).
+ *  - Slender bronze suspension rod reaching cleanly from the vault crown (y=3.80) down to the
+ *    hanging Judean oil-lamp bowl & subtle amber wick flame (0.0 mm floating gap, zero iconography).
  */
 export function marketBayLampInteriorGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const addPainted = (raw: THREE.BufferGeometry, colorFn: (x: number, y: number, z: number) => readonly [number, number, number]): void => {
-    const pos = raw.getAttribute('position');
-    const col = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const [r, g, b] = colorFn(pos.getX(i), pos.getY(i), pos.getZ(i));
-      col[i * 3] = r;
-      col[i * 3 + 1] = g;
-      col[i * 3 + 2] = b;
+
+  // 1. Shaped arched alcove back wall (z = -3.50) with 2 radial rings for smooth quadratic oil-lamp falloff
+  {
+    const zBack = -3.50;
+    const cx = 0;
+    const cy = 2.25;
+    const rad = 1.54;
+    const segs = 8;
+    const perim: Array<readonly [number, number]> = [[-rad, 0.08], [rad, 0.08]];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i * Math.PI) / segs;
+      perim.push([rad * Math.cos(a), 2.14 + rad * Math.sin(a)]);
+    }
+    const nPerim = perim.length;
+    const pos: number[] = [cx, cy, zBack];
+    const nor: number[] = [0, 0, 1];
+    const uv: number[] = [0.5, 0.5];
+    const col: number[] = [0.82, 0.58, 0.32];
+    // Inner ring (52% toward perimeter)
+    for (const [px, py] of perim) {
+      const ix = cx + (px - cx) * 0.52;
+      const iy = cy + (py - cy) * 0.52;
+      const dx = (ix - cx) / rad;
+      const dy = (iy - cy) / 2.2;
+      pos.push(ix, iy, zBack);
+      nor.push(0, 0, 1);
+      uv.push(0.5 + dx * 0.44, 0.5 + dy * 0.44);
+      col.push(0.46, 0.32, 0.18);
+    }
+    // Outer perimeter ring (UV radius >= 0.49 -> 0.0 emissive at edges for natural shadow framing)
+    for (const [px, py] of perim) {
+      const dx = (px - cx) / rad;
+      const dy = (py - cy) / 2.2;
+      const len = Math.hypot(dx, dy) || 1;
+      pos.push(px, py, zBack);
+      nor.push(0, 0, 1);
+      uv.push(0.5 + (dx / len) * 0.49, 0.5 + (dy / len) * 0.49);
+      col.push(0.18, 0.13, 0.08);
+    }
+    const idx: number[] = [];
+    for (let i = 0; i < nPerim; i++) {
+      const j = (i + 1) % nPerim;
+      const iIn = 1 + i, jIn = 1 + j;
+      const iOut = 1 + nPerim + i, jOut = 1 + nPerim + j;
+      idx.push(0, iIn, jIn);
+      idx.push(iIn, iOut, jOut, iIn, jOut, jIn);
+    }
+    const backGeo = new THREE.BufferGeometry();
+    backGeo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pos), 3));
+    backGeo.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(nor), 3));
+    backGeo.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(uv), 2));
+    backGeo.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(col), 3));
+    backGeo.setIndex(new THREE.BufferAttribute(Uint16Array.from(idx), 1));
+    parts.push(backGeo);
+  }
+
+  // 2. Low vertical pier warm bounce strips strictly below the y = 2.14 arch springline (0 mm vault penetration)
+  for (const side of [-1, 1] as const) {
+    const x = side * 1.54;
+    const nx = -side;
+    const zRear = -3.44, zFront = -1.75;
+    const yBot = 0.10, yTop = 2.04;
+    const g = new THREE.BufferGeometry();
+    const verts = side > 0
+      ? [x, yBot, zFront, x, yBot, zRear, x, yTop, zRear, x, yTop, zFront]
+      : [x, yBot, zRear, x, yBot, zFront, x, yTop, zFront, x, yTop, zRear];
+    const uvs = side > 0
+      ? [0.02, 0.02, 0.14, 0.14, 0.28, 0.34, 0.02, 0.06]
+      : [0.14, 0.14, 0.02, 0.02, 0.02, 0.06, 0.28, 0.34];
+    const cols = side > 0
+      ? [0.16, 0.12, 0.08, 0.32, 0.22, 0.12, 0.42, 0.28, 0.14, 0.20, 0.14, 0.09]
+      : [0.32, 0.22, 0.12, 0.16, 0.12, 0.08, 0.20, 0.14, 0.09, 0.42, 0.28, 0.14];
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(verts), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from([nx, 0, 0, nx, 0, 0, nx, 0, 0, nx, 0, 0]), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(uvs), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(cols), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    parts.push(g);
+  }
+
+  const paintSolid = (raw: THREE.BufferGeometry, rgb: readonly [number, number, number], uvPt: readonly [number, number]): void => {
+    const n = raw.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    const uvArr = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = rgb[0];
+      col[i * 3 + 1] = rgb[1];
+      col[i * 3 + 2] = rgb[2];
+      uvArr[i * 2] = uvPt[0];
+      uvArr[i * 2 + 1] = uvPt[1];
     }
     raw.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    raw.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
     parts.push(raw);
   };
 
-  // Warm oil-lamp-washed plaster alcove wall inside the back of the vaulted bay (4x4 subdivided for smooth radial lamp falloff)
-  const back = new THREE.PlaneGeometry(3.04, 2.95, 4, 4).translate(0, 2.15, -3.44);
-  addPainted(back, (x, y) => {
-    const d = Math.hypot(x * 0.72, (y - 2.35) * 0.85);
-    const glow = Math.max(0.18, 1.0 - d * 0.42);
-    return [1.0 * glow, 0.72 * glow, 0.36 * glow];
-  });
-
-  // Recessed side interior warm bounce strips (facing inward inside the vault, clear of ±1.66 piers)
-  for (const side of [-1, 1] as const) {
-    const cheek = new THREE.PlaneGeometry(1.85, 2.25, 2, 2)
-      .rotateY(side > 0 ? -Math.PI / 2 : Math.PI / 2)
-      .translate(side * 1.54, 1.95, -2.45);
-    addPainted(cheek, (_x, y, z) => {
-      const d = Math.hypot((z + 2.75) * 0.55, (y - 2.25) * 0.65);
-      const glow = Math.max(0.14, 0.78 - d * 0.38);
-      return [0.95 * glow, 0.66 * glow, 0.32 * glow];
-    });
-  }
-
-  // Small suspended Judean clay/bronze oil-lamp dish hanging under the vault crown (y = 3.12, z = -2.25)
-  const lampBowl = new THREE.CylinderGeometry(0.16, 0.08, 0.09, 8).translate(0, 3.08, -2.25);
-  addPainted(lampBowl, () => [1.0, 0.78, 0.42]);
-  const flameDot = new THREE.SphereGeometry(0.065, 6, 4).translate(0, 3.18, -2.25);
-  addPainted(flameDot, () => [1.45, 1.05, 0.48]);
+  // 3. Slender bronze suspension rod anchored directly into the vault crown (y = 3.80 -> 3.08, 0 mm floating gap)
+  paintSolid(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 5, 1, true).translate(0, 3.44, -2.25), [0.24, 0.19, 0.13], [0.02, 0.02]);
+  // 4. Hanging Judean clay/bronze oil-lamp dish & subtle warm wick flame
+  paintSolid(new THREE.CylinderGeometry(0.14, 0.07, 0.08, 6).translate(0, 3.08, -2.25), [0.46, 0.33, 0.18], [0.34, 0.34]);
+  paintSolid(new THREE.SphereGeometry(0.048, 5, 3).translate(0, 3.16, -2.25), [1.25, 0.86, 0.38], [0.5, 0.5]);
 
   const merged = mergeGeometries(parts, false)!;
   for (const g of parts) g.dispose();

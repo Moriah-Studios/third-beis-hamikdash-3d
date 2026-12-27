@@ -1122,20 +1122,22 @@ function createFacadeTextures(): {
       let rough = 0.86 + (hash2d(blockId * 3.1, courseIdx * 5.7) - 0.5) * 0.06;
 
       // Dressed limestone ashlar course bevels & mortar joints
+      // Note: DataTexture uses flipY = false and JMCH wall V increases UPWARD,
+      // so fy = 0 is the floor/bottom of each 128-px story and fy = 127 is the ceiling/top!
       if (isMortar) {
         r -= 24;
         g -= 23;
         b -= 21;
         rough = 0.95;
-        if (cy === 0) ny = -0.35;
+        if (cy === 0) ny = 0.32;
         if (bx === 0) nx = -0.28;
       } else {
-        if (cy === 1) ny += 0.24;
-        else if (cy === courseH - 1) ny -= 0.20;
+        if (cy === 1) ny -= 0.22;
+        else if (cy === courseH - 1) ny += 0.24;
         if (bx === 1) nx += 0.18;
         else if (bx === blockW - 1) nx -= 0.18;
       }
-      // Floor-band stringcourse shadow reveal
+      // Floor-band stringcourse shadow reveal (recessed band at fy ∈ [0..6]: top lip fy=0 sunlit +Y, upper overhang fy=6 shadowed -Y)
       if (fy < 7) {
         r -= 16;
         g -= 16;
@@ -1159,9 +1161,9 @@ function createFacadeTextures(): {
 
       if (inGlass && !isMullion) {
         const winSeed = hash2d(bayIdx * 13.7 + 3.1, floorIdx * 29.3 + 7.7);
-        const grad = (fy - 31) / 62; // 0 = top of pane (under lintel), 1 = bottom of pane (above sill)
-        // Subtle Mediterranean sky reflection in upper pane transitioning to warm shaded interior room depth below
-        const lintelShade = fy < 37 ? 0.56 + 0.44 * ((fy - 31) / 6) : 1.0;
+        const grad = (93 - fy) / 62; // 0 = top of pane (under lintel, fy=93), 1 = bottom of pane (above sill, fy=31)
+        // Subtle Mediterranean sky reflection in upper pane (high fy) transitioning to warm shaded interior room depth below (low fy)
+        const lintelShade = fy > 87 ? 0.56 + 0.44 * ((93 - fy) / 6) : 1.0;
         const jambShade = (fx < 36 || fx > 92) ? 0.74 : 1.0;
         const skyShare = Math.max(0, 1.0 - grad * 1.35);
         const warmInterior = Math.max(0, grad - 0.35) * (0.55 + winSeed * 0.45);
@@ -1193,12 +1195,12 @@ function createFacadeTextures(): {
         g = 80;
         b = 72;
         nx = Math.abs(fx - 64) <= 2 ? (fx - 64) * 0.16 : 0;
-        ny = Math.abs(fy - 62) <= 1 ? (62 - fy) * 0.22 : 0;
+        ny = Math.abs(fy - 62) <= 1 ? (fy - 62) * 0.22 : 0;
         rough = 0.76;
       } else if (inRecess) {
-        // Deep shadowed limestone reveal cheeks & lintel soffit inside the recessed opening
-        const isTopSoffit = fy < 31;
-        const isBottomSillInner = fy > 93;
+        // Deep shadowed limestone reveal cheeks, top lintel soffit (high fy), and sunlit inner sill (low fy)
+        const isTopSoffit = fy > 93;
+        const isBottomSillInner = fy < 31;
         const isLeftJamb = fx < 32;
         const isRightJamb = fx > 96;
         const shade = isTopSoffit ? -56 : isBottomSillInner ? 16 : -36;
@@ -1211,15 +1213,15 @@ function createFacadeTextures(): {
         else if (isRightJamb) nx = -0.58;
         rough = 0.92;
       } else if (inFrame) {
-        // Projecting dressed-stone window sill & lintel bevel frame
-        const isSill = fy > 96;
-        const isLintel = fy < 27;
+        // Projecting dressed-stone window sill (BOTTOM, fy < 27) & lintel (TOP, fy > 96) bevel frame
+        const isSill = fy < 27;
+        const isLintel = fy > 96;
         const boost = isSill ? 22 : isLintel ? 10 : -8;
         r += boost;
         g += boost;
         b += boost * 0.96;
-        if (isSill) ny = fy < 100 ? 0.62 : -0.45;
-        else if (isLintel) ny = fy < 24 ? 0.48 : -0.54;
+        if (isSill) ny = fy >= 24 ? 0.62 : -0.45;
+        else if (isLintel) ny = fy >= 100 ? 0.48 : -0.54;
         else if (fx < 28) nx = -0.42;
         else if (fx > 100) nx = 0.42;
         rough = 0.84;

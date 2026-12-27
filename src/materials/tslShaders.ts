@@ -1541,9 +1541,9 @@ export class HouseSunNode extends DirectionalLightNode {
     if (!isIndoor) {
       const sunUnit = normalize(toSun);
       const dayGate = smoothstep(CANYON_LIGHT.dayMin, CANYON_LIGHT.dayMax, strength);
-      const shadowSide = smoothstep(0.25, -0.35, dot(normalWorld, sunUnit));
+      const shadowSide = float(1.0).sub(smoothstep(-0.35, 0.25, dot(normalWorld, sunUnit)));
       const skyUp = clamp(normalWorld.y.mul(0.65).add(0.35), 0.0, 1.0);
-      const soffitDown = smoothstep(-0.05, -0.78, normalWorld.y);
+      const soffitDown = float(1.0).sub(smoothstep(-0.78, -0.05, normalWorld.y));
       light.irradiance.addAssign(vec3(...CANYON_LIGHT.skyTint).mul(shadowSide.mul(skyUp).mul(strength).mul(dayGate).mul(CANYON_LIGHT.skyShare)));
       light.irradiance.addAssign(vec3(...CANYON_LIGHT.soffitTint).mul(soffitDown.mul(strength).mul(dayGate).mul(CANYON_LIGHT.soffitShare)));
     }
@@ -2218,29 +2218,30 @@ export function createTslSceneBridge(options: {
     const receivesRain = !isGold && !indoor && src.name !== 'lebanonCedar';
     const microTex = isGold ? beatenGoldTex : stoneMicroTex;
     const microScale = isGold ? 3.2 : 4.2;
-    const useFlagstone = !isGold && !indoor && Boolean(stones) && Boolean(src.normalMap) && Boolean(src.roughnessMap);
+    const useFlagstone = Boolean(src.userData?.tbFlagstoneRelief)
+      && !isGold && !indoor && Boolean(stones) && Boolean(src.normalMap) && Boolean(src.roughnessMap);
     const evalFlagstone = () => {
       const fDist = length(positionWorld.sub(cameraPosition));
       const fUp = smoothstep(0.86, 0.97, normalWorldGeometry.y);
       const fFade = float(1.0).sub(smoothstep(FLAGSTONE_RELIEF.fadeNear, FLAGSTONE_RELIEF.fadeFar, fDist)).mul(fUp).mul(highDetailNode);
-      const fRow = floor(positionWorld.z.div(FLAGSTONE_RELIEF.slab[1]));
-      const fU = vec2(
-        positionWorld.x.add(mod(fRow, float(2.0)).mul(FLAGSTONE_RELIEF.slab[0] * 0.5)).div(FLAGSTONE_RELIEF.slab[0]),
-        positionWorld.z.div(FLAGSTONE_RELIEF.slab[1]),
-      );
+      const fUv = stoneAt ?? uv();
+      const [fCols, fRows, fEven, fOdd] = FLAGSTONE_RELIEF.lattice;
+      const fSlab = vec2(FLAGSTONE_RELIEF.tileMeters / fCols, FLAGSTONE_RELIEF.tileMeters / fRows);
+      const fRow = floor(fUv.y.mul(fRows));
+      const fJointOff = select(mod(fRow, float(2.0)).lessThan(0.5), float(fEven), float(fOdd));
+      const fU = vec2(fUv.x.sub(fJointOff).mul(fCols), fUv.y.mul(fRows));
       const fCell = floor(fU);
       const fFrac = fract(fU);
-      const fEdge = min(fFrac, vec2(1.0).sub(fFrac)).mul(vec2(FLAGSTONE_RELIEF.slab[0], FLAGSTONE_RELIEF.slab[1]));
+      const fEdge = min(fFrac, vec2(1.0).sub(fFrac)).mul(fSlab);
       const fMinEdge = min(fEdge.x, fEdge.y);
-      const fJoint = float(1.0).sub(smoothstep(0.014, 0.048, fMinEdge));
-      const fWearC = smoothstep(0.07, 0.32, fMinEdge);
+      const fJoint = float(1.0).sub(smoothstep(0.016, 0.056, fMinEdge));
+      const fWearC = smoothstep(0.08, 0.34, fMinEdge);
       const fHash = fract(sin(dot(fCell, vec2(127.1, 311.7))).mul(43758.5453));
-      const fSlab = vec2(FLAGSTONE_RELIEF.slab[0], FLAGSTONE_RELIEF.slab[1]);
-      const fBev = smoothstep(0.09, 0.015, fFrac.mul(fSlab))
-        .sub(smoothstep(0.09, 0.015, vec2(1.0).sub(fFrac).mul(fSlab)))
+      const fBev = smoothstep(0.015, 0.09, fFrac.mul(fSlab))
+        .sub(smoothstep(0.015, 0.09, vec2(1.0).sub(fFrac).mul(fSlab)))
         .mul(float(1.0).sub(fJoint));
-      const fCrown = fFrac.sub(0.5).mul(0.35).add(fBev);
-      return { fFade, fJoint, fWearC, fHash, fCrown };
+      const fCrown = fFrac.sub(0.5).mul(0.32).add(fBev);
+      return { fUp, fFade, fJoint, fWearC, fHash, fCrown };
     };
 
     mat.colorNode = Fn(() => {
@@ -2351,13 +2352,17 @@ export function createTslSceneBridge(options: {
         const graze = float(1).sub(abs(dot(normalWorldGeometry, normalize(positionWorld.sub(cameraPosition)))));
         dryR = mix(dryR, min(dryR, max(dryR.mul(DRY_POLISH.share), DRY_POLISH.floor)), graze.mul(graze).mul(polish));
       }
+      if (useFlagstone) {
+        const fl = evalFlagstone();
+        dryR = mix(dryR, max(dryR, float(FLAGSTONE_RELIEF.dryFloor)), fl.fUp);
+      }
       const rBreakupRaw = mix(dryR, min(dryR, float(0.14)), wet);
       let rBreakup = rBreakupRaw;
       if (useFlagstone) {
         const fl = evalFlagstone();
-        const dryGate = step(float(0.36), rBreakupRaw).mul(float(1.0).sub(step(float(0.97), rBreakupRaw)));
+        const dryGate = step(float(0.24), rBreakupRaw).mul(float(1.0).sub(step(float(0.97), rBreakupRaw)));
         const centerR = mix(float(FLAGSTONE_RELIEF.centerRough[0]), float(FLAGSTONE_RELIEF.centerRough[1]), fl.fHash);
-        const targetR = mix(mix(rBreakupRaw, centerR, fl.fWearC.mul(0.72)), float(FLAGSTONE_RELIEF.mortarRough), fl.fJoint);
+        const targetR = max(mix(mix(rBreakupRaw, centerR, fl.fWearC.mul(0.72)), float(FLAGSTONE_RELIEF.mortarRough), fl.fJoint), float(FLAGSTONE_RELIEF.dryFloor));
         rBreakup = mix(rBreakupRaw, targetR, fl.fFade.mul(dryGate));
       }
       if (hMetrics && hColMod && hRel) {
@@ -2409,8 +2414,7 @@ export function createTslSceneBridge(options: {
         }
         if (useFlagstone) {
           const fl = evalFlagstone();
-          const fViewSlope = cameraViewMatrix.mul(vec4(fl.fCrown.x, float(0), fl.fCrown.y, float(0))).xyz;
-          n = normalize(n.add(fViewSlope.mul(fl.fFade.mul(FLAGSTONE_RELIEF.bevel))));
+          n = normalize(n.add(tView.mul(fl.fCrown.x).add(bView.mul(fl.fCrown.y)).mul(fl.fFade.mul(detOk).mul(FLAGSTONE_RELIEF.bevel))));
         }
         return receivesRain ? rippleNormal(n) : n;
       })();
@@ -3261,7 +3265,7 @@ export function createTslSceneBridge(options: {
         const ends = smoothstep(0, 0.045, hh).mul(float(1).sub(smoothstep(0.50, 1, hh)));
         const s = vec3(off.x, qq.y.sub(time.mul(rise)), off.y).mul(vec3(1, 0.82, 1)).mul(6.2).mul(billow);
         const n = sampleNoise3(s);
-        return saturate(float(1).sub(r).mul(mix(1.7, 1.15, hh)).add(n.sub(0.5).mul(mix(1.5, 2.3, hh)))).mul(ends).mul(smoothstep(1.35, 0.9, r)).mul(mix(1.0, 0.62, hh));
+        return saturate(float(1).sub(r).mul(mix(1.7, 1.15, hh)).add(n.sub(0.5).mul(mix(1.5, 2.3, hh)))).mul(ends).mul(float(1.0).sub(smoothstep(0.9, 1.35, r))).mul(mix(1.0, 0.62, hh));
       };
       Loop(20, ({ i }) => {
         const p = eye.add(ray.mul(t0.add(float(i).add(jitter).mul(stride))));
@@ -3292,7 +3296,7 @@ export function createTslSceneBridge(options: {
           const ends = smoothstep(0, 0.16, h).mul(float(1).sub(smoothstep(0.88, 1, h)));
           const s = vec3(off.x, q.y.sub(time.mul(rise)).mul(0.42), off.y).mul(6.4).mul(billow);
           const n = sampleNoise3(s);
-          const dens = saturate(float(1).sub(r.mul(1.05)).mul(0.95).add(n.sub(0.5).mul(1.6))).mul(ends).mul(smoothstep(1.35, 0.95, r));
+          const dens = saturate(float(1).sub(r.mul(1.05)).mul(0.95).add(n.sub(0.5).mul(1.6))).mul(ends).mul(float(1.0).sub(smoothstep(0.95, 1.35, r)));
           const sig = dens.mul(sigma);
           const tr = exp(max(sig, float(1e-4)).mul(stride).negate());
           const cover = trans.mul(float(1).sub(tr));

@@ -318,7 +318,7 @@ function createContactShade(
         .mul(shade).mul(float(1).sub(farFade)));
       // Direct-sun relief attenuation keeps sunlit Jerusalem limestone bright while retaining crevice depth.
       const sunFacing = smoothstep(float(0.10), float(0.55), dot(normal, sunView));
-      const sunRelief = float(1.0).sub(daylight.mul(0.38).mul(sunFacing));
+      const sunRelief = float(1.0).sub(daylight.mul(CONTACT_REACH.sunRelief).mul(sunFacing));
       shade.assign(mix(float(1.0), shade, sunRelief));
 
       // 8-step IGN-jittered view-space contact shadow raymarch with normal-offset, N·L gate, border fade & daylight gate.

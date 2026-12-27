@@ -321,7 +321,7 @@ export const ROOM_PROBE_SHARPEST = 0.6;
  * Mount of Olives the shade that shows is the broad one, in colonnades and at the feet of walls. So the reach grows
  * with the distance, and with it the shade still covers a few pixels there. Both back ends use these numbers.
  */
-export const CONTACT_REACH = { near: 1.3, perMetre: 0.03, far: 5, strength: 2.05, fadeInside: 135, fadeOutside: 340 } as const;
+export const CONTACT_REACH = { near: 1.3, perMetre: 0.03, far: 5, strength: 2.05, fadeInside: 135, fadeOutside: 340, sunRelief: 0.32 } as const;
 
 /**
  * How the lamps, the fill lights of the rooms and the light that sunlit stone throws back act on a surface. The GLSL
@@ -363,19 +363,38 @@ export const CANYON_LIGHT = {
 } as const;
 
 /**
- * Procedural worn-stone flagstone relief for outdoor limestone/marble paving (Pilgrimage Road, Kotel Plaza,
- * Har HaBayis, Azarah): foot-burnished flagstone centers (`roughness 0.58–0.68`, restrained matte-stone sheen)
- * contrasted against dusty recessed mortar joints (`roughness 0.94`, deep seam AO, subtle bevel normals).
+ * Procedural worn-stone flagstone relief for outdoor limestone paving (Pilgrimage Road, Kotel Plaza,
+ * Har HaBayis, Azarah): aligned 1-to-1 with `STONE_LATTICES.slabs` (`TILE_METERS.courtyardPavement = 5.6 m` ->
+ * 2.8 x 1.4 m slabs), foot-burnished flagstone centers (`roughness 0.58–0.68`, dry floor >= 0.55) contrasted
+ * against dusty recessed mortar joints (`roughness 0.94`, deep seam AO, subtle bevel normals).
  */
 export const FLAGSTONE_RELIEF = {
-  slab: [1.36, 0.88] as readonly [number, number],
+  lattice: [2, 4, 0.1245, 0.2975] as readonly [number, number, number, number],
+  tileMeters: 5.6,
   centerRough: [0.58, 0.68] as readonly [number, number],
+  dryFloor: 0.55,
   mortarRough: 0.94,
   jointAo: 0.76,
   bevel: 0.068,
   fadeNear: 26,
   fadeFar: 92,
 } as const;
+
+/**
+ * Opt a paving material into worn-stone flagstone relief (`high`/`ultra` gated via `SHARED_DETAIL_MAPS.highDetail`,
+ * identical in WebGL2 GLSL and WebGPU TSL). Non-paving materials (cedar, wall ashlar, gold) must never call this.
+ */
+export function enableFlagstoneRelief<T extends THREE.MeshStandardMaterial>(mat: T): T {
+  if (mat.userData.tbFlagstoneRelief) return mat;
+  mat.userData.tbFlagstoneRelief = true;
+  mat.defines = { ...mat.defines, TB_FLAGSTONE_RELIEF: '' };
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = function (shader, renderer) {
+    prev.call(this, shader, renderer);
+    shader.uniforms.uTbHighDetail = SHARED_DETAIL_MAPS.highDetail;
+  };
+  return mat;
+}
 
 /** Shared Nano Banana PBR detail & VFX textures, populated in-place once `loadPhotorealisticTextures()` decodes them. */
 export const SHARED_DETAIL_MAPS: {
@@ -897,7 +916,7 @@ vec3 tbEvalFireLights(vec3 worldPos, vec3 worldN, vec3 viewDirW, vec3 albedo, fl
     float d = sqrt(max(d2, 0.04));
     vec3 L = toL / d;
     float atten = 1.0 / (1.0 + d2 * 0.028);
-    atten *= smoothstep(46.0, 8.0, d);
+    atten *= 1.0 - smoothstep(8.0, 46.0, d);
     // Soft firelight wrap so rough whitewashed stones and robes glow naturally around pyres.
     float ndl = max(0.0, (dot(worldN, L) + 0.25) / 1.25);
     vec3 H = normalize(L + viewDirW);

@@ -23,7 +23,7 @@ import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   ACES_LOOK_GLSL, ACES_SHOULDER, AERIAL_LIGHT, AGX_LOOK_GLSL, CANYON_LIGHT, CLOUD_LAYER, CONTACT_REACH, FLAGSTONE_RELIEF, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
-  createSunbeamGeometry, createVolumetricSunbeamMaterial, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
+  createSunbeamGeometry, createVolumetricSunbeamMaterial, enableFlagstoneRelief, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { disposeSharedDetailMaps } from '../materials/photoTextures';
@@ -272,7 +272,7 @@ patchChunk('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance
     irradiance += ${glslVec3(SUN_BOUNCE.color)} * ( tbBounceAmt * tbSunScale * ${SUN_BOUNCE.share.toFixed(3)} );
     #ifndef TB_INDOOR_SURFACE
       float tbDayGate=smoothstep(${CANYON_LIGHT.dayMin.toFixed(2)},${CANYON_LIGHT.dayMax.toFixed(2)},tbSunScale);
-      irradiance+=${glslVec3(CANYON_LIGHT.skyTint)}*(smoothstep(.25,-.35,dot(tbBounceW,tbSunDirW))*clamp(tbBounceW.y*.65+.35,0.,1.)*tbSunScale*tbDayGate*${CANYON_LIGHT.skyShare.toFixed(3)})+${glslVec3(CANYON_LIGHT.soffitTint)}*(smoothstep(-.05,-.78,tbBounceW.y)*tbSunScale*tbDayGate*${CANYON_LIGHT.soffitShare.toFixed(3)});
+      irradiance+=${glslVec3(CANYON_LIGHT.skyTint)}*((1.-smoothstep(-.35,.25,dot(tbBounceW,tbSunDirW)))*clamp(tbBounceW.y*.65+.35,0.,1.)*tbSunScale*tbDayGate*${CANYON_LIGHT.skyShare.toFixed(3)})+${glslVec3(CANYON_LIGHT.soffitTint)}*((1.-smoothstep(-.78,-.05,tbBounceW.y))*tbSunScale*tbDayGate*${CANYON_LIGHT.soffitShare.toFixed(3)});
     #endif
   #endif`);
 patchChunk(
@@ -406,6 +406,9 @@ patchChunk('color_fragment', /$/, `
  * follow the texture coordinates but do not fit into a tile, so they do not repeat with it.
  */
 patchChunk('normalmap_pars_fragment', 'uniform vec2 normalScale;', `uniform vec2 normalScale;
+  #ifdef TB_FLAGSTONE_RELIEF
+    uniform float uTbHighDetail;
+  #endif
   vec2 tbSheet( const in vec2 uv ) {
     float a = dot( uv, vec2( 9.1, 4.3 ) );
     float b = dot( uv, vec2( - 6.7, 15.9 ) ) + 1.3 * sin( a * 0.7 + 2.0 );
@@ -421,20 +424,30 @@ patchChunk('normal_fragment_maps', 'mapN.xy *= normalScale;', `mapN.xy *= normal
 // the normal map alone so a smooth face keeps its original specular highlight.
 // Also apply procedural worn-stone flagstone specular/bevel/seam-AO relief on outdoor flat limestone/marble paving.
 patchChunk('lights_physical_fragment', 'material.roughness = max( roughnessFactor, 0.045 );', `
-  #if defined(USE_NORMALMAP)&&defined(USE_ROUGHNESSMAP)&&!defined(TB_INDOOR_SURFACE)
+  #if defined(TB_FLAGSTONE_RELIEF)&&defined(USE_NORMALMAP)&&defined(USE_ROUGHNESSMAP)&&!defined(TB_INDOOR_SURFACE)
     vec3 tbFN=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz);
-    float tbFF=(1.-smoothstep(${FLAGSTONE_RELIEF.fadeNear.toFixed(1)},${FLAGSTONE_RELIEF.fadeFar.toFixed(1)},length(vViewPosition)))*smoothstep(.86,.97,tbFN.y)*(1.-step(.22,metalnessFactor))*step(.36,roughnessFactor)*(1.-step(.97,roughnessFactor));
+    float tbFUp=smoothstep(.86,.97,tbFN.y),tbFDry=tbFUp*(1.-step(.22,metalnessFactor))*step(.24,roughnessFactor);
+    if(tbFDry>.01)roughnessFactor=mix(roughnessFactor,max(roughnessFactor,${FLAGSTONE_RELIEF.dryFloor.toFixed(2)}),tbFDry);
+    vec3 tbFDpx=dFdx(-vViewPosition),tbFDpy=dFdy(-vViewPosition);
+    vec2 tbFDux=dFdx(vNormalMapUv),tbFDuy=dFdy(vNormalMapUv);
+    float tbFF=uTbHighDetail*(1.-smoothstep(${FLAGSTONE_RELIEF.fadeNear.toFixed(1)},${FLAGSTONE_RELIEF.fadeFar.toFixed(1)},length(vViewPosition)))*tbFDry*(1.-step(.97,roughnessFactor));
     if(tbFF>.01){
-      vec3 tbFlagW=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
-      vec2 tbS=vec2(${FLAGSTONE_RELIEF.slab[0].toFixed(2)},${FLAGSTONE_RELIEF.slab[1].toFixed(2)});
-      vec2 tbU=vec2((tbFlagW.x+mod(floor(tbFlagW.z/tbS.y),2.)*tbS.x*.5)/tbS.x,tbFlagW.z/tbS.y);
-      vec2 tbF=fract(tbU),tbE=min(tbF,1.-tbF)*tbS;
-      float tbM=min(tbE.x,tbE.y),tbJ=1.-smoothstep(.014,.048,tbM),tbH=fract(sin(dot(floor(tbU),vec2(127.1,311.7)))*43758.5453);
-      roughnessFactor=mix(roughnessFactor,mix(mix(roughnessFactor,mix(${FLAGSTONE_RELIEF.centerRough[0].toFixed(2)},${FLAGSTONE_RELIEF.centerRough[1].toFixed(2)},tbH),smoothstep(.07,.32,tbM)*.72),${FLAGSTONE_RELIEF.mortarRough.toFixed(2)},tbJ),tbFF);
+      vec4 tbFL=vec4(${FLAGSTONE_RELIEF.lattice.map(n => n.toString()).join(',')});
+      vec2 tbFS=vec2(${FLAGSTONE_RELIEF.tileMeters.toFixed(1)})/tbFL.xy;
+      float tbFR=floor(vNormalMapUv.y*tbFL.y);
+      vec2 tbFU=vec2((vNormalMapUv.x-(mod(tbFR,2.)<.5?tbFL.z:tbFL.w))*tbFL.x,vNormalMapUv.y*tbFL.y);
+      vec2 tbF=fract(tbFU),tbE=min(tbF,1.-tbF)*tbFS;
+      float tbM=min(tbE.x,tbE.y),tbJ=1.-smoothstep(.016,.056,tbM),tbH=fract(sin(dot(floor(tbFU),vec2(127.1,311.7)))*43758.5453);
+      float tbTR=mix(mix(roughnessFactor,mix(${FLAGSTONE_RELIEF.centerRough[0].toFixed(2)},${FLAGSTONE_RELIEF.centerRough[1].toFixed(2)},tbH),smoothstep(.08,.34,tbM)*.72),${FLAGSTONE_RELIEF.mortarRough.toFixed(2)},tbJ);
+      roughnessFactor=max(mix(roughnessFactor,tbTR,tbFF),${FLAGSTONE_RELIEF.dryFloor.toFixed(2)});
       float tbJointAo=mix(1.,${FLAGSTONE_RELIEF.jointAo.toFixed(2)},tbJ*tbFF);
       material.diffuseColor*=tbJointAo;material.diffuseContribution*=tbJointAo;
-      vec2 tbC=(tbF-.5)*.35+(smoothstep(.09,.015,tbF*tbS)-smoothstep(.09,.015,(1.-tbF)*tbS))*(1.-tbJ);
-      normal=normalize(normal+mat3(viewMatrix)*vec3(tbC.x,0.,tbC.y)*(${FLAGSTONE_RELIEF.bevel.toFixed(3)}*tbFF));
+      vec2 tbC=(tbF-.5)*.32+(smoothstep(.015,.09,tbF*tbFS)-smoothstep(.015,.09,(1.-tbF)*tbFS))*(1.-tbJ);
+      vec3 tbFR1=cross(tbFDpy,nonPerturbedNormal),tbFR2=cross(nonPerturbedNormal,tbFDpx);
+      float tbFDet=dot(tbFDpx,tbFR1),tbFOk=smoothstep(1e-6,1e-4,abs(tbFDet));
+      vec3 tbFT=normalize((tbFR1*tbFDux.x+tbFR2*tbFDuy.x)*sign(tbFDet)/max(abs(tbFDet),1e-6)+vec3(1e-6,0.,0.));
+      vec3 tbFB=normalize((tbFR1*tbFDux.y+tbFR2*tbFDuy.y)*sign(tbFDet)/max(abs(tbFDet),1e-6)+vec3(0.,1e-6,0.));
+      normal=normalize(normal+(tbFT*tbC.x+tbFB*tbC.y)*(${FLAGSTONE_RELIEF.bevel.toFixed(3)}*tbFF*tbFOk));
     }
   #endif
   #ifdef USE_NORMALMAP
@@ -4493,7 +4506,7 @@ class ContactShadePass extends Pass {
           vis = clamp(vis * 0.5 / 0.97, 0.0, 1.0);
           float distFade = 1.0 - smoothstep(uFar * 0.6, uFar, dist);
           float sunFacing = smoothstep(0.10, 0.55, dot(viewN, uSunViewDir));
-          float sunRelief = 1.0 - 0.32 * uDaylight * sunFacing;
+          float sunRelief = 1.0 - ${CONTACT_REACH.sunRelief.toFixed(2)} * uDaylight * sunFacing;
           float crevice = pow(vis, 1.28);
           ao = clamp(mix(1.0, crevice, distFade * sunRelief), 0.24, 1.0);
           float rise = dot(vec3(uCamWorld[0].y, uCamWorld[1].y, uCamWorld[2].y), viewN);
@@ -5591,6 +5604,7 @@ export class TempleEngine {
     }
 
     this.materials = createMaterialLibrary(this.renderer, toMaterialQuality(initialQuality));
+    enableFlagstoneRelief(this.materials.courtyardPavement);
     this.terrain = options.terrain === false
       ? null
       : buildJerusalemTerrain(this.materials, this.skyUniforms, {
