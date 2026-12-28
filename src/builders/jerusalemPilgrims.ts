@@ -652,15 +652,17 @@ interface InstancedWalkerSlot {
 
 /**
  * The walkers nearest to the camera become sculpts with bones on `high` and `ultra`: within `REACH` metres, and as long as they are not
- * farther than `KEEP`. They wear the tunics and mantles of the Second Temple, so in the other eras nobody does.
+ * farther than `KEEP`, which is a little more, so that nobody comes and goes at the border. They wear the tunics and mantles of the Second Temple, so in the other eras nobody does.
  */
 const SCULPTED_REACH = 35;
-const SCULPTED_KEEP = 40;
+const SCULPTED_KEEP = 36;
 const SCULPTED_WALKERS: Partial<Record<ReturnType<typeof textureQuality>, number>> = { high: 6, ultra: 8 };
 /** Seconds between two changes, so that a frame never has to make more than one person. */
 const SCULPTED_PACE = 0.2;
 /** After so many updates in which nothing of the walkers was drawn, the place of the camera is no longer known. */
 const UNSEEN = 90;
+/** After so many, the models are let go as well: a viewer who only looked round has them at once when he looks back. */
+const FORGOTTEN = 300;
 /** Of dyed leather: these are streets, where one goes in shoes (Berachos 9:5 is about Har HaBayis). */
 const SHOES = [0x3a281d, 0x4a2f1c, 0x59402a] as const;
 /** One place for a sculpt. `on` is true while it is seen in place of the simple walker. */
@@ -917,10 +919,9 @@ export function buildJerusalemPilgrims(
     };
   }
 
-  /** Choose who is sculpted now. At most one person comes or goes at a time. */
+  /** Choose who is sculpted now. At most one person comes or goes at a time, but whoever is too far away or too many goes at once. */
   function chooseSculpted(time: number, dt: number) {
     const most = era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? SCULPTED_WALKERS[textureQuality()] ?? 0 : 0;
-    people?.manager.setQuality(most ? textureQuality() : 'low');
     unseen++;
     const away = (slot: InstancedWalkerSlot): number => Math.hypot(slot.w.x - eye.x, slot.w.y - eye.y, slot.w.z - eye.z);
     const isOnCliff = ({ w }: InstancedWalkerSlot): boolean => w.plan!.isSteep(w.way);
@@ -931,6 +932,17 @@ export function buildJerusalemPilgrims(
       if (!most || unseen > UNSEEN || away(one.slot) > SCULPTED_KEEP || one.slot.w.fade < 0.98 || isOnCliff(one.slot)) { sendHome(one); continue; }
       count++;
       if (!farthest || away(one.slot) > away(farthest.slot!)) farthest = one;
+    }
+    // The quality can drop while more of them are here than it allows.
+    for (; count > most; count--) {
+      sendHome(farthest!);
+      farthest = null;
+      for (const one of sculpted) if (one.slot && (!farthest || away(one.slot) > away(farthest.slot!))) farthest = one;
+    }
+    if (people) {
+      // Once everyone is far away nobody needs the models, so they leave the memory. Whoever comes near asks for them again.
+      const needed = most > 0 && unseen <= FORGOTTEN && walkerSlots.some((slot) => slot.archetype !== 'child' && away(slot) <= SCULPTED_KEEP);
+      people.manager.setQuality(needed ? textureQuality() : 'low');
     }
     if (most && unseen <= UNSEEN && Math.abs(time - changedAt) >= SCULPTED_PACE) {
       let next: InstancedWalkerSlot | null = null;
@@ -1032,6 +1044,7 @@ export function buildJerusalemPilgrims(
     syncProps();
     if (!group.visible) {
       for (const one of sculpted) if (one.slot) sendHome(one);
+      people?.manager.setQuality('low');
       return;
     }
     // Like JerusalemCity.templeScale, follow the Temple sibling about the

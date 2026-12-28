@@ -2521,9 +2521,13 @@ function createCasting() {
   const sync = (): void => {
     if (disposed) return;
     for (const [cast, entry] of live) if (!rich() || !wanted.includes(cast)) part(cast, entry);
-    if (minimFor !== null && minimFor !== quality) dropMinim();
-    if (!rich()) tools?.people.setQuality(quality);
-    if (!rich() || !wanted.length) return;
+    // The four kinds go as soon as nobody in view holds them, so not only when the last event is closed. So do the people.
+    const wantsMinim = rich() && wanted.some(({ fourKinds }) => fourKinds);
+    if (minimFor !== null && (minimFor !== quality || !wantsMinim)) dropMinim();
+    if (!rich() || !wanted.length) {
+      tools?.people.setQuality('medium');
+      return;
+    }
     if (!tools) {
       if (asked) return;
       asked = true;
@@ -2543,7 +2547,7 @@ function createCasting() {
     }
     tools.people.setQuality(quality);
     for (const cast of wanted) if (!live.has(cast)) join(cast, tools);
-    if (minimFor === null && wanted.some(({ fourKinds }) => fourKinds)) {
+    if (minimFor === null && wantsMinim) {
       const own = minimFor = quality;
       void tools.loadArbaMinim(own).then((sculpt) => {
         if (disposed || minimFor !== own || minim) sculpt?.dispose();
@@ -2591,8 +2595,6 @@ function createCasting() {
     rest(): void {
       wanted = [];
       sync();
-      dropMinim();
-      tools?.people.setQuality('medium');
     },
     dispose(): void {
       this.rest();
