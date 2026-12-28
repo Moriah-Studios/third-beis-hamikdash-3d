@@ -12,7 +12,7 @@ import type { HeroAssetScope, HeroAssetTier } from '../engine/assetLibrary';
 import type { MarketBay } from './secondTempleArchaeology';
 import { textureQuality, type MaterialLibrary } from '../materials/textures';
 import { treadAt } from './kohanim';
-import type { HeroHumanManager, HeroHumanPose } from './sculptedHumanLoader';
+import type { HeroHumanManager, HeroHumanPose, HeroHumanTarget } from './sculptedHumanLoader';
 
 // Gate-relative reference point, then the actual offsets in amos at 48,
 // 54 and 57.6 cm. Keep the north foundations beyond the exposed treads and
@@ -208,15 +208,16 @@ function buildSculptedTorsoHead(
   // Contoured torso + shoulders (loose floor-sweeping skirt when wearing modest dress/robe)
   const coatDye = opts.tzitzis === undefined ? 0 : 1;
   if (!opts.seated && (!opts.modern || opts.dress)) {
-    const hemY = opts.dress ? 0.05 : 0.14;
-    // Who walks has room for the step in the hem, as every loose robe has.
-    const hemRx = (opts.dress ? 0.245 : 0.23) + (opts.walks ? 0.02 : 0);
-    const hemRz = (opts.dress ? 0.21 : 0.19) + (opts.walks ? 0.055 : 0);
+    const hemY = opts.dress ? HEM.gown : HEM.robe;
+    // Who walks has room for the step in the skirt, as every loose robe has.
+    const [wide, deep] = opts.walks ? [0.03, opts.dress ? 0.1 : 0.12] : [0, 0];
+    const hemRx = (opts.dress ? 0.245 : 0.23) + wide;
+    const hemRz = (opts.dress ? 0.21 : 0.19) + deep;
     const waistRx = opts.dress ? 0.205 : 0.175;
     const waistRz = opts.dress ? 0.175 : 0.14;
     loft.loft([
       { y: hemY, rx: hemRx, rz: hemRz, c: shadeRgb(coat, 0.78), wave: 0.045 },
-      { y: 0.50, rx: opts.dress ? 0.225 : 0.20, rz: opts.dress ? 0.19 : 0.165, c: shadeRgb(coat, 0.88), wave: 0.03 },
+      { y: 0.50, rx: (opts.dress ? 0.225 : 0.20) + wide, rz: (opts.dress ? 0.19 : 0.165) + deep * 0.6, c: shadeRgb(coat, 0.88), wave: 0.03 },
       { y: waist, rx: waistRx, rz: waistRz, c: shadeRgb(coat, 0.92) },
     ], 10, { dye: coatDye });
   }
@@ -378,18 +379,17 @@ function buildSculptedLeg(legHex: number, footHex: number, dyeLeg = false): THRE
 }
 
 /**
- * The leg of one who walks in a robe: the cloth goes with the leg, down to the ankle, and below it is a closed shoe. So where the step
- * comes out of the hem, no skin and no other colour is seen. The hip and the sole are those of `buildSculptedLeg`.
+ * What is seen of the leg of one who walks in a robe: a closed shoe, and above it cloth of the robe as far as the inside of the hem. So no skin and no
+ * other colour is seen, and nothing higher up can come through the robe. The hip and the sole are those of `buildSculptedLeg`.
  */
 function buildRobedLeg(footHex: number): THREE.BufferGeometry {
   const cloth = rgbOf(0xffffff);
   const foot = rgbOf(footHex);
   return new MiniLoft()
     .loft([
-      { y: -0.815, rx: 0.074, rz: 0.088, c: shadeRgb(cloth, 0.76) },
-      { y: -0.42, rx: 0.078, rz: 0.086, c: shadeRgb(cloth, 0.86) },
-      { y: 0.02, rx: 0.088, rz: 0.094, c: shadeRgb(cloth, 0.92) },
-    ], 8, { top: 0.04, base: true, dye: 1 })
+      { y: -0.815, rx: 0.052, rz: 0.066, c: shadeRgb(cloth, 0.76) },
+      { y: -0.61, rx: 0.046, rz: 0.048, c: shadeRgb(cloth, 0.84) },
+    ], 8, { top: -0.6, base: true, dye: 1 })
     .loft([
       { y: -0.88, rx: 0.054, rz: 0.122, z: 0.042, c: shadeRgb(foot, 0.86) },
       { y: -0.84, rx: 0.056, rz: 0.118, z: 0.040, c: foot },
@@ -414,8 +414,89 @@ function face(anchor: readonly number[], yaw: number, u: number, y: number, d: n
 
 /** How a walker swings: half the angle of a leg, in radians, and the height of the hip. The sole lies a little in front of the ankle. */
 const LEG = { swing: 0.44, hip: 0.88, side: 0.095, sole: 0.042 };
-/** In a gown that reaches the ground a woman takes small steps, and only the tips of her shoes are seen. */
-const GOWN_SWING = 0.32;
+/** Where the sole of `buildRobedLeg` begins and ends. */
+const SHOE_ENDS = [-0.08, 0.164] as const;
+const SHOE_HIGH = 0.13;
+/** Height of the hem of a simple walker, in metres. */
+const HEM = { gown: 0.05, robe: 0.14 } as const;
+/** How far a foot that is higher than the hem of a simple walker may be before him and behind him, in metres: it stays in the robe. */
+const IN_ROBE = [0.06, -0.14] as const;
+/** On the stairs of the road: how long a step is, how far a shoe reaches behind the ankle and before it, and how far it stays from the edges, in metres. */
+const STEP = { long: 0.39, back: 0.085, front: 0.18, clear: 0.02, even: 0.25, high: 0.45, near: 1.5 };
+/** The part of a stride in which a foot stands, how high it is lifted in the rest, and the way on which it goes up or down to the next tread. */
+const STANDS = 0.6, LIFTED = 0.035, CLIMBS = 0.18;
+
+/**
+ * Where the feet of a walker come down on the treads (`runs`, in the order in which he meets them), and how high a foot is on its way. No shoe comes
+ * down across an edge. Before he goes up his toes stay away from the riser, and after he has gone down so do his heels: a foot needs room to rise.
+ */
+function planSteps(runs: readonly { from: number; to: number; y: number }[], step: number, size: number) {
+  const [back, front] = [(STEP.back + STEP.clear) * size, (STEP.front + STEP.clear) * size];
+  const falls: number[] = [];
+  const on: number[] = [];
+  runs.forEach(({ from, to, y }, i) => {
+    const long = to - from;
+    const count = Math.max(1, Math.min(Math.round(long / (step * size)), Math.floor(long / (back + front))));
+    const room = Math.max(0, long / count - back - front);
+    const down = (runs[i + 1] ?? runs[i]!).y < y || (runs[i - 1] ?? runs[i]!).y > y;
+    for (let k = 0; k < count; k++) { falls.push(from + back + room * (down ? 1 : 0) + (k * long) / count); on.push(i); }
+  });
+  let last = 0;
+  /** The last footfall that is not beyond `at`. */
+  const before = (at: number): number => {
+    while (last > 0 && falls[last]! > at) last--;
+    while (last < falls.length - 2 && falls[last + 1]! <= at) last++;
+    return last;
+  };
+  return {
+    falls,
+    step: step * size,
+    /** Steps since the first footfall. At a whole number he is just above a foot that stands: the left one at 0, 2, 4. */
+    stepsAt(at: number): number {
+      const i = before(at);
+      return i + (at - falls[i]!) / (falls[i + 1]! - falls[i]!);
+    },
+    /** The footfall of this foot that lies nearest to a place. */
+    nearest(foot: 0 | 1, at: number): number {
+      const i = before(at);
+      let best = Infinity;
+      for (let k = Math.max(0, i - 2); k <= Math.min(falls.length - 1, i + 3); k++) if (k % 2 === foot && Math.abs(falls[k]! - at) < Math.abs(best - at)) best = falls[k]!;
+      return best;
+    },
+    /**
+     * Height of the ground for this foot, wherever it is on its way, for one who is at `body`. Nowhere is it lower than a tread that the shoe may
+     * touch. Before a riser the foot begins to rise when it is about to leave its place.
+     */
+    top(foot: 0 | 1, at: number, body: number): number {
+      let i = before(at);
+      if (i % 2 !== foot) i--;
+      const [a, b] = [Math.max(0, i), Math.min(falls.length - 1, i + 2)];
+      const leaves = 0.4 * THREE.MathUtils.smoothstep((body - at) / (step * size), 0.42, 0.62);
+      let y = runs[on[a]!]!.y;
+      for (let k = on[a]!; k < on[b]!; k++) {
+        const edge = runs[k]!.to;
+        const rise = runs[k + 1]!.y - runs[k]!.y;
+        if (rise > 0) { const end = edge - front; y += rise * (1 - (1 - leaves) * (1 - THREE.MathUtils.smoothstep(at, Math.min(end - 0.02, Math.max(falls[a]! + 0.02, end - CLIMBS)), end))); }
+        else { const start = edge + back; y += rise * THREE.MathUtils.smoothstep(at, start, Math.max(start + 0.02, Math.min(falls[b]! - 0.03, start + CLIMBS))); }
+      }
+      return y;
+    },
+    /** Whether he comes to a riser that nobody can step up or down: in the days of Ezra a part of the way is a cliff. */
+    isSteep(at: number): boolean {
+      for (let k = on[before(at - STEP.near)]!; k + 1 < runs.length && runs[k]!.to < at + STEP.near; k++) if (Math.abs(runs[k + 1]!.y - runs[k]!.y) > STEP.high) return true;
+      return false;
+    },
+    /** Height of the treads about a place, evened out over `STEP.even` metres on either side of it. */
+    level(at: number): number {
+      let k = on[before(at)]!;
+      while (k > 0 && runs[k]!.from > at - STEP.even) k--;
+      let y = 0;
+      const [from, to] = [Math.max(at - STEP.even, runs[0]!.from), Math.min(at + STEP.even, runs.at(-1)!.to)];
+      for (; k < runs.length && runs[k]!.from < to; k++) y += runs[k]!.y * Math.max(0, Math.min(to, runs[k]!.to) - Math.max(from, runs[k]!.from));
+      return y / (to - from);
+    },
+  };
+}
 
 /** What is drawn below the feet of a walker in Bayis Shlishi: the ground, or the modern road where it crosses the way up.
  * The side of that road is a wall of about a metre, so he is on top of it exactly while one of his feet is. */
@@ -432,7 +513,8 @@ function modernGroundAt(x: number, z: number, yaw: number, feet: readonly (reado
 // Lane endpoints share the same miter as the stone. Each lane has its own
 // cumulative distance so walkers never cut a corner or interpolate the grade.
 // `onGround` is for Bayis Shlishi: they walk on the ground that is drawn, not on the treads. A lamb has its legs still.
-function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number, speed = 0.78, onGround?: 'person' | 'lamb') {
+// `step` is the length of a step of a person on the treads, in metres.
+function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number, speed = 0.78, onGround?: 'person' | 'lamb', step?: number) {
   const frame = new THREE.Matrix4();
   const bodyFrame = new THREE.Matrix4();
   let length = 0;
@@ -461,8 +543,20 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const feet: [side: number, forward: number][] = [[0, 0.19], [0, -0.19]];
   const state = { frame, bodyFrame, size, offset, yaw: 0, phase: 0, steps: 0, grade: 0, fade: 1, x: 0, y: 0, z: 0 };
+  /** The treads in the order in which he meets them. Two of the same height are one. */
+  const runs: { from: number; to: number; y: number }[] = [];
+  if (step) for (let i = 0; i < path.length; i++) {
+    const k = reverse ? path.length - 1 - i : i;
+    const [start, end, y] = [k ? path[k - 1]!.end : 0, path[k]!.end, path[k]!.t.y];
+    const [from, to] = reverse ? [length - end, length - start] : [start, end];
+    const same = runs.at(-1);
+    if (same && Math.abs(same.y - y) < 0.004) same.to = to;
+    else runs.push({ from, to, y });
+  }
+  const plan = step ? planSteps(runs, step, size) : null;
   /** Where he is on the path, and the tread that he was on last: the next one is near it. */
   let here = 0;
+  let way = 0;
   let last = 0;
   const treadIndex = (at: number): number => {
     while (last > 0 && path[last - 1]!.end >= at) last--;
@@ -471,9 +565,26 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
   };
   return {
     ...state,
-    /** Height of the tread that lies so far ahead of him, in metres. */
-    treadTop(ahead: number): number {
-      return path[treadIndex(here + (reverse ? -ahead : ahead))]!.t.y;
+    plan,
+    /** How far he has come on the lane, in metres. */
+    get way(): number { return way; },
+    /**
+     * Where this foot is now: metres ahead of him, and how high its sole is. It stands on its footfall while he goes over it, and then swings to
+     * the next one. `hem` is the height of the hem of his robe: a foot that is lifted above it stays in the robe.
+     */
+    footAt(foot: 0 | 1, hem: number, out: { ahead: number; y: number }): void {
+      const { falls, top } = plan!;
+      const steps = this.steps * 2;
+      const k = foot + 2 * Math.round((steps - foot) / 2);
+      const past = steps - k;
+      const [from, to] = [k + (past < -STANDS ? -2 : 0), k + (past > STANDS ? 2 : 0)].map((i) => falls[THREE.MathUtils.clamp(i, 0, falls.length - 1)]!) as [number, number];
+      const q = past > STANDS ? (past - STANDS) / (2 - 2 * STANDS) : past < -STANDS ? (past + 2 - STANDS) / (2 - 2 * STANDS) : 0;
+      const at = THREE.MathUtils.lerp(from, to, THREE.MathUtils.smoothstep(q, 0, 1));
+      const lift = LIFTED * size * Math.sin(q * Math.PI);
+      const inside = THREE.MathUtils.smoothstep(top(foot, at, way) + lift + SHOE_HIGH * size, hem - 0.05 * size, hem + 0.01 * size);
+      const ahead = at - way;
+      out.ahead = THREE.MathUtils.lerp(ahead, THREE.MathUtils.clamp(ahead, IN_ROBE[1] * size, IN_ROBE[0] * size), inside);
+      out.y = top(foot, way + out.ahead, way) + lift;
     },
     /** His own height, which goes evenly from the middle of one tread to the middle of the next one. The feet find the treads. */
     evenHeight(): number {
@@ -497,8 +608,10 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
       const yaw = dHoriz > 1e-4 ? Math.atan2(dx, dz) : curPt.yaw;
       const grade = dHoriz > 0.05 ? THREE.MathUtils.clamp((fwdPt.y - backPt.y) / dHoriz, -0.45, 0.45) : 0;
       const fade = THREE.MathUtils.smoothstep(distance, 3.0, 6.2) * (1 - THREE.MathUtils.smoothstep(distance, length - 6.2, length - 3.0));
-      const steps = distance / (1.25 * size) + offset * 0.3;
-      const phase = steps * TAU;
+      way = distance;
+      const steps = plan ? plan.stepsAt(distance) / 2 : distance / (1.25 * size) + offset * 0.3;
+      // He is highest above a foot that stands.
+      const phase = steps * TAU + (plan ? Math.PI / 2 : 0);
       const bob = Math.abs(Math.sin(phase)) * 0.016 * size;
       const sc = Math.max(0.001, size * fade);
       this.yaw = yaw;
@@ -512,7 +625,7 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
         feet[k]![0] = (k ? -LEG.side : LEG.side) * sc;
         feet[k]![1] = (LEG.hip * Math.sin(LEG.swing) * treadAt(steps + k / 2).forward + LEG.sole) * sc;
       }
-      this.y = (onGround ? modernGroundAt(curPt.x, curPt.z, yaw, feet) : curPt.y) + bob;
+      this.y = (onGround ? modernGroundAt(curPt.x, curPt.z, yaw, feet) : plan ? this.evenHeight() : curPt.y) + bob;
       this.z = curPt.z;
       pos.set(this.x, this.y, this.z);
       scale.set(sc, sc, sc);
@@ -612,6 +725,7 @@ export function buildJerusalemPilgrims(
   const scratchQuat = new THREE.Quaternion();
   const scratchScale = new THREE.Vector3(1, 1, 1);
   const scratchEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+  const scratchFoot = { ahead: 0, y: 0 };
   let era: TempleEraId | undefined;
   let aerial = false;
   let disposed = false;
@@ -760,8 +874,47 @@ export function buildJerusalemPilgrims(
     one.leave = manager.register({
       root, asset: woman ? 'hero_pilgrim_woman_sculpt' : 'hero_pilgrim_man_sculpt', scale: woman ? 1.04 : 1, pose,
       cloth: coat, mantle: woman ? new THREE.Color(coat).multiplyScalar(0.62).getHex() : linen, shoes: SHOES[(leftArmIdx >> 1) % SHOES.length]!,
-      ground: (_, z) => (w.treadTop(z * root.scale.z) - root.position.y) / root.scale.y,
+      ...footing(w, root, woman ? 1.04 : 1),
     });
+  }
+
+  /** Has a sculpt go by the footfalls of the walker for whom it stands: `size` is that of the sculpt in the metres of its root. */
+  function footing(w: InstancedWalkerSlot['w'], root: THREE.Group, size: number): Pick<HeroHumanTarget, 'ground' | 'stride' | 'hem'> {
+    const plan = w.plan!;
+    const usual = 2 * plan.step;
+    let stride = usual;
+    const feet = [{ at: NaN, stands: true }, { at: NaN, stands: true }];
+    let last = -1;
+    let top = 0;
+    /** Which foot goes by the footfalls of the left one: 0 is the left. The first foot that comes down decides it, as the sculpt may begin with either. */
+    let first: 0 | 1 | null = null;
+    const ofPlan = (foot: number): 0 | 1 => (foot === (first ?? 0) ? 0 : 1);
+    return {
+      hem: (_, z) => { const all = root.scale.y * size; return (plan.level(w.way + z * all) - root.position.y) / all; },
+      stride: () => stride / (root.scale.y * size),
+      // The gait asks for one foot after the other, first about the middle of the foot. The whole foot has the height of that place, so it stays level.
+      ground: (x, z) => {
+        const foot = x > 0 ? 0 : 1;
+        const all = root.scale.y * size;
+        if (foot !== last) {
+          last = foot;
+          const at = w.way + z * all;
+          const one = feet[foot]!;
+          const stands = Math.abs(at - one.at) < 0.0015;
+          // As it comes down, the length of the next step is chosen so that the other foot comes down on its footfall. A foot lands about a third of
+          // a stride before the body, and that part grows with the stride as well.
+          if (stands && !one.stands) {
+            first ??= Math.abs(plan.nearest(0, at) - at) < Math.abs(plan.nearest(1, at) - at) ? foot : foot ? 0 : 1;
+            const next = plan.nearest(ofPlan(foot) ? 0 : 1, at + usual / 2) - at;
+            stride = THREE.MathUtils.clamp((next + 0.32 * stride) / 0.82, 0.8 * usual, 1.1 * usual);
+          }
+          one.at = at;
+          one.stands = stands;
+          top = plan.top(ofPlan(foot), at, w.way);
+        }
+        return (top - root.position.y) / all;
+      },
+    };
   }
 
   /** Choose who is sculpted now. At most one person comes or goes at a time. */
@@ -770,11 +923,12 @@ export function buildJerusalemPilgrims(
     people?.manager.setQuality(most ? textureQuality() : 'low');
     unseen++;
     const away = (slot: InstancedWalkerSlot): number => Math.hypot(slot.w.x - eye.x, slot.w.y - eye.y, slot.w.z - eye.z);
+    const isOnCliff = ({ w }: InstancedWalkerSlot): boolean => w.plan!.isSteep(w.way);
     let count = 0;
     let farthest: SculptedWalker | null = null;
     for (const one of sculpted) {
       if (!one.slot) continue;
-      if (!most || unseen > UNSEEN || away(one.slot) > SCULPTED_KEEP || one.slot.w.fade < 0.98) { sendHome(one); continue; }
+      if (!most || unseen > UNSEEN || away(one.slot) > SCULPTED_KEEP || one.slot.w.fade < 0.98 || isOnCliff(one.slot)) { sendHome(one); continue; }
       count++;
       if (!farthest || away(one.slot) > away(farthest.slot!)) farthest = one;
     }
@@ -782,7 +936,7 @@ export function buildJerusalemPilgrims(
       let next: InstancedWalkerSlot | null = null;
       for (const slot of walkerSlots) {
         // A child has no sculpt.
-        if (slot.archetype === 'child' || slot.w.fade < 1 || away(slot) > SCULPTED_REACH || sculpted.some((one) => one.slot === slot)) continue;
+        if (slot.archetype === 'child' || slot.w.fade < 1 || isOnCliff(slot) || away(slot) > SCULPTED_REACH || sculpted.some((one) => one.slot === slot)) continue;
         if (!next || away(slot) < away(next)) next = slot;
       }
       if (next && !people) askPeople();
@@ -855,6 +1009,24 @@ export function buildJerusalemPilgrims(
     mesh.setMatrixAt(idx, scratch.multiplyMatrices(baseFrame, scratchLocal));
   }
 
+  /** The arms and the feet of a simple walker on the stairs. Each shoe lies on its tread, on the heel in front of him and on the toes behind him. */
+  function stepOut({ w, archetype, leftArmIdx, rightArmIdx, leftLegIdx, rightLegIdx }: InstancedWalkerSlot, body: THREE.Matrix4) {
+    const size = w.size * Math.max(w.fade, 1e-3);
+    for (const foot of [0, 1] as const) {
+      const hem = w.frame.elements[13]! + HEM[archetype === 'woman' ? 'gown' : 'robe'] * size;
+      w.footAt(foot, hem, scratchFoot);
+      const leg = foot ? rightLegIdx : leftLegIdx;
+      const side = foot ? -1 : 1;
+      const turn = -Math.asin(THREE.MathUtils.clamp(scratchFoot.ahead / size / LEG.hip, -0.9, 0.9));
+      const low = LEG.hip * Math.cos(turn) + Math.max(SHOE_ENDS[0] * Math.sin(turn), SHOE_ENDS[1] * Math.sin(turn));
+      // Nothing is seen of a foot that is wholly in the robe.
+      if (scratchFoot.y > hem) walkerLegMesh?.setMatrixAt(leg, NOBODY);
+      else if (walkerLegMesh) writeLimb(walkerLegMesh, leg, w.frame, side * LEG.side, (scratchFoot.y - w.frame.elements[13]!) / size + low, 0, turn);
+      // An arm swings with the foot of the other side.
+      if (walkerArmMesh) writeLimb(walkerArmMesh, foot ? leftArmIdx : rightArmIdx, body, -side * 0.22, 1.38, 0, -THREE.MathUtils.clamp(scratchFoot.ahead / size, -0.3, 0.3) * 1.1);
+    }
+  }
+
   let lastTime = 0;
   function update(time: number) {
     syncProps();
@@ -886,7 +1058,6 @@ export function buildJerusalemPilgrims(
     for (let i = 0; i < walkers.length; i++) walkers[i]!.move(time);
     chooseSculpted(time, Math.max(0, time - lastTime));
     lastTime = time;
-    const gowned = era !== 'bayis_shlishi';
     for (let i = 0; i < walkerSlots.length; i++) {
       const s = walkerSlots[i]!;
       const bodyMesh = walkerBodyMeshes.get(s.archetype);
@@ -898,9 +1069,10 @@ export function buildJerusalemPilgrims(
       }
       const base = s.w.bodyFrame;
       if (bodyMesh) bodyMesh.setMatrixAt(s.bodyIdx, base);
+      if (s.w.plan) { stepOut(s, base); continue; }
       const fL = treadAt(s.w.steps).forward;
       const fR = treadAt(s.w.steps + 0.5).forward;
-      const swing = LEG.swing * (gowned && s.archetype === 'woman' ? GOWN_SWING : 1);
+      const swing = LEG.swing;
       const legL = -fL * swing;
       const legR = -fR * swing;
       const armL = -fR * 0.34;
@@ -1089,7 +1261,7 @@ export function buildJerusalemPilgrims(
       const offset = party * run / 7 + [1, 2.7, 0, 1.8][i % 4];
       const child = i % 7 === 3;
       const size = child ? 0.68 : 0.94 + (i % 5) * 0.032;
-      const w = walker(road, lane, offset, ezra, size, partySpeed, modern ? 'person' : undefined);
+      const w = walker(road, lane, offset, ezra, size, partySpeed, modern ? 'person' : undefined, modern ? undefined : STEP.long);
       walkers.push(w);
       queueWalker(w, i, child, party % 9, i % 3 === 0 ? 'basket' : i % 3 === 1 ? 'bundle' : null);
       frame = w.frame;
@@ -1114,7 +1286,7 @@ export function buildJerusalemPilgrims(
     if (!ezra) {
       const spur = roads.spur.filter(t => t.mx > -136 && t.mx < -68);
       if (spur.length) for (let i = 0; i < 4; i++) {
-        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 0.98 + (i % 2) * 0.04, 0.76 + (i % 2) * 0.08, modern ? 'person' : undefined);
+        const w = walker(spur, i % 2 ? 0.89 : -0.89, 2 + i * 14, false, 0.98 + (i % 2) * 0.04, 0.76 + (i % 2) * 0.08, modern ? 'person' : undefined, modern ? undefined : STEP.long);
         walkers.push(w);
         queueWalker(w, 28 + i, false, i % 4);
       }
