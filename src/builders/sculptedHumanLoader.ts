@@ -2338,10 +2338,31 @@ const SHOE_THICK = 0.012;
 /** How far a shoe stands off the foot in it, how high it reaches, and its places along the foot and round it. */
 const SHOE_ROOM = 0.006, SHOE_TOP = 0.088, SHOE_RINGS = 15, SHOE_SIDES = 18;
 /**
+ * Leaves the foot in a closed shoe undrawn. The leather is stiff, and the instep moves partly with the shin: at each step it would come through. Who
+ * wears the same sculpt with shoes shares the result, which lives as long as `geometry` and uses its buffers.
+ */
+function withoutFeet(mesh: THREE.SkinnedMesh, toSculpt: THREE.Matrix4): THREE.BufferGeometry {
+  const geometry = mesh.geometry as THREE.BufferGeometry;
+  const p = new THREE.Vector3();
+  const inside = Array.from({ length: geometry.attributes.position!.count }, (_, i) =>
+    mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toSculpt).y < SHOE_TOP - 0.006);
+  const index = geometry.index!;
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (!(inside[a] && inside[b] && inside[c])) kept.push(a, b, c);
+  }
+  const cut = new THREE.BufferGeometry().setIndex(kept);
+  for (const [name, attribute] of Object.entries(geometry.attributes)) cut.setAttribute(name, attribute);
+  cut.boundingBox = geometry.boundingBox?.clone() ?? null;
+  cut.boundingSphere = geometry.boundingSphere?.clone() ?? null;
+  return cut;
+}
+/**
  * A closed shoe for each foot: a smooth skin round all that hangs on the bone of the foot, and round the stocking on it, with a level sole. The leg comes
  * out of its top. It moves with that bone alone, as leather does. The sculpt is at rest, in its own metres.
  */
-function closeShoes(overlay: THREE.Group, color: number, geometries: THREE.BufferGeometry[], materials: THREE.Material[]): void {
+function closeShoes(overlay: THREE.Group, color: number, geometries: THREE.BufferGeometry[], materials: THREE.Material[], shod: Map<THREE.BufferGeometry, THREE.BufferGeometry>): void {
   const leather = new THREE.MeshStandardMaterial({ name: 'shoe leather', color, roughness: 0.74 });
   leather.defines = { ...leather.defines, TB_NO_POINT_LIGHTS: '' };
   materials.push(leather);
@@ -2414,6 +2435,12 @@ function closeShoes(overlay: THREE.Group, color: number, geometries: THREE.Buffe
     foot.add(mesh);
     geometries.push(geometry);
   }
+  overlay.traverse((mesh) => {
+    if (!(mesh instanceof THREE.SkinnedMesh) || !/_(?:skin|stocking)$/.test(mesh.name)) return;
+    const whole = mesh.geometry as THREE.BufferGeometry;
+    if (!shod.has(whole)) shod.set(whole, withoutFeet(mesh, toSculpt));
+    mesh.geometry = shod.get(whole)!;
+  });
 }
 
 interface AttachedHero {
@@ -2432,7 +2459,7 @@ interface AttachedHero {
   seen: boolean;
   speed: number;
 }
-interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material> }
+interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material>; /** For who wears shoes: a shape with feet, and the same without them. */ readonly shod: Map<THREE.BufferGeometry, THREE.BufferGeometry> }
 
 const HERO_X = new THREE.Vector3(1, 0, 0);
 const heroHere = new THREE.Vector3();
@@ -2493,7 +2520,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
       });
       const soles = measureSoles(group);
       const hang = measureHang(group);
-      const template = { group, reach: measureHeroReach(group, soles, hang), soles, hang, materials };
+      const template = { group, reach: measureHeroReach(group, soles, hang), soles, hang, materials, shod: new Map() };
       templates.set(asset, template);
       inflight.delete(asset);
       return template;
@@ -2547,7 +2574,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     if (target.cloth !== undefined) dye(overlay, 'cloth', target.cloth, materials, geometries);
     if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
-    if (target.shoes !== undefined) closeShoes(overlay, target.shoes, geometries, materials);
+    if (target.shoes !== undefined) closeShoes(overlay, target.shoes, geometries, materials, template.shod);
     const gait = createHumanGait(overlay, {
       phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
     });
@@ -2622,7 +2649,8 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
   const releaseAll = (): void => {
     generation += 1;
     for (const target of [...attached.keys()]) detach(target);
-    for (const { materials, group } of templates.values()) {
+    for (const { materials, group, shod } of templates.values()) {
+      for (const geometry of shod.values()) geometry.dispose();
       for (const material of materials.values()) material.dispose();
       group.traverse((node) => { if (node instanceof THREE.SkinnedMesh) { node.skeleton.dispose(); node.geometry.dispose(); } });
     }

@@ -574,6 +574,29 @@ const outOfShoe = (sculpt, side) => {
   }
   return { out, looked };
 };
+/** Looks down on the front of each shoe and at it from the front: how many of these looks meet a shoe first, and how many meet the foot in it. */
+const looksAtShoes = (sculpt) => {
+  const ray = new THREE.Raycaster(), found = { shoe: 0, foot: 0 };
+  sculpt.updateMatrixWorld(true);
+  for (const mesh of all(sculpt, (o) => o.isSkinnedMesh)) mesh.skeleton.update();
+  const body = all(sculpt, (o) => o.isSkinnedMesh && /_(?:skin|stocking)$/.test(o.name));
+  // The bounds of a sculpt are only as good as the pose they were made for.
+  for (const mesh of body) mesh.boundingSphere = new THREE.Sphere(placeOf(sculpt), Infinity), mesh.boundingBox = null;
+  for (const shoe of all(sculpt, (o) => o.name === 'shoe')) {
+    shoe.geometry.computeBoundingBox();
+    const { min, max } = shoe.geometry.boundingBox, turn = new THREE.Matrix3().setFromMatrix4(shoe.matrixWorld);
+    for (const [height, dir] of [[0.15, [0, -1, 0]], [0.1, [0, -1, -1]]]) for (let i = 1; i < 8; i++) for (let j = 1; j < 6; j++) {
+      // The closed half of the shoe: behind it the leg comes out.
+      const at = new THREE.Vector3(min.x + (max.x - min.x) * j / 6, 0.03, max.z - (max.z - min.z) * 0.5 * i / 8);
+      const way = new THREE.Vector3(...dir).normalize();
+      ray.set(at.clone().addScaledVector(way, -height).applyMatrix4(shoe.matrixWorld), way.clone().applyMatrix3(turn).normalize());
+      const hit = ray.intersectObjects([shoe, ...body], false)[0];
+      // With a bent knee the shin leans over the toes: that is above the shoe.
+      if (hit && shoe.worldToLocal(hit.point.clone()).y < max.y + 0.01) found[hit.object === shoe ? 'shoe' : 'foot']++;
+    }
+  }
+  return found;
+};
 
 await check('festivals: rigged people only in the Second Temple, at most four of a crowd, women covered, shoes only in the city', async () => {
   const { kedushahZoneAt } = await load('data/kedushahZones');
@@ -745,7 +768,7 @@ await check('road: women and men are covered: no skin below the knee of a woman,
   const s = street('bayis_sheni', 'ultra');
   const eye = beside(s);
   await s.run(eye, 5);
-  let women = 0, men = 0, highestHem = 0;
+  let women = 0, men = 0, highestHem = 0, looks = 0;
   for (let i = 0; i < 24; i++) {
     await s.run(eye, 0.1, 0.05);
     for (const p of s.sculpts()) {
@@ -764,12 +787,17 @@ await check('road: women and men are covered: no skin below the knee of a woman,
         assert.ok(looked > 20, `${p.parent.name}: only ${looked} places of foot${side}`);
         assert.equal(out.length, 0, `${p.parent.name}: toes come through the shoe`);
       }
+      if (i % 3) continue;
+      const { shoe, foot } = looksAtShoes(p);
+      looks += shoe;
+      assert.equal(foot, 0, `${p.parent.name}: ${foot} of ${foot + shoe} looks at the front of his shoes meet the foot`);
     }
   }
   assert.ok(women > 5 && men > 5, `${women} looks at women and ${men} at men`);
   assert.ok(highestHem < 0.09, `the lowest place of her hem is ${(highestHem * 100).toFixed(1)} cm above the paving`);
   s.people.dispose();
-  return `${women} looks at women, ${men} at men`;
+  assert.ok(looks > 1500, `only ${looks} looks met a shoe`);
+  return `${women} looks at women, ${men} at men, ${looks} rays at the front of the shoes`;
 });
 
 await check('road: the legs of a simple walker are wrapped in the cloth of his own robe down to closed shoes', async () => {
