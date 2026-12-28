@@ -2725,12 +2725,12 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
         { geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8), error: 0.055 },
         { geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 },
       ],
-      gone: 0.04,
+      gone: 0.90,
     }],
     curtainRing: () => {
       const fine = new THREE.TorusGeometry(1, 0.17, 5, 12);
       const coarse = new THREE.TorusGeometry(1, 0.16, 4, 9);
-      const out: OrnamentPart[] = [{ mat: 'inGold', geometry: fine.toNonIndexed(), coarse: [{ geometry: coarse.toNonIndexed(), error: 0.07 }], gone: 0.04 }];
+      const out: OrnamentPart[] = [{ mat: 'inGold', geometry: fine.toNonIndexed(), coarse: [{ geometry: coarse.toNonIndexed(), error: 0.07 }], gone: 0.28 }];
       fine.dispose();
       coarse.dispose();
       return out;
@@ -7130,6 +7130,14 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
       ++ornamentToken;
       saving?.();
       ornamentSwapper?.dispose();
+      const disposed = new Set<THREE.BufferGeometry>();
+      group.traverse((obj) => {
+        const g = (obj as THREE.Mesh).geometry;
+        if (g && !disposed.has(g)) {
+          disposed.add(g);
+          g.dispose();
+        }
+      });
     },
   };
 }

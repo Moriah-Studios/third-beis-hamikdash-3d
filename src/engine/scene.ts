@@ -7359,9 +7359,11 @@ export class TempleEngine {
     if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0) {
       this.skyDirty = true;
     }
-    // Lazily refresh Sanctuary interior probes after solar scrubbing once the camera enters the House.
-    if (!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
-      && (this.visibility.exact || !this.interiorBakedOnce || Math.abs(elapsed - this.lastInteriorBakeTime) >= 1.5)) {
+    // Lazily bake Sanctuary interior probes on first entry (`!this.interiorBakedOnce`) and refresh after solar scrubbing.
+    if (!this.studioEnvironmentActive && this.interior > 0.05 && !isFastPreset(this.qualityPreset) && !this.interiorBakedOnce) {
+      this.bakeInteriorReflection();
+    } else if (!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
+      && (this.visibility.exact || Math.abs(elapsed - this.lastInteriorBakeTime) >= 1.5)) {
       this.bakeInteriorReflection();
     }
     // Pose sources are also used by earlier eras, even when the original
@@ -7441,6 +7443,9 @@ export class TempleEngine {
     } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
+    if (!this.studioEnvironmentActive && this.interior > 0.05 && !isFastPreset(this.qualityPreset) && !this.interiorBakedOnce) {
+      this.bakeInteriorReflection();
+    }
     if (!this.studioEnvironmentActive && this.interior > 0.001) this.updateInteriorRadiosity(eye.x);
     // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(

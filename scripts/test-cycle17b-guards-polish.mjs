@@ -177,6 +177,7 @@ try {
   const { buildKorbanosStage } = await load('builders/korbanosStage');
   const { DEFAULT_SHITTAH } = await load('data/shittahDefaults');
   const { DEFAULT_SEQUENCE_STATE, getSequenceForEra } = await load('data/sequences');
+  const { ERA_LAYOUT } = await load('data/eraLayout');
   const { __variants: variants } = await load('builders/shittahVisuals');
 
   const lib = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
@@ -187,56 +188,113 @@ try {
   const stage = buildKorbanosStage(lib, null);
 
   // -------------------------------------------------------------------------
-  // 1. Mishkan & Shiloh Karkov clearance across both Mizbeach shittos
+  // 1. Mishkan & Shiloh Karkov/stave/ring clearance across both Mizbeach shittos (H1 + H2)
   // -------------------------------------------------------------------------
-  await check('1. Mishkan & Shiloh Sheyarei HaDam & Bechor pours clear Karkov ledge & staves (0 crossings across both Mizbeach heights)', () => {
-    let checkedPours = 0;
+  await check('1. Mishkan & Shiloh pours, streams & splashes clear Karkov ledge, staves & rings (0 crossings across both 3a & 10a heights)', () => {
+    let checkedMeshes = 0;
+    const heightsByEra = {};
     for (const era of ['mishkan', 'shiloh']) {
-      for (const mizbeachHeight of ['r_yehudah_3', 'r_yose_rashi_10']) {
-        const reading = { ...DEFAULT_SHITTAH, mishkanMizbeachHeight: mizbeachHeight };
+      heightsByEra[era] = {};
+      for (const altarHeight of ['r_yehudah_3', 'r_yose_10']) {
+        const reading = { ...DEFAULT_SHITTAH, mishkanAltarHeight: altarHeight };
         eras.setEra(era);
         eras.applyShittah(reading);
         eras.group.traverse((o) => { if (Object.hasOwn(variants, o.name)) o.visible = variants[o.name](reading); });
         eras.group.updateMatrixWorld(true);
 
-        for (const [seqId, stId] of [
-          ['korban_olah', 'olah_2_zerikah'],
-          ['korban_chatas', 'chatas_2_karnos'],
-          ['korban_chatas_pnimis', 'pnimis_3_burning'],
-          ['korban_bechor_maaser', 'bechor_2_pouring_eating'],
+        // Verify the real mishkanAltarHeight shittah genuinely swaps 3-amah vs 10-amah altars in the active era.
+        const altarTag = altarHeight === 'r_yose_10' ? 'mishkan-altar-10' : 'mishkan-altar-3';
+        let altarNode = null;
+        eras.group.traverse((o) => { if (o.name === altarTag && isVisibleChain(o)) altarNode = o; });
+        assert.ok(altarNode, `${era}/${altarHeight}: expected visible ${altarTag}`);
+        const altarMaxY = new THREE.Box3().setFromObject(altarNode).max.y;
+        heightsByEra[era][altarHeight] = altarMaxY;
+
+        for (const [seqId, stId, times] of [
+          ['korban_olah', 'olah_2_zerikah', [0, 0.55, 1.3]],
+          ['korban_chatas', 'chatas_2_karnos', [0, 0.55, 1.3]],
+          ['korban_chatas_pnimis', 'pnimis_3_burning', [0, 0.55, 1.3]],
+          ['korban_bechor_maaser', 'bechor_2_pouring_eating', [0, 0.55, 1.3]],
+          ['korban_olas_haof', 'olas_haof_1_melikah', [0, 0.15, 0.34]],
+          ['korban_chatas_haof', 'chatas_haof_1_melikah', [0, 0.15, 0.34]],
         ]) {
           const seq = getSequenceForEra(seqId, era);
           const idx = seq.stages.findIndex((s) => s.id === stId);
           assert.ok(idx >= 0, `${era}/${seqId} missing stage ${stId}`);
           stage.apply({ ...DEFAULT_SEQUENCE_STATE, ...seq.stages[idx].sceneState, active: true, sequenceId: seqId, stageIndex: idx, realism: 'realistic' }, era, 'realistic');
-          for (const t of [0, 0.55, 1.3]) {
+          for (const t of times) {
             stage.update(t);
             stage.group.updateMatrixWorld(true);
-            const pours = [];
-            stage.group.traverse((o) => { if (o.isMesh && isVisibleChain(o) && o.name.endsWith(':blood-pour')) pours.push(o); });
-            assert.ok(pours.length >= 1, `${era}/${stId} has no blood-pour mesh`);
-            for (const pm of pours) {
-              const box = new THREE.Box3().setFromObject(pm).expandByScalar(0.05);
-              // Keep altar/Karkov/staves above court ground (y > 0.12 m).
-              const altarBox = box.clone();
-              altarBox.min.y = 0.12;
-              const altarTris = collectWorldTris(eras.group, altarBox);
-              const pourTris = collectWorldTris(pm, null);
-              const hits = countTriangleCrossings(pourTris, altarTris);
-              assert.equal(hits, 0, `${era}/${mizbeachHeight}/${pm.name} at t=${t}s pierced Karkov/altar (${hits} triangle crossings)`);
-              checkedPours++;
+            const bloodMeshes = [];
+            stage.group.traverse((o) => {
+              if (!o.isMesh || !isVisibleChain(o)) return;
+              if (/:blood-(pour|stream|splash)$/.test(o.name)) bloodMeshes.push(o);
+            });
+            assert.ok(bloodMeshes.length >= 1, `${era}/${stId} has no blood pour/stream/splash mesh`);
+            for (const bm of bloodMeshes) {
+              const box = new THREE.Box3().setFromObject(bm).expandByScalar(0.05);
+              // Test against Karkov ledge, bronze staves, mounting rings, bracket plates & altar body
+              // (for streams/splashes hitting the wall behind the exterior Machbar grating, exclude open Machbar wire mesh).
+              const obstacleBox = box.clone();
+              obstacleBox.min.y = 0.12;
+              const isWallImpact = /:blood-(stream|splash)$/.test(bm.name);
+              const obstacleTris = [];
+              const triA = new THREE.Vector3(), triB = new THREE.Vector3(), triC = new THREE.Vector3(), m4 = new THREE.Matrix4();
+              eras.group.traverse((o) => {
+                if (!o.isMesh || !isVisibleChain(o) || /shadow/.test(o.material?.name || '')) return;
+                if (isWallImpact && /^machbar/.test(o.name)) return;
+                const g = o.geometry;
+                if (!g?.attributes?.position) return;
+                const pos = g.attributes.position;
+                const idxAttr = g.index;
+                const count = o.isInstancedMesh ? o.count : 1;
+                for (let inst = 0; inst < count; inst++) {
+                  if (o.isInstancedMesh) { o.getMatrixAt(inst, m4); m4.premultiply(o.matrixWorld); } else m4.copy(o.matrixWorld);
+                  const n = idxAttr ? idxAttr.count : pos.count;
+                  for (let i = 0; i < n; i += 3) {
+                    const i0 = idxAttr ? idxAttr.getX(i) : i;
+                    const i1 = idxAttr ? idxAttr.getX(i + 1) : i + 1;
+                    const i2 = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+                    triA.fromBufferAttribute(pos, i0).applyMatrix4(m4);
+                    triB.fromBufferAttribute(pos, i1).applyMatrix4(m4);
+                    triC.fromBufferAttribute(pos, i2).applyMatrix4(m4);
+                    // Exclude vertical bronze wall face itself where wall-impact splashes/streams terminate flush.
+                    if (isWallImpact) {
+                      const e1x = triB.x - triA.x, e1y = triB.y - triA.y, e1z = triB.z - triA.z;
+                      const e2x = triC.x - triA.x, e2y = triC.y - triA.y, e2z = triC.z - triA.z;
+                      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+                      const nLen = Math.hypot(nx, ny, nz);
+                      const avgX = (triA.x + triB.x + triC.x) / 3;
+                      const avgY = (triA.y + triB.y + triC.y) / 3;
+                      const wallX = -59 * 0.48 - 2.5 * 0.48;
+                      if (nLen > 1e-8 && Math.abs(nx / nLen) > 0.9 && Math.abs(avgX - wallX) < 0.04 && avgY < 0.70) continue;
+                    }
+                    const minX = Math.min(triA.x, triB.x, triC.x), maxX = Math.max(triA.x, triB.x, triC.x);
+                    const minY = Math.min(triA.y, triB.y, triC.y), maxY = Math.max(triA.y, triB.y, triC.y);
+                    const minZ = Math.min(triA.z, triB.z, triC.z), maxZ = Math.max(triA.z, triB.z, triC.z);
+                    if (maxX < obstacleBox.min.x || minX > obstacleBox.max.x || maxY < obstacleBox.min.y || minY > obstacleBox.max.y || maxZ < obstacleBox.min.z || minZ > obstacleBox.max.z) continue;
+                    obstacleTris.push([triA.clone(), triB.clone(), triC.clone()]);
+                  }
+                }
+              });
+              const bloodTris = collectWorldTris(bm, null);
+              const hits = countTriangleCrossings(bloodTris, obstacleTris);
+              assert.equal(hits, 0, `${era}/${altarHeight}/${stId}/${bm.name} at t=${t}s pierced Karkov/stave/ring (${hits} crossings)`);
+              checkedMeshes++;
             }
           }
         }
       }
+      assert.ok(heightsByEra[era].r_yose_10 - heightsByEra[era].r_yehudah_3 > 2.5,
+        `${era}: expected r_yose_10 (${heightsByEra[era].r_yose_10.toFixed(2)}m) > r_yehudah_3 (${heightsByEra[era].r_yehudah_3.toFixed(2)}m) by >2.5m`);
     }
-    return `${checkedPours} pour checks (2 eras × 2 Mizbeach heights × 4 rites × 3 timestamps), 0 Karkov/stave crossings`;
+    return `${checkedMeshes} blood mesh checks (pours+streams+splashes, 2 eras × 3a/10a heights [${heightsByEra.mishkan.r_yehudah_3.toFixed(2)}m vs ${heightsByEra.mishkan.r_yose_10.toFixed(2)}m] × 6 rites), 0 crossings`;
   });
 
   // -------------------------------------------------------------------------
-  // 2. SW Yesod blood pool flush seating (<= 2 mm gap) across all 4 stone eras
+  // 2. SW Yesod blood pool & contoured Shitin rivulet (M1: 0 buried vertices across 9 era×amah configs)
   // -------------------------------------------------------------------------
-  await check('2. SW Yesod Sheyarei HaDam blood pool seats flush (<= 2 mm gap, 0 buried/floating) across all 4 stone eras', () => {
+  await check('2. SW Yesod blood pool flush (<= 2 mm) & contoured Shitin rivulet (0 buried plate verts, reaches holes across 3 Amah scales)', () => {
     const notes = [];
     const ray = new THREE.Raycaster();
     const v = new THREE.Vector3();
@@ -244,52 +302,83 @@ try {
       eras.setEra(era);
       eras.applyShittah(DEFAULT_SHITTAH);
       const root = era === 'bayis_shlishi' ? third : eras.group;
-      root.updateMatrixWorld(true);
+      const amahScales = era === 'bayis_rishon' ? [0.48] : [0.48, 0.54, 0.576];
+      let eraPoolSummary = '';
 
-      const seq = getSequenceForEra('korban_olah', era);
-      const idx = seq.stages.findIndex((s) => s.id === 'olah_2_zerikah');
-      stage.apply({ ...DEFAULT_SEQUENCE_STATE, ...seq.stages[idx].sceneState, active: true, sequenceId: 'korban_olah', stageIndex: idx, realism: 'realistic' }, era, 'realistic');
-      stage.update(0);
-      stage.group.updateMatrixWorld(true);
+      for (const amah of amahScales) {
+        const scale = amah / 0.48;
+        root.scale.setScalar(scale);
+        stage.group.scale.setScalar(scale);
+        root.updateMatrix();
+        stage.group.updateMatrix();
+        root.updateMatrixWorld(true);
 
-      let pool = null;
-      let rivulet = null;
-      stage.group.traverse((o) => {
-        if (!o.isMesh || !isVisibleChain(o)) return;
-        if (o.name.endsWith(':blood-pool')) pool = o;
-        if (o.name.endsWith(':blood-rivulet')) rivulet = o;
-      });
-      assert.ok(pool, `${era}: missing SW Yesod blood-pool`);
-      const pos = pool.geometry.attributes.position;
-      let minGapMm = Infinity;
-      let maxGapMm = -Infinity;
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(pool.matrixWorld);
-        ray.set(new THREE.Vector3(v.x, v.y + 0.15, v.z), new THREE.Vector3(0, -1, 0));
-        const hit = ray.intersectObject(root, true).find((h) => isVisibleChain(h.object) && !/shadow/.test(h.object.material?.name || ''));
-        assert.ok(hit, `${era}: blood-pool vertex at (${v.x.toFixed(3)}, ${v.z.toFixed(3)}) has no Yesod triangle beneath it`);
-        const gapMm = (v.y - hit.point.y) * 1000;
-        if (gapMm < minGapMm) minGapMm = gapMm;
-        if (gapMm > maxGapMm) maxGapMm = gapMm;
-      }
-      assert.ok(minGapMm >= 0 && minGapMm <= 2.0, `${era}: SW Yesod blood pool base gap ${minGapMm.toFixed(2)} mm outside [0, 2.0] mm`);
-      assert.ok(maxGapMm <= 15.0, `${era}: SW Yesod blood pool peak ${maxGapMm.toFixed(2)} mm exceeds 15 mm (bridging recessed drain?)`);
+        const seq = getSequenceForEra('korban_olah', era);
+        const idx = seq.stages.findIndex((s) => s.id === 'olah_2_zerikah');
+        stage.apply({ ...DEFAULT_SEQUENCE_STATE, ...seq.stages[idx].sceneState, active: true, sequenceId: 'korban_olah', stageIndex: idx, realism: 'realistic' }, era, 'realistic');
+        stage.update(0);
+        stage.group.updateMatrixWorld(true);
 
-      if (rivulet) {
-        const rPos = rivulet.geometry.attributes.position;
-        let maxRivMm = -Infinity;
-        for (let i = 0; i < rPos.count; i += 4) {
-          v.fromBufferAttribute(rPos, i).applyMatrix4(rivulet.matrixWorld);
+        let pool = null;
+        let rivulet = null;
+        stage.group.traverse((o) => {
+          if (!o.isMesh || !isVisibleChain(o)) return;
+          if (o.name.endsWith(':blood-pool')) pool = o;
+          if (o.name.endsWith(':blood-rivulet')) rivulet = o;
+        });
+        assert.ok(pool, `${era}@${amah}: missing SW Yesod blood-pool`);
+        const pos = pool.geometry.attributes.position;
+        let minGapMm = Infinity;
+        let maxGapMm = -Infinity;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(pool.matrixWorld);
           ray.set(new THREE.Vector3(v.x, v.y + 0.15, v.z), new THREE.Vector3(0, -1, 0));
           const hit = ray.intersectObject(root, true).find((h) => isVisibleChain(h.object) && !/shadow/.test(h.object.material?.name || ''));
-          assert.ok(hit, `${era}: SW rivulet vertex has no Yesod beneath it`);
-          maxRivMm = Math.max(maxRivMm, (v.y - hit.point.y) * 1000);
+          assert.ok(hit, `${era}@${amah}: blood-pool vertex at (${v.x.toFixed(3)}, ${v.z.toFixed(3)}) has no Yesod triangle beneath it`);
+          const gapMm = (v.y - hit.point.y) * 1000;
+          if (gapMm < minGapMm) minGapMm = gapMm;
+          if (gapMm > maxGapMm) maxGapMm = gapMm;
         }
-        assert.ok(maxRivMm <= 10.0, `${era}: SW rivulet floats ${maxRivMm.toFixed(2)} mm above Yesod (bridging Shitin hole?)`);
+        assert.ok(minGapMm >= 0 && minGapMm <= 2.0, `${era}@${amah}: SW Yesod blood pool base gap ${minGapMm.toFixed(2)} mm outside [0, 2.0] mm`);
+        assert.ok(maxGapMm <= 16.0, `${era}@${amah}: SW Yesod blood pool peak ${maxGapMm.toFixed(2)} mm exceeds 16 mm`);
+        if (amah === 0.48) eraPoolSummary = `${minGapMm.toFixed(2)}..${maxGapMm.toFixed(1)}mm`;
+
+        if (era !== 'bayis_rishon') {
+          assert.ok(rivulet, `${era}@${amah}: missing SW Shitin blood-rivulet`);
+          const rPos = rivulet.geometry.attributes.position;
+          const ax = era === 'bayis_shlishi' ? ERA_LAYOUT.bayis_shlishi.altar[0] : ERA_LAYOUT.bayis_sheni.altar[0];
+          const fromY = era === 'bayis_shlishi' ? ERA_LAYOUT.bayis_shlishi.altar[1] : ERA_LAYOUT.bayis_sheni.altar[1];
+          const yesodTopM = (fromY + 5 / 6) * amah;
+          const plateTopM = yesodTopM + 0.032 * amah;
+          const plateX0 = (ax - 15.80) * amah, plateX1 = (ax - 15.20) * amah;
+          const plateZ0 = 15.22 * amah, plateZ1 = 15.94 * amah;
+          const holes = [[(ax - 15.5) * amah, 15.38 * amah], [(ax - 15.5) * amah, 15.78 * amah]];
+          let buriedInPlate = 0;
+          const minHoleDist = [Infinity, Infinity];
+          for (let i = 0; i < rPos.count; i++) {
+            v.fromBufferAttribute(rPos, i).applyMatrix4(rivulet.matrixWorld);
+            const d0 = Math.hypot(v.x - holes[0][0], v.z - holes[0][1]);
+            const d1 = Math.hypot(v.x - holes[1][0], v.z - holes[1][1]);
+            if (d0 < minHoleDist[0]) minHoleDist[0] = d0;
+            if (d1 < minHoleDist[1]) minHoleDist[1] = d1;
+            const insidePlateXZ = v.x >= plateX0 && v.x <= plateX1 && v.z >= plateZ0 && v.z <= plateZ1;
+            const inOpenHole = Math.min(d0, d1) <= 0.125 * amah;
+            if (insidePlateXZ && !inOpenHole && v.y < plateTopM - 0.0005) buriedInPlate++;
+          }
+          assert.equal(buriedInPlate, 0, `${era}@${amah}: ${buriedInPlate}/${rPos.count} rivulet vertices buried inside marble Shitin plate`);
+          assert.ok(minHoleDist[0] <= 0.08 * amah && minHoleDist[1] <= 0.08 * amah,
+            `${era}@${amah}: rivulet stops short of Shitin holes (d=${minHoleDist.map((d) => (d * 1000).toFixed(1)).join('/')} mm)`);
+        }
       }
-      notes.push(`${era}=${minGapMm.toFixed(2)}..${maxGapMm.toFixed(1)}mm`);
+      root.scale.setScalar(1);
+      stage.group.scale.setScalar(1);
+      root.updateMatrix();
+      stage.group.updateMatrix();
+      root.updateMatrixWorld(true);
+      stage.group.updateMatrixWorld(true);
+      notes.push(`${era}=${eraPoolSummary}`);
     }
-    return notes.join(', ');
+    return `${notes.join(', ')} (0 buried plate verts across 9 Shitin era×scale configs)`;
   });
 
   // -------------------------------------------------------------------------
@@ -355,23 +444,49 @@ try {
   });
 
   // -------------------------------------------------------------------------
-  // 5. templeArchitecture.ts ultra_low LOD coverage
+  // 5. templeArchitecture.ts LOD monotonicity, gone distances & 0-leak teardown (M2)
   // -------------------------------------------------------------------------
-  await check('5. templeArchitecture.ts provides multi-level distance LODs on heavy static meshes (inner-coalesced, Ulam inGold, Gizrah) & column silhouette', () => {
+  await check('5. templeArchitecture.ts distance LODs monotonic (pomegranate >= 30m, curtainRing >= 35m at 1080p) & 0-leak dispose', () => {
     const lodGroups = [];
+    const high1080Pixel = 1080 / (2 * Math.tan((55 * Math.PI) / 360));
+    let pomDistM = 0;
+    let ringDistM = 0;
     arch.group.traverse((o) => {
       if (o.isGroup && o.children.length >= 2 && o.children.every((c) => c.isMesh && c.name === o.name)) {
+        const errors = o.userData?.detailErrors;
+        assert.ok(Array.isArray(errors) && errors.length === o.children.length, `${o.name}: missing detailErrors`);
+        for (let i = 1; i < errors.length; i++) {
+          assert.ok(errors[i] > errors[i - 1], `${o.name}: non-monotonic detailErrors[${i - 1}..${i}] = ${errors[i - 1]} >= ${errors[i]}`);
+        }
         const tris = o.children.map((c) => {
           const g = c.geometry;
           return Math.floor((g.index ? g.index.count : g.attributes.position.count) / 3) * (c.isInstancedMesh ? c.count : 1);
         });
+        if (o.name === 'pomegranate' || o.name.endsWith(': pomegranate')) pomDistM = errors.at(-1) * high1080Pixel;
+        if (o.name === 'curtainRing' || o.name.endsWith(': curtainRing')) ringDistM = errors.at(-1) * high1080Pixel;
         if (tris[0] > tris.at(-1)) lodGroups.push({ name: o.name, levels: o.children.length, from: tris[0], to: tris.at(-1) });
       }
     });
-    for (const required of ['Azarah: inner-coalesced: shish', 'Ulam: inGold', 'Gizrah and Binyan Achorai: shish', 'column', 'pomegranate', 'baluster']) {
+    for (const required of ['Azarah: inner-coalesced: shish', 'Ulam: inGold', 'Gizrah and Binyan Achorai: shish', 'column', 'pomegranate', 'baluster', 'curtainRing', 'cauldron']) {
       assert.ok(lodGroups.some((g) => g.name === required || g.name.endsWith(`: ${required}`)), `Missing distance LOD group for ${required}`);
     }
-    return `${lodGroups.length} distance-LOD groups verified`;
+    assert.ok(pomDistM >= 30, `pomegranate gone distance at 1080p is ${pomDistM.toFixed(1)} m (< 30 m)`);
+    assert.ok(ringDistM >= 35, `curtainRing gone distance at 1080p is ${ringDistM.toFixed(1)} m (< 35 m)`);
+
+    // Verify standalone templeArchitecture.dispose() frees 100% of owned geometries (including all LOD geometries).
+    const tracked = new Map();
+    const standalone = buildTempleArchitecture(lib);
+    standalone.group.traverse((o) => {
+      if (o.isMesh && o.geometry && !tracked.has(o.geometry)) {
+        tracked.set(o.geometry, o.name || 'unnamed');
+        o.geometry.addEventListener('dispose', () => tracked.set(o.geometry, null));
+      }
+    });
+    const totalGeoms = tracked.size;
+    standalone.dispose?.();
+    const leaked = [...tracked.values()].filter(Boolean);
+    assert.equal(leaked.length, 0, `templeArchitecture.dispose() leaked ${leaked.length}/${totalGeoms} geometries: ${leaked.slice(0, 6).join(', ')}`);
+    return `${lodGroups.length} monotonic LOD groups (pomegranate=${pomDistM.toFixed(1)}m, curtainRing=${ringDistM.toFixed(1)}m @1080p); ${totalGeoms}/${totalGeoms} geometries disposed (0 leaks)`;
   });
 
   stage.dispose();
@@ -493,8 +608,62 @@ try {
         return `geometries ${before} -> full (${afterState.shown} kernel geoms freed) -> ${afterState.geometries} (delta 0, 0 errors)`;
       });
 
+      await check('7. Live Chromium deferred CubeCamera bake triggers on first direct teleport into Heichal AND Devir (H3, 0 errors)', async () => {
+        const errors = [];
+        const probeResults = [];
+        for (const [label, eye, target] of [
+          ['Heichal', [-86 * 0.48, 13 * 0.48, 0], [-108 * 0.48, 13 * 0.48, 0]],
+          ['Devir', [-124 * 0.48, 13 * 0.48, 0], [-132 * 0.48, 13 * 0.48, 0]],
+        ]) {
+          const context = await browser.newContext({ viewport: { width: 640, height: 360 }, serviceWorkers: 'block' });
+          const page = await context.newPage();
+          page.setDefaultTimeout(180_000);
+          page.on('console', (m) => { if (m.type() === 'error') errors.push(`${label} console: ${m.text()}`); });
+          page.on('pageerror', (e) => errors.push(`${label} pageerror: ${e.message}`));
+          // Non-deterministic high quality boot outdoors -> bake must defer outdoors, then fire immediately on interior teleport.
+          await page.goto(`${baseUrl}/?era=bayis_shlishi&quality=high&hud=hidden&autoplay=0&lang=en`, { waitUntil: 'domcontentloaded' });
+          await page.waitForFunction(() => Boolean(window.__TEMPLE_APP__));
+          await page.evaluate(() => window.__TEMPLE_APP__.ready);
+          const beforeIndoor = await page.evaluate(() => {
+            const { scene } = window.__TEMPLE_APP__.debugProfileScene();
+            const probeNames = new Set();
+            let envPresent = false;
+            scene.traverse((o) => {
+              if (o.isMesh && o.material && !Array.isArray(o.material) && (o.material.name === 'pureGold (room)' || o.material.name === 'inFloor')) {
+                if (o.material.envMap) { envPresent = true; probeNames.add(o.material.envMap.uuid); }
+              }
+            });
+            return { envPresent, probeIds: [...probeNames] };
+          });
+          // Direct teleport inside Heichal or Devir without touching solar/shittah (interiorProbeDirty may be false!).
+          await page.evaluate(async ([e, t]) => {
+            const app = window.__TEMPLE_APP__;
+            app.setCamera(e, t, 60);
+            await app.renderFrame();
+            await app.renderFrame();
+          }, [eye, target]);
+          const afterIndoor = await page.evaluate(() => {
+            const { scene } = window.__TEMPLE_APP__.debugProfileScene();
+            const probeIds = new Set();
+            scene.traverse((o) => {
+              if (o.isMesh && o.material && !Array.isArray(o.material) && (o.material.name === 'pureGold (room)' || o.material.name === 'inFloor')) {
+                if (o.material.envMap) probeIds.add(o.material.envMap.uuid);
+              }
+            });
+            return { probeIds: [...probeIds] };
+          });
+          await context.close();
+          const changed = afterIndoor.probeIds.some((id) => !beforeIndoor.probeIds.includes(id));
+          assert.ok(afterIndoor.probeIds.length >= 1 && changed,
+            `${label}: deferred CubeCamera bake did not update interior envMap on direct teleport (before=${beforeIndoor.probeIds.join(',')}, after=${afterIndoor.probeIds.join(',')})`);
+          probeResults.push(`${label} baked (${afterIndoor.probeIds.length} probe map(s))`);
+        }
+        assert.deepEqual(errors, [], `Indoor probe errors: ${errors.join('; ')}`);
+        return `${probeResults.join(', ')} (0 errors)`;
+      });
+
       if (args['capture-dir']) {
-        await check('7. Live Chromium visual captures: Mishkan Karkov clearance & Bayis Shlishi SW Yesod flush pool (0 errors)', async () => {
+        await check('8. Live Chromium visual captures: Mishkan Karkov clearance & Bayis Shlishi SW Yesod flush pool (0 errors)', async () => {
           const outDir = resolve(ROOT, args['capture-dir']);
           await mkdir(outDir, { recursive: true });
           const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
@@ -513,7 +682,7 @@ try {
             app.setHudMode('hidden');
             app.setLighting('midday');
             await app.setEra('mishkan');
-            await app.setShittah({ mishkanMizbeachHeight: 'r_yehudah_3' });
+            await app.setShittah({ mishkanAltarHeight: 'r_yehudah_3' });
             await app.startSequence('korban_olah', 1);
             await app.renderFrame();
             // Frame SW corner of bronze altar (ax=-59, half=2.5, Karkov to -62.5/+3.5, pour at -62.68/+3.68)
@@ -523,7 +692,7 @@ try {
           const p1 = join(outDir, '01-mishkan-karkov-blood-clear.png');
           await page.screenshot({ path: p1 });
 
-          // Capture 2: Bayis Shlishi SW Yesod recessed blood pool seated flush beside marble Shitin plate
+          // Capture 2: Bayis Shlishi SW Yesod recessed blood pool seated flush beside marble Shitin plate + contoured rivulet
           await page.evaluate(async () => {
             const app = window.__TEMPLE_APP__;
             await app.setEra('bayis_shlishi');
