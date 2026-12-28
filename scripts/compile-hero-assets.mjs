@@ -119,11 +119,18 @@ const ASSET_TIER_SIMPLIFY = {
   // Garments lie on each other a few millimetres apart, so each part keeps a share of its own: `parts` maps the end of a mesh name to it,
   // and `simplifyParts` measures its errors in the poses as well. `open` lets the edge of a part get simpler too, for parts that no other part joins.
   // `keep` leaves all that moves with a bone of that name as it is: a cuff is narrow and turned in, and a simpler one would have holes.
+  // `hold` leaves the corners as they are for whose place at rest it is true. Where two garments swing together, both need the same columns: the
+  // hem of the Me'il with its bells and pomegranates, the hem of the Efod and the Me'il under it, and the top of the panel on the back. The hem
+  // of the Me'il turns inward, so for the library it is no edge, and it has to be held by its height.
   hero_kohen_lavan_sculpt: {
     lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, hair: { ratio: 0.6 }, skin: { ratio: 0.545 } } },
   },
   hero_kohen_gadol_sculpt: {
-    lite: { parts: { cloth: { ratio: 0.72, keep: 'hand' }, meil: { ratio: 0.6 }, hair: { ratio: 0.42 }, skin: { ratio: 0.34 }, gems: { ratio: 0.38, open: true }, trim: { ratio: 0.585, open: true } } },
+    lite: { parts: {
+      cloth: { ratio: 0.66, keep: 'hand' }, hair: { ratio: 0.42 }, skin: { ratio: 0.34 }, gems: { ratio: 0.38, open: true },
+      meil: { ratio: 0.71, hold: ([x, y, z]) => y < 0.412 || (z < 0.05 && y > (Math.abs(x) < 0.06 ? 0.4 : 0.45) && y < 0.64) || (z < -0.1 && y > 1.3 && y < 1.4) },
+      trim: { ratio: 0.6, open: true, hold: ([, y, z]) => (y > 0.5 && y < 0.56) || (z < -0.1 && y > 1.3 && y < 1.4) },
+    } },
   },
   hero_levi_sculpt: {
     lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, mantle: { ratio: 0.74 }, hair: { ratio: 0.55 }, skin: { ratio: 0.46 }, trim: { ratio: 0.9 } } },
@@ -360,6 +367,7 @@ async function createCompiler({ ratio, error }) {
         const kept = skin.listJoints().map((joint) => spec.keep !== undefined && joint.getName().startsWith(spec.keep));
         for (let i = 0; i < count; i++) {
           places.set(position.getElement(i, p), i * 3);
+          if (spec.hold?.(p)) locked[i] = 1;
           joints.getElement(i, j); weights.getElement(i, w);
           for (let k = 0; k < 4; k++) { values[i * stride + j[k]] += w[k]; if (w[k] > 0 && kept[j[k]]) locked[i] = 1; }
           values.set(normal.getElement(i, p), i * stride + bones);
