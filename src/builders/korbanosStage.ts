@@ -627,12 +627,12 @@ function makeMats(lib: MaterialLibrary) {
     textures: [splatTexture.texture, shadowTexture, avnetTexture] as THREE.Texture[],
     gold: lib.pureGold, silver: lib.silverVessel, bronze: lib.corinthianBronze, cedar: lib.lebanonCedar, marble: lib.avneiShish,
     contactShadow: basic({ name: 'korban-contact-shadow', map: shadowTexture, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.FrontSide, ...decal }),
-    blood: std({ name: 'korban blood', color: 0x5e080d, roughness: 0.2, ...decal }),
+    blood: std({ name: 'korban blood', color: 0x4c040a, roughness: 0.2, ...decal }),
     bloodDeep: std({ name: 'korban blood, dried', color: 0x4b0309, roughness: 0.55, ...decal }),
     /** Blood that flows: a dark crimson that gives no light of its own. The gloss of the wet surface shows its shape. */
     bloodFree: std({ name: 'korban blood, flowing', color: 0x4d050a, roughness: 0.16 }),
     /** An irregular splatter and its drips, and the finger-dab of the Chatas, cut out by an alpha mask (no rectangle shows). It is drier, and so darker, than what flows. */
-    splat: std({ name: 'korban blood splatter', color: 0xb9b0b0, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.22, ...decal }),
+    splat: std({ name: 'korban blood splatter', color: 0x958c8c, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.22, ...decal }),
     glow: basic({ name: 'halachic mark', color: 0xc98818, opacity: 0.72, ...glow }),
     glowSoft: basic({ name: 'halachic field', color: 0xd9a134, opacity: 0.1, ...glow }),
     glowTarget: basic({ name: 'halachic target', color: 0xb85c18, opacity: 0.56, ...glow }),
