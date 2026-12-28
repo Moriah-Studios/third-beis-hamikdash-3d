@@ -141,6 +141,12 @@ const ASSET_TIER_SIMPLIFY = {
   hero_pilgrim_woman_sculpt: {
     lite: { parts: { cloth: { ratio: 0.58, keep: 'hand' }, mantle: { ratio: 0.7 }, scarf: { ratio: 0.62 }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
   },
+  hero_shlishi_man_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.55, keep: 'hand' }, trousers: { ratio: 0.6 }, shirt: { ratio: 0.55, keep: 'hand' }, hair: { ratio: 0.5 }, skin: { ratio: 0.42 } } },
+  },
+  hero_shlishi_woman_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.66, keep: 'hand' }, scarf: { ratio: 0.7 }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
+  },
 };
 /**
  * WebP quality for the rigged animals. Their fleece, hair and feathers fill the whole normal map with fine noise, which lossless WebP
@@ -155,7 +161,7 @@ const ASSET_TEXTURE_QUALITY = Object.fromEntries([
   ...['judean_olive_sculpt', 'judean_olive_gnarled_sculpt', 'judean_cypress_sculpt', 'judean_date_palm_sculpt', 'temple_golden_vine_cluster_sculpt',
     'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt', 'street_pilgrimage_props_sculpt'].map((name) => [name, PLANT_AND_PROP_TEXTURES]),
   ...['korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt'].map((name) => [name, RIGGED_ANIMAL_TEXTURES]),
-  ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
+  ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt', 'hero_shlishi_man_sculpt', 'hero_shlishi_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
   // The eight garments need seven sets of maps, so each map gets a little less.
   ['hero_kohen_gadol_sculpt', { lite: { colour: 91, normal: 92 }, hd: { colour: 87, normal: 82 } }],
 ]);

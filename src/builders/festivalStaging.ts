@@ -27,6 +27,7 @@ import { isFestivalStagedInEra } from '../data/sequencesMeta';
 import { SACRED_POINT_X } from '../data/units';
 import { FESTIVAL_SITES, getEventForEra, SHENI_WATCH } from '../data/events';
 import { givonGround } from '../data/givonGround';
+import { kedushahZoneAt } from '../data/kedushahZones';
 import { sheniWatchPost } from '../data/harHabayisLife';
 import type { EventStagingKey, FestivalEventId, FestivalSite } from '../data/events';
 import { WalkGround, setHakhelPlatformActive } from '../cinematic/flythrough';
@@ -1968,6 +1969,7 @@ interface CastMember {
   readonly asset: HeroHumanAsset;
   readonly cloth?: number;
   readonly mantle?: number;
+  readonly scarf?: number;
   /** Closed shoes, outside the Mount. On it all are barefoot (Berachos 9:5), and a woman has dark stockings. */
   readonly shoes?: number;
   readonly right?: Palm;
@@ -2487,7 +2489,7 @@ function createCasting() {
     putDown(entry);
   };
   const join = (cast: Cast, { people, heroHumanPose }: NonNullable<typeof tools>): void => {
-    const leave = cast.members.map(({ root, asset, cloth, mantle, shoes, right, left }) => {
+    const leave = cast.members.map(({ root, asset, cloth, mantle, scarf, shoes, right, left }) => {
       const pose = heroHumanPose();
       for (const [hand, palm] of [['right', right], ['left', left]] as const) {
         if (!palm) continue;
@@ -2495,7 +2497,7 @@ function createCasting() {
         pose[`${hand}Palm`] = palm[3];
       }
       return people.register({
-        root, asset, scale: 1 / AMAH, pose, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(shoes === undefined ? {} : { shoes }), holdsFourKinds: !!cast.fourKinds,
+        root, asset, scale: 1 / AMAH, pose, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(scarf === undefined ? {} : { scarf }), ...(shoes === undefined ? {} : { shoes }), holdsFourKinds: !!cast.fourKinds,
       });
     });
     live.set(cast, { leave, four: [], on: false });
@@ -4176,6 +4178,10 @@ const SCULPTED_OF_CROWD = 4;
 const SCULPTED_WITHIN = 45;
 /** Leather of shoes, light and dark. */
 const SHOE_DYES = [0x4a2f1c, 0x3a2618, 0x5a3b22] as const;
+/** The black shoes of a man and the dark flat ones of a woman, in the streets of the third Yerushalayim. */
+const MODERN_SHOE_DYES = { man: 0x17171b, woman: 0x25222a } as const;
+/** The tichel of a woman of our time. */
+const SCARF_DYES = [0x77859a, 0x6d4461, 0xded2bc] as const;
 const hexOf = ([r, g, b]: RGB): number => new THREE.Color(r, g, b).getHex();
 
 /** Only the closest faces enter the shadow map. The rest share shapes, with phase and dye per instance. */
@@ -4220,7 +4226,7 @@ function multitude(
       : [makeFlock(distant, 'anc'), makeFlock(hooded, 'ancHood')]
     : null;
   const front: Part[] = [];
-  /** Those who become sculpts. Their tunics are of the Second Temple, so only its crowds have them. */
+  /** Those who become sculpts: people in tunics in the Second Temple, and people in the dress of our time in the third. The other eras have none. */
   const nearest: Part[] = [];
   const members: CastMember[] = [];
   const ofSheni = kit.era === 'bayis_sheni' || kit.era === 'bayis_sheni_ezra';
@@ -4258,14 +4264,20 @@ function multitude(
               : modern
                 ? modernMen[i % modernMen.length]!
                 : man);
-      const asset = shape === woman ? 'hero_pilgrim_woman_sculpt' : shape === man ? 'hero_pilgrim_man_sculpt' : null;
-      if (ofSheni && asset && distance < SCULPTED_WITHIN ** 2 && members.length < SCULPTED_OF_CROWD) {
+      const zone = modern ? kedushahZoneAt(kit.era, at[0], at[2]).level : 0;
+      const asset = ofSheni ? (shape === woman ? 'hero_pilgrim_woman_sculpt' : shape === man ? 'hero_pilgrim_man_sculpt' : null)
+        // A Yisrael goes into Ezras Kohanim only for his own offering (Keilim 1:8), so nobody of a crowd is shown close by there.
+        : modern && zone < 7 ? (modernWomen.includes(shape) ? 'hero_shlishi_woman_sculpt' : modernMen.includes(shape) ? 'hero_shlishi_man_sculpt' : null) : null;
+      if (asset && distance < SCULPTED_WITHIN ** 2 && members.length < SCULPTED_OF_CROWD) {
         nearest.push({ ...spot, shape });
         // The sculpt of a woman is already smaller than that of a man.
         const root = castRoot(`${name}, sculpted ${members.length + 1}`, source, { ...spot, size: spot.size! + (mother ? 0.08 : 0) });
         const dye = hexOf(spot.color!);
+        const shoes = modern ? MODERN_SHOE_DYES[mother ? 'woman' : 'man'] : SHOE_DYES[i % SHOE_DYES.length]!;
         members.push({
-          root, asset, ...(mother ? { mantle: dye } : { cloth: hexOf(WOOL), mantle: dye }), ...(ground === 'street' ? { shoes: SHOE_DYES[i % SHOE_DYES.length]! } : {}),
+          root, asset, ...(modern ? { cloth: dye, ...(mother ? { scarf: SCARF_DYES[i % SCARF_DYES.length]! } : {}) } : mother ? { mantle: dye } : { cloth: hexOf(WOOL), mantle: dye }),
+          // In the third House the place itself decides, for its crowds also stand on the way to the Parah, outside Har HaBayis (Berachos 9:5).
+          ...((modern ? zone < 3 : ground === 'street') ? { shoes } : {}),
         });
       } else front.push({ ...spot, shape });
     } else {

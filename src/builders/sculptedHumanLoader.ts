@@ -2121,7 +2121,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
  *   knows it as a figure that moves (`engine/visibility.ts`), and `onSwap` tells the scene that its meshes have changed.
  * - This file made the clones, so it alone frees their skeletons, each of them once.
  */
-export type HeroHumanAsset = 'hero_kohen_lavan_sculpt' | 'hero_kohen_gadol_sculpt' | 'hero_levi_sculpt' | 'hero_pilgrim_man_sculpt' | 'hero_pilgrim_woman_sculpt';
+export type HeroHumanAsset = 'hero_kohen_lavan_sculpt' | 'hero_kohen_gadol_sculpt' | 'hero_levi_sculpt' | 'hero_pilgrim_man_sculpt' | 'hero_pilgrim_woman_sculpt'
+  | 'hero_shlishi_man_sculpt' | 'hero_shlishi_woman_sculpt';
 
 /** What a scene changes from frame to frame. All places are in the frame of the root. */
 export interface HeroHumanPose {
@@ -2164,9 +2165,10 @@ export interface HeroHumanTarget {
   readonly hem?: HumanGround;
   /** Length of a stride, which is two steps, in the frame of the sculpt, for who must come down on certain places. By default it goes with the speed. */
   readonly stride?: () => number;
-  /** Dyes for the plain cloth and the mantle. Skin, hair and tzitzis keep their own colours. */
+  /** Dyes for the plain cloth (a suit with its trousers), the mantle and the tichel. Skin, hair, shirt and tzitzis keep their own colours. */
   readonly cloth?: number;
   readonly mantle?: number;
+  readonly scarf?: number;
   /** Shoes come off before one enters Har HaBayis (Berachos 9:5), so all are barefoot. This gives a man in the streets of the city sandals. */
   readonly sandals?: boolean;
   /** Closed leather shoes of this colour, for a man or a woman in the streets of the city. They cover the whole foot. */
@@ -2210,7 +2212,7 @@ export function listAgain(part: THREE.Object3D): void {
 }
 
 /** A gown that touches the ground must keep its hem level, so the foot under it hardly rolls. */
-const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1 };
+const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1, hero_shlishi_woman_sculpt: 0.1 };
 const HERO_TELEPORT_MPS = 6;
 /** The longest time that `createHumanGait` takes in one update, in seconds. */
 const GAIT_MOST = 0.1;
@@ -2864,12 +2866,13 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     onSwap?.(target.root, null);
   };
 
-  /** Dyes the plain cloth or the mantle of one person. */
-  const dye = (overlay: THREE.Group, part: 'cloth' | 'mantle', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
+  /** Dyes one garment of one person. The cloth of our time is baked undyed and has its colour as a factor, whose place the dye takes. */
+  const dye = (overlay: THREE.Group, part: 'cloth' | 'trousers' | 'mantle' | 'scarf', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
     const mesh = overlay.getObjectByName(`${overlay.name.slice('sculpted-human-hero_'.length, -'_sculpt'.length)}_${part}`)
       ?? overlay.getObjectsByProperty('isSkinnedMesh', true).find((o) => o.name.endsWith(`_${part}`));
     if (!(mesh instanceof THREE.SkinnedMesh)) return;
-    const material = (mesh.material as THREE.Material).clone();
+    const material = (mesh.material as THREE.MeshStandardMaterial).clone();
+    material.color.setScalar(1);
     // `clone` of a standard material forgets the defines.
     material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
     material.vertexColors = true;
@@ -2887,8 +2890,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     overlay.name = `sculpted-human-${target.asset}`;
     const materials: THREE.Material[] = [];
     const geometries: THREE.BufferGeometry[] = [];
-    if (target.cloth !== undefined) dye(overlay, 'cloth', target.cloth, materials, geometries);
-    if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
+    for (const [part, tint] of [['cloth', target.cloth], ['trousers', target.cloth], ['mantle', target.mantle], ['scarf', target.scarf]] as const) if (tint !== undefined) dye(overlay, part, tint, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
     if (target.shoes !== undefined) closeShoes(overlay, target.shoes, geometries, materials, template.shod);
     if (target.holdsFourKinds) overlay.traverse((mesh) => {

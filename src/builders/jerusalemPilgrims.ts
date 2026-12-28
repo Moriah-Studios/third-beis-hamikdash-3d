@@ -6,7 +6,7 @@ import type { TempleEraId } from '../data/eras';
 import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
 import { streetSolids, type StreetSolid } from '../cinematic/flythrough';
 import { drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
-import { ROAD_FOOT_Z } from '../engine/steppedRoad';
+import { pilgrimageTreads, ROAD_FOOT_Z } from '../engine/steppedRoad';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
 import type { HeroAssetScope, HeroAssetTier } from '../engine/assetLibrary';
 import type { MarketBay } from './secondTempleArchaeology';
@@ -598,6 +598,8 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
   let here = 0;
   let way = 0;
   let last = 0;
+  /** Height of the ground below him, without the bob of his walk. */
+  let level = 0;
   const treadIndex = (at: number): number => {
     while (last > 0 && path[last - 1]!.end >= at) last--;
     while (last < path.length - 1 && path[last]!.end < at) last++;
@@ -631,6 +633,7 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
     },
     /** His own height, which goes evenly from the middle of one tread to the middle of the next one. The feet find the treads. */
     evenHeight(): number {
+      if (!plan) return level;
       const i = treadIndex(here);
       const middle = (k: number): number => path[k]!.end - (path[k]!.end - (k ? path[k - 1]!.end : 0)) / 2;
       const k = here < middle(i) ? i - 1 : i;
@@ -668,7 +671,8 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
         feet[k]![0] = (k ? -LEG.side : LEG.side) * sc;
         feet[k]![1] = (LEG.hip * Math.sin(LEG.swing) * treadAt(steps + k / 2).forward + LEG.sole) * sc;
       }
-      this.y = (onGround ? modernGroundAt(curPt.x, curPt.z, yaw, feet) : plan ? this.evenHeight() : curPt.y) + bob;
+      level = onGround ? modernGroundAt(curPt.x, curPt.z, yaw, feet) : curPt.y;
+      this.y = (plan ? this.evenHeight() : level) + bob;
       this.z = curPt.z;
       pos.set(this.x, this.y, this.z);
       scale.set(sc, sc, sc);
@@ -695,7 +699,8 @@ interface InstancedWalkerSlot {
 
 /**
  * The walkers nearest to the camera become sculpts with bones on `high` and `ultra`: within `REACH` metres, and as long as they are not
- * farther than `KEEP`, which is a little more, so that nobody comes and goes at the border. They wear the tunics and mantles of the Second Temple, so in the other eras nobody does.
+ * farther than `KEEP`, which is a little more, so that nobody comes and goes at the border. They wear the tunics and mantles of the Second Temple,
+ * and in the third Yerushalayim the suits and dresses of our time.
  */
 const SCULPTED_REACH = 35;
 const SCULPTED_KEEP = 36;
@@ -708,6 +713,12 @@ const UNSEEN = 90;
 const FORGOTTEN = 300;
 /** Of dyed leather: these are streets, where one goes in shoes (Berachos 9:5 is about Har HaBayis). */
 const SHOES = [0x3a281d, 0x4a2f1c, 0x59402a] as const;
+/** In the third Yerushalayim: the black shoes of a man, the dark flat ones of a woman, and the cloths over her hair. */
+const MODERN_SHOES = { man: 0x17171b, woman: 0x25222a } as const;
+const TICHELS = [0x77859a, 0x6d4461, 0xded2bc] as const;
+/** Farther than this the ground does not rise or fall within a step in Bayis Shlishi, except at the side of the modern road, which is a wall. In metres. */
+const WALL = 0.35;
+const UNDER_FOOT = [[0, 0]] as const;
 /** One place for a sculpt. `on` is true while it is seen in place of the simple walker. */
 interface SculptedWalker {
   readonly root: THREE.Group;
@@ -909,6 +920,7 @@ export function buildJerusalemPilgrims(
     const { w, archetype, coat, carries, leftArmIdx } = slot;
     const { root } = one;
     const woman = archetype === 'woman';
+    const modern = !w.plan;
     const pose = heroHumanPose();
     if (carries === 'basket') {
       pose.left.set(0.37, 0.93, 0.27);
@@ -918,21 +930,32 @@ export function buildJerusalemPilgrims(
       pose.rightPalm = 'down';
     }
     one.slot = slot;
-    const { inStep, ...feet } = footing(w, root, woman ? 1.04 : 1);
+    const { inStep, ...feet } = footing(w, root, woman ? 1.04 : 1, woman);
     one.inStep = inStep;
     one.leave = manager.register({
-      root, asset: woman ? 'hero_pilgrim_woman_sculpt' : 'hero_pilgrim_man_sculpt', scale: woman ? 1.04 : 1, pose,
-      cloth: coat, mantle: woman ? new THREE.Color(coat).multiplyScalar(0.62).getHex() : linen, shoes: SHOES[(leftArmIdx >> 1) % SHOES.length]!,
+      root, scale: woman ? 1.04 : 1, pose, cloth: coat,
+      ...(modern
+        ? { asset: woman ? 'hero_shlishi_woman_sculpt' : 'hero_shlishi_man_sculpt', shoes: MODERN_SHOES[woman ? 'woman' : 'man'], ...(woman ? { scarf: TICHELS[(leftArmIdx >> 3) % TICHELS.length]! } : {}) }
+        : { asset: woman ? 'hero_pilgrim_woman_sculpt' : 'hero_pilgrim_man_sculpt', mantle: woman ? new THREE.Color(coat).multiplyScalar(0.62).getHex() : linen, shoes: SHOES[(leftArmIdx >> 1) % SHOES.length]! }),
       ...feet,
     });
   }
 
   /**
    * Has a sculpt go by the footfalls of the walker for whom it stands: `size` is that of the sculpt in the metres of its root. It begins anywhere in its
-   * stride, so it needs a step or two until it is `inStep`.
+   * stride, so it needs a step or two until it is `inStep`. In Bayis Shlishi there are no treads: each foot finds the ground that is drawn below it.
    */
-  function footing(w: InstancedWalkerSlot['w'], root: THREE.Group, size: number): Pick<HeroHumanTarget, 'ground' | 'stride' | 'hem'> & { inStep: () => boolean } {
-    const plan = w.plan!;
+  function footing(w: InstancedWalkerSlot['w'], root: THREE.Group, size: number, gown: boolean): Pick<HeroHumanTarget, 'ground' | 'stride' | 'hem'> & { inStep: () => boolean } {
+    const { plan } = w;
+    if (!plan) {
+      const ground = (x: number, z: number): number => {
+        const all = root.scale.y * size;
+        const [s, c] = [Math.sin(w.yaw) * all, Math.cos(w.yaw) * all];
+        return (modernGroundAt(w.x + x * c + z * s, w.z - x * s + z * c, w.yaw, UNDER_FOOT) - root.position.y) / all;
+      };
+      // The dress hangs down to the ground and needs its hem level over it. A suit has none.
+      return { inStep: () => true, ground, ...(gown ? { hem: ground } : {}) };
+    }
     const usual = 2 * plan.step;
     let stride = usual;
     const feet = [{ at: NaN, stands: true, rest: 0 }, { at: NaN, stands: true, rest: 0 }];
@@ -979,10 +1002,13 @@ export function buildJerusalemPilgrims(
 
   /** Choose who is sculpted now. At most one person comes or goes at a time, but whoever is too far away or too many goes at once. */
   function chooseSculpted(time: number, dt: number) {
-    const most = era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? SCULPTED_WALKERS[textureQuality()] ?? 0 : 0;
+    const most = SCULPTED_WALKERS[textureQuality()] ?? 0;
     unseen++;
     const away = (slot: InstancedWalkerSlot): number => Math.hypot(slot.w.x - eye.x, slot.w.y - eye.y, slot.w.z - eye.z);
-    const isOnCliff = ({ w }: InstancedWalkerSlot): boolean => w.plan!.isSteep(w.way);
+    const isOnCliff = ({ w }: InstancedWalkerSlot): boolean => w.plan ? w.plan.isSteep(w.way)
+      : [-0.8, 0.8].some((far) => Math.abs(modernGroundAt(w.x + far * Math.sin(w.yaw), w.z + far * Math.cos(w.yaw), w.yaw, UNDER_FOOT) - w.evenHeight()) > WALL);
+    // A child has no sculpt, and neither has the golden kaftan of Yerushalayim, which is no suit.
+    const hasSculpt = ({ archetype, coat }: InstancedWalkerSlot): boolean => archetype !== 'child' && coat !== YERUSHALMI_GOLD;
     let count = 0;
     let farthest: SculptedWalker | null = null;
     for (const one of sculpted) {
@@ -999,14 +1025,13 @@ export function buildJerusalemPilgrims(
     }
     if (people) {
       // Once everyone is far away nobody needs the models, so they leave the memory. Whoever comes near asks for them again.
-      const needed = most > 0 && unseen <= FORGOTTEN && walkerSlots.some((slot) => slot.archetype !== 'child' && away(slot) <= SCULPTED_KEEP);
+      const needed = most > 0 && unseen <= FORGOTTEN && walkerSlots.some((slot) => hasSculpt(slot) && away(slot) <= SCULPTED_KEEP);
       people.manager.setQuality(needed ? textureQuality() : 'low');
     }
     if (most && unseen <= UNSEEN && Math.abs(time - changedAt) >= SCULPTED_PACE) {
       let next: InstancedWalkerSlot | null = null;
       for (const slot of walkerSlots) {
-        // A child has no sculpt.
-        if (slot.archetype === 'child' || slot.w.fade < 1 || isOnCliff(slot) || away(slot) > SCULPTED_REACH || sculpted.some((one) => one.slot === slot)) continue;
+        if (!hasSculpt(slot) || slot.w.fade < 1 || away(slot) > SCULPTED_REACH || isOnCliff(slot) || sculpted.some((one) => one.slot === slot)) continue;
         if (!next || away(slot) < away(next)) next = slot;
       }
       if (next && !people) askPeople();
@@ -1412,7 +1437,7 @@ export function buildJerusalemPilgrims(
       walkerInstMeshes.push(armInst, legInst);
       group.add(armInst, legInst);
       legInst.onBeforeRender = noteEye;
-      if (!modern) for (let i = 0; i < Math.max(...Object.values(SCULPTED_WALKERS)); i++) {
+      for (let i = 0; i < Math.max(...Object.values(SCULPTED_WALKERS)); i++) {
         const root = new THREE.Group();
         root.name = `aliyah-laregel-sculpted-${i + 1}`;
         root.visible = false;
@@ -1780,13 +1805,14 @@ export function buildJerusalemPilgrims(
   }
 
   function sync() {
+    // The city lists the Pilgrimage Road only when it builds it, for the Second Temple. The way of the Third is the same, also when a visit starts there.
     const road = era === 'bayis_sheni_ezra' ? roads.ezra :
-      era === 'bayis_sheni' || era === 'bayis_shlishi' ? roads.herodian : undefined;
+      era === 'bayis_sheni' ? roads.herodian : era === 'bayis_shlishi' ? pilgrimageTreads().filter(({ mz }) => mz <= ROAD_FOOT_Z) : undefined;
     group.visible = !disposed && !aerial && !!road?.length;
     if (group.visible && road && !batches.length && !walkerSlots.length) {
       // The Stepped Road is not drawn in Bayis Shlishi. The festival of the
       // water drawing draws its foot, so the daily walkers stop above that.
-      build(era === 'bayis_shlishi' ? road.filter(({ mz }) => mz <= ROAD_FOOT_Z) : road);
+      build(road);
       update(0);
     }
   }
