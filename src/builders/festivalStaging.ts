@@ -43,6 +43,7 @@ import type { ChoshenUrimModeOption } from './kohanim';
 import { Sculpt, curve, randomFrom, setKohenGadolTefillinVisible, treadAt } from './kohanim';
 import { PASS_SECONDS, buildFestivalActors } from './livingAvodah';
 import type { LivingActorSpec, LivingCast } from './livingAvodah';
+import type { ArbaMinimSculpt, HeroHumanAsset, HeroHumanManager, HeroHumanPose } from './sculptedHumanLoader';
 import type { HillOfShiloh } from './templeEras';
 
 export interface FestivalStagingController {
@@ -1954,10 +1955,38 @@ interface Standing {
   near: Vec3;
 }
 
+/** A palm: its place in metres before the feet of the man, and the way that it looks. */
+type Palm = readonly [x: number, y: number, z: number, palm: NonNullable<HeroHumanPose['rightPalm']>];
+
+/** One person of a `Cast`. */
+interface CastMember {
+  /** His feet, in amos. He faces +Z in it. Nothing is seen of it before the sculpt is here. */
+  readonly root: THREE.Group;
+  readonly asset: HeroHumanAsset;
+  readonly cloth?: number;
+  readonly mantle?: number;
+  /** Closed shoes, outside the Mount. On it all are barefoot (Berachos 9:5), and a woman has dark stockings. */
+  readonly shoes?: number;
+  readonly right?: Palm;
+  readonly left?: Palm;
+}
+
+/** People for whom sculpts stand in on `high` and `ultra`. All change at one moment, so nobody is seen twice. */
+interface Cast {
+  readonly members: readonly CastMember[];
+  /** The simple people, who are seen until then. */
+  readonly simple: readonly THREE.Object3D[];
+  /** What is seen only with the sculpts, because the simple people have it in their own mesh. */
+  readonly apart?: readonly THREE.Object3D[];
+  /** Everyone holds the four kinds, somewhere in this box. */
+  readonly fourKinds?: THREE.Box3;
+}
+
 /** One set piece, or a few that always come together. */
 interface Piece {
   readonly keys: readonly EventStagingKey[];
   readonly group: THREE.Group;
+  readonly casts?: readonly Cast[];
   readonly lamps?: readonly Lamp[];
   /** Keys of pieces that show the same person at another moment. When the whole event is shown, this piece gives way to them. */
   readonly unless?: readonly EventStagingKey[];
@@ -2378,12 +2407,200 @@ class Kit {
   }
 }
 
+/** The cast of a mesh of simple people. */
+const castOf = new WeakMap<THREE.Object3D, Cast>();
+
 /** A piece from its meshes. */
 function piece(keys: readonly EventStagingKey[], meshes: readonly THREE.Object3D[], more: Pick<Piece, 'lamps' | 'unless' | 'hides' | 'surveyed' | 'update'> = {}): Piece {
   const group = new THREE.Group();
   group.name = keys.join('+');
   group.add(...meshes);
-  return { keys, group, ...more };
+  const casts = meshes.flatMap((mesh) => castOf.get(mesh) ?? []);
+  for (const { members, apart = [] } of casts) group.add(...members.map(({ root }) => root), ...apart);
+  return { keys, group, ...(casts.length ? { casts } : {}), ...more };
+}
+
+/** The place of one person of a cast. It stays out of sight until the sculpt is here. */
+function castRoot(name: string, source: string, { at, turn = 0, size = 1 }: Pick<Spot, 'at' | 'turn' | 'size'>): THREE.Group {
+  const root = tagSource(new THREE.Group(), source);
+  root.name = name;
+  root.position.set(...at);
+  root.rotation.y = turn;
+  root.scale.setScalar(size);
+  root.visible = false;
+  return root;
+}
+
+/**
+ * How the four kinds are held, in metres before the feet of the man: the Lulav in his right hand and the Esrog in his left one (Sukkah 37b).
+ * He looks to +Z, so his right hand is at -X.
+ */
+const FOUR_KINDS = {
+  right: [-0.17, 1.12, 0.36, 'in'], left: [0.13, 1.1, 0.35, 'up'], lulav: v3(-0.145, 1.12, 0.38), esrog: v3(0.125, 1.155, 0.378),
+} as const satisfies { right: Palm; left: Palm; lulav: V3; esrog: V3 };
+
+/**
+ * Brings the sculpts for the casts in view. The modules and the models are asked for only when `high` or `ultra` first shows a cast. Below
+ * that, until all of a cast is here, and when a file does not come, the simple people stay.
+ */
+function createCasting() {
+  interface Entry { leave: readonly (() => void)[]; four: readonly THREE.InstancedMesh[]; on: boolean }
+  let tools: { people: HeroHumanManager; heroHumanPose: () => HeroHumanPose; loadArbaMinim: (quality: QualityPreset) => Promise<ArbaMinimSculpt | null> } | null = null;
+  let asked = false;
+  let disposed = false;
+  let quality: QualityPreset = 'medium';
+  let wanted: readonly Cast[] = [];
+  const live = new Map<Cast, Entry>();
+  let minim: ArbaMinimSculpt | null = null;
+  /** The quality for which the four kinds were asked. An answer for another one comes too late. */
+  let minimFor: QualityPreset | null = null;
+  const [place, tilt, turned] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler()];
+  const inAmos = v3(1 / AMAH, 1 / AMAH, 1 / AMAH);
+  const held = v3(0, 0, 0);
+  const rich = (): boolean => quality === 'high' || quality === 'ultra';
+
+  const show = (cast: Cast, entry: Entry, on: boolean): void => {
+    entry.on = on;
+    for (const object of cast.simple) object.visible = !on;
+    for (const object of [...cast.apart ?? [], ...entry.four]) object.visible = on;
+    for (const { root } of cast.members) root.visible = on;
+  };
+  const putDown = (entry: Entry): void => {
+    for (const mesh of entry.four) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    entry.four = [];
+  };
+  const dropMinim = (): void => {
+    for (const [cast, entry] of live) {
+      if (!entry.four.length) continue;
+      show(cast, entry, false);
+      putDown(entry);
+    }
+    minim?.dispose();
+    minim = minimFor = null;
+  };
+  const part = (cast: Cast, entry: Entry): void => {
+    live.delete(cast);
+    show(cast, entry, false);
+    for (const leave of entry.leave) leave();
+    putDown(entry);
+  };
+  const join = (cast: Cast, { people, heroHumanPose }: NonNullable<typeof tools>): void => {
+    const leave = cast.members.map(({ root, asset, cloth, mantle, shoes, right, left }) => {
+      const pose = heroHumanPose();
+      for (const [hand, palm] of [['right', right], ['left', left]] as const) {
+        if (!palm) continue;
+        pose[hand].set(palm[0], palm[1], palm[2]).divideScalar(AMAH);
+        pose[`${hand}Palm`] = palm[3];
+      }
+      return people.register({
+        root, asset, scale: 1 / AMAH, pose, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(shoes === undefined ? {} : { shoes }),
+      });
+    });
+    live.set(cast, { leave, four: [], on: false });
+  };
+  const handOut = (cast: Cast, entry: Entry): void => {
+    if (!cast.fourKinds || !minim || entry.four.length) return;
+    const box = cast.fourKinds;
+    entry.four = ([['lulav', minim.lulav], ['esrog', minim.esrog]] as const).map(([name, shape]) => {
+      const mesh = new THREE.InstancedMesh(shape, minim!.material, cast.members.length);
+      mesh.name = `sculpted ${name}`;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.boundingBox = box.clone();
+      mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.visible = false;
+      // It moves, so the engine draws its shadow with those of the people.
+      mesh.userData.worldBounds = new THREE.Box3();
+      cast.members[0]!.root.parent?.add(tagSource(mesh, 'mizbeach_haolah'));
+      return mesh;
+    });
+  };
+  const sync = (): void => {
+    if (disposed) return;
+    for (const [cast, entry] of live) if (!rich() || !wanted.includes(cast)) part(cast, entry);
+    if (minimFor !== null && minimFor !== quality) dropMinim();
+    if (!rich()) tools?.people.setQuality(quality);
+    if (!rich() || !wanted.length) return;
+    if (!tools) {
+      if (asked) return;
+      asked = true;
+      void Promise.all([import('./sculptedHumanLoader'), import('./humanFigures')]).then(([sculpts, { applySafeClothTint }]) => {
+        if (disposed) return;
+        tools = {
+          people: sculpts.createSculptedHeroHumanManager({
+            tintCloth: applySafeClothTint,
+            // `applyQuality` would lay the weave of the simple cloth over the maps of the sculpt.
+            onSwap: (_, sculpt) => sculpt?.traverse((mesh) => { mesh.userData.sculpted = true; }),
+          }),
+          heroHumanPose: sculpts.heroHumanPose, loadArbaMinim: sculpts.loadArbaMinim,
+        };
+        sync();
+      }).catch(() => { asked = false; });
+      return;
+    }
+    tools.people.setQuality(quality);
+    for (const cast of wanted) if (!live.has(cast)) join(cast, tools);
+    if (minimFor === null && wanted.some(({ fourKinds }) => fourKinds)) {
+      const own = minimFor = quality;
+      void tools.loadArbaMinim(own).then((sculpt) => {
+        if (disposed || minimFor !== own || minim) sculpt?.dispose();
+        else minim = sculpt;
+      });
+    }
+  };
+
+  return {
+    show(casts: readonly Cast[]): void {
+      wanted = casts;
+      sync();
+    },
+    setQuality(next: QualityPreset): void {
+      if (next === quality) return;
+      quality = next;
+      sync();
+    },
+    update(elapsed: number): void {
+      if (!tools || !live.size) return;
+      const { people } = tools;
+      for (const [cast, entry] of live) {
+        handOut(cast, entry);
+        const on = cast.members.every(({ root }) => people.isRigged(root)) && (!cast.fourKinds || entry.four.length > 0);
+        if (on !== entry.on) show(cast, entry, on);
+      }
+      people.update(elapsed);
+      for (const [{ members, fourKinds }, { on, four: [lulavim, esrogim] }] of live) {
+        if (!on || !fourKinds || !lulavim || !esrogim) continue;
+        members.forEach(({ root }, i) => {
+          root.updateMatrix();
+          // The Lulav leans a little forward, and sways with the walk.
+          tilt.setFromEuler(turned.set(0.1 + 0.022 * Math.sin(elapsed * 2.3 + i * 1.7), 0, 0.02 * Math.sin(elapsed * 1.7 + i * 2.9)));
+          lulavim.setMatrixAt(i, place.compose(held.copy(FOUR_KINDS.lulav).divideScalar(AMAH), tilt, inAmos).premultiply(root.matrix));
+          esrogim.setMatrixAt(i, place.compose(held.copy(FOUR_KINDS.esrog).divideScalar(AMAH), tilt.identity(), inAmos).premultiply(root.matrix));
+        });
+        for (const mesh of [lulavim, esrogim]) {
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.updateWorldMatrix(true, false);
+          (mesh.userData.worldBounds as THREE.Box3).copy(fourKinds).applyMatrix4(mesh.matrixWorld);
+        }
+      }
+    },
+    /** Leave the graphics card while no event is open. */
+    rest(): void {
+      wanted = [];
+      sync();
+      dropMinim();
+      tools?.people.setQuality('medium');
+    },
+    dispose(): void {
+      this.rest();
+      disposed = true;
+      tools?.people.dispose();
+      tools = null;
+    },
+  };
 }
 
 const tipsOf = (shape: THREE.BufferGeometry): readonly V3[] => shape.userData.tips as V3[];
@@ -2950,13 +3167,11 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
 
   // --- The Levi'im ----------------------------------------------------------
   {
+    const holdLyre = (m: Model, tier: Tier): void => { m.within(frame(0.16, 1.72, 0.55, 0.25, -0.12), () => drawLyre(m, tier)); };
+    const holdHarp = (m: Model, tier: Tier): void => { m.within(frame(0.12, 1.12, 0.34, 0, 0.06), () => drawHarp(m, tier)); };
     const players: readonly THREE.BufferGeometry[] = [
-      kit.figure('lyre', 'far', LEVI, { left: [0.42, 2.0, 0.5], right: [-0.12, 2.25, 0.72], nod: 0.15 }, (m) => {
-        m.within(frame(0.16, 1.72, 0.55, 0.25, -0.12), () => drawLyre(m, 'far'));
-      }),
-      kit.figure('harp', 'far', LEVI, { left: [0.34, 2.3, 0.72], right: [-0.28, 2.1, 0.75], turn: 0.2 }, (m) => {
-        m.within(frame(0.12, 1.12, 0.34, 0, 0.06), () => drawHarp(m, 'far'));
-      }),
+      kit.figure('lyre', 'far', LEVI, { left: [0.42, 2.0, 0.5], right: [-0.12, 2.25, 0.72], nod: 0.15 }, (m) => holdLyre(m, 'far')),
+      kit.figure('harp', 'far', LEVI, { left: [0.34, 2.3, 0.72], right: [-0.28, 2.1, 0.75], turn: 0.2 }, (m) => holdHarp(m, 'far')),
       kit.figure('cymbals', 'far', LEVI, { left: [0.36, 2.3, 0.72], right: [-0.36, 2.3, 0.72] }, (m, { right, left }) => {
         for (const [hand, s] of [[right, 1], [left, -1]] as const) {
           m.inMetal(() => m.within(along(hand.clone().add(v3(s * 0.08, 0.05, 0.05)), v3(s, 0, 0.1)), () => m.turned([[0.32, 0], [0.12, 0.02], [0, 0.1]], 8, { color: BRONZE })));
@@ -3007,9 +3222,23 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     }
     // No trumpet in this row. "The sons of Aharon, the Kohanim, shall blow the trumpets" (Bamidbar 10:8). The printed Mishnah (Sukkah 5:4) lists trumpets here, and the Rambam's version (Lulav 8:13) does not. The two Kohanim at the eastern gate below blow them.
     const order = [0, 1, 2, 0, 3, 0, 1, 0, 1, 2, 3, 0];
+    const source = tent ? 'musical_instruments' : 'sheni_nikanor_fifteen_steps';
+    const leviim = spots.map(([x, y, z, turn], i) => ({ part: order[i % order.length]!, at: [x, y, z] as const, turn }));
+    // Those with a lyre or a harp who stand nearest to the lens become sculpts. Their instruments stay, in a mesh of their own.
+    const nearest = leviim.filter(({ part }) => part < 2).sort((a, b) => kit.viewDistance([...a.at]) - kit.viewDistance([...b.at])).slice(0, SCULPTED_OF_CROWD);
+    const simple = kit.still('Leviim at night, nearest', source, nearest.map(({ part, at, turn }) => ({ shape: players[part]!, at, turn })));
+    const alone = [kit.shape('lyre alone', () => model((m) => holdLyre(m, 'near'))), kit.shape('harp alone', () => model((m) => holdHarp(m, 'near')))] as const;
+    const instruments = kit.still('instruments of the sculpted Leviim', source, nearest.map(({ part, at, turn }) => ({ shape: alone[part]!, at, turn })));
+    instruments.visible = false;
+    castOf.set(simple, {
+      simple: [simple], apart: [instruments],
+      members: nearest.map(({ part, at, turn }, i) => ({
+        root: castRoot(`Levi ${i + 1} with a ${part ? 'harp' : 'lyre'}`, source, { at, turn }), asset: 'hero_levi_sculpt',
+        ...(part ? { right: [-0.04, 1.02, 0.4, 'in'], left: [0.16, 1.1, 0.36, 'in'] } : { right: [-0.035, 1.04, 0.35, 'in'], left: [0.2, 0.97, 0.27, 'in'] }) as { right: Palm; left: Palm },
+      })),
+    });
     pieces.push(piece(['sukkos_musicians'], [
-      kit.still('Leviim at night', tent ? 'musical_instruments' : 'sheni_nikanor_fifteen_steps',
-        spots.map(([x, y, z, turn], i) => ({ shape: players[order[i % order.length]!]!, at: [x, y, z], turn }))),
+      kit.still('Leviim at night', source, leviim.filter((one) => !nearest.includes(one)).map(({ part, at, turn }) => ({ shape: players[part]!, at, turn }))), simple,
     ]));
   }
 
@@ -3259,6 +3488,14 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
     const reach = way.bounds(6);
     const walkers = kit.many('Kohanim with lulavim', 'mizbeach_haolah', walker, range(count).map(() => ({ at: center })), { reach });
     const walkerFeet = kit.many('Kohanim circuit feet', 'mizbeach_haolah', walkingFootShape(kit), range(count * 2).map(() => ({ at: center })), { reach, shadow: false });
+    // The willow of Rashi stays as it is: the sculpted bundle is the Lulav with its kinds.
+    const sculpted = useAravah ? [] : range(count).map((i) => castRoot(`Kohen ${i + 1} with the four kinds`, 'mizbeach_haolah', { at: center }));
+    if (sculpted.length) {
+      castOf.set(walkers, {
+        members: sculpted.map((root) => ({ root, asset: 'hero_kohen_lavan_sculpt', right: FOUR_KINDS.right, left: FOUR_KINDS.left })),
+        simple: [walkers, walkerFeet], fourKinds: reach,
+      });
+    }
     const at = new THREE.Vector3();
     const gap = tent ? way.length / count : 4.6;
     pieces.push(piece(['sukkos_circuit'], [walkers, kit.patches(walkers), walkerFeet], {
@@ -3274,6 +3511,10 @@ function buildSukkos(kit: Kit, era: TempleEraId, site: FestivalSite): Piece[] {
           const pz = at.z - Math.sin(turn) * side;
           walkers.setMatrixAt(i, frameInto(_frameMatA, px, at.y + 0.032 * Math.abs(Math.sin(phase)), pz, turn, 0.025, 0.02 * Math.sin(phase)));
           writeWalkFeet(walkerFeet, i, px, at.y, pz, turn, steps, 1, 1);
+          const root = sculpted[i];
+          if (!root) continue;
+          root.position.set(px, at.y, pz);
+          root.rotation.y = turn;
         }
         walkers.instanceMatrix.needsUpdate = true;
         walkerFeet.instanceMatrix.needsUpdate = true;
@@ -3926,6 +4167,13 @@ const courtSource = (era: TempleEraId): string => isTent(era) ? 'mishkan_courtya
 
 type CrowdStyle = 'men' | 'families' | 'women' | 'lambs';
 
+/** So many of a crowd become sculpts, and only those within so many amos before the lens. Each sculpt has about a hundred times the triangles. */
+const SCULPTED_OF_CROWD = 4;
+const SCULPTED_WITHIN = 45;
+/** Leather of shoes, light and dark. */
+const SHOE_DYES = [0x4a2f1c, 0x3a2618, 0x5a3b22] as const;
+const hexOf = ([r, g, b]: RGB): number => new THREE.Color(r, g, b).getHex();
+
 /** Only the closest faces enter the shadow map. The rest share shapes, with phase and dye per instance. */
 function multitude(
   kit: Kit, source: string, places: readonly Vec3[], focus: Vec3,
@@ -3968,6 +4216,10 @@ function multitude(
       : [makeFlock(distant, 'anc'), makeFlock(hooded, 'ancHood')]
     : null;
   const front: Part[] = [];
+  /** Those who become sculpts. Their tunics are of the Second Temple, so only its crowds have them. */
+  const nearest: Part[] = [];
+  const members: CastMember[] = [];
+  const ofSheni = kit.era === 'bayis_sheni' || kit.era === 'bayis_sheni_ezra';
   const groups = new Map<THREE.BufferGeometry, Spot[]>();
   const focusShots = focusProps ? kit.shotsForProps(focusProps) : undefined;
   const rank = (at: Vec3): number => {
@@ -4002,7 +4254,16 @@ function multitude(
               : modern
                 ? modernMen[i % modernMen.length]!
                 : man);
-      front.push({ ...spot, shape });
+      const asset = shape === woman ? 'hero_pilgrim_woman_sculpt' : shape === man ? 'hero_pilgrim_man_sculpt' : null;
+      if (ofSheni && asset && distance < SCULPTED_WITHIN ** 2 && members.length < SCULPTED_OF_CROWD) {
+        nearest.push({ ...spot, shape });
+        // The sculpt of a woman is already smaller than that of a man.
+        const root = castRoot(`${name}, sculpted ${members.length + 1}`, source, { ...spot, size: spot.size! + (mother ? 0.08 : 0) });
+        const dye = hexOf(spot.color!);
+        members.push({
+          root, asset, ...(mother ? { mantle: dye } : { cloth: hexOf(WOOL), mantle: dye }), ...(ground === 'street' ? { shoes: SHOE_DYES[i % SHOE_DYES.length]! } : {}),
+        });
+      } else front.push({ ...spot, shape });
     } else {
       const shape = flocks ? flocks[i % flocks.length]! : (small
         ? (modern ? hooded : distant)
@@ -4019,6 +4280,11 @@ function multitude(
     }
   });
   const meshes: THREE.Mesh[] = front.length ? [kit.still(name + ' in front', source, front)] : [];
+  if (nearest.length) {
+    const simple = kit.still(name + ' nearest', source, nearest);
+    castOf.set(simple, { members, simple: [simple] });
+    meshes.push(simple);
+  }
   for (const [shape, spots] of groups) meshes.push(kit.many(name, source, shape, spots, { shadow: false }));
   return meshes;
 }
@@ -11033,6 +11299,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
   /** The pooled halos of the lamps. */
   const halos: THREE.Sprite[] = [];
   let haloMap: THREE.Texture | null = null;
+  const casting = createCasting();
   /** What the pieces in view have put out of sight. */
   const away: THREE.Object3D[] = [];
 
@@ -11068,7 +11335,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       }
       if (!(obj as THREE.Mesh).isMesh) return;
       const mesh = obj as THREE.Mesh;
-      if (mesh.userData.shadowOnly) return;
+      if (mesh.userData.shadowOnly || mesh.userData.sculpted) return;
       if (FESTIVAL_SKIP_SHADOW.test(mesh.name)) return;
       const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
       if (!mat || mat.transparent || (mat as THREE.ShaderMaterial).isShaderMaterial) return;
@@ -11169,6 +11436,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     if (active || !built) return;
     free(built);
     kit?.rest();
+    casting.rest();
   });
 
   /**
@@ -11251,6 +11519,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       const move = shown[i]!.update;
       move?.(elapsedNow, since);
     }
+    casting.update(elapsedNow);
     // A plain loop: `forEach` with a destructuring callback made a closure on every frame.
     for (let i = 0; i < lit.length; i++) {
       const lamp = lit[i]!;
@@ -11300,6 +11569,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
         began = null;
       }
       takeOver();
+      casting.show(shown.flatMap(({ casts = [] }) => casts));
       kit?.setSimchah(shown.some((part) => part.keys.includes('sukkos_lampstands')));
       light();
       pose();
@@ -11319,6 +11589,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
     },
     setQuality(next) {
       quality = next;
+      casting.setQuality(next);
       applyQuality(group);
     },
     setAtmosphere(state) {
@@ -11353,6 +11624,7 @@ export function buildFestivalStaging(materials: MaterialLibrary, temples?: THREE
       if (temples) setKohenGadolTefillinVisible(temples, true, 'festival');
       giveBack();
       setHakhelPlatformActive(false);
+      casting.dispose();
       if (built) free(built);
       kit?.dispose();
       for (const halo of halos) halo.material.dispose();

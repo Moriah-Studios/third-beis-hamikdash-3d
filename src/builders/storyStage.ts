@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, SHILOH_ELI_SEAT } from '../data/eras';
-import { SURVEYED_STORY_SCENES } from '../data/stories';
+import { SURVEYED_STORY_SCENES, TANACH_STORIES } from '../data/stories';
 import { ESROG_VOLLEY, ESROG_CRACK, ESROG_DROP } from '../engine/playthroughSfx';
 import { putHakhelPlatformAway } from '../cinematic/flythrough';
 import { gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
@@ -24,7 +24,9 @@ import {
   SHARED_HUMAN_TIME, updateDetailedHumanMicroLife, type DetailedDress, type HumanAssetBank,
 } from './humanFigures';
 import { southernSteps } from './huldahInteriors';
+import { textureQuality, type MaterialQuality } from '../materials/textures';
 import { treadAt } from './kohanim';
+import type { ArbaMinimSculpt } from './sculptedHumanLoader';
 import { CLIMB_LEAN, climbHeight, climbing, poseClimbingLeg, stairHoof, stairLine, type StairFoot, type StairWay } from './stairClimb';
 import { setupEarlyExtraScene } from './storyStageExtraEarly';
 import { setupLaterExtraScene } from './storyStageExtraLater';
@@ -1936,12 +1938,17 @@ function buildInstancedCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryAc
     _partMat.compose(_partPos, _partQuat, _partScale.setScalar(1));
     lulavInst.setMatrixAt(i, _partMat);
   };
+  /** Seconds since he let go of his Esrog, and how far the Lulav has gone over to his left hand for the throw. */
+  const throwOf = (i: number, t: number): { age: number; pass: number } => {
+    const f = flights[i];
+    const age = f ? t - f.release : -1;
+    return { age, pass: ease(age, -0.54, -0.43) - ease(age, 0.58, 0.74) };
+  };
   const animate = (t: number) => {
     for (let i = 0; i < actors.length; i++) {
       const p = actors[i]!;
       const f = flights[i];
-      const age = f ? t - f.release : -1;
-      const pass = ease(age, -0.54, -0.43) - ease(age, 0.58, 0.74);
+      const { age, pass } = throwOf(i, t);
       holdLulav(p, i, t, pass, pass === 1 ? 'left' : undefined);
       let pitch = 0, yaw = p.baseYaw;
       if (age < 0) getForearmPalmWorldPos(p.leftForearm, _partPos);
@@ -1973,7 +1980,94 @@ function buildInstancedCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryAc
     }
     lulavInst.instanceMatrix.needsUpdate = fruit.instanceMatrix.needsUpdate = true;
   };
-  return { lulavim: lulavInst, fruit, animate };
+  return { actors, lulavim: lulavInst, fruit, animate, throwOf };
+}
+type CrowdProps = ReturnType<typeof buildInstancedCrowdProps>;
+
+/** So many of the crowd, those who stand nearest to the lens, hold the sculpted four kinds on `high` and `ultra`. */
+const SCULPTED_FOUR_KINDS = 8;
+/** Before the palm of a forearm: the middle of the stem in the grip, and the skin on which the Esrog rests. `PALM_LOCAL` is over the back of the hand. */
+const IN_GRIP = new THREE.Vector3(0, -0.3, -0.034);
+const ON_PALM = new THREE.Vector3(0, -0.31, -0.012);
+/** From the skin to the middle of the fruit. */
+const ESROG_RISE = 0.062;
+const NO_ONE = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/**
+ * Gives the sculpted Lulav and Esrog to `who`, in place of the simple ones: the Lulav in the right hand and the Esrog in the left one (Sukkah 37b).
+ * They are fetched only when the quality asks for them, and go with it. Call the result after the simple ones have moved. Until the sculpts
+ * are here, and when they do not come, the simple ones stay.
+ */
+function sculptFourKinds(group: THREE.Group, { actors, lulavim, fruit, throwOf }: CrowdProps, who: readonly number[], dispose: (fn: () => void) => void) {
+  let four: { sculpt: ArbaMinimSculpt; lulavim: THREE.InstancedMesh; fruit: THREE.InstancedMesh } | null = null;
+  let asked: MaterialQuality | null = null;
+  const drop = (): void => {
+    if (!four) return;
+    for (const mesh of [four.lulavim, four.fruit]) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    four.sculpt.dispose();
+    four = null;
+  };
+  const ask = async (quality: MaterialQuality): Promise<void> => {
+    const { loadArbaMinim } = await import('./sculptedHumanLoader');
+    const sculpt = asked === quality ? await loadArbaMinim(quality) : null;
+    if (!sculpt) return;
+    if (asked !== quality || four) {
+      sculpt.dispose();
+      return;
+    }
+    const inHand = (shape: THREE.BufferGeometry): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(shape, sculpt.material, who.length);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      return mesh;
+    };
+    const own = inHand(sculpt.lulav);
+    const ownFruit = inHand(sculpt.esrog);
+    own.name = 'nisuch-lulavim-sculpted';
+    ownFruit.name = 'nisuch-esrogim-sculpted';
+    group.add(own, ownFruit);
+    four = { sculpt, lulavim: own, fruit: ownFruit };
+  };
+  dispose(() => { asked = null; drop(); });
+  const [from, to] = [new THREE.Vector3(), new THREE.Vector3()];
+  const place = (t: number): void => {
+    if (!four) return;
+    who.forEach((i, k) => {
+      const { rightForearm, leftForearm } = actors[i]!;
+      const { age, pass } = throwOf(i, t);
+      // Turn each forearm about its own length: the right palm looks inward and closes round the stem, the left one looks up under the fruit.
+      // The left hand holds the stem while the right one throws, and hangs free afterwards.
+      rightForearm.rotateY(-Math.PI / 2 * (1 - pass)).updateMatrixWorld(true);
+      leftForearm.rotateY(Math.PI * mix(age < 0 ? 0.94 : 0, 0.5, pass)).updateMatrixWorld(true);
+      lulavim.getMatrixAt(i, _partMat);
+      _partMat.setPosition(from.copy(IN_GRIP).applyMatrix4(rightForearm.matrixWorld).lerp(to.copy(IN_GRIP).applyMatrix4(leftForearm.matrixWorld), pass));
+      four!.lulavim.setMatrixAt(k, _partMat);
+      fruit.getMatrixAt(i, _partMat);
+      _partMat.decompose(_partPos, _partQuat, _partScale);
+      if (age < 0) {
+        from.copy(ON_PALM).applyMatrix4(leftForearm.matrixWorld).y += ESROG_RISE;
+        _partPos.lerpVectors(from, _partPos, pass);
+      }
+      four!.fruit.setMatrixAt(k, _partMat.compose(_partPos, _partQuat, _partScale.setScalar(1)));
+      lulavim.setMatrixAt(i, NO_ONE);
+      fruit.setMatrixAt(i, NO_ONE);
+    });
+    for (const mesh of [lulavim, fruit, four.lulavim, four.fruit]) mesh.instanceMatrix.needsUpdate = true;
+  };
+  return (t: number): void => {
+    const quality = textureQuality();
+    const wanted = quality === 'high' || quality === 'ultra' ? quality : null;
+    if (wanted !== asked) {
+      drop();
+      asked = wanted;
+      if (wanted) ask(wanted).catch(() => { /* The simple ones stay. */ });
+    }
+    place(t);
+  };
 }
 
 function nisuchLiquid(wine = false): THREE.MeshStandardMaterial {
@@ -3937,10 +4031,14 @@ export function createStoryStage(): StoryStageController {
           return rig;
         });
         for (const g of dyedClothGeos.values()) weightNisuchRobe(g, 'pilgrim');
-        const { lulavim, fruit, animate } = buildInstancedCrowdProps(mats, geo, pilgrims, target);
-        group.add(lulavim, fruit);
-        sceneInstanced.push(lulavim, fruit);
-        effects.push(animate);
+        const props = buildInstancedCrowdProps(mats, geo, pilgrims, target);
+        group.add(props.lulavim, props.fruit);
+        sceneInstanced.push(props.lulavim, props.fruit);
+        effects.push(props.animate);
+        const lens = TANACH_STORIES.esrog_nisuch.scenes.find(({ id }) => id === sceneId)?.glide ?? [];
+        const far = pilgrims.map(({ root: { position: { x, z } } }) => Math.min(...lens.map(({ pos }) => Math.hypot(pos[0] * AMAH - x, pos[2] * AMAH - z))));
+        const who = pilgrims.map((_, i) => i).sort((a, b) => far[a]! - far[b]!).slice(0, SCULPTED_FOUR_KINDS);
+        effects.push(sculptFourKinds(group, props, who, addCleanup));
       };
 
       const flaskFor = (a: StoryActorRig, wine = false) => {

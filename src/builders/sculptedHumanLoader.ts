@@ -2164,6 +2164,8 @@ export interface HeroHumanTarget {
   readonly mantle?: number;
   /** Shoes come off before one enters Har HaBayis (Berachos 9:5), so all are barefoot. This gives a man in the streets of the city sandals. */
   readonly sandals?: boolean;
+  /** Closed leather shoes of this colour, for a man or a woman in the streets of the city. They cover the whole foot. */
+  readonly shoes?: number;
   /** The scene draws this hand itself, for example one whose fingers hold a bird. */
   readonly ownHand?: 'left' | 'right';
   /** Which children of the root stay in view, such as what the hands hold. By default the shadow on the ground. */
@@ -2320,6 +2322,88 @@ function strapSandals(overlay: THREE.Group, geometries: THREE.BufferGeometry[], 
   }
 }
 
+const SHOE_THICK = 0.012;
+/** How far a shoe stands off the foot in it, how high it reaches, and its places along the foot and round it. */
+const SHOE_ROOM = 0.006, SHOE_TOP = 0.088, SHOE_RINGS = 15, SHOE_SIDES = 18;
+/**
+ * A closed shoe for each foot: a smooth skin round all that hangs on the bone of the foot, and round the stocking on it, with a level sole. The leg comes
+ * out of its top. It moves with that bone alone, as leather does. The sculpt is at rest, in its own metres.
+ */
+function closeShoes(overlay: THREE.Group, color: number, geometries: THREE.BufferGeometry[], materials: THREE.Material[]): void {
+  const leather = new THREE.MeshStandardMaterial({ name: 'shoe leather', color, roughness: 0.74 });
+  leather.defines = { ...leather.defines, TB_NO_POINT_LIGHTS: '' };
+  materials.push(leather);
+  overlay.updateMatrixWorld(true);
+  const toSculpt = overlay.matrixWorld.clone().invert();
+  const p = new THREE.Vector3();
+  for (const side of ['L', 'R'] as const) {
+    const foot = overlay.getObjectByName(`foot${side}`);
+    if (!foot) continue;
+    const points: THREE.Vector3[] = [];
+    overlay.traverse((mesh) => {
+      if (!(mesh instanceof THREE.SkinnedMesh) || !/_(?:skin|stocking)$/.test(mesh.name)) return;
+      const bone = mesh.skeleton.bones.findIndex(({ name }) => name === foot.name);
+      const { skinIndex, skinWeight, position } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+      mesh.skeleton.update();
+      for (let i = 0; i < position!.count; i++) {
+        let share = 0;
+        for (let k = 0; k < 4; k++) if (skinIndex!.getComponent(i, k) === bone) share += skinWeight!.getComponent(i, k);
+        if (share < 0.3) continue;
+        mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toSculpt);
+        if (p.y < SHOE_TOP + 0.02) points.push(new THREE.Vector3(p.x, Math.min(p.y, SHOE_TOP), p.z));
+      }
+    });
+    if (points.length < 8) continue;
+    const box = new THREE.Box3().setFromPoints(points);
+    const [back, front] = [box.min.z - SHOE_ROOM, box.max.z + SHOE_ROOM * 1.6];
+    // Round each place along the foot: how far the foot goes in every direction from its middle there.
+    const rings = Array.from({ length: SHOE_RINGS }, (_, i) => {
+      const u = (i + 1) / (SHOE_RINGS + 1);
+      const z = THREE.MathUtils.lerp(back, front, (u + 0.5 - 0.5 * Math.cos(u * Math.PI)) / 2);
+      const near = points.filter((q) => Math.abs(q.z - z) < 0.026);
+      const here = new THREE.Box3().setFromPoints(near.length ? near : points);
+      const [x, y] = [(here.min.x + here.max.x) / 2, here.max.y / 2];
+      return { x, y, z, r: Array.from({ length: SHOE_SIDES }, (_, j) => {
+        const a = (j / SHOE_SIDES) * Math.PI * 2;
+        return near.reduce((far, q) => Math.max(far, (q.x - x) * Math.cos(a) + (q.y - y) * Math.sin(a)), 0.012) + SHOE_ROOM;
+      }) };
+    });
+    // The leather runs evenly from place to place, and closes round the heel and the toes.
+    const round = rings.map((ring, i) => ring.r.map((r, j) => {
+      const [a, b] = [rings[Math.max(0, i - 1)]!, rings[Math.min(SHOE_RINGS - 1, i + 1)]!];
+      const end = Math.min(1, Math.min(ring.z - back, front - ring.z) / 0.03);
+      return Math.max(r * 0.97, (a.r[j]! + 2 * r + b.r[j]!) / 4) * Math.sqrt(end * (2 - end));
+    }));
+    const position: number[] = [];
+    const index: number[] = [];
+    rings.forEach(({ x, y, z }, i) => round[i]!.forEach((r, j) => {
+      const a = (j / SHOE_SIDES) * Math.PI * 2;
+      position.push(x + Math.cos(a) * r, THREE.MathUtils.clamp(y + Math.sin(a) * r, -SHOE_THICK, SHOE_TOP), z);
+    }));
+    const [first, last] = [rings[0]!, rings[SHOE_RINGS - 1]!];
+    position.push(first.x, first.y, back, last.x, last.y * 0.7, front);
+    const [heel, toe] = [SHOE_RINGS * SHOE_SIDES, SHOE_RINGS * SHOE_SIDES + 1];
+    for (let j = 0; j < SHOE_SIDES; j++) {
+      const n = (j + 1) % SHOE_SIDES;
+      index.push(heel, n, j, toe, heel - SHOE_SIDES + j, heel - SHOE_SIDES + n);
+      for (let i = 0; i < SHOE_RINGS - 1; i++) {
+        const a = i * SHOE_SIDES;
+        index.push(a + j, a + n, a + SHOE_SIDES + j, a + n, a + SHOE_SIDES + n, a + SHOE_SIDES + j);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, leather);
+    mesh.name = 'shoe';
+    mesh.castShadow = mesh.receiveShadow = true;
+    foot.matrixWorld.clone().invert().multiply(overlay.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
+    foot.add(mesh);
+    geometries.push(geometry);
+  }
+}
+
 interface AttachedHero {
   readonly target: HeroHumanTarget;
   readonly overlay: THREE.Group;
@@ -2451,6 +2535,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     if (target.cloth !== undefined) dye(overlay, 'cloth', target.cloth, materials, geometries);
     if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
+    if (target.shoes !== undefined) closeShoes(overlay, target.shoes, geometries, materials);
     const gait = createHumanGait(overlay, {
       phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
     });
@@ -2487,7 +2572,8 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
       heroHere.set(target.position?.[0] ?? 0, (target.position?.[1] ?? 0) - pose.lift, target.position?.[2] ?? 0);
       overlay.position.copy(heroHere).applyAxisAngle(HERO_X, -pose.tilt);
     }
-    if (target.sandals) overlay.position.y = (target.position?.[1] ?? 0) + SANDAL_THICK * (target.scale ?? 1);
+    const sole = target.sandals ? SANDAL_THICK : target.shoes === undefined ? 0 : SHOE_THICK;
+    if (sole) overlay.position.y = (target.position?.[1] ?? 0) - (pose?.lift ?? 0) + sole * (target.scale ?? 1);
     root.updateWorldMatrix(true, false);
     overlay.updateMatrix();
     overlay.matrixWorld.multiplyMatrices(root.matrixWorld, overlay.matrix);
@@ -2566,4 +2652,95 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
       targets.clear();
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// The four kinds (`ritual_arba_minim_sculpt`)
+// ---------------------------------------------------------------------------
+
+/**
+ * The sculpted Lulav with its three Hadassim and two Aravos, and the Esrog, as two shapes for two hands: the bundle is held in the right one and the
+ * Esrog in the left one (Sukkah 37b). He who holds them looks to +Z, so his right is at -X. In the file he looks the other way.
+ */
+export interface ArbaMinimSculpt {
+  /** The Hadassim are on the right of the Lulav and the Aravos on its left. The origin is where the hand closes round it. */
+  readonly lulav: THREE.BufferGeometry;
+  /** The origin is in the middle of the fruit. The Pitom is up. */
+  readonly esrog: THREE.BufferGeometry;
+  readonly material: THREE.MeshStandardMaterial;
+  dispose(): void;
+}
+/** How high the hand closes round the bundle, above the foot of the Lulav, in metres. */
+export const LULAV_GRIP = 0.085;
+/** The fruit of the file is 18 cm long, more than twice as long as it is in a hand. It becomes 13 cm. */
+const ESROG_SIZE = 0.7;
+
+/** Loads the four kinds on `high` (`lite` GLB) and `ultra` (`hd` GLB). Below that, or when the file does not come, null: the simple ones stay. */
+export async function loadArbaMinim(quality: QualityPreset): Promise<ArbaMinimSculpt | null> {
+  const tier: HeroAssetTier | null = quality === 'ultra' ? 'hd' : quality === 'high' ? 'lite' : null;
+  if (!tier) return null;
+  const assets = createHeroAssetScope();
+  try {
+    const file = await assets.load('ritual_arba_minim_sculpt', tier);
+    file.updateMatrixWorld(true);
+    const toFile = file.matrixWorld.clone().invert();
+    const parts: { mesh: THREE.Mesh; esrog: boolean }[] = [];
+    file.traverse((mesh) => { if (mesh instanceof THREE.Mesh) parts.push({ mesh, esrog: /esrog|pitom/.test(mesh.name) }); });
+    const box = new THREE.Box3();
+    for (const { mesh, esrog } of parts) if (esrog && /esrog/.test(mesh.name)) box.union(new THREE.Box3().setFromObject(mesh).applyMatrix4(toFile));
+    const middle = box.getCenter(new THREE.Vector3());
+    /** Buffers of our own, in plain metres: the library keeps its packed ones for others. */
+    const join = (some: readonly THREE.Mesh[], move: THREE.Matrix4): THREE.BufferGeometry => {
+      const total = some.reduce((sum, mesh) => sum + mesh.geometry.attributes.position!.count, 0);
+      const [position, normal, color, uv] = [3, 3, 3, 2].map((size) => new Float32Array(total * size)) as [Float32Array, Float32Array, Float32Array, Float32Array];
+      const index: number[] = [];
+      const v = new THREE.Vector3();
+      const [matrix, turn] = [new THREE.Matrix4(), new THREE.Matrix3()];
+      let at = 0;
+      for (const mesh of some) {
+        const g = mesh.geometry as THREE.BufferGeometry;
+        const { position: from, normal: out, color: dye, uv: map } = g.attributes as Record<string, THREE.BufferAttribute | undefined>;
+        matrix.multiplyMatrices(toFile, mesh.matrixWorld).premultiply(move);
+        turn.getNormalMatrix(matrix);
+        for (let i = 0; i < from!.count; i++) {
+          v.fromBufferAttribute(from!, i).applyMatrix4(matrix).toArray(position, (at + i) * 3);
+          v.fromBufferAttribute(out!, i).applyMatrix3(turn).normalize().toArray(normal, (at + i) * 3);
+          for (let c = 0; c < 3; c++) color[(at + i) * 3 + c] = dye?.getComponent(i, c) ?? 1;
+          for (let c = 0; c < 2; c++) uv[(at + i) * 2 + c] = map?.getComponent(i, c) ?? 0;
+        }
+        for (let i = 0; i < g.index!.count; i++) index.push(at + g.index!.getX(i));
+        at += from!.count;
+      }
+      const joined = new THREE.BufferGeometry();
+      joined.setAttribute('position', new THREE.BufferAttribute(position, 3));
+      joined.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+      joined.setAttribute('color', new THREE.BufferAttribute(color, 3));
+      joined.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      joined.setIndex(index);
+      joined.computeBoundingBox();
+      joined.computeBoundingSphere();
+      return joined;
+    };
+    const about = new THREE.Matrix4().makeRotationY(Math.PI);
+    const pick = (esrog: boolean): THREE.Mesh[] => parts.filter((part) => part.esrog === esrog).map(({ mesh }) => mesh);
+    const lulav = join(pick(false), about.clone().multiply(new THREE.Matrix4().makeTranslation(0, -LULAV_GRIP, 0)));
+    const esrog = join(pick(true), about.clone().scale(new THREE.Vector3(ESROG_SIZE, ESROG_SIZE, ESROG_SIZE)).multiply(new THREE.Matrix4().makeTranslation(-middle.x, -middle.y, -middle.z)));
+    const material = (parts[0]!.mesh.material as THREE.MeshStandardMaterial).clone();
+    material.name = 'arba minim';
+    material.side = THREE.FrontSide;
+    material.vertexColors = true;
+    material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
+    let live = true;
+    return { lulav, esrog, material, dispose: () => {
+      if (!live) return;
+      live = false;
+      lulav.dispose();
+      esrog.dispose();
+      material.dispose();
+      assets.releaseAll();
+    } };
+  } catch {
+    assets.releaseAll();
+    return null;
+  }
 }
