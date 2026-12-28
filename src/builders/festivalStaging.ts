@@ -1877,13 +1877,16 @@ function drawJug(m: Model, tier: Tier, color: RGB, size = 1): void {
   if (tier !== 'tiny') m.limb([v3(0.07 * s, 0.6 * s, 0), v3(0.25 * s, 0.56 * s, 0), v3(0.2 * s, 0.32 * s, 0)], [0.026 * s], 3, color);
 }
 
-/** Lulav with myrtle and willow. It stands upright on the origin. */
+/** Beside the Lulav: how far to the side and to the front each branch leans, its height, in amos, and its thickness. He looks to +Z, so his right is at -X. */
+const HADASSIM = [[-0.1, 0.05, 0.95, 1], [-0.115, -0.045, 0.88, 1], [-0.04, 0.1, 0.92, 1]] as const;
+const ARAVOS = [[0.1, 0.045, 0.84, 0.7], [0.085, -0.055, 0.8, 0.7]] as const;
+/** The Lulav with three Hadassim on its right and two Aravos on its left (Vayikra 23:40, Sukkah 34b). It stands upright on the origin. */
 function drawLulav(m: Model): void {
   m.take(LEAF);
   const green = linear(0x6f8a3e);
   m.limb([v3(0, -0.15, 0), v3(0, 0.3, 0), v3(0.01, 1.1, 0.02), v3(0.02, 1.75, 0.05)], [0.035, 0.05, 0.04, 0.006], 3, (i) => shade(green, 0.8 + i * 0.16));
-  for (const [x, z, h] of [[-0.09, 0.03, 0.95], [0.09, 0.02, 0.82], [0.02, 0.09, 0.9]] as const) {
-    m.limb([v3(x * 0.3, 0, z * 0.3), v3(x, h * 0.6, z), v3(x * 1.8, h, z * 1.6)], [0.02, 0.055, 0.008], 3, (i) => shade(LEAF, 0.7 + i * 0.22));
+  for (const [branches, leaf] of [[HADASSIM, linear(0x3d6a2b)], [ARAVOS, linear(0x84a057)]] as const) for (const [x, z, h, thick] of branches) {
+    m.limb([v3(x * 0.3, 0, z * 0.3), v3(x, h * 0.6, z), v3(x * 1.8, h, z * 1.6)], [0.02, 0.055 * thick, 0.008], 3, (i) => shade(leaf, 0.7 + i * 0.22));
   }
 }
 
