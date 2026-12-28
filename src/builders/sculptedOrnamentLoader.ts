@@ -77,11 +77,78 @@ const VALID_ASSETS: ReadonlySet<string> = new Set<SculptedOrnamentName>([
 
 /** Woody and stone meshes take the bark palette (`aLeaf = 0`); every other mesh is canopy (`aLeaf = 1`). */
 const SOLID_MESH_RE = /bark|bedrock|rock|crag|scarp|ledge|boulder|talus/i;
+/** Fields set directly on hillside materials that `Material.clone()` does not copy. */
+const ROCK_BY_HAND = ['onBeforeRender', 'setupFog', 'tbLamps'] as const;
+
+type RockLook = {
+  readonly map: THREE.Texture;
+  readonly normalMap: THREE.Texture;
+  readonly roughnessMap: THREE.Texture;
+  readonly made: Map<THREE.Material, THREE.Material>;
+};
+const rockLooks = new WeakMap<THREE.BufferGeometry, RockLook>();
+/** Original hillside material saved before a sculpted rock mesh receives its baked PBR maps. */
+const rockPlain = new WeakMap<THREE.Mesh, THREE.Material>();
 
 /** Comes with the first sculpted plant. */
 let leafCards: typeof import('./sculptedLeafCards') | undefined;
 
 const slotKey = (asset: string, tier: HeroAssetTier) => `${asset}:${tier}`;
+
+function dressedRock(source: THREE.MeshStandardMaterial, look: RockLook): THREE.Material {
+  const copy = source.clone();
+  const given = source as Partial<Record<(typeof ROCK_BY_HAND)[number], unknown>>;
+  for (const key of ROCK_BY_HAND) if (Object.hasOwn(source, key)) Object.assign(copy, { [key]: given[key] });
+  const userData: Record<string, unknown> = { ...source.userData };
+  delete userData.tbSolidCrossSection;
+  Object.defineProperty(userData, 'tsl', { enumerable: true, get: () => source.userData.tsl });
+  const defines: Record<string, unknown> = { ...source.defines, TB_NO_POINT_LIGHTS: '', TB_SCULPTED_ROCK_PBR: '' };
+  delete defines.TB_SOLID_LIMESTONE_STRATA;
+  delete defines.TB_SOLID_CEDAR_CUT;
+  Object.assign(copy, {
+    name: 'sculpted-rock-pbr',
+    userData,
+    defines,
+    map: look.map,
+    normalMap: look.normalMap,
+    roughnessMap: look.roughnessMap,
+    roughness: 1,
+    metalness: 0,
+    side: THREE.FrontSide,
+    vertexColors: true,
+  });
+  if ('isNodeMaterial' in source) {
+    // Keep inherited positionNode (Herodian/Modern/Today clearing) and aerial haze; sample baked rock PBR maps natively.
+    Object.assign(copy, { colorNode: null, normalNode: null, roughnessNode: null, maskNode: null });
+    return copy;
+  }
+  copy.onBeforeCompile = (shader, renderer) => {
+    source.onBeforeCompile(shader, renderer);
+    // Baked Cycles strata & karst maps carry authentic Judean limestone relief; strip untextured-blob darkening so WebGL2 === WebGPU.
+    shader.fragmentShader = shader.fragmentShader.replace(/#include <color_fragment>[\s\S]*?tbRockNear\);/, '#include <color_fragment>');
+  };
+  copy.customProgramCacheKey = () => source.customProgramCacheKey();
+  let own = 0;
+  Object.defineProperty(copy, 'version', { get: () => own + source.version, set: (next: number) => { own = next - source.version; } });
+  return copy;
+}
+
+/** Give a sculpted rock mesh its baked PBR limestone maps, or restore its plain hillside material on fallback/dispose. */
+export function dressRockMaps(mesh: THREE.Mesh): void {
+  const look = rockLooks.get(mesh.geometry);
+  const source = rockPlain.get(mesh) ?? (mesh.material as THREE.Material);
+  if (!look) {
+    if (rockPlain.delete(mesh)) mesh.material = source;
+    return;
+  }
+  rockPlain.set(mesh, source);
+  let copy = look.made.get(source);
+  if (!copy) {
+    copy = dressedRock(source as THREE.MeshStandardMaterial, look);
+    look.made.set(source, copy);
+  }
+  mesh.material = copy;
+}
 
 /**
  * The patch-compacted groves (`userData.patchCulled`) draw only the patches in view, so their `count`
@@ -89,6 +156,7 @@ const slotKey = (asset: string, tier: HeroAssetTier) => `${asset}:${tier}`;
  */
 function refreshBounds(mesh: THREE.InstancedMesh): void {
   leafCards?.dressLeafCards(mesh);
+  dressRockMaps(mesh);
   refreshOrnament(mesh);
   if (mesh.userData.patchCulled === true || mesh.count <= 0) return;
   mesh.computeBoundingSphere();
@@ -243,6 +311,84 @@ export function extractOrnamentGeometry(
 }
 
 /**
+ * Extract an opaque sculpted limestone formation with baked Cycles PBR maps (`map`, `normalMap`, `roughnessMap`),
+ * preserving UVs, indexed topology, `aLeaf = 0`, and neutral P5-safe crevice AO (`[0.97, 1.07]`) so runtime
+ * `albedo * vertexAO * instanceColor` stays strictly `Y >= 0.55` across WebGL2 and WebGPU.
+ */
+export function extractRockGeometry(group: THREE.Group): THREE.BufferGeometry | null {
+  const meshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  group.updateMatrixWorld(true);
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.geometry instanceof THREE.BufferGeometry) meshes.push(obj);
+  });
+  if (meshes.length === 0) return null;
+  const firstMat = meshes[0]!.material;
+  const allTexturedRocks = meshes.every((m) => {
+    const mat = m.material;
+    return SOLID_MESH_RE.test(m.name)
+      && mat instanceof THREE.MeshStandardMaterial
+      && mat.alphaTest <= 0
+      && Boolean(mat.map && mat.normalMap && mat.roughnessMap)
+      && m.geometry.hasAttribute('uv');
+  });
+  if (!allTexturedRocks || !firstMat.map || !firstMat.normalMap || !firstMat.roughnessMap) return null;
+
+  const invRoot = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const rel = new THREE.Matrix4();
+  const parts: THREE.BufferGeometry[] = [];
+  const keep = new Set(['position', 'normal', 'uv', 'color', 'aLeaf']);
+
+  for (const obj of meshes) {
+    rel.multiplyMatrices(invRoot, obj.matrixWorld);
+    const cloned = obj.geometry.clone();
+    dequantizeAttributes(cloned);
+    cloned.applyMatrix4(rel);
+    keepAttributes(cloned, keep);
+    ensureNormals(cloned);
+    const pos = cloned.getAttribute('position');
+    const bakedAo = cloned.getAttribute('color');
+    let meanAo = 1;
+    if (bakedAo && bakedAo.count === pos.count) {
+      let sum = 0;
+      for (let i = 0; i < pos.count; i++) sum += bakedAo.getX(i);
+      meanAo = Math.max(0.2, sum / Math.max(1, pos.count));
+    }
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const aoMul = bakedAo && bakedAo.count === pos.count
+        ? Math.max(0.97, Math.min(1.07, 0.94 + 0.08 * (bakedAo.getX(i) / meanAo)))
+        : 1.02;
+      colors[i * 3] = aoMul;
+      colors[i * 3 + 1] = aoMul;
+      colors[i * 3 + 2] = aoMul;
+    }
+    cloned.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    cloned.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
+    parts.push(cloned.index ? cloned : indexExact(cloned));
+  }
+
+  const merged = parts.length === 1 ? parts[0]! : mergeGeometries(parts, false);
+  if (parts.length > 1) for (const p of parts) p.dispose();
+  if (!merged) return null;
+  indexExact(merged);
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+
+  const look: RockLook = {
+    map: firstMat.map,
+    normalMap: firstMat.normalMap,
+    roughnessMap: firstMat.roughnessMap,
+    made: new Map(),
+  };
+  rockLooks.set(merged, look);
+  merged.addEventListener('dispose', () => {
+    for (const mat of look.made.values()) mat.dispose();
+    look.made.clear();
+  });
+  return merged;
+}
+
+/**
  * Extract bark and stone (`aLeaf = 0`, see `SOLID_MESH_RE`) and `canopy` (`aLeaf = 1`) meshes under `group`,
  * producing an indexed `{ position, normal, color, aLeaf }` geometry matching
  * `createFoliageMaterial()` in `src/engine/scene.ts` on both WebGL2 and WebGPU.
@@ -272,9 +418,9 @@ export function extractFoliageGeometry(
     const isBark = SOLID_MESH_RE.test(obj.name);
     const low = isBark ? palette.barkLow : palette.canopyLow;
     const high = isBark ? palette.barkHigh : palette.canopyHigh;
-    // Sculpted 3D grass blades (tussock) have real geometry silhouettes; keep aLeaf at 0.49 so detailNear
-    // skips blob rim-discard while retaining sunlit foliage tinting (matching sculptedLeafCards.ts).
-    const leaf = isBark ? 0 : /tussock/i.test(obj.name) ? 0.49 : 1;
+    // Sculpted 3D grass blades (tussock) have real geometry silhouettes; set aLeaf = 0 so both GLSL
+    // (scene.ts: vLeaf > 0.5) and WGSL (tslShaders.ts: jitter * leaf * 1.5) skip leaf-card jitter identically.
+    const leaf = isBark || /tussock/i.test(obj.name) ? 0 : 1;
     let meanAo = 1;
     if (bakedAo && bakedAo.count === pos.count) {
       let sum = 0;
@@ -423,7 +569,7 @@ export function createSculptedAssetSwapper(
             const group = await loadAsset(asset, assetTier);
             if (palette) leafCards ??= await import('./sculptedLeafCards');
             const geo = palette
-              ? leafCards!.extractLeafCards(group, palette) ?? extractFoliageGeometry(group, palette)
+              ? extractRockGeometry(group) ?? leafCards!.extractLeafCards(group, palette) ?? extractFoliageGeometry(group, palette)
               : extractOrnamentGeometry(group, 1.2, ornamentScale, withPatina);
             return [key, asset, assetTier, geo, false] as const;
           } catch {

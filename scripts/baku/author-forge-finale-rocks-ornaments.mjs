@@ -200,13 +200,18 @@ const mesh = () => ({ polys: [] });
 const poly = (m, p, uv, n = null) => { m.polys.push({ p, uv, n }); return m; };
 const inTile = ([x0, y0, x1, y1], u, v) => [lerp(x0, x1, u), lerp(y0, y1, v)];
 
-function lay(m, surface, nu, nv, rect, { us = null, vs = null, u = [0, 1], v = [0, 1], uvs = null, normal = null } = {}) {
+function lay(m, surface, nu, nv, rect, { us = null, vs = null, u = [0, 1], v = [0, 1], uvs = null, normal = null, wrapU = false, wrapV = false } = {}) {
   const U = us ?? Array.from({ length: nu + 1 }, (_, i) => lerp(u[0], u[1], i / nu));
   const V = vs ?? Array.from({ length: nv + 1 }, (_, i) => lerp(v[0], v[1], i / nv));
+  const evalSurf = (a, b, i, j) => surface(
+    wrapU && i === U.length - 1 ? U[0] : a,
+    wrapV && j === V.length - 1 ? V[0] : b,
+  );
   for (let j = 0; j < V.length - 1; j++) {
     for (let i = 0; i < U.length - 1; i++) {
-      const corners = [[U[i], V[j]], [U[i + 1], V[j]], [U[i + 1], V[j + 1]], [U[i], V[j + 1]]];
-      let p = corners.map(([a, b]) => surface(a, b));
+      const idxCorners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      const corners = idxCorners.map(([ci, cj]) => [U[ci], V[cj]]);
+      let p = idxCorners.map(([ci, cj]) => evalSurf(U[ci], V[cj], ci, cj));
       let uv = corners.map(([a, b]) => inTile(rect, ...(uvs ? uvs(a, b) : [a, b])));
       const keep = [0, 1, 2, 3].filter((k) => len(sub(p[k], p[(k + 1) % 4])) > 1e-6);
       if (keep.length < 3) continue;
@@ -254,7 +259,7 @@ function fitMeshesToBox(meshes, targetBox) {
   return { lo, hi, scale, mapPt };
 }
 
-function finish({ polys }, crease = 55) {
+function finish({ polys }, crease = 55, { noClamp = false } = {}) {
   const key = (p) => p.map((x) => Math.round(x * 2e4)).join();
   const least = Math.cos((crease * Math.PI) / 180);
   const faces = polys.map(({ p }) => {
@@ -277,7 +282,7 @@ function finish({ polys }, crease = 55) {
         ? unit(n[i])
         : unit(around.get(key(q)).filter((g) => dot(faces[g].d, faces[f].d) >= least).reduce((s, g) => add(s, faces[g].n), [0, 0, 0]));
       const ahead = dot(own, faces[f].d);
-      if (ahead < 0.28) own = unit(add(own, faces[f].d, 0.42 - ahead));
+      if (!noClamp && ahead < 0.28) own = unit(add(own, faces[f].d, 0.42 - ahead));
       const id = `${key(q)}|${own.map((x) => Math.round(x * 500)).join()}|${uv[i].map((x) => Math.round(x * 2e4)).join()}`;
       if (!seen.has(id)) {
         seen.set(id, out.pos.length / 3);
@@ -292,14 +297,8 @@ function finish({ polys }, crease = 55) {
       && Math.min(front(1, 2, 3), front(1, 3, 0)) > 0
       && Math.min(front(0, 1, 2), front(0, 2, 3)) <= 0 ? 1 : 0;
     for (let i = 1; i < ids.length - 1; i++) {
-      let i0 = ids[turn], i1 = ids[(i + turn) % ids.length], i2 = ids[(i + 1 + turn) % ids.length];
+      const i0 = ids[turn], i1 = ids[(i + turn) % ids.length], i2 = ids[(i + 1 + turn) % ids.length];
       if (i0 === i1 || i1 === i2 || i2 === i0) continue;
-      const p0 = [out.pos[i0 * 3], out.pos[i0 * 3 + 1], out.pos[i0 * 3 + 2]];
-      const p1 = [out.pos[i1 * 3], out.pos[i1 * 3 + 1], out.pos[i1 * 3 + 2]];
-      const p2 = [out.pos[i2 * 3], out.pos[i2 * 3 + 1], out.pos[i2 * 3 + 2]];
-      const triN = cross(sub(p1, p0), sub(p2, p0));
-      if (len(triN) < 1e-11) continue;
-      if (dot(triN, faces[f].n) < 0) [i1, i2] = [i2, i1];
       out.index.push(i0, i1, i2);
     }
   });
@@ -383,7 +382,7 @@ const carvedLimestone = (seed) => (p, depth = 0) => {
   };
 };
 
-/** Natural Turonian Judean Meleke/Mizzy karst limestone for hillside rocks (P5 Y ~ 0.64-0.75, matte roughness >= 0.80). */
+/** Natural Turonian Judean Meleke/Mizzy karst limestone for hillside rocks (P5 Y ~ 0.72-0.82 so runtime Y >= 0.55 under instanceColor 0.82!). */
 const judeanLimestone = (seed, bedFreq = 6.5) => (p, extraCrevice = 0) => {
   const [x, y, z] = p;
   const warp = (fbm(x * 1.4 + seed, y * 1.4, z * 1.4, 3) - 0.5) * 0.45;
@@ -394,26 +393,26 @@ const judeanLimestone = (seed, bedFreq = 6.5) => (p, extraCrevice = 0) => {
   const micro = fbm(x * 18 + seed, y * 18, z * 18, 3);
   const karstPit = ramp(noise(x * 12 + seed, y * 14, z * 12 + 7), 0.74, 0.92);
   const fissure = clamp(Math.max(seam * 0.85, joint * 0.75) + extraCrevice);
-  // Warm golden-ochre sun-baked Judean Meleke & Mizzy tones: linear Y >= 0.58 everywhere!
-  const mizzi = [0.75, 0.62, 0.43];   // Y = 0.634
-  const meleke = [0.89, 0.78, 0.58];  // Y = 0.789
-  const chalk = [0.94, 0.87, 0.71];   // Y = 0.873
+  // Warm pale Jerusalem Meleke & Mizzy limestone: linear Y in [0.71, 0.86] so even 0.82 instanceColor * 0.95 AO stays >= 0.55!
+  const mizzi = [0.81, 0.70, 0.51];   // Y = 0.710
+  const meleke = [0.92, 0.84, 0.66];  // Y = 0.844
+  const chalk = [0.96, 0.91, 0.77];   // Y = 0.911
   let c = mix(mizzi, meleke, 0.28 + 0.72 * strata);
-  c = mix(c, chalk, ramp(micro, 0.60, 0.88) * 0.34);
-  // Subtle iron-ochre mineral wash along bedding seams
-  c = mix(c, [0.78, 0.60, 0.38], seam * 0.32);
-  c = mul(c, (0.93 + 0.12 * micro) * (1 - 0.13 * fissure) * (1 - 0.07 * karstPit));
-  // Guarantee per-texel P5 luminance floor >= 0.57
+  c = mix(c, chalk, ramp(micro, 0.58, 0.88) * 0.34);
+  // Warm ochre mineral staining along horizontal bedding seams
+  c = mix(c, [0.84, 0.67, 0.44], seam * 0.36);
+  c = mul(c, (0.94 + 0.11 * micro) * (1 - 0.11 * fissure) * (1 - 0.06 * karstPit));
   const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  if (lum < 0.57) c = mul(c, 0.57 / Math.max(1e-4, lum));
+  if (lum < 0.70) c = mul(c, 0.70 / Math.max(1e-4, lum));
+  c = c.map((v) => Math.min(0.98, v));
   return {
-    h: (strata - 0.5) * 0.014 - seam * 0.022 - joint * 0.016 + (micro - 0.5) * 0.009 - karstPit * 0.010,
+    h: (strata - 0.5) * 0.016 - seam * 0.026 - joint * 0.018 + (micro - 0.5) * 0.010 - karstPit * 0.011,
     c,
-    r: clamp(lerp(0.82, 0.95, 0.45 + 0.35 * fissure + 0.20 * micro), 0.80, 0.96),
+    r: clamp(lerp(0.84, 0.96, 0.45 + 0.35 * fissure + 0.20 * micro), 0.84, 0.96),
   };
 };
 
-/** Beaten metallic bronze/gold for the Sanctuary Rimon pomegranate. */
+/** Beaten metallic bronze/gold for the Sanctuary Rimon pomegranate (L9: roughness strictly <= 0.40 everywhere). */
 const hammeredBronze = (scale, deep) => (p) => {
   const [x, y, z] = mul(p, scale);
   let near = 9;
@@ -431,7 +430,7 @@ const hammeredBronze = (scale, deep) => (p) => {
 };
 const bronzeAt = (relief, near) => ({
   c: mix([0.52, 0.28, 0.07], [0.92, 0.62, 0.20], clamp(0.32 + relief * 0.62 + (1 - near) * 0.16)),
-  r: lerp(0.42, 0.24, clamp(relief + (1 - near) * 0.34)),
+  r: clamp(lerp(0.39, 0.24, clamp(relief + (1 - near) * 0.34)), 0.24, 0.40),
 });
 
 // ---------------------------------------------------------------------------
@@ -447,32 +446,33 @@ function rosette() {
   const skinA = carvedLimestone(17);
   const skinB = carvedLimestone(43);
 
-  // Chamfered circular border frame ring facing +Z (r in [0.78, 0.982], z in [-0.040, 0.235])
+  // Chamfered circular border frame ring facing +Z (M6: strictly clamped r <= 0.976 amos so zero Devir ring intersections!)
   const frameProfile = [
-    [0.0, -0.040], [0.955, -0.040], [0.982, -0.008], [0.982, 0.155],
-    [0.950, 0.220], [0.892, 0.238], [0.842, 0.210], [0.805, 0.120],
-    [0.760, 0.042], [0.22, 0.042], [0.0, 0.042],
+    [0.0, -0.040], [0.945, -0.040], [0.974, -0.008], [0.974, 0.155],
+    [0.942, 0.220], [0.885, 0.238], [0.836, 0.210], [0.800, 0.120],
+    [0.755, 0.042], [0.22, 0.042], [0.0, 0.042],
   ];
   const frameCurve = curve(frameProfile);
   const frameSurf = (u, v) => {
-    const [r, z] = frameCurve(v);
+    const [r0, z] = frameCurve(v);
+    const r = Math.min(0.976, Math.max(0, r0));
     const a = u * TAU;
-    return [Math.cos(a) * Math.max(0, r), Math.sin(a) * Math.max(0, r), z];
+    return [Math.cos(a) * r, Math.sin(a) * r, z];
   };
 
-  // Domed central button boss with carved bead collar (r in [0, 0.26], z in [0.04, 0.339])
+  // Closed domed central button boss with carved bead collar (r in [0, 0.26], z in [0.04, 0.339]; v=0 closes bottom pole!)
   const bossProfile = [
-    [0.275, 0.040], [0.270, 0.095], [0.235, 0.132], [0.215, 0.152],
-    [0.218, 0.212], [0.185, 0.275], [0.125, 0.320], [0.055, 0.336], [0.0, 0.339],
+    [0.0, 0.040], [0.270, 0.040], [0.266, 0.095], [0.232, 0.132], [0.212, 0.152],
+    [0.216, 0.212], [0.184, 0.275], [0.125, 0.320], [0.055, 0.336], [0.0, 0.339],
   ];
   const bossCurve = curve(bossProfile);
   const bossSurf = (u, v) => {
     const [r0, z0] = bossCurve(v);
     const a = u * TAU;
-    // 12 sculpted filigree beads around the collar ring (v in [0.16, 0.42])
-    const collar = ramp(v, 0.10, 0.20) * (1 - ramp(v, 0.34, 0.46));
+    // 12 sculpted filigree beads around the collar ring (v in [0.18, 0.46])
+    const collar = ramp(v, 0.16, 0.24) * (1 - ramp(v, 0.38, 0.48));
     const bead = Math.pow(0.5 + 0.5 * Math.cos(a * 12), 1.4) * collar;
-    const r = Math.max(0, r0 + bead * 0.022);
+    const r = v <= 1e-4 || v >= 1 - 1e-4 ? 0 : Math.max(0, r0 + bead * 0.022);
     const z = z0 + bead * 0.024;
     return [Math.cos(a) * r, Math.sin(a) * r, z];
   };
@@ -514,12 +514,13 @@ function rosette() {
     const isHd = tier === 'hd';
     lay(m, frameSurf, isHd ? 32 : 20, isHd ? 8 : 6, FRAME, {
       vs: isHd ? [0, 0.12, 0.22, 0.36, 0.48, 0.60, 0.74, 0.88, 1] : [0, 0.18, 0.36, 0.56, 0.78, 0.92, 1],
+      wrapU: true,
     });
-    lay(m, bossSurf, isHd ? 24 : 16, isHd ? 6 : 4, BOSS);
+    lay(m, bossSurf, isHd ? 24 : 16, isHd ? 7 : 5, BOSS, { wrapU: true });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU;
-      lay(m, spinZ(primaryPetal, a), isHd ? 8 : 6, isHd ? 4 : 3, PETAL_A);
-      lay(m, spinZ(innerPetal, a + Math.PI / 8), isHd ? 6 : 4, isHd ? 3 : 2, PETAL_B);
+      lay(m, spinZ(primaryPetal, a), isHd ? 8 : 6, isHd ? 4 : 3, PETAL_A, { wrapU: true });
+      lay(m, spinZ(innerPetal, a + Math.PI / 8), isHd ? 6 : 4, isHd ? 3 : 2, PETAL_B, { wrapU: true });
     }
     return finish(m, 48);
   };
@@ -586,7 +587,7 @@ function pomegranate() {
 
   const beat = hammeredBronze(12, 0.012);
 
-  // 6-lobed fluted pomegranate body (y in [-0.88, 1.12], max fluted x ~ 0.95, z ~ 0.89) with crisp bottom calyx crown
+  // 6-lobed fluted pomegranate body (y in [-0.88, 1.12], max fluted r ~ 0.94, L9 smooth normals!)
   const bodyProfile = [
     [0.0, -0.88], [0.27, -0.85], [0.52, -0.72], [0.75, -0.46],
     [0.88, -0.14], [0.89, 0.18], [0.77, 0.52], [0.53, 0.78],
@@ -596,15 +597,15 @@ function pomegranate() {
   const bodySurf = (u, v) => {
     const [r0, y] = bodyCurve(v);
     const a = u * TAU;
-    const belly = Math.sin(Math.PI * clamp(v)) ** 0.75;
-    const lobe = 1 + 0.062 * Math.cos(6 * a) * belly + 0.014 * Math.cos(12 * a) * belly;
-    const r = Math.max(0, r0 * lobe);
+    const belly = Math.sin(Math.PI * clamp(v)) ** 0.85;
+    const lobe = 1 + 0.048 * Math.cos(6 * a) * belly + 0.010 * Math.cos(12 * a) * belly;
+    const r = v <= 1e-4 || v >= 1 - 1e-4 ? 0 : Math.max(0, r0 * lobe);
     return [Math.cos(a) * r, y, -Math.sin(a) * r];
   };
 
-  // Sculpted 6-point closed calyx crown curving tightly inward at bottom (Rambam, Klei HaMikdash 9:4 — mouths shut)
+  // Closed inward-curling 6-point calyx crown petal at bottom (Rambam, Klei HaMikdash 9:4 — mouths shut, closed tapered poles!)
   const calyxLine = curve([[0.32, -0.76, 0], [0.30, -0.92, 0], [0.16, -1.008, 0], [0.04, -0.985, 0]]);
-  const calyxPetal = tube(calyxLine, (v) => lerp(0.115, 0.028, v ** 0.8), { frames: 18, side: [0, 0, 1] });
+  const calyxPetal = tube(calyxLine, (v) => (v <= 0.005 || v >= 0.995 ? 0 : ramp(v, 0, 0.16) * lerp(0.110, 0.032, v ** 0.8)), { frames: 18, side: [0, 0, 1] });
   const spinY = (surf, angle) => {
     const ca = Math.cos(angle), sa = Math.sin(angle);
     return (u, v) => {
@@ -613,7 +614,7 @@ function pomegranate() {
     };
   };
 
-  // Cast suspension crown/ring at top rising to y = 1.396
+  // Cast suspension crown/ring at top rising to y = 1.396 (closed torus)
   const ringSurf = (u, v) => {
     const t = u * TAU;
     const b = v * TAU;
@@ -627,34 +628,36 @@ function pomegranate() {
   const buildPome = (tier) => {
     const m = mesh();
     const isHd = tier === 'hd';
-    lay(m, bodySurf, isHd ? 24 : 16, isHd ? 11 : 8, BODY);
+    lay(m, bodySurf, isHd ? 24 : 16, isHd ? 11 : 8, BODY, { wrapU: true });
     for (let i = 0; i < 6; i++) {
-      lay(m, spinY(calyxPetal, (i / 6) * TAU), isHd ? 4 : 3, isHd ? 3 : 2, CALYX);
+      lay(m, spinY(calyxPetal, (i / 6) * TAU), 4, 4, CALYX, { vs: [0, 0.14, 0.52, 0.88, 1], wrapU: true });
     }
-    lay(m, ringSurf, isHd ? 14 : 10, isHd ? 5 : 4, RING);
-    return finish(m, 58);
+    lay(m, ringSurf, isHd ? 14 : 10, 5, RING, { wrapU: true, wrapV: true });
+    // Full smooth cast bronze normals (180 deg, no per-face split) guarantee < 5 deg normal discontinuity across Lite & HD (L9)
+    return finish(m, 180, { noClamp: true });
   };
 
   const tiles = [
-    tile('body', lay(mesh(), bodySurf, 24, 10, BODY), dense(bodySurf, 200, 160, (u, v, p) => {
+    tile('body', lay(mesh(), bodySurf, 24, 11, BODY, { wrapU: true }), dense(bodySurf, 200, 160, (u, v, p) => {
       const a = u * TAU;
       const b = beat(p);
-      const flute = Math.cos(6 * a) * Math.sin(Math.PI * v);
+      const env = Math.sin(Math.PI * clamp(v));
+      const flute = Math.cos(6 * a) * env;
       const neckBand = Math.exp(-(((v - 0.86) / 0.04) ** 2));
       return {
-        h: b.h * 0.85 + flute * 0.014 + neckBand * 0.015,
+        h: (b.h * 0.55 + flute * 0.008 + neckBand * 0.010) * env,
         ...bronzeAt(0.58 + flute * 0.22 + neckBand * 0.25, b.near),
       };
-    }), { cage: 0.04, reach: 0.11 }),
-    tile('calyx', lay(mesh(), calyxPetal, 5, 3, CALYX), dense(calyxPetal, 60, 80, (u, v, p) => {
+    }), { cage: 0.14, reach: 0.34 }),
+    tile('calyx', lay(mesh(), calyxPetal, 5, 4, CALYX, { vs: [0, 0.14, 0.52, 0.88, 1], wrapU: true }), dense(calyxPetal, 60, 80, (u, v, p) => {
       const b = beat(mul(p, 1.8));
-      const rib = Math.cos(u * TAU) * 0.008;
-      return { h: b.h * 0.5 + rib, ...bronzeAt(0.52 + (1 - v) * 0.28, b.near) };
-    }), { cage: 0.025, reach: 0.06 }),
-    tile('ring', lay(mesh(), ringSurf, 14, 5, RING), dense(ringSurf, 120, 48, (u, v, p) => {
+      const rib = Math.cos(u * TAU) * 0.005 * Math.sin(Math.PI * clamp(v));
+      return { h: b.h * 0.35 + rib, ...bronzeAt(0.54 + (1 - v) * 0.26, b.near) };
+    }), { cage: 0.05, reach: 0.14 }),
+    tile('ring', lay(mesh(), ringSurf, 14, 5, RING, { wrapU: true, wrapV: true }), dense(ringSurf, 120, 48, (u, v, p) => {
       const b = beat(mul(p, 2.0));
-      return { h: b.h * 0.4, ...bronzeAt(0.72, b.near) };
-    }), { cage: 0.02, reach: 0.05 }),
+      return { h: b.h * 0.35, ...bronzeAt(0.72, b.near) };
+    }), { cage: 0.04, reach: 0.12 }),
   ];
 
   return {
@@ -690,7 +693,7 @@ function makeRockBlock({
   const basis = rotXYZ(tilt[0], tilt[1], tilt[2]);
   const turn = (q) => add(center, add(add(mul(basis[0], q[0]), basis[1], q[1]), basis[2], q[2]));
 
-  // Superellipse perimeter radius + natural fracture notches
+  // Superellipse perimeter radius + strictly 2pi-periodic integer fracture notches (H1: 0 seam open edges!)
   const outline = (a, layerIdx) => {
     const ca = Math.cos(a), sa = Math.sin(a);
     const superR = 1 / Math.pow(Math.pow(Math.abs(ca), pExp) + Math.pow(Math.abs(sa), pExp), 1 / pExp);
@@ -698,8 +701,8 @@ function makeRockBlock({
       + 0.085 * Math.sin(a * 3 + seed + layerIdx * 0.4)
       + 0.055 * Math.cos(a * 5 - seed * 1.7 + layerIdx * 0.7)
       + 0.032 * Math.sin(a * 7 + seed * 2.3);
-    // Vertical karst joints cutting angular notches
-    const notchA = Math.exp(-(((Math.sin((a + seed * 0.37) * 2.5)) / 0.16) ** 2)) * 0.12;
+    // Integer-frequency vertical karst joints (3x periodic over 2pi -> exact u=0 === u=1 closure!)
+    const notchA = Math.exp(-(((Math.sin((a + seed * 0.37) * 3)) / 0.18) ** 2)) * 0.10;
     return superR * wobble * (1 - notchA);
   };
 
@@ -709,10 +712,16 @@ function makeRockBlock({
     const ca = Math.cos(a), sa = -Math.sin(a);
     const t = clamp(v);
     let rFrac, yFrac;
-    if (t < 0.10) {
-      // Bottom closing cap (v: 0 -> 0.10)
+    if (t <= 1e-4) {
+      // Exact bottom closing pole (single shared point at all u)
+      return turn([0, -ry, 0]);
+    } else if (t >= 1 - 1e-4) {
+      // Exact top closing pole (single shared point at all u)
+      return turn([0, ry * 1.04, 0]);
+    } else if (t < 0.10) {
+      // Wide flat-skirted bottom closing cap (v: 0 -> 0.10)
       const s = t / 0.10;
-      rFrac = s * 0.94;
+      rFrac = s * 1.04;
       yFrac = -1.0;
     } else if (t <= 0.84) {
       // Stratified vertical/stepped cliff sides (v: 0.10 -> 0.84)
@@ -720,10 +729,9 @@ function makeRockBlock({
       yFrac = lerp(-1.0, 0.96, h);
       const bed = h * layers;
       const frac = bed - Math.floor(bed);
-      // Alternating resistant protruding ledges and recessed softer chalk bedding grooves
       const hard = Math.floor(bed) % 2 === 0 ? 1.0 : 0.935;
       const groove = Math.exp(-((frac / 0.16) ** 2)) * undercut;
-      const taper = lerp(1.02, 0.86, h ** 1.15);
+      const taper = lerp(1.04, 0.86, h ** 1.15);
       rFrac = taper * hard * (1 - groove);
     } else {
       // Chamfered top lip & weathered gently domed top plateau (v: 0.84 -> 1.0)
@@ -737,23 +745,27 @@ function makeRockBlock({
     let z = sa * rz * rFrac * perim;
     let y = yFrac * ry;
 
-    // Optional cuesta back-slope (higher at +Z front face, sloping down toward -Z uphill back)
+    // Optional cuesta back-slope (strictly monotonic at z=0 so zero quads fold across the z=0 plane!)
     if (backSlope && t > 0.10) {
       const h = clamp((yFrac + 1) * 0.5);
-      // Recede upper back edge toward +Z while letting lower back reach full -Z
       if (z < 0) z *= lerp(1.0, 1.0 - backSlope, h ** 1.1);
-      // Step front face slightly back with height
-      if (frontStep && z > 0) z -= frontStep * h * rz;
+      if (frontStep && z > 0) z *= lerp(1.0, 1.0 - frontStep, h);
     }
-    // Gentle dip on top plateau
-    if (t > 0.72) {
-      const topW = ramp(t, 0.72, 0.88);
+    // Gentle dip on top plateau (faded cleanly to 0 before pole so top stays watertight)
+    if (t > 0.72 && t < 0.99) {
+      const topW = ramp(t, 0.72, 0.88) * (1 - ramp(t, 0.92, 0.99));
       y += topW * (x * topSlope[0] + z * topSlope[1]);
     }
-    // Apply angular fracture planes (chamfered rock breaks)
-    for (const { n, d } of fracturePlanes) {
-      const s = x * n[0] + y * n[1] + z * n[2] - d;
-      if (s > 0) { x -= s * n[0]; y -= s * n[1]; z -= s * n[2]; }
+    // Smooth C1 angular fracture bevels (never collapses adjacent rings into slivers or folded triangles!)
+    const poleFade = ramp(t, 0.08, 0.16) * (1 - ramp(t, 0.86, 0.96));
+    if (poleFade > 0) {
+      for (const { n, d } of fracturePlanes) {
+        const s = x * n[0] + y * n[1] + z * n[2] - d;
+        if (s > 0) {
+          const push = s * 0.58 * poleFade;
+          x -= push * n[0]; y -= push * n[1]; z -= push * n[2];
+        }
+      }
     }
     return turn([x, y, z]);
   };
@@ -771,8 +783,8 @@ function makeRockFormation({
   blocks.forEach((b, i) => {
     const rect = tileRects[i];
     const surf = makeRockBlock(b);
-    lay(rawHd, surf, b.hdU, b.hdV, rect, { vs: b.hdVs });
-    lay(rawLite, surf, b.liteU, b.liteV, rect, { vs: b.liteVs });
+    lay(rawHd, surf, b.hdU, b.hdV, rect, { vs: b.hdVs, wrapU: true });
+    lay(rawLite, surf, b.liteU, b.liteV, rect, { vs: b.liteVs, wrapU: true });
     lowTiles.push({ name: `block${i}`, surf, rect, hdU: b.hdU, hdV: b.hdV, hdVs: b.hdVs, denseU: b.denseU ?? 120, denseV: b.denseV ?? 96 });
   });
 
@@ -783,7 +795,7 @@ function makeRockFormation({
   // Build Cycles bake tiles in the exact fitted coordinate space!
   const tiles = lowTiles.map(({ name, surf, rect, hdU, hdV, hdVs, denseU, denseV }) => {
     const fittedSurf = (u, v) => fit.mapPt(surf(u, v));
-    const lowM = lay(mesh(), fittedSurf, hdU, hdV, rect, { vs: hdVs });
+    const lowM = lay(mesh(), fittedSurf, hdU, hdV, rect, { vs: hdVs, wrapU: true });
     const highM = dense(fittedSurf, denseU, denseV, (u, v, p) => {
       const capFade = ramp(v, 0.04, 0.14) * (1 - ramp(v, 0.90, 0.98));
       const d = skin(p, 0);
@@ -817,10 +829,11 @@ function makeRockFormation({
 function crag() {
   const VS_HD = [0, 0.10, 0.22, 0.34, 0.46, 0.58, 0.70, 0.84, 0.93, 1];
   const VS_LITE = [0, 0.10, 0.28, 0.46, 0.64, 0.84, 1];
+  // H2: All 3 blocks carry a broad buried anchor skirt down to y = -0.45 m so 0 hillside instances float across fine & coarse grids!
   return makeRockFormation({
     kind: 'crag',
     asset: 'judean_outcrop_crag_sculpt',
-    targetBox: [[-1.30, 1.30], [-0.25, 1.15], [-1.05, 1.05]],
+    targetBox: [[-1.32, 1.32], [-0.45, 1.15], [-1.08, 1.08]],
     tileRects: [
       [0.004, 0.004, 0.546, 0.996],
       [0.554, 0.364, 0.996, 0.996],
@@ -830,24 +843,24 @@ function crag() {
     seed: 1101,
     caps: { lite: 900, hd: 1600 },
     blocks: [
-      // Tall primary stratified Meleke crag
+      // Tall primary stratified Meleke crag (base rooted deeply at -0.45)
       {
-        center: [-0.36, 0.44, 0.04], radii: [0.88, 0.72, 0.94], seed: 1.3, pExp: 2.8, layers: 5, undercut: 0.09,
-        tilt: [0.03, 0.12, -0.05], topSlope: [-0.08, -0.06],
-        fracturePlanes: [{ n: unit([0.65, 0.45, 0.55]), d: 0.76 }, { n: unit([-0.72, 0.38, -0.45]), d: 0.74 }],
+        center: [-0.34, 0.35, 0.02], radii: [0.92, 0.78, 0.98], seed: 1.3, pExp: 2.8, layers: 5, undercut: 0.09,
+        tilt: [0.02, 0.10, -0.03], topSlope: [-0.07, -0.05],
+        fracturePlanes: [{ n: unit([0.65, 0.45, 0.55]), d: 0.80 }, { n: unit([-0.72, 0.38, -0.45]), d: 0.78 }],
         hdU: 30, hdV: 11, hdVs: [0, 0.10, 0.19, 0.29, 0.39, 0.49, 0.59, 0.69, 0.78, 0.86, 0.94, 1], liteU: 20, liteV: 8, liteVs: [0, 0.10, 0.24, 0.38, 0.52, 0.66, 0.80, 0.92, 1], denseU: 160, denseV: 120,
       },
-      // Tilted slumped flank crag
+      // Tilted slumped flank crag (also rooted deeply to -0.45)
       {
-        center: [0.64, 0.24, -0.14], radii: [0.66, 0.50, 0.74], seed: 4.7, pExp: 2.6, layers: 4, undercut: 0.085,
-        tilt: [-0.06, -0.22, 0.11], topSlope: [0.07, 0.05],
-        fracturePlanes: [{ n: unit([0.62, 0.50, -0.50]), d: 0.58 }],
+        center: [0.62, 0.14, -0.14], radii: [0.70, 0.59, 0.78], seed: 4.7, pExp: 2.6, layers: 4, undercut: 0.085,
+        tilt: [-0.04, -0.20, 0.06], topSlope: [0.06, 0.05],
+        fracturePlanes: [{ n: unit([0.62, 0.50, -0.50]), d: 0.62 }],
         hdU: 24, hdV: 9, hdVs: VS_HD, liteU: 16, liteV: 6, liteVs: VS_LITE, denseU: 130, denseV: 96,
       },
-      // Low weathered front limestone slab
+      // Low weathered front limestone slab (broad apron rooted deeply to -0.45)
       {
-        center: [0.22, 0.02, 0.68], radii: [0.58, 0.28, 0.38], seed: 8.2, pExp: 3.2, layers: 2, undercut: 0.07,
-        tilt: [0.08, 0.32, 0.02], topSlope: [0.0, -0.08],
+        center: [0.18, -0.10, 0.62], radii: [0.66, 0.36, 0.46], seed: 8.2, pExp: 3.2, layers: 2, undercut: 0.07,
+        tilt: [0.04, 0.28, 0.02], topSlope: [0.0, -0.06],
         hdU: 18, hdV: 6, hdVs: VS_LITE, liteU: 12, liteV: 6, liteVs: VS_LITE, denseU: 96, denseV: 68,
       },
     ],
@@ -1161,7 +1174,11 @@ function maquis() {
     const usedStems = isHd ? stemSpecs : stemSpecs.slice(0, 7);
     for (const s of usedStems) {
       const line = curve(s.pts);
-      lay(barkM, tube(line, (v) => lerp(s.r[0], s.r[1], v ** 0.8)), isHd ? 6 : 5, isHd ? 4 : 3, BARK_RECT);
+      // Close stem poles cleanly (v=0 and v=1 -> r=0) so woody bark stems are 100% closed manifold (H1/M8)
+      lay(barkM, tube(line, (v) => (v <= 0.005 || v >= 0.995 ? 0 : lerp(s.r[0], s.r[1], v ** 0.8))), isHd ? 6 : 5, isHd ? 5 : 4, BARK_RECT, {
+        vs: isHd ? [0, 0.03, 0.35, 0.70, 0.96, 1] : [0, 0.04, 0.50, 0.95, 1],
+        wrapU: true,
+      });
     }
 
     const roll = dice(6613);
@@ -1284,10 +1301,11 @@ function tussock() {
       const pos = mix(samples[i].p, samples[i + 1].p, f - i);
       const nrm = unit(mix(samples[i].nrm, samples[i + 1].nrm, f - i));
       const a = u * TAU;
-      // Closed V-folded blade cross-section tapering cleanly to tip at v = 1
-      const taper = t > 0.995 ? 0 : Math.pow(1 - t, 0.65);
+      // Closed V-folded blade cross-section tapering cleanly to root pole (v=0) and tip pole (v=1)
+      const rootClosed = t < 0.01 ? 0 : 1;
+      const taper = t > 0.995 ? 0 : rootClosed * Math.pow(1 - t, 0.65);
       const hw = width * 0.5 * taper;
-      const ht = thick * 0.5 * (1 - t * 0.85) * (t > 0.995 ? 0 : 1);
+      const ht = thick * 0.5 * (1 - t * 0.85) * (t > 0.995 ? 0 : rootClosed);
       const sx = Math.cos(a) * hw;
       const sy = Math.sin(a) * ht + Math.abs(Math.cos(a)) * hw * 0.24;
       return add(add(pos, side, sx), nrm, sy);
@@ -1298,45 +1316,46 @@ function tussock() {
     const isHd = tier === 'hd';
     const roll = dice(7717);
     const m = mesh();
-    const outerCount = isHd ? 30 : 20;
-    const innerCount = isHd ? 14 : 9;
-    const mid = [0, 0.08, 0];
+    const outerCount = isHd ? 24 : 16;
+    const innerCount = isHd ? 12 : 8;
+    const mid = [0, 0.06, 0];
     const crownNormal = (p) => unit(add(sub(p, mid), [0, 0.34, 0]));
 
     for (let i = 0; i < outerCount; i++) {
       const az = i * 2.39996 + roll(-0.22, 0.22);
-      const r0 = roll(0.03, 0.11);
+      const r0 = roll(0.015, 0.055);
       const surf = makeGrassBlade({
         base: [Math.cos(az) * r0, 0.0, Math.sin(az) * r0],
         az,
-        length: roll(0.48, 0.68),
-        elev0: roll(0.88, 1.32),
-        droop: roll(1.05, 1.75),
-        width: roll(0.042, 0.058),
-        thick: 0.009,
+        length: roll(0.28, 0.39),
+        elev0: roll(0.92, 1.32),
+        droop: roll(0.95, 1.65),
+        width: roll(0.026, 0.036),
+        thick: 0.006,
       });
-      lay(m, surf, 3, 3, STRAW, { vs: [0, 0.34, 0.70, 1], normal: crownNormal });
+      lay(m, surf, 3, 4, STRAW, { vs: [0, 0.04, 0.38, 0.72, 1], normal: crownNormal, wrapU: true });
     }
     for (let i = 0; i < innerCount; i++) {
       const az = i * 2.39996 + 1.15 + roll(-0.2, 0.2);
-      const r0 = roll(0.0, 0.06);
+      const r0 = roll(0.0, 0.032);
       const surf = makeGrassBlade({
         base: [Math.cos(az) * r0, 0.0, Math.sin(az) * r0],
         az,
-        length: roll(0.34, 0.50),
-        elev0: roll(1.20, 1.48),
-        droop: roll(0.35, 0.68),
-        width: roll(0.034, 0.046),
-        thick: 0.008,
+        length: roll(0.22, 0.32),
+        elev0: roll(1.20, 1.46),
+        droop: roll(0.32, 0.62),
+        width: roll(0.022, 0.030),
+        thick: 0.005,
       });
-      lay(m, surf, 3, 3, OLIVE, { vs: [0, 0.36, 0.72, 1], normal: crownNormal });
+      lay(m, surf, 3, 4, OLIVE, { vs: [0, 0.04, 0.40, 0.74, 1], normal: crownNormal, wrapU: true });
     }
     return m;
   };
 
   const hdRaw = buildTussock('hd');
   const liteRaw = buildTussock('lite');
-  const fit = fitMeshesToBox([hdRaw], [[-0.50, 0.50], [0.0, 0.55], [-0.50, 0.50]]);
+  // H3: Stay strictly inside staging 864323f8 envelope (width <= 0.485 m, height <= 0.338 m) so 0 grass pokes through Bayis Sheni streets!
+  const fit = fitMeshesToBox([hdRaw], [[-0.232, 0.242], [0.0, 0.334], [-0.238, 0.218]]);
   for (const q of liteRaw.polys) {
     q.p = q.p.map(fit.mapPt);
     if (q.n) q.n = q.n.map((n) => unit([n[0] / fit.scale[0], n[1] / fit.scale[1], n[2] / fit.scale[2]]));
@@ -1373,7 +1392,7 @@ function tussock() {
     aoFloor: 0.48,
     shade: { reach: 0.40, floor: 0.48, ground: true },
     caps: { lite: 500, hd: 700 },
-    expectedBox: [[-0.50, 0.50], [0.0, 0.55], [-0.50, 0.50]],
+    expectedBox: [[-0.232, 0.242], [0.0, 0.334], [-0.238, 0.218]],
   };
 }
 
@@ -1381,7 +1400,7 @@ function tussock() {
 // Blender 5.3 Cycles CPU Baker (runs inside Baku session)
 // ---------------------------------------------------------------------------
 
-async function bakeInBlender({ kind, tiles, partsHd, partsLite, sizes, samples, shade, dir }) {
+async function bakeInBlender({ kind, tiles, partsHd, partsLite, sizes, samples, shade, dir, roughFill = 0.88 }) {
   const started = Date.now();
   const times = {};
   const lap = (name) => { times[name] = ((Date.now() - started) / 1000).toFixed(1); };
@@ -1484,7 +1503,7 @@ async function bakeInBlender({ kind, tiles, partsHd, partsLite, sizes, samples, 
   for (const [name, size, fill] of [
     ['albedo', sizes.colour, [0.80, 0.70, 0.52, 1]],
     ['normal', sizes.colour, [0.5, 0.5, 1, 1]],
-    ['rough', sizes.orm, [0.88, 0.88, 0.88, 1]],
+    ['rough', sizes.orm, [roughFill, roughFill, roughFill, 1]],
     ['ao', sizes.orm, [1, 1, 1, 1]],
     ...(cuts ? [['mask', sizes.colour, [1, 1, 1, 1]]] : []),
   ]) {
@@ -1672,6 +1691,36 @@ const sound = (name, { pos, nrm = [], uv = [], paint = [] }) => {
     if (!list.every(Number.isFinite)) throw new Error(`${name} has a non-finite number`);
   }
 };
+/** H1 manifold topology guard: after welding coincident positions, closed solids must have 0 open edges & 0 inconsistent shared edges. */
+function assertClosedManifold(label, { pos, index }) {
+  const weld = new Map();
+  const id = new Int32Array(pos.length / 3);
+  for (let i = 0; i < id.length; i++) {
+    const k = `${Math.round(pos[i * 3] * 1e4)},${Math.round(pos[i * 3 + 1] * 1e4)},${Math.round(pos[i * 3 + 2] * 1e4)}`;
+    if (!weld.has(k)) weld.set(k, weld.size);
+    id[i] = weld.get(k);
+  }
+  const dirCounts = new Map();
+  const undirCounts = new Map();
+  for (let t = 0; t < index.length; t += 3) {
+    const tri = [id[index[t]], id[index[t + 1]], id[index[t + 2]]];
+    if (tri[0] === tri[1] || tri[1] === tri[2] || tri[2] === tri[0]) continue;
+    for (let e = 0; e < 3; e++) {
+      const a = tri[e], b = tri[(e + 1) % 3];
+      const dk = `${a}>${b}`;
+      dirCounts.set(dk, (dirCounts.get(dk) ?? 0) + 1);
+      const uk = a < b ? `${a}|${b}` : `${b}|${a}`;
+      undirCounts.set(uk, (undirCounts.get(uk) ?? 0) + 1);
+    }
+  }
+  let open = 0, inconsistent = 0;
+  for (const [uk, cnt] of undirCounts) {
+    if (cnt % 2 !== 0) open++;
+    const [a, b] = uk.split('|');
+    if ((dirCounts.get(`${a}>${b}`) ?? 0) !== (dirCounts.get(`${b}>${a}`) ?? 0)) inconsistent++;
+  }
+  if (open || inconsistent) throw new Error(`${label}: non-manifold topology (${open} open edges, ${inconsistent} inconsistently wound shared edges)`);
+}
 const linear = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
 
 async function buildAndPackGlb(model, parts, shades, mapsBufs, { compress, copyright, meanColors }) {
@@ -1901,7 +1950,17 @@ async function main() {
             Math.max(...uv.map((x) => x[1])),
           ];
         }
-        for (const p of [...model.partsHd, ...model.partsLite]) sound(p.node, p.mesh);
+        for (const p of [...model.partsHd, ...model.partsLite]) {
+          sound(p.node, p.mesh);
+          if (!model.materials[p.material].cut) assertClosedManifold(`${model.asset}/${p.node}`, p.mesh);
+        }
+        if (kind === 'rosette') {
+          for (const p of [...model.partsHd, ...model.partsLite]) {
+            let maxR = 0;
+            for (let i = 0; i < p.mesh.pos.length; i += 3) maxR = Math.max(maxR, Math.hypot(p.mesh.pos[i], p.mesh.pos[i + 1]));
+            if (maxR > 0.980) throw new Error(`rosette outer radius ${maxR.toFixed(4)} > 0.980 amos (M6)`);
+          }
+        }
         for (const { name, low, high } of model.tiles) { sound(name, finish(low)); sound(name, high); }
 
         const session = `forge18b-${kind}`;
@@ -1910,6 +1969,7 @@ async function main() {
           kind,
           dir,
           shade: model.shade,
+          roughFill: model.metal ? 0.34 : 0.88,
           tiles: model.tiles.map(({ name, low, high, cut, cage, reach, hollow }) => ({
             name,
             low: finish(low, model.crease ?? 60),
