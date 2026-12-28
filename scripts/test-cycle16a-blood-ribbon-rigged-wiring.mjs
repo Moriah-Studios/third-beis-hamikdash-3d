@@ -1162,11 +1162,11 @@ const SIZES_OF_AMAH = [0.48, 0.54, 0.576];
 await check('road: no shoe goes into the paving, standing or in its step, in both eras, at each size of the amah, on the fine and on the coarse ground', async () => {
   const LIMIT = 0.035, notes = [];
   const count = { sculpted: 0, simple: 0 }, deepest = { sculpted: 0, simple: 0 };
-  let [round, floats] = [0, 0];
+  let [round, floats, pairs, hover] = [0, 0, 0, 0];
   for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) for (const meters of SIZES_OF_AMAH) for (const coarse of [false, true]) {
     const s = await realCity(era, meters, coarse), where = `${era}, amah of ${meters} m, ${coarse ? 'coarse' : 'fine'} ground`;
-    // Another stretch of the road each time.
-    s.time = 37 * round++;
+    // Another eleven seconds each time: together more than two minutes, in which somebody comes by every place of the road.
+    s.time = 11 * round++;
     // On medium all are simple.
     setQuality('medium');
     const legs = s.group.getObjectByName('aliyah-laregel-legs'), { position } = legs.geometry.attributes;
@@ -1181,9 +1181,13 @@ await check('road: no shoe goes into the paving, standing or in its step, in bot
       assert.ok(depth <= LIMIT, `${where}: a shoe of ${who} is ${mm(depth)} in the paving at ${show(places[0])}, ${s.time.toFixed(2)} s`);
       return depth;
     };
-    for (let frame = 0; frame < 12; frame++) {
-      await s.step(null, 0.083, false);
-      for (let i = 0; i < legs.count; i++) { const m = inInstance(legs, i); if (Math.abs(m.determinant()) > 0.1) depthOf('simple', sole.map((k) => p.clone().fromBufferAttribute(position, k).applyMatrix4(m)), `simple leg ${i}`); }
+    for (let frame = 0; frame < 24; frame++) {
+      await s.step(null, 0.457, false);
+      // The two legs of a walker follow each other.
+      for (let i = 0; i < legs.count; i += 2) {
+        const depths = [i, i + 1].map((k) => [k, inInstance(legs, k)]).filter(([, m]) => Math.abs(m.determinant()) > 0.1).map(([k, m]) => depthOf('simple', sole.map((j) => p.clone().fromBufferAttribute(position, j).applyMatrix4(m)), `simple leg ${k}`));
+        if (depths.length === 2) { pairs++; if (Math.max(...depths) < -0.03) hover++; }
+      }
     }
     setQuality(round % 2 ? 'high' : 'ultra');
     const eye = beside(s), before = count.sculpted;
@@ -1200,8 +1204,11 @@ await check('road: no shoe goes into the paving, standing or in its step, in bot
     assert.ok(count.sculpted - before > 200, `${where}: ${count.sculpted - before} looks at the shoes of sculpts`);
   }
   // And they do not float: one of the two shoes is always at the paving.
-  assert.ok(floats < 0.06, `both shoes of somebody are ${mm(floats)} above the paving`);
+  assert.ok(floats < 0.03, `both shoes of a sculpt are ${mm(floats)} above the paving`);
+  // The leg of a simple walker has no knee. On a very high step both of his shoes can be at the hem for a moment.
+  assert.ok(pairs > 2000 && hover < pairs * 0.005, `both shoes of simple walkers are more than 3 cm above the paving in ${hover} of ${pairs} looks`);
   for (const kind of ['sculpted', 'simple']) notes.push(`${count[kind]} looks at ${kind} shoes, the deepest ${mm(Math.max(0, deepest[kind]))} in the paving`);
+  notes.push(`the lower shoe of a sculpt at most ${mm(floats)} above it, both of a simple walker more than 3 cm in ${hover} of ${pairs} looks`);
   return `12 combinations: ${notes.join(', ')}`;
 });
 

@@ -511,11 +511,44 @@ function modernGroundAt(x: number, z: number, yaw: number, feet: readonly (reado
   return top > -Infinity ? top : drawnTerrainHeightAt(x, z);
 }
 
+/** The kerb of a side street beside its paving, as `addRoadStrip` in jerusalemCity.ts builds it: how wide it is and how high it stands, in metres. */
+const KERB = { wide: 0.9, high: 0.5 };
+/** Half the way from the outer side of one shoe to that of the other one, in metres. */
+const FEET_WIDE = 0.15;
+/**
+ * Where a side street begins on the road, its kerb stands a little out of the paving, and there it is a step as well. The part of this tread, in metres
+ * from its middle along the lane, that the kerb of one of `side` takes, and its height. Whatever is left before or after it and has no room for a shoe
+ * goes with it.
+ */
+function kerbOn(t: PilgrimTread, lane: number, side: readonly PilgrimTread[]): { from: number; to: number; y: number } | null {
+  const [low, high] = [-t.len / 2 + lane * t.start, t.len / 2 + lane * t.end];
+  for (const k of side) {
+    const y = k.y + KERB.high;
+    if (y < t.y + 0.004 || y > t.y + 0.3 || Math.hypot(k.mx - t.mx, k.mz - t.mz) > 9) continue;
+    const turn = t.yaw - k.yaw;
+    const [x, z] = [t.mx + lane * Math.sin(t.yaw) - k.mx, t.mz + lane * Math.cos(t.yaw) - k.mz];
+    const [along, across] = [x * Math.cos(k.yaw) - z * Math.sin(k.yaw), x * Math.sin(k.yaw) + z * Math.cos(k.yaw)];
+    for (const edge of [-1, 1]) {
+      let [from, to] = [low, high];
+      // The lane runs straight over the kerb: it is on it while it is between both pairs of its sides.
+      for (const [at, by, half] of [[along, Math.cos(turn), k.len / 2], [across - edge * ((k.half ?? 0) + KERB.wide / 2), -Math.sin(turn), KERB.wide / 2]] as const) {
+        const [a, b] = [(-half - FEET_WIDE - at) / by, (half + FEET_WIDE - at) / by];
+        from = Math.max(from, Math.min(a, b));
+        to = Math.min(to, Math.max(a, b));
+      }
+      if (from >= to) continue;
+      const room = STEP.back + STEP.front + 2 * STEP.clear;
+      return { from: from - low < room ? low : from, to: high - to < room ? high : to, y };
+    }
+  }
+  return null;
+}
+
 // Lane endpoints share the same miter as the stone. Each lane has its own
 // cumulative distance so walkers never cut a corner or interpolate the grade.
 // `onGround` is for Bayis Shlishi: they walk on the ground that is drawn, not on the treads. A lamb has its legs still.
-// `step` is the length of a step of a person on the treads, in metres.
-function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number, speed = 0.78, onGround?: 'person' | 'lamb', step?: number) {
+// `step` is the length of a step of a person on the treads, in metres, and `side` is a street that begins on the road.
+function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boolean, size: number, speed = 0.78, onGround?: 'person' | 'lamb', step?: number, side: readonly PilgrimTread[] = []) {
   const frame = new THREE.Matrix4();
   const bodyFrame = new THREE.Matrix4();
   let length = 0;
@@ -548,11 +581,17 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
   const runs: { from: number; to: number; y: number }[] = [];
   if (step) for (let i = 0; i < path.length; i++) {
     const k = reverse ? path.length - 1 - i : i;
-    const [start, end, y] = [k ? path[k - 1]!.end : 0, path[k]!.end, path[k]!.t.y];
-    const [from, to] = reverse ? [length - end, length - start] : [start, end];
-    const same = runs.at(-1);
-    if (same && Math.abs(same.y - y) < 0.004) same.to = to;
-    else runs.push({ from, to, y });
+    const { t, end } = path[k]!;
+    const start = k ? path[k - 1]!.end : 0;
+    const kerb = kerbOn(t, lane, side), zero = start + t.len / 2 - lane * t.start;
+    const parts = kerb ? [[start, zero + kerb.from, t.y], [zero + kerb.from, zero + kerb.to, kerb.y], [zero + kerb.to, end, t.y]] as const : [[start, end, t.y]] as const;
+    for (const [a, b, y] of reverse ? [...parts].reverse() : parts) {
+      if (b - a < 1e-6) continue;
+      const [from, to] = reverse ? [length - b, length - a] : [a, b];
+      const same = runs.at(-1);
+      if (same && Math.abs(same.y - y) < 0.004) same.to = to;
+      else runs.push({ from, to, y });
+    }
   }
   const plan = step ? planSteps(runs, step, size) : null;
   /** Where he is on the path, and the tread that he was on last: the next one is near it. */
@@ -1295,7 +1334,7 @@ export function buildJerusalemPilgrims(
       const offset = party * run / 7 + [1, 2.7, 0, 1.8][i % 4];
       const child = i % 7 === 3;
       const size = child ? 0.68 : 0.94 + (i % 5) * 0.032;
-      const w = walker(road, lane, offset, ezra, size, partySpeed, modern ? 'person' : undefined, modern ? undefined : STEP.long);
+      const w = walker(road, lane, offset, ezra, size, partySpeed, modern ? 'person' : undefined, modern ? undefined : STEP.long, ezra ? [] : roads.spur);
       walkers.push(w);
       queueWalker(w, i, child, party % 9, i % 3 === 0 ? 'basket' : i % 3 === 1 ? 'bundle' : null);
       frame = w.frame;
