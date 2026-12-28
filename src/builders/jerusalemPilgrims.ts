@@ -12,6 +12,7 @@ import type { HeroAssetScope, HeroAssetTier } from '../engine/assetLibrary';
 import type { MarketBay } from './secondTempleArchaeology';
 import { textureQuality, type MaterialLibrary } from '../materials/textures';
 import { treadAt } from './kohanim';
+import type { HeroHumanManager, HeroHumanPose } from './sculptedHumanLoader';
 
 // Gate-relative reference point, then the actual offsets in amos at 48,
 // 54 and 57.6 cm. Keep the north foundations beyond the exposed treads and
@@ -192,7 +193,7 @@ function buildSculptedTorsoHead(
   coatHex: number,
   skinHex: number,
   hairHex: number,
-  opts: { modern: boolean; dress: boolean; seated: boolean; child: boolean; hatKind: number; tzitzis?: boolean },
+  opts: { modern: boolean; dress: boolean; seated: boolean; child: boolean; hatKind: number; tzitzis?: boolean; walks?: boolean },
 ): THREE.BufferGeometry {
   const loft = new MiniLoft();
   const coat = rgbOf(coatHex);
@@ -208,8 +209,9 @@ function buildSculptedTorsoHead(
   const coatDye = opts.tzitzis === undefined ? 0 : 1;
   if (!opts.seated && (!opts.modern || opts.dress)) {
     const hemY = opts.dress ? 0.05 : 0.14;
-    const hemRx = opts.dress ? 0.245 : 0.23;
-    const hemRz = opts.dress ? 0.21 : 0.19;
+    // Who walks has room for the step in the hem, as every loose robe has.
+    const hemRx = (opts.dress ? 0.245 : 0.23) + (opts.walks ? 0.02 : 0);
+    const hemRz = (opts.dress ? 0.21 : 0.19) + (opts.walks ? 0.055 : 0);
     const waistRx = opts.dress ? 0.205 : 0.175;
     const waistRz = opts.dress ? 0.175 : 0.14;
     loft.loft([
@@ -375,6 +377,28 @@ function buildSculptedLeg(legHex: number, footHex: number, dyeLeg = false): THRE
     .build();
 }
 
+/**
+ * The leg of one who walks in a robe: the cloth goes with the leg, down to the ankle, and below it is a closed shoe. So where the step
+ * comes out of the hem, no skin and no other colour is seen. The hip and the sole are those of `buildSculptedLeg`.
+ */
+function buildRobedLeg(footHex: number): THREE.BufferGeometry {
+  const cloth = rgbOf(0xffffff);
+  const foot = rgbOf(footHex);
+  return new MiniLoft()
+    .loft([
+      { y: -0.815, rx: 0.074, rz: 0.088, c: shadeRgb(cloth, 0.76) },
+      { y: -0.42, rx: 0.078, rz: 0.086, c: shadeRgb(cloth, 0.86) },
+      { y: 0.02, rx: 0.088, rz: 0.094, c: shadeRgb(cloth, 0.92) },
+    ], 8, { top: 0.04, base: true, dye: 1 })
+    .loft([
+      { y: -0.88, rx: 0.054, rz: 0.122, z: 0.042, c: shadeRgb(foot, 0.86) },
+      { y: -0.84, rx: 0.056, rz: 0.118, z: 0.040, c: foot },
+      { y: -0.80, rx: 0.050, rz: 0.076, z: 0.012, c: shadeRgb(foot, 1.08) },
+      { y: -0.755, rx: 0.049, rz: 0.056, c: shadeRgb(foot, 1.02) },
+    ], 8, { base: true, top: -0.75, dye: 0 })
+    .build();
+}
+
 type Part = { frame: THREE.Matrix4; local: THREE.Matrix4; color: number };
 type Batch = { mesh: THREE.InstancedMesh; parts: Part[] };
 
@@ -390,6 +414,8 @@ function face(anchor: readonly number[], yaw: number, u: number, y: number, d: n
 
 /** How a walker swings: half the angle of a leg, in radians, and the height of the hip. The sole lies a little in front of the ankle. */
 const LEG = { swing: 0.44, hip: 0.88, side: 0.095, sole: 0.042 };
+/** In a gown that reaches the ground a woman takes small steps, and only the tips of her shoes are seen. */
+const GOWN_SWING = 0.32;
 
 /** What is drawn below the feet of a walker in Bayis Shlishi: the ground, or the modern road where it crosses the way up.
  * The side of that road is a wall of about a metre, so he is on top of it exactly while one of his feet is. */
@@ -435,12 +461,33 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const feet: [side: number, forward: number][] = [[0, 0.19], [0, -0.19]];
   const state = { frame, bodyFrame, size, offset, yaw: 0, phase: 0, steps: 0, grade: 0, fade: 1, x: 0, y: 0, z: 0 };
+  /** Where he is on the path, and the tread that he was on last: the next one is near it. */
+  let here = 0;
+  let last = 0;
+  const treadIndex = (at: number): number => {
+    while (last > 0 && path[last - 1]!.end >= at) last--;
+    while (last < path.length - 1 && path[last]!.end < at) last++;
+    return last;
+  };
   return {
     ...state,
+    /** Height of the tread that lies so far ahead of him, in metres. */
+    treadTop(ahead: number): number {
+      return path[treadIndex(here + (reverse ? -ahead : ahead))]!.t.y;
+    },
+    /** His own height, which goes evenly from the middle of one tread to the middle of the next one. The feet find the treads. */
+    evenHeight(): number {
+      const i = treadIndex(here);
+      const middle = (k: number): number => path[k]!.end - (path[k]!.end - (k ? path[k - 1]!.end : 0)) / 2;
+      const k = here < middle(i) ? i - 1 : i;
+      if (k < 0 || k + 1 >= path.length) return path[i]!.t.y;
+      return THREE.MathUtils.lerp(path[k]!.t.y, path[k + 1]!.t.y, (here - middle(k)) / (middle(k + 1) - middle(k)));
+    },
     move(time: number) {
       const span = Math.max(1, length - 6);
       const distance = ((offset + time * speed) % span) + 3;
       const at = reverse ? length - distance : distance;
+      here = at;
       sampleAt(at, curPt);
       sampleAt(at + (reverse ? 0.55 : -0.55), backPt);
       sampleAt(at + (reverse ? -0.55 : 0.55), fwdPt);
@@ -486,7 +533,31 @@ interface InstancedWalkerSlot {
   readonly rightArmIdx: number;
   readonly leftLegIdx: number;
   readonly rightLegIdx: number;
+  readonly coat: number;
+  readonly carries: 'basket' | 'bundle' | null;
 }
+
+/**
+ * The walkers nearest to the camera become sculpts with bones on `high` and `ultra`: within `REACH` metres, and as long as they are not
+ * farther than `KEEP`. They wear the tunics and mantles of the Second Temple, so in the other eras nobody does.
+ */
+const SCULPTED_REACH = 35;
+const SCULPTED_KEEP = 40;
+const SCULPTED_WALKERS: Partial<Record<ReturnType<typeof textureQuality>, number>> = { high: 6, ultra: 8 };
+/** Seconds between two changes, so that a frame never has to make more than one person. */
+const SCULPTED_PACE = 0.2;
+/** After so many updates in which nothing of the walkers was drawn, the place of the camera is no longer known. */
+const UNSEEN = 90;
+/** Of dyed leather: these are streets, where one goes in shoes (Berachos 9:5 is about Har HaBayis). */
+const SHOES = [0x3a281d, 0x4a2f1c, 0x59402a] as const;
+/** One place for a sculpt. `on` is true while it is seen in place of the simple walker. */
+interface SculptedWalker {
+  readonly root: THREE.Group;
+  slot: InstancedWalkerSlot | null;
+  leave: (() => void) | null;
+  on: boolean;
+}
+const NOBODY = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export function buildJerusalemPilgrims(
   _materials: MaterialLibrary,
@@ -632,6 +703,110 @@ export function buildJerusalemPilgrims(
   }
   const unsubscribeGrade = onTerrainGradeChange(placeProps);
 
+  // The sculpted walkers.
+  const sculpted: SculptedWalker[] = [];
+  let people: { manager: HeroHumanManager; heroHumanPose: () => HeroHumanPose; listAgain: (part: THREE.Object3D) => void } | undefined;
+  let peopleAsked = false;
+  const eye = new THREE.Vector3();
+  /** Updates since the camera was last seen. */
+  let unseen = UNSEEN;
+  let changedAt = -Infinity;
+  let listing = false;
+  /** A camera that draws a cube of the surroundings is not the eye of the viewer. */
+  const noteEye = (_: unknown, __: unknown, camera: THREE.Camera): void => {
+    if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera || camera.parent?.type === 'CubeCamera') return;
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    unseen = 0;
+  };
+
+  function askPeople() {
+    if (peopleAsked) return;
+    peopleAsked = true;
+    Promise.all([import('./sculptedHumanLoader'), import('./humanFigures')]).then(([sculpts, { applySafeClothTint }]) => {
+      if (disposed) return;
+      const { listAgain, heroHumanPose } = sculpts;
+      const manager = sculpts.createSculptedHeroHumanManager({
+        tintCloth: applySafeClothTint,
+        // The engine has listed what is in the street. Whoever comes or goes changes that list, and the shadows.
+        onSwap: () => {
+          if (listing) return;
+          listing = true;
+          queueMicrotask(() => { listing = false; if (!disposed) listAgain(group); });
+        },
+      });
+      people = { manager, listAgain, heroHumanPose };
+    }).catch(() => { peopleAsked = false; });
+  }
+
+  function sendHome(one: SculptedWalker) {
+    one.leave?.();
+    one.leave = one.slot = null;
+    one.on = one.root.visible = false;
+  }
+
+  function sculpt(one: SculptedWalker, slot: InstancedWalkerSlot, { manager, heroHumanPose }: NonNullable<typeof people>) {
+    const { w, archetype, coat, carries, leftArmIdx } = slot;
+    const { root } = one;
+    const woman = archetype === 'woman';
+    const pose = heroHumanPose();
+    if (carries === 'basket') {
+      pose.left.set(0.37, 0.93, 0.27);
+      pose.leftPalm = 'down';
+    } else if (carries === 'bundle') {
+      pose.right.set(-0.33, 0.95, 0.13);
+      pose.rightPalm = 'down';
+    }
+    one.slot = slot;
+    one.leave = manager.register({
+      root, asset: woman ? 'hero_pilgrim_woman_sculpt' : 'hero_pilgrim_man_sculpt', scale: woman ? 1.04 : 1, pose,
+      cloth: coat, mantle: woman ? new THREE.Color(coat).multiplyScalar(0.62).getHex() : linen, shoes: SHOES[(leftArmIdx >> 1) % SHOES.length]!,
+      ground: (_, z) => (w.treadTop(z * root.scale.z) - root.position.y) / root.scale.y,
+    });
+  }
+
+  /** Choose who is sculpted now. At most one person comes or goes at a time. */
+  function chooseSculpted(time: number, dt: number) {
+    const most = era === 'bayis_sheni' || era === 'bayis_sheni_ezra' ? SCULPTED_WALKERS[textureQuality()] ?? 0 : 0;
+    people?.manager.setQuality(most ? textureQuality() : 'low');
+    unseen++;
+    const away = (slot: InstancedWalkerSlot): number => Math.hypot(slot.w.x - eye.x, slot.w.y - eye.y, slot.w.z - eye.z);
+    let count = 0;
+    let farthest: SculptedWalker | null = null;
+    for (const one of sculpted) {
+      if (!one.slot) continue;
+      if (!most || unseen > UNSEEN || away(one.slot) > SCULPTED_KEEP || one.slot.w.fade < 0.98) { sendHome(one); continue; }
+      count++;
+      if (!farthest || away(one.slot) > away(farthest.slot!)) farthest = one;
+    }
+    if (most && unseen <= UNSEEN && Math.abs(time - changedAt) >= SCULPTED_PACE) {
+      let next: InstancedWalkerSlot | null = null;
+      for (const slot of walkerSlots) {
+        // A child has no sculpt.
+        if (slot.archetype === 'child' || slot.w.fade < 1 || away(slot) > SCULPTED_REACH || sculpted.some((one) => one.slot === slot)) continue;
+        if (!next || away(slot) < away(next)) next = slot;
+      }
+      if (next && !people) askPeople();
+      else if (next && people) {
+        const free = count < most ? sculpted.find((one) => !one.slot) : undefined;
+        if (free) { sculpt(free, next, people); changedAt = time; }
+        else if (farthest && away(farthest.slot!) > away(next) + 3) { sendHome(farthest); changedAt = time; }
+      }
+    }
+    if (!people) return;
+    for (const one of sculpted) {
+      if (!one.slot) continue;
+      const { w } = one.slot;
+      one.root.position.set(w.x, w.evenHeight(), w.z);
+      one.root.rotation.y = w.yaw;
+      one.root.scale.setScalar(w.size);
+      one.root.updateMatrix();
+      one.on = one.root.visible = people.manager.isRigged(one.root);
+      // What he carries goes with him.
+      if (one.on) w.frame.elements[13] = one.root.position.y;
+    }
+    people.manager.update(time, dt);
+  }
+
   /** Follow the quality that is set now, and the era. A hidden street frees what it no longer needs, but loads nothing. */
   function syncProps() {
     const quality = textureQuality();
@@ -647,6 +822,10 @@ export function buildJerusalemPilgrims(
   function clear() {
     rests.length = 0;
     dropProps();
+    for (const one of sculpted) sendHome(one);
+    sculpted.length = 0;
+    // Nobody needs the models now. The next street asks again.
+    people?.manager.setQuality('low');
     for (const { mesh } of batches) mesh.dispose();
     for (const mesh of walkerInstMeshes) mesh.dispose();
     for (const g of staticGeos) g.dispose();
@@ -676,9 +855,13 @@ export function buildJerusalemPilgrims(
     mesh.setMatrixAt(idx, scratch.multiplyMatrices(baseFrame, scratchLocal));
   }
 
+  let lastTime = 0;
   function update(time: number) {
     syncProps();
-    if (!group.visible) return;
+    if (!group.visible) {
+      for (const one of sculpted) if (one.slot) sendHome(one);
+      return;
+    }
     // Like JerusalemCity.templeScale, follow the Temple sibling about the
     // Even HaShtiyah pivot. Keep bodies and benches in real-world metres.
     if (bathGroups.size) {
@@ -701,15 +884,25 @@ export function buildJerusalemPilgrims(
       }
     }
     for (let i = 0; i < walkers.length; i++) walkers[i]!.move(time);
+    chooseSculpted(time, Math.max(0, time - lastTime));
+    lastTime = time;
+    const gowned = era !== 'bayis_shlishi';
     for (let i = 0; i < walkerSlots.length; i++) {
       const s = walkerSlots[i]!;
       const bodyMesh = walkerBodyMeshes.get(s.archetype);
+      if (sculpted.some((one) => one.on && one.slot === s)) {
+        bodyMesh?.setMatrixAt(s.bodyIdx, NOBODY);
+        for (const at of [s.leftArmIdx, s.rightArmIdx]) walkerArmMesh?.setMatrixAt(at, NOBODY);
+        for (const at of [s.leftLegIdx, s.rightLegIdx]) walkerLegMesh?.setMatrixAt(at, NOBODY);
+        continue;
+      }
       const base = s.w.bodyFrame;
       if (bodyMesh) bodyMesh.setMatrixAt(s.bodyIdx, base);
       const fL = treadAt(s.w.steps).forward;
       const fR = treadAt(s.w.steps + 0.5).forward;
-      const legL = -fL * LEG.swing;
-      const legR = -fR * LEG.swing;
+      const swing = LEG.swing * (gowned && s.archetype === 'woman' ? GOWN_SWING : 1);
+      const legL = -fL * swing;
+      const legR = -fR * swing;
       const armL = -fR * 0.34;
       const armR = -fL * 0.34;
       if (walkerArmMesh) {
@@ -872,8 +1065,8 @@ export function buildJerusalemPilgrims(
         x + 0.113 * Math.sin(j), y + 0.253, z + 0.113 * Math.cos(j), 0.115, 0.12, 0.115);
     }
 
-    const pendingWalkers: { w: ReturnType<typeof walker>; archetype: WalkerArchetype; coat: number; legHex: number; sleeveHex: number }[] = [];
-    function queueWalker(w: ReturnType<typeof walker>, idx: number, child: boolean, groupStyle: number) {
+    const pendingWalkers: { w: ReturnType<typeof walker>; archetype: WalkerArchetype; coat: number; legHex: number; sleeveHex: number; carries: InstancedWalkerSlot['carries'] }[] = [];
+    function queueWalker(w: ReturnType<typeof walker>, idx: number, child: boolean, groupStyle: number, carries: InstancedWalkerSlot['carries'] = null) {
       const dress = !child && idx % 4 === 1;
       const elder = !child && !dress && idx % 5 === 2;
       const archetype: WalkerArchetype = child ? 'child' : dress ? 'woman' : elder ? 'elder' : 'man';
@@ -882,8 +1075,9 @@ export function buildJerusalemPilgrims(
         : ANCIENT_COATS[(groupStyle + idx) % ANCIENT_COATS.length]!;
       const sleeveHex = modern && !dress && groupStyle === 1 ? wool : coat;
       // Women always wear opaque dark modest tights/stockings beneath floor-length dresses (never bare skin legs).
-      const legHex = dress ? (modern ? 0x242022 : 0x3a3028) : modern ? ink : SKIN_PALETTE[idx % SKIN_PALETTE.length]!;
-      pendingWalkers.push({ w, archetype, coat, legHex, sleeveHex });
+      // In the robes of the Second Temple the leg is wrapped in the cloth of the robe (`buildRobedLeg`).
+      const legHex = !modern ? coat : dress ? 0x242022 : ink;
+      pendingWalkers.push({ w, archetype, coat, legHex, sleeveHex, carries });
     }
 
     // Bikkurim 3:2–4. Walk in small family groups with coherent community styles, children & GPU-instanced articulated stride (<= 6 draw calls).
@@ -897,7 +1091,7 @@ export function buildJerusalemPilgrims(
       const size = child ? 0.68 : 0.94 + (i % 5) * 0.032;
       const w = walker(road, lane, offset, ezra, size, partySpeed, modern ? 'person' : undefined);
       walkers.push(w);
-      queueWalker(w, i, child, party % 9);
+      queueWalker(w, i, child, party % 9, i % 3 === 0 ? 'basket' : i % 3 === 1 ? 'bundle' : null);
       frame = w.frame;
       if (i % 3 === 0) basket(0.404, 0.66, 0.127);
       if (i % 3 === 1) {
@@ -938,6 +1132,7 @@ export function buildJerusalemPilgrims(
           child: arch === 'child',
           hatKind: arch === 'elder' ? 2 : arch === 'child' ? 1 : 0,
           tzitzis: true,
+          walks: !modern,
         });
       for (const arch of ['man', 'woman', 'child', 'elder'] as const) {
         const list = byArchetype[arch];
@@ -955,7 +1150,7 @@ export function buildJerusalemPilgrims(
         group.add(mesh);
       }
       const armGeo = buildSculptedArm(0xffffff, 0xc99672, true);
-      const legGeo = buildSculptedLeg(0xffffff, 0x3a281d, true);
+      const legGeo = modern ? buildSculptedLeg(0xffffff, 0x3a281d, true) : buildRobedLeg(0x3a281d);
       walkerGeos.push(armGeo, legGeo);
       const armInst = new THREE.InstancedMesh(armGeo, walkerMaterial, pendingWalkers.length * 2);
       armInst.name = 'aliyah-laregel-arms';
@@ -971,6 +1166,14 @@ export function buildJerusalemPilgrims(
       walkerLegMesh = legInst;
       walkerInstMeshes.push(armInst, legInst);
       group.add(armInst, legInst);
+      legInst.onBeforeRender = noteEye;
+      if (!modern) for (let i = 0; i < Math.max(...Object.values(SCULPTED_WALKERS)); i++) {
+        const root = new THREE.Group();
+        root.name = `aliyah-laregel-sculpted-${i + 1}`;
+        root.visible = false;
+        group.add(root);
+        sculpted.push({ root, slot: null, leave: null, on: false });
+      }
 
       const archCounters: Record<WalkerArchetype, number> = { man: 0, woman: 0, child: 0, elder: 0 };
       pendingWalkers.forEach((pw, i) => {
@@ -988,6 +1191,8 @@ export function buildJerusalemPilgrims(
           rightArmIdx: i * 2 + 1,
           leftLegIdx: i * 2,
           rightLegIdx: i * 2 + 1,
+          coat: pw.coat,
+          carries: pw.carries,
         });
       });
       for (const m of walkerInstMeshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -1359,6 +1564,7 @@ export function buildJerusalemPilgrims(
       unsubscribeGrade();
       streetSolids.delete(propAt);
       clear();
+      people?.manager.dispose();
       for (const shape of shapes) shape.dispose();
       for (const shape of staticShapes) shape.dispose();
       material.dispose();

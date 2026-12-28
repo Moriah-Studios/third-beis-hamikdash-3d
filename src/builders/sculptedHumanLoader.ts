@@ -28,6 +28,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { AMAH } from '../data/dimensions';
 import type { QualityPreset } from '../engine/scene';
 import { createHeroAssetScope, type HeroAssetTier } from '../engine/assetLibrary';
+import { refreshStaticRoot } from '../engine/visibility';
 import { attachHeroSkinSSS } from './sculptedHeadUpgrade';
 import { SHARED_DETAIL_MAPS } from '../materials/shaders';
 import type { Heritage } from './harHabayisLife';
@@ -2189,6 +2190,17 @@ export interface HeroHumanManagerOptions {
   tintCloth: typeof applySafeClothTint;
   /** Called when a sculpt has come (`sculpt`) or gone (null), after the meshes below `root` have changed. */
   readonly onSwap?: (root: THREE.Group, sculpt: THREE.Group | null) => void;
+}
+
+/**
+ * The engine lists the meshes of a part of the scene once, and a sculpt comes and goes long after that. This has the part listed again, and
+ * its shadows drawn again. `refreshStaticRoot` takes all below it for still from now on, so what moved before is told to go on moving.
+ */
+export function listAgain(part: THREE.Object3D): void {
+  const moving: THREE.Object3D[] = [];
+  part.traverse((object) => { if (object.matrixAutoUpdate) moving.push(object); });
+  refreshStaticRoot(part);
+  for (const object of moving) object.matrixAutoUpdate = true;
 }
 
 /** A gown that touches the ground must keep its hem level, so the foot under it hardly rolls. */
