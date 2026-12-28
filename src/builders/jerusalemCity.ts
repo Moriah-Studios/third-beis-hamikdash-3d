@@ -40,6 +40,7 @@ import {
   FIRST_TEMPLE_MOAT_BRIDGE, FIRST_TEMPLE_MOAT_DEPTH_M, firstTempleMoatBridgeSurfaceY, OPHEL_GATE, ophelWay, PROMENADE_PATH, SHILOACH_FIRST_RIM_Y,
 } from '../engine/ophelGate';
 import { buildJerusalemPilgrims, mikvehSite, type PilgrimTread } from './jerusalemPilgrims';
+import { RISHON_STOREHOUSES } from '../cinematic/flythrough';
 import {
   drainCoverGeometry, marketBayGeometry, marketBayLampInteriorGeometry, marketBayUpperGeometry, type MarketBay,
 } from './secondTempleArchaeology';
@@ -1757,10 +1758,16 @@ function buildArchaeologicalLandmarks(
         addBoxMeshPart(stone, x1 - 1.15, x1 - 0.5, terraceY, terraceY + 1.35, hz1, z1 - 0.5, stoneTile);
       }
     };
-    addOphelComplex(-46, -13, 254, 277, 4.2, 'east');  // Upper West Ophel Royal Storehouses
-    addOphelComplex(-46, -13, 285, 308, 4.8, 'east');  // Lower West Ophel Guard & Admin Courtyard
-    addOphelComplex(12, 50, 275, 290, 5.2, 'south');   // Upper East Ophel Chancery Courtyard
-    addOphelComplex(12, 50, 294, 309, 5.0, 'west');    // Lower East Ophel Royal Treasury Wing
+    const storehouseConfigs = [
+      [4.2, 'east'],  // Upper West Ophel Royal Storehouses
+      [4.8, 'east'],  // Lower West Ophel Guard & Admin Courtyard
+      [5.2, 'south'], // Upper East Ophel Chancery Courtyard
+      [5.0, 'west'],  // Lower East Ophel Royal Treasury Wing
+    ] as const;
+    RISHON_STOREHOUSES.forEach(([x0, x1, z0, z1], idx) => {
+      const [hallH, courtSide] = storehouseConfigs[idx]!;
+      addOphelComplex(x0, x1, z0, z1, hallH, courtSide);
+    });
 
     // The Stepped Stone Structure, in Area G on the eastern crest of Ir David (31.7738° N, 35.2360° E): a mantle of stone courses
     // over the slope, about 18 m high. The House of Ahiel and the House of the Bullae were built later on terraces cut into it.

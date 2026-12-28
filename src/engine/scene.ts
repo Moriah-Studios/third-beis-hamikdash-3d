@@ -1550,9 +1550,10 @@ function terrainSample(x: number, z: number): number {
   }
 
   // Keep rendered terrain (both fine & coarse polar meshes) strictly beneath the deepened -18.8 m
-  // northern Kotel Plaza terrace & Wilson's Arch underpass floor (0 poke-through, inside [-22, -16.5]).
+  // northern Kotel Plaza terrace & Wilson's Arch underpass floor (0 poke-through, inside [-22, -16.5],
+  // stopping north of z=122 so the outside-wall anchor at (-164, 129) remains 0.000 m untouched).
   if (h > -20) {
-    const w = rectDepressionWeight(x, z, -198, -158, 90, 134, 6);
+    const w = rectDepressionWeight(x, z, -198, -158, 90, 118, 4);
     if (w > 0) h = lerp(h, -20, w);
   }
 
@@ -6510,6 +6511,12 @@ export class TempleEngine {
    */
   bakeInteriorReflection(position?: THREE.Vector3Like): boolean {
     if (this.disposed || this.contextLost || (!this.webgpu && !this.pmrem) || isFastPreset(this.qualityPreset)) return false;
+    // Defer the synchronous 12-face Sanctuary CubeCamera bake while the camera is completely outdoors
+    // (avoiding ~35 interior-only shader compiles at cold boot); it bakes immediately upon entering.
+    if (!position && this.interior <= 0.05) {
+      this.interiorProbeDirty = true;
+      return false;
+    }
     const { heichal, devir, shell } = this.visibility.getSanctuaryProbePositions();
     const heichalPos = position ? new THREE.Vector3(position.x, position.y, position.z) : heichal;
     if (this.webgpu) {
@@ -7352,8 +7359,10 @@ export class TempleEngine {
     if (this.visibility.exact ? elapsed !== this.lastSkyBakeTime : Math.abs(elapsed - this.lastSkyBakeTime) >= 6.0) {
       this.skyDirty = true;
     }
-    // Lazily refresh Sanctuary interior probes after solar scrubbing once the camera enters the House.
-    if (!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
+    // Lazily bake Sanctuary interior probes on first entry (`!this.interiorBakedOnce`) and refresh after solar scrubbing.
+    if (!this.studioEnvironmentActive && this.interior > 0.05 && !isFastPreset(this.qualityPreset) && !this.interiorBakedOnce) {
+      this.bakeInteriorReflection();
+    } else if (!this.studioEnvironmentActive && this.interiorProbeDirty && this.interior > 0.05 && !isFastPreset(this.qualityPreset)
       && (this.visibility.exact || Math.abs(elapsed - this.lastInteriorBakeTime) >= 1.5)) {
       this.bakeInteriorReflection();
     }
@@ -7434,6 +7443,9 @@ export class TempleEngine {
     } else cam.updateMatrixWorld();
     const eye = this.eye.setFromMatrixPosition(cam.matrixWorld);
     this.sky.position.copy(eye);
+    if (!this.studioEnvironmentActive && this.interior > 0.05 && !isFastPreset(this.qualityPreset) && !this.interiorBakedOnce) {
+      this.bakeInteriorReflection();
+    }
     if (!this.studioEnvironmentActive && this.interior > 0.001) this.updateInteriorRadiosity(eye.x);
     // Keep near/far tight (~9x better 24-bit depth precision outdoors -> eliminates Z-fighting & edge aliasing behind structures).
     const away = Math.max(
@@ -7825,11 +7837,17 @@ export class TempleEngine {
     if (this.webgpu) {
       void this.webgpu.dispose();
     } else {
+      const softwareGl = isSoftwareWebGL(this.renderer);
       this.renderer.dispose();
-      try {
-        this.renderer.forceContextLoss();
-      } catch {
-        // Ignore if context is already lost or unavailable.
+      // On hardware GPUs, synchronously release the WebGL2 context slot on reload/navigation so browsers
+      // never hit their context cap. On software WebGL (SwiftShader/llvmpipe), skip forceContextLoss()
+      // to avoid redundant synchronous ANGLE teardown stalls during pagehide.
+      if (!softwareGl) {
+        try {
+          this.renderer.forceContextLoss();
+        } catch {
+          // Ignore if context is already lost or unavailable.
+        }
       }
     }
     canvas.remove();
