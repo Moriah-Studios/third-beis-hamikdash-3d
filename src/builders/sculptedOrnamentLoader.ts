@@ -268,17 +268,29 @@ export function extractFoliageGeometry(
     cloned.computeBoundingBox();
     const box = cloned.boundingBox!;
     const pos = cloned.getAttribute('position');
+    const bakedAo = cloned.getAttribute('color');
     const isBark = SOLID_MESH_RE.test(obj.name);
     const low = isBark ? palette.barkLow : palette.canopyLow;
     const high = isBark ? palette.barkHigh : palette.canopyHigh;
-    const leaf = isBark ? 0 : 1;
+    // Sculpted 3D grass blades (tussock) have real geometry silhouettes; keep aLeaf at 0.49 so detailNear
+    // skips blob rim-discard while retaining sunlit foliage tinting (matching sculptedLeafCards.ts).
+    const leaf = isBark ? 0 : /tussock/i.test(obj.name) ? 0.49 : 1;
+    let meanAo = 1;
+    if (bakedAo && bakedAo.count === pos.count) {
+      let sum = 0;
+      for (let i = 0; i < pos.count; i++) sum += bakedAo.getX(i);
+      meanAo = Math.max(0.15, sum / Math.max(1, pos.count));
+    }
     const colors = new Float32Array(pos.count * 3);
     const span = Math.max(1e-6, box.max.y - box.min.y);
     for (let i = 0; i < pos.count; i++) {
       const t = (pos.getY(i) - box.min.y) / span;
-      colors[i * 3] = low[0] + (high[0] - low[0]) * t;
-      colors[i * 3 + 1] = low[1] + (high[1] - low[1]) * t;
-      colors[i * 3 + 2] = low[2] + (high[2] - low[2]) * t;
+      const aoMul = bakedAo && bakedAo.count === pos.count
+        ? Math.max(0.78, Math.min(1.12, 0.76 + 0.24 * (bakedAo.getX(i) / meanAo)))
+        : 1;
+      colors[i * 3] = (low[0] + (high[0] - low[0]) * t) * aoMul;
+      colors[i * 3 + 1] = (low[1] + (high[1] - low[1]) * t) * aoMul;
+      colors[i * 3 + 2] = (low[2] + (high[2] - low[2]) * t) * aoMul;
     }
     cloned.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     cloned.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(pos.count).fill(leaf), 1));
