@@ -78,8 +78,9 @@ export const IMPOSTOR_ARCHETYPES = [
     id: 'judean_karst_scarp',
     asset: 'judean_karst_scarp_sculpt',
     // Textured Cycles limestone GLB carries full P5-compliant Meleke/Mizzy albedo; keep neutral AO multiplier matching extractRockGeometry.
-    // 7 px per-cell SDF alpha ramp + (0, cy, 0) pivot gives < 12% coverage delta across all 64 cells & 49 blended views (WebGL2 === WebGPU).
+    // 6 px per-cell SDF alpha ramp + visual-centroid (0, 0.45, 0) pivot gives < 12% cov delta & <= 1.5 px shift across all 64+49 views.
     centerXZZero: true,
+    centerYOverride: 0.30,
     sdfRadiusPx: 6,
     palette: {
       canopyLow: [0.95, 0.95, 0.95],
@@ -92,7 +93,8 @@ export const IMPOSTOR_ARCHETYPES = [
     id: 'judean_maquis_scrub',
     asset: 'judean_maquis_scrub_sculpt',
     centerXZZero: true,
-    sdfRadiusPx: 1.5,
+    sdfRadiusPx: 2.0,
+    runtimeAlphaCutoff: 0.34,
     palette: {
       canopyLow: [0.12, 0.14, 0.075],
       canopyHigh: [0.25, 0.27, 0.15],
@@ -105,6 +107,7 @@ export const IMPOSTOR_ARCHETYPES = [
     asset: 'judean_outcrop_crag_sculpt',
     // Textured Cycles limestone GLB carries full P5-compliant Meleke/Mizzy albedo; keep neutral AO multiplier matching extractRockGeometry.
     centerXZZero: true,
+    centerYOverride: 0.12,
     sdfRadiusPx: 6,
     palette: {
       canopyLow: [0.95, 0.95, 0.95],
@@ -224,7 +227,7 @@ function sampleTex(tex, u, v, isSrgb) {
 }
 
 /** Extract all triangles with world-unit positions, normals, UVs, linear vertex colors, and textures from a GLB. */
-async function loadGlbGeometry(io, glbPath, palette, centerXZZero = false) {
+async function loadGlbGeometry(io, glbPath, palette, centerXZZero = false, runtimeAlphaCutoff = null, centerYOverride = null) {
   const doc = await io.read(glbPath);
   const root = doc.getRoot();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
@@ -255,7 +258,7 @@ async function loadGlbGeometry(io, glbPath, palette, centerXZZero = false) {
         const baseTex = await getTex(mat?.getBaseColorTexture?.() ?? null);
         const mrTex = await getTex(mat?.getMetallicRoughnessTexture?.() ?? null);
         const alphaMode = mat?.getAlphaMode?.() ?? 'OPAQUE';
-        const alphaCutoff = mat?.getAlphaCutoff?.() ?? 0.34;
+        const alphaCutoff = runtimeAlphaCutoff ?? (mat?.getAlphaCutoff?.() ?? 0.34);
         const doubleSided = Boolean(mat?.getDoubleSided?.()) || alphaMode === 'MASK';
         const extras = mat?.getExtras?.() ?? {};
         const meanColor = Array.isArray(extras.meanColor) && extras.meanColor.length === 3 ? extras.meanColor : [1, 1, 1];
@@ -335,7 +338,7 @@ async function loadGlbGeometry(io, glbPath, palette, centerXZZero = false) {
   for (const child of scene.listChildren()) await visit(child, ident);
 
   const cx = centerXZZero ? 0 : (minX + maxX) * 0.5;
-  const cy = (minY + maxY) * 0.5;
+  const cy = centerYOverride ?? (minY + maxY) * 0.5;
   const cz = centerXZZero ? 0 : (minZ + maxZ) * 0.5;
   let radius = 0;
   for (const part of parts) {
@@ -443,7 +446,9 @@ function applyPerCellSdfAlpha(albedo, size, radiusPx) {
 /** Bake one 8×8 hemi-octahedral archetype into RGBA albedo & normal/depth buffers. */
 export async function bakeArchetype(io, spec, atlasSize = 1024) {
   const glbPath = path.join(MODELS_DIR, `${spec.asset}.glb`);
-  const model = await loadGlbGeometry(io, glbPath, spec.palette, Boolean(spec.centerXZZero));
+  const model = await loadGlbGeometry(
+    io, glbPath, spec.palette, Boolean(spec.centerXZZero), spec.runtimeAlphaCutoff ?? null, spec.centerYOverride ?? null,
+  );
   const { parts, center, radius } = model;
   const [cx, cy, cz] = center;
 

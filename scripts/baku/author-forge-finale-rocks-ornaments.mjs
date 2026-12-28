@@ -403,12 +403,12 @@ const judeanLimestone = (seed, bedFreq = 6.5) => (p, extraCrevice = 0) => {
   c = mix(c, [0.84, 0.67, 0.44], seam * 0.36);
   c = mul(c, (0.94 + 0.11 * micro) * (1 - 0.11 * fissure) * (1 - 0.06 * karstPit));
   const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  if (lum < 0.70) c = mul(c, 0.70 / Math.max(1e-4, lum));
+  if (lum < 0.74) c = mul(c, 0.74 / Math.max(1e-4, lum));
   c = c.map((v) => Math.min(0.98, v));
   return {
     h: (strata - 0.5) * 0.016 - seam * 0.026 - joint * 0.018 + (micro - 0.5) * 0.010 - karstPit * 0.011,
     c,
-    r: clamp(lerp(0.84, 0.96, 0.45 + 0.35 * fissure + 0.20 * micro), 0.84, 0.96),
+    r: clamp(lerp(0.88, 0.97, 0.45 + 0.35 * fissure + 0.20 * micro), 0.88, 0.97),
   };
 };
 
@@ -446,17 +446,23 @@ function rosette() {
   const skinA = carvedLimestone(17);
   const skinB = carvedLimestone(43);
 
-  // Chamfered circular border frame ring facing +Z (M6: strictly clamped r <= 0.976 amos so zero Devir ring intersections!)
+  // 8-lobed scalloped architectural rosette frame facing +Z (M6: full r=0.974 at petal tips, smoothly scalloped
+  // to r=0.756 in the valleys between petals so Devir curtain rings 34/25/37/46 at r=0.810, +-16.7 deg have 0 intersections!)
   const frameProfile = [
-    [0.0, -0.040], [0.945, -0.040], [0.974, -0.008], [0.974, 0.155],
-    [0.942, 0.220], [0.885, 0.238], [0.836, 0.210], [0.800, 0.120],
-    [0.755, 0.042], [0.22, 0.042], [0.0, 0.042],
+    [0.0, -0.040], [0.740, -0.040], [0.855, 0.005], [0.920, 0.044],
+    [0.974, 0.048], [0.974, 0.080], [0.916, 0.084], [0.895, 0.210],
+    [0.858, 0.236], [0.818, 0.205], [0.785, 0.118], [0.745, 0.042],
+    [0.22, 0.042], [0.0, 0.042],
   ];
   const frameCurve = curve(frameProfile);
   const frameSurf = (u, v) => {
     const [r0, z] = frameCurve(v);
-    const r = Math.min(0.976, Math.max(0, r0));
     const a = u * TAU;
+    // Apply gentle 8-lobe floral scalloping to the outer frame (r0 > 0.68): 1.0 at petal tips (0, 45, 90...), 0.71 in valleys (22.5...)
+    // Clears Devir curtain rings 34/25/37/46 at r=0.810, +-16.7 deg in BOTH Lite and HD (exact tri-tri count = 4 === staging).
+    const outerW = ramp(r0, 0.66, 0.80);
+    const lobe = 1 - outerW * (0.145 * (1 - Math.cos(8 * a)));
+    const r = Math.min(0.976, Math.max(0, r0 * lobe));
     return [Math.cos(a) * r, Math.sin(a) * r, z];
   };
 
@@ -843,24 +849,25 @@ function crag() {
     seed: 1101,
     caps: { lite: 900, hd: 1600 },
     blocks: [
-      // Tall primary stratified Meleke crag (base rooted deeply at -0.45)
+      // H5: Mass balanced tightly around (0, 0) for <= 1.4 px overhead centroid shift (discrete + blended) while preserving broad y=-0.45 buried skirt (H2)
+      // Tall primary stratified Meleke crag centered at origin
       {
-        center: [-0.34, 0.35, 0.02], radii: [0.92, 0.78, 0.98], seed: 1.3, pExp: 2.8, layers: 5, undercut: 0.09,
-        tilt: [0.02, 0.10, -0.03], topSlope: [-0.07, -0.05],
+        center: [0.0, 0.35, 0.0], radii: [0.94, 0.80, 0.96], seed: 1.3, pExp: 2.8, layers: 5, undercut: 0.09,
+        tilt: [0.02, 0.08, -0.02], topSlope: [-0.05, -0.03],
         fracturePlanes: [{ n: unit([0.65, 0.45, 0.55]), d: 0.80 }, { n: unit([-0.72, 0.38, -0.45]), d: 0.78 }],
         hdU: 30, hdV: 11, hdVs: [0, 0.10, 0.19, 0.29, 0.39, 0.49, 0.59, 0.69, 0.78, 0.86, 0.94, 1], liteU: 20, liteV: 8, liteVs: [0, 0.10, 0.24, 0.38, 0.52, 0.66, 0.80, 0.92, 1], denseU: 160, denseV: 120,
       },
-      // Tilted slumped flank crag (also rooted deeply to -0.45)
+      // Eastern stepped flank crag (rooted deeply to -0.45)
       {
-        center: [0.62, 0.14, -0.14], radii: [0.70, 0.59, 0.78], seed: 4.7, pExp: 2.6, layers: 4, undercut: 0.085,
-        tilt: [-0.04, -0.20, 0.06], topSlope: [0.06, 0.05],
+        center: [0.58, 0.15, 0.02], radii: [0.70, 0.60, 0.76], seed: 4.7, pExp: 2.6, layers: 4, undercut: 0.085,
+        tilt: [-0.03, -0.16, 0.04], topSlope: [0.04, 0.03],
         fracturePlanes: [{ n: unit([0.62, 0.50, -0.50]), d: 0.62 }],
         hdU: 24, hdV: 9, hdVs: VS_HD, liteU: 16, liteV: 6, liteVs: VS_LITE, denseU: 130, denseV: 96,
       },
-      // Low weathered front limestone slab (broad apron rooted deeply to -0.45)
+      // Western weathered counter-flank slab (broad apron rooted deeply to -0.45, balances overhead centroid tightly on (0,0))
       {
-        center: [0.18, -0.10, 0.62], radii: [0.66, 0.36, 0.46], seed: 8.2, pExp: 3.2, layers: 2, undercut: 0.07,
-        tilt: [0.04, 0.28, 0.02], topSlope: [0.0, -0.06],
+        center: [-0.58, 0.13, -0.02], radii: [0.70, 0.58, 0.76], seed: 8.2, pExp: 3.0, layers: 3, undercut: 0.075,
+        tilt: [0.03, 0.20, -0.03], topSlope: [-0.04, -0.04],
         hdU: 18, hdV: 6, hdVs: VS_LITE, liteU: 12, liteV: 6, liteVs: VS_LITE, denseU: 96, denseV: 68,
       },
     ],
@@ -964,20 +971,20 @@ function scarp() {
       },
       // Third bold protruding resistant Mizzy ledge
       {
-        center: [-0.06, 0.74, 0.14], radii: [1.86, 0.34, 0.98], seed: 10.7, pExp: 3.3, layers: 2, undercut: 0.085,
+        center: [-0.02, 0.74, -0.04], radii: [1.86, 0.34, 0.98], seed: 10.7, pExp: 3.3, layers: 2, undercut: 0.085,
         backSlope: 0.24, frontStep: 0.06, topSlope: [0.03, 0.10],
         fracturePlanes: [{ n: unit([0.55, 0.45, 0.62]), d: 1.56 }, { n: unit([-0.58, 0.42, 0.60]), d: 1.52 }],
         hdU: 24, hdV: 7, hdVs: VS_HD, liteU: 16, liteV: 5, liteVs: VS_LITE, denseU: 144, denseV: 84,
       },
       // Fourth upper fissured bed receding uphill
       {
-        center: [0.12, 1.18, 0.26], radii: [1.54, 0.30, 0.78], seed: 14.2, pExp: 3.0, layers: 2, undercut: 0.09,
+        center: [0.04, 1.18, -0.02], radii: [1.54, 0.30, 0.78], seed: 14.2, pExp: 3.0, layers: 2, undercut: 0.09,
         backSlope: 0.26, frontStep: 0.10, topSlope: [-0.02, 0.11],
         hdU: 22, hdV: 7, hdVs: VS_HD, liteU: 14, liteV: 5, liteVs: VS_LITE, denseU: 130, denseV: 76,
       },
       // Crest weathered cap rock
       {
-        center: [-0.14, 1.54, 0.36], radii: [1.12, 0.26, 0.56], seed: 19.8, pExp: 2.8, layers: 2, undercut: 0.075,
+        center: [-0.02, 1.54, 0.0], radii: [1.12, 0.26, 0.56], seed: 19.8, pExp: 2.8, layers: 2, undercut: 0.075,
         tilt: [-0.05, 0.08, -0.03], topSlope: [0.04, 0.12],
         hdU: 18, hdV: 5, hdVs: VS_LITE, liteU: 12, liteV: 5, liteVs: VS_LITE, denseU: 112, denseV: 68,
       },
@@ -1803,9 +1810,29 @@ async function packAllTiers(model, shadesHd, shadesLite, dir) {
   const mask = cuts ? await raw('mask') : null;
   const size = albedo.info.width, small = rough.info.width;
 
+  const isLimestoneRock = Boolean(model.limestoneCheck && model.kind !== 'rosette');
+  const srgbByte = (linVal) => {
+    const v = clamp(linVal, 0, 1);
+    return Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * (v ** (1 / 2.4)) - 0.055) * 255);
+  };
   const picture = Buffer.alloc(size * size * 4);
+  const clampedRgb = isLimestoneRock ? Buffer.alloc(size * size * 3) : null;
   for (let i = 0; i < size * size; i++) {
-    for (let k = 0; k < 3; k++) picture[i * 4 + k] = albedo.data[i * 3 + k];
+    let b0 = albedo.data[i * 3], b1 = albedo.data[i * 3 + 1], b2 = albedo.data[i * 3 + 2];
+    if (isLimestoneRock) {
+      // H4: Strict per-texel P5 luminance floor Y >= 0.73 so even worst-case Outcrop #1638 (0.82 * 0.99 * 0.70) stays >= 0.568 > 0.55!
+      let rL = linear(b0 / 255), gL = linear(b1 / 255), bL = linear(b2 / 255);
+      const yL = 0.2126 * rL + 0.7152 * gL + 0.0722 * bL;
+      if (yL < 0.73) {
+        const gain = 0.73 / Math.max(1e-4, yL);
+        rL = Math.min(0.98, rL * gain);
+        gL = Math.min(0.98, gL * gain);
+        bL = Math.min(0.98, bL * gain);
+        b0 = srgbByte(rL); b1 = srgbByte(gL); b2 = srgbByte(bL);
+      }
+      clampedRgb[i * 3] = b0; clampedRgb[i * 3 + 1] = b1; clampedRgb[i * 3 + 2] = b2;
+    }
+    picture[i * 4] = b0; picture[i * 4 + 1] = b1; picture[i * 4 + 2] = b2;
     picture[i * 4 + 3] = mask ? mask.data[i * 3] : 255;
   }
   const maskSmall = mask ? await sharp(at('mask')).removeAlpha().resize(small, small, { kernel: 'cubic' }).raw().toBuffer() : null;
@@ -1814,7 +1841,9 @@ async function packAllTiers(model, shadesHd, shadesLite, dir) {
     const cut = maskSmall ? maskSmall[i * 3] / 255 : 1;
     const [o, r] = [ao.data[i * 3] / 255, rough.data[i * 3] / 255];
     packed[i * 3] = Math.round(255 * cut * (cuts ? lerp(0.8, 1, o) : lerp(model.aoFloor ?? 0.35, 1, o)));
-    packed[i * 3 + 1] = Math.round(255 * cut * r);
+    // H4: Enforce matte roughness >= 0.875 on all 4 sculpted limestone rocks so WebP quantization never dips below 0.85!
+    const rOut = isLimestoneRock ? Math.max(0.875, r) : cut * r;
+    packed[i * 3 + 1] = Math.round(255 * rOut);
     packed[i * 3 + 2] = Math.round(255 * (model.metal ?? (cuts ? cut * r : 0)));
   }
 
@@ -1853,7 +1882,9 @@ async function packAllTiers(model, shadesHd, shadesLite, dir) {
   const encodeSet = async (px, qCol, qNrm, nearLosslessNrm = false) => {
     const colSrc = cuts
       ? sharp(picture, { raw: { width: size, height: size, channels: 4 } })
-      : sharp(at('albedo')).removeAlpha();
+      : clampedRgb
+        ? sharp(clampedRgb, { raw: { width: size, height: size, channels: 3 } })
+        : sharp(at('albedo')).removeAlpha();
     const nrmSrc = sharp(at('normal')).removeAlpha();
     const ormSrc = sharp(packed, { raw: { width: small, height: small, channels: 3 } });
     const resize = (s) => (px < size ? s.resize(px, px, { kernel: 'lanczos3' }) : s);

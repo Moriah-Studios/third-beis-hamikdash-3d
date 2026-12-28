@@ -449,7 +449,28 @@ try {
     return `8/8 assets within tight reference bbox/pivot tolerances`;
   });
 
-  await check('P3/H2/H3/M6: Transformed-triangle terrain grounding (2 eras x 3 Amah x 2 grids, 0 newly floating), 0 sheni-street tussock pokes & rosette bounds', async () => {
+  await check('P3/H2/H3/M6: Transformed-triangle grounding (HD+Lite, tunnels active, 2 eras x 3 Amah x 2 grids), 0 pokes on >=22 sheni-streets & exact tri-tri M6', async () => {
+    const segTriHit = (p0, p1, a, b, c) => {
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
+      const e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
+      const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+      const det = e1x * hx + e1y * hy + e1z * hz;
+      if (Math.abs(det) < 1e-10) return false;
+      const inv = 1 / det;
+      const sx = p0[0] - a[0], sy = p0[1] - a[1], sz = p0[2] - a[2];
+      const u = (sx * hx + sy * hy + sz * hz) * inv;
+      if (u < -1e-6 || u > 1 + 1e-6) return false;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+      const v = (dx * qx + dy * qy + dz * qz) * inv;
+      if (v < -1e-6 || u + v > 1 + 1e-6) return false;
+      const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      return t >= -1e-6 && t <= 1 + 1e-6;
+    };
+    const triTriHit = (a0, a1, a2, b0, b1, b2) =>
+      segTriHit(a0, a1, b0, b1, b2) || segTriHit(a1, a2, b0, b1, b2) || segTriHit(a2, a0, b0, b1, b2)
+      || segTriHit(b0, b1, a0, a1, a2) || segTriHit(b1, b2, a0, a1, a2) || segTriHit(b2, b0, a0, a1, a2);
+
     const loadGlbTris = async (bufOrPath) => {
       const doc = typeof bufOrPath === 'string'
         ? await io.read(path.join(ROOT, bufOrPath))
@@ -552,12 +573,11 @@ try {
       ['karst-scarps', 'judean_karst_scarp_sculpt'],
       ['talus-scree', 'judean_talus_boulder_sculpt'],
     ]) {
-      const cur = await loadGlbTris(`public/models/hd/${asset}.glb`);
-      let stg = null;
-      try {
-        stg = await loadGlbTris(execFileSync('git', ['show', `864323f8:public/models/hd/${asset}.glb`]));
-      } catch { /* shallow checkout without staging ref */ }
-      rockTris[layer] = { cur, stg };
+      const hd = await loadGlbTris(`public/models/hd/${asset}.glb`);
+      const lite = await loadGlbTris(`public/models/lite/${asset}.glb`);
+      const stgHd = await loadGlbTris(execFileSync('git', ['show', `864323f8:public/models/hd/${asset}.glb`]));
+      const stgLite = await loadGlbTris(execFileSync('git', ['show', `864323f8:public/models/lite/${asset}.glb`]));
+      rockTris[layer] = { hd, lite, stgHd, stgLite };
     }
 
     const mats = texMod.createMaterialLibrary({ quality: 'high' });
@@ -568,47 +588,47 @@ try {
 
     for (const era of ['bayis_shlishi', 'bayis_sheni']) {
       terrain.setMountMode(era === 'bayis_sheni' ? 'herodian' : 'square');
+      terrain.setTunnelOpenings(true, era);
       for (const std of Object.values(unitsMod.AMAH_STANDARDS)) {
         const s = std.meters / 0.48;
-        // Scale the entire terrain group uniformly and update matrixWorld on the parent before reading ground triangles
         terrain.group.scale.setScalar(s);
         terrain.group.updateMatrixWorld(true);
         for (const coarse of [false, true]) {
           terrain.setCoarse(coarse);
           terrain.group.updateMatrixWorld(true);
           const groundAt = buildTriLookup(groundMesh, s);
-          for (const [layer, { cur, stg }] of Object.entries(rockTris)) {
+          for (const [layer, { hd, lite, stgHd, stgLite }] of Object.entries(rockTris)) {
             let mesh = null;
             terrain.group.traverse((o) => { if (o.isInstancedMesh && o.name === layer && o.userData.sculptAsset) mesh = o; });
             assert.ok(mesh, `Missing rock layer ${layer}`);
             const count = mesh.userData.fullCount ?? mesh.count;
             const arr = mesh.userData.fullMatrices ?? mesh.instanceMatrix.array;
-            let newlyFloating = 0;
-            for (let i = 0; i < count; i++) {
-              if (arr[i * 16 + 13] < -150) continue;
-              const gNew = minClearance(cur, arr, i, groundAt, s);
-              checkedInst++;
-              if (gNew > 0.005 * s) {
-                if (stg) {
+            for (const [tier, cur, stg] of [['hd', hd, stgHd], ['lite', lite, stgLite]]) {
+              let newlyFloating = 0;
+              for (let i = 0; i < count; i++) {
+                if (arr[i * 16 + 13] < -150) continue;
+                const gNew = minClearance(cur, arr, i, groundAt, s);
+                checkedInst++;
+                if (gNew > 0.005 * s) {
                   const gStg = minClearance(stg, arr, i, groundAt, s);
                   if (gStg <= 0.005 * s) newlyFloating++;
-                } else if (!coarse) {
-                  assert.ok(gNew <= 0.05 * s, `H2: ${era}/${std.meters}m ${layer}[${i}] floated ${(gNew * 100).toFixed(1)} cm`);
                 }
               }
+              assert.equal(newlyFloating, 0, `H2: ${tier}/${era}/${std.meters}m/${coarse ? 'coarse' : 'fine'} ${layer} has ${newlyFloating} newly floating instances vs staging`);
             }
-            assert.equal(newlyFloating, 0, `H2: ${era}/${std.meters}m/${coarse ? 'coarse' : 'fine'} ${layer} has ${newlyFloating} newly floating instances vs staging`);
           }
         }
       }
     }
     terrain.group.scale.setScalar(1);
+    terrain.setTunnelOpenings(false);
     terrain.group.updateMatrixWorld(true);
     terrain.setCoarse(false);
 
-    // H3: Zero tussock grass protrusions through Bayis Sheni streets (Lite & HD)
-    const city = cityMod.buildJerusalemCity(mats, { terrainHeightAt: terrain.heightAt });
-    await city.setEra('bayis_sheni');
+    // H3: Zero tussock grass protrusions through ALL >= 22 loaded High/Ultra Bayis Sheni street meshes (Lite & HD)
+    const city = cityMod.buildJerusalemCity(mats, { terrainHeightAt: terrain.heightAt, detail: 'high' });
+    city.setEra('bayis_sheni');
+    if (city.ready) await city.ready;
     city.group.updateMatrixWorld(true);
     const streetLookups = [];
     city.group.traverse((o) => {
@@ -616,7 +636,7 @@ try {
       o.geometry.computeBoundingBox();
       streetLookups.push({ name: o.name, box: o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld), triY: buildTriLookup(o) });
     });
-    assert.ok(streetLookups.length > 0, 'H3: No visible Bayis Sheni street meshes found');
+    assert.ok(streetLookups.length >= 22, `H3: Expected >= 22 visible Bayis Sheni street meshes, got ${streetLookups.length}`);
     const tussockMesh = terrain.group.getObjectByName('terrace-grass')?.children?.[0];
     assert.ok(tussockMesh, 'Missing terrace-grass mesh');
     const tArr = tussockMesh.userData.fullMatrices ?? tussockMesh.instanceMatrix.array;
@@ -634,7 +654,7 @@ try {
             const wy = tArr[o + 1] * tv[k] + tArr[o + 5] * tv[k + 1] + tArr[o + 9] * tv[k + 2] + iy;
             const wz = tArr[o + 2] * tv[k] + tArr[o + 6] * tv[k + 1] + tArr[o + 10] * tv[k + 2] + iz;
             const sy = st.triY(wx, wz);
-            assert.ok(!(sy !== null && wy > sy + 0.005 && iy <= sy + 0.25),
+            assert.ok(!(sy !== null && wy > sy + 0.005 && iy <= sy + 0.30),
               `H3: ${tier} tussock #${i} protrudes ${((wy - (sy ?? 0)) * 100).toFixed(1)} cm through ${st.name}`);
           }
         }
@@ -642,14 +662,14 @@ try {
     }
     city.dispose?.();
 
-    // M6: Sanctuary architecture rosette swap, outer radius <= 0.980 amos & <= 4 Devir rosette/curtainRing overlaps (0 new vs staging)
+    // M6: Exact Möller triangle-triangle intersection test on Devir Kodesh HaKodashim rosetteIn x curtainRing (Lite & HD)
     const arch = archMod.buildTempleArchitecture(mats);
     const archSwapper = ornamentMod.createSculptedAssetSwapper(arch.group, { ornamentScale: 0.48 });
     await archSwapper.setQuality('ultra');
     arch.group.updateMatrixWorld(true);
     let rosetteMeshes = 0;
-    const devirRosettes = [];
-    const devirRings = [];
+    let devirRosette64 = null;
+    let ringMesh = null;
     arch.group.traverse((o) => {
       if (!o.isInstancedMesh) return;
       if (o.userData.sculptAsset === 'temple_rosette_sculpt') {
@@ -660,58 +680,77 @@ try {
         const b = o.geometry.boundingBox;
         assert.ok(Math.max(Math.abs(b.min.x), Math.abs(b.max.x), Math.abs(b.min.y), Math.abs(b.max.y)) <= 0.980 * 0.48 + 1e-3,
           'M6: Swapped rosette exceeds 0.980 amah outer radius');
-        if (o.name === 'Kodesh HaKodashim: rosetteIn' && o.count > 0) devirRosettes.push(o);
+        if (o.name === 'Kodesh HaKodashim: rosetteIn' && o.count === 64) devirRosette64 = o;
       }
-      if (o.name === 'Kodesh HaKodashim: curtainRing' && o.count > 0 && devirRings.length === 0) devirRings.push(o);
+      if (o.name === 'Kodesh HaKodashim: curtainRing' && o.count > 0 && !ringMesh) ringMesh = o;
     });
-    assert.ok(rosetteMeshes > 0, 'No rosette meshes found in Bayis Shlishi architecture');
-    assert.ok(devirRosettes.length > 0 && devirRings.length > 0, 'M6: Missing Kodesh HaKodashim rosetteIn or curtainRing meshes');
-    const ringMesh = devirRings[0];
-    ringMesh.geometry.computeBoundingBox();
-    const m4 = new THREE.Matrix4(), bA = new THREE.Box3(), bB = new THREE.Box3();
-    const ringBoxes = [];
-    for (let j = 0; j < ringMesh.count; j++) {
-      ringMesh.getMatrixAt(j, m4);
-      m4.premultiply(ringMesh.matrixWorld);
-      ringBoxes.push(ringMesh.geometry.boundingBox.clone().applyMatrix4(m4));
+    assert.ok(rosetteMeshes > 0 && devirRosette64 && ringMesh, 'M6: Missing Devir rosetteIn(64) or curtainRing mesh');
+    const m4 = new THREE.Matrix4(), vTmp = new THREE.Vector3();
+    const ringData = [];
+    {
+      const rPos = ringMesh.geometry.attributes.position, rIdx = ringMesh.geometry.index;
+      const rN = rIdx ? rIdx.count : rPos.count;
+      for (let j = 0; j < ringMesh.count; j++) {
+        ringMesh.getMatrixAt(j, m4);
+        m4.premultiply(ringMesh.matrixWorld);
+        const tris = [];
+        const box = new THREE.Box3();
+        for (let i = 0; i < rN; i += 3) {
+          const tri = [];
+          for (let k = 0; k < 3; k++) {
+            vTmp.fromBufferAttribute(rPos, rIdx ? rIdx.getX(i + k) : i + k).applyMatrix4(m4);
+            box.expandByPoint(vTmp);
+            tri.push([vTmp.x, vTmp.y, vTmp.z]);
+          }
+          tris.push(tri);
+        }
+        ringData.push({ j, tris, box });
+      }
     }
-    let devirOverlaps = 0, stgDevirOverlaps = 0;
-    const countDevirOverlaps = (verts, scale) => {
-      const lBox = new THREE.Box3();
-      for (let k = 0; k < verts.length; k += 3) lBox.expandByPoint(new THREE.Vector3(verts[k] * scale, verts[k + 1] * scale, verts[k + 2] * scale));
-      const vTmp = new THREE.Vector3();
-      let hits = 0;
-      for (const rMesh of devirRosettes) {
-        for (let i = 0; i < rMesh.count; i++) {
-          rMesh.getMatrixAt(i, m4);
-          m4.premultiply(rMesh.matrixWorld);
-          bA.copy(lBox).applyMatrix4(m4);
-          for (const rb of ringBoxes) {
-            if (!bA.intersectsBox(rb)) continue;
-            for (let k = 0; k < verts.length; k += 3) {
-              vTmp.set(verts[k] * scale, verts[k + 1] * scale, verts[k + 2] * scale).applyMatrix4(m4);
-              if (rb.containsPoint(vTmp)) { hits++; break; }
+    const devirCounts = {};
+    for (const tier of TIERS) {
+      const flat = await loadGlbTris(`public/models/${tier}/temple_rosette_sculpt.glb`);
+      const localTris = [];
+      for (let i = 0; i < flat.length; i += 9) {
+        localTris.push([
+          [flat[i] * 0.48, flat[i + 1] * 0.48, flat[i + 2] * 0.48],
+          [flat[i + 3] * 0.48, flat[i + 4] * 0.48, flat[i + 5] * 0.48],
+          [flat[i + 6] * 0.48, flat[i + 7] * 0.48, flat[i + 8] * 0.48],
+        ]);
+      }
+      const pairs = [];
+      for (let i = 0; i < devirRosette64.count; i++) {
+        devirRosette64.getMatrixAt(i, m4);
+        m4.premultiply(devirRosette64.matrixWorld);
+        const rBox = new THREE.Box3();
+        const rTris = localTris.map((t) => t.map((p) => {
+          vTmp.set(p[0], p[1], p[2]).applyMatrix4(m4);
+          rBox.expandByPoint(vTmp);
+          return [vTmp.x, vTmp.y, vTmp.z];
+        }));
+        for (const rd of ringData) {
+          if (!rBox.intersectsBox(rd.box)) continue;
+          let hit = false;
+          outer: for (const ta of rTris) {
+            for (const tb of rd.tris) {
+              if (triTriHit(ta[0], ta[1], ta[2], tb[0], tb[1], tb[2])) { hit = true; break outer; }
             }
           }
+          if (hit) pairs.push(`${i}/${rd.j}`);
         }
       }
-      return hits;
-    };
-    const curRosetteTris = await loadGlbTris('public/models/hd/temple_rosette_sculpt.glb');
-    devirOverlaps = countDevirOverlaps(curRosetteTris, 0.48);
-    try {
-      const stgRosetteTris = await loadGlbTris(execFileSync('git', ['show', '864323f8:public/models/hd/temple_rosette_sculpt.glb']));
-      stgDevirOverlaps = countDevirOverlaps(stgRosetteTris, 0.48);
-      assert.ok(devirOverlaps <= stgDevirOverlaps, `M6: Devir rosette/curtainRing intersections=${devirOverlaps} > staging ${stgDevirOverlaps}`);
-    } catch {
-      assert.ok(devirOverlaps <= 32, `M6: Devir rosette/curtainRing intersections=${devirOverlaps} > 32`);
+      for (const forbidden of ['56/34', '59/25', '60/37', '63/46']) {
+        assert.ok(!pairs.includes(forbidden), `M6: ${tier} rosette still intersects Devir curtain ring pair ${forbidden}`);
+      }
+      assert.ok(pairs.length <= 4, `M6: ${tier} exact tri-tri Devir overlaps=${pairs.length} > 4 (${pairs.join(', ')})`);
+      devirCounts[tier] = pairs.length;
     }
 
     archSwapper.dispose();
     arch.dispose();
     terrain.dispose();
     mats.dispose();
-    return `${checkedInst.toLocaleString()} rock×era×amah×grid checks (0 newly floating), 0 sheni-streets tussock pokes (${streetLookups.length} meshes), ${rosetteMeshes} rosette batches (<=0.980 amah, devirOverlaps=${devirOverlaps}<=${stgDevirOverlaps || 32})`;
+    return `${checkedInst.toLocaleString()} HD+Lite rock×era×amah×grid checks (tunnels active, 0 newly floating), 0 pokes across ${streetLookups.length} sheni-streets, Devir exact tri-tri lite=${devirCounts.lite}/hd=${devirCounts.hd} <= 4`;
   });
 
   console.log('\n=== 3/5 P5 Luminance, Matte Roughness, Maquis Leaf-Cards & WebGPU TSL Parity ===');
@@ -752,17 +791,20 @@ try {
         assert.ok(bent / (nrmImg.width * nrmImg.height) > 0.04, `${rel}: normal map is flat`);
 
         if (spec.limestone) {
-          let sumY = 0, sumR = 0, sumM = 0, cnt = 0;
+          let sumY = 0, minTexY = Infinity, sumR = 0, minTexR = Infinity, sumM = 0, cnt = 0;
           const rf = firstMat.pbrMetallicRoughness.roughnessFactor ?? 1;
           const mf = firstMat.pbrMetallicRoughness.metallicFactor ?? 0;
-          for (let i = 0; i < colImg.rgba.length; i += 16) {
-            const rgb = [linearOf(colImg.rgba[i]), linearOf(colImg.rgba[i + 1]), linearOf(colImg.rgba[i + 2])];
-            sumY += luma(rgb);
+          for (let i = 0; i < colImg.rgba.length; i += 4) {
+            const y = luma([linearOf(colImg.rgba[i]), linearOf(colImg.rgba[i + 1]), linearOf(colImg.rgba[i + 2])]);
+            sumY += y;
+            if (y < minTexY) minTexY = y;
             cnt++;
           }
           let rCnt = 0;
-          for (let i = 0; i < ormImg.rgba.length; i += 16) {
-            sumR += (ormImg.rgba[i + 1] / 255) * rf;
+          for (let i = 0; i < ormImg.rgba.length; i += 4) {
+            const r = (ormImg.rgba[i + 1] / 255) * rf;
+            sumR += r;
+            if (r < minTexR) minTexR = r;
             sumM += (ormImg.rgba[i + 2] / 255) * mf;
             rCnt++;
           }
@@ -771,8 +813,12 @@ try {
           const avgM = sumM / rCnt;
           assert.ok(avgY >= 0.55, `${rel}: P5 limestone luminance Y=${avgY.toFixed(3)} < 0.55`);
           assert.ok(avgR >= spec.minRough, `${rel}: limestone roughness ${avgR.toFixed(3)} < ${spec.minRough}`);
+          if (name !== 'temple_rosette_sculpt') {
+            assert.ok(minTexR >= 0.85, `H4: ${rel} per-texel min roughness ${minTexR.toFixed(3)} < 0.85`);
+            assert.ok(minTexY >= 0.65, `H4: ${rel} per-texel min albedo luminance ${minTexY.toFixed(3)} < 0.65`);
+          }
           assert.ok(avgM < 0.02, `${rel}: limestone metallic ${avgM.toFixed(3)} >= 0.02`);
-          if (tier === 'hd') notes.push(`${name.replace(/_sculpt$/, '')}(Y=${avgY.toFixed(2)},r=${avgR.toFixed(2)})`);
+          if (tier === 'hd') notes.push(`${name.replace(/_sculpt$/, '')}(Y=${avgY.toFixed(2)}/min${minTexY.toFixed(2)},rMin=${minTexR.toFixed(2)})`);
         } else if (spec.metallic) {
           // Per glTF 2.0 spec, omitted metallicFactor defaults to 1.0 (multiplied by ORM blue channel)
           const mf = firstMat.pbrMetallicRoughness.metallicFactor ?? 1;
@@ -883,16 +929,10 @@ try {
         assert.ok(!('TB_SOLID_LIMESTONE_STRATA' in (mesh.material.defines ?? {})), `H4: ${lname} must not overwrite baked maps with procedural strata`);
         compileMesh(mesh, mesh.material, lname);
 
-        // Compute actual runtime tinted luminance: albedo_linear * vertexAO * instanceColor across all instances
+        // H4: Check STRICT per-texel minimum albedo * min vertexAO * min instanceColor (including Outcrop #1638!) >= 0.55 on BOTH Lite and HD!
         const asset = mesh.userData.sculptAsset;
-        const { gltf, imageOf } = readGlbRaw(`public/models/hd/${asset}.glb`);
-        const colImg = await pixelsOf(imageOf(gltf.materials[0].pbrMetallicRoughness.baseColorTexture));
-        let sumY = 0, pxCnt = 0;
-        for (let i = 0; i < colImg.rgba.length; i += 16) {
-          sumY += luma([linearOf(colImg.rgba[i]), linearOf(colImg.rgba[i + 1]), linearOf(colImg.rgba[i + 2])]);
-          pxCnt++;
-        }
-        const texY = sumY / pxCnt;
+        let worstPerTexelY = Infinity;
+        let meanRuntimeY = 0;
         const vCol = mesh.geometry.getAttribute('color');
         let minVao = Infinity, sumVao = 0;
         for (let i = 0; i < vCol.count; i++) {
@@ -903,20 +943,37 @@ try {
         const meanVao = sumVao / vCol.count;
         let minInst = 1, meanInst = 1;
         if (mesh.instanceColor) {
-          const ic = mesh.instanceColor;
+          const ic = mesh.userData.fullColors ?? mesh.instanceColor.array;
+          const iCount = mesh.userData.fullCount ?? mesh.instanceColor.count;
           let sumI = 0;
           minInst = Infinity;
-          for (let i = 0; i < ic.count; i++) {
-            const yi = luma([ic.getX(i), ic.getY(i), ic.getZ(i)]);
+          for (let i = 0; i < iCount; i++) {
+            const yi = luma([ic[i * 3], ic[i * 3 + 1], ic[i * 3 + 2]]);
             if (yi < minInst) minInst = yi;
             sumI += yi;
           }
-          meanInst = sumI / ic.count;
+          meanInst = sumI / iCount;
+          if (lname === 'outcrops') {
+            const y1638 = luma([ic[1638 * 3], ic[1638 * 3 + 1], ic[1638 * 3 + 2]]);
+            assert.ok(y1638 >= 0.81, `Outcrop #1638 instanceColor unexpected: ${y1638}`);
+          }
         }
-        const minRuntimeY = texY * minVao * minInst;
-        const meanRuntimeY = texY * meanVao * meanInst;
-        assert.ok(minRuntimeY >= 0.55, `H4: ${lname} worst-case runtime limestone Y=${minRuntimeY.toFixed(3)} < 0.55 (tex=${texY.toFixed(3)}, vAO=${minVao.toFixed(3)}, inst=${minInst.toFixed(3)})`);
-        rockLumNotes.push(`${lname}(minY=${minRuntimeY.toFixed(2)},avgY=${meanRuntimeY.toFixed(2)})`);
+        for (const t of TIERS) {
+          const { gltf, imageOf } = readGlbRaw(`public/models/${t}/${asset}.glb`);
+          const colImg = await pixelsOf(imageOf(gltf.materials[0].pbrMetallicRoughness.baseColorTexture));
+          let sumY = 0, minTexY = Infinity, pxCnt = 0;
+          for (let i = 0; i < colImg.rgba.length; i += 4) {
+            const y = luma([linearOf(colImg.rgba[i]), linearOf(colImg.rgba[i + 1]), linearOf(colImg.rgba[i + 2])]);
+            sumY += y;
+            if (y < minTexY) minTexY = y;
+            pxCnt++;
+          }
+          const minY = minTexY * minVao * minInst;
+          if (minY < worstPerTexelY) worstPerTexelY = minY;
+          if (t === 'hd') meanRuntimeY = (sumY / pxCnt) * meanVao * meanInst;
+          assert.ok(minY >= 0.55, `H4: ${t}/${lname} per-texel worst-case runtime Y=${minY.toFixed(3)} < 0.55 (minTexY=${minTexY.toFixed(3)}, minVao=${minVao.toFixed(3)}, minInst=${minInst.toFixed(3)})`);
+        }
+        rockLumNotes.push(`${lname}(minTexRtY=${worstPerTexelY.toFixed(3)},avgY=${meanRuntimeY.toFixed(2)})`);
         checked.push(lname);
       } else {
         compileMesh(mesh, mesh.material, lname);
@@ -1090,7 +1147,8 @@ try {
       const tierNotes = [];
       for (const tier of TIERS) {
         const parts = await loadGlbParts(`public/models/${tier}/${id}_sculpt.glb`);
-        let maxCell = 0, maxBlend = 0, maxShiftCell = 0;
+        if (spec.runtimeAlphaCutoff) for (const pt of parts) pt.cutoff = spec.runtimeAlphaCutoff;
+        let maxCell = 0, maxBlend = 0, maxShiftCell = 0, maxShiftBlend = 0;
         for (const d of cellDirs) {
           const ref = rasterMesh(parts, metrics.centerY, viewR, d, S), imp = rasterImp(d);
           assert.ok(imp.cnt > 8, `${id}/${tier}: unpopulated impostor cell`);
@@ -1100,11 +1158,13 @@ try {
         for (const d of blendDirs) {
           const ref = rasterMesh(parts, metrics.centerY, viewR, d, S), imp = rasterImp(d);
           maxBlend = Math.max(maxBlend, Math.abs(imp.cnt - ref.cnt) / Math.max(1, ref.cnt));
+          maxShiftBlend = Math.max(maxShiftBlend, Math.hypot(imp.cx - ref.cx, imp.cy - ref.cy));
         }
+        const maxShift = Math.max(maxShiftCell, maxShiftBlend);
         assert.ok(maxCell < 0.12, `H5: ${id}/${tier} worst 64-cell coverage Δ ${(maxCell * 100).toFixed(1)}% >= 12%`);
         assert.ok(maxBlend < 0.12, `H5: ${id}/${tier} worst 49-blended coverage Δ ${(maxBlend * 100).toFixed(1)}% >= 12%`);
-        assert.ok(maxShiftCell <= 2.0, `H5: ${id}/${tier} worst cell centroid shift ${maxShiftCell.toFixed(2)} px > 2.0 px`);
-        tierNotes.push(`${tier}:${(maxCell * 100).toFixed(1)}%/${(maxBlend * 100).toFixed(1)}%`);
+        assert.ok(maxShift <= 2.0, `H5: ${id}/${tier} worst centroid shift (cell+blend) ${maxShift.toFixed(2)} px > 2.0 px`);
+        tierNotes.push(`${tier}:${(maxCell * 100).toFixed(1)}%/${(maxBlend * 100).toFixed(1)}%(sh=${maxShift.toFixed(2)}px)`);
       }
       notes.push(`${id}(${tierNotes.join(',')})`);
     }

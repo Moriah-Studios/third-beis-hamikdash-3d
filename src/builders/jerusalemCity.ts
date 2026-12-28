@@ -5681,9 +5681,9 @@ export const IMPOSTOR_ARCHETYPE_METRICS: Readonly<Record<HemiImpostorArchetype, 
   judean_olive_gnarled: { radius: 3.15, centerY: 2.74, alphaTest: 0.36 },
   judean_cypress: { radius: 6.13, centerY: 5.44, alphaTest: 0.36 },
   judean_date_palm: { radius: 5.40, centerY: 4.76, alphaTest: 0.36 },
-  judean_karst_scarp: { radius: 2.57, centerY: 0.65, alphaTest: 0.51 },
+  judean_karst_scarp: { radius: 2.50, centerY: 0.30, alphaTest: 0.52 },
   judean_maquis_scrub: { radius: 0.70, centerY: 0.47, alphaTest: 0.46 },
-  judean_outcrop_crag: { radius: 1.58, centerY: 0.35, alphaTest: 0.48 },
+  judean_outcrop_crag: { radius: 1.48, centerY: 0.12, alphaTest: 0.52 },
 };
 
 /** 1-quad (2-triangle, 4-vertex, FrontSide) indexed unit billboard geometry with conservative bounding volume. */

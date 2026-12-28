@@ -356,7 +356,7 @@ export function extractRockGeometry(group: THREE.Group): THREE.BufferGeometry | 
     const colors = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
       const aoMul = bakedAo && bakedAo.count === pos.count
-        ? Math.max(0.97, Math.min(1.07, 0.94 + 0.08 * (bakedAo.getX(i) / meanAo)))
+        ? Math.max(0.99, Math.min(1.06, 0.96 + 0.07 * (bakedAo.getX(i) / meanAo)))
         : 1.02;
       colors[i * 3] = aoMul;
       colors[i * 3 + 1] = aoMul;
