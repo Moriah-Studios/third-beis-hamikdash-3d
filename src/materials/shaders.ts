@@ -171,44 +171,18 @@ export function mendNormals(geometry: THREE.BufferGeometry): THREE.BufferGeometr
 // GLSL library. The `tb` prefix avoids clashes with three.js shader chunks.
 // ---------------------------------------------------------------------------
 
-export const GLSL_NOISE = /* glsl */ `
-float tbHash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float tbHash13(vec3 p3) {
-  p3 = fract(p3 * 0.1031);
-  p3 += dot(p3, p3.zyx + 31.32);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float tbNoise2(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  return mix(mix(tbHash12(i), tbHash12(i + vec2(1.0, 0.0)), f.x),
-             mix(tbHash12(i + vec2(0.0, 1.0)), tbHash12(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float tbNoise3(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(tbHash13(i), tbHash13(i + vec3(1.0, 0.0, 0.0)), f.x),
-        mix(tbHash13(i + vec3(0.0, 1.0, 0.0)), tbHash13(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
-    mix(mix(tbHash13(i + vec3(0.0, 0.0, 1.0)), tbHash13(i + vec3(1.0, 0.0, 1.0)), f.x),
-        mix(tbHash13(i + vec3(0.0, 1.0, 1.0)), tbHash13(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
-}
-const mat2 tbRot = mat2(0.80, 0.60, -0.60, 0.80);
-float tbFbm2(vec2 p) {
-  float a = 0.5, s = 0.0;
-  for (int i = 0; i < 5; i++) { s += a * tbNoise2(p); p = tbRot * p * 2.03 + 17.3; a *= 0.5; }
-  return s / 0.96875;
-}
-float tbFbm3(vec3 p) {
-  float a = 0.5, s = 0.0;
-  for (int i = 0; i < 4; i++) { s += a * tbNoise3(p); p.xy = tbRot * p.xy; p = p * 2.02 + 11.7; a *= 0.5; }
-  return s / 0.9375;
-}
-`;
+const GLSL_NOISE3 = /* glsl */ `#ifndef TB_NOISE3_DEF
+#define TB_NOISE3_DEF
+float tbHash13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float tbNoise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(tbHash13(i),tbHash13(i+vec3(1,0,0)),f.x),mix(tbHash13(i+vec3(0,1,0)),tbHash13(i+vec3(1,1,0)),f.x),f.y),mix(mix(tbHash13(i+vec3(0,0,1)),tbHash13(i+vec3(1,0,1)),f.x),mix(tbHash13(i+vec3(0,1,1)),tbHash13(i+vec3(1,1,1)),f.x),f.y),f.z);}
+#endif`;
+
+export const GLSL_NOISE = /* glsl */ `float tbHash12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+${GLSL_NOISE3}
+float tbNoise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(tbHash12(i),tbHash12(i+vec2(1,0)),f.x),mix(tbHash12(i+vec2(0,1)),tbHash12(i+vec2(1,1)),f.x),f.y);}
+const mat2 tbRot=mat2(.8,.6,-.6,.8);
+float tbFbm2(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*tbNoise2(p);p=tbRot*p*2.03+17.3;a*=.5;}return s/.96875;}
+float tbFbm3(vec3 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*tbNoise3(p);p.xy=tbRot*p.xy;p=p*2.02+11.7;a*=.5;}return s/.9375;}`;
 
 // ---------------------------------------------------------------------------
 // Shared procedural noise & Voronoi textures (lazily baked once on CPU)
@@ -380,7 +354,17 @@ export const FLAGSTONE_RELIEF = {
   fadeFar: 92,
 } as const;
 
-const flagstoneHookedFns = new WeakSet<Function>();
+const highDetailHookedFns = new WeakSet<Function>();
+function bindHighDetailUniform(mat: THREE.MeshStandardMaterial): void {
+  if (highDetailHookedFns.has(mat.onBeforeCompile)) return;
+  const prev = mat.onBeforeCompile;
+  const wrapped: typeof mat.onBeforeCompile = function (this: THREE.Material, shader, renderer) {
+    prev.call(this, shader, renderer);
+    shader.uniforms.uTbHighDetail = SHARED_DETAIL_MAPS.highDetail;
+  };
+  highDetailHookedFns.add(wrapped);
+  mat.onBeforeCompile = wrapped;
+}
 
 /**
  * Opt a paving material into worn-stone flagstone relief (`high`/`ultra` gated via `SHARED_DETAIL_MAPS.highDetail`,
@@ -391,17 +375,146 @@ const flagstoneHookedFns = new WeakSet<Function>();
 export function enableFlagstoneRelief<T extends THREE.MeshStandardMaterial>(mat: T): T {
   mat.userData.tbFlagstoneRelief = true;
   mat.defines = { ...mat.defines, TB_FLAGSTONE_RELIEF: '' };
-  if (!flagstoneHookedFns.has(mat.onBeforeCompile)) {
-    const prev = mat.onBeforeCompile;
-    const wrapped: typeof mat.onBeforeCompile = function (this: THREE.Material, shader, renderer) {
-      prev.call(this, shader, renderer);
-      shader.uniforms.uTbHighDetail = SHARED_DETAIL_MAPS.highDetail;
-    };
-    flagstoneHookedFns.add(wrapped);
-    mat.onBeforeCompile = wrapped;
-  }
+  bindHighDetailUniform(mat);
   return mat;
 }
+
+export type LodPriorityBucket = 0 | 1 | 2;
+
+/** Single-source silhouette-aware LOD-0 promotion cutoffs (metres), re-exported by `sculptedOrnamentLoader.ts`. */
+export const SILHOUETTE_LOD0_CUTOFF_M: Readonly<Record<string, number>> = {
+  judean_tussock_grass_sculpt: 18,
+  judean_maquis_scrub_sculpt: 18.5,
+  judean_talus_boulder_sculpt: 19,
+  judean_outcrop_crag_sculpt: 52,
+  judean_olive_gnarled_sculpt: 60,
+  judean_olive_sculpt: 64,
+  judean_karst_scarp_sculpt: 68,
+  judean_cypress_sculpt: 72,
+  judean_date_palm_sculpt: 74,
+};
+
+export const getSilhouetteLod0Cutoff = (asset: string): number => SILHOUETTE_LOD0_CUTOFF_M[asset] ?? Infinity;
+
+export const getLodPriorityBucket = (asset: string): LodPriorityBucket => {
+  const cut = SILHOUETTE_LOD0_CUTOFF_M[asset];
+  if (cut !== undefined) return cut <= 25 ? 2 : 1;
+  return asset === 'judean_bedrock_ledge_sculpt' ? 1 : 0;
+};
+
+export type SolidCrossSectionKind = 'cedar_cut' | 'limestone_strata';
+
+/**
+ * Matsynth-inspired UV-free 3D solid cross-section parameters shared 1-to-1 between WebGL2 GLSL
+ * (`src/engine/scene.ts`), WebGPU WGSL/TSL (`src/materials/tslShaders.ts`), and verification tests
+ * (`0 KB` textures). Evaluates strictly from 3D world position and world normal so oblique cut
+ * planes and sculpted bedrock faces have zero UV stretch or seams.
+ */
+export const SOLID_CROSS_SECTION_PARAMS = {
+  cedar_cut: {
+    pithScale: 1.45,
+    ringFreq: 12.0,
+    warpFreq: [0.42, 1.8, 1.8] as readonly [number, number, number],
+    warpAmp: 0.22,
+    rayCount: 24.0,
+    rayStrength: 0.08,
+    heartwood: [0.38, 0.16, 0.055] as readonly [number, number, number],
+    sapwood: [0.62, 0.35, 0.14] as readonly [number, number, number],
+    latewood: [0.16, 0.065, 0.022] as readonly [number, number, number],
+    roughMin: 0.68,
+    roughMax: 0.88,
+    endGrainRoughBoost: 0.06,
+    normalAmp: 0.048,
+    fadeNear: 28.0,
+    fadeFar: 92.0,
+  },
+  limestone_strata: {
+    dip: [0.14, 0.985, -0.10] as readonly [number, number, number],
+    strataFreq: 2.65,
+    fineFreq: 7.4,
+    warpFreq: 0.38,
+    warpAmp: 0.42,
+    chertFreq: 1.85,
+    chertThresh: [0.76, 0.90] as readonly [number, number],
+    meleke: [0.86, 0.76, 0.54] as readonly [number, number, number],
+    mizzi: [0.72, 0.57, 0.36] as readonly [number, number, number],
+    chert: [0.64, 0.54, 0.40] as readonly [number, number, number],
+    lumaFloor: 0.56,
+    roughMin: 0.80,
+    roughMax: 0.94,
+    bedNormalAmp: 0.052,
+    chiselFreq: 18.5,
+    chiselAmp: 0.055,
+    fadeNear: 42.0,
+    fadeFar: 150.0,
+  },
+} as const;
+
+/**
+ * Opt a cutaway timber/masonry or excavated bedrock material into the UV-free 3D solid cross-section
+ * evaluator (`high`/`ultra` gated via `SHARED_DETAIL_MAPS.highDetail`, 100% WebGL2 GLSL <-> WebGPU TSL parity).
+ */
+export function enableSolidCrossSection<T extends THREE.MeshStandardMaterial>(mat: T, kind: SolidCrossSectionKind): T {
+  mat.userData.tbSolidCrossSection = kind;
+  const defs = { ...mat.defines };
+  delete defs.TB_SOLID_CEDAR_CUT;
+  delete defs.TB_SOLID_LIMESTONE_STRATA;
+  defs[kind === 'cedar_cut' ? 'TB_SOLID_CEDAR_CUT' : 'TB_SOLID_LIMESTONE_STRATA'] = '';
+  mat.defines = defs;
+  bindHighDetailUniform(mat);
+  return mat;
+}
+
+const sf = (n: number) => (n % 1 ? `${n}` : `${n}.`);
+const subSolid = (s: string, p: Record<string, number | readonly number[]>) => s.replace(/\$(\w+)/g, (_, k: string) => {
+  const v = p[k]!;
+  return typeof v === 'number' ? sf(v) : v.length === 2 ? v.map(sf).join(',') : `vec3(${v.map(sf).join(',')})`;
+});
+export const GLSL_SOLID_PARS = `#if defined(STANDARD)&&(defined(TB_SOLID_CEDAR_CUT)||defined(TB_SOLID_LIMESTONE_STRATA))
+varying vec3 vTbSolidPos;
+#ifndef TB_FLAGSTONE_RELIEF
+uniform float uTbHighDetail;
+#endif
+${GLSL_NOISE3}
+float tbSFbm3(vec3 p){return tbNoise3(p)*.67+tbNoise3(p*2.+11.)*.33;}
+#endif`;
+export const GLSL_SOLID_EVAL = `#if defined(STANDARD)&&(defined(TB_SOLID_CEDAR_CUT)||defined(TB_SOLID_LIMESTONE_STRATA))
+{
+#define S smoothstep
+#define N tbNoise3
+const vec3 lu=vec3(.2126,.7152,.0722);
+${subSolid(`#ifdef TB_SOLID_CEDAR_CUT
+float sf=uTbHighDetail*(1.-S($fadeNear,$fadeFar,length(vViewPosition)));
+#else`, SOLID_CROSS_SECTION_PARAMS.cedar_cut)}
+${subSolid(`float sf=uTbHighDetail*(1.-S($fadeNear,$fadeFar,length(vViewPosition)));
+#ifdef TB_SOLID_ROCK_ONLY
+sf*=1.-step(.5,vLeaf);
+#else
+sf*=S(.22,.35,dot(diffuse,lu));
+#endif
+#endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
+if(sf>.005){
+vec3 p=vTbSolidPos,wn=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz),sc,gw;float sr,cw;
+${subSolid(`#ifdef TB_SOLID_CEDAR_CUT
+vec2 py=vec2(p.y+.07*p.x,p.z)*$pithScale,q=sin(py)/$pithScale;
+float ql=length(q),r=ql+(tbSFbm3(p*$warpFreq)-.5)*$warpAmp,ph=r*$ringFreq,aa=1.-S(.25,.75,fwidth(ph)),tf=fract(ph),rm=mix(.5,S(0.,.2,tf)*(1.-S(.75,1.,tf)),aa),ry=(.5+.5*cos($rayCount*atan(q.y,q.x+1e-6)))*S(.03,.15,ql)*aa,eg=S(.4,.85,abs(wn.x)),po=N(p*24.);
+sc=mix($latewood,mix($heartwood,$sapwood,S(.15,.5,r)),.25+.75*rm)*(1.+(ry-.5)*$rayStrength+(po-.5)*.06*aa);
+sr=clamp(mix($roughMax,$roughMin,rm)+eg*$endGrainRoughBoost,$roughMin,$roughMax);
+gw=vec3(0.,cos(py)*q/max(ql,1e-4))*(cos(ph*6.283)*$normalAmp*aa);cw=sf*mix(.88,.96,eg);
+#else`, SOLID_CROSS_SECTION_PARAMS.cedar_cut)}
+${subSolid(`vec3 dp=$dip;
+float bd=dot(p,dp)*$strataFreq+(tbSFbm3(p*$warpFreq)-.5)*$warpAmp,aa=1.-S(.25,.75,fwidth(bd)),sl=.5+.5*sin(bd*2.+.5*sin(bd)),fn=.5+.5*sin(bd*$fineFreq+N(p*2.)*1.5),ch=S($chertThresh,.5+.5*sin(bd*1.5+1.))*S(.5,.75,N(p*vec3($chertFreq,5.,$chertFreq))),gr=N(p*12.),cc=(p.x+p.z)*$chiselFreq+p.y*12.;
+sc=mix(mix($mizzi,$meleke,sl*.75+mix(.5,fn,aa)*.25),$chert,ch*.5)*(1.+(gr-.5)*.06*aa);
+sc*=max(1.,$lumaFloor/max(dot(sc,lu),1e-4));
+sr=clamp(mix($roughMax,$roughMin,sl)+ch*.04,$roughMin,$roughMax);
+gw=dp*(cos(bd*2.)*$bedNormalAmp*aa)+vec3(.6,.4,.6)*(cos(cc)*$chiselAmp*(1.-S(.45,.8,abs(wn.y)))*(1.-S(.25,.75,fwidth(cc))));cw=sf*.95;
+#endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
+diffuseColor.rgb=mix(diffuseColor.rgb,sc,cw);roughnessFactor=mix(roughnessFactor,sr,sf);normal=normalize(normal+mat3(viewMatrix)*(gw-wn*dot(gw,wn))*sf);
+}
+#undef S
+#undef N
+}
+#endif`;
 
 /** Shared Nano Banana PBR detail & VFX textures, populated in-place once `loadPhotorealisticTextures()` decodes them. */
 export const SHARED_DETAIL_MAPS: {

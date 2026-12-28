@@ -22,8 +22,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  ACES_LOOK_GLSL, ACES_SHOULDER, AERIAL_LIGHT, AGX_LOOK_GLSL, CANYON_LIGHT, CLOUD_LAYER, CONTACT_REACH, FLAGSTONE_RELIEF, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
-  createSunbeamGeometry, createVolumetricSunbeamMaterial, enableFlagstoneRelief, getSharedNoise2D, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
+  ACES_LOOK_GLSL, ACES_SHOULDER, AERIAL_LIGHT, AGX_LOOK_GLSL, CANYON_LIGHT, CLOUD_LAYER, CONTACT_REACH, FLAGSTONE_RELIEF, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SOLID_EVAL, GLSL_SOLID_PARS, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
+  createSunbeamGeometry, createVolumetricSunbeamMaterial, enableFlagstoneRelief, enableSolidCrossSection, getLodPriorityBucket, getSharedNoise2D, getSilhouetteLod0Cutoff, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { disposeSharedDetailMaps } from '../materials/photoTextures';
@@ -47,10 +47,7 @@ import {
 import { ERA_SANCTUARY_RADIOSITY_SH, type SanctuaryRadiositySet } from '../data/sanctuaryRadiosity';
 import type { TempleEraId } from '../data/eras';
 import { southOfWall } from '../data/herodianMount';
-import {
-  createSculptedAssetSwapper, getLodPriorityBucket, getSilhouetteLod0Cutoff,
-  type SculptedAssetSwapper, type SculptedFoliagePalette, type SculptedOrnamentName,
-} from '../builders/sculptedOrnamentLoader';
+import type { SculptedAssetSwapper, SculptedFoliagePalette, SculptedOrnamentName } from '../builders/sculptedOrnamentLoader';
 import { HOUSES, VisibilitySet, registerPatches, simplifyGeometry, indexGeometry, templeBoxToWorld } from './visibility';
 import { NATIVE_BUILD, type ThermalLevel } from '../platform';
 import {
@@ -420,6 +417,12 @@ patchChunk('normal_fragment_maps', 'mapN.xy *= normalScale;', `mapN.xy *= normal
   #if defined( STANDARD ) && !defined( TB_NO_SHEET_WAVE )
     if ( metalnessFactor > 0.5 ) mapN.xy += tbSheet( vNormalMapUv ) * min( abs( normalScale ), vec2( 1.0 ) );
   #endif`);
+
+// Matsynth UV-free 3D solid cross-section evaluator (cedar growth rings & Turonian limestone strata, 0 KB textures).
+patchChunk('fog_pars_vertex', /$/, '\n#if defined(STANDARD)&&(defined(TB_SOLID_CEDAR_CUT)||defined(TB_SOLID_LIMESTONE_STRATA))\nvarying vec3 vTbSolidPos;\n#endif');
+patchChunk('begin_vertex', /$/, `\n#if defined(STANDARD)&&(defined(TB_SOLID_CEDAR_CUT)||defined(TB_SOLID_LIMESTONE_STRATA))\n{\n${GLSL_WORLD_POSITION}\nvTbSolidPos=tbWorld4.xyz;\n}\n#endif`);
+patchChunk('fog_pars_fragment', /$/, `\n${GLSL_SOLID_PARS}`);
+patchChunk('lights_physical_fragment', 'PhysicalMaterial material;', `\n${GLSL_SOLID_EVAL}\nPhysicalMaterial material;`);
 
 // Three already filters the geometric normal. Add bounded slope variance from
 // the normal map alone so a smooth face keeps its original specular highlight.
@@ -1651,7 +1654,7 @@ function applyRoadGrade(
 
 /** Scattered layers of living trees and shrubs. The other layers are rocks and grass. */
 const PLANT_LAYERS: ReadonlySet<string> = new Set([
-  'olives-near', 'olives-near-gnarled', 'olives-far', 'cypress-near', 'cypress-far', 'maquis-scrub',
+  'olives-near', 'olives-near-gnarled', 'olives-far', 'cypress-near', 'cypress-far', 'maquis-scrub', 'date-palms-oasis',
 ]);
 
 const gradeListeners = new Set<() => void>();
@@ -2362,6 +2365,10 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
     useAerialHaze(shader, sky);
   };
   material.customProgramCacheKey = () => (allowDiscard ? 'tb-foliage' : 'tb-foliage-opaque');
+  if (!allowDiscard) {
+    enableSolidCrossSection(material, 'limestone_strata');
+    material.defines = { ...material.defines, TB_SOLID_ROCK_ONLY: '' };
+  }
   return material;
 }
 
@@ -2543,6 +2550,26 @@ const TUSSOCK_PALETTE = {
   barkLow: [0.38, 0.30, 0.16],
   barkHigh: [0.64, 0.54, 0.30],
 } as const satisfies SculptedFoliagePalette;
+/** Judean date palm (Phoenix dactylifera) oasis palette matching baked 8x8 impostor atlas. */
+const DATE_PALM_PALETTE = {
+  canopyLow: [0.11, 0.18, 0.075], canopyHigh: [0.24, 0.34, 0.14],
+  barkLow: [0.20, 0.14, 0.09], barkHigh: [0.30, 0.22, 0.14],
+} as const satisfies SculptedFoliagePalette;
+
+function datePalmGeometry(detail: number): THREE.BufferGeometry {
+  const trunk = new THREE.CylinderGeometry(0.24, 0.38, 7.5, detail ? 6 : 5, 1).translate(0, 3.45, 0);
+  const parts = [tint(trunk, DATE_PALM_PALETTE.barkLow, DATE_PALM_PALETTE.barkHigh, 0)];
+  if (!detail) {
+    const c = new THREE.OctahedronGeometry(2.9, 0).scale(1.15, 0.62, 1.15).translate(0, 7.3, 0);
+    smoothNormalsFromCentre(c, 6.8);
+    parts.push(tint(c, DATE_PALM_PALETTE.canopyLow, DATE_PALM_PALETTE.canopyHigh, 1));
+  } else for (let i = 0; i < 8; i++) {
+    const f = new THREE.ConeGeometry(0.52, 3.3, 3, 1, true).rotateZ(-1.28).translate(1.5, 7.2 + (i % 2) * 0.35, 0).rotateY(i * 0.7854);
+    smoothNormalsFromCentre(f, 6.2);
+    parts.push(tint(f, DATE_PALM_PALETTE.canopyLow, DATE_PALM_PALETTE.canopyHigh, 1));
+  }
+  return mergeGeometries(parts)!;
+}
 
 /**
  * Low karst cuesta, about 4.6 x 2.3 x 2.8 m (x -2.3..2.3, y -0.5..1.8, z -1.5..1.3), the size of
@@ -3216,6 +3243,7 @@ export function buildJerusalemTerrain(
     'olives-near-gnarled': ['judean_olive_gnarled_sculpt', OLIVE_PALETTE],
     'maquis-scrub': ['judean_maquis_scrub_sculpt', MAQUIS_PALETTE],
     'terrace-grass': ['judean_tussock_grass_sculpt', TUSSOCK_PALETTE],
+    'date-palms-oasis': ['judean_date_palm_sculpt', DATE_PALM_PALETTE],
   };
   const groveImpostors: Readonly<Record<string, string>> = {
     'olives-near': 'judean_olive',
@@ -3223,12 +3251,13 @@ export function buildJerusalemTerrain(
     'olives-near-gnarled': 'judean_olive_gnarled',
     'cypress-near': 'judean_cypress',
     'cypress-far': 'judean_cypress',
+    'date-palms-oasis': 'judean_date_palm',
     'karst-scarps': 'judean_karst_scarp',
     'maquis-scrub': 'judean_maquis_scrub',
     'outcrops': 'judean_outcrop_crag',
   };
   const shadedGroves: ReadonlySet<string> = new Set([
-    'olives-near', 'cypress-near', 'outcrops', 'olives-near-gnarled', 'karst-scarps', 'talus-scree', 'maquis-scrub', 'terrace-grass',
+    'olives-near', 'cypress-near', 'date-palms-oasis', 'outcrops', 'olives-near-gnarled', 'karst-scarps', 'talus-scree', 'maquis-scrub', 'terrace-grass',
   ]);
   /** One rule for every layer: Har HaBayis at both amah standards, the Herodian enclosure, the approaches and `keepClear`. */
   const blocked = (x: number, z: number): boolean => inMountExclusion(x, z) || inApproach(x, z) || !!keepClear?.(x, z);
@@ -3248,6 +3277,7 @@ export function buildJerusalemTerrain(
     place: (o: THREE.Object3D, c: THREE.Color) => void, sink: number,
     mat: THREE.Material = detailOpaque,
     seat: (x: number, z: number) => number = seatGraded,
+    pick?: () => readonly [number, number] | null,
   ): THREE.Group | undefined => {
     const target = Math.round(wanted * vegetation);
     const earlyAsset = name === 'olives-near' ? 'judean_olive_sculpt'
@@ -3259,16 +3289,25 @@ export function buildJerusalemTerrain(
     const patches = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color; offset: number }[]>();
     let n = 0;
     for (let tries = 0; n < target && tries < target * 60; tries++) {
-      const r = Math.sqrt(lerp(minR * minR, maxR * maxR, rand()));
-      const a = rand() * Math.PI * 2;
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
-      const roll = rand();
+      let x: number, z: number, r: number, roll: number;
+      if (pick) {
+        const pt = pick();
+        if (!pt) break;
+        [x, z] = pt;
+        r = Math.hypot(x, z);
+        roll = 0;
+      } else {
+        r = Math.sqrt(lerp(minR * minR, maxR * maxR, rand()));
+        const a = rand() * Math.PI * 2;
+        x = Math.cos(a) * r;
+        z = Math.sin(a) * r;
+        roll = rand();
+      }
       if (blocked(x, z)) continue;
       const h = terrainHeightAt(x, z);
       if (roll > density(x, z, h, r)) continue;
       dummy.position.set(x, seat(x, z) - sink, z);
-      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.rotation.set(0, pick ? hash2(x, z) * 6.283 : rand() * Math.PI * 2, 0);
       place(dummy, color);
       // `place` may have stepped the instance (karst scarps move uphill): test the final position again.
       const { x: px, y: py, z: pz } = dummy.position;
@@ -3594,6 +3633,23 @@ export function buildJerusalemTerrain(
   ], 950, 148, 380,
   (x, z) => (gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
   tussock, 0.04, detailNear, seatLowest);
+
+  // Phase 3 Judean Date Palm oases strictly outside ancient Jerusalem walls (Bava Kamma 82b): Ein Rogel & Lower Kidron east terraces.
+  {
+    const pts: [number, number][] = [];
+    for (const [cx, cz, rad, n] of [[-32, 932, 16, 7], [10, 922, 15, 6], [-60, 978, 15, 6], [116, 952, 16, 6], [184, 835, 18, 6], [202, 700, 16, 6]] as const) {
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4 + cx * 0.1, r = rad * Math.sqrt((i + 0.5) / n), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        if (!blocked(x, z) && gradeAt(x, z) <= 0.30) pts.push([x, z]);
+      }
+    }
+    let idx = 0;
+    scatter('date-palms-oasis', 10, [[datePalmGeometry(1), 0], [datePalmGeometry(0), 0.45]], pts.length, 500, 1150, () => 1, (o, c) => {
+      const h = hash2(o.position.x, o.position.z), sy = 0.86 + h * 0.28, k = 0.88 + h * 0.22;
+      o.scale.set(sy, sy, sy);
+      c.setRGB(k * 0.98, k, k * 0.95);
+    }, 0.28, detailNear, seatTree, () => pts[idx++] ?? null);
+  }
 
   treelessListeners.add(onTreeless);
 
@@ -5452,7 +5508,7 @@ export class TempleEngine {
   private radiosityGridLit = true;
   private lastRadiosityKey = '';
   private readonly shByEra: Readonly<Record<TempleEraId, { readonly ulam: THREE.SphericalHarmonics3; readonly heichal: THREE.SphericalHarmonics3; readonly devir: THREE.SphericalHarmonics3 }>>;
-  private readonly floraSwapper: SculptedAssetSwapper | null;
+  private floraSwapper: SculptedAssetSwapper | null;
   private floraTask: Promise<void> = Promise.resolve();
   private floraDeferred = false;
   private impostorsHydrated = false;
@@ -5835,7 +5891,7 @@ export class TempleEngine {
       freezeStaticTransforms(this.terrain.group);
       this.visibility.add(this.terrain.group);
     }
-    this.floraSwapper = this.terrain ? createSculptedAssetSwapper(this.terrain.group) : null;
+    this.floraSwapper = null;
     this.floraDeferred = Boolean(options.deferSculptedFlora);
     if (options.azarahBeams ?? true) this.addAzarahBeams();
 
@@ -5973,9 +6029,9 @@ export class TempleEngine {
     this.terrain?.setCoarse(q.coarseTerrain);
     this.terrain?.setNearGroundCoverVisible(...nearGroundCoverFor(preset));
     if (!this.floraDeferred) {
-      const f = this.floraSwapper?.setQuality(preset);
+      const f = this.applyFloraQuality(preset);
       const imp = this.hydrateImpostors();
-      this.floraTask = f ? Promise.all([f, imp]).then(() => undefined) : imp;
+      this.floraTask = Promise.all([f, imp]).then(() => undefined);
     }
     this.visibility.refreshCasters();
     this.visibility.invalidateShadows();
@@ -6047,13 +6103,26 @@ export class TempleEngine {
       .catch(() => {});
   }
 
+  /** Lazily load `sculptedOrnamentLoader` only when `high`/`ultra` sculpted flora is requested (0 B startup). */
+  private async applyFloraQuality(preset: QualityPreset): Promise<void> {
+    if (!this.terrain || this.disposed) return;
+    if (preset !== 'high' && preset !== 'ultra') {
+      if (this.floraSwapper) await this.floraSwapper.setQuality(preset);
+      return;
+    }
+    if (!this.floraSwapper) {
+      const { createSculptedAssetSwapper } = await import('../builders/sculptedOrnamentLoader');
+      if (this.disposed || !this.terrain) return;
+      if (!this.floraSwapper) this.floraSwapper = createSculptedAssetSwapper(this.terrain.group);
+    }
+    await this.floraSwapper.setQuality(this.qualityPreset);
+  }
+
   /** Trigger deferred sculpted flora GLB swap & lazy 8x8 hemi-octahedral impostor upgrade after Frame 1. */
   hydrateSculptedFlora(): Promise<void> {
     if (!this.floraDeferred) return this.impostorsHydrated ? this.floraTask : (this.floraTask = this.hydrateImpostors());
     this.floraDeferred = false;
-    const tasks: Promise<void>[] = [this.hydrateImpostors()];
-    if (this.floraSwapper) tasks.push(this.floraSwapper.setQuality(this.qualityPreset));
-    this.floraTask = Promise.all(tasks).then(() => undefined);
+    this.floraTask = Promise.all([this.hydrateImpostors(), this.applyFloraQuality(this.qualityPreset)]).then(() => undefined);
     return this.floraTask;
   }
 

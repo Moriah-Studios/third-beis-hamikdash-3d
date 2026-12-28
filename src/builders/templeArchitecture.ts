@@ -29,12 +29,12 @@ import {
 } from '../engine/geometryWorkerPool';
 import type { GeometryCacheKey, SerializedGeometry } from '../engine/geometryWorkerPool';
 import { NATIVE_BUILD, isNativeApp } from '../platform';
-import { createSculptedAssetSwapper } from './sculptedOrnamentLoader';
+import type { SculptedAssetSwapper } from './sculptedOrnamentLoader';
 import { tagSource } from '../engine/sourceTags';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
-  SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, createPropheticWaterMaterial, seededRandom,
+  SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, createPropheticWaterMaterial, enableSolidCrossSection, seededRandom,
 } from '../materials/shaders';
 import { SCALE_PIVOT_METERS } from '../data/units';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
@@ -73,7 +73,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
-  | 'limestone' | 'wetStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'milah' | 'rock'
+  | 'limestone' | 'wetStone' | 'cutStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'milah' | 'rock'
   | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inDark' | 'inSilver' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron' | 'lampFlame' | 'courtBand';
 
 interface MasonryPalette {
@@ -206,7 +206,7 @@ function paintRoom(): THREE.DataTexture {
 }
 
 const LIBRARY: Partial<Record<Mat, MaterialName>> = {
-  limestone: 'jerusalemLimestone', wetStone: 'jerusalemLimestone', wave: 'marbleWaveWall',
+  limestone: 'jerusalemLimestone', wetStone: 'jerusalemLimestone', cutStone: 'jerusalemLimestone', wave: 'marbleWaveWall',
   wavePale: 'marbleWaveWall', waveBlue: 'marbleWaveWall', waveGreen: 'marbleWaveWall', shish: 'avneiShish', kachal: 'avneiKachal',
   marmora: 'avneiMarmora', courtBand: 'avneiShish', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
   cedar: 'lebanonCedar', milah: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
@@ -220,7 +220,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
  */
 const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; roughScale?: number; tint?: P3 }>> = {
   milah: { tint: [1.15, 0.72, 0.38], rough: 0.63 },
-  limestone: { shade: 0.82 }, wave: { shade: 0.8, rough: 0.5 },
+  limestone: { shade: 0.82 }, cutStone: { shade: 0.96, rough: 0.88 }, wave: { shade: 0.8, rough: 0.5 },
   shish: { shade: 0.74, roughScale: 1.35 }, marmora: { shade: 0.85, roughScale: 1.25 }, courtBand: { shade: 0.92, roughScale: 1.6 }, kachal: { roughScale: 1.2 }, gold: { rough: 1.0 },
   relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.76, roughScale: 1.15 },
   // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
@@ -327,6 +327,7 @@ function createPalette(library: MaterialLibrary): Palette {
     const indoors = mat.startsWith('in');
     if (!indoors && !FINISH[mat]) return source;
     const copy = source.clone();
+    copy.defines = { ...source.defines, ...copy.defines };
     copy.name = `${source.name} (${mat === 'inCarved' ? 'carved' : mat === 'inSatin' ? 'satin' : indoors ? 'room' : 'masonry'})`;
     copy.vertexColors = TINTED.has(mat);
     if (indoors) {
@@ -345,6 +346,12 @@ function createPalette(library: MaterialLibrary): Palette {
       copy.customProgramCacheKey = source.customProgramCacheKey;
     }
     inherit(mat, copy, source);
+    if (mat === 'inDark') {
+      if (copy.defines) delete copy.defines.TB_SOLID_CEDAR_CUT;
+      delete copy.userData.tbSolidCrossSection;
+    } else if (mat === 'cutStone') {
+      enableSolidCrossSection(copy, 'limestone_strata');
+    }
     if (mat === 'courtBand') {
       // From far above, fifteen millimetres are less than one step of the depth buffer. One step nearer settles it.
       // No slope factor: at a low angle that would pull the bands through a floor laid over them.
@@ -364,7 +371,7 @@ function createPalette(library: MaterialLibrary): Palette {
         m.name = `${base.name} (outer)`;
         m.onBeforeCompile = base.onBeforeCompile;
         m.customProgramCacheKey = base.customProgramCacheKey;
-        m.defines = { ...m.defines, TB_NO_POINT_LIGHTS: '' };
+        m.defines = { ...base.defines, ...m.defines, TB_NO_POINT_LIGHTS: '' };
         const libName = LIBRARY[mat];
         if (libName) linked.push({ mat, copy: m, source: library[libName] });
         copy = m;
@@ -4590,7 +4597,8 @@ function buildBody(kit: Kit): void {
     for (const s of signs) {
       const windows = HEICHAL.windows.filter((b) => Math.sign(b.z[0] + b.z[1]) === s);
       const openings: Opening[] = windows.map(({ x, y }) => ({ a: [x[0] - 1.1, x[1] + 1.1], y: [y[0] - 0.9, y[1] + 0.9] }));
-      kit.wall('wave', 'x', [-146, east], [FLOOR + 21, FLOOR + 41], side(s, 10.3, 14), openings);
+      kit.wall('wave', 'x', [-146, east], [FLOOR + 21, FLOOR + 40.4], side(s, 10.3, 14), openings);
+      kit.box('cutStone', -146, east, FLOOR + 40.4, FLOOR + 41, ...side(s, 10.3, 14));
       for (const o of openings) {
         kit.splay('shish', 'x', o.a, o.y, s * 14, s * 10.3, [1.1, 0.9], null);
         kit.slab('gold', 'x', [o.a[0] - 0.35, o.a[1] + 0.35], [o.y[0] - 0.4, o.y[0]], [s * 14, s * 14.35]);
@@ -7019,7 +7027,9 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
   updaters.push(() => {
     lampFlame.emissiveIntensity = lerp(...LAMP_FLAME, THREE.MathUtils.smoothstep(SHARED_FIRE_LIGHTS.uLampGlow.value, 0.24, 1));
   });
-  const ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });
+  let ornamentSwapper: SculptedAssetSwapper | null = null;
+  let ornamentDisposed = false;
+  let ornamentToken = 0;
 
   return {
     group,
@@ -7030,12 +7040,24 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
     syncMaterials() {
       palette.sync();
     },
-    setOrnamentQuality(q) {
+    async setOrnamentQuality(q) {
+      const myToken = ++ornamentToken;
+      if (q !== 'high' && q !== 'ultra') {
+        if (ornamentSwapper) await ornamentSwapper.setQuality(q);
+        return;
+      }
+      if (!ornamentSwapper) {
+        const { createSculptedAssetSwapper } = await import('./sculptedOrnamentLoader');
+        if (ornamentDisposed || myToken !== ornamentToken) return;
+        ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });
+      }
       return ornamentSwapper.setQuality(q);
     },
     dispose() {
+      ornamentDisposed = true;
+      ++ornamentToken;
       saving?.();
-      ornamentSwapper.dispose();
+      ornamentSwapper?.dispose();
     },
   };
 }

@@ -16,6 +16,12 @@ import type { HeroAssetScope, HeroAssetTier } from '../engine/assetLibrary';
 import type { QualityPreset } from '../engine/scene';
 import { applyBoxUV } from '../materials/textures';
 import { indexExact, refreshOrnament } from '../engine/visibility';
+export {
+  SILHOUETTE_LOD0_CUTOFF_M,
+  getLodPriorityBucket,
+  getSilhouetteLod0Cutoff,
+  type LodPriorityBucket,
+} from '../materials/shaders';
 
 export type SculptedOrnamentName =
   | 'temple_rosette_sculpt'
@@ -50,34 +56,6 @@ export interface SculptedSwapperOptions {
   /** Uniform scale applied to extracted ornament geometries (e.g. `AMAH` for architectural ornaments). */
   readonly ornamentScale?: number;
 }
-
-/** Priority bucket for Dynamic Triangle-Budget LOD Allocation (`0` sanctuary, `1` skyline, `2` groundcover). */
-export type LodPriorityBucket = 0 | 1 | 2;
-
-/**
- * Single-source silhouette-aware LOD-0 promotion cutoffs (metres).
- * - Low groundcover, scrub & boulders: tight near-mesh cutoffs (`18–25 m`).
- * - Tall skyline trees, crags & scarps: longer silhouette cutoffs (`45–90 m`, bounded by the skyline budget).
- */
-export const SILHOUETTE_LOD0_CUTOFF_M: Readonly<Record<string, number>> = {
-  judean_tussock_grass_sculpt: 18,
-  judean_maquis_scrub_sculpt: 18.5,
-  judean_talus_boulder_sculpt: 19,
-  judean_outcrop_crag_sculpt: 52,
-  judean_olive_gnarled_sculpt: 60,
-  judean_olive_sculpt: 64,
-  judean_karst_scarp_sculpt: 68,
-  judean_cypress_sculpt: 72,
-  judean_date_palm_sculpt: 74,
-};
-
-export const getSilhouetteLod0Cutoff = (asset: string): number => SILHOUETTE_LOD0_CUTOFF_M[asset] ?? Infinity;
-
-export const getLodPriorityBucket = (asset: string): LodPriorityBucket => {
-  const cut = SILHOUETTE_LOD0_CUTOFF_M[asset];
-  if (cut !== undefined) return cut <= 25 ? 2 : 1;
-  return asset === 'judean_bedrock_ledge_sculpt' ? 1 : 0;
-};
 
 const VALID_ASSETS: ReadonlySet<string> = new Set<SculptedOrnamentName>([
   'temple_rosette_sculpt',
