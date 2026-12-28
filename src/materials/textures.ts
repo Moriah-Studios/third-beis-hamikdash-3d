@@ -16,7 +16,7 @@
  * and its blocks come out at the right size.
  */
 import * as THREE from 'three';
-import { FLAGSTONE_RELIEF, GLSL_CLOUD_SHADOW, GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, getSharedNoise2D } from './shaders';
+import { FLAGSTONE_RELIEF, GLSL_CLOUD_SHADOW, GLSL_FIRE_LIGHTS, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_SAMPLE_NOISE_2D, GLSL_WORLD_POSITION, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_WEATHER, addGateSway, enableSolidCrossSection, getSharedNoise2D } from './shaders';
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -2353,6 +2353,8 @@ export function createMaterialLibrary(
       writable: true,
       value: function cloneFromLibrary(this: T): T {
         const copy = protoClone.call(this);
+        const solid = this.userData?.tbSolidCrossSection as 'cedar_cut' | 'limestone_strata' | undefined;
+        if (solid) enableSolidCrossSection(copy, solid);
         return attachAutoClone(sourceName, copy, true);
       },
     });
@@ -2414,6 +2416,7 @@ export function createMaterialLibrary(
     }
     deferMaps(material, recipe, maxTextureSize, getAniso, getMaxSize, forceRgba);
     if (recipe.macro) addMacroVariation(material, recipe.macro[0], recipe.macro[1], recipe.macroOpt);
+    if (name === 'evenHaShtiyah') enableSolidCrossSection(material, 'limestone_strata');
     material.userData.tileMeters = TILE_METERS[name];
     attachAutoClone(name, material, false);
     base.set(name, material);
@@ -2505,6 +2508,17 @@ export function createMaterialLibrary(
     clone: THREE.MeshStandardMaterial,
     opts: LinkedCloneOptions = {},
   ): (() => void) => {
+    if (
+      sourceName === 'jerusalemLimestone'
+      && opts.preserveRoughness
+      && opts.preserveNormalScale
+      && clone.roughness >= 0.93
+      && clone.normalScale.x >= 0.55
+      && !clone.vertexColors
+      && !clone.name.startsWith('city-')
+    ) {
+      enableSolidCrossSection(clone, 'limestone_strata');
+    }
     explicitLinkedSet.add(clone);
     const entry: LinkedEntry = { sourceName, ref: new WeakRef(clone), opts };
     linkedClones.add(entry);
@@ -2527,6 +2541,8 @@ export function createMaterialLibrary(
     material.onBeforeCompile = source.onBeforeCompile;
     material.customProgramCacheKey = source.customProgramCacheKey;
     material.userData = { ...source.userData };
+    const solidKind = source.userData.tbSolidCrossSection as 'cedar_cut' | 'limestone_strata' | undefined;
+    if (solidKind) enableSolidCrossSection(material, solidKind);
     if (opts.noPointLights) material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
     const linkOpts: LinkedCloneOptions = {
       preserveColor: opts.preserveColor ?? opts.color !== undefined,
@@ -2577,6 +2593,9 @@ export function createMaterialLibrary(
       material.aoMap = material.roughnessMap = material.metalnessMap = orm;
       const macro = RECIPES[name].macro;
       if (macro) addMacroVariation(material, macro[0], macro[1], RECIPES[name].macroOpt);
+      const solid = source.userData?.tbSolidCrossSection as 'cedar_cut' | 'limestone_strata' | undefined;
+      if (solid) enableSolidCrossSection(material, solid);
+      else delete material.userData.tbSolidCrossSection;
       tiles.set(key, material);
       return material;
     },
