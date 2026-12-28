@@ -2655,11 +2655,27 @@ const KNEE = 0.094, ANKLE = 0.052, SHOE = 0.008, ROBE_SWAY = 0.05;
  * behind the cloth next to it, which is a fifth of a metre away and draws it along.
  */
 const ROBE_DEEP = 0.41, ROBE_GIVE = 0.15, ROBE_DRAWS = 0.6, ROBE_SIDE = 0.45, ROBE_PULL = 0.06;
+/**
+ * How the robes of old are cut for stairs. `oval`: how many times deeper than wide the ring is round which the cloth is held evenly; on a circle most of a
+ * deep robe would hang from its sides. `wide` and `deep`: how much more cloth there is at the knees, which need it on a high step. At the hem it is 0.4 of that.
+ * `knee`: half the thickness of the knee under it, in metres.
+ * `floor`: the hem reaches the ground, so its height is taken where its folds hang after they have given way to the legs.
+ */
+interface RobeEase { readonly oval: number; readonly wide: number; readonly deep: number; readonly knee: number; readonly floor: boolean }
+const ROBE_PLAIN: RobeEase = { oval: 1, wide: 0, deep: 0, knee: KNEE, floor: false };
+const ROBE_EASE: Partial<Record<HeroHumanAsset, RobeEase>> = {
+  hero_biblical_man_sculpt: { oval: 1.5, wide: 0.15, deep: 0.19, knee: 0.074, floor: false },
+  hero_biblical_woman_sculpt: { oval: 1.25, wide: 0.06, deep: 0.08, knee: KNEE, floor: true },
+};
 interface RobeCut {
   readonly knees: number;
   readonly hem: number;
+  readonly oval: number;
+  readonly knee: number;
   /** How far the folds of the robe hang from the middle at the least on each side: at the knees, and then at the hem. */
   readonly room: Float64Array;
+  /** How far they hang from it at the most at the hem, if that reaches the ground. */
+  readonly far: Float64Array | null;
   /** The new shape and weights of each part, by the name of its mesh. */
   readonly parts: Map<string, {
     /** From the space of its bones at rest to that of the sculpt. Each part has a space of its own. */
@@ -2667,10 +2683,10 @@ interface RobeCut {
     readonly shape: Record<'position' | 'skinIndex' | 'skinWeight', THREE.BufferAttribute>;
   }>;
 }
-const robeWay = (k: number, out: THREE.Vector3): THREE.Vector3 => out.set(Math.sin((k / ROBE_SIDES) * Math.PI * 2), 0, Math.cos((k / ROBE_SIDES) * Math.PI * 2));
+const robeWay = (k: number, oval: number, out: THREE.Vector3): THREE.Vector3 => out.set(Math.sin((k / ROBE_SIDES) * Math.PI * 2) / oval, 0, Math.cos((k / ROBE_SIDES) * Math.PI * 2)).normalize();
 /** Between which two sides a place lies, and how far on the way from the one to the other. */
-const robeSide = ({ x, z }: THREE.Vector3): { side: number; next: number; part: number } => {
-  const turn = ((Math.atan2(x, z) / (Math.PI * 2) + 1) % 1) * ROBE_SIDES;
+const robeSide = ({ x, z }: THREE.Vector3, oval: number): { side: number; next: number; part: number } => {
+  const turn = ((Math.atan2(x * oval, z) / (Math.PI * 2) + 1) % 1) * ROBE_SIDES;
   const side = Math.floor(turn) % ROBE_SIDES;
   return { side, next: (side + 1) % ROBE_SIDES, part: turn % 1 };
 };
@@ -2679,7 +2695,7 @@ const robeSide = ({ x, z }: THREE.Vector3): { side: number; next: number; part: 
  * Below the hips the sculpt has its robe hang on the legs, and at the hem on the feet. On a step the hem is then drawn out into points, up to three
  * times its length. Here it hangs on two rings of points instead: one at the knees and one at the hem.
  */
-function cutRobe(overlay: THREE.Group): RobeCut {
+function cutRobe(overlay: THREE.Group, { oval, wide, deep: deeper, knee, floor }: RobeEase): RobeCut {
   overlay.updateMatrixWorld(true);
   const toSculpt = overlay.matrixWorld.clone().invert();
   const robes: THREE.SkinnedMesh[] = [];
@@ -2691,6 +2707,7 @@ function cutRobe(overlay: THREE.Group): RobeCut {
     return toSculpt.clone().multiply(bones[pelvis]!.matrixWorld).multiply(boneInverses[pelvis]!);
   });
   const room = new Float64Array(2 * ROBE_SIDES).fill(Infinity);
+  const far = floor ? new Float64Array(ROBE_SIDES) : null;
   const p = new THREE.Vector3();
   const placed = robes.map((mesh, m) => {
     const position = mesh.geometry.attributes.position as THREE.BufferAttribute;
@@ -2728,19 +2745,28 @@ function cutRobe(overlay: THREE.Group): RobeCut {
       const frontFactor = (v.z * v.z) / (v.x * v.x + v.z * v.z + 1e-4);
       v.x *= 1 + 0.22 * frontFactor * kneeT;
       v.z *= 1 + Math.max(0, ROBE_DEEP / deep - 1) * kneeT;
-      p.copy(v).applyMatrix4(toMesh).toArray(position, 3 * i);
-      const { side, next, part } = robeSide(v);
-      if (mesh.name.endsWith('_cloth')) for (let ring = 0; ring < 2; ring++) if (Math.abs(v.y - (ring ? hem : knees)) < (ring ? 0.05 : 0.12)) {
-        for (const k of [side, next]) room[ring * ROBE_SIDES + k] = Math.min(room[ring * ROBE_SIDES + k]!, Math.hypot(v.x, v.z));
-      }
       const down = THREE.MathUtils.clamp((knees - v.y) / (knees - hem), 0, 1);
+      // Beside the hands, which hang down to the middle of the thigh, there is no more cloth than before.
+      const ease = THREE.MathUtils.smoothstep(1 - up, 0.6, 1) * (1 - 0.6 * down);
+      // What is worn over the robe stays over it.
+      const over = oval > 1 && /_(?:mantle|trim)$/.test(mesh.name) ? 0.045 : 0;
+      v.x *= 1 + (wide + over) * ease;
+      v.z *= 1 + (deeper + over) * ease;
+      p.copy(v).applyMatrix4(toMesh).toArray(position, 3 * i);
+      const { side, next, part } = robeSide(v, oval);
+      if (mesh.name.endsWith('_cloth')) for (let ring = 0; ring < 2; ring++) if (Math.abs(v.y - (ring ? hem : knees)) < (ring ? 0.05 : 0.12)) {
+        for (const k of [side, next]) {
+          room[ring * ROBE_SIDES + k] = Math.min(room[ring * ROBE_SIDES + k]!, Math.hypot(v.x, v.z));
+          if (ring && far) far[k] = Math.max(far[k]!, Math.hypot(v.x, v.z));
+        }
+      }
       const first = bones.length;
       index.set(up > 0 ? [pelvis, first + side, first + next, 0] : [first + side, first + next, first + ROBE_SIDES + side, first + ROBE_SIDES + next], 4 * i);
       weight.set(up > 0 ? [up, (1 - up) * (1 - part), (1 - up) * part, 0] : [(1 - down) * (1 - part), (1 - down) * part, down * (1 - part), down * part], 4 * i);
     });
     parts.set(mesh.name, { rest, shape: { position: new THREE.BufferAttribute(position, 3), skinIndex: new THREE.BufferAttribute(index, 4), skinWeight: new THREE.BufferAttribute(weight, 4) } });
   });
-  return { knees, hem, room, parts };
+  return { knees, hem, oval, knee, room, far, parts };
 }
 
 /**
@@ -2783,7 +2809,7 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
   let sunk = 0;
   /** Makes room in the robe for a place of the leg that is so thick. What is wholly below the hem needs none. */
   const makeRoom = (thick: number): void => {
-    const { side, next, part: on } = robeSide(p);
+    const { side, next, part: on } = robeSide(p, cut.oval);
     const up = (p.y - cut.hem - level[side]!) / (cut.knees - cut.hem);
     for (const ring of [0, 1]) {
       const [a, b] = [ring * ROBE_SIDES + side, ring * ROBE_SIDES + next];
@@ -2799,16 +2825,16 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
     push.fill(-Infinity);
     pelvis.updateWorldMatrix(true, false);
     sunk = seen(pelvis).y - pelvisAtRest;
-    for (let k = 0; k < ROBE_SIDES; k++) { robeWay(k, way).multiplyScalar(cut.room[ROBE_SIDES + k]!); level[k] = ground(way.x, way.z); }
+    for (let k = 0; k < ROBE_SIDES; k++) { robeWay(k, cut.oval, way).multiplyScalar(cut.far ? cut.far[k]! : cut.room[ROBE_SIDES + k]!); level[k] = ground(way.x, way.z); }
     for (const { knee, foot, shoe, outline, ankle } of legs) {
       foot.updateWorldMatrix(true, false);
       kneePos.copy(seen(knee));
-      makeRoom(KNEE);
+      makeRoom(cut.knee);
       ankle.copy(seen(foot));
       makeRoom(ANKLE);
       for (const t of [0.33, 0.67]) {
         p.lerpVectors(kneePos, ankle, t);
-        makeRoom(THREE.MathUtils.lerp(KNEE, ANKLE, t));
+        makeRoom(THREE.MathUtils.lerp(cut.knee, ANKLE, t));
       }
       if (!shoe) continue;
       shoe.updateWorldMatrix(false, false);
@@ -2824,7 +2850,7 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
       for (let k = 0; k < ROBE_SIDES; k++) push[ring + k] = Math.max(own[k]!, -ROBE_GIVE * most, ROBE_DRAWS * Math.max(own[(k + 1) % ROBE_SIDES]!, own[(k + ROBE_SIDES - 1) % ROBE_SIDES]!));
     }
     for (let k = 0; k < ROBE_SIDES; k++) {
-      robeWay(k, way);
+      robeWay(k, cut.oval, way);
       // The cloth goes a little way with the leg on its side.
       const left = 0.5 + 0.5 * way.x;
       const sway = ROBE_SWAY * THREE.MathUtils.lerp(legs[1]!.ankle.z, legs[0]!.ankle.z, left);
@@ -2838,6 +2864,11 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
       const [one, side, other] = [-1, 0, 1].map((by) => holds[ring + k + by]!.position) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
       const [least, most] = [Math.max(one.z, other.z) - ROBE_PULL, Math.min(one.z, other.z) + ROBE_PULL];
       side.z = least > most ? (least + most) / 2 : THREE.MathUtils.clamp(side.z, least, most);
+    }
+    if (cut.far) for (let k = 0; k < ROBE_SIDES; k++) {
+      const { position } = holds[ROBE_SIDES + k]!;
+      robeWay(k, cut.oval, way).multiplyScalar(cut.far[k]!).add(position);
+      position.y = ground(way.x, way.z);
     }
   };
 }
@@ -2990,7 +3021,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     const gait = createHumanGait(overlay, {
       phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground && ((x, z) => (between ? 0 : target.ground!(x, z))), hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
     });
-    const drape = target.hem ? hangRobe(overlay, (template.robe ??= cutRobe(overlay)), target.hem, geometries) : null;
+    const drape = target.hem ? hangRobe(overlay, (template.robe ??= cutRobe(overlay, ROBE_EASE[target.asset] ?? ROBE_PLAIN)), target.hem, geometries) : null;
     if (target.ownHand) overlay.getObjectByName(target.ownHand === 'left' ? 'handL' : 'handR')?.scale.setScalar(1e-4);
     overlay.scale.setScalar(target.scale ?? 1);
     if (target.position) overlay.position.set(...target.position);

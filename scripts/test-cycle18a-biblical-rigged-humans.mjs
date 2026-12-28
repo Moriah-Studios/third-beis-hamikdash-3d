@@ -458,6 +458,9 @@ const belowChin = (region, corners, joints, mesh, ids) => {
   return (a.y + b.y + c.y) / 3 > chin || down < -0.4 || out > 0.07 ? 'jaw' : 'neck';
 };
 
+/** The views of eyes that are above the ground. Where the ground goes up, a level view from that side comes out of it. */
+const viewsAbove = (floor) => VIEWS.filter(([turn, rise]) => Math.sin(rise) >= floor(Math.sin(turn) * Math.cos(rise), Math.cos(turn) * Math.cos(rise)) - floor(0, 0));
+
 for (const tier of TIERS) await check(`dress: ${tier}: of the woman one sees her face and her hands and nothing else bare, from every side, from above and from below, in every pose, on a slope and in a turn`, async () => {
   let looks = 0, stocking = 0, throat = 0, chin = 0;
   const judge = ({ root, where, floor = () => 0 }) => {
@@ -467,13 +470,11 @@ for (const tier of TIERS) await check(`dress: ${tier}: of the woman one sees her
     for (const region of ['arm', 'body', 'leg', 'foot']) assert.ok((most[`skin:${region}`] ?? 0) < 0.35, `${where}: ${most[`skin:${region}`]?.toFixed(1)} cm² of bare ${region}`);
     assert.ok(!Object.keys(most).some((key) => /^hair/.test(key)), `${where}: her hair is seen`);
     // Of a stocking one sees the toes below the hem. An eye below the ground is no eye.
-    const { most: above, highest } = seenFrom(root, undefined, VIEWS.filter(([, rise]) => rise >= 0), floor);
+    const { most: above, highest } = seenFrom(root, undefined, viewsAbove(floor), floor);
     [throat, chin] = [Math.max(throat, most['skin:neck'] ?? 0), Math.max(chin, most['skin:jaw'] ?? 0)];
     assert.ok((most['skin:neck'] ?? 0) < 0.35, `${where}: ${most['skin:neck']?.toFixed(1)} cm² of bare neck`);
     stocking = Math.max(stocking, above['stocking:leg'] ?? 0);
-    // On a slope the foot is set down before the hem, and one sees the ankle in its dark stocking.
-    const sloping = /climbs|goes down/.test(where);
-    assert.ok((above['stocking:leg'] ?? 0) < (sloping ? 60 : 25) && (highest['stocking:leg'] ?? 0) < 0.13, `${where}: ${above['stocking:leg']?.toFixed(0)} cm² of the leg, in its stocking, up to ${mm(highest['stocking:leg'] ?? 0)}`);
+    assert.ok((above['stocking:leg'] ?? 0) < 10 && (highest['stocking:leg'] ?? 0) < 0.13, `${where}: ${above['stocking:leg']?.toFixed(0)} cm² of the leg, in its stocking, up to ${mm(highest['stocking:leg'] ?? 0)}`);
   };
   inPoses(WOMAN, tier, judge);
   await onWays(WOMAN, tier, judge);
@@ -483,7 +484,7 @@ for (const tier of TIERS) await check(`dress: ${tier}: of the woman one sees her
 for (const tier of TIERS) await check(`dress: ${tier}: of the man one sees no arm above the wrist, no body, and his legs only below the hem of the under-tunic`, async () => {
   let looks = 0, leg = 0, wrist = 0, throat = 0;
   const judge = ({ root, where, floor = () => 0 }) => {
-    const { most, highest } = seenFrom(root, atEdges, VIEWS.filter(([, rise]) => rise >= 0), floor);
+    const { most, highest } = seenFrom(root, atEdges, viewsAbove(floor), floor);
     looks++;
     assert.ok(most['skin:face'] > 40 && most['skin:hand'] > 20 && most['skin:foot'] > 20 && most['mantle:body'] > 300 && most['cloth:leg'] > 100 && most['sash:body'] > 15, `${where}: ${JSON.stringify(most)}`);
     for (const region of ['arm', 'body']) assert.ok((most[`skin:${region}`] ?? 0) < 0.35, `${where}: ${most[`skin:${region}`]?.toFixed(1)} cm² of bare ${region}`);
@@ -1135,6 +1136,377 @@ await check('avodah: when a file is missing (404) the simple owner stays, and no
   } finally { network.missing = null; }
 });
 
+// ---------------------------------------------------------------------------
+console.log('6. Street');
+// ---------------------------------------------------------------------------
+
+const { buildJerusalemPilgrims } = await load('builders/jerusalemPilgrims');
+const { pilgrimageTreads } = await load('engine/steppedRoad');
+const scene = await load('engine/scene');
+const KINDS = ['man', 'woman', 'elder', 'child'];
+const inInstance = (mesh, i) => { const m = new THREE.Matrix4(); mesh.getMatrixAt(i, m); return m; };
+const streetIn = (group, move, from = 0) => {
+  let time = from;
+  const camera = new THREE.PerspectiveCamera();
+  /** The engine draws the legs, so the street knows where the eye is. */
+  const look = (at) => {
+    camera.position.copy(at);
+    camera.updateMatrixWorld();
+    const legs = group.getObjectByName('aliyah-laregel-legs');
+    legs.onBeforeRender(null, null, camera, legs.geometry, legs.material, null);
+  };
+  const walkers = () => KINDS.flatMap((kind) => {
+    const mesh = group.getObjectByName(`aliyah-laregel-${kind}`), dye = new THREE.Color();
+    return mesh ? Array.from({ length: mesh.count }, (_, i) => { const m = inInstance(mesh, i); mesh.getColorAt(i, dye); return { kind, i, coat: dye.getHex(), at: new THREE.Vector3().setFromMatrixPosition(m), simple: Math.abs(m.determinant()) > 1e-12 }; }) : [];
+  });
+  const step = async (at, dt, wait = true) => { if (at) look(at); if (wait) await pause(); move(time += dt); for (const s of sculptsIn(group)) s.parent.updateMatrixWorld(true); };
+  return { group, walkers, step, run: async (at, seconds, dt = 1 / 15) => { for (let s = 0; s < seconds; s += dt) await step(at, dt); }, get time() { return time; }, set time(next) { move(time = next); }, sculpts: () => sculptsIn(group) };
+};
+const street = (era = 'bayis_rishon', quality = 'high', from = 0) => {
+  setQuality(quality);
+  const treads = pilgrimageTreads(), people = buildJerusalemPilgrims(plainLibrary(), scene.terrainHeightAt, { ezra: treads.slice(), herodian: treads.slice(), spur: [], markets: [] });
+  new THREE.Group().add(people.group);
+  people.setEra(era);
+  people.update(from);
+  return Object.assign(streetIn(people.group, (time) => people.update(time), from), { people });
+};
+/** The moment and the place with the most grown walkers within 25 m, a man and a woman among the nearest. Asked while all of them are simple. */
+const { ophelWay } = await load('engine/ophelGate');
+/** Where nobody is sculpted: at the ends of the road, where they come and go, and at the few high steps below the Ophel gate. */
+const isBare = ({ x, z }) => {
+  const { south } = ophelWay(), far = (t) => Math.hypot(t.mx - x, t.mz - z);
+  return far(south[0]) < 9 || far(south.at(-1)) < 9 || south.some((t, i) => i > 0 && Math.abs(t.y - south[i - 1].y) > 0.22 && far(t) < 5);
+};
+const busiest = (s, times) => {
+  let best = null;
+  for (const time of times) {
+    s.time = time;
+    const list = s.walkers().filter((w) => w.simple && w.kind !== 'child' && !isBare(w.at));
+    for (const w of list) {
+      const near = list.filter((o) => o.at.distanceTo(w.at) < 25), beside = near.filter((o) => o.at.distanceTo(w.at) < 6);
+      if (['man', 'woman'].every((kind) => beside.some((o) => o.kind === kind)) && near.length > (best?.near ?? 0)) best = { near: near.length, time, eye: w.at.clone().add(new THREE.Vector3(1.5, 1.6, -1.5)) };
+    }
+  }
+  assert.ok(best, 'no man walks beside a woman');
+  s.time = best.time;
+  return best;
+};
+const TIMES = Array.from({ length: 40 }, (_, i) => i * 7.3);
+
+await check('street: at most six on high and eight on ultra, the nearest, within 35 m, a man and a woman, in Biblical dress and in closed shoes, and no child', async () => {
+  const notes = [];
+  for (const [quality, cap] of [['high', 6], ['ultra', 8]]) {
+    const s = street('bayis_rishon', quality), { eye, near } = busiest(s, TIMES);
+    let peak = 0;
+    for (let i = 0; i < 75; i++) {
+      await s.step(eye, 1 / 15);
+      const people = s.sculpts();
+      assert.ok(people.length <= cap, `${people.length} on ${quality}`);
+      for (const p of people) assert.ok(placeOf(p.parent).distanceTo(eye) < 36.5, `${p.parent.name} is ${placeOf(p.parent).distanceTo(eye).toFixed(1)} m away`);
+      peak = Math.max(peak, people.length);
+    }
+    assert.ok(near >= cap ? peak === cap : peak >= Math.min(cap, near) - 1, `${peak} on ${quality}, with ${near} near`);
+    const people = s.sculpts(), away = s.walkers().filter((w) => !w.simple);
+    assert.ok(PEOPLE.every((name) => people.some((p) => p.name.endsWith(name))), `only ${[...new Set(people.map((p) => p.name))].join(', ')}`);
+    for (const p of people) {
+      assert.ok(PEOPLE.some((name) => p.name.endsWith(name)), `${p.name} in the days of the First House`);
+      const shoes = all(p, (o) => o.name === 'shoe');
+      assert.equal(shoes.length, 2, `${p.parent.name} is barefoot in the street`);
+      assert.equal(outOfShoes(p).out.length, 0, `${p.parent.name}: a foot is out of its shoe`);
+    }
+    assert.equal(away.length, people.length, `${away.length} simple walkers are put away for ${people.length} sculpts`);
+    assert.ok(away.every((w) => w.kind !== 'child'), 'a child became a sculpt');
+    s.people.dispose();
+    notes.push(`${quality} ${peak}`);
+  }
+  return notes.join(', ');
+});
+
+await check('street: none on low and medium, and no file is asked for', async () => {
+  network.asked.length = 0;
+  for (const quality of ['low', 'medium']) {
+    const s = street('bayis_rishon', quality), { eye } = busiest(s, TIMES);
+    await s.run(eye, 2.5);
+    assert.equal(s.sculpts().length, 0, quality);
+    assert.ok(s.walkers().every((w) => w.simple));
+    s.people.dispose();
+  }
+  assert.deepEqual(network.asked.filter((p) => /hero_/.test(p)), []);
+});
+
+await check('street: from ultra to high two go home in the first frame, and who is farther than 36 m goes at once', async () => {
+  const s = street('bayis_rishon', 'ultra'), { eye } = busiest(s, TIMES);
+  for (let i = 0; i < 90 && s.sculpts().length < 8; i++) await s.step(eye, 1 / 15);
+  const full = s.sculpts().length;
+  assert.ok(full > 6, `only ${full} on ultra: the limit of high is not tested`);
+  setQuality('high');
+  for (let frame = 0; frame < 60; frame++) { await s.step(eye, 1 / 60); assert.ok(s.sculpts().length <= 6, `${s.sculpts().length} on high, ${frame + 1} frames after ultra`); }
+  for (let i = 0; i < 60 && s.sculpts().length < 4; i++) await s.step(eye, 1 / 15);
+  assert.ok(s.sculpts().length >= 4);
+  const away = eye.clone().add(new THREE.Vector3(37, 3, 0));
+  await s.step(away, 1 / 60);
+  for (const p of s.sculpts()) assert.ok(placeOf(p.parent).distanceTo(away) <= 36.5, `${p.parent.name} stays at ${placeOf(p.parent).distanceTo(away).toFixed(1)} m`);
+  await s.step(eye.clone().add(new THREE.Vector3(80, 3, 0)), 1 / 60);
+  assert.equal(s.sculpts().length, 0, 'sculpts 80 m away');
+  assert.ok(s.walkers().every((w) => w.simple), 'a simple walker did not come back');
+  s.people.dispose();
+  return `${full} on ultra`;
+});
+
+await check('street: far away, another era and the end give back every geometry, material, skeleton and picture', async () => {
+  const book = ledger(), notes = [];
+  try {
+    for (const [how, leave] of [['60 m away', async (s, eye) => { for (let i = 0; i < 12; i++) await s.step(eye.clone().add(new THREE.Vector3(60, 5, 0)), 1 / 15); }], ['another era', async (s) => { s.people.setEra('mishkan'); s.people.update(s.time + 0.1); }], ['the end', async (s) => s.people.dispose()]]) {
+      const s = street('bayis_rishon', 'ultra'), { eye } = busiest(s, TIMES);
+      for (let i = 0; i < 45; i++) { await s.step(eye, 1 / 15); book.note(s.group); }
+      const [people, things] = [s.sculpts().length, book.held.size];
+      assert.ok(people >= 4 && things > 30, `${how}: ${people} people with ${things} things`);
+      await leave(s, eye);
+      assert.equal(all(s.group, isSculpt).length, 0, `${how}: sculpts are left`);
+      assert.deepEqual([...book.held.values()], [], `${how}: something is still held`);
+      if (how !== 'the end') s.people.dispose();
+      notes.push(`${how}: ${things} things of ${people} people`);
+    }
+  } finally { book.end(); }
+  return notes.join(', ');
+});
+
+await check('street: when a file is missing (404) the simple walkers go on', async () => {
+  network.missing = /hero_biblical_/;
+  try {
+    network.asked.length = 0;
+    const s = street('bayis_rishon', 'high'), { eye } = busiest(s, TIMES);
+    await s.run(eye, 4);
+    assert.ok(network.asked.some((p) => /hero_biblical_/.test(p)), 'nobody asked for the file');
+    assert.equal(s.sculpts().length, 0);
+    assert.ok(s.walkers().every((w) => w.simple), 'a simple walker has gone');
+    s.people.dispose();
+  } finally { network.missing = null; }
+});
+
+await check('street: other eras keep their own dress: tunic and mantle in the Second Temple, a suit in the Third, and nobody walks there in the days of the Mishkan', async () => {
+  const notes = [];
+  for (const [era, wanted] of [['bayis_sheni', /pilgrim/], ['bayis_sheni_ezra', /pilgrim/], ['bayis_shlishi', /shlishi/]]) {
+    const s = street(era), { eye } = busiest(s, TIMES);
+    for (let i = 0; i < 45; i++) await s.step(eye, 1 / 15);
+    assert.ok(s.sculpts().length >= 3, `${era}: ${s.sculpts().length}`);
+    for (const p of s.sculpts()) assert.match(p.name, wanted, era);
+    notes.push(`${era}: ${s.sculpts().length}`);
+    s.people.dispose();
+  }
+  for (const era of ['mishkan', 'shiloh', 'givon']) { const s = street(era); assert.ok(!s.group.visible && s.walkers().length === 0, era); s.people.dispose(); }
+  return notes.join(', ');
+});
+
+let built = null;
+const city = async (meters, coarse) => {
+  if (!built) {
+    const [{ buildJerusalemCity }, { SCALE_PIVOT_METERS }] = [await load('builders/jerusalemCity'), await load('data/units')], paint = new THREE.MeshStandardMaterial();
+    const land = scene.buildJerusalemTerrain(new Proxy({}, { get: (_, key) => (key === 'createLinkedVariant' ? () => ({ material: paint, dispose() {} }) : key === 'syncLinked' ? () => {} : paint) }), new Proxy({}, { get: () => ({ value: new THREE.Vector3(0, 1, 0) }) }), {});
+    const town = buildJerusalemCity(plainLibrary(), { onModernAerial: (near, wide, on) => land.setModernAerial(near, wide, on) }), temple = new THREE.Group(), world = new THREE.Group().add(temple, town.group, land.group);
+    town.setExistingPlatform(false);
+    built = { town, temple, world, land, pivot: new THREE.Vector3(...SCALE_PIVOT_METERS) };
+  }
+  const { town, temple, world, land, pivot } = built, scale = meters / AMAH;
+  setQuality('high');
+  town.setQuality('high');
+  town.setEra('bayis_rishon');
+  temple.position.copy(pivot).multiplyScalar(1 - scale);
+  temple.scale.setScalar(scale);
+  land.setCoarse(coarse);
+  town.update(0);
+  world.updateMatrixWorld(true);
+  const s = streetIn(town.group, (time) => town.update(time));
+  /** All faces that look up, drawn within 45 m of a place. */
+  s.pave = (middle) => {
+    const list = [];
+    for (const mesh of all(world, (o) => o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && seen(o) && o.geometry.attributes.position && !/^shoe |aliyah-laregel|mikvaos|tabernae|street-props|doves/i.test(`${o.name} ${o.parent.name}`))) {
+      const box = new THREE.Box3().setFromObject(mesh);
+      if (box.min.x > middle.x + 45 || box.max.x < middle.x - 45 || box.min.z > middle.z + 45 || box.max.z < middle.z - 45) continue;
+      const { index, attributes: { position }, drawRange } = mesh.geometry, end = Math.min(index?.count ?? position.count, drawRange.start + drawRange.count), corner = [0, 1, 2].map(() => new THREE.Vector3());
+      for (let i = drawRange.start; i < end; i += 3) {
+        corner.forEach((v, k) => v.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+        const [a, b, c] = corner;
+        if (Math.min(a.x, b.x, c.x) > middle.x + 45 || Math.max(a.x, b.x, c.x) < middle.x - 45 || Math.min(a.z, b.z, c.z) > middle.z + 45 || Math.max(a.z, b.z, c.z) < middle.z - 45) continue;
+        if ((b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) > 1e-9) list.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+      }
+    }
+    assert.ok(list.length > 90, 'no ground is drawn there');
+    // Cells of 1 m on the map.
+    const map = new Map(), key = (x, z) => `${x},${z}`;
+    for (let i = 0; i < list.length; i += 9) {
+      const [low, high] = boundsAt(list, i);
+      for (let x = Math.floor(Math.max(low[0], middle.x - 45)); x <= Math.min(high[0], middle.x + 45); x++) for (let z = Math.floor(Math.max(low[2], middle.z - 45)); z <= Math.min(high[2], middle.z + 45); z++) { const k = key(x, z); if (!map.has(k)) map.set(k, []); map.get(k).push(i); }
+    }
+    return ({ x, y, z }) => {
+      let best = -Infinity;
+      for (const i of map.get(key(Math.floor(x), Math.floor(z))) ?? []) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = list.slice(i, i + 9), det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+        if (!(u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6)) continue;
+        const h = u * ay + v * by + (1 - u - v) * cy;
+        if (h > best && h < y + 0.5) best = h;
+      }
+      return best;
+    };
+  };
+  return s;
+};
+/** The parts of a person in the street, his shoes, and how far the deeper one of them is in the ground that is drawn. Below 0 it is above it. */
+const standing = (person, top) => {
+  const shoes = all(person, (o) => o.name === 'shoe');
+  return { shoes, parts: Object.fromEntries(all(person, (o) => o.isSkinnedMesh).map((m) => [partOf(m), m])), depth: Math.max(...shoes.map((shoe) => Math.max(...drawnAt(shoe).filter((_, i) => i % 2 === 0).map((p) => top(p) - p.y)))) };
+};
+
+const rests = {};
+/** The places of a person at rest, by the parts of his model. */
+const restOf = (name, tier) => (rests[`${tier}/${name}`] ??= Object.fromEntries(all(templates[`${tier}/${name}`], (o) => o.isSkinnedMesh).map((m) => [partOf(m), drawnAt(m)])));
+
+await check('street: they walk on the road from the Shiloach to the Ophel gate, up to it, on its paving, and never through one who stands there or through one another', async () => {
+  const s = await city(0.48, false), road = ophelWay().south, stand = [], m = new THREE.Matrix4();
+  setQuality('medium');
+  for (const mesh of all(s.group, (o) => o.isInstancedMesh && /city-pilgrim-stream-ridge/.test(o.name) && seen(o))) for (let i = 0; i < mesh.count; i++) stand.push(new THREE.Vector3().setFromMatrixPosition(m.multiplyMatrices(mesh.matrixWorld, inInstance(mesh, i))));
+  const here = stand.filter(({ z }) => z > 360 && z < 608);
+  assert.ok(here.length > 40, `only ${here.length} people stand on the road`);
+  let nearest = Infinity, together = Infinity, looks = 0, before = null, up = 0;
+  for (let time = 0; time < 400; time += 0.7) {
+    s.time = time;
+    const list = s.walkers().filter((w) => w.simple);
+    for (const w of list) {
+      looks++;
+      const t = road.reduce((best, one) => (Math.hypot(one.mx - w.at.x, one.mz - w.at.z) < Math.hypot(best.mx - w.at.x, best.mz - w.at.z) ? one : best));
+      const across = Math.abs((w.at.x - t.mx) * Math.sin(t.yaw) + (w.at.z - t.mz) * Math.cos(t.yaw));
+      assert.ok(across < t.half - 0.3, `${w.kind} ${show(w.at)} is ${across.toFixed(2)} m from the middle of the road`);
+      nearest = Math.min(nearest, ...here.map((p) => Math.hypot(p.x - w.at.x, p.z - w.at.z)));
+      together = Math.min(together, ...list.filter((o) => o !== w).map((o) => Math.hypot(o.at.x - w.at.x, o.at.z - w.at.z)));
+      const was = before?.find((o) => o.kind === w.kind && o.i === w.i);
+      if (was && was.at.distanceTo(w.at) < 2 && was.at.z > w.at.z) up++;
+    }
+    before = list;
+  }
+  assert.ok(nearest > 0.52, `one walks ${nearest.toFixed(2)} m from the middle of one who stands`);
+  assert.ok(together > 1.2, `two walk ${together.toFixed(2)} m from each other`);
+  assert.ok(looks > 5000 && up > looks * 0.9, `${up} of ${looks} go up`);
+  return `${looks} looks: at least ${nearest.toFixed(2)} m from the ${here.length} who stand there, and ${together.toFixed(2)} m from one another`;
+});
+
+/** All legs of the simple walkers against the faces that are drawn below them. */
+const simpleLegs = (s) => {
+  const legs = all(s.group, (o) => o.isInstancedMesh && o.name === 'aliyah-laregel-legs')[0], { position } = legs.geometry.attributes, at = new THREE.Matrix4(), p = new THREE.Vector3();
+  const places = Array.from({ length: position.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(position, k)), lowest = Math.min(...places.map(({ y }) => y)), shoe = places.filter(({ y }) => y < lowest + 0.12);
+  assert.ok(shoe.length >= 12 && legs.count >= 50, `${legs.count} legs with ${shoe.length} places at the shoe`);
+  return (look) => {
+    for (let i = 0; i < legs.count; i += 2) {
+      const pair = [i, i + 1].map((k) => { legs.getMatrixAt(k, at); return Math.abs(at.determinant()) < 0.05 ? null : shoe.map((v) => p.copy(v).applyMatrix4(at).applyMatrix4(legs.matrixWorld).clone()); });
+      if (pair.some(Boolean)) look(i / 2, pair);
+    }
+  };
+};
+
+for (const coarse of [false, true]) for (const [third, meters] of [0.48, 0.54, 0.576].entries()) await check(`street: ${coarse ? 'coarse' : 'fine'} ground, amah of ${meters} m: on high and ultra and as simple walkers: no shoe is in the paving, one is always on it, no leg goes through a garment, nothing touches the kerb or the hill, and no hem is torn`, async () => {
+  const s = await city(meters, coarse), most = { deep: 0, float: 0, stretch: 0, simple: 0, hover: 0 }, looks = { shoes: 0, men: 0, women: 0, simple: 0 };
+  for (const quality of ['high', 'ultra']) {
+    const tier = quality === 'high' ? 'lite' : 'hd';
+    setQuality('medium');
+    // Each combination at other moments, so at other places of the way.
+    const { eye } = busiest(s, TIMES.map((t) => t + 97 * third + (coarse ? 53 : 0) + (quality === 'ultra' ? 41 : 0))), top = s.pave(eye), each = simpleLegs(s);
+    const near = (p) => Math.abs(p.x - eye.x) < 40 && Math.abs(p.z - eye.z) < 40;
+    const simple = () => each((who, pair) => {
+      const shown = pair.filter(Boolean), depths = shown.filter(([p]) => near(p)).map((shoe) => Math.max(...shoe.map((p) => top(p) - p.y)));
+      if (!depths.length) return;
+      looks.simple++;
+      most.simple = Math.max(most.simple, ...depths);
+      assert.ok(Math.max(...depths) <= 0.004, `${meters} m, walker ${who} at ${s.time.toFixed(2)} s: a shoe is ${mm(Math.max(...depths))} in the paving`);
+      // A foot that stands on a tread above the hem is in the robe and is not drawn, and then the other one is on its way up.
+      if (depths.length < 2) return;
+      most.hover = Math.max(most.hover, -Math.max(...depths));
+      assert.ok(Math.max(...depths) > -0.02, `${meters} m, walker ${who} at ${s.time.toFixed(2)} s: both shoes are ${mm(-Math.max(...depths))} above the paving`);
+    });
+    const began = s.time;
+    for (let frame = 0; frame < 240; frame++) { s.time = began + frame / 20; simple(); }
+    s.time = began;
+    setQuality(quality);
+    for (let i = 0; i < 90 && s.sculpts().length < 5; i++) await s.step(eye, 1 / 15);
+    assert.ok(s.sculpts().length >= 3, `only ${s.sculpts().length} sculpts`);
+    for (let frame = 0; frame < 90; frame++) {
+      await s.step(eye, 1 / 60, frame % 10 === 0);
+      simple();
+      for (const person of s.sculpts()) {
+        const name = PEOPLE.find((one) => person.name.endsWith(one)), { shoes, parts } = standing(person, top), where = `${meters} m, ${quality}, ${person.parent.name} (${person.name.slice(15)}) ${show(placeOf(person.parent))} at ${s.time.toFixed(2)} s`;
+        assert.ok(name && shoes.length === 2, where);
+        const depths = shoes.map((shoe) => Math.max(...drawnAt(shoe).map((p) => top(p) - p.y)));
+        looks.shoes += 2;
+        most.deep = Math.max(most.deep, ...depths);
+        most.float = Math.max(most.float, -Math.max(...depths));
+        assert.ok(Math.max(...depths) <= 0.004, `${where}: a shoe is ${mm(Math.max(...depths))} in the paving`);
+        assert.ok(Math.max(...depths) > -0.012, `${where}: both shoes are ${mm(-Math.max(...depths))} above the paving`);
+        if (frame % 6) continue;
+        looks[name === WOMAN ? 'women' : 'men']++;
+        const cloth = drawnAt(parts.cloth), size = person.getWorldScale(new THREE.Vector3()).y, stretch = Math.max(...skirtOf(parts.cloth, name).map(([a, b, length]) => cloth[a].distanceTo(cloth[b]) / length / size));
+        most.stretch = Math.max(most.stretch, stretch);
+        assert.ok(stretch <= 1.35, `${where}: an edge of the hem is ${stretch.toFixed(2)} times as long as at rest`);
+        const through = [...layerFaults(name, parts, restOf(name, tier), `${where} reaches`)];
+        assert.deepEqual(through, []);
+        const into = crossings(shoes.flatMap((o) => trianglesOf(o)), new Cells(trianglesOf(parts.cloth)));
+        assert.equal(into.length, 0, `${where}: a shoe goes through the hem ${into.length} times`);
+        // Whatever hangs above the ankle is free of the paving, the kerb and the hill.
+        for (const part of ['cloth', 'mantle', 'sash', 'trim', 'scarf']) if (parts[part]) for (const p of drawnAt(parts[part])) { const deep = top(p) - p.y; assert.ok(deep < 0.004, `${where}: the ${part} is ${mm(deep)} in the ground at ${show(p)}`); }
+      }
+    }
+  }
+  assert.ok(looks.shoes > 1000 && looks.men > 20 && looks.women > 5 && looks.simple > 2000, JSON.stringify(looks));
+  return `${looks.shoes} looks at a sculpted shoe: the deepest ${mm(Math.max(0, most.deep))} in the paving, the lower one at most ${mm(most.float)} above it; ${looks.men} men and ${looks.women} women: stretch at most ${most.stretch.toFixed(2)}; ${looks.simple} looks at simple walkers: ${mm(Math.max(0, most.simple))} and ${mm(most.hover)}`;
+});
+
+// ---------------------------------------------------------------------------
+console.log('7. Engine');
+// ---------------------------------------------------------------------------
+
+await check('engine: on WebGPU no material falls back, with at most 16 attributes in 8 buffers, indexed and one-sided, dyed or not, with shoes or without', async () => {
+  const { createTslSceneBridge } = await load('materials/tslShaders');
+  const v3 = () => ({ value: new THREE.Vector3() }), color = () => ({ value: new THREE.Color() });
+  const bridge = createTslSceneBridge({ skyUniforms: {
+    uTime: { value: 0 }, uSunDirection: v3(), uGlowDirection: v3(), uSunRadiance: color(), uZenith: color(), uMiddle: color(), uHorizonSun: color(), uHorizonAnti: color(),
+    uGlow: color(), uCloudLit: color(), uCloudShade: color(), uDisc: v3(), uClouds: { value: 0 }, uStars: { value: 0 }, uMist: { value: new THREE.Vector4() },
+  } });
+  let meshes = 0, buffers = 0;
+  for (const tier of TIERS) for (const name of PEOPLE) for (const more of [{}, { cloth: 0xd8c9a6, mantle: 0x3a4961, sash: 0x8a5b34, scarf: 0x6d4461, shoes: 0x4a2f1c, hem: () => 0 }]) {
+    const { manager, root, sculpt } = await wear(name, tier, more), own = all(sculpt, (o) => o.isMesh);
+    for (const mesh of own) {
+      const { index, attributes } = mesh.geometry, used = new Set(Object.values(attributes).map((a) => a.data ?? a));
+      assert.ok(index, `${mesh.name} has no index`);
+      assert.equal(mesh.material.side, THREE.FrontSide, mesh.name);
+      assert.ok(!mesh.material.transparent, `${mesh.name} is not opaque`);
+      assert.ok('TB_NO_POINT_LIGHTS' in (mesh.material.defines ?? {}), `${mesh.name} counts the lamps`);
+      assert.ok(Object.keys(attributes).length <= 16 && used.size <= 8, `${mesh.name}: ${Object.keys(attributes).length} attributes in ${used.size} buffers`);
+      buffers = Math.max(buffers, used.size);
+    }
+    bridge.upgradeObject(root);
+    for (const mesh of own) { meshes++; assert.ok(!mesh.material.userData?.tslFallback, `${mesh.name} falls back`); assert.ok(mesh.material.isNodeMaterial || mesh.material.isMeshStandardMaterial, mesh.name); }
+    manager.dispose();
+  }
+  bridge.dispose();
+  return `${meshes} meshes, 0 fallbacks, at most ${buffers} buffers`;
+});
+
+await check('engine: the scenes ask for the sculpts only when they need them, and the page starts without them', async () => {
+  for (const name of ['festivalStaging', 'jerusalemPilgrims']) {
+    const { deps, dynamicDeps } = await vite.transformRequest(`/src/builders/${name}.ts`, { ssr: true });
+    assert.deepEqual(deps.filter((d) => /sculptedHumanLoader|assetLibrary|GLTFLoader/.test(d)), [], `${name} loads them at once`);
+    assert.ok(dynamicDeps.some((d) => /sculptedHumanLoader/.test(d)), `${name} never asks for them`);
+  }
+  const newest = Math.max(...['scripts/compile-hero-assets.mjs', 'src/builders/sculptedHumanLoader.ts', 'src/builders/festivalStaging.ts', 'src/builders/jerusalemPilgrims.ts', 'src/builders/avodahSequences.ts'].map((f) => fs.statSync(f).mtimeMs));
+  if (!fs.existsSync('dist/index.html') || fs.statSync('dist/index.html').mtimeMs < newest) return { why: 'dist is missing or older than the sources; run `npm run build` first' };
+  const html = fs.readFileSync('dist/index.html', 'utf8'), scripts = [...new Set([...html.matchAll(/(?:src|href)="(?:\.?\/)?(assets\/[^"]+\.js)"/g)].map((m) => m[1]))];
+  assert.ok(scripts.length > 3, 'the page has no scripts');
+  const text = scripts.map((f) => fs.readFileSync(`dist/${f}`)), bytes = text.reduce((sum, t) => sum + zlib.gzipSync(t, { level: 9 }).length, 0);
+  assert.ok(bytes <= STARTUP_BYTES, `the page starts with ${bytes} bytes of scripts`);
+  assert.ok(!text.some((t) => /hero_biblical_/.test(t.toString())), 'a script of the start names the new people');
+  return `${scripts.length} scripts at the start, ${bytes} bytes (gzip, level 9)`;
+});
+
+
 await vite.close();
-console.log(`\n${ran - failures.length - skips.length} of ${ran} checks passed`);
-process.exit(failures.length || skips.length ? 1 : 0);
+assert.ok(ran > 0, 'no check has this name');
+console.log(failures.length ? `\n${failures.length} of ${ran} failed: ${failures.join('; ')}` : `\n${ran - skips.length} of ${ran} checks passed${ONLY ? ' (only the chosen ones ran)' : ''}${skips.length ? `. NOT CHECKED: ${skips.join('; ')}` : ''}`);
+process.exit(failures.length ? 1 : 0);
