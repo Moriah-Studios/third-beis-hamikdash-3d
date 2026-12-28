@@ -1562,6 +1562,60 @@ function beast(c: Ctx, kind: 'bull' | 'lamb', at: P3, yaw: number, into: THREE.G
   return animal
 }
 
+/**
+ * The cut under the throat of `animal`, 1 cm inside its skin, in the frame of `into`. It is found on the skin that is shown: a sculpt has another neck
+ * than the simple beast, and comes later. It goes along with the breath of the beast.
+ */
+function woundOf(animal: THREE.Object3D, throat: THREE.Vector3, into: THREE.Object3D): () => THREE.Vector3 {
+  const wound = throat.clone()
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  const frame = new THREE.Matrix4()
+  let skin: THREE.Mesh | null = null
+  let corners: P3 = [0, 0, 0]
+  const shown = (): boolean => {
+    let o: THREE.Object3D | null = skin
+    while (o && o !== animal && o.visible) o = o.parent
+    return o === animal
+  }
+  const find = (): void => {
+    skin = null
+    into.updateWorldMatrix(true, false)
+    animal.updateWorldMatrix(true, false)
+    // This one also brings the skin of a sculpt to its bones.
+    animal.updateMatrixWorld(true)
+    frame.copy(into.matrixWorld).invert()
+    let best = 0.15
+    animal.traverseVisible((o) => {
+      const mesh = o as THREE.Mesh
+      const index = mesh.isMesh ? mesh.geometry.index : null
+      if (!index || /horn/.test(mesh.name)) return
+      const points = Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) => mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld).applyMatrix4(frame))
+      for (let i = 0; i < index.count; i += 3) {
+        const [i0, i1, i2] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+        const [p, q, r] = [points[i0]!, points[i1]!, points[i2]!]
+        const off = a.copy(p).add(q).add(r).divideScalar(3).distanceTo(throat)
+        if (off >= best) continue
+        // The skin nearest to the throat that looks down, and to the west as the face does.
+        a.subVectors(q, p).cross(b.subVectors(r, p)).normalize().multiplyScalar(mesh.matrixWorld.determinant() < 0 ? -1 : 1)
+        if (a.y > -0.25 || a.x > 0.2) continue
+        best = off
+        skin = mesh
+        corners = [i0, i1, i2]
+      }
+    })
+  }
+  return () => {
+    if (!shown()) find()
+    if (!skin) return wound.copy(throat)
+    frame.copy(into.matrixWorld).invert().multiply(skin.matrixWorld)
+    for (const [k, p] of [a, b, c].entries()) skin.getVertexPosition(corners[k]!, p).applyMatrix4(frame)
+    wound.copy(a).add(b).add(c).divideScalar(3)
+    b.sub(a).cross(c.sub(a)).normalize()
+    // Into the neck, which is above it.
+    return wound.addScaledVector(b, b.y < 0 ? -0.01 : 0.01)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Places on the altar
 // ---------------------------------------------------------------------------
@@ -2193,9 +2247,12 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   const chalafGroup = makePropGroup(c, 'chalaf', (b) => buildChalaf(c, b))
   shochetRig.rightGrip.add(chalafGroup)
 
-  const receiver = big ? local(-0.58, 0, 1.5) : local(-0.55, 0, 1.04)
-  const receiverYaw = facing(receiver, neck)
-  const receiverRig = animatedKohen(c, { at: receiver, yaw: receiverYaw, baseLean: 0.03, bend: big ? 0.6 : 0.85, palm: 'cup' }, f.realistic.g)
+  // The bowl is held close under the cut, so that the blood runs straight into the vessel (Zevachim 25a), and clear of the jaw and of the breast.
+  // He who receives stands as near to it as his arms need.
+  const under = big ? new THREE.Vector3(-0.12, -0.32, 0.03) : new THREE.Vector3(-0.12, -0.2, 0.06)
+  const receiver = neck.clone().add(under).add(new THREE.Vector3(-0.45, 0, 0.2)).setY(spot[1] * A)
+  const receiverYaw = facing(receiver, neck.clone().add(under))
+  const receiverRig = animatedKohen(c, { at: receiver, yaw: receiverYaw, baseLean: 0.03, bend: big ? 0.8 : 0.95, palm: 'cup' }, f.realistic.g)
   const mizrakMetal = c.s.stone || c.s.era === 'bayis_rishon' ? M.gold : M.bronze
   const heldMizrak = makePropGroup(c, 'kabbalah-mizrak', (b) => mizrak(c, b, new THREE.Vector3(), { metal: mizrakMetal }))
   f.realistic.g.add(heldMizrak)
@@ -2204,15 +2261,16 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   // 9.0 s loop offset +3.6 s so t = 0 stills capture peak Shechitah & Kabbalah flow.
   const LOOP = 9.0
   const OFFSET = 3.6
-  const streamFrom = neck.clone().add(new THREE.Vector3(-0.01, -0.05, 0.05))
+  const wound = woundOf(bull, neck, f.realistic.g)
+  const streamFrom = wound().clone()
   const bowlLive = new THREE.Vector3()
   /** How full the bowl is, how high the blood stands in it, and where the stream meets it. */
   let fill = 0
   const fillY = (): number => lerp(0.021, 0.076, fill)
   const surface = new THREE.Vector3()
-  const swirlPos = receiver.clone().add(new THREE.Vector3(0, 0.82, 0.42).applyAxisAngle(_u, receiverYaw))
-  // The bowl is held close under the cut, so that the blood runs straight into the vessel. Zevachim 25a.
-  const catchPos = neck.clone().add(big ? new THREE.Vector3(-0.05, -0.28, 0.12) : new THREE.Vector3(-0.04, -0.17, 0.08))
+  /** Where he holds it before and after: nearer to himself, and clear of the beast. */
+  const swirlPos = neck.clone().add(under).add(new THREE.Vector3(-0.17, 0.04, 0.12))
+  const catchPos = new THREE.Vector3()
   const recSide = new THREE.Vector3(Math.cos(receiverYaw), 0, -Math.sin(receiverYaw))
   const shoSide = new THREE.Vector3(Math.cos(shochetYaw), 0, -Math.sin(shochetYaw))
   const shoFwd = new THREE.Vector3(Math.sin(shochetYaw), 0, Math.cos(shochetYaw))
@@ -2247,21 +2305,24 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
     }
     shochetRig.setPose(handR, handL, 0.05 * dip)
 
-    // Receiver IK: reach Mizrak under throat during [0.30,0.84], then withdraw & swirl to prevent congealing.
-    const reachIn = smoothstep(u, 0.26, 0.38) * (1 - smoothstep(u, 0.78, 0.9))
-    const swirl = u > 0.76 ? Math.sin(t * 5.2) * 0.045 : 0
-    const swirlZ = u > 0.76 ? Math.cos(t * 5.2) * 0.04 : 0
+    // Receiver IK: the Mizrak is under the throat before the blood comes, and stays until the last of it has fallen in. Then he withdraws it and
+    // swirls it, so that the blood does not congeal.
+    streamFrom.copy(wound())
+    catchPos.addVectors(streamFrom, under)
+    const reachIn = smoothstep(u, 0.2, 0.32) * (1 - smoothstep(u, 0.84, 0.94))
+    const swirl = smoothstep(u, 0.9, 0.94) * (1 - smoothstep(u, 0.96, 1))
+    const [sin, cos] = [Math.sin(t * 5.2) * swirl, Math.cos(t * 5.2) * swirl]
     bowlLive.lerpVectors(swirlPos, catchPos, reachIn)
-    bowlLive.x += swirl
-    bowlLive.z += swirlZ
+    bowlLive.x += sin * 0.035
+    bowlLive.z += cos * 0.03
     heldMizrak.position.copy(bowlLive)
-    heldMizrak.rotation.set(u > 0.76 ? Math.sin(t * 5.2) * 0.07 : 0, receiverYaw, u > 0.76 ? Math.cos(t * 5.2) * 0.06 : 0)
-    const rHand = bowlLive.clone().addScaledVector(recSide, -0.115).add(new THREE.Vector3(0, 0.06, 0))
-    const lHand = bowlLive.clone().addScaledVector(recSide, 0.115).add(new THREE.Vector3(0, 0.05, 0))
+    heldMizrak.rotation.set(sin * 0.07, receiverYaw, cos * 0.06)
+    const rHand = bowlLive.clone().addScaledVector(recSide, -0.115).add(new THREE.Vector3(0, 0.075, 0))
+    const lHand = bowlLive.clone().addScaledVector(recSide, 0.115).add(new THREE.Vector3(0, 0.07, 0))
     receiverRig.setPose(rHand, lHand, reachIn * 0.07)
 
-    // Blood fill rises smoothly during Kabbalah [0.34, 0.86] and holds swirling through end of cycle.
-    fill = clamp((u - 0.34) / 0.46, 0, 1)
+    // The bowl fills while the blood runs, and is full through the end of the cycle.
+    fill = clamp((u - 0.35) / 0.46, 0, 1)
     surface.copy(bowlLive).setY(bowlLive.y + fillY())
   }
   tick(0)
