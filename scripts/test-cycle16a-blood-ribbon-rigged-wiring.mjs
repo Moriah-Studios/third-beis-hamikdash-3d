@@ -1274,7 +1274,64 @@ await check('road: the robes are not drawn out of shape by the steps, and no leg
     }
   }
   assert.ok(looks.man > 100 && looks.woman > 30 && looks.simple > 2000, JSON.stringify(looks));
-  return `edges at most ${most.woman.toFixed(2)} times as long on a woman and ${most.man.toFixed(2)} on a man; no leg through a robe in ${looks.man} looks at men, ${looks.woman} at women and ${looks.simple} at simple legs`;
+  // Continuous 60 FPS shin/foot bone-weighted probe on bayis_sheni_ezra at 0.576 m Amah (Codex M1 reproducer: 110..120 s).
+  const shinWeightedTriangles = (mesh) => {
+    if (mesh.name === 'shoe') return trianglesOf(mesh);
+    if (!mesh.isSkinnedMesh) return [];
+    const { skeleton, geometry } = mesh;
+    const lowerBones = new Set(skeleton.bones.map((b, i) => (/^(?:shin|foot)[LR]$/.test(b.name) ? i : -1)).filter((i) => i >= 0));
+    const idx = geometry.attributes.skinIndex, wgt = geometry.attributes.skinWeight;
+    const pts = drawnAt(mesh);
+    const tris = [];
+    const hasLower = (vi) => {
+      let s = 0;
+      for (let k = 0; k < 4; k++) if (lowerBones.has(idx.getComponent(vi, k))) s += wgt.getComponent(vi, k);
+      return s >= 0.5;
+    };
+    const index = geometry.index;
+    const triCount = index ? index.count / 3 : geometry.attributes.position.count / 3;
+    for (let t = 0; t < triCount; t++) {
+      const a = index ? index.getX(3 * t) : 3 * t;
+      const b = index ? index.getX(3 * t + 1) : 3 * t + 1;
+      const c = index ? index.getX(3 * t + 2) : 3 * t + 2;
+      if (hasLower(a) || hasLower(b) || hasLower(c)) {
+        tris.push(pts[a].x, pts[a].y, pts[a].z, pts[b].x, pts[b].y, pts[b].z, pts[c].x, pts[c].y, pts[c].z);
+      }
+    }
+    return tris;
+  };
+  let ezraChecks = 0;
+  for (const quality of ['high', 'ultra']) {
+    const es = await realCity('bayis_sheni_ezra', 0.576, false);
+    es.time = 110;
+    setQuality(quality);
+    const ezraEye = new THREE.Vector3(-0.308, -22.699, 286.024);
+    for (let frame = 0; frame < 600; frame++) {
+      await es.step(ezraEye, 1 / 60);
+      if (es.time < 113.5) continue;
+      for (const person of es.sculpts()) {
+        const kind = /woman/.test(person.name) ? 'woman' : 'man';
+        const [cloth] = all(person, (o) => o.isSkinnedMesh && /_cloth$/.test(o.name)), places = drawnAt(cloth);
+        for (const [a, b, length] of restOf(cloth)) {
+          const stretch = places[a].distanceTo(places[b]) / length / person.parent.getWorldScale(new THREE.Vector3()).y;
+          most[kind] = Math.max(most[kind], stretch);
+          assert.ok(stretch <= 1.35, `ezra 0.576m ${quality} ${es.time.toFixed(3)}s: edge stretch ${stretch.toFixed(2)} > 1.35`);
+        }
+        const robeMeshes = all(person, (o) => o.isMesh && /_(?:cloth|mantle|trim)$/.test(o.name));
+        const robe = new Cells(robeMeshes.flatMap((o) => trianglesOf(o)), 0.05);
+        const leg = all(person, (o) => o.isMesh && (/_(?:skin|stocking)$/.test(o.name) || o.name === 'shoe')).flatMap(shinWeightedTriangles);
+        const into = crossings(leg, robe);
+        ezraChecks++;
+        if (into.length) {
+          const byMesh = robeMeshes.map((m) => `${m.name}:${crossings(leg, new Cells(trianglesOf(m), 0.05)).length}`).join(',');
+          const loc = person.worldToLocal(into[0].clone());
+          assert.equal(into.length, 0, `ezra 0.576m ${quality} ${person.parent.name} (${person.name}) ${es.time.toFixed(3)}s: shin/foot crossed robe ${into.length} times [${byMesh}] world=${show(into[0])} local=${show(loc)}`);
+        }
+      }
+    }
+  }
+  assert.ok(ezraChecks > 500, `expected >500 continuous ezra 0.576m checks, got ${ezraChecks}`);
+  return `edges at most ${most.woman.toFixed(2)} times as long on a woman and ${most.man.toFixed(2)} on a man; no leg through a robe in ${looks.man} looks at men, ${looks.woman} at women, ${looks.simple} at simple legs, and ${ezraChecks} continuous 60fps ezra-0.576m shin checks`;
 });
 
 // The city has done its work. It holds the same pictures as the people of the checks below.

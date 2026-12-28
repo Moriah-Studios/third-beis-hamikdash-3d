@@ -2562,14 +2562,14 @@ export function closeHands(mesh: THREE.SkinnedMesh, hands: readonly HandToClose[
 }
 
 /** From so many sides the robe is held at the knees and at the hem. It keeps this far from a leg, in metres. */
-const ROBE_SIDES = 8, ROBE_ROOM = 0.015;
+const ROBE_SIDES = 8, ROBE_ROOM = 0.017;
 /** Half the thickness of a leg at the knee and at the ankle, and what a shoe needs, in metres, and the part of its way that the cloth beside it goes with it. */
-const KNEE = 0.09, ANKLE = 0.05, SHOE = 0.008, ROBE_SWAY = 0.05;
+const KNEE = 0.094, ANKLE = 0.052, SHOE = 0.008, ROBE_SWAY = 0.05;
 /**
  * How far a robe reaches before him at the least, in metres. As parts of the way that a place is pushed out: how far the robe comes in at the sides, how far
  * the cloth beside that place goes out, and how far the cloth at his sides goes forward or back.
  */
-const ROBE_DEEP = 0.37, ROBE_GIVE = 0.15, ROBE_DRAWS = 0.6, ROBE_SIDE = 0.45;
+const ROBE_DEEP = 0.41, ROBE_GIVE = 0.15, ROBE_DRAWS = 0.6, ROBE_SIDE = 0.45;
 interface RobeCut {
   readonly knees: number;
   readonly hem: number;
@@ -2639,7 +2639,10 @@ function cutRobe(overlay: THREE.Group): RobeCut {
         return;
       }
       const up = THREE.MathUtils.clamp((v.y - knees) / (hips - knees), 0, 1);
-      v.z *= 1 + Math.max(0, ROBE_DEEP / deep - 1) * Math.min(1, (1.25 * (hips - v.y)) / (hips - hem));
+      const kneeT = Math.sqrt(THREE.MathUtils.clamp((hips - v.y) / Math.max(0.05, hips - knees), 0, 1));
+      const frontFactor = (v.z * v.z) / (v.x * v.x + v.z * v.z + 1e-4);
+      v.x *= 1 + 0.22 * frontFactor * kneeT;
+      v.z *= 1 + Math.max(0, ROBE_DEEP / deep - 1) * kneeT;
       p.copy(v).applyMatrix4(toMesh).toArray(position, 3 * i);
       const { side, next, part } = robeSide(v);
       if (mesh.name.endsWith('_cloth')) for (let ring = 0; ring < 2; ring++) if (Math.abs(v.y - (ring ? hem : knees)) < (ring ? 0.05 : 0.12)) {
@@ -2684,6 +2687,7 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
   });
   const toSculpt = new THREE.Matrix4();
   const p = new THREE.Vector3();
+  const kneePos = new THREE.Vector3();
   const way = new THREE.Vector3();
   const push = new Float64Array(2 * ROBE_SIDES);
   const level = new Float64Array(ROBE_SIDES);
@@ -2713,10 +2717,14 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
     for (let k = 0; k < ROBE_SIDES; k++) { robeWay(k, way).multiplyScalar(cut.room[ROBE_SIDES + k]!); level[k] = ground(way.x, way.z); }
     for (const { knee, foot, shoe, outline, ankle } of legs) {
       foot.updateWorldMatrix(true, false);
-      seen(knee);
+      kneePos.copy(seen(knee));
       makeRoom(KNEE);
       ankle.copy(seen(foot));
       makeRoom(ANKLE);
+      for (const t of [0.33, 0.67]) {
+        p.lerpVectors(kneePos, ankle, t);
+        makeRoom(THREE.MathUtils.lerp(KNEE, ANKLE, t));
+      }
       if (!shoe) continue;
       shoe.updateWorldMatrix(false, false);
       for (const place of outline) {

@@ -406,7 +406,7 @@ let optChunkDepth = 0;
 let optChunkPattern: RegExp | null = null;
 // Registered at module top-level (evaluated before main.ts's reload listener in ES module order)
 // so an offline/404 optional lazy chunk is swallowed via stopImmediatePropagation() with 0 page reloads.
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('vite:preloadError', (ev: Event) => {
     if (optChunkDepth <= 0) return;
     const p = (ev as Event & { payload?: unknown }).payload;

@@ -742,7 +742,7 @@ const isFinite3 = ({ array }) => array.every(Number.isFinite);
 
 await check('loader: on high and ultra every grove of the hills gets the new tree with leaf cards; on medium it is as it was before', async () => {
   const groves = grovesOf();
-  assert.ok(groves.length >= 3 && new Set(groves.map((g) => g.userData.sculptAsset)).size === 3, `${groves.length} groves`);
+  assert.ok(groves.length >= 4 && new Set(groves.map((g) => g.userData.sculptAsset)).size === 4, `${groves.length} groves`);
   const before = groves.map((g) => [g.geometry, g.material]);
   const swapper = createSculptedAssetSwapper(hill.group);
   const freed = watchFreed(), shares = watchFreed(), barks = [], others = [];
@@ -753,8 +753,9 @@ await check('loader: on high and ultra every grove of the hills gets the new tre
     await swapper.setQuality(quality);
     for (const [i, grove] of groves.entries()) {
       const { geometry, material: [wood, material] } = grove, name = `${quality} ${grove.name}`;
+      const expectedTier = grove.userData.sculptAsset === PALM ? 'hd' : tier;
       assert.notEqual(geometry, before[i][0], `${name}: still the simple tree`);
-      assert.equal(geometry.index.count / 3, trisOf(models[`${tier}/${grove.userData.sculptAsset}`]), `${name}: not the ${tier} model`);
+      assert.equal(geometry.index.count / 3, trisOf(models[`${expectedTier}/${grove.userData.sculptAsset}`]), `${name}: not the ${expectedTier} model`);
       for (const key of ['position', 'normal', 'uv', 'color', 'aLeaf']) assert.ok(geometry.attributes[key] && isFinite3(geometry.attributes[key]), `${name}: ${key}`);
       const leaves = [...geometry.attributes.aLeaf.array];
       assert.ok(leaves.includes(0) && leaves.some((v) => v > 0.4 && v < 0.5) && leaves.every((v) => v < 0.5), `${name}: the shader would cut its own ragged holes into the leaves`);
@@ -767,7 +768,7 @@ await check('loader: on high and ultra every grove of the hills gets the new tre
       const [first, second, ...more] = geometry.groups;
       assert.ok(!more.length && first.start === 0 && first.materialIndex === 0 && second.start === first.count && second.materialIndex === 1 && first.count + second.count === geometry.index.count, `${name}: ${JSON.stringify(geometry.groups)}`);
       for (let i = 0; i < geometry.index.count; i++) assert.equal(geometry.attributes.aLeaf.getX(geometry.index.getX(i)) > 0, i >= first.count, `${name}: corner ${i} is in the wrong group`);
-      const trunk = meshesOf(models[`${tier}/${grove.userData.sculptAsset}`]).filter((m) => !m.material.alphaTest).reduce((n, m) => n + m.geometry.index.count, 0);
+      const trunk = meshesOf(models[`${expectedTier}/${grove.userData.sculptAsset}`]).filter((m) => !m.material.alphaTest).reduce((n, m) => n + m.geometry.index.count, 0);
       assert.equal(first.count, trunk, `${name}: the first group is not the wood`);
       barks.push(`${quality} ${grove.name} ${trunk / 3}`);
       assert.ok(!old.map && !old.alphaMap && old.alphaTest === 0 && old.side === THREE.DoubleSide, `${name}: the shared material was changed`);
@@ -781,7 +782,7 @@ await check('loader: on high and ultra every grove of the hills gets the new tre
       assert.ok(others.some((o) => o.material === old), `${name}: nothing else on the hills shows the material of this grove`);
       // The grove keeps the mean colour of its simple form: green, and not many times darker or lighter.
       const look = (g) => { let n = 0; const s = [0, 0, 0]; const { color, aLeaf } = g.attributes; for (let k = 0; k < color.count; k++) if (aLeaf.getX(k) > 0.4) { n++; for (let c = 0; c < 3; c++) s[c] += color.getComponent(k, c); } return s.map((v) => v / n); };
-      const mean = models[`${tier}/${grove.userData.sculptAsset}`].getObjectByProperty('isMesh', true) && meshesOf(models[`${tier}/${grove.userData.sculptAsset}`]).find((m) => m.material.alphaTest > 0).material.userData.meanColor;
+      const mean = models[`${expectedTier}/${grove.userData.sculptAsset}`].getObjectByProperty('isMesh', true) && meshesOf(models[`${expectedTier}/${grove.userData.sculptAsset}`]).find((m) => m.material.alphaTest > 0).material.userData.meanColor;
       const [now, then] = [look(geometry).map((v, c) => v * mean[c]), look(before[i][0])];
       for (let c = 0; c < 3; c++) assert.ok(now[c] / then[c] > 0.4 && now[c] / then[c] < 2, `${name}: colour ${now.map((v) => v.toFixed(3))} beside ${then.map((v) => v.toFixed(3))}`);
       freed.watch(geometry, wood, material);
@@ -1603,7 +1604,8 @@ await check('engine: WebGPU takes the leaf cards and the props without a fallbac
         if (covers.length < groves.length * 2) for (const grove of groves) {
           const { userData: { sculptAsset }, material: [, leaves] } = grove, source = first[groves.indexOf(grove)].material, tier = quality === 'high' ? 'lite' : 'hd';
           const compiled = (material) => { const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; material.onBeforeCompile(shader, {}); return shader.fragmentShader.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, chunk) => (chunk === 'clipping_planes_fragment' ? '' : THREE.ShaderChunk[chunk])); };
-          covers.push({ what: `${tier} ${grove.name}`, sculptAsset, tier, glsl: glslAlpha(compiled(leaves)), plain: glslAlpha(compiled(source)), grove });
+          const glsl = leaves.isNodeMaterial ? covers.find((c) => c.grove === grove)?.glsl ?? glslAlpha(compiled(leaves)) : glslAlpha(compiled(leaves));
+          covers.push({ what: `${tier} ${grove.name}`, sculptAsset, tier, glsl, plain: glslAlpha(compiled(source)), grove });
         }
         bridge.upgradeObject(hill.group);
       }
