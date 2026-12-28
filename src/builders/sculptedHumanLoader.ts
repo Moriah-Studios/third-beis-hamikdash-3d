@@ -2121,7 +2121,8 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
  *   knows it as a figure that moves (`engine/visibility.ts`), and `onSwap` tells the scene that its meshes have changed.
  * - This file made the clones, so it alone frees their skeletons, each of them once.
  */
-export type HeroHumanAsset = 'hero_kohen_lavan_sculpt' | 'hero_kohen_gadol_sculpt' | 'hero_levi_sculpt' | 'hero_pilgrim_man_sculpt' | 'hero_pilgrim_woman_sculpt';
+export type HeroHumanAsset = 'hero_kohen_lavan_sculpt' | 'hero_kohen_gadol_sculpt' | 'hero_levi_sculpt' | 'hero_pilgrim_man_sculpt' | 'hero_pilgrim_woman_sculpt'
+  | 'hero_shlishi_man_sculpt' | 'hero_shlishi_woman_sculpt';
 
 /** What a scene changes from frame to frame. All places are in the frame of the root. */
 export interface HeroHumanPose {
@@ -2164,9 +2165,10 @@ export interface HeroHumanTarget {
   readonly hem?: HumanGround;
   /** Length of a stride, which is two steps, in the frame of the sculpt, for who must come down on certain places. By default it goes with the speed. */
   readonly stride?: () => number;
-  /** Dyes for the plain cloth and the mantle. Skin, hair and tzitzis keep their own colours. */
+  /** Dyes for the plain cloth (a suit with its trousers), the mantle and the tichel. Skin, hair, shirt and tzitzis keep their own colours. */
   readonly cloth?: number;
   readonly mantle?: number;
+  readonly scarf?: number;
   /** Shoes come off before one enters Har HaBayis (Berachos 9:5), so all are barefoot. This gives a man in the streets of the city sandals. */
   readonly sandals?: boolean;
   /** Closed leather shoes of this colour, for a man or a woman in the streets of the city. They cover the whole foot. */
@@ -2210,7 +2212,7 @@ export function listAgain(part: THREE.Object3D): void {
 }
 
 /** A gown that touches the ground must keep its hem level, so the foot under it hardly rolls. */
-const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1 };
+const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1, hero_shlishi_woman_sculpt: 0.1 };
 const HERO_TELEPORT_MPS = 6;
 /** The longest time that `createHumanGait` takes in one update, in seconds. */
 const GAIT_MOST = 0.1;
@@ -2342,23 +2344,54 @@ function strapSandals(overlay: THREE.Group, geometries: THREE.BufferGeometry[], 
   }
 }
 
+/** What all who wear closed shoes on one sculpt share: the shoe of each foot by the name of its bone, and for a shape with feet the same without them. */
+type ShodShapes = Map<THREE.BufferGeometry | string, THREE.BufferGeometry>;
 const SHOE_THICK = 0.012;
 /** How far a shoe stands off the foot in it, how high it reaches, and its places along the foot and round it. */
 const SHOE_ROOM = 0.006, SHOE_TOP = 0.088, SHOE_RINGS = 15, SHOE_SIDES = 18;
+/** The heel of a shoe is round over so many metres only: behind the ankle its rim has to stay behind the leg, also when he leans back. */
+const HEEL_ROUND = 0.012;
+/** How far from the ankle a corner of the foot stays that moves into the shoe, as a share of what it was. */
+const INTO_SHOE = 0.45;
 /**
- * Leaves the foot in a closed shoe undrawn. The leather is stiff, and the instep moves partly with the shin: at each step it would come through. Who
- * wears the same sculpt with shoes shares the result, which lives as long as `geometry` and uses its buffers.
+ * Leaves the foot in a closed shoe undrawn. The leather is stiff, and the instep moves partly with the shin: at each step it would come through. Of the faces
+ * that go through the rim, the corners up to 4 mm above it move in towards the ankle, so that the leg comes only out of the opening on top. Who wears the same sculpt
+ * with shoes shares the result, which lives as long as `geometry` and uses its other buffers.
  */
 function withoutFeet(mesh: THREE.SkinnedMesh, toSculpt: THREE.Matrix4): THREE.BufferGeometry {
+  const cut = facesOf(mesh, toSculpt, (a, b, c) => Math.max(a, b, c) >= SHOE_TOP - 0.006);
+  const { bones, boneInverses } = mesh.skeleton;
+  // At rest all bones put a corner in the same place. The positions of a file are packed, and only this makes metres of them.
+  const seat = toSculpt.clone().multiply(bones[0]!.matrixWorld).multiply(boneInverses[0]!).multiply(mesh.bindMatrix);
+  const back = seat.clone().invert();
+  const ankles = bones.filter(({ name }) => /^foot[LR]$/.test(name)).map((bone) => new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toSculpt));
+  const packed = cut.attributes.position!;
+  const position = new THREE.Float32BufferAttribute(packed.count * 3, 3);
+  const drawn = new Set(cut.index!.array);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < packed.count; i++) {
+    p.fromBufferAttribute(packed, i).applyMatrix4(seat);
+    if (drawn.has(i) && p.y < SHOE_TOP + 0.004) {
+      const ankle = ankles.reduce((near, one) => (Math.abs(one.x - p.x) < Math.abs(near.x - p.x) ? one : near));
+      p.set(THREE.MathUtils.lerp(ankle.x, p.x, INTO_SHOE), p.y, THREE.MathUtils.lerp(ankle.z, p.z, INTO_SHOE));
+    }
+    p.applyMatrix4(back);
+    position.setXYZ(i, p.x, p.y, p.z);
+  }
+  cut.setAttribute('position', position);
+  return cut;
+}
+/** The faces of a part of a sculpt at rest for whose corners `wanted` holds, by their heights in its own metres. They use the buffers of that part. */
+function facesOf(mesh: THREE.SkinnedMesh, toSculpt: THREE.Matrix4, wanted: (a: number, b: number, c: number) => boolean): THREE.BufferGeometry {
   const geometry = mesh.geometry as THREE.BufferGeometry;
   const p = new THREE.Vector3();
-  const inside = Array.from({ length: geometry.attributes.position!.count }, (_, i) =>
-    mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toSculpt).y < SHOE_TOP - 0.006);
+  const high = Array.from({ length: geometry.attributes.position!.count }, (_, i) =>
+    mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toSculpt).y);
   const index = geometry.index!;
   const kept: number[] = [];
   for (let i = 0; i < index.count; i += 3) {
     const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (!(inside[a] && inside[b] && inside[c])) kept.push(a, b, c);
+    if (wanted(high[a]!, high[b]!, high[c]!)) kept.push(a, b, c);
   }
   const cut = new THREE.BufferGeometry().setIndex(kept);
   for (const [name, attribute] of Object.entries(geometry.attributes)) cut.setAttribute(name, attribute);
@@ -2366,89 +2399,136 @@ function withoutFeet(mesh: THREE.SkinnedMesh, toSculpt: THREE.Matrix4): THREE.Bu
   cut.boundingSphere = geometry.boundingSphere?.clone() ?? null;
   return cut;
 }
+/** How high the socks reach under trousers, in metres, and their colour. */
+const SOCK_TOP = 0.4, SOCK = 0x131316;
 /**
- * A closed shoe for each foot: a smooth skin round all that hangs on the bone of the foot, and round the stocking on it, with a level sole. The leg comes
- * out of its top. It moves with that bone alone, as leather does. The sculpt is at rest, in its own metres.
+ * Dark socks for a man in trousers: with closed shoes he has no bare foot or shin that could be seen between the shoe and the hem. They are the faces of his
+ * leg itself, in a cloth of their own, and leave the skin.
  */
-function closeShoes(overlay: THREE.Group, color: number, geometries: THREE.BufferGeometry[], materials: THREE.Material[], shod: Map<THREE.BufferGeometry, THREE.BufferGeometry>): void {
+function pullOnSocks(skin: THREE.SkinnedMesh, toSculpt: THREE.Matrix4, materials: THREE.Material[], shod: ShodShapes): void {
+  const leg = skin.geometry as THREE.BufferGeometry;
+  if (!shod.has(leg)) {
+    const inSock = (a: number, b: number, c: number): boolean => Math.min(a, b, c) < SOCK_TOP;
+    const sock = facesOf(skin, toSculpt, inSock);
+    const rest = facesOf(skin, toSculpt, (a, b, c) => !inSock(a, b, c));
+    shod.set(leg, rest);
+    shod.set(rest, sock);
+  }
+  const rest = shod.get(leg)!;
+  const wool = new THREE.MeshStandardMaterial({ name: 'sock', color: SOCK, roughness: 0.95 });
+  wool.defines = { ...wool.defines, TB_NO_POINT_LIGHTS: '' };
+  materials.push(wool);
+  const sock = new THREE.SkinnedMesh(shod.get(rest)!, wool);
+  sock.name = skin.name.replace(/_skin$/, '_stocking');
+  sock.castShadow = sock.receiveShadow = true;
+  sock.frustumCulled = skin.frustumCulled;
+  sock.position.copy(skin.position);
+  sock.quaternion.copy(skin.quaternion);
+  sock.scale.copy(skin.scale);
+  skin.parent!.add(sock);
+  sock.updateMatrixWorld(true);
+  sock.bind(skin.skeleton, skin.bindMatrix);
+  skin.geometry = rest;
+}
+/** The leather of the shoe on this foot: a smooth skin round all that hangs on its bone, and round the stocking on it, with a level sole. The sculpt is at rest. */
+function fitShoe(overlay: THREE.Group, foot: THREE.Object3D, toSculpt: THREE.Matrix4): THREE.BufferGeometry | null {
+  const p = new THREE.Vector3();
+  const points: THREE.Vector3[] = [];
+  overlay.traverse((mesh) => {
+    if (!(mesh instanceof THREE.SkinnedMesh) || !/_(?:skin|stocking)$/.test(mesh.name)) return;
+    const bone = mesh.skeleton.bones.findIndex(({ name }) => name === foot.name);
+    const { skinIndex, skinWeight, position } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    mesh.skeleton.update();
+    const corners = Array.from({ length: position!.count }, (_, i) => {
+      let share = 0;
+      for (let k = 0; k < 4; k++) if (skinIndex!.getComponent(i, k) === bone) share += skinWeight!.getComponent(i, k);
+      return share < 0.3 ? null : mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toSculpt).clone();
+    });
+    // The corners lie up to 4 cm apart, so the leather is measured along the edges between them as well.
+    const index = (mesh.geometry as THREE.BufferGeometry).index!;
+    for (let i = 0; i < index.count; i++) {
+      const [from, to] = [corners[index.getX(i)], corners[index.getX(i % 3 === 2 ? i - 2 : i + 1)]];
+      if (from && to) for (const t of [0, 0.25, 0.5, 0.75]) {
+        p.lerpVectors(from, to, t);
+        if (p.y < SHOE_TOP + 0.02) points.push(new THREE.Vector3(p.x, Math.min(p.y, SHOE_TOP), p.z));
+      }
+    }
+  });
+  if (points.length < 8) return null;
+  const box = new THREE.Box3().setFromPoints(points);
+  const [back, front] = [box.min.z - SHOE_ROOM * 1.5, box.max.z + SHOE_ROOM * 1.6];
+  // Round each place along the foot: how far the foot goes in every direction from its middle there.
+  const rings = Array.from({ length: SHOE_RINGS }, (_, i) => {
+    const u = (i + 1) / (SHOE_RINGS + 1);
+    const z = THREE.MathUtils.lerp(back, front, (u + 0.5 - 0.5 * Math.cos(u * Math.PI)) / 2);
+    const near = points.filter((q) => Math.abs(q.z - z) < 0.026);
+    const here = new THREE.Box3().setFromPoints(near.length ? near : points);
+    const [x, y] = [(here.min.x + here.max.x) / 2, here.max.y / 2];
+    return { x, y, z, r: Array.from({ length: SHOE_SIDES }, (_, j) => {
+      const a = (j / SHOE_SIDES) * Math.PI * 2;
+      return near.reduce((far, q) => Math.max(far, (q.x - x) * Math.cos(a) + (q.y - y) * Math.sin(a)), 0.012) + SHOE_ROOM;
+    }) };
+  });
+  // The leather runs evenly from place to place, and closes round the heel and the toes.
+  const round = rings.map((ring, i) => ring.r.map((r, j) => {
+    const [a, b] = [rings[Math.max(0, i - 1)]!, rings[Math.min(SHOE_RINGS - 1, i + 1)]!];
+    const end = Math.min(1, (ring.z - back) / HEEL_ROUND, (front - ring.z) / 0.03);
+    return Math.max(r * 0.97, (a.r[j]! + 2 * r + b.r[j]!) / 4) * Math.sqrt(end * (2 - end));
+  }));
+  const position: number[] = [];
+  const index: number[] = [];
+  rings.forEach(({ x, y, z }, i) => round[i]!.forEach((r, j) => {
+    const a = (j / SHOE_SIDES) * Math.PI * 2;
+    position.push(x + Math.cos(a) * r, THREE.MathUtils.clamp(y + Math.sin(a) * r, -SHOE_THICK, SHOE_TOP), z);
+  }));
+  const [first, last] = [rings[0]!, rings[SHOE_RINGS - 1]!];
+  position.push(first.x, first.y, back, last.x, last.y * 0.7, front);
+  const [heel, toe] = [SHOE_RINGS * SHOE_SIDES, SHOE_RINGS * SHOE_SIDES + 1];
+  for (let j = 0; j < SHOE_SIDES; j++) {
+    const n = (j + 1) % SHOE_SIDES;
+    index.push(heel, n, j, toe, heel - SHOE_SIDES + j, heel - SHOE_SIDES + n);
+    for (let i = 0; i < SHOE_RINGS - 1; i++) {
+      const a = i * SHOE_SIDES;
+      index.push(a + j, a + n, a + SHOE_SIDES + j, a + n, a + SHOE_SIDES + n, a + SHOE_SIDES + j);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+/**
+ * A closed shoe for each foot. The leg comes out of its top. It moves with the bone of the foot alone, as leather does. The sculpt is at rest, in its own
+ * metres. `shod` keeps the shoes and the legs without feet for all who wear shoes on this sculpt.
+ */
+function closeShoes(overlay: THREE.Group, color: number, materials: THREE.Material[], shod: ShodShapes): void {
   const leather = new THREE.MeshStandardMaterial({ name: 'shoe leather', color, roughness: 0.74 });
   leather.defines = { ...leather.defines, TB_NO_POINT_LIGHTS: '' };
   materials.push(leather);
   overlay.updateMatrixWorld(true);
   const toSculpt = overlay.matrixWorld.clone().invert();
-  const p = new THREE.Vector3();
-  for (const side of ['L', 'R'] as const) {
-    const foot = overlay.getObjectByName(`foot${side}`);
-    if (!foot) continue;
-    const points: THREE.Vector3[] = [];
-    overlay.traverse((mesh) => {
-      if (!(mesh instanceof THREE.SkinnedMesh) || !/_(?:skin|stocking)$/.test(mesh.name)) return;
-      const bone = mesh.skeleton.bones.findIndex(({ name }) => name === foot.name);
-      const { skinIndex, skinWeight, position } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
-      mesh.skeleton.update();
-      for (let i = 0; i < position!.count; i++) {
-        let share = 0;
-        for (let k = 0; k < 4; k++) if (skinIndex!.getComponent(i, k) === bone) share += skinWeight!.getComponent(i, k);
-        if (share < 0.3) continue;
-        mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(toSculpt);
-        if (p.y < SHOE_TOP + 0.02) points.push(new THREE.Vector3(p.x, Math.min(p.y, SHOE_TOP), p.z));
-      }
-    });
-    if (points.length < 8) continue;
-    const box = new THREE.Box3().setFromPoints(points);
-    const [back, front] = [box.min.z - SHOE_ROOM, box.max.z + SHOE_ROOM * 1.6];
-    // Round each place along the foot: how far the foot goes in every direction from its middle there.
-    const rings = Array.from({ length: SHOE_RINGS }, (_, i) => {
-      const u = (i + 1) / (SHOE_RINGS + 1);
-      const z = THREE.MathUtils.lerp(back, front, (u + 0.5 - 0.5 * Math.cos(u * Math.PI)) / 2);
-      const near = points.filter((q) => Math.abs(q.z - z) < 0.026);
-      const here = new THREE.Box3().setFromPoints(near.length ? near : points);
-      const [x, y] = [(here.min.x + here.max.x) / 2, here.max.y / 2];
-      return { x, y, z, r: Array.from({ length: SHOE_SIDES }, (_, j) => {
-        const a = (j / SHOE_SIDES) * Math.PI * 2;
-        return near.reduce((far, q) => Math.max(far, (q.x - x) * Math.cos(a) + (q.y - y) * Math.sin(a)), 0.012) + SHOE_ROOM;
-      }) };
-    });
-    // The leather runs evenly from place to place, and closes round the heel and the toes.
-    const round = rings.map((ring, i) => ring.r.map((r, j) => {
-      const [a, b] = [rings[Math.max(0, i - 1)]!, rings[Math.min(SHOE_RINGS - 1, i + 1)]!];
-      const end = Math.min(1, Math.min(ring.z - back, front - ring.z) / 0.03);
-      return Math.max(r * 0.97, (a.r[j]! + 2 * r + b.r[j]!) / 4) * Math.sqrt(end * (2 - end));
-    }));
-    const position: number[] = [];
-    const index: number[] = [];
-    rings.forEach(({ x, y, z }, i) => round[i]!.forEach((r, j) => {
-      const a = (j / SHOE_SIDES) * Math.PI * 2;
-      position.push(x + Math.cos(a) * r, THREE.MathUtils.clamp(y + Math.sin(a) * r, -SHOE_THICK, SHOE_TOP), z);
-    }));
-    const [first, last] = [rings[0]!, rings[SHOE_RINGS - 1]!];
-    position.push(first.x, first.y, back, last.x, last.y * 0.7, front);
-    const [heel, toe] = [SHOE_RINGS * SHOE_SIDES, SHOE_RINGS * SHOE_SIDES + 1];
-    for (let j = 0; j < SHOE_SIDES; j++) {
-      const n = (j + 1) % SHOE_SIDES;
-      index.push(heel, n, j, toe, heel - SHOE_SIDES + j, heel - SHOE_SIDES + n);
-      for (let i = 0; i < SHOE_RINGS - 1; i++) {
-        const a = i * SHOE_SIDES;
-        index.push(a + j, a + n, a + SHOE_SIDES + j, a + n, a + SHOE_SIDES + n, a + SHOE_SIDES + j);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    geometry.setIndex(index);
-    geometry.computeVertexNormals();
+  for (const name of ['footL', 'footR']) {
+    const foot = overlay.getObjectByName(name);
+    const geometry = foot && (shod.get(name) ?? fitShoe(overlay, foot, toSculpt));
+    if (!geometry) continue;
+    shod.set(name, geometry);
     const mesh = new THREE.Mesh(geometry, leather);
     mesh.name = 'shoe';
     mesh.castShadow = mesh.receiveShadow = true;
     foot.matrixWorld.clone().invert().multiply(overlay.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
     foot.add(mesh);
-    geometries.push(geometry);
   }
+  const trousers = overlay.getObjectsByProperty('isSkinnedMesh', true).some((mesh) => mesh.name.endsWith('_trousers'));
+  const skins: THREE.SkinnedMesh[] = [];
   overlay.traverse((mesh) => {
     if (!(mesh instanceof THREE.SkinnedMesh) || !/_(?:skin|stocking)$/.test(mesh.name)) return;
     const whole = mesh.geometry as THREE.BufferGeometry;
     if (!shod.has(whole)) shod.set(whole, withoutFeet(mesh, toSculpt));
     mesh.geometry = shod.get(whole)!;
+    if (mesh.name.endsWith('_skin') && trousers) skins.push(mesh);
   });
+  for (const skin of skins) pullOnSocks(skin, toSculpt, materials, shod);
 }
 
 /** Length of a stride at 1 m/s: it goes with the length of the leg from the hip to the ankle. See `createHumanGait`. */
@@ -2567,9 +2647,10 @@ const ROBE_SIDES = 8, ROBE_ROOM = 0.017;
 const KNEE = 0.094, ANKLE = 0.052, SHOE = 0.008, ROBE_SWAY = 0.05;
 /**
  * How far a robe reaches before him at the least, in metres. As parts of the way that a place is pushed out: how far the robe comes in at the sides, how far
- * the cloth beside that place goes out, and how far the cloth at his sides goes forward or back.
+ * the cloth beside that place goes out, and how far the cloth at his sides goes forward or back. In metres again: how far the cloth at his sides may stay
+ * behind the cloth next to it, which is a fifth of a metre away and draws it along.
  */
-const ROBE_DEEP = 0.41, ROBE_GIVE = 0.15, ROBE_DRAWS = 0.6, ROBE_SIDE = 0.45;
+const ROBE_DEEP = 0.41, ROBE_GIVE = 0.15, ROBE_DRAWS = 0.6, ROBE_SIDE = 0.45, ROBE_PULL = 0.06;
 interface RobeCut {
   readonly knees: number;
   readonly hem: number;
@@ -2749,6 +2830,11 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
         holds[ring + k]!.position.set(way.x * Math.min(0, push[ring + k]!), ring ? level[k]! : (level[k]! + sunk) / 2, way.z * push[ring + k]! + drawn * way.x * way.x + sway);
       }
     }
+    for (const ring of [0, ROBE_SIDES]) for (const k of [ROBE_SIDES / 4, (ROBE_SIDES * 3) / 4]) {
+      const [one, side, other] = [-1, 0, 1].map((by) => holds[ring + k + by]!.position) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      const [least, most] = [Math.max(one.z, other.z) - ROBE_PULL, Math.min(one.z, other.z) + ROBE_PULL];
+      side.z = least > most ? (least + most) / 2 : THREE.MathUtils.clamp(side.z, least, most);
+    }
   };
 }
 
@@ -2772,7 +2858,7 @@ interface AttachedHero {
   seen: boolean;
   speed: number;
 }
-interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly stridesBy: number; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material>; /** For who wears shoes: a shape with feet, and the same without them. */ readonly shod: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** The same with the hands closed. */ readonly closed: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** For who walks on stairs. */ robe?: RobeCut }
+interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly stridesBy: number; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material>; readonly shod: ShodShapes; /** The same with the hands closed. */ readonly closed: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** For who walks on stairs. */ robe?: RobeCut }
 
 const HERO_X = new THREE.Vector3(1, 0, 0);
 const HERO_Z = new THREE.Vector3(0, 0, 1);
@@ -2864,12 +2950,13 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     onSwap?.(target.root, null);
   };
 
-  /** Dyes the plain cloth or the mantle of one person. */
-  const dye = (overlay: THREE.Group, part: 'cloth' | 'mantle', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
+  /** Dyes one garment of one person. The cloth of our time is baked undyed and has its colour as a factor, whose place the dye takes. */
+  const dye = (overlay: THREE.Group, part: 'cloth' | 'trousers' | 'mantle' | 'scarf', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
     const mesh = overlay.getObjectByName(`${overlay.name.slice('sculpted-human-hero_'.length, -'_sculpt'.length)}_${part}`)
       ?? overlay.getObjectsByProperty('isSkinnedMesh', true).find((o) => o.name.endsWith(`_${part}`));
     if (!(mesh instanceof THREE.SkinnedMesh)) return;
-    const material = (mesh.material as THREE.Material).clone();
+    const material = (mesh.material as THREE.MeshStandardMaterial).clone();
+    material.color.setScalar(1);
     // `clone` of a standard material forgets the defines.
     material.defines = { ...material.defines, TB_NO_POINT_LIGHTS: '' };
     material.vertexColors = true;
@@ -2887,10 +2974,9 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     overlay.name = `sculpted-human-${target.asset}`;
     const materials: THREE.Material[] = [];
     const geometries: THREE.BufferGeometry[] = [];
-    if (target.cloth !== undefined) dye(overlay, 'cloth', target.cloth, materials, geometries);
-    if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
+    for (const [part, tint] of [['cloth', target.cloth], ['trousers', target.cloth], ['mantle', target.mantle], ['scarf', target.scarf]] as const) if (tint !== undefined) dye(overlay, part, tint, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
-    if (target.shoes !== undefined) closeShoes(overlay, target.shoes, geometries, materials, template.shod);
+    if (target.shoes !== undefined) closeShoes(overlay, target.shoes, materials, template.shod);
     if (target.holdsFourKinds) overlay.traverse((mesh) => {
       if (!(mesh instanceof THREE.SkinnedMesh) || !mesh.name.endsWith('_skin')) return;
       const open = mesh.geometry as THREE.BufferGeometry;

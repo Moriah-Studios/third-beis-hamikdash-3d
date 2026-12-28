@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * Mikdash Organic Forge, phase 2: five rigged people in the clothes of the Mikdash, modelled from nothing but the code in this file.
+ * Mikdash Organic Forge, phases 2 and 4: seven rigged people, modelled from nothing but the code in this file.
  *
  *   assets-src/models/hero_kohen_lavan_sculpt.glb    Kohen: Kesones to the ankles, Avnet of four kinds, Migba'as, barefoot (Shemos 28:40-42)
  *   assets-src/models/hero_kohen_gadol_sculpt.glb    Kohen Gadol: Me'il, Efod, Choshen, Mitznefes and Tzitz over the Kesones (Shemos 28:4-38)
  *   assets-src/models/hero_levi_sculpt.glb           Levi: bordered tunic, mantle with tzitzis, wound head cloth, barefoot
  *   assets-src/models/hero_pilgrim_man_sculpt.glb    Oleh regel: undyed tunic and mantle, which the viewer may tint, barefoot (Berachos 9:5)
  *   assets-src/models/hero_pilgrim_woman_sculpt.glb  Woman: loose gown to the ground without a belt, head cloth over hair and neck, dark cloth stockings
+ *   assets-src/models/hero_shlishi_man_sculpt.glb    Man of our time on Yom Tov: dark suit, white shirt, kippah, tzitzis at his sides, barefoot
+ *   assets-src/models/hero_shlishi_woman_sculpt.glb  Woman of our time: loose dress to the ground without a belt, tichel over all of her hair, dark cloth stockings
  *
  * How a master is made:
  *   1. Every part (face, hand, sleeve, skirt, stone of the Choshen) is a surface: a function of two numbers between 0 and 1. The function
@@ -19,10 +21,10 @@
  *   6. Node packs the textures and writes the master as GPL-3.0-or-later.
  *
  * Usage:
- *   node scripts/baku/author-hero-humans.mjs [--only=kohen_lavan,kohen_gadol,levi,pilgrim_man,pilgrim_woman] [--jobs=2] [--draft] [--keep=<dir>]
+ *   node scripts/baku/author-hero-humans.mjs [--only=kohen_lavan,kohen_gadol,levi,pilgrim_man,pilgrim_woman,shlishi_man,shlishi_woman] [--jobs=2] [--draft] [--keep=<dir>]
  *
  * `--draft` uses small textures and leaves the masters of the repository alone. `--keep` copies the masters to a folder. Then compile:
- *   node scripts/compile-hero-assets.mjs --only=hero_kohen_lavan_sculpt,hero_kohen_gadol_sculpt,hero_levi_sculpt,hero_pilgrim_man_sculpt,hero_pilgrim_woman_sculpt
+ *   node scripts/compile-hero-assets.mjs --only=hero_kohen_lavan_sculpt,hero_kohen_gadol_sculpt,hero_levi_sculpt,hero_pilgrim_man_sculpt,hero_pilgrim_woman_sculpt,hero_shlishi_man_sculpt,hero_shlishi_woman_sculpt
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -166,7 +168,7 @@ const about = (axis, x, y, turn, b) => {
 const steps = (n) => Array.from({ length: n + 1 }, (_, i) => i / n);
 
 // ---------------------------------------------------------------------------
-// The body. One set of joints for all five, for a man of 1.75 m; `figure()` scales the finished person.
+// The body. One set of joints for all of them, for a man of 1.75 m; `figure()` scales the finished person.
 // ---------------------------------------------------------------------------
 
 const EYE = [0, 1.632, 0.008];
@@ -257,7 +259,9 @@ function head(spec) {
     const x = abs(p[0]);
     const beard = B ? ramp(flesh(p) - whiskers(p) + 0.0035 * (noise(p[0] * 260, y * 120, 4) - 0.5), -0.0012, 0.0032) : 0;
     const back = ramp(-p[2], -0.012, 0.006) * ramp(y + 0.012 * (noise(p[0] * 330, y * 60, p[2] * 330) - 0.5), -0.084, -0.05);
-    const scalp = F.covered ? 0 : max(back, ramp(y + 0.006 * (noise(p[0] * 300, 2, 6) - 0.5), 0.066, 0.074)) * (1 - beard);
+    // `temples`: nothing covers the hair in front, so it goes round the forehead and comes down before the ears.
+    const line = F.temples ? mix(0.0705 - 0.004 * bump(x, 0.02), -0.03, ramp(-p[2], -0.05, -0.006)) + 0.007 * (noise(p[0] * 420, p[2] * 420, 6) - 0.5) : 0.07 - 0.006 * (noise(p[0] * 300, 2, 6) - 0.5);
+    const scalp = F.covered ? 0 : max(back, ramp(y, line - 0.004, line + 0.004)) * (1 - beard);
     let open = 0, ex = 0, ey = 0, lash = 0, tuft = 0.5, lip = 0;
     if (p[2] > 0.04 && abs(y - EY) < 0.022 && abs(x - EX) < 0.024) {
       ex = x - EX; ey = y - EY - 0.0009 * (ex / 0.0145);
@@ -586,7 +590,7 @@ function foot(spec, face) {
   }, {
     name: 'shin', material, zoom: 0.6, twin: true, cols: 10, rows: steps(4), bones, paint,
     at: (s, t, fine, o) => {
-      const y = mix(0.058, 0.36, t);
+      const y = mix(0.058, spec.shin ?? 0.36, t);
       const start = [0, y, -0.02];
       const d = [cos(-s * TAU), 0, sin(-s * TAU)];
       const r = leave(leg, start, d, 0.075) + (fine ? 0.0004 * (noise(d[0] * 40, y * 400, d[2] * 40) - 0.5) : 0) - 0.0012 * (1 - ramp(t, 0, 0.2));
@@ -852,12 +856,15 @@ const avnet = (c, along, across) => {
 };
 const plainSash = (dark, light) => (c, along, across) => { const m = abs(across - 0.5) * 2; const tone = m > 0.8 || (m < 0.3 && m > 0.12) ? light : dark; for (let i = 0; i < 3; i++) c[i] = tone[i]; c[3] = 0.85; };
 
-/** A wound cloth or cap on the head. `rim` gives its lower edge in front, at the side and behind, above the eyes. */
-function wrap({ name = 'hat', material = 'cloth', rim, top, half = [0.0865, 0.1, 0.103], swell = 0.12, crown = null, bands, slope = 0.5, thick = 0.005, tone = LINEN, stripe = null, cols = 26, rows = 10, zoom = 1.25, seed = 5, tilt = 0, nape = 0.06, temple = 0, bun = 0 }) {
+/**
+ * A wound cloth or cap on the head. `rim` gives its lower edge in front, at the side and behind, above the eyes. Below, it turns in by the share `inward` of
+ * its radius: with 0.5 it ends inside the head and the neck all round, so that nobody looks up into it.
+ */
+function wrap({ name = 'hat', material = 'cloth', rim, top, half = [0.0865, 0.1, 0.103], swell = 0.12, crown = null, bands, slope = 0.5, thick = 0.005, tone = LINEN, stripe = null, cols = 26, rows = 10, zoom = 1.25, seed = 5, tilt = 0, nape = 0.06, temple = 0, bun = 0, inward = 0.15 }) {
   const wide = curve(crown ?? [[0, 1], [0.22, 1 + swell * 0.8], [0.5, 1 + swell], [0.72, 0.9], [0.88, 0.56], [1, 0]]);
   const tall = curve([[0, 0], [0.22, 0.3], [0.5, 0.66], [0.72, 0.88], [0.88, 0.98], [1, 1]]);
   return {
-    name, material, zoom, cols: steps(cols), rows: [0, 0.055, ...steps(rows - 1).map((r) => 0.055 + 0.945 * r).slice(1)], fold: 0.055,
+    name, material, zoom, cols: steps(cols), rows: [0, ...(inward > 0.2 ? [0.044] : []), 0.055, ...steps(rows - 1).map((r) => 0.055 + 0.945 * r).slice(1)], fold: 0.055,
     at: (s, t, fine, o) => {
       const turn = (s - 0.5) * TAU;
       const [sn, cs] = [sin(turn), cos(turn)];
@@ -871,7 +878,7 @@ function wrap({ name = 'hat', material = 'cloth', rim, top, half = [0.0865, 0.1,
       h *= ramp(-u, -1, -0.8);
       if (!fine) h *= 0.8;
       else h += 0.0011 * (noise(sn * 7 + n * 3, cs * 7, f * 3.2 + n) - 0.5) * 2 + 0.0007 * sin(f * 17 + 9 * noise(sn * 3, cs * 3, n * 2.7)) * roll * noise(sn * 5, cs * 5, n + 9) + 0.0003 * weave(turn * 0.09, u * 0.2);
-      const k = wide(u) * (1 - 0.15 * ramp(inner, 0, 0.6)) * (1 - (cs < 0 ? nape * cs * cs * (1 - ramp(u, 0, 0.32)) : 0)) * (1 - temple * sn * sn * (1 - ramp(u, 0, 0.26)));
+      const k = wide(u) * (1 - inward * ramp(inner, 0, 0.6)) * (1 - (cs < 0 ? nape * cs * cs * (1 - ramp(u, 0, 0.32)) : 0)) * (1 - temple * sn * sn * (1 - ramp(u, 0, 0.26)));
       o[0] = sn * (half[0] * k + h) + tilt * u;
       o[2] = EYE[2] - 0.014 + cs * ((cs > 0 ? half[1] : half[2]) * k + h);
       o[1] = EYE[1] + low + (top - low) * tall(u) + inner * 0.006 + h * 0.4 * u;
@@ -938,22 +945,22 @@ function mantle({ tone = WOOL, material = 'mantle', back = 0.43, front = 0.56, e
   ];
 }
 /** The inner side of a thin sheet. It uses the texture of its outer side. */
-const lining = (outer, thick) => ({ ...outer, name: `${outer.name}Inside`, share: outer.name, inside: thick });
+const lining = (outer, thick, shut = false) => ({ ...outer, name: `${outer.name}Inside`, share: outer.name, inside: thick, shut });
 
-/** One tassel of tzitzis: five knots, then eight threads of white and techeiles. */
-function tzitzis(places) {
+/** One tassel of tzitzis: five knots, then eight threads of white and techeiles, or all of white. */
+function tzitzis(places, { material = 'trim', techeiles = true, wide = 1.25, bones = (o, w) => drape(o, w, { sleeves: 0, legs: 0.76 }) } = {}) {
   return {
-    name: 'tzitzis', material: 'trim', zoom: 1.3, cols: steps(5), rows: [0, 0.3, 0.58, 0.64, 1], copies: places,
+    name: 'tzitzis', material, zoom: 1.3, cols: steps(5), rows: [0, 0.3, 0.58, 0.64, 1], copies: places,
     at: (s, t, fine, o) => {
       const a = s * TAU, y = -(1 - t) * 0.27;
       const knots = ramp(t, 0.58, 0.62);
-      const r = 1.25 * mix(0.0062 * (0.65 + 0.35 * ramp(-t, -0.55, -0.1)), 0.0032 + 0.0014 * abs(sin((t - 0.6) * 39)), knots) * (t > 0.985 ? 0.5 : 1);
+      const r = wide * mix(0.0062 * (0.65 + 0.35 * ramp(-t, -0.55, -0.1)), 0.0032 + 0.0014 * abs(sin((t - 0.6) * 39)), knots) * (t > 0.985 ? 0.5 : 1);
       const thread = fine ? abs(sin(a * 4 + t * mix(3, 60, knots))) : 0.6;
       o[0] = cos(-a) * r * (0.7 + 0.3 * thread) + 0.002 * sin(t * 5); o[1] = y; o[2] = sin(-a) * r * (0.7 + 0.3 * thread);
       o[3] = floor((((a * 4 + t * mix(3, 60, knots)) / PI) % 8 + 8) % 8); o[4] = thread;
     },
-    paint: (o, s, t, c) => { const tone = o[3] === 2 ? TECHEILES : SHESH; for (let i = 0; i < 3; i++) c[i] = tone[i] * mix(0.5, 1, o[4]); c[3] = 0.88; c[4] = 0; },
-    bones: (o, w) => drape(o, w, { sleeves: 0, legs: 0.76 }),
+    paint: (o, s, t, c) => { const tone = techeiles && o[3] === 2 ? TECHEILES : SHESH; for (let i = 0; i < 3; i++) c[i] = tone[i] * mix(0.5, 1, o[4]); c[3] = 0.88; c[4] = 0; },
+    bones,
   };
 }
 
@@ -1374,9 +1381,8 @@ function shawl({ tone, stripe, material = 'mantle', seed = 6 }) {
   }];
 }
 /** The end of the head cloth, which falls from the nape over the back. */
-function tail({ x, from, to, wide, tone, stripe, material, seed }) {
-  const form = loft(OUTER);
-  const lie = curve(steps(12).map((t) => { const y = mix(to, from[1], t); const o = form.at(PI, form.level(min(1.46, y)), []); return [y, mix(o[2] - 0.045, from[2], ramp(y, from[1] - 0.09, from[1]))]; }));
+function tail({ x, from, to, wide, tone, stripe, material, seed, form = loft(OUTER), off = 0.045, shut = false }) {
+  const lie = curve(steps(12).map((t) => { const y = mix(to, from[1], t); const o = form.at(PI, form.level(min(1.46, y)), []); return [y, mix(o[2] - off, from[2], ramp(y, from[1] - 0.09, from[1]))]; }));
   const outer = {
     name: `tail${seed}`, material, zoom: 1.1, cols: [0, 0.25, 0.5, 0.75, 1], rows: steps(8),
     at: (s, t, fine, o) => {
@@ -1385,17 +1391,280 @@ function tail({ x, from, to, wide, tone, stripe, material, seed }) {
       // Seen from behind, the left edge comes first, so the cloth faces away from the back.
       o[0] = mix(x, from[0], ramp(y, to, from[1])) - (u * w) / 2;
       o[1] = y;
-      o[2] = lie(y) - 0.007 * abs(sin(u * 2.6 + y * 5 + seed)) + (fine ? 0.0012 * (noise(u * 6, y * 40, seed) - 0.5) + 0.0004 * weave(o[0], y) : 0);
+      o[2] = lie(y) - (shut ? 0.005 * sin(u * 1.3 + y * 5 + seed) ** 2 : 0.007 * abs(sin(u * 2.6 + y * 5 + seed))) + (fine ? 0.0012 * (noise(u * 6, y * 40, seed) - 0.5) + 0.0004 * weave(o[0], y) : 0);
       o[4] = t;
     },
     paint: (o, s, t, c) => { cloth(c, tone, o, 0); const d = t * (from[1] - to); if ((d > 0.02 && d < 0.034) || (d > 0.042 && d < 0.047) || (d > 0.055 && d < 0.069)) tint(c, stripe, 0.85); if (d < 0.012) { const g = 0.6 + 0.6 * noise(s * 170, d * 50, 1); for (let i = 0; i < 3; i++) c[i] *= g; } },
     bones: (o, w) => { const up = ramp(o[1], 1.44, 1.56); w.head = up; w.chest = 1 - up; },
   };
-  return [outer, lining(outer, 0.003)];
+  return [outer, lining(outer, 0.003, shut)];
 }
 
 // ---------------------------------------------------------------------------
-// The five people
+// The dress of our time, for the third House
+// ---------------------------------------------------------------------------
+
+/** Undyed cloth. Its own colour is a factor of the material (`tones` of a figure), and a dye of the viewer takes the place of that factor. */
+const UNDYED = hex(0xeeeeee), SHIRT = hex(0xf1efe9), VELVET = [0.0085, 0.0085, 0.0105];
+/** No mantle lies on these shoulders, so the garment itself goes on to where the sleeve begins, and the sleeve comes out from under it. */
+const SHOULDERS = [[1.44, 1.414, 1.44, 0.166, 0.102, 0.114, -0.016], [1.402, 1.376, 1.394, 0.191, 0.113, 0.122, -0.013], [1.342, 1.326, 1.336, 0.203, 0.127, 0.129, -0.01]];
+const SUIT = [...wider(NECK.slice(0, 3), 0.007), ...SHOULDERS, [1.25, 1.246, 1.25, 0.202, 0.137, 0.13, -0.008], [1.1, 1.1, 1.1, 0.19, 0.133, 0.121, -0.004], [1, 1, 1, 0.191, 0.134, 0.126, -0.002], [0.9, 0.9, 0.9, 0.2, 0.146, 0.142, 0], [0.8, 0.8, 0.8, 0.213, 0.156, 0.154, 0.002]];
+/** The bones of a jacket. It lies close to the hips, so its hem goes with the thighs by most of their way. */
+const suitBones = (o, w) => {
+  drape(o, w, { sleeves: 0.55, legs: 0 });
+  const share = 0.74 * ramp(-o[1], -1.01, -0.8), left = ramp(o[0], -0.11, 0.11);
+  for (const n in w) w[n] *= 1 - share;
+  w.thighL = share * left; w.thighR = share * (1 - left);
+};
+/** Worsted wool: fine lines that run across the thread. */
+const twill = (a, b) => 0.5 * sin((a * 1.7 + b) * 2100) + 0.6 * (noise(a * 700, b * 700, 3) - 0.5);
+
+/**
+ * A jacket with two buttons, open above them, with lapels, a collar and flaps on its pockets, and the front of the white shirt under it. The left
+ * side lies over the right one.
+ */
+function suit({ tone, seed }) {
+  const form = loft(SUIT, 0.785);
+  const BUTTONS = [1.085, 0.985], OPEN = 0.0635, NOTCH = 1.436, BREAK = 1.112;
+  /** How far the front edge is from the middle, at each height. */
+  const open = curve([[0.76, 0.022], [0.97, -0.011], [1.09, -0.011], [BREAK, 0.0005], [1.22, 0.0235], [1.33, 0.0455], [NOTCH, OPEN], [1.5, OPEN + 0.001]]);
+  const turnOf = (x, v) => { const w = form.at(PI / 2, v, [])[0]; return Math.sign(x) * Math.asin(min(1, abs(x) / w) ** (1 / 0.9)); };
+  const own = [];
+  /** A place on the front, by its distance from the middle and its height. */
+  const spot = (x, y) => { let v = form.level(y), turn = 0; for (let i = 0; i < 9; i++) { turn = turnOf(x, v); v = clip(v + (form.at(turn, v, own)[1] - y) / form.long); } return [turn, v]; };
+  const flap = (o) => { const x = abs(o[0]); return o[2] > 0 ? min(min(x - 0.086, 0.165 - x), min(o[1] - 0.925, 0.968 - o[1])) : -1; };
+  const shape = (turn, v, fine, o) => {
+    form.at(turn, v, o);
+    const y = o[1];
+    // Soft folds between the button and the hips, and at the small of the back. A tailored back lies smooth.
+    let f = 0.55 * crease(o[0], y, o[2], 0.8) * ramp(-y, -1.47, -1.4) + 0.0035 * hang(turn, y, { n: 7, top: 1.02, deep: 1, seed, long: 0.5 }) * ramp(-y, -1.0, -0.86);
+    if (fine) {
+      f += 0.00012 * twill(turn * 0.19, y);
+      const e = flap(o);
+      if (y < 0.99 && e > -0.004) f += 0.0016 * ramp(e, -0.0004, 0.0012) - 0.0007 * bump(e, 0.0012);
+      // The seams of the back and of the sides, and the vent behind.
+      const back = abs(abs(turn) - PI) * 0.18;
+      f -= 0.0008 * bump(back, 0.0016) + 0.0007 * bump(abs(abs(turn) - 1.95) * 0.19, 0.0014) * ramp(-y, -1.3, -1.2);
+      if (y < 0.98) f += 0.0014 * ramp(turn > 0 ? turn - PI : turn + PI, -0.002, 0.004) * (back < 0.05 ? 1 : 0) * ramp(-back, -0.05, -0.02);
+    }
+    o[8] = f;
+    form.off(turn, v, f - 0.009 * (1 - ramp(v, 0, 0.014)), o);
+  };
+  const seen = (o) => o[8] * 0.5 - 0.0002;
+  const wool = (c, o, along) => { const g = (0.97 + 0.06 * cloud(o[0] * 9, o[1] * 6, o[2] * 9)) * (1 + 0.07 * twill(along, o[1])) * (1 + min(0, seen(o)) * 14); for (let i = 0; i < 3; i++) c[i] = tone[i] * g; c[3] = 0.8; c[4] = 0; };
+  const bones = suitBones;
+  const lap = 0.04;
+  const body = {
+    name: 'jacket', material: 'cloth', zoom: 0.85, cols: [0, 0.012, 0.03, ...steps(36).slice(1, -1).map((x) => 0.03 + 0.94 * x), 0.97, 0.988, 1], rows: [0, lap, ...steps(18).slice(1).map((r) => lap + (1 - lap) * r)], fold: lap,
+    at: (s, t, fine, o) => {
+      const inner = clip(1 - t / lap), v = inner > 0 ? 1 - (inner * 0.05) / form.long : 1 - clip((t - lap) / (1 - lap));
+      const e = turnOf(open(form.at(0, v, own)[1]), v);
+      const turn = mix(e, TAU - e, s);
+      shape(turn > PI ? turn - TAU : turn, v, fine, o);
+      const edge = min(s, 1 - s);
+      const r = hypot(o[0], o[2]);
+      // The left side lies on the right one, and both edges are turned in.
+      const k = 1 + ((s < 0.5 ? 0.0035 : -0.0025) * ramp(-edge, -0.05, -0.02) - 0.004 * ramp(-edge, -0.012, 0) - 0.008 * ramp(inner, 0, 0.25)) / r;
+      o[0] *= k; o[2] *= k; o[5] = turn; o[7] = inner; o[6] = edge * TAU * 0.17;
+    },
+    paint: (o, s, t, c) => {
+      wool(c, o, o[5] * 0.19);
+      const e = o[1] < 0.99 ? flap(o) : -1;
+      let line = max(bump(e, 0.0016), 0.6 * bump(o[6] - 0.006, 0.0012));
+      if (o[1] < 1.36) line = max(line, bump(abs(abs(o[5]) - PI) * 0.18, 0.0018));
+      for (let i = 0; i < 3; i++) c[i] *= (1 - 0.55 * line) * (1 - 0.6 * ramp(o[7], 0, 0.4));
+    },
+    bones,
+  };
+  /** A place of the lapel or the collar, `out` above the jacket. */
+  const lie = (turn, v, out, o) => { shape(turn > PI ? turn - TAU : turn, v, false, o); form.off(turn, v, o[8] + out - 0.009 * (1 - ramp(v, 0, 0.014)), o); return o; };
+  const lapel = {
+    name: 'lapel', material: 'cloth', zoom: 1.05, twin: true, cols: [0, 0.07, 0.3, 0.55, 0.8, 0.94, 1], rows: steps(11), bones,
+    at: (s, t, fine, o) => {
+      const y = mix(BREAK, NOTCH, t);
+      // From the fold at the front edge outward to the edge with its peak below the notch.
+      const [x0, y0] = [open(y) - 0.0015, y], [x1, y1] = [open(y) + mix(0.004, 0.068, sin(min(1, t * 1.04) * PI * 0.5) ** 1.1), mix(BREAK, NOTCH - 0.045, t)];
+      const [turn, v] = spot(mix(x0, x1, s), mix(y0, y1, s));
+      const edge = min(s * 1.4, 1 - s, (1 - t) * 2.2);
+      lie(turn, v, 0.0005 + 0.0065 * ramp(edge, -0.03, 0.1) + (fine ? 0.00012 * twill(s * 0.07, y) - 0.0004 * bump(min(1 - s, 1 - t) - 0.07, 0.018) : 0), o);
+      o[5] = s * 0.07; o[6] = min(1 - s, (1 - t) * 3); o[8] = 0;
+    },
+    paint: (o, s, t, c) => { wool(c, o, o[5]); const k = 1 - 0.3 * bump(o[6] - 0.07, 0.02) - 0.35 * ramp(-s, -0.05, 0); for (let i = 0; i < 3; i++) c[i] *= k; },
+  };
+  // The collar is as broad as a hand is thick, and ends a little before the lapel: the notch.
+  const low = 0.056 / form.long;
+  const collar = {
+    name: 'collar', material: 'cloth', zoom: 1, cols: steps(26), rows: [0, 0.08, 0.3, 0.52, 0.72, 0.84, 0.92, 1], bones,
+    at: (s, t, fine, o) => {
+      const u = clip(t / 0.76), over = clip((t - 0.76) / 0.24);
+      const v = low * (1 - u);
+      const e = turnOf(mix(0.088, OPEN - 0.001, u), v);
+      const turn = mix(e, TAU - e, s);
+      const edge = min(min(s, 1 - s) * 9, t * 3);
+      lie(turn, v, 0.0005 + 0.0065 * ramp(edge, -0.05, 0.22) + (fine ? 0.00012 * twill(turn * 0.12, v) - 0.0004 * bump(edge - 0.28, 0.07) : 0), o);
+      // Over the top and down between the jacket and the collar of the shirt.
+      const r = hypot(o[0], o[2] + 0.018), k = 1 - (0.0105 * ramp(over, 0, 0.8)) / r;
+      o[0] *= k; o[2] = (o[2] + 0.018) * k - 0.018; o[1] += 0.0055 * sin(over * PI) - 0.014 * over * over;
+      o[5] = turn * 0.12; o[6] = edge; o[7] = over; o[8] = 0;
+    },
+    paint: (o, s, t, c) => { wool(c, o, o[5]); const k = (1 - 0.3 * bump(o[6] - 0.28, 0.08)) * (1 - 0.4 * o[7]); for (let i = 0; i < 3; i++) c[i] *= k; },
+  };
+  const shirt = {
+    name: 'shirtFront', material: 'shirt', zoom: 1.1, cols: [0, 0.14, 0.27, 0.38, 0.46, 0.54, 0.62, 0.73, 0.86, 1], rows: steps(12), bones,
+    at: (s, t, fine, o) => {
+      const v = mix(form.level(0.965), 0, t);
+      const y = form.at(0, v, own)[1];
+      // It ends a little beyond the opening of the jacket. Out at the shoulders it would come through when he lifts his arms.
+      const turn = (s * 2 - 1) * min(1.5, turnOf(0.1, v));
+      form.off(turn, v, -0.0105 + 0.5 * crease(turn * 0.12, y, 0.3, 0.8), o);
+      const x = o[0], button = ((1.412 - y) / 0.082 % 1 + 1.5) % 1 - 0.5;
+      const disc = hypot(x, button * 0.082);
+      if (fine) o[2] += 0.0007 * ramp(-abs(x), -0.017, -0.0155) - 0.0005 * bump(abs(x) - 0.0135, 0.0009) + 0.0011 * ramp(-disc, -0.0056, -0.0048) - 0.0006 * bump(disc - 0.0012, 0.0008) + 0.00015 * weave(x, y, 1.6);
+      o[5] = abs(x); o[6] = disc;
+    },
+    paint: (o, s, t, c) => { for (let i = 0; i < 3; i++) c[i] = SHIRT[i] * (0.97 + 0.05 * cloud(o[0] * 12, o[1] * 9, 2)) * (1 - 0.28 * bump(o[5] - 0.0163, 0.0014) - 0.1 * bump(o[5] - 0.0135, 0.0009)); if (o[6] < 0.0062) { const k = o[6] > 0.0053 ? 0.6 : o[6] < 0.0014 ? 0.62 : 0.93; for (let i = 0; i < 3; i++) c[i] = SHIRT[i] * k; } c[3] = o[6] < 0.0056 ? 0.38 : 0.82; c[4] = 0; },
+  };
+  const buttons = BUTTONS.map((y, i) => {
+    const at0 = []; body.at(0.03, lap + (1 - lap) * (1 - form.level(y)), false, at0);
+    return pebble({ name: `button${i}`, material: 'cloth', centre: [0.004, y, at0[2] + 0.0015], radii: [0.0098, 0.0098, 0.0036], cols: 8, rows: 4, zoom: 1.2, bones, paint: (o, s, t, c) => { const d = hypot(o[3], o[4]); const k = d > 0.75 ? 0.5 : hypot(abs(o[3]) - 0.2, abs(o[4]) - 0.2) < 0.1 ? 0.12 : 0.34; for (let j = 0; j < 3; j++) c[j] = tone[j] * k; c[3] = 0.42; c[4] = 0; } });
+  });
+  // Below the buttons the two sides part, and from the side one sees the inside of the far one.
+  const facing = { ...lining(body, 0.003), hole: (s, t) => (s > 0.13 && s < 0.87) || t > 0.42 };
+  return [body, facing, lapel, collar, ...buttons, shirt];
+}
+
+/** A band of cloth round the neck, that folds over at its top. `fall` lets it come down again outside, open in front with two points, as on a shirt. */
+function neckband({ name = 'neckband', material, tone, inside, top, low, wide, fall = null, z = -0.018, rough = 0.82 }) {
+  const gap = fall ? 0.05 : 0;
+  // Along the profile: up inside, over the top, and down outside.
+  const profile = (u, front) => {
+    const [ty, ly] = [top + (front > 0 ? -0.018 : 0.004) * front * front, low - (fall ? 0.026 * max(0, front) ** 6 : 0) + (front > 0 ? -0.02 : 0.004) * front * front];
+    if (u > 0.78) { const k = (u - 0.78) / 0.22; return [inside + 0.0015 * (1 - k), mix(ty, ty - 0.012, k)]; }
+    if (u > 0.6) { const k = (u - 0.6) / 0.18; return [mix(inside + 0.0062, inside + 0.0015, k), ty + 0.0022 * sin(k * PI)]; }
+    const k = u / 0.6;
+    return [mix(wide, inside + 0.0062, k ** 0.8), mix(ly, ty, k)];
+  };
+  return {
+    name, material, zoom: 1.3, cols: fall ? [0, 0.018, 0.06, ...steps(22).slice(1, -1).map((x) => 0.06 + 0.88 * x), 0.94, 0.982, 1] : steps(26), rows: [0, 0.07, 0.24, 0.42, 0.6, 0.69, 0.78, 1],
+    at: (s, t, fine, o) => {
+      const turn = fall ? mix(gap * (1 + 2.4 * (1 - clip(t / 0.6))), TAU - gap * (1 + 2.4 * (1 - clip(t / 0.6))), s) : s * TAU;
+      const front = cos(turn);
+      const [r, y] = profile(t, front);
+      const h = -0.0035 * (1 - ramp(t, 0, 0.07)) + (fine ? 0.0005 * bump(t - 0.09, 0.02) * -1 + 0.00015 * weave(turn * 0.07, y, 1.6) : 0) + (fall ? 0 : 0.0016 * (noise(sin(turn) * 3, front * 3, t * 4) - 0.5));
+      o[0] = sin(turn) * (r + h); o[1] = y; o[2] = z + front * (r + h + (front > 0 ? 0.002 : 0.003)); o[3] = t; o[4] = turn;
+    },
+    paint: (o, s, t, c) => { const k = (1 - 0.22 * bump(t - 0.09, 0.03)) * (1 - 0.45 * ramp(t, 0.78, 1)) * (0.98 + 0.04 * noise(o[4] * 9, t * 9, 4)); for (let i = 0; i < 3; i++) c[i] = tone[i] * k; c[3] = rough; c[4] = 0; },
+    bones: (o, w) => { const up = ramp(o[1], 1.47, 1.525) * 0.5; w.neck = up; w.chest = 1 - up; },
+  };
+}
+
+/** The cuff of the shirt, which comes a finger's breadth out of the sleeve. */
+function shirtCuff() {
+  const T = unit(sub(JOINT.forearm, JOINT.hand));
+  const x = unit([-T[0] * T[2], -T[1] * T[2], 1 - T[2] * T[2]]), y = cross(T, x);
+  return {
+    name: 'cuff', material: 'shirt', zoom: 1.1, twin: true, cols: steps(14), rows: [0, 0.2, 0.3, 0.62, 1], fold: 0.2,
+    at: (s, t, fine, o) => {
+      const inner = clip(1 - t / 0.2), e = mix(-0.0135, 0.034, clip((t - 0.2) / 0.8)) + inner * 0.02;
+      const a = s * TAU, front = cos(a);
+      const r = 0.0332 + 0.0078 * max(0, front) * (1 - ramp(e, 0.03, 0.12)) - 0.0035 * ramp(inner, 0, 0.3) - 0.0055 * ramp(e, 0.006, 0.03) + (fine ? 0.00015 * weave(a * 0.03, e, 1.6) - 0.0004 * bump(e + 0.008, 0.0009) : 0);
+      for (let k = 0; k < 3; k++) o[k] = JOINT.hand[k] + T[k] * e + (x[k] * front + y[k] * sin(a)) * r;
+      o[5] = e; o[7] = inner;
+    },
+    paint: (o, s, t, c) => { for (let i = 0; i < 3; i++) c[i] = SHIRT[i] * (1 - 0.14 * bump(o[5] + 0.008, 0.0011)) * (1 - 0.35 * o[7]); c[3] = 0.82; c[4] = 0; },
+    bones: (o, w) => { const palm = 0.22 * (1 - ramp(o[5], 0, 0.045)) + 0.05 * (1 - ramp(o[5], -0.013, 0)); w.handL = palm; w.forearmL = 1 - palm; },
+  };
+}
+
+/** The bones of trousers, and of what hangs beside them: each leg moves its own side. The hem lies on the foot or its shoe, so it goes all the way with it. */
+const legBones = (o, w) => {
+  const y = o[1], s = o[0] < 0 ? 'R' : 'L';
+  const thigh = ramp(-y, -0.985, -0.83), shin = ramp(-y, -0.56, -0.424), foot = ramp(-y, -0.21, -0.095);
+  w.pelvis = 1 - thigh; w[`thigh${s}`] = thigh * (1 - shin); w[`shin${s}`] = thigh * shin * (1 - foot); w[`foot${s}`] = thigh * shin * foot;
+};
+/** Tzitzis that come out from under a jacket: at its hem they move with it, and further down with the leg beside them. */
+const besideLeg = (o, w) => {
+  const jacket = {}, leg = {};
+  suitBones(o, jacket); legBones(o, leg);
+  const k = mix(0.45, 1, ramp(-o[1], -0.805, -0.745));
+  for (const n of new Set([...Object.keys(jacket), ...Object.keys(leg)])) w[n] = mix(jacket[n] ?? 0, leg[n] ?? 0, k);
+};
+/** The left leg of the trousers. Its top lies under the jacket, where the two legs meet. */
+function trousers({ tone, seed, hem = 0.052 }) {
+  const [X, Z, wide, front, back] = [
+    [[0.04, 0.0975], [0.49, 0.0955], [0.8, 0.095], [1.02, 0.09]], [[0.04, -0.008], [0.25, -0.012], [0.49, 0.003], [0.7, 0.004], [1.02, -0.002]],
+    [[0.04, 0.0725], [0.2, 0.0675], [0.49, 0.0735], [0.7, 0.0815], [0.86, 0.087], [1.02, 0.085]], [[0.04, 0.0965], [0.2, 0.0805], [0.49, 0.079], [0.7, 0.089], [0.86, 0.0985], [1.02, 0.104]],
+    [[0.04, 0.1195], [0.1, 0.1165], [0.2, 0.103], [0.36, 0.088], [0.49, 0.082], [0.7, 0.092], [0.86, 0.107], [1.02, 0.108]]].map((list) => curve(list));
+  const lap = 0.045;
+  return {
+    name: 'trouser', material: 'trousers', zoom: 0.85, twin: true, cols: steps(20), rows: [0, lap, ...steps(16).slice(1).map((r) => lap + (1 - lap) * r)], fold: lap,
+    at: (s, t, fine, o) => {
+      const a = s * TAU, dx = -cos(a), dz = sin(a);
+      const inner = clip(1 - t / lap), u = clip((t - lap) / (1 - lap));
+      // The hem is a little higher over the foot than at the heel, where it falls behind the shoe.
+      const y = mix(hem + (dz > 0 ? 0.018 : 0.011) * dz, 1.005, u) + inner * 0.03;
+      const [cx, cz] = [X(y), Z(y)];
+      let px = Math.sign(dx) * abs(dx) ** 0.95 * wide(y), pz = Math.sign(dz) * abs(dz) ** 0.95 * (dz > 0 ? front(y) : back(y));
+      let r = hypot(px, pz);
+      const [ux, uz] = [px / r, pz / r];
+      // At the hips the two legs share one round shape.
+      const k = ramp(y, 0.79, 0.93);
+      if (k > 0) {
+        const [A, B] = [0.176, (uz > 0 ? 0.106 : 0.112)];
+        const [qa, qb, qc] = [(ux / A) ** 2 + (uz / B) ** 2, (cx * ux) / A ** 2, (cx / A) ** 2 - 1];
+        r = mix(r, (-qb + sqrt(max(0, qb * qb - qa * qc))) / qa, k);
+      }
+      // The pressed fold before and behind, some slack at the knee, and the break over the foot.
+      const line = ramp(-abs(ux), -0.2, 0) * ramp(-y, -0.84, -0.7);
+      let f = 0.0035 * line + 0.6 * crease(cx + ux * 0.1, y, uz * 0.1 + seed, 0.9);
+      f += 0.003 * sin(y * 105 + 2.2 * ux + 5 * noise(ux * 1.6, uz * 1.6, y * 7 + seed)) * (0.5 + 0.5 * uz) * bump(y - 0.15, 0.11) + 0.0026 * sin(y * 70 - 3 * abs(ux)) * (0.5 - 0.5 * uz) * bump(y - 0.5, 0.13);
+      if (fine) f += 0.00012 * twill(a * 0.075, y) + 0.0012 * ramp(-abs(ux), -0.035, 0) * ramp(-y, -0.84, -0.7) - 0.0007 * bump(abs(uz) - 0.02, 0.018) * (1 - k);
+      o[8] = f;
+      r += f - 0.006 * ramp(inner, 0, 0.3);
+      const middle = mix(0.0035, -0.004, ramp(y, 0.86, 0.91));
+      if (ux < 0) r = min(r, (cx - middle) / -ux);
+      o[0] = cx + ux * r; o[1] = y; o[2] = cz + uz * r; o[5] = a * 0.075; o[7] = inner;
+    },
+    paint: (o, s, t, c) => { const g = (0.97 + 0.06 * cloud(o[0] * 9, o[1] * 6, o[2] * 9)) * (1 + 0.07 * twill(o[5], o[1])) * (1 + min(0, o[8]) * 14) * (1 - 0.6 * ramp(o[7], 0, 0.4)); for (let i = 0; i < 3; i++) c[i] = tone[i] * g; c[3] = 0.8; c[4] = 0; },
+    bones: legBones,
+  };
+}
+
+/** A kippah of black velvet: six pieces with a seam between them, and a bound edge. It lies on the hair, a little towards the back. */
+function kippah(face) {
+  const C = [0, 0.03, -0.014], A = unit([0, cos(0.46), -sin(0.46)]), Z = cross([1, 0, 0], A);
+  const RIM = 0.98, lap = 0.07;
+  return {
+    name: 'kippah', material: 'shirt', zoom: 1.2, cols: steps(24), rows: [0, lap, 0.13, 0.3, 0.48, 0.66, 0.84, 1], fold: lap,
+    at: (s, t, fine, o) => {
+      const turn = s * TAU, inner = clip(1 - t / lap), u = clip((t - lap) / (1 - lap));
+      const b = RIM * (1 - u) - 0.03 * inner;
+      const d = [0, 1, 2].map((i) => A[i] * cos(b) + ((i === 0 ? sin(turn) : 0) + Z[i] * cos(turn)) * sin(b));
+      const seam = abs(((turn / TAU) * 6 + 0.5) % 1 - 0.5) * (TAU / 6) * sin(b) * 0.098;
+      const edge = (RIM - b) * 0.098;
+      let h = 0.0046 - 0.0025 * (1 - ramp(edge, 0, 0.012)) - 0.009 * ramp(inner, 0, 0.8) + 0.0012 * ramp(edge, 0, 0.004) * (1 - ramp(edge, 0.006, 0.0095));
+      if (fine) h += -0.0008 * bump(seam, 0.0017) * ramp(edge, 0.008, 0.012) - 0.0005 * bump(edge - 0.009, 0.0012) + 0.00025 * (noise(d[0] * 260, d[1] * 260, d[2] * 260) - 0.5);
+      const r = reach(face.flesh, C, d, 0.19) + h;
+      for (let i = 0; i < 3; i++) o[i] = C[i] + d[i] * r + EYE[i];
+      o[3] = seam; o[4] = edge; o[5] = noise(d[0] * 330, d[1] * 330, d[2] * 330); o[6] = cloud(d[0] * 16, d[1] * 16, d[2] * 16);
+    },
+    paint: (o, s, t, c) => { const k = (0.7 + 0.6 * o[5]) * (0.75 + 0.5 * o[6]) * (1 - 0.5 * bump(o[3], 0.0022) * (o[4] > 0.009 ? 1 : 0)) * (o[4] < 0.008 ? 1.5 : 1); for (let i = 0; i < 3; i++) c[i] = VELVET[i] * k; c[3] = o[4] < 0.008 ? 0.72 : 0.97; c[4] = 0; },
+    bones: (o, w) => { w.head = 1; },
+  };
+}
+
+/** What is sewn on a plain dress: a covered row of buttons down to the waist, a seam across the yoke, and the line of stitches above the hem. */
+const sewn = (o) => {
+  const [x, y] = [abs(o[0]), o[1]], front = o[2] > 0;
+  const button = (((1.435 - y) / 0.066 + 0.5) % 1 + 1) % 1 - 0.5;
+  return {
+    row: front && y > 0.985 && y < 1.45 ? ramp(-x, -0.0165, -0.015) : 0, stitch: front && y > 0.985 && y < 1.45 ? bump(x - 0.0135, 0.0011) : bump(y - 0.062, 0.0016),
+    button: front && y > 1.0 && y < 1.45 ? hypot(x, button * 0.066) : 1, yoke: bump(y - (front ? 1.305 + 0.12 * min(0.1, x) : 1.335), 0.0018) * ramp(-x, -0.175, -0.165),
+  };
+};
+
+// ---------------------------------------------------------------------------
+// The seven people
 // ---------------------------------------------------------------------------
 
 const flip = (p) => [-p[0], p[1], p[2]];
@@ -1467,6 +1736,31 @@ function figure(kind) {
     return { kind, tall: 1.74, parts: [face, ear({}, face), ...locks(fringe(0.022, 1.02, 7, 13), face), ...hand({}, face), ...barefoot(face), gown.patch, sleeve({ tone: plain, wide: 0.008, cuff: 0.024, seed: 9 }),
       sash({ over: gown, y: 1.08, tall: 0.056, out: 0.0095, turns: 2, pattern: plainSash(hex(0x6d4a33), hex(0xb99a72)), cols: 40 }), ...cloak, tassels(cloak, 0.4, 0.58),
       wrap({ nape: 0.14, rim: [0.047, 0.018, -0.026], top: 0.136, bands: 5, slope: 0.7, swell: 0.13, thick: 0.0072, tone: hex(0xd9d1c0), seed: 17, material: 'mantle' })] };
+  }
+  if (kind === 'shlishi_man') {
+    // His hair shows all round the kippah, so the head goes on to the crown.
+    const spec = { hair: 0x241910, skin: 0xc4936c, beard: { length: 0.014, width: 0.98, curl: 0.5 }, low: -0.2, top: 0.1225, temples: true, neck: 1, browHair: 1, age: 0.2, jaw: 1, nose: 1 };
+    const face = withField(spec);
+    face.rows = [...face.rows.filter((t) => t < 0.9), 0.9, 0.925, 0.948, 0.968, 0.985, 1];
+    const corner = (x, z) => [{ move: [x, 0.838, z + 0.0035], turn: 0 }, { move: [x, 0.826, z - 0.0035], turn: 2.4 }];
+    return { kind, tall: 1.75, tones: { cloth: hex(0x2b3142), trousers: hex(0x2b3142) }, parts: [face, ear({}, face), ...locks(fringe(0.014, 0.98, 7, 31), face), ...hand({}, face), ...barefoot(face, { shin: 0.23 }),
+      ...suit({ tone: UNDYED, seed: 4.1 }), sleeve({ tone: UNDYED, wide: 0.0115, thick: -0.002, cuff: 0.001, cap: 0.003, seed: 33 }), shirtCuff(), trousers({ tone: UNDYED, seed: 2.7 }),
+      neckband({ material: 'shirt', tone: SHIRT, inside: 0.0602, top: 1.516, low: 1.476, wide: 0.0775, fall: true }), kippah(face),
+      // The four corners of his tallis katan hang out below the jacket, two at each side.
+      tzitzis([corner(0.1755, 0.054), corner(0.1755, -0.05), corner(-0.1755, 0.054), corner(-0.1755, -0.05)].flat(), { material: 'shirt', techeiles: false, wide: 0.8, bones: besideLeg })] };
+  }
+  if (kind === 'shlishi_woman') {
+    const face = withField({ hair: 0x2c1f17, covered: true, skin: 0xcf9e79, beard: null, low: -0.17, top: 0.092, neck: 0.86, browHair: 0.66, brow: 0.68, jaw: 0.88, nose: 0.86, lips: 1.12, lash: 1.2, full: 1.12, cheek: 0.96, lipTone: 0xa9695a, iris: 0x43382a });
+    const relief = (turn, y, o) => { const { row, stitch, button, yoke } = sewn(o); return 0.0009 * row - 0.0004 * stitch - 0.0009 * yoke + 0.0018 * ramp(-button, -0.0068, -0.0048); };
+    const seams = (o, turn, c) => { const { row, stitch, button, yoke } = sewn(o); const k = (1 - 0.35 * stitch - 0.45 * yoke) * (1 - 0.4 * bump(row - 0.5, 0.5)) * (1 - 0.4 * bump(button - 0.0068, 0.0014)); for (let i = 0; i < 3; i++) c[i] *= k; };
+    const gown = robe({ form: loft([...NECK.slice(0, 3), ...SHOULDERS, ...LOOSE.slice(6)], 0.016), folds: { n: 11, top: 1.3, deep: 0.034, seed: 4.6, long: 1.05 }, tone: UNDYED, rows: 24, cols: 56, seed: 15, relief, trim: seams, legs: 0.6, loose: 0.6 });
+    const folded = (c, f, n) => { const k = f > 0.7 ? 0.62 : n % 2 ? 0.86 : 1; for (let i = 0; i < 3; i++) c[i] *= k; };
+    const scarf = { tone: UNDYED, material: 'scarf' }, behind = { ...scarf, stripe: UNDYED, form: gown.form, off: 0.026, shut: true };
+    return { kind, tall: 1.64, tones: { cloth: hex(0x26364d), scarf: hex(0x77859a) }, parts: [face, ...hand({ handSize: 0.92, grip: 0.8 }, face), ...barefoot(face, { stocking: 0x232227 }), gown.patch,
+      sleeve({ tone: UNDYED, wide: 0.016, thick: -0.002, cuff: 0.021, tied: 1, closed: true, cap: 0.003, seed: 19, rows: 16, cols: 14, trim: (o, c) => { if (o[7] === 0) { const k = 1 - 0.4 * bump(o[5] - 0.047, 0.0018); for (let i = 0; i < 3; i++) c[i] *= k; } } }),
+      neckband({ material: 'cloth', tone: UNDYED, inside: 0.0515, top: 1.522, low: 1.466, wide: 0.0735, rough: 0.9 }),
+      wrap({ inward: 0.55, temple: 0.13, rim: [0.052, -0.027, -0.082], top: 0.134, bands: 3.4, slope: 1.7, thick: 0.0058, crown: [[0, 1], [0.2, 1.045], [0.36, 1.03], [0.5, 0.95], [0.72, 0.68], [0.88, 0.36], [1, 0]], half: [0.0855, 0.1, 0.104], nape: 0.36, bun: 0.05, stripe: folded, cols: 28, rows: 12, seed: 27, ...scarf }),
+      ...tail({ x: -0.046, from: [-0.016, 1.584, -0.09], to: 1.2, wide: 0.066, seed: 3, ...behind }), ...tail({ x: 0.044, from: [0.016, 1.58, -0.09], to: 1.26, wide: 0.06, seed: 6, ...behind })] };
   }
   // All of her hair is under the cloth, so the model has none.
   const face = withField({ hair: 0x2c1f17, covered: true, skin: 0xc4926b, beard: null, low: -0.17, top: 0.092, neck: 0.86, browHair: 0.74, brow: 0.72, jaw: 0.9, nose: 0.88, lips: 1.1, lash: 1.3, full: 1.1, cheek: 0.9, lipTone: 0xa4604f, iris: 0x4d3420 });
@@ -1627,7 +1921,7 @@ function sample(model, size) {
       const key = `${name}:${i}`;
       if (at.has(key)) return at.get(key);
       let p = P[i], n = N[i];
-      if (inside) { const rim = Number(i % nc === 0 || i % nc === nc - 1 || i < nc); p = add(p, n, -(part.inside ?? 0) * (rim ? 0.35 : 1)); n = n.map((v) => -v); }
+      if (inside) { const rim = Number(i % nc === 0 || i % nc === nc - 1 || i < nc); p = add(p, n, -(part.inside ?? 0) * (rim ? (part.shut ? 0 : 0.35) : 1)); n = n.map((v) => -v); }
       let bones = W[i];
       if (put) { p = put.at(p); n = put.turnBy(n); const w2 = {}; part.bones([...p, ...new Array(9).fill(0)], w2, 0, 0); bones = w2; }
       if (mirror) { p = flip(p); n = flip(n); bones = swap(bones); }
@@ -1843,9 +2137,9 @@ const inBlender = async (session, dir, name, fn, argument) => {
 };
 
 /** How each material answers light. All are one-sided, and all read the same three textures. */
-const FINISH = { cloth: {}, mantle: { occlusion: 0.98 }, scarf: { occlusion: 0.95 }, meil: { occlusion: 0.97 }, trim: { metal: 1, normal: 0.95 }, gems: { occlusion: 0.6 }, skin: { normal: 0.9, occlusion: 0.92 }, hair: { normal: 1, occlusion: 0.96 }, eyes: { normal: 0.8, occlusion: 0.9 }, stocking: { occlusion: 0.94 } };
+const FINISH = { cloth: {}, mantle: { occlusion: 0.98 }, scarf: { occlusion: 0.95 }, meil: { occlusion: 0.97 }, trim: { metal: 1, normal: 0.95 }, gems: { occlusion: 0.6 }, trousers: { occlusion: 0.975 }, shirt: { occlusion: 0.93, normal: 0.9 }, skin: { normal: 0.9, occlusion: 0.92 }, hair: { normal: 1, occlusion: 0.96 }, eyes: { normal: 0.8, occlusion: 0.9 }, stocking: { occlusion: 0.94 } };
 
-async function writeMaster(kind, made, size, dir) {
+async function writeMaster(kind, made, size, dir, tones = {}) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const document = await io.read(path.join(dir, `${kind}.glb`));
   const ao = await sharp(path.join(dir, `${kind}_ao.png`)).extractChannel(0).blur(0.8).resize(size, size, { kernel: 'cubic' }).raw().toBuffer();
@@ -1877,9 +2171,10 @@ async function writeMaster(kind, made, size, dir) {
   const maps = [texture(`${kind}_albedo`, colour), texture(`${kind}_normal`, normal), texture(`${kind}_orm`, packed)];
   document.createExtension(ALL_EXTENSIONS.find((e) => e.EXTENSION_NAME === 'EXT_texture_webp')).setRequired(true);
   for (const material of document.getRoot().listMaterials()) {
-    const finish = FINISH[material.getName().slice(kind.length + 1)];
+    const part = material.getName().slice(kind.length + 1);
+    const finish = FINISH[part];
     if (!finish) throw new Error(`${kind}: no finish for ${material.getName()}`);
-    material.setDoubleSided(false).setMetallicFactor(finish.metal ?? 0).setRoughnessFactor(1).setBaseColorFactor([1, 1, 1, 1])
+    material.setDoubleSided(false).setMetallicFactor(finish.metal ?? 0).setRoughnessFactor(1).setBaseColorFactor([...(tones[part] ?? [1, 1, 1]), 1])
       .setBaseColorTexture(maps[0]).setNormalTexture(maps[1]).setMetallicRoughnessTexture(maps[2]).setOcclusionTexture(maps[2])
       // No two materials may be the same, or the compiler joins them, and a dye for the mantle colours the robe too.
       .setNormalScale(finish.normal ?? 1).setOcclusionStrength(finish.occlusion ?? 1);
@@ -1894,7 +2189,7 @@ async function writeMaster(kind, made, size, dir) {
   return glb.length;
 }
 
-const ALL = ['kohen_lavan', 'kohen_gadol', 'levi', 'pilgrim_man', 'pilgrim_woman'];
+const ALL = ['kohen_lavan', 'kohen_gadol', 'levi', 'pilgrim_man', 'pilgrim_woman', 'shlishi_man', 'shlishi_woman'];
 
 async function main() {
   const wanted = opts.only ? opts.only.split(',').map((s) => s.trim()) : ALL;
@@ -1914,13 +2209,14 @@ async function main() {
     const work = async () => {
       for (let kind = queue.shift(); kind; kind = queue.shift()) {
         const started = Date.now();
-        const made = sample(figure(kind), size);
+        const model = figure(kind);
+        const made = sample(model, size);
         const session = `forge-${kind}-${process.pid}`;
         sessions.add(session);
         const bones = BONES.map(([n, p, head, tail]) => [n, p, head.map((v) => v * made.scale), tail.map((v) => v * made.scale)]);
         const out = await inBlender(session, dir, kind, rigInBlender, { kind, dir, meshes: made.meshes, dense: made.dense, others: made.others, bones, bake: opts.draft ? { samples: 12, size: 512 } : { samples: 64, size: 1024 } });
         await ba(session, ['session.shutdown'], 30_000).then(() => sessions.delete(session));
-        const bytes = await writeMaster(kind, made, size, dir);
+        const bytes = await writeMaster(kind, made, size, dir, model.tones);
         if (opts.keep) { await fs.mkdir(opts.keep, { recursive: true }); await fs.copyFile(path.join(dir, `${kind}_master.glb`), path.join(opts.keep, `${kind}.glb`)); }
         const { tris, dense } = JSON.parse(out).result;
         console.log(`hero_${kind}_sculpt: ${Object.values(tris).reduce((a, b) => a + b, 0)} triangles ${JSON.stringify(tris)}, ${(bytes / 1048576).toFixed(2)} MB, dense ${dense}, ${((Date.now() - started) / 1000).toFixed(0)} s`);

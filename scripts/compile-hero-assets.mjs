@@ -119,11 +119,18 @@ const ASSET_TIER_SIMPLIFY = {
   // Garments lie on each other a few millimetres apart, so each part keeps a share of its own: `parts` maps the end of a mesh name to it,
   // and `simplifyParts` measures its errors in the poses as well. `open` lets the edge of a part get simpler too, for parts that no other part joins.
   // `keep` leaves all that moves with a bone of that name as it is: a cuff is narrow and turned in, and a simpler one would have holes.
+  // `hold` leaves the corners as they are for whose place at rest it is true. Where two garments swing together, both need the same columns: the
+  // hem of the Me'il with its bells and pomegranates, the hem of the Efod and the Me'il under it, and the top of the panel on the back. The hem
+  // of the Me'il turns inward, so for the library it is no edge, and it has to be held by its height.
   hero_kohen_lavan_sculpt: {
     lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, hair: { ratio: 0.6 }, skin: { ratio: 0.545 } } },
   },
   hero_kohen_gadol_sculpt: {
-    lite: { parts: { cloth: { ratio: 0.72, keep: 'hand' }, meil: { ratio: 0.6 }, hair: { ratio: 0.42 }, skin: { ratio: 0.34 }, gems: { ratio: 0.38, open: true }, trim: { ratio: 0.585, open: true } } },
+    lite: { parts: {
+      cloth: { ratio: 0.66, keep: 'hand' }, hair: { ratio: 0.42 }, skin: { ratio: 0.34 }, gems: { ratio: 0.38, open: true },
+      meil: { ratio: 0.71, hold: ([x, y, z]) => y < 0.412 || (z < 0.05 && y > (Math.abs(x) < 0.06 ? 0.4 : 0.45) && y < 0.64) || (z < -0.1 && y > 1.3 && y < 1.4) || (Math.abs(x) > 0.13 && z > 0.08 && y > 0.62 && y < 0.86) },
+      trim: { ratio: 0.6, open: true, hold: ([x, y, z]) => (y > 0.5 && y < (z < -0.1 ? 0.62 : 0.56)) || (z < -0.1 && y > 1.3 && y < 1.4) || (Math.abs(x) > 0.13 && z > 0.08 && y > 0.62 && y < 0.86) },
+    } },
   },
   hero_levi_sculpt: {
     lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, mantle: { ratio: 0.74 }, hair: { ratio: 0.55 }, skin: { ratio: 0.46 }, trim: { ratio: 0.9 } } },
@@ -133,6 +140,13 @@ const ASSET_TIER_SIMPLIFY = {
   },
   hero_pilgrim_woman_sculpt: {
     lite: { parts: { cloth: { ratio: 0.58, keep: 'hand' }, mantle: { ratio: 0.7 }, scarf: { ratio: 0.62 }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
+  },
+  hero_shlishi_man_sculpt: {
+    lite: { parts: { cloth: { ratio: 0.55, keep: 'hand' }, trousers: { ratio: 0.6 }, shirt: { ratio: 0.55, keep: 'hand' }, hair: { ratio: 0.5 }, skin: { ratio: 0.42 } } },
+  },
+  hero_shlishi_woman_sculpt: {
+    // The underside of the tichel closes it against the head, and each end that hangs down has two sides 3 mm apart: both stay as they are.
+    lite: { parts: { cloth: { ratio: 0.66, keep: 'hand' }, scarf: { ratio: 0.8, hold: ([x, y, z]) => (z < -0.085 && y < 1.5) || (y < 1.602 && z > -0.085 && Math.hypot(x / 0.0855, (z + 0.01) / 0.1) < 0.97) }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
   },
 };
 /**
@@ -148,7 +162,7 @@ const ASSET_TEXTURE_QUALITY = Object.fromEntries([
   ...['judean_olive_sculpt', 'judean_olive_gnarled_sculpt', 'judean_cypress_sculpt', 'judean_date_palm_sculpt', 'temple_golden_vine_cluster_sculpt',
     'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt', 'street_pilgrimage_props_sculpt'].map((name) => [name, PLANT_AND_PROP_TEXTURES]),
   ...['korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt'].map((name) => [name, RIGGED_ANIMAL_TEXTURES]),
-  ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
+  ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt', 'hero_shlishi_man_sculpt', 'hero_shlishi_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
   // The eight garments need seven sets of maps, so each map gets a little less.
   ['hero_kohen_gadol_sculpt', { lite: { colour: 91, normal: 92 }, hd: { colour: 87, normal: 82 } }],
 ]);
@@ -360,6 +374,7 @@ async function createCompiler({ ratio, error }) {
         const kept = skin.listJoints().map((joint) => spec.keep !== undefined && joint.getName().startsWith(spec.keep));
         for (let i = 0; i < count; i++) {
           places.set(position.getElement(i, p), i * 3);
+          if (spec.hold?.(p)) locked[i] = 1;
           joints.getElement(i, j); weights.getElement(i, w);
           for (let k = 0; k < 4; k++) { values[i * stride + j[k]] += w[k]; if (w[k] > 0 && kept[j[k]]) locked[i] = 1; }
           values.set(normal.getElement(i, p), i * stride + bones);
