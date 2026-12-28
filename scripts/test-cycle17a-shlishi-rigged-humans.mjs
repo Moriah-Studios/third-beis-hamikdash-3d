@@ -3,9 +3,9 @@
  *
  *   1. files:     licence, budgets, one skeleton with the earlier people, weights, one-sided materials with maps, faces that look outward.
  *   2. dress:     what an eye sees from all sides, in every pose: no bare arm or leg of a woman, no bare arm or leg of a man above his ankle.
- *   3. cloth:     no garment and no limb goes through another one. The dyes.
+ *   3. cloth:     no garment and no limb goes through another one, in every frame of a walk. The tichel is closed below. The dyes.
  *   4. festivals: who becomes a sculpt, barefoot on Har HaBayis (Berachos 9:5) and in closed shoes outside it, and everything back at the end.
- *   5. street:    limits, distance, eras, a file that does not come, shoes on the ground that is drawn, the hem of the dress.
+ *   5. street:    limits, distance, eras, a file that does not come, shoes on the ground that is drawn, also at a kerb, the hem of the dress and of the trousers.
  *   6. engine:    lazy, no fallback on WebGPU, few vertex buffers, nothing at the start of the page.
  *
  * It measures what is drawn: triangles after the bones, in the world. Run all of it, or only the checks whose name matches:
@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { createServer } from 'vite';
 
 const AMAH = 0.48;
-const [MAN, WOMAN] = ['hero_shlishi_man_sculpt', 'hero_shlishi_woman_sculpt'];
+const [MAN, WOMAN, GADOL] = ['hero_shlishi_man_sculpt', 'hero_shlishi_woman_sculpt', 'hero_kohen_gadol_sculpt'];
 const PEOPLE = [MAN, WOMAN], TIERS = ['lite', 'hd'];
 const GPL = 'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.app/LICENSE';
 const BUDGET = { lite: { tris: 5500, bytes: 300e3 }, hd: { tris: 11500, bytes: 1400e3 } };
@@ -173,7 +173,7 @@ const boneNamesOf = (mesh) => {
 
 const scope = createHeroAssetScope();
 const templates = {};
-for (const tier of TIERS) for (const name of [...PEOPLE, 'hero_pilgrim_man_sculpt']) templates[`${tier}/${name}`] = await scope.load(name, tier);
+for (const tier of TIERS) for (const name of [...PEOPLE, 'hero_pilgrim_man_sculpt', GADOL]) templates[`${tier}/${name}`] = await scope.load(name, tier);
 /** One person as the scenes have him: through the manager, with his dyes, his shoes and his hem. */
 const wear = async (asset, tier, { root = new THREE.Group(), ...more } = {}) => {
   const manager = createSculptedHeroHumanManager({ tintCloth: applySafeClothTint });
@@ -535,6 +535,53 @@ const outOfShoes = (sculpt) => {
   return { shoes, out };
 };
 
+/**
+ * How much of a foot, bare or in its stocking, an eye meets before the leather of its shoe, in cm²: from all sides, with 1.5 mm to a point, and below the rim.
+ * `leather` is how much of the shoes the same eye sees.
+ */
+const throughLeather = (sculpt) => {
+  const STEP = 0.0015, most = { through: 0, leather: 0 }, p = new THREE.Vector3(), [right, up, to] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (const shoe of all(sculpt, (o) => o.name === 'shoe')) {
+    shoe.geometry.computeBoundingBox();
+    const { max } = shoe.geometry.boundingBox, back = shoe.matrixWorld.clone().invert(), leather = trianglesOf(shoe), feet = [];
+    const box = boxOf(drawnAt(shoe)), middle = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).length() / 2, size = Math.ceil((half * 2) / STEP) + 2;
+    for (const mesh of all(sculpt, (o) => o.isSkinnedMesh && /^(?:skin|stocking)$/.test(partOf(o)))) {
+      // The leg in this shoe. The other one may stand before it.
+      const { skinIndex, skinWeight } = mesh.geometry.attributes, leg = mesh.skeleton.bones.map((b) => new RegExp(`^(?:foot|shin)${shoe.parent.name.at(-1)}$`).test(b.name));
+      feet.push(...trianglesOf(mesh, { wanted: (i) => [0, 1, 2, 3].some((k) => leg[skinIndex.getComponent(i, k)] && skinWeight.getComponent(i, k) > 0.05) }));
+    }
+    for (const [turn, rise] of VIEWS) {
+      to.set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise));
+      right.set(Math.cos(turn), 0, -Math.sin(turn));
+      up.crossVectors(to, right);
+      const [near, foot] = [leather, feet].map((list) => {
+        const depth = new Float32Array(size * size).fill(-Infinity);
+        for (let i = 0; i < list.length; i += 9) {
+          const [a, b, c] = [0, 3, 6].map((k) => { p.set(list[i + k], list[i + k + 1], list[i + k + 2]).sub(middle); return [(p.dot(right) + half) / STEP, (p.dot(up) + half) / STEP, p.dot(to)]; });
+          const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+          if (area <= 1e-9) continue;
+          for (let y = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))); y <= Math.min(size - 1, Math.max(a[1], b[1], c[1])); y++) for (let x = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))); x <= Math.min(size - 1, Math.max(a[0], b[0], c[0])); x++) {
+            const v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area, w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
+            if (v >= 0 && w >= 0 && v + w <= 1) depth[y * size + x] = Math.max(depth[y * size + x], a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2]));
+          }
+        }
+        return depth;
+      });
+      let [through, seenLeather] = [0, 0];
+      for (let i = 0; i < near.length; i++) {
+        if (near[i] === -Infinity) continue;
+        seenLeather++;
+        if (foot[i] <= near[i]) continue;
+        p.copy(middle).addScaledVector(right, (i % size) * STEP - half).addScaledVector(up, Math.floor(i / size) * STEP - half).addScaledVector(to, foot[i]).applyMatrix4(back);
+        if (p.y < max.y - 0.001) through++;
+      }
+      most.through = Math.max(most.through, through * STEP * STEP * 1e4);
+      most.leather = Math.max(most.leather, seenLeather * STEP * STEP * 1e4);
+    }
+  }
+  return most;
+};
+
 for (const [name, color] of [[MAN, 0x17171b], [WOMAN, 0x25222a]]) await check(`cloth: ${name}: closed dark shoes for the street: no foot comes out of one, none goes through the hem, and barefoot without them`, async () => {
   let looks = 0;
   for (const tier of TIERS) {
@@ -551,8 +598,17 @@ for (const [name, color] of [[MAN, 0x17171b], [WOMAN, 0x25222a]]) await check(`c
       const pair = all(sculpt, (o) => o.name === 'shoe'), lowest = Math.min(...pair.flatMap((o) => drawnAt(o)).map((p) => p.y));
       assert.ok(lowest > -0.002 && lowest < 0.006, `${where}: the lower shoe is at ${mm(lowest)}`);
       const { most } = seenFrom(root);
-      // At the rim of the shoe of a man, under his trousers, a little of the skin may be seen. Of her there is nothing.
-      for (const region of ['leg', 'foot']) assert.ok((most[`skin:${region}`] ?? 0) < (name === MAN ? 2 : 0.35), `${where}: ${most[`skin:${region}`]?.toFixed(1)} cm² of a bare ${region} above the shoe`);
+      // Above the shoe of a man, under his trousers, there is his dark sock, as there is her stocking.
+      for (const region of ['leg', 'foot']) assert.equal(most[`skin:${region}`] ?? 0, 0, `${where}: ${most[`skin:${region}`]?.toFixed(2)} cm² of a bare ${region} at the shoe`);
+      const { through, leather } = throughLeather(sculpt);
+      assert.ok(leather > 100, `${where}: only ${leather.toFixed(0)} cm² of the shoes in the picture`);
+      assert.equal(through, 0, `${where}: ${through.toFixed(2)} cm² of a foot in front of its leather`);
+      if (name === MAN) {
+        const socks = meshes.stocking ?? all(sculpt, (o) => o.isSkinnedMesh && partOf(o) === 'stocking')[0];
+        assert.ok(luminance(socks.material.color.toArray()) < 0.03 && socks.geometry.index.count > 90, `${where}: no dark socks`);
+        const into = crossings([...trianglesOf(meshes.skin), ...trianglesOf(socks), ...pair.flatMap((o) => trianglesOf(o))], new Cells(trianglesOf(meshes.trousers)));
+        assert.equal(into.length, 0, `${where}: a leg or a shoe goes through the trousers ${into.length} times, first at ${into[0] && show(into[0])}`);
+      }
       if (name === WOMAN) {
         const into = crossings(pair.flatMap((o) => trianglesOf(o)), new Cells(trianglesOf(meshes.cloth)));
         assert.equal(into.length, 0, `${where}: a shoe goes through the dress ${into.length} times`);
@@ -569,6 +625,100 @@ for (const [name, color] of [[MAN, 0x17171b], [WOMAN, 0x25222a]]) await check(`c
     bare.manager.dispose();
   }
   return `${looks} moments`;
+});
+
+await check('cloth: the tichel is closed below: its underside ends inside the head and the neck all round, and nobody looks into it from any side or from below', () => {
+  const notes = [];
+  for (const tier of TIERS) {
+    const root = templates[`${tier}/${WOMAN}`], parts = Object.fromEntries(all(root, (o) => o.isSkinnedMesh).map((m) => [partOf(m), m])), scarf = parts.scarf, places = drawnAt(scarf), { index } = scarf.geometry;
+    const axis = placeOf(root.getObjectByName('head')), key = (id) => places[id].toArray().map((x) => Math.round(x * 2e4)).join(), sides = new Map();
+    for (let i = 0; i < index.count; i += 3) for (let k = 0; k < 3; k++) { const [a, b] = [index.getX(i + k), index.getX(i + (k + 1) % 3)], name = [key(a), key(b)].sort().join('|'); sides.set(name, [...(sides.get(name) ?? []), a, b]); }
+    // The edges with one face only are the inner end of the underside. The two ends that hang down behind lie farther back than the neck.
+    const rim = [...new Set([...sides.values()].filter((ids) => ids.length === 2).flat())].map((id) => places[id]).filter((p) => p.z > axis.z - 0.06);
+    assert.ok(rim.length >= 20, `${tier}: the underside has ${rim.length} corners at its inner end`);
+    const head = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...trianglesOf(parts.skin), ...trianglesOf(parts.cloth)], 3)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster(), way = new THREE.Vector3();
+    let least = Infinity;
+    for (const p of rim) {
+      way.set(p.x, 0, p.z - axis.z);
+      const from = new THREE.Vector3(0, p.y, axis.z), own = way.length();
+      const skin = ray.set(from, way.normalize()) ?? ray.intersectObject(head, false).at(-1)?.distance ?? 0;
+      least = Math.min(least, skin - own);
+      assert.ok(skin - own > 0.004, `${tier}: at ${show(p)} the tichel ends ${mm(own - skin)} before the head`);
+    }
+    // The nearest face at every point of a picture of her head, 1.5 mm to a point. Where it shows its back, one looks into the cloth.
+    const STEP = 0.0015, half = 0.32, size = Math.ceil(half * 2 / STEP), middle = new THREE.Vector3(0, axis.y - 0.02, axis.z), faces = Object.entries(parts).flatMap(([part, m]) => { const list = trianglesOf(m), own = []; for (let i = 0; i < list.length; i += 9) if (Math.max(list[i + 1], list[i + 4], list[i + 7]) > 1) own.push([part, list.slice(i, i + 9)]); return own; });
+    let worst = 0, from = '';
+    const [right, up, to, p] = Array.from({ length: 4 }, () => new THREE.Vector3());
+    for (let k = 0; k < 24; k++) for (const rise of [-0.8, -0.4, -0.15, 0, 0.3]) {
+      const turn = (k / 24) * Math.PI * 2, depth = new Float32Array(size * size).fill(-Infinity), back = new Uint8Array(size * size);
+      to.set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise));
+      right.set(Math.cos(turn), 0, -Math.sin(turn));
+      up.crossVectors(to, right);
+      for (const [part, own] of faces) {
+        const [a, b, c] = [0, 3, 6].map((i) => { p.set(own[i], own[i + 1], own[i + 2]).sub(middle); return [(p.dot(right) + half) / STEP, (p.dot(up) + half) / STEP, p.dot(to)]; }), area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        if (Math.abs(area) < 1e-9) continue;
+        for (let y = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))); y <= Math.min(size - 1, Math.max(a[1], b[1], c[1])); y++) for (let x = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))); x <= Math.min(size - 1, Math.max(a[0], b[0], c[0])); x++) {
+          const v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area, w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
+          if (v < 0 || w < 0 || v + w > 1) continue;
+          // At a corner of a hanging end its two sides lie in one plane, and only the one that faces the eye is drawn.
+          const d = a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2]) - (area < 0 ? 0.0003 : 0), at = y * size + x;
+          if (d > depth[at]) { depth[at] = d; back[at] = Number(area < 0 && part === 'scarf'); }
+        }
+      }
+      const open = back.reduce((sum, x) => sum + x, 0) * STEP * STEP * 1e4;
+      if (open > worst) [worst, from] = [open, `turn ${k * 15}°, ${rise}`];
+    }
+    assert.ok(worst < 0.1, `${tier}: ${worst.toFixed(2)} cm² of the inside of the tichel are seen (${from})`);
+    notes.push(`${tier}: ${rim.length} corners, at least ${mm(least)} inside; ${worst.toFixed(2)} cm² of its inside from 120 sides`);
+  }
+  return notes.join('; ');
+});
+
+/** The garments of the Kohen Gadol without his arms and hands, which hang before them. */
+const onBody = (mesh) => { const names = boneNamesOf(mesh); return (i) => !/^(?:hand|forearm|upperArm|shoulder)$/.test(names[i]); };
+for (const tier of TIERS) for (const speed of [0.85, 1.3]) await check(`cloth: Me'il: ${tier}: 210 frames of a walk at ${speed} m/s, 60 in a second: the Me'il never comes through the Efod, the Choshen or their gold`, () => {
+  const root = cloneSkinned(templates[`${tier}/${GADOL}`]), gait = createHumanGait(root, { phase: 3 }), parts = Object.fromEntries(all(root, (o) => o.isSkinnedMesh).map((m) => [partOf(m), m]));
+  const [meil, ...over] = ['meil', 'trim', 'gems'].map((part) => ({ part, mesh: parts[part], wanted: onBody(parts[part]) }));
+  const [n, m, a, b] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  const normalOf = (list, i, out) => out.set(list[i + 3] - list[i], list[i + 4] - list[i + 1], list[i + 5] - list[i + 2]).cross(b.set(list[i + 6] - list[i], list[i + 7] - list[i + 1], list[i + 8] - list[i + 2]));
+  const DEEP = 0.012, triangle = [0, 1, 2].map(() => new THREE.Vector3()), ray = new THREE.Ray(), hit = new THREE.Vector3(), low = new THREE.Vector3(), high = new THREE.Vector3();
+  /** Whether a face goes through the Me'il, or lies up to 12 mm below it. */
+  const isUnder = (list, i, cells) => {
+    if (crossings(list.slice(i, i + 9), cells).length) return true;
+    const size = normalOf(list, i, n).length();
+    if (size < 2e-8) return false;
+    n.divideScalar(size);
+    for (const share of [[1 / 3, 1 / 3, 1 / 3], [0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8]]) {
+      ray.origin.set(0, 0, 0);
+      share.forEach((k, q) => ray.origin.add(a.set(list[i + q * 3], list[i + q * 3 + 1], list[i + q * 3 + 2]).multiplyScalar(k)));
+      ray.direction.copy(n);
+      ray.at(DEEP, hit);
+      for (const j of cells.near(low.copy(ray.origin).min(hit).toArray(), high.copy(ray.origin).max(hit).toArray())) {
+        if (normalOf(cells.list, j, m).normalize().dot(n) < 0.5) continue;
+        triangle.forEach((v, q) => v.fromArray(cells.list, j + q * 3));
+        if (ray.intersectTriangle(...triangle, false, hit) && hit.distanceTo(ray.origin) < DEEP) return true;
+      }
+    }
+    return false;
+  };
+  const look = (skip) => {
+    root.updateMatrixWorld(true);
+    const cells = new Cells(trianglesOf(meil.mesh, { wanted: meil.wanted })), found = [];
+    for (const { part, mesh, wanted } of over) { const list = trianglesOf(mesh, { wanted }); for (let i = 0; i < list.length; i += 9) if (!skip?.has(`${part} ${i / 9}`) && isUnder(list, i, cells)) found.push([`${part} ${i / 9}`, new THREE.Vector3(...list.slice(i, i + 3))]); }
+    return found;
+  };
+  // At rest only the narrow edges of the Choshen and of the Cheshev are set into the Me'il. All that is free of it then stays free.
+  const set = new Set(look().map(([face]) => face));
+  const faces = over.reduce((sum, { mesh, wanted }) => sum + trianglesOf(mesh, { wanted }).length / 9, 0);
+  assert.ok(faces > 1200 && set.size < faces * 0.08, `${set.size} of ${faces} faces are in the Me'il at rest`);
+  let clock = 0;
+  for (let frame = -90; frame < 210; frame++) {
+    gait.update(clock += 1 / 60, 1 / 60, speed, 'auto');
+    if (frame < 0) continue;
+    const found = look(set);
+    assert.equal(found.length, 0, `frame ${frame}: the Me'il comes through ${found.length} faces, first ${found[0]?.[0]} at ${found[0] && show(found[0][1])}`);
+  }
+  return `${faces - set.size} faces, free in all frames; ${set.size} are set into it at rest`;
 });
 
 // ---------------------------------------------------------------------------
@@ -871,7 +1021,7 @@ const city = async (meters, coarse) => {
   /** All faces that look up, drawn within 45 m of a place. */
   s.pave = (middle) => {
     const list = [];
-    for (const mesh of all(world, (o) => o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && seen(o) && o.geometry.attributes.position && !/aliyah-laregel|mikvaos|tabernae|street-props|doves/i.test(`${o.name} ${o.parent.name}`))) {
+    for (const mesh of all(world, (o) => o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && seen(o) && o.geometry.attributes.position && !/^shoe |aliyah-laregel|mikvaos|tabernae|street-props|doves/i.test(`${o.name} ${o.parent.name}`))) {
       const box = new THREE.Box3().setFromObject(mesh);
       if (box.min.x > middle.x + 45 || box.max.x < middle.x - 45 || box.min.z > middle.z + 45 || box.max.z < middle.z - 45) continue;
       const { index, attributes: { position }, drawRange } = mesh.geometry, end = Math.min(index?.count ?? position.count, drawRange.start + drawRange.count), corner = [0, 1, 2].map(() => new THREE.Vector3());
@@ -903,7 +1053,136 @@ const city = async (meters, coarse) => {
   };
   return s;
 };
-for (const coarse of [false, true]) await check(`street: ${coarse ? 'coarse' : 'fine'} ground, three sizes of the amah: shoes at most 2 mm in the ground that is drawn, one always on it, and the dress whole over the legs`, async () => {
+/** The parts of a person in the street, his shoes, and how far the deeper one of them is in the ground that is drawn. Below 0 it is above it. */
+const standing = (person, top) => {
+  const shoes = all(person, (o) => o.name === 'shoe');
+  return { shoes, parts: Object.fromEntries(all(person, (o) => o.isSkinnedMesh).map((m) => [partOf(m), m])), depth: Math.max(...shoes.map((shoe) => Math.max(...drawnAt(shoe).filter((_, i) => i % 2 === 0).map((p) => top(p) - p.y)))) };
+};
+/** Leg, sock and shoe of a man against his trousers, and the trousers against the jacket. */
+const throughTrousers = ({ shoes, parts }) => {
+  const under = [parts.skin, parts.stocking].filter(Boolean).map((mesh) => { const names = boneNamesOf(mesh); return trianglesOf(mesh, { wanted: (i) => /^(?:thigh|shin|foot)$/.test(names[i]) }); });
+  const legs = [...under.flat(), ...shoes.flatMap((o) => trianglesOf(o))], names = boneNamesOf(parts.cloth), trousers = trianglesOf(parts.trousers);
+  assert.ok(under.flat().length > 270 && trousers.length > 900, 'there are no legs or no trousers');
+  return [...crossings(legs, new Cells(trousers)), ...crossings(trousers, new Cells(trianglesOf(parts.cloth, { wanted: (i) => !ofArm(names[i]) })))];
+};
+/** How much longer than at rest the most stretched edge of her skirt is, and where a leg or a shoe goes through it. */
+const throughDress = (person, { shoes, parts }) => {
+  const cloth = drawnAt(parts.cloth), size = person.getWorldScale(new THREE.Vector3()).y, names = boneNamesOf(parts.cloth);
+  const into = crossings([...trianglesOf(parts.stocking), ...shoes.flatMap((o) => trianglesOf(o))], new Cells(trianglesOf(parts.cloth, { places: cloth, wanted: (i) => !ofArm(names[i]) })));
+  return { stretch: Math.max(...skirtOf(parts.cloth).map(([a, b, length]) => cloth[a].distanceTo(cloth[b]) / length / size)), into };
+};
+
+// The modern road has a kerb of 23 cm, and beyond it a side of more than a metre. The first rule for such places let a kerb pass.
+const KERB = new THREE.Vector3(-139.627, 0, 362.559);
+for (const coarse of [false, true]) for (const meters of [0.48, 0.54, 0.576]) await check(`street: kerb: ${coarse ? 'coarse' : 'fine'} ground, amah of ${meters} m: 60 frames in a second while people cross the kerb of the modern road: no shoe goes into the stone, and no dress is torn`, async () => {
+  const s = await city(meters, coarse), most = { deep: 0, stretch: 0 };
+  setQuality('medium');
+  // The kerb is drawn where it was reported: the ground rises by 23 cm within a step.
+  let looks = 0, close = 0, crossed = 0, top = null;
+  for (const [quality, from] of [['ultra', 73.6], ['high', 215.2]]) {
+    setQuality('medium');
+    s.time = from + 3.4;
+    const walker = s.walkers().filter((w) => w.kind === 'woman').sort((a, b) => a.at.distanceTo(KERB.setY(a.at.y)) - b.at.distanceTo(KERB.setY(b.at.y)))[0];
+    assert.ok(Math.hypot(walker.at.x - KERB.x, walker.at.z - KERB.z) < 1.2, `nobody comes to the kerb: the nearest woman is at ${show(walker.at)}`);
+    KERB.y = walker.at.y;
+    top ??= s.pave(KERB);
+    const heights = Array.from({ length: 41 }, (_, i) => top({ x: KERB.x, y: KERB.y + 0.5, z: KERB.z - 0.6 + i * 0.03 })), rise = Math.max(...heights.slice(1).map((h, i) => Math.abs(h - heights[i])));
+    assert.ok(rise > 0.2, `no kerb is drawn there: the largest step is ${mm(rise)}`);
+    s.time = from - 1.5;
+    setQuality(quality);
+    const eye = KERB.clone().add(new THREE.Vector3(1.5, 1.6, 1.5));
+    for (let i = 0; i < 12; i++) await s.step(eye, 0.12);
+    let before = null;
+    for (let frame = 0; frame < 330; frame++) {
+      await s.step(eye, 1 / 60, frame % 10 === 0);
+      const now = s.walkers().find((w) => w.kind === walker.kind && w.i === walker.i).at.z;
+      // Whoever is not sculpted has no place here, so only the simple walker shows it.
+      if (before !== null && (before - KERB.z) * (now - KERB.z) < 0) crossed++;
+      before = now;
+      for (const person of s.sculpts()) {
+        const at = placeOf(person.parent), far = Math.hypot(at.x - KERB.x, at.z - KERB.z);
+        if (far > 6) continue;
+        looks++;
+        if (far < 1.6) close++;
+        const where = `${quality}, ${person.parent.name} (${person.name.slice(15)}) ${show(at)} at ${s.time.toFixed(2)} s`, legs = standing(person, top);
+        most.deep = Math.max(most.deep, legs.depth);
+        assert.ok(legs.depth <= 0.004, `${where}: a shoe is ${mm(legs.depth)} in the ground`);
+        if (person.name.endsWith(WOMAN)) {
+          const { stretch, into } = throughDress(person, legs);
+          most.stretch = Math.max(most.stretch, stretch);
+          assert.ok(stretch <= 1.35, `${where}: an edge of the skirt is ${stretch.toFixed(2)} times as long as at rest`);
+          assert.equal(into.length, 0, `${where}: a leg goes through the dress ${into.length} times`);
+        }
+      }
+    }
+  }
+  assert.ok(crossed >= 2 && looks > 300 && close > 30, `${crossed} crossed the kerb, ${looks} looks, ${close} close to it`);
+  // Close to the kerb nobody is sculpted, so the shoes of the simple walkers count there as well.
+  setQuality('medium');
+  const legs = all(s.group, (o) => o.isInstancedMesh && o.name === 'aliyah-laregel-legs')[0], { position } = legs.geometry.attributes, soles = Array.from({ length: position.count }, (_, k) => k).filter((k) => position.getY(k) < -0.75), p = new THREE.Vector3();
+  let simple = 0, sunk = 0;
+  for (let t = 0; t < 230; t += 0.2) {
+    s.time = t;
+    for (let i = 0; i < legs.count; i++) {
+      const m = inInstance(legs, i).premultiply(legs.matrixWorld);
+      p.setFromMatrixPosition(m);
+      if (Math.abs(m.determinant()) < 1e-6 || Math.hypot(p.x - KERB.x, p.z - KERB.z) > 2.5) continue;
+      simple++;
+      const deep = Math.max(...soles.map((k) => { p.fromBufferAttribute(position, k).applyMatrix4(m); return top(p) - p.y; }));
+      sunk = Math.max(sunk, deep);
+      assert.ok(deep <= 0.035, `a shoe of a simple walker is ${mm(deep)} in the ground at ${show(p)}, ${t.toFixed(1)} s`);
+    }
+  }
+  assert.ok(soles.length > 20 && simple > 200, `${simple} looks at simple walkers`);
+  return `${crossed} women cross it; ${looks} looks at sculpts within 6 m, ${close} of them within 1.6 m: the deepest shoe ${mm(most.deep)} in the ground, stretch at most ${most.stretch.toFixed(2)}; ${simple} looks at simple walkers beside it: ${mm(sunk)}`;
+});
+
+// Where the way is steepest her knees come far forward, and for a few frames only: a look now and then misses it.
+for (const [quality, from] of [['high', 24], ['ultra', 11]]) await check(`street: steep way: ${quality}: ten seconds at 60 frames each: no edge of the dress is longer than 1.35 times what it is at rest`, async () => {
+  const s = await city(0.48, false), eye = new THREE.Vector3(-144.3, -43, 334);
+  setQuality('medium');
+  s.time = from - 2;
+  setQuality(quality);
+  for (let i = 0; i < 16; i++) await s.step(eye, 0.12);
+  let looks = 0, most = 0, height = 0;
+  for (let frame = 0; frame < 600; frame++) {
+    await s.step(eye, 1 / 60, frame % 40 === 0);
+    for (const person of s.sculpts()) if (person.name.endsWith(WOMAN)) {
+      const dress = all(person, (o) => o.isSkinnedMesh && partOf(o) === 'cloth')[0], cloth = drawnAt(dress), size = person.getWorldScale(new THREE.Vector3()).y, at = placeOf(person.parent);
+      const stretch = Math.max(...skirtOf(dress).map(([a, b, length]) => cloth[a].distanceTo(cloth[b]) / length / size));
+      looks++;
+      most = Math.max(most, stretch);
+      height = Math.max(height, Math.abs(at.y - eye.y));
+      assert.ok(stretch <= 1.35, `${person.parent.name} ${show(at)} at ${s.time.toFixed(3)} s: an edge of the skirt is ${stretch.toFixed(3)} times as long as at rest`);
+    }
+  }
+  assert.ok(looks > 500 && height > 1, `${looks} looks, at most ${height.toFixed(1)} m up or down the way`);
+  return `${looks} looks: at most ${most.toFixed(3)} times`;
+});
+
+for (const quality of ['high', 'ultra']) await check(`street: trousers: ${quality}: on the steep way at (-145.8, 331.3) about 124.7 s no leg, sock or shoe goes through the trousers, and the trousers not through the jacket`, async () => {
+  const s = await city(0.48, false), eye = new THREE.Vector3(-144.3, -41.8, 330.2);
+  setQuality('medium');
+  s.time = 121;
+  const top = s.pave(eye), men = new Set();
+  setQuality(quality);
+  for (let i = 0; i < 12; i++) await s.step(eye, 0.12);
+  let looks = 0;
+  for (let frame = 0; frame < 105; frame++) {
+    await s.step(eye, 1 / 30, frame % 10 === 0);
+    for (const person of s.sculpts()) if (person.name.endsWith(MAN)) {
+      looks++;
+      men.add(person.uuid);
+      const legs = standing(person, top), into = throughTrousers(legs), where = `${person.parent.name} ${show(placeOf(person.parent))} at ${s.time.toFixed(3)} s`;
+      assert.equal(into.length, 0, `${where}: ${into.length} times, first at ${into[0] && show(person.worldToLocal(into[0].clone()))} of his own`);
+      assert.ok(legs.depth <= 0.004, `${where}: a shoe is ${mm(legs.depth)} in the ground`);
+    }
+  }
+  assert.ok(s.time > 125.5 && looks > 150 && men.size > 2, `${looks} looks at ${men.size} men until ${s.time.toFixed(1)} s`);
+  return `${looks} looks at ${men.size} men`;
+});
+
+for (const coarse of [false, true]) await check(`street: ${coarse ? 'coarse' : 'fine'} ground, three sizes of the amah: shoes at most 2 mm in the ground that is drawn, one always on it, the dress whole over the legs, and the trousers too`, async () => {
   const most = { deep: 0, float: 0, stretch: 0 }, looks = { shoes: 0, dress: 0, men: 0 };
   let places = 0;
   for (const [n, meters] of [0.48, 0.54, 0.576].entries()) for (const quality of ['high', 'ultra']) {
@@ -927,23 +1206,23 @@ for (const coarse of [false, true]) await check(`street: ${coarse ? 'coarse' : '
         assert.ok(Math.max(...depths) <= 0.002, `${where}: a shoe is ${mm(Math.max(...depths))} in the ground`);
         assert.ok(Math.max(...depths) > -0.012, `${where}: both shoes are ${mm(-Math.max(...depths))} above the ground`);
         if (frame % 5) continue;
-        const parts = Object.fromEntries(all(person, (o) => o.isSkinnedMesh).map((m) => [partOf(m), m]));
-        if (!person.name.endsWith(WOMAN)) { looks.men++; continue; }
-        looks.dress++;
-        const cloth = drawnAt(parts.cloth), size = person.getWorldScale(new THREE.Vector3()).y;
-        for (const [a, b, length] of skirtOf(parts.cloth)) {
-          const stretch = cloth[a].distanceTo(cloth[b]) / length / size;
-          most.stretch = Math.max(most.stretch, stretch);
-          assert.ok(stretch <= 1.35, `${where}: an edge of the skirt is ${stretch.toFixed(2)} times as long as at rest`);
+        const legs = { shoes, parts: Object.fromEntries(all(person, (o) => o.isSkinnedMesh).map((m) => [partOf(m), m])) };
+        if (!person.name.endsWith(WOMAN)) {
+          looks.men++;
+          const into = throughTrousers(legs);
+          assert.equal(into.length, 0, `${where}: a leg goes through the trousers, or they through the jacket, ${into.length} times, first at ${into[0] && show(person.worldToLocal(into[0].clone()))} of his own`);
+          continue;
         }
-        const names = boneNamesOf(parts.cloth), skirt = new Cells(trianglesOf(parts.cloth, { places: cloth, wanted: (i) => !ofArm(names[i]) }));
-        const into = crossings([...trianglesOf(parts.stocking), ...shoes.flatMap((o) => trianglesOf(o))], skirt);
+        looks.dress++;
+        const { stretch, into } = throughDress(person, legs);
+        most.stretch = Math.max(most.stretch, stretch);
+        assert.ok(stretch <= 1.35, `${where}: an edge of the skirt is ${stretch.toFixed(2)} times as long as at rest`);
         assert.equal(into.length, 0, `${where}: a leg goes through the dress ${into.length} times, first at ${into[0] && show(person.worldToLocal(into[0].clone()))} of her own`);
       }
     }
   }
   assert.ok(looks.shoes > 1500 && looks.dress > 20 && looks.men > 20, JSON.stringify(looks));
-  return `${places} places, ${looks.shoes} looks at a shoe: the deepest ${mm(Math.max(0, most.deep))} in the ground, the lower one at most ${mm(most.float)} above it; ${looks.dress} looks at a dress: stretch at most ${most.stretch.toFixed(2)}`;
+  return `${places} places, ${looks.shoes} looks at a shoe: the deepest ${mm(Math.max(0, most.deep))} in the ground, the lower one at most ${mm(most.float)} above it; ${looks.dress} looks at a dress: stretch at most ${most.stretch.toFixed(2)}; ${looks.men} looks at trousers`;
 });
 
 // ---------------------------------------------------------------------------

@@ -128,8 +128,8 @@ const ASSET_TIER_SIMPLIFY = {
   hero_kohen_gadol_sculpt: {
     lite: { parts: {
       cloth: { ratio: 0.66, keep: 'hand' }, hair: { ratio: 0.42 }, skin: { ratio: 0.34 }, gems: { ratio: 0.38, open: true },
-      meil: { ratio: 0.71, hold: ([x, y, z]) => y < 0.412 || (z < 0.05 && y > (Math.abs(x) < 0.06 ? 0.4 : 0.45) && y < 0.64) || (z < -0.1 && y > 1.3 && y < 1.4) },
-      trim: { ratio: 0.6, open: true, hold: ([, y, z]) => (y > 0.5 && y < 0.56) || (z < -0.1 && y > 1.3 && y < 1.4) },
+      meil: { ratio: 0.71, hold: ([x, y, z]) => y < 0.412 || (z < 0.05 && y > (Math.abs(x) < 0.06 ? 0.4 : 0.45) && y < 0.64) || (z < -0.1 && y > 1.3 && y < 1.4) || (Math.abs(x) > 0.13 && z > 0.08 && y > 0.62 && y < 0.86) },
+      trim: { ratio: 0.6, open: true, hold: ([x, y, z]) => (y > 0.5 && y < (z < -0.1 ? 0.62 : 0.56)) || (z < -0.1 && y > 1.3 && y < 1.4) || (Math.abs(x) > 0.13 && z > 0.08 && y > 0.62 && y < 0.86) },
     } },
   },
   hero_levi_sculpt: {
@@ -145,7 +145,8 @@ const ASSET_TIER_SIMPLIFY = {
     lite: { parts: { cloth: { ratio: 0.55, keep: 'hand' }, trousers: { ratio: 0.6 }, shirt: { ratio: 0.55, keep: 'hand' }, hair: { ratio: 0.5 }, skin: { ratio: 0.42 } } },
   },
   hero_shlishi_woman_sculpt: {
-    lite: { parts: { cloth: { ratio: 0.66, keep: 'hand' }, scarf: { ratio: 0.7 }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
+    // The underside of the tichel closes it against the head, and each end that hangs down has two sides 3 mm apart: both stay as they are.
+    lite: { parts: { cloth: { ratio: 0.66, keep: 'hand' }, scarf: { ratio: 0.8, hold: ([x, y, z]) => (z < -0.085 && y < 1.5) || (y < 1.602 && z > -0.085 && Math.hypot(x / 0.0855, (z + 0.01) / 0.1) < 0.97) }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
   },
 };
 /**

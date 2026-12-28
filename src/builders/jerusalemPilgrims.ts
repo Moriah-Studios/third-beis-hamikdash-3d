@@ -5,7 +5,7 @@ import { AMAH } from '../data/dimensions';
 import type { TempleEraId } from '../data/eras';
 import { AMAH_STANDARDS, SCALE_PIVOT_METERS, templeAmosToWorldMeters } from '../data/units';
 import { streetSolids, type StreetSolid } from '../cinematic/flythrough';
-import { drawnTerrainHeightAt, gradedTerrainHeightAt, modernPerimeter, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
+import { drawnTerrainHeightAt, gradedTerrainHeightAt, MODERN_ROAD, modernPerimeter, onTerrainGradeChange, terrainHeightAt } from '../engine/scene';
 import { pilgrimageTreads, ROAD_FOOT_Z } from '../engine/steppedRoad';
 import { HERODIAN_AMOS, HERODIAN_WALLS_AMOS, type Point2 } from '../data/herodianMount';
 import type { HeroAssetScope, HeroAssetTier } from '../engine/assetLibrary';
@@ -412,9 +412,9 @@ function face(anchor: readonly number[], yaw: number, u: number, y: number, d: n
     .multiply(place(u * AMAH, y * AMAH, d * AMAH));
 }
 
-/** How a walker swings: half the angle of a leg, in radians, and the height of the hip. The sole lies a little in front of the ankle. */
-const LEG = { swing: 0.44, hip: 0.88, side: 0.095, sole: 0.042 };
-/** Where the sole of `buildRobedLeg` begins and ends. */
+/** How a walker swings: half the angle of a leg, in radians, the height of the hip, how far each leg is from his middle, and half the width of a sole. */
+const LEG = { swing: 0.44, hip: 0.88, side: 0.095, wide: 0.056 };
+/** Where the sole of `buildRobedLeg`, and that of `buildSculptedLeg`, begins and ends. */
 const SHOE_ENDS = [-0.08, 0.164] as const;
 const SHOE_HIGH = 0.13;
 /** Height of the hem of a simple walker, in metres. */
@@ -510,6 +510,24 @@ function modernGroundAt(x: number, z: number, yaw: number, feet: readonly (reado
   }
   return top > -Infinity ? top : drawnTerrainHeightAt(x, z);
 }
+/** How far the feet and the dress of a walker reach from his middle, in metres: before and behind him, and to each side. */
+const REACH = { along: [-1, -0.5, 0, 0.5, 1], beside: [-0.4, 0, 0.4] } as const;
+/**
+ * Whether the modern road has a step within the reach of a walker in Bayis Shlishi: its kerb, 23 cm above the carriageway, or its outer side. No foot of a
+ * sculpt may come down on such an edge, and no dress that hangs to the ground can lie over it.
+ */
+function isAtKerb(x: number, z: number, yaw: number): boolean {
+  const road = modernPerimeter(false);
+  if (!road.nearest(x, z, 8)) return false;
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  let first: number | null = null;
+  for (const along of REACH.along) for (const beside of REACH.beside) {
+    const across = road.nearest(x + along * s + beside * c, z + along * c - beside * s, 5)?.across ?? Infinity;
+    const strip = across <= MODERN_ROAD.half ? 0 : across <= MODERN_ROAD.half + MODERN_ROAD.kerb ? 1 : 2;
+    if (strip !== (first ??= strip)) return true;
+  }
+  return false;
+}
 
 /** The kerb of a side street beside its paving, as `addRoadStrip` in jerusalemCity.ts builds it: how wide it is and how high it stands, in metres. */
 const KERB = { wide: 0.9, high: 0.5 };
@@ -575,7 +593,8 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
   const scale = new THREE.Vector3();
   const quat = new THREE.Quaternion();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
-  const feet: [side: number, forward: number][] = [[0, 0.19], [0, -0.19]];
+  /** Below which places the ground counts: the hooves of a lamb, or the four corners of each sole of a person. */
+  const feet: [side: number, forward: number][] = onGround === 'person' ? Array.from({ length: 8 }, () => [0, 0]) : [[0, 0.19], [0, -0.19]];
   const state = { frame, bodyFrame, size, offset, yaw: 0, phase: 0, steps: 0, grade: 0, fade: 1, x: 0, y: 0, z: 0 };
   /** The treads in the order in which he meets them. Two of the same height are one. */
   const runs: { from: number; to: number; y: number }[] = [];
@@ -668,8 +687,12 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
       this.x = curPt.x;
       if (onGround === 'person') for (const k of [0, 1]) {
         // Even in time, so that a shoe on the ground keeps its place to the millimetre and he does not go up and down at an edge.
-        feet[k]![0] = (k ? -LEG.side : LEG.side) * sc;
-        feet[k]![1] = (LEG.hip * Math.sin(LEG.swing) * treadAt(steps + k / 2).forward + LEG.sole) * sc;
+        const [side, ankle] = [k ? -LEG.side : LEG.side, LEG.hip * Math.sin(LEG.swing) * treadAt(steps + k / 2).forward];
+        for (const corner of [0, 1, 2, 3]) {
+          const foot = feet[k * 4 + corner]!;
+          foot[0] = (side + (corner & 1 ? LEG.wide : -LEG.wide)) * sc;
+          foot[1] = (ankle + SHOE_ENDS[corner >> 1]!) * sc;
+        }
       }
       level = onGround ? modernGroundAt(curPt.x, curPt.z, yaw, feet) : curPt.y;
       this.y = (plan ? this.evenHeight() : level) + bob;
@@ -1006,7 +1029,7 @@ export function buildJerusalemPilgrims(
     unseen++;
     const away = (slot: InstancedWalkerSlot): number => Math.hypot(slot.w.x - eye.x, slot.w.y - eye.y, slot.w.z - eye.z);
     const isOnCliff = ({ w }: InstancedWalkerSlot): boolean => w.plan ? w.plan.isSteep(w.way)
-      : [-0.8, 0.8].some((far) => Math.abs(modernGroundAt(w.x + far * Math.sin(w.yaw), w.z + far * Math.cos(w.yaw), w.yaw, UNDER_FOOT) - w.evenHeight()) > WALL);
+      : isAtKerb(w.x, w.z, w.yaw) || [-0.8, 0.8].some((far) => Math.abs(modernGroundAt(w.x + far * Math.sin(w.yaw), w.z + far * Math.cos(w.yaw), w.yaw, UNDER_FOOT) - w.evenHeight()) > WALL);
     // A child has no sculpt, and neither has the golden kaftan of Yerushalayim, which is no suit.
     const hasSculpt = ({ archetype, coat }: InstancedWalkerSlot): boolean => archetype !== 'child' && coat !== YERUSHALMI_GOLD;
     let count = 0;
