@@ -544,7 +544,7 @@ gw=(dp+vec3(.42,0.,-.91)*(hc*.85))*(cos(bd*2.)*$bedNormalAmp*aa)+vec3(.6,.4,.6)*
 #endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
 diffuseColor.rgb=mix(diffuseColor.rgb,sc,cw);
 ${subSolid(`#ifdef TB_SOLID_LIMESTONE_STRATA
-diffuseColor.rgb*=mix(1.,max(1.,$lumaFloor/max(dot(diffuseColor.rgb,lu),1e-4)),sf);
+diffuseColor.rgb*=max(1.,$lumaFloor/max(dot(diffuseColor.rgb,lu),1e-4));
 #endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
 roughnessFactor=mix(roughnessFactor,sr,sf);normal=normalize(normal+mat3(viewMatrix)*(gw-wn*dot(gw,wn))*sf);
 }

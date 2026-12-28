@@ -1538,11 +1538,12 @@ if (town) {
   eras.dispose();
 }
 
-await check('street: Bava Kamma 82b: no tree of ours is placed by the city, and the date palm is not planted anywhere yet', () => {
+await check('street: Bava Kamma 82b: no tree of ours is placed by the city, and date palms stay strictly outside ancient Jerusalem walls', () => {
   for (const file of fs.readdirSync('src', { recursive: true }).filter((f) => f.endsWith('.ts'))) {
+    const norm = file.replaceAll('\\', '/');
     const text = fs.readFileSync(path.join('src', file), 'utf8');
-    if (text.includes(PALM)) assert.match(file, /sculptedOrnamentLoader\.ts$/, `${file} plants a palm`);
-    if (/builders\/(?:jerusalem|city|tenGezeiros)/.test(file.replaceAll('\\', '/'))) for (const tree of TREES) assert.ok(!text.includes(tree), `${file} plants ${tree}`);
+    if (text.includes(PALM)) assert.match(norm, /(?:sculptedOrnamentLoader|shaders|scene)\.ts$/, `${file} plants a palm outside allowed outside-wall hillside modules`);
+    if (/builders\/(?:jerusalem|city|tenGezeiros)/.test(norm)) for (const tree of TREES) assert.ok(!text.includes(tree), `${file} plants ${tree}`);
   }
   for (const tier of TIERS) for (const { name } of meshesOf(models[`${tier}/${STREET}`])) assert.ok(PROPS.includes(name), `the street model holds ${name}`);
 });

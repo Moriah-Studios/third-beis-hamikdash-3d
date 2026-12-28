@@ -4549,7 +4549,7 @@ export function createTslSceneBridge(options: {
       if (kind === 'limestone_strata') {
         const postRgb = vcMul ? mixed.mul(vcMul) : mixed;
         const postY = max(dot(postRgb, vec3(0.2126, 0.7152, 0.0722)), float(1e-4));
-        const lift = mix(float(1.0), max(float(1.0), float(SL_P.lumaFloor).div(postY)), sOutFade);
+        const lift = select(sOutFade.greaterThan(0.005), max(float(1.0), float(SL_P.lumaFloor).div(postY)), float(1.0));
         return vec4(mixed.mul(lift), baseColor.a);
       }
       return vec4(mixed, baseColor.a);

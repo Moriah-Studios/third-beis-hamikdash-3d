@@ -783,8 +783,9 @@ try {
             return { scene: s, cam };
           });
 
-          // Case C2 (L1): Post-blend photo-mapped limestone with dark mortar texture (RGB=0.04) must stay Y >= 0.55 on BOTH WebGL2 & WebGPU!
-          const makePhotoStoneScene = () => {
+          // Case C2 (L1): Post-blend photo-mapped limestone with dark mortar texture (RGB=0.04) must stay Y >= 0.55 on BOTH WebGL2 & WebGPU
+          // both near (6 m) and mid-transition (105 m inside the 90..135 m fade zone)!
+          const makePhotoStoneScene = (camY = 6) => {
             const darkTexData = new Uint8Array(16 * 16 * 4);
             for (let i = 0; i < 16 * 16; i++) {
               const seam = (i % 4 === 0);
@@ -803,14 +804,17 @@ try {
             const m = new T.Mesh(new T.PlaneGeometry(8, 8), mat);
             m.rotation.x = -Math.PI / 2;
             s.add(m);
-            const cam = new T.OrthographicCamera(-2, 2, 2, -2, 0.1, 20);
-            cam.position.set(0, 6, 0);
+            const cam = new T.OrthographicCamera(-2, 2, 2, -2, 0.1, camY + 20);
+            cam.position.set(0, camY, 0);
             cam.lookAt(0, 0, 0);
             return { scene: s, cam, tex };
           };
-          const l1s1 = makePhotoStoneScene();
+          const l1s1 = makePhotoStoneScene(6);
           const l1GlPx = readGl(l1s1.scene, l1s1.cam);
           l1s1.tex.dispose();
+          const l1s105 = makePhotoStoneScene(105);
+          const l1Far105GlPx = readGl(l1s105.scene, l1s105.cam);
+          l1s105.tex.dispose();
           const minLumaOf = (buf) => {
             let minY = Infinity, below55 = 0, cnt = 0;
             for (let i = 0; i < buf.length; i += 4) {
@@ -823,9 +827,11 @@ try {
             return { cnt, minY: +minY.toFixed(4), below55 };
           };
           const l1GlLuma = minLumaOf(l1GlPx);
+          const l1Far105GlLuma = minLumaOf(l1Far105GlPx);
           let l1GpuLuma = null, l1Parity = { skipped: true };
+          let l1Far105GpuLuma = null, l1Far105Parity = { skipped: true };
           if (gpuR) {
-            const l1s2 = makePhotoStoneScene();
+            const l1s2 = makePhotoStoneScene(6);
             const br = createTslSceneBridge({ skyUniforms: skyU });
             br.upgradeObject(l1s2.scene);
             br.syncFrame();
@@ -834,6 +840,16 @@ try {
             l1s2.tex.dispose();
             l1GpuLuma = minLumaOf(gp);
             l1Parity = maxDiff(l1GlPx, gp);
+
+            const l1s2Far = makePhotoStoneScene(105);
+            const brFar = createTslSceneBridge({ skyUniforms: skyU });
+            brFar.upgradeObject(l1s2Far.scene);
+            brFar.syncFrame();
+            const gpFar = await readGpu(l1s2Far.scene, l1s2Far.cam);
+            brFar.dispose();
+            l1s2Far.tex.dispose();
+            l1Far105GpuLuma = minLumaOf(gpFar);
+            l1Far105Parity = maxDiff(l1Far105GlPx, gpFar);
           }
 
           // Case D (M1): Distant olive bark rendered with treeMat (aLeaf = 0) stays dark wood (< 80/255)
@@ -953,7 +969,7 @@ try {
           glR.dispose();
           gpuRt?.dispose?.();
           gpuR?.dispose?.();
-          return { h1InstancedRock, h1DarkGpuMean, m2WideCedar, m2HorizStone, l1GlLuma, l1GpuLuma, l1Parity, m1OliveBark, palm37 };
+          return { h1InstancedRock, h1DarkGpuMean, m2WideCedar, m2HorizStone, l1GlLuma, l1GpuLuma, l1Parity, l1Far105GlLuma, l1Far105GpuLuma, l1Far105Parity, m1OliveBark, palm37 };
         });
 
         // Assert H1, M1, M2, L1, M3 GPU measurements!
@@ -964,8 +980,11 @@ try {
           assert.ok(parityAndPalm.m2HorizStone.maxD <= 2, `M2: horizontal stone WebGL2<->WebGPU diverged by ${parityAndPalm.m2HorizStone.maxD}/255`);
           assert.ok(parityAndPalm.l1Parity.maxD <= 1, `L1: photo-mapped limestone WebGL2<->WebGPU diverged by ${parityAndPalm.l1Parity.maxD}/255`);
           assert.equal(parityAndPalm.l1GpuLuma.below55, 0, `L1: WebGPU photo-mapped limestone had ${parityAndPalm.l1GpuLuma.below55} pixels < 0.55 (minY=${parityAndPalm.l1GpuLuma.minY})`);
+          assert.ok(parityAndPalm.l1Far105Parity.maxD <= 1, `L1 (105 m): photo-mapped limestone WebGL2<->WebGPU diverged by ${parityAndPalm.l1Far105Parity.maxD}/255`);
+          assert.equal(parityAndPalm.l1Far105GpuLuma.below55, 0, `L1 (105 m): WebGPU photo-mapped limestone had ${parityAndPalm.l1Far105GpuLuma.below55} pixels < 0.55 (minY=${parityAndPalm.l1Far105GpuLuma.minY})`);
         }
         assert.equal(parityAndPalm.l1GlLuma.below55, 0, `L1: WebGL2 photo-mapped limestone had ${parityAndPalm.l1GlLuma.below55} pixels < 0.55 (minY=${parityAndPalm.l1GlLuma.minY})`);
+        assert.equal(parityAndPalm.l1Far105GlLuma.below55, 0, `L1 (105 m): WebGL2 photo-mapped limestone had ${parityAndPalm.l1Far105GlLuma.below55} pixels < 0.55 (minY=${parityAndPalm.l1Far105GlLuma.minY})`);
         assert.ok(parityAndPalm.m1OliveBark[0] < 80 && parityAndPalm.m1OliveBark[1] < 70, `M1: distant olive bark was overwritten by limestone strata (${parityAndPalm.m1OliveBark})`);
         for (const [label, st] of Object.entries(parityAndPalm.palm37)) {
           assert.equal(st.n, 37, `M3: expected 37 planted palms for ${label}`);
