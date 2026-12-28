@@ -2212,6 +2212,8 @@ export function listAgain(part: THREE.Object3D): void {
 /** A gown that touches the ground must keep its hem level, so the foot under it hardly rolls. */
 const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1 };
 const HERO_TELEPORT_MPS = 6;
+/** The longest time that `createHumanGait` takes in one update, in seconds. */
+const GAIT_MOST = 0.1;
 /** Room beyond the poses that were looked at, in metres. */
 const HERO_SPARE = 0.05;
 /**
@@ -2781,6 +2783,8 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
   let disposed = false;
   /** Goes up whenever all sculpts are let go. What was asked for before that may no longer change anything. */
   let generation = 0;
+  /** True while the gait gets the first parts of a long frame. */
+  let between = false;
   let registered = 0;
   /** Counts to `HERO_BOUNDS_FRAMES`, for all people alike. */
   let frame = 0;
@@ -2886,7 +2890,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
       mesh.geometry = template.closed.get(open)!;
     });
     const gait = createHumanGait(overlay, {
-      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
+      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground && ((x, z) => (between ? 0 : target.ground!(x, z))), hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
     });
     const drape = target.hem ? hangRobe(overlay, (template.robe ??= cutRobe(overlay)), target.hem, geometries) : null;
     if (target.ownHand) overlay.getObjectByName(target.ownHand === 'left' ? 'handL' : 'handR')?.scale.setScalar(1e-4);
@@ -2957,7 +2961,15 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     // A gait has longer steps the faster it goes. For a stride of a certain length its time runs faster or slower and its speed is changed against
     // that, so the body goes on as before and no foot slides.
     const own = target.stride && hero.speed > 0 ? (target.stride() / hero.stridesBy) ** 2 : hero.speed;
-    gait.update(elapsed, own > 0 ? (dt * hero.speed) / own : dt, own, pose?.mode ?? target.mode);
+    let time = own > 0 ? (dt * hero.speed) / own : dt;
+    // The gait takes at most a tenth of a second at once. At a few frames per second the feet of who has a stride of his own would slide, so it gets a long
+    // frame in parts. The body is at the end of the frame already, so only the last part asks for the ground.
+    if (target.stride) {
+      between = true;
+      for (time = Math.min(time, 0.5); time > GAIT_MOST; time -= GAIT_MOST) gait.update(elapsed, GAIT_MOST, own, pose?.mode ?? target.mode);
+      between = false;
+    }
+    gait.update(elapsed, time, own, pose?.mode ?? target.mode);
     hero.drape?.();
   };
 

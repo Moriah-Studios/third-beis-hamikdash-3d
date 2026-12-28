@@ -71,6 +71,7 @@ const plainLibrary = () => {
   const made = new Map();
   return new Proxy({}, { get: (_, name) => {
     if (typeof name !== 'string') return undefined;
+    if (name === 'linkClone') return () => () => {};
     if (!made.has(name)) made.set(name, new THREE.MeshStandardMaterial({ name, map: plain() }));
     return made.get(name);
   } });
@@ -111,6 +112,84 @@ const sidesOf = (root) => {
 };
 
 // ---------------------------------------------------------------------------
+// Triangles as they are drawn, in the world: nine numbers each
+// ---------------------------------------------------------------------------
+
+/** The triangles of a mesh, or those of them for whose three corners `wanted` holds. */
+const trianglesOf = (mesh, matrix = null, wanted = () => true) => {
+  const { index, attributes: { position }, drawRange } = mesh.geometry, places = drawnAt(mesh, matrix), out = [];
+  const end = Math.min(index?.count ?? position.count, drawRange.start + drawRange.count);
+  for (let i = drawRange.start; i < end; i += 3) {
+    const corners = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+    if (corners.every(wanted)) for (const c of corners) out.push(places[c].x, places[c].y, places[c].z);
+  }
+  return out;
+};
+const boundsAt = (list, i) => [Math.min, Math.max].map((most) => [0, 1, 2].map((k) => most(list[i + k], list[i + k + 3], list[i + k + 6])));
+/** Triangles in the cells of a grid, to find those near a place. Only what is in the box `within` can be found. */
+class Cells {
+  constructor(list, size = 0.03, within = null) {
+    Object.assign(this, { list, size, cells: new Map(), low: [Infinity, Infinity, Infinity], high: [-Infinity, -Infinity, -Infinity] });
+    if (within) [this.low, this.high] = [within.min.toArray(), within.max.toArray()];
+    else for (let i = 0; i < list.length; i += 9) {
+      const [low, high] = boundsAt(list, i);
+      for (let k = 0; k < 3; k++) { this.low[k] = Math.min(this.low[k], low[k]); this.high[k] = Math.max(this.high[k], high[k]); }
+    }
+    for (let i = 0; i < list.length; i += 9) for (const key of this.keys(...boundsAt(list, i))) { if (!this.cells.has(key)) this.cells.set(key, []); this.cells.get(key).push(i); }
+  }
+  * keys(low, high) {
+    const [from, to] = [low.map((v, k) => Math.floor(Math.max(v, this.low[k]) / this.size)), high.map((v, k) => Math.floor(Math.min(v, this.high[k]) / this.size))];
+    for (let x = from[0]; x <= to[0]; x++) for (let y = from[1]; y <= to[1]; y++) for (let z = from[2]; z <= to[2]; z++) yield `${x},${y},${z}`;
+  }
+  near(low, high) { const found = new Set(); for (const key of this.keys(low, high)) for (const i of this.cells.get(key) ?? []) found.add(i); return found; }
+}
+/** Where the edge from corner `p` to corner `q` of one triangle goes through another one, or null. */
+const pierces = (a, p, q, b, j) => {
+  const [e1, e2, d, s] = [[0, 1, 2].map((k) => b[j + 3 + k] - b[j + k]), [0, 1, 2].map((k) => b[j + 6 + k] - b[j + k]), [0, 1, 2].map((k) => a[q + k] - a[p + k]), [0, 1, 2].map((k) => a[p + k] - b[j + k])];
+  const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const h = cross(d, e2), det = dot(e1, h);
+  if (Math.abs(det) < 1e-18) return null;
+  const u = dot(s, h) / det, w = cross(s, e1), v = dot(d, w) / det, t = dot(e2, w) / det;
+  return u >= 0 && v >= 0 && u + v <= 1 && t >= 0 && t <= 1 ? new THREE.Vector3(...d).multiplyScalar(t).add(new THREE.Vector3(a[p], a[p + 1], a[p + 2])) : null;
+};
+/** Where triangles of a list and of a grid go through each other: one place for each pair. */
+const crossings = (list, cells) => {
+  const places = [];
+  for (let i = 0; i < list.length; i += 9) for (const j of cells.near(...boundsAt(list, i))) {
+    let at = null;
+    for (let e = 0; e < 3 && !at; e++) { const [p, q] = [e * 3, ((e + 1) % 3) * 3]; at = pierces(list, i + p, i + q, cells.list, j) ?? pierces(cells.list, j + p, j + q, list, i); }
+    if (at) places.push(at);
+  }
+  return places;
+};
+/** How far a place is from the nearest triangle, up to `reach`. */
+const gapTo = (place, cells, reach = 0.05) => {
+  let best = reach;
+  const triangle = new THREE.Triangle(), on = new THREE.Vector3(), at = place.toArray();
+  for (const i of cells.near(at.map((v) => v - reach), at.map((v) => v + reach))) {
+    triangle.set(triangle.a.fromArray(cells.list, i), triangle.b.fromArray(cells.list, i + 3), triangle.c.fromArray(cells.list, i + 6));
+    best = Math.min(best, triangle.closestPointToPoint(place, on).distanceTo(place));
+  }
+  return best;
+};
+/** The same for the nearest of the corners and the middles of a list of triangles. */
+const gapBetween = (list, cells, reach = 0.02) => {
+  let best = reach;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < list.length; i += 9) {
+    best = Math.min(best, gapTo(p.fromArray(list, i), cells, best));
+    best = Math.min(best, gapTo(p.set(list[i] + list[i + 3] + list[i + 6], list[i + 1] + list[i + 4] + list[i + 7], list[i + 2] + list[i + 5] + list[i + 8]).divideScalar(3), cells, best));
+  }
+  return best;
+};
+const mm = (metres) => `${(metres * 1000).toFixed(2)} mm`;
+/** Which vertices of a skinned mesh hang on one of these bones by more than a half. */
+const hangsOn = (mesh, bones) => {
+  const own = bones.map((bone) => mesh.skeleton.bones.indexOf(bone)), { skinIndex, skinWeight } = mesh.geometry.attributes;
+  return (v) => [0, 1, 2, 3].reduce((sum, k) => sum + (own.includes(skinIndex.getComponent(v, k)) ? skinWeight.getComponent(v, k) : 0), 0) > 0.5;
+};
+
+// ---------------------------------------------------------------------------
 console.log('1. Blood');
 // ---------------------------------------------------------------------------
 
@@ -146,7 +225,7 @@ const shellsOf = (mesh) => {
     shells.get(key).push([index.getX(i), index.getX(i + 1), index.getX(i + 2)]);
   }
   const world = drawnAt(mesh);
-  return [...shells.values()].map((faces) => ({ faces, world, points: [...new Set(faces.flat())].map((i) => world[i]) }));
+  return [...shells.values()].map((faces) => ({ faces, world, points: [...new Set(faces.flat())].sort((a, b) => a - b).map((i) => world[i]) }));
 };
 const volumeOf = ({ faces, world }) => faces.reduce((sum, [a, b, c]) => sum + world[a].dot(new THREE.Vector3().crossVectors(world[b], world[c])) / 6, 0);
 /** Whether there is any of this strand now. One that has not left the bowl has no thickness. */
@@ -341,9 +420,8 @@ await check('blood: at the Kabbalah it falls from the neck into the bowl and gat
       const main = shellsOf(stream).sort((a, b) => volumeOf(b) - volumeOf(a))[0];
       if (volumeOf(main) < 1e-8 || !pool) { still++; continue; }
       ran++;
-      const [box, bowl] = [boxOf(main.points), boxOf(drawnAt(pool))];
+      const bowl = boxOf(drawnAt(pool));
       const foot = main.points.reduce((a, p) => (p.y < a.y ? p : a));
-      if (box.getSize(new THREE.Vector3()).y < 0.15) continue;
       assert.ok(bowl.distanceToPoint(foot) < 0.03 || foot.y > bowl.max.y, `${era}/${scene.id} at ${time.toFixed(1)} s: the stream ends at ${show(foot)}, beside the blood in the bowl`);
       const vessel = all(pool.parent, (o) => o.isMesh && !isBlood(o)).map((o) => boxOf(drawnAt(o))).reduce((a, b) => a.union(b), new THREE.Box3());
       assert.ok(vessel.clone().expandByScalar(0.004).containsBox(bowl), `${era}/${scene.id} at ${time.toFixed(1)} s: the blood stands over the bowl`);
@@ -354,6 +432,163 @@ await check('blood: at the Kabbalah it falls from the neck into the bowl and gat
   stage.dispose();
   assert.ok(seenIn >= ERAS.length, `${seenIn} scenes`);
   return `${seenIn} scenes`;
+});
+
+/** The rings of a strand from its beginning to its end. Each has ten corners, and at each end there is one more. */
+const ringsOf = ({ points }) => {
+  assert.equal(points.length % 10, 2);
+  const rings = Array.from({ length: (points.length - 2) / 10 }, (_, r) => points.slice(r * 10, r * 10 + 10));
+  return { first: points.at(-2), last: points.at(-1), wide: rings.map((ring) => ring[0].distanceTo(ring[5])) };
+};
+const mainOf = (mesh) => shellsOf(mesh).reduce((a, b) => (volumeOf(b) > volumeOf(a) ? b : a));
+
+await check('blood: at the Kabbalah it comes out of the neck itself, long or short, and never goes through the side of the bowl', async () => {
+  // The animals, the people and the bowls as in the app, and the sculpts on high and ultra.
+  const { buildAvodahSequences } = await load('builders/avodahSequences'), { MEIL_HEMS } = await load('builders/kohanim');
+  const { DEFAULT_SEQUENCE_STATE, INDIVIDUAL_KORBAN_SEQUENCE_IDS, getSequenceForEra } = await load('data/sequences');
+  const named = (name, ...children) => { const group = new THREE.Group(); for (const child of children) group.add(child); group.name = name; return group; };
+  const kohanim = named('', named('gadol', named('body', ...Object.values(MEIL_HEMS).map((name) => named(name)))));
+  const skin = new Proxy({ normalFromAlbedo: plain }, { get: (own, name) => own[name] ?? (typeof name === 'string' ? plain() : undefined) });
+  const notes = [];
+  for (const [era, quality, which] of [['bayis_shlishi', 'high', /./], ['bayis_sheni', 'ultra', /olah|chatas/], ['mishkan', 'low', /olah|shelamim/]]) {
+    setQuality(quality);
+    const avodah = buildAvodahSequences(library, skin, { kohanim }), root = new THREE.Group().add(avodah.group, avodah.eraGroup);
+    avodah.setQuality(quality);
+    let frames = 0, short = 0, scenes = 0, deepest = 0;
+    for (const sequenceId of INDIVIDUAL_KORBAN_SEQUENCE_IDS) for (const [stageIndex, { id, sceneState }] of getSequenceForEra(sequenceId, era).stages.entries()) {
+      if (!which.test(id)) continue;
+      avodah.apply({ ...DEFAULT_SEQUENCE_STATE, ...sceneState, active: true, sequenceId, stageIndex, realism: 'realistic' }, era);
+      avodah.update(0);
+      const find = (test) => all(root, (o) => test.test(o.name) && seen(o))[0];
+      if (!find(/:blood-kabbalah$/)) continue;
+      scenes++;
+      const beast = find(/^korban_(?:olah|nekevah)$/), skins = () => all(beast, (o) => o.isMesh && seen(o) && !/shadow/.test(o.name));
+      for (let i = 0; i < 400 && quality !== 'low' && !skins().some((o) => o.isSkinnedMesh); i++) { await pause(); avodah.update(i / 60); }
+      assert.equal(skins().some((o) => o.isSkinnedMesh), quality !== 'low', `${era}/${id}: no sculpt of the animal`);
+      const stream = find(/:blood-kabbalah$/), bowl = find(/kabbalah-mizrak$/), metal = all(bowl, (o) => o.isMesh && !isBlood(o));
+      let before = false;
+      // A round of 9 s, and every frame of the moments in which it begins and ends.
+      const times = [...Array.from({ length: 36 }, (_, i) => i / 4), ...Array.from({ length: 12 }, (_, i) => 8.3 + i / 60), ...Array.from({ length: 24 }, (_, i) => 3.5 + i / 60)].sort((a, b) => a - b);
+      for (const time of times) {
+        avodah.update(time);
+        root.updateMatrixWorld(true);
+        const main = mainOf(stream), { first, last, wide } = ringsOf(main), where = `${era}/${id} on ${quality} at ${time.toFixed(2)} s`;
+        if (Math.max(...wide) < 1e-5) { before = false; continue; }
+        frames++;
+        const strand = trianglesOf(stream), side = crossings(strand, new Cells(metal.flatMap((o) => trianglesOf(o)), 0.02));
+        assert.equal(side.length, 0, `${where}: the blood goes through the side of the bowl at ${side[0] && show(side[0])}`);
+        // Until the last of it falls, it hangs together with the neck: its first place is under the skin, and it comes out through the skin.
+        const falls = time > 3.55 && time < 8;
+        if (falls) continue;
+        const near = (list) => { const out = []; for (let i = 0; i < list.length; i += 9) if (Math.hypot(list[i] - first.x, list[i + 1] - first.y, list[i + 2] - first.z) < 0.2) out.push(...list.slice(i, i + 9)); return out; };
+        const neck = new Cells(near(skins().flatMap((o) => trianglesOf(o))));
+        const depth = gapTo(first, neck);
+        deepest = Math.max(deepest, depth);
+        // In its first frames it may still be so short that all of it is under the skin.
+        assert.ok(depth < 0.025 && (crossings(strand, neck).length > 0 || first.distanceTo(last) < 0.025), `${where}: the stream begins ${mm(depth)} from the skin of the neck and does not come out of it`);
+        if (first.distanceTo(last) < 0.15) short++;
+        before = true;
+      }
+      assert.ok(before || frames > 20, `${era}/${id}: ${frames} frames`);
+    }
+    assert.ok(scenes >= 2 && frames > 40 * scenes, `${era}: ${frames} frames of ${scenes} scenes`);
+    assert.ok(short > 0, `${era}: no short stream was looked at`);
+    notes.push(`${era} ${quality}: ${frames} frames, ${short} shorter than 15 cm, from up to ${mm(deepest)} under the skin`);
+    avodah.dispose?.();
+  }
+  return notes.join('; ');
+});
+
+/** The altar of each era as it is drawn, near the two corners that the blood strikes. */
+let altarsBuilt = null;
+const altarOf = async (era) => {
+  if (!altarsBuilt) {
+    const [{ buildTempleEras }, { buildTempleArchitecture }, { buildSacredVessels }] = [await load('builders/templeEras'), await load('builders/templeArchitecture'), await load('builders/sacredVessels')];
+    const third = new THREE.Group().add(buildTempleArchitecture(library).group, buildSacredVessels(library).group), eras = buildTempleEras(library, [third], { persistentGeometryCache: false });
+    altarsBuilt = { third, eras, world: new THREE.Group().add(third, eras.group) };
+  }
+  const { third, eras, world } = altarsBuilt, { DEFAULT_SHITTAH } = await load('data/shittahDefaults'), variants = (await load('builders/shittahVisuals')).__variants ?? {};
+  eras.setEra(era);
+  eras.applyShittah(DEFAULT_SHITTAH);
+  eras.group.traverse((o) => { if (Object.hasOwn(variants, o.name)) o.visible = variants[o.name](DEFAULT_SHITTAH); });
+  world.updateMatrixWorld(true);
+  return (near) => {
+    const list = [];
+    for (const mesh of all(era === 'bayis_shlishi' ? third : eras.group, (o) => o.isMesh && o.geometry.attributes.position && seen(o) && !/shadow/.test(o.material.name))) {
+      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+      for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
+        const own = mesh.isInstancedMesh ? inInstance(mesh, i) : null, whole = mesh.matrixWorld.clone();
+        if (own) whole.multiply(own);
+        if (!mesh.geometry.boundingBox.clone().applyMatrix4(whole).intersectsBox(near)) continue;
+        const faces = trianglesOf(mesh, own);
+        for (let k = 0; k < faces.length; k += 9) { const [low, high] = boundsAt(faces, k); if (near.intersectsBox(new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)))) list.push(...faces.slice(k, k + 9)); }
+      }
+    }
+    return new Cells(new Float64Array(list), 0.1, near);
+  };
+};
+
+await check('blood: the thrown stream is slim, begins on the rim of the Mizrak and lies on the stone of the drawn corner, without a gap and without reaching past it', async () => {
+  const { stage, scenes, open, blood } = await korbanos();
+  const notes = [];
+  for (const era of ['bayis_shlishi', 'bayis_sheni', 'bayis_rishon', 'mishkan']) {
+    const drawn = await altarOf(era), done = new Set(), most = { wide: 0, thin: Infinity, gap: 0, off: 0, rim: 0 };
+    let struck = 0;
+    for (const scene of scenes(era)) {
+      if (/haof/.test(scene.id)) continue;
+      open(era, scene);
+      const streams = blood().filter((m) => partName(m) === 'stream'), key = streams.map((m) => m.name).join();
+      if (!streams.length || done.has(key)) continue;
+      done.add(key);
+      const films = blood().filter((m) => partName(m) === 'film'), bowls = all(stage.group, (o) => o.isMesh && seen(o) && !isBlood(o) && /mizrak/.test(`${o.name} ${o.parent?.name}`));
+      for (const mesh of streams) {
+        const film = films.sort((a, b) => boxOf(drawnAt(a)).distanceToPoint(ringsOf(mainOf(mesh)).last) - boxOf(drawnAt(b)).distanceToPoint(ringsOf(mainOf(mesh)).last))[0];
+        const stone = drawn(boxOf(drawnAt(film)).expandByScalar(0.35));
+        // At time 0 a throw is half over. Then the whole of the next one.
+        let [begun, last] = [-1, -1];
+        for (const time of [...Array.from({ length: 12 }, (_, i) => i / 20), ...Array.from({ length: 24 }, (_, i) => 1.95 + i / 20)]) {
+          const where = `${era}/${scene.id} at ${time.toFixed(2)} s`;
+          stage.update(time);
+          stage.group.updateMatrixWorld(true);
+          const { first, last: tip, wide } = ringsOf(mainOf(mesh));
+          if (Math.max(...wide) < 1e-5) { begun = null; continue; }
+          begun ??= time;
+          last = time;
+          const age = time - begun, gap = gapTo(tip, stone, 0.3);
+          // It flies for half a second. From then on it is on the stone until the last of it is there.
+          if (age > 0.6) {
+            struck++;
+            assert.ok(gap <= 0.001, `${where}: the stream ends ${mm(gap)} from the stone`);
+            most.gap = Math.max(most.gap, gap);
+          }
+          most.wide = Math.max(most.wide, ...wide.slice(2, -6));
+          if (begun >= 0 && age < 0.6) {
+            const rim = Math.min(...bowls.map((bowl) => gapTo(first, new Cells(trianglesOf(bowl)))));
+            most.rim = Math.max(most.rim, rim);
+            assert.ok(rim <= 0.001, `${where}: the stream begins ${mm(rim)} from the metal of the Mizrak`);
+            // Broad at the rim and thinner on the way.
+            if (age > 0.3) {
+              const [begin, end] = [Math.max(...wide.slice(2, 16)), Math.max(...wide.slice(26, -8))];
+              most.thin = Math.min(most.thin, begin);
+              assert.ok(end < 0.9 * begin, `${where}: ${mm(begin)} at the bowl and ${mm(end)} at the stone`);
+            }
+          }
+          // The film lies on the stone everywhere, also where it goes round the corner.
+          if (film.visible && age > 0.6 && struck % 4 === 0) for (const place of drawnAt(film)) {
+            const off = gapTo(place, stone, 0.1);
+            most.off = Math.max(most.off, off);
+            assert.ok(off < 0.012, `${where}: the film is ${mm(off)} from the stone at ${show(place)}`);
+          }
+        }
+        assert.ok(last > 2.5, `${era}/${scene.id}: there is no second throw`);
+      }
+    }
+    assert.ok(struck > 40, `${era}: ${struck} frames`);
+    assert.ok(most.wide <= 0.032 && most.thin >= 0.02, `${era}: the stream is ${mm(most.thin)} to ${mm(most.wide)} broad`);
+    notes.push(`${era}: ${struck} frames, up to ${mm(most.wide)} broad, ${mm(most.rim)} from the rim, ${mm(most.gap)} from the stone, film ${mm(most.off)}`);
+  }
+  stage.dispose();
+  return notes.join('; ');
 });
 
 await check('blood: a change of scene and the end free every geometry of it', async () => {
@@ -372,6 +607,9 @@ console.log('2. The four kinds');
 // ---------------------------------------------------------------------------
 
 const festival = async (era, event, stageId, quality) => {
+  // A stage that does not exist would show an earlier one or none, and prove nothing.
+  const { getEventForEra } = await load('data/events');
+  assert.ok(getEventForEra(event, era).stages.some(({ id }) => id === stageId), `${event} has no stage ${stageId}`);
   const { buildFestivalStaging } = await load('builders/festivalStaging');
   const staging = buildFestivalStaging(library, new THREE.Group());
   setQuality(quality);
@@ -435,6 +673,152 @@ await check('four kinds: on the way round the altar each Kohen has the Lulav in 
   await f.settle(undefined, 40);
   assert.ok(!network.asked.length && !sculptsIn(f.group).length, `Shiloh fetches ${network.asked.join(', ')}`);
   f.staging.dispose();
+  return notes.join(', ');
+});
+
+/** What a hand holds touches it, and neither goes into the other. `free` is the hand that must only stay clear of both. In metres. */
+const TOUCH = 0.001;
+await check('four kinds: in the circuits the fingers and the palm close round them: they touch, and no triangle of a hand goes into one', async () => {
+  let looks = 0, widest = 0;
+  for (const [era, quality] of [['bayis_shlishi', 'ultra'], ['bayis_sheni', 'high'], ['bayis_sheni_ezra', 'ultra'], ['bayis_rishon', 'high']]) {
+    const f = await festival(era, 'sukkos', 'sukkos_hoshanos', quality);
+    await f.settle(() => kindsIn(f.group).lulavim.length > 0);
+    await f.settle(undefined, 40);
+    const { lulavim: [lulavim], esrogim: [esrogim] } = kindsIn(f.group), people = sculptsIn(f.group).filter((s) => /four kinds/.test(s.parent.name));
+    assert.equal(people.length, 8, `${era}: ${people.length} Kohanim`);
+    for (const step of [0.31, 0.47]) {
+      f.tick(step);
+      f.group.updateMatrixWorld(true);
+      const kinds = Array.from({ length: 8 }, (_, i) => [lulavim, esrogim].map((mesh) => new Cells(trianglesOf(mesh, inInstance(mesh, i)))));
+      for (const person of people) {
+        const hands = ['handR', 'handL'].map((name) => all(person, (o) => o.isSkinnedMesh && /_skin$/.test(o.name)).flatMap((o) => trianglesOf(o, null, hangsOn(o, [boneOf(person, name)]))));
+        const right = placeOf(boneOf(person, 'handR')), own = kinds.reduce((a, b) => (new THREE.Vector3(...b[0].low).distanceTo(right) < new THREE.Vector3(...a[0].low).distanceTo(right) ? b : a));
+        const where = `${era} on ${quality}, ${person.parent.name}`;
+        for (const [h, hand] of ['right', 'left'].entries()) for (const [k, kind] of ['Lulav', 'Esrog'].entries()) {
+          assert.ok(hands[h].length > 900, `${where}: a hand of ${hands[h].length / 9} triangles`);
+          const into = crossings(hands[h], own[k]);
+          assert.equal(into.length, 0, `${where}: the ${hand} hand goes into the ${kind} ${into.length} times, at ${into[0] && show(into[0])}`);
+          if (h !== k) continue;
+          const gap = gapBetween(hands[h], own[k]);
+          widest = Math.max(widest, gap);
+          assert.ok(gap < TOUCH, `${where}: the ${kind} is ${mm(gap)} from the ${hand} hand`);
+        }
+        looks++;
+      }
+    }
+    f.staging.dispose();
+  }
+  assert.equal(looks, 64);
+  return `${looks} looks at two hands, 0 crossings, at most ${mm(widest)} between a hand and what it holds`;
+});
+
+await check('four kinds: in the story the hands close round them as well, also while a pilgrim throws', async () => {
+  const { createStoryStage } = await load('builders/storyStage'), { ESROG_VOLLEY } = await load('engine/playthroughSfx');
+  const notes = [];
+  for (const [scene, quality, men, step] of [['esrog_feet_pour', 'high', 8, 1.7], ['esrog_pelted', 'high', 8, 1 / 15], ['esrog_pelted', 'ultra', 2, 1 / 20]]) {
+    setQuality(quality);
+    const stage = createStoryStage();
+    stage.setScene(scene, (x, z, y) => [x, y ?? 13.54, z]);
+    const own = () => ['nisuch-lulavim-sculpted', 'nisuch-esrogim-sculpted'].map((name) => stage.group.getObjectByName(name));
+    for (let i = 0; i < 400 && !own()[0]; i++) { await pause(); stage.update(i / 1e4, i / 1e4); }
+    const [lulavim, esrogim] = own();
+    assert.ok(lulavim, `${scene}: the sculpts never came`);
+    const crowd = stage.group.children.filter((o) => o.userData.storyActor?.role === 'pilgrim_ezra');
+    let looks = 0, thrown = 0, farthest = 0, lowest = 1;
+    for (let k = 0; k < men; k++) {
+      const at = new THREE.Vector3().setFromMatrixPosition(inInstance(lulavim, k)), away = (o) => Math.hypot(o.position.x - at.x, o.position.z - at.z);
+      const man = crowd.reduce((a, b) => (away(b) < away(a) ? b : a)), [release] = ESROG_VOLLEY[crowd.indexOf(man)], throws = scene === 'esrog_pelted';
+      const skins = all(man, (o) => o.isSkinnedMesh), { bones } = skins[0].skeleton;
+      // From before the two change hands until they have changed back. The steps do not fall on the frames of the throw, but one is the release itself.
+      const times = throws ? [release, ...Array.from({ length: Math.ceil(1.8 / step) }, (_, i) => release - 0.72 + i * step)].filter((t) => t >= 0) : Array.from({ length: 6 }, (_, i) => 0.2 + i * step);
+      for (const time of times) {
+        stage.update(time, time);
+        stage.group.updateMatrixWorld(true);
+        const age = throws ? time - release : -9, where = `${scene} on ${quality}, pilgrim ${k}, ${throws ? `${age.toFixed(3)} s from the throw` : `${time.toFixed(1)} s`}`;
+        const kinds = [lulavim, esrogim].map((mesh) => new Cells(trianglesOf(mesh, inInstance(mesh, k))));
+        const [left, right] = [4, 6].map((bone) => skins.flatMap((mesh) => {
+          const back = bones[bone].matrixWorld.clone().invert(), places = drawnAt(mesh), hung = hangsOn(mesh, [bones[bone]]);
+          // The hand begins 20 cm from the elbow. Before it is the sleeve.
+          return trianglesOf(mesh, null, (v) => hung(v) && places[v].clone().applyMatrix4(back).y < -0.2);
+        }));
+        for (const [hand, name] of [[right, 'right'], [left, 'left']]) for (const [i, kind] of ['Lulav', 'Esrog'].entries()) {
+          assert.ok(hand.length > 300, `${where}: a hand of ${hand.length / 9} triangles`);
+          const into = crossings(hand, kinds[i]);
+          assert.equal(into.length, 0, `${where}: the ${name} hand goes into the ${kind} ${into.length} times, at ${into[0] && show(into[0])}`);
+        }
+        assert.equal(crossings(kinds[1].list, kinds[0]).length, 0, `${where}: the Esrog goes into the Lulav`);
+        // The right hand holds the Lulav and the left one the Esrog. Only for the throw the two change places.
+        const [lulavGap, otherGap] = [gapBetween(right, kinds[0]), gapBetween(left, kinds[0])];
+        farthest = Math.max(farthest, Math.min(lulavGap, otherGap));
+        assert.ok(Math.min(lulavGap, otherGap) < TOUCH, `${where}: the Lulav is ${mm(Math.min(lulavGap, otherGap))} from a hand`);
+        if (age < -0.6 || age > 0.75) assert.ok(lulavGap < TOUCH, `${where}: the Lulav is not in the right hand`);
+        if (age < 0) {
+          const held = gapBetween(age < -0.42 && age > -0.55 ? [...left, ...right] : age > -0.5 ? right : left, kinds[1]);
+          farthest = Math.max(farthest, held);
+          assert.ok(held < TOUCH, `${where}: the Esrog is ${mm(held)} from the hand`);
+        } else thrown++;
+        lowest = Math.min(lowest, new THREE.Vector3(0, 1, 0).transformDirection(inInstance(lulavim, k)).y);
+        looks++;
+      }
+    }
+    assert.ok(lowest > 0.85, `${scene}: a Lulav leans to ${(Math.acos(lowest) * 57.3).toFixed(0)} degrees`);
+    assert.ok(looks >= men * 6 && (scene === 'esrog_feet_pour' || thrown > men * 8), `${looks} looks, ${thrown} after the throw`);
+    notes.push(`${scene} ${quality}: ${looks} looks, at most ${mm(farthest)} from the hand`);
+    stage.dispose();
+  }
+  return notes.join('; ');
+});
+
+await check('four kinds: the simple Lulav has three Hadassim on the right and two Aravos on the left (Vayikra 23:40, Sukkah 34b)', async () => {
+  const f = await festival('bayis_shlishi', 'sukkos', 'sukkos_hoshanos', 'medium');
+  await f.settle(undefined, 5);
+  const [hadas, aravah] = [new THREE.Color(0x3d6a2b), new THREE.Color(0x84a057)], own = new THREE.Color();
+  let men = 0;
+  // The same shape stands for all the Kohanim of the circuit. A branch hangs together, and wears one dye, darker and lighter.
+  for (const mesh of all(f.group, (o) => o.isMesh && o.geometry.index && o.geometry.attributes.color && seen(o))) {
+    const { color } = mesh.geometry.attributes, branches = { hadas: [], aravah: [] };
+    for (const { faces } of shellsOf(mesh)) {
+      const corners = [...new Set(faces.flat())];
+      const is = (dye) => corners.every((i) => { own.fromBufferAttribute(color, i); const shade = [own.r / dye.r, own.g / dye.g, own.b / dye.b]; return shade[0] > 0.6 && shade[0] < 1.5 && Math.max(...shade) - Math.min(...shade) < 0.03; });
+      const middle = () => corners.reduce((sum, i) => sum.add(new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, i)), new THREE.Vector3()).divideScalar(corners.length);
+      if (is(hadas)) branches.hadas.push(middle()); else if (is(aravah)) branches.aravah.push(middle());
+    }
+    if (!branches.hadas.length && !branches.aravah.length) continue;
+    men++;
+    assert.equal(branches.hadas.length, 3, `${mesh.name || mesh.parent.name}: ${branches.hadas.length} Hadassim`);
+    assert.equal(branches.aravah.length, 2, `${mesh.name || mesh.parent.name}: ${branches.aravah.length} Aravos`);
+    // He looks along +Z, so his right is at -X.
+    assert.ok(Math.max(...branches.hadas.map(({ x }) => x)) < Math.min(...branches.aravah.map(({ x }) => x)), 'an Aravah is on the right of a Hadas');
+  }
+  f.staging.dispose();
+  assert.ok(men > 0, 'nobody has a simple Lulav');
+  return `${men} ${men === 1 ? 'shape' : 'shapes'}`;
+});
+
+await check('four kinds: another festival frees their shapes, their material and their pictures at once, and Sukkos brings them back', async () => {
+  const { getEventForEra } = await load('data/events');
+  const notes = [];
+  for (const next of ['rosh_hashanah', 'pesach']) {
+    const f = await festival('bayis_sheni', 'sukkos', 'sukkos_hoshanos', 'high');
+    await f.settle(() => kindsIn(f.group).lulavim.length > 0);
+    const { lulavim: [lulav], esrogim: [esrog] } = kindsIn(f.group), { material } = lulav, freed = new Set();
+    const pictures = Object.values(material).filter((value) => value?.isTexture), skeletons = [...skeletonsIn(f.group)];
+    const held = [lulav, esrog, lulav.geometry, esrog.geometry, material, ...pictures];
+    assert.ok(pictures.length >= 2 && skeletons.length >= 8, `${pictures.length} pictures and ${skeletons.length} skeletons`);
+    for (const thing of held) thing.addEventListener('dispose', () => freed.add(thing));
+    const dispose = THREE.Skeleton.prototype.dispose;
+    THREE.Skeleton.prototype.dispose = function () { freed.add(this); return dispose.call(this); };
+    try { f.staging.setStage(next, getEventForEra(next, 'bayis_sheni').stages[0].id, 'bayis_sheni'); } finally { THREE.Skeleton.prototype.dispose = dispose; }
+    assert.deepEqual(held.filter((thing) => !freed.has(thing)).map((thing) => thing.name || thing.type || 'picture'), [], `${next}: still held`);
+    assert.equal(skeletons.filter((skeleton) => !freed.has(skeleton)).length, 0, `${next}: skeletons are left`);
+    await f.settle(undefined, 20);
+    assert.equal(all(f.group, (o) => /^sculpted (?:lulav|esrog)$/.test(o.name)).length, 0, `${next}: they came back without Sukkos`);
+    f.staging.setStage('sukkos', 'sukkos_hoshanos', 'bayis_sheni');
+    await f.settle(() => kindsIn(f.group).lulavim.length > 0);
+    assert.equal(kindsIn(f.group).lulavim.length, 1, 'they do not come back');
+    notes.push(`${next}: ${held.length + skeletons.length} things`);
+    f.staging.dispose();
+  }
   return notes.join(', ');
 });
 
@@ -613,7 +997,7 @@ await check('festivals: rigged people only in the Second Temple, at most four of
   const { kedushahZoneAt } = await load('data/kedushahZones');
   const found = [];
   const women = { count: 0, covered: 0 };
-  for (const [era, stageId, crowd] of [['bayis_sheni', 'sukkos_shiloach_drawing', /by the pool/], ['bayis_sheni', 'sukkos_simchas_beis_hashoeivah', /./], ['bayis_shlishi', 'sukkos_shiloach_drawing', /./], ['bayis_shlishi', 'sukkos_simchas_beis_hashoeivah', /./]]) {
+  for (const [era, stageId, crowd] of [['bayis_sheni', 'sukkos_shiloach_drawing', /by the pool/], ['bayis_sheni', 'sukkos_lampstands', /./], ['bayis_sheni', 'sukkos_torch_dance', /./], ['bayis_shlishi', 'sukkos_shiloach_drawing', /./], ['bayis_shlishi', 'sukkos_torch_dance', /./]]) {
     const f = await festival(era, 'sukkos', stageId, 'high');
     await f.settle(() => sculptsIn(f.group).length >= 8, era === 'bayis_shlishi' ? 90 : 300);
     await f.settle(undefined, 30);
@@ -671,30 +1055,36 @@ const { pilgrimageTreads } = await load('engine/steppedRoad');
 const { terrainHeightAt } = await load('engine/scene');
 const treads = pilgrimageTreads();
 const KINDS = ['man', 'woman', 'elder', 'child'];
-const street = (era = 'bayis_sheni', quality = 'high', from = 0) => {
-  setQuality(quality);
-  const people = buildJerusalemPilgrims(plainLibrary(), terrainHeightAt, { ezra: treads.slice(), herodian: treads.slice(), spur: [], markets: [] });
-  const city = new THREE.Group().add(people.group);
-  people.setEra(era);
-  people.update(from);
+/** The walkers of one street. `group` holds them, and `move` brings them to a moment. */
+const streetIn = (group, move, from) => {
   let time = from;
   const camera = new THREE.PerspectiveCamera();
   /** The engine draws the legs, so the street knows where the eye is. */
   const look = (at) => {
     camera.position.copy(at);
     camera.updateMatrixWorld();
-    const legs = people.group.getObjectByName('aliyah-laregel-legs');
+    const legs = group.getObjectByName('aliyah-laregel-legs');
     legs.onBeforeRender(null, null, camera, legs.geometry, legs.material, null);
   };
   const walkers = () => KINDS.flatMap((kind) => {
-    const mesh = people.group.getObjectByName(`aliyah-laregel-${kind}`);
+    const mesh = group.getObjectByName(`aliyah-laregel-${kind}`);
     return mesh ? Array.from({ length: mesh.count }, (_, i) => { const m = inInstance(mesh, i); return { kind, mesh, i, at: new THREE.Vector3().setFromMatrixPosition(m), simple: Math.abs(m.determinant()) > 1e-12 }; }) : [];
   });
-  const run = async (at, seconds, step = 1 / 15) => {
-    for (let s = 0; s < seconds; s += step) { if (at) look(at); await pause(); people.update(time += step); }
-    city.updateMatrixWorld(true);
+  /** With `wait` the files can arrive meanwhile. As the engine does in each frame, the places in the world follow at the end: also those of the points that hold a robe. */
+  const step = async (at, dt, wait = true) => { if (at) look(at); if (wait) await pause(); move(time += dt); for (const person of sculptsIn(group)) person.parent.updateMatrixWorld(true); };
+  const run = async (at, seconds, dt = 1 / 15) => {
+    for (let s = 0; s < seconds; s += dt) await step(at, dt);
+    group.updateMatrixWorld(true);
   };
-  return { people, city, group: people.group, look, walkers, run, get time() { return time; }, sculpts: () => sculptsIn(people.group) };
+  return { group, look, walkers, step, run, get time() { return time; }, set time(next) { move(time = next); }, sculpts: () => sculptsIn(group) };
+};
+const street = (era = 'bayis_sheni', quality = 'high', from = 0) => {
+  setQuality(quality);
+  const people = buildJerusalemPilgrims(plainLibrary(), terrainHeightAt, { ezra: treads.slice(), herodian: treads.slice(), spur: [], markets: [] });
+  new THREE.Group().add(people.group);
+  people.setEra(era);
+  people.update(from);
+  return Object.assign(streetIn(people.group, (time) => people.update(time), from), { people });
 };
 /** The place on the road with the most grown walkers within 25 m, a man and a woman among the nearest. Asked while all of them are simple. */
 const beside = (s) => {
@@ -713,6 +1103,225 @@ const treadAt = ({ x, z }) => {
   }
   return best.y;
 };
+
+/**
+ * The whole city with its people, on the ground that is drawn, beside a Temple of the size of each amah. `top` gives the height of the uppermost face that
+ * looks up at a place, of all that is drawn there but the people: treads, lids, kerbs, and the ground in its fine or its coarse net.
+ */
+let cityBuilt = null;
+const realCity = async (era, meters = 0.48, coarse = false) => {
+  if (!cityBuilt) {
+    const [{ buildJerusalemCity }, scene, { SCALE_PIVOT_METERS }] = [await load('builders/jerusalemCity'), await load('engine/scene'), await load('data/units')];
+    const city = buildJerusalemCity(plainLibrary(), {}), temple = new THREE.Group(), world = new THREE.Group().add(temple, city.group), paint = new THREE.MeshStandardMaterial();
+    const land = scene.buildJerusalemTerrain(new Proxy({}, { get: (_, key) => (key === 'createLinkedVariant' ? () => ({ material: paint, dispose() {} }) : key === 'syncLinked' ? () => {} : paint) }), new Proxy({}, { get: () => ({ value: new THREE.Vector3(0, 1, 0) }) }), {});
+    city.setExistingPlatform(false);
+    cityBuilt = { city, temple, world, land, pavings: new Map(), drawnTerrainHeightAt: scene.drawnTerrainHeightAt, pivot: new THREE.Vector3(...SCALE_PIVOT_METERS) };
+  }
+  const { city, temple, world, land, pavings, drawnTerrainHeightAt, pivot } = cityBuilt, scale = meters / AMAH;
+  setQuality('high');
+  city.setQuality('high');
+  city.setEra(era);
+  temple.position.copy(pivot).multiplyScalar(1 - scale);
+  temple.scale.setScalar(scale);
+  land.setCoarse(coarse);
+  city.update(0);
+  world.updateMatrixWorld(true);
+  const s = Object.assign(streetIn(city.group, (time) => city.update(time), 0), { era });
+  if (!pavings.has(era)) {
+    // All cells of 2 m where somebody walks at some time.
+    const ways = new Map(), cell = 2, faces = new Map(), key = (x, z) => `${x},${z}`;
+    for (let time = 0; time < 800; time += 8) { s.time = time; for (const { at } of s.walkers()) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) { const k = key(Math.floor(at.x / cell) + dx, Math.floor(at.z / cell) + dz); if (!ways.has(k)) ways.set(k, []); ways.get(k).push(at.y); } }
+    for (const [k, heights] of ways) ways.set(k, [Math.min(...heights), Math.max(...heights)]);
+    const cells = (list, i, visit) => { const [low, high] = boundsAt(list, i); if (high[0] - low[0] > 40 || high[2] - low[2] > 40) return; for (let x = Math.floor(low[0] / cell); x <= high[0] / cell; x++) for (let z = Math.floor(low[2] / cell); z <= high[2] / cell; z++) { const way = ways.get(key(x, z)); if (way && high[1] > way[0] - 1 && low[1] < way[1] + 1) visit(key(x, z)); } };
+    for (const mesh of all(city.group, (o) => o.isMesh && o.geometry.attributes.position && seen(o) && !/aliyah-laregel|pilgrims/i.test(`${o.name} ${o.parent.name}`))) for (let n = 0; n < (mesh.isInstancedMesh ? mesh.count : 1); n++) {
+      const list = trianglesOf(mesh, mesh.isInstancedMesh ? inInstance(mesh, n) : null);
+      for (let i = 0; i < list.length; i += 9) {
+        const [a, b, c] = [0, 3, 6].map((k) => new THREE.Vector3().fromArray(list, i + k)), normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        if (normal.y > 0.2) cells(list, i, (k) => { if (!faces.has(k)) faces.set(k, []); faces.get(k).push([a, b, c]); });
+      }
+    }
+    assert.ok(faces.size > 100, `${era}: ${faces.size} cells of paving`);
+    pavings.set(era, (x, z, below) => {
+      let best = -Infinity;
+      for (const [a, b, c] of faces.get(key(Math.floor(x / cell), Math.floor(z / cell))) ?? []) {
+        const det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z), u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det;
+        if (!(u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6)) continue;
+        const y = u * a.y + v * b.y + (1 - u - v) * c.y;
+        if (y > best && y < below) best = y;
+      }
+      return best;
+    });
+    s.time = 0;
+  }
+  const paving = pavings.get(era);
+  s.top = (p) => { const ground = drawnTerrainHeightAt(p.x, p.z, coarse), below = p.y + 0.5; return Math.max(paving(p.x, p.z, below), ground < below ? ground : -Infinity); };
+  return s;
+};
+const SIZES_OF_AMAH = [0.48, 0.54, 0.576];
+
+await check('road: no shoe goes into the paving, standing or in its step, in both eras, at each size of the amah, on the fine and on the coarse ground', async () => {
+  const LIMIT = 0.035, notes = [];
+  const count = { sculpted: 0, simple: 0 }, deepest = { sculpted: 0, simple: 0 };
+  let [round, floats] = [0, 0];
+  for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) for (const meters of SIZES_OF_AMAH) for (const coarse of [false, true]) {
+    const s = await realCity(era, meters, coarse), where = `${era}, amah of ${meters} m, ${coarse ? 'coarse' : 'fine'} ground`;
+    // Another stretch of the road each time.
+    s.time = 37 * round++;
+    // On medium all are simple.
+    setQuality('medium');
+    const legs = s.group.getObjectByName('aliyah-laregel-legs'), { position } = legs.geometry.attributes;
+    legs.geometry.computeBoundingBox();
+    const sole = Array.from({ length: position.count }, (_, i) => i).filter((i) => position.getY(i) < legs.geometry.boundingBox.min.y + 0.09), p = new THREE.Vector3();
+    assert.ok(sole.length > 10);
+    const depthOf = (kind, places, who) => {
+      let depth = -Infinity;
+      for (const place of places) depth = Math.max(depth, s.top(place) - place.y);
+      count[kind]++;
+      deepest[kind] = Math.max(deepest[kind], depth);
+      assert.ok(depth <= LIMIT, `${where}: a shoe of ${who} is ${mm(depth)} in the paving at ${show(places[0])}, ${s.time.toFixed(2)} s`);
+      return depth;
+    };
+    for (let frame = 0; frame < 12; frame++) {
+      await s.step(null, 0.083, false);
+      for (let i = 0; i < legs.count; i++) { const m = inInstance(legs, i); if (Math.abs(m.determinant()) > 0.1) depthOf('simple', sole.map((k) => p.clone().fromBufferAttribute(position, k).applyMatrix4(m)), `simple leg ${i}`); }
+    }
+    setQuality(round % 2 ? 'high' : 'ultra');
+    const eye = beside(s), before = count.sculpted;
+    for (let i = 0; i < 120 && s.sculpts().length < 3; i++) await s.step(eye, 1 / 15);
+    // Every frame of a second and a third, and the steps do not fall on whole parts of a step.
+    for (let frame = 0; frame < 80; frame++) {
+      await s.step(eye, 1 / 60, frame % 10 === 0);
+      for (const person of s.sculpts()) {
+        const depths = all(person, (o) => o.name === 'shoe').map((shoe) => depthOf('sculpted', drawnAt(shoe), person.parent.name));
+        assert.equal(depths.length, 2);
+        floats = Math.max(floats, -Math.max(...depths));
+      }
+    }
+    assert.ok(count.sculpted - before > 200, `${where}: ${count.sculpted - before} looks at the shoes of sculpts`);
+  }
+  // And they do not float: one of the two shoes is always at the paving.
+  assert.ok(floats < 0.06, `both shoes of somebody are ${mm(floats)} above the paving`);
+  for (const kind of ['sculpted', 'simple']) notes.push(`${count[kind]} looks at ${kind} shoes, the deepest ${mm(Math.max(0, deepest[kind]))} in the paving`);
+  return `12 combinations: ${notes.join(', ')}`;
+});
+
+await check('road: the robes are not drawn out of shape by the steps, and no leg comes through one', async () => {
+  const most = { man: 0, woman: 0 }, looks = { man: 0, woman: 0, simple: 0 }, rests = new Map();
+  /** The edges of the skirt: its lowest half metre, and how long each is at rest. */
+  const restOf = (cloth) => {
+    const { index, attributes: { position } } = cloth.geometry;
+    if (!rests.has(index)) {
+      const at = Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(cloth.bindMatrix)), hem = Math.min(...at.map(({ y }) => y)), edges = new Map();
+      for (let i = 0; i < index.count; i += 3) for (let k = 0; k < 3; k++) {
+        const [a, b] = [index.getX(i + k), index.getX(i + (k + 1) % 3)], length = at[a].distanceTo(at[b]);
+        if (at[a].y < hem + 0.5 && at[b].y < hem + 0.5 && length > 0.004) edges.set(`${Math.min(a, b)},${Math.max(a, b)}`, [a, b, length]);
+      }
+      assert.ok(edges.size > 100);
+      rests.set(index, [...edges.values()]);
+    }
+    return rests.get(index);
+  };
+  const lowerThan = (list, height) => { const out = []; for (let i = 0; i < list.length; i += 9) if (Math.min(list[i + 1], list[i + 4], list[i + 7]) < height) out.push(...list.slice(i, i + 9)); return out; };
+  for (const [era, quality, from] of [['bayis_sheni', 'ultra', 262], ['bayis_sheni', 'high', 60], ['bayis_sheni_ezra', 'ultra', 10], ['bayis_sheni_ezra', 'high', 160]]) {
+    const s = await realCity(era);
+    setQuality('medium');
+    const legs = s.group.getObjectByName('aliyah-laregel-legs');
+    // Everybody on the road, at moments that are far from each other: on high steps, on low ones, and small at the ends of the road.
+    for (let look = 0; look < 14; look++) {
+      s.time = from + look * 13.37;
+      await s.step(null, 0.1, false);
+      const places = Array.from({ length: legs.count }, (_, i) => inInstance(legs, i));
+      for (const walker of s.walkers()) {
+        const body = inInstance(walker.mesh, walker.i), size = Math.cbrt(body.determinant());
+        // His own legs are as large as he is: somebody else can be at the same place.
+        const own = places.filter((m) => Math.abs(Math.cbrt(m.determinant()) - size) < 1e-4 && Math.hypot(m.elements[12] - walker.at.x, m.elements[14] - walker.at.z) < 0.16);
+        if (size < 0.3 || !own.length) continue;
+        const shape = new Cells(trianglesOf(walker.mesh, body), 0.05);
+        for (const leg of own) { looks.simple++; const into = crossings(lowerThan(trianglesOf(legs, leg), walker.at.y + 0.62), shape); assert.equal(into.length, 0, `${era}: a leg comes through the robe of a simple ${walker.kind} at ${into[0] && show(into[0])}, ${s.time.toFixed(2)} s`); }
+      }
+    }
+    s.time = from;
+    setQuality(quality);
+    const eye = beside(s);
+    for (let i = 0; i < 120 && s.sculpts().length < 4; i++) await s.step(eye, 1 / 15);
+    for (let frame = 0; frame < 32; frame++) {
+      await s.step(eye, 1 / 15);
+      for (const person of s.sculpts()) {
+        const kind = /woman/.test(person.name) ? 'woman' : 'man', where = `${era} on ${quality}, ${person.parent.name}, ${s.time.toFixed(2)} s`;
+        const [cloth] = all(person, (o) => o.isSkinnedMesh && /_cloth$/.test(o.name)), places = drawnAt(cloth);
+        looks[kind]++;
+        for (const [a, b, length] of restOf(cloth)) {
+          const stretch = places[a].distanceTo(places[b]) / length / person.parent.getWorldScale(new THREE.Vector3()).y;
+          most[kind] = Math.max(most[kind], stretch);
+          assert.ok(stretch <= 1.35, `${where}: an edge of the robe is ${stretch.toFixed(2)} times as long as at rest, at ${show(places[a])}`);
+        }
+        if (frame % 4) continue;
+        const robe = new Cells(all(person, (o) => o.isMesh && /_(?:cloth|mantle|trim)$/.test(o.name)).flatMap((o) => trianglesOf(o)), 0.05);
+        // The leg to over the knee. The hands hang beside the hips, higher than that.
+        const leg = lowerThan(all(person, (o) => o.isMesh && (/_(?:skin|stocking)$/.test(o.name) || o.name === 'shoe')).flatMap((o) => trianglesOf(o)), person.parent.position.y + 0.52);
+        assert.ok(leg.length > 900);
+        const into = crossings(leg, robe);
+        assert.equal(into.length, 0, `${where}: the leg goes through the robe ${into.length} times, first at ${into[0] && show(person.parent.worldToLocal(into[0].clone()))} of his own`);
+      }
+    }
+  }
+  assert.ok(looks.man > 100 && looks.woman > 30 && looks.simple > 2000, JSON.stringify(looks));
+  return `edges at most ${most.woman.toFixed(2)} times as long on a woman and ${most.man.toFixed(2)} on a man; no leg through a robe in ${looks.man} looks at men, ${looks.woman} at women and ${looks.simple} at simple legs`;
+});
+
+// The city has done its work. It holds the same pictures as the people of the checks below.
+if (cityBuilt) { setQuality('low'); cityBuilt.city.update(0); cityBuilt.city.dispose(); cityBuilt = null; }
+
+await check('road: from ultra to high the seventh goes home in the first frame, and never more than six are there', async () => {
+  const s = street('bayis_sheni', 'ultra', 260);
+  const eye = beside(s);
+  for (let i = 0; i < 200 && s.sculpts().length < 7; i++) await s.step(eye, 1 / 15);
+  const full = s.sculpts().length, there = new Set(skeletonsIn(s.group)), freed = new Set(), dispose = THREE.Skeleton.prototype.dispose;
+  assert.ok(full > 6 && full <= 8, `${full} on ultra`);
+  THREE.Skeleton.prototype.dispose = function () { freed.add(this); return dispose.call(this); };
+  try {
+    setQuality('high');
+    let most = 0;
+    for (let frame = 0; frame < 90; frame++) {
+      await s.step(eye, 1 / 60);
+      const now = s.sculpts().length;
+      assert.ok(now <= 6, `${now} on high, ${frame + 1} frames after ultra`);
+      if (!frame) assert.ok(s.walkers().filter((w) => !w.simple).length <= 6, 'one who went home did not come back as a simple walker');
+      most = Math.max(most, now);
+    }
+    assert.ok(most > 3, `only ${most} on high`);
+    assert.equal([...there].filter((skeleton) => !freed.has(skeleton)).length, 0, 'skeletons of ultra are left');
+    setQuality('medium');
+    await s.step(eye, 1 / 60);
+    assert.equal(s.sculpts().length, 0, 'medium keeps sculpts');
+    return `${full} on ultra, then at most ${most}`;
+  } finally { THREE.Skeleton.prototype.dispose = dispose; s.people.dispose(); }
+});
+
+await check('road: who is farther than 36 m goes home at once, and when all are, everything is given back without a change of era', async () => {
+  const s = street('bayis_sheni', 'ultra', 120), eye = beside(s), held = new Map();
+  const protos = [THREE.BufferGeometry, THREE.Material, THREE.Skeleton, THREE.Texture].map(({ prototype }) => ({ prototype, dispose: prototype.dispose }));
+  for (const { prototype, dispose } of protos) prototype.dispose = function () { held.delete(this); return dispose.call(this); };
+  /** What the engine has of the sculpts that are in view. */
+  const note = () => { for (const mesh of s.sculpts().flatMap((p) => all(p, (o) => o.isMesh))) for (const thing of [mesh.geometry, mesh.material, mesh.skeleton, ...Object.values(mesh.material).filter((v) => v?.isTexture)]) if (thing) held.set(thing, `${mesh.name} ${thing.type ?? 'skeleton'}`); };
+  try {
+    for (let i = 0; i < 60; i++) { await s.step(eye, 1 / 15); note(); }
+    const came = s.sculpts().length, before = held.size, notes = [];
+    assert.ok(came >= 3 && before > 20, `${came} sculpts with ${before} things`);
+    for (const metres of [38, 45, 60]) {
+      const away = eye.clone().addScaledVector(new THREE.Vector3(1, 0.4, 0).normalize(), metres);
+      await s.step(away, 1 / 60);
+      for (const person of s.sculpts()) { const far = placeOf(person.parent).distanceTo(away); assert.ok(far <= 36.5, `one frame later ${person.parent.name} is still a sculpt, ${far.toFixed(1)} m away`); }
+      for (let i = 0; i < 12; i++) { await s.step(away, 1 / 15); note(); }
+      notes.push(`${s.sculpts().length} at ${metres} m`);
+    }
+    assert.equal(s.sculpts().length, 0, 'sculpts 60 m away');
+    assert.deepEqual([...held.values()], [], 'something is still held');
+    for (let i = 0; i < 90 && s.sculpts().length < 3; i++) await s.step(eye, 1 / 15);
+    assert.ok(s.sculpts().length >= 3, 'they do not come back');
+    return `${came} sculpts with ${before} things; ${notes.join(', ')}; 0 things held`;
+  } finally { for (const { prototype, dispose } of protos) prototype.dispose = dispose; s.people.dispose(); }
+});
 
 await check('road: the nearest walkers become sculpts, at most six on high and eight on ultra, within 35 m, and no child', async () => {
   const notes = [];
@@ -775,6 +1384,35 @@ await check('road: a sculpt is where the simple walker was, looks the way he goe
   return `${steps} looks: from ${(lowest * 1000).toFixed(0)} mm to ${(highest * 1000).toFixed(0)} mm at the foot that stands`;
 });
 
+await check('road: on a slow computer too they are in step within three seconds, and one of the two shoes is on its tread', async () => {
+  const notes = [];
+  for (const rate of [8, 15, 25, 60]) {
+    const s = street('bayis_sheni', 'ultra', 262), eye = beside(s), roots = new Map();
+    let most = 0, floats = 0, looks = 0;
+    for (let frame = 0; frame < 6 * rate; frame++) {
+      await s.step(eye, 1 / rate);
+      for (const root of all(s.group, (o) => /^aliyah-laregel-sculpted/.test(o.name) && o.visible)) {
+        const person = s.sculpts().find((p) => p.parent === root);
+        if (!roots.has(root) || person) roots.set(root, s.time);
+        assert.ok(s.time - roots.get(root) < 3, `${rate} frames per second: ${root.name} is not in step after three seconds`);
+      }
+      const people = s.sculpts();
+      most = Math.max(most, people.length);
+      if (frame % Math.ceil(rate / 15)) continue;
+      for (const person of people) {
+        const gap = Math.min(...all(person, (o) => o.name === 'shoe').map((shoe) => { const low = drawnAt(shoe).reduce((x, y) => (y.y < x.y ? y : x)); return Math.abs(low.y - treadAt(low)); }));
+        looks++;
+        floats = Math.max(floats, gap);
+        assert.ok(gap < 0.03, `${rate} frames per second: the nearer shoe of ${person.parent.name} is ${mm(gap)} from its tread`);
+      }
+    }
+    assert.ok(most >= 5 && looks > 60, `${rate} frames per second: ${most} sculpts, ${looks} looks`);
+    notes.push(`${rate}: ${most} sculpts, ${mm(floats)}`);
+    s.people.dispose();
+  }
+  return notes.join('; ');
+});
+
 await check('road: women and men are covered: no skin below the knee of a woman, and closed shoes over the feet of all', async () => {
   let women = 0, men = 0, highestHem = 0, looks = 0;
   // Each has sculpts of its own.
@@ -824,31 +1462,36 @@ await check('road: the legs of a simple walker are wrapped in the cloth of his o
     assert.equal(s.sculpts().length, 0);
     const walkers = s.walkers(), box = new THREE.Box3().setFromBufferAttribute(attributes.position);
     const [dye, robe, tone, white] = [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color(1, 1, 1)];
-    let cloth = 0, leather = 0;
+    let cloth = 0, leather = 0, drawn = 0;
     for (let i = 0; i < legs.count; i++) {
-      const hip = new THREE.Vector3().setFromMatrixPosition(inInstance(legs, i));
+      const place = inInstance(legs, i), hip = new THREE.Vector3().setFromMatrixPosition(place);
+      // A foot that is wholly in the robe is not drawn.
+      if (!place.determinant()) continue;
+      drawn++;
       const own = walkers.map((w) => ({ w, d: Math.hypot(w.at.x - hip.x, w.at.z - hip.z) })).sort((x, y) => x.d - y.d)[0];
       assert.ok(own.d < 0.45, `${era}: leg ${i} is ${own.d.toFixed(2)} m from any walker`);
       own.w.mesh.getColorAt(own.w.i, robe);
       legs.getColorAt(i, dye);
       for (let k = 0; k < attributes.position.count; k++) {
-        const up = (attributes.position.getY(k) - box.min.y) / (box.max.y - box.min.y);
+        // In metres over the sole.
+        const up = attributes.position.getY(k) - box.min.y;
         // `aDye` says how much of the dye this place takes: all in the cloth, none in the leather.
         const takes = attributes.aDye.getX(k);
         tone.fromBufferAttribute(attributes.color, k).multiply(dye.clone().lerp(white, 1 - takes));
         const shade = [tone.r / robe.r, tone.g / robe.g, tone.b / robe.b];
-        if (up > 0.17) {
+        if (up > 0.14) {
           cloth++;
           // The dye of the robe, or a shade of it.
-          assert.ok(Math.max(...shade) - Math.min(...shade) < 0.05 && shade[0] > 0.5 && shade[0] < 1.02, `${era}: leg ${i} is #${tone.getHexString()} under a robe of #${robe.getHexString()}, ${(up * 100).toFixed(0)} % up`);
-        } else if (up < 0.07) {
+          assert.ok(Math.max(...shade) - Math.min(...shade) < 0.05 && shade[0] > 0.5 && shade[0] < 1.02, `${era}: leg ${i} is #${tone.getHexString()} under a robe of #${robe.getHexString()}, ${mm(up)} up`);
+        } else if (up < 0.05) {
           leather++;
           assert.ok(Math.max(tone.r, tone.g, tone.b) < 0.16, `${era}: a shoe of #${tone.getHexString()}`);
         }
       }
     }
-    assert.ok(cloth > 800 && leather > 500, `${cloth} places on the cloth and ${leather} on the shoes`);
-    notes.push(`${era}: ${legs.count} legs`);
+    assert.ok(cloth >= 8 * drawn && leather >= 12 * drawn, `${cloth} places on the cloth and ${leather} on the shoes`);
+    assert.ok(drawn > legs.count * 0.7, `${era}: only ${drawn} of ${legs.count} legs`);
+    notes.push(`${era}: ${drawn} legs`);
     s.people.dispose();
   }
   return notes.join(', ');

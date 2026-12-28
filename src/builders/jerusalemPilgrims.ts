@@ -896,7 +896,7 @@ export function buildJerusalemPilgrims(
     const plan = w.plan!;
     const usual = 2 * plan.step;
     let stride = usual;
-    const feet = [{ at: NaN, stands: true }, { at: NaN, stands: true }];
+    const feet = [{ at: NaN, stands: true, rest: 0 }, { at: NaN, stands: true, rest: 0 }];
     let last = -1;
     let top = 0;
     /** Which foot goes by the footfalls of the left one: 0 is the left. The first foot that comes down decides it, as the sculpt may begin with either. */
@@ -915,15 +915,19 @@ export function buildJerusalemPilgrims(
           last = foot;
           const at = w.way + z * all;
           const one = feet[foot]!;
-          // Where the foot is when he is first asked is no footfall yet.
+          // When he is first asked he stands still, and that is no footfall yet.
+          if (Number.isNaN(one.at)) one.rest = z * all;
           const stands = Number.isNaN(one.at) || Math.abs(at - one.at) < 0.0015;
-          // As it comes down, the length of the next step is chosen so that the other foot comes down on its footfall. A foot lands about a third of
-          // a stride before the body, and that part grows with the stride as well.
+          // As it comes down, the length of the next step is chosen so that the other foot comes down on its footfall. The other one lands half a stride
+          // after this one, and 0.32 of a stride before the body. This foot may have been down for a frame or two, which its place shows. And when the
+          // stride becomes longer the gait makes up for what it is behind.
           if (stands && !one.stands) {
             first ??= Math.abs(plan.nearest(0, at) - at) < Math.abs(plan.nearest(1, at) - at) ? foot : foot ? 0 : 1;
             const next = plan.nearest(ofPlan(foot) ? 0 : 1, at + usual / 2) - at;
-            stride = THREE.MathUtils.clamp((next + 0.32 * stride) / 0.82, 0.8 * usual, 1.1 * usual);
+            const ahead = z * all - one.rest;
             inStep ||= Math.abs(plan.nearest(ofPlan(foot), at) - at) < 0.02;
+            // Nobody sees his steps before he is in step.
+            stride = THREE.MathUtils.clamp(2 * next > stride ? 2 * next : (next + ahead) / (0.5 + ahead / stride), (inStep ? 0.8 : 0.65) * usual, (inStep ? 1.1 : 1.2) * usual);
           }
           one.at = at;
           one.stands = stands;
