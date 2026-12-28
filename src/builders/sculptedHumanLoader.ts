@@ -2171,6 +2171,8 @@ export interface HeroHumanTarget {
   readonly sandals?: boolean;
   /** Closed leather shoes of this colour, for a man or a woman in the streets of the city. They cover the whole foot. */
   readonly shoes?: number;
+  /** His hands are closed round the four kinds. `FOUR_KINDS_HELD` says where these are in his hands. */
+  readonly holdsFourKinds?: boolean;
   /** The scene draws this hand itself, for example one whose fingers hold a bird. */
   readonly ownHand?: 'left' | 'right';
   /** Which children of the root stay in view, such as what the hands hold. By default the shadow on the ground. */
@@ -2453,6 +2455,110 @@ function measureStride(group: THREE.Group): number {
   return (0.98 * (hip.distanceTo(knee) + knee.distanceTo(ankle))) / 0.813;
 }
 
+/**
+ * How a hand closes round what it holds, and where that is. All as in a right hand: x out of the palm, y along the fingers and z to the little finger,
+ * in metres from the wrist. A left hand is its mirror image.
+ */
+export interface HandGrip {
+  /** How far each finger bends, from the first one to the little one, and then the thumb, in radians. */
+  readonly bends: readonly [number, number, number, number, number];
+  /** How round the fingers bend. */
+  readonly round: number;
+  /** Where the skin of the palm is, and where the thumb turns. */
+  readonly palm: number;
+  readonly thumb: readonly [x: number, y: number];
+}
+/** What a hand closes round. */
+interface HeldIn extends HandGrip { readonly at: readonly [x: number, y: number, z: number] }
+/** Fitted to the shapes of both tiers: each finger and the palm touch what they hold, and nothing goes into it. */
+const LULAV_HELD: HeldIn = { bends: [1.62, 1.535, 1.335, 1.138, 1.459], round: 0.036, palm: 0.014, thumb: [0.008, 0.028], at: [0.075, 0.061, 0] };
+const ESROG_HELD: HeldIn = { bends: [1.545, 1.505, 1.231, 1.124, 1.575], round: 0.039, palm: 0.014, thumb: [0.008, 0.028], at: [0.0535, 0.063, -0.03] };
+/** The place of the four kinds in the hands of a person with `holdsFourKinds`, in the space of `handR` and in that of `handL`. They stand up, as they grew. */
+export const FOUR_KINDS_HELD: Readonly<Record<'lulav' | 'esrog', THREE.Matrix4>> = {
+  lulav: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(...LULAV_HELD.at),
+  esrog: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(-ESROG_HELD.at[0], ESROG_HELD.at[1], ESROG_HELD.at[2]),
+};
+
+/** The hands of a sculpt, in the space of the bones `handR` and `handL`. */
+const SCULPT_HANDS = [
+  { bone: 'handR', toHand: new THREE.Matrix4(), grip: LULAV_HELD }, { bone: 'handL', toHand: new THREE.Matrix4().makeScale(-1, 1, 1), grip: ESROG_HELD },
+] as const;
+
+/** The name or the number of the bone of a hand. `toHand` goes from the space of that bone to that of a right hand as `HandGrip` has it. */
+export interface HandToClose { readonly bone: string | number; readonly toHand: THREE.Matrix4; readonly grip: HandGrip }
+
+/**
+ * The open hands of a person, closed. Each finger is a closed shape of its own, and so is the thumb.
+ */
+export function closeHands(mesh: THREE.SkinnedMesh, hands: readonly HandToClose[]): THREE.BufferGeometry {
+  const { index, attributes } = mesh.geometry as THREE.BufferGeometry;
+  const { position, normal, skinIndex, skinWeight } = attributes as Record<string, THREE.BufferAttribute>;
+  const count = position!.count;
+  const v = new THREE.Vector3();
+  const [places, normals] = [position!, normal!].map((from) => {
+    const to = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) v.fromBufferAttribute(from, i).toArray(to, 3 * i);
+    return to;
+  }) as [Float32Array, Float32Array];
+  // Which vertices belong to one closed shape. Those at the same place are one.
+  const same = new Map<string, number>();
+  const root = Array.from({ length: count }, (_, i) => {
+    const key = `${places[3 * i]},${places[3 * i + 1]},${places[3 * i + 2]}`;
+    if (!same.has(key)) same.set(key, i);
+    return same.get(key)!;
+  });
+  const rootOf = (i: number): number => { while (root[i] !== i) i = root[i] = root[root[i]!]!; return i; };
+  for (let i = 0; i < index!.count; i++) if (i % 3) root[rootOf(index!.getX(i))] = rootOf(index!.getX(i - 1));
+  const { bones, boneInverses } = mesh.skeleton;
+  for (const { bone, toHand: fromBone, grip: { bends, round, palm, thumb: pivot } } of hands) {
+    const hand = typeof bone === 'number' ? bone : bones.findIndex(({ name }) => name === bone);
+    const toHand = fromBone.clone().multiply(boneInverses[hand]!).multiply(mesh.bindMatrix);
+    const back = toHand.clone().invert();
+    const shapes = new Map<number, { held: boolean; low: THREE.Vector3; all: number[] }>();
+    for (let i = 0; i < count; i++) {
+      const at = rootOf(i);
+      if (!shapes.has(at)) shapes.set(at, { held: true, low: new THREE.Vector3(Infinity, Infinity, Infinity), all: [] });
+      const shape = shapes.get(at)!;
+      let share = 0;
+      for (let k = 0; k < 4; k++) if (skinIndex!.getComponent(i, k) === hand) share += skinWeight!.getComponent(i, k);
+      shape.held &&= share > 0.5;
+      shape.low.min(v.fromArray(places, 3 * i).applyMatrix4(toHand));
+      shape.all.push(i);
+    }
+    const own = [...shapes.values()].filter(({ held }) => held);
+    const fingers = own.filter(({ low }) => low.y > 0.06).sort((a, b) => a.low.z - b.low.z);
+    const thumb = own.find(({ low }) => low.y > 0 && low.y < 0.06 && low.z < -0.05);
+    [...fingers, thumb].forEach((shape, f) => {
+      const from = shape && shape.low.y + 0.006;
+      for (const i of shape?.all ?? []) {
+        v.fromArray(places, 3 * i).applyMatrix4(toHand);
+        const { x, y, z } = v;
+        let turn: number;
+        if (shape === thumb) {
+          turn = bends[4] * THREE.MathUtils.smoothstep(y, 0.015, 0.05);
+          const [dx, dy] = [x - pivot[0], y - pivot[1]];
+          v.set(pivot[0] + dx * Math.cos(turn) + dy * Math.sin(turn), pivot[1] - dx * Math.sin(turn) + dy * Math.cos(turn), z);
+        } else {
+          const along = Math.max(0, y - from!);
+          turn = Math.min(along / round, bends[f]!);
+          const [rest, out] = [along - turn * round, round - (x - palm)];
+          if (along) v.set(palm + round - out * Math.cos(turn) + rest * Math.sin(turn), from! + out * Math.sin(turn) + rest * Math.cos(turn), z);
+        }
+        v.applyMatrix4(back).toArray(places, 3 * i);
+        v.fromArray(normals, 3 * i).transformDirection(toHand).applyAxisAngle(HERO_Z, -turn).transformDirection(back).toArray(normals, 3 * i);
+      }
+    });
+  }
+  const closed = new THREE.BufferGeometry().setIndex(index);
+  closed.name = mesh.geometry.name;
+  for (const [name, attribute] of Object.entries(attributes)) closed.setAttribute(name, attribute);
+  closed.setAttribute('position', new THREE.BufferAttribute(places, 3));
+  closed.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  closed.boundingBox = mesh.geometry.boundingBox?.clone() ?? null;
+  closed.boundingSphere = mesh.geometry.boundingSphere?.clone() ?? null;
+  return closed;
+}
+
 /** From so many sides the robe is held at the knees and at the hem. It keeps this far from a leg, in metres. */
 const ROBE_SIDES = 8, ROBE_ROOM = 0.015;
 /** Half the thickness of a leg at the knee and at the ankle, and what a shoe needs, in metres, and the part of its way that the cloth beside it goes with it. */
@@ -2656,9 +2762,10 @@ interface AttachedHero {
   seen: boolean;
   speed: number;
 }
-interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly stridesBy: number; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material>; /** For who wears shoes: a shape with feet, and the same without them. */ readonly shod: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** For who walks on stairs. */ robe?: RobeCut }
+interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly stridesBy: number; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material>; /** For who wears shoes: a shape with feet, and the same without them. */ readonly shod: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** The same with the hands closed. */ readonly closed: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** For who walks on stairs. */ robe?: RobeCut }
 
 const HERO_X = new THREE.Vector3(1, 0, 0);
+const HERO_Z = new THREE.Vector3(0, 0, 1);
 const heroHere = new THREE.Vector3();
 const heroBox = new THREE.Box3();
 const heroHand = new THREE.Vector3();
@@ -2717,7 +2824,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
       });
       const soles = measureSoles(group);
       const hang = measureHang(group);
-      const template = { group, reach: measureHeroReach(group, soles, hang), stridesBy: measureStride(group), soles, hang, materials, shod: new Map() };
+      const template = { group, reach: measureHeroReach(group, soles, hang), stridesBy: measureStride(group), soles, hang, materials, shod: new Map(), closed: new Map() };
       templates.set(asset, template);
       inflight.delete(asset);
       return template;
@@ -2772,6 +2879,12 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     if (target.mantle !== undefined) dye(overlay, 'mantle', target.mantle, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
     if (target.shoes !== undefined) closeShoes(overlay, target.shoes, geometries, materials, template.shod);
+    if (target.holdsFourKinds) overlay.traverse((mesh) => {
+      if (!(mesh instanceof THREE.SkinnedMesh) || !mesh.name.endsWith('_skin')) return;
+      const open = mesh.geometry as THREE.BufferGeometry;
+      if (!template.closed.has(open)) template.closed.set(open, closeHands(mesh, SCULPT_HANDS));
+      mesh.geometry = template.closed.get(open)!;
+    });
     const gait = createHumanGait(overlay, {
       phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground, hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
     });
@@ -2851,8 +2964,8 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
   const releaseAll = (): void => {
     generation += 1;
     for (const target of [...attached.keys()]) detach(target);
-    for (const { materials, group, shod } of templates.values()) {
-      for (const geometry of shod.values()) geometry.dispose();
+    for (const { materials, group, shod, closed } of templates.values()) {
+      for (const geometry of [...shod.values(), ...closed.values()]) geometry.dispose();
       for (const material of materials.values()) material.dispose();
       group.traverse((node) => { if (node instanceof THREE.SkinnedMesh) { node.skeleton.dispose(); node.geometry.dispose(); } });
     }
@@ -2913,7 +3026,7 @@ export interface ArbaMinimSculpt {
   dispose(): void;
 }
 /** How high the hand closes round the bundle, above the foot of the Lulav, in metres. */
-export const LULAV_GRIP = 0.085;
+export const LULAV_GRIP = 0.137;
 /** The fruit of the file is 18 cm long, more than twice as long as it is in a hand. It becomes 13 cm. */
 const ESROG_SIZE = 0.7;
 

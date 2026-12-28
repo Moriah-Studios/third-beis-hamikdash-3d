@@ -43,7 +43,7 @@ import type { ChoshenUrimModeOption } from './kohanim';
 import { Sculpt, curve, randomFrom, setKohenGadolTefillinVisible, treadAt } from './kohanim';
 import { PASS_SECONDS, buildFestivalActors } from './livingAvodah';
 import type { LivingActorSpec, LivingCast } from './livingAvodah';
-import type { ArbaMinimSculpt, HeroHumanAsset, HeroHumanManager, HeroHumanPose } from './sculptedHumanLoader';
+import type { ArbaMinimSculpt, FOUR_KINDS_HELD, HeroHumanAsset, HeroHumanManager, HeroHumanPose } from './sculptedHumanLoader';
 import type { HillOfShiloh } from './templeEras';
 
 export interface FestivalStagingController {
@@ -2435,12 +2435,10 @@ function castRoot(name: string, source: string, { at, turn = 0, size = 1 }: Pick
 }
 
 /**
- * How the four kinds are held, in metres before the feet of the man: the Lulav in his right hand and the Esrog in his left one (Sukkah 37b).
- * He looks to +Z, so his right hand is at -X.
+ * Where the hands are that hold the four kinds, in metres before the feet of the man: the Lulav is in his right hand and the Esrog in his left one
+ * (Sukkah 37b). He looks to +Z, so his right hand is at -X.
  */
-const FOUR_KINDS = {
-  right: [-0.17, 1.12, 0.36, 'in'], left: [0.13, 1.1, 0.35, 'up'], lulav: v3(-0.145, 1.12, 0.38), esrog: v3(0.125, 1.155, 0.378),
-} as const satisfies { right: Palm; left: Palm; lulav: V3; esrog: V3 };
+const FOUR_KINDS = { right: [-0.17, 1.02, 0.36, 'in'], left: [0.14, 1.02, 0.36, 'in'] } as const satisfies { right: Palm; left: Palm };
 
 /**
  * Brings the sculpts for the casts in view. The modules and the models are asked for only when `high` or `ultra` first shows a cast. Below
@@ -2448,7 +2446,7 @@ const FOUR_KINDS = {
  */
 function createCasting() {
   interface Entry { leave: readonly (() => void)[]; four: readonly THREE.InstancedMesh[]; on: boolean }
-  let tools: { people: HeroHumanManager; heroHumanPose: () => HeroHumanPose; loadArbaMinim: (quality: QualityPreset) => Promise<ArbaMinimSculpt | null> } | null = null;
+  let tools: { people: HeroHumanManager; heroHumanPose: () => HeroHumanPose; loadArbaMinim: (quality: QualityPreset) => Promise<ArbaMinimSculpt | null>; held: typeof FOUR_KINDS_HELD } | null = null;
   let asked = false;
   let disposed = false;
   let quality: QualityPreset = 'medium';
@@ -2457,9 +2455,7 @@ function createCasting() {
   let minim: ArbaMinimSculpt | null = null;
   /** The quality for which the four kinds were asked. An answer for another one comes too late. */
   let minimFor: QualityPreset | null = null;
-  const [place, tilt, turned] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler()];
-  const inAmos = v3(1 / AMAH, 1 / AMAH, 1 / AMAH);
-  const held = v3(0, 0, 0);
+  const [place, toPiece] = [new THREE.Matrix4(), new THREE.Matrix4()];
   const rich = (): boolean => quality === 'high' || quality === 'ultra';
 
   const show = (cast: Cast, entry: Entry, on: boolean): void => {
@@ -2499,7 +2495,7 @@ function createCasting() {
         pose[`${hand}Palm`] = palm[3];
       }
       return people.register({
-        root, asset, scale: 1 / AMAH, pose, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(shoes === undefined ? {} : { shoes }),
+        root, asset, scale: 1 / AMAH, pose, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(shoes === undefined ? {} : { shoes }), holdsFourKinds: !!cast.fourKinds,
       });
     });
     live.set(cast, { leave, four: [], on: false });
@@ -2542,7 +2538,7 @@ function createCasting() {
             // `applyQuality` would lay the weave of the simple cloth over the maps of the sculpt.
             onSwap: (_, sculpt) => sculpt?.traverse((mesh) => { mesh.userData.sculpted = true; }),
           }),
-          heroHumanPose: sculpts.heroHumanPose, loadArbaMinim: sculpts.loadArbaMinim,
+          heroHumanPose: sculpts.heroHumanPose, loadArbaMinim: sculpts.loadArbaMinim, held: sculpts.FOUR_KINDS_HELD,
         };
         sync();
       }).catch(() => { asked = false; });
@@ -2571,7 +2567,7 @@ function createCasting() {
     },
     update(elapsed: number): void {
       if (!tools || !live.size) return;
-      const { people } = tools;
+      const { people, held } = tools;
       for (const [cast, entry] of live) {
         handOut(cast, entry);
         const on = cast.members.every(({ root }) => people.isRigged(root)) && (!cast.fourKinds || entry.four.length > 0);
@@ -2580,12 +2576,15 @@ function createCasting() {
       people.update(elapsed);
       for (const [{ members, fourKinds }, { on, four: [lulavim, esrogim] }] of live) {
         if (!on || !fourKinds || !lulavim || !esrogim) continue;
+        // They are part of the hands: whatever the arms do, no finger goes into them and none lets go.
+        lulavim.updateWorldMatrix(true, false);
+        toPiece.copy(lulavim.matrixWorld).invert();
         members.forEach(({ root }, i) => {
-          root.updateMatrix();
-          // The Lulav leans a little forward, and sways with the walk.
-          tilt.setFromEuler(turned.set(0.1 + 0.022 * Math.sin(elapsed * 2.3 + i * 1.7), 0, 0.02 * Math.sin(elapsed * 1.7 + i * 2.9)));
-          lulavim.setMatrixAt(i, place.compose(held.copy(FOUR_KINDS.lulav).divideScalar(AMAH), tilt, inAmos).premultiply(root.matrix));
-          esrogim.setMatrixAt(i, place.compose(held.copy(FOUR_KINDS.esrog).divideScalar(AMAH), tilt.identity(), inAmos).premultiply(root.matrix));
+          for (const [mesh, name, seat] of [[lulavim, 'handR', held.lulav], [esrogim, 'handL', held.esrog]] as const) {
+            const hand = root.getObjectByName(name)!;
+            hand.updateWorldMatrix(true, false);
+            mesh.setMatrixAt(i, place.multiplyMatrices(toPiece, hand.matrixWorld).multiply(seat));
+          }
         });
         for (const mesh of [lulavim, esrogim]) {
           mesh.instanceMatrix.needsUpdate = true;
