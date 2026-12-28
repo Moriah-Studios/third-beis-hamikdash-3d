@@ -1225,13 +1225,13 @@ function riseStream(c: Ctx, into: THREE.Group, material: THREE.Material, from: T
 function drain(c: Ctx, into: THREE.Group, bake: Bake, at: P3, to: P3, r: number): void {
   const a = m3(at)
   const run = m3(to).sub(a)
-  bake.put(c.M.blood, c.G.disc, xf(a.clone().setY(a.y + 0.004), [r, 1, r * 0.8], [0, 0.3, 0]))
+  bake.put(c.M.blood, c.G.disc, xf(a.clone().setY(a.y + 0.0012), [r, 1, r * 0.8], [0, 0.3, 0]))
   const side = new THREE.Vector3(-run.z, 0, run.x).normalize()
   bloodStrands(c, into, 'rivulet', {
     strands: 2, rings: 22, sides: 8, across: () => side, flat: () => 0.3,
     place: (k, v, t, out) => {
       out.copy(a).addScaledVector(run, v * (k ? 0.8 : 1)).addScaledVector(side, (k ? 0.03 * (1 - v * v) : 0) + 0.012 * Math.sin(v * 7 + k * 2) * (1 - v))
-      out.y += 0.004
+      out.y += 0.0015
       return (k ? 0.009 : 0.019) * (1 - 0.35 * v) * (1 + 0.16 * Math.sin(v * 13 - t * 5 + k))
     },
   })
@@ -1731,20 +1731,25 @@ function holesAndArrow(c: Ctx, into: Bake, withArrow: boolean): void {
   }
 }
 const holeCentre = (s: Site): P3 => (s.holes ? [(s.holes[0]![0] + s.holes[1]![0]) / 2, s.yesodTop, (s.holes[0]![2] + s.holes[1]![2]) / 2]
-  : hasYesod(s) ? [s.ax - s.half - 0.5, s.yesodTop, s.half + 0.5] : [s.ax - s.half - 0.4, s.base, s.half + 0.4])
+  : hasYesod(s) ? [s.ax - s.half - 0.5, s.yesodTop, s.half + 0.5] : [s.ax - s.half - 1.18, s.base, s.half + 1.18])
 
 /** The stone altars have a Yesod that stands out from the wall. The altar of the tent has none, and the rest is poured at its foot. */
 const hasYesod = (s: Site): boolean => s.yesodHalf > s.half
-/** Where the rest is poured on the west. */
-const westPour = (s: Site): P3 => (hasYesod(s) ? [s.ax - s.yesodHalf + 0.5, s.yesodTop, 0] : [s.ax - s.half - 0.4, s.base, 0])
+/**
+ * Where the SW Shirayim pool seats flush on the recessed Yesod: right beside the marble Shitin plate on the flat SW Yesod return
+ * (so the pool never floats over the twin recessed drain holes), or clear of the 1-amah Karkov overhang on the bronze altar.
+ */
+const swPour = (s: Site): P3 => (s.holes ? [s.ax - 14.75, s.yesodTop, (s.holes[0]![2] + s.holes[1]![2]) / 2] : holeCentre(s))
+/** Where the rest is poured on the west (clear of the 1-amah Karkov overhang on the bronze altar). */
+const westPour = (s: Site): P3 => (hasYesod(s) ? [s.ax - s.yesodHalf + 0.5, s.yesodTop, 0] : [s.ax - s.half - 1.18, s.base, 0])
 
 /** The remnant of the blood (Shirayim) poured at the south-western or the western Yesod. The Kohen who pours it is in the layer `into`. */
 function shirayimPour(c: Ctx, where: 'sw' | 'west', into: THREE.Group = c.f.realistic.g): void {
   const { s, f, M } = c
-  const target: P3 = where === 'sw' ? holeCentre(s) : westPour(s)
+  const target: P3 = where === 'sw' ? swPour(s) : westPour(s)
   const t = m3(target)
-  // At the south-west he stands on the little ramp that leads to the Yesod, and beyond the Yesod at the other places.
-  const stand: P3 = where === 'west' ? [target[0] - 1.7, s.base, 0] : s.sideRamp ? s.sideRamp(target[2] + 1.7) : [target[0] - 0.4, s.base, target[2] + 1.7]
+  // At the south-west he stands on the little ramp that leads to the Yesod, and beyond the Yesod (or Karkov) at the other places.
+  const stand: P3 = where === 'west' ? [target[0] - (hasYesod(s) ? 1.7 : 1.5), s.base, 0] : s.sideRamp ? s.sideRamp(target[2] + 1.7) : [target[0] - 0.4, s.base, target[2] + 1.7]
   const pos = m3(stand)
   const bowl = t.clone().add(new THREE.Vector3(where === 'sw' ? 0.02 : -0.04, 0.62, where === 'sw' ? 0.18 : 0))
   const hand = bowl.clone().add(new THREE.Vector3(where === 'sw' ? 0 : -0.1, 0, where === 'sw' ? 0.06 : 0))
@@ -1754,10 +1759,10 @@ function shirayimPour(c: Ctx, where: 'sw' | 'west', into: THREE.Group = c.f.real
     bowl: { at: bowl.clone().sub(pos).applyAxisAngle(_u, -yaw), tilt: 0.7, blood: true },
     ...(where === 'sw' && s.sideRamp ? { slope: (_x: number, z: number) => s.sideRamp!(z / A)[1] * A } : {}),
   }, into)
-  const land = t.clone().add(new THREE.Vector3(0, 0.008, 0))
+  const land = t.clone().add(new THREE.Vector3(0, 0.0005, 0))
   pourBlood(c, into, 'pour', { from: lipOf(bowl, yaw, 0.7), to: land, size: 0.0145 })
   bloodFilm(c, into, 'pool', flatOn(land), () => ({ r: 0.095, h: 0.007, ripple: 0.6 }))
-  f.overlay.b.put(M.blood, c.G.disc, xf(t.clone().setY(t.y + 0.006), [0.16, 1, 0.12]))
+  f.overlay.b.put(M.blood, c.G.disc, xf(t.clone().setY(t.y + 0.0012), [0.16, 1, 0.12]))
 }
 
 // ---------------------------------------------------------------------------
@@ -2547,7 +2552,7 @@ function buildZerikah(c: Ctx): void {
     }
   }
   holesAndArrow(c, f.overlay.b, false)
-  if (s.holes) drain(c, f.overlay.g, f.overlay.b, [s.holes[0]![0], s.yesodTop, s.holes[0]![2] - 0.25], holeCentre(s), 0.3 * A)
+  if (s.holes) drain(c, f.overlay.g, f.overlay.b, swPour(s), [s.holes[0]![0] + 0.30, s.yesodTop, (s.holes[0]![2] + s.holes[1]![2]) / 2], 0.18 * A)
   shirayimPour(c, 'sw')
 }
 
@@ -2614,18 +2619,21 @@ function buildAsham(c: Ctx): void {
 function buildBechorMaaser(c: Ctx): void {
   const { s, f, M, G } = c
   // Western face near the south-west corner, clear of the Kevesh and above the Yesod.
+  // On the bronze altar of Mishkan/Shiloh, the Kohen bends outside the 1-amah Karkov overhang and pours below the stave & Karkov.
   const z = s.half - 1
-  const hitY = s.yesodTop + 0.75
+  const hitY = s.stone ? s.yesodTop + 0.75 : s.base + 0.58
   const hit = m3([s.ax - s.half - 0.015, hitY, z])
-  const stand = m3([s.ax - s.yesodHalf - (s.stone ? 0.7 : 1.45), s.base, z])
+  const stand = m3([s.ax - s.yesodHalf - (s.stone ? 0.7 : 2.25), s.base, z])
   const local = (x: number, y: number, z: number) => stand.clone().add(new THREE.Vector3(x, y, z))
+  const bowlY = s.stone ? 1.15 : 0.50
+  const bowlFwd = s.stone ? 0.39 : 0.42
   person(c, {
-    at: stand, yaw: Math.PI / 2, kohen: true,
-    handR: local(0.39, 1.16, 0.1), handL: local(0.39, 1.16, -0.1),
-    bowl: { at: new THREE.Vector3(0, 1.15, 0.39), tilt: 1.1, metal: M.silver },
+    at: stand, yaw: Math.PI / 2, kohen: true, ...(s.stone ? {} : { lean: 0.36 }),
+    handR: local(bowlFwd, bowlY + 0.01, 0.1), handL: local(bowlFwd, bowlY + 0.01, -0.1),
+    bowl: { at: new THREE.Vector3(0, bowlY, bowlFwd), tilt: 1.1, metal: M.silver },
   }, f.crew.g)
   // The forward lip of the tilted bowl is 0.124 m from its axis and 0.094 m above its foot.
-  const lip = local(0.53, 1.082, 0)
+  const lip = local(bowlFwd + 0.14, bowlY - 0.068, 0)
   frame(c, f.classroom.b, lowerWall(s, 'SW', 'x', 1, hitY, 0.82, 0.72), 0.82, 0.72)
   arcTube(c, f.classroom.b, lip, hit, (lip.y - hit.y) / 4, 0.023)
   pourBlood(c, f.realistic.g, 'pour', { from: lip, to: hit, size: 0.0145 })
@@ -3795,7 +3803,7 @@ function buildHaof(c: Ctx): void {
   })
   wallSplat(c, f.overlay.b, 'SW', 'x', lowHt * 0.5, lowBottom, lowHt * 0.95, lowHt, 1)
   wallSplat(c, f.overlay.b, 'SW', 'x', lowHt * 0.95 + 0.55, lowBottom, lowHt * 0.7, lowHt * 0.75, 2)
-  if (s.holes) drain(c, f.overlay.g, f.overlay.b, [s.holes[0]![0], s.yesodTop, s.holes[0]![2] - 0.25], holeCentre(s), 0.3 * A)
+  if (s.holes) drain(c, f.overlay.g, f.overlay.b, swPour(s), [s.holes[0]![0] + 0.30, s.yesodTop, (s.holes[0]![2] + s.holes[1]![2]) / 2], 0.18 * A)
   // Beis HaDeshen: a heap of ash and, beside it, the crop with its feathers, which are cast to the east of the altar.
   f.realistic.b.put(M.ash, G.sphere, xf(ash.clone().add(new THREE.Vector3(0, 0.02, 0)), [0.9 * A, 0.5 * A, 0.8 * A]))
   f.realistic.b.put(M.ash, G.sphere, xf(ash.clone().add(new THREE.Vector3(0.12, 0.1, 0.05)), [0.45 * A, 0.35 * A, 0.4 * A]))

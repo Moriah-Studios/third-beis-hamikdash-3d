@@ -1582,16 +1582,42 @@ export class Kit {
         const allParts = entries.flatMap((e) => e.parts);
         const levels = range(Math.max(...allParts.map((part) => part.shapes.length)));
         const material = this.palette.get(mat, this.distant || this.noPointLights);
-        const versions = levels.map((k) => {
-          const { geometry, spans } = joinWithSpans(entries, k, mat);
-          const hasAO = bakeArchitecturalVertexAO(geometry, mat);
+        const makeCoalescedMesh = (geometry: THREE.BufferGeometry, spans: Span[], hasAO: boolean): THREE.Mesh => {
           const meshMat = hasAO ? this.palette.getVertexAO(mat, this.distant || this.noPointLights) : material;
           const mesh = spans.length > 1 ? new Merged(geometry, meshMat, spans) : new THREE.Mesh(geometry, meshMat);
           if (spans.length === 1 && spans[0]!.source !== this.source) tagSource(mesh, spans[0]!.source);
           return dress(mesh, mat, NO_SHADOW);
-        });
-        const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
-        parent.add(levels.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+        };
+        if (levels.length > 1) {
+          const versions = levels.map((k) => {
+            const { geometry, spans } = joinWithSpans(entries, k, mat);
+            const hasAO = bakeArchitecturalVertexAO(geometry, mat);
+            return makeCoalescedMesh(geometry, spans, hasAO);
+          });
+          const errors = levels.map((k) => Math.max(...allParts.map((part) => part.errors[Math.min(k, part.errors.length - 1)]!)));
+          parent.add(detailLevels(versions, errors));
+        } else {
+          const lod0 = joinWithSpans(entries, 0, mat);
+          const hasAO = bakeArchitecturalVertexAO(lod0.geometry, mat);
+          const versions: THREE.Mesh[] = [makeCoalescedMesh(lod0.geometry, lod0.spans, hasAO)];
+          const errors: number[] = [0];
+          let prevTris = triangles(lod0.geometry);
+          if (prevTris > 2500 && this.group.name !== 'Beis HaChalifos') {
+            for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16], [1.4, 0.36]] as const) {
+              if (prevTris < 120) break;
+              const simplified = joinOuterLOD(entries, cell, mat);
+              if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
+                if (hasAO) bakeArchitecturalVertexAO(simplified.geometry, mat);
+                versions.push(makeCoalescedMesh(simplified.geometry, simplified.spans, hasAO));
+                errors.push(err);
+                prevTris = simplified.triCount;
+              } else {
+                simplified.geometry.dispose();
+              }
+            }
+          }
+          parent.add(versions.length > 1 ? detailLevels(versions, errors) : versions[0]!);
+        }
       }
     }
     this.sections.clear();
@@ -2261,10 +2287,17 @@ function columnParts(gilded: boolean): OrnamentPart[] {
   ]);
   const [full, plain, outline] = ([0, 1, 2] as const).map((detail) => columnShape(gilded, detail)) as [THREE.BufferGeometry[], THREE.BufferGeometry[], THREE.BufferGeometry[]];
   const [e1, e2] = gilded ? [0.09, 0.24] : [0.05, 0.14];
-  return full.map((geometry, i) => ({
-    mat: i ? 'gold' : 'shish', geometry, coarse: [{ geometry: plain[i]!, error: e1 }, { geometry: outline[i]!, error: e2 }],
-    shadow: i === 0 ? shadow : undefined,
-  }));
+  return full.map((geometry, i) => {
+    const coarse = [{ geometry: plain[i]!, error: e1 }, { geometry: outline[i]!, error: e2 }];
+    if (!gilded && i === 0) {
+      const pillar = applyBoxUV(new THREE.BoxGeometry(2.0, 10, 2.0).translate(0, 5, 0), 4);
+      coarse.push({ geometry: pillar, error: 0.34 });
+    }
+    return {
+      mat: i ? 'gold' : 'shish', geometry, coarse,
+      shadow: i === 0 ? shadow : undefined,
+    };
+  });
 }
 
 /**
@@ -2668,6 +2701,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
         { geometry: lathe([[0.26, 0.04], [0.15, 0.12], [0.27, 0.38], [0.125, 0.78], [0.24, 0.95]], 6, 0.4, 0.3), error: 0.035 },
         { geometry: lathe([[0.2, 0], [0.24, 0.38], [0.14, 0.8], [0.2, 1]], 4, 0.4, 0.3), error: 0.085 },
       ],
+      gone: 0.12,
       shadow: 0.3,
     }],
     // The metal bar between two door leaves, 1 × 1 × 1. Its height sets its scale.
@@ -2691,11 +2725,12 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
         { geometry: lathe([[0, -1], [0.55, -0.85], [0.95, -0.3], [0.95, 0.2], [0.6, 0.75], [0.25, 0.95], [0.22, 1.1], [0.4, 1.4]], 8), error: 0.055 },
         { geometry: lathe([[0, -1], [0.98, -0.2], [0.6, 0.75], [0.22, 1.0], [0.4, 1.4]], 6), error: 0.16 },
       ],
+      gone: 0.04,
     }],
     curtainRing: () => {
       const fine = new THREE.TorusGeometry(1, 0.17, 5, 12);
       const coarse = new THREE.TorusGeometry(1, 0.16, 4, 9);
-      const out: OrnamentPart[] = [{ mat: 'inGold', geometry: fine.toNonIndexed(), coarse: [{ geometry: coarse.toNonIndexed(), error: 0.07 }] }];
+      const out: OrnamentPart[] = [{ mat: 'inGold', geometry: fine.toNonIndexed(), coarse: [{ geometry: coarse.toNonIndexed(), error: 0.07 }], gone: 0.04 }];
       fine.dispose();
       coarse.dispose();
       return out;
@@ -2704,6 +2739,7 @@ function createOrnaments(): (name: string) => OrnamentPart[] {
       mat: 'bronze',
       geometry: lathe([[0, 0.05], [0.6, 0.1], [0.95, 0.45], [1, 0.85], [0.86, 1.15], [1.02, 1.3], [0.94, 1.32], [0.78, 1.15], [0.9, 0.85], [0, 0.5]], 14),
       coarse: [{ geometry: lathe([[0, 0.05], [0.85, 0.3], [1, 0.85], [0.86, 1.15], [1.0, 1.31], [0.8, 1.1], [0, 0.5]], 9), error: 0.045 }],
+      gone: 0.12,
       shadow: 0.6,
     }],
     oilLamp: () => [{ mat: 'bronze', geometry: oilLampBody() }, { mat: 'lampFlame', geometry: oilLampFlame() }],
@@ -6671,10 +6707,34 @@ function assembleMasonry(palette: MasonryPalette, restored?: THREE.Object3D[][],
       const poolMat = hasAO ? palette.getVertexAO(mat, matDistant) : material;
       const versions: THREE.Mesh[] = [makePoolMesh(lod0.geometry, poolMat, lod0.spans, mat)];
       const errors: number[] = [0];
-      // Decide the budget before splitting, so even the smaller gate wings retain their distance LODs.
+      // Decide the budget before splitting, so even the smaller gate wings and heavy inner-court batches retain distance LODs.
       if (distant && lod0Tris > 10000) {
         let prevTris = triangles(lod0.geometry);
         for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16]] as const) {
+          if (prevTris < 120) break;
+          const simplified = joinOuterLOD(entries, cell, mat);
+          if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {
+            if (hasAO) bakeArchitecturalVertexAO(simplified.geometry, mat);
+            versions.push(makePoolMesh(simplified.geometry, poolMat, simplified.spans, mat));
+            errors.push(err);
+            prevTris = simplified.triCount;
+          } else {
+            simplified.geometry.dispose();
+          }
+        }
+        if (prevTris >= 120) {
+          const farLod = joinOuterLOD(entries, 1.4, mat);
+          if (farLod.triCount > 0 && farLod.triCount < prevTris * 0.92) {
+            if (hasAO) bakeArchitecturalVertexAO(farLod.geometry, mat);
+            versions.push(makePoolMesh(farLod.geometry, poolMat, farLod.spans, mat));
+            errors.push(0.36);
+          } else {
+            farLod.geometry.dispose();
+          }
+        }
+      } else if (lod0Tris > 2500) {
+        let prevTris = triangles(lod0.geometry);
+        for (const [cell, err] of [[0.32, 0.07], [0.68, 0.16], [1.4, 0.36]] as const) {
           if (prevTris < 120) break;
           const simplified = joinOuterLOD(entries, cell, mat);
           if (simplified.triCount > 0 && simplified.triCount < prevTris * 0.92) {

@@ -355,7 +355,8 @@ try {
     assert.ok(limestoneMeshes.length >= 1, 'Expected distinct pre-Herodian jerusalemLimestone meshes in Bayis Sheni');
 
     for (const m of herodianMeshes) {
-      assert.equal(m.material.customProgramCacheKey?.(), 'tb-herodian-ashlar', `${m.name} must carry tb-herodian-ashlar`);
+      const cacheKey = m.material.customProgramCacheKey?.();
+      assert.ok(cacheKey === 'tb-herodian-ashlar' || cacheKey === 'tb-herodian-ashlar-local', `${m.name} must carry tb-herodian-ashlar(-local), got ${cacheKey}`);
       assert.equal(m.material.userData?.tsl?.herodianAshlar, true, `${m.name} must carry userData.tsl.herodianAshlar`);
       assert.equal(m.material.side, THREE.FrontSide, `${m.name} must remain FrontSide`);
       assert.ok(m.material.defines && 'TB_NO_POINT_LIGHTS' in m.material.defines, `${m.name} must define TB_NO_POINT_LIGHTS`);

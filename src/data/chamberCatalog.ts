@@ -211,8 +211,8 @@ const SHENI: readonly Chamber[] = [
     // Abba Shaul speaks of the order of the Mishnah. The model has no rear chamber in that of the Rambam.
     'cheil', 'sheni_azarah_six_chambers', 'locked', false, { when: { lishkasHaEtzLayout: ['shared_roof_rear'], sheniChambersOrder: ['middos'] } }),
   row('bayis_sheni', 'A3.6', 'sheni-gate-tevilah', [
-    room(box([-25.4, -14.6], [46.9, 54.5], [half - 3.3, half + 6.3]), null, { zoneY: [roofs, Infinity] }),
-  ], 'water_gate_roof', 'eitam_lower_aqueduct', 'explicit', false),
+    room(box([-25.4, -14.6], [46.9, 54.5], [half - 3.3, half + 6.3]), [-25.4, 46.9, half + 1.5], { zoneY: [roofs, Infinity] }),
+  ], 'water_gate_roof', 'eitam_lower_aqueduct', 'explicit', true),
   alongWall('A4.1', 'sheni-hamelach', [3, 23], -1),
   alongWall('A4.2', 'sheni-haparvah', [-13, 3], -1),
   row('bayis_sheni', 'A4.3', 'sheni-haparvah-roof', [
