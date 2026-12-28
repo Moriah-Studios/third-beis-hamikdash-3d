@@ -216,7 +216,9 @@ await check('blood: dark crimson, glossy, without a glow, one-sided, a plain mat
 
 await check('blood: no beads: nothing round hangs in the air, and no other mesh wears the colour of blood in a swarm', async () => {
   const { stage, scenes, open, blood } = await korbanos();
-  let strands = 0, roundest = Infinity, where = '';
+  let strands = 0, where = '';
+  // What hangs in the air on its own, and what begins at a lip or a neck or ends on a wall.
+  const roundest = { free: Infinity, held: Infinity };
   for (const era of ERAS) for (const scene of scenes(era)) {
     open(era, scene);
     const worn = new Set(blood().map((m) => m.material));
@@ -235,15 +237,17 @@ await check('blood: no beads: nothing round hangs in the air, and no other mesh 
           const box = boxOf(shell.points), long = box.getSize(new THREE.Vector3()).length();
           const wide = Math.cbrt((6 / Math.PI) * volumeOf(shell));
           const ratio = long / wide;
-          if (long > 0.012 && ratio < roundest) { roundest = ratio; where = `${era}/${scene.id} at ${time.toFixed(2)} s: ${partName(mesh)}, ${(long * 1000).toFixed(0)} mm long`; }
+          const kind = partName(mesh) === 'drop' ? 'free' : 'held';
+          if (long > 0.012 && ratio < roundest[kind]) { roundest[kind] = ratio; if (kind === 'free') where = `${era}/${scene.id} at ${time.toFixed(2)} s: ${partName(mesh)}, ${(long * 1000).toFixed(0)} mm long`; }
         }
       }
     }
   }
   stage.dispose();
   // A ball has the ratio 1.7: the diagonal of its box against its breadth. A single drop off the finger is drawn out like a tear.
-  assert.ok(roundest > 2, `a bead: ratio ${roundest.toFixed(2)}, ${where}`);
-  return `${strands} strands; the shortest is ${roundest.toFixed(1)} times as long as it is thick (a ball: 1.7): ${where}`;
+  assert.ok(roundest.free > 2.6 && roundest.free < 20, `a bead: ratio ${roundest.free.toFixed(2)}, ${where}`);
+  assert.ok(roundest.held > 2, `a stream or a splash is as short as a ball: ratio ${roundest.held.toFixed(2)}`);
+  return `${strands} strands; the shortest drop is ${roundest.free.toFixed(1)} times as long as it is thick (a ball: 1.7): ${where}`;
 });
 
 await check('blood: the thrown stream leaves the lip of the Mizrak, thins, falls in an arc and strikes the altar, where the film lies', async () => {

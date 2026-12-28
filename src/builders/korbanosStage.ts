@@ -1128,17 +1128,28 @@ function pourBlood(c: Ctx, into: THREE.Group, name: string, o: { from: THREE.Vec
   })
 }
 
-/** Single drops that fly off a finger, one after another: each is drawn out behind like a tear. `path` leads drop `i`, which starts at `i * gap`. */
+/**
+ * Single drops that fly off a finger, one after another: each is drawn out behind like a tear, 11 cm or more, however short its way is, so that it is
+ * never a ball. `path` leads drop `i`, which starts at `i * gap`.
+ */
 function flickBlood(c: Ctx, into: THREE.Group, o: { count: number; gap: number; flight: number; cycle: number; size: number; path: (i: number, u: number, out: THREE.Vector3) => void }): void {
   const side = new THREE.Vector3(0, 0, 1)
+  // The part of the way that the tear is long.
+  const tails = Array.from({ length: o.count }, (_, i) => {
+    const [from, to] = [new THREE.Vector3(), new THREE.Vector3()]
+    o.path(i, 0, from)
+    o.path(i, 1, to)
+    return clamp(0.11 / from.distanceTo(to), 0.075, 0.5)
+  })
   bloodStrands(c, into, 'drop', {
     strands: 1, rings: 16, sides: 10, across: () => side, flat: () => 1,
     place: (_k, v, t, out) => {
       const now = t % o.cycle
       const i = Math.min(o.count - 1, Math.floor(now / o.gap))
       const u = (now - i * o.gap) / o.flight
-      o.path(i, clamp(u - 0.075 * (1 - v), 0, 1), out)
-      return u > 1 ? 0 : o.size * 1.6 * Math.pow(v, 1.5) * Math.sqrt(1 - v) * 1.7 * Math.min(1, u / 0.1)
+      const tail = tails[i]!
+      o.path(i, clamp(u - tail * (1 - v), 0, 1), out)
+      return u > 1 ? 0 : o.size * 2.2 * Math.pow(v, 1.5) * Math.sqrt(1 - v) * Math.min(1, u / tail)
     },
   })
 }
