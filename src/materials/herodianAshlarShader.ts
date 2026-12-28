@@ -18,7 +18,7 @@
  *      · Bayis Shlishi Today's Platform (`uTbHerodianTopY = -10.72 m`, top of 7th Herodian
  *        course above the deepened `-18.80 m` Kotel Plaza):
  *          1. Lower ~8.08 m (`7` courses, `-18.80..-10.72 m`): monumental Herodian drafted-margin
- *             (*sitsus*) blocks (`1.10–1.20 m` tall × `1.8–5.0+ m` long, `5.2–7.0 cm` borders).
+ *             (*sitsus*) blocks (`1.10–1.20 m` tall × `1.8–5.0+ m` long, `7.4–8.0 cm` borders).
  *          2. Middle `3.60 m` (`4` courses, `-10.72..-7.12 m`): Early Islamic / Umayyad large
  *             undrafted weathered ashlar (`0.86–0.94 m` tall × `1.3–2.6 m` long, ZERO drafted
  *             margins, rougher weathered faces & wider mortar joints).
@@ -68,21 +68,24 @@ export const HERODIAN_ASHLAR_PARAMS = {
   /** Half-width of Umayyad weathered mortar joint (2.6 cm full seam) and Ottoman neat mortar joint (2.0 cm full seam). */
   umayyadJointHalfWidth: 0.013,
   ottomanJointHalfWidth: 0.010,
-  /** Minimum & maximum width of the recessed flat drafted margin (*sitsus*) in metres (5.2–7.0 cm). */
-  marginMin: 0.052,
-  marginMax: 0.070,
-  /** Bevel ramp width from recessed drafted margin up to proud flat-dressed boss in metres (2.4 cm). */
-  bevelWidth: 0.024,
-  /** Tangent-space bevel normal relief scale (analytical derivative, smoothly AA-faded with distance). */
+  /** Minimum & maximum width of the recessed flat drafted margin (*sitsus*) in metres (7.4–8.0 cm). */
+  marginMin: 0.074,
+  marginMax: 0.080,
+  /** Bevel ramp width from recessed drafted margin up to proud flat-dressed boss in metres (3.4 cm). */
+  bevelWidth: 0.034,
+  /**
+   * Tangent-space bevel normal relief scale (analytical derivative, smoothly AA-faded with distance). It shows only where the sun rakes
+   * the wall. In shade, where the Western Wall lies until noon, the margin is drawn by `creaseAO` and `marginLift` alone.
+   */
   bevelNormalStrength: 0.56,
   /** Tangent-space joint-edge chamfer normal scale. */
   jointNormalStrength: 0.30,
   /** Diffuse & AO darkening inside tight dry-laid joints. */
   jointDarken: 0.44,
-  /** Subtle ambient occlusion along the inner bevel toe where boss meets drafted margin. */
-  creaseAO: 0.14,
-  /** Slight clean comb-chiseled contrast lift on the recessed drafted margin border. */
-  marginLift: 0.032,
+  /** Ambient occlusion along the inner bevel toe where boss meets drafted margin. At 0.14 the border was lost in shade on a phone. */
+  creaseAO: 0.34,
+  /** Clean comb-chiseled contrast lift on the recessed drafted margin border. */
+  marginLift: 0.12,
   /** Restrained natural honey-ivory stone-to-stone brightness jitter (±5.2%). */
   lightJitter: 0.104,
   /** Restrained natural warm-limestone ↔ cream hue jitter. */

@@ -45,12 +45,14 @@ import {
   type Point2,
 } from '../data/herodianMount';
 import { getEraKohenGadolSpotAmos } from '../data/sequences';
-import { AMAH_STANDARDS, templeAmosToWorldMeters } from '../data/units';
+import { AMAH_STANDARDS, SCALE_PIVOT_AMOS, templeAmosToWorldMeters } from '../data/units';
 import { RISHON_VEIL_X } from '../data/eraLayout';
 import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import {
   AMAH_TRAKSIN, AZARAH_GATES, GALLERY, HULDAH_HOOD, RISHON_SOUTH_GATE, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, huldahHoodPosts, parochesEdgeAt,
+  RISHON_STOREHOUSES,
+  rishonOphelTerraces,
   rishonSouthWay,
 } from '../cinematic/flythrough';
 import type { AzarahGate, GalleryPlan, RishonSouthWay, SoregPortals } from '../cinematic/flythrough';
@@ -75,7 +77,8 @@ import { buildFirstTempleArchaeology } from './firstTempleArchaeology';
 import { buildSecondTempleArchaeology } from './secondTempleArchaeology';
 import { yatzia } from './chambers/rishon';
 import { GAZIS, MOKED, azarahChambers, beisHaMoked, ezraBeisHaMoked, ezraStoreRooms, rearLishkasHaEtz } from './chambers/sheniCourt';
-import { beisHaTevilah, sheniChambers, upperWatchRooms } from './chambers/sheniUpper';
+import { beisHaTevilah, sheniChambers, tevilahStairs, upperWatchRooms } from './chambers/sheniUpper';
+import { sunbeamMaterial } from './ambientAvodahFx';
 import { buildHuldahInterior, huldahLayout, huldahSill } from './huldahInteriors';
 import { southernSteps } from './southernFlights';
 import type { MaterialLibrary, MaterialName } from '../materials/textures';
@@ -1829,14 +1832,14 @@ class Shade {
   private readonly parts: { shape: THREE.BufferGeometry; place: THREE.Matrix4; sheet: boolean; box: THREE.Box3 }[] = [];
 
   /** `place` takes the shape to metres. A `sheet` is open, and throws its shadow from both sides. */
-  add(shape: THREE.BufferGeometry, place: THREE.Matrix4, sheet = false): void {
+  add(shape: THREE.BufferGeometry, place: THREE.Matrix4, sheet = false, aloft = false): void {
     if (!shape.boundingBox) shape.computeBoundingBox();
     const size = shape.boundingBox!.getSize(new THREE.Vector3()).multiply(new THREE.Vector3().setFromMatrixScale(place));
     const [, wide, long] = size.toArray().sort((a, b) => a - b) as V3;
     if (long < CASTS.long || wide < CASTS.wide) return;
     const box = shape.boundingBox!.clone().applyMatrix4(place);
-    // The ground of a court throws none.
-    if (box.max.y < 0.1) return;
+    // The ground of a court throws none. A bridge at its level stands `aloft`, high over a street.
+    if (box.max.y < 0.1 && !aloft) return;
     const cell = clamp(long * SHADOW_CELL.ofLength, SHADOW_CELL.least, SHADOW_CELL.most);
     this.parts.push({ shape: trianglesOf(shape) > 40 ? simplifyGeometry(shape, cell / place.getMaxScaleOnAxis()) : shape, place, sheet, box });
   }
@@ -3081,6 +3084,8 @@ export class Workshop {
   private readonly variantFlames = new Map<string, Flame[]>();
   private readonly variantLightEffects = new Map<string, AnimatedEffect[]>();
   private sharedHearthMat: THREE.MeshStandardMaterial | null = null;
+  /** The stone of the Great Street (`greatStreetStone`), once it is asked for. */
+  streetStone: { slab: THREE.Material; paving: THREE.Material } | null = null;
   private readonly hearthSolids: THREE.Mesh[] = [];
   private readonly nightGlowParts: THREE.BufferGeometry[] = [];
   private nightGlowMesh: THREE.Mesh | null = null;
@@ -3363,8 +3368,8 @@ export class Workshop {
   }
 
   /** These shapes throw their shadows from each of the places, all in amos. */
-  cast(shapes: readonly THREE.BufferGeometry[], places: readonly THREE.Matrix4[], sheet = false): void {
-    for (const shape of shapes) for (const place of places) this.shade.add(shape, IN_AMOS.clone().multiply(place), sheet);
+  cast(shapes: readonly THREE.BufferGeometry[], places: readonly THREE.Matrix4[], sheet = false, aloft = false): void {
+    for (const shape of shapes) for (const place of places) this.shade.add(shape, IN_AMOS.clone().multiply(place), sheet, aloft);
   }
 
   /**
@@ -5329,6 +5334,92 @@ function rishonSunbeams(floor: number, H: number, windows: readonly Hole[]): Ani
     },
   };
 }
+
+/** An opening that lets the sun in, in amos: its centre, a level unit vector along the wall, half of its width and of its height, and the shafts in it. */
+interface SunOpening { at: V3; along: UV; half: number; high: number; rays: readonly V3[] }
+/** Where each shaft stands in its opening, across and up, and how wide it is, as parts of its half. There is dark air between them, so one sees rays and not a haze. */
+const GATE_RAYS: readonly V3[] = [[-0.62, 0.62, 0.24], [0.05, 0.74, 0.17], [0.64, 0.4, 0.26], [-0.18, 0.14, 0.3], [-0.68, -0.34, 0.2], [0.44, -0.3, 0.28], [-0.12, -0.66, 0.22]];
+const WINDOW_RAYS: readonly V3[] = [[-0.5, 0.3, 0.4], [0.35, -0.2, 0.52]];
+
+/**
+ * Sunlight that rakes through gates and between columns. The shafts of the picture passes in `engine/scene.ts` are left out at the lower qualities,
+ * so on a phone the low sun showed no light in the air. These are one cheap draw at every quality. They follow the sun, and are gone at night.
+ * The shafts say nothing of what stands between the sun and the opening.
+ */
+function rakingShafts(openings: readonly SunOpening[]): AnimatedEffect {
+  const [sides, reach, strength] = [14, 44, 0.12];
+  const shafts = openings.flatMap(({ at, along, half, high, rays }) => rays.map(([across, up, wide]) =>
+    ({ x: at[0] + along[0] * across * half, y: at[1] + up * high, z: at[2] + along[1] * across * half, along, half: wide * half, high: 0.72 * wide * high, reach: reach * (0.55 + wide) })));
+  const stride = 2 * (sides + 1), count = shafts.length * stride;
+  const [positions, normals, uvs] = [new Float32Array(3 * count), new Float32Array(3 * count), new Float32Array(2 * count)];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  for (let v = 0; v < count; v++) uvs[2 * v + 1] = 1 - v % 2;
+  geometry.setIndex(shafts.flatMap((_, s) => range(sides).flatMap((i) => {
+    const a = s * stride + 2 * i;
+    return [a, a + 2, a + 1, a + 2, a + 3, a + 1];
+  })));
+  const aimed = new THREE.Vector3(), ray = new THREE.Vector3(), rim = new THREE.Vector3(), out = new THREE.Vector3();
+  /** Each shaft goes from its opening away from the sun and widens a little. In an opening edge-on to the sun it closes up. */
+  const aim = (sun: THREE.Vector3): void => {
+    if (aimed.distanceToSquared(sun) < 1e-6) return;
+    aimed.copy(sun);
+    ray.copy(sun).normalize().negate();
+    let v = 0;
+    for (const { x, y, z, along: [ax, az], half, high, reach: far } of shafts) {
+      const through = ray.z * ax - ray.x * az, open = THREE.MathUtils.smoothstep(Math.abs(through), 0.08, 0.22);
+      for (let i = 0; i <= sides; i++) {
+        const angle = Math.sign(through) * 2 * Math.PI * i / sides, c = Math.cos(angle) * half * open, h = Math.sin(angle) * high * open;
+        rim.set(-h / high * half * ax, c / Math.max(half, 1e-6) * high, -h / high * half * az).multiplyScalar(Math.sign(through));
+        out.crossVectors(rim, ray).normalize();
+        for (const [along, wide] of [[0, 1], [far, 1.22]] as const) {
+          positions.set([(x + ax * c * wide + ray.x * along) * AMAH, (y + h * wide + ray.y * along) * AMAH, (z + az * c * wide + ray.z * along) * AMAH], 3 * v);
+          out.toArray(normals, 3 * v++);
+        }
+      }
+    }
+    geometry.getAttribute('position').needsUpdate = geometry.getAttribute('normal').needsUpdate = true;
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  };
+  aim(new THREE.Vector3(1, 0.4, 0.3));
+  const material = sunbeamMaterial(THREE.FrontSide), { uStrength, uTime, uColor } = material.uniforms;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'raking-sunbeams';
+  mesh.userData.sunbeamMaterial = material;
+  mesh.renderOrder = 30;
+  mesh.raycast = () => undefined;
+  const object = new THREE.Group();
+  object.name = 'raking-sunbeams';
+  object.add(mesh);
+  let [intensity, light] = [1, 1];
+  const sync = (): void => {
+    uStrength!.value = strength * light * intensity;
+    object.visible = uStrength!.value > 0.004;
+  };
+  return {
+    object,
+    light: null,
+    update(elapsed) { uTime!.value = elapsed; },
+    setIntensity(value) {
+      intensity = THREE.MathUtils.clamp(value, 0, 1);
+      sync();
+    },
+    setAtmosphere({ sunDirection, sunRadiance, beamStrength }) {
+      light = Math.sqrt(Math.min(1, beamStrength)) * THREE.MathUtils.smoothstep(sunDirection.y, 0.02, 0.16);
+      // Low light goes a longer way through the dust over the ground.
+      (uColor!.value as THREE.Color).copy(sunRadiance).multiplyScalar(RAKING_LIGHT * (1.8 - 0.8 * THREE.MathUtils.smoothstep(sunDirection.y, 0.15, 0.35)));
+      if (light > 0) aim(sunDirection);
+      sync();
+    },
+    // The era frees the shapes and materials of all its effects itself (`BuiltEra.dispose`), so each of these goes once.
+    dispose() {},
+  };
+}
+/** How much of the light of the sun the air throws to the eye. */
+const RAKING_LIGHT = 0.9;
 
 /**
  * Diagonal volumetric sunlight shafts streaming through the Royal Stoa's raised southern clerestory bays
@@ -9817,6 +9908,7 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   // Its piers stand 0.03 before the ends of the wall and the cheeks of the stairs, and take the place of the low jambs of the other three.
   for (const [id, { meters }] of Object.entries(AMAH_STANDARDS)) w.variant(`rishon-south-way-${id}`, meters === AMAH, () => {
     const k = w.kit, way = rishonSouthWay(meters);
+    k.about('ir_david', () => ophelTerraces(w, meters));
     // The stairs of the hill lie before this gate at 48 cm to the amah, and beside it with a longer one.
     if (way) return southWayDown(w, way);
     gateSteps(new Face(k, [0, 0, 246.5], SOUTH), m.drystone, 8, 3, 3.5, () => 1.3, gateOpts, false);
@@ -9824,6 +9916,30 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   courtGate(w, 246.5, 249.5, 0.03, RISHON_SOUTH_GATE.half - 0.03, RISHON_SOUTH_GATE.high, new SouthwardKit(k), m.cedar);
   gateSteps(new Face(k, [20, 0, -246.5], NORTH), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
   gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
+}
+
+type Plot = readonly [x: readonly [number, number], z: readonly [number, number]];
+/** What is left of a plot of ground, in world metres, outside the foundations of the storehouses. */
+const besideStorehouses = (plot: Plot): Plot[] => RISHON_STOREHOUSES.reduce<Plot[]>((plots, [west, east, north, south]) => plots.flatMap(([[x0, x1], [z0, z1]]): Plot[] => {
+  if (x0 >= east || x1 <= west || z0 >= south || z1 <= north) return [[[x0, x1], [z0, z1]]];
+  const beside = [Math.max(z0, north), Math.min(z1, south)] as const;
+  const parts: Plot[] = [[[x0, x1], [z0, north]], [[x0, x1], [south, z1]], [[x0, west], beside], [[east, x1], beside]];
+  return parts.filter(([[a, b], [c, d]]) => b - a > 1e-6 && d - c > 1e-6);
+}), [plot]);
+/** The terraces of `rishonOphelTerraces`, which keep their place on the hill for every size of the amah: walls of field stones with a coping, and earth behind them. */
+function ophelTerraces(w: Workshop, meters: number): void {
+  const { kit: k, m } = w, [px] = SCALE_PIVOT_AMOS;
+  const at = (metres: number): number => metres / meters, across = (metres: number): number => px + (metres - px * AMAH) / meters;
+  for (const { x: [x0, x1], z: [z0, z1], y: [base, top] } of rishonOphelTerraces()) {
+    // Nothing of a terrace goes into the foundation of a storehouse.
+    const block = (mat: THREE.Material, y0: number, y1: number, c0: number, c1: number): void => {
+      for (const [[a, b], [c, d]] of besideStorehouses([[x0, x1], [c0, c1]])) k.slab(mat, across(a), across(b), at(y0), at(y1), at(c), at(d));
+    };
+    // Each wall goes a little way into the one above it, so there is no gap behind it.
+    block(m.drystone, base, top - 0.22, z0 - 0.3, z1);
+    block(m.limestone, top - 0.22, top, z1 - 0.5, z1 + 0.05);
+    block(m.earth, top - 0.22, top - 0.04, z0, z1 - 0.5);
+  }
 }
 
 /** The landing and the flight of `rishonSouthWay`, on masonry that comes up from the hillside. */
@@ -14035,6 +14151,43 @@ function herodianChuldahGates(w: Workshop): void {
 }
 
 /**
+ * The stone of the Great Street below the Western Wall and of the public stairs that come down to it: worn slabs of the limestone of
+ * Yerushalayim, as they were found, and not the marble of the House (Bava Basra 4a). A white slab in the shade of the wall has only the
+ * light of the sky, and looks blue. This stone is as warm as the road that goes on from it to the south, and by day `bounce` of the
+ * sunlight comes to it from the sunlit stone around it.
+ */
+const GREAT_STREET_STONE = { slab: '#f0deba', paving: '#eddfc0', roughness: 0.86, bounce: 0.03 } as const;
+function greatStreetStone(w: Workshop): { slab: THREE.Material; paving: THREE.Material } {
+  const cut = (from: THREE.Material, name: string, color: string): THREE.MeshStandardMaterial => {
+    const stone = w.ownMaterial(copyProgram((from as THREE.MeshStandardMaterial).clone(), from as THREE.MeshStandardMaterial));
+    stone.name = name;
+    stone.color.set(color);
+    stone.roughness = GREAT_STREET_STONE.roughness;
+    stone.side = THREE.FrontSide;
+    stone.defines = { ...stone.defines, TB_NO_POINT_LIGHTS: '' };
+    return stone;
+  };
+  if (w.streetStone) return w.streetStone;
+  const stones = [cut(w.m.shish, 'great-street-slab', GREAT_STREET_STONE.slab), cut(w.m.pave, 'great-street-paving', GREAT_STREET_STONE.paving)] as const;
+  // Light that sunlit stone throws into the shade beside it. It comes from the wall and leaves by the slab, so it has the colour of
+  // both. It goes with the sun, and in the sun itself it is too little to be seen.
+  const twice = new THREE.Color(GREAT_STREET_STONE.slab).multiply(new THREE.Color(GREAT_STREET_STONE.slab)).multiplyScalar(GREAT_STREET_STONE.bounce);
+  w.fx({
+    object: new THREE.Group(),
+    light: null,
+    update() {},
+    setIntensity() {},
+    setAtmosphere({ sunDirection, sunRadiance, lampGlow }) {
+      // By night `sunDirection` is that of the moon, and then the lamps burn.
+      const day = THREE.MathUtils.smoothstep(sunDirection.y, 0.05, 0.6) * (1 - THREE.MathUtils.smoothstep(lampGlow, 0.35, 0.75));
+      for (const stone of stones) stone.emissive.copy(sunRadiance).multiply(twice).multiplyScalar(day);
+    },
+    dispose() {},
+  }, [0, 0, 0]);
+  return w.streetStone = { slab: stones[0], paving: stones[1] };
+}
+
+/**
  * Robinson's Arch at the southwest corner of the Herodian retaining wall: the monumental stone arch
  * springing from the exact surviving courses (aligned 1-to-1 with Today's Mount) across the Tyropoeon
  * commercial street to a grand masonry pier, turning south down a stepped arcade staircase.
@@ -14045,6 +14198,7 @@ function robinsonsArch(w: Workshop): void {
   // `westLowerYaw` turns +X north along sw->bend and +Z inward east. Adding Math.PI turns +X south and +Z OUTWARD WEST!
   const yaw = HERODIAN_WALLS_AMOS.westLowerYaw + Math.PI;
   const f = new Face(k, [robinson[0], 0, robinson[1]], yaw);
+  const { slab, paving } = greatStreetStone(w);
 
   // Upper Herodian entrance portal in the Western Wall opening directly toward the Royal Stoa
   const portalBay: Bay = { c: 0, r: 5.5, spring: 9.5 };
@@ -14089,6 +14243,8 @@ function robinsonsArch(w: Workshop): void {
   }
   // Bridge roadway deck & flanking stone parapets from portal to pier
   f.box(m.pave, -archHalfW, archHalfW, -0.6, 0, 0, pierD1);
+  // The whole bridge throws its shadow on the street, and not its parapets alone.
+  w.cast([block(archHalfW * 2, 1, pierD1, 0, -0.5, pierD1 / 2)], [mx([robinson[0], 0, robinson[1]], [0, yaw, 0])], false, true);
   // North parapet across whole bridge; west parapet across pier; south parapet only over arch (staircase descends south from pier!)
   f.box(m.limestone, -archHalfW, -archHalfW + 1.1, 0, 2.2, 0.2, pierD1);
   f.box(m.shish, -archHalfW - 0.15, -archHalfW + 1.25, 2.2, 2.6, 0.1, pierD1 + 0.15);
@@ -14108,11 +14264,11 @@ function robinsonsArch(w: Workshop): void {
     const topY = -((i + 1) * stairDrop) / stairSteps;
     // Solid stepped ramp bed + flanking parapets
     f.box(m.limestone, u0, u1, topY - 4.2, topY, pierD0, pierD1);
-    // The marble tread has a nosing of 0.02 amah, so that its front does not share a plane with the riser.
-    f.box(m.shish, u0, u1 + 0.02, topY - 0.22, topY + 0.04, pierD0 + 1.1, pierD1 - 1.1);
+    // The dressed tread has a nosing of 0.02 amah, so that its front does not share a plane with the riser.
+    f.box(slab, u0, u1 + 0.02, topY - 0.22, topY + 0.04, pierD0 + 1.1, pierD1 - 1.1);
     for (const [p0, p1] of [[pierD0, pierD0 + 1.1], [pierD1 - 1.1, pierD1]] as const) {
       f.box(m.limestone, u0, u1, topY, topY + 2.1, p0, p1);
-      f.box(m.shish, u0, u1, topY + 2.1, topY + 2.45, p0 - 0.12, p1 + 0.12);
+      f.box(slab, u0, u1, topY + 2.1, topY + 2.45, p0 - 0.12, p1 + 0.12);
     }
   }
   // Seven graduated supporting arches beneath the southern flight down to the street (-90 amos),
@@ -14185,15 +14341,15 @@ function robinsonsArch(w: Workshop): void {
     }
     for (const [a, b] of [[0.2, east], [west, end]] as const) {
       if (mouth !== undefined && mouth > a && mouth < b) {
-        f.box(m.shish, u, u + 2, y - 0.42, y + 0.4, a, mouth - 1);
-        f.box(m.shish, u, u + 2, y - 0.42, y + 0.4, mouth + 1, b);
+        f.box(slab, u, u + 2, y - 0.42, y + 0.4, a, mouth - 1);
+        f.box(slab, u, u + 2, y - 0.42, y + 0.4, mouth + 1, b);
         for (const side of signs) {
           const d = mouth + side * 1.17, x = u + 1 + side * 1.17;
           f.box(m.ashlar, u - 0.34, u + 2.34, y + 0.4, y + 1.6, d - 0.17, d + 0.17);
           f.box(m.ashlar, x - 0.17, x + 0.17, y + 0.4, y + 1.6, mouth - 1, mouth + 1);
         }
       } else {
-        f.box(m.shish, u, u + 2, y - 0.42, y + 0.4, a, b);
+        f.box(slab, u, u + 2, y - 0.42, y + 0.4, a, b);
       }
       const edge = a === west ? west + 0.26 : east - 0.26;
       f.box(m.ashlar, u + 0.02, u + 1.98, y + 0.4, y + 0.54, edge - 0.26, edge + 0.26);
@@ -14210,16 +14366,16 @@ function robinsonsArch(w: Workshop): void {
           // Recessed carved stone drainage grate with shallow bedding sill so grates never read as dark holes.
           f.box(m.ashlar, u + 0.015, u + 1.985, y - 0.68, y - 0.42, d - 1.775, d + 1.775);
           for (const side of signs) {
-            f.box(m.shish, u + 0.015, u + 1.985, y - 0.42, y + 0.08, d + side * 1.56 - 0.215, d + side * 1.56 + 0.215);
+            f.box(slab, u + 0.015, u + 1.985, y - 0.42, y + 0.08, d + side * 1.56 - 0.215, d + side * 1.56 + 0.215);
           }
           for (let bar = 0; bar < 5; bar++) {
             const x = u + bar * 0.4;
-            f.box(m.shish, x, x + 0.26, y - 0.42, y + 0.08, d - 1.345, d + 1.345);
+            f.box(slab, x, x + 0.26, y - 0.42, y + 0.08, d - 1.345, d + 1.345);
           }
           continue;
         }
       }
-      f.box(m.pave, u + 0.015, u + 1.985, y - 0.42, y + 0.08, d - 1.775, d + 1.775);
+      f.box(paving, u + 0.015, u + 1.985, y - 0.42, y + 0.08, d - 1.775, d + 1.775);
     }
   }
 
@@ -14231,13 +14387,13 @@ function robinsonsArch(w: Workshop): void {
     const westEdge = underWilson ? 29.6 : pierD0;
     f.box(m.limestone, u, u + 2, -55, wilsonStreetY - 0.42, eastEdge, westEdge);
     for (const [a, b] of [[eastEdge, east], [west, westEdge]] as const) {
-      f.box(m.shish, u, u + 2, wilsonStreetY - 0.42, wilsonStreetY + 0.4, a, b);
+      f.box(slab, u, u + 2, wilsonStreetY - 0.42, wilsonStreetY + 0.4, a, b);
       const edge = a === west ? west + 0.26 : east - 0.26;
       f.box(m.ashlar, u + 0.02, u + 1.98, wilsonStreetY + 0.4, wilsonStreetY + 0.54, edge - 0.26, edge + 0.26);
     }
     for (let col = -2; col <= 2; col++) {
       const d = centre + col * 3.58;
-      f.box(m.pave, u + 0.015, u + 1.985, wilsonStreetY - 0.42, wilsonStreetY + 0.08, d - 1.775, d + 1.775);
+      f.box(paving, u + 0.015, u + 1.985, wilsonStreetY - 0.42, wilsonStreetY + 0.08, d - 1.775, d + 1.775);
     }
   }
 
@@ -14250,7 +14406,7 @@ function robinsonsArch(w: Workshop): void {
 
   // Dressed north-portal threshold band closing the 1.32° kink exiting Wilson's Arch (zero gap, zero z-fighting).
   fUp.box(m.limestone, upStartU, -20.4, -55, wilsonStreetY - 0.42, 2.0, 29.1);
-  fUp.box(m.shish, upStartU, -20.4, wilsonStreetY - 0.42, wilsonStreetY + 0.14, 2.0, 29.1);
+  fUp.box(slab, upStartU, -20.4, wilsonStreetY - 0.42, wilsonStreetY + 0.14, 2.0, 29.1);
   fUp.box(m.ashlar, upStartU, -20.4, wilsonStreetY + 0.14, wilsonStreetY + 0.56, 2.0, 2.6);
   fUp.box(m.ashlar, upStartU, -20.4, wilsonStreetY + 0.14, wilsonStreetY + 0.56, 28.5, 29.1);
 
@@ -14260,18 +14416,18 @@ function robinsonsArch(w: Workshop): void {
     const bedBottom = Math.min(r.gMin - 6, r.y - 10);
     fUp.box(m.limestone, r.u0, r.u1, bedBottom, r.y - 0.42, 0.25, r.end);
     for (const [a, b] of [[0.25, east], [west, r.end]] as const) {
-      fUp.box(m.shish, r.u0, r.u1, r.y - 0.42, r.y + 0.4, a, b);
+      fUp.box(slab, r.u0, r.u1, r.y - 0.42, r.y + 0.4, a, b);
       const edge = a === west ? west + 0.26 : east - 0.26;
       fUp.box(m.ashlar, r.u0, r.u1, r.y + 0.4, r.y + 0.54, edge - 0.26, edge + 0.26);
     }
     for (let col = -2; col <= 2; col++) {
       const d = centre + col * 3.58;
-      fUp.box(m.pave, r.u0, r.u1, r.y - 0.42, r.y + 0.08, d - 1.775, d + 1.775);
+      fUp.box(paving, r.u0, r.u1, r.y - 0.42, r.y + 0.08, d - 1.775, d + 1.775);
     }
     // Low outer west coping parapet wherever the street terrace stands well above the western valley slope.
     if (r.y - r.gWest > 2.0) {
       fUp.box(m.limestone, r.u0, r.u1, r.y + 0.4, r.y + 1.15, r.end - 0.8, r.end);
-      fUp.box(m.shish, r.u0, r.u1, r.y + 1.15, r.y + 1.38, r.end - 0.92, r.end + 0.12);
+      fUp.box(slab, r.u0, r.u1, r.y + 1.15, r.y + 1.38, r.end - 0.92, r.end + 0.12);
     }
     // Transverse ashlar nosing/riser at each grade change between adjacent terraces.
     const next = upRuns[i + 1];
@@ -14287,10 +14443,10 @@ function robinsonsArch(w: Workshop): void {
     const py = plazaRun.y;
     const plazaSouthU = plazaRun.u1;
     fUp.box(m.limestone, plazaSouthU - 0.8, plazaSouthU + 0.2, py + 0.4, py + 1.15, pierD0 - 0.4, plazaWidth - 0.8);
-    fUp.box(m.shish, plazaSouthU - 0.92, plazaSouthU + 0.32, py + 1.15, py + 1.38, pierD0 - 0.52, plazaWidth - 0.68);
+    fUp.box(slab, plazaSouthU - 0.92, plazaSouthU + 0.32, py + 1.15, py + 1.38, pierD0 - 0.52, plazaWidth - 0.68);
     // North terminal curb across the wing west of Antonia's scarp (east portion d = 0.25..23.6 embeds into the scarp).
     fUp.box(m.limestone, upEndU - 0.4, upEndU + 0.8, py + 0.4, py + 1.15, 23.0, plazaWidth);
-    fUp.box(m.shish, upEndU - 0.52, upEndU + 0.92, py + 1.15, py + 1.38, 22.88, plazaWidth + 0.12);
+    fUp.box(slab, upEndU - 0.52, upEndU + 0.92, py + 1.15, py + 1.38, 22.88, plazaWidth + 0.12);
     // Broad stepped limestone landing collar framing the Antonia approach along the plaza perimeter.
     fUp.box(m.ashlar, upEndU + 0.8, upEndU + 2.43, py - 0.42, py + 0.42, 0.27, plazaWidth - 0.8);
   }
@@ -14461,16 +14617,17 @@ function cofferedDoubleDoor(
  * The landing before a gate high in the Western Wall, and the stair along the foot of the wall down to the sidewalk
  * (`westernGateStair`). It stays on the sidewalk and leaves the carriageway open.
  */
-function stairAlongWall(f: Face, m: Workshop['m'], stair: ReturnType<typeof westernGateStair>): void {
+function stairAlongWall(f: Face, w: Workshop, stair: ReturnType<typeof westernGateStair>): void {
+  const { m } = w, { slab, paving } = greatStreetStone(w);
   const { half, landing, foot, treads, wall, inner, outer, parapet: rise } = stair;
   const bed = foot - 4;
   const parapet = (u0: number, u1: number, d0: number, d1: number, y: number): void => {
     f.box(m.ashlar, u0, u1, bed, y + rise - 0.3, d0, d1);
-    f.box(m.shish, u0, u1, y + rise - 0.3, y + rise, d0, d1);
+    f.box(slab, u0, u1, y + rise - 0.3, y + rise, d0, d1);
   };
   for (const { u0, u1, y } of [{ u0: -half, u1: half, y: landing }, ...treads]) {
     f.box(m.ashlar, u0, u1, bed, y - 0.12, wall, inner);
-    f.box(m.pave, u0, u1, y - 0.12, y, wall, inner);
+    f.box(paving, u0, u1, y - 0.12, y, wall, inner);
     parapet(u0, u1, inner, outer, y);
   }
   parapet(half, half + 1.1, wall, outer, landing);
@@ -14499,7 +14656,7 @@ function barclaysGate(w: Workshop): void {
 
   f.box(m.shish, -hw - 0.9, hw + 0.9, sill - 4.0, sill + 0.08, -0.4, 0.95);
   // The terraced Tyropoeon Street passes well below the sill.
-  stairAlongWall(f, m, westernGateStair('barclay', terrainHeightAt));
+  stairAlongWall(f, w, westernGateStair('barclay', terrainHeightAt));
   // Flanking Herodian drafted ashlar jamb piers (proud of retaining wall face)
   for (const s of signs) {
     const j0 = s < 0 ? -hw - 1.25 : hw;
@@ -14586,7 +14743,7 @@ function warrensGate(w: Workshop): void {
 
   // The Great Street passes about 7.5 m below the sill. A stair climbs along the wall from its east sidewalk
   // (d = 0.58..8.15, keeping the carriageway d = 8.75..26.67 open) up to Warren's Gate threshold.
-  stairAlongWall(f, m, westernGateStair('warren', terrainHeightAt));
+  stairAlongWall(f, w, westernGateStair('warren', terrainHeightAt));
 }
 
 /**
@@ -14719,6 +14876,8 @@ function kiponusGate(w: Workshop): void {
     count = Math.max(8, Math.min(20, count));
     const deckEnd = start + pitch * count;
     f.box(m.pave, -half, half, -0.5, 0, -6.2, deckEnd + 14);
+    // The whole bridge throws its shadow on the street and the valley, and not its parapets alone.
+    w.cast([block(half * 2, 1, deckEnd - front, 0, -0.5, mid(front, deckEnd))], [frame], false, true);
     const westRampD0 = deckEnd - 2;
     for (const s of signs) {
       f.box(m.limestone, s * (half - 0.6) - 0.6, s * (half - 0.6) + 0.6, 0, 2.2, front, westRampD0);
@@ -17514,6 +17673,7 @@ function buildSheni(store: Store): BuiltEra {
     w.m = chamberMats;
     try {
       beisHaTevilah(w, -20, wallTop + 0.9, HALF + T / 2);
+      tevilahStairs(w);
     } finally {
       w.m = prev;
     }
@@ -18162,6 +18322,16 @@ function buildSheni(store: Store): BuiltEra {
   w.fill('Devir', [-121, U + 13.5], 5.5, 10.5);
   w.fx(sheniSunbeams(U, lowerTop), [0, 0, 0]);
   w.fx(royalStoaSunbeams(), [0, 0, 0]);
+  // The gate of Nikanor, the three south gates of the Azarah, and the space between the tall columns of the Royal Stoa.
+  const { southMid: [stoaX, stoaZ], southYaw } = HERODIAN_WALLS_AMOS, stoaIn = 6.2 + ROYAL_STOA.rows[1] + 0.9;
+  w.fx(rakingShafts([
+    { at: [(L.azarah.x1 + nz.x0) / 2, lv.yisrael + 10, 0], along: [0, 1], half: 4.7, high: 9.6, rays: GATE_RAYS },
+    ...[-80, -50, -20].map((x): SunOpening => ({ at: [x, court + 10, HALF + 0.5], along: [1, 0], half: 4.5, high: 9.4, rays: GATE_RAYS })),
+    ...range(13).map((i): SunOpening => {
+      const u = -195 + i * 32.5, [c, s] = [Math.cos(southYaw), Math.sin(southYaw)];
+      return { at: [stoaX - s * stoaIn - c * u, 31, stoaZ - c * stoaIn + s * u], along: [c, -s], half: 3.4, high: 5, rays: WINDOW_RAYS };
+    }),
+  ]), [0, 0, 0]);
   w.kohenGadolAt('bayis_sheni');
   // On the top step of the stone, 0.9 above the floor (Tamid 3:9, Beis HaBechirah 3:11).
   w.person('lights', [-99, floor + 0.9, sheniMenorahZ], WEST);

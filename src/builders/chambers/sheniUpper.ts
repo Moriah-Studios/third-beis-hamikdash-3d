@@ -5,7 +5,7 @@
  * The drawing helpers come from `templeEras.ts`, which imports this file. So use them only within functions, never while the module loads.
  */
 import * as THREE from 'three';
-import { AMAH_TRAKSIN } from '../../cinematic/flythrough';
+import { AMAH_TRAKSIN, TEVILAH_TREAD, TEVILAH_WAY, tevilahFlightEnd, tevilahFlightTop } from '../../cinematic/flythrough';
 import { ERA_LAYOUT } from '../../data/eras';
 import {
   Face, NORTH, SOUTH, WEST, Workshop, archRing, archedOutline, ceilingAssembly, chamber, fine, foldedDrape, grown, mid, pierced,
@@ -66,6 +66,52 @@ function chamberArcade(w: Workshop, stone: THREE.Material, x0: number, x1: numbe
   const blocks = Math.round(half / 0.36);
   for (let i = 0; i < blocks; i++) f.box(m.shish, -half + 0.1 + (i * (2 * half - 0.38)) / (blocks - 1), -half + 0.28 + (i * (2 * half - 0.38)) / (blocks - 1), high + 0.17, high + 0.35, 0.1, 0.22);
   f.box(m.shish, -half - 0.3, half + 0.3, high + 0.35, high + 0.6, -1.1, 0.3);
+}
+
+/**
+ * The stone stair from the Azarah up to the door of Beis HaTevilah (`TEVILAH_WAY`). Each flight is one body with its steps cut into it, and a Ma'akeh of
+ * ten tefachim rakes along each open side. All of it is dressed limestone, and the copings are of marble.
+ */
+export function tevilahStairs(w: Workshop): void {
+  const { kit: k, m } = w;
+  const { flights, decks, guards, posts, rail, cope, jut } = TEVILAH_WAY, tread = TEVILAH_TREAD;
+  for (const flight of flights) {
+    const { axis, dir, from, risers, lane, guard, foot, inner } = flight;
+    // `u` runs along the axis, and the depth across it: to the south for a flight along the wall, and to the west for the one beside the chamber.
+    const f = axis === 'x' ? new Face(k, [0, 0, 0], SOUTH) : new Face(k, [0, 0, 0], WEST);
+    const across = ([a, b]: readonly [number, number]): [number, number] => (axis === 'x' ? [a, b] : [-b, -a]);
+    const end = tevilahFlightEnd(flight);
+    const steps: [number, number][] = [[from, foot]];
+    for (let i = 0; i < risers - 1; i++) {
+      const top = tevilahFlightTop(flight, from + dir * tread * (i + 0.5));
+      steps.push([from + dir * tread * i, top], [from + dir * tread * (i + 1), top]);
+    }
+    f.cut(m.limestone, polygon([...steps, [end, foot]]), ...across(lane));
+    const rake = (at: number, up: number): [number, number] => [at, tevilahFlightTop(flight, at, true) + up];
+    for (const [side, to] of [[guard, end], ...(inner ? [[inner.across, inner.to] as const] : [])] as const) {
+      const [near, far] = across(side);
+      f.cut(m.limestone, polygon([[from, foot], rake(from, rail), rake(to, rail), [to, foot]]), near, far);
+      f.cut(m.shish, polygon([rake(from, rail), rake(from, rail + cope), rake(to, rail + cope), rake(to, rail)]), near - jut, far + jut);
+    }
+  }
+  posts.forEach(({ x, y, z }, i) => k.slab(i % 2 ? m.shish : m.limestone, ...x, ...y, ...z));
+  for (const { x, y, z } of decks) k.slab(m.limestone, ...x, ...y, ...z);
+  const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+  for (const guard of guards) {
+    const { x, y: [low, high], z } = guard;
+    k.slab(m.limestone, ...x, low, high, ...z);
+    // The coping juts out all round. Where the end of a Ma'akeh meets the side of another it stops at the coping of that one, and where it goes on
+    // from a flight, at the end of the flight, so that no two lie in one another.
+    const [long, across] = x[1] - x[0] > z[1] - z[0] ? ['x', 'z'] as const : ['z', 'x'] as const;
+    const ends = ([0, 1] as const).map((end) => {
+      const at = guard[long][end], out = end ? jut : -jut;
+      if (flights.some((flight) => flight.axis === long && same(tevilahFlightEnd(flight), at) && same(flight.guard[0], guard[across][0]))) return at;
+      return guards.some((o) => same(o.y[0], low) && same(o[long][1 - end]!, at) && o[across][0] < guard[across][1] && o[across][1] > guard[across][0]) ? at - out : at + out;
+    }) as [number, number];
+    const sides: [number, number] = [guard[across][0] - jut, guard[across][1] + jut];
+    const [cx, cz] = long === 'x' ? [ends, sides] : [sides, ends];
+    k.slab(m.shish, ...cx, high, high + cope, ...cz);
+  }
 }
 
 /** The house of immersion on the roof of the Water Gate, where the Kohen Gadol bathes first on Yom Kippur. Middos 1:4, Yoma 3:3. */

@@ -10,34 +10,12 @@ const output = `
   #include <colorspace_fragment>
 `;
 
-/** One draw for both banks plus Ulam & Heichal portal shafts. The mesh origin stays in the hall so addHeichalBeams detects it. */
-export function createSunbeamShafts() {
-  const { x, y, z } = HEICHAL.interior;
-  const center = (x[0] + x[1]) / 2;
-  const mat = new THREE.Matrix4();
-  const cone = (rx: number, sx: number, tx: number, h: number, ty: number, sz: number, rz: number, tz: number) =>
-    new THREE.CylinderGeometry(1, 2, h, 24, 1, true)
-      .applyMatrix4(mat.set(rx, sx, 0, tx - center, 0, 1, 0, ty, 0, sz, rz, tz, 0, 0, 0, 1))
-      .scale(AMAH, AMAH, AMAH);
-  // Horizontal elliptical sections shear toward the aisle. Even the widest
-  // section stays within the end bays and well east of the partition.
-  const shafts = HEICHAL.windows.map((w) => {
-    const side = Math.sign(w.z[0] + w.z[1]);
-    const top = (w.y[0] + w.y[1]) / 2;
-    const h = top - y[0] - 1;
-    return cone(1.35, 0, (w.x[0] + w.x[1]) / 2, h, top - h / 2, side * 13 / h, 1.8, side * (z[1] - 8.35));
-  });
-  // Warm golden shafts slanting through the Heichal doorway & high Ulam portal (same merged draw & TSL material).
-  shafts.push(
-    cone(1.55, 16.5 / 16.7, -76.75, 16.7, y[0] + 9.15, -0.6 / 16.7, 1.95, 0.3),
-    ...([-1, 1] as const).map((s) => cone(1.1, 10.5 / 33.5, -58.25, 33.5, y[0] + 18.75, s * 0.4 / 33.5, 1.5, s * 2.6)),
-  );
-  const geometry = mergeGeometries(shafts)!;
-  for (const shaft of shafts) shaft.dispose();
+/** Light in dusty air, without textures or depth reads, so that it costs little on phones. `uv.y` is 1 at the opening and 0 where the shaft ends. */
+export function sunbeamMaterial(side: THREE.Side = THREE.DoubleSide) {
   const material = new THREE.ShaderMaterial({
     name: 'avodah-sunbeams',
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-    side: THREE.DoubleSide, forceSinglePass: true,
+    side, forceSinglePass: true,
     // Warm golden dust, softly visible at midday without washing out the gilded walls.
     uniforms: {
       uStrength: { value: 0.12 }, uDay: { value: 1 }, uSoftness: { value: 2.2 }, uTime: { value: 0 },
@@ -74,6 +52,34 @@ export function createSunbeamShafts() {
     uTime: material.uniforms.uTime, uStrength: material.uniforms.uStrength, uColor: material.uniforms.uColor,
     uDay: material.uniforms.uDay, uSoftness: material.uniforms.uSoftness,
   };
+  return material;
+}
+
+/** One draw for both banks plus Ulam & Heichal portal shafts. The mesh origin stays in the hall so addHeichalBeams detects it. */
+export function createSunbeamShafts() {
+  const { x, y, z } = HEICHAL.interior;
+  const center = (x[0] + x[1]) / 2;
+  const mat = new THREE.Matrix4();
+  const cone = (rx: number, sx: number, tx: number, h: number, ty: number, sz: number, rz: number, tz: number) =>
+    new THREE.CylinderGeometry(1, 2, h, 24, 1, true)
+      .applyMatrix4(mat.set(rx, sx, 0, tx - center, 0, 1, 0, ty, 0, sz, rz, tz, 0, 0, 0, 1))
+      .scale(AMAH, AMAH, AMAH);
+  // Horizontal elliptical sections shear toward the aisle. Even the widest
+  // section stays within the end bays and well east of the partition.
+  const shafts = HEICHAL.windows.map((w) => {
+    const side = Math.sign(w.z[0] + w.z[1]);
+    const top = (w.y[0] + w.y[1]) / 2;
+    const h = top - y[0] - 1;
+    return cone(1.35, 0, (w.x[0] + w.x[1]) / 2, h, top - h / 2, side * 13 / h, 1.8, side * (z[1] - 8.35));
+  });
+  // Warm golden shafts slanting through the Heichal doorway & high Ulam portal (same merged draw & TSL material).
+  shafts.push(
+    cone(1.55, 16.5 / 16.7, -76.75, 16.7, y[0] + 9.15, -0.6 / 16.7, 1.95, 0.3),
+    ...([-1, 1] as const).map((s) => cone(1.1, 10.5 / 33.5, -58.25, 33.5, y[0] + 18.75, s * 0.4 / 33.5, 1.5, s * 2.6)),
+  );
+  const geometry = mergeGeometries(shafts)!;
+  for (const shaft of shafts) shaft.dispose();
+  const material = sunbeamMaterial();
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'sunbeams';
   mesh.position.x = center * AMAH;

@@ -1912,8 +1912,8 @@ const KETORES_TIP: Track = [0, 0, 6.2, 0, 7.4, 1, 9, 1, 9.8, 0, 17, 0];
 const KETORES_BOW: Track = [0, 0, 6, 0, 7.2, 0.2, 9.4, 0.2, 10.5, 0.1, 12.4, 0.55, 14.4, 0.55, 16.2, 0, 17, 0];
 const DASH_STEP: Track = [0, 0, 1.2, 0, 2.2, 1, 4, 1, 5.4, 0, 7, 0];
 const DASH_SWING: Track = [0, 0, 1.6, 0, 2.4, -0.7, 2.95, 1, 3.5, 1, 4.6, 0, 7, 0];
-const BLESSING_BOW: Track = [0, 0, 15, 0, 16.6, 0.5, 18, 0.5, 19.6, 0, 20, 0];
-const BLESSING_HANDS: Track = [0, 1, 14.4, 1, 16, 0, 18.2, 0, 20, 1];
+/** The hands stay up through the whole blessing, so the head alone bows a little between one verse and the next. */
+const BLESSING_BOW: Track = [0, 0, 15, 0, 16.6, 0.06, 18, 0.06, 19.6, 0, 20, 0];
 const POUR_LIFT: Track = [0, 0, 1, 0, 3, 1, 9, 1, 11, 0, 12, 0];
 const POUR_TIP: Track = [0, 0, 3, 0, 4, 1, 8, 1, 9, 0, 12, 0];
 const BLOW_LIFT: Track = [0, 0, 0.8, 0, 2, 1, 11, 1, 12.4, 0, 14, 0];
@@ -2290,28 +2290,33 @@ const ACTS: Readonly<Record<LivingAction, Act>> = {
     },
   },
 
+  // In the Mikdash the Kohanim lift their hands above their heads, and the Kohen Gadol not above the Tzitz (Tamid 7:2, Sotah 38a).
   birchas_kohanim: {
     hands: ['blessing', 'blessing'], wide: 1.0, tall: 2.6,
     play: (man, t) => {
       const p = pose;
+      const { role } = man.spec;
+      const belowTzitz = role === 'kohen_gadol' || role === 'kohen_gadol_lavan';
       const bow = play(BLESSING_BOW, t);
-      const up = play(BLESSING_HANDS, t);
       // All turn to the right, to the middle and to the left as one.
-      const sway = Math.sin(t * 0.9) * (1 - bow * 2);
+      const sway = Math.sin(t * 0.9) * (1 - bow * 4);
       p.side = 0.05 * sway;
-      p.tilt = -0.075 * sway;
-      p.twist = 0.14 * sway;
+      p.tilt = -0.045 * sway;
+      p.twist = 0.12 * sway;
       p.bow = 0.02 + bow;
       p.yaw = 0.05 * sway;
-      p.pitch = 0.16 + 0.25 * bow;
-      p.roll = -0.05 * sway;
+      p.pitch = 0.16 + 2 * bow;
+      p.roll = -0.03 * sway;
       settle();
-      const own = 0.012 * Math.sin(t * 1.9 + man.seed);
+      const own = 0.01 * Math.sin(t * 1.9 + man.seed);
       for (let side = 0; side < 2; side++) {
         const s = SIDES[side]!;
-        chest(s * lerp(0.2, 0.155, up), lerp(1.3, 1.79 + own, up), lerp(0.3, 0.19, up), va);
-        aim(side, va, s * 0.06, lerp(0.15, 1, up), lerp(0.98, 0.12, up), -s * 0.97, 0.1, 0.1);
-        p.hands[side]!.pole.set(s, -0.2, 0.15);
+        if (belowTzitz) chest(s * 0.175, 1.415 + own, 0.37, va);
+        else chest(s * 0.15, 1.865 + own, 0.25, va);
+        // The fingers point up, and the palms look at the people.
+        aim(side, va, s * 0.05, 1, belowTzitz ? 0.2 : 0.1, -s * 0.97, 0.08, 0.12);
+        // The elbows are bent before the shoulders and a little apart, never out to the sides.
+        p.hands[side]!.pole.set(s * 0.5, -0.7, belowTzitz ? 0.05 : 0.5);
       }
     },
   },
