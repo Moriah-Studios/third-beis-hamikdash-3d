@@ -472,6 +472,8 @@ export interface Solid {
   overhead?: boolean;
   /** Treads and landings as the builders lay them. The feet rest on the stone under the middle of the walker, not on the next riser. */
   tread?: boolean;
+  /** Higher than people are put down in that era (`HIGHEST`). Only an eye that is up there already lands on it. */
+  aloft?: boolean;
 }
 
 /** Eyes of a man of medium height above his feet: 1.65 m. */
@@ -1683,6 +1685,8 @@ function rishonSouthWayGround(way: RishonSouthWay): Solid[] {
 
 /** One length of a retaining terrace on the hill, in world metres: its foot in the rock and its level top. The wall is on its south side. */
 export interface HillTerrace { readonly x: Span; readonly z: Span; readonly y: Span }
+/** The foundations of the four royal storehouses of `ir-david-rishon-ophel` in builders/jerusalemCity.ts, in world metres: west, east, north and south side. */
+export const RISHON_STOREHOUSES = [[-46, -13, 254, 277], [-46, -13, 285, 308], [12, 50, 275, 290], [12, 50, 294, 309]] as const;
 let ophelTerraces: HillTerrace[] | undefined;
 /**
  * The terraces on both sides of the stairs from the Ophel gate of Bayis Rishon to the bridge over the moat. From the storehouses down to the moat the
@@ -1690,12 +1694,11 @@ let ophelTerraces: HillTerrace[] | undefined;
  * this place, so these are a reconstruction. They belong to the hill, like the road and the houses, and do not take the size of the amah.
  *
  * The hill is divided between the road and the city wall on each side. Each terrace lies over the highest ground under it, on both grids of the hill,
- * and its foot is below the lowest. `houses` repeats the four royal storehouses of `ir-david-rishon-ophel` in builders/jerusalemCity.ts.
+ * and its foot is below the lowest. Beside a storehouse they end at its foundation.
  */
 export function rishonOphelTerraces(): readonly HillTerrace[] {
   if (ophelTerraces) return ophelTerraces;
   const ground = (x: number, z: number): number => gradedTerrainHeightAt(x, z, false);
-  const houses = [[-46, -13, 285, 308], [12, 50, 275, 290], [12, 50, 294, 309]] as const;
   const [from, , to] = PROMENADE_PATH, aside = ophelWay().north[0]!.half + 1.03;
   const road = (z: number): number => from![0] + (to![0] - from![0]) * (z - from![1]) / (to![1] - from![1]);
   // The inner face of the city wall in the west, and in the east the line where the hill turns to the Kidron.
@@ -1710,10 +1713,9 @@ export function rishonOphelTerraces(): readonly HillTerrace[] {
     for (let j = 0; j < walls; j++) {
       const z: Span = [north + (south - north) * j / walls, north + (south - north) * (j + 1) / walls];
       const free: Span[] = side < 0 ? [[Math.min(west(z[0]), west(z[1])), Math.min(road(z[0]), road(z[1])) - aside]] : [[Math.max(road(z[0]), road(z[1])) + aside, east]];
-      for (const [h0, h1, h2, h3] of houses) if (z[0] < h3 - 0.01 && z[1] > h2 + 0.01) {
+      for (const [h0, h1, h2, h3] of RISHON_STOREHOUSES) if (z[0] < h3 - 0.01 && z[1] > h2 + 0.01) {
         const k = free.findIndex(([a, b]) => a < h0 && b > h1);
-        // The terraces go a little way into the walls of the house.
-        if (k >= 0) free.splice(k, 1, [free[k]![0], h0 + 0.1], [h1 - 0.1, free[k]![1]]);
+        if (k >= 0) free.splice(k, 1, [free[k]![0], h0], [h1, free[k]![1]]);
       }
       const rows = [0, 0.25, 0.5, 0.75, 1].map((t) => z[0] + (z[1] - z[0]) * t);
       for (const [a, b] of free) {
@@ -2341,6 +2343,8 @@ function tadiGateSolids(): Solid[] {
 export interface TevilahFlight { axis: 'x' | 'z'; dir: 1 | -1; from: number; low: number; high: number; risers: number; lane: Span; guard: Span; foot: number; inner?: { across: Span; to: number } }
 /** A level box: a landing that one stands on, or a Ma'akeh. */
 export interface TevilahBox { x: Span; z: Span; y: Span }
+/** Half an amah on for each step. Middos 2:3. */
+export const TEVILAH_TREAD = 0.5;
 
 /**
  * The stair from the Azarah up to the arched door of Beis HaTevilah, in amos. On Yom Kippur the Kohen Gadol goes up there for his first
@@ -2352,8 +2356,8 @@ export interface TevilahBox { x: Span; z: Span; y: Span }
 export const TEVILAH_WAY = (() => {
   const { levels: { kohanim }, azarah: { halfWidth: wall } } = ERA_LAYOUT.bayis_sheni;
   const [court, roof, door] = [kohanim + 0.04, kohanim + 12.8, kohanim + 30.9];
-  /** Ten tefachim, the height of a Ma'akeh. Devarim 22:8, Bava Basra 61a. */
-  const rail = 10 / 6, tread = 0.5;
+  /** Ten tefachim, the height of a Ma'akeh (Devarim 22:8, Bava Basra 61a), and over it the coping, which juts out on both sides. */
+  const [rail, cope, jut] = [10 / 6, 0.22, 0.07];
   const half = roof + (door - roof) / 2;
   const flights: readonly TevilahFlight[] = [
     { axis: 'z', dir: 1, from: wall - 16.75, low: court, high: roof, risers: 26, lane: [-43.95, -41.96], guard: [-44.3, -43.95], foot: court - 0.3, inner: { across: [-41.96, -41.61], to: wall - 11.9 } },
@@ -2371,7 +2375,7 @@ export const TEVILAH_WAY = (() => {
   /** Every open edge has its Ma'akeh: round the first landing, round the roof, where the way turns, and before the door. */
   const guards: readonly TevilahBox[] = [
     { x: [-44.3, -43.95], z: [wall - 4.25, wall - 2.3], y: [roof, roof + rail] },
-    { x: [-43.95, -42.1], z: [wall - 2.65, wall - 2.3], y: [roof, roof + rail] },
+    { x: [-43.95, -42], z: [wall - 2.65, wall - 2.3], y: [roof, roof + rail] },
     { x: [-42, -41.6], z: [wall - 11.6, wall - 4.25], y: [roof, roof + rail] },
     { x: [-42, -41.6], z: [wall - 2.65, wall], y: [roof, roof + rail] },
     { x: [-42, -26], z: [wall - 12, wall - 11.6], y: [roof, roof + rail] },
@@ -2382,39 +2386,51 @@ export const TEVILAH_WAY = (() => {
     { x: [-28.8, -28.4], z: [wall - 0.28, wall + 2.88], y: [door, door + rail] },
     { x: [-28.4, -25.42], z: [wall + 2.53, wall + 2.88], y: [door, door + rail] },
   ];
-  return { court, roof, door, rail, tread, flights, decks, guards } as const;
+  /** At the foot of each Ma'akeh of a flight a post, and its cap. Those of the first flight are on the stair itself, for the water of the Azarah runs before it. */
+  const posts = flights.flatMap((flight) => [flight.guard, ...(flight.inner ? [flight.inner.across] : [])].flatMap(([a, b]): TevilahBox[] => {
+    const { axis, dir, from, low, foot } = flight, first = axis === 'z', at = from + dir * (first ? 0.28 : -0.3);
+    const head = first ? tevilahFlightTop(flight, from + dir * 0.6, true) + rail + cope + 0.06 : low + rail + 0.62;
+    const box = (half: number, deep: number, y: Span): TevilahBox => {
+      const along: Span = [at - half, at + half], across: Span = [(a + b) / 2 - deep, (a + b) / 2 + deep];
+      return first ? { x: across, z: along, y } : { x: along, z: across, y };
+    };
+    return [box(0.3, 0.27, [foot, head]), box(0.38, 0.35, [head, head + cope])];
+  }));
+  return { court, roof, door, rail, cope, jut, flights, decks, guards, posts } as const;
 })();
 /** The height of a flight at a place on its axis: that of its tread, or with `raking` of the line over the edges of the treads. */
-export const tevilahFlightTop = ({ dir, from, low, high, risers }: TevilahFlight, at: number, raking = false): number => {
-  const along = (at - from) * dir / TEVILAH_WAY.tread;
+export function tevilahFlightTop({ dir, from, low, high, risers }: TevilahFlight, at: number, raking = false): number {
+  const along = (at - from) * dir / TEVILAH_TREAD;
   return low + (high - low) * THREE.MathUtils.clamp((raking ? along : Math.floor(along + 1e-6)) + 1, 1, risers) / risers;
-};
+}
 /** Where the last tread of a flight ends, and its landing begins. */
-export const tevilahFlightEnd = ({ dir, from, risers }: TevilahFlight): number => from + dir * TEVILAH_WAY.tread * (risers - 1);
+export const tevilahFlightEnd = ({ dir, from, risers }: TevilahFlight): number => from + dir * TEVILAH_TREAD * (risers - 1);
 
 /** The same plan for the walker, with the roof of the chamber, the top of the wall and the room behind the door. */
 function tevilahWayGround(): Solid[] {
-  const { flights, decks, guards, rail, roof, door: y } = TEVILAH_WAY;
+  const { flights, decks, guards, posts, rail, cope, jut, roof, door: y } = TEVILAH_WAY;
   const wallAt = ERA_LAYOUT.bayis_sheni.azarah.halfWidth;
   const [x0, x1, z0, z1] = [-25.4, -14.6, wallAt - 3.3, wallAt + 6.3];
-  const floor = (x: Span, z: Span, base: number, top: number): Solid => ({ x, z, base, top: () => top });
+  const floor = (x: Span, z: Span, base: number, top: number): Solid => ({ x, z, base, top: () => top, aloft: true });
   return [
     ...flights.flatMap((flight): Solid[] => {
       const { axis, from, lane, guard, foot, inner } = flight;
-      const at = (across: Span, to: number): { x: Span; z: Span } => {
+      const at = ([a, b]: Span, to: number, jut = 0): { x: Span; z: Span } => {
+        const across: Span = [a - jut, b + jut];
         const along: Span = [Math.min(from, to), Math.max(from, to)];
         return axis === 'x' ? { x: along, z: across } : { x: across, z: along };
       };
       const end = tevilahFlightEnd(flight);
       const top = (raking: boolean, up: number) => (x: number, z: number): number => tevilahFlightTop(flight, axis === 'x' ? x : z, raking) + up;
       return [
-        { ...at(lane, end), base: foot, top: top(false, 0), tread: true },
-        { ...at(guard, end), base: foot, top: top(true, rail), noFloor: true },
-        ...(inner ? [{ ...at(inner.across, inner.to), base: foot, top: top(true, rail), noFloor: true }] : []),
+        { ...at(lane, end), base: foot, top: top(false, 0), tread: true, aloft: true },
+        { ...at(guard, end, jut), base: foot, top: top(true, rail + cope), noFloor: true },
+        ...(inner ? [{ ...at(inner.across, inner.to, jut), base: foot, top: top(true, rail + cope), noFloor: true }] : []),
       ];
     }),
     ...decks.map(({ x, z, y: [base, top] }) => floor(x, z, base, top)),
-    ...guards.map(({ x, z, y: [low, high] }) => body(...x, ...z, low, high)),
+    ...guards.map(({ x, z, y: [low, high] }) => body(x[0] - jut, x[1] + jut, z[0] - jut, z[1] + jut, low, high + cope)),
+    ...posts.map(({ x, z, y }) => body(...x, ...z, ...y)),
     floor([-42.1, -25.9], [wallAt - 12.1, wallAt + 0.1], roof - 0.8, roof),
     floor([-28.8, x0], [wallAt - 0.3, wallAt + 3.3], y - 1, y),
     // The coping juts out over the last steps.
@@ -3622,6 +3638,8 @@ export class WalkGround {
         && x >= -134 && x <= RISHON_VEIL_X + 0.17 && Math.abs(z) < 10) {
       x = RISHON_VEIL_X + 0.17 + this.girthAmos + 0.05;
     }
+    // Over the bath of Beis HaTevilah, or a Ma'akeh of its stair, he goes to the floor beside it and not to the court far below.
+    let upThere = false;
     for (let ring = 0; ring <= 60; ring++) {
       const points = ring ? Math.min(48, ring * 8) : 1;
       for (let i = 0; i < points; i++) {
@@ -3630,9 +3648,11 @@ export class WalkGround {
         const pz = ring ? z + ring * Math.sin(angle) : z;
         let bestNear = -Infinity;
         let bestAny = -Infinity;
-        const consider = (top: number): void => {
-          if (!Number.isFinite(top) || top > maxTop) return;
-          if (hasEye && top < eye && top > eye - 8) {
+        const consider = (top: number, aloft = false): void => {
+          const near = hasEye && top < eye && top > eye - 8;
+          if (!Number.isFinite(top) || (top > maxTop && !(aloft && near))) return;
+          if (near) {
+            if (aloft && !ring) upThere = true;
             if (top > bestNear && !this.blocked(px, pz, top, ring > 0)) bestNear = top;
           }
           if (top > bestAny && !this.blocked(px, pz, top, ring > 0)) bestAny = top;
@@ -3646,9 +3666,9 @@ export class WalkGround {
           const top = solid.top(px, pz);
           // Nobody is put on a gallery above the court, unless the eye is already up there.
           if (solid.overhead && !(hasEye && top < eye && top > eye - 8)) continue;
-          consider(top);
+          consider(top, solid.aloft);
         }
-        const feet = bestNear > -Infinity ? bestNear : bestAny;
+        const feet = bestNear > -Infinity || upThere ? bestNear : bestAny;
         // Where a street prop has the very place, he stands beside it, and not one ring away behind the kerb.
         const spot = feet > -Infinity ? this.besideStreetSolid([px, feet, pz]) : null;
         if (spot) return spot;

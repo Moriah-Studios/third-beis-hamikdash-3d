@@ -436,6 +436,8 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
   let lean = options.lean ?? 0;
   let bend = options.bend ?? 0;
   let cycle = chance(1, seed);
+  /** A walk that begins again before the last one has died away takes up another moment of the stride. The arms and the trunk come over to it from this far. */
+  let drift = 0;
   let lastSpeed = 0;
   /** Share of each pose at this moment. */
   let walk = 0;
@@ -443,6 +445,8 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
   let raise = 0;
   let bow = 0;
   let bless = 0;
+  /** How fast each of the last four changes now. */
+  const pulls = [0, 0, 0, 0];
   /** The pace that the trunk and the arms know of. */
   let brisk = 0;
   let wasWalking = false;
@@ -521,6 +525,16 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
     }
     leg.pitch += (pitch * roll * walk - leg.pitch) * (fresh ? 1 : 1 - Math.exp(-dt * 30));
   };
+  /** A walk begins or ends while the foot is in the air: it goes to its new goal from where it is. Late in its step it takes the rest of it more slowly, from the same height. */
+  const turnFoot = (leg: Leg, walking: boolean, sweep: number): void => {
+    if (leg.step < 0) return;
+    leg.step = Math.min(leg.step, 1 - leg.step);
+    const part = (cycle + (leg.side > 0 ? 0 : 0.5)) % 1, done = smoothstep(leg.step, 0, 1);
+    const start = (now: number, to: number): number => (now - to * done) / (1 - done);
+    leg.from = start(leg.ahead, walking ? sweep * 0.5 : 0);
+    leg.fromAside = start(leg.aside, walking ? NARROW : 1);
+    leg.since = (part - leg.step) / (1 - leg.step);
+  };
   /** Where the ankle is above a foot that stands, or is in its step, `ahead` of its place, on ground that may rise. */
   const placeFoot = (leg: Leg): void => {
     const { at } = leg.end;
@@ -555,24 +569,28 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
   const modePalm = (arm: Arm, t: number, seen: THREE.Vector3, looks: THREE.Vector3): void => {
     const { side } = arm;
     const breath = 0.0035 * wave(t * 0.24);
-    if (bless > Math.max(press, raise)) {
-      if (options.belowTzitz) seen.set(side * 0.17 * tall, (1.43 + breath) * tall, 0.4 * tall);
-      else seen.set(side * 0.155 * tall, (1.9 + breath) * tall, 0.25 * tall);
-      looks.set(-side * 0.1, options.belowTzitz ? -0.12 : -0.05, 1);
-    } else if (raise > press) {
-      seen.set(side * 0.125 * tall, (1.2 + breath) * tall, 0.36 * tall);
-      looks.set(-side * 0.72, 0.62, 0.05);
-    } else {
-      seen.set(side * 0.085 * tall, 1.02 * tall, 0.5 * tall);
-      looks.set(-side * 0.12, -1, -0.1);
-    }
+    seen.set(0, 0, 0);
+    looks.set(0, 0, 0);
+    // From one task to the next the hands go straight over, with no moment at which the one goal takes the place of the other. With no task
+    // left it is that of the hands that press.
+    const share = (of: number, x: number, y: number, z: number, lookX: number, lookY: number, lookZ: number): void => {
+      seen.addScaledVector(v0.set(side * x, y, z), of * tall);
+      looks.addScaledVector(v0.set(side * lookX, lookY, lookZ).normalize(), of);
+    };
+    const [onHead, before, over] = [press + 1e-6, raise, bless], all = onHead + before + over;
+    share(onHead / all, 0.085, 1.02, 0.5, -0.12, -1, -0.1);
+    share(before / all, 0.125, 1.2 + breath, 0.36, -0.72, 0.62, 0.05);
+    if (options.belowTzitz) share(over / all, 0.17, 1.43 + breath, 0.4, -0.1, -0.12, 1);
+    else share(over / all, 0.155, 1.9 + breath, 0.25, -0.1, -0.05, 1);
     looks.normalize();
   };
 
   const poseArm = (arm: Arm, t: number, dt: number, turnY: number): void => {
     const { side, clavicle, upper, lower, end } = arm;
-    const wanted = arm.isAsked ? 1 : Math.max(press, raise, bless);
+    const wanted = arm.isAsked ? 1 : Math.min(1, press + raise + bless);
     const blesses = arm.isAsked ? 0 : bless;
+    // How far the fingers point forward.
+    const forward = arm.isAsked ? 0.65 : lerp(0.2, 0.65, press > 0 ? press / (press + raise) : 0);
     // A hand that the scene leads is where the scene wants it, at once.
     arm.hold = arm.isAsked ? 1 : fresh ? wanted : wanted > arm.hold ? wanted : arm.hold + (wanted - arm.hold) * (1 - Math.exp(-dt * 6));
     if (arm.hold < 1e-3) arm.hold = 0;
@@ -584,7 +602,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
     upper.now.copy(upper.at).sub(clavicle.at).applyQuaternion(clavicle.turn).add(clavicle.now);
 
     // Hanging: from the shoulder down, whatever the back does. In a stride the arm goes with the leg of the other side.
-    const beat = cycle + (side > 0 ? 0.21 : 0.71);
+    const beat = cycle + drift + (side > 0 ? 0.21 : 0.71);
     const wide = walk * clamp(0.7 + 0.35 * brisk, 0.7, 1.1);
     const swing = wide * 0.3 * wave(beat);
     const idle = 0.012 * wave(t * 0.13 + side * 0.2);
@@ -631,7 +649,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
     fingers.copy(place).sub(upper.now).normalize();
     for (let round = 0; round < 2; round++) {
       if (blesses > 0) fingers.lerp(Y, 0.7 * blesses);
-      if (arm.askedPalm === 'down' || !arm.isAsked) fingers.lerp(Z, (press > raise || arm.isAsked ? 0.65 : 0.2) * (1 - blesses));
+      if (arm.askedPalm === 'down' || !arm.isAsked) fingers.lerp(Z, forward * (1 - blesses));
       // Out of the palm on one side and along the fingers on the other: what is left for the thumb is the third axis.
       fingers.addScaledVector(palmWay, -fingers.dot(palmWay)).normalize();
       v0.copy(palmWay).negate();
@@ -659,10 +677,18 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
     if (bent > MOST_WRIST) endTurn.slerp(lowerTurn, 1 - MOST_WRIST / bent);
 
     if (arm.hold < 1) {
-      const k = smoothstep(arm.hold, 0, 1);
-      upperTurn.slerpQuaternions(hangUpper, upperTurn, k);
-      lowerTurn.slerpQuaternions(hangLower, lowerTurn, k);
-      endTurn.slerpQuaternions(hangEnd, endTurn, k);
+      const k = arm.hold;
+      // Each joint is mixed against the bone that carries it. In the world the hand of a hanging arm is just opposite to one that blesses, and the
+      // shorter way from the one to the other changes from frame to frame.
+      endTurn.premultiply(q1.copy(lowerTurn).invert());
+      lowerTurn.premultiply(q1.copy(upperTurn).invert());
+      upperTurn.premultiply(q1.copy(chest!.turn).invert());
+      hangEnd.premultiply(q1.copy(hangLower).invert());
+      hangLower.premultiply(q1.copy(hangUpper).invert());
+      hangUpper.premultiply(q1.copy(chest!.turn).invert());
+      upperTurn.slerp(hangUpper, 1 - k).premultiply(chest!.turn);
+      lowerTurn.slerp(hangLower, 1 - k).premultiply(upperTurn);
+      endTurn.slerp(hangEnd, 1 - k).premultiply(lowerTurn);
     }
     q2.copy(endTurn);
     seat(upper, clavicle, upperTurn);
@@ -674,6 +700,16 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
   const settle = (now: number, target: number, dt: number, rate: number): number => {
     const next = fresh ? target : now + (target - now) * (1 - Math.exp(-dt * rate));
     return Math.abs(next - target) < 1e-3 ? target : next;
+  };
+
+  /** Brings a share of the pose to its goal, from rest to rest, also when the goal changes on the way. */
+  const glide = (which: number, now: number, target: number, dt: number, quick: number): number => {
+    if (fresh) { pulls[which] = 0; return target; }
+    const off = now - target, pull = pulls[which]! + quick * off, left = Math.exp(-quick * dt);
+    const next = target + (off + pull * dt) * left, speed = (pulls[which]! - quick * pull * dt) * left;
+    const there = Math.abs(next - target) < 1e-3 && Math.abs(speed) < 0.02;
+    pulls[which] = there ? 0 : speed;
+    return there ? target : clamp(next, 0, 1);
   };
 
   const trunk = new THREE.Quaternion();
@@ -696,11 +732,12 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
       const t = elapsed + phase;
       const walking = mode === 'walk' || (mode === 'auto' && speedMps > WALK_FROM_MPS);
       if (walking) lastSpeed = Math.max(speedMps, mode === 'walk' && speedMps <= WALK_FROM_MPS ? 0.7 : 0);
+      const lasts = !fresh && walk > 0;
       walk = settle(walk, walking ? 1 : 0, step, walking ? 7 : 6);
-      press = settle(press, mode === 'semichah' ? 1 : 0, step, 4);
-      raise = settle(raise, mode === 'avodah_hold' ? 1 : 0, step, 4);
-      bow = settle(bow, mode === 'prayer_bow' ? 1 : 0, step, 2.6);
-      bless = settle(bless, mode === 'blessing' ? 1 : 0, step, 4);
+      press = glide(0, press, mode === 'semichah' ? 1 : 0, step, 5);
+      raise = glide(1, raise, mode === 'avodah_hold' ? 1 : 0, step, 5);
+      bow = glide(2, bow, mode === 'prayer_bow' ? 1 : 0, step, 4);
+      bless = glide(3, bless, mode === 'blessing' ? 1 : 0, step, 5);
       if (walking) brisk = walk > 0.01 && !fresh ? brisk + (lastSpeed - brisk) * (1 - Math.exp(-step * 4)) : lastSpeed;
 
       // A quicker walk has longer and more steps.
@@ -712,10 +749,17 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
       // feet side by side that is the middle of the stride.
       if (walking && !wasWalking && step > 0 && sweep > 0) {
         const first = legs[0]!.step >= 0 ? 1 : legs[1]!.step >= 0 ? 0 : chance(2, seed) < 0.5 ? 1 : 0;
-        const stands = legs[first]!;
-        cycle = (clamp(DUTY * (0.5 - stands.ahead / sweep) - FIRST_STEP, DUTY - 0.48, 0.48) + (stands.side > 0 ? 0 : 0.5)) % 1;
+        const stands = legs[first]!, inAir = legs[1 - first]!.step >= 0;
+        const old = cycle + drift;
+        // A foot that is in the air already has time to come down.
+        cycle = (clamp(DUTY * (0.5 - stands.ahead / sweep) - FIRST_STEP, DUTY - 0.48, inAir ? 0.25 : 0.48) + (stands.side > 0 ? 0 : 0.5)) % 1;
+        drift = lasts ? old - cycle - Math.round(old - cycle) : 0;
       }
-      if (step > 0) wasWalking = walking;
+      drift *= Math.exp(-step * 5);
+      if (step > 0 && walking !== wasWalking) {
+        for (const leg of legs) turnFoot(leg, walking, sweep);
+        wasWalking = walking;
+      }
       // On a slow computer a frame is long, and a foot would stay on the ground far behind the body. So a long frame goes in several steps.
       const rounds = Math.max(1, Math.ceil(step / LONGEST_STEP));
       const part = step / rounds;
@@ -733,11 +777,11 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
       // ---- The trunk: over the foot that carries the weight, and forward with the work.
       const still = 1 - walk;
       const breath = wave(t * 0.24);
-      const shiftX = still * 0.011 * (1 - 0.6 * Math.max(press, raise, bow, bless)) * Math.sin(1.4 * wave(t * 0.043 + 0.2)) + walk * 0.017 * wave(cycle - 0.07);
+      const shiftX = still * 0.011 * (1 - 0.6 * Math.max(press, raise, bow, bless)) * Math.sin(1.4 * wave(t * 0.043 + 0.2)) + walk * 0.017 * wave(cycle + drift - 0.07);
       const pitch = lean + press * 0.05 + bow * 0.03;
       const hips = bend * 0.5 + bow * 0.26 + press * 0.07;
       const back = bend * 0.5 + bow * 0.2 + press * 0.08 + raise * 0.02 + walk * Math.min(0.055, LEAN + LEAN_PER_MPS * brisk);
-      const yaw = walk * 0.055 * wave(cycle + 0.25);
+      const yaw = walk * 0.055 * wave(cycle + drift + 0.25);
       trunk.setFromAxisAngle(X, pitch);
       pelvis.now.copy(pelvis.at).applyQuaternion(trunk);
       // Who bows sits back a little, so that he does not fall.
@@ -804,7 +848,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
       fresh = false;
     },
     reset() {
-      walk = press = raise = bow = bless = brisk = lastSpeed = 0;
+      walk = press = raise = bow = bless = brisk = lastSpeed = drift = 0;
       fresh = true;
       wasWalking = false;
       for (const leg of legs) { leg.ahead = leg.pitch = leg.from = leg.since = 0; leg.aside = 1; leg.step = -1; }

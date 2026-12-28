@@ -5,7 +5,7 @@
  * The drawing helpers come from `templeEras.ts`, which imports this file. So use them only within functions, never while the module loads.
  */
 import * as THREE from 'three';
-import { AMAH_TRAKSIN, TEVILAH_WAY, tevilahFlightEnd, tevilahFlightTop } from '../../cinematic/flythrough';
+import { AMAH_TRAKSIN, TEVILAH_TREAD, TEVILAH_WAY, tevilahFlightEnd, tevilahFlightTop } from '../../cinematic/flythrough';
 import { ERA_LAYOUT } from '../../data/eras';
 import {
   Face, NORTH, SOUTH, WEST, Workshop, archRing, archedOutline, ceilingAssembly, chamber, fine, foldedDrape, grown, mid, pierced,
@@ -74,10 +74,9 @@ function chamberArcade(w: Workshop, stone: THREE.Material, x0: number, x1: numbe
  */
 export function tevilahStairs(w: Workshop): void {
   const { kit: k, m } = w;
-  const { flights, decks, guards, rail, tread } = TEVILAH_WAY;
-  const [cope, jut] = [0.22, 0.07];
+  const { flights, decks, guards, posts, rail, cope, jut } = TEVILAH_WAY, tread = TEVILAH_TREAD;
   for (const flight of flights) {
-    const { axis, dir, from, low, risers, lane, guard, foot, inner } = flight;
+    const { axis, dir, from, risers, lane, guard, foot, inner } = flight;
     // `u` runs along the axis, and the depth across it: to the south for a flight along the wall, and to the west for the one beside the chamber.
     const f = axis === 'x' ? new Face(k, [0, 0, 0], SOUTH) : new Face(k, [0, 0, 0], WEST);
     const across = ([a, b]: readonly [number, number]): [number, number] => (axis === 'x' ? [a, b] : [-b, -a]);
@@ -93,17 +92,25 @@ export function tevilahStairs(w: Workshop): void {
       const [near, far] = across(side);
       f.cut(m.limestone, polygon([[from, foot], rake(from, rail), rake(to, rail), [to, foot]]), near, far);
       f.cut(m.shish, polygon([rake(from, rail), rake(from, rail + cope), rake(to, rail + cope), rake(to, rail)]), near - jut, far + jut);
-      // A post stands at the foot of each Ma'akeh. Those of the first flight are on the stair itself, for the water of the Azarah runs before it.
-      const first = axis === 'z', [u, d] = [from + dir * (first ? 0.28 : -0.3), mid(near, far)];
-      const head = first ? tevilahFlightTop(flight, from + dir * 0.6, true) + rail + cope + 0.06 : low + rail + 0.62;
-      f.box(m.limestone, u - 0.3, u + 0.3, foot, head, d - 0.27, d + 0.27);
-      f.box(m.shish, u - 0.38, u + 0.38, head, head + cope, d - 0.35, d + 0.35);
     }
   }
+  posts.forEach(({ x, y, z }, i) => k.slab(i % 2 ? m.shish : m.limestone, ...x, ...y, ...z));
   for (const { x, y, z } of decks) k.slab(m.limestone, ...x, ...y, ...z);
-  for (const { x, y: [low, high], z } of guards) {
+  const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+  for (const guard of guards) {
+    const { x, y: [low, high], z } = guard;
     k.slab(m.limestone, ...x, low, high, ...z);
-    k.slab(m.shish, x[0] - jut, x[1] + jut, high, high + cope, z[0] - jut, z[1] + jut);
+    // The coping juts out all round. Where the end of a Ma'akeh meets the side of another it stops at the coping of that one, and where it goes on
+    // from a flight, at the end of the flight, so that no two lie in one another.
+    const [long, across] = x[1] - x[0] > z[1] - z[0] ? ['x', 'z'] as const : ['z', 'x'] as const;
+    const ends = ([0, 1] as const).map((end) => {
+      const at = guard[long][end], out = end ? jut : -jut;
+      if (flights.some((flight) => flight.axis === long && same(tevilahFlightEnd(flight), at) && same(flight.guard[0], guard[across][0]))) return at;
+      return guards.some((o) => same(o.y[0], low) && same(o[long][1 - end]!, at) && o[across][0] < guard[across][1] && o[across][1] > guard[across][0]) ? at - out : at + out;
+    }) as [number, number];
+    const sides: [number, number] = [guard[across][0] - jut, guard[across][1] + jut];
+    const [cx, cz] = long === 'x' ? [ends, sides] : [sides, ends];
+    k.slab(m.shish, ...cx, high, high + cope, ...cz);
   }
 }
 

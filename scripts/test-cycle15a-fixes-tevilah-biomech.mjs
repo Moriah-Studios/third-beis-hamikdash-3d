@@ -2,12 +2,14 @@
  * Cycle 15, track A. Checks of what is drawn and walked, not of the source:
  *
  *   blessing   The Kohanim of `daily_birkas_kohanim_shir` in all seven eras, from the first frame through a whole round.
- *   gait       The five rigged people in every mode: feet that do not slide, joints within their limits, no jerks, a cycle that closes.
+ *   gait       The five rigged people in every mode: feet that do not slide, joints within their limits, no jerks, a cycle that closes,
+ *              and no jolt when one mode follows another, in Lite and HD.
  *   kotel      Barclay's Gate and its neighbours: no paving on upright faces, the masonry of the infill, and the drafted courses.
  *   street     The Great Street under the bridges of Bayis Sheni: warm stone, and decks that throw their whole shadow.
- *   ophel      The terraces beside the south stairs of Bayis Rishon, for three sizes of the amah on both grids of the hill.
- *   tevilah    The stairs from the Azarah to Beis HaTevilah: walked both ways, with free room round the body and a Ma'akeh at every edge.
- *   rays       The low sun in gates and between columns, at every quality.
+ *   ophel      The terraces beside the south stairs of Bayis Rishon, for three sizes of the amah on both grids of the hill, clear of the storehouses.
+ *   tevilah    The stairs from the Azarah to Beis HaTevilah: walked both ways, with free room round the body and a Ma'akeh at every edge,
+ *              posts that nobody walks into, and Explore → Walk up there.
+ *   rays       The low sun in gates and between columns, at every quality. It is taken down once.
  *   browser    The drafted ashlar compiled by a real WebGL2 driver.
  *
  *   node scripts/test-cycle15a-fixes-tevilah-biomech.mjs                       all of it
@@ -95,12 +97,12 @@ async function eraOf(id) {
 let second;
 const secondTemple = () => second ??= eraOf('bayis_sheni');
 
-/** The triangles that are drawn within a box, in the unit of the box. `keep` chooses the meshes. */
+/** The triangles that are drawn within a box, in the unit of the box, for one who stands near: not the plainer copies for a distance. `keep` chooses the meshes. */
 function trianglesIn(object, box, unit = AMAH, keep = (o) => !o.userData.shadowOnly) {
   const out = [], bounds = new THREE.Box3(), at = new THREE.Matrix4(), own = new THREE.Matrix4(), inner = box.clone();
   inner.min.multiplyScalar(unit); inner.max.multiplyScalar(unit);
   object.traverseVisible((o) => {
-    if (!o.isMesh || !keep(o)) return;
+    if (!o.isMesh || !keep(o) || (o.parent?.isLOD && o.parent.levels.length && o.parent.levels[0].object !== o)) return;
     const { index, attributes: { position }, drawRange } = o.geometry;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
     const count = index ? index.count : position.count;
@@ -137,6 +139,9 @@ function shelve(triangles, cell = 1) {
     },
   };
 }
+const shelves = new WeakMap();
+/** `shelve`, made once for one list. */
+const shelfOf = (triangles) => { if (!shelves.has(triangles)) shelves.set(triangles, shelve(triangles)); return shelves.get(triangles); };
 /** The heights at which the surfaces cross the upright line through a place, from the top down. */
 function heightsAt(triangles, x, z) {
   const found = [];
@@ -279,8 +284,8 @@ if (wanted('gait')) {
     ['idle', 0, 0], ['semichah', 0, 0], ['avodah_hold', 0, 0], ['prayer_bow', 0, 0], ['blessing', 0, 0],
   ];
   /** One person, with the angles of the joints against the sculpted pose and the places of the joints. */
-  const person = async (name) => {
-    const rig = clone(await scope.load(name, 'lite'));
+  const person = async (name, tier = 'lite') => {
+    const rig = clone(await scope.load(name, tier));
     rig.updateMatrixWorld(true);
     const bones = {};
     rig.traverse((o) => { if (o.isBone) bones[o.name] = o; });
@@ -386,6 +391,58 @@ if (wanted('gait')) {
       }
       assert.ok(worst.slide <= 0.004, `a planted sole slides ${(worst.slide * 1000).toFixed(1)} mm`);
       return `slide ${(worst.slide * 1000).toFixed(1)} mm, fastest joint ${worst.speed.toFixed(1)} rad/s, ${worst.spike.toFixed(1)} rad/s off its neighbours in one frame at the most, knees ${worst.knee.map((v) => v.toFixed(0)).join('–')}°, elbows ${worst.elbow.map((v) => v.toFixed(0)).join('–')}°`;
+    });
+    await check(`gait: ${short} — from each mode to each other one, in Lite and HD, nothing jumps from one frame to the next`, async () => {
+      const MODES = ['idle', 'walk', 'semichah', 'avodah_hold', 'prayer_bow', 'blessing'], ARMS = ['L', 'R'].flatMap((s) => [`forearm${s}`, `hand${s}`]);
+      const notes = [];
+      for (const tier of ['lite', 'hd']) {
+        const he = await person(name, tier), places = ARMS.map(() => [V3(), V3(), V3()]);
+        let changes = 0;
+        const most = { step: 0, turn: 0, jolt: 0 };
+        // The other mode comes after two seconds, when the pose stands, and stays; or it comes and goes within a quarter of a second, in the middle of a movement.
+        for (const from of MODES) for (const to of MODES) for (const [stand, stay] of [[2, 2], [0.25, 0.25]]) {
+          if (from === to) continue;
+          const g = createHumanGait(he.rig, { phase: 3, roll: /woman/.test(name) ? 0.1 : 1, belowTzitz: /gadol/.test(name) }), end = (stand + stay + (stay < 1 ? 1.5 : 0)) * FPS;
+          g.reset();
+          changes++;
+          let before = null;
+          for (let f = 0; f < end; f++) {
+            const mode = f >= stand * FPS && f < (stand + stay) * FPS ? to : from;
+            const at = `${tier}, ${from} → ${to}${stay < 1 ? ' and back' : ''}, frame ${f - stand * FPS}`;
+            g.update(f / FPS, 1 / FPS, mode === 'walk' ? 0.9 : 0, mode);
+            he.rig.updateMatrixWorld(true);
+            places.forEach((p, i) => { p.push(p.shift()); p[2].copy(spot(he.bones[ARMS[i]])); });
+            const now = JOINTS.map(([k, of]) => he.joint(k, of));
+            if (before) {
+              now.forEach((q, i) => {
+                const turn = deg(angle(before[i].clone().invert().multiply(q)));
+                most.turn = Math.max(most.turn, turn);
+                assert.ok(turn < 13, `${at}: ${JOINTS[i][0]} turns by ${turn.toFixed(1)}° in one frame`);
+              });
+              places.forEach(([, a, b], i) => {
+                const step = a.distanceTo(b) * 1000;
+                most.step = Math.max(most.step, step);
+                assert.ok(step < 60, `${at}: ${ARMS[i]} goes ${step.toFixed(0)} mm in one frame`);
+              });
+            }
+            // A jolt: from one frame to the next a joint goes on at another speed.
+            if (f > 1) places.forEach(([a, b, c], i) => {
+              const jolt = Math.hypot(c.x - 2 * b.x + a.x, c.y - 2 * b.y + a.y, c.z - 2 * b.z + a.z) * 1000;
+              most.jolt = Math.max(most.jolt, jolt);
+              assert.ok(jolt < 40, `${at}: the step of ${ARMS[i]} changes by ${jolt.toFixed(0)} mm`);
+            });
+            for (const s of ['L', 'R']) {
+              const elbow = he.hinge(`upperArm${s}`, `forearm${s}`, `hand${s}`, -1), wrist = deg(angle(he.joint(`hand${s}`, `forearm${s}`)));
+              assert.ok(elbow > -0.5 && elbow < 142, `${at}: the elbow is at ${elbow.toFixed(1)}°`);
+              assert.ok(wrist < 75, `${at}: the wrist is at ${wrist.toFixed(0)}°`);
+            }
+            before = now;
+          }
+          g.reset();
+        }
+        notes.push(`${tier}: ${changes} changes, the wrist goes ${most.step.toFixed(0)} mm and a joint turns ${most.turn.toFixed(1)}° in a frame at the most, and a step differs from the one before it by ${most.jolt.toFixed(0)} mm`);
+      }
+      return notes.join('; ');
     });
     await check(`gait: ${short} — who is at full speed from one frame to the next still sets his foot down in time`, () => {
       // No man does this, but a scene may. The first step is hurried then, so its limit is wider: 18 rad/s. It was 18.7 before this cycle.
@@ -763,6 +820,61 @@ if (wanted('ophel')) {
     assert.ok(walls > 800 && tall < walls / 100 && tallest < 3.2, `${walls} places at the foot of a wall, ${tall} of them higher than 2.45 m, the tallest ${tallest.toFixed(2)} m`);
     return `${places} places, ${(deepest * 100).toFixed(0)} cm to ${highest.toFixed(1)} m over the hill, walls up to 2.45 m, and at ${tall} joints up to ${tallest.toFixed(2)} m`;
   });
+  await check('ophel: no stone or earth of a terrace is in the foundation of a storehouse, at each size of the amah on both grids of the hill', () => {
+    // The foundations as the city draws them: the block that stands ten metres deep at the corner of each house.
+    const all = [[-46, -13, 254, 277], ...houses], around = new THREE.Box3(V3(-60, -90, 250), V3(62, 10, 326));
+    const stones = trianglesIn(city.group, around, 1);
+    const rims = all.map(([a, b, c, d]) => {
+      const own = stones.filter(({ box: t }) => t.min.x > a - 0.01 && t.max.x < b + 0.01 && t.min.z > c - 0.01 && t.max.z < d + 0.01), level = heightsAt(own, a + 0.21, c + 0.23);
+      assert.ok(level.length === 2 && level[0] - level[1] > 10, `no foundation at ${a}, ${c}`);
+      // It fills the whole plot, up to each corner.
+      for (const [x, z] of [[a + 0.02, c + 0.03], [b - 0.02, c + 0.03], [a + 0.02, d - 0.03], [b - 0.02, d - 0.03]]) assert.ok(Math.abs(heightsAt(own, x, z)[0] - level[0]) < 1e-3, `the foundation does not reach ${x}, ${z}`);
+      for (const [x, z] of [[a - 0.02, c + 0.3], [b + 0.02, c + 0.3], [a + 0.3, c - 0.02], [a + 0.3, d + 0.02]]) assert.equal(heightsAt(own, x, z).length, 0, `the foundation goes on to ${x}, ${z}`);
+      return level[0];
+    });
+    let [blocks, corners, touching, least] = [0, 0, 0, Infinity];
+    for (const [id, meters] of STANDARDS) {
+      first.show({ amahStandard: id });
+      atSize(first.group, meters);
+      const parts = trianglesIn(first.group, around, 1, (o) => o.parent?.name !== 'givatiFirstTempleMoat' && !o.userData.shadowOnly && /dry-stones|limestone|era-earth/i.test(o.material.name));
+      // What stands beside the way is of terraces only. The stairs and the road have their own checks.
+      const mine = parts.filter(({ box: t }) => !onRoad((t.min.x + t.max.x) / 2, (t.min.z + t.max.z) / 2) && t.min.z > 284);
+      assert.ok(mine.length > 1500 && new Set(mine.map((t) => t.mesh.material.name)).size === 3, `${mine.length} triangles of terraces, of ${[...new Set(mine.map((t) => t.mesh.material.name))].join(', ')}`);
+      const size = `${(meters * 100).toFixed(1)} cm`;
+      for (const { points } of mine) for (const [i, [a, b, c, d]] of all.entries()) {
+        blocks++;
+        // The part of the triangle that is inside the plot, less a tenth of a millimetre.
+        let shape = points;
+        for (const [axis, limit, sign] of [['x', a + 1e-4, 1], ['x', b - 1e-4, -1], ['z', c + 1e-4, 1], ['z', d - 1e-4, -1]]) {
+          shape = shape.flatMap((p, k) => {
+            const q = shape[(k + 1) % shape.length], [u, v] = [(p[axis] - limit) * sign, (q[axis] - limit) * sign];
+            return [...(u > 0 ? [p] : []), ...((u > 0) !== (v > 0) ? [p.clone().lerp(q, u / (u - v))] : [])];
+          });
+        }
+        const inside = shape.length ? Math.max(...shape.map((p) => p.y)) - rims[i] : 0;
+        assert.equal(shape.length, 0, `${size}: a terrace goes into the foundation at ${points.map((p) => p.toArray().map((v) => v.toFixed(2)).join(', ')).join(' | ')}, ${(inside * 1000).toFixed(0)} mm over its top`);
+      }
+      // The foot of each corner is in the hill, on both grids, so that nothing hangs in the air, and the terrace comes up to the foundation without a gap.
+      const feet = new Map();
+      for (const { points: [p, q, t], mesh } of mine) if (/dry-stones/.test(mesh.material.name) && V3().crossVectors(q.clone().sub(p), t.clone().sub(p)).normalize().y < -0.99) for (const v of [p, q, t]) feet.set(`${v.x.toFixed(2)},${v.z.toFixed(2)},${v.y.toFixed(2)}`, v);
+      assert.ok(feet.size > 300, `only ${feet.size} corners at the foot of the walls`);
+      for (const v of feet.values()) for (const [grid, g] of Object.entries(grounds)) {
+        const hill = Math.min(...[[0.01, 0.01], [-0.01, 0.01], [0.01, -0.01], [-0.01, -0.01]].map(([dx, dz]) => heightsAt(g.at(v.x + dx, v.z + dz), v.x + dx, v.z + dz)[0]).filter((y) => y !== undefined));
+        if (!Number.isFinite(hill)) continue;
+        corners++;
+        least = Math.min(least, hill - v.y);
+        assert.ok(v.y < hill, `${size}, ${grid}: a corner hangs ${((v.y - hill) * 100).toFixed(0)} cm over the hill at ${v.x.toFixed(2)}, ${v.z.toFixed(2)}`);
+      }
+      const shelfed = shelfOf(mine);
+      for (const [a, b, c, d] of houses) for (let z = Math.max(c, 285) + 0.31; z < d; z += 0.37) for (const [x, way] of [[a - 0.004, a - 0.05], [b + 0.004, b + 0.05]]) {
+        if (onRoad(way, z)) continue;
+        const [edge, beside] = [x, way].map((at) => heightsAt(shelfed.near(at, z, 0.2), at, z)[0]);
+        touching++;
+        assert.ok(edge !== undefined && Math.abs(edge - beside) < 1e-3, `${size}: there is a gap between the terrace and the foundation at ${x.toFixed(2)}, ${z.toFixed(2)}`);
+      }
+    }
+    return `${blocks} looks, none inside; ${corners} corners at least ${(least * 100).toFixed(0)} cm in the hill; ${touching} places where a terrace meets a foundation`;
+  });
   await check('ophel: the stones of the terraces are matt and light, and cost little', () => {
     first.show();
     atSize(first.group, AMAH);
@@ -788,10 +900,10 @@ if (wanted('ophel')) {
 // The way up to Beis HaTevilah
 // ---------------------------------------------------------------------------
 if (wanted('tevilah')) {
-  const { WalkGround } = await load('cinematic/flythrough');
+  const { WalkGround, CinematicFlythrough } = await load('cinematic/flythrough');
   const temple = await secondTemple();
   // From the floor of the Azarah, by the stair beside the chamber in the south-west, over its roof, up along the wall and through the door.
-  const way = [[-43, 48], [-43, 64], [-40.5, 64.05], [-40.5, 58], [-27.4, 58], [-27.4, 62.35], [-38, 62.35], [-38, 65.7], [-27, 65.7], [-27, 68.6], [-23.7, 68.6]];
+  const way = [[-43, 48], [-43, 64], [-40.5, 64.05], [-40.5, 58], [-27.1, 58], [-27.1, 62.35], [-38, 62.35], [-38, 65.7], [-27, 65.7], [-27, 68.6], [-23.7, 68.6]];
   const [azarah, door] = [16.04, 46.9];
   const WAYS = [[0, 0.5, -0.5].map((a) => [Math.cos(a), Math.sin(a)]), Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)])];
   const box = new THREE.Box3(V3(-49, 14, 44), V3(-13, 64, 80)), solid = (o) => !o.userData.shadowOnly && !o.userData.sunbeamMaterial;
@@ -861,7 +973,7 @@ if (wanted('tevilah')) {
     const walk = new WalkGround();
     walk.setAmahStandard('rav_chaim_naeh'); walk.setEra('bayis_sheni');
     // Everywhere he can come to from the roof, if he tries each way at each place.
-    const seen = new Map(), open = [[-27.4, 28.8, 58]], name = (p) => p.map((v, i) => Math.round(i === 1 ? v : v / 0.4)).join();
+    const seen = new Map(), open = [[-27.1, 28.8, 58]], name = (p) => p.map((v, i) => Math.round(i === 1 ? v : v / 0.4)).join();
     let edges = 0, guarded = 0;
     while (open.length) {
       const at = open.pop();
@@ -877,9 +989,9 @@ if (wanted('tevilah')) {
           for (let r = 0.1; r < 2.2; r += 0.1) {
             const here = ground(r);
             if (before - here > 10 / 6) {
-              // Something is in the way at the shin, at the knee, and at ten tefachim less a finger. A joint as wide as a finger is no opening.
+              // Something is in the way at the shin, at the knee, and at ten tefachim less a finger, on this very line.
               const near = drawn.near(at[0], at[2], 2.9), way = V3(dx, 0, dz).normalize();
-              for (const up of [0.3, 0.9, 10 / 6 - 0.04]) assert.ok([0, 0.05, -0.05].some((aside) => distanceTo(near, V3(at[0] - way.z * aside, before + up, at[2] + way.x * aside), way, 2.8) < r + 0.55),
+              for (const up of [0.3, 0.9, 10 / 6 - 0.04]) assert.ok(distanceTo(near, V3(at[0], before + up, at[2]), way, 2.8) < r + 0.55,
                 `an open edge ${r.toFixed(1)} from ${at.map((v) => v.toFixed(1))} towards ${dx.toFixed(1)}, ${dz.toFixed(1)}: ${(before - here).toFixed(1)} amos down, and nothing ${up.toFixed(1)} amah up`);
               guarded++;
               break;
@@ -897,6 +1009,148 @@ if (wanted('tevilah')) {
     assert.ok(seen.size > 600 && top.length > 50, `he comes to ${seen.size} places, ${top.length} of them at the door`);
     assert.ok(guarded > 300, `only ${guarded} looks over an edge`);
     return `${seen.size} places, ${edges} looks outwards, ${guarded} of them over a Ma'akeh with a drop behind it`;
+  });
+  await check("tevilah: the Ma'akeh of the first landing is closed at its corner, and no two stones of it are in one plane", () => {
+    temple.show();
+    const roof = 28.8, near = trianglesIn(temple.group, new THREE.Box3(V3(-45, 27, 62), V3(-40.5, 32, 68)), AMAH, solid);
+    const facing = near.map((t) => ({ ...t, normal: V3().crossVectors(t.points[1].clone().sub(t.points[0]), t.points[2].clone().sub(t.points[0])).normalize() }));
+    // The place that the review named, and then a look to the south from every finger's width of the landing.
+    assert.ok(distanceTo(near, V3(-42.05, 29.69, 64), V3(0, 0, 1), 9) < 0.86, "one looks through the Ma'akeh from -42.05, 29.69, 64 to the south");
+    let looks = 0;
+    for (let x = -43.87; x < -41.65; x += 0.01) for (const y of [0.02, 0.4, 0.89, 1.3, 1.66, 1.86]) {
+      looks++;
+      const far = distanceTo(near, V3(x, roof + y, 64), V3(0, 0, 1), 9);
+      assert.ok(far < 0.86, `one looks through the Ma'akeh from ${x.toFixed(2)}, ${(roof + y).toFixed(2)}, 64 to the south, as far as ${far.toFixed(2)}`);
+    }
+    // Two faces that look the same way at the same depth fight for the picture.
+    const along = (from, way) => {
+      ray.set(from, way);
+      const found = [];
+      for (const { points: [a, b, c], normal } of facing) if (normal.dot(way) < -0.9 && ray.intersectTriangle(a, b, c, false, hitPoint)) found.push(hitPoint.distanceTo(from));
+      return found.sort((p, q) => p - q);
+    };
+    let doubles = 0;
+    const alone = (from, way) => {
+      const found = along(from, way);
+      looks++;
+      if (found.some((d, i) => i && d - found[i - 1] < 1e-4)) { doubles++; assert.fail(`two faces are in one plane under ${from.toArray().map((v) => v.toFixed(2))}, looking to ${way.toArray()}`); }
+    };
+    for (let x = -44.4137; x < -41.5; x += 0.0317) {
+      for (let z = 63.3171; z < 65.4; z += 0.0317) alone(V3(x, 31.5, z), V3(0, -1, 0));
+      for (let y = roof + 0.0213; y < roof + 2; y += 0.0517) { alone(V3(x, y, 67.3), V3(0, 0, -1)); alone(V3(x, y, 62.1), V3(0, 0, 1)); }
+    }
+    for (let z = 63.3171; z < 65.4; z += 0.0317) for (let y = roof + 0.0213; y < roof + 2; y += 0.0517) { alone(V3(-44.9, y, z), V3(1, 0, 0)); alone(V3(-40.6, y, z), V3(-1, 0, 0)); }
+    return `${looks} looks, ${doubles} double faces`;
+  });
+  /** How far the nearest edge of what is drawn is from a place, on the level `y`. */
+  const roomAt = (triangles, x, y, z) => {
+    let best = Infinity;
+    for (const { points } of triangles) {
+      const ends = [];
+      points.forEach((p, i) => { const q = points[(i + 1) % 3]; if ((p.y > y) !== (q.y > y)) { const t = (y - p.y) / (q.y - p.y); ends.push([p.x + (q.x - p.x) * t - x, p.z + (q.z - p.z) * t - z]); } });
+      if (ends.length !== 2) continue;
+      const [[ax, az], [bx, bz]] = ends, [ux, uz] = [bx - ax, bz - az], t = THREE.MathUtils.clamp(-(ax * ux + az * uz) / (ux * ux + uz * uz || 1), 0, 1);
+      best = Math.min(best, Math.hypot(ax + ux * t, az + uz * t));
+    }
+    return best;
+  };
+  // The middle of each post at the foot of a Ma'akeh, and the floor before it: two on the first flight, and one before each of the others.
+  const POSTS = [[-44.125, 51.03, azarah], [-41.785, 51.03, azarah], [-28.1, 60.6, 28.8], [-37.2, 64.1, 37.85]];
+  for (const [id, meters] of STANDARDS) await check(`tevilah: at ${(meters * 100).toFixed(1)} cm to the amah nobody walks into a post, or under the edge of a coping`, () => {
+    temple.show({ amahStandard: id });
+    const drawn = shelve(trianglesIn(temple.group, box, AMAH, solid), 1);
+    const walk = new WalkGround();
+    walk.setAmahStandard(id); walk.setEra('bayis_sheni');
+    const girth = 0.38 * 0.48 / meters, tall = 3.8 * 0.48 / meters;
+    let [places, closest] = [0, Infinity];
+    const clear = (x, feet, z, what) => {
+      const near = drawn.near(x, z, girth + 0.1);
+      // From above the next step up to the crown of the head.
+      for (let up = 0.75; up < tall; up += 0.21) {
+        const room = roomAt(near, x, feet + up, z);
+        closest = Math.min(closest, room - girth);
+        assert.ok(room >= girth - 1e-4, `${what}: he is ${((girth - room) * meters * 1000).toFixed(0)} mm in the stone at ${x.toFixed(2)}, ${feet.toFixed(2)}, ${z.toFixed(2)}, ${(up * meters).toFixed(2)} m up`);
+      }
+      places++;
+    };
+    // The place that the review named: from the roof to the south, against the post of the second flight.
+    let at = [-27.98, walk.floor(-27.98, 58, 28.9), 58];
+    assert.ok(Math.abs(at[1] - 28.8) < 0.05);
+    for (let i = 0; i < 80; i++) { at = [...walk.step(at, 0, 0.05)]; clear(...at, 'to the south from the roof'); }
+    assert.ok(at[2] < 60.33 - girth + 1e-3 || Math.abs(at[0] + 27.98) > girth, `he comes to ${at.map((v) => v.toFixed(2))}`);
+    assert.ok(walk.blocked(-27.98, 60.6, 28.8), 'there is room for him within the post');
+    // Up the first flight between its two posts, at every place across it.
+    let lanes = 0;
+    for (let x = -43.9; x < -42; x += 0.05) {
+      let up = [x, walk.floor(x, 49.4, azarah + 0.2), 49.4];
+      if (walk.blocked(up[0], up[2], up[1])) continue;
+      for (let i = 0; i < 70; i++) { up = [...walk.step(up, 0, 0.05)]; clear(...up, 'up the first flight'); }
+      if (up[2] > 52.5) lanes++;
+    }
+    assert.ok(lanes > 10, `only ${lanes} ways up between the posts`);
+    // Round each post, wherever the ground lets a man stand.
+    for (const [px, pz, floor] of POSTS) {
+      const top = heightsAt(drawn.at(px, pz), px, pz).find((y) => y < floor + 6);
+      assert.ok(top > floor + 2.2, `no post is drawn at ${px}, ${pz}`);
+      assert.ok(walk.blocked(px, pz, floor), `there is room within the post at ${px}, ${pz}`);
+      const before = places;
+      for (let x = px - 1.3; x <= px + 1.3; x += 0.05) for (let z = pz - 1.3; z <= pz + 1.3; z += 0.05) {
+        // On the first flight the feet go up with him.
+        let feet = floor;
+        if (floor === azarah) for (let to = 49.4; to < z; to += 0.2) feet = walk.floor(-43, to, feet);
+        const ground = walk.floor(x, z, feet);
+        if (Math.abs(ground - feet) > 0.6 || walk.blocked(x, z, ground)) continue;
+        clear(x, ground, z, 'beside a post');
+      }
+      assert.ok(places - before > 200, `only ${places - before} places beside the post at ${px}, ${pz}`);
+    }
+    return `${places} places, the stone is at least ${(closest * meters * 1000).toFixed(1)} mm from his shoulder`;
+  });
+  for (const [id, meters] of STANDARDS) await check(`tevilah: at ${(meters * 100).toFixed(1)} cm to the amah Explore → Walk puts one down where he looks from: in Beis HaTevilah, on its stair, and on the ground below`, () => {
+    temple.show({ amahStandard: id });
+    const drawn = shelve(trianglesIn(temple.group, box, AMAH, solid), 1);
+    const ground = new WalkGround();
+    ground.setAmahStandard(id); ground.setEra('bayis_sheni');
+    const eyes = 1.65 / meters;
+    /** What the button does: the walk begins from where the camera is. */
+    const land = (x, y, z) => {
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set((x + 124) * meters - 124 * AMAH, y * meters, z * meters);
+      const film = Object.assign(Object.create(CinematicFlythrough.prototype), {
+        ground, era: 'bayis_sheni', currentMode: 'explore', isWalking: false, engine: { camera, renderer: { xr: { isPresenting: false } } }, position: camera.position.clone(), target: V3(),
+        setMode() {}, clearExploreWallClamp() {}, walkView() {}, startFlight() {}, place() {}, applyExplore() {},
+      });
+      assert.equal(film.setWalking(true), true);
+      assert.ok(film.isWalking);
+      return [...film.feet];
+    };
+    const notes = [];
+    for (const [what, x, z, floor] of [['the room', -23.7, 68.6, door], ['the room over the bath', -20.6, 66.6, door], ['the landing before the door', -27, 65.7, door], ['the landing where the way turns', -38, 63.2, 37.85], ['the roof', -40.5, 58, 28.8], ['the first landing', -43, 64, 28.8]]) {
+      const seen = heightsAt(drawn.at(x, z), x, z).find((y) => y < floor + 1);
+      assert.ok(Math.abs(seen - floor) < 0.1, `${what}: the floor is drawn at ${seen}`);
+      // With his eye at the height of a man, close to the floor, and four amos over it.
+      for (const eye of [eyes, 0.8, 4]) {
+        const feet = land(x, floor + eye, z);
+        // From over the water he comes to the floor beside it, or to one of the two steps of the bath.
+        assert.ok(feet[1] > floor - 0.1 && feet[1] < floor + (/bath/.test(what) ? 0.9 : 0.1) && Math.hypot(feet[0] - x, feet[2] - z) < (/bath/.test(what) ? 4 : 1.5), `from ${what}, with the eye ${eye.toFixed(1)} over the floor, he comes to ${feet.map((v) => v.toFixed(1))}`);
+        assert.ok(!ground.blocked(feet[0], feet[2], feet[1]) && Math.abs(ground.floor(feet[0], feet[2], feet[1]) - feet[1]) < 0.7, `${what}: there is no room for him`);
+      }
+      notes.push(floor);
+    }
+    // On the flights he comes to the tread under him.
+    for (const [x, z, low, high] of [[-43, 57, 21, 23.5], [-32, 62.35, 32, 34], [-32, 65.7, 41.5, 43.5]]) {
+      const seen = heightsAt(drawn.at(x, z), x, z).find((y) => y < high + 0.5);
+      assert.ok(seen > low && seen < high, `the tread at ${x}, ${z} is drawn at ${seen}`);
+      const feet = land(x, seen + eyes, z);
+      assert.ok(Math.abs(feet[1] - seen) < 0.1 && Math.hypot(feet[0] - x, feet[2] - z) < 0.1, `from the tread at ${x}, ${z.toFixed(1)}, ${seen.toFixed(1)} he comes to ${feet.map((v) => v.toFixed(1))}`);
+    }
+    // Who is on the ground stays there, also beside the stair and under the house, and nobody comes up there from afar or from the map.
+    for (const [what, x, z, eye] of [['the Azarah', -43, 47.5, azarah + eyes], ['the court before the chamber', -34, 50, azarah + eyes], ['beside the first flight', -46, 57, azarah + eyes]]) {
+      const feet = land(x, eye, z);
+      assert.ok(Math.abs(feet[1] - azarah) < 0.3 && Math.hypot(feet[0] - x, feet[2] - z) < 1.5, `from ${what} he comes to ${feet.map((v) => v.toFixed(1))}`);
+    }
+    for (const [x, z] of [[-20.6, 65.6], [-27, 65.7], [-40.5, 58], [-32, 62.35]]) for (const feet of [land(x, door + 40, z), ground.stand(x, z), land(x, azarah + eyes, z)]) assert.ok(feet[1] < 24.95, `from afar he comes to ${feet.map((v) => v.toFixed(1))}`);
+    return `floors at ${[...new Set(notes)].join(', ')}, three treads and the ground`;
   });
   await check('tevilah: nothing of the stair stands in the water of the Azarah, and a slab leads over it', () => {
     temple.show();
@@ -987,6 +1241,17 @@ if (wanted('rays')) {
     const made = twin.children[0].material;
     assert.ok(made !== mesh.material && !made.userData.tslFallback && /\[TSL\]/.test(made.name), `WebGPU gets "${made.name}"`);
     bridge.dispose?.();
+  });
+  await check('rays: when an era is taken down, the shape and the material of its shafts are each freed once', async () => {
+    // An era of its own, since it is gone afterwards.
+    const { eras } = await eraOf('bayis_sheni'), own = eras.group.getObjectByName('raking-sunbeams')?.getObjectByProperty('isMesh', true);
+    assert.ok(own && own !== mesh, 'there are no shafts');
+    const freed = { shape: 0, material: 0 };
+    own.geometry.addEventListener('dispose', () => { freed.shape++; });
+    own.material.addEventListener('dispose', () => { freed.material++; });
+    eras.dispose();
+    assert.deepEqual(freed, { shape: 1, material: 1 });
+    return 'one event each';
   });
 }
 

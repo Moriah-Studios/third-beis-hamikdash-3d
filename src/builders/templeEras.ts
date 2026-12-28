@@ -51,6 +51,7 @@ import { DEFAULT_SHITTAH, coupledShittah } from '../data/shittahDefaults';
 import type { ShittahOptions } from '../data/shittahDefaults';
 import {
   AMAH_TRAKSIN, AZARAH_GATES, GALLERY, HULDAH_HOOD, RISHON_SOUTH_GATE, SOREG_PORTALS, SOREG_PORTAL_HALF, azarahGateSteps, ezrasNashimGallery, huldahHoodPosts, parochesEdgeAt,
+  RISHON_STOREHOUSES,
   rishonOphelTerraces,
   rishonSouthWay,
 } from '../cinematic/flythrough';
@@ -5413,10 +5414,8 @@ function rakingShafts(openings: readonly SunOpening[]): AnimatedEffect {
       if (light > 0) aim(sunDirection);
       sync();
     },
-    dispose() {
-      geometry.dispose();
-      material.dispose();
-    },
+    // The era frees the shapes and materials of all its effects itself (`BuiltEra.dispose`), so each of these goes once.
+    dispose() {},
   };
 }
 /** How much of the light of the sun the air throws to the eye. */
@@ -9919,13 +9918,23 @@ function hillOfMoriah(w: Workshop, court: Area): void {
   gateSteps(new Face(k, [-246.5, 0, 0], WEST), m.drystone, 5, 3, 3.5, () => 1.3, gateOpts);
 }
 
+type Plot = readonly [x: readonly [number, number], z: readonly [number, number]];
+/** What is left of a plot of ground, in world metres, outside the foundations of the storehouses. */
+const besideStorehouses = (plot: Plot): Plot[] => RISHON_STOREHOUSES.reduce<Plot[]>((plots, [west, east, north, south]) => plots.flatMap(([[x0, x1], [z0, z1]]): Plot[] => {
+  if (x0 >= east || x1 <= west || z0 >= south || z1 <= north) return [[[x0, x1], [z0, z1]]];
+  const beside = [Math.max(z0, north), Math.min(z1, south)] as const;
+  const parts: Plot[] = [[[x0, x1], [z0, north]], [[x0, x1], [south, z1]], [[x0, west], beside], [[east, x1], beside]];
+  return parts.filter(([[a, b], [c, d]]) => b - a > 1e-6 && d - c > 1e-6);
+}), [plot]);
 /** The terraces of `rishonOphelTerraces`, which keep their place on the hill for every size of the amah: walls of field stones with a coping, and earth behind them. */
 function ophelTerraces(w: Workshop, meters: number): void {
   const { kit: k, m } = w, [px] = SCALE_PIVOT_AMOS;
   const at = (metres: number): number => metres / meters, across = (metres: number): number => px + (metres - px * AMAH) / meters;
   for (const { x: [x0, x1], z: [z0, z1], y: [base, top] } of rishonOphelTerraces()) {
-    const [a, b] = [across(x0), across(x1)];
-    const block = (mat: THREE.Material, y0: number, y1: number, c0: number, c1: number): void => k.slab(mat, a, b, at(y0), at(y1), at(c0), at(c1));
+    // Nothing of a terrace goes into the foundation of a storehouse.
+    const block = (mat: THREE.Material, y0: number, y1: number, c0: number, c1: number): void => {
+      for (const [[a, b], [c, d]] of besideStorehouses([[x0, x1], [c0, c1]])) k.slab(mat, across(a), across(b), at(y0), at(y1), at(c), at(d));
+    };
     // Each wall goes a little way into the one above it, so there is no gap behind it.
     block(m.drystone, base, top - 0.22, z0 - 0.3, z1);
     block(m.limestone, top - 0.22, top, z1 - 0.5, z1 + 0.05);
