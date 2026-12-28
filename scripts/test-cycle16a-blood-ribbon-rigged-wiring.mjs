@@ -578,28 +578,35 @@ const outOfShoe = (sculpt, side) => {
   }
   return { out, looked };
 };
-/** Looks down on the front of each shoe and at it from the front: how many of these looks meet a shoe first, and how many meet the foot in it. */
-const looksAtShoes = (sculpt) => {
-  const ray = new THREE.Raycaster(), found = { shoe: 0, foot: 0 };
+/**
+ * The drawn skin and stocking of each foot that is not inside its shoe: in the front of it, or more than 3.5 cm under its rim. Further back and higher the
+ * leg comes out. A place is inside a closed skin when a ray from it goes out an odd number of times.
+ */
+const throughShoes = (sculpt) => {
   sculpt.updateMatrixWorld(true);
-  for (const mesh of all(sculpt, (o) => o.isSkinnedMesh)) mesh.skeleton.update();
-  const body = all(sculpt, (o) => o.isSkinnedMesh && /_(?:skin|stocking)$/.test(o.name));
-  // The bounds of a sculpt are only as good as the pose they were made for.
-  for (const mesh of body) mesh.boundingSphere = new THREE.Sphere(placeOf(sculpt), Infinity), mesh.boundingBox = null;
+  const ray = new THREE.Raycaster(), both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), way = new THREE.Vector3(0.31, 0.93, 0.2).normalize(), out = [];
+  let looked = 0;
   for (const shoe of all(sculpt, (o) => o.name === 'shoe')) {
     shoe.geometry.computeBoundingBox();
-    const { min, max } = shoe.geometry.boundingBox, turn = new THREE.Matrix3().setFromMatrix4(shoe.matrixWorld);
-    for (const [height, dir] of [[0.15, [0, -1, 0]], [0.1, [0, -1, -1]]]) for (let i = 1; i < 8; i++) for (let j = 1; j < 6; j++) {
-      // The closed half of the shoe: behind it the leg comes out.
-      const at = new THREE.Vector3(min.x + (max.x - min.x) * j / 6, 0.03, max.z - (max.z - min.z) * 0.5 * i / 8);
-      const way = new THREE.Vector3(...dir).normalize();
-      ray.set(at.clone().addScaledVector(way, -height).applyMatrix4(shoe.matrixWorld), way.clone().applyMatrix3(turn).normalize());
-      const hit = ray.intersectObjects([shoe, ...body], false)[0];
-      // With a bent knee the shin leans over the toes: that is above the shoe.
-      if (hit && shoe.worldToLocal(hit.point.clone()).y < max.y + 0.01) found[hit.object === shoe ? 'shoe' : 'foot']++;
+    const { min, max } = shoe.geometry.boundingBox, leather = new THREE.Mesh(shoe.geometry, both), back = shoe.matrixWorld.clone().invert();
+    for (const mesh of all(sculpt, (o) => o.isSkinnedMesh && /_(?:skin|stocking)$/.test(o.name))) {
+      const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry, foot = mesh.skeleton.bones.indexOf(shoe.parent), places = new Map();
+      const at = (v) => places.get(v) ?? places.set(v, mesh.getVertexPosition(v, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld).applyMatrix4(back)).get(v);
+      const share = (v) => [0, 1, 2, 3].reduce((sum, k) => sum + (skinIndex.getComponent(v, k) === foot ? skinWeight.getComponent(v, k) : 0), 0);
+      for (let t = 0; t < index.count; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => index.getX(t + k));
+        if (share(a) + share(b) + share(c) < 0.2) continue;
+        for (const [x, y, z] of [[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) {
+          const q = new THREE.Vector3().addScaledVector(at(a), x).addScaledVector(at(b), y).addScaledVector(at(c), z).divideScalar(x + y + z);
+          const toe = (max.z - q.z) / (max.z - min.z);
+          looked++;
+          if (q.y > max.y - (toe < 0.44 ? 0 : 0.035)) continue;
+          if (ray.set(q, way), ray.intersectObject(leather, false).length % 2 === 0) out.push(`${(toe * 100).toFixed(0)}% from the toes, ${(q.y * 100).toFixed(1)} cm up`);
+        }
+      }
     }
   }
-  return found;
+  return { looked, out };
 };
 
 await check('festivals: rigged people only in the Second Temple, at most four of a crowd, women covered, shoes only in the city', async () => {
@@ -769,39 +776,42 @@ await check('road: a sculpt is where the simple walker was, looks the way he goe
 });
 
 await check('road: women and men are covered: no skin below the knee of a woman, and closed shoes over the feet of all', async () => {
-  const s = street('bayis_sheni', 'ultra');
-  const eye = beside(s);
-  await s.run(eye, 5);
   let women = 0, men = 0, highestHem = 0, looks = 0;
-  for (let i = 0; i < 24; i++) {
-    await s.run(eye, 0.1, 0.05);
-    for (const p of s.sculpts()) {
-      const at = placeOf(p.parent), parts = partsOf(p), shoes = boxOf(parts.shoe);
-      if (/woman/.test(p.name)) {
-        women++;
-        assert.equal(skinBelow(p, 0.42), 0, 'bare skin below her knee');
-        assert.ok(parts.stocking.length > 100);
-        // Her hem goes round her shoes, also on a step.
-        const hem = boxOf(parts.cloth.filter((v) => v.y < at.y + 0.3)).expandByVector(new THREE.Vector3(0.03, 1, 0.03));
-        assert.ok(hem.containsBox(shoes), `a shoe comes out from under her hem: ${show(shoes.min)} ${show(shoes.max)}, hem ${show(hem.min)} ${show(hem.max)}`);
-        highestHem = Math.max(highestHem, Math.min(...parts.cloth.map((v) => v.y - treadAt(v))));
-      } else men++;
-      for (const side of ['L', 'R']) {
-        const { out, looked } = outOfShoe(p, side);
-        assert.ok(looked > 20, `${p.parent.name}: only ${looked} places of foot${side}`);
-        assert.equal(out.length, 0, `${p.parent.name}: toes come through the shoe`);
+  // Each has sculpts of its own.
+  for (const quality of ['high', 'ultra']) {
+    const s = street('bayis_sheni', quality);
+    const eye = beside(s);
+    await s.run(eye, 5);
+    for (let i = 0; i < 14; i++) {
+      await s.run(eye, 0.17, 0.057);
+      for (const p of s.sculpts()) {
+        const at = placeOf(p.parent), parts = partsOf(p), shoes = boxOf(parts.shoe);
+        if (/woman/.test(p.name)) {
+          women++;
+          assert.equal(skinBelow(p, 0.42), 0, 'bare skin below her knee');
+          assert.ok(parts.stocking.length > 100);
+          // Her hem goes round her shoes, also on a step.
+          const hem = boxOf(parts.cloth.filter((v) => v.y < at.y + 0.3)).expandByVector(new THREE.Vector3(0.03, 1, 0.03));
+          assert.ok(hem.containsBox(shoes), `a shoe comes out from under her hem: ${show(shoes.min)} ${show(shoes.max)}, hem ${show(hem.min)} ${show(hem.max)}`);
+          highestHem = Math.max(highestHem, Math.min(...parts.cloth.map((v) => v.y - treadAt(v))));
+        } else men++;
+        for (const side of ['L', 'R']) {
+          const { out, looked } = outOfShoe(p, side);
+          assert.ok(looked > 20, `${p.parent.name}: only ${looked} places of foot${side}`);
+          assert.equal(out.length, 0, `${p.parent.name}: toes come through the shoe`);
+        }
+        if (i % 2) continue;
+        const { looked, out } = throughShoes(p);
+        looks += looked;
+        assert.equal(out.length, 0, `${p.parent.name} on ${quality}: the foot comes through the leather ${out[0]}`);
       }
-      if (i % 3) continue;
-      const { shoe, foot } = looksAtShoes(p);
-      looks += shoe;
-      assert.equal(foot, 0, `${p.parent.name}: ${foot} of ${foot + shoe} looks at the front of his shoes meet the foot`);
     }
+    s.people.dispose();
   }
   assert.ok(women > 5 && men > 5, `${women} looks at women and ${men} at men`);
   assert.ok(highestHem < 0.09, `the lowest place of her hem is ${(highestHem * 100).toFixed(1)} cm above the paving`);
-  s.people.dispose();
-  assert.ok(looks > 1500, `only ${looks} looks met a shoe`);
-  return `${women} looks at women, ${men} at men, ${looks} rays at the front of the shoes`;
+  assert.ok(looks > 2000, `only ${looks} places of the feet`);
+  return `${women} looks at women, ${men} at men, ${looks} places of their feet`;
 });
 
 await check('road: the legs of a simple walker are wrapped in the cloth of his own robe down to closed shoes', async () => {
