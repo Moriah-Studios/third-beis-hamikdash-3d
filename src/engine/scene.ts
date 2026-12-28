@@ -2277,9 +2277,10 @@ function createFoliageMaterial(
   modernUrban: { value: number },
   broadWallClear: { value: number },
   allowDiscard = true,
+  solidRock = false,
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
-    name: allowDiscard ? 'hillside-detail' : 'hillside-opaque',
+    name: allowDiscard ? 'hillside-detail' : solidRock ? 'hillside-rock-opaque' : 'hillside-opaque',
     vertexColors: true, roughness: 0.9, metalness: 0,
     side: allowDiscard ? THREE.DoubleSide : THREE.FrontSide,
   });
@@ -2364,11 +2365,8 @@ bool tbHerodInside(vec2 p, vec4 b) { return p.x > b.x && p.y > b.y && p.x < b.z 
     }
     useAerialHaze(shader, sky);
   };
-  material.customProgramCacheKey = () => (allowDiscard ? 'tb-foliage' : 'tb-foliage-opaque');
-  if (!allowDiscard) {
-    enableSolidCrossSection(material, 'limestone_strata');
-    material.defines = { ...material.defines, TB_SOLID_ROCK_ONLY: '' };
-  }
+  material.customProgramCacheKey = () => (allowDiscard ? 'tb-foliage' : solidRock ? 'tb-foliage-rock-opaque' : 'tb-foliage-opaque');
+  if (solidRock) enableSolidCrossSection(material, 'limestone_strata');
   return material;
 }
 
@@ -2557,16 +2555,23 @@ const DATE_PALM_PALETTE = {
 } as const satisfies SculptedFoliagePalette;
 
 function datePalmGeometry(detail: number): THREE.BufferGeometry {
-  const trunk = new THREE.CylinderGeometry(0.24, 0.38, 7.5, detail ? 6 : 5, 1).translate(0, 3.45, 0);
+  const trunk = new THREE.CylinderGeometry(0.24, 0.36, 7.6, detail ? 6 : 5, 1).translate(0, 3.65, 0);
   const parts = [tint(trunk, DATE_PALM_PALETTE.barkLow, DATE_PALM_PALETTE.barkHigh, 0)];
   if (!detail) {
-    const c = new THREE.OctahedronGeometry(2.9, 0).scale(1.15, 0.62, 1.15).translate(0, 7.3, 0);
+    const c = new THREE.OctahedronGeometry(3.05, 0).scale(1.12, 0.78, 1.12).translate(0, 7.35, 0);
     smoothNormalsFromCentre(c, 6.8);
     parts.push(tint(c, DATE_PALM_PALETTE.canopyLow, DATE_PALM_PALETTE.canopyHigh, 1));
-  } else for (let i = 0; i < 8; i++) {
-    const f = new THREE.ConeGeometry(0.52, 3.3, 3, 1, true).rotateZ(-1.28).translate(1.5, 7.2 + (i % 2) * 0.35, 0).rotateY(i * 0.7854);
-    smoothNormalsFromCentre(f, 6.2);
-    parts.push(tint(f, DATE_PALM_PALETTE.canopyLow, DATE_PALM_PALETTE.canopyHigh, 1));
+  } else {
+    const core = new THREE.IcosahedronGeometry(1.52, 1).scale(1.18, 0.82, 1.18).translate(0, 7.3, 0);
+    smoothNormalsFromCentre(core, 6.6);
+    parts.push(tint(core, DATE_PALM_PALETTE.canopyLow, DATE_PALM_PALETTE.canopyHigh, 1));
+    for (const [cnt, y, rad, tilt, w, len] of [[6, 6.15, 1.6, -1.68, 0.66, 2.85], [7, 7.45, 1.7, -1.25, 0.72, 3.2], [5, 8.4, 1.1, -0.72, 0.62, 2.5]] as const) {
+      for (let i = 0; i < cnt; i++) {
+        const f = new THREE.ConeGeometry(w, len, 3, 1, true).rotateZ(tilt).translate(rad, y, 0).rotateY((i + cnt * 0.3) * (6.2832 / cnt));
+        smoothNormalsFromCentre(f, 6.6);
+        parts.push(tint(f, DATE_PALM_PALETTE.canopyLow, DATE_PALM_PALETTE.canopyHigh, 1));
+      }
+    }
   }
   return mergeGeometries(parts)!;
 }
@@ -3223,7 +3228,8 @@ export function buildJerusalemTerrain(
   // Trees and rocks, placed by seeded rejection sampling.
   // Near trees keep ragged leaf-edge discard; rocks & far ridge trees (7,900/9,780 instances) use opaque Early-Z material!
   const detailNear = own(createFoliageMaterial(sky, herodClear, modernUrban, broadWallClear, true));
-  const detailOpaque = own(createFoliageMaterial(sky, herodClear, modernUrban, broadWallClear, false));
+  const detailFarTrees = own(createFoliageMaterial(sky, herodClear, modernUrban, broadWallClear, false, false));
+  const detailOpaque = own(createFoliageMaterial(sky, herodClear, modernUrban, broadWallClear, false, true));
   const rand = seededRandom(770);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -3500,9 +3506,9 @@ export function buildJerusalemTerrain(
   const [cypress1, cypress0, cypressFar] = [cypressGeometry(1), cypressGeometry(0), farCypressGeometry()];
   // 1,020 round olives here and 720 wind-swept gnarled ones after the ledges: 1,740 near olives in all.
   scatter('olives-near', 20, [[olive1, 0], [simplifyGeometry(olive1, 0.95), 0.11], [olive0, 0.34], [oliveFar, 0.55]], 1020, 145, 620, grove, olive, 0.25, detailNear, seatTree);
-  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailOpaque, seatTree);
+  scatter('olives-far', 500, [[olive0, 0], [oliveFar, 0.16]], 4200, 620, 2300, (x, z) => grove(x, z) * 0.9 + 0.05, olive, 0.25, detailFarTrees, seatTree);
   scatter('cypress-near', 20, [[cypress1, 0], [cypress0, 0.14], [cypressFar, 0.55]], 430, 145, 620, (x, z) => copse(x, z) * 0.7 + grove(x, z) * 0.25, cypress, 0.3, detailNear, seatTree);
-  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailOpaque, seatTree);
+  scatter('cypress-far', 500, [[cypress0, 0], [cypressFar, 0.32]], 1500, 620, 2300, (x, z) => copse(x, z) * 0.8 + 0.02, cypress, 0.3, detailFarTrees, seatTree);
   scatter('outcrops', 200, [[rockGeometry(1), 0], [rockGeometry(0), 0.26], [farRockGeometry(), 0.42]], 2200, 143, 1250,
     (x, z) => 0.08 + 0.9 * THREE.MathUtils.smoothstep(fbm(x * 0.013 - 8, z * 0.013 + 5, 3), 0.05, 0.4), rock, 0.12, detailOpaque);
 
@@ -6097,7 +6103,14 @@ export class TempleEngine {
     return import('../builders/jerusalemCity')
       .then((m) => m.upgradeTerrainImpostors(
         t.group, this.qualityPreset, t.clearUniforms, this.impostorOwned,
-        (mesh) => this.tslBridge?.upgradeObject(mesh), () => this.disposed || this.impostorTier !== tier,
+        (mesh) => {
+          // Calibrate date palm impostor alpha cutout to counter mipmap alpha dilation at the 74 m swap (< 12% delta vs sculpted/procedural).
+          if (mesh.userData.impostorArchetype === 'judean_date_palm') {
+            const b = (mesh.material as THREE.Material).userData?.tsl?.uImpBounds as { value: THREE.Vector4 } | undefined;
+            if (b) b.value.z = 0.58;
+          }
+          this.tslBridge?.upgradeObject(mesh);
+        }, () => this.disposed || this.impostorTier !== tier,
       ))
       .then((ok) => { if (ok && !this.disposed) this.visibility.invalidateShadows(); })
       .catch(() => {});
@@ -6111,9 +6124,14 @@ export class TempleEngine {
       return;
     }
     if (!this.floraSwapper) {
-      const { createSculptedAssetSwapper } = await import('../builders/sculptedOrnamentLoader');
-      if (this.disposed || !this.terrain) return;
-      if (!this.floraSwapper) this.floraSwapper = createSculptedAssetSwapper(this.terrain.group);
+      try {
+        const { createSculptedAssetSwapper } = await import('../builders/sculptedOrnamentLoader');
+        if (this.disposed || !this.terrain) return;
+        if (!this.floraSwapper) this.floraSwapper = createSculptedAssetSwapper(this.terrain.group);
+      } catch (err) {
+        console.warn('[scene] sculptedOrnamentLoader unavailable; keeping procedural flora fallback:', err);
+        return;
+      }
     }
     await this.floraSwapper.setQuality(this.qualityPreset);
   }

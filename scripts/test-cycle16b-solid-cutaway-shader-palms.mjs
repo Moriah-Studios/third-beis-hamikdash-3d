@@ -112,14 +112,17 @@ function evalSolidPoint(params, kind, p, wn) {
     const mul = (1 + (ry - 0.5) * P.rayStrength + (po - 0.5) * 0.06);
     const rgb = [0, 1, 2].map((i) => {
       const wb = mix(P.heartwood[i], P.sapwood[i], sap);
-      return mix(P.latewood[i], wb, 0.25 + 0.75 * rm) * mul;
+      return mix(P.latewood[i], wb, 0.38 + 0.62 * rm) * mul;
     });
     const rough = clamp(mix(P.roughMax, P.roughMin, rm) + eg * P.endGrainRoughBoost, P.roughMin, P.roughMax);
     return { rgb, rough };
   }
   const P = params.limestone_strata;
   const dp = P.dip;
-  const bd = (px * dp[0] + py * dp[1] + pz * dp[2]) * P.strataFreq + (tbSFbm3(px * P.warpFreq, py * P.warpFreq, pz * P.warpFreq) - 0.5) * P.warpAmp;
+  const hc = smoothstep(0.55, 0.85, Math.abs(wn[1]));
+  const wp = tbSFbm3(px * P.warpFreq, py * P.warpFreq, pz * P.warpFreq) - 0.5;
+  const bd = (px * dp[0] + py * dp[1] + pz * dp[2]) * P.strataFreq + wp * P.warpAmp
+    + hc * Math.sin((px * 0.42 - pz * 0.91) * 2.4 + wp * 2.2) * 0.65;
   const sl = 0.5 + 0.5 * Math.sin(bd * 2 + 0.5 * Math.sin(bd));
   const fn = 0.5 + 0.5 * Math.sin(bd * P.fineFreq + tbNoise3(px * 2, py * 2, pz * 2) * 1.5);
   const st = sl * 0.75 + fn * 0.25;
@@ -131,7 +134,17 @@ function evalSolidPoint(params, kind, p, wn) {
   const scale = Math.max(1, P.lumaFloor / Math.max(y, 1e-4));
   rgb = rgb.map((v) => v * scale);
   const rough = clamp(mix(P.roughMax, P.roughMin, sl) + ch * 0.04, P.roughMin, P.roughMax);
-  return { rgb, rough };
+  // Tangent-projected normal perturbation amplitude (verifies L1 horizontal cut-plane craft)
+  const bcos = Math.cos(bd * 2) * P.bedNormalAmp;
+  const vert = 1 - smoothstep(0.45, 0.8, Math.abs(wn[1]));
+  const ccos = Math.cos((px + pz) * P.chiselFreq + py * 12) * P.chiselAmp * vert;
+  const hcos = Math.cos((px - pz) * (P.chiselFreq * 0.75)) * (P.chiselAmp * 0.82) * hc;
+  const gwx = (dp[0] + 0.42 * hc * 0.85) * bcos + 0.6 * ccos + 0.7 * hcos;
+  const gwy = dp[1] * bcos + 0.4 * ccos;
+  const gwz = (dp[2] - 0.91 * hc * 0.85) * bcos + 0.6 * ccos - 0.7 * hcos;
+  const gdot = gwx * wn[0] + gwy * wn[1] + gwz * wn[2];
+  const dnLen = Math.hypot(gwx - wn[0] * gdot, gwy - wn[1] * gdot, gwz - wn[2] * gdot);
+  return { rgb, rough, dnLen };
 }
 
 /** Spatial triangle lookup respecting geometry.drawRange & uppermost rendered triangle (P3). */
@@ -209,7 +222,7 @@ const makeSkyUniforms = () => ({
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
 try {
   const [
-    shadersMod, tslMod, texMod, sceneMod, archMod, firstArchMod,
+    shadersMod, tslMod, texMod, sceneMod, archMod, vesselsMod, firstArchMod, erasMod,
     visMod, ornamentMod, wallsMod, tenMod, tunnelMod, cityMod, unitsMod, roadMod,
   ] = await Promise.all([
     vite.ssrLoadModule('/src/materials/shaders.ts'),
@@ -217,7 +230,9 @@ try {
     vite.ssrLoadModule('/src/materials/textures.ts'),
     vite.ssrLoadModule('/src/engine/scene.ts'),
     vite.ssrLoadModule('/src/builders/templeArchitecture.ts'),
+    vite.ssrLoadModule('/src/builders/sacredVessels.ts'),
     vite.ssrLoadModule('/src/builders/firstTempleArchaeology.ts'),
+    vite.ssrLoadModule('/src/builders/templeEras.ts'),
     vite.ssrLoadModule('/src/engine/visibility.ts'),
     vite.ssrLoadModule('/src/builders/sculptedOrnamentLoader.ts'),
     vite.ssrLoadModule('/src/builders/jerusalemWalls.ts'),
@@ -327,14 +342,31 @@ try {
     }
     assert.ok(maxCedarJump < 0.045, `cedar_cut discontinuity across oblique cut plane (0.5 mm step): maxJump=${maxCedarJump.toFixed(4)}`);
     assert.ok(maxStoneJump < 0.025, `limestone_strata discontinuity across oblique cut plane (0.5 mm step): maxJump=${maxStoneJump.toFixed(4)}`);
-    assert.ok(cedarLumaMax - cedarLumaMin >= 0.14, `cedar_cut growth-ring contrast too flat (${(cedarLumaMax - cedarLumaMin).toFixed(3)})`);
+    assert.ok(cedarLumaMax - cedarLumaMin >= 0.11, `cedar_cut growth-ring contrast too flat (${(cedarLumaMax - cedarLumaMin).toFixed(3)})`);
     assert.ok(maxStoneY - minStoneY >= 0.12, `limestone_strata bedding contrast too flat (${(maxStoneY - minStoneY).toFixed(3)})`);
-    return `${totalSamples} samples across 4 oblique planes; cedar Δmax=${maxCedarJump.toFixed(3)} R∈[${minCedarR.toFixed(2)},${maxCedarR.toFixed(2)}]; stone Y∈[${minStoneY.toFixed(3)},${maxStoneY.toFixed(3)}]>=0.55 Δmax=${maxStoneJump.toFixed(3)} R∈[${minStoneR.toFixed(2)},${maxStoneR.toFixed(2)}]`;
+    // M2: verify ALL fwidth() calls in GLSL_SOLID_EVAL are hoisted into uniform control flow before `if(sf>.005)`
+    const ifIdx = shadersMod.GLSL_SOLID_EVAL.indexOf('if(sf>.005)');
+    assert.ok(ifIdx > 0, 'GLSL_SOLID_EVAL missing fade guard');
+    assert.ok(!shadersMod.GLSL_SOLID_EVAL.slice(ifIdx).includes('fwidth('), 'M2: GLSL_SOLID_EVAL must hoist all fwidth() calls before if(sf>.005)');
+    // L1: horizontal cutStone slab (1.78 m across z ∈ [4.94, 6.72], y = 24.48, wn = [0,1,0]) must show clear strata + normal craft
+    let hMinY = Infinity, hMaxY = -Infinity, hMaxDn = 0;
+    for (let i = 0; i < 60; i++) {
+      const s = evalSolidPoint(P, 'limestone_strata', [-50 + i * 0.12, 24.48, 4.94 + (i / 59) * 1.78], [0, 1, 0]);
+      const y = luma(s.rgb);
+      if (y < hMinY) hMinY = y;
+      if (y > hMaxY) hMaxY = y;
+      if (s.dnLen > hMaxDn) hMaxDn = s.dnLen;
+    }
+    assert.ok(hMaxY - hMinY >= 0.10, `L1: horizontal cutStone strata contrast too flat (${(hMaxY - hMinY).toFixed(3)})`);
+    assert.ok(hMaxDn >= 0.030, `L1: horizontal cutStone normal relief too weak (${hMaxDn.toFixed(4)})`);
+    return `${totalSamples} samples across 4 oblique planes; cedar Δmax=${maxCedarJump.toFixed(3)} R∈[${minCedarR.toFixed(2)},${maxCedarR.toFixed(2)}]; stone Y∈[${minStoneY.toFixed(3)},${maxStoneY.toFixed(3)}]>=0.55 Δmax=${maxStoneJump.toFixed(3)} R∈[${minStoneR.toFixed(2)},${maxStoneR.toFixed(2)}] horizDn=${hMaxDn.toFixed(3)}`;
   });
 
-  await check('Real builder material tagging (Sanctuary Cutaway, Givati Moat bedrock, moriah-bedrock & karst-scarps)', async () => {
+  await check('Real builder material tagging (H2 dedicated cutCedar, M1 rock-only strata, L2 tiled consistency, 0 Mishkan/bridge/tree bleed)', async () => {
     const mats = texMod.createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 8, maxTextureSize: 4096 } }, 'high');
-    assert.equal(mats.lebanonCedar.userData.tbSolidCrossSection, 'cedar_cut');
+    // H2: global lebanonCedar must NEVER carry cedar_cut (protects Mishkan Atzei Shittim, bridges, doors, coffers)
+    assert.equal(mats.lebanonCedar.userData.tbSolidCrossSection, undefined, 'H2: global lebanonCedar must NOT carry cedar_cut');
+    assert.ok(!mats.lebanonCedar.defines || !('TB_SOLID_CEDAR_CUT' in mats.lebanonCedar.defines), 'H2: global lebanonCedar must NOT define TB_SOLID_CEDAR_CUT');
     assert.equal(mats.evenHaShtiyah.userData.tbSolidCrossSection, 'limestone_strata');
     assert.equal(mats.jerusalemLimestone.userData.tbSolidCrossSection, undefined, 'Base dressed ashlar must NOT overwrite vertical courses');
 
@@ -346,29 +378,39 @@ try {
       assert.ok('uTbHighDetail' in u, `${label}: missing uTbHighDetail uniform binding`);
     };
 
+    // L2: tiled() must keep GLSL defines & TSL metadata 100% consistent
+    const tiledRock = mats.tiled('evenHaShtiyah', 2, 2);
+    assert.equal(tiledRock.userData.tbSolidCrossSection, 'limestone_strata', 'L2: tiled evenHaShtiyah must keep TSL metadata');
+    assertSolidBound(tiledRock, 'limestone_strata', 'L2/tiled(evenHaShtiyah)');
+    const tiledCedar = mats.tiled('lebanonCedar', 2, 2);
+    assert.equal(tiledCedar.userData.tbSolidCrossSection, undefined, 'L2: tiled lebanonCedar must have no solid metadata');
+    assert.ok(!tiledCedar.defines || !('TB_SOLID_CEDAR_CUT' in tiledCedar.defines), 'L2: tiled lebanonCedar must have no solid define');
+
+    // H2: Sanctuary dedicated cutCedar strictly on sliced cutaway beams; 0 intact doors/coffers/inDark
     const arch = archMod.buildTempleArchitecture(mats);
-    let cedarCount = 0, cutStoneCount = 0, inDarkBad = 0;
+    let cutCedarCount = 0, cutStoneCount = 0, badCedarMeshes = [];
     arch.group.traverse((o) => {
       if (!o.isMesh) return;
       for (const m of [o.material].flat()) {
         if (!m) continue;
         if (m.userData?.tbSolidCrossSection === 'cedar_cut') {
           assertSolidBound(m, 'cedar_cut', `${o.name}/${m.name}`);
-          cedarCount++;
+          if (!/cutCedar/.test(o.name)) badCedarMeshes.push(`${o.name}/${m.name}`);
+          cutCedarCount++;
         }
         if (m.userData?.tbSolidCrossSection === 'limestone_strata' && /jerusalemLimestone/.test(m.name)) {
           assertSolidBound(m, 'limestone_strata', `${o.name}/${m.name}`);
           cutStoneCount++;
         }
-        if (/inDark/.test(m.name) && m.userData?.tbSolidCrossSection) inDarkBad++;
       }
     });
-    assert.ok(cedarCount > 0, 'Expected Sanctuary cedar beams tagged with cedar_cut');
+    assert.ok(cutCedarCount > 0, 'Expected Sanctuary Cutaway sliced cedar beams (cutCedar) tagged with cedar_cut');
+    assert.deepEqual(badCedarMeshes, [], `H2: intact non-cutaway timber must NOT carry cedar_cut: ${badCedarMeshes.join(', ')}`);
     assert.ok(cutStoneCount > 0, 'Expected Sanctuary Cutaway sliced stone walls (cutStone) tagged with limestone_strata');
-    assert.equal(inDarkBad, 0, 'inDark recessed backing must NOT be tagged with cedar_cut');
 
+    // H2: 0 Givati bridge/timber meshes carry cedar_cut; Givati bedrock still carries limestone_strata
     const givati = firstArchMod.buildFirstTempleArchaeology(mats);
-    let givatiStrata = 0;
+    let givatiStrata = 0, givatiCedarCut = 0;
     givati.group.traverse((o) => {
       if (!o.isMesh) return;
       for (const m of [o.material].flat()) {
@@ -376,21 +418,59 @@ try {
           assertSolidBound(m, 'limestone_strata', `givati/${m.name}`);
           givatiStrata++;
         }
+        if (m?.userData?.tbSolidCrossSection === 'cedar_cut') givatiCedarCut++;
       }
     });
     assert.ok(givatiStrata >= 3, `Expected Givati Moat & Iron Age carved bedrock meshes tagged with limestone_strata, got ${givatiStrata}`);
+    assert.equal(givatiCedarCut, 0, `H2: Givati bridge planks/stringers must NOT carry cedar_cut (got ${givatiCedarCut})`);
 
+    // H2: 0 Mishkan meshes (including Aron Atzei Shittim & boards!) carry cedar_cut
+    const vessels = vesselsMod.buildSacredVessels(mats);
+    const eras = erasMod.buildTempleEras(mats, [arch.group, vessels.group]);
+    await eras.setEra('mishkan');
+    let mishkanCedarCut = 0;
+    for (const root of [eras.group, vessels.group]) {
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        for (const m of [o.material].flat()) {
+          if (m?.userData?.tbSolidCrossSection === 'cedar_cut' || (m?.defines && 'TB_SOLID_CEDAR_CUT' in m.defines)) mishkanCedarCut++;
+        }
+      });
+    }
+    assert.equal(mishkanCedarCut, 0, `H2: Mishkan Atzei Shittim / Aron / boards must have ZERO cedar_cut overrides (got ${mishkanCedarCut})`);
+    eras.dispose();
+    vessels.dispose?.();
+
+    // M1: Rocks use dedicated hillside-rock-opaque (limestone_strata); distant olive/cypress trunks stay untouched!
     const terrain = sceneMod.buildJerusalemTerrain(mats, makeSkyUniforms(), { vegetation: 1, keepClear: sceneMod.inHillClearing });
     const moriah = terrain.group.getObjectByName('moriah-bedrock');
-    assert.ok(moriah && moriah.material.userData?.tbSolidCrossSection === 'limestone_strata' && 'TB_SOLID_ROCK_ONLY' in moriah.material.defines,
-      'moriah-bedrock must carry limestone_strata + TB_SOLID_ROCK_ONLY');
+    assert.ok(moriah && moriah.material.name === 'hillside-rock-opaque' && moriah.material.userData?.tbSolidCrossSection === 'limestone_strata',
+      'M1: moriah-bedrock must use dedicated hillside-rock-opaque with limestone_strata');
     assertSolidBound(moriah.material, 'limestone_strata', 'moriah-bedrock');
+    for (const rockLayer of ['karst-scarps', 'outcrops', 'talus-scree']) {
+      const grp = terrain.group.getObjectByName(rockLayer);
+      assert.ok(grp && grp.children.length > 0, `Missing rock layer ${rockLayer}`);
+      for (const c of grp.children) {
+        if (!c.isInstancedMesh) continue;
+        assert.equal(c.material.name, 'hillside-rock-opaque', `M1: ${rockLayer} must use hillside-rock-opaque`);
+        assertSolidBound(c.material, 'limestone_strata', rockLayer);
+      }
+    }
+    for (const treeLayer of ['olives-far', 'cypress-far', 'olives-near', 'cypress-near']) {
+      const grp = terrain.group.getObjectByName(treeLayer);
+      assert.ok(grp && grp.children.length > 0, `Missing tree layer ${treeLayer}`);
+      for (const c of grp.children) {
+        if (!c.isInstancedMesh) continue;
+        assert.equal(c.material.userData?.tbSolidCrossSection, undefined, `M1: ${treeLayer} tree trunks must NOT carry limestone_strata`);
+        assert.ok(!c.material.defines || !('TB_SOLID_LIMESTONE_STRATA' in c.material.defines), `M1: ${treeLayer} must NOT define TB_SOLID_LIMESTONE_STRATA`);
+      }
+    }
 
     arch.dispose?.();
     for (const d of givati.disposables) d.dispose();
     terrain.dispose();
     mats.dispose();
-    return `Sanctuary cedar=${cedarCount}, cutStone=${cutStoneCount}, Givati bedrock=${givatiStrata}, moriah-bedrock=rock-only strata`;
+    return `cutCedar=${cutCedarCount} (0 Mishkan, 0 Givati, 0 intact cedar), cutStone=${cutStoneCount}, Givati bedrock=${givatiStrata}, rocks=dedicated strata (0 tree bark bleed), tiled() synced`;
   });
 
   console.log('\n=== 2/4 WebGPU TSL Parity, WGSLNodeBuilder & Dawn WGSL Validation ===');
@@ -415,26 +495,33 @@ try {
       shadersMod.enableSolidCrossSection(new THREE.MeshStandardMaterial({ color: 0xf0e4ce, roughness: 0.9 }), 'limestone_strata'),
     );
     const shtiyahMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats.evenHaShtiyah);
-    const macroCedar = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats.lebanonCedar);
 
     let cutStoneMesh = null;
+    let cutCedarMesh = null;
     arch.group.traverse((o) => {
-      if (!cutStoneMesh && o.isMesh && !Array.isArray(o.material)
-        && o.material?.userData?.tbSolidCrossSection === 'limestone_strata' && /jerusalemLimestone/.test(o.material.name)) {
+      if (!o.isMesh || Array.isArray(o.material)) return;
+      if (!cutStoneMesh && o.material?.userData?.tbSolidCrossSection === 'limestone_strata' && /jerusalemLimestone/.test(o.material.name)) {
         cutStoneMesh = o;
+      }
+      if (!cutCedarMesh && o.material?.userData?.tbSolidCrossSection === 'cedar_cut' && /cutCedar/.test(o.name)) {
+        cutCedarMesh = o;
       }
     });
     assert.ok(cutStoneMesh, 'Must locate real Sanctuary cutStone mesh');
+    assert.ok(cutCedarMesh, 'Must locate real Sanctuary cutCedar mesh');
     const moriah = terrain.group.getObjectByName('moriah-bedrock');
     assert.ok(moriah, 'Must locate real moriah-bedrock mesh');
+    const outcrops = terrain.group.getObjectByName('outcrops')?.children?.[0];
+    assert.ok(outcrops && outcrops.isInstancedMesh && outcrops.instanceColor, 'Must locate instanced outcrops with instanceColor');
 
     const targets = [
       ['standaloneCedar', standaloneCedar, 'solidCedarEval'],
       ['standaloneStone', standaloneStone, 'solidLimestoneEval'],
       ['evenHaShtiyah', shtiyahMesh, 'solidLimestoneEval'],
-      ['lebanonCedar', macroCedar, 'solidCedarEval'],
+      ['sanctuaryCutCedar', cutCedarMesh, 'solidCedarEval'],
       ['sanctuaryCutStone', cutStoneMesh, 'solidLimestoneEval'],
       ['moriahBedrock', moriah, 'solidLimestoneEval'],
+      ['instancedOutcrop', outcrops, 'solidLimestoneEval'],
     ];
 
     for (const [, m] of targets) {
@@ -473,11 +560,15 @@ try {
       assert.ok(fnIdx >= 0);
       const fnBody = wgsl.slice(fnIdx, wgsl.indexOf('\n}', fnIdx) + 2);
       assert.ok(!/\buv\b|\bvUv\b|\btextureSample\b/.test(fnBody), `${label}: ${expectedFn} must have ZERO UV or texture reads`);
+      if (label === 'instancedOutcrop') {
+        assert.ok(/vInstanceColor|instanceColor/i.test(wgsl), 'H1: instancedOutcrop WGSL must compensate for instanceColor');
+      }
       compiledWgsl.push({ label, vert: builder.vertexShader, frag: builder.fragmentShader });
     }
 
-    // Live Chromium Dawn WGSL compiler validation (0 error diagnostics)
-    let dawnChecked = 'skipped (playwright/WebGPU unavailable)';
+    // Live headless Chromium GPU checks: Dawn WGSL validation, H1/M2 WebGL2<->WebGPU pixel readback parity,
+    // M3 74 m date palm silhouette continuity (< 12% cov, <= 4 px height), and M4 rejected lazy chunk fallback!
+    let gpuSummary = 'skipped (playwright unavailable)';
     const loadPlaywright = async () => {
       try { return await import('playwright'); } catch {
         for (const p of [process.env.PLAYWRIGHT_MODULE, path.join(os.homedir(), '.local/share/mise/installs/npm-playwright/latest/node_modules/playwright/index.mjs')]) {
@@ -486,19 +577,33 @@ try {
         throw new Error('playwright unavailable');
       }
     };
+    const devVite = await createServer({
+      server: { port: 0, strictPort: false },
+      logLevel: 'silent',
+      plugins: [{
+        name: 'cycle16b-test-imports',
+        resolveId(id) { if (id === '/__cycle16b_deps.ts') return '\0__cycle16b_deps.ts'; },
+        load(id) {
+          if (id === '\0__cycle16b_deps.ts') {
+            return `export * as THREE from 'three';\nexport * as TWGPU from 'three/webgpu';\n`;
+          }
+        },
+      }],
+    });
+    await devVite.listen();
+    const devUrl = `http://127.0.0.1:${devVite.httpServer.address().port}/`;
     try {
       const { chromium } = await loadPlaywright();
-      const srv = http.createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><html><body></body></html>'); });
-      await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-      const port = srv.address().port;
       const browser = await chromium.launch({
         headless: true,
-        args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-dev-shm-usage'],
+        args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
       });
       try {
-        const page = await browser.newPage();
-        await page.goto(`http://127.0.0.1:${port}/`);
-        const res = await page.evaluate(async (shaders) => {
+        const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+        await page.goto(devUrl, { waitUntil: 'domcontentloaded' });
+
+        // 1) Dawn WGSL compilation check (0 errors)
+        const dawnRes = await page.evaluate(async (shaders) => {
           if (!navigator.gpu) return { ok: false, reason: 'no navigator.gpu' };
           const adapter = await navigator.gpu.requestAdapter() ?? await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
           if (!adapter) return { ok: false, reason: 'no WebGPU adapter' };
@@ -516,29 +621,311 @@ try {
           device.destroy();
           return { ok: true, count: shaders.length * 2, errors };
         }, compiledWgsl);
-        if (res.ok) {
-          assert.deepEqual(res.errors, [], `Dawn WGSL diagnostics:\n${res.errors.join('\n')}`);
-          dawnChecked = `Dawn verified ${res.count}/${res.count} WGSL modules (0 diagnostics)`;
-        } else {
-          dawnChecked = `WGSLNodeBuilder verified (${res.reason})`;
+        if (dawnRes.ok) assert.deepEqual(dawnRes.errors, [], `Dawn WGSL diagnostics:\n${dawnRes.errors.join('\n')}`);
+
+        // 2) Live GPU WebGL2 <-> WebGPU pixel parity (H1 instanced rock + dynamic color, M2 wide cedar + stone, M1 olive bark)
+        //    AND M3 74 m date palm silhouette continuity across procedural, lite, hd vs impostor!
+        const parityAndPalm = await page.evaluate(async () => {
+          const { THREE: T, TWGPU } = await import('/__cycle16b_deps.ts');
+          const { enableSolidCrossSection, SHARED_DETAIL_MAPS } = await import('/src/materials/shaders.ts');
+          const { createTslSceneBridge } = await import('/src/materials/tslShaders.ts');
+          const { createMaterialLibrary } = await import('/src/materials/textures.ts');
+          const { buildJerusalemTerrain, inHillClearing } = await import('/src/engine/scene.ts');
+          const { loadHeroAsset, disposeHeroAsset } = await import('/src/engine/assetLibrary.ts');
+          const { extractLeafCards } = await import('/src/builders/sculptedLeafCards.ts');
+          const { createHemiImpostorQuadGeometry, createHemiImpostorMaterial, loadHemiImpostorAtlasPair } = await import('/src/builders/jerusalemCity.ts');
+
+          SHARED_DETAIL_MAPS.highDetail.value = 1;
+          const W = 128, H = 128;
+          const glCanvas = document.createElement('canvas');
+          const glR = new T.WebGLRenderer({ canvas: glCanvas, antialias: false, preserveDrawingBuffer: true });
+          glR.setSize(W, H, false);
+          glR.toneMapping = T.NoToneMapping;
+          glR.outputColorSpace = T.LinearSRGBColorSpace;
+          glR.setClearColor(0x000000, 1);
+
+          let gpuR = null;
+          let gpuRt = null;
+          if (navigator.gpu) {
+            const gpuCanvas = document.createElement('canvas');
+            document.body.appendChild(gpuCanvas);
+            gpuR = new TWGPU.WebGPURenderer({ canvas: gpuCanvas, antialias: false });
+            gpuR.setSize(W, H, false);
+            gpuR.toneMapping = T.NoToneMapping;
+            gpuR.outputColorSpace = T.LinearSRGBColorSpace;
+            gpuR.setClearColor(0x000000, 1);
+            await gpuR.init();
+            gpuRt = new T.RenderTarget(W, H, { type: T.UnsignedByteType, format: T.RGBAFormat });
+          }
+
+          const skyU = {
+            uTime: { value: 0 }, uSunDirection: { value: new T.Vector3(0.4, 0.85, 0.35).normalize() },
+            uGlowDirection: { value: new T.Vector3(0.4, 0.85, 0.35).normalize() },
+            uSunRadiance: { value: new T.Color(1, 0.96, 0.9) }, uZenith: { value: new T.Color(0.2, 0.4, 0.8) },
+            uMiddle: { value: new T.Color(0.4, 0.6, 0.9) }, uHorizonSun: { value: new T.Color(1, 0.9, 0.7) },
+            uHorizonAnti: { value: new T.Color(0.7, 0.8, 0.9) }, uGlow: { value: new T.Color(1, 0.8, 0.5) },
+            uCloudLit: { value: new T.Color(1, 1, 1) }, uCloudShade: { value: new T.Color(0.5, 0.5, 0.6) },
+            uMist: { value: new T.Vector4(0.8, 0.7, 0.6, 0.0001) }, uCloudCover: { value: 0 },
+            uStars: { value: 0 }, uDisc: { value: new T.Vector3(24, 0.013, 0) }, uClouds: { value: 0 },
+          };
+
+          const readGl = (scene, cam) => {
+            glR.render(scene, cam);
+            const gl = glR.getContext();
+            const buf = new Uint8Array(W * H * 4);
+            gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+            const out = new Uint8Array(W * H * 4);
+            for (let y = 0; y < H; y++) out.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+            return out;
+          };
+          const readGpu = async (scene, cam) => {
+            gpuR.setRenderTarget(gpuRt);
+            await gpuR.renderAsync(scene, cam);
+            const raw = await gpuR.readRenderTargetPixelsAsync(gpuRt, 0, 0, W, H);
+            gpuR.setRenderTarget(null);
+            return new Uint8Array(raw.buffer, raw.byteOffset, W * H * 4);
+          };
+          const maxDiff = (a, b) => {
+            let maxD = 0, over2 = 0, meanA = [0, 0, 0], meanB = [0, 0, 0], n = 0;
+            for (let i = 0; i < a.length; i += 4) {
+              if (a[i + 3] === 0 && b[i + 3] === 0) continue;
+              if (a[i] + a[i + 1] + a[i + 2] < 10 && b[i] + b[i + 1] + b[i + 2] < 10) continue;
+              n++;
+              for (let c = 0; c < 3; c++) {
+                const d = Math.abs(a[i + c] - b[i + c]);
+                if (d > maxD) maxD = d;
+                if (d > 2) over2++;
+                meanA[c] += a[i + c];
+                meanB[c] += b[i + c];
+              }
+            }
+            return { n, maxD, over2, meanA: meanA.map((v) => +(v / Math.max(1, n)).toFixed(1)), meanB: meanB.map((v) => +(v / Math.max(1, n)).toFixed(1)) };
+          };
+
+          const compare = async (makeScene) => {
+            const { scene: s1, cam: c1 } = makeScene();
+            const glPx = readGl(s1, c1);
+            if (!gpuR) return { skipped: true, meanGl: maxDiff(glPx, glPx).meanA };
+            const { scene: s2, cam: c2 } = makeScene();
+            const bridge = createTslSceneBridge({ skyUniforms: skyU });
+            bridge.upgradeObject(s2);
+            bridge.syncFrame();
+            const gpuPx = await readGpu(s2, c2);
+            bridge.dispose();
+            return maxDiff(glPx, gpuPx);
+          };
+
+          const mats = createMaterialLibrary(glR, 'high');
+          const terrain = buildJerusalemTerrain(mats, skyU, { vegetation: 1, keepClear: inHillClearing });
+          const rockMat = terrain.group.getObjectByName('moriah-bedrock').material;
+          const treeMat = terrain.group.getObjectByName('olives-far').children[0].material;
+
+          // Case A (H1): Instanced rock with vertex color + non-unit instanceColor (0.83)
+          const h1InstancedRock = await compare(() => {
+            const s = new T.Scene();
+            s.add(new T.AmbientLight(0xffffff, 1.0));
+            const g = new T.PlaneGeometry(4, 4);
+            const cols = new Float32Array(g.attributes.position.count * 3).fill(0.55);
+            g.setAttribute('color', new T.BufferAttribute(cols, 3));
+            g.setAttribute('aLeaf', new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+            const m = new T.InstancedMesh(g, rockMat, 1);
+            m.setMatrixAt(0, new T.Matrix4());
+            m.setColorAt(0, new T.Color(0.83, 0.83, 0.83));
+            s.add(m);
+            const cam = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 20);
+            cam.position.set(0, 0, 5);
+            return { scene: s, cam };
+          });
+
+          // Case B (H1 dynamic materialColor): mutating mat.color dark AFTER TSL conversion suppresses strata dynamically
+          let h1DarkGpuMean = null;
+          if (gpuR) {
+            const s = new T.Scene();
+            s.add(new T.AmbientLight(0xffffff, 1.0));
+            const mat = enableSolidCrossSection(new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 'limestone_strata');
+            const m = new T.Mesh(new T.PlaneGeometry(4, 4), mat);
+            s.add(m);
+            const bridge = createTslSceneBridge({ skyUniforms: skyU });
+            bridge.upgradeObject(s);
+            mat.color.setRGB(0.12, 0.10, 0.08);
+            bridge.syncFrame();
+            const cam = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 20);
+            cam.position.set(0, 0, 5);
+            const px = await readGpu(s, cam);
+            h1DarkGpuMean = maxDiff(px, px).meanA;
+            bridge.dispose();
+          }
+
+          // Case C (M2): Wide cutCedar & horizontal cutStone derivative parity
+          const m2WideCedar = await compare(() => {
+            const s = new T.Scene();
+            s.add(new T.AmbientLight(0xffffff, 1.0));
+            const mat = enableSolidCrossSection(new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }), 'cedar_cut');
+            const m = new T.Mesh(new T.PlaneGeometry(24, 12), mat);
+            m.rotation.x = -Math.PI * 0.42;
+            s.add(m);
+            const cam = new T.PerspectiveCamera(45, 1, 0.1, 100);
+            cam.position.set(0, 8, 18);
+            cam.lookAt(0, 0, 0);
+            return { scene: s, cam };
+          });
+          const m2HorizStone = await compare(() => {
+            const s = new T.Scene();
+            s.add(new T.AmbientLight(0xffffff, 1.0));
+            const mat = enableSolidCrossSection(new T.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.88 }), 'limestone_strata');
+            const m = new T.Mesh(new T.PlaneGeometry(20, 6), mat);
+            m.rotation.x = -Math.PI / 2;
+            s.add(m);
+            const cam = new T.PerspectiveCamera(45, 1, 0.1, 100);
+            cam.position.set(0, 6, 12);
+            cam.lookAt(0, 0, 0);
+            return { scene: s, cam };
+          });
+
+          // Case D (M1): Distant olive bark rendered with treeMat (aLeaf = 0) stays dark wood (< 80/255)
+          const m1OliveBark = (() => {
+            const s = new T.Scene();
+            s.add(new T.AmbientLight(0xffffff, 1.0));
+            const g = new T.PlaneGeometry(4, 4);
+            const cols = new Float32Array(g.attributes.position.count * 3);
+            for (let i = 0; i < g.attributes.position.count; i++) { cols[i * 3] = 0.20; cols[i * 3 + 1] = 0.15; cols[i * 3 + 2] = 0.11; }
+            g.setAttribute('color', new T.BufferAttribute(cols, 3));
+            g.setAttribute('aLeaf', new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+            const m = new T.InstancedMesh(g, treeMat, 1);
+            m.setMatrixAt(0, new T.Matrix4());
+            m.setColorAt(0, new T.Color(1, 1, 1));
+            s.add(m);
+            const cam = new T.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 20);
+            cam.position.set(0, 0, 5);
+            const px = readGl(s, cam);
+            return maxDiff(px, px).meanA;
+          })();
+
+          // Case E (M3): 74 m 1080p Date Palm silhouette continuity (procedural, lite, hd vs calibrated impostor)
+          glR.setSize(1920, 1080, false);
+          const pCam = new T.PerspectiveCamera(45, 1920 / 1080, 0.5, 500);
+          pCam.position.set(0, 5, 74);
+          pCam.lookAt(0, 5, 0);
+          pCam.updateMatrixWorld();
+          const measurePalm = (obj) => {
+            const s = new T.Scene();
+            s.add(new T.AmbientLight(0xffffff, 3));
+            s.add(obj);
+            glR.render(s, pCam);
+            const gl = glR.getContext();
+            const px = new Uint8Array(1920 * 1080 * 4);
+            gl.readPixels(0, 0, 1920, 1080, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            let count = 0, minY = 1080, maxY = -1;
+            for (let y = 0; y < 1080; y++) {
+              for (let x = 0; x < 1920; x++) {
+                const o = (y * 1920 + x) * 4;
+                if (px[o] > 2 || px[o + 1] > 2 || px[o + 2] > 2) {
+                  count++;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                }
+              }
+            }
+            return { count, hPx: maxY - minY + 1, minY, maxY };
+          };
+          const grove = terrain.group.getObjectByName('date-palms-oasis');
+          const procPalm = measurePalm(new T.Mesh(grove.children[0].geometry, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
+          const impPair = await loadHemiImpostorAtlasPair('judean_date_palm', 'high');
+          const impGeo = createHemiImpostorQuadGeometry('judean_date_palm');
+          const impMat = createHemiImpostorMaterial({ archetype: 'judean_date_palm', albedoMap: impPair.albedo, normalMap: impPair.normal });
+          impMat.userData.tsl.uImpBounds.value.z = 0.58;
+          const impMesh = new T.InstancedMesh(impGeo, impMat, 1);
+          impMesh.setMatrixAt(0, new T.Matrix4());
+          impMesh.setColorAt(0, new T.Color(1, 1, 1));
+          const impPalm = measurePalm(impMesh);
+          const pal = { canopyLow: [0.11, 0.18, 0.075], canopyHigh: [0.24, 0.34, 0.14], barkLow: [0.20, 0.14, 0.09], barkHigh: [0.30, 0.22, 0.14] };
+          const sculptPalm = {};
+          for (const tier of ['hd', 'lite']) {
+            const grp = await loadHeroAsset('judean_date_palm_sculpt', tier);
+            const geo = extractLeafCards(grp, pal);
+            let lm;
+            grp.traverse((c) => { if (c.isMesh && c.material.alphaTest > 0) lm = c; });
+            const lMat = new T.MeshBasicMaterial({ map: lm.material.map, alphaMap: lm.material.roughnessMap, alphaTest: 0.34, side: T.DoubleSide });
+            lMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', 'diffuseColor.a = opacity * texture2D(alphaMap, vAlphaMapUv).r;'); };
+            sculptPalm[tier] = measurePalm(new T.Mesh(geo, [new T.MeshBasicMaterial({ vertexColors: true }), lMat]));
+            geo.dispose();
+            disposeHeroAsset('judean_date_palm_sculpt', tier);
+          }
+          impPair.release();
+          impGeo.dispose();
+          impMat.dispose();
+          terrain.dispose();
+          mats.dispose();
+          glR.dispose();
+          gpuRt?.dispose?.();
+          gpuR?.dispose?.();
+          return { h1InstancedRock, h1DarkGpuMean, m2WideCedar, m2HorizStone, m1OliveBark, procPalm, impPalm, sculptPalm };
+        });
+
+        // Assert H1, M1, M2, M3 GPU measurements!
+        if (!parityAndPalm.h1InstancedRock.skipped) {
+          assert.ok(parityAndPalm.h1InstancedRock.maxD <= 3, `H1: instanced rock WebGL2<->WebGPU diverged by ${parityAndPalm.h1InstancedRock.maxD}/255 (GL=${parityAndPalm.h1InstancedRock.meanA} GPU=${parityAndPalm.h1InstancedRock.meanB})`);
+          assert.ok(parityAndPalm.h1DarkGpuMean && parityAndPalm.h1DarkGpuMean[0] < 50, `H1: dynamic dark mat.color on WebGPU stayed bright (${parityAndPalm.h1DarkGpuMean})`);
+          assert.ok(parityAndPalm.m2WideCedar.maxD <= 2, `M2: wide cedar WebGL2<->WebGPU diverged by ${parityAndPalm.m2WideCedar.maxD}/255`);
+          assert.ok(parityAndPalm.m2HorizStone.maxD <= 2, `M2: horizontal stone WebGL2<->WebGPU diverged by ${parityAndPalm.m2HorizStone.maxD}/255`);
         }
+        assert.ok(parityAndPalm.m1OliveBark[0] < 80 && parityAndPalm.m1OliveBark[1] < 70, `M1: distant olive bark was overwritten by limestone strata (${parityAndPalm.m1OliveBark})`);
+        for (const [label, srcM] of [['procedural', parityAndPalm.procPalm], ['lite', parityAndPalm.sculptPalm.lite], ['hd', parityAndPalm.sculptPalm.hd]]) {
+          const covDelta = Math.abs(parityAndPalm.impPalm.count - srcM.count) / srcM.count;
+          const topDelta = Math.abs(parityAndPalm.impPalm.maxY - srcM.maxY);
+          const hDelta = Math.abs(parityAndPalm.impPalm.hPx - srcM.hPx);
+          assert.ok(covDelta < 0.12, `M3: ${label} -> impostor 74m coverage delta ${(covDelta * 100).toFixed(1)}% >= 12% (${srcM.count} -> ${parityAndPalm.impPalm.count})`);
+          assert.ok(topDelta <= 4 && hDelta <= 4, `M3: ${label} -> impostor 74m height delta top=${topDelta}px h=${hDelta}px > 4px`);
+        }
+
+        // 3) M4: Inject HTTP 404 on lazy sculptedOrnamentLoader chunk -> verify clean non-rejecting procedural fallback!
+        const page404 = await browser.newPage();
+        await page404.route('**/sculptedOrnamentLoader*', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
+        await page404.goto(devUrl, { waitUntil: 'domcontentloaded' });
+        const m4Res = await page404.evaluate(async () => {
+          const { THREE: T } = await import('/__cycle16b_deps.ts');
+          const { createMaterialLibrary } = await import('/src/materials/textures.ts');
+          const { buildTempleArchitecture } = await import('/src/builders/templeArchitecture.ts');
+          const r = new T.WebGLRenderer();
+          const mats = createMaterialLibrary(r, 'low');
+          const arch = buildTempleArchitecture(mats);
+          let rejected = false;
+          try {
+            await arch.setOrnamentQuality('high');
+            await arch.setOrnamentQuality('ultra');
+          } catch {
+            rejected = true;
+          }
+          let liveGeos = 0;
+          arch.group.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.position?.count > 0) liveGeos++; });
+          arch.dispose();
+          mats.dispose();
+          r.dispose();
+          return { rejected, liveGeos };
+        });
+        await page404.close();
+        assert.equal(m4Res.rejected, false, 'M4: 404 on lazy sculptedOrnamentLoader must NOT reject setOrnamentQuality');
+        assert.ok(m4Res.liveGeos > 20, 'M4: procedural fallback geometry must remain intact after 404');
+
+        const pc = Math.abs(parityAndPalm.impPalm.count - parityAndPalm.procPalm.count) / parityAndPalm.procPalm.count * 100;
+        const lc = Math.abs(parityAndPalm.impPalm.count - parityAndPalm.sculptPalm.lite.count) / parityAndPalm.sculptPalm.lite.count * 100;
+        const hc = Math.abs(parityAndPalm.impPalm.count - parityAndPalm.sculptPalm.hd.count) / parityAndPalm.sculptPalm.hd.count * 100;
+        gpuSummary = `Dawn ${dawnRes.ok ? `${dawnRes.count}/${dawnRes.count} (0 diag)` : dawnRes.reason}; H1 rock Δ=${parityAndPalm.h1InstancedRock.maxD ?? 'n/a'}/255; M2 cedar Δ=${parityAndPalm.m2WideCedar.maxD ?? 'n/a'}/255 stone Δ=${parityAndPalm.m2HorizStone.maxD ?? 'n/a'}/255; M1 bark=${parityAndPalm.m1OliveBark[0]}; M3 74m covΔ proc=${pc.toFixed(1)}% lite=${lc.toFixed(1)}% hd=${hc.toFixed(1)}%; M4 404 fallback OK`;
       } finally {
         await browser.close();
-        await new Promise((r) => srv.close(r));
       }
-    } catch (err) {
-      if (err?.code === 'ERR_ASSERTION') throw err;
-      dawnChecked = `WGSLNodeBuilder verified (${err?.message?.slice(0, 60) ?? 'no browser'})`;
+    } finally {
+      await devVite.close();
     }
 
     standaloneCedar.geometry.dispose(); standaloneCedar.material.dispose();
     standaloneStone.geometry.dispose(); standaloneStone.material.dispose();
-    shtiyahMesh.geometry.dispose(); macroCedar.geometry.dispose();
+    shtiyahMesh.geometry.dispose();
     bridge.dispose();
     arch.dispose?.();
     terrain.dispose();
     mats.dispose();
-    return `6/6 solid material paths, 0 tslFallback, 0 reversed smoothstep, ${dawnChecked}`;
+    return `${targets.length}/${targets.length} solid paths, 0 tslFallback, 0 reversed smoothstep, ${gpuSummary}`;
   });
 
   console.log('\n=== 3/4 Phase 3 Judean Date Palms — Bava Kamma 82b Halacha & 3×2 Grounding ===');

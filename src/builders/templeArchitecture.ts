@@ -73,7 +73,7 @@ const DEG = THREE.MathUtils.DEG2RAD;
 
 /** `in…` materials are for rooms: they reflect a golden room instead of the sky. */
 export type Mat =
-  | 'limestone' | 'wetStone' | 'cutStone' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'milah' | 'rock'
+  | 'limestone' | 'wetStone' | 'cutStone' | 'cutCedar' | 'wave' | 'wavePale' | 'waveBlue' | 'waveGreen' | 'shish' | 'kachal' | 'marmora' | 'pave' | 'gold' | 'relief' | 'bronze' | 'cedar' | 'milah' | 'rock'
   | 'inShish' | 'inKachal' | 'inWave' | 'inGold' | 'inSatin' | 'inFloor' | 'inBronze' | 'inRelief' | 'inCedar' | 'inDark' | 'inSilver' | 'inCarved' | 'paroches' | 'parochesBack' | 'dark' | 'ember' | 'iron' | 'lampFlame' | 'courtBand';
 
 interface MasonryPalette {
@@ -206,7 +206,7 @@ function paintRoom(): THREE.DataTexture {
 }
 
 const LIBRARY: Partial<Record<Mat, MaterialName>> = {
-  limestone: 'jerusalemLimestone', wetStone: 'jerusalemLimestone', cutStone: 'jerusalemLimestone', wave: 'marbleWaveWall',
+  limestone: 'jerusalemLimestone', wetStone: 'jerusalemLimestone', cutStone: 'jerusalemLimestone', cutCedar: 'lebanonCedar', wave: 'marbleWaveWall',
   wavePale: 'marbleWaveWall', waveBlue: 'marbleWaveWall', waveGreen: 'marbleWaveWall', shish: 'avneiShish', kachal: 'avneiKachal',
   marmora: 'avneiMarmora', courtBand: 'avneiShish', pave: 'courtyardPavement', gold: 'pureGold', relief: 'goldCheruvimRelief', bronze: 'corinthianBronze',
   cedar: 'lebanonCedar', milah: 'lebanonCedar', rock: 'evenHaShtiyah', paroches: 'parochesTapestry', parochesBack: 'parochesBackTapestry',
@@ -220,7 +220,7 @@ const LIBRARY: Partial<Record<Mat, MaterialName>> = {
  */
 const FINISH: Partial<Record<Mat, { shade?: number; rough?: number; roughScale?: number; tint?: P3 }>> = {
   milah: { tint: [1.15, 0.72, 0.38], rough: 0.63 },
-  limestone: { shade: 0.82 }, cutStone: { shade: 0.96, rough: 0.88 }, wave: { shade: 0.8, rough: 0.5 },
+  limestone: { shade: 0.82 }, cutStone: { shade: 0.96, rough: 0.88 }, cutCedar: { shade: 1.0, rough: 0.78 }, wave: { shade: 0.8, rough: 0.5 },
   shish: { shade: 0.74, roughScale: 1.35 }, marmora: { shade: 0.85, roughScale: 1.25 }, courtBand: { shade: 0.92, roughScale: 1.6 }, kachal: { roughScale: 1.2 }, gold: { rough: 1.0 },
   relief: { shade: 0.8, rough: 0.62 }, inRelief: { rough: 0.4 }, inShish: { shade: 0.76, roughScale: 1.15 },
   // Every surface of the Heichal and the Devir is gold (I Melachim 6:22), told apart by how it was worked.
@@ -346,12 +346,8 @@ function createPalette(library: MaterialLibrary): Palette {
       copy.customProgramCacheKey = source.customProgramCacheKey;
     }
     inherit(mat, copy, source);
-    if (mat === 'inDark') {
-      if (copy.defines) delete copy.defines.TB_SOLID_CEDAR_CUT;
-      delete copy.userData.tbSolidCrossSection;
-    } else if (mat === 'cutStone') {
-      enableSolidCrossSection(copy, 'limestone_strata');
-    }
+    if (mat === 'cutStone') enableSolidCrossSection(copy, 'limestone_strata');
+    else if (mat === 'cutCedar') enableSolidCrossSection(copy, 'cedar_cut');
     if (mat === 'courtBand') {
       // From far above, fifteen millimetres are less than one step of the depth buffer. One step nearer settles it.
       // No slope factor: at a low angle that would pull the bands through a floor laid over them.
@@ -848,6 +844,7 @@ export class Kit {
   private part = '';
   private silent = false;
   private inRoof = false;
+  private inCutCedar = false;
   private inVariant: readonly string[] = [];
 
   constructor(
@@ -887,6 +884,14 @@ export class Kit {
     this.inRoof = true;
     fn();
     this.inRoof = before;
+  }
+
+  /** Route sliced cutaway cedar beams inside `fn` to the dedicated `cutCedar` solid cross-section material (never intact timber). */
+  cutawayCedar(fn: () => void): void {
+    const before = this.inCutCedar;
+    this.inCutCedar = true;
+    fn();
+    this.inCutCedar = before;
   }
 
   /** What `fn` builds goes into a group of this name inside the group of its source entry, so that another reading can take its place. They nest. */
@@ -992,7 +997,8 @@ export class Kit {
   /** Axis-aligned block. */
   box(mat: Mat, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, o?: AddOptions): void {
     if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6 || z1 - z0 < 1e-6) return;
-    this.stamp(mat, 'box', () => new THREE.BoxGeometry(),
+    const useMat: Mat = this.inCutCedar && mat === 'cedar' ? 'cutCedar' : mat;
+    this.stamp(useMat, 'box', () => new THREE.BoxGeometry(),
       [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [x1 - x0, y1 - y0, z1 - z0], o);
     this.solid(x0, x1, y0, y1, z0, z1);
   }
@@ -4623,7 +4629,9 @@ function buildBody(kit: Kit): void {
         kit.plate('limestone', 'x', [...arc(c, base, r, Math.PI, 0, 16), [b, FLOOR + 40.4], [a, FLOOR + 40.4]], side(s, 16.5, 20));
         kit.archivolt('shish', 'x', c, base, r, 0.4, s > 0 ? [19.95, 20.2] : [-20.2, -19.95], 'gold');
       }
-      kit.box('cedar', -146, east, FLOOR + 40.4, FLOOR + 41, ...side(s, 14, 20));
+      kit.cutawayCedar(() => {
+        kit.box('cedar', -146, east, FLOOR + 40.4, FLOOR + 41, ...side(s, 14, 20));
+      });
     }
     kit.roof(() => kit.box('limestone', -146, -114, FLOOR + 20, FLOOR + 41, -10.3, 10.3));
     kit.box('limestone', -146.2, -146, FLOOR + 21, FLOOR + 41, -20, 20);
@@ -7047,9 +7055,14 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
         return;
       }
       if (!ornamentSwapper) {
-        const { createSculptedAssetSwapper } = await import('./sculptedOrnamentLoader');
-        if (ornamentDisposed || myToken !== ornamentToken) return;
-        ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });
+        try {
+          const { createSculptedAssetSwapper } = await import('./sculptedOrnamentLoader');
+          if (ornamentDisposed || myToken !== ornamentToken) return;
+          ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });
+        } catch (err) {
+          console.warn('[templeArchitecture] sculptedOrnamentLoader unavailable; keeping procedural fallback:', err);
+          return;
+        }
       }
       return ornamentSwapper.setQuality(q);
     },

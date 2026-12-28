@@ -31,6 +31,7 @@ import {
   context,
   varying,
   vertexColor,
+  materialReference,
   normalGeometry,
   normalWorldGeometry,
   diffuseColor,
@@ -706,13 +707,13 @@ fn solidCedarEval(p: vec3f, wnIn: vec3f, fwR: f32, fade: f32) -> mat4x4f {
   let eg = smoothstep(0.4, 0.85, abs(wn.x));
   let pore = tbSN3(p * 24.0);
   let wb = mix(vec3f(${fmtWgslF32(SC_P.heartwood)}), vec3f(${fmtWgslF32(SC_P.sapwood)}), smoothstep(0.15, 0.5, r));
-  let col = mix(vec3f(${fmtWgslF32(SC_P.latewood)}), wb, 0.25 + 0.75 * rm)
+  let col = mix(vec3f(${fmtWgslF32(SC_P.latewood)}), wb, 0.38 + 0.62 * rm)
     * (1.0 + (ray - 0.5) * ${SC_P.rayStrength.toFixed(4)} + (pore - 0.5) * 0.06 * raa);
   let rgh = clamp(mix(${SC_P.roughMax.toFixed(3)}, ${SC_P.roughMin.toFixed(3)}, rm) + eg * ${SC_P.endGrainRoughBoost.toFixed(4)}, ${SC_P.roughMin.toFixed(3)}, ${SC_P.roughMax.toFixed(3)});
   let dq = cos(py) * q / max(ql, 1e-4);
   let gw = vec3f(0.0, dq.x, dq.y) * (cos(ph * 6.283) * ${SC_P.normalAmp.toFixed(4)} * raa);
   let dn = gw - wn * dot(gw, wn);
-  let cwt = fade * mix(0.88, 0.96, eg);
+  let cwt = fade * mix(0.86, 0.95, eg);
   return mat4x4f(
     vec4f(col, rgh),
     vec4f(dn, cwt),
@@ -723,13 +724,16 @@ fn solidCedarEval(p: vec3f, wnIn: vec3f, fwR: f32, fade: f32) -> mat4x4f {
 `, [solidCrossSectionCore]);
 
 const solidLimestoneEval = wgslFn<Record<string, Node>>(/* wgsl */ `
-fn solidLimestoneEval(p: vec3f, wnIn: vec3f, fwB: f32, fwC: f32, fade: f32) -> mat4x4f {
+fn solidLimestoneEval(p: vec3f, wnIn: vec3f, fwB: f32, fwC: f32, fwH: f32, fade: f32) -> mat4x4f {
   if (fade <= 0.005) {
     return mat4x4f(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0));
   }
   let wn = select(vec3f(0.0, 1.0, 0.0), normalize(wnIn), length(wnIn) > 1e-6);
   let dip = vec3f(${fmtWgslF32(SL_P.dip)});
-  let bed = dot(p, dip) * ${SL_P.strataFreq.toFixed(4)} + (tbSFbm3(p * ${SL_P.warpFreq.toFixed(4)}) - 0.5) * ${SL_P.warpAmp.toFixed(4)};
+  let hc = smoothstep(0.55, 0.85, abs(wn.y));
+  let wp = tbSFbm3(p * ${SL_P.warpFreq.toFixed(4)}) - 0.5;
+  let bed = dot(p, dip) * ${SL_P.strataFreq.toFixed(4)} + wp * ${SL_P.warpAmp.toFixed(4)}
+    + hc * sin((p.x * 0.42 - p.z * 0.91) * 2.4 + wp * 2.2) * 0.65;
   let baa = 1.0 - smoothstep(0.25, 0.75, fwB);
   let slow = 0.5 + 0.5 * sin(bed * 2.0 + 0.5 * sin(bed));
   let fine = 0.5 + 0.5 * sin(bed * ${SL_P.fineFreq.toFixed(4)} + tbSN3(p * 2.0) * 1.5);
@@ -743,8 +747,10 @@ fn solidLimestoneEval(p: vec3f, wnIn: vec3f, fwB: f32, fwC: f32, fade: f32) -> m
   let rgh = clamp(mix(${SL_P.roughMax.toFixed(3)}, ${SL_P.roughMin.toFixed(3)}, slow) + ch * 0.04, ${SL_P.roughMin.toFixed(3)}, ${SL_P.roughMax.toFixed(3)});
   let vert = 1.0 - smoothstep(0.45, 0.8, abs(wn.y));
   let cc = (p.x + p.z) * ${SL_P.chiselFreq.toFixed(3)} + p.y * 12.0;
-  let gw = dip * (cos(bed * 2.0) * ${SL_P.bedNormalAmp.toFixed(4)} * baa)
-    + vec3f(0.6, 0.4, 0.6) * (cos(cc) * ${SL_P.chiselAmp.toFixed(4)} * vert * (1.0 - smoothstep(0.25, 0.75, fwC)));
+  let chz = (p.x - p.z) * ${(SL_P.chiselFreq * 0.75).toFixed(4)};
+  let gw = (dip + vec3f(0.42, 0.0, -0.91) * (hc * 0.85)) * (cos(bed * 2.0) * ${SL_P.bedNormalAmp.toFixed(4)} * baa)
+    + vec3f(0.6, 0.4, 0.6) * (cos(cc) * ${SL_P.chiselAmp.toFixed(4)} * vert * (1.0 - smoothstep(0.25, 0.75, fwC)))
+    + vec3f(0.7, 0.0, -0.7) * (cos(chz) * ${(SL_P.chiselAmp * 0.82).toFixed(4)} * hc * (1.0 - smoothstep(0.25, 0.75, fwH)));
   let dn = gw - wn * dot(gw, wn);
   return mat4x4f(
     vec4f(col, rgh),
@@ -2949,7 +2955,13 @@ export function createTslSceneBridge(options: {
       return mix(underside, underside.mul(1.18).add(vec3(0.018, 0.016, 0.010)), far.mul(leaf));
     })();
     if (!near && src.userData?.tbSolidCrossSection === 'limestone_strata') {
-      applySolidCrossSection(mat, 'limestone_strata', src, mesh.geometry.hasAttribute('color'), float(1.0).sub(step(0.5, leaf)));
+      applySolidCrossSection(
+        mat,
+        'limestone_strata',
+        src,
+        mesh.geometry.hasAttribute('color'),
+        mesh instanceof THREE.InstancedMesh && mesh.instanceColor !== null,
+      );
     }
     return mat;
   };
@@ -4488,7 +4500,7 @@ export function createTslSceneBridge(options: {
     kind: SolidCrossSectionKind,
     src: THREE.MeshStandardMaterial,
     hasColorAttr: boolean,
-    maskNode?: Node<'float'>,
+    hasInstanceColor = false,
   ): void => {
     const baseColor = mat.colorNode ? convert(mat.colorNode as Node, 'vec4') as Node<'vec4'> : (convert(materialColor as unknown as Node<'vec4'>, 'vec4') as Node<'vec4'>);
     const baseRough = (mat.roughnessNode as Node<'float'> | null) ?? (materialRoughness as Node<'float'>);
@@ -4497,11 +4509,10 @@ export function createTslSceneBridge(options: {
     const fadeNear = kind === 'cedar_cut' ? SC_P.fadeNear : SL_P.fadeNear;
     const fadeFar = kind === 'cedar_cut' ? SC_P.fadeFar : SL_P.fadeFar;
     let fade: Node<'float'> = highDetailNode.mul(float(1.0).sub(smoothstep(fadeNear, fadeFar, viewDist)));
-    if (maskNode) {
-      fade = fade.mul(maskNode);
-    } else if (kind === 'limestone_strata') {
-      const tintLuma = src.color.r * 0.2126 + src.color.g * 0.7152 + src.color.b * 0.0722;
-      fade = fade.mul(smoothstep(float(0.22), float(0.35), float(tintLuma)));
+    if (kind === 'limestone_strata') {
+      const dynTint = materialReference('color', 'color') as unknown as Node<'vec3'>;
+      const tintLuma = dot(dynTint, vec3(0.2126, 0.7152, 0.0722));
+      fade = fade.mul(smoothstep(float(0.22), float(0.35), tintLuma));
     }
     const sFade = fade.toVar('tbSolidFade');
     let sEval: Node<'mat4'>;
@@ -4516,16 +4527,24 @@ export function createTslSceneBridge(options: {
       const fwB = fwidth(bedBase).toVar('tbSolidFwB');
       const chiselBase = positionWorld.x.add(positionWorld.z).mul(SL_P.chiselFreq).add(positionWorld.y.mul(12.0));
       const fwC = fwidth(chiselBase).toVar('tbSolidFwC');
-      sEval = (solidLimestoneEval({ p: positionWorld, wnIn: normalWorldGeometry, fwB, fwC, fade: sFade }) as Node<'mat4'>).toVar('tbSolidEval');
+      const horizBase = positionWorld.x.sub(positionWorld.z).mul(SL_P.chiselFreq * 0.75);
+      const fwH = fwidth(horizBase).toVar('tbSolidFwH');
+      sEval = (solidLimestoneEval({ p: positionWorld, wnIn: normalWorldGeometry, fwB, fwC, fwH, fade: sFade }) as Node<'mat4'>).toVar('tbSolidEval');
     }
     const sColRgh = sEval.mul(vec4(1, 0, 0, 0));
     const sDnWt = sEval.mul(vec4(0, 1, 0, 0));
     const sOutFade = sEval.mul(vec4(0, 0, 1, 0)).x;
-    const undoVertexColor = mat.vertexColors && hasColorAttr;
+    // Match Three.js setupDiffuseColor's exact post-colorNode multiplication (vertexColor * instanceColor)
+    // so final diffuseColor.rgb === mix(baseColor.rgb * vcMul, sColRgh.xyz, sDnWt.w) bit-for-bit with WebGL2.
+    const undoVertex = mat.vertexColors && hasColorAttr;
     mat.colorNode = Fn(() => {
-      const targetRgb = undoVertexColor
-        ? sColRgh.xyz.div(max(attribute('color', 'vec3') as Node<'vec3'>, vec3(0.08)))
-        : sColRgh.xyz;
+      let vcMul: Node<'vec3'> | null = null;
+      if (undoVertex) vcMul = (vertexColor() as unknown as Node<'vec4'>).xyz;
+      if (hasInstanceColor) {
+        const ic = instanceColor as unknown as Node<'vec3'>;
+        vcMul = vcMul ? vcMul.mul(ic) : ic;
+      }
+      const targetRgb = vcMul ? sColRgh.xyz.div(max(vcMul, vec3(1e-4))) : sColRgh.xyz;
       return vec4(mix(baseColor.rgb, targetRgb, sDnWt.w), baseColor.a);
     })();
     mat.roughnessNode = Fn(() => mix(baseRough, sColRgh.w, sOutFade))();
@@ -5942,7 +5961,10 @@ export function createTslSceneBridge(options: {
         nodeMat = createGroundMaterial(src);
       } else if (cacheKey === 'tb-foliage' || cacheKey === 'tb-foliage present-day' || src.name === 'hillside-detail') {
         nodeMat = createFoliageMaterial(src, true, mesh);
-      } else if (cacheKey === 'tb-foliage-opaque' || cacheKey === 'tb-foliage-opaque present-day' || src.name === 'hillside-opaque') {
+      } else if (
+        cacheKey === 'tb-foliage-opaque' || cacheKey === 'tb-foliage-opaque present-day' || src.name === 'hillside-opaque'
+        || cacheKey === 'tb-foliage-rock-opaque' || cacheKey === 'tb-foliage-rock-opaque present-day' || src.name === 'hillside-rock-opaque'
+      ) {
         nodeMat = createFoliageMaterial(src, false, mesh);
       } else if (cacheKey === HEMI_IMPOSTOR_CACHE_KEY) {
         nodeMat = createHemiImpostorNodeMaterial(src, mesh);
@@ -5968,8 +5990,16 @@ export function createTslSceneBridge(options: {
         nodeMat = createBuilderMaterial(src, mesh, cacheKey);
       }
       const solidKind = src.userData?.tbSolidCrossSection as SolidCrossSectionKind | undefined;
-      if (solidKind && nodeMat instanceof MeshStandardNodeMaterial && cacheKey !== 'tb-foliage-opaque' && cacheKey !== 'tb-foliage-opaque present-day' && src.name !== 'hillside-opaque') {
-        applySolidCrossSection(nodeMat, solidKind, src, geometry.hasAttribute('color'));
+      const isHillsideFoliage = cacheKey === 'tb-foliage-opaque' || cacheKey === 'tb-foliage-opaque present-day' || src.name === 'hillside-opaque'
+        || cacheKey === 'tb-foliage-rock-opaque' || cacheKey === 'tb-foliage-rock-opaque present-day' || src.name === 'hillside-rock-opaque';
+      if (solidKind && nodeMat instanceof MeshStandardNodeMaterial && !isHillsideFoliage) {
+        applySolidCrossSection(
+          nodeMat,
+          solidKind,
+          src,
+          geometry.hasAttribute('color'),
+          mesh instanceof THREE.InstancedMesh && mesh.instanceColor !== null,
+        );
       }
     } else if (src instanceof THREE.MeshBasicMaterial && src.customProgramCacheKey() === 'tb-billboard-veil') {
       const mat = new MeshBasicNodeMaterial();

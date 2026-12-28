@@ -413,14 +413,14 @@ export type SolidCrossSectionKind = 'cedar_cut' | 'limestone_strata';
 export const SOLID_CROSS_SECTION_PARAMS = {
   cedar_cut: {
     pithScale: 1.45,
-    ringFreq: 12.0,
+    ringFreq: 14.5,
     warpFreq: [0.42, 1.8, 1.8] as readonly [number, number, number],
     warpAmp: 0.22,
     rayCount: 24.0,
     rayStrength: 0.08,
-    heartwood: [0.38, 0.16, 0.055] as readonly [number, number, number],
-    sapwood: [0.62, 0.35, 0.14] as readonly [number, number, number],
-    latewood: [0.16, 0.065, 0.022] as readonly [number, number, number],
+    heartwood: [0.36, 0.17, 0.068] as readonly [number, number, number],
+    sapwood: [0.54, 0.31, 0.14] as readonly [number, number, number],
+    latewood: [0.21, 0.095, 0.038] as readonly [number, number, number],
     roughMin: 0.68,
     roughMax: 0.88,
     endGrainRoughBoost: 0.06,
@@ -429,7 +429,7 @@ export const SOLID_CROSS_SECTION_PARAMS = {
     fadeFar: 92.0,
   },
   limestone_strata: {
-    dip: [0.14, 0.985, -0.10] as readonly [number, number, number],
+    dip: [0.18, 0.968, -0.17] as readonly [number, number, number],
     strataFreq: 2.65,
     fineFreq: 7.4,
     warpFreq: 0.38,
@@ -483,31 +483,30 @@ export const GLSL_SOLID_EVAL = `#if defined(STANDARD)&&(defined(TB_SOLID_CEDAR_C
 #define S smoothstep
 #define N tbNoise3
 const vec3 lu=vec3(.2126,.7152,.0722);
+vec3 p=vTbSolidPos;
 ${subSolid(`#ifdef TB_SOLID_CEDAR_CUT
 float sf=uTbHighDetail*(1.-S($fadeNear,$fadeFar,length(vViewPosition)));
+vec2 py=vec2(p.y+.07*p.x,p.z)*$pithScale,q=sin(py)/$pithScale;
+float ql=length(q),fwR=fwidth(ql*$ringFreq);
 #else`, SOLID_CROSS_SECTION_PARAMS.cedar_cut)}
-${subSolid(`float sf=uTbHighDetail*(1.-S($fadeNear,$fadeFar,length(vViewPosition)));
-#ifdef TB_SOLID_ROCK_ONLY
-sf*=1.-step(.5,vLeaf);
-#else
-sf*=S(.22,.35,dot(diffuse,lu));
-#endif
+${subSolid(`float sf=uTbHighDetail*(1.-S($fadeNear,$fadeFar,length(vViewPosition)))*S(.22,.35,dot(diffuse,lu));
+vec3 dp=$dip;
+float bd0=dot(p,dp)*$strataFreq,cc=(p.x+p.z)*$chiselFreq+p.y*12.,chz=(p.x-p.z)*($chiselFreq*.75);
+float fwB=fwidth(bd0),fwC=fwidth(cc),fwH=fwidth(chz);
 #endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
 if(sf>.005){
-vec3 p=vTbSolidPos,wn=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz),sc,gw;float sr,cw;
+vec3 wn=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz),sc,gw;float sr,cw;
 ${subSolid(`#ifdef TB_SOLID_CEDAR_CUT
-vec2 py=vec2(p.y+.07*p.x,p.z)*$pithScale,q=sin(py)/$pithScale;
-float ql=length(q),r=ql+(tbSFbm3(p*$warpFreq)-.5)*$warpAmp,ph=r*$ringFreq,aa=1.-S(.25,.75,fwidth(ph)),tf=fract(ph),rm=mix(.5,S(0.,.2,tf)*(1.-S(.75,1.,tf)),aa),ry=(.5+.5*cos($rayCount*atan(q.y,q.x+1e-6)))*S(.03,.15,ql)*aa,eg=S(.4,.85,abs(wn.x)),po=N(p*24.);
-sc=mix($latewood,mix($heartwood,$sapwood,S(.15,.5,r)),.25+.75*rm)*(1.+(ry-.5)*$rayStrength+(po-.5)*.06*aa);
+float r=ql+(tbSFbm3(p*$warpFreq)-.5)*$warpAmp,ph=r*$ringFreq,aa=1.-S(.25,.75,fwR),tf=fract(ph),rm=mix(.5,S(0.,.2,tf)*(1.-S(.75,1.,tf)),aa),ry=(.5+.5*cos($rayCount*atan(q.y,q.x+1e-6)))*S(.03,.15,ql)*aa,eg=S(.4,.85,abs(wn.x)),po=N(p*24.);
+sc=mix($latewood,mix($heartwood,$sapwood,S(.15,.5,r)),.38+.62*rm)*(1.+(ry-.5)*$rayStrength+(po-.5)*.06*aa);
 sr=clamp(mix($roughMax,$roughMin,rm)+eg*$endGrainRoughBoost,$roughMin,$roughMax);
-gw=vec3(0.,cos(py)*q/max(ql,1e-4))*(cos(ph*6.283)*$normalAmp*aa);cw=sf*mix(.88,.96,eg);
+gw=vec3(0.,cos(py)*q/max(ql,1e-4))*(cos(ph*6.283)*$normalAmp*aa);cw=sf*mix(.86,.95,eg);
 #else`, SOLID_CROSS_SECTION_PARAMS.cedar_cut)}
-${subSolid(`vec3 dp=$dip;
-float bd=dot(p,dp)*$strataFreq+(tbSFbm3(p*$warpFreq)-.5)*$warpAmp,aa=1.-S(.25,.75,fwidth(bd)),sl=.5+.5*sin(bd*2.+.5*sin(bd)),fn=.5+.5*sin(bd*$fineFreq+N(p*2.)*1.5),ch=S($chertThresh,.5+.5*sin(bd*1.5+1.))*S(.5,.75,N(p*vec3($chertFreq,5.,$chertFreq))),gr=N(p*12.),cc=(p.x+p.z)*$chiselFreq+p.y*12.;
+${subSolid(`float hc=S(.55,.85,abs(wn.y)),wp=tbSFbm3(p*$warpFreq)-.5,bd=bd0+wp*$warpAmp+hc*sin((p.x*.42-p.z*.91)*2.4+wp*2.2)*.65,aa=1.-S(.25,.75,fwB),sl=.5+.5*sin(bd*2.+.5*sin(bd)),fn=.5+.5*sin(bd*$fineFreq+N(p*2.)*1.5),ch=S($chertThresh,.5+.5*sin(bd*1.5+1.))*S(.5,.75,N(p*vec3($chertFreq,5.,$chertFreq))),gr=N(p*12.);
 sc=mix(mix($mizzi,$meleke,sl*.75+mix(.5,fn,aa)*.25),$chert,ch*.5)*(1.+(gr-.5)*.06*aa);
 sc*=max(1.,$lumaFloor/max(dot(sc,lu),1e-4));
 sr=clamp(mix($roughMax,$roughMin,sl)+ch*.04,$roughMin,$roughMax);
-gw=dp*(cos(bd*2.)*$bedNormalAmp*aa)+vec3(.6,.4,.6)*(cos(cc)*$chiselAmp*(1.-S(.45,.8,abs(wn.y)))*(1.-S(.25,.75,fwidth(cc))));cw=sf*.95;
+gw=(dp+vec3(.42,0.,-.91)*(hc*.85))*(cos(bd*2.)*$bedNormalAmp*aa)+vec3(.6,.4,.6)*(cos(cc)*$chiselAmp*(1.-S(.45,.8,abs(wn.y)))*(1.-S(.25,.75,fwC)))+vec3(.7,0.,-.7)*(cos(chz)*($chiselAmp*.82)*hc*(1.-S(.25,.75,fwH)));cw=sf*.95;
 #endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
 diffuseColor.rgb=mix(diffuseColor.rgb,sc,cw);roughnessFactor=mix(roughnessFactor,sr,sf);normal=normalize(normal+mat3(viewMatrix)*(gw-wn*dot(gw,wn))*sf);
 }

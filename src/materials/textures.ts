@@ -2416,8 +2416,7 @@ export function createMaterialLibrary(
     }
     deferMaps(material, recipe, maxTextureSize, getAniso, getMaxSize, forceRgba);
     if (recipe.macro) addMacroVariation(material, recipe.macro[0], recipe.macro[1], recipe.macroOpt);
-    if (name === 'lebanonCedar') enableSolidCrossSection(material, 'cedar_cut');
-    else if (name === 'evenHaShtiyah') enableSolidCrossSection(material, 'limestone_strata');
+    if (name === 'evenHaShtiyah') enableSolidCrossSection(material, 'limestone_strata');
     material.userData.tileMeters = TILE_METERS[name];
     attachAutoClone(name, material, false);
     base.set(name, material);
@@ -2594,6 +2593,9 @@ export function createMaterialLibrary(
       material.aoMap = material.roughnessMap = material.metalnessMap = orm;
       const macro = RECIPES[name].macro;
       if (macro) addMacroVariation(material, macro[0], macro[1], RECIPES[name].macroOpt);
+      const solid = source.userData?.tbSolidCrossSection as 'cedar_cut' | 'limestone_strata' | undefined;
+      if (solid) enableSolidCrossSection(material, solid);
+      else delete material.userData.tbSolidCrossSection;
       tiles.set(key, material);
       return material;
     },
