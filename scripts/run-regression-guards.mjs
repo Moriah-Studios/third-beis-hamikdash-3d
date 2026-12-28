@@ -23,6 +23,8 @@ const GUARDS = [
   ['scripts/test-givon-tunnel-and-large-amah.mjs'],
   ['scripts/test-halacha-audit-fixes.mjs'],
   ['scripts/test-cycle12-stoa-microlife-movie.mjs'],
+  ['scripts/test-cycle15a-fixes-tevilah-biomech.mjs'],
+  ['scripts/test-cycle15b-reef-strata-lod-impostors.mjs'],
   ['scripts/test-forge-phase1-animals.mjs'],
   ['scripts/test-forge-phase2-humans.mjs'],
   ['scripts/test-forge-phase3-botanicals-props.mjs'],

@@ -495,16 +495,16 @@ async function runModuleChecks() {
       const ux = Math.cos(yaw), uz = -Math.sin(yaw), nx = Math.sin(yaw), nz = Math.cos(yaw);
       const bx = W.sw[0] + ux * 82.0 + nx * -0.14;
       const bz = W.sw[1] + uz * 82.0 + nz * -0.14;
-      esplanadeMesh.updateMatrixWorld(true);
-      const pos = esplanadeMesh.geometry.getAttribute('position');
-      const idx = esplanadeMesh.geometry.index;
+      approachMesh.updateMatrixWorld(true);
+      const pos = approachMesh.geometry.getAttribute('position');
+      const idx = approachMesh.geometry.index;
       const v = new THREE.Vector3();
       let bMinY = Infinity, bMaxY = -Infinity;
       const cnt = idx ? idx.count : pos.count;
       for (let i = 0; i < cnt; i++) {
         const vi = idx ? idx.getX(i) : i;
-        v.fromBufferAttribute(pos, vi).applyMatrix4(esplanadeMesh.matrixWorld);
-        if (Math.hypot(v.x - bx, v.z - bz) < 2.6 && v.y > -18.5 && v.y < -8.0) {
+        v.fromBufferAttribute(pos, vi).applyMatrix4(approachMesh.matrixWorld);
+        if (Math.hypot(v.x - bx, v.z - bz) < 2.6 && Math.abs((v.x - bx) * nx + (v.z - bz) * nz) < 0.002 && v.y > -18.5 && v.y < -8.0) {
           if (v.y < bMinY) bMinY = v.y;
           if (v.y > bMaxY) bMaxY = v.y;
         }

@@ -502,6 +502,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
   const moveFoot = (leg: Leg, other: Leg, way: number, dt: number, walking: boolean, sweep: number): void => {
     const p = cycle + (leg.side > 0 ? 0 : 0.5);
     const part = p - Math.floor(p);
+    const interrupted = walking && leg.step >= 0 && part >= 0.08 && part < DUTY;
     if (leg.step < 0) {
       leg.ahead -= way;
       // In the walk the time decides, and at rest the foot that is farther from its place goes first.
@@ -509,11 +510,11 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
       if (leaves) { leg.step = 0; leg.from = leg.ahead; leg.fromAside = leg.aside; leg.since = Math.max(part, DUTY); }
     } else if (walking) {
       // The way of the body does not carry a foot that is in the air. It goes to where the next step begins.
-      const to = part >= DUTY ? (part - leg.since) / (1 - leg.since) : 1;
-      leg.step = Math.max(leg.step, to);
+      const to = interrupted ? leg.step + dt / CLOSING_STEP : part >= DUTY ? (part - leg.since) / (1 - leg.since) : 1;
+      leg.step = Math.min(1, Math.max(leg.step, to));
     } else leg.step += dt / CLOSING_STEP;
     let pitch = 0;
-    if (leg.step >= 1) { leg.step = -1; leg.ahead = walking ? sweep * 0.5 - (part < DUTY ? (part / DUTY) * sweep : 0) : 0; leg.aside = walking ? NARROW : 1; }
+    if (leg.step >= 1) { leg.step = -1; leg.ahead = walking ? sweep * 0.5 - (!interrupted && part < DUTY ? (part / DUTY) * sweep : 0) : 0; leg.aside = walking ? NARROW : 1; }
     if (leg.step >= 0) {
       leg.ahead = lerp(leg.from, walking ? sweep * 0.5 : 0, smoothstep(leg.step, 0, 1));
       leg.aside = lerp(leg.fromAside, walking ? NARROW : 1, smoothstep(leg.step, 0, 1));
@@ -523,7 +524,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
       const s = part / DUTY;
       pitch = -0.2 * (1 - smoothstep(s, 0, 0.16)) + 0.42 * smoothstep(s, 0.68, 1);
     }
-    leg.pitch += (pitch * roll * walk - leg.pitch) * (fresh ? 1 : 1 - Math.exp(-dt * 30));
+    leg.pitch += (pitch * roll * walk - leg.pitch) * (fresh ? 1 : 1 - Math.exp(-dt * 20));
   };
   /** A walk begins or ends while the foot is in the air: it goes to its new goal from where it is. Late in its step it takes the rest of it more slowly, from the same height. */
   const turnFoot = (leg: Leg, walking: boolean, sweep: number): void => {
@@ -737,7 +738,7 @@ export function createHumanGait(root: THREE.Object3D, options: HumanGaitOptions 
       press = glide(0, press, mode === 'semichah' ? 1 : 0, step, 5);
       raise = glide(1, raise, mode === 'avodah_hold' ? 1 : 0, step, 5);
       bow = glide(2, bow, mode === 'prayer_bow' ? 1 : 0, step, 4);
-      bless = glide(3, bless, mode === 'blessing' ? 1 : 0, step, 5);
+      bless = glide(3, bless, mode === 'blessing' ? 1 : 0, step, 3.6);
       if (walking) brisk = walk > 0.01 && !fresh ? brisk + (lastSpeed - brisk) * (1 - Math.exp(-step * 4)) : lastSpeed;
 
       // A quicker walk has longer and more steps.
