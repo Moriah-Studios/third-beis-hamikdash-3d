@@ -5,7 +5,7 @@
  *   2. dress:     what an eye sees from all sides, in every pose: no bare arm or leg of a woman, no bare arm or leg of a man above his ankle.
  *   3. cloth:     no garment and no limb goes through another one, in every frame of a walk. The tichel is closed below. The dyes.
  *   4. festivals: who becomes a sculpt, barefoot on Har HaBayis (Berachos 9:5) and in closed shoes outside it, and everything back at the end.
- *   5. street:    limits, distance, eras, a file that does not come, shoes on the ground that is drawn, also at a kerb, the hem of the dress and of the trousers.
+ *   5. street:    limits, distance, eras, a file that does not come, shoes on the ground that is drawn, also at a kerb and those of the simple walkers, the hem of the dress and of the trousers.
  *   6. engine:    lazy, no fallback on WebGPU, few vertex buffers, nothing at the start of the page.
  *
  * It measures what is drawn: triangles after the bones, in the world. Run all of it, or only the checks whose name matches:
@@ -1117,24 +1117,111 @@ for (const coarse of [false, true]) for (const meters of [0.48, 0.54, 0.576]) aw
     }
   }
   assert.ok(crossed >= 2 && looks > 300 && close > 30, `${crossed} crossed the kerb, ${looks} looks, ${close} close to it`);
-  // Close to the kerb nobody is sculpted, so the shoes of the simple walkers count there as well.
-  setQuality('medium');
-  const legs = all(s.group, (o) => o.isInstancedMesh && o.name === 'aliyah-laregel-legs')[0], { position } = legs.geometry.attributes, soles = Array.from({ length: position.count }, (_, k) => k).filter((k) => position.getY(k) < -0.75), p = new THREE.Vector3();
-  let simple = 0, sunk = 0;
-  for (let t = 0; t < 230; t += 0.2) {
-    s.time = t;
-    for (let i = 0; i < legs.count; i++) {
-      const m = inInstance(legs, i).premultiply(legs.matrixWorld);
-      p.setFromMatrixPosition(m);
-      if (Math.abs(m.determinant()) < 1e-6 || Math.hypot(p.x - KERB.x, p.z - KERB.z) > 2.5) continue;
-      simple++;
-      const deep = Math.max(...soles.map((k) => { p.fromBufferAttribute(position, k).applyMatrix4(m); return top(p) - p.y; }));
-      sunk = Math.max(sunk, deep);
-      assert.ok(deep <= 0.035, `a shoe of a simple walker is ${mm(deep)} in the ground at ${show(p)}, ${t.toFixed(1)} s`);
+  return `${crossed} women cross it; ${looks} looks at sculpts within 6 m, ${close} of them within 1.6 m: the deepest shoe ${mm(most.deep)} in the ground, stretch at most ${most.stretch.toFixed(2)}`;
+});
+
+/**
+ * The simple walkers on the whole way, whom one sees beyond the sculpts and wherever nobody is sculpted. `look` measures both shoes of each of them against all
+ * faces that are drawn below his way: how deep the deepest corner is in the ground, and how far the lower sole, that of the foot he stands on, is above it.
+ */
+const simpleWay = (s) => {
+  const legs = all(s.group, (o) => o.isInstancedMesh && o.name === 'aliyah-laregel-legs')[0], { position } = legs.geometry.attributes, at = new THREE.Matrix4(), p = new THREE.Vector3();
+  const places = Array.from({ length: position.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(position, k)).filter(({ y }) => y < -0.75), lowest = Math.min(...places.map(({ y }) => y));
+  const road = scene.modernPerimeter(false), ROUND = 760, key = (x, z) => Math.floor(x) * 65536 + Math.floor(z), cells = new Map(), faces = [];
+  /** The place of a leg, or null when nobody is drawn there. */
+  const hip = (i) => { legs.getMatrixAt(i, at); return Math.abs(at.determinant()) < 0.05 ? null : p.setFromMatrixPosition(at); };
+  assert.ok(legs.count >= 50 && legs.count % 2 === 0 && places.length >= 24, `${legs.count} legs with ${places.length} places`);
+  for (let t = 0; t < ROUND; t += 0.9) { s.time = t; for (let i = 0; i < legs.count; i++) if (hip(i)) for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) { const k = key(p.x + x, p.z + z); if (!cells.has(k)) cells.set(k, []); } }
+  for (const mesh of all(built.world, (o) => o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && seen(o) && o.geometry.attributes.position && !/^shoe |aliyah-laregel|mikvaos|tabernae|street-props|doves/i.test(`${o.name} ${o.parent.name}`))) {
+    const { index, attributes: { position: own }, drawRange } = mesh.geometry, end = Math.min(index?.count ?? own.count, drawRange.start + drawRange.count), [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3());
+    for (let i = drawRange.start; i < end; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(own, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+      // A wall is no ground.
+      if (n.copy(b).sub(a).cross(p.copy(c).sub(a)).normalize().y < 0.2) continue;
+      const [x0, x1, z0, z1] = [Math.min(a.x, b.x, c.x), Math.max(a.x, b.x, c.x), Math.min(a.z, b.z, c.z), Math.max(a.z, b.z, c.z)];
+      if (x1 < -260 || x0 > 0 || z1 < 150 || z0 > 1000) continue;
+      let first = -1;
+      for (let x = Math.floor(x0); x <= x1; x++) for (let z = Math.floor(z0); z <= z1; z++) { const cell = cells.get(key(x, z)); if (!cell) continue; if (first < 0) first = faces.push(...a, ...b, ...c) - 9; cell.push(first); }
     }
   }
-  assert.ok(soles.length > 20 && simple > 200, `${simple} looks at simple walkers`);
-  return `${crossed} women cross it; ${looks} looks at sculpts within 6 m, ${close} of them within 1.6 m: the deepest shoe ${mm(most.deep)} in the ground, stretch at most ${most.stretch.toFixed(2)}; ${simple} looks at simple walkers beside it: ${mm(sunk)}`;
+  /** The uppermost face at a place, up to 1.6 m above it: the side of the road is a wall of up to 1.9 m, and a foot inside it counts. */
+  const top = (x, y, z) => {
+    let best = -Infinity;
+    for (const i of cells.get(key(x, z)) ?? []) {
+      const [ax, az, bx, bz, cx, cz] = [faces[i], faces[i + 2], faces[i + 3], faces[i + 5], faces[i + 6], faces[i + 8]], det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+      if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
+      const h = u * faces[i + 1] + v * faces[i + 4] + (1 - u - v) * faces[i + 7];
+      if (h > best && h < y + 1.6) best = h;
+    }
+    return best;
+  };
+  const most = { looks: 0, deep: -Infinity, above: -Infinity };
+  const look = (time, judge = true) => {
+    s.time = time;
+    const found = [];
+    for (let i = 0; i < legs.count; i += 2) {
+      if (!hip(i)) continue;
+      const one = { walker: i / 2, at: p.clone(), deep: -Infinity, soles: [] }, across = road.nearest(p.x, p.z, 8)?.across ?? Infinity;
+      for (const leg of [i, i + 1]) {
+        legs.getMatrixAt(leg, at);
+        let sole = -Infinity;
+        for (const place of places) { p.copy(place).applyMatrix4(at); const deep = top(p.x, p.y, p.z) - p.y; one.deep = Math.max(one.deep, deep); if (place.y < lowest + 1e-6) sole = Math.max(sole, deep); }
+        one.soles.push(-sole);
+      }
+      const above = Math.min(...one.soles), where = `walker ${one.walker} ${show(one.at)} at ${time.toFixed(3)} s`;
+      found.push({ ...one, above, where });
+      if (!judge) continue;
+      most.looks++;
+      most.deep = Math.max(most.deep, one.deep);
+      most.above = Math.max(most.above, above);
+      assert.ok(one.deep <= 0.035, `${where}: a shoe is ${mm(one.deep)} in the ground`);
+      assert.ok(above <= 0.035, `${where}: both shoes are above the ground, the lower one ${mm(above)}`);
+      // Only at an edge of the road does the other foot hang in the air.
+      if (across < 3 || across > 6) assert.ok(Math.max(...one.soles) <= 0.035, `${where}: one shoe is ${mm(Math.max(...one.soles))} above the ground, far from the road`);
+    }
+    return found;
+  };
+  /** The frames, 60 in a second, in which somebody is about to cross an edge of the road, is on it or has just crossed it. */
+  const edges = () => {
+    const frames = new Set(), was = [];
+    let crossings = 0;
+    for (let t = 0; t < ROUND; t += 0.1) {
+      s.time = t;
+      for (let i = 0; i < legs.count; i += 2) {
+        if (!hip(i)) { was[i] = undefined; continue; }
+        const across = road.nearest(p.x, p.z, 6)?.across ?? Infinity, strip = across < 4 ? 0 : across < 4.62 ? 1 : 2;
+        if (was[i] !== undefined && was[i] !== strip) { crossings++; for (let f = Math.max(0, Math.round(t * 60) - 40); f < t * 60 + 40; f++) frames.add(f); }
+        was[i] = strip;
+      }
+    }
+    return { frames, crossings };
+  };
+  return { look, edges, most, ROUND };
+};
+for (const coarse of [false, true]) for (const [third, meters] of [0.48, 0.54, 0.576].entries()) await check(`street: simple walkers: ${coarse ? 'coarse' : 'fine'} ground, amah of ${meters} m: in each frame of a third of the round and at each edge of the road no shoe is more than 35 mm in the ground, and one of the two is always on it`, async () => {
+  const s = await city(meters, coarse);
+  setQuality('medium');
+  const { look, edges, most, ROUND } = simpleWay(s), notes = [];
+  // Two moments of the review, with two frames before and after each: a heel in the hillside, and both shoes in the air beside the road.
+  const wrong = [];
+  for (const quality of ['medium', 'high', 'ultra']) for (const [time, x, z] of [[10.133, -141.365, 342.345], [78.45, -139.78, 361.54]]) for (const by of [-2, -1, 0, 1, 2]) {
+    setQuality(quality);
+    const [near] = look(time + by / 60, false).map((one) => ({ ...one, far: Math.hypot(one.at.x - x, one.at.z - z) })).sort((a, b) => a.far - b.far);
+    assert.ok(near.far < 0.8, `nobody is at (${x}, ${z}) at ${time} s: the nearest one is ${near.far.toFixed(1)} m away`);
+    const text = `${mm(Math.max(0, near.deep))} in the ground, the lower sole ${mm(Math.max(0, near.above))} above it`;
+    if (near.deep > 0.035 || near.above > 0.035) wrong.push(`${quality}, ${near.where}: ${text}`);
+    else if (by === 0 && quality === 'ultra') notes.push(`at ${time} s ${text}`);
+  }
+  assert.equal(wrong.length, 0, `\n          ${wrong.join('\n          ')}`);
+  setQuality('medium');
+  // The street is the same for every size of the amah. So on each ground the three sizes share the round, and together they see every frame of it.
+  const [from, to] = [third, third + 1].map((n) => Math.round((n * ROUND * 60) / 3));
+  for (let frame = from; frame < to; frame++) look(frame / 60);
+  const way = most.looks, { frames, crossings } = edges();
+  for (const frame of frames) if (frame < from || frame >= to) look(frame / 60);
+  assert.ok(way > 400000 && crossings >= 100 && frames.size > 5000, `${way} looks, ${crossings} crossings, ${frames.size} frames`);
+  return `${notes.join('; ')}; ${most.looks} looks, ${crossings} crossings of an edge: at most ${mm(Math.max(0, most.deep))} deep, the lower sole at most ${mm(Math.max(0, most.above))} above`;
 });
 
 // Where the way is steepest her knees come far forward, and for a few frames only: a look now and then misses it.
