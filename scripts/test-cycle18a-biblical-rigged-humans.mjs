@@ -1362,6 +1362,44 @@ const rests = {};
 /** The places of a person at rest, by the parts of his model. */
 const restOf = (name, tier) => (rests[`${tier}/${name}`] ??= Object.fromEntries(all(templates[`${tier}/${name}`], (o) => o.isSkinnedMesh).map((m) => [partOf(m), drawnAt(m)])));
 
+await check('street: the simple woman who walks there shows no skin but that of her face and her hands, no hair, and no gap, from all sides', async () => {
+  const notes = [];
+  for (const era of ['bayis_rishon', 'bayis_sheni']) {
+    const s = street(era, 'medium'), mesh = s.group.getObjectByName('aliyah-laregel-woman'), { color } = mesh.geometry.attributes;
+    assert.ok(mesh.count > 5, `${mesh.count} women in ${era}`);
+    const body = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ side: mesh.material.side })), ray = new THREE.Raycaster(), box = new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position), high = box.max.y;
+    body.updateMatrixWorld();
+    const most = { skin: 0, hair: 0 }, lit = new THREE.Vector3(), near = new THREE.Vector3(), [a, b, c] = Array.from({ length: 3 }, () => new THREE.Vector3());
+    let face = 0, gaps = 0, looks = 0;
+    for (const up of [-0.35, 0, 0.45, 1]) for (let turn = 0; turn < 24; turn++) {
+      const angle = (turn / 24) * Math.PI * 2, to = new THREE.Vector3(Math.sin(angle) * Math.cos(up), Math.sin(up), Math.cos(angle) * Math.cos(up)), side = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle)), over = to.clone().cross(side);
+      const now = { skin: 0, hair: 0 };
+      // One look for each square centimetre of the picture, from the breast to the top of the head.
+      for (let x = -0.3; x <= 0.3; x += 0.01) for (let y = -0.46; y <= 0.02; y += 0.01) {
+        ray.set(new THREE.Vector3(0, high, 0).addScaledVector(side, x).addScaledVector(over, y).addScaledVector(to, 3), to.clone().negate());
+        const hit = ray.intersectObject(body, false)[0];
+        looks++;
+        if (!hit) { if (Math.abs(x) < 0.05 && y < -0.05 && y > -0.4 && up === 0) gaps++; continue; }
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(mesh.geometry.attributes.position, [hit.face.a, hit.face.b, hit.face.c][k]));
+        THREE.Triangle.getBarycoord(hit.point, a, b, c, near);
+        lit.set(0, 0, 0);
+        [hit.face.a, hit.face.b, hit.face.c].forEach((k, n) => lit.addScaledVector(new THREE.Vector3().fromBufferAttribute(color, k), near.getComponent(n)));
+        // Skin and hair are brown, and all that she wears is white here: her own dye comes later.
+        if (lit.x < lit.z * 1.9) continue;
+        // Her face ends before her ears, which are at 90 degrees.
+        const { point } = hit, isFace = Math.abs(Math.atan2(point.x, point.z)) < 1.4 && point.y > high - 0.29;
+        if (lit.x < 0.12) now.hair++; else if (isFace) face++; else now.skin++;
+      }
+      for (const key of Object.keys(most)) most[key] = Math.max(most[key], now[key]);
+    }
+    assert.ok(face > 400, `${era}: her face is not seen (${face} of ${looks} looks), so nothing is proved`);
+    assert.ok(most.skin < 1 && most.hair < 1 && gaps === 0, `${era}: ${most.skin} cm² of skin and ${most.hair} cm² of hair besides her face, and ${gaps} looks go through her neck`);
+    notes.push(`${era}: ${mesh.count} women, 96 views, her face in ${face} looks`);
+    s.people.dispose();
+  }
+  return notes.join('; ');
+});
+
 await check('street: they walk on the road from the Shiloach to the Ophel gate, up to it, on its paving, and never through one who stands there or through one another', async () => {
   const s = await city(0.48, false), road = ophelWay().south, stand = [], m = new THREE.Matrix4();
   setQuality('medium');

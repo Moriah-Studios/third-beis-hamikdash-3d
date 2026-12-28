@@ -177,6 +177,43 @@ class MiniLoft {
     return this;
   }
 
+  /** The cloth of a woman under her cap: around her neck up to her chin, and from the cap over her nape and the sides of her face to her shoulders. */
+  veil(cloth: RGB, neck: number): this {
+    this.loft([
+      { y: neck - 0.01, rx: 0.106, rz: 0.090, c: shadeRgb(cloth, 0.84) },
+      { y: neck + 0.05, rx: 0.084, rz: 0.088, z: 0.006, c: shadeRgb(cloth, 0.90) },
+      { y: neck + 0.118, rx: 0.084, rz: 0.096, z: 0.013, c: shadeRgb(cloth, 0.94) },
+      { y: neck + 0.124, rx: 0.074, rz: 0.084, z: 0.012, c: shadeRgb(cloth, 0.80) },
+    ], 10);
+    const start = this.pos.length / 3;
+    const cols = 10;
+    // The front edges lie in the head, in the neck cloth and in the dress, so that nothing is seen behind them.
+    const rows = [
+      { y: neck + 0.268, rx: 0.098, rz: 0.106, z: -0.004, edge: 0.088 },
+      { y: neck + 0.12, rx: 0.108, rz: 0.116, z: -0.006, edge: 0.078 },
+      { y: neck + 0.04, rx: 0.128, rz: 0.118, z: -0.008, edge: 0.080 },
+      { y: neck - 0.045, rx: 0.186, rz: 0.142, z: -0.008, edge: 0.150 },
+    ];
+    for (const { y, rx, rz, z, edge } of rows) {
+      for (let j = 0; j <= cols; j++) {
+        const a = 1.05 + (j / cols) * (TAU - 2.1);
+        const hem = j === 0 || j === cols;
+        const col = shadeRgb(cloth, hem ? 0.82 : j % 2 ? 0.90 : 0.98);
+        this.pos.push(Math.sin(a) * (hem ? edge : rx), y, z + Math.cos(a) * (hem ? edge : rz));
+        this.col.push(col[0], col[1], col[2]);
+        this.dyes.push(0);
+      }
+    }
+    const w = cols + 1;
+    for (let r = 0; r + 1 < rows.length; r++) {
+      for (let j = 0; j < cols; j++) {
+        const a = start + r * w + j;
+        this.idx.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
+      }
+    }
+    return this;
+  }
+
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -305,6 +342,7 @@ function buildSculptedTorsoHead(
         { y: hy + 0.14, rx: 0.104, rz: 0.112, z: -0.004, c: linenC },
         { y: hy + 0.22, rx: 0.100, rz: 0.106, z: -0.012, c: shadeRgb(linenC, 0.96) },
       ], 10, { top: hy + 0.26, topZ: -0.014, topColor: linenC });
+      loft.veil(linenC, headBase);
     } else {
       loft.loft([
         { y: hy + 0.135, rx: 0.114, rz: 0.120, z: 0.002, c: shadeRgb(linenC, 0.90) },
@@ -1500,13 +1538,14 @@ export function buildJerusalemPilgrims(
     const run = road.reduce((sum, t) => sum + t.len, 0) - 6;
     for (let i = 0; i < 28; i++) {
       const party = Math.floor(i / 4);
+      const partySpeed = 0.70 + (party % 5) * 0.055;
       // On the narrow lanes beside those who stand on the Ophel road no family can pass another one.
-      const partySpeed = rishon ? 0.76 : 0.70 + (party % 5) * 0.055;
+      const pace = rishon ? 0.76 : partySpeed;
       const lane = rishon ? OPHEL_LANES[i % 4]! : plain ? (i % 4 - 1.5) * 1.12 : -3.32 + (i % 4) * 0.89;
       const offset = party * run / 7 + [1, 2.7, 0, 1.8][i % 4];
       const child = i % 7 === 3;
       const size = child ? 0.68 : 0.94 + (i % 5) * 0.032;
-      const w = walker(road, lane, offset, plain, size, partySpeed, modern ? 'person' : undefined, modern ? undefined : STEP.long, plain ? [] : roads.spur);
+      const w = walker(road, lane, offset, plain, size, pace, modern ? 'person' : undefined, modern ? undefined : STEP.long, plain ? [] : roads.spur);
       walkers.push(w);
       queueWalker(w, i, child, party % 9, i % 3 === 0 ? 'basket' : i % 3 === 1 ? 'bundle' : null);
       frame = w.frame;
@@ -1516,7 +1555,7 @@ export function buildJerusalemPilgrims(
         drum(cedar, -0.343, 0.882, 0.084, 0.19, 0.032, 0.19);
       }
       if (i % 4 === 2) {
-        const lamb = walker(road, lane, offset + 1.16, plain, 1, partySpeed, modern ? 'lamb' : undefined);
+        const lamb = walker(road, lane, offset + 1.16, plain, 1, pace, modern ? 'lamb' : undefined);
         walkers.push(lamb);
         frame = lamb.frame;
         oval(wool, 0, 0.425, 0, 0.4, 0.426, 0.71);
