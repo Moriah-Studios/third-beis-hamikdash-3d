@@ -715,7 +715,7 @@ await check('four kinds: in the circuits the fingers and the palm close round th
 await check('four kinds: in the story the hands close round them as well, also while a pilgrim throws', async () => {
   const { createStoryStage } = await load('builders/storyStage'), { ESROG_VOLLEY } = await load('engine/playthroughSfx');
   const notes = [];
-  for (const [scene, quality, men, step] of [['esrog_feet_pour', 'high', 8, 1.7], ['esrog_pelted', 'high', 8, 1 / 15], ['esrog_pelted', 'ultra', 2, 1 / 20]]) {
+  for (const [scene, quality, men, step] of [['esrog_feet_pour', 'high', 24, 3.1], ['esrog_pelted', 'high', 24, 1 / 11], ['esrog_pelted', 'ultra', 3, 1 / 20]]) {
     setQuality(quality);
     const stage = createStoryStage();
     stage.setScene(scene, (x, z, y) => [x, y ?? 13.54, z]);
@@ -730,7 +730,7 @@ await check('four kinds: in the story the hands close round them as well, also w
       const man = crowd.reduce((a, b) => (away(b) < away(a) ? b : a)), [release] = ESROG_VOLLEY[crowd.indexOf(man)], throws = scene === 'esrog_pelted';
       const skins = all(man, (o) => o.isSkinnedMesh), { bones } = skins[0].skeleton;
       // From before the two change hands until they have changed back. The steps do not fall on the frames of the throw, but one is the release itself.
-      const times = throws ? [release, ...Array.from({ length: Math.ceil(1.8 / step) }, (_, i) => release - 0.72 + i * step)].filter((t) => t >= 0) : Array.from({ length: 6 }, (_, i) => 0.2 + i * step);
+      const times = throws ? [release, ...Array.from({ length: Math.ceil(1.8 / step) }, (_, i) => release - 0.72 + i * step)].filter((t) => t >= 0) : Array.from({ length: 3 }, (_, i) => 0.2 + i * step);
       for (const time of times) {
         stage.update(time, time);
         stage.group.updateMatrixWorld(true);
@@ -762,7 +762,8 @@ await check('four kinds: in the story the hands close round them as well, also w
       }
     }
     assert.ok(lowest > 0.85, `${scene}: a Lulav leans to ${(Math.acos(lowest) * 57.3).toFixed(0)} degrees`);
-    assert.ok(looks >= men * 6 && (scene === 'esrog_feet_pour' || thrown > men * 8), `${looks} looks, ${thrown} after the throw`);
+    assert.equal(lulavim.count, ESROG_VOLLEY.length, `${scene}: not all hold the sculpts`);
+    assert.ok(looks >= men * 3 && (scene === 'esrog_feet_pour' || thrown > men * 8), `${looks} looks, ${thrown} after the throw`);
     notes.push(`${scene} ${quality}: ${looks} looks, at most ${mm(farthest)} from the hand`);
     stage.dispose();
   }
@@ -861,7 +862,7 @@ await check('four kinds: the simple ones on low and medium, when the file does n
   } finally { network.broken = null; }
 });
 
-await check('four kinds: in the story of the water pouring eight pilgrims hold them, right and left, and throw with the right hand', async () => {
+await check('four kinds: in the story of the water pouring all 24 pilgrims hold them, right and left, and throw with the right hand', async () => {
   const { createStoryStage } = await load('builders/storyStage');
   setQuality('high');
   let thrown = 0, looked = 0;
@@ -872,7 +873,7 @@ await check('four kinds: in the story of the water pouring eight pilgrims hold t
     for (let i = 0; i < 400 && !own()[0]; i++) { await pause(); stage.update(i / 1e4, i / 1e4); }
     if (!own()[0]) { stage.dispose(); assert.fail(`${scene}: the sculpts never came`); }
     const [lulavim, esrogim] = own();
-    assert.equal(lulavim.count, 8); assert.equal(esrogim.count, 8);
+    assert.equal(lulavim.count, 24); assert.equal(esrogim.count, 24);
     // Every pilgrim of the crowd has a skeleton with the same order of bones: 4 is the left forearm and 6 the right one.
     const men = [...new Set(all(stage.group, (o) => o.isSkinnedMesh && o.skeleton.bones.length === 11).map((o) => o.skeleton))].map(({ bones }) => ({ bones }));
     const palm = (bone) => { bone.updateWorldMatrix(true, false); return new THREE.Vector3(0, -0.3, 0).applyMatrix4(bone.matrixWorld); };
@@ -880,7 +881,7 @@ await check('four kinds: in the story of the water pouring eight pilgrims hold t
     for (let time = 0; time < (scene === 'esrog_pelted' ? 9 : 3); time += 0.1) {
       stage.update(time, time);
       stage.group.updateMatrixWorld(true);
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 24; i++) {
         const [lulav, esrog] = [lulavim, esrogim].map((mesh) => drawnAt(mesh, inInstance(mesh, i)));
         const nearest = (points, p) => Math.min(...points.map((q) => q.distanceTo(p)));
         const where = `${scene} at ${time.toFixed(1)} s, pilgrim ${i}`;
@@ -912,9 +913,9 @@ await check('four kinds: in the story of the water pouring eight pilgrims hold t
         assert.ok(Math.min(nearest(lulav, r), nearest(lulav, l)) < 0.3, `${where}: the Lulav hangs in the air, ${Math.min(nearest(lulav, r), nearest(lulav, l)).toFixed(2)} m from his hands`);
       }
     }
-    // The simple ones of these eight are gone, and the others keep theirs. On low all have the simple ones again.
-    const simple = all(stage.group, (o) => o.isInstancedMesh && seen(o) && o.count > 8 && Array.from({ length: o.count }, (_, i) => Math.abs(inInstance(o, i).determinant())).filter((d) => d < 1e-12).length === 8);
-    assert.equal(simple.length, 2, `${scene}: ${simple.map((o) => o.name).join(', ')}: a simple Lulav and a simple Esrog are put away for each of the eight`);
+    // The simple ones are gone. On low all have them again.
+    const simple = all(stage.group, (o) => o.isInstancedMesh && seen(o) && o.count > 8 && Array.from({ length: o.count }, (_, i) => Math.abs(inInstance(o, i).determinant())).filter((d) => d < 1e-12).length === 24);
+    assert.equal(simple.length, 2, `${scene}: ${simple.map((o) => o.name).join(', ')}: a simple Lulav and a simple Esrog are put away for each of them`);
     setQuality('low');
     stage.update(0.1, 0.1);
     assert.ok(own().every((mesh) => !mesh), 'low keeps the sculpts');

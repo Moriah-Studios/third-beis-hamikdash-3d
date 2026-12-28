@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AMAH, ARON, KEVESH, MENORAH, MIZBEACH_HAOLAH, WATER_PATH, rampY, type Vec3 } from '../data/dimensions';
 import { ERA_LAYOUT, SHILOH_ELI_SEAT } from '../data/eras';
-import { SURVEYED_STORY_SCENES, TANACH_STORIES } from '../data/stories';
+import { SURVEYED_STORY_SCENES } from '../data/stories';
 import { ESROG_VOLLEY, ESROG_CRACK, ESROG_DROP } from '../engine/playthroughSfx';
 import { putHakhelPlatformAway } from '../cinematic/flythrough';
 import { gradedTerrainHeightAt, shownMountHalf, terrainHeightAt } from '../engine/scene';
@@ -1992,8 +1992,6 @@ function buildInstancedCrowdProps(mats: StageMats, geo: GeoPool, actors: StoryAc
 }
 type CrowdProps = ReturnType<typeof buildInstancedCrowdProps>;
 
-/** So many of the crowd, those who stand nearest to the lens, hold the sculpted four kinds on `high` and `ultra`. */
-const SCULPTED_FOUR_KINDS = 8;
 /**
  * The hands of these pilgrims, closed so far that each can hold the Lulav as well as the Esrog: for the throw the two change places. `HandGrip` and the
  * places are as in a right hand: out of the palm, along the fingers and to the little finger, in metres from the wrist.
@@ -2015,12 +2013,12 @@ const NO_ONE = new THREE.Matrix4().makeScale(0, 0, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
- * Gives the sculpted Lulav and Esrog to `who`, in place of the simple ones: the Lulav in the right hand and the Esrog in the left one (Sukkah 37b).
+ * On `high` and `ultra`: gives the sculpted Lulav and Esrog to all of the crowd, in place of the simple ones: the Lulav in the right hand and the Esrog in the left one (Sukkah 37b).
  * They are fetched only when the quality asks for them, and go with it. Call the result after the simple ones have moved. Until the sculpts
  * are here, and when they do not come, the simple ones stay.
  */
-function sculptFourKinds(group: THREE.Group, { actors, lulavim, fruit, throwOf, releaseOf }: CrowdProps, who: readonly number[], dispose: (fn: () => void) => void) {
-  interface Held { sculpt: ArbaMinimSculpt; lulavim: THREE.InstancedMesh; fruit: THREE.InstancedMesh; hands: { mesh: THREE.SkinnedMesh; open: THREE.BufferGeometry; closed: THREE.BufferGeometry[]; k: number }[]; leaves: { by: THREE.Vector3; turn: THREE.Quaternion }[] }
+function sculptFourKinds(group: THREE.Group, { actors, lulavim, fruit, throwOf, releaseOf }: CrowdProps, dispose: (fn: () => void) => void) {
+  interface Held { sculpt: ArbaMinimSculpt; lulavim: THREE.InstancedMesh; fruit: THREE.InstancedMesh; hands: { mesh: THREE.SkinnedMesh; open: THREE.BufferGeometry; closed: THREE.BufferGeometry[]; i: number }[]; leaves: { by: THREE.Vector3; turn: THREE.Quaternion }[] }
   let four: Held | null = null;
   let asked: MaterialQuality | null = null;
   const [right, left] = [pilgrimHand(1), pilgrimHand(-1)];
@@ -2047,7 +2045,7 @@ function sculptFourKinds(group: THREE.Group, { actors, lulavim, fruit, throwOf, 
       return;
     }
     const inHand = (shape: THREE.BufferGeometry): THREE.InstancedMesh => {
-      const mesh = new THREE.InstancedMesh(shape, sculpt.material, who.length);
+      const mesh = new THREE.InstancedMesh(shape, sculpt.material, actors.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
@@ -2059,15 +2057,18 @@ function sculptFourKinds(group: THREE.Group, { actors, lulavim, fruit, throwOf, 
     ownFruit.name = 'nisuch-esrogim-sculpted';
     group.add(own, ownFruit);
     const hands: Held['hands'] = [];
-    const leaves = who.map((i, k) => {
-      const { root, rightForearm, leftForearm, baseYaw } = actors[i]!;
+    /** Who wears the same robe has the same closed hands. */
+    const known = new Map<THREE.BufferGeometry, THREE.BufferGeometry[]>();
+    const leaves = actors.map(({ root, rightForearm, leftForearm, baseYaw }, i) => {
       const start = releaseOf(i);
       for (const mesh of root.children) {
         if (!(mesh instanceof THREE.SkinnedMesh) || mesh.name === 'proc-head-cloth') continue;
         const [r, l] = ([[rightForearm, right], [leftForearm, left]] as const).map(([bone, { toHand }]) =>
           ({ bone: mesh.skeleton.bones.indexOf(bone as THREE.Bone), toHand, grip: PILGRIM_GRIP })) as [HandToClose, HandToClose];
         // Both hands hold something, then only the left one, and then only the right one.
-        hands.push({ mesh, open: mesh.geometry, closed: (start ? [[r, l], [{ ...r, grip: LET_GO }, l], [r]] : [[r, l]]).map((closing) => closeHands(mesh, closing)), k });
+        const open = mesh.geometry, closed = known.get(open) ?? (start ? [[r, l], [{ ...r, grip: LET_GO }, l], [r]] : [[r, l]]).map((closing) => closeHands(mesh, closing));
+        known.set(open, closed);
+        hands.push({ mesh, open, closed, i });
       }
       // The arc of the throw begins where the simple Esrog is. This one leaves the hand a little beside it, turned as he held it. The pose of this moment comes back with the next frame.
       const leave = { by: new THREE.Vector3(), turn: new THREE.Quaternion() };
@@ -2120,29 +2121,29 @@ function sculptFourKinds(group: THREE.Group, { actors, lulavim, fruit, throwOf, 
   const place = (t: number): void => {
     if (!four) return;
     const { leaves, hands } = four;
-    const stage = who.map((i, k) => {
-      const { rightForearm, leftForearm } = actors[i]!;
+    const stage = actors.map((actor, i) => {
+      const { rightForearm, leftForearm } = actor;
       const { age, pass } = throwOf(i, t);
       hold(rightForearm, 1, 1 - ease(age, -0.48, -0.3) + ease(age, 0.35, 0.62));
       hold(leftForearm, -1, age < 0 ? 1 : 1 - ease(age, 0.7, 0.95));
-      part(actors[i]!);
+      part(actor);
       // The two change hands from one moment to the next: on the way they would go through the fingers.
       const swapped = pass > 0.5;
-      four!.lulavim.setMatrixAt(k, _partMat.multiplyMatrices((swapped ? leftForearm : rightForearm).matrixWorld, swapped ? lulavLeft : lulavRight));
+      four!.lulavim.setMatrixAt(i, _partMat.multiplyMatrices((swapped ? leftForearm : rightForearm).matrixWorld, swapped ? lulavLeft : lulavRight));
       if (age < 0) _partMat.multiplyMatrices((swapped ? rightForearm : leftForearm).matrixWorld, swapped ? esrogRight : esrogLeft);
       else {
-        const { by, turn: held } = leaves[k]!;
+        const { by, turn: held } = leaves[i]!;
         const still = 1 - ease(age, 0, 0.3);
         fruit.getMatrixAt(i, _partMat);
         _partMat.decompose(_partPos, _partQuat, _partScale);
         _partMat.compose(_partPos.addScaledVector(by, still), _partQuat.multiply(turn.identity().slerp(held, still)), _partScale.setScalar(1));
       }
-      four!.fruit.setMatrixAt(k, _partMat);
+      four!.fruit.setMatrixAt(i, _partMat);
       lulavim.setMatrixAt(i, NO_ONE);
       fruit.setMatrixAt(i, NO_ONE);
       return age < 0 ? 0 : swapped ? 1 : 2;
     });
-    for (const { mesh, closed, k } of hands) mesh.geometry = closed[stage[k]!]!;
+    for (const { mesh, closed, i } of hands) mesh.geometry = closed[stage[i]!]!;
     for (const mesh of [lulavim, fruit, four.lulavim, four.fruit]) mesh.instanceMatrix.needsUpdate = true;
   };
   return (t: number): void => {
@@ -4122,10 +4123,7 @@ export function createStoryStage(): StoryStageController {
         group.add(props.lulavim, props.fruit);
         sceneInstanced.push(props.lulavim, props.fruit);
         effects.push(props.animate);
-        const lens = TANACH_STORIES.esrog_nisuch.scenes.find(({ id }) => id === sceneId)?.glide ?? [];
-        const far = pilgrims.map(({ root: { position: { x, z } } }) => Math.min(...lens.map(({ pos }) => Math.hypot(pos[0] * AMAH - x, pos[2] * AMAH - z))));
-        const who = pilgrims.map((_, i) => i).sort((a, b) => far[a]! - far[b]!).slice(0, SCULPTED_FOUR_KINDS);
-        effects.push(sculptFourKinds(group, props, who, addCleanup));
+        effects.push(sculptFourKinds(group, props, addCleanup));
       };
 
       const flaskFor = (a: StoryActorRig, wine = false) => {
