@@ -34,7 +34,7 @@ import { tagSource } from '../engine/sourceTags';
 import { IndexedGeometryBuilder, IndexedTemplateCache } from '../engine/indexedGeometry';
 import { batchShadowOutlines, detailLevels, indexGeometry, markShadowOnly, simplifyGeometry } from '../engine/visibility';
 import {
-  SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, createPropheticWaterMaterial, enableSolidCrossSection, seededRandom,
+  SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, createPropheticWaterMaterial, enableSolidCrossSection, importOptionalChunk, seededRandom,
 } from '../materials/shaders';
 import { SCALE_PIVOT_METERS } from '../data/units';
 import { TILE_METERS, applyBoxUV } from '../materials/textures';
@@ -7055,14 +7055,13 @@ export function buildTempleArchitecture(materials: MaterialLibrary): BuiltModule
         return;
       }
       if (!ornamentSwapper) {
-        try {
-          const { createSculptedAssetSwapper } = await import('./sculptedOrnamentLoader');
-          if (ornamentDisposed || myToken !== ornamentToken) return;
-          ornamentSwapper = createSculptedAssetSwapper(group, { ornamentScale: AMAH });
-        } catch (err) {
-          console.warn('[templeArchitecture] sculptedOrnamentLoader unavailable; keeping procedural fallback:', err);
+        const mod = await importOptionalChunk(/sculptedOrnamentLoader/i, () => import('./sculptedOrnamentLoader'));
+        if (!mod?.createSculptedAssetSwapper) {
+          console.warn('[templeArchitecture] sculptedOrnamentLoader unavailable; keeping procedural fallback.');
           return;
         }
+        if (ornamentDisposed || myToken !== ornamentToken) return;
+        ornamentSwapper = mod.createSculptedAssetSwapper(group, { ornamentScale: AMAH });
       }
       return ornamentSwapper.setQuality(q);
     },

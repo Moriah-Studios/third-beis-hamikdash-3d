@@ -388,37 +388,49 @@ export function createSculptedAssetSwapper(
         if (!unique.has(key)) unique.set(key, { asset, palette, withPatina });
       }
 
+      // Date palms use their full-crown hd GLB on both high and ultra (~6-11 visible within 74 m) so their
+      // 74 m silhouette matches the hd-baked 8x8 hemi-octahedral impostor at every yaw (< 12% cov, <= 4 px).
+      const tierFor = (asset: SculptedOrnamentName): HeroAssetTier =>
+        asset === 'judean_date_palm_sculpt' ? 'hd' : nextTier;
       // Count this batch's requests before the first await and release them only once all have settled,
-      // so a newer batch sees them as live until then.
-      const slots = [...unique.values()].map(({ asset }) => slotKey(asset, nextTier));
+      // so a newer batch sees them as live until then. Reuse any already-active geometry at the same tier.
+      const slots: string[] = [];
+      for (const [key, { asset }] of unique) {
+        const t = tierFor(asset);
+        if (activeTiers.get(asset) === t && swappedGeos.has(key)) continue;
+        slots.push(slotKey(asset, t));
+      }
       for (const slot of slots) acquirePending(slot);
-      let loaded: readonly (readonly [string, SculptedOrnamentName, THREE.BufferGeometry | null])[];
+      let loaded: readonly (readonly [string, SculptedOrnamentName, HeroAssetTier, THREE.BufferGeometry | null, boolean])[];
       try {
         loaded = await Promise.all([...unique.entries()].map(async ([key, { asset, palette, withPatina }]) => {
+          const assetTier = tierFor(asset);
+          const reused = activeTiers.get(asset) === assetTier ? swappedGeos.get(key) : undefined;
+          if (reused) return [key, asset, assetTier, reused, true] as const;
           try {
-            const group = await loadAsset(asset, nextTier);
+            const group = await loadAsset(asset, assetTier);
             if (palette) leafCards ??= await import('./sculptedLeafCards');
             const geo = palette
               ? leafCards!.extractLeafCards(group, palette) ?? extractFoliageGeometry(group, palette)
               : extractOrnamentGeometry(group, 1.2, ornamentScale, withPatina);
-            return [key, asset, geo] as const;
+            return [key, asset, assetTier, geo, false] as const;
           } catch {
-            return [key, asset, null] as const;
+            return [key, asset, assetTier, null, false] as const;
           }
         }));
       } finally {
         for (const slot of slots) releasePending(slot);
       }
       /** Free `asset` at `nextTier` unless this swapper shows it or another request still waits for it. */
-      const releaseUnused = (asset: SculptedOrnamentName, holders: ReadonlyMap<SculptedOrnamentName, HeroAssetTier>) => {
+      const releaseUnused = (asset: SculptedOrnamentName, nextTier: HeroAssetTier, holders: ReadonlyMap<SculptedOrnamentName, HeroAssetTier>) => {
         if (holders.get(asset) === nextTier || pendingLoads.has(slotKey(asset, nextTier))) return;
         assets?.release(asset, nextTier);
       };
 
       if (disposed || myToken !== token) {
-        for (const [, asset, geo] of loaded) {
-          geo?.dispose();
-          releaseUnused(asset, activeTiers);
+        for (const [, asset, assetTier, geo, reused] of loaded) {
+          if (!reused) geo?.dispose();
+          releaseUnused(asset, assetTier, activeTiers);
         }
         return;
       }
@@ -428,10 +440,10 @@ export function createSculptedAssetSwapper(
       const nextGeos = new Map<string, THREE.BufferGeometry>();
       const nextAssets = new Map<SculptedOrnamentName, HeroAssetTier>();
 
-      for (const [key, asset, geo] of loaded) {
+      for (const [key, asset, assetTier, geo] of loaded) {
         if (!geo) continue;
         nextGeos.set(key, geo);
-        nextAssets.set(asset, nextTier);
+        nextAssets.set(asset, assetTier);
       }
 
       for (const mesh of targets) {
@@ -460,8 +472,8 @@ export function createSculptedAssetSwapper(
         if (activeTiers.get(name) !== tier && !pendingLoads.has(slotKey(name, tier))) assets?.release(name, tier);
       }
       // A load whose extraction came back empty (or failed) is shown nowhere: free it unless it is still wanted.
-      for (const [, asset, geo] of loaded) {
-        if (!geo) releaseUnused(asset, activeTiers);
+      for (const [, asset, assetTier, geo] of loaded) {
+        if (!geo) releaseUnused(asset, assetTier, activeTiers);
       }
     },
 

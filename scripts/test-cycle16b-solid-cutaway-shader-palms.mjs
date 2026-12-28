@@ -632,7 +632,8 @@ try {
           const { createMaterialLibrary } = await import('/src/materials/textures.ts');
           const { buildJerusalemTerrain, inHillClearing } = await import('/src/engine/scene.ts');
           const { loadHeroAsset, disposeHeroAsset } = await import('/src/engine/assetLibrary.ts');
-          const { extractLeafCards } = await import('/src/builders/sculptedLeafCards.ts');
+          const { extractLeafCards, dressLeafCards } = await import('/src/builders/sculptedLeafCards.ts');
+          const { createSculptedAssetSwapper } = await import('/src/builders/sculptedOrnamentLoader.ts');
           const { createHemiImpostorQuadGeometry, createHemiImpostorMaterial, loadHemiImpostorAtlasPair } = await import('/src/builders/jerusalemCity.ts');
 
           SHARED_DETAIL_MAPS.highDetail.value = 1;
@@ -782,6 +783,59 @@ try {
             return { scene: s, cam };
           });
 
+          // Case C2 (L1): Post-blend photo-mapped limestone with dark mortar texture (RGB=0.04) must stay Y >= 0.55 on BOTH WebGL2 & WebGPU!
+          const makePhotoStoneScene = () => {
+            const darkTexData = new Uint8Array(16 * 16 * 4);
+            for (let i = 0; i < 16 * 16; i++) {
+              const seam = (i % 4 === 0);
+              darkTexData[i * 4] = seam ? 10 : 180;
+              darkTexData[i * 4 + 1] = seam ? 9 : 165;
+              darkTexData[i * 4 + 2] = seam ? 8 : 130;
+              darkTexData[i * 4 + 3] = 255;
+            }
+            const tex = new T.DataTexture(darkTexData, 16, 16, T.RGBAFormat);
+            tex.colorSpace = T.SRGBColorSpace;
+            tex.needsUpdate = true;
+            const s = new T.Scene();
+            // AmbientLight intensity = PI so Lambertian output === linear diffuseColor.rgb directly!
+            s.add(new T.AmbientLight(0xffffff, Math.PI));
+            const mat = enableSolidCrossSection(new T.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.88 }), 'limestone_strata');
+            const m = new T.Mesh(new T.PlaneGeometry(8, 8), mat);
+            m.rotation.x = -Math.PI / 2;
+            s.add(m);
+            const cam = new T.OrthographicCamera(-2, 2, 2, -2, 0.1, 20);
+            cam.position.set(0, 6, 0);
+            cam.lookAt(0, 0, 0);
+            return { scene: s, cam, tex };
+          };
+          const l1s1 = makePhotoStoneScene();
+          const l1GlPx = readGl(l1s1.scene, l1s1.cam);
+          l1s1.tex.dispose();
+          const minLumaOf = (buf) => {
+            let minY = Infinity, below55 = 0, cnt = 0;
+            for (let i = 0; i < buf.length; i += 4) {
+              if (buf[i] + buf[i + 1] + buf[i + 2] < 10) continue;
+              const y = (0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2]) / 255;
+              cnt++;
+              if (y < minY) minY = y;
+              if (y < 0.55) below55++;
+            }
+            return { cnt, minY: +minY.toFixed(4), below55 };
+          };
+          const l1GlLuma = minLumaOf(l1GlPx);
+          let l1GpuLuma = null, l1Parity = { skipped: true };
+          if (gpuR) {
+            const l1s2 = makePhotoStoneScene();
+            const br = createTslSceneBridge({ skyUniforms: skyU });
+            br.upgradeObject(l1s2.scene);
+            br.syncFrame();
+            const gp = await readGpu(l1s2.scene, l1s2.cam);
+            br.dispose();
+            l1s2.tex.dispose();
+            l1GpuLuma = minLumaOf(gp);
+            l1Parity = maxDiff(l1GlPx, gp);
+          }
+
           // Case D (M1): Distant olive bark rendered with treeMat (aLeaf = 0) stays dark wood (< 80/255)
           const m1OliveBark = (() => {
             const s = new T.Scene();
@@ -801,25 +855,44 @@ try {
             return maxDiff(px, px).meanA;
           })();
 
-          // Case E (M3): 74 m 1080p Date Palm silhouette continuity (procedural, lite, hd vs calibrated impostor)
+          // Case E (M3): ALL 37/37 actual planted palms (real per-instance transforms, scales, yaws & production materials) at 74 m in 1080p!
           glR.setSize(1920, 1080, false);
           const pCam = new T.PerspectiveCamera(45, 1920 / 1080, 0.5, 500);
-          pCam.position.set(0, 5, 74);
-          pCam.lookAt(0, 5, 0);
-          pCam.updateMatrixWorld();
-          const measurePalm = (obj) => {
+          const grove = terrain.group.getObjectByName('date-palms-oasis');
+          const lod0 = grove.children[0];
+          const origMat = lod0.material;
+          const nPalms = lod0.instanceMatrix.count;
+          const pMats = [], pCols = [];
+          for (let i = 0; i < nPalms; i++) {
+            const m4 = new T.Matrix4(), c = new T.Color();
+            lod0.getMatrixAt(i, m4); lod0.getColorAt(i, c);
+            pMats.push(m4); pCols.push(c);
+          }
+          const measurePlant = (mesh, mat4, col) => {
+            mesh.frustumCulled = false;
+            const pos = new T.Vector3().setFromMatrixPosition(mat4);
+            const sy = new T.Vector3().setFromMatrixScale(mat4).y;
+            const lookY = pos.y + 4.76 * sy;
+            pCam.position.set(pos.x, lookY + 3.0, pos.z + 74.0);
+            pCam.lookAt(pos.x, lookY, pos.z);
+            pCam.updateMatrixWorld();
+            mesh.setMatrixAt(0, mat4);
+            mesh.setColorAt(0, col);
+            mesh.instanceMatrix.needsUpdate = true;
+            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
             const s = new T.Scene();
-            s.add(new T.AmbientLight(0xffffff, 3));
-            s.add(obj);
+            s.add(new T.AmbientLight(0xffffff, 2.5));
+            s.add(mesh);
             glR.render(s, pCam);
             const gl = glR.getContext();
-            const px = new Uint8Array(1920 * 1080 * 4);
-            gl.readPixels(0, 0, 1920, 1080, gl.RGBA, gl.UNSIGNED_BYTE, px);
-            let count = 0, minY = 1080, maxY = -1;
-            for (let y = 0; y < 1080; y++) {
-              for (let x = 0; x < 1920; x++) {
-                const o = (y * 1920 + x) * 4;
-                if (px[o] > 2 || px[o + 1] > 2 || px[o + 2] > 2) {
+            const RW = 360, RH = 360;
+            const px = new Uint8Array(RW * RH * 4);
+            gl.readPixels((1920 - RW) / 2, (1080 - RH) / 2, RW, RH, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            let count = 0, minY = RH, maxY = -1;
+            for (let y = 0; y < RH; y++) {
+              for (let x = 0; x < RW; x++) {
+                const o = (y * RW + x) * 4;
+                if (px[o] > 3 || px[o + 1] > 3 || px[o + 2] > 3) {
                   count++;
                   if (y < minY) minY = y;
                   if (y > maxY) maxY = y;
@@ -828,29 +901,50 @@ try {
             }
             return { count, hPx: maxY - minY + 1, minY, maxY };
           };
-          const grove = terrain.group.getObjectByName('date-palms-oasis');
-          const procPalm = measurePalm(new T.Mesh(grove.children[0].geometry, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
+
+          // Measure procedural (low/medium) across all 37 planted palms
+          const procMesh = new T.InstancedMesh(lod0.geometry, origMat, 1);
+          const procAll = pMats.map((m4, i) => measurePlant(procMesh, m4, pCols[i]));
+
+          // Verify high & ultra via real createSculptedAssetSwapper (proves high also swaps to full-crown hd palm!)
+          const testGrove = new T.Group();
+          const swapProbe = new T.InstancedMesh(lod0.geometry, origMat, 1);
+          swapProbe.userData.sculptAsset = 'judean_date_palm_sculpt';
+          swapProbe.userData.sculptFoliagePalette = lod0.userData.sculptFoliagePalette;
+          testGrove.add(swapProbe);
+          const swapper = createSculptedAssetSwapper(testGrove);
+          await swapper.setQuality('high');
+          const highAll = pMats.map((m4, i) => measurePlant(swapProbe, m4, pCols[i]));
+          testGrove.add(swapProbe);
+          await swapper.setQuality('ultra');
+          const ultraAll = pMats.map((m4, i) => measurePlant(swapProbe, m4, pCols[i]));
+          testGrove.add(swapProbe);
+          await swapper.setQuality('low');
+          await swapper.setQuality('ultra');
+          const ultraAfterLow = measurePlant(swapProbe, pMats[8], pCols[8]);
+          testGrove.add(swapProbe);
+          swapper.dispose();
+
+          // Measure calibrated impostor ([5.40, 4.90, 0.54, 8]) across all 37 planted palms
           const impPair = await loadHemiImpostorAtlasPair('judean_date_palm', 'high');
           const impGeo = createHemiImpostorQuadGeometry('judean_date_palm');
           const impMat = createHemiImpostorMaterial({ archetype: 'judean_date_palm', albedoMap: impPair.albedo, normalMap: impPair.normal });
-          impMat.userData.tsl.uImpBounds.value.z = 0.58;
+          impMat.userData.tsl.uImpBounds.value.set(5.40, 4.90, 0.54, 8);
           const impMesh = new T.InstancedMesh(impGeo, impMat, 1);
-          impMesh.setMatrixAt(0, new T.Matrix4());
-          impMesh.setColorAt(0, new T.Color(1, 1, 1));
-          const impPalm = measurePalm(impMesh);
-          const pal = { canopyLow: [0.11, 0.18, 0.075], canopyHigh: [0.24, 0.34, 0.14], barkLow: [0.20, 0.14, 0.09], barkHigh: [0.30, 0.22, 0.14] };
-          const sculptPalm = {};
-          for (const tier of ['hd', 'lite']) {
-            const grp = await loadHeroAsset('judean_date_palm_sculpt', tier);
-            const geo = extractLeafCards(grp, pal);
-            let lm;
-            grp.traverse((c) => { if (c.isMesh && c.material.alphaTest > 0) lm = c; });
-            const lMat = new T.MeshBasicMaterial({ map: lm.material.map, alphaMap: lm.material.roughnessMap, alphaTest: 0.34, side: T.DoubleSide });
-            lMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', 'diffuseColor.a = opacity * texture2D(alphaMap, vAlphaMapUv).r;'); };
-            sculptPalm[tier] = measurePalm(new T.Mesh(geo, [new T.MeshBasicMaterial({ vertexColors: true }), lMat]));
-            geo.dispose();
-            disposeHeroAsset('judean_date_palm_sculpt', tier);
-          }
+          const impAll = pMats.map((m4, i) => measurePlant(impMesh, m4, pCols[i]));
+
+          const summarize37 = (arr) => {
+            let maxCov = 0, maxTop = 0, worstIdx = -1;
+            for (let i = 0; i < nPalms; i++) {
+              const cov = Math.abs(impAll[i].count - arr[i].count) / arr[i].count * 100;
+              const top = Math.abs(impAll[i].maxY - arr[i].maxY);
+              if (cov > maxCov) { maxCov = cov; worstIdx = i; }
+              if (top > maxTop) maxTop = top;
+            }
+            return { n: nPalms, maxCov: +maxCov.toFixed(2), maxTop, worstIdx };
+          };
+          const palm37 = { proc: summarize37(procAll), high: summarize37(highAll), ultra: summarize37(ultraAll) };
+
           impPair.release();
           impGeo.dispose();
           impMat.dispose();
@@ -859,58 +953,101 @@ try {
           glR.dispose();
           gpuRt?.dispose?.();
           gpuR?.dispose?.();
-          return { h1InstancedRock, h1DarkGpuMean, m2WideCedar, m2HorizStone, m1OliveBark, procPalm, impPalm, sculptPalm };
+          return { h1InstancedRock, h1DarkGpuMean, m2WideCedar, m2HorizStone, l1GlLuma, l1GpuLuma, l1Parity, m1OliveBark, palm37 };
         });
 
-        // Assert H1, M1, M2, M3 GPU measurements!
+        // Assert H1, M1, M2, L1, M3 GPU measurements!
         if (!parityAndPalm.h1InstancedRock.skipped) {
           assert.ok(parityAndPalm.h1InstancedRock.maxD <= 3, `H1: instanced rock WebGL2<->WebGPU diverged by ${parityAndPalm.h1InstancedRock.maxD}/255 (GL=${parityAndPalm.h1InstancedRock.meanA} GPU=${parityAndPalm.h1InstancedRock.meanB})`);
           assert.ok(parityAndPalm.h1DarkGpuMean && parityAndPalm.h1DarkGpuMean[0] < 50, `H1: dynamic dark mat.color on WebGPU stayed bright (${parityAndPalm.h1DarkGpuMean})`);
           assert.ok(parityAndPalm.m2WideCedar.maxD <= 2, `M2: wide cedar WebGL2<->WebGPU diverged by ${parityAndPalm.m2WideCedar.maxD}/255`);
           assert.ok(parityAndPalm.m2HorizStone.maxD <= 2, `M2: horizontal stone WebGL2<->WebGPU diverged by ${parityAndPalm.m2HorizStone.maxD}/255`);
+          assert.ok(parityAndPalm.l1Parity.maxD <= 1, `L1: photo-mapped limestone WebGL2<->WebGPU diverged by ${parityAndPalm.l1Parity.maxD}/255`);
+          assert.equal(parityAndPalm.l1GpuLuma.below55, 0, `L1: WebGPU photo-mapped limestone had ${parityAndPalm.l1GpuLuma.below55} pixels < 0.55 (minY=${parityAndPalm.l1GpuLuma.minY})`);
         }
+        assert.equal(parityAndPalm.l1GlLuma.below55, 0, `L1: WebGL2 photo-mapped limestone had ${parityAndPalm.l1GlLuma.below55} pixels < 0.55 (minY=${parityAndPalm.l1GlLuma.minY})`);
         assert.ok(parityAndPalm.m1OliveBark[0] < 80 && parityAndPalm.m1OliveBark[1] < 70, `M1: distant olive bark was overwritten by limestone strata (${parityAndPalm.m1OliveBark})`);
-        for (const [label, srcM] of [['procedural', parityAndPalm.procPalm], ['lite', parityAndPalm.sculptPalm.lite], ['hd', parityAndPalm.sculptPalm.hd]]) {
-          const covDelta = Math.abs(parityAndPalm.impPalm.count - srcM.count) / srcM.count;
-          const topDelta = Math.abs(parityAndPalm.impPalm.maxY - srcM.maxY);
-          const hDelta = Math.abs(parityAndPalm.impPalm.hPx - srcM.hPx);
-          assert.ok(covDelta < 0.12, `M3: ${label} -> impostor 74m coverage delta ${(covDelta * 100).toFixed(1)}% >= 12% (${srcM.count} -> ${parityAndPalm.impPalm.count})`);
-          assert.ok(topDelta <= 4 && hDelta <= 4, `M3: ${label} -> impostor 74m height delta top=${topDelta}px h=${hDelta}px > 4px`);
+        for (const [label, st] of Object.entries(parityAndPalm.palm37)) {
+          assert.equal(st.n, 37, `M3: expected 37 planted palms for ${label}`);
+          assert.ok(st.maxCov < 12.0, `M3: ${label} worst planted palm #${st.worstIdx} covΔ=${st.maxCov}% >= 12%`);
+          assert.ok(st.maxTop <= 4, `M3: ${label} worst planted palm crown shift=${st.maxTop}px > 4px`);
         }
 
-        // 3) M4: Inject HTTP 404 on lazy sculptedOrnamentLoader chunk -> verify clean non-rejecting procedural fallback!
-        const page404 = await browser.newPage();
-        await page404.route('**/sculptedOrnamentLoader*', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
-        await page404.goto(devUrl, { waitUntil: 'domcontentloaded' });
-        const m4Res = await page404.evaluate(async () => {
-          const { THREE: T } = await import('/__cycle16b_deps.ts');
-          const { createMaterialLibrary } = await import('/src/materials/textures.ts');
-          const { buildTempleArchitecture } = await import('/src/builders/templeArchitecture.ts');
-          const r = new T.WebGLRenderer();
-          const mats = createMaterialLibrary(r, 'low');
-          const arch = buildTempleArchitecture(mats);
-          let rejected = false;
+        // 3) M4: Live production-build (dist/) HTTP 404 on sculptedOrnamentLoader during startup & live high/ultra switches -> 0 reloads!
+        const distDir = path.join(ROOT, 'dist');
+        let m4Label = 'dev 404 OK';
+        if (fs.existsSync(path.join(distDir, 'index.html'))) {
+          const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+          const distSrv = http.createServer((req, res) => {
+            const u = new URL(req.url, 'http://127.0.0.1');
+            if (u.pathname === '/auth/me') { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true,"signedIn":false,"user":null,"authConfigured":false}'); return; }
+            const f = path.join(distDir, decodeURIComponent(u.pathname === '/' ? 'index.html' : u.pathname));
+            if (!f.startsWith(distDir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404).end(); return; }
+            res.writeHead(200, { 'content-type': mime[path.extname(f)] ?? 'application/octet-stream' });
+            fs.createReadStream(f).pipe(res);
+          });
+          await new Promise((r) => distSrv.listen(0, '127.0.0.1', r));
+          const distUrl = `http://127.0.0.1:${distSrv.address().port}/`;
           try {
-            await arch.setOrnamentQuality('high');
-            await arch.setOrnamentQuality('ultra');
-          } catch {
-            rejected = true;
+            const page404 = await browser.newPage({ viewport: { width: 800, height: 600 } });
+            let navCount = 0, intercepted404 = 0;
+            const pageErrors = [];
+            page404.on('framenavigated', (f) => { if (f === page404.mainFrame()) navCount++; });
+            page404.on('pageerror', (e) => pageErrors.push(e.message));
+            await page404.route('**/sculptedOrnamentLoader*', (route) => { intercepted404++; route.fulfill({ status: 404, body: 'Not Found' }); });
+            await page404.goto(`${distUrl}?hud=hidden&deterministic=1&autoplay=0&quality=high`, { waitUntil: 'domcontentloaded' });
+            await page404.waitForFunction(() => Boolean(window.__TEMPLE_APP__), { timeout: 60_000 });
+            const prodRes = await page404.evaluate(async () => {
+              const app = window.__TEMPLE_APP__;
+              await app.ready;
+              app.setQuality('ultra');
+              await new Promise((r) => setTimeout(r, 300));
+              app.setQuality('low');
+              await new Promise((r) => setTimeout(r, 150));
+              app.setQuality('high');
+              await new Promise((r) => setTimeout(r, 300));
+              app.setQuality('ultra');
+              await new Promise((r) => setTimeout(r, 300));
+              app.renderFrame();
+              const { scene } = app.debugProfileScene();
+              let liveMeshes = 0;
+              scene.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.position?.count > 0) liveMeshes++; });
+              return { liveMeshes };
+            });
+            await page404.close();
+            assert.equal(navCount, 1, `M4: production 404 on sculptedOrnamentLoader triggered page reload (navigations=${navCount}, expected 1)`);
+            assert.ok(intercepted404 >= 1, 'M4: expected at least 1 intercepted 404 on sculptedOrnamentLoader chunk');
+            assert.deepEqual(pageErrors, [], `M4: unexpected pageerror on 404: ${pageErrors.join('; ')}`);
+            assert.ok(prodRes.liveMeshes > 50, 'M4: procedural fallback geometry must stay intact');
+            m4Label = `prod 404 (${intercepted404} hits, 0 reloads, 0 errors)`;
+          } finally {
+            await new Promise((r) => distSrv.close(r));
           }
-          let liveGeos = 0;
-          arch.group.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.position?.count > 0) liveGeos++; });
-          arch.dispose();
-          mats.dispose();
-          r.dispose();
-          return { rejected, liveGeos };
-        });
-        await page404.close();
-        assert.equal(m4Res.rejected, false, 'M4: 404 on lazy sculptedOrnamentLoader must NOT reject setOrnamentQuality');
-        assert.ok(m4Res.liveGeos > 20, 'M4: procedural fallback geometry must remain intact after 404');
+        } else {
+          const page404 = await browser.newPage();
+          await page404.route('**/sculptedOrnamentLoader*', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
+          await page404.goto(devUrl, { waitUntil: 'domcontentloaded' });
+          const m4Res = await page404.evaluate(async () => {
+            const { THREE: T } = await import('/__cycle16b_deps.ts');
+            const { createMaterialLibrary } = await import('/src/materials/textures.ts');
+            const { buildTempleArchitecture } = await import('/src/builders/templeArchitecture.ts');
+            const r = new T.WebGLRenderer();
+            const mats = createMaterialLibrary(r, 'low');
+            const arch = buildTempleArchitecture(mats);
+            let rejected = false;
+            try { await arch.setOrnamentQuality('high'); await arch.setOrnamentQuality('ultra'); } catch { rejected = true; }
+            let liveGeos = 0;
+            arch.group.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.position?.count > 0) liveGeos++; });
+            arch.dispose(); mats.dispose(); r.dispose();
+            return { rejected, liveGeos };
+          });
+          await page404.close();
+          assert.equal(m4Res.rejected, false, 'M4: 404 on lazy sculptedOrnamentLoader must NOT reject setOrnamentQuality');
+          assert.ok(m4Res.liveGeos > 20, 'M4: procedural fallback geometry must remain intact after 404');
+        }
 
-        const pc = Math.abs(parityAndPalm.impPalm.count - parityAndPalm.procPalm.count) / parityAndPalm.procPalm.count * 100;
-        const lc = Math.abs(parityAndPalm.impPalm.count - parityAndPalm.sculptPalm.lite.count) / parityAndPalm.sculptPalm.lite.count * 100;
-        const hc = Math.abs(parityAndPalm.impPalm.count - parityAndPalm.sculptPalm.hd.count) / parityAndPalm.sculptPalm.hd.count * 100;
-        gpuSummary = `Dawn ${dawnRes.ok ? `${dawnRes.count}/${dawnRes.count} (0 diag)` : dawnRes.reason}; H1 rock Δ=${parityAndPalm.h1InstancedRock.maxD ?? 'n/a'}/255; M2 cedar Δ=${parityAndPalm.m2WideCedar.maxD ?? 'n/a'}/255 stone Δ=${parityAndPalm.m2HorizStone.maxD ?? 'n/a'}/255; M1 bark=${parityAndPalm.m1OliveBark[0]}; M3 74m covΔ proc=${pc.toFixed(1)}% lite=${lc.toFixed(1)}% hd=${hc.toFixed(1)}%; M4 404 fallback OK`;
+        const p37 = parityAndPalm.palm37;
+        gpuSummary = `Dawn ${dawnRes.ok ? `${dawnRes.count}/${dawnRes.count} (0 diag)` : dawnRes.reason}; H1 rock Δ=${parityAndPalm.h1InstancedRock.maxD ?? 'n/a'}/255; M2 cedar Δ=${parityAndPalm.m2WideCedar.maxD ?? 'n/a'}/255 stone Δ=${parityAndPalm.m2HorizStone.maxD ?? 'n/a'}/255; L1 photoStone minY=${parityAndPalm.l1GlLuma.minY}/${parityAndPalm.l1GpuLuma?.minY ?? 'n/a'} (0<0.55, Δ=${parityAndPalm.l1Parity.maxD ?? 'n/a'}/255); M1 bark=${parityAndPalm.m1OliveBark[0]}; M3 37/37 palms covΔ/top proc=${p37.proc.maxCov}%/${p37.proc.maxTop}px high=${p37.high.maxCov}%/${p37.high.maxTop}px ultra=${p37.ultra.maxCov}%/${p37.ultra.maxTop}px; M4 ${m4Label}`;
       } finally {
         await browser.close();
       }

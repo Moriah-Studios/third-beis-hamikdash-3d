@@ -4545,7 +4545,14 @@ export function createTslSceneBridge(options: {
         vcMul = vcMul ? vcMul.mul(ic) : ic;
       }
       const targetRgb = vcMul ? sColRgh.xyz.div(max(vcMul, vec3(1e-4))) : sColRgh.xyz;
-      return vec4(mix(baseColor.rgb, targetRgb, sDnWt.w), baseColor.a);
+      const mixed = mix(baseColor.rgb, targetRgb, sDnWt.w);
+      if (kind === 'limestone_strata') {
+        const postRgb = vcMul ? mixed.mul(vcMul) : mixed;
+        const postY = max(dot(postRgb, vec3(0.2126, 0.7152, 0.0722)), float(1e-4));
+        const lift = mix(float(1.0), max(float(1.0), float(SL_P.lumaFloor).div(postY)), sOutFade);
+        return vec4(mixed.mul(lift), baseColor.a);
+      }
+      return vec4(mixed, baseColor.a);
     })();
     mat.roughnessNode = Fn(() => mix(baseRough, sColRgh.w, sOutFade))();
     mat.normalNode = Fn(() => {

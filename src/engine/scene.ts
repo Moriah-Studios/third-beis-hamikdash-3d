@@ -23,7 +23,7 @@ import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   ACES_LOOK_GLSL, ACES_SHOULDER, AERIAL_LIGHT, AGX_LOOK_GLSL, CANYON_LIGHT, CLOUD_LAYER, CONTACT_REACH, FLAGSTONE_RELIEF, GLSL_CLOUD_FIELD, GLSL_CLOUD_SHADOW, GLSL_GOLD_FLOOR, GLSL_HORIZON, GLSL_LAND_LOOK, GLSL_NEAR_SHADOW, GLSL_NOISE, GLSL_SAMPLE_NOISE_2D, GLSL_SHARPEN, GLSL_SKY_GRADE, GLSL_SOLID_EVAL, GLSL_SOLID_PARS, GLSL_SPECTRAL_AIR, GLSL_WORLD_POSITION, LAMP_LIGHT, ROOM_PROBE_SHARPEST, ROOM_PROBE_SLACK, SHARED_DETAIL_MAPS, SHARED_FIRE_LIGHTS, SHARED_HORIZON_UNIFORMS, SHARED_NEAR_SHADOW, SHARED_PARTICLE_DEPTH, SHARED_ROOM_PROBES, SHARPNESS, STONE_BOUNCE, SUN_BOUNCE, animationVisible,
-  createSunbeamGeometry, createVolumetricSunbeamMaterial, enableFlagstoneRelief, enableSolidCrossSection, getLodPriorityBucket, getSharedNoise2D, getSilhouetteLod0Cutoff, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
+  createSunbeamGeometry, createVolumetricSunbeamMaterial, enableFlagstoneRelief, enableSolidCrossSection, getLodPriorityBucket, getSharedNoise2D, getSilhouetteLod0Cutoff, importOptionalChunk, markShore, mendNormals, seededRandom, setFireSlices, sharpenPeak,
 } from '../materials/shaders';
 import type { AnimatedEffect, AtmosphereState } from '../materials/shaders';
 import { disposeSharedDetailMaps } from '../materials/photoTextures';
@@ -2565,7 +2565,7 @@ function datePalmGeometry(detail: number): THREE.BufferGeometry {
     const core = new THREE.IcosahedronGeometry(1.52, 1).scale(1.18, 0.82, 1.18).translate(0, 7.3, 0);
     smoothNormalsFromCentre(core, 6.6);
     parts.push(tint(core, DATE_PALM_PALETTE.canopyLow, DATE_PALM_PALETTE.canopyHigh, 1));
-    for (const [cnt, y, rad, tilt, w, len] of [[6, 6.15, 1.6, -1.68, 0.66, 2.85], [7, 7.45, 1.7, -1.25, 0.72, 3.2], [5, 8.4, 1.1, -0.72, 0.62, 2.5]] as const) {
+    for (const [cnt, y, rad, tilt, w, len] of [[6, 6.15, 1.6, -1.68, 0.66, 2.85], [7, 7.45, 1.7, -1.25, 0.72, 3.2], [5, 8.5, 1.1, -0.72, 0.62, 2.55]] as const) {
       for (let i = 0; i < cnt; i++) {
         const f = new THREE.ConeGeometry(w, len, 3, 1, true).rotateZ(tilt).translate(rad, y, 0).rotateY((i + cnt * 0.3) * (6.2832 / cnt));
         smoothNormalsFromCentre(f, 6.6);
@@ -6104,10 +6104,10 @@ export class TempleEngine {
       .then((m) => m.upgradeTerrainImpostors(
         t.group, this.qualityPreset, t.clearUniforms, this.impostorOwned,
         (mesh) => {
-          // Calibrate date palm impostor alpha cutout to counter mipmap alpha dilation at the 74 m swap (< 12% delta vs sculpted/procedural).
+          // Calibrate date palm impostor bounds & alpha cutout against all 37 planted palms at 74 m (< 12% cov, <= 4 px crown shift).
           if (mesh.userData.impostorArchetype === 'judean_date_palm') {
             const b = (mesh.material as THREE.Material).userData?.tsl?.uImpBounds as { value: THREE.Vector4 } | undefined;
-            if (b) b.value.z = 0.58;
+            if (b) b.value.set(5.40, 4.90, 0.54, 8);
           }
           this.tslBridge?.upgradeObject(mesh);
         }, () => this.disposed || this.impostorTier !== tier,
@@ -6124,14 +6124,13 @@ export class TempleEngine {
       return;
     }
     if (!this.floraSwapper) {
-      try {
-        const { createSculptedAssetSwapper } = await import('../builders/sculptedOrnamentLoader');
-        if (this.disposed || !this.terrain) return;
-        if (!this.floraSwapper) this.floraSwapper = createSculptedAssetSwapper(this.terrain.group);
-      } catch (err) {
-        console.warn('[scene] sculptedOrnamentLoader unavailable; keeping procedural flora fallback:', err);
+      const mod = await importOptionalChunk(/sculptedOrnamentLoader/i, () => import('../builders/sculptedOrnamentLoader'));
+      if (!mod?.createSculptedAssetSwapper) {
+        console.warn('[scene] sculptedOrnamentLoader unavailable; keeping procedural flora fallback.');
         return;
       }
+      if (this.disposed || !this.terrain) return;
+      if (!this.floraSwapper) this.floraSwapper = mod.createSculptedAssetSwapper(this.terrain.group);
     }
     await this.floraSwapper.setQuality(this.qualityPreset);
   }

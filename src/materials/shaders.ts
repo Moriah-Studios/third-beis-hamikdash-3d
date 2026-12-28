@@ -402,6 +402,40 @@ export const getLodPriorityBucket = (asset: string): LodPriorityBucket => {
   return asset === 'judean_bedrock_ledge_sculpt' ? 1 : 0;
 };
 
+let optChunkDepth = 0;
+let optChunkPattern: RegExp | null = null;
+// Registered at module top-level (evaluated before main.ts's reload listener in ES module order)
+// so an offline/404 optional lazy chunk is swallowed via stopImmediatePropagation() with 0 page reloads.
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (ev: Event) => {
+    if (optChunkDepth <= 0) return;
+    const p = (ev as Event & { payload?: unknown }).payload;
+    const msg = p instanceof Error ? `${p.message}\n${p.stack ?? ''}` : String(p ?? '');
+    if (!msg || !optChunkPattern || optChunkPattern.test(msg)) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }
+  });
+}
+/**
+ * Load an optional lazy chunk without triggering Vite's global `vite:preloadError` page reload
+ * when the chunk is offline/404. Returns `null` cleanly so callers preserve procedural fallback.
+ */
+export async function importOptionalChunk<T>(pattern: RegExp, load: () => Promise<T>): Promise<T | null> {
+  const prev = optChunkPattern;
+  optChunkPattern = pattern;
+  optChunkDepth++;
+  try {
+    return (await load()) ?? null;
+  } catch {
+    return null;
+  } finally {
+    optChunkDepth--;
+    if (optChunkDepth === 0) optChunkPattern = null;
+    else optChunkPattern = prev;
+  }
+}
+
 export type SolidCrossSectionKind = 'cedar_cut' | 'limestone_strata';
 
 /**
@@ -508,7 +542,11 @@ sc*=max(1.,$lumaFloor/max(dot(sc,lu),1e-4));
 sr=clamp(mix($roughMax,$roughMin,sl)+ch*.04,$roughMin,$roughMax);
 gw=(dp+vec3(.42,0.,-.91)*(hc*.85))*(cos(bd*2.)*$bedNormalAmp*aa)+vec3(.6,.4,.6)*(cos(cc)*$chiselAmp*(1.-S(.45,.8,abs(wn.y)))*(1.-S(.25,.75,fwC)))+vec3(.7,0.,-.7)*(cos(chz)*($chiselAmp*.82)*hc*(1.-S(.25,.75,fwH)));cw=sf*.95;
 #endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
-diffuseColor.rgb=mix(diffuseColor.rgb,sc,cw);roughnessFactor=mix(roughnessFactor,sr,sf);normal=normalize(normal+mat3(viewMatrix)*(gw-wn*dot(gw,wn))*sf);
+diffuseColor.rgb=mix(diffuseColor.rgb,sc,cw);
+${subSolid(`#ifdef TB_SOLID_LIMESTONE_STRATA
+diffuseColor.rgb*=mix(1.,max(1.,$lumaFloor/max(dot(diffuseColor.rgb,lu),1e-4)),sf);
+#endif`, SOLID_CROSS_SECTION_PARAMS.limestone_strata)}
+roughnessFactor=mix(roughnessFactor,sr,sf);normal=normalize(normal+mat3(viewMatrix)*(gw-wn*dot(gw,wn))*sf);
 }
 #undef S
 #undef N
