@@ -325,7 +325,7 @@ function splatField(tile: number): Float32Array {
       const t = (y - cy) / len
       const hw = Math.max(1.2, w * (1 - 0.72 * t ** 0.8))
       const wob = Math.sin(t * 5 + cx) * 1.2
-      for (let x = Math.max(0, Math.floor(cx - hw * 3 + wob)); x <= Math.min(N - 1, Math.ceil(cx + hw * 3 + wob)); x++) f[y * N + x]! += 1.15 * Math.exp(-(((x - cx - wob) / hw) ** 2))
+      for (let x = Math.max(0, Math.floor(cx - hw * 3 + wob)); x <= Math.min(N - 1, Math.ceil(cx + hw * 3 + wob)); x++) f[y * N + x]! += 1.15 * Math.min(1, t * 4) * Math.exp(-(((x - cx - wob) / hw) ** 2))
     }
     blob(cx + Math.sin(len) * 0.8, cy + len, w * 0.62, 1.1)
   }
@@ -370,12 +370,12 @@ function splatPixels(): Uint8ClampedArray<ArrayBuffer> {
       for (let x = 0; x < N; x++) {
         const v = f[y * N + x]!
         const edge = (x < 5 || y < 5 || x >= N - 5 || y >= N - 5) ? 0 : 1
-        const a = clamp((v - 0.42) / 0.22, 0, 1) * edge
+        const a = clamp((v - 0.44) / 0.13, 0, 1) * edge
         const thick = clamp((v - 0.6) / 1.4, 0, 1)
         const o = ((oy + y) * W + ox + x) * 4
-        out[o] = lerp(176, 118, thick)
-        out[o + 1] = lerp(14, 5, thick)
-        out[o + 2] = lerp(28, 14, thick)
+        out[o] = lerp(108, 74, thick)
+        out[o + 1] = lerp(9, 5, thick)
+        out[o + 2] = lerp(15, 9, thick)
         out[o + 3] = a * a * (3 - 2 * a) * 255
       }
     }
@@ -625,12 +625,12 @@ function makeMats(lib: MaterialLibrary) {
     textures: [splatTexture.texture, shadowTexture, avnetTexture] as THREE.Texture[],
     gold: lib.pureGold, silver: lib.silverVessel, bronze: lib.corinthianBronze, cedar: lib.lebanonCedar, marble: lib.avneiShish,
     contactShadow: basic({ name: 'korban-contact-shadow', map: shadowTexture, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.FrontSide, ...decal }),
-    blood: std({ name: 'korban blood', color: 0x8a0710, roughness: 0.3, ...decal }),
+    blood: std({ name: 'korban blood', color: 0x5e080d, roughness: 0.2, ...decal }),
     bloodDeep: std({ name: 'korban blood, dried', color: 0x4b0309, roughness: 0.55, ...decal }),
-    /** Blood in flight: vivid crimson with a faint emissive floor, so that the arcs stay legible in shade and in the midday sun. */
-    bloodFree: std({ name: 'korban blood, in the air', color: 0xc4101f, roughness: 0.3, emissive: 0x380505 }),
+    /** Blood that flows: a dark crimson that gives no light of its own. The gloss of the wet surface shows its shape. */
+    bloodFree: std({ name: 'korban blood, flowing', color: 0x660910, roughness: 0.16 }),
     /** An irregular splatter and its drips, and the finger-dab of the Chatas, cut out by an alpha mask (no rectangle shows). */
-    splat: std({ name: 'korban blood splatter', color: 0xffffff, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.3, emissive: 0x240303, ...decal }),
+    splat: std({ name: 'korban blood splatter', color: 0xffffff, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.22, ...decal }),
     glow: basic({ name: 'halachic mark', color: 0xc98818, opacity: 0.72, ...glow }),
     glowSoft: basic({ name: 'halachic field', color: 0xd9a134, opacity: 0.1, ...glow }),
     glowTarget: basic({ name: 'halachic target', color: 0xb85c18, opacity: 0.56, ...glow }),
@@ -880,52 +880,266 @@ function swarm(c: Ctx, into: THREE.Group, material: THREE.Material, count: numbe
   c.f.ticks.push(tick)
 }
 
+// --- Blood -----------------------------------------------------------------
+
+const GRAVITY = 9.81
+/** Strands of blood in one mesh: each is a closed tube along a line of its own, and all of them move. */
+interface StrandSet {
+  strands: number
+  /** Places along a strand, without its two tips, and corners about it. */
+  rings: number
+  sides: number
+  /** A strand is as broad along this direction as `place` says, and `flat` times as thick. The direction is never that of the flow. */
+  across: (k: number) => THREE.Vector3
+  flat: (k: number) => number
+  /** Where strand `k` is at `v` (0 its beginning, 1 its end) at time `t`, and half its breadth there: 0 where there is none. */
+  place: (k: number, v: number, t: number, out: THREE.Vector3) => number
+}
+
 /**
- * Drops thrown from `from` to `to` in an arc, one after another: a ribbon of ellipsoids that thins on its way (0.08 m across at the hand,
- * 0.056 m at the wall, and 0.14 m long), each stretched along the flight. 0.016 m was under one pixel at the stage camera; these are not.
+ * The surface of flowing blood. It is one closed skin for each strand, in one indexed geometry whose places and normals are written anew in every
+ * frame, so that the light runs along the stream as it does on a liquid. The tips of a strand are round.
  */
-function arcStream(c: Ctx, into: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, o: { count?: number; rise: number; period: number; size?: number; spread?: number }): void {
-  const count = o.count ?? 26
-  const size = o.size ?? 0.04
-  const side = new THREE.Vector3(-(to.z - from.z), 0, to.x - from.x).normalize()
-  const at = (u: number, out: THREE.Vector3, j: number): void => {
-    out.lerpVectors(from, to, u)
-    out.y += o.rise * 4 * u * (1 - u)
-    out.addScaledVector(side, j * Math.sin(u * Math.PI))
+function bloodStrands(c: Ctx, into: THREE.Group, name: string, o: StrandSet): void {
+  const { strands, rings, sides } = o
+  const each = rings * sides + 2
+  const position = new THREE.BufferAttribute(new Float32Array(strands * each * 3), 3).setUsage(THREE.DynamicDrawUsage)
+  const normal = new THREE.BufferAttribute(new Float32Array(strands * each * 3), 3).setUsage(THREE.DynamicDrawUsage)
+  const index: number[] = []
+  for (let k = 0; k < strands; k++) {
+    const base = k * each
+    const [first, last, end] = [base + rings * sides, base + rings * sides + 1, base + (rings - 1) * sides]
+    for (let j = 0; j < sides; j++) {
+      const n = (j + 1) % sides
+      index.push(first, base + n, base + j)
+      for (let a = base; a < end; a += sides) index.push(a + j, a + n, a + sides + j, a + n, a + sides + n, a + sides + j)
+      index.push(last, end + j, end + n)
+    }
   }
-  const next = new THREE.Vector3()
-  swarm(c, into, c.M.bloodFree, count, (i, t, out, tangent) => {
-    const u = fract(t / o.period + i / count)
-    const j = (hash(i) - 0.5) * (o.spread ?? 0.05)
-    at(u, out, j)
-    at(Math.min(1, u + 0.02), next, j)
-    tangent.copy(next).sub(out)
-    return size * (1 - 0.3 * u) * (u > 0.94 ? 0.5 : 1)
+  const geo = new THREE.BufferGeometry()
+  geo.setIndex(index)
+  geo.setAttribute('position', position)
+  geo.setAttribute('normal', normal)
+  const mesh = new THREE.Mesh(geo, c.M.bloodFree)
+  mesh.name = `${c.f.id}:blood-${name}`
+  // It is never where it was a moment ago, and it is only drawn while its rite is shown.
+  mesh.frustumCulled = false
+  // The places stand closer together toward the tips, which are round.
+  const v = Array.from({ length: rings + 2 }, (_, i) => { const u = i / (rings + 1); return (u + 0.5 - 0.5 * Math.cos(u * Math.PI)) / 2 })
+  const line = v.map(() => new THREE.Vector3())
+  const wide = v.map(() => 0)
+  const turns = Array.from({ length: sides }, (_, j) => [Math.cos((j / sides) * TAU), Math.sin((j / sides) * TAU)] as const)
+  const flow = new THREE.Vector3(), breadth = new THREE.Vector3(), depth = new THREE.Vector3()
+  const tick = (t: number): void => {
+    if (!into.visible) return
+    for (let k = 0; k < strands; k++) {
+      const [base, flat, across] = [k * each, o.flat(k), o.across(k)]
+      for (let i = 0; i < v.length; i++) {
+        const near = Math.min(v[i]!, 1 - v[i]!) / 0.05
+        wide[i] = Math.max(0, o.place(k, v[i]!, t, line[i]!)) * (near < 1 ? Math.sqrt(near * (2 - near)) : 1)
+      }
+      for (let i = 0; i < rings; i++) {
+        const [before, here, after] = [line[i]!, line[i + 1]!, line[i + 2]!]
+        flow.subVectors(after, before)
+        const step = flow.length()
+        if (step > 1e-7) flow.divideScalar(step)
+        else flow.set(0, -1, 0)
+        breadth.copy(across).addScaledVector(flow, -across.dot(flow)).normalize()
+        depth.crossVectors(flow, breadth)
+        const r = wide[i + 1]!
+        const slope = step > 1e-7 ? clamp((wide[i + 2]! - wide[i]!) / step, -4, 4) : 0
+        for (let j = 0; j < sides; j++) {
+          const [cos, sin] = turns[j]!
+          const at = base + i * sides + j
+          const [b, d] = [cos * r, sin * r * flat]
+          position.setXYZ(at, here.x + breadth.x * b + depth.x * d, here.y + breadth.y * b + depth.y * d, here.z + breadth.z * b + depth.z * d)
+          const [nb, nd] = [cos * flat, sin]
+          const [nx, ny, nz] = [breadth.x * nb + depth.x * nd, breadth.y * nb + depth.y * nd, breadth.z * nb + depth.z * nd]
+          const flank = slope * Math.hypot(nb, nd)
+          const long = Math.hypot(nx, ny, nz, flank) || 1
+          normal.setXYZ(at, (nx - flow.x * flank) / long, (ny - flow.y * flank) / long, (nz - flow.z * flank) / long)
+        }
+      }
+      for (const [tip, at, next] of [[base + rings * sides, line[0]!, line[1]!], [base + rings * sides + 1, line[rings + 1]!, line[rings]!]] as const) {
+        position.setXYZ(tip, at.x, at.y, at.z)
+        flow.subVectors(at, next)
+        if (flow.lengthSq() < 1e-14) flow.set(0, 1, 0)
+        flow.normalize()
+        normal.setXYZ(tip, flow.x, flow.y, flow.z)
+      }
+    }
+    position.needsUpdate = normal.needsUpdate = true
+  }
+  tick(0)
+  into.add(mesh)
+  c.f.owned.push(geo)
+  c.f.ticks.push(tick)
+}
+
+/** A place on a surface: `x` along it to the right of him who looks at it, `y` up (or away from him) and `h` out of it, in metres. */
+type Lay = (x: number, y: number, h: number, out: THREE.Vector3) => THREE.Vector3
+const flatOn = (at: THREE.Vector3): Lay => (x, y, h, out) => out.set(at.x + x, at.y + h, at.z - y)
+/** The wall below the red line about a place `along` amos from a corner and `y` amos high. What reaches past the corner goes round it. */
+function roundCorner(s: Site, corner: Corner, face: 'x' | 'z', along: number, y: number): Lay {
+  const [sx, sz] = SIGN[corner]
+  const [ax, half] = [s.ax * A, s.half * A]
+  const turn = (face === 'x' ? -1 : 1) * sx * sz
+  return (x, up, h, out) => {
+    const d = along * A - turn * x
+    const past = Math.abs(d) < 1e-6
+    const [mine, other] = [past || d > 0 ? half + h : half + d, past || d < 0 ? half + h : half - d]
+    return face === 'x' ? out.set(ax + sx * mine, y * A + up, sz * other) : out.set(ax + sx * other, y * A + up, sz * mine)
+  }
+}
+
+/** A thin wet film of blood on a surface, thicker in its middle, with an uneven edge. Ripples run through it from where the stream strikes. */
+function bloodFilm(c: Ctx, into: THREE.Object3D, name: string, lay: Lay, film: (t: number) => { r: number; h: number; sag?: number; ripple?: number }, even = false): THREE.Mesh {
+  const [rings, spokes] = [7, 48]
+  const position = new THREE.BufferAttribute(new Float32Array((rings * spokes + 1) * 3), 3).setUsage(THREE.DynamicDrawUsage)
+  const index: number[] = []
+  for (let j = 0; j < spokes; j++) {
+    const n = (j + 1) % spokes
+    index.push(0, 1 + j, 1 + n)
+    for (let i = 0; i < rings - 1; i++) { const a = 1 + i * spokes; index.push(a + j, a + spokes + j, a + n, a + n, a + spokes + j, a + spokes + n) }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setIndex(index)
+  geo.setAttribute('position', position)
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(position.count * 3), 3).setUsage(THREE.DynamicDrawUsage))
+  const mesh = new THREE.Mesh(geo, c.M.bloodFree)
+  mesh.name = `${c.f.id}:blood-${name}`
+  mesh.frustumCulled = false
+  const p = new THREE.Vector3()
+  const tick = (t: number): void => {
+    if (!into.visible) return
+    const { r, h, sag = 0, ripple = 0.3 } = film(t)
+    mesh.visible = r > 1e-3
+    if (!mesh.visible) return
+    for (let i = 0; i <= rings; i++) for (let j = 0; j < (i ? spokes : 1); j++) {
+      const [q, a] = [i / rings, (j / spokes) * TAU]
+      // The edge is round at the top and at the bottom, where it may lie across the edge of a corner.
+      const b = a - Math.PI / 2
+      const reach = r * (even ? 1 : 1 + 0.06 * Math.cos(3 * b) + 0.05 * Math.cos(5 * b + 0.3) + 0.06 * Math.sin(2 * b) + 0.025 * Math.sin(8 * b))
+      const down = Math.max(0, -Math.sin(a))
+      const [x, y] = [Math.cos(a) * reach * q, Math.sin(a) * reach * q - sag * down * down * q * q]
+      // It is nowhere quite even, and it creeps downward.
+      const swell = even ? 0 : 0.2 * Math.sin(47 * x + 13 * y) + 0.24 * Math.sin(38 * y - 21 * x + 1.7 * t)
+      lay(x, y, h * Math.sqrt(1 - q * q) * (1 + swell + ripple * Math.sin(16 * q - 11 * t) * (1 - q)), p)
+      position.setXYZ(i ? 1 + (i - 1) * spokes + j : 0, p.x, p.y, p.z)
+    }
+    position.needsUpdate = true
+    geo.computeVertexNormals()
+  }
+  tick(0)
+  into.add(mesh)
+  c.f.owned.push(geo)
+  c.f.ticks.push(tick)
+  return mesh
+}
+
+/** Seconds that blood is in the air when its arc rises `rise` metres above the straight line between its ends. */
+const flightOf = (rise: number): number => Math.sqrt((8 * rise) / GRAVITY)
+/** The ripples of a stream, which go with the blood: `e` is when this blood left the vessel. */
+const ripples = (e: number): number => 1 + 0.09 * Math.sin(e * 41) + 0.06 * Math.sin(e * 67 + 1.3)
+
+/**
+ * Blood that is thrown out of a bowl at a wall (Zerikah), again and again. It leaves the lip as one broad stream for `lasts` seconds, flies by its
+ * own weight, and thins on the way. On the stone it spreads into a wet film about `lay`, a few threads spring from it, and it runs down in tears
+ * no longer than `run` metres. It returns the time since the last throw began.
+ */
+function throwBlood(c: Ctx, into: THREE.Group, o: { from: THREE.Vector3; to: THREE.Vector3; rise: number; period: number; lasts: number; size: number; lay: Lay; out: THREE.Vector3; film: number; run: number }): (t: number) => number {
+  const { from, to, period, lasts, size, lay } = o
+  const flight = flightOf(o.rise)
+  const side = new THREE.Vector3(-(to.z - from.z), 0, to.x - from.x).normalize()
+  // At time 0 (a still) the stream reaches from the lip of the bowl to the wall. So it lasts a little longer than its flight.
+  const since = (t: number): number => fract((t + (flight + lasts) / 2) / period) * period
+  bloodStrands(c, into, 'stream', {
+    strands: 3, rings: 40, sides: 10, across: () => side, flat: (k) => (k ? 1 : 0.8),
+    place: (k, v, t, out) => {
+      const s = since(t)
+      const u = lerp(clamp((s - lasts) / flight, 0, 1), clamp(s / flight, 0, 1), v)
+      const e = s - u * flight
+      out.lerpVectors(from, to, u)
+      out.y += o.rise * 4 * u * (1 - u)
+      if (s >= lasts + flight) return 0
+      // Two thin threads leave the edges of the stream and come back to it.
+      const aside = k ? (k === 1 ? 1 : -1) * Math.sin(Math.PI * clamp((u - 0.12) / 0.8, 0, 1)) : 0
+      if (k) { out.addScaledVector(side, aside * size * (1.15 + 0.25 * Math.sin(e * 23 + k))); out.y += 0.4 * size * aside }
+      const body = (0.4 + 0.6 * smoothstep(e, 0, 0.12)) * (1 - 0.5 * smoothstep(e, lasts * 0.86, lasts))
+      // Where it strikes it spreads at once.
+      const flare = 1 + 1.5 * smoothstep(u, 0.955, 1)
+      return size * (k ? 0.2 * Math.abs(aside) : lerp(1, 0.5, u) * flare) * body * ripples(e + k * 0.4)
+    },
+  })
+  // Seconds since the head of the stream struck. The film spreads at once, and runs off until the next throw comes.
+  const struck = (t: number): number => { const s = since(t) - flight; return s < 0 ? s + period : s }
+  const wet = (s: number): number => (1 - Math.exp(-s / 0.09)) * (1 - smoothstep(s, period * 0.5, period * 0.97))
+  bloodFilm(c, into, 'film', lay, (t) => { const s = struck(t); return { r: o.film * wet(s), h: 0.004 + 0.012 * wet(s) * Math.exp(-s / 0.9), sag: o.film * 0.25 * smoothstep(s, 0.1, 1), ripple: 0.45 * Math.exp(-s / 0.4) } })
+  const TEARS = 5
+  const n = o.out.clone().setY(0).normalize()
+  const wall = new THREE.Vector3(-n.z, 0, n.x)
+  const start = lay(0, 0, 0.01, new THREE.Vector3())
+  const threads = Array.from({ length: 7 }, (_, i) => n.clone().multiplyScalar(0.5 + 0.5 * hash(i + 80)).addScaledVector(wall, (i / 6 - 0.5) * 2.1).addScaledVector(_u, 0.35 + 1.1 * hash(i + 21)))
+  bloodStrands(c, into, 'splash', {
+    strands: TEARS + threads.length, rings: 14, sides: 8, across: () => wall, flat: (k) => (k < TEARS ? 0.45 : 1),
+    place: (k, v, t, out) => {
+      const s = struck(t)
+      if (k < TEARS) {
+        // The corner itself lies in the middle, so no tear runs down there.
+        const x = o.film * [-0.6, -0.27, 0.16, 0.38, 0.66][k]!
+        const [top, length] = [-0.4 * o.film, (o.run - 0.4 * o.film) * (0.45 + 0.55 * hash(k + 5)) * (1 - Math.exp(-s / 0.55))]
+        // It comes out from under the film, and hangs on a drop at its lower end.
+        lay(x + 0.005 * Math.sin(v * 5 + k), top - length * v, 0.001, out)
+        return 0.05 * o.film * smoothstep(v, 0, 0.3) * (1.25 - 0.55 * smoothstep(v, 0.2, 0.7) + 0.5 * smoothstep(v, 0.78, 0.94)) * Math.min(1, 1.3 * wet(s)) * smoothstep(s, 0.05, 0.2)
+      }
+      const away = threads[k - TEARS]!
+      const age = v * Math.min(s, 0.24)
+      out.copy(start).addScaledVector(away, 0.95 * age)
+      out.y -= 0.5 * GRAVITY * age * age
+      return s < 0.24 ? 0.36 * size * (1 - 0.8 * v) * Math.sqrt(1 - s / 0.24) : 0
+    },
+  })
+  return since
+}
+
+/**
+ * Blood that runs out of a vessel or a neck in one thin stream and falls: broad where it begins, narrower as it gains speed. `to` may move. `open`
+ * tells how long ago the stream began and how long ago it ceased (below 0: it still runs). Without it the stream never ceases.
+ */
+function pourBlood(c: Ctx, into: THREE.Group, name: string, o: { from: THREE.Vector3; to: THREE.Vector3; size: number; pulse?: number; open?: (t: number) => readonly [number, number] }): void {
+  const { from, to, size, open, pulse = 0 } = o
+  const side = new THREE.Vector3(-(to.z - from.z), 0, to.x - from.x)
+  if (side.lengthSq() < 1e-8) side.set(1, 0, 0)
+  side.normalize()
+  bloodStrands(c, into, name, {
+    strands: 2, rings: 26, sides: 10, across: () => side, flat: (k) => (k ? 1 : 0.8),
+    place: (k, v, t, out) => {
+      const flight = Math.sqrt((2 * Math.max(0.02, from.y - to.y)) / GRAVITY)
+      const [began, ceased] = open?.(t) ?? [Infinity, -1]
+      const u = lerp(clamp(ceased / flight, 0, 1), clamp(began / flight, 0, 1), v)
+      const e = t - u * flight
+      out.set(lerp(from.x, to.x, u), lerp(from.y, to.y, u * u), lerp(from.z, to.z, u))
+      if (began <= 0 || ceased >= flight) return 0
+      const beat = 1 - pulse * (0.5 - 0.5 * Math.sin(e * 7.5))
+      // A thread winds about the stream.
+      if (k) { const w = Math.sin(Math.PI * u); out.addScaledVector(side, size * 0.85 * w * Math.sin(e * 17 + u * 5)); return size * 0.24 * w * beat }
+      return size * lerp(1, 0.52, Math.sqrt(u)) * beat * ripples(e)
+    },
   })
 }
 
-/** The burst where a stream strikes a wall: droplets that spring away from `at` along `out` and fall, again and again. */
-function splashPulse(c: Ctx, into: THREE.Group, at: THREE.Vector3, out: THREE.Vector3, period: number): void {
-  const n = out.clone().setY(0).normalize()
-  const side = new THREE.Vector3(-n.z, 0, n.x)
-  const phase = (t: number): number => fract(t / period + 0.1)
-  swarm(c, into, c.M.bloodFree, 12, (i, t, p) => {
-    const f = phase(t) / 0.38
-    if (f >= 1) return 0
-    const h = hash(i + 80)
-    p.copy(at).addScaledVector(n, 0.05 + f * (0.1 + 0.2 * h)).addScaledVector(side, (hash(i + 5) - 0.5) * 0.5 * f)
-    p.y += (0.08 + 0.3 * hash(i + 21)) * f - 0.5 * f * f * (0.25 + 0.3 * h)
-    return (0.04 + 0.034 * hash(i + 8)) * (1 - f * 0.75)
-  })
-}
-
-/** Drops that fall from `from` to `to` and gain speed on the way. */
-function fallStream(c: Ctx, into: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, o: { count?: number; period: number; size?: number; spread?: number }): void {
-  const count = o.count ?? 12
-  swarm(c, into, c.M.bloodFree, count, (i, t, out) => {
-    const u = fract(t / o.period + i / count)
-    out.set(lerp(from.x, to.x, u) + (hash(i) - 0.5) * (o.spread ?? 0.012), lerp(from.y, to.y, u * u), lerp(from.z, to.z, u) + (hash(i + 9) - 0.5) * (o.spread ?? 0.012))
-    return (o.size ?? 0.012) * (1 - 0.6 * smoothstep(u, 0.85, 1))
+/** Single drops that fly off a finger, one after another: each is drawn out behind like a tear. `path` leads drop `i`, which starts at `i * gap`. */
+function flickBlood(c: Ctx, into: THREE.Group, o: { count: number; gap: number; flight: number; cycle: number; size: number; path: (i: number, u: number, out: THREE.Vector3) => void }): void {
+  const side = new THREE.Vector3(0, 0, 1)
+  bloodStrands(c, into, 'drop', {
+    strands: 1, rings: 16, sides: 10, across: () => side, flat: () => 1,
+    place: (_k, v, t, out) => {
+      const now = t % o.cycle
+      const i = Math.min(o.count - 1, Math.floor(now / o.gap))
+      const u = (now - i * o.gap) / o.flight
+      o.path(i, clamp(u - 0.075 * (1 - v), 0, 1), out)
+      return u > 1 ? 0 : o.size * 1.6 * Math.pow(v, 1.5) * Math.sqrt(1 - v) * 1.7 * Math.min(1, u / 0.1)
+    },
   })
 }
 
@@ -938,25 +1152,53 @@ function riseStream(c: Ctx, into: THREE.Group, material: THREE.Material, from: T
   })
 }
 
-/** A pool of blood on a flat surface and drops that run to `to` and fall in. */
+/** A pool of blood on a flat surface, and what runs from it to `to` and falls in: a low, wet rivulet and a thinner one beside it. */
 function drain(c: Ctx, into: THREE.Group, bake: Bake, at: P3, to: P3, r: number): void {
   const a = m3(at)
-  const b = m3(to)
+  const run = m3(to).sub(a)
   bake.put(c.M.blood, c.G.disc, xf(a.clone().setY(a.y + 0.004), [r, 1, r * 0.8], [0, 0.3, 0]))
-  const run = b.clone().sub(a)
-  swarm(c, into, c.M.bloodFree, 6, (i, t, out) => {
-    const u = fract(t / 2.4 + i / 6)
-    out.set(a.x + run.x * u, a.y + 0.012 + run.y * u, a.z + run.z * u)
-    return 0.011 * (1 - smoothstep(u, 0.8, 1))
+  const side = new THREE.Vector3(-run.z, 0, run.x).normalize()
+  bloodStrands(c, into, 'rivulet', {
+    strands: 2, rings: 22, sides: 8, across: () => side, flat: () => 0.3,
+    place: (k, v, t, out) => {
+      out.copy(a).addScaledVector(run, v * (k ? 0.8 : 1)).addScaledVector(side, (k ? 0.03 * (1 - v * v) : 0) + 0.012 * Math.sin(v * 7 + k * 2) * (1 - v))
+      out.y += 0.004
+      return (k ? 0.009 : 0.019) * (1 - 0.35 * v) * (1 + 0.16 * Math.sin(v * 13 - t * 5 + k))
+    },
   })
 }
 
-/** A sprinkling bowl held at `p` and turned by `tilt` about X. `blood` is a disc in it. */
+/** The inside of a sprinkling bowl: how high the metal is at a distance from its axis, and the other way round. */
+const BOWL_INSIDE = [[0, 0.015], [0.045, 0.018], [0.088, 0.05], [0.11, 0.092]] as const
+const through = (x: number, from: 0 | 1): number => {
+  const k = Math.max(1, BOWL_INSIDE.findIndex((p) => x <= p[from]))
+  const [a, b] = [BOWL_INSIDE[k - 1]!, BOWL_INSIDE[k]!]
+  return lerp(a[1 - from]!, b[1 - from]!, clamp((x - a[from]) / (b[from] - a[from]), 0, 1))
+}
+const LIP = 0.092
+/**
+ * The blood in a bowl that is tilted by `tilt` stays level, and reaches up to the height `brim` of the metal on the lower side. The middle of its surface
+ * in the frame of the bowl, and half its size across and along the tilt.
+ */
+function levelIn(tilt: number, brim: number): { y: number; z: number; across: number; along: number } {
+  const [lip, fall] = [through(brim, 1), Math.tan(Math.abs(tilt))]
+  let far = lip - 0.002
+  while (far > -lip && brim - (lip - far) * fall > through(Math.abs(far), 0)) far -= 0.002
+  const middle = (lip + far) / 2
+  const y = brim - (lip - middle) * fall
+  return { y, z: Math.sign(tilt || 1) * middle, across: Math.sqrt(Math.max(1e-8, through(y, 1) ** 2 - middle ** 2)), along: (lip - far) / 2 / Math.cos(tilt) }
+}
+/** The forward lip of a bowl that stands at `foot`, looks to `yaw` and is tilted by `tilt`, in metres. */
+const lipOf = (foot: THREE.Vector3, yaw: number, tilt: number): THREE.Vector3 => new THREE.Vector3(0, 0.094, 0.122).applyAxisAngle(_east, tilt).applyAxisAngle(_u, yaw).add(foot)
+
+/** A sprinkling bowl held at `p` and turned by `tilt` about X. `blood` stands level in it, and comes up to the lip of a bowl that pours. */
 function mizrak(c: Ctx, b: Bake, p: THREE.Vector3, o: { yaw?: number; tilt?: number; metal?: THREE.Material; blood?: boolean }): void {
   const metal = o.metal ?? (c.s.stone || c.s.era === 'bayis_rishon' ? c.M.gold : c.M.bronze)
   const rot: P3 = [o.tilt ?? 0, o.yaw ?? 0, 0]
   b.put(metal, c.G.bowl, xf(p, 1, rot))
-  if (o.blood) b.put(c.M.blood, c.G.disc, xf(p.clone().add(new THREE.Vector3(0, 0.07, 0).applyEuler(_e.set(rot[0], rot[1], 0, 'YXZ'))), [0.1, 1, 0.1], rot))
+  if (!o.blood) return
+  const { y, z, across, along } = levelIn(rot[0], Math.abs(rot[0]) > 0.35 ? LIP : 0.07)
+  b.put(c.M.blood, c.G.disc, xf(new THREE.Vector3(0, y, z).applyAxisAngle(_east, rot[0]).applyAxisAngle(_u, rot[1]).add(p), [across, 1, along], [0, rot[1], 0]))
 }
 
 // --- People ----------------------------------------------------------------
@@ -1394,7 +1636,9 @@ function shirayimPour(c: Ctx, where: 'sw' | 'west', into: THREE.Group = c.f.real
     bowl: { at: bowl.clone().sub(pos).applyAxisAngle(_u, -yaw), tilt: 0.7, blood: true },
     ...(where === 'sw' && s.sideRamp ? { slope: (_x: number, z: number) => s.sideRamp!(z / A)[1] * A } : {}),
   }, into)
-  fallStream(c, into, bowl.clone().add(new THREE.Vector3(0, 0.02, 0)), t.clone().add(new THREE.Vector3(0, 0.012, 0)), { period: 0.9, count: 10, size: 0.013 })
+  const land = t.clone().add(new THREE.Vector3(0, 0.008, 0))
+  pourBlood(c, into, 'pour', { from: lipOf(bowl, yaw, 0.7), to: land, size: 0.017 })
+  bloodFilm(c, into, 'pool', flatOn(land), () => ({ r: 0.095, h: 0.007, ripple: 0.6 }))
   f.overlay.b.put(M.blood, c.G.disc, xf(t.clone().setY(t.y + 0.006), [0.16, 1, 0.12]))
 }
 
@@ -1943,9 +2187,6 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   const receiverRig = animatedKohen(c, { at: receiver, yaw: receiverYaw, baseLean: 0.03, bend: big ? 0.6 : 0.85, palm: 'cup' }, f.realistic.g)
   const mizrakMetal = c.s.stone || c.s.era === 'bayis_rishon' ? M.gold : M.bronze
   const heldMizrak = makePropGroup(c, 'kabbalah-mizrak', (b) => mizrak(c, b, new THREE.Vector3(), { metal: mizrakMetal }))
-  const bloodFill = new THREE.Mesh(G.disc, M.blood)
-  bloodFill.position.set(0, 0.025, 0)
-  heldMizrak.add(bloodFill)
   f.realistic.g.add(heldMizrak)
   f.extra.push(() => { heldMizrak.removeFromParent() })
 
@@ -1954,6 +2195,10 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
   const OFFSET = 3.6
   const streamFrom = neck.clone().add(new THREE.Vector3(-0.01, -0.05, 0.05))
   const bowlLive = new THREE.Vector3()
+  /** How full the bowl is, how high the blood stands in it, and where the stream meets it. */
+  let fill = 0
+  const fillY = (): number => lerp(0.021, 0.076, fill)
+  const surface = new THREE.Vector3()
   const swirlPos = receiver.clone().add(new THREE.Vector3(0, 0.82, 0.42).applyAxisAngle(_u, receiverYaw))
   // The bowl is held close under the cut, so that the blood runs straight into the vessel. Zevachim 25a.
   const catchPos = neck.clone().add(big ? new THREE.Vector3(-0.05, -0.28, 0.12) : new THREE.Vector3(-0.04, -0.17, 0.08))
@@ -2005,27 +2250,21 @@ function buildSemichah(c: Ctx, plan: SemichahPlan = { animal: 'bull', place: 'no
     receiverRig.setPose(rHand, lHand, reachIn * 0.07)
 
     // Blood fill rises smoothly during Kabbalah [0.34, 0.86] and holds swirling through end of cycle.
-    const fill = clamp((u - 0.34) / 0.46, 0, 1)
-    bloodFill.visible = fill > 0.02
-    bloodFill.position.y = lerp(0.022, 0.076, fill)
-    bloodFill.scale.set(lerp(0.045, 0.104, fill), 1, lerp(0.045, 0.104, fill))
+    fill = clamp((u - 0.34) / 0.46, 0, 1)
+    surface.copy(bowlLive).setY(bowlLive.y + fillY())
   }
   tick(0)
   f.ticks.push(tick)
 
-  // Continuous Kabbalah stream from throat straight into the held Mizrak (zero drops hitting the floor, Zevachim 25a).
-  swarm(c, f.realistic.g, M.bloodFree, 22, (i, t, out, tangent) => {
-    const u = ((t + OFFSET) % LOOP) / LOOP
-    if (u < 0.33 || u > 0.85) return 0
-    const dropU = fract((t * 2.2) + i / 22)
-    out.set(
-      lerp(streamFrom.x, bowlLive.x, dropU) + (hash(i) - 0.5) * 0.014,
-      lerp(streamFrom.y, bowlLive.y + 0.06, dropU * dropU),
-      lerp(streamFrom.z, bowlLive.z, dropU) + (hash(i + 7) - 0.5) * 0.014,
-    )
-    tangent.set(bowlLive.x - streamFrom.x, (bowlLive.y + 0.06 - streamFrom.y) * 2 * Math.max(0.15, dropU), bowlLive.z - streamFrom.z)
-    return 0.015 * (1 - 0.25 * dropU)
-  }, G.sphere, 2.0)
+  // Kabbalah: the blood runs from the throat straight into the held Mizrak in one stream, and none of it falls on the floor (Zevachim 25a).
+  // It comes in beats, which grow weaker, and the surface in the bowl ripples while it runs.
+  const [OPENS, CEASES] = [0.33 * LOOP, 0.8 * LOOP]
+  const open = (t: number): readonly [number, number] => { const s = (t + OFFSET) % LOOP; return [s - OPENS, s - CEASES] }
+  pourBlood(c, f.realistic.g, 'kabbalah', { from: streamFrom, to: surface, size: big ? 0.02 : 0.015, pulse: 0.3, open })
+  bloodFilm(c, heldMizrak, 'kabbalah-pool', (x, y, h, out) => out.set(x, fillY() + h, -y), (t) => {
+    const [began, ceased] = open(t)
+    return { r: fill > 0.01 ? through(fillY(), 1) + 0.002 : 0, h: 0.0035, ripple: began > 0 ? 1.1 * Math.exp(-Math.max(0, ceased) / 0.5) : 0 }
+  }, true)
 
   // In the north the clean vessels wait on the marble table nearest to the place, or on a table of cedar where there are none of marble.
   if (!north) return
@@ -2095,14 +2334,40 @@ function buildZerikah(c: Ctx): void {
   const h = Math.max(0.5, Math.min(lowH - 0.16, 3.6))
   const w = Math.min(h * 0.95, 2.6)
   for (const { corner, stand, hit, yaw, fwd, hand } of throws) {
-    person(c, {
-      at: stand, yaw, kohen: true, handR: hand.clone().add(new THREE.Vector3(0, 0.04, 0)), handL: hand.clone().add(new THREE.Vector3(0, -0.04, 0)),
-      bowl: { at: hand.clone().sub(stand).applyAxisAngle(_u, -yaw), tilt: -0.55, blood: true },
-    }, f.realistic.g)
-    const from = hand.clone().add(fwd.clone().multiplyScalar(0.08))
-    arcStream(c, f.realistic.g, from, hit, { rise: 0.42, period: 1.3, count: 26, spread: 0.05 })
+    // He holds the bowl before him, draws it back a little and throws: while the blood goes out, the lip stays where the arc begins.
+    const from = hand.clone().addScaledVector(fwd, 0.08)
+    const LASTS = 0.68
+    const PERIOD = 2.6
     const [sx, sz] = SIGN[corner]
-    splashPulse(c, f.realistic.g, hit, new THREE.Vector3(sx, 0, sz), 1.3)
+    const since = throwBlood(c, f.realistic.g, {
+      from, to: hit, rise: 0.42, period: PERIOD, lasts: LASTS, size: 0.036, lay: roundCorner(s, corner, 'x', 0, lowY), out: new THREE.Vector3(sx, 0, sz),
+      film: Math.min(0.24, lowH * A * 0.36), run: Math.min(0.6, (lowH / 2) * A - 0.04),
+    })
+    const rig = animatedKohen(c, { at: stand, yaw, palm: 'cup' }, f.realistic.g)
+    const bowl = makePropGroup(c, 'zerikah-mizrak', (b) => mizrak(c, b, new THREE.Vector3(), {}))
+    const fill = new THREE.Mesh(G.disc, M.blood)
+    fill.name = `${f.id}:blood-in-bowl`
+    bowl.add(fill)
+    f.realistic.g.add(bowl)
+    const rest = stand.clone().addScaledVector(fwd, 0.3).setY(stand.y + 1.06)
+    const [handR, handL] = [new THREE.Vector3(), new THREE.Vector3()]
+    const tick = (t: number): void => {
+      const s = since(t)
+      const forth = Math.max(smoothstep(s, PERIOD - 0.24, PERIOD), 1 - smoothstep(s, LASTS, LASTS + 0.55))
+      const back = smoothstep(s, PERIOD - 0.7, PERIOD - 0.3) * (1 - forth)
+      const tilt = forth * (0.45 + 0.5 * smoothstep(s, 0, LASTS) * (s < PERIOD / 2 ? 1 : 0)) - 0.2 * back
+      bowl.position.copy(from).sub(lipOf(_ikShoulder.set(0, 0, 0), yaw, tilt))
+      bowl.position.lerpVectors(rest, bowl.position, forth).addScaledVector(fwd, -0.07 * back)
+      bowl.rotation.set(tilt, yaw, 0, 'YXZ')
+      const { y, z, across, along } = levelIn(tilt, lerp(0.066, LIP, forth))
+      fill.position.set(0, y, z)
+      fill.rotation.x = -tilt
+      fill.scale.set(across, 1, along)
+      for (const [out, x] of [[handR, -0.104], [handL, 0.104]] as const) out.set(x, 0.05, 0).applyAxisAngle(_east, tilt).applyAxisAngle(_u, yaw).add(bowl.position)
+      rig.setPose(handR, handL, 0.05 * forth - 0.03 * back)
+    }
+    tick(0)
+    f.ticks.push(tick)
     // Splatters on both walls, below the red line: a heavy one at the edge and a smaller one beyond it, with their drips.
     for (const [k, face] of (['x', 'z'] as const).entries()) {
       wallSplat(c, f.overlay.b, corner, face, w * 0.45, bottom, w, h, k === 0 ? 0 : 1)
@@ -2191,7 +2456,18 @@ function buildBechorMaaser(c: Ctx): void {
   const lip = local(0.53, 1.082, 0)
   frame(c, f.classroom.b, lowerWall(s, 'SW', 'x', 1, hitY, 0.82, 0.72), 0.82, 0.72)
   arcTube(c, f.classroom.b, lip, hit, (lip.y - hit.y) / 4, 0.023)
-  fallStream(c, f.realistic.g, lip, hit, { period: 0.42, count: 42, size: 0.019, spread: 0.004 })
+  pourBlood(c, f.realistic.g, 'pour', { from: lip, to: hit, size: 0.021 })
+  bloodFilm(c, f.realistic.g, 'film', roundCorner(s, 'SW', 'x', 1, hitY), (t) => ({ r: 0.085 + 0.004 * Math.sin(t * 6), h: 0.011, sag: 0.1, ripple: 0.5 }))
+  // From there it runs down the wall to the Yesod.
+  const down = roundCorner(s, 'SW', 'x', 1, hitY)
+  const alongWall = new THREE.Vector3(0, 0, 1)
+  bloodStrands(c, f.realistic.g, 'tears', {
+    strands: 3, rings: 14, sides: 6, across: () => alongWall, flat: () => 0.4,
+    place: (k, v, t, out) => {
+      down([-0.045, 0.004, 0.05][k]! + 0.006 * Math.sin(v * 6 + k * 2), -0.05 - v * [0.19, 0.3, 0.23][k]!, 0.002, out)
+      return [0.009, 0.013, 0.008][k]! * (1 - 0.3 * v) * (1 + 0.2 * Math.sin(v * 11 - t * 6 + k))
+    },
+  })
   wallSplat(c, f.realistic.b, 'SW', 'x', 1, s.yesodTop + 0.01, 0.45, 0.91, 2)
 
   // The mark and rod recall the earlier count at the pen (Bechoros 9:7).
@@ -2391,13 +2667,10 @@ function buildPnimis(c: Ctx): void {
   const flightTime = 0.6
   const gap = 1.05
   const cycle = flicks * gap + 1.4
-  swarm(c, f.overlay.g, M.bloodFree, flicks, (i, t, out) => {
-    const u = ((t % cycle) - i * gap) / flightTime
-    if (u < 0 || u > 1) return 0
-    const to = target(i)
-    out.lerpVectors(hand, to, u)
-    out.y += (i === 0 && c.yk ? 0.28 : 0.12) * 4 * u * (1 - u)
-    return 0.016
+  const spots = Array.from({ length: flicks }, (_, i) => target(i))
+  flickBlood(c, f.overlay.g, {
+    count: flicks, gap, flight: flightTime, cycle, size: 0.014,
+    path: (i, u, out) => { out.lerpVectors(hand, spots[i]!, u); out.y += (i === 0 && c.yk ? 0.28 : 0.12) * 4 * u * (1 - u) },
   })
   if (!c.yk) shirayimPour(c, 'west')
   else drain(c, f.overlay.g, f.overlay.b, [west[0], west[1], -0.6], [west[0] - 0.6, west[1], 0.8], 0.45 * A)
@@ -2411,12 +2684,10 @@ function buildDevir(c: Ctx): void {
   const hand = m3([pos[0], pos[1] + 2.45, pos[2]]).add(fwd.clone().multiplyScalar(0.42))
   const aim = m3([pos[0], pos[1] + 2.9, pos[2]]).add(fwd.clone().multiplyScalar(1.5))
   const cycle = 8 * 1.0 + 1.4
-  swarm(c, f.overlay.g, c.M.bloodFree, 8, (i, t, out) => {
-    const u = ((t % cycle) - i * 1.0) / 0.55
-    if (u < 0 || u > 1) return 0
-    out.lerpVectors(hand, aim.clone().add(new THREE.Vector3(0, i === 0 ? 0.3 : -0.05 * i, 0)), u)
-    out.y += 0.1 * 4 * u * (1 - u)
-    return 0.015
+  const spots = Array.from({ length: 8 }, (_, i) => aim.clone().add(new THREE.Vector3(0, i === 0 ? 0.3 : -0.05 * i, 0)))
+  flickBlood(c, f.overlay.g, {
+    count: 8, gap: 1, flight: 0.55, cycle, size: 0.013,
+    path: (i, u, out) => { out.lerpVectors(hand, spots[i]!, u); out.y += 0.1 * 4 * u * (1 - u) },
   })
 }
 
@@ -3346,8 +3617,11 @@ function buildHaof(c: Ctx): void {
   const target = m3([s.ax - s.half - 0.04, lowY + 0.3, s.half - 0.4])
   const lowBottom = s.lowBand[0] + 0.08
   const lowHt = Math.max(0.5, Math.min(s.lowBand[1] - s.lowBand[0] - 0.16, 3.2))
-  arcStream(c, f.realistic.g, swHand.clone().add(swFwd.clone().multiplyScalar(0.06)), target, { rise: 0.24, period: 0.8, count: 24, size: 0.036, spread: 0.07 })
-  splashPulse(c, f.realistic.g, target, new THREE.Vector3(-1, 0, 0.2), 0.8)
+  // The blood of a bird is little: a thin spurt from its neck.
+  throwBlood(c, f.realistic.g, {
+    from: swHand.clone().addScaledVector(swFwd, 0.075).add(new THREE.Vector3(0, 0.1, 0)), to: target, rise: 0.24, period: 1.5, lasts: 0.5, size: 0.017, lay: roundCorner(s, 'SW', 'x', 0.4, lowY + 0.3),
+    out: new THREE.Vector3(-1, 0, 0), film: 0.12, run: Math.min(0.3, (lowY + 0.3 - s.lowBand[0]) * A - 0.04),
+  })
   wallSplat(c, f.overlay.b, 'SW', 'x', lowHt * 0.5, lowBottom, lowHt * 0.95, lowHt, 1)
   wallSplat(c, f.overlay.b, 'SW', 'x', lowHt * 0.95 + 0.55, lowBottom, lowHt * 0.7, lowHt * 0.75, 2)
   if (s.holes) drain(c, f.overlay.g, f.overlay.b, [s.holes[0]![0], s.yesodTop, s.holes[0]![2] - 0.25], holeCentre(s), 0.3 * A)
