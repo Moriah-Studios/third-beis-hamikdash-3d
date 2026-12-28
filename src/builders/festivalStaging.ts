@@ -1969,6 +1969,7 @@ interface CastMember {
   readonly asset: HeroHumanAsset;
   readonly cloth?: number;
   readonly mantle?: number;
+  readonly sash?: number;
   readonly scarf?: number;
   /** Closed shoes, outside the Mount. On it all are barefoot (Berachos 9:5), and a woman has dark stockings. */
   readonly shoes?: number;
@@ -2489,7 +2490,7 @@ function createCasting() {
     putDown(entry);
   };
   const join = (cast: Cast, { people, heroHumanPose }: NonNullable<typeof tools>): void => {
-    const leave = cast.members.map(({ root, asset, cloth, mantle, scarf, shoes, right, left }) => {
+    const leave = cast.members.map(({ root, asset, cloth, mantle, sash, scarf, shoes, right, left }) => {
       const pose = heroHumanPose();
       for (const [hand, palm] of [['right', right], ['left', left]] as const) {
         if (!palm) continue;
@@ -2497,7 +2498,7 @@ function createCasting() {
         pose[`${hand}Palm`] = palm[3];
       }
       return people.register({
-        root, asset, scale: 1 / AMAH, pose, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(scarf === undefined ? {} : { scarf }), ...(shoes === undefined ? {} : { shoes }), holdsFourKinds: !!cast.fourKinds,
+        root, asset, scale: 1 / AMAH, pose, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(sash === undefined ? {} : { sash }), ...(scarf === undefined ? {} : { scarf }), ...(shoes === undefined ? {} : { shoes }), holdsFourKinds: !!cast.fourKinds,
       });
     });
     live.set(cast, { leave, four: [], on: false });
@@ -4182,6 +4183,16 @@ const SHOE_DYES = [0x4a2f1c, 0x3a2618, 0x5a3b22] as const;
 const MODERN_SHOE_DYES = { man: 0x17171b, woman: 0x25222a } as const;
 /** The tichel of a woman of our time. */
 const SCARF_DYES = [0x77859a, 0x6d4461, 0xded2bc] as const;
+/**
+ * What goes with the dyed tunic of a man and with the dyed simlah of a woman, from the Mishkan to the First House: his woven sash and his
+ * head cloth, her gown and her veil. The sources do not give the colours. They are those of plants and of undyed wool.
+ */
+const BIBLICAL_DYES = {
+  sash: [0x3f5674, 0x6b3a2a, 0x8a6a3a],
+  headcloth: [0xc9ae7c, 0xe2d5ba, 0x8d9474],
+  gown: [0x7a4a38, 0x5d6b4c, 0x4a5a74],
+  veil: [0x46607a, 0xcdb58c, 0x74493a],
+} as const;
 const hexOf = ([r, g, b]: RGB): number => new THREE.Color(r, g, b).getHex();
 
 /** Only the closest faces enter the shadow map. The rest share shapes, with phase and dye per instance. */
@@ -4226,7 +4237,7 @@ function multitude(
       : [makeFlock(distant, 'anc'), makeFlock(hooded, 'ancHood')]
     : null;
   const front: Part[] = [];
-  /** Those who become sculpts: people in tunics in the Second Temple, and people in the dress of our time in the third. The other eras have none. */
+  /** Those who become sculpts, each in the dress of the era: of our time in the third House, of the Second Temple, or of the Mishkan and the First House. */
   const nearest: Part[] = [];
   const members: CastMember[] = [];
   const ofSheni = kit.era === 'bayis_sheni' || kit.era === 'bayis_sheni_ezra';
@@ -4264,20 +4275,28 @@ function multitude(
               : modern
                 ? modernMen[i % modernMen.length]!
                 : man);
-      const zone = modern ? kedushahZoneAt(kit.era, at[0], at[2]).level : 0;
+      const zone = ofSheni ? 0 : kedushahZoneAt(kit.era, at[0], at[2]).level;
       const asset = ofSheni ? (shape === woman ? 'hero_pilgrim_woman_sculpt' : shape === man ? 'hero_pilgrim_man_sculpt' : null)
-        // A Yisrael goes into Ezras Kohanim only for his own offering (Keilim 1:8), so nobody of a crowd is shown close by there.
-        : modern && zone < 7 ? (modernWomen.includes(shape) ? 'hero_shlishi_woman_sculpt' : modernMen.includes(shape) ? 'hero_shlishi_man_sculpt' : null) : null;
+        // A Yisrael goes into Ezras Kohanim, and into the court of the Mishkan, only for his own offering (Keilim 1:8), so nobody of a crowd is shown close by there.
+        : zone >= 7 ? null
+          : modern ? (modernWomen.includes(shape) ? 'hero_shlishi_woman_sculpt' : modernMen.includes(shape) ? 'hero_shlishi_man_sculpt' : null)
+            : shape === woman ? 'hero_biblical_woman_sculpt' : shape === man ? 'hero_biblical_man_sculpt' : null;
       if (asset && distance < SCULPTED_WITHIN ** 2 && members.length < SCULPTED_OF_CROWD) {
         nearest.push({ ...spot, shape });
         // The sculpt of a woman is already smaller than that of a man.
         const root = castRoot(`${name}, sculpted ${members.length + 1}`, source, { ...spot, size: spot.size! + (mother ? 0.08 : 0) });
         const dye = hexOf(spot.color!);
         const shoes = modern ? MODERN_SHOE_DYES[mother ? 'woman' : 'man'] : SHOE_DYES[i % SHOE_DYES.length]!;
+        const { sash, headcloth, gown, veil } = BIBLICAL_DYES;
         members.push({
-          root, asset, ...(modern ? { cloth: dye, ...(mother ? { scarf: SCARF_DYES[i % SCARF_DYES.length]! } : {}) } : mother ? { mantle: dye } : { cloth: hexOf(WOOL), mantle: dye }),
-          // In the third House the place itself decides, for its crowds also stand on the way to the Parah, outside Har HaBayis (Berachos 9:5).
-          ...((modern ? zone < 3 : ground === 'street') ? { shoes } : {}),
+          root, asset,
+          ...(modern ? { cloth: dye, ...(mother ? { scarf: SCARF_DYES[i % SCARF_DYES.length]! } : {}) }
+            : ofSheni ? (mother ? { mantle: dye } : { cloth: hexOf(WOOL), mantle: dye })
+              : mother ? { cloth: gown[members.length % 3]!, mantle: dye, scarf: veil[members.length % 3]! }
+                : { mantle: dye, sash: sash[members.length % 3]!, scarf: headcloth[(i + members.length) % 3]! }),
+          // In the first and the third House the place itself decides, for crowds also stand on the way to the Parah, outside Har HaBayis (Berachos 9:5).
+          // Around the Mishkan all are barefoot, like the simple people beside them (`townPlace`).
+          ...((ofSheni ? ground === 'street' : zone < 3 && !isTent(kit.era)) ? { shoes } : {}),
         });
       } else front.push({ ...spot, shape });
     } else {

@@ -2122,7 +2122,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
  * - This file made the clones, so it alone frees their skeletons, each of them once.
  */
 export type HeroHumanAsset = 'hero_kohen_lavan_sculpt' | 'hero_kohen_gadol_sculpt' | 'hero_levi_sculpt' | 'hero_pilgrim_man_sculpt' | 'hero_pilgrim_woman_sculpt'
-  | 'hero_shlishi_man_sculpt' | 'hero_shlishi_woman_sculpt';
+  | 'hero_shlishi_man_sculpt' | 'hero_shlishi_woman_sculpt' | 'hero_biblical_man_sculpt' | 'hero_biblical_woman_sculpt';
 
 /** What a scene changes from frame to frame. All places are in the frame of the root. */
 export interface HeroHumanPose {
@@ -2165,9 +2165,13 @@ export interface HeroHumanTarget {
   readonly hem?: HumanGround;
   /** Length of a stride, which is two steps, in the frame of the sculpt, for who must come down on certain places. By default it goes with the speed. */
   readonly stride?: () => number;
-  /** Dyes for the plain cloth (a suit with its trousers), the mantle and the tichel. Skin, hair, shirt and tzitzis keep their own colours. */
+  /**
+   * Dyes for the plain cloth (a suit with its trousers), the mantle, the sash and the head cloth. In the dress of the Mishkan and of the First House the mantle is the
+   * tunic of a man, over his long under-tunic (`cloth`), and the simlah of a woman. Skin, hair, shirt and tzitzis keep their own colours.
+   */
   readonly cloth?: number;
   readonly mantle?: number;
+  readonly sash?: number;
   readonly scarf?: number;
   /** Shoes come off before one enters Har HaBayis (Berachos 9:5), so all are barefoot. This gives a man in the streets of the city sandals. */
   readonly sandals?: boolean;
@@ -2212,7 +2216,7 @@ export function listAgain(part: THREE.Object3D): void {
 }
 
 /** A gown that touches the ground must keep its hem level, so the foot under it hardly rolls. */
-const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1, hero_shlishi_woman_sculpt: 0.1 };
+const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1, hero_shlishi_woman_sculpt: 0.1, hero_biblical_woman_sculpt: 0.1 };
 const HERO_TELEPORT_MPS = 6;
 /** The longest time that `createHumanGait` takes in one update, in seconds. */
 const GAIT_MOST = 0.1;
@@ -2679,7 +2683,7 @@ function cutRobe(overlay: THREE.Group): RobeCut {
   overlay.updateMatrixWorld(true);
   const toSculpt = overlay.matrixWorld.clone().invert();
   const robes: THREE.SkinnedMesh[] = [];
-  overlay.traverse((mesh) => { if (mesh instanceof THREE.SkinnedMesh && /_(?:cloth|mantle|trim)$/.test(mesh.name)) robes.push(mesh); });
+  overlay.traverse((mesh) => { if (mesh instanceof THREE.SkinnedMesh && /_(?:cloth|mantle|sash|trim)$/.test(mesh.name)) robes.push(mesh); });
   const at = (name: string): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(overlay.getObjectByName(name)!.matrixWorld).applyMatrix4(toSculpt);
   const [hips, knees] = [at('thighL').y, at('shinL').y];
   const rests = robes.map(({ skeleton: { bones, boneInverses } }) => {
@@ -2951,7 +2955,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
   };
 
   /** Dyes one garment of one person. The cloth of our time is baked undyed and has its colour as a factor, whose place the dye takes. */
-  const dye = (overlay: THREE.Group, part: 'cloth' | 'trousers' | 'mantle' | 'scarf', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
+  const dye = (overlay: THREE.Group, part: 'cloth' | 'trousers' | 'mantle' | 'sash' | 'scarf', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
     const mesh = overlay.getObjectByName(`${overlay.name.slice('sculpted-human-hero_'.length, -'_sculpt'.length)}_${part}`)
       ?? overlay.getObjectsByProperty('isSkinnedMesh', true).find((o) => o.name.endsWith(`_${part}`));
     if (!(mesh instanceof THREE.SkinnedMesh)) return;
@@ -2974,7 +2978,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     overlay.name = `sculpted-human-${target.asset}`;
     const materials: THREE.Material[] = [];
     const geometries: THREE.BufferGeometry[] = [];
-    for (const [part, tint] of [['cloth', target.cloth], ['trousers', target.cloth], ['mantle', target.mantle], ['scarf', target.scarf]] as const) if (tint !== undefined) dye(overlay, part, tint, materials, geometries);
+    for (const [part, tint] of [['cloth', target.cloth], ['trousers', target.cloth], ['mantle', target.mantle], ['sash', target.sash], ['scarf', target.scarf]] as const) if (tint !== undefined) dye(overlay, part, tint, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
     if (target.shoes !== undefined) closeShoes(overlay, target.shoes, materials, template.shod);
     if (target.holdsFourKinds) overlay.traverse((mesh) => {
