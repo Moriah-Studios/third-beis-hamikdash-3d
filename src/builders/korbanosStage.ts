@@ -629,8 +629,8 @@ function makeMats(lib: MaterialLibrary) {
     bloodDeep: std({ name: 'korban blood, dried', color: 0x4b0309, roughness: 0.55, ...decal }),
     /** Blood that flows: a dark crimson that gives no light of its own. The gloss of the wet surface shows its shape. */
     bloodFree: std({ name: 'korban blood, flowing', color: 0x660910, roughness: 0.16 }),
-    /** An irregular splatter and its drips, and the finger-dab of the Chatas, cut out by an alpha mask (no rectangle shows). */
-    splat: std({ name: 'korban blood splatter', color: 0xffffff, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.22, ...decal }),
+    /** An irregular splatter and its drips, and the finger-dab of the Chatas, cut out by an alpha mask (no rectangle shows). It is drier, and so darker, than what flows. */
+    splat: std({ name: 'korban blood splatter', color: 0xdedede, map: splatTexture.texture, transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.22, ...decal }),
     glow: basic({ name: 'halachic mark', color: 0xc98818, opacity: 0.72, ...glow }),
     glowSoft: basic({ name: 'halachic field', color: 0xd9a134, opacity: 0.1, ...glow }),
     glowTarget: basic({ name: 'halachic target', color: 0xb85c18, opacity: 0.56, ...glow }),
