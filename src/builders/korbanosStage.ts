@@ -1258,7 +1258,7 @@ function levelIn(tilt: number, brim: number): { y: number; z: number; across: nu
   return { y, z: Math.sign(tilt || 1) * middle, across: Math.sqrt(Math.max(1e-8, through(y, 1) ** 2 - middle ** 2)), along: (lip - far) / 2 / Math.cos(tilt) }
 }
 /** The forward lip of a bowl that stands at `foot`, looks to `yaw` and is tilted by `tilt`, in metres. */
-const lipOf = (foot: THREE.Vector3, yaw: number, tilt: number): THREE.Vector3 => new THREE.Vector3(0, 0.094, 0.122).applyAxisAngle(_east, tilt).applyAxisAngle(_u, yaw).add(foot)
+const lipOf = (foot: THREE.Vector3, yaw: number, tilt: number): THREE.Vector3 => new THREE.Vector3(0, 0.0954, 0.1215).applyAxisAngle(_east, tilt).applyAxisAngle(_u, yaw).add(foot)
 
 /** A sprinkling bowl held at `p` and turned by `tilt` about X. `blood` stands level in it, and comes up to the lip of a bowl that pours. */
 function mizrak(c: Ctx, b: Bake, p: THREE.Vector3, o: { yaw?: number; tilt?: number; metal?: THREE.Material; blood?: boolean }): void {

@@ -419,8 +419,9 @@ const SHOE_ENDS = [-0.08, 0.164] as const;
 const SHOE_HIGH = 0.13;
 /** Height of the hem of a simple walker, in metres. */
 const HEM = { gown: 0.05, robe: 0.14 } as const;
-/** How far a foot that is higher than the hem of a simple walker may be before him and behind him, in metres: it stays in the robe. */
+/** How far a foot that is higher than the hem of a simple walker may be before him and behind him, in metres: it stays in the robe. And how far any other. */
 const IN_ROBE = [0.06, -0.14] as const;
+const UNDER_ROBE = 0.23;
 /** On the stairs of the road: how long a step is, how far a shoe reaches behind the ankle and before it, and how far it stays from the edges, in metres. */
 const STEP = { long: 0.39, back: 0.085, front: 0.18, clear: 0.02, even: 0.25, high: 0.45, near: 1.5 };
 /** The part of a stride in which a foot stands, how high it is lifted in the rest, and the way on which it goes up or down to the next tread. */
@@ -581,9 +582,12 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
       const q = past > STANDS ? (past - STANDS) / (2 - 2 * STANDS) : past < -STANDS ? (past + 2 - STANDS) / (2 - 2 * STANDS) : 0;
       const at = THREE.MathUtils.lerp(from, to, THREE.MathUtils.smoothstep(q, 0, 1));
       const lift = LIFTED * size * Math.sin(q * Math.PI);
-      const inside = THREE.MathUtils.smoothstep(top(foot, at, way) + lift + SHOE_HIGH * size, hem - 0.05 * size, hem + 0.01 * size);
-      const ahead = at - way;
-      out.ahead = THREE.MathUtils.lerp(ahead, THREE.MathUtils.clamp(ahead, IN_ROBE[1] * size, IN_ROBE[0] * size), inside);
+      // At the ends of the road he is small.
+      const now = size * Math.max(this.fade, 1e-3);
+      const ahead = THREE.MathUtils.clamp(at - way, -UNDER_ROBE * now, UNDER_ROBE * now);
+      const near = THREE.MathUtils.clamp(ahead, IN_ROBE[1] * now, IN_ROBE[0] * now);
+      const high = Math.max(top(foot, way + ahead, way), top(foot, way + near, way)) + lift + SHOE_HIGH * now;
+      out.ahead = THREE.MathUtils.lerp(ahead, near, THREE.MathUtils.smoothstep(high, hem - 0.055 * now, hem - 0.005 * now));
       out.y = top(foot, way + out.ahead, way) + lift;
     },
     /** His own height, which goes evenly from the middle of one tread to the middle of the next one. The feet find the treads. */
@@ -670,6 +674,8 @@ interface SculptedWalker {
   readonly root: THREE.Group;
   slot: InstancedWalkerSlot | null;
   leave: (() => void) | null;
+  /** Whether his feet come down on the footfalls of the walker. */
+  inStep: () => boolean;
   on: boolean;
 }
 const NOBODY = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -873,15 +879,20 @@ export function buildJerusalemPilgrims(
       pose.rightPalm = 'down';
     }
     one.slot = slot;
+    const { inStep, ...feet } = footing(w, root, woman ? 1.04 : 1);
+    one.inStep = inStep;
     one.leave = manager.register({
       root, asset: woman ? 'hero_pilgrim_woman_sculpt' : 'hero_pilgrim_man_sculpt', scale: woman ? 1.04 : 1, pose,
       cloth: coat, mantle: woman ? new THREE.Color(coat).multiplyScalar(0.62).getHex() : linen, shoes: SHOES[(leftArmIdx >> 1) % SHOES.length]!,
-      ...footing(w, root, woman ? 1.04 : 1),
+      ...feet,
     });
   }
 
-  /** Has a sculpt go by the footfalls of the walker for whom it stands: `size` is that of the sculpt in the metres of its root. */
-  function footing(w: InstancedWalkerSlot['w'], root: THREE.Group, size: number): Pick<HeroHumanTarget, 'ground' | 'stride' | 'hem'> {
+  /**
+   * Has a sculpt go by the footfalls of the walker for whom it stands: `size` is that of the sculpt in the metres of its root. It begins anywhere in its
+   * stride, so it needs a step or two until it is `inStep`.
+   */
+  function footing(w: InstancedWalkerSlot['w'], root: THREE.Group, size: number): Pick<HeroHumanTarget, 'ground' | 'stride' | 'hem'> & { inStep: () => boolean } {
     const plan = w.plan!;
     const usual = 2 * plan.step;
     let stride = usual;
@@ -891,7 +902,9 @@ export function buildJerusalemPilgrims(
     /** Which foot goes by the footfalls of the left one: 0 is the left. The first foot that comes down decides it, as the sculpt may begin with either. */
     let first: 0 | 1 | null = null;
     const ofPlan = (foot: number): 0 | 1 => (foot === (first ?? 0) ? 0 : 1);
+    let inStep = false;
     return {
+      inStep: () => inStep,
       hem: (_, z) => { const all = root.scale.y * size; return (plan.level(w.way + z * all) - root.position.y) / all; },
       stride: () => stride / (root.scale.y * size),
       // The gait asks for one foot after the other, first about the middle of the foot. The whole foot has the height of that place, so it stays level.
@@ -902,13 +915,15 @@ export function buildJerusalemPilgrims(
           last = foot;
           const at = w.way + z * all;
           const one = feet[foot]!;
-          const stands = Math.abs(at - one.at) < 0.0015;
+          // Where the foot is when he is first asked is no footfall yet.
+          const stands = Number.isNaN(one.at) || Math.abs(at - one.at) < 0.0015;
           // As it comes down, the length of the next step is chosen so that the other foot comes down on its footfall. A foot lands about a third of
           // a stride before the body, and that part grows with the stride as well.
           if (stands && !one.stands) {
             first ??= Math.abs(plan.nearest(0, at) - at) < Math.abs(plan.nearest(1, at) - at) ? foot : foot ? 0 : 1;
             const next = plan.nearest(ofPlan(foot) ? 0 : 1, at + usual / 2) - at;
             stride = THREE.MathUtils.clamp((next + 0.32 * stride) / 0.82, 0.8 * usual, 1.1 * usual);
+            inStep ||= Math.abs(plan.nearest(ofPlan(foot), at) - at) < 0.02;
           }
           one.at = at;
           one.stands = stands;
@@ -966,7 +981,9 @@ export function buildJerusalemPilgrims(
       one.root.rotation.y = w.yaw;
       one.root.scale.setScalar(w.size);
       one.root.updateMatrix();
-      one.on = one.root.visible = people.manager.isRigged(one.root);
+      one.root.visible = people.manager.isRigged(one.root);
+      one.on = one.root.visible && one.inStep();
+      for (const part of one.root.children) part.visible = one.on;
       // What he carries goes with him.
       if (one.on) w.frame.elements[13] = one.root.position.y;
     }
@@ -1357,7 +1374,7 @@ export function buildJerusalemPilgrims(
         root.name = `aliyah-laregel-sculpted-${i + 1}`;
         root.visible = false;
         group.add(root);
-        sculpted.push({ root, slot: null, leave: null, on: false });
+        sculpted.push({ root, slot: null, leave: null, inStep: () => false, on: false });
       }
 
       const archCounters: Record<WalkerArchetype, number> = { man: 0, woman: 0, child: 0, elder: 0 };
