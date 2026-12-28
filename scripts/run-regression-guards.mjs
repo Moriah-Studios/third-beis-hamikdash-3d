@@ -27,6 +27,8 @@ const GUARDS = [
   ['scripts/test-cycle15b-reef-strata-lod-impostors.mjs'],
   ['scripts/test-cycle16a-blood-ribbon-rigged-wiring.mjs'],
   ['scripts/test-cycle16b-solid-cutaway-shader-palms.mjs'],
+  ['scripts/test-cycle17a-shlishi-rigged-humans.mjs'],
+  ['scripts/test-cycle17b-guards-polish.mjs'],
   ['scripts/test-forge-phase1-animals.mjs'],
   ['scripts/test-forge-phase2-humans.mjs'],
   ['scripts/test-forge-phase3-botanicals-props.mjs'],

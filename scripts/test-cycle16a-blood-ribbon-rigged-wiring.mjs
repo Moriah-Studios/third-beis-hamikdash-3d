@@ -1564,7 +1564,7 @@ await check('road: the legs of a simple walker are wrapped in the cloth of his o
 
 await check('road: nobody is sculpted on low and medium, in other eras, for the cameras of a reflection, or when nobody looks', async () => {
   network.asked.length = 0;
-  for (const [era, quality] of [['bayis_sheni', 'low'], ['bayis_sheni', 'medium'], ['bayis_shlishi', 'ultra'], ['bayis_rishon', 'high']]) {
+  for (const [era, quality] of [['bayis_sheni', 'low'], ['bayis_sheni', 'medium'], ['bayis_shlishi', 'medium'], ['bayis_rishon', 'high']]) {
     const s = street(era, quality);
     const list = s.walkers();
     // The road is walked in the days of the Second Temple and of the Third.

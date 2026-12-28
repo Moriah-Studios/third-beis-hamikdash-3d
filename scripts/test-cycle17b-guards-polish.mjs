@@ -129,6 +129,8 @@ function segPiercesTri(a, p, q, b, j) {
 }
 
 function countTriangleCrossings(listA, listB) {
+  if (listA.length > 0 && typeof listA[0] !== 'number') throw new Error('countTriangleCrossings expects flat numeric coordinates for listA');
+  if (listB.length > 0 && typeof listB[0] !== 'number') throw new Error('countTriangleCrossings expects flat numeric coordinates for listB');
   let count = 0;
   for (let i = 0; i < listA.length; i += 9) {
     const aMin = [Math.min(listA[i], listA[i + 3], listA[i + 6]), Math.min(listA[i + 1], listA[i + 4], listA[i + 7]), Math.min(listA[i + 2], listA[i + 5], listA[i + 8])];
@@ -191,7 +193,13 @@ try {
   // 1. Mishkan & Shiloh Karkov/stave/ring clearance across both Mizbeach shittos (H1 + H2)
   // -------------------------------------------------------------------------
   await check('1. Mishkan & Shiloh pours, streams & splashes clear Karkov ledge, staves & rings (0 crossings across both 3a & 10a heights)', () => {
+    // Positive-control check: prove countTriangleCrossings detects real piercing triangles (never silently returns 0).
+    assert.ok(
+      countTriangleCrossings([0, 0, 0, 1, 0, 0, 0, 1, 0], [0.2, 0.2, -1, 0.2, 0.2, 1, 0.8, 0.2, 0]) > 0,
+      'positive control failed: countTriangleCrossings missed synthetic piercing triangle pair',
+    );
     let checkedMeshes = 0;
+    let totalObstacleTris = 0;
     const heightsByEra = {};
     for (const era of ['mishkan', 'shiloh']) {
       heightsByEra[era] = {};
@@ -233,16 +241,24 @@ try {
             assert.ok(bloodMeshes.length >= 1, `${era}/${stId} has no blood pour/stream/splash mesh`);
             for (const bm of bloodMeshes) {
               const box = new THREE.Box3().setFromObject(bm).expandByScalar(0.05);
-              // Test against Karkov ledge, bronze staves, mounting rings, bracket plates & altar body
-              // (for streams/splashes hitting the wall behind the exterior Machbar grating, exclude open Machbar wire mesh).
+              // Isolate strictly the Karkov walkway ledge, bronze carrying staves, end caps, mounting rings & bracket plates
+              // (all strictly outside the 2.5-amah altar body wall at max(|dx|,|dz|) > 2.51 * 0.48, excluding Machbar net/corner posts
+              // and earth ramp below the hardware band) so intended corner-post Zerikah impacts never false-positive while all
+              // Karkov/stave/ring/bracket crossings are caught with exact flattened coordinates.
               const obstacleBox = box.clone();
-              obstacleBox.min.y = 0.12;
-              const isWallImpact = /:blood-(stream|splash)$/.test(bm.name);
+              const hwMinY = (altarHeight === 'r_yose_10' ? 5.10 : 0.96) * 0.48;
+              const hwMaxY = (altarHeight === 'r_yose_10' ? 6.12 : 1.66) * 0.48;
+              obstacleBox.min.y = Math.max(obstacleBox.min.y, hwMinY);
+              obstacleBox.max.y = Math.min(obstacleBox.max.y, hwMaxY);
+              const axM = ERA_LAYOUT[era].altar[0] * 0.48;
+              const azM = ERA_LAYOUT[era].altar[2] * 0.48;
+              assert.ok(Number.isFinite(axM) && Number.isFinite(azM), `${era}: invalid altar center`);
+              const bodyHalfM = 2.51 * 0.48;
               const obstacleTris = [];
               const triA = new THREE.Vector3(), triB = new THREE.Vector3(), triC = new THREE.Vector3(), m4 = new THREE.Matrix4();
-              eras.group.traverse((o) => {
+              altarNode.traverse((o) => {
                 if (!o.isMesh || !isVisibleChain(o) || /shadow/.test(o.material?.name || '')) return;
-                if (isWallImpact && /^machbar/.test(o.name)) return;
+                for (let c = o; c; c = c.parent) if (/^mishkan-michbar-|^machbar/.test(c.name)) return;
                 const g = o.geometry;
                 if (!g?.attributes?.position) return;
                 const pos = g.attributes.position;
@@ -258,25 +274,20 @@ try {
                     triA.fromBufferAttribute(pos, i0).applyMatrix4(m4);
                     triB.fromBufferAttribute(pos, i1).applyMatrix4(m4);
                     triC.fromBufferAttribute(pos, i2).applyMatrix4(m4);
-                    // Exclude vertical bronze wall face itself where wall-impact splashes/streams terminate flush.
-                    if (isWallImpact) {
-                      const e1x = triB.x - triA.x, e1y = triB.y - triA.y, e1z = triB.z - triA.z;
-                      const e2x = triC.x - triA.x, e2y = triC.y - triA.y, e2z = triC.z - triA.z;
-                      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
-                      const nLen = Math.hypot(nx, ny, nz);
-                      const avgX = (triA.x + triB.x + triC.x) / 3;
-                      const avgY = (triA.y + triB.y + triC.y) / 3;
-                      const wallX = -59 * 0.48 - 2.5 * 0.48;
-                      if (nLen > 1e-8 && Math.abs(nx / nLen) > 0.9 && Math.abs(avgX - wallX) < 0.04 && avgY < 0.70) continue;
-                    }
+                    const avgX = (triA.x + triB.x + triC.x) / 3;
+                    const avgZ = (triA.z + triB.z + triC.z) / 3;
+                    if (Math.max(Math.abs(avgX - axM), Math.abs(avgZ - azM)) <= bodyHalfM) continue;
+                    // Exclude the south earthen/fieldstone ramp (|x - axM| <= 2.4 amos, z > 2.51 amos).
+                    if ((avgZ - azM) > bodyHalfM && Math.abs(avgX - axM) < 2.45 * 0.48) continue;
                     const minX = Math.min(triA.x, triB.x, triC.x), maxX = Math.max(triA.x, triB.x, triC.x);
                     const minY = Math.min(triA.y, triB.y, triC.y), maxY = Math.max(triA.y, triB.y, triC.y);
                     const minZ = Math.min(triA.z, triB.z, triC.z), maxZ = Math.max(triA.z, triB.z, triC.z);
                     if (maxX < obstacleBox.min.x || minX > obstacleBox.max.x || maxY < obstacleBox.min.y || minY > obstacleBox.max.y || maxZ < obstacleBox.min.z || minZ > obstacleBox.max.z) continue;
-                    obstacleTris.push([triA.clone(), triB.clone(), triC.clone()]);
+                    obstacleTris.push(triA.x, triA.y, triA.z, triB.x, triB.y, triB.z, triC.x, triC.y, triC.z);
                   }
                 }
               });
+              totalObstacleTris += obstacleTris.length / 9;
               const bloodTris = collectWorldTris(bm, null);
               const hits = countTriangleCrossings(bloodTris, obstacleTris);
               assert.equal(hits, 0, `${era}/${altarHeight}/${stId}/${bm.name} at t=${t}s pierced Karkov/stave/ring (${hits} crossings)`);
@@ -288,7 +299,8 @@ try {
       assert.ok(heightsByEra[era].r_yose_10 - heightsByEra[era].r_yehudah_3 > 2.5,
         `${era}: expected r_yose_10 (${heightsByEra[era].r_yose_10.toFixed(2)}m) > r_yehudah_3 (${heightsByEra[era].r_yehudah_3.toFixed(2)}m) by >2.5m`);
     }
-    return `${checkedMeshes} blood mesh checks (pours+streams+splashes, 2 eras × 3a/10a heights [${heightsByEra.mishkan.r_yehudah_3.toFixed(2)}m vs ${heightsByEra.mishkan.r_yose_10.toFixed(2)}m] × 6 rites), 0 crossings`;
+    assert.ok(totalObstacleTris > 0, 'expected non-zero Karkov/stave/ring obstacle triangles to be tested');
+    return `${checkedMeshes} blood mesh checks (${totalObstacleTris} obstacle tris tested across 2 eras × 3a/10a heights [${heightsByEra.mishkan.r_yehudah_3.toFixed(2)}m vs ${heightsByEra.mishkan.r_yose_10.toFixed(2)}m] × 6 rites), 0 crossings`;
   });
 
   // -------------------------------------------------------------------------
