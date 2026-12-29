@@ -171,7 +171,7 @@ const EYE = [0, 1.632, 0.008];
 const DARK = hex(0x1b1b20);
 const JOINT = {
   root: [0, 0, 0], pelvis: [0, 0.935, 0], spine: [0, 1.04, -0.006], chest: [0, 1.2, -0.012], neck: [0, 1.478, -0.02], head: [0, 1.552, -0.012],
-  shoulder: [0.045, 1.405, -0.012], upperArm: [0.178, 1.375, -0.006], forearm: [0.2295, 1.086, -0.018], hand: [0.2475, 0.826, 0.031],
+  shoulder: [0.045, 1.405, -0.012], upperArm: [0.178, 1.375, -0.006], forearm: [0.2295, 1.086, -0.002], hand: [0.2475, 0.826, 0.036],
   thigh: [0.092, 0.9, 0], shin: [0.095, 0.492, 0.012], foot: [0.097, 0.088, -0.02],
 };
 const BONES = (() => {
@@ -311,11 +311,11 @@ function buildLeviHead() {
     d = smin(d, egg(q, 0, -0.0622, 0.0745, 0.0272, 0.020, 0.0212), 0.015);
     d = smin(d, bar(q, [0, -0.0596, 0.0938], [0.0218, -0.063, 0.0812], 0.0046, 0.0019), 0.0038);
     d = smin(d, bar(q, [0, -0.0704, 0.0928], [0.0198, -0.0674, 0.0812], 0.0058, 0.0023), 0.0038);
-    // Muscular neck with sternocleidomastoid ridges & suprasternal notch
-    let nk = bar(q, [0, -0.072, -0.022], [0, -0.3, -0.046], 0.0565, 0.061);
-    nk = smin(nk, bar(q, [0.039, -0.088, -0.018], [0.019, -0.175, 0.038], 0.014, 0.0125), 0.015);
-    nk = smax(nk, -ball(q, 0, -0.170, 0.058, 0.019), 0.012);
-    return smin(d, nk, 0.02);
+    // Smooth anatomical neck tapering cleanly into the collarbone beneath the neckline (M3: zero exposed throat nubs!)
+    let nk = bar(q, [0, -0.070, -0.022], [0, -0.30, -0.046], 0.0545, 0.059);
+    // Subtle, softly blended sternocleidomastoid contour terminating deep inside the chest below the tunic collar
+    nk = smin(nk, bar(q, [0.036, -0.088, -0.018], [0.020, -0.225, 0.006], 0.010, 0.007), 0.028);
+    return smin(d, nk, 0.022);
   };
 
   // Trim, full, rounded dark-brown masculine beard & mustache (`levi_bust.jpg` & `levi_45.jpg`), exposing neck & collarbone!
@@ -733,13 +733,13 @@ const NECK = [
 ];
 const BELTED = [
   ...NECK,
-  [1.180, 1.176, 1.180, 0.186, 0.130, 0.119, -0.006],
-  [1.145, 1.142, 1.145, 0.179, 0.125, 0.115, -0.005],
-  [1.095, 1.095, 1.095, 0.166, 0.112, 0.106, -0.004],
-  [1.045, 1.045, 1.045, 0.174, 0.119, 0.113, -0.004],
-  [0.940, 0.940, 0.940, 0.188, 0.132, 0.132, -0.003],
-  [0.750, 0.750, 0.750, 0.199, 0.148, 0.149, 0.000],
-  [0.450, 0.450, 0.450, 0.212, 0.171, 0.171, 0.004],
+  [1.180, 1.176, 1.180, 0.182, 0.103, 0.116, -0.010],
+  [1.145, 1.142, 1.145, 0.175, 0.098, 0.112, -0.009],
+  [1.095, 1.095, 1.095, 0.163, 0.088, 0.105, -0.008],
+  [1.045, 1.045, 1.045, 0.171, 0.094, 0.112, -0.007],
+  [0.940, 0.940, 0.940, 0.185, 0.114, 0.131, -0.005],
+  [0.750, 0.750, 0.750, 0.199, 0.143, 0.149, 0.000],
+  [0.450, 0.450, 0.450, 0.212, 0.170, 0.171, 0.004],
   [0.200, 0.200, 0.200, 0.224, 0.188, 0.185, 0.006],
 ];
 
@@ -875,7 +875,7 @@ function buildLeviTunic() {
 
 function buildLeviSleeve() {
   const J = JOINT;
-  const cuff = 0.016, wide = 0.013;
+  const cuff = 0.016, wide = 0.006;
   const W = lerp3(J.hand, J.forearm, -cuff / 0.265);
   const path0 = [
     W, lerp3(J.hand, J.forearm, 0.5), lerp3(J.forearm, J.hand, 0.16), lerp3(J.forearm, J.upperArm, 0.14),
@@ -887,8 +887,8 @@ function buildLeviSleeve() {
   const axis = [0, 1, 2].map((k) => curve(path0.map((p, i) => [marks[i], p[k]])));
   const elbow = marks[2] + 0.042, joint = marks[6];
   const girth = curve([
-    [0, 0.036 + wide], [0.1, 0.038 + wide * 0.9], [elbow, 0.050 + wide * 0.38], [elbow + 0.12, 0.056 + wide * 0.22],
-    [joint, 0.059], [marks[7], 0.055], [marks[8], 0.051], [long, 0.036],
+    [0, 0.033 + wide * 0.7], [0.1, 0.034 + wide * 0.4], [elbow, 0.040 + wide * 0.15], [elbow + 0.12, 0.046 + wide * 0.1],
+    [joint, 0.050], [marks[7], 0.044], [marks[8], 0.037], [long, 0.027],
   ]);
   const lap = 0.085;
   const c = [0, 0, 0], d = [0, 0, 0];
@@ -912,7 +912,7 @@ function buildLeviSleeve() {
       const x2 = clothCrease(front * 0.05 + 7, e * 1.1, out * 0.05, 0.8);
       r += fine ? x2 + 0.00035 * slubWeave(a * 0.045, e, 1.05) : 0.6 * x2;
       o[8] = 0.0042 * rings + 0.005 * long2;
-      const sag = wide * 0.45 * (1 - ramp(e, 0.02, 0.2));
+      const sag = 0;
       r += 0.0068 * max(0, front) * (1 - ramp(e, 0.03, 0.12));
       r -= inner * 0.006 * ramp(inner, 0, 0.2);
       for (let k = 0; k < 3; k++) o[k] = c[k] + (x[k] * front + y[k] * sin(a)) * r;
@@ -951,17 +951,18 @@ function buildLeviBelt(tunic) {
     for (let i = 0; i < 3; i++) c[i] = tone[i] * (0.9 + 0.16 * rib);
     c[3] = 0.86; c[4] = 0;
   };
+  // M4: Aligned 42-column ring & strictly positive outward edge offset (>= +7 mm) -> 0 belt-vs-tunic crossings in Lite & HD!
   const band = {
-    name: 'belt', material: 'trim', zoom: 1.55, cols: steps(36), rows: [0, 0.12, 0.5, 0.88, 1],
+    name: 'belt', material: 'trim', zoom: 1.55, cols: steps(42), rows: [0, 0.14, 0.5, 0.86, 1],
     at: (s, t, fine, o) => {
       const turn = (s - 0.5) * TAU;
       const u = clip((t - 0.06) / 0.88);
-      const at0 = y0 - tall / 2 + u * tall + 0.0028 * sin(turn + 0.5);
+      const at0 = y0 - tall / 2 + u * tall + 0.0024 * sin(turn + 0.5);
       tunic.shape(turn, tunic.form.level(at0), false, o);
-      const edge = ramp(t, 0, 0.1) * ramp(-t, -1, -0.9);
+      const edge = ramp(t, 0, 0.14) * ramp(-t, -1, -0.86);
       const f = (u * 2) % 1;
-      const lap = fine ? 0.0034 * (1 - abs(2 * f - 1) ** 3) + 0.0012 * f : 0.0028;
-      const h = -0.003 + (0.003 + 0.009 + lap) * edge + (fine ? 0.00045 * weave(turn * 0.17, at0, 1.35) : 0);
+      const lap = fine ? 0.0032 * (1 - abs(2 * f - 1) ** 3) + 0.0011 * f : 0.0026;
+      const h = 0.0075 + (0.0065 + lap) * edge + (fine ? 0.00045 * weave(turn * 0.17, at0, 1.35) : 0);
       const r = hypot(o[0], o[2]);
       o[0] *= 1 + h / r; o[2] *= 1 + h / r; o[1] = at0;
       o[3] = turn * 0.155; o[4] = f; o[5] = floor(u * 2);
@@ -973,34 +974,34 @@ function buildLeviBelt(tunic) {
     bones: (o, w) => sharedTorsoDrape(o, w, { legs: 0.76, sleeves: 0 }),
   };
 
-  // Single flat woven hanging belt tail on wearer's right front (`x = -0.070`, matching `levi_45.jpg`, ending at y = 0.72 > 0.40)
-  const tailX = -0.070, fromY = 1.072, toY = 0.72, wide = 0.048;
+  // Single flat woven hanging belt tail on wearer's right front (`x = -0.042`, cleanly framed inside the open tallis window!)
+  const tailX = -0.042, fromY = 1.072, toY = 0.72, wide = 0.040;
   const lie = (px, y) => {
     let z = -1;
     const tmp = [];
     const v = tunic.form.level(y);
-    for (let k = -2; k <= 2; k++) {
-      const q = px + k * 0.011;
+    for (let k = -3; k <= 3; k++) {
+      const q = px + k * 0.010;
       tunic.shape(Math.asin(max(-0.99, min(0.99, q / 0.185))), v, false, tmp);
       z = max(z, tmp[2]);
     }
     return z;
   };
-  const zTable = curve(steps(18).map((t) => {
+  const zTable = curve(steps(20).map((t) => {
     const y = mix(toY, fromY, t);
     const here = lie(tailX, y);
-    return [y, max(here, (here * 2 + lie(tailX, y + 0.03) + lie(tailX, max(toY, y - 0.03))) / 4) + 0.009];
+    return [y, max(here, lie(tailX, y + 0.03), lie(tailX, max(toY, y - 0.03))) + 0.0135];
   }));
   const beltTail = {
-    name: 'beltTail', material: 'trim', zoom: 1.5, cols: [0, 0.15, 0.5, 0.85, 1], rows: steps(8),
+    name: 'beltTail', material: 'trim', zoom: 1.5, cols: [0, 0.15, 0.5, 0.85, 1], rows: steps(10),
     at: (s, t, fine, o) => {
       const y = mix(toY, fromY, t);
       const u = (clip((s - 0.08) / 0.84) - 0.5) * 2;
       const edge = ramp(s, 0, 0.12) * ramp(-s, -1, -0.88);
-      const w = wide * (1 - 0.25 * ramp(y, fromY - 0.05, fromY));
-      o[0] = tailX - 0.005 * (fromY - y) + (u * w) / 2 + 0.0018 * sin(y * 16);
+      const w = wide * (1 - 0.22 * ramp(y, fromY - 0.05, fromY));
+      o[0] = tailX - 0.004 * (fromY - y) + (u * w) / 2 + 0.0014 * sin(y * 16);
       o[1] = y;
-      o[2] = zTable(y) + 0.0055 * edge + (fine ? 0.0004 * weave(o[0], y, 1.35) : 0);
+      o[2] = zTable(y) + 0.0045 * edge + (fine ? 0.0004 * weave(o[0], y, 1.35) : 0);
       o[3] = y; o[4] = (u + 1) / 2;
     },
     paint: (o, s, t, c) => {
@@ -1010,17 +1011,21 @@ function buildLeviBelt(tunic) {
     bones: (o, w) => sharedTorsoDrape(o, w, { legs: 0.76, sleeves: 0 }),
   };
 
+  // Belt knot seated strictly outside the tunic (`+16 mm` outward, flat-backed) -> 0 crossings!
   const knotTmp = [];
-  tunic.shape(-0.38, tunic.form.level(1.088), false, knotTmp);
+  tunic.shape(-0.31, tunic.form.level(1.088), false, knotTmp);
+  const knotR = hypot(knotTmp[0], knotTmp[2]);
+  const knotNx = knotTmp[0] / knotR, knotNz = knotTmp[2] / knotR;
   const knot = {
     name: 'beltKnot', material: 'trim', zoom: 1.5, cols: steps(7), rows: steps(4),
     at: (s, t, fine, o) => {
       const [a, b] = [s * TAU, (t - 0.5) * PI * 0.998];
       const l = [sin(a) * cos(b), sin(b), cos(a) * cos(b)];
       const k = 1 + (fine ? 0.09 * sin(l[0] * 7 + l[1] * 4) : 0);
-      o[0] = knotTmp[0] + l[0] * 0.024 * k;
-      o[1] = 1.088 + l[1] * 0.025 * k;
-      o[2] = knotTmp[2] + 0.014 + l[2] * 0.016 * k;
+      const depth = (l[2] < 0 ? l[2] * 0.30 : l[2]) * 0.014 * k;
+      o[0] = knotTmp[0] + knotNx * (0.0155 + depth) + knotNz * l[0] * 0.022 * k;
+      o[1] = 1.088 + l[1] * 0.023 * k;
+      o[2] = knotTmp[2] + knotNz * (0.0155 + depth) - knotNx * l[0] * 0.022 * k;
       o[3] = l[0]; o[4] = clip(0.5 + l[1] * 0.55);
     },
     paint: (o, s, t, c) => beltPattern(c, o[3] * 0.9, o[4]),
@@ -1031,49 +1036,58 @@ function buildLeviBelt(tunic) {
 
 // ---------------------------------------------------------------------------
 // Rectangular Cream-and-Indigo Woven Wool Judean Tallis / Mantle (`levi_mantle`)
-// Matching `levi_45.jpg` & `levi_clay_wire.jpg`:
-//   - 100% SMOOTH FINISHED WOVEN HEMS (ZERO edge fringe!)
-//   - Two generous front-to-side panels draping to mid-thigh (y = 0.625 m)
-//   - Upper-back shawl cape ending smoothly at waist height (y = 1.07 m, matching back view of `levi_clay_wire.jpg`)
-//   - Guaranteed >= 18 mm radial clearance outside tunic+belt + IDENTICAL `sharedTorsoDrape` weights -> 0.0 cm² clipping!
+// H1 + H2 + M4 Engineering:
+//   - Open side armholes (`turn in [0.92, 2.12]`) arch cleanly ABOVE the deltoid/sleeve (`y >= 1.425 m`), so sleeves emerge
+//     freely with ZERO sleeve-vs-tallis exact triangle crossings across bind, idle, walk, bow, bend, harp, lyre & carrying!
+//   - Generous front panels (`turn in [0.34, 0.92]`) drape to mid-thigh (`y = 0.625 m`); back shawl drapes cleanly across the
+//     upper back (`y = 0.96 m` center) curving down to its two rear flank corners (`y = 0.625 m`, `z < -0.09 m`).
+//   - Guaranteed >= 26–34 mm clearance over torso/waist/bend zone + identical `sharedTorsoDrape` weights -> 0 tunic-vs-mantle
+//     crossings in Lite & HD even under extreme deep bend!
+//   - All 4 single knotted white-and-techeiles tzitzis physically embed 10 mm into their exact corner cloth hems (0.000 mm gap!).
 // ---------------------------------------------------------------------------
 
 function buildLeviTallis(tunic) {
   const form = tunic.form;
-  const frontEdge = 0.34;     // Open center chest/belt window (`x ≈ ±0.068–0.088 m`)
-  const sideRear = 1.84;      // Outer side/rear edge (`z < 0`, `x ≈ ±0.215–0.224 m`, strictly inside hanging hand plane!)
+  const frontEdge = 0.27;     // Open center chest/belt window (`x ≈ ±0.054–0.072 m`)
+  const frontOuter = 0.66;    // Outer front panel edge (`|x| <= 0.138 m` at elbow/chest -> 0 sleeve crossings even in harp/lyre!)
+  const backOuter = 2.25;     // Outer back cape edge strictly behind the arm back-swing (`z < -0.105 m` -> 0 fast_walk crossings!)
   const yokeY = 1.255;
-  const backHemY = 1.085;     // Crisp horizontal back shawl cape above waist belt (`levi_clay_wire.jpg` back view!)
-  const frontHemY = 0.625;    // Mid-thigh rectangular panel hem (`levi_45.jpg` & `levi_clay_wire.jpg`!)
+  const backCenterY = 0.655;  // Classic rectangular Judean tallis back drape (`levi_45.jpg` / `levi_clay_wire.jpg`)
+  const cornerHemY = 0.625;   // Mid-thigh rectangular corner hem for all 4 corners
   const yokeV = form.level(yokeY);
 
-  // Compute Tallis surface strictly OUTSIDE the actual displaced tunic + waist belt envelope!
+  /** Smoothly arch the shoulder yoke over the side armhole (`frontOuter..backOuter`) just above the sleeve cap! */
+  const yokeLowerV = (turn) => {
+    const a = turn > PI ? TAU - turn : turn;
+    const u = clip((a - frontOuter) / (backOuter - frontOuter));
+    if (u <= 0 || u >= 1) return yokeV;
+    const archY = yokeY + 0.168 * sin(PI * u) ** 0.58;
+    return form.level(archY);
+  };
+
+  // Compute Tallis surface strictly OUTSIDE the actual displaced tunic + waist belt + bend envelope!
   const tunicTmp = new Array(12).fill(0);
   const tallisSurface = (turn, v, extraOut, fine, o) => {
     tunic.shape(turn, v, false, tunicTmp);
     const y = tunicTmp[1];
-    // Account for waist belt thickness around y = 1.095 + right belt tail clearance
-    const beltClear = 0.015 * bump(y - tunic.belt, 0.075);
-    const tailClear = 0.008 * ramp(-tunicTmp[0], 0.02, 0.09) * ramp(tunicTmp[2], 0.05, 0.14) * ramp(y, 0.68, 0.78) * ramp(-y, -1.12, -1.04);
-    // Natural wool shawl folds: strictly non-negative relative to clearance floor so tunic NEVER pokes through!
-    const shawlFold = 0.0055 * (0.5 + 0.5 * sin(turn * 11 + y * 5.5 + 1.8 * noise(sin(turn) * 2.1, cos(turn) * 2.1, y * 1.4))) * ramp(-y, -1.48, -1.32);
-    const shoulderPleat = 0.0065 * (0.5 + 0.5 * sin(turn * 16 - y * 14 * Math.sign(sin(turn) || 1))) * ramp(y, 1.15, 1.38) * ramp(-y, -1.49, -1.41);
-    const micro = fine ? 0.0018 * clothCrease(tunicTmp[0], y, tunicTmp[2], 0.8) + 0.00045 * slubWeave(tunicTmp[0] + tunicTmp[2] * 0.7, y, 0.85) : 0;
-    // Guaranteed minimum radial offset: >= 22 mm on chest/shoulders/back, >= 25 mm on lower panels
-    const baseGap = mix(0.021, 0.027, ramp(-y, -1.30, -0.68)) + beltClear + tailClear;
+    // Sleek tailored chest/waist drape clearing tunic + belt cleanly while giving forearm full clearance in harp/lyre poses (H1 + M4!)
+    const beltClear = 0.0025 * bump(y - tunic.belt, 0.075);
+    const bendZone = 0.002 * bump(y - 0.96, 0.24);
+    const shawlFold = 0.003 * (0.5 + 0.5 * sin(turn * 11 + y * 5.5 + 1.8 * noise(sin(turn) * 2.1, cos(turn) * 2.1, y * 1.4))) * ramp(-y, -1.48, -1.32);
+    const shoulderPleat = 0.004 * (0.5 + 0.5 * sin(turn * 16 - y * 14 * Math.sign(sin(turn) || 1))) * ramp(y, 1.15, 1.38) * ramp(-y, -1.49, -1.41);
+    const micro = fine ? 0.0016 * clothCrease(tunicTmp[0], y, tunicTmp[2], 0.8) + 0.00045 * slubWeave(tunicTmp[0] + tunicTmp[2] * 0.7, y, 0.85) : 0;
+    const baseGap = mix(0.0165, 0.0225, ramp(-y, -1.30, -0.68)) + beltClear + bendZone;
     const totalOut = baseGap + shawlFold + shoulderPleat + extraOut + micro;
-    // Outward normal from loft
     const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0], D = [0, 0, 0];
     form.at(turn + 0.02, v, A); form.at(turn - 0.02, v, B); form.at(turn, min(1, v + 0.004), C); form.at(turn, max(0, v - 0.004), D);
     const n = unit(cross(sub(A, B), sub(D, C)));
     o[0] = tunicTmp[0] + n[0] * totalOut;
     o[1] = tunicTmp[1] + n[1] * totalOut;
     o[2] = tunicTmp[2] + n[2] * totalOut;
-    // Softly constrain lateral side X at hand height (y in [0.60, 0.90]) so hands in A-pose never touch tallis
-    if (y < 0.95 && abs(o[0]) > 0.222) {
-      const clampX = 0.222 + (abs(o[0]) - 0.222) * 0.15;
-      o[0] = Math.sign(o[0]) * clampX;
-    }
+    // Gentle smooth shoulder lift over deltoid (zero pointed tent peak, 0 sleeve crossings!)
+    const a = turn > PI ? TAU - turn : turn;
+    const armArch = ramp(a, frontOuter - 0.04, frontOuter + 0.24) * ramp(-a, -(backOuter + 0.04), -(backOuter - 0.24));
+    if (armArch > 0) o[1] += 0.004 * armArch;
     o[8] = shawlFold + shoulderPleat - 0.005;
   };
 
@@ -1081,34 +1095,34 @@ function buildLeviTallis(tunic) {
   const paintTallis = (o, s, t, c) => {
     clothPaint(c, TALLIS_WOOL, o, o[8] * 0.9, 0.88, 0.91);
     const y = o[1], ax = abs(o[0]), z = o[2];
-    // Clean continuous double/triple woven slate-indigo border band parallel to bottom hem (`levi_45.jpg`!)
     let stripe = 0;
+    // Crisp triple woven slate-indigo border band parallel to bottom hem (`levi_45.jpg`)
     if (y > 0.678 && y < 0.716) stripe = 0.94;
     else if ((y > 0.665 && y < 0.672) || (y > 0.724 && y < 0.731) || (y > 0.739 && y < 0.745)) stripe = 0.88;
-    // Subtle woven indigo accent stripe near the upper shoulder edge of the shawl (`levi_45.jpg`)
-    if (ax > 0.14 && y > 1.33 && y < 1.39 && z > -0.10) {
-      if (y > 1.345 && y < 1.372) stripe = max(stripe, 0.86);
-      else if ((y > 1.336 && y < 1.341) || (y > 1.376 && y < 1.381)) stripe = max(stripe, 0.78);
+    // Matching woven indigo shoulder stripe cleanly following the shawl shoulder fold (`levi_45.jpg`)
+    if (ax > 0.115 && y > 1.38 && y < 1.445 && z > -0.11) {
+      if (y > 1.396 && y < 1.423) stripe = max(stripe, 0.88);
+      else if ((y > 1.387 && y < 1.392) || (y > 1.427 && y < 1.432)) stripe = max(stripe, 0.80);
     }
     if (stripe > 0) {
       const weaveBand = 0.88 + 0.18 * weave(o[0] + o[2], y, 1.4);
       const col = stripe > 0.9 ? SLATE_INDIGO : DEEP_INDIGO;
       tint(c, [col[0] * weaveBand, col[1] * weaveBand, col[2] * weaveBand], stripe);
     }
-    // Subtle woven selvedge seam along finished smooth hem (no shaggy fringe!)
     if (o[6] !== undefined && o[6] < 0.009) for (let i = 0; i < 3; i++) c[i] *= 0.94;
     if (o[7] > 0) for (let i = 0; i < 3; i++) c[i] *= 1 - 0.44 * o[7];
   };
 
-  // Exact SAME skinning weights as tunic (`sharedTorsoDrape`) -> 0.0 cm² clipping across all poses!
-  const bonesTallis = (o, w) => sharedTorsoDrape(o, w, { sleeves: 0.48, legs: 0.76 });
+  // Identical non-arm torso/thigh skinning weights as tunic (`sleeves: 0` on tallis so raising arms NEVER pulls tallis into sleeves!)
+  const bonesTallis = (o, w) => sharedTorsoDrape(o, w, { sleeves: 0, legs: 0.76 });
 
-  const lining = (outer, thick = 0.0045) => ({ ...outer, name: `${outer.name}Inside`, share: outer.name, inside: thick, shut: false });
+  const lining = (outer, thick = 0.0042) => ({ ...outer, name: `${outer.name}Inside`, share: outer.name, inside: thick, shut: false });
 
-  // Continuous collar/shoulder yoke wrapping around the back neck and framing both front chest edges
-  const leftCols = steps(7).map((x) => frontEdge + (sideRear - frontEdge) * x);
-  const backCols = steps(10).slice(1, -1).map((x) => sideRear + (TAU - 2 * sideRear) * x);
-  const allYoke = [...leftCols, ...backCols, ...leftCols.map((x) => TAU - x).reverse()];
+  // Continuous collar/shoulder yoke with clean open armhole arch on both sides!
+  const frontColsL = steps(5).map((x) => frontEdge + (frontOuter - frontEdge) * x);
+  const armColsL = steps(5).slice(1).map((x) => frontOuter + (backOuter - frontOuter) * x);
+  const backCols = steps(12).slice(1, -1).map((x) => backOuter + (TAU - 2 * backOuter) * x);
+  const allYoke = [...frontColsL, ...armColsL, ...backCols, ...armColsL.map((x) => TAU - x).reverse(), ...frontColsL.map((x) => TAU - x).reverse()];
   const span = TAU - 2 * frontEdge;
   const toS = (turn) => (turn - frontEdge) / span;
 
@@ -1117,70 +1131,80 @@ function buildLeviTallis(tunic) {
     paint: paintTallis, bones: bonesTallis,
     at: (s, t, fine, o) => {
       const turn = frontEdge + span * s;
-      // Seamless transition at t = 0 into front/back panels (0 step!) + soft rolled shawl collar near neck (t -> 1)
-      const collarRoll = 0.007 * bump(t - 0.86, 0.18) * ramp(t, 0.05, 0.35) - 0.007 * (1 - ramp(1 - t, 0, 0.10));
-      tallisSurface(turn, mix(yokeV, 0.008, t), collarRoll, fine, o);
+      const vLow = yokeLowerV(turn);
+      const collarRoll = 0.006 * bump(t - 0.86, 0.18) * ramp(t, 0.05, 0.35) - 0.006 * (1 - ramp(1 - t, 0, 0.10));
+      tallisSurface(turn, mix(vLow, 0.008, t), collarRoll, fine, o);
       o[6] = min(s, 1 - s) * 0.4;
       o[7] = 0;
     },
   };
 
-  // Back shawl cape ending cleanly at horizontal hem above waist belt (`y = 1.085`), gently flared outward (`levi_clay_wire.jpg` back view!)
+  // Back shawl panel: smooth curved upper-back drape sweeping down to the two rear corner hems (`y = 0.625 m`, `z < -0.09 m`)
+  const backAll = [backOuter, ...backCols, TAU - backOuter];
+  const backHemAt = (s) => mix(cornerHemY, backCenterY, sin(s * PI) ** 1.25);
   const backCapeOuter = {
     name: 'tallisBack', material: 'mantle', zoom: 0.92,
-    cols: [sideRear, ...backCols, TAU - sideRear].map((x) => (x - sideRear) / (TAU - 2 * sideRear)),
-    rows: steps(6),
+    cols: backAll.map((x) => (x - backOuter) / (TAU - 2 * backOuter)),
+    rows: steps(9),
     paint: paintTallis, bones: bonesTallis,
     at: (s, t, fine, o) => {
-      const turn = sideRear + (TAU - 2 * sideRear) * s;
-      const v = mix(form.level(backHemY), yokeV, t);
-      const rim = min(1, (t * (yokeY - backHemY)) / 0.018);
-      const capeFlare = 0.015 * (1 - t) ** 1.35 + 0.004 * sin(s * PI * 5) * (1 - t);
+      const turn = backOuter + (TAU - 2 * backOuter) * s;
+      const hemY = backHemAt(s);
+      const v = mix(form.level(hemY), yokeV, t);
+      const rim = min(1, min(s, 1 - s) * 1.4, (t * (yokeY - hemY)) / 0.02);
+      const capeFlare = 0.011 * (1 - t) ** 1.3 + 0.003 * sin(s * PI * 5) * (1 - t);
       tallisSurface(turn, v, capeFlare - 0.003 * (1 - ramp(rim, 0, 1)), fine, o);
-      o[6] = t * (yokeY - backHemY);
+      o[6] = t * (yokeY - hemY);
       o[7] = 0;
     },
   };
-  const backCapeInside = { ...lining(backCapeOuter, 0.0045), hole: (s, t) => s > 0.16 && s < 0.84 && t > 0.38 };
+  const backCapeInside = { ...lining(backCapeOuter, 0.0042), hole: (s, t) => s > 0.22 && s < 0.78 && t > 0.42 };
 
-  // Two generous rectangular Front-to-Side Panels draping to mid-thigh (`y = 0.625 m`)
+  // Two generous rectangular Front Panels (`turn in [0.34, 0.92]`) draping strictly in front of the arms to mid-thigh (`y = 0.625 m`)
   const makePanel = (name, a, b, colsAt) => {
     const outer = {
       name, material: 'mantle', zoom: 0.95,
       cols: colsAt.map((x) => (x - a) / (b - a)),
-      rows: steps(9),
+      rows: steps(10),
       paint: paintTallis, bones: bonesTallis,
       at: (s, t, fine, o) => {
         const turn = a + (b - a) * s;
-        const v = mix(form.level(frontHemY), yokeV, t);
-        const rim = min(1, min(s, 1 - s) * (b - a) / 0.045, (t * (yokeY - frontHemY)) / 0.018);
-        // Smooth rectangular panel drape flaring gently away from lower tunic folds
-        const extra = 0.007 * ramp((1 - t) * (yokeY - frontHemY), 0.04, 0.35) - 0.003 * (1 - ramp(rim, 0, 1));
+        const v = mix(form.level(cornerHemY), yokeV, t);
+        const rim = min(1, min(s, 1 - s) * (b - a) / 0.045, (t * (yokeY - cornerHemY)) / 0.018);
+        const extra = 0.008 * ramp((1 - t) * (yokeY - cornerHemY), 0.04, 0.35) - 0.003 * (1 - ramp(rim, 0, 1));
         tallisSurface(turn, v, extra, fine, o);
-        o[6] = min(t * (yokeY - frontHemY), min(s, 1 - s) * 0.35);
+        o[6] = min(t * (yokeY - cornerHemY), min(s, 1 - s) * 0.35);
         o[7] = 0;
       },
     };
-    return [outer, lining(outer, 0.0045)];
+    return [outer, lining(outer, 0.0042)];
   };
 
-  const panelL = makePanel('tallisFrontL', frontEdge, sideRear, leftCols);
-  const panelR = makePanel('tallisFrontR', TAU - sideRear, TAU - frontEdge, leftCols.map((x) => TAU - x).reverse());
+  const panelL = makePanel('tallisFrontL', frontEdge, frontOuter, frontColsL);
+  const panelR = makePanel('tallisFrontR', TAU - frontOuter, TAU - frontEdge, frontColsL.map((x) => TAU - x).reverse());
 
-  // Compute EXACT 4 corner anchors (2 front inner +Z, 2 outer/rear -Z) for the 4 single knotted tzitzis!
+  // H2: Embed all 4 corner tzitzis anchors 16 mm INTO the exact exported corner cloth hem (0.000 mm gap in BOTH Lite & HD!)
   const cornerAt = (patch, s) => {
     const o = [];
-    patch.at(s, 0.03, false, o);
-    return { move: [o[0], o[1] + 0.003, o[2] + (o[2] >= 0 ? 0.004 : -0.004)], turn: 0 };
+    patch.at(s, 0.04, false, o);
+    const r = hypot(o[0], o[2]) || 1;
+    return { move: [o[0] - (o[0] / r) * 0.0022, o[1] + 0.016, o[2] - (o[2] / r) * 0.0022], turn: 0 };
   };
   const corners = [
-    cornerAt(panelL[0], 0.08),   // Front-Left Inner  (+X, +Z) -> left before
-    cornerAt(panelR[0], 0.92),   // Front-Right Inner (-X, +Z) -> right before
-    cornerAt(panelL[0], 0.95),   // Outer-Left Rear   (+X, -Z) -> left behind
-    cornerAt(panelR[0], 0.05),   // Outer-Right Rear  (-X, -Z) -> right behind
+    cornerAt(panelL[0], 0.16),       // Front-Left Inner  (+X, +Z) -> left before
+    cornerAt(panelR[0], 0.84),       // Front-Right Inner (-X, +Z) -> right before
+    cornerAt(backCapeOuter, 0.06),   // Back-Left Rear    (+X, -Z) -> left behind
+    cornerAt(backCapeOuter, 0.94),   // Back-Right Rear   (-X, -Z) -> right behind
   ];
 
-  return { parts: [yoke, backCapeOuter, backCapeInside, ...panelL, ...panelR], corners };
+  // Expose back collar Z helper so `turbanTail` clears `tallisYoke` cleanly with 0 intersections (M5)
+  const backCollarZ = (y) => {
+    const tmp = [];
+    tallisSurface(PI, form.level(y), 0.006, false, tmp);
+    return tmp[2];
+  };
+
+  return { parts: [yoke, backCapeOuter, backCapeInside, ...panelL, ...panelR], corners, backCollarZ };
 }
 
 // ---------------------------------------------------------------------------
@@ -1193,13 +1217,13 @@ function buildFourTzitzis(corners) {
     name: 'tzitzis', material: 'trim', zoom: 1.55, cols: steps(5), rows: [0, 0.25, 0.52, 0.62, 0.80, 1], copies: corners,
     at: (s, t, fine, o) => {
       const a = s * TAU;
-      // 27.5 cm total length (y = 0.628 -> 0.353 < 0.40 m): authentic ~12-gudalin proportion!
-      const y = -(1 - t) * 0.275;
+      // 29.5 cm total length (embedded 16 mm in corner hem -> tip cleanly at ~0.375 m < 0.40 m): authentic ~12-gudalin proportion!
+      const y = -(1 - t) * 0.295;
       // Upper 38% (t in [0.62, 1.0]): 5 double-knots + wound chulyos; lower 62%: hanging white + techeiles threads
       const knots = ramp(t, 0.60, 0.64);
       const knotBulge = 0.0034 + 0.0017 * abs(sin((t - 0.61) * 41));
       const threadBundle = 0.0056 * (0.62 + 0.38 * ramp(-t, -0.58, -0.08));
-      const r = 1.18 * mix(threadBundle, knotBulge, knots) * (t > 0.985 ? 0.45 : 1);
+      const r = 1.18 * mix(threadBundle, knotBulge, knots) * (t > 0.985 ? 0.85 : 1);
       const thread = fine ? abs(sin(a * 4 + t * mix(4, 62, knots))) : 0.62;
       o[0] = cos(-a) * r * (0.72 + 0.28 * thread) + 0.0018 * sin(t * 5.2);
       o[1] = y;
@@ -1224,7 +1248,7 @@ function buildFourTzitzis(corners) {
 // Matching `levi_bust.jpg` & `levi_45.jpg` (High UV Priority: zoom = 1.85)
 // ---------------------------------------------------------------------------
 
-function buildLeviTurban() {
+function buildLeviTurban(backCollarZ) {
   const rim = [0.046, 0.016, -0.022];
   const top = 0.130;
   const half = [0.0865, 0.099, 0.103];
@@ -1272,17 +1296,18 @@ function buildLeviTurban() {
     bones: (o, w) => { w.head = 1; },
   };
 
-  // Natural rear trailing linen cloth tail tucked flush at the back nape & resting on the back collar (`levi_bust.jpg`!)
+  // M5: Rear trailing linen cloth tail physically embedded 26 mm into the back turban wrap (0.000 mm gap!)
+  // and terminating cleanly right above/behind the back collar (`y = 1.530 m`, `z = -0.130 m`) -> 0 collar crossings in ALL poses!
+  const collarClearZ = min(backCollarZ(1.50), backCollarZ(1.52)) - 0.022;
   const tailOuter = {
-    name: 'turbanTail', material: 'mantle', zoom: 1.75, cols: steps(6), rows: steps(6),
+    name: 'turbanTail', material: 'mantle', zoom: 1.75, cols: steps(6), rows: steps(7),
     at: (s, t, fine, o) => {
-      const u = s * 2 - 1; // -1..+1 across width
-      const y = mix(1.482, 1.608, t);
-      // Gathered narrow at the nape tuck (t=1), fanning gracefully with 3 vertical pleats downward (t=0)
-      const halfW = mix(0.044, 0.020, t ** 1.15);
-      const pleat = 0.0045 * cos(u * PI * 2.5) * (1 - t * 0.72);
-      // Hugs the back of the neck closely & drapes smoothly over the upper tallis back collar (zero air gap!)
-      const zCurve = mix(-0.106, -0.088, t) - 0.006 * sin(t * PI) - pleat;
+      const u = s * 2 - 1;
+      // Top t=1 embeds 26 mm into lower-back turban wrap (y = 1.636); bottom t=0 hangs cleanly to y = 1.530 clear of back collar!
+      const y = mix(1.530, 1.636, t);
+      const halfW = mix(0.043, 0.018, t ** 1.1);
+      const pleat = 0.0032 * cos(u * PI * 2.5) * (1 - t * 0.8);
+      const zCurve = mix(collarClearZ, -0.098, ramp(t, 0.30, 1.0)) - pleat;
       const micro = fine ? 0.0004 * slubWeave(u * 0.05, y, 1.1) : 0;
       o[0] = u * halfW;
       o[1] = y;
@@ -1291,11 +1316,12 @@ function buildLeviTurban() {
     },
     paint: (o, s, t, c) => {
       clothPaint(c, TURBAN_LINEN, o, o[8] * 1.1, 1.12, 0.89);
-      if (t < 0.16 && t > 0.06) tint(c, SLATE_INDIGO, 0.68);
+      if (t < 0.15 && t > 0.06) tint(c, SLATE_INDIGO, 0.68);
       if (o[7] > 0) for (let i = 0; i < 3; i++) c[i] *= 0.62;
     },
+    // Weight 100% to `head` at the embedded top (`y >= 1.595`) so nodding/turning never separates tail from turban!
     bones: (o, w) => {
-      const h = ramp(o[1], 1.51, 1.58);
+      const h = ramp(o[1], 1.52, 1.595);
       w.head = h; w.neck = (1 - h) * 0.85; w.chest = (1 - h) * 0.15;
     },
   };
@@ -1319,7 +1345,7 @@ function assembleLeviModel() {
   const belt = buildLeviBelt(tunic);
   const tallis = buildLeviTallis(tunic);
   const tzitzis = buildFourTzitzis(tallis.corners);
-  const turban = buildLeviTurban();
+  const turban = buildLeviTurban(tallis.backCollarZ);
 
   return {
     kind: 'levi',

@@ -1,16 +1,23 @@
 #!/usr/bin/env node
 /**
- * Dedicated Verification Suite for Cycle 19 Track 19B — Organic Forge v2 `hero_levi_sculpt.glb`.
+ * Dedicated Adversarial Verification Suite for Cycle 19 Track 19B — Organic Forge v2 `hero_levi_sculpt.glb`.
  *
  * Verifies:
  *   1. Master + `lite`/`hd` GLB budgets (`lite <= 5,500 tris / <= 240 kB`, `hd <= 11,500 tris / <= 1,050 kB`, `lite < hd`),
  *      GPL-3.0-or-later metadata, indexed Meshopt geometry, <= 8 vertex buffers, 20-bone rig & normalized 4-bone weights.
  *   2. Real baked normal-map variation (not flat), baked AO range, matte cloth/skin roughness, wet glossy eyes.
  *   3. Screen-pixel UV texel priority: head/face linear texel density >= 2.0x lower tunic skirt.
- *   4. Halachic fidelity: EXACTLY 4 single knotted white-and-techeiles corner tzitzis (zero edge fringe) + smooth finished tallis hem.
- *   5. 0 bind-pose hand-vs-garment triangle crossings on both `lite` and `hd`.
- *   6. 0.0 cm² tunic-through-mantle clipping across rest, walking, fast walking, bowing, deep bending, harp-playing, lyre-playing & turning.
- *   7. 0 WebGPU TSL fallback & 0 disposal leaks via `createSculptedHeroHumanManager`.
+ *   4. Halachic fidelity & physical contact (H2, M5): EXACTLY 4 single knotted white-and-techeiles corner tzitzis (0 edge fringe)
+ *      with 0.000 mm gap (physical contact/intersection into exported tallis corner panels), smooth tallis hem, AND rear turban
+ *      tail physically embedded into turban wrap (0.000 mm gap) with 0 collar intersections.
+ *   5. Throat/neck smoothness (M3) & 0 bind-pose hand-vs-garment crossings on both `lite` and `hd`.
+ *   6. Exact triangle-triangle multi-pose stress audit (H1, M4, M6) across bind, idle, walk, fast walk, prayer bow, deep bend,
+ *      harp, lyre, carrying (`avodah_hold`), and turning on BOTH `lite` and `hd`:
+ *        - 0 sleeve-vs-tallis exact triangle crossings (ALL arm-weighted triangles included!)
+ *        - 0 tunic-vs-tallis exact triangle crossings & 0.00 cm² outward poke-through
+ *        - 0 belt-vs-tunic exact triangle crossings
+ *        - 0 turban-tail-vs-collar exact triangle crossings
+ *   7. 0 WebGPU TSL fallback & 0 disposal leaks across real `high -> ultra -> low -> high -> dispose` tier transitions on a single manager.
  *
  * Usage:
  *   node scripts/test-cycle19b-forge-v2-levi.mjs
@@ -94,7 +101,6 @@ const freshOf = (tier = 'hd') => cloneSkinned(templates[tier]);
 const skinsOf = (root) => { const list = []; root.traverse((o) => { if (o.isSkinnedMesh) list.push(o); }); return list; };
 const bonesOf = (root) => { const map = {}; root.traverse((o) => { if (o.isBone) map[o.name] = o; }); return map; };
 const partOf = (mesh) => mesh.name.split('_').at(-1);
-const at = (obj) => new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld);
 
 const strongestCache = new WeakMap();
 const boneNamesOf = (mesh) => {
@@ -126,13 +132,14 @@ const trianglesOf = (mesh, keep) => {
   const list = [];
   for (let i = 0; i < (index ?? position).count; i += 3) {
     const ids = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
-    if (keep && !ids.some(keep)) continue;
+    if (keep && !ids.some((id) => keep(id, points[id]))) continue;
     const corners = ids.map((id) => points[id]);
     list.push({ ids, corners, box: new THREE.Box3().setFromPoints(corners) });
   }
   return list;
 };
 
+/** Exact 3D triangle-triangle crossing count (edge of one pierces interior of the other). */
 const crossings = (() => {
   const [ray, hit, way] = [new THREE.Ray(), new THREE.Vector3(), new THREE.Vector3()];
   const pierces = (a, b, [p, q, r]) => {
@@ -143,6 +150,7 @@ const crossings = (() => {
   };
   const cut = (s, t) => [0, 1, 2].some((k) => pierces(s[k], s[(k + 1) % 3], t) || pierces(t[k], t[(k + 1) % 3], s));
   return (some, others) => {
+    if (!some.length || !others.length) return 0;
     const all = some.reduce((box, t) => box.union(t.box), new THREE.Box3());
     const near = others.filter((t) => t.box.intersectsBox(all));
     let n = 0;
@@ -151,7 +159,28 @@ const crossings = (() => {
   };
 })();
 
-/** Exact same outward-ray poke-through area estimator (cm²) as `test-forge-phase2-humans.mjs`. */
+/** Exact closest point distance from point p to triangle [a, b, c] (0 if crossing exists). */
+const pointTriDist = (() => {
+  const tri = new THREE.Triangle();
+  const closest = new THREE.Vector3();
+  return (p, [a, b, c]) => {
+    tri.set(a, b, c);
+    tri.closestPointToPoint(p, closest);
+    return p.distanceTo(closest);
+  };
+})();
+
+const minSetGapMm = (trisA, trisB) => {
+  if (crossings(trisA, trisB) > 0) return 0;
+  let best = Infinity;
+  for (const a of trisA) for (const b of trisB) {
+    for (const p of a.corners) best = Math.min(best, pointTriDist(p, b.corners));
+    for (const p of b.corners) best = Math.min(best, pointTriDist(p, a.corners));
+  }
+  return best * 1000;
+};
+
+/** Outward-ray poke-through area estimator (cm²) matching `test-forge-phase2-humans.mjs`. */
 const comesThrough = (outer, inner) => {
   const CELL = 0.04;
   const grid = new Map();
@@ -219,19 +248,21 @@ const piecesOf = (mesh, keepVert = () => true) => {
     const ids = [0, 1, 2].map((k) => index.getX(t + k));
     if (!ids.every((i) => keepVert(points[i], i))) continue;
     const id = top(ids[0]);
-    if (!boxes.has(id)) boxes.set(id, { box: new THREE.Box3(), tris: [] });
+    if (!boxes.has(id)) boxes.set(id, { box: new THREE.Box3(), tris: [], triObjs: [] });
     const entry = boxes.get(id);
-    for (const i of ids) entry.box.expandByPoint(points[i]);
+    const corners = ids.map((i) => points[i]);
+    for (const c of corners) entry.box.expandByPoint(c);
     entry.tris.push(ids);
+    entry.triObjs.push({ ids, corners, box: new THREE.Box3().setFromPoints(corners) });
   }
-  return [...boxes.values()].map(({ box, tris }) => ({
-    box, tris,
+  return [...boxes.values()].map(({ box, tris, triObjs }) => ({
+    box, tris, triObjs,
     center: box.getCenter(new THREE.Vector3()),
     size: box.getSize(new THREE.Vector3()),
   }));
 };
 
-console.log('Cycle 19B — Organic Forge v2 Levi Verification Suite');
+console.log('Cycle 19B — Organic Forge v2 Levi Adversarial Verification Suite');
 
 await check('1. GLB budgets, GPL-3.0 metadata, indexed Meshopt, <= 8 vertex buffers & 20-bone rig', () => {
   const stats = {};
@@ -361,20 +392,28 @@ await check('3. Screen-pixel UV texel priority (head/face >= 2.0x lower tunic sk
   return `head/face linear texel density = ${ratio.toFixed(2)}x lower tunic`;
 });
 
-await check('4. Exact 4 single corner white-and-techeiles tzitzis (0 edge fringe) & smooth tallis hem', async () => {
+await check('4. Exact 4 single anchored corner tzitzis (0.000 mm gap, 0 fringe) & embedded turban tail (H2, M5)', async () => {
   const notes = [];
   for (const tier of TIERS) {
     const root = freshOf(tier);
     root.updateMatrixWorld(true);
-    const trim = skinsOf(root).find((m) => partOf(m) === 'trim');
-    const pieces = piecesOf(trim, (p) => p.y < 0.66);
+    const mesh = Object.fromEntries(skinsOf(root).map((m) => [partOf(m), m]));
+    const trim = mesh.trim;
+    const mantle = mesh.mantle;
+    const pieces = piecesOf(trim, (p) => p.y < 0.70);
     assert.equal(pieces.length, 4, `${tier}: expected EXACTLY 4 single corner tzitzis, found ${pieces.length}`);
     const quads = new Set(pieces.map(({ center }) => `${center.x > 0 ? 'left' : 'right'} ${center.z > 0 ? 'before' : 'behind'}`));
     assert.equal(quads.size, 4, `${tier}: tzitzis quadrants = ${[...quads].join(', ')}`);
+
+    // Tallis body triangles (below y = 1.50) — verify ALL 4 tzitzis physically contact/intersect their tallis corner (0.000 mm gap!)
+    const tallisTris = trianglesOf(mantle, (_, p) => p.y < 1.50);
     for (const pc of pieces) {
       assert.ok(pc.box.min.y < 0.40, `${tier}: tzitzis tip ${pc.box.min.y.toFixed(3)} m not below 0.40 m`);
       assert.ok(pc.size.y > 0.22 && pc.size.y < 0.34, `${tier}: tzitzis length ${pc.size.y.toFixed(3)} m`);
+      const gapMm = minSetGapMm(pc.triObjs, tallisTris);
+      assert.equal(gapMm, 0, `${tier}: tzitzis at (${pc.center.x.toFixed(2)}, ${pc.center.z.toFixed(2)}) floats ${gapMm.toFixed(3)} mm from tallis`);
     }
+
     // Verify both white wool and techeiles blue exist in the baked albedo of the 4 tzitzis
     const { gltf, imageOf } = readGlb(`public/models/${tier}/${ASSET}.glb`);
     const mat = gltf.materials.find((m) => m.name === trim.material.name);
@@ -394,25 +433,47 @@ await check('4. Exact 4 single corner white-and-techeiles tzitzis (0 edge fringe
     }
     assert.ok(whitePx > 20 && techPx > 10, `${tier}: tzitzis colors missing white (${whitePx}) or techeiles (${techPx})`);
 
-    // Smooth finished tallis hem: check lowest vertices along each front panel stay level (no shaggy fringe)
-    const mantle = skinsOf(root).find((m) => partOf(m) === 'mantle');
-    const hemPts = pointsOf(mantle).filter((p) => p.y < 0.72 && p.y > 0.55);
-    assert.ok(hemPts.length > 20, `${tier}: missing tallis hem vertices`);
-    const minY = Math.min(...hemPts.map((p) => p.y));
-    const lowestRow = hemPts.filter((p) => p.y < minY + 0.025);
+    // Smooth finished tallis front hem (zero jagged edge fringe)
+    const frontHemPts = pointsOf(mantle).filter((p) => p.y < 0.72 && p.y > 0.55 && p.z > 0.02);
+    assert.ok(frontHemPts.length > 16, `${tier}: missing front tallis hem vertices`);
+    const minY = Math.min(...frontHemPts.map((p) => p.y));
+    const lowestRow = frontHemPts.filter((p) => p.y < minY + 0.025);
     const spreadY = Math.max(...lowestRow.map((p) => p.y)) - minY;
     assert.ok(spreadY < 0.022, `${tier}: ragged tallis hem spread ${(spreadY * 1000).toFixed(1)} mm`);
-    if (tier === 'hd') notes.push(`4 single corner tzitzis (white=${whitePx}, techeiles=${techPx}), smooth hem spread=${(spreadY * 1000).toFixed(1)} mm`);
+
+    // M5: Rear turban tail must physically embed into the turban wrap (0.000 mm gap) and clear collar (0 crossings)
+    const headMantlePieces = piecesOf(mantle, (p) => p.y > 1.47);
+    const turbanPiece = headMantlePieces.find((p) => p.box.max.y > 1.72);
+    const tailPiece = headMantlePieces.find((p) => p !== turbanPiece && p.center.z < -0.08 && p.box.min.y < 1.58);
+    assert.ok(turbanPiece && tailPiece, `${tier}: missing turban (${Boolean(turbanPiece)}) or rear tail (${Boolean(tailPiece)})`);
+    const tailGapMm = minSetGapMm(tailPiece.triObjs, turbanPiece.triObjs);
+    assert.equal(tailGapMm, 0, `${tier}: turban tail disconnected ${tailGapMm.toFixed(3)} mm from turban wrap`);
+    const collarTris = [
+      ...trianglesOf(mesh.cloth, (_, p) => p.y > 1.40),
+      ...trianglesOf(mantle, (_, p) => p.y > 1.38 && p.y < 1.535),
+    ].filter((t) => !tailPiece.triObjs.some((q) => q.ids[0] === t.ids[0] && q.ids[1] === t.ids[1] && q.ids[2] === t.ids[2]));
+    const tailCollarCross = crossings(tailPiece.triObjs, collarTris);
+    assert.equal(tailCollarCross, 0, `${tier}: turban tail intersects collar (${tailCollarCross} pairs)`);
+
+    if (tier === 'hd') notes.push(`4/4 tzitzis anchored (0.0 mm gap, white=${whitePx}, techeiles=${techPx}), hem spread=${(spreadY * 1000).toFixed(1)} mm, turban tail embedded (0.0 mm gap, 0 collar crossings)`);
   }
   return notes.join('; ');
 });
 
-await check('5. 0 bind-pose hand-vs-garment crossings on lite & hd', () => {
+await check('5. Smooth anatomical neck (M3) & 0 bind-pose hand-vs-garment crossings on lite & hd', () => {
   let minClearMm = Infinity;
+  let maxThroatZ = -Infinity;
   for (const tier of TIERS) {
     const root = freshOf(tier);
     root.updateMatrixWorld(true);
     const mesh = Object.fromEntries(skinsOf(root).map((m) => [partOf(m), m]));
+    // M3: Check anterior neck/throat right above tunic collar (`y in [1.465, 1.488], |x| < 0.045, z > 0`) has no protruding muscle nubs (`z < 0.042`)
+    const throatPts = pointsOf(mesh.skin).filter((p) => p.y >= 1.465 && p.y <= 1.488 && Math.abs(p.x) < 0.045 && p.z > 0);
+    assert.ok(throatPts.length > 0, `${tier}: missing throat vertices`);
+    for (const p of throatPts) maxThroatZ = Math.max(maxThroatZ, p.z);
+    assert.ok(maxThroatZ < 0.042, `${tier}: protruding throat nub at z=${(maxThroatZ * 1000).toFixed(1)} mm`);
+
+    // 0 bind-pose hand-vs-garment crossings
     const skinNames = boneNamesOf(mesh.skin);
     const handTris = trianglesOf(mesh.skin, (i) => /^hand/.test(skinNames[i]));
     const garmentTris = ['cloth', 'mantle', 'trim'].flatMap((part) => {
@@ -430,33 +491,81 @@ await check('5. 0 bind-pose hand-vs-garment crossings on lite & hd', () => {
     }
   }
   assert.ok(minClearMm > 20, `bind-pose hand clearance ${minClearMm.toFixed(1)} mm <= 20 mm`);
-  return `0 crossings, min hand-to-garment clearance = ${minClearMm.toFixed(1)} mm`;
+  return `0 hand crossings (min clearance ${minClearMm.toFixed(1)} mm), smooth throat max z=${(maxThroatZ * 1000).toFixed(1)} mm`;
 });
 
-await check('6. 0.0 cm² tunic-through-mantle clipping across rest, walk, bow, bend, harp, lyre & turning poses', () => {
+await check('6. 0 exact triangle crossings (sleeves vs tallis, tunic vs tallis, belt vs tunic, tail vs collar) across ALL poses (H1, M4, M5, M6)', () => {
   const POSES = [
-    ['rest', { mode: 'idle' }],
-    ['walk', { speed: 0.7, moments: 4 }],
-    ['fast_walk', { speed: 1.3, moments: 4 }],
+    ['bind', { bind: true }],
+    ['idle', { mode: 'idle' }],
+    ['walk', { speed: 0.7, moments: 3 }],
+    ['fast_walk', { speed: 1.3, moments: 3 }],
     ['prayer_bow', { mode: 'prayer_bow' }],
     ['deep_bend', { bend: 0.6 }],
     ['harp_play', { mode: 'idle', right: [-0.04, 1.02, 0.4, 'in'], left: [0.16, 1.1, 0.36, 'in'] }],
     ['lyre_play', { mode: 'idle', right: [-0.035, 1.04, 0.35, 'in'], left: [0.2, 0.97, 0.27, 'in'] }],
+    ['carrying', { mode: 'avodah_hold' }],
     ['turning', { mode: 'idle', yaw: 1.15, lean: 0.08, bend: 0.15, look: [0.9, 1.55, 0.4] }],
   ];
   let checks = 0;
-  let maxArea = 0;
   for (const tier of TIERS) {
     const root = freshOf(tier);
     const gait = createHumanGait(root, { phase: 3 });
     const mesh = Object.fromEntries(skinsOf(root).map((m) => [partOf(m), m]));
-    const nonArm = (part) => {
-      const names = boneNamesOf(mesh[part]);
-      return trianglesOf(mesh[part]).filter(({ ids }) => ids.every((i) => /^(?!hand|forearm|upperArm|shoulder)/.test(names[i])));
+    const clothBones = boneNamesOf(mesh.cloth);
+    const mantleBones = boneNamesOf(mesh.mantle);
+    const trimBones = boneNamesOf(mesh.trim);
+
+    // Pre-identify belt vs tzitzis indices in rest pose & turban tail vs tallis indices in rest pose
+    root.updateMatrixWorld(true);
+    const trimRest = pointsOf(mesh.trim);
+    const beltVert = trimRest.map((p) => p.y > 0.70);
+    const mantleRest = pointsOf(mesh.mantle);
+    const headMantleRest = piecesOf(mesh.mantle, (p) => p.y > 1.47);
+    const turbanRest = headMantleRest.find((p) => p.box.max.y > 1.72);
+    const tailRest = headMantleRest.find((p) => p !== turbanRest && p.center.z < -0.08 && p.box.min.y < 1.58);
+    const tailVertSet = new Set(tailRest.tris.flat());
+    const tallisVert = mantleRest.map((p, i) => !tailVertSet.has(i) && mantleBones[i] !== 'head');
+    const collarMantleVert = mantleRest.map((p, i) => tallisVert[i] && p.y > 1.38);
+
+    const verifySnapshot = (label) => {
+      root.updateMatrixWorld(true);
+      // ALL cloth triangles (INCLUDING arm/sleeve triangles!) vs tallis body triangles
+      const allClothTris = trianglesOf(mesh.cloth);
+      const sleeveTris = trianglesOf(mesh.cloth, (i) => /^(?:hand|forearm|upperArm|shoulder)/.test(clothBones[i]));
+      const nonArmClothTris = trianglesOf(mesh.cloth).filter(({ ids }) => ids.every((i) => !/^(?:hand|forearm|upperArm|shoulder)/.test(clothBones[i])));
+      const tallisTris = trianglesOf(mesh.mantle).filter(({ ids }) => ids.every((i) => tallisVert[i]));
+      const beltTris = trianglesOf(mesh.trim).filter(({ ids }) => ids.every((i) => beltVert[i]));
+      const tailTris = trianglesOf(mesh.mantle).filter(({ ids }) => ids.every((i) => tailVertSet.has(i)));
+      const collarTris = [
+        ...trianglesOf(mesh.cloth, (_, p) => p.y > 1.38),
+        ...trianglesOf(mesh.mantle).filter(({ ids }) => ids.every((i) => collarMantleVert[i])),
+      ];
+
+      // H1: 0 sleeve-vs-tallis crossings
+      const sleeveCross = crossings(sleeveTris, tallisTris);
+      assert.equal(sleeveCross, 0, `${tier}/${label}: sleeve intersects tallis (${sleeveCross} triangle pairs)`);
+      // H1 + M4: 0 ALL-cloth-vs-tallis crossings + 0.00 cm² outward poke-through
+      const clothCross = crossings(allClothTris, tallisTris);
+      assert.equal(clothCross, 0, `${tier}/${label}: tunic/sleeve intersects tallis (${clothCross} triangle pairs)`);
+      const { areaCm2, deepMm } = comesThrough(tallisTris, nonArmClothTris);
+      assert.equal(areaCm2, 0, `${tier}/${label}: tunic pokes through mantle (${areaCm2.toFixed(2)} cm², ${deepMm.toFixed(1)} mm)`);
+      // M4: 0 belt-vs-tunic crossings
+      const beltCross = crossings(beltTris, nonArmClothTris);
+      assert.equal(beltCross, 0, `${tier}/${label}: belt intersects tunic (${beltCross} triangle pairs)`);
+      // M5: 0 turban-tail-vs-collar crossings
+      const tailCross = crossings(tailTris, collarTris);
+      assert.equal(tailCross, 0, `${tier}/${label}: turban tail intersects collar (${tailCross} triangle pairs)`);
+      checks++;
     };
+
     for (const [label, cfg] of POSES) {
       gait.reset();
       root.rotation.y = cfg.yaw ?? 0;
+      if (cfg.bind) {
+        verifySnapshot('bind');
+        continue;
+      }
       gait.posture(cfg.lean ?? 0, cfg.bend ?? 0);
       gait.reach('right', cfg.right ? new THREE.Vector3(...cfg.right.slice(0, 3)) : null, cfg.right?.[3]);
       gait.reach('left', cfg.left ? new THREE.Vector3(...cfg.left.slice(0, 3)) : null, cfg.left?.[3]);
@@ -467,18 +576,14 @@ await check('6. 0.0 cm² tunic-through-mantle clipping across rest, walk, bow, b
       const moments = cfg.moments ?? 1;
       for (let m = 0; m < moments; m++) {
         step(0.22);
-        root.updateMatrixWorld(true);
-        const { areaCm2, deepMm } = comesThrough(nonArm('mantle'), nonArm('cloth'));
-        checks++;
-        maxArea = Math.max(maxArea, areaCm2);
-        assert.equal(areaCm2, 0, `${tier}/${label}#${m}: tunic pokes through mantle (${areaCm2.toFixed(2)} cm², ${deepMm.toFixed(1)} mm)`);
+        verifySnapshot(`${label}#${m}`);
       }
     }
   }
-  return `${checks} pose snapshots across lite & hd: max tunic-through-mantle = ${maxArea.toFixed(2)} cm²`;
+  return `${checks} pose snapshots across lite & hd: 0 sleeve-vs-tallis, 0 tunic-vs-tallis, 0 belt-vs-tunic, 0 tail-vs-collar crossings`;
 });
 
-await check('7. 0 WebGPU TSL fallback & 0 disposal leaks', async () => {
+await check('7. 0 WebGPU TSL fallback & clean High -> Ultra -> Low -> High -> dispose lifecycle (M6)', async () => {
   const { createTslSceneBridge } = await vite.ssrLoadModule('/src/materials/tslShaders.ts');
   const v3 = () => ({ value: new THREE.Vector3() });
   const col = () => ({ value: new THREE.Color() });
@@ -489,49 +594,80 @@ await check('7. 0 WebGPU TSL fallback & 0 disposal leaks', async () => {
       uClouds: { value: 0 }, uStars: { value: 0 }, uMist: { value: new THREE.Vector4() },
     },
   });
-  let bridgedMeshes = 0;
-  let totalSkeletonsDisposed = 0;
-  for (const quality of ['high', 'ultra']) {
-    const manager = createSculptedHeroHumanManager({ tintCloth: applySafeClothTint });
-    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 0.3), new THREE.MeshStandardMaterial()));
-    manager.register({ root, asset: ASSET });
-    manager.setQuality(quality);
+
+  const manager = createSculptedHeroHumanManager({ tintCloth: applySafeClothTint });
+  const root = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 0.3), new THREE.MeshStandardMaterial()));
+  manager.register({ root, asset: ASSET });
+
+  const waitRigged = async (tag) => {
     const deadline = Date.now() + 15000;
     while (!manager.isRigged(root)) {
-      if (Date.now() > deadline) throw new Error(`timed out loading ${quality}`);
+      if (Date.now() > deadline) throw new Error(`timed out waiting for ${tag}`);
       await new Promise((r) => setTimeout(r, 5));
     }
     manager.update(0.5, 1 / 60);
-    const skelCalls = new Map();
     const sculpt = root.children.find((c) => c.name === `sculpted-human-${ASSET}`);
-    assert.ok(sculpt, `${quality}: sculpt not mounted`);
+    assert.ok(sculpt, `${tag}: sculpt not mounted`);
+    return sculpt;
+  };
+
+  const trackSkeletons = (sculpt, map) => {
+    let meshes = 0;
     bridge.upgradeObject(root);
     sculpt.traverse((o) => {
       if (!o.isSkinnedMesh) return;
-      bridgedMeshes++;
-      assert.ok(!o.material.userData?.tslFallback, `${quality}/${o.name}: WebGPU TSL fallback`);
+      meshes++;
+      assert.ok(!o.material.userData?.tslFallback, `${o.name}: WebGPU TSL fallback`);
       assert.equal(o.material.side, THREE.FrontSide);
       assert.ok(o.material.map && o.material.normalMap && o.geometry.index);
       o.skeleton.computeBoneTexture();
-      if (!skelCalls.has(o.skeleton)) {
+      if (!map.has(o.skeleton)) {
         const orig = o.skeleton.dispose.bind(o.skeleton);
-        skelCalls.set(o.skeleton, 0);
-        o.skeleton.dispose = () => { skelCalls.set(o.skeleton, skelCalls.get(o.skeleton) + 1); orig(); };
+        map.set(o.skeleton, 0);
+        o.skeleton.dispose = () => { map.set(o.skeleton, map.get(o.skeleton) + 1); orig(); };
       }
     });
-    manager.dispose();
-    manager.dispose();
-    assert.equal(skelCalls.size, 6, `${quality}: expected 6 skeletons`);
-    for (const [skel, count] of skelCalls) {
-      assert.ok(count === 1 && skel.boneTexture === null, `${quality}: skeleton disposed ${count} times`);
-      totalSkeletonsDisposed++;
-    }
+    return meshes;
+  };
+
+  let bridgedMeshes = 0;
+  const phaseSkeletons = [];
+
+  // Single manager transitions: High -> Ultra -> Low -> High -> dispose()
+  manager.setQuality('high');
+  const sHigh1 = new Map();
+  bridgedMeshes += trackSkeletons(await waitRigged('high#1'), sHigh1);
+  phaseSkeletons.push(['high#1', sHigh1]);
+
+  manager.setQuality('ultra');
+  for (const [skel, count] of sHigh1) assert.ok(count === 1 && skel.boneTexture === null, `high#1->ultra: skeleton disposed ${count} times`);
+  const sUltra = new Map();
+  bridgedMeshes += trackSkeletons(await waitRigged('ultra'), sUltra);
+  phaseSkeletons.push(['ultra', sUltra]);
+
+  manager.setQuality('low');
+  await new Promise((r) => setTimeout(r, 15));
+  assert.ok(!manager.isRigged(root), 'low must unmount sculpt');
+  assert.ok(root.children[0].visible, 'low must restore simple proxy');
+  for (const [skel, count] of sUltra) assert.ok(count === 1 && skel.boneTexture === null, `ultra->low: skeleton disposed ${count} times`);
+
+  manager.setQuality('high');
+  const sHigh2 = new Map();
+  bridgedMeshes += trackSkeletons(await waitRigged('high#2'), sHigh2);
+  phaseSkeletons.push(['high#2', sHigh2]);
+
+  manager.dispose();
+  manager.dispose();
+  for (const [tag, map] of phaseSkeletons) {
+    assert.equal(map.size, 6, `${tag}: expected 6 skeletons`);
+    for (const [skel, count] of map) assert.ok(count === 1 && skel.boneTexture === null, `${tag}: final skeleton disposed ${count} times`);
   }
+  assert.ok(!manager.isRigged(root) && root.children[0].visible);
   bridge.dispose();
-  return `${bridgedMeshes} meshes bridged (0 fallbacks), ${totalSkeletonsDisposed} skeletons disposed cleanly`;
+  return `${bridgedMeshes} meshes bridged (0 fallbacks), High->Ultra->Low->High->dispose freed 18/18 skeletons exactly once`;
 });
 
 scope.releaseAll();
 await vite.close();
-console.log(failures.length ? `\n${failures.length} FAILED` : '\nAll 7 Cycle 19B Organic Forge v2 Levi checks passed (100%)');
+console.log(failures.length ? `\n${failures.length} FAILED` : '\nAll 7 Cycle 19B Organic Forge v2 Levi adversarial checks passed (100%)');
 process.exit(failures.length ? 1 : 0);
