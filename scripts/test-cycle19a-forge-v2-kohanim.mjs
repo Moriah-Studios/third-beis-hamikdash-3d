@@ -5,8 +5,11 @@
  *   2. Skeleton: the same twenty bones as every other person, whole and finite weights, bare feet on y = 0, the face to +Z.
  *   3. Baked pictures: relief, shade, roughness and colour that come from a sculpt and are not flat, no two faces on one place of the
  *      picture, and more of the picture for the face, the beard, the headwear and the chest than for the back and the hem.
- *   4. Garments: what lies in front and behind, and no garment or hand that goes through another one, in 960 moments of each person.
- *   5. The WebGPU bridge takes both without a fallback.
+ *   4. Garments: what lies in front and behind, that each man has every piece of his garments, that what is fastened to a garment touches it and is seen
+ *      to touch it, and that one does not see through him at the waist.
+ *   5. Movement: no triangle of a hand or of a garment cuts a triangle of another garment, while he stands, walks, bows, blesses, carries and
+ *      presses down, and in the scenes of Melikah as the app draws them.
+ *   6. The WebGPU bridge takes both without a fallback.
  *
  * The letters on the stones, the bells of the hem, the bare soles and the scenes are read by `test-forge-phase2-humans.mjs`.
  *
@@ -25,7 +28,7 @@ if (isMainThread) process.chdir(path.join(path.dirname(fileURLToPath(import.meta
 const args = process.argv.slice(2);
 const option = (name, otherwise) => args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? otherwise;
 const MODELS = workerData?.models ?? option('models', 'public/models');
-const MASTERS = option('masters', 'assets-src/models');
+const MASTERS = workerData?.masters ?? option('masters', 'assets-src/models');
 
 const GPL = 'Licensed under GNU GPL v3.0 (GPL-3.0-or-later) — https://mikdash.app/LICENSE';
 const [LAVAN, GADOL] = ['kohen_lavan', 'kohen_gadol'];
@@ -33,14 +36,14 @@ const TIERS = ['lite', 'hd'];
 const PARTS = { [LAVAN]: ['cloth', 'eyes', 'hair', 'skin', 'trim'], [GADOL]: ['cloth', 'eyes', 'gems', 'hair', 'meil', 'skin', 'trim'] };
 const BUDGET = {
   [LAVAN]: { lite: { tris: 5500, bytes: 240e3 }, hd: { tris: 11500, bytes: 1050e3 } },
-  [GADOL]: { lite: { tris: 5500, bytes: 310e3 }, hd: { tris: 11500, bytes: 1280e3 } },
+  [GADOL]: { lite: { tris: 5500, bytes: 300e3 }, hd: { tris: 11500, bytes: 1280e3 } },
 };
 /** Each bone and the one from which it hangs. */
 const PARENT = {
   root: null, pelvis: 'root', spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'neck',
   ...Object.fromEntries(['L', 'R'].flatMap((s) => [['shoulder', 'chest'], ['upperArm', `shoulder${s}`], ['forearm', `upperArm${s}`], ['hand', `forearm${s}`], ['thigh', 'pelvis'], ['shin', `thigh${s}`], ['foot', `shin${s}`]].map(([bone, from]) => [bone + s, from]))),
 };
-const fileOf = (kind, tier) => `${MODELS}/${tier}/hero_${kind}_sculpt.glb`;
+const fileOf = (kind, tier) => `${tier === 'master' ? MASTERS : `${MODELS}/${tier}`}/hero_${kind}_sculpt.glb`;
 
 // ---------------------------------------------------------------------------
 // Reading a file
@@ -70,13 +73,35 @@ const load = async (kind, tier) => {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const { scene } = await loader.parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), '');
   scene.updateMatrixWorld(true);
-  return new Person(scene);
+  return new Person(scene, kind);
+};
+
+/** What a separate piece of a part is, from its middle and its size at rest. */
+const nameOf = (kind, part, { middle: { x, y, z }, size: { x: wide, y: high } }) => {
+  const side = x > 0 ? 'L' : 'R';
+  if (part === 'cloth') return y > 1.62 ? 'hat' : Math.abs(x) > 0.1 && high > 0.3 ? `sleeve${side}` : 'gown';
+  if (part === 'skin') return y > 1.4 ? (wide > 0.1 ? 'head' : 'ears') : y > 0.5 ? `hand${side}` : 'feet';
+  if (part === 'gems') return y > 1.4 ? `shoham${side}` : 'stones';
+  if (part !== 'trim') return part;
+  if (kind === LAVAN) return wide > 0.3 ? 'belt' : high > 0.3 ? 'ends' : 'knot';
+  if (y < 0.42) return 'beads';
+  if (y > 1.8 || (wide < 0.013 && high > 0.1 && y > 1.68)) return 'crownCord';
+  if (y > 1.6 && z > 0 && high > 0.03) return 'tzitz';
+  if (y > 1.6 && wide > 0.1) return 'sideCord';
+  if (y > 1.53) return high < 0.022 ? 'rearKnot' : 'ties';
+  if (wide > 0.3) return high > 0.5 ? 'apron' : high < 0.09 ? 'cheshev' : 'panel';
+  if (z < -0.08) return 'panel';
+  if (wide > 0.2 && high > 0.2) return 'choshen';
+  if (y > 1.4 && high < 0.06 && wide > 0.035) return `setting${side}`;
+  if (wide < 0.03 && y > 1.34) return `chain${side}`;
+  return y < 1.2 ? `lace${side}` : 'strap';
 };
 
 /** One person: the bones, and for each part the vertices with their weights and the place of each vertex in the pose of the moment. */
 class Person {
-  constructor(scene) {
+  constructor(scene, kind) {
     this.scene = scene;
+    this.kind = kind;
     this.bones = {};
     this.parts = {};
     const v = new THREE.Vector3();
@@ -128,13 +153,13 @@ class Person {
     }
   }
 
-  /** The separate pieces of a part at rest: the numbers of their triangles, their middle, and the volume that they enclose. Vertices at one place belong together. */
+  /** The separate pieces of a part at rest: the numbers of their triangles, their middle and size, and the volume that they enclose. Vertices at one place belong together. */
   pieces(name) {
     const { index, still, n } = this.parts[name];
     const parent = Uint32Array.from({ length: n }, (_, i) => i);
     const top = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
     const seen = new Map();
-    for (let i = 0; i < n; i++) { const key = [0, 1, 2].map((k) => Math.round(still[i * 3 + k] * 5000)).join(); if (seen.has(key)) parent[top(i)] = top(seen.get(key)); else seen.set(key, i); }
+    for (let i = 0; i < n; i++) { const key = [0, 1, 2].map((k) => Math.round(still[i * 3 + k] * 1e4)).join(); if (seen.has(key)) parent[top(i)] = top(seen.get(key)); else seen.set(key, i); }
     for (let t = 0; t < index.length; t += 3) for (const k of [1, 2]) parent[top(index[t])] = top(index[t + k]);
     const all = new Map();
     for (let t = 0; t < index.length; t += 3) { const id = top(index[t]); if (!all.has(id)) all.set(id, []); all.get(id).push(t); }
@@ -143,7 +168,7 @@ class Person {
       for (const t of faces) for (let k = 0; k < 3; k++) box.expandByPoint(p.fromArray(still, index[t + k] * 3));
       const middle = box.getCenter(new THREE.Vector3());
       const volume = faces.reduce((sum, t) => { const [a, b, c] = [0, 1, 2].map((k) => corner(index[t + k]).sub(middle)); return sum + a.dot(b.cross(c)) / 6; }, 0);
-      return { faces, middle, volume };
+      return { faces, middle, volume, size: box.getSize(new THREE.Vector3()) };
     });
   }
 
@@ -158,11 +183,16 @@ class Person {
     return { far, aside: p.addScaledVector(along, -far).length() };
   }
 
-  /** The triangles of the skin from 8 mm before the wrist to the tips of the fingers. Which bone moves them does not matter. */
-  get hands() {
-    const { index, still } = this.parts.skin;
-    const isHand = (i) => { const { far, aside } = this.beyondWrist(still[i * 3] > 0 ? 'L' : 'R', still, i); return far > -0.008 && far < 0.25 && aside < 0.12; };
-    return (this.ownHands ??= Array.from({ length: index.length / 3 }, (_, t) => t * 3).filter((t) => [0, 1, 2].every((k) => isHand(index[t + k]))));
+  /**
+   * All that he is and wears, by name: `{ part, faces, pieces }`. A name can stand for some pieces, such as the 144 bells and pomegranates. Each hand is
+   * whole: the palm, the fingers, and the wrist up to where the skin ends inside the sleeve.
+   */
+  get worn() {
+    if (this.ownWorn) return this.ownWorn;
+    const all = {};
+    for (const [name, part] of Object.entries(this.parts)) for (const piece of this.pieces(name)) (all[nameOf(this.kind, name, piece)] ??= { part, pieces: [] }).pieces.push(piece);
+    for (const one of Object.values(all)) one.faces = Uint32Array.from(one.pieces.flatMap(({ faces }) => faces));
+    return (this.ownWorn = all);
   }
 
   /** The numbers of the triangles of a part of which all three corners hang mostly on bones that `wanted` names. */
@@ -175,19 +205,10 @@ class Person {
 }
 
 // ---------------------------------------------------------------------------
-// Movement: which garment comes through which
+// Triangles: what one meets first, what cuts what, and how far one thing is from another
 // ---------------------------------------------------------------------------
 
-const TRUNK = /^(?!hand|forearm|upperArm|shoulder)/, ARM = /^(?:hand|forearm)/, NECK = /^(?:neck|chest|head|spine)/;
-/** What lies over what. The Me'il lies over the Kesones, and the Efod, the Cheshev, the Choshen and the stones over the Me'il. */
-const LAYERS = {
-  [LAVAN]: [['trim', 'cloth', TRUNK], ['cloth', 'skin', ARM], ['cloth', 'skin', NECK]],
-  [GADOL]: [['meil', 'cloth', TRUNK], ['trim', 'meil', TRUNK], ['gems', 'meil', TRUNK], ['gems', 'trim', TRUNK], ['cloth', 'skin', ARM], ['cloth', 'skin', NECK]],
-};
-/** The modes of the gait, how fast he goes, and how many moments of each are measured: 480 for each file. `carry` is the pose with a vessel. */
-const MOVES = [['idle', 'idle', 0, 40], ['walk', 'walk', 0.7, 70], ['walk', 'walk', 1.2, 50], ['bow', 'prayer_bow', 0, 100], ['blessing', 'blessing', 0, 80], ['carry', 'avodah_hold', 0, 80], ['semichah', 'semichah', 0, 60]];
-/** What comes through a garment lies close before it, at least at the edge of the place. Further away it is another garment. */
-const REACH = 0.02;
+const TRUNK = /^(?!hand|forearm|upperArm|shoulder)/;
 
 /** Where a ray from `o` along the unit vector `d` meets a triangle from its front or its back, or -1. */
 const meets = (at, a, b, c, ox, oy, oz, dx, dy, dz) => {
@@ -211,122 +232,244 @@ const normalAt = (at, a, b, c) => {
   return size > 0 ? [n[0] / size, n[1] / size, n[2] / size, size / 2] : [0, 0, 0, 0];
 };
 /**
- * How much of the garment `outer`, in cm², is hidden because the outer side of `inner` stands up to 2 cm in front of it, and how far. Two
- * layers keep their neighbours when he moves, so each triangle is compared only with those that lie within 8 cm of it at rest.
+ * Whether triangle `t` of one part cuts triangle `s` of another, exactly and as they stand now. Two triangles that do not lie in one plane cut each other
+ * only if an edge of one goes through the other, so the six edges decide it.
  */
-const layer = (person, outerPart, innerPart, bones) => {
-  const [outer, inner] = [person.parts[outerPart], person.parts[innerPart]];
-  const box = (part, t) => { const c = [0, 1, 2].map((k) => part.index[t + k] * 3); return [0, 1, 2].flatMap((axis) => { const v = c.map((i) => part.still[i + axis]); return [Math.min(...v), Math.max(...v)]; }); };
-  // The sleeves come out through the openings of the Me'il, so only the gown counts as cloth under a garment, and only the sleeves as cloth over an arm.
-  const fits = (part) => (t) => part !== 'cloth' || person.sleeves.has(t) === (bones === ARM);
-  const others = person.faces(innerPart, bones).filter(fits(innerPart)).map((t) => ({ t, b: box(inner, t) }));
-  // The skin touches the edge of the collar, and nothing of it may show below that.
-  const pairs = person.faces(outerPart, bones).filter(fits(outerPart)).filter((t) => bones !== NECK || box(outer, t)[3] < 1.462).map((t) => {
-    const b = box(outer, t);
-    return { t, near: Uint32Array.from(others.filter(({ b: o }) => [0, 2, 4].every((k) => o[k] < b[k + 1] + 0.05 && o[k + 1] > b[k] - 0.05)).map((o) => o.t)) };
-  }).filter((p) => p.near.length);
-  return () => {
-    let [area, deep, where] = [0, 0, null];
-    const { at, index } = outer;
-    const normals = new Map();
-    for (const { t, near } of pairs) {
-      const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
-      const [nx, ny, nz, size] = normalAt(at, a, b, c);
-      if (size < 1e-8) continue;
-      for (const [u, v, w] of [[4, 1, 1], [1, 4, 1], [1, 1, 4], [2, 2, 2]]) {
-        const [x, y, z] = [0, 1, 2].map((k) => (at[a + k] * u + at[b + k] * v + at[c + k] * w) / 6);
-        // The nearest face counts. The inner side of a sleeve looks at the arm, and behind that face lies the far side of the arm.
-        let [first, face] = [REACH, -1];
-        for (const s of near) {
-          const far = meets(inner.at, inner.index[s] * 3, inner.index[s + 1] * 3, inner.index[s + 2] * 3, x, y, z, nx, ny, nz);
-          if (far > 1e-6 && far < first) [first, face] = [far, s];
-        }
-        if (face < 0) continue;
-        if (!normals.has(face)) normals.set(face, normalAt(inner.at, inner.index[face] * 3, inner.index[face + 1] * 3, inner.index[face + 2] * 3));
-        const m = normals.get(face);
-        if (m[0] * nx + m[1] * ny + m[2] * nz < 0.5) continue;
-        area += size / 4;
-        if (first > deep) [deep, where] = [first, [x, y, z]];
-      }
-    }
-    return { area: area * 1e4, deep: deep * 1e3, where };
-  };
-};
-/**
- * How many pairs of triangles cut through each other, an edge of one through the other: those of the hands and of all that is worn, and those of the
- * sleeves below the elbow and of what is worn on the body.
- */
-const armsThrough = (person, kind) => {
-  const { skin, cloth } = person.parts;
-  const worn = PARTS[kind].filter((p) => p !== 'skin' && p !== 'eyes');
-  const list = (part, keep = () => true) => ({ part: person.parts[part], name: part, faces: person.faces(part).filter(keep) });
-  const body = worn.map((part) => list(part, (t) => part !== 'cloth' || !person.sleeves.has(t)));
-  const arms = [
-    { what: 'a hand', part: skin, faces: person.hands, wear: [...body, { ...list('cloth', (t) => person.sleeves.has(t)), name: 'its sleeve' }] },
-    { what: 'a sleeve', part: cloth, faces: person.faces('cloth', ARM).filter((t) => person.sleeves.has(t)), wear: body },
-  ];
-  const boxOf = (part, t, out) => {
-    for (let axis = 0; axis < 3; axis++) {
-      const [p, q, r] = [part.at[part.index[t] * 3 + axis], part.at[part.index[t + 1] * 3 + axis], part.at[part.index[t + 2] * 3 + axis]];
-      out[axis * 2] = Math.min(p, q, r); out[axis * 2 + 1] = Math.max(p, q, r);
-    }
-    return out;
-  };
-  const apart = (a, b) => a[0] > b[1] || a[1] < b[0] || a[2] > b[3] || a[3] < b[2] || a[4] > b[5] || a[5] < b[4];
-  const cuts = (p, t, q, s) => {
-    const [d, e, f] = [q.index[s] * 3, q.index[s + 1] * 3, q.index[s + 2] * 3];
+const cuts = (one, t, other, s) => {
+  for (const [p, a, q, b] of [[one, t, other, s], [other, s, one, t]]) {
+    const [d, e, f] = [q.index[b] * 3, q.index[b + 1] * 3, q.index[b + 2] * 3];
     for (let k = 0; k < 3; k++) {
-      const [a, b] = [p.index[t + k] * 3, p.index[t + (k + 1) % 3] * 3];
-      const [x, y, z] = [p.at[b] - p.at[a], p.at[b + 1] - p.at[a + 1], p.at[b + 2] - p.at[a + 2]];
-      const long = Math.hypot(x, y, z);
-      if (long < 1e-9) continue;
-      const far = meets(q.at, d, e, f, p.at[a], p.at[a + 1], p.at[a + 2], x / long, y / long, z / long);
-      if (far >= 0 && far <= long) return true;
+      const u = p.index[a + k] * 3, v = p.index[a + (k + 1) % 3] * 3, { at } = p;
+      const far = meets(q.at, d, e, f, at[u], at[u + 1], at[u + 2], at[v] - at[u], at[v + 1] - at[u + 1], at[v + 2] - at[u + 2]);
+      if (far >= 0 && far <= 1) return true;
     }
-    return false;
-  };
+  }
+  return false;
+};
+const trianglesOf = ({ index, still }, faces) => [...faces].map((t) => new THREE.Triangle(...[0, 1, 2].map((k) => new THREE.Vector3().fromArray(still, index[t + k] * 3))));
+const EMPTY = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+/** Writes the box around each triangle to `out`, six numbers for each, and gives the box around all of them. */
+const boxesOf = ({ index, at }, faces, out) => {
+  const all = EMPTY.slice();
+  for (let i = 0; i < faces.length; i++) for (let axis = 0; axis < 3; axis++) {
+    const [p, q, r] = [at[index[faces[i]] * 3 + axis], at[index[faces[i] + 1] * 3 + axis], at[index[faces[i] + 2] * 3 + axis]];
+    const low = Math.min(p, q, r), high = Math.max(p, q, r), k = axis * 2;
+    out[i * 6 + k] = low; out[i * 6 + k + 1] = high;
+    if (low < all[k]) all[k] = low;
+    if (high > all[k + 1]) all[k + 1] = high;
+  }
+  return all;
+};
+const boxesMeet = (a, i, b, j) => { for (let k = 0; k < 6; k += 2) if (a[i * 6 + k] > b[j * 6 + k + 1] || a[i * 6 + k + 1] < b[j * 6 + k]) return false; return true; };
+/**
+ * How many pairs of triangles of `one` and `other` cut each other: `{ n, face }` with the first triangle of `one` that does, and n = 0 if none does. No
+ * pair is left out: the boxes only spare the exact test for triangles that cannot meet. `skip` names pairs that belong together.
+ */
+const cutter = (one, other, skip = null) => {
+  const [a, b] = [new Float64Array(one.faces.length * 6), new Float64Array(other.faces.length * 6)];
+  const CELL = 0.02, cell = (x) => Math.floor(x / CELL);
   return () => {
-    const found = {};
-    for (const { what, part: arm, faces: limb, wear } of arms) for (const side of [1, -1]) {
-      const own = limb.filter((t) => Math.sign(arm.still[arm.index[t] * 3]) === side).map((t) => ({ t, b: boxOf(arm, t, new Float64Array(6)) }));
-      const all = own[0].b.slice();
-      for (const { b } of own) for (let k = 0; k < 6; k += 2) { all[k] = Math.min(all[k], b[k]); all[k + 1] = Math.max(all[k + 1], b[k + 1]); }
-      const b = new Float64Array(6);
-      for (const { part, name, faces } of wear) for (const s of faces) {
-        if (apart(boxOf(part, s, b), all)) continue;
-        for (const h of own) if (!apart(h.b, b) && (cuts(arm, h.t, part, s) || cuts(part, s, arm, h.t))) { const key = `${what} cuts ${name}`; found[key] ??= { n: 0, where: [0, 1, 2].map((k) => (b[k * 2] + b[k * 2 + 1]) / 2) }; found[key].n++; }
+    const [ra, rb] = [boxesOf(one.part, one.faces, a), boxesOf(other.part, other.faces, b)];
+    const found = { n: 0, face: -1 };
+    if (!boxesMeet(ra, 0, rb, 0)) return found;
+    const grid = new Map(), seen = new Int32Array(other.faces.length).fill(-1);
+    const cells = (box, i, visit) => { for (let y = cell(box[i * 6 + 2]); y <= cell(box[i * 6 + 3]); y++) for (let x = cell(box[i * 6]); x <= cell(box[i * 6 + 1]); x++) visit(y * 4096 + x); };
+    for (let j = 0; j < other.faces.length; j++) if (boxesMeet(b, j, ra, 0)) cells(b, j, (key) => { const list = grid.get(key); if (list) list.push(j); else grid.set(key, [j]); });
+    for (let i = 0; i < one.faces.length; i++) if (boxesMeet(a, i, rb, 0)) cells(a, i, (key) => {
+      for (const j of grid.get(key) ?? []) {
+        if (seen[j] === i) continue;
+        seen[j] = i;
+        if (!boxesMeet(a, i, b, j) || skip?.(one.faces[i], other.faces[j]) || !cuts(one.part, one.faces[i], other.part, other.faces[j])) continue;
+        if (!found.n++) found.face = one.faces[i];
       }
-    }
+    });
     return found;
   };
 };
 
-/** Measures one file in every pose. It runs in a thread of its own. */
-const movement = async ({ kind, tier }) => {
-  const { createHumanGait } = await import('../src/builders/humanRigGait.ts');
-  const person = await load(kind, tier);
-  const gait = createHumanGait(person.scene, { phase: 3, belowTzitz: kind === GADOL });
-  const layers = LAYERS[kind].map(([outer, inner, bones]) => ({ name: `${inner} through ${outer}`, look: layer(person, outer, inner, bones), most: { area: 0, deep: 0, pose: '' } }));
-  const arms = armsThrough(person, kind);
-  const touched = {};
-  let moments = 0;
-  const measure = (pose) => {
-    for (const { look, most } of layers) { const now = look(); most.deep = Math.max(most.deep, now.deep); if (now.area > most.area) Object.assign(most, { area: now.area, pose, where: now.where }); }
-    for (const [key, { n, where }] of Object.entries(arms())) if (n > (touched[key]?.n ?? 0)) touched[key] = { n, pose, where };
-    moments++;
-  };
-  measure('rest');
-  const rest = { layers: layers.map(({ name, most }) => ({ name, ...most })), touched: structuredClone(touched) };
-  let clock = 0;
-  for (const [pose, mode, speed, count] of MOVES) {
-    // The way into a pose is measured too, so the clock runs on from the pose before it.
-    for (let i = 0; i < count; i++) { for (let k = 0; k < 2; k++) gait.update(clock += 1 / 30, 1 / 30, speed, mode); person.pose(); measure(pose); }
+/** The smallest distance between two sets of triangles in metres, as they stand now. It is 0 if they cut each other. */
+const distance = (one, other) => {
+  const corners = ({ index, at }, t) => [0, 1, 2].map((k) => new THREE.Vector3().fromArray(at, index[t + k] * 3));
+  const [a, b] = [new Float64Array(one.faces.length * 6), new Float64Array(other.faces.length * 6)];
+  boxesOf(one.part, one.faces, a); boxesOf(other.part, other.faces, b);
+  const between = (i, j) => { let sum = 0; for (let k = 0; k < 6; k += 2) sum += Math.max(0, a[i * 6 + k] - b[j * 6 + k + 1], b[j * 6 + k] - a[i * 6 + k + 1]) ** 2; return Math.sqrt(sum); };
+  const [face, near] = [new THREE.Triangle(), new THREE.Vector3()];
+  const toFace = (points, [x, y, z]) => { face.set(x, y, z); return Math.min(...points.map((p) => face.closestPointToPoint(p, near).distanceTo(p))); };
+  const lines = [new THREE.Line3(), new THREE.Line3()], ends = [new THREE.Vector3(), new THREE.Vector3()];
+  let best = Infinity;
+  for (let i = 0; i < one.faces.length; i++) for (let j = 0; j < other.faces.length; j++) {
+    if (between(i, j) >= best) continue;
+    if (cuts(one.part, one.faces[i], other.part, other.faces[j])) return 0;
+    const [p, q] = [corners(one.part, one.faces[i]), corners(other.part, other.faces[j])];
+    best = Math.min(best, toFace(p, q), toFace(q, p));
+    for (let k = 0; k < 3; k++) for (let m = 0; m < 3; m++) {
+      lines[0].set(p[k], p[(k + 1) % 3]); lines[1].set(q[m], q[(m + 1) % 3]);
+      best = Math.min(best, Math.sqrt(lines[0].distanceSqToLine3(lines[1], ...ends)));
+    }
   }
-  return { rest, layers: layers.map(({ name, most }) => ({ name, ...most })), touched, moments: moments - 1 };
+  return best;
 };
 
+/** Which piece is fastened to which. Every single piece of the first name touches the second. */
+const FASTENED = {
+  [GADOL]: [
+    ['beads', 'meil'], ['stones', 'choshen'], ['panel', 'strap'], ['strap', 'choshen'],
+    ...['L', 'R'].flatMap((s) => [[`shoham${s}`, `setting${s}`], [`setting${s}`, 'strap'], [`chain${s}`, `setting${s}`], [`chain${s}`, 'choshen'], [`lace${s}`, 'choshen'], [`lace${s}`, 'cheshev']]),
+    ['sideCord', 'tzitz'], ['sideCord', 'rearKnot'], ['crownCord', 'tzitz'], ['crownCord', 'rearKnot'], ['ties', 'rearKnot'],
+  ],
+  [LAVAN]: [['knot', 'belt'], ['ends', 'knot']],
+};
+/** These sit on the skull and turn with it, so none of them moves against another. */
+const ON_HEAD = ['hat', 'hair', 'head', 'ears', 'eyes', 'tzitz', 'sideCord', 'rearKnot', 'crownCord'];
+/** Where one thing goes into another by design, and up to which height it may not touch it: the neck comes out of the collar, and the sleeve out of the armhole. */
+const COLLAR = 1.44, ARMHOLE = 1.185;
+/** Up to this height the ends of the straps are sewn to the panel of the Efod: the last triangles of each, 2 cm long. */
+const SEAM = 1.37;
+/** Other pieces that touch by design: the cords of the Tzitz lie on the hair of the neck, and a chain lies on the strap below its setting. */
+const TOUCH = [['hair', 'ties'], ['ties', 'crownCord'], ['sideCord', 'ties'], ['strap', 'chainL'], ['strap', 'chainR']];
+
+/**
+ * What he does: a name, the mode of the gait, how fast he goes, how far he leans and bends, and how many moments are measured. The clock runs on from one to the
+ * next, so the ways from the blessing to the vessel in his hands, back to the blessing, and into and out of each bow are measured too.
+ */
+const MOVES = [
+  ['idle', 'idle', 0, 0, 0, 20], ['walk at 0.7 m/s', 'walk', 0.7, 0, 0, 40], ['walk at 1.3 m/s', 'walk', 1.3, 0, 0, 60], ['bow', 'prayer_bow', 0, 0, 0, 40], ['blessing', 'blessing', 0, 0, 0, 40],
+  ['carry', 'avodah_hold', 0, 0, 0, 50], ['blessing after carry', 'blessing', 0, 0, 0, 40], ['semichah', 'semichah', 0, 0, 0, 30], ['bend 0.45', 'idle', 0, 0, 0.45, 25], ['bend 0.9', 'idle', 0, 0, 0.9, 40],
+  ['bend 0.9 with a vessel', 'avodah_hold', 0, 0, 0.9, 40], ['bend 0.9 and lean 0.2', 'idle', 0, 0.2, 0.9, 30],
+];
+const MOMENTS = MOVES.reduce((sum, move) => sum + move.at(-1), 1);
+
+/** Measures one file in every pose: each pair of pieces that cut each other, and how far what is fastened comes away. It runs in a thread of its own. */
+const movement = async ({ kind, tier }) => {
+  const { createHumanGait } = await import('../src/builders/humanRigGait.ts');
+  const person = await load(kind, tier), { worn } = person;
+  const gait = createHumanGait(person.scene, { phase: 3, belowTzitz: kind === GADOL });
+  const below = ({ part, faces }, y) => ({ part, faces: faces.filter((t) => [0, 1, 2].every((k) => part.still[part.index[t + k] * 3 + 1] < y)) });
+  const limit = (name, other) => (/^sleeve/.test(name) && !/^hand/.test(other) ? ARMHOLE : name === 'head' && /^(?:gown|meil)$/.test(other) ? COLLAR : 9);
+  const together = [...FASTENED[kind], ...TOUCH];
+  const names = Object.keys(worn).filter((name) => name !== 'eyes');
+  const pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !(ON_HEAD.includes(a) && ON_HEAD.includes(b)) && !together.some((two) => two.includes(a) && two.includes(b)))
+    .map(([a, b]) => ({ a, b, look: cutter(below(worn[a], limit(a, b)), below(worn[b], limit(b, a))) }));
+  // The straps are sewn to the panel on the back with their ends. Above that seam they may not cut it.
+  if (worn.strap) { const { part, faces } = worn.strap; pairs.push({ a: 'strap', b: 'panel', look: cutter({ part, faces: faces.filter((t) => [0, 1, 2].every((k) => { const i = part.index[t + k] * 3; return part.still[i + 2] > 0 || part.still[i + 1] > SEAM; })) }, worn.panel) }); }
+  // The two ends of the Avnet hang over each other, and the Efod has a lining.
+  for (const name of ['ends', 'apron']) if (worn[name]?.pieces.length === 2) { const [p, q] = worn[name].pieces.map(({ faces }) => ({ part: worn[name].part, faces })); pairs.push({ a: name, b: name, look: cutter(p, q) }); }
+  const [found, loose] = [{}, {}];
+  let moments = 0;
+  const measure = (pose) => {
+    for (const { a, b, look } of pairs) {
+      const { n, face } = look();
+      if (n > (found[`${a} and ${b}`]?.n ?? 0)) { const { part } = worn[a]; found[`${a} and ${b}`] = { a, b, n, pose, where: [0, 1, 2].map((k) => part.still[part.index[face] * 3 + k].toFixed(3)) }; }
+    }
+    moments++;
+  };
+  const hold = (pose) => { for (const [a, b] of FASTENED[kind]) if (worn[a] && worn[b]) for (const { faces } of worn[a].pieces) { const far = distance({ part: worn[a].part, faces }, worn[b]); if (far > (loose[`${a} from ${b}`]?.far ?? 0)) loose[`${a} from ${b}`] = { far, pose }; } };
+  measure('rest');
+  let clock = 0;
+  for (const [pose, mode, speed, lean, bend, count] of MOVES) {
+    gait.posture(lean, bend);
+    for (let i = 0; i < count; i++) { for (let k = 0; k < 2; k++) gait.update(clock += 1 / 30, 1 / 30, speed, mode); person.pose(); measure(pose); if (i % 5 === 4) hold(pose); }
+  }
+  return { found: Object.values(found), loose, pairs: pairs.length, moments };
+};
+
+/**
+ * The scenes of Melikah as the app builds and moves them, in every era: `avodahSequences.ts` puts the Kohen in white there, folds away his right hand and
+ * draws in its place a hand that holds the bird. Counts for each moment which of his triangles cut each other.
+ */
+const melikah = async ({ quality }) => {
+  const { createServer } = await import('vite');
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
+  // What the builders ask of a browser: files, pictures and a canvas. The pictures are plain, because only shapes are measured.
+  const { Request: Asked } = globalThis;
+  class Bitmap { width = 4; height = 4; close() {} }
+  Object.assign(globalThis, {
+    window: {}, ImageBitmap: Bitmap, createImageBitmap: async () => new Bitmap(),
+    ImageData: class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } },
+    Request: class extends Asked { constructor(url, init) { super(typeof url === 'string' && url.startsWith('/') ? `https://mikdash.app${url}` : url, init); } },
+    fetch: async (asked) => {
+      const { pathname } = new URL(typeof asked === 'string' ? asked : asked.url, 'https://mikdash.app');
+      const file = pathname.includes(`hero_${LAVAN}_`) ? pathname.replace('/models', MODELS) : `public${pathname}`;
+      return pathname.endsWith('.glb') && fs.existsSync(file) ? new Response(fs.readFileSync(file)) : new Response('', { status: 404 });
+    },
+  });
+  const filled = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(180) });
+  const asks = { getImageData: (x, y, w, h) => filled(w, h), createImageData: filled, measureText: () => ({ width: 10 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) };
+  const canvas = new Proxy({}, { get: (own, name) => own[name] ?? asks[name] ?? (() => undefined), set: (own, name, value) => { own[name] = value; return true; } });
+  globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => canvas }) };
+  const { warn } = console;
+  console.warn = (...words) => { if (!/parameter 'map'/.test(String(words[0]))) warn(...words); };
+  const plain = () => new THREE.DataTexture(new Uint8Array(64).fill(180), 4, 4);
+  const stock = new Map();
+  const library = new Proxy({}, { get: (_, name) => { if (typeof name !== 'string') return undefined; if (!stock.has(name)) stock.set(name, new THREE.MeshStandardMaterial({ name, map: plain() })); return stock.get(name); } });
+  const photos = new Proxy({ normalFromAlbedo: plain }, { get: (own, name) => own[name] ?? (typeof name === 'string' ? plain() : undefined) });
+
+  const { buildAvodahSequences } = await vite.ssrLoadModule('/src/builders/avodahSequences.ts');
+  const { DEFAULT_SEQUENCE_STATE, getSequenceForEra, INDIVIDUAL_KORBAN_SEQUENCE_IDS } = await vite.ssrLoadModule('/src/data/sequences.ts');
+  const [kohanim, gadol] = [new THREE.Group(), Object.assign(new THREE.Group(), { name: 'gadol' })];
+  kohanim.add(gadol.add(Object.assign(new THREE.Group(), { name: 'body' })));
+  const scenes = buildAvodahSequences(library, photos, { kohanim });
+  const root = new THREE.Group().add(scenes.group, scenes.eraGroup);
+  scenes.setQuality(quality);
+  const open = (id, era) => {
+    for (const sequenceId of INDIVIDUAL_KORBAN_SEQUENCE_IDS) {
+      const { stages } = getSequenceForEra(sequenceId, era), stageIndex = stages.findIndex((stage) => stage.id === id);
+      if (stageIndex >= 0) return scenes.apply({ ...DEFAULT_SEQUENCE_STATE, ...stages[stageIndex].sceneState, active: true, sequenceId, stageIndex, realism: 'realistic' }, era);
+    }
+    throw new Error(`no stage ${id} in ${era}`);
+  };
+  const isShown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  const men = () => { const list = []; root.traverse((o) => { if (o.name.startsWith('sculpted-human-') && isShown(o)) list.push(o); }); return list; };
+  /** The triangles of a mesh where the app draws them now. `bones` chooses those of which a corner hangs on such a bone. */
+  const drawn = (mesh, bones = null) => {
+    const { attributes: { position, skinIndex, skinWeight }, index: list } = mesh.geometry, v = new THREE.Vector3();
+    const at = new Float64Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).toArray(at, i * 3);
+    const index = list?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
+    const hangs = (i) => [0, 1, 2, 3].some((k) => skinWeight.getComponent(i, k) > 0 && bones.test(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name));
+    return { part: { index, at }, faces: Array.from({ length: index.length / 3 }, (_, t) => t * 3).filter((t) => !bones || [0, 1, 2].some((k) => hangs(index[t + k]))) };
+  };
+  const found = {};
+  let [samples, inside] = [0, Infinity];
+  for (const [n, era] of ['mishkan', 'givon', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'].entries()) {
+    open(era === 'bayis_rishon' ? 'chatas_haof_1_melikah' : 'olas_haof_1_melikah', era);
+    // The people load by themselves. They are all there when their number stays the same.
+    for (let same = 0, before = -1; same < 6;) { await new Promise((next) => setTimeout(next, 6)); const now = men().length; same = now && now === before ? same + 1 : 0; before = now; }
+    for (const from of [2 + n * 3.3, 23 + n * 3.3]) for (let frame = 0; frame < 12; frame++) {
+      scenes.update(from + frame / 10);
+      if (frame % 4 !== 3) continue;
+      root.updateMatrixWorld(true);
+      for (const man of men()) {
+        samples++;
+        const parts = {};
+        man.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); parts[o.name.split('_').at(-1)] = o; } });
+        const [cloth, sash, sleeves, right, left] = [drawn(parts.cloth), drawn(parts.trim), drawn(parts.cloth, /^forearm/), drawn(parts.skin, /^(?:hand|forearm)R/), drawn(parts.skin, /^(?:hand|forearm)L/)];
+        const hand = man.parent.children.filter((o) => o.isMesh && isShown(o) && /skin/.test(o.material.name)).map((o) => drawn(o));
+        assert.equal(hand.length, 1, `${era}: ${hand.length} hands are drawn for the hidden one`);
+        const bird = [];
+        man.parent.traverse((o) => { if (o.name === 'haof:bird') o.traverse((piece) => { if (piece.isMesh && isShown(piece)) bird.push(drawn(piece)); }); });
+        assert.ok(bird.length, `${era}: no bird`);
+        // How far the drawn hand reaches into the cuff: from the wrist, where the hidden hand is folded away, along the arm.
+        const bone = (name) => new THREE.Vector3().setFromMatrixPosition(man.getObjectByName(name).matrixWorld), wrist = bone('handR'), up = bone('forearmR').sub(wrist).normalize();
+        let deep = -Infinity;
+        for (let i = 0; i < hand[0].part.at.length; i += 3) deep = Math.max(deep, new THREE.Vector3().fromArray(hand[0].part.at, i).sub(wrist).dot(up));
+        inside = Math.min(inside, deep);
+        const wear = [['his sleeve or robe', cloth], ['the Avnet', sash]];
+        for (const [what, limb, others] of [['the hidden wrist', right, wear], ['the drawn hand', hand[0], wear], ['the left hand', left, wear], ['a sleeve', sleeves, [wear[1]]], ...bird.map((piece) => ['the bird', piece, [...wear, ['the left hand', left]]])]) for (const [name, other] of others) {
+          const { n: count } = cutter(limb, other)();
+          if (count > (found[`${what} and ${name}`]?.n ?? 0)) found[`${what} and ${name}`] = { n: count, era };
+        }
+      }
+    }
+  }
+  await vite.close();
+  return { found, samples, inside };
+};
+/** Runs a job in a thread of its own. */
+const inThread = (job) => new Promise((resolve, reject) => { const w = new Worker(new URL(import.meta.url), { workerData: { models: MODELS, masters: MASTERS, ...job } }); w.once('message', resolve); w.once('error', reject); });
+
 if (!isMainThread) {
-  parentPort.postMessage(await movement(workerData));
+  parentPort.postMessage(await (workerData.quality ? melikah(workerData) : movement(workerData)));
   process.exit(0);
 }
 
@@ -436,12 +579,15 @@ await check('skeleton: bare soles on y = 0, the face and the toes to +Z, and a m
 
 await check('skeleton: ears, hands, feet, eyes and headwear show their outer side, and the crown of the headwear does not look down', () => everyFile(async (kind, tier, what) => {
   const person = await personOf(kind, tier);
-  // A piece that is turned inside out has normals that agree with its triangles, so it is found only by the volume that it encloses.
+  // A piece that is turned inside out has normals that agree with its triangles, so it is found only by the volume that it encloses. The pieces of the robe are
+  // open and enclose nothing: most of their cloth looks away from the middle of the body.
+  const robe = new Set(person.worn.gown.pieces.map(({ faces }) => [...faces][0]));
+  const outward = (faces) => faces.reduce((sum, t) => { const tri = trianglesOf(person.parts.cloth, [t])[0], middle = tri.getMidpoint(new THREE.Vector3()).setY(0).normalize(); return sum + tri.getArea() * Math.sign(tri.getNormal(new THREE.Vector3()).dot(middle)); }, 0);
   let pieces = 0;
   for (const part of ['skin', 'eyes', 'cloth', 'hair']) for (const { faces, volume, middle } of person.pieces(part)) {
     if (faces.length < 12) continue;
     pieces++;
-    assert.ok(volume > 0, `${what}: a piece of ${part} with ${faces.length} triangles at ${middle.toArray().map((x) => x.toFixed(2))} is inside out`);
+    assert.ok((part === 'cloth' && robe.has(faces[0]) ? outward(faces) : volume) > 0, `${what}: a piece of ${part} with ${faces.length} triangles at ${middle.toArray().map((x) => x.toFixed(2))} is inside out`);
   }
   assert.ok(pieces >= 20, `${what}: only ${pieces} pieces`);
   const { cloth } = person.parts;
@@ -732,31 +878,147 @@ await check('garments: the Migbaas narrows from the brow to its top, and the Avn
   return Object.entries(dyes).map(([dye, n]) => `${dye} ${(100 * n / all).toFixed(0)}%`).join(', ');
 }));
 
-await check('garments: no garment and no hand goes through another garment, at rest and in 960 moments of standing, walking, bowing, blessing, carrying and pressing down in semichah', async () => {
-  const jobs = [GADOL, LAVAN].flatMap((kind) => TIERS.map((tier) => ({ kind, tier, models: MODELS })));
-  const results = await Promise.all(jobs.map((job) => new Promise((resolve, reject) => { const w = new Worker(new URL(import.meta.url), { workerData: job }); w.once('message', resolve); w.once('error', reject); })));
-  const [notes, wrong] = [[], []];
-  /** Cloth that follows two bones may lie a hair in front of the cloth over it for a moment. More than this can be seen. */
-  const [MOST, DEEP] = [1.5, 2];
-  results.forEach(({ rest, layers, touched, moments }, i) => {
-    const what = `${jobs[i].kind} ${jobs[i].tier}`;
-    assert.equal(moments, 480, `${what}: ${moments} moments`);
-    for (const { name, area, deep, where } of rest.layers) if (area > 0) wrong.push(`${what} at rest: ${name}: ${area.toFixed(2)} cm², ${deep.toFixed(1)} mm at ${where.map((x) => x.toFixed(2))}`);
-    for (const { name, area, deep, pose, where } of layers) if (area > MOST || deep > DEEP) wrong.push(`${what}, ${pose}: ${name}: ${area.toFixed(2)} cm², ${deep.toFixed(1)} mm at ${where?.map((x) => x.toFixed(2))}`);
-    for (const [key, { n, pose, where }] of Object.entries(touched)) wrong.push(`${what}, ${pose}: ${key} in ${n} pairs of triangles, at ${where.map((x) => x.toFixed(2))}`);
-    const most = layers.toSorted((a, b) => b.area - a.area)[0];
-    notes.push(`${what}: ${most.area.toFixed(2)} cm²`);
-  });
+/**
+ * How many separate pieces each man has, in the master and in both tiers alike. A piece that a tier loses would not cut or leave anything, so it is counted.
+ * The Me'il has three pieces and four of lining, beside its two slits above the Cheshev.
+ */
+const WORN = {
+  [GADOL]: {
+    head: 1, ears: 3, hair: 8, eyes: 2, handL: 6, handR: 6, feet: 4, gown: 4, sleeveL: 1, sleeveR: 1, hat: 1, meil: 7, beads: 144, apron: 2, panel: 1, strap: 2, cheshev: 1, choshen: 1, stones: 12,
+    shohamL: 1, shohamR: 1, settingL: 1, settingR: 1, chainL: 1, chainR: 1, laceL: 1, laceR: 1, tzitz: 1, sideCord: 1, rearKnot: 1, ties: 2, crownCord: 1,
+  },
+  [LAVAN]: { head: 1, ears: 3, hair: 6, eyes: 2, handL: 6, handR: 6, feet: 4, gown: 2, sleeveL: 1, sleeveR: 1, hat: 1, belt: 1, ends: 2, knot: 1 },
+};
+const LEVELS = ['master', 'hd', 'lite'];
+const everyLevel = async (visit) => { const notes = []; for (const kind of [GADOL, LAVAN]) for (const level of LEVELS) { const note = await visit(kind, level, `${kind} ${level}`); if (note) notes.push(`${kind.slice(6)} ${level}: ${note}`); } return notes.join('; '); };
+
+await check('garments: the master, hd and lite have every piece: 144 bells and pomegranates, twelve stones and two more in their settings, two chains and all cords', () => everyLevel(async (kind, level, what) => {
+  const { worn } = await personOf(kind, level);
+  assert.deepEqual(Object.fromEntries(Object.entries(worn).map(([name, { pieces }]) => [name, pieces.length]).sort()), Object.fromEntries(Object.entries(WORN[kind]).sort()), what);
+  return `${Object.values(worn).reduce((sum, { pieces }) => sum + pieces.length, 0)} pieces`;
+}));
+
+await check('garments: Klei HaMikdash 9:8-12: both ties of techeiles hold the lower corners of the Choshen to the Efod, whole in the master, in hd and in lite', () => everyLevel(async (kind, level, what) => {
+  if (kind !== GADOL) return '';
+  const { person, colour } = await paint(kind, level);
+  const { laceL, laceR, choshen } = person.worn;
+  assert.ok(laceL && laceR, `${what}: ${[laceL, laceR].filter(Boolean).length} of the two ties are there`);
+  const blue = [];
+  for (const [side, lace] of [[1, laceL], [-1, laceR]]) {
+    assert.equal(lace.faces.length, 12, `${what}: a tie has ${lace.faces.length} triangles`);
+    // It starts at the lower corner of the Choshen and runs outward and down.
+    const [corner, end] = [choshen.pieces[0], lace.pieces[0]];
+    assert.ok(side * end.middle.x > 0.1 && end.middle.y < corner.middle.y - corner.size.y / 2 + 0.01, `${what}: a tie lies at ${end.middle.toArray().map((x) => x.toFixed(3))}`);
+    const sum = [0, 0, 0];
+    texels(colour, lace.part, [...lace.faces], (at) => { for (let c = 0; c < 3; c++) sum[c] += linearOf[colour.data[at * 3 + c]]; });
+    assert.ok(sum[2] > 1.8 * sum[0] && sum[2] > 1.3 * sum[1], `${what}: a tie is not blue: ${sum.map((x) => x.toFixed(1))}`);
+    blue.push((sum[2] / sum[0]).toFixed(1));
+  }
+  return `2 of 12 triangles, blue ${blue.join(' and ')} times red`;
+}));
+
+/** What is fastened may stand this far off, in metres: less than one step of the packed positions. */
+const TIGHT = 0.05e-3;
+await check('garments: what is fastened touches: each bell and pomegranate the hem, each stone its gold, both chains the shoham settings and the Choshen, and each cord its knot', () => everyLevel(async (kind, level, what) => {
+  const { worn } = await personOf(kind, level);
+  let [most, n] = [0, 0];
+  const wrong = [];
+  for (const [a, b] of FASTENED[kind]) {
+    if (!worn[a] || !worn[b]) { wrong.push(`${what}: no ${worn[a] ? b : a}`); continue; }
+    const far = worn[a].pieces.map(({ faces }) => distance({ part: worn[a].part, faces }, worn[b]));
+    const off = far.filter((x) => x > TIGHT);
+    if (off.length) wrong.push(`${what}: ${off.length} of ${far.length} ${a} stand off ${b}, up to ${(Math.max(...off) * 1000).toFixed(2)} mm`);
+    most = Math.max(most, ...far); n += far.length;
+  }
   assert.ok(!wrong.length, wrong.join('\n'));
-  return `0 at rest; at most ${notes.join(', ')}; no hand and no sleeve cuts a garment`;
-});
+  return `${n} joints, at most ${(most * 1000).toFixed(3)} mm`;
+}));
+
+const highest = (tris) => tris.flatMap(({ a, b, c }) => [a, b, c]).reduce((a, b) => (b.y > a.y ? b : a));
+/** The cloth at the hem of the Me'il, and which way is out at a point of it: level, and square to the nearest cloth that looks outward. */
+const hemOf = ({ meil }) => {
+  const cloth = trianglesOf(meil.part, meil.faces).map((tri) => ({ tri, out: tri.getNormal(new THREE.Vector3()) })).filter(({ tri }) => tri.a.y < 0.5), near = new THREE.Vector3();
+  const outward = (point) => cloth.filter(({ out }) => Math.hypot(out.x, out.z) > 0.8 && out.x * point.x + out.z * point.z > 0)
+    .reduce((best, { tri, out }) => { const d = tri.closestPointToPoint(point, near).distanceTo(point); return d < best.d ? { d, out } : best; }, { d: Infinity }).out.clone().setY(0).normalize();
+  return { cloth, outward };
+};
+
+await check('garments: Shemos 28:33: each bell and pomegranate is let into the hem and ends there: its top lies between the cloth and the lining, and none comes out on the inner side', () => everyLevel(async (kind, level, what) => {
+  if (kind !== GADOL) return '';
+  const { worn } = await personOf(kind, level), { cloth, outward } = hemOf(worn);
+  const near = new THREE.Vector3(), ray = new THREE.Ray();
+  /** Whether the next cloth on this way is seen from behind: then the way starts inside the hem. How far it is does count, too. */
+  const behind = (from, way) => {
+    ray.set(from, way);
+    let [far, inside] = [Infinity, false];
+    for (const { tri, out } of cloth) if (ray.intersectTriangle(tri.a, tri.b, tri.c, false, near)) { const d = near.distanceTo(from); if (d < far) [far, inside] = [d, out.dot(way) > 0]; }
+    return inside && far < 0.03;
+  };
+  let wrong = 0;
+  for (const { faces } of worn.beads.pieces) {
+    const top = highest(trianglesOf(worn.beads.part, faces)), way = outward(top);
+    if (!behind(top, way) || !behind(top, way.clone().negate())) wrong++;
+  }
+  assert.equal(wrong, 0, `${what}: ${wrong} of ${worn.beads.pieces.length} do not end inside the hem`);
+  return `${worn.beads.pieces.length} of ${worn.beads.pieces.length}`;
+}));
+
+await check('garments: one sees that each bell and pomegranate is joined to the hem, from in front and from 50 degrees to either side', () => everyLevel(async (kind, level, what) => {
+  if (kind !== GADOL) return '';
+  const { worn } = await personOf(kind, level), { outward } = hemOf(worn);
+  const up = new THREE.Vector3(0, 1, 0);
+  let least = 180;
+  for (const { faces } of worn.beads.pieces) {
+    const tris = trianglesOf(worn.beads.part, faces), top = highest(tris), out = outward(top), way = new THREE.Vector3();
+    // The app draws only the outer side of a triangle. What joins the bead to the hem are the triangles at its top point: from where none of them shows its outer side, the bead seems to hang in the air.
+    const joint = tris.filter((t) => [t.a, t.b, t.c].some((c) => c.distanceTo(top) < 1e-5)).map((t) => t.getNormal(new THREE.Vector3()));
+    for (const side of [1, -1]) {
+      let turn = 0;
+      while (turn < 90 && joint.some((n) => n.dot(way.copy(out).applyAxisAngle(up, (side * turn * Math.PI) / 180)) > 0)) turn++;
+      least = Math.min(least, turn);
+    }
+  }
+  assert.ok(least >= 50, `${what}: the joint of a bead is seen only up to ${least} degrees from in front`);
+  return `at least ${least} degrees`;
+}));
+
+/** What lies on top, and what is under it. */
+const ON_TOP = {
+  [GADOL]: [['strap', 'panel'], ['strap', 'meil'], ['panel', 'meil'], ['apron', 'meil'], ['cheshev', 'panel'], ['cheshev', 'apron'], ['cheshev', 'meil'], ['strap', 'choshen'], ['choshen', 'meil'], ['stones', 'choshen'], ...['L', 'R'].flatMap((s) => [[`setting${s}`, 'strap'], [`shoham${s}`, `setting${s}`], [`chain${s}`, 'strap']])],
+  [LAVAN]: [['belt', 'gown'], ['ends', 'gown'], ['knot', 'belt']],
+};
+await check('garments: what lies on top is seen: the straps over the panel of the Efod, the Cheshev over both, the stones over their gold, and the Avnet over the Kesones', () => everyLevel(async (kind, level, what) => {
+  const { worn } = await personOf(kind, level);
+  const ray = new THREE.Ray(), hit = new THREE.Vector3();
+  const facesAt = ({ part, faces }) => [...faces].map((t) => { const tri = new THREE.Triangle(...[0, 1, 2].map((k) => new THREE.Vector3().fromArray(part.still, part.index[t + k] * 3))); return { tri, out: tri.getNormal(new THREE.Vector3()), box: new THREE.Box3().setFromPoints([tri.a, tri.b, tri.c]) }; });
+  const seen = [];
+  for (const [upper, lower] of ON_TOP[kind]) {
+    // From ten places on each triangle of the upper piece: nothing of the lower one that shows the same way may
+    // stand in front of it within 3 cm. The first 1.5 mm do not count: the foot of a stone or of a setting is let into what bears it.
+    const under = facesAt(worn[lower]);
+    let hidden = 0;
+    for (const { tri, out } of facesAt(worn[upper])) {
+      const near = under.filter((u) => u.out.dot(out) > 0.5 && u.box.distanceToPoint(tri.getMidpoint(hit)) < 0.1);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4 - i; j++) {
+        const [u, v] = [(i + 1 / 3) / 4, (j + 1 / 3) / 4];
+        ray.origin.set(0, 0, 0).addScaledVector(tri.a, 1 - u - v).addScaledVector(tri.b, u).addScaledVector(tri.c, v);
+        ray.direction.copy(out);
+        if (near.some((n) => { if (!ray.intersectTriangle(n.tri.a, n.tri.b, n.tri.c, false, hit)) return false; const far = hit.distanceTo(ray.origin); return far > 0.0015 && far < 0.03; })) hidden += tri.getArea() / 10;
+      }
+    }
+    seen.push([`${upper} under ${lower}`, hidden * 1e4]);
+  }
+  const wrong = seen.filter(([, area]) => area > 1);
+  assert.ok(!wrong.length, `${what}: ${wrong.map(([name, area]) => `${name}: ${area.toFixed(1)} cm²`).join(', ')}`);
+  return `at most ${Math.max(...seen.map(([, area]) => area)).toFixed(2)} cm² hidden`;
+}));
 
 await check('garments: Zevachim 64b: where the app hides the right hand of the Kohen in white for the hand that holds the bird, the cuff stays open and keeps its place', () => everyFile(async (kind, tier, what) => {
   if (kind !== LAVAN) return '';
   const person = await load(kind, tier);
-  const { still, at, bone, index } = person.parts.cloth;
+  const { faces, part: { still, at, bone, index } } = person.worn.sleeveR;
   // The edge of the right cuff: the last 5 mm of the sleeve.
-  const sleeve = [...new Set([...person.sleeves].flatMap((t) => [index[t], index[t + 1], index[t + 2]]))].filter((i) => still[i * 3] < 0);
+  const sleeve = [...new Set([...faces].flatMap((t) => [index[t], index[t + 1], index[t + 2]]))];
   const end = Math.max(...sleeve.map((i) => person.beyondWrist('R', still, i).far));
   const edge = sleeve.filter((i) => person.beyondWrist('R', still, i).far > end - 0.005);
   assert.ok(edge.length >= 8, `${what}: ${edge.length} points at the edge of the cuff`);
@@ -767,13 +1029,134 @@ await check('garments: Zevachim 64b: where the app hides the right hand of the K
   person.bones.handR.scale.setScalar(1e-4);
   person.pose();
   const left = width(at) / open, last = Math.max(...edge.map((i) => person.beyondWrist('R', at, i).far));
-  assert.ok(left > 0.65, `${what}: the cuff closes to ${(left * 100).toFixed(0)} % of its width`);
-  assert.ok(last > 0.006, `${what}: the cuff ends ${mm(last)} mm beyond the wrist`);
+  assert.ok(left > 0.98, `${what}: the cuff closes to ${(left * 100).toFixed(0)} % of its width`);
+  // The hand starts where the arm ends (Klei HaMikdash 8:17), and the hand that the app draws begins further up in the cuff than its edge.
+  assert.ok(last > -0.012 && last < 0.012, `${what}: the cuff ends ${mm(last)} mm beyond the wrist`);
   return `${(left * 100).toFixed(0)} % of ${mm(open)} mm, ${mm(last)} mm beyond the wrist`;
 }));
 
+/**
+ * How much of a man, in cm² for each view, is open to what stands behind him although his garments are there: only inner sides are in line, and the app does not
+ * draw those. `low` and `high` bound the height of the place, and the nearest inner side is one of `cloth`. It looks from 36 sides, level and from 12 and 30 degrees above.
+ */
+const openPlaces = (worn, cloth, low, high) => {
+  const N = 460, SIZE = 0.8, middle = (low + high) / 2, views = [];
+  const shapes = Object.entries(worn).flatMap(([name, { part, faces }]) => trianglesOf(part, faces).map((t) => ({ counts: cloth.includes(name), tri: [t.a, t.b, t.c].map((v) => v.setY(v.y - middle)) })));
+  for (const up of [0, 12, 30]) for (let turn = 0; turn < 360; turn += 10) {
+    const view = new THREE.Matrix4().lookAt(new THREE.Vector3().setFromSphericalCoords(1, ((90 - up) * Math.PI) / 180, (turn * Math.PI) / 180), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert();
+    // For each place: 1 if an outer side is in line, and the height of the nearest inner side.
+    const drawn = new Uint8Array(N * N), near = new Float32Array(N * N).fill(-Infinity), height = new Float32Array(N * N).fill(Infinity), p = new THREE.Vector3();
+    for (const { tri, counts } of shapes) {
+      const [a, b, c] = tri.map((v) => { p.copy(v).applyMatrix4(view); return [(p.x / SIZE + 0.5) * N, (p.y / SIZE + 0.5) * N, p.z, v.y + middle]; });
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      if (!area) continue;
+      for (let j = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))); j < Math.min(N, Math.max(a[1], b[1], c[1])); j++) for (let i = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))); i < Math.min(N, Math.max(a[0], b[0], c[0])); i++) {
+        const [x, y] = [i + 0.5 - a[0], j + 0.5 - a[1]], u = (x * (c[1] - a[1]) - (c[0] - a[0]) * y) / area, v = ((b[0] - a[0]) * y - x * (b[1] - a[1])) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const at = j * N + i, depth = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]);
+        if (area > 0) drawn[at] = 1; else if (depth > near[at]) { near[at] = depth; height[at] = counts ? a[3] + u * (b[3] - a[3]) + v * (c[3] - a[3]) : Infinity; }
+      }
+    }
+    let open = 0;
+    for (let at = 0; at < N * N; at++) if (!drawn[at] && height[at] > low && height[at] < high) open++;
+    views.push(open * (SIZE / N) ** 2 * 1e4);
+  }
+  return { most: Math.max(...views), mean: views.reduce((sum, x) => sum + x, 0) / views.length };
+};
+
+/** Where one could look through each man: the place, the garments whose inner side counts, its height, and how many cm² may be open at most and on average. */
+const OPEN = {
+  [GADOL]: [
+    // The slits of the Me'il stay open (Klei HaMikdash 9:3), so a sliver beside the arm and one beside each edge of the hem are left from a few sides.
+    ['at the waist', ['gown', 'meil', 'apron', 'panel', 'strap', 'cheshev', 'sleeveL', 'sleeveR'], 1.1, 1.2, 2.5, 0.35],
+    ['in the slits above the hem of the Me\'il', ['gown', 'meil', 'apron'], 0.38, 0.62, 9.5, 1.3],
+    ['behind the Choshen', ['choshen', 'meil'], 1.2, 1.4, 9.5, 0.8],
+  ],
+  [LAVAN]: [['along the Avnet', ['gown', 'belt', 'sleeveL', 'sleeveR'], 0.95, 1.2, 0.8, 0.15]],
+};
+await check('garments: one does not see through a man: at the waist, in the slits of the Me\'il, behind the Choshen and along the Avnet', () => everyFile(async (kind, tier, what) => {
+  const { worn } = await personOf(kind, tier), notes = [], wrong = [];
+  for (const [place, cloth, low, high, limit, middling] of OPEN[kind]) {
+    const { most, mean } = openPlaces(worn, cloth, low, high), note = `${place} at most ${most.toFixed(1)} cm², ${mean.toFixed(2)} cm² on average`;
+    notes.push(note);
+    if (most > limit || mean > middling) wrong.push(note);
+  }
+  assert.ok(!wrong.length, `${what}: ${wrong.join(', ')}`);
+  return notes.join(', ');
+}));
+
+
+await check('garments: the cloth of each cuff and hem covers its own lining', () => everyFile(async (kind, tier, what) => {
+  const { worn } = await personOf(kind, tier);
+  const near = ({ part: { index, still } }) => (t, s) => { for (const i of [0, 1, 2]) for (const k of [0, 1, 2]) if ([0, 1, 2].every((axis) => Math.abs(still[index[t + i] * 3 + axis] - still[index[s + k] * 3 + axis]) < 1e-4)) return true; return false; };
+  for (const name of ['sleeveL', 'sleeveR', 'gown', 'meil', 'apron']) if (worn[name]) { const { n } = cutter(worn[name], worn[name], near(worn[name]))(); assert.equal(n, 0, `${what}: ${name} cuts itself in ${n} places`); }
+}));
+
 // ---------------------------------------------------------------------------
-console.log('5. Engine');
+console.log('5. Movement');
+
+let moved = null;
+/** The four files in every pose, measured once at the same time. */
+const movements = () => (moved ??= Promise.all([GADOL, LAVAN].flatMap((kind) => TIERS.map(async (tier) => ({ what: `${kind} ${tier}`, ...(await inThread({ kind, tier })) })))));
+const isHand = ({ a, b }) => /^hand/.test(a) || /^hand/.test(b);
+const crossings = async (wanted) => {
+  const all = await movements();
+  const wrong = all.flatMap(({ what, found }) => found.filter(wanted).map(({ a, b, n, pose, where }) => `${what}, ${pose}: ${a} and ${b} cut each other in ${n} pairs of triangles, at ${where}`));
+  for (const { what, moments } of all) assert.equal(moments, MOMENTS, `${what}: ${moments} moments`);
+  assert.ok(!wrong.length, wrong.join('\n'));
+  return `0 crossings in ${all.map(({ what, pairs }) => `${pairs} pairs of pieces of ${what}`).join(', ')}, at rest and in ${MOMENTS - 1} moments`;
+};
+
+await check('movement: no triangle of a hand or its wrist cuts the sleeve, the cuff or any garment, at rest and in every pose', () => crossings(isHand));
+
+await check('movement: no triangle of a garment cuts another garment, at rest, walking at 0.7 and 1.3 m/s, blessing, carrying, pressing down and bent by 0.9', () => crossings((pair) => !isHand(pair)));
+
+await check('movement: what is fastened stays fastened in every pose', async () => {
+  const wrong = [];
+  let [most, where] = [0, ''];
+  for (const { what, loose } of await movements()) for (const [name, { far, pose }] of Object.entries(loose)) { if (far > most) [most, where] = [far, ` (${name}, ${what}, ${pose})`]; if (far > TIGHT) wrong.push(`${what}, ${pose}: ${name}: ${(far * 1000).toFixed(2)} mm`); }
+  assert.ok(!wrong.length, wrong.join('\n'));
+  return `at most ${(most * 1000).toFixed(3)} mm${where}`;
+});
+
+await check('movement: Zevachim 64b: in the scenes of Melikah of all seven eras neither the hidden wrist nor the drawn hand cuts the sleeve or the robe, and the bird touches no garment', async () => {
+  const notes = [], wrong = [];
+  for (const [quality, { found, samples, inside }] of await Promise.all(['high', 'ultra'].map(async (quality) => [quality, await inThread({ quality })]))) {
+    assert.ok(samples >= 80, `${quality}: only ${samples} samples`);
+    for (const [name, { n, era }] of Object.entries(found)) wrong.push(`quality ${quality}, ${era}: ${name} cut each other in ${n} pairs of triangles`);
+    if (inside < 0.012) wrong.push(`quality ${quality}: the drawn hand begins ${mm(inside)} mm above the wrist, and the cuff ends there`);
+    notes.push(`quality ${quality}: 0 in ${samples} samples, the drawn hand begins ${mm(inside)} mm up the arm`);
+  }
+  assert.ok(!wrong.length, wrong.join('\n'));
+  return notes.join('; ');
+});
+
+await check('movement: the measures see what they are for: a cuff that is pushed 15 mm forward, a bell that hangs 0.1 mm lower, and two edges that cross', async () => {
+  const person = await load(GADOL, 'lite'), { worn } = person;
+  const shift = ({ part }, faces, by) => { for (const i of new Set([...faces].flatMap((t) => [0, 1, 2].map((k) => part.index[t + k])))) for (let axis = 0; axis < 3; axis++) part.at[i * 3 + axis] += by[axis]; };
+  const look = cutter(worn.sleeveL, worn.handL), bell = { part: worn.beads.part, faces: worn.beads.pieces[0].faces };
+  assert.equal(look().n, 0);
+  shift(worn.sleeveL, worn.sleeveL.faces, [0, 0, 0.015]);
+  assert.ok(look().n > 0, 'a hand in the cloth of the cuff is not seen');
+  // The bell goes down until it only just comes off the hem, and then 0.1 mm more. That alone has to be seen.
+  let down = 0;
+  const lower = (to) => { shift(worn.beads, bell.faces, [0, down - to, 0]); down = to; return distance(bell, worn.meil); };
+  assert.equal(lower(0), 0);
+  let [held, free] = [0, 0];
+  while (lower(free += 5e-4) === 0) { held = free; assert.ok(free < 0.05, 'the bell never comes off the hem'); }
+  while (free - held > 1e-6) { const middle = (held + free) / 2; if (lower(middle) === 0) held = middle; else free = middle; }
+  const far = lower(free + 1e-4);
+  assert.ok(far > TIGHT && far < 1.5e-4, `a bell 0.1 mm off the hem is measured at ${(far * 1000).toFixed(3)} mm`);
+  const flat = (...corners) => ({ part: { at: Float64Array.from(corners.flat()), index: [0, 1, 2] }, faces: [0] });
+  const floor = flat([0, 0, 0], [1, 0, 0], [0, 0, 1]);
+  assert.equal(cutter(floor, flat([0.2, -0.1, 0.2], [0.2, 0.1, 0.2], [0.3, 0.1, 0.2]))().n, 1);
+  assert.equal(cutter(floor, flat([0.2, 1e-5, 0.2], [0.2, 0.1, 0.2], [0.3, 0.1, 0.2]))().n, 0);
+  assert.ok(Math.abs(distance(floor, flat([0.2, 0.003, 0.2], [0.2, 0.1, 0.2], [0.3, 0.1, 0.2])) - 0.003) < 1e-9);
+  return `the bell comes off the hem ${mm(free)} mm down, and 0.1 mm lower it is measured at ${(far * 1000).toFixed(3)} mm`;
+});
+
+// ---------------------------------------------------------------------------
+console.log('6. Engine');
 
 await check('engine: the WebGPU bridge takes every mesh of both without a fallback', async () => {
   const { createServer } = await import('vite');

@@ -26,6 +26,7 @@ It renders with Cycles on the CPU, so it needs neither a screen nor a graphics c
 import json
 import math
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -45,6 +46,7 @@ WIDTH, HEIGHT = 1344, 756
 # How far each view is turned, in degrees. A positive turn makes him look to the left of the picture, so one sees his left side.
 FULL_TURNS = (0, 38, 90, -142, 180)
 BUST_TURNS = (0, 38, 90, 142, 180)
+SHEETS = ('full', 'bust', 'pbr')
 
 
 def linear(c):
@@ -55,11 +57,35 @@ def linear(c):
 # Meshopt: EXT_meshopt_compression, version 0 and 1 of its three codecs, and its filters
 # ---------------------------------------------------------------------------
 
+def codec_version(data, magic, what):
+    if not data or data[0] & 0xF0 != magic or data[0] & 0x0F > 1:
+        raise ValueError(f'unknown {what} codec')
+    return data[0] & 0x0F
+
+
+def strict(read):
+    """A decoder that runs past the end of its stream says so, instead of failing with an error of the list or the array it was reading."""
+    def decode(data, *shape):
+        try:
+            return read(data, *shape)
+        except (IndexError, ValueError) as error:
+            raise ValueError(f'damaged Meshopt stream of {len(data)} bytes: {error}') from error
+    return decode
+
+
+def whole(at, tail, data, what):
+    """The blocks have to end exactly where the tail begins. A stream that was cut short puts its tail in another place and would be read as wrong numbers."""
+    if at + tail != len(data):
+        raise ValueError(f'the {what} data end at byte {at} and the tail has {tail} bytes')
+
+
+@strict
 def decode_vertices(data, count, stride):
-    version = data[0] & 0x0F
-    assert data[0] & 0xF0 == 0xA0 and version <= 1, 'unknown vertex codec'
+    version = codec_version(data, 0xA0, 'vertex')
     channels = stride // 4 if version else 0
     tail = max(stride + channels, 24 if version else 32)
+    if len(data) < 1 + tail:
+        raise ValueError('too short for a vertex stream')
     last = np.frombuffer(data, np.uint8, stride, len(data) - stride - channels).copy()
     kinds = data[len(data) - channels:] if channels else b'\0' * (stride // 4)
     out = np.empty((count, stride), np.uint8)
@@ -118,13 +144,15 @@ def decode_vertices(data, count, stride):
                 base = last[c:c + 4].view(np.uint32)
                 out[start:start + size, c:c + 4] = np.bitwise_xor.accumulate(np.concatenate([base, v]))[1:].copy().view(np.uint8).reshape(-1, 4)
         last = out[start + size - 1].copy()
-    assert at + tail <= len(data) + tail, 'vertex data ends too early'
+    whole(at, tail, data, 'vertex')
     return out
 
 
+@strict
 def decode_triangles(data, count):
-    version = data[0] & 0x0F
-    assert data[0] & 0xF0 == 0xE0 and version <= 1, 'unknown index codec'
+    version = codec_version(data, 0xE0, 'index')
+    if len(data) < 1 + count // 3 + 16:
+        raise ValueError('too short for an index stream')
     codes = data[1:1 + count // 3]
     at = 1 + count // 3
     table = data[len(data) - 16:]
@@ -205,6 +233,7 @@ def decode_triangles(data, count):
             edge(c, b)
             edge(a, c)
         out[t * 3:t * 3 + 3] = (a, b, c)
+    whole(at, 16, data, 'index')
     return out
 
 
@@ -226,10 +255,12 @@ def unfilter(raw, stride, kind):
     raise ValueError(f'filter {kind} is not read here')
 
 
-def unpacked(path):
-    """The path of a GLB that the importer reads. A packed file is written again without Meshopt, into a folder for scratch files."""
-    data = open(path, 'rb').read()
-    assert data[:4] == b'glTF', f'{path} is not a binary glTF'
+def unpacked(path, scratch):
+    """The path of a GLB that the importer reads. A packed file is written again without Meshopt, into the folder `scratch`."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    if data[:4] != b'glTF':
+        raise ValueError(f'{path} is not a binary glTF')
     size = struct.unpack_from('<I', data, 12)[0]
     gltf = json.loads(data[20:20 + size])
     body = data[28 + size:]
@@ -265,7 +296,7 @@ def unpacked(path):
         gltf[key] = [e for e in gltf.get(key, []) if e != name]
     text = json.dumps(gltf).encode()
     text += b' ' * (-len(text) % 4)
-    file = os.path.join(tempfile.mkdtemp(prefix='turntable-'), os.path.basename(path))
+    file = os.path.join(scratch, os.path.basename(path))
     with open(file, 'wb') as f:
         f.write(struct.pack('<4sIIII', b'glTF', 2, 28 + len(text) + len(out), len(text), 0x4E4F534A) + text + struct.pack('<II', len(out), 0x004E4942) + out)
     return file
@@ -278,12 +309,12 @@ def unpacked(path):
 def load(path):
     """The meshes of the file at rest, as plain objects in the world, and the box round them."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    ready = unpacked(path)
-    # Its maps are packed into the scene by the import, so the scratch copy may go.
-    bpy.ops.import_scene.gltf(filepath=ready, import_shading='NORMALS')
-    if ready != path:
-        os.remove(ready)
-        os.rmdir(os.path.dirname(ready))
+    scratch = tempfile.mkdtemp(prefix='turntable-')
+    try:
+        # Its maps are packed into the scene by the import, so the scratch copy may go afterwards, and also when the import fails.
+        bpy.ops.import_scene.gltf(filepath=unpacked(path, scratch), import_shading='NORMALS')
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
     for rig in [o for o in bpy.data.objects if o.type == 'ARMATURE']:
         rig.data.pose_position = 'REST'
     bpy.context.view_layer.update()
@@ -533,7 +564,7 @@ def dressed(objects, make, bowl=None):
 
 def main():
     words = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    options = {'samples': 40, 'scale': 1.0, 'bare': False, 'pbr': None, 'sheets': 'full,bust,pbr', 'turn': 0.0}
+    options = {'samples': 40, 'scale': 1.0, 'bare': False, 'pbr': None, 'sheets': ','.join(SHEETS), 'turn': 0.0}
     places = []
     for word in words:
         if not word.startswith('--'):
@@ -545,11 +576,13 @@ def main():
         options[key] = True if key == 'bare' else type(options[key])(value) if options[key] is not None else value
     if len(places) != 3:
         raise SystemExit(__doc__)
+    wanted = {sheet.strip() for sheet in options['sheets'].split(',')}
+    if not wanted <= set(SHEETS):
+        raise SystemExit(f"unknown sheet in --sheets={options['sheets']}: {', '.join(repr(s) for s in sorted(wanted - set(SHEETS)))}. It takes a list of {', '.join(SHEETS)}")
     source, full, bust = places
     shaded = options['pbr'] or f'{os.path.splitext(full)[0]}-pbr.png'
     for path in (full, bust, shaded):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    wanted = set(options['sheets'].split(','))
     full_turns, bust_turns = ([t + options['turn'] for t in turns] for turns in (FULL_TURNS, BUST_TURNS))
 
     figure, cloud = load(source)
@@ -583,13 +616,14 @@ def main():
     print(f'turntable: {os.path.basename(source)}, {height:.2f} m, {tris} triangles, {share * 100:.0f} % of the faces are quads')
 
 
-try:
-    main()
-except SystemExit:
-    raise
-except BaseException:
-    import traceback
-    traceback.print_exc()
-    # Blender would end with 0 after an error in a script.
-    sys.stderr.flush()
-    os._exit(1)
+if __name__ == '__main__':
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:
+        import traceback
+        traceback.print_exc()
+        # Blender would end with 0 after an error in a script.
+        sys.stderr.flush()
+        os._exit(1)
