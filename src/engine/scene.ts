@@ -3638,7 +3638,8 @@ export function buildJerusalemTerrain(
   terraceGrass = scatter('terrace-grass', 8, [
     [tussockGeometry(3, grassLow, grassHigh), 0], [tussockGeometry(2, grassLow, grassHigh), 0.035], [speckGeometry(grassLow, grassHigh, 1), 0.35],
   ], 950, 148, 380,
-  (x, z) => (gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
+  (x, z) => (x >= -242.5 && x <= -233.5 && z >= -195 && z <= 80 ? 0
+    : gradeAt(x, z) > 0.3 ? 0.04 : 0.25 + 0.65 * THREE.MathUtils.smoothstep(fbm(x * 0.017 - 29, z * 0.017 + 11, 3), 0.05, 0.4)),
   tussock, 0.04, detailNear, seatLowest);
 
   // Phase 3 Judean Date Palm oases strictly outside ancient Jerusalem walls (Bava Kamma 82b): Ein Rogel & Lower Kidron east terraces.

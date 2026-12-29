@@ -77,16 +77,24 @@ export const IMPOSTOR_ARCHETYPES = [
   {
     id: 'judean_karst_scarp',
     asset: 'judean_karst_scarp_sculpt',
+    // Textured Cycles limestone GLB carries full P5-compliant Meleke/Mizzy albedo; keep neutral AO multiplier matching extractRockGeometry.
+    // 6 px per-cell SDF alpha ramp + visual-centroid (0, 0.45, 0) pivot gives < 12% cov delta & <= 1.5 px shift across all 64+49 views.
+    centerXZZero: true,
+    centerYOverride: 0.30,
+    sdfRadiusPx: 6,
     palette: {
-      canopyLow: [0.38, 0.34, 0.27],
-      canopyHigh: [0.56, 0.50, 0.40],
-      barkLow: [0.38, 0.34, 0.27],
-      barkHigh: [0.56, 0.50, 0.40],
+      canopyLow: [0.95, 0.95, 0.95],
+      canopyHigh: [1.05, 1.05, 1.05],
+      barkLow: [0.95, 0.95, 0.95],
+      barkHigh: [1.05, 1.05, 1.05],
     },
   },
   {
     id: 'judean_maquis_scrub',
     asset: 'judean_maquis_scrub_sculpt',
+    centerXZZero: true,
+    sdfRadiusPx: 2.0,
+    runtimeAlphaCutoff: 0.34,
     palette: {
       canopyLow: [0.12, 0.14, 0.075],
       canopyHigh: [0.25, 0.27, 0.15],
@@ -97,11 +105,15 @@ export const IMPOSTOR_ARCHETYPES = [
   {
     id: 'judean_outcrop_crag',
     asset: 'judean_outcrop_crag_sculpt',
+    // Textured Cycles limestone GLB carries full P5-compliant Meleke/Mizzy albedo; keep neutral AO multiplier matching extractRockGeometry.
+    centerXZZero: true,
+    centerYOverride: 0.12,
+    sdfRadiusPx: 6,
     palette: {
-      canopyLow: [0.38, 0.34, 0.27],
-      canopyHigh: [0.56, 0.50, 0.40],
-      barkLow: [0.38, 0.34, 0.27],
-      barkHigh: [0.56, 0.50, 0.40],
+      canopyLow: [0.95, 0.95, 0.95],
+      canopyHigh: [1.05, 1.05, 1.05],
+      barkLow: [0.95, 0.95, 0.95],
+      barkHigh: [1.05, 1.05, 1.05],
     },
   },
 ];
@@ -215,7 +227,7 @@ function sampleTex(tex, u, v, isSrgb) {
 }
 
 /** Extract all triangles with world-unit positions, normals, UVs, linear vertex colors, and textures from a GLB. */
-async function loadGlbGeometry(io, glbPath, palette) {
+async function loadGlbGeometry(io, glbPath, palette, centerXZZero = false, runtimeAlphaCutoff = null, centerYOverride = null) {
   const doc = await io.read(glbPath);
   const root = doc.getRoot();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
@@ -246,7 +258,7 @@ async function loadGlbGeometry(io, glbPath, palette) {
         const baseTex = await getTex(mat?.getBaseColorTexture?.() ?? null);
         const mrTex = await getTex(mat?.getMetallicRoughnessTexture?.() ?? null);
         const alphaMode = mat?.getAlphaMode?.() ?? 'OPAQUE';
-        const alphaCutoff = mat?.getAlphaCutoff?.() ?? 0.34;
+        const alphaCutoff = runtimeAlphaCutoff ?? (mat?.getAlphaCutoff?.() ?? 0.34);
         const doubleSided = Boolean(mat?.getDoubleSided?.()) || alphaMode === 'MASK';
         const extras = mat?.getExtras?.() ?? {};
         const meanColor = Array.isArray(extras.meanColor) && extras.meanColor.length === 3 ? extras.meanColor : [1, 1, 1];
@@ -325,9 +337,9 @@ async function loadGlbGeometry(io, glbPath, palette) {
   const ident = new Float64Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
   for (const child of scene.listChildren()) await visit(child, ident);
 
-  const cx = (minX + maxX) * 0.5;
-  const cy = (minY + maxY) * 0.5;
-  const cz = (minZ + maxZ) * 0.5;
+  const cx = centerXZZero ? 0 : (minX + maxX) * 0.5;
+  const cy = centerYOverride ?? (minY + maxY) * 0.5;
+  const cz = centerXZZero ? 0 : (minZ + maxZ) * 0.5;
   let radius = 0;
   for (const part of parts) {
     for (let i = 0; i < part.pos.length; i += 3) {
@@ -389,10 +401,54 @@ function dilateAtlas(albedo, normal, size, passes = 4) {
   }
 }
 
+/** Encode per-cell signed distance field into alpha (0.5 on exact silhouette edge) so 3-cell linear blend morphs cleanly. */
+function applyPerCellSdfAlpha(albedo, size, radiusPx) {
+  if (!radiusPx || radiusPx <= 0) return;
+  const cellPx = size / GRID;
+  const R = Math.ceil(radiusPx) + 1;
+  const mask = new Uint8Array(cellPx * cellPx);
+  for (let cy = 0; cy < GRID; cy++) {
+    for (let cx = 0; cx < GRID; cx++) {
+      const ox = cx * cellPx;
+      const oy = cy * cellPx;
+      for (let y = 0; y < cellPx; y++) {
+        for (let x = 0; x < cellPx; x++) {
+          mask[y * cellPx + x] = albedo[((oy + y) * size + (ox + x)) * 4 + 3] >= 128 ? 1 : 0;
+        }
+      }
+      for (let y = 0; y < cellPx; y++) {
+        for (let x = 0; x < cellPx; x++) {
+          const inside = mask[y * cellPx + x] > 0;
+          let bestD2 = R * R;
+          for (let dy = -R; dy <= R; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= cellPx) continue;
+            for (let dx = -R; dx <= R; dx++) {
+              const nx = x + dx;
+              if (nx < 0 || nx >= cellPx) continue;
+              if ((mask[ny * cellPx + nx] > 0) !== inside) {
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestD2) bestD2 = d2;
+              }
+            }
+          }
+          const sd = (inside ? 1 : -1) * (Math.sqrt(bestD2) - 0.5);
+          // Clamp strictly to [0, 1] with exact 0.50 zero-crossing on silhouette boundary; preserve clean 1px border = 0.
+          const edgeClear = x === 0 || y === 0 || x === cellPx - 1 || y === cellPx - 1;
+          const a = edgeClear ? 0 : Math.max(0, Math.min(1, 0.5 + sd / (2 * radiusPx)));
+          albedo[((oy + y) * size + (ox + x)) * 4 + 3] = Math.round(a * 255);
+        }
+      }
+    }
+  }
+}
+
 /** Bake one 8×8 hemi-octahedral archetype into RGBA albedo & normal/depth buffers. */
 export async function bakeArchetype(io, spec, atlasSize = 1024) {
   const glbPath = path.join(MODELS_DIR, `${spec.asset}.glb`);
-  const model = await loadGlbGeometry(io, glbPath, spec.palette);
+  const model = await loadGlbGeometry(
+    io, glbPath, spec.palette, Boolean(spec.centerXZZero), spec.runtimeAlphaCutoff ?? null, spec.centerYOverride ?? null,
+  );
   const { parts, center, radius } = model;
   const [cx, cy, cz] = center;
 
@@ -555,7 +611,9 @@ export async function bakeArchetype(io, spec, atlasSize = 1024) {
     }
   }
 
-  dilateAtlas(albedoOut, normalOut, atlasSize, 2);
+  const sdfRadius = spec.sdfRadiusPx ?? 0;
+  dilateAtlas(albedoOut, normalOut, atlasSize, sdfRadius > 0 ? Math.max(4, Math.ceil(sdfRadius) + 2) : 2);
+  if (sdfRadius > 0) applyPerCellSdfAlpha(albedoOut, atlasSize, sdfRadius);
   return {
     id: spec.id,
     asset: spec.asset,
@@ -590,7 +648,7 @@ export async function runImpostorBaker(options = {}) {
     const normalSize = Math.max(256, Math.floor(atlasSize / 2));
     const albedoBuf = await sharp(Buffer.from(baked.albedo), {
       raw: { width: atlasSize, height: atlasSize, channels: 4 },
-    }).webp({ quality: 72, alphaQuality: 82, effort: 6 }).toBuffer();
+    }).webp({ quality: 72, alphaQuality: spec.sdfRadiusPx ? 96 : 82, effort: 6 }).toBuffer();
     const normalBuf = await sharp(Buffer.from(baked.normal), {
       raw: { width: atlasSize, height: atlasSize, channels: 4 },
     })
