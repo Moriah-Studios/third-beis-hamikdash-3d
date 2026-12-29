@@ -365,6 +365,72 @@ try {
     }
   });
 
+  await check('H1b: Earlier-era Sanctuary/Temple architecture (Bayis Sheni era-* / sanctuary-roof) never vanishes behind outer city AABBs on ultra_low', async () => {
+    const { VisibilitySet } = visMod;
+    const scene = new THREE.Scene();
+    const vis = new VisibilitySet(scene, { shadowMap: { render() {}, autoUpdate: true, needsUpdate: true } });
+
+    // Simulate earlier-era Bayis Sheni Sanctuary + roof (~110k tris) vs giant 600m outer city shell (~140k tris)
+    const erasRoot = new THREE.Group();
+    erasRoot.name = 'Temple eras';
+    const sheni = new THREE.Group();
+    sheni.name = 'bayis_sheni';
+    const solids = new THREE.Group();
+    solids.name = 'bayis_sheni solids';
+    const roof = new THREE.Group();
+    roof.name = 'sanctuary-roof of bayis_sheni';
+    const roofSolids = new THREE.Group();
+    roofSolids.name = 'sanctuary-roof of bayis_sheni solids';
+    roof.add(roofSolids);
+    sheni.add(solids, roof);
+    erasRoot.add(sheni);
+
+    const heichalGeo = new THREE.SphereGeometry(20, 160, 160); // ~50,880 tris
+    const heichalMesh = new THREE.Mesh(heichalGeo, new THREE.MeshBasicMaterial());
+    heichalMesh.name = 'era-marbleWaveWall-span';
+    heichalMesh.position.set(-42, 16, 0);
+    solids.add(heichalMesh);
+
+    const roofGeo = new THREE.SphereGeometry(18, 160, 160); // ~50,880 tris
+    const roofMesh = new THREE.Mesh(roofGeo, new THREE.MeshBasicMaterial());
+    roofMesh.name = 'era-jerusalemLimestone';
+    roofMesh.position.set(-42, 34, 0);
+    roofSolids.add(roofMesh);
+
+    // Giant 600m outer city batch enclosing camera (previously scored 240,000 and evicted the Heichal!)
+    const cityRoot = new THREE.Group();
+    cityRoot.name = 'jerusalem-city';
+    const outerCity = new THREE.Group();
+    outerCity.name = 'herodian-outer-city';
+    const cityGeo = new THREE.SphereGeometry(300, 260, 260); // ~134,680 tris, wraps camera at (-25, 28, 72)
+    const cityMesh = new THREE.Mesh(cityGeo, new THREE.MeshBasicMaterial());
+    cityMesh.name = 'city-expansion-stone';
+    outerCity.add(cityMesh);
+    cityRoot.add(outerCity);
+
+    scene.add(erasRoot, cityRoot);
+    scene.updateMatrixWorld(true);
+    vis.watchChildren(erasRoot);
+    vis.add(cityRoot);
+    vis.setTriangleBudget('ultra_low', false);
+
+    const cam = new THREE.PerspectiveCamera(54, 412 / 915, 0.5, 4500);
+    cam.position.set(-25, 28, 72);
+    cam.lookAt(-42, 16, 0);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    vis.update(cam, new THREE.Vector3(0.5, 0.7, 0.4).normalize(), 0.05, 915);
+
+    assert.equal(heichalMesh.visible && (heichalMesh.layers.mask & 1) !== 0, true, 'Bayis Sheni Heichal vanished on ultra_low!');
+    assert.equal(roofMesh.visible && (roofMesh.layers.mask & 1) !== 0, true, 'Bayis Sheni Sanctuary roof vanished on ultra_low!');
+    assert.equal((cityMesh.layers.mask & 1), 0, 'Oversubscribed outer city shell must yield before the Beis HaMikdash!');
+
+    heichalGeo.dispose();
+    roofGeo.dispose();
+    cityGeo.dispose();
+    return 'Bayis Sheni Heichal + roof 100% preserved while giant outer city shell yields cleanly';
+  });
+
   await check('M1 + M2: ±1 cm oscillation around 18 m gives 0 switches & zero scratch-buffer reallocation across 200 frames', async () => {
     const { VisibilitySet, registerPatches } = visMod;
     const scene = new THREE.Scene();

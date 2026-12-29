@@ -682,6 +682,8 @@ interface Item {
   /** The paired porch lamp batches are outdoors even where their shared bounds cross the House. */
   porchLamp?: boolean;
   courtMasonry?: boolean;
+  /** Priority tier for Dynamic Triangle-Budget LOD Allocation so the Sanctuary/Temple never vanishes behind outer city meshes. */
+  readonly budgetRole: 'sacred' | 'city' | 'interior' | 'normal';
 }
 
 const ON = 1;
@@ -1462,12 +1464,13 @@ export class VisibilitySet {
     const farOverviewCull = !moving && classifyFarOverviewCull(anchor, box);
     const porchLamp = !moving && !earlier && anchor.name === 'oilLamp';
     const courtMasonry = levels[0]?.[0]?.userData.courtMasonry === true;
+    const budgetRole = moving ? 'normal' : classifyBudgetRole(anchor, earlier);
     const item: Item = {
       ornaments: batches, casts, levels: levels.map((list) => list.filter((o) => !alone(o))), casters: levels.flat().filter(alone), errors,
       box: canonical ? templeBoxToWorld(canonical, this.amahScale) : toCanonical && moving ? box.clone() : box,
       canonical, live: toCanonical && moving ? box : undefined,
       subterranean, devirOnly, sanctuaryInterior, farCullDist, farShadowCull, farOverviewCull,
-      inside, porchLamp, courtMasonry, rooms: moving || earlier ? ALL_ROOMS : porchLamp ? 1 : roomsOf(levels, measure, toCanonical),
+      inside, porchLamp, courtMasonry, budgetRole, rooms: moving || earlier ? ALL_ROOMS : porchLamp ? 1 : roomsOf(levels, measure, toCanonical),
       shadowWidth: shadowWidth || Infinity, moving, anchor,
       seen: NONE, needed: NONE, planned: NONE, drawn: NONE, drawnAt: new THREE.Vector3(), drawnParts: 0,
     };
@@ -2127,14 +2130,26 @@ export class VisibilitySet {
       if (t > 0) {
         const dist = it.box.distanceToPoint(this.eye);
         const r = Math.max(0.5, it.box.min.distanceTo(it.box.max) * 0.5);
-        const nm = it.anchor.name || '';
-        // Priority 1: Always protect the Sanctuary & House exterior silhouettes (Bucket 0 hero architecture).
-        // When outdoors at > 40 m, deep gilded interior filigree (`inGold`/`inCarved`) sheds before Sanctuary walls.
-        const isInteriorDetail = !this.enclosed && dist > 40 && /(?:inGold|inCarved|inCedar|inFloor)/i.test(nm);
-        const isSanctuaryHero = !isInteriorDetail && /^(?:the House|Heichal|Devir|Ulam|Mizbeach|Altar|Nikanor|Gizrah|Sanctuary|Kiyor|retaining-walls)/i.test(nm);
-        const weight = isSanctuaryHero ? 1e5 : isInteriorDetail ? 0.05 : it.inside ? 24 : (r > 18 ? 6 : r > 8 ? 2.5 : 1);
+        // Priority 1: Always protect the Sanctuary & Temple platform architecture across ALL eras
+        // (Bayis Shlishi, Bayis Sheni, Ezra, Bayis Rishon, Mishkan, Shiloh, Givon, Present Day).
+        // Distant outer city batches (`city`) clamp their AABB radius so a 600 m city shell never
+        // outscores the Beis HaMikdash itself; outdoor distant interior filigree sheds first.
+        const role = it.budgetRole;
+        const isInteriorDetail = role === 'interior' && !this.enclosed && dist > 40;
+        const isSanctuaryHero = role === 'sacred';
         this.itemOrder[visCount] = i;
-        this.itemScore[i] = isSanctuaryHero ? (1e6 + r * 100 - dist) : (r * r * weight) / Math.max(4, dist * dist);
+        if (isSanctuaryHero) {
+          this.itemScore[i] = 1e7 + Math.min(r, 120) * 100 - dist;
+        } else if (isInteriorDetail) {
+          this.itemScore[i] = (r * r * 0.05) / Math.max(4, dist * dist);
+        } else if (role === 'city') {
+          const cr = Math.min(r, 28);
+          this.itemScore[i] = (cr * cr) / Math.max(16, dist * dist);
+        } else {
+          const nr = Math.min(r, 60);
+          const weight = it.inside ? 24 : (r > 18 ? 6 : r > 8 ? 2.5 : 1);
+          this.itemScore[i] = 1000 + (nr * nr * weight) / Math.max(4, dist * dist);
+        }
         visCount++;
       }
     }
@@ -2161,11 +2176,12 @@ export class VisibilitySet {
         this.allocDemoted++;
       }
     }
-    // Pass 2: If still over cap (e.g. dense architecture on ultra_low/low/WebXR), shed lowest-importance fine items.
+    // Pass 2: If still over cap (e.g. dense surroundings on ultra_low/low/WebXR), shed outer city & fine items first,
+    // NEVER vanishing core Sanctuary / Temple platform architecture (`budgetRole === 'sacred'`).
     for (let k = visCount - 1; k >= 0 && total > budget; k--) {
       const idx = this.itemOrder[k]!;
       const it = items[idx]!;
-      if (it.seen === NONE) continue;
+      if (it.seen === NONE || it.budgetRole === 'sacred') continue;
       const curTris = this.itemTris[idx]!;
       if (curTris <= 0) continue;
       it.seen = NONE;
@@ -2626,6 +2642,32 @@ function classifySanctuaryInterior(object: THREE.Object3D): boolean {
     if (at.name === 'Sacred vessels') return inVesselSection;
   }
   return false;
+}
+
+function classifyBudgetRole(object: THREE.Object3D, earlier: boolean): 'sacred' | 'city' | 'interior' | 'normal' {
+  const name = object.name || '';
+  if (/(?:inGold|inCarved|inCedar|inFloor)/i.test(name)) return 'interior';
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+    const n = at.name || '';
+    if (
+      /^(?:jerusalem-city|herodian-outer-city|herodian-city-landmarks|modern-jerusalem|city-expansion-|city-estimated-)/i.test(n)
+      || at.userData?.cityLayer
+    ) {
+      return 'city';
+    }
+  }
+  if (/^(?:the House|Heichal|Devir|Ulam|Mizbeach|Altar|Nikanor|Gizrah|Sanctuary|Kiyor|retaining-walls|existing-herodian-)/i.test(name)) {
+    return 'sacred';
+  }
+  if (earlier) {
+    if (/(?:distant-era-figures|lamp flames|lamps|glow of the lamps|soot|flames|fire|smoke)/i.test(name)) return 'normal';
+    if (/^era-/i.test(name)) return 'sacred';
+    for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+      const n = at.name || '';
+      if (n.startsWith('sanctuary-roof of ') || n.endsWith(' solids') || n === 'present_day') return 'sacred';
+    }
+  }
+  return 'normal';
 }
 
 function classifySubterranean(object: THREE.Object3D): 'huldah' | 'moked' | undefined {
