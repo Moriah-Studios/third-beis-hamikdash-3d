@@ -460,7 +460,7 @@ await check('4. Exact 4 single anchored corner tzitzis (0.000 mm gap, 0 fringe) 
   return notes.join('; ');
 });
 
-await check('5. Smooth anatomical neck (M3) & 0 bind-pose hand-vs-garment crossings on lite & hd', () => {
+await check('5. Smooth anatomical neck (M3) & 0 bind-pose hand-vs-garment (incl. sleeve cuff) crossings on lite & hd', () => {
   let minClearMm = Infinity;
   let maxThroatZ = -Infinity;
   for (const tier of TIERS) {
@@ -473,17 +473,18 @@ await check('5. Smooth anatomical neck (M3) & 0 bind-pose hand-vs-garment crossi
     for (const p of throatPts) maxThroatZ = Math.max(maxThroatZ, p.z);
     assert.ok(maxThroatZ < 0.042, `${tier}: protruding throat nub at z=${(maxThroatZ * 1000).toFixed(1)} mm`);
 
-    // 0 bind-pose hand-vs-garment crossings
+    // 0 bind-pose hand-vs-garment crossings (INCLUDING sleeve/cuff triangles — zero blind spots!)
     const skinNames = boneNamesOf(mesh.skin);
     const handTris = trianglesOf(mesh.skin, (i) => /^hand/.test(skinNames[i]));
-    const garmentTris = ['cloth', 'mantle', 'trim'].flatMap((part) => {
+    const allGarmentTris = ['cloth', 'mantle', 'trim'].flatMap((part) => trianglesOf(mesh[part]));
+    const nAll = crossings(handTris, allGarmentTris);
+    assert.equal(nAll, 0, `${tier}: ${nAll} bind-pose hand-vs-garment/cuff crossings`);
+    const torsoGarmentTris = ['cloth', 'mantle', 'trim'].flatMap((part) => {
       const names = boneNamesOf(mesh[part]);
       return trianglesOf(mesh[part]).filter(({ ids }) => ids.every((i) => /^(?!hand|forearm|upperArm|shoulder)/.test(names[i])));
     });
-    const n = crossings(handTris, garmentTris);
-    assert.equal(n, 0, `${tier}: ${n} bind-pose hand-vs-garment crossings`);
     const handPts = pointsOf(mesh.skin).filter((_, i) => /^hand/.test(skinNames[i]));
-    const torsoPts = garmentTris.flatMap((t) => t.corners).filter((p) => p.y > 0.62 && p.y < 0.92);
+    const torsoPts = torsoGarmentTris.flatMap((t) => t.corners).filter((p) => p.y > 0.62 && p.y < 0.92);
     for (const hp of handPts) for (const tp of torsoPts) {
       if (Math.abs(hp.y - tp.y) < 0.05 && Math.abs(hp.z - tp.z) < 0.08) {
         minClearMm = Math.min(minClearMm, hp.distanceTo(tp) * 1000);
@@ -491,17 +492,19 @@ await check('5. Smooth anatomical neck (M3) & 0 bind-pose hand-vs-garment crossi
     }
   }
   assert.ok(minClearMm > 20, `bind-pose hand clearance ${minClearMm.toFixed(1)} mm <= 20 mm`);
-  return `0 hand crossings (min clearance ${minClearMm.toFixed(1)} mm), smooth throat max z=${(maxThroatZ * 1000).toFixed(1)} mm`;
+  return `0 hand-vs-garment/cuff crossings (torso clearance ${minClearMm.toFixed(1)} mm), smooth throat max z=${(maxThroatZ * 1000).toFixed(1)} mm`;
 });
 
-await check('6. 0 exact triangle crossings (sleeves vs tallis, tunic vs tallis, belt vs tunic, tail vs collar) across ALL poses (H1, M4, M5, M6)', () => {
+await check('6. 0 exact triangle crossings (sleeves/tunic vs tallis, belt vs tunic/tallis/sleeve, hand vs sleeve, tail vs collar) across ALL poses incl. 0.9 bend', () => {
   const POSES = [
     ['bind', { bind: true }],
     ['idle', { mode: 'idle' }],
     ['walk', { speed: 0.7, moments: 3 }],
     ['fast_walk', { speed: 1.3, moments: 3 }],
     ['prayer_bow', { mode: 'prayer_bow' }],
-    ['deep_bend', { bend: 0.6 }],
+    ['deep_bend_09', { bend: 0.9, mode: 'idle' }],
+    ['deep_bend_09_hold', { bend: 0.9, mode: 'avodah_hold' }],
+    ['deep_bend_09_lean', { lean: 0.2, bend: 0.9, mode: 'idle' }],
     ['harp_play', { mode: 'idle', right: [-0.04, 1.02, 0.4, 'in'], left: [0.16, 1.1, 0.36, 'in'] }],
     ['lyre_play', { mode: 'idle', right: [-0.035, 1.04, 0.35, 'in'], left: [0.2, 0.97, 0.27, 'in'] }],
     ['carrying', { mode: 'avodah_hold' }],
@@ -512,9 +515,9 @@ await check('6. 0 exact triangle crossings (sleeves vs tallis, tunic vs tallis, 
     const root = freshOf(tier);
     const gait = createHumanGait(root, { phase: 3 });
     const mesh = Object.fromEntries(skinsOf(root).map((m) => [partOf(m), m]));
+    const skinBones = boneNamesOf(mesh.skin);
     const clothBones = boneNamesOf(mesh.cloth);
     const mantleBones = boneNamesOf(mesh.mantle);
-    const trimBones = boneNamesOf(mesh.trim);
 
     // Pre-identify belt vs tzitzis indices in rest pose & turban tail vs tallis indices in rest pose
     root.updateMatrixWorld(true);
@@ -536,6 +539,7 @@ await check('6. 0 exact triangle crossings (sleeves vs tallis, tunic vs tallis, 
       const nonArmClothTris = trianglesOf(mesh.cloth).filter(({ ids }) => ids.every((i) => !/^(?:hand|forearm|upperArm|shoulder)/.test(clothBones[i])));
       const tallisTris = trianglesOf(mesh.mantle).filter(({ ids }) => ids.every((i) => tallisVert[i]));
       const beltTris = trianglesOf(mesh.trim).filter(({ ids }) => ids.every((i) => beltVert[i]));
+      const handTris = trianglesOf(mesh.skin, (i) => /^hand/.test(skinBones[i]));
       const tailTris = trianglesOf(mesh.mantle).filter(({ ids }) => ids.every((i) => tailVertSet.has(i)));
       const collarTris = [
         ...trianglesOf(mesh.cloth, (_, p) => p.y > 1.38),
@@ -550,9 +554,16 @@ await check('6. 0 exact triangle crossings (sleeves vs tallis, tunic vs tallis, 
       assert.equal(clothCross, 0, `${tier}/${label}: tunic/sleeve intersects tallis (${clothCross} triangle pairs)`);
       const { areaCm2, deepMm } = comesThrough(tallisTris, nonArmClothTris);
       assert.equal(areaCm2, 0, `${tier}/${label}: tunic pokes through mantle (${areaCm2.toFixed(2)} cm², ${deepMm.toFixed(1)} mm)`);
-      // M4: 0 belt-vs-tunic crossings
-      const beltCross = crossings(beltTris, nonArmClothTris);
-      assert.equal(beltCross, 0, `${tier}/${label}: belt intersects tunic (${beltCross} triangle pairs)`);
+      // Belt vs tunic, tallis, and sleeves (including full 0.9 bend & lyre/harp/carrying!)
+      const beltTunicCross = crossings(beltTris, nonArmClothTris);
+      assert.equal(beltTunicCross, 0, `${tier}/${label}: belt intersects tunic (${beltTunicCross} triangle pairs)`);
+      const beltTallisCross = crossings(beltTris, tallisTris);
+      assert.equal(beltTallisCross, 0, `${tier}/${label}: belt intersects tallis (${beltTallisCross} triangle pairs)`);
+      const beltSleeveCross = crossings(beltTris, sleeveTris);
+      assert.equal(beltSleeveCross, 0, `${tier}/${label}: belt intersects sleeve (${beltSleeveCross} triangle pairs)`);
+      // Hand vs sleeve/cuff in bind & animated poses
+      const handSleeveCross = crossings(handTris, sleeveTris);
+      assert.equal(handSleeveCross, 0, `${tier}/${label}: hand intersects sleeve/cuff (${handSleeveCross} triangle pairs)`);
       // M5: 0 turban-tail-vs-collar crossings
       const tailCross = crossings(tailTris, collarTris);
       assert.equal(tailCross, 0, `${tier}/${label}: turban tail intersects collar (${tailCross} triangle pairs)`);
@@ -580,7 +591,7 @@ await check('6. 0 exact triangle crossings (sleeves vs tallis, tunic vs tallis, 
       }
     }
   }
-  return `${checks} pose snapshots across lite & hd: 0 sleeve-vs-tallis, 0 tunic-vs-tallis, 0 belt-vs-tunic, 0 tail-vs-collar crossings`;
+  return `${checks} pose snapshots across lite & hd (incl. 0.9 bend): 0 sleeve/tunic-tallis, 0 belt-tunic/tallis/sleeve, 0 hand-cuff, 0 tail-collar crossings`;
 });
 
 await check('7. 0 WebGPU TSL fallback & clean High -> Ultra -> Low -> High -> dispose lifecycle (M6)', async () => {

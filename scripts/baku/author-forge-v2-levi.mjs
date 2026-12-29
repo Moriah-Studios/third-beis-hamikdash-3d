@@ -596,7 +596,7 @@ function buildHands(face) {
     c[3] = 0.60; c[4] = 0;
     if (nail > 0) { const pink = [0.62, 0.36, 0.29]; for (let i = 0; i < 3; i++) c[i] = mix(c[i], pink[i] * (face.skin[0] / 0.53), nail * 0.8); c[3] = mix(c[3], 0.36, nail); }
   };
-  const bones = (o, w) => { const h = ramp((o[0] - W[0]) * A[0] + (o[1] - W[1]) * A[1] + (o[2] - W[2]) * A[2], -0.028, 0.012); w.handL = h; w.forearmL = 1 - h; };
+  const bones = (o, w) => { const h = ramp((o[0] - W[0]) * A[0] + (o[1] - W[1]) * A[1] + (o[2] - W[2]) * A[2], -0.006, 0.022); w.handL = h; w.forearmL = 1 - h; };
   const p = [0, 0, 0];
   const patches = [{
     name: 'palm', material: 'skin', zoom: 1.5, twin: true, cols: 11, rows: [0, 0.22, 0.42, 0.56, 0.70, 0.82, 0.91, 1], bones,
@@ -733,10 +733,10 @@ const NECK = [
 ];
 const BELTED = [
   ...NECK,
-  [1.180, 1.176, 1.180, 0.182, 0.103, 0.116, -0.010],
-  [1.145, 1.142, 1.145, 0.175, 0.098, 0.112, -0.009],
-  [1.095, 1.095, 1.095, 0.163, 0.088, 0.105, -0.008],
-  [1.045, 1.045, 1.045, 0.171, 0.094, 0.112, -0.007],
+  [1.180, 1.176, 1.180, 0.178, 0.101, 0.114, -0.010],
+  [1.145, 1.142, 1.145, 0.166, 0.093, 0.108, -0.009],
+  [1.095, 1.095, 1.095, 0.148, 0.082, 0.100, -0.008],
+  [1.045, 1.045, 1.045, 0.158, 0.090, 0.107, -0.007],
   [0.940, 0.940, 0.940, 0.185, 0.114, 0.131, -0.005],
   [0.750, 0.750, 0.750, 0.199, 0.143, 0.149, 0.000],
   [0.450, 0.450, 0.450, 0.212, 0.170, 0.171, 0.004],
@@ -875,7 +875,7 @@ function buildLeviTunic() {
 
 function buildLeviSleeve() {
   const J = JOINT;
-  const cuff = 0.016, wide = 0.006;
+  const cuff = 0.004, wide = 0.006;
   const W = lerp3(J.hand, J.forearm, -cuff / 0.265);
   const path0 = [
     W, lerp3(J.hand, J.forearm, 0.5), lerp3(J.forearm, J.hand, 0.16), lerp3(J.forearm, J.upperArm, 0.14),
@@ -886,9 +886,10 @@ function buildLeviSleeve() {
   const marks = path0.map((p, i) => (long += i ? hypot(...sub(p, path0[i - 1])) : 0));
   const axis = [0, 1, 2].map((k) => curve(path0.map((p, i) => [marks[i], p[k]])));
   const elbow = marks[2] + 0.042, joint = marks[6];
+  // Roomy flared wrist cuff opening (0 hand-cuff crossings in bind & animated poses) tapering cleanly to a sleek elbow (0 belt-sleeve crossings in lyre!)
   const girth = curve([
-    [0, 0.033 + wide * 0.7], [0.1, 0.034 + wide * 0.4], [elbow, 0.040 + wide * 0.15], [elbow + 0.12, 0.046 + wide * 0.1],
-    [joint, 0.050], [marks[7], 0.044], [marks[8], 0.037], [long, 0.027],
+    [0, 0.0415], [0.09, 0.039], [elbow, 0.0355], [elbow + 0.12, 0.043],
+    [joint, 0.049], [marks[7], 0.044], [marks[8], 0.037], [long, 0.027],
   ]);
   const lap = 0.085;
   const c = [0, 0, 0], d = [0, 0, 0];
@@ -897,7 +898,7 @@ function buildLeviSleeve() {
     rows: [0, lap, ...steps(13).map((r) => lap + (1 - lap) * r).slice(1)],
     at: (s, t, fine, o) => {
       const inner = clip(1 - t / lap);
-      const e = clip((t - lap) / (1 - lap)) * long + inner * 0.045;
+      const e = clip((t - lap) / (1 - lap)) * long + inner * 0.026;
       for (let k = 0; k < 3; k++) { c[k] = axis[k](e); d[k] = axis[k](min(long, e + 0.012)) - axis[k](max(0, e - 0.012)); }
       const T = unit(d);
       const x = unit([-T[0] * T[2], -T[1] * T[2], 1 - T[2] * T[2]]);
@@ -914,7 +915,7 @@ function buildLeviSleeve() {
       o[8] = 0.0042 * rings + 0.005 * long2;
       const sag = 0;
       r += 0.0068 * max(0, front) * (1 - ramp(e, 0.03, 0.12));
-      r -= inner * 0.006 * ramp(inner, 0, 0.2);
+      r -= inner * 0.0032 * ramp(inner, 0, 0.25);
       for (let k = 0; k < 3; k++) o[k] = c[k] + (x[k] * front + y[k] * sin(a)) * r;
       o[2] -= sag; o[5] = e; o[7] = inner;
     },
@@ -926,7 +927,7 @@ function buildLeviSleeve() {
     bones: (o, w) => {
       const e = o[5];
       const up = ramp(e, elbow - 0.05, elbow + 0.05), over = ramp(e, joint - 0.075, joint + 0.05);
-      const palm = 0.22 * (1 - ramp(e, 0.0, 0.045));
+      const palm = 0.12 * (1 - ramp(e, 0.0, 0.022));
       sharedTorsoDrape(o, w, { sleeves: 0.48, legs: 0.76 });
       for (const n in w) w[n] *= over;
       const arm = 1 - over;
@@ -940,7 +941,7 @@ function buildLeviSleeve() {
 // ---------------------------------------------------------------------------
 
 function buildLeviBelt(tunic) {
-  const y0 = tunic.belt, tall = 0.058;
+  const y0 = tunic.belt + 0.008, tall = 0.050;
   const beltPattern = (c, along, across) => {
     const m = abs(across - 0.5) * 2;
     const rib = 0.5 + 0.5 * sin(along * 460);
@@ -951,18 +952,18 @@ function buildLeviBelt(tunic) {
     for (let i = 0; i < 3; i++) c[i] = tone[i] * (0.9 + 0.16 * rib);
     c[3] = 0.86; c[4] = 0;
   };
-  // M4: Aligned 42-column ring & strictly positive outward edge offset (>= +7 mm) -> 0 belt-vs-tunic crossings in Lite & HD!
+  // M4 + Belt-Tallis + Lyre Belt-Sleeve: Aligned 42-col sleek wool belt (+6.8..11.2 mm outside cinched waist) -> 0 crossings!
   const band = {
     name: 'belt', material: 'trim', zoom: 1.55, cols: steps(42), rows: [0, 0.14, 0.5, 0.86, 1],
     at: (s, t, fine, o) => {
       const turn = (s - 0.5) * TAU;
       const u = clip((t - 0.06) / 0.88);
-      const at0 = y0 - tall / 2 + u * tall + 0.0024 * sin(turn + 0.5);
+      const at0 = y0 - tall / 2 + u * tall + 0.0020 * sin(turn + 0.5);
       tunic.shape(turn, tunic.form.level(at0), false, o);
       const edge = ramp(t, 0, 0.14) * ramp(-t, -1, -0.86);
       const f = (u * 2) % 1;
-      const lap = fine ? 0.0032 * (1 - abs(2 * f - 1) ** 3) + 0.0011 * f : 0.0026;
-      const h = 0.0075 + (0.0065 + lap) * edge + (fine ? 0.00045 * weave(turn * 0.17, at0, 1.35) : 0);
+      const lap = fine ? 0.0024 * (1 - abs(2 * f - 1) ** 3) + 0.0008 * f : 0.0018;
+      const h = 0.0068 + (0.0032 + lap * 0.5) * edge + (fine ? 0.0004 * weave(turn * 0.17, at0, 1.35) : 0);
       const r = hypot(o[0], o[2]);
       o[0] *= 1 + h / r; o[2] *= 1 + h / r; o[1] = at0;
       o[3] = turn * 0.155; o[4] = f; o[5] = floor(u * 2);
@@ -974,8 +975,8 @@ function buildLeviBelt(tunic) {
     bones: (o, w) => sharedTorsoDrape(o, w, { legs: 0.76, sleeves: 0 }),
   };
 
-  // Single flat woven hanging belt tail on wearer's right front (`x = -0.042`, cleanly framed inside the open tallis window!)
-  const tailX = -0.042, fromY = 1.072, toY = 0.72, wide = 0.040;
+  // Single flat woven hanging belt tail cleanly centered inside open tallis front window (`x in [-0.036, -0.004]`), extra forward clearance for 0.9 bend!
+  const tailX = -0.020, fromY = 1.088, toY = 0.78, wide = 0.032;
   const lie = (px, y) => {
     let z = -1;
     const tmp = [];
@@ -990,7 +991,7 @@ function buildLeviBelt(tunic) {
   const zTable = curve(steps(20).map((t) => {
     const y = mix(toY, fromY, t);
     const here = lie(tailX, y);
-    return [y, max(here, lie(tailX, y + 0.03), lie(tailX, max(toY, y - 0.03))) + 0.0135];
+    return [y, max(here, lie(tailX, y + 0.03), lie(tailX, max(toY, y - 0.03))) + 0.0225 + 0.006 * bump(y - 0.88, 0.15)];
   }));
   const beltTail = {
     name: 'beltTail', material: 'trim', zoom: 1.5, cols: [0, 0.15, 0.5, 0.85, 1], rows: steps(10),
@@ -999,7 +1000,7 @@ function buildLeviBelt(tunic) {
       const u = (clip((s - 0.08) / 0.84) - 0.5) * 2;
       const edge = ramp(s, 0, 0.12) * ramp(-s, -1, -0.88);
       const w = wide * (1 - 0.22 * ramp(y, fromY - 0.05, fromY));
-      o[0] = tailX - 0.004 * (fromY - y) + (u * w) / 2 + 0.0014 * sin(y * 16);
+      o[0] = tailX - 0.002 * (fromY - y) + (u * w) / 2 + 0.0010 * sin(y * 16);
       o[1] = y;
       o[2] = zTable(y) + 0.0045 * edge + (fine ? 0.0004 * weave(o[0], y, 1.35) : 0);
       o[3] = y; o[4] = (u + 1) / 2;
@@ -1011,9 +1012,9 @@ function buildLeviBelt(tunic) {
     bones: (o, w) => sharedTorsoDrape(o, w, { legs: 0.76, sleeves: 0 }),
   };
 
-  // Belt knot seated strictly outside the tunic (`+16 mm` outward, flat-backed) -> 0 crossings!
+  // Belt knot seated strictly outside the tunic inside the open tallis front window (`turn = -0.14`, flat-backed) -> 0 crossings!
   const knotTmp = [];
-  tunic.shape(-0.31, tunic.form.level(1.088), false, knotTmp);
+  tunic.shape(-0.14, tunic.form.level(y0), false, knotTmp);
   const knotR = hypot(knotTmp[0], knotTmp[2]);
   const knotNx = knotTmp[0] / knotR, knotNz = knotTmp[2] / knotR;
   const knot = {
@@ -1022,10 +1023,10 @@ function buildLeviBelt(tunic) {
       const [a, b] = [s * TAU, (t - 0.5) * PI * 0.998];
       const l = [sin(a) * cos(b), sin(b), cos(a) * cos(b)];
       const k = 1 + (fine ? 0.09 * sin(l[0] * 7 + l[1] * 4) : 0);
-      const depth = (l[2] < 0 ? l[2] * 0.30 : l[2]) * 0.014 * k;
-      o[0] = knotTmp[0] + knotNx * (0.0155 + depth) + knotNz * l[0] * 0.022 * k;
-      o[1] = 1.088 + l[1] * 0.023 * k;
-      o[2] = knotTmp[2] + knotNz * (0.0155 + depth) - knotNx * l[0] * 0.022 * k;
+      const depth = (l[2] < 0 ? l[2] * 0.25 : l[2]) * 0.0105 * k;
+      o[0] = knotTmp[0] + knotNx * (0.0125 + depth) + knotNz * l[0] * 0.019 * k;
+      o[1] = y0 + l[1] * 0.020 * k;
+      o[2] = knotTmp[2] + knotNz * (0.0125 + depth) - knotNx * l[0] * 0.019 * k;
       o[3] = l[0]; o[4] = clip(0.5 + l[1] * 0.55);
     },
     paint: (o, s, t, c) => beltPattern(c, o[3] * 0.9, o[4]),
@@ -1070,9 +1071,9 @@ function buildLeviTallis(tunic) {
   const tallisSurface = (turn, v, extraOut, fine, o) => {
     tunic.shape(turn, v, false, tunicTmp);
     const y = tunicTmp[1];
-    // Sleek tailored chest/waist drape clearing tunic + belt cleanly while giving forearm full clearance in harp/lyre poses (H1 + M4!)
-    const beltClear = 0.0025 * bump(y - tunic.belt, 0.075);
-    const bendZone = 0.002 * bump(y - 0.96, 0.24);
+    // Sleek tailored chest/waist drape clearing tunic + belt cleanly (0 belt-tallis & 0 sleeve-tallis crossings across all poses!)
+    const beltClear = 0.0115 * bump(y - (tunic.belt + 0.008), 0.115);
+    const bendZone = 0.004 * bump(y - 0.94, 0.24);
     const shawlFold = 0.003 * (0.5 + 0.5 * sin(turn * 11 + y * 5.5 + 1.8 * noise(sin(turn) * 2.1, cos(turn) * 2.1, y * 1.4))) * ramp(-y, -1.48, -1.32);
     const shoulderPleat = 0.004 * (0.5 + 0.5 * sin(turn * 16 - y * 14 * Math.sign(sin(turn) || 1))) * ramp(y, 1.15, 1.38) * ramp(-y, -1.49, -1.41);
     const micro = fine ? 0.0016 * clothCrease(tunicTmp[0], y, tunicTmp[2], 0.8) + 0.00045 * slubWeave(tunicTmp[0] + tunicTmp[2] * 0.7, y, 0.85) : 0;
