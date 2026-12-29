@@ -473,9 +473,9 @@ await check('5. Smooth anatomical neck (M3) & 0 bind-pose hand-vs-garment (incl.
     for (const p of throatPts) maxThroatZ = Math.max(maxThroatZ, p.z);
     assert.ok(maxThroatZ < 0.042, `${tier}: protruding throat nub at z=${(maxThroatZ * 1000).toFixed(1)} mm`);
 
-    // 0 bind-pose hand-vs-garment crossings (INCLUDING sleeve/cuff triangles — zero blind spots!)
+    // 0 bind-pose hand/wrist-vs-garment crossings (complete hand+wrist components, INCLUDING sleeve/cuff triangles!)
     const skinNames = boneNamesOf(mesh.skin);
-    const handTris = trianglesOf(mesh.skin, (i) => /^hand/.test(skinNames[i]));
+    const handTris = trianglesOf(mesh.skin, (i) => /^(?:hand|forearm)/.test(skinNames[i]));
     const allGarmentTris = ['cloth', 'mantle', 'trim'].flatMap((part) => trianglesOf(mesh[part]));
     const nAll = crossings(handTris, allGarmentTris);
     assert.equal(nAll, 0, `${tier}: ${nAll} bind-pose hand-vs-garment/cuff crossings`);
@@ -539,7 +539,7 @@ await check('6. 0 exact triangle crossings (sleeves/tunic vs tallis, belt vs tun
       const nonArmClothTris = trianglesOf(mesh.cloth).filter(({ ids }) => ids.every((i) => !/^(?:hand|forearm|upperArm|shoulder)/.test(clothBones[i])));
       const tallisTris = trianglesOf(mesh.mantle).filter(({ ids }) => ids.every((i) => tallisVert[i]));
       const beltTris = trianglesOf(mesh.trim).filter(({ ids }) => ids.every((i) => beltVert[i]));
-      const handTris = trianglesOf(mesh.skin, (i) => /^hand/.test(skinBones[i]));
+      const handTris = trianglesOf(mesh.skin, (i) => /^(?:hand|forearm)/.test(skinBones[i]));
       const tailTris = trianglesOf(mesh.mantle).filter(({ ids }) => ids.every((i) => tailVertSet.has(i)));
       const collarTris = [
         ...trianglesOf(mesh.cloth, (_, p) => p.y > 1.38),
