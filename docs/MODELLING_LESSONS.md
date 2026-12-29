@@ -196,7 +196,31 @@ This document records hard-won engineering, 3D geometry, halachic-accuracy, perf
 
 ---
 
-## 8. Required Verification Before Every Commit / Push
+## 8. Mikdash Organic Forge v2 Standard (Reference-Guided Sculpt → Retopo → Bake → Screen-Pixel LOD)
+
+All rigged hero human figures, sculpted sacred headwear, and close-up organic assets authored in Blender 5.3 (`scripts/baku/author-forge-v2-*.mjs`) follow this 5-stage clean-room GPL-3.0-or-later production pipeline:
+
+1. **Halachically Vetted Multi-View Reference Sheets BEFORE 3D Modeling:**
+   - Generate and halachically vet three clean-room studio reference sheets prior to writing a single line of 3D mesh code:
+     - **45° Hero Studio Sheet:** verifies exact garment proportions, period-appropriate fabrics, muted natural palettes, *tzni'us* coverage, barefoot soles on *Har HaBayis* (*Berachos* 9:5), smooth finished woven hems with zero decorative edge fringe, and exact halachic details (e.g., 4 single knotted white-and-*techeiles* *tzitzis* at the 4 corners only per *Bamidbar* 15:38; 72 bells/72 pomegranates on the *Me'il* per *Zevachim* 88b).
+     - **5-View Full-Body Clay + Quad Wireframe Turnaround** (`0°`, `40°`, `90°`, `140°`, `180°`): locks silhouette, A-pose arm clearance, hem heights, and quad loop density from all angles.
+     - **5-View Dedicated Head Bust Clay + Quad Wireframe Turnaround:** locks facial planes (brow ridge, deep-set eyelids, aquiline nose bridge/nostrils, cheekbones, lips, ears), sculpted layered beard, and headwrap/turban folds + rear trailing tail.
+2. **High-Poly Organic Sculpt Master First + Visual Clay Critic Loop:**
+   - Author the dense high-poly organic sculpt master first (`~80k–200k` quads) capturing fine anatomical planes, eyelid creases, beard tufts, diagonal turban folds, gravity-draped cloth flutes, and knotted cords.
+   - Render automated 5-view grey clay full-body and head-bust turnarounds directly in Blender 5.3 and visually diff side-by-side against the vetted reference sheets, iterating on proportions, drapery, and facial anatomy before locking the bake.
+3. **Animation-Ready All-Quad Retopo Cage:**
+   - Construct clean, animation-ready all-quad retopology cages (`~4,000–5,200` quads → `~8,000–10,500` tris for `hd`) with uniform deforming edge loops around the neck, shoulders, elbows, wrists, waist, knees, ankles, mantle drape, and tunic hem.
+   - Enforce `FrontSide` opaque outward-facing normals (`< 6.5%` turned-in hem fold area), `y = 0` barefoot soles, `+Z` facing, and shared nested-garment skinning envelopes (`sharedTorsoDrape`) with strictly positive radial clearance (`>= 18–25 mm` outside inner tunic/belt folds) so layered garments never poke through each other in any pose.
+4. **Screen-Pixel UV Priority, High-to-Low CPU Cycles Bake & `@Southclaws` Screen-Pixel LOD Budgeting:**
+   - Pack UV charts by close-up screen-pixel contribution: allocate `>= 2.0×–3.0×` texel density to **face + eyes + beard + wrapped headcloth/turban + upper collar** over lower skirts/hems.
+   - Bake full-figure dressed Ambient Occlusion via Cycles on CPU (`scene.cycles.device = 'CPU'`) alongside high-to-low tangent-space Normal, Albedo, and packed ORM (`R=AO, G=Roughness, B=Metalness`) maps with zero cross-layer ray bleed; keep matte cloth/skin (`roughness > 0.5`, `metalness < 0.05`) and wet glossy eyes (`roughness < 0.2`), with `0` WebGPU TSL fallback.
+   - Enforce distance-tiered screen-pixel LOD budgets: **`hd` (`< 12 m`, `<= 11,500 tris`, `<= 1,050 kB`)**, **`lite` (`12–35 m`, `<= 5,500 tris`, `<= 240 kB`)**, and **un-skinned silhouettes / hemi-octahedral impostors (`> 35 m`)**, keeping `lite < hd` in both triangles and bytes via indexed Meshopt compilation (`scripts/compile-hero-assets.mjs`).
+5. **20-Bone Skinning, Multi-Pose Stress Audit & Cross-Model Sign-Off:**
+   - Rig to the exact 20-bone `humanRigGait.ts` hierarchy with finite normalized `<= 4`-bone weights (`|sum - 1| < 0.004`), and run automated multi-pose stress audits covering **rest, walking, fast walking, prayer bowing, *semichah*, *avodah_hold*, harp/lyre playing, deep bending, and turning** — requiring **`0.0 cm²` tunic-through-mantle clipping**, **`0` bind-pose hand-vs-garment crossings**, zero disposal leaks, live headless Chromium close-up verification (`0` console/page/WebGL errors), and independent cross-model adversarial review before merging.
+
+---
+
+## 9. Required Verification Before Every Commit / Push
 
 1. `npm run typecheck` — zero TypeScript errors.
 2. `npm test` — passes all pure-Hebrew, source-parity, `sourceId`, shittos, story/scene count, and scene-batch checks.
