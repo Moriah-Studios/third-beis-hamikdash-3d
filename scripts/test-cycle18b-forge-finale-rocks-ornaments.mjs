@@ -1088,13 +1088,13 @@ try {
     };
 
     const sampleMipLevel = (mip, u, v, ch) => {
-      const fx = (((u % 1) + 1) % 1) * mip.w - 0.5;
-      const fy = (((v % 1) + 1) % 1) * mip.h - 0.5;
+      const fx = Math.max(0, Math.min(1, u)) * mip.w - 0.5;
+      const fy = Math.max(0, Math.min(1, v)) * mip.h - 0.5;
       const x0 = Math.floor(fx), y0 = Math.floor(fy);
       const tx = fx - x0, ty = fy - y0;
-      const wx = (x) => ((x % mip.w) + mip.w) % mip.w;
-      const wy = (y) => ((y % mip.h) + mip.h) % mip.h;
-      const g = (x, y) => mip.data[(wy(y) * mip.w + wx(x)) * 4 + ch] / 255;
+      const cx = (x) => Math.max(0, Math.min(mip.w - 1, x));
+      const cy = (y) => Math.max(0, Math.min(mip.h - 1, y));
+      const g = (x, y) => mip.data[(cy(y) * mip.w + cx(x)) * 4 + ch] / 255;
       return (g(x0, y0) * (1 - tx) + g(x0 + 1, y0) * tx) * (1 - ty)
         + (g(x0, y0 + 1) * (1 - tx) + g(x0 + 1, y0 + 1) * tx) * ty;
     };

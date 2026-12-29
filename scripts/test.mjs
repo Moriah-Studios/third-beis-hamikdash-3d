@@ -12863,6 +12863,10 @@ async function checkStage3PbrAndRadiosity(vite) {
   const sculptedTriCaps = [
     ['temple_rosette_sculpt', 1000, 1600],
     ['temple_pomegranate_sculpt', 500, 800],
+    ['judean_outcrop_crag_sculpt', 900, 1600],
+    ['judean_bedrock_ledge_sculpt', 700, 1300],
+    ['judean_karst_scarp_sculpt', 1100, 1900],
+    ['judean_talus_boulder_sculpt', 500, 900],
     ['judean_tussock_grass_sculpt', 500, 700],
     ['judean_olive_gnarled_sculpt', 1100, 1900],
     ['judean_maquis_scrub_sculpt', 800, 1200],
