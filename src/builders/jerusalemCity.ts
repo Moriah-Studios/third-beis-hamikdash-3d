@@ -5682,7 +5682,7 @@ export const IMPOSTOR_ARCHETYPE_METRICS: Readonly<Record<HemiImpostorArchetype, 
   judean_cypress: { radius: 6.13, centerY: 5.44, alphaTest: 0.36 },
   judean_date_palm: { radius: 5.40, centerY: 4.76, alphaTest: 0.36 },
   judean_karst_scarp: { radius: 2.50, centerY: 0.30, alphaTest: 0.52 },
-  judean_maquis_scrub: { radius: 0.70, centerY: 0.47, alphaTest: 0.46 },
+  judean_maquis_scrub: { radius: 0.70, centerY: 0.47, alphaTest: 0.39 },
   judean_outcrop_crag: { radius: 1.48, centerY: 0.12, alphaTest: 0.52 },
 };
 

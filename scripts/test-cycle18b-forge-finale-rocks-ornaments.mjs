@@ -626,7 +626,8 @@ try {
     terrain.setCoarse(false);
 
     // H3: Zero tussock grass protrusions through ALL >= 22 loaded High/Ultra Bayis Sheni street meshes (Lite & HD)
-    const city = cityMod.buildJerusalemCity(mats, { terrainHeightAt: terrain.heightAt, detail: 'high' });
+    const city = cityMod.buildJerusalemCity(mats, { terrainHeightAt: terrain.heightAt });
+    city.setQuality('high');
     city.setEra('bayis_sheni');
     if (city.ready) await city.ready;
     city.group.updateMatrixWorld(true);
@@ -863,6 +864,22 @@ try {
     const ownedBefore = bridge.upgradedCount;
 
     const swapper = ornamentMod.createSculptedAssetSwapper(terrain.group);
+    // M8: Mount Lite first ('high') to capture real Lite per-vertex AO separately from HD ('ultra')
+    await swapper.setQuality('high');
+    const liteRockVao = new Map();
+    const ROCK_LAYERS = new Set(['outcrops', 'karst-scarps', 'talus-scree', 'moriah-bedrock']);
+    terrain.group.traverse((o) => {
+      if (!o.isInstancedMesh || !ROCK_LAYERS.has(o.name) || !o.userData.sculptAsset) return;
+      assert.notEqual(o.geometry, o.userData.baseGeometry, `H4/M8: ${o.name} failed to mount Lite GLB on high quality`);
+      const vc = o.geometry.getAttribute('color');
+      let minV = Infinity, sumV = 0;
+      for (let i = 0; i < vc.count; i++) {
+        const yv = luma([vc.getX(i), vc.getY(i), vc.getZ(i)]);
+        if (yv < minV) minV = yv;
+        sumV += yv;
+      }
+      liteRockVao.set(o.name, { minVao: minV, meanVao: sumV / vc.count });
+    });
     await swapper.setQuality('ultra');
 
     const stubGpu = new TWG.WebGPURenderer({
@@ -894,7 +911,6 @@ try {
 
     const checked = [];
     const rockLumNotes = [];
-    const ROCK_LAYERS = new Set(['outcrops', 'karst-scarps', 'talus-scree', 'moriah-bedrock']);
     for (const lname of ['maquis-scrub', 'terrace-grass', 'outcrops', 'karst-scarps', 'talus-scree', 'moriah-bedrock']) {
       let mesh = null;
       terrain.group.traverse((o) => { if (o.isInstancedMesh && o.name === lname && o.userData.sculptAsset) mesh = o; });
@@ -929,18 +945,22 @@ try {
         assert.ok(!('TB_SOLID_LIMESTONE_STRATA' in (mesh.material.defines ?? {})), `H4: ${lname} must not overwrite baked maps with procedural strata`);
         compileMesh(mesh, mesh.material, lname);
 
-        // H4: Check STRICT per-texel minimum albedo * min vertexAO * min instanceColor (including Outcrop #1638!) >= 0.55 on BOTH Lite and HD!
+        // H4: Check STRICT per-texel minimum albedo * tier-specific min vertexAO * min instanceColor (including Outcrop #1638!) >= 0.55 on BOTH Lite and HD!
         const asset = mesh.userData.sculptAsset;
         let worstPerTexelY = Infinity;
         let meanRuntimeY = 0;
         const vCol = mesh.geometry.getAttribute('color');
-        let minVao = Infinity, sumVao = 0;
+        let minVaoHd = Infinity, sumVaoHd = 0;
         for (let i = 0; i < vCol.count; i++) {
           const yv = luma([vCol.getX(i), vCol.getY(i), vCol.getZ(i)]);
-          if (yv < minVao) minVao = yv;
-          sumVao += yv;
+          if (yv < minVaoHd) minVaoHd = yv;
+          sumVaoHd += yv;
         }
-        const meanVao = sumVao / vCol.count;
+        const vaoByTier = {
+          lite: liteRockVao.get(lname),
+          hd: { minVao: minVaoHd, meanVao: sumVaoHd / vCol.count },
+        };
+        assert.ok(vaoByTier.lite, `M8: Missing Lite vertex AO for ${lname}`);
         let minInst = 1, meanInst = 1;
         if (mesh.instanceColor) {
           const ic = mesh.userData.fullColors ?? mesh.instanceColor.array;
@@ -968,6 +988,7 @@ try {
             if (y < minTexY) minTexY = y;
             pxCnt++;
           }
+          const { minVao, meanVao } = vaoByTier[t];
           const minY = minTexY * minVao * minInst;
           if (minY < worstPerTexelY) worstPerTexelY = minY;
           if (t === 'hd') meanRuntimeY = (sumY / pxCnt) * meanVao * meanInst;
@@ -1007,11 +1028,33 @@ try {
     const loadGlbParts = async (glbPath) => {
       const doc = await io.read(path.join(ROOT, glbPath));
       const texCache = new Map();
+      const buildMipChain = (data, w, h) => {
+        const mips = [{ data, w, h }];
+        let cur = data, cw = w, ch = h;
+        while (cw > 1 || ch > 1) {
+          const nw = Math.max(1, cw >> 1), nh = Math.max(1, ch >> 1);
+          const next = new Uint8Array(nw * nh * 4);
+          for (let y = 0; y < nh; y++) {
+            const sy0 = Math.min(ch - 1, y * 2), sy1 = Math.min(ch - 1, y * 2 + 1);
+            for (let x = 0; x < nw; x++) {
+              const sx0 = Math.min(cw - 1, x * 2), sx1 = Math.min(cw - 1, x * 2 + 1);
+              const i00 = (sy0 * cw + sx0) * 4, i10 = (sy0 * cw + sx1) * 4;
+              const i01 = (sy1 * cw + sx0) * 4, i11 = (sy1 * cw + sx1) * 4;
+              const o = (y * nw + x) * 4;
+              for (let c = 0; c < 4; c++) next[o + c] = Math.round((cur[i00 + c] + cur[i10 + c] + cur[i01 + c] + cur[i11 + c]) * 0.25);
+            }
+          }
+          mips.push({ data: next, w: nw, h: nh });
+          cur = next; cw = nw; ch = nh;
+        }
+        return mips;
+      };
       const getTex = async (t) => {
         if (!t) return null;
         if (!texCache.has(t)) {
           const { data, info } = await sharp(Buffer.from(t.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-          texCache.set(t, { data: new Uint8Array(data), w: info.width, h: info.height });
+          const raw = new Uint8Array(data);
+          texCache.set(t, { data: raw, w: info.width, h: info.height, mips: buildMipChain(raw, info.width, info.height) });
         }
         return texCache.get(t);
       };
@@ -1044,6 +1087,25 @@ try {
       return parts;
     };
 
+    const sampleMipLevel = (mip, u, v, ch) => {
+      const fx = (((u % 1) + 1) % 1) * mip.w - 0.5;
+      const fy = (((v % 1) + 1) % 1) * mip.h - 0.5;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const tx = fx - x0, ty = fy - y0;
+      const wx = (x) => ((x % mip.w) + mip.w) % mip.w;
+      const wy = (y) => ((y % mip.h) + mip.h) % mip.h;
+      const g = (x, y) => mip.data[(wy(y) * mip.w + wx(x)) * 4 + ch] / 255;
+      return (g(x0, y0) * (1 - tx) + g(x0 + 1, y0) * tx) * (1 - ty)
+        + (g(x0, y0 + 1) * (1 - tx) + g(x0 + 1, y0 + 1) * tx) * ty;
+    };
+    const sampleTrilinear = (tex, u, v, lod, ch) => {
+      const l = Math.max(0, Math.min(tex.mips.length - 1, lod));
+      const l0 = Math.floor(l), l1 = Math.min(tex.mips.length - 1, l0 + 1);
+      const a0 = sampleMipLevel(tex.mips[l0], u, v, ch);
+      if (l0 === l1) return a0;
+      return a0 + (sampleMipLevel(tex.mips[l1], u, v, ch) - a0) * (l - l0);
+    };
+
     const rasterMesh = (parts, cy, viewR, dir, S) => {
       const [vx, vy, vz] = dir;
       let rx = vz, rz = -vx;
@@ -1052,6 +1114,8 @@ try {
       const ux = vy * rz, uy = vz * rx - vx * rz, uz = -vy * rx;
       const mask = new Uint8Array(S * S), scale = (S * 0.5) / viewR, half = S * 0.5;
       for (const { pArr, uvArr, idx, mrTex, baseTex, cutoff, ds } of parts) {
+        const maskTex = mrTex ?? baseTex;
+        const maskCh = mrTex ? 0 : 3;
         for (let t = 0; t + 2 < idx.length; t += 3) {
           const i0 = idx[t], i1 = idx[t + 1], i2 = idx[t + 2];
           const sx0 = half + (pArr[i0 * 3] * rx + pArr[i0 * 3 + 2] * rz) * scale;
@@ -1065,6 +1129,20 @@ try {
           const x0 = Math.max(0, Math.floor(Math.min(sx0, sx1, sx2))), x1 = Math.min(S - 1, Math.ceil(Math.max(sx0, sx1, sx2)));
           const y0 = Math.max(0, Math.floor(Math.min(sy0, sy1, sy2))), y1 = Math.min(S - 1, Math.ceil(Math.max(sy0, sy1, sy2)));
           const inv = 1 / area;
+          let triLod = 0;
+          if (maskTex) {
+            const u0 = uvArr[i0 * 2], v0 = uvArr[i0 * 2 + 1];
+            const u1 = uvArr[i1 * 2], v1 = uvArr[i1 * 2 + 1];
+            const u2 = uvArr[i2 * 2], v2 = uvArr[i2 * 2 + 1];
+            const dw0dx = (sy1 - sy2) * inv, dw1dx = (sy2 - sy0) * inv, dw2dx = -dw0dx - dw1dx;
+            const dw0dy = (sx2 - sx1) * inv, dw1dy = (sx0 - sx2) * inv, dw2dy = -dw0dy - dw1dy;
+            const dudx = (dw0dx * u0 + dw1dx * u1 + dw2dx * u2) * maskTex.w;
+            const dvdx = (dw0dx * v0 + dw1dx * v1 + dw2dx * v2) * maskTex.h;
+            const dudy = (dw0dy * u0 + dw1dy * u1 + dw2dy * u2) * maskTex.w;
+            const dvdy = (dw0dy * v0 + dw1dy * v1 + dw2dy * v2) * maskTex.h;
+            const rho = Math.max(Math.hypot(dudx, dvdx), Math.hypot(dudy, dvdy));
+            triLod = Math.log2(Math.max(1, rho));
+          }
           for (let py = y0; py <= y1; py++) {
             for (let px = x0; px <= x1; px++) {
               if (mask[py * S + px]) continue;
@@ -1073,11 +1151,10 @@ try {
               const w1 = ((sx2 - pcx) * (sy0 - pcy) - (sy2 - pcy) * (sx0 - pcx)) * inv;
               const w2 = 1 - w0 - w1;
               if (w0 < -1e-5 || w1 < -1e-5 || w2 < -1e-5) continue;
-              if (mrTex || baseTex) {
-                const u = ((w0 * uvArr[i0 * 2] + w1 * uvArr[i1 * 2] + w2 * uvArr[i2 * 2]) % 1 + 1) % 1;
-                const v = ((w0 * uvArr[i0 * 2 + 1] + w1 * uvArr[i1 * 2 + 1] + w2 * uvArr[i2 * 2 + 1]) % 1 + 1) % 1;
-                if (mrTex && mrTex.data[(Math.min(mrTex.h - 1, Math.floor(v * mrTex.h)) * mrTex.w + Math.min(mrTex.w - 1, Math.floor(u * mrTex.w))) * 4] / 255 < cutoff) continue;
-                if (!mrTex && baseTex && baseTex.data[(Math.min(baseTex.h - 1, Math.floor(v * baseTex.h)) * baseTex.w + Math.min(baseTex.w - 1, Math.floor(u * baseTex.w))) * 4 + 3] / 255 < cutoff) continue;
+              if (maskTex) {
+                const u = w0 * uvArr[i0 * 2] + w1 * uvArr[i1 * 2] + w2 * uvArr[i2 * 2];
+                const v = w0 * uvArr[i0 * 2 + 1] + w1 * uvArr[i1 * 2 + 1] + w2 * uvArr[i2 * 2 + 1];
+                if (sampleTrilinear(maskTex, u, v, triLod, maskCh) < cutoff) continue;
               }
               mask[py * S + px] = 1;
             }
@@ -1091,8 +1168,8 @@ try {
 
     const S = 64;
     const cellDirs = [], blendDirs = [];
-    for (let iy = 0; iy < 8; iy++) for (let ix = 0; ix < 8; ix++) cellDirs.push(hemiOctToDir(ix / 7, iy / 7));
-    for (let iy = 0; iy < 7; iy++) for (let ix = 0; ix < 7; ix++) blendDirs.push(hemiOctToDir((ix + 0.5) / 7, (iy + 0.5) / 7));
+    for (let iy = 0; iy < 8; iy++) for (let ix = 0; ix < 8; ix++) cellDirs.push({ label: `${ix},${iy}`, dir: hemiOctToDir(ix / 7, iy / 7) });
+    for (let iy = 0; iy < 7; iy++) for (let ix = 0; ix < 7; ix++) blendDirs.push({ label: `${ix + 0.5},${iy + 0.5}`, dir: hemiOctToDir((ix + 0.5) / 7, (iy + 0.5) / 7) });
 
     const notes = [];
     for (const id of REFRESHED_IMPOSTORS) {
@@ -1149,21 +1226,28 @@ try {
         const parts = await loadGlbParts(`public/models/${tier}/${id}_sculpt.glb`);
         if (spec.runtimeAlphaCutoff) for (const pt of parts) pt.cutoff = spec.runtimeAlphaCutoff;
         let maxCell = 0, maxBlend = 0, maxShiftCell = 0, maxShiftBlend = 0;
-        for (const d of cellDirs) {
-          const ref = rasterMesh(parts, metrics.centerY, viewR, d, S), imp = rasterImp(d);
+        const explicitBlends = {};
+        for (const { dir } of cellDirs) {
+          const ref = rasterMesh(parts, metrics.centerY, viewR, dir, S), imp = rasterImp(dir);
           assert.ok(imp.cnt > 8, `${id}/${tier}: unpopulated impostor cell`);
           maxCell = Math.max(maxCell, Math.abs(imp.cnt - ref.cnt) / Math.max(1, ref.cnt));
           maxShiftCell = Math.max(maxShiftCell, Math.hypot(imp.cx - ref.cx, imp.cy - ref.cy));
         }
-        for (const d of blendDirs) {
-          const ref = rasterMesh(parts, metrics.centerY, viewR, d, S), imp = rasterImp(d);
-          maxBlend = Math.max(maxBlend, Math.abs(imp.cnt - ref.cnt) / Math.max(1, ref.cnt));
+        for (const { label, dir } of blendDirs) {
+          const ref = rasterMesh(parts, metrics.centerY, viewR, dir, S), imp = rasterImp(dir);
+          const rel = Math.abs(imp.cnt - ref.cnt) / Math.max(1, ref.cnt);
+          maxBlend = Math.max(maxBlend, rel);
           maxShiftBlend = Math.max(maxShiftBlend, Math.hypot(imp.cx - ref.cx, imp.cy - ref.cy));
+          if (label === '5.5,1.5' || label === '1.5,5.5') explicitBlends[label] = rel;
         }
         const maxShift = Math.max(maxShiftCell, maxShiftBlend);
-        assert.ok(maxCell < 0.12, `H5: ${id}/${tier} worst 64-cell coverage Δ ${(maxCell * 100).toFixed(1)}% >= 12%`);
-        assert.ok(maxBlend < 0.12, `H5: ${id}/${tier} worst 49-blended coverage Δ ${(maxBlend * 100).toFixed(1)}% >= 12%`);
-        assert.ok(maxShift <= 2.0, `H5: ${id}/${tier} worst centroid shift (cell+blend) ${maxShift.toFixed(2)} px > 2.0 px`);
+        const cap = id === 'judean_maquis_scrub' ? 0.105 : 0.12;
+        const shCap = id === 'judean_maquis_scrub' ? 1.8 : 2.0;
+        assert.ok(maxCell < cap, `H5: ${id}/${tier} worst 64-cell coverage Δ ${(maxCell * 100).toFixed(1)}% >= ${(cap * 100).toFixed(1)}%`);
+        assert.ok(maxBlend < cap, `H5: ${id}/${tier} worst 49-blended coverage Δ ${(maxBlend * 100).toFixed(1)}% >= ${(cap * 100).toFixed(1)}%`);
+        assert.ok(explicitBlends['5.5,1.5'] < cap && explicitBlends['1.5,5.5'] < cap,
+          `H5/M8: ${id}/${tier} explicit blended cells (5.5,1.5)=${(explicitBlends['5.5,1.5'] * 100).toFixed(1)}%, (1.5,5.5)=${(explicitBlends['1.5,5.5'] * 100).toFixed(1)}% >= ${(cap * 100).toFixed(1)}%`);
+        assert.ok(maxShift <= shCap, `H5: ${id}/${tier} worst centroid shift (cell+blend) ${maxShift.toFixed(2)} px > ${shCap.toFixed(1)} px`);
         tierNotes.push(`${tier}:${(maxCell * 100).toFixed(1)}%/${(maxBlend * 100).toFixed(1)}%(sh=${maxShift.toFixed(2)}px)`);
       }
       notes.push(`${id}(${tierNotes.join(',')})`);
