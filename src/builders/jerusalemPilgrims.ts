@@ -193,6 +193,8 @@ class MiniLoft {
       { y: neck + 0.12, rx: 0.108, rz: 0.116, z: -0.006, edge: 0.078 },
       { y: neck + 0.04, rx: 0.128, rz: 0.118, z: -0.008, edge: 0.080 },
       { y: neck - 0.045, rx: 0.186, rz: 0.142, z: -0.008, edge: 0.150 },
+      // Its underside goes in to the dress, so that nobody looks up into it either.
+      { y: neck - 0.035, rx: 0.145, rz: 0.106, z: 0, edge: 0.130 },
     ];
     for (const { y, rx, rz, z, edge } of rows) {
       for (let j = 0; j <= cols; j++) {
@@ -291,6 +293,8 @@ function buildSculptedTorsoHead(
       { y: waist + 0.50, rx: 0.212, rz: 0.142, c: coat },
       { y: waist + 0.58, rx: 0.120, rz: 0.098, c: shadeRgb(coat, 0.95) },
     ], 10, { top: waist + 0.62, topColor: shadeRgb(coat, 0.9), dye: coatDye });
+    // A dark cloth closes the skirt at the waist: nobody who looks up under the hem sees through the gown to her neck and her head.
+    if (opts.walks) loft.loft([{ y: waist - 0.01, rx: 0.2, rz: 0.17, c: rgbOf(0x1b1b20) }], 10, { base: true });
   } else {
     // Ancient Judean tunic + woven sash + tapered tallit shoulder drape. In the First House he goes in his tunic, like the sculpt.
     loft.loft([
@@ -419,16 +423,16 @@ function buildSculptedLeg(legHex: number, footHex: number, dyeLeg = false): THRE
 
 /**
  * What is seen of the leg of one who walks in a robe: a closed shoe, and above it cloth of the robe as far as the inside of the hem. So no skin and no
- * other colour is seen, and nothing higher up can come through the robe. The hip and the sole are those of `buildSculptedLeg`.
+ * other colour is seen, and nothing higher up can come through the robe. The hip and the sole are those of `buildSculptedLeg`. It ends `upTo` below the hip.
  */
-function buildRobedLeg(footHex: number): THREE.BufferGeometry {
+function buildRobedLeg(footHex: number, upTo = -0.61): THREE.BufferGeometry {
   const cloth = rgbOf(0xffffff);
   const foot = rgbOf(footHex);
   return new MiniLoft()
     .loft([
       { y: -0.815, rx: 0.052, rz: 0.066, c: shadeRgb(cloth, 0.76) },
-      { y: -0.61, rx: 0.046, rz: 0.048, c: shadeRgb(cloth, 0.84) },
-    ], 8, { top: -0.6, base: true, dye: 1 })
+      { y: upTo, rx: 0.046, rz: 0.048, c: shadeRgb(cloth, 0.84) },
+    ], 8, { top: upTo + 0.01, base: true, dye: 1 })
     .loft([
       { y: -0.88, rx: 0.054, rz: 0.122, z: 0.042, c: shadeRgb(foot, 0.86) },
       { y: -0.84, rx: 0.056, rz: 0.118, z: 0.040, c: foot },
@@ -470,6 +474,12 @@ const UNDER_ROBE = 0.23;
 const STEP = { long: 0.39, back: 0.085, front: 0.18, clear: 0.02, even: 0.25, over: 0.33, high: 0.45, ofOld: 0.22, near: 1.5 };
 /** The part of a stride in which a foot stands, how high it is lifted in the rest, and the way on which it goes up or down to the next tread. */
 const STANDS = 0.6, LIFTED = 0.035, CLIMBS = 0.18;
+/**
+ * The simple walkers of the First House, in metres. Their robes are stiff, and the risers are up to 0.36 m high. So a robe is above a tread before its hem
+ * is over it: `deep` is how far the hem reaches before him and behind him, `over` how far it stays above the tread, and `slope` how steeply it rises.
+ * A foot stands for the part `stands` of a stride, no longer than it can stay in its place.
+ */
+const OF_OLD = { deep: 0.36, over: 0.022, slope: 0.5, stands: 0.54 } as const;
 
 /**
  * Where the feet of a walker come down on the treads (`runs`, in the order in which he meets them), and how high a foot is on its way. No shoe comes
@@ -527,6 +537,26 @@ function planSteps(runs: readonly { from: number; to: number; y: number }[], ste
         else { const start = edge + back; y += rise * THREE.MathUtils.smoothstep(at, start, Math.max(start + 0.02, Math.min(falls[b]! - 0.03, start + CLIMBS))); }
       }
       return y;
+    },
+    /** Height of the highest tread that begins less than `front` metres before a place and ends less than `back` metres behind it. Beyond them it goes down by `slope`. */
+    highest(at: number, back: number, front: number, slope = Infinity): number {
+      const far = slope < Infinity ? 1.5 : 0;
+      let k = on[before(at)]!;
+      while (k > 0 && runs[k]!.from > at - back - far) k--;
+      let y = -Infinity;
+      for (; k < runs.length && runs[k]!.from < at + front + far; k++) {
+        const off = Math.max(0, runs[k]!.from - at - front, at - back - runs[k]!.to);
+        if (!off || far) y = Math.max(y, runs[k]!.y - (off && off * slope));
+      }
+      return y;
+    },
+    /** The place next to `at` where a shoe that reaches so far behind it and before it does not lie across an edge. */
+    beside(at: number, back: number, front: number): number {
+      for (let k = Math.max(0, on[before(at)]! - 1); k + 1 < runs.length && runs[k]!.to < at + front; k++) {
+        const edge = runs[k]!.to;
+        if (edge > at - back) return edge - at < (front - back) / 2 ? edge + back : edge - front;
+      }
+      return at;
     },
     /** Whether he comes to a riser that nobody can step up or down: in the days of Ezra a part of the way is a cliff. */
     isSteep(at: number, high: number = STEP.high): boolean {
@@ -757,6 +787,38 @@ function walker(road: PilgrimTread[], lane: number, offset: number, reverse: boo
       const high = Math.max(top(foot, way + ahead, way), top(foot, way + near, way)) + lift + SHOE_HIGH * now;
       out.ahead = THREE.MathUtils.lerp(ahead, near, THREE.MathUtils.smoothstep(high, hem - 0.055 * now, hem - 0.005 * now));
       out.y = top(foot, way + out.ahead, way) + lift;
+    },
+    /**
+     * The same for a simple walker of the First House. A foot that stands does not move, and lies on its tread. It rises before it goes forward to a higher
+     * tread, and comes down only when it is over a lower one. `hem` counts for a foot in the air alone: above it the foot stays within the robe.
+     */
+    footOfOld(foot: 0 | 1, hem: number, out: { ahead: number; y: number }): void {
+      const { falls, highest, beside } = plan!;
+      const steps = this.steps * 2;
+      const k = foot + 2 * Math.round((steps - foot) / 2);
+      const past = steps - k;
+      const { stands } = OF_OLD;
+      const [from, to] = [k + (past < -stands ? -2 : 0), k + (past > stands ? 2 : 0)].map((i) => falls[THREE.MathUtils.clamp(i, 0, falls.length - 1)]!) as [number, number];
+      const q = past > stands ? (past - stands) / (2 - 2 * stands) : past < -stands ? (past + 2 - stands) / (2 - 2 * stands) : 0;
+      const now = size * Math.max(this.fade, 1e-3);
+      const shoe = [-SHOE_ENDS[0] * now, SHOE_ENDS[1] * now] as const;
+      const below = (at: number): number => highest(at, ...shoe);
+      const [low, high] = [below(from), below(to)];
+      const up = high > low;
+      const ahead = THREE.MathUtils.clamp(THREE.MathUtils.lerp(from, to, THREE.MathUtils.smoothstep(q, up ? 0.25 : 0, up ? 1 : 0.75)) - way, -UNDER_ROBE * now, UNDER_ROBE * now);
+      // Where he is small, at the ends of the road, his feet cannot stay in their places.
+      out.ahead = q ? ahead : beside(way + ahead, ...shoe) - way;
+      out.y = below(way + out.ahead);
+      if (!q) return;
+      const air = THREE.MathUtils.lerp(low, high, up ? THREE.MathUtils.smoothstep(q, 0, 0.38) : THREE.MathUtils.smoothstep(q, 0.62, 1)) + LIFTED * now * Math.sin(q * Math.PI);
+      const within = THREE.MathUtils.smoothstep(Math.max(out.y, air), hem - 0.03 * now, hem + 0.02 * now) * Math.sin(q * Math.PI);
+      out.ahead = THREE.MathUtils.lerp(ahead, THREE.MathUtils.clamp(ahead, IN_ROBE[1] * now, IN_ROBE[0] * now), within);
+      out.y = Math.max(below(way + out.ahead), air);
+    },
+    /** How much higher than `evenHeight` the stiff robe of a simple walker of the First House has to be, so that its hem, which is so high above his soles, goes into no tread. */
+    robeRise(hem: number): number {
+      const now = size * Math.max(this.fade, 1e-3);
+      return Math.max(0, plan!.highest(way, OF_OLD.deep * now, OF_OLD.deep * now, OF_OLD.slope) - (hem - OF_OLD.over) * now - this.evenHeight());
     },
     /** His own height, which goes evenly from the middle of one tread to the middle of the next one. The feet find the treads. */
     evenHeight(): number {
@@ -1297,18 +1359,26 @@ export function buildJerusalemPilgrims(
     }
   }
 
+  /** Lifts the robe of a simple walker of the First House over the stairs. What he carries goes with it. */
+  function liftRobe({ w, archetype }: InstancedWalkerSlot) {
+    const rise = w.robeRise(HEM[archetype === 'woman' ? 'gown' : 'robe']);
+    w.bodyFrame.elements[13]! += rise;
+    w.frame.elements[13]! += rise;
+  }
+
   /** The arms and the feet of a simple walker on the stairs. Each shoe lies on its tread, on the heel in front of him and on the toes behind him. */
   function stepOut({ w, archetype, leftArmIdx, rightArmIdx, leftLegIdx, rightLegIdx }: InstancedWalkerSlot, body: THREE.Matrix4) {
     const size = w.size * Math.max(w.fade, 1e-3);
+    const ofOld = era === 'bayis_rishon';
     for (const foot of [0, 1] as const) {
       const hem = w.frame.elements[13]! + HEM[archetype === 'woman' ? 'gown' : 'robe'] * size;
-      w.footAt(foot, hem, scratchFoot);
+      if (ofOld) w.footOfOld(foot, hem, scratchFoot); else w.footAt(foot, hem, scratchFoot);
       const leg = foot ? rightLegIdx : leftLegIdx;
       const side = foot ? -1 : 1;
       const turn = -Math.asin(THREE.MathUtils.clamp(scratchFoot.ahead / size / LEG.hip, -0.9, 0.9));
       const low = LEG.hip * Math.cos(turn) + Math.max(SHOE_ENDS[0] * Math.sin(turn), SHOE_ENDS[1] * Math.sin(turn));
       // Nothing is seen of a foot that is wholly in the robe.
-      if (scratchFoot.y > hem) walkerLegMesh?.setMatrixAt(leg, NOBODY);
+      if (!ofOld && scratchFoot.y > hem) walkerLegMesh?.setMatrixAt(leg, NOBODY);
       else if (walkerLegMesh) writeLimb(walkerLegMesh, leg, w.frame, side * LEG.side, (scratchFoot.y - w.frame.elements[13]!) / size + low, 0, turn);
       // An arm swings with the foot of the other side.
       if (walkerArmMesh) writeLimb(walkerArmMesh, foot ? leftArmIdx : rightArmIdx, body, -side * 0.22, 1.38, 0, -THREE.MathUtils.clamp(scratchFoot.ahead / size, -0.3, 0.3) * 1.1);
@@ -1358,6 +1428,7 @@ export function buildJerusalemPilgrims(
       }
       const base = s.w.bodyFrame;
       if (!s.w.plan) standOnGround(s);
+      else if (era === 'bayis_rishon') liftRobe(s);
       if (bodyMesh) bodyMesh.setMatrixAt(s.bodyIdx, base);
       if (s.w.plan) stepOut(s, base);
       // An arm swings with the foot of the other side.
@@ -1607,7 +1678,7 @@ export function buildJerusalemPilgrims(
         group.add(mesh);
       }
       const armGeo = buildSculptedArm(0xffffff, 0xc99672, true);
-      const legGeo = modern ? buildSculptedLeg(0xffffff, 0x3a281d, true) : buildRobedLeg(0x3a281d);
+      const legGeo = modern ? buildSculptedLeg(0xffffff, 0x3a281d, true) : buildRobedLeg(0x3a281d, rishon ? -0.42 : undefined);
       walkerGeos.push(armGeo, legGeo);
       const corners = legGeo.getAttribute('position');
       const low = Array.from({ length: corners.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(corners, k)).filter(({ y }) => y < 0.12 - LEG.hip);
