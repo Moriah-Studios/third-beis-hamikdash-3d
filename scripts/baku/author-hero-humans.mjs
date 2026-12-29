@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Mikdash Organic Forge, phases 2 and 4: seven rigged people, modelled from nothing but the code in this file.
+ * Mikdash Organic Forge, phases 2, 4 and 5: nine rigged people, modelled from nothing but the code in this file.
  *
  *   assets-src/models/hero_kohen_lavan_sculpt.glb    Kohen: Kesones to the ankles, Avnet of four kinds, Migba'as, barefoot (Shemos 28:40-42)
  *   assets-src/models/hero_kohen_gadol_sculpt.glb    Kohen Gadol: Me'il, Efod, Choshen, Mitznefes and Tzitz over the Kesones (Shemos 28:4-38)
@@ -9,6 +9,10 @@
  *   assets-src/models/hero_pilgrim_woman_sculpt.glb  Woman: loose gown to the ground without a belt, head cloth over hair and neck, dark cloth stockings
  *   assets-src/models/hero_shlishi_man_sculpt.glb    Man of our time on Yom Tov: dark suit, white shirt, kippah, tzitzis at his sides, barefoot
  *   assets-src/models/hero_shlishi_woman_sculpt.glb  Woman of our time: loose dress to the ground without a belt, tichel over all of her hair, dark cloth stockings
+ *   assets-src/models/hero_biblical_man_sculpt.glb   Man of the days of the Mishkan and the First House: linen under-tunic, dyed tunic with four corners and tzitzis
+ *                                                    (Bamidbar 15:38), woven sash, head cloth that falls behind, barefoot
+ *   assets-src/models/hero_biblical_woman_sculpt.glb Woman of the same days: loose gown to the ground without a belt, simlah over shoulders and back, veil over hair and
+ *                                                    neck, dark cloth stockings
  *
  * How a master is made:
  *   1. Every part (face, hand, sleeve, skirt, stone of the Choshen) is a surface: a function of two numbers between 0 and 1. The function
@@ -21,10 +25,10 @@
  *   6. Node packs the textures and writes the master as GPL-3.0-or-later.
  *
  * Usage:
- *   node scripts/baku/author-hero-humans.mjs [--only=kohen_lavan,kohen_gadol,levi,pilgrim_man,pilgrim_woman,shlishi_man,shlishi_woman] [--jobs=2] [--draft] [--keep=<dir>]
+ *   node scripts/baku/author-hero-humans.mjs [--only=kohen_lavan,kohen_gadol,levi,pilgrim_man,pilgrim_woman,shlishi_man,shlishi_woman,biblical_man,biblical_woman] [--jobs=2] [--draft] [--keep=<dir>]
  *
  * `--draft` uses small textures and leaves the masters of the repository alone. `--keep` copies the masters to a folder. Then compile:
- *   node scripts/compile-hero-assets.mjs --only=hero_kohen_lavan_sculpt,hero_kohen_gadol_sculpt,hero_levi_sculpt,hero_pilgrim_man_sculpt,hero_pilgrim_woman_sculpt,hero_shlishi_man_sculpt,hero_shlishi_woman_sculpt
+ *   node scripts/compile-hero-assets.mjs --only=hero_kohen_lavan_sculpt,hero_kohen_gadol_sculpt,hero_levi_sculpt,hero_pilgrim_man_sculpt,hero_pilgrim_woman_sculpt,hero_shlishi_man_sculpt,hero_shlishi_woman_sculpt,hero_biblical_man_sculpt,hero_biblical_woman_sculpt
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -172,6 +176,8 @@ const steps = (n) => Array.from({ length: n + 1 }, (_, i) => i / n);
 // ---------------------------------------------------------------------------
 
 const EYE = [0, 1.632, 0.008];
+/** Cloth that no light reaches. */
+const DARK = hex(0x1b1b20);
 const JOINT = {
   root: [0, 0, 0], pelvis: [0, 0.935, 0], spine: [0, 1.04, -0.006], chest: [0, 1.2, -0.012], neck: [0, 1.478, -0.02], head: [0, 1.552, -0.012],
   shoulder: [0.045, 1.405, -0.012], upperArm: [0.178, 1.375, -0.006], forearm: [0.2295, 1.086, -0.018], hand: [0.2475, 0.826, 0.031],
@@ -243,7 +249,8 @@ function head(spec) {
   };
   const both = B ? (p) => smin(flesh(p), whiskers(p), 0.0055) : flesh;
   const axis = (y) => mix(-0.004, -0.032, ramp(-y, 0.05, 0.2));
-  const place = curve([[0, F.low], [0.05, F.low + 0.02], [B ? 0.3 : 0.12, -0.112], [0.86, 0.036], [1, F.top]]);
+  // A neck that ends inside a high collar has no room for a step of 2 cm.
+  const place = curve([[0, F.low], F.low > -0.15 ? [0.06, (F.low - 0.112) / 2] : [0.05, F.low + 0.02], [B ? 0.3 : 0.12, -0.112], [0.86, 0.036], [1, F.top]]);
   const o3 = [0, 0, 0], ray = [0, 0, 0], p = [0, 0, 0];
   const at = (s, t, fine, o) => {
     const k = 2 * s - 1;
@@ -352,6 +359,7 @@ function head(spec) {
       c[3] = mix(c[3], 0.09, o[5]);
     }
     c[4] = 0;
+    if (banded(o)) { for (let i = 0; i < 3; i++) c[i] = DARK[i]; c[3] = 0.95; }
   };
   const bones = (o, w) => {
     const y = o[1] - EYE[1];
@@ -359,7 +367,10 @@ function head(spec) {
     const h = max(ramp(y, -0.125, -0.07), B ? front * ramp(y, -0.4, -0.2) : front * ramp(y, -0.13, -0.09));
     w.head = h; w.neck = (1 - h) * ramp(y, -0.19, -0.13); w.chest = (1 - h) * (1 - ramp(y, -0.19, -0.13));
   };
-  const material = (o) => (o[3] > 0.5 || o[4] > 0.5 ? 'hair' : hypot(o[0] - Math.sign(o[0]) * EX, o[1] - EYE[1] - EY) < 0.0165 && o[2] - EYE[2] > 0.05 ? 'eyes' : 'skin');
+  // `banded`: a dark cloth lies close round the neck, from the jaw down into the collar, and is a part of the same surface. No skin of the neck is left.
+  const column = (o) => { q[0] = abs(o[0]); q[1] = o[1] - EYE[1]; q[2] = o[2] - EYE[2]; return bar(q, [0, -0.07, -0.022], [0, -0.3, -0.05], 0.0545 * F.neck, 0.058); };
+  const banded = (o) => F.banded && o[1] - EYE[1] < -0.082 && column(o) < 0.011;
+  const material = (o) => (banded(o) ? 'cloth' : o[3] > 0.5 || o[4] > 0.5 ? 'hair' : hypot(o[0] - Math.sign(o[0]) * EX, o[1] - EYE[1] - EY) < 0.0165 && o[2] - EYE[2] > 0.05 ? 'eyes' : 'skin');
   return { name: 'head', at, paint, bones, material, flesh, zoom: 2.1, skin, hair, beardTone };
 }
 
@@ -609,6 +620,8 @@ const BELTED = [...NECK, [1.18, 1.176, 1.18, 0.188, 0.131, 0.119, -0.006], [1.14
 const LOOSE = [...NECK.slice(0, 5), [1.33, 1.318, 1.328, 0.203, 0.134, 0.13, -0.01], [1.25, 1.246, 1.25, 0.209, 0.15, 0.135, -0.006], [1.1, 1.1, 1.1, 0.222, 0.169, 0.149, -0.002], [0.9, 0.9, 0.9, 0.245, 0.19, 0.174, 0], [0.6, 0.6, 0.6, 0.276, 0.218, 0.208, 0.003], [0.3, 0.3, 0.3, 0.302, 0.242, 0.236, 0.005]];
 const OUTER = [[1.502, 1.474, 1.512, 0.068, 0.063, 0.071, -0.018], [1.483, 1.459, 1.493, 0.096, 0.079, 0.091, -0.018], [1.466, 1.442, 1.469, 0.142, 0.095, 0.109, -0.018], [1.449, 1.414, 1.438, 0.192, 0.111, 0.125, -0.016], [1.407, 1.374, 1.394, 0.234, 0.125, 0.137, -0.014], [1.335, 1.318, 1.33, 0.254, 0.139, 0.145, -0.012], [1.25, 1.246, 1.25, 0.26, 0.15, 0.15, -0.01], [1.1, 1.1, 1.1, 0.253, 0.157, 0.153, -0.008], [0.9, 0.9, 0.9, 0.247, 0.167, 0.166, -0.004], [0.6, 0.6, 0.6, 0.247, 0.192, 0.194, 0], [0.4, 0.4, 0.4, 0.249, 0.205, 0.209, 0.002]];
 
+/** The same gown with no waist at all: from the chest it falls straight, and is a little wider at each height than above it. */
+const UNDRAWN = [[1.33, 1.318, 1.328, 0.224, 0.136, 0.131, -0.01], [1.25, 1.246, 1.25, 0.247, 0.153, 0.138, -0.006], [1.1, 1.1, 1.1, 0.2555, 0.172, 0.152, -0.002], [0.9, 0.9, 0.9, 0.259, 0.191, 0.175, 0]];
 /** A surface through rings. `turn` is 0 in front and grows to the left; `v` runs from the neck (0) to the hem (1) in even steps of length. */
 function loft(rings, hem = null) {
   const list = hem === null ? rings : [...rings.filter((r) => r[1] > hem + 0.02), [hem, hem, hem, ...rings.at(-1).slice(3).map((x, i) => x + (i < 3 ? (rings.at(-1)[0] - hem) * 0.055 : 0))]];
@@ -708,6 +721,24 @@ function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, ton
 }
 
 /**
+ * A dark cloth across the inside of a robe at the height `y`, like a shallow bowl. A robe is drawn from outside only, so an eye near the ground that looks up
+ * through its hem would see through all of it, up to the neck and the chin. This is what such an eye sees instead. It moves with the robe round it.
+ */
+function inlay(name, over, y, { gap = 0.012, deep = 0.05 } = {}) {
+  const v = over.form.level(y);
+  return {
+    name, material: 'cloth', zoom: 0.4, cols: steps(16), rows: [0, 1],
+    at: (s, t, fine, o) => {
+      over.form.off((s - 0.5) * TAU, v, -gap, o);
+      const k = 1 - 0.9995 * t;
+      o[0] *= k; o[1] -= deep * t; o[2] *= k;
+    },
+    paint: (o, s, t, c) => { for (let i = 0; i < 3; i++) c[i] = DARK[i]; c[3] = 0.95; c[4] = 0; },
+    bones: (o, w) => drape(o, w, { legs: over.legs }),
+  };
+}
+
+/**
  * The left sleeve, from inside its cuff to inside the shoulder. `tied` gathers a wide sleeve round the wrist, so that no arm is seen in it.
  * `closed`: the cloth goes on inward from the edge of the cuff and into the hand itself, all round, so that nobody sees into the sleeve.
  * `cap` makes the top wider: where no mantle lies over the shoulder, the sleeve comes out of the robe near the neck, at a flat angle, and leaves no step.
@@ -768,9 +799,9 @@ function sleeve({ tied = 0, closed = false, cap = 0, name = 'sleeve', material =
 }
 
 /** A woven band round the waist, wound several times. */
-function sash({ name = 'belt', over, y, tall, turns, pattern, out = 0.006, cols = 44, zoom = 1.6, thick = 0.0034, metal = 0 }) {
+function sash({ name = 'belt', material = 'trim', over, y, tall, turns, pattern, out = 0.006, cols = 44, zoom = 1.6, thick = 0.0034, metal = 0 }) {
   return {
-    name, material: 'trim', zoom, cols: steps(cols), rows: [0, 0.1, 0.5, 0.9, 1],
+    name, material, zoom, cols: steps(cols), rows: [0, 0.1, 0.5, 0.9, 1],
     at: (s, t, fine, o) => {
       const turn = (s - 0.5) * TAU;
       const u = clip((t - 0.06) / 0.88);
@@ -789,13 +820,16 @@ function sash({ name = 'belt', over, y, tall, turns, pattern, out = 0.006, cols 
   };
 }
 
-/** The end of a sash: it hangs in front over the folds of the robe, moves with the legs as much as the robe does, and lies looser lower down, where a step stirs it. */
-function hanging({ name, over, x, wide, from, to, pattern, out = 0.007, rows = 14, zoom = 1.5, fringe = 0.035, slant = 0 }) {
+/**
+ * The end of a sash: it hangs in front over the folds of the robe, moves with the legs as much as the robe does, and lies looser lower down, where a step stirs it.
+ * Its edges go a little into the robe. With `clear` they stay so far outside it, and no part of the one goes through the other.
+ */
+function hanging({ name, material = 'trim', over, x, wide, from, to, pattern, out = 0.007, rows = 14, zoom = 1.5, fringe = 0.035, slant = 0, clear = 0 }) {
   const lie = (px, y) => {
     let z = -1;
     const o = [];
     const v = over.form.level(y);
-    for (let k = -2; k <= 2; k++) {
+    for (let k = clear ? -3 : -2; k <= (clear ? 3 : 2); k++) {
       const q = px + k * 0.012;
       over.shape(Math.asin(max(-0.99, min(0.99, q / 0.19))), v, false, o);
       z = max(z, o[2]);
@@ -808,7 +842,7 @@ function hanging({ name, over, x, wide, from, to, pattern, out = 0.007, rows = 1
     return [y, max(here, (here * 2 + lie(px, y + 0.03) + lie(px, max(to, y - 0.03))) / 4) + 0.007 * ramp(from - y, 0.02, 0.3)];
   }));
   return {
-    name, material: 'trim', zoom, cols: [0, 0.12, 0.5, 0.88, 1], rows: steps(rows),
+    name, material, zoom, cols: [0, 0.12, 0.5, 0.88, 1], rows: steps(rows),
     at: (s, t, fine, o) => {
       const y = mix(to, from, t);
       const u = (clip((s - 0.08) / 0.84) - 0.5) * 2;
@@ -816,7 +850,7 @@ function hanging({ name, over, x, wide, from, to, pattern, out = 0.007, rows = 1
       const w = wide * (1 - 0.35 * ramp(y, from - 0.07, from));
       o[0] = x + slant * (from - y) + (u * w) / 2 + 0.002 * sin(y * 17 + x * 90);
       o[1] = y;
-      o[2] = table(y) + out * edge - 0.004 * (1 - edge) + 0.0012 * sin(u * 2 + y * 26) * edge + (fine ? 0.0004 * weave(o[0], y, 1.3) - (y < to + fringe ? 0.0016 * noise(o[0] * 1300, y * 30, 2) : 0) : 0);
+      o[2] = table(y) + out * edge + (clear || -0.004 * (1 - edge)) + 0.0012 * sin(u * 2 + y * 26) * edge + (fine ? 0.0004 * weave(o[0], y, 1.3) - (y < to + fringe ? 0.0016 * noise(o[0] * 1300, y * 30, 2) : 0) : 0);
       o[3] = y; o[4] = (u + 1) / 2; o[5] = y < to + fringe ? 1 : 0;
     },
     paint: (o, s, t, c) => {
@@ -1664,7 +1698,156 @@ const sewn = (o) => {
 };
 
 // ---------------------------------------------------------------------------
-// The seven people
+// The dress of the days of the Mishkan, of Shiloh and Givon, and of the First House
+// ---------------------------------------------------------------------------
+
+/** Darker threads in undyed cloth. A dye of the viewer lies over both, so the pattern stays in every colour. */
+const shadeBy = (c, k) => { for (let i = 0; i < 3; i++) c[i] *= k; };
+/** A woven border along a hem: a broad band of small lozenges between two narrow ones. `d` is the height above the edge, `along` the way beside it. */
+const lozenges = (c, d, along) => {
+  if (d < 0.012 || d > 0.074) return;
+  if (d < 0.018 || (d > 0.024 && d < 0.028) || (d > 0.058 && d < 0.062) || d > 0.068) { shadeBy(c, 0.36); return; }
+  if (d < 0.031 || d > 0.055) return;
+  const a = abs((((along / 0.024) % 1) + 1) % 1 - 0.5) * 2, b = abs(d - 0.043) / 0.012;
+  shadeBy(c, a + b < 0.42 ? 1 : a + b < 1 ? 0.34 : 0.72);
+};
+/** The sash is woven in one colour, light and dark, in a zigzag between two plain edges. */
+const zigzag = (c, along, across) => {
+  const m = abs(across - 0.5) * 2, a = abs((((along / 0.021) % 1) + 1) % 1 - 0.5) * 2;
+  const k = m > 0.84 ? 0.42 : m > 0.72 ? 1 : abs(m / 0.72 - a) < 0.24 ? 0.4 : 0.92;
+  for (let i = 0; i < 3; i++) c[i] = UNDYED[i] * k;
+  c[3] = 0.85;
+};
+
+/**
+ * A tunic that is open at both sides from the sash down, over a longer one. More than half of it is open and it has four corners, so it has tzitzis (Bamidbar
+ * 15:38, Devarim 22:12). `under` is the form of the tunic below: both have the same folds and move with the same bones, so neither comes through the other.
+ */
+function openTunic({ form, folds, belt, tone, trim, seed, legs, material = 'mantle', rows = 11, cols = 46, zoom = 0.8 }) {
+  const { shape } = robe({ form, folds, belt, seed, legs });
+  const [top, low] = [form.level(belt + 0.004), form.level(belt - 0.012)];
+  const paint = (o, s, t, c) => { cloth(c, tone, o, o[8]); trim(o, c); if (o[7] > 0) shadeBy(c, 1 - 0.45 * o[7]); };
+  const bones = (o, w) => drape(o, w, { sleeves: 0.55, legs });
+  const upper = {
+    name: 'tunic', material, zoom, cols: steps(cols), rows: steps(rows), paint, bones,
+    at: (s, t, fine, o) => { shape((s - 0.5) * TAU, mix(low, 0, t), fine, o); o[5] = 1; o[6] = 0; o[7] = 0; },
+  };
+  /** One of the two sheets below the sash. The opening is a hand wide at the hem. */
+  const sheet = (name, middle) => {
+    const outer = {
+      name, material, zoom, cols: [0, 0.035, ...steps(14).slice(1, -1).map((x) => 0.035 + 0.93 * x), 0.965, 1], rows: [0, 0.03, ...steps(8).slice(1).map((x) => 0.03 + 0.97 * x)], paint, bones,
+      at: (s, t, fine, o) => {
+        const v = mix(1, top, t), gap = mix(0.17, 0.035, ramp(t, 0, 1) ** 0.8);
+        const turn = middle + (s - 0.5) * (PI - 2 * gap);
+        shape(turn, v, fine, o);
+        const side = min(s, 1 - s) * PI * 0.22, up = t * (1 - top) * form.long;
+        // The edges are rounded a little towards the cloth below.
+        const k = 1 - (0.0035 * (1 - ramp(min(side, up), 0, 0.008))) / hypot(o[0], o[2]);
+        o[0] *= k; o[2] *= k;
+        o[5] = side; o[6] = up; o[7] = 0;
+      },
+    };
+    return [outer, lining(outer, 0.0045)];
+  };
+  const [front, back] = [sheet('front', 0), sheet('back', PI)];
+  const corner = ([patch], s) => { const o = []; patch.at(s, 0.035, false, o); const r = hypot(o[0], o[2]); return { move: [o[0] * (1 + 0.012 / r), o[1], o[2] * (1 + 0.012 / r)], turn: 0 }; };
+  return { form, shape, belt, legs, parts: [upper, ...front, ...back], corners: [corner(front, 0.05), corner(front, 0.95), corner(back, 0.05), corner(back, 0.95)] };
+}
+
+/**
+ * The simlah of a woman: a broad cloth, close round the neck and over both shoulders. In front it ends below the chest, and behind it falls below the hips.
+ * The arms come out under it at the sides. It moves with the gown below it.
+ */
+const SIMLAH = OUTER.map((q, i) => { const [by, low] = [0.004 + 0.02 * ramp(i, 2, 6), ramp(i, 5, 8)], deep = by + 0.036 * low; return [q[0] + by * 0.35, q[1] + by * 0.35, q[2] + by * 0.35, q[3] + by + 0.027 * low, q[4] + deep, q[5] + deep, q[6]]; });
+/** How much the cloth at this height goes with the neck: the collar of the simlah and the veil over it alike, so that neither comes through the other. */
+const onNeck = (y) => 0.5 * ramp(y, 1.485, 1.535) + 0.3 * ramp(y, 1.535, 1.575);
+function simlah({ tone, stripe, legs, material = 'mantle', seed = 6 }) {
+  const form = loft(SIMLAH);
+  // In front it is drawn up a little to the left shoulder, so its edge is lower on the right.
+  const edge = (turn) => { const c = cos(turn); return 1.222 - (c > 0 ? 0.2 * c ** 2.4 - 0.05 * sin(2 * turn) * c : 0.54 * c ** 6 - 0.03 * bump(c + 0.45, 0.45)) - 0.012 * noise(sin(turn) * 3, c * 3, seed); };
+  const fold = 0.045;
+  return [{
+    name: 'simlah', material, zoom: 0.9, cols: steps(46), rows: [0, fold, 0.13, 0.22, 0.31, 0.4, 0.49, 0.58, 0.67, 0.74, 0.8, 0.86, 0.92, 0.97, 1], fold,
+    at: (s, t, fine, o) => {
+      const turn = (s - 0.5) * TAU;
+      const c = cos(turn);
+      const inner = clip(1 - t / fold);
+      const low = form.level(edge(turn));
+      const u = clip((t - fold) / (0.8 - fold));
+      form.at(turn, mix(low, 0.03, u), o);
+      const y = o[1];
+      let f = 0.004 + hang(turn, y, { n: 13, top: 1.47, deep: 0.03, seed, long: 0.6 }) + 0.0095 * (abs(sin(4.2 * turn - 15 * y + 1.3 * noise(turn * 2, y * 6, seed) + seed)) ** 0.7 - 0.6) * ramp(y, 1.02, 1.16) * ramp(-y, -1.46, -1.4) * ramp(c, 0.05, 0.5);
+      f += crease(o[0], y, o[2], fine ? 1 : 0.6) + (fine ? 0.0004 * weave(turn * 0.2, y, 0.8) : 0) - 0.01 * inner;
+      form.off(turn, mix(low, 0.03, u), f, o);
+      const roll = clip((t - 0.8) / 0.2);
+      if (roll > 0) {
+        // One soft turn round the neck, up to the jaw all round, so that no neck is seen between it and the veil.
+        const h = 0.012 * abs(sin(roll * PI * 1.35 + 0.3 * sin(turn * 2 + 2))) + (fine ? 0.0022 * (noise(sin(turn) * 6, c * 6, roll * 9) - 0.5) : 0);
+        const k = mix(0.074, 0.056, ramp(roll, 0.2, 1)) + h * (1 - ramp(roll, 0.86, 1)) - 0.012 * ramp(roll, 0.93, 1);
+        const e = [sin(turn) * k, 1.487 + (0.066 + 0.016 * (1 - c * c) - 0.002 * max(0, c)) * roll - 0.012 * c * (1 - roll), -0.017 + c * (k + (c > 0 ? 0.004 + 0.02 * c * roll : 0.006))];
+        const m = ramp(roll, 0, 0.22);
+        for (let i = 0; i < 3; i++) o[i] = mix(o[i], e[i], m);
+      }
+      o[1] += inner * 0.03;
+      o[5] = u * (low - 0.03) * form.long; o[6] = turn * 0.2; o[7] = inner; o[8] = f - 0.004;
+    },
+    paint: (o, s, t, c) => {
+      cloth(c, tone, o, o[8] * 0.8);
+      const d = o[5];
+      if (t > fold) stripe(c, d, o[6]);
+      if (t > fold && d < 0.008) { const g = 0.6 + 0.55 * noise(s * 900, d * 60, 2); shadeBy(c, g); }
+      if (o[7] > 0) shadeBy(c, 1 - 0.5 * ramp(o[7], 0, 0.4));
+    },
+    bones: (o, w) => {
+      const up = onNeck(o[1]);
+      drape(o, w, { sleeves: 0, legs });
+      // Its sides lie on the arms and rise with them. Behind the shoulders it stays on the back.
+      const on = ramp(abs(o[0]), 0.13, 0.255) * ramp(o[1], 1.02, 1.16) * ramp(o[2], -0.175, -0.045), s = o[0] > 0 ? 'L' : 'R';
+      for (const k of Object.keys(w)) w[k] *= (1 - up) * (1 - on);
+      w[`upperArm${s}`] = 0.8 * on * (1 - up); w[`shoulder${s}`] = 0.2 * on * (1 - up);
+      w.neck = up;
+    },
+  }];
+}
+
+/**
+ * The part of a head cloth that falls from the back of the head over the neck and the back, in one broad piece with loose folds. Its upper edge lies in the wound
+ * part. `spread` is how far round it goes, on the head and on the back, in radians; `form` and `off` are what it lies on, and `nape` is room for a collar below it.
+ */
+function fall({ tone, stripe, form, off, to, from = 1.63, spread = [1.25, 0.62], half = [0.0855, 0.104], bun = 0, nape = 0, folds = 7, material = 'scarf', seed = 4, cols = 12, rows = steps(11) }) {
+  const outer = {
+    name: 'fall', material, zoom: 1, cols: steps(cols), rows,
+    at: (s, t, fine, o) => {
+      const y = mix(to, from, t), u = s * 2 - 1;
+      // Behind it leaves the head lower down than at the sides, where it lies close to the neck.
+      const lift = nape * (1 - u * u), m = ramp(y, 1.415 + lift, 1.55 + lift);
+      const wide = mix(spread[1], spread[0], ramp(y, 1.39, 1.58)) * (1 - 0.06 * noise(y * 9, seed));
+      const turn = PI + u * wide;
+      const [sn, cs] = [sin(turn), cos(turn)];
+      form.at(turn, form.level(min(1.41, y)), o);
+      const deep = off + 0.012 * ramp(-y, -1.38, -1.15) + 0.009 * bump(y - 1.46, 0.1);
+      const back = [o[0] * (1 + deep / 0.2), o[2] + cs * deep];
+      // On the head it lies in the wound cloth, and over the gathered hair.
+      const b = bun * cs * cs * ramp(y, 1.52, 1.6);
+      const head = [sn * (half[0] - 0.003), EYE[2] - 0.014 + cs * (half[1] - 0.003) - b * 0.8];
+      const wave = (0.0055 * (0.5 - abs(sin((u * folds * PI) / 2 + 1.4 * noise(y * 5, seed, u)))) + 0.0014 * sin(u * 5 + y * 19 + seed)) * (1 - ramp(y, 1.55, 1.62)) + (fine ? 0.0014 * (noise(u * 9, y * 30, seed) - 0.5) + 0.0004 * weave(u * wide * 0.17, y) : 0);
+      o[0] = mix(back[0], head[0], m) + sn * wave; o[1] = y; o[2] = mix(back[1], head[1], m) + cs * wave;
+      o[5] = t * (from - to); o[6] = u * wide * 0.17; o[7] = min(s, 1 - s) * 2 * wide * 0.17; o[8] = wave;
+    },
+    paint: (o, s, t, c) => { cloth(c, tone, o, min(0, o[8]) * 1.4); stripe(c, o[5], o[6], o[7]); if (o[5] < 0.012) shadeBy(c, 0.6 + 0.6 * noise(s * 520, o[5] * 50, 1)); },
+    // Between the back and the head it goes with the neck, as does the collar below it.
+    bones: (o, w) => {
+      const up = onNeck(o[1]), on = ramp(o[1], 1.54, 1.62);
+      drape(o, w, { sleeves: 0, legs: 0 });
+      for (const k of Object.keys(w)) w[k] *= (1 - up) * (1 - on);
+      w.neck = up * (1 - on); w.head = on;
+    },
+  };
+  return [outer, lining(outer, 0.0035, true)];
+}
+
+// ---------------------------------------------------------------------------
+// The nine people
 // ---------------------------------------------------------------------------
 
 const flip = (p) => [-p[0], p[1], p[2]];
@@ -1762,6 +1945,51 @@ function figure(kind) {
       wrap({ inward: 0.55, temple: 0.13, rim: [0.052, -0.027, -0.082], top: 0.134, bands: 3.4, slope: 1.7, thick: 0.0058, crown: [[0, 1], [0.2, 1.045], [0.36, 1.03], [0.5, 0.95], [0.72, 0.68], [0.88, 0.36], [1, 0]], half: [0.0855, 0.1, 0.104], nape: 0.36, bun: 0.05, stripe: folded, cols: 28, rows: 12, seed: 27, ...scarf }),
       ...tail({ x: -0.046, from: [-0.016, 1.584, -0.09], to: 1.2, wide: 0.066, seed: 3, ...behind }), ...tail({ x: 0.044, from: [0.016, 1.58, -0.09], to: 1.26, wide: 0.06, seed: 6, ...behind })] };
   }
+  if (kind === 'biblical_man') {
+    const face = withField({ hair: 0x2b1b12, skin: 0xb07a50, beard: { length: 0.034, width: 1.05, curl: 0.68 }, low: -0.215, neck: 1, browHair: 1.12, age: 0.28, jaw: 1.02, nose: 1.04 });
+    const folds = { n: 12, top: 1.1, deep: 0.03, seed: 9.2 };
+    const plain = hex(0xe4ded2), legs = 0.76;
+    // The upper end of the under-tunic lies below the sash. One sees it under the hem of the tunic, in the openings at the sides, and at the neck.
+    const linen = robe({ name: 'linen', form: loft([...wider(BELTED.slice(9, -1), -0.007), ...wider(BELTED.slice(-1), 0.036)], 0.15), folds, belt: 1.08, tone: plain, rows: 12, cols: 46, seed: 36, zoom: 0.6, legs,
+      hole: (s, t) => t > 0.42 && abs(abs(s - 0.5) * TAU - PI / 2) > 0.5 });
+    const border = (o, c) => {
+      const [side, up] = [o[5], o[6]];
+      if (side < 1) { lozenges(c, up, o[0] > 0 === o[2] > 0 ? o[0] - o[2] : o[0] + o[2]); if (side > 0.004 && side < 0.0075 && up > 0.074) shadeBy(c, 0.4); }
+      const [x, y] = [o[0], o[1]], collar = hypot(x, o[2] + 0.018) * 0.72 + (1.5 - y) * 0.7;
+      if (side === 1 && ((collar < 0.0785 && collar > 0.071) || collar < 0.066)) shadeBy(c, 0.4);
+      // It was opened a hand's breadth at the neck and bound.
+      if (side === 1 && o[2] > 0 && y > 1.345) { if (abs(x) < 0.0016) shadeBy(c, 0.25); else if (abs(x) < 0.0075) shadeBy(c, 0.5); }
+    };
+    const tunic = openTunic({ form: loft([...wider(NECK.slice(0, 3), 0.007), ...SHOULDERS, ...wider(BELTED.slice(6, 11), 0.015), ...wider(BELTED.slice(11), 0.028)], 0.4), folds, belt: 1.08, tone: UNDYED, trim: border, seed: 36, legs });
+    const cuff = (o, c) => { if (o[7] === 0) lozenges(c, o[5] + 0.004, o[0] + o[2]); };
+    const woven = { material: 'sash', over: tunic, pattern: zigzag };
+    const wound = (c, f, n) => { if (f > 0.7 && f < 0.78) shadeBy(c, 0.4); if (f > 0.83 && f < 0.87) shadeBy(c, 0.5); if (n % 2) shadeBy(c, 0.93); };
+    return { kind, tall: 1.75, arms: 0.085, tones: { mantle: hex(0xa8553a), sash: hex(0x3f5674), scarf: hex(0xb99a62) }, parts: [face, ear({}, face), ...locks(fringe(0.034, 1.05, 7, 43), face), ...hand({}, face), ...barefoot(face), linen.patch,
+      neckband({ material: 'cloth', tone: plain, inside: 0.0575, top: 1.512, low: 1.472, wide: 0.076, rough: 0.9 }), ...tunic.parts,
+      sleeve({ material: 'mantle', tone: UNDYED, wide: 0.013, thick: -0.002, cuff: 0.03, cap: 0.003, tied: 0.35, closed: true, seed: 41, trim: cuff }),
+      sash({ ...woven, y: 1.08, tall: 0.086, turns: 3, out: 0.0105, cols: 42 }),
+      hanging({ ...woven, name: 'endL', x: 0.05, wide: 0.046, from: 1.055, to: 0.66, slant: 0.02, rows: 9, clear: 0.005 }), hanging({ ...woven, name: 'endR', x: 0.012, wide: 0.046, from: 1.055, to: 0.71, slant: -0.022, rows: 9, out: 0.0085, clear: 0.005 }),
+      pebble({ name: 'knot', material: 'sash', centre: [0.032, 1.074, tunic.form.at(0.17, tunic.form.level(1.074), [])[2] + 0.017], radii: [0.03, 0.027, 0.016], cols: 9, rows: 5, zoom: 1.6, relief: (l) => 0.1 * sin(l[0] * 7 + l[1] * 4), paint: (o, s, t, c) => { zigzag(c, o[0] * 0.9 + 0.01, clip(0.5 + o[4] * 0.55)); c[4] = 0; }, bones: (o, w) => drape(o, w, { legs: 0, sleeves: 0 }) }),
+      tzitzis(tunic.corners, { wide: 1.75, bones: (o, w) => drape(o, w, { sleeves: 0, legs }) }),
+      wrap({ nape: 0.14, rim: [0.047, 0.014, -0.034], top: 0.127, bands: 3.2, slope: 1.25, swell: 0.11, thick: 0.0072, tone: UNDYED, stripe: wound, seed: 47, material: 'scarf' }),
+      ...fall({ tone: UNDYED, form: tunic.form, off: 0.02, to: 1.2, from: 1.625, spread: [0.95, 0.55], bun: 0.016, seed: 5, folds: 5, cols: 10, rows: steps(9), stripe: (c, d) => { if ((d > 0.02 && d < 0.034) || (d > 0.042 && d < 0.047)) shadeBy(c, 0.4); } })] };
+  }
+  if (kind === 'biblical_woman') {
+    // A dark neckband goes from her jaw into the collar and ends above the cloth that closes it, so there is no skin below her face that an eye could find.
+    const face = withField({ hair: 0x2c1f17, covered: true, skin: 0xbd8860, beard: null, low: -0.134, banded: true, top: 0.092, neck: 0.86, browHair: 0.72, brow: 0.7, jaw: 0.89, nose: 0.92, lips: 1.08, lash: 1.25, full: 1.08, cheek: 0.93, lipTone: 0x9f5c4b, iris: 0x3d2a1c });
+    const legs = 0.6;
+    // Its neck reaches up into the collar of the simlah, so that nobody sees her neck between the two from below.
+    const gown = robe({ form: loft([[1.556, 1.546, 1.56, 0.058, 0.063, 0.058, -0.018], [1.498, 1.468, 1.505, 0.063, 0.066, 0.063, -0.018], ...LOOSE.slice(1, 5), ...UNDRAWN, ...LOOSE.slice(9)], 0.016), folds: { n: 12, top: 1.22, deep: 0.036, seed: 3.9, long: 0.96 }, tone: UNDYED, rows: 24, cols: 56, seed: 51, legs,
+      trim: (o, turn, c) => { if (o[7] === 0) lozenges(c, o[1] - 0.022, turn * 0.29); } });
+    const veil = { tone: UNDYED, material: 'scarf' };
+    const over = (c, f, n) => { if (n === 0 && f > 0.42 && f < 0.5) shadeBy(c, 0.42); if (n % 2) shadeBy(c, 0.94); };
+    const stripes = (c, d) => { if ((d > 0.022 && d < 0.046) || (d > 0.056 && d < 0.062) || (d > 0.01 && d < 0.015)) shadeBy(c, 0.42); };
+    return { kind, tall: 1.63, arms: 0.15, tones: { cloth: hex(0x7a4a38), mantle: hex(0xcdb58c), scarf: hex(0x46607a) }, parts: [face, ...hand({ handSize: 0.92, grip: 0.8 }, face), ...barefoot(face, { stocking: 0x26242b }), gown.patch, inlay('atHips', gown, 1), inlay('atCollar', gown, 1.486, { gap: 0.002, deep: 0.02 }),
+      sleeve({ tone: UNDYED, wide: 0.02, thick: -0.001, cuff: 0.021, tied: 1, closed: true, seed: 57, rows: 16, cols: 14, trim: (o, c) => { if (o[7] === 0) lozenges(c, o[5] - 0.012, o[0] + o[2]); } }),
+      ...simlah({ tone: UNDYED, stripe: stripes, legs, seed: 8 }),
+      wrap({ inward: 0.55, temple: 0.13, rim: [0.051, -0.026, -0.078], top: 0.137, bands: 2.6, slope: 1.6, swell: 0.1, thick: 0.0062, half: [0.0855, 0.1, 0.104], nape: 0.36, bun: 0.044, stripe: over, cols: 28, rows: 12, seed: 63, ...veil }),
+      ...fall({ ...veil, form: loft(SIMLAH), off: 0.03, to: 1.0, from: 1.66, spread: [1.78, 0.62], bun: 0.044, nape: 0.035, seed: 7, folds: 7, rows: [0, 0.12, 0.26, 0.4, 0.52, 0.6, 0.66, 0.72, 0.78, 0.84, 0.91, 1], stripe: stripes })] };
+  }
   // All of her hair is under the cloth, so the model has none.
   const face = withField({ hair: 0x2c1f17, covered: true, skin: 0xc4926b, beard: null, low: -0.17, top: 0.092, neck: 0.86, browHair: 0.74, brow: 0.72, jaw: 0.9, nose: 0.88, lips: 1.1, lash: 1.3, full: 1.1, cheek: 0.9, lipTone: 0xa4604f, iris: 0x4d3420 });
   const folds = { n: 13, top: 1.36, deep: 0.036, seed: 7.7, long: 1.1 };
@@ -1833,6 +2061,37 @@ function pack(charts, size, pad) {
 
 const swap = (bones) => Object.fromEntries(Object.entries(bones).map(([k, x]) => [/[a-z]L$/.test(k) ? `${k.slice(0, -1)}R` : /[a-z]R$/.test(k) ? `${k.slice(0, -1)}L` : k, x]));
 
+/**
+ * The rest of one whose arms lean out from the shoulders by `lean`, in radians, so that his hands hang beside a wide garment and not in it. The hands
+ * keep the way they look, as the gait takes it for granted. It gives the places of the bones, and moves a point and its direction as they do.
+ */
+function armsOut(lean) {
+  const J = JOINT, [c, s] = [cos(lean), sin(lean)];
+  const about = (p, side) => { const [x, y] = [p[0] - side * J.upperArm[0], p[1] - J.upperArm[1]]; return [side * J.upperArm[0] + x * c - side * y * s, J.upperArm[1] + side * x * s + y * c, p[2]]; };
+  const wrist = sub(about(J.hand, 1), J.hand);
+  const withHand = (p, side) => add(p, [side * wrist[0], wrist[1], wrist[2]]);
+  return {
+    bones: BONES.map(([name, parent, head, tail]) => {
+      const side = name.endsWith('L') ? 1 : -1, end = name.slice(0, -1);
+      if (end === 'hand') return [name, parent, withHand(head, side), withHand(tail, side)];
+      if (end === 'forearm') return [name, parent, about(head, side), about(tail, side)];
+      return end === 'upperArm' ? [name, parent, head, about(tail, side)] : [name, parent, head, tail];
+    }),
+    move: (p, n, w) => {
+      const all = Object.values(w).reduce((sum, x) => sum + x, 0);
+      let [q, m, rest] = [[0, 0, 0], [0, 0, 0], 1];
+      for (const side of [1, -1]) {
+        const of = side > 0 ? 'L' : 'R', turns = ((w[`upperArm${of}`] ?? 0) + (w[`forearm${of}`] ?? 0)) / all, moves = (w[`hand${of}`] ?? 0) / all;
+        q = add(add(q, about(p, side), turns), withHand(p, side), moves);
+        m = add(m, [n[0] * c - side * n[1] * s, side * n[0] * s + n[1] * c, n[2]], turns);
+        rest -= turns;
+      }
+      const stays = rest - ((w.handL ?? 0) + (w.handR ?? 0)) / all;
+      return [add(q, p, stays), unit(add(m, n, rest))];
+    },
+  };
+}
+
 /** Turns the surfaces of a figure into a plain mesh, its textures (without occlusion) and a dense mesh for Blender. */
 function sample(model, size) {
   const scale = model.tall / 1.75;
@@ -1840,6 +2099,7 @@ function sample(model, size) {
   const byName = new Map(parts.map((p) => [p.name, p]));
   const o = new Array(12).fill(0);
   const point = (part, s, t, fine) => { o.fill(0, 3); part.at(s, t, fine, o); return [o[0], o[1], o[2]]; };
+  const posed = model.arms ? armsOut(model.arms) : null;
 
   // ---- The plain grid of each part ----
   for (const part of parts) {
@@ -1924,6 +2184,7 @@ function sample(model, size) {
       if (inside) { const rim = Number(i % nc === 0 || i % nc === nc - 1 || i < nc); p = add(p, n, -(part.inside ?? 0) * (rim ? (part.shut ? 0 : 0.35) : 1)); n = n.map((v) => -v); }
       let bones = W[i];
       if (put) { p = put.at(p); n = put.turnBy(n); const w2 = {}; part.bones([...p, ...new Array(9).fill(0)], w2, 0, 0); bones = w2; }
+      if (posed) [p, n] = posed.move(p, n, bones);
       if (mirror) { p = flip(p); n = flip(n); bones = swap(bones); }
       const id = mesh.pos.length / 3;
       mesh.pos.push(p[0] * scale, p[1] * scale, p[2] * scale);
@@ -1951,7 +2212,8 @@ function sample(model, size) {
     if (part.copies) for (const { move, turn } of part.copies) { const [c, s] = [cos(turn), sin(turn)]; const turnBy = (n) => [n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c]; emit(part, { turnBy, at: (p) => add(turnBy(p), move) }, false, inside); } else emit(part, null, false, inside);
     if (part.twin) {
       emit(part, null, true, inside);
-      const { P, nc, nr } = part.grid, base = others.pos.length / 3;
+      const { nc, nr } = part.grid, base = others.pos.length / 3;
+      const P = posed ? part.grid.P.map((p, i) => posed.move(p, part.grid.N[i], part.grid.W[i])[0]) : part.grid.P;
       for (const p of P) others.pos.push(-p[0] * scale, p[1] * scale, p[2] * scale);
       for (let r = 0; r < nr - 1; r++) for (let k = 0; k < nc - 1; k++) { const a = base + r * nc + k; others.tris.push(a, a + 1, a + nc + 1, a, a + nc + 1, a + nc); }
     }
@@ -2032,14 +2294,14 @@ function sample(model, size) {
     // Dense mesh: one quad for about four by four texels.
     const [dc, dr] = [max(8, min(260, Math.round((w * 1024) / size / 2.2))), max(6, min(260, Math.round((h * 1024) / size / 2.2)))];
     const base = dense.pos.length / 3;
-    for (let j = 0; j <= dr; j++) for (let i = 0; i <= dc; i++) { const p = point(part, i / dc, j / dr, true); dense.pos.push(p[0] * scale, p[1] * scale, p[2] * scale); dense.uv.push(...chartPoint(part.spot, i / dc, j / dr)); }
+    for (let j = 0; j <= dr; j++) for (let i = 0; i <= dc; i++) { let p = point(part, i / dc, j / dr, true); if (posed) { const w = {}; part.bones([...o], w, i / dc, j / dr); [p] = posed.move(p, [0, 1, 0], w); } dense.pos.push(p[0] * scale, p[1] * scale, p[2] * scale); dense.uv.push(...chartPoint(part.spot, i / dc, j / dr)); }
     for (let j = 0; j < dr; j++) for (let i = 0; i < dc; i++) {
       if (part.hole?.((i + 0.5) / dc, (j + 0.5) / dr)) continue;
       const q = [base + j * (dc + 1) + i, base + j * (dc + 1) + i + 1, base + (j + 1) * (dc + 1) + i + 1, base + (j + 1) * (dc + 1) + i];
       dense.quads.push(...(part.turned ? [q[0], q[3], q[2], q[1]] : q));
     }
   }
-  return { meshes, dense, others, albedo, normal, orm, buried, scale, texel: 1 / (own[0].spot.w / own[0].size[0]) };
+  return { meshes, dense, others, albedo, normal, orm, buried, scale, bones: posed?.bones ?? BONES, texel: 1 / (own[0].spot.w / own[0].size[0]) };
 }
 
 /** Runs inside Blender: bakes the occlusion of the dressed figure, builds the armature and exports the skinned meshes. */
@@ -2137,7 +2399,7 @@ const inBlender = async (session, dir, name, fn, argument) => {
 };
 
 /** How each material answers light. All are one-sided, and all read the same three textures. */
-const FINISH = { cloth: {}, mantle: { occlusion: 0.98 }, scarf: { occlusion: 0.95 }, meil: { occlusion: 0.97 }, trim: { metal: 1, normal: 0.95 }, gems: { occlusion: 0.6 }, trousers: { occlusion: 0.975 }, shirt: { occlusion: 0.93, normal: 0.9 }, skin: { normal: 0.9, occlusion: 0.92 }, hair: { normal: 1, occlusion: 0.96 }, eyes: { normal: 0.8, occlusion: 0.9 }, stocking: { occlusion: 0.94 } };
+const FINISH = { cloth: {}, mantle: { occlusion: 0.98 }, scarf: { occlusion: 0.95 }, meil: { occlusion: 0.97 }, trim: { metal: 1, normal: 0.95 }, gems: { occlusion: 0.6 }, trousers: { occlusion: 0.975 }, shirt: { occlusion: 0.93, normal: 0.9 }, sash: { occlusion: 0.965 }, skin: { normal: 0.9, occlusion: 0.92 }, hair: { normal: 1, occlusion: 0.96 }, eyes: { normal: 0.8, occlusion: 0.9 }, stocking: { occlusion: 0.94 } };
 
 async function writeMaster(kind, made, size, dir, tones = {}) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -2189,7 +2451,7 @@ async function writeMaster(kind, made, size, dir, tones = {}) {
   return glb.length;
 }
 
-const ALL = ['kohen_lavan', 'kohen_gadol', 'levi', 'pilgrim_man', 'pilgrim_woman', 'shlishi_man', 'shlishi_woman'];
+const ALL = ['kohen_lavan', 'kohen_gadol', 'levi', 'pilgrim_man', 'pilgrim_woman', 'shlishi_man', 'shlishi_woman', 'biblical_man', 'biblical_woman'];
 
 async function main() {
   const wanted = opts.only ? opts.only.split(',').map((s) => s.trim()) : ALL;
@@ -2213,7 +2475,7 @@ async function main() {
         const made = sample(model, size);
         const session = `forge-${kind}-${process.pid}`;
         sessions.add(session);
-        const bones = BONES.map(([n, p, head, tail]) => [n, p, head.map((v) => v * made.scale), tail.map((v) => v * made.scale)]);
+        const bones = made.bones.map(([n, p, head, tail]) => [n, p, head.map((v) => v * made.scale), tail.map((v) => v * made.scale)]);
         const out = await inBlender(session, dir, kind, rigInBlender, { kind, dir, meshes: made.meshes, dense: made.dense, others: made.others, bones, bake: opts.draft ? { samples: 12, size: 512 } : { samples: 64, size: 1024 } });
         await ba(session, ['session.shutdown'], 30_000).then(() => sessions.delete(session));
         const bytes = await writeMaster(kind, made, size, dir, model.tones);

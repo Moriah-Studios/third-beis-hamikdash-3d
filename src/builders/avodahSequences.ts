@@ -1195,7 +1195,7 @@ interface Garb {
   /** Trouser colour for modern civilian attire. */
   trousers?: RGB;
   /** The sculpt that may take his place on `high` and `ultra`, with the dyes of its garments. */
-  sculpt?: { asset: HeroHumanAsset; cloth?: number; mantle?: number };
+  sculpt?: { asset: HeroHumanAsset; cloth?: number; mantle?: number; sash?: number; scarf?: number };
 }
 
 const KOHEN: Garb = { robe: LINEN, sash: AVNET, hat: 'migbaas', barefoot: true, sculpt: { asset: 'hero_kohen_lavan_sculpt' } };
@@ -1741,7 +1741,7 @@ const WATER: RGB = [0.16, 0.29, 0.32];
 /** A shape of a prop, and the frame in which it was drawn. */
 interface PropPart { source: Sculpt | THREE.BufferGeometry; frame: THREE.Matrix4 }
 /** One of a scene whom a sculpt may replace, with the pose in which he was drawn, in amos. */
-interface ScenePerson { asset: HeroHumanAsset; cloth?: number; mantle?: number; pose: HeroHumanPose }
+interface ScenePerson { asset: HeroHumanAsset; cloth?: number; mantle?: number; sash?: number; scarf?: number; pose: HeroHumanPose }
 
 /** Collects the parts of one scene and joins them to one mesh for each material. In metres. */
 class Prop {
@@ -2254,6 +2254,13 @@ const pilgrim = (mantle: number, scarf: number, robe = 0xd6c8ab): Garb => ({
   sculpt: { asset: 'hero_pilgrim_man_sculpt', cloth: robe, mantle },
 });
 
+/** A man of the days of the Mishkan and of the First House. The sculpt has the colour of the mantle on its tunic, and an under-tunic of linen. */
+const manOfOld = (mantle: number, scarf: number, robe: number, sash: number): Garb => ({
+  ...pilgrim(mantle, scarf, robe), sash: [linear(sash), tone(linear(sash), 1.25)],
+  sculpt: { asset: 'hero_biblical_man_sculpt', mantle, sash, scarf },
+});
+const isBiblical = (era: TempleEraId): boolean => era === 'mishkan' || era === 'shiloh' || era === 'givon' || era === 'bayis_rishon';
+
 function pilgrimForEra(era: TempleEraId, variant: 0 | 1 | 2): Garb {
   if (era === 'bayis_shlishi') {
     if (variant === 0) {
@@ -2273,10 +2280,10 @@ function pilgrimForEra(era: TempleEraId, variant: 0 | 1 | 2): Garb {
     if (variant === 1) return { ...pilgrim(0x4d627d, 0xd9ceb5, 0xe4dcc8), hair: BROWN_HAIR };
     return elder(pilgrim(0x6d7754, 0xe4dcc8, 0xc4a87e));
   }
-  // Biblical (Mishkan / Shiloh / Bayis Rishon): natural wool/linen earth tunics & woven sashes
-  if (variant === 0) return { ...pilgrim(0xa8553a, 0xe2d5ba, 0xd2be94), beard: 0.16 };
-  if (variant === 1) return { ...pilgrim(0x3c5f8a, 0xc29346, 0xe2d5ba), hair: BROWN_HAIR };
-  return elder(pilgrim(0x75825b, 0xe2d5ba, 0xb27e48));
+  // Biblical (Mishkan / Shiloh / Givon / Bayis Rishon): natural wool/linen earth tunics & woven sashes
+  if (variant === 0) return { ...manOfOld(0xa8553a, 0xe2d5ba, 0xd2be94, 0x3f5674), beard: 0.16 };
+  if (variant === 1) return { ...manOfOld(0x3c5f8a, 0xc29346, 0xe2d5ba, 0x8a5b34), hair: BROWN_HAIR };
+  return elder(manOfOld(0x75825b, 0xe2d5ba, 0xb27e48, 0x6b3a2a));
 }
 
 /** Puts a vessel that is sculpted in metres into a scene that is laid out in amos. */
@@ -2378,11 +2385,12 @@ function holdTorch(p: Prop, t: Troupe, hand: THREE.Vector3, leanX: number, leanZ
  * - On Shabbos/Yom Tov: zero torches, zero ember glow, zero staff-strike — calm torchless Levite night guards.
  *   This is a staging choice. The Mishnah gives no exception and does not say how the round was made on those days.
  */
-function nightWatch(p: Prop, t: Troupe, stock: RiteMaterials, holyDay: boolean): void {
+function nightWatch(p: Prop, t: Troupe, stock: RiteMaterials, holyDay: boolean, era: TempleEraId): void {
   const LEVI_ROBE = linear(0xdfd8c8);
   const LEVI_SASH: readonly RGB[] = [linear(0x4a5b73), linear(0x8e8678)];
   const leviGarb: Garb = { robe: LEVI_ROBE, sash: LEVI_SASH, hat: 'scarf', hatTint: linear(0x4a5b73), hair: BROWN_HAIR, beard: 0.14, barefoot: true, sculpt: { asset: 'hero_levi_sculpt' } };
-  const officerGarb: Garb = { robe: linear(0xd9ceb5), sash: [linear(0x6d2c28), linear(0xc29e5a)], mantle: linear(0x523929), hat: 'scarf', hatTint: linear(0x6d2c28), hair: GREY_HAIR, beard: 0.28, barefoot: true, sculpt: { asset: 'hero_pilgrim_man_sculpt', cloth: 0xd9ceb5, mantle: 0x523929 } };
+  const officerGarb: Garb = { robe: linear(0xd9ceb5), sash: [linear(0x6d2c28), linear(0xc29e5a)], mantle: linear(0x523929), hat: 'scarf', hatTint: linear(0x6d2c28), hair: GREY_HAIR, beard: 0.28, barefoot: true,
+    sculpt: isBiblical(era) ? { asset: 'hero_biblical_man_sculpt', mantle: 0x523929, sash: 0x6d2c28, scarf: 0x6d2c28 } : { asset: 'hero_pilgrim_man_sculpt', cloth: 0xd9ceb5, mantle: 0x523929 } };
 
   if (holyDay) {
     // Calm, reverent torchless night guards on Shabbos / Yom Tov.
@@ -2731,7 +2739,7 @@ function buildRite(stage: string, era: TempleEraId, stock: RiteMaterials, beasts
       return null;
     case 'daily_night_watch': {
       const holyDay = isHolyDayNow();
-      people((t) => nightWatch(p, t, stock, holyDay));
+      people((t) => nightWatch(p, t, stock, holyDay, era));
       // Place the Levite guard post strictly OUTSIDE the Azarah (Mishnah Middos 1:1–2; Rambam Beis HaBechirah 7:6, 8:6).
       const post = getLeviteWatchPostAmos(era);
       const watch = p.finish('shemiras_hamikdash', 'avodah_guards');
@@ -3353,15 +3361,17 @@ export function buildAvodahSequences(
     root.traverse((man) => {
       const person = man.userData.scenePerson as ScenePerson | undefined;
       if (!person || !(man instanceof THREE.Group)) return;
-      const { asset, cloth, mantle, pose } = person;
+      const { asset, cloth, mantle, sash, scarf, pose } = person;
       // They look at their hands, or before their feet when they bow over them.
       const look = pose.right.clone().add(pose.left).multiplyScalar(0.5);
       look.z = Math.max(look.z, 1);
-      bucket.push(humanMgr.register({ root: man, asset, scale: 1 / AMAH, pose, look, calm: 0.5, keepVisible: () => false, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }) }));
+      bucket.push(humanMgr.register({ root: man, asset, scale: 1 / AMAH, pose, look, calm: 0.5, keepVisible: () => false, ...(cloth === undefined ? {} : { cloth }), ...(mantle === undefined ? {} : { mantle }), ...(sash === undefined ? {} : { sash }), ...(scarf === undefined ? {} : { scarf }) }));
     });
   };
   /** The dyes of the owners of the Korbanos: tunic and mantle. One goes in the colours of the simple man, the next in others. */
   const OWNER_DYES = [[0xc9ae7c, 0x7a5a40], [0xd8cbb0, 0x6e4a4a], [0xcbbd9c, 0x56657a]] as const;
+  /** The same from the Mishkan to the First House: tunic, sash and head cloth. */
+  const OWNER_DYES_OF_OLD = [[0x7a5a40, 0x3f5674, 0xc9ae7c], [0x945238, 0xc4a367, 0xe2d5ba], [0x56657a, 0x8a5b34, 0xd2be94]] as const;
   let owners = 0;
   const masterAnimalUnregs: Array<() => void> = [];
   const korbanAnimalUnregs: Array<() => void> = [];
@@ -3811,12 +3821,12 @@ export function buildAvodahSequences(
     },
     human: ({ group: root, kohen, body: simple, pose, look, ownHandR, ground, handsOn, sculptAt }: KorbanPerson) => {
       if (handsOn) leaning.push({ root, pose, beast: handsOn, simple: [pose.right.clone(), pose.left.clone()], on: [new THREE.Vector3(), new THREE.Vector3()], head: null, isNew: true });
-      const [cloth, mantle] = OWNER_DYES[owners % OWNER_DYES.length]!;
+      const ofOld = isBiblical(present), [cloth, mantle] = OWNER_DYES[owners % OWNER_DYES.length]!, [tunic, sash, scarf] = OWNER_DYES_OF_OLD[owners % OWNER_DYES_OF_OLD.length]!;
       if (!kohen) owners += 1;
       korbanHumanUnregs.push(humanMgr.register({
-        root, asset: kohen ? 'hero_kohen_lavan_sculpt' : 'hero_pilgrim_man_sculpt', pose, calm: 0.7,
+        root, asset: kohen ? 'hero_kohen_lavan_sculpt' : ofOld ? 'hero_biblical_man_sculpt' : 'hero_pilgrim_man_sculpt', pose, calm: 0.7,
         keepVisible: (child) => !simple.has(child),
-        ...(kohen ? {} : { cloth, mantle }), ...(look ? { look } : {}), ...(ground ? { ground } : {}), ...(ownHandR ? { ownHand: 'right' as const } : {}),
+        ...(kohen ? {} : ofOld ? { mantle: tunic, sash, scarf } : { cloth, mantle }), ...(look ? { look } : {}), ...(ground ? { ground } : {}), ...(ownHandR ? { ownHand: 'right' as const } : {}),
         ...(sculptAt ? { position: sculptAt } : {}),
       }));
     },

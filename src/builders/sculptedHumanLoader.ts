@@ -1982,6 +1982,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
         tierEpoch++;
         for (const s of slots) releaseSlot(s);
         slots.length = 0;
+        for (const root of archetypeTemplates.values()) disposeSkeletons(root);
         archetypeTemplates.clear();
         ready.clear();
         sculptedHwTemplates.clear();
@@ -2082,6 +2083,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
       headwearMats.clear();
       sculptedHwTemplates.clear();
       sculptedBeardTemplates.clear();
+      for (const root of archetypeTemplates.values()) disposeSkeletons(root);
       archetypeTemplates.clear();
       frameCandidates.length = 0;
       allowedKeys.clear();
@@ -2122,7 +2124,7 @@ export function createNearHeroPool(parentGroup: THREE.Group): NearHeroPool {
  * - This file made the clones, so it alone frees their skeletons, each of them once.
  */
 export type HeroHumanAsset = 'hero_kohen_lavan_sculpt' | 'hero_kohen_gadol_sculpt' | 'hero_levi_sculpt' | 'hero_pilgrim_man_sculpt' | 'hero_pilgrim_woman_sculpt'
-  | 'hero_shlishi_man_sculpt' | 'hero_shlishi_woman_sculpt';
+  | 'hero_shlishi_man_sculpt' | 'hero_shlishi_woman_sculpt' | 'hero_biblical_man_sculpt' | 'hero_biblical_woman_sculpt';
 
 /** What a scene changes from frame to frame. All places are in the frame of the root. */
 export interface HeroHumanPose {
@@ -2165,9 +2167,13 @@ export interface HeroHumanTarget {
   readonly hem?: HumanGround;
   /** Length of a stride, which is two steps, in the frame of the sculpt, for who must come down on certain places. By default it goes with the speed. */
   readonly stride?: () => number;
-  /** Dyes for the plain cloth (a suit with its trousers), the mantle and the tichel. Skin, hair, shirt and tzitzis keep their own colours. */
+  /**
+   * Dyes for the plain cloth (a suit with its trousers), the mantle, the sash and the head cloth. In the dress of the Mishkan and of the First House the mantle is the
+   * tunic of a man, over his long under-tunic (`cloth`), and the simlah of a woman. Skin, hair, shirt and tzitzis keep their own colours.
+   */
   readonly cloth?: number;
   readonly mantle?: number;
+  readonly sash?: number;
   readonly scarf?: number;
   /** Shoes come off before one enters Har HaBayis (Berachos 9:5), so all are barefoot. This gives a man in the streets of the city sandals. */
   readonly sandals?: boolean;
@@ -2212,7 +2218,7 @@ export function listAgain(part: THREE.Object3D): void {
 }
 
 /** A gown that touches the ground must keep its hem level, so the foot under it hardly rolls. */
-const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1, hero_shlishi_woman_sculpt: 0.1 };
+const HERO_ROLL: Partial<Record<HeroHumanAsset, number>> = { hero_pilgrim_woman_sculpt: 0.1, hero_shlishi_woman_sculpt: 0.1, hero_biblical_woman_sculpt: 0.1 };
 const HERO_TELEPORT_MPS = 6;
 /** The longest time that `createHumanGait` takes in one update, in seconds. */
 const GAIT_MOST = 0.1;
@@ -2531,6 +2537,55 @@ function closeShoes(overlay: THREE.Group, color: number, materials: THREE.Materi
   for (const skin of skins) pullOnSocks(skin, toSculpt, materials, shod);
 }
 
+/** Frees the skeletons of a copy, each of them once. */
+function disposeSkeletons(root: THREE.Object3D): void {
+  const skeletons = new Set<THREE.Skeleton>();
+  root.traverse((node) => { if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton); });
+  for (const skeleton of skeletons) skeleton.dispose();
+}
+
+/** How far the arms of most models lean out at rest, in radians. */
+const REST_LEAN = 0.126;
+/**
+ * How far the gait turns the arms out from their rest. `measureHang` takes it that they lean out by `REST_LEAN` there. In a model whose arms stand farther out at
+ * rest, so that its hands are clear of a wide garment, most of the way out is made already.
+ */
+function hangFromRest(root: THREE.Object3D): number {
+  const hang = measureHang(root);
+  const [shoulder, hand] = ['upperArmL', 'handL'].map((name) => root.getObjectByName(name)?.getWorldPosition(new THREE.Vector3()));
+  if (!shoulder || !hand) return hang;
+  const farther = Math.atan2(hand.x - shoulder.x, shoulder.y - hand.y) - REST_LEAN;
+  return farther > 0.01 ? hang - 0.75 * farther : hang;
+}
+
+/**
+ * The soles of the shoes in place of those of the feet in them. A shoe is longer and rounder than its foot, so who rolls from one foot to the other would
+ * hover up to 6 mm above the ground. For each pitch and tilt of the foot it has the place of the shoe that is lowest then. The sculpt is at rest.
+ */
+function shoeSoles(overlay: THREE.Group, bare: HumanSoles, shod: ShodShapes): HumanSoles {
+  const soleOf = (side: 'left' | 'right'): HumanSoles['left'] => {
+    const name = side === 'left' ? 'footL' : 'footR';
+    const shoe = shod.get(name);
+    if (!shoe) return bare[side];
+    const ankle = overlay.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).applyMatrix4(overlay.matrixWorld.clone().invert());
+    const position = shoe.getAttribute('position') as THREE.BufferAttribute;
+    const kept = new Set<number>();
+    for (let pitch = -0.4; pitch < 0.7; pitch += 0.05) for (const tilt of [-0.3, 0, 0.3]) {
+      let [best, least] = [0, Infinity];
+      for (let i = 0; i < position.count; i++) {
+        const y = position.getY(i) - position.getZ(i) * Math.tan(pitch) + position.getX(i) * Math.tan(tilt);
+        if (y < least) [best, least] = [i, y];
+      }
+      kept.add(best);
+    }
+    // The ground may rise anywhere below it, so it has places along both of its sides, too.
+    for (let i = 0; i < SHOE_RINGS; i += 2) for (const j of [Math.round(SHOE_SIDES * 0.6), Math.round(SHOE_SIDES * 0.9)]) kept.add(i * SHOE_SIDES + j);
+    // The sculpt stands so much higher that the shoe has room below its foot.
+    return { ...bare[side], touch: Float64Array.from([...kept].flatMap((i) => [position.getX(i) - ankle.x, position.getY(i) + SHOE_THICK - ankle.y, position.getZ(i) - ankle.z])) };
+  };
+  return { left: soleOf('left'), right: soleOf('right') };
+}
+
 /** Length of a stride at 1 m/s: it goes with the length of the leg from the hip to the ankle. See `createHumanGait`. */
 function measureStride(group: THREE.Group): number {
   const [hip, knee, ankle] = ['thighL', 'shinL', 'footL'].map((name) => new THREE.Vector3().setFromMatrixPosition(group.getObjectByName(name)!.matrixWorld)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
@@ -2651,11 +2706,27 @@ const KNEE = 0.094, ANKLE = 0.052, SHOE = 0.008, ROBE_SWAY = 0.05;
  * behind the cloth next to it, which is a fifth of a metre away and draws it along.
  */
 const ROBE_DEEP = 0.41, ROBE_GIVE = 0.15, ROBE_DRAWS = 0.6, ROBE_SIDE = 0.45, ROBE_PULL = 0.06;
+/**
+ * How the robes of old are cut for stairs. `oval`: how many times deeper than wide the ring is round which the cloth is held evenly; on a circle most of a
+ * deep robe would hang from its sides. `wide` and `deep`: how much more cloth there is at the knees, which need it on a high step. At the hem it is 0.4 of that.
+ * `knee`: half the thickness of the knee under it, in metres.
+ * `floor`: the hem reaches the ground, so its height is taken where its folds hang after they have given way to the legs.
+ */
+interface RobeEase { readonly oval: number; readonly wide: number; readonly deep: number; readonly knee: number; readonly floor: boolean }
+const ROBE_PLAIN: RobeEase = { oval: 1, wide: 0, deep: 0, knee: KNEE, floor: false };
+const ROBE_EASE: Partial<Record<HeroHumanAsset, RobeEase>> = {
+  hero_biblical_man_sculpt: { oval: 1.5, wide: 0.15, deep: 0.19, knee: 0.074, floor: false },
+  hero_biblical_woman_sculpt: { oval: 1.25, wide: 0.06, deep: 0.08, knee: KNEE, floor: true },
+};
 interface RobeCut {
   readonly knees: number;
   readonly hem: number;
+  readonly oval: number;
+  readonly knee: number;
   /** How far the folds of the robe hang from the middle at the least on each side: at the knees, and then at the hem. */
   readonly room: Float64Array;
+  /** How far they hang from it at the most at the hem, if that reaches the ground. */
+  readonly far: Float64Array | null;
   /** The new shape and weights of each part, by the name of its mesh. */
   readonly parts: Map<string, {
     /** From the space of its bones at rest to that of the sculpt. Each part has a space of its own. */
@@ -2663,10 +2734,10 @@ interface RobeCut {
     readonly shape: Record<'position' | 'skinIndex' | 'skinWeight', THREE.BufferAttribute>;
   }>;
 }
-const robeWay = (k: number, out: THREE.Vector3): THREE.Vector3 => out.set(Math.sin((k / ROBE_SIDES) * Math.PI * 2), 0, Math.cos((k / ROBE_SIDES) * Math.PI * 2));
+const robeWay = (k: number, oval: number, out: THREE.Vector3): THREE.Vector3 => out.set(Math.sin((k / ROBE_SIDES) * Math.PI * 2) / oval, 0, Math.cos((k / ROBE_SIDES) * Math.PI * 2)).normalize();
 /** Between which two sides a place lies, and how far on the way from the one to the other. */
-const robeSide = ({ x, z }: THREE.Vector3): { side: number; next: number; part: number } => {
-  const turn = ((Math.atan2(x, z) / (Math.PI * 2) + 1) % 1) * ROBE_SIDES;
+const robeSide = ({ x, z }: THREE.Vector3, oval: number): { side: number; next: number; part: number } => {
+  const turn = ((Math.atan2(x * oval, z) / (Math.PI * 2) + 1) % 1) * ROBE_SIDES;
   const side = Math.floor(turn) % ROBE_SIDES;
   return { side, next: (side + 1) % ROBE_SIDES, part: turn % 1 };
 };
@@ -2675,11 +2746,11 @@ const robeSide = ({ x, z }: THREE.Vector3): { side: number; next: number; part: 
  * Below the hips the sculpt has its robe hang on the legs, and at the hem on the feet. On a step the hem is then drawn out into points, up to three
  * times its length. Here it hangs on two rings of points instead: one at the knees and one at the hem.
  */
-function cutRobe(overlay: THREE.Group): RobeCut {
+function cutRobe(overlay: THREE.Group, { oval, wide, deep: deeper, knee, floor }: RobeEase): RobeCut {
   overlay.updateMatrixWorld(true);
   const toSculpt = overlay.matrixWorld.clone().invert();
   const robes: THREE.SkinnedMesh[] = [];
-  overlay.traverse((mesh) => { if (mesh instanceof THREE.SkinnedMesh && /_(?:cloth|mantle|trim)$/.test(mesh.name)) robes.push(mesh); });
+  overlay.traverse((mesh) => { if (mesh instanceof THREE.SkinnedMesh && /_(?:cloth|mantle|sash|trim)$/.test(mesh.name)) robes.push(mesh); });
   const at = (name: string): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(overlay.getObjectByName(name)!.matrixWorld).applyMatrix4(toSculpt);
   const [hips, knees] = [at('thighL').y, at('shinL').y];
   const rests = robes.map(({ skeleton: { bones, boneInverses } }) => {
@@ -2687,6 +2758,7 @@ function cutRobe(overlay: THREE.Group): RobeCut {
     return toSculpt.clone().multiply(bones[pelvis]!.matrixWorld).multiply(boneInverses[pelvis]!);
   });
   const room = new Float64Array(2 * ROBE_SIDES).fill(Infinity);
+  const far = floor ? new Float64Array(ROBE_SIDES) : null;
   const p = new THREE.Vector3();
   const placed = robes.map((mesh, m) => {
     const position = mesh.geometry.attributes.position as THREE.BufferAttribute;
@@ -2706,6 +2778,8 @@ function cutRobe(overlay: THREE.Group): RobeCut {
     const pelvis = bones.findIndex(({ name }) => name === 'pelvis');
     const rest = rests[m]!;
     const toMesh = rest.clone().multiply(mesh.bindMatrix).invert();
+    // The robe comes forward below the hips. The ends of a sash hang on it and are finer, so they begin a little higher and stay before it.
+    const from = oval > 1 && mesh.name.endsWith('_sash') ? hips + 0.012 : hips;
     placed[m]!.forEach((v, i) => {
       p.copy(v).applyMatrix4(toMesh).toArray(position, 3 * i);
       let [onArms, all] = [0, 0];
@@ -2714,29 +2788,38 @@ function cutRobe(overlay: THREE.Group): RobeCut {
         all += w;
         if (/arm|hand/i.test(bones[skinIndex!.getComponent(i, k)]!.name)) onArms += w;
       }
-      if (onArms > 0.1 * all || v.y > hips) {
+      if (onArms > 0.1 * all || v.y > from) {
         // Here the robe hangs on the body.
         for (let k = 0; k < 4; k++) { const b = skinIndex!.getComponent(i, k); index[4 * i + k] = /thigh|shin|foot/.test(bones[b]!.name) ? pelvis : b; weight[4 * i + k] = skinWeight!.getComponent(i, k) / all; }
         return;
       }
       const up = THREE.MathUtils.clamp((v.y - knees) / (hips - knees), 0, 1);
-      const kneeT = Math.sqrt(THREE.MathUtils.clamp((hips - v.y) / Math.max(0.05, hips - knees), 0, 1));
+      const kneeT = Math.sqrt(THREE.MathUtils.clamp((from - v.y) / Math.max(0.05, hips - knees), 0, 1));
       const frontFactor = (v.z * v.z) / (v.x * v.x + v.z * v.z + 1e-4);
       v.x *= 1 + 0.22 * frontFactor * kneeT;
       v.z *= 1 + Math.max(0, ROBE_DEEP / deep - 1) * kneeT;
-      p.copy(v).applyMatrix4(toMesh).toArray(position, 3 * i);
-      const { side, next, part } = robeSide(v);
-      if (mesh.name.endsWith('_cloth')) for (let ring = 0; ring < 2; ring++) if (Math.abs(v.y - (ring ? hem : knees)) < (ring ? 0.05 : 0.12)) {
-        for (const k of [side, next]) room[ring * ROBE_SIDES + k] = Math.min(room[ring * ROBE_SIDES + k]!, Math.hypot(v.x, v.z));
-      }
       const down = THREE.MathUtils.clamp((knees - v.y) / (knees - hem), 0, 1);
+      // Beside the hands, which hang down to the middle of the thigh, there is no more cloth than before.
+      const ease = THREE.MathUtils.smoothstep(1 - up, 0.6, 1) * (1 - 0.6 * down);
+      // What is worn over the robe stays over it.
+      const over = oval > 1 && /_(?:mantle|sash|trim)$/.test(mesh.name) ? 0.045 : 0;
+      v.x *= 1 + (wide + over) * ease;
+      v.z *= 1 + (deeper + over) * ease;
+      p.copy(v).applyMatrix4(toMesh).toArray(position, 3 * i);
+      const { side, next, part } = robeSide(v, oval);
+      if (mesh.name.endsWith('_cloth')) for (let ring = 0; ring < 2; ring++) if (Math.abs(v.y - (ring ? hem : knees)) < (ring ? 0.05 : 0.12)) {
+        for (const k of [side, next]) {
+          room[ring * ROBE_SIDES + k] = Math.min(room[ring * ROBE_SIDES + k]!, Math.hypot(v.x, v.z));
+          if (ring && far) far[k] = Math.max(far[k]!, Math.hypot(v.x, v.z));
+        }
+      }
       const first = bones.length;
       index.set(up > 0 ? [pelvis, first + side, first + next, 0] : [first + side, first + next, first + ROBE_SIDES + side, first + ROBE_SIDES + next], 4 * i);
       weight.set(up > 0 ? [up, (1 - up) * (1 - part), (1 - up) * part, 0] : [(1 - down) * (1 - part), (1 - down) * part, down * (1 - part), down * part], 4 * i);
     });
     parts.set(mesh.name, { rest, shape: { position: new THREE.BufferAttribute(position, 3), skinIndex: new THREE.BufferAttribute(index, 4), skinWeight: new THREE.BufferAttribute(weight, 4) } });
   });
-  return { knees, hem, room, parts };
+  return { knees, hem, oval, knee, room, far, parts };
 }
 
 /**
@@ -2754,7 +2837,10 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
     geometry.boundingSphere = mesh.geometry.boundingSphere?.clone() ?? null;
     geometries.push(geometry);
     mesh.geometry = geometry;
-    mesh.skeleton = new THREE.Skeleton([...mesh.skeleton.bones, ...holds], [...mesh.skeleton.boneInverses, ...holds.map(() => part.rest.clone())]);
+    const { bones, boneInverses } = mesh.skeleton;
+    // Each mesh of a clone has a skeleton of its own, and nobody else sees this one any more.
+    mesh.skeleton.dispose();
+    mesh.skeleton = new THREE.Skeleton([...bones, ...holds], [...boneInverses, ...holds.map(() => part.rest.clone())]);
   });
   const part = (name: string): THREE.Object3D => overlay.getObjectByName(name)!;
   const pelvis = part('pelvis');
@@ -2779,7 +2865,7 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
   let sunk = 0;
   /** Makes room in the robe for a place of the leg that is so thick. What is wholly below the hem needs none. */
   const makeRoom = (thick: number): void => {
-    const { side, next, part: on } = robeSide(p);
+    const { side, next, part: on } = robeSide(p, cut.oval);
     const up = (p.y - cut.hem - level[side]!) / (cut.knees - cut.hem);
     for (const ring of [0, 1]) {
       const [a, b] = [ring * ROBE_SIDES + side, ring * ROBE_SIDES + next];
@@ -2795,16 +2881,16 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
     push.fill(-Infinity);
     pelvis.updateWorldMatrix(true, false);
     sunk = seen(pelvis).y - pelvisAtRest;
-    for (let k = 0; k < ROBE_SIDES; k++) { robeWay(k, way).multiplyScalar(cut.room[ROBE_SIDES + k]!); level[k] = ground(way.x, way.z); }
+    for (let k = 0; k < ROBE_SIDES; k++) { robeWay(k, cut.oval, way).multiplyScalar(cut.far ? cut.far[k]! : cut.room[ROBE_SIDES + k]!); level[k] = ground(way.x, way.z); }
     for (const { knee, foot, shoe, outline, ankle } of legs) {
       foot.updateWorldMatrix(true, false);
       kneePos.copy(seen(knee));
-      makeRoom(KNEE);
+      makeRoom(cut.knee);
       ankle.copy(seen(foot));
       makeRoom(ANKLE);
       for (const t of [0.33, 0.67]) {
         p.lerpVectors(kneePos, ankle, t);
-        makeRoom(THREE.MathUtils.lerp(KNEE, ANKLE, t));
+        makeRoom(THREE.MathUtils.lerp(cut.knee, ANKLE, t));
       }
       if (!shoe) continue;
       shoe.updateWorldMatrix(false, false);
@@ -2820,7 +2906,7 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
       for (let k = 0; k < ROBE_SIDES; k++) push[ring + k] = Math.max(own[k]!, -ROBE_GIVE * most, ROBE_DRAWS * Math.max(own[(k + 1) % ROBE_SIDES]!, own[(k + ROBE_SIDES - 1) % ROBE_SIDES]!));
     }
     for (let k = 0; k < ROBE_SIDES; k++) {
-      robeWay(k, way);
+      robeWay(k, cut.oval, way);
       // The cloth goes a little way with the leg on its side.
       const left = 0.5 + 0.5 * way.x;
       const sway = ROBE_SWAY * THREE.MathUtils.lerp(legs[1]!.ankle.z, legs[0]!.ankle.z, left);
@@ -2834,6 +2920,11 @@ function hangRobe(overlay: THREE.Group, cut: RobeCut, ground: HumanGround, geome
       const [one, side, other] = [-1, 0, 1].map((by) => holds[ring + k + by]!.position) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
       const [least, most] = [Math.max(one.z, other.z) - ROBE_PULL, Math.min(one.z, other.z) + ROBE_PULL];
       side.z = least > most ? (least + most) / 2 : THREE.MathUtils.clamp(side.z, least, most);
+    }
+    if (cut.far) for (let k = 0; k < ROBE_SIDES; k++) {
+      const { position } = holds[ROBE_SIDES + k]!;
+      robeWay(k, cut.oval, way).multiplyScalar(cut.far[k]!).add(position);
+      position.y = ground(way.x, way.z);
     }
   };
 }
@@ -2858,7 +2949,7 @@ interface AttachedHero {
   seen: boolean;
   speed: number;
 }
-interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly stridesBy: number; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material>; readonly shod: ShodShapes; /** The same with the hands closed. */ readonly closed: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** For who walks on stairs. */ robe?: RobeCut }
+interface HeroTemplate { readonly group: THREE.Group; readonly reach: THREE.Box3; readonly stridesBy: number; readonly soles: HumanSoles | null; readonly hang: number; readonly materials: ReadonlyMap<THREE.Material, THREE.Material>; readonly shod: ShodShapes; /** The same with the hands closed. */ readonly closed: Map<THREE.BufferGeometry, THREE.BufferGeometry>; /** For who walks on stairs. */ robe?: RobeCut; /** For who wears closed shoes. */ shoes?: HumanSoles }
 
 const HERO_X = new THREE.Vector3(1, 0, 0);
 const HERO_Z = new THREE.Vector3(0, 0, 1);
@@ -2897,11 +2988,11 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     if (pending) return pending;
     const own = generation;
     // `releaseAll` has already let go of a load from before. The same file may be asked for again since, and that claim is not ours to touch.
-    const loading = assets.load(asset, of).then((shared) => {
-      if (own !== generation) return null;
-      // The asset library keeps `shared` for others too, so nothing in it is changed: the bounds and the settings of the materials go on copies.
+    const loading = assets.load(asset, of).then((group) => {
+      // The nodes and the skeletons of `group` are a copy for this caller alone, and the asset library does not free them.
+      if (own !== generation) { disposeSkeletons(group); return null; }
+      // It keeps the geometries and materials for others too, so nothing in those is changed: the bounds and the settings of the materials go on copies.
       // Those geometries use the same buffers, and the ones of the library are never drawn.
-      const group = cloneSkinned(shared) as THREE.Group;
       const materials = new Map<THREE.Material, THREE.Material>();
       group.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
@@ -2921,7 +3012,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
         node.geometry = geometry;
       });
       const soles = measureSoles(group);
-      const hang = measureHang(group);
+      const hang = hangFromRest(group);
       const template = { group, reach: measureHeroReach(group, soles, hang), stridesBy: measureStride(group), soles, hang, materials, shod: new Map(), closed: new Map() };
       templates.set(asset, template);
       inflight.delete(asset);
@@ -2941,9 +3032,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     if (!hero) return;
     attached.delete(target);
     hero.overlay.removeFromParent();
-    const skeletons = new Set<THREE.Skeleton>();
-    hero.overlay.traverse((node) => { if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton); });
-    for (const skeleton of skeletons) skeleton.dispose();
+    disposeSkeletons(hero.overlay);
     for (const material of hero.materials) material.dispose();
     for (const geometry of hero.geometries) geometry.dispose();
     for (const child of hero.hidden) child.visible = true;
@@ -2951,7 +3040,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
   };
 
   /** Dyes one garment of one person. The cloth of our time is baked undyed and has its colour as a factor, whose place the dye takes. */
-  const dye = (overlay: THREE.Group, part: 'cloth' | 'trousers' | 'mantle' | 'scarf', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
+  const dye = (overlay: THREE.Group, part: 'cloth' | 'trousers' | 'mantle' | 'sash' | 'scarf', tint: number, materials: THREE.Material[], geometries: THREE.BufferGeometry[]): void => {
     const mesh = overlay.getObjectByName(`${overlay.name.slice('sculpted-human-hero_'.length, -'_sculpt'.length)}_${part}`)
       ?? overlay.getObjectsByProperty('isSkinnedMesh', true).find((o) => o.name.endsWith(`_${part}`));
     if (!(mesh instanceof THREE.SkinnedMesh)) return;
@@ -2974,7 +3063,7 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     overlay.name = `sculpted-human-${target.asset}`;
     const materials: THREE.Material[] = [];
     const geometries: THREE.BufferGeometry[] = [];
-    for (const [part, tint] of [['cloth', target.cloth], ['trousers', target.cloth], ['mantle', target.mantle], ['scarf', target.scarf]] as const) if (tint !== undefined) dye(overlay, part, tint, materials, geometries);
+    for (const [part, tint] of [['cloth', target.cloth], ['trousers', target.cloth], ['mantle', target.mantle], ['sash', target.sash], ['scarf', target.scarf]] as const) if (tint !== undefined) dye(overlay, part, tint, materials, geometries);
     if (target.sandals) strapSandals(overlay, geometries, materials);
     if (target.shoes !== undefined) closeShoes(overlay, target.shoes, materials, template.shod);
     if (target.holdsFourKinds) overlay.traverse((mesh) => {
@@ -2983,10 +3072,11 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
       if (!template.closed.has(open)) template.closed.set(open, closeHands(mesh, SCULPT_HANDS));
       mesh.geometry = template.closed.get(open)!;
     });
+    const soles = template.soles && (target.shoes === undefined ? template.soles : (template.shoes ??= shoeSoles(overlay, template.soles, template.shod)));
     const gait = createHumanGait(overlay, {
-      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground && ((x, z) => (between ? 0 : target.ground!(x, z))), hang: template.hang, ...(template.soles ? { soles: template.soles } : {}),
+      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground && ((x, z) => (between ? 0 : target.ground!(x, z))), hang: template.hang, ...(soles ? { soles } : {}),
     });
-    const drape = target.hem ? hangRobe(overlay, (template.robe ??= cutRobe(overlay)), target.hem, geometries) : null;
+    const drape = target.hem ? hangRobe(overlay, (template.robe ??= cutRobe(overlay, ROBE_EASE[target.asset] ?? ROBE_PLAIN)), target.hem, geometries) : null;
     if (target.ownHand) overlay.getObjectByName(target.ownHand === 'left' ? 'handL' : 'handR')?.scale.setScalar(1e-4);
     overlay.scale.setScalar(target.scale ?? 1);
     if (target.position) overlay.position.set(...target.position);
@@ -3073,7 +3163,8 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
     for (const { materials, group, shod, closed } of templates.values()) {
       for (const geometry of [...shod.values(), ...closed.values()]) geometry.dispose();
       for (const material of materials.values()) material.dispose();
-      group.traverse((node) => { if (node instanceof THREE.SkinnedMesh) { node.skeleton.dispose(); node.geometry.dispose(); } });
+      disposeSkeletons(group);
+      group.traverse((node) => { if (node instanceof THREE.SkinnedMesh) node.geometry.dispose(); });
     }
     templates.clear();
     inflight.clear();
