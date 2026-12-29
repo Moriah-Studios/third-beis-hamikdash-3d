@@ -1673,6 +1673,8 @@ console.log('5. Scenes');
 
 const ERAS = ['mishkan', 'shiloh', 'bayis_rishon', 'bayis_sheni', 'bayis_sheni_ezra', 'bayis_shlishi'];
 /** The stages of the service of the day and of Yom Kippur in which people may become sculpts. */
+/** The owner in the Mishkan, Shiloh, Givon and the First House (Cycle 18A). */
+const OF_OLD = 'hero_biblical_man_sculpt';
 const SERVICE = ['oath_of_kohen_gadol', 'daily_night_watch', 'daily_morning_tamid_slaughter', 'daily_midday_korbanos'];
 
 await check('scenes: low and medium keep the simple people; on high each Kohen, Levi and owner stands or walks as a sculpt, and nobody in the dress of our time does', async () => {
@@ -1705,7 +1707,7 @@ await check('scenes: low and medium keep the simple people; on high each Kohen, 
       assert.equal(asset === GADOL, id === 'oath_of_kohen_gadol', `${where}: ${asset}`);
       assert.equal(asset === LEVI, id === 'daily_night_watch' && asset === LEVI, `${where}: a Levi serves in the place of a Kohen`);
       if (simple.name === 'kohen') assert.equal(asset, LAVAN, where);
-      if (simple.name === 'owner') assert.equal(asset, MAN, where);
+      if (simple.name === 'owner') assert.equal(asset, ['mishkan', 'shiloh', 'givon', 'bayis_rishon'].includes(era) ? OF_OLD : MAN, where);
       if (simple.userData.scenePerson) assert.equal(asset, simple.userData.scenePerson.asset, where);
       sculpt.traverse((o) => assert.notEqual(o.name, 'sandal', `${where}: shoes on the holy ground`));
       assert.equal(sculptsIn(simple).length, 1, `${where}: one sculpt for each person`);
@@ -1741,7 +1743,7 @@ await check('scenes: low and medium keep the simple people; on high each Kohen, 
   scenes.setQuality('low');
   assert.equal(sculptsIn(root).length, 0, 'low must bring the simple people back');
   scenes.dispose();
-  assert.deepEqual(Object.keys(seen).sort(), [LAVAN, GADOL, LEVI, MAN].sort());
+  assert.deepEqual(Object.keys(seen).sort(), [LAVAN, GADOL, LEVI, MAN, OF_OLD].sort());
   return `${stages} stages: ${Object.entries(seen).map(([asset, ids]) => `${asset.slice(5, -7)} in ${ids.size}`).join(', ')}; nobody goes faster than ${fastest.toFixed(2)} m/s`;
 });
 
@@ -1914,7 +1916,7 @@ await check('scenes: Menachos 93a, Semichah: both palms of the owner press on th
     for (const era of eras) for (const id of ['olah_1_semichah', 'chatas_1_shechitah', 'shelamim_1_shechitah', 'asham_1_shechitah']) {
       open(id, era);
       await settled(root);
-      const owner = shownSculpts(root).find((o) => o.name.includes(MAN) && o.parent.name === 'owner');
+      const owner = shownSculpts(root).find((o) => o.name.includes(['mishkan', 'shiloh', 'givon', 'bayis_rishon'].includes(era) ? OF_OLD : MAN) && o.parent.name === 'owner');
       const beasts = []; root.traverseVisible((o) => { if (o.name.startsWith('sculpted-animal-')) beasts.push(o); });
       assert.ok(owner && beasts.length > 0, `${era}/${id}: ${beasts.length} beasts`);
       const skin = skinsOf(owner).find((m) => partOf(m) === 'skin');

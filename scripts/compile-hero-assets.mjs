@@ -148,6 +148,14 @@ const ASSET_TIER_SIMPLIFY = {
     // The underside of the tichel closes it against the head, and each end that hangs down has two sides 3 mm apart: both stay as they are.
     lite: { parts: { cloth: { ratio: 0.66, keep: 'hand' }, scarf: { ratio: 0.8, hold: ([x, y, z]) => (z < -0.085 && y < 1.5) || (y < 1.602 && z > -0.085 && Math.hypot(x / 0.0855, (z + 0.01) / 0.1) < 0.97) }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
   },
+  hero_biblical_man_sculpt: {
+    // The ends of his sash hang a few millimetres in front of the tunic. There both stay as they are, or the one would come through the other in a bow.
+    lite: { parts: { cloth: { ratio: 0.68 }, mantle: { ratio: 0.6, keep: 'hand', hold: ([x, y, z]) => z > 0.05 && Math.abs(x) < 0.09 && y > 0.6 && y < 1.06 }, sash: { ratio: 0.62, hold: ([x, y, z]) => z > 0.05 && Math.abs(x) < 0.09 && y > 0.6 && y < 1.06 }, scarf: { ratio: 0.66 }, trim: { ratio: 0.9 }, hair: { ratio: 0.5 }, skin: { ratio: 0.42 } } },
+  },
+  hero_biblical_woman_sculpt: {
+    // The underside of the veil closes it against the head, and stays as it is.
+    lite: { parts: { cloth: { ratio: 0.56, keep: 'hand' }, mantle: { ratio: 0.62 }, scarf: { ratio: 0.66, hold: ([x, y, z]) => y > 1.45 && y < 1.592 && z > -0.085 && Math.hypot(x / 0.0855, (z + 0.01) / 0.1) < 0.97 }, skin: { ratio: 0.52 }, stocking: { ratio: 0.55 } } },
+  },
 };
 /**
  * WebP quality for the rigged animals. Their fleece, hair and feathers fill the whole normal map with fine noise, which lossless WebP
@@ -162,7 +170,9 @@ const ASSET_TEXTURE_QUALITY = Object.fromEntries([
   ...['judean_olive_sculpt', 'judean_olive_gnarled_sculpt', 'judean_cypress_sculpt', 'judean_date_palm_sculpt', 'temple_golden_vine_cluster_sculpt',
     'temple_palm_relief_sculpt', 'ritual_arba_minim_sculpt', 'street_pilgrimage_props_sculpt'].map((name) => [name, PLANT_AND_PROP_TEXTURES]),
   ...['korban_lamb_sculpt', 'korban_bull_sculpt', 'korban_goat_sculpt', 'korban_ram_sculpt', 'korban_dove_sculpt', 'city_rooster_sculpt'].map((name) => [name, RIGGED_ANIMAL_TEXTURES]),
-  ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt', 'hero_shlishi_man_sculpt', 'hero_shlishi_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
+  ...['hero_kohen_lavan_sculpt', 'hero_levi_sculpt', 'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt', 'hero_shlishi_man_sculpt', 'hero_shlishi_woman_sculpt', 'hero_biblical_woman_sculpt'].map((name) => [name, RIGGED_HUMAN_TEXTURES]),
+  // Eight materials leave a lite file less room for its maps.
+  ['hero_biblical_man_sculpt', { lite: { colour: 88, normal: 88 }, hd: { colour: 89, normal: 86 } }],
   // The eight garments need seven sets of maps, so each map gets a little less.
   ['hero_kohen_gadol_sculpt', { lite: { colour: 91, normal: 92 }, hd: { colour: 87, normal: 82 } }],
 ]);

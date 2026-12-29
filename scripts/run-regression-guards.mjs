@@ -29,6 +29,7 @@ const GUARDS = [
   ['scripts/test-cycle16b-solid-cutaway-shader-palms.mjs'],
   ['scripts/test-cycle17a-shlishi-rigged-humans.mjs'],
   ['scripts/test-cycle17b-guards-polish.mjs'],
+  ['scripts/test-cycle18a-biblical-rigged-humans.mjs'],
   ['scripts/test-cycle18b-forge-finale-rocks-ornaments.mjs'],
   ['scripts/test-forge-phase1-animals.mjs'],
   ['scripts/test-forge-phase2-humans.mjs'],

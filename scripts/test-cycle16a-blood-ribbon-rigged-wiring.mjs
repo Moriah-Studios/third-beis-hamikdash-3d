@@ -1564,11 +1564,11 @@ await check('road: the legs of a simple walker are wrapped in the cloth of his o
 
 await check('road: nobody is sculpted on low and medium, in other eras, for the cameras of a reflection, or when nobody looks', async () => {
   network.asked.length = 0;
-  for (const [era, quality] of [['bayis_sheni', 'low'], ['bayis_sheni', 'medium'], ['bayis_shlishi', 'medium'], ['bayis_rishon', 'high']]) {
+  for (const [era, quality] of [['bayis_sheni', 'low'], ['bayis_sheni', 'medium'], ['bayis_shlishi', 'medium'], ['bayis_rishon', 'medium'], ['mishkan', 'high']]) {
     const s = street(era, quality);
     const list = s.walkers();
-    // The road is walked in the days of the Second Temple and of the Third.
-    assert.equal(list.length > 0, /sheni|shlishi/.test(era), `${era}: ${list.length} walkers`);
+    // The road is walked in the days of all three Houses.
+    assert.equal(list.length > 0, /rishon|sheni|shlishi/.test(era), `${era}: ${list.length} walkers`);
     if (!list.length) { s.people.dispose(); continue; }
     const eye = list[0].at.clone().add(new THREE.Vector3(2, 1.6, 2));
     await s.run(eye, 2.5);

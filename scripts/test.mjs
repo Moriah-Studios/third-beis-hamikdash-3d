@@ -12890,6 +12890,8 @@ async function checkStage3PbrAndRadiosity(vite) {
     ['hero_pilgrim_woman_sculpt', 5500, 11500],
     ['hero_shlishi_man_sculpt', 5500, 11500],
     ['hero_shlishi_woman_sculpt', 5500, 11500],
+    ['hero_biblical_man_sculpt', 5500, 11500],
+    ['hero_biblical_woman_sculpt', 5500, 11500],
   ];
   for (const [assetName, maxLite, maxHd] of sculptedTriCaps) {
     for (const [tier, maxTris] of [['lite', maxLite], ['hd', maxHd]]) {
@@ -12916,6 +12918,7 @@ async function checkStage3PbrAndRadiosity(vite) {
     'hero_kohen_lavan_sculpt', 'hero_kohen_gadol_sculpt', 'hero_levi_sculpt',
     'hero_pilgrim_man_sculpt', 'hero_pilgrim_woman_sculpt',
     'hero_shlishi_man_sculpt', 'hero_shlishi_woman_sculpt',
+    'hero_biblical_man_sculpt', 'hero_biblical_woman_sculpt',
   ]) {
     const master = path.join(ROOT, 'assets-src/models', `${nm}.glb`);
     const lite = path.join(ROOT, 'public/models/lite', `${nm}.glb`);

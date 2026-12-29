@@ -1678,7 +1678,7 @@ export function buildJerusalemPilgrims(
         group.add(mesh);
       }
       const armGeo = buildSculptedArm(0xffffff, 0xc99672, true);
-      const legGeo = modern ? buildSculptedLeg(0xffffff, 0x3a281d, true) : buildRobedLeg(0x3a281d, rishon ? -0.42 : undefined);
+      const legGeo = modern ? buildSculptedLeg(0xffffff, 0x3a281d, true) : buildRobedLeg(0x3a281d, rishon ? -0.22 : undefined);
       walkerGeos.push(armGeo, legGeo);
       const corners = legGeo.getAttribute('position');
       const low = Array.from({ length: corners.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(corners, k)).filter(({ y }) => y < 0.12 - LEG.hip);

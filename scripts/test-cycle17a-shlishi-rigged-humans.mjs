@@ -817,7 +817,7 @@ await check('festivals: another scene, a lower quality and the end give back eve
   const book = ledger(), notes = [];
   try {
     for (const [how, leave] of [
-      ['a festival without them', (f) => f.open('sukkos', 'sukkos_shiloach_drawing', 'bayis_rishon')], ['medium', (f) => f.change('medium')], ['the end', (f) => f.staging.dispose()],
+      ['a festival without them', (f) => f.open('kiddush_hachodesh', 'kh_masuos_olives', 'bayis_rishon')], ['medium', (f) => f.change('medium')], ['the end', (f) => f.staging.dispose()],
     ]) {
       const f = festival('ultra');
       f.open('sukkos', 'sukkos_shiloach_drawing');

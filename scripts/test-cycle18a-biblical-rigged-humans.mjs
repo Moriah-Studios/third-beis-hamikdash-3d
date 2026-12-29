@@ -496,7 +496,7 @@ const LOW_EYES = [[0, 1], [0.08, 6], [0.16, 8], [0.24, 10], [0.32, 10], [0.45, 1
  * `pixels`: of the faces that are seen, by part and region, the most in one picture. Each picture looks at the neck, 200 by 200 looks, 53 degrees wide.
  * `reached`: all triangles of skin besides the face, the jaw and the hands that a ray from such an eye reaches, aimed at the middle of the triangle and near its corners.
  */
-const fromBelow = (root, floor = () => 0, eyes = LOW_EYES) => {
+const fromBelow = (root, floor = null, eyes = LOW_EYES) => {
   const faces = [], bone = (name) => placeOf(root.getObjectByName(name)), joints = { hands: [bone('handL'), bone('handR')], neck: bone('neck') };
   for (const mesh of all(root, (o) => o.isMesh && seen(o))) {
     const places = drawnAt(mesh), names = mesh.isSkinnedMesh ? boneNamesOf(mesh) : null, { index } = mesh.geometry;
@@ -507,9 +507,9 @@ const fromBelow = (root, floor = () => 0, eyes = LOW_EYES) => {
   }
   const bare = faces.filter(({ key }) => /^skin:/.test(key) && !/^skin:(?:face|jaw|hand)$/.test(key));
   const middle = placeOf(root), size = 200, near = 0.004, [ahead, right, up, p] = Array.from({ length: 4 }, () => new THREE.Vector3());
-  const pixels = {}, reached = new Map(), stands = floor(middle.x, middle.z);
+  const pixels = {}, reached = new Map();
   for (const [r, count] of eyes) for (let k = 0; k < count; k++) {
-    const turn = (k / count) * Math.PI * 2 + r * 9, x = middle.x + r * Math.sin(turn), z = middle.z + r * Math.cos(turn), eye = new THREE.Vector3(x, middle.y + floor(x, z) - stands + 0.025, z);
+    const turn = (k / count) * Math.PI * 2 + r * 9, x = middle.x + r * Math.sin(turn), z = middle.z + r * Math.cos(turn), eye = new THREE.Vector3(x, (floor ? floor(x, z) : middle.y) + 0.025, z);
     const front = faces.filter(({ normal, d }) => normal.dot(eye) > d);
     // The picture. The nearest face wins.
     ahead.subVectors(joints.neck, eye).normalize();
@@ -553,7 +553,7 @@ const fromBelow = (root, floor = () => 0, eyes = LOW_EYES) => {
 };
 for (const tier of TIERS) await check(`dress: ${tier}: an eye 25 mm above the ground, below her gown or up to 2.2 m from her, sees no skin of the woman but her face and her hands, in every pose, on a slope and in a turn`, async () => {
   let looks = 0, dark = Infinity, face = 0;
-  const judge = ({ root, where, floor = () => 0 }) => {
+  const judge = ({ root, where, floor = null }) => {
     const { pixels, reached } = fromBelow(root, floor);
     looks++;
     assert.deepEqual([...reached.values()].slice(0, 5), [], `${where}: rays from the ground reach ${reached.size} triangles of skin`);
