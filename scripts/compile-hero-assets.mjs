@@ -123,13 +123,24 @@ const ASSET_TIER_SIMPLIFY = {
   // hem of the Me'il with its bells and pomegranates, the hem of the Efod and the Me'il under it, and the top of the panel on the back. The hem
   // of the Me'il turns inward, so for the library it is no edge, and it has to be held by its height.
   hero_kohen_lavan_sculpt: {
-    lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, hair: { ratio: 0.6 }, skin: { ratio: 0.545 } } },
+    // Held in the robe: what is under the two ends of the Avnet, because both swing with the legs. Held in the sleeves: the cuffs.
+    lite: { parts: { cloth: { ratio: 0.64, hold: ([x, y, z]) => (z > 0.05 && x > -0.03 && x < 0.15 && y > 0.36 && y < 1.07) || (Math.abs(x) > 0.2 && y > 0.78 && y < 0.93) }, hair: { ratio: 0.6 }, skin: { ratio: 0.545 } } },
   },
   hero_kohen_gadol_sculpt: {
+    // His eight garments leave few triangles for his face and hands, so what one looks at first is held: the nose, the brows, the lips, the rims of the
+    // ears, the tips of the fingers, and the edge of the palm that covers the root of the little finger. In the Kesones the
+    // hem is held, so that what goes is under the Me'il.
+    // Each garment lies on the corners of the one under it, so both are held where they meet: along the edges of the Efod and of the Cheshev, at the
+    // hem of the Me'il with its bells, and under the straps. So is all that is fastened to another piece: the Choshen with its chains and its laces of
+    // techeiles, the settings of the shoham stones, and the Tzitz with its cords. Of the Cheshev every second column stays between its two edges, so that
+    // its gold borders keep one width. Of the panel on his back the two lower corners stay on the Cheshev.
+    // Beside the hands every second row of the apron is enough: with all of them held, long narrow triangles are left there, which show as a dark line.
     lite: { parts: {
-      cloth: { ratio: 0.66, keep: 'hand' }, hair: { ratio: 0.42 }, skin: { ratio: 0.34 }, gems: { ratio: 0.38, open: true },
-      meil: { ratio: 0.71, hold: ([x, y, z]) => y < 0.412 || (z < 0.05 && y > (Math.abs(x) < 0.06 ? 0.4 : 0.45) && y < 0.64) || (z < -0.1 && y > 1.3 && y < 1.4) || (Math.abs(x) > 0.13 && z > 0.08 && y > 0.62 && y < 0.86) },
-      trim: { ratio: 0.6, open: true, hold: ([x, y, z]) => (y > 0.5 && y < (z < -0.1 ? 0.62 : 0.56)) || (z < -0.1 && y > 1.3 && y < 1.4) || (Math.abs(x) > 0.13 && z > 0.08 && y > 0.62 && y < 0.86) },
+      cloth: { ratio: 0.4535, hold: ([x, y]) => y < 0.15 || (Math.abs(x) > 0.2 && y > 0.79 && y < 0.95) || (y > 1.4 && y < 1.56) }, hair: { ratio: 0.39, hold: ([x, y, z]) => Math.abs(x) < 0.036 && y > 1.57 && y < 1.622 && z > 0.06 },
+      skin: { ratio: 0.425, hold: ([x, y, z]) => (Math.abs(x) < 0.028 && y > 1.59 && y < 1.69 && z > 0.05) || (Math.abs(x) > 0.085 && y > 1.6 && y < 1.69)
+        || (Math.abs(x) > 0.15 && ((y > 0.65 && y < 0.706) || (y > 0.77 && y < 0.781 && z < 0.03))) },
+      meil: { ratio: 0.7, hold: ([x, y, z]) => (z > 0.08 && Math.abs(x) < 0.14 && y > 1.17 && y < 1.4) || y < 0.5 || (z < 0.05 && y < 0.58) || (y > 0.58 && y < 1.08 && Math.abs(x) > 0.1 && z > 0.04) || (y > 1.135 && (z < -0.05 || Math.abs(x) > 0.14)) || (y > 1.33 && Math.abs(x) > 0.06) },
+      trim: { ratio: 0.6, open: true, hold: ([x, y, z]) => y < 0.45 || y > 1.139 || (y > 1.1368 && Math.abs(x) > 0.136) || (y > 1.083 && (y < 1.0893 || Math.round((Math.atan2(x, z) * 22) / Math.PI) % 2 === 0)) || (y > 0.5 && y < 0.58) || (z < -0.1 && Math.abs(x) < 0.09 && y > 0.5 && y < 0.66) || (y > 0.58 && y < 1.08 && Math.abs(x) > 0.1 && (z > 0.065 || (z > 0.04 && Math.round((y - 0.555) / 0.0745) % 2 === 0))) },
     } },
   },
   hero_levi_sculpt: {
