@@ -4186,12 +4186,13 @@ const SCARF_DYES = [0x77859a, 0x6d4461, 0xded2bc] as const;
 /**
  * What goes with the dyed tunic of a man and with the dyed simlah of a woman, from the Mishkan to the First House: his woven sash and his
  * head cloth, her gown and her veil. The sources do not give the colours. They are those of plants and of undyed wool.
+ * A veil is blue, grey-blue or green: in the shade beside her face a brown or a cream one looks like hair.
  */
 const BIBLICAL_DYES = {
   sash: [0x3f5674, 0x6b3a2a, 0x8a6a3a],
   headcloth: [0xc9ae7c, 0xe2d5ba, 0x8d9474],
   gown: [0x7a4a38, 0x5d6b4c, 0x4a5a74],
-  veil: [0x46607a, 0xcdb58c, 0x74493a],
+  veil: [0x46607a, 0x8fa0ae, 0x5f7f68],
 } as const;
 const hexOf = ([r, g, b]: RGB): number => new THREE.Color(r, g, b).getHex();
 

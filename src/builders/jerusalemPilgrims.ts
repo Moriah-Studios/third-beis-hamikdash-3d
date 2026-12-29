@@ -847,9 +847,9 @@ const SHOES = [0x3a281d, 0x4a2f1c, 0x59402a] as const;
 /** In the third Yerushalayim: the black shoes of a man, the dark flat ones of a woman, and the cloths over her hair. */
 const MODERN_SHOES = { man: 0x17171b, woman: 0x25222a } as const;
 const TICHELS = [0x77859a, 0x6d4461, 0xded2bc] as const;
-/** In the days of the First House: the sash of a man and the veil of a woman. */
+/** In the days of the First House: the sash of a man, and the veil of a woman, which has no colour that looks like hair in the shade. */
 const SASHES = [0x3f5674, 0x6b3a2a, 0x8a6a3a] as const;
-const VEILS = [0xcdb58c, 0xe2d5ba, 0x8fa0ae] as const;
+const VEILS = [0x5f7f68, 0x46607a, 0x8fa0ae] as const;
 /**
  * The lanes of the road from the Shiloach to the Ophel gate, in metres from its middle: two at each side. The people who stand about on it
  * (`city-pilgrim-stream-ridge` of jerusalemCity.ts) have its middle.

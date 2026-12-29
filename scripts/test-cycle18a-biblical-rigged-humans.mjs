@@ -851,6 +851,8 @@ const civilians = (f) => sculptsIn(f.group).filter((s) => /, sculpted \d+$/.test
 const sceneOf = (era) => (['mishkan', 'shiloh', 'givon'].includes(era) ? ['yovel', 'yovel_sanhedrin'] : ['sukkos', 'sukkos_shiloach_drawing']);
 /** The colour that a garment has on the screen, but for its weave: the dye lies in the corners. */
 const dyeOn = (mesh) => { const at = mesh.geometry.getAttribute('color'), { r, g, b } = mesh.material.color; return new THREE.Color(r, g, b).multiply(at ? new THREE.Color(at.getX(0), at.getY(0), at.getZ(0)) : new THREE.Color(1, 1, 1)).getHexString(); };
+/** Whether a veil has a colour of hair, from brown to yellow. In the shade beside her face such a veil looks like hair. */
+const likeHair = (veil) => { const { h, s } = new THREE.Color(`#${dyeOn(veil)}`).getHSL({}, THREE.SRGBColorSpace); return s > 0.12 && h < 0.17; };
 
 for (const era of ERAS) for (const quality of ['high', 'ultra']) await check(`festivals: ${era}: ${quality}: in all scenes: Biblical dress alone, four of a crowd, men and women, grown, and ${era === 'bayis_rishon' ? 'shoes exactly outside Har HaBayis' : 'all barefoot by the Mishkan'}`, async () => {
   const f = festival(quality), count = { stages: 0, men: 0, women: 0, shod: 0, barefoot: 0 }, looks = new Set();
@@ -875,6 +877,8 @@ for (const era of ERAS) for (const quality of ['high', 'ultra']) await check(`fe
       if (woman) {
         const stocking = meshes.filter((o) => partOf(o) === 'stocking');
         assert.ok(stocking.length === 1 && seen(stocking[0]), `${where}: no stockings`);
+        const veil = meshes.find((o) => partOf(o) === 'scarf');
+        assert.ok(seen(veil) && !likeHair(veil), `${where}: her veil has the colour of hair, ${dyeOn(veil)}`);
       }
       looks.add(meshes.filter((o) => ['cloth', 'mantle', 'sash', 'scarf'].includes(partOf(o))).map(dyeOn).join());
       count[woman ? 'women' : 'men']++;
@@ -1213,6 +1217,8 @@ await check('street: at most six on high and eight on ultra, the nearest, within
       const shoes = all(p, (o) => o.name === 'shoe');
       assert.equal(shoes.length, 2, `${p.parent.name} is barefoot in the street`);
       assert.equal(outOfShoes(p).out.length, 0, `${p.parent.name}: a foot is out of its shoe`);
+      const veil = p.name.endsWith(WOMAN) && all(p, (o) => partOf(o) === 'scarf')[0];
+      assert.ok(!veil || !likeHair(veil), `${p.parent.name}: her veil has the colour of hair, ${veil && dyeOn(veil)}`);
     }
     assert.equal(away.length, people.length, `${away.length} simple walkers are put away for ${people.length} sculpts`);
     assert.ok(away.every((w) => w.kind !== 'child'), 'a child became a sculpt');
