@@ -1157,14 +1157,14 @@ function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, ton
   const lap = 0.045;
   const row = (y) => lap + (1 - lap) * (1 - form.level(y));
   let lines = [0, lap, ...[...steps(rows - 5).map((r) => r * 0.865), 0.91, 0.95, 0.984, 1].slice(1).map((r) => lap + (1 - lap) * r)];
-  // `through` moves the nearest row of corners to a height where another garment begins.
+  // `through` moves the row of corners nearest to a height to another height, where another garment begins or ends: `[from, to]`. `[null, to]` adds a row.
   // A sash holds the robe between two heights (`girdle`). There it lies smooth, a row of corners runs along each edge of the sash, and what the sash hides is left out,
   // but for the turns (`seen`) where one looks down behind the sash through a slit of the garment between them.
   // `tuck` is how far the upper part goes down behind the edge of the sash.
   const held = girdle && [row(girdle[0]), row(girdle[1] - tuck)];
   if (held) { for (const t of held) { const near = lines.reduce((best, x, i) => (abs(x - t) < abs(lines[best] - t) ? i : best), 0); lines[near] = t; } lines = [...new Set([...lines, ...held])].sort((a, b) => a - b).filter((t) => t <= held[0] || t >= held[1]); }
   if (facing) lines.splice(1, 0, lap / 2);
-  for (const y of through) { const t = row(y), near = lines.reduce((best, x, i) => (i > 1 && abs(x - t) < abs(lines[best] - t) ? i : best), 2); lines[near] = t; }
+  for (const [from, y] of through) { const t = row(y); if (from === null) { lines = [...lines, t].sort((a, b) => a - b); continue; } const at = row(from), near = lines.reduce((best, x, i) => (i > 1 && abs(x - at) < abs(lines[best] - at) ? i : best), 2); lines[near] = t; }
   const free = (y) => (girdle ? ramp(max(girdle[0] - y, y - girdle[1]), 0, 0.07) : 1);
   const shape = (turn, v, fine, o) => {
     form.at(turn, v, o);
@@ -1209,7 +1209,7 @@ function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, ton
  * The left sleeve, from inside its cuff to inside the shoulder. `cap` makes the top wider: where no mantle lies over the shoulder, the sleeve comes out of
  * the robe near the neck, at a flat angle, and leaves no step.
  */
-function sleeve({ cap = 0, name = 'sleeve', material = 'cloth', tone = LINEN, cuff = 0.006, rows = 15, cols = 14, zoom = 0.95, seed = 2, under = 0.55, hem = 0.016, slim = 1, beside = 0 }) {
+function sleeve({ cap = 0, name = 'sleeve', material = 'cloth', tone = LINEN, cuff = 0.006, rows = 15, cols = 14, zoom = 0.95, seed = 2, under = 0.55, hem = 0.016, slim = 1, beside }) {
   const J = JOINT;
   // The cuff ends at the wrist, where the hand begins (Klei HaMikdash 8:17), and a little before the joint: so it stays round the arm when the hand turns up.
   const W = lerp3(J.hand, J.forearm, cuff / 0.265);
@@ -1220,9 +1220,9 @@ function sleeve({ cap = 0, name = 'sleeve', material = 'cloth', tone = LINEN, cu
   const elbow = marks[2] + 0.042, joint = marks[6];
   const girth = curve([[0, 0.0375], [0.06, 0.039], [0.11, 0.0405], [0.17, 0.0435], [elbow, 0.0495], [elbow + 0.12, 0.0555], [joint, 0.0575 + cap], [marks[7], 0.0535 + cap * 1.25], [marks[8], 0.0505 + cap], [long, 0.036]]);
   const lap = 0.085;
-  const c = [0, 0, 0], d = [0, 0, 0];
+  const c = [0, 0, 0], d = [0, 0, 0], flat = curve(beside);
   return {
-    name, material, zoom, twin: true, fold: lap, cage: 0.011, cols: steps(cols), rows: [0, lap, ...steps(rows - 1).map((r) => lap + (1 - lap) * r).slice(1)],
+    name, material, zoom, twin: true, fold: lap, alike: true, cage: 0.011, cols: steps(cols), rows: [0, lap, ...steps(rows - 1).map((r) => lap + (1 - lap) * r).slice(1)],
     at: (s, t, fine, o) => {
       const inner = clip(1 - t / lap);
       const e = clip((t - lap) / (1 - lap)) * long + inner * 0.05;
@@ -1252,8 +1252,8 @@ function sleeve({ cap = 0, name = 'sleeve', material = 'cloth', tone = LINEN, cu
       r += 0.0085 * max(0, front) * (1 - ramp(e, 0.03, 0.12));
       r -= inner * 0.004 * ramp(inner, 0, 0.2);
       for (let k = 0; k < 3; k++) o[k] = c[k] + (x[k] * front + y[k] * sin(a)) * r;
-      // Between the arm and the body the cloth is pressed flat, so that it hangs beside the sash and not in it.
-      if (beside) { const wall = mix(beside, beside - 0.06, ramp(o[1], 1.185, 1.225)); if (o[0] < wall) o[0] = wall - 0.1 * (wall - o[0]); }
+      // Between the arm and the body the cloth is pressed flat, so that it hangs beside the sash and not in it. `beside` says how far out for each height: `[y, x]`.
+      const wall = flat(o[1]) + 0.003 * ramp(inner, 0, 0.2); if (o[0] < wall) o[0] = wall - 0.1 * (wall - o[0]);
       o[5] = e; o[7] = inner;
     },
     paint: (o, s, t, k) => { cloth(k, tone, o, o[8]); if (o[7] > 0) for (let i = 0; i < 3; i++) k[i] *= 1 - 0.6 * ramp(o[7], 0, 0.35); },
@@ -1646,7 +1646,7 @@ function vestments(under, face) {
   // Through the slits one also looks at the inner side of its other half. So there its hem is turned up as far as the hem of the Efod, and lies close to the edges of the slit.
   const facing = { up: 0.103, in: 0.004, at: (turn) => abs(turn) > PI / 2 - 0.4 && abs(turn) < PI / 2 + 0.7, edge: (turn, on) => mix(0.8 - 0.7 * on, 1, ramp(abs(abs(turn) - PI / 2), 0.08, 0.2)) };
   const meil = robe({
-    name: 'meil', material: 'meil', form: meilForm, folds, belt: 1.1, girdle: GIRDLE, tuck: 0.004, through: [HEM + 0.036], turnIn: 0.016, turnUp: 0.014, facing, tone: TECHEILES, cols, rows: 18, seed: 2, sleeves: 0.35, legs: 0.74, zoom: 1.02, loose: 0.8,
+    name: 'meil', material: 'meil', form: meilForm, folds, belt: 1.1, girdle: GIRDLE, tuck: 0.004, through: [[HEM + 0.036, HEM + 0.036]], turnIn: 0.016, turnUp: 0.014, facing, tone: TECHEILES, cols, rows: 18, seed: 2, sleeves: 0.35, legs: 0.74, zoom: 1.02, loose: 0.8,
     hole: (s, t) => { const turn = (s - 0.5) * TAU, y = meilForm.at(turn, 1 - clip((t - 0.045) / 0.955), [])[1]; return slit(turn, y) || underEfod(abs(turn), y) || underChoshen(abs(turn), y); },
     trim: (o, turn, c) => {
       // All of it is techeiles (Shemos 28:31, Klei HaMikdash 9:3). Only the weave is closer at the woven lip of the opening for the head
@@ -1735,6 +1735,8 @@ function vestments(under, face) {
   /** The relief of the Efod: its weave, a border that is folded over and sewn, and slack folds of heavy cloth. */
   const cloth2 = (turn, y, edge) => efodRelief(turn * 0.186, y) * ramp(edge, 0.016, 0.019) + 0.0013 * ramp(0.017 - edge, -0.0012, 0.0012) - 0.0009 * bump(edge - 0.0088, 0.0022) - 0.0012 * bump(edge - 0.0182, 0.0016)
     + 0.0034 * (ridge(sin(turn) * 6.4 + 3, cos(turn) * 6.4, y * 1.1) - 0.62) * ramp(GIRDLE[0] - y, 0.01, 0.12) + 0.0016 * (ridge(sin(turn) * 12, cos(turn) * 12, y * 5) - 0.6);
+  // Beside the arms the Efod lies closer, so that a sleeve goes past it when he bends with his hands before him. Most of the Me'il under it is left out there (`underEfod`).
+  const sunk = (turn, y) => max(0.0125 * bump(y - 0.75, 0.34) * sin(turn) ** 8, 0.014 * ramp(-abs(cos(turn)), -cos(0.82), -cos(1.2)) * ramp(y, 0.75, 0.95));
   const sheet = (name, a, b, top, bottom, out) => {
     const outer = {
       name, material: 'trim', zoom: 0.95, cage: 0.009, cols: inner([...lines, ...lines.map((x) => x + TAU)], a, b), rows: inner(levels, bottom, top),
@@ -1744,7 +1746,7 @@ function vestments(under, face) {
         // so that from above one sees no gap between them. The Me'il does the same in front (`tuck`).
         const edge = ramp(min(s, 1 - s) * (b - a) * 0.19, 0, 0.006) * (bottom === HEM ? ramp(t * (top - bottom), 0, 0.006) : 1);
         const r = hypot(o2[0], o2[2]);
-        const h = out * (0.36 + 0.64 * edge) - 0.0125 * bump(o2[1] - 0.75, 0.34) * sin(turn) ** 8 + 0.009 * ramp(-o2[1], -0.63, -0.53) + (fine ? cloth2(turn, o2[1], min(min(s, 1 - s) * (b - a) * 0.186, t * (top - bottom))) : 0);
+        const h = out * (0.36 + 0.64 * edge) - sunk(turn, o2[1]) + 0.009 * ramp(-o2[1], -0.63, -0.53) + (fine ? cloth2(turn, o2[1], min(min(s, 1 - s) * (b - a) * 0.186, t * (top - bottom))) : 0);
         for (const i of [0, 2]) o[i] = o2[i] * (1 + h / r);
         o[1] = o2[1]; o[3] = turn * 0.186; o[4] = min(min(s, 1 - s) * (b - a) * 0.186, t * (top - bottom));
       },
@@ -2052,7 +2054,7 @@ function figure(kind) {
     const endL = hanging({ name: 'endL', over: gown, on: [gown.patch, belt], x: knotX - 0.012, wide: 0.05, from: 1.09, to: 0.43, pattern: avnet, slant: -0.012, seed: 4 });
     const endR = hanging({ name: 'endR', over: gown, on: [gown.patch, belt, endL], x: knotX + 0.024, wide: 0.05, from: 1.09, to: 0.57, pattern: avnet, slant: 0.02, seed: 7 });
     return {
-      kind, tall: 1.75, parts: [face, ear(face), ...tufts(sidelocks(20, -0.05), face), ...hand(face), ...foot(face), gown.patch, sleeve({ tone: LINEN, cap: 0.0085, beside: 0.193 }), belt, endL, endR,
+      kind, tall: 1.75, parts: [face, ear(face), ...tufts(sidelocks(20, -0.05), face), ...hand(face), ...foot(face), gown.patch, sleeve({ tone: LINEN, cap: 0.0085, beside: [[1.1, 0.193], [1.16, 0.2], [1.212, 0.2], [1.252, 0.14]] }), belt, endL, endR,
         pebble({
           name: 'knot', centre, radii: [0.027, 0.037, 0.015], turn: knotTurn, tilt: 0.28, cols: 9, rows: 6, zoom: 1.7,
           relief: (l) => { const a = l[1] * 1.5 + 0.5 * l[0]; return 0.13 * (ridge(l[0] * 2.6 + 0.5 * l[1], l[1] * 0.7, 4) - 0.6) + 0.1 * bump(a - 1.05, 0.5) - 0.12 * bump(a - 0.62, 0.13) - 0.12 * bump(a + 0.7, 0.13); },
@@ -2068,14 +2070,15 @@ function figure(kind) {
   const boxes = (turn, y) => 0.0005 * (abs(sin(turn * 62)) + abs(sin(y * 330)));
   // It is a little narrower under the arms, where one sees it in the slits of the Me'il, and at the knees, where the hem of the Me'il swings over it.
   const form = loft(BELTED.map((ring) => ring.map((x, i) => (i > 2 && i < 6 ? x - 0.004 * bump(ring[1] - 1.2, 0.17) - (i === 3 ? 0.006 : 0.02) * bump(ring[1] - 0.42, 0.3) : x))), 0.066);
+  // Behind each slit it goes up to 1.31, above the armpit, with a row of corners at 1.2: so from beside him one sees the Kesones in the slit however he holds his arms.
   const gown = robe({
-    name: 'kesones', form, folds, belt: 1.1, girdle: [1.068, 1.122], seen: (turn) => abs(abs(turn) - PI / 2) < 0.3, through: [0.5], tone: LINEN, rows: 15, cols: 32, seed: 2, relief: boxes, zoom: 0.62, loose: 0.6,
+    name: 'kesones', form, folds, belt: 1.1, girdle: [1.068, 1.122], seen: (turn) => abs(abs(turn) - PI / 2) < 0.3, through: [[0.5, 0.5], [1.2, 1.31], [null, 1.2]], tone: LINEN, rows: 15, cols: 32, seed: 2, relief: boxes, zoom: 0.62, loose: 0.6,
     // Most of the picture goes to what shows: the part below the Me'il, and the neck.
     favour: { rows: (t) => (t > 0.42 && t < 0.92 ? 0.35 : 1) },
     // It moves with the legs and the arms by as much as the Me'il over it.
     legs: 0.74, sleeves: 0.35,
     // The Me'il covers it from the collar down to the knee, but for the two slits at the sides, which the Efod covers again. What nobody sees is left out.
-    hole: (s, t) => { const turn = (s - 0.5) * TAU, y = form.at(turn, 1 - clip((t - 0.045) / 0.955), [])[1]; const side = abs(abs(turn) - PI / 2); return y > 0.505 && y < 1.44 && !(side < 0.3 && (y < 0.6 || (y > 1.12 && y < 1.25))); },
+    hole: (s, t) => { const turn = (s - 0.5) * TAU, y = form.at(turn, 1 - clip((t - 0.045) / 0.955), [])[1]; const side = abs(abs(turn) - PI / 2); return y > 0.505 && y < 1.44 && !(side < 0.3 && (y < 0.6 || (y > 1.12 && y < 1.27))); },
   });
   const mitznefes = hat({
     rim: [0.066, 0.028, -0.024], top: 0.166, half: [0.088, 0.0935, 0.1], cols: 28, rows: 12, seed: 8, thick: 0.0048, gathers: 3.4, soft: 1.1,
@@ -2083,7 +2086,7 @@ function figure(kind) {
     bands: [[4, -8, 0.128, 0.03, 3], [-32, 4, 0.108, 0.026, 3], [30, -4, 0.102, 0.027, 3], [-20, -22, 0.086, 0.025, 3], [22, -26, 0.082, 0.025, 3], [-13, -24, 0.052, 0.024, 3], [12, -26, 0.05, 0.024, 3], [-38, -14, 0.082, 0.022, 3], [36, -18, 0.078, 0.022, 3]],
   });
   return {
-    kind, tall: 1.78, parts: [face, ear(face), ...tufts(sidelocks(40, -0.055), face), ...hand(face), ...foot(face), gown.patch, sleeve({ tone: LINEN, rows: 14, cols: 12, seed: 5, under: 0.35, slim: 0.855, beside: 0.206 }), ...vestments(gown, face), mitznefes, crownCord(mitznefes, face)],
+    kind, tall: 1.78, parts: [face, ear(face), ...tufts(sidelocks(40, -0.055), face), ...hand(face), ...foot(face), gown.patch, sleeve({ tone: LINEN, rows: 14, cols: 12, seed: 5, under: 0.35, slim: 0.855, beside: [[0.8, 0.206], [0.835, 0.217], [0.86, 0.222], [0.915, 0.22], [0.98, 0.206], [1.185, 0.206], [1.225, 0.146]] }), ...vestments(gown, face), mitznefes, crownCord(mitznefes, face)],
   };
 }
 
@@ -2256,7 +2259,7 @@ function layCage(model, size) {
       const name = M[r * (nc - 1) + c];
       if (!name) continue;
       const mesh = (meshes[name] ??= { pos: [], nor: [], uv: [], bones: [], tris: [] });
-      for (const f of corners(nc, r, c)) {
+      for (const f of corners(nc, r, c, part.alike && part.rows[r] < part.fold)) {
         const [p, q, z] = f.map((i) => P[i]);
         if (hypot(...cross(sub(q, p), sub(z, p))) < 1e-11) continue;
         const ids = f.map((i) => vertex(mesh, name, i));
@@ -2277,13 +2280,16 @@ function layCage(model, size) {
     P.forEach((p, i) => { bed.pos.push(...p); bed.cage.push(...add(p, N[i], part.cage ?? 0.005)); bed.uv.push(...chartPoint(part, i % nc, floor(i / nc))); bed.from.push(part.island ?? part.name); });
     for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) {
       if (!M[r * (nc - 1) + c]) continue;
-      for (const f of corners(nc, r, c)) { if (hypot(...cross(sub(P[f[1]], P[f[0]]), sub(P[f[2]], P[f[0]]))) < 1e-11) continue; const [a, b, d] = f.map((i) => base + i); bed.tris.push(...(part.turned ? [a, d, b] : [a, b, d])); }
+      for (const f of corners(nc, r, c, part.alike && part.rows[r] < part.fold)) { if (hypot(...cross(sub(P[f[1]], P[f[0]]), sub(P[f[2]], P[f[0]]))) < 1e-11) continue; const [a, b, d] = f.map((i) => base + i); bed.tris.push(...(part.turned ? [a, d, b] : [a, b, d])); }
     }
   }
   return { meshes, bed, own, scale };
 }
-/** The two triangles of a quad of a grid with `nc` columns. */
-const corners = (nc, r, c) => { const [a, b, d, e] = [r * nc + c, r * nc + c + 1, (r + 1) * nc + c + 1, (r + 1) * nc + c]; return [[a, b, d], [a, d, e]]; };
+/**
+ * The two triangles of a quad of a grid with `nc` columns. `other` cuts it along the other diagonal. Where a part is `alike`, the cloth turned in at its hem is
+ * cut like the cloth over it, so the two never cross.
+ */
+const corners = (nc, r, c, other = false) => { const [a, b, d, e] = [r * nc + c, r * nc + c + 1, (r + 1) * nc + c + 1, (r + 1) * nc + c]; return other ? [[a, b, e], [b, d, e]] : [[a, b, d], [a, d, e]]; };
 const turner = ({ move, turn, bones }) => { const [c, s] = [cos(turn), sin(turn)]; const turnBy = (n) => [n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c]; return { turnBy, bones, at: (p) => add(turnBy(p), move) }; };
 
 // ---------------------------------------------------------------------------

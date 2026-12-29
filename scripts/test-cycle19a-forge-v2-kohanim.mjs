@@ -7,8 +7,9 @@
  *      picture, and more of the picture for the face, the beard, the headwear and the chest than for the back and the hem.
  *   4. Garments: what lies in front and behind, that each man has every piece of his garments, that what is fastened to a garment touches it and is seen
  *      to touch it, and that one does not see through him at the waist.
- *   5. Movement: no triangle of a hand or of a garment cuts a triangle of another garment, while he stands, walks, bows, blesses, carries and
- *      presses down, and in the scenes of Melikah as the app draws them.
+ *   5. Movement: no triangle of a hand or of a garment cuts a triangle of another garment in any frame, 60 in a second, while he stands, walks, bows,
+ *      blesses, carries and presses down and goes from one to the next, and in the scenes of Melikah as the app draws them. From beside the Kohen Gadol one
+ *      does not see through him in the slits of the Me'il, also not at the oath before Yom Kippur.
  *   6. The WebGPU bridge takes both without a fallback.
  *
  * The letters on the stones, the bells of the hem, the bare soles and the scenes are read by `test-forge-phase2-humans.mjs`.
@@ -262,10 +263,29 @@ const boxesOf = ({ index, at }, faces, out) => {
 };
 const boxesMeet = (a, i, b, j) => { for (let k = 0; k < 6; k += 2) if (a[i * 6 + k] > b[j * 6 + k + 1] || a[i * 6 + k + 1] < b[j * 6 + k]) return false; return true; };
 /**
- * How many pairs of triangles of `one` and `other` cut each other: `{ n, face }` with the first triangle of `one` that does, and n = 0 if none does. No
- * pair is left out: the boxes only spare the exact test for triangles that cannot meet. `skip` names pairs that belong together.
+ * The line along which triangle `t` of one part cuts triangle `s` of another now, by its two ends on each of the two garments as those are at rest. So one
+ * knows which part of the cloth it is, however he moves. A seam is a place on the cloth, and only a line that lies in it with both ends is sewn.
  */
-const cutter = (one, other, skip = null) => {
+const lineOfCut = (one, t, other, s) => {
+  const ends = [], mixed = (part, corners, shares) => [0, 1, 2].map((axis) => corners.reduce((sum, i, k) => sum + shares[k] * part.still[i * 3 + axis], 0));
+  for (const [p, a, q, b] of [[one, t, other, s], [other, s, one, t]]) {
+    const face = [0, 1, 2].map((k) => q.index[b + k]), [d, e, f] = face.map((i) => new THREE.Vector3().fromArray(q.at, i * 3));
+    for (let k = 0; k < 3; k++) {
+      const [i, j] = [p.index[a + k], p.index[a + (k + 1) % 3]], from = new THREE.Vector3().fromArray(p.at, i * 3), way = new THREE.Vector3().fromArray(p.at, j * 3).sub(from);
+      const far = meets(q.at, ...face.map((v) => v * 3), ...from, ...way);
+      if (far < 0 || far > 1) continue;
+      const shares = THREE.Triangle.getBarycoord(from.addScaledVector(way, far), d, e, f, new THREE.Vector3());
+      ends.push(mixed(p, [i, j], [1 - far, far]), mixed(q, face, shares.toArray()));
+    }
+  }
+  return ends;
+};
+/**
+ * How many pairs of triangles of `one` and `other` cut each other: `{ n, face }` with the first triangle of `one` that does, and n = 0 if none does. No
+ * pair is left out: the boxes only spare the exact test for triangles that cannot meet. `skip` names pairs that belong together, and `sewn` says of a
+ * place of the cloth at rest whether it lies in the seam of the two: a cut counts if any of it lies outside the seam.
+ */
+const cutter = (one, other, skip = null, sewn = null) => {
   const [a, b] = [new Float64Array(one.faces.length * 6), new Float64Array(other.faces.length * 6)];
   const CELL = 0.02, cell = (x) => Math.floor(x / CELL);
   return () => {
@@ -280,6 +300,9 @@ const cutter = (one, other, skip = null) => {
         if (seen[j] === i) continue;
         seen[j] = i;
         if (!boxesMeet(a, i, b, j) || skip?.(one.faces[i], other.faces[j]) || !cuts(one.part, one.faces[i], other.part, other.faces[j])) continue;
+        const line = sewn ? lineOfCut(one.part, one.faces[i], other.part, other.faces[j]) : [];
+        // A cut of which the line is not found counts too.
+        if (line.length && line.every(sewn)) continue;
         if (!found.n++) found.face = one.faces[i];
       }
     });
@@ -310,6 +333,96 @@ const distance = (one, other) => {
   return best;
 };
 
+/**
+ * The two slits of the Me'il, each as the triangles that would close it from edge to edge with their outer side out: `{ side, part, faces }` like a garment. One
+ * goes from the hem to the Cheshev, and one from there to the armpit, so that gives four.
+ * The slits stay open (Klei HaMikdash 9:3). This is only to know which lines of sight go in through them.
+ */
+const slitsOf = ({ part, faces }) => {
+  const { index, still } = part, same = new Map(), edges = new Map();
+  const id = (i) => { const key = [0, 1, 2].map((k) => Math.round(still[i * 3 + k] * 1e4)).join(); if (!same.has(key)) same.set(key, i); return same.get(key); };
+  for (const t of faces) for (let k = 0; k < 3; k++) { const key = [id(index[t + k]), id(index[t + (k + 1) % 3])].sort((a, b) => a - b).join(); edges.set(key, (edges.get(key) ?? 0) + 1); }
+  // The edges of the cloth that run up and down at the side of the body.
+  const upright = [...edges].filter(([, n]) => n === 1).map(([key]) => key.split(',').map(Number)).filter(([a, b]) => { const [x, y, z] = [0, 1, 2].map((k) => Math.abs(still[a * 3 + k] - still[b * 3 + k])); return Math.abs(still[a * 3]) > 0.12 && y > 2 * Math.hypot(x, z); });
+  const rim = [...new Set(upright.flat())];
+  return [1, -1].flatMap((side) => [(y) => y < 1.11, (y) => y > 1.11].map((lies) => {
+    const near = rim.filter((i) => still[i * 3] * side > 0 && Math.abs(still[i * 3 + 2]) < 0.045 && lies(still[i * 3 + 1])), middle = near.reduce((sum, i) => sum + still[i * 3 + 2], 0) / near.length;
+    const line = (way) => near.filter((i) => (still[i * 3 + 2] - middle) * way > 0).sort((a, b) => still[a * 3 + 1] - still[b * 3 + 1]);
+    const [front, back] = [line(1), line(-1)], corners = [];
+    let [f, b] = [0, 0];
+    while (f < front.length - 1 || b < back.length - 1) {
+      const isFront = b >= back.length - 1 || (f < front.length - 1 && still[front[f + 1] * 3 + 1] <= still[back[b + 1] * 3 + 1]);
+      const three = [front[f], back[b], isFront ? front[++f] : back[++b]];
+      const [x] = normalAt(still, ...three.map((i) => i * 3));
+      corners.push(...(x * side < 0 ? three.reverse() : three));
+    }
+    return { side, high: lies(2), part: { index: Uint32Array.from(corners), still, get at() { return part.at; } }, faces: Uint32Array.from({ length: corners.length / 3 }, (_, i) => i * 3) };
+  }));
+};
+/**
+ * How much of what stands behind him one sees through a slit of the Me'il: lines of sight that go in through the slit and meet no outer side of anything on
+ * the same half of him, in cm², and the longest way over such a place in millimetres. The app does not draw inner sides. What one sees on his other half, such
+ * as the other sleeve, one sees through him. `turn` is the way round him from his face to his left, and `up` how far down one looks, both in degrees.
+ */
+const throughSlit = (worn, { side, part, faces }, turn, up) => {
+  const STEP = 0.001, view = new THREE.Matrix4().lookAt(new THREE.Vector3().setFromSphericalCoords(1, ((90 - up) * Math.PI) / 180, (turn * Math.PI) / 180), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert(), e = view.elements;
+  const seenAt = (at, v, row) => (e[row] * at[v * 3] + e[4 + row] * at[v * 3 + 1] + e[8 + row] * at[v * 3 + 2]) / STEP;
+  const flat = ({ index, at }, t) => [0, 1, 2].map((k) => [seenAt(at, index[t + k], 0), seenAt(at, index[t + k], 1)]);
+  const area = ([a, b, c]) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+  const slit = [...faces].map((t) => flat(part, t)).filter((tri) => area(tri) > 0);
+  if (!slit.length) return { open: 0, long: 0 };
+  const range = (k) => { const all = slit.flatMap((tri) => tri.map((p) => p[k])); return [Math.floor(Math.min(...all)), Math.ceil(Math.max(...all))]; };
+  const [[left, right], [low, high]] = [range(0), range(1)], W = right - left, H = high - low, seen = new Uint8Array(W * H);
+  const fill = (tri, value) => {
+    const [a, b, c] = tri, size = area(tri);
+    for (let j = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])) - low); j < Math.min(H, Math.max(a[1], b[1], c[1]) - low); j++) for (let i = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])) - left); i < Math.min(W, Math.max(a[0], b[0], c[0]) - left); i++) {
+      const [x, y] = [i + left + 0.5 - a[0], j + low + 0.5 - a[1]], u = (x * (c[1] - a[1]) - (c[0] - a[0]) * y) / size, v = ((b[0] - a[0]) * y - x * (b[1] - a[1])) / size;
+      if (u >= 0 && v >= 0 && u + v <= 1) seen[j * W + i] = value;
+    }
+  };
+  for (const tri of slit) fill(tri, 1);
+  for (const { part: one, faces: list } of Object.values(worn)) for (const t of list) {
+    const { index, at, still } = one, [a, b, c] = [index[t], index[t + 1], index[t + 2]];
+    if (Math.max(still[a * 3] * side, still[b * 3] * side, still[c * 3] * side) <= 0) continue;
+    const [ay, by, cy] = [seenAt(at, a, 1), seenAt(at, b, 1), seenAt(at, c, 1)];
+    if (Math.max(ay, by, cy) < low || Math.min(ay, by, cy) > high) continue;
+    const tri = flat(one, t);
+    if (area(tri) > 0) fill(tri, 0);
+  }
+  let [open, long] = [0, 0];
+  for (const [outer, inner, at] of [[H, W, (o, i) => o * W + i], [W, H, (o, i) => i * W + o]]) for (let o = 0; o < outer; o++) for (let i = 0, run = 0; i < inner; i++) { run = seen[at(o, i)] ? run + 1 : 0; long = Math.max(long, run); }
+  for (const x of seen) open += x;
+  return { open: open * STEP * STEP * 1e4, long };
+};
+/**
+ * The same from straight beside him with the raycaster of three.js: level rays, 1 mm apart, against `meshes` as the app draws them, in the place of the slit.
+ * Gives how many rays go in through the slit, how many of them meet nothing before the middle of his body, the longest way over such rays in millimetres,
+ * and which meshes the others meet.
+ */
+const raysThrough = (meshes, { side, part, faces }) => {
+  const STEP = 0.001, solid = (name, { index, at }, list, material) => {
+    const corners = Array.from(list).flatMap((t) => [0, 1, 2].flatMap((k) => Array.from(at.subarray(index[t + k] * 3, index[t + k] * 3 + 3))));
+    return Object.assign(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float64Array.from(corners), 3)), new THREE.MeshBasicMaterial({ side: material })), { name });
+  };
+  const slit = solid('slit', part, faces, THREE.DoubleSide), box = new THREE.Box3().setFromObject(slit);
+  // Only triangles that such a ray can meet.
+  const beside = ({ index, at }, t) => [1, 2].every((axis) => { const all = [0, 1, 2].map((k) => at[index[t + k] * 3 + axis]), [low, high] = [box.min, box.max].map((v) => v.getComponent(axis)); return Math.min(...all) < high && Math.max(...all) > low; });
+  const things = [slit, ...meshes.map((mesh) => solid(mesh.name, mesh.part, Array.from(mesh.faces).filter((t) => beside(mesh.part, t)), mesh.side))];
+  const [raycaster, from, way] = [new THREE.Raycaster(), new THREE.Vector3(), new THREE.Vector3(-side, 0, 0)], met = {};
+  let [rays, missing, long] = [0, 0, 0];
+  for (let z = box.min.z + STEP / 2; z < box.max.z; z += STEP) for (let y = box.min.y + STEP / 2, run = 0; y < box.max.y; y += STEP) {
+    raycaster.set(from.set(side * 2, y, z), way);
+    const hits = raycaster.intersectObjects(things, false);
+    if (hits[0]?.object !== slit) { run = 0; continue; }
+    rays++;
+    const next = hits.find(({ object }) => object !== slit);
+    if (next && next.point.x * side > 0) { met[next.object.name] = (met[next.object.name] ?? 0) + 1; run = 0; continue; }
+    missing++;
+    long = Math.max(long, ++run);
+  }
+  return { rays, missing, long, met };
+};
+
 /** Which piece is fastened to which. Every single piece of the first name touches the second. */
 const FASTENED = {
   [GADOL]: [
@@ -321,40 +434,57 @@ const FASTENED = {
 };
 /** These sit on the skull and turn with it, so none of them moves against another. */
 const ON_HEAD = ['hat', 'hair', 'head', 'ears', 'eyes', 'tzitz', 'sideCord', 'rearKnot', 'crownCord'];
-/** Where one thing goes into another by design, and up to which height it may not touch it: the neck comes out of the collar, and the sleeve out of the armhole. */
-const COLLAR = 1.44, ARMHOLE = 1.185;
-/** Up to this height the ends of the straps are sewn to the panel of the Efod: the last triangles of each, 2 cm long. */
-const SEAM = 1.37;
+/**
+ * The seams, where one thing goes into another by design, as places on the cloth at rest: the neck comes out of the collar, the sleeve out of the armhole, and
+ * the ends of the straps are sewn to the panel of the Efod on his back. All else of a sleeve that cuts the robe is wrong, also in a triangle that ends in the seam.
+ */
+const [COLLAR, ARMHOLE, STRAP_END] = [([, y]) => y > 1.44, ([, y]) => y > 1.185, ([, y, z]) => z < 0 && y < 1.37];
+const seamOf = (...pair) => {
+  const has = (wanted) => pair.some((name) => wanted.test(name));
+  if (has(/^(?:gown|meil)$/)) return has(/^sleeve/) ? ARMHOLE : has(/^head$/) ? COLLAR : null;
+  return has(/^strap$/) && has(/^panel$/) ? STRAP_END : null;
+};
 /** Other pieces that touch by design: the cords of the Tzitz lie on the hair of the neck, and a chain lies on the strap below its setting. */
 const TOUCH = [['hair', 'ties'], ['ties', 'crownCord'], ['sideCord', 'ties'], ['strap', 'chainL'], ['strap', 'chainR']];
 
 /**
- * What he does: a name, the mode of the gait, how fast he goes, how far he leans and bends, and how many moments are measured. The clock runs on from one to the
- * next, so the ways from the blessing to the vessel in his hands, back to the blessing, and into and out of each bow are measured too.
+ * What he does: a name, the mode of the gait, how fast he goes, how far he leans and bends, and for how many fifteenths of a second. The clock runs on from one
+ * to the next, so the ways from the blessing to the vessel in his hands, back to the blessing, and into and out of each bow are measured too. Each frame of a
+ * screen with 60 frames in a second is measured, because two garments can cut each other in one frame alone: the first after he bends.
  */
 const MOVES = [
   ['idle', 'idle', 0, 0, 0, 20], ['walk at 0.7 m/s', 'walk', 0.7, 0, 0, 40], ['walk at 1.3 m/s', 'walk', 1.3, 0, 0, 60], ['bow', 'prayer_bow', 0, 0, 0, 40], ['blessing', 'blessing', 0, 0, 0, 40],
   ['carry', 'avodah_hold', 0, 0, 0, 50], ['blessing after carry', 'blessing', 0, 0, 0, 40], ['semichah', 'semichah', 0, 0, 0, 30], ['bend 0.45', 'idle', 0, 0, 0.45, 25], ['bend 0.9', 'idle', 0, 0, 0.9, 40],
   ['bend 0.9 with a vessel', 'avodah_hold', 0, 0, 0.9, 40], ['bend 0.9 and lean 0.2', 'idle', 0, 0.2, 0.9, 30],
 ];
-const MOMENTS = MOVES.reduce((sum, move) => sum + move.at(-1), 1);
+const FPS = 60;
+/** From where one looks into the slits of the Me'il: how far from straight beside him, to his back and to his face, and how far down, in degrees. */
+const BESIDE = [[0, 0], [20, 0], [-20, 0], [0, 15], [0, -15]];
+const MOMENTS = MOVES.reduce((sum, move) => sum + (move.at(-1) * FPS) / 15, 1);
 
-/** Measures one file in every pose: each pair of pieces that cut each other, and how far what is fastened comes away. It runs in a thread of its own. */
-const movement = async ({ kind, tier }) => {
+/**
+ * Measures one file in every pose: each pair of pieces that cut each other, and how far what is fastened comes away. It runs in a thread of its own: thread
+ * `share` of `shares` goes through all frames and measures its own ones.
+ */
+const movement = async ({ kind, tier, share, shares }) => {
   const { createHumanGait } = await import('../src/builders/humanRigGait.ts');
   const person = await load(kind, tier), { worn } = person;
   const gait = createHumanGait(person.scene, { phase: 3, belowTzitz: kind === GADOL });
-  const below = ({ part, faces }, y) => ({ part, faces: faces.filter((t) => [0, 1, 2].every((k) => part.still[part.index[t + k] * 3 + 1] < y)) });
-  const limit = (name, other) => (/^sleeve/.test(name) && !/^hand/.test(other) ? ARMHOLE : name === 'head' && /^(?:gown|meil)$/.test(other) ? COLLAR : 9);
   const together = [...FASTENED[kind], ...TOUCH];
   const names = Object.keys(worn).filter((name) => name !== 'eyes');
-  const pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !(ON_HEAD.includes(a) && ON_HEAD.includes(b)) && !together.some((two) => two.includes(a) && two.includes(b)))
-    .map(([a, b]) => ({ a, b, look: cutter(below(worn[a], limit(a, b)), below(worn[b], limit(b, a))) }));
-  // The straps are sewn to the panel on the back with their ends. Above that seam they may not cut it.
-  if (worn.strap) { const { part, faces } = worn.strap; pairs.push({ a: 'strap', b: 'panel', look: cutter({ part, faces: faces.filter((t) => [0, 1, 2].every((k) => { const i = part.index[t + k] * 3; return part.still[i + 2] > 0 || part.still[i + 1] > SEAM; })) }, worn.panel) }); }
+  const pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => seamOf(a, b) || (!(ON_HEAD.includes(a) && ON_HEAD.includes(b)) && !together.some((two) => two.includes(a) && two.includes(b))))
+    .map(([a, b]) => ({ a, b, look: cutter(worn[a], worn[b], null, seamOf(a, b)) }));
   // The two ends of the Avnet hang over each other, and the Efod has a lining.
   for (const name of ['ends', 'apron']) if (worn[name]?.pieces.length === 2) { const [p, q] = worn[name].pieces.map(({ faces }) => ({ part: worn[name].part, faces })); pairs.push({ a: name, b: name, look: cutter(p, q) }); }
   const [found, loose] = [{}, {}];
+  const slits = worn.meil ? slitsOf(worn.meil) : [], through = { views: 0, open: 0, long: 0, where: '' };
+  const look = (pose) => {
+    for (const slit of slits) for (const [turn, up] of BESIDE) {
+      const { open, long } = throughSlit(worn, slit, slit.side * (90 + turn), up);
+      through.views++;
+      if (open > through.open) Object.assign(through, { open, long, where: `${pose}, ${slit.side > 0 ? 'left' : 'right'} slit ${slit.high ? 'above' : 'below'} the Cheshev, ${turn} degrees round and ${up} down` });
+    }
+  };
   let moments = 0;
   const measure = (pose) => {
     for (const { a, b, look } of pairs) {
@@ -364,24 +494,31 @@ const movement = async ({ kind, tier }) => {
     moments++;
   };
   const hold = (pose) => { for (const [a, b] of FASTENED[kind]) if (worn[a] && worn[b]) for (const { faces } of worn[a].pieces) { const far = distance({ part: worn[a].part, faces }, worn[b]); if (far > (loose[`${a} from ${b}`]?.far ?? 0)) loose[`${a} from ${b}`] = { far, pose }; } };
-  measure('rest');
-  let clock = 0;
-  for (const [pose, mode, speed, lean, bend, count] of MOVES) {
+  if (!share) { measure('rest'); look('rest'); }
+  let [clock, frame] = [0, 0];
+  for (const [pose, mode, speed, lean, bend, long] of MOVES) {
     gait.posture(lean, bend);
-    for (let i = 0; i < count; i++) { for (let k = 0; k < 2; k++) gait.update(clock += 1 / 30, 1 / 30, speed, mode); person.pose(); measure(pose); if (i % 5 === 4) hold(pose); }
+    for (let i = 0; i < (long * FPS) / 15; i++) {
+      gait.update(clock += 1 / FPS, 1 / FPS, speed, mode);
+      if (frame++ % shares !== share) continue;
+      person.pose();
+      measure(`${pose}, frame ${i + 1}`);
+      if (i % 20 < shares) hold(pose);
+      if (i % 18 < shares) look(`${pose}, frame ${i + 1}`);
+    }
   }
-  return { found: Object.values(found), loose, pairs: pairs.length, moments };
+  return { found: Object.values(found), loose, pairs: pairs.length, moments, through };
 };
 
-/**
- * The scenes of Melikah as the app builds and moves them, in every era: `avodahSequences.ts` puts the Kohen in white there, folds away his right hand and
- * draws in its place a hand that holds the bird. Counts for each moment which of his triangles cut each other.
- */
-const melikah = async ({ quality }) => {
+const ERAS = ['mishkan', 'givon', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'];
+/** How long the app may take to put a person in a scene, in milliseconds. The files lie on this computer, so whoever is not there by then does not come. */
+const PATIENCE = 5000;
+/** The scenes of the Avodah as the app builds and moves them (`avodahSequences.ts`), without a browser. */
+const staged = async (quality) => {
   const { createServer } = await import('vite');
   const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
   // What the builders ask of a browser: files, pictures and a canvas. The pictures are plain, because only shapes are measured.
-  const { Request: Asked } = globalThis;
+  const { Request: Asked } = globalThis, lost = new Set();
   class Bitmap { width = 4; height = 4; close() {} }
   Object.assign(globalThis, {
     window: {}, ImageBitmap: Bitmap, createImageBitmap: async () => new Bitmap(),
@@ -389,8 +526,10 @@ const melikah = async ({ quality }) => {
     Request: class extends Asked { constructor(url, init) { super(typeof url === 'string' && url.startsWith('/') ? `https://mikdash.app${url}` : url, init); } },
     fetch: async (asked) => {
       const { pathname } = new URL(typeof asked === 'string' ? asked : asked.url, 'https://mikdash.app');
-      const file = pathname.includes(`hero_${LAVAN}_`) ? pathname.replace('/models', MODELS) : `public${pathname}`;
-      return pathname.endsWith('.glb') && fs.existsSync(file) ? new Response(fs.readFileSync(file)) : new Response('', { status: 404 });
+      const file = /hero_kohen_(?:lavan|gadol)_/.test(pathname) ? pathname.replace('/models', MODELS) : `public${pathname}`;
+      if (pathname.endsWith('.glb') && fs.existsSync(file)) return new Response(fs.readFileSync(file));
+      if (pathname.endsWith('.glb')) lost.add(file);
+      return new Response('', { status: 404 });
     },
   });
   const filled = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(180) });
@@ -412,14 +551,26 @@ const melikah = async ({ quality }) => {
   const root = new THREE.Group().add(scenes.group, scenes.eraGroup);
   scenes.setQuality(quality);
   const open = (id, era) => {
-    for (const sequenceId of INDIVIDUAL_KORBAN_SEQUENCE_IDS) {
+    for (const sequenceId of ['yom_kippur', ...INDIVIDUAL_KORBAN_SEQUENCE_IDS]) {
       const { stages } = getSequenceForEra(sequenceId, era), stageIndex = stages.findIndex((stage) => stage.id === id);
       if (stageIndex >= 0) return scenes.apply({ ...DEFAULT_SEQUENCE_STATE, ...stages[stageIndex].sceneState, active: true, sequenceId, stageIndex, realism: 'realistic' }, era);
     }
     throw new Error(`no stage ${id} in ${era}`);
   };
   const isShown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-  const men = () => { const list = []; root.traverse((o) => { if (o.name.startsWith('sculpted-human-') && isShown(o)) list.push(o); }); return list; };
+  const men = (kind) => { const list = []; root.traverse((o) => { if (o.name === `sculpted-human-hero_${kind}_sculpt` && isShown(o)) list.push(o); }); return list; };
+  /** The people load by themselves. They are all there when their number stays the same. If a file is missing, or nobody comes in time, this fails and says who. */
+  const arrive = async (kind, era) => {
+    const from = performance.now(), wanted = `${MODELS}/${quality === 'ultra' ? 'hd' : 'lite'}/hero_${kind}_sculpt.glb`;
+    for (let same = 0, before = -1; same < 6;) {
+      await new Promise((next) => setTimeout(next, 6));
+      const now = men(kind).length, gone = [...lost].find((file) => file.includes(`hero_${kind}_`));
+      same = now && now === before ? same + 1 : 0;
+      before = now;
+      assert.ok(!gone, `era ${era}: the app asks for ${gone}, and there is no such file`);
+      assert.ok(same || performance.now() - from < PATIENCE, `era ${era}: ${wanted} is not in the scene after ${PATIENCE / 1000} seconds${lost.size ? `. These files are missing: ${[...lost].join(', ')}` : ''}`);
+    }
+  };
   /** The triangles of a mesh where the app draws them now. `bones` chooses those of which a corner hangs on such a bone. */
   const drawn = (mesh, bones = null) => {
     const { attributes: { position, skinIndex, skinWeight }, index: list } = mesh.geometry, v = new THREE.Vector3();
@@ -429,17 +580,25 @@ const melikah = async ({ quality }) => {
     const hangs = (i) => [0, 1, 2, 3].some((k) => skinWeight.getComponent(i, k) > 0 && bones.test(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name));
     return { part: { index, at }, faces: Array.from({ length: index.length / 3 }, (_, t) => t * 3).filter((t) => !bones || [0, 1, 2].some((k) => hangs(index[t + k]))) };
   };
+  return { scenes, root, open, arrive, men, isShown, drawn, close: () => vite.close() };
+};
+
+/**
+ * The scenes of Melikah in every era: the app puts the Kohen in white there, folds away his right hand and draws in its place a hand that holds the bird.
+ * Counts for each moment which of his triangles cut each other.
+ */
+const melikah = async ({ quality }) => {
+  const { scenes, root, open, arrive, men, isShown, drawn, close } = await staged(quality);
   const found = {};
   let [samples, inside] = [0, Infinity];
-  for (const [n, era] of ['mishkan', 'givon', 'shiloh', 'bayis_rishon', 'bayis_sheni_ezra', 'bayis_sheni', 'bayis_shlishi'].entries()) {
+  for (const [n, era] of ERAS.entries()) {
     open(era === 'bayis_rishon' ? 'chatas_haof_1_melikah' : 'olas_haof_1_melikah', era);
-    // The people load by themselves. They are all there when their number stays the same.
-    for (let same = 0, before = -1; same < 6;) { await new Promise((next) => setTimeout(next, 6)); const now = men().length; same = now && now === before ? same + 1 : 0; before = now; }
+    await arrive(LAVAN, era);
     for (const from of [2 + n * 3.3, 23 + n * 3.3]) for (let frame = 0; frame < 12; frame++) {
       scenes.update(from + frame / 10);
       if (frame % 4 !== 3) continue;
       root.updateMatrixWorld(true);
-      for (const man of men()) {
+      for (const man of men(LAVAN)) {
         samples++;
         const parts = {};
         man.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); parts[o.name.split('_').at(-1)] = o; } });
@@ -462,14 +621,67 @@ const melikah = async ({ quality }) => {
       }
     }
   }
-  await vite.close();
+  await close();
   return { found, samples, inside };
 };
+
+/**
+ * Rays from beside the Kohen Gadol into the slits of his Me'il, above the Cheshev: while he blesses, carries, walks and bends, and at the oath before Yom Kippur
+ * (Yoma 1:5) as the app shows it in every era. There the rays meet the meshes of the app itself. His arms are left out, so that the whole slit counts.
+ */
+const besideHim = async ({ quality }) => {
+  const { createHumanGait } = await import('../src/builders/humanRigGait.ts');
+  const person = await load(GADOL, quality === 'ultra' ? 'hd' : 'lite'), { worn } = person;
+  const slits = slitsOf(worn.meil).filter(({ high }) => high), seen = [];
+  const note = (pose, meshes) => { for (const slit of slits) seen.push({ pose, side: slit.side > 0 ? 'left' : 'right', ...raysThrough(meshes, slit) }); };
+  // Without his arms: a sleeve in front of the slit would hide a gap that one sees from a little further round.
+  const isArm = (name) => /^(?:hand|sleeve)/.test(name), arms = { cloth: new Set([...worn.sleeveL.faces, ...worn.sleeveR.faces]), skin: new Set([...worn.handL.faces, ...worn.handR.faces]) };
+  const own = Object.entries(worn).filter(([name]) => !isArm(name)).map(([name, { part, faces }]) => ({ name, part, faces, side: part.mesh.material.side }));
+  const gait = createHumanGait(person.scene, { phase: 3, belowTzitz: true });
+  let clock = 0;
+  for (const [pose, mode, speed, bend] of [['walking', 'walk', 1.3, 0], ['blessing', 'blessing', 0, 0], ['carrying', 'avodah_hold', 0, 0], ['bent', 'idle', 0, 0.9]]) {
+    gait.posture(0, bend);
+    for (let frame = 1; frame <= 120; frame++) { gait.update(clock += 1 / FPS, 1 / FPS, speed, mode); if (frame % 40 === 0) { person.pose(); note(pose, own); } }
+  }
+  const { scenes, root, open, arrive, men, drawn, close } = await staged(quality);
+  for (const [n, era] of ERAS.entries()) {
+    open('oath_of_kohen_gadol', era);
+    await arrive(GADOL, era);
+    for (let frame = 0; frame < 12; frame++) {
+      scenes.update(2 + n * 3.3 + frame / 10);
+      if (frame % 6 !== 5) continue;
+      root.updateMatrixWorld(true);
+      const all = men(GADOL);
+      assert.equal(all.length, 1, `era ${era}: ${all.length} figures of the Kohen Gadol at the oath`);
+      // The slits come from the file, in the pose that the app gives him, and the meshes of the app are brought to where he stands there.
+      const live = {};
+      all[0].traverse((o) => { if (o.isBone) live[o.name] = o; });
+      for (const [name, bone] of Object.entries(person.bones)) { bone.position.copy(live[name].position); bone.quaternion.copy(live[name].quaternion); bone.scale.copy(live[name].scale); }
+      person.pose();
+      const home = person.bones.pelvis.matrixWorld.clone().multiply(live.pelvis.matrixWorld.clone().invert()), v = new THREE.Vector3();
+      for (const [name, bone] of Object.entries(person.bones)) { const far = v.setFromMatrixPosition(live[name].matrixWorld).applyMatrix4(home).distanceTo(new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld)); assert.ok(far < 1e-5, `era ${era}: ${name} stands ${far} m from its place in the file`); }
+      const meshes = [];
+      all[0].traverse((o) => {
+        if (!o.isSkinnedMesh || !o.visible) return;
+        o.skeleton.update();
+        const { part, faces } = drawn(o), name = o.name.split('_').at(-1);
+        for (let i = 0; i < part.at.length; i += 3) v.fromArray(part.at, i).applyMatrix4(home).toArray(part.at, i);
+        // The app draws the triangles of the file in their order, so his arms are the same ones.
+        assert.deepEqual(Array.from(part.index), Array.from(person.parts[name].index), `era ${era}: the app draws other triangles of ${name}`);
+        meshes.push({ name, part, faces: name === 'cloth' || name === 'skin' ? faces.filter((t) => !arms[name].has(t)) : faces, side: o.material.side });
+      });
+      assert.equal(meshes.length, PARTS[GADOL].length, `era ${era}: ${meshes.length} meshes`);
+      note(`at the oath, era ${era}`, meshes);
+    }
+  }
+  await close();
+  return seen;
+};
 /** Runs a job in a thread of its own. */
-const inThread = (job) => new Promise((resolve, reject) => { const w = new Worker(new URL(import.meta.url), { workerData: { models: MODELS, masters: MASTERS, ...job } }); w.once('message', resolve); w.once('error', reject); });
+const inThread = (job) => new Promise((resolve, reject) => { const w = new Worker(new URL(import.meta.url), { workerData: { models: MODELS, masters: MASTERS, ...job } }); w.once('message', resolve); w.once('error', reject); w.once('exit', (code) => reject(new Error(`a thread stopped without a result (${code}): ${JSON.stringify(job)}`))); });
 
 if (!isMainThread) {
-  parentPort.postMessage(await (workerData.quality ? melikah(workerData) : movement(workerData)));
+  parentPort.postMessage(await { movement, melikah, besideHim }[workerData.task](workerData));
   process.exit(0);
 }
 
@@ -625,6 +837,11 @@ const texels = ({ W, H }, part, faces, visit) => {
       if (wa > 1e-3 && wb > 1e-3 && wc > 1e-3) visit(y * W + x, t, wa, wb, wc);
     }
   }
+};
+/** The colour that the app shows in the middle of triangle `t`, mixed from the four nearest texels, in linear light. A narrow piece has no texel of its own in lite. */
+const colourAt = ({ data, W, H }, { index, uv }, t) => {
+  const [u, v] = [W, H].map((size, axis) => [0, 1, 2].reduce((sum, k) => sum + uv[index[t + k] * 2 + axis] / 3, 0) * size - 0.5), [x, y] = [Math.floor(u), Math.floor(v)];
+  return [0, 1, 2].map((c) => [[0, 0], [1, 0], [0, 1], [1, 1]].reduce((sum, [i, j]) => sum + (i ? u - x : 1 - u + x) * (j ? v - y : 1 - v + y) * linearOf[data[((y + j) * W + x + i) * 3 + c]], 0));
 };
 const sorted = (list) => Float64Array.from(list).sort();
 const share = (list, q) => list[Math.floor(q * (list.length - 1))];
@@ -909,9 +1126,8 @@ await check('garments: Klei HaMikdash 9:8-12: both ties of techeiles hold the lo
     // It starts at the lower corner of the Choshen and runs outward and down.
     const [corner, end] = [choshen.pieces[0], lace.pieces[0]];
     assert.ok(side * end.middle.x > 0.1 && end.middle.y < corner.middle.y - corner.size.y / 2 + 0.01, `${what}: a tie lies at ${end.middle.toArray().map((x) => x.toFixed(3))}`);
-    const sum = [0, 0, 0];
-    texels(colour, lace.part, [...lace.faces], (at) => { for (let c = 0; c < 3; c++) sum[c] += linearOf[colour.data[at * 3 + c]]; });
-    assert.ok(sum[2] > 1.8 * sum[0] && sum[2] > 1.3 * sum[1], `${what}: a tie is not blue: ${sum.map((x) => x.toFixed(1))}`);
+    const shown = [...lace.faces].map((t) => colourAt(colour, lace.part, t)), sum = [0, 1, 2].map((c) => shown.reduce((all, one) => all + one[c] / shown.length, 0));
+    for (const [r, g, b] of shown) assert.ok(b > 1.8 * r && b > 1.3 * g && b > 0.05, `${what}: a tie is not blue: ${[r, g, b].map((x) => x.toFixed(3))}`);
     blue.push((sum[2] / sum[0]).toFixed(1));
   }
   return `2 of 12 triangles, blue ${blue.join(' and ')} times red`;
@@ -1097,14 +1313,19 @@ console.log('5. Movement');
 
 let moved = null;
 /** The four files in every pose, measured once at the same time. */
-const movements = () => (moved ??= Promise.all([GADOL, LAVAN].flatMap((kind) => TIERS.map(async (tier) => ({ what: `${kind} ${tier}`, ...(await inThread({ kind, tier })) })))));
+const movements = () => (moved ??= Promise.all([GADOL, LAVAN].flatMap((kind) => TIERS.map(async (tier) => {
+  const shares = kind === GADOL ? 3 : 1, parts = await Promise.all(Array.from({ length: shares }, (_, share) => inThread({ task: 'movement', kind, tier, share, shares })));
+  const loose = {};
+  for (const part of parts) for (const [name, one] of Object.entries(part.loose)) if (one.far > (loose[name]?.far ?? 0)) loose[name] = one;
+  return { what: `${kind} ${tier}`, pairs: parts[0].pairs, moments: parts.reduce((sum, part) => sum + part.moments, 0), found: parts.flatMap((part) => part.found), loose, through: parts.map((part) => part.through) };
+}))));
 const isHand = ({ a, b }) => /^hand/.test(a) || /^hand/.test(b);
 const crossings = async (wanted) => {
   const all = await movements();
   const wrong = all.flatMap(({ what, found }) => found.filter(wanted).map(({ a, b, n, pose, where }) => `${what}, ${pose}: ${a} and ${b} cut each other in ${n} pairs of triangles, at ${where}`));
-  for (const { what, moments } of all) assert.equal(moments, MOMENTS, `${what}: ${moments} moments`);
+  for (const { what, moments } of all) assert.equal(moments, MOMENTS, `${what}: ${moments} frames`);
   assert.ok(!wrong.length, wrong.join('\n'));
-  return `0 crossings in ${all.map(({ what, pairs }) => `${pairs} pairs of pieces of ${what}`).join(', ')}, at rest and in ${MOMENTS - 1} moments`;
+  return `0 crossings in ${all.map(({ what, pairs }) => `${pairs} pairs of pieces of ${what}`).join(', ')}, at rest and in ${MOMENTS - 1} frames, ${FPS} in a second`;
 };
 
 await check('movement: no triangle of a hand or its wrist cuts the sleeve, the cuff or any garment, at rest and in every pose', () => crossings(isHand));
@@ -1119,9 +1340,44 @@ await check('movement: what is fastened stays fastened in every pose', async () 
   return `at most ${(most * 1000).toFixed(3)} mm${where}`;
 });
 
+await check("movement: Klei HaMikdash 9:3: the slits of the Me'il are open on both sides, and from beside him one sees the Kesones in them and never through him, in every pose", async () => {
+  const notes = [], wrong = [];
+  for (const tier of TIERS) {
+    const { worn } = await personOf(GADOL, tier), slits = slitsOf(worn.meil);
+    assert.equal(slits.length, 4);
+    // A slit that is sewn up has no edges. Then nothing would be measured here.
+    for (const { side, high, part, faces } of slits) {
+      const area = [...faces].reduce((sum, t) => sum + normalAt(part.still, ...[0, 1, 2].map((k) => part.index[t + k] * 3))[3], 0) * 1e4;
+      assert.ok(area > (high ? 15 : 40), `${tier}: the ${side > 0 ? 'left' : 'right'} slit ${high ? 'above' : 'below'} the Cheshev is only ${area.toFixed(1)} cm² large`);
+    }
+  }
+  for (const { what, through } of (await movements()).filter(({ what }) => what.startsWith(GADOL))) {
+    const views = through.reduce((sum, one) => sum + one.views, 0);
+    assert.ok(views > 5000, `${what}: only ${views} views`);
+    for (const { open, long, where } of through) if (open) wrong.push(`${what}, ${where}: ${open.toFixed(2)} cm², ${long} mm long`);
+    notes.push(`${what}: 0 mm in ${views} views`);
+  }
+  assert.ok(!wrong.length, wrong.join('\n'));
+  return `${notes.join('; ')}, up to 20 degrees to his face and his back and 15 degrees up and down`;
+});
+
+await check('movement: the raycaster of three.js from beside him, blessing, carrying, walking, bent and at the oath before Yom Kippur in all seven eras: each ray into a slit meets a garment on that side', async () => {
+  const notes = [], wrong = [];
+  for (const [quality, seen] of await Promise.all(['high', 'ultra'].map(async (quality) => [quality, await inThread({ task: 'besideHim', quality })]))) {
+    const rays = (wanted) => seen.filter(({ pose }) => wanted.test(pose)).reduce((sum, one) => sum + one.rays, 0);
+    for (const pose of [/^blessing/, /^carrying/, /^bent/, ...ERAS.map((era) => new RegExp(`oath, era ${era}$`))]) assert.ok(rays(pose) > 500, `quality ${quality}, ${pose}: only ${rays(pose)} rays go into a slit`);
+    for (const { pose, side, rays: all, missing, long } of seen) if (missing) wrong.push(`quality ${quality}, ${pose}, ${side} side: ${missing} of ${all} rays go through him, ${long} mm long`);
+    const met = {};
+    for (const one of seen) for (const [name, n] of Object.entries(one.met)) met[name] = (met[name] ?? 0) + n;
+    notes.push(`quality ${quality}: 0 of ${rays(/./)} rays go through him, ${rays(/oath/)} of them at the oath (${Object.entries(met).map(([name, n]) => `${name} ${n}`).join(', ')})`);
+  }
+  assert.ok(!wrong.length, wrong.join('\n'));
+  return notes.join('; ');
+});
+
 await check('movement: Zevachim 64b: in the scenes of Melikah of all seven eras neither the hidden wrist nor the drawn hand cuts the sleeve or the robe, and the bird touches no garment', async () => {
   const notes = [], wrong = [];
-  for (const [quality, { found, samples, inside }] of await Promise.all(['high', 'ultra'].map(async (quality) => [quality, await inThread({ quality })]))) {
+  for (const [quality, { found, samples, inside }] of await Promise.all(['high', 'ultra'].map(async (quality) => [quality, await inThread({ task: 'melikah', quality })]))) {
     assert.ok(samples >= 80, `${quality}: only ${samples} samples`);
     for (const [name, { n, era }] of Object.entries(found)) wrong.push(`quality ${quality}, ${era}: ${name} cut each other in ${n} pairs of triangles`);
     if (inside < 0.012) wrong.push(`quality ${quality}: the drawn hand begins ${mm(inside)} mm above the wrist, and the cuff ends there`);
@@ -1131,7 +1387,7 @@ await check('movement: Zevachim 64b: in the scenes of Melikah of all seven eras 
   return notes.join('; ');
 });
 
-await check('movement: the measures see what they are for: a cuff that is pushed 15 mm forward, a bell that hangs 0.1 mm lower, and two edges that cross', async () => {
+await check('movement: the measures see what they are for: a cuff that is pushed 15 mm forward, a bell that hangs 0.1 mm lower, two edges that cross, a cut that only begins in a seam, and a slit with nothing behind it', async () => {
   const person = await load(GADOL, 'lite'), { worn } = person;
   const shift = ({ part }, faces, by) => { for (const i of new Set([...faces].flatMap((t) => [0, 1, 2].map((k) => part.index[t + k])))) for (let axis = 0; axis < 3; axis++) part.at[i * 3 + axis] += by[axis]; };
   const look = cutter(worn.sleeveL, worn.handL), bell = { part: worn.beads.part, faces: worn.beads.pieces[0].faces };
@@ -1152,7 +1408,15 @@ await check('movement: the measures see what they are for: a cuff that is pushed
   assert.equal(cutter(floor, flat([0.2, -0.1, 0.2], [0.2, 0.1, 0.2], [0.3, 0.1, 0.2]))().n, 1);
   assert.equal(cutter(floor, flat([0.2, 1e-5, 0.2], [0.2, 0.1, 0.2], [0.3, 0.1, 0.2]))().n, 0);
   assert.ok(Math.abs(distance(floor, flat([0.2, 0.003, 0.2], [0.2, 0.1, 0.2], [0.3, 0.1, 0.2])) - 0.003) < 1e-9);
-  return `the bell comes off the hem ${mm(free)} mm down, and 0.1 mm lower it is measured at ${(far * 1000).toFixed(3)} mm`;
+  // The two cut each other from x = 0.2 to 0.3. A seam that ends in between hides nothing, and one that holds the whole cut does.
+  const [ground, wall] = [flat([0, 0, 0], [1, 0, 0], [0, 0, 1]), flat([0.1, -0.1, 0.2], [0.4, -0.1, 0.2], [0.25, 0.1, 0.2])];
+  for (const { part } of [ground, wall]) part.still = part.at;
+  for (const [end, n] of [[0.1, 1], [0.25, 1], [0.35, 0]]) assert.equal(cutter(ground, wall, null, ([x]) => x < end)().n, n, `a seam up to ${end}`);
+  // Without the Kesones one looks through him.
+  const bare = Object.entries((await load(GADOL, 'lite')).worn).filter(([name]) => !/^(?:gown|hand|sleeve)/.test(name)), slit = slitsOf(worn.meil).find(({ side, high }) => high && side > 0);
+  const { rays, missing } = raysThrough(bare.map(([name, { part, faces }]) => ({ name, part, faces, side: THREE.FrontSide })), slit), { open } = throughSlit(Object.fromEntries(bare), slit, 90, 0);
+  assert.ok(missing > rays / 2 && open > 10, `without the Kesones ${missing} of ${rays} rays go through him, and ${open.toFixed(1)} cm² are open`);
+  return `the bell comes off the hem ${mm(free)} mm down, and 0.1 mm lower it is measured at ${(far * 1000).toFixed(3)} mm; without the Kesones ${missing} of ${rays} rays go through a slit`;
 });
 
 // ---------------------------------------------------------------------------

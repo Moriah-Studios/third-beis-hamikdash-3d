@@ -54,20 +54,22 @@ def linear(c):
 
 
 # ---------------------------------------------------------------------------
-# Meshopt: EXT_meshopt_compression, version 0 and 1 of its three codecs, and its filters
+# Meshopt: the vertices and the triangles of EXT_meshopt_compression, and two of its filters. What its specification calls invalid is refused here.
 # ---------------------------------------------------------------------------
 
-def codec_version(data, magic, what):
-    if not data or data[0] & 0xF0 != magic or data[0] & 0x0F > 1:
-        raise ValueError(f'unknown {what} codec')
-    return data[0] & 0x0F
+def shape(count, stride, strides, group=1):
+    """The numbers in the file that say how much a stream holds. The decoder would fill an array of the wrong size from other ones."""
+    if type(count) is not int or count < 1 or count % group:
+        raise ValueError(f'a count of {count}' + (f' is not a whole number of groups of {group}' if group > 1 else ' is not possible'))
+    if type(stride) is not int or stride not in strides:
+        raise ValueError(f'a stride of {stride} bytes is not allowed')
 
 
 def strict(read):
     """A decoder that runs past the end of its stream says so, instead of failing with an error of the list or the array it was reading."""
-    def decode(data, *shape):
+    def decode(data, *size):
         try:
-            return read(data, *shape)
+            return read(data, *size)
         except (IndexError, ValueError) as error:
             raise ValueError(f'damaged Meshopt stream of {len(data)} bytes: {error}') from error
     return decode
@@ -81,13 +83,22 @@ def whole(at, tail, data, what):
 
 @strict
 def decode_vertices(data, count, stride):
-    version = codec_version(data, 0xA0, 'vertex')
+    shape(count, stride, range(4, 257, 4))
+    if not data or data[0] not in (0xA0, 0xA1):
+        raise ValueError('the header of a vertex stream is a0 or a1')
+    version = data[0] & 1
     channels = stride // 4 if version else 0
     tail = max(stride + channels, 24 if version else 32)
     if len(data) < 1 + tail:
         raise ValueError('too short for a vertex stream')
     last = np.frombuffer(data, np.uint8, stride, len(data) - stride - channels).copy()
     kinds = data[len(data) - channels:] if channels else b'\0' * (stride // 4)
+    # The low four bits of a channel are its mode, and the high four turn the bits of mode 2. All else is reserved.
+    for kind in kinds:
+        if kind & 15 > 2 or (kind & 15 < 2 and kind >> 4):
+            raise ValueError(f'the channel mode {kind:#04x} is reserved')
+    if any(data[len(data) - tail:len(data) - stride - channels]):
+        raise ValueError('the padding before the tail is not empty')
     out = np.empty((count, stride), np.uint8)
     block = min(256, (8192 // stride) & ~15)
     at = 1
@@ -129,10 +140,10 @@ def decode_vertices(data, count, stride):
         for c in range(0, stride, 4):
             kind = kinds[c // 4]
             part = deltas[c:c + 4, :size].astype(np.uint32)
-            if kind & 3 == 0:
+            if kind == 0:
                 d = np.where(part & 1, ~(part >> 1), part >> 1).astype(np.uint8)
                 out[start:start + size, c:c + 4] = (np.cumsum(d, axis=1, dtype=np.uint8) + last[c:c + 4, None]).T
-            elif kind & 3 == 1:
+            elif kind == 1:
                 v = (part[0::2] | (part[1::2] << 8)).astype(np.uint16)
                 d = np.where(v & 1, ~(v >> 1), v >> 1).astype(np.uint16)
                 base = last[c:c + 4].view(np.uint16)
@@ -140,7 +151,7 @@ def decode_vertices(data, count, stride):
             else:
                 v = part[0] | (part[1] << 8) | (part[2] << 16) | (part[3] << 24)
                 turn = kind >> 4
-                v = ((v << np.uint32(turn)) | (v >> np.uint32((32 - turn) % 32))).astype(np.uint32) if turn else v
+                v = ((v >> np.uint32(turn)) | (v << np.uint32(32 - turn))).astype(np.uint32) if turn else v
                 base = last[c:c + 4].view(np.uint32)
                 out[start:start + size, c:c + 4] = np.bitwise_xor.accumulate(np.concatenate([base, v]))[1:].copy().view(np.uint8).reshape(-1, 4)
         last = out[start + size - 1].copy()
@@ -149,22 +160,28 @@ def decode_vertices(data, count, stride):
 
 
 @strict
-def decode_triangles(data, count):
-    version = codec_version(data, 0xE0, 'index')
+def decode_triangles(data, count, stride=4):
+    shape(count, stride, (2, 4), 3)
+    if not data or data[0] != 0xE1:
+        raise ValueError('the header of a triangle stream is e1')
     if len(data) < 1 + count // 3 + 16:
         raise ValueError('too short for an index stream')
     codes = data[1:1 + count // 3]
     at = 1 + count // 3
     table = data[len(data) - 16:]
-    edges, verts = [(0, 0)] * 16, [0] * 16
+    if any(table[14:]) or any(aux >> 4 == 15 or aux & 15 == 15 for aux in table):
+        raise ValueError('the table at the end holds a reserved code')
+    edges, verts = [None] * 16, [None] * 16
     e_at = v_at = following = last = 0
-    limit = 13 if version else 15
     out = np.empty(count, np.uint32)
 
     def far():
+        """A corner by its distance from the last one that was written so."""
         nonlocal at, last
         value = shift = 0
         while True:
+            if shift > 28:
+                raise ValueError('a number is longer than 5 bytes')
             b = data[at]
             at += 1
             value |= (b & 127) << shift
@@ -174,61 +191,59 @@ def decode_triangles(data, count):
         last = (last + ((value >> 1) ^ -(value & 1))) & 0xFFFFFFFF
         return last
 
+    def fresh():
+        """The next corner that no triangle had yet."""
+        nonlocal following
+        following += 1
+        return following - 1
+
+    def known(entry):
+        if entry is None:
+            raise ValueError('a triangle uses an edge or a corner that was not there before')
+        return entry
+
     def edge(a, b):
         nonlocal e_at
         edges[e_at] = (a, b)
         e_at = (e_at + 1) & 15
 
-    def vertex(v, really=True):
+    def vertex(v):
         nonlocal v_at
         verts[v_at] = v
-        if really:
-            v_at = (v_at + 1) & 15
+        v_at = (v_at + 1) & 15
 
     for t in range(count // 3):
         code = codes[t]
-        if code < 0xF0:
-            a, b = edges[(e_at - 1 - (code >> 4)) & 15]
-            low = code & 15
-            if low < limit:
-                c = following if low == 0 else verts[(v_at - 1 - low) & 15]
-                following += low == 0
-                vertex(c, low == 0)
+        high, low = code >> 4, code & 15
+        if high < 15:
+            a, b = known(edges[(e_at - 1 - high) & 15])
+            if low == 0:
+                c = fresh()
+            elif low < 13:
+                c = known(verts[(v_at - 1 - low) & 15])
+            elif low < 15:
+                c = last = (last + (1 if low == 14 else -1)) & 0xFFFFFFFF
             else:
-                if low == 15:
-                    c = far()
-                else:
-                    c = last = (last + (1 if low == 14 else -1)) & 0xFFFFFFFF
+                c = far()
+            if low == 0 or low > 12:
                 vertex(c)
             edge(c, b)
             edge(a, c)
         else:
-            if code < 0xFE:
-                aux = table[code & 15]
-                a = following
-                following += 1
-                hb, hc = aux >> 4, aux & 15
+            if low < 14:
+                aux = table[low]
             else:
                 aux = data[at]
                 at += 1
-                hb, hc = aux >> 4, aux & 15
                 if aux == 0:
                     following = 0
-                a = following if code == 0xFE else None
-                following += code == 0xFE
-            b = following if hb == 0 else verts[(v_at - hb) & 15]
-            following += hb == 0
-            c = following if hc == 0 else verts[(v_at - hc) & 15]
-            following += hc == 0
-            if a is None:
-                a = far()
-            if hb == 15 and code >= 0xFE:
-                b = far()
-            if hc == 15 and code >= 0xFE:
-                c = far()
+            a = far() if low == 15 else fresh()
+            ways = (aux >> 4, aux & 15)
+            b, c = [fresh() if way == 0 else far() if way == 15 else known(verts[(v_at - way) & 15]) for way in ways]
             vertex(a)
-            vertex(b, hb == 0 or (hb == 15 and code >= 0xFE))
-            vertex(c, hc == 0 or (hc == 15 and code >= 0xFE))
+            for v, way in zip((b, c), ways):
+                if way in (0, 15):
+                    vertex(v)
             edge(b, a)
             edge(c, b)
             edge(a, c)
@@ -238,7 +253,7 @@ def decode_triangles(data, count):
 
 
 def unfilter(raw, stride, kind):
-    if kind == 'OCTAHEDRAL':
+    if kind == 'OCTAHEDRAL' and stride in (4, 8):
         dtype = np.int8 if stride == 4 else np.int16
         v = raw.view(dtype).reshape(-1, 4).astype(np.float64)
         one, top = v[:, 2:3], np.iinfo(dtype).max
@@ -252,7 +267,7 @@ def unfilter(raw, stride, kind):
     if kind == 'EXPONENTIAL':
         v = raw.view(np.int32).reshape(-1)
         return ((((v << 8) >> 8).astype(np.float64)) * 2.0 ** (v >> 24)).astype(np.float32).view(np.uint8).reshape(-1, stride)
-    raise ValueError(f'filter {kind} is not read here')
+    raise ValueError(f'filter {kind} with a stride of {stride} bytes is not read here')
 
 
 def unpacked(path, scratch):
@@ -273,16 +288,16 @@ def unpacked(path, scratch):
         if packed:
             start = packed.get('byteOffset', 0)
             source = body[start:start + packed['byteLength']]
-            count, stride = packed['count'], packed['byteStride']
+            count, stride, sieve = packed['count'], packed['byteStride'], packed.get('filter', 'NONE')
             if packed['mode'] == 'ATTRIBUTES':
                 raw = decode_vertices(source, count, stride)
-                if packed.get('filter', 'NONE') != 'NONE':
-                    raw = unfilter(raw.copy(), stride, packed['filter'])
-                raw = raw.tobytes()
-            elif packed['mode'] == 'TRIANGLES':
-                raw = decode_triangles(source, count).astype({2: np.uint16, 4: np.uint32}[stride]).tobytes()
+                raw = (raw if sieve == 'NONE' else unfilter(raw.copy(), stride, sieve)).tobytes()
+            elif packed['mode'] == 'TRIANGLES' and sieve == 'NONE':
+                raw = decode_triangles(source, count, stride).astype({2: np.uint16, 4: np.uint32}[stride]).tobytes()
             else:
-                raise ValueError(f"mode {packed['mode']} is not read here")
+                raise ValueError(f"mode {packed['mode']} with filter {sieve} is not read here")
+            if len(raw) != view['byteLength']:
+                raise ValueError(f"a packed view holds {len(raw)} bytes and not {view['byteLength']}")
         else:
             start = view.get('byteOffset', 0)
             raw = body[start:start + view['byteLength']]
