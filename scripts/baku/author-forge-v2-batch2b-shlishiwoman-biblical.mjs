@@ -73,6 +73,8 @@ const RAD = PI / 180;
 const clip = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const mix = (a, b, t) => a + (b - a) * t;
 const ramp = (x, a, b) => { const t = clip((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+/** From 0 to 1 at an even pace, with soft ends: `soft` is the share of each end. */
+const glide = (x, a, b, soft = 0.2) => { const t = clip((x - a) / (b - a)), k = 2 * soft * (1 - soft); return t < soft ? (t * t) / k : t > 1 - soft ? 1 - (1 - t) ** 2 / k : (t - soft / 2) / (1 - soft); };
 const bump = (x, w) => { const t = clip(1 - abs(x) / w); return t * t * (3 - 2 * t); };
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -811,17 +813,22 @@ const fineLinenFolds = (turn, y, seed, k = 1) => {
   return f * k;
 };
 
-function drape(o, w, { legs = 0.78, sleeves = 0.55, splitSpan = 0.11, hemLeg = 1, armX = [0.125, 0.215], armY = [1.2, 1.37] } = {}) {
+/**
+ * How a loose cloth goes with the bones.
+ *   `heart`: heights between which the spine takes over from the pelvis, and the chest from the spine. `mid`: how much of the way of the shins the cloth before and
+ *   behind the gap between the legs goes along, where 1 is all of it.
+ */
+function drape(o, w, { legs = 0.78, sleeves = 0.55, splitSpan = 0.06, hemLeg = 1, armX = [0.125, 0.215], armY = [1.2, 1.37], heart = [0.96, 1.08, 1.1, 1.24], mid = 0.4 } = {}) {
   const x = o[0], y = o[1];
-  const top = ramp(abs(x), ...armX) * ramp(y, ...armY) * sleeves;
+  const top = ramp(abs(x), ...armX) * ramp(y, ...armY) * sleeves * 0.62;
   const s = x > 0 ? 'L' : 'R';
   const left = ramp(x, -splitSpan, splitSpan);
-  const g = mix(legs, hemLeg, ramp(-y, -0.42, -0.08)) * ramp(-y, -0.97, -0.62);
-  const chest = ramp(y, 1.1, 1.24), belly = ramp(y, 0.96, 1.08);
+  const g = mix(legs, hemLeg, ramp(-y, -0.5, -0.3)) * ramp(-y, -0.97, -0.62);
+  const chest = ramp(y, heart[2], heart[3]), belly = ramp(y, heart[0], heart[1]);
   const rest = 1 - g - top;
-  w[`upperArm${s}`] = top * 0.62; w[`shoulder${s}`] = top * 0.38;
+  w[`upperArm${s}`] = top;
   w.chest = rest * chest; w.spine = rest * (1 - chest) * belly; w.pelvis = rest * (1 - chest) * (1 - belly);
-  const shin = ramp(-y, -0.62, -0.4), foot = ramp(-y, -0.34, -0.12);
+  const loose = mix(mid, 1, ramp(abs(x), 0, 0.06)), shin = loose * ramp(-y, -0.62, -0.4), foot = ramp(-y, -0.34, -0.04);
   for (const [n, k] of [['L', left], ['R', 1 - left]]) {
     w[`thigh${n}`] = g * k * (1 - shin);
     w[`shin${n}`] = g * k * shin * (1 - foot);
@@ -919,6 +926,17 @@ function buildWrap({ name = 'hat', material = 'scarf', rim, top, half = [0.0855,
 const levelBy = (test) => { let [lo, hi] = [0, 1]; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (test(m)) lo = m; else hi = m; } return (lo + hi) / 2; };
 const along = (table, x) => { let i = 0; while (i < table.length - 2 && x > table[i + 1][0]) i++; const [a, b] = [table[i], table[i + 1]], t = clip((x - a[0]) / (b[0] - a[0])); return a.map((v, k) => mix(v, b[k], t)); };
 
+/** On the arm the upper arm is the strongest bone. What the chest has too much goes to the shoulder, which turns with it. */
+function armLeads(w, from = 1 / 3) {
+  for (const s of ['L', 'R']) {
+    const arm = w[`upperArm${s}`] ?? 0, much = (w.chest ?? 0) - 0.96 * arm;
+    if (arm < from || much <= 0) continue;
+    const most = min(much, 0.96 * arm - (w[`shoulder${s}`] ?? 0));
+    w.chest -= much; w[`shoulder${s}`] = (w[`shoulder${s}`] ?? 0) + most; if (much > most) w.spine = (w.spine ?? 0) + much - most;
+  }
+  return w;
+}
+
 /** The bones of a gown: those of the skirt and body, and round the neck those of the neck and head, as the skin there has them. */
 function gownBones(o, w, spec) {
   drape(o, w, spec);
@@ -938,10 +956,12 @@ function gownBones(o, w, spec) {
  * The pull of a raised arm is spread over a hand's breadth on both sides of the seam (`armX`, `armY`), so the cloth in front of the shoulder does not turn over.
  *   `rows`: how many rows from the hem to the armpit, or their heights. `cavity`: heights of the point and of the rings of the lining. `hug`: how much closer to the cloth the rings are behind and before each leg. `pit`: height of the armpit. `top`: how far from the middle the seam is on the shoulder.
  */
-function buildGown({ name, form, folds, seed = 1, tone = UNDYED, trim = null, cols = 44, rows = 15, pit = 1.252, top = 0.135, across = 3, legs = 0.62, splitSpan = 0.11, hemLeg = 1, sleeves = 0.8, armX = [0.0, 0.25], armY = [1.12, 1.42], loose = 0.52, zoom = 0.78, weaveScale = 1.05, rough = 0.91, cavity = [[0.098, 0.016], [0.264, 0.022], [0.347, 0.018], [0.68, 0.032], [0.77]], bowl = 0.66, collarRows = 3, hug = 0, fat = null }) {
+function buildGown({ name, form, folds, seed = 1, tone = UNDYED, trim = null, cols = 44, rows = 15, pit = 1.205, top = 0.135, across = 3, legs = 0.62, splitSpan = 0.06, hemLeg = 1, sleeves = 0.75, armX = [-0.005, 0.225], armY = [0.99, 1.295], loose = 0.52, zoom = 0.78, weaveScale = 1.05, rough = 0.91, cavity = [[0.098, 0.016], [0.18, 0.018], [0.264, 0.020], [0.347, 0.020], [0.43, 0.022], [0.51, 0.024], [0.594, 0.026], [0.68, 0.030], [0.77]], bowl = 0.66, collarRows = 3, hug = 0, fat = null, dense = 0, collarKept = 4, heart, mid }) {
   const lap = 0.05, turned = 0.03, q = [0, 0, 0];
   const sideAt = (v) => form.at(PI / 2, v, q);
   const vPit = levelBy((v) => sideAt(v)[1] > pit), vTop = levelBy((v) => sideAt(v)[0] < top), vNeck = levelBy((v) => sideAt(v)[0] < 0.066);
+  // The point in which the collar ends inside: one place for all columns
+  const tip = sideAt(0)[1] - 0.034;
   const shape = (turn, v, fine, o) => {
     form.at(turn, v, o);
     const y = o[1];
@@ -964,21 +984,28 @@ function buildGown({ name, form, folds, seed = 1, tone = UNDYED, trim = null, co
   const rowList = [...inner.map(([k]) => lap * (1 - k)).reverse().slice(0, -1), ...levels.map(rowOf), 1 - turned * 0.5, 1];
   rowList[inner.length - 1] = lap; rowList[rowList.length - 3] = 1 - turned;
   const r0 = inner.length - 2 + lower.length, r1 = r0 + 4, middle = (cols * 3) / 4, [c0, c1] = [middle - across, middle + across];
-  const [s0, s1, t0, t1] = [c0 / cols, c1 / cols, rowList[r0], rowList[r1]];
+  // Before and behind the gap between the legs the columns are closer together: there the cloth goes from one leg to the other. The odd ones lie half-way (`refine`)
+  const even = (c) => { const x = c / cols, m = round(x * 2) / 2, d = abs(x - m); return m + Math.sign(x - m) * d * (1 - (dense || 0.24) * (1 - ramp(d, 0.02, 0.16))); };
+  const colList = steps(cols).map((x, c) => (c % 2 ? (even(c - 1) + even(c + 1)) / 2 : even(c)));
+  const [s0, s1, t0, t1] = [colList[c0], colList[c1], rowList[r0], rowList[r1]];
+  const legRows = rowList.indexOf(rowOf(ring(0.95))), between = (c) => min(c, abs(c - cols / 2), cols - c) < 2; // the cloth between the legs
   const around = [];
   for (let r = r0 + 2; r < r1; r++) around.push([r, c0]);
   for (let c = c0; c < c1; c++) around.push([r1, c]);
   for (let r = r1; r > r0; r--) around.push([r, c1]);
   for (let c = c1; c > c0; c--) around.push([r0, c]);
   for (let r = r0; r < r0 + 2; r++) around.push([r, c0]);
-  const spec = { legs, splitSpan, hemLeg, sleeves, armX, armY };
+  const spec = { legs, splitSpan, hemLeg, sleeves, armX, armY, heart, mid };
   const patch = {
-    name, material: 'cloth', zoom, cols: steps(cols), rows: rowList, fold: lap, lined: true,
+    name, material: 'cloth', zoom, cols: colList, rows: rowList, fold: lap, lined: true,
+    skip: (r, c) => c % 2 === 1 && (r === 0 || (r <= legRows && between(c))), refine: (r, c) => c % 2 === 1 && r < rowList.length - collarKept && !(r >= r0 && r <= r1 && ((c > c0 && c < c1) || (cols - c > c0 && cols - c < c1))) && 'c',
+    fine: (r) => r >= inner.length - 1,
     hole: (s, t) => t > t0 && t < t1 && ((s > s0 && s < s1) || (s > 1 - s1 && s < 1 - s0)),
     at: (s, t, fine, o) => {
       const turn = (s - 0.5) * TAU;
       if (t < lap) {
-        const k = 1 - t / lap, [, v, gap, share] = along(inner, k);
+        // The finest folds of the cloth go deeper than its corners: in the fine surface the lining makes room for them
+        const k = 1 - t / lap, [, v, wide, share] = along(inner, k), gap = wide + (fine ? 0.005 * ramp(k, 0, 0.03) : 0);
         shape(turn, v, false, o);
         o[9] = o[0] * share; o[11] = o[2] * share;
 // Before and behind the legs it lies straight behind the cloth, at the sides beside it: when one leg goes forward and the other back, the two stay side by side
@@ -992,7 +1019,7 @@ function buildGown({ name, form, folds, seed = 1, tone = UNDYED, trim = null, co
       o[7] = 0;
       if (u > 0) {
         const k = u < 0.5 ? mix(1, 0.72, u * 2) : mix(0.72, 0, u * 2 - 1);
-        o[0] *= k; o[2] = -0.018 + (o[2] + 0.018) * k; o[1] -= u < 0.5 ? 0.032 * u : 0.016 + 0.036 * (u - 0.5); o[7] = 0.2 + u;
+        o[0] *= k; o[2] = -0.018 + (o[2] + 0.018) * k; o[1] = u < 0.5 ? o[1] - 0.032 * u : mix(o[1] - 0.016, tip, u * 2 - 1); o[7] = 0.2 + u;
       }
     },
     paint: (o, s, t, c) => {
@@ -1004,7 +1031,7 @@ function buildGown({ name, form, folds, seed = 1, tone = UNDYED, trim = null, co
     bones: (o, w, s, t) => gownBones(t < lap ? [o[9], min(o[1], bowl), o[11]] : o, w, spec),
   };
   const o = new Array(12).fill(0);
-  const loop = around.map(([r, c]) => { patch.at(c / cols, rowList[r], false, o); return [o[0], o[1], o[2]]; });
+  const loop = around.map(([r, c]) => { patch.at(colList[c], rowList[r], false, o); return [o[0], o[1], o[2]]; });
   const bodyX = (y) => { let x = 0; for (const a of [-0.5, -0.3, -0.15, 0, 0.15, 0.3, 0.5]) for (const s of [1, -1]) { shape(s * (PI / 2 + a), levelBy((v) => form.at(PI / 2 + a, v, q)[1] > y), false, o); x = max(x, abs(o[0])); } return x; };
   /** The row at this height. */
   const rowAt = (y) => rowList.indexOf(rowOf(ring(y)));
@@ -1015,8 +1042,9 @@ function buildGown({ name, form, folds, seed = 1, tone = UNDYED, trim = null, co
  * A sleeve that is sewn into the armhole of `gown`. It goes up along the arm to under the armpit, and from there in a bow over the shoulder to the seam, whose
  * corners and bones it shares. In the cuff it turns back in, and closes round the wrist: the point of its lining rests on the ball of the wrist (`joinSleeve`).
  *   `size`: rows of [way from the wrist, front, back, outside, inside] in metres; `out`: how far from the bones the middle of the cloth is.
+ *   `sewn`: over how much of the way to the seam the arm gives its pull over to the gown. `led`: whether the upper arm stays the strongest bone up to the seam.
  */
-function buildSetInSleeve({ name = 'sleeve', gown, material = 'cloth', tone = UNDYED, size, out, cuff = -0.007, under = 1.14, seed = 2, trim = null, rows = 7, zoom = 0.85, weaveScale = 1.05, rough = 0.91, room = [0.007, 0.013], ball = 0.0155, cup = 0.62, lean = 0, sink = null }) {
+function buildSetInSleeve({ name = 'sleeve', gown, material = 'cloth', tone = UNDYED, size, out, cuff = -0.007, under = 1.079, seed = 2, trim = null, rows = 7, zoom = 0.85, weaveScale = 1.05, rough = 0.91, room = [0.0115, 0.014], rise = 1.06, high: top = 0.09, ball = 0.0155, cup = 0.62, lean = 0, sink = null, full = 6 + rows, rim = 5, sewn = 1, led = false }) {
   const J = JOINT, { loop } = gown.armhole, n = loop.length;
   const low = hypot(...sub(J.hand, J.forearm)), high = hypot(...sub(J.forearm, J.upperArm));
   const line = (e) => (e < low ? lerp3(J.hand, J.forearm, e / low) : lerp3(J.forearm, J.upperArm, (e - low) / high));
@@ -1029,6 +1057,7 @@ function buildSetInSleeve({ name = 'sleeve', gown, material = 'cloth', tone = UN
     middles.push([e, max(p[0] + along(out, e)[1], x), p[1], p[2]]);
   }
   const axis = [1, 2, 3].map((k) => curve(middles.map((m) => [m[0] - cuff, m[k]])));
+  const capLong = hypot(...sub(J.upperArm, line(end))) - 0.05;
   const back = 0.075, tube = 0.66, c = [0, 0, 0], d = [0, 0, 0];
   const lining = [[0, ball, 0], [0.38, 0.03, cup], [0.66, 0.028, mix(cup, 1, 0.58)], [0.9, cuff + 0.004, 0.93], [1, cuff, 1]];
   const ring = (a, e, k, fine, o) => {
@@ -1048,7 +1077,7 @@ function buildSetInSleeve({ name = 'sleeve', gown, material = 'cloth', tone = UN
   };
   const from = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   return {
-    name, material, zoom, twin: true, fold: back, cols: steps(n), ball,
+    name, material, zoom, twin: true, fold: back, cols: steps(n), ball, refine: (r, c) => c % 2 === 1 && r > rim && r <= full && 'c', fine: (r) => r <= 10,
     rows: [...lining.slice(0, -1).map(([k]) => back * k), back, ...steps(rows).slice(1).map((k) => mix(back, tube, k)), ...[1, 2, 3, 4].map((k) => mix(tube, 1, k / 4))],
     at: (s, t, fine, o) => {
       const a = s * TAU;
@@ -1058,11 +1087,13 @@ function buildSetInSleeve({ name = 'sleeve', gown, material = 'cloth', tone = UN
         ring(a, e, share, false, o); o[7] = 1 - k; o[5] = e;
         return;
       }
+      const at = (((s % 1) + 1) % 1) * n, j = min(n - 1, floor(at)), l = lerp3(loop[j], loop[(j + 1) % n], at - j);
+      [o[9], o[10], o[11]] = l;
       if (t <= tube) { o[5] = mix(cuff, end, (t - back) / (tube - back)); ring(a, o[5], 1, fine, o); return; }
-      const u = (t - tube) / (1 - tube), at = (((s % 1) + 1) % 1) * n, j = min(n - 1, floor(at)), l = lerp3(loop[j], loop[(j + 1) % n], at - j);
-      const T = ring(a, end, 1, fine, from), rise = max(0, l[1] - from[1]) * 0.9, turn = add(from, T, rise / max(0.5, T[1]));
+      const u = (t - tube) / (1 - tube);
+      const T = ring(a, end, 1, fine, from), lift = max(0, l[1] - from[1]) * rise, turn = add(from, T, lift / max(0.5, T[1]));
       for (let k = 0; k < 3; k++) o[k] = (1 - u) ** 2 * from[k] + 2 * u * (1 - u) * turn[k] + u * u * l[k];
-      o[8] = from[8] * (1 - u); o[5] = end; o[6] = u; o[9] = l[0]; o[10] = l[1]; o[11] = l[2];
+      o[8] = from[8] * (1 - u); o[5] = end; o[6] = u;
     },
     paint: (o, s, t, k) => {
       clothPaint(k, tone, o, o[8], weaveScale, rough);
@@ -1071,10 +1102,11 @@ function buildSetInSleeve({ name = 'sleeve', gown, material = 'cloth', tone = UN
       if (o[6] > 0.93) shadeBy(k, 1 - 0.14 * bump(o[6] - 0.985, 0.03));
     },
     bones: (o, w) => {
-      const over = ramp(o[6], 0, 1), up = ramp(o[5], low - 0.05, low + 0.05);
+      const e = o[5] + o[6] * capLong, over = ramp(e, end - top, end + capLong * sewn), up = glide(e, low - 0.12, low + 0.165, 0.15);
       if (over > 0) { gownBones([o[9], o[10], o[11]], w, gown.spec); for (const b in w) w[b] *= over; }
       w.forearmL = (w.forearmL ?? 0) + (1 - over) * (1 - up);
       w.upperArmL = (w.upperArmL ?? 0) + (1 - over) * up;
+      if (led && o[6] > 0 && o[6] < 0.99) armLeads(w);
     },
   };
 }
@@ -1097,7 +1129,7 @@ function joinSleeves(api, gown, sleeve, ground = gown.patch.name) {
 function finishGown(api, gown) {
   const { name, rows } = gown.patch;
   for (const at of api.same(api.ids(name, 0, 0))) api.shine(at, [0, -1, 0]);
-  for (const at of api.same(api.ids(name, rows.length - 1, 0))) api.shine(at, [0, 1, 0]);
+  for (const at of api.same(api.ids(name, rows.length - 1, 2))) api.shine(at, [0, 1, 0]);
 }
 
 /**
@@ -1180,9 +1212,10 @@ function alongLines(lines, columns, down) {
  * A cloth that lies on another one (`outsideOf`): one closed slab. Its upper and its under side meet in every edge, also round a slit or an armhole, so it has no
  * open side anywhere.
  *   `nodes`: a guide place for each column and row, near the cloth below; `down`: the rows, 0 at the hem and 1 at the neck; `skip(column, row)`: no cloth here.
+ *   `spare(column, row)`: only the fine file has this corner, on both sides (`betweenOf`).
  *   `out(s, v, p)`: how far the middle of the slab is from the cloth below; `thick`: half of its thickness; `ring`: the last column is the first one again.
  */
-function buildLaidCloth({ name, material = 'mantle', over, nodes, down, at = steps(nodes.length - 1), skip = () => false, ring = false, out, thick = 0.003, folds = () => 0, tone = UNDYED, zoom = 0.88, weaveScale = 0.88, rough = 0.91, paint = null }) {
+function buildLaidCloth({ name, material = 'mantle', over, nodes, down, at = steps(nodes.length - 1), skip = () => false, ring = false, out, thick = 0.003, folds = () => 0, tone = UNDYED, zoom = 0.88, weaveScale = 0.88, rough = 0.91, paint = null, settle = null, spare = () => null, clear = 0.011, whole = false }) {
   const FINE = 4, rows = [...down.map((v) => v / 2), ...down.slice(0, -1).map((v) => 1 - v / 2).reverse()], [nc, nr] = [nodes.length, down.length], [nu, nv] = [(nc - 1) * FINE + 1, (nr - 1) * FINE + 1];
   const none = (c, r) => (ring ? false : c < 0 || c >= nc - 1) || r < 0 || r >= nr - 1 || skip(ring ? (c + nc - 1) % (nc - 1) : c, r);
   const base = [];
@@ -1197,7 +1230,46 @@ function buildLaidCloth({ name, material = 'mantle', over, nodes, down, at = ste
     const cells = [-0.5, 0.5].map((side) => (a ? none(floor((i + a / 2) / FINE), floor((j + side) / FINE)) : none(floor((i + side) / FINE), floor((j + b / 2) / FINE))));
     return cells[0] && cells[1] ? j * nu + i : y * nu + x;
   };
-  for (let turn = 0; turn < 3; turn++) {
+  if (settle) {
+    // The cloth settles: it is drawn smooth and pushed out of the garment below, by turns, and so are its bones. It then spans the hollow between arm and back, and
+    // has no sharp crease in which its two sides could meet. The left half is worked out, the right half is its mirror image.
+    const { rounds, pull, edge, blend } = settle, middle = (nu - 1) / 2, sv = (k) => { const [x, y] = [(k % nu) / FINE, floor(k / nu) / FINE], [c, w] = [min(nc - 2, floor(x)), min(nr - 2, floor(y))]; return [mix(at[c], at[c + 1], x - c), mix(down[w], down[w + 1], y - w)]; };
+    const half = base.map((_, k) => k).filter((k) => k % nu <= middle), other = (k) => k - (k % nu) + nu - 1 - (k % nu);
+    const guides = base.map((_, k) => { const [i, j] = [k % nu, floor(k / nu)], [c, w] = [min(nc - 2, floor(i / FINE)), min(nr - 2, floor(j / FINE))], [a, b] = [i / FINE - c, j / FINE - w]; return lerp3(lerp3(nodes[c][w], nodes[c + 1][w], a), lerp3(nodes[c][w + 1], nodes[c + 1][w + 1], a), b); });
+    const pairs = half.map((k) => { const [i, j] = [k % nu, floor(k / nu)]; return [[step(i, j, -1, 0), step(i, j, 1, 0)], [step(i, j, 0, -1), step(i, j, 0, 1)]].filter(([a, b]) => a !== k && b !== k); });
+    let place = guides.map((p) => [...p]);
+    const push = () => { for (const k of half) { const near = over.on(place[k]), d = dot(sub(place[k], near.p), near.n), want = out(...sv(k), place[k]); if (d < want) place[k] = add(place[k], near.n, want - d); if (k % nu === middle) place[k][0] = 0; place[other(k)] = flip(place[k]); } };
+    push();
+    for (let round = 0; round < rounds; round++) {
+      for (let again = 0; again < 6; again++) {
+        const next = half.map((k, m) => { let q = place[k]; for (const [a, b] of pairs[m]) q = add(q, sub(lerp3(place[a], place[b], 0.5), place[k]), 0.45); return lerp3(q, guides[k], [0.4, edge(...sv(k)), pull(...sv(k))][pairs[m].length]); });
+        half.forEach((k, m) => { place[k] = next[m]; if (k % nu === middle) place[k][0] = 0; place[other(k)] = flip(place[k]); });
+      }
+      push();
+    }
+    // Between the lines that the simpler file keeps the cloth is straight. Where it comes too close to the garment below, the lines beside it move out
+    const keptC = nodes.map((_, c) => c).filter((c) => spare(c, 0) !== 'c'), keptR = down.map((_, w) => w).filter((w) => spare(0, w) !== 'r');
+    const within = (list, x) => { let q = 0; while (q < list.length - 2 && x >= list[q + 1] * FINE) q++; return [list[q] * FINE, list[q + 1] * FINE]; };
+    if (keptC.length < nc || keptR.length < nr) for (let round = 0; round < 24; round++) for (const k of half) {
+      const [i, j] = [k % nu, floor(k / nu)], [i0, i1] = within(keptC, i), [j0, j1] = within(keptR, j), [a, b] = [(i - i0) / (i1 - i0), (j - j0) / (j1 - j0)];
+      if (none(floor((i0 + 0.5) / FINE), floor((j0 + 0.5) / FINE)) || none(floor((i1 - 0.5) / FINE), floor((j0 + 0.5) / FINE))) continue;
+      const ends = [[j0 * nu + i0, (1 - a) * (1 - b)], [j0 * nu + i1, a * (1 - b)], [j1 * nu + i0, (1 - a) * b], [j1 * nu + i1, a * b]].filter(([, x]) => x > 0.01), all = ends.reduce((t, [, x]) => t + x * x, 0);
+      const p = ends.reduce((q, [e, x]) => add(q, place[e], x), [0, 0, 0]), near = over.on(p), d = dot(sub(p, near.p), near.n), want = min(out(...sv(k), p), typeof clear === 'function' ? clear(...sv(k)) : clear);
+      if (d < want) for (const [e, x] of ends) { place[e] = add(place[e], near.n, ((want - d) * x) / all * 0.6); if (e % nu === middle) place[e][0] = 0; place[other(e)] = flip(place[e]); }
+    }
+    let bones = place.map((p, k) => (k % nu <= middle ? over.on(p).w : null));
+    half.forEach((k) => { bones[other(k)] = swapBones(bones[k]); });
+    for (let round = 0; round < blend; round++) {
+      const next = new Array(bones.length);
+      half.forEach((k, m) => { const w = {}; for (const [q, share] of [[k, 1 - 0.4 * pairs[m].length], ...pairs[m].flat().map((q) => [q, 0.2])]) for (const b in bones[q]) w[b] = (w[b] ?? 0) + bones[q][b] * share; next[k] = w; next[other(k)] = swapBones(w); });
+      bones = next;
+    }
+    base.forEach((b, k) => {
+      const [i, j] = [k % nu, floor(k / nu)], [a, c, d, e] = [step(i, j, 1, 0), step(i, j, -1, 0), step(i, j, 0, 1), step(i, j, 0, -1)], n = unit(cross(sub(place[a], place[c]), sub(place[d], place[e])));
+      b.p = place[k]; b.w = armLeads(bones[k], 0.27); b.n = dot(n, b.n) < 0 ? n.map((x) => -x) : n;
+    });
+  }
+  for (let turn = 0; turn < (settle?.even ?? 3); turn++) {
     const n = base.map((_, k) => { const [i, j] = [k % nu, floor(k / nu)]; let m = [0, 0, 0]; for (const [a, b] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) m = add(m, base[step(i, j, a, b)].n); return unit(m); });
     n.forEach((x, k) => { base[k].n = x; });
   }
@@ -1214,14 +1286,14 @@ function buildLaidCloth({ name, material = 'mantle', over, nodes, down, at = ste
   const side = (t) => (t > 0.5 ? [2 * (1 - t), -1] : [2 * t, 1]);
   const row = (v) => { let w = 0; while (w < nr - 2 && v > down[w + 1]) w++; return w; };
   return {
-    name, material, zoom, cols: at, rows, down, closedSlab: true, laid: true,
+    name, material, zoom, whole, cols: at, rows, down, closedSlab: true, laid: true, brink: new Set(nodes.map((_, c) => c).filter((c) => down.some((_v, w) => w < nr - 1 && none(c - 1, w) !== none(c, w)))), refine: (r, c) => spare(c, min(r, 2 * nr - 2 - r)),
     hole: (s, t) => { let c = 0; while (c < nc - 2 && s > at[c + 1]) c++; return skip(c, row(side(t)[0])); },
     at: (s, t, fine, o) => {
       const [v, way] = side(t), { near, open } = find(ring ? ((s % 1) + 1) % 1 : clip(s), v);
       let [p, n] = [[0, 0, 0], [0, 0, 0]];
       for (const [k, m] of near) { p = add(p, base[k].p, m); n = add(n, base[k].n, m); }
       n = unit(n);
-      const f = folds(s, v, p), h = out(s, v, p) + f + way * thick * open;
+      const f = folds(s, v, p), h = (settle ? 0 : out(s, v, p)) + f + way * thick * open;
       for (let k = 0; k < 3; k++) o[k] = p[k] + n[k] * h;
       o[3] = v; o[4] = s; o[5] = open; o[7] = way < 0 ? 0.6 : 0; o[8] = f;
       if (fine) o[9] = (way > 0 ? f + 0.00035 * slubWeave(p[0] + p[2] * 0.6, p[1], weaveScale) : -f) * ramp(open, 0, 1);
@@ -1250,12 +1322,12 @@ const SHLISHI_DRESS = [
   [1.408, 1.394, 1.412, 0.1600, 0.1000, 0.1060, -0.014],
   [1.345, 1.335, 1.345, 0.1700, 0.1180, 0.1160, -0.010],
   [1.250, 1.246, 1.250, 0.1740, 0.1340, 0.1280, -0.006],
-  [1.100, 1.100, 1.100, 0.1760, 0.1540, 0.1460, -0.002],
-  [0.900, 0.900, 0.900, 0.1860, 0.1800, 0.1740, 0.000],
+  [1.100, 1.100, 1.100, 0.1790, 0.1540, 0.1460, -0.002],
+  [0.900, 0.900, 0.900, 0.1890, 0.1800, 0.1740, 0.000],
   [0.740, 0.740, 0.740, 0.2080, 0.2060, 0.2020, 0.002],
-  [0.600, 0.600, 0.600, 0.2480, 0.2280, 0.2240, 0.003],
-  [0.320, 0.320, 0.320, 0.2660, 0.2440, 0.2400, 0.005],
-  [0.015, 0.015, 0.015, 0.2740, 0.2500, 0.2460, 0.005],
+  [0.600, 0.600, 0.600, 0.2570, 0.2350, 0.2330, 0.003],
+  [0.320, 0.320, 0.320, 0.2752, 0.2540, 0.2460, 0.005],
+  [0.015, 0.015, 0.015, 0.2766, 0.2566, 0.2720, 0.005],
 ];
 
 function assembleShlishiWoman() {
@@ -1274,9 +1346,9 @@ function assembleShlishiWoman() {
       if (y > 0.042 && y < 0.049) shadeBy(c, 0.93);
     }
   };
-  const gown = buildGown({ name: 'dress', form: dressForm, folds: dressFolds, seed: 15, trim: dressTrim });
+  const gown = buildGown({ name: 'dress', form: dressForm, folds: dressFolds, seed: 15, trim: dressTrim, heart: [0.9, 1.02, 1.02, 1.16], mid: 0.8, rows: [0.015, 0.098, 0.18, 0.264, 0.347, 0.43, 0.51, 0.594, 0.68, 0.79, 0.85, 0.91, 1.03, 1.12], cavity: [[0.098, 0.010], [0.18, 0.013], [0.264, 0.015], [0.347, 0.016], [0.43, 0.016], [0.51, 0.015], [0.594, 0.014], [0.68, 0.018], [0.77]] });
   const sleeve = buildSetInSleeve({
-    gown, seed: 19, cuff: 0.004, out: [[-0.02, 0.004], [0.08, 0.012], [0.265, 0.018], [0.42, 0.016]],
+    gown, seed: 19, cuff: 0.004, sewn: 1.5, out: [[-0.02, 0.004], [0.08, 0.012], [0.265, 0.018], [0.42, 0.016]],
     size: [[-0.02, 0.058, 0.050, 0.050, 0.038], [0.04, 0.056, 0.047, 0.048, 0.036], [0.13, 0.047, 0.045, 0.047, 0.036], [0.265, 0.050, 0.049, 0.049, 0.038], [0.42, 0.053, 0.053, 0.052, 0.040]],
     trim: (o, c) => { if (o[5] > 0.010 && o[5] < 0.016) shadeBy(c, 0.91); },
   });
@@ -1316,10 +1388,6 @@ function assembleShlishiWoman() {
       finishGown(api, gown);
       for (const name of ['cloth', 'skin']) api.pin(api.meshes[name], name);
       joinSleeves(api, gown, sleeve);
-      // The widest places of the skirt at the knees stay in the small file: before, behind and at both sides
-      for (const column of [0, 11, 22, 33]) api.tack(api.ids('dress', gown.rowAt(0.512), column));
-      // So do front and back below the chest, or the dress of the small file looks drawn in there. Behind it is the column beside the seam of the texture
-      for (const column of [1, 22]) api.tack(api.ids('dress', gown.rowAt(1.17), column));
     },
   };
 }
@@ -1347,8 +1415,8 @@ const BIBLICAL_LINEN = [
  * neck to where front, cape and back part; the lines of the cape go on over the upper arm.
  */
 const COAT_YOKE = [
-  [[0.052, 1.470, 0.050], [0.057, 1.425, 0.088], [0.058, 1.365, 0.106]],
-  [[0.061, 1.478, 0.036], [0.086, 1.425, 0.078], [0.091, 1.365, 0.099]],
+  [[0.058, 1.468, 0.047], [0.063, 1.422, 0.087], [0.061, 1.362, 0.106]],
+  [[0.065, 1.478, 0.033], [0.089, 1.425, 0.077], [0.091, 1.365, 0.099]],
   [[0.068, 1.483, 0.022], [0.113, 1.422, 0.066], [0.128, 1.350, 0.092]],
   [[0.072, 1.485, 0.010], [0.134, 1.424, 0.048], [0.153, 1.345, 0.078]],
   [[0.075, 1.487, 0.000], [0.148, 1.426, 0.028], [0.174, 1.352, 0.062]],
@@ -1370,17 +1438,17 @@ const COAT_CAPE = [
 ];
 /** Below the shoulder: height, half of the opening in front, and how far round the front and the back panel go (degrees from the middle of the front). */
 const COAT_PANELS = [
-  [0.415, 0.052, 75, 105], [0.46, 0.0505, 76, 104], [0.52, 0.049, 76.5, 103], [0.58, 0.048, 77, 102], [0.64, 0.047, 78.5, 100.5], [0.70, 0.046, 80, 99], [0.76, 0.0455, 81.5, 97.5], [0.83, 0.045, 83, 96], [0.905, 0.045, 84.5, 94.5],
-  [1.045, 0.047, 86, 93], [1.086, 0.049, 86, 93], [1.127, 0.051, 80, 96], [1.20, 0.055, 53, 110], [1.275, 0.057, 47, 121],
+  [0.415, 0.052, 75, 105], [0.50, 0.0495, 76.3, 103.3], [0.585, 0.048, 77.1, 101.8], [0.67, 0.0465, 79.25, 99.75], [0.755, 0.0455, 81.4, 97.6], [0.83, 0.045, 83, 96], [0.905, 0.045, 84.5, 94.5],
+  [1.045, 0.047, 86, 93], [1.086, 0.049, 86, 93], [1.127, 0.051, 80, 102], [1.20, 0.055, 53, 110], [1.275, 0.057, 47, 121],
 ];
 
 function buildBiblicalCoat(over, form) {
   const front = [0, 0.75, 1.5, 2.25, 3], cape = [4, 4.66, 5.33, 6, 6.66, 7.33, 8], back = [9, 9.6, 10.2, 10.8, 11.4, 12];
   const half = [...front, ...cape, ...back], n = half.length - 1, below = COAT_PANELS.length, [f1, b0] = [front.length - 1, n + 1 - back.length];
-  const yoke = alongLines(COAT_YOKE, half, [0, 0.27, 0.52, 0.77, 1]), arm = alongLines(COAT_CAPE, cape.map((x) => x - 4), [0, 0.36, 0.70]);
+  const yoke = alongLines(COAT_YOKE, half, [0, 0.27, 0.52, 0.77, 1]), arm = alongLines(COAT_CAPE, cape.map((x) => x - 4), [0.10, 0.36, 0.70]);
   const round1 = (turn, y) => { const p = [0, 0, 0]; form.at(turn, form.level(y), p); return p; };
   // Behind, the column next to the middle is the one of the linen: there the cloth goes from the one leg to the other
-  const turnOf = (k, [y, open, side, rear]) => (k === n ? PI : k > f1 ? mix(rear, 168.75, (k - b0) / (n - 1 - b0)) * RAD : mix(levelBy((t) => round1(t * 1.5, y)[0] < open) * 1.5, side * RAD, half[k] / 3));
+  const turnOf = (k, [y, open, side, rear]) => (k === n ? PI : k > f1 ? mix(rear, 161.7, (k - b0) / (n - 1 - b0)) * RAD : mix(levelBy((t) => round1(t * 1.5, y)[0] < open) * 1.5, side * RAD, half[k] / 3));
   // The four corners are a little higher than the hem between them
   const panel = (k, w) => round1(turnOf(k, COAT_PANELS[w]), COAT_PANELS[w][0] + (w === 0 && (k === f1 || k === b0) ? 0.002 : 0));
   const left = half.map((x, k) => [...COAT_PANELS.map((_, w) => (k > f1 && k < b0 ? arm[k - f1 - 1][max(0, w - below + 3)] : panel(k, w))), ...yoke[k]]);
@@ -1390,19 +1458,19 @@ function buildBiblicalCoat(over, form) {
   const down = [...COAT_PANELS.map(([y]) => (y - 0.415) / 1.2), 0.79, 0.845, 0.90, 0.95, 1];
   const part = (c, r) => { const k = min(c, 2 * n - 1 - c); return r < below && (k === f1 || k === b0 - 1 || (k > f1 && k < b0 - 1 && r < below - 3)); };
   // At a distance from the linen: close at the waist, freer towards the hem, between the legs, over the arm and behind the shoulder
-  const out = (p) => 0.0095 + 0.017 * (1 - ramp(p[1], 0.45, 0.95)) + 0.002 * ramp(p[1], 1.14, 1.3) + 0.012 * ramp(abs(p[0]), 0.205, 0.27) * ramp(p[1], 1.1, 1.2)
-    + 0.007 * ramp(-p[2], 0.005, 0.05) * ramp(abs(p[0]), 0.12, 0.17) * ramp(p[1], 1.3, 1.36) + 0.014 * ramp(p[2], -0.01, 0.03) * ramp(abs(p[0]), 0.16, 0.19) * ramp(p[1], 1.2, 1.28)
-    + 0.006 * ramp(-p[2], 0.1, 0.14) * (1 - ramp(abs(p[0]), 0.03, 0.08)) * (1 - ramp(p[1], 0.65, 0.8));
+  const out = (p) => 0.0095 + 0.017 * (1 - ramp(p[1], 0.45, 0.95)) + 0.002 * ramp(p[1], 1.14, 1.3) + 0.028 * ramp(abs(p[0]), 0.205, 0.27) * ramp(p[1], 1.1, 1.2)
+    + 0.009 * ramp(-p[2], 0.005, 0.05) * ramp(abs(p[0]), 0.12, 0.17) * ramp(p[1], 1.15, 1.25) + 0.008 * ramp(abs(p[0]), 0.13, 0.17) * ramp(p[1], 1.2, 1.3) + 0.014 * ramp(p[2], -0.01, 0.03) * ramp(abs(p[0]), 0.16, 0.19) * ramp(p[1], 1.2, 1.28)
+    + 0.026 * ramp(-p[2], 0.1, 0.14) * (1 - ramp(abs(p[0]), 0.03, 0.08)) * (1 - ramp(p[1], 0.65, 0.8)) + 0.006 * ramp(p[2], 0.1, 0.14) * (1 - ramp(abs(p[0]), 0.08, 0.14)) * (1 - ramp(p[1], 0.65, 0.8));
+  const onArm = (s) => { const x = min(s, 1 - s) * at.at(-1); return ramp(x, at[f1], at[f1 + 1]) * ramp(-x, -at[b0], -at[b0 - 1]); };
   const coat = buildLaidCloth({
-    name: 'coat', over, nodes, down, at: at.map((x) => x / at.at(-1)), skip: part, zoom: 0.8, weaveScale: 0.9, thick: 0.0026,
-    out: (s, v, p) => out(p),
+    name: 'coat', over, nodes, down, at: at.map((x) => x / at.at(-1)), skip: part, spare: (c, w) => { const k = min(c, 2 * n - c); return (k > f1 && k < b0 ? k % 2 === 0 : k % 2 === 1) && k !== n && 'c'; }, zoom: 0.8, weaveScale: 0.9, thick: 0.0026,
+    settle: { rounds: 12, pull: (s, v) => mix(1, 0.02, max(onArm(s), ramp(v, 0.6, 0.75))), edge: (s, v) => mix(1, mix(0.05, 0.3, ramp(v, 0.93, 1)), max(onArm(s), ramp(v, 0.6, 0.75))), blend: 6 },
+    out: (s, v, p) => out(p), clear: (s, v) => 0.011 * max(onArm(s), ramp(v, 0.6, 0.66)),
     folds: (s, v, p) => 0.0018 * sin(p[0] * 62 + 2.2 * noise(p[0] * 6, p[1] * 3, p[2] * 6)) * (ramp(abs(p[1] - 1.086), 0.05, 0.2)),
   });
   // The four corners are the outer ends of the front and of the back panel at the hem. `turns`: where its columns are at the waist
   const waist = COAT_PANELS.find(([y]) => y === 1.086), turns = half.map((x, k) => turnOf(k, waist));
-  return { coat, corners: [f1, b0, 2 * n - b0, 2 * n - f1], out, turns: [...turns.slice(0, f1 + 1), ...turns.slice(b0)], parted: f1 + 1,
-    // Corners at the edge of the band and at the ends of the sash, which the small file keeps, so that the coat does not come out there
-    kept: [...[[below - 2, f1], [below - 1, f1], [below - 1, f1 + 6]].flatMap(([r, c]) => [[r, c], [r, 2 * n - c]]), ...[0.83, 1.045].flatMap((y) => [(y - 0.415) / 2.4, 1 - (y - 0.415) / 2.4].flatMap((t) => half.flatMap((_, k) => (k === 0 || (k > f1 && k < b0) || ((k === f1 || k === b0) && t > 0.5) ? [] : [k, ...(k < n ? [2 * n - k] : [])].map((c) => [coat.rows.indexOf(t), c])))))] };
+  return { coat, corners: [f1, b0, 2 * n - b0, 2 * n - f1], out, turns: [...turns.slice(0, f1 + 1), ...turns.slice(b0)], parted: f1 + 1, };
 }
 
 /** One of the four *tzitzis*: a knotted cord of white and *techeiles* threads with loose ends. It hangs from its corner of the coat, along the linen and clear of it. */
@@ -1444,7 +1512,7 @@ function buildBiblicalSash(over, form, { out, turns, parted }) {
   const half = [0, ...turns.slice(0, -1), PI];
   const around = [...half, ...half.slice(0, -1).reverse().map((t) => TAU - t)], down = [0, 0.16, 0.5, 0.84, 1];
   const band = buildLaidCloth({
-    name: 'sashBand', material: 'sash', over, ring: true, down, zoom: 1.5, thick: 0.0028,
+    name: 'sashBand', material: 'sash', whole: true, over, ring: true, down, zoom: 1.5, thick: 0.0028,
     at: around.map((t) => t / TAU), nodes: around.map((t) => down.map((v) => { const p = [0, 0, 0]; form.at(t, form.level(mix(low, high, v)), p); return p; })),
     out: () => laid,
     folds: (s, v) => 0.0008 * sin(v * TAU * 1.5 + 0.8 * sin(s * TAU)),
@@ -1464,7 +1532,7 @@ function buildBiblicalSash(over, form, { out, turns, parted }) {
   const end = (name, way, hem, slant) => {
     const top = 1.072, lines = [0, 0.2, 0.8, 1], rows = [0, 0.06, 0.36, 0.66, 0.86, 1];
     return buildLaidCloth({
-      name, material: 'sash', over, down: rows, at: lines, zoom: 1.5, thick: 0.0018,
+      name, material: 'sash', whole: true, over, down: rows, at: lines, zoom: 1.5, thick: 0.0018,
       nodes: lines.map((u) => rows.map((v) => {
         const y = mix(hem, top, v), wide = mix(0.019, 0.036, ramp(top - y, 0.02, 0.10)), x = knotX + way * mix(0.0115, 0.021, ramp(top - y, 0.02, 0.10)) + slant * (top - y);
         return front(x + (u - 0.5) * wide, y);
@@ -1473,7 +1541,7 @@ function buildBiblicalSash(over, form, { out, turns, parted }) {
       paint: (o, c) => { weaveOf(c, o[1], o[4]); if (o[3] < 0.05 && abs(sin(o[4] * 34)) < 0.35) shadeBy(c, 0.55); shadeBy(c, 1 + 0.18 * weave(o[0], o[1], 1.35)); },
     });
   };
-  return { band, stitches: half.flatMap((_, c) => (c < 2 || c === parted || c === parted + 1 ? [] : c === half.length - 1 ? [c] : [c, around.length - 1 - c])), parts: [band, knot, end('sashEndL', 1, 0.655, 0.018), end('sashEndR', -1, 0.705, -0.020)] };
+  return { band, stitches: half.flatMap((_, c) => (![3, 8, 10, 11].includes(c) ? [] : c === half.length - 1 ? [c] : [c, around.length - 1 - c])), parts: [band, knot, end('sashEndL', 1, 0.655, 0.018), end('sashEndR', -1, 0.705, -0.020)] };
 }
 
 function assembleBiblicalMan() {
@@ -1489,12 +1557,12 @@ function assembleBiblicalMan() {
   const dress = (taken, deep) => {
     const gown = buildGown({
       name: 'underTunic', form: loft(BIBLICAL_LINEN, 0.145), folds: { n: 10, top: 1.04, deep, seed: 9.2 }, tone: LINEN, seed: 36, legs: 0.74, loose: deep * 45, trim: linenTrim,
-      cols: 32, across: 2, rows: [0.145, 0.25, 0.365, 0.48, 0.62, 0.74, 0.83, 0.905, 1.06, 1.12], cavity: [[0.25, 0.020], [0.365, 0.026], [0.62, 0.028], [0.76]], hug: 0.55, collarRows: 2,
+      pit: 1.1905, sleeves: 0.7831, armX: [0.01, 0.21], armY: [1.02, 1.297], cols: 32, across: 2, rows: [0.145, 0.25, 0.365, 0.48, 0.62, 0.74, 0.83, 0.905, 1.06, 1.12], cavity: [[0.25, 0.011], [0.365, 0.012], [0.48, 0.013], [0.62, 0.015], [0.76]], hug: 0.55, collarRows: 2,
       fat: (turn, y) => -deep * 0.8 * ramp(-y, -1.06, -0.8) - taken * 0.25 * (cos(turn) > 0 ? ramp(-y, -1.3, -1.2) : ramp(-y, -1.46, -1.42)) * ramp(y, 0.42, 0.5) * ramp(abs(turn), 0.35, 0.55) - taken * ramp(abs(sin(turn)), 0.55, 0.85) * ramp(abs(cos(turn)), 0.02, 0.2) * (cos(turn) > 0 ? ramp(y, 1.16, 1.25) : ramp(y, 1.1, 1.2)) * ramp(-y, -1.43, -1.39),
     });
     const sleeve = buildSetInSleeve({
-      gown, tone: LINEN, seed: 41, cuff: 0.004, cup: 0.70, lean: 0.152, out: [[-0.02, 0.004], [0.08, 0.012], [0.265, 0.018], [0.42, 0.016]],
-      size: [[-0.02, 0.060, 0.052, 0.052, 0.042], [0.04, 0.059, 0.050, 0.051, 0.041], [0.13, 0.052, 0.049, 0.050, 0.040], [0.265, 0.053, 0.052, 0.051, 0.040], [0.42, 0.056, 0.056, 0.054, 0.042]],
+      gown, tone: LINEN, seed: 41, cuff: 0.004, under: 1.0885, room: [0.0104, 0.0134], rise: 0.969, cup: 0.70, lean: 0.152, out: [[-0.02, 0.004], [0.08, 0.012], [0.265, 0.018], [0.42, 0.016]],
+      size: [[-0.02, 0.060, 0.052, 0.052, 0.037], [0.04, 0.059, 0.050, 0.051, 0.037], [0.13, 0.052, 0.049, 0.050, 0.040], [0.265, 0.053, 0.052, 0.051, 0.040], [0.42, 0.056, 0.056, 0.054, 0.042]],
       trim: (o, c) => { if (o[5] > 0.010 && o[5] < 0.016) shadeBy(c, 0.91); },
       sink: (front, side, e) => taken * max(ramp(e, 0.29, 0.35) * ramp(front, -0.1, 0.5), ramp(e, 0.31, 0.37) * ramp(-front, -0.1, 0.5), ramp(e, 0.30, 0.39) * ramp(side, -0.6, 0.2)),
     });
@@ -1516,7 +1584,7 @@ function assembleBiblicalMan() {
 
   // Its upper edge lies inside the wound cloth
   const fall = twoSided({
-    name: 'headclothFall', material: 'scarf', zoom: 1.45,
+    name: 'headclothFall', material: 'scarf', whole: true, zoom: 1.45,
     cols: [0, 0.07, 0.26, 0.50, 0.74, 0.93, 1],
     rows: [0, 0.12, 0.26, 0.42, 0.58, 0.74, 0.88, 1],
     at: (s, t, fine, o) => {
@@ -1576,12 +1644,7 @@ function assembleBiblicalMan() {
       const hung = corners.map((column, copy) => [api.ids('tzitzis', tzitzis.rows.length - 1, 1, copy), api.ids('coat', 0, column)]);
       for (const [top, corner] of hung) for (const at of api.same(top)) at.mesh.bones[at.id] = { ...corner.mesh.bones[corner.id] };
       api.hang(hung);
-      for (const at of hung.flat()) api.tack(at);
-      for (const [row, column] of worn.kept) api.tack(api.ids('coat', row, column));
-      // At the hips, where the coat turns with the legs, the linen keeps its row, or it comes through when he leans and a leg goes forward
-      for (const c of [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6]) api.tack(api.ids('underTunic', gown.rowAt(0.83), 16 + c));
-      // Before and behind the armhole the sleeve keeps its shape in the small file too: there the coat turns over it when the arms move
-      for (const side of [0, 1]) for (const [up, column] of [[3, 1], [2, 0], [2, 1], [2, 8]]) api.tack(api.ids('sleeve', sleeve.rows.length - 1 - up, column, side));
+      for (const at of hung.flat()) api.tack(at, 0.0016, true); // at a corner there are too few faces to hold it by cuts
       // The band is sewn to the coat all round
       const inner = sash.band.rows.length - 1 - 2;
       for (const column of sash.stitches) api.stitch(api.ids('sashBand', inner, column), api.meshes.mantle, 'mantle');
@@ -1618,15 +1681,15 @@ const BIBLICAL_GOWN = [
  * front edge to the middle of the back; each line goes from the neck to the hem.
  */
 const SIMLAH_LINES = [
-  [[0.050, 1.482, 0.062], [0.062, 1.36, 0.135], [0.066, 1.20, 0.165], [0.070, 1.00, 0.195], [0.074, 0.80, 0.220]],
-  [[0.066, 1.485, 0.045], [0.088, 1.38, 0.127], [0.096, 1.21, 0.160], [0.101, 1.00, 0.187], [0.108, 0.80, 0.212]],
-  [[0.076, 1.488, 0.026], [0.108, 1.395, 0.108], [0.116, 1.24, 0.153], [0.122, 1.02, 0.178], [0.135, 0.81, 0.198]],
+  [[0.058, 1.482, 0.057], [0.066, 1.36, 0.134], [0.070, 1.20, 0.164], [0.073, 1.00, 0.194], [0.076, 0.80, 0.219]],
+  [[0.069, 1.485, 0.042], [0.090, 1.38, 0.127], [0.098, 1.21, 0.160], [0.103, 1.00, 0.187], [0.110, 0.80, 0.212]],
+  [[0.077, 1.488, 0.026], [0.108, 1.395, 0.108], [0.117, 1.24, 0.153], [0.124, 1.02, 0.178], [0.137, 0.80, 0.198]],
   [[0.081, 1.490, 0.012], [0.120, 1.415, 0.084], [0.128, 1.34, 0.115], [0.132, 1.23, 0.137], [0.141, 1.09, 0.153]],
   [[0.084, 1.491, 0.002], [0.134, 1.430, 0.046], [0.150, 1.411, 0.060], [0.157, 1.390, 0.070], [0.161, 1.366, 0.080]],
   [[0.087, 1.492, -0.012], [0.156, 1.425, 0.024], [0.184, 1.393, 0.036], [0.197, 1.367, 0.043], [0.205, 1.339, 0.048]],
   [[0.086, 1.493, -0.031], [0.174, 1.42, -0.006], [0.234, 1.34, -0.006], [0.258, 1.25, -0.009], [0.272, 1.145, -0.013]],
   [[0.082, 1.494, -0.046], [0.164, 1.42, -0.062], [0.212, 1.33, -0.078], [0.230, 1.26, -0.084], [0.240, 1.180, -0.086]],
-  [[0.074, 1.495, -0.063], [0.138, 1.42, -0.095], [0.160, 1.35, -0.118], [0.168, 1.28, -0.128], [0.168, 1.200, -0.135]],
+  [[0.074, 1.495, -0.063], [0.138, 1.42, -0.095], [0.160, 1.345, -0.118], [0.168, 1.255, -0.130], [0.165, 1.130, -0.143]],
   [[0.055, 1.496, -0.082], [0.104, 1.41, -0.125], [0.124, 1.29, -0.145], [0.136, 1.17, -0.152], [0.140, 1.050, -0.160]],
   [[0.028, 1.497, -0.094], [0.054, 1.41, -0.135], [0.062, 1.27, -0.150], [0.068, 1.13, -0.158], [0.074, 0.990, -0.168]],
   [[0.000, 1.497, -0.098], [0.000, 1.41, -0.138], [0.000, 1.27, -0.152], [0.000, 1.12, -0.160], [0.000, 0.975, -0.172]],
@@ -1645,12 +1708,12 @@ function assembleBiblicalWoman() {
   // Under the shawl the gown is taken in a little at the front and the back of the shoulder: when the arms go up, its folds have room there
   const dress = (taken) => {
     const gown = buildGown({
-      name: 'gown', form: loft(BIBLICAL_GOWN), folds: { n: 12, top: 1.24, deep: 0.013, seed: 3.9, long: 0.98 }, seed: 51, legs, weaveScale: 1.0, rows: 16,
+      name: 'gown', form: loft(BIBLICAL_GOWN), folds: { n: 12, top: 1.24, deep: 0.013, seed: 3.9, long: 0.98 }, seed: 51, legs, weaveScale: 1.0, rows: [0.015, 0.12, 0.23, 0.33, 0.42, 0.51, 0.61, 0.71, 0.82, 0.93, 1.03, 1.12], cavity: [[0.12, 0.014], [0.23, 0.016], [0.33, 0.017], [0.42, 0.017], [0.51, 0.016], [0.61, 0.015], [0.71]],
       trim: (o, turn, c) => { if (o[1] > 0.035 && o[1] < 0.044) shadeBy(c, 0.91); },
       fat: (turn, y) => -taken * ramp(abs(sin(turn)), 0.55, 0.85) * ramp(abs(cos(turn)), 0.1, 0.3) * (cos(turn) > 0 ? ramp(y, 1.22, 1.3) : ramp(y, 1.1, 1.2)) * ramp(-y, -1.43, -1.39),
     });
     const sleeve = buildSetInSleeve({
-      gown, seed: 57, cuff: 0.004, lean: 0.15, out: [[-0.02, 0.004], [0.08, 0.012], [0.265, 0.018], [0.42, 0.016]],
+      gown, seed: 57, cuff: 0.004, lean: 0.15, led: true, out: [[-0.02, 0.004], [0.08, 0.012], [0.265, 0.018], [0.42, 0.016]],
       size: [[-0.02, 0.060, 0.052, 0.052, 0.042], [0.04, 0.058, 0.049, 0.050, 0.040], [0.13, 0.049, 0.047, 0.049, 0.038], [0.265, 0.051, 0.050, 0.050, 0.039], [0.42, 0.054, 0.054, 0.053, 0.041]],
       trim: (o, c) => { if (o[5] > 0.010 && o[5] < 0.016) shadeBy(c, 0.91); },
       sink: (front, side, e) => taken * max(ramp(e, 0.29, 0.35) * ramp(front, -0.1, 0.5), ramp(e, 0.31, 0.37) * ramp(-front, -0.1, 0.5), ramp(e, 0.30, 0.39) * ramp(side, -0.6, 0.2)),
@@ -1660,9 +1723,10 @@ function assembleBiblicalWoman() {
   const { gown, sleeve } = dress(0.018), full = dress(0);
   const down = [0, 0.05, 0.16, 0.28, 0.40, 0.52, 0.62, 0.72, 0.81, 0.89, 0.95, 1], columns = [...ARM_COLUMNS, 11, ...ARM_COLUMNS.map((x) => 22 - x).reverse()];
   const simlah = buildLaidCloth({
-    name: 'simlah', over: outsideOf(full.gown, full.sleeve), down, at: columns.map((x) => x / 22), thick: 0.003,
+    name: 'simlah', over: outsideOf(full.gown, full.sleeve), down, at: columns.map((x) => x / 22), thick: 0.0034, spare: (c) => [5, 7, 9, 11, 13].includes(min(c, columns.length - 1 - c)) && 'c',
     nodes: alongLines([...SIMLAH_LINES, ...SIMLAH_LINES.slice(0, -1).reverse().map((l) => l.map(flip))], columns, down),
-    out: (s, v, p) => 0.0115 + 0.024 * (1 - ramp(v, 0, 0.5)) + 0.009 * (1 - ramp(p[1], 0.8, 0.95)) + 0.009 * ramp(-p[2], 0.005, 0.05) * ramp(abs(p[0]), 0.12, 0.17) * ramp(v, 0.3, 0.6),
+    out: (s, v, p) => 0.0115 + 0.024 * (1 - ramp(v, 0, 0.5)) + 0.009 * (1 - ramp(p[1], 0.8, 0.95)) + 0.009 * ramp(-p[2], 0.005, 0.05) * ramp(abs(p[0]), 0.12, 0.17) * ramp(v, 0.3, 0.6) + 0.004 * ramp(-p[2], 0.05, 0.1) * ramp(-p[1], -1.42, -1.36) + 0.012 * ramp(abs(p[0]), 0.10, 0.14) * ramp(p[1], 1.15, 1.3),
+    settle: { rounds: 12, pull: () => 0.02, edge: (s) => 0.02 + 0.15 * (1 - ramp(min(s, 1 - s) * 22, 1.6, 2.6)), blend: 10, even: 3 },
     folds: (s, v, p) => 0.0026 * sin(s * 58 + 2.4 * noise(p[0] * 5, p[1] * 4, p[2] * 5)) * ramp(1 - v, 0.15, 0.6),
   });
 
@@ -1711,7 +1775,7 @@ function assembleBiblicalWoman() {
       if (o[5] > 0.015 && o[5] < 0.028) shadeBy(c, 0.87);
     },
     bones: (o, w) => {
-      const up = onNeckBiblical(o[1]), on = ramp(o[1], 1.54, 1.62);
+      const up = 0.5 * ramp(o[1], 1.38, 1.535) + 0.3 * ramp(o[1], 1.535, 1.575), on = ramp(o[1], 1.51, 1.63);
       drape(o, w, { sleeves: 0, legs: 0 });
       for (const k of Object.keys(w)) w[k] *= (1 - up) * (1 - on);
       w.neck = up * (1 - on); w.head = on;
@@ -1741,7 +1805,7 @@ function assembleBiblicalWoman() {
       const under = simlah.rows.length - 1 - simlah.down.indexOf(0.81), n = simlah.cols.length - 1;
       for (const column of [8, n - 8]) api.stitch(api.ids('simlah', under, column), api.meshes.cloth, 'cloth');
       // Under the ends of the shawl the gown keeps a row, or the small file is flat there and comes through when she leans and a leg goes forward
-      for (const c of [2, 3, 4]) for (const side of [-1, 1]) api.tack(api.ids('gown', gown.rowAt(0.788), 22 + side * c));
+      for (const c of [2, 4]) for (const side of [-1, 1]) api.tack(api.ids('gown', gown.rowAt(0.788), 22 + side * c));
     },
   };
 }
@@ -1776,9 +1840,11 @@ function gridOf(mesh) {
  *  - `ids(part, row, col, side)`: the corner of a part; `side` 1 is the twin or the second copy.
  *  - `weld(a, b)`: corner `a` takes the place and the bones of `b`, and both take the light of both: a seam that no pose opens.
  *  - `tack(at)`: a hidden face of 1 to 2 mm at a corner, inside the cloth (the mean way to its neighbours, so in a hem it goes up between the two layers). Its open edge makes the simplifier of the small file leave the corner where it is.
- *  - `seat(a, b, way)`: `a` rests on `b` 0.02 mm away, on the grids of both files, so that they touch and never cross.
+ *  - `seat(a, b, way)`: `a` rests on `b` 0.012 mm away, on the grids of both files, so that they touch and never cross.
  */
 function joinery(meshes, byName, scale) {
+  // How far what rests on another thing is from it, in metres. In the street, 700 m from the middle of the world, the rounding of the bone weights adds up to 0.02 mm
+  const REST = 1.2e-5;
   const ids = (part, row, col, side = 0) => {
     const { grid, placed } = byName.get(part), i = row * grid.nc + col;
     for (const [key, id] of placed[side].at) if (key.endsWith(`:${i}`) && Number(key.split(':')[1]) === i) return { mesh: meshes[key.split(':')[0]], id, name: key.split(':')[0] };
@@ -1800,7 +1866,8 @@ function joinery(meshes, byName, scale) {
     return { mesh, id, name: at.name };
   };
   const face = (a, b, c) => { a.mesh.tris.push(a.id, b.id, c.id); a.mesh.faces.push(a.id, b.id, c.id); a.mesh.sizes.push(3); };
-  const tack = (at, long = 0.0016) => {
+  const tack = (at, long = 0.0016, must = false) => {
+    if (!must && same(at).some((x) => x.mesh.held?.has(x.id))) return; // `fasten` holds it
     const n = light(at), p = place(at), { mesh } = at, ids = new Set(same(at).map((x) => x.id));
     let way = [0, 0, 0];
     for (let i = 0; i < mesh.tris.length; i += 3) {
@@ -1826,41 +1893,43 @@ function joinery(meshes, byName, scale) {
       tack({ mesh, id: best, name });
     }
   };
-  const seat = (a, b, way, gap = 2e-5) => {
-    const [from, to, dir] = [same(a), same(b), unit(way)], [gridA, gridB] = [gridOf(a.mesh), gridOf(b.mesh)], start = place(b);
-    let [best, least, seed] = [start, Infinity, 77];
-    const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 - 0.5; };
-    for (let i = 0; i < 20000 && least > 1.5e-6; i++) {
-      const p = i ? [start[0] + next() * 3e-4, start[1] + next() * 3e-4, start[2] + next() * 3e-4] : start;
-      const off = hypot(...sub(gridA(add(p, dir, gap)), add(gridB(p), dir, gap)));
-      if (off < least) [best, least] = [p, off];
+  /**
+   * A place near `start` that lies on the grid of `b` and, `gap` further along `dir`, on that of `a`. Each axis has its own steps, of about 0.1 mm, which differ a little
+   * between the two meshes: a few steps away the two grids meet. `reach`: how far away it may be, in metres.
+   */
+  const meet = (a, b, start, dir, gap, reach, axes = [0, 1, 2]) => {
+    const [gridA, gridB] = [gridOf(a), gridOf(b)], best = [...start];
+    for (const k of axes) {
+      let least = Infinity;
+      for (let i = -reach / 1e-5; i <= reach / 1e-5; i++) {
+        const p = [...start];
+        p[k] += i * 1e-5;
+        const here = gridB(p)[k], off = abs(gridA(add(p, dir, gap))[k] - here - dir[k] * gap) + abs(here - start[k]) * 1e-3;
+        if (off < least) [best[k], least] = [here, off];
+      }
     }
+    return best;
+  };
+  const seat = (a, b, way, reach = 0.0015, gap = REST) => {
+    const [from, to, dir] = [same(a), same(b), unit(way)], best = meet(a.mesh, b.mesh, place(b), dir, gap, reach);
     for (const at of to) put(at, best);
     for (const at of from) put(at, add(best, dir, gap));
-    return least;
   };
   /**
-   * Hangs the tops of a few cords (the highest places of their mesh) on corners of another mesh, 0.02 mm below them. All tops get one height, the upper end of their
+   * Hangs the tops of a few cords (the highest places of their mesh) on corners of another mesh, 0.012 mm below them. All tops get one height, the upper end of their
    * box, which is on their grid wherever it is; only across is a common place looked for.
    */
-  const hang = (pairs, gap = 2e-5) => {
-    const [gridA, gridB] = [gridOf(pairs[0][0].mesh), gridOf(pairs[0][1].mesh)], y = gridB(place(pairs[0][1]))[1];
-    let seed = 77;
-    const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 - 0.5; };
+  const hang = (pairs, gap = REST) => {
+    const y = gridOf(pairs[0][1].mesh)(place(pairs[0][1]))[1];
     for (const [top, corner] of pairs) {
-      const start = place(corner);
-      let [best, least] = [start, Infinity];
-      for (let i = 0; i < 20000 && least > 1.5e-6; i++) {
-        const p = [start[0] + next() * 3e-4, y, start[2] + next() * 3e-4], [a, b] = [gridA(p), gridB(p)], off = hypot(a[0] - b[0], a[2] - b[2]);
-        if (off < least) [best, least] = [p, off];
-      }
+      const start = place(corner), best = meet(top.mesh, corner.mesh, [start[0], y, start[2]], [0, -1, 0], gap, 0.0015, [0, 2]);
       for (const at of same(corner)) put(at, best);
       for (const at of same(top)) put(at, add(best, [0, -gap, 0]));
     }
   };
   /**
-   * Holds the lining of a cloth to the garment below it: a thread (one thin face) goes from corner `a` of the lining to the nearest corner of `ground`, rests on it
-   * and has its bones there. It is hidden between the two, holds in every pose, and its open edges keep it in both files.
+   * Holds the lining of a cloth to the garment below it: a thread (one thin face) goes from corner `a` of the lining to the nearest corner of `ground`, rests on it,
+   * 0.02 mm away, and has its bones there. It is hidden between the two, holds in every pose, and its open edges keep it in both files.
    */
   const stitch = (a, ground, name) => {
     const p = place(a), b = { mesh: ground, id: 0, name };
@@ -1868,7 +1937,7 @@ function joinery(meshes, byName, scale) {
     for (let i = 0; i < ground.bones.length; i++) { const d = hypot(...sub(ground.pos.slice(i * 3, i * 3 + 3), p)); if (d < least) [least, b.id] = [d, i]; }
     const way = sub(p, place(b)), aside = unit(cross(way, [0, 0, 1]));
     const beside = corner(a, add(add(p, aside, 0.003), unit(way), -0.0012), light(a)), end = corner(a, place(b), light(a), { ...ground.bones[b.id] });
-    seat(end, b, light(b)); tack(b);
+    seat(end, b, light(b), 0.0006, 2e-5); tack(b);
     face(a, beside, end);
     return least;
   };
@@ -1914,6 +1983,98 @@ function packUVs(charts, size, pad) {
   return best;
 }
 
+/**
+ * The weights as the web file stores them: whole steps of 1/255 for four bones at the most.
+ */
+function sharesOf(bones) {
+  const best = Object.entries(bones).filter((e) => e[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const sum = best.reduce((t, e) => t + e[1], 0);
+  if (!(sum > 0)) return null;
+  const list = best.map(([b, x]) => ({ b, n: floor((x / sum) * 255), left: ((x / sum) * 255) % 1 }));
+  for (const part of [...list].sort((a, b) => b.left - a.left).slice(0, 255 - list.reduce((t, q) => t + q.n, 0))) part.n++;
+  return Object.fromEntries(list.filter(({ n }) => n).map(({ b, n }) => [b, n / 255]));
+}
+
+/**
+ * Makes the simpler file exactly the grid of the kept corners, without one more triangle. The compiler's simplifier never moves a place that has three corners or more,
+ * or one from which the picture is cut in more than two directions, and it moves a corner on a cut only along the cut. So the faces round a kept place get two or three
+ * corners of their own, which differ by a millionth of the picture. One cut goes to each spare corner beside it, which can then only fall onto this place (`falls`:
+ * spare corner -> kept corner); the others go to kept places.
+ */
+function fasten(mesh, held, falls) {
+  const key = (v) => mesh.pos.slice(v * 3, v * 3 + 3).map(Math.fround).join(), { tris } = mesh, faces = new Map(), rowOf = new Map(), spare = new Set(), own = new Map();
+  tris.forEach((v, k) => { const q = key(v); (faces.get(q) ?? faces.set(q, []).get(q)).push(k); });
+  for (const [v, r] of held) if (faces.has(key(v)) && (!rowOf.has(key(v)) || r % 2)) rowOf.set(key(v), r);
+  for (const [v, to] of falls) { spare.add(key(v)); if (to !== undefined) (own.get(key(to)) ?? own.set(key(to), new Set()).get(key(to))).add(key(v)); }
+  const next = (k) => (k % 3 === 2 ? k - 2 : k + 1), last = (k) => (k % 3 ? k - 1 : k + 2);
+  /** The faces round a place in runs, each from one cut to the next: a cut is where two faces do not share both corners of the edge between them. */
+  const runs = (q) => {
+    const fan = faces.get(q), after = new Map(), list = [], seen = new Set();
+    for (const k of fan) { const m = fan.find((n) => tris[n] === tris[k] && key(tris[next(n)]) === key(tris[last(k)])); if (m !== undefined) after.set(k, m); }
+    const led = new Set(after.values());
+    for (const k of [...fan.filter((x) => !led.has(x)), ...fan]) if (!seen.has(k)) {
+      const run = [k];
+      seen.add(k);
+      while (after.has(run.at(-1)) && !seen.has(after.get(run.at(-1)))) { run.push(after.get(run.at(-1))); seen.add(run.at(-1)); }
+      list.push({ run, ring: after.get(run.at(-1)) === k });
+    }
+    return list;
+  };
+  const kinds = (q) => new Set(faces.get(q).map((k) => tris[k])).size;
+  /** Whether the simplifier leaves the place alone. */
+  const firm = (q) => {
+    if (kinds(q) > 2) return true;
+    const fan = faces.get(q), open = new Map(), gone = fan.map((k) => [tris[k], tris[next(k)]]), come = fan.map((k) => [tris[last(k)], tris[k]]), note = (id, to) => open.set(id, [...(open.get(id) ?? []), key(to)]);
+    for (const [a, b] of gone) if (!come.some(([x, y]) => x === b && y === a)) note(`${a}>`, b);
+    for (const [a, b] of come) if (!gone.some(([x, y]) => x === b && y === a)) note(`${b}<`, a);
+    const ways = [...open.values()];
+    return ways.some((list) => list.length > 1) || (kinds(q) === 1 && ways.length === 2 && ways[0][0] !== ways[1][0]); // a knot of cuts, or the border of the mesh
+  };
+  /** Cuts one run at the edges to the places `at`. */
+  const cut = ({ run, ring }, at) => {
+    let spots = run.map((k, i) => i).filter((i) => (ring || i) && at.has(key(tris[next(run[i])])));
+    if (spots.length < (ring ? 2 : 1)) return false;
+    if (ring) { const [first] = spots; run = [...run.slice(first), ...run.slice(0, first)]; spots = spots.slice(1).map((i) => i - first); }
+    const v = tris[run[0]];
+    spots.forEach((from, n) => {
+      const id = mesh.pos.length / 3;
+      for (const list of [mesh.pos, mesh.nor]) list.push(...list.slice(v * 3, v * 3 + 3));
+      mesh.uv.push(mesh.uv[v * 2] + 1e-6 * (1 + (id % 7)), mesh.uv[v * 2 + 1]); mesh.bones.push({ ...mesh.bones[v] });
+      for (const k of run.slice(from, spots[n + 1])) tris[k] = id;
+    });
+    return true;
+  };
+  const places = [...rowOf.keys()];
+  for (const odd of [1, 0]) for (const q of places) if (rowOf.get(q) % 2 === odd) {
+    const must = own.get(q) ?? new Set();
+    for (const { run, ring } of runs(q)) {
+      const edges = run.slice(ring ? 0 : 1).map((k) => key(tris[next(k)])), at = new Set(edges.filter((x) => must.has(x)));
+      if (!at.size) continue;
+      if (ring && at.size < 2) { const i = edges.findIndex((x) => at.has(x)), far = (j) => abs(((j - i + edges.length) % edges.length) - edges.length / 2), other = edges.map((to, j) => ({ to, j })).filter(({ to }) => !spare.has(to)).sort((x, y) => far(x.j) - far(y.j))[0]; if (other) at.add(other.to); }
+      cut({ run, ring }, at);
+    }
+    for (let i = 0; i < 4 && !firm(q); i++) {
+      const [found] = runs(q).flatMap(({ run, ring }) => { const edges = run.slice(ring ? 0 : 1).map((k) => key(tris[next(k)])).filter((to) => !spare.has(to)); return edges.length > (ring ? 1 : 0) ? [{ run, ring, edges }] : []; }).sort((x, y) => y.run.length - x.run.length);
+      if (!found) break;
+      const { edges } = found, half = edges[floor(edges.length / 2)];
+      cut(found, new Set(found.ring ? [edges[0], half] : [half]));
+    }
+  }
+}
+
+/** A corner that only the fine file has (`refine`): the two corners of its row ('c') or of its column ('r') between which it lies, and where. */
+function betweenOf({ refine, cols, rows, brink }, r, c) {
+  const way = refine?.(r, c);
+  if (!way) return null;
+  const [dr, dc] = way === 'r' ? [1, 0] : [0, 1], nc = cols.length;
+  let [a, b] = [1, 1];
+  while (refine(r - dr * a, c - dc * a) === way) a++;
+  while (refine(r + dr * b, c + dc * b) === way) b++;
+  const at = (k) => (dr ? rows[r + k] : cols[c + k]);
+  const [from, to] = [(r - dr * a) * nc + c - dc * a, (r + dr * b) * nc + c + dc * b];
+  return { way, from, to, share: (at(0) - at(-a)) / (at(b) - at(-a)), onto: b === 1 && (a > 1 || (way === 'c' && brink?.has(c + 1) && !brink.has(c - 1))) ? to : a === 1 ? from : undefined };
+}
+
 function sampleForgeV2(model, size, light = false) {
   const scale = model.tall / 1.75;
   const parts = model.parts.map((p) => ({
@@ -1951,8 +2112,20 @@ function sampleForgeV2(model, size, light = false) {
       part.bones([...o], bones, part.cols[c], part.rows[r]);
       W.push(bones);
     }
-    // One place, one set of bones: at the seam of a tube and at a point the corners must stay together in every pose
-    for (let r = 0; r < nr; r++) for (let c = 1; c < nc; c++) if (hypot(...sub(P[r * nc + c], P[r * nc])) < 1e-6) W[r * nc + c] = W[r * nc];
+    // One place, to the last digit, and one set of bones: at the seam of a tube and at a point the corners must stay together in every pose
+    for (let r = 0; r < nr; r++) for (let c = 1; c < nc; c++) if (hypot(...sub(P[r * nc + c], P[r * nc])) < 1e-6) { P[r * nc + c] = P[r * nc]; W[r * nc + c] = W[r * nc]; }
+    // Some columns and rows are there for the fine file only. They lie on the straight line between their neighbours and have the mean of their bones, so the simpler file can
+    // leave out just these for nothing: its lining and its outer side, or the two sides of a slab, then have the same folds as here
+    part.spare = [];
+    for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) { const place = betweenOf(part, r, c); if (place) part.spare.push({ i: r * nc + c, ...place }); }
+    part.spare.sort((a, b) => (a.way === 'r') - (b.way === 'r'));
+    const own = new Map();
+    for (const { i, from, to, share } of part.spare) {
+      const w = {};
+      for (const [k, x] of [[from, 1 - share], [to, share]]) for (const b in W[k]) w[b] = (w[b] ?? 0) + W[k][b] * x;
+      own.set(i, P[i]);
+      P[i] = lerp3(P[from], P[to], share); W[i] = w;
+    }
     let vote = 0;
     const e = 0.004;
     for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
@@ -1969,6 +2142,8 @@ function sampleForgeV2(model, size, light = false) {
         for (let k = 0; k < nc - 1; k++) from = add(from, P[r * nc + k], 1 / (nc - 1));
         if (hypot(...sub(p, from)) < 1e-5) continue;
       } else if (part.copies) from = part.closed && nr > 2 ? [0, p[1], 0] : [p[0], p[1], -1];
+      // The lining looks the other way: only the outside of a gown shows which way is out
+      if (part.lined && t < part.fold - 1e-6) continue;
       vote += Math.sign(dot(n, sub(p, from))) * hypot(...n) ** 0.5;
     }
     // A slab has as much cloth that looks in as cloth that looks out: there the sign of what it encloses decides
@@ -1998,6 +2173,7 @@ function sampleForgeV2(model, size, light = false) {
       }
     }
     // Where a hanging cloth turns back at its hem, the corners look out as its outer side does: the inner side is hardly ever seen
+    if (part.lined) { const r = part.rows.findIndex((t) => abs(t - part.fold) < 1e-6); for (let c = 0; c < nc; c++) { const i = r * nc + c; N[i] = add(unit(N[i + nc]), unit(N[i]), 0.15); } }
     if (part.turnedHem) { const r = part.rows.indexOf(0.5); for (let c = 0; c < nc; c++) { const i = r * nc + c; N[i] = add(unit(N[i - nc]), unit(N[i]), 0.35); } }
     const centre = (r) => { let q = [0, 0, 0]; for (let k = 0; k < nc - 1; k++) q = add(q, P[r * nc + k], 1 / (nc - 1)); return q; };
     for (let i = 0; i < N.length; i++) {
@@ -2011,6 +2187,12 @@ function sampleForgeV2(model, size, light = false) {
         if (part.turned) N[i] = N[i].map((x) => -x);
       } else N[i] = long > 1e-12 ? n.map((x) => x / long) : [0, 1, 0];
       if (part.turned) N[i] = N[i].map((x) => -x);
+    }
+    // In the outer side of a cloth the corner stands out from that line as far as the cloth itself does there, but it never lies behind it, so it stays clear of what is below
+    for (const { i, from, to, share } of part.spare) {
+      const high = part.fine?.(floor(i / nc), i % nc) ? dot(sub(own.get(i), P[i]), N[i]) : 0;
+      if (high > 2e-4) P[i] = add(P[i], N[i], min(high, 0.012));
+      else N[i] = unit(lerp3(N[from], N[to], share));
     }
     const material = (r, c) => {
       if (typeof part.material === 'string') return part.material;
@@ -2040,7 +2222,7 @@ function sampleForgeV2(model, size, light = false) {
   parts.forEach((p, i) => { p.spot = spots[i]; });
 
   const meshes = {};
-  const others = { pos: [], tris: [] };
+  const others = { pos: [], tris: [] }, spares = {};
   const chartPoint = ({ x, y, w, h, turned }, s, t) => (turned ? [(x + t * h) / size, (y + s * w) / size] : [(x + s * w) / size, (y + t * h) / size]);
 
   const emit = (part, put, mirror) => {
@@ -2048,6 +2230,7 @@ function sampleForgeV2(model, size, light = false) {
     const at = new Map();
     (part.placed ??= []).push({ at, mirror });
     const reverse = part.turned !== mirror;
+    for (const { i, from, to, share, onto } of part.spare) for (const name of new Set(M.filter(Boolean))) (spares[name] ??= []).push(() => { const [v, a, b, c] = [i, from, to, onto].map((k) => at.get(`${name}:${k}`)); return [v, a, b, share, c]; });
     const vertex = (mesh, name, i) => {
       const key = `${name}:${i}`;
       if (at.has(key)) return at.get(key);
@@ -2061,6 +2244,7 @@ function sampleForgeV2(model, size, light = false) {
       mesh.nor.push(...n);
       mesh.uv.push(...chartPoint(part.spot, part.cols[i % nc], part.rows[floor(i / nc)]));
       mesh.bones.push(bones);
+      if (part.whole || (part.refine && !part.refine(floor(i / nc), i % nc))) (mesh.held ??= new Map()).set(id, floor(i / nc));
       at.set(key, id);
       return id;
     };
@@ -2068,14 +2252,17 @@ function sampleForgeV2(model, size, light = false) {
       const name = M[r * (nc - 1) + c];
       if (!name) continue;
       const mesh = (meshes[name] ??= { pos: [], nor: [], uv: [], bones: [], faces: [], sizes: [], tris: [] });
-      const [a, b, d, e] = [r * nc + c, r * nc + c + 1, (r + 1) * nc + c + 1, (r + 1) * nc + c];
+      const [a, b, d, e] = [r * nc + c, r * nc + c + 1, (r + 1) * nc + c + 1, (r + 1) * nc + c].map((i) => (part.skip?.(floor(i / nc), i % nc) || (part.refine?.(floor(i / nc), i % nc) && !part.fine?.(floor(i / nc), i % nc)) ? i - 1 : i));
       const [pa, pb, pd, pe] = [P[a], P[b], P[d], P[e]];
       const a1 = hypot(...cross(sub(pb, pa), sub(pd, pa)));
       const a2 = hypot(...cross(sub(pd, pa), sub(pe, pa)));
       if (a1 >= 1e-11 && a2 >= 1e-11) {
         const q = [a, b, d, e].map((i) => vertex(mesh, name, i));
         // On the under side of a slab the rows run back, so its faces are split the other way: upper and under side then have the same folds. Left and right mirror.
-        const altDiag = part.closedSlab ? (part.rows[r] >= 0.5) !== (c < (nc - 1) / 2) : part.lined ? part.rows[r] < part.fold - 1e-6 : (c === 0 && r === nr - 2) || (c === nc - 2 && r === 0);
+        // In a corner of the slab the split goes into the corner. Else the upper and the under side would have the same three places there, all of them in the edge
+        const bare = (k) => k < 0 || k > nc - 2 || !M[r * (nc - 1) + k], edge = (t) => abs(t * 2 - round(t * 2)) < 1e-6;
+        const rim = part.closedSlab ? (edge(part.rows[r + 1]) ? 1 : edge(part.rows[r]) ? -1 : 0) * (bare(a % nc - 1) ? 1 : bare(b % nc) ? -1 : 0) : 0;
+        const altDiag = part.closedSlab ? (rim ? rim > 0 : (part.rows[r] >= 0.5) !== (c < (nc - 1) / 2)) : part.lined ? part.rows[r] < part.fold - 1e-6 : (c === 0 && r === nr - 2) || (c === nc - 2 && r === 0);
         if (altDiag) {
           const two = reverse ? [q[0], q[3], q[1], q[1], q[3], q[2]] : [q[0], q[1], q[3], q[1], q[2], q[3]];
           mesh.faces.push(...two);
@@ -2119,7 +2306,31 @@ function sampleForgeV2(model, size, light = false) {
     }
   }
 
+  // How far each of these corners stands out: this stays when its neighbours are moved to be joined
+  for (const [name, list] of Object.entries(spares)) spares[name] = list.map((find) => find()).filter(([v, a, b]) => v !== undefined && a !== undefined && b !== undefined).map(([v, a, b, share, onto]) => {
+    const at = (k) => meshes[name].pos.slice(k * 3, k * 3 + 3), lift = sub(at(v), lerp3(at(a), at(b), share));
+    return { v, a, b, share, onto, lift: hypot(...lift) > 1e-6 ? lift : null };
+  });
   model.join?.(joinery(meshes, byName, scale));
+  for (const [name, mesh] of Object.entries(meshes)) {
+    mesh.bones = mesh.bones.map((w, v) => {
+      const own = sharesOf(w);
+      if (!own) throw new Error(`${model.kind} ${name}: vertex ${v} has no bone weight`);
+      return own;
+    });
+    // Now that everything is joined: a corner between two others has the exact mean of their places and bones
+    const falls = new Map();
+    for (const { v, a: from, b: to, share, onto, lift } of spares[name] ?? []) {
+      const sum = {}, [p, n] = [mesh.pos, mesh.nor].map((list) => lerp3(list.slice(from * 3, from * 3 + 3), list.slice(to * 3, to * 3 + 3), share));
+      p.forEach((x, k) => { mesh.pos[v * 3 + k] = x + (lift?.[k] ?? 0); });
+      if (!lift) unit(n).forEach((x, k) => { mesh.nor[v * 3 + k] = x; });
+      for (const [k, part] of [[from, 1 - share], [to, share]]) for (const [b, x] of Object.entries(mesh.bones[k])) sum[b] = (sum[b] ?? 0) + x * part;
+      const most = Object.entries(sum).sort((x, y) => y[1] - x[1]).slice(0, 4), whole = most.reduce((t, [, x]) => t + x, 0);
+      mesh.bones[v] = Object.fromEntries(most.map(([b, x]) => [b, x / whole]));
+      falls.set(v, onto);
+    }
+    if (mesh.held) fasten(mesh, mesh.held, falls);
+  }
   if (light) return { meshes, scale, bones: posed?.bones ?? BONES };
 
   const albedo = Buffer.alloc(size * size * 3), normal = Buffer.alloc(size * size * 3, 128), orm = Buffer.alloc(size * size * 3);
@@ -2316,12 +2527,7 @@ async function rigAndBakeInBlender({ kind, dir, meshes, dense, others, bones, ba
   for (const [name, m, o] of lowExport) {
     const lists = Object.fromEntries(order.map((b) => [b, { i: [], w: [] }]));
     m.bones.forEach((w, v) => {
-      const best = Object.entries(w).filter((e) => e[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4);
-      const sum = best.reduce((s, e) => s + e[1], 0);
-      if (!(sum > 0)) throw new Error(`${kind} ${name}: vertex ${v} has no bone weight`);
-      const parts = best.map(([b, x]) => ({ b, n: Math.floor((x / sum) * 255), left: ((x / sum) * 255) % 1 }));
-      for (const part of [...parts].sort((a, b) => b.left - a.left).slice(0, 255 - parts.reduce((n, p) => n + p.n, 0))) part.n++;
-      for (const { b, n } of parts) if (n) { lists[b].i.push(v); lists[b].w.push(n / 255); }
+      for (const [b, x] of Object.entries(w)) { lists[b].i.push(v); lists[b].w.push(x); }
     });
     for (const b of order) o.vertex_groups.new({ name: b });
     await bulk.vertex_groups({
@@ -2670,11 +2876,7 @@ async function writeLight(kind, made, from, to) {
     const m = made.meshes[mesh.getName().slice(kind.length + 1)] ?? made.meshes[mesh.getName().split('_').pop()], prim = mesh.listPrimitives()[0], n = m.pos.length / 3;
     const joints = new Uint8Array(n * 4), weights = new Float32Array(n * 4);
     m.bones.forEach((w, v) => {
-      const best = Object.entries(w).filter((e) => e[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = best.reduce((t, e) => t + e[1], 0);
-      if (!(sum > 0)) throw new Error(`${kind} ${mesh.getName()}: vertex ${v} has no bone weight`);
-      const parts = best.map(([b, x]) => ({ b, n: floor((x / sum) * 255), left: ((x / sum) * 255) % 1 }));
-      for (const part of [...parts].sort((a, b) => b.left - a.left).slice(0, 255 - parts.reduce((t, q) => t + q.n, 0))) part.n++;
-      parts.forEach((part, k) => { joints[v * 4 + k] = part.n ? order.indexOf(part.b) : 0; weights[v * 4 + k] = part.n / 255; });
+      Object.entries(w).forEach(([b, x], k) => { joints[v * 4 + k] = order.indexOf(b); weights[v * 4 + k] = x; });
     });
     const put = (name, type, array) => prim.setAttribute(name, document.createAccessor().setType(type).setArray(array).setBuffer(buffer));
     put('POSITION', 'VEC3', Float32Array.from(m.pos)); put('NORMAL', 'VEC3', Float32Array.from(m.nor)); put('TEXCOORD_0', 'VEC2', Float32Array.from(m.uv, (x, i) => (i % 2 ? 1 - x : x)));

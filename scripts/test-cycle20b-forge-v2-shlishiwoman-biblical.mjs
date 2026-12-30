@@ -7,12 +7,13 @@
  *
  * How the checks look at a figure:
  *   - A figure is taken apart into its pieces: surfaces that hang together. Each piece has a name (`dress`, `coat`, `band`, `handL`, ...).
- *   - `CONTACTS` names every pair of pieces that is meant to touch. A `held` pair rests on one another: at most 0.05 mm apart and never through one another. A
+ *   - `CONTACTS` names every pair of pieces that is meant to touch. A `held` pair rests on one another: at most 0.05 mm apart, in every pose, and never through one another. A
  *     `joined` pair is one thing in two pieces (a knot on its band, the neck in its collar), so the two go through one another, and only inside the place
  *     that is given for it. Each of these pairs has to be there: a missing piece or a pair that has come apart is a fault.
- *   - Every other pair of a garment with anything else must have no crossing in any frame. There is no other exception, by place, by bone or by pose.
- *   - A void is a pixel of 1 mm² in which one sees the back of a cloth, and nothing in front of it, in a gap that is closed all round by the figure. A front face
- *     within 0.1 mm of the middle of the pixel covers it.
+ *   - Every other pair of a garment with anything else must have no crossing in any frame, and no garment may go through itself or through its own lining. Only
+ *     triangles that share a corner are left out. There is no other exception, by place, by bone or by pose.
+ *   - A void is a pixel of 1 mm² in which one sees the back of a cloth, and nothing in front of it. It counts whether or not the figure closes it in all round. A front
+ *     face within 0.1 mm of the middle of the pixel covers it.
  *
  * Usage:
  *   node scripts/test-cycle20b-forge-v2-shlishiwoman-biblical.mjs [part of a check's name, as a regular expression]
@@ -253,6 +254,13 @@ class Figure {
     this.group = Uint8Array.from(this.piece, (id) => this.names.indexOf(this.pieces[id].name));
     /** The body itself: head, hands and legs. Everything else is worn. */
     this.isBody = this.names.map((n) => /^(?:head|hand|leg)/.test(n));
+    // The lining of the skirt: faces of the gown, not of its sleeves, that look to the middle or down
+    const trunk = trunkOf(this, spec.gown).group;
+    this.lining = Uint8Array.from({ length: count }, (_, t) => {
+      if (trunk[t]) return 0;
+      const [a, b, c] = [0, 1, 2].map((k) => V().fromArray(rest, T[t * 3 + k])), n = b.clone().sub(a).cross(c.clone().sub(a)).normalize(), p = a.clone().add(b).add(c).divideScalar(3);
+      return Number(p.y < 0.79 && (n.x * p.x + n.z * p.z < 0 || n.y < -0.7));
+    });
     assert.ok(['head', 'handL', 'handR', 'legL', 'legR', spec.gown, 'wrap'].every((n) => this.names.includes(n)), `pieces: ${this.names}`);
   }
 
@@ -331,28 +339,31 @@ class Figure {
     return found;
   }
 
-  /** Every crossing of a garment with anything else: for each pair of names the pairs of triangles. */
+  /** Whether two triangles share a corner. */
+  neighbours(s, t) { const { T, same } = this; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (same[T[t * 3 + i] / 3] === same[T[s * 3 + j] / 3]) return true; return false; }
+
+  /** Every crossing of a garment with anything else, with itself and with its lining: for each pair of names the pairs of triangles. */
   crossings() {
-    const { group, isBody, names } = this, found = new Map();
+    const { group, isBody, names, lining } = this, found = new Map();
     for (let t = 0; t < this.count; t++) if (!isBody[group[t]]) this.near(t, 0, (s) => {
-      if (group[s] === group[t] || (!isBody[group[s]] && s < t) || !this.cut(t, s)) return;
-      const [a, b] = [[group[t], t], [group[s], s]].sort((x, y) => x[0] - y[0]), key = pairName(names[a[0]], names[b[0]]);
+      const own = group[s] === group[t];
+      if ((!isBody[group[s]] && s <= t) || (own && this.neighbours(s, t)) || !this.cut(t, s)) return;
+      const [a, b] = [[group[t], t], [group[s], s]].sort((x, y) => x[0] - y[0]), key = own ? `${names[group[t]]} through ${lining[s] === lining[t] ? 'itself' : 'its lining'}` : pairName(names[a[0]], names[b[0]]);
       if (!found.has(key)) found.set(key, []);
       found.get(key).push(names[a[0]] < names[b[0]] ? [a[1], b[1]] : [b[1], a[1]]);
     });
     return found;
   }
 
-  /** Where a piece goes through itself. Triangles that share a corner do not count. */
-  selfCrossings(name) {
-    const g = this.names.indexOf(name), { group, T, same } = this, found = [];
-    for (let t = 0; t < this.count; t++) if (group[t] === g) this.near(t, 0, (s) => {
-      if (s <= t || group[s] !== g) return;
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (same[T[t * 3 + i] / 3] === same[T[s * 3 + j] / 3]) return;
-      if (this.cut(t, s)) found.push([t, s]);
-    });
-    return found;
+  /** The pairs of corners of two named pieces that touch at rest: at most `TOUCH` apart. */
+  seam(one, other) {
+    const { T, rest } = this, [a, b] = [one, other].map((n) => [...new Set(trianglesIn(this, n).flatMap((t) => [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]]))]), cells = new Map(), cell = (i, d) => [0, 1, 2].map((k) => Math.floor(rest[i + k] / 0.001) + d[k]).join(), pairs = [];
+    for (const i of b) { const k = cell(i, [0, 0, 0]); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
+    for (const i of a) for (let n = 0; n < 27; n++) for (const j of cells.get(cell(i, [n % 3 - 1, Math.floor(n / 3) % 3 - 1, Math.floor(n / 9) - 1])) ?? []) if (Math.hypot(rest[i] - rest[j], rest[i + 1] - rest[j + 1], rest[i + 2] - rest[j + 2]) <= TOUCH) pairs.push([i, j]);
+    return pairs;
   }
+  /** How far the most distant of these pairs of corners is apart now. */
+  widest(pairs) { const { P } = this; let most = 0; for (const [i, j] of pairs) most = Math.max(most, Math.hypot(P[i] - P[j], P[i + 1] - P[j + 1], P[i + 2] - P[j + 2])); return most; }
 
   /** The first face that looks to `o` on the way from there along `d`, up to `most` times `d`, or -1. With `any` the first that is found. `use[t]`: whether triangle `t` counts. */
   fire(ox, oy, oz, dx, dy, dz, most = Infinity, use = null, any = false) {
@@ -391,6 +402,24 @@ class Figure {
   sees(o, d) { const t = this.fire(...o, ...d); return t < 0 ? null : this.names[this.group[t]]; }
 }
 const pairName = (a, b) => [a, b].sort().join(' + ');
+const trianglesIn = (figure, name) => { const g = figure.names.indexOf(name); assert.ok(g >= 0, `no ${name}`); return Array.from({ length: figure.count }, (_, t) => t).filter((t) => figure.group[t] === g); };
+/**
+ * The gown without its sleeves, as a figure of its own. A sleeve is a cloth of its own that is sewn into the armhole: at the seam the places are the same, and in the
+ * texture the two are far from one another. The cloth that has the hem is the trunk.
+ */
+const trunkOf = (figure, name) => {
+  const { T, rest, meshes, first, count } = figure, m = meshes.findIndex((mesh) => partOf(mesh) === 'cloth'), { uv } = meshes[m].geometry.attributes, up = new Map(), top = (i) => { while (up.has(i)) i = up.get(i); return i; }, tie = (i, j) => { if (top(i) !== top(j)) up.set(top(i), top(j)); }, at = new Map(), mine = trianglesIn(figure, name);
+  for (const i of new Set(mine.flatMap((t) => [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]]))) {
+    const key = figure.same[i / 3], n = (i - first[m]) / 3;
+    if (!at.has(key)) at.set(key, []);
+    for (const j of at.get(key)) if (Math.hypot(uv.getX(n) - uv.getX((j - first[m]) / 3), uv.getY(n) - uv.getY((j - first[m]) / 3)) < 0.002) tie(i, j);
+    at.get(key).push(i);
+  }
+  for (const t of mine) for (const k of [1, 2]) tie(T[t * 3], T[t * 3 + k]);
+  const lowest = mine.reduce((best, t) => (rest[T[t * 3] + 1] < rest[T[best * 3] + 1] ? t : best)), cloth = top(T[lowest * 3]), trunk = new Set(mine.filter((t) => top(T[t * 3]) === cloth)), sleeves = new Set(mine.filter((t) => !trunk.has(t)).map((t) => top(T[t * 3])));
+  assert.equal(sleeves.size, 2, `${figure.spec.short}: ${sleeves.size} sleeves`);
+  return { ...figure, names: ['trunk', 'over'], group: figure.group.map((_, t) => (trunk.has(t) ? 0 : 2)), count };
+};
 const figures = {};
 const figureOf = (spec, tier) => {
   const key = `${tier}/${spec.id}`;
@@ -455,8 +484,8 @@ const SEQUENCES = [
 ];
 const FRAMES = 60;
 /**
- * Calls `look(label, frame)` at rest and in every frame of every sequence. The figure has read the pose by then. `phases`: where in the stride each sequence
- * begins. With 2.3 the left foot goes first, with 0 the right one.
+ * Calls `look(figure, label, n)` at rest and in every frame of every sequence, or in the first, the last and each `every`th. The figure has read the pose by then.
+ * `phases`: where in the stride each sequence begins. With 2.3 the left foot goes first, with 0 the right one.
  */
 const inEveryFrame = (spec, tier, look, every = 1, phases = [2.3]) => {
   const figure = figureOf(spec, tier);
@@ -468,7 +497,7 @@ const inEveryFrame = (spec, tier, look, every = 1, phases = [2.3]) => {
     for (let s = 1; s <= FRAMES; s++) {
       gait.posture(0, 0);
       step(gait, s / 60, s);
-      if (s % every && s !== FRAMES) continue;
+      if (s % every && s !== 1 && s !== FRAMES) continue;
       look(figure.read(root), `${name}, frame ${s}${phase ? '' : ', right foot first'}`, frames++);
     }
   }
@@ -656,6 +685,32 @@ await check('textures: the face has at least 2.5 times as many pixels to the met
 // 4. What touches, what hangs together, and the craft of each garment
 // ---------------------------------------------------------------------------
 
+await check('craft: the search finds a cloth that is pushed through itself or through its lining', () => {
+  const notes = [];
+  for (const spec of ASSETS) {
+    const figure = figureOf(spec, 'lite');
+    assert.deepEqual([...figure.crossings().keys()].filter((name) => / through /.test(name)), [], `${spec.short} at rest`);
+    /** What goes through itself after `move` has changed the places of the corners of some triangles. */
+    const after = (use, move) => {
+      const own = Object.assign(Object.create(Figure.prototype), figure, Object.fromEntries(['P', 'N', 'low', 'high', 'tLow', 'tHigh'].map((n) => [n, figure[n].slice()])));
+      for (const i of new Set(use.flatMap((t) => [0, 1, 2].map((q) => figure.T[t * 3 + q])))) move(own.P, i);
+      own.fit();
+      return own.crossings();
+    };
+    // The lining 4 cm farther out, and the left half of a cloth turned over to the right
+    const wider = after(trianglesIn(figure, spec.gown).filter((t) => figure.lining[t]), (P, i) => { const far = Math.hypot(P[i], P[i + 2]); if (far > 0.05 && P[i + 1] > 0.02) for (const q of [0, 2]) P[i + q] *= 1 + 0.04 / far; });
+    const lined = wider.get(`${spec.gown} through its lining`)?.length ?? 0;
+    assert.ok(lined > 20, `${spec.short}: ${lined} pairs of the ${spec.gown} and its lining`);
+    for (const name of [spec.gown, ...(spec.over ? [spec.over] : [])]) {
+      const found = after(trianglesIn(figure, name), (P, i) => { if (P[i] > 0.05) P[i] *= -0.9; }).get(`${name} through itself`)?.length ?? 0;
+      assert.ok(found > 20, `${spec.short}: ${found} pairs of the ${name} and itself`);
+      notes.push(`${name} ${found}`);
+    }
+    notes.push(`lining of the ${spec.gown} ${lined}`);
+  }
+  return `pairs of triangles: ${notes.join(', ')}`;
+});
+
 for (const spec of ASSETS) for (const tier of ['master', ...TIERS]) await check(`contacts at rest, ${spec.short}, ${tier}: each pair that is meant to touch does, at most ${mm(TOUCH, 2)} apart, and nothing hangs in the air`, () => {
   const figure = figureOf(spec, tier), up = new Map(), top = (n) => { while (up.has(n)) n = up.get(n); return n; }, through = figure.crossings(), notes = [];
   for (const { pair, held } of CONTACTS[spec.short]) {
@@ -684,19 +739,36 @@ const hemCorners = (figure) => {
     return [at, { i, p }];
   }));
 };
-const trianglesIn = (figure, name) => { const g = figure.names.indexOf(name); assert.ok(g >= 0, `no ${name}`); return Array.from({ length: figure.count }, (_, t) => t).filter((t) => figure.group[t] === g); };
-/** Where a level plane cuts a piece: the lowest and the highest place along an axis. */
-const spanAt = (figure, name, y, axis, keep = () => true) => {
-  let [low, high] = [Infinity, -Infinity];
+/** The places where a level plane cuts the edges of a piece, each with the two corners of its edge and its share of the way between them. */
+const cutsAt = (figure, name, y, keep = () => true) => {
+  const cuts = [];
   const { T, P } = figure;
   for (const t of trianglesIn(figure, name)) for (let k = 0; k < 3; k++) {
     const [a, b] = [T[t * 3 + k], T[t * 3 + (k + 1) % 3]], [p, q] = [P[a + 1] - y, P[b + 1] - y];
     if (p * q > 0 || p === q) continue;
     const f = p / (p - q), at = [0, 1, 2].map((c) => P[a + c] + f * (P[b + c] - P[a + c]));
-    if (keep(at)) { low = Math.min(low, at[axis]); high = Math.max(high, at[axis]); }
+    if (keep(at)) cuts.push({ at, a, b, f });
   }
-  return [low, high];
+  return cuts;
 };
+/** Where a level plane cuts a piece: the lowest and the highest place along an axis. */
+const spanAt = (figure, name, y, axis, keep) => { let [low, high] = [Infinity, -Infinity]; for (const { at } of cutsAt(figure, name, y, keep)) { low = Math.min(low, at[axis]); high = Math.max(high, at[axis]); } return [low, high]; };
+/** How long a tape is that is laid level round these places. */
+const girthOf = (places) => {
+  const list = places.map((p) => [p[0], p[2]]).sort((p, q) => p[0] - q[0] || p[1] - q[1]), side = (l) => { const h = []; for (const p of l) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) <= (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0])) h.pop(); h.push(p); } return h.slice(0, -1); }, round = [...side(list), ...side(list.reverse())];
+  return round.reduce((sum, p, i) => sum + Math.hypot(p[0] - round[(i + 1) % round.length][0], p[1] - round[(i + 1) % round.length][1]), 0);
+};
+/** The least that the simlah is open in front, from the hip up to where it lies on the shoulder beside the neck, measured across from edge to edge. The same places of the cloth are measured in every pose. */
+const openingOf = (figure) => {
+  const pairs = (figure.opening ??= Array.from({ length: 116 }, (_, i) => 0.8 + i * 0.005).map((y) => {
+    const { rest } = figure, cuts = cutsAt({ ...figure, P: rest }, 'simlah', y, ([, , z]) => z > 0.04), left = cuts.filter(({ at }) => at[0] > 0), right = cuts.filter(({ at }) => at[0] < 0);
+    assert.ok(left.length && right.length, `at ${y.toFixed(2)} m the simlah is not on both sides`);
+    return [left.reduce((best, one) => (one.at[0] < best.at[0] ? one : best)), right.reduce((best, one) => (one.at[0] > best.at[0] ? one : best)), y];
+  })), { P } = figure, placeOf = ({ a, b, f }) => [0, 1, 2].map((k) => P[a + k] + f * (P[b + k] - P[a + k]));
+  return pairs.reduce((least, [l, r, y]) => { const [p, q] = [placeOf(l), placeOf(r)], wide = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); return wide < least.wide ? { wide, y } : least; }, { wide: Infinity });
+};
+/** The least that the simlah may be open in front. */
+const OPEN = 0.09;
 
 for (const tier of ['master', ...TIERS]) await check(`craft, biblical_man, ${tier}: four tzitzis at the four corners of the coat, the coat open down the front over the linen, a wide sash with a knot and two ends, bare feet`, async () => {
   const spec = ASSETS[1], figure = figureOf(spec, tier), notes = [], { P, T } = figure;
@@ -756,10 +828,15 @@ for (const tier of ['master', ...TIERS]) await check(`craft, the two women, ${ti
     const figure = figureOf(spec, tier), where = `${spec.short}/${tier}`, parts = new Set(figure.part);
     assert.ok(!parts.has('sash') && !parts.has('hair') && parts.has('stocking'), `${where}: parts ${[...parts]}`);
     const names = figure.meshes.flatMap(boneNamesOf), { T } = figure;
-    // The trunk of the gown, without its sleeves
-    const g = figure.names.indexOf(spec.gown), trunk = { ...figure, names: ['trunk', 'over'], group: figure.group.map((x, t) => (x === g && [0, 1, 2].every((k) => !ofArm(names[T[t * 3 + k] / 3])) ? 0 : 2)), count: figure.count };
-    const widths = Array.from({ length: 56 }, (_, i) => 1.24 - i * 0.02).map((y) => { const [a, b] = spanAt(trunk, 'trunk', y, 0); return [y, b - a]; });
-    widths.forEach(([y, w], i) => assert.ok(Number.isFinite(w) && (!i || w > widths[i - 1][1] - 0.002), `${where}: the gown narrows from ${mm(widths[i - 1]?.[1] ?? NaN, 1)} to ${mm(w, 1)} at ${y.toFixed(2)} m`));
+    // The trunk of the gown gets no narrower, from the bust over the waist and the hips to the hem: not by its width, not by its depth and not round about
+    const g = figure.names.indexOf(spec.gown), trunks = [['the gown without its sleeves', trunkOf(figure, spec.gown)]];
+    // The dress is looked at in a second way too: all of it that is not led by an arm
+    if (spec === ASSETS[0]) trunks.push(['what no arm leads', { ...figure, names: ['trunk', 'over'], group: figure.group.map((x, t) => (x === g && [0, 1, 2].every((k) => !ofArm(names[T[t * 3 + k] / 3])) ? 0 : 2)), count: figure.count }]);
+    for (const [what, trunk] of trunks) {
+      const sizes = Array.from({ length: 121 }, (_, i) => 1.24 - i * 0.01).map((y) => { const cuts = cutsAt(trunk, 'trunk', y).map(({ at }) => at), [x, z] = [0, 2].map((k) => cuts.map((p) => p[k])); return { y, width: Math.max(...x) - Math.min(...x), depth: Math.max(...z) - Math.min(...z), girth: girthOf(cuts) }; });
+      sizes.forEach((now, i) => { for (const k of ['width', 'depth', 'girth']) assert.ok(now[k] > 0.2 && (!i || now[k] > sizes[i - 1][k] - 1e-7), `${where}, ${what}: the ${k} goes from ${mm(sizes[i - 1]?.[k] ?? NaN)} down to ${mm(now[k])} at ${now.y.toFixed(2)} m`); });
+      if (trunk === trunks[0][1]) notes.push(`${spec.short} ${mm(sizes[0].width, 0)} wide at the bust, ${mm(sizes[48].width, 0)} at ${sizes[48].y.toFixed(2)} m, ${mm(sizes.at(-1).width, 0)} at the hem, nowhere narrower than above`);
+    }
     assert.ok(Math.min(...trianglesIn(figure, spec.gown).map((t) => figure.tLow[t * 3 + 1])) < 0.02, `${where}: the hem is too high`);
     if (spec === ASSETS[0]) {
       const head = Math.max(...trianglesIn(figure, 'wrap').map((t) => figure.tHigh[t * 3])) - Math.min(...trianglesIn(figure, 'wrap').map((t) => figure.tLow[t * 3])), [a, b] = spanAt(figure, 'dress', 0.06, 0);
@@ -768,25 +845,36 @@ for (const tier of ['master', ...TIERS]) await check(`craft, the two women, ${ti
       continue;
     }
     // The simlah: over the back, over both shoulders, down both sides of the front, and open between
-    let least = Infinity;
-    for (let y = 0.8; y < 1.3; y += 0.02) {
-      const [, right] = spanAt(figure, 'simlah', y, 0, ([x, , z]) => z > 0.04 && x < 0), [left] = spanAt(figure, 'simlah', y, 0, ([x, , z]) => z > 0.04 && x > 0), [back] = spanAt(figure, 'simlah', y, 2, ([x]) => Math.abs(x) < 0.03);
-      assert.ok(Number.isFinite(left) && Number.isFinite(right) && (y < 0.94 || back < -0.03), `${where}: at ${y.toFixed(2)} m the simlah is not on both sides and in the back`);
-      least = Math.min(least, left - right);
-    }
-    assert.ok(least > 0.06, `${where}: the simlah is only ${mm(least, 1)} open in front`);
+    const { wide, y: at } = openingOf(figure);
+    for (let y = 0.94; y < 1.3; y += 0.02) assert.ok(spanAt(figure, 'simlah', y, 2, ([x]) => Math.abs(x) < 0.03)[0] < -0.03, `${where}: at ${y.toFixed(2)} m the simlah is not in the back`);
+    assert.ok(wide >= OPEN, `${where}: the simlah is only ${mm(wide, 1)} open in front at ${at.toFixed(2)} m`);
     for (const y of [0.9, 1, 1.1, 1.2, 1.28]) assert.equal(figure.sees([0, y, 3], [1e-9, 1e-9, -1]), 'gown', `${where}: at ${y} m`);
     for (const x of [-0.12, 0.12]) { const from = [x, 3, -0.02], t = figure.fire(...from, 1e-9, -1, 1e-9); assert.equal(figure.names[figure.group[t]], 'simlah', `${where}: the shoulder at ${x} m`); }
     const sides = figure.contacts('simlah', 'gown').map(({ t }) => figure.restOf(t).x);
     assert.ok(Math.min(...sides) < -0.05 && Math.max(...sides) > 0.05, `${where}: the simlah is not sewn on both shoulders`);
-    notes.push(`simlah open at least ${mm(least, 0)}`);
+    notes.push(`simlah open at least ${mm(wide, 1)}`);
   }
   return notes.join('; ');
 });
 
-await check('craft, shlishi_woman: the dress and the wound tichel do not go through themselves at rest, and the simpler file has the same collar in the back as the finer one', () => {
+for (const spec of ASSETS) for (const tier of ['master', ...TIERS]) await check(`craft, ${spec.short}, ${tier}: the skirt has a lining, and it is inside of the gown all round`, () => {
+  const figure = figureOf(spec, tier), mine = Uint8Array.from(figure.group, (g) => Number(figure.names[g] === spec.gown)), list = trianglesIn(figure, spec.gown).filter((t) => figure.lining[t]);
+  let least = Infinity;
+  for (const t of list) {
+    // From outside, level, one meets the gown before one would meet its lining
+    const p = figure.restOf(t), far = Math.hypot(p.x, p.z);
+    if (far < 0.03) continue;
+    const d = [-p.x / far, 1e-9, -p.z / far], hit = figure.fire(p.x - d[0] * 2, p.y, p.z - d[2] * 2, ...d, Infinity, mine);
+    assert.ok(hit >= 0 && !figure.lining[hit] && figure.far < 2, `the lining at (${p.toArray().map((v) => v.toFixed(3))}) is not behind the gown`);
+    least = Math.min(least, 2 - figure.far);
+  }
+  const top = Math.max(...list.map((t) => figure.restOf(t).y));
+  assert.ok(list.length > 100 && top > 0.55, `${list.length} faces up to ${mm(top, 0)}`);
+  return `${list.length} faces up to ${mm(top, 0)}, at least ${mm(least, 1)} behind the gown`;
+});
+
+await check('craft, shlishi_woman: the simpler file has the same collar in the back as the finer one', () => {
   const spec = ASSETS[0], notes = [];
-  for (const tier of TIERS) for (const name of ['dress', 'wrap']) assert.equal(figureOf(spec, tier).selfCrossings(name).length, 0, `${tier}: the ${name} goes through itself`);
   // The dress on the nape and between the shoulders, from behind: a step is where the simpler file lies further in or out
   const [fine, simple] = ['hd', 'lite'].map((tier) => figureOf(spec, tier));
   const dress = new Map([fine, simple].map((f) => [f, Uint8Array.from(f.group, (g) => Number(f.names[g] === 'dress'))]));
@@ -815,17 +903,40 @@ const faultsOf = (figure) => {
   for (const key of joined.keys()) bad.push(`${key}: came apart`);
   return bad;
 };
-for (const spec of ASSETS) for (const tier of TIERS) await check(`every frame, ${spec.short}, ${tier}: no garment goes through another one, through a hand or through a leg, and what is held stays held`, () => {
-  const held = CONTACTS[spec.short].filter((c) => c.held).map(({ pair }) => ({ key: pairName(...pair), most: 0, pairs: figureOf(spec, tier).contacts(...pair) })), bad = new Map();
+/** What is held in a figure, each with the pairs of corners that touch at rest. */
+const heldIn = (figure) => (figure.held ??= CONTACTS[figure.spec.short].filter((c) => c.held).map(({ pair }) => ({ key: pairName(...pair), pairs: figure.seam(...pair) }))).map((h) => ({ ...h, most: 0 }));
+for (const spec of ASSETS) for (const tier of TIERS) await check(`every frame, ${spec.short}, ${tier}: no garment goes through itself, its lining, another one, a hand or a leg, and what is held stays held`, () => {
+  const held = heldIn(figureOf(spec, tier)), bad = new Map();
   for (const { key, pairs } of held) assert.ok(pairs.length > 0, key);
   const frames = inEveryFrame(spec, tier, (figure, label) => {
     for (const fault of faultsOf(figure)) { const key = fault.split(':')[0]; if (!bad.has(key)) bad.set(key, []); bad.get(key).push(`${label}: ${fault}`); }
-    for (const h of held) h.most = Math.max(h.most, Math.min(...h.pairs.map(({ t, s }) => figure.apart(t, s))));
+    for (const h of held) h.most = Math.max(h.most, figure.widest(h.pairs));
   }, 1, [2.3, 0]);
   assert.deepEqual([...bad].map(([key, list]) => `${key} in ${list.length} of ${frames} frames, first in ${list[0]}`), []);
   assert.equal(frames, 1 + 2 * SEQUENCES.length * FRAMES);
   for (const { key, most } of held) assert.ok(most <= TOUCH, `${key}: ${mm(most)} apart in some frame`);
   return `${frames} frames; ${held.map(({ key, most }) => `${key} at most ${mm(most)}`).join(', ')}`;
+});
+for (const tier of ['master', ...TIERS]) await check(`every frame, the tzitzis, ${tier}: each hangs from its corner of the coat, at most ${mm(TOUCH, 2)} from it, and clear of the ground`, () => {
+  const spec = ASSETS[1], figure = figureOf(spec, tier), { T } = figure, corners = Object.entries(hemCorners(figure)).map(([at, { i }]) => ({ at, i, list: trianglesIn(figure, `tassel ${at}`) }));
+  let [most, low, where] = [0, Infinity, ''];
+  const frames = inEveryFrame(spec, tier, ({ P, tLow }, label) => {
+    for (const { at, i, list } of corners) {
+      const far = Math.min(...list.map((t) => placeToTriangle(P, i, T[t * 3], T[t * 3 + 1], T[t * 3 + 2])));
+      if (far > most) { most = far; where = `${at}, ${label}`; }
+      low = Math.min(low, ...list.map((t) => tLow[t * 3 + 1]));
+    }
+  }, 1, [2.3, 0]);
+  assert.equal(corners.length, 4);
+  assert.ok(most <= TOUCH, `${mm(most, 4)} from the corner ${where}`);
+  assert.ok(low > 0.1, `the tzitzis come to ${mm(low, 1)} above the ground`);
+  return `${frames} frames, at most ${mm(most, 4)} from the corner, at least ${mm(low, 0)} above the ground`;
+});
+for (const tier of ['master', ...TIERS]) await check(`every frame, the simlah, ${tier}: at least ${mm(OPEN, 0)} open in front`, () => {
+  let least = { wide: Infinity };
+  const frames = inEveryFrame(ASSETS[2], tier, (figure, label) => { const now = openingOf(figure); if (now.wide < least.wide) least = { ...now, label }; }, 1, [2.3, 0]);
+  assert.ok(least.wide >= OPEN, `${mm(least.wide, 1)} at ${least.y.toFixed(2)} m, ${least.label}`);
+  return `${frames} frames, at least ${mm(least.wide, 1)}, at ${least.y.toFixed(2)} m, ${least.label}`;
 });
 
 // ---------------------------------------------------------------------------
@@ -895,7 +1006,7 @@ for (const spec of [ASSETS[0], ASSETS[2]]) for (const tier of TIERS) await check
 
 /** The size in mm² of all voids that one sees from below, 30 degrees, from the side `turn`. One pixel is 1 mm². `cover`: a front face as near as this to the middle of a pixel, in mm, covers it. */
 const voidsFrom = (() => {
-  let front = new Uint8Array(0), back = front, queue = new Int32Array(0);
+  let front = new Uint8Array(0), back = front;
   return (figure, turn, cover = 0.1) => {
     const [s, c, up, out] = [Math.sin(turn), Math.cos(turn), Math.sin(Math.PI / 6), Math.cos(Math.PI / 6)], { P, T, N, count, part } = figure, U = new Float64Array(P.length / 3), W = new Float64Array(P.length / 3);
     let [x0, x1, y0, y1] = [1e9, -1e9, 1e9, -1e9];
@@ -907,7 +1018,7 @@ const voidsFrom = (() => {
     }
     x0 = Math.floor(x0) - 2; y0 = Math.floor(y0) - 2;
     const wide = Math.ceil(x1) + 2 - x0, high = Math.ceil(y1) + 2 - y0, size = wide * high;
-    if (front.length < size) { front = new Uint8Array(size); back = new Uint8Array(size); queue = new Int32Array(size); } else { front.fill(0, 0, size); back.fill(0, 0, size); }
+    if (front.length < size) { front = new Uint8Array(size); back = new Uint8Array(size); } else { front.fill(0, 0, size); back.fill(0, 0, size); }
     for (let t = 0; t < count; t++) {
       const o = t * 3, faces = N[o] * -s * out + N[o + 1] * up + N[o + 2] * -c * out < 0;
       if (!faces && !/^(?:cloth|mantle|scarf|sash)$/.test(part[t])) continue;
@@ -925,42 +1036,32 @@ const voidsFrom = (() => {
         for (let x = Math.ceil(from - x0 - 0.5), end = to3 - x0 - 0.5; x <= end; x++) to[y * wide + x] = 1;
       }
     }
-    // Everything that hangs together with the border is outside
-    let [head, tail] = [0, 1];
-    queue[0] = 0; front[0] = 2;
-    while (head < tail) {
-      const i = queue[head++], x = i % wide;
-      if (x > 0 && !front[i - 1]) { front[i - 1] = 2; queue[tail++] = i - 1; }
-      if (x < wide - 1 && !front[i + 1]) { front[i + 1] = 2; queue[tail++] = i + 1; }
-      if (i >= wide && !front[i - wide]) { front[i - wide] = 2; queue[tail++] = i - wide; }
-      if (i + wide < size && !front[i + wide]) { front[i + wide] = 2; queue[tail++] = i + wide; }
-    }
     let [voids, body] = [0, 0];
-    for (let i = 0; i < size; i++) { if (front[i] === 1) body++; else if (!front[i] && back[i]) voids++; }
+    for (let i = 0; i < size; i++) { if (front[i]) body++; else if (back[i]) voids++; }
     return { voids, body };
   };
 })();
 const TURNS = Array.from({ length: 36 }, (_, i) => (i * Math.PI) / 18);
 
 await check('voids: the search finds a hole that is cut into a garment', () => {
-  const figure = figureOf(ASSETS[0], 'lite'), { N, T } = figure, lining = trianglesIn(figure, 'dress').filter((t) => N[t * 3 + 1] < 0 && figure.restOf(t).y > 0.06 && figure.restOf(t).y < 1);
-  assert.ok(lining.length > 100, `${lining.length} faces look down`);
+  const figure = figureOf(ASSETS[0], 'lite'), { T } = figure, lining = trianglesIn(figure, 'dress').filter((t) => figure.lining[t]);
+  assert.ok(lining.length > 100, `the lining has ${lining.length} faces`);
   assert.equal(voidsFrom(figure, 0).voids, 0);
-  // Without the lining above the hem the dress is open from below
-  const cut = Object.assign(Object.create(Figure.prototype), figure, { T: T.slice(), N: N.slice() });
+  // Without its lining the dress is open from below
+  const cut = Object.assign(Object.create(Figure.prototype), figure, { T: T.slice() });
   for (const t of lining) for (let k = 0; k < 3; k++) cut.T[t * 3 + k] = cut.T[t * 3];
-  const { voids } = voidsFrom(cut, 0);
-  assert.ok(voids > 2000, `only ${voids} mm² are found`);
-  return `${voids} mm² without the lining, 0 mm² with it`;
+  const least = Math.min(...TURNS.map((turn) => voidsFrom(cut, turn).voids));
+  assert.ok(least > 20_000, `only ${least} mm² are found`);
+  return `at least ${least} mm² without the lining, 0 mm² with it`;
 });
 for (const spec of ASSETS) for (const tier of TIERS) await check(`voids, ${spec.short}, ${tier}: from 30 degrees below, from 36 sides, one sees no open inside of a garment, at rest and in motion`, () => {
   const bad = [];
   let looks = 0, least = Infinity;
-  const poses = inEveryFrame(spec, tier, (figure, label, n) => {
-    for (const [i, turn] of TURNS.entries()) if (!n || i % 6 === n % 6) { const { voids, body } = voidsFrom(figure, turn); looks++; least = Math.min(least, body); if (voids) bad.push(`${label}, from ${i * 10} degrees: ${voids} mm²`); }
+  const poses = inEveryFrame(spec, tier, (figure, label) => {
+    for (const [i, turn] of TURNS.entries()) { const { voids, body } = voidsFrom(figure, turn); looks++; least = Math.min(least, body); if (voids) bad.push(`${label}, from ${i * 10} degrees: ${voids} mm²`); }
   }, 10);
   assert.deepEqual(bad, []);
-  assert.ok(looks > 300 && least > 200_000, `${looks} looks, the smallest at ${least} mm² of the figure`);
+  assert.ok(looks === poses * 36 && poses > 60 && least > 200_000, `${looks} looks, the smallest at ${least} mm² of the figure`);
   return `${looks} looks in ${poses} poses, 0 mm²`;
 });
 
@@ -1187,7 +1288,7 @@ const city = async (era, meters, coarse) => {
 const TIMES = Array.from({ length: 40 }, (_, i) => i * 7.3);
 
 for (const [era, people] of [['bayis_shlishi', [ASSETS[0]]], ['bayis_rishon', [ASSETS[1], ASSETS[2]]]]) for (const meters of [0.48, 0.54, 0.576]) for (const coarse of [false, true]) await check(`street, ${people.map((p) => p.short).join(' and ')}, amah of ${meters} m, ${coarse ? 'coarse' : 'fine'} ground: shoes on the paving, no hem over-stretched, nothing goes through anything, no forbidden skin`, async () => {
-  const s = await city(era, meters, coarse), third = [0.48, 0.54, 0.576].indexOf(meters), most = Object.fromEntries(people.map((p) => [p.short, { deep: 0, float: 0, stretch: 0, shoes: 0, looks: 0, rays: 0, tiers: new Set() }]));
+  const s = await city(era, meters, coarse), third = [0.48, 0.54, 0.576].indexOf(meters), most = Object.fromEntries(people.map((p) => [p.short, { deep: 0, float: 0, stretch: 0, shoes: 0, looks: 0, rays: 0, sides: 0, apart: 0, open: Infinity, tiers: new Set() }]));
   for (const quality of ['high', 'ultra']) {
     setQuality('medium');
     // Each combination at other moments, so at other places of the way
@@ -1214,6 +1315,9 @@ for (const [era, people] of [['bayis_shlishi', [ASSETS[0]]], ['bayis_rishon', [A
         assert.ok(stretch <= 1.35, `${where}: an edge of the hem is ${stretch.toFixed(3)} times as long as at rest`);
         assert.deepEqual(faultsOf(figure), [], where);
         assert.equal(shoesThrough(figure, shoes), 0, `${where}: a shoe goes through a garment`);
+        for (const { key, pairs } of heldIn(figure)) { const far = figure.widest(pairs); mine.apart = Math.max(mine.apart, far); assert.ok(far <= TOUCH, `${where}: ${key} ${mm(far, 4)} apart`); }
+        if (spec.over === 'simlah') { const { wide, y } = openingOf(figure); mine.open = Math.min(mine.open, wide / size); assert.ok(wide / size >= OPEN, `${where}: the simlah is ${mm(wide / size, 1)} open at ${y.toFixed(2)} m`); }
+        if (frame % 45 === 0) for (const [i, turn] of TURNS.entries()) { mine.sides++; const { voids } = voidsFrom(figure, turn); assert.equal(voids, 0, `${where}: from ${i * 10} degrees and 30 degrees below one sees ${voids} mm² of the inside of a garment`); }
         if (!spec.woman || frame % 9) continue;
         // Eyes 25 mm above the paving round her, and at the height of people
         const at = V().setFromMatrixPosition(person.matrixWorld), eyes = eyesFor(mine.looks).map(([x, y, z]) => { const p = V(at.x + x * size, at.y + 0.4, at.z + z * size); return [p.x, y < 0.1 ? Math.min(top(p), at.y + 0.3) + 0.025 : at.y + y * size, p.z]; }).filter((p) => p.every(Number.isFinite)), look = skinSeen(figure, eyes);
@@ -1222,8 +1326,8 @@ for (const [era, people] of [['bayis_shlishi', [ASSETS[0]]], ['bayis_rishon', [A
       }
     }
   }
-  for (const spec of people) { const mine = most[spec.short]; assert.ok(mine.tiers.size === 2 && mine.shoes > 90 && mine.looks > 30 && (!spec.woman || mine.rays > 20_000), `${spec.short}: ${JSON.stringify({ ...mine, tiers: [...mine.tiers] })}`); }
-  return Object.entries(most).map(([who, m]) => `${who}: shoe at most ${mm(m.deep)} in and ${mm(m.float)} above, hem ${m.stretch.toFixed(3)} times, ${m.looks} looks at the layers`).join('; ');
+  for (const spec of people) { const mine = most[spec.short]; assert.ok(mine.tiers.size === 2 && mine.shoes > 90 && mine.looks > 30 && mine.sides >= 72 && (!spec.woman || mine.rays > 20_000), `${spec.short}: ${JSON.stringify({ ...mine, tiers: [...mine.tiers] })}`); }
+  return Object.entries(most).map(([who, m]) => `${who}: shoe at most ${mm(m.deep)} in and ${mm(m.float)} above, hem ${m.stretch.toFixed(3)} times, what is held at most ${mm(m.apart)} apart, ${Number.isFinite(m.open) ? `simlah at least ${mm(m.open, 1)} open, ` : ''}${m.looks} looks at the layers, ${m.sides} from below`).join('; ');
 });
 
 // ---------------------------------------------------------------------------
