@@ -452,6 +452,51 @@ const hemOf = (person, { part, faces }) => {
   }
   return { panels, falls };
 };
+
+/**
+ * The two layers of a robe, which are one piece of the mesh: its lining, and the cloth itself. The lining is all that one comes to from its tip, the only corner of the robe between the legs, over faces that look inward.
+ * It ends in the edge of the hem and nowhere else. `look` counts the faces of the lining that cut the cloth. Along the hem the two share corners: there a cut counts if it goes on for more than 1 mm from what they share.
+ */
+const layersOf = (person) => {
+  const { part, faces } = person.worn.gown, { still, index } = part, L = person.large, at = new Map(), corner = (i) => [0, 1, 2].map((k) => still[i * 3 + k]), key = (i) => corner(i).map((x) => Math.round(x * 1e5)).join();
+  const corners = new Map(Array.from(faces, (t) => [t, [0, 1, 2].map((k) => key(index[t + k]))]));
+  for (const [t, names] of corners) for (const name of names) at.set(name, [...(at.get(name) ?? []), t]);
+  const middle = [...at.keys()].filter((name) => { const [x, y, z] = name.split(',').map((v) => v / 1e5 / L); return Math.hypot(x, z) < 0.02 && y < 0.95; });
+  assert.equal(middle.length, 1, `${middle.length} corners of the robe lie in its middle`);
+  const inward = (t) => { const [a, b, c] = [0, 1, 2].map((k) => index[t + k] * 3), n = normalAt(still, a, b, c), [x, z] = [0, 2].map((k) => (still[a + k] + still[b + k] + still[c + k]) / 3); return n[0] * x + n[2] * z < 0 || corners.get(t).includes(middle[0]); };
+  const lining = new Set(), todo = [...at.get(middle[0])];
+  while (todo.length) { const t = todo.pop(); if (lining.has(t) || !inward(t)) continue; lining.add(t); for (const name of corners.get(t)) todo.push(...at.get(name)); }
+  const edges = new Map();
+  for (const t of lining) for (let k = 0; k < 3; k++) { const two = [index[t + k], index[t + ((k + 1) % 3)]], name = two.map(key).sort().join('/'); edges.set(name, { n: (edges.get(name)?.n ?? 0) + 1, two }); }
+  const open = [...edges.values()].filter(({ n }) => n !== 2), high = open.filter(({ two }) => two.some((i) => still[i * 3 + 1] > 0.1 * L));
+  assert.ok(open.length > 20 && !high.length, `the lining is open at ${high.length} edges above the hem`);
+  const [inner, outer] = [[...lining], Array.from(faces).filter((t) => !lining.has(t))].map((list) => ({ part, faces: Uint32Array.from(list) })), edge = new THREE.Line3(), near = new THREE.Vector3(), spot = new THREE.Vector3();
+  const sewn = (t, s) => {
+    const own = corners.get(t), shared = [0, 1, 2].filter((k) => own.includes(corners.get(s)[k])).map((k) => new THREE.Vector3(...corner(index[s + k])));
+    if (!shared.length) return false;
+    edge.set(shared[0], shared.at(-1));
+    return lineOfCut(part, t, part, s).every((p) => edge.closestPointToPoint(spot.set(...p), true, near).distanceTo(spot) < 1e-3);
+  };
+  return { lining: inner, cloth: outer, look: cutter(inner, outer, sewn) };
+};
+/** At how many points the back of the lining lies outside the robe, for one who looks level at the robe alone, between the hem and the hips. `ground` is how high he stands. The app draws no backs, but there the lining comes through the cloth. */
+const throughRobe = (person, { sides = SIDES, ground = 0, size = 1 } = {}) => {
+  const L = person.large * size;
+  let [n, seen, at] = [0, 0, null];
+  for (const turn of sides) {
+    const { W, H, first, back, place } = lookFrom(person, turn, 0, { only: ['gown'], STEP: 0.003 });
+    for (let y = 0; y < H; y++) {
+      let i = y * W, end = i + W;
+      while (i < end && first[i] < 0) i++;
+      // One row of the picture is one height.
+      const high = i < end ? place(i)[1] - ground : 0;
+      if (high < 0.1 * L || high > 0.8 * L) continue;
+      for (; i < end; i++) if (first[i] >= 0) { seen++; if (back[i]) { n++; at ??= place(i); } }
+    }
+  }
+  assert.ok(seen > 4e3 * sides.length, `${seen} points`);
+  return { n, at, seen };
+};
 /** Which piece is fastened to which. Every single piece of the first name touches the second. */
 const FASTENED = {
   [MAN]: [['tzitzis', 'tallis'], ['tallis', 'gown'], ['inlay', 'gown'], ['knot', 'belt'], ['ends', 'knot'], ['belt', 'gown'], ['hat', 'head']],
@@ -522,13 +567,16 @@ const movement = async ({ kind, tier, share, shares }) => {
   const pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !(ON_HEAD.includes(a) && ON_HEAD.includes(b)) && !together.some((two) => two.includes(a) && two.includes(b)))
     .map(([a, b]) => ({ a, b, look: cutter(worn[a], worn[b], null, seamOf(person, a, b)) }));
   if (worn.ends?.pieces.length === 2) { const [p, q] = worn.ends.pieces.map(({ faces }) => ({ part: worn.ends.part, faces })); pairs.push({ a: 'ends', b: 'ends', look: cutter(p, q) }); }
+  // The lining of a robe is a part of it, so no pair of pieces tells whether it comes through the cloth.
+  const layers = kind === SHLISHI ? null : layersOf(person), out = { n: 0, views: 0 };
+  if (layers) pairs.push({ a: 'lining', b: 'gown', part: person.parts.cloth, look: layers.look });
   const [found, loose] = [{}, {}];
   let moments = 0;
   const measure = (pose) => {
-    for (const { a, b, look } of pairs) {
+    for (const { a, b, look, part = worn[a].part } of pairs) {
       const { n, face } = look();
       if (!n) continue;
-      const { part } = worn[a], of = (found[`${a} and ${b}`] ??= { a, b, n: 0, frames: 0, poses: {} });
+      const of = (found[`${a} and ${b}`] ??= { a, b, n: 0, frames: 0, poses: {} });
       of.frames++; of.poses[pose.split(',')[0]] = Math.max(of.poses[pose.split(',')[0]] ?? 0, n);
       if (n > of.n) Object.assign(of, { n, pose, where: [0, 1, 2].map((k) => part.still[part.index[face] * 3 + k].toFixed(3)) });
     }
@@ -547,9 +595,10 @@ const movement = async ({ kind, tier, share, shares }) => {
       person.pose();
       measure(`${pose}, frame ${i + 1}`);
       if (i % 20 < shares) hold(`${pose}, frame ${i + 1}`);
+      if (layers && (frame - 1) % 90 < shares) { const { n, at } = throughRobe(person); out.views += SIDES.length; if (n > out.n) Object.assign(out, { n, pose: `${pose}, frame ${i + 1}`, at }); }
     }
   }
-  return { found: Object.values(found), loose, pairs: pairs.map(({ a, b }) => `${a}/${b}`), moments };
+  return { found: Object.values(found), loose, pairs: pairs.map(({ a, b }) => `${a}/${b}`), moments, out };
 };
 
 /** Goes through all moves and calls `visit` for each frame of this thread's share, with the pose and the height of the ground under a place. */
@@ -720,6 +769,8 @@ const street = ({ kind, tier, share, shares }) => inTheApp(async ({ comes }) => 
     const names = Object.keys(worn).filter((name) => !['eyes', 'ears'].includes(name)), legs = /^(?:leg|sock)(.)$/, sides = (a, b) => a.at(-1) === b.at(-1);
     const pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !(ON_HEAD.includes(a) && ON_HEAD.includes(b)) && !(legs.test(a) && legs.test(b) && sides(a, b)) && !(FASTENED[kind].some((two) => two.includes(a) && two.includes(b)) && !seamOf(person, a, b)))
       .map(([a, b]) => ({ a, b, look: cutter(worn[a], worn[b], null, (legs.test(a) && /^shoe/.test(b) || legs.test(b) && /^shoe/.test(a)) && sides(a, b) ? into : seamOf(person, a, b)) }));
+    const layers = kind === SHLISHI ? null : layersOf(person), out = { n: 0, views: 0 };
+    if (layers) pairs.push({ a: 'lining', b: 'gown', part: person.parts.cloth, look: layers.look });
     const found = {}, stand = { low: Infinity, high: -Infinity, lowest: -Infinity }, bare = {};
     let [clock, frame, moments, looks] = [0, 0, 0, 0];
     for (const [name, speed, slope, long, turn = 0] of STREET) for (let i = 0; i < Math.round(long * FPS); i++) {
@@ -735,12 +786,13 @@ const street = ({ kind, tier, share, shares }) => inTheApp(async ({ comes }) => 
       const low = Math.min(...soles);
       if (low < stand.low) Object.assign(stand, { low, sunk: at });
       if (low > stand.high) Object.assign(stand, { high: low, hovers: at });
-      for (const { a, b, look } of pairs) { const { n, face } = look(); if (!n) continue; const of = (found[`${a} and ${b}`] ??= { a, b, n: 0, frames: 0, poses: {} }); of.frames++; of.poses[name] = Math.max(of.poses[name] ?? 0, n); if (n > of.n) Object.assign(of, { n, pose: at, where: [0, 1, 2].map((k) => worn[a].part.still[worn[a].part.index[face] * 3 + k].toFixed(3)) }); }
+      for (const { a, b, look, part = worn[a].part } of pairs) { const { n, face } = look(); if (!n) continue; const of = (found[`${a} and ${b}`] ??= { a, b, n: 0, frames: 0, poses: {} }); of.frames++; of.poses[name] = Math.max(of.poses[name] ?? 0, n); if (n > of.n) Object.assign(of, { n, pose: at, where: [0, 1, 2].map((k) => part.still[part.index[face] * 3 + k].toFixed(3)) }); }
+      if (layers && now % 30 < shares) { const { n, at: spot } = throughRobe(person, { ground: root.position.y }); out.views += SIDES.length; if (n > out.n) Object.assign(out, { n, pose: at, at: spot }); }
       if (kind === WOMAN && !(now % 5)) { looks++; fromPavement(person, (x, z) => root.position.y + ground((x - root.position.x) / scale, (z - root.position.z) / scale) * scale, (piece, t, inside) => { const where = skinAt(person, piece, t); if (inside || (where !== 'hand' && where !== 'face')) bare[`${where} ${inside ? 'inside' : 'outside'}`] = at; }); }
     }
     const light = Object.fromEntries(Object.entries({ ...person.parts, shoe: shoes.shoeL.part }).map(([name, { mesh }]) => [name, { colour: mesh.material.color.toArray(), side: mesh.material.side, rough: mesh.material.roughness }]));
     manager.dispose();
-    return { found: Object.values(found), stand, bare, looks, moments, pairs: pairs.length, light };
+    return { found: Object.values(found), stand, bare, looks, moments, pairs: pairs.length, light, out };
 });
 
 /** The materials of a person as they come on: with a dye for each cloth that takes one, with another dye, and without any. And what the WebGPU bridge makes of the file. */
@@ -777,6 +829,8 @@ const app = ({ kind, tier }) => inTheApp(async ({ vite, comes }) => {
  * The road itself: the whole city as the app builds it, with its people, on the ground that is drawn, beside a Temple of the size of each amah. Both pilgrims go up there
  * as sculpts, and the app hangs their robes on its own rings of points, so that the hem follows the treads. No smooth slope shows what that does to a cloth.
  */
+/** What stands on the ground but is none: the people with their shoes, the doves, and what grows. Whole words only, for there is a tree in every street. */
+const NO_GROUND = /^shoe\b|\b(?:aliyah-laregel|pilgrims|doves|trees?|olives|cypress|palms|shrubs?|scrub|grass)\b/i;
 const ROADS = [0.48, 0.54, 0.576].flatMap((meters) => [false, true].map((coarse) => ({ meters, coarse }))), ROAD_LOOKS = 16;
 const road = ({ tier, share, shares }) => inTheApp(async ({ vite }) => {
   const module = (name) => vite.ssrLoadModule(`/src/${name}.ts`), { createMaterialLibrary } = await module('materials/textures');
@@ -795,7 +849,7 @@ const road = ({ tier, share, shares }) => inTheApp(async ({ vite }) => {
   temple.position.set(...SCALE_PIVOT_METERS).multiplyScalar(1 - scale);
   temple.scale.setScalar(scale);
   land.setCoarse(coarse);
-  const result = { [MAN]: { looks: 0, stretch: 0, cuts: 0 }, [WOMAN]: { looks: 0, stretch: 0, cuts: 0, eyes: 0, targets: Infinity, rays: 0, bare: 0, views: 0 } };
+  const own = () => ({ looks: 0, stretch: 0, cuts: 0, through: 0, views: 0, planted: 0, low: Infinity, high: -Infinity, free: -Infinity }), result = { [MAN]: own(), [WOMAN]: { ...own(), eyes: 0, targets: Infinity, rays: 0, bare: 0 } };
   for (const era of ['bayis_sheni', 'bayis_sheni_ezra']) {
     library.setQuality('medium');
     town.setQuality('high');
@@ -817,8 +871,8 @@ const road = ({ tier, share, shares }) => inTheApp(async ({ vite }) => {
     assert.ok(middle, `${era}: no man walks beside a woman`);
     const eye = middle.at.clone().add(new THREE.Vector3(1.5, 1.6, -1.5));
     // All that is drawn there and looks up, but the people and what grows, in cells of a metre.
-    const cells = new Map(), corner = [0, 1, 2].map(() => new THREE.Vector3()), box = new THREE.Box3();
-    for (const mesh of all(world, (o) => o.isMesh && !o.isSkinnedMesh && drawn(o) && o.geometry.attributes.position && !/^shoe|aliyah-laregel|pilgrims|tree|shrub|grass|doves/i.test(`${o.name} ${o.parent.name}`))) for (let n = 0; n < (mesh.isInstancedMesh ? mesh.count : 1); n++) {
+    const cells = new Map(), under = new Set(), corner = [0, 1, 2].map(() => new THREE.Vector3()), box = new THREE.Box3();
+    for (const mesh of all(world, (o) => o.isMesh && !o.isSkinnedMesh && drawn(o) && o.geometry.attributes.position && !NO_GROUND.test(o.name) && !NO_GROUND.test(o.parent.name))) for (let n = 0; n < (mesh.isInstancedMesh ? mesh.count : 1); n++) {
       const at = mesh.isInstancedMesh ? (mesh.getMatrixAt(n, m), m.clone().premultiply(mesh.matrixWorld)) : mesh.matrixWorld, { index, attributes: { position }, drawRange } = mesh.geometry, end = Math.min(index?.count ?? position.count, drawRange.start + drawRange.count);
       mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
       box.copy(mesh.geometry.boundingBox).applyMatrix4(at);
@@ -827,11 +881,13 @@ const road = ({ tier, share, shares }) => inTheApp(async ({ vite }) => {
         corner.forEach((v, k) => v.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(at));
         const [a, b, c] = corner, [x0, x1, z0, z1] = [Math.min(a.x, b.x, c.x), Math.max(a.x, b.x, c.x), Math.min(a.z, b.z, c.z), Math.max(a.z, b.z, c.z)];
         if (x0 > eye.x + 45 || x1 < eye.x - 45 || z0 > eye.z + 45 || z1 < eye.z - 45 || (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) <= 1e-9) continue;
+        under.add(mesh.name);
         const face = [a, b, c].flatMap((v) => v.toArray());
         for (let x = Math.floor(Math.max(x0, eye.x - 45)); x <= Math.min(x1, eye.x + 45); x++) for (let z = Math.floor(Math.max(z0, eye.z - 45)); z <= Math.min(z1, eye.z + 45); z++) { const key = `${x},${z}`; (cells.get(key) ?? cells.set(key, []).get(key)).push(face); }
       }
     }
     const pavement = (x, z, below) => { let best = -Infinity; for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of cells.get(`${Math.floor(x)},${Math.floor(z)}`) ?? []) { const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz), u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, y = u * ay + v * by + (1 - u - v) * cy; if (u >= -1e-6 && v >= -1e-6 && u + v <= 1.000001 && y > best && y < below) best = y; } return best; };
+    if (near(new THREE.Vector3(eye.x, eye.y, eye.z), 45).length) result.ground = [...(result.ground ?? []), ...under];
     library.setQuality(tier === 'hd' ? 'ultra' : 'high');
     const worn = new Map(), sculpts = () => all(town.group, (o) => /^sculpted-human-hero_pilgrim_(?:man|woman)_sculpt/.test(o.name) && drawn(o));
     const knownAs = async (sculpt) => {
@@ -857,24 +913,41 @@ const road = ({ tier, share, shares }) => inTheApp(async ({ vite }) => {
       const parts = Object.fromEntries(Object.entries(file.parts).map(([name, part]) => [name, { ...part, mesh: now[name], at: new Float64Array(part.n * 3) }])), of = {};
       for (const [name, one] of Object.entries(file.worn)) of[name] = { ...one, part: parts[Object.keys(file.parts).find((key) => file.parts[key] === one.part)] };
       const neck = kind === WOMAN ? Array.from(of.head.faces).filter((t) => skinAt(file, 'head', t) === 'neck') : [];
-      // On a high step the knee comes up into the robe, and it may touch neither the cloth nor the lining.
-      const through = ['legL', 'legR'].flatMap((leg) => ['gown', 'inlay', 'tallis', 'belt', 'ends'].filter((name) => of[name]).map((name) => ({ pair: `${leg} and ${name}`, look: cutter(of[leg], of[name]) })));
-      const known = { kind, through, parts, worn: of, large: file.large, joint: file.joint, still, edges: [...edges.values()], neck };
+      const known = { kind, parts, worn: of, large: file.large, joint: file.joint, still, edges: [...edges.values()], neck };
+      // On a high step the knee comes up into the robe, and it may touch neither the cloth nor the lining. No garment comes through another one either, for here he swings an arm far back, or carries something.
+      const clothes = Object.keys(of).filter((name) => /^(?:gown|sleeve.|tallis|shawl|belt|knot|ends|tzitzis)$/.test(name)), sewn = (a, b) => FASTENED[kind].some((two) => two.includes(a) && two.includes(b)) && !seamOf(known, a, b);
+      const pairs = [...['legL', 'legR'].flatMap((leg) => clothes.filter((name) => !/^sleeve/.test(name)).map((name) => [leg, name])), ...clothes.flatMap((a, i) => clothes.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !sewn(a, b))];
+      known.through = [...pairs.map(([a, b]) => ({ pair: `${a} and ${b}`, look: cutter(of[a], of[b], null, seamOf(known, a, b)) })), { pair: 'lining and gown', look: layersOf(known).look }];
+      known.shoes = ['footL', 'footR'].map((name) => { const shoe = sculpt.getObjectByName(name).children.find((o) => o.name === 'shoe'); assert.ok(shoe, `${kind}: no shoe on ${name}`); return shoe; });
       worn.set(sculpt, known);
       return known;
     };
     for (let i = 0; i < 160 && !(i > 30 && new Set(sculpts().map((o) => o.name)).size > 1 && sculpts().length > 2); i++) await step(eye, 1 / 15);
     for (let look = 0; look < ROAD_LOOKS; look++) {
       // The steps between two looks do not fall on whole parts of a stride.
-      for (let k = 0; k < 3; k++) await step(eye, 0.0617);
+      const before = new Map(), spotsOf = (shoes) => shoes.map((shoe) => new THREE.Vector3().setFromMatrixPosition(shoe.matrixWorld));
+      for (let k = 0; k < 3; k++) {
+        if (k === 2) { town.group.updateMatrixWorld(true); for (const sculpt of sculpts()) before.set(sculpt, spotsOf((await knownAs(sculpt)).shoes)); }
+        await step(eye, 0.0617);
+      }
       town.group.updateMatrixWorld(true);
       for (const sculpt of sculpts()) {
-        const { kind, through, parts, worn: of, still, edges, neck, large, joint } = await knownAs(sculpt), root = sculpt.parent, at = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld), size = sculpt.getWorldScale(new THREE.Vector3()).y, own = result[kind], v = new THREE.Vector3();
+        const { kind, through, parts, worn: of, still, edges, neck, large, joint, shoes } = await knownAs(sculpt), root = sculpt.parent, at = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld), size = sculpt.getWorldScale(new THREE.Vector3()).y, own = result[kind], v = new THREE.Vector3();
         const where = `${era} on ${tier}, amah of ${meters} m, ${coarse ? 'coarse' : 'fine'} ground, ${time.toFixed(2)} s, at ${at.toArray().map((x) => x.toFixed(2))}`;
         for (const part of Object.values(parts)) { part.mesh.skeleton.update(); for (let i = 0; i < part.n; i++) part.mesh.getVertexPosition(i, v).applyMatrix4(part.mesh.matrixWorld).toArray(part.at, i * 3); }
         own.looks++;
         for (const part of Object.values(parts)) part.moment = own.looks;
-        for (const { pair, look } of through) { const { n } = look(); if (n) { own.cuts++; own.cut ??= `${where}: ${pair} ${n} times`; } }
+        for (const { pair, look } of through) { const { n } = look(); if (n) { own.cuts++; (own.pairs ??= {})[pair] ??= `${n} times ${where}`; } }
+        // Four other sides in each look.
+        const seen = throughRobe({ parts, worn: of, large }, { sides: SIDES.filter((_, i) => i % 6 === look % 6), ground: at.y, size });
+        own.views += 4;
+        if (seen.n) { own.through += seen.n; own.out ??= `${seen.n} points ${where}`; }
+        const ground = (x, z) => { const y = pavement(x, z, at.y + 0.5 + Math.hypot(x - at.x, z - at.z)); assert.ok(Number.isFinite(y), `${where}: no pavement at ${x.toFixed(2)}, ${z.toFixed(2)}`); return y; };
+        // A planted shoe, one that has moved neither along nor up since the last step, stands on the pavement that is drawn. Its lowest 5 cm are measured. The lower of the two shoes never goes into it, and between two steps it is a little above it.
+        const soles = shoes.map((shoe) => { const { position } = shoe.geometry.attributes, places = Array.from({ length: position.count }, (_, i) => v.fromBufferAttribute(position, i).applyMatrix4(shoe.matrixWorld).toArray()), lowest = Math.min(...places.map((p) => p[1])); return Math.min(...places.filter((p) => p[1] < lowest + 0.05).map(([x, y, z]) => y - ground(x, z))); }), sole = Math.min(...soles);
+        soles.forEach((high, i) => { const was = before.get(sculpt)?.[i], now = spotsOf(shoes)[i]; if (!was || was.distanceTo(now) > 1e-3) return; own.planted++; if (high > own.high) Object.assign(own, { high, hovers: where }); });
+        if (sole < own.low) Object.assign(own, { low: sole, sunk: where });
+        own.free = Math.max(own.free, sole);
         const { at: now } = parts.cloth;
         for (const [a, b, long] of edges) {
           const stretch = Math.hypot(...[0, 1, 2].map((c) => now[a * 3 + c] - now[b * 3 + c])) / long / size;
@@ -885,11 +958,9 @@ const road = ({ tier, share, shares }) => inTheApp(async ({ vite }) => {
         const covers = Object.entries(of).filter(([, { part }]) => part !== parts.skin && part !== parts.eyes);
         assert.ok(neck.length > 20, `${where}: only ${neck.length} faces of bare skin below her face`);
         own.targets = Math.min(own.targets, neck.length);
-        const ground = (x, z) => pavement(x, z, at.y + 0.5), skin = parts.skin;
-        assert.ok(Number.isFinite(ground(at.x, at.z)), `${where}: no pavement`);
+        const skin = parts.skin;
         for (const [px, pz] of PLACES.filter(([x, z]) => Math.hypot(x, z) < 0.2)) {
           const [ex, ez] = [at.x + px * size, at.z + pz * size], ey = ground(ex, ez) + 0.025;
-          if (!Number.isFinite(ey)) continue;
           own.eyes++;
           // Only what turns its front to the eye is drawn, and stands in its way.
           const front = covers.flatMap(([, { part, faces }]) => { const list = []; for (const t of faces) { const [a, b, c] = [0, 1, 2].map((k) => part.index[t + k] * 3), n = normalAt(part.at, a, b, c); if (n[0] * (ex - part.at[a]) + n[1] * (ey - part.at[a + 1]) + n[2] * (ez - part.at[a + 2]) > 0) list.push([part.at, a, b, c]); } return list; });
@@ -901,7 +972,7 @@ const road = ({ tier, share, shares }) => inTheApp(async ({ vite }) => {
           }
         }
         // And all of her skin, in the picture that the same eyes have.
-        if (look % 4 === 0) fromPavement({ parts, worn: of, large, joint }, ground, (piece, t, inside) => { own.views++; const what = skinAt(files[WOMAN], piece, t); if (inside || (what !== 'hand' && what !== 'face')) { own.bare++; own.seen ??= `${where}: ${what} is seen ${inside ? 'from inside' : 'from outside'} her hem`; } });
+        if (look % 4 === 0) fromPavement({ parts, worn: of, large, joint }, ground, (piece, t, inside) => { const what = skinAt(files[WOMAN], piece, t); if (inside || (what !== 'hand' && what !== 'face')) { own.bare++; own.seen ??= `${where}: ${what} is seen ${inside ? 'from inside' : 'from outside'} her hem`; } });
       }
     }
   }
@@ -938,6 +1009,29 @@ const below = async ({ kind, tier, share, shares }) => {
   return { most, views };
 };
 
+
+/**
+ * The cuffs of the woman, at the frame of the blessing in which her left sleeve once had an opening of 1.1 by 2.6 mm: from all 24 sides, with 0.375 mm to a point. In cm², for each sleeve. Here a single point counts as well.
+ */
+const CUFF_FRAME = 840;
+const cuffs = async ({ tier, share, shares }) => {
+  const person = await load(WOMAN, tier), open = { sleeveL: 0, sleeveR: 0 }, views = [];
+  await throughMoves(person, { every: CUFF_FRAME, share: 1, shares: 3 }, (pose, ground, frame) => {
+    assert.equal(frame, CUFF_FRAME);
+    SIDES.forEach((turn, i) => {
+      if (i % shares !== share) return;
+      const { W, H, STEP, shown, first, names } = lookFrom(person, turn, UP, { STEP: 0.000375, only: Object.keys(person.worn).filter((name) => /^(?:sleeve|wristband|hand|gown)/.test(name)) }), out = new Uint8Array(W * H), list = [0];
+      // All that one reaches from the corner of the picture over empty places lies beside her. What is empty and is not reached is shut in.
+      out[0] = 1;
+      while (list.length) { const i = list.pop(), [x, y] = [i % W, Math.floor(i / W)]; for (const [k, there] of [[i - 1, x > 0], [i + 1, x < W - 1], [i - W, y > 0], [i + W, y < H - 1]]) if (there && shown[k] < 0 && !out[k]) { out[k] = 1; list.push(k); } }
+      const own = { turn: Math.round((turn * 180) / Math.PI), sleeveL: 0, sleeveR: 0 };
+      for (let i = 0; i < W * H; i++) if (shown[i] < 0 && first[i] >= 0 && !out[i] && names[first[i]] in open) own[names[first[i]]] += STEP * STEP * 1e4;
+      for (const name in open) open[name] += own[name];
+      views.push(own);
+    });
+  });
+  return { open, views };
+};
 /** Runs a job in a thread of its own. */
 const inThread = (job) => new Promise((resolve, reject) => { const w = new Worker(new URL(import.meta.url), { workerData: { models: MODELS, masters: MASTERS, ...job } }); w.once('message', resolve); w.once('error', reject); w.once('exit', (code) => reject(new Error(`a thread stopped without a result (${code}): ${JSON.stringify(job)}`))); });
 
@@ -951,7 +1045,7 @@ const queued = (job) => new Promise((resolve, reject) => {
 });
 
 if (!isMainThread) {
-  parentPort.postMessage(await { movement, covered, street, road, below, app }[workerData.task](workerData));
+  parentPort.postMessage(await { movement, covered, street, road, below, cuffs, app }[workerData.task](workerData));
   process.exit(0);
 }
 
@@ -1181,8 +1275,7 @@ await check('pictures: shade, roughness and colour change over every part. Cloth
       assert.ok(wide(l) > 0.2, `${what}: eyes without an iris`);
       continue;
     }
-    // Her feet stand free in the wide gown, where only the folds of the stocking are in shade.
-    assert.ok(wide(s) > (name === 'stocking' ? 0.08 : 0.12), `${what} ${name}: the shade spans only ${wide(s).toFixed(2)}`);
+    assert.ok(wide(s) > 0.12, `${what} ${name}: the shade spans only ${wide(s).toFixed(2)}`);
     assert.ok(share(l, 0.95) / Math.max(1e-3, share(l, 0.05)) > 1.15, `${what} ${name}: one colour everywhere`);
     const [least, most] = name === 'skin' ? [0.5, 0.7] : name === 'hair' ? [0.5, 0.95] : [0.8, 0.96];
     assert.ok(middle > least && middle < most, `${what} ${name}: its roughness is ${middle.toFixed(2)}`);
@@ -1484,22 +1577,12 @@ await check('dress: each robe and the trousers are whole down to the hem: lookin
   return `${area.toFixed(1)} cm²`;
 }, FILES));
 
-/** At how many points the back of the lining lies outside the robe, for one who looks level at the robe alone from 24 sides, between the hem and the hips. The app draws no backs, but there the lining comes through the cloth. */
-const throughRobe = (person) => {
-  const L = person.large;
-  let [n, seen, at] = [0, 0, null];
-  for (const turn of SIDES) {
-    const { W, H, first, back, place } = lookFrom(person, turn, 0, { only: ['gown'], STEP: 0.003 });
-    for (let i = 0; i < W * H; i++) { if (first[i] < 0) continue; const spot = place(i); if (spot[1] < 0.1 * L || spot[1] > 0.8 * L) continue; seen++; if (back[i]) { n++; at ??= spot; } }
-  }
-  assert.ok(seen > 1e5, `${seen} points`);
-  return { n, at };
-};
-await check('dress: the lining of each robe lies inside it: from 24 sides it comes through the cloth nowhere', () => everyFile(async (kind, tier, what) => {
+await check('dress: the lining of each robe lies inside it: from 24 sides it comes through the cloth nowhere, and none of its faces cuts one of the cloth. The checks of movement, street and road ask the same of each pose', () => everyFile(async (kind, tier, what) => {
   if (kind === SHLISHI) return '';
-  const { n, at } = throughRobe(await personOf(kind, tier));
+  const person = await personOf(kind, tier), { n, at } = throughRobe(person), { look, lining } = layersOf(person);
   assert.equal(n, 0, `${what}: the lining comes through at ${n} points, first at ${at?.map((x) => x.toFixed(2))}`);
-  return '0 points';
+  assert.equal(look().n, 0, `${what}: the lining cuts the cloth`);
+  return `0 points, 0 of ${lining.faces.length} faces`;
 }, FILES));
 
 /** How far, in mm, the hem of the tallis goes up at the worst of its corners: the lowest place of each side edge, against the lowest place of its piece of the cloth. */
@@ -1591,7 +1674,7 @@ console.log('5. Movement');
 /** All files are measured at once, and each check below waits for its own. */
 const SHARES = 4, replays = {};
 for (const kind of PEOPLE) for (const tier of FILES) if (wanted(`movement: ${kind} ${tier}: `)) { replays[`${kind} ${tier}`] = Promise.all(Array.from({ length: SHARES }, (_, share) => queued({ task: 'movement', kind, tier, share, shares: SHARES }))); replays[`${kind} ${tier}`].catch(() => {}); }
-for (const kind of PEOPLE) for (const tier of FILES) await check(`movement: ${kind} ${tier}: in ${MOMENTS} frames no hand, leg or garment cuts another one outside its seam, and what is fastened stays fastened`, async () => {
+for (const kind of PEOPLE) for (const tier of FILES) await check(`movement: ${kind} ${tier}: in ${MOMENTS} frames no hand, leg or garment cuts another one outside its seam, ${kind === SHLISHI ? '' : 'the lining of the robe stays inside it, '}and what is fastened stays fastened`, async () => {
   const parts = await (replays[`${kind} ${tier}`] ?? Promise.reject(new Error('not measured')));
   assert.equal(parts.reduce((n, p) => n + p.moments, 0), MOMENTS);
   const found = {};
@@ -1600,17 +1683,23 @@ for (const kind of PEOPLE) for (const tier of FILES) await check(`movement: ${ki
   for (const [name, { far, pose }] of parts.flatMap((p) => Object.entries(p.loose))) if (far > (loose[name]?.far ?? -1)) loose[name] = { far, pose };
   const list = Object.values(found).sort((a, b) => b.frames - a.frames).map(({ a, b, n, frames, pose, where, poses }) => `${a} and ${b} cut in ${frames} frames, at most ${n} times: ${pose}, at ${where} of ${a}. ${Object.entries(poses).map(([p, k]) => `${p}: ${k}`).join(', ')}`);
   const open = Object.entries(loose).filter(([, { far }]) => far > 0).map(([name, { far, pose }]) => `${name}: ${(far * 1000).toFixed(3)} mm, ${pose}`);
+  const views = parts.reduce((n, p) => n + p.out.views, 0), out = parts.map((p) => p.out).reduce((a, b) => (b.n > a.n ? b : a));
+  if (kind !== SHLISHI) assert.ok(views > 1500, `only ${views} looks at the robe`);
+  if (out.n) list.push(`the lining is seen outside the robe at ${out.n} points: ${out.pose}, first at ${out.at.map((x) => x.toFixed(2))}`);
   assert.ok(!list.length && !open.length, [...list, ...open].join('\n'));
-  return `${parts[0].pairs.length} pairs, ${Object.keys(loose).map((name) => `${name} 0.000 mm`).join(', ')}`;
+  return `${parts[0].pairs.length} pairs, ${views ? `the lining outside the robe at 0 points from ${views} sides, ` : ''}${Object.keys(loose).map((name) => `${name} 0.000 mm`).join(', ')}`;
 });
 
 const streets = {};
 for (const kind of PEOPLE) for (const tier of TIERS) if (wanted(`street: ${kind} ${tier}: `)) { streets[`${kind} ${tier}`] = Promise.all([0, 1].map((n) => queued({ task: 'street', kind, tier, share: n, shares: 2 }))); streets[`${kind} ${tier}`].catch(() => {}); }
-for (const kind of PEOPLE) for (const tier of TIERS) await check(`street: ${kind} ${tier}: in closed shoes, on level and steep streets, at 60 frames in a second, the shoes stand on the ground and cut no garment, and no garment cuts another`, async () => {
+for (const kind of PEOPLE) for (const tier of TIERS) await check(`street: ${kind} ${tier}: in closed shoes, on level and steep streets, at 60 frames in a second, the shoes stand on the ground and cut no garment, and no garment cuts another${kind === SHLISHI ? '' : ' or its own lining'}`, async () => {
   const parts = await (streets[`${kind} ${tier}`] ?? Promise.reject(new Error('not measured'))), found = parts.flatMap((p) => p.found), low = Math.min(...parts.map((p) => p.stand.low)), high = Math.max(...parts.map((p) => p.stand.high));
   assert.ok(parts.reduce((n, p) => n + p.moments, 0) === STREET.reduce((n, [, , , long]) => n + Math.round(long * FPS), 0) - 20);
   assert.equal(found.length, 0, found.map(({ a, b, n, frames, pose, where, poses }) => `${a} and ${b} cut in ${frames} frames, at most ${n} times: ${pose}, at ${where} of ${a}. ${Object.entries(poses).map(([p, k]) => `${p}: ${k}`).join(', ')}`).join('\n'));
   assert.ok(low > -0.004 && high < 0.006, `the lower shoe is between ${mm(low)} mm (${parts.map((p) => p.stand.sunk)}) and ${mm(high)} mm (${parts.map((p) => p.stand.hovers)}) above the ground`);
+  const views = parts.reduce((n, p) => n + p.out.views, 0);
+  if (kind !== SHLISHI) assert.ok(views > 300, `only ${views} looks at the robe`);
+  for (const { n, pose, at } of parts.map((p) => p.out)) assert.equal(n, 0, `the lining is seen outside the robe at ${n} points: ${pose}, first at ${at?.map((x) => x.toFixed(2))}`);
   const bare = parts.flatMap((p) => Object.entries(p.bare));
   assert.equal(bare.length, 0, bare.map(([where, at]) => `skin is seen from the pavement: ${where}, ${at}`).join('\n'));
   if (kind === WOMAN) assert.ok(parts.reduce((n, p) => n + p.looks, 0) > 100);
@@ -1624,18 +1713,27 @@ for (const kind of PEOPLE) for (const tier of TIERS) await check(`street: ${kind
 console.log('6. Road and view from below');
 const PILGRIMS = PEOPLE.filter((kind) => kind !== SHLISHI), roads = {};
 /** On the road no edge of a robe may be longer than this against its length at rest, as in the suites of cycles 16 and 17. */
-const LONGEST = 1.35;
-if (PILGRIMS.length) for (const tier of TIERS) if (wanted(`road: ${tier}: `)) { roads[tier] = Promise.all([0, 1].map((share) => queued({ task: 'road', tier, share, shares: 2 }))); roads[tier].catch(() => {}); }
-for (const tier of PILGRIMS.length ? TIERS : []) await check(`road: ${tier}: on the treads of the real road, beside the Temple in the three sizes of the amah, on the fine and on the coarse ground: no edge of a robe is drawn out by more than ${LONGEST}, no leg comes through a cloth or its lining, and an eye 25 mm above the pavement sees no skin of the woman under her hem`, async () => {
+const LONGEST = 1.35, HOVER = 2;
+if (PILGRIMS.length) for (const tier of TIERS) if (wanted(`road: ${tier}: `)) { roads[tier] = Promise.all(ROADS.map((_, share) => queued({ task: 'road', tier, share, shares: ROADS.length }))); roads[tier].catch(() => {}); }
+for (const tier of PILGRIMS.length ? TIERS : []) await check(`road: ${tier}: on the treads of the real road, beside the Temple in the three sizes of the amah, on the fine and on the coarse ground: no edge of a robe is drawn out by more than ${LONGEST}, no leg comes through a cloth or its lining, no garment comes through another one, each lining stays inside its robe, each planted shoe stands within ${HOVER} mm of the pavement that is drawn and none goes deeper, and an eye 25 mm above the pavement sees no skin of the woman under her hem`, async () => {
   const all = (await (roads[tier] ?? Promise.reject(new Error('not measured')))).flat().sort((a, b) => a.n - b.n), wrong = [], notes = [];
   assert.equal(all.length, ROADS.length);
+  // The street plazas are a part of the pavement. A filter that took the word `street` for a tree once left them out.
+  assert.ok(ROADS.every((_, n) => all[n].ground.length > 8), 'too little of the city lies under them');
+  assert.ok(all.some(({ ground }) => ground.includes('lower-plaza-and-side-street')), 'the plaza beside the road is not under them');
   for (const kind of PILGRIMS) {
     const own = all.map((one) => one[kind]), worst = own.reduce((a, b) => (b.stretch > a.stretch ? b : a));
     for (const [i, { looks }] of own.entries()) assert.ok(looks > 20, `${kind}: only ${looks} looks beside an amah of ${ROADS[i].meters} m, ${ROADS[i].coarse ? 'coarse' : 'fine'} ground`);
     if (worst.stretch > LONGEST) wrong.push(`${kind}: an edge is ${worst.stretch.toFixed(3)} times as long as at rest: ${worst.longest}`);
-    const cuts = own.reduce((n, o) => n + o.cuts, 0);
-    if (cuts) wrong.push(`${kind}: a leg comes through a cloth in ${cuts} looks, first ${own.find((o) => o.cut).cut}`);
-    notes.push(`${kind}: ${own.reduce((n, o) => n + o.looks, 0)} looks, at most ${worst.stretch.toFixed(3)} times, a leg through a cloth in ${cuts}`);
+    const sum = (key) => own.reduce((n, o) => n + o[key], 0), cuts = sum('cuts'), low = own.reduce((a, b) => (b.low < a.low ? b : a)), high = own.reduce((a, b) => (b.high > a.high ? b : a));
+    if (cuts) wrong.push(`${kind}: something cuts something in ${cuts} looks: ${[...new Map(own.flatMap((o) => Object.entries(o.pairs ?? {}))).entries()].map((one) => one.join(' ')).join('\n')}`);
+    if (sum('through')) wrong.push(`${kind}: the lining is seen outside the robe at ${sum('through')} points, first ${own.find((o) => o.out).out}`);
+    assert.ok(sum('planted') > 0.4 * sum('looks') && sum('views') === 4 * sum('looks'), `${sum('planted')} planted shoes and ${sum('views')} sides in ${sum('looks')} looks`);
+    if (low.low < -HOVER / 1000) wrong.push(`${kind}: a shoe is ${mm(-low.low)} mm deep in the pavement: ${low.sunk}`);
+    if (high.high > HOVER / 1000) wrong.push(`${kind}: a planted shoe is ${mm(high.high)} mm above the pavement: ${high.hovers}`);
+    const free = Math.max(...own.map((o) => o.free));
+    if (free > 0.02) wrong.push(`${kind}: between two steps both shoes are ${mm(free)} mm above the pavement`);
+    notes.push(`${kind}: ${own.reduce((n, o) => n + o.looks, 0)} looks, at most ${worst.stretch.toFixed(3)} times, 0 cuts, the lining outside at 0 points from ${sum('views')} sides, ${sum('planted')} planted shoes ${(low.low * 1000).toFixed(2)} to ${(high.high * 1000).toFixed(2)} mm above the pavement`);
     if (kind !== WOMAN) continue;
     for (const { targets, eyes, rays } of own) assert.ok(targets > 20 && eyes > 200 && rays > 20000, `${targets} faces of bare skin, ${eyes} eyes, ${rays} rays`);
     const bare = own.reduce((n, o) => n + o.bare, 0), first = own.find((o) => o.seen);
@@ -1656,6 +1754,13 @@ for (const kind of PEOPLE) for (const tier of TIERS) await check(`below: ${kind}
   const wrong = Object.entries(most).filter(([name, { area }]) => area > (SHUT.test(name) ? 0 : HAIRLINE)).map(([name, { area, pose, turn }]) => `${area.toFixed(2)} cm² of ${name} are open from ${turn}°: ${pose}`);
   assert.ok(!wrong.length, wrong.join('\n'));
   return `${views} views, ${kind === SHLISHI ? 'trousers and sleeves' : 'tunic and sleeves'} 0 cm²${Object.entries(most).map(([name, { area }]) => `, ${name} ${area.toFixed(2)} cm²`).join('')}`;
+});
+for (const kind of HERS) for (const tier of TIERS) await check(`below: ${kind} ${tier}: her cuffs are shut to the last 0.375 mm: at frame ${CUFF_FRAME}, from below and from 24 sides, 0.0000 cm² of a sleeve are open`, async () => {
+  const parts = await Promise.all([0, 1, 2].map((share) => queued({ task: 'cuffs', tier, share, shares: 3 }))), views = parts.flatMap((p) => p.views);
+  assert.deepEqual(views.map(({ turn }) => turn).sort((a, b) => a - b), SIDES.map((_, i) => i * 15));
+  const open = views.filter(({ sleeveL, sleeveR }) => sleeveL + sleeveR > 0).map(({ turn, sleeveL, sleeveR }) => `from ${turn}°: ${sleeveL.toFixed(4)} cm² of the left sleeve, ${sleeveR.toFixed(4)} of the right one`);
+  assert.ok(!open.length, open.join('\n'));
+  return `${views.length} views, 0.0000 cm²`;
 });
 
 // ---------------------------------------------------------------------------
@@ -1726,6 +1831,21 @@ for (const kind of PEOPLE) await check(`measures: ${kind}: a hand pushed into it
   const far = lower(free + 1e-4);
   assert.ok(far > 1e-5 && far < 2e-4, `${a} 0.1 mm off ${b} is measured at ${(far * 1000).toFixed(3)} mm`);
   return `${notes.join(', ')}; ${a} 0.1 mm off ${b}: ${(far * 1000).toFixed(3)} mm`;
+});
+
+for (const kind of PEOPLE.filter((one) => one !== SHLISHI)) await check(`measures: ${kind}: one corner of the lining 12 mm further out is seen as a cut, and one ring of it as cloth outside the robe`, async () => {
+  const person = await spare(kind), { look, lining } = layersOf(person), { part } = lining, { at, index, n } = part, notes = [];
+  const push = (corners, by) => { for (const i of corners) { const far = Math.hypot(at[i * 3], at[i * 3 + 2]); at[i * 3] *= 1 + by / far; at[i * 3 + 2] *= 1 + by / far; } part.moment = ++person.moment; };
+  const ring = [...new Set(Array.from(lining.faces, (t) => [0, 1, 2].map((k) => index[t + k])).flat())].filter((i) => at[i * 3 + 1] > 0.45 * person.large && at[i * 3 + 1] < 0.52 * person.large);
+  assert.ok(ring.length > 20 && n > ring.length); assert.equal(look().n, 0); assert.equal(throughRobe(person, { sides: SIDES.slice(0, 6) }).n, 0);
+  push(ring.slice(0, 1), 0.012); const one = look().n; assert.ok(one > 0, 'one corner outside is not seen'); notes.push(`one corner: ${one} cuts`); push(ring.slice(0, 1), -0.012);
+  push(ring, 0.03); const { n: points } = throughRobe(person, { sides: SIDES.slice(0, 6) }); assert.ok(points > 1000, `a ring outside is seen at ${points} points`); notes.push(`a ring: ${points} points`);
+  return notes.join(', ');
+});
+
+await check('measures: the pavement is all that one can walk on: a street is no tree, and what grows and who walks there is no pavement', () => {
+  for (const name of ['lower-plaza-and-side-street', 'street', 'ir-david-herodian-pave', 'pilgrim-linen-tents', 'pilgrimage-two-hole-covers', 'ground', 'approach-terrace']) assert.ok(!NO_GROUND.test(name), `${name} is left out`);
+  for (const name of ['olives-near', 'cypress-far', 'date-palms-oasis', 'maquis-scrub', 'terrace-grass', 'street-trees', 'tree', 'aliyah-laregel-man', 'jerusalem-pilgrims', 'jerusalem-circling-doves', 'shoe']) assert.ok(NO_GROUND.test(name), `${name} is taken for pavement`);
 });
 
 for (const kind of HERS) await check('measures: of the woman without her headwrap one sees the neck, without the lining of her gown an eye on the pavement sees skin, and a gown drawn in at the waist is not taken for a loose one', async () => {

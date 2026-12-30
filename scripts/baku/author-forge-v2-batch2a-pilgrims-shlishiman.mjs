@@ -1118,7 +1118,8 @@ const gather = (turn, y, belt, seed) => { const d = abs(y - belt); return 0.0052
 const crease = (x, y, z, k = 1) => 0.0034 * k * (abs(noise(x * 13 + 4, y * 7, z * 13) - 0.5) * 2 - 0.5) + 0.0016 * k * (noise(x * 34, y * 15 + z * 9, z * 34) - 0.5);
 
 /** Bones for cloth round the trunk and the legs. Low down it follows the feet, which stay level on the ground, so no hem dips under it. */
-function drape(o, w, { legs = 0.78, sleeves = 0.55 } = {}) {
+/** From the height `feet` down the cloth follows the feet more and more. */
+function drape(o, w, { legs = 0.78, sleeves = 0.55, feet = 0.34 } = {}) {
   const x = o[0], y = o[1];
   const top = ramp(abs(x), 0.125, 0.215) * ramp(y, 1.2, 1.37) * sleeves;
   const s = x > 0 ? 'L' : 'R';
@@ -1129,7 +1130,7 @@ function drape(o, w, { legs = 0.78, sleeves = 0.55 } = {}) {
   const rest = 1 - g - top;
   w[`upperArm${s}`] = top * 0.62; w[`shoulder${s}`] = top * 0.38;
   w.chest = rest * chest; w.spine = rest * (1 - chest) * belly; w.pelvis = rest * (1 - chest) * (1 - belly);
-  const shin = ramp(-y, -0.62, -0.4), foot = ramp(-y, -0.34, -0.12);
+  const shin = ramp(-y, -0.62, -0.4), foot = ramp(-y, -feet, -0.12);
   for (const [n, k] of [['L', left], ['R', 1 - left]]) { w[`thigh${n}`] = g * k * (1 - shin); w[`shin${n}`] = g * k * shin * (1 - foot); w[`foot${n}`] = g * k * shin * foot; }
 }
 
@@ -1210,17 +1211,23 @@ function facesOf(patch) {
   };
 }
 
+/**
+ * A place of the cloth over the legs, moved in by `by`, against the way `out` in which the cloth looks there. Where it hangs between the two legs, a stride draws it out to the front and to the back, till it
+ * lies nearly along that way. So there it moves in along that way alone: two layers of cloth that differ by the same step along the way they are drawn never meet.
+ */
+const further = (p, out, by) => { const x = out[0] * ramp(abs(p[0]), 0.11, 0.18), l = hypot(x, out[2]); return [p[0] - x / l * by, p[1], p[2] - out[2] / l * by]; };
+
 /** Columns round a robe. They stand closer together at its two sides, where it is pleated: by DENSE of a turn. */
 const DENSE = 0.13, columnsRound = (n) => steps(n).map((k) => { const u = (k - 0.5) * TAU; return 0.5 + (u + DENSE * sin(2 * u)) / TAU; });
 
 /**
- * A robe from the neck to the hem. Its hem turns inward by `turnIn` and up by `turnUp`, so nobody looks through the cloth from below. At the turns
+ * A robe from the neck to the hem. Its hem turns inward by `turnIn` and up by `turnUp`, so nobody looks through the cloth from below. With `turnUp: 0` the cloth ends at the hem, and there a lining begins. At the turns
  * `facing.at` the turned cloth goes on up to `facing.up` and comes back to `facing.in` from the outer cloth; `facing.edge` is how much of its distance is left at a turn.
  */
-function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, tone = LINEN, relief = null, trim = null, rows = 22, cols = 48, hole = null, seed = 1, sleeves = 0.55, legs = 0.78, zoom = 1, loose = 1, hem = 0.021, neckline = 0.013, favour = null, girdle = null, tuck = 0, seen = null, through = [], turnIn = 0.014, turnUp = 0.075, facing = null, pleats = null }) {
+function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, tone = LINEN, relief = null, trim = null, rows = 22, cols = 48, hole = null, seed = 1, sleeves = 0.55, legs = 0.78, feet, zoom = 1, loose = 1, hem = 0.021, neckline = 0.013, favour = null, girdle = null, tuck = 0, seen = null, through = [], turnIn = 0.014, turnUp = 0.075, facing = null, pleats = null }) {
   const lap = 0.045;
   const row = (y) => lap + (1 - lap) * (1 - form.level(y));
-  let lines = [0, ...(turnUp > 0.08 && !Array.isArray(rows) ? [lap * 0.9] : []), lap, ...(Array.isArray(rows) ? rows.map(row) : [...steps(rows - 5).map((r) => r * 0.865), 0.91, 0.95, 0.984, 1].slice(1).map((r) => lap + (1 - lap) * r))];
+  let lines = [...(turnUp ? [0] : []), ...(turnUp > 0.08 && !Array.isArray(rows) ? [lap * 0.9] : []), lap, ...(Array.isArray(rows) ? rows.map(row) : [...steps(rows - 5).map((r) => r * 0.865), 0.91, 0.95, 0.984, 1].slice(1).map((r) => lap + (1 - lap) * r))];
   // `through` moves the row of corners nearest to a height to another height, where another garment begins or ends: `[from, to]`. `[null, to]` adds a row.
   // A sash holds the robe between two heights (`girdle`). There it lies smooth, a row of corners runs along each edge of the sash, and what the sash hides is left out,
   // but for the turns (`seen`) where one looks down behind the sash through a slit of the garment between them.
@@ -1263,6 +1270,8 @@ function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, ton
   };
   const robe = {
     form, belt, shape, folds, legs, girdle, row,
+    /** Which way the cloth looks at a place of its picture, without its folds. */
+    out: (s, t) => { const turn = (s - 0.5) * TAU, v = 1 - clip((t - lap) / (1 - lap)), [a, b] = [form.off(turn, v, 0, []), form.off(turn, v, 0.01, [])], l = hypot(b[0] - a[0], b[2] - a[2]); return [(b[0] - a[0]) / l, 0, (b[2] - a[2]) / l]; },
     patch: {
       name, material, zoom, favour, cage: 0.014, cols: Array.isArray(cols) ? cols : steps(cols), rows: lines, fold: lap,
       // Between two columns the cloth of deep pleats stands out from the flat faces by more than the usual cage. `room` is what they need beyond it.
@@ -1281,7 +1290,7 @@ function robe({ name = 'robe', material = 'cloth', form, folds, belt = null, ton
         o[7] = inner;
       },
       paint: (o, s, t, c) => { cloth(c, tone, o, o[8]); if (trim) trim(o, (s - 0.5) * TAU, c); if (o[7] > 0) for (let i = 0; i < 3; i++) c[i] *= 1 - 0.55 * ramp(o[7], 0, 0.4); },
-      bones: (o, w) => drape(o, w, { sleeves, legs }),
+      bones: (o, w) => drape(o, w, { sleeves, legs, feet }),
     },
   };
   robe.faces = facesOf(robe.patch);
@@ -1311,7 +1320,7 @@ function sleeve({ cap = 0, wide = 0, full = 0, closed = false, shut = 0, tailore
     at: (s, t, fine, o) => {
       // The turned cloth goes up inside. Where the sleeve is `shut`, it goes on past the end of the wrist and closes there to a point, so nobody looks up the sleeve.
       const inner = clip(1 - t / lap), up = shut ? min(1, inner / 0.75) : inner, over = shut ? clip((inner - 0.75) / 0.25) : 0;
-      const e = clip((t - lap) / (1 - lap)) * long + up * (shut || (closed ? 0.016 : 0.05)) + over * 0.012;
+      const e = clip((t - lap) / (1 - lap)) * long + up * (shut || (closed ? 0.022 : 0.05)) + over * 0.012;
       for (let k = 0; k < 3; k++) { c[k] = axis[k](e); d[k] = axis[k](min(long, e + 0.012)) - axis[k](max(0, e - 0.012)); }
       const T = unit(d);
       const x = unit([-T[0] * T[2], -T[1] * T[2], 1 - T[2] * T[2]]);
@@ -2020,9 +2029,9 @@ function tallis({ over, on, tone = WOOL_WHITE, stripe = SLATE, hem = 0.632, behi
   const side = (turn) => (turn > PI ? TAU - turn : turn);
   /** The front edge leaves the neck free and comes together lower down. */
   const edge = (h) => EDGE + 0.62 * ramp(h, 1.32, TOP) ** 1.5;
-  // The outer edge of the front ends goes up before the arm, which can so be lifted. That of the back comes forward over the outer side of the arm.
+  // The outer edge of the front ends goes up before the arm, which can so be lifted. That of the back comes forward over the outer side of the arm. Lower down it stays behind the arm, which swings back as he climbs, and the sleeve would come through the cloth.
   const outer = curve([[hem, 0.7], [1.24, 0.7], [1.33, 0.77], [1.38, 0.86], [JOIN, 0.95], [TOP, 1.15]]);
-  const rear = curve([[hem, 2.27], [1.24, 2.27], [1.297, 2.06], [1.327, 1.86], [1.357, 1.66], [1.385, 1.5], [JOIN, 1.4], [TOP, 1.4]]);
+  const rear = curve([[hem, 2.27], [1.08, 2.35], [1.24, 2.47], [1.297, 2.32], [1.327, 2.08], [1.357, 1.79], [1.385, 1.5], [JOIN, 1.4], [TOP, 1.4]]);
   const place = (turn, h, rim, d, fine, o) => {
     const a = side(turn), z = turn > PI ? -1 : 1;
     // Long soft folds that run down from the shoulders, deeper towards the hem.
@@ -2035,7 +2044,7 @@ function tallis({ over, on, tone = WOOL_WHITE, stripe = SLATE, hem = 0.632, behi
     }
     o[8] = f - 0.005;
     // On the shoulder joint it lies a little higher, for there the sleeve swells when the arm goes up.
-    f += 0.0125 * bump(a - 1.88, 0.62) * ramp(h, 1.26, 1.32) * ramp(-h, -1.46, -1.42);
+    f += 0.022 * bump(a - 1.97, 0.72) * ramp(h, 1.2, 1.3) * ramp(-h, -1.46, -1.42);
     env.at(turn, h, GAP + f - 0.0032 * (1 - ramp(rim, 0, 0.012)), o);
     o[5] = d; o[6] = rim; o[9] = turn; o[10] = h;
   };
@@ -2054,7 +2063,7 @@ function tallis({ over, on, tone = WOOL_WHITE, stripe = SLATE, hem = 0.632, behi
   const cut = [0, 0.18, 0.28, 0.72, 0.82, 1], flip1 = front.map((u) => 1 - u).reverse();
   const columns = [...front.map((u) => [0, u]), ...over1.slice(1).map((u) => [1, u]), ...back.slice(1).map((u) => [2, u]), ...over1.slice(1).map((u) => [3, u]), ...flip1.slice(1).map((u) => [4, u])].map(([k, u]) => mix(cut[k], cut[k + 1], u));
   const yoke = {
-    name: 'yoke', material: 'mantle', zoom: 0.9, cage: 0.012, cols: columns, rows: steps(4), paint, bones,
+    name: 'yoke', material: 'mantle', zoom: 0.84, cage: 0.012, cols: columns, rows: steps(4), paint, bones,
     at: (s, t, fine, o) => {
       const h = mix(JOIN, TOP, t), [e, a, b] = [edge(h), outer(h), rear(h)], c = min(s, 1 - s);
       let turn, free = h - JOIN;
@@ -2074,7 +2083,7 @@ function tallis({ over, on, tone = WOOL_WHITE, stripe = SLATE, hem = 0.632, behi
     },
   }));
   const behindHim = {
-    name: 'backOfTallis', material: 'mantle', zoom: 0.88, cage: 0.012, cols: back, rows: rowsOf(behind), paint, bones,
+    name: 'backOfTallis', material: 'mantle', zoom: 0.82, cage: 0.012, cols: back, rows: rowsOf(behind), paint, bones,
     at: (s, t, fine, o) => { const h = mix(behind, JOIN, t), b = rear(h), w = (TAU - 2 * b) * FAR; place(mix(b, TAU - b, s), h, min(s * w, (1 - s) * w, h - behind), h - behind, fine, o); },
   };
   /** The inner side of a piece. All round it ends in the edge of the outer side, so no slit is left between the two. */
@@ -2243,38 +2252,31 @@ function neckShawl({ over, wrap, tone, seed = 9 }) {
 }
 
 /**
- * The inside of a gown: a dark lining from the turned hem up to above the knees, closed there. The cloth of the gown is drawn from outside only, so an eye
- * near the ground would look through it from within, up to the neck and the chin. This is what it sees instead. It begins in the corners of the turned hem and
- * ends in one single corner. The app hangs each corner of a robe on the points round it that are nearest to it by its own place: many corners in one place would be pulled
- * apart there, and one cannot be. The app looks 12 cm up and down from the knees for the room that the robe leaves them. The corners of the lining lie below (`mid`) and above
- * that (`to`), so it takes none of it away. It is closed so high that no knee reaches it on the highest step of the road.
- * `behind` is how much further in than `gap` the upper rings lie at the back, where a tallis hangs on the gown: a look through the tallis finds no second cloth close to it.
+ * The inside of a gown: a dark lining from the edge of the hem up to above the knees, closed there. The cloth of the gown is drawn from outside only, so an eye near the ground
+ * would look through it from within, up to the neck and the chin. This is what it sees instead. It ends in one single corner. The app hangs each corner of a robe on the
+ * points round it that are nearest to it by its own place: many corners in one place would be pulled apart there, and one cannot be. No knee reaches it on the highest step of the road.
+ * However one walks, it stays inside the gown, because it is the same mesh a little further in: each of its corners lies `gap` inside a corner of the gown, at the same height
+ * and on the same bones, and each quad is cut along the same slant. A lining with rows of its own came through the cloth wherever that bent between two of them.
+ * It has the pleats as well, for on a stair they give way, and a lining without them would be drawn out. It has all rows of the gown up to the height `to`. `behind` is how much
+ * further in than `gap` it lies at the back above the knees, where a tallis hangs on the gown: a look through the tallis finds no second cloth close to it.
  */
-function innerSide(gown, { mid, to, gap, behind = 0 }) {
-  const { P, cols } = gown.faces, nc = cols.length, rows = 1 + to.length;
-  const top = 1 / 1.25, from = P[0][1], level = (y) => gown.row(y);
-  const marks = [from, mid, ...to].map(level);
-  // How much of its distance from the middle each corner has. No place of the gown between the corners may come nearer to the lining than `gap`.
-  const M = marks.map((v, i) => cols.map((s) => { const p = gown.faces.place(s, i ? v : 0); return i ? 1 - (gap + (i > 1 ? behind * ramp(cos(s * TAU), 0.1, 0.6) : 0)) / hypot(p[0], p[2]) : 1; }));
-  const spot = (i, j) => { const p = gown.faces.place(cols[j], i ? marks[i] : 0); return [p[0] * M[i][j], p[1], p[2] * M[i][j]]; };
-  for (let turn = 0; turn < 30; turn++) for (let i = 0; i < rows; i++) for (let k = 1; k < 9; k++) for (let j = 0; j < nc; j++) {
-    const v = mix(i ? marks[i] : level(from), marks[i + 1], k / 9), p = gown.faces.place(cols[j], v), a = spot(i, j), b = spot(i + 1, j), q = clip((p[1] - a[1]) / (b[1] - a[1]));
-    const over = hypot(mix(a[0], b[0], q), mix(a[2], b[2], q)) - hypot(p[0], p[2]) + gap * ramp(q, 0, 0.12);
-    if (over > 0) { const by = over / hypot(p[0], p[2]) * 0.6; M[i + 1][j] -= by; if (i) M[i][j] -= by * (1 - q); }
-  }
-  const ring = cols.slice(1).map((s) => gown.faces.bones(s, marks[rows])), middle = {};
+function innerSide(gown, { to, gap, behind = 0 }) {
+  const { P, cols, bones } = gown.faces, nc = cols.length, { rows: lines, slant } = gown.patch, rows = lines.filter((t) => t < gown.row(to) + 1e-6).length, top = 1 / 1.25;
+  const rings = lines.slice(0, rows).map((t, r) => cols.map((s, j) => { const p = P[r * nc + j]; return r ? further(p, gown.out(s, t), gap + behind * ramp(cos(s * TAU), 0.55, 0.85) * ramp(p[1], 0.5, 0.64)) : p; }));
+  const middle = {}, ring = cols.slice(1).map((s) => bones(s, lines[rows - 1]));
   for (const w of ring) for (const n in w) middle[n] = (middle[n] ?? 0) + w[n] / ring.length;
   return {
-    name: 'innerSide', noSlits: 1, material: 'cloth', zoom: 0.3, cage: 0.02, inward: true, tip: 'last', cols, rows: [...marks.map((_, i) => (i / rows) * top), 1],
-    slant: (r, c) => sin(TAU * cols[c + 1]) ** 2 > sin(TAU * cols[c]) ** 2,
+    name: 'innerSide', noSlits: 1, material: 'cloth', zoom: 0.3, cage: 0.02, inward: true, tip: 'last', cols, rows: [...rings.map((_, r) => (r / (rows - 1)) * top), 1],
+    slant: (r, c) => r < rows - 1 && Boolean(slant?.(r, c)),
     at: (s, t, fine, o) => {
-      const k = min(1, t / top) * rows, i = min(rows - 1, floor(k)), on = clip((t - top) / (1 - top));
+      const k = min(1, t / top) * (rows - 1), i = min(rows - 2, floor(k)), on = clip((t - top) / (1 - top));
       let j = 0; while (j < nc - 2 && cols[j + 1] <= s + 1e-9) j++;
-      const f = clip((s - cols[j]) / (cols[j + 1] - cols[j])), p = lerp3(lerp3(spot(i, j), spot(i, j + 1), f), lerp3(spot(i + 1, j), spot(i + 1, j + 1), f), k - i);
-      o[0] = p[0] * (1 - on); o[1] = mix(p[1], to.at(-1) + 0.03, on); o[2] = p[2] * (1 - on); o[9] = s; o[10] = k; o[11] = on;
+      const f = clip((s - cols[j]) / (cols[j + 1] - cols[j])), p = lerp3(lerp3(rings[i][j], rings[i][j + 1], f), lerp3(rings[i + 1][j], rings[i + 1][j + 1], f), k - i);
+      o[0] = p[0] * (1 - on); o[1] = mix(p[1], to + 0.03, on); o[2] = p[2] * (1 - on); o[9] = s; o[10] = k; o[11] = on;
     },
-    paint: (o, s, t, c) => { for (let i = 0; i < 3; i++) c[i] = DARK[i]; c[3] = 0.95; c[4] = 0; },
-    bones: (o, w) => { const i = min(rows - 1, floor(o[10])), at = (n) => gown.faces.bones(o[9], n ? marks[n] : 0); Object.assign(w, blend(blend(at(i), at(i + 1), o[10] - i), middle, o[11])); },
+    // Near the hem it is the cloth of the gown itself, turned in.
+    paint: (o, s, t, c) => { const k = ramp(o[10], 0.35, 1.2); for (let i = 0; i < 3; i++) c[i] = mix(UNDYED[i] * 0.5, DARK[i], k); c[3] = mix(0.89, 0.95, k); c[4] = 0; },
+    bones: (o, w) => { const i = min(rows - 2, floor(o[10])); Object.assign(w, blend(blend(bones(o[9], lines[i]), bones(o[9], lines[i + 1]), o[10] - i), middle, o[11])); },
   };
 }
 
@@ -2307,9 +2309,9 @@ function figure(kind) {
     // The tunic has a slit at the neck, which is closed, with a sewn edge.
     const slit = (turn, y) => (cos(turn) > 0 ? ramp(y, 1.385, 1.39) * ramp(-y, -1.48, -1.47) : 0), beside = (o) => abs(o[0] + 0.001 * sin(o[1] * 70));
     // Below the belt it is a full skirt, as one needs who goes up steps a cubit deep: at the knees it has nearly the width of its hem.
-    const FULL = [...BELTED.slice(0, 12), [0.75, 0.75, 0.75, 0.18, 0.2, 0.192, 0, 0.88], [0.617, 0.617, 0.617, 0.199, 0.241, 0.228, 0.002, 0.82], [0.49, 0.49, 0.49, 0.25, 0.277, 0.258, 0.004, 0.8], [0.2, 0.2, 0.2, 0.287, 0.294, 0.279, 0.005, 0.8]];
+    const FULL = [...BELTED.slice(0, 12), [0.75, 0.75, 0.75, 0.18, 0.2, 0.192, 0, 0.88], [0.617, 0.617, 0.617, 0.199, 0.241, 0.228, 0.002, 0.82], [0.49, 0.49, 0.49, 0.253, 0.299, 0.258, 0.004, 0.8], [0.2, 0.2, 0.2, 0.287, 0.294, 0.279, 0.005, 0.8]];
     const gown = robe({
-      form: loft(FULL, 0.066), folds, pleats, belt: 1.1, girdle: [1.068, 1.132], tuck: 0.004, tone: UNDYED, cols: columnsRound(46), seed: 6, turnUp: 0.144,
+      form: loft(FULL, 0.066), folds, pleats, belt: 1.1, girdle: [1.068, 1.132], tuck: 0.004, tone: UNDYED, cols: columnsRound(46), seed: 6, turnUp: 0,
       rows: [0.21, 0.355, 0.49, 0.617, 0.72, 0.81, 0.9, 0.97, 1.03, 1.06, 1.14, 1.19, 1.25, 1.31, 1.37, 1.41, 1.445, 1.468],
       relief: (turn, y, o) => slit(turn, y) * (0.0009 * ramp(-beside(o), -0.0105, -0.009) - 0.0026 * bump(beside(o), 0.0022) - 0.0006 * bump(beside(o) - 0.0092, 0.0011)),
       trim: (o, turn, c) => { const k = slit(turn, o[1]); if (k) shadeBy(c, 1 - k * (0.55 * bump(beside(o), 0.0018) + 0.2 * bump(beside(o) - 0.0092, 0.0011))); },
@@ -2325,7 +2327,7 @@ function figure(kind) {
     gown.patch.noSlits = 0.6;
     const shawl = tallis({ over: [gown.patch, belt, arm], on: gown.patch, long: 0.312 });
     return {
-      kind, tall: 1.74, tones: { cloth: hex(0xd8c8a6), mantle: hex(0xf0e8d8) }, parts: [face, ear(face), ...tufts(sidelocks(20, -0.05), face), ...hand(face), ...foot(face), gown.patch, innerSide(gown, { mid: 0.355, to: [0.64, 0.79], gap: 0.008, behind: 0.02 }), arm, belt, endL, endR, behind(endL), behind(endR),
+      kind, tall: 1.74, tones: { cloth: hex(0xd8c8a6), mantle: hex(0xf0e8d8) }, parts: [face, ear(face), ...tufts(sidelocks(20, -0.05), face), ...hand(face), ...foot(face), gown.patch, innerSide(gown, { to: 0.81, gap: 0.006, behind: 0.02 }), arm, belt, endL, endR, behind(endL), behind(endR),
         pebble({
           name: 'knot', centre, radii: [0.021, 0.03, 0.013], turn: knotTurn, tilt: 0.28, cols: 9, rows: 6, zoom: 1.4,
           relief: (l) => { const a = l[1] * 1.5 + 0.5 * l[0]; return 0.13 * (ridge(l[0] * 2.6 + 0.5 * l[1], l[1] * 0.7, 4) - 0.6) + 0.1 * bump(a - 1.05, 0.5) - 0.12 * bump(a - 0.62, 0.13) - 0.12 * bump(a + 0.7, 0.13); },
@@ -2344,14 +2346,14 @@ function figure(kind) {
     const face = { ...head({ covered: true, hair: [0x35261b], skin: 0xc79a74, iris: 0x4a3220, lipTone: 0xac6656, neck: 0.86, brow: 0.72, nose: 0.86, lips: 1.02, cheek: 1.02, full: 1.1, browHair: 0.4, lash: 1.35, low: -0.17, age: -0.3, soft: 1, seed: 7 }), cols: HEAD_COLS, rows: COVERED_ROWS };
     // From the chest down each ring is wider than the one above it: the gown falls free, and nothing draws it in.
     const FREE = [...NECK.slice(1, 3), [1.432, 1.408, 1.433, 0.164, 0.098, 0.11, -0.016], [1.398, 1.368, 1.388, 0.183, 0.11, 0.119, -0.013], [1.335, 1.318, 1.328, 0.180, 0.123, 0.126, -0.01], [1.25, 1.246, 1.25, 0.1825, 0.129, 0.13, -0.006], [1.1, 1.1, 1.1, 0.1842, 0.13, 0.139, -0.003], [0.9, 0.9, 0.9, 0.1896, 0.133, 0.153, 0], [0.6, 0.6, 0.6, 0.256, 0.225, 0.222, 0.003, 0.84], [0.45, 0.45, 0.45, 0.288, 0.262, 0.256, 0.004, 0.8], [0.3, 0.3, 0.3, 0.308, 0.282, 0.276, 0.005, 0.8]];
-    const gown = robe({ form: loft(FREE, 0.016), folds: { n: 13, top: 1.3, deep: 0.03, seed: 7.7, long: 1.1 }, pleats: { from: 0.45, to: 0.7, top: 0.8, whole: 0.56, deep: 0.0225 }, turnUp: 0.144, tone: UNDYED, rows: [0.16, 0.345, 0.49, 0.63, 0.73, 0.8, 0.9, 1, 1.09, 1.17, 1.24, 1.3, 1.35, 1.39, 1.42, 1.44, 1.451], cols: columnsRound(48), seed: 7, legs: 0.6, zoom: 0.88 });
+    const gown = robe({ form: loft(FREE, 0.016), folds: { n: 13, top: 1.3, deep: 0.03, seed: 7.7, long: 1.1 }, pleats: { from: 0.45, to: 0.7, top: 0.8, whole: 0.56, deep: 0.0225 }, turnUp: 0, tone: UNDYED, rows: [0.16, 0.345, 0.49, 0.63, 0.73, 0.8, 0.9, 1, 1.09, 1.17, 1.24, 1.3, 1.35, 1.39, 1.42, 1.44, 1.451], cols: columnsRound(48), seed: 7, legs: 0.6, feet: 0.5, zoom: 0.88 });
     const arm = sleeve({ tone: UNDYED, closed: true, wide: -0.002, full: 0, cuff: 0.012, cap: 0.001, seed: 12, hem: 0.018, beside: [[0.86, 0.242], [0.95, 0.236], [1.05, 0.224], [1.12, 0.216], [1.185, 0.21], [1.212, 0.205], [1.252, 0.14]] });
     // Nor does the shade in a pleat or at the root of a sleeve end in dots and slits.
     gown.patch.noSlits = arm.noSlits = 1;
     const FLAX2 = hex(0xe6dccb), wrap = headwrap(face, { tone: FLAX2, band: hex(0x9c8a72), cols: 40 });
     return {
       kind, tall: 1.63, tones: { cloth: hex(0xa3654f), scarf: hex(0xeae2d4), mantle: hex(0xeae2d4) }, parts: [face, ...hand(face, { size: 0.92, grip: 0.8, wrist: [-0.022, 0.014], cover: { at: 0.0047, tone: UNDYED } }), ...foot(face, { stocking: 0x2c2723, shinTop: 0.32 }),
-        gown.patch, innerSide(gown, { mid: 0.345, to: [0.65, 0.77], gap: 0.008 }), arm, wrap, neckShawl({ over: gown, wrap, tone: FLAX2 })],
+        gown.patch, innerSide(gown, { to: 0.8, gap: 0.006 }), arm, wrap, neckShawl({ over: gown, wrap, tone: FLAX2 })],
     };
   }
   // shlishi_man
