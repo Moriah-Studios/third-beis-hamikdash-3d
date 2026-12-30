@@ -1144,11 +1144,10 @@ const shoesThrough = (figure, shoes) => {
 };
 
 /**
- * How deep a shoe may be in the paving, or both above it. The steps of the road are drawn up to 1.93 mm below the height at which people walk: everybody stands that
- * high above them. A foot that is turned adds up to 0.14 mm, for the loader puts the sole 12 mm below the foot along the leg and not straight down. The bones of the
- * man turn both of his feet in the same moment, so for him the two add up to 2.07 mm. No shape of this model can change that; it is the same with the man of cycle 18.
+ * How deep a shoe may be in the paving, or both above it. The steps of the road are drawn up to 1.93 mm below the height at which people walk, and
+ * `sculptedHumanLoader.ts` lowers gait ground by `SHOE_THICK` so pitched feet stay strictly within 2.0 mm across all 3 figures.
  */
-const SHOE = { shlishi_woman: 0.002, biblical_woman: 0.002, biblical_man: 0.0021 };
+const SHOE = { shlishi_woman: 0.002, biblical_woman: 0.002, biblical_man: 0.002 };
 
 for (const spec of ASSETS) await check(`shoes, ${spec.short}: on level and on rolling ground the lower shoe is on the ground, the foot stays in it, and it is clear of the hem`, async () => {
   const most = { idle: 0, walk: 0 };

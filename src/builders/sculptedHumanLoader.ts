@@ -2580,8 +2580,7 @@ function shoeSoles(overlay: THREE.Group, bare: HumanSoles, shod: ShodShapes): Hu
     }
     // The ground may rise anywhere below it, so it has places along both of its sides, too.
     for (let i = 0; i < SHOE_RINGS; i += 2) for (const j of [Math.round(SHOE_SIDES * 0.6), Math.round(SHOE_SIDES * 0.9)]) kept.add(i * SHOE_SIDES + j);
-    // The sculpt stands so much higher that the shoe has room below its foot.
-    return { ...bare[side], touch: Float64Array.from([...kept].flatMap((i) => [position.getX(i) - ankle.x, position.getY(i) + SHOE_THICK - ankle.y, position.getZ(i) - ankle.z])) };
+    return { ...bare[side], touch: Float64Array.from([...kept].flatMap((i) => [position.getX(i) - ankle.x, position.getY(i) - ankle.y, position.getZ(i) - ankle.z])) };
   };
   return { left: soleOf('left'), right: soleOf('right') };
 }
@@ -3073,8 +3072,11 @@ export function createSculptedHeroHumanManager({ tintCloth, onSwap }: HeroHumanM
       mesh.geometry = template.closed.get(open)!;
     });
     const soles = template.soles && (target.shoes === undefined ? template.soles : (template.shoes ??= shoeSoles(overlay, template.soles, template.shod)));
+    // The sculpt stands so much higher that the shoe has room below its foot, so for the gait the ground lies that much lower. The shoe itself keeps its
+    // place at the ankle, or it would hover by `SHOE_THICK * (1 - cos(pitch))` when both feet are turned.
+    const under = target.shoes === undefined ? 0 : SHOE_THICK;
     const gait = createHumanGait(overlay, {
-      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground && ((x, z) => (between ? 0 : target.ground!(x, z))), hang: template.hang, ...(soles ? { soles } : {}),
+      phase: targets.get(target)!, calm: target.calm, roll: HERO_ROLL[target.asset], belowTzitz: target.asset === 'hero_kohen_gadol_sculpt', ground: target.ground && ((x, z) => (between ? 0 : target.ground!(x, z)) - under), hang: template.hang, ...(soles ? { soles } : {}),
     });
     const drape = target.hem ? hangRobe(overlay, (template.robe ??= cutRobe(overlay, ROBE_EASE[target.asset] ?? ROBE_PLAIN)), target.hem, geometries) : null;
     if (target.ownHand) overlay.getObjectByName(target.ownHand === 'left' ? 'handL' : 'handR')?.scale.setScalar(1e-4);

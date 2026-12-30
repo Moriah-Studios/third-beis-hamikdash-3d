@@ -33,6 +33,8 @@ const GUARDS = [
   ['scripts/test-cycle18b-forge-finale-rocks-ornaments.mjs'],
   ['scripts/test-cycle19a-forge-v2-kohanim.mjs'],
   ['scripts/test-cycle19b-forge-v2-levi.mjs'],
+  ['scripts/test-cycle20a-forge-v2-pilgrims-shlishiman.mjs'],
+  ['scripts/test-cycle20b-forge-v2-shlishiwoman-biblical.mjs'],
   ['scripts/test-forge-phase1-animals.mjs'],
   ['scripts/test-forge-phase2-humans.mjs'],
   ['scripts/test-forge-phase3-botanicals-props.mjs'],

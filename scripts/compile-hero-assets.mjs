@@ -122,6 +122,7 @@ const ASSET_TIER_SIMPLIFY = {
   // `hold` leaves the corners as they are for whose place at rest it is true. Where two garments swing together, both need the same columns: the
   // hem of the Me'il with its bells and pomegranates, the hem of the Efod and the Me'il under it, and the top of the panel on the back. The hem
   // of the Me'il turns inward, so for the library it is no edge, and it has to be held by its height.
+  // `lining` is the share that stays of the cloth over the lining of a robe. The lining gets the same triangles, and the rest of the part keeps `ratio`.
   hero_kohen_lavan_sculpt: {
     // Held in the robe: what is under the two ends of the Avnet, because both swing with the legs. Held in the sleeves: the cuffs.
     lite: { parts: { cloth: { ratio: 0.64, hold: ([x, y, z]) => (z > 0.05 && x > -0.03 && x < 0.15 && y > 0.36 && y < 1.07) || (Math.abs(x) > 0.2 && y > 0.78 && y < 0.93) }, hair: { ratio: 0.6 }, skin: { ratio: 0.545 } } },
@@ -147,13 +148,16 @@ const ASSET_TIER_SIMPLIFY = {
     lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, mantle: { ratio: 0.74 }, hair: { ratio: 0.55 }, skin: { ratio: 0.46 }, trim: { ratio: 0.9 } } },
   },
   hero_pilgrim_man_sculpt: {
-    lite: { parts: { cloth: { ratio: 0.64, keep: 'hand' }, mantle: { ratio: 0.74 }, hair: { ratio: 0.55 }, skin: { ratio: 0.46 }, trim: { ratio: 0.9 } } },
+    // The lining gets the triangles of the cloth over it. Held in the tunic: what is under the front of the tallis and the two ends of the sash, what is behind the two cords at the back, the middle of the front down to the hem, where the knees draw the cloth out most, and the cuffs. In the tallis: its hem, and at the back what hangs behind the hips. In the trim: the cords where they hang in the tallis, and the two ends of the sash where one lies over the other.
+    lite: { parts: { cloth: { ratio: 0.415, lining: 0.72, hold: ([x, y, z]) => (z > 0.05 && Math.abs(x) < 0.15 && y > 0.56 && y < 1.07) || (z < -0.07 && Math.abs(x) > 0.08 && y > 0.45 && y < 0.7) || (z > 0.2 && Math.abs(x) < 0.1 && y < 0.36) || (Math.abs(x) > 0.2 && y > 0.78 && y < 0.93) }, mantle: { ratio: 0.6, hold: ([, y, z]) => y < 0.67 || (z < -0.05 && y > 0.7 && y < 0.83) }, hair: { ratio: 0.55 }, skin: { ratio: 0.43 }, trim: { ratio: 0.74, hold: ([, y, z]) => (y > 0.625 && y < 0.67) || (y > 0.7 && y < 0.82 && z > 0.15) } } },
   },
   hero_pilgrim_woman_sculpt: {
-    lite: { parts: { cloth: { ratio: 0.58, keep: 'hand' }, mantle: { ratio: 0.7 }, scarf: { ratio: 0.62 }, skin: { ratio: 0.58 }, stocking: { ratio: 0.6 } } },
+    // The lining gets the triangles of the cloth over it. The foot of the shawl lies 4 mm above the shoulders of the gown, so both are held there. So are the pleats at her sides, which bend most when she strides out.
+    lite: { parts: { cloth: { ratio: 0.42, lining: 0.86, keep: 'hand', hold: ([x, y]) => (y > 1.3 && Math.abs(x) < 0.15) || (y > 0.3 && y < 0.82 && Math.abs(x) > 0.18) }, mantle: { ratio: 0.7, hold: ([, y]) => y < 1.35 }, scarf: { ratio: 0.5 }, skin: { ratio: 0.57 }, stocking: { ratio: 0.6 } } },
   },
   hero_shlishi_man_sculpt: {
-    lite: { parts: { cloth: { ratio: 0.55, keep: 'hand' }, trousers: { ratio: 0.6 }, shirt: { ratio: 0.55, keep: 'hand' }, hair: { ratio: 0.5 }, skin: { ratio: 0.42 } } },
+    // Held: the turned hems of the jacket and the trousers, which have two layers, and the wrists inside the cuffs.
+    lite: { parts: { cloth: { ratio: 0.478, hold: ([x, y]) => y < 0.81 || (Math.abs(x) > 0.2 && y < 0.94) }, trousers: { ratio: 0.6, hold: ([, y]) => y < 0.15 }, shirt: { ratio: 0.55, hold: ([x]) => Math.abs(x) > 0.2 }, hair: { ratio: 0.5 }, skin: { ratio: 0.42, hold: ([x, y]) => Math.abs(x) > 0.15 && y > 0.79 && y < 0.9 } } },
   },
   hero_shlishi_woman_sculpt: {
     // The underside of the tichel closes it against the head, and each end that hangs down has two sides 3 mm apart: both stay as they are.
@@ -370,6 +374,48 @@ async function createCompiler({ ratio, error }) {
   };
 
   /**
+   * Finds the lining of a robe: the connected piece of which each corner but one, the tip in which it ends, lies within REACH metres inside a corner of another piece, at the
+   * same height and on the same bones. Gives the triangles of the cloth `over` it, those of its `tip`, and the `rest`, and with `under` the triangles that the lining
+   * has under some of the cloth. A lining that is simplified for itself comes through the cloth as soon as that bends. With the same triangles it stays inside.
+   */
+  const REACH = 0.045;
+  const liningOf = (index, places, values, stride, bones) => {
+    const count = places.length / 3, piece = Int32Array.from({ length: count }, (_, i) => i);
+    const root = (i) => { while (piece[i] !== i) i = piece[i] = piece[piece[i]]; return i; };
+    for (let t = 0; t < index.length; t += 3) for (const k of [1, 2]) piece[root(index[t + k])] = root(index[t]);
+    const used = [...new Set(index)], levels = new Map(), level = (i) => Math.round(places[i * 3 + 1] * 1e4);
+    for (const i of used) levels.set(level(i), [...(levels.get(level(i)) ?? []), i]);
+    const far = (i, j) => Math.hypot(places[i * 3] - places[j * 3], places[i * 3 + 2] - places[j * 3 + 2]), out = (i) => Math.hypot(places[i * 3], places[i * 3 + 2]);
+    const same = (i, j) => { for (let k = 0; k < bones; k++) if (Math.abs(values[i * stride + k] - values[j * stride + k]) > 2e-3) return false; return true; };
+    // The corners of other pieces that lie nearest outside a corner. At the seam of a picture there are two in one place.
+    const outside = (i) => {
+      const near = [-1, 0, 1].flatMap((by) => levels.get(level(i) + by) ?? []).filter((j) => root(j) !== root(i) && far(i, j) < REACH && out(j) > out(i) - 1e-5 && same(i, j)), least = Math.min(...near.map((j) => far(i, j)));
+      return near.filter((j) => far(i, j) < least + 1e-5);
+    };
+    const pieces = new Map(), found = [];
+    for (const i of used) pieces.set(root(i), [...(pieces.get(root(i)) ?? []), i]);
+    for (const [name, corners] of pieces) { const over = new Map(corners.map((i) => [i, outside(i)])), open = corners.filter((i) => !over.get(i).length); if (open.length === 1) found.push({ name, over, tip: open[0] }); }
+    if (found.length !== 1) throw new Error(`${found.length} linings instead of one`);
+    const [{ name, over, tip }] = found, inside = new Map(), lists = { over: [], tip: [], rest: [] };
+    for (const [i, all] of over) for (const j of all) inside.set(j, [...(inside.get(j) ?? []), i]);
+    for (let t = 0; t < index.length; t += 3) {
+      const face = index.slice(t, t + 3);
+      if (root(face[0]) !== name) lists[face.every((i) => inside.has(i)) ? 'over' : 'rest'].push(...face); else if (face.includes(tip)) lists.tip.push(...face);
+    }
+    const picture = (i, j) => Math.hypot(...[3, 4].map((k) => values[i * stride + bones + k] - values[j * stride + bones + k]));
+    // Of two corners in one place, the one that lies on the same side of the seam of its picture.
+    const under = (cut) => {
+      const list = [];
+      for (let t = 0; t < cut.length; t += 3) {
+        const all = [0, 2, 1].map((k) => inside.get(cut[t + k])), sure = all.find((some) => some.length === 1);
+        list.push(...all.map((some) => some.reduce((a, b) => (sure && picture(b, sure[0]) < picture(a, sure[0]) ? b : a))));
+      }
+      return list;
+    };
+    return { over: Uint32Array.from(lists.over), tip: lists.tip, rest: Uint32Array.from(lists.rest), under };
+  };
+
+  /**
    * Simplifies each mesh to the share of its triangles that `parts` gives for the end of its name (`<asset>_<part>`). A mesh that is not
    * named keeps its triangles. A long fold is straight at rest, but not when the leg under it bends, and then it would go through the
    * garment over it. So the bone weights count as places too: a part of the weight moves a vertex by as much on the arm of a lever. The
@@ -405,9 +451,13 @@ async function createCompiler({ ratio, error }) {
         const [low, high] = [position.getMin([]), position.getMax([])];
         const size = Math.max(...high.map((x, k) => x - low[k]));
         const scales = [...new Array(bones).fill(LEVER), ...new Array(3).fill(PER_NORMAL), ...new Array(2).fill(PER_TEXTURE)].map((metres) => metres / size);
-        const triangleCount = Math.floor((index.getCount() / 3) * spec.ratio);
-        const [simpler] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(index.getArray()), places, 3, values, stride, scales, locked, triangleCount * 3, 0.05, ['ErrorAbsolute', ...(spec.open ? [] : ['LockBorder'])]);
-        prim.setIndices(index.clone().setArray(simpler));
+        const simpler = (list, share) => MeshoptSimplifier.simplifyWithAttributes(list, places, 3, values, stride, scales, locked, Math.floor((list.length / 3) * share) * 3, 0.05, ['ErrorAbsolute', ...(spec.open ? [] : ['LockBorder'])])[0];
+        const whole = new Uint32Array(index.getArray());
+        if (spec.lining === undefined) prim.setIndices(index.clone().setArray(simpler(whole, spec.ratio)));
+        else {
+          const { over, tip, rest, under } = liningOf(whole, places, values, stride, bones), cut = simpler(over, spec.lining);
+          prim.setIndices(index.clone().setArray(Uint32Array.from([...simpler(rest, spec.ratio), ...cut, ...under(cut), ...tip])));
+        }
         compactPrimitive(prim);
         if (!index.listParents().some((parent) => parent.propertyType === 'Primitive')) index.dispose();
       }
