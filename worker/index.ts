@@ -654,7 +654,7 @@ async function handleFeedback(
       ? ['This report could not be saved in the database, so the Admin Console does not show it yet. "Sync GitHub" there adds its public part.']
       : []),
   ];
-  const notified = await Promise.allSettled((await feedbackRecipients(env)).map((to) => sendFeedbackNotificationEmail(env, {
+  const notified = await Promise.allSettled(feedbackRecipients(env).map((to) => sendFeedbackNotificationEmail(env, {
     to,
     categoryBadge: meta.badge,
     categoryPrefix: meta.prefix,
@@ -686,21 +686,15 @@ async function handleFeedback(
 
 /**
  * Everybody who gets an email about new feedback, each address once: those in FEEDBACK_NOTIFY_EMAIL (separated by commas or
- * semicolons), and every administrator. `off` stops all of them. Addresses of people belong in the secret REVIEW_ADMIN_EMAILS
- * or in D1, never in this public repository.
+ * semicolons) and those in REVIEW_ADMIN_EMAILS. `off` stops all of them.
+ *
+ * These emails contain the sender's name and address, so they go only to people who may open `/admin`, which REVIEW_ADMIN_EMAILS
+ * decides. `users.role` in D1 is a copy that a former administrator can still have, so it must not be used here.
  */
-async function feedbackRecipients(env: Env): Promise<string[]> {
+function feedbackRecipients(env: Env): string[] {
   const listed = (env.FEEDBACK_NOTIFY_EMAIL ?? DEFAULT_FEEDBACK_NOTIFY_EMAIL).trim();
   if (/^(off|none|false|disabled)$/i.test(listed)) return [];
-  const lists = [listed.replace(/;/g, ','), env.REVIEW_ADMIN_EMAILS];
-  try {
-    const admins = await env.DB?.prepare("SELECT DISTINCT email FROM users WHERE role = 'admin' AND email <> ''").all<{ email: string }>();
-    lists.push(...(admins?.results ?? []).map(({ email }) => email));
-  } catch (error) {
-    // The table may not exist yet, or D1 is away. The other addresses still get their email.
-    console.error('feedback: could not read the administrators from D1', error);
-  }
-  return [...new Set(lists.flatMap((list) => [...parseAdminEmails(list)]))];
+  return [...new Set([...parseAdminEmails(listed.replace(/;/g, ',')), ...parseAdminEmails(env.REVIEW_ADMIN_EMAILS)])];
 }
 
 /** Where feedback goes on GitHub, and where `/admin` reads it back from. */

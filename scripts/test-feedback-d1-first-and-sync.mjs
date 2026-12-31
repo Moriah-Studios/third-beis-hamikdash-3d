@@ -289,14 +289,15 @@ async function checkRecipients() {
     .prepare('INSERT INTO users (provider, provider_sub, email, display_name, role) VALUES (?, ?, ?, ?, ?)').run(provider, `s${i}`, email, 'Account', role));
   const to = (site) => site.emails.map((m) => m.to).sort();
 
-  // From three places, each address once whatever its letters, and no people without a reason to get it.
+  // From both settings, each address once whatever its letters. `former@` was an administrator: D1 still has the role, but the
+  // setting that opens `/admin` does not name that address, so the sender's details must not go there.
   const DB = memoryD1();
-  accounts(DB, ['Second@Example.com', 'admin'], ['third@example.com', 'admin', 'google'], ['reader@example.com', 'user']);
+  accounts(DB, ['Second@Example.com', 'admin'], ['former@example.com', 'admin', 'google'], ['reader@example.com', 'user']);
   const site = makeSite(DB, {
     FEEDBACK_NOTIFY_EMAIL: ' info@mikdash.app, Team@example.org ;info@MIKDASH.app; not-an-address,,', REVIEW_ADMIN_EMAILS: 'owner@example.com, second@example.com,TEAM@example.org',
   });
   assert.equal((await site.feedback(REPORT)).status, 200);
-  assert.deepEqual(to(site), ['info@mikdash.app', 'owner@example.com', 'second@example.com', 'team@example.org', 'third@example.com']);
+  assert.deepEqual(to(site), ['info@mikdash.app', 'owner@example.com', 'second@example.com', 'team@example.org']);
   for (const message of site.emails) {
     assert.equal(typeof message.to, 'string', 'One address per email');
     assert.equal(message.replyTo.email, 'sender@example.org', 'A reply must reach the sender');
@@ -306,7 +307,7 @@ async function checkRecipients() {
   }
   site.emails.length = 0;
   await site.feedback({ ...REPORT, name: '', email: '' });
-  assert.equal(site.emails.length, 5);
+  assert.equal(site.emails.length, 4);
   assert.ok(site.emails.every((m) => m.replyTo === undefined), 'An anonymous sender has no address to reply to');
 
   // One address that fails, for any reason, does not stop the others.
@@ -316,7 +317,7 @@ async function checkRecipients() {
     site.env.EMAIL.send = async (message) => { if (message.to === broken) throw new Error('destination address is not verified'); return send(message); };
     const res = await site.feedback(REPORT);
     assert.deepEqual(await res.json(), { ok: true, contactDelivered: true, attachmentsDelivered: true });
-    assert.deepEqual([site.emails.length, site.emails.some((m) => m.to === broken)], [4, false], broken);
+    assert.deepEqual([site.emails.length, site.emails.some((m) => m.to === broken)], [3, false], broken);
     site.env.EMAIL.send = send;
   }
 
@@ -328,13 +329,12 @@ async function checkRecipients() {
   arrives('nobody');
   assert.equal((await (await noD1.feedback(REPORT)).json()).contactDelivered, false);
 
-  // The default address, and administrators, when nothing is set. A database without accounts, or one that fails, is no obstacle.
-  const plain = makeSite(memoryD1(), { REVIEW_ADMIN_EMAILS: 'owner@example.com' });
-  for (const prepare of [() => {}, () => { plain.env.DB.fail = (sql) => /FROM users/.test(sql); }, () => { plain.env.DB.fail = () => false; plain.env.DB.db.exec('PRAGMA foreign_keys = OFF; DROP TABLE users'); }]) {
-    prepare();
-    plain.emails.length = 0;
+  // The default address when FEEDBACK_NOTIFY_EMAIL is not set, and without administrators nobody else.
+  for (const [admins, expected] of [['owner@example.com', ['info@mikdash.app', 'owner@example.com']], [undefined, ['info@mikdash.app']]]) {
+    const plain = makeSite(memoryD1(), { REVIEW_ADMIN_EMAILS: admins });
+    accounts(plain.env.DB, ['former@example.com', 'admin']);
     assert.equal((await plain.feedback(REPORT)).status, 200);
-    assert.deepEqual(to(plain), ['info@mikdash.app', 'owner@example.com']);
+    assert.deepEqual(to(plain), expected);
   }
 
   // "off" is for everybody, and the report still arrives.
@@ -352,7 +352,7 @@ async function checkRecipients() {
     site.emails.length = 0;
     site.github.answer = () => new Response('', { status });
     assert.equal((await site.feedback(REPORT)).status, 200);
-    assert.equal(site.emails.length, 5);
+    assert.deepEqual(to(site), ['info@mikdash.app', 'owner@example.com', 'second@example.com', 'team@example.org']);
     assert.ok(site.emails.every((m) => /Note: GitHub did not take/.test(m.text) && m.text.includes(`${SITE}/admin?tab=feedback`)));
   }
 
@@ -368,7 +368,7 @@ async function checkRecipients() {
     assert.deepEqual(found.filter((address) => !allowed.test(address)).length, 0, `${file} contains an email address of a person`);
   }
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8'), /REVIEW_ADMIN_EMAILS/, 'The addresses of administrators are a secret');
-  console.log('  PASS  every listed address and administrator gets one email, alone; one failure stops nobody; "off" stops all; no personal address in the code');
+  console.log('  PASS  every address in the two settings gets one email, alone; a former administrator gets none; one failure stops nobody; "off" stops all; no personal address in the code');
 }
 
 // ---- 5. Sync ----
@@ -388,7 +388,11 @@ const HISTORY = [
   issue(8, '[Suggestion] Chidon', `### Description\nA mode for children${FOOTER}`, { state: 'open' }),
   issue(9, 'Renamed on GitHub', `**📜**\n\n### Description\nLine one\n\nLine two\n\n### 3D Context\n[Open this exact 3D view](https://mikdash.app/?lang=en&at=-3.03,3.57)\n- **Era:** Bayis Shlishi\n- **Selected detail:** Azarah · inner court (\`azarah\`)\n- **Viewport:** \`1536×791\`${FOOTER}`, { labels: [{ name: 'torah-accuracy' }] }),
   issue(10, '[Visual] Hostile link', `### Description\n### 3D Context\n- **Era:** typed by the sender\n\n### 3D Context & Reproducibility\n[Open this exact 3D view](https://evil.example/?x)\n- **Era:** Mishkan (\`mishkan\`)${FOOTER}`),
+  issue(11, '[Torah accuracy] The entrance', `### Description\nThe screen${FOOTER}`),
 ];
+/** Reports in HISTORY, and how many of them have a private note. */
+const REPORTS = 6;
+const NOTED = 4;
 const note = (number, title, contact, linked, excerpt = 'Words') => ({
   number, title, state: 'open', labels: [{ name: 'private-contact' }], created_at: '2026-12-20T22:04:31Z',
   body: `**📜**\n\n### Private Submitter Details\n${contact}\n\n### Linked Public Report\n${linked}\n\n### Excerpt\n${excerpt}\n\n---\n_Private contact record — never posted to the public repository._`,
@@ -397,6 +401,8 @@ const linkTo = (n) => `- **Public issue:** [#${n} — Title](https://github.com/
 const NOTES = [
   note(1, '[Contact] #9: Renamed', '- **Name:** Invented \\[Nine\\]\n- **Email:** nine@example.org', linkTo(9), linkTo(1)),
   note(2, '[Contact] #8: Chidon', '- **Email:** `eight@example.org`', linkTo(8)),
+  note(4, '[Contact] #10: Hostile link', '- **Name:** Invented Ten\n- **Email:** `ten@example.org`', linkTo(10)),
+  note(5, '[Contact] #11: The entrance', '- **Email:** `eleven@example.org`', linkTo(11)),
   // The form could not file this one, so "#2:" in the title is what the sender typed.
   note(3, '[Contact] #2: not mine', '- **Name:** Impostor\n- **Email:** `impostor@example.org`', '- **Title:** #2: not mine'),
 ];
@@ -422,14 +428,15 @@ async function checkSync() {
   const first = await sync();
   assert.equal(first.status, 200);
   assert.match(first.headers.get('Cache-Control'), /no-store/);
-  assert.deepEqual(await first.json(), { ok: true, imported: 5, updated: 0, skipped: 0, total: 5, privateMatched: 2, warnings: [] });
+  assert.deepEqual(await first.json(), { ok: true, imported: REPORTS, updated: 0, skipped: 0, total: REPORTS, privateMatched: NOTED, warnings: [] });
   const seen = site.rows().map((r) => [r.public_issue_number, r.category, r.title, r.excerpt, r.era, r.source_id, r.page_url, r.status, r.created_at, r.name, r.email]);
   assert.deepEqual(seen, [
     [1, 'torah', 'Test', 'Testing feedback', '', '', '', 'archived', '2026-12-16 12:41:01', '', ''],
     [2, 'torah', 'ממבט מלמטה', '', 'בית שלישי', '', 'https://mikdash.farbreng.org/?lang=he&seq=tamid', 'archived', '2026-12-16 12:41:02', '', ''],
     [8, 'suggestion', 'Chidon', 'A mode for children', '', '', '', 'open', '2026-12-16 12:41:08', '', 'eight@example.org'],
     [9, 'torah', 'Renamed on GitHub', 'Line one\n\nLine two', 'Bayis Shlishi', 'azarah', 'https://mikdash.app/?lang=en&at=-3.03,3.57', 'archived', '2026-12-16 12:41:09', 'Invented [Nine]', 'nine@example.org'],
-    [10, 'visual', 'Hostile link', '### 3D Context\n- **Era:** typed by the sender', 'Mishkan', '', '', 'archived', '2026-12-16 12:41:10', '', ''],
+    [10, 'visual', 'Hostile link', '### 3D Context\n- **Era:** typed by the sender', 'Mishkan', '', '', 'archived', '2026-12-16 12:41:10', 'Invented Ten', 'ten@example.org'],
+    [11, 'torah', 'The entrance', 'The screen', '', '', '', 'archived', '2026-12-16 12:41:11', '', 'eleven@example.org'],
   ]);
   assert.ok(site.rows().every((r) => r.public_issue_url === `https://github.com/${PUBLIC}/issues/${r.public_issue_number}`), 'The address of the current repository, not of the former one');
   assert.equal(site.github.calls.find((c) => c.repo === PUBLIC).auth, 'Bearer public-token');
@@ -441,20 +448,22 @@ async function checkSync() {
     UPDATE feedback_contacts SET status = 'open', name = 'Corrected' WHERE public_issue_number = 9;`);
   site.github.repos[PUBLIC] = HISTORY.map((i) => (i.number === 8 ? { ...i, state: 'closed', body: 'changed' + FOOTER } : i));
   const worked = site.rows();
-  assert.deepEqual(await (await sync()).json(), { ok: true, imported: 0, updated: 0, skipped: 5, total: 5, privateMatched: 2, warnings: [] });
+  assert.deepEqual(await (await sync()).json(), { ok: true, imported: 0, updated: 0, skipped: REPORTS, total: REPORTS, privateMatched: NOTED, warnings: [] });
   assert.deepEqual(site.rows(), worked, 'A second run changes nothing');
 
-  // Only what is empty is filled.
-  DB.db.exec("UPDATE feedback_contacts SET email = '', public_issue_url = '' WHERE public_issue_number = 9; UPDATE feedback_contacts SET name = 'Known' WHERE public_issue_number = 8;");
-  assert.deepEqual(await (await sync()).json(), { ok: true, imported: 0, updated: 1, skipped: 4, total: 5, privateMatched: 2, warnings: [] });
-  const nine = site.rows().find((r) => r.public_issue_number === 9);
-  assert.deepEqual([nine.name, nine.email, nine.public_issue_url, nine.status], ['Corrected', 'nine@example.org', `https://github.com/${PUBLIC}/issues/9`, 'open']);
+  // A record that exists gets the address of its issue if it has none, and never a name or an email address.
+  DB.db.exec(`UPDATE feedback_contacts SET name = '', email = '', public_issue_url = '' WHERE public_issue_number = 9;
+    UPDATE feedback_contacts SET name = '', email = '' WHERE public_issue_number = 10;
+    UPDATE feedback_contacts SET email = '' WHERE public_issue_number = 11;`);
+  const blank = site.rows();
+  assert.deepEqual(await (await sync()).json(), { ok: true, imported: 0, updated: 1, skipped: REPORTS - 1, total: REPORTS, privateMatched: NOTED, warnings: [] });
+  assert.deepEqual(site.rows(), blank.map((r) => (r.public_issue_number === 9 ? { ...r, public_issue_url: `https://github.com/${PUBLIC}/issues/9` } : r)));
 
   // Two administrators at once.
   DB.db.exec('DELETE FROM feedback_contacts');
   const both = await Promise.all([sync(), sync()].map(async (r) => (await r).json()));
-  assert.equal(both[0].imported + both[1].imported, 5);
-  assert.equal(site.rows().length, 5);
+  assert.equal(both[0].imported + both[1].imported, REPORTS);
+  assert.equal(site.rows().length, REPORTS);
   console.log('  PASS  sync: 401 and 403, pull requests and developer issues left out, private contacts merged, a second run changes nothing');
   return { site, sync };
 }
@@ -469,7 +478,7 @@ async function checkSyncTrouble({ site, sync }) {
     empty();
     github.answer = ({ auth }) => (auth === 'Bearer public-token' ? new Response('', { status }) : null);
     const body = await (await sync()).json();
-    assert.deepEqual([body.ok, body.imported, body.privateMatched, body.warnings.length], [true, 5, 2, 1]);
+    assert.deepEqual([body.ok, body.imported, body.privateMatched, body.warnings.length], [true, REPORTS, NOTED, 1]);
     assert.match(body.warnings[0], new RegExp(`GITHUB_TOKEN \\(HTTP ${status}\\)`));
   }
   empty();
@@ -482,13 +491,17 @@ async function checkSyncTrouble({ site, sync }) {
   empty();
   github.answer = ({ repo }) => (repo === PRIVATE ? new Response('', { status: 404 }) : null);
   const partial = await (await sync()).json();
-  assert.deepEqual([partial.imported, partial.privateMatched, partial.warnings.length], [5, 0, 1]);
-  assert.match(partial.warnings[0], /Private contact details could not be read \(HTTP 404\)/);
+  assert.deepEqual([partial.imported, partial.privateMatched, partial.warnings.length], [REPORTS, 0, 1]);
+  assert.match(partial.warnings[0], /Private contact details could not be read \(HTTP 404\).*delete its record and sync again/);
   assert.ok(github.calls.filter((c) => c.repo === PRIVATE).every((c) => c.auth));
   assert.ok(site.rows().every((r) => !r.email));
-  // Once they can be read, the empty fields are filled.
+  // Later they stay as they are, until an administrator does what the warning says.
   github.answer = () => null;
-  assert.deepEqual(await (await sync()).json(), { ok: true, imported: 0, updated: 2, skipped: 3, total: 5, privateMatched: 2, warnings: [] });
+  assert.deepEqual(await (await sync()).json(), { ok: true, imported: 0, updated: 0, skipped: REPORTS, total: REPORTS, privateMatched: NOTED, warnings: [] });
+  assert.ok(site.rows().every((r) => !r.name && !r.email));
+  DB.db.exec('DELETE FROM feedback_contacts WHERE public_issue_number = 11');
+  assert.equal((await (await sync()).json()).imported, 1);
+  assert.deepEqual(site.rows().filter((r) => r.email).map((r) => [r.public_issue_number, r.email]), [[11, 'eleven@example.org']]);
   site.env.GITHUB_TOKEN = 'public-token';
 
   // GitHub is away: an error, and nothing changes. A broken D1 is an error as well.
@@ -510,7 +523,7 @@ async function checkSyncTrouble({ site, sync }) {
   const many = (count) => [...HISTORY, ...Array.from({ length: count - HISTORY.length }, (_, i) => issue(100 + i, 'Work', '', { pull_request: {} }))];
   empty();
   github.repos[PUBLIC] = many(250);
-  assert.equal((await (await sync()).json()).imported, 5, 'The oldest issues are on the last page');
+  assert.equal((await (await sync()).json()).imported, REPORTS, 'The oldest issues are on the last page');
   assert.deepEqual(github.calls.filter((c) => c.repo === PUBLIC).map((c) => c.page), [1, 2, 3]);
   empty();
   github.repos[PUBLIC] = many(600);
@@ -521,8 +534,49 @@ async function checkSyncTrouble({ site, sync }) {
 
   // A database that has no feedback table yet.
   DB.db.exec('DROP TABLE feedback_contacts');
-  assert.equal((await (await sync()).json()).imported, 5);
+  assert.equal((await (await sync()).json()).imported, REPORTS);
   console.log('  PASS  sync: a refused token, private notes out of reach, GitHub or D1 away, several pages and a missing table');
+}
+
+/** The privacy page promises that deleting an account erases the sender from the feedback. No later sync may undo that. */
+async function checkErasure() {
+  const site = makeSite(memoryD1(), { PRIVATE_GITHUB_REPO: PRIVATE, PRIVATE_GITHUB_TOKEN: 'private-token' });
+  const { DB } = site.env;
+  const { admin } = await sessions(site);
+  site.github.repos[PUBLIC] = [...HISTORY];
+  site.github.repos[PRIVATE] = [...NOTES];
+  const sync = async () => (await site.send('/api/admin/feedback/sync-github', { method: 'POST', cookie: admin })).json();
+  assert.equal((await sync()).imported, REPORTS);
+
+  // The sender of #9 has an account, and sends two more reports: one that is linked, and one whose link was lost.
+  const account = { email: 'nine@example.org', password: PASSWORD, name: 'Invented Nine', emailConsent: true };
+  const joined = await site.send('/auth/register', { method: 'POST', body: account });
+  assert.equal(joined.status, 201);
+  DB.db.exec("UPDATE users SET email_verified = 1 WHERE email = 'nine@example.org'");
+  const cookie = joined.headers.getSetCookie().find((c) => c.startsWith('__Host-mikdash_session=')).split(';')[0];
+  const report = (title) => site.send('/api/feedback', { method: 'POST', cookie, body: { ...REPORT, title, name: 'Invented Nine', email: 'nine@example.org' } });
+  assert.equal((await report('Linked')).status, 200);
+  DB.fail = (sql) => /SET public_issue_number = \?,/.test(sql);
+  assert.equal((await report('Link lost')).status, 200);
+  DB.fail = () => false;
+  const mine = () => site.rows().filter((r) => r.public_issue_number === 9 || ['Linked', 'Link lost'].includes(r.title));
+  assert.deepEqual(mine().map((r) => [r.email, r.public_issue_number]), [['nine@example.org', 9], ['nine@example.org', 12], ['nine@example.org', null]]);
+  assert.equal(site.github.repos[PRIVATE].filter((n) => n.body.includes('nine@example.org')).length, 3, 'The private repository still knows the sender');
+
+  assert.equal((await site.send('/api/account', { method: 'DELETE', cookie, body: { password: PASSWORD } })).status, 200);
+  const personal = (rows) => rows.flatMap((r) => [r.user_id, r.name, r.email, r.account_email]).filter(Boolean);
+  assert.deepEqual([mine().length, personal(mine())], [3, []]);
+  for (const updated of [1, 0]) {
+    const result = await sync();
+    assert.deepEqual([result.imported, result.updated], [0, updated], 'The lost link is repaired once');
+    assert.deepEqual(mine().map((r) => r.public_issue_number), [9, 12, 13]);
+    assert.deepEqual(personal(mine()), [], 'A sync must not bring back an erased sender');
+  }
+  hubInUse = site.github;
+  DB.db.exec(feedbackSql(await readGitHubFeedback({ repo: PUBLIC, privateRepo: PRIVATE, privateToken: 'private-token', siteOrigins: new Set([SITE]) })));
+  assert.deepEqual([mine().length, personal(mine())], [3, []], 'Nor may the script');
+  assert.equal(site.rows().find((r) => r.public_issue_number === 10).email, 'ten@example.org', 'Other senders keep their details');
+  console.log('  PASS  after an account is deleted, neither the sync nor the script brings back the sender of its reports');
 }
 
 async function checkRoundTrip() {
@@ -585,7 +639,7 @@ async function checkScript({ site, sync }) {
   await sync();
   assert.deepEqual(once.slice(1), site.rows().slice(1), 'The script and the button must agree');
   const summary = feedbackSummary(found);
-  assert.match(summary, /5 feedback issues, 2 with contact details/);
+  assert.match(summary, /6 feedback issues, 4 with contact details/);
   assert.doesNotMatch(summary, /@|Invented/, 'The summary shows no contact details');
   console.log('  PASS  the script writes SQL that can run twice and gives the same records as the button');
 }
@@ -669,6 +723,7 @@ try {
     await checkRecipients();
     const synced = await checkSync();
     await checkSyncTrouble(synced);
+    await checkErasure();
     await checkRoundTrip();
     await checkScript(synced);
   });

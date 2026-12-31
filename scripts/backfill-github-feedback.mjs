@@ -12,8 +12,9 @@
  *
  * The SQL can run more than once. It adds nothing twice and never changes a status, a text or a reply.
  *
- * `--with-private` adds the names and email addresses from PRIVATE_GITHUB_REPO. Keep that SQL file out of the repository, and
- * delete it afterwards. It also restores details that were cleared when somebody deleted their account.
+ * `--with-private` adds the names and email addresses from PRIVATE_GITHUB_REPO, but only to records that the SQL creates. A record
+ * that exists never gets them, because they may have been erased when somebody deleted their account. Keep that SQL file out of
+ * the repository, and delete it afterwards.
  *
  * Tokens: GITHUB_TOKEN and PRIVATE_GITHUB_TOKEN, or else the login of the `gh` command.
  */
@@ -22,7 +23,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { fillStatement, insertStatement, linkStatement, readGitHubFeedback } from '../worker/feedbackGithub.ts';
+import { insertStatement, linkStatement, readGitHubFeedback, urlStatement } from '../worker/feedbackGithub.ts';
 
 const SITES = ['https://mikdash.app', 'https://mikdash.farbreng.org'];
 
@@ -33,10 +34,10 @@ function inline({ sql, args }) {
 }
 
 export function feedbackSql({ reports, contacts }) {
-  return reports.flatMap((report) => {
-    const contact = contacts.get(report.number);
-    return [`-- #${report.number}`, ...[linkStatement(report), insertStatement(report, contact), fillStatement(report, contact)].map(inline)];
-  }).join('\n') + '\n';
+  return reports.flatMap((report) => [
+    `-- #${report.number}`,
+    ...[linkStatement(report), insertStatement(report, contacts.get(report.number)), urlStatement(report)].map(inline),
+  ]).join('\n') + '\n';
 }
 
 /** Says only whether there are contact details, so that the summary can be shared. */

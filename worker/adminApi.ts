@@ -2,13 +2,13 @@ import { analyticsReport, analyticsRows } from './visitorAnalytics';
 import { matchesScreenshot, MAX_SCREENSHOT_BYTES } from '../src/engine/feedbackImage';
 import type { EmailSendResult } from './emailService';
 import {
-  fillStatement,
   GitHubReadError,
   insertStatement,
   linkStatement,
   readGitHubFeedback,
   type FeedbackGitHubConfig,
   type GitHubFeedback,
+  urlStatement,
   type SqlStatement,
 } from './feedbackGithub';
 import type { D1Database, D1Result, ReviewerIdentity } from './index';
@@ -318,27 +318,32 @@ export async function updateFeedbackPublicIssue(
 /** Statements in one D1 batch. */
 const SYNC_BATCH = 50;
 
-/** Adds the reports that `/admin` does not have, and fills empty contact details of those it has. Changes nothing else. */
+/**
+ * Adds the reports that `/admin` does not have, with the contact details from the private repository. A record that exists only gets
+ * its issue number or address, never a name or an email address: those may have been erased when somebody deleted their account.
+ */
 async function storeGitHubFeedback(
   db: D1Database,
   { reports, contacts }: GitHubFeedback,
 ): Promise<{ imported: number; updated: number; skipped: number; total: number; privateMatched: number }> {
   const listed = await withFeedbackSchema(db, () => db.prepare(
-    `SELECT public_issue_number, public_issue_url, name, email FROM feedback_contacts
+    `SELECT public_issue_number, public_issue_url FROM feedback_contacts
      WHERE public_issue_number IS NOT NULL ORDER BY id DESC`,
-  ).all<Pick<RawFeedbackRow, 'public_issue_number' | 'public_issue_url' | 'name' | 'email'>>());
-  // Descending, so that the oldest record of a number wins, as in `fillStatement`.
+  ).all<Pick<RawFeedbackRow, 'public_issue_number' | 'public_issue_url'>>());
+  // Descending, so that the oldest record of a number wins, as in `urlStatement`.
   const known = new Map(listed.results.map((row) => [row.public_issue_number, row]));
 
   // Only what may change something is sent, to keep the number of queries low.
   const writes: Array<SqlStatement & { counts: 'imported' | 'updated' }> = [];
   for (const report of reports) {
     const row = known.get(report.number);
-    const contact = contacts.get(report.number);
     if (!row) {
-      writes.push({ ...linkStatement(report), counts: 'updated' }, { ...insertStatement(report, contact), counts: 'imported' });
-    } else if (!row.public_issue_url || (!row.name && contact?.name) || (!row.email && contact?.email)) {
-      writes.push({ ...fillStatement(report, contact), counts: 'updated' });
+      writes.push(
+        { ...linkStatement(report), counts: 'updated' },
+        { ...insertStatement(report, contacts.get(report.number)), counts: 'imported' },
+      );
+    } else if (!row.public_issue_url) {
+      writes.push({ ...urlStatement(report), counts: 'updated' });
     }
   }
   const counts = { imported: 0, updated: 0 };

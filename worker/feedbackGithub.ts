@@ -243,6 +243,9 @@ async function readIssues(
   return issues;
 }
 
+/** A later sync does not add them to a record that exists, so the reader must know what to do. */
+const CONTACTS_ONCE = 'Contact details are added only when a report is imported. For a report imported without them, delete its record and sync again.';
+
 /**
  * Every report in the public repository, oldest first, with the contact details from the private one. Without the public
  * issues there is nothing to do, so that error is thrown. Trouble with the private repository is only a warning.
@@ -257,7 +260,7 @@ export async function readGitHubFeedback(config: FeedbackGitHubConfig): Promise<
   const contacts = new Map<number, GitHubFeedbackContact>();
   if (config.privateRepo && config.privateRepo !== config.repo) {
     if (!config.privateToken) {
-      warnings.push('Private contact details were not read, because no token is set for the private repository.');
+      warnings.push(`Private contact details were not read, because no token is set for the private repository. ${CONTACTS_ONCE}`);
     } else {
       try {
         for (const issue of await readIssues(config.privateRepo, config.privateToken, { anonymousToo: false, warnings })) {
@@ -266,7 +269,7 @@ export async function readGitHubFeedback(config: FeedbackGitHubConfig): Promise<
         }
       } catch (error) {
         const status = error instanceof GitHubReadError ? error.status : 0;
-        warnings.push(`Private contact details could not be read (${status ? `HTTP ${status}` : 'no answer'}). The public reports were still synced.`);
+        warnings.push(`Private contact details could not be read (${status ? `HTTP ${status}` : 'no answer'}). The public reports were still synced. ${CONTACTS_ONCE}`);
       }
     }
   }
@@ -314,16 +317,15 @@ RETURNING id`,
   };
 }
 
-/** Fills what is empty and leaves the rest, such as the status that an administrator chose. */
-export function fillStatement(report: GitHubFeedbackReport, contact?: GitHubFeedbackContact): SqlStatement {
+/**
+ * Adds the address of the issue to a record that has none. It must never add a name or an email address: a record without them
+ * may belong to somebody who deleted their account, and then they were erased on purpose. Only `insertStatement` takes them.
+ */
+export function urlStatement(report: GitHubFeedbackReport): SqlStatement {
   return {
-    sql: `UPDATE feedback_contacts SET
-  public_issue_url = CASE WHEN public_issue_url = '' THEN ?2 ELSE public_issue_url END,
-  name = CASE WHEN name = '' THEN ?3 ELSE name END,
-  email = CASE WHEN email = '' THEN ?4 ELSE email END
-WHERE id = (SELECT MIN(id) FROM feedback_contacts WHERE public_issue_number = ?1)
-  AND ((public_issue_url = '' AND ?2 <> '') OR (name = '' AND ?3 <> '') OR (email = '' AND ?4 <> ''))
+    sql: `UPDATE feedback_contacts SET public_issue_url = ?2
+WHERE id = (SELECT MIN(id) FROM feedback_contacts WHERE public_issue_number = ?1) AND public_issue_url = ''
 RETURNING id`,
-    args: [report.number, report.url, contact?.name ?? '', contact?.email ?? ''],
+    args: [report.number, report.url],
   };
 }
