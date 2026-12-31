@@ -7790,6 +7790,7 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
   bottom: calc(var(--hud-base) + 14px);
   box-sizing: border-box;
   width: min(390px, calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))));
+  max-height: min(64vh, 520px, calc(100vh - var(--hud-base) - 32px));
   max-height: min(64dvh, 520px, calc(100dvh - var(--hud-base) - 32px));
   overflow: auto;
   overscroll-behavior: contain;
@@ -7891,7 +7892,9 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
 .cmp-row :is(.cmp-row-a, .cmp-value-a) { color: var(--cmp-a); }
 .cmp-row :is(.cmp-row-b, .cmp-value-b) { color: var(--cmp-b); }
 .cmp-badge {
+  flex-shrink: 0;
   margin-inline-start: auto;
+  white-space: nowrap;
   border-radius: 5px;
   background: #38bdf81a;
   color: var(--cmp-b);
@@ -7901,6 +7904,7 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
 @media (max-width: 820px) and (min-height: 501px) {
   .cmp-bar {
     bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    max-height: min(48vh, 420px);
     max-height: min(48dvh, 420px);
     padding: 10px;
     border-radius: 12px;
@@ -7912,11 +7916,18 @@ body:has(.hud[data-mode='cinema']) .cmdp-backdrop { display: none !important; }
 @media (max-height: 500px) {
   .cmp-bar {
     bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    max-height: min(68vh, 320px);
     max-height: min(68dvh, 320px);
     width: min(360px, calc(100vw - var(--hud-rail-w, 62px) - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
     padding: 10px;
     border-radius: 12px;
   }
+}
+/* A finger needs 44 by 44 pixels, however the device is held. */
+@media (pointer: coarse) {
+  .cmp-bar :is(button, select, input[type='range']) { min-width: 44px; min-height: 44px; }
+  .cmp-bar button:has(> svg:only-child) { width: 44px; }
+  .cmp-bar select { font-size: 16px; }
 }
 
 /* ==========================================================================
@@ -10727,6 +10738,9 @@ body:is(.story-active, .pt-active, .keilim-studio-active, .is-classroom, .shiur-
 }
 @media (max-height: 500px) and (min-width: 781px) {
   .hud.has-drawer .hud-top { max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge)); }
+  /* The title of the scene ends before the drawer too. From the left it begins beside the pad. The second .hud outweighs the rule for the pad. */
+  .hud.hud.has-drawer[data-camera][data-mode='full'] .hud-card { max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge) - 106px); }
+  .hud.hud[dir='rtl'].has-drawer[data-camera][data-mode='full'] .hud-card { max-width: calc(100vw - var(--hud-rail-w) - 370px - 4 * var(--hud-edge)); }
   .hud.has-drawer :is(.hud-brand, .hud-brand-trigger, .hud-brand-he) {
     min-width: 0;
     overflow: hidden;

@@ -26,13 +26,13 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     date: { en: 'December 30, 2026', he: '30 בדצמבר 2026' },
     title: { en: 'The Aliyah and the roofs of the Ta’im', he: 'העלייה וגגות התאים' },
     en: [
-      'Compare two readings of the upper storey of Bayis Sheni. In the Rambam’s reading the way up runs inside the walls, and the House goes up as one block. In the reading of R’ Shemayah and Tiferes Yisrael one walks over the open roofs of the Ta’im, and the Aliyah rises alone behind the Ulam.',
-      'Climb the Mesibah in Walk mode, go round over the roofs on the north, the west and the south, and enter the Aliyah through its south door.',
+      'Compare two readings of the upper storey of Bayis Sheni. In the Rambam’s reading the way up runs inside the walls, and the House goes up as one block. In the reading of R’ Shemayah one walks over the roofs of the Ta’im, and the model shows the Aliyah alone behind the Ulam.',
+      'Climb the Mesibah in Walk mode, go round over the roofs on the north, the west and the south, and enter the Aliyah through its south door, where two poles of cedar with rungs lead to the roof.',
       'Read the new source guide to the way up to the Aliyah in all six languages. It says which parts of the model are a reconstruction.',
     ],
     he: [
-      'השוו שתי שיטות בקומה העליונה של בית שני. לדעת הרמב״ם הדרך עולה בתוך הכתלים, והבית עולה כגוף אחד. לדברי רבי שמעיה ותפארת ישראל הולכים על גגות התאים הגלויים, והעלייה מתנשאת לבדה מאחורי האולם.',
-      'עלו במסיבה במצב הליכה, הקיפו על הגגות מצפון, ממערב ומדרום, והיכנסו לעלייה דרך פתחה הדרומי.',
+      'השוו שתי שיטות בקומה העליונה של בית שני. לדעת הרמב״ם הדרך עולה בתוך הכתלים, והבית עולה כגוף אחד. לדברי רבי שמעיה הולכים על גגות התאים, והדגם מציג את העלייה לבדה מאחורי האולם.',
+      'עלו במסיבה במצב הליכה, הקיפו על הגגות מצפון, ממערב ומדרום, והיכנסו לעלייה דרך פתחה הדרומי, ששם שני כלונסאות של ארז ושליבות ביניהם מעלים אל הגג.',
       'עיינו בכרטיס המקורות החדש על הדרך אל העלייה בכל שש השפות. מבואר בו אילו חלקים בדגם הם שחזור.',
     ],
   },

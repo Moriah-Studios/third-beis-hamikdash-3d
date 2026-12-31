@@ -221,7 +221,6 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ...DEFAULT_SHITTAH,
       lionFootprint: 'stepped',
       taimPlan: 'row_cells',
-      sheniAliyahProfile: 'stepped_taim_roof',
       sheniChambersOrder: 'middos',
       sheniAzarahGates: 'middos_7',
       lechemShape: 'rambam_box',
@@ -234,13 +233,13 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     en: {
       name: 'Tiferes Yisrael · Yachin u’Boaz & Tzuras Beis HaMikdash',
-      summary: 'Follows the stepped 100/70 lion-shaped outline and Middos chamber order with seven Azarah gates, and the fifteen steps across the whole width of Ezras Nashim. The Aliyah stands alone above the roofs of the Ta’im. The box-shaped Menorah pedestal and the Shulchan rim above the tabletop come from Rashi and Rabbi Yose.',
-      citations: ['Tiferes Yisrael, Yachin u’Boaz on Middos 1:4–5, 2:3, 2:5, 4:5, 4:7, 5:3–4', 'Tzuras Beis HaMikdash', 'Menachos 96b · Rashi on Shemos 25:25, 31'],
+      summary: 'Follows the stepped 100/70 lion-shaped outline and Middos chamber order with seven Azarah gates, and the fifteen steps across the whole width of Ezras Nashim. The model does not show the form that Tiferes Yisrael gives to the upper storey. The box-shaped Menorah pedestal and the Shulchan rim above the tabletop come from Rashi and Rabbi Yose.',
+      citations: ['Tiferes Yisrael, Yachin u’Boaz on Middos 1:4–5, 2:3, 2:5, 4:7, 5:3–4', 'Tzuras Beis HaMikdash', 'Menachos 96b · Rashi on Shemos 25:25, 31'],
     },
     he: {
       name: 'תפארת ישראל · יכין ובועז וצורת בית המקדש',
-      summary: 'תבנית צורת הארי המדורגת (100 ו־70 אמה) וסדר הלשכות כמשנת מדות, עם שבעה שערי עזרה וחמש עשרה מעלות לכל רוחב עזרת הנשים. העלייה עומדת לבדה מעל גגות התאים. ירך המנורה המרובעת כתיבה ומסגרת השולחן שלמעלה מן הטבלה הן מדברי רש״י ורבי יוסי.',
-      citations: ['תפארת ישראל, יכין ובועז על מדות א, ד–ה; ב, ג; ב, ה; ד, ה; ד, ז; ה, ג–ד', 'צורת בית המקדש', 'בבלי מנחות צו ע״ב · רש״י על שמות כה, כה ולא'],
+      summary: 'תבנית צורת הארי המדורגת (100 ו־70 אמה) וסדר הלשכות כמשנת מדות, עם שבעה שערי עזרה וחמש עשרה מעלות לכל רוחב עזרת הנשים. שיטתו בצורת הקומה העליונה אינה מוצגת בדגם. ירך המנורה המרובעת כתיבה ומסגרת השולחן שלמעלה מן הטבלה הן מדברי רש״י ורבי יוסי.',
+      citations: ['תפארת ישראל, יכין ובועז על מדות א, ד–ה; ב, ג; ב, ה; ד, ז; ה, ג–ד', 'צורת בית המקדש', 'בבלי מנחות צו ע״ב · רש״י על שמות כה, כה ולא'],
     },
   },
   {
@@ -250,6 +249,7 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
       ...DEFAULT_SHITTAH,
       lionFootprint: 'stepped',
       taimPlan: 'row_cells',
+      sheniAliyahProfile: 'stepped_taim_roof',
       sheniAzarahGates: 'abba_yosi_13',
       sheniChambersOrder: 'middos',
       menorahBase: 'rashi_box',
@@ -258,13 +258,13 @@ export const SHITTAH_PRESETS: readonly ShittahPreset[] = [
     },
     en: {
       name: 'Rosh & R’ Shemayah · Middos Blueprint',
-      summary: 'Follows the stepped 100/70 lion plan, horizontal rows of 38 Ta’im side-cells, and Middos chamber order, paired with the thirteen Azarah gates of Abba Yosi ben Chanan and R’ Shemayah and a box-shaped Menorah pedestal.',
-      citations: ['Rosh & R’ Shemayah on Middos 4:3, 4:7, 5:3–4', 'Mishnah Shekalim 6:3', 'Rashi on Shemos 25:31'],
+      summary: 'Follows the stepped 100/70 lion plan, horizontal rows of 38 Ta’im side-cells, and Middos chamber order, paired with the thirteen Azarah gates of Abba Yosi ben Chanan and R’ Shemayah and a box-shaped Menorah pedestal. The Aliyah stands alone above the roofs of the Ta’im, as a reconstruction. The two cedar poles at its door follow R’ Shemayah: inside, with rungs. The Rosh has them outside, with footholds carved in them.',
+      citations: ['Rosh & R’ Shemayah on Middos 4:3, 4:5, 4:7, 5:3–4', 'Mishnah Shekalim 6:3', 'Rashi on Shemos 25:31'],
     },
     he: {
       name: 'הרא״ש ור׳ שמעיה · תבנית מדות',
-      summary: 'תבנית הארי המדורגת (100 ו־70 אמה), שלושים ושמונה תאים בשורות אופקיות וסדר הלשכות כמשנת מדות, עם שלושה עשר שערי עזרה כדעת אבא יוסי בן חנן ור׳ שמעיה וירך מנורה מרובעת כתיבה.',
-      citations: ['רא״ש ור׳ שמעיה על מדות ד, ג; ד, ז; ה, ג–ד', 'משנה שקלים ו, ג', 'רש״י על שמות כה, לא'],
+      summary: 'תבנית הארי המדורגת (100 ו־70 אמה), שלושים ושמונה תאים בשורות אופקיות וסדר הלשכות כמשנת מדות, עם שלושה עשר שערי עזרה כדעת אבא יוסי בן חנן ור׳ שמעיה וירך מנורה מרובעת כתיבה. העלייה עומדת לבדה מעל גגות התאים, בדרך שחזור. שני כלונסאות הארז שבפתחה הם כדברי ר׳ שמעיה: מבפנים, ושליבות ביניהם. לדברי הרא״ש הם מבחוץ, וחקוק בהם מקום מעמד רגל.',
+      citations: ['רא״ש ור׳ שמעיה על מדות ד, ג; ד, ה; ד, ז; ה, ג–ד', 'משנה שקלים ו, ג', 'רש״י על שמות כה, לא'],
     },
   },
   {
@@ -853,13 +853,13 @@ export const SHITTAH_CONTROLS: readonly ShittahControl[] = [
     focusAmos: { pos: [-172, 126, 128], target: [-101, 64, 0], fov: 54 },
     en: {
       title: 'Upper storey of Bayis Sheni · Aliyah and roofs of the Ta’im',
-      optionA: choice('One block · the way up runs inside', 'The outer walls go up to the full height of the House. The way from the Mesibah to the Aliyah runs inside them, as the Rambam describes: the circuit is within the chambers round the Heichal. His tapered plan always has this form.', 'Mishnah Middos 4:5–7 · Rambam, Commentary to Middos 4:5'),
-      optionB: choice('Aliyah alone above the roofs of the Ta’im', 'The Ta’im, the Mesibah and Beis Horadas HaMayim end 45 amos above the floor. One goes over their roofs to the south door of the Aliyah, which rises alone behind the Ulam. The flat roofs, the 3-amah Ma’akeh round them and the 32-amah width of the Aliyah are a reconstruction. This also selects the stepped plan and the rows of chambers.', 'Mishnah Middos 4:5 · R’ Shemayah and Tiferes Yisrael (Yachin) there'),
+      optionA: choice('One block · the way up runs inside', 'The outer walls go up to the full height of the House. The way from the Mesibah to the Aliyah runs inside them, as the Rambam describes: the circuit is within the chambers round the Heichal. That the outer walls go up so high is the model’s inference from this. The Rambam’s tapered plan always has this form.', 'Mishnah Middos 4:5–7 · Rambam, Commentary to Middos 4:5'),
+      optionB: choice('Aliyah alone above the roofs of the Ta’im', 'One goes over the roofs of the Ta’im to the south door of the Aliyah, between the Kodesh HaKodashim and the Heichal. Within it stand two poles of cedar with rungs, as R’ Shemayah describes. The Aliyah rises alone behind the Ulam. The flat roofs 45 amos above the floor, the 3-amah Ma’akeh round them and the 32-amah width of the Aliyah are a reconstruction. This also selects the stepped plan and the rows of chambers.', 'Mishnah Middos 4:5 · R’ Shemayah there'),
     },
     he: {
       title: 'הקומה העליונה בבית שני · העלייה וגגות התאים',
-      optionA: choice('גוף אחד · הדרך עולה מבפנים', 'הכתלים החיצונים עולים עד מלוא גובה הבית. הדרך מן המסיבה אל העלייה עוברת בתוכם, כדברי הרמב״ם שההיקף הוא בתוך התאים המקיפים את ההיכל. בתבנית ההיצרות של הרמב״ם זו הצורה היחידה.', 'משנה מדות ד, ה–ז · רמב״ם פירוש המשנה למדות ד, ה'),
-      optionB: choice('עלייה לבדה מעל גגות התאים', 'התאים, המסיבה ובית הורדת המים מסתיימים בגובה 45 אמה מן הרצפה. הולכים על גגותיהם אל פתח העלייה שבדרום, והעלייה מתנשאת לבדה מאחורי האולם. הגגות השטוחים, המעקה בן שלוש האמות שסביבם ורוחב העלייה, 32 אמה, הם שחזור. הבחירה קובעת גם את התבנית המדורגת ואת טורי החדרים.', 'משנה מדות ד, ה · ר׳ שמעיה ותפארת ישראל (יכין) שם'),
+      optionA: choice('גוף אחד · הדרך עולה מבפנים', 'הכתלים החיצונים עולים עד מלוא גובה הבית. הדרך מן המסיבה אל העלייה עוברת בתוכם, כדברי הרמב״ם שההיקף הוא בתוך התאים המקיפים את ההיכל. גובהם של הכתלים החיצונים הוא מסקנת הדגם מכך. בתבנית ההיצרות של הרמב״ם זו הצורה היחידה.', 'משנה מדות ד, ה–ז · רמב״ם פירוש המשנה למדות ד, ה'),
+      optionB: choice('עלייה לבדה מעל גגות התאים', 'הולכים על גגות התאים אל פתח העלייה שבדרום, בין קודש הקדשים ובין ההיכל. לפנים ממנו שני כלונסאות של ארז ושליבות ביניהם, כדברי ר׳ שמעיה. העלייה מתנשאת לבדה מאחורי האולם. הגגות השטוחים בגובה 45 אמה מן הרצפה, המעקה בן שלוש האמות שסביבם ורוחב העלייה, 32 אמה, הם שחזור. הבחירה קובעת גם את התבנית המדורגת ואת טורי החדרים.', 'משנה מדות ד, ה · ר׳ שמעיה שם'),
     },
   },
   {

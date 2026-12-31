@@ -164,7 +164,7 @@ Choose a preset, or change one reading at a time. The 3D model changes at once. 
 | Chambers beside the House (*Bayis Shlishi*) | Two rows and a ten-amah walk | Ramchal · one block on pillars (north kitchen only) |
 | Place of the *Even HaShtiyah* and *Aron* | Center of the *Kodesh HaKodashim* | Rambam · west of the *Kodesh HaKodashim* |
 | Plan of the thirty-eight *Ta’im* (*Bayis Sheni*) | Row of chambers along the House | Rambam · nested parallel spaces & *Yetzi’im* |
-| Upper storey of *Bayis Sheni* | One block, with the way up inside it | *Aliyah* alone above the roofs of the *Ta’im* |
+| Upper storey of *Bayis Sheni* | One block, with the way up inside it (Rambam) | *Aliyah* alone above the roofs of the *Ta’im*, a reconstruction from R’ Shemayah |
 
 ### Torah source explorer
 

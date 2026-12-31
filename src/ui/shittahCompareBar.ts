@@ -37,6 +37,26 @@ export interface ShittahCompareBarController {
   dispose(): void;
 }
 
+/** The first sentence of a text, without its full stop. A sentence ends after a word, not after an initial like "R.". */
+const firstSentence = (text: string): string => (/^.*?\p{L}{3}[)\]»”"’]*(?=[.!?](?:\s|$))/su.exec(text)?.[0] ?? text.replace(/[.!?]$/, ''));
+
+/**
+ * What a row says about the difference. English and Hebrew have their measures in `shittahDiff.ts`. The other languages say it in
+ * their own words: the measures of the two readings where their locale has them, else the first sentence about each reading.
+ */
+export function shittahDelta(row: ShittahDiffRow, lang: Lang): string {
+  const pack = getLocaleContent(lang);
+  const control = SHITTAH_CONTROLS.find(({ key }) => key === row.key)!;
+  const [a, b] = [row.valueA, row.valueB].map((value) => {
+    const at = control.values.findIndex((v) => v === value);
+    const summary = pack?.shittahSummaries[row.key]?.[at];
+    return pack?.shittahFacts[row.key]?.[at] ?? (summary && firstSentence(summary));
+  });
+  const versus = pack?.compareBarWords.compareVersus;
+  if (a && b && versus) return `${a} · ${versus} ${b}`;
+  return baseLang(lang) === 'he' ? row.deltaHe : row.deltaEn;
+}
+
 const FALLBACK = {
   en: {
     compareTitle: 'Shittah Visual Compare',
@@ -183,12 +203,9 @@ export function createShittahCompareBar(host: ShittahCompareBarHost): ShittahCom
     const head = span('cmp-row-head', '');
     head.append(span('cmp-row-title', words.title));
     if (row.has3dGhost) head.append(span('cmp-badge cmp-ghost', word(lang, 'compareGhostBadge')));
-    const delta = span('cmp-delta', base === 'he' ? row.deltaHe : row.deltaEn);
-    // The differences are written in English and Hebrew only.
-    if (lang !== base) {
-      delta.lang = base;
-      delta.dir = 'ltr';
-    }
+    const delta = span('cmp-delta', shittahDelta(row, lang));
+    delta.lang = lang;
+    delta.dir = base === 'he' ? 'rtl' : 'ltr';
     button.append(head, span('cmp-value-a', label(row.valueA, row.optionLabelA)), span('cmp-value-b', label(row.valueB, row.optionLabelB)), delta);
     return button;
   }

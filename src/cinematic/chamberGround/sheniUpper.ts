@@ -8,7 +8,7 @@ import type { Span } from '../../data/dimensions';
 import { ERA_LAYOUT } from '../../data/eras';
 import { aliyahStandsAlone } from '../../data/shittahDefaults';
 import type { ShittahOptions } from '../../data/shittahDefaults';
-import { body, slope, wall } from '../flythrough';
+import { AMAH_TRAKSIN, body, slope, wall } from '../flythrough';
 import type { Opening, Solid } from '../flythrough';
 
 /**
@@ -88,6 +88,9 @@ export function herodianHouse(
     slope('x', startX, endX, u, aliyahY, z0, z1),
     // The floor of the Aliyah, with the two openings above the Devir.
     deck(-134, -73, -10, 10, aliyahY, (x, z) => x > -125.3 && x < -122.7 && Math.abs(Math.abs(z) - 5) < 1.3),
+    // Its two Parochos, open at opposite ends like those below them.
+    body(AMAH_TRAKSIN.outerX, -112.88, -10, AMAH_TRAKSIN.clearEdge, aliyahY, high),
+    body(-114.12, AMAH_TRAKSIN.innerX, -AMAH_TRAKSIN.clearEdge, 10, aliyahY, high),
   );
   if (alone) return [...solids, ...aliyahAlone(ceiling, high)];
   solids.push(
@@ -117,7 +120,8 @@ function aliyahAlone(ceiling: number, high: number): Solid[] {
     roof(doorX - 1.25, doorX + 1.25, inner, half),
     body(west, west + t, -half, half, y, high), body(west + t, ulam, -half, -inner, y, high),
     ...wall('x', west + t, ulam, inner, half, y, high, [{ a: doorX - 1.25, b: doorX + 1.25, to: y + 6 }]),
-    ...[-1, 1].map((e) => body(poles.x + e * poles.apart - 0.14, poles.x + e * poles.apart + 0.14, poles.z - 0.14, poles.z + 0.14, y, high)),
+    // The two poles, with the rungs between them.
+    body(poles.x - 0.2, poles.x + 0.2, poles.z - poles.apart - 0.2, poles.z + poles.apart + 0.2, y, high),
     // The Ma'akeh, as wide as its foot and its coping, and the low wall on three sides of the stair.
     ...[-side, side].map((z) => body(back - 0.5, ulam, z - 0.5, z + 0.5, y, y + maakeh)), body(back - 0.5, back + 0.5, -side, side, y, y + maakeh),
     body(endX, headX + thick, z0 - thick, z0, y, y + rail), body(endX, headX + thick, z1, z1 + thick, y, y + rail), body(headX, headX + thick, z0, z1, y, y + rail),

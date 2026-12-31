@@ -851,6 +851,7 @@ export const FR_COMPARE_BAR_WORDS: Readonly<Record<string, string>> = {
   compareOpacity: 'Opacité du calque',
   compareDiffCount: 'différences',
   compareIdentical: 'Les deux préréglages concordent sur chaque lecture modélisée.',
+  compareVersus: 'contre :',
   compareGhostBadge: '3D',
   compareCollapse: 'Afficher ou masquer les détails',
   compareClose: 'Quitter la comparaison',

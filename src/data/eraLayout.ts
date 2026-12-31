@@ -167,9 +167,11 @@ export const ERA_LAYOUT = {
     // Mesibah ascends west along the north, turns south, then east to the Aliyah.
     // Its last treads pass through an opening in the floor above, from `headX` to the end.
     mesibah: { startX: -78, endX: -141, headX: -125, z0: -30, z1: -27, steps: 90, aliyahY: secondTempleLevels.ulam + 45 },
-    // The Aliyah where it stands alone above the roofs of the Ta'im: its outer walls, its door in the south, the opening above
-    // the two cedar poles [x0, x1, z0, z1], and the poles.
-    aliyah: { west: -140, half: 16, wall: 6, doorX: -85, hatch: [-88.9, -86.1, 6.8, 9.6], poles: { x: -87.5, z: 8.2, apart: 0.85 } },
+    // The Aliyah where it stands alone above the roofs of the Ta'im: its outer walls, and what R' Shemayah tells of its door (Middos
+    // 4:5). It is "between the Kodesh HaKodashim and the Heichal": its western jamb is at x = -114, where the amah between them
+    // begins, and it is 2.5 amos wide. Within it stand the two poles of cedar with rungs between them, in line with the Amah
+    // Traksin. `hatch` is the opening above them, [x0, x1, z0, z1].
+    aliyah: { west: -140, half: 16, wall: 6, doorX: -112.75, hatch: [-114, -111.8, 7.2, 9.4], poles: { x: -113.5, z: 8.3, apart: 0.6 } },
     // The roofs of the Ta'im round it: the line of their Ma'akeh, its height, and the low wall round the head of the stair, which is
     // ten tefachim high (Devarim 22:8).
     taimRoof: { west: -151, half: 35, maakeh: 3, guard: { high: 10 / 6, thick: 0.4 } },

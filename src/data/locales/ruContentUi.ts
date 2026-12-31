@@ -852,6 +852,7 @@ export const RU_COMPARE_BAR_WORDS: Readonly<Record<string, string>> = {
   compareOpacity: 'Прозрачность наложения',
   compareDiffCount: 'различий',
   compareIdentical: 'Оба пресета совпадают по всем смоделированным толкованиям.',
+  compareVersus: 'против:',
   compareGhostBadge: '3D',
   compareCollapse: 'Показать или скрыть подробности',
   compareClose: 'Выйти из сравнения',

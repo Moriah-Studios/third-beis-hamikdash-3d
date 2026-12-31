@@ -1,5 +1,13 @@
 import type { LocaleEraOverlay } from './types';
 
+/** The measures on which two readings differ, in the order of the values of the control. The bar that compares presets shows them. */
+export const FR_SHITTAH_FACTS: Readonly<Record<string, readonly string[]>> = {
+  sheniAliyahProfile: [
+    'Les murs extérieurs et le toit montent ensemble à 96 coudées au-dessus de l’Azara (90 au-dessus du sol de la Maison) ; avec 3 pour le Maaké et 1 pour le Kaleh Orev, 100 en tout (Midoth 4:6–7). La pleine hauteur des murs extérieurs est déduite du circuit intérieur du Rambam',
+    'Les toits des Ta’im sont à 51 coudées au-dessus de l’Azara (45 au-dessus du sol de la Maison) ; seule une Aliya large de 32 coudées monte plus haut, jusqu’au même toit à 96 et au même sommet à 100. Les toits inférieurs et cette largeur sont une reconstitution d’après Rabbi Chémaya',
+  ],
+};
+
 export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> = {
   lechemShape: [
     'Rabbi ‘Hanina : comme une boîte ouverte sur deux côtés. Rachi sur le ‘Houmach et le Rambam l’expliquent ainsi.',
@@ -112,8 +120,8 @@ export const FR_SHITTAH_SUMMARIES: Readonly<Record<string, readonly string[]>> =
     'Cinq espaces parallèles imbriqués par côté (6 / 6 / 5 / 3 / 5 = 25 coudées) plus trois niveaux occidentaux (3 + 3 + 2 = 8), soit trente-huit Ta’im au total, avec la cellule aux cinq portes à l’étage intermédiaire au-dessus de la Méssiba et des galeries extérieures de 5, 6 et 7 coudées. Ce plan s’associe automatiquement au tracé fuselé en lion du Rambam. L’épaisseur de mur de 0,8 coudée et le passage à x = -100 sont reconstitués.',
   ],
   sheniAliyahProfile: [
-    'Les murs extérieurs montent sur toute la hauteur de la Maison. Le chemin de la Méssiba à l’Aliya passe à l’intérieur, comme le décrit le Rambam : le circuit se trouve dans les chambres qui entourent le Hékhal. Son plan fuselé a toujours cette forme.',
-    'Les Ta’im, la Méssiba et Beith Horadath HaMaïm s’arrêtent à 45 coudées au-dessus du sol. On passe sur leurs toits jusqu’à la porte sud de l’Aliya, qui s’élève seule derrière l’Oulam. Les toits plats, le parapet (Maaké) de 3 coudées qui les entoure et la largeur de 32 coudées de l’Aliya sont une reconstitution. Ce choix sélectionne aussi le plan en gradins et les rangées de chambres.',
+    'Les murs extérieurs montent sur toute la hauteur de la Maison. Le chemin de la Méssiba à l’Aliya passe à l’intérieur, comme le décrit le Rambam : le circuit se trouve dans les chambres qui entourent le Héikhal. La hauteur des murs extérieurs est une déduction du modèle. Le plan fuselé du Rambam a toujours cette forme.',
+    'On passe sur les toits des Ta’im jusqu’à la porte sud de l’Aliya, entre le Kodesh HaKodachim et le Héikhal. À l’intérieur se dressent deux mâts de cèdre reliés par des barreaux, comme les décrit Rabbi Chémaya. L’Aliya s’élève seule derrière l’Oulam. Les toits plats à 45 coudées au-dessus du sol, le parapet (Maaké) de 3 coudées qui les entoure et la largeur de 32 coudées de l’Aliya sont une reconstitution. Ce choix sélectionne aussi le plan en gradins et les rangées de chambres.',
   ],
   kohenHedyotAvnet: [
     'L’avnèth du Kohen ordinaire est tissé de laine teinte en Tékhélèth, Argaman et Tola’ath Chani mêlée de lin blanc, identique à la ceinture du Kohen Gadol.',

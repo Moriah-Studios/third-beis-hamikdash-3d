@@ -3296,7 +3296,9 @@ export class WalkGround {
     // so walkers get ±0.17 amos of steering margin while all curtain faces stay 100% blocked.
     const inTraksin = (this.era === 'bayis_sheni' || this.era === 'bayis_sheni_ezra')
       && x >= -114.4 && x <= -112.6 && Math.abs(z) <= 10.2
-      && feet >= ERA_LAYOUT[this.era].levels.ulam - 0.5 && feet <= ERA_LAYOUT[this.era].levels.ulam + 2.0;
+      && ((feet >= ERA_LAYOUT[this.era].levels.ulam - 0.5 && feet <= ERA_LAYOUT[this.era].levels.ulam + 2.0)
+        // The two upper Parochos of the Aliyah stand as close together.
+        || (this.era === 'bayis_sheni' && Math.abs(feet - ERA_LAYOUT.bayis_sheni.mesibah.aliyahY) <= 2));
     const girth = inTraksin ? Math.min(this.girthAmos, 0.28) : this.girthAmos;
     const g2 = girth * girth;
     for (let s = 0, n = this.query(x, z, girth); s < n; s++) {

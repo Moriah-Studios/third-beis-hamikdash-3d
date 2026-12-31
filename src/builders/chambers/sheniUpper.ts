@@ -253,7 +253,10 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
             if (idx === 0 || idx === 1 || idx === 2 || idx === 3) gaps.push(door(-76, y));
           }
           // On the top storey it runs 0.02 into the ceiling, above the last tread of the stair.
-          vk.wall(m.wave, 'x', xStart, -73, ...span(side, wallLo, wallHi), y, level === 2 ? top + 0.02 : top, gaps);
+          const raise = (): void => vk.wall(m.wave, 'x', xStart, -73, ...span(side, wallLo, wallHi), y, level === 2 ? top + 0.02 : top, gaps);
+          // The spaces of the Mesibah and of Beis Horadas HaMayim end open in the west, so one sees the walls beside them from there.
+          if (idx < 2) raise();
+          else vk.exposed(raise);
         }
         // Horizontal cedar ceiling decks between storeys (leaving Mesibah ramp & 5-door cell hatches open).
         if (level < 2) {
@@ -288,11 +291,14 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
       // West nested Ta'im (x ∈ [-151, -134], 6 + 6 + 5 = 17 amos): 3 on levels 0 & 1, 2 on level 2 (= 8 cells total).
       vk.wall(m.wave, 'z', -10, 10, -134.8, -134, y, top);
       vk.wall(m.wave, 'z', -16, 16, -140.4, -139.6, y, top);
-      vk.wall(m.wave, 'z', -22, 22, -146.4, -145.6, y, top);
-      if (level < 2) {
-        vk.wall(m.wave, 'z', -27, 27, -151, -150.2, y, top);
-        vk.slab(m.cedar, -150.2, -146.4, top - 0.35, top, -22, 22);
-      }
+      // The third storey steps back from the outermost space, so its wall and the roof before it stand in the open.
+      vk.exposed(() => {
+        vk.wall(m.wave, 'z', -22, 22, -146.4, -145.6, y, top);
+        if (level < 2) {
+          vk.wall(m.wave, 'z', -27, 27, -151, -150.2, y, top);
+          vk.slab(m.cedar, -150.2, -146.4, top - 0.35, top, -22, 22);
+        }
+      });
       if (level < 2) {
         vk.slab(m.cedar, -145.6, -140.4, top - 0.35, top, -16, 16);
         vk.slab(m.cedar, -139.6, -134.8, top - 0.35, top, -10, 10);
@@ -310,7 +316,8 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
     const lul = (side: number): Sheet => [-125.3, -122.7, side * 5 - 1.3, side * 5 + 1.3];
     const { gold } = w.store.room;
     const hatch: Sheet = [endX, headX, z0, z1];
-    ceilingAssembly(rk, m, [-151.6, -72.4, -35.6, 35.6], ceiling, [hatch, ...signs.map(lul)]);
+    // On top is the way to the Aliyah: over the roofs of the Ta'im, or within one block.
+    ceilingAssembly(rk, m, [-151.6, -72.4, -35.6, 35.6], ceiling, [hatch, ...signs.map(lul)], 'sheni_gag_hataim');
     // Gold under the Kiyor of the Devir, and inside the two openings as far as the floor above.
     pierced(rk, gold, [-134, -114, -10, 10], ceiling - 0.2, ceiling, signs.map(lul));
     for (const side of signs) rk.ring(gold, ...grown(lul(side), -0.04), 0.04, ceiling - 0.2, aliyahY);
@@ -334,7 +341,7 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
       vk.ring(m.lime, -88.9, -86.1, 27.1, 29.9, 0.3, roof, roof + 1);
       vk.slab(m.cedar, -89.2, -85.8, roof + 1, roof + 1.25, 26.2, 27.1);
     });
-    w.variant('sheni-aliyah-stepped', false, () => aliyahAlone(w, skyLit, ceiling, roof));
+    w.about('sheni_gag_hataim', () => w.variant('sheni-aliyah-stepped', false, () => aliyahAlone(w, skyLit, ceiling, roof)));
     rk.slab(m.wave, -73, -67, aliyahY, high, -50, 50);
     for (const side of signs) rk.slab(m.wave, -67, -51, aliyahY, high, ...span(side, 45, 50));
     rk.slab(m.wave, -56, -51, aliyahY, high, -45, 45);
@@ -344,11 +351,19 @@ export function sheniChambers(w: Workshop, u: number, ceiling: number, roof: num
     // Preserves opposite-end folding (outer open south +Z, inner open north -Z) and lifts with Sanctuary Cutaway.
     w.about('thirteen_parochos', () => {
       const upperTop = high - 0.6;
-      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.outerX, aliyahY + 0.05, upperTop, 9.7, 1, 1, { tiers: 2, depth: 0.26 });
-      foldedDrape(w, m.tapestry, AMAH_TRAKSIN.innerX, aliyahY + 0.05, upperTop, 9.7, -1, -1, { tiers: 2, depth: 0.26 });
-      for (const px of [AMAH_TRAKSIN.outerX, AMAH_TRAKSIN.innerX]) {
-        rk.rod(m.gold, [px, upperTop + 0.12, -9.85], [px, upperTop + 0.12, 9.85], 0.12, 10);
-      }
+      const { outerX, innerX, clearEdge } = AMAH_TRAKSIN;
+      const outer = (top: number): void => {
+        foldedDrape(w, m.tapestry, outerX, aliyahY + 0.05, upperTop, 9.7, 1, 1, { tiers: 2, depth: 0.26, top });
+        w.kit.rod(m.gold, [outerX, upperTop + 0.12, -9.85], [outerX, upperTop + 0.12, top + 0.15], 0.12, 10);
+      };
+      w.variant('sheni-aliyah-unified', true, () => outer(9.7));
+      // The poles to the roof stand beside its open end. So it is drawn back up to its rod, which hangs from the ceiling there.
+      w.variant('sheni-aliyah-stepped', false, () => {
+        outer(clearEdge);
+        w.kit.slab(skyLit.gold, outerX - 0.06, outerX + 0.06, upperTop, high, clearEdge + 0.02, clearEdge + 0.14);
+      });
+      foldedDrape(w, m.tapestry, innerX, aliyahY + 0.05, upperTop, 9.7, -1, -1, { tiers: 2, depth: 0.26 });
+      rk.rod(m.gold, [innerX, upperTop + 0.12, -9.85], [innerX, upperTop + 0.12, 9.85], 0.12, 10);
     });
     ceilingAssembly(rk, m, [-73, -51, -50, 50], high);
     workmensBox(rk, m, [-124, aliyahY, 5]);
@@ -377,8 +392,11 @@ function aliyahAlone(w: Workshop, m: Mats, ceiling: number, roof: number): void 
   k.wall(m.wave, 'x', west + wall, ulam, inner, half, aliyahY, high, [{ a: doorX - 1.25, b: doorX + 1.25, y0: aliyahY, y1: aliyahY + 6 }]);
   for (const e of signs) k.slab(m.shish, doorX + e * 1.45 - 0.2, doorX + e * 1.45 + 0.2, aliyahY, aliyahY + 6, half, half + 0.3);
   k.slab(m.shish, doorX - 1.85, doorX + 1.85, aliyahY + 6, aliyahY + 6.5, half, half + 0.4);
-  // Within, beside the door, two poles of cedar go up through the opening in the roof.
-  for (const e of signs) k.cyl(m.cedar, poles.x + e * poles.apart, aliyahY, poles.z, 0.14, roof - aliyahY + 1);
+  // Within the doorway, two poles of cedar go up through the opening in the roof, with the thick end below and rungs from one to
+  // the other (R' Shemayah). They stand in line with the Amah Traksin, where the ends of the boards mark it on the floor.
+  const poleTop = roof + 1;
+  for (const e of signs) k.cyl(m.cedar, poles.x, aliyahY, poles.z + e * poles.apart, 0.2, poleTop - aliyahY, 10, 0.13);
+  for (let y = aliyahY + 0.7; y < poleTop - 0.3; y += 0.7) k.rod(m.cedar, [poles.x, y, poles.z - poles.apart], [poles.x, y, poles.z + poles.apart], 0.06);
   ceilingAssembly(k, m, [west, ulam, -half, half], high, [hatch]);
   k.ring(m.lime, ...hatch, 0.3, roof, roof + 1);
   k.slab(m.cedar, hatch[0] - 0.3, hatch[1] + 0.3, roof + 1, roof + 1.25, hatch[2] - 0.9, hatch[2]);
