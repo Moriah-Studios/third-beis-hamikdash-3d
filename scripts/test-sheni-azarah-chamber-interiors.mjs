@@ -7,6 +7,7 @@
  * `cinematic/chamberGround/sheniCourt.ts` is only compared with them, and never takes their place.
  *
  *   node scripts/test-sheni-azarah-chamber-interiors.mjs
+ *   node scripts/test-sheni-azarah-chamber-interiors.mjs --only=foot   # only the checks whose names hold this word, while one works on them
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -33,10 +34,13 @@ const { warn } = console;
 console.warn = (...words) => { if (!/did not load|aerial/i.test(String(words[0]))) warn(...words); };
 
 let bad = 0;
+const only = process.argv.find((word) => word.startsWith('--only='))?.slice(7);
 const check = async (name, run) => {
+  if (only && !name.includes(only)) return;
+  const from = performance.now();
   try {
     const note = await run();
-    console.log(`  PASS  ${name}${note ? ` — ${note}` : ''}`);
+    console.log(`  PASS  ${name}${note ? ` — ${note}` : ''} (${((performance.now() - from) / 1000).toFixed(0)} s)`);
   } catch (error) {
     bad += 1;
     console.log(`  FAIL  ${name}\n        ${String(error?.message ?? error).split('\n').slice(0, 30).join('\n        ')}`);
@@ -59,7 +63,10 @@ const { createMaterialLibrary } = await load('materials/textures');
 const materials = createMaterialLibrary({ capabilities: { getMaxAnisotropy: () => 4, maxTextureSize: 4096 } }, 'low');
 const third = new THREE.Group().add(buildTempleArchitecture(materials).group, buildSacredVessels(materials).group);
 const eras = buildTempleEras(materials, [third], { persistentGeometryCache: false });
+// The era is built while the rear HaEtz of Abba Shaul is chosen, as for one who chose it and then came to this era.
+eras.applyShittah({ ...DEFAULT_SHITTAH, lishkasHaEtzLayout: 'shared_roof_rear' });
 eras.setEra('bayis_sheni');
+const shownAtFirst = ['south', 'north'].map((side) => eras.group.getObjectByName(`sheni-haetz-in-row-${side}`)?.visible);
 const show = (options) => {
   const reading = { ...DEFAULT_SHITTAH, ...options };
   eras.applyShittah(reading);
@@ -69,16 +76,19 @@ const show = (options) => {
 
 const { levels: { kohanim: floor }, azarah: { halfWidth: half } } = ERA_LAYOUT.bayis_sheni;
 const AMAH = 0.48;
-const { CHAMBER, CHAMBER_FLOOR, MEDICHIN, MELACH, PARVAH, HAETZ, PARVAH_WAY } = plan;
+const { CHAMBER, CHAMBER_FLOOR, MEDICHIN, MELACH, PARVAH, HAETZ, PARVAH_WAY, parvahArchAt } = plan;
 /** The readings, with the side of HaGazis and HaEtz in each: 1 in the south. */
 const READINGS = [
   ['the order of the Mishnah', {}, 1],
   ['the Mishnah with the rear HaEtz of Abba Shaul', { lishkasHaEtzLayout: 'shared_roof_rear' }, 1],
   ['the order of the Rambam', { sheniChambersOrder: 'rambam' }, -1],
+  ['the order of the Rambam with the rear HaEtz of Abba Shaul', { sheniChambersOrder: 'rambam', lishkasHaEtzLayout: 'shared_roof_rear' }, -1],
 ];
+/** What stands in the room in the row when HaEtz is not there. */
+const EMPTY = { boxes: {}, wide: {}, jars: [] };
 const ROOMS = {
   HaEtz: { of: 1, x: HAETZ.x, boxes: { bench: HAETZ.bench, table: HAETZ.table }, wide: { 'stack 1': HAETZ.stacks[0], 'stack 2': HAETZ.stacks[1], 'stack 3': HAETZ.stacks[2] }, jars: HAETZ.jars },
-  HaMedichin: { of: -1, x: MEDICHIN.x, boxes: { trough: MEDICHIN.trough, table: MEDICHIN.table }, jars: MEDICHIN.jars },
+  HaMedichin: { of: -1, x: MEDICHIN.x, boxes: { trough: MEDICHIN.trough, table: MEDICHIN.table }, jars: MEDICHIN.jars, pitcher: MEDICHIN.pitcher },
   HaParvah: {
     of: -1, x: PARVAH.x, jars: PARVAH.jars,
     boxes: { ...Object.fromEntries(['slabs', 'troughs', 'benches'].flatMap((kind) => PARVAH[kind].map((box, i) => [`${kind} ${i + 1}`, box]))) },
@@ -95,10 +105,10 @@ function drawn(side, [x0, x1], [h0, h1], [d0, d1], which = () => true) {
   const zs = [side * (half - d0), side * (half - d1)];
   const box = new THREE.Box3(new THREE.Vector3(x0, floor + h0, Math.min(...zs)), new THREE.Vector3(x1, floor + h1, Math.max(...zs)));
   const metres = box.clone(); metres.min.multiplyScalar(AMAH); metres.max.multiplyScalar(AMAH);
-  const [own, points, matrix, found] = [new THREE.Box3(), [0, 1, 2].map(() => new THREE.Vector3()), new THREE.Matrix4(), []];
+  const [own, points, matrix, found, soft, turned, one] = [new THREE.Box3(), [0, 1, 2].map(() => new THREE.Vector3()), new THREE.Matrix4(), [], new THREE.Vector3(), new THREE.Matrix3(), new THREE.Vector3()];
   eras.group.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry.attributes.position || !isDrawn(mesh) || /-far$|^era-shadow/.test(mesh.name) || !which(mesh)) return;
-    const { geometry } = mesh, { index, attributes: { position } } = geometry;
+    const { geometry } = mesh, { index, attributes: { position, normal: lit } } = geometry;
     geometry.boundingBox ?? geometry.computeBoundingBox();
     for (let k = 0; k < (mesh.isInstancedMesh ? mesh.count : 1); k++) {
       if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, matrix); matrix.premultiply(mesh.matrixWorld); } else matrix.copy(mesh.matrixWorld);
@@ -111,7 +121,11 @@ function drawn(side, [x0, x1], [h0, h1], [d0, d1], which = () => true) {
         const normal = new THREE.Vector3().crossVectors(points[1].clone().sub(points[0]), points[2].clone().sub(points[0]));
         if (normal.length() < 1e-10) continue;
         normal.normalize();
-        found.push({ at, normal: [normal.x, normal.y, -side * normal.z], material: mesh.material.name, mesh });
+        // How far the normals of the corners, from which it is lit, look the same way as the face itself.
+        soft.set(0, 0, 0);
+        if (lit) for (let j = 0; j < 3; j++) soft.add(one.fromBufferAttribute(lit, index ? index.getX(i + j) : i + j));
+        const shade = lit ? soft.applyMatrix3(turned.getNormalMatrix(matrix)).normalize().dot(normal) : 1;
+        found.push({ at, normal: [normal.x, normal.y, -side * normal.z], material: mesh.material.name, mesh, shade });
       }
     }
   });
@@ -153,7 +167,8 @@ for (const [name, options, side] of READINGS) {
   const rooms = Object.fromEntries(Object.entries(ROOMS).map(([id, room]) => {
     const s = side * room.of;
     const faces = drawn(s, [room.x[0] - 0.5, room.x[1] + 0.5], [-0.5, 14.5], [-0.3, CHAMBER.deep + 0.5]);
-    return [id, { ...room, id, s, faces, solid: faces.filter((face) => !isClear(face)) }];
+    const bare = id === 'HaEtz' && options.lishkasHaEtzLayout === 'shared_roof_rear';
+    return [id, { ...room, ...(bare && EMPTY), bare, id, s, faces, solid: faces.filter((face) => !isClear(face)) }];
   }));
   // The way of the Mesibah goes on past the chamber.
   const s = -side;
@@ -168,13 +183,23 @@ const NEEDS = {
   HaMedichin: ['azarah-indoor-shish', 'azarah-indoor-marmora', 'azarah-dressed-limestone', 'azarah-indoor-ashlar', 'azarah-indoor-cedar', 'azarah-lamp-flame', 'era-hearth-glow'],
   HaMelach: ['azarah-melach-sedomis', 'azarah-dressed-limestone', 'azarah-indoor-pave', 'azarah-indoor-cedar', 'azarah-lamp-flame', 'era-hearth-glow'],
   HaParvah: ['azarah-hide-pale', 'azarah-hide-tawny', 'azarah-melach-sedomis', 'azarah-dressed-limestone', 'azarah-indoor-cedar', 'azarah-lamp-flame', 'era-hearth-glow'],
-  HaEtz: ['azarah-cut-wood', 'era-bark', 'azarah-parchment', 'azarah-indoor-marmora', 'azarah-indoor-cedar', 'azarah-lamp-flame', 'era-hearth-glow'],
+  HaEtz: ['azarah-cut-wood', 'azarah-bark', 'azarah-parchment', 'azarah-indoor-marmora', 'azarah-indoor-cedar', 'azarah-lamp-flame', 'era-hearth-glow'],
 };
+await check('an era that is built with the rear HaEtz of Abba Shaul already chosen shows nothing of HaEtz in the row', () => assert.deepEqual(shownAtFirst, [false, false]));
+
 for (const { name, rooms } of scenes) await check(`${name}: all four chambers are furnished`, () => {
   const notes = [];
   for (const room of Object.values(rooms)) {
     const inside = room.faces.filter(({ at }) => at.every(([x, h, d]) => x > room.x[0] + 0.7 && x < room.x[1] - 0.7 && h > -0.1 && h < 12.1 && d > 0.7 && d < 11.3));
     const seen = new Set(inside.map(({ material }) => material));
+    if (room.bare) {
+      // Abba Shaul: HaEtz is behind the other two chambers (Middos 5:4). The room in the row keeps its floor, its ceiling, its lamps and their shine on the wall, and nothing of HaEtz.
+      const stands = inside.filter((face) => !isClear(face)).filter(({ at }) => at.some(([, h]) => h > 0.2) && at.every(([, h]) => h < 5.2));
+      assert.deepEqual([...new Set(stands.map(({ material }) => material))], [], `${room.id} is not in the row, and still ${stands.length} triangles of its things are drawn there`);
+      for (const need of ['azarah-indoor-shish', 'azarah-indoor-cedar', 'azarah-lamp-flame', 'era-hearth-glow']) assert.ok(seen.has(need), `The room in the row has nothing of ${need}`);
+      notes.push(`${room.id} bare`);
+      continue;
+    }
     for (const need of NEEDS[room.id]) assert.ok(seen.has(need), `${room.id} has nothing of ${need}. It has ${[...seen].join(', ')}`);
     assert.ok(inside.some(({ material }) => /bronze/i.test(material)), `${room.id} has no bronze`);
     if (room.id === 'HaMedichin') {
@@ -221,6 +246,13 @@ for (const { name, rooms } of scenes) await check(`${name}: each fitting stands 
       assert.ok(Math.abs(top - jar.high - CHAMBER_FLOOR) < 0.06, `${room.id}: the jar at ${say(jar.x, jar.d)} is drawn ${top.toFixed(2)} high`);
       const beside = topUnder(look, jar.x + (jar.r + 0.06) * Math.SQRT1_2, jar.d + (jar.r + 0.06) * Math.SQRT1_2, 3)?.h ?? -9;
       assert.ok(beside < 0.3, `${room.id}: the jar at ${say(jar.x, jar.d)} is wider than its drum`);
+      count += 1;
+    }
+    if (room.pitcher) {
+      const { x, d, r, high } = room.pitcher;
+      const drawnThere = room.solid.filter(({ material, at }) => /bronze/i.test(material) && at.every(([a, h, b]) => h < 1.5 && Math.hypot(a - x, b - d) < 1));
+      const far = Math.max(...drawnThere.flatMap(({ at }) => at.map(([a, , b]) => Math.hypot(a - x, b - d)))), top = Math.max(...drawnThere.flatMap(({ at }) => at.map(([, h]) => h)));
+      assert.ok(far > r - 0.08 && far <= r + 0.005 && Math.abs(top - high - CHAMBER_FLOOR) < 0.06, `${room.id}: the pitcher is drawn ${far.toFixed(2)} wide and ${top.toFixed(2)} high`);
       count += 1;
     }
   }
@@ -346,10 +378,120 @@ for (const { name, rooms } of [scenes[0], scenes[2]]) await check(`${name}: noth
   return `bodies: ${notes.join(', ')}`;
 });
 
-// --- On foot -------------------------------------------------------------------------------------------
-
 const ground = new WalkGround();
 ground.setEra('bayis_sheni');
+const { first, corner, door, deck, lane } = PARVAH_WAY;
+const walkLine = middle(lane);
+
+// --- The shapes by themselves --------------------------------------------------------------------------
+
+await check('the bark of each log looks outward', () => {
+  let count = 0;
+  for (const { rooms: { HaEtz }, name } of scenes) {
+    if (HaEtz.bare) continue;
+    // A log is the body of its bark together with its end.
+    const logs = bodiesOf(HaEtz.solid.filter(({ material }) => material === 'azarah-bark' || material === 'azarah-cut-wood'));
+    assert.ok(logs.length > 180, `Only ${logs.length} logs are drawn`);
+    for (const { faces, lo, hi } of logs) {
+      const heart = [0, middle([lo[1], hi[1]]), middle([lo[2], hi[2]])];
+      for (const { at, normal, material, shade } of faces) {
+        if (material !== 'azarah-bark') continue;
+        const out = [0, (at[0][1] + at[1][1] + at[2][1]) / 3 - heart[1], (at[0][2] + at[1][2] + at[2][2]) / 3 - heart[2]];
+        assert.ok(dot(normal, out) > 0 && shade > 0.5, `${name}: bark of a log at ${say(...heart.slice(1))} looks inward`);
+        count += 1;
+      }
+    }
+  }
+  return `${count} triangles of bark`;
+});
+
+await check('each side that is drawn is also lit from that side', () => {
+  let count = 0;
+  for (const { rooms, name } of scenes) for (const room of Object.values(rooms)) for (const { material, shade, at } of room.solid) {
+    if (!/^azarah-/.test(material)) continue;
+    // Reversed, it would be near -1. A sharp rim of a heap of salt comes a little below 0.
+    assert.ok(shade > -0.2, `${name}, ${room.id}: ${material} at ${say(...at[0])} is lit from behind (${shade.toFixed(2)})`);
+    count += 1;
+  }
+  return `${count} triangles`;
+});
+
+await check('no measure, hide, coping or scoop goes into another thing', () => {
+  const notes = [];
+  for (const { rooms: { HaMelach, HaParvah }, name } of [scenes[0], scenes[2]]) {
+    const melach = bodiesOf(HaMelach.solid.filter(({ material, mesh }) => /^azarah-/.test(material) || /^azarah-/.test(mesh.parent?.parent?.name ?? '')));
+    const on = MELACH.bench.h[1];
+    const onBench = melach.filter(({ lo, hi }) => lo[1] > on - 0.02 && hi[1] < on + 1.2 && lo[0] > MELACH.bench.x[0] - 0.5 && lo[2] > MELACH.bench.d[0] - 0.1 && hi[2] < MELACH.bench.d[1] + 0.1);
+    const measures = onBench.filter(({ faces }) => faces[0].material === 'azarah-dressed-limestone');
+    assert.equal(measures.length, 5, `${name}: ${measures.length} measures stand on the bench`);
+    for (const one of measures) {
+      assert.ok(one.lo[0] >= MELACH.bench.x[0] && one.hi[0] <= MELACH.bench.x[1] && one.lo[2] >= MELACH.bench.d[0], `${name}: a measure stands over the edge of the bench`);
+      for (const other of onBench) assert.ok(other === one || !touch(one, other, 0.01), `${name}: the measure at ${say(...one.lo)} goes into ${other.faces[0].material} at ${say(...other.lo)}`);
+    }
+    const bronze = onBench.filter(({ faces }) => /bronze/i.test(faces[0].material)), scoops = bronze.filter(({ lo, hi }) => hi[2] - lo[2] < 0.95);
+    // Each scoop is a bowl and a shaft, which belong together.
+    assert.ok(scoops.length >= 4, `${name}: ${scoops.length} parts of scoops lie on the bench`);
+    for (const one of scoops) assert.ok(scoops.filter((other) => other !== one && touch(one, other, 0)).length <= 1 && !bronze.some((other) => !scoops.includes(other) && touch(one, other, 0)), `${name}: two scoops go into each other or into the basin at ${say(...one.lo)}`);
+    // The edges of the bins.
+    const top = MELACH.back.h[1];
+    const copings = bodiesOf(HaMelach.solid.filter(({ material, at }) => material === 'azarah-indoor-shish' && at.every(([, h]) => h > top - 0.125 && h < top + 0.01)));
+    assert.ok(copings.length >= 2, `${name}: ${copings.length} copings are drawn`);
+    const tops = copings.flatMap(({ faces }) => faces.filter(({ normal, at }) => normal[1] > 0.99 && Math.abs(at[0][1] - top) < 0.004)), look = column(tops);
+    for (let x = 3.72; x < 6.6; x += 0.043) for (let d = 3.31; d < 3.95; d += 0.017) assert.ok(look(x, d).length < 2, `${name}: two copings lie in one place at ${say(x, d)}`);
+
+    const all = bodiesOf(HaParvah.solid.filter(({ material, mesh }) => /^azarah-/.test(material) || /^azarah-/.test(mesh.parent?.parent?.name ?? '')));
+    const hides = all.filter(({ faces }) => /^azarah-hide/.test(faces[0].material)), stones = all.filter(({ faces }) => /limestone|shish/.test(faces[0].material));
+    assert.ok(hides.length >= 3 + 4 * 4, `${name}: ${hides.length} hides are drawn`);
+    hides.forEach((one, i) => {
+      for (const other of hides.slice(i + 1)) assert.ok(!near(one, other, 0) || !touch(one, other, 0), `${name}: two hides go into each other at ${say(...one.lo)} and ${say(...other.lo)}`);
+      for (const stone of stones) assert.ok(!near(one, stone, 0) || !touch(one, stone, 0), `${name}: the hide at ${say(...one.lo)} goes into the stone at ${say(...stone.lo)}`);
+    });
+    // The three that lie flat are within the raised edges.
+    const flat = hides.filter(({ lo, hi }) => hi[1] - lo[1] < 0.1);
+    assert.equal(flat.length, 3, `${name}: ${flat.length} hides lie flat`);
+    for (const { lo, hi } of flat) assert.ok(PARVAH.slabs.some(({ x, d }) => lo[0] > x[0] + 0.12 && hi[0] < x[1] && lo[2] > d[0] + 0.12 && hi[2] < d[1] - 0.12), `${name}: the hide at ${say(...lo)} to ${say(...hi)} leaves its slab`);
+    notes.push(`${measures.length} measures, ${hides.length} hides`);
+  }
+  return notes.join('; ');
+});
+
+await check('the arch lies on the whole cap of its pier, the way below it is open, and each step of the Mesibah is half an amah', () => {
+  let [least, sights] = [Infinity, 0];
+  for (const { name, options, s, way } of scenes) {
+    const look = column(way), { cap } = PARVAH_WAY.pier;
+    for (let x = cap.x[0] + 0.03; x < PARVAH_WAY.curve[0][0] - 0.01; x += 0.05) for (let d = 8.43; d < 11.08; d += 0.1) {
+      const hits = look(x, d);
+      const bearing = hits.filter(({ h, face }) => h < cap.h[1] + 0.01 && face.normal[1] > 0.9).at(-1), soffit = hits.filter(({ h, face }) => h > 4.95 && h < door && face.normal[1] < -0.1)[0];
+      assert.ok(bearing && soffit && Math.abs(bearing.h - cap.h[1]) < 1e-3, `${name}: the pier or the arch is missing at ${say(x, d)}`);
+      least = Math.min(least, bearing.h - soffit.h);
+      assert.ok(soffit.h <= bearing.h, `${name}: ${((soffit.h - bearing.h) * 48).toFixed(1)} cm of light between the pier and the arch at ${say(x, d)}`);
+    }
+    // Below the arch nothing is drawn, neither within the stone nor on its two faces: one can look through. As far as 8 amos from the wall stand the piers of the watch rooms.
+    const stones = way.map((face) => bounded([face])).filter(({ lo, hi }) => hi[0] > -24.7 && lo[0] < -13.3 && hi[2] > 8.1 && lo[2] < 11.7);
+    for (let x = -24.6; x < -13.3; x += 0.47) for (let h = 0.61; h < parvahArchAt(x) - 0.06; h += 0.29) {
+      const [from, to] = [[x, h, 8.1], [x, h, 11.7]];
+      const met = stones.find(({ faces: [face], lo, hi }) => lo[0] <= x && hi[0] >= x && lo[1] <= h && hi[1] >= h && pierces(from, to, face.at));
+      assert.ok(!met, `${name}: ${met?.faces[0].material} closes the way under the arch at ${say(x, h, met?.lo[2] ?? 0)}`);
+      sights += 1;
+    }
+    ground.setShittah({ ...DEFAULT_SHITTAH, ...options });
+    // The steps, as they are drawn and as he walks on them, from the floor to the last landing.
+    const line = [...Array(8).keys()].map((i) => [first.from - 0.25 + i * 0.5, middle(first.lane)]).slice(0, 7).concat([...Array(6).keys()].map((i) => [middle(PARVAH_WAY.second.lane), PARVAH_WAY.second.from + 0.25 + i * 0.5]), [...Array(14).keys()].map((i) => [PARVAH_WAY.bridge.from - 0.25 + i * 0.5, walkLine]));
+    let [low, rises] = [CHAMBER_FLOOR, 0];
+    for (const [x, d] of line) {
+      const top = topUnder(look, x, d, low + 0.75).h, feet = ground.floor(x, s * (half - d), floor + low) - floor;
+      assert.ok(Math.abs(top - feet) < 0.002, `${name}: at ${say(x, d)} he walks at ${feet.toFixed(3)} and the stone is at ${top.toFixed(3)}`);
+      const up = top - low;
+      assert.ok(Math.abs(up) < 0.036 || Math.abs(up - 0.5) < 0.002, `${name}: at ${say(x, d)} the step is ${up.toFixed(3)} high`);
+      if (up > 0.1) { rises += 1; low = top; }
+    }
+    assert.ok(rises === 25 && Math.abs(low - PARVAH_WAY.deck) < 0.002, `${name}: ${rises} steps, up to ${low.toFixed(3)}`);
+  }
+  return `the stone is let ${(least * 48).toFixed(1)} cm into the cap; ${sights} lines of sight below the arch are free; 25 steps in each reading`;
+});
+
+// --- On foot -------------------------------------------------------------------------------------------
+
 /** Holds the forward key along the points of the plan, and back again, at two paces. `visit` hears of each place. */
 function follow(s, label, points, ends, visit) {
   for (const pace of [0.12, 0.6]) for (const way of [points, [...points].reverse()]) {
@@ -369,57 +511,91 @@ function follow(s, label, points, ends, visit) {
     assert.ok(Math.abs(at[1] - floor - end) < 0.2, `${label}: he ends at height ${(at[1] - floor).toFixed(2)} and not at ${end}`);
   }
 }
-/** Whether what is drawn carries him, and whether his body has room: from 10 cm over his feet to 2.5 m, in eight directions. */
-function bodyRoom(faces, metres) {
-  const look = column(faces);
-  const [girth, ankle, head] = [(0.38 * 0.48) / metres, 0.1 / metres, 2.5 / metres];
-  const cells = new Map();
-  for (const face of faces) {
-    const box = bounded([face]);
-    for (let i = Math.floor(box.lo[0] - 0.5); i <= box.hi[0] + 0.5; i++) for (let j = Math.floor(box.lo[2] - 0.5); j <= box.hi[2] + 0.5; j++) {
-      const key = `${i},${j}`;
-      if (cells.has(key)) cells.get(key).push(box); else cells.set(key, [box]);
+/**
+ * Whether what is drawn carries him, and whether his body has room: in eight directions, from 10 cm over his feet to 2.5 m. `least` takes the
+ * lowest thing over any part of him, in metres.
+ */
+function bodyRoom(faces, metres, least) {
+  const look = faces.look ??= column(faces);
+  const [girth, ankle, head] = [(0.38 * 0.48) / metres * 0.99, 0.1 / metres, 2.5 / metres];
+  if (!faces.cells) {
+    faces.cells = new Map();
+    for (const face of faces) {
+      const box = bounded([face]);
+      for (let i = Math.floor(box.lo[0] - 0.4); i <= box.hi[0] + 0.4; i++) for (let j = Math.floor(box.lo[2] - 0.4); j <= box.hi[2] + 0.4; j++) {
+        const key = `${i},${j}`;
+        if (faces.cells.has(key)) faces.cells.get(key).push(box); else faces.cells.set(key, [box]);
+      }
     }
   }
+  const round = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos((k * Math.PI) / 4) * girth, Math.sin((k * Math.PI) / 4) * girth]);
   return ([x, h, d], label) => {
-    const hits = look(x, d);
-    // His feet are longer than the 2 cm by which a tread juts out over the one below it.
-    const under = [[0, 0], [0.06, 0], [-0.06, 0], [0, 0.06], [0, -0.06]].flatMap(([u, v]) => look(x + u, d + v)).filter(({ face }) => face.normal[1] > 0.3)
+    // `WalkGround.floor` feels for the ground as far as 0.1 from his middle, so his foot may rest on the edge of a step.
+    const under = [[0, 0], [0.11, 0], [-0.11, 0], [0, 0.11], [0, -0.11]].flatMap(([u, v]) => look(x + u, d + v)).filter(({ face }) => face.normal[1] > 0.3)
       .reduce((best, { h: top }) => (Math.abs(top - h) < Math.abs(best - h) ? top : best), -99);
     assert.ok(Math.abs(under - h) < 0.12, `${label}: at ${say(x, h, d)} the nearest stone is at ${under.toFixed(2)}`);
-    const over = hits.find(({ h: at }) => at > h + 0.7 && at < h + head);
-    assert.ok(!over, `${label}: over ${say(x, h, d)} hangs ${over?.face.material} at ${over?.h.toFixed(2)}`);
-    const beside = cells.get(`${Math.floor(x)},${Math.floor(d)}`) ?? [];
-    for (const [reach, from] of [[girth, 0.75], [girth * 0.6, ankle]]) for (let k = 0; k < 8; k++) {
-      const [u, v] = [Math.cos((k * Math.PI) / 4) * reach, Math.sin((k * Math.PI) / 4) * reach];
-      for (const up of from === ankle ? [0.75] : [0.75, 1.2, 1.7, 2.5, 3.3, 4.2, head]) {
-        const [a, b] = [[x, h + up, d], [x + u, h + up, d + v]];
-        for (const { faces: [face], lo, hi } of beside) {
-          if (hi[1] < h + up || lo[1] > h + up || lo[0] > Math.max(a[0], b[0]) || hi[0] < Math.min(a[0], b[0]) || lo[2] > Math.max(a[2], b[2]) || hi[2] < Math.min(a[2], b[2])) continue;
-          assert.ok(!pierces(a, b, face.at), `${label}: at ${say(x, h, d)}, ${up.toFixed(1)} over his feet, he touches ${face.material}`);
-        }
+    for (const [u, v] of [[0, 0], ...round]) {
+      const over = look(x + u, d + v).find(({ h: at }) => at > h + 0.7);
+      if (over && (over.h - h) * metres < least.metres) Object.assign(least, { metres: (over.h - h) * metres, at: say(x, h, d), what: over.face.material });
+      assert.ok(!over || over.h >= h + head, `${label}: ${((over?.h - h) * metres).toFixed(2)} m over his feet at ${say(x, h, d)} hangs ${over?.face.material}`);
+    }
+    const beside = (faces.cells.get(`${Math.floor(x)},${Math.floor(d)}`) ?? []).filter(({ lo, hi }) => hi[1] > h + ankle && lo[1] < h + head && lo[0] < x + girth && hi[0] > x - girth && lo[2] < d + girth && hi[2] > d - girth);
+    if (!beside.length) return;
+    for (const up of [ankle, 2 * ankle, 3 * ankle, 0.75, 1.2, 1.7, 2.1, 2.5, 2.9, 3.3, 3.7, 4.2, 4.7, head].filter((v) => v <= head)) for (const [u, v] of round) {
+      const [from, to] = [[x, h + up, d], [x + u, h + up, d + v]];
+      for (const { faces: [face], lo, hi } of beside) {
+        if (hi[1] < h + up || lo[1] > h + up || lo[0] > Math.max(from[0], to[0]) || hi[0] < Math.min(from[0], to[0]) || lo[2] > Math.max(from[2], to[2]) || hi[2] < Math.min(from[2], to[2])) continue;
+        if (!pierces(from, to, face.at)) continue;
+        // A step up is no hindrance for his foot.
+        if (up < 0.7 && (hi[1] <= h + 0.72 || look(x + u, d + v).some(({ h: top, face: f }) => f.normal[1] > 0.9 && top > h + up && top <= h + 0.72))) continue;
+        assert.fail(`${label}: at ${say(x, h, d)}, ${(up * metres).toFixed(2)} m over his feet, he touches ${face.material}`);
       }
     }
   };
 }
+/**
+ * Sends him from a place to wherever he can go within `bounds`, a fifth of an amah at a time, up the stairs too, and to the place where he is
+ * stopped. `visit` hears of each. So the whole width of each flight and each corner of a room is trodden, and not a line that somebody drew.
+ */
+function roam(s, [x, d, h], bounds, visit) {
+  const pace = 0.2, start = ground.stand(x, s * (half - d), floor + h + 1);
+  assert.ok(Math.abs(start[1] - floor - h) < 0.1, `He begins at height ${(start[1] - floor).toFixed(2)} and not at ${h}`);
+  const [seen, queue] = [new Set(['0,0,0']), [[0, 0, [...start]]]];
+  let count = 0;
+  while (queue.length) {
+    const [i, j, at] = queue.pop();
+    visit([at[0], at[1] - floor, half - s * at[2]]);
+    count += 1;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const [tx, tz] = [x + (i + a) * pace, s * (half - (d + (j + b) * pace))];
+      if (tx < bounds.x[0] || tx > bounds.x[1] || d + (j + b) * pace < bounds.d[0] || d + (j + b) * pace > bounds.d[1]) continue;
+      const next = [...ground.step(at, tx - at[0], tz - at[2])];
+      const key = `${i + a},${j + b},${Math.round((next[1] - floor) * 2)}`;
+      if (Math.hypot(next[0] - tx, next[2] - tz) > 0.02) {
+        // He is stopped, or slides along something. That place too is one where he stands.
+        if (Math.hypot(next[0] - at[0], next[2] - at[2]) > 0.02) visit([next[0], next[1] - floor, half - s * next[2]]);
+      } else if (!seen.has(key)) { seen.add(key); queue.push([i + a, j + b, next]); }
+    }
+  }
+  return count;
+}
 
-const { first, corner, door, roof, lane } = PARVAH_WAY;
-const walkLine = middle(lane), up = middle(first.lane);
-const MESIBAH = [[-34, 9], [-33.4, 4.2], [-32.6, up], [-27.83, up], [-27.83, walkLine], [-24, walkLine], [-18, walkLine], [-13.3, walkLine]];
+const up = middle(first.lane);
+const MESIBAH = [[-34, 9], [-33.4, 4.2], [-32.6, up], [-27.83, up], [-27.83, walkLine], [-24, walkLine], [-18, walkLine], [-13.8, walkLine]];
+/** What was already looked at. The readings share their stones, apart from the room of HaEtz. */
+const looked = new Set(), low = { metres: Infinity }, stair = { metres: Infinity };
 for (const { name, options, side, s, rooms, way } of scenes) await check(`${name}: on foot into the four chambers and out, and up the Mesibah and down, at all three lengths of the amah`, () => {
   let places = 0;
+  const faults = new Map();
   for (const [standard, { meters }] of Object.entries(AMAH_STANDARDS)) {
     ground.setAmahStandard(standard);
     ground.setShittah({ ...DEFAULT_SHITTAH, ...options });
-    // The whole model grows with the amah, so the stones keep their places in amos.
-    const roomy = bodyRoom(way, meters);
-    const visit = (at, label) => { places += 1; if (at[0] < -13.2 && at[0] > MEDICHIN.x[0] && at[2] < 11.9) roomy(at, label); };
-    follow(s, `${standard}: up the Mesibah`, MESIBAH, [CHAMBER_FLOOR, roof], visit);
+    follow(s, `${standard}: up the Mesibah`, MESIBAH, [CHAMBER_FLOOR, deck]);
     // The two landings are where the plan says.
     const at = (x, d, h) => ground.stand(x, s * (half - d), floor + h + 1)[1] - floor;
     assert.ok(Math.abs(at(-27.9, up, corner) - corner) < 1e-6 && Math.abs(at(-27.9, walkLine, door) - door) < 1e-6, `${standard}: the landings`);
     // The gate at its head is shut, and the edges hold him.
-    for (const [from, to] of [[[-14, walkLine, roof], [4, 0]], [[-14, walkLine, roof], [0, 3]], [[-14, walkLine, roof], [0, -3]], [[-21.8, walkLine, 9.75], [0, 3]], [[-21.8, walkLine, 9.75], [0, -3]], [[-28, 9, door], [-3, 0]]]) {
+    for (const [from, to] of [[[-14, walkLine, deck], [4, 0]], [[-14, walkLine, deck], [0, 3]], [[-14, walkLine, deck], [0, -3]], [[-21.8, walkLine, door + 3.5], [0, 3]], [[-21.8, walkLine, door + 3.5], [0, -3]], [[-28, 9, door], [-3, 0]]]) {
       let here = [...ground.stand(from[0], s * (half - from[1]), floor + from[2] + 1)];
       const height = here[1];
       assert.ok(Math.abs(height - floor - from[2]) < 0.2, `${standard}: at ${say(...from)} he is put at height ${(height - floor).toFixed(2)}`);
@@ -433,14 +609,45 @@ for (const { name, options, side, s, rooms, way } of scenes) await check(`${name
     follow(s, `${standard}: into HaMedichin`, [[-34, 15], [-34, 3.4], [-37.4, 3.4], [-37.4, 9.6], [-34, 9.6]], [0.04, CHAMBER_FLOOR]);
     follow(s, `${standard}: into HaParvah`, [[-5, 15], [-5, 1.4], [-1, 2.8], [-1, 9.8], [-6.8, 9.8], [-6.8, 3]], [0.04, CHAMBER_FLOOR]);
     follow(s, `${standard}: into HaMelach`, [[20, 16], [13, 16], [13, 11], [13, 4.3], [18.8, 4.3], [18.8, 10.4], [7.2, 10.4], [7.2, 4.3]], [-2.46, CHAMBER_FLOOR]);
-    // He goes round what stands there.
+    // He goes round what stands there, and nothing that stands in a room is open to him.
     for (const room of Object.values(rooms)) {
       for (const { x, d } of Object.values({ ...room.boxes, ...room.wide })) assert.ok(ground.blocked(middle(x), room.s * (half - middle(d)), floor + CHAMBER_FLOOR), `${standard}, ${room.id}: he can stand in ${say(...x, ...d)}`);
-      for (const jar of room.jars) assert.ok(ground.blocked(jar.x, room.s * (half - jar.d), floor + CHAMBER_FLOOR), `${standard}, ${room.id}: he can stand in the jar at ${say(jar.x, jar.d)}`);
+      for (const jar of [...room.jars, ...(room.pitcher ? [room.pitcher] : [])]) assert.ok(ground.blocked(jar.x, room.s * (half - jar.d), floor + CHAMBER_FLOOR), `${standard}, ${room.id}: he can stand in the vessel at ${say(jar.x, jar.d)}`);
     }
+    // The room in the row is free where the table of HaEtz stands in the other reading.
+    if (rooms.HaEtz.bare) for (const { x, d } of [HAETZ.table, HAETZ.bench, ...HAETZ.stacks]) assert.ok(!ground.blocked(Math.max(-40.8, Math.min(-27.2, middle(x))), side * (half - middle(d)), floor + CHAMBER_FLOOR), `${standard}: something unseen stands at ${say(...x, ...d)}`);
+
+    /** Everywhere that he can go, his whole body has room among what is drawn. */
+    const everywhere = (part, t, faces, from, bounds) => {
+      const [onFloor, onStair] = [bodyRoom(faces, meters, low), bodyRoom(faces, meters, stair)], fresh = !looked.has(part);
+      looked.add(part);
+      const highest = { h: -9 };
+      const count = roam(t, from, bounds, (spot) => {
+        if (spot[1] > highest.h) highest.h = spot[1];
+        if (fresh) {
+          try { (spot[1] > 0.3 ? onStair : onFloor)(spot, part); } catch (fault) {
+            // Each kind of fault once, with the first place.
+            const kind = fault.message.replace(/-?\d+\.\d+/g, '');
+            if (!faults.has(kind)) faults.set(kind, fault.message);
+          }
+        }
+        // The recess below the landing is too low for him.
+        assert.ok(spot[1] > 1 || part.indexOf('HaMedichin') < 0 || spot[0] < -29.19 || spot[0] > -26 || spot[2] < 5.7, `${standard}: he stands under the landing at ${say(...spot)}`);
+      });
+      places += count;
+      return highest.h;
+    };
+    const sign = `${side}, ${standard}`;
+    const top = everywhere(`HaMedichin and the Mesibah, ${sign}`, s, way, [-34, 10.6, CHAMBER_FLOOR], { x: [-41.3, -12], d: [0.7, 11.75] });
+    assert.ok(Math.abs(top - deck) < 0.01, `${standard}: the highest place that he comes to is ${top.toFixed(2)}`);
+    everywhere(`HaParvah, ${sign}`, s, rooms.HaParvah.solid, [-5, 10.6, CHAMBER_FLOOR], { x: [-12.3, 2.3], d: [0.7, 11.75] });
+    everywhere(`HaMelach, ${sign}`, s, rooms.HaMelach.solid, [13, 10.6, CHAMBER_FLOOR], { x: [3.7, 22.3], d: [0.7, 11.75] });
+    everywhere(`HaEtz${rooms.HaEtz.bare ? ' bare' : ''}, ${sign}`, side, rooms.HaEtz.solid, [-34, 10.6, CHAMBER_FLOOR], { x: [-41.3, -26.7], d: [0.7, 11.75] });
+    everywhere(`under the arch, ${sign}`, s, way, [-20, 10, 0.04], { x: [-25.6, -13.1], d: [5, 11.2] });
   }
   ground.setAmahStandard('rav_chaim_naeh');
-  return `${places} places on the Mesibah`;
+  assert.deepEqual([...faults.values()], []);
+  return `${places} places. The least headroom is ${stair.metres.toFixed(2)} m on the Mesibah, at ${stair.at} under ${stair.what}, and ${low.metres.toFixed(2)} m on the floors, at ${low.at} under ${low.what}`;
 });
 
 await check('no one who stands on the court is lifted on to the stair or the bridge', () => {

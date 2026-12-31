@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { AZARAH_GATES } from '../../cinematic/flythrough';
 import {
-  CHAMBER, CHAMBER_FLOOR, HAETZ, HAETZ_REAR, MEDICHIN, MELACH, PARVAH, PARVAH_WAY, gazisWay, parvahArch, parvahFlightEnd, parvahFlightTop, parvahLane,
+  CHAMBER, CHAMBER_FLOOR, HAETZ, HAETZ_REAR, MEDICHIN, MELACH, PARVAH, PARVAH_WAY, RIM_JUT, gazisWay, haetzInRow, parvahArch, parvahFlightEnd, parvahFlightTop, parvahLane,
 } from '../../cinematic/chamberGround/sheniCourt';
 import type { CourtPlan, Fitting, ParvahFlight, Vessel } from '../../cinematic/chamberGround/sheniCourt';
 import { MOKED_BEDDING, MOKED_LAMBS } from '../../data/chamberCatalog';
@@ -318,6 +318,9 @@ class Room {
     this.kit.add(mat, geo.applyMatrix4(mx(this.at(x, h, d), [0, (this.s > 0 ? NORTH : SOUTH) + turn, 0])), uv);
   }
 
+  /** The `turn` for `put` with which the +X of a thing points along the wall to the east at 0, and into the court at a quarter turn. */
+  heading(angle: number): number { return this.s > 0 ? angle + Math.PI : -angle; }
+
   /** The inner face of one of the four walls, at a place along it. */
   face(wall: Wall, at: number, h: number): Face {
     const [x0, x1] = [this.x[0] + CHAMBER.wall, this.x[1] - CHAMBER.wall];
@@ -335,7 +338,7 @@ type Lamp = readonly [Wall, number, number];
 interface InsideStock {
   /** The masonry of the stair, in courses that fit a room. */
   ashlar: THREE.Material;
-  salt: THREE.Material; chalk: THREE.Material; parchment: THREE.Material; hides: readonly THREE.Material[]; wood: THREE.Material; flame: THREE.Material;
+  salt: THREE.Material; chalk: THREE.Material; parchment: THREE.Material; hides: readonly THREE.Material[]; wood: THREE.Material; bark: THREE.Material; flame: THREE.Material;
   /** For each material the one that takes the light of the lamps. */
   indoor: ReadonlyMap<THREE.Material, THREE.Material>;
 }
@@ -373,12 +376,14 @@ function insideStock(w: Workshop): InsideStock {
     const chalk = lit(m.shish, 'azarah-dressed-limestone');
     chalk.color.setRGB(0.98, 0.93, 0.84);
     const parchment = tone('azarah-parchment', 1, 0.88, 0.68);
+    // The bark of the trees outside is made of a photograph of grey rock, which in a room looks like pipes of stone.
+    const bark = tone('azarah-bark', 0.4, 0.26, 0.16, 1);
     const hides = [tone('azarah-hide-pale', 0.98, 0.84, 0.66), tone('azarah-hide-tawny', 0.88, 0.7, 0.52)];
-    const indoor = new Map<THREE.Material, THREE.Material>([ashlar, salt, chalk, parchment, ...hides, wood].map((mat) => [mat, mat]));
+    const indoor = new Map<THREE.Material, THREE.Material>([ashlar, salt, chalk, parchment, ...hides, wood, bark].map((mat) => [mat, mat]));
     for (const [from, name] of [[m.shish, 'shish'], [m.limestone, 'limestone'], [m.pave, 'pave'], [m.kachal, 'kachal'], [m.marmora, 'marmora'], [m.cedar, 'cedar']] as const) {
       indoor.set(from, lit(from, `azarah-indoor-${name}`));
     }
-    insideStocks.set(w, stock = { ashlar, salt, chalk, parchment, hides, wood, flame, indoor });
+    insideStocks.set(w, stock = { ashlar, salt, chalk, parchment, hides, wood, bark, flame, indoor });
   }
   return stock;
 }
@@ -451,8 +456,8 @@ function cedarCeiling(r: Room, m: Workshop['m']): void {
     const x = x0 + ((i + 0.5) * (x1 - x0)) / beams;
     r.box(m.cedar, [x - 0.2, x + 0.2], [d0 - 0.1, d1 + 0.1], [BEAM_FOOT, 11.9]);
   }
-  // A shelf of dressed stone that takes the ends of the beams.
-  for (const d of [[d0 - 0.02, d0 + 0.2], [d1 - 0.2, d1 + 0.02]] as const) r.box(m.shish, [x0 - 0.02, x1 + 0.02], d, [BEAM_FOOT - 0.24, BEAM_FOOT + 0.02]);
+  // A shelf of dressed stone that takes the ends of the beams. It is thin, so that 2.5 m stay free over the high landing of the Mesibah.
+  for (const d of [[d0 - 0.02, d0 + 0.2], [d1 - 0.2, d1 + 0.02]] as const) r.box(m.shish, [x0 - 0.02, x1 + 0.02], d, [BEAM_FOOT - 0.1, BEAM_FOOT + 0.02]);
 }
 /** The underside of the beams. */
 const BEAM_FOOT = 11.44;
@@ -499,18 +504,18 @@ const stoneCup = (r: Room, mat: THREE.Material, x: number, h: number, d: number,
 const basin = (r: Room, mat: THREE.Material, x: number, h: number, d: number, wide: number, high: number): void => r.lathe(mat, x, h, d, [
   [0.001, 0], [wide * 0.42, 0], [wide * 0.4, high * 0.12], [wide * 0.78, high * 0.5], [wide * 0.94, high * 0.94], [wide * 1.04, high], [wide, high * 1.04], [wide * 0.88, high * 0.96], [wide * 0.7, high * 0.52], [wide * 0.34, high * 0.2], [0.001, high * 0.18],
 ], 24);
-/** A pitcher of bronze with its handle, which stands on the side of `turn`. */
-function pitcher(r: Room, mat: THREE.Material, x: number, h: number, d: number, high: number, turn: number): void {
+/** A pitcher of bronze. Its handle points to `toward`: see `Room.heading`. */
+function pitcher(r: Room, mat: THREE.Material, x: number, h: number, d: number, high: number, toward: number): void {
   const a = high;
   r.lathe(mat, x, h, d, [[0.001, 0], [a * 0.2, 0], [a * 0.18, a * 0.05], [a * 0.33, a * 0.3], [a * 0.31, a * 0.5], [a * 0.14, a * 0.74], [a * 0.13, a * 0.88], [a * 0.21, a], [a * 0.18, a], [a * 0.1, a * 0.86], [0.001, a * 0.84]], 18);
   const curve = new THREE.CatmullRomCurve3(([[0.17, 0.97], [0.36, 0.95], [0.45, 0.76], [0.4, 0.55], [0.3, 0.46]] as const).map(([u, v]) => new THREE.Vector3(u * a, v * a, 0)));
-  r.put(mat, new THREE.TubeGeometry(curve, 10, a * 0.028, 6), x, h, d, turn);
+  r.put(mat, new THREE.TubeGeometry(curve, 10, a * 0.028, 6), x, h, d, r.heading(toward));
 }
-/** A scoop of bronze that lies on something, with its handle to the side of `turn`. */
-function scoop(r: Room, mat: THREE.Material, x: number, h: number, d: number, turn: number, tilt = 0): void {
+/** A scoop of bronze that lies on something. Its handle points to `toward`: see `Room.heading`. */
+function scoop(r: Room, mat: THREE.Material, x: number, h: number, d: number, toward: number, tilt = 0): void {
   const bowl = new THREE.LatheGeometry(([[0.001, 0], [0.1, 0.015], [0.17, 0.07], [0.2, 0.15], [0.185, 0.15], [0.155, 0.08], [0.09, 0.032], [0.001, 0.02]] as const).map(([a, b]) => new THREE.Vector2(a, b)), 14).scale(1.25, 1, 1);
   const shaft = new THREE.CylinderGeometry(0.022, 0.03, 0.62, 6).rotateZ(Math.PI / 2 - 0.12).translate(0.52, 0.15, 0);
-  for (const part of [bowl, shaft]) r.put(mat, part.rotateZ(tilt), x, h, d, turn);
+  for (const part of [bowl, shaft]) r.put(mat, part.rotateZ(tilt), x, h, d, r.heading(toward));
 }
 
 /** Lumps of the rock from which the salt was broken, on a surface of the height `rise`. */
@@ -610,15 +615,18 @@ function stoneTable(r: Room, slab: THREE.Material, legs: THREE.Material, { x, d,
   for (const a of [[d[0], d[0] + 0.09], [d[1] - 0.09, d[1]]] as const) r.box(slab, [x[0] + 0.09, x[1] - 0.09], a, [top - 0.02, h[1]]);
 }
 
-/** A box of stone slabs that is open above. `cope` is the height of the rounded edge round it. */
-function trough(r: Room, stone: THREE.Material, edge: THREE.Material, { x, d, h }: Fitting, side: number, floor: number, cope = 0.12): void {
+/**
+ * A box of stone slabs that is open above. `cope` is the height of the edge round it, which juts out a little. With `meets`, the end nearest to the
+ * wall of the Azarah stands against another box, and its edge begins where that of the other ends.
+ */
+function trough(r: Room, stone: THREE.Material, edge: THREE.Material, { x, d, h }: Fitting, side: number, floor: number, cope = 0.12, meets = false): void {
   const top = h[1] - cope;
   r.box(stone, x, d, [h[0] - 0.03, floor]);
   for (const a of [[x[0], x[0] + side], [x[1] - side, x[1]]] as const) r.box(stone, a, d, [floor, top]);
   for (const a of [[d[0], d[0] + side], [d[1] - side, d[1]]] as const) r.box(stone, [x[0] + side, x[1] - side], a, [floor, top]);
-  const j = 0.05;
-  for (const a of [[x[0] - j, x[0] + side + j], [x[1] - side - j, x[1] + j]] as const) r.box(edge, a, [d[0] - j, d[1] + j], [top, h[1]]);
-  for (const a of [[d[0] - j, d[0] + side + j], [d[1] - side - j, d[1] + j]] as const) r.box(edge, [x[0] + side + j, x[1] - side - j], a, [top, h[1]]);
+  const j = RIM_JUT, from = d[0] + (meets ? j : -j);
+  for (const a of [[x[0] - j, x[0] + side + j], [x[1] - side - j, x[1] + j]] as const) r.box(edge, a, [from, d[1] + j], [top, h[1]]);
+  for (const a of [[from, d[0] + side + j], [d[1] - side - j, d[1] + j]] as const) r.box(edge, [x[0] + side + j, x[1] - side - j], a, [top, h[1]]);
 }
 
 // --- The four chambers ----------------------------------------------------------------------------
@@ -626,7 +634,7 @@ function trough(r: Room, stone: THREE.Material, edge: THREE.Material, { x, d, h 
 /** The Mesibah of Middos 5:3, from the floor of HaMedichin to the edge of the roof of HaParvah. Its plan and what is known of it are at `PARVAH_WAY`. */
 function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void {
   const { m } = w;
-  const { first, second, bridge, landings, recess, pier, wicket, posts, tread, rail, cope, jut, thick, roof, door, corner, head } = PARVAH_WAY;
+  const { first, second, bridge, landings, recess, curve, pier, wicket, posts, tread, rail, cope, jut, thick, deck, door, corner, head } = PARVAH_WAY;
   const foot = 0.05, paver = 0.08, sunk = 0.06;
   // The stair goes up in the chamber, and then out before the wall.
   let [r, stone] = [inside, ashlar];
@@ -651,7 +659,7 @@ function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void
   };
   const newel = ([x0, x1]: Pair, [d0, d1]: Pair, low: number, high: number): void => {
     r.box(stone, [x0, x1], [d0, d1], [low, high]);
-    r.box(m.shish, [x0 - 0.06, x1 + 0.06], [d0 - 0.06, d1 + 0.06], [high, high + 0.2]);
+    r.box(m.shish, [x0 - 0.045, x1 + 0.045], [d0 - 0.045, d1 + 0.045], [high, high + 0.2]);
   };
   const rise = (flight: ParvahFlight): number => (flight.high - flight.low) / flight.risers;
 
@@ -663,7 +671,7 @@ function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void
   r.along(stone, [[first.from, foot], ...steps(first).slice(0, first.open * 2), [opened, foot]], [guard[0], first.wide - 0.02]);
   pave(first);
   parapet('x', [[opened + 0.4, parvahFlightTop(first, opened + 0.4, true)], [end1, corner]], [[end1, foot], [opened + 0.4, foot]], guard);
-  newel([opened, opened + 0.42], [guard[0] - 0.03, guard[1] + 0.03], foot, parvahFlightTop(first, opened, true) + rail + cope + 0.08);
+  newel([opened + 0.05, opened + 0.42], [guard[0] - 0.02, guard[1] + 0.02], foot, parvahFlightTop(first, opened, true) + rail + cope + 0.08);
   // The landing in the corner, and up along the east wall.
   const edge: Pair = [landings.door.x[0], landings.door.x[0] + thick];
   r.box(stone, landings.corner.x, [landings.corner.d[0], guard[0]], [foot, corner - sunk]);
@@ -681,7 +689,7 @@ function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void
   const bay: Bay = { c: (r.s > 0 ? -1 : 1) * (recess.d - middle), r: recess.r, spring: recess.spring };
   front.cut(stone, archedOutline(near - middle, far - middle, foot, door - sunk, [bay]), -recess.deep, 0, 10);
   front.cut(m.shish, archRing(bay.c, bay.spring, bay.r - 0.02, bay.r + 0.3), -0.04, 0.06, 10);
-  for (const e of signs) front.box(m.shish, bay.c + e * (bay.r + 0.14) - 0.2, bay.c + e * (bay.r + 0.14) + 0.2, bay.spring - 0.22, bay.spring, -0.04, 0.09);
+  for (const e of signs) front.box(m.shish, bay.c + e * (bay.r + 0.14) - 0.2, bay.c + e * (bay.r + 0.14) + 0.2, bay.spring - 0.22, bay.spring, -0.04, recess.jut);
   r.box(stone, [landings.door.x[0] + recess.deep, landings.door.x[1]], landings.door.d, [foot, door - sunk]);
   r.box(m.shish, [edge[1], landings.sill.x[0]], landings.door.d, [door - paver, door]);
   r.box(m.shish, [landings.sill.x[0], bridge.from], bridge.lane, [door - paver, door]);
@@ -694,13 +702,16 @@ function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void
   const eave = PARVAH.x[0] - 0.25;
   const sides: Pair = [bridge.lane[0] - thick, bridge.lane[1] + thick];
   const arch = range(29).map((i): UV => parvahArch(1 - i / 28));
-  r.along(m.limestone, [[west - 0.05, door - sunk], [bridge.from, door - sunk], ...steps(bridge), [parvahFlightEnd(bridge), roof - sunk], [eave, roof - sunk], [eave, CHAMBER.high - 0.02], [arch[0]![0], CHAMBER.high - 0.02], ...arch, [west - 0.05, pier.h[1]]], sides);
+  // It lies on the whole cap of the pier, and springs from there. At its head it goes in under the edge of the roof and against its paving.
+  const [spring, inRoof] = [curve[0]![1], landings.deck.x[1] + 0.04];
+  r.along(m.limestone, [[west - 0.05, door - sunk], [bridge.from, door - sunk], ...steps(bridge), [parvahFlightEnd(bridge), deck - sunk], [inRoof, deck - sunk], [inRoof, CHAMBER.high + 0.44], [eave, CHAMBER.high + 0.44],
+    [eave, CHAMBER.high - 0.02], [arch[0]![0], CHAMBER.high - 0.02], ...arch, [west - 0.05, spring]], sides);
   pave(bridge);
-  // The level part, as far as over the edge of the roof.
-  r.box(m.shish, [landings.roof.x[0], PARVAH.x[0] + 0.3], bridge.lane, [roof - paver, roof + 0.012]);
-  const line: readonly UV[] = [[west, door], [bridge.from - tread, door], [parvahFlightEnd(bridge), roof], [posts[0]!.x[0], roof]];
+  // The last landing, as far as the paving of the roof.
+  r.box(m.shish, [landings.deck.x[0], inRoof], bridge.lane, [deck - paver, deck]);
+  const line: readonly UV[] = [[west, door], [bridge.from - tread, door], [parvahFlightEnd(bridge), deck], [posts[0]!.x[0] + 0.02, deck]];
   for (const [a, b] of [[sides[0] - 0.03, bridge.lane[0]], [bridge.lane[1], sides[1] + 0.03]] as const) {
-    parapet('x', line, [[posts[0]!.x[0], roof - 0.1], [parvahFlightEnd(bridge) + 0.7, roof - 0.1], [parvahFlightEnd(bridge), roof - 0.66], [bridge.from - tread, door - 0.66], [west, door - 0.66]], [a, b]);
+    parapet('x', line, [[posts[0]!.x[0] + 0.02, deck - 0.1], [parvahFlightEnd(bridge) + 0.7, deck - 0.1], [parvahFlightEnd(bridge), deck - 0.66], [bridge.from - tread, door - 0.66], [west, door - 0.66]], [a, b]);
   }
   // A band of marble along the edge of the arch, on both sides.
   const band = (up: number): UV[] => range(29).map((i): UV => {
@@ -709,18 +720,18 @@ function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void
     const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
     return [Math.min(-13.02, Math.max(west + 0.02, x - ((q[1] - p[1]) / long) * up)), h + ((q[0] - p[0]) / long) * up];
   });
-  for (const d of [[sides[0] - 0.06, sides[0] + 0.02], [sides[1] - 0.02, sides[1] + 0.06]] as const) r.along(m.shish, [...band(0.02), ...band(0.42).reverse()], d);
+  const outer = band(0.42);
+  const ribbon: readonly UV[] = [...band(0.02), ...[...outer].reverse(), [outer[0]![0], spring]];
+  for (const d of [[sides[0] - 0.06, sides[0] + 0.02], [sides[1] - 0.02, sides[1] + 0.06]] as const) r.along(m.shish, ribbon, d);
   // The pier that carries its foot.
-  r.box(m.limestone, pier.x, pier.d, [0.02, pier.h[1] - 0.3]);
-  r.box(m.shish, [pier.x[0], pier.x[1] + 0.12], [pier.d[0] - 0.12, pier.d[1] + 0.12], [0.02, 0.5]);
-  r.box(m.shish, [pier.x[0], pier.x[1] + 0.14], [pier.d[0] - 0.14, pier.d[1] + 0.14], [pier.h[1] - 0.34, pier.h[1] + 0.03]);
+  for (const [stone, { x, d, h }] of [[m.limestone, pier.shaft], [m.shish, pier.plinth], [m.shish, pier.cap]] as const) r.box(stone, x, d, h);
   // The gate of bronze at the head, closed: bars in a frame between two posts.
-  for (const { x, d, h } of posts) newel(x, d, h[0] - 0.02, h[1] - 0.2);
+  for (const { x, d, h } of posts) newel(x, d, h[0] - 0.5, h[1] - 0.2);
   const [gx, [g0, g1]] = [mid(...wicket.x), wicket.d];
-  for (const h of [0.14, 0.86, 1.6]) r.box(m.bronze, [gx - 0.045, gx + 0.045], [g0, g1], [roof + h, roof + h + 0.09]);
+  for (const h of [0.14, 0.86, 1.6]) r.box(m.bronze, [gx - 0.045, gx + 0.045], [g0, g1], [deck + h, deck + h + 0.09]);
   for (let i = 0; i <= 12; i++) {
     const d = g0 + 0.07 + (i * (g1 - g0 - 0.14)) / 12;
-    r.rod(m.bronze, [gx, roof + 0.18, d], [gx, roof + (i % 2 ? 1.66 : 1.84), d], 0.024, 6);
+    r.rod(m.bronze, [gx, deck + 0.18, d], [gx, deck + (i % 2 ? 1.66 : 1.84), d], 0.024, 6);
   }
 }
 
@@ -744,10 +755,13 @@ function medichinShell(w: Workshop, r: Room): void {
   r.box(m.pave, [x0 - 0.1, x1 + 0.1], [-0.1, deep + 0.1], [high + 0.45, high + 0.8]);
 }
 
-/** Lishkas HaMedichin: "there they rinsed the innards of the offerings" (Middos 5:3), on tables of marble (Tamid 4:2). */
+/**
+ * Lishkas HaMedichin: "there they rinsed the innards of the offerings" (Middos 5:3). Tamid 4:2 tells it apart: the rumen was rinsed in this
+ * chamber, and the entrails on the tables of marble between the columns. So the table in here is a reconstruction. See `MEDICHIN`.
+ */
 function medichinInside(w: Workshop, r: Room, stock: InsideStock): void {
   const { m } = w;
-  const { trough: tub, water, spouts, table, drain, jars } = MEDICHIN;
+  const { trough: tub, water, spouts, table, drain, pitcher: jug, jars } = MEDICHIN;
   const { corner, door } = PARVAH_WAY.landings;
   inlaidFloor(r, m, m.limestone, [1.2, 1.2], (i, j) => ({ stone: (i + j) % 2 ? m.shish : m.marmora }), {
     keep: [drain.x[0] - 0.02, drain.x[1] + 0.02], hidden: [tub, corner, door, { x: [PARVAH_WAY.first.from, corner.x[0]], d: [0.8, 2.85] }, { x: corner.x, d: [3.2, 6.2] }],
@@ -793,7 +807,7 @@ function medichinInside(w: Workshop, r: Room, stock: InsideStock): void {
     pitcher(q, m.bronze, c + 0.3, on, 6.6, 0.72, 0.5);
     stoneCup(q, stock.chalk, c - 0.4, on, 6.55, 0.15, 0.34);
     stoneCup(q, stock.chalk, c - 0.36, on, 6.98, 0.12, 0.26);
-    pitcher(q, m.bronze, -33.75, CHAMBER_FLOOR - 0.01, 1.35, 1.05, -0.6);
+    pitcher(q, m.bronze, jug.x, CHAMBER_FLOOR - 0.01, jug.d, jug.high, -0.6);
     for (const jar of jars) stoneJar(q, stock.chalk, jar);
   });
 }
@@ -806,12 +820,12 @@ function melachInside(w: Workshop, r: Room, stock: InsideStock): void {
   // Bins of dressed slabs along two walls.
   const side = 0.3;
   trough(r, stock.chalk, m.shish, back, side, 0.3);
-  trough(r, stock.chalk, m.shish, flank, side, 0.3);
+  trough(r, stock.chalk, m.shish, flank, side, 0.3, 0.12, true);
   const top = back.h[1];
   for (const x of parts) r.box(stock.chalk, [x - side / 2, x + side / 2], [back.d[0] + side, back.d[1] - side], [0.3, top - 0.03]);
   r.box(stock.chalk, [flank.x[0] + side, flank.x[1] - side], [flankPart - side / 2, flankPart + side / 2], [0.3, top - 0.03]);
   // Low piers before the partitions.
-  for (const x of parts) r.box(m.shish, [x - 0.22, x + 0.22], [back.d[1] - 0.1, back.d[1] + 0.04], [0.1, top - 0.1]);
+  for (const x of parts) r.box(m.shish, [x - 0.22, x + 0.22], [back.d[1] - 0.1, back.d[1] + 0.04], [0.1, top - 0.12]);
   counter(r, stock.chalk, m.shish, bench, 0.24);
   const walls = [back.x[0] + side / 2, ...parts, back.x[1] - side / 2];
   const peaks = [1.75, 1.5, 1.95, 1.6];
@@ -823,15 +837,21 @@ function melachInside(w: Workshop, r: Room, stock: InsideStock): void {
     const q = r.into(kit);
     const [c, on] = [mid(...bench.x), bench.h[1] - 0.005];
     // Measures of stone, from the largest to the smallest, each half of the one before.
-    [[0.4, 0.62], [0.32, 0.5], [0.25, 0.4], [0.2, 0.31], [0.155, 0.25]].forEach(([wide, high], i) => stoneCup(q, stock.chalk, c + 0.42, on, 5.35 + i * 0.72 - i * i * 0.035, wide!, high!));
-    saltPile(q, stock.salt, c - 0.42, 6.05, on, 0.42, 0.3, 61, 8);
-    scoop(q, m.bronze, c - 0.45, on, 7.25, r.s > 0 ? 0.4 : -0.4);
-    scoop(q, m.bronze, c - 0.5, on, 7.8, r.s > 0 ? 0.15 : -0.15);
-    basin(q, m.bronze, c - 0.2, on, 8.85, 0.5, 0.28);
-    saltPile(q, stock.salt, c - 0.2, 8.85, on + 0.17, 0.36, 0.17, 62, 0);
+    let place = 4.94;
+    for (const [wide, high] of [[0.4, 0.62], [0.32, 0.5], [0.25, 0.4], [0.2, 0.31], [0.155, 0.25]] as const) {
+      // A measure is widest at the band round its middle.
+      const reach = wide * 1.02;
+      stoneCup(q, stock.chalk, c + 0.42, on, place + reach, wide, high);
+      place += 2 * reach + 0.09;
+    }
+    saltPile(q, stock.salt, c - 0.48, 6.05, on, 0.38, 0.28, 61, 8);
+    scoop(q, m.bronze, c - 0.62, on, 6.95, 1.5);
+    scoop(q, m.bronze, c - 0.2, on, 7.55, 1.3);
+    basin(q, m.bronze, c - 0.2, on, 9.01, 0.5, 0.28);
+    saltPile(q, stock.salt, c - 0.2, 9.01, on + 0.17, 0.36, 0.17, 62, 0);
     // Scoops that stand in the salt, and one on the edge of a bin.
-    scoop(q, m.bronze, 11.6, heaps[1]!(11.6, 2.5) - 0.04, 2.5, r.s > 0 ? -1.2 : 1.2, 0.35);
-    scoop(q, m.bronze, 16.3, heaps[2]!(16.3, 2.6) - 0.04, 2.6, r.s > 0 ? -1.75 : 1.75, 0.35);
+    scoop(q, m.bronze, 11.6, heaps[1]!(11.6, 2.5) - 0.04, 2.5, 1.25, 0.35);
+    scoop(q, m.bronze, 16.3, heaps[2]!(16.3, 2.6) - 0.04, 2.6, 1.8, 0.35);
     for (const jar of jars) stoneJar(q, stock.chalk, jar);
     const [full] = jars;
     saltPile(q, stock.salt, full.x, full.d, CHAMBER_FLOOR + full.high * 0.88, full.r * 0.72, 0.26, 63, 0);
@@ -847,39 +867,117 @@ function hideShape(long: number, wide: number, seed: number): THREE.Shape {
   return new THREE.Shape(smooth.slice(0, -1));
 }
 
-/** A soft thing that lies flat: a block with round edges, whose top is uneven and sinks towards its sides. */
-function softBlock(wide: number, high: number, deep: number, random: () => number): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(wide, high, deep, 7, 2, 5);
-  const [at, normal] = [geo.getAttribute('position'), geo.getAttribute('normal')];
-  const round = high * 0.5;
-  const [a, b, c, e] = [random() * 6, random() * 6, 3 + 2 * random(), 4 + 2 * random()];
-  const [p, core] = [new THREE.Vector3(), new THREE.Vector3()];
-  for (let i = 0; i < at.count; i++) {
-    p.fromBufferAttribute(at, i);
-    core.set(THREE.MathUtils.clamp(p.x, round - wide / 2, wide / 2 - round), 0, THREE.MathUtils.clamp(p.z, round - deep / 2, deep / 2 - round));
-    p.sub(core).normalize();
-    normal.setXYZ(i, p.x, p.y, p.z);
-    p.multiplyScalar(round).add(core);
-    const edge = Math.max(Math.abs(p.x) * 2 / wide, Math.abs(p.z) * 2 / deep);
-    if (p.y > 0) p.y += high * (0.16 * Math.sin(p.x * c + a) * Math.sin(p.z * e + b) - 0.22 * edge ** 4);
-    at.setXYZ(i, p.x, p.y + high / 2, p.z);
+/**
+ * A closed soft body. `at` gives the place of each corner: `row` 0 is the middle of its upper side, the last row is the middle of its lower side,
+ * and the rows between them are rings.
+ */
+function softBody(r: Room, mat: THREE.Material, rows: number, around: number, at: (row: number, angle: number) => V3, tone: (row: number, angle: number) => V3): void {
+  const [points, uvs, colours, index]: [number[], number[], number[], number[]] = [[], [], [], []];
+  const last = 1 + (rows - 2) * around;
+  const put = (row: number, angle: number): void => {
+    const [x, h, d] = at(row, angle);
+    points.push(...r.at(x, h, d));
+    uvs.push(x / 2, d / 2);
+    colours.push(...tone(row, angle));
+  };
+  put(0, 0);
+  for (let row = 1; row < rows - 1; row++) for (let i = 0; i < around; i++) put(row, (i / around) * TAU);
+  put(rows - 1, 0);
+  // The other side of the court turns the body over.
+  const face = (a: number, b: number, c: number): void => { index.push(...(r.s > 0 ? [a, b, c] : [a, c, b])); };
+  const corner = (row: number, i: number): number => 1 + (row - 1) * around + (i % around);
+  for (let i = 0; i < around; i++) {
+    face(0, corner(1, i), corner(1, i + 1));
+    for (let row = 1; row < rows - 2; row++) {
+      const [a, b, c, e] = [corner(row, i), corner(row + 1, i), corner(row + 1, i + 1), corner(row, i + 1)];
+      face(a, b, c);
+      face(a, c, e);
+    }
+    face(last, corner(rows - 2, i + 1), corner(rows - 2, i));
   }
-  return geo;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  r.kit.add(mat, geo, false);
 }
-/** Hides that were salted and folded, one on the other, with the fold towards the room. */
+
+/** Skin and fleece: how bright they are, over the colour of the hide. */
+const FLEECE: V3 = [1.12, 1.24, 1.42];
+/**
+ * Hides that were salted, folded with the fleece inside, and laid one on the other with the fold towards the room. Each takes the shape of what
+ * lies below it: they share one smooth surface, also beyond their edges, so that none cuts into the next. The topmost lies open over them and
+ * hangs down at the sides.
+ */
 function foldedHides(r: Room, stock: InsideStock, x: number, h: number, d: number, count: number, seed: number): void {
   const random = seededRandom(seed);
-  let at = h;
+  const around = 28, gap = 0.026;
+  /** The upper side of what lies there already, by the place from the middle of the pile. */
+  let under = (_u: number, _v: number): number => h - 0.016;
+  /** How far each hide reaches from the middle of the pile. */
+  const reaches: ((angle: number) => number)[] = [];
   for (let i = 0; i < count; i++) {
-    const [deep, wide, thick] = [0.88 + 0.16 * random(), 1.22 + 0.36 * random(), 0.2 + 0.13 * random()];
-    const [turn, off, back] = [(random() - 0.5) * 0.24, (random() - 0.5) * 0.16, (random() - 0.5) * 0.12];
-    // The two halves of each hide, one on the other. The upper one is a little shorter.
-    for (const [k, part] of [[0, 1], [1, 0.95]] as const) {
-      const half = softBlock(deep * part, thick * 0.56, wide * part, random).translate((k * deep * (1 - part)) / 2, 0, 0);
-      r.kit.add(stock.hides[(i + seed) % 2]!, half.applyMatrix4(mx(r.at(x + back, at + k * thick * 0.44, d + off), [0, turn, 0])), false);
-    }
-    at += thick * 0.9;
+    const [deep, wide, thick] = [0.46 + 0.05 * random(), 0.62 + 0.13 * random(), 0.2 + 0.09 * random()];
+    const [turn, du, dv] = [(random() - 0.5) * 0.24, (random() - 0.5) * 0.06, (random() - 0.5) * 0.16];
+    const waves = [[2, 0.02], [3, 0.03], [5, 0.022], [9, 0.012]].map(([n, high]) => [n!, high!, random() * TAU] as const);
+    const edge = (a: number): number => (Math.abs(Math.cos(a) / deep) ** 4 + Math.abs(Math.sin(a) / wide) ** 4) ** -0.25 * waves.reduce((sum, [n, high, from]) => sum + high * Math.sin(n * a + from), 1);
+    const [p, q] = [random() * TAU, random() * TAU];
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const below = under;
+    /** How thick the folded hide is. It is soft, so the pile sinks towards its sides. */
+    const body = (U: number, V: number): number => thick * (1 - 0.05 * ((U / 0.5) ** 2 + (V / 0.7) ** 2) ** 2 + 0.11 * Math.sin(U * 5 + p) * Math.sin(V * 4.4 + q));
+    under = (U, V) => below(U, V) + body(U, V);
+    reaches.push((angle) => {
+      let [near, far] = [0, 1.4];
+      for (let k = 0; k < 18; k++) {
+        const s = (near + far) / 2, [U, V] = [Math.cos(angle) * s - du, Math.sin(angle) * s - dv];
+        const [u, v] = [U * cos + V * sin, V * cos - U * sin];
+        if (Math.hypot(u, v) < edge(Math.atan2(v, u))) near = s;
+        else far = s;
+      }
+      return near;
+    });
+    // Its upper side, its round edge with the line between the two halves, and its lower side.
+    const profile = [[0, 1], [0.3, 1], [0.58, 1], [0.8, 0.99], [0.94, 0.9], [1, 0.72], [1, 0.52], [1, 0.3], [0.94, 0.1], [0.7, 0], [0.35, 0], [0, 0]] as const;
+    softBody(r, stock.hides[(i + seed) % 2]!, profile.length, around, (row, a) => {
+      const [out, up] = profile[row]!;
+      // Where the hide is folded there is no opening.
+      const open = row === 6 ? 0.035 * smoothstep(Math.cos(a), -0.8, -0.35) : 0;
+      const [u, v] = [Math.cos(a) * edge(a) * (out - open), Math.sin(a) * edge(a) * (out - open)];
+      const [U, V] = [du + u * cos - v * sin, dv + u * sin + v * cos];
+      return [x + U, below(U, V) + gap + (body(U, V) - gap) * up, d + V];
+    }, (row, a) => {
+      const light = 0.94 + 0.1 * Math.sin(3 * a + p) * Math.sin(row * 1.3 + q);
+      return row === 6 && Math.cos(a) > -0.5 ? FLEECE : [light, light, light];
+    });
   }
+  const legs = [random(), random()];
+  const high = under(0, 0) - h, bend = 0.05, thin = 0.035;
+  // The hide on top, from the middle over the edge and down, for the skin side and the fleece side. The four legs hang lowest.
+  const steps = [0, 0.3, 0.6, 0.85, 1, 1.12, 1.26, 1.42, 1.6, 1.8, 2];
+  softBody(r, stock.hides[(count + seed) % 2]!, steps.length * 2, around, (row, a) => {
+    const back = row >= steps.length, part = steps[back ? steps.length * 2 - 1 - row : row]!;
+    const edge = Math.max(...reaches.map((far) => far(a))) + 0.024;
+    const on = (s: number): number => under(Math.cos(a) * s, Math.sin(a) * s) + gap;
+    const lean = (s: number): number => Math.atan((on(Math.max(0, s - 0.01)) - on(s + 0.01)) / (s < 0.01 ? s + 0.01 : 0.02));
+    let [s, y, turn] = [Math.min(1, part) * edge, on(Math.min(1, part) * edge), lean(Math.min(1, part) * edge)];
+    if (part > 1) {
+      // Round the edge, and from there straight down.
+      const long = (part - 1) * high * (0.24 + 0.28 * Math.abs(Math.sin(2 * a + 0.2 * legs[0]!)) ** 5 + 0.05 * Math.sin(5 * a + 6 * legs[1]!));
+      const [from, to] = [turn, Math.min(Math.PI / 2, turn + long / bend)];
+      s += bend * (Math.sin(to) - Math.sin(from));
+      y -= bend * (Math.cos(from) - Math.cos(to)) + Math.max(0, long - bend * (Math.PI / 2 - from));
+      turn = to;
+    }
+    const off = back ? 0 : thin;
+    return [x + Math.cos(a) * (s + Math.sin(turn) * off), y + Math.cos(turn) * off, d + Math.sin(a) * (s + Math.sin(turn) * off)];
+  }, (row, a) => {
+    if (row >= steps.length - 1) return FLEECE;
+    const light = 0.95 + 0.08 * Math.sin(2 * a + row);
+    return [light, light, light];
+  });
 }
 
 /** Beis HaParvah: "there they salted the hides of the offerings", and on its roof the Kohen Gadol immersed on Yom Kippur (Middos 5:3). */
@@ -905,18 +1003,19 @@ function parvahInside(w: Workshop, r: Room, stock: InsideStock): void {
 
   fine(w, 'azarah-parvah-fittings', 26, (kit) => {
     const q = r.into(kit);
-    // Hides that lie on the slabs, with salt on them.
-    [[3.45, 3.7, 1.86, 5], [7.45, 1.9, 1.8, 6], [9.35, 1.9, 1.8, 9]].forEach(([d, long, wide, seed], i) => {
+    // Hides that lie on the slabs, each within the raised edge and apart from the next, with salt on them.
+    [[3.45, 3.55, 1.84, 5], [7.33, 1.7, 1.8, 6], [9.37, 1.7, 1.8, 9]].forEach(([d, long, wide, seed], i) => {
       const thin = new THREE.ExtrudeGeometry(hideShape(long!, wide!, seed!), { depth: 0.02, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.02, bevelSegments: 2 }).rotateX(-Math.PI / 2);
       const on = slabs[0].h[1] - 0.08;
-      q.put(stock.hides[i % 2]!, thin, -10.92, on + 0.012, d!);
+      q.put(stock.hides[i % 2]!, thin, -10.92, on + 0.016, d!);
       const count = i ? 5 : 10;
       for (let k = 0; k < count; k++) saltPile(q, stock.salt, -10.92 + 0.3 * Math.sin(k * 2.4), d! + long! * 0.3 * ((2 * k + 1) / count - 1), on + 0.058, 0.09 + 0.035 * ((k * 7) % 4), 0.07, 80 + i * 11 + k, 7);
     });
     // Folded hides on the benches.
     const on = benches[0].h[1];
-    [[2.35, 5, 3], [4.45, 4, 4], [7.2, 4, 6], [9.25, 6, 7]].forEach(([d, count, seed]) => foldedHides(q, stock, 1.45, on - 0.01, d!, count!, seed!));
-    ([[-8.95, 4.2, 0.5], [-8.9, 8.9, -0.3]] as const).forEach(([x, d, turn], i) => scoop(q, m.bronze, x, heaps[i]!(x, d) - 0.02, d, r.s * turn, 0.12));
+    [[2.35, 5, 3], [4.45, 4, 4], [7.2, 4, 6], [9.25, 6, 7]].forEach(([d, count, seed]) => foldedHides(q, stock, 1.5, on, d!, count!, seed!));
+    // The handles lie along the troughs, so that nobody walks against them.
+    ([[-8.95, 4.2, 1.25], [-8.9, 8.9, -1.25]] as const).forEach(([x, d, toward], i) => scoop(q, m.bronze, x, heaps[i]!(x, d) - 0.02, d, toward, 0.12));
     for (const jar of jars) stoneJar(q, stock.chalk, jar);
     const [full] = jars;
     saltPile(q, stock.salt, full.x, full.d, CHAMBER_FLOOR + full.high * 0.88, full.r * 0.72, 0.26, 90, 0);
@@ -930,15 +1029,19 @@ function log(kit: Kit, bark: THREE.Material, wood: THREE.Material, [x0, x1]: Pai
     const [a, wide] = [turn + (i / n) * TAU, r * (0.92 + 0.14 * random())];
     return [Math.cos(a) * wide, Math.sin(a) * wide] as const;
   });
-  const sides: number[] = [], normals: number[] = [], uvs: number[] = [], face: number[] = [], colours: number[] = [];
+  const sides: number[] = [], normals: number[] = [], uvs: number[] = [], shades: number[] = [], face: number[] = [], colours: number[] = [];
   const tone = 0.82 + 0.26 * random();
   const cut = [0.86 * tone, 0.65 * tone, 0.4 * tone], heart = [0.6 * tone, 0.37 * tone, 0.19 * tone], ring = [0.74 * tone, 0.52 * tone, 0.29 * tone];
   for (let i = 0; i < n; i++) {
     const [[ay, az], [by, bz]] = [round[i]!, round[(i + 1) % n]!];
-    sides.push(x0, y + ay, z + az, x1, y + ay, z + az, x1, y + by, z + bz, x0, y + ay, z + az, x1, y + by, z + bz, x0, y + by, z + bz);
-    for (const [ny, nz] of [[ay, az], [ay, az], [by, bz], [ay, az], [by, bz], [by, bz]] as const) normals.push(0, ny / Math.hypot(ny, nz), nz / Math.hypot(ny, nz));
+    // The bark looks away from the heart of the log.
+    sides.push(x0, y + ay, z + az, x1, y + by, z + bz, x1, y + ay, z + az, x0, y + ay, z + az, x0, y + by, z + bz, x1, y + by, z + bz);
+    for (const [ny, nz] of [[ay, az], [by, bz], [ay, az], [ay, az], [by, bz], [by, bz]] as const) normals.push(0, ny / Math.hypot(ny, nz), nz / Math.hypot(ny, nz));
     const [u, v] = [i / n, (i + 1) / n];
-    uvs.push(0, u, 1, u, 1, v, 0, u, 1, v, 0, v);
+    uvs.push(0, u, 1, v, 1, u, 0, u, 0, v, 1, v);
+    // Each side of the bark is a little darker or lighter than the next.
+    const shade = tone * (0.72 + (0.5 * ((i * 3) % n)) / n);
+    for (let k = 0; k < 6; k++) shades.push(shade, shade * 0.97, shade * 0.93);
     // The end: a dark heart, a ring, and the pale wood under the bark.
     for (const [p, q, inner, outer] of [[0, 0.45, heart, ring], [0.45, 1, ring, cut]] as const) {
       const pts = [[ay * p, az * p], [ay * q, az * q], [by * q, bz * q], [by * p, bz * p]] as const;
@@ -954,16 +1057,26 @@ function log(kit: Kit, bark: THREE.Material, wood: THREE.Material, [x0, x1]: Pai
     for (const [name, [values, size]] of Object.entries(extra)) g.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
     return g;
   };
-  kit.add(bark, make(sides, { normal: [normals, 3], uv: [uvs, 2] }), false);
+  kit.add(bark, make(sides, { normal: [normals, 3], uv: [uvs, 2], color: [shades, 3] }), false);
   const count = face.length / 3;
   kit.add(wood, make(face, { normal: [range(count).flatMap(() => [1, 0, 0]), 3], uv: [Array<number>(count * 2).fill(0), 2], color: [colours, 3] }), false);
 }
 
 /** Lishkas HaEtz, which is also Lishkas Parhedrin: wood on one side, and the table and the seat of the Kohen Gadol on the other. See `HAETZ`. */
-function haetzInside(w: Workshop, r: Room, stock: InsideStock): void {
+function haetzInside(w: Workshop, room: Room, stock: InsideStock): void {
+  const { m } = w;
+  // The room keeps its floor in each reading, also where the bench stands.
+  inlaidFloor(room, m, m.limestone, [1.28, 1.28], (i, j) => ({ stone: m.shish, diamond: (i + j) % 2 ? m.kachal : m.marmora }));
+  // What makes it HaEtz is there only when HaEtz is in the row. Each order of the chambers has a group of its own for it.
+  w.variant(`sheni-haetz-in-row-${room.s > 0 ? 'south' : 'north'}`, true, () => {
+    haetzFittings(w, room.into(w.kit), stock);
+    const { group } = w;
+    w.onShittah((options) => { group.visible = haetzInRow(options); });
+  });
+}
+function haetzFittings(w: Workshop, r: Room, stock: InsideStock): void {
   const { m } = w;
   const { bearers, stacks, table, bench, jars } = HAETZ;
-  inlaidFloor(r, m, m.limestone, [1.28, 1.28], (i, j) => ({ stone: m.shish, diamond: (i + j) % 2 ? m.kachal : m.marmora }), { hidden: [bench] });
   for (const { x, d, h } of bearers) r.box(stock.chalk, x, d, [h[0] - 0.03, h[1]]);
   stoneTable(r, m.shish, m.marmora, table);
   // The seat along the wall, with a back of marble.
@@ -985,7 +1098,7 @@ function haetzInside(w: Workshop, r: Room, stock: InsideStock): void {
         for (let i = 0; i < count; i++) {
           const place = q.at(0, h[0] + size * 0.97 + row * pitch * 0.87, d[0] + inset + i * pitch);
           end = Math.max(end, d[0] + inset + i * pitch + size);
-          log(q.kit, m.bark, stock.wood, [x[0] + 0.02 + 0.06 * random(), x[1] - 0.09 * random()], place[1], place[2], size, random);
+          log(q.kit, stock.bark, stock.wood, [x[0] + 0.02 + 0.06 * random(), x[1] - 0.09 * random()], place[1], place[2], size, random);
         }
       }
       // Two ropes round each stack.
@@ -1016,12 +1129,15 @@ function haetzInside(w: Workshop, r: Room, stock: InsideStock): void {
   });
 }
 
-/** The lamps of each chamber: the wall, the place along it, and the height of the shelf. None hangs over the wood. */
+/**
+ * The lamps of each chamber: the wall, the place along it, and the height of the shelf. The corbel reaches 0.72 below the shelf, and one can walk
+ * below most of them, so each is 2.5 m over the place where he stands, also at the shortest amah. None hangs over the wood, nor over a flight.
+ */
 const LAMPS: Readonly<Record<'medichin' | 'melach' | 'parvah' | 'haetz', readonly Lamp[]>> = {
-  medichin: [['back', -37.4, 5.1], ['back', -32.9, 5.1], ['west', 6.6, 5.1], ['east', 5.1, 9.1]],
-  melach: [['back', 6.4, 5.1], ['back', 13, 5.1], ['back', 19.6, 5.1], ['west', 6.5, 5.1], ['east', 7.2, 5.1]],
-  parvah: [['back', -8, 5.1], ['back', -2, 5.1], ['west', 6, 5.1], ['east', 6, 5.1]],
-  haetz: [['back', -36, 5.1], ['back', -30.5, 5.1], ['east', 4.4, 5.1], ['east', 7.6, 5.1]],
+  medichin: [['back', -37.4, 6.1], ['back', -33, 6.1], ['west', 6.6, 6.1], ['east', 1.9, 9.25]],
+  melach: [['back', 6.4, 6.1], ['back', 13, 6.1], ['back', 19.6, 6.1], ['west', 6.5, 6.1], ['east', 7.2, 6.1]],
+  parvah: [['back', -8, 6.1], ['back', -2, 6.1], ['west', 6, 6.1], ['east', 6, 6.1]],
+  haetz: [['back', -36, 6.1], ['back', -30.5, 6.1], ['east', 4.4, 6.1], ['east', 7.6, 6.1]],
 };
 
 /** What is in the four chambers with a roof: HaEtz on the side of HaGazis, and HaMedichin, HaParvah and HaMelach opposite. */

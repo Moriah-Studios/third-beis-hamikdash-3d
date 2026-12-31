@@ -370,6 +370,12 @@ export const chelWrapGround = (rampart: boolean): Solid[] => chelWrap(rampart).m
 // ---------------------------------------------------------------------------
 
 /**
+ * Whether HaEtz stands in the row, between HaGolah and the west. Abba Shaul puts it behind the other two (Middos 5:4), so in his reading the
+ * room in the row is not HaEtz, and has neither the wood nor the table and the seat of the Kohen Gadol.
+ */
+export const haetzInRow = ({ lishkasHaEtzLayout }: Pick<ShittahOptions, 'lishkasHaEtzLayout'>): boolean => lishkasHaEtzLayout !== 'shared_roof_rear';
+
+/**
  * A thing in a chamber. The order of the Rambam puts each chamber on the other side of the court, so the place is told from the wall of the
  * Azarah: `x` as in the model, `d` from the inner line of that wall into the court, and `h` over the floor of Ezras Kohanim.
  */
@@ -380,10 +386,16 @@ export interface Vessel { readonly x: number; readonly d: number; readonly r: nu
 /** The top of the inlaid floor of these chambers, over the court. */
 export const CHAMBER_FLOOR = 0.12;
 const F = CHAMBER_FLOOR;
+/** How far the edge of a trough or a bin juts out round it. */
+export const RIM_JUT = 0.05;
 /** How far the chambers reach from the wall of the Azarah, and how thick their walls are. */
 export const CHAMBER = { deep: 12, wall: 0.8, high: 12 } as const;
 
-/** Lishkas HaMedichin: "there they rinsed the innards of the offerings" (Middos 5:3, Tamid 4:2). */
+/**
+ * Lishkas HaMedichin: "there they rinsed the innards of the offerings" (Middos 5:3). Of the Tamid it was the rumen that was rinsed here, as much
+ * as it needed, and the entrails were rinsed on the tables of marble between the columns of the slaughtering place (Tamid 4:2). No source names a
+ * table in this chamber, so the one here is a reconstruction, and so are the trough and its spouts.
+ */
 export const MEDICHIN = {
   x: [-42, -26],
   /** The trough of marble below the two spouts, and the height of its water. */
@@ -392,6 +404,8 @@ export const MEDICHIN = {
   table: { x: [-40.3, -38.6], d: [4.6, 8.6], h: [F, 1.9] },
   /** The runnel from the trough to the grating in the doorway. */
   drain: { x: [-35.66, -35.24], d: [2.5, 11.55], h: [0.03, 0.055] },
+  /** A pitcher of bronze on the floor. `r` takes in its handle. */
+  pitcher: { x: -33.75, d: 1.35, r: 0.51, high: 1.05 },
   jars: [
     { x: -40.45, d: 10.35, r: 0.5, high: 1.5 }, { x: -39.3, d: 10.5, r: 0.42, high: 1.3 }, { x: -40.5, d: 9.35, r: 0.36, high: 1.05 },
     // Under the landing of the Mesibah.
@@ -423,6 +437,7 @@ export const PARVAH = {
 /**
  * Lishkas HaEtz. R. Eliezer ben Yaakov forgot its use, and Abba Shaul says that it was the chamber of the Kohen Gadol (Middos 5:4), the
  * Parhedrin of Yoma 1:1. The wood follows from its name alone. The wood of the altar itself was looked over in Ezras Nashim (Middos 2:5).
+ * All this is in the room in the row only when the reader has HaEtz there: see `haetzInRow`.
  */
 export const HAETZ = {
   x: [-42, -26],
@@ -440,20 +455,27 @@ export interface ParvahFlight { readonly axis: 'x' | 'd'; readonly from: number;
 /**
  * "From there a Mesibah went up to the roof of Beis HaParvah" (Middos 5:3). The Mishnah tells no more, and a gate of the Azarah stands between
  * the two chambers. So the line of this stair is a reconstruction: up along two walls of HaMedichin, out through a door in its east wall, and
- * over the way before the gate on a rising arch of stone. Steps are half an amah on and about half an amah up (Middos 2:3).
+ * over the way before the gate on a rising arch of stone. Each of its 25 steps is half an amah up and half an amah on, as all the steps there
+ * (Middos 2:3).
  *
- * The roof belongs to the immersion of the Kohen Gadol, so a low gate of bronze closes the head of the stair.
+ * The roof belongs to the immersion of the Kohen Gadol, so a low gate of bronze closes the head of the stair, before the edge of the roof. The
+ * paving of the roof is 0.18 higher than the last landing, and makes the sill behind that gate.
  */
 export const PARVAH_WAY = (() => {
-  const roof = CHAMBER.high + 0.8, door = 6.2, corner = 3;
+  const rise = 0.5, corner = F + 6 * rise, door = corner + 6 * rise, deck = door + 13 * rise;
   const lane: Span = [8.75, 10.75];
   const [first, second, bridge]: readonly [ParvahFlight, ParvahFlight, ParvahFlight] = [
     { axis: 'x', from: -31.7, low: F, high: corner, risers: 6, lane: [0.8, 2.85], open: 2, wide: 3.45 },
-    { axis: 'd', from: 3.2, low: corner, high: door, risers: 7, lane: [-28.85, -26.8], open: 0, wide: 0 },
-    { axis: 'x', from: -25, low: door, high: roof, risers: 13, lane, open: 0, wide: 0 },
+    { axis: 'd', from: 3.2, low: corner, high: door, risers: 6, lane: [-28.85, -26.8], open: 0, wide: 0 },
+    { axis: 'x', from: -25, low: door, high: deck, risers: 13, lane, open: 0, wide: 0 },
   ];
+  // The pier under the foot of the arch: its shaft, the plinth below and the cap above, which reach farther out.
+  const shaft: Fitting = { x: [-26, -25.3], d: [8.4, 11.1], h: [0.02, 4.96] };
+  const wider = (x: number, d: number, h: Span): Fitting => ({ x: [shaft.x[0], shaft.x[1] + x], d: [shaft.d[0] - d, shaft.d[1] + d], h });
+  const cap = wider(0.14, 0.14, [4.92, 5.29]);
   return {
-    roof, door, corner, lane, first, second, bridge,
+    /** The last landing, and the paving of the roof behind the gate. */
+    deck, roof: CHAMBER.high + 0.8, door, corner, lane, first, second, bridge,
     tread: 0.5,
     /** Ten tefachim (Devarim 22:8, Bava Basra 61a), with the coping over it, which juts out on both sides. `thick` is the Ma'akeh itself. */
     rail: 10 / 6, cope: 0.22, jut: 0.07, thick: 0.35,
@@ -461,19 +483,23 @@ export const PARVAH_WAY = (() => {
     head: 11.45,
     landings: {
       corner: { x: [-29.2, -26.8], d: [0.8, 3.2], h: [F, corner] },
-      door: { x: [-29.2, -26.8], d: [6.2, 11.2], h: [F, door] },
+      door: { x: [-29.2, -26.8], d: [5.7, 11.2], h: [F, door] },
       sill: { x: [-26.8, -26], d: lane, h: [0, door] },
       bridge: { x: [-26, -25], d: lane, h: [0, door] },
-      roof: { x: [-19, -12.62], d: lane, h: [0, roof] },
+      deck: { x: [-19, -13.1], d: lane, h: [0, deck] },
     } satisfies Record<string, Fitting>,
-    /** The arched recess for jars under the landing at the door. Its crown is `spring + r`. */
-    recess: { d: 8.7, r: 1.45, spring: 2.65, deep: 1.7 },
-    /** The pier under the foot of the arch, and the underside of the arch: a curve through the first and the last point, drawn to the second. */
-    pier: { x: [-26, -25.3], d: [8.4, 11.1], h: [0, 3.95] } satisfies Fitting,
-    curve: [[-26, 3.95], [-20.5, 11.4], [-12.95, 11.5]] as readonly (readonly [number, number])[],
+    /** The arched recess for jars under the landing at the door. Its crown is `spring + r`. Its sides are too low to stand in, so nobody walks into it. The
+     *  marble round it is `ring` wide, and juts out by `jut` where it rests. */
+    recess: { d: 8.7, r: 1.45, spring: 2.65, deep: 1.7, ring: 0.34, jut: 0.09 },
+    pier: { shaft, plinth: wider(0.12, 0.12, [0.02, 0.5]), cap },
+    /**
+     * The underside of the arch: a curve through the first and the last point, drawn to the second. It springs from the cap of the pier. West of
+     * its first point the stone lies flat on the cap, 0.03 below the top of it, so that no light shows between them.
+     */
+    curve: [[-25.2, 5.26], [-20.6, 11.1], [-12.95, 11.5]] as readonly (readonly [number, number])[],
     /** The gate at the head, between two posts. */
-    wicket: { x: [-12.62, -12.5], d: lane, h: [roof, roof + 1.7] } satisfies Fitting,
-    posts: [[8.3, 8.75], [10.75, 11.2]].map((d) => ({ x: [-12.82, -12.3], d: d as unknown as Span, h: [roof, roof + 2.05] as Span })) satisfies Fitting[],
+    wicket: { x: [-13.36, -13.24], d: lane, h: [deck, deck + 1.7] } satisfies Fitting,
+    posts: [[8.33, 8.79], [10.71, 11.17]].map((d) => ({ x: [-13.56, -13.04], d: d as unknown as Span, h: [deck, deck + 2.05] as Span })) satisfies Fitting[],
   } as const;
 })();
 /** The height of a flight at a place on its axis: that of its tread, or with `raking` of the line over the edges of the treads. */
@@ -502,22 +528,23 @@ export function parvahArchAt(x: number): number {
   return parvahArch(high)[1];
 }
 
-/** What stands on the floor of the four chambers. `s` is the side of the court, 1 in the south. */
+/** What stands on the floor of the chambers. `s` is the side of the court, 1 in the south. */
 function chamberFittings(s: number, half: number, y: number, room: 'medichin' | 'melach' | 'parvah' | 'haetz'): Solid[] {
   const across = ([a, b]: Span): Span => (s > 0 ? [half - b, half - a] : [a - half, b - half]);
   const box = ({ x, d, h }: Fitting): Solid => body(...x, ...across(d), y, y + h[1]);
+  const bin = ({ x, d, h }: Fitting): Solid => box({ x: [x[0] - RIM_JUT, x[1] + RIM_JUT], d: [d[0] - RIM_JUT, d[1] + RIM_JUT], h });
   const jars = (all: readonly Vessel[]): Solid[] => all.map(({ x, d, r, high }) => drum(x, s * (half - d), r, y, y + high));
   switch (room) {
-    case 'medichin': return [box(MEDICHIN.trough), box(MEDICHIN.table), ...jars(MEDICHIN.jars)];
-    case 'melach': return [box(MELACH.back), box(MELACH.flank), box(MELACH.bench), ...jars(MELACH.jars)];
-    case 'parvah': return [...PARVAH.slabs, ...PARVAH.troughs, ...PARVAH.benches].map(box).concat(jars(PARVAH.jars));
+    case 'medichin': return [bin(MEDICHIN.trough), box(MEDICHIN.table), ...jars([...MEDICHIN.jars, MEDICHIN.pitcher])];
+    case 'melach': return [bin(MELACH.back), bin(MELACH.flank), box(MELACH.bench), ...jars(MELACH.jars)];
+    case 'parvah': return [...PARVAH.troughs.map(bin), ...[...PARVAH.slabs, ...PARVAH.benches].map(box), ...jars(PARVAH.jars)];
     case 'haetz': return [...HAETZ.bearers, ...HAETZ.stacks, HAETZ.table, HAETZ.bench].map(box).concat(jars(HAETZ.jars));
   }
 }
 
 /** The Mesibah for the walker: each tread and landing by itself, with the height of the stone below it, so that one can pass under the arch. */
 function parvahWayGround(s: number, half: number, y: number): Solid[] {
-  const { first, second, bridge, landings, recess, pier, wicket, posts, tread, rail, cope, jut, thick, roof, door, corner } = PARVAH_WAY;
+  const { first, second, bridge, landings, recess, curve, pier, wicket, posts, tread, rail, cope, jut, thick, deck, door, corner } = PARVAH_WAY;
   const across = ([a, b]: Span): Span => (s > 0 ? [half - b, half - a] : [a - half, b - half]);
   // Nobody is put on the stair from below, and those on the court under the arch stand on the court.
   const floor = (x: Span, d: Span, base: number, top: number): Solid => ({ x, z: across(d), base: y + base, top: () => y + top, tread: true, overhead: true, aloft: true });
@@ -543,28 +570,31 @@ function parvahWayGround(s: number, half: number, y: number): Solid[] {
   const sides: readonly Span[] = [[near - thick, near], [far, far + thick]];
   const wide = ([a, b]: Span): Span => [a - jut, b + jut];
   const edge: Span = [landings.door.x[0], landings.door.x[0] + thick];
+  const { cap } = pier, spring = curve[0]![1];
   return [
     ...climb(first, 0, [[first.lane[1], first.lane[1] + thick]]),
     ...climb(second, 0, [edge]),
     ...climb(bridge, null, sides),
     floor(landings.corner.x, landings.corner.d, 0, corner),
-    // The landing at the door is hollow below, where the jars stand.
-    floor(landings.door.x, landings.door.d, recess.spring + recess.r, door),
-    stone([landings.door.x[0], landings.door.x[1]], [landings.door.d[0], recess.d - recess.r], 0, door),
-    stone([landings.door.x[0], landings.door.x[1]], [recess.d + recess.r, landings.door.d[1]], 0, door),
-    stone([landings.door.x[0] + recess.deep, landings.door.x[1]], [recess.d - recess.r, recess.d + recess.r], 0, door),
+    // The landing at the door stands on its masonry. The recess with the jars is closed to him over its whole width, since the arch over its sides
+    // comes down to 2.65.
+    floor(landings.door.x, landings.door.d, 0, door),
+    stone(landings.door.x, landings.door.d, 0, door),
+    stone([landings.door.x[0] - recess.jut, landings.door.x[0]], [recess.d - recess.r - recess.ring, recess.d + recess.r + recess.ring], 0, recess.spring + recess.r + recess.ring),
     stone(landings.sill.x, landings.sill.d, 0, door),
     floor(landings.sill.x, landings.sill.d, 0, door),
-    floor(landings.bridge.x, landings.bridge.d, pier.h[1], door),
-    floor(landings.roof.x, landings.roof.d, parvahArchAt(landings.roof.x[0]), roof),
+    floor(landings.bridge.x, landings.bridge.d, spring, door),
+    floor(landings.deck.x, landings.deck.d, parvahArchAt(landings.deck.x[0]), deck),
     // The Ma'akeh at the corner, on the landings, and on the level part of the bridge as far as the gate.
     stone(wide(edge), [first.lane[1] - jut, landings.corner.d[1]], 0, corner + rail + cope),
     stone(wide(edge), landings.door.d, door, door + rail + cope),
     ...sides.flatMap((d) => [
-      stone(landings.bridge.x, wide(d), pier.h[1], door + rail + cope),
-      stone([landings.roof.x[0], posts[0]!.x[0]], wide(d), parvahArchAt(landings.roof.x[0]), roof + rail + cope),
+      stone(landings.bridge.x, wide(d), spring, door + rail + cope),
+      stone([landings.deck.x[0], posts[0]!.x[0]], wide(d), parvahArchAt(landings.deck.x[0]), deck + rail + cope),
     ]),
-    ...[pier, wicket, ...posts].map(({ x, d, h }) => stone(x, d, ...h)),
+    // The pier, as far out as its cap and its plinth reach.
+    stone(cap.x, cap.d, 0, cap.h[1]),
+    ...[wicket, ...posts].map(({ x, d, h }) => stone(x, d, ...h)),
   ];
 }
 
@@ -607,7 +637,7 @@ export function sheniAzarahChambers(reading: ShittahOptions): Solid[] {
           })
           : room(west, east, ...span(s, half - 12, half), y, 12, s > 0 ? 'n' : 's')),
         slab(west, east, ...span(s, half - 12, half), y + (name === 'golah' ? 0.04 : CHAMBER_FLOOR)),
-        ...(name === 'golah' ? [] : chamberFittings(s, half, y, name)),
+        ...(name === 'golah' || (name === 'haetz' && !haetzInRow(reading)) ? [] : chamberFittings(s, half, y, name)),
       ]),
     ]),
     ...parvahWayGround(-side, half, y),
