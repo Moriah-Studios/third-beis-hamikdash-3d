@@ -40,9 +40,11 @@ import {
   updateFeedbackPublicIssue,
 } from './adminApi';
 import {
+  canonicalEmail,
   contactRepo,
   FEEDBACK_CATEGORIES as CATEGORIES,
   feedbackExcerpt,
+  FORM_HEADINGS,
   GITHUB_USER_AGENT,
   repoName,
   type FeedbackCategory as Category,
@@ -572,7 +574,7 @@ async function handleFeedback(
   if (!env.DB && !env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
 
   // Resolve signed-in session (if any) so logged-in users' account emails are recorded privately for /admin.
-  let signedInIdentity: BaseIdentity | null = null;
+  let signedInIdentity: Awaited<ReturnType<typeof resolveRequestIdentity>> = null;
   try {
     signedInIdentity = await resolveRequestIdentity(request, env, url);
   } catch {
@@ -588,19 +590,10 @@ async function handleFeedback(
   const effectiveEmail = report.email || accountEmail;
   let saved: { saved: boolean; id: number | null } = { saved: false, id: null };
   if (env.DB) {
-    let userId: number | null = null;
-    if (accountEmail) {
-      try {
-        const row = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
-          .bind(accountEmail)
-          .first<{ id: number }>();
-        if (row && typeof row.id === 'number') userId = row.id;
-      } catch {
-        userId = null;
-      }
-    }
     saved = await recordFeedbackContact(env.DB, {
-      userId,
+      // From the session check. If the account is deleted before this write, D1 refuses the record, so that no contact details of an
+      // erased person are saved. GitHub then has the report, and the private note names the account, so a sync leaves them out too.
+      userId: signedInIdentity?.userId ?? null,
       screenshotMime, screenshotData, consoleLogs,
       name: effectiveName,
       email: effectiveEmail,
@@ -708,7 +701,7 @@ async function deliverFeedback(
     notes,
   }).then(({ sent }) => sent), false, ctx));
   const results = await Promise.allSettled([
-    filePrivateNote(contactRepo(github), report, { number: publicNumber, url: publicUrl }),
+    filePrivateNote(contactRepo(github), report, accountEmail, { number: publicNumber, url: publicUrl }),
     ...emails,
   ]);
   return { filed: issue !== null, contact: results.some((result) => result.status === 'fulfilled' && result.value) };
@@ -718,6 +711,7 @@ async function deliverFeedback(
 async function filePrivateNote(
   to: ReturnType<typeof contactRepo>,
   report: Report,
+  accountEmail: string,
   publicIssue: { number?: number; url: string },
 ): Promise<boolean> {
   if (!report.name && !report.email) return false;
@@ -728,7 +722,7 @@ async function filePrivateNote(
   try {
     const answer = await postIssue(to.repo, to.token, {
       title: `[Contact] ${publicIssue.number ? `#${publicIssue.number}: ` : ''}${report.title}`,
-      body: privateMarkdown(report, publicIssue),
+      body: privateMarkdown(report, accountEmail, publicIssue),
       labels: ['private-contact', CATEGORIES[report.category].label],
     });
     if (answer.status === 201) return true;
@@ -855,7 +849,7 @@ function parseReport(input: Record<string, unknown>, origins: ReadonlySet<string
   const name = oneLine(input.name, LIMITS.name + 1);
   if (name.length > LIMITS.name) throw new Rejected(400, 'invalid_name');
 
-  const email = oneLine(input.email, LIMITS.email + 1);
+  const email = canonicalEmail(oneLine(input.email, Infinity));
   if (email && (email.length > LIMITS.email || !EMAIL_RE.test(email))) throw new Rejected(400, 'invalid_email');
 
   const c = isRecord(input.context) ? input.context : {};
@@ -899,7 +893,8 @@ function siteLink(value: unknown, origins: ReadonlySet<string>): string {
     if (url.origin !== DEFAULT_ORIGIN && !origins.has(url.origin)) return '';
     url.username = '';
     url.password = '';
-    return url.href;
+    // As the issue shows it, so that the record and the issue have the same address.
+    return linkTarget(url.href);
   } catch {
     return '';
   }
@@ -913,8 +908,11 @@ function siteLink(value: unknown, origins: ReadonlySet<string>): string {
 const linkTarget = (url: string): string =>
   url.replace(/[()[\]<>`\\\s]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 
-/** Inline code that cannot be broken out of. */
-const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
+/** Inline code that shows the text exactly and cannot be broken out of: the marks around it are longer than any row of backticks in it. */
+const code = (text: string): string => {
+  const marks = '`'.repeat(1 + Math.max(0, ...(text.match(/`+/g) ?? []).map((row) => row.length)));
+  return /^`|`$/.test(text) ? `${marks} ${text} ${marks}` : `${marks}${text}${marks}`;
+};
 
 /**
  * Visitor text that keeps its words but cannot act on GitHub: no raw HTML and no notifications.
@@ -924,11 +922,12 @@ const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
 const plain = (text: string): string =>
   text.replace(/&(?=#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/@/g, '@\u200B');
 
-/** Longer text: the visitor's own Markdown stays, without embedded images. */
-const inert = (text: string): string => plain(text).replace(/!\[/g, '!\\[');
+/** Longer text: the visitor's own Markdown stays, without embedded images and without the headings that the form itself writes. */
+const inert = (text: string): string => plain(text).replace(/!\[/g, '!\\[')
+  .replace(/^### .*$/gm, (line) => (FORM_HEADINGS.includes(line.trimEnd()) ? `\\${line}` : line));
 
-/** One line inside our own Markdown: a backtick, bracket or backslash may not undo what is around it. */
-const inertLine = (text: string): string => plain(text.replace(/`/g, "'").replace(/[\\[\]]/g, '\\$&'));
+/** One line inside our own Markdown: a backtick, bracket or backslash may not undo what is around it, and it is never a heading. */
+const inertLine = (text: string): string => plain(text.replace(/[\\[\]`]|^#/g, '\\$&'));
 
 /** `parseFeedbackIssue` and `parsePrivateContact` in `feedbackGithub.ts` read these two layouts back. */
 function markdown(report: Report): string {
@@ -985,7 +984,7 @@ function markdown(report: Report): string {
 }
 
 /** Private owner-only note linking optional submitter contact details to the public issue. */
-function privateMarkdown(report: Report, publicIssue: { number?: number; url: string }): string {
+function privateMarkdown(report: Report, accountEmail: string, publicIssue: { number?: number; url: string }): string {
   const lines: string[] = [
     `**${CATEGORIES[report.category].badge}**`,
     '',
@@ -993,6 +992,8 @@ function privateMarkdown(report: Report, publicIssue: { number?: number; url: st
   ];
   if (report.name) lines.push(`- **Name:** ${inertLine(report.name)}`);
   if (report.email) lines.push(`- **Email:** ${code(report.email)}`);
+  // The reply address can be another one. The account is what `erased_contact_hashes` knows after somebody deletes it.
+  if (accountEmail) lines.push(`- **Account:** ${code(canonicalEmail(accountEmail))}`);
   lines.push('', '### Linked Public Report');
   if (publicIssue.url) {
     lines.push(`- **Public issue:** [${publicIssue.number ? `#${publicIssue.number} — ` : ''}${inertLine(report.title)}](${publicIssue.url})`);

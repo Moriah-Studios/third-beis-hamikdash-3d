@@ -24,7 +24,8 @@ const PAGE_SIZE = 100;
 /** The public list also has every pull request. A private list that is not read to its end is an error, so it may be longer. */
 const MAX_PAGES = { public: 5, private: 20 };
 const FETCH_TIMEOUT_MS = 15_000;
-const LIMITS = { title: 200, excerpt: 4500, field: 400, name: 120, email: 254, link: 1500 };
+/** Percent-encoding makes a link longer than the form allows, so this limit is higher. */
+const LIMITS = { title: 200, excerpt: 4500, field: 400, name: 120, email: 254, link: 15_000 };
 
 export interface FeedbackGitHubConfig {
   repo: string;
@@ -50,19 +51,19 @@ export interface GitHubFeedbackReport {
   status: 'open' | 'archived';
   /** UTC, as D1 writes `datetime('now')`. */
   createdAt: string;
-  /** Other issues with the same words from the same minutes. A saved report could belong to any of them. */
-  twins: number[];
+  /** Something about the issue changed on GitHub after the form filed it. Only then can its title be a new one. */
+  edited: boolean;
 }
 
-export interface PrivateContact {
+export interface GitHubFeedbackContact {
   number: number;
   name: string;
   email: string;
-}
-
-export interface GitHubFeedbackContact extends PrivateContact {
-  /** `emailHash` of the address, or '' without one. */
-  hash: string;
+  /** The account that the sender was signed in with. */
+  accountEmail: string;
+  /** `emailHash` of both addresses, or '' for one that is missing. */
+  emailHash: string;
+  accountHash: string;
 }
 
 export interface GitHubFeedback {
@@ -120,13 +121,23 @@ export function contactRepo(config: FeedbackGitHubConfig): { repo: string; token
   return { repo, token };
 }
 
+/** Characters that nobody can see, such as a zero-width space that came along with a copied address. */
+const INVISIBLE_RE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** The one way to write an address: for the form, for a private note and for `emailHash`. It keeps the case of the letters. */
+export function canonicalEmail(email: string): string {
+  return email.normalize('NFC').replace(INVISIBLE_RE, '').trim();
+}
+
 /**
- * SHA-256 of an email address, for `erased_contact_hashes`. A private note writes a backtick as an apostrophe (`code()` of
- * `index.ts`), so both give the same hash.
+ * SHA-256 of an email address, for `erased_contact_hashes`, or '' for an empty one. Notes from before `code()` kept backticks have
+ * an apostrophe instead, so both give the same hash.
  */
 export async function emailHash(email: string): Promise<string> {
-  const bytes = new TextEncoder().encode(email.trim().toLowerCase().replace(/`/g, "'"));
-  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const key = canonicalEmail(email).toLowerCase().replace(/`/g, "'");
+  if (!key) return '';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 // ---------------------------------------------------------------------------
@@ -142,13 +153,21 @@ const oneLine = (value: string, max: number): string => value.replace(/\s+/g, ' 
 
 /** Undoes `plain()` of index.ts. `&amp;` comes last, because it protects the entities that the sender typed. */
 const unplain = (value: string): string => value.replace(/@\u200B/g, '@').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
-const uninert = (value: string): string => unplain(value.replace(/!\\\[/g, '!['));
-const uninertLine = (value: string): string => unplain(value.replace(/\\([\\[\]])/g, '$1'));
+const uninert = (value: string): string => unplain(value.replace(/!\\\[/g, '![').replace(/^\\(?=### )/gm, ''));
+const uninertLine = (value: string): string => unplain(value.replace(/\\([\\[\]`#])/g, '$1'));
 
-/** `Name (`id`)` or `` `id` ``, as the issue shows an era or a selected detail. */
+const CODE = '(`+)((?:[^`]|[^`].*[^`]))';
+/** The text inside inline code, exactly as `code()` got it, or undefined when `value` is something else. */
+function uncode(value: string): string | undefined {
+  return new RegExp(`^${CODE}\\1$`).exec(value)?.[2]!.trim();
+}
+
+/** `` Name (`id`) ``, `` (`id`) `` or `` `id` ``, as the issue shows an era or a selected detail. */
 function nameAndId(value: string): { name: string; id: string } {
-  const match = /^(.*?)\s*\(?`([^`]*)`\)?$/.exec(value);
-  return match ? { name: uninertLine(match[1]!), id: match[2]! } : { name: uninertLine(value), id: '' };
+  const match = new RegExp(`^(?:(.*) )?\\(${CODE}\\2\\)$`).exec(value);
+  if (match) return { name: uninertLine(match[1] ?? ''), id: match[3]!.trim() };
+  const id = uncode(value);
+  return id === undefined ? { name: uninertLine(value), id: '' } : { name: '', id };
 }
 
 /** The value of `- **Label:** value`. */
@@ -178,6 +197,8 @@ const FOOTER = '_Sent from the in-app feedback form._';
 const TORAH_HEADING = '### Torah Source (Mareh Makom)';
 const CONTEXT_HEADINGS = ['### 3D Context & Reproducibility', '### 3D Context'];
 const DEVICE_HEADING = '### Device & Version';
+/** Headings of the form itself. When a sender types one, `inert()` of index.ts puts a backslash before it. */
+export const FORM_HEADINGS: readonly string[] = [TORAH_HEADING, ...CONTEXT_HEADINGS, DEVICE_HEADING];
 
 /**
  * One public issue, or null for a pull request and for an issue that did not come from the feedback form. The form signs its issues
@@ -191,7 +212,8 @@ export function parseFeedbackIssue(issue: Json, repo: string, siteOrigins: Reado
   const prefix = /^\[([^\]]+)\]\s*/.exec(rawTitle);
   const categories = Object.keys(FEEDBACK_CATEGORIES) as FeedbackCategory[];
   const named = prefix && categories.find((id) => FEEDBACK_CATEGORIES[id].prefix.toLowerCase() === prefix[1]!.trim().toLowerCase());
-  const lines = text(issue.body).split('\n').map((line) => line.trimEnd());
+  const written = text(issue.body).split('\n');
+  const lines = written.map((line) => line.trimEnd());
   const footer = lines.lastIndexOf(FOOTER);
   const description = lines.indexOf('### Description');
   if (footer < 0 && (description < 0 || !CONTEXT_HEADINGS.some((heading) => lines.lastIndexOf(heading) > description))) return null;
@@ -206,8 +228,8 @@ export function parseFeedbackIssue(issue: Json, repo: string, siteOrigins: Reado
     .find((at) => at >= 0) ?? body.length;
   const context = body.slice(contextAt);
   const torahAt = body.slice(0, contextAt).lastIndexOf(TORAH_HEADING);
-  const details = body.slice(0, torahAt >= 0 ? torahAt : contextAt).join('\n').trim();
-  const torahSource = torahAt >= 0 ? uninertLine(oneLine(body.slice(torahAt + 1, contextAt).join(' '), LIMITS.field)) : '';
+  const details = written.slice(description + 1).slice(0, torahAt >= 0 ? torahAt : contextAt).join('\n').trim();
+  const torahSource = torahAt >= 0 ? uninertLine(oneLine(body.slice(torahAt + 1, contextAt).join(' '), LIMITS.excerpt)).slice(0, LIMITS.field) : '';
 
   const era = nameAndId(row(context, 'Era'));
   const view = context.map((line) => /^\[Open this exact 3D view\]\((\S+)\)$/.exec(line)?.[1]).find(Boolean);
@@ -223,10 +245,10 @@ export function parseFeedbackIssue(issue: Json, repo: string, siteOrigins: Reado
     excerpt: feedbackExcerpt(details === '_No description was written._' ? '' : uninert(details), torahSource).slice(0, LIMITS.excerpt),
     era: oneLine(era.name || era.id, LIMITS.field),
     sourceId: oneLine(nameAndId(row(context, 'Selected detail')).id, 120),
-    pageUrl: siteLink(view ?? '', siteOrigins) || siteLink(page ?? '', siteOrigins),
+    pageUrl: siteLink(page ?? '', siteOrigins) || siteLink(view ?? '', siteOrigins),
     status: issue.state === 'closed' ? 'archived' : 'open',
     createdAt: sqliteUtc(issue.created_at),
-    twins: [],
+    edited: issue.updated_at !== issue.created_at,
   };
 }
 
@@ -236,7 +258,7 @@ const ISSUE_URL_RE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$
  * The contact details in one private note, or null when it has none or is not about an issue in `repo`. Only the address of the
  * issue counts, because the text of that link and the title of the note contain the sender's own words.
  */
-export function parsePrivateContact(issue: Json, repo: string): PrivateContact | null {
+export async function parsePrivateContact(issue: Json, repo: string): Promise<GitHubFeedbackContact | null> {
   if ('pull_request' in issue) return null;
   let lines = text(issue.body).split('\n').map((line) => line.trim());
   // Below "Excerpt" are the sender's own words, which could name somebody else's report.
@@ -250,9 +272,17 @@ export function parsePrivateContact(issue: Json, repo: string): PrivateContact |
   if (!digits || !Number.isSafeInteger(number) || (linked !== repoKey(repo) && FORMER_REPOS[linked] !== repoKey(repo))) return null;
 
   const name = oneLine(uninertLine(row(lines, 'Name')), LIMITS.name);
-  const email = unplain(row(lines, 'Email')).replace(/^`|`$/g, '').trim();
-  const contact = { number, name, email: email.length <= LIMITS.email && EMAIL_RE.test(email) ? email : '' };
-  return contact.name || contact.email ? contact : null;
+  // Text inside code is exactly what the sender typed. The first notes had no code around the address.
+  const address = (label: string): string => {
+    const value = row(lines, label);
+    return canonicalEmail(uncode(value) ?? unplain(value));
+  };
+  const valid = (email: string): string => (email.length <= LIMITS.email && EMAIL_RE.test(email) ? email : '');
+  const [email, accountEmail] = [address('Email'), address('Account')];
+  if (!name && !email && !accountEmail) return null;
+  return {
+    number, name, email: valid(email), accountEmail: valid(accountEmail), emailHash: await emailHash(email), accountHash: await emailHash(accountEmail),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -325,7 +355,6 @@ export async function readGitHubFeedback(config: FeedbackGitHubConfig): Promise<
     .map((issue) => parseFeedbackIssue(issue, config.repo, config.siteOrigins))
     .filter((report) => report !== null)
     .sort((a, b) => a.number - b.number);
-  for (const report of reports) report.twins = reports.filter((other) => isTwin(report, other)).map(({ number }) => number);
 
   const contacts = new Map<number, GitHubFeedbackContact>();
   const from = contactRepo(config);
@@ -335,8 +364,8 @@ export async function readGitHubFeedback(config: FeedbackGitHubConfig): Promise<
   }
   try {
     for (const issue of await readIssues('private', from.repo, from.token, warnings)) {
-      const contact = parsePrivateContact(issue, config.repo);
-      if (contact) contacts.set(contact.number, { ...contact, hash: contact.email && await emailHash(contact.email) });
+      const contact = await parsePrivateContact(issue, config.repo);
+      if (contact) contacts.set(contact.number, contact);
     }
   } catch (error) {
     if (!(error instanceof GitHubReadError) || error.code === 'private_sync_incomplete') throw error;
@@ -355,8 +384,8 @@ export interface SqlStatement {
 }
 
 /**
- * Addresses of people who deleted their account, as `emailHash`. The private notes on GitHub still have those addresses, so without
- * this list a sync would bring them back with any report that has no record. Migration 0012 is the same.
+ * Verified addresses of deleted accounts, as `emailHash`. The private notes on GitHub still have those addresses, so without this
+ * list a sync would bring them back with any report that has no record. Migration 0012 is the same.
  */
 export const ERASED_CONTACTS_DDL = `CREATE TABLE IF NOT EXISTS erased_contact_hashes (
   email_hash TEXT PRIMARY KEY,
@@ -371,61 +400,103 @@ export function eraseStatement(hash: string): SqlStatement {
 const SAVED_BEFORE_S = 120;
 const SAVED_AFTER_S = 60;
 
-/** A text without its white space, which may change on the way through GitHub. `squeezed` is the same in SQL. */
-const squeeze = (value: string): string => value.replace(/[\t\n\r ]/g, '');
-const squeezed = (column: string): string => [9, 10, 13, 32].reduce((sql, code) => `replace(${sql}, char(${code}), '')`, column);
+/**
+ * A text without the characters that can change on the way through GitHub: white space, and those that `inert()` and `plain()` of
+ * index.ts add or that older versions replaced (backslash, backtick, apostrophe, zero-width space). `squeezed` is the same in SQL.
+ */
+const squeeze = (value: string): string => value.replace(/[\t\n\r '\\`\u200B]/g, '');
+const squeezed = (column: string): string => [9, 10, 13, 32, 39, 92, 96, 0x200B].reduce((sql, code) => `replace(${sql}, char(${code}), '')`, column);
 
-function isTwin(a: GitHubFeedbackReport, b: GitHubFeedbackReport): boolean {
-  const seconds = (Date.parse(`${a.createdAt.replace(' ', 'T')}Z`) - Date.parse(`${b.createdAt.replace(' ', 'T')}Z`)) / 1000;
-  return a.number !== b.number && a.category === b.category && Math.abs(seconds) <= SAVED_BEFORE_S + SAVED_AFTER_S
-    && squeeze(a.excerpt) === squeeze(b.excerpt) && (squeeze(a.excerpt) !== '' || a.title === b.title);
+/** A saved record without an issue that has the category of this report and comes from the same minutes. */
+const saved = (category: string, createdAt: string): string => `public_issue_number IS NULL AND category = ${category}
+    AND created_at BETWEEN datetime(${createdAt}, '-${SAVED_BEFORE_S} seconds') AND datetime(${createdAt}, '+${SAVED_AFTER_S} seconds')`;
+
+/**
+ * It also has the same words, so it is this report. The title does not count, because it can be changed on GitHub and different
+ * reports can share one. It decides only when nothing else was written.
+ */
+const sameWords = (words: string, title: string): string => `${squeezed('excerpt')} = ${words} AND (${words} <> '' OR title = ${title})`;
+
+/** Nothing but a title was written, and that is another one now. This can be the report unless the era or the page is different. */
+const maybeRenamed = (era: string, page: string): string => `${squeezed('excerpt')} = ''
+    AND (era = ${era} OR era = '' OR ${era} = '') AND (page_url = ${page} OR page_url = '' OR ${page} = '')`;
+const canBeRenamed = (report: GitHubFeedbackReport): boolean => report.edited && squeeze(report.excerpt) === '';
+
+const fits = (a: string, b: string): boolean => a === b || !a || !b;
+
+/** The other reports from the same minutes and of the same category that `alike` finds. A record could belong to any of them. */
+function twins(report: GitHubFeedbackReport, reports: readonly GitHubFeedbackReport[], alike: (other: GitHubFeedbackReport) => boolean): number[] {
+  const at = ({ createdAt }: GitHubFeedbackReport): number => Date.parse(`${createdAt.replace(' ', 'T')}Z`) / 1000;
+  return reports.filter((other) => other.number !== report.number && other.category === report.category
+    && Math.abs(at(other) - at(report)) <= SAVED_BEFORE_S + SAVED_AFTER_S && alike(other)).map(({ number }) => number);
 }
 
-/**
- * The condition for a saved record without an issue that may be this report: same words, same category, same minutes. The title does
- * not count, because it can be changed on GitHub and different reports can share one. It is all there is when nothing was written.
- */
-const maybeSaved = (words: string, title: string, category: string, createdAt: string): string => `public_issue_number IS NULL
-    AND category = ${category} AND created_at BETWEEN datetime(${createdAt}, '-${SAVED_BEFORE_S} seconds') AND datetime(${createdAt}, '+${SAVED_AFTER_S} seconds')
-    AND ${squeezed('excerpt')} = ${words} AND (${words} <> '' OR title = ${title})`;
-
-/**
- * Links a record that the form saved while GitHub's answer got lost. It links only when one record and one issue fit each other. With
- * more of either, a guess could give a report to the wrong sender, so `insertStatement` leaves that report out as well.
- */
-export function linkStatement(report: GitHubFeedbackReport): SqlStatement {
+/** Links the record that `where` finds, if it is the only one and `sure` is true for it, and if none of `others` still waits for one. */
+function linkStatement(report: GitHubFeedbackReport, where: string, args: [string, string], others: number[], sure = '1'): SqlStatement {
   return {
     sql: `UPDATE feedback_contacts SET public_issue_number = ?1, public_issue_url = ?2
 WHERE id = (
-  SELECT CASE COUNT(*) WHEN 1 THEN MIN(id) END FROM feedback_contacts
-  WHERE ${maybeSaved('?3', '?4', '?5', '?6')}
-) AND NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE public_issue_number = ?1)${report.twins.length ? `
-AND (SELECT COUNT(DISTINCT public_issue_number) FROM feedback_contacts WHERE public_issue_number IN (${report.twins.join(', ')})) = ${report.twins.length}` : ''}
+  SELECT CASE WHEN COUNT(*) = 1 AND MIN(${sure}) THEN MIN(id) END FROM feedback_contacts
+  WHERE ${saved('?3', '?4')}
+    AND ${where}
+) AND NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE public_issue_number = ?1)${others.length ? `
+AND (SELECT COUNT(DISTINCT public_issue_number) FROM feedback_contacts WHERE public_issue_number IN (${others.join(', ')})) = ${others.length}` : ''}
 RETURNING id`,
-    args: [report.number, report.url, squeeze(report.excerpt), report.title, report.category, report.createdAt],
+    args: [report.number, report.url, report.category, report.createdAt, ...args],
   };
 }
 
-/** Adds a report that no record can be. The contact details stay out when their address is in `erased_contact_hashes`. */
-export function insertStatement(report: GitHubFeedbackReport, contact?: GitHubFeedbackContact): SqlStatement {
-  const unlessErased = (value: string): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes WHERE email_hash = ?13) THEN '' ELSE ${value} END`;
+/** Adds a report that no record can be. The contact details stay out when either address is in `erased_contact_hashes`. */
+function insertStatement(report: GitHubFeedbackReport, contact?: GitHubFeedbackContact): SqlStatement {
+  const unlessErased = (value: string): string => `CASE WHEN EXISTS (SELECT 1 FROM erased_contact_hashes WHERE email_hash IN (?14, ?15)) THEN '' ELSE ${value} END`;
   return {
     sql: `INSERT INTO feedback_contacts (
-  public_issue_number, public_issue_url, name, email, category, title, excerpt, source_id, era, page_url, status, created_at
-) SELECT ?1, ?2, ${unlessErased('?3')}, ${unlessErased('?4')}, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
+  public_issue_number, public_issue_url, name, email, account_email, category, title, excerpt, source_id, era, page_url, status, created_at
+) SELECT ?1, ?2, ${['?3', '?4', '?5'].map(unlessErased).join(',\n  ')}, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
 WHERE NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE public_issue_number = ?1)
-  AND NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE ${maybeSaved('?14', '?6', '?5', '?12')})
+  AND NOT EXISTS (SELECT 1 FROM feedback_contacts WHERE ${saved('?6', '?13')}
+    AND (${sameWords('?16', '?7')}${canBeRenamed(report) ? ` OR ${maybeRenamed('?10', '?11')}` : ''}))
 RETURNING id`,
     args: [
-      report.number, report.url, contact?.name ?? '', contact?.email ?? '', report.category, report.title, report.excerpt,
-      report.sourceId, report.era, report.pageUrl, report.status, report.createdAt, contact?.hash ?? '', squeeze(report.excerpt),
+      report.number, report.url, contact?.name ?? '', contact?.email ?? '', contact?.accountEmail ?? '', report.category, report.title, report.excerpt,
+      report.sourceId, report.era, report.pageUrl, report.status, report.createdAt, contact?.emailHash ?? '', contact?.accountHash ?? '', squeeze(report.excerpt),
     ],
   };
 }
 
 /**
+ * Brings in issues that no record has. First it links the records that the form saved while GitHub's answer got lost, and only then
+ * adds the rest. It links only when one record and one issue fit each other. With more of either, a guess could give a report to the
+ * wrong sender or lose one, so nothing is linked or added.
+ */
+export function importStatements(
+  reports: readonly GitHubFeedbackReport[],
+  contacts: ReadonlyMap<number, GitHubFeedbackContact>,
+): Array<SqlStatement & { counts: 'imported' | 'updated' }> {
+  const words = ({ excerpt, title }: GitHubFeedbackReport): string => squeeze(excerpt) || `title ${title}`;
+  return [
+    ...reports.map((report) => ({
+      ...linkStatement(report, sameWords('?5', '?6'), [squeeze(report.excerpt), report.title], twins(report, reports, (other) => words(other) === words(report))),
+      counts: 'updated' as const,
+    })),
+    // After the exact titles, so that a record whose own issue is known no longer counts. The era or the page has to agree.
+    ...reports.filter(canBeRenamed).map((report) => ({
+      ...linkStatement(
+        report,
+        maybeRenamed('?5', '?6'),
+        [report.era, report.pageUrl],
+        twins(report, reports, (other) => canBeRenamed(other) && fits(other.era, report.era) && fits(other.pageUrl, report.pageUrl)),
+        "(era = ?5 AND era <> '') OR (page_url = ?6 AND page_url <> '')",
+      ),
+      counts: 'updated' as const,
+    })),
+    ...reports.map((report) => ({ ...insertStatement(report, contacts.get(report.number)), counts: 'imported' as const })),
+  ];
+}
+
+/**
  * Adds the address of the issue to a record that has none. It must never add a name or an email address: a record without them
- * may belong to somebody who deleted their account, and then they were erased on purpose. Only `insertStatement` takes them.
+ * may belong to somebody who deleted their account, and then they were erased on purpose. Only `importStatements` takes them.
  */
 export function urlStatement(report: GitHubFeedbackReport): SqlStatement {
   return {

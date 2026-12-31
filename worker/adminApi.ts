@@ -4,13 +4,11 @@ import type { EmailSendResult } from './emailService';
 import {
   ERASED_CONTACTS_DDL,
   GitHubReadError,
-  insertStatement,
-  linkStatement,
+  importStatements,
   readGitHubFeedback,
   type FeedbackGitHubConfig,
   type GitHubFeedback,
   urlStatement,
-  type SqlStatement,
 } from './feedbackGithub';
 import type { D1Database, D1Result, ReviewerIdentity } from './index';
 
@@ -338,18 +336,10 @@ async function storeGitHubFeedback(
   const known = await linked();
 
   // Only what may change something is sent, to keep the number of queries low.
-  const writes: Array<SqlStatement & { counts: 'imported' | 'updated' }> = [];
-  for (const report of reports) {
-    const url = known.get(report.number);
-    if (url === undefined) {
-      writes.push(
-        { ...linkStatement(report), counts: 'updated' },
-        { ...insertStatement(report, contacts.get(report.number)), counts: 'imported' },
-      );
-    } else if (!url) {
-      writes.push({ ...urlStatement(report), counts: 'updated' });
-    }
-  }
+  const writes = [
+    ...importStatements(reports.filter(({ number }) => !known.has(number)), contacts),
+    ...reports.filter(({ number }) => known.get(number) === '').map((report) => ({ ...urlStatement(report), counts: 'updated' as const })),
+  ];
   const counts = { imported: 0, updated: 0 };
   for (let i = 0; i < writes.length; i += SYNC_BATCH) {
     const part = writes.slice(i, i + SYNC_BATCH);
@@ -364,7 +354,7 @@ async function storeGitHubFeedback(
     total: reports.length,
     privateMatched: reports.filter(({ number }) => contacts.has(number)).length,
     warnings: unclear.length
-      ? [...warnings, `Not linked: ${unclear.join(', ')}. Several reports with the same words were sent within minutes, so it is not clear which saved report belongs to which issue. The saved reports stay as they are. To import the issues instead, delete those reports, with their attachments, and sync again.`]
+      ? [...warnings, `Not linked: ${unclear.join(', ')}. A saved report from the same minutes looks like this, but it is not clear which report belongs to which issue. Nothing was changed for these. To import the issues instead, delete those saved reports, with their attachments, and sync again.`]
       : warnings,
   };
 }

@@ -7,7 +7,7 @@
  */
 import type { BaseIdentity, D1Database } from './index';
 import { isEmailConfigured, type EmailEnv } from './emailService';
-import { emailHash, eraseStatement, ERASED_CONTACTS_DDL } from './feedbackGithub';
+import { canonicalEmail, emailHash, eraseStatement, ERASED_CONTACTS_DDL } from './feedbackGithub';
 
 export interface AccountEnv extends EmailEnv {
   DB?: D1Database;
@@ -589,31 +589,32 @@ const FEEDBACK_PERSONAL_COLUMNS: Readonly<Record<string, "''" | 'NULL'>> = {
  *
  * Databases without the table or its later columns (migrations 0007, 0008 and 0010) clear what they have.
  *
- * The private notes on GitHub keep the address, so its hash goes into `erased_contact_hashes`, and so does the address that each
- * cleared report was sent with. Then "Sync GitHub" cannot bring them back. Here an unverified address counts as well: a hash
- * only keeps contact details out of a later import, and without it the sender of a report could reappear.
+ * The private notes on GitHub keep the verified address, also for a report that gave another one for the reply. Its hash goes into
+ * `erased_contact_hashes`, so that "Sync GitHub" cannot bring those details back. An unverified address, and one that was only
+ * typed into a report, must not go there: anybody could use them to keep the contact details of another person out of `/admin`.
  */
 async function feedbackPurge(db: D1Database, user: AccountRow, email: string): Promise<ReturnType<D1Database['prepare']>[]> {
-  await db.prepare(ERASED_CONTACTS_DDL).run();
-  const erased = new Set([email]);
   const info = await db.prepare('PRAGMA table_info(feedback_contacts)').all<{ name: string }>();
   const columns = new Set((info.results ?? []).map(({ name }) => name));
   const set = Object.entries(FEEDBACK_PERSONAL_COLUMNS).filter(([name]) => columns.has(name)).map(([name, empty]) => `${name} = ${empty}`);
   const address = Number(user.email_verified ?? 0) === 1 ? email.trim() : '';
   const match: [sql: string, value: string | number][] = [];
   if (columns.has('user_id')) match.push(['user_id = ?', user.id]);
-  if (address && columns.has('email')) match.push(['email = ? COLLATE NOCASE', address]);
-  if (address && columns.has('account_email')) match.push(['account_email = ? COLLATE NOCASE', address]);
-  const where = match.map(([sql]) => sql).join(' OR ');
-  const values = match.map(([, value]) => value);
-  if (where && columns.has('email')) {
-    const sent = await db.prepare(`SELECT DISTINCT email FROM feedback_contacts WHERE email <> '' AND (${where})`).bind(...values).all<{ email: string }>();
-    for (const row of sent.results) erased.add(row.email);
+  for (const column of address ? ['email', 'account_email'].filter((name) => columns.has(name)) : []) {
+    for (const written of new Set([address, canonicalEmail(address)])) match.push([`${column} = ? COLLATE NOCASE`, written]);
   }
-  return [
-    ...(await Promise.all([...erased].map(emailHash))).map(eraseStatement).map(({ sql, args }) => db.prepare(sql).bind(...args)),
-    ...(set.length && where ? [db.prepare(`UPDATE feedback_contacts SET ${set.join(', ')} WHERE ${where}`).bind(...values)] : []),
-  ];
+
+  const statements: ReturnType<D1Database['prepare']>[] = [];
+  if (address) {
+    await db.prepare(ERASED_CONTACTS_DDL).run();
+    const { sql, args } = eraseStatement(await emailHash(address));
+    statements.push(db.prepare(sql).bind(...args));
+  }
+  if (set.length && match.length) {
+    statements.push(db.prepare(`UPDATE feedback_contacts SET ${set.join(', ')} WHERE ${match.map(([sql]) => sql).join(' OR ')}`)
+      .bind(...match.map(([, value]) => value)));
+  }
+  return statements;
 }
 
 async function parseJsonRequest(request: Request, deps: AccountApiDeps, maxBytes: number): Promise<unknown> {
