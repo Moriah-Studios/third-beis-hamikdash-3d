@@ -326,6 +326,8 @@ export async function sendFeedbackNotificationEmail(
     pageUrl?: string;
     shareUrl?: string;
     adminUrl?: string;
+    /** What the administrator should know about this report, such as a public issue that is missing. */
+    notes?: readonly string[];
   },
 ): Promise<EmailSendResult> {
   const toAddr = safeHeaderLine(opts.to, 254);
@@ -393,6 +395,11 @@ export async function sendFeedbackNotificationEmail(
     ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.6;">${linkItems.join(' · ')}</p>`
     : '';
 
+  const notes = opts.notes ?? [];
+  const notesHtml = notes
+    .map((note) => `<p style="margin:14px 0 0;font-size:12px;line-height:1.55;color:#9a907c;">Note: ${escapeHtml(note)}</p>`)
+    .join('');
+
   const html = renderEmailLayout({
     preheader: `${safeBadge}: ${cleanTitle}`,
     heading: cleanTitle,
@@ -403,6 +410,7 @@ export async function sendFeedbackNotificationEmail(
         ${metaHtml}
       </table>
       ${linksHtml}
+      ${notesHtml}
     `,
     ctaLabel: 'Open Admin Console',
     ctaUrl: adminUrl,
@@ -421,6 +429,7 @@ export async function sendFeedbackNotificationEmail(
   if (issueUrl) textLines.push('', `Public GitHub Issue: ${issueUrl}`);
   if (shareUrl) textLines.push(`3D View Link: ${shareUrl}`);
   if (pageUrl && pageUrl !== shareUrl) textLines.push(`Page URL: ${pageUrl}`);
+  for (const note of notes) textLines.push('', `Note: ${note}`);
   textLines.push('', `Admin Console: ${adminUrl}`);
 
   return deliver(env, {

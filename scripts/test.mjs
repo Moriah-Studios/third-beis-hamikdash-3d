@@ -26296,6 +26296,7 @@ async function checkAdminUsersDashboard(vite) {
   //     + notification email to info@mikdash.app via Cloudflare Email Service
   const ghCalls = [];
   const notifyEmails = [];
+  const ownerCopies = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const u = typeof input === 'string' ? input : input.url;
@@ -26315,7 +26316,8 @@ async function checkAdminUsersDashboard(vite) {
       GITHUB_TOKEN: 'gh-test-token',
       GITHUB_REPO: 'Moriah-Studios/third-beis-hamikdash-3d',
       EMAIL_FROM: 'noreply@mikdash.app',
-      EMAIL: { async send(msg) { notifyEmails.push(msg); } },
+      // The administrator gets a copy of each notification. `ownerCopies` keeps those apart from the ones to FEEDBACK_NOTIFY_EMAIL.
+      EMAIL: { async send(msg) { (msg.to === 'owner@example.com' ? ownerCopies : notifyEmails).push(msg); } },
     };
     // (a) Anonymous feedback with personal info
     const anonFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
@@ -26424,6 +26426,7 @@ async function checkAdminUsersDashboard(vite) {
     }), { ...fbEnv, FEEDBACK_NOTIFY_EMAIL: 'off' });
     assert.equal(offFb.status, 200);
     assert.equal(notifyEmails.length, 3, 'FEEDBACK_NOTIFY_EMAIL=off must skip notification email');
+    assert.equal(ownerCopies.length, 3, 'FEEDBACK_NOTIFY_EMAIL=off must also skip the administrators');
 
     const customFb = await worker.fetch(new Request('https://mikdash.app/api/feedback', {
       method: 'POST',
@@ -26438,6 +26441,7 @@ async function checkAdminUsersDashboard(vite) {
     assert.equal(customFb.status, 200);
     assert.equal(notifyEmails.length, 4);
     assert.equal(notifyEmails[3].to, 'custom@mikdash.app');
+    assert.deepEqual(ownerCopies.map((m) => m.subject), notifyEmails.map((m) => m.subject), 'The administrator must get the same notifications');
 
     await withGlobals({ caches: { default: { async match() {}, async put() {} } } }, () =>
       checkPass151FeedbackAttachments(vite, { sqlite, worker, fbEnv, ghCalls, notifyEmails, userCookie, adminCookie }));

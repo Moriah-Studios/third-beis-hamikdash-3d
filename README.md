@@ -539,7 +539,17 @@ The feedback endpoint needs a token that may write issues in the repository name
 npx wrangler secret put GITHUB_TOKEN
 ```
 
-The endpoint files each report as an issue, accepts six reports in ten minutes from one connection, and tells the visitor only whether the report arrived. If that repository is public, anyone can read the reports. The endpoint therefore takes no contact details, and it drops any that an older copy of the page still sends.
+The endpoint saves each report in the D1 database first, so that it appears at `/admin`, and then files it as an issue. If GitHub refuses the issue, the report is still safe and the reason is in the Worker log. The visitor sees an error only when neither place has the report. One connection can send six reports in ten minutes.
+
+If that repository is public, anyone can read the issues. An issue therefore never contains the sender's name, email address, screenshot or browser log. Those stay in D1, apart from the name and email address, which also go into the notification email and into `PRIVATE_GITHUB_REPO` if you set one.
+
+Each report is also emailed, one message per address, to everybody in `FEEDBACK_NOTIFY_EMAIL` (separate several addresses with commas), to the administrators in the secret `REVIEW_ADMIN_EMAILS`, and to accounts with the role `admin` in D1. Replying to that email answers the sender. Set `FEEDBACK_NOTIFY_EMAIL` to `off` to stop all of these emails. Put personal addresses only in the secret, because `wrangler.jsonc` is public:
+
+```sh
+npx wrangler secret put REVIEW_ADMIN_EMAILS
+```
+
+**Sync GitHub** on the Feedback tab of `/admin` adds the feedback issues that the database does not have. You can run it as often as you like: it adds nothing twice, and it does not change a status or a reply. A record that you deleted comes back while its issue exists. To do the same by hand, run `node scripts/backfill-github-feedback.mjs --help`.
 
 ### Language Review Workbench
 

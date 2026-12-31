@@ -1,7 +1,17 @@
 import { analyticsReport, analyticsRows } from './visitorAnalytics';
 import { matchesScreenshot, MAX_SCREENSHOT_BYTES } from '../src/engine/feedbackImage';
 import type { EmailSendResult } from './emailService';
-import type { D1Database, ReviewerIdentity } from './index';
+import {
+  fillStatement,
+  GitHubReadError,
+  insertStatement,
+  linkStatement,
+  readGitHubFeedback,
+  type FeedbackGitHubConfig,
+  type GitHubFeedback,
+  type SqlStatement,
+} from './feedbackGithub';
+import type { D1Database, D1Result, ReviewerIdentity } from './index';
 
 export const ADMIN_PATH = '/admin';
 export const ADMIN_SLASH_PATH = '/admin/';
@@ -11,6 +21,7 @@ export const ADMIN_USERS_PATH = '/api/admin/users';
 export const ADMIN_USERS_CSV_PATH = '/api/admin/users/export.csv';
 export const ADMIN_FEEDBACK_PATH = '/api/admin/feedback';
 export const ADMIN_FEEDBACK_CSV_PATH = '/api/admin/feedback/export.csv';
+export const ADMIN_FEEDBACK_SYNC_PATH = '/api/admin/feedback/sync-github';
 /** Room for an 8,000-character reply in any language, plus the subject and JSON escapes. */
 export const REPLY_MAX_BODY_BYTES = 32_768;
 
@@ -41,6 +52,7 @@ export interface AdminApiDeps {
     replyTo?: string;
   }): Promise<EmailSendResult>;
   isEmailConfigured(): boolean;
+  feedbackGitHub: FeedbackGitHubConfig;
   json(data: unknown, status?: number, extra?: Record<string, string>): Response;
 }
 
@@ -160,6 +172,11 @@ const FEEDBACK_ATTACHMENT_ALTER_DDL = [
   FEEDBACK_SCREENSHOTS_INDEX,
 ] as const;
 
+const FEEDBACK_ISSUE_ALTER_DDL = [
+  'ALTER TABLE feedback_contacts ADD COLUMN public_issue_number INTEGER',
+  "ALTER TABLE feedback_contacts ADD COLUMN public_issue_url TEXT NOT NULL DEFAULT ''",
+] as const;
+
 function isMissingAttachmentColumnError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
   return /screenshot_mime|screenshot_data|screenshot_size|console_logs/i.test(msg)
@@ -201,15 +218,44 @@ async function ensureFeedbackColumns(db: D1Database, columns: readonly string[])
   }
 }
 
-/** Persist feedback submission (and optional personal info / signed-in account email) for the `/admin` console. */
-export async function recordFeedbackContact(db: D1Database, entry: FeedbackContactInsert): Promise<boolean> {
-  const insert = async (): Promise<void> => {
+function isMissingIssueColumnError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /public_issue_number|public_issue_url/i.test(msg) && /no such column|has no column/i.test(msg);
+}
+
+/** Runs one write. If the table or a later column does not exist yet, creates it and tries once more. */
+async function withFeedbackSchema<T>(db: D1Database, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (isMissingFeedbackTableError(error)) await ensureFeedbackContactsTable(db);
+    else if (isMissingAttachmentColumnError(error)) await ensureFeedbackColumns(db, FEEDBACK_ATTACHMENT_ALTER_DDL);
+    else if (isMissingIssueColumnError(error)) await ensureFeedbackColumns(db, FEEDBACK_ISSUE_ALTER_DDL);
+    else throw error;
+    return write();
+  }
+}
+
+/**
+ * Persist feedback submission (and optional personal info / signed-in account email) for the `/admin` console.
+ * `id` is the new record, for `updateFeedbackPublicIssue`.
+ */
+export async function recordFeedbackContact(
+  db: D1Database,
+  entry: FeedbackContactInsert,
+): Promise<{ saved: boolean; id: number | null }> {
+  const idOf = (result: D1Result<{ id?: number }> | undefined): number | null => {
+    const id = result?.results?.[0]?.id ?? result?.meta?.last_row_id;
+    return typeof id === 'number' && id > 0 ? id : null;
+  };
+  const insert = async (): Promise<number | null> => {
     const write = db.prepare(
       `INSERT INTO feedback_contacts (
          user_id, name, email, account_email, category, title, excerpt,
          public_issue_number, public_issue_url, source_id, era, page_url, status,
          screenshot_mime, screenshot_size, screenshot_data, console_logs
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
+       RETURNING id`,
     ).bind(
       entry.userId ?? null,
       entry.name,
@@ -228,10 +274,7 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
       entry.screenshotData,
       entry.consoleLogs,
     );
-    if (!entry.screenshotData) {
-      await write.run();
-      return;
-    }
+    if (!entry.screenshotData) return idOf(await write.all<{ id?: number }>());
     // D1 batches are atomic. Store raw bytes (no base64 overhead) and keep only
     // the newest 100 screenshots within 30 days, preserving the reports and logs.
     const prune = db.prepare(`UPDATE feedback_contacts
@@ -242,27 +285,74 @@ export async function recordFeedbackContact(db: D1Database, entry: FeedbackConta
           WHERE screenshot_mime IS NOT NULL AND screenshot_mime <> ''
           ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET 100
         ))`);
-    await db.batch([write, prune]);
+    const [written] = await db.batch<{ id?: number }>([write, prune]);
+    return idOf(written);
   };
 
   try {
-    await insert();
-    return true;
+    return { saved: true, id: await withFeedbackSchema(db, insert) };
   } catch (error) {
-    if (!isMissingFeedbackTableError(error) && !isMissingAttachmentColumnError(error)) {
-      console.error('feedback: failed to store feedback record in D1', error);
-      return false;
-    }
-    try {
-      if (isMissingFeedbackTableError(error)) await ensureFeedbackContactsTable(db);
-      else await ensureFeedbackColumns(db, FEEDBACK_ATTACHMENT_ALTER_DDL);
-      await insert();
-      return true;
-    } catch (retryErr) {
-      console.error('feedback: failed to create/store feedback_contacts in D1', retryErr);
-      return false;
+    console.error('feedback: failed to store feedback record in D1', error);
+    return { saved: false, id: null };
+  }
+}
+
+/** Adds the public issue to a record that was saved before the issue existed. A failure is logged; "Sync GitHub" repairs it. */
+export async function updateFeedbackPublicIssue(
+  db: D1Database,
+  id: number,
+  publicIssueNumber: number,
+  publicIssueUrl: string,
+): Promise<boolean> {
+  try {
+    const result = await withFeedbackSchema(db, () => db.prepare(
+      'UPDATE feedback_contacts SET public_issue_number = ?, public_issue_url = ? WHERE id = ?',
+    ).bind(publicIssueNumber, publicIssueUrl, id).run());
+    return Boolean(result.meta?.changes);
+  } catch (error) {
+    console.error('feedback: failed to link the public issue in D1', error);
+    return false;
+  }
+}
+
+/** Statements in one D1 batch. */
+const SYNC_BATCH = 50;
+
+/** Adds the reports that `/admin` does not have, and fills empty contact details of those it has. Changes nothing else. */
+async function storeGitHubFeedback(
+  db: D1Database,
+  { reports, contacts }: GitHubFeedback,
+): Promise<{ imported: number; updated: number; skipped: number; total: number; privateMatched: number }> {
+  const listed = await withFeedbackSchema(db, () => db.prepare(
+    `SELECT public_issue_number, public_issue_url, name, email FROM feedback_contacts
+     WHERE public_issue_number IS NOT NULL ORDER BY id DESC`,
+  ).all<Pick<RawFeedbackRow, 'public_issue_number' | 'public_issue_url' | 'name' | 'email'>>());
+  // Descending, so that the oldest record of a number wins, as in `fillStatement`.
+  const known = new Map(listed.results.map((row) => [row.public_issue_number, row]));
+
+  // Only what may change something is sent, to keep the number of queries low.
+  const writes: Array<SqlStatement & { counts: 'imported' | 'updated' }> = [];
+  for (const report of reports) {
+    const row = known.get(report.number);
+    const contact = contacts.get(report.number);
+    if (!row) {
+      writes.push({ ...linkStatement(report), counts: 'updated' }, { ...insertStatement(report, contact), counts: 'imported' });
+    } else if (!row.public_issue_url || (!row.name && contact?.name) || (!row.email && contact?.email)) {
+      writes.push({ ...fillStatement(report, contact), counts: 'updated' });
     }
   }
+  const counts = { imported: 0, updated: 0 };
+  for (let i = 0; i < writes.length; i += SYNC_BATCH) {
+    const part = writes.slice(i, i + SYNC_BATCH);
+    const results = await db.batch(part.map(({ sql, args }) => db.prepare(sql).bind(...args)));
+    results.forEach((result, n) => { counts[part[n]!.counts] += result.results.length; });
+  }
+  return {
+    ...counts,
+    skipped: reports.length - counts.imported - counts.updated,
+    total: reports.length,
+    privateMatched: reports.filter(({ number }) => contacts.has(number)).length,
+  };
 }
 
 function escapeCsvCell(raw: string | number | boolean | null | undefined): string {
@@ -763,6 +853,22 @@ export async function handleAdminUsersApi(
         'Content-Disposition': 'attachment; filename="mikdash-feedback.csv"',
       },
     });
+  }
+
+  if (request.method === 'POST' && url.pathname === ADMIN_FEEDBACK_SYNC_PATH) {
+    let found: GitHubFeedback;
+    try {
+      found = await readGitHubFeedback(deps.feedbackGitHub);
+    } catch (error) {
+      if (!(error instanceof GitHubReadError)) throw error;
+      return deps.json({ ok: false, error: 'github_unavailable', githubStatus: error.status }, 502, headers);
+    }
+    try {
+      return deps.json({ ok: true, ...await storeGitHubFeedback(db, found), warnings: found.warnings }, 200, headers);
+    } catch (error) {
+      console.error('feedback sync: could not write to D1', error);
+      return deps.json({ ok: false, error: 'sync_failed' }, 500, headers);
+    }
   }
 
   const replyMatch = FEEDBACK_REPLY_RE.exec(url.pathname);

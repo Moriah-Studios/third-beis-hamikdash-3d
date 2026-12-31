@@ -1,17 +1,20 @@
 /**
  * Cloudflare Worker: serves the static site and takes feedback silently.
  *
- * `POST /api/feedback` files the public report (title, details, Torah source, 3D context)
- * as an issue in the public repository, using a server-side token. The visitor only ever
- * learns that it worked. The address of the issue is never sent back.
+ * `POST /api/feedback` saves every report in D1 first, for `/admin`. It then files the public part
+ * (title, details, Torah source, 3D context) as an issue in the public repository, using a
+ * server-side token. A report that D1 has is safe, so trouble at GitHub is only logged. The request
+ * fails when neither of the two has it. The visitor only ever learns that it worked. The address of
+ * the issue is never sent back.
  *
- * Optional `name` and `email` fields are NEVER included in the public issue. When provided,
- * they are delivered separately to `PRIVATE_GITHUB_REPO` (linked to the public issue number
+ * Optional `name` and `email` fields are NEVER included in the public issue. They stay in D1, in the
+ * notification email, and in `PRIVATE_GITHUB_REPO` when that is set (linked to the public issue number
  * and URL) using `PRIVATE_GITHUB_TOKEN` (falling back to `GITHUB_TOKEN` when scoped to both).
  *
  * Secrets (never in the repository): npx wrangler secret put GITHUB_TOKEN
  *                                    npx wrangler secret put PRIVATE_GITHUB_TOKEN (optional if GITHUB_TOKEN covers both repos)
- * Variables (wrangler.jsonc):        GITHUB_REPO, PRIVATE_GITHUB_REPO, optional ALLOWED_ORIGIN
+ *                                    npx wrangler secret put REVIEW_ADMIN_EMAILS (these people also get an email per report)
+ * Variables (wrangler.jsonc):        GITHUB_REPO, PRIVATE_GITHUB_REPO, optional ALLOWED_ORIGIN, FEEDBACK_NOTIFY_EMAIL
  *
  * ALLOWED_ORIGIN lists the sites that may send feedback, separated by commas. It replaces the
  * defaults (https://mikdash.app and the transitional host), so a preview host or local
@@ -34,7 +37,16 @@ import {
   isAdminApiPath,
   isAdminPagePath,
   recordFeedbackContact,
+  updateFeedbackPublicIssue,
 } from './adminApi';
+import {
+  FEEDBACK_CATEGORIES as CATEGORIES,
+  feedbackExcerpt,
+  GITHUB_USER_AGENT,
+  isRepoName,
+  type FeedbackCategory as Category,
+  type FeedbackGitHubConfig,
+} from './feedbackGithub';
 import {
   isEmailConfigured,
   sendAdminFeedbackReplyEmail,
@@ -206,8 +218,6 @@ export interface ReviewValidationIssue {
   message: string;
 }
 
-type Category = 'torah' | 'visual' | 'bug' | 'suggestion';
-
 interface Context {
   shareUrl?: string;
   era?: string;
@@ -255,18 +265,16 @@ const DEFAULT_FEEDBACK_NOTIFY_EMAIL = 'info@mikdash.app';
 const DEFAULT_ORIGIN = 'https://mikdash.app';
 const LEGACY_ORIGIN = 'https://mikdash.farbreng.org';
 
-const CATEGORIES: Readonly<Record<Category, { prefix: string; label: string; badge: string }>> = {
-  torah: { prefix: 'Torah accuracy', label: 'torah-accuracy', badge: '📜 Torah / Halachic Accuracy' },
-  visual: { prefix: 'Visual', label: 'visual-realism', badge: '🎨 3D Visual / Realism' },
-  bug: { prefix: 'Bug', label: 'bug', badge: '🐞 Bug / Performance' },
-  suggestion: { prefix: 'Suggestion', label: 'enhancement', badge: '💡 Feature Suggestion' },
-};
-
 const LIMITS = { title: 200, minTitle: 3, details: 4000, torahSource: 400, name: 120, email: 254, field: 400, link: 1500 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** `maxDegraded` applies when the edge cache fails and only the memory of this instance can count. */
 const RATE_LIMIT = { max: 6, maxDegraded: 2, windowSeconds: 600 };
 const MAX_BODY_BYTES = 32 * 1024;
+/**
+ * For each of the two issues. The form gives up after 15 seconds (`SEND_TIMEOUT_MS` in `feedbackModal.ts`) and the visitor would
+ * send a saved report again, so both waits together must stay well below that.
+ */
+const GITHUB_TIMEOUT_MS = 5_000;
 
 const AUTH_PREFIX = '/auth/';
 const AUTH_LOGIN_PATH = '/auth/login';
@@ -414,6 +422,7 @@ const site = {
         readBody,
         sendFeedbackReply: (opts) => sendAdminFeedbackReplyEmail(env, opts),
         isEmailConfigured: () => isEmailConfigured(env),
+        feedbackGitHub: feedbackGitHub(env),
         json,
       });
     }
@@ -551,30 +560,7 @@ async function handleFeedback(
     screenshotData = decoded;
   }
 
-  if (!env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
-
-  const repo = /^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPO ?? '') ? env.GITHUB_REPO! : DEFAULT_REPO;
-  const meta = CATEGORIES[report.category];
-  let upstream: Response;
-  try {
-    upstream = await fetch(`https://api.github.com/repos/${repo}/issues`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'third-beis-hamikdash-feedback-worker',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ title: `[${meta.prefix}] ${report.title}`, body: markdown(report), labels: [meta.label] }),
-    });
-  } catch (error) {
-    console.error('feedback: upstream request failed', error);
-    throw new Rejected(502, 'upstream_failed');
-  }
-  if (upstream.status !== 201) {
-    console.error('feedback: upstream answered', upstream.status, (await upstream.text().catch(() => '')).slice(0, 500));
-    throw new Rejected(502, 'upstream_failed');
-  }
+  if (!env.DB && !env.GITHUB_TOKEN) throw new Rejected(503, 'not_configured');
 
   // Resolve signed-in session (if any) so logged-in users' account emails are recorded privately for /admin.
   let signedInIdentity: BaseIdentity | null = null;
@@ -584,25 +570,14 @@ async function handleFeedback(
     signedInIdentity = null;
   }
 
-  let publicNumber: number | undefined;
-  let publicUrl = '';
-  try {
-    const created = (await upstream.json()) as { number?: unknown; html_url?: unknown };
-    if (typeof created.number === 'number') publicNumber = created.number;
-    if (typeof created.html_url === 'string') publicUrl = created.html_url;
-  } catch {
-    // Proceed even if response JSON could not be parsed.
-  }
-
-  // Record ALL feedback submissions (with or without email, anonymous or signed-in) into D1 for the /admin console.
+  // Record ALL feedback submissions (with or without email, anonymous or signed-in) into D1 for the /admin console,
+  // before GitHub is asked, so that no trouble there can lose a report.
   // Personal info (name, email, signed-in account email) is NEVER included in the public GitHub issue.
   const contactRequested = Boolean(report.name || report.email);
   const accountEmail = signedInIdentity?.email ?? '';
   const effectiveName = report.name || signedInIdentity?.name || '';
   const effectiveEmail = report.email || accountEmail;
-  let contactDelivered: boolean | undefined = contactRequested ? false : undefined;
-
-  let attachmentsDelivered = false;
+  let saved: { saved: boolean; id: number | null } = { saved: false, id: null };
   if (env.DB) {
     let userId: number | null = null;
     if (accountEmail) {
@@ -615,7 +590,7 @@ async function handleFeedback(
         userId = null;
       }
     }
-    const saved = await recordFeedbackContact(env.DB, {
+    saved = await recordFeedbackContact(env.DB, {
       userId,
       screenshotMime, screenshotData, consoleLogs,
       name: effectiveName,
@@ -623,24 +598,30 @@ async function handleFeedback(
       accountEmail,
       category: report.category,
       title: report.title,
-      excerpt: report.details,
-      publicIssueNumber: publicNumber ?? null,
-      publicIssueUrl: publicUrl,
+      excerpt: feedbackExcerpt(report.details, report.torahSource),
+      publicIssueNumber: null,
+      publicIssueUrl: '',
       sourceId: report.context.sourceId || '',
       era: report.context.era || report.context.eraId || '',
-      pageUrl: report.context.pageUrl || '',
+      pageUrl: report.context.pageUrl || report.context.shareUrl || '',
     });
-    attachmentsDelivered = saved;
-    if (saved && contactRequested) contactDelivered = true;
+  }
+  const attachmentsDelivered = saved.saved;
+  let contactDelivered: boolean | undefined = contactRequested ? saved.saved : undefined;
+
+  const meta = CATEGORIES[report.category];
+  const { repo, privateRepo, privateToken } = feedbackGitHub(env);
+  const issue = env.GITHUB_TOKEN ? await filePublicIssue(repo, env.GITHUB_TOKEN, report) : null;
+  if (!saved.saved && !issue) throw new Rejected(502, 'upstream_failed');
+  const publicNumber = issue?.number;
+  const publicUrl = issue?.url ?? '';
+  if (env.DB && saved.id !== null && publicNumber !== undefined) {
+    await updateFeedbackPublicIssue(env.DB, saved.id, publicNumber, publicUrl);
   }
 
   // Optional secondary mirror ONLY if PRIVATE_GITHUB_REPO is explicitly configured and contact/account info exists.
   if (contactRequested || accountEmail) {
-    const configuredPrivateRepo = /^[\w.-]+\/[\w.-]+$/.test(env.PRIVATE_GITHUB_REPO ?? '')
-      ? env.PRIVATE_GITHUB_REPO!
-      : '';
-    const privateToken = env.PRIVATE_GITHUB_TOKEN?.trim() || env.GITHUB_TOKEN;
-    if (configuredPrivateRepo && configuredPrivateRepo !== repo && privateToken) {
+    if (privateRepo && privateRepo !== repo && privateToken) {
       const refPrefix = publicNumber ? `#${publicNumber}: ` : '';
       const privateReport: Report = {
         ...report,
@@ -648,19 +629,10 @@ async function handleFeedback(
         email: effectiveEmail,
       };
       try {
-        const priv = await fetch(`https://api.github.com/repos/${configuredPrivateRepo}/issues`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${privateToken}`,
-            Accept: 'application/vnd.github+json',
-            'User-Agent': 'third-beis-hamikdash-feedback-worker',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            title: `[Contact] ${refPrefix}${report.title}`,
-            body: privateMarkdown(privateReport, { number: publicNumber, url: publicUrl }),
-            labels: ['private-contact', meta.label],
-          }),
+        const priv = await postIssue(privateRepo, privateToken, {
+          title: `[Contact] ${refPrefix}${report.title}`,
+          body: privateMarkdown(privateReport, { number: publicNumber, url: publicUrl }),
+          labels: ['private-contact', meta.label],
         });
         if (priv.status === 201) {
           if (contactRequested) contactDelivered = true;
@@ -673,36 +645,108 @@ async function handleFeedback(
     }
   }
 
-  // Notify info@mikdash.app (or FEEDBACK_NOTIFY_EMAIL override) for every non-honeypot submission.
-  const notifyRaw = (env.FEEDBACK_NOTIFY_EMAIL ?? DEFAULT_FEEDBACK_NOTIFY_EMAIL).trim();
-  if (notifyRaw && !/^(off|none|false|disabled)$/i.test(notifyRaw) && notifyRaw.includes('@')) {
-    const notifyResult = await sendFeedbackNotificationEmail(env, {
-      to: notifyRaw,
-      categoryBadge: meta.badge,
-      categoryPrefix: meta.prefix,
-      title: report.title,
-      details: report.details,
-      torahSource: report.torahSource,
-      senderName: effectiveName,
-      senderEmail: effectiveEmail,
-      accountEmail,
-      publicIssueNumber: publicNumber,
-      publicIssueUrl: publicUrl,
-      era: report.context.era || report.context.eraId || '',
-      location: report.context.location || '',
-      sourceId: report.context.sourceId || '',
-      sourceTitle: report.context.sourceTitle || '',
-      pageUrl: report.context.pageUrl || '',
-      shareUrl: report.context.shareUrl || '',
-      adminUrl: `${url.origin}/admin`,
-    });
-    if (notifyResult.sent && contactRequested) contactDelivered = true;
-  }
+  // One email each, so that nobody sees the address of another, and one that fails does not stop the rest.
+  const notes = [
+    ...(env.GITHUB_TOKEN && !issue
+      ? [`GitHub did not take the public issue for this report, so it is only in the Admin Console. Check that GITHUB_TOKEN may write issues in ${repo}.`]
+      : []),
+    ...(env.DB && !saved.saved
+      ? ['This report could not be saved in the database, so the Admin Console does not show it yet. "Sync GitHub" there adds its public part.']
+      : []),
+  ];
+  const notified = await Promise.allSettled((await feedbackRecipients(env)).map((to) => sendFeedbackNotificationEmail(env, {
+    to,
+    categoryBadge: meta.badge,
+    categoryPrefix: meta.prefix,
+    title: report.title,
+    details: report.details,
+    torahSource: report.torahSource,
+    senderName: effectiveName,
+    senderEmail: effectiveEmail,
+    accountEmail,
+    publicIssueNumber: publicNumber,
+    publicIssueUrl: publicUrl,
+    era: report.context.era || report.context.eraId || '',
+    location: report.context.location || '',
+    sourceId: report.context.sourceId || '',
+    sourceTitle: report.context.sourceTitle || '',
+    pageUrl: report.context.pageUrl || '',
+    shareUrl: report.context.shareUrl || '',
+    adminUrl: `${url.origin}${ADMIN_PATH}?tab=feedback`,
+    notes,
+  })));
+  if (contactRequested && notified.some((result) => result.status === 'fulfilled' && result.value.sent)) contactDelivered = true;
 
   return {
     ok: true,
     ...(contactRequested ? { contactDelivered } : {}),
     ...(screenshotData || consoleLogs ? { attachmentsDelivered } : {}),
+  };
+}
+
+/**
+ * Everybody who gets an email about new feedback, each address once: those in FEEDBACK_NOTIFY_EMAIL (separated by commas or
+ * semicolons), and every administrator. `off` stops all of them. Addresses of people belong in the secret REVIEW_ADMIN_EMAILS
+ * or in D1, never in this public repository.
+ */
+async function feedbackRecipients(env: Env): Promise<string[]> {
+  const listed = (env.FEEDBACK_NOTIFY_EMAIL ?? DEFAULT_FEEDBACK_NOTIFY_EMAIL).trim();
+  if (/^(off|none|false|disabled)$/i.test(listed)) return [];
+  const lists = [listed.replace(/;/g, ','), env.REVIEW_ADMIN_EMAILS];
+  try {
+    const admins = await env.DB?.prepare("SELECT DISTINCT email FROM users WHERE role = 'admin' AND email <> ''").all<{ email: string }>();
+    lists.push(...(admins?.results ?? []).map(({ email }) => email));
+  } catch (error) {
+    // The table may not exist yet, or D1 is away. The other addresses still get their email.
+    console.error('feedback: could not read the administrators from D1', error);
+  }
+  return [...new Set(lists.flatMap((list) => [...parseAdminEmails(list)]))];
+}
+
+/** Where feedback goes on GitHub, and where `/admin` reads it back from. */
+function feedbackGitHub(env: Env): FeedbackGitHubConfig {
+  return {
+    repo: isRepoName(env.GITHUB_REPO) ? env.GITHUB_REPO : DEFAULT_REPO,
+    token: env.GITHUB_TOKEN,
+    privateRepo: isRepoName(env.PRIVATE_GITHUB_REPO) ? env.PRIVATE_GITHUB_REPO : undefined,
+    privateToken: env.PRIVATE_GITHUB_TOKEN?.trim() || env.GITHUB_TOKEN,
+    siteOrigins: new Set([DEFAULT_ORIGIN, LEGACY_ORIGIN, ...allowedOrigins(env)]),
+  };
+}
+
+function postIssue(repo: string, token: string, issue: { title: string; body: string; labels: string[] }): Promise<Response> {
+  return fetch(`https://api.github.com/repos/${repo}/issues`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': GITHUB_USER_AGENT,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(issue),
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+  });
+}
+
+/** The public issue for a report, or null (with the reason in the log) when GitHub did not take it. */
+async function filePublicIssue(repo: string, token: string, report: Report): Promise<{ number?: number; url: string } | null> {
+  const meta = CATEGORIES[report.category];
+  let upstream: Response;
+  try {
+    upstream = await postIssue(repo, token, { title: `[${meta.prefix}] ${report.title}`, body: markdown(report), labels: [meta.label] });
+  } catch (error) {
+    console.error('feedback: upstream request failed', error);
+    return null;
+  }
+  if (upstream.status !== 201) {
+    console.error('feedback: upstream answered', upstream.status, (await upstream.text().catch(() => '')).slice(0, 500));
+    return null;
+  }
+  // The issue exists even if this answer cannot be read.
+  const created = (await upstream.json().catch(() => null)) as { number?: unknown; html_url?: unknown } | null;
+  return {
+    ...(typeof created?.number === 'number' ? { number: created.number } : {}),
+    url: typeof created?.html_url === 'string' ? created.html_url : '',
   };
 }
 
@@ -836,6 +880,7 @@ const inert = (text: string): string => plain(text).replace(/!\[/g, '!\\[');
 /** One line inside our own Markdown: a backtick, bracket or backslash may not undo what is around it. */
 const inertLine = (text: string): string => plain(text.replace(/`/g, "'").replace(/[\\[\]]/g, '\\$&'));
 
+/** `parseFeedbackIssue` and `parsePrivateContact` in `feedbackGithub.ts` read these two layouts back. */
 function markdown(report: Report): string {
   const { context: c } = report;
   const lines: string[] = [

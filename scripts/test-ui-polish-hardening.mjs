@@ -555,7 +555,7 @@ async function checkDeletion() {
     linked: { userId: me.id, email: 'reply@example.net', accountEmail: 'sender@example.org' }, byEmail: { email: 'Sender@Example.org' }, byAccount: { accountEmail: 'sender@example.org' },
     stranger: { userId: other.id, email: 'other@example.org', accountEmail: 'other@example.org' }, similar: { email: 'xsender@example.org' }, anonymous: { name: '' },
   };
-  for (const row of Object.values(rows)) assert.equal(await recordFeedbackContact(DB, report(row)), true);
+  for (const row of Object.values(rows)) assert.equal((await recordFeedbackContact(DB, report(row))).saved, true);
   DB.db.exec("UPDATE feedback_contacts SET last_reply_subject = 'Re: Reporter', last_reply_body = 'Dear Reporter'");
   const table = () => Object.fromEntries(DB.db.prepare('SELECT * FROM feedback_contacts ORDER BY id').all().map((row, i) => [Object.keys(rows)[i], { ...row }]));
   const before = table();
@@ -582,8 +582,8 @@ async function checkDeletion() {
 
   // Anybody can sign up with the address of another person. Without verification it must not reach that person's reports.
   const imposter = await register('victim@example.org', false);
-  assert.equal(await recordFeedbackContact(DB, report({ email: 'victim@example.org' })), true);
-  assert.equal(await recordFeedbackContact(DB, report({ userId: imposter.id })), true);
+  assert.equal((await recordFeedbackContact(DB, report({ email: 'victim@example.org' }))).saved, true);
+  assert.equal((await recordFeedbackContact(DB, report({ userId: imposter.id }))).saved, true);
   assert.equal((await remove(imposter.cookie)).status, 200);
   const [mine, victim] = DB.db.prepare('SELECT * FROM feedback_contacts ORDER BY id DESC LIMIT 2').all();
   assert.equal(victim.email, 'victim@example.org');
