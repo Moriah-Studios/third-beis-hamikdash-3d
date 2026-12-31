@@ -426,10 +426,6 @@ def to_b(P):
     return np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1)
 
 
-def from_b(P):
-    return np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1)
-
-
 def upload(name, V, F, colour=None, smooth=True, uv=None):
     """F: an array of quads or triangles, or (corners, sizes) for a mixture."""
     me = bpy.data.meshes.new(name)
@@ -721,14 +717,14 @@ def ear(s):
     k = np.maximum(q, 0)
     C = np.stack(
         [
-            s * (0.052 + 0.060 * k**0.8 - 0.020 * k * k + 0.9 * np.minimum(d, 0)),
+            s * (0.052 + 0.067 * k**0.8 - 0.020 * k * k + 0.9 * np.minimum(d, 0)),
             0.9475 - 0.150 * k - 0.010 * k * k - 0.35 * np.minimum(d, 0),
             0.513 + 0.004 * k + 0.010 * k * k,
         ],
         1,
     )
     T = unit(np.gradient(C, axis=0))
-    S = np.array([s * 0.30, 0.05, 1.0])
+    S = np.array([s * 0.12, 0.05, 1.0])
     S = unit(S - T * (T @ S)[:, None])
     O = np.cross(S, T)
     O *= np.sign(O[:, :1] * s)
@@ -918,7 +914,7 @@ def goat_high(which, parts, f, voxel, cell, levels=2):
     # The skin of the nose has fine cells.
     if head:
         h = h * (1 - leather) - nose * 0.00022 * (1 - np.clip(np.abs(cloud(V, 0.0032, 1, 3.0) - 0.5) * 5, 0, 1))
-    rough = mix(0.913 + 0.02 * np.clip(thin, -1, 1), 0.868, leather)
+    rough = mix(0.955 + 0.012 * np.clip(thin, -1, 1), 0.932, leather)
     # Head and body overlap on the neck. Past the line between them each one dips below the other, so that only one is seen at every place.
     dh, db = np.min([D[t] for t in tags if t in HEADISH], 0), np.min([D[t] for t in tags if t not in HEADISH], 0)
     h = h - 0.0022 * ramp((dh - db) if head else (db - dh), 0, 0.005)
@@ -1939,7 +1935,7 @@ GOAT_BONES = {
     "ear_R": ("head", (-0.0530, 0.9445, 0.5130), (-0.110, 0.775, 0.527)),
 }
 # Each joint lies at the side to which it folds: the knee and the fetlock behind, the hock in front. So the skin there does not fold into itself.
-FORE, HIND = [(0.055, 0.640, 0.215), (0.088, 0.260, 0.2270), (0.0865, 0.100, 0.2370)], [(0.040, 0.650, -0.290), (0.0875, 0.289, -0.3340), (0.0865, 0.102, -0.3745)]
+FORE, HIND = [(0.055, 0.640, 0.215), (0.088, 0.260, 0.2270), (0.0865, 0.1015, 0.2385)], [(0.040, 0.650, -0.290), (0.0875, 0.289, -0.3340), (0.0865, 0.1045, -0.3728)]
 for s, n in ((1, "L"), (-1, "R")):
     for f, J, up in (("F", FORE, "chest"), ("B", HIND, "spine")):
         P = [(s * x, y, z) for x, y, z in J] + [(s * 0.0872, 0.012, 0.285 if f == "F" else -0.320)]
@@ -1992,6 +1988,10 @@ def goat_weights(parts, V, E):
     W = W * (1 - k)
     W[:, GB.index("neck")] += k[:, 0]
     W = relax(W, E, 0.5 * (1 - ramp(a, 0.20, 0.28) * ramp(a, 0.54, 0.475)) * ramp(D["neck"], 0.06, 0.03), 4)
+    # The skin just behind the root of the ear goes with the head, as the ear does. So the ear does not wander over the neck when he grazes and flicks it.
+    k = ramp(np.linalg.norm(np.stack([np.abs(V[:, 0]), y, z], 1) - [0.058, 0.9131, 0.4970], axis=1), 0.0444, 0.0240)[:, None]
+    W = W * (1 - k)
+    W[:, GB.index("head")] += k[:, 0]
     return W / W.sum(1, keepdims=True)
 
 
@@ -2161,7 +2161,7 @@ def goat_hard(L, highs, coat_V, coat_W):
             c = mix(c, np.array([0.042, 0.029, 0.021]), ramp(v, 0.16, 0.05)[:, None] * 0.7)
             return (
                 c * np.exp(0.40 * lines + 0.35 * ring)[:, None],
-                0.87 - 0.02 * wave,
+                0.936 - 0.010 * wave,
                 0.00016 * ring + 0.00022 * lines - 0.00030 * np.exp(-(((q - 0.0) / 0.07) ** 2)) - 0.00030 * np.exp(-(((q - 1.0) / 0.07) ** 2)),
             )
 
@@ -2188,21 +2188,23 @@ def goat_hard(L, highs, coat_V, coat_W):
             c = mix(c, np.array([0.112, 0.060, 0.046]), (inner * 0.8)[:, None])
             return (
                 c * np.exp((0.8 * a + 0.7 * b) * (1 - 0.45 * inner))[:, None],
-                0.900,
+                0.952,
                 (0.00042 * a + 0.00030 * b) * (1 - 0.4 * inner) + inner * 0.0004 * np.exp(-((veins / 0.03) ** 2)),
             )
 
-        hang = lambda P: (lambda k: k[:, None] * one(n) + (1 - k)[:, None] * one("head"))(ramp(root[1] - P[:, 1], 0.000, 0.034))
+        hang = lambda P: (lambda k: k[:, None] * one(n) + (1 - k)[:, None] * one("head"))(ramp(root[1] - P[:, 1], 0.000, 0.036))
         give_solid(L, highs, "ear", ear(s), (12, 10), (200, 300), velvet, hang, (1.5, 0.3, 0.8), mesh=0)
         for f, z0 in (("F", 0.262), ("B", -0.343)):
             bone = one(f'leg_{f}{"L" if s > 0 else "R"}_hoof')
             for i in (1, -1):
+                # When a leg pushes off, the gait turns the hoof over a point 0.6 times as far in front of the fetlock as that is high. So the sole ends there, and the toe is
+                # rounded up before it, as a hoof that walks on stone is: no part of it goes into the ground.
                 # Heights: the sole, its rounded rim, the wall, the band of hair, and the top inside the leg.
                 Y = [0, 0.0016, 0.012, 0.026, 0.038, 0.050]
                 at = [0, 0.06, 0.30, 0.58, 0.80, 1.0]
                 wide, toe, heel = (
                     pchip(at, [0.0106, 0.0116, 0.0117, 0.0110, 0.0098, 0.0066]),
-                    pchip(at, [0.0440, 0.0455, 0.0400, 0.0310, 0.0205, 0.0110]),
+                    pchip(at, [0.0362, 0.0408, 0.0402, 0.0312, 0.0205, 0.0110]),
                     pchip(at, [0.0235, 0.0250, 0.0262, 0.0250, 0.0215, 0.0150]),
                 )
                 high = pchip(at, Y)
@@ -2234,7 +2236,7 @@ def goat_hard(L, highs, coat_V, coat_W):
                         mix(np.array([0.030, 0.0225, 0.0185]), np.array([0.066, 0.049, 0.038]), np.clip(0.35 + 1.2 * ring + 0.5 * ramp(y, 0.024, 0.040), 0, 1)[:, None])
                         * np.exp(0.35 * grain)[:, None]
                     )
-                    return c, 0.86 + 0.02 * ring, (0.00055 * ring + 0.00012 * grain) * ramp(y, 0.0004, 0.004)
+                    return c, 0.934 + 0.010 * ring, (0.00055 * ring + 0.00012 * grain) * ramp(y, 0.0004, 0.004)
 
                 give_solid(L, highs, "claw_out" if i * s > 0 else "claw_in", claw, (12, 5), (96, 90), horny, bone, (1.3, 0.35, 0.2))
                 # The dew claw, high behind the foot.
@@ -2269,7 +2271,7 @@ def goat_locks(L, highs):
         b = noise(np.stack([np.cos(th) * 9 + 40, np.sin(th) * 9 + 40, v * 3 + V[:, 0] * 200], 1)) - 0.5
         return (
             mix(np.array([0.030, 0.0205, 0.0155]), np.array([0.0145, 0.0112, 0.0100]), np.clip(0.5 + 1.4 * a, 0, 1)[:, None]) * np.exp(0.9 * b)[:, None],
-            0.895,
+            0.950,
             (0.0016 * a + 0.0007 * b) * (1 - 0.6 * v),
         )
 
@@ -2397,10 +2399,10 @@ def build_goat(out, highs, size=2048, orm=1024):
 DOVE_BONES = {
     "root": (None, (0, 0, 0), (0, 0.03, 0)),
     "spine": ("root", (0, 0.100, 0.0), (0, 0.136, 0.055)),
-    "neck": ("spine", (0, 0.142, 0.062), (0, 0.204, 0.096)),
+    "neck": ("spine", (0, 0.1253, 0.0812), (0, 0.204, 0.096)),
     "head": ("neck", (0, 0.204, 0.096), (0, 0.205, 0.150)),
-    "wing_L": ("spine", (0.0405, 0.1430, 0.0500), (0.030, 0.122, -0.100)),
-    "wing_R": ("spine", (-0.0405, 0.1430, 0.0500), (-0.030, 0.122, -0.100)),
+    "wing_L": ("spine", (0.0405, 0.1475, 0.0462), (0.030, 0.122, -0.100)),
+    "wing_R": ("spine", (-0.0405, 0.1475, 0.0462), (-0.030, 0.122, -0.100)),
     "tail": ("spine", (0, 0.112, -0.096), (0, 0.092, -0.215)),
 }
 DOVE_EYE, DOVE_EYE_R = np.array([0.0152, 0.2150, 0.1098]), 0.0044
@@ -2531,7 +2533,7 @@ def dove_body(parts, f, voxel, levels):
     col = mix(col, np.array([0.27, 0.125, 0.105]), (ramp(eye, 1.62, 1.35))[:, None] * 0.75)
     col = mix(col, np.array([0.060, 0.035, 0.030]), skin[:, None])
     h = (h * size * 0.085 * quiet + fine * 0.000045) * (1 - 0.8 * skin) * ramp(eye, 1.0, 1.6)
-    return V + N * h[:, None], Q, np.clip(col, 0.004, 0.82), 0.900 + 0.012 * fine
+    return V + N * h[:, None], Q, np.clip(col, 0.004, 0.82), 0.946 + 0.008 * fine
 
 
 def dove_wing_feathers():
@@ -2571,7 +2573,7 @@ def dove_wing_paint(V, N, u, v):
     col = col * mix(0.62, 1, ramp(rim, 0.0, 0.0011))[:, None]
     under = np.array([0.46, 0.43, 0.40]) * (1 + 0.12 * barb)[:, None]
     col = np.where(inner[:, None], under, col)
-    return col, 0.895 + 0.01 * barb, np.where(inner, 0, 1) * (h * 0.62 + 0.000085 * shaft + 0.000030 * barb - 0.00018 * ramp(rim, 0.0009, 0))
+    return col, 0.946 + 0.006 * barb, np.where(inner, 0, 1) * (h * 0.62 + 0.000085 * shaft + 0.000030 * barb - 0.00018 * ramp(rim, 0.0009, 0))
 
 
 def dove_tail(u, v):
@@ -2618,7 +2620,7 @@ def dove_tail_paint(V, N, u, v):
     )
     under = mix(under, under * 0.7, shaft[:, None] * 0.5)
     col = np.where(below[:, None], under, col)
-    return col, 0.895 + 0.01 * barb, h * 0.55 + 0.00009 * shaft + 0.00003 * barb - 0.00018 * ramp(rim, 0.0009, 0)
+    return col, 0.946 + 0.006 * barb, h * 0.55 + 0.00009 * shaft + 0.00003 * barb - 0.00018 * ramp(rim, 0.0009, 0)
 
 
 def bird_eye(iris, ring):
@@ -2669,7 +2671,7 @@ def dove_hard(L, highs):
 
         def shin(V, N, u, v):
             c, line = plate(v * leg.long, u)
-            return c, 0.875 + 0 * v, 0.00016 * (1 - line) - 0.00016
+            return c, 0.936 + 0 * v, 0.00016 * (1 - line) - 0.00016
 
         solid(L, highs, "shin", leg, (7, 5), (64, 160), shin, one("root"), (1.4, 0.3, 0.3))
         for i, (ang, far) in enumerate(((-0.50, 0.026), (0.02, 0.032), (0.52, 0.026), (math.pi, 0.020))):
@@ -2690,15 +2692,15 @@ def dove_hard(L, highs):
 
             def ground(u, v, toe=toe):
                 P = toe(u, v)
-                P[:, 1] = np.maximum(P[:, 1], 0)
-                return P
+                P[:, 1] = np.maximum(P[:, 1] - 0.0006, 0)
+                return P  # each sole rests flat on the ground
 
             def skin(V, N, u, v, toe=toe):
                 c, line = plate(v * toe.long * 0.8, u)
                 nail = ramp(v, 0.80, 0.84)
                 return (
                     mix(c, np.array([0.050, 0.038, 0.034]), nail[:, None]),
-                    0.875 + 0 * v,
+                    0.936 + 0 * v,
                     (0.00014 * (1 - line) - 0.00014) * (1 - nail) * ramp(V[:, 1], 0.0002, 0.0012),
                 )
 
@@ -2715,7 +2717,7 @@ def dove_hard(L, highs):
         slit = np.exp(-(((V[:, 2] - 0.1290) / 0.0022) ** 2 + ((V[:, 1] - 0.2122) / 0.0006) ** 2)) * ramp(np.abs(V[:, 0]), 0.0012, 0.0022)
         c = mix(np.array([0.085, 0.066, 0.060]), np.array([0.33, 0.27, 0.25]), cere[:, None] * 0.8)
         c = mix(c, np.array([0.020, 0.015, 0.014]), np.maximum(line * 0.9, slit)[:, None])
-        return c, 0.87 - 0 * v, 0.00045 * cere - 0.00022 * line - 0.0002 * slit
+        return c, 0.936 - 0 * v, 0.00045 * cere - 0.00022 * line - 0.0002 * slit
 
     solid(L, highs, "beak", beak, (8, 8), (96, 160), horn, one("head"), (2.6, 0.3, 2.6))
 
@@ -2742,36 +2744,30 @@ def bird_labels(parts, P, F, N, head_y, legs):
     return lab, cuts
 
 
-def dove_weights(parts, V, E):
+def bend_neck(B, W, V, shape, face):
+    """Weights of a neck that turns and bows. It takes over slowly from the body to the skull, and in front it begins lower. The numbers in 'shape' were searched on the light meshes:
+    with them the skin does not fold through itself in any pose of the gait. Where the wings are joined, all skin belongs to the body: so the wings stay seated when the head turns.
+    """
+    y0, long, front, back, zc, n1, n2, h0, h_long, h_front, h_back = shape
+    y, z = V[:, 1], V[:, 2]
+    one = lambda b: np.eye(len(B))[B.index(b)]
+    k = (y + front * np.maximum(z - zc, 0) - back * np.maximum(zc - z, 0) - y0) / long
+    n = np.interp(k, [0, 1 / 3, 2 / 3, 1], [0, n1, n2, 1])[:, None]
+    h = ramp(y + np.where(z > face, h_front, h_back) * (z - face), h0, h0 + h_long)[:, None]
+    W = (1 - h) * ((1 - n) * W + n * one("neck")) + h * one("head")
+    return W / W.sum(1, keepdims=True)
+
+
+DOVE_BEND = (0.1537, 0.0896, 0.9333, 0.9289, 0.0721, 0.4237, 0.7251, 0.1786, 0.0426, 1.0807, 0.4483)
+
+
+def dove_weights(V, E):
     B = list(DOVE_BONES)
     W = np.zeros((len(V), len(B)))
     y = V[:, 1]
-    n0, n1 = np.array(DOVE_BONES["neck"][1]), np.array(DOVE_BONES["neck"][2])
-    t = (V - n0) @ (n1 - n0) / ((n1 - n0) @ (n1 - n0))
-    tags = ["trunk", "neck", "head", "thigh"]
-    D = tag_fields(parts, V, tags)
-    near = {k: np.exp(-np.maximum(D[k], -0.003) / 0.006) for k in tags}
-    tot = sum(near.values())
-
-    def give(b, x):
-        W[:, B.index(b)] += x
-
-    for k in tags:
-        x = near[k] / tot
-        if k == "thigh":
-            low = ramp(y, 0.092, 0.064)
-            give("root", x * low)
-            give("spine", x * (1 - low))
-        elif k == "trunk":
-            give("spine", x)
-        else:
-            h = ramp(t, 0.80, 1.08) if k == "head" else ramp(t, 0.84, 1.15)
-            n = ramp(t, -0.25, 0.45)
-            give("head", x * h)
-            give("neck", x * (1 - h) * n)
-            give("spine", x * (1 - h) * (1 - n))
-    W = relax(W, E, 0.5, 14)
-    return W / W.sum(1, keepdims=True)
+    low = ramp(y, 0.092, 0.064)
+    W[:, B.index("root")], W[:, B.index("spine")] = low, 1 - low
+    return bend_neck(B, relax(W, E, 0.5 * ramp(y, 0.125, 0.110), 14), V, DOVE_BEND, 0.096)
 
 
 def bird_skin(parts, f, axis, steps, n, reach, thigh, eye, block, amount):
@@ -2817,7 +2813,7 @@ def build_dove(out, size=2048, orm=1024):
             [0, 0.2108, 0.1160],
             [0, 0.2103, 0.1295],
         ],
-        [0.0065, 0.0085, 0.0112, 0.0112, 0.0088, 0.0070, 0.0058, 0.0048, 0.0045, 0.0035],
+        [0.0065, 0.0085, 0.0112, 0.0112, 0.0092, 0.0078, 0.0064, 0.0050, 0.0045, 0.0035],
         28,
         0.075,
         ((0.0215, 0.078, 0.004), (0.0760, 0.0700, 0.0645, 0.0600), 0.004, (3, 3), 12),
@@ -2834,7 +2830,7 @@ def build_dove(out, size=2048, orm=1024):
     uv, isle = unfold(P, F, lab, cuts)
     lap(f"{isle.max() + 1} islands of skin")
     L = Low()
-    L.add(P, F, isle, uv, np.array([3.0, 1.0, 0.9, 0.9])[lab], dove_weights(parts, P, E), 0, "body")
+    L.add(P, F, isle, uv, np.array([3.0, 1.0, 0.9, 0.9])[lab], dove_weights(P, E), 0, "body")
     highs = {"body": []}
     draft = RIG_ONLY
     one = lambda b: np.eye(len(DOVE_BONES))[list(DOVE_BONES).index(b)]
@@ -2859,7 +2855,7 @@ def build_dove(out, size=2048, orm=1024):
 COCK_BONES = {
     "root": (None, (0, 0, 0), (0, 0.05, 0)),
     "spine": ("root", (0, 0.245, -0.010), (0, 0.285, 0.080)),
-    "neck": ("spine", (0, 0.3060, 0.1050), (0, 0.4480, 0.1120)),
+    "neck": ("spine", (0, 0.2556, 0.0913), (0, 0.4480, 0.1120)),
     "head": ("neck", (0, 0.4480, 0.1120), (0, 0.4530, 0.1740)),
     "wing_L": ("spine", (0.0755, 0.2900, 0.0690), (0.060, 0.250, -0.100)),
     "wing_R": ("spine", (-0.0755, 0.2900, 0.0690), (-0.060, 0.250, -0.100)),
@@ -3037,7 +3033,7 @@ def cock_body(parts, f, voxel, levels):
     col = mix(col, np.array([0.055, 0.014, 0.012]), ramp(eye, 1.25, 1.12)[:, None])
     size = np.minimum(long * 0.045, 0.00105)
     h = (h * size + fine * 0.00010 + thin * 0.00012) * (1 - skin) + skin * (pebble - 0.5) * 0.00045 * ramp(eye, 1.25, 1.7)
-    return V + N * h[:, None], Q, np.clip(col, 0.004, 0.8), 0.900 + 0.010 * np.clip(fine, -1, 1)
+    return V + N * h[:, None], Q, np.clip(col, 0.004, 0.8), 0.950 + 0.006 * np.clip(fine, -1, 1)
 
 
 def cock_wing_feathers():
@@ -3073,7 +3069,7 @@ def cock_wing_paint(V, N, u, v):
     col = np.select([(group == k)[:, None] for k in (0, 1, 2, 3)], [bay, steel, mid, red]) * np.exp(0.22 * barb + 0.25 * (split - 0.5))[:, None]
     col = mix(col, col * 0.5, shaft[:, None] * 0.5) * mix(0.5, 1, ramp(rim, 0, 0.0016))[:, None]
     col = np.where(inner[:, None], np.array([0.050, 0.043, 0.038]) * (1 + 0.15 * barb)[:, None], col)
-    return col, 0.895 + 0.01 * barb, np.where(inner, 0, 1) * (h * 0.62 + 0.00013 * shaft + 0.000045 * barb - 0.00025 * ramp(rim, 0.0013, 0))
+    return col, 0.948 + 0.006 * barb, np.where(inner, 0, 1) * (h * 0.62 + 0.00013 * shaft + 0.000045 * barb - 0.00025 * ramp(rim, 0.0013, 0))
 
 
 def cock_fan(u, v):
@@ -3112,7 +3108,7 @@ def cock_fan_paint(V, N, u, v):
         )
     who, a, c, h, rim = sheet(V[:, [2, 1]], F)
     col, barb, shaft = green(a, c, who, 0.11, 0.0125, rim)
-    return col, 0.890 + 0.01 * barb, h * 0.6 + 0.00013 * shaft + 0.00005 * barb - 0.00025 * ramp(rim, 0.0013, 0)
+    return col, 0.946 + 0.006 * barb, h * 0.6 + 0.00013 * shaft + 0.00005 * barb - 0.00025 * ramp(rim, 0.0013, 0)
 
 
 SICKLES = [  # where each runs on the left side, half width
@@ -3196,7 +3192,7 @@ def sickle_paint(V, N, u, v, who=1, L=0.2, wide=0.01):
     out = np.full(len(V), float(who))
     col, barb, shaft = green(v, c, out, L, wide, (1 - np.abs(c)) * wide)
     col = mix(np.array([0.20, 0.18, 0.165]), col, ramp(v, 0.02, 0.12)[:, None])
-    return col, 0.885 + 0.01 * barb, 0.00018 * shaft + 0.00006 * barb - 0.00016 * np.abs(c) ** 3
+    return col, 0.946 + 0.006 * barb, 0.00018 * shaft + 0.00006 * barb - 0.00016 * np.abs(c) ** 3
 
 
 COMB = dict(
@@ -3234,7 +3230,7 @@ def comb_paint(V, N, u, v):
     p = np.clip(np.abs(cloud(V, 0.0019, 2, 5.0) - 0.5) * 4.5, 0, 1)
     f = cloud(V, 0.016, 2, 2.0) - 0.5
     h = (1 + np.sin(u * 2 * math.pi)) / 2
-    return FLESH * (np.exp(0.45 * f) * (0.74 + 0.34 * p) * mix(0.82, 1.12, h))[:, None], 0.880 + 0 * v, (p - 0.5) * 0.00034
+    return FLESH * (np.exp(0.45 * f) * (0.74 + 0.34 * p) * mix(0.82, 1.12, h))[:, None], 0.938 + 0 * v, (p - 0.5) * 0.00034
 
 
 def wattle(s):
@@ -3269,7 +3265,7 @@ def cock_hard(L, highs):
         slit = np.exp(-(((V[:, 2] - 0.1535) / 0.0028) ** 2 + ((V[:, 1] - 0.4592) / 0.0009) ** 2)) * ramp(np.abs(V[:, 0]), 0.0015, 0.003)
         g = cloud(V * [1, 1, 0.25], 0.003, 2, 3.0) - 0.5
         c = mix(np.array([0.46, 0.27, 0.095]), np.array([0.17, 0.085, 0.035]), np.clip(ramp(si, 0.1, 1) * 0.55 + 0.7 * g, 0, 1)[:, None])
-        return mix(c, np.array([0.05, 0.020, 0.014]), np.maximum(line * 0.85, slit)[:, None]), 0.872 - 0 * v, -0.00035 * line - 0.0003 * slit + 0.0001 * g
+        return mix(c, np.array([0.05, 0.020, 0.014]), np.maximum(line * 0.85, slit)[:, None]), 0.936 - 0 * v, -0.00035 * line - 0.0003 * slit + 0.0001 * g
 
     solid(L, highs, "beak", beak, (8, 5), (96, 170), horn, one("head"), 2.4, poles=T2)
     for s, n in ((1, "L"), (-1, "R")):
@@ -3305,7 +3301,7 @@ def cock_hard(L, highs):
         def hide(V, N, u, v, fn=shin):
             c, line = plate(v * fn.long, u)
             g = cloud(V, 0.012, 2, 6.0) - 0.5
-            return c * np.exp(0.5 * g)[:, None], 0.872 + 0 * v, 0.00034 * (1 - line) - 0.00034
+            return c * np.exp(0.5 * g)[:, None], 0.936 + 0 * v, 0.00034 * (1 - line) - 0.00034
 
         solid(L, highs, "shin", shin, (8, 9), (80, 200), hide, leg, 1.3, poles=T2)
         spur = path(
@@ -3318,7 +3314,7 @@ def cock_hard(L, highs):
             spur,
             (5, 2),
             (48, 80),
-            lambda V, N, u, v: (mix(np.array([0.40, 0.24, 0.10]), np.array([0.13, 0.075, 0.045]), ramp(v, 0.35, 1.0)[:, None]), 0.872 + 0 * v, 0 * v),
+            lambda V, N, u, v: (mix(np.array([0.40, 0.24, 0.10]), np.array([0.13, 0.075, 0.045]), ramp(v, 0.35, 1.0)[:, None]), 0.936 + 0 * v, 0 * v),
             leg,
             1.2,
             poles=T2,
@@ -3342,27 +3338,25 @@ def cock_hard(L, highs):
 
             def ground(u, v, toe=toe):
                 P = toe(u, v)
-                P[:, 1] = np.maximum(P[:, 1], 0)
-                return P
+                P[:, 1] = np.maximum(P[:, 1] - 0.0008, 0)
+                return P  # each sole rests flat on the ground
 
             def skin(V, N, u, v, toe=toe):
                 c, line = plate(v * toe.long * 0.85, u)
                 nail = ramp(v, 0.765, 0.80)
-                return mix(c, np.array([0.20, 0.125, 0.075]), nail[:, None]), 0.872 + 0 * v, (0.00030 * (1 - line) - 0.00030) * (1 - nail) * ramp(V[:, 1], 0.0003, 0.002)
+                return mix(c, np.array([0.20, 0.125, 0.075]), nail[:, None]), 0.936 + 0 * v, (0.00030 * (1 - line) - 0.00030) * (1 - nail) * ramp(V[:, 1], 0.0003, 0.002)
 
             solid(L, highs, f"toe{i}", ground, (5, 4), (60, 150), skin, leg, 1.2, poles=T2)
 
 
-def cock_weights(parts, V, E):
+COCK_BEND = (0.3198, 0.1938, 1.0294, 0.579, 0.0878, 0.3959, 0.9552, 0.3964, 0.053, 1.5605, 0.9884)
+
+
+def cock_weights(V, E):
     B = list(COCK_BONES)
     W = np.zeros((len(V), len(B)))
     x, y, z = V.T
-    n0, n1 = np.array(COCK_BONES["neck"][1]), np.array(COCK_BONES["neck"][2])
-    t = (V - n0) @ (n1 - n0) / ((n1 - n0) @ (n1 - n0))
-    tags = ["trunk", "neck", "head", "thigh"]
-    D = tag_fields(parts, V, tags)
-    near = {k: np.exp(-np.maximum(D[k], -0.004) / 0.012) for k in tags}
-    tot = sum(near.values())
+    one_of = lambda b: np.eye(len(B))[B.index(b)]
 
     def give(b, w):
         W[:, B.index(b)] += w
@@ -3371,19 +3365,8 @@ def cock_weights(parts, V, E):
     low, left = ramp(y, 0.225, 0.106), ramp(x, -0.028, 0.028)
     give("leg_L", low * left)
     give("leg_R", low * (1 - left))
-    near = {k: w * (1 - low) for k, w in near.items()}
-    for k in tags:
-        w = near[k] / tot
-        if k in ("trunk", "thigh"):
-            give("spine", w)
-        else:
-            h = ramp(t, 0.84, 1.02) if k == "head" else ramp(t, 0.88, 1.08)
-            n = ramp(t, -0.30, 0.62)
-            give("head", w * h)
-            give("neck", w * (1 - h) * n)
-            give("spine", w * (1 - h) * (1 - n))
-    W = relax(W, E, 0.5 * ramp(y, 0.455, 0.43) * ramp(y, 0.118, 0.165), 14)
-    return W / W.sum(1, keepdims=True)
+    W = relax(W + np.outer(1 - low, one_of("spine")), E, 0.5 * ramp(y, 0.300, 0.260) * ramp(y, 0.118, 0.165), 14)
+    return bend_neck(B, W, V, COCK_BEND, 0.112)
 
 
 def build_rooster(out, size=2048, orm=1024):
@@ -3405,7 +3388,7 @@ def build_rooster(out, size=2048, orm=1024):
             [0, 0.4555, 0.1300],
             [0, 0.4545, 0.1500],
         ],
-        [0.013, 0.017, 0.0205, 0.0200, 0.0165, 0.0155, 0.0130, 0.0085, 0.0068, 0.0062, 0.0055],
+        [0.013, 0.017, 0.0205, 0.0200, 0.0180, 0.0170, 0.0143, 0.0098, 0.0062, 0.0062, 0.0055],
         28,
         0.13,
         ((0.0420, 0.165, -0.002), (0.1450, 0.1300, 0.1160, 0.1030, 0.0930), -0.003, (3, 3), 12),
@@ -3424,7 +3407,7 @@ def build_rooster(out, size=2048, orm=1024):
     B = list(COCK_BONES)
     one = lambda b: np.eye(len(B))[B.index(b)]
     L = Low()
-    L.add(P, F, isle, uv, np.array([3.25, 1.0, 0.9, 0.9])[lab], cock_weights(parts, P, E), 0, "body")
+    L.add(P, F, isle, uv, np.array([3.25, 1.0, 0.9, 0.9])[lab], cock_weights(P, E), 0, "body")
     highs = {"body": []}
     draft = RIG_ONLY
     if not draft:
@@ -3532,10 +3515,16 @@ async function develop(kind, dir) {
   const [albedo, normal, rough, shade] = await Promise.all(['albedo', 'normal', 'rough', 'ao'].map(baked));
   const soft = await open(shade).blur(0.8).extractChannel(0).raw().toBuffer();
   const { shade: floor } = ANIMALS[kind];
+  // The coat of every animal of the site has a roughness of 0.85 to 0.95. Compression makes single pixels lighter or darker beside a strong contrast. So the coat
+  // stays a little below the upper limit, and it is rougher only where pixels lose most: beside the wet eyes, and in clefts that are much darker than what is round them.
+  const wet = (value) => value < 128;
+  const eyes = { ...rough, data: Buffer.from(rough.data.map((value) => (wet(value) ? 255 : 0))) };
+  const [beside, wide] = await Promise.all([[eyes, 3], [shade, 3]].map(([image, reach]) => open(image).blur(reach).extractChannel(0).raw().toBuffer()));
   const orm = Buffer.alloc(soft.length * 3);
   for (let i = 0; i < soft.length; i++) {
+    const [value, depth] = [rough.data[i], ((wide[i] - soft[i]) * (255 - floor)) / 255];
     orm[i * 3] = floor + (soft[i] * (255 - floor)) / 255;
-    orm[i * 3 + 1] = rough.data[i];
+    orm[i * 3 + 1] = wet(value) ? value : beside[i] > 2 ? 250 : Math.min(value, 236) + Math.min(14, 0.6 * Math.max(0, depth - 14));
   }
   const webp = { quality: 96, smartSubsample: true, effort: 5 };
   return Promise.all([
@@ -3545,8 +3534,11 @@ async function develop(kind, dir) {
   ]);
 }
 
-/** Plain colours in place of the bake. */
-const grey = () => Promise.all([[150, 150, 150], [128, 128, 255], [255, 225, 0]].map(([r, g, b]) => sharp({ create: { width: 64, height: 64, channels: 3, background: { r, g, b } } }).webp({ lossless: true }).toBuffer()));
+/** Plain images in place of the bake. They have a faint grid, because the compiler drops a texture of one colour, and the map with it. */
+const grey = () => Promise.all([[150, 150, 150], [128, 128, 240], [240, 225, 0]].map((colour) => {
+  const data = Buffer.from(Array.from({ length: 64 * 64 }, (_, i) => colour.map((x) => ((i >> 2) + (i >> 8)) % 2 ? x : Math.max(0, x - 14))).flat());
+  return sharp(data, { raw: { width: 64, height: 64, channels: 3 } }).webp({ lossless: true }).toBuffer();
+}));
 
 /** Puts the images, the licence and the settings of the materials into the GLB of Blender. */
 async function writeMaster(kind, dir, images, file) {

@@ -11,7 +11,8 @@
  *   4. Contact: each horn, claw, eye, ear and feather is rooted in the body at rest and in every pose.
  *   5. Movement at 60 Hz in all gaits: no triangle goes through another one. The only exception is the root of a part, where it was
  *      sculpted into the body: each place where they do, carried back to the shape at rest, must lie at the line where the two already meet at rest (within `room` of it).
- *   6. Voids: from 36 sides, 30 degrees below, level and above, no inner face is seen.
+ *   6. Voids: from 36 sides, 30 degrees below, level and above, no inner face is seen. In movement, each frame in which the skin folds sharply
+ *      is looked at from 36 sides below as well (in part 5).
  *   7. The crimson wool on the goat, at the horns and at the neck; the dove in the hand of the Kohen.
  *   8. WebGPU: no fallback and no WGSL diagnostics. Everything is disposed of.
  *
@@ -147,7 +148,11 @@ async function figureOf(file) {
   const strongest = new Array(points);
   for (let i = 0; i < points; i++) { let best = 0; for (let k = 1; k < 4; k++) if (shares[i * 4 + k] > shares[i * 4 + best]) best = k; strongest[i] = names[bones[i * 4 + best]]; }
   const boneOf = (t) => { const [a, b, c] = [0, 1, 2].map((k) => strongest[index[t * 3 + k]]); return b === c ? b : a; };
-  return { file, document, root, parts, P, rest, uv, index, count, points, weld, solid, solids: ids.size, meshOf, strongest, boneOf, update, places: seen.size };
+  // The one bone that carries a whole triangle, or -1. Two triangles on the same bone never move against each other.
+  const [numbers, stiff] = [new Map(), new Int16Array(count)];
+  const only = Array.from({ length: points }, (_, i) => { for (let k = 0; k < 4; k++) if (shares[i * 4 + k] === 1) { const name = names[bones[i * 4 + k]]; if (!numbers.has(name)) numbers.set(name, numbers.size); return numbers.get(name); } return -1; });
+  for (let t = 0; t < count; t++) { const [a, b, c] = [0, 1, 2].map((k) => only[index[t * 3 + k]]); stiff[t] = a === b && b === c ? a : -1; }
+  return { file, document, root, parts, P, M, bones, shares, rest, uv, index, count, points, weld, solid, solids: ids.size, meshOf, strongest, stiff, boneOf, update, places: seen.size };
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +161,7 @@ async function figureOf(file) {
 
 /** A tree of boxes over the triangles. The tree is built once, and its boxes follow the pose. */
 function treeOf(figure) {
-  const { index, count, rest } = figure;
+  const { index, count, rest, stiff } = figure;
   const order = Uint32Array.from({ length: count }, (_, i) => i);
   const middle = new Float64Array(count * 3);
   for (let t = 0; t < count; t++) for (let a = 0; a < 3; a++) middle[t * 3 + a] = rest[index[t * 3] * 3 + a] + rest[index[t * 3 + 1] * 3 + a] + rest[index[t * 3 + 2] * 3 + a];
@@ -176,77 +181,102 @@ function treeOf(figure) {
   };
   grow(0, count);
   const tree = Int32Array.from(nodes.flat());
+  // The bone that carries everything in a box, or -1.
+  const calm = new Int16Array(nodes.length);
+  for (let n = nodes.length - 1; n >= 0; n--) {
+    const [from, to, left, right] = nodes[n];
+    if (left >= 0) calm[n] = calm[left] === calm[right] ? calm[left] : -1;
+    else { calm[n] = stiff[order[from]]; for (let i = from + 1; i < to; i++) if (stiff[order[i]] !== calm[n]) calm[n] = -1; }
+  }
   const [box, own] = [new Float64Array(nodes.length * 6), new Float64Array(count * 6)];
   const refit = (P) => {
     for (let t = 0; t < count; t++) for (let a = 0; a < 3; a++) {
-      const [x, y, z] = [P[index[t * 3] * 3 + a], P[index[t * 3 + 1] * 3 + a], P[index[t * 3 + 2] * 3 + a]];
+      const x = P[index[t * 3] * 3 + a]; const y = P[index[t * 3 + 1] * 3 + a]; const z = P[index[t * 3 + 2] * 3 + a];
       own[t * 6 + a] = Math.min(x, y, z); own[t * 6 + 3 + a] = Math.max(x, y, z);
     }
     for (let n = nodes.length - 1; n >= 0; n--) {
-      const [from, to, left, right] = [tree[n * 4], tree[n * 4 + 1], tree[n * 4 + 2], tree[n * 4 + 3]];
+      const from = tree[n * 4]; const to = tree[n * 4 + 1]; const left = tree[n * 4 + 2]; const right = tree[n * 4 + 3];
       for (let a = 0; a < 3; a++) {
-        let [lo, hi] = [Infinity, -Infinity];
+        let lo = Infinity; let hi = -Infinity;
         if (left < 0) for (let i = from; i < to; i++) { lo = Math.min(lo, own[order[i] * 6 + a]); hi = Math.max(hi, own[order[i] * 6 + 3 + a]); }
         else { lo = Math.min(box[left * 6 + a], box[right * 6 + a]); hi = Math.max(box[left * 6 + 3 + a], box[right * 6 + 3 + a]); }
         box[n * 6 + a] = lo; box[n * 6 + 3 + a] = hi;
       }
     }
   };
-  return { order, tree, box, own, refit };
+  return { order, tree, box, own, calm, refit };
 }
 const apart = (A, a, B, b) => A[a] > B[b + 3] || B[b] > A[a + 3] || A[a + 1] > B[b + 4] || B[b + 1] > A[a + 4] || A[a + 2] > B[b + 5] || B[b + 2] > A[a + 5];
 
 /** How deep the edges of one triangle go through the other: 0 when they do not. A touch of less than a thousandth of a millimetre is none. */
 const TOUCH = 1e-6;
 const pierce = (P, p, q, a, b, c, Q = P) => {
-  const [ax, ay, az] = [Q[a], Q[a + 1], Q[a + 2]];
-  const [ux, uy, uz, vx, vy, vz] = [Q[b] - ax, Q[b + 1] - ay, Q[b + 2] - az, Q[c] - ax, Q[c + 1] - ay, Q[c + 2] - az];
-  let [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-  const long = Math.hypot(nx, ny, nz);
+  // Plain numbers and no small arrays: this runs many millions of times.
+  const ax = Q[a]; const ay = Q[a + 1]; const az = Q[a + 2];
+  const ux = Q[b] - ax; const uy = Q[b + 1] - ay; const uz = Q[b + 2] - az;
+  const vx = Q[c] - ax; const vy = Q[c + 1] - ay; const vz = Q[c + 2] - az;
+  let nx = uy * vz - uz * vy; let ny = uz * vx - ux * vz; let nz = ux * vy - uy * vx;
+  const long = Math.sqrt(nx * nx + ny * ny + nz * nz);
   if (long < 1e-14) return 0;
   nx /= long; ny /= long; nz /= long;
   const d = (P[p] - ax) * nx + (P[p + 1] - ay) * ny + (P[p + 2] - az) * nz;
   const e = (P[q] - ax) * nx + (P[q + 1] - ay) * ny + (P[q + 2] - az) * nz;
   if (d * e >= 0 || Math.min(Math.abs(d), Math.abs(e)) < TOUCH) return 0;
   const t = d / (d - e);
-  const [x, y, z] = [P[p] + (P[q] - P[p]) * t - ax, P[p + 1] + (P[q + 1] - P[p + 1]) * t - ay, P[p + 2] + (P[q + 2] - P[p + 2]) * t - az];
-  const [uu, uv, vv, wu, wv] = [ux * ux + uy * uy + uz * uz, ux * vx + uy * vy + uz * vz, vx * vx + vy * vy + vz * vz, x * ux + y * uy + z * uz, x * vx + y * vy + z * vz];
+  const x = P[p] + (P[q] - P[p]) * t - ax; const y = P[p + 1] + (P[q + 1] - P[p + 1]) * t - ay; const z = P[p + 2] + (P[q + 2] - P[p + 2]) * t - az;
+  const uu = ux * ux + uy * uy + uz * uz; const uv = ux * vx + uy * vy + uz * vz; const vv = vx * vx + vy * vy + vz * vz;
+  const wu = x * ux + y * uy + z * uz; const wv = x * vx + y * vy + z * vz;
   const k = uu * vv - uv * uv;
-  const [s, r] = [(vv * wu - uv * wv) / k, (uu * wv - uv * wu) / k];
+  const s = (vv * wu - uv * wv) / k; const r = (uu * wv - uv * wu) / k;
   if (s <= 1e-9 || r <= 1e-9 || s + r >= 1 - 1e-9) return 0;
-  pierce.at = [x + ax, y + ay, z + az];
   // The same place on the shape at rest, once on the edge and once on the face.
   if (pierce.rest) { const R = pierce.rest; for (let i = 0; i < 3; i++) hits.push(R[p + i] + (R[q + i] - R[p + i]) * t); for (let i = 0; i < 3; i++) hits.push(R[a + i] + (R[b + i] - R[a + i]) * s + (R[c + i] - R[a + i]) * r); }
   return Math.min(Math.abs(d), Math.abs(e));
 };
 /** Where the last pair of triangles went through each other, as places on the shape at rest: six numbers for each edge that goes through a face. */
-let hits = [];
+const hits = [];
+const beside = (P, a, b, c, Q, d, e, f) => {
+  const x = Q[d]; const y = Q[d + 1]; const z = Q[d + 2];
+  const ux = Q[e] - x; const uy = Q[e + 1] - y; const uz = Q[e + 2] - z; const vx = Q[f] - x; const vy = Q[f + 1] - y; const vz = Q[f + 2] - z;
+  const nx = uy * vz - uz * vy; const ny = uz * vx - ux * vz; const nz = ux * vy - uy * vx;
+  const i = (P[a] - x) * nx + (P[a + 1] - y) * ny + (P[a + 2] - z) * nz;
+  const j = (P[b] - x) * nx + (P[b + 1] - y) * ny + (P[b + 2] - z) * nz;
+  const k = (P[c] - x) * nx + (P[c + 1] - y) * ny + (P[c + 2] - z) * nz;
+  return (i > 0 && j > 0 && k > 0) || (i < 0 && j < 0 && k < 0);
+};
 const crossing = (P, I, s, Q = P, K = I, t) => {
-  hits = [];
-  const [a, b, c, d, e, f] = [I[s * 3] * 3, I[s * 3 + 1] * 3, I[s * 3 + 2] * 3, K[t * 3] * 3, K[t * 3 + 1] * 3, K[t * 3 + 2] * 3];
+  const a = I[s * 3] * 3; const b = I[s * 3 + 1] * 3; const c = I[s * 3 + 2] * 3; const d = K[t * 3] * 3; const e = K[t * 3 + 1] * 3; const f = K[t * 3 + 2] * 3;
+  // Two triangles cannot cross when one lies wholly on one side of the plane of the other.
+  if (beside(P, a, b, c, Q, d, e, f) || beside(Q, d, e, f, P, a, b, c)) return 0;
+  hits.length = 0;
   return Math.max(pierce(P, a, b, d, e, f, Q), pierce(P, b, c, d, e, f, Q), pierce(P, c, a, d, e, f, Q), pierce(Q, d, e, a, b, c, P), pierce(Q, e, f, a, b, c, P), pierce(Q, f, d, a, b, c, P));
 };
 
-/** Calls `visit(s, t, depth)` for each pair of triangles of the figure that cross and do not share a corner. */
-function crossingsIn(figure, tree, visit) {
-  const { index, weld, P } = figure;
-  const { order, tree: N, box, own } = tree;
+/**
+ * Calls `visit(s, t, depth)` for each pair of triangles of the figure that cross and do not share a corner. With `moving`, pairs that one
+ * bone carries are left out: they stay as they are at rest, where another check looks at all pairs.
+ */
+function crossingsIn(figure, tree, visit, moving = false) {
+  const { index, weld, P, stiff } = figure;
+  const { order, tree: N, box, own, calm } = tree;
   pierce.rest = figure.rest;
   tree.refit(P);
   const stack = [0, 0];
   while (stack.length) {
     const b = stack.pop();
     const a = stack.pop();
+    if (moving && calm[a] >= 0 && calm[a] === calm[b]) continue;
     if (a !== b && apart(box, a * 6, box, b * 6)) continue;
-    const [al, bl] = [N[a * 4 + 2], N[b * 4 + 2]];
+    const al = N[a * 4 + 2]; const bl = N[b * 4 + 2];
     if (a === b) { if (al >= 0) { const ar = N[a * 4 + 3]; stack.push(al, al, ar, ar, al, ar); continue; } }
     else if (al >= 0 && (bl < 0 || N[a * 4 + 1] - N[a * 4] >= N[b * 4 + 1] - N[b * 4])) { stack.push(al, b, N[a * 4 + 3], b); continue; }
     else if (bl >= 0) { stack.push(a, bl, a, N[b * 4 + 3]); continue; }
     for (let i = N[a * 4]; i < N[a * 4 + 1]; i++) for (let j = a === b ? i + 1 : N[b * 4]; j < N[b * 4 + 1]; j++) {
-      const [s, t] = [order[i], order[j]];
+      const s = order[i]; const t = order[j];
+      if (moving && stiff[s] >= 0 && stiff[s] === stiff[t]) continue;
       if (apart(own, s * 6, own, t * 6)) continue;
-      const [x, y, z] = [weld[index[s * 3]], weld[index[s * 3 + 1]], weld[index[s * 3 + 2]]];
-      const [u, v, w] = [weld[index[t * 3]], weld[index[t * 3 + 1]], weld[index[t * 3 + 2]]];
+      const x = weld[index[s * 3]]; const y = weld[index[s * 3 + 1]]; const z = weld[index[s * 3 + 2]];
+      const u = weld[index[t * 3]]; const v = weld[index[t * 3 + 1]]; const w = weld[index[t * 3 + 2]];
       if (x === u || x === v || x === w || y === u || y === v || y === w || z === u || z === v || z === w) continue;
       const depth = crossing(P, index, s, P, index, t);
       if (depth) visit(s, t, depth);
@@ -256,13 +286,16 @@ function crossingsIn(figure, tree, visit) {
 
 /** Where the solids meet at rest: for each pair of solids the pieces of their common line, six numbers each. */
 function rootsOf(figure, tree) {
-  const { solid, solids } = figure;
+  const { solid, solids, stiff } = figure;
   const roots = new Map();
+  /** The pairs that one bone holds together, whatever moves. */
+  roots.fixed = new Set();
   crossingsIn(figure, tree, (s, t) => {
     if (solid[s] === solid[t]) return;
     const key = Math.min(solid[s], solid[t]) * solids + Math.max(solid[s], solid[t]);
     if (!roots.has(key)) roots.set(key, []);
     const last = hits.length - 6;
+    if (stiff[s] >= 0 && stiff[s] === stiff[t]) roots.fixed.add(key);
     roots.get(key).push(hits[0], hits[1], hits[2], hits[last], hits[last + 1], hits[last + 2]);
   });
   return roots;
@@ -292,29 +325,125 @@ function rootTest(figure, roots, room) {
 // ---------------------------------------------------------------------------
 
 const HZ = 60;
+/** How far a scene may turn the head to each side, in radians, and two animals that are not in step. */
+const TURNS = [-1.3, -0.65, 0, 0.65, 1.3];
+const PHASES = [0.4137, 0];
+const everyTurn = (moves) => PHASES.flatMap((phase) => TURNS.flatMap((headTurn) => moves.map(([name, seconds, ask, later = 0]) => [`${name}, phase ${phase}, head turned ${headTurn}`, seconds, { phase: phase + later, headTurn }, ask])));
 /** Each entry: a name, seconds, options of the gait, and what the scene asks for at the time t: [speed, mode]. */
 const MOVES = {
   goat: [
-    ...[0.9, 3.7].map((phase) => [`idle ${phase}`, 12, { phase }, () => [0, 'idle']]),
-    ...[1.3, -1.3].map((headTurn) => [`idle, head turned ${headTurn}`, 7, { phase: 2.1, headTurn }, () => [0, 'idle']]),
-    ['graze', 9, { phase: 5.2 }, () => [0, 'graze']],
-    ...[1.3, -1.3].map((headTurn) => [`graze, head turned ${headTurn}`, 3, { phase: 1.1, headTurn }, () => [0, 'graze']]),
-    ...[0.6, 1.4, 2.8].flatMap((speed) => [0, 1.3, -1.3].map((headTurn) => [`walk at ${speed} m/s, head turned ${headTurn}`, headTurn ? 2 : 3.5, { phase: 3.3, headTurn }, () => [speed, 'auto']])),
+    ...everyTurn([
+      ['idle', 8, () => [0, 'idle']],
+      ['graze', 9, () => [0, 'graze']],
+      ['walk', 3, () => [0, 'walk']],
+      ...[0.6, 1.4, 2.8].map((speed) => [`auto at ${speed} m/s`, 3, () => [speed, 'auto']]),
+      ['held', 3, () => [0, 'held']],
+    ]),
+    // The rare movements come at other moments for other animals: a flick of the ear, a swish of the tail.
+    ...[0.9, 3.7].map((phase) => [`idle, phase ${phase}`, 12, { phase }, () => [0, 'idle']]),
+    ...[1.1, 5.2].map((phase) => [`graze, phase ${phase}`, 9, { phase }, () => [0, 'graze']]),
   ],
   bird: [
-    ...[0.9, 4.4].map((phase) => [`idle ${phase}`, 9, { phase }, () => [0, 'idle']]),
-    ...[0.2, 2.6].map((phase) => [`peck ${phase}`, 12, { phase }, () => [0, 'peck']]),
-    ...[0.25, 0.7].map((speed) => [`auto at ${speed} m/s`, 4, { phase: 1.7 }, () => [speed, 'auto']]),
-    ['walk', 3, { phase: 0.4 }, () => [0, 'walk']],
-    ['held', 8, { phase: 6.1 }, () => [0, 'held']],
-    ['fly', 3, { phase: 2.2 }, () => [2, 'fly']],
-    // The wings open and close again. Half open they pass the body, and each time at another moment of the beat.
-    ...Array.from({ length: 12 }, (_, i) => [`wings open and close ${i}`, 1.4, { phase: 3 + i / 12 / 5.2 }, (t) => [0, t < 0.6 ? 'fly' : i % 2 ? 'held' : 'idle']]),
+    ...everyTurn([
+      ['idle', 8, () => [0, 'idle']],
+      ['peck', 12, () => [0, 'peck']],
+      ['walk', 3, () => [0, 'walk']],
+      ...[0.25, 0.7].map((speed) => [`auto at ${speed} m/s`, 3, () => [speed, 'auto']]),
+      ['held', 6, () => [0, 'held']],
+      ['fly', 3, () => [2, 'fly']],
+      // The wings open and close again. Half open they pass the body, and each time at another moment of the beat.
+      ...Array.from({ length: 12 }, (_, i) => [`wings open and close ${i}`, 1.4, (t) => [0, t < 0.6 ? 'fly' : ['idle', 'held', 'peck'][i % 3]], i / 12 / 5.2]),
+    ]),
+    ...[0.9, 4.4].map((phase) => [`idle, phase ${phase}`, 9, { phase }, () => [0, 'idle']]),
+    ...[0.2, 2.6].map((phase) => [`peck, phase ${phase}`, 12, { phase }, () => [0, 'peck']]),
   ],
 };
 const movesOf = (kind) => MOVES[kind === 'goat' ? 'goat' : 'bird'];
 
-/** Plays one movement and looks for crossings in each frame. */
+// ---------------------------------------------------------------------------
+// Holes
+// ---------------------------------------------------------------------------
+
+/** Draws the figure from one side and measures where the face that is seen first is an inner one, in mm². Such a place is drawn as a hole. With `about`, a list of points, only the part round them is drawn. */
+const holesFrom = (figure, azimuth, lift, step, buffers, about = null) => {
+  const { P, index, count } = figure;
+  const [ca, sa, ce, se] = [Math.cos(azimuth), Math.sin(azimuth), Math.cos(lift), Math.sin(lift)];
+  // The eye stands at `eye`, far away. `right` and `up` span the picture.
+  const [eye, right, up] = [[sa * ce, se, ca * ce], [ca, 0, -sa], [-sa * se, ce, -ca * se]];
+  const on = (p, d) => P[p] * d[0] + P[p + 1] * d[1] + P[p + 2] * d[2];
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  const n = P.length / 3;
+  const [X, Y, Z] = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+  for (let i = 0; i < n; i++) { X[i] = on(i * 3, right); Y[i] = on(i * 3, up); Z[i] = on(i * 3, eye); }
+  const frame = (i) => { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); };
+  if (about) about.forEach(frame); else for (let i = 0; i < n; i++) frame(i);
+  // An odd offset, so that no pixel looks exactly along an edge.
+  x0 -= step * 1.317; y0 -= step * 1.713;
+  const [w, h] = [Math.ceil((x1 - x0) / step) + 2, Math.ceil((y1 - y0) / step) + 2];
+  const [depth, face] = buffers(w * h);
+  for (let t = 0; t < count; t++) {
+    const [a, b, c] = [index[t * 3], index[t * 3 + 1], index[t * 3 + 2]];
+    const ax = (X[a] - x0) / step; const ay = (Y[a] - y0) / step; const bx = (X[b] - x0) / step; const by = (Y[b] - y0) / step; const cx = (X[c] - x0) / step; const cy = (Y[c] - y0) / step;
+    const [left, low] = [Math.max(0, Math.ceil(Math.min(ax, bx, cx))), Math.max(0, Math.ceil(Math.min(ay, by, cy)))];
+    const [far, high] = [Math.min(w - 1, Math.max(ax, bx, cx)), Math.min(h - 1, Math.max(ay, by, cy))];
+    if (left > far || low > high) continue;
+    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(area) < 1e-12) continue;
+    for (let y = low; y <= high; y++) for (let x = left; x <= far; x++) {
+      const u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area;
+      const v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const z = u * Z[a] + v * Z[b] + (1 - u - v) * Z[c];
+      const q = y * w + x;
+      if (z > depth[q]) { depth[q] = z; face[q] = area > 0 ? 1 : 2; }
+    }
+  }
+  let seen = 0;
+  for (let q = 0; q < w * h; q++) if (face[q] === 2) seen++;
+  return seen * step * step * 1e6;
+};
+const buffers = (() => { let [d, f] = [new Float64Array(0), new Uint8Array(0)]; return (n) => { if (d.length < n) { d = new Float64Array(n); f = new Uint8Array(n); } d.fill(-Infinity); f.fill(0); return [d, f]; }; })();
+
+/** The triangles of the skin that face against the turn of their own bones. A closed skin that does not cut itself can show an inner face only at such a fold. */
+const folds = (figure) => {
+  const { P, M, rest, index, bones, shares, stiff } = figure;
+  const list = [];
+  figure.faces ??= Float64Array.from({ length: figure.count * 3 }, (_, i) => facing(rest, index, Math.floor(i / 3))[i % 3]);
+  for (let t = 0; t < figure.count; t++) {
+    if (stiff[t] >= 0) continue;
+    const [x, y, z] = [figure.faces[t * 3], figure.faces[t * 3 + 1], figure.faces[t * 3 + 2]];
+    const [a, b, c] = facing(P, index, t);
+    let sum = 0;
+    for (let k = 0; k < 3; k++) for (let i = index[t * 3 + k] * 4, end = i + 4; i < end; i++) {
+      if (!shares[i]) continue;
+      const m = bones[i] * 12;
+      sum += shares[i] * (a * (M[m] * x + M[m + 3] * y + M[m + 6] * z) + b * (M[m + 1] * x + M[m + 4] * y + M[m + 7] * z) + c * (M[m + 2] * x + M[m + 5] * y + M[m + 8] * z));
+    }
+    if (sum < 0) list.push(t);
+  }
+  return list;
+};
+/** The points of these triangles and of all that touch them. */
+const round = ({ index, weld, count }, tris) => {
+  const corners = new Set(tris.flatMap((t) => [0, 1, 2].map((k) => weld[index[t * 3 + k]])));
+  const points = new Set();
+  for (let t = 0; t < count; t++) if (corners.has(weld[index[t * 3]]) || corners.has(weld[index[t * 3 + 1]]) || corners.has(weld[index[t * 3 + 2]])) for (let k = 0; k < 3; k++) points.add(index[t * 3 + k]);
+  return [...points];
+};
+/** The direction of a triangle, as long as twice its area. */
+const facing = (P, index, t) => {
+  const [i, j, k] = [index[t * 3] * 3, index[t * 3 + 1] * 3, index[t * 3 + 2] * 3];
+  const [a, b, c, d, e, f] = [P[j] - P[i], P[j + 1] - P[i + 1], P[j + 2] - P[i + 2], P[k] - P[i], P[k + 1] - P[i + 1], P[k + 2] - P[i + 2]];
+  return [b * f - c * e, c * d - a * f, a * e - b * d];
+};
+/** The holes that show from 36 sides, 30 degrees below. */
+const holesBelow = (figure, kind, about = null) => {
+  const list = [];
+  for (let a = 0; a < 36; a++) { const area = holesFrom(figure, (a / 36) * 2 * Math.PI, -Math.PI / 6, kind === 'goat' ? 0.0025 : 0.0009, buffers, about); if (area) list.push(`${area.toFixed(2)} mm² from ${a * 10} degrees`); }
+  return list;
+};
+
+/** Plays one movement and looks in each frame for crossings, for parts that came loose, and for holes. */
 async function sweep({ kind, tier, move, room }) {
   const figure = await figureOf(fileOf(kind, tier));
   const tree = treeOf(figure);
@@ -326,13 +455,15 @@ async function sweep({ kind, tier, move, room }) {
   const faults = new Map();
   let frames = 0;
   const loose = new Set();
+  const holes = [];
+  let bent = 0;
   for (let i = 0; i <= seconds * HZ; i++) {
     const t = i / HZ;
     const [speed, mode] = ask(t);
     gait.update(t, 1 / HZ, speed, mode);
     figure.update();
     frames++;
-    const met = new Set();
+    const met = new Set(roots.fixed);
     crossingsIn(figure, tree, (s, u, depth) => {
       const [a, b] = [figure.solid[s], figure.solid[u]];
       if (a !== b) { met.add(Math.min(a, b) * figure.solids + Math.max(a, b)); if (atRoot(s, u)) return; }
@@ -342,65 +473,95 @@ async function sweep({ kind, tier, move, room }) {
       entry.pairs++;
       if (depth > entry.depth) { entry.depth = depth; entry.at = hits.slice(0, 3).map((x) => +x.toFixed(3)); entry.to = hits.slice(3, 6).map((x) => +x.toFixed(3)); entry.t = +t.toFixed(3); }
       faults.set(label, entry);
-    });
+    }, true);
     for (const key of roots.keys()) if (!met.has(key)) loose.add(`${Math.floor(key / figure.solids)} and ${key % figure.solids} at ${t.toFixed(3)} s`);
+    const bends = folds(figure);
+    if (bends.length) { bent++; for (const hole of holesBelow(figure, kind, round(figure, bends))) holes.push(`frame ${i}: ${hole}`); }
   }
-  return { kind, tier, name, frames, faults: [...faults.values()].sort((a, b) => b.depth - a.depth), loose: [...loose].slice(0, 6) };
+  return { kind, tier, name, frames, faults: [...faults.values()].sort((a, b) => b.depth - a.depth), loose: [...loose].slice(0, 6), bent, holes: holes.slice(0, 6) };
+}
+
+/** Plays one movement and looks at some of its moments from 36 sides, 30 degrees below. */
+async function under({ kind, tier, move, at }) {
+  const figure = await figureOf(fileOf(kind, tier));
+  const [name, , options, ask] = movesOf(kind)[move];
+  const gait = createAnimalGait(figure.root, options);
+  const [moments, holes] = [new Set(at), []];
+  let views = 0;
+  for (let i = 0; i <= Math.max(...at); i++) {
+    gait.update(i / HZ, 1 / HZ, ...ask(i / HZ));
+    if (!moments.has(i)) continue;
+    figure.update();
+    views += 36;
+    for (const hole of holesBelow(figure, kind)) holes.push(`${kind} ${tier}, ${name}, frame ${i}: ${hole}`);
+  }
+  return { name, views, holes };
 }
 
 // ---------------------------------------------------------------------------
 // The wool on the goat
 // ---------------------------------------------------------------------------
 
-/** Plays one movement with a skein that hangs on a bone, and counts where it goes through the goat. `skein`: places and corners in the space of that bone. */
-async function wear({ kind, tier, move, skein, bone, name }) {
+/** Plays one movement with skeins that hang on bones, and counts where each goes through the goat. `skeins`: places and corners in the space of their bone.
+ *  A skein does not move in that space. So its triangles are sorted into small cubes once, and the goat is looked at from there in each frame. */
+async function wear({ kind, tier, move, skeins, name }) {
   const figure = await figureOf(fileOf(kind, tier));
+  const { P, index, count } = figure;
   const [, seconds, options, ask] = MOVES.goat[move];
   const gait = createAnimalGait(figure.root, options);
-  const seat = figure.root.getObjectByName(bone);
-  const Q = new Float64Array(skein.points.length);
-  const K = Uint32Array.from(skein.index);
-  const box = new Float64Array(K.length * 2);
-  const v = new THREE.Vector3();
-  const [cuts, own] = [{}, new Float64Array(6)];
-  let poses = 0;
-  let worst = 0;
-  // Each flick of an ear lasts about a third of a second.
-  for (let i = 0; i <= seconds * 12; i++) {
-    const [speed, mode] = ask(i / 12);
-    gait.update(i / 12, 1 / 12, speed, mode);
+  const cube = 0.012;
+  const boxOf = (Q, K, t) => { const box = []; for (let a = 0; a < 3; a++) { const v = [Q[K[t * 3] * 3 + a], Q[K[t * 3 + 1] * 3 + a], Q[K[t * 3 + 2] * 3 + a]]; box[a] = Math.min(...v); box[a + 3] = Math.max(...v); } return box; };
+  const wool = skeins.map(({ points, index: K, bone }) => {
+    const boxes = Array.from({ length: K.length / 3 }, (_, t) => boxOf(points, K, t));
+    const all = [0, 1, 2, 3, 4, 5].map((a) => (a < 3 ? Math.min : Math.max)(...boxes.map((b) => b[a])));
+    const size = [0, 1, 2].map((a) => Math.floor((all[a + 3] - all[a]) / cube) + 1);
+    const cubes = Array.from({ length: size[0] * size[1] * size[2] }, () => []);
+    const inside = (box, fn) => {
+      const [from, to] = [[0, 1, 2].map((a) => Math.max(0, Math.floor((box[a] - all[a]) / cube))), [0, 1, 2].map((a) => Math.min(size[a] - 1, Math.floor((box[a + 3] - all[a]) / cube)))];
+      for (let x = from[0]; x <= to[0]; x++) for (let y = from[1]; y <= to[1]; y++) for (let z = from[2]; z <= to[2]; z++) fn(cubes[(x * size[1] + y) * size[2] + z]);
+    };
+    boxes.forEach((box, t) => inside(box, (list) => list.push(t)));
+    return { bone, seat: figure.root.getObjectByName(bone), Q: Float64Array.from(points), K: Uint32Array.from(K), boxes, all, inside, cuts: {}, frames: 0, worst: 0, last: new Int32Array(boxes.length).fill(-1) };
+  });
+  const [matrix, v, near] = [new THREE.Matrix4(), new THREE.Vector3(), new Float64Array(P.length)];
+  let [frames, turn] = [0, 0];
+  for (let i = 0; i <= seconds * HZ; i++) {
+    gait.update(i / HZ, 1 / HZ, ...ask(i / HZ));
     figure.update();
-    poses++;
-    for (let k = 0; k < Q.length; k += 3) v.fromArray(skein.points, k).applyMatrix4(seat.matrixWorld).toArray(Q, k);
-    const [lo, hi] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
-    for (let t = 0; t < K.length / 3; t++) for (let a = 0; a < 3; a++) {
-      const [x, y, z] = [Q[K[t * 3] * 3 + a], Q[K[t * 3 + 1] * 3 + a], Q[K[t * 3 + 2] * 3 + a]];
-      box[t * 6 + a] = Math.min(x, y, z); box[t * 6 + 3 + a] = Math.max(x, y, z);
-      lo[a] = Math.min(lo[a], box[t * 6 + a]); hi[a] = Math.max(hi[a], box[t * 6 + 3 + a]);
-    }
-    const all = [...lo, ...hi];
-    pierce.rest = figure.rest;
-    for (let s = 0; s < figure.count; s++) {
-      for (let a = 0; a < 3; a++) {
-        const [x, y, z] = [0, 1, 2].map((k) => figure.P[figure.index[s * 3 + k] * 3 + a]);
-        own[a] = Math.min(x, y, z); own[a + 3] = Math.max(x, y, z);
+    frames++;
+    for (const skein of wool) {
+      const { seat, Q, K, boxes, all, inside, cuts, last } = skein;
+      matrix.copy(seat.matrixWorld).invert();
+      for (let k = 0; k < P.length; k += 3) v.fromArray(P, k).applyMatrix4(matrix).toArray(near, k);
+      pierce.rest = null;
+      let cut = false;
+      for (let s = 0; s < count; s++) {
+        const [a, b, c] = [index[s * 3] * 3, index[s * 3 + 1] * 3, index[s * 3 + 2] * 3];
+        if (Math.min(near[a + 1], near[b + 1], near[c + 1]) > all[4] || Math.max(near[a + 1], near[b + 1], near[c + 1]) < all[1]) continue;
+        const own = boxOf(near, index, s);
+        if (apart(own, 0, all, 0)) continue;
+        turn++;
+        inside(own, (list) => {
+          for (const t of list) {
+            if (last[t] === turn) continue;
+            last[t] = turn;
+            if (apart(own, 0, boxes[t], 0)) continue;
+            const depth = crossing(near, index, s, Q, K, t);
+            if (!depth) continue;
+            const at = `${figure.parts[figure.meshOf[s]].name}, ${figure.boneOf(s)}`;
+            cuts[at] = (cuts[at] ?? 0) + 1;
+            skein.worst = Math.max(skein.worst, depth);
+            cut = true;
+          }
+        });
       }
-      if (apart(own, 0, all, 0)) continue;
-      for (let t = 0; t < K.length / 3; t++) {
-        if (apart(own, 0, box, t * 6)) continue;
-        pierce.rest = null;
-        const depth = crossing(figure.P, figure.index, s, Q, K, t);
-        if (!depth) continue;
-        const at = `${figure.parts[figure.meshOf[s]].name}, ${figure.boneOf(s)}`;
-        cuts[at] = (cuts[at] ?? 0) + 1;
-        worst = Math.max(worst, depth);
-      }
+      if (cut) skein.frames++;
     }
   }
-  return { tier, bone, name, poses, worst, cuts };
+  return { tier, name, frames, wool: wool.map(({ bone, cuts, frames, worst }) => ({ bone, cuts, frames, worst })) };
 }
 
-const JOBS = { sweep, wear };
+const JOBS = { sweep, wear, under };
 if (!isMainThread) {
   for (const job of workerData.jobs) parentPort.postMessage(await JOBS[job.does](job));
   process.exit(0);
@@ -426,6 +587,7 @@ const check = async (name, fn) => {
 
 /** Spreads jobs over the processors, the longest first. */
 const share = async (jobs) => {
+  assert.ok(jobs.length > 0, 'no movement was chosen');
   jobs.sort((a, b) => b.cost - a.cost);
   const lanes = Array.from({ length: Math.max(2, Math.min(7, os.availableParallelism() - 1)) }, () => ({ cost: 0, jobs: [] }));
   for (const job of jobs) { const lane = lanes.reduce((a, b) => (b.cost < a.cost ? b : a)); lane.cost += job.cost; lane.jobs.push(job); }
@@ -438,6 +600,13 @@ const share = async (jobs) => {
   })));
   assert.equal(results.length, jobs.length, 'every movement was played');
   return results;
+};
+/** All frames of the movements that were asked for. A movement that was cut short, or not played at all, is a failure. */
+const framesOf = (results, moves) => {
+  for (const r of results) assert.equal(r.frames, Math.floor(moves.find(([name]) => name === r.name)[1] * HZ) + 1, `${r.name}: the frames that were looked at`);
+  const frames = results.reduce((s, r) => s + r.frames, 0);
+  assert.ok(frames > 0, 'no frame was looked at');
+  return frames;
 };
 
 const KINDS = Object.keys(SPECS);
@@ -547,8 +716,11 @@ await check('closed solids with one side, feet on y = 0', () => {
     for (const own of feet) {
       let low = Infinity;
       for (let i = 0; i < figure.points; i++) if (own(i)) low = Math.min(low, figure.rest[i * 3 + 1]);
-      assert.ok(Math.abs(low) < 0.0006, `${name}: a foot is ${(low * 1000).toFixed(2)} mm from the ground`);
+      assert.ok(Math.abs(low) <= 0.00005, `${name}: a foot is ${(low * 1000).toFixed(3)} mm from the ground`);
     }
+    // And each toe of a bird, and each claw of the goat, rests on it.
+    const soles = solidsOf(figure).filter((s) => /beak_feet|horns_hooves/.test(s.mesh) && s.box.min.y < 0.002).map((s) => s.box.min.y);
+    assert.ok(soles.length === 8 && soles.every((y) => Math.abs(y) <= 0.00005), `${name}: ${soles.length} toes, in mm: ${soles.map((y) => (y * 1000).toFixed(3))}`);
   });
   // The measure can fail: without one triangle the skin is open.
   const f = figures['dove lite'];
@@ -603,6 +775,26 @@ const look = async (figure, wanted, n = 6000) => {
   }
   return out;
 };
+/** The roughness of every pixel that the given triangles cover or touch: how many there are, how many are below 0.85, and the least. */
+const roughest = async (figure, wanted) => {
+  const maps = await Promise.all(figure.parts.map(({ prim }) => pixelsOf(prim.getMaterial().getMetallicRoughnessTexture())));
+  const [{ data, width, height, channels }] = maps;
+  assert.ok(maps.every((m) => m.data === data), 'both parts share one image');
+  const used = new Uint8Array(width * height);
+  for (let t = 0; t < figure.count; t++) {
+    if (!wanted(t)) continue;
+    const C = [0, 1, 2].map((k) => { const i = figure.index[t * 3 + k]; return [figure.uv[i * 2] * width, figure.uv[i * 2 + 1] * height]; });
+    const sign = Math.sign((C[1][0] - C[0][0]) * (C[2][1] - C[0][1]) - (C[2][0] - C[0][0]) * (C[1][1] - C[0][1])) || 1;
+    const [x0, x1, y0, y1] = [Math.min(...C.map((c) => c[0])), Math.max(...C.map((c) => c[0])), Math.min(...C.map((c) => c[1])), Math.max(...C.map((c) => c[1]))].map(Math.floor);
+    // A pixel is touched when no edge of the triangle has the whole pixel on its outer side.
+    for (let y = Math.max(0, y0); y <= Math.min(height - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(width - 1, x1); x++) {
+      if (C.every(([ax, ay], k) => { const [bx, by] = C[(k + 1) % 3]; const [dx, dy] = [(bx - ax) * sign, (by - ay) * sign]; return dx * (y + (dx > 0 ? 1 : 0) - ay) - dy * (x + (dy > 0 ? 0 : 1) - ax) >= 0; })) used[y * width + x] = 1;
+    }
+  }
+  let [pixels, below, min] = [0, 0, 1];
+  for (let q = 0; q < used.length; q++) if (used[q]) { const r = data[q * channels + 1] / 255; pixels++; if (r < 0.85) below++; min = Math.min(min, r); }
+  return { pixels, below, min };
+};
 const part = (list, test) => list.filter(test).length / list.length;
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -615,9 +807,9 @@ for (const kind of KINDS) await check(`${kind}: a matte skin with baked relief a
     assert.deepEqual(eyes.map((e) => Math.sign(e.centre.x)).sort(), [-1, 1], `${tier}: one eye on each side`);
     const wet = new Set(eyes.flatMap((e) => e.tris));
     const skin = await look(figure, (t) => !wet.has(t), 20000);
-    // The small images of the lite tier are pressed harder, which moves single pixels by a few hundredths.
-    const dull = part(skin, (s) => s.rough >= (tier === 'lite' ? 0.83 : 0.85));
-    assert.ok(dull > 0.97 && mean(skin.map((s) => s.rough)) >= 0.86, `${tier}: ${(dull * 100).toFixed(1)} % of the skin is matte, ${mean(skin.map((s) => s.rough)).toFixed(3)} on average`);
+    // Every pixel under the skin is matte, also those that a triangle only touches at its edge.
+    const least = await roughest(figure, (t) => !wet.has(t));
+    assert.ok(least.pixels > 10000 && least.below === 0, `${tier}: ${least.below} of ${least.pixels} pixels of the skin are below 0.85, down to ${least.min.toFixed(4)}`);
     assert.ok(part(skin, (s) => s.metal > 0.02) === 0 || figure.parts.every(({ prim }) => prim.getMaterial().getMetallicFactor() === 0), `${tier}: no metal`);
     // Relief: the normals lean by some degrees in many places. Shade: the folds are darker than the open skin.
     const lean = mean(skin.map((s) => Math.hypot(s.normal[0], s.normal[1])));
@@ -639,7 +831,7 @@ for (const kind of KINDS) await check(`${kind}: a matte skin with baked relief a
       assert.ok(gloss[0] >= 0.02 && half <= 0.11 && most <= (tier === 'lite' ? 0.16 : 0.12), `${tier}: roughness of the eye from ${gloss[0].toFixed(3)}, ${half.toFixed(3)} in the middle, to ${most.toFixed(3)}`);
       assert.ok(part(ball, (s) => luma(s.colour) < 0.012) > 0.08, `${tier}: a dark pupil`);
     }
-    notes.push(`${tier}: roughness ${mean(skin.map((s) => s.rough)).toFixed(3)}, lean ${lean.toFixed(2)}`);
+    notes.push(`${tier}: roughness from ${least.min.toFixed(3)}, ${mean(skin.map((s) => s.rough)).toFixed(3)} on average, lean ${lean.toFixed(2)}`);
   }
   return notes.join('; ');
 });
@@ -858,17 +1050,63 @@ console.log('5. Movement');
 // ---------------------------------------------------------------------------
 
 for (const kind of KINDS) for (const tier of TIERS) {
-  await check(`${kind} ${tier}: no triangle goes through another in any gait, and no part comes loose`, async () => {
+  await check(`${kind} ${tier}: no triangle goes through another in any gait, no part comes loose, and no hole shows`, async () => {
     const results = await share(movesOf(kind).map((m, move) => ({ does: 'sweep', kind, tier, move, room: SPECS[kind].room, cost: m[1], name: m[0] })).filter((j) => !MOVE || MOVE.test(j.name)));
     // The same two places cross in many movements. Name each once, with the worst moment.
     const worst = new Map();
     for (const r of results) for (const f of r.faults) { const w = worst.get(f.label); worst.set(f.label, { ...(w && w.depth >= f.depth ? w : { ...f, name: r.name }), frames: (w?.frames ?? 0) + f.frames, in: (w?.in ?? 0) + 1 }); }
     const bad = [...worst.values()].sort((x, y) => y.depth - x.depth).map((f) => `${f.label}: ${(f.depth * 1000).toFixed(2)} mm in "${f.name}" at ${f.t} s, near ${f.at} and ${f.to}; ${f.frames} frames of ${f.in} movements`);
     const loose = results.flatMap((r) => r.loose.map((l) => `${r.name}: ${l} do not touch`));
-    assert.ok(!bad.length && !loose.length, `${bad.length} kinds of crossing, ${loose.length} loose\n${[...bad.slice(0, 18), ...loose.slice(0, 5)].join('\n')}`);
-    return `${results.reduce((s, r) => s + r.frames, 0)} frames in ${results.length} movements`;
+    const holes = results.flatMap((r) => r.holes.map((h) => `${r.name}, ${h}`));
+    assert.ok(!bad.length && !loose.length && !holes.length, `${bad.length} kinds of crossing, ${loose.length} loose, ${holes.length} holes\n${[...bad.slice(0, 12), ...loose.slice(0, 5), ...holes.slice(0, 7)].join('\n')}`);
+    if (!MOVE) assert.equal(results.length, movesOf(kind).length);
+    return `${framesOf(results, movesOf(kind))} frames in ${results.length} movements; ${results.reduce((n, r) => n + r.bent, 0)} frames with a sharp fold were looked at from 36 sides`;
   });
 }
+await check('the list of movements: five modes of the goat and all of the birds, each with five turns of the head and in two phases', async () => {
+  for (const [kind, modes] of [['goat', ['idle', 'graze', 'walk', 'auto', 'held']], ['bird', ['idle', 'peck', 'walk', 'auto', 'held', 'fly']]]) {
+    const seen = new Set();
+    for (const [, seconds, options, ask] of MOVES[kind]) for (let i = 0; i <= seconds * HZ; i++) seen.add(`${ask(i / HZ)[1]} ${options.headTurn ?? 0} ${options.phase}`);
+    for (const mode of modes) for (const turn of TURNS) assert.ok([...seen].filter((k) => k.startsWith(`${mode} ${turn} `)).length >= 2, `${kind}: ${mode} with the head turned by ${turn}`);
+  }
+  // A filter that fits nothing, and a movement that ends too soon, must fail.
+  await assert.rejects(share([]), /no movement was chosen/);
+  assert.throws(() => framesOf([{ name: MOVES.bird[0][0], frames: 0 }], MOVES.bird));
+  assert.throws(() => framesOf([], MOVES.bird));
+});
+/** The moments at which a review found the first version of these models torn, cut or sunk: [kind, movement, frame]. */
+const FOUND = [['rooster', 'idle', -1.3, 172], ['rooster', 'fly', -1.3, 94], ['dove', 'fly', -1.3, 94], ['dove', 'peck', 1.3, 654], ['goat', 'graze', -1.3, 317], ['goat', 'graze', 1.3, 317], ['goat', 'auto at 2.8 m/s', 0, 61]];
+await check('the moments at which a review found faults are clean in the master and in both tiers', () => {
+  for (const [kind, mode, turn, frame] of FOUND) for (const tier of ['master', ...TIERS]) {
+    const figure = figures[`${kind} ${tier}`];
+    const move = movesOf(kind).find(([name]) => name === `${mode}, phase 0.4137, head turned ${turn}`);
+    assert.ok(move && frame <= move[1] * HZ, `${kind}: ${mode}, ${turn}`);
+    const tree = treeOf(figure);
+    const roots = rootsOf(figure, tree);
+    const atRoot = rootTest(figure, roots, SPECS[kind].room);
+    const gait = createAnimalGait(figure.root, move[2]);
+    for (let i = 0; i <= frame; i++) gait.update(i / HZ, 1 / HZ, ...move[3](i / HZ));
+    figure.update();
+    const [met, bad] = [new Set(), []];
+    crossingsIn(figure, tree, (s, t, depth) => {
+      const [a, b] = [figure.solid[s], figure.solid[t]];
+      if (a !== b) { met.add(Math.min(a, b) * figure.solids + Math.max(a, b)); if (atRoot(s, t)) return; }
+      bad.push(`${figure.boneOf(s)} x ${figure.boneOf(t)} ${(depth * 1000).toFixed(2)} mm`);
+    });
+    const holes = Array.from({ length: 36 }, (_, a) => holesFrom(figure, (a / 36) * 2 * Math.PI, -Math.PI / 6, kind === 'goat' ? 0.0025 : 0.0009, buffers)).reduce((x, y) => x + y, 0);
+    gait.reset();
+    figure.update();
+    assert.deepEqual([bad, [...roots.keys()].filter((key) => !met.has(key)), holes], [[], [], 0], `${kind} ${tier}, ${move[0]}, frame ${frame}: crossings, parts that are loose, holes in mm²`);
+  }
+  return `${FOUND.length} moments`;
+});
+// The master has all triangles of the hd tier, but its numbers are not rounded. So here the joints are looked at with the largest turns.
+for (const kind of ['dove', 'rooster']) await check(`${kind} master: the wings stay seated in the body in every mode and turn, and nothing is cut`, async () => {
+  const results = await share(movesOf(kind).map((m, move) => ({ does: 'sweep', kind, tier: 'master', move, room: SPECS[kind].room, cost: m[1], name: m[0] })).filter((j) => /phase 0\.4137/.test(j.name) && !/open and close ([2-9]|1\d)/.test(j.name)));
+  const bad = results.flatMap((r) => [...r.faults.map((f) => `${r.name}: ${f.label} ${(f.depth * 1000).toFixed(2)} mm`), ...r.loose.map((l) => `${r.name}: ${l} do not touch`), ...r.holes.map((h) => `${r.name}, ${h}`)]);
+  assert.ok(!bad.length, `${bad.length}\n${bad.slice(0, 12).join('\n')}`);
+  return `${framesOf(results, movesOf(kind))} frames in ${results.length} movements`;
+});
 await check('the measure of movement can fail: a leg that is bent through the belly, and a wing that is pushed into the body', () => {
   for (const [name, bone, turn] of [['goat lite', 'leg_FL_upper', [-2.4, 0, 0.5]], ['dove lite', 'wing_L', [0, 0, 0.9]]]) {
     const figure = figures[name];
@@ -885,75 +1123,55 @@ await check('the measure of movement can fail: a leg that is bent through the be
     assert.ok(bad > 10, `${name}: ${bad} crossings are found`);
   }
 });
-await check('goat: the tip of a hoof goes less than 5 mm into the ground when he pushes off, at 0.6, 1.4 and 2.8 m/s', () => {
-  let deepest = 0;
-  for (const tier of TIERS) for (const speed of [0.6, 1.4, 2.8]) {
+await check('goat: no part of a hoof goes more than 0.5 mm into the ground, from the walk to the run', () => {
+  const notes = [];
+  for (const tier of TIERS) {
     const figure = figures[`goat ${tier}`];
-    const gait = createAnimalGait(figure.root, { phase: 0.4 });
-    for (let i = 0; i < 300; i++) { gait.update(i / 60, 1 / 60, speed, 'auto'); figure.update(); for (let p = 1; p < figure.P.length; p += 3) deepest = Math.min(deepest, figure.P[p]); }
-    gait.reset();
-    figure.update();
+    const hooves = Array.from({ length: figure.points }, (_, i) => i).filter((i) => /_hoof$|_lower$/.test(figure.strongest[i]));
+    let [deepest, frames, where] = [0, 0, ''];
+    for (const phase of [...PHASES, 0.9, 2.2]) for (const speed of [0.6, 1.4, 2.2, 2.8]) {
+      const gait = createAnimalGait(figure.root, { phase });
+      for (let i = 0; i < 300; i++) {
+        gait.update(i / HZ, 1 / HZ, speed, 'auto');
+        figure.update();
+        frames++;
+        for (const p of hooves) if (figure.P[p * 3 + 1] < deepest) { deepest = figure.P[p * 3 + 1]; where = `${figure.strongest[p]}, ${speed} m/s, phase ${phase}, frame ${i}`; }
+      }
+      gait.reset();
+      figure.update();
+    }
+    assert.ok(frames === 4 * 4 * 300 && hooves.length > 100);
+    assert.ok(deepest >= -0.0005, `${tier}: ${(deepest * 1000).toFixed(2)} mm, ${where}`);
+    notes.push(`${tier} ${(-deepest * 1000).toFixed(2)} mm`);
   }
-  assert.ok(deepest > -0.005, `${(deepest * 1000).toFixed(1)} mm`);
-  return `${(-deepest * 1000).toFixed(1)} mm`;
+  return notes.join(', ');
 });
 
 // ---------------------------------------------------------------------------
 console.log('6. Voids');
 // ---------------------------------------------------------------------------
 
-/** Draws the figure from one side and measures where the face that is seen first is an inner one, in mm². Such a place is drawn as a hole. */
-const holesFrom = (figure, azimuth, lift, step, buffers) => {
-  const { P, index, count } = figure;
-  const [ca, sa, ce, se] = [Math.cos(azimuth), Math.sin(azimuth), Math.cos(lift), Math.sin(lift)];
-  // The eye stands at `eye`, far away. `right` and `up` span the picture.
-  const [eye, right, up] = [[sa * ce, se, ca * ce], [ca, 0, -sa], [-sa * se, ce, -ca * se]];
-  const on = (p, d) => P[p] * d[0] + P[p + 1] * d[1] + P[p + 2] * d[2];
-  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-  const n = P.length / 3;
-  const [X, Y, Z] = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
-  for (let i = 0; i < n; i++) { X[i] = on(i * 3, right); Y[i] = on(i * 3, up); Z[i] = on(i * 3, eye); x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
-  // An odd offset, so that no pixel looks exactly along an edge.
-  x0 -= step * 1.317; y0 -= step * 1.713;
-  const [w, h] = [Math.ceil((x1 - x0) / step) + 2, Math.ceil((y1 - y0) / step) + 2];
-  const [depth, face] = buffers(w * h);
-  for (let t = 0; t < count; t++) {
-    const [a, b, c] = [index[t * 3], index[t * 3 + 1], index[t * 3 + 2]];
-    const [ax, ay, bx, by, cx, cy] = [(X[a] - x0) / step, (Y[a] - y0) / step, (X[b] - x0) / step, (Y[b] - y0) / step, (X[c] - x0) / step, (Y[c] - y0) / step];
-    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-    if (Math.abs(area) < 1e-12) continue;
-    for (let y = Math.max(0, Math.ceil(Math.min(ay, by, cy))); y <= Math.max(ay, by, cy); y++) for (let x = Math.max(0, Math.ceil(Math.min(ax, bx, cx))); x <= Math.max(ax, bx, cx); x++) {
-      const u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area;
-      const v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area;
-      if (u < 0 || v < 0 || u + v > 1) continue;
-      const z = u * Z[a] + v * Z[b] + (1 - u - v) * Z[c];
-      const q = y * w + x;
-      if (z > depth[q]) { depth[q] = z; face[q] = area > 0 ? 1 : 2; }
-    }
-  }
-  let seen = 0;
-  for (let q = 0; q < w * h; q++) if (face[q] === 2) seen++;
-  return seen * step * step * 1e6;
-};
-const buffers = (() => { let [d, f] = [new Float64Array(0), new Uint8Array(0)]; return (n) => { if (d.length < n) { d = new Float64Array(n); f = new Uint8Array(n); } d.fill(-Infinity); f.fill(0); return [d, f]; }; })();
-await check('0 mm² of inner faces from 36 sides, 30 degrees below, level and 30 degrees above, at rest and in movement', () => {
+await check('0 mm² of inner faces from 36 sides: at rest from three heights, and from 30 degrees below in every mode with every turn of the head', async () => {
   let views = 0;
   each(TIERS, (figure, kind, tier, name) => {
-    const step = kind === 'goat' ? 0.0025 : 0.0009;
-    const gait = createAnimalGait(figure.root, { phase: 2.2 });
-    const poses = kind === 'goat' ? [null, [0, 'graze'], [1.4, 'auto']] : [null, [0, 'peck'], [2, 'fly']];
-    for (const pose of poses) {
-      if (pose) for (let i = 0; i < 27; i++) gait.update(i / 20, 1 / 20, ...pose);
-      figure.update();
-      for (const lift of pose ? [-30] : [-30, 0, 30]) for (let a = 0; a < 36; a++) {
-        const area = holesFrom(figure, (a / 36) * 2 * Math.PI, (lift * Math.PI) / 180, step, buffers);
-        views++;
-        assert.equal(area, 0, `${name}, ${pose ? pose[1] : 'at rest'}: ${area.toFixed(2)} mm² from ${a * 10} degrees, ${lift} degrees up`);
-      }
+    for (const lift of [-30, 0, 30]) for (let a = 0; a < 36; a++) {
+      const area = holesFrom(figure, (a / 36) * 2 * Math.PI, (lift * Math.PI) / 180, kind === 'goat' ? 0.0025 : 0.0009, buffers);
+      views++;
+      assert.equal(area, 0, `${name}, at rest: ${area.toFixed(2)} mm² from ${a * 10} degrees, ${lift} degrees up`);
     }
-    gait.reset();
-    figure.update();
   });
+  const jobs = [];
+  for (const kind of KINDS) for (const tier of TIERS) movesOf(kind).forEach(([name, seconds, options], move) => {
+    if (options.phase !== PHASES[0] && !/open and close (0|3|5|8|10)/.test(name)) return;
+    // Short movements once near their end, long ones three times. Frame 94 is in the middle of a beat of the wings.
+    const at = (seconds < 2 ? [44, 52] : seconds < 4 ? [94, 172] : [172, 317, Math.round(seconds * 54)]).filter((i) => i <= seconds * HZ);
+    jobs.push({ does: 'under', kind, tier, move, name, at, cost: at.length * (kind === 'goat' ? 1.4 : 1) });
+  });
+  const results = await share(jobs);
+  for (const [i, r] of results.entries()) assert.ok(r.views > 0, `movement ${i} was looked at`);
+  const holes = results.flatMap((r) => r.holes);
+  assert.ok(!holes.length, `${holes.length} views with holes\n${holes.slice(0, 16).join('\n')}`);
+  views += results.reduce((n, r) => n + r.views, 0);
   // The measure can fail: without a hundred triangles one looks into the body.
   const f = figures['rooster hd'];
   assert.ok(holesFrom({ ...f, index: f.index.slice(300), count: f.count - 100 }, 0.6, -0.5, 0.0009, buffers) + holesFrom({ ...f, index: f.index.slice(300), count: f.count - 100 }, 3.7, 0.5, 0.0009, buffers) > 5);
@@ -1011,43 +1229,47 @@ const skeinAt = async (place, tier) => {
 /** The same skein over the goat as it stands at rest. */
 const overRest = (figure, skein) => { figure.root.updateMatrixWorld(true); const m = figure.root.getObjectByName(skein.bone).matrixWorld; return Array.from({ length: skein.points.length / 3 }, (_, i) => new THREE.Vector3().fromArray(skein.points, i * 3).applyMatrix4(m)); };
 
-// The ends of the wool on the neck hang before the breast. A goat that grazes pushes its breast against them, and no goat in the
-// scenes that wears wool grazes: they stand, are led, or are held. So there the ends may touch the coat of the breast while it grazes,
-// and nothing else: not the head, the horns, the eyes or the ears.
-const touches = (r, at) => r.bone === 'neck' && /^graze/.test(r.name) && at === 'goat_coat, chest';
-await check('Yoma 4:2: the wool on the horns and on the neck lies on the goat and cuts nothing, in any movement', async () => {
+await check('Yoma 4:2: the wool on the horns and on the neck lies on the goat and cuts nothing where a scene shows it: standing, led and held', async () => {
   const jobs = [];
   const snug = [];
-  for (const tier of TIERS) for (const place of ['horns', 'neck']) {
-    const skein = await skeinAt(place, tier);
-    assert.equal(skein.bone, place === 'horns' ? 'head' : 'neck');
-    MOVES.goat.forEach(([name, seconds], move) => jobs.push({ does: 'wear', kind: 'goat', tier, move, name, skein, bone: skein.bone, cost: seconds * (tier === 'hd' ? 2 : 1) }));
+  for (const tier of TIERS) {
+    const skeins = [await skeinAt('horns', tier), await skeinAt('neck', tier)];
+    assert.deepEqual(skeins.map((s) => s.bone), ['head', 'neck']);
+    MOVES.goat.forEach(([name, seconds], move) => jobs.push({ does: 'wear', kind: 'goat', tier, move, name, skeins, cost: seconds * (tier === 'hd' ? 2 : 1) }));
     // It lies on the goat: along the whole way round, the nearest wool is close to the skin.
     const figure = figures[`goat ${tier}`];
-    const wool = overRest(figure, skein);
     const near = Array.from({ length: figure.count }, (_, t) => new THREE.Triangle(...[0, 1, 2].map((k) => V(figure, figure.index[t * 3 + k])))).filter((t) => t.a.y > 0.6 && t.a.z > 0.2);
     const q = new THREE.Vector3();
     const reach = (p) => near.reduce((d, t) => (Math.abs(t.a.x - p.x) > 0.07 || Math.abs(t.a.y - p.y) > 0.07 || Math.abs(t.a.z - p.z) > 0.07 ? d : Math.min(d, t.closestPointToPoint(p, q).distanceTo(p))), Infinity);
-    const gaps = wool.map((p) => ({ p, d: reach(p) }));
-    if (place === 'neck') {
-      // Twelve sectors round the axis of the neck.
-      const [from, to] = ['neck', 'head'].map((b) => new THREE.Vector3().setFromMatrixPosition(figure.root.getObjectByName(b).matrixWorld));
-      const axis = to.clone().sub(from).normalize();
-      const nape = new THREE.Vector3(1, 0, 0).cross(axis);
-      const sector = Array(12).fill(Infinity);
-      for (const { p, d } of gaps) { const r = p.clone().sub(from); const a = Math.atan2(r.x, r.dot(nape)); const k = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 12) % 12; sector[k] = Math.min(sector[k], d); }
-      assert.ok(sector.every((d) => d < 0.003), `${tier}: the wool floats over the neck, in mm: ${sector.map((d) => (d * 1000).toFixed(1))}`);
-      snug.push(`${tier} neck ${(Math.max(...sector) * 1000).toFixed(1)}`);
-    } else {
-      // Round each horn, and down the face.
-      const zones = { left: (p) => p.x > 0.03 && p.y > 0.98, right: (p) => p.x < -0.03 && p.y > 0.98, face: (p) => Math.abs(p.x) < 0.02 && p.y < 0.93 };
-      for (const [zone, test] of Object.entries(zones)) { const d = Math.min(...gaps.filter(({ p }) => test(p)).map((g) => g.d)); assert.ok(d < 0.003, `${tier}, ${zone}: ${(d * 1000).toFixed(1)} mm`); snug.push(`${tier} ${zone} ${(d * 1000).toFixed(1)}`); }
-    }
+    const [horns, neck] = skeins.map((skein) => overRest(figure, skein).map((p) => ({ p, d: reach(p) })));
+    // On the neck: twelve sectors round its axis.
+    const [from, to] = ['neck', 'head'].map((b) => new THREE.Vector3().setFromMatrixPosition(figure.root.getObjectByName(b).matrixWorld));
+    const axis = to.clone().sub(from).normalize();
+    const nape = new THREE.Vector3(1, 0, 0).cross(axis);
+    const sector = Array(12).fill(Infinity);
+    for (const { p, d } of neck) { const r = p.clone().sub(from); const a = Math.atan2(r.x, r.dot(nape)); const k = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 12) % 12; sector[k] = Math.min(sector[k], d); }
+    assert.ok(sector.every((d) => d < 0.003), `${tier}: the wool floats over the neck, in mm: ${sector.map((d) => (d * 1000).toFixed(1))}`);
+    snug.push(`${tier} neck ${(Math.max(...sector) * 1000).toFixed(1)}`);
+    // On the horns: round each horn, and down the face.
+    const zones = { left: (p) => p.x > 0.03 && p.y > 0.98, right: (p) => p.x < -0.03 && p.y > 0.98, face: (p) => Math.abs(p.x) < 0.02 && p.y < 0.93 };
+    for (const [zone, test] of Object.entries(zones)) { const d = Math.min(...horns.filter(({ p }) => test(p)).map((g) => g.d)); assert.ok(d < 0.003, `${tier}, ${zone}: ${(d * 1000).toFixed(1)} mm`); snug.push(`${tier} ${zone} ${(d * 1000).toFixed(1)}`); }
   }
   const results = await share(jobs);
-  const bad = results.flatMap((r) => Object.entries(r.cuts).filter(([at]) => !touches(r, at)).map(([at, n]) => `${r.tier}, on the ${r.bone}, "${r.name}": ${n} cuts in ${at}, up to ${(r.worst * 1000).toFixed(2)} mm`));
+  framesOf(results, MOVES.goat);
+  const [grazing, scenes] = [results.filter((r) => /^graze/.test(r.name)), results.filter((r) => !/^graze/.test(r.name))];
+  assert.ok(grazing.length > 0 && scenes.length > 0);
+  const told = (r, w) => `${r.tier}, on the ${w.bone}, "${r.name}": in ${w.frames} frames, up to ${(w.worst * 1000).toFixed(2)} mm: ${Object.entries(w.cuts).map(([at, n]) => `${n} in ${at}`).join(', ')}`;
+  const bad = scenes.flatMap((r) => r.wool.filter((w) => w.frames).map((w) => told(r, w)));
   assert.ok(!bad.length, `${bad.length}\n${bad.join('\n')}`);
-  return `0 cuts in ${results.reduce((s, r) => s + r.poses, 0)} poses; gaps in mm: ${snug.join(', ')}`;
+  // A goat that grazes is counted apart. It bends its neck down so far that the ends of the wool on the neck press into the coat of its breast. No scene shows
+  // that: no goat of the site grazes (the next line would fail), and the wool on the horns stays free even then.
+  for (const file of fs.readdirSync('src', { recursive: true }).filter((f) => /\.ts$/.test(f) && !/animalGait|sculptedAnimalLoader/.test(f))) assert.ok(!/['"`]graze['"`]/.test(fs.readFileSync(path.join('src', file), 'utf8')), `${file} lets an animal graze: look at its wool`);
+  const frames = (list) => list.reduce((n, r) => n + r.frames, 0);
+  const of = (bone) => { const list = grazing.map((r) => r.wool.find((w) => w.bone === bone)); return { cut: list.reduce((n, w) => n + w.frames, 0), worst: Math.max(...list.map((w) => w.worst)), places: [...new Set(list.flatMap((w) => Object.keys(w.cuts)))] }; };
+  const [horns, neck] = [of('head'), of('neck')];
+  assert.equal(horns.cut, 0, `grazing, the wool on the horns: ${horns.places}`);
+  assert.ok(neck.places.every((at) => at === 'goat_coat, chest'), `grazing, the wool on the neck: ${neck.places}`);
+  return `standing, walking, led and held: 0 cuts in ${frames(scenes)} frames; grazing, which no scene shows: 0 frames with a cut at the horns, ${neck.cut} of ${frames(grazing)} at the neck, where the ends press up to ${(neck.worst * 1000).toFixed(1)} mm into the breast; gaps in mm: ${snug.join(', ')}`;
 });
 await check('Yoma 6:6: the eyes beside the ends of the wool are free by at least 12 mm', async () => {
   const notes = [];
