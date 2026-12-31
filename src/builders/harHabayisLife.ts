@@ -525,6 +525,11 @@ type MeshDetail = 'far' | 'near' | 'hi';
 const detailSides = (d: MeshDetail, far: number, near: number, hi: number): number =>
   (d === 'far' ? far : d === 'hi' ? hi : near);
 
+/** Half the width and depth of the hem of each long garment, for a person of size 1. `longestStep` keeps the feet below it. */
+const ROBE_HEM = { w: 0.53, d: 0.5 } as const;
+const DRESS_HEM = { w: 0.6, d: 0.55 } as const;
+const KAPOTE_HEM = { w: 0.465, d: 0.42 } as const;
+
 /** A robe with a knotted sash, neckline collar hem & crisp Techeiles/indigo Tallis border stripes, from hem to neck. */
 function robeShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
@@ -532,13 +537,13 @@ function robeShape(detail: MeshDetail): THREE.BufferGeometry {
   const chestRipple = (ring: number, a: number): number => 1 + (ring === 1 || ring === 2 ? 0.024 * cos(5 * a) : 0);
   const shape = new Shape()
     .loft([
-      { y: 0.03, w: 0.48, d: 0.435, c: shade(WHITE, 0.72) },
-      { y: 0.16, w: 0.468, d: 0.424, c: shade(WHITE, 0.88) },
-      { y: 0.26, w: 0.458, d: 0.415, c: WHITE },
-      { y: 0.35, w: 0.449, d: 0.406, c: shade(WHITE, 0.82) },
-      { y: 0.41, w: 0.443, d: 0.400, c: shade(WHITE, 0.94) },
-      { y: 0.56, w: 0.43, d: 0.385, c: shade(WHITE, 0.84) },
-      { y: 1.08, w: 0.385, d: 0.335, c: shade(WHITE, 0.91) },
+      { y: 0.03, ...ROBE_HEM, c: shade(WHITE, 0.72) },
+      { y: 0.16, w: 0.512, d: 0.482, c: shade(WHITE, 0.88) },
+      { y: 0.26, w: 0.497, d: 0.466, c: WHITE },
+      { y: 0.35, w: 0.484, d: 0.451, c: shade(WHITE, 0.82) },
+      { y: 0.41, w: 0.475, d: 0.442, c: shade(WHITE, 0.94) },
+      { y: 0.56, w: 0.454, d: 0.418, c: shade(WHITE, 0.84) },
+      { y: 1.08, w: 0.392, d: 0.344, c: shade(WHITE, 0.91) },
       { y: 1.54, w: 0.355, d: 0.29, c: shade(WHITE, 0.89) },
       { y: 1.9, w: 0.335, d: 0.26, c: shade(WHITE, 0.86) },
     ], sides, {
@@ -1029,24 +1034,24 @@ const frontAngle = (side: number, sides: number): number => {
   return min(a, TAU - a);
 };
 
-/** Distinct separated full-cut trouser legs from ankle (above bare feet) up to hip with pressed front crease. */
-function addTrouserLegs(shape: Shape, topY: number, detail: MeshDetail, color: RGB, dyeVal: number): void {
+/** The hip of a man in trousers, and the length of his leg from there to the ankle. The slack bends his knee a little where he stands. */
+const HIP = 1.62;
+const LEG = 1.495;
+/** The ankle in the space of a foot: the height where the cuff ends, and how far that is behind the origin. */
+const ANKLE = { up: 0.14, back: 0.035 } as const;
+/**
+ * One length of a full-cut trouser leg, from its lower end at y = 0 to its upper end at y = 1. The thigh and the shin are both copies of it,
+ * so the cloth can bend at the knee and end at the ankle in each phase of a step.
+ */
+function trouserShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 6, 8, 14);
-  for (const s of signs) {
-    shape.loft([
-      { y: 0.14, w: 0.132, d: 0.146, c: shade(color, 0.80) },
-      { y: lerp(0.14, topY, 0.48), w: 0.160, d: 0.172, c: shade(color, 0.90) },
-      { y: topY, w: 0.184, d: 0.194, c: shade(color, 0.88) },
-    ], sides, {
-      color,
-      dye: dyeVal,
-      paint: (_r, side, c) => {
-        const frontCrease = Math.max(0, cos((side / sides) * TAU)) ** 6;
-        return shade(c, 0.94 + 0.10 * frontCrease);
-      },
-      at: spot(s * 0.162, 0, 0.01),
-    });
-  }
+  return new Shape().loft([
+    { y: 0, w: 0.85, d: 0.92, c: shade(WHITE, 0.83) },
+    { y: 1, w: 1, d: 1.06, c: shade(WHITE, 0.89) },
+  ], sides, {
+    // A pressed crease in front.
+    paint: (_r, side, c) => shade(c, 0.94 + 0.10 * Math.max(0, cos((side / sides) * TAU)) ** 6),
+  }).build();
 }
 
 const TECHEILES_RGB: RGB = linear(0x142a5c);
@@ -1086,7 +1091,6 @@ function modernSuitShape(detail: MeshDetail): THREE.BufferGeometry {
     return (ring === 3 && f >= 0.28 && f < 0.72) || (ring === 2 && f < 0.46);
   };
   const shape = new Shape();
-  addTrouserLegs(shape, 1.66, detail, WHITE, 1);
   shape.loft([
     { y: 1.46, w: 0.405, d: 0.305, c: shade(WHITE, 0.84) },
     { y: 1.92, w: 0.358, d: 0.268, c: shade(WHITE, 0.92) },
@@ -1125,10 +1129,9 @@ function modernKapoteShape(detail: MeshDetail): THREE.BufferGeometry {
     return (ring === 2 && f >= 0.25 && f < 0.68) || (ring === 1 && f < 0.42);
   };
   const shape = new Shape();
-  addTrouserLegs(shape, 1.02, detail, WHITE, 1);
   shape.loft([
-    { y: 0.84, w: 0.43, d: 0.35, c: shade(WHITE, 0.78) },
-    { y: 1.38, w: 0.38, d: 0.305, c: shade(WHITE, 0.88) },
+    { y: 0.84, ...KAPOTE_HEM, c: shade(WHITE, 0.78) },
+    { y: 1.38, w: 0.392, d: 0.33, c: shade(WHITE, 0.88) },
     { y: 1.88, w: 0.345, d: 0.265, c: shade(WHITE, 0.9) },
   ], sides, { paint: (_ring, side, c) => shade(c, side % 2 ? 0.82 : 1.08) });
   shape.loft([
@@ -1178,8 +1181,8 @@ function modernKapoteShape(detail: MeshDetail): THREE.BufferGeometry {
 function modernShirtTrousersShape(detail: MeshDetail): THREE.BufferGeometry {
   const sides = detailSides(detail, 8, 14, 22);
   const shape = new Shape();
-  addTrouserLegs(shape, 1.88, detail, TROUSER_NAVY, 0);
   shape.loft([
+    { y: 1.46, w: 0.335, d: 0.225, c: shade(TROUSER_NAVY, 0.88) },
     { y: 1.56, w: 0.355, d: 0.255, c: shade(TROUSER_NAVY, 0.92) },
     { y: 1.86, w: 0.34, d: 0.248, c: TROUSER_NAVY },
   ], sides, { color: TROUSER_NAVY, dye: 0 });
@@ -1451,9 +1454,9 @@ function modernWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   const skirtRipple = (ring: number, a: number): number => 1 + (0.040 * (1 - ring / 4.2)) * cos(8 * a + ring * 0.24);
   const shape = new Shape()
     .loft([
-      { y: 0.04, w: 0.56, d: 0.50, c: shade(WHITE, 0.78) },
-      { y: 0.56, w: 0.50, d: 0.44, c: shade(WHITE, 0.86) },
-      { y: 1.08, w: 0.45, d: 0.39, c: shade(WHITE, 0.91) },
+      { y: 0.04, ...DRESS_HEM, c: shade(WHITE, 0.78) },
+      { y: 0.56, w: 0.522, d: 0.47, c: shade(WHITE, 0.86) },
+      { y: 1.08, w: 0.458, d: 0.402, c: shade(WHITE, 0.91) },
       { y: 1.54, w: 0.405, d: 0.345, c: shade(WHITE, 0.93) },
       { y: 1.92, w: 0.368, d: 0.308, c: shade(WHITE, 0.91) },
     ], sides, { paint: folds(0.11), ripple: skirtRipple })
@@ -1484,9 +1487,9 @@ function ancientWomanDressShape(detail: MeshDetail): THREE.BufferGeometry {
   const skirtRipple = (ring: number, a: number): number => 1 + (0.044 * (1 - ring / 4.2)) * cos(9 * a + ring * 0.28);
   const shape = new Shape()
     .loft([
-      { y: 0.04, w: 0.55, d: 0.49, c: shade(WHITE, 0.74) },
-      { y: 0.56, w: 0.49, d: 0.43, c: shade(WHITE, 0.85) },
-      { y: 1.08, w: 0.445, d: 0.385, c: shade(WHITE, 0.90) },
+      { y: 0.04, ...DRESS_HEM, c: shade(WHITE, 0.74) },
+      { y: 0.56, w: 0.518, d: 0.466, c: shade(WHITE, 0.85) },
+      { y: 1.08, w: 0.455, d: 0.4, c: shade(WHITE, 0.90) },
       { y: 1.54, w: 0.405, d: 0.345, c: shade(WHITE, 0.91) },
       { y: 1.94, w: 0.372, d: 0.312, c: shade(WHITE, 0.89) },
     ], sides, { paint: folds(0.13), ripple: skirtRipple })
@@ -1723,7 +1726,7 @@ function womanHatShape(detail: MeshDetail): THREE.BufferGeometry {
 const FIGURE_PARTS = [
   'robe', 'seated', 'grounded', 'kapote', 'shirt', 'sacredRobe', 'sacredSeated', 'womanDress',
   'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead', 'shorn', 'bare', 'childHead',
-  'womanVeil', 'womanSheitel', 'womanHat', 'arm', 'sleeve', 'foot',
+  'womanVeil', 'womanSheitel', 'womanHat', 'arm', 'sleeve', 'leg', 'foot',
 ] as const;
 type FigurePart = (typeof FIGURE_PARTS)[number];
 const SWAPPABLE_PARTS = ['robe', 'seated', 'grounded', 'womanDress', 'man', 'elder', 'childHead', 'womanVeil', 'sleeve'] as const;
@@ -1811,6 +1814,7 @@ function layerShape(name: LayerName, detail: MeshDetail = 'near', modern = false
     case 'arm': return upperArmShape(detail);
     case 'sleeve': return modern ? modernSleeveShape(detail) : sleeveShape(detail);
     case 'hand': return handShape(detail);
+    case 'leg': return trouserShape(detail);
     case 'foot': return footShape(detail);
     // The middle of a disc is its last corner.
     case 'patch': return softDisc(0.82, 8, [0, 0, 0]).build((i) => (i < 8 ? 0 : 0.5)).translate(0, 0.06, 0);
@@ -2022,7 +2026,7 @@ function makeMaterials(uNightBounce: { value: THREE.Vector3 }): Record<'cloth' |
 const MATERIAL_OF: Record<LayerName, keyof ReturnType<typeof makeMaterials>> = {
   robe: 'cloth', seated: 'cloth', grounded: 'cloth', kapote: 'cloth', shirt: 'cloth', sacredRobe: 'cloth', sacredSeated: 'cloth', womanDress: 'cloth',
   man: 'head', elder: 'head', flatHat: 'head', spodik: 'head', kippah: 'head', serugah: 'head', sacredHead: 'head', shorn: 'head', bare: 'head', childHead: 'head',
-  womanVeil: 'head', womanSheitel: 'head', womanHat: 'head', arm: 'cloth', sleeve: 'cloth',
+  womanVeil: 'head', womanSheitel: 'head', womanHat: 'head', arm: 'cloth', sleeve: 'cloth', leg: 'cloth',
   hand: 'matte', foot: 'matte', patch: 'patch', rod: 'matte', torchHead: 'matte', cage: 'matte', basket: 'matte', scroll: 'matte', satchel: 'matte', coin: 'metal', flame: 'fire', glow: 'fire', steam: 'steam',
 };
 
@@ -2046,6 +2050,8 @@ const pose = {
   torchGrip: null as THREE.Vector3 | null,
   /** Share of the full pace, number of double steps, and how far a foot goes ahead. */
   go: 0, steps: 0, reach: 0.56,
+  /** How far the feet of one who stands are ahead of the middle of his body. */
+  stance: 0.14,
   /** How high the right and the left foot stand above `y`, for one who is on stairs, plus stair blend (0–1). */
   rightUp: 0, leftUp: 0, stairs: 0,
   /** Subtle deterministic breathing lift in amos (~0.014 m / AMAH). */
@@ -2066,7 +2072,7 @@ const STAIR_REACH = 0.12;
 
 /** How far a foot is ahead of the body now. Foot 0 is the right one. It stands for 0.6 of a double step, and then it swings. */
 function footAhead(foot: number, a = euclideanModulo(pose.steps + foot * 0.5, 1)): number {
-  return lerp(0.14, pose.reach * (a < 0.6 ? 1 - a / 0.3 : -1 + 2 * smoothstep((a - 0.6) / 0.4, 0, 1)), pose.go);
+  return lerp(pose.stance, pose.reach * (a < 0.6 ? 1 - a / 0.3 : -1 + 2 * smoothstep((a - 0.6) / 0.4, 0, 1)), pose.go);
 }
 
 /** Ground that a walker covers with a step of each foot, for a reach of 0.56 amah. A foot is on the ground for 0.6 of that. */
@@ -2160,6 +2166,36 @@ function span(m: Matrices, slot: number, a: Spot, b: Spot, wide: number): void {
   column(m, o + 4, yx, yy, yz);
   column(m, o + 8, (-cz * yy) / l, (cz * yx - cx * yz) / l, (cx * yy) / l);
   column(m, o + 12, a[0]!, a[1]!, a[2]!);
+}
+
+/** The joints of a leg in trousers, in the space of the mount. */
+const hip: Spot = new Float64Array(3);
+const knee: Spot = new Float64Array(3);
+const ankle: Spot = new Float64Array(3);
+/** Half the width of a trouser leg at the top of the thigh and at the top of the shin, and how far one runs past the other at the knee. */
+const [THIGH, SHIN, KNEE_LAP] = [0.184, 0.162, 0.06];
+/** A length of trouser leg from `a` up to `b`, and past them by `under` and `over`. Its crease stays in front, because it does not turn about its own length. */
+function limb(m: Matrices, slot: number, a: Spot, b: Spot, wide: number, under: number, over: number): void {
+  const f = frame;
+  let yx = b[0]! - a[0]!;
+  let yy = b[1]! - a[1]!;
+  let yz = b[2]! - a[2]!;
+  const l = max(1e-5, long(yx, yy, yz));
+  yx /= l; yy /= l; yz /= l;
+  // The axis across is the right hand side of the person, less what of it runs along the leg.
+  const k = f.xx * yx + f.xz * yz;
+  let cx = f.xx - k * yx;
+  let cy = -k * yy;
+  let cz = f.xz - k * yz;
+  const w = (wide * f.size) / max(1e-5, long(cx, cy, cz));
+  cx *= w; cy *= w; cz *= w;
+  const high = l + (under + over) * f.size;
+  const down = under * f.size;
+  const o = slot * 16;
+  column(m, o, cx, cy, cz);
+  column(m, o + 4, yx * high, yy * high, yz * high);
+  column(m, o + 8, cy * yz - cz * yy, cz * yx - cx * yz, cx * yy - cy * yx);
+  column(m, o + 12, a[0]! - yx * down, a[1]! - yy * down, a[2]! - yz * down);
 }
 
 // ---------------------------------------------------------------------------
@@ -2720,6 +2756,23 @@ const PLANS: Record<TempleEraId, Plan> = {
 
 type Act = (t: number) => void;
 
+/** The bodies that show trousers below the coat or the shirt. In all other eras `robe` is a robe to the ground. */
+const inTrousers = (era: TempleEraId, kind: Body): boolean => era === 'bayis_shlishi' && (kind === 'robe' || kind === 'kapote' || kind === 'shirt');
+/** How far the toes may come out in front of a hem that reaches the ground: 4 cm for women, and 5 cm for men. */
+const peekOf = (kind: Body): number => (kind === 'womanDress' ? 0.08 : 0.1);
+/** How deep the skirt of a robe or a dress is in front of the middle of the body, for a person of size 1. It is 0 for one in trousers. */
+const skirtOf = (era: TempleEraId, kind: Body, widthScale: number): number =>
+  (inTrousers(era, kind) ? 0 : (kind === 'womanDress' ? DRESS_HEM.d : ROBE_HEM.d) * widthScale);
+/**
+ * How far a foot may go ahead of the body, for a person of size 1. A longer step would take the whole foot out of a robe or a dress, so only
+ * the toes come out. A kapote hangs over the knees, and its hem has to stay in front of them.
+ */
+function longestStep(era: TempleEraId, kind: Body, widthScale: number): number {
+  if (kind === 'kapote') return (KAPOTE_HEM.d * widthScale - SHIN) / ((HIP - 0.84) / (HIP - ANKLE.up));
+  const skirt = skirtOf(era, kind, widthScale);
+  return skirt ? skirt + peekOf(kind) - FOOT.toes : Infinity;
+}
+
 class Person {
   x = 0; y = 0; z = 0; yaw = 0;
   /** How far his head has turned to the viewer (yaw, pitch, share), and the moment it was set. See `glance`. */
@@ -2731,7 +2784,15 @@ class Person {
   readonly body: number;
   readonly head: number;
   readonly arms: number;
+  /** The feet of one who walks, or -1. */
   readonly feet: number;
+  /** The feet of one in trousers who stands still, or -1. */
+  readonly soles: number;
+  /** The trouser legs: right thigh, right shin, left thigh, left shin. Or -1, for one in a robe or a dress. */
+  readonly legs: number;
+  /** How far his foot may go ahead of him, and how deep the skirt before his feet is, in amos. The skirt is 0 where there is none to stay below. */
+  readonly stride: number;
+  readonly skirt: number;
   readonly boundR: number;
   /** Independent horizontal build factor (0.88–1.12) & subtle age stoop lean. */
   readonly widthScale: number;
@@ -2794,8 +2855,18 @@ class Person {
     const footColor: RGB = meta.isWoman
       ? (stage.era === 'bayis_shlishi' ? linear(0x231f20) : linear(0x3a322a))
       : skin;
-    this.feet = walks ? stage.slot('foot', footColor, footColor) : -1;
-    if (walks) stage.slot('foot', footColor, footColor);
+    const trousers = inTrousers(stage.era, kind);
+    const soles = walks || trousers ? stage.slot('foot', footColor, footColor) : -1;
+    if (soles >= 0) stage.slot('foot', footColor, footColor);
+    this.feet = walks ? soles : -1;
+    this.soles = walks ? -1 : soles;
+    const legColor = kind === 'shirt' ? TROUSER_NAVY : dye;
+    this.legs = trousers ? stage.slot('leg', legColor, altColor) : -1;
+    if (trousers) for (let i = 0; i < 3; i++) stage.slot('leg', legColor, altColor);
+    // The Metzora puts his right foot over the threshold on purpose. Negaim 14:8.
+    const free = station === 'har_metzora_nikanor';
+    this.stride = free ? Infinity : longestStep(stage.era, kind, meta.widthScale) * size;
+    this.skirt = free ? 0 : skirtOf(stage.era, kind, meta.widthScale) * size;
   }
 }
 
@@ -2901,8 +2972,10 @@ class Stage {
     const hairRgb: RGB = options.hairColor ?? hairRangeForHeritage(heritage, ageGroup, idx);
 
     if (child) {
-      face = 'childHead';
-      kind = this.era === 'bayis_shlishi' && !woman ? (groupStyle % 2 === 0 ? 'shirt' : 'robe') : 'robe';
+      // In today's dress a `robe` is a suit with trousers, so a girl has the dress of a woman and hair without a kippah.
+      const girlToday = this.era === 'bayis_shlishi' && woman;
+      face = girlToday ? 'womanSheitel' : 'childHead';
+      kind = girlToday ? 'womanDress' : this.era === 'bayis_shlishi' && groupStyle % 2 === 0 ? 'shirt' : 'robe';
       if (this.era === 'bayis_shlishi') {
         dye = woman ? DYES_WOMEN_MODERN[idx % DYES_WOMEN_MODERN.length]! : (kind === 'shirt' ? DYES_SHIRTS[idx % DYES_SHIRTS.length]! : DYES_MODERN[idx % DYES_MODERN.length]!);
       } else {
@@ -5318,7 +5391,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     ultra: 4,
   };
   const BODY_HEAD_SHADOW_LAYERS: ReadonlySet<LayerName> = new Set<LayerName>([
-    'robe', 'kapote', 'shirt', 'seated', 'grounded', 'sacredRobe', 'sacredSeated', 'womanDress',
+    'robe', 'kapote', 'shirt', 'seated', 'grounded', 'sacredRobe', 'sacredSeated', 'womanDress', 'leg',
     'man', 'elder', 'flatHat', 'spodik', 'kippah', 'serugah', 'sacredHead', 'childHead',
     'womanVeil', 'womanSheitel', 'womanHat',
   ]);
@@ -6871,18 +6944,18 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
   const slot = (bucket: PartBucket, source: number, count = 1): number => {
     const i = bucket.count;
     bucket.count += count;
-    // Each pair of arms or feet is contiguous and has the same colour.
+    // The arms, feet or legs of a person are contiguous and have the same colour.
     if (bucket.sources[i] !== source) {
       bucket.sources[i] = source;
       const color = stage.colors.get(bucket.name)![source]!;
       const attr = bucket.mesh.instanceColor!;
       attr.setXYZ(i, color[0], color[1], color[2]);
-      if (count === 2) attr.setXYZ(i + 1, color[0], color[1], color[2]);
+      for (let k = 1; k < count; k++) attr.setXYZ(i + k, color[0], color[1], color[2]);
       const altAttr = bucket.mesh.geometry.getAttribute('aAltColor') as THREE.InstancedBufferAttribute | undefined;
       if (altAttr) {
         const alt = stage.altColors.get(bucket.name)?.[source] ?? WHITE;
         altAttr.setXYZ(i, alt[0], alt[1], alt[2]);
-        if (count === 2) altAttr.setXYZ(i + 1, alt[0], alt[1], alt[2]);
+        for (let k = 1; k < count; k++) altAttr.setXYZ(i + k, alt[0], alt[1], alt[2]);
       }
       bucket.dirty = true;
     }
@@ -6939,6 +7012,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     pose.x = home.x; pose.y = home.y; pose.z = home.z; pose.yaw = home.turn;
     pose.lean = pose.side = pose.low = pose.twist = pose.nod = pose.tilt = pose.go = pose.steps = pose.rightUp = pose.leftUp = pose.stairs = pose.breath = 0;
     pose.reach = 0.56;
+    pose.stance = p.legs >= 0 ? 0.04 : 0.14;
     pose.watch = 0;
     pose.hasProp = p.then !== null;
     pose.rawSteps = 0;
@@ -7122,7 +7196,10 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
     const tall = 1 - pose.low;
     const wide = (1 + 0.25 * pose.low) * size * widthScale;
     column(body, o, c * wide, 0, -s * wide);
-    column(body, o + 4, f.yx * tall * size, f.yy * tall * (1 + rise * 0.3) * size, f.yz * tall * size);
+    // On stairs the lower foot stands below the body. A robe or a dress then hangs down to that stair, and its neck stays where it is.
+    const drop = p.feet >= 0 && p.legs < 0 ? min(0, pose.rightUp, pose.leftUp) : 0;
+    const hang = tall * (1 - drop / (joints.neck * tall * size)) * size;
+    column(body, o + 4, f.yx * hang, f.yy * (1 + rise * 0.3) * hang, f.yz * hang);
     column(body, o + 8, s * wide, 0, c * wide);
     // Stationary figures have no separate feet. Rest the actual hem on the
     // pavement, retaining the clearance above the soles of walking figures.
@@ -7132,7 +7209,7 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       hem = geometry.boundingBox!.min.y * body[o + 5]!;
     }
-    column(body, o + 12, f.x, f.y - hem, f.z);
+    column(body, o + 12, f.x, f.y - hem + drop, f.z);
     if (nearFire) firelight.part(bodyBucket.mesh.geometry, body, o / 16, bodyBucket.mesh.instanceColor, nearFire);
 
     out[0] = 0; out[1] = joints.neck * tall + rise; out[2] = joints.neckAt;
@@ -7170,29 +7247,76 @@ export function buildHarHabayisLife(materials: MaterialLibrary): HarHabayisLifeC
         firelight.part(layers.get('hand')!.geometry, sleeveBucket.matrices, i, null, nearFire);
       }
     }
-    if (p.feet >= 0 && !skipFarLimbs) {
-      const footBucket = useFar ? partByName.foot.far : partByName.foot.near;
-      const feet = footBucket.matrices;
-      const first = slot(footBucket, p.feet, 2);
-      for (let i = 0; i < 2; i++) {
-        const a = euclideanModulo(pose.steps + i * 0.5, 1);
-        const swing = a < 0.6 ? 0 : (a - 0.6) / 0.4;
-        // The heel comes up first, and the toes do not go into the ground. A foot that takes a short step tilts less.
-        const pitch = swing ? 0.55 * min(1, pose.reach / 0.56) * sin(TAU * swing) * pose.go : 0;
-        const high = max(0.15 * sin(PI * swing) * pose.go, FOOT.toes * sin(pitch)) * size + (i ? pose.leftUp : pose.rightUp);
-        const z = footAhead(i, a) * size;
-        const x = (i ? 0.17 : -0.17) * size;
-        const ct = cos(pitch) * size;
-        const st = sin(pitch) * size;
-        // The shin goes up to the knee below the robe: backwards from the foot in front, and forwards from the one behind.
-        const up = st - 1.1 * z;
-        // The feet do not lean with the body.
-        o = (first + i) * 16;
-        column(feet, o, c * size, 0, -s * size);
-        column(feet, o + 4, s * up, ct, c * up);
-        column(feet, o + 8, s * ct, -st, c * ct);
-        column(feet, o + 12, f.x + c * x + s * z, f.y + high, f.z - s * x + c * z);
+    if (p.feet >= 0 && !skipFarLimbs) setFeet(p, p.feet, useFar, nearFire);
+    else if (p.soles >= 0 && !skipFarLimbs) setFeet(p, p.soles, useFar, nearFire);
+  };
+
+  /** Set both feet, and the trouser legs of one who wears them. A leg runs from the hip to the ankle of its own foot, so the two cannot come apart. */
+  const setFeet = (p: Person, source: number, useFar: boolean, nearFire: Fire | null): void => {
+    const f = frame;
+    const { size } = p;
+    const [c, s] = [f.xx, f.zx];
+    const footBucket = useFar ? partByName.foot.far : partByName.foot.near;
+    const feet = footBucket.matrices;
+    const first = slot(footBucket, source, 2);
+    const legBucket = p.legs < 0 ? null : useFar ? partByName.leg.far : partByName.leg.near;
+    const firstLeg = legBucket ? slot(legBucket, p.legs, 4) : 0;
+    // The body goes on at its own pace. Under a long hem nobody sees that the step is shorter.
+    pose.reach = min(pose.reach, p.stride / size);
+    const low = min(0, pose.rightUp, pose.leftUp);
+    for (let i = 0; i < 2; i++) {
+      const a = euclideanModulo(pose.steps + i * 0.5, 1);
+      const swing = a < 0.6 ? 0 : (a - 0.6) / 0.4;
+      // The heel comes up first, and the toes do not go into the ground. A foot that takes a short step tilts less.
+      const pitch = swing ? 0.55 * min(1, pose.reach / 0.56) * sin(TAU * swing) * pose.go : 0;
+      const high = max(0.15 * sin(PI * swing) * pose.go, FOOT.toes * sin(pitch)) * size + (i ? pose.leftUp : pose.rightUp);
+      let z = footAhead(i, a) * size;
+      if (p.skirt) {
+        // Only a foot on the ground may show its toes. One that is lifted, or stands on a higher stair, stays inside the skirt, which is narrower up there.
+        const up = high - low + FOOT.toes * max(0, -sin(pitch)) * size;
+        const inside = p.skirt * 0.93 * (1 - 0.29 * up / size) - (FOOT.toes + 0.03) * size;
+        z = min(z, lerp(p.stride, min(p.stride, inside), smoothstep(up / size, 0, 0.08)));
       }
+      const x = (i ? 0.17 : -0.17) * size;
+      const ct = cos(pitch) * size;
+      const st = sin(pitch) * size;
+      // The shin goes up to the knee below the robe: backwards from the foot in front, and forwards from the one behind.
+      let up = st - 1.1 * z;
+      if (legBucket) {
+        // Side, height and way ahead, from the middle of the ground below him. The hip leans and sways with the body.
+        const tall = (1 - pose.low) * HIP * size;
+        const hx = (i ? 0.162 : -0.162) * p.widthScale * size + pose.side * tall;
+        const hy = f.yy * tall;
+        const hz = pose.lean * tall;
+        const ay = high + ANKLE.up * ct + ANKLE.back * st;
+        let az = z + ANKLE.up * st - ANKLE.back * ct;
+        const dy = hy - ay;
+        const dz = hz - az;
+        const reach = max(1e-4, long(hx - x, dy, dz));
+        // Two halves of equal length, which bend ahead at the knee. Below a kapote nobody sees the knee, and it would come through the cloth.
+        const half = LEG * 0.5 * size;
+        const bend = min(p.kind === 'kapote' ? 0.03 * size : 0.4 * size, sqrt(max(0, half * half - reach * reach * 0.25)));
+        const flat = max(1e-4, hypot(dy, dz));
+        const kx = (hx + x) * 0.5;
+        const ky = ay + dy * 0.5 - (dz / flat) * bend;
+        const kz = az + dz * 0.5 + (dy / flat) * bend;
+        // The ankle leans with the shin, inside the cuff.
+        up = clamp((kz - az) / max(0.2 * size, ky - ay), -0.8, 0.8) * ct;
+        az = z + ANKLE.up * up - ANKLE.back * ct;
+        hip[0] = f.x + c * hx + s * hz; hip[1] = f.y + hy; hip[2] = f.z - s * hx + c * hz;
+        knee[0] = f.x + c * kx + s * kz; knee[1] = f.y + ky; knee[2] = f.z - s * kx + c * kz;
+        ankle[0] = f.x + c * x + s * az; ankle[1] = f.y + ay; ankle[2] = f.z - s * x + c * az;
+        const j = firstLeg + i * 2;
+        limb(legBucket.matrices, j, knee, hip, THIGH, KNEE_LAP, KNEE_LAP);
+        limb(legBucket.matrices, j + 1, ankle, knee, SHIN, 0, KNEE_LAP);
+        if (nearFire) for (let n = j; n < j + 2; n++) firelight.part(legBucket.mesh.geometry, legBucket.matrices, n, legBucket.mesh.instanceColor, nearFire);
+      }
+      // The feet do not lean with the body.
+      const o = (first + i) * 16;
+      column(feet, o, c * size, 0, -s * size);
+      column(feet, o + 4, s * up, ct, c * up);
+      column(feet, o + 8, s * ct, -st, c * ct);
+      column(feet, o + 12, f.x + c * x + s * z, f.y + high, f.z - s * x + c * z);
     }
   };
 

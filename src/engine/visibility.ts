@@ -312,6 +312,8 @@ export const TRIANGLE_BUDGETS = {
 /** ±12% promote/demote score hysteresis band and frame cooldown to prevent panoramic LOD flicker. */
 export const LOD_BUDGET_HYSTERESIS = 0.12;
 export const LOD_BUDGET_COOLDOWN = 6;
+/** The part of the cap that stays with the walls and houses of the city, or with the trees, however much the Temple takes. */
+export const SKYLINE_SHARE = 0.28;
 
 export interface PatchBudgetMeta {
   readonly bucket: LodPriorityBucket;
@@ -683,7 +685,7 @@ interface Item {
   porchLamp?: boolean;
   courtMasonry?: boolean;
   /** Priority tier for Dynamic Triangle-Budget LOD Allocation so the Sanctuary/Temple never vanishes behind outer city meshes. */
-  readonly budgetRole: 'sacred' | 'city' | 'interior' | 'normal';
+  readonly budgetRole: BudgetRole;
 }
 
 const ON = 1;
@@ -2108,7 +2110,13 @@ export class VisibilitySet {
     return used;
   }
 
-  private trimItemsToBudget(budget: number): number {
+  /** Whether the budget may leave this item out of the frame. */
+  private maySpare({ budgetRole, moving, box }: Item): boolean {
+    if (moving || !(budgetRole === 'clutter' || (budgetRole === 'interior' && !this.enclosed))) return false;
+    return box.distanceToPoint(this.eye) > SHED_DISTANCE;
+  }
+
+  private trimItemsToBudget(budget: number, skylineShare: number): number {
     const items = this.items;
     const n = items.length;
     if (n > this.itemCap) {
@@ -2132,7 +2140,7 @@ export class VisibilitySet {
         const r = Math.max(0.5, it.box.min.distanceTo(it.box.max) * 0.5);
         // Priority 1: Always protect the Sanctuary & Temple platform architecture across ALL eras
         // (Bayis Shlishi, Bayis Sheni, Ezra, Bayis Rishon, Mishkan, Shiloh, Givon, Present Day).
-        // Distant outer city batches (`city`) clamp their AABB radius so a 600 m city shell never
+        // Batches of the outer city (`skyline` and `clutter`) clamp their AABB radius so a 600 m city shell never
         // outscores the Beis HaMikdash itself; outdoor distant interior filigree sheds first.
         const role = it.budgetRole;
         const isInteriorDetail = role === 'interior' && !this.enclosed && dist > 40;
@@ -2142,9 +2150,9 @@ export class VisibilitySet {
           this.itemScore[i] = 1e7 + Math.min(r, 120) * 100 - dist;
         } else if (isInteriorDetail) {
           this.itemScore[i] = (r * r * 0.05) / Math.max(4, dist * dist);
-        } else if (role === 'city') {
+        } else if (role === 'skyline' || role === 'clutter') {
           const cr = Math.min(r, 28);
-          this.itemScore[i] = (cr * cr) / Math.max(16, dist * dist);
+          this.itemScore[i] = (cr * cr) / Math.max(16, dist * dist) * (role === 'clutter' ? 0.01 : 1);
         } else {
           const nr = Math.min(r, 60);
           const weight = it.inside ? 24 : (r > 18 ? 6 : r > 8 ? 2.5 : 1);
@@ -2176,14 +2184,20 @@ export class VisibilitySet {
         this.allocDemoted++;
       }
     }
-    // Pass 2: If still over cap (e.g. dense surroundings on ultra_low/low/WebXR), shed outer city & fine items first,
-    // NEVER vanishing core Sanctuary / Temple platform architecture (`budgetRole === 'sacred'`).
+    // Pass 2: still over the cap, so leave out what nobody misses from afar. The rest stays even if the total passes the cap: on a
+    // phone this pass once took the horns and the fire of the Mizbeach, the bodies of the watchmen, the korban and all of Yerushalayim.
+    let skyline = 0;
+    for (let k = 0; k < visCount; k++) if (items[this.itemOrder[k]!]!.budgetRole === 'skyline') skyline += this.itemTris[this.itemOrder[k]!]!;
     for (let k = visCount - 1; k >= 0 && total > budget; k--) {
       const idx = this.itemOrder[k]!;
       const it = items[idx]!;
-      if (it.seen === NONE || it.budgetRole === 'sacred') continue;
       const curTris = this.itemTris[idx]!;
-      if (curTris <= 0) continue;
+      if (it.seen === NONE || curTris <= 0) continue;
+      if (it.budgetRole === 'skyline') {
+        // The city keeps its share of the cap. Only what it has beyond that may go, the farthest first.
+        if (skyline <= skylineShare) continue;
+        skyline -= curTris;
+      } else if (!this.maySpare(it)) continue;
       it.seen = NONE;
       total -= curTris;
       this.itemTris[idx] = 0;
@@ -2265,15 +2279,18 @@ export class VisibilitySet {
       }
     }
     const sanctuaryReserve = Math.round(totalCap * 0.58);
-    const skylineReserve = Math.round(totalCap * 0.28);
+    const skylineReserve = Math.round(totalCap * SKYLINE_SHARE);
     this.allocPromoted = 0;
     this.allocDemoted = 0;
-    const itemBudget = Math.max(0, totalCap - protectedTris);
-    const baseUsed0 = protectedTris + this.trimItemsToBudget(itemBudget);
+    // Trees far off cost 2 to 8 triangles each. Keep a little for them, or the hills go bare as soon as the Temple alone fills the cap.
+    const treeReserve = candCount > 0 ? Math.round(totalCap * 0.04) : 0;
+    const itemBudget = Math.max(0, totalCap - protectedTris - treeReserve);
+    const baseUsed0 = protectedTris + this.trimItemsToBudget(itemBudget, skylineReserve);
     const cap0 = Math.max(0, totalCap - baseUsed0);
     const used0 = baseUsed0 + this.runBudgetBucket(0, cap0, candCount, afresh);
     const surplus0 = Math.max(0, sanctuaryReserve - used0);
-    const used1 = this.runBudgetBucket(1, Math.max(0, Math.min(totalCap - used0, skylineReserve + Math.round(surplus0 * 0.72))), candCount, afresh);
+    const left1 = used0 > totalCap ? treeReserve : totalCap - used0;
+    const used1 = this.runBudgetBucket(1, Math.max(0, Math.min(left1, skylineReserve + Math.round(surplus0 * 0.72))), candCount, afresh);
     const used2 = this.runBudgetBucket(2, Math.max(0, totalCap - used0 - used1), candCount, afresh);
     for (let b = 0; b < batchCount; b++) {
       if (!this.changedFlags[b]) continue;
@@ -2587,17 +2604,24 @@ const FAR_OVERVIEW_NAMES = new Set([
   'era-lebanonCedar-core',
   'era-altar hearth-core',
   'era-era-embers-core',
+  // Under the platform of Har HaBayis, or on the inner side of the curtain.
+  'se-herodian-vaults-masonry',
+  'se-herodian-vaults-piers',
+  'cistern-8-great-sea-rock',
+  'era-parochesBackTapestry',
 ]);
 
 const sizeScratch = new THREE.Vector3();
 
-/** Cull tiny sub-pixel spouts, incense, and small silver vessels beyond 160 m (333 amos). */
+/** Cull tiny sub-pixel spouts, incense, small silver vessels, and the rock-cut tunnel beyond 160 m (333 amos). */
 function classifyFarCullDist(object: THREE.Object3D): number | undefined {
   const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
   if (matName.includes('ketores') || matName.includes('silverVessel')) return 160;
   for (let at: THREE.Object3D | null = object; at; at = at.parent) {
     if (at.name === 'Dadim' || at.name === 'copy: Dadim' || at.name === 'ketores-coals' || at.name.startsWith('ketores')) return 160;
     if (at.name.includes('Dadim')) return 160;
+    // The tunnel winds under Ir David: no one sees a part of it from 160 m away, inside or outside.
+    if (at.name === 'Chizkiyahu’s Tunnel') return 160;
   }
   return undefined;
 }
@@ -2620,6 +2644,9 @@ function classifyFarOverviewCull(object: THREE.Object3D, box: THREE.Box3): boole
   const name = object.name;
   if (FAR_OVERVIEW_NAMES.has(name)) return true;
   const matName = ((object as THREE.Mesh).material as THREE.Material | undefined)?.name ?? '';
+  // The fire of the Mizbeach and its scorched bed are 15 m wide. Without them the top of the Mizbeach turns from black to tan as the camera draws back.
+  if (matName === 'Makom HaMa’arachah soot') return false;
+  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (at.name === 'altar-fire') return false;
   if (matName.includes('soot') || matName.includes('flames') || name.includes('flames') || name === 'soot') return true;
   if (name === 'era-surface' && !box.isEmpty()) {
     box.getSize(sizeScratch);
@@ -2644,7 +2671,26 @@ function classifySanctuaryInterior(object: THREE.Object3D): boolean {
   return false;
 }
 
-function classifyBudgetRole(object: THREE.Object3D, earlier: boolean): 'sacred' | 'city' | 'interior' | 'normal' {
+/**
+ * What the triangle budget may do with an item. It may draw a coarser copy of any item. It may leave out only two kinds, and only from afar:
+ * `clutter` (crowds, stalls and lamps of the city) and `interior` (gold trim behind the walls). The `skyline` (the walls and houses of
+ * Yerushalayim) keeps `SKYLINE_SHARE` of the cap. All else stays in view, whatever the count: `sacred` (the Temple) and `normal`
+ * (vessels, flames, people, animals and any new item).
+ */
+type BudgetRole = 'sacred' | 'skyline' | 'clutter' | 'interior' | 'normal';
+/**
+ * Metres beyond which these may go. A person of the crowd is then less than 11 px tall on a phone. From the Mizbeach, 40 m away, the golden
+ * vine and the doors of the Heichal are in plain view through the Ulam.
+ */
+const SHED_DISTANCE = 140;
+const CITY_CLUTTER = /aliyah-laregel|pilgrim(?!-courts)|mikvaos-merged|tabernae|two-hole-covers|lamp|wick|stall|roses/i;
+
+function isCityClutter(object: THREE.Object3D, city: THREE.Object3D): boolean {
+  for (let at: THREE.Object3D | null = object; at && at !== city; at = at.parent) if (CITY_CLUTTER.test(at.name)) return true;
+  return false;
+}
+
+function classifyBudgetRole(object: THREE.Object3D, earlier: boolean): BudgetRole {
   const name = object.name || '';
   if (/(?:inGold|inCarved|inCedar|inFloor)/i.test(name)) return 'interior';
   for (let at: THREE.Object3D | null = object; at; at = at.parent) {
@@ -2653,8 +2699,9 @@ function classifyBudgetRole(object: THREE.Object3D, earlier: boolean): 'sacred' 
       /^(?:jerusalem-city|herodian-outer-city|herodian-city-landmarks|modern-jerusalem|city-expansion-|city-estimated-)/i.test(n)
       || at.userData?.cityLayer
     ) {
-      return 'city';
+      return isCityClutter(object, at) ? 'clutter' : 'skyline';
     }
+    if (n === 'Surveyed archaeology') return 'clutter';
   }
   if (/^(?:the House|Heichal|Devir|Ulam|Mizbeach|Altar|Nikanor|Gizrah|Sanctuary|Kiyor|retaining-walls|existing-herodian-)/i.test(name)) {
     return 'sacred';
