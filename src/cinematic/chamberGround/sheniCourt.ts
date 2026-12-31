@@ -380,7 +380,7 @@ export const haetzInRow = ({ lishkasHaEtzLayout }: Pick<ShittahOptions, 'lishkas
  * Azarah: `x` as in the model, `d` from the inner line of that wall into the court, and `h` over the floor of Ezras Kohanim.
  */
 export interface Fitting { readonly x: Span; readonly d: Span; readonly h: Span }
-/** A round vessel on the floor. `r` is its widest part. */
+/** A round vessel on the floor. `r` is its widest part, as it is drawn. The walker stops a little before it: see `vesselStop`. */
 export interface Vessel { readonly x: number; readonly d: number; readonly r: number; readonly high: number }
 
 /** The top of the inlaid floor of these chambers, over the court. */
@@ -476,7 +476,8 @@ export const PARVAH_WAY = (() => {
   return {
     /** The last landing, and the paving of the roof behind the gate. */
     deck, roof: CHAMBER.high + 0.8, door, corner, lane, first, second, bridge,
-    tread: 0.5,
+    /** How deep each step is, and how far its paver reaches over the step below. */
+    tread: 0.5, nosing: 0.035,
     /** Ten tefachim (Devarim 22:8, Bava Basra 61a), with the coping over it, which juts out on both sides. `thick` is the Ma'akeh itself. */
     rail: 10 / 6, cope: 0.22, jut: 0.07, thick: 0.35,
     /** The head of the door in the east wall of HaMedichin. */
@@ -528,12 +529,24 @@ export function parvahArchAt(x: number): number {
   return parvahArch(high)[1];
 }
 
+/** How wide the walker is from his middle, in amos, at the shortest amah. At a longer one he is narrower. */
+const GIRTH = 0.38;
+/**
+ * The circle with which a round vessel stops the walker. `WalkGround.blocked` feels round him in eight directions only, 45° apart. When he comes
+ * from halfway between two of them, a circle as wide as the vessel would let him lean 2.8 cm over its rim. This circle is wide enough for that
+ * worst case: the probes 22.5° to each side of the vessel touch the circle just before his body touches the rim.
+ */
+export function vesselStop(r: number): number {
+  const off = Math.PI / 8;
+  return Math.hypot(r + GIRTH - GIRTH * Math.cos(off), GIRTH * Math.sin(off)) + 0.002;
+}
+
 /** What stands on the floor of the chambers. `s` is the side of the court, 1 in the south. */
 function chamberFittings(s: number, half: number, y: number, room: 'medichin' | 'melach' | 'parvah' | 'haetz'): Solid[] {
   const across = ([a, b]: Span): Span => (s > 0 ? [half - b, half - a] : [a - half, b - half]);
   const box = ({ x, d, h }: Fitting): Solid => body(...x, ...across(d), y, y + h[1]);
   const bin = ({ x, d, h }: Fitting): Solid => box({ x: [x[0] - RIM_JUT, x[1] + RIM_JUT], d: [d[0] - RIM_JUT, d[1] + RIM_JUT], h });
-  const jars = (all: readonly Vessel[]): Solid[] => all.map(({ x, d, r, high }) => drum(x, s * (half - d), r, y, y + high));
+  const jars = (all: readonly Vessel[]): Solid[] => all.map(({ x, d, r, high }) => drum(x, s * (half - d), vesselStop(r), y, y + high));
   switch (room) {
     case 'medichin': return [bin(MEDICHIN.trough), box(MEDICHIN.table), ...jars([...MEDICHIN.jars, MEDICHIN.pitcher])];
     case 'melach': return [bin(MELACH.back), bin(MELACH.flank), box(MELACH.bench), ...jars(MELACH.jars)];
@@ -544,7 +557,7 @@ function chamberFittings(s: number, half: number, y: number, room: 'medichin' | 
 
 /** The Mesibah for the walker: each tread and landing by itself, with the height of the stone below it, so that one can pass under the arch. */
 function parvahWayGround(s: number, half: number, y: number): Solid[] {
-  const { first, second, bridge, landings, recess, curve, pier, wicket, posts, tread, rail, cope, jut, thick, deck, door, corner } = PARVAH_WAY;
+  const { first, second, bridge, landings, recess, curve, pier, wicket, posts, tread, nosing, rail, cope, jut, thick, deck, door, corner } = PARVAH_WAY;
   const across = ([a, b]: Span): Span => (s > 0 ? [half - b, half - a] : [a - half, b - half]);
   // Nobody is put on the stair from below, and those on the court under the arch stand on the court.
   const floor = (x: Span, d: Span, base: number, top: number): Solid => ({ x, z: across(d), base: y + base, top: () => y + top, tread: true, overhead: true, aloft: true });
@@ -556,10 +569,10 @@ function parvahWayGround(s: number, half: number, y: number): Solid[] {
     const run: Span = [at, at + tread];
     const [top, foot] = [parvahFlightTop(flight, at + tread / 2), under(at, base)];
     const low = Math.min(foot, parvahFlightTop(flight, at));
-    const place = (lane: Span): [Span, Span] => (flight.axis === 'x' ? [run, lane] : [lane, run]);
+    const place = (lane: Span, over = 0): [Span, Span] => (flight.axis === 'x' ? [[run[0] - over, run[1]], lane] : [lane, [run[0] - over, run[1]]]);
     const high = (u: number): number => y + parvahFlightTop(flight, u, true) + rail + cope;
     return [
-      floor(...place(parvahLane(flight, i)), low, top),
+      floor(...place(parvahLane(flight, i), nosing), low, top),
       ...(i < flight.open ? [] : guards).map(([a, b]): Solid => {
         const [x, d] = place([a - jut, b + jut]);
         return { x, z: across(d), base: y + low, top: (px, pz) => high(flight.axis === 'x' ? px : half - s * pz), noFloor: true };

@@ -634,7 +634,7 @@ function trough(r: Room, stone: THREE.Material, edge: THREE.Material, { x, d, h 
 /** The Mesibah of Middos 5:3, from the floor of HaMedichin to the edge of the roof of HaParvah. Its plan and what is known of it are at `PARVAH_WAY`. */
 function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void {
   const { m } = w;
-  const { first, second, bridge, landings, recess, curve, pier, wicket, posts, tread, rail, cope, jut, thick, deck, door, corner, head } = PARVAH_WAY;
+  const { first, second, bridge, landings, recess, curve, pier, wicket, posts, tread, nosing, rail, cope, jut, thick, deck, door, corner, head } = PARVAH_WAY;
   const foot = 0.05, paver = 0.08, sunk = 0.06;
   // The stair goes up in the chamber, and then out before the wall.
   let [r, stone] = [inside, ashlar];
@@ -646,7 +646,7 @@ function parvahMesibah(w: Workshop, inside: Room, { ashlar }: InsideStock): void
   const pave = (flight: ParvahFlight): void => {
     for (let i = 0; i < flight.risers - 1; i++) {
       const at = flight.from + i * tread, top = parvahFlightTop(flight, at + tread / 2);
-      const run: Pair = [at - 0.035, at + tread], lane = parvahLane(flight, i);
+      const run: Pair = [at - nosing, at + tread], lane = parvahLane(flight, i);
       r.box(m.shish, flight.axis === 'x' ? run : lane, flight.axis === 'x' ? lane : run, [top - paver, top]);
     }
   };

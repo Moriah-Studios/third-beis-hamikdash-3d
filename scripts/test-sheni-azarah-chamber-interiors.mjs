@@ -511,13 +511,50 @@ function follow(s, label, points, ends, visit) {
     assert.ok(Math.abs(at[1] - floor - end) < 0.2, `${label}: he ends at height ${(at[1] - floor).toFixed(2)} and not at ${end}`);
   }
 }
+/** How far a triangle is from an upright line at (x, d), between two heights: the distance, and the nearest place. It is 0 where the line goes through it. */
+function awayFrom(at, x, d, low, high) {
+  // The part of it between the two heights.
+  let part = at;
+  for (const [sign, limit] of [[1, low], [-1, -high]]) {
+    const cut = [];
+    part.forEach((p, i) => {
+      const q = part[(i + 1) % part.length], [a, b] = [sign * p[1] - limit, sign * q[1] - limit];
+      if (a >= 0) cut.push(p);
+      if ((a > 0 && b < 0) || (a < 0 && b > 0)) cut.push(p.map((v, k) => v + ((q[k] - v) * a) / (a - b)));
+    });
+    part = cut;
+    if (!part.length) return null;
+  }
+  let [best, inside, before] = [{ far: Infinity }, true, 0];
+  part.forEach((p, i) => {
+    const q = part[(i + 1) % part.length], [u, v] = [q[0] - p[0], q[2] - p[2]], long = u * u + v * v;
+    const t = long ? Math.max(0, Math.min(1, ((x - p[0]) * u + (d - p[2]) * v) / long)) : 0;
+    const [nx, nd] = [p[0] + u * t, p[2] + v * t], far = Math.hypot(nx - x, nd - d), turn = u * (d - p[2]) - v * (x - p[0]);
+    if (far < best.far) best = { far, x: nx, d: nd };
+    if (!turn || turn * before < 0) inside = false;
+    before = turn;
+  });
+  return inside && part.length > 2 ? { far: 0, x, d } : best;
+}
+/** The outline round points in a plane. */
+function outline(points) {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const half = (list) => list.reduce((line, p) => {
+    while (line.length > 1 && (line.at(-1)[0] - line.at(-2)[0]) * (p[1] - line.at(-2)[1]) - (line.at(-1)[1] - line.at(-2)[1]) * (p[0] - line.at(-2)[0]) <= 1e-12) line.pop();
+    return [...line, p];
+  }, []);
+  return [...half(sorted).slice(0, -1), ...half([...sorted].reverse()).slice(0, -1)];
+}
+/** How wide he is from his middle, in amos of this length. */
+const girthOf = (metres) => (0.38 * 0.48) / metres;
 /**
- * Whether what is drawn carries him, and whether his body has room: in eight directions, from 10 cm over his feet to 2.5 m. `least` takes the
- * lowest thing over any part of him, in metres.
+ * Whether what is drawn carries him, and whether his whole round body has room, from 10 cm over his feet to 2.5 m. The distance to each triangle is
+ * measured, so no side of him is left out. `least` takes the lowest thing over him, in metres, felt in sixteen directions.
  */
 function bodyRoom(faces, metres, least) {
   const look = faces.look ??= column(faces);
-  const [girth, ankle, head] = [(0.38 * 0.48) / metres * 0.99, 0.1 / metres, 2.5 / metres];
+  // A quarter of a millimetre is left for the rounding of the numbers.
+  const [girth, ankle, head] = [girthOf(metres) - 0.0005, 0.1 / metres, 2.5 / metres];
   if (!faces.cells) {
     faces.cells = new Map();
     for (const face of faces) {
@@ -528,7 +565,7 @@ function bodyRoom(faces, metres, least) {
       }
     }
   }
-  const round = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos((k * Math.PI) / 4) * girth, Math.sin((k * Math.PI) / 4) * girth]);
+  const round = [...Array(16).keys()].map((k) => [Math.cos((k * Math.PI) / 8) * girth, Math.sin((k * Math.PI) / 8) * girth]);
   return ([x, h, d], label) => {
     // `WalkGround.floor` feels for the ground as far as 0.1 from his middle, so his foot may rest on the edge of a step.
     const under = [[0, 0], [0.11, 0], [-0.11, 0], [0, 0.11], [0, -0.11]].flatMap(([u, v]) => look(x + u, d + v)).filter(({ face }) => face.normal[1] > 0.3)
@@ -540,16 +577,14 @@ function bodyRoom(faces, metres, least) {
       assert.ok(!over || over.h >= h + head, `${label}: ${((over?.h - h) * metres).toFixed(2)} m over his feet at ${say(x, h, d)} hangs ${over?.face.material}`);
     }
     const beside = (faces.cells.get(`${Math.floor(x)},${Math.floor(d)}`) ?? []).filter(({ lo, hi }) => hi[1] > h + ankle && lo[1] < h + head && lo[0] < x + girth && hi[0] > x - girth && lo[2] < d + girth && hi[2] > d - girth);
-    if (!beside.length) return;
-    for (const up of [ankle, 2 * ankle, 3 * ankle, 0.75, 1.2, 1.7, 2.1, 2.5, 2.9, 3.3, 3.7, 4.2, 4.7, head].filter((v) => v <= head)) for (const [u, v] of round) {
-      const [from, to] = [[x, h + up, d], [x + u, h + up, d + v]];
-      for (const { faces: [face], lo, hi } of beside) {
-        if (hi[1] < h + up || lo[1] > h + up || lo[0] > Math.max(from[0], to[0]) || hi[0] < Math.min(from[0], to[0]) || lo[2] > Math.max(from[2], to[2]) || hi[2] < Math.min(from[2], to[2])) continue;
-        if (!pierces(from, to, face.at)) continue;
-        // A step up is no hindrance for his foot.
-        if (up < 0.7 && (hi[1] <= h + 0.72 || look(x + u, d + v).some(({ h: top, face: f }) => f.normal[1] > 0.9 && top > h + up && top <= h + 0.72))) continue;
-        assert.fail(`${label}: at ${say(x, h, d)}, ${(up * metres).toFixed(2)} m over his feet, he touches ${face.material}`);
-      }
+    // A step up, of 0.72 at most, is no hindrance for his foot.
+    const step = 0.72;
+    for (const { faces: [face], hi } of beside) {
+      if (hi[1] <= h + step) continue;
+      const body = awayFrom(face.at, x, d, h + step, h + head), foot = awayFrom(face.at, x, d, h + ankle, h + step);
+      const touched = body && body.far < girth ? body
+        : foot && foot.far < girth && !look(foot.x, foot.d).some(({ h: top, face: f }) => f.normal[1] > 0.9 && top > h + ankle && top <= h + step) ? foot : null;
+      assert.ok(!touched, `${label}: at ${say(x, h, d)} his body goes ${((girth - touched?.far) * metres * 1000).toFixed(2)} mm into ${face.material}`);
     }
   };
 }
@@ -582,8 +617,7 @@ function roam(s, [x, d, h], bounds, visit) {
 
 const up = middle(first.lane);
 const MESIBAH = [[-34, 9], [-33.4, 4.2], [-32.6, up], [-27.83, up], [-27.83, walkLine], [-24, walkLine], [-18, walkLine], [-13.8, walkLine]];
-/** What was already looked at. The readings share their stones, apart from the room of HaEtz. */
-const looked = new Set(), low = { metres: Infinity }, stair = { metres: Infinity };
+const low = { metres: Infinity }, stair = { metres: Infinity };
 for (const { name, options, side, s, rooms, way } of scenes) await check(`${name}: on foot into the four chambers and out, and up the Mesibah and down, at all three lengths of the amah`, () => {
   let places = 0;
   const faults = new Map();
@@ -619,17 +653,15 @@ for (const { name, options, side, s, rooms, way } of scenes) await check(`${name
 
     /** Everywhere that he can go, his whole body has room among what is drawn. */
     const everywhere = (part, t, faces, from, bounds) => {
-      const [onFloor, onStair] = [bodyRoom(faces, meters, low), bodyRoom(faces, meters, stair)], fresh = !looked.has(part);
-      looked.add(part);
+      const [onFloor, onStair] = [bodyRoom(faces, meters, low), bodyRoom(faces, meters, stair)];
       const highest = { h: -9 };
       const count = roam(t, from, bounds, (spot) => {
         if (spot[1] > highest.h) highest.h = spot[1];
-        if (fresh) {
-          try { (spot[1] > 0.3 ? onStair : onFloor)(spot, part); } catch (fault) {
-            // Each kind of fault once, with the first place.
-            const kind = fault.message.replace(/-?\d+\.\d+/g, '');
-            if (!faults.has(kind)) faults.set(kind, fault.message);
-          }
+        // In each reading and at each length of the amah, although the readings share most of their stones.
+        try { (spot[1] > 0.3 ? onStair : onFloor)(spot, part); } catch (fault) {
+          // Each kind of fault once, with the first place.
+          const kind = fault.message.replace(/-?\d+\.\d+/g, '');
+          if (!faults.has(kind)) faults.set(kind, fault.message);
         }
         // The recess below the landing is too low for him.
         assert.ok(spot[1] > 1 || part.indexOf('HaMedichin') < 0 || spot[0] < -29.19 || spot[0] > -26 || spot[2] < 5.7, `${standard}: he stands under the landing at ${say(...spot)}`);
@@ -648,6 +680,66 @@ for (const { name, options, side, s, rooms, way } of scenes) await check(`${name
   ground.setAmahStandard('rav_chaim_naeh');
   assert.deepEqual([...faults.values()], []);
   return `${places} places. The least headroom is ${stair.metres.toFixed(2)} m on the Mesibah, at ${stair.at} under ${stair.what}, and ${low.metres.toFixed(2)} m on the floors, at ${low.at} under ${low.what}`;
+});
+
+await check('from whatever side he comes to a jar or a pitcher, his body stays clear of its rim, in all twelve combinations', () => {
+  const [sides, least, wrong, vessels] = [64, {}, [], new Set()];
+  let [places, combinations] = [0, 0];
+  for (const { name, options, rooms } of scenes) for (const [standard, { meters }] of Object.entries(AMAH_STANDARDS)) {
+    ground.setAmahStandard(standard);
+    ground.setShittah({ ...DEFAULT_SHITTAH, ...options });
+    combinations += 1;
+    const girth = girthOf(meters), feet = floor + CHAMBER_FLOOR;
+    // Where a review found him 24 mm over the rim of a jar in HaParvah, at the shortest amah.
+    const parvah = Object.values(rooms).find(({ id }) => id === 'HaParvah');
+    if (standard === 'rav_chaim_naeh') assert.ok(ground.blocked(-6.971998, parvah.s * 65.748452, feet), `${name}: he still leans over the first jar of HaParvah`);
+    for (const room of Object.values(rooms)) for (const vessel of [...room.jars, ...(room.pitcher ? [room.pitcher] : [])]) {
+      const { x, d, r, high } = vessel, made = vessel === room.pitcher ? /bronze/i : /^azarah-dressed-limestone$/;
+      // The vessel as it is drawn, seen from above: the outline round all its corners.
+      const corners = room.solid.filter(({ material, at }) => made.test(material) && at.every(([a, h, b]) => h < high + 0.3 && Math.hypot(a - x, b - d) < r + 0.06)).flatMap(({ at }) => at.map(([a, , b]) => [a, b]));
+      const rim = outline(corners);
+      assert.ok(rim.length > 8 && Math.max(...rim.map(([a, b]) => Math.hypot(a - x, b - d))) > r - 0.02, `${name}, ${room.id}: no vessel is drawn at ${say(x, d)}`);
+      const gap = (at) => (awayFrom(rim.map(([a, b]) => [a, 0, b]), at[0], half - room.s * at[2], -1, 1).far - girth) * meters * 1000;
+      const key = `${room.id} ${say(x, d)}`, ways = [];
+      for (let k = 0; k < sides; k++) {
+        const [u, v] = [Math.cos((k / sides) * 2 * Math.PI), Math.sin((k / sides) * 2 * Math.PI)];
+        // From the farthest free place on that side, up to an amah and a half off, straight at the vessel.
+        const from = [1.5, 1, 0.6, 0.3, 0.15, 0.08].map((off) => [x + u * (r + girth + off), d + v * (r + girth + off)])
+          .find(([a, b]) => a > room.x[0] + 0.8 && a < room.x[1] - 0.8 && b > 0.8 && b < 11.2 && !ground.blocked(a, room.s * (half - b), feet));
+        if (!from) continue;
+        let at = [from[0], feet, room.s * (half - from[1])];
+        // With long steps, and then with ever shorter ones, until he comes no nearer.
+        for (const pace of [0.25, 0.05, 0.01, 0.002, 0.0004]) for (let i = 0; i < 12; i++) {
+          const [a, b] = [x - at[0], room.s * (half - d) - at[2]], long = Math.hypot(a, b), next = [...ground.step(at, (a / long) * pace, (b / long) * pace)];
+          const mm = gap(next);
+          places += 1;
+          if (Math.abs(next[1] - feet) < 0.1 && mm < (least[standard]?.mm ?? Infinity)) least[standard] = { mm, at: `${room.id} ${say(x, d)}, side ${((k / sides) * 360).toFixed(1)}°` };
+          assert.ok(mm >= 0, `${name}, ${standard}, ${room.id}: at ${next.map((n) => n.toFixed(4)).join(', ')} he leans ${(-mm).toFixed(2)} mm over the rim of the vessel at ${say(x, d)}`);
+          if (Math.hypot(next[0] - at[0], next[2] - at[2]) < pace / 20) break;
+          at = next;
+        }
+        // Something else may have stopped him before.
+        if (Math.hypot(at[0] - x, half - room.s * at[2] - d) < r + girth + 0.1) ways.push(k);
+      }
+      // In each combination by itself: the three in the recess below the landing are closed to him, and to each of the others he comes also from a side
+      // halfway between two of the eight probes. Only to the jar in the corner of HaMelach the salt and the next jar leave a narrow way, and at the
+      // shortest amah, where he is widest, none.
+      const reach = !ways.length ? 'none' : ways.some((k) => k % 8 === 4) ? 'between' : 'narrow', corner = key === 'HaMelach 21.45, 10.55';
+      const wanted = key.startsWith('HaMedichin -28.35') || (corner && standard === 'rav_chaim_naeh') ? 'none' : corner ? 'narrow' : 'between';
+      // Where he never comes, there is indeed no free place beside the vessel.
+      if (reach === 'none') for (let k = 0; k < sides; k++) for (let off = -0.1; off <= 0.1; off += 0.01) {
+        const [u, v] = [Math.cos((k / sides) * 2 * Math.PI), Math.sin((k / sides) * 2 * Math.PI)].map((n) => n * (r + girth + off));
+        if (!ground.blocked(x + u, room.s * (half - d - v), feet)) wrong.push(`${name}, ${standard}, ${key}: there is a free place at ${say(x + u, d + v)}`);
+      }
+      if (reach !== wanted) wrong.push(`${name}, ${standard}, ${key}: ${reach} (${ways.join(' ')}) and not ${wanted}`);
+      if (reach !== 'none') vessels.add(key);
+    }
+  }
+  ground.setAmahStandard('rav_chaim_naeh');
+  assert.equal(combinations, 12);
+  assert.deepEqual(wrong, []);
+  assert.equal(vessels.size, 12);
+  return `${vessels.size} vessels from up to ${sides} sides, ${places} places. The least gap: ${Object.entries(least).map(([standard, { mm, at }]) => `${standard} ${mm.toFixed(2)} mm (${at})`).join('; ')}`;
 });
 
 await check('no one who stands on the court is lifted on to the stair or the bridge', () => {
